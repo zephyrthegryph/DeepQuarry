@@ -57,10 +57,27 @@ impl LazyDisk {
         Attempt(self)
     }
 
-    pub fn append_records(&self, records: Vec<dm_cache::Record>) -> Result<(), String> {
+    pub fn append_records(&self, mut records: Vec<dm_cache::Record>) -> Result<(), String> {
         if records.is_empty() {
             return Ok(());
         }
+        // Prepare bounded groups on the producer. Only the spool's ordered
+        // validation and writes require the request lock. Keep large imports
+        // streaming, and avoid allocating a vector for one-record producers.
+        let single = if records.len() == 1 {
+            records.pop().map(dm_cache::PreparedAppend::new)
+        } else {
+            None
+        };
+        let group = if records.len() > 1 && records.len() <= 4096
+            && records.iter().map(|r| r.payload.len()).sum::<usize>() <= 512 * 1024
+        {
+            std::mem::take(&mut records).into_iter()
+                .map(dm_cache::PreparedAppend::new).collect::<Vec<_>>()
+        } else {
+            Vec::new()
+        };
+        let prepared = single.into_iter().chain(group);
         let mut state = self
             .batch
             .lock()
@@ -73,6 +90,7 @@ impl LazyDisk {
             *state = State::Buffered { records: Vec::new(), bytes: 0 };
         }
         if let State::Buffered { records: held, bytes } = &mut *state {
+            records.extend(prepared.map(dm_cache::PreparedAppend::into_record));
             *bytes += records.iter().map(|record| record.payload.len()).sum::<usize>();
             held.extend(records);
             if *bytes <= BUFFER_LIMIT {
@@ -103,13 +121,17 @@ impl LazyDisk {
         }
         match &mut *state {
             State::Open(spool) => {
-                for record in records {
-                    if let Err(error) = spool.append(record) {
-                        let error = error.to_string();
-                        // Drop failed private files immediately; future calls fail closed.
-                        *state = State::Failed(error.clone());
-                        return Err(error);
+                let append = || {
+                    for append in prepared {
+                        spool.append_prepared(append)?;
                     }
+                    records.into_iter().try_for_each(|record| spool.append(record))
+                };
+                if let Err(error) = append() {
+                    let error = error.to_string();
+                    // Drop failed private files immediately; future calls fail closed.
+                    *state = State::Failed(error.clone());
+                    return Err(error);
                 }
                 Ok(())
             }

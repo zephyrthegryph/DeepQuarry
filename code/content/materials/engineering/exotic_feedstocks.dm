@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/stack/material/exotic_feedstock/random)
 	param(nameof(default_type), pos = 2, default = PROC_REF(random_feedstock_material))
 
 /// The material a random sample is made of when its creator named none (the constructor's second argument).
-/obj/item/stack/material/exotic_feedstock/random/proc/random_feedstock_material()
+/obj/item/stack/material/exotic_feedstock/random/proc/random_feedstock_material() as text
 	return pick(
 		MAT_VOLTAIC_CRYSTAL,
 		MAT_THERMIC_CERAMIC,
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/stack/material/exotic_feedstock/random)
 /obj/item/stack/material/exotic_feedstock/examine(mob/user)
 	. = ..()
 	if(material)
-		var/list/responses = material.material_response_summary()
+		var/list/responses /*: list(text) */ = material.material_response_summary()
 		. += span_notice("This is a concrete feedstock: melt it into a batch or place it deliberately in a layered composite.")
 		if(length(responses))
 			. += span_notice("Measured constitutive responses: [jointext(responses, "; ")].")

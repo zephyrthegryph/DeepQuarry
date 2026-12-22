@@ -9,7 +9,7 @@
 	verbpath = /mob/proc/changeling_arm_blade
 
 //Grows a scary, and powerful arm blade.
-/mob/proc/changeling_arm_blade()
+/mob/proc/changeling_arm_blade() as num
 
 	var/datum/changeling/comp = is_changeling(src)
 	if(!comp)
@@ -35,7 +35,7 @@
 	verbpath = /mob/proc/changeling_claw
 
 //Grows a scary, and powerful claw.
-/mob/proc/changeling_claw()
+/mob/proc/changeling_claw() as num
 	var/datum/changeling/comp = is_changeling(src)
 	if(!comp)
 		return
@@ -70,21 +70,21 @@ CAPABILITIES(/obj/item/melee/changeling)
 	configure(item_thrown(force = 0))
 	configure(item_combat(force = 5))
 
-/obj/item/melee/changeling/proc/form_initial_weapon()
+/obj/item/melee/changeling/proc/form_initial_weapon() as null
 	if(ismob(loc))
 		visible_message(span_warning("A grotesque weapon forms around [loc.name]\'s arm!"),
 		span_warning("Our arm twists and mutates, transforming it into a deadly weapon."),
 		span_warningplain("You hear organic matter ripping and tearing!"))
 		rel_set(src, nameof(creator), loc)
 
-/obj/item/melee/changeling/dropped(mob/user, equipping, slot)
+/obj/item/melee/changeling/dropped(mob/user, equipping as num, slot as text)
 	visible_message(span_warning("With a sickening crunch, [creator()] reforms their arm!"),
 	span_notice("We assimilate the weapon back into our body."),
 	span_warningplain("You hear organic matter ripping and tearing!"))
 	play_sfx(src, SFX_EFFECTS_BLOBATTACK)
 	..()
 
-/obj/item/melee/changeling/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/changeling/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(default_parry_check(user, attacker, damage_source) && prob(defend_chance))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		play_sfx(src, SFX_WEAPONS_SLASH)

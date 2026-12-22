@@ -13,7 +13,7 @@ CAPABILITIES(/obj/machinery/giga_drill)
 	op("toggle", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Toggle"), then(PROC_REF(interaction_toggle)))
 	ref_one(nameof(drilling_turf))
 
-/obj/machinery/giga_drill/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/giga_drill/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(active)
 		set_active(0)
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/giga_drill)
 			set_anchored(TRUE)
 			after(src, drill_time, PROC_REF(finish_drilling), with = list(M))
 
-/obj/machinery/giga_drill/proc/finish_drilling(turf/simulated/mineral/M)
+/obj/machinery/giga_drill/proc/finish_drilling(turf/simulated/mineral/M) as null
 	if(istype(M) && get_turf(src) == drilling_turf() && active)
 		M.GetDrilled()
 		src.forceMove(M)

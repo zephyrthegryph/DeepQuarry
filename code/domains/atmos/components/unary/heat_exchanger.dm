@@ -39,7 +39,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heat_exchanger)
 	if(!partner)
 		var/partner_connect = turn(dir,180)
 
-		for(var/obj/machinery/atmospherics/unary/heat_exchanger/target in get_step(src,partner_connect))
+		for(var/obj/machinery/atmospherics/unary/heat_exchanger/target in pipe_step(src,partner_connect))
 			if(target.dir & get_dir(src,target))
 				rel_set(src, nameof(partner), target)
 				break
@@ -51,17 +51,17 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/heat_exchanger)
 
 /// Whether this one is the first of its pair (by map position), which declares the pair's heat link.
 /// Its floor does not cover it: a pipe-level exchanger under intact tiles cannot be reached.
-/obj/machinery/atmospherics/unary/heat_exchanger/proc/floor_clear(datum/act/A)
+/obj/machinery/atmospherics/unary/heat_exchanger/proc/floor_clear(datum/act/A) /*returns: path*/
 	var/turf/T = loc
 	return (!(level == 1 && isturf(T) && !T.is_plating())) ? null : MSG(air_device/plating)
 
-/obj/machinery/atmospherics/unary/heat_exchanger/proc/heat_exchanger_leads()
+/obj/machinery/atmospherics/unary/heat_exchanger/proc/heat_exchanger_leads() as num
 	if(!partner)
 		return FALSE
 	return x + y * world.maxx + z * world.maxx * world.maxy < partner.x + partner.y * world.maxx + partner.z * world.maxx * world.maxy
 
 /// The link's conductance follows an engineered material's: the weaker side's conductance against stock.
-/obj/machinery/atmospherics/unary/heat_exchanger/proc/update_exchange_conductance()
+/obj/machinery/atmospherics/unary/heat_exchanger/proc/update_exchange_conductance() as null
 	var/datum/material/our_material = engineered_material()
 	var/datum/material/their_material = partner?.engineered_material()
 	var/fraction = 1

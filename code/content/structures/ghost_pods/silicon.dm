@@ -72,7 +72,7 @@
 	to_chat(M, span_cult("You are <b>[R]</b>, the remnant of some distant species, mechanical or flesh, living or dead."))
 	bind_player(R, M.ckey, as_ckey = TRUE)
 	visible_message(span_cult("As \the [src] shudders, it glows before lifting itself with three shimmering limbs!"))
-	var/list/drone_briefing = list(span_notice("Many of your tools are standard drone devices, however others provide you with particular benefits."),
+	var/list/drone_briefing /*: list(text) */ = list(span_notice("Many of your tools are standard drone devices, however others provide you with particular benefits."),
 		span_notice("Unlike standard drones, you are capable of utilizing 'zero point wells', found in your 'spells' tab."),
 		span_notice("Here you will also find your replication ability(s), depending on the type of drone you are."),
 		span_notice("Gunners have a special anti-personnel gun capable of shocking or punching through armor with low damage."),
@@ -83,7 +83,7 @@
 	if(!QDELETED(src))
 		spent(src, M)
 
-/obj/structure/ghost_pod/ghost_activated/swarm_drone/event/proc/announce_available_shell()
+/obj/structure/ghost_pod/ghost_activated/swarm_drone/event/proc/announce_available_shell() as null
 	var/turf/T = get_turf(src)
 	say_dead_object("A " + span_notice("[drone_class] swarm drone") + " shell is now available in \the [T.loc].", src)
 
@@ -106,14 +106,14 @@
 
 /obj/structure/ghost_pod/manual/lost_drone/dogborg
 	/// The law type the ghost picked ("Regular" or "Vore"), asked before the drone is made.
-	var/drone_laws
+	var/drone_laws //: text|null
 
 /// The laws the ghost picked; a closed window is the regular ones.
-/obj/structure/ghost_pod/manual/lost_drone/dogborg/proc/drone_type_chosen(datum/act/request/A)
+/obj/structure/ghost_pod/manual/lost_drone/dogborg/proc/drone_type_chosen(datum/act/request/A) as null
 	var/mob/M = A.request.answerer
 	if(QDELETED(M))
 		return
-	drone_laws = A.answer ? A.answer.value : "Regular"
+	drone_laws = A.answer ? text_or_null(A.answer.value) : "Regular"
 	create_occupant(M)
 
 /obj/structure/ghost_pod/manual/lost_drone/dogborg/create_occupant(mob/M)

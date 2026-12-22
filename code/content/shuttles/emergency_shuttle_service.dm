@@ -14,7 +14,7 @@ SYSTEM_DEF(emergency_shuttle)
 
 	/// Relation view: the emergency shuttle (set in shuttle_emergency.dm; the shuttle registry owns it).
 	var/datum/shuttle/autodock/ferry/emergency/shuttle
-	var/list/escape_pods = list()
+	var/list/escape_pods = list() //: list(text = /datum/shuttle/autodock/ferry/escape_pod)
 
 	COOLDOWN_DECLARE(launch_time) //the time at which the shuttle will be launched
 	var/auto_recall = FALSE as num		//if set, the shuttle will be auto-recalled
@@ -29,7 +29,7 @@ SYSTEM_DEF(emergency_shuttle)
 	VAR_PRIVATE/datum/announcement/priority/emergency_shuttle_docked
 	VAR_PRIVATE/datum/announcement/priority/emergency_shuttle_called
 	VAR_PRIVATE/datum/announcement/priority/emergency_shuttle_recalled
-	VAR_PRIVATE/list/current_run
+	VAR_PRIVATE/list/current_run //: list(text = /datum/shuttle/autodock/ferry/escape_pod)
 	/// TRUE while a launch step that ran out of budget waits to resume.
 	VAR_PRIVATE/shuttle_resuming = FALSE as num
 
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/system/emergency_shuttle)
 	. += work_every(1 SECOND, PROC_REF(shuttle_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// One kernel run: the launch countdown and the escape pod batch; yields over budget, parks when nothing is in flight.
-/datum/system/emergency_shuttle/proc/shuttle_step(dt)
+/datum/system/emergency_shuttle/proc/shuttle_step(dt as num) as num
 	var/done = step_launch(shuttle_resuming)
 	shuttle_resuming = !done
 	if(!done)
@@ -60,11 +60,11 @@ CAPABILITIES(/datum/system/emergency_shuttle)
 	return has_work() ? STEP_DONE : STEP_PARK
 
 /// Wakes the work item after a launch countdown starts.
-/datum/system/emergency_shuttle/proc/demand()
+/datum/system/emergency_shuttle/proc/demand() as null
 	wake_work_item(PROC_REF(shuttle_step))
 
 /// Returns FALSE when the pod batch ran over the tick budget (the step resumes next tick), TRUE otherwise.
-/datum/system/emergency_shuttle/proc/step_launch(resumed)
+/datum/system/emergency_shuttle/proc/step_launch(resumed as num) as num
 	if(!resumed)
 		if(!wait_for_launch)
 			return TRUE
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/system/emergency_shuttle)
 
 //called when the shuttle has arrived.
 
-/datum/system/emergency_shuttle/proc/get_shuttle_prep_time()
+/datum/system/emergency_shuttle/proc/get_shuttle_prep_time() as num
 	// During mutiny rounds, the shuttle takes twice as long.
 	if(SSticker && ticker_mode())
 		return SHUTTLE_PREPTIME * ticker_mode().shuttle_delay
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/system/emergency_shuttle)
 */
 
 /// Work while a launch countdown runs or escape pods are still being launched.
-/datum/system/emergency_shuttle/proc/has_work()
+/datum/system/emergency_shuttle/proc/has_work() as num
 	return wait_for_launch || length(current_run)
 
 // The emergency shuttle datum is a round-long SSshuttles registration.

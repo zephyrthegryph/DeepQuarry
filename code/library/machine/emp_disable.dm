@@ -18,7 +18,7 @@ SOURCE_DEF(emp)
 
 MSG_DEF_SELF(emp_disable/down, "It has been knocked out by an electromagnetic pulse.")
 
-CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable, key = NONE, lasts = 0, resist = 0, extends = FALSE)
+CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable, key = NONE, lasts /*: num|text */ = 0, resist /*: num */ = 0, extends /*: num */ = FALSE)
 
 /datum/capability/lib/emp_disable
 
@@ -26,7 +26,7 @@ CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable,
 	return list(on_notice(/datum/notice/hit/emp, then(CAP_PROC(pulsed))))
 
 /// A pulse got through: the holder goes down for its outage (or keeps the longer one when `extends`).
-/datum/capability/lib/emp_disable/proc/pulsed(datum/act/A)
+/datum/capability/lib/emp_disable/proc/pulsed(datum/act/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/holder = A.holder
 	if(resist && prob(resist))
@@ -41,7 +41,7 @@ CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable,
 	hold(holder, STAT_OPERABLE, FALSE, SRC_EMP, outage, reason = /datum/msg/emp_disable/down) // a re-hold keeps the later end (REAPPLY_MAX)
 
 /// How long a pulse of `severity` keeps the holder down: the holder's proc, a roll between two durations, or a duration, over the severity.
-/datum/capability/lib/emp_disable/proc/outage_for(datum/holder, severity)
+/datum/capability/lib/emp_disable/proc/outage_for(datum/holder, severity as num) as num
 	if(istext(lasts))
 		return call_named(holder, lasts, severity)
 	if(islist(lasts))
@@ -50,11 +50,11 @@ CAPABILITY_TYPE(emp_disable, CAP_EMP_DISABLE, /datum/capability/lib/emp_disable,
 	return round(lasts / severity)
 
 /// A pulse holds E down now (its emp_disable() outage is running).
-/proc/emp_disabled(datum/E)
+/proc/emp_disabled(datum/E) as num
 	READS_FROM(E)
 	return held_by_source(E, STAT_OPERABLE, SRC_EMP)
 
 /// Time left on E's pulse outage (deciseconds), 0 when none runs.
-/proc/emp_disabled_left(datum/E)
+/proc/emp_disabled_left(datum/E) as num
 	READS_FROM(E)
 	return hold_left(E, STAT_OPERABLE, SRC_EMP) || 0

@@ -8,10 +8,10 @@ SYSTEM_DEF(statpanels)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	/// TRUE while a pass that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
-	var/list/currentrun = list()
-	var/list/global_data
+	var/list/currentrun = list() //: list(/client)
+	var/list/global_data //: list(text|null)
 	/// ckey -> (section -> the version of it as last sent to that client): what each admin's MC Health panel already holds.
-	var/list/mc_sent_by_client = list()
+	var/list/mc_sent_by_client = list() //: list(text = list(text = text|num))
 	/// What the MC Health panel's data is built into (mc_health.dm), shared by every admin on the panel: made when one first opens it, built a slice a fire.
 	var/datum/mc_health_build/mc_build
 	/// Ready clients on the MC tab at the start of this pass (nothing is built when none is).
@@ -42,16 +42,16 @@ CAPABILITIES(/datum/system/statpanels)
 	. = ..()
 	. += work_every(4, PROC_REF(refresh_tabs), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/statpanels/proc/station_status_lines()
+/datum/system/statpanels/proc/station_status_lines() as /list /*returns: list(null|text)*/
 	var/tps = time_track_measured_tps()
-	var/list/lines = list(
+	var/list/lines /*: list(null|text) */ = list(
 		"Map: [using_map.name]",
 		"Round ID: [GLOB.round_id ? GLOB.round_id : "NULL"]",
 		"Server Time: [time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss")]",
 		"Round Time: [roundduration2text()]",
 		"Station Date: [stationdate2text()], [capitalize(GLOB.world_time_season)]",
 		"Station Time: [stationtime2text()]",
-		tps < 0 ? "Time Dilation: measuring…" : "Time Dilation: [round(time_track_time_dilation_current(), 0.1)]% ([round(tps, 0.1)]/[world.fps] TPS) AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
+		tps < 0 ? "Time Dilation: measuring..." : "Time Dilation: [round(time_track_time_dilation_current(), 0.1)]% ([round(tps, 0.1)]/[world.fps] TPS) AVG:([round(time_track_time_dilation_avg_fast(),1)]%, [round(time_track_time_dilation_avg(),1)]%, [round(time_track_time_dilation_avg_slow(),1)]%)"
 	)
 
 	// The custom event's OOC info is a Status line only while an admin has one set (no placeholder line otherwise).
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/system/statpanels)
 		lines += "Reboot: DELAYED"
 	return lines
 
-/datum/system/statpanels/proc/refresh_tabs(dt)
+/datum/system/statpanels/proc/refresh_tabs(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	if (!resumed)
@@ -90,7 +90,7 @@ CAPABILITIES(/datum/system/statpanels)
 		if(mc_watchers)
 			mc_build_step()
 
-	var/list/currentrun = src.currentrun
+	var/list/currentrun /*: list(/client) */ = src.currentrun
 	while(length(currentrun))
 		var/client/target = currentrun[length(currentrun)]
 		currentrun.len--
@@ -103,6 +103,9 @@ CAPABILITIES(/datum/system/statpanels)
 		// latest snapshot locally even when the next input is delayed.
 		if(num_fires % status_wait == 0)
 			set_status_tab(target)
+
+		if(target.stat_tab == "Inspect" && target.mob)
+			target.inspect_panel?.push(refresh = TRUE)
 
 		if(!admin_can(target, 0))
 			// Once, on losing rights: not every fire to every player.
@@ -156,7 +159,7 @@ CAPABILITIES(/datum/system/statpanels)
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/statpanels/proc/update_misc_tabs(client/target,mob/target_mob)
+/datum/system/statpanels/proc/update_misc_tabs(client/target,mob/target_mob) as null
 	target_mob.update_misc_tabs()
 	var/list/mob_tabs = STATE_GET(target_mob, mob_misc, misc_tabs)
 	for(var/tab in mob_tabs)
@@ -182,22 +185,23 @@ CAPABILITIES(/datum/system/statpanels)
 			target.stat_panel.forget_sent("update_misc:[tab]")
 
 /// The Status line for the custom event an admin set (GLOB.custom_event_msg), or null when there is none.
-/datum/system/statpanels/proc/custom_event_status_line()
+/datum/system/statpanels/proc/custom_event_status_line() as text
 	var/message = GLOB.custom_event_msg
 	if(!istext(message) || !length(trim(message)))
 		return null
 	return "Custom Event: [message]"
 
-/datum/system/statpanels/proc/set_status_tab(client/target)
+/datum/system/statpanels/proc/set_status_tab(client/target) as null
 	target.stat_panel.send_message("update_stat", list(
 		global_data = length(global_data) ? global_data : station_status_lines(),
 		ping_str = "Ping: [round(target.lastping, 1)]ms (Average: [round(target.avgping, 1)]ms)",
 		other_str = target.mob?.get_status_tab_items(),
+		menu_commands = target.available_menu_commands(),
 	), same_key = "update_stat")
 
 /// One slice of the MC Health panel's data (mc_health.dm): MC_HEALTH_PUMP_MS of units, once a fire while an admin is on the panel. The build is shared by every
 /// admin on it, and made on the first.
-/datum/system/statpanels/proc/mc_build_step()
+/datum/system/statpanels/proc/mc_build_step() as null
 	if(!mc_build)
 		rel_set(src, nameof(mc_build), new /datum/mc_health_build)
 		log_world("MC_HEALTH: the panel's data is being built a slice of [MC_HEALTH_PUMP_MS] ms a fire (groups every [MC_HEALTH_SLOW_EVERY / 10] s, the ledger every [MC_HEALTH_LEDGER_EVERY / 10] s, the tick graph every [MC_HEALTH_FAST_EVERY / 10] s)")
@@ -207,14 +211,14 @@ CAPABILITIES(/datum/system/statpanels)
 
 /// The MC Health panel's data, sent only to a client on the panel (stat_tab "MC"): the sections it has not got, as the pieces already encoded when they were built (a section
 /// that did not change since the client last got it is skipped). A client that opens the panel or reloads its page gets everything (mc_health_forget()).
-/datum/system/statpanels/proc/set_MC_tab(client/target)
+/datum/system/statpanels/proc/set_MC_tab(client/target) as null
 	var/datum/mc_health_build/B = mc_build
 	if(!B || !length(B.versions))
 		return
 	var/send_started = TICK_USAGE_REAL
 	var/coord = COORD(get_turf(target.eye))
 	var/key = target.ckey
-	var/list/sent = mc_sent_by_client[key]
+	var/list/sent /*: list(text = num|text) */ = mc_sent_by_client[key]
 	if(!sent)
 		sent = list()
 		mc_sent_by_client[key] = sent
@@ -240,20 +244,20 @@ CAPABILITIES(/datum/system/statpanels)
 		log_world("MC_HEALTH: sending the panel to [key] took [round(send_ms, 0.1)] ms for [sections] section(s); [mc_slow_sends] such send(s) of [mc_sends], longest [round(mc_send_max_ms, 0.1)] ms")
 
 /// The client's panel holds none of the MC Health sections any more (it was opened again or its page reloaded): the next send is whole.
-/datum/system/statpanels/proc/mc_health_forget(client/target)
+/datum/system/statpanels/proc/mc_health_forget(client/target) as null
 	if(target)
 		mc_sent_by_client -= target.ckey
 
-/datum/system/statpanels/proc/set_tickets_tab(client/target)
+/datum/system/statpanels/proc/set_tickets_tab(client/target) as null
 	var/list/tickets = list("rows" = list(), "open" = 0)
 	if(check_rights_for(target, R_ADMIN|R_SERVER|R_MOD|R_MENTOR)) //Prevents non-staff from opening the list of ahelp tickets
 		tickets = GLOB.tickets.stat_entry(target)
 	target.stat_panel.send_message("update_tickets", tickets, same_key = "update_tickets")
 
-/datum/system/statpanels/proc/set_SDQL2_tab(client/target)
-	var/list/sdql2A = list()
+/datum/system/statpanels/proc/set_SDQL2_tab(client/target) as null
+	var/list/sdql2A /*: list(list(null|text)) */ = list()
 	sdql2A[++sdql2A.len] = list("", "Access Global SDQL2 List", REF(sdql2_vv_statobj()))
-	var/list/sdql2B = list()
+	var/list/sdql2B /*: list(list(null|text)) */ = list()
 	for(var/datum/SDQL2_query/query as anything in REGISTRY_MEMBERS(REGISTRY_SDQL2_QUERIES))
 		sdql2B = query.generate_stat()
 
@@ -261,8 +265,27 @@ CAPABILITIES(/datum/system/statpanels)
 	target.stat_panel.send_message("update_sdql2", sdql2A)
 
 /// Set up the various action tabs.
-/datum/system/statpanels/proc/set_action_tabs(client/target, mob/target_mob)
+/datum/system/statpanels/proc/set_action_tabs(client/target, mob/target_mob) as null
 	return
 
 /// Stat panel window declaration
 /client/var/datum/tgui_window/stat_panel
+
+/// Availability for the menu and search. The verbs enforce their own checks too.
+/client/proc/available_menu_commands() as /list /*returns: list(text)*/
+	var/list/commands /*: list(text) */ = list()
+	if(SSvote.get_active_vote())
+		commands += "vote"
+	if(SSticker && ticker_mode())
+		commands += "check-round-info"
+	if(length(play_hours))
+		for(var/hour in play_hours)
+			if(!isnum(hour) && isnum(play_hours[hour]))
+				commands += "active-playtime"
+				break
+	if(mob)
+		if(check_rights_for(src, R_ADMIN|R_EVENT) || (mob.stat == DEAD && !isnewplayer(mob)))
+			commands += "observe"
+		if(eye && eye != mob && eye != mob.loc)
+			commands += "cancel-camera-view"
+	return commands

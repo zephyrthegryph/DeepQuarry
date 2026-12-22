@@ -7,7 +7,7 @@
 /obj/structure/prop/machine/conduit
 	icon_state = "conduit_off"
 
-/obj/structure/prop/machine/conduit/change_state(state)
+/obj/structure/prop/machine/conduit/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("on")

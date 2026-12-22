@@ -10,16 +10,16 @@
 CAPABILITIES(/obj/item/supply_beacon)
 	op("self", in_hand(), starts(PROC_REF(interaction_self)), wait(PROC_REF(deployment_duration)), then(PROC_REF(attack_self_timed_done)))
 
-/obj/item/supply_beacon/proc/deployment_duration(datum/act/op/A)
+/obj/item/supply_beacon/proc/deployment_duration(datum/act/op/A) as num
 	return deploy_time
 
 /// Old attack_self.
-/obj/item/supply_beacon/proc/interaction_self(datum/act/op/A)
+/obj/item/supply_beacon/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_infoplain(span_bold("%U%") + " begins setting up %T%."))
 	return TRUE
 
-/obj/item/supply_beacon/proc/attack_self_timed_done(datum/act/op/A)
+/obj/item/supply_beacon/proc/attack_self_timed_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/S = new deploy_path(get_turf(user))
 	act_message(user, S, others = span_infoplain(span_bold("%U%") + " deploys %T%."))
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), label("Secure"), then(PROC_REF(wrench_used)))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/machinery/power/supply_beacon/proc/roll_drop_type(datum/roller/R)
+/obj/machinery/power/supply_beacon/proc/roll_drop_type(datum/roller/R) as /datum/supply_drop_loot
 	return R.choose(GLOB.supply_drop)
 
 /obj/machinery/power/supply_beacon/supermatter
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	return locate_in_list(GLOB.supply_drop, /datum/supply_drop_loot/supermatter)
 
 /// The wrench: secures the beacon over an exposed cable, or unsecures it (a running beacon takes the click and does nothing).
-/obj/machinery/power/supply_beacon/proc/wrench_used(datum/act/op/A)
+/obj/machinery/power/supply_beacon/proc/wrench_used(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	if(use_power)
 		return OP_OK
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/machinery/power/supply_beacon/proc/interaction_use(datum/act/op/A)
+/obj/machinery/power/supply_beacon/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(expended)
 		set_use_power(USE_POWER_OFF)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	to_chat(user, span_warning("You need to secure the beacon with a wrench first!"))
 	return TRUE
 
-/obj/machinery/power/supply_beacon/proc/activate(mob/user)
+/obj/machinery/power/supply_beacon/proc/activate(mob/user) as null
 	if(expended)
 		return
 	if(surplus() < 500)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	set_use_power(USE_POWER_IDLE)
 	if(user) to_chat(user, span_notice("You activate the beacon. The supply drop will be dispatched soon."))
 
-/obj/machinery/power/supply_beacon/proc/deactivate(mob/user, permanent)
+/obj/machinery/power/supply_beacon/proc/deactivate(mob/user, permanent as num) as null
 	if(permanent)
 		set_expended(TRUE)
 		set_icon_state("beacon_depleted")
@@ -112,12 +112,12 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	if(user) to_chat(user, span_notice("You deactivate the beacon."))
 
 // an active beacon deactivates.
-/obj/machinery/power/supply_beacon/on_destroy(force)
+/obj/machinery/power/supply_beacon/on_destroy(force as num)
 	if(use_power)
 		deactivate()
 	..()
 
-/obj/machinery/power/supply_beacon/proc/work_step(datum/act/timer/A)
+/obj/machinery/power/supply_beacon/proc/work_step(datum/act/timer/A) as null
 	if(draw_power(500) < 500)
 		deactivate()
 		return
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 		after(src, drop_delay, PROC_REF(drop_timer_fired), key = "drop")
 
 /// The keyed timer: the beacon stayed powered for drop_delay, so the pod is sent.
-/obj/machinery/power/supply_beacon/proc/drop_timer_fired()
+/obj/machinery/power/supply_beacon/proc/drop_timer_fired() as null
 	if(expended || !use_power)
 		return
 	deactivate(permanent = 1)
@@ -135,5 +135,5 @@ CAPABILITIES(/obj/machinery/power/supply_beacon)
 	GLOB.command_announcement.Announce("[using_map.starsys_name] Rapid Fabrication priority supply request #[rand(1000,9999)]-[rand(100,999)] received. Shipment dispatched via ballistic supply pod for immediate delivery. Have a nice day.", "Thank You For Your Patronage")
 	after(src, rand(10 SECONDS, 30 SECONDS), PROC_REF(drop_supply), with = list(drop_x, drop_y, drop_z))
 
-/obj/machinery/power/supply_beacon/proc/drop_supply(drop_x, drop_y, drop_z)
+/obj/machinery/power/supply_beacon/proc/drop_supply(drop_x, drop_y, drop_z) as null
 	new /datum/random_map/droppod/supply(null, drop_x, drop_y, drop_z, supplied_drop = drop_type) // Splat.

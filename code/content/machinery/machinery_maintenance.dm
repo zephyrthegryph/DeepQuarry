@@ -20,38 +20,38 @@ MSG_DEF_SELF(interaction/machine_repair/intact, "it isn't damaged")
 
 // ---- which of them the machine offers ----
 
-/obj/machinery/proc/maint_offers_panel(datum/act/op/A)
+/obj/machinery/proc/maint_offers_panel(datum/act/op/A) as num
 	return !!(machine_rules_of(src).maintenance_flags & MACHINE_MAINT_PANEL)
 
-/obj/machinery/proc/maint_offers_frame(datum/act/op/A)
+/obj/machinery/proc/maint_offers_frame(datum/act/op/A) as num
 	return !!(machine_rules_of(src).maintenance_flags & MACHINE_MAINT_FRAME)
 
-/obj/machinery/proc/maint_offers_wrench(datum/act/op/A)
+/obj/machinery/proc/maint_offers_wrench(datum/act/op/A) as num
 	return !!(machine_rules_of(src).maintenance_flags & MACHINE_MAINT_WRENCH)
 
-/obj/machinery/proc/maint_offers_repair(datum/act/op/A)
+/obj/machinery/proc/maint_offers_repair(datum/act/op/A) as num
 	return !!(machine_rules_of(src).maintenance_flags & MACHINE_MAINT_WELDER_REPAIR)
 
 // ---- the panel ----
 
 /// Opens or closes the maintenance panel (the panel's two ops, one per state).
-/obj/machinery/proc/toggle_maintenance_panel(datum/act/op/A)
+/obj/machinery/proc/toggle_maintenance_panel(datum/act/op/A) as num
 	set_panel_open(!panel_open)
 	return OP_OK
 
 // ---- deconstruct ----
 
 /// Takes the machine apart; a machine that would not come apart hands the click on.
-/obj/machinery/proc/maintenance_deconstruct(datum/act/op/A)
+/obj/machinery/proc/maintenance_deconstruct(datum/act/op/A) as num
 	return dismantle() ? OP_OK : OP_DECLINE
 
 // ---- secure or unsecure ----
 
 /// The wrench's wait: the machine's own time (the op scales it by the tool's speed).
-/obj/machinery/proc/maintenance_wrench_wait(datum/act/op/A)
+/obj/machinery/proc/maintenance_wrench_wait(datum/act/op/A) as num
 	return usage_of(src).wrench_time
 
-/obj/machinery/proc/toggle_maintenance_anchor(datum/act/op/A)
+/obj/machinery/proc/toggle_maintenance_anchor(datum/act/op/A) as num
 	set_anchored(!anchored)
 	power_change()
 	return OP_OK
@@ -59,18 +59,18 @@ MSG_DEF_SELF(interaction/machine_repair/intact, "it isn't damaged")
 // ---- weld repair ----
 
 /// The welder's wait: the machine's own time (the op scales it by the tool's speed).
-/obj/machinery/proc/maintenance_weld_wait(datum/act/op/A)
+/obj/machinery/proc/maintenance_weld_wait(datum/act/op/A) as num
 	return usage_of(src).weld_time
 
 /// Requirement of the repair: the machine is damaged.
-/obj/machinery/proc/maintenance_is_damaged(datum/act/op/A)
+/obj/machinery/proc/maintenance_is_damaged(datum/act/op/A) /*returns: path*/
 	return (atom_rules_of(src).uses_integrity && get_integrity_damage() > 0) ? null : MSG(interaction/machine_repair/intact)
 
-/obj/machinery/proc/maintenance_repair(datum/act/op/A)
+/obj/machinery/proc/maintenance_repair(datum/act/op/A) as num
 	repair_damage(max_integrity)
 	return OP_OK
 
 /// Boolean tool query: the held item is (or contains) a lit welding tool.
-/proc/held_welder_lit(mob/actor, atom/target, obj/item/held)
+/proc/held_welder_lit(mob/actor, atom/target, obj/item/held) as num
 	var/obj/item/weldingtool/welder = held?.get_welder()
 	return welder?.isOn() ? TRUE : FALSE

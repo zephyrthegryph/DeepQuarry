@@ -2,10 +2,10 @@
 	announceWhen	= 90
 	endWhen			= 200
 	var/spawncount = 1 as num
-	var/list/vents
+	var/list/vents //: list(/obj/machinery/atmospherics/unary/vent_pump)
 	var/give_positions = 0 as num
 	var/active_metroid_event = TRUE as num
-	var/list/alive_metroids
+	var/list/alive_metroids //: list(/mob/living)
 
 CAPABILITIES(/datum/event/metroid_infestation)
 	owns_many(nameof(alive_metroids))
@@ -13,7 +13,7 @@ CAPABILITIES(/datum/event/metroid_infestation)
 
 /datum/event/metroid_infestation/setup()
 	active_metroid_event = TRUE
-	announceWhen = rand(announceWhen, announceWhen + 60)
+	set_announceWhen(rand(announceWhen, announceWhen + 60))
 
 	spawncount = rand(2 * severity, 4 * severity)
 
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/event/metroid_infestation)
 	rel_clear(src, nameof(vents))
 
 /datum/event/metroid_infestation/end()
-	var/list/area_names = list()
+	var/list/area_names /*: list(text) */ = list()
 	for(var/metroids in alive_metroids)
 		var/mob/living/M = metroids
 		if(!M || M.stat == DEAD)

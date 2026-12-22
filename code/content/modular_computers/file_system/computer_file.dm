@@ -16,9 +16,9 @@
 	/// Protects files that should never be edited by the user due to special properties.
 	var/read_only = FALSE as num
 	/// The file's handle (handle_of(src), relations.md D9a): how windows and drives name it. A clone is a new file with its own.
-	var/uid
+	var/uid //: num|text|null
 	/// Any metadata the file uses.
-	var/list/metadata
+	var/list/metadata //: list(text = json)
 
 /datum/computer_file/New(list/md = null)
 	..()
@@ -27,7 +27,7 @@
 		metadata = md.Copy()
 
 // leaves its drive; a running program is killed.
-/datum/computer_file/on_destroy(force)
+/datum/computer_file/on_destroy(force as num)
 	if(holder())
 		holder().remove_file(src)
 		// holder.holder is the computer that has drive installed. If we are deleting the program that's currently running kill it.
@@ -38,7 +38,7 @@
 	..()
 
 // Returns independent copy of this file.
-/datum/computer_file/proc/clone(rename = 0)
+/datum/computer_file/proc/clone(rename = 0 as num) as /datum/computer_file
 	var/datum/computer_file/temp = new type
 	temp.unsendable = unsendable
 	temp.undeletable = undeletable

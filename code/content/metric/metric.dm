@@ -3,7 +3,7 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/metric)
 /datum/metric
-	var/list/departments = list(
+	var/list/departments = list( //: list(text)
 		DEPARTMENT_COMMAND,
 		DEPARTMENT_SECURITY,
 		DEPARTMENT_ENGINEERING,

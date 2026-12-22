@@ -8,13 +8,13 @@
 	var/tmp/obj/item/pda/pda	// if this is null, and the app is running code, something's gone wrong
 
 
-/datum/data/pda/proc/start()
+/datum/data/pda/proc/start() as num
 	return
 
-/datum/data/pda/proc/stop()
+/datum/data/pda/proc/stop() as null
 	return
 
-/datum/data/pda/proc/notify(message, blink = 1)
+/datum/data/pda/proc/notify(message as text, blink = 1 as num) as null
 	if(message)
 		//Search for holder of the PDA.
 		var/mob/living/L = null
@@ -34,7 +34,7 @@
 	if(blink && !(src in pda().notifying_programs))
 		rel_add(pda(), nameof(/obj/item/pda::notifying_programs), src)
 
-/datum/data/pda/proc/unnotify()
+/datum/data/pda/proc/unnotify() as null
 	if(src in pda().notifying_programs)
 		rel_remove(pda(), nameof(/obj/item/pda::notifying_programs), src)
 
@@ -42,7 +42,7 @@
 /datum/data/pda/app
 	name = "App"
 	size = 3
-	var/title = null	// what is displayed in the title bar when this is the current app
+	var/title = null as text|null	// what is displayed in the title bar when this is the current app
 	var/template = "" as text
 	var/update = PDA_APP_UPDATE as num
 	var/has_back = 0 as num
@@ -60,7 +60,7 @@
 	rel_set(pda(), nameof(/obj/item/pda::current_app), src)
 	return 1
 
-/datum/data/pda/app/proc/update_ui(mob/user, list/data)
+/datum/data/pda/app/proc/update_ui(mob/user, list/data /*: list(text = json) */) as /list /*returns: list(text = json)*/
 
 // Utilities just have a button on the home screen, but custom code when clicked
 /datum/data/pda/utility
@@ -90,9 +90,9 @@
 	pda().update_shortcuts()
 	return 1
 
-/datum/data/pda/utility/scanmode/proc/scan_mob(mob/living/C, mob/living/user)
+/datum/data/pda/utility/scanmode/proc/scan_mob(mob/living/C, mob/living/user) as null
 
-/datum/data/pda/utility/scanmode/proc/scan_atom(atom/A, mob/user)
+/datum/data/pda/utility/scanmode/proc/scan_atom(atom/A, mob/user) as null
 
 /// If this is null, and the app is running code, something's gone wrong (a relation view: null once that is deleted).
 /datum/data/pda/proc/pda() as /obj/item/pda

@@ -32,7 +32,7 @@
 	return "slime"
 
 /// The blob's complementary colour: its overmind's type, else the type it carries.
-/mob/living/simple_mob/blob/proc/blob_colour()
+/mob/living/simple_mob/blob/proc/blob_colour() as text
 	if(overmind)
 		return overmind.blob_type.complementary_color
 	return blob_type?.complementary_color
@@ -69,14 +69,14 @@ CAPABILITIES(/mob/living/simple_mob/blob)
 	return ..()
 
 /mob/living/simple_mob/blob/Process_Spacemove()
-	for(var/obj/structure/blob/B in range(1, src))
+	for(var/obj/structure/blob/B in exterior_range(1, src))
 		return TRUE
 	return ..()
 
 /mob/living/simple_mob/blob/IIsAlly(mob/living/L)
 	var/ally = ..(L)
 	if(!ally)
-		var/list/items = L.get_all_held_items()
+		var/list/items /*: list(/obj/item) */ = L.get_all_held_items()
 		for(var/obj/item/I in items)
 			if(istype(I, /obj/item/blobcore_chunk))
 				var/obj/item/blobcore_chunk/BC = I

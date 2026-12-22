@@ -6,7 +6,7 @@ import {
   CONSOLE_THEME,
   resolveTheme,
   SCANLINES_DISABLED_KEY,
-  scanlineOverride,
+  consolePercent,
   WINDOW_THEMES,
 } from './layouts/consoleTheme';
 
@@ -71,10 +71,12 @@ describe('console theme', () => {
     expect(resolveTheme('ntos')).toBe('ntos');
   });
 
-  it('turns scanlines off only when the lobby preference says so', () => {
+  it('preserves legacy mute and zero and clamps corrupt settings', () => {
     expect(SCANLINES_DISABLED_KEY).toBe('lobby-filter-disabled');
-    expect(scanlineOverride(true)).toBe('0');
-    expect(scanlineOverride(undefined)).toBeNull();
-    expect(scanlineOverride(false)).toBeNull();
+    expect(consolePercent(undefined, true)).toBe(0);
+    expect(consolePercent(undefined, false)).toBe(100);
+    expect(consolePercent(0, false)).toBe(0);
+    expect(consolePercent(65, true)).toBe(65);
+    expect(consolePercent(135, false)).toBe(100);
   });
 });

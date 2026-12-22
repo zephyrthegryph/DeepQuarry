@@ -36,8 +36,8 @@
 	var/rpm = 0 as num
 	var/rpmtarget = 0 as num
 	var/capacity = 1e6 as num
-	var/comp_id = 0 as num
-	var/efficiency
+	var/comp_id = 0 //: num|text
+	var/efficiency as num|null
 
 	/// The compressor overlay's stage (0 none, 1..4 by rpm).
 	var/rpm_stage = 0 as num
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/machinery/compressor)
 	var/tmp/obj/machinery/compressor/compressor
 	/// The vent blast doors found by locate_machinery() (relation list).
 	var/list/obj/machinery/door/blast/doors
-	var/id = 0 as num
+	var/id = 0 //: num|text
 	var/door_status = 0 as num
 
 /obj/item/circuitboard/machine/power_compressor
@@ -111,17 +111,17 @@ CAPABILITIES(/obj/machinery/compressor)
 #define COMPSTARTERLOAD 2800
 
 /// Declared setup: prepare compressor pair, after the complete parent chain.
-/obj/machinery/compressor/proc/prepare_compressor_pair()
+/obj/machinery/compressor/proc/prepare_compressor_pair() as null
 	rel_set(src, nameof(inturf), get_step(src, dir))
 	locate_machinery()
 	if(!turbine())
 		atom_break()
 
 // When anchored, don't let air past us.
-/obj/machinery/compressor/CanZASPass(turf/T, is_zone)
+/obj/machinery/compressor/CanZASPass(turf/T, is_zone as num)
 	return !anchored
 
-/obj/machinery/compressor/proc/locate_machinery()
+/obj/machinery/compressor/proc/locate_machinery() as null
 	if(turbine())
 		return
 	rel_set(src, nameof(turbine), locate_within(get_step(src, get_dir(inturf(), src)), /obj/machinery/power/turbine))
@@ -132,18 +132,18 @@ CAPABILITIES(/obj/machinery/compressor)
 	var/E = get_part_rating(/obj/item/stock_parts/manipulator)
 	efficiency = E / 6
 
-/obj/machinery/compressor/proc/ident_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/compressor/proc/ident_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		set_comp_id(answer.value)
+		set_comp_id(text_or_null(answer.value))
 	return OP_OK
 
 /// Started and whole (BROKEN also marks "no partner connected"; see locate_machinery()).
-/obj/machinery/compressor/proc/running(datum/act/A)
+/obj/machinery/compressor/proc/running(datum/act/A) as num
 	return starter && !broken_now()
 
 /// One step while started: it spins toward its target and draws in gas.
-/obj/machinery/compressor/proc/compressor_step(datum/act/timer/A)
+/obj/machinery/compressor/proc/compressor_step(datum/act/timer/A) as null
 	if(!turbine())
 		atom_break()
 		return
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/machinery/compressor)
 #define TURBGENG 0.8
 
 /// Declared setup: prepare turbine pair, after the complete parent chain.
-/obj/machinery/power/turbine/proc/prepare_turbine_pair()
+/obj/machinery/power/turbine/proc/prepare_turbine_pair() as null
 	// The outlet is pointed at the direction of the turbine component
 	rel_set(src, nameof(outturf), get_step(src, dir))
 	locate_machinery()
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/machinery/compressor)
 	var/P = get_part_rating(/obj/item/stock_parts/capacitor)
 	productivity = P / 6
 
-/obj/machinery/power/turbine/proc/locate_machinery()
+/obj/machinery/power/turbine/proc/locate_machinery() as null
 	if(compressor())
 		return
 	rel_set(src, nameof(compressor), locate_within(get_step(src, get_dir(outturf(), src)), /obj/machinery/compressor))
@@ -216,11 +216,11 @@ CAPABILITIES(/obj/machinery/compressor)
 		compressor().locate_machinery()
 
 /// Its compressor is started and it is whole.
-/obj/machinery/power/turbine/proc/running(datum/act/A)
+/obj/machinery/power/turbine/proc/running(datum/act/A) as num
 	return compressor?.starter && !broken_now()
 
 /// One step while its compressor runs: power from the rpm, the rpm from the gas, and the gas vented behind it.
-/obj/machinery/power/turbine/proc/turbine_step(datum/act/timer/A)
+/obj/machinery/power/turbine/proc/turbine_step(datum/act/timer/A) as null
 	if(!compressor())
 		atom_break()
 		return
@@ -235,8 +235,8 @@ CAPABILITIES(/obj/machinery/compressor)
 
 	// Weird function but it works. Should be something else...
 	var/list/contained = read_gas_levels(list(compressor().gas_contained))
-	var/contained_moles = contained[GAS_LEVEL_MOLES]
-	var/newrpm = (contained[GAS_LEVEL_TEMPERATURE] * contained_moles)/4
+	var/contained_moles = num_or_null(contained[GAS_LEVEL_MOLES])
+	var/newrpm = (num_or_null(contained[GAS_LEVEL_TEMPERATURE]) * contained_moles)/4
 
 	newrpm = max(0, newrpm)
 
@@ -281,7 +281,7 @@ CAPABILITIES(/obj/machinery/power/turbine)
 		"starter" = compressor()?.starter
 	)
 
-/obj/machinery/power/turbine/proc/ui_act_start_stop(datum/act/op/A)
+/obj/machinery/power/turbine/proc/ui_act_start_stop(datum/act/op/A) as num
 	if(!compressor())
 		return FALSE
 	compressor().set_starter(!compressor().starter)
@@ -292,10 +292,10 @@ CAPABILITIES(/obj/machinery/power/turbine)
 /////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 /// Finds its compressor and doors, once they exist.
-/obj/machinery/computer/turbine_computer/proc/find_machinery(datum/act/timer/A)
+/obj/machinery/computer/turbine_computer/proc/find_machinery(datum/act/timer/A) as null
 	locate_machinery()
 
-/obj/machinery/computer/turbine_computer/proc/locate_machinery()
+/obj/machinery/computer/turbine_computer/proc/locate_machinery() as null
 	if(!id)
 		return
 	for(var/obj/machinery/compressor/C in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -306,10 +306,10 @@ CAPABILITIES(/obj/machinery/power/turbine)
 		if(P.id == id) //This will never work because the ID on the blast doors is a number while the ID on the turbine (if set mid-round) is a string.
 			rel_add(src, nameof(doors), P)
 
-/obj/machinery/computer/turbine_computer/proc/ident_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/computer/turbine_computer/proc/ident_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		set_id(answer.value)
+		set_id(text_or_null(answer.value))
 	return OP_OK
 
 CAPABILITIES(/obj/machinery/computer/turbine_computer)
@@ -329,7 +329,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 
 /// /obj/machinery/computer/turbine_computer's window data.
 /obj/machinery/computer/turbine_computer/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["compressor_broke"] = (!compressor() || compressor().broken_now()) ? TRUE : FALSE
 	data["turbine_broke"] = (!compressor() || !compressor().turbine() || compressor().turbine().broken_now()) ? TRUE : FALSE
 	data["broken"] = (data["compressor_broke"] || data["turbine_broke"]) ? TRUE : FALSE
@@ -348,21 +348,21 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 
 	return data
 
-/obj/machinery/computer/turbine_computer/proc/ui_act_power_on(datum/act/op/A)
+/obj/machinery/computer/turbine_computer/proc/ui_act_power_on(datum/act/op/A) as num
 	if(compressor() && compressor().turbine())
 		compressor().set_starter(TRUE)
 		. = TRUE
 
-/obj/machinery/computer/turbine_computer/proc/ui_act_power_off(datum/act/op/A)
+/obj/machinery/computer/turbine_computer/proc/ui_act_power_off(datum/act/op/A) as num
 	if(compressor() && compressor().turbine())
 		compressor().set_starter(FALSE)
 		. = TRUE
 
-/obj/machinery/computer/turbine_computer/proc/ui_act_reconnect(datum/act/op/A)
+/obj/machinery/computer/turbine_computer/proc/ui_act_reconnect(datum/act/op/A) as num
 	locate_machinery()
 	. = TRUE
 
-/obj/machinery/computer/turbine_computer/proc/ui_act_doors(datum/act/op/A)
+/obj/machinery/computer/turbine_computer/proc/ui_act_doors(datum/act/op/A) as num
 	set_door_status(!door_status)
 	for(var/obj/machinery/door/blast/D as anything in doors?.Copy())
 		if (door_status)
@@ -398,7 +398,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 	return turbine
 
 /// After the base wrench: a secured compressor finds its turbine (and works only with one).
-/obj/machinery/compressor/proc/rewrenched(datum/act/op/A)
+/obj/machinery/compressor/proc/rewrenched(datum/act/op/A) as null
 	rel_clear(src, nameof(turbine))
 	if(anchored)
 		rel_set(src, nameof(inturf), get_step(src, dir))
@@ -411,7 +411,7 @@ CAPABILITIES(/obj/machinery/computer/turbine_computer)
 			atom_break()
 
 /// After the base wrench: a secured turbine finds its compressor (and works only with one).
-/obj/machinery/power/turbine/proc/rewrenched(datum/act/op/A)
+/obj/machinery/power/turbine/proc/rewrenched(datum/act/op/A) as null
 	rel_clear(src, nameof(compressor))
 	if(anchored)
 		rel_set(src, nameof(outturf), get_step(src, dir))

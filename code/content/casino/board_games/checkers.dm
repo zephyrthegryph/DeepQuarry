@@ -21,7 +21,7 @@
 	var/mob/player_two
 	var/player_one_time = 0 as num
 	var/player_two_time = 0 as num
-	var/static/list/default_board = list(
+	var/static/list/default_board = list( //: list(list(null|text))
 		list(null, "bM", null, "bM", null, "bM", null, "bM"),
 		list("bM", null, "bM", null, "bM", null, "bM", null),
 		list(null, "bM", null, "bM", null, "bM", null, "bM"),
@@ -31,12 +31,12 @@
 		list(null, "wM", null, "wM", null, "wM", null, "wM"),
 		list("wM", null, "wM", null, "wM", null, "wM", null)
 	)
-	var/list/current_board = list() // ALLOW(instance_list): the board list is live per-game state: always filled, so a lazy list saves nothing
-	var/list/valid_moves
-	var/list/selected_figure
-	var/list/possible_jumps
+	var/list/current_board = list() /* ALLOW(instance_list): the board list is live per-game state: always filled, so a lazy list saves nothing */ //: list(list(null|text))
+	var/list/valid_moves //: list(list(num))
+	var/list/selected_figure //: list(num)
+	var/list/possible_jumps //: list(list(num))
 	var/turn_start_time = 0 as num
-	var/winner
+	var/winner as text|null
 
 CAPABILITIES(/datum/board_game/checkers)
 	ref_one(nameof(player_one), /mob)
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/board_game/checkers)
 	op("play_again_swapped", ui_act("play_again_swapped"), then(PROC_REF(ui_act_play_again_swapped)))
 	op("game_action", ui_act("game_action", arg("action", schema_text(64)), arg("data")), then(PROC_REF(ui_act_game_action)))
 
-GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
+GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers")) //: list(text = text)
 
 /datum/board_game/checkers/ui_static_data(datum/act/eval/A)
 	return GLOB.checkers_static_data
@@ -77,7 +77,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 		"possible_jumps" = (possible_jumps || list())
 	)
 
-/datum/board_game/checkers/proc/ui_act_be_player_one(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_be_player_one(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -87,7 +87,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	rel_set(src, nameof(player_one), user)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_be_player_two(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_be_player_two(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -97,7 +97,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	rel_set(src, nameof(player_two), user)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_swap_players(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_swap_players(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -106,13 +106,13 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	rel_set(src, nameof(player_one), player_two)
 	rel_set(src, nameof(player_two), temp_player)
 
-/datum/board_game/checkers/proc/ui_act_clear_game(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_clear_game(datum/act/op/A) as num
 	if(game_state == GAME_SETUP)
 		return FALSE
 	reset(TRUE)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_start_game(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_start_game(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -122,7 +122,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_play_again(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_play_again(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -131,7 +131,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_play_again_swapped(datum/act/op/A)
+/datum/board_game/checkers/proc/ui_act_play_again_swapped(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -143,7 +143,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/checkers/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/checkers/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -163,7 +163,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 			return TRUE
 	return FALSE
 
-/datum/board_game/checkers/proc/reset(full)
+/datum/board_game/checkers/proc/reset(full as num) as null
 	set_winner(null)
 	set_player_one_time(0)
 	set_player_two_time(0)
@@ -178,7 +178,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 		set_current_board(get_defaultboard())
 		set_game_state(GAME_PLAYER_ONE)
 
-/datum/board_game/checkers/proc/game_select_figure(mob/user, list/params, extra)
+/datum/board_game/checkers/proc/game_select_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if (!validated_data)
 		return GAME_ACTION_NONE
@@ -196,7 +196,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 	update_valid_moves()
 	return GAME_ACTION_SELECT
 
-/datum/board_game/checkers/proc/game_move_figure(mob/user, list/params, extra)
+/datum/board_game/checkers/proc/game_move_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/coords = validate_coords(params["loc_x"], params["loc_y"])
 	if(!coords || !selected_figure)
 		return GAME_ACTION_NONE
@@ -255,7 +255,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 		clear_possible_jumps()
 	return GAME_ACTION_END_TURN
 
-/datum/board_game/checkers/proc/get_mandatory_jumps(active_color)
+/datum/board_game/checkers/proc/get_mandatory_jumps(active_color as text) as /list /*returns: list(tuple(num, num))*/
 	var/list/jumping_pieces = list()
 	if(!has_available_jumps(active_color))
 		return jumping_pieces
@@ -269,14 +269,14 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 					UNTYPED_LIST_ADD(jumping_pieces, list(col, row))
 	return jumping_pieces
 
-/datum/board_game/checkers/proc/update_valid_moves()
+/datum/board_game/checkers/proc/update_valid_moves() as null
 	clear_valid_moves()
 	if(length(selected_figure))
 		var/x = LAZYACCESS(selected_figure, 1)
 		var/y = LAZYACCESS(selected_figure, 2)
 		set_valid_moves(generate_valid_moves(x, y))
 
-/datum/board_game/checkers/proc/piece_can_jump_again(x, y)
+/datum/board_game/checkers/proc/piece_can_jump_again(x as num, y as num) as num
 	var/piece = current_board[y][x]
 	if(!piece)
 		return FALSE
@@ -286,13 +286,13 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 			return TRUE
 	return FALSE
 
-/datum/board_game/checkers/proc/valid_move(to_x, to_y)
-	for(var/list/move in valid_moves)
+/datum/board_game/checkers/proc/valid_move(to_x /*: num */, to_y /*: num */) as num
+	for(var/list/move /*: list(num) */ in valid_moves)
 		if(move[1] == to_x && move[2] == to_y)
 			return TRUE
 	return FALSE
 
-/datum/board_game/checkers/proc/validate_victory(active_color)
+/datum/board_game/checkers/proc/validate_victory(active_color as text) as null
 	var/opponent_color = active_color == "w" ? "b" : "w"
 	var/any_opponent_pieces = FALSE
 	var/opponent_has_moves = FALSE
@@ -335,7 +335,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 		set_winner(active_color == "w" ? player_one_mob?.name : player_two_mob?.name)
 		set_game_state(GAME_OVER)
 
-/datum/board_game/checkers/proc/generate_valid_moves(x, y, jump_only)
+/datum/board_game/checkers/proc/generate_valid_moves(x as num, y as num, jump_only as num) as /list /*returns: list(tuple(num, num))*/
 	var/piece = current_board[y][x]
 	var/list/moves = list()
 
@@ -380,7 +380,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 					step += 1
 	return moves
 
-/datum/board_game/checkers/proc/has_available_jumps(active_color)
+/datum/board_game/checkers/proc/has_available_jumps(active_color as text) as num
 	for (var/row = 1 to GRID_SIZE)
 		for (var/col = 1 to GRID_SIZE)
 			var/piece = current_board[row][col]
@@ -390,13 +390,13 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 					return TRUE
 	return FALSE
 
-/datum/board_game/checkers/proc/already_visited(x, y, list/visited_list)
+/datum/board_game/checkers/proc/already_visited(x /*: num */, y /*: num */, list/visited_list) as num
 	for(var/list/coord in visited_list)
 		if(coord[1] == x && coord[2] == y)
 			return TRUE
 	return FALSE
 
-/datum/board_game/checkers/proc/add_jumps(list/directions, start_x, start_y, list/jump_moves, list/visited = list())
+/datum/board_game/checkers/proc/add_jumps(list/directions /*: list(num) */, start_x as num, start_y as num, list/jump_moves, list/visited = list()) as null
 	var/piece = current_board[start_y][start_x]
 	if(!piece)
 		return
@@ -436,7 +436,7 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 
 					step++
 
-/datum/board_game/checkers/proc/can_jump_piece(from_x, from_y, to_x, to_y)
+/datum/board_game/checkers/proc/can_jump_piece(from_x as num, from_y as num, to_x /*: num */, to_y /*: num */) as num
 	var/piece = current_board[from_y][from_x]
 	if(!piece)
 		return FALSE
@@ -498,14 +498,14 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 
 			return TRUE
 
-/datum/board_game/checkers/proc/field_check(new_x_location, new_y_location)
+/datum/board_game/checkers/proc/field_check(new_x_location /*: num */, new_y_location /*: num */) as num
 	if(new_x_location < 1 || new_x_location > GRID_SIZE)
 		return FALSE
 	if(new_y_location < 1 || new_y_location > GRID_SIZE)
 		return FALSE
 	return TRUE
 
-/datum/board_game/checkers/proc/validate_coords(x_loc, y_loc)
+/datum/board_game/checkers/proc/validate_coords(x_loc /*: json */, y_loc /*: json */) as /list /*returns: list(json)*/
 
 	if(!isnum(x_loc) || !isnum(y_loc))
 		return null
@@ -515,9 +515,9 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 
 	return list(x_loc, y_loc)
 
-/datum/board_game/checkers/proc/get_defaultboard()
+/datum/board_game/checkers/proc/get_defaultboard() as /list /*returns: list(list(text|null))*/
 	var/list/deep_copy = list()
-	for(var/list/row in default_board)
+	for(var/list/row /*: list(null|text) */ in default_board)
 		UNTYPED_LIST_ADD(deep_copy, row.Copy())
 	return deep_copy
 
@@ -532,12 +532,12 @@ GLOBAL_LIST_INIT(checkers_static_data, list("game_type" = "checkers"))
 #undef GAME_ACTION_END_TURN
 
 /// /datum/board_game/checkers's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/checkers/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/checkers/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("select_figure")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_select_figure(user, typed, extra) : FALSE
 		if("move_figure")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_move_figure(user, typed, extra) : FALSE
 	return ..()

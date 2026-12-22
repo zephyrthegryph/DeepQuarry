@@ -31,7 +31,7 @@
 	/// The client whose windows these are: a one-sided back view (the client owns the dock).
 	var/client/owner
 	/// Interface name -> TRUE for the interfaces the saved layout docks, or null before it was read.
-	var/list/wants_cache
+	var/list/wants_cache //: list(text = num)
 	/// Column window ids handed out so far (col-1, col-2, ...).
 	var/parts_made = 0 as num
 
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/window_dock)
 	return owner
 
 /// Whether `interface` opens docked: what the saved layout says, else its default (window_dock_default_docked).
-/datum/window_dock/proc/wants(interface)
+/datum/window_dock/proc/wants(interface as text) as num
 	if(GLOB.window_dock_always_docked[interface])
 		return TRUE
 	if(isnull(wants_cache))
@@ -56,11 +56,11 @@ CAPABILITIES(/datum/window_dock)
 	return !!GLOB.window_dock_default_docked[interface]
 
 /// Whether `name` is a column window's id rather than an interface name (older layouts saved those by mistake).
-/proc/window_dock_is_part_id(name)
+/proc/window_dock_is_part_id(name as text) as num
 	return istext(name) && copytext(name, 1, length(WINDOW_DOCK_PART_PREFIX) + 1) == WINDOW_DOCK_PART_PREFIX
 
 /// What a saved layout's text says of each interface it names: interface -> TRUE (opens docked) or FALSE (floats).
-/proc/window_dock_wanted(text)
+/proc/window_dock_wanted(text as text) as /list /*returns: list(text = num)*/
 	. = list()
 	if(!istext(text) || !length(text))
 		return
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/window_dock)
 			.[interface] = place["dock"] ? TRUE : FALSE
 
 /// The column page's messages for the dock (they come through the stat panel's routing).
-/datum/window_dock/proc/panel_message(type, list/payload)
+/datum/window_dock/proc/panel_message(type, list/payload /*: list(text = json) */) as null
 	switch(type)
 		if("WM-Log")
 			log_tgui(owner(), "Window dock (column): [copytext(json_encode(payload), 1, 2000)]", context = "window_dock")
@@ -89,11 +89,11 @@ CAPABILITIES(/datum/window_dock)
 			float_done(payload?["window"], payload?["generation"])
 
 /// Keeps the saved layout.
-/datum/window_dock/proc/save(text)
+/datum/window_dock/proc/save(text as text) as null
 	var/client/player = owner()
 	if(!istext(text) || length(text) > WINDOW_DOCK_LAYOUT_MAX || !player?.prefs)
 		return
-	var/list/wanted = window_dock_wanted(text)
+	var/list/wanted /*: list(text = num) */ = window_dock_wanted(text)
 	// A float of an always-open interface is this connection's alone: the saved text never carries it.
 	for(var/interface in GLOB.window_dock_always_open)
 		if(interface in wants_cache)
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/window_dock)
 
 /// Keeps the column page's arrangement (groups, order, tabs, collapse, heights), with the server's own word on what opens docked: an
 /// interface the server floated stays floating whatever the page last saw.
-/datum/window_dock/proc/arrange(text)
+/datum/window_dock/proc/arrange(text as text) as null
 	var/client/player = owner()
 	if(!istext(text) || length(text) > WINDOW_DOCK_LAYOUT_MAX || !player?.prefs)
 		return
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/window_dock)
 	save(json_encode(stored))
 
 /// Remembers in the saved layout whether `interface` opens docked.
-/datum/window_dock/proc/remember(interface, docked)
+/datum/window_dock/proc/remember(interface as text, docked as num) as null
 	if(GLOB.window_dock_always_open[interface])
 		wants(interface) // reads the saved layout into wants_cache first
 		wants_cache[interface] = docked ? TRUE : FALSE
@@ -146,7 +146,7 @@ CAPABILITIES(/datum/window_dock)
 	save(json_encode(layout))
 
 /// A fresh column window for a docked UI (its id is new each time, so a closed one's late messages reach nothing).
-/datum/window_dock/proc/new_part(at, height)
+/datum/window_dock/proc/new_part(at as num, height as num) as /datum/tgui_window/column_part
 	var/client/player = owner()
 	if(!player)
 		return null
@@ -159,7 +159,7 @@ CAPABILITIES(/datum/window_dock)
 	return part
 
 /// A drop is a presentation change, not a second interaction with the machine.
-/datum/window_dock/proc/dock(datum/tgui/ui, at, height)
+/datum/window_dock/proc/dock(datum/tgui/ui, at as num, height as num) as num
 	if(!ui.dockable() || ui.docked || !owner()?.tgui_panel?.window || ui.user?.client != owner())
 		return FALSE
 	var/datum/tgui_window/column_part/part = new_part(at, height)
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/window_dock)
 	return TRUE
 
 /// The client's windows docked in the column now (open, not closing).
-/datum/window_dock/proc/docked_count()
+/datum/window_dock/proc/docked_count() as num
 	var/client/player = owner()
 	. = 0
 	for(var/window_id in player?.session?.tgui_windows)
@@ -184,7 +184,7 @@ CAPABILITIES(/datum/window_dock)
 			.++
 
 /// Whether docked `ui` may leave the column: an always-docked interface never floats or closes, and the last docked window stays.
-/datum/window_dock/proc/may_leave(datum/tgui/ui)
+/datum/window_dock/proc/may_leave(datum/tgui/ui) as num
 	if(!ui?.docked)
 		return TRUE
 	if(GLOB.window_dock_always_docked[ui.interface])
@@ -198,7 +198,7 @@ CAPABILITIES(/datum/window_dock)
 	return dock ? dock.may_leave(src) : TRUE
 
 /// Floats a docked `ui` out of the column into a native window (under the point `at`, "x,y", when the drag gave one).
-/datum/window_dock/proc/undock(datum/tgui/ui, at)
+/datum/window_dock/proc/undock(datum/tgui/ui, at as text) as num
 	if(!ui.docked)
 		return FALSE
 	if(!may_leave(ui))
@@ -216,7 +216,7 @@ CAPABILITIES(/datum/window_dock)
 	return TRUE
 
 /// A window the column floated with the button still down is released: its page keeps the place the drag left it at.
-/datum/window_dock/proc/float_done(window_id, generation)
+/datum/window_dock/proc/float_done(window_id, generation) as null
 	var/client/player = owner()
 	if(!istext(window_id) || !player?.session)
 		return
@@ -227,7 +227,7 @@ CAPABILITIES(/datum/window_dock)
 	window.send_message("floatdone", list("generation" = generation))
 
 /// A native window was dropped (its titlebar drag ended at screen point `point`): the column page judges whether that is over it.
-/datum/window_dock/proc/dropped(datum/tgui/ui, list/point)
+/datum/window_dock/proc/dropped(datum/tgui/ui, list/point /*: list(text = json) */) as null
 	var/client/player = owner()
 	if(!ui.dockable() || ui.docked || !player?.tgui_panel?.window || isnull(dock_point_text(point)))
 		return
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/window_dock)
 
 /// A native window is being dragged: the column page shows where it would land at screen point `point`, or clears the hint (a null point,
 /// or a window that may not dock never shows one).
-/datum/window_dock/proc/drop_hint(datum/tgui/ui, list/point)
+/datum/window_dock/proc/drop_hint(datum/tgui/ui, list/point /*: list(text = json) */) as null
 	var/client/player = owner()
 	if(!player?.tgui_panel?.window)
 		return
@@ -243,7 +243,7 @@ CAPABILITIES(/datum/window_dock)
 	player.tgui_panel.window.send_message("col/drop-hint", shown ? list("x" = point["x"], "y" = point["y"]) : null)
 
 /// The column page's answer to a drop check: window `wid` was dropped over it, at list index `index`.
-/datum/window_dock/proc/drop_answer(list/payload)
+/datum/window_dock/proc/drop_answer(list/payload /*: list(text = json) */) as null
 	var/client/player = owner()
 	var/wid = payload?["wid"]
 	if(!istext(wid) || !player?.session)
@@ -255,7 +255,7 @@ CAPABILITIES(/datum/window_dock)
 	var/index = payload?["index"]
 	dock(ui, isnum(index) ? max(0, round(index)) : null)
 
-/datum/tgui_panel/column_page_message(list/payload)
+/datum/tgui_panel/column_page_message(list/payload /*: list(text = json) */)
 	if(!islist(payload) || !istext(payload["type"]))
 		return FALSE
 	// A delayed preference write from an old navigation cannot supersede the active layout.
@@ -266,7 +266,7 @@ CAPABILITIES(/datum/window_dock)
 	window_dock_of(client())?.panel_message(payload["type"], islist(payload["payload"]) ? payload["payload"] : null)
 	return TRUE
 
-/datum/tgui_panel/column_message(list/payload)
+/datum/tgui_panel/column_message(list/payload /*: list(text = json) */)
 	return column_route(client(), payload)
 
 /datum/tgui_panel/column_page_loaded()
@@ -275,9 +275,9 @@ CAPABILITIES(/datum/window_dock)
 	var/scope = player?.ckey ? md5("[world.name]|[world.port]|[player.ckey]") : null
 	window.send_message("col/init", list("saved" = player?.prefs?.read_preference(/datum/preference/text/window_layout) || "", "scope" = scope))
 	// Every column window opens in the page again; its UI gets a full update when the page reports it ready.
-	var/list/reopened = list()
-	var/list/left_closed = list()
-	var/list/queued = list()
+	var/list/reopened /*: list(text) */ = list()
+	var/list/left_closed /*: list(text) */ = list()
+	var/list/queued /*: list(text) */ = list()
 	for(var/window_id in player?.session?.tgui_windows)
 		var/datum/tgui_window/column_part/part = player.session.tgui_windows[window_id]
 		if(!istype(part) || part.kind != COLUMN_PART_TGUI)
@@ -309,7 +309,7 @@ CAPABILITIES(/datum/window_dock)
 
 /// The column page's message for one of its windows (`col/msg`): handed to that window as if its own page sent it. Only a column part of
 /// this client is ever reached; anything else is dropped.
-/proc/column_route(client/player, list/payload)
+/proc/column_route(client/player, list/payload /*: list(text = json) */) as num
 	if(!player?.session || !islist(payload))
 		return FALSE
 	var/wid = payload["wid"]
@@ -347,7 +347,7 @@ CAPABILITIES(/datum/window_dock)
 		return null
 	return dock.wants(interface) ? dock.new_part() : null
 
-/datum/tgui/dock_message(type, list/payload)
+/datum/tgui/dock_message(type as text, list/payload /*: list(text = json) */)
 	var/datum/window_dock/dock = window_dock_of(user?.client)
 	switch(type)
 		if("wm/dock")

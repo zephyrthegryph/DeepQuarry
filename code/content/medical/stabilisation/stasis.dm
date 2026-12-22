@@ -32,7 +32,7 @@ SERIAL_DEF(stasis_hold, 1, FALSE)
 
 /// Advance the biology counter by one frame. Returns TRUE if this frame is paused. The only
 /// reader of the biology clock in the life pipeline.
-/datum/body/proc/advance_stasis()
+/datum/body/proc/advance_stasis() as num
 	var/mob/living/L = owner
 	var/rate = istype(L) ? L.clock_rate_bio : 1
 	if(rate >= 1)
@@ -48,7 +48,7 @@ SERIAL_DEF(stasis_hold, 1, FALSE)
 	return stasis_paused
 
 /// Is this mob's current Life() cycle paused by stasis?
-/mob/proc/inStasisNow()
+/mob/proc/inStasisNow() as num
 	return FALSE
 
 /mob/living/inStasisNow()
@@ -68,13 +68,13 @@ SERIAL_DEF(stasis_hold, 1, FALSE)
 	factors = alist(STAT_STASIS = 0.5)
 
 /// This level's stasis depth (its STAT_STASIS factor), 0..1.
-/datum/body_effect/stasis/proc/stasis_depth()
+/datum/body_effect/stasis/proc/stasis_depth() as num
 	return clamp(factors?[STAT_STASIS] || 0, 0, 1)
 
 /datum/body_effect/stasis/on_start(mob/living/L)
 	hold(L, STAT_CLOCK_RATE_BIO, 1 - stasis_depth(), src, clock = HOLD_CLOCK_WORLD)
 
-/datum/body_effect/stasis/on_end(mob/living/L, expired)
+/datum/body_effect/stasis/on_end(mob/living/L, expired as num)
 	release(L, STAT_CLOCK_RATE_BIO, src)
 
 /// Life at half speed.
@@ -109,12 +109,12 @@ SERIAL_DEF(stasis_hold, 1, FALSE)
 	/// Stasis by source: a per-hold key (STASIS_NO_SOURCE without a source) -> an owned
 	/// /datum/stasis_hold naming the source and the /datum/body_effect/stasis level it holds
 	/// the mob in. Each holds clock_rate_bio at 1 - its depth, with itself as the source. Lazy.
-	var/list/stasis_sources
+	var/list/stasis_sources //: list(text = /datum/stasis_hold)
 
 /// One source's stasis on a mob, owned by the mob's stasis_sources.
 /datum/stasis_hold
 	/// The /datum/body_effect/stasis path.
-	var/stasis_type
+	var/stasis_type //: path|null
 	/// What applies it: a relation view, null once the source is deleted (the hold is then
 	/// sourceless) or when applied without one.
 	var/datum/source
@@ -127,12 +127,12 @@ CAPABILITIES(/datum/stasis_hold)
 	factors(PROC_REF(stasis_table), rel = nameof(holder), part = "stasis")
 	ref_one(nameof(source))
 
-/datum/stasis_hold/proc/stasis_table(datum/act/eval/A)
+/datum/stasis_hold/proc/stasis_table(datum/act/eval/A) as /list /*returns: list(num = num)*/
 	return stasis_type ? body_effect_def(stasis_type)?.factors : null
 
 /// The stasis_sources key for `source`: the source's own entry, or for a null source the
 /// sourceless entry or one whose source has since been deleted.
-/mob/living/proc/stasis_key_of(datum/source)
+/mob/living/proc/stasis_key_of(datum/source) as text
 	if(source)
 		for(var/key in stasis_sources)
 			var/datum/stasis_hold/hold = stasis_sources[key]
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/stasis_hold)
 	return null
 
 /// The stasis type held under `key`, or null.
-/mob/living/proc/stasis_type_at(key)
+/mob/living/proc/stasis_type_at(key) /*returns: path*/
 	var/datum/stasis_hold/hold = key ? stasis_sources?[key] : null
 	return hold?.stasis_type
 
@@ -157,7 +157,7 @@ CAPABILITIES(/datum/stasis_hold)
 /// releases the source's stasis. Other sources are untouched. Returns TRUE if
 /// anything changed. `holds_rate` FALSE records the level without holding clock_rate_bio: the
 /// stat's own bridge (clock_rate_bio_changed()), whose level follows the rate rather than setting it.
-/mob/living/proc/set_stasis(stasis_type, datum/source, holds_rate = TRUE)
+/mob/living/proc/set_stasis(stasis_type /*: path */, datum/source, holds_rate = TRUE as num) as num
 	if(stasis_type && !ispath(stasis_type, /datum/body_effect/stasis))
 		stack_trace("set_stasis() given [stasis_type], not a /datum/body_effect/stasis")
 		return FALSE
@@ -190,10 +190,10 @@ CAPABILITIES(/datum/stasis_hold)
 
 /// The stasis level `source` holds this mob in, or null. A null source matches stasis applied
 /// without one (admin), or whose source has been deleted.
-/mob/living/proc/stasis_type_from(datum/source)
+/mob/living/proc/stasis_type_from(datum/source) /*returns: path*/
 	return stasis_type_at(stasis_key_of(source))
 
-/mob/living/proc/has_stasis_from(datum/source)
+/mob/living/proc/has_stasis_from(datum/source) as num
 	return !!stasis_type_from(source)
 
 // --- The stat ------------------------------------------------------------------------------------------------------------------
@@ -211,17 +211,17 @@ GLOBAL_DATUM_INIT(stasis_rate_source, /datum/stasis_rate_source, new)
 /// (a working sleeper's occupant slot, a stasis bed) puts the mob in the stasis level of that depth, as one source: the deepest level whose depth
 /// does not exceed 1 - rate. A rate of 1 releases it. The on_change hook in the /mob/living block (code/modules/combat_ai/integration/mob_living.dm)
 /// runs this at the drain after the stat moved.
-/mob/living/proc/clock_rate_bio_changed(datum/act/A)
+/mob/living/proc/clock_rate_bio_changed(datum/act/A) as null
 	set_stasis(stasis_type_for_rate(clock_rate_bio), GLOB.stasis_rate_source, holds_rate = FALSE)
 
 /// The stasis level a biological clock rate stands for: the deepest whose depth is at most 1 - rate, or null for a rate of 1 or more.
-/proc/stasis_type_for_rate(rate)
+/proc/stasis_type_for_rate(rate as num) /*returns: path*/
 	if(!isnum(rate) || rate >= 1)
 		return null
 	var/wanted = 1 - max(rate, 0)
 	var/best = null
 	var/best_depth = 0
-	for(var/level_type in subtypesof(/datum/body_effect/stasis))
+	for(var/level_type /*: path /datum/body_effect/stasis */ in subtypesof(/datum/body_effect/stasis))
 		var/datum/body_effect/stasis/level = body_effect_def(level_type)
 		var/depth = level.stasis_depth()
 		if(depth <= wanted + 0.0001 && depth > best_depth)

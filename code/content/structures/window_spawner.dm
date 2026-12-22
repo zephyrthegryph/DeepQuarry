@@ -19,8 +19,8 @@ CAPABILITIES(/obj/effect/wingrille_spawn)
 
 /// The map resolver of window spawners: records the cell, then (once the load is in place, so every
 /// neighbouring spawner is known) builds a grille and windows on the sides without a neighbour.
-/proc/resolve_wingrille(atom/loc, path, list/varedits)
-	var/obj/effect/wingrille_spawn/P = path
+/proc/resolve_wingrille(atom/loc, path /*: path */, list/varedits /*: record(win_path = path|null, id = text|num|null) */) as num
+	var/obj/effect/wingrille_spawn/P /*: path /obj/effect/wingrille_spawn */ = path
 	var/turf/T = get_turf(loc)
 	if(!T || !MAP_VAR(P, varedits, win_path) || !SSticker || round_game_state() >= GAME_STATE_FINISHED)
 		return TRUE
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/effect/wingrille_spawn)
 	return TRUE
 
 /// Builds one window spawner cell on `T`.
-/proc/wingrille_build(turf/T, path, list/varedits)
+/proc/wingrille_build(turf/T, path, list/varedits /*: record(win_path = path|null, id = text|num|null) */) as null
 	var/obj/effect/wingrille_spawn/P = path
 	var/win_path = MAP_VAR(P, varedits, win_path)
 	var/list/cells = GLOB.map_resolve_scratch["wingrille"]
@@ -51,12 +51,12 @@ CAPABILITIES(/obj/effect/wingrille_spawn)
 			wingrille_window_spawned(new_win, path, varedits)
 
 /// Per-type touches on each window a spawner makes.
-/proc/wingrille_window_spawned(obj/structure/window/W, path, list/varedits)
+/proc/wingrille_window_spawned(obj/structure/window/W, path /*: path */, list/varedits /*: record(win_path = path, id = text|num|null) */) as null
 	if(ispath(path, /obj/effect/wingrille_spawn/reinforced/crescent))
 		W.set_max_integrity(1000000)
 		W.update_integrity(1000000)
 	else if(ispath(path, /obj/effect/wingrille_spawn/reinforced/polarized))
-		var/obj/effect/wingrille_spawn/reinforced/polarized/P = path
+		var/obj/effect/wingrille_spawn/reinforced/polarized/P /*: path /obj/effect/wingrille_spawn/reinforced/polarized */ = path
 		var/id = MAP_VAR(P, varedits, id)
 		var/obj/structure/window/reinforced/polarized/polarized = W
 		if(id && istype(polarized))

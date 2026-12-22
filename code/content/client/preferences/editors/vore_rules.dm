@@ -9,7 +9,7 @@
 	category = "preferences"
 	sort_order = 11
 	/// The tester's last answer per player (ckey -> list(partner, mechanic, role, allowed, lines)); view state of the open window only.
-	var/list/test_results
+	var/list/test_results //: list(text = record(partner = text, mechanic = text, role = num, allowed = num, lines = list(text)))
 
 UI_SCHEMA(pref_rule_row, row(verdict = int(), sentence = schema_text(), conditions = list_of(row(k = schema_text(), n = int(), a = nullable(schema_any()), p = int()))))
 
@@ -35,14 +35,14 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 	)
 
 /// Rules as the window shows them: the row and its sentence.
-/proc/vore_rules_wire(list/rules)
+/proc/vore_rules_wire(list/rules) as /list /*returns: list(list(text = json))*/
 	var/list/wire = list()
 	for(var/list/rule as anything in rules)
 		wire += list(list("verdict" = rule[PRK_VERDICT], "sentence" = pref_rule_sentence(rule), "conditions" = rule[PRK_CONDITIONS]))
 	return wire
 
 /// The condition menu and the caps, for the editor's dropdowns.
-/proc/vore_rules_menu()
+/proc/vore_rules_menu() as /list /*returns: list(text = list(text)|list(list(text = list(list(text = text))|list(num)|num|text))|list(text = num))*/
 	var/list/kinds = list()
 	for(var/kind in GLOB.pref_condition_menu)
 		var/list/row = GLOB.pref_condition_menu[kind]
@@ -50,7 +50,7 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 		for(var/arg in row["args"])
 			arg_rows += list(list("id" = arg, "label" = row["args"][arg]))
 		kinds += list(list("id" = kind, "label" = row["label"], "args" = arg_rows, "amounts" = row["amounts"], "amount_mode" = row["amount_mode"]))
-	var/list/species = list()
+	var/list/species /*: list(text) */ = list()
 	for(var/name in GLOB.all_species)
 		species += name
 	return list("kinds" = kinds, "species" = species, "caps" = list("rules" = PREF_MAX_RULES, "global_rules" = PREF_MAX_GLOBAL_RULES, "conditions" = PREF_MAX_CONDITIONS, "species" = PREF_MAX_SPECIES))
@@ -58,8 +58,8 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 /// The characters the tester and the lists can pick: the other living characters of connected players. Each is offered by a pick token
 /// (the body's handle_of(), as text), never its player's key; vore_rules_partner() resolves a token again and takes only a character this list would offer
 /// now. `allow` / `block` say whether the character is on that list of `R` already.
-/proc/vore_rules_partners(mob/owner, datum/record/vore_prefs/R = null)
-	var/list/partners = list()
+/proc/vore_rules_partners(mob/owner, datum/record/vore_prefs/R = null) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/partners /*: list(list(text = null|num|text)) */ = list()
 	for(var/client/C as anything in GLOB.clients)
 		var/mob/living/who = C.mob
 		if(!vore_rules_partner_offered(owner, who) || length(partners) >= 100)
@@ -68,30 +68,33 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 	return partners
 
 /// The pick token of a character: its handle as whole-number text (num2text with enough digits: "[]" would print a large handle in exponent form).
-/proc/vore_rules_pick_token(mob/who)
+/proc/vore_rules_pick_token(mob/who) as text
 	return num2text(handle_of(who), 12)
 
 /// Whether `who` is a character vore_rules_partners() offers `owner`: another living body a connected player drives.
-/proc/vore_rules_partner_offered(mob/owner, mob/living/who)
+/proc/vore_rules_partner_offered(mob/owner, mob/living/who) as num
 	return istype(who) && who != owner && !isnull(who.client)
 
 /// The character a pick token names (see vore_rules_partners()), or null: a token that is no offered character's handle (a key, a typed
 /// name, a body nobody drives) names nobody.
-/proc/vore_rules_partner(mob/owner, token)
+/proc/vore_rules_partner(mob/owner, token /*: text */) as /mob/living
 	if(!istext(token))
 		return null
-	var/mob/living/who = handle_get(token)
-	if(!istype(who) || vore_rules_pick_token(who) != token || !vore_rules_partner_offered(owner, who))
+	var/datum/referent = handle_get(token)
+	if(!istype(referent, /mob/living))
+		return null
+	var/mob/living/who = referent
+	if(vore_rules_pick_token(who) != token || !vore_rules_partner_offered(owner, who))
 		return null
 	return who
 
-/datum/preference_editor/vore_rules/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/vore_rules/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	if(!user?.client || user.client != preferences.client())
 		return PREF_UPDATE_REJECTED
 	return apply_action(user, action, params)
 
 /// Runs one action on the user's own rules (the window's actions, reached through handle_action()).
-/datum/preference_editor/vore_rules/proc/apply_action(mob/user, action, list/params)
+/datum/preference_editor/vore_rules/proc/apply_action(mob/user, action as text, list/params /*: list(text = json) */) as num
 	var/list/typed
 	var/problem
 	switch(action)
@@ -145,7 +148,7 @@ UI_SCHEMA(pref_editor_vore_rules, row(global_rules = list_of(pref_rule_row()), m
 	return PREF_UPDATE_ACCEPTED
 
 /// Asks pref_allows() what it would answer for another character, and keeps the answer for the window.
-/datum/preference_editor/vore_rules/proc/run_test(mob/user, partner_id, mechanic, role)
+/datum/preference_editor/vore_rules/proc/run_test(mob/user, partner_id /*: text */, mechanic as text, role as num) as num
 	var/mob/living/partner = vore_rules_partner(user, partner_id)
 	if(!partner || !GLOB.pref_mechanics[mechanic] || role < PREF_ROLE_NONE || role > PREF_ROLE_PRED)
 		return PREF_UPDATE_REJECTED

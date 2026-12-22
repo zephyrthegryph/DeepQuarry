@@ -6,10 +6,13 @@ license = "GPL-3.0-only"
 description = "Native compiler client and immutable output pair publication"
 
 [features]
+# Opt in for isolated RustyDream bundle validation. DMB output is unaffected.
+rd-native-compiler = ["dep:rd-compiler"]
 allocation-counting = ["dm-profile/allocation-counting"]
 allocation-sites = ["allocation-counting", "dm-profile/allocation-sites"]
 
 [dependencies]
+rd-compiler = { path = "../rd-compiler", optional = true }
 mimalloc = "0.1.52"
 rayon = "1.12"
 dm-profile = { path = "../dm-profile" }
@@ -45,6 +48,12 @@ hostio = { path = "../../../analyze/hostio" }
 dreammaker = { path = "../../../analyze/vendor/dreammaker" }
 # DreamChecker, whose native checker reads this front end's tree (`dreamchecker_input.rs`).
 dreamchecker = { path = "../../../analyze/vendor/dreamchecker" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[build-dependencies]
+sha2 = "0.10"
 
 [dev-dependencies]
 # Semantic retained-vs-fresh oracle: incremental output may assign IDs stably

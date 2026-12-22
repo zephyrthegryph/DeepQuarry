@@ -3,7 +3,7 @@
 // with no `set category` is no tab entry (verb_panel_listed()), so the panel lists the ones the mob has been granted (PANEL_IF_GRANTED)
 // and a player has one entry in the right-click menu on their own mob instead of a verb each.
 
-GLOBAL_LIST_INIT(ability_panel_commands, list(
+GLOBAL_LIST_INIT(ability_panel_commands, list( //: list(list(text = text))
 	panel_command("mob.living.carbon.human.proc.acidspit", "Toggle Acid Spit (50)", "Readies an acidic spit, which burns the target if they are not wearing protective gear.", "Alien", null, PANEL_IF_GRANTED),
 	panel_command("mob.living.carbon.human.proc.evolve", "Evolve (500)", "Produce an internal egg sac capable of spawning children. Only one queen can exist at a time.", "Alien", null, PANEL_IF_GRANTED),
 	panel_command("mob.living.carbon.human.proc.gut", "Slaughter", "While grabbing someone aggressively, rip their guts out or tear them apart.", "Alien", null, PANEL_IF_GRANTED),
@@ -203,61 +203,61 @@ GLOBAL_LIST_INIT(ability_panel_commands, list(
 ))
 
 /// The Abilities menu entry: opens the abilities panel of the mob.
-/mob/living/proc/abilities_panel_chosen(datum/act/op/A)
+/mob/living/proc/abilities_panel_chosen(datum/act/op/A) as num
 	command_panel_open(src, "abilities", "Abilities", GLOB.ability_panel_commands)
 	return OP_OK
 
 // What the ability commands that took an `M as mob in oview()` argument can be used on: the panel asks the owner to pick one of these.
 
 /// Every mob in view of the owner, but not the owner.
-/mob/living/proc/panel_targets_oview_mobs()
+/mob/living/proc/panel_targets_oview_mobs() as /list /*returns: list(/mob)*/
 	. = list()
-	for(var/mob/M in oview(src))
+	for(var/mob/M in exterior_oview(src))
 		. += M
 
 /// Every human in view of the owner, but not the owner.
-/mob/living/proc/panel_targets_oview_humans()
+/mob/living/proc/panel_targets_oview_humans() as /list /*returns: list(/mob/living/carbon/human)*/
 	. = list()
-	for(var/mob/living/carbon/human/H in oview(src))
+	for(var/mob/living/carbon/human/H in exterior_oview(src))
 		. += H
 
 /// The living carbon mobs within one tile (the owner included, who may lick their own wounds).
-/mob/living/proc/panel_targets_touchable_carbon()
+/mob/living/proc/panel_targets_touchable_carbon() as /list /*returns: list(/mob/living/carbon)*/
 	. = list()
-	for(var/mob/living/carbon/C in view(1, src))
+	for(var/mob/living/carbon/C in exterior_seen(1, src))
 		. += C
 
 /// Who can climb on: the living mobs next to the owner; with riders already up, the owner itself, since the command then sends the riders off.
-/mob/living/proc/panel_targets_mountable()
+/mob/living/proc/panel_targets_mountable() as /list /*returns: list(/mob/living)*/
 	if(LAZYLEN(buckled_mob_list()))
 		return list(src)
 	return living_mobs(1)
 
 /// The living mobs within one tile that can be eaten.
-/mob/living/proc/panel_targets_nearby_living()
+/mob/living/proc/panel_targets_nearby_living() as /list /*returns: list(/mob/living)*/
 	return living_mobs_in_view(1)
 
 /// The objects and turfs within one tile that acid can be spat on.
-/mob/living/proc/panel_targets_acid()
+/mob/living/proc/panel_targets_acid() as /list /*returns: list(/atom)*/
 	. = list()
-	for(var/atom/A in oview(1, src))
+	for(var/atom/A in exterior_oview(1, src))
 		if(isobj(A) || isturf(A))
 			. += A
 
 /// Does this mob carry an integrated communicator? (A silicon's own; the abilities panel lists the command for those only.)
-/mob/living/proc/has_integrated_communicator(id)
+/mob/living/proc/has_integrated_communicator(id) as num
 	return !!integrated_communicator_item()
 
 /// Does this mob carry an integrated PDA?
-/mob/living/proc/has_integrated_pda(id)
+/mob/living/proc/has_integrated_pda(id) as num
 	return !!integrated_pda_item()
 
 /// The integrated communicator of this mob, or null: a silicon names its own.
-/mob/living/proc/integrated_communicator_item()
+/mob/living/proc/integrated_communicator_item() as /obj/item/communicator
 	return null
 
 /// The integrated PDA of this mob, or null.
-/mob/living/proc/integrated_pda_item()
+/mob/living/proc/integrated_pda_item() as /obj/item/pda/ai
 	return null
 
 /mob/living/silicon/ai/integrated_communicator_item()
@@ -279,21 +279,21 @@ GLOBAL_LIST_INIT(ability_panel_commands, list(
 	return pda
 
 /// Opens the integrated communicator.
-/mob/living/proc/use_integrated_communicator()
+/mob/living/proc/use_integrated_communicator() as null
 	var/obj/item/communicator/integrated/communicator_item = integrated_communicator_item()
 	if(!communicator_item)
 		return
 	communicator_item.use_by(src)
 
 /// Opens the integrated PDA.
-/mob/living/proc/use_integrated_pda()
+/mob/living/proc/use_integrated_pda() as null
 	var/obj/item/pda/ai/pda_item = integrated_pda_item()
 	if(!pda_item)
 		return
 	pda_item.open_for(src)
 
 /// A panel row's `shown` proc: listed while the owner's type has the row's command proc (a human's tail toggle, a cyborg's rest style).
-/mob/living/proc/panel_owner_can_call(id)
+/mob/living/proc/panel_owner_can_call(id) as num
 	for(var/list/entry as anything in GLOB.ability_panel_commands)
 		if(entry["id"] != id)
 			continue
@@ -303,5 +303,5 @@ GLOBAL_LIST_INIT(ability_panel_commands, list(
 	return FALSE
 
 /// A panel row's `shown` proc: listed while the owner has a soulcatcher of their own.
-/mob/living/proc/panel_has_soulgem(id)
+/mob/living/proc/panel_has_soulgem(id) as num
 	return !!soulgem

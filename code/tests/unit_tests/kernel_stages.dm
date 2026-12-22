@@ -9,7 +9,7 @@
 /datum/unit_test/kernel_hotspot_work
 
 /// Puts out whatever the hotspot test's burn spread around `T` and cools the floors it heated. The test is the only thing burning in the world.
-/proc/kernel_hotspot_test_cleanup(turf/T)
+/proc/kernel_hotspot_test_cleanup(turf/T) as null
 	for(var/obj/effect/hotspot/fire in world)
 		qdel(fire)
 	for(var/turf/open/near in range(KERNEL_HOTSPOT_TEST_REACH, T))

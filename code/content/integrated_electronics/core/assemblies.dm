@@ -19,7 +19,7 @@
 	var/locked = FALSE as num // If true, the assembly cannot be opened with a crowbar
 	var/tmp/obj/item/card/id/locked_by	// The ID that locked this assembly
 	var/tmp/obj/item/card/id/access_card	// ID card for door access
-	var/list/component_positions // Stores circuit positions as list of lists: list("ref" = ref, "x" = x, "y" = y)
+	var/list/component_positions /* Stores circuit positions as list of lists: list("ref" = ref, "x" = x, "y" = y) */ //: list(list(text = null|num|text))
 
 CAPABILITIES(/obj/item/electronic_assembly)
 	configure(obj_rules(show_messages = TRUE))
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 /obj/item/electronic_assembly/var/tmp/power_relevant = null as num|null
 
 /// Idle power every 2 s while there is power-relevant work (a battery plus a circuit that makes or draws idle power).
-/obj/item/electronic_assembly/proc/assembly_power_step(datum/act/timer/A)
+/obj/item/electronic_assembly/proc/assembly_power_step(datum/act/timer/A) as null
 	var/seconds_per_tick = 20 // the interval, in deciseconds, as the old sweep passed it
 	handle_idle_power(seconds_per_tick)
 
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 
 // (Re)computes whether handle_idle_power() has anything to do: a battery to draw
 // from plus at least one circuit that makes or draws idle power.
-/obj/item/electronic_assembly/proc/recompute_power_relevant()
+/obj/item/electronic_assembly/proc/recompute_power_relevant() as null
 	var/relevant = FALSE
 	if(battery && battery.loc == src)
 		for(var/obj/item/integrated_circuit/IC in contents)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 				break
 	set_power_relevant(relevant)
 
-/obj/item/electronic_assembly/proc/handle_idle_power(seconds_per_tick)
+/obj/item/electronic_assembly/proc/handle_idle_power(seconds_per_tick as num) as null
 	set_net_power(0) // Reset this. This gets increased/decreased with [give/draw]_power() outside of this loop.
 
 	// Early-out: no battery / nothing power-relevant means double-iterating
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 			if(!draw_power(IC.power_draw_idle * draw_scale))
 				IC.power_fail()
 
-/obj/item/electronic_assembly/proc/check_interactivity(mob/user)
+/obj/item/electronic_assembly/proc/check_interactivity(mob/user) as num
 	return tgui_status(user, GLOB.tgui_physical_state) == STATUS_INTERACTIVE
 
 /obj/item/electronic_assembly/get_cell()
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 	return data
 
 /// /obj/item/electronic_assembly's window data.
-/obj/item/electronic_assembly/proc/ui_data_obj_item_electronic_assembly(mob/user, datum/tgui/_ui, datum/tgui_state/_state)
+/obj/item/electronic_assembly/proc/ui_data_obj_item_electronic_assembly(mob/user, datum/tgui/_ui, datum/tgui_state/_state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	var/total_parts = 0
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/electronic_assembly)
 
 	return data
 
-/obj/item/electronic_assembly/proc/ui_act_export_circuit(datum/act/op/A)
+/obj/item/electronic_assembly/proc/ui_act_export_circuit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!LAZYLEN(contents))
 		to_chat(user, span_warning("There's nothing in the [src] to export!"))
@@ -205,16 +205,16 @@ CAPABILITIES(/datum/ic_export_view)
 
 // Actual assembly actions
 
-/obj/item/electronic_assembly/proc/ui_act_rename(datum/act/op/A)
+/obj/item/electronic_assembly/proc/ui_act_rename(datum/act/op/A) as num
 	var/mob/user = A.actor
 	electronic_assembly_verb_rename(user)
 	return TRUE
 
 /// Why there is no cell to take out, or null.
-/obj/item/electronic_assembly/proc/cell_removal_refusal(datum/act/op/A)
+/obj/item/electronic_assembly/proc/cell_removal_refusal(datum/act/op/A) as /datum/msg/instance
 	return battery ? null : msg_reason("there's no power cell to remove from \the [src]")
 
-/obj/item/electronic_assembly/proc/ui_act_remove_cell(datum/act/op/A)
+/obj/item/electronic_assembly/proc/ui_act_remove_cell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = get_turf(src)
 	var/obj/item/cell/device/removed = rel_take(src, nameof(/obj/item/electronic_assembly::battery))
@@ -225,7 +225,7 @@ CAPABILITIES(/datum/ic_export_view)
 
 	// Circuit actions
 
-/obj/item/electronic_assembly/proc/ui_act_wire_internal(datum/act/op/A, pin1_arg, pin2_arg)
+/obj/item/electronic_assembly/proc/ui_act_wire_internal(datum/act/op/A, pin1_arg /*: /datum/integrated_io */, pin2_arg /*: /datum/integrated_io */) as num
 	var/datum/integrated_io/pin1 = pin1_arg
 	if(!istype(pin1))
 		return
@@ -251,7 +251,7 @@ CAPABILITIES(/datum/ic_export_view)
 
 	return TRUE
 
-/obj/item/electronic_assembly/proc/ui_act_remove_all_wires(datum/act/op/A, pin)
+/obj/item/electronic_assembly/proc/ui_act_remove_all_wires(datum/act/op/A, pin /*: /datum/integrated_io */) as num
 	var/datum/integrated_io/pin1 = pin
 	if(!istype(pin1))
 		return
@@ -267,7 +267,7 @@ CAPABILITIES(/datum/ic_export_view)
 
 	return TRUE
 
-/obj/item/electronic_assembly/proc/ui_act_open_circuit(datum/act/op/A, ref)
+/obj/item/electronic_assembly/proc/ui_act_open_circuit(datum/act/op/A, ref /*: /obj/item/integrated_circuit */) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!isnull(ref) && !(ref in contents_of(src)))
@@ -278,7 +278,7 @@ CAPABILITIES(/datum/ic_export_view)
 	C.tgui_interact(user, null, ui)
 	return TRUE
 
-/obj/item/electronic_assembly/proc/ui_act_remove_circuit(datum/act/op/A, ref)
+/obj/item/electronic_assembly/proc/ui_act_remove_circuit(datum/act/op/A, ref /*: /obj/item/integrated_circuit */) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
@@ -288,7 +288,7 @@ CAPABILITIES(/datum/ic_export_view)
 	C.remove(user)
 	return TRUE
 
-/obj/item/electronic_assembly/proc/ui_act_update_component_position(datum/act/op/A, ref, x, y)
+/obj/item/electronic_assembly/proc/ui_act_update_component_position(datum/act/op/A, ref /*: /obj/item/integrated_circuit */, x as num, y as num) as num
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
 	var/obj/item/integrated_circuit/C = ref
@@ -302,7 +302,7 @@ CAPABILITIES(/datum/ic_export_view)
 
 	// Find existing position entry or create new one
 	var/found = FALSE
-	for(var/list/pos_data in component_positions)
+	for(var/list/pos_data /*: list(text = null|num|text) */ in component_positions)
 		if(pos_data["ref"] == handle_of(C))
 			pos_data["x"] = new_x
 			pos_data["y"] = new_y
@@ -310,13 +310,14 @@ CAPABILITIES(/datum/ic_export_view)
 			break
 
 	if(!found)
-		UNTYPED_LIST_ADD(component_positions, list("ref" = handle_of(C), "x" = new_x, "y" = new_y))
+		var/list/position_row /*: list(list(text = null|num|text)) */ = list(list("ref" = handle_of(C), "x" = new_x, "y" = new_y))
+		add_component_positions(position_row)
 
 	return TRUE
 // End TGUI
 
 /// Old Rename Circuit verb: Rename your circuit, useful to stay organized.
-/obj/item/electronic_assembly/proc/electronic_assembly_verb_rename(mob/user)
+/obj/item/electronic_assembly/proc/electronic_assembly_verb_rename(mob/user) as null
 	var/mob/M = user
 	if(!check_interactivity(M))
 		return
@@ -325,7 +326,7 @@ CAPABILITIES(/datum/ic_export_view)
 		return
 	open_request(src, /datum/prompt/text/electronics_rename, PROC_REF(rename_entered), answerer = M, question = "What do you want to name this?", default = name)
 
-/obj/item/electronic_assembly/proc/rename_entered(datum/act/request/A)
+/obj/item/electronic_assembly/proc/rename_entered(datum/act/request/A) as null
 	var/datum/prompt/text/electronics_rename/request = A.request
 	if(request.captures_gone())
 		return
@@ -336,7 +337,7 @@ CAPABILITIES(/datum/ic_export_view)
 	apply_rename(A)
 	SStgui.update_uis(src)
 
-/obj/item/electronic_assembly/proc/apply_rename(datum/act/request/A)
+/obj/item/electronic_assembly/proc/apply_rename(datum/act/request/A) as null
 	var/mob/M = A.request.answerer
 	if(!check_interactivity(M))
 		return
@@ -346,7 +347,7 @@ CAPABILITIES(/datum/ic_export_view)
 		to_chat(M, span_notice("The machine now has a label reading '[input]'."))
 		name = input
 
-/obj/item/electronic_assembly/proc/can_move()
+/obj/item/electronic_assembly/proc/can_move() as num
 	return FALSE
 
 /obj/item/electronic_assembly/draw(datum/look/look)
@@ -368,18 +369,18 @@ CAPABILITIES(/datum/ic_export_view)
 		if(opened)
 			tgui_interact(user)
 
-/obj/item/electronic_assembly/proc/get_part_complexity()
+/obj/item/electronic_assembly/proc/get_part_complexity() as num
 	. = 0
 	for(var/obj/item/integrated_circuit/part in contents)
 		. += part.complexity
 
-/obj/item/electronic_assembly/proc/get_part_size()
+/obj/item/electronic_assembly/proc/get_part_size() as num
 	. = 0
 	for(var/obj/item/integrated_circuit/part in contents)
 		. += part.size
 
 // Returns true if the circuit made it inside.
-/obj/item/electronic_assembly/proc/add_circuit(obj/item/integrated_circuit/IC, mob/user)
+/obj/item/electronic_assembly/proc/add_circuit(obj/item/integrated_circuit/IC, mob/user) as num
 	if(!opened)
 		to_chat(user, span_warning("\The [src] isn't opened, so you can't put anything inside.  Try using a crowbar."))
 		return FALSE
@@ -406,11 +407,11 @@ CAPABILITIES(/datum/ic_export_view)
 	return TRUE
 
 // Non-interactive version of above that always succeeds, intended for build-in circuits that get added on assembly initialization.
-/obj/item/electronic_assembly/proc/force_add_circuit(obj/item/integrated_circuit/IC)
+/obj/item/electronic_assembly/proc/force_add_circuit(obj/item/integrated_circuit/IC) as null
 	IC.forceMove(src)
 	rel_set(IC, nameof(IC.assembly), src)
 
-/obj/item/electronic_assembly/afterattack(atom/target, mob/user, proximity)
+/obj/item/electronic_assembly/afterattack(atom/target, mob/user, proximity as num)
 	var/scanned = FALSE
 	if(proximity)
 		// Existing sensor support
@@ -425,7 +426,7 @@ CAPABILITIES(/datum/ic_export_view)
 		G.afterattack(target, user, proximity, null)
 
 /// Old attackby.
-/obj/item/electronic_assembly/proc/interaction_item(datum/act/op/A)
+/obj/item/electronic_assembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/integrated_circuit))
@@ -498,7 +499,7 @@ CAPABILITIES(/datum/ic_export_view)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/electronic_assembly/proc/wrench_used(datum/act/op/A)
+/obj/item/electronic_assembly/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!can_anchor)
@@ -513,7 +514,7 @@ CAPABILITIES(/datum/ic_export_view)
 	return OP_OK
 
 /// A crowbar opens or closes the assembly, unless it is locked.
-/obj/item/electronic_assembly/proc/crowbar_used(datum/act/op/A)
+/obj/item/electronic_assembly/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(locked)
@@ -525,7 +526,7 @@ CAPABILITIES(/datum/ic_export_view)
 	return OP_OK
 
 /// A screwdriver in the opened assembly opens its component window.
-/obj/item/electronic_assembly/proc/screwdriver_used(datum/act/op/A)
+/obj/item/electronic_assembly/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(opened)
 		tgui_interact(user)
@@ -534,23 +535,23 @@ CAPABILITIES(/datum/ic_export_view)
 	return OP_OK
 
 /// The Rename Circuit menu entry.
-/obj/item/electronic_assembly/proc/assembly_rename_op(datum/act/op/A)
+/obj/item/electronic_assembly/proc/assembly_rename_op(datum/act/op/A) as num
 	electronic_assembly_verb_rename(A.actor)
 	return OP_OK
 
 /// The names the self-use question offers.
-/obj/item/electronic_assembly/proc/input_choices(datum/act/op/A)
-	var/list/options = input_prompt_options()
+/obj/item/electronic_assembly/proc/input_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/options /*: list(list(/obj/item/integrated_circuit/input)|list(text)) */ = input_prompt_options()
 	return options[1]
 
 /// Old attack_self: ask which input circuit to use, then ask that circuit for its input.
-/obj/item/electronic_assembly/proc/interaction_self(datum/act/op/A)
+/obj/item/electronic_assembly/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!check_interactivity(user))
 		return OP_OK
 	if(opened)
 		tgui_interact(user)
-	var/list/options = input_prompt_options()
+	var/list/options /*: list(list(/obj/item/integrated_circuit/input)|list(text)) */ = input_prompt_options()
 	var/list/input_selection = options[1]
 	var/list/available_inputs = options[2]
 	var/selection = A.step_value("k_input")
@@ -563,9 +564,9 @@ CAPABILITIES(/datum/ic_export_view)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/item/electronic_assembly/proc/input_prompt_options()
-	var/list/input_selection = list()
-	var/list/available_inputs = list()
+/obj/item/electronic_assembly/proc/input_prompt_options() as /list /*returns: list(list(/obj/item/integrated_circuit/input)|list(text))*/
+	var/list/input_selection /*: list(text) */ = list()
+	var/list/available_inputs /*: list(/obj/item/integrated_circuit/input) */ = list()
 	for(var/obj/item/integrated_circuit/input/input in contents)
 		if(input.can_be_asked_input)
 			available_inputs.Add(input)
@@ -581,7 +582,7 @@ CAPABILITIES(/datum/ic_export_view)
 	return list(input_selection, available_inputs)
 
 /// Old attack_robot: an adjacent cyborg uses it in hand; otherwise the default.
-/obj/item/electronic_assembly/proc/assembly_robot_use(datum/act/op/A)
+/obj/item/electronic_assembly/proc/assembly_robot_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return OP_DECLINE
@@ -589,7 +590,7 @@ CAPABILITIES(/datum/ic_export_view)
 	return OP_OK
 
 // Returns true if power was successfully drawn.
-/obj/item/electronic_assembly/proc/draw_power(amount)
+/obj/item/electronic_assembly/proc/draw_power(amount as num) as num
 	if(battery)
 		var/lost = battery.use(amount * CELLRATE)
 		set_net_power(net_power - lost)
@@ -597,18 +598,18 @@ CAPABILITIES(/datum/ic_export_view)
 	return FALSE
 
 // Ditto for giving.
-/obj/item/electronic_assembly/proc/give_power(amount)
+/obj/item/electronic_assembly/proc/give_power(amount as num) as num
 	if(battery)
 		var/gained = battery.give(amount * CELLRATE)
 		set_net_power(net_power + gained)
 		return TRUE
 	return FALSE
 
-/obj/item/electronic_assembly/proc/on_anchored()
+/obj/item/electronic_assembly/proc/on_anchored() as null
 	for(var/obj/item/integrated_circuit/IC in contents)
 		IC.on_anchored()
 
-/obj/item/electronic_assembly/proc/on_unanchored()
+/obj/item/electronic_assembly/proc/on_unanchored() as null
 	for(var/obj/item/integrated_circuit/IC in contents)
 		IC.on_unanchored()
 

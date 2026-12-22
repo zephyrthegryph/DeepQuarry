@@ -1,0 +1,14 @@
+"a" = (/turf/simulated/floor,/area/space)
+"b" = (/obj/machinery/portable_atmospherics/canister/air,/turf/simulated/floor,/area/space)
+"c" = (/obj/structure/closet/crate,/turf/simulated/floor,/area/space)
+"d" = (/obj/structure/closet/crate/plastic,/turf/simulated/floor,/area/space)
+"e" = (/obj/machinery/computer/power_monitor,/turf/simulated/floor,/area/space)
+"f" = (/obj/structure/table/rack/shelf/steel,/turf/simulated/floor,/area/space)
+"g" = (/obj/structure/table/standard,/turf/simulated/floor,/area/space)
+
+(1,1,1) = {"
+fbaef
+aaaaa
+gaaag
+caaad
+"}

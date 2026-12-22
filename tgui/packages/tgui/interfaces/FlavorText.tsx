@@ -11,7 +11,7 @@ export const FlavorText = () => {
   const { data, act } = useBackend<FlavorTextData, FlavorTextActions>();
   const { parts } = data;
   return (
-    <Window width={560} height={500} title="Update Flavour Text">
+    <Window hideStatus width={560} height={500} title="Update Flavour Text">
       <Window.Content scrollable>
         <Section
           title="Update Flavour Text"

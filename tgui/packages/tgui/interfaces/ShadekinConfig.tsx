@@ -40,7 +40,7 @@ export const ShadekinConfig = (props) => {
     (savefile_selected ? 0 : 90);
 
   return (
-    <Window width={300} height={windowHeight} theme="abductor">
+    <Window hideStatus width={300} height={windowHeight} theme="abductor">
       <Window.Content>
         <Stack fill vertical g={0}>
           {isSubtle && (

@@ -23,22 +23,22 @@
 // ---------------------------------------------------------------------------
 
 /// Deciseconds of windup before the swing lands. Override `melee_windup` per weapon.
-/obj/item/proc/get_melee_windup()
+/obj/item/proc/get_melee_windup() as num
 	if(combat_of(src).windup)
 		return combat_of(src).windup
 	// Indexed by w_class: TINY, SMALL, NORMAL, LARGE, HUGE.
-	var/static/list/windup_by_size = list(2, 3, 4, 6, 9)
+	var/static/list/windup_by_size /*: list(num) */ = list(2, 3, 4, 6, 9)
 	return windup_by_size[clamp(w_class, ITEMSIZE_TINY, ITEMSIZE_HUGE)]
 
 /// Deciseconds of recovery (post-swing click cooldown). Override `melee_recovery` per weapon.
-/obj/item/proc/get_melee_recovery()
+/obj/item/proc/get_melee_recovery() as num
 	if(combat_of(src).recovery)
 		return combat_of(src).recovery
-	var/static/list/recovery_by_size = list(3, 4, 5, 7, 10)
+	var/static/list/recovery_by_size /*: list(num) */ = list(3, 4, 5, 7, 10)
 	return recovery_by_size[clamp(w_class, ITEMSIZE_TINY, ITEMSIZE_HUGE)]
 
 /// TRUE if this weapon's swing sweeps a 3-tile frontal arc instead of a single tile.
-/obj/item/proc/melee_is_sweep()
+/obj/item/proc/melee_is_sweep() as num
 	if(!isnull(combat_of(src).sweep))
 		return combat_of(src).sweep
 	return w_class >= ITEMSIZE_LARGE
@@ -54,7 +54,7 @@
 /// Safety net for is_swinging: fires MELEE_SWING_STUCK_GRACE after the windup should have
 /// resolved. If the flag is still up for the same swing, something between the set and the
 /// clear runtimed — release it (and the resolving flag) rather than wedging the mob forever.
-/mob/living/proc/clear_stuck_swing(serial)
+/mob/living/proc/clear_stuck_swing(serial) as num
 	if(!STATE_GET(src, melee_swing, is_swinging) || serial != STATE_GET(src, melee_swing, melee_swing_serial))
 		return FALSE
 	log_world("[src] ([type]) melee swing #[serial] was still flagged after its windup expired; force-clearing is_swinging")
@@ -64,7 +64,7 @@
 
 /// The turfs a swing with `weapon` aimed at `target` would strike: the tile toward the
 /// target, plus (for sweeping weapons) the two 45-degree flanking tiles.
-/mob/living/proc/get_swing_tiles(atom/target, obj/item/weapon)
+/mob/living/proc/get_swing_tiles(atom/target, obj/item/weapon) as /list /*returns: list(/turf)*/
 	var/turf/origin = get_turf(src)
 	if(!origin)
 		return list()
@@ -86,7 +86,7 @@
 
 /// Run a full windup -> swing -> recovery against `target` with `weapon`. Returns TRUE if a
 /// swing was committed (whether or not it connected), FALSE if it couldn't start or cancelled.
-/mob/living/proc/begin_melee_swing(mob/living/target, obj/item/weapon)
+/mob/living/proc/begin_melee_swing(mob/living/target, obj/item/weapon) as num
 	if(STATE_GET(src, melee_swing, is_swinging))
 		return FALSE
 	if(QDELETED(target) || QDELETED(weapon))
@@ -131,10 +131,10 @@
 	return TRUE
 
 /// The windup is the weapon's, worked out when the swing began.
-/mob/living/proc/melee_swing_windup(datum/act/op/A)
+/mob/living/proc/melee_swing_windup(datum/act/op/A) as num
 	return A.arg("windup")
 
-/mob/living/proc/begin_melee_swing_living_done(datum/act/op/A)
+/mob/living/proc/begin_melee_swing_living_done(datum/act/op/A) as num
 	var/mob/living/target = A.arg("target")
 	var/obj/item/weapon = A.arg("weapon")
 	var/list/turf/swing_tiles = A.arg("tiles")
@@ -173,5 +173,5 @@
 
 	return TRUE
 
-/mob/living/proc/begin_melee_swing_living_failed(datum/act/op/A)
+/mob/living/proc/begin_melee_swing_living_failed(datum/act/op/A) as null
 	STATE_SET(src, melee_swing, is_swinging, FALSE)

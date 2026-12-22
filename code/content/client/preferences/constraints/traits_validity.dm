@@ -18,12 +18,12 @@
 	triggers = list("pos_traits", "neu_traits", "neg_traits", "species", "dirty_synth", "gross_meatbag")
 	affects = list("pos_traits", "neu_traits", "neg_traits")
 
-/datum/preference_constraint/traits_species_filter/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/traits_species_filter/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	prune_traits(preferences, /datum/preference/typed_list/traits/pos_traits, GLOB.positive_traits)
 	prune_traits(preferences, /datum/preference/typed_list/traits/neu_traits, GLOB.neutral_traits)
 	prune_traits(preferences, /datum/preference/typed_list/traits/neg_traits, GLOB.negative_traits)
 
-/datum/preference_constraint/traits_species_filter/proc/prune_traits(datum/preferences/preferences, list_type, list/bucket_whitelist)
+/datum/preference_constraint/traits_species_filter/proc/prune_traits(datum/preferences/preferences, list_type /*: path */, list/bucket_whitelist /*: list(path /datum/trait = /datum/trait) */) as null
 	var/list/list_value = preferences.read_preference(list_type)
 	if(!islist(list_value))
 		return
@@ -50,8 +50,8 @@
 	triggers = list("organ_data")
 	affects = list("dirty_synth", "gross_meatbag")
 
-/datum/preference_constraint/synth_flag_from_organs/apply(datum/preferences/preferences, changed_key, old_value, new_value)
-	var/list/organ_data = preferences.read_preference(/datum/preference/organ_data)
+/datum/preference_constraint/synth_flag_from_organs/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
+	var/list/organ_data /*: list(text = text) */ = preferences.read_preference(/datum/preference/organ_data)
 	if(organ_data && organ_data[O_BRAIN])
 		preferences.update_preference_by_type(/datum/preference/toggle/human/dirty_synth, 1)
 		preferences.update_preference_by_type(/datum/preference/toggle/human/gross_meatbag, 0)
@@ -64,7 +64,7 @@
 	triggers = list("species", "traits_cheating")
 	affects = list("starting_trait_points", "max_traits")
 
-/datum/preference_constraint/trait_budget_reset/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/trait_budget_reset/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	if(preferences.read_preference(/datum/preference/numeric/human/traits_cheating))
 		return // admin-cheating prefs persist their custom budget
 	var/datum/species/S = GLOB.all_species[preferences.read_preference(/datum/preference/choiced/species)]

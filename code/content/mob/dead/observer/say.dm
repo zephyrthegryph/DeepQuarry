@@ -1,4 +1,4 @@
-/mob/observer/dead/say(message, datum/language/speaking = null, whispering = 0)
+/mob/observer/dead/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	message = sanitize(message)
 
 	if(!message)
@@ -31,10 +31,10 @@
 
 	. = emote_dead(message)
 
-/mob/observer/dead/handle_track(message, verb = "says", mob/speaker = null, speaker_name, hard_to_hear)
+/mob/observer/dead/handle_track(message as text, verb = "says" as text, mob/speaker = null, speaker_name as text, hard_to_hear as num)
 	return "[speaker_name] ([ghost_follow_link(speaker, src)])"
 
-/mob/observer/dead/handle_speaker_name(mob/speaker = null, vname, hard_to_hear)
+/mob/observer/dead/handle_speaker_name(mob/speaker = null, vname as text, hard_to_hear as num)
 	var/speaker_name = ..()
 	//Announce computer and various stuff that broadcasts doesn't use it's real name but AI's can't pretend to be other mobs.
 	if(speaker && (speaker_name != speaker.real_name) && !isAI(speaker))

@@ -9,7 +9,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "nt_cruciforge"
 
-/obj/structure/prop/machine/nt_cruciforge/change_state(state)
+/obj/structure/prop/machine/nt_cruciforge/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("idle")

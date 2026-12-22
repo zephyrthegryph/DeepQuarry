@@ -5,7 +5,7 @@
 	var/datum/artifact_effect/released_effect
 	var/datum/released_owner
 
-/datum/artifact_master/interim2_configured_temperature/on_owned_release(var_name, datum/child)
+/datum/artifact_master/interim2_configured_temperature/on_owned_release(var_name as text, datum/child)
 	. = ..()
 	if(var_name == nameof(my_effects))
 		releases++

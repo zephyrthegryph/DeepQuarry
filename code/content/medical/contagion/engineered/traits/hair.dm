@@ -39,7 +39,6 @@ BONUS
 	var/obj/item/organ/external/head/head_organ = H.get_organ(BP_HEAD)
 	if(!istype(head_organ))
 		return
-	to_chat(H, span_warning("[pick("Your scalp itches.", "Your skin feels flakey.")]"))
 
 	switch(A.stage)
 		if(3, 4)
@@ -52,7 +51,7 @@ BONUS
 				after(src, 5 SECONDS, PROC_REF(change_hair), with = list(H, "Shaved", "Bald"))
 	return
 
-/datum/viral_trait/shedding/proc/change_hair(mob/living/carbon/human/H, f_style, h_style)
+/datum/viral_trait/shedding/proc/change_hair(mob/living/carbon/human/H, f_style as text, h_style as text) as null
 	if(!H)
 		return
 	if(f_style)

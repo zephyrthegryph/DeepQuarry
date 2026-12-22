@@ -7,7 +7,7 @@
 // took a sheet of M there (material(), reinforced()). A preset table (steel, wooden, reinforced, a bench or a rack) starts built with its layers, which
 // set_layers() writes into the graph as if somebody had built it from a sheet of each material, so taking a layer off gives the sheet back either way.
 
-DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER, 2048, 0)
+DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER, 2048, 0) //: list(text = /image)
 
 /obj/structure/table
 	name = "table frame"
@@ -33,12 +33,12 @@ DECLARE_SHARED_CACHE_EX(table_icon, GLOBAL_PROC_REF(build_table_icon), SC_NEVER,
 
 	/// Transient hand-off: shards produced by the most recent break_to_parts(), read
 	/// by callers (e.g. tableslam) that previously consumed take_damage()'s return.
-	var/list/last_break_shards
+	var/list/last_break_shards //: list(/obj/item/material/shard)
 
 	// Gambling tables. I'd prefer reinforced with carpet/felt/cloth/whatever, but AFAIK it's either harder or impossible to get /obj/item/stack/material of those.
 	// Convert if/when you can easily get stacks of these.
 	var/carpeted = 0 as num
-	var/carpeted_type = /obj/item/stack/tile/carpet
+	var/carpeted_type = /obj/item/stack/tile/carpet //: path|null
 
 
 STAGE_DEF(table, frame)
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/structure/table)
 /// The build ladder of a table: a bare frame, a sheet of any material for the plating (the wrench takes it off again), a second sheet dragged on for the
 /// reinforcement (the screwdriver takes it off, slowly), and the wrench that takes a bare frame down into a sheet of steel. The ledger refunds the sheets
 /// the layers took, the same material that went on.
-/proc/table_frame()
+/proc/table_frame() as /datum/capability
 	return construction(start(STAGE_TABLE_FRAME), \
 		stage(STAGE_TABLE_PLATED, stack(/obj/item/stack/material, 1), wait(2 SECONDS), \
 			when_proc(TYPE_PROC_REF(/obj/structure/table, plating_open)), \
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/structure/table)
 	return built_material(src, STAGE_TABLE_REINFORCED)
 
 /// The ledger entry of a sheet of `M` put on by hand: what taking the layer off gives back.
-/proc/table_sheet_ledger(datum/material/M)
+/proc/table_sheet_ledger(datum/material/M) as /list /*returns: list(list(text = json|path|/datum))*/
 	if(!M)
 		return list()
 	return list("material" = M, "rows" = M.stack_type ? list(list("res" = RES_STACK, "n" = 1, "type" = M.stack_type, "material" = M)) : list())
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/structure/table)
  * cultified table, a dimension theme. The graph is put at the frame and then walked up with a ledger of one sheet of each material, so the layers come
  * off and give the sheet back whoever put them on. Does not redraw (the caller does).
  */
-/obj/structure/table/proc/set_layers(datum/material/plating, datum/material/reinforcement)
+/obj/structure/table/proc/set_layers(datum/material/plating, datum/material/reinforcement) as null
 	graph_place(src, STAGE_TABLE_FRAME)
 	if(plating)
 		graph_advance(src, STAGE_TABLE_PLATED, null, table_sheet_ledger(plating))
@@ -156,46 +156,46 @@ CAPABILITIES(/obj/structure/table)
 			graph_advance(src, STAGE_TABLE_REINFORCED, null, table_sheet_ledger(reinforcement))
 
 /// Redraws and renames the table and its neighbours, and sets its strength for what it is made of now.
-/obj/structure/table/proc/refresh_layers()
+/obj/structure/table/proc/refresh_layers() as null
 	update_connections(TRUE)
 	update_desc()
 	update_material()
 
 /// A layer went on or came off (the build ladder's hook).
-/obj/structure/table/proc/layers_changed(datum/act/notice/A)
+/obj/structure/table/proc/layers_changed(datum/act/notice/A) as null
 	refresh_layers()
 
 /// The conditions of the ladder. Plating is open to a bare table that can be plated; reinforcing to a kind that can be (the stage itself says plated).
-/obj/structure/table/proc/plating_open(datum/act/A)
+/obj/structure/table/proc/plating_open(datum/act/A) as num
 	return can_plate
 
-/obj/structure/table/proc/reinforcement_open(datum/act/A)
+/obj/structure/table/proc/reinforcement_open(datum/act/A) as num
 	return can_reinforce
 
-/obj/structure/table/proc/standing_up(datum/act/A)
+/obj/structure/table/proc/standing_up(datum/act/A) /*returns: path*/
 	return (flipped != 1) ? null : /datum/msg/table/put_back_first
 
 /// Taking the plating or the reinforcement off needs a sheet to give back.
-/obj/structure/table/proc/plating_removable(datum/act/A)
+/obj/structure/table/proc/plating_removable(datum/act/A) /*returns: path*/
 	var/datum/material/M = material()
 	return (!!M?.stack_type) ? null : /datum/msg/table/plating_stuck
 
-/obj/structure/table/proc/carpet_off(datum/act/A)
+/obj/structure/table/proc/carpet_off(datum/act/A) /*returns: path*/
 	return (!carpeted) ? null : /datum/msg/table/carpet_on
 
-/obj/structure/table/proc/reinforcement_removable(datum/act/A)
+/obj/structure/table/proc/reinforcement_removable(datum/act/A) /*returns: path*/
 	var/datum/material/M = reinforced()
 	return (!!M?.stack_type) ? null : /datum/msg/table/reinforcement_stuck
 
-/obj/structure/table/proc/dismantle_allowed(datum/act/A)
+/obj/structure/table/proc/dismantle_allowed(datum/act/A) /*returns: path*/
 	return (can_dismantle) ? null : /datum/msg/table/no_dismantle
 
 /// The table has a surface to put things on: a plated one, or a kind that never is.
-/obj/structure/table/proc/has_surface(datum/act/A)
+/obj/structure/table/proc/has_surface(datum/act/A) /*returns: path*/
 	return (!can_plate || !!material()) ? null : MSG(table/needs_plating)
 
 /// The strength of the table follows what it is made of.
-/obj/structure/table/proc/update_material()
+/obj/structure/table/proc/update_material() as null
 	// The damage taken so far, read before the maximum changes: an intact table reports its maximum, so reading it after would count the new maximum twice.
 	var/damage = max_integrity - get_integrity()
 	if(!material())
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/structure/table)
 	// Preserve absolute damage accrued so far when the max changes.
 	update_integrity(max_integrity - damage)
 
-/obj/structure/table/proc/update_desc()
+/obj/structure/table/proc/update_desc() as null
 	if(material())
 		name = "[plating_display()] table"
 	else
@@ -223,24 +223,24 @@ CAPABILITIES(/obj/structure/table)
 
 // ---- the carpet and the repair ----
 
-/obj/structure/table/proc/can_carpet(datum/act/A)
+/obj/structure/table/proc/can_carpet(datum/act/A) /*returns: path*/
 	return (!carpeted && !!material()) ? null : /datum/msg/req_failed
 
-/obj/structure/table/proc/carpet_laid(datum/act/op/A)
+/obj/structure/table/proc/carpet_laid(datum/act/op/A) as num
 	var/obj/item/stack/tile/carpet/C = A.held
 	carpeted_type = C.type
 	set_carpeted(TRUE)
 	return OP_OK
 
-/obj/structure/table/proc/carpet_lifted(datum/act/op/A)
+/obj/structure/table/proc/carpet_lifted(datum/act/op/A) as num
 	new carpeted_type(loc)
 	set_carpeted(FALSE)
 	return OP_OK
 
-/obj/structure/table/proc/is_damaged(datum/act/A)
+/obj/structure/table/proc/is_damaged(datum/act/A) as num
 	return get_integrity() < max_integrity
 
-/obj/structure/table/proc/repaired(datum/act/op/A)
+/obj/structure/table/proc/repaired(datum/act/op/A) as num
 	repair_damage(max_integrity / 5)
 	return OP_OK
 
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/structure/table)
 /obj/structure/table/examine_icon()
 	return icon(icon=initial(icon), icon_state=initial(icon_state)) //Basically the map preview version
 
-/obj/structure/table/take_damage(damage_amount, damage_type = BRUTE, damage_flag, sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/structure/table/take_damage(damage_amount as num, damage_type = BRUTE as num|text, damage_flag as num|text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	// If the table is made of a brittle material, and is *not* reinforced with a non-brittle material, damage is multiplied by TABLE_BRITTLE_MATERIAL_MULTIPLIER
 	if(material() && material().is_brittle())
 		if(reinforced())
@@ -260,12 +260,12 @@ CAPABILITIES(/obj/structure/table)
 	return ..()
 
 // Reaching 0 integrity breaks the table into shards/sheets.
-/obj/structure/table/atom_destruction(damage_flag)
+/obj/structure/table/atom_destruction(damage_flag as num|text)
 	visible_message(span_warning("\The [src] breaks down!"))
 	break_to_parts()
 	return ..()
 
-/obj/structure/table/proc/finish_building()
+/obj/structure/table/proc/finish_building() as null
 
 	// A preset starts built with its layers.
 	if(plating_id)
@@ -292,11 +292,11 @@ CAPABILITIES(/obj/structure/table)
 	src.break_to_parts()
 
 /// A claw (a xenomorph's hand) tears the table apart.
-/obj/structure/table/proc/actor_is_xeno(datum/act/op/A)
+/obj/structure/table/proc/actor_is_xeno(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/X = A.actor
 	return (istype(X) && istype(X.species, /datum/species/xenos)) ? null : /datum/msg/req_failed
 
-/obj/structure/table/proc/clawed_apart(datum/act/op/A)
+/obj/structure/table/proc/clawed_apart(datum/act/op/A) as num
 	attack_alien(A.actor)
 	return OP_OK
 
@@ -325,8 +325,8 @@ CAPABILITIES(/obj/structure/table)
 //	if(S) shards += S
 // is to avoid filling the list with nulls, as place_shard won't place shards of certain materials (holo-wood, holo-steel)
 
-/obj/structure/table/proc/break_to_parts(full_return = 0)
-	var/list/shards = list()
+/obj/structure/table/proc/break_to_parts(full_return = 0 as num) as /list /*returns: list(/obj/item/material/shard)*/
+	var/list/shards /*: list(/obj/item/material/shard) */ = list()
 	var/obj/item/material/shard/S = null
 	if(reinforced())
 		if(reinforced().stack_type && (full_return || prob(20)))
@@ -365,14 +365,14 @@ CAPABILITIES(/obj/structure/table)
 		return TRUE
 	..()
 
-/proc/get_table_image(icon/ticon,ticonstate,tdir,tcolor,talpha)
+/proc/get_table_image(icon/ticon,ticonstate as num|text,tdir as num,tcolor as text,talpha as num) as /image
 	// Keyed by the icon file's path: a ref would be recycled. A runtime /icon has no stable
 	// identity, so it is built uncached.
 	if(!isfile(ticon))
 		return build_table_icon(ticon, ticonstate, tdir, tcolor, talpha)
 	return CACHED_KEY(table_icon, "[ticon]-[ticonstate]-[tdir]-[tcolor]-[talpha]", ticon, ticonstate, tdir, tcolor, talpha)
 
-/proc/build_table_icon(icon/ticon, ticonstate, tdir, tcolor, talpha)
+/proc/build_table_icon(icon/ticon, ticonstate as num|text, tdir as num, tcolor as text, talpha as num) as /image
 	var/image/I = image(icon = ticon, icon_state = ticonstate, dir = tdir)
 	if(tcolor)
 		I.color = tcolor
@@ -381,7 +381,7 @@ CAPABILITIES(/obj/structure/table)
 	return I
 
 /// Whether the table draws the frame, plating, reinforcement and carpet layers (a rack and a survival pod table draw their own sprite).
-/obj/structure/table/proc/draws_layers()
+/obj/structure/table/proc/draws_layers() as num
 	return TRUE
 
 /// The frame, plating, reinforcement and carpet of a standing table by its connections; a flipped one by the flipped tables beside it (watched: one
@@ -414,24 +414,24 @@ CAPABILITIES(/obj/structure/table)
 
 		look.state("flip[type]")
 		look.identity(name = plated_with ? "[plating_display()] table" : "table frame")
-		for(var/layer_image in flipped_layers(type))
-			look.overlay(layer_image)
+		for(var/flipped_layer in flipped_layers(type))
+			look.overlay(flipped_layer)
 
 /// The name of what the table is plated with (its display name), or null for a bare frame.
-/obj/structure/table/proc/plating_name()
+/obj/structure/table/proc/plating_name() as text
 	return material()?.name
 
 /// What the plating is called on the table (a flipped one is named after it).
-/obj/structure/table/proc/plating_display()
+/obj/structure/table/proc/plating_display() as text
 	return material()?.display_name
 
 /// The tint of the plating, or null for a bare frame.
-/obj/structure/table/proc/plating_colour()
+/obj/structure/table/proc/plating_colour() as text
 	return material()?.icon_colour
 
 /// The layers of a standing table, bottom first: the frame shape by connection, then plating, reinforcement and carpet.
-/obj/structure/table/proc/standing_layers()
-	var/list/layers = list()
+/obj/structure/table/proc/standing_layers() as /list /*returns: list(/image|null)*/
+	var/list/layers /*: list(/image|null) */ = list()
 	var/datum/material/plating = material()
 	var/datum/material/reinforcement = reinforced()
 	for(var/i = 1 to 4)
@@ -448,8 +448,8 @@ CAPABILITIES(/obj/structure/table)
 	return layers
 
 /// The layers of a flipped table of the given kind ("0", "1-", "1+", "2"): plating, reinforcement, carpet.
-/obj/structure/table/proc/flipped_layers(kind)
-	var/list/layers = list()
+/obj/structure/table/proc/flipped_layers(kind as num|text) as /list /*returns: list(/image|null|text)*/
+	var/list/layers /*: list(/image|null|text) */ = list()
 	var/datum/material/plating = material()
 	var/datum/material/reinforcement = reinforced()
 	if(plating)
@@ -460,7 +460,7 @@ CAPABILITIES(/obj/structure/table)
 		layers += "carpet_flip[kind]"
 	return layers
 
-/obj/structure/table/proc/get_all_connected_tables(list/found)
+/obj/structure/table/proc/get_all_connected_tables(list/found) as /list /*returns: list(/obj/structure/table)*/
 	if(!found)
 		found = list()
 	found |= src
@@ -492,22 +492,22 @@ CAPABILITIES(/obj/structure/table)
 		turn(dir, angle) turns dir by angle degrees counter-clockwise
 */
 
-/proc/dirs_to_corner_states(list/dirs)
+/proc/dirs_to_corner_states(list/dirs /*: list(num) */) as /list /*returns: list(num|text)*/
 	if(!istype(dirs))
 		return
 
-	var/list/ret = list(NORTHWEST, SOUTHEAST, NORTHEAST, SOUTHWEST)
+	var/list/ret /*: list(num|text) */ = list(NORTHWEST, SOUTHEAST, NORTHEAST, SOUTHWEST)
 
 	for(var/i = 1 to ret.len)
 		var/dir = ret[i]
-		. = CORNER_NONE
+		var/corner = CORNER_NONE
 		if(dir in dirs)
-			. |= CORNER_DIAGONAL
+			corner |= CORNER_DIAGONAL
 		if(turn(dir,45) in dirs)
-			. |= CORNER_COUNTERCLOCKWISE
+			corner |= CORNER_COUNTERCLOCKWISE
 		if(turn(dir,-45) in dirs)
-			. |= CORNER_CLOCKWISE
-		ret[i] = "[.]"
+			corner |= CORNER_CLOCKWISE
+		ret[i] = "[corner]"
 
 	return ret
 

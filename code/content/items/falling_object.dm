@@ -14,14 +14,14 @@ CAPABILITIES(/obj/effect/falling_effect)
 	map_resolver(GLOBAL_PROC_REF(resolve_falling_effect), reads = list("admin_spawned", "crushing", "falling_type"))
 
 /// The map resolver of falling effects (mapped, or `new` at runtime): drops its falling_type.
-/proc/resolve_falling_effect(atom/loc, path, list/varedits)
-	var/obj/effect/falling_effect/P = path
+/proc/resolve_falling_effect(atom/loc, path /*: path */, list/varedits /*: record(falling_type = path|null, crushing = num|null, admin_spawned = num|null) */) as num
+	var/obj/effect/falling_effect/P /*: path /obj/effect/falling_effect */ = path
 	drop_from_sky(get_turf(loc), MAP_VAR(P, varedits, falling_type), MAP_VAR(P, varedits, crushing), MAP_VAR(P, varedits, admin_spawned))
 	return TRUE
 
 /// Drops `falling_type` (a type, or a loot declaration such as an /obj/random) onto `T` from the
 /// sky; `crushing` flattens what it lands on.
-/proc/drop_from_sky(turf/T, falling_type, crushing = TRUE, admin_spawned = FALSE)
+/proc/drop_from_sky(turf/T, falling_type /*: path */, crushing = TRUE as num, admin_spawned = FALSE as num) as null
 	if(!T || !falling_type)
 		return
 	var/list/made = loot_spawn(falling_type, T)
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/effect/falling_effect)
 	animate(dropped, pixel_y = initial_y, pixel_x = initial_x , time = 7)
 	after(dropped, 0.7 SECONDS, TYPE_PROC_REF(/atom/movable,end_fall), with = list(crushing))
 
-/atom/movable/proc/end_fall(crushing = FALSE)
+/atom/movable/proc/end_fall(crushing = FALSE as num) as null
 	if(isliving(src))
 		var/mob/living/L = src
 		for(var/mob/living/P in contents_of(loc))

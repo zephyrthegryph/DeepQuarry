@@ -1,4 +1,4 @@
-/obj/machinery/computer/ship/disperser/proc/fire(mob/user)
+/obj/machinery/computer/ship/disperser/proc/fire(mob/user) as num
 	log_and_message_admins("attempted to launch a disperser beam.", user)
 	if(!link_parts())
 		return FALSE //no disperser, no service
@@ -30,7 +30,7 @@
 				else
 					A.ex_act(1)
 
-	var/list/relevant_z = GetConnectedZlevels(start.z)
+	var/list/relevant_z /*: list(num) */ = GetConnectedZlevels(start.z)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		var/turf/T = get_turf(M)
 		if(!T || !(T.z in relevant_z))
@@ -57,7 +57,7 @@
 
 	reset_calibration()
 
-	var/list/candidates = list()
+	var/list/candidates /*: list(/obj/effect/overmap/event) */ = list()
 
 	for(var/obj/effect/overmap/event/O in get_step(linked(), overmapdir))
 		candidates += O
@@ -72,21 +72,21 @@
 	fire_at_event(finaltarget, chargetype)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/fire_at_event(obj/effect/overmap/event/finaltarget, chargetype)
+/obj/machinery/computer/ship/disperser/proc/fire_at_event(obj/effect/overmap/event/finaltarget, chargetype as num) as null
 	if(chargetype & finaltarget.weaknesses)
 		var/turf/T = finaltarget.loc
 		spent(finaltarget)
 		GLOB.overmap_event_handler.update_hazards(T)
 
-/obj/machinery/computer/ship/disperser/proc/handle_beam(turf/start, direction)
+/obj/machinery/computer/ship/disperser/proc/handle_beam(turf/start, direction as num) as null
 	start.Beam(get_target_turf(start, direction), "bsa_beam", time = 50, maxdistance = world.maxx)
 	if(front())
 		front().set_layer(initial(front().layer))
 
-/obj/machinery/computer/ship/disperser/proc/handle_overbeam()
+/obj/machinery/computer/ship/disperser/proc/handle_overbeam() as null
 	linked().Beam(get_step(linked(), overmapdir), "bsa_beam", time = 150, maxdistance = world.maxx)
 
-/obj/machinery/computer/ship/disperser/proc/get_target_turf(turf/start, direction)
+/obj/machinery/computer/ship/disperser/proc/get_target_turf(turf/start, direction as num) as /turf
 	switch(direction)
 		if(NORTH)
 			return locate(start.x,world.maxy,start.z)

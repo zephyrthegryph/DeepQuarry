@@ -11,49 +11,49 @@
  * DO NOT USE THESE UNLESS YOU KNOW WHAT YOU ARE DOING.
  */
 /appearance
-	var/alpha
-	var/appearance_flags
-	var/blend_mode
-	var/color
-	var/desc
-	var/dir
-	var/gender
-	var/icon
-	var/icon_state
-	var/invisibility
-	var/infra_luminosity
-	var/list/filters
-	var/layer
-	var/luminosity
-	var/maptext
-	var/maptext_width
-	var/maptext_height
-	var/maptext_x
-	var/maptext_y
-	var/mouse_over_pointer
-	var/mouse_drag_pointer
-	var/mouse_drop_pointer
-	var/mouse_drop_zone
-	var/mouse_opacity
-	var/name
-	var/opacity
-	var/list/overlays
-	var/override
-	var/pixel_x
-	var/pixel_y
-	var/pixel_w
-	var/pixel_z
-	var/plane
-	var/render_source
-	var/render_target
-	var/suffix
-	var/text
-	var/transform
-	var/list/underlays
+	var/alpha as num|null
+	var/appearance_flags //: num|null
+	var/blend_mode as num|null
+	var/color //: text|list(num)|null
+	var/desc //: text|null
+	var/dir //: num|null
+	var/gender //: text|null
+	var/icon //: /icon|null
+	var/icon_state //: text|null
+	var/invisibility //: num|null
+	var/infra_luminosity //: num|null
+	var/list/filters //: list(/dm_filter)
+	var/layer //: num|null
+	var/luminosity //: num|null
+	var/maptext //: text|null
+	var/maptext_width //: num|null
+	var/maptext_height //: num|null
+	var/maptext_x //: num|null
+	var/maptext_y //: num|null
+	var/mouse_over_pointer //: /icon|null
+	var/mouse_drag_pointer //: /icon|null
+	var/mouse_drop_pointer //: /icon|null
+	var/mouse_drop_zone //: num|null
+	var/mouse_opacity //: num|null
+	var/name //: text|null
+	var/opacity //: num|null
+	var/list/overlays //: list(/mutable_appearance|/image)
+	var/override //: num|null
+	var/pixel_x //: num|null
+	var/pixel_y //: num|null
+	var/pixel_w //: num|null
+	var/pixel_z //: num|null
+	var/plane //: num|null
+	var/render_source //: text|null
+	var/render_target //: text|null
+	var/suffix //: text|null
+	var/text //: text|null
+	var/transform //: /matrix|null
+	var/list/underlays //: list(/mutable_appearance|/image)
 
 //! vis_flags missing even though byond ref says it's there, fuck off why is this possible
 
-GLOBAL_REAL_VAR(_appearance_var_list) = list(
+GLOBAL_REAL_VAR(_appearance_var_list) = list( //: list(text)
 	"alpha",
 	"appearance_flags",
 	"blend_mode",
@@ -96,7 +96,7 @@ GLOBAL_REAL_VAR(_appearance_var_list) = list(
 	// "vis_flags"
 )
 
-/proc/__appearance_v_debug(appearance/A, name, mob/viewer)
+/proc/__appearance_v_debug(appearance/A, name as text, mob/viewer) as text
 	switch(name)
 #define DEBUG_APPEARANCE_VAR(n) if(#n) return debug_variable(name, A.n, 0, null, viewer = viewer)
 		DEBUG_APPEARANCE_VAR(alpha)

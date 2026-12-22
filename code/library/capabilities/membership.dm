@@ -14,10 +14,10 @@
 
 /datum/capability/membership
 	/// Registry ids (text) the holder is in while materialized. Shared: never written after construction.
-	var/list/registries
+	var/list/registries //: list(text)
 
 /// Membership of registries (REGISTRY_* ids) and systems (/datum/system types): one entry or a list.
-/proc/membership(joins)
+/proc/membership(joins /*: text */) as /datum/capability/membership
 	var/datum/capability/membership/C = new
 	for(var/entry in (islist(joins) ? joins : list(joins)))
 		if(ispath(entry, /datum/system))
@@ -30,7 +30,7 @@
 	return C
 
 /// The registry ids A's capabilities make it a member of (membership(joins =)), or null. Per type (caps_of()).
-/proc/cap_registries_of(atom/A)
+/proc/cap_registries_of(atom/A) as /list /*returns: list(text)*/
 	for(var/datum/capability/membership/C in caps_of(A))
 		for(var/id in C.registries)
 			LAZYOR(., id)

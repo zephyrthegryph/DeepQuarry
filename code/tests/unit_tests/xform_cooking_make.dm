@@ -5,7 +5,7 @@
 /datum/unit_test/xform_cooking_make
 
 /// A container holding exactly what `rule` takes (items one of each, fruit not needed by the recipes this test cooks).
-/datum/unit_test/xform_cooking_make/proc/box_for(datum/xform/rule, turf/T)
+/datum/unit_test/xform_cooking_make/proc/box_for(datum/xform/rule, turf/T) as /obj
 	var/obj/box = new /obj(T)
 	box.create_reagents(XFORM_VOLUME)
 	for(var/rid in rule.reagent_takes)
@@ -14,7 +14,7 @@
 		new item_type(box)
 	return box
 
-/datum/unit_test/xform_cooking_make/proc/cook(rule_type, turf/T)
+/datum/unit_test/xform_cooking_make/proc/cook(rule_type /*: path */, turf/T) as /list
 	var/datum/xform/rule = xform_of(rule_type)
 	TEST_ASSERT_NOTNULL(rule, "[rule_type] is a compiled rule")
 	var/obj/box = box_for(rule, T)

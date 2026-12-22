@@ -22,7 +22,7 @@
 // when a verb is added or removed. A verb a gameplay ability starts is an op (menu()) under "Abilities"; a verb entry is for what the client does.
 
 /// verb_entry(path, login =, when =, hidden =, name =, desc =, on =): see the header.
-/proc/verb_entry(verb_path, login = FALSE as num, when = null, hidden = FALSE as num, name = null, desc = null, on = ON_HOLDER, when_proc = null)
+/proc/verb_entry(verb_path /*: /proc */, login = FALSE as num, when /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */ = null, hidden = FALSE as num, name = null as text, desc = null as text, on = ON_HOLDER as num, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(isnull(verb_path) || istext(verb_path))
 		declare_report("verb_entry(): the first argument must be a verb or proc path, got [isnull(verb_path) ? "null" : "[verb_path]"]")
@@ -33,7 +33,7 @@
 	return entry_make(ENTRY_VERB, null, list("path" = verb_path, "login" = login, "when" = cond_with_proc(when, when_proc), "hidden" = hidden, "name" = name, "desc" = desc, "on" = on))
 
 /// The store key of a verb entry: the path, or the VERB_NAMED key when it renames the verb.
-/proc/verb_entry_key(datum/entry/E)
+/proc/verb_entry_key(datum/entry/E) /*returns: text|/proc|path*/
 	var/name = E.args["name"]
 	if(isnull(name))
 		return E.args["path"]
@@ -43,22 +43,21 @@
 
 /// A type's verb entries, split once: always (list of keys), login, whens (key -> condition), hidden. Shared; never written after the build.
 /datum/verb_entry_set
-	var/list/always
-	var/list/login
-	var/list/whens
-	var/list/hidden
+	var/list/always //: list(/proc)
+	var/list/login //: list(/proc)
+	var/list/whens //: list(/proc = list(/datum/entry))
+	var/list/hidden //: list(/proc = num)
 	/// always, hidden and the whens' keys together, in that order, built on first use: the keys verb_entries_init() syncs. Never written after.
-	var/list/sync_keys
+	var/list/sync_keys //: list(text)
 
-GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE for a type with none
+GLOBAL_LIST_EMPTY(verb_entry_sets) /* type -> /datum/verb_entry_set, or null for a type with none */ //: list(path = /datum/verb_entry_set|null)
 
 /// The verb entries of `holder`'s type (a type-level capability's included), or null when it declares none.
 /proc/verb_entries_of(atom/holder) as /datum/verb_entry_set
 	if(!GLOB.verb_entry_sets)
 		return null // the globals are still being built
-	var/known = GLOB.verb_entry_sets[holder.type]
-	if(!isnull(known))
-		return known || null
+	if(holder.type in GLOB.verb_entry_sets)
+		return GLOB.verb_entry_sets[holder.type]
 	var/datum/type_table/T = table_of(holder)
 	if(T == table_empty())
 		return null // the globals are still being built: nothing is declared yet, nothing is cached
@@ -76,12 +75,12 @@ GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE fo
 			LAZYSET(S.whens, key, E.args["when"])
 		else
 			LAZYOR(S.always, key)
-	GLOB.verb_entry_sets[holder.type] = S || FALSE
+	GLOB.verb_entry_sets[holder.type] = S
 	return S
 
 /// The verb store's rule for a type-level entry: FALSE when the type hides `key`, TRUE when an entry puts it on `owner` now (always; a `when` that holds; login with a
 /// player), null when the type's entries say nothing (what the type inherits or another source grants stands).
-/proc/verb_entries_want(atom/owner, key)
+/proc/verb_entries_want(atom/owner, key) as num
 	var/datum/verb_entry_set/S = verb_entries_of(owner)
 	if(!S)
 		return null
@@ -97,7 +96,7 @@ GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE fo
 	return null
 
 /// Instance init: the entries that hold now are on the instance (one write), the hidden ones off.
-/proc/verb_entries_init(atom/holder)
+/proc/verb_entries_init(atom/holder) as null
 	var/datum/verb_entry_set/S = verb_entries_of(holder)
 	if(!S)
 		return
@@ -113,23 +112,26 @@ GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE fo
 		verb_store_sync(holder, keys)
 
 /// Login: the entries of login = TRUE are on the mob now that a player has it (verb_store_login() calls this).
-/proc/verb_entries_login(mob/M)
+/proc/verb_entries_login(mob/M) as null
 	var/datum/verb_entry_set/S = verb_entries_of(M)
 	if(S?.login)
 		verb_store_sync(M, S.login)
 
 /// The wake of a verb entry's `when =`: the condition changed value, so every conditional entry of the holder re-evaluates.
-/proc/verb_entries_changed(datum/act/A)
-	var/atom/holder = A.holder
-	if(!istype(holder) || QDELETED(holder))
+/proc/verb_entries_changed(datum/act/A) as null
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /atom))
+		return
+	var/atom/holder = act_holder
+	if(QDELETED(holder))
 		return
 	var/datum/verb_entry_set/S = verb_entries_of(holder)
 	if(S?.whens)
 		verb_store_sync(holder, S.whens)
 
 /// The change hook of one `when =` verb entry: ANY change of its condition runs verb_entries_changed(). Built once per entry (hooks.dm asks for it).
-/proc/verb_entry_hook_entry(datum/entry/E)
-	var/static/list/made = list()
+/proc/verb_entry_hook_entry(datum/entry/E) as /datum/entry
+	var/static/list/made /*: list(text = /datum/entry) */ = list()
 	var/datum/entry/known = made[E.sig]
 	if(!known)
 		known = entry_make(ENTRY_ON_CHANGE, null, list("cond" = E.args["when"], "edge" = ANY), list(then(GLOBAL_PROC_REF(verb_entries_changed))))
@@ -148,7 +150,7 @@ GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE fo
 
 /// Where a granted verb lands: on = ON_SOURCE puts it on the activation's source (an item's own verb) while the holder has the activation, else on the
 /// holder. The verb store reads the live activations (verb_activations_want()), so an activation ending takes the verb away with it.
-/proc/verb_entry_target(datum/activation/A, datum/entry/E)
+/proc/verb_entry_target(datum/activation/A, datum/entry/E) /*returns: num|/datum*/
 	return (E.args["on"] == ON_SOURCE) ? A.source : A.holder()
 
 /datum/entry_engine/verb_entry_grant/apply(datum/activation/A, datum/entry/E, datum/centry/C)
@@ -166,7 +168,7 @@ GLOBAL_LIST_EMPTY(verb_entry_sets) // type -> /datum/verb_entry_set, or FALSE fo
 
 // ---- granted_verb(): a verb as a capability ----
 
-CAPABILITY_DEF(granted_verb, CAP_GRANTED_VERB, key = verb_path, verb_path = null, verb_name = null, verb_desc = null, on = ON_HOLDER, hidden = FALSE)
+CAPABILITY_DEF(granted_verb, CAP_GRANTED_VERB, key = verb_path, verb_path /*: /proc|null */ = null, verb_name /*: text|null */ = null, verb_desc /*: text|null */ = null, on /*: num */ = ON_HOLDER, hidden /*: num */ = FALSE)
 
 /// grant(E, granted_verb(path), source): the verb is on E while `source` holds it (`hidden = TRUE`: off E while it holds it). It is a one-entry capability (a verb_entry), so every way a capability ends
 /// ends it: revoke(), the source's deletion, lasts =, a while_slotted() scope.

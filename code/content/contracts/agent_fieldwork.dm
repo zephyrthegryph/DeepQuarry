@@ -1,7 +1,7 @@
 /// World-facing faction agency. The PDA carries the brief; ordinary signed
 /// paper, Cargo freight, and forensic tools carry the actual gameplay.
 
-/proc/agent_contact_risk_rank(mode)
+/proc/agent_contact_risk_rank(mode as text) as num
 	switch(mode)
 		if(AGENT_CONTACT_CONFIDENTIAL)
 			return 2
@@ -9,7 +9,7 @@
 			return 3
 	return 1
 
-/proc/agent_contact_mode_name(mode)
+/proc/agent_contact_mode_name(mode as text) as text
 	switch(mode)
 		if(AGENT_CONTACT_CONFIDENTIAL)
 			return "confidential broker"
@@ -17,12 +17,12 @@
 			return "deniable lead"
 	return "registered contact"
 
-/datum/contract/faction_agent/proc/contact_has_cargo_authority(mob/living/user)
+/datum/contract/faction_agent/proc/contact_has_cargo_authority(mob/living/user) as num
 	var/obj/item/card/id/id_card = user?.GetIdCard()
 	var/datum/money_account/account = contract_account_for_mob(user)
 	return id_card && ((ACCESS_HEADS in id_card.access) || (account?.department_id in contact_departments))
 
-/datum/contract/faction_agent/proc/register_contact(obj/item/paper/paper, mob/living/user, mode, evidence_id)
+/datum/contract/faction_agent/proc/register_contact(obj/item/paper/paper, mob/living/user, mode as text, evidence_id as text) as num
 	if(!requires_contact || state != CONTRACT_ACTIVE || contact_account_number || !contact_has_cargo_authority(user))
 		return FALSE
 	var/datum/money_account/account = contract_account_for_mob(user)
@@ -66,7 +66,7 @@
 	to_chat(user, span_notice("You are now personally recorded as [agent_contact_mode_name(mode)] for [title]. Your cut is [contact_share_percent]% of its reward plus [round(contact_sales_commission * 100)]% of qualifying market premiums. The agreement and routed freight can identify you."))
 	return TRUE
 
-/datum/contract/faction_agent/proc/register_endorsement(obj/item/paper/paper, mob/living/user, evidence_id, list/signers, list/signer_departments)
+/datum/contract/faction_agent/proc/register_endorsement(obj/item/paper/paper, mob/living/user, evidence_id, list/signers, list/signer_departments) as num
 	if(state != CONTRACT_ACTIVE || required_endorsements <= 0)
 		return FALSE
 	var/datum/money_account/account = contract_account_for_mob(user)
@@ -92,7 +92,7 @@
 	to_chat(user, span_notice("Your departmental endorsement is now part of the physical [title] record."))
 	return TRUE
 
-/datum/contract/faction_agent/proc/issue_agent_fieldwork_documents(mob/living/user, atom/source)
+/datum/contract/faction_agent/proc/issue_agent_fieldwork_documents(mob/living/user, atom/source) as num
 	if(fieldwork_documents_issued || state != CONTRACT_ACTIVE)
 		return FALSE
 	fieldwork_documents_issued = TRUE
@@ -153,14 +153,14 @@
 
 /datum/contract/faction_agent/reward_recipient_weights()
 	if(contact_cooperated)
-		var/list/cooperation_weights = contributions.Copy()
+		var/list/cooperation_weights /*: list(text = num) */ = contributions.Copy()
 		cooperation_weights -= "[contact_account_number]"
 		if(!length(cooperation_weights))
 			cooperation_weights["[owner_account_number]"] = 1
 		return cooperation_weights
 	if(!contact_account_number || contact_share_percent <= 0)
 		return ..()
-	var/list/weights = list()
+	var/list/weights /*: list(text = num) */ = list()
 	var/participant_pool = min(25, max(0, 100 - contact_share_percent - 10))
 	var/other_contribution = 0
 	for(var/key in contributions)
@@ -176,7 +176,7 @@
 			weights[key] = participant_pool * contributions[key] / other_contribution
 	return weights
 
-/datum/contract/faction_agent/proc/pay_contact_market_commission(market_premium)
+/datum/contract/faction_agent/proc/pay_contact_market_commission(market_premium as num) as num
 	if(!contact_account_number || contact_sales_commission <= 0 || !isnum(market_premium) || market_premium <= 0)
 		return 0
 	var/commission = max(1, round(market_premium * contact_sales_commission))
@@ -186,7 +186,7 @@
 	audit(CONTRACT_AUDIT_PAYMENT, "Paid [commission] Thalers of market-premium commission to [contact_name].")
 	return commission
 
-/datum/contract_document/proc/register_agent_contact_signature(obj/item/paper/paper, mob/living/user, field_id)
+/datum/contract_document/proc/register_agent_contact_signature(obj/item/paper/paper, mob/living/user, field_id as num) as num
 	if(document_kind != CONTRACT_DOCUMENT_AGENT_CONTACT || field_id < 1 || field_id > 4)
 		return FALSE
 	var/datum/contract/faction_agent/contract = contracts_contracts_by_id()[payload["agent_contract_id"]]
@@ -213,7 +213,7 @@
 	paper.updateinfolinks()
 	return TRUE
 
-/datum/contract_document/proc/register_agent_contact_cooperation(obj/item/paper/paper, mob/living/user, datum/contract/faction_agent/contract)
+/datum/contract_document/proc/register_agent_contact_cooperation(obj/item/paper/paper, mob/living/user, datum/contract/faction_agent/contract) as num
 	if(!payload["signed"] || payload["cooperated"] || contract.state != CONTRACT_ACTIVE)
 		return FALSE
 	var/datum/money_account/account = contract_account_for_mob(user)
@@ -235,7 +235,7 @@
 	to_chat(user, span_warning("You withdrew the route and forfeited its faction payment. Security must physically receive and examine this agreement before it becomes evidence; this declaration promises no immunity."))
 	return TRUE
 
-/datum/contract_document/proc/register_agent_endorsement(obj/item/paper/paper, mob/living/user)
+/datum/contract_document/proc/register_agent_endorsement(obj/item/paper/paper, mob/living/user) as num
 	if(document_kind != CONTRACT_DOCUMENT_AGENT_ENDORSEMENT)
 		return FALSE
 	var/datum/contract/faction_agent/contract = contracts_contracts_by_id()[payload["agent_contract_id"]]
@@ -247,7 +247,7 @@
 	paper.updateinfolinks()
 	return TRUE
 
-/datum/contract_document/proc/register_agent_approach_signature(obj/item/paper/paper, mob/living/user, field_id)
+/datum/contract_document/proc/register_agent_approach_signature(obj/item/paper/paper, mob/living/user, field_id as num) as num
 	if(document_kind != CONTRACT_DOCUMENT_AGENT_CHARTER || payload["signed"] || field_id < 1 || field_id > 3)
 		return FALSE
 	var/datum/contract/faction_agent/contract = contracts_contracts_by_id()[payload["agent_contract_id"]]
@@ -266,10 +266,10 @@
 
 /// The signed agreement is the routing credential. Cargo must physically put
 /// it into a crate; reserved agent bids cannot be assigned from the UI.
-/proc/process_agent_contract_export(atom/movable/shipment)
-	var/obj/structure/closet/crate/crate = shipment
-	if(!istype(crate))
+/proc/process_agent_contract_export(atom/movable/shipment) as num
+	if(!istype(shipment, /obj/structure/closet/crate))
 		return FALSE
+	var/obj/structure/closet/crate/crate = shipment
 	var/list/all_contents = contract_export_contents(crate)
 	for(var/obj/item/paper/paper in all_contents)
 		var/datum/contract_document/document = paper.contract_document
@@ -292,14 +292,14 @@
 	return FALSE
 
 /// Security discovers agreements by physically finding and scanning them.
-/proc/process_agent_forensic_scan(atom/target, mob/living/user)
+/proc/process_agent_forensic_scan(atom/target, mob/living/user) as num
 	if(!SSsupply?.market_security_auditor(user))
 		return FALSE
 	if(istype(target, /obj/machinery/computer/supplycomp))
 		return SSsupply.audit_next_market_transaction(user)
-	var/obj/item/paper/paper = target
-	if(!istype(paper))
+	if(!istype(target, /obj/item/paper))
 		return FALSE
+	var/obj/item/paper/paper = target
 	var/datum/contract_document/document = paper.contract_document
 	if(!(document?.document_kind in list(CONTRACT_DOCUMENT_AGENT_CONTACT, CONTRACT_DOCUMENT_AGENT_ENDORSEMENT, CONTRACT_DOCUMENT_AGENT_CHARTER)))
 		return FALSE
@@ -362,7 +362,7 @@
 	to_chat(user, span_warning("The document authenticates principal account [principal?.owner_name || contract.owner_account_number][contract.contact_account_number ? " and freight contact [contract.contact_name]" : ""]. Preserve the paper: it retains identifying fingerprints and may be used as evidence."))
 	return TRUE
 
-/proc/agent_red_profile(faction_id)
+/proc/agent_red_profile(faction_id) as text
 	switch(faction_id)
 		if(REPUTATION_FACTION_SOLGOV, REPUTATION_FACTION_SYNDICATE)
 			return "weapons"
@@ -376,7 +376,7 @@
 			return "engineering_goods"
 	return "general_manufactured"
 
-GLOBAL_LIST_INIT(agent_red_briefs, list(
+GLOBAL_LIST_INIT(agent_red_briefs, list( //: list(text = list(text = text))
 	REPUTATION_FACTION_NANOTRASEN = list("title" = "RED: Proprietary Asset Reclamation", "description" = "Recover station-developed prototypes for an undisclosed NanoTrasen program. The written mandate authorizes theft and covert export only as needed for this objective.", "requirement" = "Proprietary prototype portfolio"),
 	REPUTATION_FACTION_SOLGOV = list("title" = "RED: Embargoed Arms Seizure", "description" = "Divert controlled armaments into a sealed SolGov recovery channel without station authorization.", "requirement" = "Embargoed armaments portfolio"),
 	REPUTATION_FACTION_XION = list("title" = "RED: Leased Equipment Reclamation", "description" = "Remove leased industrial equipment from lease-bound station custody into a Xion recovery channel before its terms lapse. Theft and concealment are authorized only for the listed recovery.", "requirement" = "Leased equipment portfolio"),
@@ -387,10 +387,10 @@ GLOBAL_LIST_INIT(agent_red_briefs, list(
 	REPUTATION_FACTION_WORKERS_UNION = list("title" = "RED: Seized Equipment Reclamation", "description" = "Remove technical equipment into a clandestine worker-controlled supply channel. The mandate permits theft only for that recovery.", "requirement" = "Reclaimed engineering portfolio"),
 	REPUTATION_FACTION_VEYMED = list("title" = "RED: Confidential Clinical Recovery", "description" = "Recover restricted clinical products into VeyMed custody without station authorization.", "requirement" = "Confidential clinical portfolio"),
 ))
-GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset Recovery", "description" = "Recover restricted station property through a covert freight route.", "requirement" = "Restricted asset portfolio"))
+GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset Recovery", "description" = "Recover restricted station property through a covert freight route.", "requirement" = "Restricted asset portfolio")) //: list(text = text)
 
 /// Shared table entry for `faction_id` (read-only; Copy() before editing).
-/proc/agent_red_brief(faction_id) as /list
+/proc/agent_red_brief(faction_id as text) as /list /*returns: list(text = text)*/
 	return GLOB.agent_red_briefs[faction_id] || GLOB.agent_red_briefs_default
 
 // Reusable operation families. Faction doctrine composes different department
@@ -402,7 +402,7 @@ GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset
 	description = "Broker a mixed external portfolio by negotiating with several station departments and a physically signed stakeholder."
 	reward = 2600
 
-/datum/contract_definition/faction_agent/cross_department_portfolio/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/cross_department_portfolio/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.configure_operation(AGENT_OPERATION_SOURCING)
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.agent_faction]
@@ -414,7 +414,7 @@ GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset
 	description = "Establish a measurable service relationship shaped by the principal's doctrine and the station departments it depends upon."
 	reward = 3000
 
-/datum/contract_definition/faction_agent/reciprocal_trade/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/reciprocal_trade/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.market_allowance = 600
 	contract.configure_operation(AGENT_OPERATION_SERVICE)
@@ -425,7 +425,7 @@ GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset
 	description = "Organize a time-critical, machine- or department-authenticated demonstration before the principal's observation window closes."
 	reward = 2800
 
-/datum/contract_definition/faction_agent/rush_brokerage/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/rush_brokerage/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.deadline_duration = 15 MINUTES
 	contract.configure_operation(AGENT_OPERATION_DEMONSTRATION)
@@ -436,7 +436,7 @@ GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset
 	description = "Recruit a contact willing to accept elevated personal exposure, then complete the faction's custody or transfer objective."
 	reward = 3400
 
-/datum/contract_definition/faction_agent/confidential_brokerage/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/confidential_brokerage/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.minimum_contact_risk = 2
 	var/datum/contract_requirement/event_count/risk_contact = new(CONTRACT_EVENT_AGENT_CONTACT_SIGNED, 1, null, null, TRUE, CONTRACT_EVIDENCE_SCOPE_CONTRACT)
@@ -452,6 +452,6 @@ GLOBAL_LIST_INIT(agent_red_briefs_default, list("title" = "RED: Restricted Asset
 	description = "Persuade department heads to accept institutional liability, then prove the endorsed relationship through real departmental outcomes."
 	reward = 3200
 
-/datum/contract_definition/faction_agent/department_endorsement/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/department_endorsement/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.configure_operation(AGENT_OPERATION_INFLUENCE)

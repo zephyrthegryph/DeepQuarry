@@ -13,7 +13,7 @@
 	var/loaded as text|null // Name for currently loaded food object.
 	var/loaded_color as text|null // Color for currently loaded food object.
 
-	var/list/food_inserted_micros
+	var/list/food_inserted_micros //: list(/mob/living)
 
 
 CAPABILITIES(/obj/item/material/kitchen/utensil)
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 	owns_many(nameof(food_inserted_micros), on_destroy = ON_DESTROY_SPILL)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/material/kitchen/utensil/proc/roll_pixel_y(datum/roller/R)
+/obj/item/material/kitchen/utensil/proc/roll_pixel_y(datum/roller/R) as num
 	return R.chance(60) ? R.number(0, 4) : pixel_y
 
 
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 	if(loaded)
 		look.overlay(look_appearance(icon, "loadedfood", color = loaded_color))
 
-/obj/item/material/kitchen/utensil/proc/load_food(mob/user, obj/item/reagent_containers/food/snacks/loading)
+/obj/item/material/kitchen/utensil/proc/load_food(mob/user, obj/item/reagent_containers/food/snacks/loading) as null
 	if (reagents.total_volume > 0)
 		to_chat(user, span_danger("There is already something on \the [src]."), type = MESSAGE_TYPE_WARNING)
 		return
@@ -71,9 +71,9 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 	if (loading.reagents.total_volume <= 0)
 		consume(loading, user)
 
-/obj/item/material/kitchen/utensil/proc/force_feed_done(datum/act/op/A)
+/obj/item/material/kitchen/utensil/proc/force_feed_done(datum/act/op/A) as num
 	var/mob/living/carbon/M = A.arg("patient")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!loaded || QDELETED(M) || !user.Adjacent(M))
 		return OP_FAILED
 	act_message(user, M, others = span_bold("%U%") + " feeds some of [loaded] to %T% with \the [src].")
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/material/kitchen/utensil)
 	set_loaded(null)
 	return OP_OK
 
-/obj/item/material/kitchen/utensil/attack(mob/living/carbon/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/material/kitchen/utensil/attack(mob/living/carbon/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(!istype(M))
 		return ..()
 
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/material/kitchen/rollingpin)
 	configure(item_combat(attack_verbs = list("bashed", "battered", "bludgeoned", "thrashed", "whacked")))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WOODEN, pickup = SFX_ITEMS_PICKUP_WOODEN))
 
-/obj/item/material/kitchen/rollingpin/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/material/kitchen/rollingpin/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(CLUMSY_HARM_CHANCE(user))
 		to_chat(user, span_warning("\The [src] slips out of your hand and hits your head."))
 		user.injure(INJURY_BLUNT, 10, BP_HEAD, src)

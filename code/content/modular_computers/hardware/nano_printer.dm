@@ -15,7 +15,7 @@
 	..()
 	to_chat(user, "Paper buffer level: [stored_paper]/[max_paper]")
 
-/obj/item/computer_hardware/nano_printer/proc/print_text(text_to_print, paper_title = null)
+/obj/item/computer_hardware/nano_printer/proc/print_text(text_to_print as text, paper_title = null) as num
 	if(!stored_paper)
 		return 0
 	if(!enabled)
@@ -38,7 +38,7 @@
 	stored_paper--
 	return 1
 
-/obj/item/computer_hardware/nano_printer/proc/count_fields(info)
+/obj/item/computer_hardware/nano_printer/proc/count_fields(info as text) as num
 //Count the fields. This is taken directly from paper.dm, /obj/item/paper/proc/parsepencode(). -Hawk_v3
 	var/fields = 0
 	var/t = info
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/computer_hardware/nano_printer)
 	op("nano_printer_interaction_item", item(/obj/item), then(PROC_REF(nano_printer_interaction_item)))
 
 /// Old attackby.
-/obj/item/computer_hardware/nano_printer/proc/nano_printer_interaction_item(datum/act/op/A)
+/obj/item/computer_hardware/nano_printer/proc/nano_printer_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/paper))

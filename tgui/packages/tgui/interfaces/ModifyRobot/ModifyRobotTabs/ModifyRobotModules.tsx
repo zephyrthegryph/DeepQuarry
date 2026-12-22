@@ -37,7 +37,6 @@ export const ModifyRobotModules = (props: {
             <Box>Robot to salvage</Box>
             <Dropdown
               fluid
-              searchInput
               selected={source ? source.model : ''}
               options={model_options}
               onSelected={(value) =>

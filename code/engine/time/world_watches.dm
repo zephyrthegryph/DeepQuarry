@@ -20,7 +20,7 @@
 // Periodic work is not a world watch: it is a periodic lane (every()) or the kernel clock.
 
 /// Lane -> Rust wake lane (0 urgent, drained in full; 1 normal; 2 background).
-/proc/world_rust_lane(lane)
+/proc/world_rust_lane(lane as num) as num
 	switch(lane)
 		if(LANE_URGENT)
 			return 0
@@ -29,17 +29,17 @@
 	return 1
 
 /// The wheel tick for world.time `time`: the first tick at or after it.
-/proc/world_tick_of(time)
+/proc/world_tick_of(time as num) as num
 	return CEILING(time / world.tick_lag, 1)
 
-/proc/world_watch_new(datum/owner, callback, lane) as /datum/native_watch/world
+/proc/world_watch_new(datum/owner, callback /*: /proc|text */, lane as num) as /datum/native_watch/world
 	PROC_SLOT(callback)
 	if(!owner || !callback)
 		CRASH("a world watch needs an owner and a proc")
 	return new /datum/native_watch/world(owner, callback, isnull(lane) ? LANE_SIMULATION : lane)
 
 /// `callback` runs when any channel in `mask` of the Rust entity `handle` (WORLD_HANDLE) changes.
-/proc/world_watch_changed(datum/owner, list/handle, mask, callback, lane)
+/proc/world_watch_changed(datum/owner, list/handle /*: list(null|num) */, mask as num, callback /*: /proc|text */, lane as num) as /datum/native_watch/world
 	PROC_SLOT(callback)
 	var/datum/native_watch/world/W = world_watch_new(owner, callback, lane)
 	world_watch_attach(W, handle, mask)
@@ -47,26 +47,26 @@
 
 /// Registers the change watch `W` (world_watch_new()) with Rust on `handle` for `mask`. A watch on a handle that does not exist yet is made first and attached
 /// when it does (a turf's air before the turfs register: SSair).
-/proc/world_watch_attach(datum/native_watch/world/W, list/handle, mask)
+/proc/world_watch_attach(datum/native_watch/world/W, list/handle /*: list(null|num) */, mask as num) as null
 	W.token = vg_world_watch_changed(handle[1], W.handle, world_rust_lane(W.lane), handle[2], mask)
 
 // ---------------------------------------------------------------- the step, on the scheduler
 
 /// Rust-side counters (vg_world_sched_stats) by name.
-/proc/world_rust_stats()
+/proc/world_rust_stats() as /list /*returns: list(text = num)*/
 	var/list/v = vg_world_sched_stats()
-	var/static/list/names = list("timers_pending", "crossings_fired", "models", "subscriptions", "wakes_received", "wakes_merged", "wakes_delivered", "wakes_deferred", "watch_wakes", "backlog_urgent", "backlog_normal", "backlog_background", "step_us")
+	var/static/list/names /*: list(text) */ = list("timers_pending", "crossings_fired", "models", "subscriptions", "wakes_received", "wakes_merged", "wakes_delivered", "wakes_deferred", "watch_wakes", "backlog_urgent", "backlog_normal", "backlog_background", "step_us")
 	. = list()
 	for(var/i in 1 to min(length(v), length(names)))
 		.[names[i]] = v[i]
 
 /// World-wake counters for the profiler and the benchmarks: the scheduler's delivery counters and Rust's own.
-/proc/world_diagnostics(datum/time_scheduler/sched)
+/proc/world_diagnostics(datum/time_scheduler/sched) as /list /*returns: list(text = json)*/
 	sched = sched || GLOB.live_scheduler || time_scheduler()
-	var/list/by_type = list()
+	var/list/by_type /*: list(text = num) */ = list()
 	for(var/type in sched.world_wakes_by_type)
 		by_type["[type]"] = sched.world_wakes_by_type[type]
-	var/list/queued = list()
+	var/list/queued /*: list(num) */ = list()
 	for(var/lane in 1 to LANE_COUNT)
 		queued += length(sched.world_q?[lane]) / 4
 	return list(

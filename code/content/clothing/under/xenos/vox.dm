@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/vox)
 	setup(PROC_REF(size_storage))
 
 /// Sizes the mesh's storage for its pockets.
-/obj/item/clothing/accessory/storage/vox/proc/size_storage()
+/obj/item/clothing/accessory/storage/vox/proc/size_storage() as null
 	hold.size_grid_for(slots, ITEMSIZE_NORMAL)
 	hold.restrict_hold(null, ITEMSIZE_NORMAL)
 

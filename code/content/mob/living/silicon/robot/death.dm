@@ -11,7 +11,7 @@
 
 /// Camera and senses follow the stat change (set_stat()); modules react to
 /// /datum/notice/mob_death (the belly component ejects its sleeper).
-/mob/living/silicon/robot/on_death(gibbed)
+/mob/living/silicon/robot/on_death(gibbed as num)
 	. = ..()
 	if(module)
 		var/obj/item/gripper/G = locate_in_list(module, /obj/item/gripper)
@@ -19,6 +19,6 @@
 	remove_robot_verbs()
 	SSmobs.report_death(src)
 
-/mob/living/silicon/robot/on_revived(reason, datum/source)
+/mob/living/silicon/robot/on_revived(reason as text, datum/source)
 	. = ..()
 	add_robot_verbs()

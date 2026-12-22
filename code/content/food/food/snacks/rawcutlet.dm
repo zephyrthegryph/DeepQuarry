@@ -10,5 +10,5 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/rawcutlet)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 1)))
 	op("slice_bacon", item(/obj/item/material/knife), priority(OP_PRIORITY_PART + 1), label("Slice it into bacon"), then(PROC_REF(sliced_into_bacon)))
 
-/obj/item/reagent_containers/food/snacks/rawcutlet/proc/sliced_into_bacon(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/rawcutlet/proc/sliced_into_bacon(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/rawbacon, "You slice the cutlet into thin strips of bacon.", copies = 2)

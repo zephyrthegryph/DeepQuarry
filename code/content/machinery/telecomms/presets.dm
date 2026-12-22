@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/telecomms/receiver/preset_right)
 	derives(nameof(freq_listening), PROC_REF(listens_on_public_band))
 
 /// Its frequencies and the whole public band (derives(), at init).
-/obj/machinery/telecomms/receiver/preset_right/proc/listens_on_public_band(target)
+/obj/machinery/telecomms/receiver/preset_right/proc/listens_on_public_band(target) as /list /*returns: list(/client|/datum|/file|null|num|path|text)*/
 	var/list/heard = freq_listening ? freq_listening.Copy() : list()
 	for(var/i = PUBLIC_LOW_FREQ, i < PUBLIC_HIGH_FREQ, i += 2)
 		heard |= i
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/telecomms/bus/preset_two)
 	derives(nameof(freq_listening), PROC_REF(listens_on_public_band))
 
 /// Its frequencies and the public band but the public channel (derives(), at init).
-/obj/machinery/telecomms/bus/preset_two/proc/listens_on_public_band(target)
+/obj/machinery/telecomms/bus/preset_two/proc/listens_on_public_band(target) as /list /*returns: list(/client|/datum|/file|null|num|path|text)*/
 	var/list/heard = freq_listening ? freq_listening.Copy() : list()
 	for(var/i = PUBLIC_LOW_FREQ, i < PUBLIC_HIGH_FREQ, i += 2)
 		if(i == PUB_FREQ)
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/machinery/telecomms/server/presets/unused)
 	derives(nameof(freq_listening), PROC_REF(listens_on_unused_band))
 
 /// Its frequencies and every public one that is neither the AI's nor the public channel (derives(), at init).
-/obj/machinery/telecomms/server/presets/unused/proc/listens_on_unused_band(target)
+/obj/machinery/telecomms/server/presets/unused/proc/listens_on_unused_band(target) as /list /*returns: list(/client|/datum|/file|null|num|path|text)*/
 	var/list/heard = freq_listening ? freq_listening.Copy() : list()
 	for(var/i = PUBLIC_LOW_FREQ, i < PUBLIC_HIGH_FREQ, i += 2)
 		if(i == AI_FREQ || i == PUB_FREQ)
@@ -254,6 +254,6 @@ CAPABILITIES(/obj/machinery/telecomms/server/presets/unused)
 	produces_heat = 0
 	autolinkers = list("hb_relay")
 
-/obj/machinery/telecomms/relay/onTransitZ(oldz, newz)
+/obj/machinery/telecomms/relay/onTransitZ(oldz, newz as num)
 	. = ..()
 	set_listening_level(newz)

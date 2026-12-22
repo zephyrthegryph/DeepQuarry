@@ -51,6 +51,32 @@ describe('backend resume ordering', () => {
     expect(store.get(gameDataAtom).window).toBe(0);
   });
 
+  test('starts HTTP route loading before the private snapshot without blocking its arrival', () => {
+    (globalThis as any).__webpack_public_path__ = '';
+    store.set(configAtom, {} as Config);
+    store.set(suspendedAtom, Date.now());
+    const requests: string[] = [];
+    registerInterfacePreparer((name) => {
+      requests.push(name);
+      return new Promise<void>(() => {});
+    });
+    const config = {
+      interface: { name: 'PreferencesMenu' },
+      window: { generation: 11, native_shell: 1 },
+      chunk_base_url: 'http://localhost:18715/build/',
+      opening: 1,
+    };
+    update({ config } as unknown as UpdatePayload);
+    expect(requests).toEqual(['PreferencesMenu']);
+    expect(store.get(configAtom).opening).toBe(1);
+    update({
+      config: { ...config, opening: 0 },
+      data: { window: 1 },
+    } as unknown as UpdatePayload);
+    expect(store.get(configAtom).opening).toBe(0);
+    expect(store.get(gameDataAtom).window).toBe(1);
+  });
+
   test('installs new config and data before the shell becomes renderable', () => {
     store.set(configAtom, {
       interface: { name: 'PreviousInterface' },

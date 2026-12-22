@@ -1,5 +1,5 @@
 // L3: the verbs that replace direct qdel() call sites (roadmap L track,
-// doc/rewrite/lifecycle.md Â§5). `qdel()` remains the engine underneath every
+// doc/rewrite/lifecycle.md §5). `qdel()` remains the engine underneath every
 // one of these; what they add is the checked, declarative intent a hand
 // `qdel(x)` site doesn't carry (was this removal allowed? does something get
 // carried over? is this timed or death-driven?), so the destroy transaction
@@ -13,7 +13,7 @@
 /// `item_use`/`CONSTRUCTION_ITEM_DELETE`. `qdel(item)` alone would delete it
 /// regardless of whether taking it out is currently allowed (stuck,
 /// handcuffed, ...); this checks first.
-/proc/consume(atom/movable/item, mob/actor)
+/proc/consume(atom/movable/item, mob/actor) as num
 	if(!item || QDELETED(item))
 		return FALSE
 	var/atom/source = item.loc
@@ -44,7 +44,7 @@
 /// from the original's state: fingerprints, id tags, dir, pixel offsets):
 /// it is then only placed and handed the original's slot and KEEP_WITH
 /// contents, with no constructor args.
-/proc/replace_with(atom/movable/original, path, ...)
+/proc/replace_with(atom/movable/original, path, ...) as /atom/movable
 	if(!original || QDELETED(original))
 		return null
 	var/atom/holder = original.loc
@@ -92,7 +92,7 @@
 
 /// Whether a successor goes back into the slot its original left: only one of the same kind. An item turned into a structure (a fulton
 /// core deploying its extraction point) stays on the turf; in a hand it was drawn as a held item (make_worn_icon(), which a structure lacks).
-/proc/replace_slot_takes(atom/movable/original, atom/movable/successor)
+/proc/replace_slot_takes(atom/movable/original, atom/movable/successor) as num
 	return isitem(original) == isitem(successor)
 
 // ---- lifetime / expire() ----
@@ -112,18 +112,18 @@
 /// deleting it first cancels the timer instead of leaving a queued strong
 /// reference behind -- the hard-delete trap QDEL_IN() works around with a
 /// handle. expire(null) only disarms (a ghost whose player came back).
-/datum/proc/expire(after)
+/datum/proc/expire(after as num) as null
 	if(after_pending(src, "lifecycle_lifetime_timer"))
 		cancel_after(src, "lifecycle_lifetime_timer")
 	if(isnull(after) || QDELETED(src))
 		return
 	after(src, max(after, 0), PROC_REF(lifecycle_expire_now), key = "lifecycle_lifetime_timer")
 
-/datum/proc/lifecycle_expire_now()
+/datum/proc/lifecycle_expire_now() as null
 	PRIVATE_PROC(TRUE)
 	ending_qdel(src, END_EXPIRED)
 
-/atom/movable/proc/lifecycle_arm_lifetime()
+/atom/movable/proc/lifecycle_arm_lifetime() as null
 	if(motion_of(src).lifecycle_lifetime > 0)
 		expire(motion_of(src).lifecycle_lifetime)
 
@@ -132,7 +132,7 @@
 /// Deletes everything currently in `slot_id` (null: every slot), right now.
 /// Replaces a `for(var/x in slot_contents(id)) qdel(x)` loop. Returns how
 /// many were deleted.
-/atom/proc/slot_clear(slot_id) as num
+/atom/proc/slot_clear(slot_id as text) as num
 	. = 0
 	// A holder without declared slots owns its plain contents: slot_clear()
 	// with no slot named deletes those, the loop this verb replaces.
@@ -149,12 +149,12 @@
 /// slots, then `qdel(the body)` -- the disposition is a one-off choice made
 /// at the point of gibbing, not a change to what the slot normally does.
 /// Returns how many things were affected.
-/atom/proc/ledger_empty(policy, slot_id) as num
+/atom/proc/ledger_empty(policy, slot_id as text) as num
 	var/datum/ledger/L = ledger_probe(src)
 	if(!L)
 		return 0
 	var/atom/drop = drop_location()
-	var/list/defs = isnull(slot_id) ? L.defs : list(L.def_by_id(slot_id))
+	var/list/defs /*: list(/datum/relation_definition|/datum/relation_definition/slot|null) */ = isnull(slot_id) ? L.defs : list(L.def_by_id(slot_id))
 	. = 0
 	for(var/datum/relation_definition/slot/def as anything in defs)
 		if(!def)
@@ -170,7 +170,7 @@
 /// own declared drop_policy) to one thing, through the same forced-move
 /// machinery the destroy transaction's contents phase uses (L1,
 /// code/datums/containment/lifecycle.dm).
-/proc/lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop)
+/proc/lifecycle_apply_policy_now(atom/movable/holder, datum/relation_definition/slot/def, atom/movable/thing, policy, atom/drop) as null
 	var/flags = LEDGER_MOVE_FORCED
 	if(policy == SLOT_DROP_DELETE)
 		qdel(thing)
@@ -192,17 +192,17 @@
 
 /// The sealed death pipeline (/mob/proc/death(), code/modules/mob/death.dm)
 /// calls this as its final hook, after on_death() and every listener, so all
-/// subtype remains and messages are already out (doc/rewrite/lifecycle.md Â§5,
-/// Â§7). A no-op unless delete_on_death is set; skipped if the mob was revived
+/// subtype remains and messages are already out (doc/rewrite/lifecycle.md §5,
+/// §7). A no-op unless delete_on_death is set; skipped if the mob was revived
 /// or deleted (gibbed) along the way.
-/mob/living/proc/lifecycle_on_death_finalized()
+/mob/living/proc/lifecycle_on_death_finalized() as null
 	if(living_rules_of(src).delete_on_death && stat == DEAD && !QDELETED(src))
 		qdel(src)
 
 // ---- destroy_effects (declared, phase 6) ----
 
-/// Declared destruction effects (L3, doc/rewrite/lifecycle.md Â§2 phase 6,
-/// Â§5): message, sound, debris and neighbour update, applied by
+/// Declared destruction effects (L3, doc/rewrite/lifecycle.md §2 phase 6,
+/// §5): message, sound, debris and neighbour update, applied by
 /// phase 6 of destroy_transaction() (transaction.dm) instead of a hand `visible_message()`/`playsound()`/
 /// `new debris()` block in Destroy(). A type overrides destroy_effects()
 /// (transaction.dm) to return one, built once as a proc-local static (same
@@ -210,30 +210,30 @@
 /datum/destroy_effects_data
 	/// Shown with visible_message() at the destroyed atom's last turf, or null.
 	/// "%SRC%" becomes "\The [atom]".
-	var/message
+	var/message //: text|null
 	/// The message's span class.
 	var/message_class = "warning" as text
 	/// Played with playsound() at the same turf, or null.
-	var/sound
+	var/sound //: text|/sound|null
 	var/sound_volume = 50 as num
 	/// Debris type spawned at the same turf, or null.
-	var/debris_type
+	var/debris_type //: path|null
 	/// After the atom has left its turf (apply_after()): atoms of this type
 	/// within neighbor_range re-smooth -- structures update_connections().
 	/// Walls, grilles, railings, lattices.
-	var/neighbor_type
+	var/neighbor_type //: path|null
 	var/neighbor_range = 1 as num
 	/// Whether neighbour structures also re-run update_connections().
 	var/neighbor_reconnect = TRUE as num
 	/// Debris as list(type = count, ...), spawned with debris_type (declarative_lifecycle.md).
-	var/list/debris
+	var/list/debris //: list(path = num)
 	/// Move whatever is still in the atom's contents to its drop location (was a hand
 	/// `for(var/atom/movable/A in contents) A.forceMove(loc)` in on_destroy()). Runs for every
 	/// atom, even when a batch merges the rest of the effects per turf. Slot policies (phase 3)
 	/// have already resolved slotted contents; this catches the rest.
 	var/drop_contents = FALSE as num
 
-/datum/destroy_effects_data/New(message, message_class as text, sound, sound_volume as num, debris_type, neighbor_type, neighbor_range as num, neighbor_reconnect as num, list/debris, drop_contents as num)
+/datum/destroy_effects_data/New(message as text, message_class as text, sound /*: /sound|text */, sound_volume as num, debris_type /*: path */, neighbor_type /*: path */, neighbor_range as num, neighbor_reconnect as num, list/debris /*: list(path = num) */, drop_contents as num)
 	if(!isnull(message))
 		src.message = message
 	if(!isnull(message_class))
@@ -256,7 +256,7 @@
 		src.drop_contents = drop_contents
 
 /// Phase 6, per atom (before apply() and any batch merge): drop_contents.
-/datum/destroy_effects_data/proc/apply_per_atom(datum/D)
+/datum/destroy_effects_data/proc/apply_per_atom(datum/D) as null
 	if(!drop_contents || !ismovable(D))
 		return
 	var/atom/movable/holder = D
@@ -269,7 +269,7 @@
 
 /// Phase 6, while the atom is still on its turf. Returns the turf, which
 /// apply_after() gets once Destroy() has taken the atom off it.
-/datum/destroy_effects_data/proc/apply(datum/D)
+/datum/destroy_effects_data/proc/apply(datum/D) as /turf
 	if(!isatom(D))
 		return
 	var/atom/A = D
@@ -288,10 +288,10 @@
 	return T
 
 /// After Destroy(): neighbours that smooth against the atom see it gone.
-/datum/destroy_effects_data/proc/apply_after(datum/D, turf/T)
+/datum/destroy_effects_data/proc/apply_after(datum/D, turf/T) as null
 	if(!neighbor_type || !T)
 		return
-	for(var/atom/N in range(neighbor_range, T))
+	for(var/atom/N in exterior_range(neighbor_range, T))
 		if(N == D || !istype(N, neighbor_type) || QDELETED(N))
 			continue
 		if(neighbor_reconnect && isstructure(N))

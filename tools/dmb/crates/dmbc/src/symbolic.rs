@@ -476,6 +476,7 @@ fn finish_frozen_inventory(
     executor: Option<&dm_exec::BuildExecutor>,
     bindings: Option<&dm_link::RetainedBindings>,
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
+    backend: crate::cold::Backend,
 ) -> Result<FrozenBatch, IntegrationError> {
     let FrozenInventory {
         inventory,
@@ -631,17 +632,19 @@ fn finish_frozen_inventory(
         bindings,
         executor.map_or(1, |executor| executor.workers()),
     )?;
-    // Validate once and retain images certified for these exact current inputs.
-    let image_profile = dm_profile::stage("linking.current_images");
-    let _image_detail = dm_profile::detail_timer("link.current_images");
-    current_images::issue(
-        &mut units,
-        &mut helpers,
-        &mut initializers,
-        &tables,
-        executor,
-    )?;
-    drop(image_profile);
+    if backend == crate::cold::Backend::Compatibility {
+        // Validate once and retain images certified for these exact current inputs.
+        let image_profile = dm_profile::stage("linking.current_images");
+        let _image_detail = dm_profile::detail_timer("link.current_images");
+        current_images::issue(
+            &mut units,
+            &mut helpers,
+            &mut initializers,
+            &tables,
+            executor,
+        )?;
+        drop(image_profile);
+    }
     Ok(FrozenBatch {
         units,
         tables,

@@ -14,11 +14,11 @@
 	/// Poured into until it is spent (an autoinjector shuts when it is used).
 	var/open_at_start = TRUE as num
 	var/filled = 0 as num
-	var/list/filled_reagents
+	var/list/filled_reagents //: list(text = num)
 	var/hyposound as text|null	// What sound do we play on use?
 
 /// A filled hypospray starts with its filled_reagents.
-/obj/item/reagent_containers/hypospray/proc/filled_contents()
+/obj/item/reagent_containers/hypospray/proc/filled_contents() as /list /*returns: list(text = num)*/
 	return filled ? filled_reagents : null
 
 // A hypospray is a holder of its volume that is poured into like any open container, and that puts one transfer into the blood of a person by a click
@@ -44,11 +44,11 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 	extend("injector.inject_slowly", then(PROC_REF(injected)))
 
 /// The injection: the transfer, the sound and the log.
-/obj/item/reagent_containers/hypospray/proc/injected(datum/act/op/A)
+/obj/item/reagent_containers/hypospray/proc/injected(datum/act/op/A) as num
 	return do_injection(A.target, A.actor) ? OP_OK : OP_FAILED
 
 // This does the actual injection and transfer.
-/obj/item/reagent_containers/hypospray/proc/do_injection(mob/living/carbon/human/H, mob/living/user)
+/obj/item/reagent_containers/hypospray/proc/do_injection(mob/living/carbon/human/H, mob/living/user) as num
 	if(!istype(H) || !istype(user))
 		return FALSE
 
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray)
 
 // Comes with an empty vial.
 
-/obj/item/reagent_containers/hypospray/vial/proc/prepare_starting_vial()
+/obj/item/reagent_containers/hypospray/vial/proc/prepare_starting_vial() as null
 	set_icon_state("[initial(icon_state)]") // Preserve the original reset of a map-edited sprite.
 	set_volume(loaded_vial.volume)
 	reagents.maximum_volume = loaded_vial.reagents.maximum_volume
@@ -99,7 +99,7 @@ MSG_DEF(hypo/begin_load, "You begin loading %I% into %T%.", "%U% begins loading 
 MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 
 /// The empty hand takes the vial out: what was in it goes back.
-/obj/item/reagent_containers/hypospray/vial/proc/vial_unloaded(datum/act/op/A)
+/obj/item/reagent_containers/hypospray/vial/proc/vial_unloaded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!loaded_vial)
 		return OP_REFUSED
@@ -117,7 +117,7 @@ MSG_DEF(hypo/loaded, "You load %I% into %T%.", "%U% has loaded %I% into %T%.")
 	look.state("[initial(icon_state)][loaded_vial ? "" : "_empty"]")
 
 /// The vial goes in (the wait is over): its contents are the hypospray's.
-/obj/item/reagent_containers/hypospray/vial/proc/vial_loaded(datum/act/op/A)
+/obj/item/reagent_containers/hypospray/vial/proc/vial_loaded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/beaker/vial/W = A.held
 	if(loaded_vial || !(W in user))
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 /obj/item/reagent_containers/hypospray/autoinjector/empty
 	filled = 0
 
-/obj/item/reagent_containers/hypospray/autoinjector/used/proc/close_spent_injector()
+/obj/item/reagent_containers/hypospray/autoinjector/used/proc/close_spent_injector() as null
 	cap_key_set(src, REAGENT_CONTAINER_LID_OPEN, FALSE)
 
 /// A used injector shows spent, whatever it still holds.
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/item/reagent_containers/hypospray/autoinjector)
 		cap_key_set(src, REAGENT_CONTAINER_LID_OPEN, FALSE)
 
 /// Appearance reader: TRUE while the autoinjector holds reagents.
-/obj/item/reagent_containers/hypospray/autoinjector/proc/appearance_filled()
+/obj/item/reagent_containers/hypospray/autoinjector/proc/appearance_filled() as num
 	return reagents?.total_volume > 0 ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).

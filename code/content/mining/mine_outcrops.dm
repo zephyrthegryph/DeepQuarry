@@ -97,7 +97,7 @@ MSG_DEF(outcrop/hacking, span_notice("%U% begins to hack away at %T%."), span_no
 	upperdrop = 8
 	outcropdrop = /obj/item/ore/uranium
 
-/obj/structure/outcrop/proc/dig_done(datum/act/op/A)
+/obj/structure/outcrop/proc/dig_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You have finished digging!"))
 	for(var/i=0;i<(rand(mindrop,upperdrop));i++)
@@ -105,7 +105,7 @@ MSG_DEF(outcrop/hacking, span_notice("%U% begins to hack away at %T%."), span_no
 	consume(src, user)
 
 /// Old attackby.
-/obj/structure/outcrop/proc/interaction_item(datum/act/op/A)
+/obj/structure/outcrop/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(W, /obj/item/melee/shock_maul))

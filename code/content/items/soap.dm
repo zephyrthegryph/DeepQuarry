@@ -14,10 +14,10 @@
 
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/soap/proc/roll_icon_state(datum/roller/R)
+/obj/item/soap/proc/roll_icon_state(datum/roller/R) as text
 	return randomize && R.chance(square_chance) ? "[icon_state]-alt" : icon_state
 
-/obj/item/soap/proc/wet(cleaner = FALSE)
+/obj/item/soap/proc/wet(cleaner = FALSE as num) as null
 	if(cleaner)
 		reagents.add_reagent(REAGENT_ID_CLEANER, 5)
 	else
@@ -51,31 +51,31 @@ CAPABILITIES(/obj/item/soap)
 		begins(MSG(soap/clean_begin)), wait(PROC_REF(clean_time)), then(PROC_REF(clean_done)))
 
 /// The click aims at a human's mouth.
-/obj/item/soap/proc/mouth_aimed(datum/act/op/A)
+/obj/item/soap/proc/mouth_aimed(datum/act/op/A) as num
 	return ishuman(A.target) && read_once(hud_of(A.actor)?.zone_sel?.selecting) == O_MOUTH
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/soap/proc/bites_own_mouth(datum/act/op/A)
+/obj/item/soap/proc/bites_own_mouth(datum/act/op/A) /*returns: path*/
 	return (mouth_aimed(A) && A.target == A.actor) ? null : MSG(req_failed)
 
 /// A click that is neither the mouth nor something worn (what afterattack() says about those it answers itself).
-/obj/item/soap/proc/plain_click(datum/act/op/A)
+/obj/item/soap/proc/plain_click(datum/act/op/A) /*returns: path*/
 	if(mouth_aimed(A))
 		return MSG(req_failed)
 	return (!read_once(A.actor.client && (A.target in A.actor.client.screen))) ? null : MSG(req_failed)
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/soap/proc/floor_is_dry(datum/act/op/A)
+/obj/item/soap/proc/floor_is_dry(datum/act/op/A) /*returns: path*/
 	return (!read_once(reagents.has_reagent(REAGENT_ID_WATER, 1) || reagents.has_reagent(REAGENT_ID_CLEANER, 1))) ? null : MSG(req_failed)
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/soap/proc/not_decal_or_turf(datum/act/op/A)
+/obj/item/soap/proc/not_decal_or_turf(datum/act/op/A) /*returns: path*/
 	return (!istype(A.target, /obj/effect/decal/cleanable) && !isturf(A.target)) ? null : MSG(req_failed)
 
-/obj/item/soap/proc/clean_time(datum/act/op/A)
+/obj/item/soap/proc/clean_time(datum/act/op/A) as num
 	return cleanspeed
 
-/obj/item/soap/afterattack(atom/target, mob/user as mob, proximity)
+/obj/item/soap/afterattack(atom/target, mob/user as mob, proximity as num)
 	. = ..()
 	if(ishuman(target) && hud_of(user)?.zone_sel?.selecting == O_MOUTH)
 		if(target != user)
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/soap)
 			reagents.trans_to_turf(T, 1, 10)
 	return
 
-/obj/item/soap/proc/bite_done(datum/act/op/A)
+/obj/item/soap/proc/bite_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You gnaw on %T%! This can't be good for you...")), MSG_OTHERS(span_notice("%U% takes a bite out of %T%!")))
 	var/mob/living/carbon/C = user
@@ -110,20 +110,20 @@ CAPABILITIES(/obj/item/soap)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/soap/proc/scrub_decal_done(datum/act/op/A)
+/obj/item/soap/proc/scrub_decal_done(datum/act/op/A) as num
 	var/atom/target = A.target
 	A.actor.balloon_alert(A.actor, "you scrub \the [target] out.")
 	consumed(target, src)
 	return OP_OK
 
-/obj/item/soap/proc/scrub_floor_done(datum/act/op/A)
+/obj/item/soap/proc/scrub_floor_done(datum/act/op/A) as num
 	var/turf/T = A.target
 	A.actor.balloon_alert(A.actor, "you scrub \the [T] clean.")
 	T.wash(CLEAN_SCRUB)
 	reagents.trans_to_turf(T, 1, 10)
 	return OP_OK
 
-/obj/item/soap/proc/clean_done(datum/act/op/A)
+/obj/item/soap/proc/clean_done(datum/act/op/A) as num
 	var/atom/target = A.target
 	target.wash(CLEAN_SCRUB)
 	return OP_OK

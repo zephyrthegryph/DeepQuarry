@@ -16,7 +16,7 @@ impl Admission<'_> {
     }
 }
 
-/// Both phases use the existing bracketed executor and retain source positions.
+/// Admission and production share the existing bracketed executor and retain source positions.
 /// A panicked phase leaves an empty slot for the caller's ordinary diagnostic.
 pub(in crate::lowering) fn map_stage<I: Sync, O: Send>(
     executor: &dm_exec::BuildExecutor,
@@ -24,43 +24,14 @@ pub(in crate::lowering) fn map_stage<I: Sync, O: Send>(
     chunk: usize,
     map: &(impl Fn(&I) -> O + Sync),
 ) -> Vec<Option<O>> {
-    let slices: Vec<_> = inputs.chunks(chunk.clamp(1, 256)).collect();
-    let results: Vec<_> = slices.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        executor.scope(|scope| {
-            for _ in 0..executor.workers().min(slices.len()) {
-                let slices = &slices;
-                let results = &results;
-                let next = &next;
-                scope.spawn(move |_| loop {
-                    let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(slice) = slices.get(index) else {
-                        break;
-                    };
-                    let outcomes = slice
-                        .iter()
-                        .map(|input| {
-                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| map(input)))
-                                .ok()
-                        })
-                        .collect::<Vec<_>>();
-                    *results[index]
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner()) = Some(outcomes);
-                });
-            }
-        });
-    }));
-    results
-        .into_iter()
-        .zip(slices)
-        .flat_map(|(slot, slice)| {
-            slot.into_inner()
-                .unwrap_or_else(|error| error.into_inner())
-                .unwrap_or_else(|| (0..slice.len()).map(|_| None).collect())
-        })
-        .collect()
+    use rayon::prelude::*;
+    // Indexed collection writes results in input order. Split even the
+    // final expensive range without a result mutex or a second worker pass.
+    executor.install(|| {
+        inputs.par_iter().with_max_len(chunk.clamp(1, 256))
+            .map(|input| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| map(input))).ok())
+            .collect()
+    })
 }
 #[cfg(test)]
 pub(in crate::lowering) fn lower_one_input<'frontend, R: Resolver, P: AbiPolicy>(

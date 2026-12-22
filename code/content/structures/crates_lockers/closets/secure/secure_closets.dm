@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_closet_emp)))
 
 /// Whoever works the lock is not shut in with it.
-/obj/structure/closet/secure_closet/proc/actor_outside(datum/act/op/A)
+/obj/structure/closet/secure_closet/proc/actor_outside(datum/act/op/A) /*returns: path*/
 	return (A.actor?.loc != src) ? null : /datum/msg/req_failed
 
 /// A locked locker is shut for good until unlocked: it opens only unlocked.
@@ -47,11 +47,11 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 	return ..()
 
 /// Locks or unlocks it outright (an EMP, a code, a break-out): the lock's key is the one state there is.
-/obj/structure/closet/proc/force_lock(on)
+/obj/structure/closet/proc/force_lock(on as num) as num
 	return key_set(src, LOCK_LOCKED, !!on)
 
 /// An EMP may toggle the lock, pop the closet or scramble its access.
-/obj/structure/closet/secure_closet/proc/secure_closet_emp(datum/act/A)
+/obj/structure/closet/secure_closet/proc/secure_closet_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/severity = max(N.packet?.severity, 1)
 	if(!broken)
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 				add_req_access(pick(SSaccess.get_all_station_access()))
 
 /// An energy blade slices the lock of a shut locker open.
-/obj/structure/closet/secure_closet/proc/blade_sliced(datum/act/op/A)
+/obj/structure/closet/secure_closet/proc/blade_sliced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(break_lock(user, null, span_danger("The locker has been sliced open by [user] with \an [W]!"), span_danger("You hear metal being sliced and sparks flying.")))
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 	return OP_OK
 
 /// An emag breaks the lock.
-/obj/structure/closet/secure_closet/proc/on_emag(datum/act/op/A)
+/obj/structure/closet/secure_closet/proc/on_emag(datum/act/op/A) as num
 	break_lock(A.actor, A.held)
 	return OP_OK
 
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet)
 
 
 /// Breaks the lock open (an emag, or a blade slicing it). Returns 1 if it was still intact.
-/obj/structure/closet/secure_closet/proc/break_lock(mob/user, obj/item/emag_source, visual_feedback, audible_feedback)
+/obj/structure/closet/secure_closet/proc/break_lock(mob/user, obj/item/emag_source, visual_feedback as text, audible_feedback as text) as num
 	if(!broken)
 		set_broken(TRUE)
 		force_lock(FALSE)
@@ -132,11 +132,11 @@ CAPABILITIES(/obj/structure/closet/secure_closet/mind)
 	param(nameof(self_del), pos = 2)
 	ref_one(nameof(owner))
 
-/obj/structure/closet/secure_closet/mind/proc/owner_present(datum/act/op/A)
+/obj/structure/closet/secure_closet/mind/proc/owner_present(datum/act/op/A) /*returns: path*/
 	return (allowed(A.actor)) ? null : MSG(lock/denied)
 
 /// Setup: an owned closet is named for its owner and shows their picture.
-/obj/structure/closet/secure_closet/mind/proc/show_owner()
+/obj/structure/closet/secure_closet/mind/proc/show_owner() as null
 	if(owner_ref())
 		name = "Owned by [owner_ref().name]"
 		if(owner_ref().current)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/mind)
 				owner_portrait_ready(P)
 
 /// The owner's portrait (the shared portrait cache) landed: it is the closet's picture.
-/obj/structure/closet/secure_closet/mind/proc/owner_portrait_ready(datum/portrait/P)
+/obj/structure/closet/secure_closet/mind/proc/owner_portrait_ready(datum/portrait/P) as null
 	if(!P?.picture)
 		return
 	set_owner_picture(image(P.picture, pixel_x = (32 - P.picture.Width())))

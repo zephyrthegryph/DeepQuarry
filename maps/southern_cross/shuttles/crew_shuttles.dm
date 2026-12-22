@@ -8,7 +8,7 @@
 /datum/shuttle/autodock/web_shuttle/shuttle1
 	name = "Shuttle 1"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/shuttle1/start
+	shuttle_area = list(/area/shuttle/shuttle1/start)
 	current_location_tag = "hangar_1"
 	docking_controller_tag = "shuttle1_shuttle"
 	web_master_type = /datum/shuttle_web_master/shuttle1
@@ -52,7 +52,7 @@
 /datum/shuttle/autodock/web_shuttle/shuttle2
 	name = "Shuttle 2"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/shuttle2/start
+	shuttle_area = list(/area/shuttle/shuttle2/start)
 	current_location_tag = "hangar_2"
 	docking_controller_tag = "shuttle2_shuttle"
 	web_master_type = /datum/shuttle_web_master/shuttle2

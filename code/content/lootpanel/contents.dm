@@ -1,5 +1,5 @@
 /// Adds the item to searchables and to_image (if needed)
-/datum/lootpanel/proc/add_to_index(datum/search_object/index)
+/datum/lootpanel/proc/add_to_index(datum/search_object/index) as null
 	observe(index, /datum/notice/qdeleting, src, then(PROC_REF(on_searchable_deleted)))
 	rel_add(src, nameof(searchables), index)
 	if(isnull(index.icon))
@@ -7,7 +7,7 @@
 
 
 /// Used to populate searchables and start generating if needed
-/datum/lootpanel/proc/populate_contents()
+/datum/lootpanel/proc/populate_contents() as null
 	if(length(searchables))
 		reset_contents()
 
@@ -41,7 +41,7 @@
 
 
 /// For: Resetting to empty. Ignores the searchable qdel event
-/datum/lootpanel/proc/reset_contents()
+/datum/lootpanel/proc/reset_contents() as null
 	for(var/datum/search_object/index as anything in searchables)
 		if(!QDELETED(index))
 			unobserve(index, /datum/notice/qdeleting, src)

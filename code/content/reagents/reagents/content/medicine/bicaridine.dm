@@ -19,12 +19,12 @@
 	/// Nutrition burned per unit metabolised in the blood (the raised metabolism's hunger).
 	var/hunger_per_unit = 10 as num
 
-/datum/reagent/bicaridine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/bicaridine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.adjust_nutrition(-hunger_per_unit * removed)
 
 // Bicaridine's trauma repair is its treatment_tags profile (body/treatment.dm).
 
-/datum/reagent/bicaridine/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/bicaridine/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/wound_heal = 2.5 * removed
 	M.status_set(STAT_BLURRY, min(M.status_units(STAT_BLURRY) + wound_heal, 250))

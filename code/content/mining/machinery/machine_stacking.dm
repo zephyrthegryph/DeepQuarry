@@ -10,8 +10,8 @@
 	anchored = TRUE
 	var/tmp/obj/machinery/mineral/stacking_machine/machine
 
-/obj/machinery/mineral/stacking_unit_console/proc/bind_stacking_machine()
-	rel_set(src, nameof(machine), locate_in_list(range(5,src), /obj/machinery/mineral/stacking_machine))
+/obj/machinery/mineral/stacking_unit_console/proc/bind_stacking_machine() as null
+	rel_set(src, nameof(machine), locate_in_list(exterior_range(5,src), /obj/machinery/mineral/stacking_machine))
 	if (machine())
 		rel_set(machine(), nameof(/obj/machinery/mineral/stacking_machine::console), src)
 	else
@@ -20,7 +20,7 @@
 		spent(src)
 		return
 
-/obj/machinery/mineral/stacking_unit_console/proc/interaction_use(datum/act/op/A)
+/obj/machinery/mineral/stacking_unit_console/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/mineral/stacking_unit_console)
 /obj/machinery/mineral/stacking_unit_console/ui_data(datum/act/eval/A)
 	var/list/data = list()
 
-	var/list/stacktypes = list()
+	var/list/stacktypes /*: list(list(text = num|text)) */ = list()
 	for(var/stacktype in machine().stack_storage)
 		if(LAZYACCESS(machine().stack_storage, stacktype) > 0)
 			stacktypes.Add(list(list(
@@ -49,14 +49,14 @@ CAPABILITIES(/obj/machinery/mineral/stacking_unit_console)
 	data["stackingAmt"] = machine().stack_amt
 	return data
 
-/obj/machinery/mineral/stacking_unit_console/proc/ui_act_change_stack(datum/act/op/A, amt)
+/obj/machinery/mineral/stacking_unit_console/proc/ui_act_change_stack(datum/act/op/A, amt as num) as num
 	var/mob/user = A.actor
 	machine().stack_amt = amt
 	machine().wake_mining()
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/mineral/stacking_unit_console/proc/ui_act_release_stack(datum/act/op/A, stack_arg)
+/obj/machinery/mineral/stacking_unit_console/proc/ui_act_release_stack(datum/act/op/A, stack_arg as text) as num
 	var/mob/user = A.actor
 	var/stack = stack_arg
 	if(LAZYACCESS(machine().stack_storage, stack) > 0)
@@ -79,14 +79,14 @@ CAPABILITIES(/obj/machinery/mineral/stacking_unit_console)
 	var/tmp/obj/machinery/mineral/stacking_unit_console/console
 	var/tmp/obj/machinery/mineral/input
 	var/tmp/obj/machinery/mineral/output
-	var/list/stack_storage
-	var/list/stack_paths
-	var/stack_amt = 50; // Amount to stack before releassing
+	var/list/stack_storage //: list(text = num)
+	var/list/stack_paths //: list(text = path)
+	var/stack_amt = 50; /* Amount to stack before releassing */ //: num|null
 
-/obj/machinery/mineral/stacking_machine/proc/prepare_stacking_materials_and_markers()
+/obj/machinery/mineral/stacking_machine/proc/prepare_stacking_materials_and_markers() as null
 	// stack_paths holds type paths (material id -> stack type), not instances.
 	for(var/stack_path in (subtypesof(/obj/item/stack/material) - typesof(/obj/item/stack/material/cyborg)))
-		var/obj/item/stack/material/S = stack_path
+		var/obj/item/stack/material/S /*: path /obj/item/stack/material */ = stack_path
 		var/s_matname = initial(S.default_type)
 		set_stack_storage_at(s_matname, 0)
 		LAZYSET(stack_paths, s_matname, stack_path)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/mineral/stacking_unit_console)
 	. = ..()
 	unwatch_input(input_marker())
 
-/obj/machinery/mineral/stacking_machine/proc/toggle_speed(forced)
+/obj/machinery/mineral/stacking_machine/proc/toggle_speed(forced as num) as null
 	if(forced)
 		set_speed_process(forced)
 	else
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/machinery/mineral/stacking_machine)
 	ref_one(nameof(input))
 	ref_one(nameof(output))
 
-/obj/machinery/mineral/stacking_machine/proc/work_step(datum/act/timer/A)
+/obj/machinery/mineral/stacking_machine/proc/work_step(datum/act/timer/A) as num
 	var/did_work = FALSE
 	if (src.output_marker() && src.input_marker())
 		var/turf/T = get_turf(input_marker())

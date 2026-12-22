@@ -19,12 +19,12 @@
 
 /// Diagnostic/test query: whether this turf's gas is still moving (an open
 /// edge to a neighbour is not settled).
-/turf/proc/auxmos_is_atmos_active()
+/turf/proc/auxmos_is_atmos_active() as num
 	return vg_turf_active_hook(src)
 
 /// Gas revision (bumped whenever the turf's gas changes), used by sensors to
 /// avoid rescanning unchanged air.
-/turf/proc/air_revision()
+/turf/proc/air_revision() as num
 	return vg_hook_air_revision(src)
 
 /// Registers / refreshes (flag >= 0) or removes (flag < 0) this turf's gas in the
@@ -38,10 +38,10 @@
 /// Non-open turfs (which have blocks_air == 0
 /// but no `air` var) would make that read raise a runtime. Gate the FFI to open
 /// turfs.
-/turf/proc/update_air_ref(flag, mask = AIR_BLOCK_KEEP)
+/turf/proc/update_air_ref(flag as num, mask = AIR_BLOCK_KEEP as num) as null
 	return
 
-/turf/open/update_air_ref(flag, mask = AIR_BLOCK_KEEP)
+/turf/open/update_air_ref(flag as num, mask = AIR_BLOCK_KEEP as num)
 	// Walls (blocks_air) are fine: Rust short-circuits on blocks_air before
 	// reading air. Only skip registering an airless tile that doesn't block air;
 	// always let the unregister (flag < 0) path through.
@@ -58,7 +58,7 @@
 /// air-block mask. Callers MUST pre-filter with the rule
 /// /turf/open/update_air_ref applies (skip !blocks_air && isnull(air)) or the
 /// Rust side errors reading their air var.
-/proc/auxmos_register_turfs_bulk(list/turf_masks)
+/proc/auxmos_register_turfs_bulk(list/turf_masks /*: list(/turf/open = null|num) */) as null
 	return vg_hook_register_turfs_bulk(turf_masks, SIMULATION_ANY)
 
 // === FLUFF lingering-fire bridge ===
@@ -72,11 +72,11 @@
 /turf/open/lingering_fire()
 	return active_hotspot
 
-/turf/open/feed_lingering_fire(intensity = 1)
+/turf/open/feed_lingering_fire(intensity = 1 as num)
 	var/temp = T0C + 300 * max(0.1, intensity)
 	hotspot_expose(temp, CELL_VOLUME * 0.5, soh = TRUE)
 	SSair.add_to_active(src)
 
-/turf/open/create_fire(temp = T0C + 300)
+/turf/open/create_fire(temp = T0C + 300 as num)
 	hotspot_expose(temp, CELL_VOLUME, soh = FALSE)
 	SSair.add_to_active(src)

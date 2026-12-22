@@ -1,0 +1,592 @@
+{
+	"note": "Pairs of wiki markup and the blocks the game's DM parser (wiki_markup_blocks) produced for it: the text is the page body or folder README in code/content/wiki, the blocks come from the world dump (tools/wiki_dump.sh). Only the grammar the DM parser has today: paragraph, ## heading, - and 1. lists, > note.",
+	"samples": [
+		{
+			"id": "guide/cargo/trade_ships",
+			"markup": "Every so often a trade ship enters the station's trade lane and stays docked for about fifteen minutes. Traffic Control announces each arrival and departure on the Supply channel. The Trade ships tab of a supply console lists the ships that are docked, how long each stays and the next expected arrival.\n\n## What a ship offers\n- Cargo for sale. A ship's stock appears on the Market tab beside the standing sellers, marked with the ship's name. It sells below the catalog price, cheaper still when the station stands well with the faction it trades for.\n- Goods it wants. A ship's buy bids also appear on the Market tab. Route an outbound crate on the supply shuttle to one of them and it pays well above the spot price.\n- Special orders. A ship will ship in any catalog pack from the groups it carries, for a markup over the catalog price. Search its special-order list and order on the department budget (approved like any order) or pay from your own account.\n\n## Things to know\n- A ship's listings and bids close when it leaves. Orders already placed keep their quoted price.\n- The fixed market counterparties keep trading as before; ships trade alongside them.\n- Each ship trades for one of the market's factions, so trading with it raises that faction's standing with the station and with Cargo.\n\n## Standing and prices\nThree kinds of standing set every trader's prices, for the fixed counterparties and the ships alike:\n- Station: the station's standing with the trader's faction. Up to 6% either way.\n- Department: Cargo's own standing with that faction, from the deals Cargo has made with it. Up to 5%.\n- Trader: the trader's own regard for the station, earned deal by deal. Completed orders, filled bids, special orders and haggled sales raise it; insulting asks and haggling a ship into walking away lower it. Up to 4%.\nGood standing makes what you buy (listings, special orders) cheaper and what you sell (bids, haggled crates) dearer; poor standing does the opposite. The Trade ships tab shows each layer for a ship, its tier and what it does to the price; the Market tab's Counterparties list shows the same for every trader. A ship's listings and bids are priced when it docks; special orders and haggling use your standing at that moment.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Every so often a trade ship enters the station's trade lane and stays docked for about fifteen minutes. Traffic Control announces each arrival and departure on the Supply channel. The Trade ships tab of a supply console lists the ships that are docked, how long each stays and the next expected arrival."
+				},
+				{
+					"k": "h",
+					"t": "What a ship offers"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Cargo for sale. A ship's stock appears on the Market tab beside the standing sellers, marked with the ship's name. It sells below the catalog price, cheaper still when the station stands well with the faction it trades for.",
+						"Goods it wants. A ship's buy bids also appear on the Market tab. Route an outbound crate on the supply shuttle to one of them and it pays well above the spot price.",
+						"Special orders. A ship will ship in any catalog pack from the groups it carries, for a markup over the catalog price. Search its special-order list and order on the department budget (approved like any order) or pay from your own account."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Things to know"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"A ship's listings and bids close when it leaves. Orders already placed keep their quoted price.",
+						"The fixed market counterparties keep trading as before; ships trade alongside them.",
+						"Each ship trades for one of the market's factions, so trading with it raises that faction's standing with the station and with Cargo."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Standing and prices"
+				},
+				{
+					"k": "p",
+					"t": "Three kinds of standing set every trader's prices, for the fixed counterparties and the ships alike:"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Station: the station's standing with the trader's faction. Up to 6% either way.",
+						"Department: Cargo's own standing with that faction, from the deals Cargo has made with it. Up to 5%.",
+						"Trader: the trader's own regard for the station, earned deal by deal. Completed orders, filled bids, special orders and haggled sales raise it; insulting asks and haggling a ship into walking away lower it. Up to 4%."
+					]
+				},
+				{
+					"k": "p",
+					"t": "Good standing makes what you buy (listings, special orders) cheaper and what you sell (bids, haggled crates) dearer; poor standing does the opposite. The Trade ships tab shows each layer for a ship, its tier and what it does to the price; the Market tab's Counterparties list shows the same for every trader. A ship's listings and bids are priced when it docks; special orders and haggling use your standing at that moment."
+				}
+			]
+		},
+		{
+			"id": "guide/cargo/haggling",
+			"markup": "A docked [[guide/cargo/trade_ships|trade ship]] will buy whole crates straight off the supply shuttle at a price you negotiate. Use the Sell panel under the ship on the Trade ships tab of a Cargo supply console.\n\n1. Load the crate onto the supply shuttle while it is at the station.\n2. Appraise it. A crate is appraised as one lot: everything in it is valued together, not item by item. Your estimate can be wrong: anyone is off by up to 40%, Cargo staff by up to 20%. Appraising again gives you the same reading; a second person gives a second opinion.\n3. Make an offer. The ship values the crate from what the spot market would pay for its contents, more for goods it wants (its buy bids on the Market tab), by the station's, Cargo's and its own standing (see [[guide/cargo/trade_ships|trade ships]]), and by its mood.\n\n## How the ship answers\n- At or under its valuation: it accepts, the crate ships at once and Cargo is paid. Department-made goods still pay their departments their usual share; the ship's extra is Cargo's premium. The trader thinks better of the station for it.\n- Somewhat above: it counters. Take the counter, or ask again; each counter comes closer to the ship's own number.\n- Far above: it rejects, its mood sours for every crate and its regard for the station drops.\n- Each crate gets limited patience. Run it out and the ship stops negotiating for that crate, and thinks less of the station.\n> Asking too little is accepted too. Appraise before you name a price.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "A docked [[guide/cargo/trade_ships|trade ship]] will buy whole crates straight off the supply shuttle at a price you negotiate. Use the Sell panel under the ship on the Trade ships tab of a Cargo supply console."
+				},
+				{
+					"k": "ol",
+					"items": [
+						"Load the crate onto the supply shuttle while it is at the station.",
+						"Appraise it. A crate is appraised as one lot: everything in it is valued together, not item by item. Your estimate can be wrong: anyone is off by up to 40%, Cargo staff by up to 20%. Appraising again gives you the same reading; a second person gives a second opinion.",
+						"Make an offer. The ship values the crate from what the spot market would pay for its contents, more for goods it wants (its buy bids on the Market tab), by the station's, Cargo's and its own standing (see [[guide/cargo/trade_ships|trade ships]]), and by its mood."
+					]
+				},
+				{
+					"k": "h",
+					"t": "How the ship answers"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"At or under its valuation: it accepts, the crate ships at once and Cargo is paid. Department-made goods still pay their departments their usual share; the ship's extra is Cargo's premium. The trader thinks better of the station for it.",
+						"Somewhat above: it counters. Take the counter, or ask again; each counter comes closer to the ship's own number.",
+						"Far above: it rejects, its mood sours for every crate and its regard for the station drops.",
+						"Each crate gets limited patience. Run it out and the ship stops negotiating for that crate, and thinks less of the station."
+					]
+				},
+				{
+					"k": "note",
+					"t": "Asking too little is accepted too. Appraise before you name a price.",
+					"tone": "label"
+				}
+			]
+		},
+		{
+			"id": "guide/cargo/black_market",
+			"markup": "Some ships dock without announcing themselves. They deal in weapons, restricted munitions and unlicensed drugs, sell contraband packs and pay very well for weapons and medical goods.\n\n## Finding them\n- A black-market ship appears on the Trade ships tab only of a supply console whose restrictions are lifted (an emagged or contraband-authorised console), or for an agent the ship's faction trusts. Its cargo and bids appear on the Market tab the same way.\n- It trades under a cover name and leaves sooner than a lawful ship.\n- Its prices follow the same three kinds of standing as any trader's.\n- Black-market settlements leave encrypted records that a security auditor can trace (see [[guide/cargo/trade_ships|trade ships]]).",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Some ships dock without announcing themselves. They deal in weapons, restricted munitions and unlicensed drugs, sell contraband packs and pay very well for weapons and medical goods."
+				},
+				{
+					"k": "h",
+					"t": "Finding them"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"A black-market ship appears on the Trade ships tab only of a supply console whose restrictions are lifted (an emagged or contraband-authorised console), or for an agent the ship's faction trusts. Its cargo and bids appear on the Market tab the same way.",
+						"It trades under a cover name and leaves sooner than a lawful ship.",
+						"Its prices follow the same three kinds of standing as any trader's.",
+						"Black-market settlements leave encrypted records that a security auditor can trace (see [[guide/cargo/trade_ships|trade ships]])."
+					]
+				}
+			]
+		},
+		{
+			"id": "guide/cargo/salvage",
+			"markup": "The Supplies catalog sells unsorted lots: the Salvage lot (scrap electronics, parts and odds and ends) and the Surplus freight lot (boxes of whatever was in them, sundries and medicine). A lot is sold as seen: its manifest does not say what came, and every lot is different.\n\n## Working a lot\n- Appraise it. Keep the crate on the supply shuttle and appraise it at a Cargo supply console: the whole lot is valued together, with your own error (Cargo staff read freight better). See [[guide/cargo/haggling|haggling]].\n- Resell it. Offer the crate to a docked trade ship, route it to a buy bid, or send it out on the shuttle at spot value.\n- Pick through it. Keep what is useful, sell the rest.\n\n## Breaking things down\nSalvage goes through the station's ordinary recycling line:\n- The recycling crusher breaks a thing and everything inside it (a box of scrap, a toolbox and its tools) into debris, keeping part of what it was made of. Upgraded parts keep more.\n- The debris sorter collects debris until it has a sheet's worth of one material and hands out dust; the sheet stamper presses the dust into sheets.\n- Nothing breaks down into more than it cost to make, and things with no recorded materials are refused (on a conveyor they pass out the side).\nSheets go to the lathes, or out on the shuttle: bulk materials are one of the things [[guide/cargo/trade_ships|visiting trade ships]] often want.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "The Supplies catalog sells unsorted lots: the Salvage lot (scrap electronics, parts and odds and ends) and the Surplus freight lot (boxes of whatever was in them, sundries and medicine). A lot is sold as seen: its manifest does not say what came, and every lot is different."
+				},
+				{
+					"k": "h",
+					"t": "Working a lot"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Appraise it. Keep the crate on the supply shuttle and appraise it at a Cargo supply console: the whole lot is valued together, with your own error (Cargo staff read freight better). See [[guide/cargo/haggling|haggling]].",
+						"Resell it. Offer the crate to a docked trade ship, route it to a buy bid, or send it out on the shuttle at spot value.",
+						"Pick through it. Keep what is useful, sell the rest."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Breaking things down"
+				},
+				{
+					"k": "p",
+					"t": "Salvage goes through the station's ordinary recycling line:"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The recycling crusher breaks a thing and everything inside it (a box of scrap, a toolbox and its tools) into debris, keeping part of what it was made of. Upgraded parts keep more.",
+						"The debris sorter collects debris until it has a sheet's worth of one material and hands out dust; the sheet stamper presses the dust into sheets.",
+						"Nothing breaks down into more than it cost to make, and things with no recorded materials are refused (on a conveyor they pass out the side)."
+					]
+				},
+				{
+					"k": "p",
+					"t": "Sheets go to the lathes, or out on the shuttle: bulk materials are one of the things [[guide/cargo/trade_ships|visiting trade ships]] often want."
+				}
+			]
+		},
+		{
+			"id": "guide/chemistry/lab",
+			"markup": "Chemistry is mixing, at the right temperature, and then cleaning up what the mixing left behind. Every reagent has a page with its recipes; this guide is the workflow.\n## 1. Get your stock\n1. Take a beaker and dispense the ingredients from the chemical dispenser. A dispense of N units is N units of the cartridge's mixture: each cartridge carries its own contaminants for the shift, and recharging it keeps them.\n2. Read the beaker with a chemistry scanner: contaminants are listed grey, after the real reagents, and the mixture's grade is shown. See [[chem/purity|purity and contaminants]].\n## 2. Mix at the right temperature\n- Most recipes are clean at room temperature. Some want warmth, heat or cold: the Temperature tab of [[chem/purity|the purity guide]] lists every recipe with its ideal band and its working range.\n- Inside the ideal band the product is clean. Off the band but in range it still reacts and leaves residue (too cold) or a reactive impurity and less product (too hot). Outside the range nothing happens.\n- **Heat:** stand the beaker on the hot plate and open it with an empty hand: its window shows the beaker's temperature, the dial (Celsius), whether the element is on and which contents are boiling. Set the dial and switch it on. It heats up to the dial and never past it; it does not cool.\n- **Cold:** the ice machine turns water into ice. Stand a small open container in a larger one holding ice and water (grab-stance click, \"Stand it in the bath\"): the bath holds the inner container near 0 C while any ice is left. A warm bath on the hot plate warms its inner container the same way.\n- **Catalysts:** a process may want a dissolved acid or base (spent into residue), an enzyme (gentle heat, leaves endotoxin) or a sheet of a catalytic material dropped into the container.\n## 3. Take out what you can\n- **Boil and condense:** heat past a reagent's boiling point and it leaves as vapour, gradually. A condenser on or beside the hot plate collects the vapour into the container under its spout: distillation. What never boils (salts, heavy metals) stays behind.\n- **Filter:** fit a funnel on a beaker and put a filter in it; whatever is poured in goes through. Paper takes solids, charcoal takes organics, a sorbent filter (a paper filter lined with a material sheet) takes what its material is good at. Every filter keeps a little product, clogs as it fills, and no filter takes a contaminant below its floor.\n- **Neutralise:** acid residue and a base (or base residue and an acid) make salts and water. Measure it, or you leave the other behind.\n## 4. Bottle it\n- The chem master moves or discards the whole mixture: a transfer takes the same share of every reagent, contaminants included. Nothing on the station separates one chemical out of a mixture for free.\n- Label what you make. A doctor reads the drug's page under Medical/Drugs for doses and overdoses.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Chemistry is mixing, at the right temperature, and then cleaning up what the mixing left behind. Every reagent has a page with its recipes; this guide is the workflow."
+				},
+				{
+					"k": "h",
+					"t": "1. Get your stock"
+				},
+				{
+					"k": "ol",
+					"items": [
+						"Take a beaker and dispense the ingredients from the chemical dispenser. A dispense of N units is N units of the cartridge's mixture: each cartridge carries its own contaminants for the shift, and recharging it keeps them.",
+						"Read the beaker with a chemistry scanner: contaminants are listed grey, after the real reagents, and the mixture's grade is shown. See [[chem/purity|purity and contaminants]]."
+					]
+				},
+				{
+					"k": "h",
+					"t": "2. Mix at the right temperature"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Most recipes are clean at room temperature. Some want warmth, heat or cold: the Temperature tab of [[chem/purity|the purity guide]] lists every recipe with its ideal band and its working range.",
+						"Inside the ideal band the product is clean. Off the band but in range it still reacts and leaves residue (too cold) or a reactive impurity and less product (too hot). Outside the range nothing happens.",
+						"**Heat:** stand the beaker on the hot plate and open it with an empty hand: its window shows the beaker's temperature, the dial (Celsius), whether the element is on and which contents are boiling. Set the dial and switch it on. It heats up to the dial and never past it; it does not cool.",
+						"**Cold:** the ice machine turns water into ice. Stand a small open container in a larger one holding ice and water (grab-stance click, \"Stand it in the bath\"): the bath holds the inner container near 0 C while any ice is left. A warm bath on the hot plate warms its inner container the same way.",
+						"**Catalysts:** a process may want a dissolved acid or base (spent into residue), an enzyme (gentle heat, leaves endotoxin) or a sheet of a catalytic material dropped into the container."
+					]
+				},
+				{
+					"k": "h",
+					"t": "3. Take out what you can"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"**Boil and condense:** heat past a reagent's boiling point and it leaves as vapour, gradually. A condenser on or beside the hot plate collects the vapour into the container under its spout: distillation. What never boils (salts, heavy metals) stays behind.",
+						"**Filter:** fit a funnel on a beaker and put a filter in it; whatever is poured in goes through. Paper takes solids, charcoal takes organics, a sorbent filter (a paper filter lined with a material sheet) takes what its material is good at. Every filter keeps a little product, clogs as it fills, and no filter takes a contaminant below its floor.",
+						"**Neutralise:** acid residue and a base (or base residue and an acid) make salts and water. Measure it, or you leave the other behind."
+					]
+				},
+				{
+					"k": "h",
+					"t": "4. Bottle it"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The chem master moves or discards the whole mixture: a transfer takes the same share of every reagent, contaminants included. Nothing on the station separates one chemical out of a mixture for free.",
+						"Label what you make. A doctor reads the drug's page under Medical/Drugs for doses and overdoses."
+					]
+				}
+			]
+		},
+		{
+			"id": "guide/medical/triage",
+			"markup": "## Scan\n1. Scan the patient. The basic analyzer reads signs (shock, bleeding, a fracture) rather than names; the improved and advanced analyzers name more, and the advanced analyzer's guidance names a treatment for each finding.\n2. Look each finding up. A condition page says what causes it, how it shows, what treats it and what it leads to.\n## Treat by mechanism\n- A condition does not care which drug you give: it answers to mechanisms such as [[med/mech/hemostatic]], [[med/mech/antimicrobial]] or [[med/mech/tissue_repair]]. Each mechanism page lists every drug, tool and surgical step that provides it.\n- A stabilising condition comes back while its cause lasts (a damaged organ, low blood, a chemical still in the blood). Treat the cause as well.\n- Check a drug's Cautions before giving it: strains on organs, readings it masks, and its overdose.\n## When drugs are not enough\n- Torn organs, severed tendons, cut vessels and embedded objects need surgery: see [[guide/medical/surgery|operating]].\n- Read the [[med/index|medical reference]] for how the pages fit together.",
+			"blocks": [
+				{
+					"k": "h",
+					"t": "Scan"
+				},
+				{
+					"k": "ol",
+					"items": [
+						"Scan the patient. The basic analyzer reads signs (shock, bleeding, a fracture) rather than names; the improved and advanced analyzers name more, and the advanced analyzer's guidance names a treatment for each finding.",
+						"Look each finding up. A condition page says what causes it, how it shows, what treats it and what it leads to."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Treat by mechanism"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"A condition does not care which drug you give: it answers to mechanisms such as [[med/mech/hemostatic]], [[med/mech/antimicrobial]] or [[med/mech/tissue_repair]]. Each mechanism page lists every drug, tool and surgical step that provides it.",
+						"A stabilising condition comes back while its cause lasts (a damaged organ, low blood, a chemical still in the blood). Treat the cause as well.",
+						"Check a drug's Cautions before giving it: strains on organs, readings it masks, and its overdose."
+					]
+				},
+				{
+					"k": "h",
+					"t": "When drugs are not enough"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Torn organs, severed tendons, cut vessels and embedded objects need surgery: see [[guide/medical/surgery|operating]].",
+						"Read the [[med/index|medical reference]] for how the pages fit together."
+					]
+				}
+			]
+		},
+		{
+			"id": "guide/medical/surgery",
+			"markup": "Surgery is not a list of fixed procedures. You open a site, answer what you find, and close it. The steps are in [[med/surgery/surgery_access|opening and closing a site]].\n1. Give pain relief or anaesthesia first ([[med/mech/analgesic]]): a patient who feels the step flinches and it goes wrong.\n2. Open the site with a scalpel and a retractor. Inspect the limb or read the operating computer: every finding is listed with the step that answers it.\n3. Where the limb is encased (the chest, the head), saw and retract the bone to reach the organs.\n4. Answer each finding with its tool. When several answer to the same tool, the most urgent goes first: bleeders, then the worst-off organ.\n5. Set the bone layer, then cauterize the incision closed.\nEvery finding step has its own page under Medical/Surgery, with the tools it takes and the conditions it answers.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Surgery is not a list of fixed procedures. You open a site, answer what you find, and close it. The steps are in [[med/surgery/surgery_access|opening and closing a site]]."
+				},
+				{
+					"k": "ol",
+					"items": [
+						"Give pain relief or anaesthesia first ([[med/mech/analgesic]]): a patient who feels the step flinches and it goes wrong.",
+						"Open the site with a scalpel and a retractor. Inspect the limb or read the operating computer: every finding is listed with the step that answers it.",
+						"Where the limb is encased (the chest, the head), saw and retract the bone to reach the organs.",
+						"Answer each finding with its tool. When several answer to the same tool, the most urgent goes first: bleeders, then the worst-off organ.",
+						"Set the bone layer, then cauterize the incision closed."
+					]
+				},
+				{
+					"k": "p",
+					"t": "Every finding step has its own page under Medical/Surgery, with the tools it takes and the conditions it answers."
+				}
+			]
+		},
+		{
+			"id": "guide/engineering/power",
+			"markup": "Power is made by the engines and generators, stored, carried by cable and handed to each room by its area power controller (APC).\n## Making power\n- The engines each have their own manual: [[manual/supermatterengineoperatingmanual|the supermatter engine]], [[manual/teslaengineusersguide|the Tesla engine]], [[manual/rustoperatingmanual|the R-UST fusion reactor]], [[manual/particleacceleratorusersguide|the particle accelerator]] and [[manual/rotaryelectricgeneratormanual|the rotary generator]].\n- Solar arrays give a steady trickle in daylight; the instructions come with the panels.\n## Getting it to the rooms\n- Cable carries power between machines. Lay it with a coil; cut it with wirecutters. A break anywhere in a run starves everything past it.\n- Cable has resistance: a long run loses part of what it carries, more under heavy load, and a machine at the far end of a long run works less efficiently. Branches and loops share the current. Cable of a better conductor (see [[guide/engineering/materials|materials]]) loses less; engineered and superconducting cable also heats up under load and has limits of its own.\n- Each room's APC runs its lighting, equipment and environment channels from its own cell. A drained APC shuts its channels off one by one.\n## When it fails\n1. Check the engine is running and the storage is charging.\n2. Follow the cable from the storage toward the dark rooms and look for breaks.\n3. Check the APC: its cell, its breaker and its channels.\nEngineering's tools and parts are in its catalogue, under Engineering in the index.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Power is made by the engines and generators, stored, carried by cable and handed to each room by its area power controller (APC)."
+				},
+				{
+					"k": "h",
+					"t": "Making power"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The engines each have their own manual: [[manual/supermatterengineoperatingmanual|the supermatter engine]], [[manual/teslaengineusersguide|the Tesla engine]], [[manual/rustoperatingmanual|the R-UST fusion reactor]], [[manual/particleacceleratorusersguide|the particle accelerator]] and [[manual/rotaryelectricgeneratormanual|the rotary generator]].",
+						"Solar arrays give a steady trickle in daylight; the instructions come with the panels."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Getting it to the rooms"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Cable carries power between machines. Lay it with a coil; cut it with wirecutters. A break anywhere in a run starves everything past it.",
+						"Cable has resistance: a long run loses part of what it carries, more under heavy load, and a machine at the far end of a long run works less efficiently. Branches and loops share the current. Cable of a better conductor (see [[guide/engineering/materials|materials]]) loses less; engineered and superconducting cable also heats up under load and has limits of its own.",
+						"Each room's APC runs its lighting, equipment and environment channels from its own cell. A drained APC shuts its channels off one by one."
+					]
+				},
+				{
+					"k": "h",
+					"t": "When it fails"
+				},
+				{
+					"k": "ol",
+					"items": [
+						"Check the engine is running and the storage is charging.",
+						"Follow the cable from the storage toward the dark rooms and look for breaks.",
+						"Check the APC: its cell, its breaker and its channels."
+					]
+				},
+				{
+					"k": "p",
+					"t": "Engineering's tools and parts are in its catalogue, under Engineering in the index."
+				}
+			]
+		},
+		{
+			"id": "guide/engineering/atmos",
+			"markup": "Every tile holds a mixture of gases with a pressure and a temperature, and gas flows from high pressure to low. A hull breach vents a room to space; a fire heats it and burns its oxygen.\n## The tools\n- Canisters hold gas under pressure. Connect one to a port to fill or drain a pipe network, or open its valve into the room.\n- Pumps move gas along pipes; scrubbers take unwanted gases out of a room; vents put air back in.\n- An atmospheric analyzer reads a tile or a pipe: its pressure, temperature and what it is made of.\n## Pipes\nThe pipe dispenser and the pipes themselves are explained in [[manual/pipesandyougettingtoknowyourscarytools|Pipes and You]]. Before working outside or in a vented room, read [[manual/evagearandyounotspendingalldayinside2ndedition|EVA Gear and You]].",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Every tile holds a mixture of gases with a pressure and a temperature, and gas flows from high pressure to low. A hull breach vents a room to space; a fire heats it and burns its oxygen."
+				},
+				{
+					"k": "h",
+					"t": "The tools"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Canisters hold gas under pressure. Connect one to a port to fill or drain a pipe network, or open its valve into the room.",
+						"Pumps move gas along pipes; scrubbers take unwanted gases out of a room; vents put air back in.",
+						"An atmospheric analyzer reads a tile or a pipe: its pressure, temperature and what it is made of."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Pipes"
+				},
+				{
+					"k": "p",
+					"t": "The pipe dispenser and the pipes themselves are explained in [[manual/pipesandyougettingtoknowyourscarytools|Pipes and You]]. Before working outside or in a vented room, read [[manual/evagearandyounotspendingalldayinside2ndedition|EVA Gear and You]]."
+				}
+			]
+		},
+		{
+			"id": "guide/research/basics",
+			"markup": "Research is a tree of nodes. Each node costs research points, needs the nodes before it, and unlocks designs. Every node has a page under Research/Research nodes, and every design's product has a catalogue page saying where it is printed and from what.\n## Printing\n- An autolathe prints common tools and parts from steel, glass and plastic.\n- A protolathe prints what research unlocks; a circuit imprinter prints circuit boards; the exosuit and prosthetics fabricators print exosuit and robot parts.\n- Feed the machines materials; what a design costs is on its catalogue page. Recycling an object gives back up to what it was made of.\n## Earning research\n- The [[cat/machinery/rnd/destructive_analyzer|destructive analyzer]] destroys an object to learn from it: it earns research points and can reveal the nodes the object belongs to.\n- Experiments (scans, analyses and tests the research console lists) earn points and unlock nodes of their own.\nSee [[manual/researchanddevelopment101|Research and Development 101]] for the department's own manual and [[guide/chemistry/lab|working the chemistry lab]] for the chemists.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Research is a tree of nodes. Each node costs research points, needs the nodes before it, and unlocks designs. Every node has a page under Research/Research nodes, and every design's product has a catalogue page saying where it is printed and from what."
+				},
+				{
+					"k": "h",
+					"t": "Printing"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"An autolathe prints common tools and parts from steel, glass and plastic.",
+						"A protolathe prints what research unlocks; a circuit imprinter prints circuit boards; the exosuit and prosthetics fabricators print exosuit and robot parts.",
+						"Feed the machines materials; what a design costs is on its catalogue page. Recycling an object gives back up to what it was made of."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Earning research"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The [[cat/machinery/rnd/destructive_analyzer|destructive analyzer]] destroys an object to learn from it: it earns research points and can reveal the nodes the object belongs to.",
+						"Experiments (scans, analyses and tests the research console lists) earn points and unlock nodes of their own."
+					]
+				},
+				{
+					"k": "p",
+					"t": "See [[manual/researchanddevelopment101|Research and Development 101]] for the department's own manual and [[guide/chemistry/lab|working the chemistry lab]] for the chemists."
+				}
+			]
+		},
+		{
+			"id": "guide/cargo/ordering",
+			"markup": "Cargo buys what the station needs in supply packs. Every pack has a page under Cargo/Supply packs listing its cost, whether it is locked to an access, and what is inside, each item linked to its catalogue page.\n1. A department asks for what it needs at a supply console.\n2. The department's budget (or the requester's own account) pays in Thalers, and Cargo sends for it.\n3. The crate arrives on the supply shuttle. A locked crate opens only for the access it names.\nMining brings ore back for the station's materials; the mining tools are under Cargo in the index.\n\nBeyond the catalog, see [[guide/cargo/trade_ships|visiting trade ships]] for cheaper stock, better buyers and special orders.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Cargo buys what the station needs in supply packs. Every pack has a page under Cargo/Supply packs listing its cost, whether it is locked to an access, and what is inside, each item linked to its catalogue page."
+				},
+				{
+					"k": "ol",
+					"items": [
+						"A department asks for what it needs at a supply console.",
+						"The department's budget (or the requester's own account) pays in Thalers, and Cargo sends for it.",
+						"The crate arrives on the supply shuttle. A locked crate opens only for the access it names."
+					]
+				},
+				{
+					"k": "p",
+					"t": "Mining brings ore back for the station's materials; the mining tools are under Cargo in the index."
+				},
+				{
+					"k": "p",
+					"t": "Beyond the catalog, see [[guide/cargo/trade_ships|visiting trade ships]] for cheaper stock, better buyers and special orders."
+				}
+			]
+		},
+		{
+			"id": "guide/civilian/botany",
+			"markup": "Plants grow in a [[cat/machinery/portable_atmospherics/hydroponics|hydroponics tray]] (or a soil plot) from a seed packet. Every plant has a page under Civilian/Botany/Plants with its growth time, yield, ideal light, temperature and pressure, and what it can mutate into.\n## Keeping it alive\n- Water: a tray holds up to 100 water and the plant drinks it every cycle. Pour water in from a bucket or beaker.\n- Nutrients: up to 10. [[chem/eznutrient]], [[chem/left4zed]], [[chem/robustharvest]], [[chem/ammonia]] and [[chem/diethylamine]] all feed it; Robust Harvest also raises the yield and Left 4 Zed raises the chance of a mutation.\n- Pests and weeds build up to 10 each and hurt the plant past its tolerance. Diethylamine kills pests; Plant-B-Gone kills weeds (and hurts the plant).\n- Light, heat and pressure: outside the plant's tolerance it loses health. A plant's page gives its ideal and how far it can stray. A tray's own lamp is set from its menu (Set Light, 0 to 10), and its lid closes it off from the room's air.\n- Toxins hurt it: chlorine, fluorine, acids, radium and toxin among them.\n## Harvesting\nWhen it is mature, harvest it with an empty hand. A plant that harvests repeatedly fruits again after its production time; any other is spent.\n## Mutation\nMutagenic chemicals ([[chem/mutagen]], [[chem/radium]]) raise the tray's mutation level; at 100 the plant mutates, toward a variety on its page or into a new strain of itself. The [[cat/machinery/botany/extractor|lysis-isolation centrifuge]] and [[cat/machinery/botany/editor|bioballistic delivery system]] move single genes between seeds; the [[cat/machinery/seed_extractor|seed extractor]] turns produce back into seeds.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Plants grow in a [[cat/machinery/portable_atmospherics/hydroponics|hydroponics tray]] (or a soil plot) from a seed packet. Every plant has a page under Civilian/Botany/Plants with its growth time, yield, ideal light, temperature and pressure, and what it can mutate into."
+				},
+				{
+					"k": "h",
+					"t": "Keeping it alive"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Water: a tray holds up to 100 water and the plant drinks it every cycle. Pour water in from a bucket or beaker.",
+						"Nutrients: up to 10. [[chem/eznutrient]], [[chem/left4zed]], [[chem/robustharvest]], [[chem/ammonia]] and [[chem/diethylamine]] all feed it; Robust Harvest also raises the yield and Left 4 Zed raises the chance of a mutation.",
+						"Pests and weeds build up to 10 each and hurt the plant past its tolerance. Diethylamine kills pests; Plant-B-Gone kills weeds (and hurts the plant).",
+						"Light, heat and pressure: outside the plant's tolerance it loses health. A plant's page gives its ideal and how far it can stray. A tray's own lamp is set from its menu (Set Light, 0 to 10), and its lid closes it off from the room's air.",
+						"Toxins hurt it: chlorine, fluorine, acids, radium and toxin among them."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Harvesting"
+				},
+				{
+					"k": "p",
+					"t": "When it is mature, harvest it with an empty hand. A plant that harvests repeatedly fruits again after its production time; any other is spent."
+				},
+				{
+					"k": "h",
+					"t": "Mutation"
+				},
+				{
+					"k": "p",
+					"t": "Mutagenic chemicals ([[chem/mutagen]], [[chem/radium]]) raise the tray's mutation level; at 100 the plant mutates, toward a variety on its page or into a new strain of itself. The [[cat/machinery/botany/extractor|lysis-isolation centrifuge]] and [[cat/machinery/botany/editor|bioballistic delivery system]] move single genes between seeds; the [[cat/machinery/seed_extractor|seed extractor]] turns produce back into seeds."
+				}
+			]
+		},
+		{
+			"id": "guide/civilian/kitchen",
+			"markup": "A dish is made by putting its ingredients in the right appliance and running it. Every dish has a catalogue page under Civilian/Catalogue/Food and drink; its How it is made section lists the appliance, the ingredients, the reagents and the time.\n## The appliances\n- [[cat/machinery/microwave|Microwave]]: most simple dishes.\n- [[cat/machinery/appliance/cooker/oven|Oven]], [[cat/machinery/appliance/cooker/grill|grill]] and [[cat/machinery/appliance/cooker/fryer|deep fryer]]: baked, grilled and fried food.\n- [[cat/machinery/appliance/mixer/candy|Candy machine]] and [[cat/machinery/appliance/mixer/cereal|cereal maker]].\n- The [[cat/machinery/processor|food processor]], the [[cat/machinery/reagentgrinder|grinder]] and the [[cat/machinery/gibber|gibber]] prepare ingredients.\n## Matching\nOf the appliance's recipes whose items and fruit are all inside it and whose reagents are exactly what it holds, the one with the most ingredients wins. Put in what a recipe asks for and no other reagents; a microwave with nothing that matches turns what it holds into a burned mess.\nDrinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Chemistry/Reagents.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "A dish is made by putting its ingredients in the right appliance and running it. Every dish has a catalogue page under Civilian/Catalogue/Food and drink; its How it is made section lists the appliance, the ingredients, the reagents and the time."
+				},
+				{
+					"k": "h",
+					"t": "The appliances"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"[[cat/machinery/microwave|Microwave]]: most simple dishes.",
+						"[[cat/machinery/appliance/cooker/oven|Oven]], [[cat/machinery/appliance/cooker/grill|grill]] and [[cat/machinery/appliance/cooker/fryer|deep fryer]]: baked, grilled and fried food.",
+						"[[cat/machinery/appliance/mixer/candy|Candy machine]] and [[cat/machinery/appliance/mixer/cereal|cereal maker]].",
+						"The [[cat/machinery/processor|food processor]], the [[cat/machinery/reagentgrinder|grinder]] and the [[cat/machinery/gibber|gibber]] prepare ingredients."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Matching"
+				},
+				{
+					"k": "p",
+					"t": "Of the appliance's recipes whose items and fruit are all inside it and whose reagents are exactly what it holds, the one with the most ingredients wins. Put in what a recipe asks for and no other reagents; a microwave with nothing that matches turns what it holds into a burned mess.\nDrinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Chemistry/Reagents."
+				}
+			]
+		},
+		{
+			"id": "guide/security/basics",
+			"markup": "Security keeps the station's order with its consoles, its brig and its equipment. Every item below has its own catalogue page under Security.\n## Consoles\n- The [[cat/machinery/computer/secure_data|security records]] console holds every crew member's record: wanted status, notes and history.\n- The [[cat/machinery/computer/security|camera]] console watches the station's camera networks.\n- The [[cat/machinery/computer/prisoner|prisoner management]] console tracks and works implanted prisoners.\n## The brig\n- Each cell has a door timer: set the sentence and start it, and the cell opens itself when the time is up.\n- [[cat/machinery/flasher|Flashers]] blind whoever is in front of them when triggered; [[cat/machinery/deployable/barrier|deployable barriers]] block a corridor.\n## Gear\n- The [[cat/machinery/vending/security|security vendor]] stocks restraints, flashes and other basics; the armoury holds the heavier weapons. Weapons, ammunition, armour and restraints each have a section under Security/Catalogue.\n- [[cat/machinery/recharger|Rechargers]] recharge energy weapons and batons.\n## Alerts\nThe station's alert level is set by Command; see [[ops/alert_levels|alert levels]] for what each one means.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Security keeps the station's order with its consoles, its brig and its equipment. Every item below has its own catalogue page under Security."
+				},
+				{
+					"k": "h",
+					"t": "Consoles"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The [[cat/machinery/computer/secure_data|security records]] console holds every crew member's record: wanted status, notes and history.",
+						"The [[cat/machinery/computer/security|camera]] console watches the station's camera networks.",
+						"The [[cat/machinery/computer/prisoner|prisoner management]] console tracks and works implanted prisoners."
+					]
+				},
+				{
+					"k": "h",
+					"t": "The brig"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"Each cell has a door timer: set the sentence and start it, and the cell opens itself when the time is up.",
+						"[[cat/machinery/flasher|Flashers]] blind whoever is in front of them when triggered; [[cat/machinery/deployable/barrier|deployable barriers]] block a corridor."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Gear"
+				},
+				{
+					"k": "ul",
+					"items": [
+						"The [[cat/machinery/vending/security|security vendor]] stocks restraints, flashes and other basics; the armoury holds the heavier weapons. Weapons, ammunition, armour and restraints each have a section under Security/Catalogue.",
+						"[[cat/machinery/recharger|Rechargers]] recharge energy weapons and batons."
+					]
+				},
+				{
+					"k": "h",
+					"t": "Alerts"
+				},
+				{
+					"k": "p",
+					"t": "The station's alert level is set by Command; see [[ops/alert_levels|alert levels]] for what each one means."
+				}
+			]
+		},
+		{
+			"id": "guide/exploration/expeditions",
+			"markup": "Expeditions send a crewed vessel to a site generated for the job: a cave, a derelict, a hostile outpost. Every contract and what it pays is in [[ops/expedition_contracts|expedition contracts]].\n1. At a vessel's flight console, plot an expedition: choose a contract, then a threat band. Higher bands pay more and fight back harder. A vessel holds one assignment at a time, and only a vessel built for surface expeditions can take one.\n2. The site is generated for the contract. The Flight Operations window shows the destination, the plan and its progress.\n3. Engage the flight plan to fly there; abort to call it off. Abandon the expedition to give the assignment up.\n4. On the site, finish the required objectives. Bonus objectives pay extra. Some contracts have a time limit.\n5. When the required objectives are done the contract completes: its survey points are logged for the exploration program and its pay is split between the surviving crew on the site and the exploration budget.\n> Your share is paid to the account on your ID card. Carry it.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "Expeditions send a crewed vessel to a site generated for the job: a cave, a derelict, a hostile outpost. Every contract and what it pays is in [[ops/expedition_contracts|expedition contracts]]."
+				},
+				{
+					"k": "ol",
+					"items": [
+						"At a vessel's flight console, plot an expedition: choose a contract, then a threat band. Higher bands pay more and fight back harder. A vessel holds one assignment at a time, and only a vessel built for surface expeditions can take one.",
+						"The site is generated for the contract. The Flight Operations window shows the destination, the plan and its progress.",
+						"Engage the flight plan to fly there; abort to call it off. Abandon the expedition to give the assignment up.",
+						"On the site, finish the required objectives. Bonus objectives pay extra. Some contracts have a time limit.",
+						"When the required objectives are done the contract completes: its survey points are logged for the exploration program and its pay is split between the surviving crew on the site and the exploration budget."
+					]
+				},
+				{
+					"k": "note",
+					"t": "Your share is paid to the account on your ID card. Carry it.",
+					"tone": "label"
+				}
+			]
+		},
+		{
+			"id": "readme:Creatures",
+			"markup": "A field guide to the animals and monsters the station has met, sorted by kind.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "A field guide to the animals and monsters the station has met, sorted by kind."
+				}
+			]
+		},
+		{
+			"id": "readme:Lore",
+			"markup": "The Traveler's Guide: history, factions and the wider setting, as every new arrival is handed it.",
+			"blocks": [
+				{
+					"k": "p",
+					"t": "The Traveler's Guide: history, factions and the wider setting, as every new arrival is handed it."
+				}
+			]
+		}
+	]
+}

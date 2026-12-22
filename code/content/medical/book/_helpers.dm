@@ -5,7 +5,7 @@
 // multiple tab builders (conditions complications, causes produces,
 // surgeries treats) to render condition cross-links.
 
-/proc/_condition_name(typepath)
+/proc/_condition_name(typepath /*: path */) as text
 	if(!ispath(typepath, /datum/affliction))
 		return "[typepath]"
 	var/datum/affliction/proto = proto_of(typepath)
@@ -41,10 +41,10 @@
 
 /// Every catalogued /datum/affliction subtype. Built once. Abstract family
 /// bases (`abstract_type` == their own type) are skipped.
-/proc/build_catalogued_affliction_types()
-	var/list/types = list()
-	for(var/T in subtypesof(/datum/affliction))
-		var/datum/affliction/typed = T
+/proc/build_catalogued_affliction_types() as /list /*returns: list(path)*/
+	var/list/types /*: list(path) */ = list()
+	for(var/T /*: path /datum/affliction */ in subtypesof(/datum/affliction))
+		var/datum/affliction/typed /*: path /datum/affliction */ = T
 		// Checked before building a prototype: uncatalogued families
 		// (engineered contagion strains) have constructors with side effects.
 		if(!initial(typed.catalogued))
@@ -54,10 +54,10 @@
 			types += T
 	return types
 
-GLOBAL_TABLE(catalogued_affliction_types, GLOBAL_PROC_REF(build_catalogued_affliction_types))
+GLOBAL_TABLE(catalogued_affliction_types, GLOBAL_PROC_REF(build_catalogued_affliction_types)) //: list(text = list(path))
 
 /// One reading a drug masks on instruments (HIDE_* in code/defines/content/drug_profile.dm) in the book's words.
-GLOBAL_LIST_INIT(hide_labels, list( \
+GLOBAL_LIST_INIT(hide_labels, list( //: list(text = text)
 	HIDE_PAIN                = "the patient's pain level and every pain finding", \
 	HIDE_PAIN_LOCATION       = "where it hurts", \
 	HIDE_ORGAN_MILD          = "mild organ damage", \
@@ -69,5 +69,5 @@ GLOBAL_LIST_INIT(hide_labels, list( \
 ))
 
 /// The label of a HIDE_* key.
-/proc/hide_label(key)
+/proc/hide_label(key) as text
 	return GLOB.hide_labels[key] || "[key]"

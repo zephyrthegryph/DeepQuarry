@@ -1,10 +1,10 @@
 /mob
-	var/list/screens = null
+	var/list/screens = null //: list(/atom/movable/screen)
 
-/mob/proc/set_fullscreen(condition, screen_name, screen_type, arg)
+/mob/proc/set_fullscreen(condition as num, screen_name as text, screen_type /*: path */, arg as num) as null
 	condition ? overlay_fullscreen(screen_name, screen_type, arg) : clear_fullscreen(screen_name)
 
-/mob/proc/overlay_fullscreen(category, type, severity) as /atom/movable/screen/fullscreen
+/mob/proc/overlay_fullscreen(category as text, type /*: path */, severity as num) as /atom/movable/screen/fullscreen
 	var/atom/movable/screen/fullscreen/screen = LAZYACCESS(screens, category)
 	if (!screen || screen.type != type)
 		// needs to be recreated
@@ -23,7 +23,7 @@
 
 	return screen
 
-/mob/proc/clear_fullscreen(category, animated = 10)
+/mob/proc/clear_fullscreen(category as text, animated = 10 as num) as null
 	var/atom/movable/screen/fullscreen/screen = LAZYACCESS(screens, category)
 	if(!screen)
 		return
@@ -39,11 +39,11 @@
 			client_screen_remove(client, screen)
 		spent(screen)
 
-/mob/proc/clear_fullscreens()
+/mob/proc/clear_fullscreens() as null
 	for(var/category in screens)
 		clear_fullscreen(category)
 
-/mob/proc/reload_fullscreen()
+/mob/proc/reload_fullscreen() as null
 	if(client && stat != DEAD) //dead mob do not see any of the fullscreen overlays that he has.
 		for(var/category in screens)
 			client_screen_include(client, screens[category])
@@ -59,13 +59,13 @@
 	var/severity = 0 as num
 	var/show_when_dead = FALSE as num
 
-/atom/movable/screen/fullscreen/proc/update_for_view(client_view)
+/atom/movable/screen/fullscreen/proc/update_for_view(client_view as num) as null
 	if (screen_loc == "CENTER-7,CENTER-7" && view != client_view)
-		var/list/actualview = getviewsize(client_view)
+		var/list/actualview /*: list(num) */ = getviewsize(client_view)
 		view = client_view
 		transform = matrix(actualview[1]/15, 0, 0, 0, actualview[2]/15, 0)
 
-/atom/movable/screen/fullscreen/proc/should_show_to(mob/mymob)
+/atom/movable/screen/fullscreen/proc/should_show_to(mob/mymob) as num
 	if(!show_when_dead && mymob.stat == DEAD)
 		return FALSE
 	return TRUE
@@ -167,12 +167,12 @@
 	layer = BACKGROUND_LAYER+20
 
 /// A cleared fullscreen overlay leaves the screen once it has faded out.
-/mob/proc/remove_faded_fullscreen(atom/movable/screen/fullscreen/screen)
+/mob/proc/remove_faded_fullscreen(atom/movable/screen/fullscreen/screen) as null
 	if(client)
 		client_screen_remove(client, screen)
 	lapsed(screen)
 
-/mob/proc/hide_fullscreens()
+/mob/proc/hide_fullscreens() as null
 	if(client)
 		for(var/category in screens)
 			client_screen_remove(client, screens[category])

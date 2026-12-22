@@ -17,7 +17,7 @@
 	/// The atom owning us (atom.alt_appearances_owned[key]): a one-sided back view.
 	var/tmp/atom/owner
 
-/datum/alternate_appearance/proc/display_to(list/displayTo)
+/datum/alternate_appearance/proc/display_to(list/displayTo /*: list(/mob) */) as null
 	if(!displayTo || !displayTo.len)
 		return
 	for(var/mob/M as anything in displayTo)
@@ -25,7 +25,7 @@
 		if(M.client)
 			client_images_include(M.client, img)
 
-/datum/alternate_appearance/proc/hide(list/hideFrom)
+/datum/alternate_appearance/proc/hide(list/hideFrom /*: list(/mob) */) as null
 	var/list/hiding = hideFrom || viewers?.Copy()
 
 	for(var/mob/M as anything in hiding)
@@ -33,16 +33,16 @@
 			client_images_remove(M.client, img)
 		rel_remove(src, nameof(viewers), M) // and from M.alt_appearances_viewing
 
-/datum/alternate_appearance/proc/remove()
+/datum/alternate_appearance/proc/remove() as null
 	hide()
 
 // its image comes off everyone who saw it; phase 2 takes it out of its owner's list and phase 4
 // drops the viewing links.
-/datum/alternate_appearance/on_destroy(force)
+/datum/alternate_appearance/on_destroy(force as num)
 	remove()
 	..()
 
-/atom/proc/add_alt_appearance(key, img, list/displayTo = list())
+/atom/proc/add_alt_appearance(key as text, image/img, list/displayTo /*: list(/mob) */ = list()) as null
 	if(!key || !img)
 		return
 	var/datum/alternate_appearance/AA = new()
@@ -54,16 +54,16 @@
 	if(displayTo && displayTo.len)
 		display_alt_appearance(key, displayTo)
 
-/atom/proc/remove_alt_appearance(key)
-	var/list/owned = get_alt_appearances(src)
+/atom/proc/remove_alt_appearance(key as text) as null
+	var/list/owned /*: list(text = /datum/alternate_appearance) */ = get_alt_appearances(src)
 	if(owned && owned[key])
 		rel_add(src, nameof(alt_appearances_owned), null, key)
 
-/atom/proc/remove_all_alt_appearances()
+/atom/proc/remove_all_alt_appearances() as null
 	rel_clear(src, nameof(alt_appearances_owned))
 
-/atom/proc/display_alt_appearance(key, list/displayTo)
-	var/list/owned = get_alt_appearances(src)
+/atom/proc/display_alt_appearance(key as text, list/displayTo /*: list(/mob) */) as null
+	var/list/owned /*: list(text = /datum/alternate_appearance) */ = get_alt_appearances(src)
 	if(!owned || !key)
 		return
 	var/datum/alternate_appearance/AA = owned[key]
@@ -71,8 +71,8 @@
 		return
 	AA.display_to(displayTo)
 
-/atom/proc/hide_alt_appearance(key, list/hideFrom)
-	var/list/owned = get_alt_appearances(src)
+/atom/proc/hide_alt_appearance(key as text, list/hideFrom /*: list(/mob) */) as null
+	var/list/owned /*: list(text = /datum/alternate_appearance) */ = get_alt_appearances(src)
 	if(!owned || !key)
 		return
 	var/datum/alternate_appearance/AA = owned[key]

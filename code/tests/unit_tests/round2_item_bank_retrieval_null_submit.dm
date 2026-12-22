@@ -1,6 +1,6 @@
 /// Prompt-boundary fixture only: avoid all real player savefile reads.
 /// The inherited actual bank request code and handler remain unmodified.
-/obj/machinery/item_bank/unit_test_no_savefile/persist_item_savefile_load(mob/user, thing)
+/obj/machinery/item_bank/unit_test_no_savefile/persist_item_savefile_load(mob/user, thing as text)
 	return 0
 
 /datum/unit_test/round2_item_bank_retrieval_null_submit
@@ -10,7 +10,7 @@
 	exercise_null_submit()
 	test_driver_end()
 
-/datum/unit_test/round2_item_bank_retrieval_null_submit/proc/exercise_null_submit()
+/datum/unit_test/round2_item_bank_retrieval_null_submit/proc/exercise_null_submit() as null
 	var/turf/surface = test_floor()
 	TEST_ASSERT(surface, "Actual test map supplies a floor")
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)

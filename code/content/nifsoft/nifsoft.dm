@@ -25,7 +25,7 @@
 
 
 	var/expiring = FALSE as num		// Trial software! Or self-deleting illegal ones!
-	var/expires_at				// World.time for when they expire
+	var/expires_at				/* World.time for when they expire */ //: num|null
 
 	var/applies_to = (NIF_ORGANIC|NIF_SYNTHETIC) as num // Who this software is useful for
 
@@ -39,11 +39,11 @@
 
 	var/can_uninstall = TRUE as num
 
-	var/list/planes_enabled = null	// List of vision planes this nifsoft enables when active
+	var/list/planes_enabled = null /* List of vision planes this nifsoft enables when active */ //: list(num)
 
 	var/vision_exclusive = FALSE as num	//Whether or not this NIFSoft provides exclusive vision modifier
 
-	var/list/incompatible_with = null // List of NIFSofts that are disabled when this one is enabled
+	var/list/incompatible_with = null /* List of NIFSofts that are disabled when this one is enabled */ //: list(num)
 
 //Constructor accepts the NIF it's being loaded into
 /datum/nifsoft/New(obj/item/nif/nif_load)
@@ -55,19 +55,19 @@
 
 //Destructor cleans up the software and nif reference
 // installed software uninstalls.
-/datum/nifsoft/on_destroy(force)
+/datum/nifsoft/on_destroy(force as num)
 	if(nif())
 		uninstall()
 	..()
 
 //Called when the software is installed in the NIF
-/datum/nifsoft/proc/install()
+/datum/nifsoft/proc/install() as num
 	if(!nif())
 		return
 	return nif().install(src)
 
 //Called when the software is removed from the NIF
-/datum/nifsoft/proc/uninstall()
+/datum/nifsoft/proc/uninstall() as num
 	if(!can_uninstall)
 		return nif().uninstall(src)
 	if(nif())
@@ -79,11 +79,11 @@
 		spent(src)
 
 //Called every life() tick on a mob on active implants
-/datum/nifsoft/proc/life(mob/living/carbon/human/human)
+/datum/nifsoft/proc/life(mob/living/carbon/human/human) as num
 	return TRUE
 
 //Called when attempting to activate an implant (could be a 'pulse' activation or toggling it on)
-/datum/nifsoft/proc/activate(force = FALSE)
+/datum/nifsoft/proc/activate(force = FALSE as num) as num
 	if(active && !force)
 		return
 	var/nif_result = nif().activate(src)
@@ -116,7 +116,7 @@
 	return nif_result
 
 //Called when attempting to deactivate an implant
-/datum/nifsoft/proc/deactivate(force = FALSE)
+/datum/nifsoft/proc/deactivate(force = FALSE as num) as num
 	if(!active && !force)
 		return
 	var/nif_result = nif().deactivate(src)
@@ -146,7 +146,7 @@
 
 //Called when installed from a disk
 //Status text for menu
-/datum/nifsoft/proc/stat_text()
+/datum/nifsoft/proc/stat_text() as text
 	if(activates)
 		return "[active ? "Active" : "Disabled"]"
 
@@ -155,7 +155,7 @@
 //////////////////////
 //A package of NIF software
 /datum/nifsoft/package
-	var/list/software
+	var/list/software //: list(path)
 	wear = 0 //Packages don't cause wear themselves, the software does
 
 //Constructor accepts a NIF and loads all the software
@@ -196,25 +196,25 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 		begins(PROC_REF(upload_begins)), starts(PROC_REF(upload_started)), wait(PROC_REF(upload_time)), on_interrupt(PROC_REF(upload_failed)), then(PROC_REF(upload_done)))
 
 /// Requirement: the target has a NIF that is up and running (what a click decides on).
-/obj/item/disk/nifsoft/proc/upload_ready(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_ready(datum/act/op/A) as text
 	var/mob/living/carbon/human/Ht = A.target
 	return (read_once(Ht.nif?.stat) == NIF_WORKING) ? null : span_warning("Either they don't have a NIF, or the uploader can't connect.")
 
-/obj/item/disk/nifsoft/proc/upload_begins(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_begins(datum/act/op/A) /*returns: path*/
 	return A.actor == A.target ? MSG(nifsoft/uploading_self) : MSG(nifsoft/uploading_other)
 
 /// A second into your own NIF, ten into someone else's.
-/obj/item/disk/nifsoft/proc/upload_time(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_time(datum/act/op/A) as num
 	return A.actor == A.target ? 1 SECONDS : 10 SECONDS
 
 /// Plays the item animation upon using on a valid target.
-/obj/item/disk/nifsoft/proc/upload_started(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_started(datum/act/op/A) as null
 	set_icon_state("[initial(icon_state)]-animate")
 
-/obj/item/disk/nifsoft/proc/upload_failed(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_failed(datum/act/op/A) as null
 	set_icon_state("[initial(icon_state)]")	//If it fails to apply to a valid target and doesn't get deleted, reset its icon state
 
-/obj/item/disk/nifsoft/proc/upload_done(datum/act/op/A)
+/obj/item/disk/nifsoft/proc/upload_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/Ht = A.target
 	var/extra = extra_params()
 	if(HAS_SYNTHETIC_BIOLOGY(Ht))
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 	return OP_OK
 
 //So disks can pass fancier stuff.
-/obj/item/disk/nifsoft/proc/extra_params()
+/obj/item/disk/nifsoft/proc/extra_params() as text
 	return null
 
 // Compliance Disk //
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 		)
 	stored_organic = /datum/nifsoft/compliance
 	stored_synthetic = /datum/nifsoft/compliance
-	var/laws
+	var/laws //: text|null
 
 
 /// A compliance disk with no laws set uploads nothing.
@@ -252,12 +252,12 @@ CAPABILITIES(/obj/item/disk/nifsoft)
 CAPABILITIES(/obj/item/disk/nifsoft/compliance)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/text, fields = list("question" = "Please Input Laws", "title" = "Compliance Laws", "default" = computed(PROC_REF(laws_default)), "max_len" = 2048, "multiline" = TRUE), step = "laws"), then(PROC_REF(interaction_self)))
 
-/obj/item/disk/nifsoft/compliance/proc/laws_default(datum/act/op/A)
+/obj/item/disk/nifsoft/compliance/proc/laws_default(datum/act/op/A) as text
 	return laws
 
 /// Old attack_self.
-/obj/item/disk/nifsoft/compliance/proc/interaction_self(datum/act/op/A)
-	var/newlaws = A.step_value("laws")
+/obj/item/disk/nifsoft/compliance/proc/interaction_self(datum/act/op/A) as num
+	var/newlaws = text_or_null(A.step_value("laws"))
 	if(newlaws)
 		to_chat(A.actor,span_filter_notice("You set the laws to: <br>" + span_notice("[newlaws]")))
 		set_laws(newlaws)

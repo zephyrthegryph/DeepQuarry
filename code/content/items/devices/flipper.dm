@@ -12,14 +12,14 @@ CAPABILITIES(/obj/item/paicard/flipper)
 	setup(PROC_REF(start_emotion))
 
 /// Its blurb names it (derives(), at init).
-/obj/item/paicard/flipper/proc/named_desc()
+/obj/item/paicard/flipper/proc/named_desc() as text
 	return "The [name] is a versatile security device designed to protect and empower users in a variety of contexts. With features such as wireless hacking, radio analysis, signal jamming, and physical lock picking, the [name] is the ultimate tool for security professionals, hobbyists, and anyone seeking to better understand and defend against modern threats. Whether you're investigating a security breach, testing your own defenses, or simply curious about the workings of wireless technology, the [name] has you covered."
 
-/obj/item/paicard/flipper/proc/start_emotion()
+/obj/item/paicard/flipper/proc/start_emotion() as null
 	setEmotion(4)
 
 /// Preserve the original pre-passenger emag attempt (which declines while pai is null).
-/obj/item/paicard/flipper/proc/start_flipper_pai(current, mapload)
+/obj/item/paicard/flipper/proc/start_flipper_pai(current /*: /datum|path|null */, mapload as num) /*returns: path*/
 	emag_target(src)
 	return /mob/living/silicon/pai/flipper
 
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/paicard/flipper)
 	default_pai_card_path = /obj/item/paicard/flipper // Triggers the emag state
 
 // Vore
-/mob/living/silicon/pai/flipper/init_vore(force)
+/mob/living/silicon/pai/flipper/init_vore(force as num)
 	var/obj/belly/B = new /obj/belly/flipper/maw(src)
 	B.set_affects_vore_sprites(FALSE)
 	B.own_emote_lists()

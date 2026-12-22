@@ -30,8 +30,8 @@
 /// The book lists every contagion this trigger can produce.
 /datum/affliction_trigger/contagion/setup()
 	..()
-	for(var/path in subtypesof(/datum/affliction/contagion))
-		var/datum/affliction/contagion/proto = path
+	for(var/path /*: path /datum/affliction/contagion */ in subtypesof(/datum/affliction/contagion))
+		var/datum/affliction/contagion/proto /*: path /datum/affliction/contagion */ = path
 		if(!initial(proto.max_stages))
 			continue
 		if(initial(proto.spread_flags) & (DISEASE_SPREAD_SPECIAL | DISEASE_SPREAD_NON_CONTAGIOUS))
@@ -48,7 +48,7 @@
 /// Expose `target` to contagion `D` through `route`. Protection for the route
 /// applies, then the host has to be able to contract it. Returns TRUE when
 /// the target was infected.
-/datum/affliction_trigger/contagion/proc/expose(mob/living/target, datum/affliction/contagion/D, route = CONTAGION_ROUTE_CONTACT, target_zone)
+/datum/affliction_trigger/contagion/proc/expose(mob/living/target, datum/affliction/contagion/D, route = CONTAGION_ROUTE_CONTACT as text, target_zone as text) as num
 	if(!istype(target) || !D || QDELETED(target))
 		return FALSE
 	if(!target.can_contract_contagion(D))
@@ -62,7 +62,7 @@
 	return TRUE
 
 /// Does exposure through `route` get past `target`'s protection?
-/datum/affliction_trigger/contagion/proc/passes_protection(mob/living/target, datum/affliction/contagion/D, route, target_zone)
+/datum/affliction_trigger/contagion/proc/passes_protection(mob/living/target, datum/affliction/contagion/D, route as text, target_zone as text) as num
 	switch(route)
 		if(CONTAGION_ROUTE_BLOOD)
 			return TRUE
@@ -71,23 +71,25 @@
 	return passes_contact(target, D, target_zone)
 
 /// Breathing it in. Internals and breath-proof hosts are safe; a mask filters.
-/datum/affliction_trigger/contagion/proc/passes_airborne(mob/living/target, datum/affliction/contagion/D)
-	var/mob/living/carbon/C = target
-	if(istype(C))
+/datum/affliction_trigger/contagion/proc/passes_airborne(mob/living/target, datum/affliction/contagion/D) as num
+	if(istype(target, /mob/living/carbon))
+		var/mob/living/carbon/C = target
 		if(C.internal)
 			return FALSE
 		if(C.has_mutation(mNobreath))
 			return FALSE
-		var/obj/item/clothing/mask = C.get_equipped_item(SLOT_ID_MASK)
-		if(istype(mask) && !prob(protection_of(mask).permeability * 100))
-			return FALSE
+		var/obj/item/equipped_item = C.get_equipped_item(SLOT_ID_MASK)
+		if(istype(equipped_item, /obj/item/clothing))
+			var/obj/item/clothing/mask = equipped_item
+			if(!prob(protection_of(mask).permeability * 100))
+				return FALSE
 	return prob(clamp(50 * D.permeability_mod, 0, 100))
 
 /// Skin contact on a body zone: whatever covers the zone filters.
-/datum/affliction_trigger/contagion/proc/passes_contact(mob/living/target, datum/affliction/contagion/D, target_zone)
-	var/mob/living/carbon/human/H = target
-	if(!istype(H))
+/datum/affliction_trigger/contagion/proc/passes_contact(mob/living/target, datum/affliction/contagion/D, target_zone as text) as num
+	if(!istype(target, /mob/living/carbon/human))
 		return TRUE
+	var/mob/living/carbon/human/H = target
 	if(prob(15 / max(D.permeability_mod, 0.01)))
 		return FALSE
 
@@ -126,7 +128,7 @@
 
 /// One layer of clothing: passes with its permeability. Paper on the head is
 /// not protection.
-/datum/affliction_trigger/contagion/proc/clothing_passes(obj/item/I, head = FALSE)
+/datum/affliction_trigger/contagion/proc/clothing_passes(obj/item/I, head = FALSE as num) as num
 	if(!isobj(I))
 		return TRUE
 	if(head && istype(I, /obj/item/paper))
@@ -136,7 +138,7 @@
 /// Shed `D` into the air around its host: every human in range with an
 /// open-air path is exposed (airborne route). `force_spread` widens the range
 /// and ignores the route flags (coughing fits, admin).
-/datum/affliction_trigger/contagion/proc/spread_from(datum/affliction/contagion/D, force_spread = 0)
+/datum/affliction_trigger/contagion/proc/spread_from(datum/affliction/contagion/D, force_spread = 0 as num) as num
 	var/mob/living/carbon/human/source = D.host
 	if(!source || source.is_incorporeal())
 		return 0
@@ -155,7 +157,7 @@
 		spread_range++
 
 	. = 0
-	for(var/mob/living/carbon/human/C in oview(spread_range, source))
+	for(var/mob/living/carbon/human/C in exterior_oview(spread_range, source))
 		if(C.is_incorporeal())
 			continue
 		if(!disease_air_spread_walk(origin, get_turf(C)))
@@ -164,7 +166,7 @@
 			.++
 
 /// Is there an open-air path from `end` back to `start`?
-/proc/disease_air_spread_walk(turf/start, turf/end)
+/proc/disease_air_spread_walk(turf/start, turf/end) as num
 	if(!start || !end)
 		return FALSE
 	while(TRUE)
@@ -179,23 +181,23 @@
 // --- The spread lane on the contagion ------------------------------------------------
 
 /// Can this strain shed into the air from its host right now?
-/datum/affliction/contagion/proc/can_shed_airborne()
+/datum/affliction/contagion/proc/can_shed_airborne() as num
 	return host && is_spreadable() && (spread_flags & DISEASE_SPREAD_AIRBORNE) && infectivity > 0 && !(virus_modifiers & DORMANT)
 
 /// Does this strain keep its course in a dead host (the body stops ticking
 /// the dead, so the lane carries it)?
-/datum/affliction/contagion/proc/acts_in_dead_host()
+/datum/affliction/contagion/proc/acts_in_dead_host() as num
 	return host?.stat == DEAD && (virus_modifiers & SPREAD_DEAD) && !(virus_modifiers & DORMANT)
 
 /// The spread lane runs while the strain is in a body and either sheds airborne or keeps its course in a dead host. The gate reads this strain's
 /// tracked state and the host's stat through the host relation, so the every() in CAPABILITIES parks and wakes on all of it (every_hop_watch).
-/datum/affliction/contagion/proc/spread_lane_wanted(datum/act/eval/A)
+/datum/affliction/contagion/proc/spread_lane_wanted(datum/act/eval/A) as num
 	return host && body && (can_shed_airborne() || acts_in_dead_host())
 
 /// One lane step (every 2 s): a SPREAD_DEAD strain in a corpse keeps its
 /// course, and an airborne strain rolls infectivity and sheds (the declaration
 /// parks it once neither applies).
-/datum/affliction/contagion/proc/contagion_step(datum/act/timer/A)
+/datum/affliction/contagion/proc/contagion_step(datum/act/timer/A) as null
 	var/dead_course = acts_in_dead_host()
 	var/airborne = can_shed_airborne()
 	if(dead_course)
@@ -206,5 +208,5 @@
 		spread()
 
 /// Shed into the air now (see /datum/affliction_trigger/contagion/proc/spread_from).
-/datum/affliction/contagion/proc/spread(force_spread = 0)
+/datum/affliction/contagion/proc/spread(force_spread = 0 as num) as num
 	return contagion_trigger().spread_from(src, force_spread)

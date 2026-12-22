@@ -2,7 +2,7 @@
  * M1911
  */
 /obj/item/gun/projectile/colt
-	var/unique_reskin
+	var/unique_reskin as text|null
 	name = ".45 pistol"
 	desc = "A typical modern handgun produced for law enforcement. Uses .45 rounds."
 	magazine_type = /obj/item/ammo_magazine/m45
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/gun/projectile/colt/detective)
 		then(PROC_REF(det_colt_verb_reskin)))
 
 /// Old Name Gun verb: Rename your gun. If you're Security.
-/obj/item/gun/projectile/colt/detective/proc/det_colt_verb_rename(datum/act/op/A)
+/obj/item/gun/projectile/colt/detective/proc/det_colt_verb_rename(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!security_naming_ok(M))
 		to_chat(M, span_warning("You don\'t feel cool enough to name this gun, chump."))
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/gun/projectile/colt/detective)
 	return OP_DECLINE
 
 /obj/item/gun/projectile/colt/detective/reskin_options()
-	var/list/options = list()
+	var/list/options /*: list(text = text) */ = list()
 	options["MarsTech P11 Spur (Bubba'd)"] = "mod_colt"
 	options["MarsTech P11 Spur (Blued)"] = "blued_colt"
 	options["MarsTech P11 Spur (Gold)"] = "gold_colt"
@@ -56,10 +56,10 @@ CAPABILITIES(/obj/item/gun/projectile/colt/detective)
 	return options
 
 /// Old Resprite gun verb: Click to choose a sprite for your gun.
-/obj/item/gun/projectile/colt/detective/proc/det_colt_verb_reskin(datum/act/op/A)
+/obj/item/gun/projectile/colt/detective/proc/det_colt_verb_reskin(datum/act/op/A) as num
 	var/mob/M = A.actor
 	var/choice = A.step_value("sprite")
-	var/list/options = reskin_options()
+	var/list/options /*: list(text = text) */ = reskin_options()
 	if(src && choice && !M.stat && in_range(M,src))
 		set_icon_state(options[choice])
 		set_unique_reskin(options[choice])
@@ -327,19 +327,19 @@ CAPABILITIES(/obj/item/gun/projectile/pirate)
 	rolls(nameof(desc), PROC_REF(roll_desc), from = nameof(ammo_type))
 
 /// A zip gun is chambered for any of the known casings.
-/obj/item/gun/projectile/pirate/proc/roll_ammo_type(datum/roller/R)
-	var/list/casings = list()
+/obj/item/gun/projectile/pirate/proc/roll_ammo_type(datum/roller/R) /*returns: path*/
+	var/list/casings /*: list(path) */ = list()
 	for(var/casing in GLOB.global_ammo_types)
 		casings += casing
 	return R.choose(casings)
 
 /// It takes the caliber of the casing it was chambered for.
-/obj/item/gun/projectile/pirate/proc/roll_caliber(datum/roller/R)
+/obj/item/gun/projectile/pirate/proc/roll_caliber(datum/roller/R) as text
 	var/obj/item/ammo_casing/ammo = ammo_type
 	return initial(ammo.caliber)
 
 /// Its description names the rounds it was chambered for.
-/obj/item/gun/projectile/pirate/proc/roll_desc(datum/roller/R)
+/obj/item/gun/projectile/pirate/proc/roll_desc(datum/roller/R) as text
 	return "[desc] Uses [GLOB.global_ammo_types[ammo_type]] rounds."
 
 /*
@@ -441,7 +441,7 @@ CAPABILITIES(/obj/item/gun/projectile/luger/brown)
 	fire_sound = SFX_WEAPONS_GUNSHOT_PATHETIC
 
 /// TRUE when a magazine with rounds in it is loaded.
-/obj/item/gun/projectile/giskard/proc/appearance_loaded()
+/obj/item/gun/projectile/giskard/proc/appearance_loaded() as num
 	return !!(ammo_magazine && length(ammo_magazine.stored_ammo))
 /// The look (the draw sweep: from its template).
 /obj/item/gun/projectile/giskard/draw(datum/look/look)
@@ -570,7 +570,7 @@ CAPABILITIES(/obj/item/gun/projectile/luger/brown)
 	move_delay = 0 // Pistols have move_delay of 0
 
 /// Magazine fill rounded to the nearest 33%, or null with no magazine.
-/obj/item/gun/projectile/lamia/proc/appearance_fill()
+/obj/item/gun/projectile/lamia/proc/appearance_fill() as num
 	if(!ammo_magazine)
 		return null
 	return round(length(ammo_magazine.stored_ammo) * 100 / ammo_magazine.max_ammo, 33)

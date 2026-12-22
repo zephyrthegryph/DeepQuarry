@@ -1,5 +1,5 @@
 // -------------- Sickshot -------------
-/obj/item/gun/energy/sickshot/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/sickshot/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This gun causes nausea in targets, causing vomiting. It will sometimes also cause them to vomit up prey; repeated shots may help.") + additional_information)
 
 /obj/item/gun/energy/sickshot
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/projectile/sickshot)
 	configure(item_combat(injury_kind = INJURY_BURN, embed_chance = 0))
 	configure(item_combat(armor_penetration = 30))
 
-/obj/item/projectile/sickshot/on_hit(atom/movable/target, blocked = 0)
+/obj/item/projectile/sickshot/on_hit(atom/movable/target, blocked = 0 as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		if(prob(20))

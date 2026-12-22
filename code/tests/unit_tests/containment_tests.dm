@@ -53,31 +53,31 @@ CAPABILITIES(/obj/item/fixture_containment_test/wood)
 	var/block_remove = FALSE
 	var/list/events
 
-/datum/containment_listener/proc/watch(atom/holder)
+/datum/containment_listener/proc/watch(atom/holder) as null
 	observe(holder, /datum/act/insert, src, needs(req(PROC_REF(blocks_insert))))
 	observe(holder, /datum/act/remove, src, needs(req(PROC_REF(blocks_remove))))
 	observe(holder, /datum/notice/slot_inserted, src, then(PROC_REF(on_inserted)))
 	observe(holder, /datum/notice/slot_removed, src, then(PROC_REF(on_removed)))
 
-/datum/containment_listener/proc/blocks_insert(datum/act/op/A)
+/datum/containment_listener/proc/blocks_insert(datum/act/op/A) as text
 	return block_insert ? "it won't go in" : null
 
-/datum/containment_listener/proc/blocks_remove(datum/act/op/A)
+/datum/containment_listener/proc/blocks_remove(datum/act/op/A) as text
 	return block_remove ? "it won't come out" : null
 
-/datum/containment_listener/proc/on_inserted(datum/act/notice/N)
+/datum/containment_listener/proc/on_inserted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/slot_inserted/event = N
 	LAZYADD(events, "in:[event.slot_id]")
 
-/datum/containment_listener/proc/on_removed(datum/act/notice/N)
+/datum/containment_listener/proc/on_removed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/slot_removed/event = N
 	LAZYADD(events, "out:[event.slot_id]")
 
 /// An open floor turf with open floor to its east (the test map has no
 /// run_loc landmarks).
-/datum/unit_test/proc/containment_floor()
+/datum/unit_test/proc/containment_floor() as /turf/simulated/floor
 	// Earlier tests leave litter; a closet made closed takes in whatever lies on
 	// its turf, so look for a clean pair every time.
 	// The first pass keeps to rooms the map does not regulate (their thermostats and vents drift while world time passes); the second takes what is left.
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/fixture_containment_test/wood)
 	return null
 
 /// Fails with every mismatch the ledger's own verification finds.
-/datum/unit_test/proc/verify_ledger(atom/holder, label)
+/datum/unit_test/proc/verify_ledger(atom/holder, label as text) as num
 	var/datum/ledger/L = ledger_probe(holder)
 	if(!L)
 		TEST_FAIL("[label]: [holder] has no ledger")
@@ -199,7 +199,7 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 	TEST_ASSERT(moves_refused >= max(round(steps / 80), 1), "the fuzz exercised refusals ([moves_refused])")
 
 
-/datum/unit_test/containment_conservation_fuzz/proc/add_holder(path)
+/datum/unit_test/containment_conservation_fuzz/proc/add_holder(path /*: path */) as /atom/movable
 	var/atom/movable/H = new path(floor)
 	rel_add(src, nameof(made), H)
 	rel_add(src, nameof(holders), H)
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 		C.set_grid_h(istype(C, /obj/structure/closet/crate) ? 1 : CELL_GRID_MAX_H)
 	return H
 
-/datum/unit_test/containment_conservation_fuzz/proc/make_thing(atom/where)
+/datum/unit_test/containment_conservation_fuzz/proc/make_thing(atom/where) as /atom/movable
 	var/path
 	if(istype(where, /obj/item/folder))
 		path = /obj/item/paper
@@ -221,13 +221,13 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 	rel_add(src, nameof(things), T)
 	return T
 
-/datum/unit_test/containment_conservation_fuzz/proc/live_holders()
+/datum/unit_test/containment_conservation_fuzz/proc/live_holders() as /list
 	. = list()
 	for(var/atom/H as anything in holders)
 		if(!QDELETED(H))
 			. += H
 
-/datum/unit_test/containment_conservation_fuzz/proc/run_op(op, step)
+/datum/unit_test/containment_conservation_fuzz/proc/run_op(op, step) as num
 	var/list/live = live_holders()
 	switch(op)
 		if("insert", "transfer", "legacy_move")
@@ -306,7 +306,7 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 	return TRUE
 
 /// Destroys a holder and checks each slot's drop policy was applied.
-/datum/unit_test/containment_conservation_fuzz/proc/destroy_holder(atom/movable/H, step)
+/datum/unit_test/containment_conservation_fuzz/proc/destroy_holder(atom/movable/H, step) as num
 	var/datum/ledger/L = ledger_probe(H)
 	var/atom/drop = H.drop_location()
 	var/atom/parent = H.loc
@@ -342,7 +342,7 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 	return TRUE
 
 /// Nothing lost, nothing listed twice, every ledger sound.
-/datum/unit_test/containment_conservation_fuzz/proc/check_world(label)
+/datum/unit_test/containment_conservation_fuzz/proc/check_world(label as text) as num
 	. = TRUE
 	for(var/atom/H as anything in holders)
 		if(QDELETED(H))
@@ -668,10 +668,10 @@ CAPABILITIES(/datum/unit_test/containment_conservation_fuzz)
 CAPABILITIES(/obj/item/fixture_containment_test/hooked)
 	configure(item_combat(sharp = TRUE))
 
-/obj/item/fixture_containment_test/hooked/on_slotted(atom/holder, slot_id)
+/obj/item/fixture_containment_test/hooked/on_slotted(atom/holder, slot_id as text)
 	LAZYADD(log, "on:[holder]:[slot_id]")
 
-/obj/item/fixture_containment_test/hooked/on_unslotted(atom/holder, slot_id)
+/obj/item/fixture_containment_test/hooked/on_unslotted(atom/holder, slot_id as text)
 	LAZYADD(log, "off:[holder]:[slot_id]")
 
 /datum/unit_test/containment_j6_commit_hooks

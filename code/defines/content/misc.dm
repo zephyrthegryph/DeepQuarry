@@ -467,7 +467,7 @@ GLOBAL_LIST_EMPTY(##LIST_NAME);\
 #define VOLUME_CHANNEL_VOICE "Voices and Emotes"
 
 // Make sure you update this or clients won't be able to adjust the channel
-GLOBAL_LIST_INIT(all_volume_channels, list(
+GLOBAL_LIST_INIT(all_volume_channels, list( //: list(text)
 	VOLUME_CHANNEL_MASTER,
 	VOLUME_CHANNEL_AMBIENCE,
 	VOLUME_CHANNEL_ALARMS,

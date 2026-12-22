@@ -28,7 +28,7 @@ pub(crate) fn weight(
     key: &[u8],
     reads: &Vec<ResolverRead>,
 ) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_owner_projection_admission");
+    let mut census = HeapCensus::for_admission();
     inspect_inputs(&mut census, inputs);
     census.vec_payload("resident_owner_projection.values", values);
     for value in values {
@@ -48,15 +48,8 @@ pub(crate) fn weight(
         super::resident_weight::answer(&mut census, &read.answer);
     }
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
     Some(
-        usize::try_from(report.unique_known_capacity_bytes)
-            .ok()?
+        census.admission_capacity(true)?
             .saturating_add(encounters.saturating_mul(64))
             .saturating_add(size_of::<Vec<MemberContribution>>())
             .saturating_add(key.len())

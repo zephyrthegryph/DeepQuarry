@@ -25,7 +25,7 @@
 				H.custom_pain("You feel a sharp pain in your hands!",1)
 	..()
 
-/obj/item/clothing/gloves/regen/dropped(mob/user, equipping, slot)
+/obj/item/clothing/gloves/regen/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/clothing/gloves/regen)
 	every(2 SECONDS, then(PROC_REF(regen_step)), when = nameof(regenerating))
 
 /// Works every 2 s while worn.
-/obj/item/clothing/gloves/regen/proc/regen_step(datum/act/A)
+/obj/item/clothing/gloves/regen/proc/regen_step(datum/act/A) as null
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(!H || H.get_equipped_item(SLOT_ID_GLOVES) != src)
 		set_regenerating(FALSE)
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/clothing/gloves/regen)
 	if(H.mend(TREAT_GENETIC_REPAIR, 0.1))
 		H.set_nutrition(max(nutrition_of(H) - 20, 0))
 
-/obj/item/clothing/gloves/regen/equipped(mob/user, slot)
+/obj/item/clothing/gloves/regen/equipped(mob/user, slot as text)
 	. = ..()
 	if(ismob(wearer))
 		set_regenerating(TRUE)

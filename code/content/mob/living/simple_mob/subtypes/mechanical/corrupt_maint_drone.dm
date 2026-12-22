@@ -59,7 +59,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/corrupt_maint_drone)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/mechanical/corrupt_maint_drone/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/mechanical/corrupt_maint_drone/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("Something burns in your veins."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
@@ -67,5 +67,5 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/corrupt_maint_drone)
 
 /mob/living/simple_mob/mechanical/corrupt_maint_drone
 
-/mob/living/simple_mob/mechanical/corrupt_maint_drone/on_death(gibbed)
+/mob/living/simple_mob/mechanical/corrupt_maint_drone/on_death(gibbed as num)
 	..()

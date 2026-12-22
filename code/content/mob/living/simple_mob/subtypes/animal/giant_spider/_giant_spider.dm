@@ -139,12 +139,12 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/animal/giant_spider/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/animal/giant_spider/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a tiny prick."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
 
-/mob/living/simple_mob/animal/giant_spider/proc/make_spiderling()
+/mob/living/simple_mob/animal/giant_spider/proc/make_spiderling() as null
 	adjust_scale(icon_scale_x * 0.7, icon_scale_y * 0.7)
 	set_endurance(round(endurance * 0.5))
 	set_melee_damage_lower(melee_damage_lower * 0.7)
@@ -158,13 +158,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 		set_poison_per_bite(poison_per_bite * 1.3)
 
 // A different type of much weaker bite with different effects for event spawned spiders before becoming hostile
-/mob/living/simple_mob/animal/giant_spider/proc/warning_bite(mob/living/A)
+/mob/living/simple_mob/animal/giant_spider/proc/warning_bite(mob/living/A) as null
 	ai_busy_begin()
 	// Telegraph, since getting bitten suddenly feels bad.
 	do_windup_animation(A, warning_warmup)
 	after(src, warning_warmup, PROC_REF(warning_leap), with = list(A)) // For the telegraphing.
 
-/mob/living/simple_mob/animal/giant_spider/proc/warning_leap(mob/living/A)
+/mob/living/simple_mob/animal/giant_spider/proc/warning_leap(mob/living/A) as null
 	// Do the actual leap.
 	set_status_flags(status_flags | LEAPING) // Lets us pass over everything.
 	visible_message(span_danger("\The [src] leaps at \the [A]!"))
@@ -173,7 +173,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 
 	after(src, 0.5 SECONDS, PROC_REF(warning_finish), with = list(A)) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/animal/giant_spider/proc/warning_finish(mob/living/A)
+/mob/living/simple_mob/animal/giant_spider/proc/warning_finish(mob/living/A) as num
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
 
@@ -181,7 +181,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider)
 
 	// Now for the bite.
 	var/mob/living/victim = null
-	for(var/mob/living/L in oview(1,src)) // So player-controlled spiders only need to click the tile to stun them.
+	for(var/mob/living/L in exterior_oview(1,src)) // So player-controlled spiders only need to click the tile to stun them.
 		if(L == src)
 			continue
 

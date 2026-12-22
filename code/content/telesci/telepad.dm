@@ -6,11 +6,11 @@
 	icon_state = "pad-idle"
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
-	var/efficiency
+	var/efficiency as num|null
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/telepad/default_parts(obj/item/circuitboard/board)
-	var/list/gen = list(
+	var/list/gen /*: list(path = num) */ = list(
 		/obj/item/bluespace_crystal = 1,
 		/obj/item/stock_parts/capacitor = 2,
 		/obj/item/stock_parts/console_screen = 1,
@@ -18,7 +18,7 @@
 	)
 	return gen
 
-/obj/machinery/telepad/proc/prepare_empty_parts()
+/obj/machinery/telepad/proc/prepare_empty_parts() as null
 	rel_take_all(src, nameof(component_parts))
 	RefreshParts()
 
@@ -32,7 +32,7 @@
  * fingerprint applies even when the item isn't a part replacer, so this
  * can't reuse the shared part_replacement() op.
  */
-/obj/machinery/telepad/proc/interaction_part_replacement_impl(datum/act/op/A)
+/obj/machinery/telepad/proc/interaction_part_replacement_impl(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return default_part_replacement(A.actor, A.held) ? OP_OK : OP_DECLINE
 
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/machinery/telepad)
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 	op("part_replacement_impl", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(PROC_REF(interaction_part_replacement_impl)))
 
-/obj/machinery/telepad/proc/multitool_used(datum/act/op/A)
+/obj/machinery/telepad/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!panel_open)

@@ -501,11 +501,12 @@ CAPABILITIES(/obj/random/turf)
 
 
 /// LOOT_HOOK for turf swappers: the rolled turf takes the spawner's outdoors override.
-/proc/loot_hook_random_turf(atom/spawned, path, list/varedits, datum/loot_rng/rng)
+/proc/loot_hook_random_turf(atom/spawned, path, list/varedits /*: record(override_outdoors = num|null, turf_outdoors = num|null) */, datum/loot_rng/rng) as null
 	var/turf/T = spawned
 	var/obj/random/turf/P = path
 	if(isturf(T) && MAP_VAR(P, varedits, override_outdoors))
-		T.set_outdoors(MAP_VAR(P, varedits, turf_outdoors))
+		var/outdoor_mode = num_or_null(MAP_VAR(P, varedits, turf_outdoors))
+		T.set_outdoors(outdoor_mode)
 
 /obj/random/turf/lava
 	name = "random Lava spawn"
@@ -820,17 +821,17 @@ CAPABILITIES(/obj/random/forgotten_tram)
 CAPABILITIES(/obj/effect/map_helper)
 	map_resolver(GLOBAL_PROC_REF(resolve_map_helper), reads = list("baseturf"))
 
-/proc/resolve_map_helper(atom/loc, path, list/varedits)
+/proc/resolve_map_helper(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(map_helper_apply), get_turf(loc), path, varedits)
 	return TRUE
 
 /// Applies mapping helper `path` placed on `T`.
-/proc/map_helper_apply(turf/T, path, list/varedits)
+/proc/map_helper_apply(turf/T, path, list/varedits /*: record(baseturf = path|null) */) as null
 	if(!T)
 		return
 	var/area/A = get_area(T)
 	if(ispath(path, /obj/effect/map_helper/base_turf))
-		var/obj/effect/map_helper/base_turf/P = path
+		var/obj/effect/map_helper/base_turf/P /*: path /obj/effect/map_helper/base_turf */ = path
 		var/baseturf = MAP_VAR(P, varedits, baseturf)
 		if(ispath(path, /obj/effect/map_helper/base_turf/area))
 			if(A)
@@ -866,7 +867,7 @@ CAPABILITIES(/obj/effect/map_helper)
 /obj/effect/map_helper/base_turf
 	name = "z-wide baseturf editor"
 	desc = "I set the provided 'baseturf' to the whole z-level I'm in!"
-	var/baseturf
+	var/baseturf //: path|null
 
 /obj/effect/map_helper/base_turf/area
 	name = "area-wide baseturf editor"

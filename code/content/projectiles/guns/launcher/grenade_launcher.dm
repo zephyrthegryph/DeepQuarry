@@ -12,7 +12,7 @@
 	release_force = 5
 
 	var/tmp/obj/item/grenade/chambered
-	var/list/grenades
+	var/list/grenades //: list(/obj/item)
 	var/max_grenades = 5 as num //holds this + one in the chamber
 	special_handling = TRUE
 	var/underslung = FALSE as num
@@ -20,7 +20,7 @@
 // Loaded grenades sit in the launcher's contents; the chambered one is a view (chambered).
 
 //revolves the magazine, allowing players to choose between multiple grenade types
-/obj/item/gun/launcher/grenade/proc/pump(mob/user)
+/obj/item/gun/launcher/grenade/proc/pump(mob/user) as null
 	play_sfx(user, SFX_WEAPONS_SHOTGUNPUMP)
 
 	var/obj/item/grenade/next
@@ -38,13 +38,13 @@
 
 /obj/item/gun/launcher/grenade/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		var/grenade_count = length(grenades) + (chambered()? 1 : 0)
 		. += "Has [grenade_count] grenade\s remaining."
 		if(chambered())
 			. += "\A [chambered()] is chambered."
 
-/obj/item/gun/launcher/grenade/proc/load(obj/item/grenade/G, mob/user)
+/obj/item/gun/launcher/grenade/proc/load(obj/item/grenade/G, mob/user) as null
 	if(G.loadable)
 		if(length(grenades) >= max_grenades)
 			to_chat(user, span_warning("[src] is full."))
@@ -56,7 +56,7 @@
 		return
 	to_chat(user, span_warning("[G] doesn't seem to fit in the [src]!"))
 
-/obj/item/gun/launcher/grenade/proc/unload(mob/user)
+/obj/item/gun/launcher/grenade/proc/unload(mob/user) as null
 	if(length(grenades))
 		var/obj/item/grenade/G = own_take_member(src, nameof(grenades), grenades[length(grenades)])
 		user.put_in_hands(G)
@@ -66,7 +66,7 @@
 		to_chat(user, span_warning("[src] is empty."))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/grenade/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/launcher/grenade/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/item/gun/launcher/grenade)
 	ref_one(nameof(chambered))
 
 /// Old attack_hand.
-/obj/item/gun/launcher/grenade/proc/interaction_hand(datum/act/op/A)
+/obj/item/gun/launcher/grenade/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		unload(user)

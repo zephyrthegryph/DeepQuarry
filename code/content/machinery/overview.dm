@@ -5,7 +5,7 @@
 
 //# define AMAP
 
-/obj/machinery/computer/security/proc/interaction_station_map(datum/act/op/A)
+/obj/machinery/computer/security/proc/interaction_station_map(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!mapping)
 		return TRUE
@@ -13,7 +13,7 @@
 	drawmap(user)
 	return TRUE
 
-/obj/machinery/computer/security/proc/drawmap(mob/user as mob)
+/obj/machinery/computer/security/proc/drawmap(mob/user as mob) as null
 
 	var/icx = round(world.maxx/16) + 1
 	var/icy = round(world.maxy/16) + 1
@@ -23,7 +23,7 @@
 
 	var/icount = icx * icy
 
-	var/list/imap = list()
+	var/list/imap /*: list(/icon) */ = list()
 
 #ifdef AMAP
 
@@ -284,31 +284,31 @@
 
 	return
 
-/obj/machinery/computer/security/proc/close(mob/user)
+/obj/machinery/computer/security/proc/close(mob/user) as null
 	after(src, 2 SECONDS, PROC_REF(close_check), with = list(user))
 
-/proc/getr(col)
+/proc/getr(col as text) as num
 	return hex2num(copytext(col, 2,4))
 
-/proc/getg(col)
+/proc/getg(col as text) as num
 	return hex2num(copytext(col, 4,6))
 
-/proc/getb(col)
+/proc/getb(col as text) as num
 	return hex2num(copytext(col, 6))
 
 /// The camera-overview map screens this mob is shown (a fresh list): sparse links, each screen gone with its mob.
-/mob/proc/mapobjs()
+/mob/proc/mapobjs() as /list /*returns: list(/datum)*/
 	return link_list(src, LK_MAPOBJS)
 
-/mob/proc/clearmap()
+/mob/proc/clearmap() as null
 	var/list/screens = mapobjs()
 	client_screen_remove(src.client, screens)
 	QDEL_LIST(screens) // the screens are owned by the mob: clearing disposes of them
 
-/obj/machinery/computer/security/proc/close_check(mob/user)
+/obj/machinery/computer/security/proc/close_check(mob/user) as null
 	var/using = null
 	if(link_count(user, LK_MAPOBJS))
-		for(var/obj/machinery/computer/security/seccomp in oview(1,user))
+		for(var/obj/machinery/computer/security/seccomp in exterior_oview(1,user))
 			if(seccomp == src)
 				using = 1
 				break

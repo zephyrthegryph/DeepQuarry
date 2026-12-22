@@ -9,11 +9,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/eg2/proc/run_gate()
+/datum/unit_test/eg2/proc/run_gate() as null
 	return
 
 /// A conscious person with hands.
-/datum/unit_test/eg2/proc/person(turf/T)
+/datum/unit_test/eg2/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/eg2_held_verb_fixture)
 	configure(item_worn(slots = SLOT_POCKET))
 	held_verb(/obj/item/eg2_held_verb_fixture/proc/eg2_fixture_verb, SLOT_ANY_CARRIED)
 
-/obj/item/eg2_held_verb_fixture/proc/eg2_fixture_verb()
+/obj/item/eg2_held_verb_fixture/proc/eg2_fixture_verb() as null
 	set name = "Fixture Verb"
 	set src in usr
 

@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/hub)
 	var/intake = other?.anchored && other.hub_intake(GLOB.reverse_dir[dir])
 	look.overlay(look_overlay_image(icon, intake ? "hub_intakes" : "hub_cons", dir = dir))
 
-/obj/machinery/reagent_refinery/hub/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/hub/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	if(istype(origin_machine,/obj/machinery/reagent_refinery/hub)) // Hubs cannot send into other hubs
 		return 0
 	if(dir != GLOB.reverse_dir[source_forward_dir] ) // The hub must be facing into its source to accept input, unlike others
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/hub)
 	// Don't call parent, we're transfering into the holding tank instead
 	return RT.trans_to_obj(tanker, transfer_rate)
 
-/obj/machinery/reagent_refinery/hub/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/hub/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_HUB|REFINERY_TUTORIAL_NOPOWER, .)

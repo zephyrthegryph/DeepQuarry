@@ -1,14 +1,14 @@
-GLOBAL_LIST_EMPTY(admin_ranks) //list of all admin_rank datums
+GLOBAL_LIST_EMPTY(admin_ranks) /* list of all admin_rank datums */ //: list(/datum/admin_rank)
 GLOBAL_PROTECT(admin_ranks)
 
-GLOBAL_LIST_EMPTY(protected_ranks) //admin ranks loaded from txt
+GLOBAL_LIST_EMPTY(protected_ranks) /* admin ranks loaded from txt */ //: list(/datum/admin_rank)
 GLOBAL_PROTECT(protected_ranks)
 
 /datum/admin_rank
 	/// Rank name, key'd to the db
 	var/name = "NoRank" as text
 	/// Rank source, see RANK_SOURCE_TXT and friends
-	var/source = null
+	var/source = null //: text|null
 	/// Our functional rights, these are what we actually use in game
 	var/rights = R_DEFAULT as num
 	/// Rights we're allowed to use, pre filtering
@@ -18,7 +18,7 @@ GLOBAL_PROTECT(protected_ranks)
 	/// Rights we're allowed to edit on other folks, impact of this is dependent on R_PERMISSIONS and R_DBRANKS
 	var/can_edit_rights = NONE as num
 
-/datum/admin_rank/New(init_name, init_source, init_rights, init_exclude_rights, init_edit_rights)
+/datum/admin_rank/New(init_name as text, init_source /*: text|null */, init_rights as num, init_exclude_rights as num, init_edit_rights as num)
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		if (name == "NoRank") //only del if this is a true creation (and not just a New() proc call), other wise trialmins/coders could abuse this to deadmin other admins
@@ -43,21 +43,21 @@ GLOBAL_PROTECT(protected_ranks)
 		can_edit_rights = init_edit_rights
 
 // Refuses deletion from advanced proc calls (permission elevation).
-/datum/admin_rank/lifecycle_keep(force)
+/datum/admin_rank/lifecycle_keep(force as num)
 	if(!IsAdminAdvancedProcCall())
 		return FALSE
 	alert_to_permissions_elevation_attempt()
 	return TRUE
 
-/datum/admin_rank/vv_edit_var(var_name, var_value)
+/datum/admin_rank/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return FALSE
 
 // Adds/removes rights to this admin_rank
-/datum/admin_rank/proc/process_keyword(group, group_count, datum/admin_rank/previous_rank)
+/datum/admin_rank/proc/process_keyword(group as text, group_count as num, datum/admin_rank/previous_rank) as null
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		return
-	var/list/keywords = splittext(group, " ")
+	var/list/keywords /*: list(text) */ = splittext(group, " ")
 	var/flag = 0
 	for(var/k in keywords)
 		switch(k)
@@ -118,7 +118,7 @@ GLOBAL_PROTECT(protected_ranks)
 			if(3)
 				set_can_edit_rights(can_edit_rights | flag)
 
-/datum/admin_rank/proc/pretty_print_source()
+/datum/admin_rank/proc/pretty_print_source() as text
 	switch(source)
 		if(RANK_SOURCE_LOCAL)
 			return "Localhost"
@@ -135,7 +135,7 @@ GLOBAL_PROTECT(protected_ranks)
 ///	Return a list containing the backup data if they were loaded from the database backup json
 /// `prefetched`: reload_admins_async()'s rows (list("ranks" = rows)); without it the query
 /// blocks, which only boot does (load_admins(initial = TRUE)).
-/proc/load_admin_ranks(dbfail, no_update, list/prefetched, mob/user)
+/proc/load_admin_ranks(dbfail as num, no_update as num, list/prefetched, mob/user) /*returns: num|list(json)*/
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Admin Reload blocked: Advanced ProcCall detected."), confidential = TRUE)
 		return
@@ -194,7 +194,7 @@ GLOBAL_PROTECT(protected_ranks)
 		if(backup_file == null)
 			log_world("Unable to locate admins backup file.")
 			return FALSE
-		var/list/json = json_decode(backup_file)
+		var/list/json /*: list(text = json) */ = decode_json_record(backup_file)
 		for(var/J in json["ranks"])
 			var/skip
 			for(var/datum/admin_rank/R in GLOB.admin_ranks)
@@ -218,9 +218,9 @@ GLOBAL_PROTECT(protected_ranks)
 	#endif
 
 /// Converts a rank name (such as "Coder+Moth") into a list of /datum/admin_rank
-/proc/ranks_from_rank_name(rank_name)
-	var/list/rank_names = splittext(rank_name, "+")
-	var/list/ranks = list()
+/proc/ranks_from_rank_name(rank_name as text) as /list /*returns: list(/datum/admin_rank)*/
+	var/list/rank_names /*: list(text) */ = splittext(rank_name, "+")
+	var/list/ranks /*: list(/datum/admin_rank) */ = list()
 
 	for (var/datum/admin_rank/rank as anything in GLOB.admin_ranks)
 		if (rank.name in rank_names)
@@ -236,8 +236,8 @@ GLOBAL_PROTECT(protected_ranks)
 	return ranks
 
 /// Takes a list of rank names and joins them with +
-/proc/join_admin_ranks(list/datum/admin_rank/ranks)
-	var/list/names = list()
+/proc/join_admin_ranks(list/datum/admin_rank/ranks) as text
+	var/list/names /*: list(text) */ = list()
 
 	for (var/datum/admin_rank/rank as anything in ranks)
 		names += rank.name
@@ -248,7 +248,7 @@ GLOBAL_PROTECT(protected_ranks)
 /// returns TRUE if database admins had to be loaded from the backup json
 /// At runtime go through reload_admins_async(), which reads the tables on the I/O lane first
 /// and passes the rows as `prefetched`; only boot (initial) reads them blocking.
-/proc/load_admins(no_update, initial = FALSE, list/prefetched, mob/user)
+/proc/load_admins(no_update as num, initial = FALSE as num, list/prefetched, mob/user) as num
 	if(!initial)
 		if(!global.config.PreConfigReload(user))
 			return
@@ -274,7 +274,7 @@ GLOBAL_PROTECT(protected_ranks)
 	//Clear profile access
 	for(var/A in world.GetConfig("admin"))
 		world.SetConfig("APP/admin", A, null)
-	var/list/rank_names = list()
+	var/list/rank_names /*: list(text = /datum/admin_rank) */ = list()
 	for(var/datum/admin_rank/R in GLOB.admin_ranks)
 		rank_names[R.name] = R
 	//ckeys listed in admins.txt are always made admins before sql loading is attempted
@@ -303,7 +303,7 @@ GLOBAL_PROTECT(protected_ranks)
 				var/admin_feedback = row[3]
 				var/skip
 
-				var/list/admin_ranks = ranks_from_rank_name(admin_rank)
+				var/list/admin_ranks /*: list(/datum/admin_rank) */ = ranks_from_rank_name(admin_rank)
 
 				if(admin_ranks.len == 0)
 					message_admins("[admin_ckey] loaded with invalid admin rank [admin_rank].")
@@ -326,7 +326,7 @@ GLOBAL_PROTECT(protected_ranks)
 			if(backup_file == null)
 				log_world("Unable to locate admins backup file.")
 				return
-			backup_file_json = json_decode(backup_file)
+			backup_file_json = decode_json_record(backup_file)
 		for(var/backup_admin_ckey in backup_file_json["admins"])
 			var/skip
 			for(var/admin_ckey in GLOB.admin_datums + GLOB.deadmins)
@@ -347,7 +347,7 @@ GLOBAL_PROTECT(protected_ranks)
 
 /// Reloads the admins at runtime without waiting: reads the rank and admin tables on the I/O
 /// lane (io_job), then runs load_admins() with the rows. A failed read loads from the backup.
-/proc/reload_admins_async(no_update, mob/user)
+/proc/reload_admins_async(no_update as num, mob/user) as null
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Admin Reload blocked: Advanced ProcCall detected."), confidential = TRUE)
 		return
@@ -361,27 +361,28 @@ GLOBAL_PROTECT(protected_ranks)
 /// No answerer or ASK flags: deleting the initiator never cancels the global reload.
 /datum/request/admin_reload
 	timeout = 10 MINUTES // The two sequential IO reads each have a five-minute backend budget.
-	var/no_update
-	var/list/rank_rows
+	var/no_update //: num|null
+	var/list/rank_rows //: list(list(text = json))
 
 /// The exact initiating mob, never a ckey lookup that could bind a replacement.
 /datum/request/admin_reload/proc/initiator() as /mob
 	return QDELETED(asker) ? null : asker
 
-/datum/request/admin_reload/proc/read_ranks()
+/datum/request/admin_reload/proc/read_ranks() as null
 	io_job(src, /datum/io_backend/sql, "SELECT `rank`, flags, exclude_flags, can_edit_flags FROM [format_table_name("admin_ranks")]", null, PROC_REF(ranks_arrived))
 
 /// The first query is in; preserve the original query ordering and backup-on-error convention.
-/datum/request/admin_reload/proc/ranks_arrived(list/result, error)
-	rank_rows = error ? null : (result["rows"] || list())
+/datum/request/admin_reload/proc/ranks_arrived(list/result, error as text) as null
+	var/list/rows_from_query = error ? null : (result["rows"] || list())
+	rank_rows = rows_from_query
 	io_job(src, /datum/io_backend/sql, "SELECT ckey, `rank`, feedback FROM [format_table_name("admin")] ORDER BY `rank`", null, PROC_REF(admins_arrived))
 
 /// Both tables are in: completion calls the owner's handler before disposing this context.
-/datum/request/admin_reload/proc/admins_arrived(list/result, error)
+/datum/request/admin_reload/proc/admins_arrived(list/result, error as text) as null
 	var/list/admin_rows = error ? null : (result["rows"] || list())
 	request_end(src, REQ_ANSWERED, list("ranks" = rank_rows, "admins" = admin_rows))
 
-/datum/controller/configuration/proc/admin_reload_finished(datum/act/request/A)
+/datum/controller/configuration/proc/admin_reload_finished(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/request/admin_reload/request = A.request
@@ -389,28 +390,28 @@ GLOBAL_PROTECT(protected_ranks)
 	load_admins(request.no_update, FALSE, request.value, user)
 
 /// Writes the protected ranks to the database on the I/O lane (io_job); returns at once.
-/proc/sync_ranks_with_db(mob/user)
+/proc/sync_ranks_with_db(mob/user) as null
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Admin rank DB Sync blocked: Advanced ProcCall detected."), confidential = TRUE)
 		return
 
-	var/list/sql_ranks = list()
+	var/list/sql_ranks /*: list(list(text = num|text)) */ = list()
 	for(var/datum/admin_rank/R as anything in GLOB.protected_ranks)
 		sql_ranks += list(list("rank" = R.name, "flags" = R.include_rights, "exclude_flags" = R.exclude_rights, "can_edit_flags" = R.can_edit_rights))
 	if(!SSdbcore.mass_insert_io(null, format_table_name("admin_ranks"), sql_ranks, TRUE, FALSE, null, /proc/sync_ranks_with_db_done))
 		update_everything_flag_in_db()
 
 /// io_job() callback: the rank rows are written; now fix up R_EVERYTHING flags.
-/proc/sync_ranks_with_db_done(list/result, error)
+/proc/sync_ranks_with_db_done(list/result, error as text) as null
 	if(error)
 		log_sql("Admin rank DB sync failed: [error]")
 		return
 	update_everything_flag_in_db()
 
 /// For each rank holding R_EVERYTHING, checks (then fixes) its stored flags on the I/O lane.
-/proc/update_everything_flag_in_db()
+/proc/update_everything_flag_in_db() as null
 	for(var/datum/admin_rank/R as anything in GLOB.admin_ranks)
-		var/list/flags = list()
+		var/list/flags /*: list(text) */ = list()
 		if(R.include_rights == R_EVERYTHING)
 			flags += "flags"
 		if(R.exclude_rights == R_EVERYTHING)
@@ -427,7 +428,7 @@ GLOBAL_PROTECT(protected_ranks)
 			/proc/update_everything_flag_checked, R.name, flags_to_update)
 
 /// io_job() callback: a row back means the rank's stored flags are stale; rewrite them.
-/proc/update_everything_flag_checked(list/result, error, rank_name, flags_to_update)
+/proc/update_everything_flag_checked(list/result, error as text, rank_name, flags_to_update) as null
 	if(error)
 		log_sql("Admin rank R_EVERYTHING check failed for [rank_name]: [error]")
 		return
@@ -439,7 +440,7 @@ GLOBAL_PROTECT(protected_ranks)
 	)
 
 /// Writes the protected ranks and admins to the database on the I/O lane; returns at once.
-/proc/sync_admins_with_db(mob/user)
+/proc/sync_admins_with_db(mob/user) as null
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Admin rank DB Sync blocked: Advanced ProcCall detected."))
 		return
@@ -447,7 +448,7 @@ GLOBAL_PROTECT(protected_ranks)
 	if(CONFIG_GET(flag/admin_legacy_system) || !SSdbcore.IsConnected()) //we're already using legacy system so there's nothing to save
 		return
 	sync_ranks_with_db(user)
-	var/list/sql_admins = list()
+	var/list/sql_admins /*: list(list(text = null|text)) */ = list()
 	for(var/holder_ckey in GLOB.protected_admins)
 		var/datum/admins/holder = GLOB.protected_admins[holder_ckey]
 		sql_admins += list(list("ckey" = holder.target, "rank" = holder.rank_names()))
@@ -455,13 +456,13 @@ GLOBAL_PROTECT(protected_ranks)
 		sync_admins_with_db_done()
 
 /// io_job() callback: the admin rows are written; copy each admin's rank onto their player row.
-/proc/sync_admins_with_db_done(list/result, error)
+/proc/sync_admins_with_db_done(list/result, error as text) as null
 	if(error)
 		log_sql("Admin DB sync failed: [error]")
 		return
 	sql_write("UPDATE [format_table_name("erro_player")] AS p INNER JOIN [format_table_name("admin")] AS a ON p.ckey = a.ckey SET p.lastadminrank = a.rank")
 
-/proc/save_admin_backup(mob/user)
+/proc/save_admin_backup(mob/user) as null
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Admin rank DB Sync blocked: Advanced ProcCall detected."))
 		return

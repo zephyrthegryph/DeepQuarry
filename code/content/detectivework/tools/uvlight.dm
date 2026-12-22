@@ -8,10 +8,10 @@
 	MATERIAL_BULK(MAT_STEEL, 150)
 
 	/// Scanned atom handle text -> the invisibility it had before the scan.
-	var/list/scanned
+	var/list/scanned //: list(text = num)
 	/// Scanned atom handle text -> the alpha it had before the scan.
-	var/list/stored_alpha
-	var/list/reset_objects
+	var/list/stored_alpha //: list(text = num)
+	var/list/reset_objects //: list(/obj/item)
 
 	var/range = 3 as num
 	var/step_alpha = 50 as num
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/uv_light)
 	ref_many(nameof(reset_objects))
 
 /// Old attack_self.
-/obj/item/uv_light/proc/interaction_self(datum/act/op/A)
+/obj/item/uv_light/proc/interaction_self(datum/act/op/A) as num
 	set_on(!on)
 	if(on)
 		set_glow(src, GLOW(range, 2, "#007fff"))
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/uv_light)
 		set_icon_state("uv_off")
 	return TRUE
 
-/obj/item/uv_light/proc/clear_last_scan()
+/obj/item/uv_light/proc/clear_last_scan() as null
 	if(length(scanned))
 		for(var/object_handle in scanned)
 			var/atom/O = handle_get(object_handle) // a deleted atom stops resolving
@@ -60,15 +60,15 @@ CAPABILITIES(/obj/item/uv_light)
 			if(get_fluorescent(I) == 2) assign_fluorescent(I, 1)
 		rel_clear(src, nameof(reset_objects))
 
-/obj/item/uv_light/proc/uv_light_step(datum/act/timer/tick)
+/obj/item/uv_light/proc/uv_light_step(datum/act/timer/tick) as null
 	clear_last_scan()
 	if(on)
 		step_alpha = round(255/range)
 		var/turf/origin = get_turf(src)
 		if(!origin)
 			return
-		for(var/turf/T in range(range, origin))
-			var/use_alpha = 255 - (step_alpha * get_dist(origin, T))
+		for(var/turf/T in exterior_range(range, origin))
+			var/use_alpha = 255 - (step_alpha * exterior_dist(origin, T))
 			for(var/atom/A in contents_of(T))
 				if(get_fluorescent(A) == 1)
 					assign_fluorescent(A, 2) //To prevent light crosstalk.

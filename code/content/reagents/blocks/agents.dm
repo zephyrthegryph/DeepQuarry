@@ -6,7 +6,7 @@
 // enzyme is the catalyst of the proper methods, and the catalytic phoron belongs to the exotic blends.
 
 /// A band for a process chemical poured in: a hot plate, never past the range of its own.
-/proc/chem_agent_band(low, ideal_low, ideal_high, high)
+/proc/chem_agent_band(low as num, ideal_low as num, ideal_high as num, high as num) as /list /*returns: list(num)*/
 	return list(T0C + low, T0C + ideal_low, T0C + ideal_high, T0C + high)
 
 // ---- hydride: reduce, with no hydrogen and no metal catalyst; reduces every reducible group it meets ----
@@ -22,7 +22,7 @@
 	..()
 	band = chem_agent_band(15, 30, 80, 120)
 
-/datum/chem_agent/hydride_reduce/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/hydride_reduce/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -50,7 +50,7 @@
 	..()
 	band = chem_agent_band(15, 30, 80, 120)
 
-/datum/chem_agent/hydride_substitute/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/hydride_substitute/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -71,7 +71,7 @@
 	..()
 	band = chem_agent_band(15, 30, 80, 120)
 
-/datum/chem_agent/strong_oxidiser/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/strong_oxidiser/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -99,7 +99,7 @@
 	..()
 	band = chem_agent_band(0, 15, 45, 80)
 
-/datum/chem_agent/bleach_oxidise/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/bleach_oxidise/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -109,7 +109,7 @@
 	if(T)
 		. += chem_variant(list(substrate_id), list(T), list(REAGENT_ID_BLEACH = 1), list(REAGENT_ID_WATER = 1))
 
-/datum/chem_agent/bleach_oxidise/trace(datum/chem_structure/S, temperature)
+/datum/chem_agent/bleach_oxidise/trace(datum/chem_structure/S, temperature as num)
 	if(S && S.has_core(CHEM_CORE_PHORON_LATTICE))
 		return list(REAGENT_ID_CONTAMINANT_REACTIVE = 0.05)
 	return list()
@@ -125,13 +125,13 @@
 	..()
 	band = chem_agent_band(0, 15, 45, 80)
 
-/datum/chem_agent/bleach_halogenate/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/bleach_halogenate/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic() || !chem_has_ring(S) || length(S.groups) >= CHEM_GROUPS_MAX)
 		return
 	. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_HALIDE)), list(REAGENT_ID_BLEACH = 1), list(REAGENT_ID_WATER = 1))
 
-/datum/chem_agent/bleach_halogenate/trace(datum/chem_structure/S, temperature)
+/datum/chem_agent/bleach_halogenate/trace(datum/chem_structure/S, temperature as num)
 	if(S && S.has_group(CHEM_GROUP_HYDROXYL) && temperature >= T0C + 30)
 		return list(REAGENT_ID_CONTAMINANT_DIOXIN = 0.05)
 	return list()
@@ -149,13 +149,13 @@
 	..()
 	band = chem_agent_band(15, 30, 70, 110)
 
-/datum/chem_agent/nitrating_mix/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/nitrating_mix/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic() || length(S.groups) >= CHEM_GROUPS_MAX || S.has_group(CHEM_GROUP_NITRO))
 		return
 	. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_NITRO)), list(REAGENT_ID_NITRATINGMIX = 1), list(REAGENT_ID_WATER = 1))
 
-/datum/chem_agent/nitrating_mix/trace(datum/chem_structure/S, temperature)
+/datum/chem_agent/nitrating_mix/trace(datum/chem_structure/S, temperature as num)
 	if(S && S.has_group(CHEM_GROUP_AMINE))
 		return list(REAGENT_ID_CONTAMINANT_NITROSAMINE = 0.06)
 	return list()
@@ -173,7 +173,7 @@
 	..()
 	band = chem_agent_band(0, 15, 45, 80)
 
-/datum/chem_agent/chlorinating_agent/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/chlorinating_agent/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -195,7 +195,7 @@
 	..()
 	band = chem_agent_band(10, 25, 60, 90)
 
-/datum/chem_agent/coupling_agent/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/coupling_agent/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	var/datum/chem_process/condense = chem_process_of(CHEM_PROCESS_CONDENSE)
 	for(var/variant in condense.chem_variants(substrate_id, S, G))
@@ -219,7 +219,7 @@
 	..()
 	band = chem_agent_band(55, 85, 110, 150)
 
-/datum/chem_agent/caustic_digest/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/caustic_digest/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	var/datum/chem_process/hydrolyse = chem_process_of(CHEM_PROCESS_HYDROLYSE)
 	for(var/variant in hydrolyse.chem_variants(substrate_id, S, G))
@@ -240,13 +240,13 @@
 	..()
 	band = chem_agent_band(10, 22, 40, 55)
 
-/datum/chem_agent/yeast_ferment/variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_agent/yeast_ferment/variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	var/datum/chem_structure/T = S.swap_core(CHEM_CORE_SUGAR_RING, CHEM_CORE_SHORT_CHAIN)
 	if(T)
 		. += chem_variant(list(substrate_id), list(T), list(REAGENT_ID_YEAST = 1))
 
-/datum/chem_agent/yeast_ferment/trace(datum/chem_structure/S, temperature)
+/datum/chem_agent/yeast_ferment/trace(datum/chem_structure/S, temperature as num)
 	if(temperature >= T0C + 32)
 		return list(REAGENT_ID_CONTAMINANT_METHANOL = 0.1)
 	return list()

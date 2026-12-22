@@ -9,14 +9,14 @@
 
 /// A turf away from allocate()'s default one, so debris and blob tile-eating
 /// don't touch other tests' atoms.
-/datum/unit_test/integrity_pool/proc/scratch_turf()
+/datum/unit_test/integrity_pool/proc/scratch_turf() as /turf
 	RETURN_TYPE(/turf)
 	var/turf/T = run_loc_floor_top_right || test_floor()
 	before_contents = T.contents.Copy()
 	return T
 
 /// Deletes whatever a destroyed object left on the scratch turf.
-/datum/unit_test/integrity_pool/proc/clear_debris(turf/T)
+/datum/unit_test/integrity_pool/proc/clear_debris(turf/T) as null
 	for(var/atom/movable/AM in turf_contents_of_type(T, /atom/movable))
 		if(!(AM in before_contents) && !ismob(AM) && !istype(AM, /obj/effect/landmark))
 			qdel(AM)

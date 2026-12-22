@@ -27,7 +27,7 @@
 	if(nutrition_multiplier == SHRINK_MULTIPLIER)
 		owner.resize(owner.size_multiplier-0.01, animate = FALSE, uncapped = owner.has_large_resize_bounds()) //Bringing this code in line with micro and macro shrooms
 
-/datum/trait_state/nutrition_size_change/proc/get_nutrition_multiplier()
+/datum/trait_state/nutrition_size_change/proc/get_nutrition_multiplier() as num
 	if(nutrition_of(owner) > 1000 && grow_mode == GROWMODE_GROW) //Removing the strict check against normal max/min size to support dorms/VR oversizing
 		return GROW_MULTIPLIER
 	else if(nutrition_of(owner) < 50 && grow_mode == GROWMODE_SHRINK)

@@ -32,7 +32,7 @@ ADMIN_VERB(cmd_admin_pm_panel, R_ADMIN|R_MOD|R_SERVER|R_EVENT, "Admin PM", "Dire
 	user.cmd_admin_pm(targets[target], null)
 	feedback_add_details("admin_verb","Admin PM") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-/client/proc/cmd_ahelp_reply(whom)
+/client/proc/cmd_ahelp_reply(whom /*: /client */) as null
 	if(prefs.muted & MUTE_ADMINHELP)
 		to_chat(src, span_admin_pm_warning("Error: Admin-PM: You are unable to use admin PM-s (muted)."))
 		return
@@ -60,7 +60,7 @@ ADMIN_VERB(cmd_admin_pm_panel, R_ADMIN|R_MOD|R_SERVER|R_EVENT, "Admin PM", "Dire
 	multiline = TRUE
 	encode = FALSE
 	timeout = 0
-	var/whom_ckey
+	var/whom_ckey //: text|null
 	var/datum/ticket/ticket
 
 CAPABILITIES(/datum/prompt/text/admin_pm)
@@ -70,13 +70,13 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 /datum/prompt/text/admin_pm_popup
 	multiline = TRUE
 	timeout = 0
-	var/sender_ckey
+	var/sender_ckey //: text|null
 
-/client/proc/ahelp_reply_cancelled(client/whom)
+/client/proc/ahelp_reply_cancelled(client/whom) as null
 	message_admins(span_pm("[key_name_admin(src)] has cancelled their reply to [key_name(whom, 0, 0)]'s admin help."))
 
 /// Replying to an adminhelp: a cancel is announced to the other admins.
-/client/proc/ahelp_reply_entered(datum/act/request/A)
+/client/proc/ahelp_reply_entered(datum/act/request/A) as null
 	var/datum/prompt/text/admin_pm/asked = A.request
 	var/client/whom = GLOB.directory[asked.whom_ckey]
 	if(!A.answer || !asked.value)
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 //takes input from cmd_admin_pm_context, cmd_admin_pm_panel or /client/Topic and sends them a PM.
 //Fetching a message if needed. src is the sender and C is the target client
 /// A popup PM's reply (on the recipient): to the sender, or an adminhelp if they left.
-/client/proc/admin_pm_popup_replied(datum/act/request/A)
+/client/proc/admin_pm_popup_replied(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/admin_pm_popup/ask = A.answer
@@ -100,19 +100,19 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 	else
 		adminhelp(reply)													//sender has left, adminhelp instead
 
-/client/proc/admin_pm_entered(datum/act/request/A)
+/client/proc/admin_pm_entered(datum/act/request/A) as null
 	var/datum/prompt/text/admin_pm/asked = A.answer
 	if(asked?.value)
 		cmd_admin_pm(GLOB.directory[asked.whom_ckey], asked.value, asked.ticket)
 
 /// Shows this client a popup admin PM they can reply to (the answer runs on this client).
-/client/proc/ask_admin_pm_popup(msg, sender_key, sender_ckey)
+/client/proc/ask_admin_pm_popup(msg as text, sender_key as text, sender_ckey as text) as null
 	var/mob/answering_user = mob
 	if(!answering_user)
 		return
 	open_request(src, /datum/prompt/text/admin_pm_popup, PROC_REF(admin_pm_popup_replied), answerer = answering_user, question = msg, title = "Admin PM from-[sender_key]", sender_ckey = sender_ckey)
 
-/client/proc/cmd_admin_pm(whom, msg, datum/ticket/T, mob/token_actor)
+/client/proc/cmd_admin_pm(whom /*: /client|/mob */, msg as text, datum/ticket/T, mob/token_actor) as null
 	if(prefs.muted & MUTE_ADMINHELP)
 		to_chat(src, span_admin_pm_warning("Error: Admin-PM: You are unable to use admin PM-s (muted)."))
 		return
@@ -222,10 +222,10 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 	rights = R_ADMIN|R_MOD|R_SERVER|R_EVENT
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/admin_pm_panel_selection/normalize(given)
+/datum/prompt/choice/admin_pm_panel_selection/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_pm_panel_selection/refusal(given)
+/datum/prompt/choice/admin_pm_panel_selection/refusal(given as text)
 	return null
 
 /datum/prompt/choice/admin_pm_panel_selection/recheck_extra()
@@ -233,7 +233,7 @@ CAPABILITIES(/datum/prompt/text/admin_pm)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/admin_verb/cmd_admin_pm_panel/proc/pm_panel_selection_answered(datum/act/request/A)
+/datum/admin_verb/cmd_admin_pm_panel/proc/pm_panel_selection_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

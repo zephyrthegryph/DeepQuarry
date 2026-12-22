@@ -32,7 +32,7 @@
 
 	//convenience var for defining the icon state for the overlay used when the clothing is worn.
 	//Also used by rolling/unrolling.
-	var/worn_state = null
+	var/worn_state = null as text|null
 	valid_accessory_slots = (\
 		ACCESSORY_SLOT_UTILITY\
 		|ACCESSORY_SLOT_WEAPON\
@@ -78,19 +78,19 @@ CAPABILITIES(/obj/item/clothing/under)
 	setup(PROC_REF(configure_worn_state))
 
 /// Native requirement: return null or the component refusal.
-/obj/item/clothing/under/proc/pred_has_holster_holds(datum/act/op/A)
+/obj/item/clothing/under/proc/pred_has_holster_holds(datum/act/op/A) as text
 	for(var/obj/item/clothing/accessory/holster/H in accessories)
 		return null
 	return "it has no holster"
 
 /// Old holster verb the holster added to the uniform: holster or draw with the attached holster.
-/obj/item/clothing/under/proc/under_holster_verb(datum/act/op/A)
+/obj/item/clothing/under/proc/under_holster_verb(datum/act/op/A) as null
 	var/obj/item/clothing/accessory/holster/H = locate_in_list(accessories, /obj/item/clothing/accessory/holster)
 	if(H)
 		H.holster_quick_holster_verb(A)
 
 /// Old attack_hand: a worn uniform isn't pulled off by a click; its accessories get the touch.
-/obj/item/clothing/under/proc/under_worn_hand(datum/act/op/A)
+/obj/item/clothing/under/proc/under_worn_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if ((ishuman(user) || issmall(user)) && src.loc == user)
 		if(LAZYLEN(accessories))
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/clothing/under)
 	return OP_DECLINE
 
 /// Takes the sensor setting its wearer prefers and checks its rolled sprite.
-/obj/item/clothing/under/proc/configure_worn_state()
+/obj/item/clothing/under/proc/configure_worn_state() as null
 	if(worn_state)
 		LAZYSET(item_state_slots, slot_w_uniform_str, worn_state)
 	else
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/item/clothing/under)
 			sensor_mode = pick(SUIT_SENSOR_OFF, SUIT_SENSOR_BINARY, SUIT_SENSOR_VITAL, SUIT_SENSOR_TRACKING)
 			log_runtime("Invalid switch for suit sensors, defaulting to random. [sensorpref] chosen")
 
-/obj/item/clothing/under/proc/update_rolldown_status()
+/obj/item/clothing/under/proc/update_rolldown_status() as null
 	var/mob/living/carbon/human/H
 	if(ishuman(src.loc))
 		H = src.loc
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/item/clothing/under)
 	else
 		set_rolled_down(-1)
 
-/obj/item/clothing/under/proc/update_rollsleeves_status()
+/obj/item/clothing/under/proc/update_rollsleeves_status() as null
 	var/mob/living/carbon/human/H
 	if(ishuman(src.loc))
 		H = src.loc
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/clothing/under)
 		if(3)
 			. += "Its vital tracker and tracking beacon appear to be enabled."
 
-/obj/item/clothing/under/proc/set_sensors(mob/user)
+/obj/item/clothing/under/proc/set_sensors(mob/user) as num
 	if (istype(user, /mob/observer)) return
 	if (user.stat || user.restrained()) return
 	if(has_sensor >= 2)
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/clothing/under)
 		to_chat(user, "This suit does not have any sensors.")
 		return 0
 
-	var/static/list/modes = list(
+	var/static/list/modes /*: list(text = num) */ = list(
 		"Off" = SUIT_SENSOR_OFF,
 		"Binary sensors" = SUIT_SENSOR_BINARY,
 		"Vitals tracker" = SUIT_SENSOR_VITAL,
@@ -206,18 +206,18 @@ CAPABILITIES(/obj/item/clothing/under)
 			break
 	open_request(src, /datum/prompt/choice/suit_sensor_mode, PROC_REF(sensor_mode_answered), answerer = user, choices = modes, default = default_choice)
 
-/obj/item/clothing/under/proc/sensor_mode_refusal(mob/user, check_distance)
+/obj/item/clothing/under/proc/sensor_mode_refusal(mob/user, check_distance as num) as text
 	if(istype(user, /mob/observer) || user.stat || user.restrained())
 		return "sensor user unavailable"
 	if(has_sensor >= 2)
 		return "sensor controls locked"
 	if(has_sensor <= 0)
 		return "no suit sensors"
-	if(check_distance && get_dist(user, src) > 1)
+	if(check_distance && exterior_dist(user, src) > 1)
 		return "too far from suit"
 	return null
 
-/obj/item/clothing/under/proc/sensor_mode_answered(datum/act/request/context)
+/obj/item/clothing/under/proc/sensor_mode_answered(datum/act/request/context) as null
 	var/datum/prompt/choice/suit_sensor_mode/ask = context.request
 	var/mob/user = ask.answerer
 	if(QDELETED(user))
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/item/clothing/under)
 	apply_sensor_mode(user, ask.choices[ask.value])
 	SStgui.update_uis(src)
 
-/obj/item/clothing/under/proc/apply_sensor_mode(mob/user, new_mode)
+/obj/item/clothing/under/proc/apply_sensor_mode(mob/user, new_mode as num) as null
 	set_sensor_mode(new_mode)
 
 	if (src.loc == user)
@@ -255,12 +255,12 @@ CAPABILITIES(/obj/item/clothing/under)
 		act_message(user, null, MSG_SELF("You adjust [src.loc]'s sensors."), MSG_OTHERS("%U% adjusts [src.loc]'s sensors."))
 
 /// Old verb "Toggle Suit Sensors".
-/obj/item/clothing/under/proc/under_toggle_verb(datum/act/op/A)
+/obj/item/clothing/under/proc/under_toggle_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_sensors(user)
 
 /// Old verb "Roll Down Jumpsuit".
-/obj/item/clothing/under/proc/under_rollsuit_verb(datum/act/op/A)
+/obj/item/clothing/under/proc/under_rollsuit_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -296,7 +296,7 @@ CAPABILITIES(/obj/item/clothing/under)
 	worn_protection_changed()
 
 /// Old verb "Roll Up Sleeves".
-/obj/item/clothing/under/proc/under_rollsleeves_verb(datum/act/op/A)
+/obj/item/clothing/under/proc/under_rollsleeves_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -331,13 +331,13 @@ CAPABILITIES(/obj/item/clothing/under)
 	worn_protection_changed()
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/under/rank/proc/own_variant_table()
+/obj/item/clothing/under/rank/proc/own_variant_table() as /list /*returns: list(text = list(text = text|num|list(text = text)))*/
 	return GLOB.variants_under_rank
 
 CAPABILITIES(/obj/item/clothing/under/rank)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's
 	rolls(nameof(sensor_mode), pick_one(list(0, 1, 2, 3)))
 
-/obj/item/clothing/under/equipped(mob/user, slot)
+/obj/item/clothing/under/equipped(mob/user, slot as text)
 	. = ..()
 	handle_digitigrade(user)

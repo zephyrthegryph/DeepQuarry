@@ -52,15 +52,12 @@
 		return
 	var/mob/living/carbon/human/H = A.host
 	switch(A.stage)
-		if(3, 4)
-			if(replaceorgans && H.stat != DEAD)
-				to_chat(H, span_warning("[pick("You feel a grinding pain in your abdomen.", "You exhale a jet of steam.")]"))
 		if(5)
 			if(replaceorgans || replacebody)
 				Replace(H)
 	return
 
-/datum/viral_trait/robotic_adaptation/proc/Replace(mob/living/carbon/human/H)
+/datum/viral_trait/robotic_adaptation/proc/Replace(mob/living/carbon/human/H) as num
 	if(!pref_allowed(H, null, PREF_TRANSFORM)) // Bwomp.
 		return FALSE
 
@@ -75,24 +72,15 @@
 				return TRUE
 			if(/obj/item/organ/internal/eyes)
 				var/obj/item/organ/internal/eyes/eyes = O
-				if(prob(40) && H.stat != DEAD)
-					to_chat(H, span_userdanger("You feel a stabbing pain in your eyeballs!"))
-					H.emote("scream")
 				eyes.robotize()
 				return TRUE
 			if(/obj/item/organ/internal/heart)
 				var/obj/item/organ/internal/heart/heart = O
 				heart.robotize()
-				if(prob(40) && H.stat != DEAD)
-					to_chat(H, span_userdanger("You feel a stabbing pain in your chest!"))
-					H.emote("scream")
 				return TRUE
 			if(/obj/item/organ/internal/stomach)
 				var/obj/item/organ/internal/stomach/stomach = O
 				stomach.robotize()
-				if(prob(40) && H.stat != DEAD)
-					to_chat(H, span_userdanger("You feel a stabbing pain in your abdomen!"))
-					H.emote("scream")
 				return TRUE
 			if(/obj/item/organ/internal/lungs)
 				var/obj/item/organ/internal/lungs/lungs = O
@@ -101,9 +89,6 @@
 			if(/obj/item/organ/internal/liver)
 				var/obj/item/organ/internal/liver/liver = O
 				liver.robotize()
-				if(prob(40) && H.stat != DEAD)
-					to_chat(H, span_userdanger("You feel a stabbing pain in your abdomen!"))
-					H.emote("scream")
 				return TRUE
 			if(/obj/item/organ/internal/intestine)
 				var/obj/item/organ/internal/intestine/intestine = O
@@ -123,18 +108,10 @@
 			return FALSE
 		if(O)
 			O.robotize()
-			act_message(H, null, MSG_SELF(span_userdanger("Your [O] feels numb, and cold.")), \
+			act_message(H, null, MSG_SELF(span_userdanger("Your [O] has turned to metal.")), \
 				MSG_OTHERS(span_danger("%U%'s [O] shifts, and becomes metal before your very eyes.")), chat_type = MESSAGE_TYPE_WARNING)
 			return TRUE
 	return FALSE
-
-/datum/viral_trait/robotic_adaptation/End(datum/affliction/contagion/engineered/A)
-	if(!..())
-		return
-	var/mob/living/carbon/human/H = A.host
-	if(A.stage >= 5 && (replaceorgans || replacebody))
-		if(H.stat != DEAD)
-			to_chat(H, span_userdanger("You feel lighter and metallic, as your innards lose their silicon facade."))
 
 /datum/viral_trait/robotic_adaptation/OnRemove(datum/affliction/contagion/engineered/A)
 	A.set_virus_modifiers(A.virus_modifiers & ~INFECT_SYNTHETICS)

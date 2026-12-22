@@ -1,6 +1,6 @@
 /// Why the gripper cannot take another action now (it is busy on something, or its pocket ring holds it), or null when it is free.
 /// It never prints: each player use that is refused shows the reason once.
-/obj/item/gripper/proc/in_use_refusal()
+/obj/item/gripper/proc/in_use_refusal() as text
 	if(gripper_in_use)
 		return "You are currently using the gripper on something!"
 	if(op_claimed(src)) // the pocket ring (op "pocket_menu") holds the gripper while it is open
@@ -10,7 +10,7 @@
 /// The item the gripper shows (a mirror of held_item, tracked so the look follows it).
 /obj/item/gripper/var/obj/item/shown_item
 
-/obj/item/gripper/proc/update_ref(obj/item/new_item)
+/obj/item/gripper/proc/update_ref(obj/item/new_item) as null
 	var/had_item = get_wrapped_item()
 	if(new_item)
 		rel_set(src, nameof(held_item), new_item)
@@ -28,12 +28,12 @@
 		our_robot.playsound_local(get_turf(our_robot), 'sound/machines/click2.ogg', 50)
 
 ///Stops the gripper from being used multiple times when we're performing a do_after
-/obj/item/gripper/proc/begin_using(datum/act/notice/A)
+/obj/item/gripper/proc/begin_using(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	gripper_in_use = TRUE
 
 ///Allows use of the gripper (and lets go of the item) after do_after is completed. Lets go if the wrapped item is no longer in our borg's contents (items get moved into the borgs contents when using the gripper)
-/obj/item/gripper/proc/end_using(datum/act/notice/A)
+/obj/item/gripper/proc/end_using(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	gripper_in_use = FALSE
 	var/obj/item/wrapped = get_wrapped_item()
@@ -47,7 +47,7 @@
 
 //This is the code that updates our pockets and decides if they should have icons or not.
 //This should be called every time we use the gripper and our wrapped item is used up.
-/obj/item/gripper/proc/generate_icons()
+/obj/item/gripper/proc/generate_icons() as null
 	if(LAZYLEN(pockets))
 
 
@@ -67,7 +67,7 @@
 
 /// The pocket (when empty) or the pocket's first item that a radial choice built by
 /// generate_icons() names; null when nothing matches any more.
-/obj/item/gripper/proc/pocket_choice_target(choice)
+/obj/item/gripper/proc/pocket_choice_target(choice) as /obj/item
 	for(var/obj/item/storage/internal/gripper/pocket as anything in pockets)
 		if(!LAZYLEN(pocket.contents))
 			if(pocket.name == choice)
@@ -80,29 +80,29 @@
 
 /// The pocket ring's requirement: not mid-use of the gripper and not holding a special-handling item (which answers its own self-use). A second ring on the
 /// same gripper is the engine's: the ring claims the gripper (claims(CLAIM_TARGET)), and in_use_refusal() reads that claim for every other use.
-/obj/item/gripper/proc/pocket_menu_holds(datum/act/op/A)
+/obj/item/gripper/proc/pocket_menu_holds(datum/act/op/A) /*returns: text|path*/
 	return read_once(!special_handling && !gripper_in_use) ? null : pocket_menu_refusal(A)
 
 /// Why the ring is refused: nothing for special handling (silent, as before), else how the gripper is busy.
-/obj/item/gripper/proc/pocket_menu_refusal(datum/act/op/A)
+/obj/item/gripper/proc/pocket_menu_refusal(datum/act/op/A) /*returns: text|path*/
 	if(special_handling)
 		return /datum/msg/req_silent
 	return "You are currently using the gripper on something!"
 
 /// The ring's choices: one icon per pocket, built fresh each time it opens.
-/obj/item/gripper/proc/pocket_choices(datum/act/A)
+/obj/item/gripper/proc/pocket_choices(datum/act/A) as /list /*returns: list(text = /image)*/
 	generate_icons()
-	var/list/options = list()
+	var/list/options /*: list(text = /image) */ = list()
 	for(var/Iname in photo_images)
 		options[Iname] = photo_images[Iname]
 	return options
 
 /// The ring is drawn around the gripper.
-/obj/item/gripper/proc/pocket_anchor(datum/act/A)
+/obj/item/gripper/proc/pocket_anchor(datum/act/A) as /obj/item/gripper
 	return src
 
 /// The ring was closed without a choice (a keep broke or the answer was dropped out of reach count too): the wrapped item is used, as it was before the ring.
-/obj/item/gripper/proc/pocket_menu_closed(datum/act/op/A)
+/obj/item/gripper/proc/pocket_menu_closed(datum/act/op/A) as null
 	if(A.reason != /datum/msg/op/answer_no)
 		return
 	var/mob/user = A.actor
@@ -111,7 +111,7 @@
 		wrapped.attack_self(user)
 
 /// Pocket radial answer: select the pocket. The ring holds the gripper (claims(CLAIM_TARGET)) until it is answered or closed.
-/obj/item/gripper/proc/pocket_chosen(datum/act/op/A)
+/obj/item/gripper/proc/pocket_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(QDELETED(user))
 		return OP_OK
@@ -132,7 +132,7 @@
 	return OP_OK
 
 /// Old attackby.
-/obj/item/gripper/proc/interaction_item(datum/act/op/A, stance)
+/obj/item/gripper/proc/interaction_item(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/busy = in_use_refusal()
@@ -171,7 +171,7 @@
 
 	return OP_DECLINE
 
-/obj/item/gripper/afterattack(atom/target, mob/living/user, proximity, params, stance = I_HURT)
+/obj/item/gripper/afterattack(atom/target, mob/living/user, proximity as num, params as text, stance = I_HURT as text)
 	if(!proximity)
 		return // This will prevent them using guns at range but adminbuse can add them directly to modules, so eh.
 
@@ -195,7 +195,7 @@
 	if(item_left_gripper(wrapped))
 		clear_and_select_item()
 
-/obj/item/gripper/proc/use_item(atom/target, mob/user, obj/item/wrapped, params, stance = I_HURT)
+/obj/item/gripper/proc/use_item(atom/target, mob/user, obj/item/wrapped, params as text, stance = I_HURT as text) as num
 	if(!wrapped)
 		return FALSE
 
@@ -231,7 +231,7 @@
 	update_ref(wrapped)
 	return FALSE
 
-/obj/item/gripper/proc/pick_up_item(atom/target, mob/user)
+/obj/item/gripper/proc/pick_up_item(atom/target, mob/user) as num
 	if(!isitem(target))
 		return FALSE
 
@@ -264,14 +264,14 @@
 	return TRUE
 
 /// Returns the first empty gripper pocket, or null
-/obj/item/gripper/proc/find_empty_pocket()
+/obj/item/gripper/proc/find_empty_pocket() as /obj/item/storage/internal/gripper
 	for(var/obj/item/storage/internal/gripper/P in pockets)
 		if(!LAZYLEN(P.contents))
 			return P
 	return null
 
 /// Returns TRUE if item is no longer in the gripper
-/obj/item/gripper/proc/item_left_gripper(obj/item/I)
+/obj/item/gripper/proc/item_left_gripper(obj/item/I) as num
 	if(QDELETED(I))
 		return TRUE
 
@@ -285,28 +285,28 @@
 
 
 /// Sets current_pocket to a valid pocket (never an item)
-/obj/item/gripper/proc/select_pocket(obj/item/storage/internal/gripper/P)
+/obj/item/gripper/proc/select_pocket(obj/item/storage/internal/gripper/P) as null
 	if(!P)
 		P = pick(pockets)
 
 	rel_set(src, nameof(current_pocket), P)
 
 /// Clears the currently wrapped item and selects the pocket
-/obj/item/gripper/proc/clear_and_select_pocket()
+/obj/item/gripper/proc/clear_and_select_pocket() as null
 	update_ref(null)
 	select_empty_pocket()
 
 /// Clears the currently wrapped item and selects next item
-/obj/item/gripper/proc/clear_and_select_item()
+/obj/item/gripper/proc/clear_and_select_item() as null
 	update_ref(null)
 	select_next_item()
 
 /// Selects the first empty pocket, or a random one
-/obj/item/gripper/proc/select_empty_pocket()
+/obj/item/gripper/proc/select_empty_pocket() as null
 	var/obj/item/storage/internal/gripper/P = find_empty_pocket()
 	select_pocket(P)
 
-/obj/item/gripper/proc/select_next_item()
+/obj/item/gripper/proc/select_next_item() as null
 	for(var/obj/item/storage/internal/gripper/P in reverseList(pockets))
 		if(!LAZYLEN(P.contents))
 			continue
@@ -314,7 +314,7 @@
 		update_ref(next_item)
 		return
 
-/obj/item/gripper/proc/drop_item(mob/user)
+/obj/item/gripper/proc/drop_item(mob/user) as null
 	var/obj/item/wrapped = get_wrapped_item()
 	if(!wrapped)
 		to_chat(user, span_warning("You have nothing to drop!"))
@@ -336,7 +336,7 @@
 	generate_icons()
 
 //FORCES the item onto the ground and resets.
-/obj/item/gripper/proc/drop_item_nm(atom/target)
+/obj/item/gripper/proc/drop_item_nm(atom/target) as null
 	var/obj/item/wrapped = get_wrapped_item()
 	if(!wrapped)
 		return
@@ -350,7 +350,7 @@
 	clear_and_select_pocket()
 	generate_icons()
 
-/obj/item/gripper/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/gripper/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	var/busy = in_use_refusal()
 	if(busy)
 		to_chat(user, span_danger(busy), type = MESSAGE_TYPE_WARNING)
@@ -393,11 +393,11 @@
 
 //HELPER PROCS
 ///Use this to get what the current pocket is. Returns NULL if no
-/obj/item/gripper/proc/get_wrapped_item() //done as a proc so snowflake code can be found later down the line and consolidated.
+/obj/item/gripper/proc/get_wrapped_item() as /obj/item //done as a proc so snowflake code can be found later down the line and consolidated.
 	return held_item
 
 /// Consolidates material stacks by searching our pockets to see if we currently have any stacks. Done in /obj/item/stack/attackby
-/obj/item/gripper/proc/consolidate_stacks(obj/item/stack/stack_to_consolidate)
+/obj/item/gripper/proc/consolidate_stacks(obj/item/stack/stack_to_consolidate) as null
 	if(!stack_to_consolidate || !istype(stack_to_consolidate, /obj/item/stack))
 		return
 

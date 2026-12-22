@@ -188,7 +188,6 @@ external_dependency	code/library/helpers/icons/flatten.dm	/proc/get_flat_icon(ap
 external_dependency	code/library/helpers/icons/flatten.dm	var/list/appearance/gathered = list()
 external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/copying
 external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/comparing
-external_dependency	code/library/helpers/icons/flatten.dm	var/appearance/self
 external_dependency	code/library/helpers/json_savefile.dm	GENERAL_PROTECT_DATUM(/datum/json_savefile)
 external_dependency	code/library/helpers/logging/attack.dm	user.log_message(message, LOG_ATTACK, color="#ff0000")
 external_dependency	code/library/helpers/logging/attack.dm	target.log_message(reverse_message, LOG_VICTIM, color="#ffb300", log_globally=FALSE)
@@ -388,8 +387,6 @@ external_dependency	code/library/items/two_hands.dm	return (!A.actor.get_inactiv
 external_dependency	code/library/items/welder.dm	var/obj/item/weldingtool/welder = held.get_welder()
 external_dependency	code/library/items/welder.dm	return !!welder?.isOn()
 external_dependency	code/library/items/worn.dm	return !(istype(H) && isliving(holder.loc) && !H.stat && H.get_equipped_item(src.args["slot"]) == holder)
-external_dependency	code/library/lifecycle/batch.dm	if(!SSexplosions.is_bulk_resolving())
-external_dependency	code/library/lifecycle/batch.dm	if(!SSexplosions.is_bulk_resolving())
 external_dependency	code/library/lifecycle/batch.dm	power_topology_edited(/datum/destroy_batch)
 external_dependency	code/library/lifecycle/batch.dm	for(var/datum/registry/registry as anything in batch.registry_leaves)
 external_dependency	code/library/lifecycle/batch.dm	registry.remove_many(batch.registry_leaves[registry])
@@ -1070,14 +1067,6 @@ external_dependency	code/library/transformations/transformation_effects.dm	radia
 external_dependency	code/library/transformations/transformation_effects.dm	var/datum/effect/effect/system/grav_pull/pull = new /datum/effect/effect/system/grav_pull
 external_dependency	code/library/transformations/transformation_effects.dm	pull.set_up(row.range, row.pulses, location)
 external_dependency	code/library/transformations/transformation_effects.dm	if(!ismovable(thing) || istype(thing, /obj/effect/overlay))
-external_dependency	code/library/transformations/transformation_effects.dm	for(var/mob/living/simple_mob/slime/S in view(location))
-external_dependency	code/library/transformations/transformation_effects.dm	if(istype(S, /mob/living/simple_mob/slime/xenobio))
-external_dependency	code/library/transformations/transformation_effects.dm	var/mob/living/simple_mob/slime/xenobio/X = S
-external_dependency	code/library/transformations/transformation_effects.dm	S.remove_body_effect(/datum/body_effect/berserk)
-external_dependency	code/library/transformations/transformation_effects.dm	S.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
-external_dependency	code/library/transformations/transformation_effects.dm	if(H.species?.is_slime_bodied)
-external_dependency	code/library/transformations/transformation_effects.dm	H.remove_body_effect(/datum/body_effect/berserk)
-external_dependency	code/library/transformations/transformation_effects.dm	H.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
 external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 external_dependency	code/library/transformations/transformation_effects.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
@@ -1117,8 +1106,6 @@ external_dependency	code/library/transformations/transformation_spawns.dm	if(per
 external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 external_dependency	code/library/transformations/transformation_spawns.dm	log_and_message_admins("[row.audit] has been activated in [get_area(subject)]. Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
-external_dependency	code/library/ui/asset_cache/asset_cache_client.dm	return session?.confirm_asset_arrival(job_id)
-external_dependency	code/library/ui/asset_cache/asset_cache_client.dm	return session?.confirm_asset_arrival(job_id)
 external_dependency	code/library/ui/asset_cache/asset_cache_item.dm	message_admins("ASSET WARNING: [name] is an empty file, this is almost certainly not intended and could indicate a bad boot!")
 external_dependency	code/library/ui/asset_cache/assets/preferences.dm	var/datum/preference/choiced/preference = GLOB.preference_entries_by_key[preference_key]
 external_dependency	code/library/ui/asset_cache/assets/preferences.dm	for(var/preference_value in preference.get_choices())
@@ -1136,19 +1123,9 @@ external_dependency	code/library/ui/asset_cache/assets/spritesheets/robot_icons.
 external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	for(var/obj/item/stack/material/M as anything in subtypesof(/obj/item/stack/material))
 external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	var/datum/material/material = GET_MATERIAL_REF(M::default_type)
 external_dependency	code/library/ui/asset_cache/assets/spritesheets/stacks.dm	var/datum/material/material = GET_MATERIAL_REF(M::default_type)
-external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	if(!client || QDELETED(client) || !client.session)
-external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	client.session.flush_assets(src, PROC_REF(send_assets_slow), client, files, filerate, i + 1)
-external_dependency	code/library/ui/asset_cache/transports/asset_transport.dm	client.session.flush_assets(src, PROC_REF(send_assets_slow), client, files, filerate, i + 1)
 external_dependency	code/library/ui/tgchat/chat_service.dm	var/delivered = href_deliver(target, original)
 external_dependency	code/library/ui/tgui/external.dm	return isobserver(user) && (!ui || ui.status != STATUS_INTERACTIVE)
 external_dependency	code/library/ui/tgui/external.dm	if(ui && isobserver(ui.user))
-external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
-external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
-external_dependency	code/library/ui/tgui/external.dm	ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
-external_dependency	code/library/ui/tgui/external.dm	return session?.tgui_windows?[window_id]
-external_dependency	code/library/ui/tgui/external.dm	if(session)
-external_dependency	code/library/ui/tgui/external.dm	rel_add(session, nameof(session.tgui_windows), null, window_id)
-external_dependency	code/library/ui/tgui/external.dm	var/alist/windows = user.client.session?.tgui_windows || alist()
 external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/modular_computer/host = tgui_host()
 external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/card/id/I = user.GetIdCard()
 external_dependency	code/library/ui/tgui/modules/_base.dm	var/obj/item/card/id/I = user.GetIdCard()
@@ -1231,21 +1208,10 @@ external_dependency	code/library/ui/tgui/states/physical.dm	/mob/living/silicon/
 external_dependency	code/library/ui/tgui/states/physical.dm	/mob/living/silicon/ai/physical_obscured_can_use_topic(src_object)
 external_dependency	code/library/ui/tgui/states/ticket.dm	if(user.client.current_ticket())
 external_dependency	code/library/ui/tgui/states/vorepanel.dm	if(!isnewplayer(user) && user.stat == DEAD)
-external_dependency	code/library/ui/tgui/tgui.dm	var/datum/client_session/session = user.client.session
-external_dependency	code/library/ui/tgui/tgui.dm	session.flush_assets(src, PROC_REF(send_open_payload))
 external_dependency	code/library/ui/tgui/tgui.dm	user.unset_machine()
 external_dependency	code/library/ui/tgui/tgui.dm	return list(
-external_dependency	code/library/ui/tgui/tgui.dm	return list(
-external_dependency	code/library/ui/tgui/tgui.dm	return list(
-external_dependency	code/library/ui/tgui/tgui.dm	return list(
-external_dependency	code/library/ui/tgui/tgui.dm	"layout" = user.read_preference(/datum/preference/choiced/tgui_layout),
-external_dependency	code/library/ui/tgui/tgui.dm	"scale" = user.read_preference(/datum/preference/toggle/ui_scale),
 external_dependency	code/library/ui/tgui/tgui.dm	A.interaction_ran(user)
-external_dependency	code/library/ui/tgui/tgui_window.dm	if(owner?.session)
-external_dependency	code/library/ui/tgui/tgui_window.dm	rel_add(owner.session, nameof(owner.session.tgui_windows), src, id)
-external_dependency	code/library/ui/tgui/tgui_window.dm	if(!dx_winexists(src, client(), control_id, handler, document_id))
 external_dependency	code/library/ui/tgui/tgui_window.dm	payload_json = href_deliver(client(), payload_json)
-external_dependency	code/library/ui/tgui/tgui_window.dm	dx_winget(src, client(), id, "is-visible", PROC_REF(prewarmed_visibility_read))
 external_dependency	code/library/ui/tgui/tgui_window.dm	/datum/tgui_window/vv_edit_var(var_name, var_value)
 external_dependency	code/library/ui/tgui_input/color.dm	src.preset_colors = text_or_null(user.read_preference(/datum/preference/text/preset_colors))
 external_dependency	code/library/ui/tgui_input/color.dm	src.preset_colors = text_or_null(user.read_preference(/datum/preference/text/preset_colors))
@@ -1262,7 +1228,6 @@ external_dependency	code/library/ui/tgui_input/text.dm	data["spellcheck"] = user
 external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
 external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
 external_dependency	code/library/ui/tgui_panel/external.dm	if(prefs?.read_preference(/datum/preference/toggle/browser_dev_tools))
-external_dependency	code/library/ui/tgui_panel/external.dm	var/alist/windows = session?.tgui_windows || alist()
 external_dependency	code/library/ui/tgui_panel/ping_service.dm	client.tgui_panel.window.send_message("ping/soft", list(
 external_dependency	code/library/ui/tgui_panel/telemetry.dm	message_admins("[key_name(client())] sent telemetry outside of the allocated time window.")
 external_dependency	code/library/ui/tgui_panel/telemetry.dm	message_admins("[key_name(client())] sent telemetry more than once.")

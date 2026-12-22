@@ -1803,3 +1803,21 @@ CAPABILITIES(/transformation/stack/steel__orange_sofa_corner)
 			on_floor = 1,
 			group = "sofas")))
 
+
+/transformation/stack/steel__local_pilot_console
+CAPABILITIES(/transformation/stack/steel__local_pilot_console)
+	configure(transformation(takes = list(stack_term(STACK_SELF, 20)), makes = list(item_term(/obj/machinery/computer/shuttle_control/cutter, 1)),
+		chosen = chosen(title = "local pilot console", subject = /datum/material/steel, build_time = 5 SECONDS,
+			one_per_turf = 1, on_floor = 1, recycle = STACK_MATERIAL_SELF, group = "shuttle construction")))
+
+/transformation/stack/steel__galaxy_navigation_console
+CAPABILITIES(/transformation/stack/steel__galaxy_navigation_console)
+	configure(transformation(takes = list(stack_term(STACK_SELF, 20)), makes = list(item_term(/obj/machinery/computer/cutter_navigation, 1)),
+		chosen = chosen(title = "galaxy navigation console", subject = /datum/material/steel, build_time = 5 SECONDS,
+			one_per_turf = 1, on_floor = 1, recycle = STACK_MATERIAL_SELF, group = "shuttle construction")))
+
+/transformation/stack/steel__vector_thruster
+CAPABILITIES(/transformation/stack/steel__vector_thruster)
+	configure(transformation(takes = list(stack_term(STACK_SELF, 12)), makes = list(item_term(/obj/structure/shuttle/engine/propulsion/vector, 1)),
+		chosen = chosen(title = "vector thruster", subject = /datum/material/steel, build_time = 5 SECONDS,
+			one_per_turf = 1, on_floor = 1, recycle = STACK_MATERIAL_SELF, group = "shuttle construction")))

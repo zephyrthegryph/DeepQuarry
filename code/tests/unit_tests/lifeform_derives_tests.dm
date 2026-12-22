@@ -3,13 +3,13 @@
 /obj/item/fixture_starts_probe
 	name = "starts probe"
 	var/lit = FALSE
-	var/lit_quietly = null
+	var/lit_quietly = null //: num|null
 	var/lit_count = 0
 
 CAPABILITIES(/obj/item/fixture_starts_probe)
 	op("light", hand(), label("Light it"), then(PROC_REF(light_up)))
 
-/obj/item/fixture_starts_probe/proc/light_up(datum/act/op/A)
+/obj/item/fixture_starts_probe/proc/light_up(datum/act/op/A) as null
 	lit = TRUE
 	lit_count++
 	lit_quietly = GLOB.starts_as_running
@@ -24,14 +24,14 @@ CAPABILITIES(/obj/item/fixture_starts_probe/lit_start)
 	name = "derives probe"
 	var/pressure = 100
 	var/volume = 10
-	var/summary = null
+	var/summary = null //: num|text|null
 	var/computes = 0
 
 
 CAPABILITIES(/obj/item/fixture_derives_probe)
 	derives(nameof(summary), PROC_REF(describe), from = list(nameof(pressure), nameof(volume)))
 
-/obj/item/fixture_derives_probe/proc/describe()
+/obj/item/fixture_derives_probe/proc/describe() as text
 	computes++
 	return "[pressure * volume]"
 
@@ -75,14 +75,14 @@ CAPABILITIES(/obj/item/fixture_derives_probe)
 /obj/item/fixture_derives_param_probe
 	name = "derives param probe"
 	var/obj/item/fixture_derives_probe/source = null
-	var/source_summary = null
+	var/source_summary = null //: text|null
 
 CAPABILITIES(/obj/item/fixture_derives_param_probe)
 	ref_one(nameof(source), /obj/item/fixture_derives_probe)
 	param(nameof(source), pos = 1)
 	derives(nameof(source_summary), PROC_REF(read_source), from = list(nameof(source)))
 
-/obj/item/fixture_derives_param_probe/proc/read_source()
+/obj/item/fixture_derives_param_probe/proc/read_source() as num|text
 	return source?.summary
 
 /datum/unit_test/lifeform_derives_param

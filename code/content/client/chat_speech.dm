@@ -7,7 +7,7 @@
 /client/var/tmp/chat_speech_open = FALSE as num
 
 /// The chat input row's messages. TRUE when `type` was one of them.
-/client/proc/chat_speech_message(type, payload, href_list)
+/client/proc/chat_speech_message(type as text, payload /*: json */, href_list /*: list(text = text) */) as num
 	switch(type)
 		if("open")
 			reset_movement_keys()
@@ -47,7 +47,7 @@
 
 /// The data the row's language shortcuts parse with. Sent when the row opens: the mob, its languages and its
 /// keys change between messages.
-/client/proc/send_chat_language_rules()
+/client/proc/send_chat_language_rules() as null
 	if(!mob || !tgui_panel?.is_ready())
 		return
 	chat_window()?.send_message("chat/languageRules", list(
@@ -55,7 +55,7 @@
 	))
 
 /// Speaks an entry in its channel.
-/client/proc/chat_speech_entry(payload)
+/client/proc/chat_speech_entry(payload /*: record(channel = text, entry = text, * = json) */) as num
 	if(!payload?["channel"] || !payload["entry"])
 		CRASH("[mob] entered in a null payload to the chat input.")
 	if(length(payload["entry"]) > MAX_MESSAGE_LEN)
@@ -86,15 +86,15 @@
 	return TRUE
 
 /// The lobby's only chat input channel. Callers read it, never change it.
-GLOBAL_LIST_INIT(chat_lobby_channels, list(OOC_CHANNEL))
+GLOBAL_LIST_INIT(chat_lobby_channels, list(OOC_CHANNEL)) //: list(text)
 
 /// The channels this client's mob can speak in right now, in the row's order (/mob/proc/chat_input_channels()); OOC with no mob.
-/client/proc/chat_available_channels()
+/client/proc/chat_available_channels() as /list /*returns: list(text)*/
 	return mob ? mob.chat_input_channels() : GLOB.chat_lobby_channels
 
 /// The channels this mob's player can speak in now: the lobby has OOC only; a body adds Say, Me and LOOC; a living one Whisper and
 /// Subtle; Radio needs a radio it can talk through (chat_radio_sets(), the same headsets its prefixes come from).
-/mob/proc/chat_input_channels()
+/mob/proc/chat_input_channels() as /list /*returns: list(text)*/
 	if(isnewplayer(src))
 		return GLOB.chat_lobby_channels
 	. = list(SAY_CHANNEL)
@@ -109,10 +109,10 @@ GLOBAL_LIST_INIT(chat_lobby_channels, list(OOC_CHANNEL))
 
 /// Tells the chat input row what the speaker can use now: its channels and its radio prefixes. Sent when the chat page is ready, when the
 /// client takes a mob (lobby, spawn, ghost, transfer) and when the row opens.
-/client/proc/chat_send_input_state()
+/client/proc/chat_send_input_state() as null
 	if(!tgui_panel?.is_ready())
 		return
-	var/list/channels = chat_available_channels()
+	var/list/channels /*: list(text) */ = chat_available_channels()
 	chat_window()?.send_message("chat/channels", list("channels" = channels))
 	log_tgui(src, "Chat input channels sent: [jointext(channels, ",")].", context = "chat_float")
 	chat_send_radio_options()

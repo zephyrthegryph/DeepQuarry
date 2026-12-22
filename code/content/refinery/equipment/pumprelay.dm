@@ -14,7 +14,7 @@ CAPABILITIES(/obj/machinery/pump_relay)
 	reagents(200)
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 
-/obj/machinery/pump_relay/on_reagent_change(changetype)
+/obj/machinery/pump_relay/on_reagent_change(changetype /*: num */)
 	. = ..()
 	if(prob(2))
 		visible_message(span_infoplain("\The [src] gurgles as it pumps fluid."))
@@ -39,6 +39,6 @@ CAPABILITIES(/obj/machinery/pump_relay)
 			if(90 to INFINITY)	percent = 10
 		look.overlay(look_overlay_image(icon, "pumprelay_r_[percent]", color = R.tint, dir = dir), when = !isnull(percent))
 
-/obj/machinery/pump_relay/examine(mob/user, infix, suffix)
+/obj/machinery/pump_relay/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u."

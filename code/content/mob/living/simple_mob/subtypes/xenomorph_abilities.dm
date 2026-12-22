@@ -1,16 +1,16 @@
 /// The structures the xeno can shape, each with its radial icon.
-/mob/living/simple_mob/xeno_ch/proc/xeno_build_choices(datum/act/op/A)
+/mob/living/simple_mob/xeno_ch/proc/xeno_build_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	var/list/options = list("Resin Door", "Resin Membrane", "Nest", "Resin Wall", "Weed Node")
 	for(var/option in options)
 		LAZYSET(options, option, image('icons/mob/xeno_screen.dmi', option))
 	return options
 
 /// The time it takes to shape a structure.
-/mob/living/simple_mob/xeno_ch/proc/xeno_build_wait(datum/act/A)
+/mob/living/simple_mob/xeno_ch/proc/xeno_build_wait(datum/act/A) as num
 	return xeno_build_time
 
 /// The end of the "xeno_build" op: the picked structure stands in front of the xeno (on its own tile against a wall).
-/mob/living/simple_mob/xeno_ch/proc/xeno_build_done(datum/act/op/A)
+/mob/living/simple_mob/xeno_ch/proc/xeno_build_done(datum/act/op/A) as null
 	var/choice = A.step_value("choice")
 	if(!choice)
 		return
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/action/innate/xeno_ch)
 	parent_xeno.speen()
 
 
-/mob/living/simple_mob/xeno_ch/proc/grantallactions()
+/mob/living/simple_mob/xeno_ch/proc/grantallactions() as null
 	build_action.Grant(src)
 	neurotox_action.Grant(src)
 	acidspit_action.Grant(src)

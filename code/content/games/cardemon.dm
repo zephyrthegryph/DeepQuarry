@@ -11,7 +11,7 @@ CAPABILITIES(/obj/item/pack/cardemon)
 	owns_many(nameof(cards), starts = PROC_REF(starting_cards))
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/pack/cardemon/proc/starting_cards()
+/obj/item/pack/cardemon/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/P
 	var/i
 	. = list()

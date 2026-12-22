@@ -29,24 +29,24 @@
 	var/defense_mode = FALSE as num
 	var/defense_deflect = 35 as num
 
-/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/set_defense_mode(new_mode)
+/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/set_defense_mode(new_mode as num) as null
 	defense_mode = new_mode
 	tracked_changed(src, nameof(defense_mode))
 	deflect_chance = defense_mode ? defense_deflect : initial(deflect_chance)
 	projectile_accuracy = defense_mode ? -10 : initial(projectile_accuracy)
 	to_chat(src, span_notice("You [defense_mode ? "en" : "dis"]able defense mode."))
 
-/mob/living/simple_mob/mechanical/mecha/combat/durand/SelfMove(turf/n, direct)
+/mob/living/simple_mob/mechanical/mecha/combat/durand/SelfMove(turf/n, direct as num)
 	if(defense_mode)
 		to_chat(src, span_warning("You are in defense mode, you cannot move."))
 		return FALSE
 	return ..()
 
 // So players can toggle it too.
-/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/toggle_defense_mode()
+/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/toggle_defense_mode() as null
 	set_defense_mode(!defense_mode)
 
-/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/toggle_defense_mode_op(datum/act/op/A)
+/mob/living/simple_mob/mechanical/mecha/combat/durand/proc/toggle_defense_mode_op(datum/act/op/A) as null
 	toggle_defense_mode()
 
 // Variant that starts in defense mode, perhaps for PoIs: what set_defense_mode(TRUE) sets.

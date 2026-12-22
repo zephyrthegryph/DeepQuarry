@@ -19,9 +19,9 @@
 	var/download_completion = 0 as num
 	var/download_netspeed = 0 as num
 	var/downloaderror = "" as text
-	var/list/downloads_queue
+	var/list/downloads_queue //: list(text)
 
-	var/server
+	var/server //: /datum|null
 	usage_flags = PROGRAM_ALL
 	category = PROG_UTIL
 
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 	..()
 	abort_file_download()
 
-/datum/computer_file/program/ntnetdownload/proc/begin_file_download(filename)
+/datum/computer_file/program/ntnetdownload/proc/begin_file_download(filename as text) as num
 	if(downloaded_file)
 		return 0
 
@@ -60,7 +60,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 
 	rel_set(src, nameof(downloaded_file), PRG.clone())
 
-/datum/computer_file/program/ntnetdownload/proc/check_file_download(filename)
+/datum/computer_file/program/ntnetdownload/proc/check_file_download(filename as text) as num
 	//returns 1 if file can be downloaded, returns 0 if download prohibited
 	var/datum/computer_file/program/PRG = GLOB.ntnet_global.find_ntnet_file_by_name(filename)
 
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 
 	return 1
 
-/datum/computer_file/program/ntnetdownload/proc/abort_file_download()
+/datum/computer_file/program/ntnetdownload/proc/abort_file_download() as null
 	if(!downloaded_file)
 		return
 	generate_network_log("Aborted download of file [hacked_download ? "**ENCRYPTED**" : downloaded_file.filename].[downloaded_file.filetype].")
@@ -84,7 +84,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 	set_download_completion(0)
 	set_ui_header("downloader_finished.gif")
 
-/datum/computer_file/program/ntnetdownload/proc/complete_file_download()
+/datum/computer_file/program/ntnetdownload/proc/complete_file_download() as null
 	if(!downloaded_file)
 		return
 	generate_network_log("Completed download of file [hacked_download ? "**ENCRYPTED**" : downloaded_file.filename].[downloaded_file.filetype].")
@@ -116,18 +116,18 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 			set_download_netspeed(NTNETSPEED_ETHERNET)
 	set_download_completion(download_completion + download_netspeed)
 
-/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_downloadfile(datum/act/op/A, filename)
+/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_downloadfile(datum/act/op/A, filename as text) as num
 	if(!downloaded_file)
 		begin_file_download(filename)
 	else if(check_file_download(filename) && !LAZYFIND(downloads_queue, filename) && downloaded_file.filename != filename)
 		add_downloads_queue(filename)
 	return TRUE
 
-/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_removequeued(datum/act/op/A, filename)
+/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_removequeued(datum/act/op/A, filename as text) as num
 	remove_downloads_queue(filename)
 	return TRUE
 
-/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_reseterror(datum/act/op/A)
+/datum/computer_file/program/ntnetdownload/proc/ui_act_prg_reseterror(datum/act/op/A) as num
 	if(downloaderror)
 		set_download_completion(0)
 		set_download_netspeed(0)
@@ -166,7 +166,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 
 	data["disk_size"] = PC.hard_drive.max_capacity
 	data["disk_used"] = PC.hard_drive.used_capacity
-	var/list/all_entries = list()
+	var/list/all_entries /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/computer_file/program/P in GLOB.ntnet_global.available_station_software)
 		// Only those programs our user can run will show in the list.
 		// Pass the card inserted in the laptop's slot so slotted IDs are respected.
@@ -181,7 +181,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 			"icon" = P.program_menu_icon
 		)))
 	if(computer_emagged) // If we are running on emagged computer we have access to some "bonus" software
-		var/list/hacked_programs = list()
+		var/list/hacked_programs /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/computer_file/program/P in GLOB.ntnet_global.available_antag_software)
 			if(PC.hard_drive.find_file_by_name(P.filename))
 				continue
@@ -201,7 +201,7 @@ CAPABILITIES(/datum/computer_file/program/ntnetdownload)
 
 	return data
 
-/datum/computer_file/program/ntnetdownload/proc/check_compatibility(datum/computer_file/program/P)
+/datum/computer_file/program/ntnetdownload/proc/check_compatibility(datum/computer_file/program/P) as text
 	var/hardflag = computer().hardware_flag
 
 	if(P && P.is_supported_by_hardware(hardflag,0))

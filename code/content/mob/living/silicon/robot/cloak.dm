@@ -17,18 +17,18 @@ CAPABILITIES(/obj/item/borg/cloak)
 	every(2 SECONDS, then(PROC_REF(cloak_step)), when = all_of(nameof(active), nameof(cloak_strength)))
 
 /// Using the cloak in hand, or its menu entry: ask the strength.
-/obj/item/borg/cloak/proc/cloak_ask_level(datum/act/op/A)
+/obj/item/borg/cloak/proc/cloak_ask_level(datum/act/op/A) as null
 	set_cloaking_level(A.actor)
 
 /// The menu entry: switch the cloak on or off.
-/obj/item/borg/cloak/proc/cloak_toggled(datum/act/op/A)
+/obj/item/borg/cloak/proc/cloak_toggled(datum/act/op/A) as null
 	toggle_cloak(A.actor)
 
 /obj/item/borg/cloak/item_ctrl_click(mob/user)
 	toggle_cloak(user)
 	return
 
-/obj/item/borg/cloak/proc/cloak_step(datum/act/timer/A)
+/obj/item/borg/cloak/proc/cloak_step(datum/act/timer/A) as null
 	if(!isliving(src.loc)) //It's not currently in our active modules.
 		set_active(FALSE)
 		if(isrobot(loc.loc)) //The robot
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 			update_cloak(R) //Update the cloak strength on the robot.
 			return //We ran out of power. RIP.
 
-/obj/item/borg/cloak/proc/update_cloak(mob/living/silicon/robot/robot)
+/obj/item/borg/cloak/proc/update_cloak(mob/living/silicon/robot/robot) as null
 	if(!robot || !isrobot(robot))
 		return
 	if(active && cloak_strength) //We remove any cloaks they might have
@@ -54,17 +54,17 @@ CAPABILITIES(/obj/item/borg/cloak)
 		robot.remove_body_effect(/datum/body_effect/robot_cloak)
 		set_active(FALSE)
 
-/obj/item/borg/cloak/proc/set_cloaking_level(mob/living/silicon/robot/R)
+/obj/item/borg/cloak/proc/set_cloaking_level(mob/living/silicon/robot/R) as null
 	if(!isrobot(R)) //sod off
 		return
 
 	open_request(src, /datum/prompt/number, PROC_REF(cloaking_level_chosen), answerer = R, ask_flags = ASK_CARRIED | ASK_CAPABLE, title = "Cloak Level", question = "How obscured do you want to be? In %", default = cloak_strength*100, max_value = 100, min_value = 0, timeout = 0)
 
-/obj/item/borg/cloak/proc/cloaking_level_chosen(datum/act/request/A)
+/obj/item/borg/cloak/proc/cloaking_level_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/silicon/robot/R = A.request.answerer
-	var/N = A.answer.value
+	var/N = num_or_null(A.answer.value)
 	if(!isnull(N) && N >= 0 && N <= 100)
 		set_cloak_strength(N/100)
 		to_chat(R, span_warning("You will now be [N]% obscured when the cloak is active."))
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 		to_chat(R, span_warning("Invalid cloak level. Must be between 0 and 100."))
 		return
 
-/obj/item/borg/cloak/proc/toggle_cloak(mob/living/silicon/robot/R)
+/obj/item/borg/cloak/proc/toggle_cloak(mob/living/silicon/robot/R) as null
 	if(!isrobot(R)) //sod off
 		return
 
@@ -108,9 +108,9 @@ CAPABILITIES(/obj/item/borg/cloak)
 	///If our cloak is currently up or not
 	var/cloaked = TRUE as num
 	///Body factors while the cloak is up (built once from the module's strength).
-	var/alist/cloaked_factors
+	var/alist/cloaked_factors //: alist(num = num)
 
-/datum/body_effect/robot_cloak/can_apply(mob/living/L, suppress_output = FALSE)
+/datum/body_effect/robot_cloak/can_apply(mob/living/L, suppress_output = FALSE as num)
 	return isrobot(L) && L.stat != DEAD
 
 /datum/body_effect/robot_cloak/on_start(mob/living/L)
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 	observe(L, /datum/notice/living_injured, src, then(PROC_REF(damage_inflicted)))
 	observe(L, /datum/notice/robot_item_attack, src, then(PROC_REF(attacked_in_cloak)))
 
-/datum/body_effect/robot_cloak/on_end(mob/living/L, expired)
+/datum/body_effect/robot_cloak/on_end(mob/living/L, expired as num)
 	L.clear_alpha_source(SRC_ALPHA_ROBOT_CLOAK)
 	unobserve(L, /datum/notice/living_injured, src)
 	unobserve(L, /datum/notice/robot_item_attack, src)
@@ -145,11 +145,10 @@ CAPABILITIES(/obj/item/borg/cloak)
 	if(state.cloaked && !state.times_hit) //The !times_hit is here so it doesn't interfere with the animation.
 		L.set_alpha_source(SRC_ALPHA_ROBOT_CLOAK, state.visibility/255, animate_time = 1 SECOND)
 
-/datum/body_effect/robot_cloak/proc/damage_inflicted(datum/act/notice/A)
+/datum/body_effect/robot_cloak/proc/damage_inflicted(datum/notice/living_injured/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/source = A.source // a legacy publish: the injured mob is the notice's source
-	var/datum/notice/living_injured/event = A
-	var/damage = event.applied
+	var/damage = A.applied
 	var/datum/robot_cloak_state/state = source.body_effect_state(type)
 	if(!state || damage < 5) //weak, don't do anything.
 		return
@@ -162,7 +161,7 @@ CAPABILITIES(/obj/item/borg/cloak)
 		drop_cloak(source, state)
 		robot_cloak_remove_wibble(source, TRUE)
 
-/datum/body_effect/robot_cloak/proc/flick_cloak(mob/living/L, alpha_to_show)
+/datum/body_effect/robot_cloak/proc/flick_cloak(mob/living/L, alpha_to_show as num) as null
 	animate(L, alpha = alpha_to_show, time = 0.1 SECONDS, loop = 0.5 SECONDS)
 	// Settle back to the mob's full combined alpha (this cloak's own
 	// contribution plus any other concurrently active alpha source), not a
@@ -171,26 +170,26 @@ CAPABILITIES(/obj/item/borg/cloak)
 	apply_wibbly_filters(L, 0.5 SECONDS)
 	after(L, 0.5 SECONDS, GLOBAL_PROC_REF(robot_cloak_remove_wibble), with = list(L, FALSE))
 
-/datum/body_effect/robot_cloak/proc/attacked_in_cloak(datum/act/notice/N)
+/datum/body_effect/robot_cloak/proc/attacked_in_cloak(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/source = N.target
 	if(!source.get_filter("wibbly-[1]")) //We're not wibbled at the moment.
 		var/alpha_to_show = CLAMP((source.alpha+(rand(50,200))), source.alpha, 255) //Become more visible by a significant margin, randomly.
 		flick_cloak(source, alpha_to_show)
 
-/proc/robot_cloak_remove_wibble(mob/living/L, instant)
+/proc/robot_cloak_remove_wibble(mob/living/L, instant as num) as null
 	if(L?.get_filter("wibbly-[1]")) //We just check for the first wibble. If it has one it has them all.
 		if(instant)
 			remove_wibbly_filters(L)
 		else
 			remove_wibbly_filters(L, 0.1 SECOND)
 
-/datum/body_effect/robot_cloak/proc/drop_cloak(mob/living/L, datum/robot_cloak_state/state)
+/datum/body_effect/robot_cloak/proc/drop_cloak(mob/living/L, datum/robot_cloak_state/state) as null
 	L.clear_alpha_source(SRC_ALPHA_ROBOT_CLOAK)
 	state.cloaked = FALSE
 	L.set_body_effect_factors(type, null)
 
-/datum/body_effect/robot_cloak/proc/reset_cloak(mob/living/L, datum/robot_cloak_state/state)
+/datum/body_effect/robot_cloak/proc/reset_cloak(mob/living/L, datum/robot_cloak_state/state) as null
 	state.times_hit = 0
 	state.cloaked = TRUE
 	L.set_body_effect_factors(type, state.cloaked_factors)

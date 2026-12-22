@@ -76,20 +76,20 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mining_drone)
 
 /mob/living/simple_mob/mechanical/mining_drone
 
-/mob/living/simple_mob/mechanical/mining_drone/on_death(gibbed)
+/mob/living/simple_mob/mechanical/mining_drone/on_death(gibbed as num)
 	var/obj/item/ore_bag/dropped = rel_take(src, nameof(my_storage))
 	dropped?.forceMove(get_turf(src))
 	..()
 
-/mob/living/simple_mob/mechanical/mining_drone/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/mechanical/mining_drone/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /mob/living/simple_mob/mechanical/mining_drone/IIsAlly(mob/living/L)
 	. = ..()
 
-	var/mob/living/carbon/human/H = L
-	if(!istype(H))
+	if(!istype(L, /mob/living/carbon/human))
 		return .
+	var/mob/living/carbon/human/H = L
 
 	if(!.)
 		if(ai_brain.check_attacker(H)) //it doesn't care how nicely you're geared if you've attacked it
@@ -125,14 +125,14 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mining_drone)
 // poked legacy ai_brain.check_attacker / add_attacker. The modern brain handles
 // retaliation automatically via notify_mob_damage; these wrappers are noops now.
 
-/mob/living/simple_mob/mechanical/mining_drone/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/mechanical/mining_drone/hit_with_weapon(obj/item/I, mob/living/user, effective_force as num, hit_zone as text)
 	return ..()
 
 /mob/living/simple_mob/mechanical/mining_drone/life_special(datum/seq_frame/life/F)
 	if(src.my_storage && ((src.ai_brain ? (src.ai_brain.primary_threat ? STANCE_FIGHT : STANCE_IDLE) : STANCE_IDLE) in list(STANCE_APPROACH, STANCE_IDLE, STANCE_FOLLOW)) && !is_working() && isturf(src.loc) && (COOLDOWN_FINISHED(src, search_cooldown_until)) && (contents_count(src.my_storage) < src.my_storage.max_storage_space))
 		COOLDOWN_START(src, search_cooldown_until, src.search_cooldown)
 
-		for(var/turf/T in view(world.view,src))
+		for(var/turf/T in exterior_seen(world.view,src))
 			if(contents_count(src.my_storage) >= src.my_storage.max_storage_space)
 				break
 
@@ -143,7 +143,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mining_drone)
 		if(contents_count(src.my_storage) >= src.my_storage.max_storage_space)
 			act_message(src, null, null, MSG_OTHERS(span_infoplain(span_bold("%U%") + " emits a shrill beep, indicating its storage is full.")))
 
-		var/obj/structure/ore_box/OB = locate_in_list(view(2, src), /obj/structure/ore_box)
+		var/obj/structure/ore_box/OB = locate_in_list(exterior_seen(2, src), /obj/structure/ore_box)
 
 		if(istype(OB) && src.my_storage && contents_count(src.my_storage))
 			src.Beam(OB, icon_state = "rped_upgrade", time = 1 SECONDS)

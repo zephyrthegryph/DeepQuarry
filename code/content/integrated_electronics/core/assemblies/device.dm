@@ -11,7 +11,7 @@ CAPABILITIES(/obj/item/electronic_assembly/device)
 	setup(PROC_REF(make_builtin_device_pins))
 	ref_one(nameof(holder), /obj/item/assembly/electronic_assembly)
 
-/obj/item/electronic_assembly/device/proc/make_builtin_device_pins()
+/obj/item/electronic_assembly/device/proc/make_builtin_device_pins() as null
 	var/obj/item/integrated_circuit/built_in/device_input/input = new(src)
 	var/obj/item/integrated_circuit/built_in/device_output/output = new(src)
 	rel_set(input, nameof(input.assembly), src)

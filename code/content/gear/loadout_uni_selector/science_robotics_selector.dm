@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/science_robotics_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/roboticist/skirt,
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_robo),
 		"TG&C jumpskirt"=VARIANT(/obj/item/clothing/under/rank/neo_robo_skirt)

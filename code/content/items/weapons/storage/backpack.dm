@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/storage/backpack)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_BACKPACK, pickup = SFX_ITEMS_PICKUP_BACKPACK))
 	configure(storage(max_size = ITEMSIZE_LARGE))
 
-/obj/item/storage/backpack/equipped(mob/user, slot)
+/obj/item/storage/backpack/equipped(mob/user, slot as text)
 	if(slot == SLOT_ID_BACK && use_sound)
 		var/muffled = FALSE
 		if(isbelly(user.loc))
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/storage/backpack)
 	icon_state = "holdingduffle"
 
 /// Rolled before init (rolls()): half the bags lie tilted.
-/obj/item/storage/backpack/holding/duffle/proc/roll_tilted_look(datum/roller/R)
+/obj/item/storage/backpack/holding/duffle/proc/roll_tilted_look(datum/roller/R) as text
 	return tilted ? "[icon_state]_tilted" : icon_state
 
 CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/storage/backpack/holding/duffle)
 	rolls(nameof(tilted), chance(50))
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
-/obj/item/storage/backpack/holding/duffle/proc/duffle_tilt_effect(datum/act/op/A)
+/obj/item/storage/backpack/holding/duffle/proc/duffle_tilt_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return OP_REFUSED
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/storage/backpack/holding)
 	op("conflict", item(/obj/item/storage/backpack/holding), label("Put in"), then(PROC_REF(bluespace_conflict)))
 
 /// Two bags of holding destroy the one put in.
-/obj/item/storage/backpack/holding/proc/bluespace_conflict(datum/act/op/A)
+/obj/item/storage/backpack/holding/proc/bluespace_conflict(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("The Bluespace interfaces of the two devices conflict and malfunction."))
 	consume(A.held, A.actor)
 	return OP_OK
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/item/storage/backpack/holding)
 	grid_w = 9
 
 /// Rolled before init (rolls()): half the bags lie tilted.
-/obj/item/storage/backpack/dufflebag/proc/roll_tilted_look(datum/roller/R)
+/obj/item/storage/backpack/dufflebag/proc/roll_tilted_look(datum/roller/R) as text
 	return tilted ? "[icon_state]_tilted" : icon_state
 
 MSG_DEF_SELF(backpack/cant_tilt, "It can't be adjusted like that.")
@@ -177,10 +177,10 @@ CAPABILITIES(/obj/item/storage/backpack/dufflebag)
 	rolls(nameof(icon_state), PROC_REF(roll_tilted_look), from = list(nameof(tilted)))
 
 /// Only some duffelbags tilt.
-/obj/item/storage/backpack/dufflebag/proc/can_adjust_tilt(datum/act/op/A)
+/obj/item/storage/backpack/dufflebag/proc/can_adjust_tilt(datum/act/op/A) /*returns: path*/
 	return (can_tilt) ? null : MSG(backpack/cant_tilt)
 
-/obj/item/storage/backpack/dufflebag/proc/dufflebag_tilt_effect(datum/act/op/A)
+/obj/item/storage/backpack/dufflebag/proc/dufflebag_tilt_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return OP_REFUSED
@@ -511,18 +511,18 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 		needs(carried(), req_not_worn(SLOT_ID_BACK, because = MSG(parachute/worn))), wait(2.5 SECONDS),
 		then(PROC_REF(unpack_it)), says(MSG(parachute/unpacked), blind = span_infoplain("You hear the shuffling of cloth.")))
 
-/obj/item/storage/backpack/parachute/proc/is_packed(datum/act/op/A)
+/obj/item/storage/backpack/parachute/proc/is_packed(datum/act/op/A) as num
 	return packed
 
-/obj/item/storage/backpack/parachute/proc/is_unpacked(datum/act/op/A)
+/obj/item/storage/backpack/parachute/proc/is_unpacked(datum/act/op/A) as num
 	return !packed
 
-/obj/item/storage/backpack/parachute/proc/pack_it(datum/act/op/A)
+/obj/item/storage/backpack/parachute/proc/pack_it(datum/act/op/A) as num
 	set_packed(TRUE)
 	assign_parachute(src, TRUE)
 	return OP_OK
 
-/obj/item/storage/backpack/parachute/proc/unpack_it(datum/act/op/A)
+/obj/item/storage/backpack/parachute/proc/unpack_it(datum/act/op/A) as num
 	set_packed(FALSE)
 	assign_parachute(src, FALSE)
 	return OP_OK
@@ -542,11 +542,11 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 	item_state = "saddlebag"
 	icon_state = "saddlebag"
 	grid_w = 9
-	var/taurtype = /datum/sprite_accessory/tail/taur/horse //Acceptable taur type to be wearing this
+	var/taurtype = /datum/sprite_accessory/tail/taur/horse /* Acceptable taur type to be wearing this */ //: path|null
 	var/no_message = "You aren't the appropriate taur type to wear this!" as text
 
 
-/obj/item/storage/backpack/saddlebag/proc/taur_fit(datum/act/op/query)
+/obj/item/storage/backpack/saddlebag/proc/taur_fit(datum/act/op/query) as text
 	var/mob/living/carbon/human/H = query.wearer
 	return (istype(H) && istype(H.tail_style, taurtype)) ? null : lowertext(no_message)
 
@@ -564,7 +564,7 @@ CAPABILITIES(/obj/item/storage/backpack/parachute)
 
 
 /// Any taur half; the bags take the look of the wearer's.
-/obj/item/storage/backpack/saddlebag_common/proc/taur_fit(datum/act/op/query)
+/obj/item/storage/backpack/saddlebag_common/proc/taur_fit(datum/act/op/query) as text
 	var/mob/living/carbon/human/H = query.wearer
 	var/datum/sprite_accessory/tail/taur/TT = istype(H) ? H.tail_style : null
 	if(!istype(TT))
@@ -722,7 +722,7 @@ CAPABILITIES(/obj/item/storage/backpack/saddlebag_common)
 	extend(/datum/act/equip, needs(req(PROC_REF(taur_fit))))
 
 
-/obj/item/storage/backpack/saddlebag_common/proc/apply_equipped_taur(datum/act/notice/A)
+/obj/item/storage/backpack/saddlebag_common/proc/apply_equipped_taur(datum/notice/item_equipped/A) as null
 	var/datum/notice/item_equipped/event = A
 	var/mob/living/carbon/human/H = event.equipper
 	var/datum/sprite_accessory/tail/taur/TT = istype(H) ? H.tail_style : null

@@ -9,7 +9,7 @@
 	var/used_capacity = 0 as num
 	/// List of stored files on this drive. DO NOT MODIFY DIRECTLY!
 	/// Our files (owned). store_file() adopts or moves a file in; remove_file() detaches one.
-	var/list/stored_files
+	var/list/stored_files //: list(/datum/computer_file)
 	/// Whether drive is protected against changes
 	var/read_only = FALSE as num
 
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	to_chat(user, "Read-only mode: [(read_only ? "ON" : "OFF")]")
 
 // Use this proc to add file to the drive. Returns 1 on success and 0 on failure. Contains necessary sanity checks.
-/obj/item/computer_hardware/hard_drive/proc/store_file(datum/computer_file/F)
+/obj/item/computer_hardware/hard_drive/proc/store_file(datum/computer_file/F) as num
 	if(!F || !istype(F))
 		return 0
 
@@ -98,14 +98,14 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	return 1
 
 // Use this proc to add file to the drive. Returns 1 on success and 0 on failure. Contains necessary sanity checks.
-/obj/item/computer_hardware/hard_drive/proc/install_default_programs()
+/obj/item/computer_hardware/hard_drive/proc/install_default_programs() as null
 	store_file(new/datum/computer_file/program/computerconfig(src)) 		// Computer configuration utility, allows hardware control and displays more info than status bar
 	store_file(new/datum/computer_file/program/ntnetdownload(src))			// NTNet Downloader Utility, allows users to download more software from NTNet repository
 	store_file(new/datum/computer_file/program/filemanager(src))			// File manager, allows text editor functions and basic file manipulation.
 
 // Use this proc to remove file from the drive. Returns 1 on success and 0 on failure. Contains necessary sanity checks.
 // The file comes out unowned: the caller stores it again (store_file) or deletes it.
-/obj/item/computer_hardware/hard_drive/proc/remove_file(datum/computer_file/F)
+/obj/item/computer_hardware/hard_drive/proc/remove_file(datum/computer_file/F) as num
 	if(!F || !istype(F))
 		return 0
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 		return 0
 
 // Loops through all stored files and recalculates used_capacity of this drive
-/obj/item/computer_hardware/hard_drive/proc/recalculate_size()
+/obj/item/computer_hardware/hard_drive/proc/recalculate_size() as null
 	var/total_size = 0
 	for(var/datum/computer_file/F in stored_files)
 		total_size += F.size
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	used_capacity = total_size
 
 // Checks whether file can be stored on the hard drive.
-/obj/item/computer_hardware/hard_drive/proc/can_store_file(size = 1)
+/obj/item/computer_hardware/hard_drive/proc/can_store_file(size = 1 as num) as num
 	// In the unlikely event someone manages to create that many files.
 	// BYOND is acting weird with numbers above 999 in loops (infinite loop prevention)
 	if(length(stored_files) >= 999)
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 		return 1
 
 // Checks whether we can store the file. We can only store unique files, so this checks whether we wouldn't get a duplicity by adding a file.
-/obj/item/computer_hardware/hard_drive/proc/try_store_file(datum/computer_file/F)
+/obj/item/computer_hardware/hard_drive/proc/try_store_file(datum/computer_file/F) as num
 	if(!F || !istype(F))
 		return 0
 	var/name = F.filename + "." + F.filetype
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	return can_store_file(F.size)
 
 // Tries to find the file by filename. Returns null on failure
-/obj/item/computer_hardware/hard_drive/proc/find_file_by_name(filename)
+/obj/item/computer_hardware/hard_drive/proc/find_file_by_name(filename as text) as /datum/computer_file
 	if(!check_functionality())
 		return null
 
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 	return null
 
 // Tries to find the file by unique ID. Returns null on failure
-/obj/item/computer_hardware/hard_drive/proc/find_file_by_uid(uid)
+/obj/item/computer_hardware/hard_drive/proc/find_file_by_uid(uid as num) as /datum/computer_file
 	if(!check_functionality())
 		return null
 
@@ -182,5 +182,5 @@ CAPABILITIES(/obj/item/computer_hardware/hard_drive)
 		if(F.uid == uid)
 			return F
 
-/obj/item/computer_hardware/hard_drive/proc/install_programs()
+/obj/item/computer_hardware/hard_drive/proc/install_programs() as null
 	install_default_programs()

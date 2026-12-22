@@ -12,11 +12,11 @@
  */
 
 /// The owner's bellies changed what they show of its body: recompute the tracked fullness.
-/mob/proc/belly_changed(datum/act/A)
+/mob/proc/belly_changed(datum/act/A) as null
 	update_fullness()
 
 /// vore_fullness_ex is a list whose content a change compares (a fresh equal list is no change).
-/mob/proc/set_vore_fullness_ex(list/value)
+/mob/proc/set_vore_fullness_ex(list/value) as num
 	if(fullness_buckets_match(vore_fullness_ex, value))
 		return FALSE
 	vore_fullness_ex = value
@@ -25,7 +25,7 @@
 SETTER(/mob, vore_fullness_ex)
 
 
-/mob/proc/update_fullness()
+/mob/proc/update_fullness() as /list /*returns: list(text = num)*/
 	if(STATE_GET(src, mob_misc, updating_fullness))
 		return
 	STATE_SET(src, mob_misc, updating_fullness, TRUE)
@@ -54,19 +54,19 @@ SETTER(/mob, vore_fullness_ex)
 	STATE_SET(src, mob_misc, updating_fullness, FALSE)
 	return new_fullness
 
-/mob/living/proc/vs_animate(belly_to_animate)
+/mob/living/proc/vs_animate(belly_to_animate as text) as null
 	return
 
 /// The overlay states of the belly classes that show fullness in `state`: "[state]_[belly_class]-[fullness]" for each class above 0
 /// (the sprite sheets' convention for simple mobs).
-/mob/living/proc/vore_fullness_states(state)
+/mob/living/proc/vore_fullness_states(state as text) as /list /*returns: list(text)*/
 	. = list()
 	for(var/belly_class in vore_fullness_ex)
 		var/vs_fullness = vore_fullness_ex[belly_class]
 		if(vs_fullness > 0)
 			. += "[state]_[belly_class]-[vs_fullness]"
 
-/mob/proc/fullness_buckets_match(list/old_ex, list/new_ex)
+/mob/proc/fullness_buckets_match(list/old_ex /*: list(text = num) */, list/new_ex) as num
 	if(length(old_ex) != length(new_ex))
 		return FALSE
 	for(var/belly_class in new_ex)

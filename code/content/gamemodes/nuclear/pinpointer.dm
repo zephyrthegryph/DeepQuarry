@@ -22,12 +22,12 @@ CAPABILITIES(/obj/item/pinpointer)
 	every(2 SECONDS, then(PROC_REF(pinpointer_step)), when = nameof(active))
 	op("toggle", in_hand(), label("Toggle"), then(PROC_REF(pinpointer_toggle_op)))
 
-/obj/item/pinpointer/proc/pinpointer_toggle_op(datum/act/op/A)
+/obj/item/pinpointer/proc/pinpointer_toggle_op(datum/act/op/A) as num
 	pinpointer_toggle(A.actor)
 	return OP_OK
 
 /// The toggle itself; the nuke op and shuttle pinpointers override it and run this body first.
-/obj/item/pinpointer/proc/pinpointer_toggle(mob/user)
+/obj/item/pinpointer/proc/pinpointer_toggle(mob/user) as null
 	if(nuclear || shuttle)
 		return
 	if(!active)
@@ -38,16 +38,16 @@ CAPABILITIES(/obj/item/pinpointer)
 		set_icon_state("pinoff")
 		to_chat(user, span_notice("You deactivate the pinpointer"))
 
-/obj/item/pinpointer/proc/pinpointer_step(datum/act/timer/A)
+/obj/item/pinpointer/proc/pinpointer_step(datum/act/timer/A) as null
 	if(!the_disk())
 		rel_set(src, nameof(the_disk), live_nuclear_disk())
 		if(!the_disk())
 			set_icon_state("pinonnull")
 			return
 
-	set_dir(get_dir(src,the_disk()))
+	set_dir(exterior_get_dir(src,the_disk()))
 
-	switch(get_dist(src,the_disk()))
+	switch(exterior_dist(src,the_disk()))
 		if(0)
 			set_icon_state("pinondirect")
 		if(1 to 8)
@@ -80,14 +80,14 @@ CAPABILITIES(/obj/item/pinpointer)
 	if(mode == 2)
 		workobj()
 
-/obj/item/pinpointer/advpinpointer/proc/worklocation()
+/obj/item/pinpointer/advpinpointer/proc/worklocation() as null
 	if(!get_location())
 		set_icon_state("pinonnull")
 		return
 
-	set_dir(get_dir(src,get_location()))
+	set_dir(exterior_get_dir(src,get_location()))
 
-	switch(get_dist(src,get_location()))
+	switch(exterior_dist(src,get_location()))
 		if(0)
 			set_icon_state("pinondirect")
 		if(1 to 8)
@@ -97,14 +97,14 @@ CAPABILITIES(/obj/item/pinpointer)
 		if(16 to INFINITY)
 			set_icon_state("pinonfar")
 
-/obj/item/pinpointer/advpinpointer/proc/workobj()
+/obj/item/pinpointer/advpinpointer/proc/workobj() as null
 	if(!target_ref())
 		set_icon_state("pinonnull")
 		return
 
-	set_dir(get_dir(src,target_ref()))
+	set_dir(exterior_get_dir(src,target_ref()))
 
-	switch(get_dist(src,target_ref()))
+	switch(exterior_dist(src,target_ref()))
 		if(0)
 			set_icon_state("pinondirect")
 		if(1 to 8)
@@ -115,33 +115,33 @@ CAPABILITIES(/obj/item/pinpointer)
 			set_icon_state("pinonfar")
 
 /// The mode question and, by its answer, the coordinates, the signature kind and what to search for.
-/obj/item/pinpointer/advpinpointer/proc/mode_is_location(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/mode_is_location(datum/act/op/A) as num
 	return A.step_value("mode") == "Location"
 
-/obj/item/pinpointer/advpinpointer/proc/mode_is_signature(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/mode_is_signature(datum/act/op/A) as num
 	return A.step_value("mode") == "Other Signature"
 
-/obj/item/pinpointer/advpinpointer/proc/signature_is_item(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/signature_is_item(datum/act/op/A) as num
 	return mode_is_signature(A) && A.step_value("signature") == "Item"
 
-/obj/item/pinpointer/advpinpointer/proc/signature_is_dna(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/signature_is_dna(datum/act/op/A) as num
 	return mode_is_signature(A) && A.step_value("signature") == "DNA"
 
-/obj/item/pinpointer/advpinpointer/proc/signature_items(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/signature_items(datum/act/op/A) as /list /*returns: list(text = path)*/
 	var/static/datum/objective/steal/itemlist
 	if(!itemlist)
 		itemlist = new
 	return itemlist.possible_items?.Copy()
 
 /// The moment the mode question opens (before it is answered, as the old verb did): the pinpointer goes off and forgets what it pointed at.
-/obj/item/pinpointer/advpinpointer/proc/mode_question_opening(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/mode_question_opening(datum/act/op/A) as null
 	log_game("pinpointer: [src] mode question opened for [key_name(A.actor)], the pinpointer is switched off")
 	set_active(FALSE)
 	set_icon_state("pinoff")
 	rel_clear(src, nameof(target))
 	rel_clear(src, nameof(location))
 
-/obj/item/pinpointer/advpinpointer/proc/advpinpointer_toggle_mode_effect(datum/act/op/A)
+/obj/item/pinpointer/advpinpointer/proc/advpinpointer_toggle_mode_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	switch(A.step_value("mode"))
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 		if(1)
 			worklocation()
 
-/obj/item/pinpointer/nukeop/proc/workdisk()
+/obj/item/pinpointer/nukeop/proc/workdisk() as null
 	if(GLOB.bomb_set)	//If the bomb is set, lead to the shuttle
 		mode = 1	//Ensures worklocation() continues to work
 		play_sfx(src, SFX_MACHINES_TWOBEEP)	//Plays a beep
@@ -232,9 +232,9 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 			set_icon_state("pinonnull")
 			return
 
-	set_dir(get_dir(src, the_disk()))
+	set_dir(exterior_get_dir(src, the_disk()))
 
-	switch(get_dist(src, the_disk()))
+	switch(exterior_dist(src, the_disk()))
 		if(0)
 			set_icon_state("pinondirect")
 		if(1 to 8)
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 		if(16 to INFINITY)
 			set_icon_state("pinonfar")
 
-/obj/item/pinpointer/nukeop/proc/worklocation()
+/obj/item/pinpointer/nukeop/proc/worklocation() as null
 	if(!GLOB.bomb_set)
 		mode = 0
 		play_sfx(src, SFX_MACHINES_TWOBEEP)
@@ -261,9 +261,9 @@ CAPABILITIES(/obj/item/pinpointer/nukeop)
 		set_icon_state("pinonnull")
 
 	else
-		set_dir(get_dir(src, home()))
+		set_dir(exterior_get_dir(src, home()))
 
-		switch(get_dist(src, home()))
+		switch(exterior_dist(src, home()))
 			if(0)
 				set_icon_state("pinondirect")
 			if(1 to 8)
@@ -308,9 +308,9 @@ CAPABILITIES(/obj/item/pinpointer/shuttle)
 		set_icon_state("pinonnull")
 
 	else
-		set_dir(get_dir(src, our_shuttle()))
+		set_dir(exterior_get_dir(src, our_shuttle()))
 
-		switch(get_dist(src, our_shuttle()))
+		switch(exterior_dist(src, our_shuttle()))
 			if(0)
 				set_icon_state("pinondirect")
 			if(1 to 8)
@@ -397,7 +397,7 @@ CAPABILITIES(/obj/item/pinpointer/advpinpointer)
 	return can_see(user, device, 1) ? null : "can't see it"
 
 /// The nuclear disk to point at: one that is not being deleted (a disk mid-teardown refuses new links).
-/proc/live_nuclear_disk()
+/proc/live_nuclear_disk() as /obj/item/disk/nuclear
 	for(var/obj/item/disk/nuclear/D in REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
 		if(!QDELETED(D))
 			return D

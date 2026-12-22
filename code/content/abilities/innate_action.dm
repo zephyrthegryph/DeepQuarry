@@ -5,7 +5,7 @@
 	/// Whether we're active or not, if we're a innate - toggle action.
 	var/active = 0 as num
 
-/datum/action/innate/Trigger(trigger_flags)
+/datum/action/innate/Trigger(trigger_flags /*: num */)
 	if(!..())
 		return 0
 	if(!active)
@@ -19,8 +19,8 @@
 /datum/action/innate/ability_toggled()
 	return active ? TRUE : null
 
-/datum/action/innate/proc/Activate()
+/datum/action/innate/proc/Activate() as null
 	return
 
-/datum/action/innate/proc/Deactivate()
+/datum/action/innate/proc/Deactivate() as null
 	return

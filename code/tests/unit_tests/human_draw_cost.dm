@@ -3,7 +3,7 @@
 // layers: no /icon operation. A second body that looks like the first builds nothing, and a change to one part builds only that part.
 
 /// Draws a freshly made, fully dressed human of `species` and returns list(builds, icon ops, ms, the human) the draw cost.
-/datum/unit_test/proc/hdc_draw_dressed(species = SPECIES_HUMAN)
+/datum/unit_test/proc/hdc_draw_dressed(species = SPECIES_HUMAN as text) as /list
 	var/builds = GLOB.human_look_builds
 	var/ops = GLOB.human_look_icon_ops
 	var/ms = GLOB.human_look_build_ms

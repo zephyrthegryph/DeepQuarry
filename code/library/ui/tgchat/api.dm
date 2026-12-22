@@ -5,7 +5,7 @@
 //   SSchat.handle_resend(client, sequence)        a client asks for a payload again
 //   SSchat.replay(client, after)                  the client's kept messages newer than sequence `after`, again, in order (a chat window that moved)
 
-/datum/system/chat/proc/queue(queue_target, list/message_data)
+/datum/system/chat/proc/queue(queue_target, list/message_data /*: list(text = text) */) as null
 	var/list/targets = islist(queue_target) ? queue_target : list(queue_target)
 	for(var/target in targets)
 		var/client/client = CLIENT_FROM_VAR(target)
@@ -14,7 +14,7 @@
 		LAZYADDASSOCLIST(client_to_payloads, client.ckey, generate_payload(client, message_data))
 	wake_work_item(PROC_REF(send_queued))
 
-/datum/system/chat/proc/send_immediate(send_target, list/message_data)
+/datum/system/chat/proc/send_immediate(send_target, list/message_data) as null
 	var/list/targets = islist(send_target) ? send_target : list(send_target)
 	for(var/target in targets)
 		var/client/client = CLIENT_FROM_VAR(target)
@@ -22,7 +22,7 @@
 			continue
 		send_payload_to_client(client, generate_payload(client, message_data))
 
-/datum/system/chat/proc/handle_resend(client/client, sequence)
+/datum/system/chat/proc/handle_resend(client/client, sequence) as null
 	sequence = text2num("[sequence]")
 	var/datum/chat_history/history = client?.chat_history
 	if(!history?.take_resend(sequence))
@@ -30,18 +30,18 @@
 	client.chat_window()?.send_message("chat/message", history.find(sequence))
 
 /// The client's kept messages newer than sequence `after` (-1: all of them), sent again in order; the page shows each sequence once.
-/datum/system/chat/proc/replay(client/client, after = -1 as num)
+/datum/system/chat/proc/replay(client/client, after = -1 as num) as num
 	var/datum/chat_history/history = client?.chat_history
 	var/datum/tgui_window/window = client?.chat_window()
 	if(!history || !window)
 		return 0
-	var/list/texts = history.since(after)
+	var/list/texts /*: list(null|text) */ = history.since(after)
 	for(var/text in texts)
 		window.send_message("chat/message", text)
 	return length(texts)
 
 /// Forgets a ckey's sequence numbering (a bench or a test that made messages for a stand-in).
-/datum/system/chat/proc/forget(ckey)
+/datum/system/chat/proc/forget(ckey as text) as null
 	client_to_sequence_number -= ckey
 	/*
 	SSblackbox.record_feedback(

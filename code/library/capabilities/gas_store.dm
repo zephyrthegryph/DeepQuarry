@@ -14,21 +14,21 @@
 	/// The engine runs on_holder_init() for a type declared in a CAPABILITIES block; a CAPABILITY() line reaches legacy_holder_init() itself.
 	holder_hooks = HOLDER_HOOK_INIT
 	/// The holder var that owns the mixture.
-	var/var_name
+	var/var_name as text|null
 	/// Litres, or the name of a holder var.
 	var/volume = CELL_VOLUME //: num|text
 	/// Kelvin, or the name of a holder var.
 	var/temp = T20C //: num|text
 	/// list(GAS_X = kPa), or null for an empty mixture. Shared: never written after construction.
-	var/list/gases
+	var/list/gases //: list(text = num)
 	/// null: the gases are kPa. Else kPa (or a holder var name) the gases are fractions of.
-	var/pressure
+	var/pressure as text|null
 
 /**
  * A gas mixture in the holder's var `var_name` (nameof()), made at init: `volume` litres at `temp` kelvin of `gases`
  * (list(GAS_X = kPa)). volume and temp may be nameof() a holder var.
  */
-/proc/gas_store(var_name, volume = CELL_VOLUME as num, temp = T20C as num, list/gases = null, pressure = null)
+/proc/gas_store(var_name as text, volume = CELL_VOLUME as num, temp = T20C as num, list/gases /*: list(text = num) */ = null, pressure = null as text) as /datum/capability/gas_store
 	var/datum/capability/gas_store/C = new
 	C.var_name = var_name
 	C.volume = volume
@@ -42,7 +42,7 @@
 	. = ..()
 	. += owns(var_name, type = /datum/gas_mixture)
 
-/datum/capability/gas_store/legacy_holder_init(atom/holder, mapload)
+/datum/capability/gas_store/legacy_holder_init(atom/holder, mapload as num)
 	if(!(var_name in holder.vars))
 		stack_trace("gas_store([var_name]) on [holder.type], which has no such var")
 		return

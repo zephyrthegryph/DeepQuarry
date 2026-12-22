@@ -16,7 +16,7 @@
 
 	var/production_time = 6 SECONDS as num		// Delay in between bullets forming
 	COOLDOWN_DECLARE(production_cooldown)		// When the next bullet may form (production_time after the last)
-	var/production_cost = null			// Set when an ammo type is scanned in
+	var/production_cost = null			/* Set when an ammo type is scanned in */ //: num|null
 	var/production_modifier = 2 as num			// Multiplier on the ammo_casing's matter cost
 	var/production_delay = 75 as num			// If we're in a gun, how long since it last shot do we need to wait before making bullets?
 	/// Started by the holding gun's note_shot() for production_delay.
@@ -46,21 +46,21 @@ MSG_DEF_SELF(smartmag/not_empty, "you can't reset it unless it's empty")
 MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 /// Requirement: no cell is attached yet (what is attached is fixed while the click is decided).
-/obj/item/ammo_magazine/smart/proc/no_cell_yet(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/no_cell_yet(datum/act/op/A) as text
 	var/obj/item/cell/cell = read_once(attached_cell())
 	return cell ? span_notice("\The [src] already has a [cell.name] attached.") : null
 
 /// The cell comes out by hand only from the magazine held in the other hand.
-/obj/item/ammo_magazine/smart/proc/cell_removable(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/cell_removable(datum/act/op/A) /*returns: path*/
 	return (read_once(A.actor.get_inactive_hand()) == src && !!read_once(attached_cell())) ? null : /datum/msg/req_failed
 
-/obj/item/ammo_magazine/smart/proc/realize_rounds(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/realize_rounds(datum/act/op/A) as num
 	return OP_OK
 
-/obj/item/ammo_magazine/smart/proc/struggle_text(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/struggle_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You struggle to remove [attached_cell()] from %T%.")
 
-/obj/item/ammo_magazine/smart/proc/smart_step(datum/act/timer/A)
+/obj/item/ammo_magazine/smart/proc/smart_step(datum/act/timer/A) as null
 	if(!holding_gun())	// Yes, this is awful, sorry. Don't know a better way to figure out if we've been moved into or out of a gun.
 		if(istype(src.loc, /obj/item/gun))
 			rel_set(src, nameof(holding_gun), src.loc)
@@ -89,7 +89,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 // Emagging lets you remove bullets from your bullet-making magazine
 
-/obj/item/ammo_magazine/smart/proc/on_emag(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You overload \the [src]'s security measures causing widespread destabilisation. It is likely you could empty \the [src] now."))
 	emagged = TRUE
@@ -97,7 +97,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	return OP_OK
 
 /// Old attackby. A decline goes on to the magazine's, as its ..() did.
-/obj/item/ammo_magazine/smart/proc/smart_interaction_item(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/smart_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/ammo_magazine) || istype(I, /obj/item/ammo_casing))
@@ -105,16 +105,16 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 	return OP_DECLINE
 
-/obj/item/ammo_magazine/smart/proc/has_cell(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/has_cell(datum/act/op/A) as num
 	return !!read_once(attached_cell())
 
-/obj/item/ammo_magazine/smart/proc/cell_refusal(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/cell_refusal(datum/act/op/A) as text
 	return has_cell(A) ? null : "it has no cell"
 
-/obj/item/ammo_magazine/smart/proc/cell_removal_begins(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/cell_removal_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin removing \the [attached_cell()] from \the [src].")
 
-/obj/item/ammo_magazine/smart/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/cell/device/removed_cell = attached_cell()
 	if(!removed_cell)
@@ -124,12 +124,12 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	act_message(user, src, MSG_SELF("You remove %I% from %T%."), MSG_OTHERS("%U% removes a cell from %T%."), item = removed_cell)
 	return OP_OK
 
-/obj/item/ammo_magazine/smart/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/ammo_magazine/smart/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	if(src.loc == user)
 		scan_ammo(target, user)
 	..()
 
-/obj/item/ammo_magazine/smart/proc/cell_installed(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/cell_installed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/cell/device/I = A.held
 	if(attached_cell())
@@ -140,7 +140,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	act_message(user, src, MSG_SELF("You install %I% into %T%."), MSG_OTHERS("%U% installs a cell in %T%."), item = I)
 	return OP_OK
 
-/obj/item/ammo_magazine/smart/proc/cell_removed(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/cell_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!attached_cell())
 		return OP_FAILED
@@ -154,11 +154,11 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	return attached_cell()
 
 // Removes energy from the attached cell when creating new bullets
-/obj/item/ammo_magazine/smart/proc/chargereduction()
+/obj/item/ammo_magazine/smart/proc/chargereduction() as num
 	return attached_cell() && attached_cell().checked_use(production_cost)
 
 // Sets how much energy is drained to make each bullet
-/obj/item/ammo_magazine/smart/proc/set_production_cost(obj/item/ammo_casing/A)
+/obj/item/ammo_magazine/smart/proc/set_production_cost(obj/item/ammo_casing/A) as null
 	var/list/matters = GLOB.ammo_repository.get_materials_from_object(A)
 	var/tempcost
 	for(var/key in matters)
@@ -168,7 +168,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	tracked_changed(src, nameof(production_cost))
 
 // Scans a magazine or ammo casing and tells the smart mag to start making those, if it can
-/obj/item/ammo_magazine/smart/proc/scan_ammo(atom/target, mob/user)
+/obj/item/ammo_magazine/smart/proc/scan_ammo(atom/target, mob/user) as null
 
 	var/new_caliber = caliber		// Tracks what our new caliber will be
 	var/new_ammo_type = ammo_type	// Tracks what our new ammo_type will be
@@ -212,7 +212,7 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 	return
 
 // Actually makes the bullets
-/obj/item/ammo_magazine/smart/proc/produce()
+/obj/item/ammo_magazine/smart/proc/produce() as num
 	if(chargereduction())
 		var/obj/item/ammo_casing/W = new ammo_type(src)
 		rel_add(src, nameof(stored_ammo), W)
@@ -222,13 +222,14 @@ MSG_DEF_SELF(smartmag/inserting, "You begin inserting %I% into %T%.")
 
 // This verb clears out the smart mag's copied data, but only if it's empty
 /// Old Clear Ammo Data verb.
-/obj/item/ammo_magazine/smart/proc/smartmag_verb_clear_data(datum/act/op/A)
+/obj/item/ammo_magazine/smart/proc/smartmag_verb_clear_data(datum/act/op/A) as num
 	if(!isliving(src.loc))	// Needs to be in your hands to reset
 		return OP_DECLINE
 
-	var/mob/living/carbon/human/H = A.actor
-	if(!istype(H))
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/carbon/human))
 		return OP_DECLINE
+	var/mob/living/carbon/human/H = acting_mob
 	if(H.stat)
 		return OP_DECLINE
 

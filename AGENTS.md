@@ -34,6 +34,7 @@ look, stats, actions, systems, I/O, loot, atmos, construction, tests, helpers), 
 | `sound/`, `interface/`, `html/`, `strings/` | Assets, skin, browser assets, lookup text. |
 | `tgui/` | React/TypeScript front end (TypeScript only, Biome + Bun). |
 | `verdigris/` | In-tree Rust extension (cave-gen, atmos, native kernel work) loaded over FFI. |
+| `runtime/` | Private RustyDream dependency pinned as a submodule. Initialize with `git submodule update --init runtime` using an account with access. Commit engine changes in the separate repository. |
 | `config/`, `SQL/` | Server config template, DB schema. |
 | `doc/rewrite/` | The design. Start at `README.md`; the primary design is `final_api.html`. |
 | `html/changelogs/` | One YAML stub per PR (§6). |

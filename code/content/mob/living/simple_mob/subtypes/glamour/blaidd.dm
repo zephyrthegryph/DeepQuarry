@@ -98,7 +98,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/blaidd)
 		else if(vore_fullness && state == "[icon_living]-[vore_fullness]")
 			look.state("[icon_living]_cloaked-[vore_fullness]")
 
-/mob/living/simple_mob/vore/blaidd/proc/blaidd_invis()
+/mob/living/simple_mob/vore/blaidd/proc/blaidd_invis() as null
 	set name = "Invisibility"
 	set desc = "Change your appearance to match your surroundings, becoming somewhat invisible to the naked eye."
 

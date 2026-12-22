@@ -47,10 +47,10 @@
 	supernatural = TRUE
 
 	var/construct_type = "shade" as text
-	var/list/construct_spells = list() // ALLOW(instance_list): d: per-mob construct_spells, sized at creation and filled in place; mobs are few
+	var/list/construct_spells = list() /* ALLOW(instance_list): d: per-mob construct_spells, sized at creation and filled in place; mobs are few */ //: list(path /datum/spell)
 
 
-/mob/living/simple_mob/construct/place_spell_in_hand(path)
+/mob/living/simple_mob/construct/place_spell_in_hand(path /*: path */)
 	if(!path || !ispath(path))
 		return 0
 
@@ -100,13 +100,13 @@ CAPABILITIES(/mob/living/simple_mob/construct)
 
 // A construct learns its spells into its spell bar at init
 /// Declared setup: prepare construct spells, after the complete parent chain.
-/mob/living/simple_mob/construct/proc/prepare_construct_spells()
+/mob/living/simple_mob/construct/proc/prepare_construct_spells() as null
 	for(var/spell in construct_spells)
 		src.add_spell(new spell)
 
 /mob/living/simple_mob/construct
 
-/mob/living/simple_mob/construct/on_death(gibbed)
+/mob/living/simple_mob/construct/on_death(gibbed as num)
 	new /obj/item/ectoplasm (src.loc)
 	..()
 	ghostize()

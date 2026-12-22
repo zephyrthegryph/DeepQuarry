@@ -59,12 +59,12 @@ GLOBAL_LIST_INIT(lifecycle_snapshot_ignored_globs, list(
 /// the set of *which* vars are list-valued never changes for the lifetime of
 /// a test world, so lifecycle_sandbox (which snapshots three times per
 /// type) only pays that walk once. Null until lifecycle_snapshot_var_keys() first builds it.
-GLOBAL_VAR(lifecycle_snapshot_var_keys)
+GLOBAL_VAR(lifecycle_snapshot_var_keys) //: list(text)|null
 
 /// Builds (and caches) the list-valued-var key set described above.
 /// Each value is a 2-element list: [container, varname], so the snapshot proc
 /// can re-read the current length without re-walking any vars table.
-/proc/lifecycle_snapshot_var_keys()
+/proc/lifecycle_snapshot_var_keys() as /list
 	if(GLOB.lifecycle_snapshot_var_keys)
 		return GLOB.lifecycle_snapshot_var_keys
 	var/list/keys = list()
@@ -114,7 +114,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 /// change (radio filters, registries, world hooks). The flat half was an assoc
 /// list keyed by strings, and building it and diffing it through a key union
 /// was most of lifecycle_sandbox's time (~2 ms per snapshot and per diff).
-/proc/lifecycle_snapshot()
+/proc/lifecycle_snapshot() as /list
 	var/list/var_keys = lifecycle_snapshot_var_keys()
 	var/list/sizes = new /list(length(var_keys))
 	var/i = 0
@@ -143,7 +143,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 	return list(sizes, dynamic)
 
 /// The keys whose sizes differ between two snapshots, as readable lines.
-/proc/lifecycle_snapshot_diff(list/before, list/after)
+/proc/lifecycle_snapshot_diff(list/before, list/after) as /list
 	. = list()
 	var/list/before_sizes = before[1]
 	var/list/after_sizes = after[1]
@@ -174,7 +174,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 /// type path: a per-type cache filled the first time a type is seen (a reaction table, a derived-value
 /// table). A type whose contents pick at random (a meal box, a flavoured gum) meets a new type on each
 /// instance. A registration holds instances, never types.
-/proc/lifecycle_grew_by_type_keys(list/L, old_size, new_size)
+/proc/lifecycle_grew_by_type_keys(list/L, old_size, new_size as num) as num
 	if(!islist(L) || new_size <= old_size || length(L) != new_size)
 		return FALSE
 	for(var/i in old_size + 1 to new_size)
@@ -183,7 +183,7 @@ GLOBAL_VAR(lifecycle_snapshot_var_keys)
 	return TRUE
 
 /// Running behaviour the object started on itself: timers and processing.
-/proc/lifecycle_running(datum/D)
+/proc/lifecycle_running(datum/D) as /list
 	. = list()
 	// An armed expire() is the object's own declared lifetime, not running behaviour.
 	var/timers = time_scheduler().timer_count(D)

@@ -24,28 +24,28 @@ CAPABILITY_TYPE(bluespace_connection, CAP_BLUESPACE_CONNECTION, /datum/capabilit
 	var/bluespace_permanent = FALSE as num
 
 /// Connects this closet to `exits` (closets or other atoms).
-/obj/structure/closet/proc/connect_bluespace(list/exits)
+/obj/structure/closet/proc/connect_bluespace(list/exits /*: list(/obj/structure/closet) */) as null
 	for(var/atom/exit_point as anything in exits)
 		if(!QDELETED(exit_point))
 			rel_add(src, nameof(bluespace_exit_points), exit_point)
 	grant(src, /datum/capability/bluespace_connection, src)
 
 /// Joins the permanent network of bluespace lockers (GLOB.bslockers).
-/obj/structure/closet/proc/join_bluespace_network()
+/obj/structure/closet/proc/join_bluespace_network() as null
 	bluespace_permanent = TRUE
 	grant(src, /datum/capability/bluespace_connection, src)
 
-/obj/structure/closet/proc/bluespace_exits()
+/obj/structure/closet/proc/bluespace_exits() as /list /*returns: list(/atom|/obj/structure/closet)*/
 	if(bluespace_permanent)
 		return GLOB.bslockers.Copy()
 	return bluespace_exit_points ? bluespace_exit_points.Copy() : list()
 
-/datum/capability/bluespace_connection/proc/bluespace_closed(datum/act/A)
+/datum/capability/bluespace_connection/proc/bluespace_closed(datum/act/A) as null
 	var/obj/structure/closet/assigned_closet = A.holder
 	var/list/inside = assigned_closet.slot_contents(CONTAINER_SLOT_INTERIOR)
 	if(!length(inside))
 		return
-	var/list/exits = assigned_closet.bluespace_exits()
+	var/list/exits /*: list(/atom|/obj/structure/closet) */ = assigned_closet.bluespace_exits()
 	if(!length(exits))
 		assigned_closet.sever_bluespace(null)
 		return
@@ -65,7 +65,7 @@ CAPABILITY_TYPE(bluespace_connection, CAP_BLUESPACE_CONNECTION, /datum/capabilit
 	playsound(exit_point, BLUESPACE_EXIT_SOUND, 50, TRUE)
 	after(assigned_closet, 1.3 SECONDS, TYPE_PROC_REF(/obj/structure/closet, bluespace_exit), with = list(exit_point, inside), keeps_dead = TRUE)
 
-/obj/structure/closet/proc/bluespace_exit(atom/exit_point, list/moving)
+/obj/structure/closet/proc/bluespace_exit(atom/exit_point, list/moving /*: list(/atom/movable) */) as null
 	// Nope, must be closed.
 	if(opened)
 		return
@@ -92,13 +92,13 @@ CAPABILITY_TYPE(bluespace_connection, CAP_BLUESPACE_CONNECTION, /datum/capabilit
 		if(!isbelly(exit_point))
 			AM.throw_at(target, BLUESPACE_THROW_RANGE, 1)
 
-/datum/capability/bluespace_connection/proc/bluespace_hit(datum/act/A)
+/datum/capability/bluespace_connection/proc/bluespace_hit(datum/act/A) as null
 	var/obj/structure/closet/assigned_closet = A.holder
 	if(assigned_closet.opened)
 		assigned_closet.close()
 
 /// Drops `removed_exit`; with no exits left the connection is severed. The permanent network only sparks.
-/obj/structure/closet/proc/sever_bluespace(removed_exit)
+/obj/structure/closet/proc/sever_bluespace(removed_exit /*: /datum */) as num
 	bluespace_sparks()
 	if(bluespace_permanent)
 		return TRUE
@@ -109,7 +109,7 @@ CAPABILITY_TYPE(bluespace_connection, CAP_BLUESPACE_CONNECTION, /datum/capabilit
 		revoke(src, /datum/capability/bluespace_connection, src)
 	return TRUE
 
-/obj/structure/closet/proc/bluespace_sparks()
+/obj/structure/closet/proc/bluespace_sparks() as null
 	play_sfx(src, SFX_EFFECTS_SPARKS6)
 	fx_sparks(loc, 2)
 

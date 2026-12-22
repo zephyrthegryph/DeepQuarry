@@ -12,9 +12,9 @@
 #define RCS_MESSAUTH 7	// Authentication before sending
 #define RCS_ANNOUNCE 8	// Send announcement
 
-GLOBAL_LIST_EMPTY(req_console_assistance)
-GLOBAL_LIST_EMPTY(req_console_supplies)
-GLOBAL_LIST_EMPTY(req_console_information)
+GLOBAL_LIST_EMPTY(req_console_assistance) //: list(text)
+GLOBAL_LIST_EMPTY(req_console_supplies) //: list(text)
+GLOBAL_LIST_EMPTY(req_console_information) //: list(text)
 
 /obj/machinery/requests_console
 	name = "requests console"
@@ -26,7 +26,7 @@ GLOBAL_LIST_EMPTY(req_console_information)
 	vis_flags = VIS_HIDE // They have an emissive that looks bad in openspace due to their wall-mounted nature
 	flags = WALL_ITEM
 	var/department = "Unknown" as text //The list of all departments on the station (Determined from this variable on each unit) Set this to the same thing if you want several consoles in one department
-	var/list/message_log //List of all messages
+	var/list/message_log /* List of all messages */ //: list(list(text))
 	var/departmentType = 0 as num 		//Bitflag. Zero is reply-only. Map currently uses raw numbers instead of defines.
 	var/newmessagepriority = 0 as num
 		// 0 = no new message
@@ -75,23 +75,23 @@ CAPABILITIES(/obj/machinery/requests_console)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/request)))
 
 /// Whoever presses a button leaves their prints on the console.
-/obj/machinery/requests_console/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/requests_console/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 
-/obj/machinery/requests_console/proc/register_department_requests()
+/obj/machinery/requests_console/proc/register_department_requests() as null
 	announcement.title = "[department] announcement"
 	announcement.newscast = 1
 
 	name = "[department] requests console"
 	if(departmentType & RC_ASSIST)
-		GLOB.req_console_assistance |= department
+		LAZYOR(GLOB.req_console_assistance, department)
 	if(departmentType & RC_SUPPLY)
-		GLOB.req_console_supplies |= department
+		LAZYOR(GLOB.req_console_supplies, department)
 	if(departmentType & RC_INFO)
-		GLOB.req_console_information |= department
+		LAZYOR(GLOB.req_console_information, department)
 
 // the last console of a department takes it off the request lists.
 /obj/machinery/requests_console/lifecycle_dematerialize()
@@ -102,11 +102,14 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 			break
 	if(lastDeptRC)
 		if(departmentType & RC_ASSIST)
-			GLOB.req_console_assistance -= department
+			if(GLOB.req_console_assistance)
+				GLOB.req_console_assistance -= department
 		if(departmentType & RC_SUPPLY)
-			GLOB.req_console_supplies -= department
+			if(GLOB.req_console_supplies)
+				GLOB.req_console_supplies -= department
 		if(departmentType & RC_INFO)
-			GLOB.req_console_information -= department
+			if(GLOB.req_console_information)
+				GLOB.req_console_information -= department
 	..()
 
 
@@ -118,7 +121,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 		return
 	look.state("req_comp_[newmessagepriority]")
 	look.glow("req_comp_ov[newmessagepriority]")
-	look.glow(GLOW(2, 0.25, "#00ff00"))
+	look.glow(GLOW(1.5, 1, "#00ff00"))
 
 /obj/machinery/requests_console/ui_title(mob/user)
 	return "[department] Request Console"
@@ -145,15 +148,15 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 	return data
 
 /// The write button's question opens only for a department name that reads as text.
-/obj/machinery/requests_console/proc/write_target_ok(datum/act/op/A)
+/obj/machinery/requests_console/proc/write_target_ok(datum/act/op/A) as num
 	return !!reject_bad_text(A.args?["write"])
 
 /// The write button: the message to that department, at the window's priority (an empty one starts over).
-/obj/machinery/requests_console/proc/ui_act_write(datum/act/op/A, raw_priority, raw_write)
+/obj/machinery/requests_console/proc/ui_act_write(datum/act/op/A, raw_priority, raw_write as text) as num
 	if(!reject_bad_text(raw_write))
 		return FALSE
 	set_recipient(raw_write) //write contains the string of the receiving department's name
-	var/new_message = A.answer?.value
+	var/new_message = text_or_null(A.answer?.value)
 	SStgui.update_uis(src)
 	if(new_message)
 		set_message(new_message)
@@ -170,8 +173,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 	. = TRUE
 
 /// The announcement button: the announcement's text (an empty one starts over).
-/obj/machinery/requests_console/proc/ui_act_writeannouncement(datum/act/op/A)
-	var/new_message = A.answer?.value
+/obj/machinery/requests_console/proc/ui_act_writeannouncement(datum/act/op/A) as num
+	var/new_message = text_or_null(A.answer?.value)
 	SStgui.update_uis(src)
 	if(new_message)
 		set_message(new_message)
@@ -179,14 +182,14 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 		reset_message(1)
 	. = TRUE
 
-/obj/machinery/requests_console/proc/ui_act_sendannouncement(datum/act/op/A)
+/obj/machinery/requests_console/proc/ui_act_sendannouncement(datum/act/op/A) as num
 	if(!announcementConsole)
 		return FALSE
 	announcement.Announce(message, msg_sanitized = 1, actor = A.actor)
 	reset_message(1)
 	. = TRUE
 
-/obj/machinery/requests_console/proc/ui_act_department(datum/act/op/A, raw_department)
+/obj/machinery/requests_console/proc/ui_act_department(datum/act/op/A, raw_department as text) as num
 	if(!message)
 		return FALSE
 	var/log_msg = message
@@ -201,12 +204,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 		set_screen(RCS_SENTPASS)
 		add_message_log(list(list("Message sent to [recipient]", "[message]")))
 	else
-		audible_message(text("[icon2html(src,viewers(src))] *The Requests Console beeps: 'NOTICE: No server detected!'"),,4)
+		audible_message(text("[icon2html(src,exterior_viewers(src))] *The Requests Console beeps: 'NOTICE: No server detected!'"),,4)
 	. = TRUE
 
 //Handle printing
 
-/obj/machinery/requests_console/proc/ui_act_print(datum/act/op/A, print)
+/obj/machinery/requests_console/proc/ui_act_print(datum/act/op/A, print as num) as num
 	var/print_index = print
 	if(!print_index || print_index < 1 || print_index > length(message_log))
 		return
@@ -222,7 +225,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 
 //Handle screen switching
 
-/obj/machinery/requests_console/proc/ui_act_setscreen(datum/act/op/A, setScreen)
+/obj/machinery/requests_console/proc/ui_act_setscreen(datum/act/op/A, setScreen as num) as num
 	var/tempScreen = setScreen
 	if(tempScreen == RCS_ANNOUNCE && !announcementConsole)
 		return
@@ -237,14 +240,14 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 
 //Handle silencing the console
 
-/obj/machinery/requests_console/proc/ui_act_togglesilent(datum/act/op/A)
+/obj/machinery/requests_console/proc/ui_act_togglesilent(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_silent(!silent)
 	return OP_OK
 
 			//err... hacking code, which has no reason for existing... but anyway... it was once supposed to unlock priority 3 messaging on that console (EXTREME priority...), but the code for that was removed.
 
-/obj/machinery/requests_console/proc/interaction_id(datum/act/op/A)
+/obj/machinery/requests_console/proc/interaction_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(!operable())
@@ -264,7 +267,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 		SStgui.update_uis(src)
 	return OP_OK
 
-/obj/machinery/requests_console/proc/interaction_stamp(datum/act/op/A)
+/obj/machinery/requests_console/proc/interaction_stamp(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	if(!operable())
 		return OP_OK
@@ -275,8 +278,8 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 	return OP_OK
 
 /// The multitool's answer: the console's department, and the lists it joins.
-/obj/machinery/requests_console/proc/department_entered(datum/act/op/A)
-	var/input = A.answer?.value
+/obj/machinery/requests_console/proc/department_entered(datum/act/op/A) as num
+	var/input = text_or_null(A.answer?.value)
 	if(!input)
 		to_chat(A.actor, "No input found. Please hang up and try your call again.")
 		return OP_OK
@@ -285,14 +288,14 @@ REGISTRY_MEMBERSHIP(/obj/machinery/requests_console, REGISTRY_ALARM_CONSOLES)
 	announcement.newscast = TRUE
 	name = "[department] Requests Console"
 	if(departmentType & RC_ASSIST)
-		GLOB.req_console_assistance |= department
+		LAZYOR(GLOB.req_console_assistance, department)
 	if(departmentType & RC_SUPPLY)
-		GLOB.req_console_supplies |= department
+		LAZYOR(GLOB.req_console_supplies, department)
 	if(departmentType & RC_INFO)
-		GLOB.req_console_information |= department
+		LAZYOR(GLOB.req_console_information, department)
 	return OP_OK
 
-/obj/machinery/requests_console/proc/reset_message(mainmenu = 0)
+/obj/machinery/requests_console/proc/reset_message(mainmenu = 0 as num) as null
 	set_message("")
 	set_recipient("")
 	set_priority(0)

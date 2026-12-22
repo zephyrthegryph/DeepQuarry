@@ -22,15 +22,15 @@
  * * The length of this is also used to sanitize color channel list lengths. This should never be longer than the
  *   maximum number of color channels possible across all sprite accessories.
  */
-GLOBAL_LIST_INIT(fancy_sprite_accessory_color_channel_names, list("Primary", "Secondary", "Tertiary", "Quaternary"))
+GLOBAL_LIST_INIT(fancy_sprite_accessory_color_channel_names, list("Primary", "Secondary", "Tertiary", "Quaternary")) //: list(text)
 
 /// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 /datum/sprite_accessory
 
-	var/icon			// the icon file the accessory is located in
+	var/icon			/* the icon file the accessory is located in */ //: /icon|text|null
 	var/icon_state as text|null		// the icon_state of the accessory
-	var/preview_state	// a custom preview state for whatever reason
+	var/preview_state	/* a custom preview state for whatever reason */ //: text|null
 
 	var/name = DEVELOPER_WARNING_NAME as text // the preview name of the accessory
 
@@ -38,7 +38,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	var/gender = NEUTER
 
 	/// Restrict some styles to specific species. Default to all species to avoid runtimes in character creator.
-	var/list/species_allowed = list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_UNATHI, SPECIES_TAJARAN, SPECIES_TESHARI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_FENNEC, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_XENOCHIMERA, SPECIES_XENOHYBRID, SPECIES_VASILISSAN, SPECIES_RAPALA, SPECIES_PROTEAN, SPECIES_ALRAUNE, SPECIES_WEREBEAST, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW, SPECIES_ALTEVIAN, SPECIES_LLEILL, SPECIES_HANNER, SPECIES_ZADDAT, SPECIES_SPARKLE, SPECIES_PROMETHEAN, SPECIES_ZORREN_DARK) // ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only
+	var/list/species_allowed = list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_UNATHI, SPECIES_TAJARAN, SPECIES_TESHARI, SPECIES_NEVREAN, SPECIES_AKULA, SPECIES_SERGAL, SPECIES_FENNEC, SPECIES_ZORREN_HIGH, SPECIES_VULPKANIN, SPECIES_XENOCHIMERA, SPECIES_XENOHYBRID, SPECIES_VASILISSAN, SPECIES_RAPALA, SPECIES_PROTEAN, SPECIES_ALRAUNE, SPECIES_WEREBEAST, SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW, SPECIES_ALTEVIAN, SPECIES_LLEILL, SPECIES_HANNER, SPECIES_ZADDAT, SPECIES_SPARKLE, SPECIES_PROMETHEAN, SPECIES_ZORREN_DARK) /* ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only */ //: list(text)
 
 	/// If the accessory can be selected normally. If FALSE, only staff can select it.
 	var/can_be_selected = TRUE as num
@@ -49,13 +49,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	var/color_blend_mode = ICON_MULTIPLY as num	// If checked.
 
 	/// Ckey of person allowed to use this, if defined.
-	var/list/ckeys_allowed = null
+	var/list/ckeys_allowed = null //: list(text)
 
 	/// Should this sprite block emissives?
 	var/em_block = FALSE as num
 
 	/// What body parts we hide when this accessory is worn. Only blocks the body part if the accompanying organ in body_parts is also enabled.
-	var/list/hide_body_parts //Uses organ tag defines. Bodyparts in this list do not have their icons rendered, allowing for more spriter freedom when doing taur/digitigrade stuff.
+	var/list/hide_body_parts /* Uses organ tag defines. Bodyparts in this list do not have their icons rendered, allowing for more spriter freedom when doing taur/digitigrade stuff. */ //: list(text)
 
 /**
  * Gets the number of color channels we have.
@@ -65,7 +65,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sprite_accessory)
 	species_allowed = intern_list(species_allowed)
 	return ..()
 
-/datum/sprite_accessory/proc/get_color_channel_count()
+/datum/sprite_accessory/proc/get_color_channel_count() as num
 	return do_colouration ? 1 : 0
 
 /datum/sprite_accessory/marking/vox/vox_underbeak

@@ -23,12 +23,12 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/egg)
 MSG_DEF_SELF(snack/egg_refuses, "The egg refuses to take on this color!")
 
 /// The crayon is one of the colours an egg takes.
-/obj/item/reagent_containers/food/snacks/egg/proc/takes_colour(datum/act/op/A)
-	var/static/list/colours = list("blue", "green", "mime", "orange", "purple", "rainbow", "red", "yellow")
+/obj/item/reagent_containers/food/snacks/egg/proc/takes_colour(datum/act/op/A) /*returns: path*/
+	var/static/list/colours /*: list(text) */ = list("blue", "green", "mime", "orange", "purple", "rainbow", "red", "yellow")
 	var/obj/item/pen/crayon/C = A.held
 	return ((C.colourName in colours)) ? null : /datum/msg/snack/egg_refuses
 
-/obj/item/reagent_containers/food/snacks/egg/proc/coloured(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/egg/proc/coloured(datum/act/op/A) as num
 	var/obj/item/pen/crayon/C = A.held
 	var/clr = C.colourName
 	to_chat(A.actor, span_blue("You color \the [src] [clr]"))

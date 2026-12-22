@@ -38,34 +38,34 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 		says(PROC_REF(port_message)), then(PROC_REF(port_wrenched)))
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(blob_bursts))))
 
-/obj/machinery/portable_atmospherics/proc/make_air_contents()
+/obj/machinery/portable_atmospherics/proc/make_air_contents() as null
 	atmos_air_set(src, nameof(air_contents), new /datum/gas_mixture)
 	air_contents.set_volume(volume)
 	heat_set(air_contents, T20C)
 
 /// Connects to a port on its turf, once the pipes exist.
-/obj/machinery/portable_atmospherics/proc/port_after_init(datum/act/timer/A)
+/obj/machinery/portable_atmospherics/proc/port_after_init(datum/act/timer/A) as null
 	var/obj/machinery/atmospherics/portables_connector/port = locate_within(loc, /obj/machinery/atmospherics/portables_connector)
 	if(port)
 		connect(port)
 
 /// The machine's own gas reacts while it stands alone (a connected one's gas is the pipe network's, which reacts there). NO_REACTION when nothing did.
-/obj/machinery/portable_atmospherics/proc/react_or_update()
+/obj/machinery/portable_atmospherics/proc/react_or_update() as num
 	if(connected_port())
 		return NO_REACTION
 	return air_contents.react(src)
 
 /// A blob bursts a portable canister or pump outright.
-/obj/machinery/portable_atmospherics/proc/blob_bursts(datum/act/hit/blob/A)
+/obj/machinery/portable_atmospherics/proc/blob_bursts(datum/act/hit/blob/A) as num
 	destroyed(src, null, "blob") // at once: expire(0) only queued it, so the blob's hit left it standing for the tick
 	return TRUE
 
-/obj/machinery/portable_atmospherics/proc/StandardAirMix()
+/obj/machinery/portable_atmospherics/proc/StandardAirMix() as /list /*returns: list(text = num)*/
 	return list(
 		GAS_O2 = O2STANDARD * MolesForPressure(),
 		GAS_N2 = N2STANDARD *  MolesForPressure())
 
-/obj/machinery/portable_atmospherics/proc/MolesForPressure(target_pressure = start_pressure)
+/obj/machinery/portable_atmospherics/proc/MolesForPressure(target_pressure = start_pressure as num) as num
 	return (target_pressure * air_contents.return_volume()) / (R_IDEAL_GAS_EQUATION * air_contents.return_temperature())
 
 /obj/machinery/portable_atmospherics/port_network_air()
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	atmos_air_set(src, nameof(air_contents), new_air)
 	return TRUE
 
-/obj/machinery/portable_atmospherics/proc/connect(obj/machinery/atmospherics/portables_connector/new_port)
+/obj/machinery/portable_atmospherics/proc/connect(obj/machinery/atmospherics/portables_connector/new_port) as num
 	//Make sure not already connected to something else
 	if(connected_port() || !new_port || new_port.connected_device)
 		return 0
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	connected_port().rust_attach_external_device(src)
 	return 1
 
-/obj/machinery/portable_atmospherics/proc/disconnect()
+/obj/machinery/portable_atmospherics/proc/disconnect() as num
 	if(!connected_port())
 		return 0
 
@@ -110,43 +110,43 @@ CAPABILITIES(/obj/machinery/portable_atmospherics)
 	return 1
 
 /// Its gas was changed in place (a pump or a scrubber at work): the pipe network it shares the gas with hears it.
-/obj/machinery/portable_atmospherics/proc/update_connected_network()
+/obj/machinery/portable_atmospherics/proc/update_connected_network() as null
 	if(connected_port())
 		gas_touched(air_contents)
 
 // ---- the port and the bay ----
 
 /// Not wrecked: it takes a tank, a wrench.
-/obj/machinery/portable_atmospherics/proc/not_destroyed(datum/act/A)
+/obj/machinery/portable_atmospherics/proc/not_destroyed(datum/act/A) /*returns: path*/
 	return (!destroyed) ? null : MSG(portable/wrecked)
 
 /// The wrench means the port on this machine (a tray that bolts itself down says otherwise when it has no port).
-/obj/machinery/portable_atmospherics/proc/port_wrench_offered(datum/act/op/A)
+/obj/machinery/portable_atmospherics/proc/port_wrench_offered(datum/act/op/A) /*returns: num|/obj/machinery/atmospherics/portables_connector*/
 	return TRUE
 
 /// Connected, or a port stands under it.
-/obj/machinery/portable_atmospherics/proc/port_reachable(datum/act/op/A)
+/obj/machinery/portable_atmospherics/proc/port_reachable(datum/act/op/A) /*returns: path*/
 	return (connected_port() || locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : MSG(portable/no_port)
 
 /// Connected, or the port under it has no device yet.
-/obj/machinery/portable_atmospherics/proc/port_free(datum/act/op/A)
+/obj/machinery/portable_atmospherics/proc/port_free(datum/act/op/A) /*returns: path*/
 	if(connected_port())
 		return null
 	var/obj/machinery/atmospherics/portables_connector/port = locate_within(loc, /obj/machinery/atmospherics/portables_connector)
 	return (port && !port.connected_device) ? null : MSG(portable/port_taken)
 
-/obj/machinery/portable_atmospherics/proc/port_message(datum/act/A)
+/obj/machinery/portable_atmospherics/proc/port_message(datum/act/A) /*returns: path*/
 	return connected_port() ? /datum/msg/portable/connected : /datum/msg/portable/disconnected
 
 /// The wrench connects it to the port under it, or disconnects it.
-/obj/machinery/portable_atmospherics/proc/port_wrenched(datum/act/op/A)
+/obj/machinery/portable_atmospherics/proc/port_wrenched(datum/act/op/A) as num
 	if(connected_port())
 		disconnect()
 	else
 		connect(locate_within(loc, /obj/machinery/atmospherics/portables_connector))
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/proc/log_open(mob/user)
+/obj/machinery/portable_atmospherics/proc/log_open(mob/user) as null
 	// was iterating XGM `air_contents.gas` (string-id dict).
 	// gas_ids() returns the same string IDs under LINDA.
 	var/list/gas_id_list = air_contents.gas_ids()
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
 		needs(req(PROC_REF(has_cell), because = MSG(portable/no_cell))), says(MSG(portable/cell_out)), then(PROC_REF(take_cell_out)))
 
 /// Requirement for the cell grid: the power cell comes out with a screwdriver, and only where it is removeable (cell_out); the tank is the bay's.
-/obj/machinery/portable_atmospherics/powered/proc/cell_reachable(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/proc/cell_reachable(datum/act/op/A) /*returns: path*/
 	var/thing = grid_taken(A)
 	if(!thing || thing != cell)
 		return null
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
 	return grid_screwdriver_held(A)
 
 /// The cell it comes with (none by default).
-/obj/machinery/portable_atmospherics/powered/proc/starting_cell(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/starting_cell(datum/act/A) /*returns: path*/
 	return null
 
 /obj/machinery/portable_atmospherics/powered/powered()
@@ -212,10 +212,10 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
 		return 1
 	return 0
 
-/obj/machinery/portable_atmospherics/powered/proc/has_cell(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/has_cell(datum/act/A) /*returns: path*/
 	return (!isnull(cell)) ? null : MSG(portable/no_cell)
 
-/obj/machinery/portable_atmospherics/powered/proc/take_cell_out(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/proc/take_cell_out(datum/act/op/A) as num
 	var/obj/item/cell/C = cell
 	C.add_fingerprint(A.actor)
 	C.forceMove(loc)
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
 	return cell_changed(A)
 
 /// A cell went in or came out: the machine's power follows.
-/obj/machinery/portable_atmospherics/powered/proc/cell_changed(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/cell_changed(datum/act/A) as num
 	power_change()
 	return OP_OK
 
@@ -231,19 +231,19 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered)
 
 // ---- a huge portable's controls (huge_portable_controls(), code/game/machinery/atmoalter/pump.dm) ----
 
-/obj/machinery/portable_atmospherics/powered/proc/swallowed(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/proc/swallowed(datum/act/op/A) as num
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/powered/proc/is_off(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/is_off(datum/act/A) /*returns: path*/
 	return (!on) ? null : MSG(huge_portable/turn_off)
 
 /// A requirement that never holds (a stationary one's bolts).
-/obj/machinery/portable_atmospherics/powered/proc/never(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/never(datum/act/A) /*returns: path*/
 	return MSG(huge_portable/bolted)
 
-/obj/machinery/portable_atmospherics/powered/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/powered/proc/anchor_message(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/huge_portable/anchored : /datum/msg/huge_portable/unanchored

@@ -1,0 +1,22 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ad" = (/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ae" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"af" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ag" = (/obj/structure/bed/chair/comfy{dir = 8},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ah" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ai" = (/obj/machinery/smartfridge{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"aj" = (/obj/machinery/appliance/cooker/grill{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+"ak" = (/obj/structure/reagent_dispensers/water_cooler/full{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Mess"})
+
+(1,1,1) = {"
+aaaaabababababaaaaaaaaaa
+aaacadaeafagadaaadahaiaa
+aaadadadadadadaaadadadaa
+aaadaeafafagadadadajadaa
+aaadadadadadadaaadadadaa
+aaadadadadadadaaadafadaa
+aaacadaeafagadaaadadakaa
+aaaaababababaaaaaaaaaaaa
+"}

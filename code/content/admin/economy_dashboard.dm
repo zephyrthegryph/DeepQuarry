@@ -8,13 +8,13 @@ CAPABILITIES(/datum/economy_dashboard)
 	SStgui.close_uis(src)
 	spent(src, user)
 
-/datum/economy_dashboard/proc/ranked_ledger_rows(list/ledger)
+/datum/economy_dashboard/proc/ranked_ledger_rows(list/ledger) as /list /*returns: list(list(text = json))*/
 	var/list/rows = list()
 	for(var/name in ledger)
 		rows.Add(list(list("name" = name, "amount" = ledger[name])))
 	return rows
 
-/datum/economy_dashboard/proc/balance_percentile(list/sorted_balances, percentile)
+/datum/economy_dashboard/proc/balance_percentile(list/sorted_balances /*: list(num) */, percentile as num) as num
 	if(!length(sorted_balances))
 		return 0
 	var/index = clamp(round(1 + (length(sorted_balances) - 1) * percentile), 1, length(sorted_balances))
@@ -27,7 +27,7 @@ CAPABILITIES(/datum/economy_dashboard)
 	var/personal_accounts = 0
 	var/personal_zero_balance = 0
 	var/personal_low_balance = 0
-	var/list/personal_balances = list()
+	var/list/personal_balances /*: list(num) */ = list()
 	for(var/datum/money_account/account in REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS))
 		account_currency += account.money + account.savings
 		if(!account.is_budget_account)
@@ -44,7 +44,7 @@ CAPABILITIES(/datum/economy_dashboard)
 	var/last_payroll_due = 0
 	var/last_payroll_paid = 0
 	var/department_savings = 0
-	var/list/departments = list()
+	var/list/departments /*: list(list(text = /datum/money_account|null|num)) */ = list()
 	for(var/department in GLOB.department_accounts)
 		if(department == "Vendor")
 			continue

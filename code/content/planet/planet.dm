@@ -14,8 +14,8 @@
 	var/datum/sun_holder/sun_holder
 
 	var/sun_position = 0 as num // 0 means midnight, 1 means noon.
-	var/list/sun
-	var/list/expected_z_levels
+	var/list/sun //: list(text = num)
+	var/list/expected_z_levels //: list(num)
 
 	var/planetary_wall_type = /turf/open/fixed/wall/planetary //: path
 
@@ -28,7 +28,7 @@
 	var/sun_name = "the sun" as text // For flavor.
 
 	var/moon_name = null as text|null // Purely for flavor. Null means no moon exists.
-	var/moon_phase = null // Set if above is defined.
+	var/moon_phase = null as text|null // Set if above is defined.
 
 /// The planet's clock, weather and sun run (the planet service sets it when it makes the planet).
 /datum/planet/var/clock_running = FALSE as num
@@ -61,7 +61,7 @@ CAPABILITIES(/datum/planet)
 
 /// every(), 2 s while clock_running (the planet service starts every planet): the planet's clock, weather and
 /// sun. Lighting and wall temperature changes queue on the planet service, which applies them in batches.
-/datum/planet/proc/planet_step(datum/act/timer/A)
+/datum/planet/proc/planet_step(datum/act/timer/A) as null
 	if(current_time)
 		var/difference = last_step ? world.time - last_step : A.dt
 		rel_set(src, nameof(current_time), current_time.add_seconds((difference / 10) * PLANET_TIME_MODIFIER))
@@ -78,25 +78,25 @@ CAPABILITIES(/datum/planet)
 	SSplanets.wake_updates()
 
 // This changes the position of the sun on the planet.
-/datum/planet/proc/update_sun()
+/datum/planet/proc/update_sun() as null
 	COOLDOWN_START(src, next_sun_process, sun_process_interval)
 
-/datum/planet/proc/update_weather()
+/datum/planet/proc/update_weather() as null
 	if(weather_holder)
 		weather_holder.weather_tick()
 
-/datum/planet/proc/update_sun_deferred(new_brightness, new_color)
+/datum/planet/proc/update_sun_deferred(new_brightness, new_color) as null
 	set_sun_at("brightness", CLAMP01(new_brightness))
 	set_sun_at("color", new_color)
 	needs_work |= PLANET_PROCESS_SUN
 
 /// Override for unique sun angle handling for stuff like northern/southern hemisphere sun angles during the day cycle
-/datum/planet/proc/get_sun_solar_position()
+/datum/planet/proc/get_sun_solar_position() as num
 	return 220 - (sun_position * 80) // this base version doesn't know how long a planet's day is, so just goes back and forth facing south-eastish based on midnight to noon intensity
 
 // Turfs are never deleted.
 
 // The planet's turfs are relation lists: a released z-level (relation_drop_z) clears them.
 
-/datum/planet/proc/build_sun()
+/datum/planet/proc/build_sun() as /list /*returns: list(text)*/
 	return list("brightness","color")

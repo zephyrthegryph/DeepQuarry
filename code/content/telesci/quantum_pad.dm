@@ -43,7 +43,7 @@
 	teleport_cooldown = max(50, (teleport_cooldown - (E * 100)))
 
 
-/obj/machinery/power/quantumpad/proc/interaction_boost(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/interaction_boost(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/quantum_pad_booster/booster = A.held
 	act_message(src, user, others = "%T% violently jams [booster] into the side of %U%. \The [src] beeps, quietly.", \
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/machinery/power/quantumpad)
 	extend("machine_panel_close", then(PROC_REF(panel_worked)))
 	default_parts()
 
-/obj/machinery/power/quantumpad/proc/multitool_used(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(istype(get_area(src), /area/shuttle))
@@ -101,11 +101,11 @@ CAPABILITIES(/obj/machinery/power/quantumpad)
 MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating this machine")
 
 /// Requirement: the panel is closed.
-/obj/machinery/power/quantumpad/proc/panel_closed_holds(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/panel_closed_holds(datum/act/op/A) /*returns: path*/
 	return (!panel_open) ? null : MSG(quantumpad/panel_open)
 
 /// Old attack_hand: standard gated pattern (`. = ..(); if(.) return`).
-/obj/machinery/power/quantumpad/proc/interaction_use(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(get_area(src), /area/shuttle))
 		to_chat(user, span_warning("This is too unstable a platform for \the [src] to operate on!"))
@@ -144,7 +144,7 @@ MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating t
 	return OP_OK
 
 /// Old attack_ghost: ran the ghost default first, then drifts the ghost to the linked pad.
-/obj/machinery/power/quantumpad/proc/quantumpad_ghost_travel(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/quantumpad_ghost_travel(datum/act/op/A) as num
 	var/mob/observer/dead/ghost = A.actor
 	. = OP_OK
 	if(actor_use_default(/datum/input_adapter/ghost, ghost, src))
@@ -154,7 +154,7 @@ MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating t
 	if(linked_pad() && !QDELETED(linked_pad()))
 		ghost.forceMove(get_turf(linked_pad()))
 
-/obj/machinery/power/quantumpad/proc/doteleport(mob/user)
+/obj/machinery/power/quantumpad/proc/doteleport(mob/user) as null
 	if(!linked_pad())
 		return
 	// ition Start
@@ -167,13 +167,13 @@ MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating t
 
 	after(src, teleport_speed, PROC_REF(finish_teleport), with = list(user))
 
-/obj/machinery/power/quantumpad/proc/initMappedLink()
+/obj/machinery/power/quantumpad/proc/initMappedLink() as num
 	. = FALSE
 	// The keyed relation links mapped pads when they materialize; this only reports it.
 	if(linked_pad())
 		. = TRUE
 
-/obj/machinery/power/quantumpad/proc/use_teleport_power()
+/obj/machinery/power/quantumpad/proc/use_teleport_power() as num
 	var/area/A = get_area(src)
 	// Well, I guess you can do it!
 	if(!A?.requires_power)
@@ -187,7 +187,7 @@ MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating t
 		return FALSE
 	return TRUE
 
-/obj/machinery/power/quantumpad/proc/transport_objects(turf/destination)
+/obj/machinery/power/quantumpad/proc/transport_objects(turf/destination) as null
 	for(var/atom/movable/ROI in get_turf(src))
 		if(ismecha(ROI) && !boosted)
 			continue
@@ -197,10 +197,10 @@ MSG_DEF_SELF(quantumpad/panel_open, "the panel must be closed before operating t
 			continue
 		do_teleport(ROI, destination, asoundin = 'sound/weapons/emitter2.ogg', asoundout = 'sound/weapons/emitter2.ogg') // Noisy
 
-/obj/machinery/power/quantumpad/proc/can_traverse_gateway()
+/obj/machinery/power/quantumpad/proc/can_traverse_gateway() as num
 	return TRUE
 
-/obj/machinery/power/quantumpad/proc/gateway_scatter(mob/user)
+/obj/machinery/power/quantumpad/proc/gateway_scatter(mob/user) as null
 	var/obj/effect/landmark/dest = pick(GLOB.awaydestinations)
 	if(!dest)
 		to_chat(user, span_warning("Nothing happens... maybe there's no signal to the remote pad?"))
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/quantum_pad_booster)
 	configure(item_combat(injury_kind = INJURY_PIERCE))
 	configure(item_combat(force = 9, sharp = TRUE))
 
-/obj/machinery/power/quantumpad/proc/finish_teleport(mob/user)
+/obj/machinery/power/quantumpad/proc/finish_teleport(mob/user) as null
 	// We gone
 	if(!src || QDELETED(src))
 		teleporting = 0
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/item/quantum_pad_booster)
 	return linked_pad
 
 /// After the base screwdriver: the pad re-joins the power region under it.
-/obj/machinery/power/quantumpad/proc/panel_worked(datum/act/op/A)
+/obj/machinery/power/quantumpad/proc/panel_worked(datum/act/op/A) as null
 	if(power_region)
 		disconnect_from_network()
 	connect_to_network()

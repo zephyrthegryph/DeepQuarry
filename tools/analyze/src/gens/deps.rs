@@ -746,7 +746,7 @@ fn emit_table(out: &mut GenOut, name: &str, rows: &[String]) {
         out.line(format!("	for(var/k in c{})", n));
         out.line(format!("		.[k] = c{}[k]", n));
     }
-    out.line(format!("GLOBAL_LIST_INIT({}, {}_build())", name, name));
+    out.line(format!("GLOBAL_LIST_INIT({}, {}_build()) //: list(text = list(text))", name, name));
 }
 
 /// A published key as DM text: quotes and backslashes escaped, `[` left alone (a define is written `[MOB_KEY_X]` and the compile interpolates it).

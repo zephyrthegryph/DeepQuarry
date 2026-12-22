@@ -51,8 +51,8 @@
 	min_symptoms = 2
 	max_symptoms = 3
 	factors = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -25, STAT_MOTOR_CONTROL = 0.94, STAT_O2_SAT = -8, STAT_RESP_RATE = -6)
-	spontaneous_emotes = list("yawn", "stumble", "nod off")
-	spontaneous_emote_prob = 6
+
+
 	caused_by_chems = list(
 		REAGENT_ID_TRAMADOL  = 3,
 		REAGENT_ID_OXYCODONE = 3,
@@ -145,8 +145,8 @@
 	min_symptoms = 1
 	max_symptoms = 1
 	factors = alist(STAT_SLOWDOWN = 0.3, STAT_MOTOR_CONTROL = 0.97)
-	spontaneous_emotes = list("yawn", "nod off")
-	spontaneous_emote_prob = 4
+
+
 	caused_by_chems = list(
 		REAGENT_ID_ADRANOL        = 2,
 		REAGENT_ID_ANTICONVULSANT = 2,

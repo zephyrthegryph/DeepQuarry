@@ -29,11 +29,11 @@ includes scars and tattoos
 	/// The picker's category: one of the MARKING_CATEGORY_* defines (MARKING_CATEGORIES lists them in the picker's order).
 	/// Every marking a player can pick declares one; marking_catalog_valid checks it.
 	var/category as text|null
-	var/body_parts //Lazily allocated bodyparts this covers, in organ_tag defines
+	var/body_parts /* Lazily allocated bodyparts this covers, in organ_tag defines */ //: list(text)|null
 	//Reminder: BP_L_FOOT,BP_R_FOOT,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_L_HAND,BP_R_HAND,BP_TORSO,BP_GROIN,BP_HEAD
 
 /// Editing a marking retains its per-instance mutable zone table.
-/datum/sprite_accessory/marking/proc/body_parts_for_edit() as /list
+/datum/sprite_accessory/marking/proc/body_parts_for_edit() as /list /*returns: list(text)*/
 	LAZYINITLIST(body_parts)
 	return body_parts
 

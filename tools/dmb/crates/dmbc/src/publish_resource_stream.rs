@@ -11,6 +11,38 @@ impl Drop for ResourcePin {
     }
 }
 impl PairStore {
+    /// A standalone native bundle has no DMB pair. Pin the same canonical
+    /// archive through installation. Bundle payloads are immutable. Link a sealed
+    /// archive on the same volume and fall back to an authenticated copy.
+    pub(crate) fn export_native_archive(
+        &self,
+        identity: ResourceIdentity,
+        destination: &Path,
+        exact: bool,
+    ) -> io::Result<Option<crate::input_snapshot::Stamp>> {
+        use crate::input_snapshot::{FileSystemInputs, SnapshotProvider};
+        let _pin = self.pin_resource(identity)?;
+        let source = self.root.join("resources")
+            .join(format!("{:032x}-{}.rsc", identity.hash, identity.bytes));
+        let stamp = self.authenticate_resource(&source, identity, exact)?;
+        if std::env::var_os("DMB_INSTALL_LINK").is_none_or(|value| value != "0")
+            && stamp.file_id.is_some()
+            && fs::metadata(&source)?.permissions().readonly()
+            && fs::hard_link(&source, destination).is_ok()
+        {
+            if FileSystemInputs.stamp(destination)? != stamp {
+                return Err(invalid("sealed archive changed while linking"));
+            }
+            return Ok(Some(stamp));
+        }
+        install::resource_receipt(&source, destination, (identity.bytes, identity.hash))?;
+        Ok(None)
+    }
+
+    pub(crate) fn discard_native_link(path: &Path) {
+        let _ = eviction::unlink_immutable(path);
+    }
+
     pub(super) fn resource_pin_file(&self, identity: ResourceIdentity) -> io::Result<File> {
         OpenOptions::new()
             .read(true)
@@ -32,17 +64,20 @@ impl PairStore {
         identity: ResourceIdentity,
         exact: bool,
     ) -> io::Result<ResourcePin> {
-        let _lock = self.lock()?;
+        // Pin before lookup. Eviction takes this exact lock exclusively
+        // through unlink. A reader arriving after unlink sees a normal miss.
+        // Unrelated DMB publications can hold store.lock for many seconds.
+        let pin = self.pin_resource(identity)?;
         let path = self
             .root
             .join("resources")
             .join(format!("{:032x}-{}.rsc", identity.hash, identity.bytes));
         self.authenticate_resource(&path, identity, exact)?;
-        self.pin_resource(identity)
+        Ok(pin)
     }
     fn pin_resource(&self, identity: ResourceIdentity) -> io::Result<ResourcePin> {
         let file = self.resource_pin_file(identity)?;
-        FileExt::lock_shared(&file)?;
+        crate::request_lease::acquire_shared(&file)?;
         Ok(ResourcePin(file))
     }
 }

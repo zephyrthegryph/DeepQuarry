@@ -1,11 +1,12 @@
 // Boiling points of the reagents (what code/domains/world_model/reagents/boiling.dm reads). Every reagent has one: its own `boiling_point` var when its type
 // sets one (the contaminants do), else the row of its id below, else the default of the first category its type belongs to, else BOILING_POINT_DEFAULT.
 // All of it is tunable here, in kelvin. A holder hotter than a reagent's boiling point loses that reagent (a hot plate, a bunsen burner); a condenser
-// next to the plate collects it, anywhere else the vapour is deleted.
+// next to the plate collects it, otherwise the vapour enters atmos.
 
 /// reagent id => boiling point (K). Real values where they are known; dissolved gases boil as gases do.
-GLOBAL_LIST_INIT(reagent_boiling_points, list(
+GLOBAL_LIST_INIT(reagent_boiling_points, list( //: list(text = num)
 	REAGENT_ID_WATER = T0C + 100,
+	REAGENT_ID_CLEANER = T0C + 95,
 	REAGENT_ID_ETHANOL = T0C + 78.4,
 	REAGENT_ID_FUEL = T0C + 90,
 	REAGENT_ID_SUGAR = T0C + 186,
@@ -86,20 +87,21 @@ GLOBAL_LIST_INIT(reagent_boiling_points, list(
 ))
 
 /// reagent id => the atmos gas (GAS_*) that reagent is: a boiled-off unit of it enters the air as that gas (code/domains/world_model/reagents/vapour.dm). Any
-/// other reagent's vapour is not a gas the air knows.
-GLOBAL_LIST_INIT(reagent_vapour_gases, list(
+/// other volatile registers its phase pair at first discharge.
+GLOBAL_LIST_INIT(reagent_vapour_gases, list( //: list(text = text)
 	REAGENT_ID_HYDROGEN = GAS_HYDROGEN,
 	REAGENT_ID_OXYGEN = GAS_O2,
 	REAGENT_ID_NITROGEN = GAS_N2,
 	REAGENT_ID_WATER = GAS_WATER_VAPOR,
+	REAGENT_ID_CLEANER = GAS_CLEANER_VAPOUR,
 	REAGENT_ID_PHORON = GAS_PHORON,
 	REAGENT_ID_FUEL = GAS_VOLATILE_FUEL,
 	REAGENT_ID_CHLORINE = GAS_CHLORINE,
 	REAGENT_ID_AMMONIA = GAS_AMMONIA,
 ))
 
-/// reagent id => joules a unit of its vapour releases when it burns (code/world/systems/chem_vapour.dm): the flammable vapours that are not atmos gases.
-GLOBAL_LIST_INIT(reagent_vapour_fuels, list(
+/// reagent id => joules a unit of its vapour releases when it burns (code/domains/world_model/reagents/vapour.dm): the flammable vapours that are not atmos gases.
+GLOBAL_LIST_INIT(reagent_vapour_fuels, list( //: list(text = num)
 	REAGENT_ID_ETHANOL = 12000,
 	REAGENT_ID_PYRIDINE = 9000,
 	REAGENT_ID_DIETHYLAMINE = 9000,
@@ -108,14 +110,14 @@ GLOBAL_LIST_INIT(reagent_vapour_fuels, list(
 
 /// The boiling point of a reagent type's category, K: the first row its type belongs to, so a narrower category goes above a wider one.
 /// Anything else is an organic compound of the lab shelf (BOILING_POINT_DEFAULT).
-GLOBAL_LIST_INIT(reagent_boiling_categories, list(
+GLOBAL_LIST_INIT(reagent_boiling_categories, list( //: list(path = num)
 	/datum/reagent/ethanol = T0C + 80,
 	/datum/reagent/drink = T0C + 100,
 	/datum/reagent/nutriment = T0C + 105,
 ))
 
 /// This reagent's boiling point, K.
-/datum/reagent/proc/boiling_point_k()
+/datum/reagent/proc/boiling_point_k() as num
 	if(boiling_point > 0)
 		return boiling_point
 	var/known = GLOB.reagent_boiling_points[id]

@@ -128,7 +128,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/hos)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/hos/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/hos/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/security
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/warden)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/warden/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/warden/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/security
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/security)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/security/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/security/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/security
@@ -475,7 +475,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_security)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/nanotrasen_security/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/nanotrasen_security/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(25))
 		. += /obj/item/storage/backpack/security
@@ -529,7 +529,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/nanotrasen_commander)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/nanotrasen_commander/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/nanotrasen_commander/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(25))
 		. += /obj/item/storage/backpack/security

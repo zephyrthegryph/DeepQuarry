@@ -9,15 +9,15 @@
 	var/finished = FALSE as num
 	var/admin = FALSE as num //Can't be rotated or deconstructed
 	var/can_rotate = TRUE as num
-	var/framebuildstacktype = /obj/item/stack/material//metal
+	var/framebuildstacktype = /obj/item/stack/material /* metal */ //: path|null
 	var/framebuildstackamount = 5 as num
-	var/buildstacktype = /obj/item/stack/material//metal
+	var/buildstacktype = /obj/item/stack/material /* metal */ //: path|null
 	var/buildstackamount = 0 as num
 	var/fires_projectile = /obj/item/projectile/beam/emitter //: path
-	var/list/allowed_projectile_typecache
+	var/list/allowed_projectile_typecache //: list(path = num)
 	var/rotation_angle = -1 as num
 	var/can_decon = TRUE as num
-	var/list/has_projectiles // Lazy: caught beam damage, angle text -> summed damage (numbers; the beams themselves are deleted on catch)
+	var/list/has_projectiles /* Lazy: caught beam damage, angle text -> summed damage (numbers; the beams themselves are deleted on catch) */ //: list(text = num)
 	var/bullet_act_in_progress = FALSE as num
 	/// Has it caught a beam it has yet to re-fire? The every() below runs while it has.
 	var/refiring = FALSE as num
@@ -31,7 +31,7 @@
 		look.overlay(look_overlay_image(icon, deflector_icon_state, transform = ((rotation_angle != -1) ? turn(matrix(), rotation_angle) : null)))
 
 /// Setup: the reflector takes its mapped angle, or its facing.
-/obj/structure/reflector/proc/set_initial_angle()
+/obj/structure/reflector/proc/set_initial_angle() as null
 	if(rotation_angle == -1)
 		setAngle(dir2angle(dir))
 	else
@@ -49,30 +49,30 @@
 
 /// Re-fires what it caught, every 0.5 s while `refiring`.
 /// It starts when it catches a beam and parks once it has fired.
-/obj/structure/reflector/proc/reflector_step(datum/act/A)
+/obj/structure/reflector/proc/reflector_step(datum/act/A) as null
 	if(bullet_act_in_progress) // a hit is mid-resolution: fire on the next step instead of waiting here
 		return
 	Fire()
 	if(!LAZYLEN(has_projectiles))
 		set_refiring(FALSE)
 
-/obj/structure/reflector/proc/Fire()
+/obj/structure/reflector/proc/Fire() as null
 	UNTIL(!bullet_act_in_progress)
-	var/list/angles = has_projectiles || list()
+	var/list/angles /*: list(text = num) */ = has_projectiles || list()
 	has_projectiles = null
 	for(var/angle in angles)
 		var/obj/item/projectile/P = new fires_projectile(src)
 		rel_set(P, nameof(P.firer), src)
-		P.damage = angles[angle]
+		P.damage = num_or_null(angles[angle])
 		P.accuracy = 350
 		P.dispersion = 0
 		P.fire(text2num(angle))
 
-/obj/structure/reflector/proc/setAngle(new_angle)
+/obj/structure/reflector/proc/setAngle(new_angle as num) as null
 	if(can_rotate)
 		set_rotation_angle(new_angle)
 
-/obj/structure/reflector/proc/redirect_projectile(obj/item/projectile/P,pangle)
+/obj/structure/reflector/proc/redirect_projectile(obj/item/projectile/P,pangle as num) as null
 	var/angle_key = num2text(pangle)
 	var/caught_damage = P.damage
 	LAZYINITLIST(has_projectiles)
@@ -80,7 +80,7 @@
 	set_refiring(TRUE)
 	spent(P)
 
-/obj/structure/reflector/set_dir(new_dir)
+/obj/structure/reflector/set_dir(new_dir /*: num */)
 	return ..(NORTH)
 
 /obj/structure/reflector/Crossed(atom/movable/AM)	//Ok so this is my solution to garbage projectile code. Please god let this work.
@@ -100,20 +100,20 @@
 		return ..()
 	bullet_act_in_progress = FALSE
 
-/obj/structure/reflector/proc/auto_reflect(obj/item/projectile/P, pdir, turf/ploc, pangle)
+/obj/structure/reflector/proc/auto_reflect(obj/item/projectile/P, pdir as num, turf/ploc, pangle as num) as num
 	P.ignore_source_check = TRUE
 	return 2
 
 /// The projectiles it reflects, as a typecache (derives(), at init).
-/obj/structure/reflector/proc/projectile_typecache()
+/obj/structure/reflector/proc/projectile_typecache() as /list /*returns: list(path = num)*/
 	return typecacheof(allowed_projectile_typecache)
 
 /// An admin reflector cannot be turned (derives(), at init).
-/obj/structure/reflector/proc/turns_unless_admin()
+/obj/structure/reflector/proc/turns_unless_admin() as num
 	return admin ? FALSE : can_rotate
 
 /// Nor blown up (derives(), at init).
-/obj/structure/reflector/proc/admin_resistance()
+/obj/structure/reflector/proc/admin_resistance() as num
 	return admin ? (resistance_flags | BOMB_PROOF) : resistance_flags
 
 CAPABILITIES(/obj/structure/reflector)
@@ -130,10 +130,10 @@ CAPABILITIES(/obj/structure/reflector)
 	derives(nameof(can_rotate), PROC_REF(turns_unless_admin))
 	derives(nameof(resistance_flags), PROC_REF(admin_resistance))
 
-/obj/structure/reflector/proc/reflector_not_admin(datum/act/op/A)
+/obj/structure/reflector/proc/reflector_not_admin(datum/act/op/A) /*returns: path*/
 	return admin ? /datum/msg/req_failed : null
 
-/obj/structure/reflector/proc/interaction_item(datum/act/op/A)
+/obj/structure/reflector/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_SCREWDRIVER))
@@ -172,28 +172,28 @@ MSG_DEF(reflector/dismantling, span_notice("You start to dismantle %T%..."), spa
 MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor..."), span_notice("%U% starts to weld %T% to the floor."))
 
 /// A wrench takes it apart only when it can be deconstructed (a fixed property of the type).
-/obj/structure/reflector/proc/can_be_deconstructed(datum/act/op/A)
+/obj/structure/reflector/proc/can_be_deconstructed(datum/act/op/A) as num
 	return !!read_once(can_decon)
 
-/obj/structure/reflector/proc/not_anchored(datum/act/op/A)
+/obj/structure/reflector/proc/not_anchored(datum/act/op/A) /*returns: path*/
 	return (!anchored) ? null : /datum/msg/reflector/unweld_first
 
-/obj/structure/reflector/proc/dismantled(datum/act/op/A)
+/obj/structure/reflector/proc/dismantled(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You dismantle %T%...")), MSG_OTHERS(span_notice("%U% dismantles %T%.")))
 	if(buildstackamount)
 		new buildstacktype(drop_location(), buildstackamount)
 	replace_with(src, framebuildstacktype, framebuildstackamount)
 
-/obj/structure/reflector/proc/welded_down(datum/act/op/A)
+/obj/structure/reflector/proc/welded_down(datum/act/op/A) as null
 	set_anchored(TRUE)
 	act_message(A.actor, src, MSG_SELF(span_notice("You weld %T% to the floor...")), 		MSG_OTHERS(span_notice("%U% welds %T% to the floor.")), 		MSG_BLIND(span_hear("You hear welding.")))
 
-/obj/structure/reflector/proc/cut_free(datum/act/op/A)
+/obj/structure/reflector/proc/cut_free(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You start to cut %T% free from the floor...")), 		MSG_OTHERS(span_notice("%U% starts to cut %T% free from the floor.")), 		MSG_BLIND(span_hear("You hear welding.")))
 	set_anchored(FALSE)
 	to_chat(A.actor, span_notice("You cut [src] free from the floor."))
 
-/obj/structure/reflector/proc/rotate(mob/user)
+/obj/structure/reflector/proc/rotate(mob/user) as num
 	if (!can_rotate || admin)
 		to_chat(user, span_warning("The rotation is locked!"))
 		return FALSE
@@ -201,23 +201,23 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	return TRUE
 
 /// Re-checked: the person is still next to the reflector and able, and its rotation unlocked.
-/obj/structure/reflector/proc/angle_valid(datum/request/R)
+/obj/structure/reflector/proc/angle_valid(datum/request/R) as num
 	return can_rotate && !admin && answerer_holds(R, ANSWER_NEAR_SUBJECT | ANSWER_CAPABLE, src)
 
-/obj/structure/reflector/proc/angle_entered(datum/act/request/A)
+/obj/structure/reflector/proc/angle_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	setAngle(SIMPLIFY_DEGREES(A.answer.value))
 
-/obj/structure/reflector/proc/reflector_finished(mob/actor, atom/target, obj/item/held)
+/obj/structure/reflector/proc/reflector_finished(mob/actor, atom/target, obj/item/held) as num
 	return !!finished
 
 /// Requirement: answers null to allow or a reason.
-/obj/structure/reflector/proc/reflector_finished_holds(datum/act/op/A)
+/obj/structure/reflector/proc/reflector_finished_holds(datum/act/op/A) /*returns: path*/
 	var/answer = reflector_finished(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : MSG(req_failed)
 
-/obj/structure/reflector/proc/interaction_alt(datum/act/op/A)
+/obj/structure/reflector/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!CanUseTopic(user))
 		return TRUE
@@ -245,7 +245,7 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	admin = TRUE
 	anchored = TRUE
 
-/obj/structure/reflector/single/auto_reflect(obj/item/projectile/P, pdir, turf/ploc, pangle)
+/obj/structure/reflector/single/auto_reflect(obj/item/projectile/P, pdir as num, turf/ploc, pangle as num)
 	var/incidence = GET_ANGLE_OF_INCIDENCE(rotation_angle, (P.Angle + 180))
 	if(abs(incidence) > 90 && abs(incidence) < 270)
 		return FALSE
@@ -271,7 +271,7 @@ MSG_DEF(reflector/welding_down, span_notice("You start to weld %T% to the floor.
 	admin = TRUE
 	anchored = TRUE
 
-/obj/structure/reflector/double/auto_reflect(obj/item/projectile/P, pdir, turf/ploc, pangle)
+/obj/structure/reflector/double/auto_reflect(obj/item/projectile/P, pdir as num, turf/ploc, pangle as num)
 	var/incidence = GET_ANGLE_OF_INCIDENCE(rotation_angle, (P.Angle + 180))
 	var/new_angle = SIMPLIFY_DEGREES(rotation_angle + incidence)
 	redirect_projectile(P,new_angle)
@@ -350,8 +350,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister/phoron/cold)
 	setup(PROC_REF(chill_contents))
 
 /// Setup: the canister's gas starts at 2.72 K.
-/obj/machinery/portable_atmospherics/canister/phoron/cold/proc/chill_contents()
+/obj/machinery/portable_atmospherics/canister/phoron/cold/proc/chill_contents() as null
 	heat_set(src.air_contents, 2.72)
 
-/obj/structure/reflector/proc/build_allowed_projectile_typecache()
+/obj/structure/reflector/proc/build_allowed_projectile_typecache() as /list /*returns: list(path /obj/item/projectile/beam)*/
 	return list(/obj/item/projectile/beam)

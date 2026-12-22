@@ -2,7 +2,7 @@
 /// "composite stock" no longer exists; finished objects keep their materials
 /// separate and call these functions for the relevant part.
 
-/atom/proc/material_reaction_rate_multiplier()
+/atom/proc/material_reaction_rate_multiplier() as num
 	return 1
 
 /// A material's stable cache identity (MATERIAL_CACHE_ID()): its registry id when it is the
@@ -10,7 +10,7 @@
 /// registry id is a hash of their defining batch), otherwise a never-reused SHARED_CACHE_UID.
 /// Never a ref: a recycled ref could hand a new material another one's facts.
 PROC_SUMMARY(/proc/material_cache_id) // a never-reused id for a material, memoized on it: nothing that reads it can see it change
-/proc/material_cache_id(datum/material/M)
+/proc/material_cache_id(datum/material/M) as text
 	if(M.shared_cache_uid)
 		return M.shared_cache_uid
 	if(M.name && GLOB.name_to_material[M.name] == M)
@@ -24,7 +24,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 /// A material's physical vars changed after facts were read from it: every shared cache of
 /// material-derived facts clears (SC_ON_NOTICE; changes are rare). A material that was not yet
 /// registered when it got its cache id takes its registry id from now on.
-/datum/material/proc/material_facts_changed()
+/datum/material/proc/material_facts_changed() as null
 	shared_cache_uid = null
 	shared_cache_notice(/datum/notice/material_facts_changed)
 	PUBLISH(WORLD_NOTICE_BUS, material_facts_changed)
@@ -36,7 +36,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 	var/material_corrosion_revision = -1 as num
 	var/material_corrosion_cache = 0 as num
 
-/proc/material_gas_corrosion_load(datum/gas_mixture/mixture)
+/proc/material_gas_corrosion_load(datum/gas_mixture/mixture) as num
 	if(!mixture)
 		return 0
 	var/revision = mixture.revision()
@@ -60,23 +60,23 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 // Generic environmental state shared by pipes, vessels, cables, and machines is the object's
 // /datum/material_assembly (material_state.dm): liner and exterior integrity, fatigue, a leak.
 
-/obj/proc/material_environment_pressure_limit(base_pressure, radius_mm, wall_thickness_mm, temperature)
+/obj/proc/material_environment_pressure_limit(base_pressure as num, radius_mm as num, wall_thickness_mm as num, temperature as num) as num
 	var/selected_limit = construction_pressure_limit(radius_mm, wall_thickness_mm, temperature)
 	var/datum/material/steel = get_material_by_name(MAT_STEEL)
 	var/reference_limit = steel?.pressure_limit(radius_mm, wall_thickness_mm, T20C)
 	return (!isnull(selected_limit) && reference_limit) ? base_pressure * selected_limit / reference_limit : base_pressure
 
-/obj/proc/material_environment_begin_leak()
+/obj/proc/material_environment_begin_leak() as null
 	material_assembly(src).leaking = TRUE
 	material_service_of(src)?.schedule(0)
 
-/obj/proc/material_environment_repaired()
+/obj/proc/material_environment_repaired() as null
 	return
 
-/obj/proc/material_environment_owns_leak()
+/obj/proc/material_environment_owns_leak() as num
 	return FALSE
 
-/obj/proc/material_environment_rupture()
+/obj/proc/material_environment_rupture() as null
 	if(atom_rules_of(src).uses_integrity && max_integrity > 0)
 		take_damage(max_integrity, BRUTE)
 	else
@@ -85,7 +85,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 /// Applies conserved heat exchange, differential-pressure fatigue, and both
 /// wetted- and exterior-surface corrosion. Returns TRUE while another sample
 /// is physically required.
-/obj/proc/process_material_environment(datum/gas_mixture/internal, datum/gas_mixture/external, elapsed_seconds, base_pressure, radius_mm, wall_thickness_mm, allow_pressure = TRUE, service_owns_heat = FALSE, surface_fraction = 1)
+/obj/proc/process_material_environment(datum/gas_mixture/internal, datum/gas_mixture/external, elapsed_seconds as num, base_pressure as num, radius_mm as num, wall_thickness_mm as num, allow_pressure = TRUE as num, service_owns_heat = FALSE as num, surface_fraction = 1 as num) as num
 	if(!internal || QDELETED(src))
 		return FALSE
 	var/datum/material_assembly/wear = material_assembly(src)
@@ -146,20 +146,21 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 			var/datum/gas_mixture/leaked = source.remove_ratio(release_ratio)
 			destination.merge(leaked)
 			spent(leaked)
-			var/turf/open/open_turf = get_turf(src)
-			if(istype(open_turf))
+			var/turf/base_turf = get_turf(src)
+			if(istype(base_turf, /turf/open))
+				var/turf/open/open_turf = base_turf
 				open_turf.air_update_turf(FALSE, FALSE)
 			active = TRUE
 	return active
 
-/obj/proc/process_material_environment_now(datum/gas_mixture/internal, datum/gas_mixture/external, base_pressure, radius_mm, wall_thickness_mm, allow_pressure = TRUE)
+/obj/proc/process_material_environment_now(datum/gas_mixture/internal, datum/gas_mixture/external, base_pressure as num, radius_mm as num, wall_thickness_mm as num, allow_pressure = TRUE as num) as num
 	var/datum/material_assembly/wear = material_assembly(src)
 	var/now = world.time
 	var/elapsed_seconds = wear.last_process ? clamp((now - wear.last_process) / 10, 0, 30) : 0
 	wear.last_process = now
 	return process_material_environment(internal, external, elapsed_seconds, base_pressure, radius_mm, wall_thickness_mm, allow_pressure)
 
-/obj/proc/process_material_exterior(datum/gas_mixture/environment, elapsed_seconds) as num
+/obj/proc/process_material_exterior(datum/gas_mixture/environment, elapsed_seconds as num) as num
 	if(!environment || elapsed_seconds <= 0)
 		return FALSE
 	var/datum/material/exterior = material_for_role(MATERIAL_ROLE_JACKET) || material_for_role(MATERIAL_ROLE_INSULATION) || material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()
@@ -177,7 +178,7 @@ ACTION(material_facts_changed, FIXED, notice = /datum/notice/material_facts_chan
 			spent(src)
 	return TRUE
 
-/obj/item/reagent_containers/proc/construction_liner_material()
+/obj/item/reagent_containers/proc/construction_liner_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_LINER)
 
 /obj/item/reagent_containers/material_reaction_rate_multiplier()

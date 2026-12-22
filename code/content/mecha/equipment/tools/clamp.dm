@@ -22,28 +22,28 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 	op("pry_firedoor", ai(), takes("door"), wait(5 SECONDS, keeps = TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(pried_firedoor)))
 	op("pry_airlock", ai(), takes("door"), wait(15 SECONDS, keeps = TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(pried_airlock)))
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_blocked_firedoor(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_blocked_firedoor(datum/act/op/A) as num
 	var/obj/machinery/door/firedoor/FD = A.arg("door")
 	if(QDELETED(FD))
 		return OP_REFUSED
 	pry_firedoor(FD, TRUE)
 	return OP_OK
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_firedoor(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_firedoor(datum/act/op/A) as num
 	var/obj/machinery/door/firedoor/FD = A.arg("door")
 	if(QDELETED(FD))
 		return OP_REFUSED
 	pry_firedoor(FD, FALSE)
 	return OP_OK
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_airlock(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pried_airlock(datum/act/op/A) as num
 	var/obj/machinery/door/airlock/AD = A.arg("door")
 	if(QDELETED(AD))
 		return OP_REFUSED
 	pry_airlock(AD)
 	return OP_OK
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pry_firedoor(obj/machinery/door/firedoor/FD, unblock)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pry_firedoor(obj/machinery/door/firedoor/FD, unblock as num) as null
 	play_sfx(FD, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
 	if(unblock)
 		FD.set_blocked(0)
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 		FD.visible_message(span_danger("\The [chassis] forces \the [FD] open!"), chat_type = MESSAGE_TYPE_WARNING)
 		FD.force_open_by(chassis?.slot_item(MECHA_SLOT_PILOT))
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pry_airlock(obj/machinery/door/airlock/AD)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/pry_airlock(obj/machinery/door/airlock/AD) as null
 	if(!chassis?.Adjacent(AD))
 		return
 	set_welded(AD, FALSE)
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp)
 	AD.visible_message(span_danger("\The [chassis] tears \the [AD] open!"), chat_type = MESSAGE_TYPE_WARNING)
 	toggle_airlock(AD)
 
-/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/toggle_airlock(obj/machinery/door/airlock/AD)
+/obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp/proc/toggle_airlock(obj/machinery/door/airlock/AD) as null
 	if(is_welded(AD))
 		return
 	if(AD.density)

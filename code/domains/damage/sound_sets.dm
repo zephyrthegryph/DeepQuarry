@@ -4,14 +4,14 @@
 // Ids are defined in code/defines/host/sfx.dm. One row per set, below.
 
 /datum/sound_set
-	var/id
-	var/list/files
+	var/id //: num|text|null
+	var/list/files //: list(/file)
 	var/volume = 50 as num
 	var/vary = FALSE as num
 	var/extrarange = 0 as num
-	var/falloff = null
+	var/falloff = null //: num|null
 
-/datum/sound_set/New(id, list/files, volume = 50 as num, vary = FALSE as num, extrarange = 0 as num, falloff = null)
+/datum/sound_set/New(id /*: num|text|null */, list/files /*: list(/file) */, volume = 50 as num, vary = FALSE as num, extrarange = 0 as num, falloff = null as num)
 	src.id = id
 	src.files = files
 	src.volume = volume
@@ -20,14 +20,14 @@
 	src.falloff = falloff
 
 /// The id -> /datum/sound_set table. Built once, on first use.
-/proc/sound_set(id)
-	var/static/list/table
+/proc/sound_set(id as text) as /datum/sound_set
+	var/static/list/table /*: list(text = /datum/sound_set) */
 	if(!table)
 		table = build_sound_sets()
 	return table[id]
 
 /// Resolves a sound set id to one of its files; anything else (a file, a /sound) passes through.
-/proc/get_sfx(soundin)
+/proc/get_sfx(soundin) /*returns: /file|text|null*/
 	if(istext(soundin))
 		var/datum/sound_set/set_row = sound_set(soundin)
 		if(set_row)
@@ -39,7 +39,7 @@
  * vary / extrarange / falloff default to the set's values when left null.
  * The remaining arguments pass straight to playsound().
  */
-/proc/play_sfx(atom/source, id, volume_mult = 1 as num, volume = null, vary = null, extrarange = null, falloff = null, is_global = FALSE as num, frequency = null, channel = 0 as num, pressure_affected = TRUE as num, ignore_walls = TRUE as num, preference = null, volume_channel = null)
+/proc/play_sfx(atom/source, id as text, volume_mult = 1 as num, volume = null as num, vary = null as num, extrarange = null as num, falloff = null as num, is_global = FALSE as num, frequency = null as num, channel = 0 as num, pressure_affected = TRUE as num, ignore_walls = TRUE as num, preference = null as num, volume_channel = null as text) as null
 	var/datum/sound_set/set_row = sound_set(id)
 	if(!set_row)
 		CRASH("play_sfx: unknown sound set '[id]'")
@@ -48,7 +48,7 @@
 		isnull(falloff) ? set_row.falloff : falloff, is_global, frequency, channel, pressure_affected, \
 		ignore_walls, preference, volume_channel)
 
-/proc/build_sound_sets()
+/proc/build_sound_sets() as /list /*returns: list(text = /datum/sound_set)*/
 	. = list()
 	SOUND_SET(SFX_SHATTER, list('sound/effects/Glassbr1.ogg', 'sound/effects/Glassbr2.ogg', 'sound/effects/Glassbr3.ogg'), 70, TRUE)
 	SOUND_SET(SFX_EXPLOSION, list('sound/effects/Explosion1.ogg', 'sound/effects/Explosion2.ogg', 'sound/effects/Explosion3.ogg', 'sound/effects/Explosion4.ogg', 'sound/effects/Explosion5.ogg', 'sound/effects/Explosion6.ogg'), 75, TRUE)

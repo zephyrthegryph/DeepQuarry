@@ -17,11 +17,11 @@ CAPABILITIES(/obj/stale_probe)
 	contributes(STAT_STALE_LOW, PROC_REF(level_low))
 	contributes(STAT_STALE_OPEN, PROC_REF(level_low))
 
-/obj/stale_probe/proc/level_low(datum/act/A)
+/obj/stale_probe/proc/level_low(datum/act/A) as num
 	return gauge < 5
 
 /// A raw write: no setter, so no publish.
-/obj/stale_probe/proc/raw_gauge(value)
+/obj/stale_probe/proc/raw_gauge(value as num) as null
 	vars["gauge"] = value
 
 /// A draw fixture: an exact type whose draw reads `glow` and, by a route the read walker does not follow, `noise` and `quiet`. `quiet` is never given a
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/stale_probe)
 	var/noise = 0
 	var/quiet = 0
 
-/obj/stale_lamp/proc/set_glow(value)
+/obj/stale_lamp/proc/set_glow(value as num) as num
 	if(TRACKED_UNCHANGED(glow, value))
 		return FALSE
 	glow = value
@@ -48,15 +48,15 @@ SETTER(/obj/stale_lamp, glow)
 	. = ..()
 	look.state("lamp-[glow]-[vars["noise"]]-[vars["quiet"]]")
 
-/obj/stale_lamp/proc/raw_glow(value)
+/obj/stale_lamp/proc/raw_glow(value as num) as null
 	vars["glow"] = value
 
 /// A write of the untracked var, with no setter: nothing publishes.
-/obj/stale_lamp/proc/raw_quiet(value)
+/obj/stale_lamp/proc/raw_quiet(value as num) as null
 	vars["quiet"] = value
 
 /// The reports filed after index `since` (the length of GLOB.staleness_reports before the step under test).
-/proc/staleness_test_reports_since(since)
+/proc/staleness_test_reports_since(since as num) as /list
 	. = list()
 	for(var/i in since + 1 to length(GLOB.staleness_reports))
 		. += GLOB.staleness_reports[i]

@@ -90,11 +90,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug)
 	hat_bearer(nameof(hat), allowed = nameof(can_wear_hat))
 
 /// The help-stance input of catslug_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_hand_help(datum/act/op/A) as num
 	return catslug_interaction_hand(A, I_HELP)
 
 /// Old attackby: feeding (a hat goes on through the hat_bearer capability).
-/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/O = A.held
 	. = OP_OK
@@ -127,7 +127,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug)
 	play_sfx(src, SFX_ITEMS_EATFOOD)
 
 /// Old attack_hand; subtypes override this proc.
-/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/human/M = A.actor
 	. = OP_OK
 
@@ -186,7 +186,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug)
 	//legacy if-block emptied.
 		//legacy .wander reference removed (no equivalent on /datum/ai_brain).
 
-/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_color()
+/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_color() as null
 	set name = "Pick Color"
 	set desc = "You can set your color!"
 	if(picked_color)
@@ -194,7 +194,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug)
 		return
 	open_request(src, /datum/prompt/color, PROC_REF(catslug_color_picked), answerer = src, question = "Choose a color.", default = color, timeout = 0)
 
-/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/alienanimals/catslug/proc/catslug_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value && !picked_color)

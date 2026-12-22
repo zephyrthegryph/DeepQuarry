@@ -31,7 +31,7 @@
 	attacktext = list("haunts")
 	see_in_dark = 8
 
-	var/static/list/emote_threats = list(
+	var/static/list/emote_threats = list( //: list(text)
 								"I have come to collect a meal, now that your people have broken the seal.",
 								"The sight of me should make you fly, but know that regardless you will die.",
 								"Escape all this frustrating clamour, come sink with me into the glamour.",
@@ -109,24 +109,24 @@
 	icon_living = "ysbryd_deco"
 	icon_state = "ysbryd_deco"
 
-/mob/living/simple_mob/ysbryd/proc/connect_target(mob/living/M)
+/mob/living/simple_mob/ysbryd/proc/connect_target(mob/living/M) as null
 	if(!isliving(M))
 		return
 	rel_set(src, nameof(chosen_target), M)
 	if(!(VIS_EVENT_INVIS in hud_of(chosen_target)?.vis_enabled))
 		hud_of(chosen_target)?.plane_holder?.set_vis(VIS_EVENT_INVIS,TRUE)
-		hud_of(chosen_target)?.vis_enabled += VIS_EVENT_INVIS
+		hud_of(chosen_target)?.set_visibility_channel(VIS_EVENT_INVIS, TRUE)
 
-/mob/living/simple_mob/ysbryd/proc/disconnect_target()
+/mob/living/simple_mob/ysbryd/proc/disconnect_target() as null
 	if(!chosen_target)
 		return
 	if((VIS_EVENT_INVIS in hud_of(chosen_target)?.vis_enabled))
 		hud_of(chosen_target)?.plane_holder?.set_vis(VIS_EVENT_INVIS,FALSE)
-		hud_of(chosen_target)?.vis_enabled -= VIS_EVENT_INVIS
+		hud_of(chosen_target)?.set_visibility_channel(VIS_EVENT_INVIS, FALSE)
 	rel_clear(src, nameof(chosen_target))
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/ysbryd/replace_death(gibbed)
+/mob/living/simple_mob/ysbryd/replace_death(gibbed as num)
 	if(chosen_target)
 		disconnect_target()
 	dissolved(src)
@@ -139,7 +139,7 @@
 		src.movement_cooldown = -2
 	return ..()
 
-/mob/living/simple_mob/ysbryd/proc/handle_target()
+/mob/living/simple_mob/ysbryd/proc/handle_target() as null
 	if(!chosen_target)
 		return
 	chosen_target.status_set(STAT_FEAR, min((chosen_target.status_units(STAT_FEAR) + 3),102))

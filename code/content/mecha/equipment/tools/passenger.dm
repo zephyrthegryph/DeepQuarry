@@ -24,24 +24,24 @@
 	return ..()
 
 /// Somebody got in or out of the compartment: the chassis recounts its passengers (a requirement reads the tracked count).
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	. = ..()
 	if(slot_id == OCCUPANT_SLOT_MECHA_PASSENGER && chassis)
 		chassis.mecha_passenger_changed()
 
 /// The passenger's own Eject menu entry shows on them only while they are inside a passenger compartment.
-/mob/living/carbon/proc/in_passenger_compartment(datum/act/op/A)
+/mob/living/carbon/proc/in_passenger_compartment(datum/act/op/A) /*returns: path*/
 	var/obj/item/mecha_parts/mecha_equipment/tool/passenger/compartment = loc
 	if(!istype(compartment) || compartment.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER) != src)
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/proc/leave_passenger_compartment_chosen(datum/act/op/A)
+/mob/living/carbon/proc/leave_passenger_compartment_chosen(datum/act/op/A) as num
 	leave_passenger_compartment()
 	return OP_OK
 
 /// Gets the passenger out of the compartment they are in (an unlocked one).
-/mob/living/carbon/proc/leave_passenger_compartment()
+/mob/living/carbon/proc/leave_passenger_compartment() as null
 	var/obj/item/mecha_parts/mecha_equipment/tool/passenger/compartment = loc
 	if(!istype(compartment) || compartment.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER) != src)
 		return
@@ -50,22 +50,22 @@
 /obj/item/mecha_parts/mecha_equipment/tool/passenger/Exit(atom/movable/O)
 	return 0
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/move_inside(mob/user)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/move_inside(mob/user) as null
 	if (chassis)
 		act_message(user, chassis, others = span_notice("%U% starts to climb into %T%."))
 
 	perform_op(user, src, "board", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/forced_out(mob/user, mob/passenger_occupant)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/forced_out(mob/user, mob/passenger_occupant) as null
 	act_message(user, src, MSG_SELF(span_notice("You open the hatch on %T% and remove [passenger_occupant]!")), \
 		MSG_OTHERS(span_infoplain(span_bold("%U%") + " opens the hatch on %T% and removes [passenger_occupant]!")))
 	go_out()
 	mecha_log_message("[passenger_occupant] was removed.")
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/board_interrupted(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/board_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_info("You stop entering the exosuit."))
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/boarded(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/boarded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!src?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER))
 		if(!move_into(src, OCCUPANT_SLOT_MECHA_PASSENGER, user))
@@ -82,7 +82,7 @@
 		eject()
 
 /// The occupant gets out: at once when the hatch is unlocked, else after the emergency release.
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/eject()
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/eject() as null
 	var/mob/living/carbon/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER)
 	if(!occupant)
 		return
@@ -92,7 +92,7 @@
 		return
 	passenger_disembark(occupant)
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/emergency_unlocked(mob/living/carbon/occupant)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/emergency_unlocked(mob/living/carbon/occupant) as null
 	if(occupant != src?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER)) //Check if someone's released/replaced/bombed him already
 		return
 	if(door_locked)
@@ -102,14 +102,14 @@
 			chassis.visible_message(span_infoplain("The hatch on \the [chassis] unlocks."), span_hear("You hear something latching."))
 	passenger_disembark(occupant)
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/passenger_disembark(mob/living/carbon/occupant)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/passenger_disembark(mob/living/carbon/occupant) as null
 	to_chat(occupant, span_info("You climb out from \the [src]."))
 	go_out()
 	occupant_message("[occupant] disembarked.")
 	src.mecha_log_message("[occupant] disembarked.")
 	add_fingerprint(occupant)
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/go_out()
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/go_out() as null
 	var/mob/living/carbon/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER)
 	if(!occupant)
 		return
@@ -129,7 +129,7 @@
 
 /obj/item/mecha_parts/mecha_equipment/tool/passenger/equip_info_lines()
 	var/mob/living/carbon/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER)
-	var/list/lines = list()
+	var/list/lines /*: list(text) */ = list()
 	if(occupant)
 		lines += "Occupant: [occupant]"
 	lines += "Exterior Hatch: [door_locked ? "locked" : "unlocked"]"
@@ -140,7 +140,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/passenger, passeng
 /obj/item/mecha_parts/mecha_equipment/tool/passenger/equip_controls()
 	return TYPE_TABLE_GET(src, passenger_buttons)
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_lock")
 		return FALSE
 	toggle_hatch_lock()
@@ -149,7 +149,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/passenger, passeng
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/passenger)
 	op("board", ai(), wait(4 SECONDS), on_interrupt(PROC_REF(board_interrupted)), then(PROC_REF(boarded)))
 
-/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/toggle_hatch_lock()
+/obj/item/mecha_parts/mecha_equipment/tool/passenger/proc/toggle_hatch_lock() as null
 	door_locked = !door_locked
 	occupant_message("Passenger compartment hatch [door_locked? "locked" : "unlocked"].")
 	if (chassis)
@@ -160,11 +160,11 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/passenger)
 #define OCCUPIED 2
 
 /// Requirement for the mech's "Enter Passenger Compartment" Menu entry (old verbs |= on attach / -= on detach).
-/obj/mecha/proc/pred_mecha_has_passenger_bay(mob/actor, atom/target, obj/item/held)
+/obj/mecha/proc/pred_mecha_has_passenger_bay(mob/actor, atom/target, obj/item/held) as num
 	return !!(locate(/obj/item/mecha_parts/mecha_equipment/tool/passenger) in slot_contents())
 
 /// Requirement for climbing into a passenger compartment: TRUE, or why the user can't.
-/obj/mecha/proc/can_enter_passenger(mob/user, atom/target, obj/item/held)
+/obj/mecha/proc/can_enter_passenger(mob/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !ishuman(user) || !user.Adjacent(src))
 		return TRUE // the effect declines these silently
 	if(!isturf(user.loc))
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/passenger)
 	return TRUE
 
 /// Old verb "Enter Passenger Compartment" (added to the chassis while a compartment was attached).
-/obj/mecha/proc/move_inside_passenger(mob/user, obj/item/held)
+/obj/mecha/proc/move_inside_passenger(mob/user, obj/item/held) as null
 
 	//check that user can climb in
 	if (user.stat || !ishuman(user))

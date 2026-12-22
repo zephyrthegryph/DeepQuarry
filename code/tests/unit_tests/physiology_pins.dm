@@ -10,10 +10,10 @@
  */
 
 /// The scenarios: name -> the proc that sets one up on a fresh human; checkpoints are physiology steps.
-/proc/physiology_pin_scenarios()
+/proc/physiology_pin_scenarios() as /list
 	return list("healthy", "choking", "respiratory_arrest", "bvm", "cyanide", "dexalin_debt", "blood_loss", "deep_debt", "arrhythmia")
 
-/proc/physiology_pin_checkpoints(scenario)
+/proc/physiology_pin_checkpoints(scenario) as /list
 	switch(scenario)
 		if("healthy", "dexalin_debt", "bvm")
 			return list(1, 5)
@@ -22,7 +22,7 @@
 	return list(1, 10, 30)
 
 /// Puts `H` into the scenario.
-/proc/physiology_pin_setup(mob/living/carbon/human/H, scenario)
+/proc/physiology_pin_setup(mob/living/carbon/human/H, scenario) as null
 	switch(scenario)
 		if("choking")
 			H.body.afflict(/datum/affliction/airway_obstruction)
@@ -46,7 +46,7 @@
 			H.body.afflict(/datum/affliction/cardiac_arrhythmia)
 
 /// The vector as the pin writes it.
-/proc/physiology_pin_row(mob/living/carbon/human/H)
+/proc/physiology_pin_row(mob/living/carbon/human/H) as text
 	var/list/bp = H.body.blood_pressure()
 	return "vent=[round(H.body.ventilation(), 0.0001)] oxy=[round(H.body.oxygenation(), 0.0001)] perf=[round(H.body.perfusion(), 0.0001)] debt=[round(H.oxygen_debt(), 0.0001)] hr=[round(H.body.heart_rate(), 0.0001)] bp=[length(bp) ? "[round(bp[1], 0.0001)]/[round(bp[2], 0.0001)]" : "none"] rr=[round(H.body.respiratory_rate(), 0.0001)]"
 

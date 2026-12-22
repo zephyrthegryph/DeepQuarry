@@ -1,4 +1,4 @@
-/mob/proc/changeling_respec()
+/mob/proc/changeling_respec() as null
 
 	var/datum/changeling/changeling = changeling_power(0,0,100)
 	if(!changeling)

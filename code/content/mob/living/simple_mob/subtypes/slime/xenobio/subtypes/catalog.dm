@@ -3,7 +3,7 @@
 
 // Tier 1.
 
-/mob/living/simple_mob/slime/xenobio/purple/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/purple/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime spreads a toxin when it attacks. A biosuit or other thick armor can protect from the toxic attack.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/purple
@@ -21,7 +21,7 @@
 			/mob/living/simple_mob/slime/xenobio
 		)
 
-/mob/living/simple_mob/slime/xenobio/blue/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/blue/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The slime is resistant to the cold, and attacks from this slime can inject cryotoxin into you. \
 	A biosuit or other thick armor can protect from the injection.") + additional_information)
 
@@ -42,7 +42,7 @@
 			/mob/living/simple_mob/slime/xenobio
 		)
 
-/mob/living/simple_mob/slime/xenobio/silver/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/silver/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Tasers, including the slime version, are ineffective against this slime. The slimebaton still works.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/silver
@@ -86,7 +86,7 @@ CAPABILITY(/mob/living/simple_mob/slime/xenobio/silver, reflects(list(/obj/item/
 
 // Tier 4
 
-/mob/living/simple_mob/slime/xenobio/red/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/red/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is faster than the others. Attempting to discipline this slime will always cause it to go rabid and berserk.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/red
@@ -104,7 +104,7 @@ CAPABILITY(/mob/living/simple_mob/slime/xenobio/silver, reflects(list(/obj/item/
 			/mob/living/simple_mob/slime/xenobio/orange
 		)
 
-/mob/living/simple_mob/slime/xenobio/sapphire/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/sapphire/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime uses more robust tactics when fighting and won't hold back, so it is dangerous to be alone \
 	with one if hostile, and especially dangerous if they outnumber you.") + additional_information)
 
@@ -123,7 +123,7 @@ CAPABILITY(/mob/living/simple_mob/slime/xenobio/silver, reflects(list(/obj/item/
 		/mob/living/simple_mob/slime/xenobio/gold
 	)
 
-/mob/living/simple_mob/slime/xenobio/light_pink/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/light_pink/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is effectively always disciplined initially.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/light_pink
@@ -140,7 +140,7 @@ CAPABILITY(/mob/living/simple_mob/slime/xenobio/silver, reflects(list(/obj/item/
 	)
 
 // Special
-/mob/living/simple_mob/slime/xenobio/rainbow/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/rainbow/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is considered to be the same color as all other slime colors at the same time for the purposes of \
 	other slimes being friendly to them, and therefore will never be harmed by another slime. \
 	Attacking this slime will provoke the wrath of all slimes within range.") + additional_information)

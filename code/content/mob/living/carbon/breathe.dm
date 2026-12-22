@@ -45,7 +45,7 @@
 
 /// The carbon's air steps run at once (air_hazard_now()): a breath first (the oxygen alert, the gasp, the first
 /// breath damage), then the environment exchange.
-/mob/living/carbon/air_hazard_steps(reason, breath, environment)
+/mob/living/carbon/air_hazard_steps(reason as text, breath as num, environment as num)
 	if(breath && src.stat != DEAD && src.breathes())
 		var/datum/physiology/P = src.body?.physiology
 		if(P)
@@ -55,19 +55,19 @@
 
 /// The valve opened or closed (a tank, a pump, a rig): what this mob breathes changed, so it breathes at once. Closing the valve in
 /// poisoned air otherwise left the sleeping breath step waiting for its resample, the room's air long past its watch levels.
-/mob/living/carbon/proc/internal_changed(datum/act/A)
+/mob/living/carbon/proc/internal_changed(datum/act/A) as null
 	air_hazard_now("its internals changed")
 
 /mob/living/carbon/life_breathing_rewake()
 	return src.breathes() ? BREATH_STEADY_RESAMPLE : 0
 
 /// One breath, taken the way the body breathes (P2-S7: its breath profile; none, no breath).
-/mob/living/carbon/proc/life_breathing_breathe()
+/mob/living/carbon/proc/life_breathing_breathe() as null
 	var/datum/breath_profile/profile = src.breath_profile()
 	profile?.take_breath(src)
 
 /// A breath through the lungs: pick the breath source, exchange gas, exhale.
-/mob/living/carbon/proc/life_breathing_lung_breath()
+/mob/living/carbon/proc/life_breathing_lung_breath() as null
 
 	var/datum/gas_mixture/breath = null
 
@@ -98,10 +98,13 @@
 
 			breath = vacuum //still nothing? must be vacuum
 
+	var/exposed = life_breathing_inhale_vapour(breath)
 	life_breathing_exchange(breath)
+	if(exposed)
+		set_breath_hazard(TRUE)
 	life_breathing_exhale(breath)
 
-/mob/living/carbon/proc/get_breath_from_internal(volume_needed=BREATH_VOLUME) //hopefully this will allow overrides to specify a different default volume without breaking any cases where volume is passed in.
+/mob/living/carbon/proc/get_breath_from_internal(volume_needed=BREATH_VOLUME as num) as /datum/gas_mixture //hopefully this will allow overrides to specify a different default volume without breaking any cases where volume is passed in.
 	if(internal)
 		if (!contents.Find(internal))
 			rel_clear(src, nameof(internal))
@@ -116,7 +119,7 @@
 				hud_used?.internals?.icon_state = "internal0"
 	return null
 
-/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME) as /datum/gas_mixture
+/mob/living/carbon/proc/life_breathing_breath_from_environment(volume_needed=BREATH_VOLUME as num) as /datum/gas_mixture
 	var/datum/gas_mixture/breath = null
 
 	var/datum/gas_mixture/environment
@@ -137,55 +140,73 @@
 	return null
 
 //Handle possble chem smoke effect
-/mob/living/carbon/proc/life_breathing_inhale_smoke(datum/gas_mixture/environment)
+/mob/living/carbon/proc/life_breathing_inhale_smoke(datum/gas_mixture/environment) as null
 	if(src.get_equipped_item(SLOT_ID_MASK) && (worn_of(src.get_equipped_item(SLOT_ID_MASK)).flags & BLOCK_GAS_SMOKE_EFFECT))
 		return
 
-	for(var/obj/effect/effect/smoke/chem/smoke in view(1, src))
+	for(var/obj/effect/effect/smoke/chem/smoke in exterior_seen(1, src))
 		if(smoke.reagents.total_volume)
 			smoke.reagents.trans_to_mob(src, 10, CHEM_INGEST, copy = 1)
 			//maybe check air pressure here or something to see if breathing in smoke is even possible.
 			// I dunno, maybe the reagents enter the blood stream through the lungs?
 			break // If they breathe in the nasty stuff once, no need to continue checking
-	life_breathing_inhale_vapour()
 
-/// Vapour of a reagent that is not an atmos gas (code/world/systems/chem_vapour.dm) on the breather's tile goes into the blood a breath at a time, where the reagent acts as
-/// it normally does; a tile with a lot of it tints the breather's view. Same masks as smoke: the callers return before this when one blocks it.
-/mob/living/carbon/proc/life_breathing_inhale_vapour()
-	var/turf/T = src.loc
-	if(!isturf(T))
+/// Use only the actual parcel that passed filtration or came from internals.
+/mob/living/carbon/proc/life_breathing_inhale_vapour(datum/gas_mixture/breath) as num
+	var/obj/item/mask = get_equipped_item(SLOT_ID_MASK)
+	if(!breath || !bloodstr || (mask && !istype(mask, /obj/item/clothing/mask/gas) && (worn_of(mask).flags & BLOCK_GAS_SMOKE_EFFECT)))
 		set_fullscreen(FALSE, "chem_vapour")
-		return
-	var/present = chem_vapour_total_at(T)
-	if(present <= 0)
+		return FALSE
+	var/list/gases = breath.get_gases()
+	var/list/accepted = list()
+	var/total = 0
+	var/dominant
+	var/largest = 0
+	for(var/key in gases)
+		var/list/formula = airborne_formula(key)
+		if(!length(formula))
+			continue
+		accepted[key] = formula
+		total += gases[key]
+		if(gases[key] > largest)
+			largest = gases[key]
+			dominant = formula[1]
+	if(total < VAPOUR_TINT_UNITS * CHEM_GAS_MOLES_PER_UNIT * BREATH_VOLUME / CELL_VOLUME)
 		set_fullscreen(FALSE, "chem_vapour")
-		return
-	if(present >= VAPOUR_TINT_UNITS)
-		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[chem_vapour_main_reagent_at(T)]
-		var/atom/movable/screen/fullscreen/vapour/tint = src.overlay_fullscreen("chem_vapour", /atom/movable/screen/fullscreen/vapour)
+	else
+		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[dominant]
+		var/atom/movable/screen/fullscreen/vapour/tint = overlay_fullscreen("chem_vapour", /atom/movable/screen/fullscreen/vapour)
 		if(tint && R)
 			tint.set_color(R.color)
-	else
-		set_fullscreen(FALSE, "chem_vapour")
-	var/list/taken = chem_vapour_take(T, VAPOUR_INHALE_FRACTION, VAPOUR_INHALE_MAX)
-	if(!length(taken) || !src.bloodstr)
-		return
-	for(var/id in taken)
-		src.bloodstr.add_reagent(id, taken[id], safety = 1)
-	src.bloodstr.handle_reactions()
+	if(total <= 0)
+		return FALSE
+	var/share = min(VAPOUR_INHALE_FRACTION, min(VAPOUR_INHALE_MAX, bloodstr.get_free_space()) * CHEM_GAS_MOLES_PER_UNIT / total)
+	if(share <= 0)
+		return TRUE
+	for(var/key in accepted)
+		var/list/formula = accepted[key]
+		var/parts = 0
+		for(var/id in formula)
+			parts += formula[id]
+		var/moles = gases[key] * share
+		breath.adjust_moles(key, -moles)
+		for(var/id in formula)
+			bloodstr.add_reagent(id, moles * formula[id] / (CHEM_GAS_MOLES_PER_UNIT * parts), safety = TRUE)
+	bloodstr.handle_reactions()
 	if(GLOB.chem_trace)
-		log_world("CHEM: [src] breathed vapour into the blood ([present] units on the tile)")
+		log_world("CHEM: [src] absorbed [total * share / CHEM_GAS_MOLES_PER_UNIT]u from a filtered breath")
+	return TRUE
 
 /// Gas exchange for one breath (species breath and poison gases, oxygenation).
-/mob/living/carbon/proc/life_breathing_exchange(datum/gas_mixture/breath)
+/mob/living/carbon/proc/life_breathing_exchange(datum/gas_mixture/breath) as num
 	return
 
-/mob/living/carbon/proc/life_breathing_exhale(datum/gas_mixture/breath)
+/mob/living/carbon/proc/life_breathing_exhale(datum/gas_mixture/breath) as null
 	if(breath)
 		src.loc.assume_air(breath) //by default, exhale
 
 /// Records whether the last breath carried a gas that acts on every breath (physiology breath_hazard).
-/mob/living/carbon/proc/set_breath_hazard(value as num)
+/mob/living/carbon/proc/set_breath_hazard(value as num) as null
 	var/datum/physiology/P = src.body?.physiology
 	if(P)
 		P.breath_hazard = value

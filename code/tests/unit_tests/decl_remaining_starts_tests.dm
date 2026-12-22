@@ -7,7 +7,7 @@
 	dview(0, test_floor())
 	status_policies()
 
-/datum/unit_test/decl_remaining/proc/scope_fixture()
+/datum/unit_test/decl_remaining/proc/scope_fixture() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 
 /obj/item/fixture_decl_hidden_item
@@ -80,7 +80,7 @@
 
 /// Real pAI teardown may damage its card and emit sparks; own those actual
 /// products before the fixture's general object cleanup, including on assertion failure.
-/datum/unit_test/decl_remaining/proc/clean_flipper(obj/item/paicard/flipper/F, turf/T, list/prior)
+/datum/unit_test/decl_remaining/proc/clean_flipper(obj/item/paicard/flipper/F, turf/T, list/prior) as null
 	if(!QDELETED(F))
 		if(!QDELETED(F.pai))
 			qdel(F.pai)

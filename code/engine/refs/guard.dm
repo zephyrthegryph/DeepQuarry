@@ -28,7 +28,7 @@
 /// its own teardown still makes: contents adoption passes LIFECYCLE_PHASE_LINKS, because a dying
 /// holder's contents step (phase 3) adopts contents into its slots to resolve
 /// them by policy. The target's threshold never moves.
-/proc/own_guard(datum/holder, datum/target, what, holder_refuse_phase = LIFECYCLE_REFUSE_PHASE)
+/proc/own_guard(datum/holder, datum/target, what as text, holder_refuse_phase = LIFECYCLE_REFUSE_PHASE as num) as num
 	var/holder_dying = isdatum(holder) && (holder_refuse_phase == LIFECYCLE_REFUSE_PHASE ? LIFECYCLE_DYING(holder) : holder.destroy_phase >= holder_refuse_phase)
 	if(!holder_dying && !(isdatum(target) && LIFECYCLE_DYING(target)))
 		return TRUE

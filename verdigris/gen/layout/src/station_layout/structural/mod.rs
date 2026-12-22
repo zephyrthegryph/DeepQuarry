@@ -141,10 +141,6 @@ impl Rng {
     fn choose(&mut self, length: usize) -> usize {
         (self.next() % length as u64) as usize
     }
-
-    fn signed(&mut self, radius: i16) -> i16 {
-        (self.next() % u64::from((radius * 2 + 1) as u16)) as i16 - radius
-    }
 }
 
 pub fn generate_station_layout(request: &LayoutRequest) -> Result<StationLayout, LayoutError> {

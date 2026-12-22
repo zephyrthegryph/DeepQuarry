@@ -16,9 +16,9 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/repository/decls)
 /datum/repository/decls
-	var/list/fetched_decls
-	var/list/fetched_decl_types
-	var/list/fetched_decl_subtypes
+	var/list/fetched_decls //: list(path = /datum/decl)
+	var/list/fetched_decl_types //: list(path = list(path = /datum/decl|null))
+	var/list/fetched_decl_subtypes //: list(path = list(path = /datum/decl|null))
 
 /datum/repository/decls/New()
 	..()
@@ -28,24 +28,24 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/repository/decls)
 
 /// A memoized lookup: a decl is built once from its type and never replaced, so a read of one has nothing to subscribe to.
 PROC_SUMMARY(/datum/repository/decls/proc/get_decl)
-/datum/repository/decls/proc/get_decl(decl_type)
+/datum/repository/decls/proc/get_decl(decl_type /*: path /datum/decl */) as /datum/decl
 	ASSERT(ispath(decl_type))
 	. = fetched_decls[decl_type]
 	if(!.)
 		. = new decl_type()
 		fetched_decls[decl_type] = .
 
-/datum/repository/decls/proc/get_decls(list/decl_types)
+/datum/repository/decls/proc/get_decls(list/decl_types) as /list /*returns: list(path = /datum/decl|null)*/
 	. = list()
 	for(var/decl_type in decl_types)
 		.[decl_type] = get_decl(decl_type)
 
-/datum/repository/decls/proc/get_decls_unassociated(list/decl_types)
+/datum/repository/decls/proc/get_decls_unassociated(list/decl_types) as /list /*returns: list(/datum/decl|null)*/
 	. = list()
 	for(var/decl_type in decl_types)
 		. += get_decl(decl_type)
 
-/datum/repository/decls/proc/get_decls_of_type(decl_prototype)
+/datum/repository/decls/proc/get_decls_of_type(decl_prototype /*: path */) as /list /*returns: list(path = /datum/decl|null)*/
 	. = fetched_decl_types[decl_prototype]
 	if(!.)
 		. = get_decls(typesof(decl_prototype))
@@ -53,13 +53,13 @@ PROC_SUMMARY(/datum/repository/decls/proc/get_decl)
 
 /// The same memoization over a prototype's subtypes.
 PROC_SUMMARY(/datum/repository/decls/proc/get_decls_of_subtype)
-/datum/repository/decls/proc/get_decls_of_subtype(decl_prototype)
+/datum/repository/decls/proc/get_decls_of_subtype(decl_prototype /*: path */) as /list /*returns: list(path = /datum/decl|null)*/
 	. = fetched_decl_subtypes[decl_prototype]
 	if(!.)
 		. = get_decls(subtypesof(decl_prototype))
 		fetched_decl_subtypes[decl_prototype] = .
 
 // Decls are immutable singletons and refuse deletion.
-/datum/decl/lifecycle_keep(force)
+/datum/decl/lifecycle_keep(force as num)
 	stack_trace("Prevented attempt to delete a decl instance: [log_info_line(src)]")
 	return TRUE

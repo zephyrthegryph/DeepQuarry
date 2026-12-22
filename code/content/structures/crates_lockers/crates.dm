@@ -13,7 +13,7 @@
 	/// Ordinary paper carrying the currently sealed freight ledger.
 	var/obj/item/paper/shipping_ledger
 	/// Refs of the exact cargo present when the ledger was sealed.
-	var/list/shipping_ledger_snapshot
+	var/list/shipping_ledger_snapshot //: list(text = json)
 
 	open_sound = SFX_EFFECTS_CRATE_OPEN
 	close_sound = SFX_EFFECTS_CRATE_CLOSE
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/structure/closet/crate)
 					return 2
 
 	playsound(src, open_sound, 50, 1, -3)
-	slot_empty(CONTAINER_SLOT_INTERIOR, get_turf(src))
+	show_grid_contents()
 	climb_shake_off(src, null) // before the door moves: the climb waits on it being shut
 	set_opened(TRUE)
 	return 1
@@ -78,11 +78,13 @@ CAPABILITIES(/obj/structure/closet/crate)
 		return 0
 	if(!src.can_close())
 		return 0
+	// Retire all viewers before the floor-to-slot transfers invalidate their layouts.
+	cell_grid_close_all(src)
 
 	playsound(src, close_sound, 50, 1, -3)
 	// Each object takes its footprint's cells; what has no free rectangle stays out.
 	for(var/obj/O in get_turf(src))
-		if(O.density || O.anchored || istype(O,/obj/structure/closet) || istype(O,/obj/effect/abstract))
+		if(isitem(O) || O.density || O.anchored || istype(O,/obj/structure/closet) || istype(O,/obj/effect/abstract))
 			continue
 		if(istype(O, /obj/structure/bed)) //This is only necessary because of rollerbeds and swivel chairs.
 			var/obj/structure/bed/B = O
@@ -90,7 +92,9 @@ CAPABILITIES(/obj/structure/closet/crate)
 				continue
 		move_into(src, null, O)
 
+	hide_grid_contents()
 	set_opened(FALSE)
+	PUBLISH(src, closet_closed)
 	return 1
 
 /// A crate takes no person a grab holds.
@@ -98,7 +102,7 @@ CAPABILITIES(/obj/structure/closet/crate)
 	return /datum/msg/crate/no_grabs
 
 /// A length of cable rigs it.
-/obj/structure/closet/crate/proc/rig_with_cable(datum/act/op/A)
+/obj/structure/closet/crate/proc/rig_with_cable(datum/act/op/A) as num
 	var/obj/item/stack/cable_coil/C = A.held
 	if(!C.use(1))
 		return OP_REFUSED
@@ -106,18 +110,18 @@ CAPABILITIES(/obj/structure/closet/crate)
 	return OP_OK
 
 /// An electropack goes in beside the cable.
-/obj/structure/closet/crate/proc/pack_attached(datum/act/op/A)
+/obj/structure/closet/crate/proc/pack_attached(datum/act/op/A) as num
 	if(!own_bring_in(src, nameof(contents), A.held, null, A.actor, TRUE, null, FALSE))
 		return OP_REFUSED
 	return OP_OK
 
-/obj/structure/closet/crate/proc/rigging_cut(datum/act/op/A)
+/obj/structure/closet/crate/proc/rigging_cut(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 100, 1)
 	set_rigged(FALSE)
 	return OP_OK
 
 /// Wirecutters on a crate with nothing to cut work it as a hand does.
-/obj/structure/closet/crate/proc/touched_with_cutters(datum/act/op/A)
+/obj/structure/closet/crate/proc/touched_with_cutters(datum/act/op/A) as num
 	perform_op(A.actor, src, "door", origin = ORIGIN_SYSTEM)
 	return OP_OK
 
@@ -150,7 +154,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(secure_crate_emp)))
 
 /// Whoever works the lock is not shut in with it.
-/obj/structure/closet/crate/secure/proc/actor_outside(datum/act/op/A)
+/obj/structure/closet/crate/secure/proc/actor_outside(datum/act/op/A) /*returns: path*/
 	return (A.actor?.loc != src) ? null : /datum/msg/req_failed
 
 /// A hand's work on a locked crate is its lock; on an unlocked one, its door.
@@ -173,12 +177,12 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	return lock_locked(src) ? "locked" : "unlocked"
 
 /// An energy blade emags it.
-/obj/structure/closet/crate/secure/proc/blade_emagged(datum/act/op/A)
+/obj/structure/closet/crate/secure/proc/blade_emagged(datum/act/op/A) as num
 	emag_target(src, INFINITY, A.actor)
 	return OP_OK
 
 /// An emag breaks the lock for good (a second does nothing).
-/obj/structure/closet/crate/secure/proc/on_emag(datum/act/op/A)
+/obj/structure/closet/crate/secure/proc/on_emag(datum/act/op/A) as num
 	if(!broken)
 		play_sfx(src, SFX_SPARKS, 1.2)
 		force_lock(FALSE)
@@ -187,7 +191,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	return OP_OK
 
 /// An EMP may toggle the lock, pop the crate or scramble its access.
-/obj/structure/closet/crate/secure/proc/secure_crate_emp(datum/act/A)
+/obj/structure/closet/crate/secure/proc/secure_crate_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/severity = max(N.packet?.severity, 1)
 	if(!broken && !opened && prob(50/severity))
@@ -764,4 +768,3 @@ CAPABILITIES(/obj/structure/closet/crate/secure)
 	icon = 'icons/obj/closets/bases/fencrate_vr.dmi'
 	closet_appearance_type = /datum/decl/closet_appearance/crate/fennec
 	points_per_crate = 0
-

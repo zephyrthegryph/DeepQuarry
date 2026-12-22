@@ -1,7 +1,7 @@
 /// Physical material workshop. Inputs and outputs are always ordinary material
 /// stacks; machines never expose a bespoke batch carrier or workpiece item.
 
-/datum/material_batch/proc/dominant_color()
+/datum/material_batch/proc/dominant_color() as text
 	var/datum/material/dominant
 	var/dominant_amount = 0
 	for(var/material_name in composition)
@@ -10,7 +10,7 @@
 			dominant_amount = LAZYACCESS(composition, material_name)
 	return dominant?.icon_colour || "#8b8b8b"
 
-/proc/material_batch_absorb_sheet(datum/material_batch/batch, obj/item/stack/material/stack)
+/proc/material_batch_absorb_sheet(datum/material_batch/batch, obj/item/stack/material/stack) as num
 	if(!istype(batch) || !istype(stack) || !stack.material || stack.amount < 1 || batch.amount >= MATERIAL_SCIENCE_MAX_BATCH)
 		return FALSE
 	stack.ensure_traces()
@@ -27,7 +27,8 @@
 		// field treatments are deliberately destroyed by remelting, but the
 		// recovered metal is now economically and contractually traceable.
 		batch.record_recovery(max(0.1, source.unit_production_cost() * 0.5))
-		LAZYADD(batch.process_history, "remelted reclaimed [source.display_name()]")
+		var/log_line = "remelted reclaimed [source.display_name()]"
+		LAZYADD(batch.process_history, log_line)
 	else
 		batch.add_material(stack.material.name, 1)
 		for(var/trace_id in stack.trace_amounts)
@@ -38,7 +39,7 @@
 	batch.recalculate()
 	return TRUE
 
-/proc/replace_processed_stack(obj/item/stack/material/old_stock, datum/material_batch/new_batch, atom/location)
+/proc/replace_processed_stack(obj/item/stack/material/old_stock, datum/material_batch/new_batch, atom/location) as /obj/item/stack/material/processed_alloy
 	if(!istype(old_stock) || !istype(new_batch))
 		return null
 	var/amount = old_stock.get_amount()
@@ -58,8 +59,8 @@
 	anchored = TRUE
 	density = TRUE
 	use_power = USE_POWER_IDLE
-	var/list/feedstock
-	var/list/carbon_feed
+	var/list/feedstock //: list(/obj/item/stack/material)
+	var/list/carbon_feed //: list(/obj/item/ore)
 	var/tmp/obj/item/stack/material/processed_alloy/output_stock
 	var/firing = FALSE as num
 	var/datum/gas_mixture/chamber_air
@@ -75,6 +76,8 @@ CAPABILITIES(/obj/machinery/material_furnace)
 	owns_one(nameof(chamber_air), /datum/gas_mixture)
 	op("load_stock", item(/obj/item/stack/material), priority(OP_PRIORITY_DEFAULT - 1), label("Load material"), needs(req(PROC_REF(can_load_stock_holds))), then(PROC_REF(interaction_load_stock)))
 	op("load_carbon", item(/obj/item/ore/coal), priority(OP_PRIORITY_DEFAULT - 1), label("Add carbon"), then(PROC_REF(interaction_load_carbon)))
+	op("mist_catalogue", menu(button = "Mist discoveries"), label("Mist discoveries"), needs(req_adjacent(), req_capable(), req(PROC_REF(mist_catalogue_ready))), asks(/datum/prompt/choice, fields = list("title" = "Mist discoveries", "question" = "Choose a formula to review.", "choices" = computed(PROC_REF(mist_choices))), step = "formula"), then(PROC_REF(review_mist)))
+	op("synthesize_mist", menu(button = "Synthesize mist"), label("Synthesize mist"), needs(req_adjacent(), req_capable(), req(PROC_REF(mist_refusal))), then(PROC_REF(synthesize_mist)))
 	op("transfer_gas", item(/obj/item/tank), priority(OP_PRIORITY_DEFAULT - 1), label("Transfer gas"), then(PROC_REF(interaction_transfer_gas)))
 	op("transfer_reagents", item(/obj/item/reagent_containers), priority(OP_PRIORITY_DEFAULT - 1), label("Pour"), then(PROC_REF(interaction_transfer_reagents)))
 	op("eject_contents", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject contents"), needs(req_adjacent(), req_capable(), req_is(nameof(firing), FALSE, because = MSG(material_furnace/firing)), req(PROC_REF(can_eject_contents_holds))), begins(MSG(material_furnace/opening)), wait(1 SECOND), then(PROC_REF(eject_contents_done)))
@@ -85,7 +88,7 @@ CAPABILITIES(/obj/machinery/material_furnace)
 
 DECLARE_GAS(/obj/machinery/material_furnace, "chamber_air", 500, T20C, null)
 
-/obj/machinery/material_furnace/proc/machinery_material_furnace_setup()
+/obj/machinery/material_furnace/proc/machinery_material_furnace_setup() as null
 	var/turf/furnace_turf = get_turf(src)
 	var/datum/gas_mixture/environment = furnace_turf?.return_air()
 	if(environment)
@@ -94,6 +97,15 @@ DECLARE_GAS(/obj/machinery/material_furnace, "chamber_air", 500, T20C, null)
 /obj/machinery/material_furnace/examine(mob/user)
 	. = ..()
 	. += span_notice("Loaded stock: [LAZYLEN(feedstock)] stack(s); chemical medium: [round(reagents?.total_volume || 0, 0.1)]u.")
+	. += span_notice("Pour two to four ingredients in whole units, then choose Synthesize mist. Try water with cleaner for a settling wash or luminol for a glowing cloud. Use a low-pressure tank to draw gas, or fire stock to capture its additives.")
+	var/list/preview = mist_charge()
+	if(preview)
+		. += span_notice("Charge: [preview["name"]]. Settles below [round(preview["dewpoint"], 0.1)] K. [isnull(GAS_IDX(preview["key"])) ? "New formula" : "Known formula"].")
+	if(chamber_air)
+		var/list/gases = chamber_air.get_gases()
+		for(var/gas in gases)
+			if(istext(gas) && gas_recipe(gas))
+				. += span_notice("[GLOB.gas_data.name[gas]]: [round(gases[gas], 0.01)] mol")
 	if(output_stock())
 		. += span_notice("Finished alloy is ready. Click the furnace to collect it.")
 	else if(LAZYLEN(feedstock))
@@ -102,7 +114,7 @@ DECLARE_GAS(/obj/machinery/material_furnace, "chamber_air", 500, T20C, null)
 		. += span_notice("Chamber: [round(chamber_air.return_pressure(), 0.1)] kPa at [round(chamber_air.return_temperature(), 0.1)] K.")
 
 /// Requirement: can_load_stock returns null to allow, or a refusal reason.
-/obj/machinery/material_furnace/proc/can_load_stock_holds(datum/act/op/A)
+/obj/machinery/material_furnace/proc/can_load_stock_holds(datum/act/op/A) as text
 	var/obj/item/stack/material/typed_held = A.held
 	return can_load_stock(A.actor, src, typed_held)
 
@@ -110,22 +122,22 @@ MSG_DEF(material_furnace/opening, span_notice("You begin opening %T%."), span_no
 MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while firing")
 
 /// Requirement: can_eject_contents returns null to allow, or a refusal reason.
-/obj/machinery/material_furnace/proc/can_eject_contents_holds(datum/act/op/A)
+/obj/machinery/material_furnace/proc/can_eject_contents_holds(datum/act/op/A) as text
 	return can_eject_contents(A.actor, src, A.held)
 
 /// Requirement: can_use_furnace returns null to allow, or a refusal reason.
-/obj/machinery/material_furnace/proc/can_use_furnace_holds(datum/act/op/A)
+/obj/machinery/material_furnace/proc/can_use_furnace_holds(datum/act/op/A) as text
 	return can_use_furnace(A.actor, src, A.held)
 
 /// Requirement: TRUE, or why this stack can't be loaded now.
-/obj/machinery/material_furnace/proc/can_load_stock(mob/user, atom/target, obj/item/stack/material/held)
+/obj/machinery/material_furnace/proc/can_load_stock(mob/user, atom/target, obj/item/stack/material/held) as text
 	if(firing || output_stock())
 		return "the furnace must be idle and its output removed first"
 	if(istype(held) && held.uses_charge)
 		return "[held] is drawn from a matter synthesiser and can't be charged into the furnace as physical stock"
 	return null
 
-/obj/machinery/material_furnace/proc/interaction_load_stock(datum/act/op/A)
+/obj/machinery/material_furnace/proc/interaction_load_stock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/material/stock = A.held
 	if(!move_into(src, nameof(src.feedstock), stock, user)) // the user is told why
@@ -133,7 +145,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	act_message(user, src, others = span_notice("%U% loads [stock] into %T%."))
 	return OP_OK
 
-/obj/machinery/material_furnace/proc/interaction_load_carbon(datum/act/op/A)
+/obj/machinery/material_furnace/proc/interaction_load_carbon(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	if(firing || output_stock())
@@ -143,7 +155,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	act_message(user, src, others = span_notice("%U% adds carbon to %T%'s charge."))
 	return OP_OK
 
-/obj/machinery/material_furnace/proc/interaction_transfer_gas(datum/act/op/A)
+/obj/machinery/material_furnace/proc/interaction_transfer_gas(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tank/tank = A.held
 	if(firing)
@@ -159,7 +171,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 		act_message(user, src, others = span_notice("%U% transfers gas [from_tank ? "from [tank] into" : "from %T% into"] the furnace chamber."))
 	return OP_OK
 
-/obj/machinery/material_furnace/proc/interaction_transfer_reagents(datum/act/op/A)
+/obj/machinery/material_furnace/proc/interaction_transfer_reagents(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/container = A.held
 	if(container.reagents?.total_volume)
@@ -170,7 +182,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	return OP_DECLINE
 
 /// Requirement: TRUE when there is output to take or a charge that can be fired, else why not.
-/obj/machinery/material_furnace/proc/can_use_furnace(mob/user, atom/target, obj/item/held)
+/obj/machinery/material_furnace/proc/can_use_furnace(mob/user, atom/target, obj/item/held) as text
 	if(output_stock() && !firing)
 		return null
 	if(firing)
@@ -181,7 +193,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 		return "the furnace has no power or requires repairs"
 	return null
 
-/obj/machinery/material_furnace/proc/interaction_use(datum/act/op/A)
+/obj/machinery/material_furnace/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(output_stock() && !firing)
 		var/obj/item/stack/material/processed_alloy/finished = output_stock()
@@ -202,12 +214,12 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	return OP_OK
 
 /// Requirement: TRUE, or why there is nothing to eject.
-/obj/machinery/material_furnace/proc/can_eject_contents(mob/user, atom/target, obj/item/held)
+/obj/machinery/material_furnace/proc/can_eject_contents(mob/user, atom/target, obj/item/held) as text
 	if(!output_stock() && !LAZYLEN(feedstock) && !LAZYLEN(carbon_feed))
 		return "the furnace is empty"
 	return null
 
-/obj/machinery/material_furnace/proc/eject_contents_done(datum/act/op/A)
+/obj/machinery/material_furnace/proc/eject_contents_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(firing)
 		return
@@ -221,7 +233,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	if(LAZYLEN(feedstock) || LAZYLEN(carbon_feed))
 		unload_charge(user)
 
-/obj/machinery/material_furnace/proc/finish_firing()
+/obj/machinery/material_furnace/proc/finish_firing() as null
 	set_firing(FALSE)
 	set_icon_state("nt_cruciforge")
 	set_glow(src, GLOW(0, null, null))
@@ -260,6 +272,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	if(!batch.amount)
 		spent(batch)
 		return
+	capture_mist()
 	process_chemistry(batch)
 	apply_real_atmosphere(batch)
 	// Coal in the charge is smelting: the carbon takes the oxide out (reduce, down to the oxide's floor).
@@ -296,7 +309,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 /// An acid wash (sulfuric or polytrifluoric, 5 units or more) strips the leachable traces. A flux (limestone or soda ash, 5 units or more) is the displace step: it
 /// skims the slag and the silica off, down to their floor; an electrolyte (a metal salt, 5 units or more) with the power for it is the electrolyse step, the electrorefining
 /// of the lead and the alkali.
-/obj/machinery/material_furnace/proc/process_chemistry(datum/material_batch/batch)
+/obj/machinery/material_furnace/proc/process_chemistry(datum/material_batch/batch) as null
 	if(!reagents?.total_volume)
 		return
 	var/acid = reagents.get_reagent_amount(REAGENT_ID_SACID) + reagents.get_reagent_amount(REAGENT_ID_PACID)
@@ -331,10 +344,11 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 			batch.refine_by_process(CHEM_PROCESS_ELECTROLYSE)
 		else
 			material_log("[REF(batch)] electrorefining stopped: the furnace could not supply the current ([round(supplied)] of [MATERIAL_ELECTROREFINE_ENERGY] J)")
-	LAZYADD(batch.process_history, "chemically treated in [round(reagents.total_volume, 0.1)]u medium")
+	var/log_line = "chemically treated in [round(reagents.total_volume, 0.1)]u medium"
+	LAZYADD(batch.process_history, log_line)
 	reagents.clear_reagents()
 
-/obj/machinery/material_furnace/proc/apply_real_atmosphere(datum/material_batch/batch)
+/obj/machinery/material_furnace/proc/apply_real_atmosphere(datum/material_batch/batch) as null
 	var/pressure = chamber_air.return_pressure()
 	if(pressure < 20)
 		// A hard vacuum draws dissolved gas and oxide out of the melt, down to their floors, and leaves it cleaner.
@@ -358,7 +372,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 		chamber_air.adjust_moles(/datum/gas/plasma, -used)
 	batch.recalculate()
 
-/obj/machinery/material_furnace/proc/unload_charge(mob/user)
+/obj/machinery/material_furnace/proc/unload_charge(mob/user) as num
 	if(firing || output_stock())
 		return FALSE
 	for(var/obj/item/stack/material/stock as anything in feedstock)
@@ -380,7 +394,7 @@ MSG_DEF_SELF(material_furnace/firing, "the sealed furnace can't be opened while 
 	var/tmp/obj/item/stack/material/processed_alloy/stock
 
 /// Old attackby.
-/obj/structure/material_anvil/proc/interaction_item(datum/act/op/A)
+/obj/structure/material_anvil/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	if(istype(item, /obj/item/stack/material/processed_alloy))
@@ -416,7 +430,7 @@ CAPABILITIES(/obj/structure/material_anvil)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_hand.
-/obj/structure/material_anvil/proc/interaction_hand(datum/act/op/A)
+/obj/structure/material_anvil/proc/interaction_hand(datum/act/op/A) as num
 	if(!stock())
 		return OP_DECLINE
 	stock().forceMove(get_turf(src))
@@ -434,11 +448,11 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 	op("material_treatment_interaction_item", item(/obj/item/stack/material/processed_alloy), priority(OP_PRIORITY_DEFAULT - 1), label("Treat alloy"), then(PROC_REF(material_treatment_interaction_item)))
 
 /// Requirement: the bath holds some treatment medium.
-/obj/structure/bed/bath/material_treatment/proc/has_medium(mob/user, atom/target, obj/item/held)
+/obj/structure/bed/bath/material_treatment/proc/has_medium(mob/user, atom/target, obj/item/held) as num
 	return reagents?.total_volume ? TRUE : FALSE
 
 /// Old attackby.
-/obj/structure/bed/bath/material_treatment/proc/material_treatment_interaction_item(datum/act/op/A)
+/obj/structure/bed/bath/material_treatment/proc/material_treatment_interaction_item(datum/act/op/A) as num
 	var/refusal = has_medium(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -479,7 +493,7 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 	return OP_PASS
 
 /// Old attackby: surface treatments and measurements; anything else falls through as its ..() did.
-/obj/item/stack/material/processed_alloy/proc/processed_alloy_item(datum/act/op/A)
+/obj/item/stack/material/processed_alloy/proc/processed_alloy_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	if(!istype(material, /datum/material/processed_alloy))
@@ -518,9 +532,9 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 		consume(item, user)
 		changed = TRUE
 	else if(istype(item, /obj/item/analyzer))
-		var/list/trace_lines = assay(user)
+		var/list/trace_lines /*: list(text) */ = assay(user)
 		to_chat(user, span_notice("Spectrometry: composition [json_encode(batch.bulk_composition())]; quality [100 - batch.flaws]%; temper [round(batch.temper)]; [length(trace_lines) ? "traces [jointext(trace_lines, "; ")]" : "no traces"]."))
-		var/list/certification = batch.evidence_context("physical analyzer assay")
+		var/list/certification /*: list(text = null|num|text) */ = batch.evidence_context("physical analyzer assay")
 		certification["amount"] = get_amount()
 		certification["material_lot_id"] = copytext(batch.fingerprint(), 1, 9)
 		certification["actor_account"] = contract_account_for_mob(user)?.account_number
@@ -538,7 +552,7 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 
 /// Emitter fire is the accessible pulse-treatment route. Receptive crystal
 /// lattices retain part of the shot; ordinary stock simply becomes hot.
-/obj/item/stack/material/processed_alloy/bullet_act(obj/item/projectile/projectile, def_zone)
+/obj/item/stack/material/processed_alloy/bullet_act(obj/item/projectile/projectile, def_zone as text)
 	if(!istype(projectile, /obj/item/projectile/beam/emitter))
 		return ..()
 	var/datum/material_batch/batch = physical_batch()?.copy_batch()
@@ -564,7 +578,7 @@ CAPABILITIES(/obj/structure/bed/bath/material_treatment)
 	destroyed(batch, null, BRUTE)
 	return 0
 
-/obj/machinery/particle_smasher/proc/try_material_stock_conditioning()
+/obj/machinery/particle_smasher/proc/try_material_stock_conditioning() as num
 	if(energy < 350 || !istype(target, /obj/item/stack/material/processed_alloy))
 		return FALSE
 	var/obj/item/stack/material/processed_alloy/stock = target
@@ -610,13 +624,13 @@ ADMIN_VERB(debug_apply_material_treatment, R_DEBUG, "Apply Material Treatment", 
 	if(istype(stock))
 		open_treatment(operator)
 	else
-		var/list/nearby_stock = nearby_choices(operator)
+		var/list/nearby_stock /*: list(/obj/item/stack/material/processed_alloy) */ = nearby_choices(operator)
 		if(!length(nearby_stock))
 			to_chat(operator, span_warning("Hold alloy sheets in your active hand or stand near a stack."))
 			return
 		open_stock(operator, nearby_stock)
 
-GLOBAL_LIST_INIT(material_debug_treatments, list(
+GLOBAL_LIST_INIT(material_debug_treatments, list( //: list(text = text)
 	"Particle conditioned" = MATERIAL_FIELD_PARTICLE,
 	"Emitter charged" = MATERIAL_FIELD_EMITTER,
 	"Fusion stabilized" = MATERIAL_FIELD_FUSION,
@@ -632,31 +646,32 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 	"Bluespace slime coating" = MATERIAL_SURFACE_SLIME_BLUESPACE,
 ))
 
-/datum/admin_verb/debug_apply_material_treatment/proc/nearby_choices(mob/operator)
-	var/list/nearby_stock = list()
-	for(var/obj/item/stack/material/processed_alloy/candidate in view(operator))
+/datum/admin_verb/debug_apply_material_treatment/proc/nearby_choices(mob/operator) as /list /*returns: list(/obj/item/stack/material/processed_alloy)*/
+	var/list/nearby_stock /*: list(/obj/item/stack/material/processed_alloy) */ = list()
+	for(var/obj/item/stack/material/processed_alloy/candidate in exterior_seen(operator))
 		nearby_stock += candidate
 	return nearby_stock
 
-/datum/admin_verb/debug_apply_material_treatment/proc/current_stock(mob/operator, atom/nearby, nearby_answered)
+/datum/admin_verb/debug_apply_material_treatment/proc/current_stock(mob/operator, atom/nearby, nearby_answered as num) as /atom
 	var/obj/item/stack/material/processed_alloy/stock = operator.get_active_hand()
 	if(istype(stock))
 		return stock
 	return nearby_answered ? nearby : null
 
-/datum/admin_verb/debug_apply_material_treatment/proc/open_stock(mob/operator, list/nearby_stock, selected_treatment)
+/datum/admin_verb/debug_apply_material_treatment/proc/open_stock(mob/operator, list/nearby_stock, selected_treatment) as null
 	open_request(src, /datum/prompt/choice/material_debug_stock, PROC_REF(stock_answered), answerer = operator, choices = nearby_stock, selected_treatment = selected_treatment)
 
-/datum/admin_verb/debug_apply_material_treatment/proc/open_treatment(mob/operator, atom/nearby, nearby_answered = FALSE)
+/datum/admin_verb/debug_apply_material_treatment/proc/open_treatment(mob/operator, atom/nearby, nearby_answered = FALSE as num) as null
 	open_request(src, /datum/prompt/choice/material_debug_treatment, PROC_REF(treatment_answered), answerer = operator, subject = nearby, nearby_answered = nearby_answered, choices = GLOB.material_debug_treatments)
 
 /datum/prompt/choice/material_debug_stock
+	value = null //: /obj/item/stack/material/processed_alloy|null
 	rights = R_DEBUG
 	timeout = 0
 	recheck_on_open = TRUE
 	title = "Material Treatment"
 	question = "Choose nearby alloy sheets."
-	var/selected_treatment
+	var/selected_treatment //: text|null
 
 /datum/prompt/choice/material_debug_stock/recheck_extra()
 	if(QDELETED(answerer) || !answerer.client)
@@ -693,7 +708,7 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 		if(!value || QDELETED(stock) || !answerer.Adjacent(stock))
 			return "stock"
 
-/datum/admin_verb/debug_apply_material_treatment/proc/stock_answered(datum/act/request/context)
+/datum/admin_verb/debug_apply_material_treatment/proc/stock_answered(datum/act/request/context) as null
 	var/datum/prompt/choice/material_debug_stock/request = context.request
 	if(!context.answer)
 		if(!isnull(request.value) && request.last_error == "nearby")
@@ -705,7 +720,7 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 		var/obj/item/stack/material/processed_alloy/stock = current_stock(request.answerer, request.value, TRUE)
 		apply_treatment(request.answerer, stock, request.selected_treatment)
 
-/datum/admin_verb/debug_apply_material_treatment/proc/treatment_answered(datum/act/request/context)
+/datum/admin_verb/debug_apply_material_treatment/proc/treatment_answered(datum/act/request/context) as null
 	var/datum/prompt/choice/material_debug_treatment/request = context.request
 	if(!context.answer)
 		if(!isnull(request.value) && request.last_error == "nearby")
@@ -718,7 +733,7 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 		var/obj/item/stack/material/processed_alloy/stock = current_stock(request.answerer, request.subject, request.nearby_answered)
 		apply_treatment(request.answerer, stock, request.value)
 
-/datum/admin_verb/debug_apply_material_treatment/proc/apply_treatment(mob/operator, obj/item/stack/material/processed_alloy/stock, selection)
+/datum/admin_verb/debug_apply_material_treatment/proc/apply_treatment(mob/operator, obj/item/stack/material/processed_alloy/stock, selection as text) as null
 	var/datum/material_batch/batch = stock.physical_batch()?.copy_batch()
 	if(!batch)
 		return
@@ -740,3 +755,168 @@ GLOBAL_LIST_INIT(material_debug_treatments, list(
 /// the stock this refers to (a relation view: null once it is deleted).
 /obj/structure/material_anvil/proc/stock() as /obj/item/stack/material/processed_alloy
 	return stock
+
+/// Reference masses in kg/mol for aerosol feedstock. The existing chemistry
+/// structure controls affinity for water. Ratios are integer parts so e.g.
+/// 10:5 and 2:1 produce exactly the same substance regardless of pour order.
+GLOBAL_LIST_INIT(mist_ingredient_masses, list( //: list(text = num)
+		REAGENT_ID_WATER = 0.018, REAGENT_ID_CLEANER = 0.074, REAGENT_ID_LUMINOL = 0.177,
+		REAGENT_ID_COOLANT = 0.062, REAGENT_ID_GLYCEROL = 0.092, REAGENT_ID_SUGAR = 0.180,
+		REAGENT_ID_SODIUMCHLORIDE = 0.058, REAGENT_ID_SILICATE = 0.122,
+		REAGENT_ID_CARBON = 0.012, REAGENT_ID_SILICON = 0.028, REAGENT_ID_IRON = 0.056,
+		REAGENT_ID_COPPER = 0.064, REAGENT_ID_DRYAGENT = 0.111))
+
+/// Only the furnace's own canonical formulas can generate reagent effects.
+/// Other registered substances can have their own opaque discovery metadata.
+/proc/mist_formula(key as text, list/recipe) as /list /*returns: list(text = num)*/
+	var/list/formula = recipe?["formula"]
+	if(!islist(formula) || length(formula) < 2 || length(formula) > 4 || !isnum(recipe["dewpoint"]) || recipe["dewpoint"] <= 0 || recipe["dewpoint"] > T0C + 50)
+		return null
+	var/list/masses /*: list(text = num) */ = GLOB.mist_ingredient_masses
+	var/list/ids /*: list(text) */ = list()
+	var/divisor = 0
+	var/units = 0
+	for(var/id in formula)
+		if(!istext(id) || !masses[id])
+			return null
+		var/part = formula[id]
+		if(!isnum(part) || part < 1 || part != round(part))
+			return null
+		units += part
+		if(units > 120)
+			return null
+		ids += id
+		divisor = chem_gcd(divisor, part)
+	if(divisor != 1)
+		return null
+	var/list/pieces /*: list(text) */ = list()
+	for(var/id in sortList(ids))
+		pieces += "[id]:[formula[id]]"
+	if(key != "mist.[jointext(pieces, ".")]")
+		return null
+	return formula
+
+/obj/machinery/material_furnace/proc/valid_mist_ingredients() as num
+	var/list/masses /*: list(text = num) */ = GLOB.mist_ingredient_masses
+	if(!reagents || length(reagents.reagent_list) < 2 || length(reagents.reagent_list) > 4)
+		return FALSE
+	for(var/datum/reagent/R in reagents.reagent_list)
+		if(!masses[R.id] || R.volume < 1 || R.volume != round(R.volume))
+			return FALSE
+	return TRUE
+
+/obj/machinery/material_furnace/proc/mist_charge() as /list /*returns: list(text = list(text = num)|num|text)*/
+	var/list/masses /*: list(text = num) */ = GLOB.mist_ingredient_masses
+	if(!valid_mist_ingredients())
+		return null
+	var/list/ingredients /*: list(text) */ = list()
+	var/divisor = 0
+	for(var/datum/reagent/R in reagents.reagent_list)
+		ingredients += R.id
+		divisor = chem_gcd(divisor, R.volume)
+	var/list/parts /*: list(text = num) */ = list()
+	var/list/labels /*: list(text) */ = list()
+	var/list/pieces /*: list(text) */ = list()
+	var/total = 0
+	var/mass = 0
+	var/heat = 0
+	var/polar = 0
+	for(var/id in sortList(ingredients))
+		var/datum/reagent/R = reagents.get_reagent(id)
+		var/n = R.volume / divisor
+		parts[id] = n
+		pieces += "[id]:[n]"
+		labels += "[n] [R.name]"
+		total += n
+		heat += R.specific_heat * n
+		mass += masses[id] * n
+		var/datum/chem_structure/structure = chem_structure_of(id)
+		if(structure && (CHEM_TAG_POLAR in structure.tags))
+			polar += n
+	// More water-loving structures settle sooner. A coolant fraction
+	// keeps a mixture airborne in warmer rooms for delivery by pipe.
+	var/dew = T0C + 10 + 40 * polar / total - 50 * (parts[REAGENT_ID_COOLANT] || 0) / total
+	var/glow = min(3, ceil(6 * (parts[REAGENT_ID_LUMINOL] || 0) / total))
+	return list("key" = "mist.[jointext(pieces, ".")]", "name" = "Mist ([jointext(labels, ", ")])",
+		"mass" = mass / total, "heat" = heat / (total * CHEM_GAS_MOLES_PER_UNIT), "glow" = glow,
+		"formula" = parts, "dewpoint" = dew)
+
+/obj/machinery/material_furnace/proc/mist_refusal(datum/act/op/A) as text
+	if(firing || output_stock() || !operable() || !chamber_air)
+		return "the furnace must be powered, idle and clear of finished stock"
+	if(!valid_mist_ingredients())
+		return "use two to four whole-unit ingredients: water, cleaner, luminol, coolant, glycerol, sugar, salt, silicate, carbon, silicon, iron, copper or drying agent"
+	return null
+
+/obj/machinery/material_furnace/proc/synthesize_mist(datum/act/op/A) as num
+	var/list/charge = mist_charge()
+	var/key = charge["key"]
+	var/discovery = isnull(GAS_IDX(key))
+	var/units = reagents.total_volume
+	var/needed = 100 * units
+	var/supplied = use_power_oneoff(needed)
+	if(supplied < needed)
+		if(supplied > 0)
+			heat_add(chamber_air, supplied, HEAT_SOURCE_DEVICE)
+		to_chat(A.actor, span_warning("The atomizer lost power. The medium was retained."))
+		return OP_OK
+	var/list/recipe = list("formula" = charge["formula"], "dewpoint" = charge["dewpoint"])
+	if(isnull(register_gas_substance(key, charge["name"], charge["heat"], charge["mass"], XGM_GAS_CONTAMINANT | XGM_GAS_AEROSOL, /datum/gas/water_vapor, recipe, charge["glow"])))
+		to_chat(A.actor, span_warning("The formula could not be registered. The medium was retained."))
+		return OP_OK
+	if(discovery)
+		SSair.refresh_matter_recipes()
+	var/datum/gas_mixture/cloud = new
+	var/moles = units * CHEM_GAS_MOLES_PER_UNIT
+	cloud.set_moles(key, moles)
+	heat_set(cloud, max(TCMB, reagents.content_temperature()))
+	heat_add(cloud, supplied, HEAT_SOURCE_DEVICE)
+	if(cloud.transfer_to(chamber_air, moles))
+		reagents.clear_reagents()
+		to_chat(A.actor, span_notice("[discovery ? "Discovered" : "Reproduced"] [charge["name"]]. [round(moles, 0.01)] mol in the chamber."))
+		material_log("[REF(src)] synthesized [moles] mol [key] from [units]u")
+	consumed(cloud, src)
+	return OP_OK
+
+/// A small dose is captured by the charge. Put it through the same
+/// process_chemistry path as a direct pour to preserve trace and slag rules.
+/obj/machinery/material_furnace/proc/capture_mist() as null
+	var/list/gases = chamber_air.get_gases()
+	for(var/key in gases)
+		if(!istext(key))
+			continue
+		var/list/formula = airborne_formula(key)
+		if(!formula)
+			continue
+		var/parts = 0
+		for(var/id in formula)
+			parts += formula[id]
+		var/units = min(6, reagents.get_free_space(), gases[key] / CHEM_GAS_MOLES_PER_UNIT)
+		if(units <= 0)
+			break
+		chamber_air.adjust_moles(key, -units * CHEM_GAS_MOLES_PER_UNIT)
+		for(var/id in formula)
+			reagents.add_reagent(id, units * formula[id] / parts, safety = TRUE)
+		material_log("[REF(src)] captured [units]u from [key] into the charge")
+
+/obj/machinery/material_furnace/proc/mist_catalogue_ready(datum/act/op/A) as text
+	if(!length(mist_choices(A)))
+		return "no discoveries yet. Pour water and cleaner in equal whole units and choose Synthesize mist"
+	return null
+
+/obj/machinery/material_furnace/proc/mist_choices(datum/act/op/A) as /list /*returns: list(text = text)*/
+	var/list/options /*: list(text = text) */ = list()
+	for(var/key in gas_discoveries())
+		if(mist_formula(key, gas_recipe(key)))
+			options[GLOB.gas_data.name[key]] = key
+	return options
+
+/obj/machinery/material_furnace/proc/review_mist(datum/act/op/A) as num
+	var/list/options = mist_choices(A)
+	var/key = options[A.step_value("formula")]
+	var/list/definition = gas_definition(key)
+	var/list/recipe = definition?["recipe"]
+	if(!recipe)
+		return OP_DECLINE
+	to_chat(A.actor, span_notice("[definition["name"]]. Numbers are parts by volume. Use whole units in this ratio. Settles below [round(recipe["dewpoint"], 0.1)] K. [definition["luminosity"] ? "This mist emits light." : "This mist does not emit light."]"))
+	return OP_OK

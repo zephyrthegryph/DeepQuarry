@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The reagent prototype of `reagent_id`.
-/datum/unit_test/proc/_drug_b_reagent(reagent_id)
+/datum/unit_test/proc/_drug_b_reagent(reagent_id as text) as /datum/reagent
 	var/datum/reagent/R = SSchemistry.ready().chemical_reagents[reagent_id]
 	TEST_ASSERT_NOTNULL(R, "reagent [reagent_id] is registered")
 	return R

@@ -9,10 +9,56 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-// Schema 4 also carries successful diagnostic bytes for unchanged replay. Older
+// Schema 5 appends a rejection-only index inside the content ID. Older
 // immutable records remain on disk and are rejected as disposable cache hints.
-const SCHEMA: u32 = 4;
+const SCHEMA: u32 = 5;
 const MAX_RECORD_BYTES: u64 = 32 * 1024 * 1024;
+
+// A first failed candidate identifies files whose current bytes are known.
+// Reject other candidates before decoding tens of thousands of paths. A
+// collision here can only lose a cache hit. This is never a reuse proof.
+const INDEX_ROW: usize = 32;
+fn file_key(path: &Path) -> u128 {
+    xxhash_rust::xxh3::xxh3_128(path.as_os_str().as_encoded_bytes())
+}
+
+fn append_rejection_index(bytes: &mut Vec<u8>, inputs: &InputSnapshot) {
+    let mut rows: Vec<_> = inputs.files().map(|file| (file_key(&file.path), file.content)).collect();
+    rows.sort_unstable();
+    // Keep large records admissible even if there is no room for the index.
+    if rows.len() > (MAX_RECORD_BYTES as usize).saturating_sub(bytes.len() + 4) / INDEX_ROW {
+        rows.clear();
+    }
+    for (key, digest) in &rows {
+        bytes.extend_from_slice(&key.to_le_bytes());
+        bytes.extend_from_slice(&digest.to_le_bytes());
+    }
+    bytes.extend_from_slice(&(rows.len() as u32).to_le_bytes());
+}
+
+fn split_index(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (body, count) = bytes.split_last_chunk::<4>()?;
+    let len = (u32::from_le_bytes(*count) as usize).checked_mul(INDEX_ROW)?;
+    Some(body.split_at(body.len().checked_sub(len)?))
+}
+
+fn rules_out(index: &[u8], rejected: &[(PathBuf, Option<u128>)]) -> bool {
+    rejected.iter().any(|(path, current)| {
+        let key = file_key(path).to_le_bytes();
+        let mut low = 0;
+        let mut high = index.len() / INDEX_ROW;
+        while low < high {
+            let mid = low + (high - low) / 2;
+            let row = &index[mid * INDEX_ROW..][..INDEX_ROW];
+            match row[..16].iter().rev().cmp(key.iter().rev()) {
+                std::cmp::Ordering::Less => low = mid + 1,
+                std::cmp::Ordering::Greater => high = mid,
+                std::cmp::Ordering::Equal => return current.is_none_or(|now| row[16..] != now.to_le_bytes()),
+            }
+        }
+        false
+    })
+}
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Configuration {
@@ -93,7 +139,7 @@ pub struct Session {
     _lease: BuildLease,
 }
 struct BuildLease {
-    _build_lock: File,
+    _build_lock: crate::compile_driver::BuildLock,
 }
 impl std::ops::Deref for Session {
     type Target = SessionRecords;
@@ -185,7 +231,7 @@ impl Session {
     }
 
     /// Preserve the already-held manifest lock across configuration admission.
-    pub fn from_locked(configuration: Configuration, build_lock: File) -> io::Result<Self> {
+    pub fn from_locked(configuration: Configuration, build_lock: crate::compile_driver::BuildLock) -> io::Result<Self> {
         Ok(Self {
             records: Arc::new(SessionRecords::open(configuration)?),
             _lease: BuildLease {
@@ -209,7 +255,8 @@ impl Session {
             configuration: self.configuration.clone(),
             record,
         };
-        let bytes = dm_wire::encode(SCHEMA, &envelope).map_err(invalid)?;
+        let mut bytes = dm_wire::encode(SCHEMA, &envelope).map_err(invalid)?;
+        append_rejection_index(&mut bytes, &envelope.record.inputs);
         if bytes.len() as u64 > MAX_RECORD_BYTES {
             return Err(invalid("session record exceeds budget"));
         }
@@ -385,6 +432,9 @@ impl SessionRecords {
     /// these structural checks; it still checks all current file/folder facts.
     /// This does NOT authorize output or memo reuse by itself.
     pub fn prior(&self, id: u128) -> io::Result<Option<Record>> {
+        self.prior_candidate(id, &[])
+    }
+    fn prior_candidate(&self, id: u128, rejected: &[(PathBuf, Option<u128>)]) -> io::Result<Option<Record>> {
         // Records are immutable and named by their content hash: a decoded
         // record stays valid while its file exists, so the daemon decodes each
         // recent record once instead of on every request. The decode runs in a
@@ -398,28 +448,45 @@ impl SessionRecords {
         let decoded = DECODED.get_or_init(Default::default);
         let path = self.directory.join(format!("{id:032x}.bin"));
         if !path.is_file() {
-            return self.prior_uncached(&path, id);
+            return self.prior_uncached(&path, id, None);
         }
         let configuration = dm_wire::encode(SCHEMA, &self.configuration).unwrap_or_default();
-        let cell = {
+        let (cell, fresh) = {
             let mut entries = decoded.lock().unwrap_or_else(|e| e.into_inner());
             match entries
                 .iter()
                 .find(|(cached, config, _)| *cached == id && *config == configuration)
             {
-                Some((_, _, cell)) => Arc::clone(cell),
+                Some((_, _, cell)) => (Arc::clone(cell), false),
                 None => {
                     if entries.len() >= 8 {
                         entries.remove(0);
                     }
                     let cell = Cell::default();
                     entries.push((id, configuration, Arc::clone(&cell)));
-                    cell
+                    (cell, true)
                 }
             }
         };
+        // Keep a request-local rejection out of the shared decode cell.
+        let preloaded = if fresh && !rejected.is_empty() && !skip_verify() {
+            match self.read_bytes(&path) {
+                Ok(bytes) => {
+                    if split_index(&bytes).is_some_and(|(_, index)| rules_out(index, rejected)) {
+                        decoded.lock().unwrap_or_else(|e| e.into_inner())
+                            .retain(|(_, _, held)| !Arc::ptr_eq(held, &cell));
+                        dm_profile::request_mark("session.record_skipped");
+                        return Ok(None);
+                    }
+                    Some(bytes)
+                }
+                Err(_) => None, // Delegate absence and permission handling to prior_uncached.
+            }
+        } else {
+            None
+        };
         let result = cell.get_or_init(|| {
-            self.prior_uncached(&path, id)
+            self.prior_uncached(&path, id, preloaded)
                 .map_err(|error| (error.kind(), error.to_string()))
         });
         match result {
@@ -443,9 +510,9 @@ impl SessionRecords {
             }
         }
     }
-    fn prior_uncached(&self, path: &std::path::Path, id: u128) -> io::Result<Option<Record>> {
+    fn prior_uncached(&self, path: &std::path::Path, id: u128, preloaded: Option<Vec<u8>>) -> io::Result<Option<Record>> {
         let path = path.to_path_buf();
-        let bytes = match self.read_bytes(&path) {
+        let bytes = match preloaded.map_or_else(|| self.read_bytes(&path), Ok) {
             Ok(bytes) => bytes,
             Err(error)
                 if matches!(
@@ -460,7 +527,8 @@ impl SessionRecords {
         if xxhash_rust::xxh3::xxh3_128(&bytes) != id {
             return Ok(None);
         }
-        let envelope: Envelope = match dm_wire::decode(SCHEMA, &bytes, MAX_RECORD_BYTES as usize) {
+        let Some((payload, _)) = split_index(&bytes) else { return Ok(None) };
+        let envelope: Envelope = match dm_wire::decode(SCHEMA, payload, MAX_RECORD_BYTES as usize) {
             Ok(value) => value,
             Err(_) => return Ok(None),
         };
@@ -596,7 +664,7 @@ impl SessionRecords {
         restamped: &mut usize,
     ) -> io::Result<Option<ValidatedRecord>> {
         let started = std::time::Instant::now();
-        let Some(mut record) = self.prior(id)? else {
+        let Some(mut record) = self.prior_candidate(id, rejected)? else {
             return Ok(None);
         };
         let mut timings = ValidationTimings {
@@ -753,6 +821,28 @@ mod tests {
             let _ = fs::remove_dir_all(&self.0);
         }
     }
+    #[test]
+    fn rejection_index_only_rules_out_recorded_mismatches() {
+        let host = Host { bytes: b"source".to_vec() };
+        let mut inputs = InputSnapshot::new(10_000_000_000);
+        for i in 0..40 {
+            let path = std::env::temp_dir().join(format!("source-{i}.dm"));
+            inputs.record_file(&path, host.stamp(&path).unwrap(), &host.bytes).unwrap();
+        }
+        let mut bytes = b"payload".to_vec();
+        append_rejection_index(&mut bytes, &inputs);
+        let (payload, index) = split_index(&bytes).unwrap();
+        assert_eq!(payload, b"payload");
+        for file in inputs.files() {
+            assert!(!rules_out(index, &[(file.path.clone(), Some(file.content))]));
+            assert!(rules_out(index, &[(file.path.clone(), Some(file.content ^ 1))]));
+            assert!(rules_out(index, &[(file.path.clone(), None)]));
+        }
+        assert!(!rules_out(index, &[(PathBuf::from("unrecorded.dm"), None)]));
+        assert!(split_index(&[255; 4]).is_none());
+        assert!(split_index(&[0; 3]).is_none());
+    }
+
     #[test]
     fn immutable_session_reuse_validates_inputs_and_rejects_corruption() {
         let unique = std::time::SystemTime::now()

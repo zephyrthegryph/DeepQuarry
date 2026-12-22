@@ -11,7 +11,9 @@ use serde::{Deserialize, Serialize};
 // Revision 12 distinguishes safe dot and safe colon expression selectors.
 // Revision 13 stores the payload deflated: it is retained once per declaration chunk by the fragment memo and the
 // expansion record, and the encoded AST is highly repetitive.
-pub(super) const VERSION: u32 = 13;
+// Revision 14 separates annotated inline bodies from return types. Old fragments
+// may embed the entire block in the annotation even after rebuilding dm-syntax.
+pub(super) const VERSION: u32 = 14;
 #[derive(Serialize, Deserialize)]
 struct Node {
     kind: u8,

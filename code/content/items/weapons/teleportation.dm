@@ -13,15 +13,15 @@
 	icon = 'icons/obj/device.dmi'
 	icon_state = "locator"
 	var/frequency = TRACK_IMP_FREQ as num
-	var/broadcasting = null
+	var/broadcasting = null //: num|null
 	var/listening = 1.0 as num
 	w_class = ITEMSIZE_SMALL
 	item_state = "electronic"
 	MATERIAL_BULK(MAT_STEEL, 400)
 	// last scan results for TGUI. Replaces the legacy `temp`
 	// HTML blob with structured data.
-	var/list/last_beacons = null
-	var/list/last_implants = null
+	var/list/last_beacons = null //: list(list(text = null|text))
+	var/list/last_implants = null //: list(list(text = null|num|text))
 	var/last_location = null as text|null
 
 // attack_self opens Locator.tsx.
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/locator)
 	op("clear", ui_act("clear"), needs(req_capable(), req(PROC_REF(location_refusal))), then(PROC_REF(ui_act_clear)))
 	op("refresh", ui_act("refresh"), needs(req_capable(), req(PROC_REF(location_refusal))), then(PROC_REF(ui_act_refresh)))
 
-/obj/item/locator/proc/locator_controls_opened(datum/act/op/A)
+/obj/item/locator/proc/locator_controls_opened(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/locator)
 	data["implants"] = last_implants || list()
 	return data
 
-/obj/item/locator/proc/strength_label(distance)
+/obj/item/locator/proc/strength_label(distance as num) as text
 	if(distance < 5)
 		return "very strong"
 	if(distance < 10)
@@ -60,28 +60,28 @@ CAPABILITIES(/obj/item/locator)
 	return "very weak"
 
 /// The locator does not work on the station's z-level 3 (or nowhere at all); the window's buttons refuse with that.
-/obj/item/locator/proc/location_refusal(datum/act/op/A)
+/obj/item/locator/proc/location_refusal(datum/act/op/A) as text
 	var/turf/current_location = get_turf(A.actor)
 	if(!current_location || current_location.z == 3)
 		return "\The [src] is malfunctioning."
 	return null
 
-/obj/item/locator/proc/ui_act_freq(datum/act/op/A, delta)
+/obj/item/locator/proc/ui_act_freq(datum/act/op/A, delta as num) as num
 	set_frequency(frequency + delta)
 	set_frequency(sanitize_frequency(frequency))
 	return TRUE
 
-/obj/item/locator/proc/ui_act_clear(datum/act/op/A)
+/obj/item/locator/proc/ui_act_clear(datum/act/op/A) as num
 	set_last_beacons(null)
 	set_last_implants(null)
 	set_last_location(null)
 	return TRUE
 
-/obj/item/locator/proc/ui_act_refresh(datum/act/op/A)
+/obj/item/locator/proc/ui_act_refresh(datum/act/op/A) as num
 	var/turf/sr = get_turf(src)
 	if(!sr)
 		return TRUE
-	var/list/b = list()
+	var/list/b /*: list(list(text = null|text)) */ = list()
 	for(var/obj/item/radio/beacon/W in REGISTRY_MEMBERS(REGISTRY_BEACONS))
 		if(W.frequency != frequency)
 			continue
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/locator)
 			"direction" = dir2text(get_dir(sr, tr)),
 			"strength" = strength_label(distance),
 		))
-	var/list/i = list()
+	var/list/i /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/item/implant/tracking/W in REGISTRY_MEMBERS(REGISTRY_TRACKING_IMPLANTS))
 		if(!W.implanted || !(istype(W.loc, /obj/item/organ/external) || ismob(W.loc) || W.malfunction) || is_vore_jammed(W))
 			continue
@@ -137,18 +137,18 @@ CAPABILITIES(/obj/item/hand_tele)
 		then(PROC_REF(teleporter_chosen)))
 
 /// Requirement: it won't work off-station or on a teleport-blocked turf.
-/obj/item/hand_tele/proc/can_open_portal(datum/act/op/A)
+/obj/item/hand_tele/proc/can_open_portal(datum/act/op/A) /*returns: path*/
 	return (hand_tele_works_at(get_turf(A.actor))) ? null : MSG(hand_tele/malfunctioning)
 
-/proc/hand_tele_works_at(turf/current_location)
+/proc/hand_tele_works_at(turf/current_location) as num
 	READS_FROM() // where the actor stands is asked when the button is pressed
 	return current_location && !(current_location.z in using_map.admin_levels) && !current_location.block_tele
 
 MSG_DEF_SELF(hand_tele/malfunctioning, "It's malfunctioning.")
 
 /// The teleporters this one can lock in on, by name (and a random spot nearby, which is dangerous).
-/obj/item/hand_tele/proc/teleporter_choices(datum/act/A)
-	var/list/L = list(  )
+/obj/item/hand_tele/proc/teleporter_choices(datum/act/A) as /list /*returns: list(text = /obj/item|/turf|null)*/
+	var/list/L /*: list(text = /obj/item|/turf|null) */ = list(  )
 	for(var/obj/machinery/teleport/hub/R in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		var/obj/machinery/computer/teleporter/com
 		var/obj/machinery/teleport/station/station
@@ -165,8 +165,8 @@ MSG_DEF_SELF(hand_tele/malfunctioning, "It's malfunctioning.")
 				L["[com.id] (Active)"] = com.teleport_control.locked()
 			else
 				L["[com.id] (Inactive)"] = com.teleport_control.locked()
-	var/list/turfs = list(	)
-	for(var/turf/T in orange(10))
+	var/list/turfs /*: list(/turf) */ = list(	)
+	for(var/turf/T in exterior_orange(10))
 		if(T.x>world.maxx-8 || T.x<8)	continue	//putting them at the edge is dumb
 		if(T.y>world.maxy-8 || T.y<8)	continue
 		if(T.block_tele) continue
@@ -176,7 +176,7 @@ MSG_DEF_SELF(hand_tele/malfunctioning, "It's malfunctioning.")
 	return L
 
 /// Old attack_self: a portal opens to the chosen destination (three at most at once).
-/obj/item/hand_tele/proc/teleporter_chosen(datum/act/op/A)
+/obj/item/hand_tele/proc/teleporter_chosen(datum/act/op/A) as num
 	var/datum/prompt/choice/prompt = A.answer
 	if(!prompt)
 		return OP_OK
@@ -190,7 +190,7 @@ MSG_DEF_SELF(hand_tele/malfunctioning, "It's malfunctioning.")
 		user.show_message(span_notice("\The [src] is recharging!"))
 		return OP_OK
 	var/T = L[t1]
-	for(var/mob/O in hearers(user, null))
+	for(var/mob/O in exterior_hearers(user, null))
 		O.show_message(span_notice("Locked In."), 2)
 	var/obj/effect/portal/NEWP = new /obj/effect/portal( get_turf(src) )
 	rel_set(NEWP, nameof(NEWP.target), T)

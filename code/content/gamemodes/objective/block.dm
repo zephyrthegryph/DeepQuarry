@@ -9,7 +9,7 @@
 	if(!owner.current)
 		return 0
 	var/area/shuttle = locate(/area/shuttle/escape/centcom)
-	var/protected_mobs[] = list(/mob/living/silicon/ai, /mob/living/silicon/pai, /mob/living/silicon/robot)
+	var/protected_mobs[] /*: list(path /mob/living/silicon/ai|path /mob/living/silicon/pai|path /mob/living/silicon/robot) */ = list(/mob/living/silicon/ai, /mob/living/silicon/pai, /mob/living/silicon/robot)
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player.type in protected_mobs)	continue
 		if (player.mind)

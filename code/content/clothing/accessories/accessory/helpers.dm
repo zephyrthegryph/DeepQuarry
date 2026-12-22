@@ -5,7 +5,7 @@
 	name_text = TRUE
 	timeout = 0
 
-/datum/prompt/text/shock_collar_ui_tag/normalize(given)
+/datum/prompt/text/shock_collar_ui_tag/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : given
 
 /datum/prompt/text/collar_tag
@@ -18,11 +18,11 @@
 	multiline = FALSE
 	var/obj/item/captured_item
 	var/item_expected = FALSE as num
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 	var/tool_edit = FALSE as num
-	var/erasemethod
-	var/erasing
-	var/writemethod
+	var/erasemethod //: num|text|null
+	var/erasing //: num|null
+	var/writemethod //: num|text|null
 
 CAPABILITIES(/datum/prompt/text/collar_tag)
 	ref_one(nameof(captured_item), /obj/item)
@@ -33,10 +33,10 @@ CAPABILITIES(/datum/prompt/text/collar_tag)
 	rel_clear(src, nameof(captured_item))
 	rel_set(src, nameof(captured_item), item)
 
-/datum/prompt/text/collar_tag/proc/user_value()
+/datum/prompt/text/collar_tag/proc/user_value() as /datum
 	return original_client_ckey ? GLOB.directory[original_client_ckey] : answerer
 
-/datum/prompt/text/collar_tag/proc/captures_gone()
+/datum/prompt/text/collar_tag/proc/captures_gone() as num|text
 	return QDELETED(answerer) || (original_client_ckey && !GLOB.directory[original_client_ckey]) || (item_expected && QDELETED(captured_item))
 
 /datum/prompt/text/collar_tag/recheck_extra()

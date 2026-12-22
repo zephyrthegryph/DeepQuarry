@@ -10,7 +10,7 @@
 	traits = EXPERIMENT_TRAIT_DESTRUCTIVE
 	exp_tag = EXPERIMENT_TAG_PHYSICAL
 
-/datum/experiment/scanning/random/artifact_destruction/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/random/artifact_destruction/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */)
 	return EXPERIMENT_PROG_INT("Destroy artifacts.", \
 		traits & EXPERIMENT_TRAIT_DESTRUCTIVE ? scanned[target] : seen_instances.len, LAZYACCESS(required_atoms, target))
 
@@ -23,7 +23,7 @@
 	traits = EXPERIMENT_TRAIT_DESTRUCTIVE
 	exp_tag = EXPERIMENT_TAG_PHYSICAL
 
-/datum/experiment/scanning/bluespace_crystal/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/bluespace_crystal/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */)
 	return EXPERIMENT_PROG_INT("Destroy bluespace crystal.", \
 		traits & EXPERIMENT_TRAIT_DESTRUCTIVE ? scanned[target] : seen_instances.len, LAZYACCESS(required_atoms, target))
 
@@ -46,7 +46,7 @@
 	traits = EXPERIMENT_TRAIT_DESTRUCTIVE
 	exp_tag = EXPERIMENT_TAG_PHYSICAL
 
-/datum/experiment/scanning/random/destruct_ripley_parts/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/random/destruct_ripley_parts/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */)
 	return EXPERIMENT_PROG_INT("Destroy basic mechatronics components.", \
 		traits & EXPERIMENT_TRAIT_DESTRUCTIVE ? scanned[target] : seen_instances.len, LAZYACCESS(required_atoms, target))
 
@@ -61,7 +61,7 @@
 	traits = EXPERIMENT_TRAIT_DESTRUCTIVE
 	exp_tag = EXPERIMENT_TAG_PHYSICAL
 
-/datum/experiment/scanning/destruct_circuitboard/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/destruct_circuitboard/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */)
 	return EXPERIMENT_PROG_INT("Destroy a circuitboard.", \
 		traits & EXPERIMENT_TRAIT_DESTRUCTIVE ? scanned[target] : seen_instances.len, LAZYACCESS(required_atoms, target))
 

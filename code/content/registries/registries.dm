@@ -3,18 +3,18 @@
 
 /// Every registry, as id -> /datum/registry. Built once from the declarations
 /// in code/datums/registry_declarations.dm.
-GLOBAL_LIST_INIT(registries, build_registries())
+GLOBAL_LIST_INIT(registries, build_registries()) //: list(text = /datum/registry)
 /// Every registry's member list, as id -> list. REGISTRY_MEMBERS() reads it.
 /// The lists are the registries' own, so a read costs one lookup.
-GLOBAL_LIST_INIT(registry_members, registry_member_lists())
+GLOBAL_LIST_INIT(registry_members, registry_member_lists()) //: list(text = list(/datum))
 /// type -> the registries its instances join (an empty list for most types).
 /// The same list as registries_by_type_early, a real global that works before GLOB is
 /// built (datums created while globals initialize join registries too).
 /// Created on first use, whichever global initializes first.
-GLOBAL_REAL_VAR(list/registries_by_type_early)
-GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_type_early = list()))
+GLOBAL_REAL_VAR(list/registries_by_type_early) //: list(text = list(/datum))
+GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_type_early = list())) //: list(path = list(/datum/registry))
 
-/proc/build_registries()
+/proc/build_registries() /*returns: list(text = /datum/registry)*/
 	// GLOB is still being built while globals initialize, so the shared
 	// result lives in a plain global until both GLOB lists hold it.
 	var/global/list/built
@@ -22,7 +22,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 		return built
 	built = list()
 	. = built
-	for(var/datum/registry/path as anything in subtypesof(/datum/registry))
+	for(var/datum/registry/path /*: path /datum/registry */ as anything in subtypesof(/datum/registry))
 		var/datum/registry/registry = new path
 		if(!registry.id)
 			stack_trace("[path] has no id")
@@ -32,8 +32,8 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 			continue
 		.[registry.id] = registry
 
-/proc/registry_member_lists()
-	var/list/registries = build_registries()
+/proc/registry_member_lists() /*returns: list(text = list(/datum))*/
+	var/list/registries /*: list(text = /datum/registry) */ = build_registries()
 	. = list()
 	for(var/id in registries)
 		var/datum/registry/registry = registries[id]
@@ -41,14 +41,14 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// The registry with this id. Crashes on an unknown id: a typo would otherwise
 /// read as an always-empty list.
-/proc/get_registry(id) as /datum/registry
+/proc/get_registry(id as text) as /datum/registry
 	var/datum/registry/registry = build_registries()[id]
 	if(!registry)
 		CRASH("unknown registry [id]")
 	return registry
 
 /// Members of a keyed registry filed under key. Read-only; may be null.
-/proc/registry_keyed(id, key)
+/proc/registry_keyed(id as text, key /*: /mob/living|text */) as /list /*returns: list(/datum)*/
 	var/datum/registry/registry = get_registry(id)
 	return registry.members_by_key?[key]
 
@@ -57,11 +57,11 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 	/// Unique id, one of the REGISTRY_* defines.
 	var/id as text|null
 	/// Live members in join order.
-	var/list/members
+	var/list/members //: list(/datum)
 	/// Keyed registries only: key -> list of members, each in join order.
-	var/list/members_by_key
+	var/list/members_by_key //: list(text = list(/datum))
 	/// Keyed registries only: member -> the key it is filed under.
-	var/list/member_keys
+	var/list/member_keys //: list(/datum = null|text)
 	/// Set on registries that file members by registry_key().
 	var/keyed = FALSE as num
 	/// Set on registries whose members join and leave by state (alive, logged
@@ -77,16 +77,16 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 		member_keys = list()
 
 /// The store key this registry's members live under (relations proposal D12: one membership store).
-/datum/registry/proc/store_key()
+/datum/registry/proc/store_key() as text
 	return "registry:[id]"
 
 /// The store adopts this registry's list on first use (the store is a proc static: it may not exist yet while globals initialize).
-/datum/registry/proc/store_ready()
+/datum/registry/proc/store_ready() as null
 	PRIVATE_PROC(TRUE)
 	member_adopt_ordered(store_key(), members)
 
 /// Joins a member. Only join_registries() and registry_join() call this.
-/datum/registry/proc/add(datum/member)
+/datum/registry/proc/add(datum/member) as null
 	store_ready()
 	if(!member_join(store_key(), member))
 		return
@@ -94,7 +94,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 		file_member(member)
 
 /// Leaves a member. Only leave_registries() and registry_leave() call this.
-/datum/registry/proc/remove(datum/member)
+/datum/registry/proc/remove(datum/member) as null
 	if(batch_defer_registry_leave(src, member))
 		return // qdel_batch() removes every doomed member in one pass
 	store_ready()
@@ -107,7 +107,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// Batched destroy's one pass (code/datums/lifecycle/batch.dm): every member
 /// of `leaving` leaves at once.
-/datum/registry/proc/remove_many(list/leaving)
+/datum/registry/proc/remove_many(list/leaving /*: list(/datum) */) as null
 	store_ready()
 	for(var/datum/member as anything in leaving)
 		if(member_is(store_key(), member))
@@ -117,26 +117,26 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 	member_leave_many(store_key(), leaving)
 
 /// TRUE if `member` is in this registry.
-/datum/registry/proc/has(datum/member)
+/datum/registry/proc/has(datum/member) as num
 	store_ready()
 	return member_is(store_key(), member)
 
 /// The live member list, in join order. Read-only.
-/datum/registry/proc/members()
+/datum/registry/proc/members() as /list /*returns: list(/datum)*/
 	return members
 
 /// How many live members there are.
-/datum/registry/proc/count()
+/datum/registry/proc/count() as num
 	return length(members)
 
 /// Re-files a member whose key (registry_key()) changed, e.g. a new frequency.
-/datum/registry/proc/rekey(atom/member)
+/datum/registry/proc/rekey(atom/member) as null
 	if(!keyed || !(member in member_keys))
 		return
 	unfile_member(member)
 	file_member(member)
 
-/datum/registry/proc/file_member(datum/member)
+/datum/registry/proc/file_member(datum/member) as null
 	PRIVATE_PROC(TRUE)
 	var/key = member.registry_key(id)
 	member_keys[member] = key
@@ -144,36 +144,36 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 		return
 	LAZYADD(members_by_key[key], member)
 
-/datum/registry/proc/unfile_member(datum/member)
+/datum/registry/proc/unfile_member(datum/member) as null
 	PRIVATE_PROC(TRUE)
 	var/key = member_keys[member]
-	member_keys -= member
+	member_keys?.Remove(member)
 	if(isnull(key))
 		return
 	LAZYREMOVE(members_by_key[key], member)
 	if(!members_by_key[key])
-		members_by_key -= key
+		members_by_key?.Remove(key)
 
 // ---- Membership ----
 
 /// Adds the ids of every registry this type's instances join to `ids`.
 /// Declare with REGISTRY_MEMBERSHIP(); overrides must call parent.
-/datum/proc/declare_registries(list/ids)
+/datum/proc/declare_registries(list/ids /*: list(text) */) as null
 	SHOULD_CALL_PARENT(TRUE)
 	return
 
 /// Instance-level opt-out, decided by state set in Initialize() and fixed for
 /// the object's life (e.g. an energy ball's miniballs, a preview dummy). Keep
 /// it rare and cheap.
-/datum/proc/skips_registry(registry_id)
+/datum/proc/skips_registry(registry_id as text) as num
 	return FALSE
 
 /// A keyed registry files this member under the returned key (null: unfiled).
-/datum/proc/registry_key(registry_id)
+/datum/proc/registry_key(registry_id as text) as text
 	return null
 
 /// The registries this datum's type joins, cached per type.
-/datum/proc/type_registries()
+/datum/proc/type_registries() as /list /*returns: list(/datum)*/
 	var/list/by_type = registries_by_type_early || (registries_by_type_early = list())
 	var/list/cached = by_type[type]
 	if(cached)
@@ -188,7 +188,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 
 /// Joins the declared (non-conditional) registries. /atom/on_materialize()
 /// calls this; a datum that isn't an atom calls it from its own New().
-/datum/proc/join_registries()
+/datum/proc/join_registries() as null
 	for(var/datum/registry/registry as anything in type_registries())
 		if(!registry.conditional && !skips_registry(registry.id))
 			registry.add(src)
@@ -200,7 +200,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 /// One leave path (relations proposal D12): the membership store knows every registry this datum is in (its "registry:<id>" keys), so it leaves
 /// those, through each registry (which unfiles its keyed lists and defers to a batched destroy), instead of walking every registry its type
 /// declares.
-/datum/proc/leave_registries()
+/datum/proc/leave_registries() as null
 	for(var/key in member_keys(src))
 		if(copytext(key, 1, 10) != "registry:")
 			continue
@@ -211,7 +211,7 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 /// Puts `member` in conditional registry `id` (idempotent). Its type must
 /// declare REGISTRY_MEMBERSHIP() for `id`. It leaves again with
 /// registry_leave(), or by itself when dematerialized or deleted.
-/proc/registry_join(id, datum/member)
+/proc/registry_join(id as text, datum/member) as num
 	var/datum/registry/registry = get_registry(id)
 	if(!member || QDELETED(member))
 		return FALSE
@@ -225,29 +225,29 @@ GLOBAL_LIST_INIT(registries_by_type, registries_by_type_early || (registries_by_
 	return TRUE
 
 /// Takes `member` out of conditional registry `id` (a no-op if it isn't in).
-/proc/registry_leave(id, datum/member)
+/proc/registry_leave(id as text, datum/member) as null
 	var/datum/registry/registry = get_registry(id)
 	if(member)
 		registry.remove(member)
 
 /// registry_join() when `in_it`, registry_leave() otherwise.
-/proc/registry_set(id, datum/member, in_it)
+/proc/registry_set(id as text, datum/member, in_it) as num
 	if(in_it)
 		return registry_join(id, member)
 	registry_leave(id, member)
 	return FALSE
 
 /// TRUE if `member` is in registry `id`.
-/proc/registry_has(id, datum/member)
+/proc/registry_has(id as text, datum/member) as num
 	var/datum/registry/registry = get_registry(id)
 	return registry.has(member)
 
 /// Destroy transaction, phase 2 for datums that aren't atoms (atoms leave on
 /// dematerialize): drop `D` from every registry its type declares.
-/proc/lifecycle_leave_registries(datum/D)
+/proc/lifecycle_leave_registries(datum/D) as null
 	if(isatom(D))
 		return
-	var/list/registries = registries_by_type_early?[D.type]
+	var/list/registries /*: list(/datum) */ = registries_by_type_early?[D.type]
 	if(registries && !length(registries))
 		return // cached: this type joins nothing
 	D.leave_registries()

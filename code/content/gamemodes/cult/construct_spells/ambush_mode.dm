@@ -14,7 +14,7 @@
 
 	charge_max = 100
 
-/datum/spell/targeted/ambush_mode/cast(list/targets, mob/living/user)
+/datum/spell/targeted/ambush_mode/cast(list/targets /*: list(/atom) */, mob/living/user)
 	if(findNullRod(user))
 		charge_counter = 50
 		return

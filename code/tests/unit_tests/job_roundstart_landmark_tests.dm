@@ -4,7 +4,7 @@
 // The test map holds no crew landmarks, so the names come from the station map's .dmm files.
 
 /// The start landmark names placed on Southern Cross: name -> count.
-/proc/station_start_landmark_names()
+/proc/station_start_landmark_names() as /list
 	var/list/names = list()
 	var/regex/landmark = regex("/obj/effect/landmark/start\\{\\r?\\n\\tname = \"(\[^\"]+)\"", "g")
 	for(var/file_name in flist("maps/southern_cross/"))

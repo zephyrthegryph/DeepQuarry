@@ -91,7 +91,7 @@ CAPABILITIES(/obj/item/gun/energy/particle/cannon)
 		return 1
 	return 0
 
-/obj/item/gun/energy/particle/proc/pressuremalfunction(severity, mob/user, turf/T)
+/obj/item/gun/energy/particle/proc/pressuremalfunction(severity as num, mob/user, turf/T) as null
 	if (severity <= 10) // just doesn't fire. 10% chance in 100 atmo.
 		act_message(user, src, MSG_SELF(span_danger("%T% jams.")), MSG_OTHERS(span_warning("*click*")), chat_type = MESSAGE_TYPE_WARNING)
 		play_sfx(src, SFX_WEAPONS_EMPTY, 2)
@@ -127,15 +127,15 @@ CAPABILITIES(/obj/item/gun/energy/particle/cannon)
 		explosion(T, -1, 1, 2, 2)
 		consume(src, user)
 
-/obj/item/gun/energy/particle/cannon/pressuremalfunction(severity, user, T)
+/obj/item/gun/energy/particle/cannon/pressuremalfunction(severity as num, user /*: /mob */, T /*: /turf */)
 	..(severity*2, user, T)
 
 
 /// A pressure interlock is fitted.
-/obj/item/gun/energy/particle/proc/safety_attached(datum/act/op/A)
+/obj/item/gun/energy/particle/proc/safety_attached(datum/act/op/A) /*returns: path*/
 	return (read_once(safetycatch) && attached_safety) ? null : /datum/msg/req_failed
 
-/obj/item/gun/energy/particle/proc/safety_removed(datum/act/op/A)
+/obj/item/gun/energy/particle/proc/safety_removed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!attached_safety)
 		return

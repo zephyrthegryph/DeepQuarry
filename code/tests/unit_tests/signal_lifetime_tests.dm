@@ -3,9 +3,9 @@
 
 /// A listener on a frequency: reads the signal while it is delivered.
 /obj/fixture_signal_probe
-	var/heard_command
+	var/heard_command //: text|null
 
-/obj/fixture_signal_probe/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/fixture_signal_probe/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	heard_command = signal.data["command"]
 
 /// A listener that must keep the signal past its delivery: it takes it into a relation it owns.
@@ -15,7 +15,7 @@
 CAPABILITIES(/obj/fixture_signal_probe/keeper)
 	owns_many(nameof(kept_signals), /datum/signal)
 
-/obj/fixture_signal_probe/keeper/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/fixture_signal_probe/keeper/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	signal_keep(src, nameof(kept_signals), signal)
 
 /proc/signal_leaks()

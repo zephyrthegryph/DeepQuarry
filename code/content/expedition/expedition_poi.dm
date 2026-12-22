@@ -20,24 +20,24 @@
 	/// Minimum site difficulty this POI may appear at when scattered.
 	var/min_difficulty = EXP_DIFF_LOW as num
 
-/datum/expedition_poi/proc/stamp(turf/center, datum/expedition_site/site)
+/datum/expedition_poi/proc/stamp(turf/center, datum/expedition_site/site) as /obj
 	return null
 
 // Walkable floors within `radius` of a centre, for placing sub-content.
 // Biome-agnostic (cave rock, grass, station plating all count).
-/datum/expedition_poi/proc/nearby_floors(turf/center, radius = 3)
-	var/list/out = list()
+/datum/expedition_poi/proc/nearby_floors(turf/center, radius = 3 as num) as /list /*returns: list(/turf)*/
+	var/list/out /*: list(/turf) */ = list()
 	if(!isturf(center))
 		return out
-	for(var/turf/T in range(radius, center))
+	for(var/turf/T in exterior_range(radius, center))
 		if(expedition_is_walkable(T))
 			out += T
 	return out
 
 // Scatter `count` tier-rolled loot items on floors near the centre. Each item
 // rolls its own tier so a single cluster spans a range of qualities.
-/datum/expedition_poi/proc/scatter_loot(turf/center, datum/expedition_site/site, count, radius = 3)
-	var/list/spots = nearby_floors(center, radius)
+/datum/expedition_poi/proc/scatter_loot(turf/center, datum/expedition_site/site, count as num, radius = 3 as num) as null
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, radius)
 	var/diff = site ? site.difficulty : EXP_DIFF_LOW
 	var/size = site ? site.size : EXP_SIZE_SMALL
 	for(var/i in 1 to count)
@@ -47,7 +47,7 @@
 
 // Biome-appropriate set-dressing near the centre, layered with the site's
 // faction theming (resin for xenos, wreckage/oil for synths, camp grime for mercs).
-/datum/expedition_poi/proc/decorate(turf/center, datum/expedition_site/site, radius = 4, count = 0)
+/datum/expedition_poi/proc/decorate(turf/center, datum/expedition_site/site, radius = 4 as num, count = 0 as num) as null
 	expedition_decorate(center, radius, count || rand(4, 9))
 	if(site && site.faction != EXP_FACTION_FAUNA)
 		expedition_faction_decorate(center, radius, site.faction, rand(2, 5))
@@ -63,7 +63,7 @@
 
 /datum/expedition_poi/vault/stamp(turf/center, datum/expedition_site/site)
 	var/obj/item/expedition_artifact/relic = new(center)
-	var/list/spots = nearby_floors(center, 3)
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, 3)
 	spots -= center
 	// A cracked-open treasure safe for the high-value haul.
 	if(length(spots))
@@ -90,7 +90,7 @@
 
 /datum/expedition_poi/camp/stamp(turf/center, datum/expedition_site/site)
 	var/obj/structure/expedition_survivor_pod/pod = new(center)
-	var/list/spots = nearby_floors(center, 2)
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, 2)
 	if(length(spots))
 		new /obj/structure/closet/crate(pick_n_take(spots))
 	scatter_loot(center, site, 3, 3)
@@ -106,7 +106,7 @@
 	weight = 12
 
 /datum/expedition_poi/nest/stamp(turf/center, datum/expedition_site/site)
-	var/list/spots = nearby_floors(center, 2)
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, 2)
 	var/count = 3 + (site && site.size >= EXP_SIZE_LARGE ? 2 : 0)
 	for(var/i in 1 to count)
 		if(!length(spots))
@@ -132,7 +132,7 @@
 		expedition_spawn_loot(null, expedition_roll_tier(diff, size), C)
 	// Bigger sites get a second crate nearby.
 	if(size >= EXP_SIZE_MEDIUM)
-		var/list/spots = nearby_floors(center, 2)
+		var/list/spots /*: list(/turf) */ = nearby_floors(center, 2)
 		spots -= center
 		if(length(spots))
 			var/obj/structure/closet/crate/C2 = new(pick_n_take(spots))
@@ -149,8 +149,8 @@
 	weight = 8
 
 /datum/expedition_poi/salvage_field/stamp(turf/center, datum/expedition_site/site)
-	var/list/spots = nearby_floors(center, 4)
-	var/list/pool = list(
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, 4)
+	var/list/pool /*: list(path) */ = list(
 		/obj/item/salvage/ruin/pirate,
 		/obj/item/salvage/ruin/russian,
 		/obj/item/salvage/ruin/nanotrasen,
@@ -191,12 +191,12 @@
 /datum/expedition_poi/hive/stamp(turf/center, datum/expedition_site/site)
 	var/diff = site ? site.difficulty : EXP_DIFF_MED
 	// Resin-infest the ground and seed a nest at the heart of it.
-	for(var/turf/T in range(3, center))
+	for(var/turf/T in exterior_range(3, center))
 		if(expedition_is_walkable(T) && prob(55))
 			new /obj/effect/alien/weeds(T)
 	new /obj/structure/bed/nest(center)
 
-	var/list/spots = nearby_floors(center, 3)
+	var/list/spots /*: list(/turf) */ = nearby_floors(center, 3)
 	spots -= center
 	// A clutch of eggs (a lurking ghost may hatch into one) and a little resin cover.
 	for(var/i in 1 to rand(3, 5))
@@ -240,7 +240,7 @@
 	if(!B.build(center, rand(dim - 2, dim + 4), rand(dim - 2, dim + 4)))
 		spent(B)
 		return null
-	for(var/list/c in B.room_centers)
+	for(var/list/c /*: list(num) */ in B.room_centers)
 		var/turf/rt = locate(c[1], c[2], center.z)
 		if(!rt)
 			continue

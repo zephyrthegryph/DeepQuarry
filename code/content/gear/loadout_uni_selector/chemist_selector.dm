@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/chemist_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/chemist/skirt,
 		"TG&C chemist's jumpsuit"=/obj/item/clothing/under/rank/neo_chem,
 		"TG&C chemist's jumpskirt"=/obj/item/clothing/under/rank/neo_chem_skirt,

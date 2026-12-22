@@ -9,7 +9,7 @@
 	verbpath = /mob/living/carbon/human/proc/lleill_invisibility
 	ability_icon_state = "ling_camoflage"
 
-/mob/living/carbon/human/proc/lleill_invisibility()
+/mob/living/carbon/human/proc/lleill_invisibility() as null
 	set name = "Invisibility (75)"
 	set desc = "Change your appearance to match your surroundings, becoming completely invisible to the naked eye."
 
@@ -36,7 +36,7 @@
 		to_chat(src, span_warning("The brustling of your fur settles down and you become visible once again."))
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_select_shape()
+/mob/living/carbon/human/proc/lleill_select_shape() as null
 
 	set name = "Select Body Shape"
 
@@ -47,12 +47,12 @@
 
 	open_request(src, /datum/prompt/choice/shapeshifter_form, PROC_REF(lleill_shape_chosen), answerer = src, choices = species.get_valid_shapeshifter_forms(src))
 
-/mob/living/carbon/human/proc/lleill_shape_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_shape_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	lleill_change_shape(A.answer.value)
 
-/mob/living/carbon/human/proc/lleill_change_shape(new_species = null)
+/mob/living/carbon/human/proc/lleill_change_shape(new_species = null as text) as null
 	if(!new_species)
 		return
 
@@ -62,7 +62,7 @@
 	species.set_base_species(new_species)
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " shifts and contorts, taking the form of \a [new_species]!"))
 
-/mob/living/carbon/human/proc/lleill_select_colour()
+/mob/living/carbon/human/proc/lleill_select_colour() as null
 
 	set name = "Select Body Colour"
 
@@ -73,12 +73,12 @@
 
 	open_request(src, /datum/prompt/color, PROC_REF(lleill_colour_chosen), answerer = src, title = "Shapeshifter Colour", question = "Please select a new body color.", default = looks.skin_color, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/carbon/human/proc/lleill_colour_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_colour_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	lleill_set_colour(A.answer.value)
 
-/mob/living/carbon/human/proc/lleill_set_colour(new_skin)
+/mob/living/carbon/human/proc/lleill_set_colour(new_skin as text) as null
 
 	looks.set_skin_color(new_skin)
 
@@ -92,11 +92,11 @@
 	verbpath = /mob/living/carbon/human/proc/lleill_transmute
 	ability_icon_state = "lleill_transmute"
 
-/mob/living/carbon/human/proc/lleill_transmute()
+/mob/living/carbon/human/proc/lleill_transmute() as null
 	set name = "Transmute Object (50)"
 	set desc = "Convert an object into a piece of glamour."
 
-	var/static/list/transmute_list = list(
+	var/static/list/transmute_list /*: list(text = path) */ = list(
 		"Transparent Glamour" = /obj/item/potion_material/glamour_transparent,
 		"Shrinking Glamour" = /obj/item/potion_material/glamour_shrinking,
 		"Twinkling Glamour" = /obj/item/potion_material/glamour_twinkling,
@@ -134,7 +134,7 @@
 	question = "Choose a glamour to transmute the item into:"
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
-	var/energy_cost
+	var/energy_cost as num|null
 	var/obj/item/item
 
 CAPABILITIES(/datum/prompt/choice/lleill_transmute)
@@ -168,7 +168,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	question = "Which form would you like to take?"
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
-	var/energy_cost
+	var/energy_cost as num|null
 
 /datum/prompt/choice/lleill_beast/recheck_extra()
 	. = ..()
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	var/mob/living/carbon/human/H = answerer
 	return H.species.lleill_energy < energy_cost ? "no energy" : null
 
-/mob/living/carbon/human/proc/lleill_transmute_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_transmute_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/lleill_transmute/ask = A.request
 	if(!A.answer)
 		if(!isnull(ask.value))
@@ -192,8 +192,8 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " begins to change the form of %I%."), item = I)
 	perform_op(src, src, "lleill_transmute", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("item" = I, "product" = transmute_product, "cost" = energy_cost))
 
-/mob/living/carbon/human/proc/lleill_transmute_human_done(datum/act/op/A)
-	var/energy_cost = A.arg("cost")
+/mob/living/carbon/human/proc/lleill_transmute_human_done(datum/act/op/A) as null
+	var/energy_cost = num_or_null(A.arg("cost"))
 	var/obj/item/I = A.arg("item")
 	var/obj/item/transmute_product = A.arg("product")
 	if(QDELETED(I))
@@ -207,7 +207,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	species.lleill_energy -= energy_cost
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_transmute_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_transmute_human_failed(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " leaves %I% in its original form."), item = A.arg("item"))
 
 /datum/power/lleill/rings
@@ -216,21 +216,21 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	verbpath = /mob/living/carbon/human/proc/lleill_rings
 	ability_icon_state = "lleill_ring"
 
-/mob/living/carbon/human/proc/lleill_ring_interrupted(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_ring_interrupted(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " begins to form white rings on the ground."))
 
 /// The glamour rings this lleill has placed, oldest first (a fresh list).
-/mob/living/carbon/human/proc/glamour_rings()
+/mob/living/carbon/human/proc/glamour_rings() as /list /*returns: list(/datum)*/
 	return link_list(src, LK_GLAMOUR_RINGS)
 
 /// What a new ring costs: 25 energy for every ring already placed.
-/mob/living/carbon/human/proc/lleill_ring_spawn_cost()
+/mob/living/carbon/human/proc/lleill_ring_spawn_cost() as num
 	return 25 * link_count(src, LK_GLAMOUR_RINGS)
 
-/mob/living/carbon/human/proc/lleill_ring_spawn_done(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_ring_spawn_done(datum/act/op/A) as null
 	lleill_ring_placed(lleill_ring_spawn_cost())
 
-/mob/living/carbon/human/proc/lleill_ring_placed(energy_cost_spawn)
+/mob/living/carbon/human/proc/lleill_ring_placed(energy_cost_spawn as num) as null
 	if(species.lleill_energy < energy_cost_spawn)
 		return
 	to_chat(src, span_warning("You place a new glamour ring at your feet."))
@@ -242,7 +242,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	species.lleill_energy -= energy_cost_spawn
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_rings()
+/mob/living/carbon/human/proc/lleill_rings() as null
 	set name = "Place/Use Rings"
 	set desc = "Place or teleport to a glamour ring."
 
@@ -264,16 +264,17 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	title = "Actions"
 	buttons = TRUE
 	ask_flags = ASK_CONSCIOUS
-	var/energy_cost_spawn
-	var/energy_cost_tele
+	var/energy_cost_spawn //: num|null
+	var/energy_cost_tele //: num|null
 
 /// Also re-checked: the ring is still one of ours.
 /datum/prompt/choice/lleill_ring_teleport
+	value = null //: /obj/structure/glamour_ring|null
 	title = "Teleport"
 	question = "Where do you wish to teleport?"
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
-	var/energy_cost
+	var/energy_cost as num|null
 
 /datum/prompt/choice/lleill_ring_teleport/recheck_extra()
 	. = ..()
@@ -288,7 +289,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 			return "ring gone"
 	return H.species.lleill_energy < energy_cost ? "no energy" : null
 
-/mob/living/carbon/human/proc/lleill_ring_action_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_ring_action_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/lleill_ring_action/ask = A.request
@@ -312,7 +313,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 			return
 		open_request(src, /datum/prompt/choice/lleill_ring_teleport, PROC_REF(lleill_ring_teleport_chosen), answerer = src, choices = glamour_rings(), energy_cost = energy_cost_tele)
 
-/mob/living/carbon/human/proc/lleill_ring_teleport_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_ring_teleport_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/lleill_ring_teleport/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && !isnull(ask.value) && ask.last_error == "no energy")
@@ -336,7 +337,7 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 
 	//Would be fun to eat people standing on your ring...
 	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED) && vore_selected_of(src))
-		var/list/target_list = src.living_mobs(0)
+		var/list/target_list /*: list(/mob/living) */ = src.living_mobs(0)
 		if(target_list.len)
 			for(var/mob/living/M in target_list)
 				if(pref_allowed(M, src, PREF_DEVOUR, PREF_ROLE_PREY) && pref_allowed(M, src, PREF_SPONT_PREY, PREF_ROLE_PREY))
@@ -350,13 +351,13 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 	verbpath = /mob/living/carbon/human/proc/lleill_contact
 	ability_icon_state = "lleill_contact"
 
-/mob/living/carbon/human/proc/lleill_contact()
+/mob/living/carbon/human/proc/lleill_contact() as null
 	set name = "Energy Transfer"
 	set desc = "Take the energy of another creature by making physical contact with them, the other party must consent. This will make them feel drained."
 	if(!ishuman(src))
 		return //If you're not a human you don't have permission to do this.
 
-	var/list/contact_options = list(
+	var/list/contact_options /*: list(text) */ = list(
 		"Kiss (lips)",
 		"Kiss (neck)",
 		"Bite (neck)",
@@ -372,9 +373,9 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 		to_chat(src, span_warning("You can't go do that when weakened like this."))
 		return
 
-	var/list/targets = list()
+	var/list/targets /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
-		if(M.z != src.z || get_dist(src,M) > 1)
+		if(!exterior_deck_within(src, M, 1))
 			continue
 		if(src == M)
 			continue
@@ -394,11 +395,11 @@ CAPABILITIES(/datum/prompt/choice/lleill_transmute)
 /datum/lleill_contact_review
 	parent_type = /datum/prompt_workflow
 	var/mob/living/carbon/human/actor
-	var/list/targets
-	var/list/contact_options
+	var/list/targets //: list(/mob/living/carbon/human)
+	var/list/contact_options //: list(text)
 	var/mob/living/carbon/human/chosen_target
-	var/contact_type
-	var/custom_text
+	var/contact_type //: num|text|null
+	var/custom_text //: text|null
 
 CAPABILITIES(/datum/lleill_contact_review)
 	ref_one(nameof(actor), /mob/living/carbon/human)
@@ -440,10 +441,10 @@ CAPABILITIES(/datum/lleill_contact_review)
 	// Refusing the invitation used to stop the flow before its consciousness check.
 	return value == FALSE ? null : contact.why_not()
 
-/datum/lleill_contact_review/proc/why_not()
+/datum/lleill_contact_review/proc/why_not() as text
 	return QDELETED(actor) ? "gone" : actor.stat != CONSCIOUS ? "not conscious" : null
 
-/datum/lleill_contact_review/proc/start()
+/datum/lleill_contact_review/proc/start() as null
 	// flow_begin checked the actor before starting; it did not call ended on failure.
 	if(why_not())
 		retire()
@@ -452,24 +453,24 @@ CAPABILITIES(/datum/lleill_contact_review)
 	if(!result.ok)
 		failed_step("start", result.error)
 
-/datum/lleill_contact_review/proc/start_step()
+/datum/lleill_contact_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/lleill_contact, PROC_REF(target_chosen), answerer = actor, asker = actor, title = "Make contact", question = "Who do you wish to take energy from?", choices = targets)
 
-/datum/lleill_contact_review/proc/stopped(declined = FALSE)
+/datum/lleill_contact_review/proc/stopped(declined /*: /datum/request|num */ = FALSE) as null
 	if(declined && !QDELETED(actor) && !QDELETED(chosen_target))
 		to_chat(actor, span_warning("\The [chosen_target] refuses the contact."))
 	retire()
 
-/datum/lleill_contact_review/proc/failed_step(step, error)
+/datum/lleill_contact_review/proc/failed_step(step as text, error as text) as null
 	stack_trace("lleill contact step [step]: [error]")
 	retire()
 
-/datum/lleill_contact_review/proc/target_chosen(datum/act/request/A)
+/datum/lleill_contact_review/proc/target_chosen(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(target_chosen_step), A)
 	if(!result.ok)
 		failed_step("target", result.error)
 
-/datum/lleill_contact_review/proc/target_chosen_step(datum/act/request/A)
+/datum/lleill_contact_review/proc/target_chosen_step(datum/act/request/A) as null
 	if(!A.answer)
 		stopped()
 		return
@@ -479,27 +480,27 @@ CAPABILITIES(/datum/lleill_contact_review)
 		return
 	open_request(src, /datum/prompt/choice/lleill_contact, PROC_REF(type_chosen), answerer = actor, asker = actor, title = "Contact type", question = "How do you wish to make contact with \the [chosen_target]?", choices = contact_options)
 
-/datum/lleill_contact_review/proc/type_chosen(datum/act/request/A)
+/datum/lleill_contact_review/proc/type_chosen(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(type_chosen_step), A)
 	if(!result.ok)
 		failed_step("type", result.error)
 
-/datum/lleill_contact_review/proc/type_chosen_step(datum/act/request/A)
+/datum/lleill_contact_review/proc/type_chosen_step(datum/act/request/A) as null
 	if(QDELETED(chosen_target) || !A.answer)
 		stopped(isnull(A.request.value))
 		return
-	contact_type = A.request.value
+	contact_type = text_or_null(A.request.value)
 	if(contact_type == "Custom")
 		open_request(src, /datum/prompt/text/lleill_contact, PROC_REF(custom_entered), answerer = actor, asker = actor, title = "Custom contact", question = "Write a description of how you make contact with \the [chosen_target], from a third person perspective.")
 		return
 	ask_consent()
 
-/datum/lleill_contact_review/proc/custom_entered(datum/act/request/A)
+/datum/lleill_contact_review/proc/custom_entered(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(custom_entered_step), A)
 	if(!result.ok)
 		failed_step("custom", result.error)
 
-/datum/lleill_contact_review/proc/custom_entered_step(datum/act/request/A)
+/datum/lleill_contact_review/proc/custom_entered_step(datum/act/request/A) as null
 	// Closing the old custom prompt supplied an empty answer, then resumed the flow.
 	if(QDELETED(chosen_target) || why_not())
 		stopped()
@@ -507,18 +508,18 @@ CAPABILITIES(/datum/lleill_contact_review)
 	if(!A.answer && !isnull(A.request.value))
 		stopped()
 		return
-	custom_text = A.answer ? A.request.value : ""
+	custom_text = A.answer ? text_or_null(A.request.value) : ""
 	ask_consent()
 
-/datum/lleill_contact_review/proc/ask_consent()
+/datum/lleill_contact_review/proc/ask_consent() as null
 	open_request(src, /datum/prompt/yes_no/lleill_contact, PROC_REF(consented), answerer = chosen_target, asker = actor, title = "Actions", question = "Do you accept the [contact_type] physical contact from \the [actor]?")
 
-/datum/lleill_contact_review/proc/consented(datum/act/request/A)
+/datum/lleill_contact_review/proc/consented(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(consented_step), A)
 	if(!result.ok)
 		failed_step("consent", result.error)
 
-/datum/lleill_contact_review/proc/consented_step(datum/act/request/A)
+/datum/lleill_contact_review/proc/consented_step(datum/act/request/A) as null
 	if(QDELETED(actor) || QDELETED(chosen_target))
 		stopped()
 		return
@@ -528,8 +529,8 @@ CAPABILITIES(/datum/lleill_contact_review)
 	actor.lleill_contact_answered(chosen_target, contact_type, custom_text)
 	retire()
 
-/mob/living/carbon/human/proc/lleill_contact_answered(mob/living/carbon/human/chosen_target, contact_type, custom_text)
-	if(get_dist(src,chosen_target) > 1)
+/mob/living/carbon/human/proc/lleill_contact_answered(mob/living/carbon/human/chosen_target, contact_type as num|text, custom_text as text) as null
+	if(exterior_dist(src,chosen_target) > 1)
 		to_chat(src, span_warning("You need to be standing next to [chosen_target]."))
 		return
 	if(contact_type == "Kiss (lips)")
@@ -553,13 +554,13 @@ CAPABILITIES(/datum/lleill_contact_review)
 	perform_op(src, src, "lleill_contact", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("partner" = chosen_target, "from" = chosen_target.loc))
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_contact_broken(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_contact_broken(datum/act/op/A) as null
 	var/mob/living/carbon/human/chosen_target = A.arg("partner")
 	if(QDELETED(chosen_target))
 		return
 	act_message(src, chosen_target, others = span_infoplain(span_bold("%U%") + " and %T% break contact before energy has been transferred."))
 
-/mob/living/carbon/human/proc/lleill_contact_done(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_contact_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/chosen_target = A.arg("partner")
 	if(QDELETED(chosen_target))
 		return
@@ -584,7 +585,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	verbpath = /mob/living/carbon/human/proc/lleill_alchemy
 	ability_icon_state = "lleill_alchemy"
 
-/mob/living/carbon/human/proc/lleill_alchemy()
+/mob/living/carbon/human/proc/lleill_alchemy() as null
 	set name = "Alchemy (25)"
 	set desc = "Convert a potion material into a potion without the use of a base or alembic."
 
@@ -617,13 +618,13 @@ CAPABILITIES(/datum/lleill_contact_review)
 		perform_op(src, src, "lleill_alchemy", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("item" = I, "product" = transmute_product, "cost" = energy_cost))
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_alchemy_stopped(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_alchemy_stopped(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " leaves %I% in its original form."), item = A.arg("item"))
 
-/mob/living/carbon/human/proc/lleill_alchemy_done(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_alchemy_done(datum/act/op/A) as null
 	var/obj/item/potion_material/I = A.arg("item")
 	var/transmute_product = A.arg("product")
-	var/energy_cost = A.arg("cost")
+	var/energy_cost = num_or_null(A.arg("cost"))
 	if(QDELETED(I))
 		return
 	var/obj/item/reagent_containers/glass/bottle/potion/product = transmute_product
@@ -642,7 +643,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	verbpath = /mob/living/carbon/human/proc/lleill_beast_form
 	ability_icon_state = "lleill_beast"
 
-/mob/living/carbon/human/proc/lleill_beast_form()
+/mob/living/carbon/human/proc/lleill_beast_form() as null
 	set name = "Beast Form (100)"
 	set desc = "Take the form of a non-humanoid creature."
 	if(!ishuman(src))
@@ -654,7 +655,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 		to_chat(src, span_warning("You do not have enough energy to do that! You currently have [species.lleill_energy] energy."))
 		return
 
-	var/static/list/beast_options = list("Armadillo" = /mob/living/simple_mob/animal/passive/armadillo,
+	var/static/list/beast_options /*: list(text = path) */ = list("Armadillo" = /mob/living/simple_mob/animal/passive/armadillo,
 									"Azure Tit" = /mob/living/simple_mob/animal/passive/bird/azure_tit/beastmode,
 									"Bear" = /mob/living/simple_mob/animal/space/bear/brown/beastmode,
 									"Cat" = /mob/living/simple_mob/animal/passive/cat/black/beastmode,
@@ -700,7 +701,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 
 	open_request(src, /datum/prompt/choice/lleill_beast, PROC_REF(lleill_beast_chosen), answerer = src, choices = beast_options, energy_cost = energy_cost)
 
-/mob/living/carbon/human/proc/lleill_beast_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/lleill_beast_chosen(datum/act/request/A) as num
 	var/datum/prompt/choice/lleill_beast/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && !isnull(ask.value) && ask.last_error == "no energy")
@@ -726,7 +727,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	perform_op(src, src, "lleill_beast_form", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("beast" = chosen_beast, "options" = beast_options, "cost" = energy_cost))
 	return TRUE
 
-/mob/living/carbon/human/proc/lleill_beast_form_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_beast_form_human_done(datum/act/op/A) as null
 	var/energy_cost = A.arg("cost")
 	var/list/beast_options = A.arg("options")
 	var/chosen_beast = A.arg("beast")
@@ -735,17 +736,17 @@ CAPABILITIES(/datum/lleill_contact_review)
 	after(src, 1 SECOND, PROC_REF(finish_beast_shift), with = list(chosen_beast, beast_options[chosen_beast], energy_cost))
 	species.update_lleill_hud(src)
 
-/mob/living/carbon/human/proc/lleill_beast_form_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/lleill_beast_form_human_failed(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " ceases shifting their form."))
 
-/mob/living/carbon/human/proc/spawn_beast_mob(chosen_beast)
-	var/tf_type = chosen_beast
+/mob/living/carbon/human/proc/spawn_beast_mob(chosen_beast) as /mob/living
+	var/tf_type /*: path /mob/living */ = chosen_beast
 	if(!ispath(tf_type))
 		return
 	var/new_mob = new tf_type(src.loc)
 	return new_mob
 
-/mob/living/proc/revert_beast_form()
+/mob/living/proc/revert_beast_form() as num
 	set name = "Revert Beast Form"
 	set desc = "Return to your humanoid form."
 
@@ -757,14 +758,14 @@ CAPABILITIES(/datum/lleill_contact_review)
 	perform_op(src, src, "revert_beast_form", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 	return TRUE
 
-/mob/living/proc/revert_beast_form_living_done(datum/act/op/A)
+/mob/living/proc/revert_beast_form_living_done(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " has reverted to their original form."))
 	revert_beast_tf()
 
-/mob/living/proc/revert_beast_form_living_failed(datum/act/op/A)
+/mob/living/proc/revert_beast_form_living_failed(datum/act/op/A) as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " ceases shifting their form."))
 
-/mob/living/proc/revert_beast_tf()
+/mob/living/proc/revert_beast_tf() as null
 	if(!tf_mob_holder)
 		return
 	var/mob/living/ourmob = tf_mob_holder
@@ -797,7 +798,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	verbpath = /mob/living/carbon/human/proc/hanner_beast_form
 	ability_icon_state = "lleill_beast"
 
-/mob/living/carbon/human/proc/hanner_beast_form()
+/mob/living/carbon/human/proc/hanner_beast_form() as null
 	set name = "Beast Form (100)"
 	set desc = "Take the form of a non-humanoid creature."
 	if(!ishuman(src))
@@ -809,7 +810,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 		to_chat(src, span_warning("You do not have enough energy to do that! You currently have [species.lleill_energy] energy."))
 		return
 
-	var/static/list/beast_options = list("Armadillo" = /mob/living/simple_mob/animal/passive/armadillo,
+	var/static/list/beast_options /*: list(text = path) */ = list("Armadillo" = /mob/living/simple_mob/animal/passive/armadillo,
 									"Azure Tit" = /mob/living/simple_mob/animal/passive/bird/azure_tit/beastmode,
 									"Bear" = /mob/living/simple_mob/animal/space/bear/brown/beastmode,
 									"Cat" = /mob/living/simple_mob/animal/passive/cat/black/beastmode,
@@ -855,7 +856,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 
 	open_request(src, /datum/prompt/choice/lleill_beast, PROC_REF(hanner_beast_chosen), answerer = src, choices = beast_options, energy_cost = energy_cost)
 
-/mob/living/carbon/human/proc/hanner_beast_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/hanner_beast_chosen(datum/act/request/A) as num
 	var/datum/prompt/choice/lleill_beast/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && !isnull(ask.value) && ask.last_error == "no energy")
@@ -882,7 +883,7 @@ CAPABILITIES(/datum/lleill_contact_review)
 	return TRUE
 
 /// The end of a beast shift, a second after the animation starts.
-/mob/living/carbon/human/proc/finish_beast_shift(chosen_beast, beast_type, energy_cost)
+/mob/living/carbon/human/proc/finish_beast_shift(chosen_beast, beast_type, energy_cost as num) as null
 	set_glamour_shift(FALSE)
 	var/mob/living/new_mob = spawn_beast_mob(beast_type)
 	if(new_mob && isliving(new_mob))

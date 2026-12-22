@@ -10,13 +10,13 @@ CAPABILITIES(/obj/every_options_probe)
 	every(1 SECOND, then(PROC_REF(at_presentation)), when = nameof(active), phase = KERNEL_PHASE_R, lane = LANE_PRESENTATION)
 	every(1 SECOND, then(PROC_REF(at_work)), when = nameof(active), lane = LANE_SIMULATION)
 
-/obj/every_options_probe/proc/at_deadline(datum/act/timer/A)
+/obj/every_options_probe/proc/at_deadline(datum/act/timer/A) as null
 	LAZYADD(order, "D")
 
-/obj/every_options_probe/proc/at_presentation(datum/act/timer/A)
+/obj/every_options_probe/proc/at_presentation(datum/act/timer/A) as null
 	LAZYADD(order, "R")
 
-/obj/every_options_probe/proc/at_work(datum/act/timer/A)
+/obj/every_options_probe/proc/at_work(datum/act/timer/A) as null
 	LAZYADD(order, "P")
 
 CAPABILITY_DEF(every_options_ticker, CAP_EVERY_OPTIONS_TICKER, key = NONE)
@@ -24,7 +24,7 @@ CAPABILITY_DEF(every_options_ticker, CAP_EVERY_OPTIONS_TICKER, key = NONE)
 /datum/capability/def/every_options_ticker/entries()
 	return list(every(1 SECOND, then(CAP_PROC(tick)), phase = KERNEL_PHASE_G, lane = LANE_BACKGROUND))
 
-/datum/capability/def/every_options_ticker/proc/tick(datum/act/timer/A)
+/datum/capability/def/every_options_ticker/proc/tick(datum/act/timer/A) as null
 	var/obj/every_options_probe/P = A.holder
 	P.cap_ticks++
 
@@ -32,12 +32,12 @@ CAPABILITY_DEF(every_options_ticker, CAP_EVERY_OPTIONS_TICKER, key = NONE)
 	abstract_type = /datum/system/every_options_members
 	lazy_only = TRUE
 	var/list/seen
-	var/last_dt
+	var/last_dt //: num|null
 
 CAPABILITIES(/datum/system/every_options_members)
 	every(1 SECOND, then(PROC_REF(visit)), members = /datum/system/every_options_members, phase = KERNEL_PHASE_P, lane = LANE_SIMULATION)
 
-/datum/system/every_options_members/proc/visit(datum/act/timer/A)
+/datum/system/every_options_members/proc/visit(datum/act/timer/A) as null
 	LAZYADD(seen, A.target)
 	last_dt = A.dt
 
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/system/every_options_members)
 	run_options()
 	test_driver_end()
 
-/datum/unit_test/every_options/proc/run_options()
+/datum/unit_test/every_options/proc/run_options() as null
 	return
 
 /datum/unit_test/every_options/phase_lane_and_parking
@@ -160,7 +160,7 @@ CAPABILITY_DEF(every_options_member_ticker, CAP_EVERY_OPTIONS_MEMBER_TICKER, key
 /datum/capability/def/every_options_member_ticker/entries()
 	return list(every(1 SECOND, then(CAP_PROC(visit)), members = /datum/system/every_options_members, phase = KERNEL_PHASE_P, lane = LANE_SIMULATION))
 
-/datum/capability/def/every_options_member_ticker/proc/visit(datum/act/timer/A)
+/datum/capability/def/every_options_member_ticker/proc/visit(datum/act/timer/A) as null
 	var/datum/system/every_options_members/S = A.holder
 	LAZYADD(S.seen, A.target)
 
@@ -198,7 +198,7 @@ CAPABILITY_DEF(every_options_member_ticker, CAP_EVERY_OPTIONS_MEMBER_TICKER, key
 GLOBAL_LIST_EMPTY(every_dispatch_seen)
 
 /// An every() handler for the dispatch fault test: throws for "bad", records the rest.
-/proc/every_dispatch_row_probe(tag)
+/proc/every_dispatch_row_probe(tag) as null
 	if(tag == "bad")
 		CRASH("deliberate every() row fault")
 	GLOB.every_dispatch_seen += tag

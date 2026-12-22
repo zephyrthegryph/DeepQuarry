@@ -132,7 +132,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	It is a carnivorous creature and quite capable of hunting. Aside from the deadly claws and teeth, it is also able to breathe fire like realspace dragons, turn itself invisible at will, and transform other creatures temporarily."
 	value = CATALOGUER_REWARD_HARD
 
-/mob/living/simple_mob/vore/ddraig/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/ddraig/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	if(ckey)
 		return
@@ -144,7 +144,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	if(specialattack == 3)
 		tfbeam(A)
 
-/mob/living/simple_mob/vore/ddraig/proc/lunge(atom/A)	//Mostly copied from hunter.dm
+/mob/living/simple_mob/vore/ddraig/proc/lunge(atom/A) as num	//Mostly copied from hunter.dm
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -159,7 +159,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	after(src, leap_warmup, PROC_REF(lunge_1), with = list(L), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/ddraig/proc/lunge_1(mob/living/L)
+/mob/living/simple_mob/vore/ddraig/proc/lunge_1(mob/living/L) as num
 
 	if(!L || L.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		ai_busy_end()
@@ -173,7 +173,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 
 	after(src, 0.5 SECONDS, PROC_REF(lunge_2), with = list(L), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/vore/ddraig/proc/lunge_2(mob/living/L)
+/mob/living/simple_mob/vore/ddraig/proc/lunge_2(mob/living/L) as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
@@ -182,7 +182,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	if(L && Adjacent(L))	//We leapt at them but we didn't manage to hit them, let's see if we're next to them
 		L.status_at_least(STAT_WEAKENED, 2)	//get knocked down, idiot
 
-/mob/living/simple_mob/vore/ddraig/proc/firebreathstart(atom/A) //Borrowed from le big dragon
+/mob/living/simple_mob/vore/ddraig/proc/firebreathstart(atom/A) as null //Borrowed from le big dragon
 	set_glow_toggle(1)
 	set_glow(src, GLOW(glow_range, glow_intensity, glow_color)) //Setting it here so the light starts immediately
 	flames = 1
@@ -192,7 +192,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	after(src, charge_warmup, PROC_REF(firebreathend), key = "firebreathtimer", with = list(A), keeps_dead = TRUE)
 	playsound(src, "sound/magic/Fireball.ogg", 50, 1)
 
-/mob/living/simple_mob/vore/ddraig/proc/firebreathend(atom/A)
+/mob/living/simple_mob/vore/ddraig/proc/firebreathend(atom/A) as null
 	//make sure our target still exists and is on a turf
 	if(QDELETED(A) || !isturf(get_turf(A)))
 		ai_busy_end()
@@ -205,7 +205,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	set_glow_toggle(0)
 	flames = 0
 
-/mob/living/simple_mob/vore/ddraig/proc/tfbeam(atom/A)
+/mob/living/simple_mob/vore/ddraig/proc/tfbeam(atom/A) as null
 	if(!isturf(get_turf(A)))
 		return
 	ai_busy_begin()
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	after(src, tf_warmup, PROC_REF(tfbeam_1), with = list(A))
 
 
-/mob/living/simple_mob/vore/ddraig/proc/tfbeam_1(atom/A)
+/mob/living/simple_mob/vore/ddraig/proc/tfbeam_1(atom/A) as null
 	ai_busy_end()
 	var/obj/item/projectile/P = new /obj/item/projectile/beam/mouselaser/ddraig(get_turf(src))
 	act_message(src, A, null, MSG_OTHERS(span_danger("%U% breathes a beam at %T%!")))
@@ -229,9 +229,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	impact_type = /obj/effect/projectile/impact/rainbow
 
 /obj/item/projectile/beam/mouselaser/ddraig/on_hit(atom/target)
-	var/mob/living/M = target
-	if(!istype(M))
+	if(!istype(target, /mob/living))
 		return
+	var/mob/living/M = target
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
 		if(!pref_allowed(M, firer, PREF_TRANSFORM) && !tf_admin_pref_override)
 			return
@@ -247,8 +247,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 
 		after(new_mob, 30 SECONDS, TYPE_PROC_REF(/mob/living, revert_mob_tf))
 
-/obj/item/projectile/beam/mouselaser/ddraig/spawn_mob(mob/living/target)
-	var/list/tf_list = list(/mob/living/simple_mob/animal/passive/mouse,
+/obj/item/projectile/beam/mouselaser/ddraig
+	var/static/list/tf_list = list(/mob/living/simple_mob/animal/passive/mouse, //: list(path /mob/living/simple_mob)
 		/mob/living/simple_mob/animal/passive/mouse/rat/strong,
 		/mob/living/simple_mob/vore/alienanimals/dustjumper,
 		/mob/living/simple_mob/vore/woof,
@@ -267,6 +267,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 		/mob/living/simple_mob/vore/horse,
 		/mob/living/simple_mob/animal/space/goose,
 		/mob/living/simple_mob/vore/sheep)
+
+/obj/item/projectile/beam/mouselaser/ddraig/spawn_mob(mob/living/target)
 	tf_type = pick(tf_list)
 	if(!ispath(tf_type))
 		return
@@ -276,11 +278,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 //legacy engage_target override body removed.
 ////////////////////////////Player controlled verbs///////////////////////////////
 
-/mob/living/proc/polymorph()
+/mob/living/proc/polymorph() as null
 	set name = "Polymorph"
 	set desc = "Take the form of a non-humanoid creature."
 
-	var/static/list/beast_options = list("Rabbit" = /mob/living/simple_mob/vore/rabbit,
+	var/static/list/beast_options /*: list(text = path) */ = list("Rabbit" = /mob/living/simple_mob/vore/rabbit,
 									"Red Panda" = /mob/living/simple_mob/vore/redpanda,
 									"Fennec" = /mob/living/simple_mob/vore/fennec,
 									"Giant Frog" = /mob/living/simple_mob/vore/aggressive/frog,
@@ -316,7 +318,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 
 	open_request(src, /datum/prompt/choice, PROC_REF(polymorph_chosen), answerer = src, title = "Choose Beast Form", question = "Which form would you like to take?", choices = beast_options, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/proc/polymorph_chosen(datum/act/request/A)
+/mob/living/proc/polymorph_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/ask = A.answer
@@ -339,24 +341,24 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 	perform_op(src, src, "polymorph", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("beast" = chosen_beast, "options" = beast_options))
 	return TRUE
 
-/mob/living/proc/polymorph_living_done(datum/act/op/A)
+/mob/living/proc/polymorph_living_done(datum/act/op/A) as null
 	var/list/beast_options = A.arg("options")
 	var/chosen_beast = A.arg("beast")
 
 	set_glamour_shift(TRUE)
 	after(src, 1 SECOND, PROC_REF(finish_polymorph), with = list(chosen_beast, beast_options[chosen_beast]))
 
-/mob/living/proc/polymorph_living_failed(datum/act/op/A)
+/mob/living/proc/polymorph_living_failed(datum/act/op/A) as null
 	act_message(src, null, null, MSG_OTHERS("<b>%U%</b> ceases shifting their form."))
 
-/mob/living/proc/spawn_polymorph_mob(chosen_beast)
-	var/tf_type = chosen_beast
+/mob/living/proc/spawn_polymorph_mob(chosen_beast) as /mob/living
+	var/tf_type /*: path /mob/living */ = chosen_beast
 	if(!ispath(tf_type))
 		return
 	var/new_mob = new tf_type(get_turf(src))
 	return new_mob
 
-/mob/living/proc/glamour_invisibility()
+/mob/living/proc/glamour_invisibility() as null
 	set name = "Invisibility"
 	set desc = "Change your appearance to match your surroundings, becoming completely invisible to the naked eye."
 
@@ -372,7 +374,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/ddraig)
 		to_chat(src, span_warning("The shifting of your skin settles down and you become visible once again."))
 
 /// The end of a polymorph, a second after the animation starts.
-/mob/living/proc/finish_polymorph(chosen_beast, beast_type)
+/mob/living/proc/finish_polymorph(chosen_beast, beast_type) as null
 	set_glamour_shift(FALSE)
 	var/mob/living/new_mob = spawn_polymorph_mob(beast_type)
 	if(new_mob && isliving(new_mob))

@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/storage/secure)
 	return ..()
 
 /// An energy blade slices through the lock; the click goes on.
-/obj/item/storage/secure/proc/slice_open(datum/act/op/A)
+/obj/item/storage/secure/proc/slice_open(datum/act/op/A) as num
 	if(short_lock(A.actor, "You slice through the lock of \the [src]"))
 		fx_sparks(src.loc, 5, FALSE)
 		play_sfx(src, SFX_WEAPONS_BLADE1)
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/storage/secure)
 	return OP_OK
 
 /// An alt-click opens it, when it is unlocked.
-/obj/item/storage/secure/proc/alt_open(datum/act/op/A)
+/obj/item/storage/secure/proc/alt_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!isliving(user))
 		return OP_REFUSED
@@ -93,14 +93,14 @@ CAPABILITIES(/obj/item/storage/secure)
 	return OP_OK
 
 /// A screwdriver opens and closes the service panel of a locked one.
-/obj/item/storage/secure/proc/toggle_service_panel(datum/act/op/A)
+/obj/item/storage/secure/proc/toggle_service_panel(datum/act/op/A) as num
 	set_open(!open)
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 	A.actor.show_message(span_notice("You [open ? "open" : "close"] the service panel."))
 	return OP_OK
 
 /// A multitool in the open panel wipes the lock's memory, or fails; the memory comes back after a while.
-/obj/item/storage/secure/proc/reset_memory(datum/act/op/A)
+/obj/item/storage/secure/proc/reset_memory(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.show_message(span_notice("Now attempting to reset internal memory, please hold."), 1)
 	if(prob(40))
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/storage/secure)
 /obj/item/storage/secure/ui_data(datum/act/eval/A)
 	return list("locked" = locked, "code" = code, "emagged" = emagged, "l_setshort" = l_setshort, "l_set" = l_set)
 
-/obj/item/storage/secure/proc/type_digit(datum/act/op/A, digit)
+/obj/item/storage/secure/proc/type_digit(datum/act/op/A, digit as text) as num
 	var/mob/user = A.actor
 	if(digit == "E")
 		if ((src.l_set == 0) && (length(src.code) == 5) && (!src.l_setshort) && (src.code != "ERROR"))
@@ -146,20 +146,20 @@ CAPABILITIES(/obj/item/storage/secure)
 	src.add_fingerprint(user)
 	return OP_OK
 
-/obj/item/storage/secure/proc/memory_reinitialized()
+/obj/item/storage/secure/proc/memory_reinitialized() as null
 	set_l_setshort(FALSE)
 
-/obj/item/storage/secure/proc/emag_spark_done(mob/user, feedback)
+/obj/item/storage/secure/proc/emag_spark_done(mob/user, feedback) as null
 	set_sparking(FALSE)
 	set_locked(0)
 	to_chat(user, (feedback ? feedback : "You short out the lock of \the [src]."))
 
-/obj/item/storage/secure/proc/on_emag(datum/act/op/A)
+/obj/item/storage/secure/proc/on_emag(datum/act/op/A) as num
 	short_lock(A.actor)
 	return OP_OK
 
 /// Shorts the lock out (an emag, or a blade slicing it). Returns 1 if it wasn't already.
-/obj/item/storage/secure/proc/short_lock(mob/user, feedback)
+/obj/item/storage/secure/proc/short_lock(mob/user, feedback as text) as num
 	if(!emagged)
 		set_emagged(1)
 		set_sparking(TRUE)

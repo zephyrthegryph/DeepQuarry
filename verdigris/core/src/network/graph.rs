@@ -149,6 +149,8 @@ pub const NO_KEY: u32 = u32::MAX;
 
 /// A pipe segment or cable piece.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Node: serde::Serialize", deserialize = "K::Node: serde::Deserialize<'de>")))]
 pub struct Node<K: NetworkKind> {
     /// Turf cell index.
     pub pos: u32,
@@ -183,6 +185,8 @@ impl<K: NetworkKind> Node<K> {
 
 /// A connection between two nodes.
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "", deserialize = "")))]
 pub struct Edge<K: NetworkKind> {
     pub a: NodeId<K>,
     pub b: NodeId<K>,
@@ -197,6 +201,8 @@ impl<K: NetworkKind> Edge<K> {
 
 /// A connected component with its pooled payload.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Summary: serde::Serialize, K::Payload: serde::Serialize", deserialize = "K::Summary: serde::Deserialize<'de>, K::Payload: serde::Deserialize<'de>")))]
 pub struct Region<K: NetworkKind> {
     head: Option<NodeId<K>>,
     members: u32,
@@ -221,6 +227,8 @@ impl<K: NetworkKind> Region<K> {
 
 /// One side of a device edge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "", deserialize = "")))]
 pub enum Endpoint<K: NetworkKind> {
     /// A network node; the device acts on that node's region.
     Node(NodeId<K>),
@@ -242,6 +250,8 @@ pub enum Side<K: NetworkKind> {
 /// region and a turf, a valve between two regions). Flow laws are M2's; the
 /// framework keeps the endpoints valid across topology changes.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Device: serde::Serialize", deserialize = "K::Device: serde::Deserialize<'de>")))]
 pub struct Device<K: NetworkKind> {
     pub a: Endpoint<K>,
     pub b: Endpoint<K>,
@@ -252,6 +262,8 @@ pub struct Device<K: NetworkKind> {
 
 /// What a commit (or an immediate edit) changed, in order.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Payload: serde::Serialize", deserialize = "K::Payload: serde::Deserialize<'de>")))]
 pub enum RegionEvent<K: NetworkKind> {
     /// A new region (a new node's singleton). Split children are reported
     /// as [`RegionEvent::Split`] instead.
@@ -311,6 +323,7 @@ impl std::error::Error for NetError {}
 
 /// Counters from the last commit (for metrics and benches).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CommitStats {
     /// Regions searched for a split.
     pub split_regions: u32,
@@ -360,6 +373,8 @@ impl<K: NetworkKind> Default for Scratch<K> {
 /// *removals* (splits) and edge *additions* (merges) is deferred to
 /// [`Network::commit`], so a batch of edits costs one pass. A batch is
 /// equivalent to applying its removals, then its additions, in order.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Node: serde::Serialize, K::Summary: serde::Serialize, K::Payload: serde::Serialize, K::Device: serde::Serialize", deserialize = "K::Node: serde::Deserialize<'de>, K::Summary: serde::Deserialize<'de>, K::Payload: serde::Deserialize<'de>, K::Device: serde::Deserialize<'de>")))]
 pub struct Network<K: NetworkKind> {
     nodes: Arena<Node<K>>,
     edges: Arena<Edge<K>>,
@@ -372,6 +387,7 @@ pub struct Network<K: NetworkKind> {
     events: Vec<RegionEvent<K>>,
     touched_nodes: Vec<NodeId<K>>,
     touched_devices: Vec<DeviceId<K>>,
+    #[cfg_attr(feature = "serde", serde(skip))]
     scratch: Scratch<K>,
     stats: CommitStats,
     revision: u64,
@@ -597,6 +613,19 @@ impl<K: NetworkKind> Network<K> {
         region.summary.sub(&old);
         region.summary.add(&new);
         self.events.push(RegionEvent::Changed { region: r });
+        Ok(())
+    }
+
+    /// Moves a node to `pos` and gives it `kind`, in place: no edge, region
+    /// or payload changes (a port re-registered where it stands, or with a
+    /// new facing). The caller keeps any cell index of its own in step.
+    ///
+    /// # Errors
+    /// A stale or unknown handle.
+    pub fn set_node_site(&mut self, n: NodeId<K>, pos: u32, kind: u16) -> Result<(), NetError> {
+        let node = self.nodes.get_mut(n)?;
+        node.pos = pos;
+        node.kind = kind;
         Ok(())
     }
 
@@ -1010,13 +1039,37 @@ impl<K: NetworkKind> Network<K> {
             }
         }
         self.stats.visited += visited;
-        // Carve every closed group, in group order.
-        let carved: Vec<Vec<NodeId<K>>> = sc
+        // Many seeds can finish a large component before a smaller one.
+        // Keep the largest by identity even then. Scan the roster only
+        // when the open component is smaller than a closed one.
+        let closed: usize = sc.groups.iter().filter(|g| g.done).map(|g| g.members.len()).sum();
+        let remainder = self.regions.get(r).expect("live").members as usize - closed;
+        let largest = sc.groups.iter_mut().filter(|g| g.done).max_by_key(|g| g.members.len());
+        let swap = largest.filter(|g| g.members.len() > remainder);
+        let scan = swap.is_some();
+        if let Some(big) = swap {
+            big.done = false;
+        }
+        let mut carved: Vec<Vec<NodeId<K>>> = sc
             .groups
             .iter_mut()
             .filter(|grp| grp.done)
             .map(|grp| std::mem::take(&mut grp.members))
             .collect();
+        if scan {
+            // The unvisited part of the open component has an old stamp
+            // (possibly zero), so identify closed nodes explicitly.
+            let mut closed_nodes = std::collections::HashSet::with_capacity(closed);
+            for group in carved.iter().chain(
+                sc.groups.iter().filter(|g| g.members.len() > remainder).map(|g| &g.members),
+            ) {
+                closed_nodes.extend(group.iter().map(|n| n.index()));
+            }
+            let rest: Vec<_> = self.members(r).expect("live").into_iter()
+                .filter(|n| !closed_nodes.contains(&n.index())).collect();
+            debug_assert_eq!(rest.len(), remainder);
+            carved.push(rest);
+        }
         for members in carved {
             self.carve(r, &members);
         }

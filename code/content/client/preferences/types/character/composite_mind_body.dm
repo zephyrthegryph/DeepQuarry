@@ -12,20 +12,20 @@
 	can_randomize = FALSE
 	entry_base_type = /datum/perk/body
 
-/datum/preference/typed_list/body_perks/entry_is_pickable(path, datum/preferences/preferences)
+/datum/preference/typed_list/body_perks/entry_is_pickable(path /*: path */, datum/preferences/preferences)
 	if(istext(path))
 		path = text2type(path)
 	if(!ispath(path, /datum/perk/body))
 		return FALSE
 	return perk_is_pickable_by(path, preferences)
 
-/datum/preference/typed_list/body_perks/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/typed_list/body_perks/apply_to_human(mob/living/carbon/human/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/body_perks/apply_to_living(mob/living/target, value)
+/datum/preference/typed_list/body_perks/apply_to_living(mob/living/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/body_perks/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/typed_list/body_perks/apply_to_silicon(mob/living/silicon/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/body_perks/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/typed_list/body_perks/apply_to_animal(mob/living/simple_mob/target, value /*: list(path) */)
 	return
 
 /datum/preference/typed_list/mind_perks
@@ -35,18 +35,18 @@
 	can_randomize = FALSE
 	entry_base_type = /datum/perk/mind
 
-/datum/preference/typed_list/mind_perks/entry_is_pickable(path, datum/preferences/preferences)
+/datum/preference/typed_list/mind_perks/entry_is_pickable(path /*: path */, datum/preferences/preferences)
 	if(istext(path))
 		path = text2type(path)
 	if(!ispath(path, /datum/perk/mind))
 		return FALSE
 	return perk_is_pickable_by(path, preferences)
 
-/datum/preference/typed_list/mind_perks/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/typed_list/mind_perks/apply_to_human(mob/living/carbon/human/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/mind_perks/apply_to_living(mob/living/target, value)
+/datum/preference/typed_list/mind_perks/apply_to_living(mob/living/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/mind_perks/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/typed_list/mind_perks/apply_to_silicon(mob/living/silicon/target, value /*: list(path) */)
 	return
-/datum/preference/typed_list/mind_perks/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/typed_list/mind_perks/apply_to_animal(mob/living/simple_mob/target, value /*: list(path) */)
 	return

@@ -1,7 +1,7 @@
 /*
  * White CAH cards
  */
-/obj/item/deck/cah/var/list/card_text_list = list(
+/obj/item/deck/cah/var/list/card_text_list = list( //: list(text)
 	"Those motherfucking carp",
 	"Having sex in the maintenance tunnels",
 	"Space 'Nam",

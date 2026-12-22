@@ -227,8 +227,8 @@ pub(crate) struct AppendAdmission {
     changed: Vec<usize>,
     /// Current indices of the appended bodies.
     inserted: Vec<usize>,
-    /// Current index of an aligned body -> its index in the retained roster.
-    base_index: HashMap<usize, usize>,
+    /// Positions of aligned units whose expanded source is unchanged.
+    moved: std::collections::HashSet<(Arc<str>, usize)>,
     lines: InsertionLines,
 }
 impl AppendAdmission {
@@ -370,42 +370,37 @@ pub(super) fn admit_appended(
             starts.sort_unstable();
         }
     }
-    let changed: Vec<usize> = aligned
-        .iter()
-        .zip(&base.shape.bodies)
-        // Dense declaration/member IDs (part of the body digest) shift on
-        // insertion; identity is owner/name/occurrence, so compare position
-        // and text only. Unchanged bodies that mention an appended name are relowered too.
-        .filter(|(&index, old)| {
-            let new = &shape.bodies[index];
-            new.text != old.text
-                || new.line != old.line
-                || new.path != old.path
-                || mentioning.contains(&index)
-        })
-        .map(|(&index, _)| index)
-        .collect();
-    let base_index: HashMap<usize, usize> =
-        aligned.iter().enumerate().map(|(old, &new)| (new, old)).collect();
-    if changed.len() + inserted.len() > SPLICE_LIMIT {
-        return Err("too many bodies to patch".into());
-    }
-    // The first root procedure registers its literals first, so its text must
-    // be unchanged; moving it (a line shift) leaves the string order alone.
-    if first_root_body(frontend).is_some_and(|root| {
-        inserted.contains(&root)
-            || changed
-                .contains(&root)
-                .then(|| base_index.get(&root).is_none_or(|&old| shape.bodies[root].text != base.shape.bodies[old].text))
-                .unwrap_or(false)
-    }) {
+    let root = first_root_body(frontend);
+    if root.is_some_and(|index| inserted.contains(&index)) {
         return Err("first root procedure changed".into());
     }
+    let mut changed = Vec::new();
+    let mut moved = std::collections::HashSet::new();
+    let mut work = SpliceWork { semantic: inserted.len(), ..Default::default() };
+    // Dense IDs move on insertion. Compare aligned bodies directly and
+    // index only the positions the relinker needs, not the entire roster.
+    for (&index, old) in aligned.iter().zip(&base.shape.bodies) {
+        let new = &shape.bodies[index];
+        let same_text = new.text == old.text;
+        let referenced = mentioning.contains(&index);
+        if same_text && new.line == old.line && !referenced {
+            continue;
+        }
+        if !same_text && root == Some(index) {
+            return Err("first root procedure changed".into());
+        }
+        if same_text {
+            moved.insert((Arc::clone(&new.path), new.line));
+        }
+        work.add(same_text && !referenced, frontend.bodies[index].expanded_span.range().len());
+        changed.push(index);
+    }
+    work.check()?;
     dm_profile::request_mark("append.admitted");
     Ok(AppendAdmission {
         changed,
         inserted,
-        base_index,
+        moved,
         lines,
     })
 }
@@ -432,7 +427,7 @@ pub(super) fn splice_appended(
     let AppendAdmission {
         changed,
         inserted,
-        base_index,
+        moved,
         lines,
     } = admission;
     let tree = &frontend.snapshot.tree;
@@ -506,12 +501,7 @@ pub(super) fn splice_appended(
         let identity = record.record.identity();
         let old = &base.units[&identity];
         let source = contribution.current_source();
-        let moved_only = changed.iter().any(|&index| {
-            let body = &frontend.bodies[index];
-            body.source.semantic_path == source.semantic_path
-                && body.source.line == source.line
-                && shape.bodies[index].text == base.shape.bodies[base_index[&index]].text
-        });
+        let moved_only = moved.contains(&(Arc::clone(&source.semantic_path), source.line));
         if (record.modified || old.modified()) && !moved_only {
             return Err(format!("unit {identity:?} has modified instances"));
         }
@@ -734,6 +724,7 @@ pub(super) fn splice_appended(
         new_procedures.push(procedure);
     }
     let next = OutputBase {
+        statics: Some(Arc::clone(query.1.static_inventory())),
         shape: Arc::clone(shape),
         units: Arc::new(units),
         inputs: Arc::new(retained.inputs),
@@ -877,6 +868,7 @@ pub(super) fn splice_appended(
         appended.fields.len()
     );
     Ok(Patched {
+        reload_delta: dmb.reload_delta(image.rows.image()),
         dmb,
         warnings: output_warnings,
         query,

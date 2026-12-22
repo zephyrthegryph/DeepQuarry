@@ -25,7 +25,7 @@
 	// The organ decides: a prosthetic organ can sit in an organic torso.
 	part_biology = BIOLOGY_ALL
 
-/datum/surgical_step/treat/organ/location_needs_treatment(mob/living/carbon/human/target, location)
+/datum/surgical_step/treat/organ/location_needs_treatment(mob/living/carbon/human/target, location /*: /obj/item/organ/internal */)
 	var/obj/item/organ/internal/I = location
 	if(istype(I) && I.is_beyond_repair())
 		var/organ_biology = target.body.biology_of(I)
@@ -36,11 +36,12 @@
 	return ..()
 
 /datum/surgical_step/treat/organ/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
-	var/obj/item/organ/internal/I = work_target
-	if(istype(I) && I.is_beyond_repair())
-		to_chat(user, span_warning(I.beyond_repair_perception(user)))
-		log_game("SURGERY: [key_name(user)] [name] on [key_name(target)] [I]: beyond repair, nothing healed")
-		return
+	if(istype(work_target, /obj/item/organ/internal))
+		var/obj/item/organ/internal/I = work_target
+		if(I.is_beyond_repair())
+			to_chat(user, span_warning(I.beyond_repair_perception(user)))
+			log_game("SURGERY: [key_name(user)] [name] on [key_name(target)] [I]: beyond repair, nothing healed")
+			return
 	return ..()
 
 /datum/surgical_step/treat/organ/suture
@@ -86,13 +87,13 @@
 	complication_affliction = /datum/affliction/lesion/laceration
 
 /// A tumour or parasitic growth: cut out by resection, whole (the engineered glands are implants, not growths).
-/proc/is_resectable_growth(atom/thing)
+/proc/is_resectable_growth(atom/thing) as num
 	return istype(thing, /obj/item/organ/internal/malignant/tumor) || istype(thing, /obj/item/organ/internal/malignant/parasite)
 
-/datum/surgical_step/treat/organ/resection/location_needs_treatment(mob/living/carbon/human/target, location)
+/datum/surgical_step/treat/organ/resection/location_needs_treatment(mob/living/carbon/human/target, location /*: /atom */)
 	return is_resectable_growth(location) || ..()
 
-/datum/surgical_step/treat/organ/resection/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/treat/organ/resection/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num)
 	. = ..()
 	if(!full)
 		return
@@ -382,5 +383,5 @@
 // perceives why nothing takes, and nothing heals.
 
 /// What the surgeon sees in an organ past saving (in character, never rules).
-/obj/item/organ/internal/proc/beyond_repair_perception(mob/living/user)
+/obj/item/organ/internal/proc/beyond_repair_perception(mob/living/user) as text
 	return "\The [src] is necrotic through and through; there's nothing left to mend."

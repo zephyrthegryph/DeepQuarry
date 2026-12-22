@@ -2,12 +2,7 @@
 // transparent textarea (same monospace font, so bold never moves a character), and Ctrl+B/I/U toggle the chat's markers
 // with the say box's own edit (tgui/kit toggleMarker). The markers come from the server (GLOB.speech_toppings).
 
-import {
-  type FocusEventHandler,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { FormattedBackdrop, SHORTCUT_MARKERS, toggleMarker } from 'tgui/kit';
 
@@ -23,38 +18,34 @@ const BOX_STYLE: React.CSSProperties = {
   width: '100%',
   height: '100%',
   margin: 0,
-  padding: '0.4em 0.5em',
+  padding: '0.4em 0.5em 1.6em',
   fontFamily: 'Consolas, "Lucida Console", monospace',
   fontSize: '1em',
   lineHeight: '1.35',
   whiteSpace: 'pre-wrap',
   overflowWrap: 'anywhere',
-  border: '1px solid rgba(255,255,255,0.2)',
-  borderRadius: '0.2em',
+  border: 'none',
+  scrollbarGutter: 'stable',
 };
 
-/// A long text box rests as a line or two and opens to its full height while it is being edited.
-export const COLLAPSED_TEXT_HEIGHT = '3.4em';
-
-/// The height a long text box has now, and the focus handlers that open and close it. Focus anywhere inside the
-/// wrapper they go on counts (a Ctrl+B in the box keeps it open).
-export const useExpandOnFocus = (
-  expanded: string,
-  collapsed = COLLAPSED_TEXT_HEIGHT,
-) => {
-  const [open, setOpen] = useState(false);
-  const onFocus: FocusEventHandler = () => setOpen(true);
-  const onBlur: FocusEventHandler = (e) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-      setOpen(false);
-    }
-  };
-  return {
-    open,
-    height: open ? expanded : collapsed,
-    handlers: { onFocus, onBlur },
-  };
-};
+export const CountedField = ({
+  value,
+  limit,
+  children,
+}: {
+  value: string;
+  limit?: number;
+  children: ReactNode;
+}) => (
+  <div className="CharacterField" style={{ position: 'relative', minWidth: 0 }}>
+    {children}
+    {!!limit && (
+      <span className="CharacterField__count">
+        {value.length}/{limit}
+      </span>
+    )}
+  </div>
+);
 
 export const FormattingTextArea = ({
   value,
@@ -72,7 +63,6 @@ export const FormattingTextArea = ({
   const { data } = useBackend<{ text_markers?: Record<string, string> }>();
   const markers = data.text_markers ?? DEFAULT_MARKERS;
   const area = useRef<HTMLTextAreaElement>(null);
-  const expand = useExpandOnFocus(height);
   const backdrop = useRef<HTMLDivElement>(null);
   const [caret, setCaret] = useState<[number, number] | null>(null);
   useLayoutEffect(() => {
@@ -99,8 +89,8 @@ export const FormattingTextArea = ({
     setCaret([edit.start, edit.end]);
   };
   return (
-    <div {...expand.handlers}>
-      <div style={{ position: 'relative', height: expand.height }}>
+    <div>
+      <div style={{ position: 'relative', height }}>
         <div
           ref={backdrop}
           aria-hidden
@@ -110,7 +100,6 @@ export const FormattingTextArea = ({
             position: 'absolute',
             inset: 0,
             overflow: 'hidden',
-            background: 'rgba(0,0,0,0.25)',
             color: 'inherit',
           }}
         >

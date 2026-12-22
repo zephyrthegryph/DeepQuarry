@@ -69,7 +69,7 @@ CAPABILITIES(/obj/mecha/combat/marauder/seraph)
 	mech_faction = MECH_FACTION_SYNDI
 
 //I'll break this down later
-/obj/mecha/combat/marauder/relaymove(mob/user,direction)
+/obj/mecha/combat/marauder/relaymove(mob/user,direction as num)
 	if(user != src?.slot_item(MECHA_SLOT_PILOT)) //While not "realistic", this piece is player friendly.
 		user.forceMove(get_turf(src))
 		to_chat(user, "You climb out from [src]")
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/mecha/combat/marauder/seraph)
 CAPABILITIES(/obj/mecha/combat/marauder/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/combat/marauder/old/proc/wear_out()
+/obj/mecha/combat/marauder/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, (cell.charge/2)))
 

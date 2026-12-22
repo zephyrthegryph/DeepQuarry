@@ -14,37 +14,37 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The display name of the material with this id ("steel").
-/proc/p2_material_name(id)
+/proc/p2_material_name(id as text) as text
 	var/datum/material/M = get_material_by_name(id)
 	return M.display_name
 
 /// The material the table is plated with (a /datum/material), or null for a frame.
-/proc/p2_table_material(obj/structure/table/T)
+/proc/p2_table_material(obj/structure/table/T) as /datum/material
 	return T.material()
 
 /// The material the table is reinforced with, or null.
-/proc/p2_table_reinforcement(obj/structure/table/T)
+/proc/p2_table_reinforcement(obj/structure/table/T) as /datum/material
 	return T.reinforced()
 
 /// The table has a carpet on it.
-/proc/p2_table_carpeted(obj/structure/table/T)
+/proc/p2_table_carpeted(obj/structure/table/T) as num
 	return !!T.carpeted
 
 /// The table is flipped on its side.
-/proc/p2_table_flipped(obj/structure/table/T)
+/proc/p2_table_flipped(obj/structure/table/T) as num
 	return T.flipped == 1
 
 /// Reinforces the table with `M` as a spell or a theme leaves it (no sheet, no wait): the layer is there and the strength follows.
-/proc/p2_table_reinforce_directly(obj/structure/table/T, datum/material/M)
+/proc/p2_table_reinforce_directly(obj/structure/table/T, datum/material/M) as null
 	T.set_layers(T.material(), M)
 	T.refresh_layers()
 
 /// The shards the last break produced (a list, possibly empty).
-/proc/p2_table_last_shards(obj/structure/table/T)
+/proc/p2_table_last_shards(obj/structure/table/T) as /list
 	return T.last_break_shards
 
 /// How far the frame is built: "frame", "plated" or "reinforced".
-/proc/p2_table_stage(obj/structure/table/T)
+/proc/p2_table_stage(obj/structure/table/T) as text
 	if(T.reinforced())
 		return "reinforced"
 	if(T.material())
@@ -53,7 +53,7 @@
 
 /// A player's click on `target`, with `held` (when given) in the active hand: the click event a client sends, through the input inbox. It runs the
 /// mob's own click handling on a type that has no engine ops yet and the resolver on one that has, so one adapter drives both.
-/proc/p2_table_click(mob/living/actor, atom/target, obj/item/held)
+/proc/p2_table_click(mob/living/actor, atom/target, obj/item/held) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -66,35 +66,35 @@
 	return E.result
 
 /// The actor drags `O` onto the table (a mouse drag: the dragged thing is what the table works with).
-/proc/p2_table_drag(mob/living/actor, obj/structure/table/T, atom/movable/O)
+/proc/p2_table_drag(mob/living/actor, obj/structure/table/T, atom/movable/O) as null
 	STATE_SET(actor, cooldowns, next_click, 0)
 	test_click(actor, T, O, GESTURE_DRAG)
 
 /// The actor picks the entry named `label` ("Flip table", "Put table back") from the table's context menu. TRUE when the menu offered it (it ran).
-/proc/p2_table_menu(mob/living/actor, obj/structure/table/T, label)
+/proc/p2_table_menu(mob/living/actor, obj/structure/table/T, label as text) as num
 	var/datum/op_result/result = test_menu(actor, T, label == "Flip table" ? "flip" : "put_back")
 	return result?.outcome == ACT_COMMITTED
 
 /// The context menu offers the entry (available or greyed out) to this actor.
-/proc/p2_table_menu_offers(mob/living/actor, obj/structure/table/T, label)
+/proc/p2_table_menu_offers(mob/living/actor, obj/structure/table/T, label as text) as num
 	for(var/list/row as anything in action_options(actor, T, actor.get_active_hand()))
 		if(row["name"] == label)
 			return TRUE
 	return FALSE
 
 /// The mob drags itself onto the table (the climb capability's drag).
-/proc/p2_table_climb(mob/living/climber, obj/structure/table/T)
+/proc/p2_table_climb(mob/living/climber, obj/structure/table/T) as null
 	STATE_SET(climber, cooldowns, next_click, 0)
 	test_drag(climber, climber, T)
 
 /// The number of overlay images the table draws now (its layers: frame, plating, reinforcement, carpet).
-/proc/p2_table_layers(obj/structure/table/T)
+/proc/p2_table_layers(obj/structure/table/T) as num
 	// The table draws its layers in draw(look) at the end of the frame: flush the refresh, then count what it put on.
 	refresh_flush()
 	return length(T.overlays)
 
 /// The actor takes a grab on `victim` and holds it at `state`.
-/proc/p2_table_grab(mob/living/carbon/human/grabber, mob/living/victim, state)
+/proc/p2_table_grab(mob/living/carbon/human/grabber, mob/living/victim, state as num) as /obj/item/grab
 	attack_variant_op(grabber, victim, ATTACK_VARIANT_GRAB)
 	var/obj/item/grab/G = grabber.get_active_hand()
 	if(istype(G))
@@ -102,7 +102,7 @@
 	return G
 
 /// A mob wearing down a table the way a claw or a bite does: `damage` of generic attack.
-/proc/p2_table_mob_attack(mob/living/attacker, obj/structure/table/T, damage)
+/proc/p2_table_mob_attack(mob/living/attacker, obj/structure/table/T, damage as num) as num
 	return generic_hit(T, attacker, damage)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -123,32 +123,32 @@
 				own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/p2_table/proc/run_gate()
+/datum/unit_test/p2_table/proc/run_gate() as null
 	return
 
 /// The floor `dx` east and `dy` north of the block's bottom left corner.
-/datum/unit_test/p2_table/proc/floor_at(dx, dy)
+/datum/unit_test/p2_table/proc/floor_at(dx as num, dy as num) as /turf
 	var/turf/origin = run_loc_floor_bottom_left
 	return locate(origin.x + dx, origin.y + dy, origin.z)
 
 /// A conscious person with hands, who cannot be knocked out by the test's passing time.
-/datum/unit_test/p2_table/proc/actor(turf/T)
+/datum/unit_test/p2_table/proc/actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || floor_at(0, 0))
 	H.enable_godmode()
 	return H
 
 /// The actor grabs `victim` and holds the grab at `state` (both need a zone selector to grab and to be hit).
-/datum/unit_test/p2_table/proc/grab(mob/living/carbon/human/grabber, mob/living/carbon/human/victim, state)
+/datum/unit_test/p2_table/proc/grab(mob/living/carbon/human/grabber, mob/living/carbon/human/victim, state as num) as /obj/item/grab
 	give_zone_sel(grabber)
 	give_zone_sel(victim)
 	return p2_table_grab(grabber, victim, state)
 
 /// Time for any wait a tool or a drag may start.
-/datum/unit_test/p2_table/proc/settle()
+/datum/unit_test/p2_table/proc/settle() as null
 	test_time(10 SECONDS)
 
 /// The actor puts `held` in the active hand (an empty hand when null), clicks the target and waits.
-/datum/unit_test/p2_table/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_table/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -156,23 +156,23 @@
 	settle()
 
 /// A tool with no speed penalty.
-/datum/unit_test/p2_table/proc/tool(path, turf/T)
+/datum/unit_test/p2_table/proc/tool(path /*: path */, turf/T) as /obj/item
 	return fast_tool(path, T || floor_at(0, 0))
 
 /// A tool at normal speed, for the tests that check how long a job takes.
-/datum/unit_test/p2_table/proc/slow_tool(path, turf/T)
+/datum/unit_test/p2_table/proc/slow_tool(path /*: path */, turf/T) as /datum
 	return allocate(path, T || floor_at(0, 0))
 
 /// A stack of `n` sheets of the material.
-/datum/unit_test/p2_table/proc/sheets(path, n, turf/T)
+/datum/unit_test/p2_table/proc/sheets(path /*: path */, n as num, turf/T) as /datum
 	return allocate(path, T || floor_at(0, 0), n)
 
 /// A table frame (steel stack recipe), plated and reinforced as asked: made the way a builder makes it, not by a preset.
-/datum/unit_test/p2_table/proc/frame(turf/T)
+/datum/unit_test/p2_table/proc/frame(turf/T) as /datum
 	return allocate(/obj/structure/table, T || floor_at(1, 1))
 
 /// The number of `path` things lying on the turf.
-/datum/unit_test/p2_table/proc/count_on(turf/T, path)
+/datum/unit_test/p2_table/proc/count_on(turf/T, path /*: path */) as num
 	var/n = 0
 	for(var/obj/O in T)
 		if(istype(O, path))
@@ -180,7 +180,7 @@
 	return n
 
 /// Total sheets of a stack type lying on the turf.
-/datum/unit_test/p2_table/proc/sheet_total(turf/T, path)
+/datum/unit_test/p2_table/proc/sheet_total(turf/T, path /*: path */) as num
 	var/n = 0
 	for(var/obj/item/stack/S in T)
 		if(istype(S, path))
@@ -188,7 +188,7 @@
 	return n
 
 /// Plates a frame by the builder's way: steel sheet clicked on the frame.
-/datum/unit_test/p2_table/proc/plate(mob/living/carbon/human/H, obj/structure/table/T, path = /obj/item/stack/material/steel)
+/datum/unit_test/p2_table/proc/plate(mob/living/carbon/human/H, obj/structure/table/T, path /*: path */ = /obj/item/stack/material/steel) as null
 	touch(H, T, sheets(path, 5, H.loc))
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/salvage)
 	after_init(0, then(PROC_REF(become_sellable)))
 
 /// Salvage with a worth can be sold.
-/obj/item/salvage/proc/become_sellable(datum/act/timer/A)
+/obj/item/salvage/proc/become_sellable(datum/act/timer/A) as null
 	if(worth)
 		make_sellable(/datum/sellable/salvage)
 
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/salvage/ruin/nanotrasen)
 	after_init(0, then(PROC_REF(turn_anomalous)))
 
 /// The notes carry an anomalous effect from the start.
-/obj/item/salvage/ruin/nanotrasen/proc/turn_anomalous(datum/act/timer/A)
+/obj/item/salvage/ruin/nanotrasen/proc/turn_anomalous(datum/act/timer/A) as null
 	become_anomalous()
 
 /obj/item/salvage/ruin/carp

@@ -17,9 +17,9 @@
 	var/wet_floors = 0 as num
 	var/spray_blood = 0 as num
 	var/blood = 1 as num
-	var/list/target_types = list() // ALLOW(instance_list): d: per-mob target_types, sized at creation and filled in place; mobs are few
+	var/list/target_types = list() /* ALLOW(instance_list): d: per-mob target_types, sized at creation and filled in place; mobs are few */ //: list(path /obj/effect/decal/cleanable)
 
-/mob/living/bot/cleanbot/proc/cleanbot_targets_ready(datum/act/timer/A)
+/mob/living/bot/cleanbot/proc/cleanbot_targets_ready(datum/act/timer/A) as null
 	get_targets()
 
 /// Phase 2: releases the turf it reserved.
@@ -44,7 +44,7 @@
 		rel_add(src, nameof(ignore_list), gib)
 		after(src, 1 MINUTE, PROC_REF(clear_ignored_gib), with = list(gib))
 
-/mob/living/bot/cleanbot/proc/clear_ignored_gib(obj/gibref)
+/mob/living/bot/cleanbot/proc/clear_ignored_gib(obj/gibref) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	rel_remove(src, nameof(ignore_list), gibref)
@@ -77,8 +77,8 @@
 
 /mob/living/bot/cleanbot/lookForTargets()
 	for(var/i = 0, i <= world.view, i++)
-		for(var/obj/effect/decal/cleanable/D in view(i, src))
-			if (i > 0 && get_dist(src, D) < i)
+		for(var/obj/effect/decal/cleanable/D in exterior_seen(i, src))
+			if (i > 0 && exterior_dist(src, D) < i)
 				continue // already checked this one
 			else if(confirmTarget(D))
 				rel_set(src, nameof(target), D)
@@ -104,7 +104,7 @@
 		UnarmedAttack(target)
 
 //mob/living/bot/cleanbot/UnarmedAttack(obj/effect/decal/cleanable/D, proximity)
-/mob/living/bot/cleanbot/UnarmedAttack(atom/D, proximity)
+/mob/living/bot/cleanbot/UnarmedAttack(atom/D, proximity as num)
 	if(!..())
 		return
 
@@ -131,7 +131,7 @@
 		else
 			handleIdle()
 
-/mob/living/bot/cleanbot/proc/cleaned_target(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/cleaned_target(datum/act/op/A) as null
 	var/atom/D = A.target
 	var/cleaned_target_id = handle_of(D)
 	if(istype(loc, /turf/simulated))
@@ -160,7 +160,7 @@
 	if(D == target)
 		registry_leave(REGISTRY_CLEANBOT_RESERVED_TURFS, target)
 		rel_clear(src, nameof(target))
-/mob/living/bot/cleanbot/proc/cleaned_floor(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/cleaned_floor(datum/act/op/A) as null
 	var/cleaned_turf_id = handle_of(loc)
 	if(blood)
 		wash(CLEAN_TYPE_BLOOD)
@@ -221,7 +221,7 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 
 /// The window's data: the bot's state and settings.
 /mob/living/bot/cleanbot/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["on"] = on
 	data["open"] = open
 	data["locked"] = locked
@@ -237,35 +237,35 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 	data["blue_switch"] = FALSE
 	return data
 
-/mob/living/bot/cleanbot/proc/ui_act_start(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_start(datum/act/op/A) as num
 	if(on)
 		turn_off()
 	else
 		turn_on()
 	. = TRUE
 
-/mob/living/bot/cleanbot/proc/ui_act_blood(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_blood(datum/act/op/A) as num
 	set_blood(!blood)
 	. = TRUE
 
-/mob/living/bot/cleanbot/proc/ui_act_patrol(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_patrol(datum/act/op/A) as num
 	set_will_patrol(!will_patrol)
 	patrol_path = null
 	. = TRUE
 
-/mob/living/bot/cleanbot/proc/ui_act_vocal(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_vocal(datum/act/op/A) as num
 	set_vocal(!vocal)
 	. = TRUE
 
-/mob/living/bot/cleanbot/proc/ui_act_wet_floors(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_wet_floors(datum/act/op/A) as num
 	set_wet_floors(!wet_floors)
 	. = TRUE
 
-/mob/living/bot/cleanbot/proc/ui_act_spray_blood(datum/act/op/A)
+/mob/living/bot/cleanbot/proc/ui_act_spray_blood(datum/act/op/A) as num
 	set_spray_blood(!spray_blood)
 	. = TRUE
 
-/mob/living/bot/cleanbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/cleanbot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!wet_floors || !spray_blood)
 		if(user)
@@ -275,7 +275,7 @@ CAPABILITIES(/mob/living/bot/cleanbot)
 		set_wet_floors(1)
 		return 1
 
-/mob/living/bot/cleanbot/proc/get_targets()
+/mob/living/bot/cleanbot/proc/get_targets() as null
 	target_types = list(/obj/effect/decal/cleanable)
 
 /* Assembly */
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/bucket_sensor)
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/bucket_sensor/proc/interaction_item(datum/act/op/A)
+/obj/item/bucket_sensor/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/robot_parts/l_arm) || istype(W, /obj/item/robot_parts/r_arm) || (istype(W, /obj/item/organ/external/arm) && ((W.name == "robotic left arm") || (W.name == "robotic right arm"))))

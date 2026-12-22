@@ -1,7 +1,7 @@
 // The command panel (code/library/ui/command_panel.dm) and the panels built on it: the AI, malfunction and silicon verb tabs are windows now.
 
 /// The ids a panel lists, by group.
-/datum/unit_test/proc/panel_ids(datum/command_panel/panel)
+/datum/unit_test/proc/panel_ids(datum/command_panel/panel) as /list
 	var/list/ids = list()
 	for(var/list/group as anything in panel.ui_data(null)["groups"])
 		for(var/list/command as anything in group["commands"])
@@ -118,7 +118,7 @@
 		TEST_ASSERT(("[path]" in dotted_ability_ids(ids)), "[path] is a command of the abilities panel")
 
 /// The ids of the panel rows as the paths they name.
-/datum/unit_test/proc/dotted_ability_ids(list/ids)
+/datum/unit_test/proc/dotted_ability_ids(list/ids) as /list
 	var/list/paths = list()
 	for(var/id in ids)
 		paths += "/[replacetext(id, ".", "/")]"

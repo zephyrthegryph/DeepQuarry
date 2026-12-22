@@ -387,6 +387,10 @@ STARLIGHT 2
 ## worth it to keep it disabled if you are not hosting an actual server, to speed up start-up time for testing code.
 GENERATE_MAP
 
+## Uncomment to replace the map edge of the map's anchor deck with continuous exterior space (the map's exterior route: sparse pages of space
+## leased as they are needed, and a fixed destination). Experimental; off, the old edge transit runs.
+# CONTINUOUS_EXTERIOR
+
 ## Uncomment to enable organ decay outside of a body or storage item.
 ## FIXME: Unused config. Only uncomment if changed in code.
 # ORGANS_CAN_DECAY

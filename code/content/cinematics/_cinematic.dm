@@ -7,7 +7,7 @@
  * watchers - a list of all mobs you are playing the cinematic to. If world, the cinematical will play globally to all players.
  * special_callback - optional callback to be invoked mid-cinematic.
  */
-/proc/play_cinematic(datum/cinematic/cinematic_type, watchers, datum/callback/special_callback)
+/proc/play_cinematic(datum/cinematic/cinematic_type, watchers /*: /world */, datum/callback/special_callback) as /datum/cinematic
 	if(!ispath(cinematic_type, /datum/cinematic))
 		CRASH("play_cinematic called with a non-cinematic type. (Got: [cinematic_type])")
 	var/datum/cinematic/playing = new cinematic_type(watchers, special_callback)
@@ -62,7 +62,7 @@ CAPABILITIES(/datum/cinematic)
 
 
 /// Actually goes through the process of showing the cinematic to the list of watchers.
-/datum/cinematic/proc/start_cinematic(list/watchers)
+/datum/cinematic/proc/start_cinematic(list/watchers /*: list(/mob) */) as null
 	var/datum/act/play_cinematic/play = ACT_ATTEMPT(WORLD_NOTICE_BUS, play_cinematic, src)
 	if(ACT_REFUSED_BY(play))
 		return
@@ -89,7 +89,7 @@ CAPABILITIES(/datum/cinematic)
 	after(src, intro_time + cleanup_time, PROC_REF(clean_up_cinematic), with = list(ooc_toggled))
 
 /// Cleans up the cinematic after a set timer of it sticking on the end screen.
-/datum/cinematic/proc/clean_up_cinematic(was_ooc_toggled = FALSE)
+/datum/cinematic/proc/clean_up_cinematic(was_ooc_toggled = FALSE as num) as null
 	// NOT IMPLEMENTED
 	//if(was_ooc_toggled)
 	//	toggle_ooc(TRUE)
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/cinematic)
 	stop_cinematic()
 
 /// Whenever another cinematic starts to play over us, we have the chacne to block it.
-/datum/cinematic/proc/handle_replacement_cinematics(datum/act/play_cinematic/play)
+/datum/cinematic/proc/handle_replacement_cinematics(datum/act/play_cinematic/play) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/cinematic/other = play.cinematic
 
@@ -109,14 +109,13 @@ CAPABILITIES(/datum/cinematic)
 	return TRUE
 
 /// Hooked to mob_client_login on each watching mob.
-/datum/cinematic/proc/on_watcher_client_login(datum/act/notice/A)
+/datum/cinematic/proc/on_watcher_client_login(datum/notice/mob_client_login/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/watching_mob = A.target
-	var/datum/notice/mob_client_login/event = A
-	show_to(watching_mob, event.client)
+	show_to(watching_mob, A.client)
 
 /// Whenever a mob watching the cinematic logs in, show them the ongoing cinematic
-/datum/cinematic/proc/show_to(mob/watching_mob, client/watching_client)
+/datum/cinematic/proc/show_to(mob/watching_mob, client/watching_client) as null
 
 	if(!has_trait_from(watching_mob, TRAIT_NO_TRANSFORM, CINEMATIC_SOURCE))
 		lock_mob(watching_mob)
@@ -131,7 +130,7 @@ CAPABILITIES(/datum/cinematic)
 	// Clients cannot be hooked; a client that goes away leaves a null the loops skip.
 
 /// Simple helper for playing sounds from the cinematic.
-/datum/cinematic/proc/play_cinematic_sound(sound_to_play)
+/datum/cinematic/proc/play_cinematic_sound(sound_to_play /*: /sound */) as null
 	if(is_global)
 		SEND_SOUND(world, sound_to_play)
 	else
@@ -140,15 +139,15 @@ CAPABILITIES(/datum/cinematic)
 
 /// Invoke any special callbacks for actual effects synchronized with animation.
 /// (Such as a real nuke explosion happening midway)
-/datum/cinematic/proc/invoke_special_callback()
+/datum/cinematic/proc/invoke_special_callback() as null
 	special_callback?.Invoke()
 
 /// The actual cinematic occurs here.
-/datum/cinematic/proc/play_cinematic()
+/datum/cinematic/proc/play_cinematic() as null
 	return
 
 /// Stops the cinematic and removes it from all the viewers.
-/datum/cinematic/proc/stop_cinematic()
+/datum/cinematic/proc/stop_cinematic() as null
 	for(var/client/viewing_client in watching?.Copy())
 		remove_watcher(viewing_client)
 	rel_clear(src, nameof(watching))
@@ -159,19 +158,19 @@ CAPABILITIES(/datum/cinematic)
 	spent(src)
 
 /// Locks a mob, preventing them from moving, being hurt, or acting
-/datum/cinematic/proc/lock_mob(mob/to_lock)
+/datum/cinematic/proc/lock_mob(mob/to_lock) as null
 	rel_add(src, nameof(locked), to_lock)
 	add_trait(to_lock, TRAIT_NO_TRANSFORM, CINEMATIC_SOURCE)
 
 /// Unlocks a previously locked mob
-/datum/cinematic/proc/unlock_mob(mob/locked_mob)
+/datum/cinematic/proc/unlock_mob(mob/locked_mob) as null
 	if(QDELETED(locked_mob))
 		return
 	remove_trait(locked_mob, TRAIT_NO_TRANSFORM, CINEMATIC_SOURCE)
 	unobserve(locked_mob, /datum/notice/mob_client_login, src)
 
 /// Removes the passed client from our watching list.
-/datum/cinematic/proc/remove_watcher(client/no_longer_watching)
+/datum/cinematic/proc/remove_watcher(client/no_longer_watching) as null
 
 	if(!(no_longer_watching in watching))
 		CRASH("cinematic remove_watcher was passed a client which wasn't watching.")

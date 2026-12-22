@@ -67,7 +67,7 @@
 	var/weaken_duration = 5 as num
 	var/stun_duration = 3 as num
 
-/obj/item/projectile/bullet/spectral/attack_mob(mob/living/target_mob, distance, miss_modifier)
+/obj/item/projectile/bullet/spectral/attack_mob(mob/living/target_mob, distance as num, miss_modifier as num)
 	var/incorp = is_incorporeal()
 	if(incorp)
 		damage = phaser_damage

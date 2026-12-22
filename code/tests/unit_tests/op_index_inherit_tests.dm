@@ -1,7 +1,7 @@
 // A subtype table's op index shares its parent's plans (op_inherited_base(), code/engine/parts/plan.dm) instead of rebuilding them.
 
 /// What tells two compiled plans apart: where it came from, its position and tier, and every part folded into it.
-/proc/op_plan_text(datum/op_plan/P)
+/proc/op_plan_text(datum/op_plan/P) as text
 	return "[P.key]|[P.base_key]|[P.origin]|[P.owner]|[P.seq]|[P.tier]|[P.claim_mask]|[P.priority_tier]|[length(P.bindings)]|[length(P.needs)]|[length(P.effects)]|[length(P.steps)]|[length(P.conds)]|[jointext(op_plan_provenance(P), ";")]|[jointext(P.problems || list(), ";")]|[json_encode(P.click_below)]"
 
 /// Every table's op index, as a world builds it on a table read from the declaration bake (code/engine/declare/baked_tables.dm), on its
@@ -34,7 +34,7 @@
 	log_world("op_index_inherit_parity: [tables] tables; [shared] share their parent's plans")
 
 /// Checks one compiled table's op index against one built from scratch over its items: 1 when it had one, else 0.
-/datum/unit_test/op_index_inherit_parity/proc/op_index_inherit_check(datum/type_table/T)
+/datum/unit_test/op_index_inherit_parity/proc/op_index_inherit_check(datum/type_table/T) as num
 	var/datum/op_index/built = T.op_index
 	if(!built)
 		return 0

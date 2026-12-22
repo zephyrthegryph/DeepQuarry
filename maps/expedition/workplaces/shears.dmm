@@ -1,0 +1,70 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Crane cab"})
+"ad" = (/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Crane cab"})
+"ae" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Strip bench"})
+"af" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Strip bench"})
+"ag" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Strip bench"})
+"ah" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Hot cell"})
+"ai" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Hot cell"})
+"aj" = (/obj/machinery/autolathe{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Hot cell"})
+"ak" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Breakers"})
+"al" = (/obj/machinery/computer/power_monitor{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Breakers"})
+"am" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Crane cab"})
+"an" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Strip bench"})
+"ao" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Strip bench"})
+"ap" = (/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Strip bench"})
+"aq" = (/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Hot cell"})
+"ar" = (/turf/simulated/floor/reinforced,/area/generated_station{name = "Hot cell"})
+"as" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Breakers"})
+"at" = (/obj/machinery/door/airlock{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"au" = (/obj/structure/bed/chair/office{dir = 2},/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Crane cab"})
+"av" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Strip bench"})
+"aw" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Hot cell"})
+"ax" = (/obj/machinery/door/airlock{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"ay" = (/turf/simulated/wall/glass,/area/generated_station)
+"az" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Hot cell"})
+"aA" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Receiving"})
+"aB" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Receiving"})
+"aC" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Tool return"})
+"aD" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Tool return"})
+"aE" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Receiving"})
+"aF" = (/obj/structure/table/rack/shelf/steel{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Tool return"})
+"aG" = (/turf/simulated/floor/reinforced,/area/generated_station{name = "Lift"})
+"aH" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/reinforced,/area/generated_station{name = "Lift"})
+"aI" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Service"})
+"aJ" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Outbound"})
+"aK" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Outbound"})
+"aL" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Receiving"})
+"aM" = (/turf/simulated/floor/tiled/steel_ridged,/area/generated_station{name = "Staging"})
+"aN" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Tow lock"})
+"aO" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Tow lock"})
+"aP" = (/obj/structure/table/rack/shelf/steel{dir = 2},/turf/simulated/floor/tiled/steel_ridged,/area/generated_station{name = "Staging"})
+"aQ" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Staging"})
+"aR" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Staging"})
+"aS" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Outbound"})
+"aT" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Outbound"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaaaaaababababababababaaaaababababababababababababababab
+aaaaaaaaabababababababacadadadadadababababaeafafafagaeabahaiaiahajajab
+aaaaaaaaabakalakalakabamadadadadadabafanaoapapapapapaeabahaqararaqahab
+aaaaaaaaabakakakakakabadadadadadadabaeapapapapapapapaeabahaqararaqahab
+aaaaaaaaabasakakakakatadadadadadadataeapapapapapapapaeatahaqararaqahab
+aaaaaaaaabasakakakakabadadadauadauabaeaeaeaeaeaeaeaeavabahaqararaqawab
+aaaaaaaaababababaxababababadacadacabayayayayayayayayababazaqararaqawab
+aaaaaaaaaaabaAaAaAaAabababaxayayayabaaaaaaaaaaaaaaaaaaababahahahahabab
+aaaaaaabababaAaAaAaBababaCaDaDabaaaaaaaaaaaaaaaaaaaaaaaaayayayayayabaa
+ababababaEaEaAaAaAaAababaFaDaDabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+abaGaHabaAaAaAaAaAaAataIaDaDaDabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+abaGaGataAaAaAaAaAaAabaIaDaFaCabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+abaGaGabaAaAaAaAaAaAababababababaaaaaaaaaaaaaaaaaaababababababaaaaaaaa
+ababababaAaAaAaAaAaAabababababababababaaaaaaaaaaaaabaJaJaJaKababababab
+aaaaaaabaEaLaAaEaAaAataMaMaMaMaMaMaMabayayayayayayabaJaJaJaJabaNaNaOab
+aaaaaaababababababababaPaMaMaMaQaRaRabaJaJaJaJaJaSaTaSaJaJaJabaNaNaNab
+aaaaaaaaaaaaaaaaaaaaabaMaMaMaMaMaQaMataJaJaJaJaJaJaJaJaJaJaJataNaNaNab
+aaaaaaaaaaaaaaaaaaaaabaMaMaMaMaMaMaMataJaJaJaJaJaJaJaJaJaJaJabaNaNaNab
+aaaaaaaaaaaaaaaaaaaaabaRaRaMaMaMaMaMabaJaSaTaTaJaJaJaJaJaJaJababababab
+aaaaaaaaaaaaaaaaaaaaabababaPaPaMaMaMabababababababababababababaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaabababababababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+"}

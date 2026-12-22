@@ -1,3 +1,5 @@
+import { useAtomValue } from 'jotai';
+import { staffFiltersAtom } from '../../game/atoms';
 import {
   Button,
   Collapsible,
@@ -10,6 +12,7 @@ import { MESSAGE_TYPES } from '../../chat/constants';
 import { useSettings } from '../use-settings';
 
 export const TTSSettings = (props) => {
+  const staff = useAtomValue(staffFiltersAtom);
   const { settings, updateSettings, toggleInObject } = useSettings();
 
   const voices = window.speechSynthesis.getVoices();
@@ -48,26 +51,28 @@ export const TTSSettings = (props) => {
             {typeDef.name}
           </Button.Checkbox>
         ))}
-        <Collapsible mt={1} color="transparent" title="Admin stuff">
-          {MESSAGE_TYPES.filter(
-            (typeDef) => !typeDef.important && typeDef.admin,
-          ).map((typeDef) => (
-            <Button.Checkbox
-              key={typeDef.type}
-              checked={settings.ttsCategories[typeDef.type]}
-              onClick={() =>
-                updateSettings({
-                  ttsCategories: toggleInObject(
-                    settings.ttsCategories,
-                    typeDef.type,
-                  ),
-                })
-              }
-            >
-              {typeDef.name}
-            </Button.Checkbox>
-          ))}
-        </Collapsible>
+        {staff && (
+          <Collapsible mt={1} color="transparent" title="Staff messages">
+            {MESSAGE_TYPES.filter(
+              (typeDef) => !typeDef.important && typeDef.admin,
+            ).map((typeDef) => (
+              <Button.Checkbox
+                key={typeDef.type}
+                checked={settings.ttsCategories[typeDef.type]}
+                onClick={() =>
+                  updateSettings({
+                    ttsCategories: toggleInObject(
+                      settings.ttsCategories,
+                      typeDef.type,
+                    ),
+                  })
+                }
+              >
+                {typeDef.name}
+              </Button.Checkbox>
+            ))}
+          </Collapsible>
+        )}
       </Section>
     </>
   );

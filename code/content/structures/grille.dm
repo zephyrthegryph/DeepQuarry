@@ -36,12 +36,12 @@ MSG_DEF_SELF(grille/window_there, span_notice("There is already a window facing 
 MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window."))
 
 /// A sheet of a material that makes windows.
-/obj/structure/grille/proc/window_sheet_held(datum/act/op/A)
+/obj/structure/grille/proc/window_sheet_held(datum/act/op/A) /*returns: path*/
 	var/obj/item/stack/material/ST = A.held
 	return (!!read_once(ST.material?.created_window)) ? null : MSG(req_failed)
 
 /// The way a window would face when placed from where the builder stands (only the cardinal ones work), or null.
-/obj/structure/grille/proc/window_dir_for(mob/user)
+/obj/structure/grille/proc/window_dir_for(mob/user) as num
 	if(loc == user.loc)
 		return user.dir
 	if(x == user.x)
@@ -50,10 +50,10 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 		return x > user.x ? 8 : 4
 	return null
 
-/obj/structure/grille/proc/window_reachable(datum/act/op/A)
+/obj/structure/grille/proc/window_reachable(datum/act/op/A) /*returns: path*/
 	return (!isnull(read_once(window_dir_for(A.actor)))) ? null : MSG(grille/cant_reach)
 
-/obj/structure/grille/proc/no_window_that_way(datum/act/op/A)
+/obj/structure/grille/proc/no_window_that_way(datum/act/op/A) /*returns: path*/
 	var/dir_to_set = read_once(window_dir_for(A.actor))
 	for(var/obj/structure/window/WINDOW in read_once(contents_of(loc)))
 		if(read_once(WINDOW.dir) == dir_to_set)
@@ -61,17 +61,17 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 	return null
 
 /// A blob's hit destroys the grille outright.
-/obj/structure/grille/proc/blob_destroys(datum/act/hit/blob/A)
+/obj/structure/grille/proc/blob_destroys(datum/act/hit/blob/A) as num
 	destroyed(src)
 	return OP_OK
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/grille/proc/bumped_into(datum/act/A)
+/obj/structure/grille/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/user = N.bumper
 	if(ismob(user)) shock(user, 70)
 
-/obj/structure/grille/proc/interaction_hand(datum/act/op/A)
+/obj/structure/grille/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	user.setClickCooldown(user.get_attack_speed())
@@ -139,7 +139,7 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 		var/datum/damage_packet/packet = damage_packet(Proj, Proj.firer, null, null, DAMAGE_PACKET_PROJECTILE, combat_of(Proj).armor_penetration, Proj.dir)
 		receive_split(packet, combat_of(Proj).injury_kind, combat_of(Proj).injury_kinds, damage * 0.2)
 
-/obj/structure/grille/proc/interaction_item(datum/act/op/A)
+/obj/structure/grille/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/rcd)) // To stop us from hitting the grille when building windows, because grilles don't let parent handle it properly.
@@ -161,7 +161,7 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 				receive_weapon_hit(W, user, combat_of(W).force * 0.1)
 	return TRUE
 
-/obj/structure/grille/proc/window_placed(datum/act/op/A)
+/obj/structure/grille/proc/window_placed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/stack/material/ST = A.held
 	var/dir_to_set = window_dir_for(user)
@@ -174,18 +174,18 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 	to_chat(user, span_notice("You place the [WD] on [src]."))
 
 // Crossing the integrity_failure threshold turns the grille into a passable broken stub.
-/obj/structure/grille/proc/grille_broken(datum/act/A)
+/obj/structure/grille/proc/grille_broken(datum/act/A) as null
 	if(!destroyed)
 		set_density(FALSE)
 		set_destroyed(TRUE)
 		new /obj/item/stack/rods(get_turf(src))
 
 // Reaching 0 integrity clears the grille entirely, dropping its last rod.
-/obj/structure/grille/atom_destruction(damage_flag)
+/obj/structure/grille/atom_destruction(damage_flag as num|text)
 	new /obj/item/stack/rods(get_turf(src))
 	return ..()
 
-/obj/structure/grille/proc/wirecutter_used(datum/act/op/A)
+/obj/structure/grille/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!shock(user, 100))
@@ -193,7 +193,7 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 		replace_with(src, /obj/item/stack/rods, destroyed ? 1 : 2)
 	return OP_OK
 
-/obj/structure/grille/proc/screwdriver_used(datum/act/op/A)
+/obj/structure/grille/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(loc, /turf/simulated) && !anchored)
@@ -208,7 +208,7 @@ MSG_DEF_SELF(grille/placing_window, span_notice("You start placing the window.")
 // shock user with probability prb (if all connections & power are working)
 // returns 1 if shocked, 0 otherwise
 
-/obj/structure/grille/proc/shock(mob/user as mob, prb)
+/obj/structure/grille/proc/shock(mob/user as mob, prb as num) as num
 
 	if(!anchored || destroyed)		// anchored/destroyed grilles are never connected
 		return 0
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/structure/grille/broken)
 	setup(PROC_REF(break_stub))
 
 /// Setup: a mapped broken grille starts as the passable stub.
-/obj/structure/grille/broken/proc/break_stub()
+/obj/structure/grille/broken/proc/break_stub() as null
 	update_integrity(rand(1, 5)) //In the broken-but-not-cleared band (below integrity_failure).
 	atom_break() //Drop into the passable broken stub state.
 

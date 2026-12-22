@@ -1,0 +1,56 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/space,/area/space)
+"ac" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Loading"})
+"ad" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Loading"})
+"ae" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Loading"})
+"af" = (/turf/simulated/wall/glass,/area/generated_station)
+"ag" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Loading"})
+"ah" = (/turf/simulated/floor/bluegrid,/area/generated_station{name = "Listening"})
+"ai" = (/obj/machinery/computer/communications{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Listening"})
+"aj" = (/obj/machinery/door/airlock{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"ak" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Listening"})
+"al" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Listening"})
+"am" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Repairs"})
+"an" = (/obj/machinery/autolathe{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Repairs"})
+"ao" = (/obj/machinery/telecomms/server{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Listening"})
+"ap" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Repairs"})
+"aq" = (/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Repairs"})
+"ar" = (/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Repairs"})
+"as" = (/obj/machinery/computer/power_monitor{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Listening"})
+"at" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Repairs"})
+"au" = (/obj/machinery/door/airlock{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"av" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Repairs"})
+"aw" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Parts store"})
+"ax" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Parts store"})
+"ay" = (/turf/simulated/floor/bluegrid,/area/generated_station{name = "Vault"})
+"az" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Vault"})
+"aA" = (/obj/machinery/computer/crew{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Vault"})
+"aB" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Parts store"})
+"aC" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Parts store"})
+"aD" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Vault"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaababababababababababab
+aaacadadadadacaaababababababababababab
+aaadadadadadaeaaababababababababababab
+aaadadadadadaeaaabababababaaaaafafafaa
+aaagadadadadadaaabababababaaahaiaiahaa
+aaaaaaaaajaaaaaaaaabaaaaaaaaakalalakaa
+aaamamamamamamanaaabaaaoakakakakakakaf
+aaapaqarararararaaaaaaaoakakakakakasaf
+afapaqararararataqamaaaoakakakakakakaf
+afapaqararararataqamaaakakakakakakakaf
+afapaqarararararaqamauakakakakakakakaf
+afapaqarararararaqamaaakakakaoaoaoaoaf
+aaavaqarararararaaaaaaakakakakakakakaa
+aaamamamamamamamaaabaaakakakakakakakaa
+aaaaaaaaaaajaaaaaaaaaaaaajaaaaaaaaaaaa
+ababaaawawaxaxaxaxaaayayayayayaaababab
+ababaaaxaxaxaxaxaxaaazazazazaAaaababab
+ababaaaBaxaxaxaxaxauazazazazazaaababab
+ababaaaxaxaxaxaxawaaazazazazazaaababab
+ababaaaCaCaCaxaxaxaaazazazazazaaababab
+ababaaaaaaaaaaaaaaaaazazazazazaaababab
+abababababababababaaaDaDaDaDaDaaababab
+abababababababababaaaaaaaaaaaaaaababab
+"}

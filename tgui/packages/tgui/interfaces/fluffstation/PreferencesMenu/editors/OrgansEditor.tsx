@@ -1,4 +1,4 @@
-// FluffAdd — Organs / cybernetics editor. External limbs and internal organs render in two columns.
+// Organs and cybernetics editor.
 // Each row: label, a panel of option buttons, then (for robotic limbs) colour and manufacturer.
 // A limb whose parent is amputated is greyed out: it goes with the parent and its saved setting
 // is kept but not applied (organs apply hook), so restoring the parent brings it back.
@@ -19,6 +19,8 @@ const EXTERNAL_STATES: Array<{
   { key: 'amputated', label: 'Amputated', color: 'orange' },
   { key: 'cyborg', label: 'Cybernetic', color: 'olive' },
 ];
+
+const CORE_STATES = EXTERNAL_STATES.filter((state) => state.key !== 'amputated');
 
 const INTERNAL_STATES: Array<{ key: string; label: string; color?: string }> = [
   { key: 'normal', label: 'Normal' },
@@ -108,6 +110,8 @@ export const OrgansEditor = ({
           Limbs
         </Label>
         {externalOrder.map((limb) => {
+          const states =
+            limb === 'head' || limb === 'torso' ? CORE_STATES : EXTERNAL_STATES;
           const state = d.externals?.[limb] ?? { status: 'normal' };
           const lostVia = state.lost_via;
           // A taur body has no legs or feet of its own: the row greys out and keeps its saved setting.
@@ -125,7 +129,7 @@ export const OrgansEditor = ({
                 </Box>
                 <Segmented
                   disabled
-                  options={asOptions(EXTERNAL_STATES)}
+                  options={asOptions(states)}
                   value="normal"
                   onSelect={() => {}}
                 />
@@ -148,7 +152,7 @@ export const OrgansEditor = ({
                 </Box>
                 <Segmented
                   disabled
-                  options={asOptions(EXTERNAL_STATES)}
+                  options={asOptions(states)}
                   value="amputated"
                   onSelect={() => {}}
                 />
@@ -173,7 +177,7 @@ export const OrgansEditor = ({
                 {externalLabels[limb] ?? limb}
               </Box>
               <Segmented
-                options={asOptions(EXTERNAL_STATES)}
+                options={asOptions(states)}
                 value={state.status}
                 disabledValues={state.forced_by ? ['normal'] : undefined}
                 onSelect={(status) =>
@@ -203,8 +207,9 @@ export const OrgansEditor = ({
                 />
               )}
               {state.status === 'cyborg' && limbModels.length > 0 && (
-                <Box style={{ flex: '1 1 10em', minWidth: 0 }}>
+                <Box style={{ flex: '1 1 18em', minWidth: 0 }}>
                   <SearchableDropdown
+                    large
                     placeholder="Filter manufacturers…"
                     value={state.model ?? limbModels[0]}
                     options={limbModels.map((m) => [m, m])}

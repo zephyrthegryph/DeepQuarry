@@ -18,8 +18,8 @@
 	// Temp pushed by actual bodytemperature mutation; BP collapse from
 	// septic vasodilation is real and not otherwise modelled.
 	factors = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -25, STAT_MOTOR_CONTROL = 0.96, STAT_BP_SYSTOLIC = -45, STAT_BP_DIASTOLIC = -25, STAT_O2_SAT = -10)
-	spontaneous_emotes = list("collapse", "shudder", "groan")
-	spontaneous_emote_prob = 6
+
+
 	// Septic shock: multi-organ failure. Liver and kidneys go first;
 	// when they're max-damaged the patient's reagent metabolism breaks
 	// and hypoxia builds on top.

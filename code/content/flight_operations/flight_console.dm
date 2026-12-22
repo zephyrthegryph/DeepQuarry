@@ -2,7 +2,7 @@
 	var/tmp/datum/host
 	var/tmp/datum/flight_vessel/forced_vessel
 
-/datum/flight_operations_ui/New(new_host, datum/flight_vessel/new_forced_vessel = null)
+/datum/flight_operations_ui/New(new_host /*: /datum */, datum/flight_vessel/new_forced_vessel = null)
 	..()
 	rel_set(src, nameof(host), new_host)
 	rel_set(src, nameof(forced_vessel), new_forced_vessel)
@@ -19,22 +19,34 @@ CAPABILITIES(/datum/flight_operations_ui)
 	ref_one(nameof(host), /datum)
 	ref_one(nameof(forced_vessel), /datum/flight_vessel)
 	interface("FlightOperations", title = "Flight Operations")
-	ui_shape(vessel = schema_text(), vessel_destination_id = nullable(schema_text()), docked_port_id = nullable(schema_text()), server_time = num(), destinations = list_of(row(id = schema_text(), name = schema_text(), description = schema_text(), kind = enum(list("system", "surface", "station", "vessel", "orbit", "expedition")), scene_role = enum(list("celestial", "orbital", "docked")), orbit_parent_id = nullable(schema_text()), docked_port_id = nullable(schema_text()), docked_host_id = nullable(schema_text()), orbit_radius = num(), orbit_period = num(), orbit_phase = num(), orbit_inclination = num(), body_radius = num(), body_color = schema_text(), latitude = nullable(num()), longitude = nullable(num()), compatible = bool(), materialized = bool(), is_current = bool())), plan = nullable(row(id = schema_text(), destination_id = nullable(schema_text()), origin_id = nullable(schema_text()), destination = nullable(schema_text()), state = int(), state_name = schema_text(), failure = nullable(schema_text()), eta = num(), departure_at = num(), arrival_at = num(), generation_progress = num(), generation_stage = nullable(schema_text()))), expedition = nullable(row(name = schema_text(), objective = schema_text(), progress = schema_text(), infrastructure = nullable(schema_text()), materialized = bool())))
+	ui_shape(vessel = schema_text(), vessel_destination_id = nullable(schema_text()), docked_port_id = nullable(schema_text()), server_time = num(), destinations = list_of(row(id = schema_text(), name = schema_text(), description = schema_text(), kind = enum(list("system", "surface", "station", "vessel", "orbit", "expedition")), scene_role = enum(list("celestial", "orbital", "docked")), orbit_parent_id = nullable(schema_text()), docked_port_id = nullable(schema_text()), docked_host_id = nullable(schema_text()), orbit_radius = num(), orbit_period = num(), orbit_phase = num(), orbit_inclination = num(), body_radius = num(), body_color = schema_text(), latitude = nullable(num()), longitude = nullable(num()), compatible = bool(), materialized = bool(), is_current = bool())), plan = nullable(row(id = schema_text(), destination_id = nullable(schema_text()), origin_id = nullable(schema_text()), destination = nullable(schema_text()), state = int(), state_name = schema_text(), failure = nullable(schema_text()), eta = num(), departure_at = num(), arrival_at = num(), generation_progress = num(), generation_stage = nullable(schema_text()))), contracts = list_of(row(title = schema_text(), briefing = schema_text(), base = num(), medium = num(), high = num())), expedition = nullable(row(title = schema_text(), payout = num(), phase = schema_text(), roster = schema_text(), tasks = list_of(row(text = schema_text(), progress = schema_text(), required = bool(), state = num(), bonus = num())), name = schema_text(), objective = schema_text(), progress = schema_text(), infrastructure = nullable(schema_text()), materialized = bool())))
 	op("jump", ui_act("jump", arg("destination_id", schema_text(4096))), then(PROC_REF(ui_act_jump)))
 	op("select_destination", ui_act("select_destination", arg("destination_id")), then(PROC_REF(ui_act_select_destination)))
 	op("engage", ui_act("engage"), then(PROC_REF(ui_act_engage)))
 	op("abort", ui_act("abort"), then(PROC_REF(ui_act_abort)))
+	op("contract", ui_act("contract", arg("choice", schema_text(128)), arg("band", schema_text(16))), then(PROC_REF(accept_contract)))
+	op("crew", ui_act("crew"), then(PROC_REF(register_crew)))
 	op("abandon_expedition", ui_act("abandon_expedition"), then(PROC_REF(ui_act_abandon_expedition)))
 	op("toggle_engines", ui_act("toggle_engines"), then(PROC_REF(ui_act_toggle_engines)))
 	op("thrust_limit", ui_act("thrust_limit", arg("value", num())), then(PROC_REF(ui_act_thrust_limit)))
 
+/datum/flight_operations_ui/ui_watch_data(datum/tgui/ui)
+	..()
+	ui.watch_data(ui.user, list(MOB_KEY_LOC))
+
 /datum/flight_operations_ui/ui_prepare(mob/user, datum/tgui/ui)
+	if(istype(host(), /obj/machinery/computer/cutter_navigation))
+		var/obj/machinery/computer/cutter_navigation/N = host()
+		if(!N.craft())
+			to_chat(user, span_warning("Launch from the local pilot console first."))
+			return FALSE
+		return TRUE
 	if(!resolve_vessel())
 		to_chat(user, span_warning("Flight Operations cannot identify this console's vessel."))
 		return FALSE
 	return TRUE
 
-/datum/flight_operations_ui/proc/resolve_ship()
+/datum/flight_operations_ui/proc/resolve_ship() as /obj/effect/overmap/visitable/ship
 	if(istype(host(), /obj/machinery/computer/ship))
 		var/obj/machinery/computer/ship/console = host()
 		if(!console.linked())
@@ -46,20 +58,22 @@ CAPABILITIES(/datum/flight_operations_ui)
 		return shuttle?.myship()
 	return null
 
-/datum/flight_operations_ui/proc/resolve_vessel()
+/datum/flight_operations_ui/proc/resolve_vessel() as /datum/flight_vessel
+	if(istype(host(), /obj/machinery/computer/cutter_navigation))
+		return null
 	if(forced_vessel())
 		return forced_vessel()
 	var/obj/effect/overmap/visitable/ship/ship = resolve_ship()
 	return SSflight?.vessel_for_ship(ship) || SSflight?.register_vessel(ship)
 
-/datum/flight_operations_ui/proc/serialize_destinations(datum/flight_vessel/viewing_vessel)
-	var/list/destination_data = list()
+/datum/flight_operations_ui/proc/serialize_destinations(datum/flight_vessel/viewing_vessel, datum/shuttle/constructed/cutter = null) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/destination_data /*: list(list(text = null|num|text)) */ = list()
 	var/obj/effect/overmap/visitable/ship/viewing_ship = viewing_vessel?.ship()
 	for(var/id in SSflight.destinations)
 		var/datum/flight_destination/destination = SSflight.destinations[id]
 		if(!destination?.discovered || (destination.kind != FLIGHT_DEST_SYSTEM && !destination.is_available()))
 			continue
-		var/list/render_data = list(
+		var/list/render_data /*: list(text = null|num|text) */ = list(
 			"id" = destination.id,
 			"name" = destination.name,
 			"description" = destination.description,
@@ -76,9 +90,9 @@ CAPABILITIES(/datum/flight_operations_ui)
 			"body_color" = destination.body_color,
 			"latitude" = destination.surface_latitude,
 			"longitude" = destination.surface_longitude,
-			"compatible" = viewing_vessel.has_capabilities(destination.required_capabilities),
+			"compatible" = cutter ? !!(destination.expedition() && (!destination.expedition().contract_ship || destination.expedition().contract_ship == cutter) && !destination.expedition().assigned_shuttle() && !destination.expedition().assigned_flight_vessel() && !cutter.transit) : !destination.expedition()?.contract_ship && (!destination.expedition()?.assigned_flight_vessel() || destination.expedition()?.assigned_flight_vessel() == viewing_vessel) && viewing_vessel.has_capabilities(destination.required_capabilities),
 			"materialized" = !destination.expedition() || destination.expedition().z_level > 0,
-			"is_current" = destination.target() == viewing_ship,
+			"is_current" = cutter ? cutter.berth?.destination() == destination : destination.target() == viewing_ship,
 		)
 		if(destination.kind == FLIGHT_DEST_VESSEL)
 			var/datum/flight_vessel/render_vessel = SSflight.vessel_for_ship(destination.target())
@@ -87,7 +101,18 @@ CAPABILITIES(/datum/flight_operations_ui)
 			render_data["scene_role"] = render_port ? "docked" : "orbital"
 			render_data["docked_port_id"] = render_port?.id
 			render_data["docked_host_id"] = render_port?.host_destination_id
+		if(destination.expedition())
+			// Stations are selectable in the orbital scene even before survey.
+			render_data["kind"] = FLIGHT_DEST_STATION
+			render_data["orbit_radius"] = 7 + (length(destination_data) % 3)
+			render_data["orbit_phase"] = length(destination_data) * 137.5
+			render_data["orbit_period"] = 45 MINUTES
 		destination_data += list(render_data)
+	if(cutter)
+		destination_data += list(list("id" = "cutter-home", "name" = "Launch sector", "kind" = FLIGHT_DEST_STATION,
+			"description" = "Return to the construction berth.", "scene_role" = "orbital", "body_color" = "#75dbff",
+			"body_radius" = 1, "orbit_parent_id" = "system-vir", "orbit_radius" = 10, "orbit_phase" = 0, "orbit_period" = 2 HOURS, "orbit_inclination" = 0,
+			"is_current" = !cutter.berth, "compatible" = !cutter.transit, "materialized" = TRUE))
 	return destination_data
 
 /// /datum/flight_operations_ui's window data.
@@ -101,8 +126,18 @@ CAPABILITIES(/datum/flight_operations_ui)
 		"destinations" = list(),
 		"plan" = null,
 		"expedition" = null,
+		"contracts" = list(),
 		"server_time" = TIME_NOW(CLOCK_WORLD),
 	)
+	if(istype(host(), /obj/machinery/computer/cutter_navigation))
+		var/obj/machinery/computer/cutter_navigation/N = host()
+		var/datum/shuttle/constructed/S = N.craft()
+		if(S)
+			data["vessel"] = "[S.name] · [S.report]"
+			data["vessel_destination_id"] = S.berth?.destination()?.id || "cutter-home"
+			data["destinations"] = serialize_destinations(null, S)
+			contract_data(data, S.assignment, !S.transit && !S.berth)
+		return data
 	if(!vessel)
 		return data
 	data["destinations"] = serialize_destinations(vessel)
@@ -122,25 +157,69 @@ CAPABILITIES(/datum/flight_operations_ui)
 			"generation_progress" = plan.generation_progress,
 			"generation_stage" = plan.generation_stage,
 		)
-	var/datum/expedition_site/active_expedition = vessel.active_expedition()
+	contract_data(data, vessel.active_expedition(), !vessel.active_plan && !SSexpedition.plot_refusal(vessel))
+	return data
+
+/datum/flight_operations_ui/proc/contract_data(list/data, datum/expedition_site/active_expedition, available as num) as null
+	if(!active_expedition && available)
+		data["contracts"] = SSexpedition.contract_board()
 	if(active_expedition && !QDELETED(active_expedition))
+		var/datum/expedition_mission/M = active_expedition.mission
 		data["expedition"] = list(
+			"title" = M?.name || "Visit",
+			"payout" = M?.reward_cash || 0,
+			"phase" = M?.state == EXP_MISSION_FAILED ? "Failed" : active_expedition.rewarded ? "Complete" : active_expedition.deployed_at ? "Deployed" : active_expedition.z_level ? "Ready for arrival" : "Planned",
+			"roster" = length(active_expedition.participants) ? english_list(active_expedition.participants) : "Unregistered",
+			"tasks" = M?.objective_rows() || list(),
 			"name" = active_expedition.name,
 			"objective" = active_expedition.mission?.objective_text() || "Reach the surveyed site.",
 			"progress" = active_expedition.mission?.progress_text() || "Awaiting departure",
 			"infrastructure" = active_expedition.generated_station_status_text(),
 			"materialized" = active_expedition.z_level > 0,
 		)
-	return data
 
-/datum/flight_operations_ui/proc/ui_gate(datum/act/op/A)
+/datum/flight_operations_ui/proc/navigation_craft() as /datum/shuttle/constructed
+	var/obj/machinery/computer/cutter_navigation/N = host()
+	return istype(N) ? N.craft() : null
+
+/datum/flight_operations_ui/proc/crew_access(mob/user) as num
+	var/obj/machinery/computer/N = host()
+	return istype(N) && isliving(user) && N.Adjacent(user) && !user.incapacitated() && N.operable() && N.allowed(user)
+
+/datum/flight_operations_ui/proc/accept_contract(datum/act/op/A, choice as text, band as text) as num
+	if(!crew_access(A.actor))
+		return FALSE
+	var/datum/flight_vessel/V = resolve_vessel()
+	if(V?.active_plan)
+		return FALSE
+	var/atom/console = host()
+	return !!SSexpedition.plot_for_vessel(A.actor, V, console, choice, band, navigation_craft())
+
+/datum/flight_operations_ui/proc/register_crew(datum/act/op/A) as num
+	if(!crew_access(A.actor))
+		return FALSE
+	var/datum/expedition_site/S = navigation_craft()?.assignment || resolve_vessel()?.active_expedition()
+	if(!S || S.rewarded || S.mission?.state != EXP_MISSION_ACTIVE || (A.actor in S.participants))
+		return FALSE
+	rel_add(S, nameof(S.participants), A.actor)
+	return TRUE
+
+/datum/flight_operations_ui/proc/ui_gate(datum/act/op/A) as num
 	var/datum/flight_vessel/vessel = resolve_vessel()
 	if(!vessel)
 		return FALSE
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_jump(datum/act/op/A, destination_id)
+/datum/flight_operations_ui/proc/ui_act_jump(datum/act/op/A, destination_id as text) as num
 	var/mob/user = A.actor
+	if(istype(host(), /obj/machinery/computer/cutter_navigation))
+		var/obj/machinery/computer/cutter_navigation/N = host()
+		if(!isliving(user) || !N.Adjacent(user) || user.incapacitated() || !N.operable() || !N.allowed(user))
+			return FALSE
+		var/datum/shuttle/constructed/S = N.craft()
+		if(!S?.plot(destination_id))
+			to_chat(user, span_warning("Jump unavailable. [S?.report]"))
+		return TRUE
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/flight_vessel/vessel = resolve_vessel()
@@ -156,7 +235,7 @@ CAPABILITIES(/datum/flight_operations_ui)
 	to_chat(user, span_notice("Jump sequence engaged for [jump_plan.destination().name]."))
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_select_destination(datum/act/op/A, destination_id)
+/datum/flight_operations_ui/proc/ui_act_select_destination(datum/act/op/A, destination_id as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -171,7 +250,7 @@ CAPABILITIES(/datum/flight_operations_ui)
 		to_chat(user, span_warning("The selected destination cannot be added to this vessel's flight plan."))
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_engage(datum/act/op/A)
+/datum/flight_operations_ui/proc/ui_act_engage(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -180,22 +259,19 @@ CAPABILITIES(/datum/flight_operations_ui)
 		to_chat(user, span_warning("The flight plan could not be engaged."))
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_abort(datum/act/op/A)
+/datum/flight_operations_ui/proc/ui_act_abort(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/flight_vessel/vessel = resolve_vessel()
 	vessel.active_plan?.request_abort()
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_abandon_expedition(datum/act/op/A)
-	var/mob/user = A.actor
-	if(!ui_gate(A))
+/datum/flight_operations_ui/proc/ui_act_abandon_expedition(datum/act/op/A) as num
+	if(!crew_access(A.actor))
 		return FALSE
-	var/datum/flight_vessel/vessel = resolve_vessel()
-	SSexpedition.abandon_assignment(user, vessel)
-	return TRUE
+	return SSexpedition.abandon_assignment(A.actor, resolve_vessel(), navigation_craft())
 
-/datum/flight_operations_ui/proc/ui_act_toggle_engines(datum/act/op/A)
+/datum/flight_operations_ui/proc/ui_act_toggle_engines(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/flight_vessel/vessel = resolve_vessel()
@@ -207,7 +283,7 @@ CAPABILITIES(/datum/flight_operations_ui)
 			engine.toggle()
 	return TRUE
 
-/datum/flight_operations_ui/proc/ui_act_thrust_limit(datum/act/op/A, value)
+/datum/flight_operations_ui/proc/ui_act_thrust_limit(datum/act/op/A, value as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/flight_vessel/vessel = resolve_vessel()
@@ -237,7 +313,7 @@ CAPABILITIES(/obj/machinery/computer/ship)
 	ref_one(nameof(linked))
 
 /// Helm and navigation consoles show the Flight Operations UI.
-/obj/machinery/computer/ship/proc/flight_operations()
+/obj/machinery/computer/ship/proc/flight_operations() as /datum/flight_operations_ui
 	if(!flight_operations_ui)
 		rel_set(src, nameof(flight_operations_ui), new /datum/flight_operations_ui(src))
 	return flight_operations_ui

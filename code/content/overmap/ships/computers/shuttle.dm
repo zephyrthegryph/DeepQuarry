@@ -15,7 +15,7 @@
 		for(var/obj/structure/fuel_port/FP in shuttle.fuel_ports) //loop through fuel ports
 			var/obj/item/tank/fuel_tank = locate_within(FP, /obj/item/tank)
 			if(fuel_tank)
-				total_gas += fuel_tank.air_contents.total_moles()
+				total_gas += fuel_tank.air_contents.get_by_flag(XGM_GAS_FUEL)
 
 		var/fuel_span = "good"
 		if(total_gas < shuttle.fuel_consumption * 2)
@@ -39,48 +39,48 @@
 	if(!istype(shuttle))
 		return "Unable to establish link with the shuttle."
 
-/obj/machinery/computer/shuttle_control/explore/proc/ui_act_plot_expedition(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/ui_act_plot_expedition(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/overmap/shuttle = shuttles_shuttles()[shuttle_tag]
 	plot_expedition(user, shuttle, A.step_value("k105"), A.step_value("k109"))
 	return TRUE
 
 /// The ship's flight vessel, or null when the console is not linked to a shuttle.
-/obj/machinery/computer/shuttle_control/explore/proc/plot_vessel()
+/obj/machinery/computer/shuttle_control/explore/proc/plot_vessel() as /datum/flight_vessel
 	var/datum/shuttle/autodock/overmap/shuttle = shuttles_shuttles()[read_once(shuttle_tag)]
 	if(!istype(shuttle))
 		return null
 	return read_once(SSflight?.vessel_for_ship(shuttle.myship()))
 
 /// A vessel that cannot take an assignment refuses before the pilot is asked anything (an unlinked console is left to the button's gate).
-/obj/machinery/computer/shuttle_control/explore/proc/plot_refusal(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/plot_refusal(datum/act/op/A) as text
 	var/datum/flight_vessel/vessel = plot_vessel()
 	if(!vessel)
 		return null
 	return SSexpedition.plot_refusal(vessel)
 
 /// The pilot must still be able to use the console when each answer arrives.
-/obj/machinery/computer/shuttle_control/explore/proc/plot_can_interact(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/plot_can_interact(datum/act/op/A) /*returns: path*/
 	return CanInteract(A.actor, GLOB.tgui_default_state) ? null : MSG(req_silent)
 
-/obj/machinery/computer/shuttle_control/explore/proc/plot_contract_choices(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/plot_contract_choices(datum/act/op/A) as /list /*returns: list(text = path)*/
 	return SSexpedition.contract_choices(A.actor)
 
-/obj/machinery/computer/shuttle_control/explore/proc/plot_band_choices(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/plot_band_choices(datum/act/op/A) as /list /*returns: list(text = num)*/
 	return GLOB.expedition_threat_bands
 
-/obj/machinery/computer/shuttle_control/explore/proc/ui_act_pick(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/explore/proc/ui_act_pick(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return explore_destination_stage(ui, FALSE)
 
-/obj/machinery/computer/shuttle_control/explore/proc/explore_destination_stage(datum/tgui/ui, answered, selected, datum/request/request)
+/obj/machinery/computer/shuttle_control/explore/proc/explore_destination_stage(datum/tgui/ui, answered as num, selected, datum/request/request) as num
 	var/datum/shuttle/autodock/overmap/shuttle = shuttles_shuttles()[shuttle_tag]
-	var/list/possible_d = shuttle.get_possible_destinations()
+	var/list/possible_d /*: list(text = /obj/effect/shuttle_landmark|/obj/effect/shuttle_landmark/ship) */ = shuttle.get_possible_destinations()
 	var/destination_key
 	if(possible_d.len)
 		if(!answered)
-			var/list/labels = list()
+			var/list/labels /*: list(text) */ = list()
 			for(var/label in possible_d)
 				labels += label
 			open_request(ui, /datum/prompt/choice/explore_shuttle_destination, TYPE_PROC_REF(/datum/tgui, explore_shuttle_destination_entered), answerer = ui.user, choices = labels, captured = list())
@@ -93,24 +93,24 @@
 	var/usable = CanInteract(ui.user, GLOB.tgui_default_state)
 	var/refusal = explore_destination_refusal(usable, destination_key, possible_d)
 	if(request)
-		request.captured["late_refusal"] = refusal
+		request.late_refusal = refusal
 		refusal = request_recheck(request)
 	if(!refusal)
 		shuttle.set_destination(possible_d[destination_key])
 	return TRUE
 
-/datum/tgui/proc/explore_shuttle_destination_entered(datum/act/request/A)
+/datum/tgui/proc/explore_shuttle_destination_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	var/obj/machinery/computer/shuttle_control/explore/console = src_object()
 	var/refusal = console.console_late_refusal(user)
-	A.request.captured["late_refusal"] = refusal ? "the console action is unavailable" : null
+	A.request.late_refusal = refusal ? "the console action is unavailable" : null
 	if(request_recheck(A.request))
 		return
 	if(console.explore_destination_stage(src, TRUE, A.answer.value, A.request))
 		SStgui.update_uis(console)
 
-/proc/explore_destination_refusal(usable, destination_key, list/possible_d)
+/proc/explore_destination_refusal(usable as num, destination_key, list/possible_d) as text
 	if(!usable || !(destination_key in possible_d))
 		return "the destination cannot be selected"
 	return null
@@ -130,4 +130,4 @@
 		return "gone"
 	if(original_ui.status != STATUS_INTERACTIVE)
 		return "the original window is not interactive"
-	return captured?["late_refusal"]
+	return late_refusal

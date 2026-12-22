@@ -24,13 +24,13 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 
 /// A device's flow reading, written only when the value its gauge and window show (one decimal) changes: a settled station's vents reported a
 /// slightly different flow every frame, and each tracked write is published, re-derived and redrawn (8,700 writes in 138 s of idle on one vent type).
-/proc/atmos_note_flow_rate(obj/machinery/atmospherics/device, rate as num)
+/proc/atmos_note_flow_rate(obj/machinery/atmospherics/device, rate as num) as null
 	if(round(rate, 0.1) != round(device.last_flow_rate, 0.1))
 		device.set_last_flow_rate(rate)
 
 /// The flow meter and debug line of a move that happened: `moved` is the list vg_pump()/vg_scrub() returned,
 /// list(moles, power_draw, flow_volume).
-/proc/atmos_note_flow(obj/machinery/M, list/moved)
+/proc/atmos_note_flow(obj/machinery/M, list/moved) as null
 	if(istype(M, /obj/machinery/atmospherics))
 		var/obj/machinery/atmospherics/A = M
 		atmos_note_flow_rate(A, moved[3])
@@ -38,21 +38,21 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 			A.visible_message("[A]: moles transferred = [moved[1]] mol, power = [round(moved[2], 0.1)] W")
 	else if(istype(M, /obj/machinery/portable_atmospherics))
 		var/obj/machinery/portable_atmospherics/P = M
-		P.set_last_flow_rate(moved[3])
+		P.set_last_flow_rate(num_or_null(moved[3]))
 
 /// The efficiency divisor of a device's pump moves (ATMOS_PUMP_EFFICIENCY with the material multiplier), or of its
 /// filter/scrub moves.
-/proc/atmos_pump_efficiency(obj/machinery/M, base)
+/proc/atmos_pump_efficiency(obj/machinery/M, base as num) as num
 	return base * (M ? M.material_pump_efficiency() / 0.8 : 1)
 
 //Generalized gas pumping proc.
 //Moves gas from one gas_mixture to another and returns the amount of power needed (assuming 1 second), or -1 if no gas was pumped.
 //transfer_moles - Limits the amount of moles to transfer. The actual amount of gas moved may also be limited by available_power, if given.
 //available_power - the maximum amount of power that may be used when moving gas. If null then the transfer is not limited by power.
-/proc/pump_gas(obj/machinery/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null, available_power = null)
+/proc/pump_gas(obj/machinery/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null as num, available_power = null as num) as num
 	if(M)
 		available_power = M.material_pump_power(available_power)
-	var/list/moved = vg_pump(source, sink, transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_PUMP_EFFICIENCY), VG_PUMP_ACTIVE)
+	var/list/moved /*: list(num) */ = vg_pump(source, sink, transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_PUMP_EFFICIENCY), VG_PUMP_ACTIVE)
 	if(!moved)
 		return -1
 	atmos_note_flow(M, moved)
@@ -62,9 +62,9 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 /// Deferred variant used by station vents. It performs the same authoritative
 /// flow/power calculation (a plan: nothing moves) but queues the actual gas mutation into the Machines
 /// subsystem's single Rust transaction.
-/proc/queue_pump_gas(obj/machinery/atmospherics/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null, available_power = null)
+/proc/queue_pump_gas(obj/machinery/atmospherics/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null as num, available_power = null as num) as num
 	available_power = M.material_pump_power(available_power)
-	var/list/plan = vg_pump(source, sink, transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_PUMP_EFFICIENCY), VG_PUMP_PLAN)
+	var/list/plan /*: list(num) */ = vg_pump(source, sink, transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_PUMP_EFFICIENCY), VG_PUMP_PLAN)
 	if(!plan)
 		return -1
 	var/specific_power = plan[1] > 0 ? plan[2] / plan[1] : 0
@@ -73,8 +73,8 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 	return plan[2]
 
 //Gas 'pumping' proc for the case where the gas flow is passive and driven entirely by pressure differences (but still one-way).
-/proc/pump_gas_passive(obj/machinery/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null)
-	var/list/moved = vg_pump(source, sink, transfer_moles, null, 1, VG_PUMP_PASSIVE)
+/proc/pump_gas_passive(obj/machinery/M, datum/gas_mixture/source, datum/gas_mixture/sink, transfer_moles = null as num) as num
+	var/list/moved /*: list(num) */ = vg_pump(source, sink, transfer_moles, null, 1, VG_PUMP_PASSIVE)
 	if(!moved)
 		return -1
 	atmos_note_flow(M, moved)
@@ -85,13 +85,11 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 //filtering - A list of gasids to be scrubbed from source
 //total_transfer_moles - Limits the amount of moles to scrub. The actual amount of gas scrubbed may also be limited by available_power, if given.
 //available_power - the maximum amount of power that may be used when scrubbing gas. If null then the scrubbing is not limited by power.
-/proc/scrub_gas(obj/machinery/M, list/filtering, datum/gas_mixture/source, datum/gas_mixture/sink, total_transfer_moles = null, available_power = null)
+/proc/scrub_gas(obj/machinery/M, list/filtering /*: list(text) */, datum/gas_mixture/source, datum/gas_mixture/sink, total_transfer_moles = null as num, available_power = null as num) as num
 	if(M)
 		available_power = M.material_pump_power(available_power)
-	var/mask = 0
-	for(var/g in filtering)
-		mask |= (1 << GAS_IDX(g))
-	var/list/moved = vg_scrub(source, sink, mask, total_transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_FILTER_EFFICIENCY))
+	var/mask = gas_filter_mask(filtering)
+	var/list/moved /*: list(num) */ = vg_scrub(source, sink, mask, total_transfer_moles, available_power, atmos_pump_efficiency(M, ATMOS_FILTER_EFFICIENCY))
 	if(!moved)
 		return -1
 	atmos_note_flow(M, moved)
@@ -105,7 +103,7 @@ ADMIN_VERB(atmos_toggle_debug, R_DEBUG, "Toggle Debug Messages", "Allows to togg
 //Calculates the APPROXIMATE amount of moles that would need to be transferred to change the pressure of sink by pressure_delta
 //If set, sink_volume_mod adjusts the effective output volume used in the calculation. This is useful when the output gas_mixture is
 //part of a pipenetwork, and so it's volume isn't representative of the actual volume since the gas will be shared across the pipenetwork when it processes.
-/proc/calculate_transfer_moles(datum/gas_mixture/source, datum/gas_mixture/sink, pressure_delta, sink_volume_mod=0 as num)
+/proc/calculate_transfer_moles(datum/gas_mixture/source, datum/gas_mixture/sink, pressure_delta as num, sink_volume_mod=0 as num) as num
 	// One Rust solve (vg_moles_to_pressure): exact mixing temperature, no estimate. The sink's
 	// pressure is taken over its volume plus sink_volume_mod, the delta is applied on top.
 	var/sink_volume = sink.return_volume()

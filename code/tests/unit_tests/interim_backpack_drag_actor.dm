@@ -6,13 +6,13 @@ CAPABILITIES(/obj/interim_backpack_drag_actor_click)
 	click_on(PROC_REF(probe_clicked))
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_backpack_drag_actor_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_backpack_drag_actor_click/proc/probe_clicked(datum/act/input/A) as num
 	device.MouseDrop(A.actor) // a drop with nothing under it never reaches the drag entry (atom/MouseDrop)
 	return TRUE
 
 /datum/unit_test/interim_backpack_drag_actor
 	abstract_type = /datum/unit_test/interim_backpack_drag_actor
-	var/device_type
+	var/device_type //: path|null
 
 /datum/unit_test/interim_backpack_drag_actor/defib
 	device_type = /obj/item/defib_kit/loaded
@@ -29,13 +29,13 @@ CAPABILITIES(/obj/interim_backpack_drag_actor_click)
 /datum/unit_test/interim_backpack_drag_actor/proton
 	device_type = /obj/item/proton_pack
 
-/datum/unit_test/interim_backpack_drag_actor/proc/linked_handheld(obj/item/device)
+/datum/unit_test/interim_backpack_drag_actor/proc/linked_handheld(obj/item/device) as /obj/item
 	if(istype(device, /obj/item/personal_shield_generator))
 		var/obj/item/personal_shield_generator/generator = device
 		return generator.active_weapon
 	return device.tethered_handheld()
 
-/datum/unit_test/interim_backpack_drag_actor/proc/drag_for(obj/item/device, mob/user)
+/datum/unit_test/interim_backpack_drag_actor/proc/drag_for(obj/item/device, mob/user) as null
 	if(istype(device, /obj/item/defib_kit))
 		var/obj/item/defib_kit/defib = device
 		defib.drag_backpack_with_actor(user)

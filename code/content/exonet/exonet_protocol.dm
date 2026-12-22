@@ -44,7 +44,7 @@ CAPABILITIES(/datum/exonet_protocol)
 // Proc: make_address()
 // Parameters: 1 (string - used to make into a hash that will be part of the new address)
 // Description: Allocates a new address based on the string supplied.  It results in consistant addresses for each round assuming it is not already taken..
-/datum/exonet_protocol/proc/make_address(string)
+/datum/exonet_protocol/proc/make_address(string as text) as null
 	if(string)
 		var/new_address = null
 		while(new_address == find_address(new_address)) //Collision test.
@@ -63,7 +63,7 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Proc: make_arbitrary_address()
 // Parameters: 1 (new_address - the desired address)
 // Description: Allocates that specific address, if it is available.
-/datum/exonet_protocol/proc/make_arbitrary_address(new_address)
+/datum/exonet_protocol/proc/make_arbitrary_address(new_address as text) as num
 	if(new_address)
 		if(new_address == find_address(new_address) )	//Collision test.
 			return 0
@@ -74,7 +74,7 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Proc: hexadecimal_to_EPv2()
 // Parameters: 1 (hex - a string of hexadecimals to convert)
 // Description: Helper proc to add colons to a string in the right places.
-/proc/hexadecimal_to_EPv2(hex)
+/proc/hexadecimal_to_EPv2(hex as text) as text
 	if(!hex)
 		return null
 	var/addr_1 = copytext(hex,1,5)
@@ -87,14 +87,14 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Proc: remove_address()
 // Parameters: None
 // Description: Deallocates the address, freeing it for use.
-/datum/exonet_protocol/proc/remove_address()
+/datum/exonet_protocol/proc/remove_address() as null
 	set_address("")
 	registry_leave(REGISTRY_EXONET_CONNECTIONS, src)
 
 // Proc: find_address()
 // Parameters: 1 (target_address - the desired address to find)
 // Description: Searches the global list all_exonet_connections for a specific address, and returns it if found, otherwise returns null.
-/datum/exonet_protocol/proc/find_address(target_address)
+/datum/exonet_protocol/proc/find_address(target_address as text) as text
 	for(var/datum/exonet_protocol/exonet in REGISTRY_MEMBERS(REGISTRY_EXONET_CONNECTIONS))
 		if(exonet.address == target_address)
 			return exonet.address
@@ -103,7 +103,7 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Proc: get_atom_from_address()
 // Parameters: 1 (target_address - the desired address to find)
 // Description: Searches an address for the atom it is attached for, otherwise returns null.
-/datum/exonet_protocol/proc/get_atom_from_address(target_address)
+/datum/exonet_protocol/proc/get_atom_from_address(target_address as text) as /atom/movable
 	for(var/datum/exonet_protocol/exonet in REGISTRY_MEMBERS(REGISTRY_EXONET_CONNECTIONS))
 		if(exonet.address == target_address)
 			return exonet.holder()
@@ -113,7 +113,7 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Parameters: 3 (target_address - the desired address to send the message to, data_type - text stating what the content is meant to be used for,
 // 		content - the actual 'message' being sent to the address)
 // Description: Sends the message to target_address, by calling receive_message() on the desired datum.  Returns true if the message is recieved.
-/datum/exonet_protocol/proc/send_message(target_address, data_type, content)
+/datum/exonet_protocol/proc/send_message(target_address as text, data_type as text, content as text) as num
 	if(!address)
 		return FALSE
 	var/obj/machinery/exonet_node/node = get_exonet_node()
@@ -128,14 +128,14 @@ REGISTRY_MEMBERSHIP(/datum/exonet_protocol, REGISTRY_EXONET_CONNECTIONS)
 // Parameters: 4 (origin_atom - the origin datum's holder, origin_address - the address the message originated from,
 // 		data_type - text stating what the content is meant to be used for, content - the actual 'message' being sent from origin_atom)
 // Description: Called when send_message() successfully reaches the intended datum.  By default, calls receive_exonet_message() on the holder atom.
-/datum/exonet_protocol/proc/receive_message(atom/origin_atom, origin_address, data_type, content)
+/datum/exonet_protocol/proc/receive_message(atom/origin_atom, origin_address as text, data_type as text, content as text) as num
 	holder().receive_exonet_message(origin_atom, origin_address, data_type, content)
 	return TRUE // for send_message()
 
 // Proc: receive_exonet_message()
 // Parameters: 3 (origin_atom - the origin datum's holder, origin_address - the address the message originated from, message - the message that was sent)
 // Description: Override this to make your atom do something when a message is received.
-/atom/proc/receive_exonet_message(atom/origin_atom, origin_address, message, text)
+/atom/proc/receive_exonet_message(atom/origin_atom, origin_address as text, message /*: text */, text as text) as null
 	return
 
 /// The atom this protocol speaks for (a relation view).

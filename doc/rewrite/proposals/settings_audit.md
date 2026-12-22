@@ -263,8 +263,8 @@ NICHE items are listed in the tables with a proposed action; none were changed.
 | `RUNECHAT_BORDER` | `/datum/preference/toggle/runechat_border` | `code/content/runechat/chat_message.dm:344` | NICHE | Advanced group. |
 | `RUNECHAT_LONG` | `/datum/preference/toggle/runechat_long_messages` | `code/content/runechat/chat_message.dm:114` | NICHE | Advanced group. |
 | `RUNECHAT_BALLOON_MESSAGES` | `/datum/preference/toggle/runechat_balloon_messages` | `code/content/balloon_alert/balloon_alert.dm:14` | KEEP | keep |
-| `SOUND_MIDI` | `/datum/preference/toggle/play_admin_midis` | `code/content/admin/verbs/playsound.dm:62` | KEEP | keep |
-| `SOUND_LOBBY` | `/datum/preference/toggle/play_lobby_music` | `code/content/sound/sound.dm:167` | KEEP | keep |
+| `SOUND_MIDI` | `/datum/preference/numeric/volume/music_gain/admin` | `code/content/admin/verbs/playsound.dm` | KEEP | Gain from 0 to 1 |
+| `SOUND_LOBBY` | `/datum/preference/numeric/volume/music_gain/lobby` | `code/content/media/mediamanager.dm` | KEEP | Gain from 0 to 1 |
 | `SOUND_AMBIENCE` | `/datum/preference/toggle/play_ambience` | `code/content/mob/living/carbon/human/life.dm:1310` | KEEP | keep |
 | `SOUND_JUKEBOX` | `/datum/preference/toggle/play_jukebox` | `code/content/media/mediamanager.dm:121` | KEEP | keep |
 | `SOUND_INSTRUMENT` | `/datum/preference/toggle/instrument_toggle` | `apply proc in sound.dm` | DUPLICATE | deleted (no reader); the Instruments volume sound_instruments is the setting |
@@ -309,9 +309,9 @@ NICHE items are listed in the tables with a proposed action; none were changed.
 | `tgui_say_height` | `/datum/preference/numeric/tgui_say_height` | `code/library/ui/tgui_input/say_modal/modal.dm:75` | NICHE | Advanced group. |
 | `tgui_say_width` | `/datum/preference/numeric/tgui_say_width` | `code/library/ui/tgui_input/say_modal/modal.dm:74` | NICHE | Advanced group. |
 | `preset_colors` | `/datum/preference/text/preset_colors` | `code/content/vore/eating/vorepanel.dm:66` | KEEP | keep |
-| `ui_scale` | `/datum/preference/toggle/ui_scale` | `code/library/ui/tgui/tgui.dm:406` | KEEP | keep |
+| `ui_scale` | `retired` | `code/library/ui/tgui/tgui.dm` | DROP | Fixed at the default |
 | `windowflashing` | `/datum/preference/toggle/window_flashing` | `code/library/helpers/game.dm:630` | KEEP | keep |
-| `UI_style` | `/datum/preference/choiced/ui_style` | `code/content/hud/hud.dm:374` | KEEP | keep |
+| `UI_style` | `retired` | `code/content/hud/hud.dm` | DROP | Midnight only |
 | `UI_style_alpha` | `/datum/preference/numeric/ui_style_alpha` | `code/content/hud/hud.dm:376` | KEEP | keep |
 | `UI_style_color` | `/datum/preference/color/ui_style_color` | `code/content/hud/hud.dm:375` | KEEP | keep |
 | `SOUND_ALARMLOOP` | `/datum/preference/toggle/looping_alarms` | `code/content/looping_sounds/alarm_sounds.dm:5` | NICHE | fold into the Alarms volume channel. |

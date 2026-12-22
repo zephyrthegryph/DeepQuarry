@@ -24,7 +24,7 @@
 	var/volume_rate = 500 as num              //Needed for borg jetpack transfer
 
 /// Declared setup: prepare ion trail, after its parents initialize.
-/obj/item/tank/jetpack/proc/prepare_ion_trail()
+/obj/item/tank/jetpack/proc/prepare_ion_trail() as null
 	ion_trail.set_up(src)
 
 CAPABILITIES(/obj/item/tank/jetpack)
@@ -40,14 +40,14 @@ CAPABILITIES(/obj/item/tank/jetpack)
 		. += span_danger("The meter on \the [src] indicates you are almost out of gas!")
 		play_sfx(src, SFX_EFFECTS_ALERT)
 
-/obj/item/tank/jetpack/action_toggle_state(actiontype)
+/obj/item/tank/jetpack/action_toggle_state(actiontype /*: path */)
 	return on ? TRUE : FALSE
 
-/obj/item/tank/jetpack/proc/toggle_rockets_effect(mob/user, obj/item/held)
+/obj/item/tank/jetpack/proc/toggle_rockets_effect(mob/user, obj/item/held) as null
 	stabilization_on = !( stabilization_on )
 	to_chat(user, "You toggle the stabilization [stabilization_on? "on":"off"].")
 
-/obj/item/tank/jetpack/proc/jetpack_toggle_effect(mob/user, obj/item/held)
+/obj/item/tank/jetpack/proc/jetpack_toggle_effect(mob/user, obj/item/held) as null
 
 	on = !on
 	if(on)
@@ -63,10 +63,10 @@ CAPABILITIES(/obj/item/tank/jetpack)
 
 	to_chat(user, "You toggle the thrusters [on? "on":"off"].")
 
-/obj/item/tank/jetpack/proc/get_gas_supply()
+/obj/item/tank/jetpack/proc/get_gas_supply() as /datum/gas_mixture
 	return air_contents
 
-/obj/item/tank/jetpack/proc/can_thrust(num)
+/obj/item/tank/jetpack/proc/can_thrust(num as num) as num
 	if(!on)
 		return 0
 
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/tank/jetpack)
 
 	return 1
 
-/obj/item/tank/jetpack/proc/do_thrust(num, mob/living/user)
+/obj/item/tank/jetpack/proc/do_thrust(num as num, mob/living/user) as num
 	if(!can_thrust(num))
 		return 0
 
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/tank/jetpack)
 	fuel.remove(num)
 	return 1
 
-/obj/item/tank/jetpack/ui_action_click(mob/user, actiontype)
+/obj/item/tank/jetpack/ui_action_click(mob/user, actiontype /*: path */)
 	jetpack_toggle_effect(user)
 
 /obj/item/tank/jetpack/void
@@ -136,11 +136,11 @@ CAPABILITIES(/obj/item/tank/jetpack/rig)
 	return holder
 /// Old object verbs.
 /// The toggle_rockets_effect op: the verb's effect, as the old resolver ran it.
-/obj/item/tank/jetpack/proc/toggle_rockets_effect_op(datum/act/op/A)
+/obj/item/tank/jetpack/proc/toggle_rockets_effect_op(datum/act/op/A) as num
 	toggle_rockets_effect(A.actor, A.held)
 	return OP_OK
 
 /// The jetpack_toggle_effect op: the verb's effect, as the old resolver ran it.
-/obj/item/tank/jetpack/proc/jetpack_toggle_effect_op(datum/act/op/A)
+/obj/item/tank/jetpack/proc/jetpack_toggle_effect_op(datum/act/op/A) as num
 	jetpack_toggle_effect(A.actor, A.held)
 	return OP_OK

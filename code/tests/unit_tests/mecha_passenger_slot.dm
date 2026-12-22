@@ -3,7 +3,7 @@
 
 /datum/unit_test/engine/mecha_passenger_slot
 
-/datum/unit_test/engine/mecha_passenger_slot/run_engine(list/made)
+/datum/unit_test/engine/mecha_passenger_slot/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/mecha/working/ripley/mech = allocate(/obj/mecha/working/ripley, T)
 	var/obj/item/mecha_parts/mecha_equipment/tool/passenger/first = allocate(/obj/item/mecha_parts/mecha_equipment/tool/passenger, T)
@@ -40,7 +40,7 @@
 	TEST_ASSERT_EQUAL(seat.slot_occupancy(OCCUPANT_SLOT_MECHA_PASSENGER), 0, "the release writes it back")
 	TEST_ASSERT_EQUAL(mech.passenger_count, 0, "and the mech's count follows the release")
 
-/mob/living/carbon/proc/leave_passenger_listed()
+/mob/living/carbon/proc/leave_passenger_listed() as num
 	for(var/list/row as anything in op_menu(src, src, null))
 		if(row["key"] == "leave_passenger")
 			return TRUE

@@ -26,7 +26,7 @@
 	var/mob/player_two
 	var/player_one_time = 0 as num
 	var/player_two_time = 0 as num
-	var/list/current_board = list( // ALLOW(instance_list): d: edited in place per instance (6 writers)
+	var/list/current_board = list( /* ALLOW(instance_list): d: edited in place per instance (6 writers) */ //: list(text|null)
 		null, null, null,
 		null, null, null,
 		null, null, null,
@@ -36,7 +36,7 @@
 		null, null, null,
 		null, null, null
 	)
-	var/static/list/adjacent = list(
+	var/static/list/adjacent = list( //: list(list(num))
 		list(2, 10),
 		list(1, 3, 5),
 		list(2, 15),
@@ -62,7 +62,7 @@
 		list(20, 22, 24),
 		list(15, 23)
 	)
-	var/static/list/mills = list(
+	var/static/list/mills = list( //: list(list(num))
 		list(1,2,3),
 		list(4,5,6),
 		list(7,8,9),
@@ -81,13 +81,13 @@
 		list(6,14,21),
 		list(3,15,24)
 	)
-	var/list/valid_moves
-	var/list/valid_removes
-	var/selected_node
+	var/list/valid_moves //: list(num)
+	var/list/valid_removes //: list(num)
+	var/selected_node as num|null
 	var/turn_start_time = 0 as num
 	var/pone_pieces = 9 as num
 	var/ptwo_pieces = 9 as num
-	var/winner
+	var/winner as text|null
 	var/phase = GAME_PHASE_PLACING as num
 
 CAPABILITIES(/datum/board_game/nine_mens)
@@ -127,7 +127,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 		"ptwo_pieces" = ptwo_pieces
 	)
 
-/datum/board_game/nine_mens/proc/ui_act_be_player_one(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_be_player_one(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	rel_set(src, nameof(player_one), user)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_be_player_two(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_be_player_two(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	rel_set(src, nameof(player_two), user)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_swap_players(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_swap_players(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -156,13 +156,13 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	rel_set(src, nameof(player_one), player_two)
 	rel_set(src, nameof(player_two), temp_player)
 
-/datum/board_game/nine_mens/proc/ui_act_clear_game(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_clear_game(datum/act/op/A) as num
 	if(game_state == GAME_SETUP)
 		return FALSE
 	reset(TRUE)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_start_game(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_start_game(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_play_again(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_play_again(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -180,7 +180,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_play_again_swapped(datum/act/op/A)
+/datum/board_game/nine_mens/proc/ui_act_play_again_swapped(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -192,7 +192,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/nine_mens/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/nine_mens/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 			return TRUE
 	return FALSE
 
-/datum/board_game/nine_mens/proc/reset(full)
+/datum/board_game/nine_mens/proc/reset(full as num) as null
 	set_winner(null)
 	set_player_one_time(0)
 	set_player_two_time(0)
@@ -231,7 +231,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	else
 		set_game_state(GAME_PLAYER_ONE)
 
-/datum/board_game/nine_mens/proc/game_select_figure(mob/user, list/params, extra)
+/datum/board_game/nine_mens/proc/game_select_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/node = validate_node(params["node_number"])
 	if(!node)
 		return GAME_ACTION_NONE
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 	update_valid_moves()
 	return GAME_ACTION_SELECT
 
-/datum/board_game/nine_mens/proc/game_move_figure(mob/user, list/params, extra)
+/datum/board_game/nine_mens/proc/game_move_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/target_node = validate_node(params["node_number"])
 	if(!target_node)
 		return GAME_ACTION_NONE
@@ -314,12 +314,12 @@ CAPABILITIES(/datum/board_game/nine_mens)
 			return GAME_ACTION_END_TURN
 	return GAME_ACTION_NONE
 
-/datum/board_game/nine_mens/proc/update_valid_moves()
+/datum/board_game/nine_mens/proc/update_valid_moves() as null
 	clear_valid_moves()
 	if(selected_node)
 		set_valid_moves(generate_valid_moves(selected_node))
 
-/datum/board_game/nine_mens/proc/update_valid_removals(opponent_color)
+/datum/board_game/nine_mens/proc/update_valid_removals(opponent_color as text) as null
 	clear_valid_removes()
 	for(var/i = 1 to NODE_COUNT)
 		if(current_board[i] && current_board[i][1] == opponent_color)
@@ -330,12 +330,12 @@ CAPABILITIES(/datum/board_game/nine_mens)
 			if(current_board[i] && current_board[i][1] == opponent_color)
 				add_valid_removes(i)
 
-/datum/board_game/nine_mens/proc/valid_remove(picked_node)
+/datum/board_game/nine_mens/proc/valid_remove(picked_node /*: num|text */) as num
 	if(!picked_node || !current_board[picked_node] || !(picked_node in valid_removes))
 		return FALSE
 	return TRUE
 
-/datum/board_game/nine_mens/proc/check_for_mill(node, color)
+/datum/board_game/nine_mens/proc/check_for_mill(node as num, color as text) as num
 	for(var/mill in mills)
 		if(node in mill)
 			var/mill_complete = TRUE
@@ -347,7 +347,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 				return TRUE
 	return FALSE
 
-/datum/board_game/nine_mens/proc/valid_move(active_color, from_node, to_node)
+/datum/board_game/nine_mens/proc/valid_move(active_color as text, from_node /*: num|text */, to_node /*: num|text */) as num
 	if(current_board[to_node])
 		return FALSE
 
@@ -360,7 +360,7 @@ CAPABILITIES(/datum/board_game/nine_mens)
 
 	return FALSE
 
-/datum/board_game/nine_mens/proc/validate_victory(active_color)
+/datum/board_game/nine_mens/proc/validate_victory(active_color as text) as null
 	var/opponent = (active_color == "w") ? "b" : "w"
 
 	if(count_pieces(opponent) < 3 || !has_moves(opponent))
@@ -368,8 +368,8 @@ CAPABILITIES(/datum/board_game/nine_mens)
 		set_winner(winning_player?.name)
 		set_game_state(GAME_OVER)
 
-/datum/board_game/nine_mens/proc/generate_valid_moves(node)
-	var/list/moves = list()
+/datum/board_game/nine_mens/proc/generate_valid_moves(node as num) as /list /*returns: list(num)*/
+	var/list/moves /*: list(num) */ = list()
 
 	if(!current_board[node])
 		return moves
@@ -388,21 +388,21 @@ CAPABILITIES(/datum/board_game/nine_mens)
 
 	return moves
 
-/datum/board_game/nine_mens/proc/count_pieces(color)
+/datum/board_game/nine_mens/proc/count_pieces(color as text) as num
 	var/count = color == "w" ? pone_pieces : ptwo_pieces
 	for(var/i = 1 to NODE_COUNT)
 		if(current_board[i] && current_board[i][1] == color)
 			count++
 	return count
 
-/datum/board_game/nine_mens/proc/has_moves(color)
+/datum/board_game/nine_mens/proc/has_moves(color as num|text) as num
 	for(var/i = 1 to NODE_COUNT)
 		if(current_board[i] && current_board[i][1] == color)
 			if(length(generate_valid_moves(i)))
 				return TRUE
 	return FALSE
 
-/datum/board_game/nine_mens/proc/validate_node(node)
+/datum/board_game/nine_mens/proc/validate_node(node as num) as num
 
 	if(!isnum(node))
 		return null
@@ -428,12 +428,12 @@ CAPABILITIES(/datum/board_game/nine_mens)
 #undef GAME_PHASE_NONE
 
 /// /datum/board_game/nine_mens's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/nine_mens/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/nine_mens/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("select_figure")
-			var/list/typed = payload_args(src, data, list("node_number" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("node_number" = num()))
 			return typed ? game_select_figure(user, typed, extra) : FALSE
 		if("move_figure")
-			var/list/typed = payload_args(src, data, list("node_number" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("node_number" = num()))
 			return typed ? game_move_figure(user, typed, extra) : FALSE
 	return ..()

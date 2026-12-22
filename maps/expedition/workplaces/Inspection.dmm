@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ac" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ad" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ae" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"af" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ag" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ah" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"ai" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Inspection"})
+"aj" = (/turf/simulated/wall/glass,/area/generated_station)
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaaaaaaa
+aaabacacaaacacadacaeaa
+aaacacacaaacacacacafaa
+aaaaacacaaaaaaacacaaaa
+aaacacacacacacacacacaa
+aaacacacacacacacacacaa
+aaagacahahacacacacaiaa
+aaaaajajajajaaaaaaaaaa
+"}

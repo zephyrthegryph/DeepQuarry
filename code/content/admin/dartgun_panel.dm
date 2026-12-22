@@ -15,12 +15,12 @@ CAPABILITIES(/obj/item/gun/projectile/dartgun)
 
 /// /obj/item/gun/projectile/dartgun's window data.
 /obj/item/gun/projectile/dartgun/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/beaker_rows = list()
+	var/list/data /*: list(text = list(list(text = list(list(text = num|text))|num))|null|num) */ = list()
+	var/list/beaker_rows /*: list(list(text = list(list(text = num|text))|num)) */ = list()
 	var/i = 0
 	for(var/obj/item/reagent_containers/glass/beaker/B in beakers)
 		i++
-		var/list/reagents = list()
+		var/list/reagents /*: list(list(text = num|text)) */ = list()
 		if(B.reagents && B.reagents.reagent_list.len)
 			for(var/datum/reagent/R as anything in B.reagents.listed_reagents()) // the contaminants last
 				reagents += list(list("name" = R.name, "volume" = R.volume, "contaminant" = istype(R, /datum/reagent/contaminant)))
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/gun/projectile/dartgun)
 		data["ammo_count"] = null
 	return data
 
-/obj/item/gun/projectile/dartgun/proc/ui_act_toggle_mix(datum/act/op/A, index)
+/obj/item/gun/projectile/dartgun/proc/ui_act_toggle_mix(datum/act/op/A, index as num) as num
 	var/mob/user = A.actor
 	var/idx = index
 	if(!isnum(idx))
@@ -56,13 +56,13 @@ CAPABILITIES(/obj/item/gun/projectile/dartgun)
 		dartgun_set_mixing(user, idx, TRUE)
 	return TRUE
 
-/obj/item/gun/projectile/dartgun/proc/ui_act_eject_beaker(datum/act/op/A, index)
+/obj/item/gun/projectile/dartgun/proc/ui_act_eject_beaker(datum/act/op/A, index as num) as num
 	var/mob/user = A.actor
 	var/idx = index
 	dartgun_eject_beaker(user, idx)
 	return TRUE
 
-/obj/item/gun/projectile/dartgun/proc/ui_act_eject_cart(datum/act/op/A)
+/obj/item/gun/projectile/dartgun/proc/ui_act_eject_cart(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	unload_ammo(user)

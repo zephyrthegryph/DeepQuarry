@@ -11,11 +11,11 @@
 	var/toysay = "What the fuck did you do?" as text
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/toy/figure/proc/variant_table()
+/obj/item/toy/figure/proc/variant_table() as /list /*returns: list(text = list(text = text|num|path|/file))*/
 	return GLOB.variants_toy_figures
 
 /// Every figure is described by its name (derives(), at init).
-/obj/item/toy/figure/proc/space_life_desc()
+/obj/item/toy/figure/proc/space_life_desc() as text
 	return "A \"Space Life\" brand [name]"
 
 CAPABILITIES(/obj/item/toy/figure)
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/toy/figure)
 	derives(nameof(desc), PROC_REF(space_life_desc))
 
 /// Old attack_self.
-/obj/item/toy/figure/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/figure/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
 		COOLDOWN_START(src, cooldown, 3 SECONDS)

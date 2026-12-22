@@ -8,7 +8,7 @@
 	var/pile_type = /obj/structure/bed/pillowpile //: path /obj/structure/bed
 
 /// Old attack_self: set the pillow down.
-/obj/item/bedsheet/pillow/proc/pillow_self(datum/act/op/A)
+/obj/item/bedsheet/pillow/proc/pillow_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user.drop_item()
 	if(icon_state == initial(icon_state))
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/bedsheet/pillow)
 	op("use_item", item(/obj/item), then(PROC_REF(pillow_interaction_item)))
 
 /// Old attackby.
-/obj/item/bedsheet/pillow/proc/pillow_interaction_item(datum/act/op/A)
+/obj/item/bedsheet/pillow/proc/pillow_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/component = A.held
 	if (istype(component,src))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/structure/bed/pillowpile)
 	/// The pile this is the front of.
 	var/obj/structure/bed/pillowpile/pile
 
-/obj/structure/bed/pillowpile/proc/link_front_pillow()
+/obj/structure/bed/pillowpile/proc/link_front_pillow() as null
 	rel_set(front, nameof(front.pile), src)
 
 // The front piece is the pile's other half: the pile owns it (implicit OWN, deleted with the
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/structure/bed/pillowpilefront)
 MSG_DEF_SELF(pillowpile/disassembling, span_notice("Now disassembling the large pillow pile..."))
 MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the front of the pillow pile..."))
 
-/obj/structure/bed/pillowpile/proc/disassembled(datum/act/op/A)
+/obj/structure/bed/pillowpile/proc/disassembled(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You dissasembled the large pillow pile!"))
 	// The pile was two pillows: the front (deleted with the pile) gives its one back too.
@@ -103,7 +103,7 @@ MSG_DEF_SELF(pillowpilefront/disassembling, span_notice("Now disassembling the f
 		replace_with(front, front.sourcepillow)
 	replace_with(src, sourcepillow)
 
-/obj/structure/bed/pillowpilefront/proc/disassembled(datum/act/op/A)
+/obj/structure/bed/pillowpilefront/proc/disassembled(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You dissasembled the the front of the pillow pile!"))
 	replace_with(src, sourcepillow)
@@ -282,5 +282,5 @@ CAPABILITIES(/transformation/crafting/pilloworange)
 
 
 /// The front half of the pile (owns_one(starts =)), on the pile's turf.
-/obj/structure/bed/pillowpile/proc/make_front(current)
+/obj/structure/bed/pillowpile/proc/make_front(current /*: /datum|path|null */) as /obj/structure/bed
 	return new pillowpilefront(get_turf(src))

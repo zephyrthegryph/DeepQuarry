@@ -5,7 +5,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_combat_grenade_source_replacement/proc/exercise_source_replacement()
+/datum/unit_test/round2_combat_grenade_source_replacement/proc/exercise_source_replacement() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	rel_set(user, nameof(user.ai_brain), new /datum/ai_brain(user))
@@ -22,7 +22,7 @@
 	test_answer(user, "Throw Grenade (smart)")
 	TEST_ASSERT_NULL(SSrequests.open_for(user), "Real answer retires the move request after no-target resolution")
 	TEST_ASSERT_EQUAL(user.ai_brain.behavior_source(/datum/ai_behavior/throw_grenade), replacement, "Replay rebuild selects the currently held grenade, not the original")
-	TEST_ASSERT_EQUAL(question.captured["late_refusal"], "No valid target turf nearby.", "Real empty perception resolves the late no-target refusal")
+	TEST_ASSERT_EQUAL(question.late_refusal, "No valid target turf nearby.", "Real empty perception resolves the late no-target refusal")
 	TEST_ASSERT(!original.active && !replacement.active, "Neither actual grenade is primed without a real target cluster")
 	TEST_ASSERT_EQUAL(user.get_active_hand(), replacement, "Refusal retains actual replacement grenade custody")
 	TEST_ASSERT_NULL(user.ai_brain.active_behavior_type, "No-target refusal never starts a brain behavior")
@@ -33,7 +33,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_combat_dragon_manual_target/proc/exercise_manual_target()
+/datum/unit_test/round2_combat_dragon_manual_target/proc/exercise_manual_target() as null
 	var/turf/surface = test_floor()
 	var/turf/nearby = get_step(surface, EAST)
 	TEST_ASSERT(istype(nearby, /turf/simulated/floor), "Manual victim has an actual adjacent floor")
@@ -63,7 +63,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_combat_dragon_expired_disposition/proc/exercise_expired_disposition()
+/datum/unit_test/round2_combat_dragon_expired_disposition/proc/exercise_expired_disposition() as null
 	var/turf/surface = test_floor()
 	var/mob/living/simple_mob/vore/bigdragon/dragon = allocate(/mob/living/simple_mob/vore/bigdragon/friendly, surface)
 	var/mob/living/simple_mob/vore/bigdragon/target = allocate(/mob/living/simple_mob/vore/bigdragon/friendly, get_step(surface, EAST))
@@ -93,7 +93,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_combat_dragon_auto_supersedes_manual/proc/exercise_auto_target()
+/datum/unit_test/round2_combat_dragon_auto_supersedes_manual/proc/exercise_auto_target() as null
 	var/turf/surface = test_floor()
 	var/mob/living/simple_mob/vore/bigdragon/dragon = allocate(/mob/living/simple_mob/vore/bigdragon, surface)
 	var/mob/living/carbon/human/original = allocate(/mob/living/carbon/human, get_step(surface, EAST))

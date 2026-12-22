@@ -9,3 +9,15 @@ test('composes bottom-origin layers at the requested preview size', () => {
   expect(previewImage('YQ==')).toBe('data:image/png;base64,YQ==');
   expect(previewImage('1,1,layers:[32,32,[[0,0,32,32,"<svg>"]]]')).toBe('');
 });
+
+test('partial or out-of-bounds recipes fail closed without breaking the page', () => {
+  for (const recipe of [
+    '[',
+    'null',
+    '[32,32,[null]]',
+    '[32,32,[[1,0,32,32,"YQ=="]]]',
+    '[0,1,[]]',
+  ]) {
+    expect(previewImage('1,1,layers:' + recipe)).toBe('');
+  }
+});

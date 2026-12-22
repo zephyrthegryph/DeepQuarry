@@ -25,15 +25,15 @@
 	use_power = USE_POWER_IDLE
 
 	// Amount of materials we can store total
-	var/list/materials
-	var/list/storage_capacity
+	var/list/materials //: list(text = num)
+	var/list/storage_capacity //: list(text = num)
 
 	var/obj/item/circuitboard/copy_board // Inserted board
 
 	// ALLOW(instance_list): d: the build queue; kept index-parallel with queue_producer_accounts
 	var/list/datum/category_item/partslathe/queue = list() // Queue of things to build
 	/// Producer account parallel to each queued design.
-	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
+	var/list/queue_producer_accounts = list() /* ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index) */ //: list(num)
 	var/busy = 0 as num			// Currently building stuff y/n
 	var/progress = 0 as num		// How many machine ticks have we spent building current thing?
 	var/mat_efficiency = 3 as num	// Material usage efficiency (less efficient than protolathe)
@@ -41,7 +41,7 @@
 
 	// Static list of recipies we will lazily generate
 	// type -> /datum/category_item/partslathe/
-	var/static/list/partslathe_recipies
+	var/static/list/partslathe_recipies //: list(text = /datum/category_item/partslathe)
 
 /obj/machinery/partslathe/RefreshParts()
 	var/mb_rating = get_part_rating(/obj/item/stock_parts/matter_bin)
@@ -71,7 +71,7 @@
 		drawn_state = look.state("partslathe-idle")
 
 /// Requirement: null, or why an item can't be used on the lathe right now.
-/obj/machinery/partslathe/proc/can_load_item(datum/act/op/A)
+/obj/machinery/partslathe/proc/can_load_item(datum/act/op/A) as text
 	var/obj/item/O = A.held
 	if(read_once(busy))
 		return "it's busy, wait for the previous operation to complete"
@@ -81,7 +81,7 @@
 		return "you can't load it while it's opened"
 	return null
 
-/obj/machinery/partslathe/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/partslathe/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(default_part_replacement(user, O))
@@ -102,7 +102,7 @@
 	return TRUE
 
 // Attept to load materials.  Returns 0 if item wasn't a stack of materials, otherwise 1 (even if failed to load)
-/obj/machinery/partslathe/proc/try_load_materials(mob/user, obj/item/stack/material/S)
+/obj/machinery/partslathe/proc/try_load_materials(mob/user, obj/item/stack/material/S) as num
 	if(!istype(S))
 		return 0
 	if(!(S.material.name in materials))
@@ -123,7 +123,7 @@
 		to_chat(user, span_warning("\The [src] cannot hold more [S.name]."))
 	return 1
 
-/obj/machinery/partslathe/proc/work_step(datum/act/timer/A)
+/obj/machinery/partslathe/proc/work_step(datum/act/timer/A) as null
 	if(has_condition())
 		return
 	if(queue.len == 0)
@@ -141,29 +141,29 @@
 			set_progress(0)
 			removeFromQueue(1)
 	else if(busy)
-		visible_message(span_notice("[icon2html(src,viewers(src))] flashes: insufficient materials: [getLackingMaterials(D)]."))
+		visible_message(span_notice("[icon2html(src,exterior_viewers(src))] flashes: insufficient materials: [getLackingMaterials(D)]."))
 		set_busy(0)
 		set_use_power(USE_POWER_IDLE)
 		play_sfx(src, SFX_MACHINES_CHIME, vary = FALSE)
 
-/obj/machinery/partslathe/proc/addToQueue(datum/category_item/partslathe/D, producer_account = 0)
+/obj/machinery/partslathe/proc/addToQueue(datum/category_item/partslathe/D, producer_account = 0 as num) as null
 	add_queue(D)
 	queue_producer_accounts += producer_account
 	return
 
-/obj/machinery/partslathe/proc/removeFromQueue(index)
+/obj/machinery/partslathe/proc/removeFromQueue(index as num) as null
 	if(queue.len >= index)
 		cut_queue(index, index + 1)
 		queue_producer_accounts.Cut(index, index + 1)
 		return
 
-/obj/machinery/partslathe/proc/canBuild(datum/category_item/partslathe/D)
+/obj/machinery/partslathe/proc/canBuild(datum/category_item/partslathe/D) as num
 	for(var/M in D.resources)
 		if(materials[M] < CEILING((D.resources[M] * mat_efficiency), 1))
 			return 0
 	return 1
 
-/obj/machinery/partslathe/proc/getLackingMaterials(datum/category_item/partslathe/D)
+/obj/machinery/partslathe/proc/getLackingMaterials(datum/category_item/partslathe/D) as text
 	var/ret = ""
 	for(var/M in D.resources)
 		if(materials[M] < CEILING((D.resources[M] * mat_efficiency), 1))
@@ -172,7 +172,7 @@
 			ret += "[CEILING((D.resources[M] * mat_efficiency), 1) - materials[M]] [M]"
 	return ret
 
-/obj/machinery/partslathe/proc/build(datum/category_item/partslathe/D, producer_account = 0)
+/obj/machinery/partslathe/proc/build(datum/category_item/partslathe/D, producer_account = 0 as num) as /obj/item
 	for(var/M in D.resources)
 		set_materials_at(M, max(0, materials[M] - CEILING((D.resources[M] * mat_efficiency), 1)))
 	var/obj/item/new_item = D.build(loc);
@@ -184,7 +184,7 @@
 	return new_item
 
 // 0 amount = 0 means ejecting a full stack; -1 means eject everything
-/obj/machinery/partslathe/proc/eject_materials(material, amount)
+/obj/machinery/partslathe/proc/eject_materials(material as text, amount as num) as null
 	var/recursive = amount == -1 ? TRUE : FALSE
 	material = lowertext(material)
 	var/mattype
@@ -233,14 +233,14 @@ CAPABILITIES(/obj/machinery/partslathe)
 	owns_one(nameof(copy_board), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Whoever presses a button leaves their prints on the lathe.
-/obj/machinery/partslathe/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/partslathe/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /obj/machinery/partslathe/ui_data(datum/act/eval/A)
 	var/list/data = list()
 
-	var/list/materials_ui = list()
+	var/list/materials_ui /*: list(list(text = null|num|text)) */ = list()
 	for(var/M in materials)
 		var/datum/material/mat = get_material_by_name(M)
 		materials_ui.Add(list(list(
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	data["copyBoardReqComponents"] = null
 	if(istype(copy_board))
 		data["copyBoard"] = copy_board.name
-		var/list/req_components_ui = list()
+		var/list/req_components_ui /*: list(list(text = null|num|text)) */ = list()
 		for(var/obj/comp_path as anything in (copy_board.req_components || list()))
 			var/comp_amt = copy_board.req_components[comp_path]
 			if(comp_amt && (comp_path in partslathe_recipies))
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 	if(queue.len > 0 && !canBuild(queue[1]))
 		data["error"] = getLackingMaterials(queue[1])
 
-	var/list/recipies_ui = list()
+	var/list/recipies_ui /*: list(list(text = text)) */ = list()
 	for(var/T in partslathe_recipies)
 		var/datum/category_item/partslathe/R = partslathe_recipies[T]
 		recipies_ui.Add(list(list("name" = R.name, "type" = "[T]")))
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 
 	return data
 
-/obj/machinery/partslathe/proc/ui_act_queue(datum/act/op/A, queue)
+/obj/machinery/partslathe/proc/ui_act_queue(datum/act/op/A, queue /*: path|text */) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/producer_id = user.GetIdCard()
 	var/producer_account = producer_id?.associated_account_number || 0
@@ -296,7 +296,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 		addToQueue(to_build, producer_account)
 	return TRUE
 
-/obj/machinery/partslathe/proc/ui_act_queueboard(datum/act/op/A)
+/obj/machinery/partslathe/proc/ui_act_queueboard(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/producer_id = user.GetIdCard()
 	var/producer_account = producer_id?.associated_account_number || 0
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/machinery/partslathe)
 			addToQueue(to_build, producer_account)
 	return TRUE
 
-/obj/machinery/partslathe/proc/ui_act_cancel(datum/act/op/A, cancel)
+/obj/machinery/partslathe/proc/ui_act_cancel(datum/act/op/A, cancel as num) as num
 	var/index = cancel
 	if(index < 1 || index > queue.len)
 		return
@@ -322,14 +322,14 @@ CAPABILITIES(/obj/machinery/partslathe)
 	removeFromQueue(index)
 	return TRUE
 
-/obj/machinery/partslathe/proc/ui_act_ejectboard(datum/act/op/A)
+/obj/machinery/partslathe/proc/ui_act_ejectboard(datum/act/op/A) as num
 	if(copy_board)
 		visible_message(span_notice("[copy_board] is ejected from [src]'s circuit reader."))
 		copy_board.forceMove(src.loc)
 		rel_take(src, nameof(/obj/machinery/partslathe::copy_board))
 	return TRUE
 
-/obj/machinery/partslathe/proc/ui_act_remove_mat(datum/act/op/A, raw_amount, id)
+/obj/machinery/partslathe/proc/ui_act_remove_mat(datum/act/op/A, raw_amount, id as text) as null
 	// Remove a material from the fab
 	var/mat_id = id
 	var/amount = raw_amount
@@ -337,10 +337,10 @@ CAPABILITIES(/obj/machinery/partslathe)
 	return
 
 /** Build list of recipies to include all tech level 1 stock parts. */
-/obj/machinery/partslathe/proc/update_recipe_list()
+/obj/machinery/partslathe/proc/update_recipe_list() as null
 	if(!partslathe_recipies)
 		partslathe_recipies = list()
-		var/list/paths = subtypesof(/obj/item/stock_parts) - typesof(/obj/item/stock_parts/subspace)
+		var/list/paths /*: list(path) */ = subtypesof(/obj/item/stock_parts) - typesof(/obj/item/stock_parts/subspace)
 		for(var/type in paths)
 			var/obj/item/stock_parts/I = new type()
 			var/list/part_matter = I.material_totals()
@@ -362,22 +362,22 @@ CAPABILITIES(/obj/machinery/partslathe)
 ***************************/
 
 /datum/category_item/partslathe
-	var/path
-	var/list/resources
+	var/path //: path /obj/item|null
+	var/list/resources //: list(text = num)
 	var/time = 2 as num // In machine controller ticks, so about 4 seconds.
 
 /datum/category_item/partslathe/dd_SortValue()
 	return name
 
-/datum/category_item/partslathe/proc/build(loc)
+/datum/category_item/partslathe/proc/build(loc /*: /atom */) as /obj/item
 	return new path(loc)
 
 /// Whether its work starts at initialization (started_work(starts =)).
 /obj/machinery/partslathe/step_start_condition()
 	return busy
 
-/obj/machinery/partslathe/proc/build_storage_capacity()
+/obj/machinery/partslathe/proc/build_storage_capacity() as /list /*returns: list(text = num)*/
 	return list(MAT_STEEL = 0, MAT_GLASS = 0)
 
-/obj/machinery/partslathe/proc/build_materials()
+/obj/machinery/partslathe/proc/build_materials() as /list /*returns: list(text = num)*/
 	return list(MAT_STEEL = 0, MAT_GLASS = 0)

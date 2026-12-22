@@ -60,7 +60,7 @@
 	equip_type = EQUIP_MICRO_WEAPON
 	required_type = list(/obj/mecha/micro/sec)
 
-/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/microshotgun/proc/set_shell_mode(new_mode)
+/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/microshotgun/proc/set_shell_mode(new_mode as num) as null
 	mode = new_mode
 	switch(mode)
 		if(0)
@@ -78,7 +78,7 @@
 /obj/item/mecha_parts/mecha_equipment/weapon/ballistic/microshotgun/equip_controls()
 	return ..() + list(list("key" = "mode", "label" = "BS", "value" = 0), list("key" = "mode", "label" = "BB", "value" = 1), list("key" = "mode", "label" = "S", "value" = 2))
 
-/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/microshotgun/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/microshotgun/equip_press(mob/user, control as text, value as num|text)
 	if(control == "mode" && isnum(value))
 		set_shell_mode(value)
 		return TRUE
@@ -139,14 +139,14 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/micro)
 					src.mecha_log_message("Drilled through [target]")
 					target.ex_act(2)
 			else if(ismineralturf(target))
-				for(var/turf/simulated/mineral/M in range(chassis,1))
-					if(get_dir(chassis,M)&chassis.dir)
+				for(var/turf/simulated/mineral/M in exterior_range(chassis,1))
+					if(exterior_get_dir(chassis,M)&chassis.dir)
 						M.GetDrilled()
 				src.mecha_log_message("Drilled through [target]")
 				var/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/ore_box = (locate_in_list(chassis.equipment, /obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop))
 				if(ore_box)
-					for(var/obj/item/ore/ore in range(chassis,1))
-						if(get_dir(chassis,ore)&chassis.dir)
+					for(var/obj/item/ore/ore in exterior_range(chassis,1))
+						if(exterior_get_dir(chassis,ore)&chassis.dir)
 							if (contents_count(ore_box) >= ore_box.orecapacity)
 								occupant_message(span_warning("The ore compartment is full."))
 								return 1
@@ -179,8 +179,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/micro)
 	var/T = chassis.loc
 	if(do_after_cooldown(target))
 		if(T == chassis.loc && src == chassis.selected)
-			for(var/obj/item/ore/ore in range(chassis,1))
-				if(get_dir(chassis,ore)&chassis.dir)
+			for(var/obj/item/ore/ore in exterior_range(chassis,1))
+				if(exterior_get_dir(chassis,ore)&chassis.dir)
 					if (contents_count(src) >= orecapacity)
 						occupant_message(span_warning("The ore compartment is full."))
 						return 1
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/micro)
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop)
 	op("orescoop_empty_box", menu(inspect_only = TRUE), label("Empty Ore compartment"), needs(req_adjacent(), req_capable()), then(PROC_REF(orescoop_empty_box)))
 
-/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/empty_ore_compartment()
+/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/empty_ore_compartment() as null
 	if(contents_count(src) < 1)
 		occupant_message("The ore compartment is empty.")
 		return
@@ -204,7 +204,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop, or
 /obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/equip_controls()
 	return TYPE_TABLE_GET(src, orescoop_buttons)
 
-/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/equip_press(mob/user, control as text, value as num|text)
 	if(control != "empty_box")
 		return FALSE
 	empty_ore_compartment()
@@ -213,7 +213,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop, or
 
 /// Old verb "Empty Ore compartment": so you can still get the ore out if someone detaches it from the mech.
 /// Requirement: TRUE, or why the user can't empty the ore box.
-/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/can_empty_box(mob/user, atom/target, obj/item/held)
+/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/can_empty_box(mob/user, atom/target, obj/item/held) as num|text
 	if(!ishuman(user)) //Only living, intelligent creatures with hands can empty ore boxes.
 		return "you are physically incapable of emptying the ore box"
 	if(user.stat || user.restrained())
@@ -222,7 +222,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop, or
 		return "you cannot reach the ore box"
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/orescoop_empty_box(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/micro/orescoop/proc/orescoop_empty_box(datum/act/op/A) as num
 	var/refusal = can_empty_box(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))

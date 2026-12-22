@@ -1,6 +1,6 @@
 ///////////////////// NUTRITION REAGENT PRODUCTION /////////////////
 
-/obj/belly/proc/HandleBellyReagents()
+/obj/belly/proc/HandleBellyReagents() as null
 	if(show_liquids && reagentbellymode && reagent_mode_flags & DM_FLAG_REAGENTSNUTRI && reagents.total_volume < custom_max_volume && !isnewplayer(owner))
 		if(isrobot(owner))
 			var/mob/living/silicon/robot/R = owner
@@ -19,7 +19,7 @@
 			return
 		gen_interval++
 
-/obj/belly/proc/HandleBellyReagentEffects(list/touchable_atoms)
+/obj/belly/proc/HandleBellyReagentEffects(list/touchable_atoms /*: list(/atom) */) as null
 	if(LAZYLEN(contents))
 		if(show_liquids && reagent_touches && reagents.total_volume >= 5)
 			var/affecting_amt = reagents.total_volume / max(LAZYLEN(touchable_atoms), 1)
@@ -48,7 +48,7 @@
 	if(vore_previewing_of(owner) == src)
 		vore_fx(owner, reagents.total_volume)
 
-/obj/belly/proc/GenerateBellyReagents()
+/obj/belly/proc/GenerateBellyReagents() as null
 	if(isrobot(owner))
 		var/mob/living/silicon/robot/R = owner
 		if(!R.draw_power(ROBOT_CELL_JOULES(gen_cost * 10), src, ROBOT_CELL_JOULES(200)))
@@ -64,7 +64,7 @@
 
 //////////////////////////// REAGENT_DIGEST ////////////////////////
 
-/obj/belly/proc/GenerateBellyReagents_digesting()	//The rate isnt based on selected reagent, due to the fact that the price of the reagent is already paid by nutrient not gained.
+/obj/belly/proc/GenerateBellyReagents_digesting() as null	//The rate isnt based on selected reagent, due to the fact that the price of the reagent is already paid by nutrient not gained.
 	if(reagents.total_volume + (digest_nutri_gain * gen_amount) <= custom_max_volume) //By default a reagent with an amount of 1 should result in pred getting 100 units from a full health prey
 		for(var/reagent in generated_reagents)
 			reagents.add_reagent(reagent, generated_reagents[reagent] * digest_nutri_gain / gen_cost, was_from_belly = TRUE)
@@ -72,7 +72,7 @@
 		owner_adjust_nutrition(digest_nutri_gain * owner.get_digestion_efficiency_modifier())
 	digest_nutri_gain = 0
 
-/obj/belly/proc/GenerateBellyReagents_digested()
+/obj/belly/proc/GenerateBellyReagents_digested() as null
 	if(reagents.total_volume <= custom_max_volume - 25 * gen_amount)
 		for(var/reagent in generated_reagents)
 			reagents.add_reagent(reagent, generated_reagents[reagent] * 25, was_from_belly = TRUE)
@@ -83,7 +83,7 @@
 
 //////////////////////////// REAGENT_ABSORB ////////////////////////
 
-/obj/belly/proc/GenerateBellyReagents_absorbing()
+/obj/belly/proc/GenerateBellyReagents_absorbing() as null
 	if(reagents.total_volume <= custom_max_volume - 1.5 * gen_amount) //Going for 1.5 amount of reagent per cycle, can be adjusted in future if need adjustments
 		for(var/reagent in generated_reagents)
 			reagents.add_reagent(reagent, generated_reagents[reagent] * 1.5, was_from_belly = TRUE)
@@ -91,7 +91,7 @@
 		for(var/reagent in generated_reagents)
 			reagents.add_reagent(reagent, generated_reagents[reagent] / gen_amount * (custom_max_volume - reagents.total_volume), was_from_belly = TRUE)
 
-/obj/belly/proc/GenerateBellyReagents_absorbed()
+/obj/belly/proc/GenerateBellyReagents_absorbed() as null
 	if(reagents.total_volume <= custom_max_volume - 25 * gen_amount) //Going for 25 amount of reagent for absorbing the prey, can be adjusted in future if need adjustments
 		for(var/reagent in generated_reagents)
 			reagents.add_reagent(reagent, generated_reagents[reagent] * 10, was_from_belly = TRUE)
@@ -107,8 +107,8 @@
 
 //This is gonna end up a long proc, but its gonna have to make do for now
 
-/obj/belly/proc/ReagentSwitch()
-	var/list/our_reagents = list()
+/obj/belly/proc/ReagentSwitch() as null
+	var/list/our_reagents /*: list(text) */ = list()
 	for(var/entry in reagent_choices)
 		our_reagents.Add(lowertext(entry))
 	switch(reagent_chosen)
@@ -224,7 +224,7 @@
 // Get the line that should show up in Examine message if the owner of this belly is examined.
 // Returns a string which shoul be appended to the Examine output.
 // Yes I know it doesnt look great with 5 almost identical procs in a row, I didnt have a better idea at the time - Jack
-/obj/belly/proc/get_reagent_examine_msg1()
+/obj/belly/proc/get_reagent_examine_msg1() as text
 	if(!fullness1_messages.len)
 		return ""
 	var/formatted_message
@@ -235,7 +235,7 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/obj/belly/proc/get_reagent_examine_msg2()
+/obj/belly/proc/get_reagent_examine_msg2() as text
 	if(!fullness2_messages.len)
 		return ""
 	var/formatted_message
@@ -246,7 +246,7 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/obj/belly/proc/get_reagent_examine_msg3()
+/obj/belly/proc/get_reagent_examine_msg3() as text
 	if(!fullness3_messages.len)
 		return ""
 	var/formatted_message
@@ -257,7 +257,7 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/obj/belly/proc/get_reagent_examine_msg4()
+/obj/belly/proc/get_reagent_examine_msg4() as text
 	if(!fullness4_messages.len)
 		return ""
 	var/formatted_message
@@ -268,7 +268,7 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/obj/belly/proc/get_reagent_examine_msg5()
+/obj/belly/proc/get_reagent_examine_msg5() as text
 	if(!fullness5_messages.len)
 		return ""
 	var/formatted_message
@@ -279,7 +279,7 @@
 
 	return(span_red("[formatted_message]<BR>"))
 
-/obj/belly/proc/quick_cycle() //For manual belly cycling without straining the bellies subsystem.
+/obj/belly/proc/quick_cycle() as num //For manual belly cycling without straining the bellies subsystem.
 	HandleBellyReagents()	//reagent belly stuff.
 	// VERY early exit
 	if(!contents_count(src))
@@ -287,7 +287,7 @@
 
 	var/to_update = FALSE //Did anything update worthy happen?
 
-	var/list/touchable_atoms = contents - items_preserved
+	var/list/touchable_atoms /*: list(/atom) */ = contents - items_preserved
 	if(!length(touchable_atoms))
 		return
 
@@ -301,7 +301,7 @@
 
 	var/list/touchable_mobs = null
 
-	var/list/hta_returns = handle_touchable_atoms(touchable_atoms)
+	var/list/hta_returns /*: list(text = list(/mob/living)|num) */ = handle_touchable_atoms(touchable_atoms)
 	if(islist(hta_returns))
 		if(hta_returns["touchable_mobs"])
 			touchable_mobs = hta_returns["touchable_mobs"]
@@ -322,7 +322,7 @@
 	if(to_update)
 		updateVRPanels()
 
-/obj/belly/proc/update_internal_overlay()
+/obj/belly/proc/update_internal_overlay() as null
 	if(LAZYLEN(belly_surrounding))
 		PUBLISH(src, belly_update_vore_fx, volume = reagents.total_volume)
 	for(var/A in belly_surrounding)
@@ -334,7 +334,7 @@
 			return
 		vore_fx(owner)
 
-/obj/belly/state_post_apply(list/blob, flags)
+/obj/belly/state_post_apply(list/blob, flags as num)
 	..()
 	if(!SSchemistry.ready().chemical_reagents[reagentid])
 		to_chat(owner, span_warning("Belly reagent with ID \"[reagentid]\" not found, please reselect your liquid reagent"))

@@ -30,7 +30,7 @@
 	Proc: Precedence
 	Compares two operators, decides which is higher in the order of operations, and returns <SHIFT> or <REDUCE>.
 */
-/datum/n_Parser/nS_Parser/proc/Precedence(datum/node/expression/op/top, datum/node/expression/op/input)
+/datum/n_Parser/nS_Parser/proc/Precedence(datum/node/expression/op/top, datum/node/expression/op/input) as num
 	if(istype(top))
 		top=top.precedence
 	if(istype(input))
@@ -43,7 +43,7 @@
 Proc: GetExpression
 Takes a token expected to represent a value and returns an <expression> node.
 */
-/datum/n_Parser/nS_Parser/proc/GetExpression(datum/token/T)
+/datum/n_Parser/nS_Parser/proc/GetExpression(datum/token/T) as /datum/node/expression
 	if(!T) return
 	if(istype(T, /datum/node/expression))
 		return T
@@ -88,7 +88,7 @@ See Also:
 - <GetBinaryOperator()>
 - <GetUnaryOperator()>
 */
-/datum/n_Parser/nS_Parser/proc/GetOperator(O, type=/datum/node/expression/op, L[])
+/datum/n_Parser/nS_Parser/proc/GetOperator(O /*: /datum/token */, type /*: path */=/datum/node/expression/op, L[]) as /datum/token
 	if(istype(O, type)) return O		//O is already the desired type
 	if(istype(O, /datum/token)) O=O:value //sets O to text
 	if(istext(O))										//sets O to path
@@ -107,7 +107,7 @@ See Also:
 - <GetOperator()>
 - <GetUnaryOperator()>
 */
-/datum/n_Parser/nS_Parser/proc/GetBinaryOperator(O)
+/datum/n_Parser/nS_Parser/proc/GetBinaryOperator(O /*: /datum/token */) as /datum/token
 	var/datum/n_scriptOptions/nS_Options/script_options = options()
 	return GetOperator(O, /datum/node/expression/op/binary, script_options.binary_operator_table())
 
@@ -120,7 +120,7 @@ See Also:
 - <GetOperator()>
 - <GetBinaryOperator()>
 */
-/datum/n_Parser/nS_Parser/proc/GetUnaryOperator(O)
+/datum/n_Parser/nS_Parser/proc/GetUnaryOperator(O /*: /datum/token */) as /datum/token
 	var/datum/n_scriptOptions/nS_Options/script_options = options()
 	return GetOperator(O, /datum/node/expression/op/unary,  script_options.unary_operator_table())
 
@@ -129,7 +129,7 @@ Proc: Reduce
 Takes the operator on top of the opr stack and assigns its operand(s). Then this proc pushes the value of that operation to the top
 of the val stack.
 */
-/datum/n_Parser/nS_Parser/proc/Reduce(datum/stack/opr, datum/stack/val)
+/datum/n_Parser/nS_Parser/proc/Reduce(datum/stack/opr, datum/stack/val) as null
 	var/datum/node/expression/op/O=opr.Pop()
 	if(!O) return
 	if(!istype(O))
@@ -153,7 +153,7 @@ Returns true if the current token represents the end of an expression.
 Parameters:
 end - A list of values to compare the current token to.
 */
-/datum/n_Parser/nS_Parser/proc/EndOfExpression(end[])
+/datum/n_Parser/nS_Parser/proc/EndOfExpression(end[]) as num
 	if(!curToken())
 		return 1
 	if(istype(curToken(), /datum/token/symbol) && end.Find(curToken().value))
@@ -179,7 +179,7 @@ See Also:
 - <ParseParenExpression()>
 - <ParseParamExpression()>
 */
-/datum/n_Parser/nS_Parser/proc/ParseExpression(list/end=list(/datum/token/end), list/ErrChars=list("{", "}"))
+/datum/n_Parser/nS_Parser/proc/ParseExpression(list/end /*: list(text) */=list(/datum/token/end), list/ErrChars=list("{", "}")) as /datum/node
 	var/datum/stack/opr=new
 	var/datum/stack/val=new
 	src.expecting=VALUE
@@ -269,9 +269,9 @@ Parses a function call inside of an expression.
 See Also:
 - <ParseExpression()>
 */
-/datum/n_Parser/nS_Parser/proc/ParseFunctionExpression()
+/datum/n_Parser/nS_Parser/proc/ParseFunctionExpression() as /datum/node/expression/FunctionCall
 	var/datum/node/expression/FunctionCall/exp=new
-	exp.func_name=curToken().value
+	exp.func_name=text_or_null(curToken().value)
 	NextToken() //skip function name
 	NextToken() //skip open parenthesis, already found
 	var/loops = 0
@@ -296,7 +296,7 @@ Parses an expression that ends with a close parenthesis. This is used for parsin
 See Also:
 - <ParseExpression()>
 */
-/datum/n_Parser/nS_Parser/proc/ParseParenExpression()
+/datum/n_Parser/nS_Parser/proc/ParseParenExpression() as /datum/node/expression/op/unary/group
 	if(!CheckToken("(", /datum/token/symbol))
 		return
 	return new/datum/node/expression/op/unary/group(ParseExpression(list(")")))
@@ -308,7 +308,7 @@ Parses an expression that ends with either a comma or close parenthesis. This is
 See Also:
 - <ParseExpression()>
 */
-/datum/n_Parser/nS_Parser/proc/ParseParamExpression()
+/datum/n_Parser/nS_Parser/proc/ParseParamExpression() as /datum/node
 	return ParseExpression(list(",", ")"))
 
 #undef OPERATOR

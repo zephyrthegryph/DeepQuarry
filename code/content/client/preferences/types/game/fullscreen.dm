@@ -9,7 +9,7 @@
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/borderless_fullscreen/apply_to_client(client/client, value)
+/datum/preference/toggle/borderless_fullscreen/apply_to_client(client/client, value as num)
 	client.fullscreen_apply()
 
 /client
@@ -17,7 +17,7 @@
 	var/fullscreen_applied = FALSE as num //: num
 
 /// Puts the main window in or out of borderless fullscreen as the preference says, once the chat page is up.
-/client/proc/fullscreen_apply()
+/client/proc/fullscreen_apply() as null
 	if(!prefs)
 		return
 	if(!tgui_panel?.is_ready())
@@ -33,19 +33,19 @@
 	dx_winget(src, src, SKIN_MAINWINDOW, "is-fullscreen;is-maximized;screen-pos;screen-size;outer-pos;outer-size", PROC_REF(fullscreen_measured))
 
 /// dx_winget() callback for fullscreen_apply(): records where the window ended up, so a window that spills past its monitor shows in the log.
-/client/proc/fullscreen_measured(list/result)
+/client/proc/fullscreen_measured(list/result) as null
 	log_tgui(src, "Fullscreen result: [json_encode(result)]", context = "fullscreen")
 	// Changing the main window's fullscreen state has shown idle pooled shells (two empty windows at login): check them.
 	audit_idle_shells_hidden("fullscreen")
 
 /// Checks every idle pooled tgui shell of this client is hidden (after a change to the main window that can bring child windows forward).
-/client/proc/audit_idle_shells_hidden(reason)
+/client/proc/audit_idle_shells_hidden(reason as text) as null
 	log_tgui(src, "Checking idle pooled shells are hidden after [reason].", context = "fullscreen")
 	for(var/window_id in session?.tgui_windows)
 		var/datum/tgui_window/window = session.tgui_windows[window_id]
 		window?.audit_prewarmed_hidden()
 
-/client/verb/toggle_fullscreen()
+/client/verb/toggle_fullscreen() as null
 	set name = "toggle-fullscreen"
 	set hidden = TRUE // the Menu page and the Borderless fullscreen setting
 

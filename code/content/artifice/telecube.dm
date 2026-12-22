@@ -48,7 +48,7 @@
 	var/omniteleport = FALSE as num // Will this teleport anchored things too?
 
 /// One declared post-chain setup preserves the correlated world-RNG rolls and peer constructor order.
-/obj/item/telecube/proc/create_initial_pair()
+/obj/item/telecube/proc/create_initial_pair() as null
 	set_on_floor(isturf(loc))
 	if(randomize_colors)
 		set_glow_color(rgb(rand(0, 255), rand(0, 255), rand(0, 255)))
@@ -57,7 +57,7 @@
 		return null
 	var/obj/item/telecube/peer = new /obj/item/telecube(loc)
 	rel_set(src, nameof(mate), peer)
-	peer.set_glow_color(mirror_colors ? color : glow_color)
+	peer.set_glow_color(mirror_colors && istext(color) ? text_or_null(color) : glow_color)
 	peer.set_base_color(mirror_colors ? glow_color : color)
 	peer.pair_cube(src)
 
@@ -66,12 +66,12 @@
 	..()
 	look.overlay(look_overlay_image(icon, "[icon_state]-[ready ? "ready" : "charging"]", plane = on_floor ? PLANE_LIGHTING_ABOVE : FLOAT_PLANE, color = glow_color, appearance_flags = KEEP_APART))
 
-/obj/item/telecube/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/telecube/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	set_on_floor(isturf(loc))
 
 // its mate collapses into an explosion.
-/obj/item/telecube/ending_consequences(cause, datum/by)
+/obj/item/telecube/ending_consequences(cause as text, datum/by)
 	if(mate())
 		var/turf/T = get_turf(mate())
 		mate().visible_message(span_critical("\The [mate()] collapses into itself!"))
@@ -80,14 +80,14 @@
 
 	..()
 
-/obj/item/telecube/proc/pair_cube(obj/item/telecube/M)
+/obj/item/telecube/proc/pair_cube(obj/item/telecube/M) as num
 	if(mate())
 		return 0
 	else
 		rel_set(src, nameof(mate), M)
 		return 1
 
-/obj/item/telecube/proc/teleport_to_mate(atom/movable/A, areaporting = FALSE)
+/obj/item/telecube/proc/teleport_to_mate(atom/movable/A, areaporting = FALSE as num) as num
 	. = FALSE
 
 	if(!istype(A))
@@ -125,17 +125,17 @@
 		return .
 
 	if(teleport_range && !areaporting)
-		for(var/atom/movable/M in orange(teleport_range, A))
+		for(var/atom/movable/M in exterior_orange(teleport_range, A))
 			teleport_to_mate(M, TRUE)
 
-/obj/item/telecube/proc/swap_with_mate()
+/obj/item/telecube/proc/swap_with_mate() as num
 	. = FALSE
 
 	if(!mate() || !teleport_range)
 		return .
 
-	var/list/objects_near_me = range(teleport_range, get_turf(src))
-	var/list/objects_near_mate = range(teleport_range, get_turf(mate()))
+	var/list/objects_near_me /*: list(/atom) */ = exterior_range(teleport_range, get_turf(src))
+	var/list/objects_near_mate /*: list(/atom) */ = exterior_range(teleport_range, get_turf(mate()))
 
 	for(var/atom/movable/M in objects_near_me)
 		teleport_to_mate(M, TRUE)
@@ -146,7 +146,7 @@
 	. = TRUE
 	return .
 
-/obj/item/telecube/proc/cooldown(mate_too = FALSE)
+/obj/item/telecube/proc/cooldown(mate_too = FALSE as num) as null
 	if(!ready)
 		return
 
@@ -155,15 +155,15 @@
 	if(mate_too && mate())
 		mate().cooldown(mate_too = FALSE) //No infinite recursion pls
 
-/obj/item/telecube/proc/ready()
+/obj/item/telecube/proc/ready() as null
 	set_ready(TRUE)
 
 /// Fades `AM` out, moves it to `T` (if any) once faded, then fades it back in (half a second each).
-/obj/item/telecube/proc/fade_and_move(atom/movable/AM, turf/T, announce = FALSE)
+/obj/item/telecube/proc/fade_and_move(atom/movable/AM, turf/T, announce = FALSE as num) as null
 	animate_out(AM)
 	after(src, 0.5 SECONDS, PROC_REF(fade_back_in), with = list(AM, T, announce))
 
-/obj/item/telecube/proc/fade_back_in(atom/movable/AM, turf/T, announce)
+/obj/item/telecube/proc/fade_back_in(atom/movable/AM, turf/T, announce) as null
 	if(QDELETED(AM))
 		return
 	AM.filters -= filter(type="blur", size = 2)
@@ -173,11 +173,11 @@
 	if(announce)
 		AM.visible_message(span_alien("\The [AM] fades into existence."))
 
-/obj/item/telecube/proc/clear_blur(atom/movable/AM)
+/obj/item/telecube/proc/clear_blur(atom/movable/AM) as null
 	if(AM)
 		AM.filters -= filter(type="blur", size = 0)
 
-/obj/item/telecube/proc/animate_out(atom/movable/AM)
+/obj/item/telecube/proc/animate_out(atom/movable/AM) as null
 	//See atom cloak/uncloak animations for comments
 	var/atom/movable/target = AM
 	var/our_filter_index = target.filters.len+1
@@ -186,7 +186,7 @@
 	animate(target, alpha = 0, time = 5) //Out
 	animate(target.filters[our_filter_index], size = 2, time = 5, flags = ANIMATION_PARALLEL)
 
-/obj/item/telecube/proc/animate_in(atom/movable/AM)
+/obj/item/telecube/proc/animate_in(atom/movable/AM) as null
 	//See atom cloak/uncloak animations for comments
 	var/atom/movable/target = AM
 	var/our_filter_index = target.filters.len+1
@@ -201,7 +201,7 @@
 		cooldown(mate_too = FALSE)
 
 /// Old click_alt.
-/obj/item/telecube/proc/interaction_alt(datum/act/op/A)
+/obj/item/telecube/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(Adjacent(user) && swap_with_mate())
 		cooldown(mate_too = TRUE)
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/item/telecube)
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
 /// Something walked into it (the bump action's notice).
-/obj/item/telecube/proc/bumped_into(datum/act/A)
+/obj/item/telecube/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/M = N.bumper
 	if(teleport_to_mate(M))

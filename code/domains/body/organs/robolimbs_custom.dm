@@ -1,7 +1,7 @@
 /datum/robolimb
-	var/built_in_tail			//The tail style a body of this model comes with.
-	var/built_in_ears			//The ear style a body of this model comes with.
-	var/list/whitelisted_to		//List of ckeys that are allowed to pick this in charsetup.
+	var/built_in_tail /* The tail style a body of this model comes with. */ //: path|null
+	var/built_in_ears /* The ear style a body of this model comes with. */ //: path|null
+	var/list/whitelisted_to /* List of ckeys that are allowed to pick this in charsetup. */ //: list(text)
 
 //////////////// For-specific-character fluff ones ///////////////// May be viable to place these into a custom_item subfolder, in order to allow CI Repo integration.
 
@@ -154,9 +154,9 @@
 
 /datum/robolimb/dsi_teshari/New()
 	species_cannot_use = GLOB.all_species.Copy()
-	species_cannot_use -= SPECIES_TESHARI // add - let 'em be selected.
-	species_cannot_use -= SPECIES_CUSTOM // add - let 'em be selected.
-	species_cannot_use -= SPECIES_PROTEAN // add - let 'em be selected.
+	species_cannot_use?.Remove(SPECIES_TESHARI) // add - let 'em be selected.
+	species_cannot_use?.Remove(SPECIES_CUSTOM) // add - let 'em be selected.
+	species_cannot_use?.Remove(SPECIES_PROTEAN) // add - let 'em be selected.
 	..()
 
 /obj/item/disk/limb/dsi_teshari

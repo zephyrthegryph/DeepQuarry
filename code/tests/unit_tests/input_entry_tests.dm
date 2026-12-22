@@ -6,22 +6,22 @@
 /mob/living/carbon/human/fixture_entry_probe
 	var/list/entry_seen
 
-/mob/living/carbon/human/fixture_entry_probe/proc/entry_note(what, atom/target, extra = null)
+/mob/living/carbon/human/fixture_entry_probe/proc/entry_note(what as text, atom/target, extra /*: /atom|text */ = null) as null
 	LAZYADD(entry_seen, list(list(what, target, extra)))
 
-/mob/living/carbon/human/fixture_entry_probe/input_double_click(atom/target, params)
+/mob/living/carbon/human/fixture_entry_probe/input_double_click(atom/target, params as text)
 	entry_note("double", target, params)
 
-/mob/living/carbon/human/fixture_entry_probe/input_wheel(atom/target, delta_x, delta_y, params)
+/mob/living/carbon/human/fixture_entry_probe/input_wheel(atom/target, delta_x as num, delta_y as num, params as text)
 	entry_note("wheel", target, "[delta_x],[delta_y]")
 
-/mob/living/carbon/human/fixture_entry_probe/input_hover(atom/target, params)
+/mob/living/carbon/human/fixture_entry_probe/input_hover(atom/target, params as text)
 	entry_note("hover", target, params)
 
-/mob/living/carbon/human/fixture_entry_probe/input_pressed(atom/target, params)
+/mob/living/carbon/human/fixture_entry_probe/input_pressed(atom/target, params as text)
 	entry_note("pressed", target, params)
 
-/mob/living/carbon/human/fixture_entry_probe/input_client_mouse(kind, atom/target, atom/over, params)
+/mob/living/carbon/human/fixture_entry_probe/input_client_mouse(kind as text, atom/target, atom/over, params as text)
 	entry_note(kind, target, over)
 
 /// Dragged onto something, it records what it was dropped on and by whom.
@@ -33,12 +33,12 @@
 CAPABILITIES(/obj/structure/fixture_entry_target)
 	drag_onto(PROC_REF(entry_dropped))
 
-/obj/structure/fixture_entry_target/proc/entry_dropped(datum/act/input/A)
+/obj/structure/fixture_entry_target/proc/entry_dropped(datum/act/input/A) as num
 	dropped = A.over
 	dropped_by = A.actor
 	return TRUE
 
-/datum/unit_test/proc/entry_noted(mob/living/carbon/human/fixture_entry_probe/user, what)
+/datum/unit_test/proc/entry_noted(mob/living/carbon/human/fixture_entry_probe/user, what as text) as /list
 	for(var/list/row as anything in user.entry_seen)
 		if(row[1] == what)
 			return row

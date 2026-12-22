@@ -48,7 +48,7 @@
 	technomancer_mob.equip_to_slot_or_del(new /obj/item/clothing/head/technomancer/master(technomancer_mob), SLOT_ID_HEAD)
 	return 1
 
-/datum/antagonist/technomancer/proc/equip_apprentice(mob/living/carbon/human/technomancer_mob)
+/datum/antagonist/technomancer/proc/equip_apprentice(mob/living/carbon/human/technomancer_mob) as num
 
 	technomancer_mob.equip_to_slot_or_del(new /obj/item/clothing/under/technomancer/apprentice(technomancer_mob), SLOT_ID_UNIFORM)
 	create_id("Techno-apprentice", technomancer_mob)

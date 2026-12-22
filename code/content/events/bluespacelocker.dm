@@ -27,15 +27,15 @@ CAPABILITIES(/datum/event/bluespace_locker)
 		rel_set(src, nameof(exit_point), pick_locker(pickable_areas, TRUE, TRUE))
 
 	if(entry_point() && exit_point())
-		announceWhen = rand(10 SECONDS, 2 MINUTES)
-		endWhen = announceWhen + 1
+		set_announceWhen(rand(10 SECONDS, 2 MINUTES))
+		set_endWhen(announceWhen + 1)
 		return TRUE
 
 	log_game("Bluespace Locker Event: Giving up after too many failures to pick valid candidates.")
 	kill()
 	return
 
-/datum/event/bluespace_locker/proc/pick_locker(list/areas, crates = FALSE, sealed = FALSE)
+/datum/event/bluespace_locker/proc/pick_locker(list/areas /*: list(/area) */, crates = FALSE as num, sealed = FALSE as num) as /obj/structure/closet
 	var/area/picked_area = pick(areas)
 	var/list/obj/structure/closet/valid_lockers = list()
 

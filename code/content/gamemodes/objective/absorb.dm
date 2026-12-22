@@ -1,4 +1,4 @@
-/datum/objective/absorb/proc/gen_amount_goal(lowbound = 4, highbound = 6)
+/datum/objective/absorb/proc/gen_amount_goal(lowbound = 4 as num, highbound = 6 as num) as num
 	target_amount = rand (lowbound,highbound)
 	if (SSticker)
 		var/n_p = 1 //autowin

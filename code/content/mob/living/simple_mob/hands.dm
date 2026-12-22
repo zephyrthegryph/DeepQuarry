@@ -22,7 +22,7 @@
 	return (hand ? put_in_l_hand(W) : put_in_r_hand(W))
 
 /// The held sprite of the item in `slot` (SLOT_ID_HAND_L or SLOT_ID_HAND_R), or null. The draw reads the hand slots and watches what they hold.
-/mob/living/simple_mob/proc/hand_look(datum/look/look, slot)
+/mob/living/simple_mob/proc/hand_look(datum/look/look, slot as text) as /image
 	var/obj/item/held = get_equipped_item(slot)
 	if(!held)
 		return null
@@ -31,7 +31,7 @@
 	return held.held_look_image(slot == SLOT_ID_HAND_R)
 
 /// A held item sits in its hand's place on the HUD.
-/mob/living/simple_mob/inventory_slot_changed(slot_id, atom/movable/thing, inserted)
+/mob/living/simple_mob/inventory_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	..()
 	var/obj/item/held = thing
 	if(!inserted || !istype(held))
@@ -42,14 +42,14 @@
 		held.screen_loc = ui_lhand
 
 //Can insert extra huds into the hud holder here.
-/mob/living/simple_mob/proc/extra_huds(datum/hud/hud,icon/ui_style,list/hud_elements)
+/mob/living/simple_mob/proc/extra_huds(datum/hud/hud,icon/ui_style,list/hud_elements /*: list(/atom/movable/screen|/atom/movable/screen/lleill|/atom/movable/screen/shadekin|/atom/movable/screen/xenochimera/danger_level|/atom/movable/screen/zone_sel) */) as null
 	return
 
 //If they can or cannot use tools/machines/etc
 /mob/living/simple_mob/IsAdvancedToolUser()
 	return has_hands
 
-/mob/living/simple_mob/proc/IsHumanoidToolUser(atom/tool)
+/mob/living/simple_mob/proc/IsHumanoidToolUser(atom/tool) as num
 	if(!humanoid_hands)
 		var/display_name = null
 		if(tool)

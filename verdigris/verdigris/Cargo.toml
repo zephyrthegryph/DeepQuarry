@@ -13,6 +13,7 @@ crate-type = ["cdylib", "rlib"]
 # tests. See verdigris/README.md for the crate map.
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 eyre = { workspace = true }
 # The in-process host (the own runtime, x86_64, no BYOND): material_power's binds become NativeBind rows like vg-ffi's.
 # On the i686 DLL build these come from the x86 table below instead.
@@ -22,7 +23,7 @@ vg-ffi = { path = "../ffi", default-features = false, optional = true }
 auxcallback = { path = "../ffi/callback", default-features = false, optional = true }
 
 [features]
-inproc = ["dep:vg-ffi", "vg-ffi/inproc", "dep:vg-host", "vg-host/inproc", "dep:auxmacros", "auxmacros/inproc", "dep:auxcallback", "auxcallback/inproc"]
+inproc = ["dep:serde", "dep:vg-ffi", "vg-ffi/inproc", "dep:vg-host", "vg-host/inproc", "dep:auxmacros", "auxmacros/inproc", "dep:auxcallback", "auxcallback/inproc"]
 
 [target.'cfg(target_arch = "x86")'.dependencies]
 # Gas features: turf_processing (diffusion + decompression, turfs/processing.rs).

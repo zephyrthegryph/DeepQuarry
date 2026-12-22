@@ -11,13 +11,13 @@
 	is_pipe = TRUE //to avoid a runtime in examine()
 	var/icon_off as text|null
 	var/icon_empty as text|null
-	var/ecig_colors = list(null, COLOR_DARK_GRAY, COLOR_RED_GRAY, COLOR_BLUE_GRAY, COLOR_GREEN_GRAY, COLOR_PURPLE_GRAY)
+	var/ecig_colors = list(null, COLOR_DARK_GRAY, COLOR_RED_GRAY, COLOR_BLUE_GRAY, COLOR_GREEN_GRAY, COLOR_PURPLE_GRAY) //: list(null|text)
 
 /// Vapes (ecig_step) every 2 s while switched on (replaces the smokable's "lit").
 /obj/item/clothing/mask/smokable/ecig/var/active = 0 as num
 
 /// Switching it on or off changes its in-hand and worn state (a draw never writes it).
-/obj/item/clothing/mask/smokable/ecig/proc/set_active(value)
+/obj/item/clothing/mask/smokable/ecig/proc/set_active(value as num) as num
 	if(active == value)
 		return FALSE
 	active = value
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/util)
 	rolls(nameof(color), PROC_REF(roll_color))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/clothing/mask/smokable/ecig/util/proc/roll_color(datum/roller/R)
+/obj/item/clothing/mask/smokable/ecig/util/proc/roll_color(datum/roller/R) as text
 	return R.choose(ecig_colors)
 
 /obj/item/clothing/mask/smokable/ecig/deluxe
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/util)
 CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 	configure(atom_rules(description_fluff = "The eGavana is a product of Morpheus Cyberkinetics, and comes standard with additional jacks that allow cyborgs and positronics to experience a simulation of soothing artificial oil residues entering their lungs. It's a pretty good cig for meatbags, too."))
 
-/obj/item/clothing/mask/smokable/ecig/proc/ecig_step(datum/act/timer/A)
+/obj/item/clothing/mask/smokable/ecig/proc/ecig_step(datum/act/timer/A) as null
 	if(ishuman(loc))
 		var/mob/living/carbon/human/C = loc
 		if (src == C.get_equipped_item(SLOT_ID_MASK) && C.check_has_mouth()) // if it's in the human/monkey mouth, transfer reagents to the mob
@@ -108,11 +108,11 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 			ec_cartridge.reagents.trans_to_mob(C, REM, CHEM_INGEST, 0.4) // Most of it is not inhaled... balance reasons.
 
 /// A cartridge going in or out (or the first one made) changes its in-hand and worn state.
-/obj/item/clothing/mask/smokable/ecig/proc/cartridge_changed(datum/act/A)
+/obj/item/clothing/mask/smokable/ecig/proc/cartridge_changed(datum/act/A) as null
 	sync_item_state()
 
 /// What it shows: on, off with a cartridge, or empty (its own states, not the smokable's).
-/obj/item/clothing/mask/smokable/ecig/proc/ecig_state()
+/obj/item/clothing/mask/smokable/ecig/proc/ecig_state() as text
 	if(active)
 		return icon_on
 	if(ec_cartridge)
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 	return OP_OK
 
 /// Using it in the hand switches it on or off; the click ends here (hc_items b_ecig_toggles... needs it on after one use).
-/obj/item/clothing/mask/smokable/ecig/proc/toggled(datum/act/op/A)
+/obj/item/clothing/mask/smokable/ecig/proc/toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(active)
 		set_active(FALSE)
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/ecig/deluxe)
 	return OP_OK
 
 /// An empty hand on the held e-cig ejects the cartridge.
-/obj/item/clothing/mask/smokable/ecig/proc/cartridge_ejected(datum/act/op/A)
+/obj/item/clothing/mask/smokable/ecig/proc/cartridge_ejected(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() != src)//if being hold
 		return OP_DECLINE

@@ -4,14 +4,14 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A human with `reagent_id` in the blood.
-/datum/unit_test/proc/_cure_dose(mob/living/carbon/human/H, reagent_id, amount = 10)
+/datum/unit_test/proc/_cure_dose(mob/living/carbon/human/H, reagent_id as text, amount = 10 as num) as /datum/reagent
 	H.bloodstr.add_reagent(reagent_id, amount)
 	var/datum/reagent/R = H.bloodstr.get_reagent(reagent_id)
 	TEST_ASSERT_NOTNULL(R, "setup: [reagent_id] is in the blood")
 	return R
 
 /// Makes `H` a human whose head is open far enough to operate on, and returns the head.
-/datum/unit_test/proc/_cure_head(mob/living/carbon/human/H)
+/datum/unit_test/proc/_cure_head(mob/living/carbon/human/H) as /obj/item/organ/external
 	var/obj/item/organ/external/head = H.get_organ(BP_HEAD)
 	TEST_ASSERT_NOTNULL(head, "setup: a head")
 	return head

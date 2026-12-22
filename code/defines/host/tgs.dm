@@ -164,7 +164,7 @@
  * * minimum_required_security_level: The minimum required security level to run the game in which the DMAPI is integrated. Can be one of [TGS_SECURITY_ULTRASAFE], [TGS_SECURITY_SAFE], or [TGS_SECURITY_TRUSTED].
  * * http_handler - Optional user defined [/datum/tgs_http_handler].
  */
-/world/proc/TgsNew(datum/tgs_event_handler/event_handler, minimum_required_security_level = TGS_SECURITY_ULTRASAFE, datum/tgs_http_handler/http_handler)
+/world/proc/TgsNew(datum/tgs_event_handler/event_handler, minimum_required_security_level = TGS_SECURITY_ULTRASAFE as num, datum/tgs_http_handler/http_handler) as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -175,7 +175,7 @@
  * Afterwards, consider explicitly setting it to what you want to avoid this BYOND bug: http://www.byond.com/forum/post/2575184
  * This function should not be called before ..() in [/world/proc/New].
  */
-/world/proc/TgsInitializationComplete()
+/world/proc/TgsInitializationComplete() as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -183,7 +183,7 @@
 #define TGS_TOPIC var/tgs_topic_return = TgsTopic(args[1]); if(tgs_topic_return) return tgs_topic_return
 
 /// Consumers MUST call this as late as possible in [world/proc/Reboot] (BEFORE ..()).
-/world/proc/TgsReboot()
+/world/proc/TgsReboot() as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -193,11 +193,11 @@
 /// Represents git revision information.
 /datum/tgs_revision_information
 	/// Full SHA of the commit.
-	var/commit
+	var/commit //: text|null
 	/// ISO 8601 timestamp of when the commit was created.
-	var/timestamp
+	var/timestamp //: num|null
 	/// Full sha of last known remote commit. This may be null if the TGS repository is not currently tracking a remote branch.
-	var/origin_commit
+	var/origin_commit //: text|null
 
 /// Represents a version.
 /datum/tgs_version
@@ -214,14 +214,14 @@
 	var/deprecated_patch as num|null
 
 	/// Unparsed string value.
-	var/raw_parameter
+	var/raw_parameter //: text|null
 	/// String value minus prefix.
 	var/deprefixed_parameter as text|null
 
 /**
  * Returns [TRUE]/[FALSE] based on if the [/datum/tgs_version] contains wildcards.
  */
-/datum/tgs_version/proc/Wildcard()
+/datum/tgs_version/proc/Wildcard() as num
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -230,52 +230,52 @@
  *
  * other_version - The [/datum/tgs_version] to compare against.
  */
-/datum/tgs_version/proc/Equals(datum/tgs_version/other_version)
+/datum/tgs_version/proc/Equals(datum/tgs_version/other_version) as num
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Represents a merge of a GitHub pull request.
 /datum/tgs_revision_information/test_merge
 	/// The test merge number.
-	var/number
+	var/number //: num|null
 	/// The test merge source's title when it was merged.
-	var/title
+	var/title //: text|null
 	/// The test merge source's body when it was merged.
-	var/body
+	var/body //: text|null
 	/// The Username of the test merge source's author.
-	var/author
+	var/author //: text|null
 	/// An http URL to the test merge source.
-	var/url
+	var/url //: text|null
 	/// The SHA of the test merge when that was merged.
-	var/head_commit
+	var/head_commit //: text|null
 	/// Optional comment left by the TGS user who initiated the merge.
-	var/comment
+	var/comment //: text|null
 
 /// Represents a connected chat channel.
 /datum/tgs_chat_channel
 	/// TGS internal channel ID.
-	var/id
+	var/id //: num|text|null
 	/// User friendly name of the channel.
-	var/friendly_name
+	var/friendly_name //: text|null
 	/// Name of the chat connection. This is the IRC server address or the Discord guild.
-	var/connection_name
+	var/connection_name //: text|null
 	/// [TRUE]/[FALSE] based on if the server operator has marked this channel for game admins only.
-	var/is_admin_channel
+	var/is_admin_channel //: num|null
 	/// [TRUE]/[FALSE] if the channel is a private message channel for a [/datum/tgs_chat_user].
-	var/is_private_channel
+	var/is_private_channel //: num|null
 	/// Tag string associated with the channel in TGS.
-	var/custom_tag
+	var/custom_tag //: text|null
 	/// [TRUE]/[FALSE] if the channel supports embeds.
-	var/embeds_supported
+	var/embeds_supported //: num|null
 
 // Represents a chat user
 /datum/tgs_chat_user
 	/// TGS internal user ID.
-	var/id
+	var/id //: num|text|null
 	/// The user's display name.
-	var/friendly_name
+	var/friendly_name //: text|null
 	/// The string to use to ping this user in a message.
-	var/mention
+	var/mention //: text|null
 	/// The [/datum/tgs_chat_channel] the user was from.
 	var/datum/tgs_chat_channel/channel
 
@@ -289,7 +289,7 @@
  *
  * event_code - One of the TGS_EVENT_ defines. Extra parameters will be documented in each.
  */
-/datum/tgs_event_handler/proc/HandleEvent(event_code, ...)
+/datum/tgs_event_handler/proc/HandleEvent(event_code as num, ... /*: num|text|/datum/tgs_version */) as null
 	set waitfor = FALSE
 	return
 
@@ -304,15 +304,15 @@
  *
  * url - The full URL to execute the GET request for including query parameters.
  */
-/datum/tgs_http_handler/proc/PerformGet(url)
+/datum/tgs_http_handler/proc/PerformGet(url as text) as /datum/tgs_http_result
 	CRASH("[type]/PerformGet not implemented!")
 
 /// Result of a [/datum/tgs_http_handler] call. MUST NOT be overridden.
 /datum/tgs_http_result
 	/// HTTP response as text
-	var/response_text
+	var/response_text //: text|null
 	/// Boolean request success flag. Set for any 2XX response code.
-	var/success
+	var/success //: num|null
 
 /**
  * Create a [/datum/tgs_http_result].
@@ -320,7 +320,7 @@
  * * response_text - HTTP response as text. Must be provided in New().
  * * success - Boolean request success flag. Set for any 2XX response code. Must be provided in New().
  */
-/datum/tgs_http_result/New(response_text, success)
+/datum/tgs_http_result/New(response_text as text, success as num)
 	if(response_text && !istext(response_text))
 		CRASH("response_text was not text!")
 
@@ -336,7 +336,7 @@
 	/// If this command should be available to game administrators only.
 	var/admin_only = FALSE as num
 	/// A subtype of [/datum/tgs_chat_command] that is ignored when enumerating available commands. Use this to create shared base /datums for commands.
-	var/ignore_type
+	var/ignore_type //: path|null
 
 /**
  * Process command activation. Should return a [/datum/tgs_message_content] to respond to the issuer with.
@@ -345,13 +345,13 @@
  * * sender - The [/datum/tgs_chat_user] who issued the command.
  * * params - The trimmed string following the command `/datum/tgs_chat_command/var/name].
  */
-/datum/tgs_chat_command/proc/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/proc/Run(datum/tgs_chat_user/sender, params) /*returns: text|/datum/tgs_message_content*/
 	CRASH("[type] has no implementation for Run()")
 
 /// User definable chat message. MUST NOT be overridden.
 /datum/tgs_message_content
 	/// The string content of the message. Must be provided in New().
-	var/text
+	var/text as text|null
 
 	/// The [/datum/tgs_chat_embed] to embed in the message. Not supported on all chat providers.
 	var/datum/tgs_chat_embed/structure/embed
@@ -361,7 +361,7 @@
  *
  * * text - The string content of the message.
  */
-/datum/tgs_message_content/New(text)
+/datum/tgs_message_content/New(text as text)
 	..()
 	if(!istext(text))
 		TGS_ERROR_LOG("[/datum/tgs_message_content] created with no text!")
@@ -373,10 +373,10 @@
 /datum/tgs_chat_embed/structure
 	var/title as text|null
 	var/description as text|null
-	var/url
+	var/url //: text|null
 
 	/// Timestamp must be encoded as: time2text(world.timeofday, "YYYY-MM-DD hh:mm:ss"). Use the active timezone.
-	var/timestamp
+	var/timestamp //: num|null
 
 	/// Colour must be #AARRGGBB or #RRGGBB hex string.
 	var/colour as text|null
@@ -400,12 +400,12 @@
 /datum/tgs_chat_embed/media
 	/// Must be set in New().
 	var/url as text|null
-	var/width
-	var/height
-	var/proxy_url
+	var/width //: num|null
+	var/height //: num|null
+	var/proxy_url //: text|null
 
 /// Create a [/datum/tgs_chat_embed].
-/datum/tgs_chat_embed/media/New(url)
+/datum/tgs_chat_embed/media/New(url as text)
 	..()
 	if(!istext(url))
 		CRASH("[/datum/tgs_chat_embed/media] created with no url!")
@@ -416,11 +416,11 @@
 /datum/tgs_chat_embed/footer
 	/// Must be set in New().
 	var/text as text|null
-	var/icon_url
-	var/proxy_icon_url
+	var/icon_url //: text|null
+	var/proxy_icon_url //: text|null
 
 /// Create a [/datum/tgs_chat_embed/footer].
-/datum/tgs_chat_embed/footer/New(text)
+/datum/tgs_chat_embed/footer/New(text as text)
 	..()
 	if(!istext(text))
 		CRASH("[/datum/tgs_chat_embed/footer] created with no text!")
@@ -430,15 +430,15 @@
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-provider-structure for details.
 /datum/tgs_chat_embed/provider
 	var/name as text|null
-	var/url
+	var/url //: text|null
 
 /// See https://discord.com/developers/docs/resources/message#embed-object-embed-author-structure for details. Must have name set in New().
 /datum/tgs_chat_embed/provider/author
-	var/icon_url
-	var/proxy_icon_url
+	var/icon_url //: text|null
+	var/proxy_icon_url //: text|null
 
 /// Create a [/datum/tgs_chat_embed/footer].
-/datum/tgs_chat_embed/provider/author/New(name)
+/datum/tgs_chat_embed/provider/author/New(name as text)
 	..()
 	if(!istext(name))
 		CRASH("[/datum/tgs_chat_embed/provider/author] created with no name!")
@@ -451,10 +451,10 @@
 	var/name as text|null
 	/// Must be set in New().
 	var/value as text|null
-	var/is_inline
+	var/is_inline //: num|null
 
 /// Create a [/datum/tgs_chat_embed/field].
-/datum/tgs_chat_embed/field/New(name, value)
+/datum/tgs_chat_embed/field/New(name as text, value /*: text */)
 	..()
 	if(!istext(name))
 		CRASH("[/datum/tgs_chat_embed/field] created with no name!")
@@ -468,19 +468,19 @@
 // API FUNCTIONS
 
 /// Returns the maximum supported [/datum/tgs_version] of the DMAPI.
-/world/proc/TgsMaximumApiVersion()
+/world/proc/TgsMaximumApiVersion() as /datum/tgs_version
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the minimum supported [/datum/tgs_version] of the DMAPI.
-/world/proc/TgsMinimumApiVersion()
+/world/proc/TgsMinimumApiVersion() as /datum/tgs_version
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /**
  * Returns [TRUE] if DreamDaemon was launched under TGS, the API matches, and was properly initialized. [FALSE] will be returned otherwise.
  */
-/world/proc/TgsAvailable()
+/world/proc/TgsAvailable() as num
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -492,7 +492,7 @@
  * Unlike del(world) clients will try to reconnect.
  * If TGS has not requested a [TGS_REBOOT_MODE_SHUTDOWN] DreamDaemon will be launched again.
  */
-/world/proc/TgsEndProcess()
+/world/proc/TgsEndProcess() as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -503,7 +503,7 @@
  * message - The [/datum/tgs_message_content] to send.
  * admin_only: If [TRUE], message will be sent to admin connected chats. Vice-versa applies.
  */
-/world/proc/TgsTargetedChatBroadcast(datum/tgs_message_content/message, admin_only = FALSE)
+/world/proc/TgsTargetedChatBroadcast(datum/tgs_message_content/message, admin_only = FALSE as num) as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -514,7 +514,7 @@
  * message - The [/datum/tgs_message_content] to send.
  * user: The [/datum/tgs_chat_user] to PM.
  */
-/world/proc/TgsChatPrivateMessage(datum/tgs_message_content/message, datum/tgs_chat_user/user)
+/world/proc/TgsChatPrivateMessage(datum/tgs_message_content/message, datum/tgs_chat_user/user) as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -525,52 +525,52 @@
  * message - The [/datum/tgs_message_content] to send.
  * channels - Optional list of [/datum/tgs_chat_channel]s to restrict the message to.
  */
-/world/proc/TgsChatBroadcast(datum/tgs_message_content/message, list/channels = null)
+/world/proc/TgsChatBroadcast(datum/tgs_message_content/message, list/channels = null) as null
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the current [/datum/tgs_version] of TGS if it is running the server, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsVersion()
+/world/proc/TgsVersion() as /datum/tgs_version
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the running engine type
-/world/proc/TgsEngine()
+/world/proc/TgsEngine() as num
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the current [/datum/tgs_version] of the DMAPI being used if it was activated, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsApiVersion()
+/world/proc/TgsApiVersion() /*returns: text|/datum/tgs_version*/
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the name of the TGS instance running the game if TGS is present, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsInstanceName()
+/world/proc/TgsInstanceName() as text
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Return the current [/datum/tgs_revision_information] of the running server if TGS is present, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsRevision()
+/world/proc/TgsRevision() /*returns: text|/datum/tgs_revision_information*/
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the current BYOND security level as a TGS_SECURITY_ define if TGS is present, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsSecurityLevel()
+/world/proc/TgsSecurityLevel() as num|text
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns the current BYOND visibility level as a TGS_VISIBILITY_ define if TGS is present, null otherwise. Requires TGS to be using interop API version 5 or higher otherwise the string "___unimplemented" wil be returned. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsVisibility()
+/world/proc/TgsVisibility() as num|text
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns a list of active [/datum/tgs_revision_information/test_merge]s if TGS is present, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsTestMerges()
+/world/proc/TgsTestMerges() as /list /*returns: list(/datum/tgs_revision_information/test_merge)*/
 	CAN_BE_REDEFINED(TRUE)
 	return
 
 /// Returns a list of connected [/datum/tgs_chat_channel]s if TGS is present, null otherwise. This function may sleep if the call to [/world/proc/TgsNew] is sleeping!
-/world/proc/TgsChatChannelInfo()
+/world/proc/TgsChatChannelInfo() /*returns: text|list(list(text = json))*/
 	CAN_BE_REDEFINED(TRUE)
 	return
 
@@ -581,13 +581,13 @@
  * parameters - Optional list of string parameters to pass as arguments to the event script. The first parameter passed to a script will always be the running game's directory followed by these parameters.
  * wait_for_completion - If set, this function will not return until the event has run to completion.
  */
-/world/proc/TgsTriggerEvent(event_name, list/parameters, wait_for_completion = FALSE)
+/world/proc/TgsTriggerEvent(event_name /*: text */, list/parameters /*: list(json|/datum/tgs_version) */, wait_for_completion = FALSE as num) as num
 	CAN_BE_REDEFINED(TRUE)
 	return
 	
 
 /// Trigger a TGS deployment for the current instance. The current state of the repository will not be changed.
-/world/proc/TgsTriggerDeployment()
+/world/proc/TgsTriggerDeployment() as num|text
 	CAN_BE_REDEFINED(TRUE)
 	return
 

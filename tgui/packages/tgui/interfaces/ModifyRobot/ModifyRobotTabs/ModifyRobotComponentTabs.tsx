@@ -50,7 +50,6 @@ export const CellCommp = (props: {
         </Stack>
       </Slider>
       <Dropdown
-        searchInput
         width="100%"
         selected={selectedCell}
         options={cell_options}

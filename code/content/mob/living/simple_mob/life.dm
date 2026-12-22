@@ -8,17 +8,17 @@
 //	supernatural, special, guts, healing, then the type_post variants.
 
 /// Health display. Death is decided by the body (evaluate_status -> death()).
-/mob/living/simple_mob/proc/life_simple_vitals(datum/seq_frame/life/F)
+/mob/living/simple_mob/proc/life_simple_vitals(datum/seq_frame/life/F) as null
 	src.update_health_display()
 
 /// Event-driven: health and stat changes wake it.
 
 /// Passive healing while fed.
-/mob/living/simple_mob/proc/life_simple_healing(datum/seq_frame/life/F)
+/mob/living/simple_mob/proc/life_simple_healing(datum/seq_frame/life/F) as null
 	src.do_healing()
 
 /// Heals only while hurt and fed.
-/mob/living/simple_mob/proc/life_simple_healing_due()
+/mob/living/simple_mob/proc/life_simple_healing_due() as num
 	return nutrition_of(src) >= 150 && src.is_injured()
 
 /mob/living/simple_mob/life_type_post_due()
@@ -26,7 +26,7 @@
 
 /// Refreshes the health HUD, nutrition alert and injury slowdown. Death itself
 /// is handled by the body plan (total load >= endurance -> death()).
-/mob/living/simple_mob/proc/update_health_display()
+/mob/living/simple_mob/proc/update_health_display() as null
 	get_injury_level()
 	//Update our hud if we have one
 	if(hud_used?.healths)
@@ -45,7 +45,7 @@
 //Gives all simplemobs passive healing as long as they can find food.
 //Slow enough that it should affect combat basically not at all
 
-/mob/living/simple_mob/proc/do_healing()
+/mob/living/simple_mob/proc/do_healing() as null
 	if(nutrition_of(src) < 150)
 		return
 	if(!is_injured())
@@ -64,7 +64,7 @@
 
 /// Natural regeneration: physical injury first, then burns. Mechanical mobs
 /// (synthetic biology) self-repair plating then wiring instead.
-/mob/living/simple_mob/proc/natural_mend(amount)
+/mob/living/simple_mob/proc/natural_mend(amount as num) as null
 	if(biology & BIOLOGY_ORGANIC)
 		if(!mend(TREAT_TISSUE_REPAIR, amount))
 			mend(TREAT_BURN_CARE, amount)
@@ -74,7 +74,7 @@
 // ADD END
 
 /// Per-type behaviour (the old handle_special() overrides). Variants mirror the mob path.
-/mob/living/simple_mob/proc/life_special(datum/seq_frame/life/F)
+/mob/living/simple_mob/proc/life_special(datum/seq_frame/life/F) as null
 	return
 
 /// Idle while the air is survivable and the body has nothing for it to treat. Its air watch wakes it
@@ -94,7 +94,7 @@
 
 /// TRUE when exchange() would change nothing: temperature within the mob's range and every
 /// gas inside its bounds. Read-only; shared by the sleep rule and the hibernation audit.
-/mob/living/simple_mob/proc/environment_is_safe(datum/gas_mixture/environment)
+/mob/living/simple_mob/proc/environment_is_safe(datum/gas_mixture/environment) as num
 	if(abs(environment.return_temperature() - body_temperature()) > temperature_range)
 		return FALSE
 	var/o2 = LINDA_GAS_AMT(environment, GAS_O2)
@@ -188,18 +188,18 @@
 
 
 /// Holy purge wears off.
-/mob/living/simple_mob/proc/life_supernatural(datum/seq_frame/life/F)
+/mob/living/simple_mob/proc/life_supernatural(datum/seq_frame/life/F) as null
 	if(src.purge)
 		src.set_purge(src.purge - (1))
 
-/mob/living/simple_mob/proc/life_supernatural_due()
+/mob/living/simple_mob/proc/life_supernatural_due() as num
 	return src.purge
 
 /mob/living/simple_mob/
 
 /mob/living/simple_mob
 
-/mob/living/simple_mob/on_death(gibbed)
+/mob/living/simple_mob/on_death(gibbed as num)
 	. = ..()
 	release_vore_contents()
 	set_density(FALSE) //We don't block even if we did before
@@ -213,7 +213,7 @@
 	registry_leave(REGISTRY_GHOST_PODS, src)
 
 /// Undo what on_death() cleared: a revived creature blocks again.
-/mob/living/simple_mob/on_revived(reason, datum/source)
+/mob/living/simple_mob/on_revived(reason as text, datum/source)
 	. = ..()
 	set_density(initial(density))
 

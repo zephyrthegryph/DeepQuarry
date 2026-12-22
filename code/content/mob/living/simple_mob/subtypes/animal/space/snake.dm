@@ -152,9 +152,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/snake)
 			src.turns_since_scan = 0
 			if((src.movement_target) && !(isturf(src.movement_target.loc) || ishuman(src.movement_target.loc) ))
 				rel_clear(src, nameof(src.movement_target))
-			if(!src.movement_target || !(src.movement_target.loc in oview(src, 7)) )
+			if(!src.movement_target || !(src.movement_target.loc in exterior_oview(src, 7)) )
 				rel_clear(src, nameof(src.movement_target))
-				for(var/obj/item/reagent_containers/food/snacks/snakesnack/S in oview(src,7))
+				for(var/obj/item/reagent_containers/food/snacks/snakesnack/S in exterior_oview(src,7))
 					if(isturf(S.loc) || ishuman(S.loc))
 						rel_set(src, nameof(src.movement_target), S)
 						after(src, 0, TYPE_PROC_REF(/mob, visible_emote), with = list("turns towards \the [src.movement_target] and slithers towards it."))
@@ -176,7 +176,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/snake/python/noodle)
 	op("noodle_item", item(/obj/item), then(PROC_REF(noodle_interaction_item)))
 
 /// Old attackby: snake snacks.
-/mob/living/simple_mob/animal/passive/snake/python/noodle/proc/noodle_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/snake/python/noodle/proc/noodle_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -193,14 +193,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/snake/python/noodle)
 /obj/item/reagent_containers/food/snacks/snakesnack
 	name = "sugar mouse"
 	desc = "A little mouse treat made of coloured sugar. Noodle loves these!"
-	var/snack_colour
+	var/snack_colour //: text|null
 	icon = 'icons/mob/snake_vr.dmi'
 	icon_state = "snack_yellow"
 	nutriment_amt = 1
 	nutriment_desc = list(REAGENT_ID_SUGAR = 1)
 
 /// Its sugar colour names it (rolls()).
-/obj/item/reagent_containers/food/snacks/snakesnack/proc/colour_desc(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/snakesnack/proc/colour_desc(datum/roller/R) as text
 	return "A little mouse treat made of coloured sugar. Noodle loves these! This one is [snack_colour]."
 
 /obj/item/storage/box/snakesnackbox

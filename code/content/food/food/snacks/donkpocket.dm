@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket)
 	configure(item_handling(center_x = 16, center_y = 10))
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 2)))
 
-/obj/item/reagent_containers/food/snacks/donkpocket/proc/heat()
+/obj/item/reagent_containers/food/snacks/donkpocket/proc/heat() as null
 	warm = 1
 	for(var/reagent in TYPE_TABLE_GET(src, donkpocket_heated_reagents))
 		reagents.add_reagent(reagent, TYPE_TABLE_GET(src, donkpocket_heated_reagents)[reagent])
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket)
 	name = "warm [name]"
 	cooltime()
 
-/obj/item/reagent_containers/food/snacks/donkpocket/proc/cooltime()
+/obj/item/reagent_containers/food/snacks/donkpocket/proc/cooltime() as null
 	if (src.warm)
 		after(src, 420 SECONDS, PROC_REF(cool_down))
 	return
@@ -91,7 +91,7 @@ TYPE_TABLE(/obj/item/reagent_containers/food/snacks/donkpocket/ascended, donkpoc
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket/ascended)
 	configure(reagents(add = list(REAGENT_ID_URANIUM = 3, REAGENT_ID_THERMITEV = 3)))
 
-/obj/item/reagent_containers/food/snacks/donkpocket/proc/cool_down()
+/obj/item/reagent_containers/food/snacks/donkpocket/proc/cool_down() as null
 	if(!src?.reagents)
 		return
 	src.warm = 0

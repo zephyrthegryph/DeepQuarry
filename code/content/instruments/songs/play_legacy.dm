@@ -1,24 +1,24 @@
 /**
  * Compiles our lines into "chords" with filenames for legacy playback. This makes there have to be a bit of lag at the beginning of the song, but repeats will not have to parse it again, and overall playback won't be impacted by as much lag.
  */
-/datum/song/proc/compile_legacy()
+/datum/song/proc/compile_legacy() as null
 	if(!length(src.lines))
 		return
-	var/list/lines = src.lines //cache for hyepr speed!
+	var/list/lines /*: list(text) */ = src.lines //cache for hyepr speed!
 	compiled_chords = list()
-	var/list/octaves = list(3, 3, 3, 3, 3, 3, 3)
-	var/list/accents = list("n", "n", "n", "n", "n", "n", "n")
+	var/list/octaves /*: list(num) */ = list(3, 3, 3, 3, 3, 3, 3)
+	var/list/accents /*: list(text) */ = list("n", "n", "n", "n", "n", "n", "n")
 	for(var/line in lines)
-		var/list/chords = splittext(LOWER_TEXT(line), ",")
+		var/list/chords /*: list(text) */ = splittext(LOWER_TEXT(line), ",")
 		for(var/chord in chords)
-			var/list/compiled_chord = list()
+			var/list/compiled_chord /*: list(list(num|text)|num) */ = list()
 			var/tempodiv = 1
-			var/list/notes_tempodiv = splittext(chord, "/")
+			var/list/notes_tempodiv /*: list(text) */ = splittext(chord, "/")
 			var/len = length(notes_tempodiv)
 			if(len >= 2)
 				tempodiv = text2num(notes_tempodiv[2])
 			if(len) //some dunkass is going to do ,,,, to make 3 rests instead of ,/1 because there's no standardization so let's be prepared for that.
-				var/list/notes = splittext(notes_tempodiv[1], "-")
+				var/list/notes /*: list(text) */ = splittext(notes_tempodiv[1], "-")
 				for(var/note in notes)
 					if(length(note) == 0)
 						continue
@@ -46,7 +46,7 @@
  * * acc is either "b", "n", or "#"
  * * oct is 1-8 (or 9 for C)
  */
-/datum/song/proc/playkey_legacy(note, acc as text, oct, atom/player)
+/datum/song/proc/playkey_legacy(note, acc as text, oct as num, atom/player) as null
 	// handle accidental -> B<>C of E<>F
 	if(acc == "b" && (note == 3 || note == 6)) // C or F
 		if(note == 3)

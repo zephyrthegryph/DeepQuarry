@@ -7,7 +7,7 @@
 	dview(0, test_floor())
 	status_policies()
 
-/datum/unit_test/decl_cleanup_destroy/proc/scope_fixture()
+/datum/unit_test/decl_cleanup_destroy/proc/scope_fixture() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 /mob/living/carbon/human/fixture_decl_cleanup_subject
 	var/perspective_resets = 0
@@ -26,20 +26,20 @@ CAPABILITIES(/obj/fixture_decl_cleanup_micro_holder)
 
 /obj/structure/micro_tunnel/fixture_decl_cleanup_capture
 	var/list/captured_messages
-/obj/structure/micro_tunnel/fixture_decl_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
+/obj/structure/micro_tunnel/fixture_decl_cleanup_capture/visible_message(message as text, blind_message as text, list/exclude_mobs /*: list(/mob) */, range = world.view as num, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type as text)
 	LAZYADD(captured_messages, message)
 	return ..()
 
 /obj/structure/gargoyle/fixture_decl_cleanup_capture
 	color = "#123456"
 	var/list/captured_messages
-/obj/structure/gargoyle/fixture_decl_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
+/obj/structure/gargoyle/fixture_decl_cleanup_capture/visible_message(message as text, blind_message as text, list/exclude_mobs /*: list(/mob) */, range = world.view as num, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type as text)
 	LAZYADD(captured_messages, message)
 	return ..()
 
 /obj/item/telecube/fixture_decl_cleanup_capture
 	var/list/captured_messages
-/obj/item/telecube/fixture_decl_cleanup_capture/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>", chat_type)
+/obj/item/telecube/fixture_decl_cleanup_capture/visible_message(message as text, blind_message as text, list/exclude_mobs /*: list(/mob) */, range = world.view as num, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type as text)
 	LAZYADD(captured_messages, message)
 	return ..()
 
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/fixture_decl_cleanup_micro_holder)
 	TEST_ASSERT(shards > phoron_shards, "real crystal destruction also produces ordinary shards")
 
 
-/obj/fixture_decl_cleanup_micro_holder/veto/lifecycle_keep(force)
+/obj/fixture_decl_cleanup_micro_holder/veto/lifecycle_keep(force as num)
 	return !force
 
 /datum/unit_test/decl_cleanup_destroy/force_and_veto

@@ -11,7 +11,7 @@
 
 /datum/gear/uniform/quartermaster_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/cargo/skirt,
 		"jeans"=/obj/item/clothing/under/rank/cargo/jeans,
 		"jeans, feminine cut"=/obj/item/clothing/under/rank/cargo/jeans/female,

@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Every item type held in `container` (and in anything it holds), as a list of types.
-/datum/unit_test/proc/access_held_types(atom/container)
+/datum/unit_test/proc/access_held_types(atom/container) as /list
 	. = list()
 	for(var/obj/item/I in container.contents)
 		. += I.type
@@ -95,9 +95,9 @@
 	var/datum/diagnosis/glance = H.diagnose(/datum/diagnostic_profile/glance)
 	var/visible = FALSE
 	for(var/line in glance.examine_lines())
-		if(findtext(line, "feverish"))
+		if(findtext(line, "pallor and sweating"))
 			visible = TRUE
-	TEST_ASSERT(visible, "sepsis should show on examine: pale or flushed and feverish")
+	TEST_ASSERT(visible, "sepsis should show its visible signs of pallor and sweating")
 	qdel(glance)
 
 /// Every TREAT_* mechanism has a guidance line, and so does every tag a catalogued condition lists.

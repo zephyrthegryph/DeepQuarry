@@ -17,9 +17,9 @@
 
 	// These values are passed on to all component pieces.
 
-	var/default_mob_icon = 'icons/mob/rig_back.dmi'
+	var/default_mob_icon = 'icons/mob/rig_back.dmi' //: /file
 
-	var/suit_state //The string used for the suit's icon_state.
+	var/suit_state /* The string used for the suit's icon_state. */ //: text|null
 
 	var/interface_path = "RIGSuit" as text
 	var/ai_interface_path = "RIGSuit" as text
@@ -30,12 +30,12 @@
 
 	// Keeps track of what this rig should spawn with.
 	var/suit_type = "hardsuit" as text
-	var/list/initial_modules
+	var/list/initial_modules //: list(path)
 	var/chest_type = /obj/item/clothing/suit/space/rig //: path
 	var/helm_type =  /obj/item/clothing/head/helmet/space/rig //: path|null
 	var/boot_type =  /obj/item/clothing/shoes/magboots/rig //: path|null
 	var/glove_type = /obj/item/clothing/gloves/gauntlets/rig //: path|null
-	var/cell_type =  /obj/item/cell/high //: path|null
+	var/cell_type =  /obj/item/cell/high //: path /obj/item/cell|null
 	var/air_type =   /obj/item/tank/oxygen //: path
 
 	//Component/device holders.
@@ -48,7 +48,7 @@
 	var/obj/item/rig_module/selected_module = null            // Primary system (used with middle-click)
 	var/obj/item/rig_module/vision/visor                      // Kinda shitty to have a var for a module, but saves time.
 	var/obj/item/rig_module/voice/speech                      // As above.
-	var/list/installed_modules                       // Power consumption/use bookkeeping.
+	var/list/installed_modules /* Power consumption/use bookkeeping. */ //: list(/obj/item/rig_module)
 
 	// Cooling system vars.
 	var/cooling_on = 0 as num					//is it turned on?
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/rig)
 MSG_DEF_SELF(rig/panel_shut, "The access panel is shut.")
 MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
-/obj/item/rig/proc/configure_rig_systems()
+/obj/item/rig/proc/configure_rig_systems() as null
 
 	suit_state = icon_state
 	set_item_state(icon_state)
@@ -180,12 +180,12 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 
 // the suit pieces are torn down by its (owned) component registry.
-/obj/item/rig/on_destroy(force)
+/obj/item/rig/on_destroy(force as num)
 	component_registry?.destroy_pieces(src)
 	..()
 
 /// An unremovable suit cannot be dragged off; any other drag is the item's own.
-/obj/item/rig/proc/rig_dragged(datum/act/input/A)
+/obj/item/rig/proc/rig_dragged(datum/act/input/A) as num|text
 	if(unremovable)
 		return TRUE
 	return INPUT_FALLTHROUGH
@@ -210,7 +210,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 /// TRUE while it is on a mob; set by Moved().
 /obj/item/rig/var/carried_by_mob = FALSE as num
 
-/obj/item/rig/Moved(old_loc, direction, forced)
+/obj/item/rig/Moved(old_loc /*: /atom */, direction as num, forced as num)
 	set_carried_by_mob(ismob(loc) ? TRUE : FALSE)
 	if(!ismob(loc))
 		rel_clear(src, nameof(minihud)) // Just in case we get removed some other way
@@ -240,7 +240,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 				M.unEquip(piece)
 			piece.forceMove(src)
 
-/obj/item/rig/get_worn_icon_file(body_type,slot_name,default_icon,inhands)
+/obj/item/rig/get_worn_icon_file(body_type as text,slot_name as text,default_icon /*: /file|/icon */,inhands as num)
 	if(!inhands && (slot_name == slot_back_str || slot_name == slot_belt_str))
 		if(body_type == SPECIES_TESHARI || body_type == SPECIES_WEREBEAST) //Until teshari get proper sprites for rigs, they can default to not having the sprite.
 			return null //All other species are 'humanoid enough' to wear the default rig sprite.
@@ -251,7 +251,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	return ..()
 
-/obj/item/rig/proc/suit_is_deployed()
+/obj/item/rig/proc/suit_is_deployed() as num
 	if(!istype(wearer(), /mob/living/carbon/human) || src.loc != wearer() || (wearer().get_equipped_item(SLOT_ID_BACK) != src && wearer().get_equipped_item(SLOT_ID_BELT) != src))
 		return 0
 	if(helm_type && !(helmet && wearer().get_equipped_item(SLOT_ID_HEAD) == helmet))
@@ -267,7 +267,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 // Updates pressure protection
 // Seal = 1 sets protection
 // Seal = 0 unsets protection
-/obj/item/rig/proc/update_airtight(obj/item/piece, seal = 0)
+/obj/item/rig/proc/update_airtight(obj/item/piece, seal = 0 as num) as null
 	if(seal == 1)
 		piece.set_min_pressure_protection(rigsuit_min_pressure)
 		piece.set_max_pressure_protection(rigsuit_max_pressure)
@@ -278,7 +278,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		piece.set_item_flags(worn_of(piece).flags & (~AIRTIGHT))
 	return
 
-/obj/item/rig/proc/reset()
+/obj/item/rig/proc/reset() as null
 	set_offline(2)
 	set_canremove(TRUE)
 	for(var/obj/item/piece in list(helmet,boots,gloves,chest))
@@ -287,7 +287,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		if(airtight)
 			update_airtight(piece, 0) // Unseal
 
-/obj/item/rig/proc/cut_suit()
+/obj/item/rig/proc/cut_suit() as null
 	set_offline(2)
 	set_canremove(TRUE)
 	toggle_piece("helmet", loc, ONLY_RETRACT, TRUE)
@@ -297,7 +297,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 /// Seals or unseals the suit: a sequence of timed actions (the overall check, then one per
 /// piece), each continuing in seal_piece() and ending in seal_finish().
-/obj/item/rig/proc/toggle_seals(mob/living/carbon/human/M, instant, destructive)
+/obj/item/rig/proc/toggle_seals(mob/living/carbon/human/M, instant as num, destructive as num) as num
 
 	if(sealing) return
 
@@ -342,11 +342,11 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	return 1
 
 /// How long one stage of sealing (or putting the suit on) takes.
-/obj/item/rig/proc/seal_wait(datum/act/op/A)
+/obj/item/rig/proc/seal_wait(datum/act/op/A) as num
 	return seal_delay
 
 /// The wearer moved, passed out or lost the suit while it was adjusting.
-/obj/item/rig/proc/seal_interrupted(datum/act/op/A)
+/obj/item/rig/proc/seal_interrupted(datum/act/op/A) as null
 	var/mob/living/carbon/human/M = A.actor
 	if(M)
 		to_chat(M, span_warning("You must remain still while the suit is adjusting the components."))
@@ -354,24 +354,24 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	seal_finish(M, A.arg("seal_target"), A.arg("booting_L"), A.arg("booting_R"), TRUE)
 
 /// A lap of the seal ended: the piece it waited for (none after the overall check) is sealed, then the next stage is found.
-/obj/item/rig/proc/seal_lap(datum/act/op/A)
+/obj/item/rig/proc/seal_lap(datum/act/op/A) as null
 	var/obj/item/piece = A.arg("piece")
 	if(piece)
 		seal_one_piece(A.actor, piece, A.arg("msg_type"), A.arg("seal_target"))
 	seal_next_stage(A, (A.arg("index") || 0) + 1)
 
 /// Another stage follows while a piece is left to seal.
-/obj/item/rig/proc/seal_more(datum/act/op/A)
+/obj/item/rig/proc/seal_more(datum/act/op/A) as num
 	return !!A.arg("more")
 
 /// The last stage ended, or the suit lost a piece on the way.
-/obj/item/rig/proc/seal_finished(datum/act/op/A)
+/obj/item/rig/proc/seal_finished(datum/act/op/A) as num
 	seal_finish(A.actor, A.arg("seal_target"), A.arg("booting_L"), A.arg("booting_R"), !!A.arg("failed"))
 	return OP_OK
 
 /// Finds the next piece from `index` on that has a stage to wait for (boots, gloves, helmet, chest) and writes it to the op's arguments; a piece that is
 /// missing is skipped, a suit that lost its wearer or a piece ends the sealing as failed.
-/obj/item/rig/proc/seal_next_stage(datum/act/op/A, index)
+/obj/item/rig/proc/seal_next_stage(datum/act/op/A, index) as null
 	var/mob/living/carbon/human/M = A.actor
 	LAZYSET(A.args, "more", FALSE)
 	LAZYSET(A.args, "piece", null)
@@ -405,7 +405,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		return
 
 /// Seals pieces from `index` on (boots, gloves, helmet, chest) at once; with a seal delay the suit seals through the "seal_suit" op instead.
-/obj/item/rig/proc/seal_piece(mob/living/carbon/human/M, seal_target, instant, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, index)
+/obj/item/rig/proc/seal_piece(mob/living/carbon/human/M, seal_target as num, instant as num, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, index as num) as null
 	if(!M)
 		seal_finish(M, seal_target, booting_L, booting_R, TRUE)
 		return
@@ -433,7 +433,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	seal_finish(M, seal_target, booting_L, booting_R, FALSE)
 
-/obj/item/rig/proc/seal_one_piece(mob/living/carbon/human/M, obj/item/piece, msg_type, seal_target)
+/obj/item/rig/proc/seal_one_piece(mob/living/carbon/human/M, obj/item/piece, msg_type, seal_target as num) as null
 	piece.set_icon_state("[suit_state][!seal_target ? "_sealed" : ""]")
 	switch(msg_type)
 		if("boots")
@@ -455,7 +455,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	piece.worn_protection_changed()
 	play_sfx(src, SFX_MACHINES_RIG_RIGSERVO)
 
-/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal) as num
+/obj/item/rig/proc/seal_finish(mob/living/carbon/human/M, seal_target as num, atom/movable/screen/rig_booting/booting_L, atom/movable/screen/rig_booting/booting_R, failed_to_seal as num) as num
 	if(!failed_to_seal)
 		if(!M || (!(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src)) && !istype(M,/mob/living/silicon)) || (!seal_target && !suit_is_deployed()))
 			failed_to_seal = 1
@@ -495,20 +495,20 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	if(airtight)
 		update_component_sealed()
 
-/obj/item/rig/proc/update_component_sealed()
+/obj/item/rig/proc/update_component_sealed() as null
 	for(var/obj/item/piece in list(helmet,boots,gloves,chest))
 		if(canremove)
 			update_airtight(piece, 0) // Unseal
 		else
 			update_airtight(piece, 1) // Seal
 
-/obj/item/rig/proc/toggle_cooling(mob/user)
+/obj/item/rig/proc/toggle_cooling(mob/user) as null
 	if(cooling_on)
 		turn_cooling_off(user)
 	else
 		turn_cooling_on(user)
 
-/obj/item/rig/proc/turn_cooling_on(mob/user)
+/obj/item/rig/proc/turn_cooling_on(mob/user) as null
 	if(!cell)
 		return
 	if(cell.charge <= 0)
@@ -522,7 +522,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	power_system.cooling_on = 1
 	to_chat(user, span_notice("You switch \the [src]'s cooling system on."))
 
-/obj/item/rig/proc/turn_cooling_off(mob/user, failed)
+/obj/item/rig/proc/turn_cooling_off(mob/user, failed) as null
 	if(failed)
 		visible_message("\The [src]'s cooling system clicks and whines as it powers down.")
 	else
@@ -530,7 +530,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	set_cooling_on(0)
 	power_system.cooling_on = 0
 
-/obj/item/rig/proc/attached_to_user(mob/M)
+/obj/item/rig/proc/attached_to_user(mob/M) as num
 	if (!ishuman(M))
 		return 0
 
@@ -543,13 +543,13 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 // coolingProcess() delegates to power_system so the logic lives in one place.
 // The cooling_on var on src is the authority; power_system.cooling_on mirrors it.
-/obj/item/rig/proc/coolingProcess()
+/obj/item/rig/proc/coolingProcess() as null
 	if(!ismob(loc))
 		return
 	var/mob/living/carbon/human/H = loc
 	power_system.run_cooling(H)
 
-/obj/item/rig/proc/rig_step(datum/act/timer/A)
+/obj/item/rig/proc/rig_step(datum/act/timer/A) as null
 	// Run through cooling.
 	coolingProcess()
 
@@ -580,7 +580,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	for(var/obj/item/rig_module/module in installed_modules)
 		draw_power(module.module_tick() * 10 / CELLRATE, module, partial = TRUE)
 
-/obj/item/rig/proc/check_power_cost(mob/living/user, cost, use_unconcious, obj/item/rig_module/mod, user_is_ai)
+/obj/item/rig/proc/check_power_cost(mob/living/user, cost as num, use_unconcious as num, obj/item/rig_module/mod, user_is_ai as num) as num
 
 	if(!istype(user))
 		return 0
@@ -624,7 +624,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 /// Take `joules` from the cell, all or nothing. `reserve` joules must remain
 /// afterwards. `partial` takes whatever is there instead. Returns TRUE if
 /// anything was drawn.
-/obj/item/rig/proc/draw_power(joules, datum/source, reserve = 0, partial = FALSE)
+/obj/item/rig/proc/draw_power(joules as num, datum/source, reserve = 0 as num, partial = FALSE as num) as num
 	if(joules <= 0)
 		return TRUE
 	if(!cell)
@@ -637,12 +637,12 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	return cell.use(units) >= units
 
 /// Put up to `joules` into the cell. Returns the joules actually stored.
-/obj/item/rig/proc/add_power(joules, datum/source)
+/obj/item/rig/proc/add_power(joules as num, datum/source) as num
 	if(joules <= 0 || !cell)
 		return 0
 	return cell.give(joules * CELLRATE) / CELLRATE
 
-/obj/item/rig/proc/check_suit_access(mob/living/carbon/human/user, do_message = TRUE)
+/obj/item/rig/proc/check_suit_access(mob/living/carbon/human/user, do_message = TRUE as num) as num
 
 	if(!security_check_enabled)
 		return 1
@@ -666,7 +666,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	return 1
 
-/obj/item/rig/proc/notify_ai(message, chat_type)
+/obj/item/rig/proc/notify_ai(message as text, chat_type as text) as num
 	for(var/obj/item/rig_module/ai_container/module in installed_modules)
 		if(module.integrated_ai() && module.integrated_ai().client && !module.integrated_ai().stat)
 			to_chat(module.integrated_ai(), "[message]", type = chat_type)
@@ -690,30 +690,30 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	put_on_done(M)
 
 /// Requirement for the cell grid: the cell is reached through the open access panel, and taken out with a screwdriver (rig_attackby.dm).
-/obj/item/rig/proc/cell_reachable(datum/act/op/A)
+/obj/item/rig/proc/cell_reachable(datum/act/op/A) /*returns: path*/
 	if(!open)
 		return MSG(rig/panel_shut)
 	return grid_screwdriver_held(A)
 
-/obj/item/rig/proc/put_on_cancelled(datum/act/op/A)
+/obj/item/rig/proc/put_on_cancelled(datum/act/op/A) as null
 	put_on_failed(A.actor)
 
-/obj/item/rig/proc/put_on_finished(datum/act/op/A)
+/obj/item/rig/proc/put_on_finished(datum/act/op/A) as num
 	put_on_done(A.actor)
 	return OP_OK
 
-/obj/item/rig/proc/put_on_failed(mob/living/carbon/human/M)
+/obj/item/rig/proc/put_on_failed(mob/living/carbon/human/M) as null
 	if(M && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src))
 		if(!M.unEquip(src))
 			return
 	src.forceMove(get_turf(src))
 
-/obj/item/rig/proc/put_on_done(mob/living/carbon/human/M)
+/obj/item/rig/proc/put_on_done(mob/living/carbon/human/M) as null
 	if(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src))
 		act_message(M, src, MSG_SELF(span_boldnotice("You struggle into %T%.")), MSG_OTHERS(span_boldnotice("%U% struggles into %T%.")))
 		link_make(M, LK_WEARING_RIG, src)
 
-/obj/item/rig/proc/toggle_piece(piece, mob/living/carbon/human/H, deploy_mode, forced = FALSE)
+/obj/item/rig/proc/toggle_piece(piece as text, mob/living/carbon/human/H, deploy_mode as num, forced = FALSE as num) as null
 
 	if((sealing || !cell || !cell.charge) && !forced)
 		return
@@ -785,7 +785,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	if(piece == "helmet" && atom_rules_of(helmet).light_system == STATIC_LIGHT)
 		helmet.update_light()
 
-/obj/item/rig/proc/deploy(mob/M,destructive)
+/obj/item/rig/proc/deploy(mob/M,destructive as num) as null
 
 	var/mob/living/carbon/human/H = M
 
@@ -814,7 +814,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	for(var/piece in list("helmet","gauntlets","chest","boots"))
 		toggle_piece(piece, H, ONLY_DEPLOY)
 
-/obj/item/rig/dropped(mob/user, equipping, slot)
+/obj/item/rig/dropped(mob/user, equipping as num, slot as text)
 	. = ..(user, equipping, slot)
 	// So the next user will see the boot animation
 	tgui_shared_states?.Cut()
@@ -823,12 +823,12 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	link_break(src, LK_RIG_WEARER)
 
 //Todo
-/obj/item/rig/proc/malfunction()
+/obj/item/rig/proc/malfunction() as num
 	return 0
 
 
 /// A pulse makes the suit malfunction, drains its cell and can damage modules.
-/obj/item/rig/proc/rig_emp_malfunction(datum/act/A)
+/obj/item/rig/proc/rig_emp_malfunction(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	//set malfunctioning
@@ -843,14 +843,14 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	//possibly damage some modules
 	take_hit((100/packet.severity), "electrical pulse", 1)
 
-/obj/item/rig/proc/shock(mob/user)
+/obj/item/rig/proc/shock(mob/user) as num
 	if (electrocute_mob(user, cell, src)) //electrocute_mob() handles removing charge from the cell, no need to do that here.
 		fx_sparks(src, 5, FALSE)
 		if(user.has_status(STAT_STUNNED))
 			return 1
 	return 0
 
-/obj/item/rig/proc/take_hit(damage, source, is_emp=0)
+/obj/item/rig/proc/take_hit(damage as num, source as text, is_emp=0 as num) as null
 
 	if(!length(installed_modules))
 		return
@@ -870,8 +870,8 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	//deal addition damage to already damaged module first.
 	//This way the chances of a module being disabled aren't so remote.
-	var/list/valid_modules = list()
-	var/list/damaged_modules = list()
+	var/list/valid_modules /*: list(/obj/item/rig_module) */ = list()
+	var/list/damaged_modules /*: list(/obj/item/rig_module) */ = list()
 	for(var/obj/item/rig_module/module in installed_modules)
 		if(module.damage < 2)
 			valid_modules |= module
@@ -898,7 +898,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 			to_chat(wearer(), span_warning("The [source] has damaged your [dam_module.interface_name]!"))
 	dam_module.deactivate()
 
-/obj/item/rig/proc/malfunction_check(mob/living/carbon/human/user)
+/obj/item/rig/proc/malfunction_check(mob/living/carbon/human/user) as num
 	if(malfunction_delay)
 		if(offline)
 			to_chat(user, span_danger("The suit is completely unresponsive."), type = MESSAGE_TYPE_WARNING)
@@ -907,7 +907,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		return 1
 	return 0
 
-/obj/item/rig/proc/ai_can_move_suit(mob/user, check_user_module = 0, check_for_ai = 0)
+/obj/item/rig/proc/ai_can_move_suit(mob/user, check_user_module = 0 as num, check_for_ai = 0 as num) as num
 
 	if(check_for_ai)
 		if(!(locate_within(src, /obj/item/rig_module/ai_container)))
@@ -944,13 +944,13 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		return 0
 	return 1
 
-/obj/item/rig/proc/force_rest(mob/user)
+/obj/item/rig/proc/force_rest(mob/user) as null
 	if(!ai_can_move_suit(user, check_user_module = 1))
 		return
 	wearer().lay_down()
 	to_chat(user, span_notice("\The [wearer()] is now [wearer().resting ? "resting" : "getting up"]."))
 
-/obj/item/rig/proc/forced_move(direction, mob/user, ai_moving = TRUE)
+/obj/item/rig/proc/forced_move(direction as num, mob/user, ai_moving = TRUE as num) as num
 
 	// Why is all this shit in client/Move()? Who knows?
 	if(!COOLDOWN_FINISHED(src, wearer_move_delay))
@@ -986,7 +986,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 	if(isturf(wearer().loc))
 		if(wearer().restrained())//Why being pulled while cuffed prevents you from moving
-			for(var/mob/M in range(wearer(), 1))
+			for(var/mob/M in exterior_range(wearer(), 1))
 				if(M?.pulling_target() == wearer())
 					if(!M.restrained() && M.stat == 0 && M.canmove && wearer().Adjacent(M))
 						to_chat(user, span_notice("Your host is restrained! They can't move!"))
@@ -1009,7 +1009,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 		if(wearer().get_current_machine().relaymove(wearer(), direction))
 			return
 
-	var/mob/wearer_puller = wearer()?.pulled_by_mob()
+	var/atom/movable/wearer_puller = wearer()?.pulled_by_mob()
 	if(wearer_puller || wearer()?.buckled_to()) // Wheelchair driving!
 		if(istype(wearer().loc, /turf/space))
 			return // No wheelchair driving in space
@@ -1032,7 +1032,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	wearer().Move(get_step(get_turf(wearer()),direction),direction)
 
 // This returns the rig if you are contained inside one, but not if you are wearing it
-/atom/proc/get_rig()
+/atom/proc/get_rig() as /obj/item
 	if(loc)
 		return loc.get_rig()
 	return null
@@ -1048,7 +1048,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 	else
 		return null
 
-/mob/living/carbon/proc/get_voidsuit()
+/mob/living/carbon/proc/get_voidsuit() as /obj/item
 	return null
 
 /mob/living/carbon/human/get_voidsuit()
@@ -1072,7 +1072,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 #undef SEAL_DELAY
 
 /// The boot-up HUD's last piece leaves the screen once the seals finish.
-/proc/rig_boot_hud_clear(mob/M, atom/movable/screen/booting_R)
+/proc/rig_boot_hud_clear(mob/M, atom/movable/screen/booting_R) as null
 	client_screen_remove(M.client, booting_R)
 	consume(booting_R, M)
 
@@ -1087,7 +1087,7 @@ MSG_DEF_SELF(rig/not_worn, "The hardsuit is not being worn.")
 
 /// Online, offline or cut: a wearer's sight under the helmet (offline_vision_restriction) follows it, so the wearer's
 /// equipment key is published (the human status step re-reads its rig visor).
-/obj/item/rig/proc/set_offline(value)
+/obj/item/rig/proc/set_offline(value as num) as num
 	if(TRACKED_UNCHANGED(offline, value))
 		return FALSE
 	offline = value

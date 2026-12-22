@@ -11,11 +11,11 @@
 	adj_drowsy = -50
 	adj_sleepy = -100
 
-/datum/reagent/drink/coffee/nukie/mega/one/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/one/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	// Its trauma and burn repair is the treatment_tags profile.
 
-/datum/reagent/drink/coffee/nukie/mega/one/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/one/overdose(mob/living/carbon/M, alien as num, removed as num)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		H.status_adjust(STAT_BLURRY, 20)

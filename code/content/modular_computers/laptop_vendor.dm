@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 		then(PROC_REF(interaction_pay)))
 
 // Removes all traces of old order and allows you to begin configuration from scratch.
-/obj/machinery/lapvend/proc/reset_order()
+/obj/machinery/lapvend/proc/reset_order() as null
 	set_state(0)
 	set_devtype(0)
 	rel_clear(src, nameof(fabricated_laptop))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 	set_dev_card(0)
 
 // Recalculates the price and optionally even fabricates the device.
-/obj/machinery/lapvend/proc/fabricate_and_recalc_price(fabricate = 0)
+/obj/machinery/lapvend/proc/fabricate_and_recalc_price(fabricate = 0 as num) as num
 	set_total_price(0)
 	if(devtype == 1) 		// Laptop, generally cheaper to make it accessible for most station roles
 		if(fabricate)
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 		return total_price
 	return 0
 
-/obj/machinery/lapvend/proc/ui_act_pick_device(datum/act/op/A, pick)
+/obj/machinery/lapvend/proc/ui_act_pick_device(datum/act/op/A, pick as num) as num
 	if(state) // We've already picked a device type
 		return FALSE
 	set_devtype(pick)
@@ -184,60 +184,60 @@ CAPABILITIES(/obj/machinery/lapvend)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_clean_order(datum/act/op/A)
+/obj/machinery/lapvend/proc/ui_act_clean_order(datum/act/op/A) as num
 	reset_order()
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_confirm_order(datum/act/op/A)
+/obj/machinery/lapvend/proc/ui_act_confirm_order(datum/act/op/A) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_state(2) // Wait for ID swipe for payment processing
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_cpu(datum/act/op/A, cpu)
+/obj/machinery/lapvend/proc/ui_act_hw_cpu(datum/act/op/A, cpu as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_cpu(cpu)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_battery(datum/act/op/A, battery)
+/obj/machinery/lapvend/proc/ui_act_hw_battery(datum/act/op/A, battery as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_battery(battery)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_disk(datum/act/op/A, disk)
+/obj/machinery/lapvend/proc/ui_act_hw_disk(datum/act/op/A, disk as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_disk(disk)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_netcard(datum/act/op/A, netcard)
+/obj/machinery/lapvend/proc/ui_act_hw_netcard(datum/act/op/A, netcard as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_netcard(netcard)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_tesla(datum/act/op/A, tesla)
+/obj/machinery/lapvend/proc/ui_act_hw_tesla(datum/act/op/A, tesla as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_tesla(tesla)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_nanoprint(datum/act/op/A, print)
+/obj/machinery/lapvend/proc/ui_act_hw_nanoprint(datum/act/op/A, print as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_nanoprint(print)
 	fabricate_and_recalc_price(FALSE)
 	return TRUE
 
-/obj/machinery/lapvend/proc/ui_act_hw_card(datum/act/op/A, card)
+/obj/machinery/lapvend/proc/ui_act_hw_card(datum/act/op/A, card as num) as num
 	if((state != 1) && devtype) // Following IFs should only be usable when in the Select Loadout mode
 		return FALSE
 	set_dev_card(card)
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 
 /// /obj/machinery/lapvend's window data.
 /obj/machinery/lapvend/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	data["state"] = state
 	data["devtype"] = devtype
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 	return data
 
 /// The PIN is asked only while a payment is awaited and the card's account is one that wants a PIN.
-/obj/machinery/lapvend/proc/pay_needs_pin(datum/act/op/A)
+/obj/machinery/lapvend/proc/pay_needs_pin(datum/act/op/A) as num
 	if(state != 2)
 		return FALSE
 	var/obj/item/W = A.held
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 		return FALSE
 	return customer_account.security_level != 0
 
-/obj/machinery/lapvend/proc/interaction_pay(datum/act/op/A)
+/obj/machinery/lapvend/proc/interaction_pay(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/card/id/I = W.GetID()
@@ -309,7 +309,7 @@ CAPABILITIES(/obj/machinery/lapvend)
 	return OP_DECLINE
 
 // Simplified payment processing, returns 1 on success. `pin` is the answer of the pay op's PIN question.
-/obj/machinery/lapvend/proc/process_payment(mob/user, obj/item/card/id/I, obj/item/ID_container, pin)
+/obj/machinery/lapvend/proc/process_payment(mob/user, obj/item/card/id/I, obj/item/ID_container, pin) as num
 	if(I==ID_container || ID_container == null)
 		act_message(user, src, others = span_info("%U% swipes %I% through %T%."), item = I)
 	else

@@ -16,7 +16,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/lizard/event)
 		src.man()
 		return
 
-/mob/living/simple_mob/animal/passive/lizard/event/proc/man()
+/mob/living/simple_mob/animal/passive/lizard/event/proc/man() as null
 	if(loc?.release_refusal(src))
 		return
 	var/mob/bigger = new /mob/living/simple_mob/vore/aggressive/lizardman(get_turf(src))

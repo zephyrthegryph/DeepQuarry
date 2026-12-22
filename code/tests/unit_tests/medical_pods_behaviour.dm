@@ -10,15 +10,15 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// Who is inside a pod.
-/proc/medpod_occupant(atom/pod)
+/proc/medpod_occupant(atom/pod) as /mob/living
 	return occupant_of(pod)
 
 /// Puts `M` straight into the pod, as code (a spawn, a test) does: no wait, no checks of a player's op.
-/proc/medpod_put_in(atom/pod, mob/living/M)
+/proc/medpod_put_in(atom/pod, mob/living/M) as num
 	return occupant_enter(pod, M, M)
 
 /// The occupant presses a direction key: the movement its client would relay to the machine it is inside.
-/proc/medpod_struggle(mob/living/M)
+/proc/medpod_struggle(mob/living/M) as null
 	var/datum/act/relay_movement/relay = ACT_ATTEMPT(M, relay_movement, NORTH)
 	if(ACT_REFUSED_BY(relay))
 		return
@@ -27,11 +27,11 @@
 		M.loc.relaymove(M, NORTH)
 
 /// How deep the stasis holding `M` is (0: none, 1: life stopped).
-/proc/medpod_stasis(mob/living/M)
+/proc/medpod_stasis(mob/living/M) as num
 	return M.stasis
 
 /// The context menu row of `pod` whose label starts with `prefix`, picked by `actor`. FALSE when there is none.
-/proc/medpod_menu(mob/actor, atom/pod, prefix)
+/proc/medpod_menu(mob/actor, atom/pod, prefix as text) as num
 	for(var/list/row in action_options(actor, pod, actor.get_active_hand()))
 		if(findtext(row["label"], prefix) == 1)
 			test_menu(actor, pod, row["key"])
@@ -39,7 +39,7 @@
 	return FALSE
 
 /// A window button pressed on `host` (an op's ui_act() binding, or the legacy action table).
-/proc/medpod_ui(mob/actor, datum/host, action, list/args)
+/proc/medpod_ui(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	return hc_ui(actor, host, action, args)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -60,44 +60,44 @@
 				own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/medpod/proc/run_pods()
+/datum/unit_test/medpod/proc/run_pods() as null
 	return
 
-/datum/unit_test/medpod/proc/floor_at(dx, dy)
+/datum/unit_test/medpod/proc/floor_at(dx as num, dy as num) as /turf
 	var/turf/origin = run_loc_floor_bottom_left
 	return locate(origin.x + dx, origin.y + dy, origin.z)
 
 /// A conscious person with hands who cannot be hurt.
-/datum/unit_test/medpod/proc/person(turf/T)
+/datum/unit_test/medpod/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || floor_at(0, 0))
 	H.enable_godmode()
 	give_zone_sel(H)
 	return H
 
 /// A person who can be hurt and treated.
-/datum/unit_test/medpod/proc/patient(turf/T)
+/datum/unit_test/medpod/proc/patient(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || floor_at(0, 0))
 	give_zone_sel(H)
 	return H
 
 /// `grabber` takes hold of `victim`: the grab in hand, or null.
-/datum/unit_test/medpod/proc/grab(mob/living/carbon/human/grabber, mob/living/victim)
+/datum/unit_test/medpod/proc/grab(mob/living/carbon/human/grabber, mob/living/victim) as /obj/item/grab
 	attack_variant_op(grabber, victim, ATTACK_VARIANT_GRAB)
 	var/obj/item/grab/G = grabber.get_active_hand()
 	return istype(G) ? G : null
 
-/datum/unit_test/medpod/proc/give(mob/living/carbon/human/H, obj/item/I)
+/datum/unit_test/medpod/proc/give(mob/living/carbon/human/H, obj/item/I) as /obj/item
 	if(H.get_active_hand())
 		H.drop_item()
 	H.put_in_active_hand(I)
 	return I
 
-/datum/unit_test/medpod/proc/empty_hands(mob/living/carbon/human/H)
+/datum/unit_test/medpod/proc/empty_hands(mob/living/carbon/human/H) as null
 	if(H.get_active_hand())
 		H.drop_item()
 
 /// A cryo cell on `T` joined to a pipe (its own network is not built on the test block), full of cold oxygen, switched off.
-/datum/unit_test/medpod/proc/cryo_cell(turf/T)
+/datum/unit_test/medpod/proc/cryo_cell(turf/T) as /obj/machinery/atmospherics/unary/cryo_cell
 	var/obj/machinery/atmospherics/unary/cryo_cell/cell = allocate(/obj/machinery/atmospherics/unary/cryo_cell, T)
 	var/obj/machinery/atmospherics/pipe/simple/pipe = allocate(/obj/machinery/atmospherics/pipe/simple, T)
 	rel_set(cell, nameof(cell.node), pipe)
@@ -107,7 +107,7 @@
 	return cell
 
 /// Makes the tile south of `T` a wall for the test (the block's edge usually is one). Returns the turf to restore, or null.
-/datum/unit_test/medpod/proc/wall_south_of(turf/T)
+/datum/unit_test/medpod/proc/wall_south_of(turf/T) as /turf
 	var/turf/south = get_step(T, SOUTH)
 	if(south.density)
 		return null
@@ -530,12 +530,15 @@
 	var/obj/machinery/bodyscanner/S = allocate(/obj/machinery/bodyscanner, floor_at(1, 1))
 	var/mob/living/carbon/human/H = person(floor_at(0, 1))
 	var/mob/living/carbon/human/P = patient(floor_at(1, 0))
-	medpod_put_in(S, P)
+	TEST_ASSERT(medpod_put_in(S, P), "patient entered")
+	TEST_ASSERT(occupant_pod_occupied(S), "pod registered its occupant")
+	TEST_ASSERT_EQUAL(S.icon_state, "new_scanner_off", "scanner shows the patient immediately")
 	var/obj/item/tool/screwdriver/SD = give(H, allocate(/obj/item/tool/screwdriver, floor_at(0, 1)))
 	test_click(H, S, SD)
 	test_time(5 SECONDS)
 	TEST_ASSERT(!S.panel_open, "an occupied scanner's panel stays shut")
 	medpod_struggle(P)
+	TEST_ASSERT_EQUAL(S.icon_state, "scanner_open", "walking out clears the patient immediately")
 	test_time(1 SECOND)
 	TEST_ASSERT_NULL(medpod_occupant(S), "the occupant moved out")
 	TEST_ASSERT_EQUAL(P.loc, get_turf(S), "onto the scanner's tile")
@@ -546,8 +549,11 @@
 	var/obj/machinery/bodyscanner/S = allocate(/obj/machinery/bodyscanner, floor_at(1, 1))
 	var/mob/living/carbon/human/H = person(floor_at(0, 1))
 	var/mob/living/carbon/human/P = patient(floor_at(1, 0))
-	medpod_put_in(S, P)
+	TEST_ASSERT(medpod_put_in(S, P), "patient entered")
+	TEST_ASSERT(occupant_pod_occupied(S), "pod registered its occupant")
+	TEST_ASSERT_EQUAL(S.icon_state, "new_scanner_off", "scanner shows the patient immediately")
 	medpod_ui(H, S, "ejectify")
+	TEST_ASSERT_EQUAL(S.icon_state, "scanner_open", "ejection clears the occupant sprite immediately")
 	test_time(1 SECOND)
 	TEST_ASSERT_NULL(medpod_occupant(S), "the occupant is out")
 

@@ -14,7 +14,7 @@
 	post_mmi_setup()
 
 // Call after inserting or instantiating an MMI.
-/mob/living/silicon/robot/proc/post_mmi_setup()
+/mob/living/silicon/robot/proc/post_mmi_setup() as null
 	if(istype(mmi, /obj/item/mmi/inert/ai_remote))
 		make_shell()
 		play_sfx(src, SFX_MACHINES_TWOBEEP, vary = FALSE)
@@ -24,7 +24,7 @@
 
 REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 
-/mob/living/silicon/robot/proc/make_shell()
+/mob/living/silicon/robot/proc/make_shell() as null
 	set_shell(TRUE)
 	braintype = "AI Shell"
 	SetName("[modtype] AI Shell [num2text(ident)]")
@@ -36,18 +36,18 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 	notify_ai(ROBOT_NOTIFICATION_AI_SHELL)
 
 // ITION: Ai shell sideloading
-/mob/living/silicon/robot/proc/transfer_shell_act()
+/mob/living/silicon/robot/proc/transfer_shell_act() as null
 	transfer_shell()
 
 
 /// `picked`: the target came from the shell list (don't ask again if it's no longer usable).
-/mob/living/silicon/robot/proc/transfer_shell_picked(datum/act/request/A)
+/mob/living/silicon/robot/proc/transfer_shell_picked(datum/act/request/A) as null
 	if(!A.answer)
 		to_chat(src, span_notice("Deployment aborted."))
 		return
 	transfer_shell(A.answer.value, TRUE)
 
-/mob/living/silicon/robot/proc/transfer_shell(mob/living/silicon/robot/target, picked = FALSE)
+/mob/living/silicon/robot/proc/transfer_shell(mob/living/silicon/robot/target, picked = FALSE as num) as null
 	var/mob/living/silicon/ai/AI = mainframe
 	//relay AI
 	if(!CONFIG_GET(flag/allow_ai_shells))
@@ -66,7 +66,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 		to_chat(src, span_warning("Wireless networking module is offline."))
 		return
 
-	var/list/possible = list()
+	var/list/possible /*: list(/mob/living/silicon/robot) */ = list()
 	for(var/mob/living/silicon/robot/R as anything in REGISTRY_MEMBERS(REGISTRY_AI_SHELLS))
 		if(R != src && R.shell && !R.deployed && (R.stat != DEAD) && (!R.connected_ai || (R.connected_ai == AI) ) ) // shell restrictions
 			if(istype(R.loc, /obj/machinery/recharge_station))	//Check Rechargers
@@ -131,7 +131,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 		target.post_deploy()
 // ITION END
 
-/mob/living/silicon/robot/proc/revert_shell()
+/mob/living/silicon/robot/proc/revert_shell() as null
 	if(!shell)
 		return
 	undeploy()
@@ -141,7 +141,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 		camera.c_tag = real_name
 
 // This should be called before the AI client/mind is actually moved.
-/mob/living/silicon/robot/proc/deploy_init(mob/living/silicon/ai/AI)
+/mob/living/silicon/robot/proc/deploy_init(mob/living/silicon/ai/AI) as null
 	// Set the name when the AI steps inside.
 	SetName("[AI.real_name] shell [num2text(ident)]")
 	if(isnull(sprite_name)) // For custom sprites. It can only chance once in case there are two AIs with custom borg sprites.
@@ -176,10 +176,10 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 		radio.channels = AI.aiRadio.channels
 
 // Called after the AI transfers over.
-/mob/living/silicon/robot/proc/post_deploy()
+/mob/living/silicon/robot/proc/post_deploy() as null
 	return
 
-/mob/living/silicon/robot/proc/undeploy(message)
+/mob/living/silicon/robot/proc/undeploy(message as text) as null
 	if(!deployed || !mind || !mainframe)
 		return
 	if(message)
@@ -198,12 +198,12 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/robot, REGISTRY_AI_SHELLS)
 		mainframe.laws.show_laws(mainframe) //Always remind the AI when switching
 	rel_clear(src, nameof(mainframe))
 
-/mob/living/silicon/robot/proc/undeploy_act()
+/mob/living/silicon/robot/proc/undeploy_act() as null
 
 	undeploy("Remote session terminated.")
 
 /// An AI deploys into this shell (the op is only offered while shell_open_to_ai() holds, robot.dm).
-/mob/living/silicon/robot/proc/robot_ai_deploy_shell(datum/act/op/A)
+/mob/living/silicon/robot/proc/robot_ai_deploy_shell(datum/act/op/A) as num
 	var/mob/living/silicon/ai/AI = A.actor
 	if(istype(AI))		// Just in case we're clicked by a borg
 		AI.deploy_to_shell(src)
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/effect/landmark/free_ai_shell)
 	setup(PROC_REF(spawn_shell))
 
 /// The free AI shell, when the config allows one (setup()).
-/obj/effect/landmark/free_ai_shell/proc/spawn_shell()
+/obj/effect/landmark/free_ai_shell/proc/spawn_shell() as null
 	if(CONFIG_GET(flag/allow_ai_shells) && CONFIG_GET(flag/give_free_ai_shell))
 		new /mob/living/silicon/robot/ai_shell(get_turf(src))
 

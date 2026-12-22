@@ -344,15 +344,17 @@ impl RetainedNormalization {
             member_keys,
             callable_kinds,
         };
-        let keys: Vec<_> = owners.keys().map(|owner| key(*owner)).collect();
-        self.values
-            .retain_current_keys(keys.iter().map(AsRef::as_ref));
+        // Generate a store key only once per owner. Binding IDs are dense
+        // for this revision, so reuse can be tracked without hashing each member.
+        let keys: HashMap<_, _> = owners.keys().map(|owner| (*owner, key(*owner))).collect();
+        self.values.retain_current_keys(keys.values().map(AsRef::as_ref));
         let mut current = crate::owner_metadata::OwnerContributions::new();
-        let mut reused = HashSet::new();
+        let mut reused = vec![false; modes.len()];
         for (owner, _) in declarations.owners() {
+            let Some(storage_key) = keys.get(owner) else { continue };
             let accepted = self
                 .values
-                .visit_explained(&key(*owner), &host, &mut |value| {
+                .visit_explained(storage_key, &host, &mut |value| {
                     let indices = owners.get(owner).map(Vec::as_slice).unwrap_or(&[]);
                     value.members.len() == indices.len()
                         && value.members.iter().zip(indices).all(|(member, &index)| {
@@ -371,7 +373,7 @@ impl RetainedNormalization {
                 self.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 for cached in value.members.iter() {
                     let id = projection[&cached.key];
-                    reused.insert(id.index());
+                    reused[id.index()] = true;
                 }
             }
         }
@@ -382,7 +384,7 @@ impl RetainedNormalization {
             modes,
             root,
             callable_kinds,
-            (0..count).filter(|index| !reused.contains(index)),
+            (0..count).filter(|index| !reused[*index]),
         )?;
         let receipt_pool = receipts::Pool::default();
         let branching_paths = receipts::branching_paths(tree);
@@ -390,7 +392,7 @@ impl RetainedNormalization {
             let Some(indices) = owners.get(owner) else {
                 continue;
             };
-            if indices.iter().all(|index| reused.contains(index)) {
+            if indices.iter().all(|index| reused[*index]) {
                 continue;
             }
             let ledger = Ledger::default();
@@ -413,8 +415,8 @@ impl RetainedNormalization {
             let retained = self
                 .values
                 .insert_with_receipt(
-                    key(*owner),
-                    receipts::share(ledger.reads(), &receipt_pool, &branching_paths),
+                    Arc::clone(&keys[owner]),
+                    receipts::share(ledger.into_reads(), &receipt_pool, &branching_paths),
                     0,
                     || ResolvedOwner { members: payload },
                 )

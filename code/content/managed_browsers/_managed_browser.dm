@@ -31,23 +31,23 @@ SERIAL_DEF(managed_browser, 0, FALSE)
 
 // Override if you want to have the browser title change conditionally.
 // Otherwise it's easier to just change the title variable directly.
-/datum/managed_browser/proc/get_title()
+/datum/managed_browser/proc/get_title() as text
 	return title
 
 // Override to display the html information.
 // It is suggested to build it with a list, and use list.Join() at the end.
 // This helps prevent excessive concatination, which helps preserves BYOND's string tree from becoming a laggy mess.
-/datum/managed_browser/proc/get_html()
+/datum/managed_browser/proc/get_html() as text
 	return
 
-/datum/managed_browser/proc/display()
+/datum/managed_browser/proc/display() as null
 	interact(get_html(), get_title(), my_client())
 
 // base /datum/managed_browser renders via the structured
 // AdminReport panel with host topic-forwarding. Subclasses (feedback_viewer
 // etc.) keep working without their own overrides since the override chain
 // only sets html/title and our interact does the wiring.
-/datum/managed_browser/proc/interact(html, title, client/C)
+/datum/managed_browser/proc/interact(html as text, title as text, client/C) as null
 	if(C?.mob)
 		admin_report_html(C.mob, title, html, src)
 

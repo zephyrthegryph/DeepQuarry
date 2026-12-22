@@ -32,18 +32,18 @@
 /datum/tgui/ui_counter/ui_participants_alive()
 	return !QDELETED(user) && !QDELETED(src_object())
 
-/datum/tgui/ui_counter/send_update(custom_data, force)
+/datum/tgui/ui_counter/send_update(custom_data, force as num)
 	data_sends++
 
 /datum/tgui/ui_counter/send_status_update()
 	status_sends++
 
-/datum/tgui/ui_counter/close(can_be_suspended = TRUE, logout = FALSE)
+/datum/tgui/ui_counter/close(can_be_suspended = TRUE as num, logout = FALSE as num)
 	closing = TRUE
 	closed_by_status++
 
 /// What the kernel does in a frame, in the order that matters here: the refresh drain marks windows, the observers run, phase R pushes.
-/proc/ui_frame()
+/proc/ui_frame() as null
 	refresh_flush()
 	rx_drain()
 	ui_push_flush()
@@ -213,7 +213,7 @@
 
 /// A window host whose ui_data() reads a plain var: the sweep makes it tracked, so a write through its setter pushes the window.
 /datum/ui_swept_host
-	var/selected_window
+	var/selected_window //: text|null
 
 CAPABILITIES(/datum/ui_swept_host)
 	interface("SweptHostTest", state = nameof(GLOB.tgui_always_state))
@@ -222,7 +222,7 @@ CAPABILITIES(/datum/ui_swept_host)
 /datum/ui_swept_host/ui_data(datum/act/eval/A)
 	return list("selected_window" = selected_window)
 
-/datum/ui_swept_host/proc/ui_act_pick_window(datum/act/op/A, win)
+/datum/ui_swept_host/proc/ui_act_pick_window(datum/act/op/A, win as text) as null
 	set_selected_window(win)
 
 /datum/unit_test/ui_outputs_swept_host_refreshes_after_write/Run()
@@ -282,10 +282,10 @@ CAPABILITIES(/datum/ui_swept_host)
 /datum/tgui/ui_static_counter/ui_participants_alive()
 	return !QDELETED(user) && !QDELETED(src_object())
 
-/datum/tgui/ui_static_counter/send_full_update(custom_data, force)
+/datum/tgui/ui_static_counter/send_full_update(custom_data, force as num)
 	full_sends++
 
-/datum/tgui/ui_static_counter/send_update(custom_data, force)
+/datum/tgui/ui_static_counter/send_update(custom_data, force as num)
 	return
 
 /datum/unit_test/ui_outputs_static_reads_resend

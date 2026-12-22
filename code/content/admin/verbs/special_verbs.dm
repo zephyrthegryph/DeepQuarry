@@ -1,6 +1,6 @@
 // Admin Verbs in this file are special and cannot use the AVD system for some reason or another.
 
-/client/proc/readmin()
+/client/proc/readmin() as null
 	set name = "Readmin"
 	set category = VERB_CAT_ADMIN_MISC
 	set desc = "Regain your admin powers."

@@ -81,8 +81,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/abyss_lurker)
 	op("abyss_lurker_interaction_hand", hand(), then(PROC_REF(abyss_lurker_interaction_hand)))
 
 /// Old attack_hand: touching a willing prey-player makes the lurker target them instead of the normal touch.
-/mob/living/simple_mob/vore/vore_hostile/abyss_lurker/proc/abyss_lurker_interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/simple_mob/vore/vore_hostile/abyss_lurker/proc/abyss_lurker_interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(client || !user.client || !ai_brain || !isliving(user))
 		return OP_DECLINE
 	if(!pref_allowed(user, src, PREF_DEVOUR) || !pref_allowed(user, src, PREF_MOB_VORE) || !pref_allowed(user, src, PREF_SPONT_PREY))
@@ -178,7 +178,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	B.escape_stun = 3
 
 // The leaping attack.
-/mob/living/simple_mob/vore/vore_hostile/leaper/do_special_attack(atom/A, stance)	//Mostly copied from hunter.dm
+/mob/living/simple_mob/vore/vore_hostile/leaper/do_special_attack(atom/A, stance as num|text)	//Mostly copied from hunter.dm
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -193,7 +193,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	after(src, leap_warmup, PROC_REF(do_special_attack_1), with = list(L), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/vore_hostile/leaper/proc/do_special_attack_1(mob/living/L)
+/mob/living/simple_mob/vore/vore_hostile/leaper/proc/do_special_attack_1(mob/living/L) as num
 
 	if(!L || L.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		ai_busy_end()
@@ -207,7 +207,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 
 	after(src, 0.5 SECONDS, PROC_REF(do_special_attack_2), with = list(L)) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/vore/vore_hostile/leaper/proc/do_special_attack_2(mob/living/L)
+/mob/living/simple_mob/vore/vore_hostile/leaper/proc/do_special_attack_2(mob/living/L) as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
@@ -278,7 +278,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/leaper)
 	B.set_mode_flags(DM_FLAG_NUMBING)
 	B.set_belly_fullscreen("VBO_fleshs")
 	B.set_colorization_enabled(TRUE)
-	B.set_belly_fullscreen_color(color)
+	if(istext(color))
+		B.set_belly_fullscreen_color(color)
 	B.set_digest_brute(2)
 	B.set_digest_burn(10)
 	B.set_digest_oxy(12)
@@ -299,11 +300,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/vore_hostile/gelatinous_cube)
 	rolls(nameof(color), PROC_REF(roll_color))
 
 /// Rolled before init (rolls()): random_color(TRUE)'s saturated colour.
-/mob/living/simple_mob/vore/vore_hostile/gelatinous_cube/proc/roll_color(datum/roller/R)
+/mob/living/simple_mob/vore/vore_hostile/gelatinous_cube/proc/roll_color(datum/roller/R) as text
 	return R.saturated_colour()
 
 /mob/living/simple_mob/vore/vore_hostile/gelatinous_cube
 
-/mob/living/simple_mob/vore/vore_hostile/gelatinous_cube/on_death(gibbed)
+/mob/living/simple_mob/vore/vore_hostile/gelatinous_cube/on_death(gibbed as num)
 	. = ..()
 

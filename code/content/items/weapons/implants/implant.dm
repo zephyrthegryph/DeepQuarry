@@ -21,14 +21,14 @@
 	return type
 
 /// Self-initiated emotes pass the host as actor; involuntary emotes pass null.
-/obj/item/implant/proc/trigger(emote, source as mob, mob/actor)
+/obj/item/implant/proc/trigger(emote as text, source as mob, mob/actor) as num
 	return
 
-/obj/item/implant/proc/activate()
+/obj/item/implant/proc/activate() as num
 	return
 
 // Moves the implant where it needs to go, and tells it if there's more to be done in post_implant
-/obj/item/implant/proc/handle_implant(mob/source, target_zone = BP_TORSO)
+/obj/item/implant/proc/handle_implant(mob/source, target_zone = BP_TORSO as text) as num
 	. = TRUE
 	implanted = TRUE
 	var/obj/item/organ/external/affected
@@ -50,18 +50,18 @@
 	registry_join(REGISTRY_LISTENING_OBJECTS, src)
 
 // Takes place after handle_implant, if that returns TRUE
-/obj/item/implant/proc/post_implant(mob/source, mob/user = null)
+/obj/item/implant/proc/post_implant(mob/source, mob/user = null) as num
 
-/obj/item/implant/proc/get_data()
+/obj/item/implant/proc/get_data() as text
 	return "No information available"
 
-/obj/item/implant/proc/hear(message, source as mob)
+/obj/item/implant/proc/hear(message, source as mob) as null
 	return
 
-/obj/item/implant/proc/islegal()
+/obj/item/implant/proc/islegal() as num
 	return 0
 
-/obj/item/implant/proc/meltdown()	//breaks it down, making implant unrecongizible
+/obj/item/implant/proc/meltdown() as null	//breaks it down, making implant unrecongizible
 	to_chat(imp_in(), span_warning("You feel something melting inside [part ? "your [part.name]" : "you"]!"))
 	var/mob/living/M = imp_in()
 	M?.injure(INJURY_BURN, 15, part, src)
@@ -70,7 +70,7 @@
 	set_icon_state("implant_melted")
 	set_malfunction(MALFUNCTION_PERMANENT)
 
-/obj/item/implant/proc/implant_loadout(mob/living/carbon/human/H)
+/obj/item/implant/proc/implant_loadout(mob/living/carbon/human/H) as num
 	. = istype(H) && handle_implant(H, initialize_loc)
 	if(.)
 		set_invisibility(initial(invisibility))
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/implant)
 	ref_one(nameof(part), /obj/item/organ/external)
 
 /// An implanter takes the implant (when it is empty); the click goes on.
-/obj/item/implant/proc/load_implanter(datum/act/op/A)
+/obj/item/implant/proc/load_implanter(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/implanter/implanter = A.held
 	if(implanter.imp)
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/implant/tracking)
 
 // leaves its limb's implant list.
 
-/obj/item/implant/tracking/proc/tracking_step(datum/act/timer/A)
+/obj/item/implant/tracking/proc/tracking_step(datum/act/timer/A) as num
 	var/mob/living/implant_mob // Get implant's mob from our host organ
 	if(istype(loc, /obj/item/organ))
 		var/obj/item/organ/O = loc
@@ -155,7 +155,7 @@ Implant Specifics:<BR>"}
 	return dat
 
 /// An EMP makes the tracker malfunction for a while, maybe melting it down.
-/obj/item/implant/tracking/proc/tracking_implant_emp(datum/act/hit/emp/A)
+/obj/item/implant/tracking/proc/tracking_implant_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction) //no, dawg, you can't malfunction while you are malfunctioning
 		return HOOK_DECLINE
@@ -197,12 +197,12 @@ Implant Specifics:<BR>"}
 "} + span_bold("Integrity:") + {"Implant will occasionally be degraded by the body's immune system and thus will occasionally malfunction."}
 	return dat
 
-/obj/item/implant/dexplosive/trigger(emote, source as mob, mob/actor)
+/obj/item/implant/dexplosive/trigger(emote as text, source as mob, mob/actor)
 	if(emote == "deathgasp")
 		src.activate("death")
 	return
 
-/obj/item/implant/dexplosive/activate(cause)
+/obj/item/implant/dexplosive/activate(cause as text)
 	if((!cause) || (!src.imp_in()))	return 0
 	explosion(src, -1, 0, 2, 3, 0)//This might be a bit much, dono will have to see.
 	if(src.imp_in())
@@ -234,19 +234,19 @@ Implant Specifics:<BR>"}
 "} + span_bold("Integrity:") + {"Implant will occasionally be degraded by the body's immune system and thus will occasionally malfunction."}
 	return dat
 
-/obj/item/implant/explosive/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/implant/explosive/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/msg = multilingual_to_message(message_pieces)
 	hear(msg)
 	return
 
-/obj/item/implant/explosive/hear(msg)
-	var/list/replacechars = list("'" = "","\"" = "",">" = "","<" = "","(" = "",")" = "")
+/obj/item/implant/explosive/hear(msg as text)
+	var/list/replacechars /*: list(text = text) */ = list("'" = "","\"" = "",">" = "","<" = "","(" = "",")" = "")
 	msg = replace_characters(msg, replacechars)
 	if(findtext(msg,phrase))
 		activate()
 		spent(src)
 
-/obj/item/implant/explosive/proc/limb_boom()
+/obj/item/implant/explosive/proc/limb_boom() as null
 	if(!part)
 		return
 	if (istype(part,/obj/item/organ/external/chest) ||	\
@@ -310,14 +310,14 @@ CAPABILITIES(/datum/prompt/choice/explosive_implant_level)
 	var/mob/captured_source = source
 	rel_clear(src, nameof(source))
 	rel_set(src, nameof(source), captured_source)
-	var/static/list/levels = list("Localized Limb", "Destroy Body", "Full Explosion")
+	var/static/list/levels /*: list(text) */ = list("Localized Limb", "Destroy Body", "Full Explosion")
 	choices = levels
 
 /datum/prompt/text/explosive_implant_phrase
 	question = "Choose activation phrase:"
 	timeout = 0
 	var/mob/source
-	var/level
+	var/level as text|null
 
 CAPABILITIES(/datum/prompt/text/explosive_implant_phrase)
 	ref_one(nameof(source), /mob)
@@ -328,21 +328,21 @@ CAPABILITIES(/datum/prompt/text/explosive_implant_phrase)
 	rel_clear(src, nameof(source))
 	rel_set(src, nameof(source), captured_source)
 
-/obj/item/implant/explosive/proc/explosive_level_chosen(datum/act/request/A)
+/obj/item/implant/explosive/proc/explosive_level_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/explosive_implant_level/ask = A.request
 	if(!A.answer || QDELETED(ask.answerer) || QDELETED(ask.source))
 		return
 	open_request(src, /datum/prompt/text/explosive_implant_phrase, PROC_REF(explosive_configured), answerer = ask.answerer, source = ask.source, level = ask.value)
 
-/obj/item/implant/explosive/proc/explosive_configured(datum/act/request/A)
+/obj/item/implant/explosive/proc/explosive_configured(datum/act/request/A) as null
 	var/datum/prompt/text/explosive_implant_phrase/ask = A.request
 	if(!A.answer || QDELETED(ask.answerer) || QDELETED(ask.source))
 		return
 	var/mob/user = ask.answerer
 	var/mob/source = ask.source
 	elevel = ask.level
-	phrase = ask.value
-	var/list/replacechars = list("'" = "","\"" = "",">" = "","<" = "","(" = "",")" = "")
+	phrase = text_or_null(ask.value)
+	var/list/replacechars /*: list(text = text) */ = list("'" = "","\"" = "",">" = "","<" = "","(" = "",")" = "")
 	phrase = text_or_null(replace_characters(phrase, replacechars))
 	user.mind?.store_memory("Explosive implant in [source] can be activated by saying something containing the phrase ''[src.phrase]'', <B>say [src.phrase]</B> to attempt to activate.", 0, 0)
 	to_chat(user, "The implanted explosive implant in [source] can be activated by saying something containing the phrase ''[src.phrase]'', <B>say [src.phrase]</B> to attempt to activate.")
@@ -350,7 +350,7 @@ CAPABILITIES(/datum/prompt/text/explosive_implant_phrase)
 CAPABILITIES(/obj/item/implant/explosive)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(explosive_implant_emp))))
 /// An EMP may set the charge off, or melt it down.
-/obj/item/implant/explosive/proc/explosive_implant_emp(datum/act/hit/emp/A)
+/obj/item/implant/explosive/proc/explosive_implant_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction)
 		return HOOK_DECLINE
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/item/implant/explosive)
 /obj/item/implant/explosive/islegal()
 	return 0
 
-/obj/item/implant/explosive/proc/small_boom()
+/obj/item/implant/explosive/proc/small_boom() as null
 	if (ishuman(imp_in()) && part)
 		imp_in().visible_message(span_warning("Something beeps inside [imp_in()][part ? "'s [part.name]" : ""]!"))
 		play_sfx(src, SFX_ITEMS_COUNTDOWN)
@@ -422,12 +422,12 @@ the implant may become unstable and either pre-maturely inject the subject or si
 	return dat
 
 
-/obj/item/implant/chem/trigger(emote, source as mob, mob/actor)
+/obj/item/implant/chem/trigger(emote as text, source as mob, mob/actor)
 	if(emote == "deathgasp")
 		src.activate(src.reagents.total_volume)
 	return
 
-/obj/item/implant/chem/activate(cause)
+/obj/item/implant/chem/activate(cause as num)
 	if((!cause) || (!src.imp_in()))	return 0
 	var/mob/living/carbon/R = src.imp_in()
 	src.reagents.trans_to_mob(R, cause, CHEM_BLOOD)
@@ -442,7 +442,7 @@ CAPABILITIES(/obj/item/implant/chem)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(chem_implant_emp))))
 	reagents(50)
 /// An EMP may make the implant release its chemicals.
-/obj/item/implant/chem/proc/chem_implant_emp(datum/act/hit/emp/A)
+/obj/item/implant/chem/proc/chem_implant_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction)
 		return HOOK_DECLINE
@@ -486,7 +486,7 @@ CAPABILITIES(/obj/item/implant/chem)
 "} + span_bold("Integrity:") + {"Implant will last so long as the nanobots are inside the bloodstream."}
 	return dat
 
-/obj/item/implant/loyalty/handle_implant(mob/M, target_zone = BP_TORSO)
+/obj/item/implant/loyalty/handle_implant(mob/M, target_zone = BP_TORSO as text)
 	. = ..(M, target_zone)
 	if(!ishuman(M))
 		return FALSE
@@ -509,7 +509,7 @@ CAPABILITIES(/obj/item/implant/chem)
 /obj/item/implant/adrenalin
 	name = "adrenalin"
 	desc = "Removes all stuns and knockdowns."
-	var/uses
+	var/uses //: num|null
 
 /obj/item/implant/adrenalin/get_data()
 	var/dat = {"
@@ -524,7 +524,7 @@ CAPABILITIES(/obj/item/implant/chem)
 "} + span_bold("Integrity:") + {"Implant can only be used three times before the nanobots are depleted."}
 	return dat
 
-/obj/item/implant/adrenalin/trigger(emote, mob/source as mob, mob/actor)
+/obj/item/implant/adrenalin/trigger(emote as text, mob/source as mob, mob/actor)
 	if (src.uses < 1)	return 0
 	if (emote == "pale")
 		src.uses--
@@ -567,7 +567,7 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	every(2 SECONDS, then(PROC_REF(death_alarm_step)), when = nameof(alarm_armed))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(death_alarm_emp))))
 
-/obj/item/implant/death_alarm/proc/death_alarm_step(datum/act/timer/A)
+/obj/item/implant/death_alarm/proc/death_alarm_step(datum/act/timer/A) as null
 	if (!implanted) return
 	var/mob/M = imp_in()
 
@@ -576,7 +576,7 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	else if(M.stat == 2)
 		activate("death")
 
-/obj/item/implant/death_alarm/activate(cause)
+/obj/item/implant/death_alarm/activate(cause as text)
 	var/mob/M = imp_in()
 	var/area/t = get_area(M)
 	if(!t) // Failsafe
@@ -604,7 +604,7 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 			set_alarm_armed(FALSE)
 
 /// For some reason alarms stop going off in case they are emp'd, even without this.
-/obj/item/implant/death_alarm/proc/death_alarm_emp(datum/act/hit/emp/A)
+/obj/item/implant/death_alarm/proc/death_alarm_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(malfunction) //so I'm just going to add a meltdown chance here
 		return HOOK_DECLINE
@@ -622,7 +622,7 @@ CAPABILITIES(/obj/item/implant/death_alarm)
 	return HOOK_DECLINE
 
 /obj/item/implant/death_alarm/post_implant(mob/source as mob)
-	mobname = source.real_name
+	mobname = text_or_null(source.real_name)
 	set_alarm_armed(TRUE)
 
 //////////////////////////////
@@ -651,7 +651,7 @@ CAPABILITIES(/obj/item/implant/compressed)
 "} + span_bold("Integrity:") + {"Implant will occasionally be degraded by the body's immune system and thus will occasionally malfunction."}
 	return dat
 
-/obj/item/implant/compressed/trigger(emote, mob/source as mob, mob/actor)
+/obj/item/implant/compressed/trigger(emote as text, mob/source as mob, mob/actor)
 	if (src.scanned() == null)
 		return 0
 
@@ -669,7 +669,7 @@ CAPABILITIES(/obj/item/implant/compressed)
 
 /obj/item/implant/compressed/post_implant(mob/source, mob/user = null)
 	var/choices = list("blink", "blink_r", "eyebrow", "chuckle", "twitch", "frown", "nod", "blush", "giggle", "grin", "groan", "shrug", "smile", "pale", "sniff", "whimper", "wink")
-	activation_emote = pick(choices)
+	activation_emote = text_or_null(pick(choices))
 	announce_activation(source)
 	if(user && !QDELETED(user))
 		open_request(src, /datum/prompt/choice/implant_emote, PROC_REF(emote_chosen), answerer = user, choices = choices, source = source)
@@ -690,14 +690,14 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 	rel_clear(src, nameof(source))
 	rel_set(src, nameof(source), captured_source)
 
-/obj/item/implant/compressed/proc/emote_chosen(datum/act/request/A)
+/obj/item/implant/compressed/proc/emote_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/implant_emote/ask = A.request
 	if(!A.answer || QDELETED(ask.answerer) || QDELETED(ask.source))
 		return
-	activation_emote = ask.value
+	activation_emote = text_or_null(ask.value)
 	announce_activation(ask.source)
 
-/obj/item/implant/compressed/proc/announce_activation(mob/source)
+/obj/item/implant/compressed/proc/announce_activation(mob/source) as null
 	if (source.mind)
 		source.mind.store_memory("Compressed matter implant can be activated by using the [src.activation_emote] emote, <B>say *[src.activation_emote]</B> to attempt to activate.", 0, 0)
 	to_chat(source, "The implanted compressed matter implant can be activated by using the [src.activation_emote] emote, <B>say *[src.activation_emote]</B> to attempt to activate.")
@@ -723,7 +723,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 		<b>Integrity:</b> Implant can only be used once before the nanobots are depleted."}
 	return dat
 
-/obj/item/implant/vrlanguage/trigger(emote, mob/source as mob, mob/actor)
+/obj/item/implant/vrlanguage/trigger(emote as text, mob/source as mob, mob/actor)
 	if (src.uses < 1)
 		return 0
 	if (emote == "smile")
@@ -765,7 +765,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 <b>Function:</b> Resizes the host whenever specific verbal command is received<BR>"}
 	return dat
 
-/obj/item/implant/sizecontrol/hear_talk(mob/M, list/message_pieces)
+/obj/item/implant/sizecontrol/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */)
 	if(M == imp_in())
 		return
 	if(owner)
@@ -774,18 +774,18 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 	var/msg = multilingual_to_message(message_pieces)
 	if(findtext(msg,"ignore"))
 		return
-	var/list/replacechars = list("&#39;" = "",">" = "","<" = "","(" = "",")" = "", "~" = "")
+	var/list/replacechars /*: list(text = text) */ = list("&#39;" = "",">" = "","<" = "","(" = "",")" = "", "~" = "")
 	msg = replace_characters(msg, replacechars)
 	hear(msg)
 	return
 
-/obj/item/implant/sizecontrol/see_emote(mob/living/M, message, m_type)
+/obj/item/implant/sizecontrol/see_emote(mob/living/M, message as text, m_type)
 	if(M == imp_in())
 		return
 	if(owner)
 		if(M != owner)
 			return
-	var/list/replacechars = list("&#39;" = "",">" = "","<" = "","(" = "",")" = "", "~" = "")
+	var/list/replacechars /*: list(text = text) */ = list("&#39;" = "",">" = "","<" = "","(" = "",")" = "", "~" = "")
 	message = replace_characters(message, replacechars)
 	var/static/regex/say_in_me = new/regex("(&#34;)(.*?)(&#)", "g")
 	while(say_in_me.Find(message))
@@ -793,7 +793,7 @@ CAPABILITIES(/datum/prompt/choice/implant_emote)
 			return
 		hear(say_in_me.group[2])
 
-/obj/item/implant/sizecontrol/hear(msg)
+/obj/item/implant/sizecontrol/hear(msg as text)
 	if (malfunction)
 		return
 
@@ -820,7 +820,7 @@ CAPABILITIES(/obj/item/implant/sizecontrol)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(sizecontrol_emp))))
 	ref_one(nameof(owner), /mob)
 /// An EMP resizes the implantee at random.
-/obj/item/implant/sizecontrol/proc/sizecontrol_emp(datum/act/hit/emp/A)
+/obj/item/implant/sizecontrol/proc/sizecontrol_emp(datum/act/hit/emp/A) as text
 	if(isliving(imp_in()))
 		var/newsize = pick(RESIZE_HUGE,RESIZE_BIG,RESIZE_NORMAL,RESIZE_SMALL,RESIZE_TINY,RESIZE_A_HUGEBIG,RESIZE_A_BIGNORMAL,RESIZE_A_NORMALSMALL,RESIZE_A_SMALLTINY)
 		var/mob/living/H = imp_in()
@@ -876,13 +876,13 @@ CAPABILITIES(/datum/prompt/text/compliance_laws)
 	var/obj/item/implanter/compliance/implanter = subject // an op's question is about its holder
 	return !QDELETED(implanter) && !QDELETED(implant) && implanter.imp == implant ? null : "implant changed"
 
-/obj/item/implanter/compliance/proc/laws_entered(datum/act/op/A)
+/obj/item/implanter/compliance/proc/laws_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/implant/compliance/implant = imp
 	if(!istype(implant)) //No using other implants.
 		to_chat(user,span_notice("A red warning pops up on the implanter's micro-screen: 'INVALID IMPLANT DETECTED.'"))
 		return OP_OK
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer || QDELETED(implant))
 		return OP_OK
 	var/newlaws = sanitize(answer.value, 2048)
@@ -905,11 +905,11 @@ CAPABILITIES(/obj/item/implanter/compliance)
 	owns_one(nameof(imp), starts = /obj/item/implant/compliance, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Only a compliance implant in the implanter has its laws asked.
-/obj/item/implanter/compliance/proc/has_compliance_implant(datum/act/op/A)
+/obj/item/implanter/compliance/proc/has_compliance_implant(datum/act/op/A) as num
 	return istype(imp, /obj/item/implant/compliance)
 
 /// The implant whose laws are being set.
-/obj/item/implanter/compliance/proc/compliance_implant(datum/act/op/A)
+/obj/item/implanter/compliance/proc/compliance_implant(datum/act/op/A) as /obj/item/implant
 	return imp
 
 /obj/item/implant/compliance
@@ -948,10 +948,10 @@ CAPABILITIES(/obj/item/implanter/compliance)
 		to_chat(target, span_notice("((OOC NOTE: If you did not agree to this, you are not compelled to follow the laws.))"))
 
 /// after() target: one step of a temporary malfunction wears off.
-/obj/item/implant/proc/malfunction_recover()
+/obj/item/implant/proc/malfunction_recover() as null
 	set_malfunction(malfunction - 1)
 
-/obj/item/implant/explosive/proc/small_boom_goes()
+/obj/item/implant/explosive/proc/small_boom_goes() as null
 	if (ishuman(imp_in()) && part)
 		//No tearing off these parts since it's pretty much killing
 		//and you can't replace groins

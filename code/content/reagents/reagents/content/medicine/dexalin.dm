@@ -17,7 +17,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	species_injuries_blood = alist(IS_VOX = alist(INJURY_TOXIN = 24))
 
-/datum/reagent/dexalin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/dexalin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Oxygenation is the treatment_tags profile. Kept: a random dose-gated burst.
 	if(alien == IS_SLIME && dose >= 15)
 		if(prob(15))

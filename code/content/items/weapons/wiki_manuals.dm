@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/book/manual/wiki)
 	/// Optional static intro HTML shown above the wiki link (oath text, etc.)
 	var/wiki_intro_html = "" as text
 
-/obj/item/book/manual/wiki/proc/get_wiki_url()
+/obj/item/book/manual/wiki/proc/get_wiki_url() as text
 	var/wiki_url = CONFIG_GET(string/wikiurl)
 	if(!wiki_url)
 		return null
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/book/manual/wiki)
 		"url" = get_wiki_url(),
 	)
 
-/obj/item/book/manual/wiki/proc/ui_act_open_wiki(datum/act/op/A)
+/obj/item/book/manual/wiki/proc/ui_act_open_wiki(datum/act/op/A) as num
 	var/url = get_wiki_url()
 	if(url && A.actor?.client)
 		A.actor.client << link(url)

@@ -34,10 +34,10 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 	op("zaddat_custom_suit_verb", menu(button = "Customize Shroud"), label("Customize Shroud"), needs(carried(), req_is(nameof(has_been_customized), FALSE, because = MSG(zaddat/has_been_customized))), then(PROC_REF(zaddat_custom_suit_verb)))
 
 /// Old verb "Customize Shroud": ask which style, then zaddat_customize() applies it.
-/obj/item/clothing/suit/space/void/zaddat/proc/zaddat_custom_suit_verb(datum/act/op/A)
+/obj/item/clothing/suit/space/void/zaddat/proc/zaddat_custom_suit_verb(datum/act/op/A) as num
 	return zaddat_customize(A.actor)
 
-/obj/item/clothing/suit/space/void/zaddat/proc/zaddat_customize(mob/user, selected_style = null)
+/obj/item/clothing/suit/space/void/zaddat/proc/zaddat_customize(mob/user, selected_style = null) as num
 	var/mob/M = user
 	if(isnull(selected_style))
 		return open_style_request(user, "Suit Style")
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 	set_has_been_customized(TRUE)
 	return TRUE
 
-/obj/item/clothing/suit/space/void/zaddat/proc/open_style_request(mob/user, prompt_title)
+/obj/item/clothing/suit/space/void/zaddat/proc/open_style_request(mob/user, prompt_title as text) as null
 	var/original_client_ckey
 	if(istype(user, /client))
 		var/client/C = user
@@ -323,22 +323,23 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/zaddat)
 		return
 	open_request(src, /datum/prompt/choice/shroud_style, PROC_REF(style_chosen), answerer = user, title = prompt_title, original_client_ckey = original_client_ckey)
 
-/obj/item/clothing/suit/space/void/zaddat/proc/style_chosen(datum/act/request/A)
+/obj/item/clothing/suit/space/void/zaddat/proc/style_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_style_answer(A)
 	SStgui.update_uis(src)
 
-/obj/item/clothing/suit/space/void/zaddat/proc/apply_style_answer(datum/act/request/A)
+/obj/item/clothing/suit/space/void/zaddat/proc/apply_style_answer(datum/act/request/A) as num
 	var/datum/prompt/choice/shroud_style/request = A.request
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	return zaddat_customize(user, A.answer.value)
 
 /datum/prompt/choice/shroud_style
 	question = "Which suit style would you like?"
 	timeout = 0
 	choices = list("Engineer", "Spacer", "Knight", "Fashion", "Bishop", "Hegemony", "Rugged", "Soft")
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 
 /datum/prompt/choice/shroud_style/recheck_extra()
 	. = ..()

@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// The starting camera (owns_one(starts =)) on its own network.
-/obj/item/integrated_circuit/output/video_camera/proc/make_camera(current)
+/obj/item/integrated_circuit/output/video_camera/proc/make_camera(current /*: /datum|path|null */) as /obj/machinery/camera/intcircuit
 	camera_network_id = "ic_cam_[sequential_id(/obj/item/integrated_circuit/output/video_camera)]"
 	return new /obj/machinery/camera/intcircuit(src, camera_network_id, see_dark)
 
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	update_camera_name()
 	update_camera_status()
 
-/obj/item/integrated_circuit/output/video_camera/proc/update_camera_name()
+/obj/item/integrated_circuit/output/video_camera/proc/update_camera_name() as null
 	if(!camera)
 		return
 	var/new_name = get_pin_data(IC_INPUT, 1)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	camera.c_tag = text_or_null(new_name)
 	camera.name = new_name
 
-/obj/item/integrated_circuit/output/video_camera/proc/update_camera_status()
+/obj/item/integrated_circuit/output/video_camera/proc/update_camera_status() as null
 	if(!camera)
 		return
 	var/should_be_active = get_pin_data(IC_INPUT, 2)
@@ -70,8 +70,8 @@ CAPABILITIES(/obj/item/integrated_circuit/output/video_camera)
 	set_power_draw_idle(0)
 
 /// Old attackby.
-/obj/item/integrated_circuit/output/video_camera/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/integrated_circuit/output/video_camera/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/integrated_circuit/input/video_camera_input))
 		var/obj/item/integrated_circuit/input/video_camera_input/input = W
@@ -123,18 +123,18 @@ CAPABILITIES(/obj/machinery/camera/intcircuit)
 	setup(PROC_REF(join_camera_net))
 
 /// The network a circuit camera is made on (its constructor param).
-/obj/machinery/camera/intcircuit/var/network_id
+/obj/machinery/camera/intcircuit/var/network_id //: text|null
 
 /// The camera's network is the one it was made on (its constructor param); with none it keeps its own.
-/obj/machinery/camera/intcircuit/proc/network_of_id(target)
+/obj/machinery/camera/intcircuit/proc/network_of_id(target) as /list /*returns: list(text)*/
 	return network_id ? list(network_id) : network
 
 /// A circuit camera is numbered, not named after its area.
-/obj/machinery/camera/intcircuit/proc/roll_circuit_tag(datum/roller/R)
+/obj/machinery/camera/intcircuit/proc/roll_circuit_tag(datum/roller/R) as text
 	return "IC Camera #[R.number(1000, 9999)]"
 
 /// Once its init ran: the camera is named by its tag and joins the camera net (it leaves in lifecycle_dematerialize()).
-/obj/machinery/camera/intcircuit/proc/join_camera_net()
+/obj/machinery/camera/intcircuit/proc/join_camera_net() as null
 	name = c_tag
 	GLOB.cameranet.addCamera(src)
 
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/machinery/camera/intcircuit)
 	. = ..()
 	GLOB.cameranet.removeCamera(src)
 
-/obj/machinery/camera/intcircuit/update_coverage(network_change = 0)
+/obj/machinery/camera/intcircuit/update_coverage(network_change = 0 as num)
 	GLOB.cameranet.updateVisibility(src, 0)
 
 /obj/machinery/camera/intcircuit/can_use()
@@ -207,8 +207,8 @@ CAPABILITIES(/obj/item/integrated_circuit/input/video_camera_input)
 		. += span_notice(" - [cam.camera?.c_tag || "Unknown"] ([status_text])")
 
 /// Old attackby.
-/obj/item/integrated_circuit/input/video_camera_input/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/integrated_circuit/input/video_camera_input/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/integrated_circuit/output/video_camera))
 		W.attackby(src, user)
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/item/integrated_circuit/input/video_camera_input)
 CAPABILITIES(/datum/tgui_module/camera/intcircuit)
 	ref_one(nameof(owner_circuit), /obj/item/integrated_circuit/input/video_camera_input)
 
-/datum/tgui_module/camera/intcircuit/New(host)
+/datum/tgui_module/camera/intcircuit/New(host /*: /datum */)
 	rel_set(src, nameof(owner_circuit), host)
 	// Pass an empty network list - we override get_available_cameras
 	..(host, list("intcircuit_dummy"))
@@ -243,7 +243,7 @@ CAPABILITIES(/datum/tgui_module/camera/intcircuit)
 	return owner_circuit()
 
 /datum/tgui_module/camera/intcircuit/get_available_cameras(mob/user)
-	var/list/D = list()
+	var/list/D /*: list(text = /obj/machinery/camera/intcircuit) */ = list()
 	if(!owner_circuit())
 		return D
 	for(var/obj/item/integrated_circuit/output/video_camera/cam_circuit in owner_circuit().paired_cameras)
@@ -254,11 +254,11 @@ CAPABILITIES(/datum/tgui_module/camera/intcircuit)
 			D["[ckey(C.c_tag)]"] = C
 	return D
 
-/datum/tgui_module/camera/intcircuit/proc/update_camera_list()
+/datum/tgui_module/camera/intcircuit/proc/update_camera_list() as null
 	return
 
 /// Switching cameras forgets the last turf first, then the module switches as usual.
-/datum/tgui_module/camera/intcircuit/ui_act_switch_camera(datum/act/op/A, name)
+/datum/tgui_module/camera/intcircuit/ui_act_switch_camera(datum/act/op/A, name as text)
 	rel_clear(src, nameof(last_camera_turf))
 	return ..()
 

@@ -5,7 +5,7 @@
 	color = "#000000"
 	taste_description = "more, more, now, quick, get yourself some more, don't stop"
 
-/datum/reagent/drink/coffee/nukie/mega/fast/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/fast/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(prob(1))
 		act_message(M, null, others = span_danger("%U% sizzles!"), chat_type = MESSAGE_TYPE_WARNING)

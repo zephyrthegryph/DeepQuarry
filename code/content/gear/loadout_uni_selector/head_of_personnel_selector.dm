@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/head_of_personnel_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"uniform w/ dress"=/obj/item/clothing/under/dress/dress_hop,
 		"HR director"=/obj/item/clothing/under/dress/dress_hr,
 		"voidsuit underlayer"=/obj/item/clothing/under/undersuit/command,

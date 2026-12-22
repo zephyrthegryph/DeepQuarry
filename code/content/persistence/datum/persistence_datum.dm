@@ -16,29 +16,29 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 	SetFilename()
 	..()
 
-/datum/persistent/proc/SetFilename()
+/datum/persistent/proc/SetFilename() as null
 	if(name)
 		filename = "data/persistent/[lowertext(using_map.name)]-[lowertext(name)].json"
 	if(!isnull(entries_decay_at) && !isnull(entries_expire_at))
 		entries_decay_at = round(entries_expire_at * entries_decay_at)
 
 /// Reads the saved tokens from the file and applies them to the world (called once by SSpersistence).
-/datum/persistent/proc/load_saved()
+/datum/persistent/proc/load_saved() as null
 	if(fexists(filename))
-		var/list/tokens = json_decode(file2text(filename))
+		var/list/tokens /*: json */ = json_decode(file2text(filename))
 		for(var/list/token in tokens)
 			if(!CheckTokenSanity(token))
 				tokens -= token
 		ProcessAndApplyTokens(tokens)
 
-/datum/persistent/proc/GetValidTurf(turf/T, list/token)
+/datum/persistent/proc/GetValidTurf(turf/T, list/token /*: list(text = json) */) as /turf
 	if(T && CheckTurfContents(T, token))
 		return T
 
-/datum/persistent/proc/CheckTurfContents(turf/T, list/token)
+/datum/persistent/proc/CheckTurfContents(turf/T, list/token /*: list(text = json) */) as num
 	return TRUE
 
-/datum/persistent/proc/CheckTokenSanity(list/token)
+/datum/persistent/proc/CheckTokenSanity(list/token /*: list(text = json) */) as num
 	return ( \
 		!isnull(token["x"]) && \
 		!isnull(token["y"]) && \
@@ -48,10 +48,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 	)
 
 // Restores saved data to world
-/datum/persistent/proc/CreateEntryInstance(turf/creating, list/token)
+/datum/persistent/proc/CreateEntryInstance(turf/creating, list/token /*: list(text = json) */) as /atom
 	return
 
-/datum/persistent/proc/ProcessAndApplyTokens(list/tokens)
+/datum/persistent/proc/ProcessAndApplyTokens(list/tokens) as /turf
 
 	// If it's old enough we start to trim down any textual information and scramble strings.
 	for(var/list/token in tokens)
@@ -79,7 +79,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 			if(.)
 				CreateEntryInstance(., token)
 
-/datum/persistent/proc/IsValidEntry(atom/entry)
+/datum/persistent/proc/IsValidEntry(atom/entry) as num
 	if(!istype(entry))
 		return FALSE
 	if(GetEntryAge(entry) >= entries_expire_at)
@@ -92,10 +92,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 		return FALSE
 	return TRUE
 
-/datum/persistent/proc/GetEntryAge(atom/entry)
+/datum/persistent/proc/GetEntryAge(atom/entry) as num
 	return 0
 
-/datum/persistent/proc/CompileEntry(atom/entry)
+/datum/persistent/proc/CompileEntry(atom/entry) as /list /*returns: list(text = json)*/
 	var/turf/T = get_turf(entry)
 	return list(
 		"x" = T.x,
@@ -104,7 +104,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 		"age" = GetEntryAge(entry)
 	)
 
-/datum/persistent/proc/Shutdown()
+/datum/persistent/proc/Shutdown() as null
 	if(fexists(filename))
 		fdel(filename)
 
@@ -117,11 +117,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 	if(to_store.len)
 		to_file(file(filename), json_encode(to_store))
 
-/datum/persistent/proc/RemoveValue(atom/value)
+/datum/persistent/proc/RemoveValue(atom/value) as null
 	spent(value)
 
-/datum/persistent/proc/GetAdminSummary(mob/user, can_modify)
-	var/list/my_tracks = slot_datums(persistence_tracking_values()[type])
+/datum/persistent/proc/GetAdminSummary(mob/user, can_modify as num) as /list /*returns: list(text)*/
+	var/list/my_tracks /*: list(/datum) */ = slot_datums(persistence_tracking_values()[type])
 	if(!length(my_tracks))
 		return
 
@@ -135,7 +135,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/persistent)
 	. += "<tr><td colspan = 4><hr></td></tr>"
 
 
-/datum/persistent/proc/GetAdminDataStringFor(thing, can_modify, mob/user)
+/datum/persistent/proc/GetAdminDataStringFor(thing, can_modify as num, mob/user) as text
 	if(can_modify)
 		. = "<td colspan = 3>[thing]</td><td><a href='byond://?src=[REF(src)];[HrefToken(user)];caller=[REF(user)];remove_entry=[REF(thing)]'>Destroy</a></td>"
 	else

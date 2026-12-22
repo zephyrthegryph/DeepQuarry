@@ -7,7 +7,7 @@ import {
   releaseHeldKeys,
   releaseHotKey,
 } from 'tgui/hotkeys';
-import { Button, Section } from 'tgui-core/components';
+import { Box, Button, Section } from 'tgui-core/components';
 import type { ShuttleControlActions } from '../generated/ShuttleControl';
 import {
   blend,
@@ -160,6 +160,7 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
   const [pressed, setPressed] = useState<string[]>([]);
   const [travel, setTravel] = useState(false);
   const chart = useMemo(() => chartData(helm.chart), [helm.chart]);
+  const cutter = data.subtemplate === 'Cutter';
   const flying = data.shuttle_state === 'in_transit';
   const ownsKeys = !!helm.manual && !helm.occupied;
   const pilot = !!(flying && ownsKeys && chart);
@@ -245,7 +246,22 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
         {chart ? (
           <Radar chart={chart} />
         ) : (
-          <div>Waiting for navigation data…</div>
+          cutter ? (
+            <Section title="Preflight">
+              <p>Build a detached deck in space with up to 256 connected tiles.</p>
+              <p>
+                Fit vector thrusters from the steel construction menu. Click a
+                thruster to rotate the exhaust opposite the desired movement.
+                Place sideways jets ahead of or behind this console to turn.
+              </p>
+              <p>
+                Install a galaxy navigation console before launch to visit
+                expedition stations. Hold Space to brake before jumping.
+              </p>
+            </Section>
+          ) : (
+            <div>Waiting for navigation data…</div>
+          )
         )}
         <div
           style={{
@@ -277,7 +293,7 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
                   : flying
                     ? 'Docking guidance'
                     : data.can_launch
-                      ? 'Docked'
+                      ? cutter ? 'Awaiting launch' : 'Docked'
                       : data.shuttle_status}
           </div>
           {chart && (
@@ -290,7 +306,7 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
             </div>
           )}
         </Section>
-        <Section title="Berth">
+        <Section title={cutter ? 'Local flight' : 'Berth'}>
           {flying && reversible ? (
             <>
               <Button fluid selected={local} onClick={() => setTravel(false)}>
@@ -310,20 +326,36 @@ export function Helm({ helm }: { helm: NonNullable<Data['helm']> }) {
             disabled={flying ? !pilot : !data.can_launch}
             onClick={() =>
               flying
-                ? act('helm_control', { command: local ? 'return' : 'dock' })
+                ? act('helm_control', { command: cutter ? 'brake' : local ? 'return' : 'dock' })
                 : act('helm_launch')
             }
           >
-            {flying ? 'Dock' : 'Undock'}
+            {cutter ? (flying ? 'Dampen' : 'Launch') : flying ? 'Dock' : 'Undock'}
           </Button>
-          <Button
+          {!cutter && <Button
             fluid
             color="bad"
             disabled={!data.can_force || !!helm.occupied}
             onClick={() => act('force')}
           >
             Force launch
-          </Button>
+          </Button>}
+          {flying && (
+            <Box>
+              <Button disabled={!pilot} onClick={() => act('helm_control', { command: 'up' })}>Deck up</Button>
+              <Button disabled={!pilot} onClick={() => act('helm_control', { command: 'down' })}>Deck down</Button>
+            </Box>
+          )}
+          {cutter && flying && (
+            <>
+              <Button fluid disabled={!pilot} onClick={() => act('helm_control', { command: 'dock' })}>
+                Lock alongside
+              </Button>
+              <Button fluid disabled={!pilot} onClick={() => act('helm_control', { command: 'return' })}>
+                Release lock
+              </Button>
+            </>
+          )}
         </Section>
         <Section title="Pilot controls">
           <div

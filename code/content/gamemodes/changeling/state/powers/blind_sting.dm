@@ -8,10 +8,10 @@
 	allowduringlesserform = TRUE
 	verbpath = /mob/proc/changeling_blind_sting
 
-/mob/proc/changeling_blind_sting()
+/mob/proc/changeling_blind_sting() as num
 	return changeling_blind_sting_stage()
 
-/mob/proc/changeling_blind_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_blind_sting_stage(mob/living/carbon/selected_target) as num
 	var/datum/changeling/comp = is_changeling(src)
 	var/mob/living/carbon/T = changeling_sting(20, PROC_REF(changeling_blind_sting_target_answered), selected_target)
 	if(!T)
@@ -29,7 +29,7 @@
 	return TRUE
 
 
-/mob/proc/changeling_blind_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_blind_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_blind_sting_stage(A.answer.value)

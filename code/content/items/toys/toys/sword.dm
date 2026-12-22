@@ -6,7 +6,7 @@
 	desc = "A cheap, plastic replica of an energy sword. Realistic sounds! Ages 8 and up."
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "esword"
-	var/lcolor
+	var/lcolor as text|null
 	var/rainbow = FALSE as num
 	item_icons = list(
 		slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/toy/sword)
 		then(PROC_REF(blade_recolored)))
 
 /// Old attack_self: extend or retract the plastic blade.
-/obj/item/toy/sword/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/sword/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_active(!active)
 	if(active)
@@ -49,12 +49,12 @@ CAPABILITIES(/obj/item/toy/sword)
 	look.held_state(active ? "[base]_blade" : base)
 
 /// The recolour was confirmed: the colour picker is next.
-/obj/item/toy/sword/proc/recolor_confirmed(datum/act/op/A)
+/obj/item/toy/sword/proc/recolor_confirmed(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["sure"]
 	return !!R?.value
 
 /// Old click_alt: the blade takes the picked colour.
-/obj/item/toy/sword/proc/blade_recolored(datum/act/op/A)
+/obj/item/toy/sword/proc/blade_recolored(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["colour"]
 	if(!R)
 		return OP_OK
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/toy/sword)
 	. += span_notice("Alt-click to recolor it.")
 
 /// Old attackby: a multitool switches the rainbow blade while it is retracted (the click goes on).
-/obj/item/toy/sword/proc/interaction_item(datum/act/op/A)
+/obj/item/toy/sword/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_MULTITOOL) && !active)

@@ -2,7 +2,7 @@
 ADMIN_VERB(roll_dices, R_FUN, "Roll Dice", "Allows to roll a dice.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	return advance_dice(user)
 
-/datum/admin_verb/roll_dices/proc/dice_answered(datum/act/request/A)
+/datum/admin_verb/roll_dices/proc/dice_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/next_stage
@@ -22,7 +22,7 @@ ADMIN_VERB(roll_dices, R_FUN, "Roll Dice", "Allows to roll a dice.", ADMIN_CATEG
 		show_game = next_stage == 3 ? ask.value : ask.show_game
 	advance_dice(A.request.answerer.client, next_stage, sum, side, show_game, A.request.value)
 
-/datum/admin_verb/roll_dices/proc/advance_dice(client/user, stage = 0, sum = null, side = null, show_game = null, show_result = null)
+/datum/admin_verb/roll_dices/proc/advance_dice(client/user, stage = 0 as num, sum = null, side = null, show_game = null, show_result = null) as null
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
@@ -61,8 +61,8 @@ ADMIN_VERB(roll_dices, R_FUN, "Roll Dice", "Allows to roll a dice.", ADMIN_CATEG
 	min_value = 0
 	max_value = INFINITY
 	step = 1
-	var/next_stage
-	var/sum
+	var/next_stage //: num|null
+	var/sum //: num|null
 	recheck_on_open = TRUE
 
 /datum/prompt/number/admin_dice/present(mob/user)
@@ -77,9 +77,9 @@ ADMIN_VERB(roll_dices, R_FUN, "Roll Dice", "Allows to roll a dice.", ADMIN_CATEG
 	title = "Show world?"
 	buttons = TRUE
 	choices = list("Yes", "No")
-	var/next_stage
-	var/sum
-	var/side
-	var/show_game
+	var/next_stage //: num|null
+	var/sum //: num|null
+	var/side //: num|null
+	var/show_game //: num|null
 	recheck_on_open = TRUE
 

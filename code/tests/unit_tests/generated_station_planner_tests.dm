@@ -49,7 +49,9 @@
 	var/datum/generated_station_prng/seed_stream = new(20260717)
 	var/seed = ((seed_stream.next() + 1) % 2147483646) + 1
 	var/datum/generated_station_spec/first = planner.plan(seed, 88, 92)
+	TEST_ASSERT_NOTNULL(first, "The planner refused seed [seed] at 88x92: [planner.error_message]")
 	var/datum/generated_station_spec/second = planner.plan(seed, 88, 92)
+	TEST_ASSERT_NOTNULL(second, "The planner refused seed [seed] at 88x92 the second time: [planner.error_message]")
 	TEST_ASSERT_EQUAL(first.architecture_style, second.architecture_style, "Same seed changed architectural style")
 	TEST_ASSERT_EQUAL(first.faction_id, second.faction_id, "Same seed changed station faction")
 	TEST_ASSERT_EQUAL(first.security_tier, second.security_tier, "Same seed changed security tier")

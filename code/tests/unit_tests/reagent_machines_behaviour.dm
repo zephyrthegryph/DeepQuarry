@@ -3,7 +3,7 @@
 // (snapshots/pins/) show the menus; these show the effects.
 
 /// The machine under test, allocated next to the actor.
-/datum/unit_test/p2_reagents/proc/rm_machine(type)
+/datum/unit_test/p2_reagents/proc/rm_machine(type /*: path */) as /obj/machinery
 	var/obj/machinery/M = allocate(type, run_loc_floor_bottom_left)
 	M.set_anchored(TRUE) // wrenched down, as it would be in use
 	return M

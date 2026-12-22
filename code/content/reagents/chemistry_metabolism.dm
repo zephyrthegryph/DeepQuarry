@@ -1,15 +1,15 @@
 /datum/reagents/metabolism
-	var/metabolism_class //CHEM_TOUCH, CHEM_INGEST, or CHEM_BLOOD
+	var/metabolism_class /* CHEM_TOUCH, CHEM_INGEST, or CHEM_BLOOD */ //: num|null
 	var/metabolism_speed = 1 as num	// Multiplicative, 1 is full speed, 0.5 is half, etc.
 	var/mob/living/carbon/parent
 	/// This cycle's uptake, while metabolize() runs: reagent -> its offset in `cycle_out` (Rust's flat answer, CHEM_CYCLE_OUT per reagent).
-	var/tmp/list/cycle_at
-	var/tmp/list/cycle_out
+	var/tmp/list/cycle_at //: list(/datum/reagent = num)
+	var/tmp/list/cycle_out //: list(num)
 	/// This cycle's absorbed share of each reagent (ingest), in `cycle_at` order.
-	var/tmp/list/cycle_absorbed
+	var/tmp/list/cycle_absorbed //: list(num)
 
 
-/datum/reagents/metabolism/New(max = 100, mob/living/carbon/parent_mob, met_class = null)
+/datum/reagents/metabolism/New(max = 100 as num, mob/living/carbon/parent_mob, met_class = null as num)
 	..(max, parent_mob)
 
 	if(met_class)
@@ -19,7 +19,7 @@
 
 /// One Life cycle: every reagent's uptake is worked out first, all at once (the rates here, then the dose and overdose maths in one Rust
 /// call, vg_chem::metabolism::cycle), then each reagent's on_mob_life() applies its own (doc/rewrite/reagents.md §4).
-/datum/reagents/metabolism/proc/metabolize()
+/datum/reagents/metabolism/proc/metabolize() as null
 
 	var/metabolism_type = 0 //non-human mobs
 	if(ishuman(parent))
@@ -37,12 +37,12 @@
 	end_batch()
 
 /// Works out this cycle's uptake of each of `reagents` that acts on the parent (cycle_taken() reads it).
-/datum/reagents/metabolism/proc/plan_cycle(list/reagents)
+/datum/reagents/metabolism/proc/plan_cycle(list/reagents /*: list(/datum/reagent) */) as null
 	cycle_at = list()
 	cycle_absorbed = list()
 	if(!istype(parent))
 		return
-	var/list/body = cycle_body()
+	var/list/body /*: list(list(num)|num) */ = cycle_body()
 	var/list/args_flat = list()
 	var/od_threshold = parent.species?.chemOD_threshold
 	var/od_species_mod = 1
@@ -54,7 +54,7 @@
 			continue
 		var/list/rate = R.cycle_rate(parent, src, body)
 		cycle_at[R] = length(cycle_absorbed) * CHEM_CYCLE_OUT
-		cycle_absorbed += rate[2]
+		LAZYADD(cycle_absorbed, rate[2])
 		var/od_allowed = R.overdose && (metabolism_class != CHEM_TOUCH || R.can_overdose_touch)
 		args_flat += R.volume
 		args_flat += rate[1]
@@ -67,15 +67,17 @@
 
 /// This cycle's uptake of `R`: list(removed, dose, max_dose, overdosing, overdose injury, absorbed share), CHEM_TAKEN_*. A reagent the
 /// cycle did not plan (added during it, or an on_mob_life() called outside one) is worked out on its own.
-/datum/reagents/metabolism/proc/cycle_taken(datum/reagent/R)
+/datum/reagents/metabolism/proc/cycle_taken(datum/reagent/R) as /list /*returns: tuple(num, num, num, num, num, num)*/
 	var/at = cycle_at?[R]
 	if(isnull(at))
-		var/list/kept = list(cycle_at, cycle_out, cycle_absorbed)
+		var/list/previous_at /*: list(/datum/reagent = num) */ = cycle_at
+		var/list/previous_out = cycle_out
+		var/list/previous_absorbed = cycle_absorbed
 		plan_cycle(list(R))
 		var/list/taken = cycle_at[R] == 0 ? cycle_taken(R) : list(0, R.dose, R.max_dose, FALSE, 0, 1)
-		cycle_at = kept[1]
-		cycle_out = kept[2]
-		cycle_absorbed = kept[3]
+		cycle_at = previous_at
+		cycle_out = previous_out
+		cycle_absorbed = previous_absorbed
 		return taken
 	var/list/taken = cycle_out.Copy(at + 1, at + 1 + CHEM_CYCLE_OUT)
 	taken += cycle_absorbed[at / CHEM_CYCLE_OUT + 1]
@@ -84,9 +86,9 @@
 /// The body's share of this cycle's uptake rates, the same for every reagent, indexed by CHEM_BODY_*: the factors applied in order to a
 /// reagent's own metabolism (REMOVED), the stomach's rate (INGEST_REMOVED) and the share absorbed (INGEST_ABSORBED). Species, traits,
 /// modifiers and afflictions (STAT_METABOLISM_MULT), this holder's speed, the heart's pulse, the stomach and intestine, or a machine's pump and cycler.
-/datum/reagents/metabolism/proc/cycle_body()
+/datum/reagents/metabolism/proc/cycle_body() as /list /*returns: list(list(num)|num)*/
 	var/mob/living/carbon/M = parent
-	var/list/removed = list()
+	var/list/removed /*: list(num) */ = list()
 	var/ingest_rem_mult = 1
 	var/ingest_abs_mult = 1
 	var/metabolism = M.metabolism_mult

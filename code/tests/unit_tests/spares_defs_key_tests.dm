@@ -4,7 +4,7 @@
 /// Observes a human so the human carries a grant (a hook activation) while it listens.
 /obj/item/fixture_spares_listener
 
-/obj/item/fixture_spares_listener/proc/heard(datum/act/A)
+/obj/item/fixture_spares_listener/proc/heard(datum/act/A) as null
 	return
 
 /datum/unit_test/spares_defs_key_follows_activations
@@ -23,7 +23,7 @@
 	plan_spares_draw(H, nameof(/atom::desc))
 	TEST_ASSERT_EQUAL(H.rx.spares_defs_key, fresh_key(H), "rebuilt without it")
 
-/datum/unit_test/spares_defs_key_follows_activations/proc/fresh_key(datum/E)
+/datum/unit_test/spares_defs_key_follows_activations/proc/fresh_key(datum/E) as text
 	var/list/defs = list()
 	for(var/datum/activation/A as anything in E.rx?.activations)
 		if(!A.dead && A.runs)

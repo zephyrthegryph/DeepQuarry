@@ -12,7 +12,7 @@
 	interface_name = "electrowarfare system"
 	interface_desc = "An active counter-electronic warfare suite that disrupts AI tracking."
 
-/obj/item/rig_module/electrowarfare_suite/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/electrowarfare_suite/activate(skip_engage = 0 as num, mob/user)
 
 	if(!..())
 		return
@@ -21,7 +21,7 @@
 	var/mob/living/M = holder.wearer()
 	STATE_SET(M, mob_misc, digitalcamo, STATE_GET(M, mob_misc, digitalcamo) + 1)
 
-/obj/item/rig_module/electrowarfare_suite/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/electrowarfare_suite/deactivate(forced = FALSE as num, mob/user)
 
 	if(!..())
 		return

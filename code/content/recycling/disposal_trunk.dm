@@ -10,11 +10,11 @@ CAPABILITIES(/obj/structure/disposalpipe/trunk)
 	ref_one(nameof(linked))
 
 /// Links the machine on its tile, once it exists.
-/obj/structure/disposalpipe/trunk/proc/link_after_init(datum/act/timer/A)
+/obj/structure/disposalpipe/trunk/proc/link_after_init(datum/act/timer/A) as null
 	update()
 
 // its linked machine unlinks.
-/obj/structure/disposalpipe/trunk/on_destroy(force)
+/obj/structure/disposalpipe/trunk/on_destroy(force as num)
 	if(linked()) //Linked to something, better unlink.
 		PUBLISH(linked(), disposal_unlink)
 	..()
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/structure/disposalpipe/trunk)
 // Override attackby so we disallow trunkremoval when somethings ontop
 
 /// Old attackby.
-/obj/structure/disposalpipe/trunk/proc/interaction_item(datum/act/op/A)
+/obj/structure/disposalpipe/trunk/proc/interaction_item(datum/act/op/A) as num
 	//Linked atom.
 	if(linked())
 		return OP_PASS
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/structure/disposalpipe/trunk)
 	return null
 
 // nextdir
-/obj/structure/disposalpipe/trunk/nextdir(fromdir)
+/obj/structure/disposalpipe/trunk/nextdir(fromdir as num)
 	if(fromdir == DOWN)
 		return dir
 	else
@@ -64,5 +64,5 @@ CAPABILITIES(/obj/structure/disposalpipe/trunk)
 	return linked
 
 /// Its one end faces the way it was placed.
-/obj/structure/disposalpipe/trunk/proc/facing_end()
+/obj/structure/disposalpipe/trunk/proc/facing_end() as num
 	return dir

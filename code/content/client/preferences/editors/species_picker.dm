@@ -60,7 +60,7 @@ UI_SCHEMA(pref_editor_species_picker_static, row(all_species = map_of(schema_tex
 /// First-sentence pitch from a blurb. Splits on the first period+space so we
 /// don't split mid-word; falls back to the whole blurb if there's no sentence
 /// break in the first ~140 chars.
-/proc/species_pitch(text)
+/proc/species_pitch(text as text) as text
 	if(!istext(text))
 		return ""
 	var/idx = findtext(text, ". ")
@@ -70,80 +70,70 @@ UI_SCHEMA(pref_editor_species_picker_static, row(all_species = map_of(schema_tex
 		return text
 	return copytext_char(text, 1, 138) + "…"
 
-/// Per-species base64 thumbnail cache. A species with an icobase "preview" state is filed at world init (pure icon() + icon2base64,
+/// Per-species base64 thumbnail cache. A species with a picker icon or icobase "preview" state is filed at world init (pure icon() + icon2base64,
 /// milliseconds each). One without needs a mannequin built and rendered (a few hundred ms): those are listed in
 /// GLOB.species_preview_slow_pending and built one per step by the creator warm-up job SScharacter_setup starts once every system is
 /// ready (creator_warmup_step()), so no player's picker and no answer pays for one.
-GLOBAL_LIST_EMPTY(species_preview_cache) // ALLOW(cache): prewarmed preview store with synthetic keys written from several places
+GLOBAL_LIST_EMPTY(species_preview_cache) /* ALLOW(cache): prewarmed preview store with synthetic keys written from several places */ //: list(text = num|text)
 
 /// The species whose thumbnail needs a mannequin, waiting for the creator warm-up job.
-GLOBAL_LIST_EMPTY(species_preview_slow_pending)
+GLOBAL_LIST_EMPTY(species_preview_slow_pending) //: list(text)
 
-GLOBAL_LIST_INIT(species_preview_cache_warm_init, warm_species_preview_cache()) // ALLOW(cache): warm-up initializer, not a cache
+GLOBAL_VAR_INIT(species_preview_cache_warm_init, warm_species_preview_cache()) //: num
 GLOBAL_PROTECT(species_preview_cache_warm_init)
 
-/proc/warm_species_preview_cache()
-	. = list()
+/proc/warm_species_preview_cache() as num
+	. = TRUE
 	for(var/species_name in GLOB.playable_species)
 		var/datum/species/S = GLOB.all_species[species_name]
 		if(!S || species_name == SPECIES_CUSTOM)
 			continue
-		if(icon_exists(S.icobase, "preview"))
+		if(S.picker_icon || icon_exists(S.icobase, "preview"))
 			species_preview_b64(S)
 		else
-			GLOB.species_preview_slow_pending |= species_name
+			LAZYOR(GLOB.species_preview_slow_pending, species_name)
 	// Synthetic Robot / pAI entries share the same cache so the picker can
 	// render them through the same <img data:...> path as real species.
+	if(GLOB.species_preview_cache["__robot__"] && GLOB.species_preview_cache["__pai__"])
+		return .
 	var/icon/r = icon('icons/mob/robot/default.dmi', "default", dir = SOUTH, frame = 1, moving = FALSE)
 	GLOB.species_preview_cache["__robot__"] = icon2base64(r)
 	var/icon/p = icon('icons/mob/pai.dmi', "pai-repairbot", dir = SOUTH, frame = 1, moving = FALSE)
 	GLOB.species_preview_cache["__pai__"] = icon2base64(p)
 
-/// A client is joining now (its login checks are outstanding, or it connected in the last minute): the background thumbnail builds wait.
-/proc/species_preview_someone_joining()
+/// A client is joining now (its login checks are outstanding): the background thumbnail builds wait.
+/proc/species_preview_someone_joining() as num
 	for(var/client/C as anything in GLOB.clients)
-		if(C.login_pending || ELAPSED(C, connection_time, CLOCK_WORLD) < 1 MINUTES)
+		if(C.login_pending)
 			return TRUE
 	return FALSE
 
 /// The thumbnail a catalog may show now: the cached one, or one from a "preview" state (milliseconds). Never a mannequin build: a species
 /// that needs one shows none until the warm-up job (or its portrait landing) files it, and every picker is pushed it then.
-/proc/species_preview_if_cheap(datum/species/S)
+/proc/species_preview_if_cheap(datum/species/S) as num|text
 	if(!istype(S))
 		return null
 	if(GLOB.species_preview_cache[S.name])
 		return GLOB.species_preview_cache[S.name]
-	if(icon_exists(S.icobase, "preview"))
+	if(S.picker_icon || icon_exists(S.icobase, "preview"))
 		return species_preview_b64(S)
-	GLOB.species_preview_slow_pending |= S.name
+	var/asked_at = GLOB.species_preview_waits[S.name]
+	if(!asked_at || TIME_NOW(CLOCK_WORLD) - asked_at >= 15 SECONDS)
+		LAZYOR(GLOB.species_preview_slow_pending, S.name)
+		SScharacter_setup.request_species_thumbnail(S.name)
 	return null
 
 /// Species thumbnails rendering in the portrait cache: species name -> when it was asked for (a render that never landed is asked again).
-GLOBAL_LIST_EMPTY(species_preview_waits)
-/// The portrait key of each rendering thumbnail -> the names of the species waiting on it, for the waiter.
-GLOBAL_LIST_EMPTY(species_preview_keys)
-GLOBAL_DATUM_INIT(species_preview_waiter, /datum/species_preview_waiter, new)
+GLOBAL_LIST_EMPTY(species_preview_waits) //: list(text = null|num)
+/// The species prototype lives for the whole round. Address the callback to it
+/// directly, independent of the temporary mannequin's appearance reference.
+/datum/species/proc/picker_portrait_ready(datum/portrait/P) as null
+	GLOB.species_preview_waits[name] = null
+	GLOB.species_preview_cache[name] = P.b64
+	log_world("SPECIES_THUMB filed the [name] thumbnail from portrait [P.key || "(uncached)"]")
+	publish_species_thumbnails()
 
-LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
-/// Called back by the portrait cache when a species thumbnail lands.
-/datum/species_preview_waiter
-
-/// The thumbnail landed: filed for every species that asked for this picture (two species whose mannequins look alike share one render and
-/// one callback, so every pending ask it answers is filed, not the first only), and every player's species picker catalog is rebuilt and
-/// pushed (the placeholder is replaced in place).
-/datum/species_preview_waiter/proc/landed(datum/portrait/P)
-	var/filed = 0
-	for(var/asked in GLOB.species_preview_keys.Copy())
-		if(!P.answers(asked))
-			continue
-		for(var/species_name in GLOB.species_preview_keys[asked])
-			GLOB.species_preview_waits -= species_name
-			GLOB.species_preview_cache[species_name] = P.b64
-			filed++
-			log_world("SPECIES_THUMB filed the [species_name] thumbnail from portrait [P.key || "(uncached)"]")
-		GLOB.species_preview_keys -= asked
-	if(!filed)
-		return
+/proc/publish_species_thumbnails() as null
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key["species_picker"]
 	if(!editor)
 		return
@@ -151,13 +141,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 		var/datum/preferences/prefs = GLOB.preferences_datums[ckey]
 		if(!prefs)
 			continue
-		if(islist(prefs.editor_static_cache))
-			prefs.editor_static_cache -= editor.key
+		LAZYREMOVE(prefs.editor_static_cache, editor.key)
 		LAZYINITLIST(prefs.editor_static_versions)
 		prefs.editor_static_versions[editor.key] = (prefs.editor_static_versions[editor.key] || 1) + 1
-		prefs.schedule_static_push()
+		// A thumbnail can land while another tab owns the window. Refresh
+		// the player's catalog even if the identity tab isn't being emitted.
+		if(length(prefs.open_tguis))
+			prefs.start_catalog_build(editor)
+		else
+			prefs.schedule_static_push()
 
-/proc/species_preview_b64(datum/species/S)
+/proc/species_preview_b64(datum/species/S) as num|text
 	if(!istype(S))
 		return null
 	if(GLOB.species_preview_cache[S.name])
@@ -167,26 +161,26 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 		return null // rendering: the waiter files it and pushes the pickers (a render that never landed is asked again after 15 s)
 	var/icon/result_icon
 	// Fast path: species's icobase has a "preview" state. Pure icon flatten.
-	if(icon_exists(S.icobase, "preview"))
+	if(S.picker_icon)
+		result_icon = icon(S.picker_icon)
+	else if(icon_exists(S.icobase, "preview"))
 		result_icon = icon(S.icobase, "preview", dir = SOUTH, frame = 1, moving = FALSE)
 	else
-		// Slow path for species without a "preview" state (Human, Alrune, etc.): a throwaway mannequin in null-space wears the species, and
+		// Slow path for species without a "preview" state: a throwaway mannequin in null-space wears the species, and
 		// the shared portrait cache renders it off the tick (the translation reads the look now; the mannequin goes at once). The picker
-		// shows no thumbnail until it lands, then every open picker gets it (species_preview_waiter/landed).
+		// shows no thumbnail until it lands, then every open picker gets it (picker_portrait_ready).
 		try
 			var/mob/living/carbon/human/dummy/mannequin/M = new(null)
 			rel_set(M, nameof(M.dna), new /datum/dna(null))
 			M.set_species(S.name)
 			draw_now(M)
-			var/datum/portrait/P = portrait_request(M, SOUTH, GLOB.species_preview_waiter, TYPE_PROC_REF(/datum/species_preview_waiter, landed))
-			if(!P)
-				var/key = portrait_key_of(M, SOUTH)
-				if(key)
-					LAZYADD(GLOB.species_preview_keys[key], S.name)
-					GLOB.species_preview_waits[S.name] = TIME_NOW(CLOCK_WORLD)
+			GLOB.species_preview_waits[S.name] = TIME_NOW(CLOCK_WORLD)
+			var/datum/portrait/P = portrait_request(M, SOUTH, S, TYPE_PROC_REF(/datum/species, picker_portrait_ready))
+			log_world("SPECIES_THUMB requested [S.name] ([P?.b64 ? "cached" : "queued"])")
 			spent(M)
 			if(!P?.b64)
 				return null
+			GLOB.species_preview_waits[S.name] = null
 			GLOB.species_preview_cache[S.name] = P.b64
 			return P.b64
 		catch(var/exception/e)
@@ -203,7 +197,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 	return null
 
 /datum/preference_editor/species_picker/build_ui_static_data(datum/preferences/preferences)
-	var/list/all_species = list()
+	var/list/all_species /*: list(text = list(text = null|num|text)|list(text = num|text)) */ = list()
 	var/client/C = preferences.client()
 	for(var/species_name in GLOB.playable_species)
 		var/datum/species/S = GLOB.all_species[species_name]
@@ -247,7 +241,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 		"all_species" = all_species,
 	)
 
-/datum/preference_editor/species_picker/proc/ui_act_set_species(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/species_picker/proc/ui_act_set_species(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/value = params["value"]
 	if(value == PLAY_MODE_ROBOT_KEY)
 		preferences.update_preference_by_type(/datum/preference/text/human/play_mode, "robot")
@@ -277,7 +271,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 	preferences.set_job_priority(JOB_CYBORG, "off")
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/species_picker/proc/ui_act_set_custom_species(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/species_picker/proc/ui_act_set_custom_species(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// Plain display-name override — applies on top of whatever species
 	// the player picked. custom_base (sprite override) is no longer
 	// exposed; players who want a different sprite pick a different
@@ -289,7 +283,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/species_preview_waiter)
 #undef PLAY_MODE_PAI_KEY
 
 /// /datum/preference_editor/species_picker's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/species_picker/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/species_picker/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_species")

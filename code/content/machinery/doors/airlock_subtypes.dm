@@ -114,7 +114,7 @@
 	return freeze_exposed
 
 /// After the map load: a door off every planet and outside every shuttle never meets the weather, so its freeze check stays parked.
-/obj/machinery/door/airlock/external/proc/note_freeze_exposure(datum/act/A)
+/obj/machinery/door/airlock/external/proc/note_freeze_exposure(datum/act/A) as null
 	set_freeze_exposed(airlock_weather_exposed(src))
 	freeze_watch_arm()
 
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/door/airlock/external)
 	return freeze_exposed
 
 /// After the map load: a door off every planet and outside every shuttle never meets the weather, so its freeze check stays parked.
-/obj/machinery/door/airlock/glass_external/proc/note_freeze_exposure(datum/act/A)
+/obj/machinery/door/airlock/glass_external/proc/note_freeze_exposure(datum/act/A) as null
 	set_freeze_exposed(airlock_weather_exposed(src))
 	freeze_watch_arm()
 
@@ -442,7 +442,7 @@ CAPABILITIES(/obj/machinery/door/airlock/glass_atmos)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
 	active = null
 
-/obj/machinery/door/airlock/uranium/proc/radiate()
+/obj/machinery/door/airlock/uranium/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -473,20 +473,20 @@ CAPABILITIES(/obj/machinery/door/airlock/glass_atmos)
 	ignite(is_hot(held))
 
 /// Heat behaviour rule: a phoron airlock over fire temperature burns.
-/obj/machinery/door/airlock/phoron/proc/rule_burn(datum/rule/rule)
+/obj/machinery/door/airlock/phoron/proc/rule_burn(datum/rule/rule) as null
 	PhoronBurn(get_temperature())
 
-/obj/machinery/door/airlock/phoron/proc/ignite(exposed_temperature)
+/obj/machinery/door/airlock/phoron/proc/ignite(exposed_temperature as num) as null
 	if(exposed_temperature > 300)
 		PhoronBurn(exposed_temperature)
 
-/obj/machinery/door/airlock/phoron/proc/PhoronBurn(temperature)
-	for(var/turf/simulated/floor/target_tile in range(2,loc))
+/obj/machinery/door/airlock/phoron/proc/PhoronBurn(temperature as num) as null
+	for(var/turf/simulated/floor/target_tile in exterior_range(2,loc))
 		target_tile.assume_gas(GAS_PHORON, 35, 400+T0C)
 		target_tile.hotspot_expose(temperature, 400)
-	for(var/turf/simulated/wall/W in range(3,src))
+	for(var/turf/simulated/wall/W in exterior_range(3,src))
 		W.burn((temperature/4))//Added so that you can't set off a massive chain reaction with a small flame
-	for(var/obj/machinery/door/airlock/phoron/D in range(3,src))
+	for(var/obj/machinery/door/airlock/phoron/D in exterior_range(3,src))
 		D.ignite(temperature/4)
 	replace_with(src, /obj/structure/door_assembly)
 

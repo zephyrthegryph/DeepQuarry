@@ -1,11 +1,11 @@
 GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
-/proc/cache_no_ceiling_image()
+/proc/cache_no_ceiling_image() as null
 	GLOB.no_ceiling_image = image(icon = 'icons/turf/open_space.dmi', icon_state = "no_ceiling")
 	GLOB.no_ceiling_image.plane = PLANE_MESONS
 
 /// The icon_state a floor with flooring shows: the variant it rolled, else the flooring's base (suffixed with the season where it has one).
-/turf/simulated/floor/proc/floor_base_state()
+/turf/simulated/floor/proc/floor_base_state() as text
 	if(flooring_override)
 		return flooring_override
 	if(flooring.check_season)
@@ -13,7 +13,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 	return flooring.icon_base
 
 /// Whether the tile shows the damaged-plating sprite (bare plating that is broken or burnt).
-/turf/simulated/floor/proc/shows_damaged_plating()
+/turf/simulated/floor/proc/shows_damaged_plating() as num
 	return is_plating() && (!isnull(broken) || !isnull(burnt))
 
 /// The icon_state the floor draws, as a function of the state it draws from (the neighbours compare against it for the edges that spill).
@@ -64,7 +64,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 /// What the flooring gives the tile: its name and description, its icon and the sprite it was laid with, and its edges, outer corners and inner
 /// corners (the border bits of edge_mask are the cardinals, the inner corners sit above them). The flooring is a shared definition that never changes.
-/turf/simulated/floor/proc/look_flooring(datum/look/look)
+/turf/simulated/floor/proc/look_flooring(datum/look/look) as null
 	look.identity(flooring.name, flooring.desc)
 	look.set_icon(flooring.icon)
 	look.state(floor_base_state())
@@ -74,7 +74,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 		look.shared_overlays(flooring.get_edge_overlays(has_border, inner_corners))
 
 /// The broken and burnt overlays of a flooring that can break or burn.
-/turf/simulated/floor/proc/look_flooring_damage(datum/look/look)
+/turf/simulated/floor/proc/look_flooring_damage(datum/look/look) as null
 	if(!isnull(broken) && (flooring.flags & TURF_CAN_BREAK))
 		if(istype(src, /turf/simulated/floor/wood))
 			look.overlay(flooring.get_flooring_overlay("[flooring.icon_base]-broken-[broken]","[flooring.icon_base]-broken[broken]"))
@@ -88,12 +88,12 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 /turf/simulated/floor/var/edge_mask = 0 as num
 /turf/simulated/floor/var/no_ceiling = FALSE as num
 /// The edge overlays the stronger turfs around spill onto this one (null for none): floors and open space draw them.
-/turf/simulated/var/list/edge_spill
+/turf/simulated/var/list/edge_spill //: list(/image)
 
-/turf/simulated/floor/edges_changed(mask)
+/turf/simulated/floor/edges_changed(mask /*: num */)
 	..()
 	set_edge_mask(floor_edge_mask())
-	var/list/spill = (edge_blending_priority && !forbid_turf_edge()) ? edge_spill_overlays() : null
+	var/list/spill /*: list(/image|null) */ = (edge_blending_priority && !forbid_turf_edge()) ? edge_spill_overlays() : null
 	if(!same_images(edge_spill, spill)) // the cached overlays are shared, so equal lists name the same images
 		set_edge_spill(spill)
 	var/turf/above = GetAbove(src)
@@ -101,7 +101,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 	log_edge_trace("[type] at [x],[y],[z]: border/corner mask [edge_mask], [length(edge_spill)] spill, ceiling gap [no_ceiling]")
 
 /// Whether two lists (either may be null) hold the same shared images in the same order.
-/proc/same_images(list/a, list/b)
+/proc/same_images(list/a, list/b) as num
 	if(length(a) != length(b))
 		return FALSE
 	for(var/i in 1 to length(a))
@@ -111,7 +111,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 /// The edges and corners the flooring draws against the eight neighbours: the cardinal borders (the neighbour does not link) and the inner
 /// corners (linked on both cardinals but not on the diagonal), the corners shifted above the borders.
-/turf/simulated/floor/proc/floor_edge_mask()
+/turf/simulated/floor/proc/floor_edge_mask() as num
 	if(!flooring || !(flooring.flags & TURF_HAS_EDGES))
 		return 0
 	var/has_border = 0
@@ -133,8 +133,8 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 /// The overlays of the stronger neighbours' edges that spill onto this tile (null for none): a neighbour that is a simulated turf with a higher
 /// edge_blending_priority than ours, a different state, and nothing on it that forbids edges.
-/turf/simulated/proc/edge_spill_overlays()
-	var/list/spill
+/turf/simulated/proc/edge_spill_overlays() as /list /*returns: list(/image|null)*/
+	var/list/spill /*: list(/image|null) */
 	var/our_state = edge_look_state()
 	for(var/checkdir in GLOB.cardinal) // Check every direction
 		var/turf/simulated/T = get_step(src, checkdir) // Get the turf in that direction
@@ -151,7 +151,7 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 
 //Tests whether this flooring will smooth with the specified turf
 //You can override this if you want a flooring to have super special snowflake smoothing behaviour
-/datum/decl/flooring/proc/test_link(turf/origin, turf/T, countercheck = FALSE)
+/datum/decl/flooring/proc/test_link(turf/origin, turf/T, countercheck = FALSE as num) as num
 
 	var/is_linked = FALSE
 	if (countercheck)
@@ -193,15 +193,15 @@ GLOBAL_DATUM_INIT(no_ceiling_image, /image, new)
 			else if (floor_smooth != SMOOTH_NONE)
 				//If we get here it must be using a whitelist or blacklist
 				if (floor_smooth == SMOOTH_WHITELIST)
-					for (var/v in flooring_whitelist)
-						if (istype(t.flooring, v))
+					for (var/floor_type in flooring_whitelist)
+						if (istype(t.flooring, floor_type))
 							//Found a match on the list
 							is_linked = TRUE
 							break
 				else if(floor_smooth == SMOOTH_BLACKLIST)
 					is_linked = TRUE //Default to true for the blacklist, then make it false if a match comes up
-					for (var/v in flooring_blacklist)
-						if (istype(t.flooring, v))
+					for (var/floor_type in flooring_blacklist)
+						if (istype(t.flooring, floor_type))
 							//Found a match on the list
 							is_linked = FALSE
 							break

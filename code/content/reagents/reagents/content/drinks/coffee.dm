@@ -19,7 +19,7 @@
 	glass_desc = "Don't drop it, or you'll send scalding liquid and glass shards everywhere."
 	allergen_type = ALLERGEN_COFFEE | ALLERGEN_STIMULANT //Apparently coffee contains coffee
 
-/datum/reagent/drink/coffee/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	..()
@@ -27,15 +27,15 @@
 	if(adj_temp > 0)
 		holder.remove_reagent(REAGENT_ID_FROSTOIL, 10 * removed)
 
-/datum/reagent/drink/coffee/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
-/datum/reagent/drink/coffee/overdose(mob/living/carbon/M, alien)
+/datum/reagent/drink/coffee/overdose(mob/living/carbon/M, alien as num)
 	if(inert_for(M))
 		return
 	M.status_adjust(STAT_JITTERY, 5)
 
-/datum/reagent/drink/coffee/handle_addiction(mob/living/carbon/M, alien)
+/datum/reagent/drink/coffee/handle_addiction(mob/living/carbon/M, alien as num)
 	// A copy of the base with withdrawl, but with much less effects, no vomiting and sometimes pain
 	var/current_addiction = M.get_addiction_to_reagent(id)
 	// slow degrade

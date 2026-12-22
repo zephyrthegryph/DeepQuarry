@@ -7,22 +7,22 @@
 // Members are held by handle (handle_of()), never strongly: a deleted member drops out at its next sample.
 
 /// handle_of(member) -> TRUE, for every datum that joined the audit.
-GLOBAL_ALIST_EMPTY(sleep_audited)
+GLOBAL_ALIST_EMPTY(sleep_audited) //: alist(num|text = num)
 
 /// `D` sleeps on its own timers or watches: the audit samples it from now on.
-/proc/sleep_audit_join(datum/D)
+/proc/sleep_audit_join(datum/D) as null
 	if(D && !QDELETED(D))
 		GLOB.sleep_audited[handle_of(D)] = TRUE
 
 /// For the audit: null while this datum's sleep holds, else why it should be awake.
-/datum/proc/sleep_violation()
+/datum/proc/sleep_violation() as text
 	SHOULD_NOT_SLEEP(TRUE)
 	return null
 
 /// Samples audit members and asks each whether it sleeps through work. Returns the findings; with `report`, a test failure
 /// in unit tests and a log line on servers.
-/proc/sleep_audit(sample = 64 as num, report = FALSE as num)
-	var/list/findings = list()
+/proc/sleep_audit(sample = 64 as num, report = FALSE as num) as /list /*returns: list(text)*/
+	var/list/findings /*: list(text) */ = list()
 	var/alist/pool = GLOB.sleep_audited
 	var/count = length(pool)
 	if(!count)

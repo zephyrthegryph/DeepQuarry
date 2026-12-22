@@ -6,13 +6,13 @@
 
 STATIC_ENTRY(butchery_rules)
 
-/proc/butchery_rules(meat_amount = null, butchery_loot = null, meat_type = null) as /datum/entry
+/proc/butchery_rules(meat_amount = null as num, butchery_loot /*: list(path = num)|text */ = null, meat_type /*: path|text */ = null) as /datum/entry
 	return entry_make(ENTRY_BUTCHERY_RULES, null, list("meat_amount" = meat_amount, "butchery_loot" = butchery_loot, "meat_type" = meat_type))
 
 /datum/type_trait/butchery_rules
 	var/meat_amount = 0 as num
-	var/list/butchery_loot = null
-	var/meat_type = null
+	var/list/butchery_loot = null //: list(path /obj/item = num)
+	var/meat_type = null //: path|null
 
 /datum/type_trait/butchery_rules/copy_values(datum/type_trait/butchery_rules/into)
 	into.meat_amount = meat_amount
@@ -37,11 +37,11 @@ READS_AS(/proc/butchery_of, BUTCHERY_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_BUTCHERY_RULES)
 
-/mob/living/proc/set_meat_amount(value)
+/mob/living/proc/set_meat_amount(value as num) as num
 	return set_trait(src, ENTRY_BUTCHERY_RULES, "meat_amount", value)
 
-/mob/living/proc/set_butchery_loot(value)
+/mob/living/proc/set_butchery_loot(value /*: list(path = num) */) as num
 	return set_trait(src, ENTRY_BUTCHERY_RULES, "butchery_loot", value)
 
-/mob/living/proc/set_meat_type(value)
+/mob/living/proc/set_meat_type(value /*: path */) as num
 	return set_trait(src, ENTRY_BUTCHERY_RULES, "meat_type", value)

@@ -2,8 +2,8 @@
 	var/atom/destination
 	var/atom/movable/candidate
 	var/mob/mover
-	var/allowed = TRUE
-	var/refusal_text = "closed by native admission"
+	var/allowed = TRUE as num
+	var/refusal_text = "closed by native admission" as text
 
 CAPABILITIES(/datum/native_transfer_query_probe)
 	ref_one(nameof(destination), /atom)
@@ -11,7 +11,7 @@ CAPABILITIES(/datum/native_transfer_query_probe)
 	ref_one(nameof(mover), /mob)
 
 
-/datum/native_transfer_query_probe/proc/admission(datum/act/op/A)
+/datum/native_transfer_query_probe/proc/admission(datum/act/op/A) as text
 	if(A.holder != src || A.destination != destination || A.target != candidate || A.actor != mover || A.mover != mover || A.slot_id != "s1_picky")
 		return "wrong native admission identities"
 	// The activation identity is fixed for this borrowed query; hook topology
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/native_transfer_query_probe)
 	capacity = 3
 	is_default = TRUE
 
-/datum/unit_test/storage_live_budget_generic_ref/proc/contains_read(list/reads, datum/owner, key)
+/datum/unit_test/storage_live_budget_generic_ref/proc/contains_read(list/reads, datum/owner, key as text) as num
 	for(var/list/pair as anything in reads)
 		if(pair[1] == owner && pair[2] == key)
 			return TRUE
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/item/fixture_budget_refs)
 	unobserve(destination, /datum/act/insert, D)
 
 /datum/transfer_guard_gate
-	var/enabled = FALSE
+	var/enabled = FALSE as num
 
 
 /obj/s1_fixture/picky/query_guard
@@ -297,13 +297,13 @@ CAPABILITIES(/obj/s1_fixture/picky/query_guard)
 	ref_one(nameof(gate), /datum/transfer_guard_gate)
 	when_proc(PROC_REF(guard_enabled), extend(/datum/act/insert, needs(req(PROC_REF(guard_refusal)))))
 
-/obj/s1_fixture/picky/query_guard/proc/guard_enabled(datum/act/op/A)
+/obj/s1_fixture/picky/query_guard/proc/guard_enabled(datum/act/op/A) as num
 	return gate?.enabled
 
-/obj/s1_fixture/picky/query_guard/proc/guard_refusal(datum/act/op/A)
+/obj/s1_fixture/picky/query_guard/proc/guard_refusal(datum/act/op/A) as text
 	return "cross-entity gate refuses insertion"
 
-/datum/unit_test/native_transfer_query/guard_reads/proc/has_read(list/reads, datum/owner, key)
+/datum/unit_test/native_transfer_query/guard_reads/proc/has_read(list/reads, datum/owner, key as text) as num
 	for(var/list/pair as anything in reads)
 		if(pair[1] == owner && pair[2] == key)
 			return TRUE

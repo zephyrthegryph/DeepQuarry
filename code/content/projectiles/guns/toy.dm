@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/toy)
 	special_weapon_handling = TRUE
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/cyborgtoy/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/cyborgtoy/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/toy)
 	cleanup = !cleanup
 	to_chat(user, "The [src] is now on [cleanup ? "cleanup" : "battle"] mode.")
 
-/obj/item/gun/projectile/cyborgtoy/afterattack(atom/A, mob/living/user, adjacent, params)
+/obj/item/gun/projectile/cyborgtoy/afterattack(atom/A, mob/living/user, adjacent as num, params as text)
 	if(cleanup)
 		if(!adjacent)
 			return 0
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/toy)
 		return 0
 	..()
 
-/obj/item/gun/projectile/cyborgtoy/proc/collectammo(atom/A, user)
+/obj/item/gun/projectile/cyborgtoy/proc/collectammo(atom/A, user /*: /mob/living */) as null
 	if(length(loaded) >= max_shells)
 		to_chat(user, "The [src] is at max capacity.")
 		return

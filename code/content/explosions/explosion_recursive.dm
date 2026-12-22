@@ -1,5 +1,5 @@
 /turf
-	var/explosion_resistance
+	var/explosion_resistance //: num|null
 
 /turf/space
 	explosion_resistance = 3

@@ -1,5 +1,5 @@
 //Returns 1 if the turf is dense, or if there's dense objects/mobs on it, unless told to ignore them.
-/turf/proc/check_density(ignore_objs = FALSE, ignore_mobs = FALSE)
+/turf/proc/check_density(ignore_objs = FALSE as num, ignore_mobs = FALSE as num) as num
 	if(density)
 		return TRUE
 	if(!ignore_objs || !ignore_mobs)
@@ -14,7 +14,7 @@
 	return FALSE
 
 // Used to distinguish friend from foe.
-/obj/item/spell/proc/is_ally(mob/living/L)
+/obj/item/spell/proc/is_ally(mob/living/L) as num
 	if(L == owner_ref()) // The best ally is ourselves.
 		return 1
 	if(L.mind && antag_technomancers().is_antagonist(L.mind)) // This should be done better since we might want opposing technomancers later.
@@ -25,7 +25,7 @@
 			return 1
 	return 0
 
-/obj/item/spell/proc/allowed_to_teleport()
+/obj/item/spell/proc/allowed_to_teleport() as num
 	if(owner_ref())
 		if(owner_ref().z in using_map.admin_levels)
 			return FALSE
@@ -35,25 +35,25 @@
 			return FALSE
 	return TRUE
 
-/obj/item/spell/proc/within_range(atom/target, max_range = 7) // Beyond 7 is off the screen.
-	if(target in view(max_range, owner_ref()))
+/obj/item/spell/proc/within_range(atom/target, max_range = 7 as num) as num // Beyond 7 is off the screen.
+	if(target in exterior_seen(max_range, owner_ref()))
 		return TRUE
 	return FALSE
 
-/obj/item/spell/proc/calculate_spell_power(amount) as num
+/obj/item/spell/proc/calculate_spell_power(amount as num) as num
 	if(core)
 		return round(amount * core.spell_power_modifier, 1)
 
 // Returns a 'target' mob from a radius around T.
-/obj/item/spell/proc/targeting_assist(turf/T, radius = 5)
+/obj/item/spell/proc/targeting_assist(turf/T, radius = 5 as num) as /mob/living
 	var/chosen_target = null
-	var/potential_targets = view(T,radius)
+	var/potential_targets = exterior_seen(T,radius)
 	for(var/mob/living/L in potential_targets)
 		if(is_ally(L)) // Don't shoot our friends.
 			continue
 		if(L.invisibility > owner_ref().see_invisible) // Don't target ourselves or people we can't see.
 			continue
-		if(!(L in viewers(owner_ref()))) // So we don't shoot at walls if someone is hiding behind one.
+		if(!(L in exterior_viewers(owner_ref()))) // So we don't shoot at walls if someone is hiding behind one.
 			continue
 		if(!L.stat) // Don't want to target dead people or SSDs.
 			chosen_target = L

@@ -3,14 +3,14 @@
 // with no update_icon() or changed() in between.
 
 /// The icon_state of each overlay `A` shows now (a janitor mark, a gun, a door).
-/datum/unit_test/proc/structure_overlays(atom/A)
+/datum/unit_test/proc/structure_overlays(atom/A) as /list
 	. = list()
 	for(var/overlay in A.overlays)
 		var/mutable_appearance/MA = new(overlay)
 		. += "[MA.icon_state]"
 
 /// How many of `list` are `entry`.
-/datum/unit_test/proc/count_entries_of(list/entries, entry)
+/datum/unit_test/proc/count_entries_of(list/entries, entry as text) as num
 	. = 0
 	for(var/found in entries)
 		if(found == entry)
@@ -270,7 +270,7 @@
 // ---- one path for a relation write ----
 
 /// How many times `D` waits in the refresh queue.
-/datum/unit_test/proc/queued_times(datum/D)
+/datum/unit_test/proc/queued_times(datum/D) as num
 	. = 0
 	for(var/datum/queued as anything in GLOB.refresh_queue)
 		if(queued == D)
@@ -331,7 +331,7 @@
 
 /// Deletes what a test left on `T` until nothing is left. Deleting a thing can make more of them (a gun cabinet spills its guns), so
 /// one pass, or leaving them for the block's release, ends with the last of them on the block as a leak.
-/datum/unit_test/proc/draw_drain_turf(turf/T)
+/datum/unit_test/proc/draw_drain_turf(turf/T) as null
 	for(var/pass in 1 to 30)
 		var/list/left = list()
 		for(var/atom/movable/AM as anything in contents_of(T))

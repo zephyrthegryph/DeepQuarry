@@ -1,19 +1,19 @@
 /// Who is close enough to be offered something: the living mobs within one tile, not the giver.
-/mob/living/proc/give_recipients(datum/act/op/A)
-	var/list/nearby = list()
+/mob/living/proc/give_recipients(datum/act/op/A) as /list /*returns: list(text = /mob/living)*/
+	var/list/nearby /*: list(text = /mob/living) */ = list()
 	for(var/mob/living/candidate in living_mobs_in_view(1))
 		if(candidate != src)
 			nearby[candidate.name] = candidate
 	return nearby
 
 /// The giver picked who to offer the item to (the offer itself is asked of that mob by do_give()).
-/mob/living/proc/give_op(datum/act/op/A)
+/mob/living/proc/give_op(datum/act/op/A) as null
 	var/mob/living/recipient = give_recipients(A)[A.step_value("recipient")]
 	if(!recipient)
 		return
 	do_give(recipient)
 
-/mob/living/proc/do_give(mob/living/carbon/human/target)
+/mob/living/proc/do_give(mob/living/carbon/human/target) as null
 
 	if(src.incapacitated())
 		return
@@ -51,7 +51,7 @@
 	..()
 	question = "[asker] wants to give you \a [subject]. Will you accept it?"
 
-/datum/prompt/choice/give_item/proc/captures_available()
+/datum/prompt/choice/give_item/proc/captures_available() as num
 	return !QDELETED(asker) && !QDELETED(answerer) && !QDELETED(subject)
 
 /datum/prompt/choice/give_item/recheck_extra()
@@ -70,10 +70,10 @@
 	if(asker.get_active_hand() != subject && asker.get_inactive_hand() != subject)
 		return "not holding it"
 
-/datum/prompt/choice/give_item/proc/declined()
+/datum/prompt/choice/give_item/proc/declined() as null
 	act_message(answerer, asker, others = span_notice("%T% tried to hand %I% to %U%, but %U% didn't want it."), item = subject)
 
-/datum/prompt/choice/give_item/proc/refused(reason)
+/datum/prompt/choice/give_item/proc/refused(reason as text) as null
 	if(!asker || !answerer || !subject)
 		return
 	if(reason == "too far away")
@@ -83,10 +83,10 @@
 		to_chat(asker, span_warning("You need to keep the item in your hands."))
 		to_chat(answerer, span_warning("\The [asker] seems to have given up on passing \the [subject] to you."))
 
-/mob/living/proc/give_request_finished(datum/act/request/context)
+/mob/living/proc/give_request_finished(datum/act/request/context) as null
 	resolve_item_offer(context)
 
-/mob/living/proc/resolve_item_offer(datum/act/request/context)
+/mob/living/proc/resolve_item_offer(datum/act/request/context) as null
 	var/datum/prompt/choice/give_item/ask = context.request
 	if(!ask.captures_available())
 		return
@@ -99,7 +99,7 @@
 		return
 	give_answered(ask)
 
-/mob/living/proc/give_answered(datum/prompt/choice/give_item/ask)
+/mob/living/proc/give_answered(datum/prompt/choice/give_item/ask) as null
 	var/obj/item/I = ask.subject
 	var/mob/living/carbon/human/target = ask.answerer
 

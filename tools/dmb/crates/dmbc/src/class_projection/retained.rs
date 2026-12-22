@@ -516,58 +516,70 @@ impl Request<'_> {
     pub(super) fn finish(self) {
         let (store, tree) = (self.store, self.tree);
         store.with_admission(tree, |admission| {
-        for owner in self.owners.into_iter().flatten() {
-            if owner.hit.is_some() {
-                continue;
-            }
-            if owner.produced.len() != owner.next || owner.next != owner.inputs.len() {
-                store.declined.fetch_add(1, Ordering::Relaxed);
-                continue;
-            }
-            let reads = owner.recorder.reads();
-            let Some(weight) = crate::heap_census::resident_owner_projection_weight(
-                &owner.produced,
-                &owner.inputs,
-                &owner.key,
-                &reads,
-            ) else {
-                store.declined.fetch_add(1, Ordering::Relaxed);
-                continue;
-            };
-            store.recomputed.fetch_add(1, Ordering::Relaxed);
-            let receipt: dm_session::Receipt<_, _, _> = reads.into();
-            let noted = receipt.clone();
-            let stored = store.attempt.with_pending(|leases| {
-                if owner.rejected_local_input {
-                    // Locator and semantic reads do not contain local defaults
-                    // or metadata. Preserve the actual fresh owner after this
-                    // rejection; equal ledgers cannot re-admit its old payload.
-                    return leases.values.insert_fresh_with_qualified_receipt(
-                        owner.key.into(),
-                        receipt,
-                        weight,
-                        || OwnerProjection {
-                            inputs: owner.inputs,
-                            values: owner.produced,
-                        },
-                    )
-                    .is_some();
+            use rayon::prelude::*;
+            // Preparing read receipts and measuring ownership are independent.
+            // Keep lease insertion in source order, including under eviction.
+            let mut owners = self.owners.into_iter().flatten().filter(|owner| owner.hit.is_none());
+            loop {
+                let window: Vec<_> = owners.by_ref().take(2048).collect();
+                if window.is_empty() {
+                    break;
                 }
-                leases
-                    .values
-                    .insert_with_receipt(owner.key.into(), receipt, weight, || {
-                        OwnerProjection {
-                            inputs: owner.inputs,
-                            values: owner.produced,
+                let prepared: Vec<_> = window.into_par_iter().map(|owner| {
+                    if owner.produced.len() != owner.next || owner.next != owner.inputs.len() {
+                        return None;
+                    }
+                    let reads = owner.recorder.reads();
+                    let weight = crate::heap_census::resident_owner_projection_weight(
+                        &owner.produced,
+                        &owner.inputs,
+                        &owner.key,
+                        &reads,
+                    )?;
+                    let receipt: dm_session::Receipt<_, _, _> = reads.into();
+                    Some((owner, receipt, weight))
+                }).collect();
+                let mut published = Vec::with_capacity(prepared.len());
+                for entry in prepared {
+                    let Some((owner, receipt, weight)) = entry else {
+                        store.declined.fetch_add(1, Ordering::Relaxed);
+                        continue;
+                    };
+                    store.recomputed.fetch_add(1, Ordering::Relaxed);
+                    let noted = receipt.clone();
+                    let stored = store.attempt.with_pending(|leases| {
+                        if owner.rejected_local_input {
+                            // Locator and semantic reads do not contain local defaults
+                            // or metadata. Preserve the actual fresh owner after this
+                            // rejection; equal ledgers cannot re-admit its old payload.
+                            return leases.values.insert_fresh_with_qualified_receipt(
+                                owner.key.into(),
+                                receipt,
+                                weight,
+                                || OwnerProjection {
+                                    inputs: owner.inputs,
+                                    values: owner.produced,
+                                },
+                            )
+                            .is_some();
                         }
-                    })
-                    .is_some()
-            });
-            // Held clean in the answer reader index from now: the next request does not prove it read by read.
-            if stored == Some(true) {
-                admission.note_recorded(&noted);
+                        leases
+                            .values
+                            .insert_with_receipt(owner.key.into(), receipt, weight, || {
+                                OwnerProjection {
+                                    inputs: owner.inputs,
+                                    values: owner.produced,
+                                }
+                            })
+                            .is_some()
+                    });
+                    if stored == Some(true) {
+                        published.push(noted);
+                    }
+                }
+                // Register only committed receipts against this request's immutable answers.
+                published.par_iter().for_each(|receipt| admission.note_recorded(receipt));
             }
-        }
         });
     }
 }

@@ -91,7 +91,9 @@ export function ChatInput() {
   }
 
   function send() {
-    if (input.submit()) {
+    if (input.submit(available)) {
+      chosen.current = false;
+      setChannelState(input.channel);
       setValue('');
       returnToMap();
     }
@@ -164,7 +166,7 @@ export function ChatInput() {
   }
 
   function onKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.getModifierState('AltGraph')) {
+    if (event.nativeEvent.isComposing || event.getModifierState('AltGraph')) {
       return;
     }
     if (handleShortcut(event)) {
@@ -178,7 +180,11 @@ export function ChatInput() {
     event.stopPropagation();
     switch (action) {
       case 'send':
-        send();
+        if (value.trim()) {
+          send();
+        } else {
+          returnToMap();
+        }
         break;
       case 'escape':
         returnToMap();

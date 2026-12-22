@@ -534,7 +534,7 @@
 #define TALENG (1<<4)
 #define TALMIN (1<<5)
 
-GLOBAL_LIST_INIT(command_positions, list(
+GLOBAL_LIST_INIT(command_positions, list( //: list(text)
 	JOB_SITE_MANAGER,
 	JOB_HEAD_OF_PERSONNEL,
 	JOB_HEAD_OF_SECURITY,

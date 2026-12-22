@@ -29,11 +29,11 @@ CAPABILITIES(/obj/machinery/floodlight)
 	rotatable()
 	owns_one(nameof(cell), starts = /obj/item/cell, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/machinery/floodlight/proc/appearance_battery()
+/obj/machinery/floodlight/proc/appearance_battery() as num
 	return (open && cell) ? 1 : 0
 
 /// Whether the light burns: switched on, with a cell in it that can feed it (cell_powered, which runs_on_cell() writes when the cell crosses the threshold).
-/obj/machinery/floodlight/proc/powered_on()
+/obj/machinery/floodlight/proc/powered_on() as num
 	return on && cell && cell_powered
 
 /// The look (the draw sweep: from its template). The light is part of it: lit while it is switched on and its cell can feed it, dark otherwise.
@@ -46,22 +46,22 @@ CAPABILITIES(/obj/machinery/floodlight)
 		look.glow(GLOW_OFF)
 
 /// The cell can no longer feed the light: it shuts down, and stays off when the cell is charged again.
-/obj/machinery/floodlight/proc/cell_power_lost()
+/obj/machinery/floodlight/proc/cell_power_lost() as null
 	if(on)
 		turn_off(1)
 
 /// After a step took its charge: a nearly empty cell rarely makes the light "flicker". Aesthetic only.
-/obj/machinery/floodlight/proc/drawn(obj/item/cell/C)
+/obj/machinery/floodlight/proc/drawn(obj/item/cell/C) as null
 	if((C.percent() < 10) && prob(5))
 		set_flickering(TRUE)
 		after(src, 2 SECONDS, PROC_REF(flicker_restore))
 
-/obj/machinery/floodlight/proc/flicker_restore()
+/obj/machinery/floodlight/proc/flicker_restore() as null
 	set_flickering(FALSE)
 
 
 // Returns 0 on failure and 1 on success
-/obj/machinery/floodlight/proc/turn_on(loud = 0)
+/obj/machinery/floodlight/proc/turn_on(loud = 0 as num) as num
 	if(!cell_can_feed(src))
 		return 0
 
@@ -70,13 +70,13 @@ CAPABILITIES(/obj/machinery/floodlight)
 		visible_message("\The [src] turns on.")
 	return 1
 
-/obj/machinery/floodlight/proc/turn_off(loud = 0)
+/obj/machinery/floodlight/proc/turn_off(loud = 0 as num) as null
 	set_on(0)
 	if(loud)
 		visible_message("\The [src] shuts down.")
 
 /// Old attack_ai: a cyborg next to it uses it by hand; otherwise it's switched remotely.
-/obj/machinery/floodlight/proc/floodlight_silicon_use(datum/act/op/A)
+/obj/machinery/floodlight/proc/floodlight_silicon_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(A.authority & AUTH_REMOTE_ACCESS) && Adjacent(user)) // a cyborg beside it uses it by hand
 		attack_hand(user)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/floodlight)
 			to_chat(user, "You try to turn on \the [src] but it does not work.")
 	return TRUE
 
-/obj/machinery/floodlight/proc/interaction_use(datum/act/op/A)
+/obj/machinery/floodlight/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(open && cell)
 		if(ishuman(user))
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/machinery/floodlight)
  * Old attackby: never called `..()`, and `update_icon()` ran regardless of the item type
  * (outside the `istype` check), so it's a single interaction for any item, not just cells.
  */
-/obj/machinery/floodlight/proc/interaction_item(datum/act/op/A)
+/obj/machinery/floodlight/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/floodlight)
 				to_chat(user, "You insert the power cell.")
 	return TRUE
 
-/obj/machinery/floodlight/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/floodlight/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(open)
 		return OP_OK
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/machinery/floodlight)
 	to_chat(user, "You [unlocked ? "unscrew" : "screw"] the battery panel [unlocked ? "" : "in place"].")
 	return OP_OK
 
-/obj/machinery/floodlight/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/floodlight/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!unlocked)
 		return OP_OK

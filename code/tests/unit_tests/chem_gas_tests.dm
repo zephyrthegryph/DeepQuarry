@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A floor with standard air that the test puts back, and no other gas on it.
-/datum/unit_test/proc/cg_floor()
+/datum/unit_test/proc/cg_floor() as /turf/open
 	var/turf/open/T = test_floor()
 	TEST_ASSERT_NOTNULL(T, "a floor to vent on")
 	atmos_test_snapshot_air(T)
@@ -12,7 +12,7 @@
 	return T
 
 /// A bolted, powered hot plate on `T` with a large beaker of `units` of `reagent` on it, on the kernel test clock.
-/datum/unit_test/proc/cg_plate(turf/T, reagent, units)
+/datum/unit_test/proc/cg_plate(turf/T, reagent as text, units as num) as /obj/machinery/chem_hot_plate
 	test_driver_begin()
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	var/obj/machinery/chem_hot_plate/P = allocate(/obj/machinery/chem_hot_plate, T)
@@ -42,6 +42,58 @@
 	TEST_ASSERT_EQUAL(GAS_IDX(GAS_CHLORINE), GAS_ID_CHLORINE, "the short id finds chlorine")
 	TEST_ASSERT_EQUAL(GAS_IDX(GAS_AMMONIA), GAS_ID_AMMONIA, "the short id finds ammonia")
 
+/// Runtime species and filters must survive the DM -> native -> DM round trip.
+/datum/unit_test/dynamic_gas_bridge
+
+/datum/unit_test/dynamic_gas_bridge/Run()
+	var/key = "test:synthetic-air.1"
+	var/index = register_gas_substance(key, "Test vapour", 42, 0.041, XGM_GAS_CONTAMINANT, /datum/gas/water_vapor, luminosity = 2)
+	TEST_ASSERT(index >= GAS_ID_COUNT, "new species did not get a runtime id")
+	TEST_ASSERT_EQUAL(register_gas_substance(key, "Test vapour", 42, 0.041, XGM_GAS_CONTAMINANT, /datum/gas/water_vapor, luminosity = 2), index, "identical registration should be idempotent")
+	TEST_ASSERT(isnull(register_gas_substance(key, "Test vapour", 21, 0.041)), "cannot change the definition of a live substance")
+	TEST_ASSERT_EQUAL(gas_uid(index), key, "save identity")
+	TEST_ASSERT_EQUAL(restore_gas_definition(json_decode(json_encode(gas_definition(key)))), index, "restore is stable across a JSON round trip")
+	TEST_ASSERT_EQUAL(gas_id2path(key), key, "generated keys are their own mixture keys")
+	TEST_ASSERT_EQUAL(gas_id2path(GAS_O2), /datum/gas/oxygen, "legacy gas path")
+	TEST_ASSERT_NOTNULL(GLOB.gas_data.overlays[index + 1], "visual gas has overlay frames")
+	var/datum/gas_mixture/source = new(CELL_VOLUME)
+	var/datum/gas_mixture/sink = new(CELL_VOLUME)
+	heat_set(source, T20C)
+	source.set_moles(key, 2)
+	source.set_moles(GAS_O2, 3)
+	var/datum/gas_sample/sample = gas_sample(source)
+	TEST_ASSERT_EQUAL(sample.moles(index), 2, "sparse sample reads custom species")
+	TEST_ASSERT_EQUAL(sample.moles(GAS_O2), 3, "builtin coexists with custom species")
+	TEST_ASSERT_EQUAL(sample.moles(GAS_N2), 0, "absent species")
+	TEST_ASSERT_EQUAL(source.get_by_flag(XGM_GAS_CONTAMINANT, TRUE), 2, "custom contaminant")
+	TEST_ASSERT_EQUAL(sample.custom_contaminant_pressure(), sample.partial_pressure(key), "contaminant pressure")
+	TEST_ASSERT(abs(sample.heat_capacity - 144) < 0.01, "mixture heat capacity")
+	var/list/gases = source.get_gases()
+	TEST_ASSERT_EQUAL(gases[key], 2, "lookup by string")
+	TEST_ASSERT_EQUAL(gases[/datum/gas/oxygen], 3, "lookup by path")
+	var/list/levels = read_gas_levels(list(source, sink), list(key))
+	TEST_ASSERT_EQUAL(levels[GAS_LEVELS_HEADER + 1], 2, "bulk sample reads custom species")
+	var/mask = gas_filter_mask(list(key))
+	TEST_ASSERT(mask > RUST_ALL_GASES_MASK, "dynamic selector must not alias builtin bits")
+	source.transfer_to_pressure(sink, ONE_ATMOSPHERE, null, mask)
+	TEST_ASSERT_EQUAL(sink.get_moles(key), 2, "selector captures custom gas")
+	TEST_ASSERT_EQUAL(source.get_moles(GAS_O2), 3, "selector leaves builtin alone")
+	TEST_ASSERT_EQUAL(sample.moles(index), 2, "snapshot is immutable")
+	var/filter = gas_filter_mask(list(GAS_CO2), include_flags = XGM_GAS_CONTAMINANT)
+	sink.transfer_to_pressure(source, ONE_ATMOSPHERE, null, filter)
+	TEST_ASSERT_EQUAL(source.get_moles(key), 2, "toxins filter includes custom contaminants")
+	var/datum/gas_mixture/removed = source.remove_by_flag(XGM_GAS_CONTAMINANT, 1)
+	TEST_ASSERT_EQUAL(removed.get_moles(key), 1, "flag removal takes exactly the requested amount")
+
+	var/turf/open/T = cg_floor()
+	var/datum/gas_mixture/air = T.turf_air()
+	air.set_moles(key, 2 * MOLES_GAS_VISIBLE)
+	T.set_visuals()
+	TEST_ASSERT_NOTNULL(T.gas_light, "luminous cloud has a local light")
+	air.set_moles(key, 0)
+	T.set_visuals()
+	TEST_ASSERT(isnull(T.gas_light), "removing the cloud clears its light")
+
 /// Every reagent mapped to a gas names a gas that exists.
 /datum/unit_test/chem_gas_mapping_is_real
 
@@ -67,9 +119,11 @@
 	var/gained = air.get_moles(/datum/gas/chlorine) - before
 	TEST_ASSERT(abs(gained - 10 * CHEM_GAS_MOLES_PER_UNIT) < 0.01, "10u of chlorine are [10 * CHEM_GAS_MOLES_PER_UNIT] mol (got [gained])")
 	TEST_ASSERT(air.return_temperature() > kelvin_before, "300 C vapour warms the air ([kelvin_before] -> [air.return_temperature()] K)")
-	// Not a gas the air has: not vented.
+	var/moles_before = air.total_moles()
 	var/other = vent_vapour_at(T, list(REAGENT_ID_SUGAR = list(10, null, T0C + 300)), "test")
-	TEST_ASSERT_EQUAL(other, 0, "sugar vapour is not a gas")
+	TEST_ASSERT_EQUAL(other, 10, "full discharge")
+	TEST_ASSERT_EQUAL(air.get_moles(airborne_species(REAGENT_ID_SUGAR)), 1, "sugar is its own gas")
+	TEST_ASSERT(abs(air.total_moles() - moles_before - 1) < 0.001, "sugar enters atmos once")
 
 /// A beaker of a mapped reagent boiling on a plate with no condenser raises that gas on the plate's tile.
 /datum/unit_test/chem_boil_without_condenser_raises_gas
@@ -127,7 +181,7 @@
 /// Chlorine filling the room burns a breather with no internals, woken by the chlorine watch (the live Life sequence, not the breath proc).
 /datum/unit_test/life_seq/breath_hazard/chlorine
 
-/datum/unit_test/life_seq/breath_hazard/chlorine/proc/burnt()
+/datum/unit_test/life_seq/breath_hazard/chlorine/proc/burnt() as num
 	return H.injury_load(INJURY_CATEGORY_THERMAL) > 0
 
 /datum/unit_test/life_seq/breath_hazard/chlorine/run_life()
@@ -137,7 +191,7 @@
 	assert_acts(PROC_REF(burnt), "a human standing in chlorine was not burnt")
 
 /// A breath of standard air with `moles` of `gas` (null: none) mixed in.
-/datum/unit_test/proc/cg_breath(gas, moles)
+/datum/unit_test/proc/cg_breath(gas /*: path */, moles as num) as /datum/gas_mixture
 	var/datum/gas_mixture/breath = new(BREATH_VOLUME)
 	breath.adjust_gas(/datum/gas/oxygen, MOLES_O2STANDARD * 0.5)
 	breath.adjust_gas(/datum/gas/nitrogen, MOLES_N2STANDARD * 0.5)

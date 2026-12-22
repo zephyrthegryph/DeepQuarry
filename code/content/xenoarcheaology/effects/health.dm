@@ -16,7 +16,7 @@
 		effect_color = "#6d1212"
 
 /// Generic regenerative field: mends every organic injury category by `amount`.
-/datum/artifact_effect/health/proc/mend_all(mob/living/L, amount, include_neural)
+/datum/artifact_effect/health/proc/mend_all(mob/living/L, amount as num, include_neural as num) as null
 	L.mend(TREAT_TISSUE_REPAIR, amount)
 	L.mend(TREAT_BURN_CARE, amount)
 	L.mend(TREAT_ANTITOXIN, amount)
@@ -67,7 +67,7 @@
 	//This is where I would make it drain charge at an accelerated rate, but...A passive 1 heal per 2 seconds is weak and fine.
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/carbon/C in range(src.effectrange,T))
+		for (var/mob/living/carbon/C in exterior_range(src.effectrange,T))
 			var/weakness = GetAnomalySusceptibility(C)
 			if(prob(weakness * 100))
 				if(health_type == EFFECT_HEAL)
@@ -89,7 +89,7 @@
 	//Anyways, this is where you'd put accelerated drain code, but it already drains at 200 a tick, meaning you get 2-3 uses at most before having to recharge.
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/carbon/C in range(src.effectrange,T))
+		for (var/mob/living/carbon/C in exterior_range(src.effectrange,T))
 			var/weakness = GetAnomalySusceptibility(C)
 			if(prob(weakness * 100))
 				if(health_type == EFFECT_HEAL)

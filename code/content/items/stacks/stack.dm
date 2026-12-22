@@ -13,14 +13,14 @@
 	gender = PLURAL
 	icon = 'icons/obj/stacks_ch.dmi' // materials update
 	/// A shared recipe table of /datum/xform recipes and /datum/xform_group sub-lists (the material or stack_own_recipes() holds it; never owned or cleared by the stack).
-	var/tmp/list/recipes
+	var/tmp/list/recipes //: list(/datum/xform|/datum/xform_group)
 	var/singular_name as text|null
 	var/amount = 1 as num
 	var/max_amount as num|null //also see stack recipes initialisation, param "max_res_amount" must be equal to this max_amount
-	var/stacktype //determines whether different stack types can merge
-	var/build_type = null //used when directly applied to a turf
+	var/stacktype /* determines whether different stack types can merge */ //: path|text|null
+	var/build_type = null /* used when directly applied to a turf */ //: path|null
 	var/uses_charge = 0 as num
-	var/list/charge_costs = null
+	var/list/charge_costs = null //: list(num)
 	/// The robot module's matter synths this stack draws on (relation list; the module owns them).
 	var/list/datum/matter_synth/synths = null
 	var/no_variants = TRUE as num // Determines whether the item should update it's sprites based on amount.
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/stack)
 /obj/item/stack/var/amount_at_make as num|null
 
 /// A stack sets its stack type, its starting amount (a negative one is a full stack), its in-hand sprite and its sale.
-/obj/item/stack/proc/stack_start()
+/obj/item/stack/proc/stack_start() as null
 	if(!stacktype)
 		stacktype = type
 	if(!no_variants)
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/stack)
 		set_amount(starting_amount, TRUE)
 	make_sellable(/datum/sellable/material_stack)
 
-/obj/item/stack/get_material_composition(breakdown_flags)
+/obj/item/stack/get_material_composition(breakdown_flags as num)
 	. = ..()
 	for(var/M in .)
 		.[M] *= amount
@@ -81,14 +81,14 @@ CAPABILITIES(/obj/item/stack)
 	look.state(look_state())
 
 /// The icon state the pile shows: by how full it is (a stack with no variants keeps its own).
-/obj/item/stack/proc/look_state()
+/obj/item/stack/proc/look_state() as text
 	if(no_variants || amount <= (max_amount * (1/3)))
 		return initial(icon_state)
 	if(amount <= (max_amount * (2/3)))
 		return "[initial(icon_state)]_2"
 	return "[initial(icon_state)]_3"
 
-/obj/item/stack/proc/get_examine_string()
+/obj/item/stack/proc/get_examine_string() as text
 	if(!uses_charge)
 		return "There [src.amount == 1 ? "is" : "are"] [src.amount] [src.singular_name]\s in the stack."
 	else
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/stack)
 
 /// The stack's recipe window data.
 /obj/item/stack/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 
 	data["amount"] = get_amount()
 
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/stack)
 /// The recipe tree the window gets (recursively_build_recipes()): by title, a recipe (build_recipe()) or a group of further entries.
 UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num(), max_res_amount = num(), req_amount = num(), ref = num()), stack_recipe_tree())))
 
-/obj/item/stack/proc/recursively_build_recipes(list/recipe_to_iterate)
+/obj/item/stack/proc/recursively_build_recipes(list/recipe_to_iterate /*: list(/datum/xform|/datum/xform_group) */) as /list /*returns: list(text = json|path|/datum)*/
 	var/list/L = list()
 	for(var/recipe in recipe_to_iterate)
 		if(istype(recipe, /datum/xform_group))
@@ -130,7 +130,7 @@ UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num()
 
 	return L
 
-/obj/item/stack/proc/build_recipe(datum/xform/R)
+/obj/item/stack/proc/build_recipe(datum/xform/R) as /list /*returns: list(text = null|num|text)*/
 	return list(
 		"res_amount" = R.result_amount,
 		"max_res_amount" = R.max_made,
@@ -139,7 +139,7 @@ UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num()
 	)
 
 /// The window's build button: `ref` is the recipe, `multiplier` how many batches.
-/obj/item/stack/proc/ui_act_make(datum/act/op/A, multiplier, datum/xform/ref)
+/obj/item/stack/proc/ui_act_make(datum/act/op/A, multiplier as num, datum/xform/ref) as num
 	var/mob/user = A.actor
 	if(get_amount() < 1)
 		spent(src)
@@ -153,7 +153,7 @@ UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num()
 	produce_recipe(R, multiplier, user)
 	return TRUE
 
-/obj/item/stack/proc/is_valid_recipe(datum/xform/R, list/recipe_list)
+/obj/item/stack/proc/is_valid_recipe(datum/xform/R, list/recipe_list /*: list(/datum/xform|/datum/xform_group) */) as num
 	for(var/S in recipe_list)
 		if(S == R)
 			return TRUE
@@ -164,7 +164,7 @@ UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num()
 
 	return FALSE
 
-/obj/item/stack/proc/produce_recipe(datum/xform/recipe, quantity, mob/user)
+/obj/item/stack/proc/produce_recipe(datum/xform/recipe, quantity as num, mob/user) as null
 	var/required = quantity*recipe.cost
 	var/produced = min(quantity*recipe.result_amount, recipe.max_made)
 
@@ -191,11 +191,11 @@ UI_SCHEMA(stack_recipe_tree, map_of(schema_text(), one_of(row(res_amount = num()
 	start_build(user, recipe, required, produced)
 
 /// Set to log what every fabricator print and stack recipe records against what it cost (FAB: lines in the world log).
-GLOBAL_VAR_INIT(fab_trace, FALSE)
+GLOBAL_VAR_INIT(fab_trace, FALSE) //: num|null
 
 /// A material list as text for the FAB trace: name amount, scaled.
-/proc/fab_matter_text(list/matter, scale)
-	var/list/parts = list()
+/proc/fab_matter_text(list/matter /*: list(/datum/material = num) */, scale as num) as text
+	var/list/parts /*: list(text) */ = list()
 	for(var/key in matter)
 		var/datum/material/material = istype(key, /datum/material) ? key : get_material_by_name(key)
 		parts += "[istype(material) ? material.name : key] [round(matter[key] * scale)]"
@@ -204,7 +204,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 /// Makes what `recipe` makes at `where` from `required` units of a stack, `produced` of them. The product is recorded as made of exactly what it cost, never
 /// more: its matter is what the units were worth, capped at what an item of its size can hold (stack_recipe_matter()). The build and the conservation
 /// sweep (code/tests/unit_tests/fab_conservation_tests.dm) both read this, so the sweep sees what a player gets.
-/proc/stack_recipe_product(datum/xform/recipe, atom/where, required, produced)
+/proc/stack_recipe_product(datum/xform/recipe, atom/where, required as num, produced as num) as /atom
 	var/atom/O
 	if(recipe.use_material)
 		// a stack that is not a material sheet takes its amount as the constructor's first argument, not a material
@@ -221,22 +221,22 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 	return O
 
 /// Law of equivalent exchange: the product is made of what it cost, at most what its size can hold.
-/proc/stack_recipe_matter(obj/item/product, material_id, required, produced)
+/proc/stack_recipe_matter(obj/item/product, material_id as text, required as num, produced as num) as null
 	var/mattermult = min(SHEET_MATERIAL_AMOUNT, 400 * product.w_class)
 	product.set_single_material(material_id, mattermult / produced * required)
 	if(GLOB.fab_trace)
 		log_world("FAB: stack recipe made [product] of [required] units: recorded [round(mattermult / produced * required)] of [material_id] across [produced] made")
 
 /// Starts the build op: the recipe, what it costs and what it makes ride with the call.
-/obj/item/stack/proc/start_build(mob/user, datum/xform/recipe, required, produced)
+/obj/item/stack/proc/start_build(mob/user, datum/xform/recipe, required as num, produced as num) as null
 	perform_op(user, src, "build", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("recipe" = recipe, "required" = required, "produced" = produced))
 
-/obj/item/stack/proc/build_time(datum/act/op/A)
+/obj/item/stack/proc/build_time(datum/act/op/A) as num
 	var/datum/xform/recipe = A.arg("recipe")
 	return recipe.build_time
 
 /// The build time is over: spend the stack and make the thing.
-/obj/item/stack/proc/produce_recipe_done(datum/act/op/A)
+/obj/item/stack/proc/produce_recipe_done(datum/act/op/A) as num
 	var/datum/xform/recipe = A.arg("recipe")
 	var/mob/user = A.actor
 	var/required = A.arg("required")
@@ -272,7 +272,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 
 //Return 1 if an immediate subsequent call to use() would succeed.
 //Ensures that code dealing with stacks uses the same logic
-/obj/item/stack/proc/can_use(used)
+/obj/item/stack/proc/can_use(used as num) as num
 	if(used < 0 || (used != round(used)))
 		stack_trace("Tried to use a bad stack amount: [used]. Location: [src.loc] ([src.x],[src.y],[src.z])")
 		return 0
@@ -280,7 +280,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 		return 0
 	return 1
 
-/obj/item/stack/proc/use(used)
+/obj/item/stack/proc/use(used as num) as num
 	if(!can_use(used))
 		return 0
 	if(!uses_charge)
@@ -300,7 +300,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 			S.use_charge(charge_costs[i] * used) // Doesn't need to be deleted
 		return 1
 
-/obj/item/stack/proc/add(extra)
+/obj/item/stack/proc/add(extra as num) as num
 	if(extra < 0 || (extra != round(extra)))
 		stack_trace("Tried to add a bad stack amount: [extra]. Location: [src.loc] ([src.x],[src.y],[src.z])")
 		return 0
@@ -317,7 +317,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 			var/datum/matter_synth/S = synths[i]
 			S.add_charge(charge_costs[i] * extra)
 
-/obj/item/stack/proc/set_amount(new_amount, no_limits = FALSE)
+/obj/item/stack/proc/set_amount(new_amount as num, no_limits = FALSE as num) as num
 	if(new_amount < 0 || (new_amount != round(new_amount)))
 		stack_trace("Tried to set a bad stack amount: [new_amount]. Location: [src.loc] ([src.x],[src.y],[src.z])")
 		return 0
@@ -347,7 +347,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 */
 
 //attempts to transfer amount to S, and returns the amount actually transferred
-/obj/item/stack/proc/transfer_to(obj/item/stack/S, tamount=null, type_verified)
+/obj/item/stack/proc/transfer_to(obj/item/stack/S, tamount=null as num, type_verified as num) as num
 	if (!get_amount())
 		return 0
 	if ((stacktype != S.stacktype) && !type_verified)
@@ -374,7 +374,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 	return 0
 
 //creates a new stack with the specified amount; detached = TRUE leaves it in nullspace, for a caller that places it itself (slot_split)
-/obj/item/stack/proc/split(tamount, detached = FALSE)
+/obj/item/stack/proc/split(tamount as num|text, detached = FALSE as num) as /obj/item/stack
 	if (!amount)
 		return null
 	if(uses_charge)
@@ -402,7 +402,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 	return get_amount()
 
 /// A part of this stack, not yet anywhere, for a partial insert; this one keeps the rest. Null for a charge-fed stack.
-/obj/item/stack/slot_split(units)
+/obj/item/stack/slot_split(units as num|text)
 	return split(units, TRUE)
 
 /// A part that did not land goes back into this stack.
@@ -415,10 +415,10 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 /// Called by split() on the freshly constructed stack so subtypes whose identity
 /// is per-instance state (a runtime material, a feedstock lot) rather than the
 /// type path can carry it across. `new src.type(...)` alone only copies the type.
-/obj/item/stack/proc/copy_stack_properties(obj/item/stack/newstack)
+/obj/item/stack/proc/copy_stack_properties(obj/item/stack/newstack) as null
 	return
 
-/obj/item/stack/proc/get_amount()
+/obj/item/stack/proc/get_amount() as num
 	if(uses_charge)
 		if(!synths || synths.len < uses_charge)
 			return 0
@@ -431,7 +431,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 		return
 	return amount
 
-/obj/item/stack/proc/get_max_amount()
+/obj/item/stack/proc/get_max_amount() as num
 	if(uses_charge)
 		if(!synths || synths.len < uses_charge)
 			return 0
@@ -444,7 +444,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 		return
 	return max_amount
 
-/obj/item/stack/proc/add_to_stacks(mob/user as mob)
+/obj/item/stack/proc/add_to_stacks(mob/user as mob) as null
 	for (var/obj/item/stack/item in user.loc)
 		if (item==src)
 			continue
@@ -455,19 +455,19 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 			break
 
 /// Touching the stack in the other hand asks how many to split off; otherwise the touch goes on to the pickup.
-/obj/item/stack/proc/split_askable(datum/act/op/A)
+/obj/item/stack/proc/split_askable(datum/act/op/A) as num
 	return A.actor.get_inactive_hand() == src
 
-/obj/item/stack/proc/split_question(datum/act/op/A)
+/obj/item/stack/proc/split_question(datum/act/op/A) as text
 	return "How many stacks of [src] would you like to split off?  There are currently [amount]."
 
-/obj/item/stack/proc/split_max(datum/act/op/A)
+/obj/item/stack/proc/split_max(datum/act/op/A) as num
 	return amount
 
 /// The answered count is split off into the hands.
-/obj/item/stack/proc/split_asked(datum/act/op/A)
+/obj/item/stack/proc/split_asked(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return OP_OK
 	var/N = answer.value
@@ -485,17 +485,17 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 	return OP_OK
 
 /// A cyborg's gripper gathers the stacks around it into this one.
-/obj/item/stack/proc/consolidated(datum/act/op/A)
+/obj/item/stack/proc/consolidated(datum/act/op/A) as num
 	var/obj/item/gripper/G = A.held
 	G.consolidate_stacks(src)
 	return OP_OK
 
 /// A stack clicked with itself in the hand is the in-hand use, not a stack held against another.
-/obj/item/stack/proc/held_is_another(datum/act/op/A)
+/obj/item/stack/proc/held_is_another(datum/act/op/A) /*returns: path*/
 	return (A.held != src) ? null : /datum/msg/req_failed
 
 /// A stack held against this one: this one pours into it.
-/obj/item/stack/proc/combined(datum/act/op/A)
+/obj/item/stack/proc/combined(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/S = A.held
 	src.transfer_to(S)
@@ -511,7 +511,7 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 /// Pours this stack into the other partial stacks of its kind on its turf, until it is used up or they are full. transfer_to() checks the
 /// stacktype and colour and caps on get_max_amount() before it takes anything, so nothing is used that the other stack cannot hold (the old
 /// version took the amount with use() and then add() refused it past get_max_amount(), which lost the stack).
-/obj/item/stack/proc/combine_in_loc()
+/obj/item/stack/proc/combine_in_loc() as null
 	if(!isturf(loc) || uses_charge || QDELETED(src))
 		return
 	FOR_CONTENTS(var/obj/item/stack/S, loc)
@@ -523,34 +523,35 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 			continue
 		transfer_to(S)
 
-/obj/item/stack/dropped(mob/user, equipping, slot)
+/obj/item/stack/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(isturf(loc))
 		combine_in_loc()
 
-/obj/item/stack/Moved(atom/old_loc, direction, forced)
+/obj/item/stack/Moved(atom/old_loc, direction as num, forced as num)
 	. = ..()
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if(pulledby && isturf(loc))
 		combine_in_loc()
 
-/obj/item/stack/proc/reagents_per_sheet()
+/obj/item/stack/proc/reagents_per_sheet() as num
 	return REAGENTS_PER_SHEET // units total of reagents when grinded
 
 // Porting stack dragging/auto stacking from TG.
 
-/obj/item/stack/proc/merge(obj/item/stack/S) //Merge src into S, as much as possible
+/obj/item/stack/proc/merge(obj/item/stack/S) as null //Merge src into S, as much as possible
 	var/transfer = get_amount()
 	transfer = min(transfer, S.max_amount - S.amount)
-	var/mob/pulledby2 = src?.pulled_by_mob()
-	if(pulledby2)
-		pulledby2.start_pulling(S)
+	var/atom/movable/pulledby2 = src?.pulled_by_mob()
+	if(ismob(pulledby2))
+		var/mob/dragging = pulledby2
+		dragging.start_pulling(S)
 	transfer_fingerprints_to(S)
 	S.init_forensic_data().merge_blooddna(forensic_data)
 	use(transfer)
 	S.add(transfer)
 
-/obj/item/stack/proc/can_merge(obj/item/stack/S)
+/obj/item/stack/proc/can_merge(obj/item/stack/S) as num
 	if(uses_charge || S.uses_charge) // This should realistically never happen, but in case it does lets avoid breaking things.
 		return
 	if(S.stacktype != stacktype)
@@ -577,26 +578,26 @@ GLOBAL_VAR_INIT(fab_trace, FALSE)
 
 
 
-/obj/item/stack/proc/set_uses_charge(value)
+/obj/item/stack/proc/set_uses_charge(value as num) as num
 	if(uses_charge == value)
 		return FALSE
 	uses_charge = value
 	tracked_changed(src, nameof(uses_charge))
 	return TRUE
 SETTER(/obj/item/stack, uses_charge)
-/obj/item/stack/proc/set_charge_costs(list/value)
+/obj/item/stack/proc/set_charge_costs(list/value /*: list(num) */) as num
 	if(charge_costs == value)
 		return FALSE
 	charge_costs = value ? value.Copy() : null
 	tracked_changed(src, nameof(charge_costs))
 	return TRUE
 SETTER(/obj/item/stack, charge_costs)
-/obj/item/stack/proc/amount_read_keys()
+/obj/item/stack/proc/amount_read_keys() as /list /*returns: list(list(/datum/matter_synth|text)|list(/obj/item/stack|text))*/
 	. = list(list(src, nameof(amount)), list(src, nameof(uses_charge)), list(src, nameof(charge_costs)), list(src, nameof(synths)))
 	for(var/datum/matter_synth/S as anything in synths)
 		. += list(list(S, nameof(S.energy)))
 
 /// Model mutation keeps charged units coherent.
-/obj/item/stack/proc/add_synth(datum/matter_synth/S)
+/obj/item/stack/proc/add_synth(datum/matter_synth/S) as /datum
 	return rel_add(src, nameof(synths), S)
 

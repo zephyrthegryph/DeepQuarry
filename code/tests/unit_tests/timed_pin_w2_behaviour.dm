@@ -16,11 +16,11 @@
 	/// The action's length in deciseconds (the longest, when it is random).
 	var/duration = 0
 	/// The shortest it can be (null: the same as duration).
-	var/duration_min
+	var/duration_min //: num|null
 	/// A text the start message contains (null: it says nothing).
-	var/began
+	var/began //: text|null
 	/// A text the finishing message contains (null: it says nothing).
-	var/finished
+	var/finished //: text|null
 	/// TRUE when dropping the held item cancels the action.
 	var/drop_cancels = FALSE
 	/// TRUE when deleting the target must be checked (its loss cancels).
@@ -31,15 +31,15 @@
 	var/cancel_tests = TRUE
 
 /// Builds a fresh actor, target and held item in `user`, `target` and `held`.
-/datum/unit_test/timed_pin_w2/proc/setup_scene()
+/datum/unit_test/timed_pin_w2/proc/setup_scene() as null
 	return
 
 /// TRUE once the action has had its effect.
-/datum/unit_test/timed_pin_w2/proc/is_done()
+/datum/unit_test/timed_pin_w2/proc/is_done() as num
 	return FALSE
 
 /// What an action leaves on the floor (its products) belongs to the test, so the leak check does not count it.
-/datum/unit_test/timed_pin_w2/proc/tidy()
+/datum/unit_test/timed_pin_w2/proc/tidy() as null
 	for(var/turf/T in block(run_loc_floor_bottom_left, run_loc_floor_top_right))
 		own_turf_contents(T)
 	for(var/mob/M as anything in named)
@@ -48,14 +48,14 @@
 	named = null
 
 /// Takes the scene down so the next one starts clean.
-/datum/unit_test/timed_pin_w2/proc/clear_scene()
+/datum/unit_test/timed_pin_w2/proc/clear_scene() as null
 	tidy()
 	if(target && !QDELETED(target))
 		qdel(target)
 	target = null
 
 /// Clicks the target as the pin does: the held item (or a bare hand) on it.
-/datum/unit_test/timed_pin_w2/proc/start_click()
+/datum/unit_test/timed_pin_w2/proc/start_click() as null
 	test_chat_clear()
 	test_click(user, target, held)
 
@@ -115,18 +115,18 @@
 	tidy()
 
 /// Pins of one type's own (a refusal, a second worker).
-/datum/unit_test/timed_pin_w2/proc/extra_pin()
+/datum/unit_test/timed_pin_w2/proc/extra_pin() as null
 	return
 
 /// A new actor with a name the pins can recognise.
-/datum/unit_test/timed_pin_w2/proc/worker(name = "pinuser")
+/datum/unit_test/timed_pin_w2/proc/worker(name = "pinuser" as text) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = person()
 	bind_player(H, name, as_ckey = TRUE)
 	LAZYADD(named, H)
 	return H
 
 /// A wrench / screwdriver / crowbar of the default speed in the actor's hand.
-/datum/unit_test/timed_pin_w2/proc/hold(path)
+/datum/unit_test/timed_pin_w2/proc/hold(path /*: path */) as /obj/item
 	var/obj/item/I = allocate(path, run_loc_floor_bottom_left)
 	user.put_in_active_hand(I)
 	return I

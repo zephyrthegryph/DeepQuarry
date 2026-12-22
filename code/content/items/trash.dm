@@ -16,11 +16,11 @@ CAPABILITIES(/obj/item/trash)
 	after_init(0, then(PROC_REF(track_persistence)))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/trash/proc/variant_table()
+/obj/item/trash/proc/variant_table() as /list /*returns: list(text = list(text = text|num|path|/file))*/
 	return GLOB.variants_trash
 
 /// Trash not loaded with the map is tracked for persistence.
-/obj/item/trash/proc/track_persistence(datum/act/timer/A)
+/obj/item/trash/proc/track_persistence(datum/act/timer/A) as null
 	if(!A.mapload || !CONFIG_GET(flag/persistence_ignore_mapload))
 		SSpersistence.track_value(src, /datum/persistent/filth/trash)
 
@@ -305,7 +305,7 @@ CAPABILITIES(/obj/item/trash/brainzsnaxred)
 
 // Custom garbage or whatever
 
-/obj/item/trash/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/trash/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(H.species.trashcan == 1)

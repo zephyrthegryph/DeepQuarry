@@ -7,7 +7,7 @@
 	var/break_calls = 0
 	var/fix_calls = 0
 
-/obj/machinery/fixture_breakpoint_probe/proc/count_break(datum/act/A)
+/obj/machinery/fixture_breakpoint_probe/proc/count_break(datum/act/A) as null
 	break_calls++
 
 CAPABILITIES(/obj/machinery/fixture_breakpoint_probe)
@@ -21,9 +21,9 @@ CAPABILITIES(/obj/machinery/fixture_breakpoint_probe)
 /// machinery_broken event listener.
 /datum/breakpoint_listener
 	var/heard = 0
-	var/last_flag
+	var/last_flag //: num|null
 
-/datum/breakpoint_listener/proc/on_broken(datum/act/notice/N)
+/datum/breakpoint_listener/proc/on_broken(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/machinery_broken/event = N
 	heard++
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/machinery/fixture_breakpoint_probe)
 /datum/breakpoint_counter
 	var/heard = 0
 
-/datum/breakpoint_counter/proc/on_broken(datum/act/notice/N)
+/datum/breakpoint_counter/proc/on_broken(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	heard++
 

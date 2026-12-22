@@ -3,7 +3,7 @@
 
 STATIC_ENTRY(item_tooling)
 
-/proc/item_tooling(speed = null, pry = null, climbing = null) as /datum/entry
+/proc/item_tooling(speed = null as num, pry = null as num, climbing = null as num) as /datum/entry
 	return entry_make(ENTRY_ITEM_TOOLING, null, list("speed" = speed, "pry" = pry, "climbing" = climbing))
 
 /datum/type_trait/item_tooling
@@ -34,11 +34,11 @@ READS_AS(/proc/tooling_of, ITEM_TOOLING_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_ITEM_TOOLING)
 
-/obj/item/proc/set_toolspeed(value)
+/obj/item/proc/set_toolspeed(value as num) as num
 	return set_trait(src, ENTRY_ITEM_TOOLING, "speed", value)
 
-/obj/item/proc/set_pry(value)
+/obj/item/proc/set_pry(value as num) as num
 	return set_trait(src, ENTRY_ITEM_TOOLING, "pry", value)
 
-/obj/item/proc/set_rock_climbing(value)
+/obj/item/proc/set_rock_climbing(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_TOOLING, "climbing", value)

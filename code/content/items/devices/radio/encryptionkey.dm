@@ -8,14 +8,14 @@
 	var/translate_binary = 0 as num
 	var/translate_hive = 0 as num
 	var/syndie = 0 as num
-	var/list/channels = list() // ALLOW(instance_list): d: every key defines its channels
+	var/list/channels = list() /* ALLOW(instance_list): d: every key defines its channels */ //: list(text = num)
 
 CAPABILITIES(/obj/item/encryptionkey)
 	configure(item_worn(slots = SLOT_EARS))
 	op("use_item", item(/obj/item), needs(req_adjacent()), then(PROC_REF(item_ignored)))
 
 /// Old attackby was an empty stub: it always swallowed the click with no action, no fallthrough.
-/obj/item/encryptionkey/proc/item_ignored(datum/act/op/A)
+/obj/item/encryptionkey/proc/item_ignored(datum/act/op/A) as num
 	return OP_OK
 
 /obj/item/encryptionkey/syndicate

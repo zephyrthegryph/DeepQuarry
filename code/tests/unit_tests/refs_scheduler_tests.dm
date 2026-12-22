@@ -8,7 +8,7 @@
 
 CAPABILITIES(/datum/refs_sched_dying_probe)
 
-/datum/refs_sched_dying_probe/on_destroy(force)
+/datum/refs_sched_dying_probe/on_destroy(force as num)
 	var/datum/scheduler_record/rec = sched_rec
 	if(rec)
 		seen_owner = rec.owner() == src

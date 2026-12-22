@@ -4,13 +4,13 @@
 
 /datum/named_guard_probe
 
-/datum/named_guard_probe/proc/named_guard_typed(datum/named_guard_probe/other, amount)
+/datum/named_guard_probe/proc/named_guard_typed(datum/named_guard_probe/other, amount as num) as num
 	return amount
 
-/datum/named_guard_probe/proc/named_guard_unnamed(amount)
+/datum/named_guard_probe/proc/named_guard_unnamed(amount as num) as num
 	return amount
 
-/proc/named_guard_global(datum/named_guard_probe/other, amount)
+/proc/named_guard_global(datum/named_guard_probe/other, amount as num) as num
 	return amount
 
 /// A name taken as a value runs, with a fitting argument, null, or anything in an untyped parameter.

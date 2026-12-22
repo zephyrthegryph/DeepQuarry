@@ -10,7 +10,7 @@ CAPABILITIES(/obj/structure/bed/roller/massage)
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
 /// Old click_alt.
-/obj/structure/bed/roller/massage/proc/interaction_alt(datum/act/op/A)
+/obj/structure/bed/roller/massage/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	if(anchored)
 		set_anchored(0)

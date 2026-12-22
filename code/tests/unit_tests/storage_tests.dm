@@ -10,7 +10,7 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 1000)
 
-/datum/unit_test/proc/storage_item(turf/T, size)
+/datum/unit_test/proc/storage_item(turf/T, size as num) as /obj/item/fixture_storage_test
 	var/obj/item/fixture_storage_test/I = allocate(/obj/item/fixture_storage_test, T)
 	I.set_w_class(size)
 	return I
@@ -164,8 +164,8 @@
 	box.open(first)
 	pack.open(first)
 	TEST_ASSERT_NULL(cell_grid_view_of(box, first), "opening another storage closes the first")
-	TEST_ASSERT_EQUAL(first.s_active, pack, "the viewer is looking into the backpack")
+	TEST_ASSERT_EQUAL(cell_grid_top(first), pack, "the viewer is looking into the backpack")
 
 	// Deleting an open storage deletes its window.
 	qdel(pack)
-	TEST_ASSERT_NULL(first.s_active, "the viewer isn't left looking at a deleted storage")
+	TEST_ASSERT_NULL(cell_grid_top(first), "the viewer isn't left looking at a deleted storage")

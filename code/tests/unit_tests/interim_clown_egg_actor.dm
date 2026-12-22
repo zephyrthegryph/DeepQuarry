@@ -7,10 +7,10 @@
 
 /obj/structure/ghost_pod/manual/clegg/interim_actor_probe
 	ghost_query_type = /datum/ghost_query/hellclown/interim_dispatch_probe
-	var/visible_text_seen
+	var/visible_text_seen //: text|null
 	var/visible_calls = 0
 
-/obj/structure/ghost_pod/manual/clegg/interim_actor_probe/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "", chat_type)
+/obj/structure/ghost_pod/manual/clegg/interim_actor_probe/visible_message(message as text, blind_message as text, list/exclude_mobs /*: list(/mob) */, range = world.view as num, runemessage = "" as text, chat_type as text)
 	visible_text_seen = message
 	visible_calls++
 	return ..()

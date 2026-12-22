@@ -9,7 +9,7 @@
 CAPABILITIES(/obj/item/material/butterflyconstruction)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 
-/obj/item/material/butterflyconstruction/proc/screwdriver_used(datum/act/op/A)
+/obj/item/material/butterflyconstruction/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	to_chat(user, "You finish the concealed blade weapon.")
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/material/butterflyconstruction)
 	thrown_force_divisor = 0.1
 
 /// Both concealed-knife ingredients must be releasable before assembly changes them: null, or why not.
-/obj/item/material/butterflyhandle/proc/attach_refusal(mob/user, obj/item/held)
+/obj/item/material/butterflyhandle/proc/attach_refusal(mob/user, obj/item/held) /*returns: text|path|/datum/msg*/
 	var/reason = loc?.release_refusal(src, user)
 	if(reason)
 		return reason
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/material/butterflyhandle)
 	op("handle_item", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(butterflyhandle_interaction_item)))
 
 /// Old attackby: a blade goes on the grip. It never called ..(): any item stops here (no repair, no storage pickup), but afterattack still follows.
-/obj/item/material/butterflyhandle/proc/butterflyhandle_interaction_item(datum/act/op/A)
+/obj/item/material/butterflyhandle/proc/butterflyhandle_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/material/butterflyblade))

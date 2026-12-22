@@ -16,28 +16,28 @@
 
 /// What a draw reads of the frame and the padding: shared material definitions, which never change, so the look reads them through these and does
 /// not watch them (the redraw comes from the tracked material / padding_material vars).
-/obj/item/stool/proc/material_icon_colour()
+/obj/item/stool/proc/material_icon_colour() as text
 	return material?.icon_colour
 
-/obj/item/stool/proc/material_name()
+/obj/item/stool/proc/material_name() as text
 	return material?.name
 
-/obj/item/stool/proc/material_display_name()
+/obj/item/stool/proc/material_display_name() as text
 	return material?.display_name
 
-/obj/item/stool/proc/material_use_name()
+/obj/item/stool/proc/material_use_name() as text
 	return material?.use_name
 
-/obj/item/stool/proc/padding_icon_colour()
+/obj/item/stool/proc/padding_icon_colour() as text
 	return padding_material?.icon_colour
 
-/obj/item/stool/proc/padding_material_name()
+/obj/item/stool/proc/padding_material_name() as text
 	return padding_material?.name
 
-/obj/item/stool/proc/padding_display_name()
+/obj/item/stool/proc/padding_display_name() as text
 	return padding_material?.display_name
 
-/obj/item/stool/proc/padding_use_name()
+/obj/item/stool/proc/padding_use_name() as text
 	return padding_material?.use_name
 
 /// The stool's material and padding (its constructor params).
@@ -45,7 +45,7 @@
 /obj/item/stool/var/padding_key as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/stool/proc/make_of(padding)
+/obj/item/stool/proc/make_of(padding) as null
 	set_material(get_material_by_name(material_key || MAT_STEEL))
 	if(!istype(material))
 		stack_trace("Material of type: [material_key] does not exist.")
@@ -76,15 +76,15 @@
 		look.identity(name = "[material_display_name()] [initial(name)]")
 		look.identity(desc = "A stool. Apply butt with care. It's made of [material_use_name()].")
 
-/obj/item/stool/proc/add_padding(padding_type)
+/obj/item/stool/proc/add_padding(padding_type as text) as null
 	set_padding_material(get_material_by_name(padding_type))
 
-/obj/item/stool/proc/remove_padding()
+/obj/item/stool/proc/remove_padding() as null
 	if(padding_material)
 		padding_material.place_sheet(get_turf(src), 1)
 		set_padding_material(null)
 
-/obj/item/stool/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stool/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if (prob(5) && isliving(M))
 		act_message(user, src, others = span_danger("%U% breaks %T% over [M]'s back!"))
 		user.setClickCooldown(user.get_attack_speed())
@@ -100,7 +100,7 @@
 		return ITEM_INTERACT_SUCCESS
 	..()
 
-/obj/item/stool/proc/dismantle(mob/user)
+/obj/item/stool/proc/dismantle(mob/user) as num
 	var/turf/T = get_turf(src)
 	var/datum/material/frame_material = material
 	var/datum/material/cover_material = padding_material
@@ -124,26 +124,26 @@ CAPABILITIES(/obj/item/stool)
 	param(nameof(material_key), pos = 1)
 	param(nameof(padding_key), pos = 2, apply = PROC_REF(make_of))
 
-/obj/item/stool/proc/can_be_padded(datum/act/op/A)
+/obj/item/stool/proc/can_be_padded(datum/act/op/A) /*returns: path*/
 	return (!padding_material && !isnull(padding_type_of(A.held))) ? null : padding_material ? /datum/msg/bed/already_padded : /datum/msg/bed/not_padding
 
 /// A stack of padding goes on: the sheet is spent by the op.
-/obj/item/stool/proc/padded_with(datum/act/op/A)
+/obj/item/stool/proc/padded_with(datum/act/op/A) as num
 	if(!istype(src.loc, /turf))
 		A.actor.drop_from_inventory(src)
 		src.forceMove(get_turf(src))
 	add_padding(padding_type_of(A.held))
 	return OP_OK
 
-/obj/item/stool/proc/has_padding(datum/act/A)
+/obj/item/stool/proc/has_padding(datum/act/A) /*returns: path*/
 	return (!!padding_material) ? null : MSG(bed/no_padding)
 
-/obj/item/stool/proc/unpadded(datum/act/op/A)
+/obj/item/stool/proc/unpadded(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	remove_padding()
 	return OP_OK
 
-/obj/item/stool/proc/taken_apart(datum/act/op/A)
+/obj/item/stool/proc/taken_apart(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	return dismantle(A.actor) ? OP_OK : OP_REFUSED
 

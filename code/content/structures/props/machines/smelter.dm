@@ -8,7 +8,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "smelter"
 
-/obj/structure/prop/machine/smelter/change_state(state)
+/obj/structure/prop/machine/smelter/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

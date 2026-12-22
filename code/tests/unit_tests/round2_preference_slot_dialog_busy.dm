@@ -1,10 +1,27 @@
+/datum/unit_test/session_character_slots/Run()
+	var/datum/preferences/test_stub/P = allocate(/datum/preferences/test_stub)
+	P.load_and_save = FALSE
+	P.load_savefile()
+	TEST_ASSERT_NULL(P.savefile.path, "guest slots have no disk path")
+	P.savefile.set_entry("character1", list("version" = SAVEFILE_VERSION_MAX, "real_name" = "First Tester"))
+	P.savefile.set_entry("character2", list("version" = SAVEFILE_VERSION_MAX, "real_name" = "Second Tester"))
+	TEST_ASSERT(P.load_character(1), "first session slot loads")
+	TEST_ASSERT(P.load_character(2), "second session slot loads")
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/name/real_name), "Second Tester", "second slot replaces cached name")
+	TEST_ASSERT(P.load_character(1), "first slot reloads")
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/name/real_name), "First Tester", "first slot retains its own name")
+	P.savefile.set_entry("character2", list("version" = SAVEFILE_VERSION_MAX + 1))
+	TEST_ASSERT(!P.load_character(2), "incompatible slot refuses to load")
+	TEST_ASSERT_EQUAL(P.default_slot, 1, "refusal preserves active slot")
+	TEST_ASSERT_EQUAL(P.savefile.get_entry("default_slot"), 1, "refusal preserves save destination")
+
 /// Existing constructor-bypass preference fixture; actual request/flag behavior, not real-client login or persistence.
 /datum/unit_test/round2_preference_slot_dialog_busy/Run()
 	test_driver_begin()
 	exercise_slot_dialogs()
 	test_driver_end()
 
-/datum/unit_test/round2_preference_slot_dialog_busy/proc/exercise_slot_dialogs()
+/datum/unit_test/round2_preference_slot_dialog_busy/proc/exercise_slot_dialogs() as null
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human)
 	user.enable_godmode()
 	var/datum/preferences/test_stub/preferences = allocate(/datum/preferences/test_stub)

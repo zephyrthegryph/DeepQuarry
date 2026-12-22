@@ -51,6 +51,16 @@
 	var/id = source.power_region
 	var/list/native_before = vg_power_region_read(id)
 	TEST_ASSERT(islist(native_before) && native_before[1] > 0, "the real native ledger has no nonzero supply to preserve")
+	var/list/delta = power_net_changes(list(id, 0, 0, 0, 0))
+	TEST_ASSERT_EQUAL(length(delta), 5, "missing mirror receives one native row")
+	TEST_ASSERT_EQUAL(delta[1], id, "native identity")
+	TEST_ASSERT_EQUAL(delta[2], 1, "present")
+	TEST_ASSERT_EQUAL(delta[3], native_before[1], "real supply")
+	TEST_ASSERT_EQUAL(delta[4], native_before[2], "real load")
+	TEST_ASSERT_EQUAL(delta[5], native_before[3], "real brownout")
+	TEST_ASSERT_EQUAL(length(power_net_changes(delta)), 0, "an identical mirror receives nothing")
+	delta[4] += 1
+	TEST_ASSERT_EQUAL(length(power_net_changes(delta)), 5, "reconcile drift even if the network did not step")
 	power_grid_registry().drop(id)
 	TEST_ASSERT_NULL(power_grid_lookup(id), "dropping DM custody did not leave a native-only region")
 	TEST_ASSERT_EQUAL(power_avail(id), native_before[1], "pure first read silently zeroed an uncached native ledger")
@@ -81,18 +91,18 @@ CAPABILITIES(/obj/fixture_lookup_grid_fixture)
 	every(1 SECOND, then(PROC_REF(grid_tick)), when_proc = PROC_REF(grid_has_supply))
 	contributes(STAT_DENSITY, PROC_REF(grid_has_supply), priority = PRIORITY_FORCE)
 
-/obj/fixture_lookup_grid_fixture/proc/grid_ready(datum/act/A)
+/obj/fixture_lookup_grid_fixture/proc/grid_ready(datum/act/A) as text
 	var/datum/power_grid/grid = power_grid_lookup(grid_id)
 	return grid?.avail >= 100 ? null : "The grid has insufficient supply."
 
-/obj/fixture_lookup_grid_fixture/proc/grid_has_supply(datum/act/A)
+/obj/fixture_lookup_grid_fixture/proc/grid_has_supply(datum/act/A) as num
 	var/datum/power_grid/grid = power_grid_lookup(grid_id)
 	return grid?.avail >= 100
 
-/obj/fixture_lookup_grid_fixture/proc/grid_edge(datum/act/A)
+/obj/fixture_lookup_grid_fixture/proc/grid_edge(datum/act/A) as null
 	edges++
 
-/obj/fixture_lookup_grid_fixture/proc/grid_tick(datum/act/A)
+/obj/fixture_lookup_grid_fixture/proc/grid_tick(datum/act/A) as null
 	ticks++
 
 /obj/fixture_lookup_grid_fixture/draw(datum/look/look)
@@ -104,7 +114,7 @@ CAPABILITIES(/obj/fixture_lookup_grid_fixture)
 	var/datum/power_grid/grid = power_grid_lookup(grid_id)
 	return list("available" = grid?.avail || 0)
 
-/obj/fixture_lookup_grid_fixture/proc/use_grid(datum/act/A)
+/obj/fixture_lookup_grid_fixture/proc/use_grid(datum/act/A) as null
 	uses++
 
 /datum/unit_test/lookup_grid_binding_lifetime/Run()
@@ -260,7 +270,7 @@ CAPABILITIES(/obj/fixture_lookup_grid_fixture/contextual)
 	op("actor_grid", menu(button = "Use actor grid"), needs(req(PROC_REF(actor_grid_ready))), then(PROC_REF(use_grid)))
 	op("actor_wait", menu(button = "Wait on actor grid"), needs(req(PROC_REF(actor_grid_ready))), wait(3 SECONDS), then(PROC_REF(use_grid)))
 
-/obj/fixture_lookup_grid_fixture/contextual/proc/actor_grid_ready(datum/act/action/A)
+/obj/fixture_lookup_grid_fixture/contextual/proc/actor_grid_ready(datum/act/action/A) as text
 	var/mob/living/carbon/human/fixture_lookup_actor/actor = A.actor
 	if(!istype(actor))
 		return "The actor has no grid."
@@ -358,17 +368,17 @@ CAPABILITIES(/obj/item/fixture_lookup_probe)
 	op("target_grid", at_target(/obj/fixture_lookup_grid_fixture), label("Use target grid"), needs(req(PROC_REF(target_ready))), then(PROC_REF(used)))
 	op("held_grid", at_target(/obj/fixture_lookup_grid_fixture), label("Use held grid"), priority(above("target_grid")), needs(req(PROC_REF(held_ready))), then(PROC_REF(used)))
 
-/obj/item/fixture_lookup_probe/proc/target_ready(datum/act/action/A)
+/obj/item/fixture_lookup_probe/proc/target_ready(datum/act/action/A) as text
 	var/obj/fixture_lookup_grid_fixture/target = A.target
 	var/datum/power_grid/grid = power_grid_lookup(target.grid_id)
 	return grid?.avail >= 100 ? null : "The target grid has insufficient supply."
 
-/obj/item/fixture_lookup_probe/proc/held_ready(datum/act/action/A)
+/obj/item/fixture_lookup_probe/proc/held_ready(datum/act/action/A) as text
 	var/obj/item/fixture_lookup_probe/held = A.held
 	var/datum/power_grid/grid = power_grid_lookup(held.grid_id)
 	return grid?.avail >= 100 ? null : "The held grid has insufficient supply."
 
-/obj/item/fixture_lookup_probe/proc/used(datum/act/A)
+/obj/item/fixture_lookup_probe/proc/used(datum/act/A) as num
 	return OP_OK
 
 /datum/unit_test/lookup_grid_target_held_context/Run()

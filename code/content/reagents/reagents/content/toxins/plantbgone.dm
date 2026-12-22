@@ -19,7 +19,7 @@
 				dissolved(E)
 			W.visible_message(span_notice("The fungi are completely dissolved by the solution!"))
 
-/datum/reagent/toxin/plantbgone/touch_obj(obj/O, volume)
+/datum/reagent/toxin/plantbgone/touch_obj(obj/O, volume as num)
 	..()
 	if(istype(O, /obj/effect/plant))
 		dissolved(O)
@@ -32,8 +32,8 @@
 	species_injuries_blood = alist(IS_DIONA = alist(INJURY_TOXIN = 50))
 	species_injuries_touch = alist(IS_DIONA = alist(INJURY_TOXIN = 50))
 
-/datum/reagent/toxin/plantbgone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/plantbgone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	return
 
-/datum/reagent/toxin/plantbgone/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/plantbgone/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	return

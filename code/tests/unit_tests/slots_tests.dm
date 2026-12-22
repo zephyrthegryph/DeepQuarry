@@ -74,7 +74,7 @@
 	TEST_ASSERT_NULL(handle_of(D), "a deleted datum has none")
 
 /// Names a datum (it takes a slot) and drops it with no qdel(): only the slot table holds it when this returns.
-/proc/slot_test_leak_one()
+/proc/slot_test_leak_one() as null
 	var/datum/slot_probe/dropped = new
 	slot_of(dropped)
 

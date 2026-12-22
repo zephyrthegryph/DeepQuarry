@@ -13,7 +13,7 @@
 	if(waves && activeFor >= next_meteor)
 		wave()
 
-/datum/event/meteor_wave/meatyores/proc/wave()
+/datum/event/meteor_wave/meatyores/proc/wave() as null
 	var/pick_side = prob(80) ? start_side : (prob(50) ? turn(start_side, 90) : turn(start_side, -90))
 
 	if(!affecting_z.len)
@@ -21,7 +21,7 @@
 	spawn_meteors(get_wave_size(), get_meatyores(), pick_side, pick(affecting_z))
 	next_meteor += rand(next_meteor_lower, next_meteor_upper) / severity
 	waves--
-	endWhen = worst_case_end()
+	set_endWhen(worst_case_end())
 
 /datum/event/meteor_wave/meatyores/announce()
 	if(!victim())
@@ -41,7 +41,7 @@
 			else
 				GLOB.command_announcement.Announce("\The [location_name()] has cleared the meatyore shower", "Meteor Alert")
 
-/datum/event/meteor_wave/meatyores/proc/get_meatyores()
+/datum/event/meteor_wave/meatyores/proc/get_meatyores() as /list /*returns: list(path = num)*/
 	switch(severity)
 		if(EVENT_LEVEL_MAJOR)
 			return GLOB.meatyores_major
@@ -50,7 +50,7 @@
 		else
 			return GLOB.meatyores_minor
 
-GLOBAL_LIST_INIT(meatyores_minor, list(
+GLOBAL_LIST_INIT(meatyores_minor, list( //: list(path = num)
 	/obj/effect/meteor/medium/meatyore     = 80,
 	/obj/effect/meteor/dust/meatyore       = 30,
 	/obj/effect/meteor/irradiated/meatyore = 30,
@@ -58,7 +58,7 @@ GLOBAL_LIST_INIT(meatyores_minor, list(
 	/obj/effect/meteor/flaming/meatyore    = 10,
 ))
 
-GLOBAL_LIST_INIT(meatyores_moderate, list(
+GLOBAL_LIST_INIT(meatyores_moderate, list( //: list(path = num)
 	/obj/effect/meteor/medium/meatyore     = 80,
 	/obj/effect/meteor/big/meatyore        = 30,
 	/obj/effect/meteor/dust/meatyore       = 30,
@@ -67,7 +67,7 @@ GLOBAL_LIST_INIT(meatyores_moderate, list(
 	/obj/effect/meteor/emp/meatyore        = 10,
 ))
 
-GLOBAL_LIST_INIT(meatyores_major, list(
+GLOBAL_LIST_INIT(meatyores_major, list( //: list(path = num)
 	/obj/effect/meteor/medium/meatyore     = 80,
 	/obj/effect/meteor/big/meatyore        = 30,
 	/obj/effect/meteor/dust/meatyore       = 30,

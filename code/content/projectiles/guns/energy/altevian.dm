@@ -115,16 +115,16 @@ CAPABILITIES(/obj/item/projectile/beam/ratminer)
 	. = ..()
 	strike_thing(A)
 
-/obj/item/projectile/beam/ratminer/proc/strike_thing(atom/A)
+/obj/item/projectile/beam/ratminer/proc/strike_thing(atom/A) as null
 	var/turf/target_turf = get_turf(A)
 	if(!target_turf)
 		target_turf = get_turf(src)
 	if(ismineralturf(target_turf))
 		var/turf/simulated/mineral/M = target_turf
 		M.GetDrilled(TRUE)
-	for(var/T in RANGE_TURFS(2, target_turf) - target_turf)
-		if(ismineralturf(T))
-			var/turf/simulated/mineral/M = T
+	for(var/nearby_turf in RANGE_TURFS(2, target_turf) - target_turf)
+		if(ismineralturf(nearby_turf))
+			var/turf/simulated/mineral/M = nearby_turf
 			M.GetDrilled(TRUE)
 	var/atom/movable/shooter = firer
 	if(ismob(shooter))

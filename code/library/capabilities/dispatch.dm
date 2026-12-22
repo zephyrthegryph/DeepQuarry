@@ -13,7 +13,7 @@
 	var/obj/item/held
 	var/datum/tgui/ui
 	/// Extra `needs` (ask_*(needs =)): re-run on the answer against the target.
-	var/list/ask_needs
+	var/list/ask_needs //: list(/datum/entry/part/req)
 	/// dispatch_call() has returned to its caller (TRUE once the handler finished or slept).
 	var/returned = FALSE as num
 	/// A target was given (a null target means "none", never "deleted").
@@ -27,7 +27,7 @@
 	src.ui = ui // ALLOW(ownership): a dispatch context is a short-lived record of one dispatch: its fields are plain references that die with the call
 
 /// Null when the action is still valid for its user, else the reason (told to the player by ask_*()).
-/datum/dispatch_context/proc/invalid_reason()
+/datum/dispatch_context/proc/invalid_reason() as text
 	if(QDELETED(user))
 		return "you are gone"
 	// The target is optional (a native verb, a Topic, world code): only a target that existed and was
@@ -58,7 +58,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
  * comes back here and the outer context is restored, so a sleeping handler never leaks its context
  * to unrelated code (ask_*() captured it before sleeping and re-binds it when the answer arrives).
  */
-/proc/dispatch_call(datum/dispatch_context/ctx, datum/target, proc_ref, list/named, action_name, log, datum/runs_on)
+/proc/dispatch_call(datum/dispatch_context/ctx, datum/target, proc_ref as text, list/named /*: list(text = /mob/living/carbon/human) */, action_name as text, log, datum/runs_on) /*returns: num|text|path|/datum*/
 	PROC_SLOT(proc_ref)
 	var/datum/dispatch_context/outer = GLOB.dispatch_context_now
 	GLOB.dispatch_context_now = ctx
@@ -70,7 +70,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 /// runs_on: the datum the proc is called on when it isn't the target (a capability flyweight whose
 /// handler takes the holder as `holder`); the target is still what gets marked, fingerprinted and logged.
 /// proc_ref is a proc-ref slot (the proc_slots lint), so the call is planned, not guarded, and takes `named` as named arguments.
-/proc/dispatch_call_inner(datum/dispatch_context/ctx, datum/target, proc_ref, list/named, action_name, log, datum/runs_on)
+/proc/dispatch_call_inner(datum/dispatch_context/ctx, datum/target, proc_ref as text, list/named /*: list(text = /mob/living/carbon/human) */, action_name as text, log, datum/runs_on) /*returns: num|text|path|/datum*/
 	PROC_SLOT(proc_ref)
 	set waitfor = FALSE // ALLOW(scheduler): a capability handler may ask the user mid-action; the dispatcher must not block its caller
 	var/result
@@ -80,7 +80,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 	try
 		if(!runs_on && IS_GLOBAL_PROC_REF(proc_ref))
 			// A global handler takes the holder as its `holder` argument (holder_call()).
-			var/list/with_holder = named ? named.Copy() : list()
+			var/list/with_holder /*: list(text = /datum|/mob/living/carbon/human) */ = named ? named.Copy() : list()
 			with_holder["holder"] = target
 			result = PLANNED_CALL_GLOBAL(proc_ref)(arglist(with_holder))
 		else if(runs_on)
@@ -90,7 +90,7 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 	catch(var/exception/e)
 		failed = TRUE
 		var/msg = "dispatch: [target.type].[proc_ref] ([action_name]) by [key_name(ctx.user)] failed: [e] ([e.file]:[e.line])"
-		GLOB.dispatch_failures += msg
+		LAZYADD(GLOB.dispatch_failures, msg)
 		if(!GLOB.dispatch_failure_expected)
 			report_caught_exception(e, msg)
 		else
@@ -110,21 +110,21 @@ GLOBAL_DATUM(dispatch_context_now, /datum/dispatch_context)
 	return result
 
 /// Handler failures this round (the dispatch tests read them).
-GLOBAL_LIST_EMPTY(dispatch_failures)
+GLOBAL_LIST_EMPTY(dispatch_failures) //: list(text)
 /// Set by a test around a deliberate failure: logged without a stack trace.
-GLOBAL_VAR_INIT(dispatch_failure_expected, FALSE)
+GLOBAL_VAR_INIT(dispatch_failure_expected, FALSE) //: num|null
 /// Test builds: "[action]|[fingerprinted]|[logged]" per dispatch_record() (the dispatch tests read it).
-GLOBAL_LIST_EMPTY(dispatch_records)
+GLOBAL_LIST_EMPTY(dispatch_records) //: list(text)
 /// The last dispatch_record() call (user and target as handles, action, log). Only unit tests write and read it: a weak record, so the last
 /// actor and target are not kept alive until the next dispatch.
-GLOBAL_LIST_EMPTY(dispatch_last_record)
+GLOBAL_LIST_EMPTY(dispatch_last_record) //: record(user = num|text|null, target = num|text|null, action = text, log = num|null)
 
 /// Whether a handler's result counts as done: truthy and not UI_REFUSED.
-/proc/dispatch_succeeded(result)
+/proc/dispatch_succeeded(result) as num
 	return result && result != UI_REFUSED
 
 /// Tells user why an action was refused; a ui_<action> or entry handler returns its result.
-/proc/refuse(mob/user, text)
+/proc/refuse(mob/user, text as text) as text
 	if(user && text)
 		to_chat(user, span_warning(text))
 		#ifdef UNIT_TESTS
@@ -135,13 +135,13 @@ GLOBAL_LIST_EMPTY(dispatch_last_record)
 
 /// Test builds: while a test sets this to a list, refuse() also appends list(user, text) to it.
 /// Declared in every build so the linter, which reads the tests without UNIT_TESTS, resolves it.
-GLOBAL_VAR(refuse_capture)
+GLOBAL_VAR(refuse_capture) //: list(text)|null
 
 /**
  * The fingerprint and the declared log line for a successful dispatch. log: LOG_GAME, LOG_ADMIN or
  * null. details: an assoc list rendered "k=v" after the line.
  */
-/proc/dispatch_record(mob/user, datum/target, action, log, list/details)
+/proc/dispatch_record(mob/user, datum/target, action as text, log, list/details) as null
 #ifdef UNIT_TESTS
 	GLOB.dispatch_last_record = list("user" = handle_of(user), "target" = handle_of(target), "action" = action, "log" = log)
 #endif
@@ -159,7 +159,7 @@ GLOBAL_VAR(refuse_capture)
 	if(isatom(target))
 		line += " at [AREACOORD(target)]"
 	if(length(details))
-		var/list/parts = list()
+		var/list/parts /*: list(text) */ = list()
 		for(var/k in details)
 			parts += "[k]=[details[k]]"
 		line += " ([jointext(parts, ", ")])"
@@ -178,7 +178,7 @@ GLOBAL_VAR(refuse_capture)
  * proc it inherits, so a proc declared on /atom costs each of the ~22k atom types memory (about 0.55 MB a proc),
  * while a global proc costs one entry. dispatch_call() passes a global handler the holder as `holder`.
  */
-/proc/holder_call(datum/holder, proc_ref, list/with = null)
+/proc/holder_call(datum/holder, proc_ref as text, list/with = null) /*returns: dispatch(holder,proc_ref)*/
 	PROC_SLOT(proc_ref)
 	if(QDELETED(holder))
 		return null

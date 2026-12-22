@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(hair_gradients, list(
+GLOBAL_LIST_INIT(hair_gradients, list( //: list(text=text)
 	"None" = "none",
 	"Fade (Up)" = "fadeup",
 	"Fade (Down)" = "fadedown",
@@ -17,7 +17,7 @@ GLOBAL_LIST_INIT(hair_gradients, list(
 
 /// The icon state of a hair gradient, from either form a character carries: the id character setup saves ("fadeup")
 /// or the display name the shapeshifter and DNA paths use ("Fade (Up)"). Null when it is neither.
-/proc/hair_gradient_state(style)
+/proc/hair_gradient_state(style as text) as text
 	if(!istext(style))
 		return null
 	if(GLOB.hair_gradients[style])
@@ -28,7 +28,7 @@ GLOBAL_LIST_INIT(hair_gradients, list(
 	return null
 
 /// The position of a hair gradient in GLOB.hair_gradients (DNA stores it), from either form; 0 when it is neither.
-/proc/hair_gradient_index(style)
+/proc/hair_gradient_index(style as text) as num
 	var/state = hair_gradient_state(style)
 	for(var/i in 1 to length(GLOB.hair_gradients))
 		if(GLOB.hair_gradients[GLOB.hair_gradients[i]] == state)

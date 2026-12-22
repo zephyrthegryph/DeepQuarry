@@ -10,9 +10,9 @@
 	/// TRUE while a station alert overrides the advert (security_changed()).
 	var/alerting = FALSE as num
 	/// The advert shown (a key of postertypes), or null before the first pick.
-	var/poster
+	var/poster //: text|null
 
-	var/static/list/postertypes = list(
+	var/static/list/postertypes = list( //: list(text = list(text))
 		"hephaestus" = list(LIGHT_COLOR_CYAN, "Hephaestus Aeronautics, a subsidiary of Hephaestus Industries. Known to make the best - if pricy - atmospheric to orbit shuttles and gliders for the consumer market."),
 		"aether" = list(LIGHT_COLOR_CYAN, "Aether Atmospherics, one of the lesser-known TSCs. They're ubiquitious in the Periphery - the very air you're breathing was probably sold and delivered by them."),
 		"moreau" = list(LIGHT_COLOR_ORANGE, "Children of Moreau. The hologram is a call to action by the local Moreau sect. 'Terraform, Prosper, and Be Sustainable, children!'"),
@@ -25,7 +25,7 @@
 
 REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 
-/obj/machinery/holoposter/proc/prepare_initial_poster()
+/obj/machinery/holoposter/proc/prepare_initial_poster() as null
 	if(icon_forced && (icon_state in postertypes))
 		set_poster(icon_state) // a mapped poster keeps its advert
 	security_changed()
@@ -33,16 +33,16 @@ REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 	schedule_rotation()
 
 /// The next random poster, 30 to 35 minutes out, on the machine clock.
-/obj/machinery/holoposter/proc/schedule_rotation()
+/obj/machinery/holoposter/proc/schedule_rotation() as null
 	after(src, 30 MINUTES + rand(0, 5 MINUTES), PROC_REF(rotate_sprite), key = "holoposter_rotation")
 
-/obj/machinery/holoposter/proc/rotate_sprite()
+/obj/machinery/holoposter/proc/rotate_sprite() as null
 	if(icon_forced)
 		return
 	set_rand_sprite()
 	schedule_rotation()
 
-/obj/machinery/holoposter/examine(mob/user, infix, suffix)
+/obj/machinery/holoposter/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(power_lost())
 		. += "It appears to be powered off."
@@ -51,7 +51,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 	else if(alerting)
 		. += "It warns you to remain calm and contact your supervisor as soon as possible."
 	else if(poster in postertypes)
-		var/list/settings = postertypes[poster]
+		var/list/settings /*: list(text) */ = postertypes[poster]
 		. += settings[2]
 
 
@@ -72,12 +72,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 	else
 		look.state(poster || "off")
 		if(poster in postertypes)
-			var/list/settings = postertypes[poster]
+			var/list/settings /*: list(text) */ = postertypes[poster]
 			new_color = settings[1]
 	look.glow(GLOW(2, 0.4, new_color))
 
 /// The station's security level changed: an alert above green on a station level shows the warning; coming out of it, a fresh advert.
-/obj/machinery/holoposter/proc/security_changed()
+/obj/machinery/holoposter/proc/security_changed() as null
 	var/now = (z in using_map.station_levels) && GLOB.security_level // 0 is fine, everything higher is alert levels
 	if(alerting && !now)
 		set_alerting(FALSE)
@@ -85,7 +85,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 		return
 	set_alerting(!!now)
 
-/obj/machinery/holoposter/proc/set_rand_sprite()
+/obj/machinery/holoposter/proc/set_rand_sprite() as null
 	if(alerting)
 		return
 	if(icon_forced)
@@ -93,18 +93,18 @@ REGISTRY_MEMBERSHIP(/obj/machinery/holoposter, REGISTRY_HOLOPOSTERS)
 	set_poster(pick(postertypes))
 
 /// The multitool works a powered poster (an unpowered one takes the click and does nothing).
-/obj/machinery/holoposter/proc/is_powered(datum/act/op/A)
+/obj/machinery/holoposter/proc/is_powered(datum/act/op/A) /*returns: path*/
 	return (!power_lost()) ? null : MSG(req_failed)
 
 /// The posters the multitool's question offers.
-/obj/machinery/holoposter/proc/poster_choices(datum/act/A)
+/obj/machinery/holoposter/proc/poster_choices(datum/act/A) as /list /*returns: list(path|text)*/
 	return postertypes + "random"
 
 /// The multitool's answer: that poster, or random rotation.
-/obj/machinery/holoposter/proc/poster_chosen(datum/act/op/A)
+/obj/machinery/holoposter/proc/poster_chosen(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	play_sfx(src, SFX_ITEMS_PENCLICK, 1.2)
-	var/choice = A.answer?.value
+	var/choice = text_or_null(A.answer?.value)
 	if(!choice || power_lost())
 		return OP_OK
 	if(choice == "random")
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/holoposter)
 		then(PROC_REF(poster_chosen)))
 
 /// An EMP breaks the poster.
-/obj/machinery/holoposter/proc/holoposter_emp(datum/act/hit/emp/A)
+/obj/machinery/holoposter/proc/holoposter_emp(datum/act/hit/emp/A) as text
 	if(broken_now())
 		return HOOK_DECLINE
 	atom_break()

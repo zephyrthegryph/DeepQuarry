@@ -15,11 +15,11 @@ CAPABILITIES(/obj/item/melee/umbrella)
 	op("toggle", in_hand(), label("Open or close umbrella"), then(PROC_REF(umbrella_toggled)))
 
 /// The native held-item activation preserves the complete equipment change.
-/obj/item/melee/umbrella/proc/umbrella_toggled(datum/act/op/A)
+/obj/item/melee/umbrella/proc/umbrella_toggled(datum/act/op/A) as num
 	toggle_umbrella()
 	return OP_OK
 
-/obj/item/melee/umbrella/proc/toggle_umbrella()
+/obj/item/melee/umbrella/proc/toggle_umbrella() as null
 	set_open(!open)
 	set_icon_state("umbrella_[open ? "open" : "closed"]")
 	set_addblends(icon_state + "_a")
@@ -29,5 +29,5 @@ CAPABILITIES(/obj/item/melee/umbrella/random)
 	rolls(nameof(color), PROC_REF(roll_color))
 
 /// Rolled before init (rolls()): any colour (get_random_colour()'s distribution).
-/obj/item/melee/umbrella/random/proc/roll_color(datum/roller/R)
+/obj/item/melee/umbrella/random/proc/roll_color(datum/roller/R) as text
 	return R.hex_colour()

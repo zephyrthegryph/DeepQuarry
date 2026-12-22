@@ -4,10 +4,10 @@ ADMIN_VERB(get_server_logs, (R_ADMIN | R_SERVER), "Get Server Logs", "View or re
 ADMIN_VERB(get_current_logs, (R_ADMIN | R_SERVER), "Get Current Logs", "View or retrieve logfiles for the current round.", ADMIN_CATEGORY_LOGS)
 	user.browseserverlogs(current=TRUE)
 
-/client/proc/browseserverlogs(current=FALSE)
+/client/proc/browseserverlogs(current=FALSE as num) as null
 	browse_files(current ? BROWSE_ROOT_CURRENT_LOGS : BROWSE_ROOT_ALL_LOGS, PROC_REF(serverlog_chosen))
 
-/client/proc/serverlog_chosen(path)
+/client/proc/serverlog_chosen(path) as null
 	if(file_spam_check())
 		return
 
@@ -26,9 +26,9 @@ ADMIN_VERB(get_current_logs, (R_ADMIN | R_SERVER), "Get Current Logs", "View or 
 	choices = list("View", "Open", "Download")
 	rights = R_ADMIN|R_SERVER
 	timeout = 0
-	var/path
+	var/path //: path|null
 
-/client/proc/serverlog_action_chosen(datum/act/request/A)
+/client/proc/serverlog_action_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/serverlog_action/ask = A.answer

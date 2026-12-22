@@ -5,7 +5,7 @@
 /datum/rig_charge
 	var/short_name = "undef" as text
 	var/display_name = "undefined" as text
-	var/product_type = "undefined" as text
+	var/product_type //: path /obj/item/grenade|null
 	var/charges = 0 as num
 
 MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT_GLASS = 200))
@@ -36,8 +36,8 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	var/active_power_cost = 0 as num           // Power used when turned on.
 	var/passive_power_cost = 0 as num          // Power used when turned off.
 
-	var/list/charges                    // Associative list of charge types and remaining numbers.
-	var/charge_selected                 // Currently selected option used for charge dispensing.
+	var/list/charges /* Associative list of charge types and remaining numbers. */ //: list(text = /datum/rig_charge)
+	var/charge_selected                 /* Currently selected option used for charge dispensing. */ //: text|null
 
 	// Icons.
 	var/suit_overlay as text|null
@@ -52,7 +52,7 @@ MATERIAL_MIX(/obj/item/rig_module, list(MAT_STEEL = 800, MAT_PLASTIC = 1000, MAT
 	var/activate_string = "Activate" as text
 	var/deactivate_string = "Deactivate" as text
 
-	var/list/stat_modules
+	var/list/stat_modules //: list(/atom/movable/stat_rig_module)
 
 
 CAPABILITIES(/obj/item/rig_module)
@@ -70,11 +70,11 @@ MSG_DEF_SELF(rig_module/crude, "There is no damage that you are capable of mendi
 MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%...")
 
 /// Requirement: the module is damaged (its damage is fixed while the click is decided).
-/obj/item/rig_module/proc/damaged(datum/act/op/A)
+/obj/item/rig_module/proc/damaged(datum/act/op/A) /*returns: path*/
 	return (read_once(damage) != 0) ? null : MSG(rig_module/undamaged)
 
 /// Requirement: it is not past what cable can mend (almost destroyed is the only state cable improves).
-/obj/item/rig_module/proc/mendable_with_cable(datum/act/op/A)
+/obj/item/rig_module/proc/mendable_with_cable(datum/act/op/A) /*returns: path*/
 	return (read_once(damage) == 2) ? null : MSG(rig_module/crude)
 
 /obj/item/rig_module/examine()
@@ -87,14 +87,14 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 		if(2)
 			. += "It is almost completely destroyed."
 
-/obj/item/rig_module/proc/mend_with_paste(datum/act/op/A)
+/obj/item/rig_module/proc/mend_with_paste(datum/act/op/A) as num
 	set_damage(0)
 	to_chat(A.actor, "You mend the damage to [src] with [A.held].")
 	var/obj/item/stack/nanopaste/paste = A.held
 	paste.use(1)
 	return OP_OK
 
-/obj/item/rig_module/proc/mend_with_cable(datum/act/op/A)
+/obj/item/rig_module/proc/mend_with_cable(datum/act/op/A) as num
 	var/obj/item/stack/cable_coil/cable = A.held
 	if(damage != 1 && cable.use(5))
 		set_damage(1)
@@ -102,19 +102,22 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	return OP_OK
 
 /// Shows the inactive overlay and turns the declared charge lists into charge datums.
-/obj/item/rig_module/proc/prepare_module()
+/obj/item/rig_module/proc/prepare_module() as null
 	if(suit_overlay_inactive)
 		set_suit_overlay(suit_overlay_inactive)
 
 	if(charges && charges.len)
-		var/list/processed_charges = list()
+		var/list/processed_charges /*: list(text = /datum/rig_charge) */ = list()
 		for(var/list/charge in charges)
 			var/datum/rig_charge/charge_dat = new
 
-			charge_dat.short_name   = charge[1]
-			charge_dat.set_display_name(charge[2])
-			charge_dat.product_type = charge[3]
-			charge_dat.set_charges(charge[4])
+			charge_dat.short_name   = text_or_null(charge[1])
+			charge_dat.set_display_name(text_or_null(charge[2]))
+			// Chemical doses use 0 in the product slot. Only launchers carry a grenade path.
+			var/product = charge[3]
+			if(ispath(product, /obj/item/grenade))
+				charge_dat.product_type = product
+			charge_dat.set_charges(num_or_null(charge[4]))
 
 			if(!charge_selected) charge_selected = charge_dat.short_name
 			processed_charges[charge_dat.short_name] = charge_dat
@@ -124,12 +127,12 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 
 
 // Called when the module is installed into a suit.
-/obj/item/rig_module/proc/installed(obj/item/rig/new_holder)
+/obj/item/rig_module/proc/installed(obj/item/rig/new_holder) as null
 	rel_set(src, nameof(holder), new_holder)
 	return
 
 //Proc for one-use abilities like teleport.
-/obj/item/rig_module/proc/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/proc/engage(atom/target, notify_ai as num, mob/user) as num
 
 	if(!user)
 		return 0
@@ -166,7 +169,7 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	return 1
 
 // Proc for toggling on active abilities.
-/obj/item/rig_module/proc/activate(skip_engage = 0, mob/user) // Allow us to skip the engage call.
+/obj/item/rig_module/proc/activate(skip_engage = 0 as num, mob/user) as num // Allow us to skip the engage call.
 	// Allow us to skip the engage call
 	if(active)
 		return 0
@@ -179,7 +182,7 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	return 1
 
 // Proc for toggling off active abilities.
-/obj/item/rig_module/proc/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/proc/deactivate(forced = FALSE as num, mob/user) as num
 
 	if(!active)
 		return 0
@@ -191,13 +194,13 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	return 1
 
 // Called when the module is uninstalled from a suit.
-/obj/item/rig_module/proc/removed()
+/obj/item/rig_module/proc/removed() as null
 	deactivate()
 	rel_clear(src, nameof(holder))
 	return
 
 // Called by the hardsuit each rig tick (rig.dm); returns the power it draws.
-/obj/item/rig_module/proc/module_tick()
+/obj/item/rig_module/proc/module_tick() as num
 	if(active)
 		return active_power_cost
 	else
@@ -205,7 +208,7 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 
 // Called by holder rigsuit attackby()
 // Checks if an item is usable with this module and handles it if it is
-/obj/item/rig_module/proc/accepts_item(obj/item/input_device)
+/obj/item/rig_module/proc/accepts_item(obj/item/input_device) as num
 	return 0
 
 /atom/movable/stat_rig_module
@@ -213,21 +216,21 @@ MSG_DEF_SELF(rig_module/mending, "You start mending the damaged portions of %T%.
 	var/obj/item/rig_module/module
 
 /// A stat button is made inside the module it works (keeps_if()); without one it is discarded.
-/atom/movable/stat_rig_module/proc/made_in_module()
+/atom/movable/stat_rig_module/proc/made_in_module() as num
 	return istype(loc, /obj/item/rig_module)
 
 /// Binds to the rig module it is made inside.
-/atom/movable/stat_rig_module/proc/bind_module()
+/atom/movable/stat_rig_module/proc/bind_module() as null
 	rel_set(src, nameof(module), loc)
 
 /// Names itself from the module it is made inside; a button with a fixed name keeps it.
-/atom/movable/stat_rig_module/proc/name_from_module()
+/atom/movable/stat_rig_module/proc/name_from_module() as null
 	return
 
-/atom/movable/stat_rig_module/proc/AddHref(list/href_list)
+/atom/movable/stat_rig_module/proc/AddHref(list/href_list /*: list(text = text) */) as null
 	return
 
-/atom/movable/stat_rig_module/proc/CanUse()
+/atom/movable/stat_rig_module/proc/CanUse() as num
 	return 0
 
 CAPABILITIES(/atom/movable/stat_rig_module)
@@ -240,7 +243,7 @@ CAPABILITIES(/atom/movable/stat_rig_module)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm): the stat-panel button runs
 /// its module's mode for the clicking mob.
-/atom/movable/stat_rig_module/proc/click_input(datum/act/input/A)
+/atom/movable/stat_rig_module/proc/click_input(datum/act/input/A) as num
 	var/mob/user = A.actor
 	if(CanUse())
 		switch(module_mode)
@@ -303,7 +306,7 @@ CAPABILITIES(/atom/movable/stat_rig_module)
 	name = "Change Charge"
 	module_mode = "select_charge_type"
 
-/atom/movable/stat_rig_module/charge/AddHref(list/href_list)
+/atom/movable/stat_rig_module/charge/AddHref(list/href_list /*: list(text = text) */)
 	var/charge_index = module.charges.Find(module.charge_selected)
 	if(!charge_index)
 		charge_index = 0
@@ -320,7 +323,7 @@ CAPABILITIES(/atom/movable/stat_rig_module)
 	return 0
 
 /// The suit overlay follows the module's state, a tick after it changes (the chestpiece draws it).
-/obj/item/rig_module/proc/refresh_suit_overlay()
+/obj/item/rig_module/proc/refresh_suit_overlay() as null
 	if(active)
 		set_suit_overlay(suit_overlay_active)
 	else
@@ -338,8 +341,8 @@ CAPABILITIES(/atom/movable/stat_rig_module)
 
 /// The controller pays through the rig's existing transaction. Silicon controllers
 /// bypass wearer/solidity checks; this is independent of wireless availability.
-/mob/proc/use_rig_module_power(obj/item/rig/suit, obj/item/rig_module/module, cost)
+/mob/proc/use_rig_module_power(obj/item/rig/suit, obj/item/rig_module/module, cost as num) as num
 	return suit.check_power_cost(src, cost, FALSE, module, FALSE)
 
-/mob/living/silicon/use_rig_module_power(obj/item/rig/suit, obj/item/rig_module/module, cost)
+/mob/living/silicon/use_rig_module_power(obj/item/rig/suit, obj/item/rig_module/module, cost as num)
 	return suit.check_power_cost(src, cost, FALSE, module, TRUE)

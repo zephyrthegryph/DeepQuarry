@@ -31,7 +31,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 /datum/trait_state/crowd_detection/life_tick()
 	handle_life()
 
-/datum/trait_state/crowd_detection/proc/handle_life()
+/datum/trait_state/crowd_detection/proc/handle_life() as num
 	SHOULD_CALL_PARENT(TRUE)
 	PROTECTED_PROC(TRUE)
 	// If they're dead or unconcious they're a bit beyond this kind of thing.
@@ -53,7 +53,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		return TRUE
 	return FALSE
 
-/datum/trait_state/crowd_detection/proc/increase_discomfort()
+/datum/trait_state/crowd_detection/proc/increase_discomfort() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
 	// No company? Suffer :(
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 	if(discomfort >= warning_cap && human_parent.status_units(STAT_HALLUCINATING) < hallucination_cap)
 		human_parent.status_set(STAT_HALLUCINATING, min(hallucination_cap,human_parent.status_units(STAT_HALLUCINATING)+2.5*escalation_speed))
 
-/datum/trait_state/crowd_detection/proc/check_contents(atom/item, max_layer = 3, current_layer = 1) as /list
+/datum/trait_state/crowd_detection/proc/check_contents(atom/item, max_layer = 3 as num, current_layer = 1 as num) as /list /*returns: list(/mob)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
 	var/list/in_range = list()
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 			in_range |= check_contents(content,max_layer,current_layer+1)
 	return in_range
 
-/datum/trait_state/crowd_detection/proc/check_mob_company(mob/living/M) as /list
+/datum/trait_state/crowd_detection/proc/check_mob_company(mob/living/M) as /list /*returns: list(/mob)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PROTECTED_PROC(TRUE)
 	var/list/in_range = list()
@@ -108,12 +108,12 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 						in_range |= check_mob_company(content)
 	return in_range
 
-/datum/trait_state/crowd_detection/proc/get_discomfort_message(current_discomfort)
+/datum/trait_state/crowd_detection/proc/get_discomfort_message(current_discomfort as num) as text
 	SHOULD_CALL_PARENT(TRUE)
 	PROTECTED_PROC(TRUE)
 	return null
 
-/datum/trait_state/crowd_detection/proc/calm_discomfort(amount = 4, message = null)
+/datum/trait_state/crowd_detection/proc/calm_discomfort(amount = 4 as num, message = null as text) as null
 	SHOULD_CALL_PARENT(TRUE)
 	PROTECTED_PROC(TRUE)
 	discomfort = max(discomfort - amount, 0)
@@ -134,11 +134,11 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 	else
 		return find_held_by(item.loc)
 
-/datum/trait_state/crowd_detection/proc/get_calm()
+/datum/trait_state/crowd_detection/proc/get_calm() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return is_calm
 
-/datum/trait_state/crowd_detection/proc/get_discomfort()
+/datum/trait_state/crowd_detection/proc/get_discomfort() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return discomfort
 
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 	if(length(check_contents(human_parent))) //Check our item slots and storage for any micros.
 		calm_discomfort()
 		return
-	for(var/mob/living/M in viewers(get_turf(human_parent)))
+	for(var/mob/living/M in exterior_viewers(get_turf(human_parent)))
 		if(length(check_mob_company(M)))
 			calm_discomfort()
 			return
@@ -186,20 +186,20 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 						return
 
 	//Things that are not mobs, but will calm lonelyness
-	for(var/obj/effect/overlay/aiholo/A in range(5, human_parent))
+	for(var/obj/effect/overlay/aiholo/A in exterior_range(5, human_parent))
 		calm_discomfort()
 		return
-	for(var/obj/item/toy/plushie/teshari/P in range(5, human_parent))
+	for(var/obj/item/toy/plushie/teshari/P in exterior_range(5, human_parent))
 		calm_discomfort()
 		return
-	for(var/obj/item/paicard/P in range(5, human_parent))
+	for(var/obj/item/paicard/P in exterior_range(5, human_parent))
 		if(P.pai && !P.pai.stat && P.pai.client) // Must have pai and it must be alive
 			calm_discomfort()
 		return
 
 	increase_discomfort()
 
-/datum/trait_state/crowd_detection/lonely/get_discomfort_message(current_discomfort)
+/datum/trait_state/crowd_detection/lonely/get_discomfort_message(current_discomfort as num)
 	if(current_discomfort >= warning_cap)
 		human_parent.status_adjust(STAT_STUTTERING, 25)
 		return span_danger(span_bold(pick("Where are the others?", "Please, there has to be someone nearby!", "I don't want to be alone!","Please, anyone! I don't want to be alone!")))
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		return pick("Well.. No one is around you anymore...","Well.. You're alone now...","You suddenly feel alone...")
 	. = ..()
 
-/datum/trait_state/crowd_detection/lonely/calm_discomfort(amount = 4, message)
+/datum/trait_state/crowd_detection/lonely/calm_discomfort(amount = 4 as num, message as text)
 	if(!message && !get_calm())
 		message = span_infoplain("The nearby company calms you down...")
 	. = ..(amount, message)
@@ -234,9 +234,9 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 	in_range |= holder_check(human_parent.loc)	//Recursive check if someone's holding us, is anyone holding them, etc.
 
 	// Check for company.
-	for(var/mob/living/M in viewers(get_turf(human_parent)))
+	for(var/mob/living/M in exterior_viewers(get_turf(human_parent)))
 		in_range |= check_mob_company(M)
-	for(var/obj/effect/overlay/aiholo/A in range(5, human_parent))
+	for(var/obj/effect/overlay/aiholo/A in exterior_range(5, human_parent))
 		in_range |= A
 	if(length(in_range) <= 2)
 		calm_discomfort()
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 
 	increase_discomfort()
 
-/datum/trait_state/crowd_detection/agoraphobia/get_discomfort_message( current_discomfort)
+/datum/trait_state/crowd_detection/agoraphobia/get_discomfort_message( current_discomfort as num)
 	if(current_discomfort >= warning_cap)
 		human_parent.status_adjust(STAT_STUTTERING, 25)
 		return span_bolddanger(pick("Why am I still here? I have to leave and get some space!",
@@ -260,12 +260,12 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		return "You notice there's more people than you feel comfortable with around you..."
 	. = ..()
 
-/datum/trait_state/crowd_detection/agoraphobia/calm_discomfort(amount = 4, message)
+/datum/trait_state/crowd_detection/agoraphobia/calm_discomfort(amount = 4 as num, message as text)
 	if(!message && !get_calm())
 		message = span_infoplain("You feel calmer with noone around...")
 	. = ..(amount, message)
 
-/datum/trait_state/crowd_detection/agoraphobia/proc/holder_check(obj/item/holder/H_holder) as /list
+/datum/trait_state/crowd_detection/agoraphobia/proc/holder_check(obj/item/holder/H_holder) as /list /*returns: list(/mob)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/list/in_range = list()
@@ -276,7 +276,7 @@ CAPABILITIES(/datum/trait_state/crowd_detection)
 		in_range |= holder_check(human_parent,held_by)
 	return in_range
 
-/datum/trait_state/crowd_detection/agoraphobia/proc/belly_check(obj/belly/B) as /list
+/datum/trait_state/crowd_detection/agoraphobia/proc/belly_check(obj/belly/B) as /list /*returns: list(/mob)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/list/in_range = list()

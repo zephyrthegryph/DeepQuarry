@@ -15,15 +15,15 @@
 #define THERMITE_PATH /datum/reagent/thermite
 #define TOXIN_PATH /datum/reagent/toxin
 
-/atom/proc/is_anomalous()
+/atom/proc/is_anomalous() as /datum/artifact_master
 	return artifact_master
 
-/atom/proc/become_anomalous()
+/atom/proc/become_anomalous() as null
 	if(!is_anomalous())
 		new /datum/artifact_master(src)
 
 /// Creates the artifact master of `master_type` for `A` unless it already has one; returns A's master.
-/proc/make_artifact_master(atom/A, master_type = /datum/artifact_master)
+/proc/make_artifact_master(atom/A, master_type /*: path */ = /datum/artifact_master) as /datum/artifact_master
 	if(!A.artifact_master)
 		new master_type(A)
 	return A.artifact_master
@@ -34,18 +34,18 @@
 /// Pinned in the saved state (code/datums/state/codecs.dm, /datum/state_codec/pinned).
 
 /datum/artifact_master
-	var/list/my_effects
+	var/list/my_effects //: list(/datum/artifact_effect)
 
 	var/effect_generation_chance = 100 as num
 
-	var/list/make_effects
+	var/list/make_effects //: list(path)
 
 	var/artifact_id as text|null
 
-	var/static/list/water_reagents = list(HYDROGEN_PATH, WATER_PATH)
-	var/static/list/acid_reagents = list(ACID_PATH, DIETHYLAMINE_PATH)
-	var/static/list/volatile_reagents = list(PHORON_PATH, HYDROPHORON_PATH, THERMITE_PATH)
-	var/static/list/toxic_reagents = list(TOXIN_PATH)
+	var/static/list/water_reagents = list(HYDROGEN_PATH, WATER_PATH) //: list(path)
+	var/static/list/acid_reagents = list(ACID_PATH, DIETHYLAMINE_PATH) //: list(path)
+	var/static/list/volatile_reagents = list(PHORON_PATH, HYDROPHORON_PATH, THERMITE_PATH) //: list(path)
+	var/static/list/toxic_reagents = list(TOXIN_PATH) //: list(path)
 
 /// The anomalous atom this state belongs to (a relation view); the master runs its effects (every 2 s) while it has one: the gate is the relation var, so the every() polls.
 /datum/artifact_master/var/tmp/atom/holder
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/artifact_master)
 	return
 
 // This handles the randomization for large artifacts. This allows them to spawn in and do the 50/50 to see if they'll be activated or not.
-/datum/artifact_master/proc/do_large_randomization()
+/datum/artifact_master/proc/do_large_randomization() as null
 	for(var/datum/artifact_effect/my_effect in my_effects)
 		if(my_effect.can_start_activated && prob(50))
 			my_effect.ToggleActivate(TRUE, TRUE)
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/artifact_master)
  * Why would you do this to us
  */
 
-/datum/artifact_master/proc/DoRegistry()
+/datum/artifact_master/proc/DoRegistry() as null
 	var/atom/H = holder()
 	observe(H, /datum/notice/attacked_by, src, then(PROC_REF(on_attackby)))
 	observe(H, /datum/act/explode, src, instead(then(PROC_REF(on_exact))))
@@ -93,28 +93,28 @@ CAPABILITIES(/datum/artifact_master)
 	observe(H, /datum/notice/moved, src, then(PROC_REF(on_moved)))
 	observe(H, /datum/notice/reagent_expose_obj, src, then(PROC_REF(on_reagent)))
 
-/datum/artifact_master/proc/do_unregister()
+/datum/artifact_master/proc/do_unregister() as null
 	var/atom/H = holder()
 	if(H)
 		unobserve(H, null, src)
 
-/datum/artifact_master/proc/get_active_effects()
-	var/list/active_effects = list()
+/datum/artifact_master/proc/get_active_effects() as /list /*returns: list(/datum/artifact_effect)*/
+	var/list/active_effects /*: list(/datum/artifact_effect) */ = list()
 	for(var/datum/artifact_effect/my_effect in my_effects)
 		if(my_effect.activated)
 			active_effects |= my_effect
 
 	return active_effects
 
-/datum/artifact_master/proc/get_all_effects()
-	var/list/effects = list()
+/datum/artifact_master/proc/get_all_effects() as /list /*returns: list(/datum/artifact_effect)*/
+	var/list/effects /*: list(/datum/artifact_effect) */ = list()
 	for(var/datum/artifact_effect/my_effect in my_effects)
 		effects |= my_effect
 
 	return effects
 
 /// The effect type is chosen: it is added, unless the holder cannot take it.
-/datum/artifact_master/proc/effect_type_chosen(datum/act/request/A)
+/datum/artifact_master/proc/effect_type_chosen(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/effect_type = A.answer.value
@@ -125,17 +125,17 @@ CAPABILITIES(/datum/artifact_master)
 		rel_remove(src, nameof(my_effects), my_effect)
 
 /// The effect to remove is chosen.
-/datum/artifact_master/proc/effect_to_remove_chosen(datum/act/request/A)
+/datum/artifact_master/proc/effect_to_remove_chosen(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	rel_remove(src, nameof(my_effects), A.answer.value)
 
 // its effects (owned by my_effects) go with it; leaving the holder's artifact_master is automatic.
-/datum/artifact_master/on_destroy(force)
+/datum/artifact_master/on_destroy(force as num)
 	do_unregister()
 	..()
 
-/datum/artifact_master/proc/do_setup()
+/datum/artifact_master/proc/do_setup() as null
 	if(LAZYLEN(make_effects))
 		for(var/path in make_effects)
 			var/datum/artifact_effect/new_effect = new path(src)
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/artifact_master)
 
 	DoRegistry()
 
-/datum/artifact_master/proc/generate_effects()
+/datum/artifact_master/proc/generate_effects() as null
 	// Use a proc-local static registry rather than calling subtypesof() on every iteration.
 	// The registry is built once on first use: all subtypes of /datum/artifact_effect
 	// that are NOT in GLOB.blacklisted_artifact_effects. This eliminates the O(n*subtypes)
@@ -157,11 +157,11 @@ CAPABILITIES(/datum/artifact_master)
 	// The registry is a flat list of type paths. Adding new /datum/artifact_effect subtypes
 	// will include them automatically. Blacklisting a type in GLOB.blacklisted_artifact_effects
 	// requires a server restart to take effect (since the static is built once).
-	var/static/list/effect_registry = null
+	var/static/list/effect_registry /*: list(path) */ = null
 	if(isnull(effect_registry))
 		effect_registry = list()
-		var/list/blacklist = GLOB.blacklisted_artifact_effects
-		for(var/path in subtypesof(/datum/artifact_effect))
+		var/list/blacklist /*: list(path) */ = GLOB.blacklisted_artifact_effects
+		for(var/path /*: path /datum/artifact_effect */ in subtypesof(/datum/artifact_effect))
 			if(!(path in blacklist))
 				effect_registry += path
 		if(!length(effect_registry))
@@ -195,10 +195,10 @@ CAPABILITIES(/datum/artifact_master)
 
 		effect_generation_chance = round(effect_generation_chance)
 
-/datum/artifact_master/proc/get_holder()	// Returns the holder.
+/datum/artifact_master/proc/get_holder() as /atom	// Returns the holder.
 	return holder()
 
-/datum/artifact_master/proc/get_primary()
+/datum/artifact_master/proc/get_primary() /*returns: num|/datum/artifact_effect*/
 	if(LAZYLEN(my_effects))
 		return my_effects[1]
 	return FALSE
@@ -207,7 +207,7 @@ CAPABILITIES(/datum/artifact_master)
  * Trigger code.
  */
 
-/datum/artifact_master/proc/on_exact(datum/act/explode/blast)
+/datum/artifact_master/proc/on_exact(datum/act/explode/blast) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/severity = blast.severity
 	var/triggered = FALSE
@@ -231,7 +231,7 @@ CAPABILITIES(/datum/artifact_master)
 
 	return HOOK_DECLINE
 
-/datum/artifact_master/proc/on_bullet(datum/act/shoot/round)
+/datum/artifact_master/proc/on_bullet(datum/act/shoot/round) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/item/projectile/P = round.projectile
 	var/triggered = FALSE
@@ -253,7 +253,7 @@ CAPABILITIES(/datum/artifact_master)
 
 	return HOOK_DECLINE
 
-/datum/artifact_master/proc/on_bump(datum/act/notice/N)
+/datum/artifact_master/proc/on_bump(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/movable_bump/event = N
 	var/atom/bumped = event.bumped_into
@@ -278,13 +278,12 @@ CAPABILITIES(/datum/artifact_master)
 	if(warn && isliving(bumped))
 		to_chat(bumped, span_filter_notice(span_bold("You accidentally touch \the [holder()] as it hits you.")))
 
-/datum/artifact_master/proc/on_bumped(datum/act/notice/A)
+/datum/artifact_master/proc/on_bumped(datum/notice/bumped/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/bumped/event = A
-	bumped_by(event.bumper)
+	bumped_by(A.bumper)
 
 /// Something bumped (or is pulling) the holder.
-/datum/artifact_master/proc/bumped_by(atom/movable/M)
+/datum/artifact_master/proc/bumped_by(atom/movable/M) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/warn = FALSE
 	for(var/datum/artifact_effect/my_effect in my_effects)
@@ -307,14 +306,14 @@ CAPABILITIES(/datum/artifact_master)
 	if(warn && isliving(M))
 		to_chat(M, span_filter_notice(span_bold("You accidentally touch \the [holder()].")))
 
-/datum/artifact_master/proc/on_attack_hand(datum/act/notice/N)
+/datum/artifact_master/proc/on_attack_hand(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/hand_attacked/event = N
 	var/mob/living/user = event.user
 	if(!istype(user))
 		return
 
-	if (get_dist(user, holder()) > 1)
+	if (exterior_dist(user, holder()) > 1)
 		to_chat(user, span_filter_notice("[span_red("You can't reach [holder()] from here.")]"))
 		return
 
@@ -337,7 +336,7 @@ CAPABILITIES(/datum/artifact_master)
 	else
 		to_chat(user, span_filter_notice(span_bold("You touch [holder()],") + " [pick("but nothing of note happens","but nothing happens","but nothing interesting happens","but you notice nothing different","but nothing seems to have happened")]."))
 
-/datum/artifact_master/proc/on_attackby(datum/act/notice/N)
+/datum/artifact_master/proc/on_attackby(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/attacked_by/event = N
 	var/obj/item/W = event.item
@@ -389,13 +388,12 @@ CAPABILITIES(/datum/artifact_master)
 			if (my_effect.trigger == TRIGGER_FORCE && combat_of(W).force >= 10)
 				my_effect.ToggleActivate()
 
-/datum/artifact_master/proc/on_reagent(datum/act/notice/A)
+/datum/artifact_master/proc/on_reagent(datum/notice/reagent_expose_obj/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/reagent_expose_obj/event = A
 	//A strange bug here is that, when a reagent is splashed on an artifact, it calls this proc twice.
 	//Why? I have no clue. I only accidentally stumbled upon it during debugging!
 	//I left one of the debug logs commented out so others can confirm this.
-	var/datum/reagent/touching = event.reagent
+	var/datum/reagent/touching = A.reagent
 	var/T = touching.type //What type of reagent is being splashed on it?
 
 	for(var/datum/artifact_effect/my_effect in my_effects)
@@ -412,13 +410,13 @@ CAPABILITIES(/datum/artifact_master)
 			if(my_effect.trigger == TRIGGER_TOXIN)
 				my_effect.ToggleActivate()
 
-/datum/artifact_master/proc/on_moved(datum/act/notice/A)
+/datum/artifact_master/proc/on_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	for(var/datum/artifact_effect/my_effect in my_effects)
 		if(my_effect)
 			my_effect.UpdateMove()
 
-/datum/artifact_master/proc/master_step(datum/act/timer/A)
+/datum/artifact_master/proc/master_step(datum/act/timer/A) as null
 	if(!holder())	// Some instances can be created and rapidly lose their holder, if they are destroyed rapidly on creation. IE, during excavation.
 		if(!QDELETED(src))
 			ended_with(src)
@@ -473,7 +471,7 @@ CAPABILITIES(/datum/artifact_master)
 #undef TOXIN_PATH
 
 /// What a mob bumping into an artifact wears on its hands.
-/datum/artifact_master/proc/bumper_gloves(mob/M)
+/datum/artifact_master/proc/bumper_gloves(mob/M) as /obj/item
 	return M.get_equipped_item(SLOT_ID_GLOVES)
 
 /// Accessor for the holder var.
@@ -481,7 +479,7 @@ CAPABILITIES(/datum/artifact_master)
 	return holder
 
 /// The containment ledger outlives the forensic cleanup and goes right after it (the order of the other owned fields is not part of this).
-/atom/ownership_field_disposed(var_name)
+/atom/ownership_field_disposed(var_name as text)
 	if(var_name == nameof(forensic_data))
 		clear_containment_ledger()
 

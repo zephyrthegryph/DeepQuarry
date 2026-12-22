@@ -9,7 +9,7 @@
 	w_class = ITEMSIZE_TINY
 	var/obj/item/implant/imp = null
 
-/obj/item/implantcase/proc/update()
+/obj/item/implantcase/proc/update() as null
 	if (imp)
 		set_icon_state(text("implantcase-[]", imp.implant_color))
 	else
@@ -17,16 +17,16 @@
 	return
 
 /// The label question's title: the case's name.
-/obj/item/implantcase/proc/label_title(datum/act/op/A)
+/obj/item/implantcase/proc/label_title(datum/act/op/A) as text
 	return "[name]"
 
 /// The pen in the hand, which the question is about.
-/obj/item/implantcase/proc/label_subject(datum/act/op/A)
+/obj/item/implantcase/proc/label_subject(datum/act/op/A) as /obj/item
 	return A.held
 
 /// A pen labels the case; the op's keeps check on the answer that the pen is still in hand and the case still in reach.
-/obj/item/implantcase/proc/label_entered(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/item/implantcase/proc/label_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return OP_OK
 	var/t = sanitizeSafe(answer.value, MAX_NAME_LEN)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/implantcase)
 	owns_one(nameof(imp), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A syringe fills a reagent implant in the case.
-/obj/item/implantcase/proc/syringe_used(datum/act/op/A)
+/obj/item/implantcase/proc/syringe_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!imp)
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/implantcase)
 	return OP_OK
 
 /// An implanter and the case trade their implants.
-/obj/item/implantcase/proc/implanter_used(datum/act/op/A)
+/obj/item/implantcase/proc/implanter_used(datum/act/op/A) as num
 	var/obj/item/implanter/M = A.held
 	if (M.imp)
 		if ((imp || M.imp.implanted))
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/item/implantcase/restrainingbolt)
 CAPABILITIES(/obj/item/implantcase/vrlanguage)
 	owns_one(nameof(imp), starts = /obj/item/implant/vrlanguage, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/implantcase/proc/inject_from(obj/item/reagent_containers/syringe/I, mob/user)
+/obj/item/implantcase/proc/inject_from(obj/item/reagent_containers/syringe/I, mob/user) as null
 	if(QDELETED(I))
 		return
 	I.reagents.trans_to_obj(imp, 5)

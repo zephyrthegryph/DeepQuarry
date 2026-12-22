@@ -7,12 +7,12 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The routes (and recipes) that make `product`, as rules.
-/datum/unit_test/proc/fam_makers(product)
+/datum/unit_test/proc/fam_makers(product as text) as /list
 	var/list/found = xform_makers_of(MEDIUM_REAGENTS, REGIME_INSTANT, product)
 	return found ? found : list()
 
 /// Is there a generated route that makes `product` and takes all of `takes` (reagent ids), of this kind (null: any)?
-/datum/unit_test/proc/fam_route(product, list/takes, kind = null)
+/datum/unit_test/proc/fam_route(product as text, list/takes /*: list(text) */, kind = null as text) as /datum/chem_route
 	for(var/datum/xform/X as anything in fam_makers(product))
 		var/datum/chem_route/R = chem_route_of(X)
 		if(!R || (kind && R.kind != kind))
@@ -26,7 +26,7 @@
 	return null
 
 /// The base of the chemistry: what a chemist has before any step (the dispenser, the toolkit that is mixed or stocked, the stocked precursors, and the nicotine that tobacco and cigarettes grind to).
-/datum/unit_test/proc/fam_base()
+/datum/unit_test/proc/fam_base() as /list
 	return list(REAGENT_ID_CARBON, REAGENT_ID_CHLORINE, REAGENT_ID_FLUORINE, REAGENT_ID_HYDROGEN, REAGENT_ID_OXYGEN, REAGENT_ID_NITROGEN, REAGENT_ID_PHOSPHORUS, REAGENT_ID_SULFUR, \
 		REAGENT_ID_POTASSIUM, REAGENT_ID_SODIUM, REAGENT_ID_LITHIUM, REAGENT_ID_CALCIUM, REAGENT_ID_IRON, REAGENT_ID_COPPER, REAGENT_ID_ALUMINIUM, REAGENT_ID_SILICON, \
 		REAGENT_ID_WATER, REAGENT_ID_ETHANOL, REAGENT_ID_SUGAR, REAGENT_ID_SACID, REAGENT_ID_PHORON, REAGENT_ID_BORON11, REAGENT_ID_FUEL, REAGENT_ID_ENZYME, REAGENT_ID_YEAST, \
@@ -35,12 +35,12 @@
 		REAGENT_ID_BLEACH, REAGENT_ID_SODAASH, REAGENT_ID_GLYCEROL, REAGENT_ID_SILICATE, REAGENT_ID_FATTYACID, REAGENT_ID_PYRIDINE, REAGENT_ID_ALKALOID, REAGENT_ID_STEROL, REAGENT_ID_AMINOACID, REAGENT_ID_NICOTINE) + fam_exotic_inputs()
 
 /// What a creature, a slime or an expedition gives: the exotic cores, the one thing the tier 4 trees cannot be reached without.
-/datum/unit_test/proc/fam_exotic_inputs()
+/datum/unit_test/proc/fam_exotic_inputs() as /list
 	return list(REAGENT_ID_LIQUIDFIRE, REAGENT_ID_DEATHBLOOD, REAGENT_ID_LIQUIDLIFE, REAGENT_ID_CARPOTOXIN, REAGENT_ID_SPIDERTOXIN, REAGENT_ID_SLIMEJELLY, REAGENT_ID_SHOCKCHEM, \
 		REAGENT_ID_RELICICHOR, REAGENT_ID_VOIDAMBER)
 
 /// The tier 4 chemicals that are blends: finished chemicals made from an exotic input, not the inputs and not the rungs between.
-/datum/unit_test/proc/fam_blends()
+/datum/unit_test/proc/fam_blends() as /list
 	return list(REAGENT_ID_NEOLIQUIDFIRE, REAGENT_ID_BLOODSEALER, REAGENT_ID_JUGGERNOG, REAGENT_ID_DEATHCLAWMUTAGEN, REAGENT_ID_HEATNULLIFER, REAGENT_ID_PERFORMANCEPEAKER, \
 		REAGENT_ID_SENSEENHANCER, REAGENT_ID_SOULDEW, REAGENT_ID_LIQUIDHEALER, REAGENT_ID_OCEANICCURE, REAGENT_ID_ZOMBIEPOWDER, REAGENT_ID_LICHPOWDER, REAGENT_ID_NECROXADONE, \
 		REAGENT_ID_BERSERKMED, REAGENT_ID_MUTATIONTOXIN, REAGENT_ID_ADVMUTATIONTOXIN, REAGENT_ID_ENERGYBOOSTER, REAGENT_ID_PHOENIXBREATH, REAGENT_ID_CLARIDYL, \
@@ -48,7 +48,7 @@
 
 /// How many steps from the base each chemical is: id => depth (0 = the base). A step is a rule whose reactants are all known; the solid-catalyst routes are left out
 /// (`clean_only` also leaves out the process chemicals and the one-pot shortcuts: the clean routes only), and so are the clashes.
-/datum/unit_test/proc/fam_depths(clean_only = FALSE, with_exotic = TRUE)
+/datum/unit_test/proc/fam_depths(clean_only = FALSE as num, with_exotic = TRUE as num) as /list
 	var/list/depth = list()
 	var/list/exotic = fam_exotic_inputs()
 	for(var/id in fam_base())

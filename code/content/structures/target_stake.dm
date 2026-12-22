@@ -8,10 +8,10 @@
 	w_class = ITEMSIZE_HUGE
 	var/obj/item/target/pinned_target // the current pinned target
 
-/obj/structure/target_stake/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/target_stake/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	// Move the pinned target along with the stake
-	if(pinned_target in view(3, src))
+	if(pinned_target in exterior_seen(3, src))
 		pinned_target.forceMove(loc)
 
 	else // Sanity check: if the pinned target can't be found in immediate view
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/structure/target_stake)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 
-/obj/structure/target_stake/proc/interaction_item(datum/act/op/A)
+/obj/structure/target_stake/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	// Putting objects on the stake. Most importantly, targets
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/structure/target_stake)
 		to_chat(user, "You slide the target into the stake.")
 	return TRUE
 
-/obj/structure/target_stake/proc/interaction_hand(datum/act/op/A)
+/obj/structure/target_stake/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// taking pinned targets off!
 	if(pinned_target)
@@ -74,5 +74,5 @@ CAPABILITIES(/obj/structure/target_stake)
 
 // pinned_target sits on the stake's turf (not in it): a one-sided REL view.
 
-/obj/structure/target_stake/proc/pinned_target_changed(datum/act/A)
+/obj/structure/target_stake/proc/pinned_target_changed(datum/act/A) as null
 	set_density(!pinned_target)

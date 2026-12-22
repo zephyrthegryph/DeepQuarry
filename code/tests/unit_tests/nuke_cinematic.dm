@@ -27,7 +27,7 @@
 	/// Used to track via signal if the correct cinematic / animation is playing.
 	var/cinematic_playing = NOT_PLAYING_ANIMATION
 	/// Tracks what typepath of cinematic is being played.
-	var/cinematic_playing_type
+	var/cinematic_playing_type //: path|null
 
 /datum/unit_test/nuke_cinematic/Run()
 	// Pause round-end checks defensively so nothing downstream tries to end the
@@ -64,7 +64,7 @@
 	// would fire clean_up_cinematic on an already-deleted cinematic.
 
 /// Used to track whenever a cinematic starts playing, so we can check if it's the right one.
-/datum/unit_test/nuke_cinematic/proc/check_cinematic(datum/act/play_cinematic/play)
+/datum/unit_test/nuke_cinematic/proc/check_cinematic(datum/act/play_cinematic/play) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/cinematic/playing = play.cinematic
 

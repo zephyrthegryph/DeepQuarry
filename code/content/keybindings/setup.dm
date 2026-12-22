@@ -1,21 +1,21 @@
 // Set a client's focus to an object and override these procs on that object to let it handle keypresses
 
 /// Called once every server tick
-/datum/proc/keyLoop(client/user)
+/datum/proc/keyLoop(client/user) as null
 	return
 
 /// Set mob's focus. TODO: Decide if required.
-/mob/proc/set_focus(datum/new_focus)
+/mob/proc/set_focus(datum/new_focus) as null
 	if(focus == new_focus)
 		return
 	client?.reset_movement_keys()
 	rel_set(src, nameof(focus), new_focus)
 
 /// Turns a keys bitfield into text showing all bits set
-/proc/keys2text(keys)
+/proc/keys2text(keys) as text
 	if(!keys)
 		return ""
-	var/list/out = list()
+	var/list/out /*: list(text) */ = list()
 	if(keys & NORTH_KEY)
 		out += "NORTH"
 	if(keys & SOUTH_KEY)

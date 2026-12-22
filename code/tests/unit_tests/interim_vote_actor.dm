@@ -1,15 +1,15 @@
 /// Keep real startup, logging and clocks; suppress only world-wide poll announcements.
 /datum/vote/interim_actor
 	vote_type_text = "interim"
-	var/start_actor_ref
-	var/announcement_text
+	var/start_actor_ref //: text|null
+	var/announcement_text //: text|null
 	var/announcement_count = 0
 
 /datum/vote/interim_actor/start(mob/user)
 	start_actor_ref = user ? REF(user) : null
 	return ..()
 
-/datum/vote/interim_actor/announce(start_text, time = vote_time)
+/datum/vote/interim_actor/announce(start_text as text, time = vote_time)
 	announcement_text = start_text
 	announcement_count++
 

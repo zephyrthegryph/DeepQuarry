@@ -1,14 +1,14 @@
-/obj/item/communicator/proc/analyze_air()
+/obj/item/communicator/proc/analyze_air() as /list /*returns: list(list(text = num|text))*/
 	var/turf/location = get_turf(src)
 	return get_gas_mixture_default_scan_data(location?.return_air())
 
 // Proc - compile_news()
 // Parameters - user: the newsfeed viewer receiving attached images
 // Description - Returns the list of newsfeeds, compiled for template processing
-/obj/item/communicator/proc/compile_news(mob/user)
-	var/list/feeds = list()
+/obj/item/communicator/proc/compile_news(mob/user) as /list /*returns: list(list(text = list(list(text = num|text))|num|text))*/
+	var/list/feeds /*: list(list(text = list(list(text = num|text))|num|text)) */ = list()
 	for(var/datum/feed_channel/channel in GLOB.news_network.network_channels)
-		var/list/messages = list()
+		var/list/messages /*: list(list(text = num|text)) */ = list()
 		if(!channel.censored && channel.channel_name != "Vir News Network") //Do not load the 'IC news' channel as it is simply too long.
 			var/index = 0
 			for(var/datum/feed_message/FM in channel.messages)
@@ -39,8 +39,8 @@
 // Proc - get_recent_news()
 // Parameters - none
 // Description - Returns the latest three newscasts, compiled for template processing
-/obj/item/communicator/proc/get_recent_news()
-	var/list/news = list()
+/obj/item/communicator/proc/get_recent_news() as /list /*returns: list(list(text = num|text))*/
+	var/list/news /*: list(list(text = num|text)) */ = list()
 
 	// Compile all the newscasts
 	var/channel_index = 0
@@ -78,7 +78,7 @@
 
 
 // Medical records
-/obj/item/commcard/proc/get_med_records()
+/obj/item/commcard/proc/get_med_records() as /list /*returns: list(record(name = text, record = list(record(tab = text, val = text|num|null))))*/
 	var/med_records[0]
 	for(var/datum/data/record/M in sortRecord(GLOB.data_core.medical))
 		var/record[0]
@@ -99,7 +99,7 @@
 
 
 // Employment records
-/obj/item/commcard/proc/get_emp_records()
+/obj/item/commcard/proc/get_emp_records() as /list /*returns: list(record(name = text, record = list(record(tab = text, val = text|num|null))))*/
 	var/emp_records[0]
 	for(var/datum/data/record/G in sortRecord(GLOB.data_core.general))
 		var/record[0]
@@ -118,7 +118,7 @@
 
 
 // Security records
-/obj/item/commcard/proc/get_sec_records()
+/obj/item/commcard/proc/get_sec_records() as /list /*returns: list(record(name = text, record = list(record(tab = text, val = text|num|null))))*/
 	var/sec_records[0]
 	for(var/datum/data/record/G in sortRecord(GLOB.data_core.general))
 		var/record[0]
@@ -141,7 +141,7 @@
 
 // Status of all secbots
 // Weaker than what PDAs appear to do, but as of 7/1/2018 PDA secbot access is nonfunctional
-/obj/item/commcard/proc/get_sec_bot_access()
+/obj/item/commcard/proc/get_sec_bot_access() as /list /*returns: list(record(bot = text, status = list(record(tab = text, val = text|null))))*/
 	var/sec_bots[0]
 	for(var/mob/living/bot/secbot/S in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		// Get new bot
@@ -176,7 +176,7 @@
 
 // Code and frequency of stored signalers
 // Supports multiple signalers within the device
-/obj/item/commcard/proc/get_int_signalers()
+/obj/item/commcard/proc/get_int_signalers() as /list /*returns: list(record(ref = num, status = list(record(tab = text, val = num))))*/
 	var/signalers[0]
 	for(var/obj/item/assembly/signaler/S in internal_devices)
 		var/unit[0]
@@ -188,7 +188,7 @@
 	return signalers
 
 // Returns list of all powernet sensors currently visible to the commcard
-/obj/item/commcard/proc/find_powernet_sensors()
+/obj/item/commcard/proc/find_powernet_sensors() as /list /*returns: list(/obj/machinery/power/sensor)*/
 	var/grid_sensors[0]
 
 	// Find all the powernet sensors we need to pull data from
@@ -207,7 +207,7 @@
 	return grid_sensors
 
 // List of powernets
-/obj/item/commcard/proc/get_powernet_monitoring_list()
+/obj/item/commcard/proc/get_powernet_monitoring_list() as /list /*returns: list(record(name = text, alarm = num))*/
 	// Fetch power monitor data
 	var/sensors[0]
 
@@ -222,7 +222,7 @@
 	return sensors
 
 // Information about the targeted powernet
-/obj/item/commcard/proc/get_powernet_target(target_sensor)
+/obj/item/commcard/proc/get_powernet_target(target_sensor) as /list /*returns: list(text = list(list(text = list(list(text = null|num|text))|null|num|text)|list(text = text))|list(list(text = null|num|text))|null|num|text)*/
 	if(!target_sensor)
 		return
 
@@ -260,28 +260,34 @@
 	return powernet_target
 
 // Compiles the locations of all janitorial paraphernalia, as used by janitorialLocator.tmpl
-/obj/item/commcard/proc/get_janitorial_locations()
+/obj/item/commcard/proc/get_janitorial_locations() as /list /*returns: list(record(field = text, val = text))*/
 	// Fetch janitorial locator
 	var/janidata[0]
 	var/list/cleaningList = list()
 	cleaningList += REGISTRY_MEMBERS(REGISTRY_MOPS) + REGISTRY_MEMBERS(REGISTRY_MOP_BUCKETS) + REGISTRY_MEMBERS(REGISTRY_JANITORIAL_CARTS)
 
-	// User's location
+	// User's location: the place as the GPS reads it (gps_place(): on the exterior route the canonical cell on its deck's level, else x, y, z).
 	var/turf/userloc = get_turf(src)
+	var/list/here /*: tuple(text, text, num) */
 	if(isturf(userloc))
-		janidata[++janidata.len] = list("field" = "Current Location", "val" = span_green("[userloc.x], [userloc.y], [using_map.get_zlevel_name(userloc.z)]"))
+		here = gps_place(userloc)
+		janidata[++janidata.len] = list("field" = "Current Location", "val" = span_green(janitorial_place_text(here)))
 	else
 		janidata[++janidata.len] = list("field" = "Current Location", "val" = span_red("Unknown"))
 		return janidata // If the user isn't on a valid turf, then it shouldn't be able to find anything anyways
 
+	var/across = 0
 	// Mops, mop buckets, janitorial carts.
 	for(var/obj/C in cleaningList)
 		var/turf/T = get_turf(C)
 		if(isturf(T) )//&& T.z in using_map.get_map_levels(userloc, FALSE))
-			if(T.z == userloc.z)
-				janidata[++janidata.len] = list("field" = apply_text_macros("\proper [C.name]"), "val" = span_green("[T.x], [T.y], [using_map.get_zlevel_name(T.z)]"))
+			var/list/there /*: tuple(text, text, num) */ = gps_place(T)
+			if(there[3] == here[3])
+				if(T.z != userloc.z)
+					across++
+				janidata[++janidata.len] = list("field" = apply_text_macros("\proper [C.name]"), "val" = span_green(janitorial_place_text(there)))
 			else
-				janidata[++janidata.len] = list("field" = apply_text_macros("\proper [C.name]"), "val" = span_yellow("[T.x], [T.y], [using_map.get_zlevel_name(T.z)]"))
+				janidata[++janidata.len] = list("field" = apply_text_macros("\proper [C.name]"), "val" = span_yellow(janitorial_place_text(there)))
 
 	// Cleanbots
 	for(var/mob/living/bot/cleanbot/B in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
@@ -290,29 +296,39 @@
 			var/textout = ""
 			if(B.on)
 				textout += "Status: <span class='good'>Online</span><br>"
-				if(T.z == userloc.z)
-					textout += span_green("[T.x], [T.y], [using_map.get_zlevel_name(T.z)]")
+				var/list/there /*: tuple(text, text, num) */ = gps_place(T)
+				if(there[3] == here[3])
+					if(T.z != userloc.z)
+						across++
+					textout += span_green(janitorial_place_text(there))
 				else
-					textout += span_yellow("[T.x], [T.y], [using_map.get_zlevel_name(T.z)]")
+					textout += span_yellow(janitorial_place_text(there))
 			else
 				textout += "Status: <span class='bad'>Offline</span>"
 
 			janidata[++janidata.len] = list("field" = "[B.name]", "val" = textout)
 
+	if(across)
+		log_mapping("exterior: custodial locator at z[userloc.z] [userloc.x],[userloc.y] (place [here[1]],[here[2]] on z[here[3]]) lists [across] item(s) on its level across a seam, by their canonical places")
+
 	return janidata
+
+/// "x, y, level name" of a place (gps_place()), as the custodial locator lists it.
+/obj/item/commcard/proc/janitorial_place_text(list/at /*: tuple(text, text, num) */) as text
+	return "[at[1]], [at[2]], [using_map.get_zlevel_name(at[3])]"
 
 // Compiles the three lists used by GPS_access.tmpl
 // The contents of the three lists are inherently related, so separating them into different procs would be largely redundant
-/obj/item/commcard/proc/get_GPS_lists()
+/obj/item/commcard/proc/get_GPS_lists() as /list /*returns: tuple(list(list(text = num|text)), list(list(text = /obj/item/gps|null|num|text)), list(text = null|num|text))*/
 	// GPS Access
 	var/list/intgps = list() // Gps devices within the commcard -- Allow tag edits, turning on/off, etc
 	var/list/extgps = list() // Gps devices not inside the commcard -- Print locations if a gps is on
-	var/list/stagps = list() // Gps net status, location, whether it's on, if it's got long range
+	var/list/stagps /*: list(text = null|num|text) */ = list() // Gps net status, location, whether it's on, if it's got long range
 	var/obj/item/gps/cumulative = new(src)
 	cumulative.set_tracking(FALSE)
 	cumulative.set_local_mode(TRUE) // Won't detect long-range signals automatically
 	cumulative.set_long_range(FALSE)
-	var/list/toggled_gps = list() // List of GPS units that are turned off before display_list() is called
+	var/list/toggled_gps /*: list(/obj/item/gps) */ = list() // List of GPS units that are turned off before display_list() is called
 
 	for(var/obj/item/gps/G in internal_devices)
 		var/gpsdata[0]
@@ -345,20 +361,25 @@
 
 	var/turf/curr = get_turf(cumulative)
 	var/area/my_area = get_area(cumulative)
+	// The place as the GPS reads it (gps_place(): on the exterior route the canonical cell on its deck's level). The numeric fields are numbers
+	// wherever the place is one (always off the route, and on the route's own frame); on a far page's frame ("page:cell" text) they are null
+	// (gps_place_number()).
+	var/list/here /*: tuple(text, text, num) */ = gps_place(curr)
 	stagps["my_area_name"] = strip_improper(my_area.name)
-	stagps["curr_x"] = curr.x
-	stagps["curr_y"] = curr.y
-	stagps["curr_z"] = curr.z
-	stagps["curr_z_name"] = strip_improper(using_map.get_zlevel_name(curr.z))
+	stagps["curr_x"] = gps_place_number(here[1])
+	stagps["curr_y"] = gps_place_number(here[2])
+	stagps["curr_z"] = here[3]
+	stagps["curr_z_name"] = strip_improper(using_map.get_zlevel_name(here[3]))
 
 	var/list/gps_list = list()
-	var/z_level_det = using_map.get_map_levels(curr.z, cumulative.long_range)
+	var/across = 0
+	var/z_level_det = using_map.get_map_levels(here[3], cumulative.long_range)
 	for(var/obj/item/gps/G in REGISTRY_MEMBERS(REGISTRY_GPS) - cumulative)
 
 		if(!cumulative.can_track(G, z_level_det))
 			continue
 
-		var/list/gps_data = list()
+		var/list/gps_data /*: list(text = /obj/item/gps|null|num|text) */ = list()
 		gps_data["ref"] = G
 		gps_data["gps_tag"] = G.gps_tag
 
@@ -366,17 +387,26 @@
 		gps_data["area_name"] = strip_improper(A.get_name())
 
 		var/turf/T = get_turf(G)
-		gps_data["z_name"] = strip_improper(using_map.get_zlevel_name(T.z))
-		gps_data["direction"] = get_adir(curr, T)
-		gps_data["degrees"] = round(Get_Angle(curr,T))
-		gps_data["distX"] = T.x - curr.x
-		gps_data["distY"] = T.y - curr.y
-		gps_data["distance"] = get_dist(curr, T)
-		gps_data["local"] = (curr.z == T.z)
-		gps_data["x"] = T.x
-		gps_data["y"] = T.y
+		var/list/there /*: tuple(text, text, num) */ = gps_place(T)
+		// Bearing and offset through the route's seams on one level (gps_offset(), exterior_angle()); raw on one z, as before.
+		var/list/offset /*: list(num) */ = gps_offset(curr, T)
+		var/degrees = exterior_angle(curr, T)
+		gps_data["z_name"] = strip_improper(using_map.get_zlevel_name(there[3]))
+		gps_data["direction"] = get_adir(curr, T, degrees)
+		gps_data["degrees"] = round(degrees)
+		gps_data["distX"] = offset ? offset[1] : T.x - curr.x
+		gps_data["distY"] = offset ? offset[2] : T.y - curr.y
+		gps_data["distance"] = exterior_dist(curr, T)
+		gps_data["local"] = (here[3] == there[3])
+		gps_data["x"] = gps_place_number(there[1])
+		gps_data["y"] = gps_place_number(there[2])
+		if(offset && T.z != curr.z)
+			across++
 
 		UNTYPED_LIST_ADD(gps_list, gps_data)
+
+	if(across)
+		log_mapping("exterior: communicator GPS at z[curr.z] [curr.x],[curr.y] (place [here[1]],[here[2]] on z[here[3]]) lists [across] unit(s) across a seam, measured canonically")
 
 	extgps = gps_list // Compiled by the GPS
 
@@ -391,8 +421,8 @@
 // Collects the current status of the supply shuttle
 // Copied from /obj/machinery/computer/supplycomp/ui_interact(),
 // code\game\machinery\computer\supply.dm, starting at line 55
-/obj/item/commcard/proc/get_supply_shuttle_status()
-	var/list/shuttle_status = list()
+/obj/item/commcard/proc/get_supply_shuttle_status() as /list /*returns: list(text = null|num|text)*/
+	var/list/shuttle_status /*: list(text = null|num|text) */ = list()
 	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
 
 	if(shuttle)
@@ -452,7 +482,7 @@
 // Compiles the list of supply orders
 // Copied from /obj/machinery/computer/supplycomp/ui_interact(),
 // code\game\machinery\computer\supply.dm, starting at line 130
-/obj/item/commcard/proc/get_supply_orders()
+/obj/item/commcard/proc/get_supply_orders() as /list /*returns: list(list(text = json))*/
 	var/orders[0]
 	for(var/datum/supply_order/S in supply_order_history())
 		orders[++orders.len] = list(
@@ -475,7 +505,7 @@
 // Compiles the list of supply export receipts
 // Copied from /obj/machinery/computer/supplycomp/ui_interact(),
 // code\game\machinery\computer\supply.dm, starting at line 147
-/obj/item/commcard/proc/get_supply_receipts()
+/obj/item/commcard/proc/get_supply_receipts() as /list /*returns: list(list(text = json))*/
 	var/receipts[0]
 	for(var/datum/exported_crate/E in supply_exported_crates())
 		receipts[++receipts.len] = list(
@@ -493,7 +523,7 @@
 // Compiles the list of supply packs for the category currently stored in internal_data["supply_category"]
 // Copied from /obj/machinery/computer/supplycomp/ui_interact(),
 // code\game\machinery\computer\supply.dm, starting at line 147
-/obj/item/commcard/proc/get_supply_pack_list()
+/obj/item/commcard/proc/get_supply_pack_list() as /list /*returns: list(list(text = json))*/
 	var/supply_packs[0]
 	for(var/pack_name in supply_supply_pack())
 		var/datum/supply_pack/P = supply_supply_pack()[pack_name]
@@ -517,7 +547,7 @@
 
 
 // Compiles miscellaneous data and permissions used by the supply template
-/obj/item/commcard/proc/get_misc_supply_data()
+/obj/item/commcard/proc/get_misc_supply_data() as /list /*returns: list(text = json)*/
 	return list(
 			"shuttle_auth" = (internal_data["supply_controls"] & SUP_SEND_SHUTTLE),
 			"order_auth" = (internal_data["supply_controls"] & SUP_ACCEPT_ORDERS),
@@ -525,7 +555,7 @@
 			"supply_categories" = GLOB.all_supply_groups
 		)
 
-/obj/item/commcard/proc/get_status_display()
+/obj/item/commcard/proc/get_status_display() as /list /*returns: list(text = null|num|text)*/
 	return list(
 			"line1" = internal_data["stat_display_line1"],
 			"line2" = internal_data["stat_display_line2"],
@@ -534,7 +564,7 @@
 			"active" = internal_data["stat_display_special"]
 		)
 
-/obj/item/commcard/proc/find_blast_doors()
+/obj/item/commcard/proc/find_blast_doors() as /list /*returns: list(/obj/machinery/door/blast)*/
 	var/target_doors[0]
 	for(var/obj/machinery/door/blast/B in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(B.id == internal_data["shuttle_door_code"])

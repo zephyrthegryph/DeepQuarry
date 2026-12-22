@@ -15,7 +15,7 @@
 /datum/reagent/ethylredoxrazine
 	immune_species_ingest = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/ethylredoxrazine/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethylredoxrazine/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(M.ingested)
 		for(var/datum/reagent/R in M.ingested.reagent_list)
 			if(istype(R, /datum/reagent/ethanol))
@@ -24,7 +24,7 @@
 /datum/reagent/ethylredoxrazine
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/ethylredoxrazine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethylredoxrazine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.bloodstr)
 		for(var/datum/reagent/R in M.bloodstr.reagent_list)
 			if(istype(R, /datum/reagent/ethanol))

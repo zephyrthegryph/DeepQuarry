@@ -32,19 +32,19 @@
 	/// The atoms the sound plays from; add_output()/remove_output() change it, output_list() reads it.
 	/// The atoms the sound plays from: a relation list view.
 	var/list/atom/output_atoms
-	var/mid_sounds
+	var/mid_sounds //: /file|list(/file = num)|null
 	var/mid_length as num|null
 	var/start_sound as text|null
 	var/start_length as num|null
-	var/end_sound
-	var/chance
+	var/end_sound //: /file|text|list(/file = num)|null
+	var/chance as num|null
 	var/volume = 100 as num
-	var/max_loops
+	var/max_loops //: num|null
 	var/direct as num|null
 	var/vary as num|null
-	var/extra_range
+	var/extra_range as num|null
 	var/opacity_check as num|null
-	var/pref_check
+	var/pref_check //: num|null
 	var/exclusive as num|null
 	var/falloff as num|null
 	var/volume_chan as text|null
@@ -55,9 +55,9 @@
 	/// world.time of the first loop, so max_loops counts from the real start.
 	var/tmp/loop_started_at = 0 as num|null
 	/// Player chunk tokens while nobody can hear the loop; null while it is looping (Q5).
-	var/tmp/list/dormant_chunk_tokens
+	var/tmp/list/dormant_chunk_tokens //: list(num)
 
-/datum/looping_sound/New(list/_output_atoms=list(), start_immediately=FALSE, disable_direct=FALSE)
+/datum/looping_sound/New(list/_output_atoms /*: list(/atom) */=list(), start_immediately=FALSE as num, disable_direct=FALSE as num)
 	if(!mid_sounds)
 		WARNING("A looping sound datum was created without sounds to play.")
 		return
@@ -73,11 +73,11 @@
 		start()
 
 // stops the sound playing on its atoms.
-/datum/looping_sound/on_destroy(force)
+/datum/looping_sound/on_destroy(force as num)
 	stop()
 	..()
 
-/datum/looping_sound/proc/start(atom/add_thing, skip_start_sound = FALSE)
+/datum/looping_sound/proc/start(atom/add_thing, skip_start_sound = FALSE as num) as null
 	if(QDELETED(src))
 		return
 	if(add_thing)
@@ -95,7 +95,7 @@
 	on_start()
 	started = TRUE
 
-/datum/looping_sound/proc/stop(atom/remove_thing, skip_stop_sound = FALSE)
+/datum/looping_sound/proc/stop(atom/remove_thing, skip_stop_sound = FALSE as num) as null
 	if(remove_thing)
 		remove_output(remove_thing)
 	if(!running)
@@ -109,16 +109,16 @@
 	started = FALSE
 	loop_started_at = null
 
-/datum/looping_sound/proc/cancel_loop_timer()
+/datum/looping_sound/proc/cancel_loop_timer() as null
 	if(after_pending(src, "loop_token"))
 		cancel_after(src, "loop_token")
 
 /// Arms the loop's one timer (the next loop, the start delay or the dormant recheck).
-/datum/looping_sound/proc/set_loop_timer(delay)
+/datum/looping_sound/proc/set_loop_timer(delay as num) as null
 	cancel_loop_timer()
 	after(src, delay, PROC_REF(loop_timer_fired), key = "loop_token")
 
-/datum/looping_sound/proc/loop_timer_fired()
+/datum/looping_sound/proc/loop_timer_fired() as null
 	if(!running)
 		return
 	if(dormant_chunk_tokens)
@@ -127,7 +127,7 @@
 		sound_loop()
 
 /// A player moved near a dormant loop (its chunk watches).
-/datum/looping_sound/proc/chunk_woke(datum/mob_chunk/C, bits)
+/datum/looping_sound/proc/chunk_woke(datum/mob_chunk/C, bits) as null
 	if(running && dormant_chunk_tokens)
 		wake_from_dormancy(FALSE)
 
@@ -138,7 +138,7 @@
 		return "dormant without its recheck timer"
 	return null
 
-/datum/looping_sound/proc/sound_loop()
+/datum/looping_sound/proc/sound_loop() as null
 	if(QDELETED(src) || !running)
 		return
 	if(!loop_started_at)
@@ -156,7 +156,7 @@
 	set_loop_timer(mid_length)
 
 /// TRUE if a player could hear this loop from any of its output atoms.
-/datum/looping_sound/proc/has_listener()
+/datum/looping_sound/proc/has_listener() as num
 	var/max_distance = (world.view + extra_range) * 2
 	for(var/atom/thing as anything in output_list())
 		var/turf/source_turf = get_turf(thing)
@@ -165,12 +165,12 @@
 	return FALSE
 
 /// Stops looping and waits on the player chunk keys in hearing range, with a slow recheck.
-/datum/looping_sound/proc/enter_dormancy()
+/datum/looping_sound/proc/enter_dormancy() as null
 	cancel_loop_timer()
 	leave_dormancy()
 	var/max_distance = (world.view + extra_range) * 2
-	var/list/tokens = list()
-	var/list/seen = list()
+	var/list/tokens /*: list(/datum/mob_chunk|null) */ = list()
+	var/list/seen /*: list(/turf = num) */ = list()
 	for(var/atom/thing as anything in output_list())
 		var/turf/source_turf = get_turf(thing)
 		if(!source_turf || seen[source_turf])
@@ -182,7 +182,7 @@
 	set_loop_timer(LOOPING_SOUND_DORMANT_RECHECK)
 
 /// Drops the chunk keys. TRUE if the loop was dormant.
-/datum/looping_sound/proc/leave_dormancy()
+/datum/looping_sound/proc/leave_dormancy() as num
 	if(isnull(dormant_chunk_tokens))
 		return FALSE
 	dormant_chunk_tokens = unwatch_mob_chunks(src, dormant_chunk_tokens, MOB_CHUNK_WATCH_PLAYER)
@@ -190,15 +190,15 @@
 
 /// A player moved nearby, or the recheck fired. A chunk wake with still nobody in range
 /// stays dormant on the same keys; the recheck rebuilds them (the source may have moved).
-/datum/looping_sound/proc/wake_from_dormancy(recheck)
+/datum/looping_sound/proc/wake_from_dormancy(recheck as num) as null
 	if(!recheck && !direct && !has_listener())
 		return
 	leave_dormancy()
 	cancel_loop_timer()
 	sound_loop()
 
-/datum/looping_sound/proc/play(soundfile)
-	var/list/atoms_cache = output_list()
+/datum/looping_sound/proc/play(soundfile as text) as null
+	var/list/atoms_cache /*: list(/atom) */ = output_list()
 	var/sound/S = sound(get_sfx(soundfile))
 	if(direct)
 		S.channel = SSsounds.ready().random_available_channel()
@@ -214,38 +214,38 @@
 		else
 			playsound(thing, S, volume, vary, extra_range, falloff = falloff, ignore_walls = !opacity_check, preference = pref_check, volume_channel = volume_chan)
 
-/datum/looping_sound/proc/get_sound(starttime, _mid_sounds)
-	if(!_mid_sounds)
-		. = mid_sounds
-	else
-		. = _mid_sounds
-	while(!isfile(.) && !isnull(.))
-		. = pickweight(.)
+/datum/looping_sound/proc/get_sound(starttime as num, _mid_sounds /*: /file|null */) /*returns: /file|null*/
+	var/selected /*: /file|list(/file = num)|null */ = _mid_sounds || mid_sounds
+	while(!isnull(selected))
+		if(isfile(selected))
+			return selected
+		selected = pickweight(selected)
+	return null
 
-/datum/looping_sound/proc/on_start()
+/datum/looping_sound/proc/on_start() as null
 	var/start_wait = 1 // On TG this is 0, however it needs to be 1 to work around an issue.
 	if(start_sound)
 		play(start_sound)
 		start_wait = isnull(start_length) ? start_wait : start_length // a start sound without a stated length (most tcomms loops) waits as a silent start does
 	set_loop_timer(start_wait)
 
-/datum/looping_sound/proc/on_stop()
+/datum/looping_sound/proc/on_stop() as null
 	if(end_sound)
 		play(end_sound)
 
 #undef LOOPING_SOUND_DORMANT_RECHECK
 
 /// The atoms the sound plays from (a copy of the relation list view; deleted ones already left it).
-/datum/looping_sound/proc/output_list()
+/datum/looping_sound/proc/output_list() as /list /*returns: list(/atom)*/
 	return output_atoms ? output_atoms.Copy() : list()
 
 /// Adds an atom the sound plays from.
-/datum/looping_sound/proc/add_output(atom/thing)
+/datum/looping_sound/proc/add_output(atom/thing) as null
 	if(!QDELETED(thing))
 		rel_add(src, nameof(output_atoms), thing)
 
 /// Removes an atom the sound plays from.
-/datum/looping_sound/proc/remove_output(atom/thing)
+/datum/looping_sound/proc/remove_output(atom/thing) as null
 	rel_remove(src, nameof(output_atoms), thing)
 
 CAPABILITIES(/datum/looping_sound)

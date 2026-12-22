@@ -1,0 +1,20 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"ad" = (/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"ae" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"af" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"ag" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"ah" = (/obj/structure/bed/chair/comfy{dir = 8},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+"ai" = (/obj/structure/reagent_dispensers/water_cooler/full{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Hospice"})
+
+(1,1,1) = {"
+aaaaabababaaaaaaabababaaaa
+aaacadaeadaaaaaaaeadadacaa
+aaadadadadaaaaaaadadadadaa
+aaaaadadaaaaaaaaaaadadaaaa
+aaadadadadadadadadadadadaa
+aaadadadadafagahadadadadaa
+aaaiadadadadadadadadadaeaa
+aaaaaaaaaaabababaaaaaaaaaa
+"}

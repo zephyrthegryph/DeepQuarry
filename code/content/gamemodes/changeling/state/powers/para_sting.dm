@@ -5,10 +5,10 @@
 	genomecost = 3
 	verbpath = /mob/proc/changeling_paralysis_sting
 
-/mob/proc/changeling_paralysis_sting()
+/mob/proc/changeling_paralysis_sting() as num
 	return changeling_paralysis_sting_stage()
 
-/mob/proc/changeling_paralysis_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_paralysis_sting_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/T = changeling_sting(30, PROC_REF(changeling_paralysis_sting_target_answered), selected_target)
 	if(!T)
@@ -19,7 +19,7 @@
 	feedback_add_details("changeling_powers","PS")
 	return TRUE
 
-/mob/proc/changeling_paralysis_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_paralysis_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_paralysis_sting_stage(A.answer.value)

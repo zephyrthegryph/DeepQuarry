@@ -12,7 +12,7 @@
 	/// Current anomaly 'theme', dictates what tiles to create.
 	var/datum/dimension_theme/theme
 	/// How many times we can still teleport. Delete self if it hits 0 and we try to teleport. If immortal, will simply stay where it is
-	var/teleports_left
+	var/teleports_left //: num|null
 	/// Minimum teleports it will do before going away permanently
 	var/minimum_teleports = 1 as num
 	/// Maximum teleports it will do before going away permanently
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 	ref_many(nameof(target_turfs))
 	setup(PROC_REF(start_pulsing))
 
-/obj/effect/anomaly/dimensional/proc/start_pulsing()
+/obj/effect/anomaly/dimensional/proc/start_pulsing() as null
 	animate(src, transform = matrix()*0.85, time = 3, loop = -1)
 	animate(transform = matrix(), time = 3, loop = -1)
 
@@ -35,11 +35,11 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 	if(theme)
 		look.overlay(look_overlay_image(theme.icon, theme.icon_state, layer = FLOAT_LAYER - 1, appearance_flags = appearance_flags | RESET_TRANSFORM, blend_mode = BLEND_INSET_OVERLAY))
 
-/obj/effect/anomaly/dimensional/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/dimensional/anomalyEffect(seconds_per_tick as num)
 	. = ..()
 	transmute_area()
 
-/obj/effect/anomaly/dimensional/proc/transmute_area()
+/obj/effect/anomaly/dimensional/proc/transmute_area() as null
 	if(!theme)
 		prepare_area()
 	if(stats)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 	theme.apply_theme(affected_turf, show_effect = TRUE)
 	rel_remove(src, nameof(target_turfs), affected_turf)
 
-/obj/effect/anomaly/dimensional/proc/prepare_area(new_theme_path)
+/obj/effect/anomaly/dimensional/proc/prepare_area(new_theme_path as text) as null
 	if(!new_theme_path)
 		new_theme_path = pick(subtypesof(/datum/dimension_theme))
 
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 		if(theme.can_convert(turf))
 			rel_add(src, nameof(target_turfs), turf)
 
-/obj/effect/anomaly/dimensional/proc/relocate()
+/obj/effect/anomaly/dimensional/proc/relocate() as null
 	var/datum/anomaly_placer/placer = new()
 	var/area/new_area = placer.find_valid_area()
 	var/turf/new_turf = placer.find_valid_turf(new_area)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 		else
 			pulse_change(8)
 
-/obj/effect/anomaly/dimensional/proc/pulse_change(count)
+/obj/effect/anomaly/dimensional/proc/pulse_change(count as num) as null
 	var/turf/turf
 	if(!LAZYLEN(target_turfs))
 		return
@@ -110,5 +110,5 @@ CAPABILITIES(/obj/effect/anomaly/dimensional)
 			theme.apply_theme(turf, show_effect = TRUE)
 
 /// Rolled before init (rolls()): how many times it teleports.
-/obj/effect/anomaly/dimensional/proc/roll_teleports(datum/roller/R)
+/obj/effect/anomaly/dimensional/proc/roll_teleports(datum/roller/R) as num
 	return R.number(minimum_teleports, maximum_teleports)

@@ -2,7 +2,7 @@
 /// continuous treatment). B13: goes through mend(), so the tags' biology gate
 /// applies — a robotic limb is not clotted by a drug. Bleeding wounds take
 /// tissue repair; internal (arterial) ones take vessel repair.
-/proc/reagent_close_wounds(obj/item/organ/external/O, amount, bleeding = TRUE, internal = TRUE)
+/proc/reagent_close_wounds(obj/item/organ/external/O, amount as num, bleeding = TRUE as num, internal = TRUE as num) as num
 	var/mob/living/L = O?.owner
 	if(!L)
 		return 0
@@ -17,7 +17,7 @@
 /// while the limb is still too damaged to hold. TREAT_BONE_SETTING (the default)
 /// sets the bone straight; TREAT_BONE_REPAIR (osteodaxon) only knits what it finds,
 /// so an unset fracture heals crooked into a malunion (conditions/malunion.dm).
-/proc/reagent_knit_fracture(obj/item/organ/external/O, tag = TREAT_BONE_SETTING)
+/proc/reagent_knit_fracture(obj/item/organ/external/O, tag = TREAT_BONE_SETTING as text) as num
 	var/mob/living/L = O?.owner
 	if(!L || !O.is_fractured())
 		return 0
@@ -27,7 +27,7 @@
 
 /// Cryo-chemical regeneration: every tissue mechanism at once. Only for the
 /// temperature/death-gated cryo chems, whose gate a continuous tag can't express.
-/proc/cryo_mend(mob/living/carbon/M, amount)
+/proc/cryo_mend(mob/living/carbon/M, amount as num) as null
 	M.mend(TREAT_GENETIC_REPAIR, amount)
 	M.mend(TREAT_OXYGENATION, amount)
 	M.mend(TREAT_TISSUE_REPAIR, amount)
@@ -43,17 +43,17 @@ TYPE_TABLE_DECLARE(/datum/reagent, daxon_organs, null)
 
 TYPE_TABLE_DECLARE(/datum/reagent, daxon_partners, null)
 
-/datum/reagent/proc/daxon_clash(mob/living/carbon/human/H, removed)
+/datum/reagent/proc/daxon_clash(mob/living/carbon/human/H, removed as num) as null
 	return
 
-/datum/reagent/proc/daxon_alone(mob/living/carbon/human/H, removed)
+/datum/reagent/proc/daxon_alone(mob/living/carbon/human/H, removed as num) as null
 	return
 
-/datum/reagent/proc/daxon_affect(mob/living/carbon/M, removed)
+/datum/reagent/proc/daxon_affect(mob/living/carbon/M, removed as num) as null
 	if(!ishuman(M))
 		return
 	var/mob/living/carbon/human/H = M
-	var/list/targets = TYPE_TABLE_GET(src, daxon_organs)
+	var/list/targets /*: list(text) */ = TYPE_TABLE_GET(src, daxon_organs)
 	for(var/obj/item/organ/internal/I as anything in H.internal_organ_list())
 		if(I.is_robotic() || !(I.organ_tag in targets))
 			continue
@@ -67,7 +67,7 @@ TYPE_TABLE_DECLARE(/datum/reagent, daxon_partners, null)
 	daxon_alone(H, removed)
 
 /// The gender change drug asks before it acts, for pref sake.
-/proc/change_drug_ask(mob/living/carbon/human/M, gender_change)
+/proc/change_drug_ask(mob/living/carbon/human/M, gender_change as text) as null
 	if(QDELETED(M))
 		return
 	//allow it to bug them again now that we've waited
@@ -78,9 +78,9 @@ TYPE_TABLE_DECLARE(/datum/reagent, daxon_partners, null)
 	recheck_on_open = TRUE
 	title = "Warning"
 	question = "This chemical will change your gender, proceed?"
-	var/gender_change
+	var/gender_change //: text|null
 
-/mob/living/carbon/human/proc/gender_change_drug_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/gender_change_drug_answered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/datum/prompt/yes_no/gender_change_drug/ask = A.answer

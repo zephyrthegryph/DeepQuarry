@@ -1,5 +1,5 @@
 // checks for when items are consumed by trash/ore eater
-/obj/item/proc/on_trash_eaten(mob/living/user)
+/obj/item/proc/on_trash_eaten(mob/living/user) as num
 	SHOULD_CALL_PARENT(TRUE)
 
 	if(is_type_in_list(src, GLOB.item_vore_blacklist) && !living_rules_of(user).adminbus_trash) //If someone has adminbus, they can eat whatever they want.
@@ -16,7 +16,7 @@
 	return TRUE
 
 /// Override this for post-swallow messages. Returns true if trash eating messages are allowed
-/obj/proc/after_trash_eaten(mob/living/user)
+/obj/proc/after_trash_eaten(mob/living/user) as num
 	SHOULD_CALL_PARENT(TRUE)
 	return TRUE
 
@@ -59,13 +59,13 @@
 
 // PDA
 /// The ten-second threat is over: down it goes.
-/obj/item/proc/threat_eaten(datum/act/op/A)
+/obj/item/proc/threat_eaten(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	act_message(user, src, others = span_warning("%U% successfully makes %T% disappear!"))
 	user.swallow_trash(src)
 	return OP_OK
 
-/obj/item/pda/proc/eat_risk_confirmed(datum/act/request/A)
+/obj/item/pda/proc/eat_risk_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/user = A.request.answerer
@@ -76,7 +76,7 @@
 		return FALSE
 	if(owner)
 		var/watching = FALSE
-		for(var/mob/living/carbon/human/H in view(user))
+		for(var/mob/living/carbon/human/H in exterior_seen(user))
 			if(H.real_name == owner && H.client)
 				watching = TRUE
 				break
@@ -103,7 +103,7 @@
 		return FALSE
 	if(registered_name)
 		var/watching = FALSE
-		for(var/mob/living/carbon/human/H in view(user))
+		for(var/mob/living/carbon/human/H in exterior_seen(user))
 			if(H.real_name == registered_name && H.client)
 				watching = TRUE
 				break

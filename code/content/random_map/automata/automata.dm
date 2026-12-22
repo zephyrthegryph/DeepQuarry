@@ -15,7 +15,7 @@
 /datum/random_map/automata/generate_map()
 	map = native_cave_automata(limit_x, limit_y, iterations, initial_wall_cell)
 
-/datum/random_map/automata/get_additional_spawns(value, turf/T)
+/datum/random_map/automata/get_additional_spawns(value /*: num */, turf/T)
 	return
 
 #undef KILL_CELL

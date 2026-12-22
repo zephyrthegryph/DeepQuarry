@@ -55,7 +55,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	ref_one(nameof(current_account))
 	ref_one(nameof(current_message))
 
-/datum/tgui_module/email_client/proc/log_in()
+/datum/tgui_module/email_client/proc/log_in() as num
 	for(var/datum/computer_file/data/email_account/account in GLOB.ntnet_global.email_accounts)
 		if(!account.can_login)
 			continue
@@ -74,11 +74,11 @@ CAPABILITIES(/datum/tgui_module/email_client)
 
 // Returns 0 if no new messages were received, 1 if there is an unread message but notification has already been sent.
 // and 2 if there is a new message that appeared in this tick (and therefore notification should be sent by the program).
-/datum/tgui_module/email_client/proc/check_for_new_messages(messages_read = FALSE)
+/datum/tgui_module/email_client/proc/check_for_new_messages(messages_read = FALSE as num) as num
 	if(!current_account())
 		return 0
 
-	var/list/allmails = current_account().all_emails()
+	var/list/allmails /*: list(/datum/computer_file/data/email_message) */ = current_account().all_emails()
 
 	if(allmails.len > last_message_count)
 		. = 2
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	if(messages_read)
 		read_message_count = allmails.len
 
-/datum/tgui_module/email_client/proc/log_out()
+/datum/tgui_module/email_client/proc/log_out() as null
 	rel_clear(src, nameof(current_account))
 	rel_take(src, nameof(downloading))
 	set_download_progress(0)
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	read_message_count = 0
 
 /datum/tgui_module/email_client/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = num|text))|list(list(text = text))|null|num|text) */ = list()
 
 	// Password has been changed by other client connected to this email account
 	if(current_account())
@@ -155,7 +155,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	else if(istype(current_account(), /datum/computer_file/data/email_account))
 		data["current_account"] = current_account().login
 		if(addressbook)
-			var/list/all_accounts = list()
+			var/list/all_accounts /*: list(list(text = text)) */ = list()
 			for(var/datum/computer_file/data/email_account/account in GLOB.ntnet_global.email_accounts)
 				if(!account.can_login)
 					continue
@@ -184,7 +184,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 				data["cur_attachment_filename"] = "[current_message().attachment.filename].[current_message().attachment.filetype]"
 				data["cur_attachment_size"] = current_message().attachment.size
 		else
-			var/list/message_source
+			var/list/message_source /*: list(/datum/computer_file/data/email_message) */
 			if(folder == "Inbox")
 				message_source = current_account().inbox
 			else if(folder == "Spam")
@@ -194,7 +194,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 
 			if(message_source)
 				data["folder"] = folder
-				var/list/all_messages = list()
+				var/list/all_messages /*: list(list(text = num|text)) */ = list()
 				for(var/datum/computer_file/data/email_message/message in message_source)
 					all_messages.Add(list(list(
 						"title" = message.title,
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 
 	return data
 
-/datum/tgui_module/email_client/proc/find_message_by_fuid(fuid)
+/datum/tgui_module/email_client/proc/find_message_by_fuid(fuid as text) as /datum/computer_file/data/email_message
 	if(!istype(current_account(), /datum/computer_file/data/email_account))
 		return
 
@@ -218,7 +218,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		if(message.uid == fuid)
 			return message
 
-/datum/tgui_module/email_client/proc/clear_message()
+/datum/tgui_module/email_client/proc/clear_message() as null
 	set_new_message(FALSE)
 	set_msg_title("")
 	set_msg_body("")
@@ -226,7 +226,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	rel_take(src, nameof(msg_attachment))
 	rel_clear(src, nameof(current_message))
 
-/datum/tgui_module/email_client/proc/relayed_process(netspeed)
+/datum/tgui_module/email_client/proc/relayed_process(netspeed as num) as num
 	set_download_speed(netspeed)
 	if(!downloading)
 		return
@@ -248,23 +248,23 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	return 1
 
 /// Any actual interaction (button pressing) is considered as acknowledging received message, for the purpose of notification icons.
-/datum/tgui_module/email_client/proc/ui_typed(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_typed(datum/act/op/A) as num
 	check_for_new_messages(1)
 	return OP_OK
 
 /// The computer has a working hard drive to read from and write to.
-/datum/tgui_module/email_client/proc/drive_ok(datum/act/op/A)
+/datum/tgui_module/email_client/proc/drive_ok(datum/act/op/A) as num
 	var/obj/item/modular_computer/MC = tgui_host()
 	return istype(MC) && MC.hard_drive && MC.hard_drive.check_functionality()
 
-/datum/tgui_module/email_client/proc/body_default(datum/act/op/A)
+/datum/tgui_module/email_client/proc/body_default(datum/act/op/A) as text
 	var/oldtext = html_decode(msg_body)
 	return replacetext(oldtext, "\[editorbr\]", "\n")
 
 /// The files the computer may attach.
-/datum/tgui_module/email_client/proc/attachable_files(datum/act/op/A)
+/datum/tgui_module/email_client/proc/attachable_files(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/modular_computer/MC = tgui_host()
-	var/list/filenames = list()
+	var/list/filenames /*: list(text) */ = list()
 	if(!istype(MC) || !MC.hard_drive)
 		return filenames
 	for(var/datum/computer_file/CF in MC.hard_drive.stored_files)
@@ -273,27 +273,27 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		filenames.Add(CF.filename)
 	return filenames
 
-/datum/tgui_module/email_client/proc/ui_act_login(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_login(datum/act/op/A) as num
 	check_for_new_messages(1)
 	log_in()
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_logout(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_logout(datum/act/op/A) as num
 	check_for_new_messages(1)
 	log_out()
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_reset(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_reset(datum/act/op/A) as num
 	check_for_new_messages(1)
 	set_error("")
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_new_message(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_new_message(datum/act/op/A) as num
 	check_for_new_messages(1)
 	set_new_message(TRUE)
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_cancel(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_cancel(datum/act/op/A) as num
 	check_for_new_messages(1)
 	if(addressbook)
 		set_addressbook(FALSE)
@@ -301,17 +301,17 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		clear_message()
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_addressbook(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_addressbook(datum/act/op/A) as num
 	check_for_new_messages(1)
 	set_addressbook(TRUE)
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_set_recipient(datum/act/op/A, set_recipient)
+/datum/tgui_module/email_client/proc/ui_act_set_recipient(datum/act/op/A, set_recipient as text) as num
 	set_msg_recipient(sanitize(set_recipient))
 	set_addressbook(FALSE)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_edit_title(datum/act/op/A, val)
+/datum/tgui_module/email_client/proc/ui_act_edit_title(datum/act/op/A, val as text) as num
 	var/newtitle = sanitize(val, 100)
 	if(newtitle)
 		set_msg_title(newtitle)
@@ -319,32 +319,32 @@ CAPABILITIES(/datum/tgui_module/email_client)
 
 // This uses similar editing mechanism as the FileManager program, therefore it supports various paper tags and remembers formatting.
 
-/datum/tgui_module/email_client/proc/ui_act_edit_body(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/tgui_module/email_client/proc/ui_act_edit_body(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/newtext = replacetext(P?.value, "\n", "\[editorbr\]")
 	if(newtext)
 		set_msg_body(newtext)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_edit_recipient(datum/act/op/A, val)
+/datum/tgui_module/email_client/proc/ui_act_edit_recipient(datum/act/op/A, val as text) as num
 	var/newrecipient = sanitize(val, 100)
 	if(newrecipient)
 		set_msg_recipient(newrecipient)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_edit_login(datum/act/op/A, val)
+/datum/tgui_module/email_client/proc/ui_act_edit_login(datum/act/op/A, val as text) as num
 	var/newlogin = sanitize(val, 100)
 	if(newlogin)
 		set_stored_login(newlogin)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_edit_password(datum/act/op/A, val)
+/datum/tgui_module/email_client/proc/ui_act_edit_password(datum/act/op/A, val as text) as num
 	var/newpass = sanitize(val, 100)
 	if(newpass)
 		set_stored_password(newpass)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_delete(datum/act/op/A, delete)
+/datum/tgui_module/email_client/proc/ui_act_delete(datum/act/op/A, delete as text) as num
 	if(!istype(current_account(), /datum/computer_file/data/email_account))
 		return 1
 	var/datum/computer_file/data/email_message/M = find_message_by_fuid(delete)
@@ -362,7 +362,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		rel_clear(src, nameof(/datum/tgui_module/email_client::current_message))
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_send(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_send(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!current_account())
 		return 1
@@ -383,11 +383,11 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		clear_message()
 		return 1
 
-/datum/tgui_module/email_client/proc/ui_act_set_folder(datum/act/op/A, set_folder)
+/datum/tgui_module/email_client/proc/ui_act_set_folder(datum/act/op/A, set_folder as text) as num
 	set_folder(set_folder)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_reply(datum/act/op/A, reply)
+/datum/tgui_module/email_client/proc/ui_act_reply(datum/act/op/A, reply as text) as num
 	var/datum/computer_file/data/email_message/M = find_message_by_fuid(reply)
 	if(!istype(M))
 		return 1
@@ -399,18 +399,18 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	set_msg_body(msg_body + ("Received by [current_account().login] at [M.timestamp]\[br\]\[editorbr\][M.stored_data]"))
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_view(datum/act/op/A, view)
+/datum/tgui_module/email_client/proc/ui_act_view(datum/act/op/A, view as text) as num
 	var/datum/computer_file/data/email_message/M = find_message_by_fuid(view)
 	if(istype(M))
 		rel_set(src, nameof(/datum/tgui_module/email_client::current_message), M)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_changepassword(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_changepassword(datum/act/op/A) as num
 	var/datum/prompt/old_answer = A.step_answer("old")
 	var/datum/prompt/new1_answer = A.step_answer("new1")
 	var/datum/prompt/new2_answer = A.step_answer("new2")
 	var/oldpassword = old_answer?.value
-	var/newpassword1 = new1_answer?.value
+	var/newpassword1 = text_or_null(new1_answer?.value)
 	var/newpassword2 = new2_answer?.value
 	if(!oldpassword || !newpassword1 || !newpassword2)
 		return 1
@@ -434,7 +434,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 
 // The following entries are Modular Computer framework only, and therefore won't do anything in other cases (like AI View)
 
-/datum/tgui_module/email_client/proc/ui_act_save(datum/act/op/A, save)
+/datum/tgui_module/email_client/proc/ui_act_save(datum/act/op/A, save as text) as num
 	// Fully dependant on modular computers here.
 	var/obj/item/modular_computer/MC = tgui_host()
 
@@ -442,8 +442,8 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		set_error("Error exporting file. Are you using a functional and NTOS-compliant device?")
 		return 1
 
-	var/datum/prompt/P = A.answer
-	var/filename = P?.value
+	var/datum/request/P = A.answer
+	var/filename = text_or_null(P?.value)
 	if(!filename)
 		return 1
 
@@ -458,7 +458,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		set_error("Email exported successfully")
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_addattachment(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_addattachment(datum/act/op/A) as num
 	var/obj/item/modular_computer/MC = tgui_host()
 	rel_take(src, nameof(/datum/tgui_module/email_client::msg_attachment))
 
@@ -466,7 +466,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		set_error("Error uploading file. Are you using a functional and NTOSv2-compliant device?")
 		return 1
 
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/picked_file = P?.value
 	if(!picked_file)
 		return 1
@@ -493,7 +493,7 @@ CAPABILITIES(/datum/tgui_module/email_client)
 		set_error("File [msg_attachment.filename].[msg_attachment.filetype] has been successfully uploaded.")
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_downloadattachment(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_downloadattachment(datum/act/op/A) as num
 	if(!current_account() || !current_message() || !current_message().attachment)
 		return 1
 	var/obj/item/modular_computer/MC = tgui_host()
@@ -505,13 +505,13 @@ CAPABILITIES(/datum/tgui_module/email_client)
 	set_download_progress(0)
 	return 1
 
-/datum/tgui_module/email_client/proc/ui_act_canceldownload(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_canceldownload(datum/act/op/A) as num
 	check_for_new_messages(1)
 	rel_take(src, nameof(/datum/tgui_module/email_client::downloading))
 	set_download_progress(0)
 	return OP_OK
 
-/datum/tgui_module/email_client/proc/ui_act_remove_attachment(datum/act/op/A)
+/datum/tgui_module/email_client/proc/ui_act_remove_attachment(datum/act/op/A) as num
 	check_for_new_messages(1)
 	rel_take(src, nameof(/datum/tgui_module/email_client::msg_attachment))
 	return OP_OK

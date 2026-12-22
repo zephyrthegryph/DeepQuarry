@@ -132,11 +132,11 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/high_volume)
 CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	configure(uses_power(channel = ENVIRON))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/prepare_vent_renderer()
+/obj/machinery/atmospherics/unary/vent_pump/proc/prepare_vent_renderer() as null
 	air_contents.set_volume(vent_volume)
 	set_icon(null)
 
-/obj/machinery/atmospherics/unary/vent_pump/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/machinery/atmospherics/unary/vent_pump/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	area_air_receive(src, signal)
 
 // ---- the Rust device edge ----
@@ -181,16 +181,16 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 		push_running(vent_pump_input_running())
 
 /// The settings have no DM var, so each has one hand setter over the one write door. Rust clamps; the stored value is returned.
-/obj/machinery/atmospherics/unary/vent_pump/proc/set_external_pressure_bound(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/set_external_pressure_bound(value as num) as num
 	return native_write(src, NATIVE_VENTPUMP_EXTERNAL_PRESSURE_BOUND, value)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/set_internal_pressure_bound(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/set_internal_pressure_bound(value as num) as num
 	return native_write(src, NATIVE_VENTPUMP_INTERNAL_PRESSURE_BOUND, value)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/set_pressure_checks(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/set_pressure_checks(value as num) as num
 	return native_write(src, NATIVE_VENTPUMP_PRESSURE_CHECKS, value)
 
-/obj/machinery/atmospherics/unary/vent_pump/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/unary/vent_pump/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	atmos_note_flow_rate(src, abs(moles))
 
 /// The edge and the inputs are pushed (once per frame) when the pipe or the direction change.
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	. += drawn_from(nameof(use_power), nameof(pump_direction), nameof(node))
 
 /// It moves gas: powered, on, not welded.
-/obj/machinery/atmospherics/unary/vent_pump/proc/can_pump()
+/obj/machinery/atmospherics/unary/vent_pump/proc/can_pump() as num
 	return operable() && use_power && !weld_shut_welded(src, null)
 
 // ---- the look ----
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	look.overlay(GLOB.icon_manager.get_atmos_icon("device", , , vent_icon))
 
 /// The pump starts or stops (the power, the weld): it is heard.
-/obj/machinery/atmospherics/unary/vent_pump/proc/running_changed(datum/act/A)
+/obj/machinery/atmospherics/unary/vent_pump/proc/running_changed(datum/act/A) as null
 	rust_push_running()
 	var/static/start_sound = SFX_MACHINES_AIR_PUMP_AIRPUMPSTART
 	var/static/stop_sound = SFX_MACHINES_AIR_PUMP_AIRPUMPSHUTDOWN
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 	update_underlays()
 
 /// The gauge, to someone beside it.
-/obj/machinery/atmospherics/unary/vent_pump/proc/gauge_text(datum/act/eval/A)
+/obj/machinery/atmospherics/unary/vent_pump/proc/gauge_text(datum/act/eval/A) as text
 	var/mob/viewer = A.actor
 	if(viewer && Adjacent(viewer))
 		return "A small gauge in the corner reads [round(last_flow_rate, 0.1)] L/s; [round(last_power_draw)] W"
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 // ---- radio ----
 
 /// What the vent reports beside the common status fields.
-/obj/machinery/atmospherics/unary/vent_pump/proc/status_fields()
+/obj/machinery/atmospherics/unary/vent_pump/proc/status_fields() as /list /*returns: list(text = null|num|text)*/
 	return list(
 		"direction" = pump_direction ? "release" : "siphon",
 		"checks" = get_pressure_checks(),
@@ -264,56 +264,57 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_pump/engine)
 		"flow_rate" = last_flow_rate)
 
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_purge(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_purge(value as num|text) as null
 	set_pressure_checks(get_pressure_checks() & ~VENT_CHECK_EXTERNAL)
 	set_pump_direction(0)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_stabilize(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_stabilize(value as num|text) as null
 	set_pressure_checks(get_pressure_checks() | VENT_CHECK_EXTERNAL)
 	set_pump_direction(1)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_power(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_power(value as num|text) as null
 	set_use_power(text2num("[value]"))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_power_toggle(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_power_toggle(value as num|text) as null
 	set_use_power(!use_power)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_checks(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_checks(value as num|text) as null
 	set_pressure_checks(value == "default" ? pressure_checks_default : text2num("[value]"))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_checks_toggle(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_checks_toggle(value as num|text) as null
 	set_pressure_checks(get_pressure_checks() ? 0 : (VENT_CHECK_EXTERNAL | VENT_CHECK_INTERNAL))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_direction(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_direction(value as num|text) as null
 	set_pump_direction(text2num("[value]"))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_set_internal(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_set_internal(value as num|text) as null
 	set_internal_pressure_bound(value == "default" ? internal_pressure_bound_default : clamp(text2num("[value]"), 0, ONE_ATMOSPHERE * 50))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_set_external(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_set_external(value as num|text) as null
 	set_external_pressure_bound(value == "default" ? external_pressure_bound_default : clamp(text2num("[value]"), 0, ONE_ATMOSPHERE * 50))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_adjust_internal(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_adjust_internal(value as num|text) as null
 	set_internal_pressure_bound(clamp(get_internal_pressure_bound() + text2num("[value]"), 0, ONE_ATMOSPHERE * 50))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_adjust_external(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_adjust_external(value as num|text) as null
 	set_external_pressure_bound(clamp(get_external_pressure_bound() + text2num("[value]"), 0, ONE_ATMOSPHERE * 50))
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_reset_external(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_reset_external(value as num|text) as null
 	set_external_pressure_bound(ONE_ATMOSPHERE)
 
-/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_reset_internal(value)
+/obj/machinery/atmospherics/unary/vent_pump/proc/cmd_reset_internal(value as num|text) as null
 	set_internal_pressure_bound(0)
 
 // ---- the multitool ----
 
 /// The multitool's "Direction": it flips between releasing and siphoning.
-/obj/machinery/atmospherics/unary/vent_pump/proc/flip_direction(datum/act/op/A)
+/obj/machinery/atmospherics/unary/vent_pump/proc/flip_direction(datum/act/op/A) as null
 	set_pump_direction(!pump_direction)
 	to_chat(A.actor, span_notice("[src] is now [pump_direction ? "pumping in" : "siphoning out"]."))
 
 /// The multitool's "-SAVE TO BUFFER-": the vent goes into the multitool's buffer (for linking).
-/obj/machinery/atmospherics/unary/vent_pump/proc/save_to_buffer(datum/act/op/A)
-	var/obj/item/multitool/tool = A.held
-	if(istype(tool))
+/obj/machinery/atmospherics/unary/vent_pump/proc/save_to_buffer(datum/act/op/A) as null
+	var/obj/held_object = A.held
+	if(istype(held_object, /obj/item/multitool))
+		var/obj/item/multitool/tool = held_object
 		rel_set(tool, nameof(tool.connectable), src)

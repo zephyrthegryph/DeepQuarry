@@ -6,7 +6,7 @@
 // causes, forward complications (via severity_gate + organ_damage
 // causes), surgeries that treat it, and per-stage symptom/effect data.
 
-/proc/_book_conditions()
+/proc/_book_conditions() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		var/datum/affliction/proto = proto_of(T)
@@ -39,14 +39,14 @@
 		entry["cures"] = cures
 		// The mechanisms themselves, so a doctor can reason about
 		// unlisted treatments that carry the same tag.
-		var/list/mechanisms = list()
+		var/list/mechanisms /*: list(list(text = null|text)) */ = list()
 		for(var/tag in proto.treated_by)
 			mechanisms += list(list(
 				"name" = treatment_tag_name(tag),
 				"band" = describe_cure_strength(proto.treated_by[tag]),
 			))
 		entry["mechanisms"] = mechanisms
-		var/list/harmful_mechanisms = list()
+		var/list/harmful_mechanisms /*: list(list(text = null|text)) */ = list()
 		for(var/tag in proto.worsened_by_tags)
 			harmful_mechanisms += list(list(
 				"name" = treatment_tag_name(tag),
@@ -107,7 +107,7 @@
 		// We surface these as direct condition→condition links rather
 		// than synthesising a cause datum: the OD itself IS the cause
 		// of the complication.
-		var/list/causes = list()
+		var/list/causes /*: list(list(text = null|text)|list(text = text)) */ = list()
 		for(var/datum/affliction_trigger/c as anything in affliction_triggers_producing(T))
 			causes += list(_affliction_trigger_link(c))
 		for(var/datum/affliction/od_proto as anything in _conditions_spawning(T))
@@ -126,9 +126,9 @@
 		// interaction conditions). The TGUI renders each row as a
 		// separate line with "+" between chems, making it visually
 		// obvious when a condition is an interaction.
-		var/list/caused_by_reagents = list()
+		var/list/caused_by_reagents /*: list(list(text = list(list(text = null|text)))) */ = list()
 		if(length(proto.caused_by_chems))
-			var/list/chems = list()
+			var/list/chems /*: list(list(text = null|text)) */ = list()
 			for(var/reagent_id in proto.caused_by_chems)
 				chems += list(list(
 					"id"   = reagent_id,
@@ -154,10 +154,10 @@
 		// damage" itself because the heart_damage condition damages
 		// the heart which the same cause watches).
 		var/list/complications = list()
-		var/list/comp_seen_causes = list()  // dedupe cause groups across all sources
+		var/list/comp_seen_causes /*: list(text = num) */ = list()  // dedupe cause groups across all sources
 		for(var/datum/affliction_trigger/progression/g as anything in affliction_progression_gates_from(T))
-			var/list/produced = list()
-			var/list/seen = list()
+			var/list/produced /*: list(list(text = null|text)) */ = list()
+			var/list/seen /*: list(text = num) */ = list()
 			for(var/datum/affliction_trigger_outcome/o as anything in g.produces)
 				if(o.condition_type == T)
 					continue
@@ -182,7 +182,7 @@
 		// resolve to their metric_threshold cause.
 		var/list/dam_pairs = list()  // "type|tag" → TRUE for dedupe
 		_collect_damage_pairs(proto.organ_damage_type, proto.organ_damage_targets, proto.organ_damage_per_tick, proto.location, proto.caused_by_chems_organ, dam_pairs)
-		var/list/proto_stages = TYPE_TABLE_GET(proto, affliction_stages)
+		var/list/proto_stages /*: list(text = record(name = text|null, description = text|null, pain_at_max = num|null, consciousness_at_max = num|null, symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)) */ = TYPE_TABLE_GET(proto, affliction_stages)
 		if(islist(proto_stages))
 			for(var/sid in proto_stages)
 				var/list/sd = proto_stages[sid]
@@ -196,7 +196,7 @@
 		// emit it as a complication group whose conditions are the
 		// failures the cause spawns.
 		for(var/pair_key in dam_pairs)
-			var/list/parts = splittext(pair_key, "|")
+			var/list/parts /*: list(text) */ = splittext(pair_key, "|")
 			var/dt = parts[1]
 			var/tag = (length(parts) >= 2) ? parts[2] : ""
 			// Systemic toxin injury feeds the systemic affliction
@@ -221,8 +221,8 @@
 			if(comp_seen_causes["[dc.type]"])
 				continue
 			comp_seen_causes["[dc.type]"] = TRUE
-			var/list/produced = list()
-			var/list/seen = list()
+			var/list/produced /*: list(list(text = null|text)) */ = list()
+			var/list/seen /*: list(text = num) */ = list()
 			for(var/datum/affliction_trigger_outcome/o as anything in dc.produces)
 				if(o.condition_type == T)
 					continue
@@ -243,15 +243,15 @@
 		// non-empty always_spawns list contributes a complication group
 		// labelled by the stage. OD conditions use this for their
 		// Critical-stage cascades.
-		var/list/own_stages = TYPE_TABLE_GET(proto, affliction_stages)
+		var/list/own_stages /*: list(text = record(name = text|null, description = text|null, pain_at_max = num|null, consciousness_at_max = num|null, symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)) */ = TYPE_TABLE_GET(proto, affliction_stages)
 		if(islist(own_stages))
 			for(var/sid in own_stages)
 				var/list/sd = own_stages[sid]
 				var/list/spawns = sd && sd["always_spawns"]
 				if(!length(spawns))
 					continue
-				var/list/produced = list()
-				var/list/seen = list()
+				var/list/produced /*: list(list(text = null|text)) */ = list()
+				var/list/seen /*: list(text = num) */ = list()
 				for(var/spawn_type in spawns)
 					if(spawn_type == T)
 						continue
@@ -272,7 +272,7 @@
 
 		// Surgeries that treat this condition. The book renders each as
 		// a clickable link to the Surgery tab.
-		var/list/surgeries_treating = list()
+		var/list/surgeries_treating /*: list(list(text = text)) */ = list()
 		for(var/datum/surgical_step/S as anything in surgical_steps_answering()[T])
 			surgeries_treating += list(list(
 				"id"   = "[S.type]",
@@ -287,7 +287,7 @@
 		// into the Complications section above so each damage type
 		// shows up as a clickable cause link with the failures it can
 		// spawn, without doubling up as a separate per-stage block.
-		var/list/stages = TYPE_TABLE_GET(proto, affliction_stages)
+		var/list/stages /*: list(text = record(name = text|null, description = text|null, pain_at_max = num|null, consciousness_at_max = num|null, symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)) */ = TYPE_TABLE_GET(proto, affliction_stages)
 		var/list/stages_out = list()
 		if(stages)
 			for(var/stage_id in stages)
@@ -317,7 +317,7 @@
 
 /// Conditions the body keeps as state rather than as an affliction (withdrawal, ear damage): a plain entry each, so a doctor can look them up
 /// and learn what the scanners read for them. Same shape as the entries above.
-/proc/_book_body_state_conditions()
+/proc/_book_body_state_conditions() as /list /*returns: list(list(text = json))*/
 	return list(
 		_plain_condition_entry("body_state/withdrawal", "withdrawal", "Dependence", \
 			"A body that has come to depend on a chemical goes into withdrawal when it runs short: cravings, chills, weakness and vomiting that get worse the longer it goes without. The basic analyzer reads \"chemical dependance, with signs of withdrawal\"; the improved analyzer names the drug; the advanced analyzer also recommends treatment. A dose of the drug ends it for a while.", \
@@ -352,8 +352,8 @@
 	)
 
 /// One book entry for a body-state condition: the whole shape of a catalogue entry, with the lists a state has no data for left empty.
-/proc/_plain_condition_entry(id, name, category, description, progression, list/cures, list/symptom_names)
-	var/list/symptoms = list()
+/proc/_plain_condition_entry(id as text, name as text, category as text, description as text, progression as text, list/cures /*: list(list(text = null|text)) */, list/symptom_names /*: list(text) */) as /list /*returns: list(text = json)*/
+	var/list/symptoms /*: list(list(text = null|text)) */ = list()
 	for(var/symptom_name in symptom_names)
 		symptoms += list(list("id" = "[id]/[symptom_name]", "name" = symptom_name, "frequency" = describe_symptom_frequency(60)))
 	return list(
@@ -381,8 +381,8 @@
 /// Build one stage entry for the book: id, name (override), description,
 /// symptom list with frequency bands, and the body-factor effects (lines
 /// from body_factor_describe()).
-/proc/_emit_stage(stage_id, stage_name, stage_desc, list/symptom_pool, list/effects)
-	var/list/syms = list()
+/proc/_emit_stage(stage_id, stage_name, stage_desc, list/symptom_pool, list/effects) as /list /*returns: list(text = json)*/
+	var/list/syms /*: list(list(text = null|text)) */ = list()
 	if(symptom_pool)
 		for(var/sym_path in symptom_pool)
 			var/datum/affliction_symptom/S = proto_of(sym_path)
@@ -404,7 +404,7 @@
 /// (type|tag) keys to `out` for every damage source it implies. Used by
 /// the Complications builder to collect damage emitted across all stages
 /// of a condition without double-counting. Tox/oxy use an empty tag.
-/proc/_collect_damage_pairs(damage_type, list/organ_targets, rate, default_organ, fallback_organ, list/out)
+/proc/_collect_damage_pairs(damage_type as num|text, list/organ_targets, rate as num, default_organ /*: /datum */, fallback_organ as text, list/out) as null
 	if(!damage_type || !rate || rate <= 0)
 		return
 	if(damage_type == INJURY_TOXIN)
@@ -424,7 +424,7 @@
 
 /// Find the /datum/affliction_trigger/organ_integrity subtype watching a given organ
 /// tag. Returns null when no cause is registered for that organ.
-/proc/_organ_damage_cause_for(organ_tag)
+/proc/_organ_damage_cause_for(organ_tag as text) as /datum/affliction_trigger/organ_integrity
 	if(!organ_tag)
 		return null
 	for(var/datum/affliction_trigger/organ_integrity/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/organ_integrity"))
@@ -437,11 +437,11 @@
 /// whose `always_spawns` list includes `target_type`. Used by the book's
 /// Causes section to surface OD conditions as causes of the complication
 /// they hardwire-spawn at Critical stage.
-/proc/_conditions_spawning(target_type)
-	var/list/out = list()
+/proc/_conditions_spawning(target_type) as /list /*returns: list(/datum/affliction)*/
+	var/list/out /*: list(/datum/affliction) */ = list()
 	for(var/CT in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		var/datum/affliction/cproto = proto_of(CT)
-		var/list/stages = TYPE_TABLE_GET(cproto, affliction_stages)
+		var/list/stages /*: list(text = record(name = text|null, description = text|null, pain_at_max = num|null, consciousness_at_max = num|null, symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)) */ = TYPE_TABLE_GET(cproto, affliction_stages)
 		if(!islist(stages))
 			continue
 		for(var/sid in stages)
@@ -457,7 +457,7 @@
 
 /// Every reagent that moves STAT_SEIZURE_PRONENESS (its factor table), as { id, name, value, raises }: what the seizure condition lists as
 /// raising or lowering the chance of a seizure. Read from the reagents, never written out here.
-/proc/_seizure_proneness_sources()
+/proc/_seizure_proneness_sources() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	var/list/registry = SSchemistry.ready().chemical_reagents
 	for(var/id in registry)

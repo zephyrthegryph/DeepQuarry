@@ -1,4 +1,4 @@
-/datum/admins/proc/CheckAdminHref(href, href_list, mob/user)
+/datum/admins/proc/CheckAdminHref(href as text, list/href_list /*: list(text = text) */, mob/user) as num
 	var/auth = href_list["admin_token"]
 	. = token_matches(auth, href_token)
 	if(.)
@@ -22,7 +22,7 @@
 	var/client/C = actor.client
 	return C && C == owner() && check_rights_for(C, 0)
 
-/datum/admins/op_topic_refused(mob/actor, key, reason, list/href_list)
+/datum/admins/op_topic_refused(mob/actor, key as text, reason /*: /datum/msg|path|text */, list/href_list /*: list(text = text) */)
 	..()
 	if(reason == /datum/msg/op/topic_gate)
 		log_admin("[key_name(actor)] tried to use the admin panel without authorization.")
@@ -30,14 +30,14 @@
 
 /// A trusted in-game panel (tgui) running one of this holder's href actions for `user`:
 /// the admin token is supplied, every row's rights and the owner check still apply.
-/datum/admins/proc/topic_internal(mob/user, list/href_list)
+/datum/admins/proc/topic_internal(mob/user, list/href_list /*: list(text = text) */) as num
 	if(!user?.client || admin_holder_of(user.client) != src || owner() != user.client)
 		return FALSE
-	var/list/trusted = href_list.Copy()
+	var/list/trusted /*: list(text = text) */ = href_list.Copy()
 	trusted["admin_token"] = href_token
 	return topic_dispatch(src, user, trusted)
 
-/mob/living/proc/can_centcom_reply()
+/mob/living/proc/can_centcom_reply() as num
 	return 0
 
 /mob/living/carbon/human/can_centcom_reply()
@@ -46,7 +46,7 @@
 /mob/living/silicon/ai/can_centcom_reply()
 	return common_radio != null && !check_unable(2)
 
-/proc/extra_admin_link(atom/target, source)
+/proc/extra_admin_link(atom/target, source) as text
 	if(isobserver(target))
 		var/mob/observer/dead/ghost = target
 		if(ghost.mind && ghost.mind.current)
@@ -58,7 +58,7 @@
 		if(M.client && eyeobj)
 			return "|<A href='byond://?[source];[HREF_TOKEN_PLACEHOLDER];adminplayerobservejump=[url_encode(handle_text(handle_of(eyeobj)))]'>EYE</A>"
 
-/proc/admin_jump_link(atom/target, source)
+/proc/admin_jump_link(atom/target, source /*: /datum/admins|/mob|num */) as text
 	if(!target) return
 	// The way admin jump links handle their src is weirdly inconsistent...
 	if(istype(source, /datum/admins))

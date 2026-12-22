@@ -8,7 +8,7 @@
 	name = "console"
 	icon_state = "tgmc_console5"
 
-/obj/structure/prop/machine/tgmc_console5/change_state(state)
+/obj/structure/prop/machine/tgmc_console5/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

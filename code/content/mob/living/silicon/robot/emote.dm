@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(robot_default_emotes, list(
+GLOBAL_LIST_INIT(robot_default_emotes, list( //: list(path)
 	/datum/decl/emote/audible/clap,
 	/datum/decl/emote/visible/bow,
 	/datum/decl/emote/visible/salute,
@@ -34,6 +34,6 @@ GLOBAL_LIST_INIT(robot_default_emotes, list(
 ))
 
 /mob/living/silicon/robot/get_available_emotes()
-	var/list/fulllist = GLOB.robot_default_emotes.Copy()
+	var/list/fulllist /*: list(path) */ = GLOB.robot_default_emotes.Copy()
 	fulllist |= GLOB.human_default_emotes
 	return fulllist

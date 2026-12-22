@@ -7,5 +7,5 @@
 
 /// What a design's icon shows for its build_path: the path itself. A build_path that is a VARIANT() reference is resolved by content
 /// (code/content/research/tg/designs.dm).
-/datum/asset/spritesheet_batched/research_designs/proc/product_of(build_path)
+/datum/asset/spritesheet_batched/research_designs/proc/product_of(build_path) /*returns: param(build_path)|path|text*/
 	return build_path

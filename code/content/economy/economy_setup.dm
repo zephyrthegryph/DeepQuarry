@@ -15,23 +15,23 @@
 //Destroyers are medium sized vessels, often used for escorting larger ships but able to go toe-to-toe with them if need be.
 //Frigates are medium sized vessels, often used for escorting larger ships. They will rapidly find themselves outclassed if forced to face heavy warships head on.
 
-GLOBAL_VAR(current_date_string)
+GLOBAL_VAR(current_date_string) //: text|null
 
 GLOBAL_DATUM(vendor_account, /datum/money_account)
 GLOBAL_DATUM(station_account, /datum/money_account)
 GLOBAL_LIST_EMPTY_TYPED(department_accounts, /datum/money_account)
-GLOBAL_VAR_INIT(num_financial_terminals, 1)
-GLOBAL_VAR_INIT(next_account_number, 0)
-GLOBAL_VAR_INIT(economy_init, 0)
+GLOBAL_VAR_INIT(num_financial_terminals, 1) //: num|null
+GLOBAL_VAR_INIT(next_account_number, 0) //: num
+GLOBAL_VAR_INIT(economy_init, 0) //: num|null
 
-/proc/setup_economy()
+/proc/setup_economy() as num
 	if(GLOB.economy_init)
 		return 2
 
 	GLOB.news_network.CreateFeedChannel("The Gibson Gazette", "Editor Mike Hammers", 1, 1)
 	GLOB.news_network.CreateFeedChannel("Oculum Content Aggregator", "Oculus v6rev7", 1, 1)
 
-	for(var/loc_type in subtypesof(/datum/trade_destination))
+	for(var/loc_type /*: path /datum/trade_destination */ in subtypesof(/datum/trade_destination))
 		var/datum/trade_destination/D = new loc_type
 		GLOB.weighted_randomevent_locations[D] = length(D.viable_random_events)
 		GLOB.weighted_mundaneevent_locations[D] = D.mundane_probability
@@ -57,7 +57,7 @@ GLOBAL_VAR_INIT(economy_init, 0)
 	GLOB.economy_init = 1
 	return 1
 
-/proc/create_station_account()
+/proc/create_station_account() as null
 	if(!GLOB.station_account)
 		GLOB.next_account_number = rand(111111, 999999)
 
@@ -82,7 +82,7 @@ GLOBAL_VAR_INIT(economy_init, 0)
 		rel_add(GLOB.station_account, nameof(/datum/money_account::transaction_log), T)
 		registry_join(REGISTRY_MONEY_ACCOUNTS, GLOB.station_account)
 
-/proc/create_department_account(department)
+/proc/create_department_account(department as text) as null
 	GLOB.next_account_number = rand(111111, 999999)
 
 	var/datum/money_account/department_account = new()

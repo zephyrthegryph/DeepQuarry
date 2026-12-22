@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Every drug the book lists (the combat stimulants have their own group, tested in the first test).
-/proc/book_drug_ids()
+/proc/book_drug_ids() as /list
 	return list(
 		REAGENT_ID_TRICORDRAZINE, REAGENT_ID_PERIDAXON, REAGENT_ID_INAPROVALINE, REAGENT_ID_PANACILLIN, REAGENT_ID_REZADONE,
 		REAGENT_ID_BICARIDINE, REAGENT_ID_MYELAMINE, REAGENT_ID_OSTEODAXON, REAGENT_ID_KELOTANE, REAGENT_ID_DERMALINE,
@@ -18,7 +18,7 @@
 	)
 
 /// The reagents tab entry of a reagent id, or null.
-/datum/unit_test/proc/_book_reagent_entry(list/reagents, reagent_id)
+/datum/unit_test/proc/_book_reagent_entry(list/reagents, reagent_id as text) as /list
 	for(var/list/entry in reagents)
 		if(entry["id"] == reagent_id)
 			return entry

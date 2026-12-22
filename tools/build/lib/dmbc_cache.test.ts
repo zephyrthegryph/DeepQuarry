@@ -345,6 +345,9 @@ describe('stale cargo artifact signature', () => {
   test('recognizes a missing-method error and an ICE, not a plain type error', () => {
     expect(staleCargoArtifactSignature("error[E0599]: no method named `evict_to_budget` found for struct `Cache`")).toBe(true);
     expect(staleCargoArtifactSignature('error: internal compiler error: encountered incremental compilation error')).toBe(true);
+    expect(staleCargoArtifactSignature('error[E0425]: missing function', false)).toBe(false);
+    expect(staleCargoArtifactSignature('error[E0425]: missing function\nnote: function exists but is inaccessible')).toBe(false);
+    expect(staleCargoArtifactSignature('error: failed to read fingerprint', false)).toBe(true);
     expect(staleCargoArtifactSignature('error[E0308]: mismatched types')).toBe(false);
   });
 });

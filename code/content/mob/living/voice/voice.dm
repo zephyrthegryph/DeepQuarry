@@ -11,7 +11,7 @@
 // Proc: transfer_identity()
 // Parameters: 1 (speaker - the mob (usually an observer) to copy information from)
 // Description: Copies the mob's icons, overlays, TOD, gender, currently loaded character slot, and languages, to src.
-/mob/living/voice/proc/transfer_identity(mob/speaker)
+/mob/living/voice/proc/transfer_identity(mob/speaker) as null
 	if(ismob(speaker))
 		set_icon(speaker.icon)
 		set_icon_state(speaker.icon_state)
@@ -44,13 +44,13 @@
 	. = ..()
 
 /// The menu entries show only for a voice inside a communicator (one that inhabits another item cannot hang up or change its name: it is the item).
-/mob/living/voice/proc/in_communicator(datum/act/op/A)
+/mob/living/voice/proc/in_communicator(datum/act/op/A) /*returns: path*/
 	if(!comm)
 		return MSG(req_silent)
 	return null
 
 // Menu entry Hang Up: disconnects the voice mob from the communicator.
-/mob/living/voice/proc/hang_up_chosen(datum/act/op/A)
+/mob/living/voice/proc/hang_up_chosen(datum/act/op/A) as num
 	if(comm)
 		comm.close_connection(user = src, target = src, reason = "[src] hung up")
 	else
@@ -58,13 +58,13 @@
 	return OP_OK
 
 // Menu entry Change Name: allows the voice mob to change their name, assuming it is valid.
-/mob/living/voice/proc/change_name_chosen(datum/act/op/A)
+/mob/living/voice/proc/change_name_chosen(datum/act/op/A) as num
 	var/new_name = sanitizeSafe(A.step_value("name"), MAX_NAME_LEN)
 	if(isnull(A.step_value("name")))
 		return OP_OK
 	if(new_name)
 		if(comm)
-			comm.visible_message(span_notice("[icon2html(comm,viewers(comm))] [src.name] has left, and now you see [new_name]."))
+			comm.visible_message(span_notice("[icon2html(comm,exterior_viewers(comm))] [src.name] has left, and now you see [new_name]."))
 		//Do a bit of logging in-case anyone tries to impersonate other characters for whatever reason.
 		var/msg = "[src.client.key] ([src]) has changed their communicator identity's name to [new_name]."
 		message_admins(msg)
@@ -75,7 +75,7 @@
 	return OP_OK
 
 /// The name the question starts from: the one in the character preferences.
-/mob/living/voice/proc/voice_name_default(datum/act/op/A)
+/mob/living/voice/proc/voice_name_default(datum/act/op/A) as text
 	return src.client?.prefs.read_preference(/datum/preference/name/real_name)
 
 // Proc: Life()
@@ -90,7 +90,7 @@
 // Proc: say()
 // Parameters: 4 (generic say() arguments)
 // Description: Adds a speech bubble to the communicator device, then calls ..() to do the real work.
-/mob/living/voice/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/voice/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	//Speech bubbles.
 	if(comm)
 		var/speech_bubble_test = say_test(message)
@@ -100,7 +100,7 @@
 		var/image/speech_bubble = generate_speech_bubble(comm, "[speech_type][speech_bubble_test]")
 		after(src, 3 SECONDS, GLOBAL_PROC_REF(qdel), with = list(speech_bubble))
 
-		for(var/mob/M in hearers(comm)) //simplifed since it's just a speech bubble
+		for(var/mob/M in exterior_hearers(comm)) //simplifed since it's just a speech bubble
 			M << speech_bubble
 		src << speech_bubble
 
@@ -112,7 +112,7 @@
 /mob/living/voice/speech_bubble_appearance()
 	return "comm"
 
-/mob/living/voice/say_understands(other, datum/language/speaking = null)
+/mob/living/voice/say_understands(other /*: /mob */, datum/language/speaking = null)
 	//These only pertain to common. Languages are handled by mob/say_understands()
 	if(!speaking)
 		if(iscarbon(other))
@@ -123,7 +123,7 @@
 			return TRUE
 	return ..()
 
-/mob/living/voice/custom_emote(m_type = VISIBLE_MESSAGE, message = null, range = world.view, typed = FALSE)
+/mob/living/voice/custom_emote(m_type = VISIBLE_MESSAGE as num, message = null as text, range = world.view as num, typed = FALSE as num)
 	if(comm)
 		..(m_type, message, comm.video_range, typed = typed)
 	else if(item_tf)

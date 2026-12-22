@@ -9,7 +9,7 @@
 /datum/preference/numeric/fps/create_default_value()
 	return -1
 
-/datum/preference/numeric/fps/apply_to_client(client/client, value)
+/datum/preference/numeric/fps/apply_to_client(client/client, value as num)
 	client.fps = (value < 0) ? RECOMMENDED_FPS : value
 
 /datum/preference/numeric/fps/compile_constant_data()

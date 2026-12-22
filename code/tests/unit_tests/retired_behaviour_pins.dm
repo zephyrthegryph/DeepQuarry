@@ -155,7 +155,7 @@
 	var/heard = 0
 	var/last_bits = 0
 
-/datum/chunk_watch_probe/proc/heard_chunk(datum/mob_chunk/C, bits)
+/datum/chunk_watch_probe/proc/heard_chunk(datum/mob_chunk/C, bits as num) as null
 	heard++
 	last_bits = bits
 

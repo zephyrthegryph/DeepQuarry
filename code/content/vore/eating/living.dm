@@ -10,21 +10,21 @@
 TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /// The reagents this mob's venom bite may inject: its lazy state field (trait_injection_reagents), else its type's table; null when it has none.
-/mob/living/proc/injection_reagent_choices()
+/mob/living/proc/injection_reagent_choices() as /list /*returns: list(text)*/
 	return STATE_GET(src, trait_injection, trait_injection_reagents) || TYPE_TABLE_GET(src, injection_reagent_table)
 
 /// Lets the venom bite inject `reagent_id`.
-/mob/living/proc/add_injection_reagent(reagent_id)
+/mob/living/proc/add_injection_reagent(reagent_id as text) as null
 	var/list/held = STATE_GET(src, trait_injection, trait_injection_reagents)
 	if(!held)
 		held = list()
 		STATE_SET(src, trait_injection, trait_injection_reagents, held)
 	held |= reagent_id
 
-/mob/living/proc/handle_special_unlocks()
+/mob/living/proc/handle_special_unlocks() as null
 	return
 
-/mob/proc/init_vore(force = FALSE)
+/mob/proc/init_vore(force = FALSE as num) as num
 	//Something else made organs, meanwhile.
 	if(!isnewplayer(src))
 		enable_slosh()
@@ -58,13 +58,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			rel_set(src, nameof(soulgem), new /obj/soulgem(src))
 		return TRUE
 
-/mob/living/init_vore(force)
+/mob/living/init_vore(force as num)
 	if(nature_of(src).no_vore)
 		return FALSE
 	return ..()
 
 // Handle being clicked, perhaps with something to devour; `stance` is the item interaction's (hit_with_item()).
-/mob/living/proc/vore_attackby(obj/item/I, mob/user, stance = I_HURT)
+/mob/living/proc/vore_attackby(obj/item/I, mob/user, stance = I_HURT as text) as num
 	//Handle case: /obj/item/grab
 	if(istype(I, /obj/item/grab))
 		var/obj/item/grab/G = I
@@ -103,9 +103,10 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			else if((src != G?.grab_target()) && (src != G?.grab_assailant()) && (is_vore_predator(src)))
 				if(istype(victim) && !victim.client && !victim.ai_brain)
 					log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] whilst [key_name_admin(G?.grab_target())] was AFK ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
-				var/mob/living/carbon/victim_fed = src
-				if(istype(victim_fed) && !victim_fed.client && !victim_fed.ai_brain)
-					log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] whilst [key_name_admin(src)] was AFK ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
+				if(istype(src, /mob/living/carbon))
+					var/mob/living/carbon/victim_fed = src
+					if(!victim_fed.client && !victim_fed.ai_brain)
+						log_and_message_admins("attempted to feed [key_name_admin(G?.grab_target())] to [key_name_admin(src)] whilst [key_name_admin(src)] was AFK ([G?.grab_target() ? ADMIN_JMP(victim) : "null"])", attacker)
 
 				if(!pref_allowed(src, victim, PREF_FEED))
 					to_chat(user, span_vnotice("[src] isn't willing to be fed."))
@@ -164,7 +165,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return FALSE
 
-/mob/living/proc/beacon_insert_done(datum/act/op/A)
+/mob/living/proc/beacon_insert_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/I = A.arg("beacon")
 	var/obj/belly/B = A.arg("belly")
@@ -194,6 +195,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	return user.get_active_hand() == beacon ? null : "not holding it"
 
 /datum/prompt/choice/beacon_belly
+	value = null //: /obj/belly|null
 	title = "Select A Belly"
 	question = "Which belly?"
 	timeout = 0
@@ -214,12 +216,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			return "no belly"
 	return user.get_active_hand() == beacon ? null : "not holding it"
 
-/mob/living/proc/beacon_feed_confirmed(datum/act/request/A)
+/mob/living/proc/beacon_feed_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.request.value != "Yes!")
 		return
 	open_request(src, /datum/prompt/choice/beacon_belly, PROC_REF(beacon_feed_answered), answerer = A.request.answerer, choices = vore_organs?.Copy(), subject = A.request.subject)
 
-/mob/living/proc/beacon_feed_answered(datum/act/request/A)
+/mob/living/proc/beacon_feed_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -238,7 +240,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	recheck_on_open = TRUE
 	ask_flags = ASK_CAPABLE
 
-/datum/prompt/text/body_writing/normalize(given)
+/datum/prompt/text/body_writing/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/body_writing/recheck_extra()
@@ -253,7 +255,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		return "no writing"
 	return null
 
-/mob/living/proc/body_writing_entered(datum/act/request/A)
+/mob/living/proc/body_writing_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/attacker = A.request.answerer
@@ -267,11 +269,11 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	// Progress bar for writing on someone for better consent check.
 	perform_op(attacker, canvas_user, "body_writing", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("limb" = affecting, "message" = message))
 
-/mob/living/proc/body_writing_stopped(datum/act/op/A)
+/mob/living/proc/body_writing_stopped(datum/act/op/A) as null
 	var/mob/living/attacker = A.actor
 	to_chat(attacker, span_warning("You stop writing on [src]."))
 
-/mob/living/proc/body_writing_done(datum/act/op/A)
+/mob/living/proc/body_writing_done(datum/act/op/A) as null
 	var/mob/living/attacker = A.actor
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	var/message = A.arg("message")
@@ -292,7 +294,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 //	Verb for saving vore preferences to save file
 //
-/mob/proc/save_vore_prefs()
+/mob/proc/save_vore_prefs() as num
 	if(!client || !client.prefs_vr)
 		return FALSE
 	if(!copy_to_prefs_vr())
@@ -302,7 +304,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return TRUE
 
-/mob/proc/apply_vore_prefs()
+/mob/proc/apply_vore_prefs() as num
 	if(!client || !client.prefs_vr)
 		return FALSE
 	if(!client.prefs_vr.load_vore())
@@ -313,7 +315,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	return TRUE
 
 /// Copies the mob's vore settings (the preferences, not the bellies or the soulcatcher) into the vore save P.
-/mob/proc/export_vore_settings(datum/vore_preferences/P)
+/mob/proc/export_vore_settings(datum/vore_preferences/P) as null
 	record_copy(P.prefs, vore_prefs)
 	P.set_spont_belly_rear(vore_spont_name(src, "rear"))
 	P.set_spont_belly_left(vore_spont_name(src, "left"))
@@ -323,7 +325,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /// Writes only the vore settings of this mob to the client's vore save (the bellies the save holds stay as they were saved). Refused
 /// for a body that is not the character in the slot (a simple mob, a mob of another name), like the Vore Panel's own save asks about.
-/mob/proc/save_vore_settings()
+/mob/proc/save_vore_settings() as num
 	if(!client?.prefs_vr)
 		return FALSE
 	if(!isnewplayer(src) && (real_name != client.prefs.read_preference(/datum/preference/name/real_name) || (!ishuman(src) && !issilicon(src))))
@@ -331,7 +333,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	export_vore_settings(client.prefs_vr)
 	return client.prefs_vr.save_vore()
 
-/mob/proc/copy_to_prefs_vr()
+/mob/proc/copy_to_prefs_vr() as num
 	if(!client || !client.prefs_vr)
 		to_chat(src,span_warning("You attempted to save your vore prefs but somehow you're in this character without a client.prefs_vr variable. Tell a dev."))
 		return FALSE
@@ -345,7 +347,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 //	Proc for applying vore preferences, given bellies
 //
-/mob/proc/copy_from_prefs_vr(bellies = TRUE, full_vorgans = FALSE) // full_vorgans var to bypass 1-belly load optimization.
+/mob/proc/copy_from_prefs_vr(bellies = TRUE as num, full_vorgans = FALSE as num) as num // full_vorgans var to bypass 1-belly load optimization.
 	if(!client || !client.prefs_vr)
 		to_chat(src,span_warning("You attempted to apply your vore prefs but somehow you're in this character without a client.prefs_vr variable. Tell a dev."))
 		return FALSE
@@ -372,12 +374,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	return TRUE
 
 /// Asks which slot's vore preferences to apply; the pick applies them (vore_slot_loaded()).
-/mob/proc/load_vore_prefs_from_slot()
+/mob/proc/load_vore_prefs_from_slot() as num
 	var/datum/preferences/P = client.prefs
 	P.load_vore_prefs_from_client(src) //Loads the preferences of a chosen slot
 	return TRUE
 
-/mob/proc/vore_slot_loaded(datum/preferences/P, remembered_default)
+/mob/proc/vore_slot_loaded(datum/preferences/P, remembered_default as num) as null
 	if(apply_vore_prefs()) //Applies the vore preferences of said slot
 		to_chat(src, span_notice("Vore-specific preferences applied from active slot!"))
 	else
@@ -386,14 +388,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		P.return_to_character_slot(src, remembered_default) //sets you back to the original default slot
 
 
-/datum/preferences/proc/load_vore_prefs_from_client(mob/user)
+/datum/preferences/proc/load_vore_prefs_from_client(mob/user) as null
 	if(selecting_slots)
 		to_chat(user, span_warning("You already have a slot selection dialog open!"))
 		return
 	if(!savefile)
 		return
 
-	var/list/charlist = list()
+	var/list/charlist /*: list(text = num) */ = list()
 
 	var/default
 	for(var/i in 1 to CONFIG_GET(number/character_slots))
@@ -420,13 +422,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	title = "Load Slot"
 	question = "Select a character to load:"
 
-/datum/preferences/proc/vore_slot_answered(datum/act/request/A)
+/datum/preferences/proc/vore_slot_answered(datum/act/request/A) as null
 	selecting_slots = FALSE
 	if(!A.answer)
 		return
 	. = vore_slot_apply(A)
 
-/datum/preferences/proc/vore_slot_apply(datum/act/request/A)
+/datum/preferences/proc/vore_slot_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/vore_slot_review/ask = A.answer
 	selecting_slots = FALSE
 	var/mob/user = ask.answerer
@@ -444,7 +446,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	user.vore_slot_loaded(src, remember_default)
 
-/datum/preferences/proc/return_to_character_slot(mob/user, remembered_default)
+/datum/preferences/proc/return_to_character_slot(mob/user, remembered_default as num) as null
 	load_character(remembered_default)
 	user.client?.prefs_vr.load_vore()
 	sanitize_preferences()
@@ -452,18 +454,18 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 // Release everything in every vore organ
 //
-/mob/living/proc/release_vore_contents(include_absorbed = TRUE, silent = FALSE)
+/mob/living/proc/release_vore_contents(include_absorbed = TRUE as num, silent = FALSE as num) as null
 	for(var/obj/belly/B as anything in vore_organs)
 		B.release_all_contents(include_absorbed, silent)
 
 //
 // Returns examine messages for bellies
 //
-/mob/living/proc/examine_bellies()
+/mob/living/proc/examine_bellies() as /list /*returns: list(null|text)*/
 	if(!show_pudge()) //Some clothing or equipment can hide this.
 		return list()
 
-	var/list/message_list = list()
+	var/list/message_list /*: list(null|text) */ = list()
 	for(var/obj/belly/B as anything in vore_organs)
 		var/bellymessage = B.get_examine_msg()
 		if(bellymessage) message_list += bellymessage
@@ -476,15 +478,17 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 // Whether or not people can see our belly messages
 //
-/mob/living/proc/show_pudge()
+/mob/living/proc/show_pudge() as num
 	return TRUE //Can override if you want.
 
 /mob/living/carbon/human/show_pudge()
 	//A uniform could hide it.
 	if(istype(get_equipped_item(SLOT_ID_UNIFORM),/obj/item/clothing))
-		var/obj/item/clothing/under = get_equipped_item(SLOT_ID_UNIFORM)
-		if(istype(under) && under.hides_bulges)
-			return FALSE
+		var/obj/item/equipped_item = get_equipped_item(SLOT_ID_UNIFORM)
+		if(istype(equipped_item, /obj/item/clothing))
+			var/obj/item/clothing/under = equipped_item
+			if(under.hides_bulges)
+				return FALSE
 
 	//We return as soon as we find one, no need for 'else' really.
 	if(istype(get_equipped_item(SLOT_ID_SUIT),/obj/item/clothing))
@@ -498,12 +502,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 // Formats the belly texts if possible
 //
 
-/mob/living/proc/formatted_vore_examine()
+/mob/living/proc/formatted_vore_examine() as text
 	var/reagent_examine = examine_reagent_bellies()
-	var/list/examine_belly = examine_bellies()
+	var/list/examine_belly /*: list(null|text) */ = examine_bellies()
 	if(!reagent_examine && !LAZYLEN(examine_belly))
 		return ""
-	var/list/vore_examine_data = list()
+	var/list/vore_examine_data /*: list(null|text) */ = list()
 	vore_examine_data += reagent_examine
 	vore_examine_data += examine_belly
 	return span_details("🤰 | Vore Descriptions", vore_examine_data.Join("\n"))
@@ -513,14 +517,15 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 // Clearly super important. Obviously.
 //
 /// The Lick entry of the right-click menu: the actor licks this mob.
-/mob/living/proc/lick_op(datum/act/op/A)
-	var/mob/living/licker = A.actor
-	if(!istype(licker))
+/mob/living/proc/lick_op(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return OP_REFUSED
+	var/mob/living/licker = acting_mob
 	licker.lick(src)
 	return OP_OK
 
-/mob/living/proc/lick(mob/living/tasted)
+/mob/living/proc/lick(mob/living/tasted) as null
 	if(!istype(tasted))
 		return
 
@@ -550,7 +555,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	if(has_trait(src, TRAIT_SLOBBER))
 		tasted.adjust_wet_stacks(2)
 
-/mob/living/proc/get_taste_message(allow_generic = 1)
+/mob/living/proc/get_taste_message(allow_generic = 1 as num) as num|text
 	if(!vore_prefs.vore_taste && !allow_generic)
 		return FALSE
 
@@ -574,14 +579,15 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 //This is just the above proc but switched about.
 /// The Smell entry of the right-click menu: the actor smells this mob.
-/mob/living/proc/smell_op(datum/act/op/A)
-	var/mob/living/smeller = A.actor
-	if(!istype(smeller))
+/mob/living/proc/smell_op(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return OP_REFUSED
+	var/mob/living/smeller = acting_mob
 	smeller.smell(src)
 	return OP_OK
 
-/mob/living/proc/smell(mob/living/smelled)
+/mob/living/proc/smell(mob/living/smelled) as null
 	if(!istype(smelled))
 		return
 	if(!checkClickCooldown() || incapacitated(INCAPACITATION_KNOCKOUT) || is_paralyzed())
@@ -602,7 +608,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			MSG_OTHERS(span_vwarning("%U% smells %T%!")), \
 			MSG_BLIND(span_infoplain(span_bold("Sniff!"))))
 
-/mob/living/proc/get_smell_message(allow_generic = 1)
+/mob/living/proc/get_smell_message(allow_generic = 1 as num) as num|text
 	if(!vore_prefs.vore_smell && !allow_generic)
 		return FALSE
 
@@ -622,13 +628,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 // OOC Escape code for pref-breaking or AFK preds
 //
-/mob/living/proc/escapeOOC()
+/mob/living/proc/escapeOOC() as null
 	set name = "OOC Escape"
 	set hidden = TRUE // the escape menu's OOC Escape button runs it by name (client/escape_menu.dm)
 
 	return vore_escape_stage(list())
 
-/mob/living/proc/vore_escape_stage(list/escape_answers)
+/mob/living/proc/vore_escape_stage(list/escape_answers /*: list(text = text) */) as null
 	//You're in a belly!
 	if(isbelly(loc))
 		return vore_escape_from_belly(escape_answers)
@@ -685,7 +691,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		to_chat(src,span_warning("You aren't inside anyone, though, is the thing."))
 
 /// The OOC escape from inside a belly (the first answer is the confirmation; a dominated morph's prey is freed instead).
-/mob/living/proc/vore_escape_from_belly(list/escape_answers)
+/mob/living/proc/vore_escape_from_belly(list/escape_answers /*: list(text = text) */) as null
 	//You've been taken over by a morph
 	if(istype(src, /mob/living/simple_mob/vore/morph/dominated_prey))
 		var/mob/living/simple_mob/vore/morph/dominated_prey/s = src
@@ -705,14 +711,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	STATE_SET(src, mob_misc, muffled, FALSE)	//Removes Muffling
 	forceMove(get_turf(src)) //Just move me up to the turf, let's not cascade through bellies, there's been a problem, let's just leave.
 	status_set(STAT_SLEEPING, 0) //Wake up instantly if asleep
-	for(var/mob/living/simple_mob/SA in range(10))
+	for(var/mob/living/simple_mob/SA in exterior_range(10))
 		rel_add(SA, nameof(SA.prey_excludes), src)
 	log_and_message_admins("used the OOC escape button to get out of [key_name(B.owner)] ([B.owner ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[B.owner.x];Y=[B.owner.y];Z=[B.owner.z]'>JMP</a>" : "null"])", src)
 
 	PUBLISH(B.owner, belly_change) //This is run whenever a belly's contents are changed.
 
 /// The OOC escape from a cyborg sleeper.
-/mob/living/proc/vore_escape_from_sleeper(list/escape_answers)
+/mob/living/proc/vore_escape_from_sleeper(list/escape_answers /*: list(text = text) */) as null
 	var/mob/living/silicon/pred = loc.loc //Thing holding the belly!
 	var/obj/item/dogborg/sleeper/belly = loc //The belly!
 
@@ -729,7 +735,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	belly.go_out(src) //Just force-ejects from the borg as if they'd clicked the eject button.
 
 /// The OOC escape from a capture crystal.
-/mob/living/proc/vore_escape_from_crystal()
+/mob/living/proc/vore_escape_from_crystal() as null
 	var/obj/item/capture_crystal/crystal = loc
 	crystal.unleash()
 	rel_clear(crystal, nameof(crystal.bound_mob))
@@ -738,7 +744,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	log_and_message_admins("used the OOC escape button to get out of [crystal] owned by [crystal.owner]. [ADMIN_FLW(src)]", src)
 
 /// The OOC escape from having been turned into an item: the item is destroyed and the original body comes back.
-/mob/living/proc/vore_escape_from_item_tf()
+/mob/living/proc/vore_escape_from_item_tf() as null
 	var/obj/item/item_to_destroy = src.loc //If so, let's destroy the item they just TF'd out of.
 	//If tf_mob_holder is not located in src, then it's a Mind Binder OOC Escape
 	var/mob/living/ourmob = tf_mob_holder
@@ -778,24 +784,24 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 // Eating procs depending on who clicked what
 //
 
-/mob/living/proc/feedable_bellies()
-	var/list/bellies = list()
+/mob/living/proc/feedable_bellies() as /list /*returns: list(/obj/belly)*/
+	var/list/bellies /*: list(/obj/belly) */ = list()
 	for(var/obj/belly/Y in src.vore_organs)
 		if(Y.is_feedable)
 			bellies += Y
 	return bellies
 
-/mob/living/proc/feed_grabbed_to_self(mob/living/user, mob/living/prey)
+/mob/living/proc/feed_grabbed_to_self(mob/living/user, mob/living/prey) as num
 	var/belly = vore_selected_of(user)
 	return perform_the_nom(user, prey, user, belly)
 
 // Feeding into someone else's belly asks which one; the pick does the nom (a re-run of the same
 // proc with the answer), and the attack that asked counts as handled.
 
-/mob/living/proc/eat_held_mob(mob/living/user, mob/living/prey, mob/living/pred)
+/mob/living/proc/eat_held_mob(mob/living/user, mob/living/prey, mob/living/pred) as num
 	return vore_held_feed_stage(user, prey, pred)
 
-/mob/living/proc/vore_held_feed_stage(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/selected_belly, prompted = FALSE)
+/mob/living/proc/vore_held_feed_stage(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/selected_belly, prompted = FALSE as num) as num
 	var/belly
 	if(user != pred)
 		if(!prompted)
@@ -808,10 +814,10 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		belly = vore_selected_of(pred)
 	return perform_the_nom(user, prey, pred, belly)
 
-/mob/living/proc/feed_self_to_grabbed(mob/living/user, mob/living/pred)
+/mob/living/proc/feed_self_to_grabbed(mob/living/user, mob/living/pred) as num
 	return vore_self_feed_stage(user, pred)
 
-/mob/living/proc/vore_self_feed_stage(mob/living/user, mob/living/pred, obj/belly/selected_belly, prompted = FALSE)
+/mob/living/proc/vore_self_feed_stage(mob/living/user, mob/living/pred, obj/belly/selected_belly, prompted = FALSE as num) as num
 	if(!prompted)
 		open_request(src, /datum/prompt/choice/vore_feed_review, PROC_REF(vore_self_feed_answered), answerer = user, feed_operator = user, feed_predator = pred, question = "Choose Belly", title = "Belly Choice", choices = pred.feedable_bellies())
 		return TRUE
@@ -820,10 +826,10 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		return TRUE
 	return perform_the_nom(user, user, pred, belly)
 
-/mob/living/proc/feed_grabbed_to_other(mob/living/user, mob/living/prey, mob/living/pred)
+/mob/living/proc/feed_grabbed_to_other(mob/living/user, mob/living/prey, mob/living/pred) as num
 	return vore_other_feed_stage(user, prey, pred)
 
-/mob/living/proc/vore_other_feed_stage(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/selected_belly, prompted = FALSE)
+/mob/living/proc/vore_other_feed_stage(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/selected_belly, prompted = FALSE as num) as num
 	if(!prompted)
 		open_request(src, /datum/prompt/choice/vore_feed_review, PROC_REF(vore_other_feed_answered), answerer = user, feed_operator = user, feed_predator = pred, feed_prey = prey, question = "Choose Belly", title = "Belly Choice", choices = pred.feedable_bellies())
 		return TRUE
@@ -856,15 +862,16 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 /obj/belly/breath_quality_for(mob/living/L)
 	if(digest_mode != DM_DIGEST || digest_oxy <= 0 || !istype(L))
 		return 1
-	var/mob/living/carbon/C = L
-	if(istype(C) && C.internal)
-		return 1
+	if(istype(L, /mob/living/carbon))
+		var/mob/living/carbon/C = L
+		if(C.internal)
+			return 1
 	var/datum/digest_mode/mode = GLOB.digest_modes[digest_mode]
 	if(mode?.consent_refusal(src, L))
 		return 1
 	return clamp(1 - digest_oxy / BELLY_AIR_STALE_AT, 0, 1)
 
-/mob/living/proc/get_perfect_belly_air_type()
+/mob/living/proc/get_perfect_belly_air_type() /*returns: path*/
 	return /datum/gas_mixture/belly_air
 
 /mob/living/carbon/human/get_perfect_belly_air_type()
@@ -924,13 +931,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	heat_set(src, T20C)
 	adjust_gas(GAS_CH4, 100)
 
-/mob/living/proc/feed_grabbed_to_self_falling_nom(mob/living/user, mob/living/prey)
+/mob/living/proc/feed_grabbed_to_self_falling_nom(mob/living/user, mob/living/prey) as num
 	if(user.is_incorporeal())
 		return FALSE
 	var/belly = vore_selected_of(user)
 	return begin_instant_nom(user, prey, user, belly)
 
-/mob/living/proc/get_current_spont_belly(atom/movable/preything)
+/mob/living/proc/get_current_spont_belly(atom/movable/preything) as /obj/belly
 	var/direction_diff = angle2dir_cardinal(dir2angle(get_dir(src, preything)) - dir2angle(dir))
 	var/spont_belly_name
 	switch(direction_diff)
@@ -947,7 +954,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			return lookup_belly
 	return vore_selected_of(src)
 
-/mob/living/proc/glow_toggle()
+/mob/living/proc/glow_toggle() as null
 	set name = "Glow (Toggle)"
 	set desc = "Toggle your glowing on/off!"
 
@@ -961,7 +968,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	to_chat(src,span_notice("You " + span_bold("[glow_toggle ? "en" : "dis"]") + "able your body's glow."))
 
-/mob/living/proc/glow_color()
+/mob/living/proc/glow_color() as null
 	set name = "Glow (Set Color)"
 	set desc = "Pick a color for your body's glow."
 
@@ -969,20 +976,20 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	//Even if they open the box 900 times, who cares, they get the wrong color and do it again.
 	open_request(src, /datum/prompt/color, PROC_REF(glow_color_picked), answerer = src, title = "Body Glow", question = "Select a new color", default = glow_color, timeout = 0)
 
-/mob/living/proc/glow_color_picked(datum/act/request/A)
+/mob/living/proc/glow_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
-		set_glow_color(A.answer.value)
+		set_glow_color(text_or_null(A.answer.value))
 
-/mob/living/proc/get_digestion_nutrition_modifier()
+/mob/living/proc/get_digestion_nutrition_modifier() as num
 	return 1
 
-/mob/living/proc/get_digestion_efficiency_modifier()
+/mob/living/proc/get_digestion_efficiency_modifier() as num
 	return 1
 
 /// Swallows the held item I into the selected belly.
-/mob/living/proc/swallow_trash(obj/item/I)
+/mob/living/proc/swallow_trash(obj/item/I) as null
 	if(get_active_hand() != I || !vore_selected_of(src))
 		return
 	drop_item()
@@ -992,7 +999,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	I.after_trash_eaten(src)
 	visible_message(span_vwarning(vore_selected_of(src).belly_format_string(vore_selected_of(src).trash_eater_in, I, item=I)))
 
-/mob/living/proc/eat_trash()
+/mob/living/proc/eat_trash() as null
 	set name = "Eat Trash"
 	set desc = "Consume held garbage."
 
@@ -1017,27 +1024,27 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	to_chat(src, span_notice("This snack is too powerful to go down that easily."))
 	return
 
-/mob/living/proc/toggle_trash_catching() //Ported from chompstation
+/mob/living/proc/toggle_trash_catching() as null //Ported from chompstation
 	set name = "Toggle Trash Catching"
 	set desc = "Toggle Trash Eater throw vore abilities."
 	STATE_SET(src, living_misc, trash_catching, !STATE_GET(src, living_misc, trash_catching))
 	to_chat(src, span_vwarning("Trash catching [STATE_GET(src, living_misc, trash_catching) ? "enabled" : "disabled"]."))
 
-/mob/living/proc/eat_minerals() //Actual eating abstracted so the user isn't given a prompt due to an argument in this verb.
+/mob/living/proc/eat_minerals() as null //Actual eating abstracted so the user isn't given a prompt due to an argument in this verb.
 	set name = "Eat Minerals"
 	set desc = "Consume held raw ore, gems and refined minerals. Snack time!"
 
 	handle_eat_minerals()
 
-/mob/living/proc/eat_minerals_interrupted(datum/act/op/A)
+/mob/living/proc/eat_minerals_interrupted(datum/act/op/A) as null
 	var/obj/item/I = A.arg("snack")
 	to_chat(src, span_notice("You were interrupted while gnawing on [I]!"))
 
 /// How long the crunching takes: the material's hardness, worked out by the one who picked what to eat.
-/mob/living/proc/eat_minerals_time(datum/act/op/A)
+/mob/living/proc/eat_minerals_time(datum/act/op/A) as num
 	return A.arg("time")
 
-/mob/living/proc/eat_minerals_done(datum/act/op/A)
+/mob/living/proc/eat_minerals_done(datum/act/op/A) as null
 	var/mob/living/feeder = A.actor
 	var/obj/item/I = A.arg("snack")
 	var/list/nom = A.arg("nom")
@@ -1066,7 +1073,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		H.status_adjust(STAT_DIZZY, nom["WTF"])
 		H.status_at_least(STAT_DRUGGED, nom["WTF"])
 
-/mob/living/proc/handle_eat_minerals(obj/item/snack, mob/living/user)
+/mob/living/proc/handle_eat_minerals(obj/item/snack, mob/living/user) as num
 	var/mob/living/feeder = user ? user : src //Whoever's doing the feeding - us or someone else.
 	var/mob/living/carbon/human/H = src
 	if(!(STATE_GET(src, living_misc, adminbus_eat_minerals) || (istype(H) && H.species.eat_minerals))) //Am I awesome enough to eat a shiny rock?
@@ -1085,13 +1092,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		to_chat(src, span_notice("You pause for a moment to examine [I] and realize it's not even worth the energy to chew."))
 		return
 
-	var/list/nom = null
+	var/list/nom /*: list(text = num|text) */ = null
 	var/datum/material/M = null
 	if(istype(I, /obj/item/ore)) //Raw unrefined ore. Some things are just better untempered!
 		var/obj/item/ore/O = I
 		//List in list, define by material property of ore in code/mining/modules/ore.dm.
 		//50 nutrition = 5 ore to get 250 nutrition. 250 is the beginning of the 'well fed' range.
-		var/list/rock_munch = list(
+		var/list/rock_munch /*: list(text = list(text = num|text)) */ = list(
 			ORE_URANIUM		= list("nutrition" = 30, "remark" = "Crunching [O] in your jaws almost makes you wince, a horribly tangy and sour flavour radiating through your mouth. It goes down all the same.", "WTF" = FALSE),
 			ORE_HEMATITE	= list("nutrition" = 15, "remark" = "The familiar texture and taste of [O] does the job but leaves little to the imagination and hardly sates your appetite.", "WTF" = FALSE),
 			ORE_CARBON		= list("nutrition" = 15, "remark" = "Utterly bitter, crunching down on [O] only makes you long for better things. But a snack's a snack...", "WTF" = FALSE),
@@ -1117,7 +1124,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	else if(istype(I, /obj/item/stack/material)) //The equivalent of a cooked meal I guess. Stuff that is compressed during refinement has had nutrition bumped up by 5.
 		var/obj/item/stack/material/O = I
-		var/list/refined_taste = list(
+		var/list/refined_taste /*: list(text = list(text = num|text)) */ = list(
 			MAT_URANIUM						= list("nutrition" = 30,  "remark" = "Crunching [O] in your jaws almost makes you wince, a horribly tangy and sour flavour radiating through your mouth. It goes down all the same.", "WTF" = FALSE),
 			MAT_DIAMOND						= list("nutrition" = 55,  "remark" = "After significant effort to crumble the gem, you unlock heavenly flavour that almost brings a tear to your eye. Its glimmering gloriousness is even better on the tongue than you imagined, so you savour it fondly.", "WTF" = FALSE),
 			MAT_GOLD						= list("nutrition" = 40,  "remark" = "You taste supreme richness that exceeds expectations and satisfies your hunger.", "WTF" = FALSE),
@@ -1165,14 +1172,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	else //Not the droids we're looking for.
 		to_chat(src, span_notice("You pause for a moment to examine [I] and realize it's not even worth the energy to chew.")) //If it ain't ore or the type of sheets we can eat, bugger off!
 
-/mob/living/proc/toggle_stuffing_mode()
+/mob/living/proc/toggle_stuffing_mode() as null
 	set name = "Toggle feeding mode"
 	set desc = "Switch whether you will try to feed other people food whole or normally, bite by bite."
 
 	STATE_SET(src, vore_fx, stuffing_feeder, !STATE_GET(src, vore_fx, stuffing_feeder))
 	to_chat(src, span_notice("You will [STATE_GET(src, vore_fx, stuffing_feeder) ? "now" : "no longer"] try to feed food whole."))
 
-/mob/living/examine(mob/user, infix, suffix)
+/mob/living/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(STATE_GET(src, living_misc, custom_link))
 		. += "Custom link: " + span_linkify("[STATE_GET(src, living_misc, custom_link)]")
@@ -1182,22 +1189,22 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 
 
-/mob/living/proc/topic_vore_prefs(datum/act/op/A)
+/mob/living/proc/topic_vore_prefs(datum/act/op/A) as num
 	var/mob/user = A.actor
 	display_voreprefs(user)
 	return TRUE
 
-/mob/living/proc/topic_ooc_notes(datum/act/op/A)
+/mob/living/proc/topic_ooc_notes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	do_examine_ooc(user)
 	return TRUE
 
-/mob/living/proc/topic_print_ooc_notes_chat(datum/act/op/A)
+/mob/living/proc/topic_print_ooc_notes_chat(datum/act/op/A) as num
 	var/mob/user = A.actor
 	print_ooc_notes_chat(user)
 	return TRUE
 
-/mob/living/proc/display_voreprefs(mob/user)	//Called by Topic() calls on instances of /mob/living (and subtypes) containing vore_prefs as an argument
+/mob/living/proc/display_voreprefs(mob/user) as null	//Called by Topic() calls on instances of /mob/living (and subtypes) containing vore_prefs as an argument
 	if(!user)
 		CRASH("display_voreprefs() was called without an associated user.")
 	var/dat = "<br>" + span_bold("[src]'s vore preferences") + "<br><br>"
@@ -1253,14 +1260,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /atom/movable/screen/fullscreen/belly/fixed
 
-/mob/living/proc/vorebelly_printout() //Spew the vorepanel belly messages into chat window for copypasting.
+/mob/living/proc/vorebelly_printout() as num //Spew the vorepanel belly messages into chat window for copypasting.
 	set name = "X-Print Vorebelly Settings"
 	set hidden = TRUE
 	set desc = "Print out your vorebelly messages into chat for copypasting."
 
 	return vore_export_stage()
 
-/mob/living/proc/vore_export_stage(result, mob/living/answerer, prompted = FALSE)
+/mob/living/proc/vore_export_stage(result, mob/living/answerer, prompted = FALSE as num) as num
 	if(!prompted)
 		open_request(src, /datum/prompt/choice/vore_utility_review, PROC_REF(vore_export_answered), answerer = src, question = "Would you rather open the export panel?", title = "Selected Belly Export", choices = list("Open Panel", "Print to Chat"), buttons = TRUE)
 		return
@@ -1289,7 +1296,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 				vore_print_belly(belly)
 
 /// One belly's settings spewed into the chat window: its name, descriptions and verb, then each titled message list, then its emote lists.
-/mob/living/proc/vore_print_belly(obj/belly/B)
+/mob/living/proc/vore_print_belly(obj/belly/B) as null
 	to_chat(src, span_chatexport(span_bold("Belly name:") + " [B.name]"))
 	to_chat(src, span_chatexport(span_bold("Belly desc:") + " [B.desc]"))
 	to_chat(src, span_chatexport(span_bold("Belly absorbed desc:") + " [B.absorbed_desc]"))
@@ -1305,7 +1312,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			to_chat(src, span_chatexport("[msg]"))
 
 /// The titled message lists of a belly's chat export, in export order: list(title, messages).
-/mob/living/proc/vore_export_sections(obj/belly/B)
+/mob/living/proc/vore_export_sections(obj/belly/B) as /list /*returns: list(list(list(text)|text))*/
 	return list(
 		list("Struggle messages (outside):", B.struggle_messages_outside),
 		list("Struggle messages (inside):", B.struggle_messages_inside),
@@ -1372,7 +1379,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 // source, so its deletion revokes it). Hooks, the screen icon
 // (owned by the HUD; it leaves client screens in its own teardown) and the owner <->
 // vore_panel_button pair are core work.
-/datum/vore_panel_button/on_destroy(force)
+/datum/vore_panel_button/on_destroy(force as num)
 	var/mob/living/M = owner
 	if(screen_icon)
 		// The HUD owns the icon (other_important); take it off and dispose of it.
@@ -1384,19 +1391,19 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	..()
 
 /// Gives the mob its vore panel HUD button if it has none.
-/mob/living/proc/add_vore_panel_button()
+/mob/living/proc/add_vore_panel_button() as /datum/vore_panel_button
 	var/datum/vore_panel_button/button = vore_panel_button()
 	if(!button)
 		button = new /datum/vore_panel_button(src)
 		link_make(src, LK_VORE_BUTTON, button)
 	return button
 
-/datum/vore_panel_button/proc/on_client_login(datum/act/notice/A)
+/datum/vore_panel_button/proc/on_client_login(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	create_mob_button(source)
 
-/datum/vore_panel_button/proc/create_mob_button(mob/user)
+/datum/vore_panel_button/proc/create_mob_button(mob/user) as null
 	var/datum/hud/HUD = user.hud_used
 	if(!screen_icon)
 		// The HUD owns the icon (other_important, below); the button keeps a relation to it.
@@ -1415,10 +1422,9 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		own_move(screen_icon, HUD, nameof(HUD.other_important))
 	client_screen_add(user.client, screen_icon)
 
-/datum/vore_panel_button/proc/vore_panel_click(datum/act/notice/A)
+/datum/vore_panel_button/proc/vore_panel_click(datum/notice/click/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/click/event = A
-	var/mob/living/clicker = event.user
+	var/mob/living/clicker = A.user
 	if(istype(clicker) && clicker.vore_panel())
 		clicker.insidePanel()
 /**
@@ -1434,7 +1440,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 //
 // Returns examine messages for how much reagents are in bellies
 //
-/mob/living/proc/examine_reagent_bellies()
+/mob/living/proc/examine_reagent_bellies() as text
 	if(!show_pudge()) //Some clothing or equipment can hide this. Reagent inflation is not very different in this aspect.
 		return ""
 
@@ -1464,14 +1470,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return message
 
-/mob/living/proc/vore_check_reagents()
+/mob/living/proc/vore_check_reagents() as num
 	set name = "Check Belly Liquid (Vore)"
 	set hidden = TRUE
 	set desc = "Check the amount of liquid in your belly."
 
 	return vore_liquid_report_stage()
 
-/mob/living/proc/vore_liquid_report_stage(obj/belly/RTB, prompted = FALSE)
+/mob/living/proc/vore_liquid_report_stage(obj/belly/RTB, prompted = FALSE as num) as num
 	if(!prompted)
 		open_request(src, /datum/prompt/choice/vore_utility_review, PROC_REF(vore_liquid_report_answered), answerer = src, question = "Choose which vore belly to check", title = "Select Belly", choices = vore_organs)
 		return
@@ -1487,7 +1493,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			total_report += span_info("  -[R.name]: [R.volume]u")
 	to_chat(src, total_report)
 
-/mob/living/proc/vore_transfer_reagents()
+/mob/living/proc/vore_transfer_reagents() as num
 	set name = "Transfer Liquid (Vore)"
 	set hidden = TRUE
 	set desc = "Transfer liquid from an organ to another or stomach, or into another person or container."
@@ -1495,13 +1501,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 	return vore_liquid_stage(list())
 
-/mob/living/proc/vore_liquid_stage(list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures)
+/mob/living/proc/vore_liquid_stage(list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures) as num
 	if(!checkClickCooldown() || incapacitated(INCAPACITATION_KNOCKOUT) || is_paralyzed())
 		return FALSE
 
 	var/mob/living/user = src
 
-	var/list/transfer_from = vore_transfer_candidates()
+	var/list/transfer_from /*: list(/mob) */ = vore_transfer_candidates()
 	if(!("a1" in liquid_answers))
 		open_request(src, /datum/prompt/choice/vore_liquid_transfer, PROC_REF(vore_liquid_answered), answerer = user, liquid_answers = liquid_answers, liquid_key = "a1", liquid_source_mob = captures?.liquid_source_mob, liquid_source_belly = captures?.liquid_source_belly, liquid_target_mob = captures?.liquid_target_mob, liquid_own_belly = captures?.liquid_own_belly, liquid_other_belly = captures?.liquid_other_belly, liquid_stomach_mob = captures?.liquid_stomach_mob, liquid_container = captures?.liquid_container, question = "Choose who to transfer from", title = "Transfer From", choices = transfer_from)
 		return
@@ -1554,16 +1560,16 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			return vore_transfer_to_floor(TG, RTB, transfer_amount)
 
 /// Mobs a liquid transfer can reach: adjacent mobs and our own prey.
-/mob/living/proc/vore_transfer_candidates()
+/mob/living/proc/vore_transfer_candidates() /*returns: list(/mob)*/
 	. = mobs_in_view(1, src)
 	for(var/obj/belly/B in vore_organs)
 		for(var/mob/living/L in contents_of(B))
 			. |= L
 
 /// Transfer into a vore belly of the user or an adjacent mob. Its prompts belong to the vore_transfer_reagents verb re-run.
-/mob/living/proc/vore_transfer_to_belly(mob/living/TG, obj/belly/RTB, transfer_amount, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures)
+/mob/living/proc/vore_transfer_to_belly(mob/living/TG, obj/belly/RTB, transfer_amount as num, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures) as num
 	var/mob/living/user = src
-	var/list/transfer_to = vore_transfer_candidates()
+	var/list/transfer_to /*: list(/mob) */ = vore_transfer_candidates()
 	if(!("a5" in liquid_answers))
 		open_request(src, /datum/prompt/choice/vore_liquid_transfer, PROC_REF(vore_liquid_answered), answerer = user, liquid_answers = liquid_answers, liquid_key = "a5", liquid_source_mob = captures?.liquid_source_mob, liquid_source_belly = captures?.liquid_source_belly, liquid_target_mob = captures?.liquid_target_mob, liquid_own_belly = captures?.liquid_own_belly, liquid_other_belly = captures?.liquid_other_belly, liquid_stomach_mob = captures?.liquid_stomach_mob, liquid_container = captures?.liquid_container, question = "Choose who to transfer to", title = "Select Target", choices = transfer_to)
 		return
@@ -1628,9 +1634,9 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			PUBLISH(TR, belly_change)
 
 /// Transfer into the stomach (ingested) of the user or an adjacent mob. Its prompts belong to the vore_transfer_reagents verb re-run.
-/mob/living/proc/vore_transfer_to_stomach(mob/living/TG, obj/belly/RTB, transfer_amount, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures)
+/mob/living/proc/vore_transfer_to_stomach(mob/living/TG, obj/belly/RTB, transfer_amount as num, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures) as num
 	var/mob/living/user = src
-	var/list/transfer_to = vore_transfer_candidates()
+	var/list/transfer_to /*: list(/mob) */ = vore_transfer_candidates()
 	if(!("a8" in liquid_answers))
 		open_request(src, /datum/prompt/choice/vore_liquid_transfer, PROC_REF(vore_liquid_answered), answerer = user, liquid_answers = liquid_answers, liquid_key = "a8", liquid_source_mob = captures?.liquid_source_mob, liquid_source_belly = captures?.liquid_source_belly, liquid_target_mob = captures?.liquid_target_mob, liquid_own_belly = captures?.liquid_own_belly, liquid_other_belly = captures?.liquid_other_belly, liquid_stomach_mob = captures?.liquid_stomach_mob, liquid_container = captures?.liquid_container, question = "Choose who to transfer to", title = "Select Target", choices = transfer_to)
 		return
@@ -1667,12 +1673,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 			PUBLISH(src, belly_change)
 
 /// Transfer into an adjacent or held reagent container. Its prompts belong to the vore_transfer_reagents verb re-run.
-/mob/living/proc/vore_transfer_to_container(mob/living/TG, obj/belly/RTB, transfer_amount, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures)
+/mob/living/proc/vore_transfer_to_container(mob/living/TG, obj/belly/RTB, transfer_amount as num, list/liquid_answers, datum/prompt/choice/vore_liquid_transfer/captures) as num
 	var/mob/living/user = src
 	if(RTB.reagentid == REAGENT_ID_STOMACID)
 		return
-	var/list/choices = list()
-	for(var/obj/item/reagent_containers/rc in view(1,user.loc))
+	var/list/choices /*: list(/obj/item/reagent_containers) */ = list()
+	for(var/obj/item/reagent_containers/rc in exterior_seen(1,user.loc))
 		choices += rc
 	var/obj/item/reagent_containers/arc = user.get_active_hand()
 	if(istype(arc,/obj/item/reagent_containers))
@@ -1703,7 +1709,7 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		PUBLISH(src, belly_change)
 
 /// Spill onto the floor as a puddle. Its prompts belong to the vore_transfer_reagents verb re-run.
-/mob/living/proc/vore_transfer_to_floor(mob/living/TG, obj/belly/RTB, transfer_amount)
+/mob/living/proc/vore_transfer_to_floor(mob/living/TG, obj/belly/RTB, transfer_amount as num) as null
 	var/mob/living/user = src
 	if(RTB.reagentid == REAGENT_ID_WATER)
 		return
@@ -1734,12 +1740,12 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	if(soundfile)
 		playsound(src, soundfile, vol = 100, vary = 1, falloff = VORE_SOUND_FALLOFF, volume_channel = VOLUME_CHANNEL_VORE)
 
-/mob/living/proc/vore_bellyrub(mob/living/T in view(1,src))
+/mob/living/proc/vore_bellyrub(mob/living/T in view(1,src)) as num
 
 	if(!T)
 		return FALSE
 
-	if(!(T in view(1,src)))
+	if(!(T in exterior_seen(1,src)))
 		return FALSE
 	if(vore_selected_of(T))
 		var/obj/belly/B = vore_selected_of(T)
@@ -1753,20 +1759,20 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 	to_chat(src, span_vwarning("There is no suitable belly for rubs."))
 	return FALSE
 
-/mob/living/proc/restrict_trasheater()
+/mob/living/proc/restrict_trasheater() as null
 	set name = "Restrict Trash Eater"
 	set desc = "Toggle Trash Eater restriction level."
 	set_adminbus_trash(!living_rules_of(src).adminbus_trash)
 	to_chat(src, span_vwarning("Trash Eater restriction level set to [living_rules_of(src).adminbus_trash ? "everything not blacklisted" : "only whitelisted items"]."))
 
-/mob/living/proc/fix_vore_effects()
+/mob/living/proc/fix_vore_effects() as null
 	set name = "Fix Vore Effects"
 	set hidden = TRUE
 	set desc = "Fix certain vore effects lingering after you've exited a belly."
 
 	return vore_effect_cleanup_stage()
 
-/mob/living/proc/vore_effect_cleanup_stage(sure, prompted = FALSE)
+/mob/living/proc/vore_effect_cleanup_stage(sure, prompted = FALSE as num) as null
 	if(!isbelly(src.loc))
 		if(!prompted)
 			open_request(src, /datum/prompt/choice/vore_utility_review, PROC_REF(vore_effect_cleanup_answered), answerer = src, question = "Only use this verb if you are affected by certain vore effects outside of a belly, such as muffling or a stuck belly fullscreen.", title = "Clear Vore Effects", choices = list("Continue", "Nevermind"), buttons = TRUE)
@@ -1781,14 +1787,14 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		clear_fullscreen(ATOM_BELLY_FULLSCREEN)
 		stop_sound_channel(CHANNEL_PREYLOOP)
 
-/mob/living/proc/vore_check_nutrition()
+/mob/living/proc/vore_check_nutrition() as null
 	to_chat(src, span_vnotice("Current nutrition level: [nutrition_of(src)]."))
 
-/mob/living/proc/vore_check_nutrition_op(datum/act/op/A)
+/mob/living/proc/vore_check_nutrition_op(datum/act/op/A) as null
 	vore_check_nutrition()
 
 // This proc will either return the first belly the mob is in or return null if they're not in one
-/mob/living/proc/surrounding_belly()
+/mob/living/proc/surrounding_belly() as /obj/belly
 	var/atom/curloc = src.loc
 	while(curloc && !isbelly(curloc))
 		if(istype(curloc, /turf)) break
@@ -1799,55 +1805,55 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 /// Total injury load across every harm category except pain. Used by gradual
 /// corpse digestion to measure how far a dead body has been churned down, where
 /// vitality() (clamped at 0) can no longer tell the difference.
-/mob/living/proc/vore_digestion_load()
+/mob/living/proc/vore_digestion_load() as num
 	. = 0
 	for(var/category in INJURY_CATEGORY_PHYSICAL to INJURY_CATEGORY_NEURAL)
 		. += injury_load(category)
 
-/mob/living/proc/vore_escape_answered(datum/act/request/A)
+/mob/living/proc/vore_escape_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = vore_escape_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_escape_apply(datum/act/request/A)
+/mob/living/proc/vore_escape_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/vore_escape_review/ask = A.answer
 	ask.escape_answers[ask.escape_key] = ask.value
 	return vore_escape_stage(ask.escape_answers)
 
 /datum/prompt/choice/vore_escape_review
 	timeout = 0
-	var/list/escape_answers
-	var/escape_key
+	var/list/escape_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/escape_key //: text|null
 
-/mob/living/proc/vore_liquid_report_answered(datum/act/request/A)
+/mob/living/proc/vore_liquid_report_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_liquid_report_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_liquid_report_apply(datum/act/request/A)
-	var/datum/prompt/choice/vore_utility_review/ask = A.answer
+/mob/living/proc/vore_liquid_report_apply(datum/act/request/A) as num
+	var/datum/request/ask = A.answer
 	return vore_liquid_report_stage(ask.value, TRUE)
 
-/mob/living/proc/vore_export_answered(datum/act/request/A)
+/mob/living/proc/vore_export_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_export_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_export_apply(datum/act/request/A)
-	var/datum/prompt/choice/vore_utility_review/ask = A.answer
+/mob/living/proc/vore_export_apply(datum/act/request/A) as num
+	var/datum/request/ask = A.answer
 	return vore_export_stage(ask.value, A.request.answerer, TRUE)
 
-/mob/living/proc/vore_effect_cleanup_answered(datum/act/request/A)
+/mob/living/proc/vore_effect_cleanup_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = vore_effect_cleanup_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_effect_cleanup_apply(datum/act/request/A)
-	var/datum/prompt/choice/vore_utility_review/ask = A.answer
+/mob/living/proc/vore_effect_cleanup_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return vore_effect_cleanup_stage(ask.value, TRUE)
 
 /datum/prompt/choice/vore_utility_review
@@ -1859,13 +1865,13 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 		if(QDELETED(selected))
 			return "gone"
 
-/mob/living/proc/vore_liquid_answered(datum/act/request/A)
+/mob/living/proc/vore_liquid_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_liquid_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_liquid_apply(datum/act/request/A)
+/mob/living/proc/vore_liquid_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/vore_liquid_transfer/ask = A.answer
 	switch(ask.liquid_key)
 		if("a1")
@@ -1902,8 +1908,8 @@ TYPE_TABLE_DECLARE(/mob/living, injection_reagent_table, null)
 
 /datum/prompt/choice/vore_liquid_transfer
 	timeout = 0
-	var/list/liquid_answers
-	var/liquid_key
+	var/list/liquid_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|num|path)
+	var/liquid_key //: text|null
 	var/mob/liquid_source_mob
 	var/obj/belly/liquid_source_belly
 	var/mob/liquid_target_mob
@@ -1958,33 +1964,33 @@ CAPABILITIES(/datum/prompt/choice/vore_liquid_transfer)
 		if(QDELETED(selected))
 			return "gone"
 
-/mob/living/proc/vore_held_feed_answered(datum/act/request/A)
+/mob/living/proc/vore_held_feed_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_held_feed_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_held_feed_apply(datum/act/request/A)
+/mob/living/proc/vore_held_feed_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/vore_feed_review/ask = A.answer
 	return vore_held_feed_stage(ask.feed_operator, ask.feed_prey, ask.feed_predator, ask.value, TRUE)
 
-/mob/living/proc/vore_self_feed_answered(datum/act/request/A)
+/mob/living/proc/vore_self_feed_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_self_feed_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_self_feed_apply(datum/act/request/A)
+/mob/living/proc/vore_self_feed_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/vore_feed_review/ask = A.answer
 	return vore_self_feed_stage(ask.feed_operator, ask.feed_predator, ask.value, TRUE)
 
-/mob/living/proc/vore_other_feed_answered(datum/act/request/A)
+/mob/living/proc/vore_other_feed_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = vore_other_feed_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/proc/vore_other_feed_apply(datum/act/request/A)
+/mob/living/proc/vore_other_feed_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/vore_feed_review/ask = A.answer
 	return vore_other_feed_stage(ask.feed_operator, ask.feed_prey, ask.feed_predator, ask.value, TRUE)
 
@@ -2036,6 +2042,6 @@ CAPABILITIES_PART(/mob/living, vore)
 	op("vore_check_nutrition", menu(button = "Check Nutrition", desc = "Check your current nutrition level.", category = ABILITY_CATEGORY_GENERAL), label("Check Nutrition"), needs(req_self()), then(PROC_REF(vore_check_nutrition_op)))
 	op("print_healthbars", menu(button = "Print Prey Healthbars", desc = "Print the health of everyone inside you.", category = ABILITY_CATEGORY_GENERAL), label("Print Prey Healthbars"), needs(req_self()), then(PROC_REF(print_healthbars_op)))
 	// A pred (or whoever feeds the prey to it) waits out the swallow time; the prey moving or the actor leaving ends it (vore_procs.dm). The wait is silent: a devour is not announced by a cog.
-	op("devour", ai(), takes("pred", "belly", "duration", "message_range"), silent_wait(), wait(PROC_REF(devour_duration)), then(PROC_REF(devour_done)))
+	op("devour", ai(), takes("pred", "belly", "duration", "message_range"), wait(PROC_REF(devour_duration)), then(PROC_REF(devour_done)))
 	spontaneous_vore()
 	links(LINK_END(/mob/living, LK_VORE_BUTTON), LINK_END(/datum/vore_panel_button, LK_VORE_BUTTON_OF), sparse = TRUE, b_on_other_deleted = OTHER_DELETE_ME) // the vore panel HUD button, gone with the mob (vore_panel_button())

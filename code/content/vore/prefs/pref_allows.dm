@@ -10,7 +10,7 @@
 /// Null when `owner`'s preferences allow `actor` the mechanic, else PREF_REFUSAL. `role` is the owner's role in the act when the
 /// mechanic is two-way and the role matters to a rule (PREF_ROLE_PREY / PREF_ROLE_PRED). `explain`, when a list is given, gets a line
 /// per side saying what decided it (the settings panel's tester reads it; the actor is never shown it).
-/proc/pref_allows(mob/owner, atom/actor, mechanic, role = PREF_ROLE_NONE, list/explain = null)
+/proc/pref_allows(mob/owner, atom/actor, mechanic as text, role = PREF_ROLE_NONE as num, list/explain = null) as text
 	var/datum/pref_mechanic/M = pref_mechanic_of(mechanic)
 	if(pref_side_verdict(owner, actor, M, role, explain, "Your side: ") != PREF_YES)
 		return PREF_REFUSAL
@@ -20,11 +20,11 @@
 	return null
 
 /// pref_allows() as a yes/no.
-/proc/pref_allowed(mob/owner, atom/actor, mechanic, role = PREF_ROLE_NONE)
+/proc/pref_allowed(mob/owner, atom/actor, mechanic as text, role = PREF_ROLE_NONE as num) as num
 	return isnull(pref_allows(owner, actor, mechanic, role))
 
 /// The other role of a two-party act.
-/proc/pref_role_swapped(role)
+/proc/pref_role_swapped(role as num) as num
 	switch(role)
 		if(PREF_ROLE_PREY)
 			return PREF_ROLE_PRED
@@ -33,7 +33,7 @@
 	return PREF_ROLE_NONE
 
 /// One character's verdict (PREF_YES / PREF_NO / PREF_ASK) on one mechanic for one actor: the mechanic's own scope first, then the setting.
-/proc/pref_side_verdict(mob/owner, atom/actor, datum/pref_mechanic/M, role, list/explain = null, prefix = "")
+/proc/pref_side_verdict(mob/owner, atom/actor, datum/pref_mechanic/M, role as num, list/explain = null, prefix = "" as text) as num
 	var/datum/record/vore_prefs/R = istype(owner) ? pref_record_of(owner) : null
 	if(!R)
 		explain?.Add("[prefix]none are stored: refused.")
@@ -53,7 +53,7 @@
 	return verdict
 
 /// A non-player animal acting: what the "mobs may hunt me" setting is about.
-/proc/pref_actor_is_ai_animal(atom/actor)
+/proc/pref_actor_is_ai_animal(atom/actor) as num
 	if(!isanimal(actor))
 		return FALSE
 	var/mob/living/simple_mob/A = actor
@@ -61,7 +61,7 @@
 
 /// A player's character that is not at the keyboard (disconnected or AFK) and alive: the AFK settings apply to it. A body no player
 /// ever had is not away.
-/proc/pref_owner_is_away(mob/M)
+/proc/pref_owner_is_away(mob/M) as num
 	if(!M.ckey || M.is_dead())
 		return FALSE
 	return !M.client || STATE_GET(M, connection, away_from_keyboard)

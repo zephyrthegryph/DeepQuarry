@@ -2,7 +2,7 @@
 #define VERTICAL_NOM_BELLY "No selected belly found."
 #define VERTICAL_NOM_TARGETS "No eligible targets found."
 
-/mob/living/proc/vertical_nom()
+/mob/living/proc/vertical_nom() as null
 	set name = "Nom from Above"
 	set desc = "Allows you to eat people who are below your tile or adjacent one. Requires passability."
 
@@ -14,9 +14,9 @@
 		to_chat(src, span_notice("No selected belly found."))
 		return
 
-	var/list/targets = list()
+	var/list/targets /*: list(/mob/living) */ = list()
 
-	for(var/turf/T in range(1, src))
+	for(var/turf/T in exterior_range(1, src))
 		if(isopenspace(T))
 			while(isopenspace(T))
 				T = GetBelow(T)
@@ -31,7 +31,7 @@
 
 	open_request(src, /datum/prompt/choice/vertical_nom_target, PROC_REF(vertical_nom_answered), answerer = src, choices = targets)
 
-/mob/living/proc/vertical_nom_done(datum/act/op/A)
+/mob/living/proc/vertical_nom_done(datum/act/op/A) as null
 	var/mob/living/target = A.arg("prey")
 	if(QDELETED(target))
 		return
@@ -47,7 +47,7 @@
 	to_chat(src, span_vnotice("You successfully snatch \the [target], slipping them into your [vore_selected_of(src).get_belly_name()]."))
 	vore_selected_of(src).nom_atom(target)
 
-/mob/living/proc/vertical_nom_answered(datum/act/request/context)
+/mob/living/proc/vertical_nom_answered(datum/act/request/context) as null
 	if(!context.answer)
 		if(!isnull(context.request.value))
 			switch(context.request.last_error)
@@ -62,6 +62,7 @@
 	SStgui.update_uis(src)
 
 /datum/prompt/choice/vertical_nom_target
+	value = null //: /mob/living|null
 	title = "Victim"
 	question = "Please select a target."
 	timeout = 0
@@ -79,7 +80,7 @@
 		return VERTICAL_NOM_STATE
 	if(!vore_selected_of(user))
 		return VERTICAL_NOM_BELLY
-	for(var/turf/T in range(1, user))
+	for(var/turf/T in exterior_range(1, user))
 		if(isopenspace(T))
 			while(isopenspace(T))
 				T = GetBelow(T)

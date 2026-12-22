@@ -3,7 +3,7 @@
 	exercise_import()
 	test_driver_end()
 
-/datum/unit_test/interim_synth_native_recipe/proc/exercise_import()
+/datum/unit_test/interim_synth_native_recipe/proc/exercise_import() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/chemical_synthesizer/synth = allocate(/obj/machinery/chemical_synthesizer, T)

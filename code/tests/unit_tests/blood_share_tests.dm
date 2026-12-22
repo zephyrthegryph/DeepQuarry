@@ -3,7 +3,7 @@
 // a human at scale 1 (560, unchanged numbers) and a human at scale 2 (1120). A real container (a syringe) still moves true units.
 
 /// The three bodies every blood-share test compares: species, scale, case.
-/datum/unit_test/proc/blood_share_cases()
+/datum/unit_test/proc/blood_share_cases() as /list
 	return list(
 		list(SPECIES_TESHARI, 0.25, "Teshari at 0.25"),
 		list(null, 1, "human at 1"),
@@ -11,11 +11,11 @@
 	)
 
 /// The fraction of its blood capacity a body has now.
-/proc/blood_share_fraction(mob/living/carbon/human/H)
+/proc/blood_share_fraction(mob/living/carbon/human/H) as num
 	return H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.blood_capacity()
 
 /// Clears the blood decals a drip leaves under the test bodies.
-/datum/unit_test/proc/blood_share_clean()
+/datum/unit_test/proc/blood_share_clean() as null
 	for(var/obj/effect/decal/cleanable/B in range(1, run_loc_floor_bottom_left))
 		qdel(B)
 

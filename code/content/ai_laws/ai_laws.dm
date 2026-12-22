@@ -3,11 +3,11 @@
 	var/law = "" as text
 	var/index = 0 as num
 
-/datum/ai_law/New(law, index)
+/datum/ai_law/New(law as text, index as num)
 	src.law = law
 	src.index = index
 
-/datum/ai_law/proc/get_index()
+/datum/ai_law/proc/get_index() as num|text
 	return index
 
 /datum/ai_law/ion/get_index()
@@ -30,9 +30,9 @@
 	var/list/datum/ai_law/sorted_laws
 
 	var/state_zeroth = 0 as num
-	var/list/state_ion = list() // ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon
-	var/list/state_inherent = list() // ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon
-	var/list/state_supplied = list() // ALLOW(instance_list): d: per law set, written through get/set_state_internal(); one per silicon
+	var/list/state_ion = list() /* ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon */ //: list(num)
+	var/list/state_inherent = list() /* ALLOW(instance_list): d: per law set, written through the internal law procs; one per silicon */ //: list(num)
+	var/list/state_supplied = list() /* ALLOW(instance_list): d: per law set, written through get/set_state_internal(); one per silicon */ //: list(num)
 
 CAPABILITIES(/datum/ai_laws)
 	ref_many(nameof(sorted_laws))
@@ -47,13 +47,13 @@ CAPABILITIES(/datum/ai_laws)
 	sort_laws()
 
 /* General ai_law functions */
-/datum/ai_laws/proc/all_laws()
+/datum/ai_laws/proc/all_laws() as /list /*returns: list(/datum/ai_law)*/
 	sort_laws()
 	return sorted_laws || list()
 
-/datum/ai_laws/proc/laws_to_state()
+/datum/ai_laws/proc/laws_to_state() as /list /*returns: list(/datum/ai_law)*/
 	sort_laws()
-	var/list/statements = new()
+	var/list/statements /*: list(/datum/ai_law) */ = new()
 	for(var/datum/ai_law/law in sorted_laws)
 		if(get_state_law(law))
 			statements += law
@@ -62,7 +62,7 @@ CAPABILITIES(/datum/ai_laws)
 
 /// Whether the law is one all_laws() lists, read without building the sorted list: the zeroth, an ion law, a supplied law, or an inherent
 /// law no supplied law at its position replaces.
-/datum/ai_laws/proc/lists_law(datum/ai_law/L)
+/datum/ai_laws/proc/lists_law(datum/ai_law/L) as num
 	if(!istype(L))
 		return FALSE
 	if(L == zeroth_law || (L in ion_laws) || (L in supplied_laws))
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/ai_laws)
 		return FALSE
 	return length(supplied_laws) < position || !istype(supplied_laws[position], /datum/ai_law)
 
-/datum/ai_laws/proc/sort_laws()
+/datum/ai_laws/proc/sort_laws() as null
 	if(length(sorted_laws))
 		return
 
@@ -92,7 +92,7 @@ CAPABILITIES(/datum/ai_laws)
 		if(istype(AL))
 			rel_add(src, nameof(sorted_laws), AL)
 
-/datum/ai_laws/proc/sync(mob/living/silicon/S, full_sync = 1)
+/datum/ai_laws/proc/sync(mob/living/silicon/S, full_sync = 1 as num) as null
 	// Add directly to laws to avoid log-spam
 	S.sync_zeroth(zeroth_law, zeroth_law_borg)
 
@@ -112,7 +112,7 @@ CAPABILITIES(/datum/ai_laws)
 			S.laws.add_supplied_law(law.index, law.law)
 
 
-/mob/living/silicon/proc/sync_zeroth(datum/ai_law/zeroth_law, datum/ai_law/zeroth_law_borg)
+/mob/living/silicon/proc/sync_zeroth(datum/ai_law/zeroth_law, datum/ai_law/zeroth_law_borg) as null
 	if (!is_malf_or_traitor(src))
 		if(zeroth_law_borg)
 			laws.set_zeroth_law(zeroth_law_borg.law)
@@ -126,7 +126,7 @@ CAPABILITIES(/datum/ai_laws)
 /****************
 *	Add Laws	*
 ****************/
-/datum/ai_laws/proc/set_zeroth_law(law, law_borg = null)
+/datum/ai_laws/proc/set_zeroth_law(law as text, law_borg = null as text) as null
 	if(!law)
 		return
 
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/ai_laws)
 		rel_clear(src, nameof(zeroth_law_borg))
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/add_ion_law(law)
+/datum/ai_laws/proc/add_ion_law(law as text) as null
 	if(!law)
 		return
 
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/ai_laws)
 
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/add_inherent_law(law)
+/datum/ai_laws/proc/add_inherent_law(law as text) as null
 	if(!law)
 		return
 
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/ai_laws)
 
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/add_supplied_law(number, law)
+/datum/ai_laws/proc/add_supplied_law(number as num, law as text) as null
 	if(!law)
 		return
 
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/ai_laws)
 	if(!islist(supplied_laws))
 		supplied_laws = list() // ALLOW(ownership): an empty owned list, padded below
 	while (length(src.supplied_laws) < number)
-		supplied_laws += "" // ALLOW(ownership): empty law slots (not entities); rel_add() would dedup them
+		supplied_laws.Add("") // ALLOW(ownership): empty law slots (not entities); rel_add() would dedup them
 		if(state_supplied.len < length(supplied_laws))
 			state_supplied += 1
 
@@ -196,11 +196,11 @@ CAPABILITIES(/datum/ai_laws)
 /****************
 *	Remove Laws	*
 *****************/
-/datum/ai_laws/proc/delete_law(datum/ai_law/law)
+/datum/ai_laws/proc/delete_law(datum/ai_law/law) as null
 	if(istype(law))
 		law.delete_law(src)
 
-/datum/ai_law/proc/delete_law(datum/ai_laws/laws)
+/datum/ai_law/proc/delete_law(datum/ai_laws/laws) as null
 
 /datum/ai_law/zero/delete_law(datum/ai_laws/laws)
 	laws.clear_zeroth_laws()
@@ -218,7 +218,7 @@ CAPABILITIES(/datum/ai_laws)
 		laws.state_supplied[index] = 1
 
 /// Deletes `law` from this set's owned law list `var_name`, shifting its state flags down.
-/datum/ai_laws/proc/internal_delete_law(var_name, list/state, datum/ai_law/law)
+/datum/ai_laws/proc/internal_delete_law(var_name as text, list/state /*: list(num) */, datum/ai_law/law) as null
 	var/list/laws = get_var_by_name(var_name)
 	var/index = laws?.Find(law)
 	if(index)
@@ -230,25 +230,25 @@ CAPABILITIES(/datum/ai_laws)
 /****************
 *	Clear Laws	*
 ****************/
-/datum/ai_laws/proc/clear_zeroth_laws()
+/datum/ai_laws/proc/clear_zeroth_laws() as null
 	rel_clear(src, nameof(zeroth_law))
 	rel_clear(src, nameof(zeroth_law_borg))
 
-/datum/ai_laws/proc/clear_ion_laws()
+/datum/ai_laws/proc/clear_ion_laws() as null
 	rel_clear(src, nameof(ion_laws))
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/clear_inherent_laws()
+/datum/ai_laws/proc/clear_inherent_laws() as null
 	rel_clear(src, nameof(inherent_laws))
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/clear_supplied_laws()
+/datum/ai_laws/proc/clear_supplied_laws() as null
 	rel_clear(src, nameof(supplied_laws))
 	rel_clear(src, nameof(sorted_laws))
 
-/datum/ai_laws/proc/get_formatted_laws()
+/datum/ai_laws/proc/get_formatted_laws() as text
 	sort_laws()
-	var/list/law_block = list()
+	var/list/law_block /*: list(text) */ = list()
 	for(var/datum/ai_law/law in sorted_laws)
 		if(law == zeroth_law_borg)
 			continue
@@ -258,7 +258,7 @@ CAPABILITIES(/datum/ai_laws)
 			law_block += span_infoplain("[law.get_index()]. [law.law]")
 	return examine_block(law_block.Join("\n"))
 
-/datum/ai_laws/proc/show_laws(who)
+/datum/ai_laws/proc/show_laws(who) as null
 	sort_laws()
 	for(var/datum/ai_law/law in sorted_laws)
 		if(law == zeroth_law_borg)
@@ -274,10 +274,10 @@ CAPABILITIES(/datum/ai_laws)
 /********
 *	Get	*
 ********/
-/datum/ai_laws/proc/get_state_law(datum/ai_law/law)
+/datum/ai_laws/proc/get_state_law(datum/ai_law/law) as num
 	return law.get_state_law(src)
 
-/datum/ai_law/proc/get_state_law(datum/ai_laws/laws)
+/datum/ai_law/proc/get_state_law(datum/ai_laws/laws) as num
 
 /datum/ai_law/zero/get_state_law(datum/ai_laws/laws)
 	if(src == laws.zeroth_law)
@@ -292,7 +292,7 @@ CAPABILITIES(/datum/ai_laws)
 /datum/ai_law/supplied/get_state_law(datum/ai_laws/laws)
 	return laws.get_state_internal(laws.supplied_laws, laws.state_supplied, src)
 
-/datum/ai_laws/proc/get_state_internal(list/datum/ai_law/laws, list/state, list/datum/ai_law/law)
+/datum/ai_laws/proc/get_state_internal(list/datum/ai_law/laws, list/state /*: list(num) */, datum/ai_law/law) as num
 	var/index = laws.Find(law)
 	if(index)
 		return state[index]
@@ -301,25 +301,25 @@ CAPABILITIES(/datum/ai_laws)
 /********
 *	Set	*
 ********/
-/datum/ai_laws/proc/set_state_law(datum/ai_law/law, state)
+/datum/ai_laws/proc/set_state_law(datum/ai_law/law, state as num) as null
 	law.set_state_law(src, state)
 
-/datum/ai_law/proc/set_state_law(datum/ai_law/law, state)
+/datum/ai_law/proc/set_state_law(datum/ai_law/law, state as num) as null
 
-/datum/ai_law/zero/set_state_law(datum/ai_laws/laws, state)
+/datum/ai_law/zero/set_state_law(datum/ai_laws/laws, state as num)
 	if(src == laws.zeroth_law)
 		laws.state_zeroth = state
 
-/datum/ai_law/ion/set_state_law(datum/ai_laws/laws, state)
+/datum/ai_law/ion/set_state_law(datum/ai_laws/laws, state as num)
 	laws.set_state_law_internal(laws.ion_laws, laws.state_ion, src, state)
 
-/datum/ai_law/inherent/set_state_law(datum/ai_laws/laws, state)
+/datum/ai_law/inherent/set_state_law(datum/ai_laws/laws, state as num)
 	laws.set_state_law_internal(laws.inherent_laws, laws.state_inherent, src, state)
 
-/datum/ai_law/supplied/set_state_law(datum/ai_laws/laws, state)
+/datum/ai_law/supplied/set_state_law(datum/ai_laws/laws, state as num)
 	laws.set_state_law_internal(laws.supplied_laws, laws.state_supplied, src, state)
 
-/datum/ai_laws/proc/set_state_law_internal(list/datum/ai_law/laws, list/state, list/datum/ai_law/law, do_state)
+/datum/ai_laws/proc/set_state_law_internal(list/datum/ai_law/laws, list/state /*: list(num) */, list/datum/ai_law/law, do_state as num) as null
 	var/index = laws.Find(law)
 	if(index)
 		state[index] = do_state

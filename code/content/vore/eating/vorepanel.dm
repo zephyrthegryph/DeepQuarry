@@ -28,7 +28,7 @@
 		link_make(src, LK_VORE_PANEL, panel)
 	return panel
 
-/mob/proc/insidePanel()
+/mob/proc/insidePanel() as null
 	set name = "Vore Panel"
 	set hidden = TRUE // the HUD's vore panel button opens it
 
@@ -37,7 +37,7 @@
 
 	vore_panel_ensure().tgui_interact(src)
 
-/mob/proc/updateVRPanel() //Panel popup update call from belly events.
+/mob/proc/updateVRPanel() as null //Panel popup update call from belly events.
 	var/datum/vore_look/panel = vore_panel()
 	if(panel)
 		SStgui.update_uis(panel)
@@ -218,7 +218,7 @@ CAPABILITIES(/datum/vore_look)
 
 /// Marks the host's bellies as edited since the last save (or saved). Every edit of the panel sets it; in setup mode an edit is written to
 /// the slot on the next tick (the creator saves each edit as it is made) and the creator's window is pushed, so its Bellies tab shows it.
-/datum/vore_look/proc/set_unsaved_changes(value)
+/datum/vore_look/proc/set_unsaved_changes(value as num) as num
 	if(setup_for)
 		if(value)
 			setup_for.belly_setup_edited()
@@ -233,17 +233,17 @@ CAPABILITIES(/datum/vore_look)
 SETTER(/datum/vore_look, unsaved_changes)
 
 /// The panel edits a character creator's belly setup body (setup_for), not a body in the round.
-/datum/vore_look/proc/is_setup()
+/datum/vore_look/proc/is_setup() as num
 	return !!setup_for
 
 /// The mob whose spontaneous-vore bellies this panel's belly editor shows and changes: the body in the round, or in setup mode the
 /// creator's player's own mob (a character setting, stored and saved with its vore settings, not with the slot's bellies).
-/datum/vore_look/proc/spont_holder()
+/datum/vore_look/proc/spont_holder() as /mob
 	return setup_for ? setup_for.client()?.mob : host()
 
 /// Keeps the spontaneous-vore sides that named a belly when it is renamed (`new_name`) or deleted (null). In setup mode the change is a
 /// character setting of the player's mob, saved with its vore settings at once; in the round it waits for the panel's save like the rest.
-/datum/vore_look/proc/spont_follow_belly(old_name, new_name)
+/datum/vore_look/proc/spont_follow_belly(old_name as text, new_name as text) as null
 	var/mob/holder = spont_holder()
 	if(!holder || !old_name)
 		return
@@ -255,33 +255,33 @@ SETTER(/datum/vore_look, unsaved_changes)
 		holder.save_vore_settings()
 
 /// Why an op that needs a body in the round (its contents, its prey, its size, the soulcatcher's captured minds) is refused in setup mode, or null.
-/datum/vore_look/proc/setup_world_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_world_refusal(datum/act/op/A) as /datum/msg/instance
 	return setup_for ? msg_reason("the character creator's belly setup has no body in the round") : null
 
 /// Why a character setting is refused in setup mode, or null: the creator edits it on its Preferences tab (the belly setup saves bellies only).
-/datum/vore_look/proc/setup_settings_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_settings_refusal(datum/act/op/A) as /datum/msg/instance
 	return setup_for ? msg_reason("that is a character setting: change it on the Preferences tab of character setup") : null
 
 /// Setup mode saves each edit as it is made (/datum/preferences/proc/belly_setup_edited()): there is nothing to save or reload by hand.
-/datum/vore_look/proc/setup_autosave_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_autosave_refusal(datum/act/op/A) as /datum/msg/instance
 	return setup_for ? msg_reason("the character creator saves your bellies to the slot as you edit them") : null
 
 /// Setup mode shows the Bellies and Soulcatcher tabs only (Inside needs a body in a belly, General holds the character settings).
-/datum/vore_look/proc/setup_tab_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_tab_refusal(datum/act/op/A) as /datum/msg/instance
 	if(!setup_for)
 		return null
 	var/tab = A.args["tab"]
 	return (tab == VORE_BELLY_TAB || tab == SOULCATCHER_TAB) ? null : msg_reason("the character creator's belly setup shows the Bellies and Soulcatcher tabs only")
 
 /// Setup mode hides a belly's Contents tab (a setup body has eaten no one).
-/datum/vore_look/proc/setup_vore_tab_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_vore_tab_refusal(datum/act/op/A) as /datum/msg/instance
 	if(!setup_for)
 		return null
 	return A.args["tab"] == VORE_CONTENTS_SUBTAB ? msg_reason("the character creator's belly setup has no belly contents") : null
 
 /// The belly settings that act on a body in the round (the belly overlay preview) or are character settings (the general examine
 /// messages) are refused in setup mode.
-/datum/vore_look/proc/setup_attribute_refusal(datum/act/op/A)
+/datum/vore_look/proc/setup_attribute_refusal(datum/act/op/A) as /datum/msg/instance
 	if(!setup_for)
 		return null
 	var/attribute = A.args["attribute"]
@@ -294,32 +294,16 @@ SETTER(/datum/vore_look, unsaved_changes)
 // Note, in order to allow others to look at others vore panels, this state would need
 // to be modified.
 
-/datum/vore_look/var/static/list/nom_icons
-/datum/vore_look/proc/cached_nom_icon(atom/target)
-	LAZYINITLIST(nom_icons)
+/// Use the shared appearance key, including clothing and the current mob state.
+/datum/vore_look/proc/cached_nom_icon(atom/target) as num|text
+	return portrait_request(target, SOUTH, src, PROC_REF(content_portrait_ready))?.b64
 
-	var/key = ""
-	if(isobj(target))
-		key = "[target.type]"
-	else if(ismob(target))
-		var/mob/M = target
-		if(istype(M,/mob/living/simple_mob)) //not generating unique icons for every simplemob(number)
-			var/mob/living/simple_mob/S = M
-			key = "[S.icon_living]"
-		else
-			key = "[handle_text(handle_of(target))][M.real_name]"
-	if(nom_icons[key])
-		. = nom_icons[key]
-	else
-		// The shared portrait cache: rendered off the tick; until it lands the panel shows no picture for it (and asks again next push).
-		var/datum/portrait/P = portrait_request(target, SOUTH)
-		. = P?.b64
-		if(.)
-			nom_icons[key] = .
+/datum/vore_look/proc/content_portrait_ready(datum/portrait/P) as null
+	SStgui.update_uis(src)
 
 /// The Vore Panel's static window data, the same for every viewer: the %word lists of its text boxes and the belly name limits. The panel's
 /// window and the character creator's Bellies tab (/datum/preference_editor/vore_bellies) both send it.
-/proc/vore_panel_static_data()
+/proc/vore_panel_static_data() as /list /*returns: list(text = list(text = list(text))|num)*/
 	return list(
 		"vore_words" = list(
 			"%goo" = GLOB.vore_words_goo,
@@ -340,10 +324,10 @@ SETTER(/datum/vore_look, unsaved_changes)
 /datum/vore_look/ui_static_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = ..()
-	var/list/shared = vore_panel_static_data()
+	var/list/shared /*: list(text = list(text = list(text))|num) */ = vore_panel_static_data()
 	for(var/key in shared)
 		data[key] = shared[key]
-	set_preset_colors(user.read_preference(/datum/preference/text/preset_colors))
+	set_preset_colors(text_or_null(user.read_preference(/datum/preference/text/preset_colors)))
 
 	return data
 
@@ -360,7 +344,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return data
 
 /// /datum/vore_look's window data.
-/datum/vore_look/proc/ui_data_datum_vore_look(mob/user, datum/tgui/_ui, datum/tgui_state/_state)
+/datum/vore_look/proc/ui_data_datum_vore_look(mob/user, datum/tgui/_ui, datum/tgui_state/_state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	if(!host())
@@ -424,38 +408,38 @@ SETTER(/datum/vore_look, unsaved_changes)
 
 // A belly's settings: each attribute is a sub-action (panel_databackend/vorepanel_set_*attribute.dm) whose "val" has that attribute's own
 // schema; the window sends "set_attribute"/"liq_set_attribute" with the attribute's name.
-/datum/vore_look/proc/ui_act_set_attribute(datum/act/op/A, attribute, val, msgtype)
+/datum/vore_look/proc/ui_act_set_attribute(datum/act/op/A, attribute as text, val /*: json */, msgtype /*: json */) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return vore_nested(user, "attr", attribute, list("val" = val, "msgtype" = msgtype), ui)
 
-/datum/vore_look/proc/ui_act_liq_set_attribute(datum/act/op/A, attribute, val, msgtype)
+/datum/vore_look/proc/ui_act_liq_set_attribute(datum/act/op/A, attribute as text, val /*: json */, msgtype /*: json */) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return vore_nested(user, "liq", attribute, list("val" = val, "msgtype" = msgtype), ui)
 
 /// One belly setting: refused without a selected belly; the belly reschedules after (turbo mode, liquid generation and other scheduled
 /// settings may have changed). `ui` is the window the sub-action may ask in.
-/datum/vore_look/proc/vore_nested(mob/user, namespace, attribute, list/data, datum/tgui/ui)
+/datum/vore_look/proc/vore_nested(mob/user, namespace as text, attribute as text, list/data /*: list(text = json) */, datum/tgui/ui) as num
 	if(!vore_selected_of(host()))
 		tgui_alert_async(user, "No belly selected to modify.")
 		return FALSE
 	. = namespace == "attr" ? attr_subaction(attribute, data, user, ui) : liq_subaction(attribute, data, user, ui)
 	vore_selected_of(host())?.belly_reschedule()
 
-/datum/vore_look/proc/ui_act_change_tab(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_tab(datum/act/op/A, tab as num) as num
 	var/new_tab = tab
 	if(isnum(new_tab))
 		set_active_tab(new_tab)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_change_vore_tab(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_vore_tab(datum/act/op/A, tab as num) as num
 	var/new_tab = tab
 	if(isnum(new_tab))
 		set_active_vore_tab(new_tab)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_change_message_option(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_message_option(datum/act/op/A, tab as num) as num
 	var/new_tab = tab
 	if(isnum(new_tab))
 		set_message_option(new_tab)
@@ -463,40 +447,40 @@ SETTER(/datum/vore_look, unsaved_changes)
 		set_selected_message(null)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_change_message_type(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_message_type(datum/act/op/A, tab as text) as num
 	var/new_tab = tab
 	if(istext(new_tab))
 		set_message_subtab(new_tab)
 		set_selected_message(null)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_set_current_message(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_set_current_message(datum/act/op/A, tab as text) as num
 	var/new_tab = tab
 	if(istext(new_tab))
 		set_selected_message(new_tab)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_change_sc_message_option(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_sc_message_option(datum/act/op/A, tab as text) as num
 	var/new_tab = tab
 	if(istext(new_tab))
 		set_sc_message_subtab(new_tab)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_change_aset_message_option(datum/act/op/A, tab)
+/datum/vore_look/proc/ui_act_change_aset_message_option(datum/act/op/A, tab as text) as num
 	var/new_tab = tab
 	if(istext(new_tab))
 		set_aset_message_subtab(new_tab)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_show_pictures(datum/act/op/A)
+/datum/vore_look/proc/ui_act_show_pictures(datum/act/op/A) as num
 	set_show_pictures(!show_pictures)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_editmode_persistence(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_editmode_persistence(datum/act/op/A) as num
 	host().vore_prefs.persistend_edit_mode = !host().vore_prefs.persistend_edit_mode
 	return TRUE
 
-/datum/vore_look/proc/ui_act_newbelly(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_newbelly(datum/act/op/A, val as text) as num
 	var/mob/user = A.actor
 	if(length(host().vore_organs) >= BELLIES_MAX)
 		return FALSE
@@ -529,7 +513,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_importpanel(datum/act/op/A)
+/datum/vore_look/proc/ui_act_importpanel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/vore_look/import_panel/importPanel
 	if(!importPanel)
@@ -544,13 +528,13 @@ SETTER(/datum/vore_look, unsaved_changes)
 	importPanel.open_import_panel(user)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_bellypick(datum/act/op/A, bellypick)
+/datum/vore_look/proc/ui_act_bellypick(datum/act/op/A, bellypick /*: /obj/belly */) as num
 	if(isnull(bellypick))
 		return FALSE
 	set_vore_selected(host(), bellypick)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_move_belly(datum/act/op/A, dir_arg)
+/datum/vore_look/proc/ui_act_move_belly(datum/act/op/A, dir_arg as num) as num
 	var/mob/user = A.actor
 	var/dir = dir_arg
 	if(LAZYLEN(host().vore_organs) <= 1)
@@ -564,13 +548,13 @@ SETTER(/datum/vore_look, unsaved_changes)
 		set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_saveprefs(datum/act/op/A)
+/datum/vore_look/proc/ui_act_saveprefs(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return vore_save_preferences_step(ui, list())
 
 /// Check Belly Liquid: the liquid in one of your bellies, asked and reported in chat.
-/datum/vore_look/proc/ui_act_check_belly_liquid(datum/act/op/A)
+/datum/vore_look/proc/ui_act_check_belly_liquid(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || user != host())
 		return OP_REFUSED
@@ -578,7 +562,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return OP_OK
 
 /// Transfer Liquid: from a belly to another belly, a stomach, a person or a container.
-/datum/vore_look/proc/ui_act_transfer_liquid(datum/act/op/A)
+/datum/vore_look/proc/ui_act_transfer_liquid(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || user != host())
 		return OP_REFUSED
@@ -586,7 +570,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return OP_OK
 
 /// Fix Vore Effects: clears vore effects lingering after you left a belly.
-/datum/vore_look/proc/ui_act_fix_vore_effects(datum/act/op/A)
+/datum/vore_look/proc/ui_act_fix_vore_effects(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || user != host())
 		return OP_REFUSED
@@ -594,25 +578,25 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return OP_OK
 
 /// X-Print Vorebelly Settings: your belly messages printed into chat for copying.
-/datum/vore_look/proc/ui_act_print_belly_settings(datum/act/op/A)
+/datum/vore_look/proc/ui_act_print_belly_settings(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || user != host())
 		return OP_REFUSED
 	user.vorebelly_printout()
 	return OP_OK
 
-/datum/vore_look/proc/ui_act_reloadprefs(datum/act/op/A)
+/datum/vore_look/proc/ui_act_reloadprefs(datum/act/op/A) as num
 	if(A.step_value("reload") != "Reload")
 		return FALSE
 	return vore_reload_preferences_apply(A.actor)
 
-/datum/vore_look/proc/ui_act_loadprefsfromslot(datum/act/op/A)
+/datum/vore_look/proc/ui_act_loadprefsfromslot(datum/act/op/A) as num
 	if(A.step_value("load") != "Load")
 		return FALSE
 	return vore_load_preferences_apply()
 //"Belly HTML Export Earlyport"
 
-/datum/vore_look/proc/ui_act_exportpanel(datum/act/op/A)
+/datum/vore_look/proc/ui_act_exportpanel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user)
 		return FALSE
@@ -631,137 +615,137 @@ SETTER(/datum/vore_look, unsaved_changes)
 
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_dropnom_pred(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_dropnom_pred(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SPONT_PRED)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_dropnom_prey(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_dropnom_prey(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SPONT_PREY)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_afk_pred(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_afk_pred(datum/act/op/A) as num
 	pref_toggle(host(), PREF_AFK_PRED)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_afk_prey(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_afk_prey(datum/act/op/A) as num
 	pref_toggle(host(), PREF_AFK_PREY)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_latejoin_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_latejoin_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_LATEJOIN_PRED)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_latejoin_prey(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_latejoin_prey(datum/act/op/A) as num
 	pref_toggle(host(), PREF_LATEJOIN_PREY)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_allow_spontaneous_tf(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_allow_spontaneous_tf(datum/act/op/A) as num
 	pref_toggle(host(), PREF_TRANSFORM)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_capture_crystal(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_capture_crystal(datum/act/op/A) as num
 	pref_toggle(host(), PREF_CAPTURE_CRYSTAL)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_borg_petting(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_borg_petting(datum/act/op/A) as num
 	pref_toggle(host(), PREF_BORG_PETTING)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_digest(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_digest(datum/act/op/A) as num
 	pref_toggle(host(), PREF_DIGEST)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_allowtemp(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_allowtemp(datum/act/op/A) as num
 	pref_toggle(host(), PREF_BELLY_TEMP)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_global_privacy(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_global_privacy(datum/act/op/A) as num
 	host().vore_prefs.eating_privacy_global = !host().vore_prefs.eating_privacy_global
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_death_privacy(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_death_privacy(datum/act/op/A) as num
 	host().vore_prefs.vore_death_privacy = !host().vore_prefs.vore_death_privacy
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_mimicry(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_mimicry(datum/act/op/A) as num
 	pref_toggle(host(), PREF_MIMICRY)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_devour(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_devour(datum/act/op/A) as num
 	pref_toggle(host(), PREF_DEVOUR)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_resize(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_resize(datum/act/op/A) as num
 	pref_toggle(host(), PREF_RESIZE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_feed(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_feed(datum/act/op/A) as num
 	pref_toggle(host(), PREF_FEED)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_absorbable(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_absorbable(datum/act/op/A) as num
 	pref_toggle(host(), PREF_ABSORB)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_leaveremains(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_leaveremains(datum/act/op/A) as num
 	host().vore_prefs.digest_leave_remains = !host().vore_prefs.digest_leave_remains
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_mobvore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_mobvore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_MOB_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_steppref(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_steppref(datum/act/op/A) as num
 	pref_toggle(host(), PREF_STEP)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_pickuppref(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_pickuppref(datum/act/op/A) as num
 	pref_toggle(host(), PREF_PICKUP)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_strippref(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_strippref(datum/act/op/A) as num
 	pref_toggle(host(), PREF_STRIP)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_contaminate_pref(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_contaminate_pref(datum/act/op/A) as num
 	pref_toggle(host(), PREF_AFFECT_WORN)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_allow_mind_transfer(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_allow_mind_transfer(datum/act/op/A) as num
 	pref_toggle(host(), PREF_MIND_TRANSFER)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_healbelly(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_healbelly(datum/act/op/A) as num
 	pref_toggle(host(), PREF_HEAL)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_fx(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_fx(datum/act/op/A) as num
 	host().vore_prefs.show_vore_fx = !host().vore_prefs.show_vore_fx
 	if (isbelly(host().loc))
 		var/obj/belly/B = host().loc
@@ -774,12 +758,12 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_noisy(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_noisy(datum/act/op/A) as num
 	host().vore_prefs.noisy = !host().vore_prefs.noisy
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_set_max_voreoverlay_alpha(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_set_max_voreoverlay_alpha(datum/act/op/A, val as num) as num
 	var/new_alpha = CLAMP(val, 0, 255)
 	host().vore_prefs.max_voreoverlay_alpha = new_alpha
 	if (isbelly(host().loc))
@@ -789,22 +773,22 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 // liquid belly code
 
-/datum/vore_look/proc/ui_act_toggle_liq_rec(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_liq_rec(datum/act/op/A) as num
 	pref_toggle(host(), PREF_REAGENTS_RECEIVE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_liq_giv(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_liq_giv(datum/act/op/A) as num
 	pref_toggle(host(), PREF_REAGENTS_GIVE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_liq_apply(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_liq_apply(datum/act/op/A) as num
 	pref_toggle(host(), PREF_REAGENTS_APPLY)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_autotransferable(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_autotransferable(datum/act/op/A) as num
 	var/mob/vore_host = host()
 	var/new_autotransfer = !STATE_PEEK(vore_host, movable_misc, autotransferable)
 	STATE_SET(vore_host, movable_misc, autotransferable, new_autotransfer)
@@ -812,52 +796,52 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 //Belch code
 
-/datum/vore_look/proc/ui_act_toggle_noisy_full(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_noisy_full(datum/act/op/A) as num
 	host().vore_prefs.noisy_full = !host().vore_prefs.noisy_full
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_drop_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_drop_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_DROP_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_slip_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_slip_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SLIP_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_stumble_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_stumble_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_STUMBLE_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_throw_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_throw_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_THROW_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_phase_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_phase_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_PHASE_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_food_vore(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_food_vore(datum/act/op/A) as num
 	pref_toggle(host(), PREF_FOOD_VORE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_consume_liquid_belly(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_consume_liquid_belly(datum/act/op/A) as num
 	pref_toggle(host(), PREF_CONSUME_LIQUID)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_digest_pain(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_digest_pain(datum/act/op/A) as num
 	host().vore_prefs.digest_pain = !host().vore_prefs.digest_pain
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_switch_selective_mode_pref(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_switch_selective_mode_pref(datum/act/op/A, val as text) as num
 	var/new_selective_preference = val
 	if(new_selective_preference == host().vore_prefs.selective_preference)
 		return FALSE
@@ -865,7 +849,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_switch_strip_mode_pref(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_switch_strip_mode_pref(datum/act/op/A, val as num) as num
 	var/new_size_strip_pref = val
 	new_size_strip_pref = clamp(new_size_strip_pref, SIZESTRIP_NONE, SIZESTRIP_ALL)
 	if(new_size_strip_pref == host().vore_prefs.size_strip_preference)
@@ -874,17 +858,17 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_nutrition_ex(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_nutrition_ex(datum/act/op/A) as num
 	host().vore_prefs.nutrition_message_visible = !host().vore_prefs.nutrition_message_visible
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_weight_ex(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_weight_ex(datum/act/op/A) as num
 	host().vore_prefs.weight_message_visible = !host().vore_prefs.weight_message_visible
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_set_vs_color(datum/act/op/A, attribute, val)
+/datum/vore_look/proc/ui_act_set_vs_color(datum/act/op/A, attribute as text, val as text) as num
 	var/belly_choice = attribute
 	if(!(belly_choice in living_rules_of(host()).vore_icon_bellies))
 		return FALSE
@@ -897,7 +881,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_vs_multiply(datum/act/op/A, attribute)
+/datum/vore_look/proc/ui_act_toggle_vs_multiply(datum/act/op/A, attribute as text) as num
 	var/belly_choice = attribute
 	if(!(belly_choice in living_rules_of(host()).vore_icon_bellies))
 		return FALSE
@@ -911,7 +895,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 //vore sprites color
 
-/datum/vore_look/proc/ui_act_set_belly_rub(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_set_belly_rub(datum/act/op/A, val as text) as num
 	var/rub_target = html_encode(val)
 	if(rub_target == "Current Selected")
 		host().vore_prefs.belly_rub_target = null
@@ -920,57 +904,57 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning(datum/act/op/A) as num
 	host().vore_prefs.no_latejoin_vore_warning = !host().vore_prefs.no_latejoin_vore_warning
 	if(host().vore_prefs.no_latejoin_vore_warning_persists)
 		set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning(datum/act/op/A) as num
 	host().vore_prefs.no_latejoin_prey_warning = !host().vore_prefs.no_latejoin_prey_warning
 	if(host().vore_prefs.no_latejoin_prey_warning_persists)
 		set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_adjust_no_latejoin_vore_warning_time(datum/act/op/A, new_pred_time)
+/datum/vore_look/proc/ui_act_adjust_no_latejoin_vore_warning_time(datum/act/op/A, new_pred_time as num) as num
 	host().vore_prefs.no_latejoin_vore_warning_time = new_pred_time
 	if(host().vore_prefs.no_latejoin_vore_warning_persists)
 		set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_adjust_no_latejoin_prey_warning_time(datum/act/op/A, new_prey_time)
+/datum/vore_look/proc/ui_act_adjust_no_latejoin_prey_warning_time(datum/act/op/A, new_prey_time as num) as num
 	host().vore_prefs.no_latejoin_prey_warning_time = new_prey_time
 	if(host().vore_prefs.no_latejoin_prey_warning_persists)
 		set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning_persists(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_no_latejoin_vore_warning_persists(datum/act/op/A) as num
 	host().vore_prefs.no_latejoin_vore_warning_persists = !host().vore_prefs.no_latejoin_vore_warning_persists
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning_persists(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_no_latejoin_prey_warning_persists(datum/act/op/A) as num
 	host().vore_prefs.no_latejoin_prey_warning_persists = !host().vore_prefs.no_latejoin_prey_warning_persists
 	set_unsaved_changes(TRUE)
 	return TRUE
 //Soulcatcher prefs
 
-/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_capture(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_capture(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SOUL_CAPTURE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_transfer(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_transfer(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SOUL_TRANSFER)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_takeover(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_takeover(datum/act/op/A) as num
 	pref_toggle(host(), PREF_SOUL_TAKEOVER)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_deletion(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_soulcatcher_allow_deletion(datum/act/op/A) as num
 	// Off, then deletion with a warning, then deletion without one, then off again.
 	var/mob/vore_host = host()
 	var/current_number = (pref_setting(vore_host, PREF_SOUL_DELETE) == PREF_YES) + (pref_setting(vore_host, PREF_SOUL_DELETE_INSTANT) == PREF_YES)
@@ -985,7 +969,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_adjust_own_size(datum/act/op/A, new_mob_size)
+/datum/vore_look/proc/ui_act_adjust_own_size(datum/act/op/A, new_mob_size as num) as num
 	var/new_size = new_mob_size
 	new_size = clamp(new_size, RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS)
 	if(istype(host(), /mob/living))
@@ -998,35 +982,35 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 //Soulcatcher functions
 
-/datum/vore_look/proc/ui_act_soulcatcher_release_all(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_release_all(datum/act/op/A) as num
 	host().soulgem.release_mobs()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_erase_all(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_erase_all(datum/act/op/A) as num
 	host().soulgem.erase_mobs()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_release(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_release(datum/act/op/A) as num
 	host().soulgem.release_selected()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_transfer(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_transfer(datum/act/op/A) as num
 	host().soulgem.transfer_selected()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_delete(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_delete(datum/act/op/A) as num
 	host().soulgem.delete_selected()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_transfer_control(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_transfer_control(datum/act/op/A) as num
 	host().soulgem.take_control_selected()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_release_control(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_release_control(datum/act/op/A) as num
 	host().soulgem.take_control_owner()
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_select(datum/act/op/A, selected_soul_arg)
+/datum/vore_look/proc/ui_act_soulcatcher_select(datum/act/op/A, selected_soul_arg /*: /mob */) as num
 	if(isnull(selected_soul_arg))
 		return FALSE
 	var/mob/picked_soul = selected_soul_arg
@@ -1035,12 +1019,12 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 //Soulcatcher settings
 
-/datum/vore_look/proc/ui_act_soulcatcher_toggle(datum/act/op/A)
+/datum/vore_look/proc/ui_act_soulcatcher_toggle(datum/act/op/A) as num
 	host().soulgem.toggle_setting(SOULGEM_ACTIVE)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_sfx(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_soulcatcher_sfx(datum/act/op/A, val /*: /obj */) as num
 	var/obj/belly = val
 	if(!istype(belly))
 		host().soulgem.update_linked_belly(null)
@@ -1049,109 +1033,109 @@ SETTER(/datum/vore_look, unsaved_changes)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_self_catching(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_self_catching(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_CATCHING_ME)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_prey_catching(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_prey_catching(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_CATCHING_OTHERS)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_drain_catching(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_drain_catching(datum/act/op/A) as num
 	host().soulgem.toggle_setting(SOULGEM_CATCHING_DRAIN)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_ghost_catching(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_ghost_catching(datum/act/op/A) as num
 	host().soulgem.toggle_setting(SOULGEM_CATCHING_GHOSTS)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_ext_hearing(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_ext_hearing(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_ALLOW_EARS)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_ext_vision(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_ext_vision(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_ALLOW_EYES)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_mind_backup(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_mind_backup(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_BACKUPS)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_sr_projecting(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_sr_projecting(datum/act/op/A) as num
 	host().soulgem.toggle_setting(NIF_SC_PROJECTING)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_vore_sfx(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_vore_sfx(datum/act/op/A) as num
 	host().soulgem.toggle_setting(SOULGEM_SHOW_VORE_SFX)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_toggle_sr_vision(datum/act/op/A)
+/datum/vore_look/proc/ui_act_toggle_sr_vision(datum/act/op/A) as num
 	host().soulgem.toggle_setting(SOULGEM_SEE_SR_SOULS)
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_soulcatcher_rename(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_soulcatcher_rename(datum/act/op/A, val as text) as num
 	var/new_name = val
 	if(!host().soulgem.rename(new_name))
 		return FALSE
 	set_unsaved_changes(TRUE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_interior_message(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_interior_message(datum/act/op/A, val) as num
 	var/new_flavor = val
 	if(new_flavor)
 		set_unsaved_changes(TRUE)
 		host().soulgem.adjust_interior(new_flavor)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_capture_meesage(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_capture_meesage(datum/act/op/A, val) as num
 	var/message = val
 	if(message)
 		set_unsaved_changes(TRUE)
 		host().soulgem.set_custom_message(message, SC_CAPTURE_MEESAGE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_transit_message(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_transit_message(datum/act/op/A, val) as num
 	var/message = val
 	if(message)
 		set_unsaved_changes(TRUE)
 		host().soulgem.set_custom_message(message, SC_TRANSIT_MESSAGE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_release_message(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_release_message(datum/act/op/A, val) as num
 	var/message = val
 	if(message)
 		set_unsaved_changes(TRUE)
 		host().soulgem.set_custom_message(message, SC_RELEASE_MESSAGE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_transfere_message(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_transfere_message(datum/act/op/A, val) as num
 	var/message = val
 	if(message)
 		set_unsaved_changes(TRUE)
 		host().soulgem.set_custom_message(message, SC_TRANSFERE_MESSAGE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_sc_delete_message(datum/act/op/A, val)
+/datum/vore_look/proc/ui_act_sc_delete_message(datum/act/op/A, val) as num
 	var/message = val
 	if(message)
 		set_unsaved_changes(TRUE)
 		host().soulgem.set_custom_message(message, SC_DELETE_MESSAGE)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_preset(datum/act/op/A, color, index_arg)
+/datum/vore_look/proc/ui_act_preset(datum/act/op/A, color as text, index_arg as num) as num
 	var/raw_data = lowertext(color)
 	var/index = index_arg
-	var/list/entries = splittext(preset_colors, ";")
+	var/list/entries /*: list(null|text) */ = splittext(preset_colors, ";")
 	while(LAZYLEN(entries) < 20)
 		entries += "#FFFFFF"
 	if(LAZYLEN(entries) > 20)
@@ -1165,7 +1149,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	setup_for?.write_preference_by_type(/datum/preference/text/preset_colors, preset_colors)
 	return TRUE
 
-/datum/vore_look/proc/ui_act_pick_from_inside(datum/act/op/A, pick, belly, option)
+/datum/vore_look/proc/ui_act_pick_from_inside(datum/act/op/A, pick /*: /atom/movable */, belly /*: /obj/belly */, option as text) as num
 	var/mob/user = A.actor
 	if(isnull(pick))
 		return FALSE
@@ -1177,7 +1161,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return pick_from_inside(user, list("pick" = pick, "belly" = belly, "option" = option))
 
 /// The pick inside someone else is a mob and the window gave no valid option: ask what to do to them.
-/datum/vore_look/proc/asks_inside_mob(datum/act/op/A)
+/datum/vore_look/proc/asks_inside_mob(datum/act/op/A) as num
 	var/atom/movable/target = A.arg("pick")
 	var/obj/belly/OB = A.arg("belly")
 	var/mob/user = A.actor
@@ -1186,7 +1170,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return !(A.arg("option") in list("Examine","Help Out","Devour"))
 
 /// The pick inside someone else is an item and the window gave no valid option: ask what to do to it.
-/datum/vore_look/proc/asks_inside_item(datum/act/op/A)
+/datum/vore_look/proc/asks_inside_item(datum/act/op/A) as num
 	var/atom/movable/target = A.arg("pick")
 	var/obj/belly/OB = A.arg("belly")
 	var/mob/user = A.actor
@@ -1195,7 +1179,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return !(A.arg("option") in list("Examine","Use Hand"))
 
 /// Host is inside someone else, and is trying to interact with something else inside that person.
-/datum/vore_look/proc/pick_from_inside(mob/user, list/params)
+/datum/vore_look/proc/pick_from_inside(mob/user, list/params /*: record(pick=/atom/movable, belly=/obj/belly, option=text) */) as num
 	var/atom/movable/target = params["pick"]
 	var/obj/belly/OB = params["belly"]
 
@@ -1267,7 +1251,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 			after(OB, TB.nonhuman_prey_swallow_time, TYPE_PROC_REF(/obj/belly, inner_devour_done), with = list(user, M, host(), TB))
 
 /// A mob inside this belly helped `M` out (vore panel), after the wait.
-/obj/belly/proc/help_out_done(mob/user, mob/living/M, mob/living/host)
+/obj/belly/proc/help_out_done(mob/user, mob/living/M, mob/living/host) as null
 	if(!(M?.loc == src))
 		return
 	if(prob(33))
@@ -1281,7 +1265,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		to_chat(owner,span_vnotice("[span_green("Your body efficiently shoves [M] back where they belong.")]"))
 
 /// A mob inside this belly ate `M` into its own belly `TB` (vore panel), after the wait.
-/obj/belly/proc/inner_devour_done(mob/user, mob/living/M, mob/living/host, obj/belly/TB)
+/obj/belly/proc/inner_devour_done(mob/user, mob/living/M, mob/living/host, obj/belly/TB) as null
 	if(TB && (host?.loc == src) && (M?.loc == src)) //Make sure they're still here.
 		to_chat(user,span_vwarning("You manage to [lowertext(TB.vore_verb)] [M] into your [lowertext(TB.name)]!"))
 		to_chat(M,span_vwarning("[host] manages to [lowertext(TB.vore_verb)] you into their [lowertext(TB.name)]!"))
@@ -1291,7 +1275,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 			handle_absorb_langs(M, owner)
 		TB.nom_atom(M)
 
-/datum/vore_look/proc/ui_act_pick_from_outside(datum/act/op/A, pickall, intent, val, pick, option, targetBelly)
+/datum/vore_look/proc/ui_act_pick_from_outside(datum/act/op/A, pickall as num, intent as text, val /*: /obj/belly */, pick /*: /atom/movable */, option as text, targetBelly /*: /obj/belly */) as num
 	var/mob/user = A.actor
 	if(isnull(val))
 		return FALSE
@@ -1302,8 +1286,8 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return pick_from_outside(A, user, list("pickall" = pickall, "intent" = intent, "val" = val, "pick" = pick, "option" = option, "targetBelly" = targetBelly))
 
 /// What the host can do with `target` in the selected belly.
-/datum/vore_look/proc/pick_options_for(atom/movable/target)
-	var/list/available_options = list("Examine", "Eject", "Launch", "Move", "Transfer")
+/datum/vore_look/proc/pick_options_for(atom/movable/target) as /list /*returns: list(text)*/
+	var/list/available_options /*: list(text) */ = list("Examine", "Eject", "Launch", "Move", "Transfer")
 	if(ishuman(target))
 		available_options += "Transform"
 		available_options += "Health Check"
@@ -1318,90 +1302,90 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return available_options
 
 /// The single pick (not an [All] choice) is still in the selected belly: the pick reaches the intent switch.
-/datum/vore_look/proc/pick_is_open(datum/act/op/A)
+/datum/vore_look/proc/pick_is_open(datum/act/op/A) as num
 	if(A.arg("pickall"))
 		return FALSE
 	var/atom/movable/target = A.arg("pick")
 	return (target in vore_selected_of(host()))
 
 /// The intent: the window's option when it is one of the choices, else the answer to the question.
-/datum/vore_look/proc/pick_intent(datum/act/op/A)
+/datum/vore_look/proc/pick_intent(datum/act/op/A) as text
 	var/option = A.arg("option")
 	if(option in pick_options_for(A.arg("pick")))
 		return option
 	return A.step_value("a1")
 
-/datum/vore_look/proc/asks_pick(datum/act/op/A)
+/datum/vore_look/proc/asks_pick(datum/act/op/A) as num
 	return pick_is_open(A) && !(A.arg("option") in pick_options_for(A.arg("pick")))
 
-/datum/vore_look/proc/pick_question(datum/act/op/A)
+/datum/vore_look/proc/pick_question(datum/act/op/A) as text
 	var/atom/movable/target = A.arg("pick")
 	return "What would you like to do with [target]?"
 
-/datum/vore_look/proc/pick_choices(datum/act/op/A)
+/datum/vore_look/proc/pick_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return pick_options_for(A.arg("pick"))
 
-/datum/vore_look/proc/asks_move(datum/act/op/A)
+/datum/vore_look/proc/asks_move(datum/act/op/A) as num
 	if(!pick_is_open(A) || pick_intent(A) != "Move" || host().stat)
 		return FALSE
 	return !(A.arg("targetBelly") in host().vore_organs)
 
-/datum/vore_look/proc/move_question(datum/act/op/A)
+/datum/vore_look/proc/move_question(datum/act/op/A) as text
 	var/atom/movable/target = A.arg("pick")
 	return "Move [target] where?"
 
-/datum/vore_look/proc/move_choices(datum/act/op/A)
+/datum/vore_look/proc/move_choices(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	return host().vore_organs
 
 /// The adjacent mobs that take feeding and have bellies.
-/datum/vore_look/proc/transfer_candidates()
-	var/list/viable_candidates = list()
-	for(var/mob/living/candidate in range(1, host()))
+/datum/vore_look/proc/transfer_candidates() as /list /*returns: list(/mob/living)*/
+	var/list/viable_candidates /*: list(/mob/living) */ = list()
+	for(var/mob/living/candidate in exterior_range(1, host()))
 		if(istype(candidate) && !(candidate == host()))
 			if(length(candidate.vore_organs) && pref_allowed(candidate, host(), PREF_FEED) && !nature_of(candidate).no_vore)
 				viable_candidates += candidate
 	return viable_candidates
 
-/datum/vore_look/proc/transfer_candidates_of(datum/act/op/A)
+/datum/vore_look/proc/transfer_candidates_of(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	return transfer_candidates()
 
-/datum/vore_look/proc/asks_transfer_who(datum/act/op/A)
+/datum/vore_look/proc/asks_transfer_who(datum/act/op/A) as num
 	if(!pick_is_open(A) || pick_intent(A) != "Transfer" || host().stat)
 		return FALSE
 	return length(transfer_candidates()) > 0
 
 /// The predator picked to receive the target, when still in reach: the one asked to accept.
-/datum/vore_look/proc/transfer_receiver(datum/act/op/A)
+/datum/vore_look/proc/transfer_receiver(datum/act/op/A) as /mob/living
 	var/mob/living/belly_owner = A.step_value("a3")
-	if(!belly_owner || !(belly_owner in range(1, host())))
+	if(!belly_owner || !(belly_owner in exterior_range(1, host())))
 		return null
 	return belly_owner
 
-/datum/vore_look/proc/asks_transfer_belly(datum/act/op/A)
+/datum/vore_look/proc/asks_transfer_belly(datum/act/op/A) as num
 	if(!asks_transfer_who(A))
 		return FALSE
 	var/mob/living/belly_owner = A.step_value("a3")
-	return belly_owner && (belly_owner in range(1, host()))
+	return belly_owner && (belly_owner in exterior_range(1, host()))
 
-/datum/vore_look/proc/transfer_belly_choices(datum/act/op/A)
+/datum/vore_look/proc/transfer_belly_choices(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	var/mob/living/belly_owner = A.step_value("a3")
 	return belly_owner.vore_organs
 
-/datum/vore_look/proc/asks_transfer_offer(datum/act/op/A)
+/datum/vore_look/proc/asks_transfer_offer(datum/act/op/A) as num|text
 	if(!asks_transfer_belly(A))
 		return FALSE
 	var/atom/movable/target = A.arg("pick")
 	var/mob/living/belly_owner = A.step_value("a3")
 	return A.step_value("a4") && (target in vore_selected_of(host())) && belly_owner != host()
 
-/datum/vore_look/proc/transfer_offer_question(datum/act/op/A)
+/datum/vore_look/proc/transfer_offer_question(datum/act/op/A) as text
 	var/atom/movable/target = A.arg("pick")
 	var/obj/belly/choice = A.step_value("a4")
 	return "[host()] is trying to transfer [target] from their [lowertext(vore_selected_of(host()).name)] into your [lowertext(choice.name)]. Do you accept?"
 
 /// How the host can process `ourtarget` instantly (Cancel last), empty when it cannot.
-/datum/vore_look/proc/process_options_of(mob/living/ourtarget)
-	var/list/process_options = list()
+/datum/vore_look/proc/process_options_of(mob/living/ourtarget) as /list /*returns: list(text)*/
+	var/list/process_options /*: list(text) */ = list()
 
 	if(pref_allowed(ourtarget, host(), PREF_DIGEST, PREF_ROLE_PREY))
 		process_options += "Digest"
@@ -1416,21 +1400,21 @@ SETTER(/datum/vore_look, unsaved_changes)
 		process_options += "Cancel"
 	return process_options
 
-/datum/vore_look/proc/asks_process(datum/act/op/A)
+/datum/vore_look/proc/asks_process(datum/act/op/A) as num
 	if(!pick_is_open(A) || pick_intent(A) != "Process")
 		return FALSE
 	var/mob/living/ourtarget = A.arg("pick")
 	return isliving(ourtarget) && length(process_options_of(ourtarget)) > 0
 
-/datum/vore_look/proc/process_question(datum/act/op/A)
+/datum/vore_look/proc/process_question(datum/act/op/A) as text
 	var/atom/movable/target = A.arg("pick")
 	return "How would you prefer to process \the [target]? This will perform the given action instantly if the prey accepts."
 
-/datum/vore_look/proc/process_choices(datum/act/op/A)
+/datum/vore_look/proc/process_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return process_options_of(A.arg("pick"))
 
 /// Host is trying to interact with something in host's belly (its questions are the op's steps).
-/datum/vore_look/proc/pick_from_outside(datum/act/op/A, mob/user, list/params)
+/datum/vore_look/proc/pick_from_outside(datum/act/op/A, mob/user, list/params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	var/intent
 
 	if(params["pickall"])
@@ -1439,7 +1423,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	var/atom/movable/target = params["pick"]
 	if(!(target in vore_selected_of(host())))
 		return TRUE // Not in our X anymore, update UI
-	var/list/available_options = pick_options_for(target)
+	var/list/available_options /*: list(text) */ = pick_options_for(target)
 	if((params["option"] in available_options))
 		intent = params["option"]
 	else
@@ -1467,7 +1451,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 			return pick_health_check(user, target, params)
 
 /// The [All] choices: eject or move everything in the selected belly.
-/datum/vore_look/proc/pick_all_from_outside(mob/user, params)
+/datum/vore_look/proc/pick_all_from_outside(mob/user, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	switch(params["intent"])
 		if("eject_all")
 			if(host().stat)
@@ -1496,7 +1480,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return FALSE
 
 /// "Examine": Examine the prey and show its health bar.
-/datum/vore_look/proc/pick_examine(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_examine(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	var/list/results = target.examine(host())
 	if(!results || !results.len)
 		results = list("You were unable to examine that. Tell a developer!")
@@ -1507,7 +1491,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// "Eject": Release the prey.
-/datum/vore_look/proc/pick_eject(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_eject(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user,span_warning("You can't do that in your state!"))
 		return TRUE
@@ -1516,7 +1500,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// "Launch": Release the prey and throw it.
-/datum/vore_look/proc/pick_launch(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_launch(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user, span_warning("You can't do that in your state!"))
 		return TRUE
@@ -1527,7 +1511,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// "Move": Move the prey to another of our bellies.
-/datum/vore_look/proc/pick_move(datum/act/op/A, mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_move(datum/act/op/A, mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user,span_warning("You can't do that in your state!"))
 		return TRUE
@@ -1542,24 +1526,24 @@ SETTER(/datum/vore_look, unsaved_changes)
 	vore_selected_of(host()).transfer_contents(target, choice)
 
 /// "Transfer": Offer the prey to an adjacent predator's belly.
-/datum/vore_look/proc/pick_transfer(datum/act/op/A, mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_transfer(datum/act/op/A, mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user,span_warning("You can't do that in your state!"))
 		return TRUE
 
 	var/mob/living/belly_owner = host()
 
-	var/list/viable_candidates = transfer_candidates()
+	var/list/viable_candidates /*: list(/mob/living) */ = transfer_candidates()
 	if(!viable_candidates.len)
 		to_chat(user, span_notice("There are no viable candidates around you!"))
 		return TRUE
 	belly_owner = A.step_value("a3")
 
-	if(!belly_owner || !(belly_owner in range(1, host())))
+	if(!belly_owner || !(belly_owner in exterior_range(1, host())))
 		return TRUE
 
 	var/obj/belly/choice = A.step_value("a4")
-	if(!choice || !(target in vore_selected_of(host())) || !belly_owner || !(belly_owner in range(1, host())))
+	if(!choice || !(target in vore_selected_of(host())) || !belly_owner || !(belly_owner in exterior_range(1, host())))
 		return TRUE
 
 	if(belly_owner != host())
@@ -1568,7 +1552,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		if(accepted != "Yes")
 			to_chat(user, span_vwarning("[belly_owner] refused the transfer!!"))
 			return TRUE
-		if(!belly_owner || !(belly_owner in range(1, host())))
+		if(!belly_owner || !(belly_owner in exterior_range(1, host())))
 			return TRUE
 		to_chat(target,span_vwarning("You're squished from [host()]'s [lowertext(vore_selected_of(host()).name)] to [belly_owner]'s [lowertext(choice.name)]!"))
 		to_chat(belly_owner,span_vwarning("[target] is squished from [host()]'s [lowertext(vore_selected_of(host()).name)] to your [lowertext(choice.name)]!"))
@@ -1579,14 +1563,14 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// "Transform": Open the appearance changer on a human prey.
-/datum/vore_look/proc/pick_transform(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_transform(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user,span_warning("You can't do that in your state!"))
 		return TRUE
 
-	var/mob/living/carbon/human/H = target
-	if(!istype(H))
+	if(!istype(target, /mob/living/carbon/human))
 		return FALSE
+	var/mob/living/carbon/human/H = target
 
 	if(!pref_allowed(H, user, PREF_TRANSFORM))
 		to_chat(user,span_warning("Your target can't be transformed!"))
@@ -1597,7 +1581,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// "Reform": Reform a ghost or MMI prey into its backed-up body. The prey is asked by a request (a ghost is not conscious, which an op's question to a third party requires).
-/datum/vore_look/proc/pick_reform(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_reform(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	if(host().stat)
 		to_chat(user,span_warning("You can't do that in your state!"))
 		return TRUE
@@ -1609,7 +1593,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	return TRUE
 
 /// Reform a ghost prey into its body backup, inside the selected belly.
-/datum/vore_look/proc/reform_ghost_prey(mob/user, mob/observer/target, params, accepted)
+/datum/vore_look/proc/reform_ghost_prey(mob/user, mob/observer/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */, accepted) as num
 	var/mob/observer/T = target
 	if(!ismob(T.body_backup) || GLOB.prevent_respawns.Find(T.mind.name) || ispAI(T.body_backup))
 		to_chat(user,span_warning("They don't seem to be reformable!"))
@@ -1649,7 +1633,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		announce_ghost_joinleave(T.mind, 0, "They now occupy their body again.")
 
 /// The ghost prey answered the reforming offer: the reform goes on with the answer.
-/datum/vore_look/proc/reform_ghost_answered(datum/act/request/A)
+/datum/vore_look/proc/reform_ghost_answered(datum/act/request/A) as null
 	var/mob/user = A.request.asker
 	var/mob/observer/T = A.request.answerer
 	if(!A.answer || QDELETED(user) || QDELETED(T))
@@ -1659,7 +1643,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 	reform_ghost_prey(user, T, null, A.answer.value)
 
 /// Reform an MMI prey: its body backup is revived around it.
-/datum/vore_look/proc/reform_mmi_prey(mob/user, obj/item/mmi/target, params, accepted)
+/datum/vore_look/proc/reform_mmi_prey(mob/user, obj/item/mmi/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */, accepted) as num
 	var/obj/item/mmi/MMI = target
 	var/mob/living/carbon/brain/mmi_occupant = MMI.get_occupant()
 	var/datum/mind_host/mmi_host = get_mind_host(MMI)
@@ -1696,7 +1680,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		rel_take(MMI, nameof(MMI.body_backup))
 
 /// The MMI's occupant answered the reforming offer: the reform goes on with the answer.
-/datum/vore_look/proc/reform_mmi_answered(datum/act/request/A)
+/datum/vore_look/proc/reform_mmi_answered(datum/act/request/A) as null
 	var/mob/user = A.request.asker
 	var/obj/item/mmi/MMI = A.request.subject
 	if(!A.answer || QDELETED(user) || QDELETED(MMI))
@@ -1706,15 +1690,15 @@ SETTER(/datum/vore_look, unsaved_changes)
 	reform_mmi_prey(user, MMI, null, A.answer.value)
 
 /// "Health": Report the prey's vitality.
-/datum/vore_look/proc/pick_health(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_health(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	var/mob/living/ourtarget = target
 	to_chat(user, span_notice("Current health reading for \The [ourtarget]: [round(ourtarget.vitality() * 100)]%"))
 	return TRUE
 
 /// "Process": Instantly digest, absorb, break or knock out a consenting prey.
-/datum/vore_look/proc/pick_process(datum/act/op/A, mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_process(datum/act/op/A, mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	var/mob/living/ourtarget = target
-	var/list/process_options = process_options_of(ourtarget)
+	var/list/process_options /*: list(text) */ = process_options_of(ourtarget)
 
 	if(!process_options.len)
 		to_chat(user, span_vwarning("You cannot instantly process [ourtarget]."))
@@ -1743,7 +1727,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 			return FALSE
 
 /// "Health Check": Report the prey's vitality and what its state keeps it from doing.
-/datum/vore_look/proc/pick_health_check(mob/user, atom/movable/target, params)
+/datum/vore_look/proc/pick_health_check(mob/user, atom/movable/target, params /*: record(pickall=num, intent=text, val=/obj/belly, pick=/atom/movable, option=text, targetBelly=/obj/belly) */) as num
 	var/mob/living/carbon/human/H = target
 	var/target_health = round(H.vitality() * 100)
 	var/condition
@@ -1768,7 +1752,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		to_chat(user, span_vwarning("\The [target] is currently [condition], they will not be able to [condition_consequences]."))
 	return FALSE
 
-/datum/vore_look/proc/perform_prey_ability(datum/act/op/A, belly, ability_arg)
+/datum/vore_look/proc/perform_prey_ability(datum/act/op/A, belly /*: /obj/belly */, ability_arg) as num
 	var/mob/user = A.actor
 	if(isnull(belly))
 		return FALSE
@@ -1792,7 +1776,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 
 	return TRUE
 
-/datum/vore_look/proc/set_spont_belly(datum/act/op/A, attribute, val)
+/datum/vore_look/proc/set_spont_belly(datum/act/op/A, attribute as text, val as text) as num
 	switch(attribute)
 		if("rear")
 			var/spont_target = html_encode(val)
@@ -1820,7 +1804,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 			return TRUE
 	return FALSE
 
-/datum/vore_look/proc/sanitize_fixed_list(list/messages, type, delim = "\n\n", limit)
+/datum/vore_look/proc/sanitize_fixed_list(list/messages, type as text, delim = "\n\n" as text, limit as num) as null
 	if(!limit)
 		CRASH("[type] set message called without limit!")
 	VPPREF_MESSAGE_SANITY(type)
@@ -1844,7 +1828,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 /datum/prompt/choice/vore_load_preferences
 	parent_type = /datum/prompt/choice/vore_reload_preferences
 
-/datum/vore_look/proc/vore_reload_preferences_apply(mob/user)
+/datum/vore_look/proc/vore_reload_preferences_apply(mob/user) as num
 	if(!host().apply_vore_prefs())
 		tgui_alert_async(user, "ERROR: " + STATION_PREF_NAME + "-specific preferences failed to apply!","Error")
 	else
@@ -1852,7 +1836,7 @@ SETTER(/datum/vore_look, unsaved_changes)
 		set_unsaved_changes(FALSE)
 	return TRUE
 
-/datum/vore_look/proc/vore_load_preferences_apply()
+/datum/vore_look/proc/vore_load_preferences_apply() as num
 	// The slot is picked next; picking it applies the preferences.
 	host().load_vore_prefs_from_slot()
 	set_unsaved_changes(TRUE)
@@ -1877,7 +1861,7 @@ CAPABILITIES(/datum/prompt/choice/vore_save_preferences)
 		return "not interactive"
 	return null
 
-/datum/tgui/proc/vore_save_preferences_answered(datum/act/request/A)
+/datum/tgui/proc/vore_save_preferences_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/list/answers = A.request.captured.Copy()
@@ -1885,7 +1869,7 @@ CAPABILITIES(/datum/prompt/choice/vore_save_preferences)
 	var/datum/prompt/choice/vore_save_preferences/asked = A.request
 	asked.panel?.vore_save_preferences_step(src, answers)
 
-/datum/vore_look/proc/vore_save_preferences_step(datum/tgui/ui, list/answers)
+/datum/vore_look/proc/vore_save_preferences_step(datum/tgui/ui, list/answers) as num
 	if(isnewplayer(host()))
 		var/choice = answers["a1"]
 		if(isnull(choice))
@@ -1903,7 +1887,7 @@ CAPABILITIES(/datum/prompt/choice/vore_save_preferences)
 		if(choice != "Yes, save.")
 			return TRUE
 	// Lets check for unsavable bellies...
-	var/list/unsavable_bellies = list()
+	var/list/unsavable_bellies /*: list(text) */ = list()
 	for(var/obj/belly/B in host().vore_organs)
 		if(B.prevent_saving)
 			unsavable_bellies += B.name

@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_COSMETIC
 
-/datum/reagent/glamour/affect_blood(mob/living/carbon/target, removed)
+/datum/reagent/glamour/affect_blood(mob/living/carbon/target, removed as num)
 	grant(target, granted_verb(/mob/living/carbon/human/proc/enter_cocoon), target)
 	target.bloodstr.clear_reagents() //instantly clears reagents afterwards
 	target.ingested.clear_reagents()
@@ -27,7 +27,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/glamour_transparent/affect_blood(mob/living/carbon/target, removed)
+/datum/reagent/glamour_transparent/affect_blood(mob/living/carbon/target, removed as num)
 	if(!get_cloaked(target))
 		act_message(target, null, others = span_infoplain(span_bold("%U%") + " vanishes from sight."))
 		target.cloak()
@@ -48,7 +48,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/glamour_scaling/affect_blood(mob/living/carbon/target, removed)
+/datum/reagent/glamour_scaling/affect_blood(mob/living/carbon/target, removed as num)
 	if(!(/mob/living/proc/set_size in target.verbs))
 		to_chat(target, span_warning("You feel as though you could change size at any moment."))
 		grant(target, granted_verb(/mob/living/proc/set_size), target)
@@ -67,7 +67,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/glamour_twinkling/affect_blood(mob/living/carbon/human/target, removed)
+/datum/reagent/glamour_twinkling/affect_blood(mob/living/carbon/human/target, removed as num)
 	if(target.species.darksight < 10)
 		to_chat(target, span_warning("You can suddenly see much better than before."))
 		rel_private(target, nameof(target.species)) // per-mob change: never mutate the shared species

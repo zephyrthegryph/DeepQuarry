@@ -94,7 +94,7 @@
 	var/helper_calls = 0
 	var/list/last_args
 
-/atom/movable/screen/interim_camera_rerun/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/interim_camera_rerun/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	helper_calls++
 	last_args = args.Copy()
 	return ..()
@@ -103,7 +103,7 @@
 	c_tag = "Interim HUD camera rerun"
 
 /datum/unit_test/engine/interim_screen_camera_rerun_actor
-/datum/unit_test/engine/interim_screen_camera_rerun_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_screen_camera_rerun_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/turf/T = run_loc_floor_bottom_left
 	var/turf/camera_turf = get_step(T, EAST)

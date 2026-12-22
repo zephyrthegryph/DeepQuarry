@@ -72,11 +72,11 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 	op("force_launch", ui_act("force_launch"), then(PROC_REF(ui_act_force_launch)))
 	ref_one(nameof(pod))
 
-/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/ui_act_manual_arm(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/ui_act_manual_arm(datum/act/op/A) as num
 	pod().arming_controller().arm()
 	. = TRUE
 
-/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/ui_act_force_launch(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod/proc/ui_act_force_launch(datum/act/op/A) as num
 	if(pod().can_force())
 		pod().force_launch(src)
 	else if(SSemergency_shuttle.departed && pod().can_launch())	//allow players to manually launch ahead of time if the shuttle leaves
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 	ui_shape(docking_status = enum(list("undocked", "docking", "undocking", "docked")), override_enabled = bool(), exterior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), armed = bool())
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
-/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod_berth/proc/on_emag(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/simple_docking_controller/escape_pod_berth/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You emag the [src], arming the escape pod!"))
 	set_emagged(1)
@@ -120,18 +120,18 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/simple_docking_controller/
 	COOLDOWN_DECLARE(eject_time)
 	var/closing = 0 as num
 
-/datum/docking_port/escape_pod_berth/proc/arm()
+/datum/docking_port/escape_pod_berth/proc/arm() as null
 	if(!armed)
 		set_armed(1)
 		open_hatches()
 
-/datum/docking_port/escape_pod_berth/user_command(command)
+/datum/docking_port/escape_pod_berth/user_command(command as text)
 	if (!armed)
 		return TRUE // Eat all commands.
 	return ..(command)
 
 /// after() callback from prepare_for_undocking(): the latecomers' grace is over.
-/datum/docking_port/escape_pod_berth/proc/eject_timer_fired()
+/datum/docking_port/escape_pod_berth/proc/eject_timer_fired() as null
 	if(!closing)
 		close_hatches()
 		closing = 1

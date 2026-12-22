@@ -25,22 +25,22 @@
 
 /// A factors() entry (code/engine/stats/contributes.dm) held or released a table on this entity, and these stat ids ended with another value. The entity that
 /// caches what its stats feed (a body's vitals) overrides it; the default does nothing.
-/datum/proc/factors_held(list/moved)
+/datum/proc/factors_held(list/moved /*: list(num) */) as null
 	return
 
 /// The key of a table row's (source, part): "t" for the unnamed part, "t:name" for a named one.
 #define TABLE_KEY(part) (isnull(part) ? "t" : "t:[part]")
 
 /// The slot of the entity whose tables a pass is re-reading, or 0 outside a pass.
-GLOBAL_VAR_INIT(stat_pass_slot, 0)
+GLOBAL_VAR_INIT(stat_pass_slot, 0) //: num|null
 /// The stats (skey -> def) the open pass changed a row of.
-GLOBAL_LIST_EMPTY(stat_pass_touched)
+GLOBAL_LIST_EMPTY(stat_pass_touched) //: list(text = /datum/stat_def)
 /// The values (skey -> value) those stats held when the pass first touched them.
-GLOBAL_LIST_EMPTY(stat_pass_before)
+GLOBAL_LIST_EMPTY(stat_pass_before) //: list(text = num|text|path|null)
 
 /// The contribution of one table entry at scale and stacks for the stat's rule, or null when it contributes nothing (the neutral value, or a scale
 /// or a stack count that is not above 0). Pure.
-/proc/stat_table_contribution(datum/stat_def/def, value, scale, stacks)
+/proc/stat_table_contribution(datum/stat_def/def, value /*: num|text|path|list(text = num) */, scale as num, stacks as num) as num
 	if(scale <= 0 || stacks <= 0 || isnull(value))
 		return null
 	switch(def.rule)
@@ -63,7 +63,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 	return null
 
 /// Holds `table` (stat id -> value) for `source` on E. Returns TRUE, or null with the reason reported when the call is refused.
-/proc/hold_table(datum/E, source, alist/table, scale = 1 as num, stacks = 1 as num, part = null, priority = PRIORITY_DEFAULT, declared = FALSE as num)
+/proc/hold_table(datum/E, source /*: num|/datum */, alist/table, scale = 1 as num, stacks = 1 as num, part = null as text, priority = PRIORITY_DEFAULT as num, declared = FALSE as num) as num
 	OP_PURE_GUARD("a table hold on [E?.type] was placed")
 	if(!isdatum(E) || QDELETED(E))
 		declare_report("hold_table([E?.type]): the holder is deleted or not a datum")
@@ -112,7 +112,8 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 			stat_rows_add(rec, row)
 			if(isdatum(source))
 				var/datum/stat_record/src_rec = stat_record_of(source)
-				LAZYOR(src_rec.held_on, SLOT(E))
+				var/member_slot = SLOT(E)
+				LAZYOR(src_rec.held_on, member_slot)
 		if(!touched[def.skey])
 			before[def.skey] = stat_value_now(E, def, null)
 			touched[def.skey] = def
@@ -134,7 +135,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 	return TRUE
 
 /// Releases the rows of `part` of `source`'s tables on E (the unnamed part by default). TRUE when something was released.
-/proc/release_table(datum/E, source, part = null)
+/proc/release_table(datum/E, source /*: num|/datum */, part = null as text) as num
 	OP_PURE_GUARD("a table hold on [E?.type] was released")
 	var/datum/stat_record/rec = isdatum(E) ? E.rx?.stats : null
 	if(!rec?.holds)
@@ -151,7 +152,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 
 /// Opens a pass over E's tables: hold_table() calls for E until hold_tables_end() settle nothing, and the end releases what no call placed. Returns
 /// TRUE, or FALSE (reported) when a pass is already open.
-/proc/hold_tables_begin(datum/E)
+/proc/hold_tables_begin(datum/E) as num
 	if(GLOB.stat_pass_slot)
 		declare_report("hold_tables_begin([E?.type]): a table pass for [slot_datum(GLOB.stat_pass_slot)] is already open")
 		return FALSE
@@ -166,7 +167,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 
 /// Closes the pass: every table row of E no call of the pass placed is released, and each stat the pass changed settles once, in rank order.
 /// Returns how many stats ended with a different value than the pass found; `moved`, when given, receives their ids.
-/proc/hold_tables_end(datum/E, list/moved = null)
+/proc/hold_tables_end(datum/E, list/moved = null) as num
 	if(!GLOB.stat_pass_slot || GLOB.stat_pass_slot != SLOT_KNOWN(E))
 		return 0
 	var/list/touched = GLOB.stat_pass_touched
@@ -200,7 +201,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 			moved?.Add(def.id)
 
 /// Settles the stats a table call changed, once each, in rank order.
-/proc/stat_table_settle(datum/E, list/touched)
+/proc/stat_table_settle(datum/E, list/touched) as null
 	if(!length(touched))
 		return
 	var/list/defs = list()
@@ -210,7 +211,7 @@ GLOBAL_LIST_EMPTY(stat_pass_before)
 
 /// What the stat `stat_id` composes to from `tables` alone, each held at `scale` and `stacks`: the stat's base, the tables' contributions by its
 /// rule, held to its bounds. Pure: it holds nothing and reads no entity, so a source can ask what its tables would give without placing them.
-/proc/stat_fold_tables(stat_id, list/tables, scale = 1 as num, stacks = 1 as num)
+/proc/stat_fold_tables(stat_id as num, list/tables /*: list(list(num = num)) */, scale = 1 as num, stacks = 1 as num) /*returns: num|text|path|list(text = num)*/
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
 		return null

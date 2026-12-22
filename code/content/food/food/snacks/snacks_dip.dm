@@ -17,18 +17,18 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/dip)
 	op("dip_chip", item(/obj/item/reagent_containers/food/snacks/chip), priority(OP_PRIORITY_PART + 1), when_proc(PROC_REF(is_dippable)), label("Dip it"), then(PROC_REF(chip_dipped)))
 
 /// What a chip dipped here becomes, or null when it is not one that can be.
-/obj/item/reagent_containers/food/snacks/dip/proc/dipped_type(obj/item/reagent_containers/food/snacks/item)
+/obj/item/reagent_containers/food/snacks/dip/proc/dipped_type(obj/item/reagent_containers/food/snacks/item) /*returns: path*/
 	if(istype(item, /obj/item/reagent_containers/food/snacks/chip/nacho) && item.icon_state == "nacho")
 		return nachotrans
 	if(istype(item, /obj/item/reagent_containers/food/snacks/chip) && (item.icon_state == "chip" || item.icon_state == "chip_half"))
 		return chiptrans
 	return null
 
-/obj/item/reagent_containers/food/snacks/dip/proc/is_dippable(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/dip/proc/is_dippable(datum/act/op/A) as num
 	return !isnull(dipped_type(A.held))
 
 /// The chip comes out dipped: what it held and some of the dip, in the hand; the dip is used up with its last scoop.
-/obj/item/reagent_containers/food/snacks/dip/proc/chip_dipped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/dip/proc/chip_dipped(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/item = A.held
 	var/chip_type = dipped_type(item)

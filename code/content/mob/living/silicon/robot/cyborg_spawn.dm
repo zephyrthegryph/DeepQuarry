@@ -17,20 +17,20 @@
 
 #define DEFAULT_CYBORG_MODULE "Standard"
 
-/mob/living/silicon/robot/proc/apply_cyborg_chargen_prefs_or_default()
+/mob/living/silicon/robot/proc/apply_cyborg_chargen_prefs_or_default() as null
 	if(icon_selected)
 		return
 	var/datum/preferences/prefs = client?.prefs
 	var/preferred_module = prefs?.read_preference(/datum/preference/text/human/robot_module)
 	if(!preferred_module || !(preferred_module in GLOB.robot_modules) || !is_borg_whitelisted(src, preferred_module))
 		preferred_module = DEFAULT_CYBORG_MODULE
-	var/list/module_sprites = SSrobot_sprites.get_module_sprites(preferred_module, src)
+	var/list/module_sprites /*: list(/datum/robot_sprite) */ = SSrobot_sprites.get_module_sprites(preferred_module, src)
 	if(!length(module_sprites))
 		// Module exists but has no sprite list — shouldn't happen for Standard,
 		// but if it does we still need to apply something. Fall through to the
 		// module-only apply; sprite resolution will land on the SSrobot_sprites
 		// default.
-		var/obj/item/robot_module/module_type = GLOB.robot_modules[preferred_module]
+		var/obj/item/robot_module/module_type /*: path /obj/item/robot_module */ = GLOB.robot_modules[preferred_module]
 		if(module_type)
 			set_modtype(text_or_null(preferred_module))
 			rel_set(src, nameof(module), new module_type(src))

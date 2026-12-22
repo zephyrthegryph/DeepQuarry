@@ -3,7 +3,7 @@
 // delete themselves once the smoke they owe is out.
 
 /// Starts the systems without keeping a reference to either (a caller that does is not a dropped one).
-/datum/unit_test/proc/start_effect_systems(turf/T)
+/datum/unit_test/proc/start_effect_systems(turf/T) as null
 	var/datum/effect/system/explosion/boom = new
 	boom.set_up(T)
 	boom.start()

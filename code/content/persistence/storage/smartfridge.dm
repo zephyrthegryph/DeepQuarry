@@ -6,9 +6,9 @@
 	for(var/datum/stored_item/I in entry.item_records)
 		.[I.item_path] = I.get_amount()
 
-/datum/persistent/storage/smartfridge/CreateEntryInstance(turf/creating, list/token)
+/datum/persistent/storage/smartfridge/CreateEntryInstance(turf/creating, list/token /*: list(text = json) */)
 	var/obj/machinery/smartfridge/S = find_specific_instance(creating)
-	var/list/L = generate_items(token["items"])
+	var/list/L /*: list(/atom|path) */ = generate_items(token["items"])
 	for(var/atom/A in L)
 		if(S.accept_check(A))
 			S.stock(A)
@@ -53,7 +53,7 @@
 		"default" = 10
 	)
 
-/datum/persistent/storage/smartfridge/sheet_storage/generate_items(list/L)
+/datum/persistent/storage/smartfridge/sheet_storage/generate_items(list/L /*: list(/obj/item/stack/material) */)
 	. = list()
 	for(var/obj/item/stack/material/S as anything in L)
 		var/real_path = saved_type_path(saved_type(S))
@@ -67,7 +67,7 @@
 
 		var/count = L[S]
 
-		var/obj/item/stack/material/inst = real_path
+		var/obj/item/stack/material/inst /*: path /obj/item/stack/material */ = real_path
 		var/max_amount = initial(inst.max_amount)
 
 		// Delete some stacks if we want

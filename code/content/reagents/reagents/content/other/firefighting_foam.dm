@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_UNWANTED
 	industrial_use = REFINERYEXPORT_REASON_INDUSTRY
 
-/datum/reagent/firefighting_foam/touch_turf(turf/T, reac_volume)
+/datum/reagent/firefighting_foam/touch_turf(turf/T, reac_volume as num)
 	if(reac_volume >= 1)
 		var/obj/effect/effect/foam/firefighting/F = (locate_on(T, /obj/effect/effect/foam/firefighting))
 		if(!F)
@@ -26,7 +26,7 @@
 
 	T.apply_fire_protection() // Apply fire protection to the turf
 
-/datum/reagent/firefighting_foam/touch_obj(obj/O, reac_volume)
+/datum/reagent/firefighting_foam/touch_obj(obj/O, reac_volume as num)
 	O.water_act(reac_volume / 5)
 
 /datum/reagent/firefighting_foam/touch_mob(mob/living/M, reac_volume)

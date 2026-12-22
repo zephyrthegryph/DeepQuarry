@@ -6,7 +6,7 @@
 
 /// A straight east-west run of `count` floor turfs with no cable or power
 /// machine on it or beside it, so test cables join nothing else.
-/proc/power_test_run(count)
+/proc/power_test_run(count as num) as /list
 	for(var/turf/simulated/floor/start in world)
 		var/list/run = list()
 		var/turf/cur = start
@@ -27,7 +27,7 @@
 			return run
 	return null
 
-/proc/power_test_clear(turf/T)
+/proc/power_test_clear(turf/T) as num
 	if(!T)
 		return TRUE
 	if(locate_on(T, /obj/structure/cable))
@@ -36,7 +36,7 @@
 		return FALSE
 	return TRUE
 
-/proc/power_test_cable(turf/T, d1, d2)
+/proc/power_test_cable(turf/T, d1 as num, d2 as num) as /obj/structure/cable
 	var/obj/structure/cable/C = new(T)
 	C.set_d1(d1)
 	C.set_d2(d2)
@@ -44,7 +44,7 @@
 	return C
 
 /// Knot - wire - ... - wire - knot along `run`.
-/proc/power_test_line(list/run)
+/proc/power_test_line(list/run) as /list
 	var/list/cables = list()
 	var/last = length(run)
 	for(var/i in 1 to last)
@@ -105,23 +105,23 @@
 	var/lost_signals = 0
 	var/restored_signals = 0
 
-/datum/unit_test/power_apc_cycle/proc/on_lost(datum/act/notice/N)
+/datum/unit_test/power_apc_cycle/proc/on_lost(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	lost_signals++
 
-/datum/unit_test/power_apc_cycle/proc/on_restored(datum/act/notice/N)
+/datum/unit_test/power_apc_cycle/proc/on_restored(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	restored_signals++
 
 /// One power step as the game runs it: DM's loads and topology in, one
 /// world step (Rust's laws; SSvg paces it in play), the results polled back.
-/proc/power_test_step()
+/proc/power_test_step() as null
 	SSmachines.process_power()
 	vg_world_run_steps(1)
 	native_system().drain() // the step's APC reports (on_apc_report()) arrive through the frame's outbox, as the kernel's phase N delivers them
 	SSmachines.process_power()
 
-/proc/power_test_apc()
+/proc/power_test_apc() as /obj/machinery/power/apc
 	for(var/obj/machinery/power/apc/candidate as anything in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(candidate.terminal && candidate.cell && candidate.area?.requires_power && !(candidate.broken_now() || candidate.under_maintenance()) && isturf(candidate.loc))
 			return candidate

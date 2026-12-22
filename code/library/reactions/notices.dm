@@ -3,4 +3,4 @@
 // listens (PUBLISH checks WANTS). They are occurrences: ordered, never coalesced.
 
 /// The wearer of these shoes took a step (published by human handle_footstep()).
-ACTION(shoes_step, mob/living/carbon/human/wearer, m_intent, FIXED, notice = /datum/notice/shoes_step)
+ACTION(shoes_step, mob/living/carbon/human/wearer, m_intent /*: text */, FIXED, notice = /datum/notice/shoes_step)

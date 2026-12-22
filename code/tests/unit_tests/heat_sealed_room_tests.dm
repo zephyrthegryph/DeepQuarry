@@ -1,7 +1,7 @@
 // A sealed room with no heat source keeps its temperature (the idle heat drift that cycled the air alarms' heat pumps).
 
 /// The temperatures around a sealed test floor, for the log: its air, its floor solid and each walled neighbour.
-/proc/heat_room_report(turf/simulated/floor/T)
+/proc/heat_room_report(turf/simulated/floor/T) as text
 	var/list/parts = list("air [round(T.turf_air().return_temperature(), 0.001)]", "floor [round(T.get_temperature(), 0.001)]")
 	for(var/dir in GLOB.cardinals_multiz)
 		var/turf/N = get_step_multiz(T, dir)

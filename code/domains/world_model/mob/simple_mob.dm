@@ -21,8 +21,8 @@
 	var/has_hands = 0 as num				// Set to 1 to enable the use of hands and the hands hud
 	var/humanoid_hands = 0 as num			// Can a player in this mob use things like guns or AI cards?
 	var/hand_form = "hands" as text			// Used in IsHumanoidToolUser. 'Your X are not fit-'.
-	var/list/hud_gears				// Slots to show on the hud (typically none)
-	var/ui_icons					// Icon file path to use for the HUD, otherwise generic icons are used
+	var/list/hud_gears /* Slots to show on the hud (typically none) */ //: list(/atom/movable/screen)
+	var/ui_icons					/* Icon file path to use for the HUD, otherwise generic icons are used */ //: /icon|null
 	var/player_msg as text|null					// Message to print to players about 'how' to play this mob on login.
 
 	//Mob icon/appearance settings
@@ -31,11 +31,11 @@
 	var/icon_gib = "generic_gib" as text|null	// The iconstate for being gibbed, optional. Defaults to a generic gib animation.
 	var/icon_rest = null as text|null			// The iconstate for resting, optional
 	var/has_eye_glow = FALSE as num		// If true, adds an overlay over the lighting plane for [icon_state]-eyes.
-	var/custom_eye_color = null
+	var/custom_eye_color = null //: text|null
 
 	//Mob talking settings
 	universal_speak = 0				// Can all mobs in the entire universe understand this one?
-	var/has_langs = list(LANGUAGE_GALCOM)// Text name of their language if they speak something other than galcom. They speak the first one.
+	var/has_langs = list(LANGUAGE_GALCOM) /* Text name of their language if they speak something other than galcom. They speak the first one. */ //: list(text)
 
 	//Movement things.
 	var/movement_cooldown = 1 as num // 1 is slower than normal human speed // Lower is faster.
@@ -48,11 +48,11 @@
 	var/response_help   = "tries to help" as text	// If clicked on help intent
 	var/response_disarm = "tries to disarm" as text // If clicked on disarm intent
 	var/response_harm   = "tries to hurt" as text	// If clicked on harm intent
-	var/list/friends		// Mobs on this list wont get attacked regardless of faction status. Lazy.
+	var/list/friends /* Mobs on this list wont get attacked regardless of faction status. Lazy. */ //: list(/mob/living)
 	var/harm_intent_damage = 3 as num		// How much an unarmed harm click does to this mob.
-	var/list/loot_list		// The list of lootable objects to drop, with "/path = prob%" structure. Interned per subtype in Initialize().
+	var/list/loot_list /* The list of lootable objects to drop, with "/path = prob%" structure. Interned per subtype in Initialize(). */ //: list(path = num)
 	var/obj/item/card/id/myid// An ID card if they have one to give them access to stuff.
-	var/organ_names = /datum/decl/mob_organ_names //'False' bodyparts that can be shown as hit by projectiles in place of the default humanoid bodyplan.
+	var/organ_names = /datum/decl/mob_organ_names /* 'False' bodyparts that can be shown as hit by projectiles in place of the default humanoid bodyplan. */ //: path|null
 
 	//Mob environment settings
 	var/minbodytemp = 250 as num			// Minimum "okay" temperature in kelvin
@@ -76,11 +76,11 @@
 	var/taser_kill = 1 as num				// Is the mob weak to tasers
 
 	//Attack ranged settings
-	var/projectiletype				// The projectiles I shoot
-	var/projectilesound				// The sound I make when I do it
+	var/projectiletype /* The projectiles I shoot */ //: path|null
+	var/projectilesound				/* The sound I make when I do it */ //: text|/sound|null
 	var/projectile_accuracy = 0 as num		// Accuracy modifier to add onto the bullet when its fired.
 	var/projectile_dispersion = 0 as num	// How many degrees to vary when I do it.
-	var/casingtype					// What to make the hugely laggy casings pile out of
+	var/casingtype /* What to make the hugely laggy casings pile out of */ //: path|null
 
 	// Reloading settings, part of ranged code
 	var/needs_reload = FALSE as num							// If TRUE, mob needs to reload occasionally
@@ -92,8 +92,8 @@
 	//Mob melee settings
 	var/melee_damage_lower = 2 as num		// Lower bound of randomized melee damage
 	var/melee_damage_upper = 6 as num		// Upper bound of randomized melee damage
-	var/list/attacktext
-	var/list/friendly
+	var/list/attacktext //: list(text)
+	var/list/friendly //: list(text)
 	var/attack_sound = null as text|null				// Sound to play when I attack
 	var/melee_miss_chance = 0 as num			// percent chance to miss a melee attack.
 	var/attack_armor_pen = 0 as num			// How much armor pen this attack has.
@@ -136,7 +136,7 @@
 	// Used for if the mob can drop limbs. Overrides the icon cache key, so it doesn't keep remaking the icon needlessly.
 	var/understands_common = TRUE as num // Makes it so that simplemobs can understand galcomm without being able to speak it.
 	var/heal_countdown = 5 as num // A cooldown ticker for passive healing
-	var/list/myid_access	// Lazy per-subtype constant.
+	var/list/myid_access /* Lazy per-subtype constant. */ //: list(num)
 	var/ID_provided = FALSE as num
 	// Move/Shoot/Attack delays based on damage
 	var/damage_fatigue_mult = 1 as num			// Our multiplier for how heavily mobs are affected by injury. [UPDATE THIS IF THE FORMULA CHANGES]: Formula = injury_level = round(rand(1,3) * damage_fatigue_mult * clamp(((rand(2,5) * vitality()) - rand(0,2)), 1, 5))
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob)
 // Verbs every simple mob has, or doesn't, by what it is (code/engine/grant_verbs.dm).
 
 /// Its ID card, when its type gives it one (owns_one(starts =)), with the type's access.
-/mob/living/simple_mob/proc/start_id(current, mapload) as /obj/item/card/id
+/mob/living/simple_mob/proc/start_id(current /*: /datum|path|null */, mapload as num) as /obj/item/card/id
 	if(!ID_provided)
 		return null
 	var/obj/item/card/id/card = new /obj/item/card/id(src)
@@ -222,19 +222,19 @@ CAPABILITIES(/mob/living/simple_mob)
 	return card
 
 /// The access its ID card starts with: the type's myid_access (a subtype may add to it).
-/mob/living/simple_mob/proc/id_access()
+/mob/living/simple_mob/proc/id_access() as /list /*returns: list(num)*/
 	return myid_access ? myid_access.Copy() : list()
 
 /// Its organ names' shared decl (per_type()).
-/mob/living/simple_mob/proc/organ_names_decl(var_name)
+/mob/living/simple_mob/proc/organ_names_decl(var_name as text) as /datum/decl
 	return organ_names ? GET_DECL(organ_names) : null
 
 /// Its living state, or its type's icon state when it has none (derives(), once at init, after the rolls).
-/mob/living/simple_mob/proc/default_icon_living()
+/mob/living/simple_mob/proc/default_icon_living() as text
 	return icon_living || initial(icon_state)
 
 // eye glow comes off and belly contents are released.
-/mob/living/simple_mob/on_destroy(force)
+/mob/living/simple_mob/on_destroy(force as num)
 	release_vore_contents()
 	..()
 
@@ -248,7 +248,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	if(hasthermals)
 		grant(src, granted_verb(/mob/living/simple_mob/proc/hunting_vision), src) //So that maint preds can see prey through walls, to make it easier to find them.
 
-/mob/living/simple_mob/proc/pick_size()
+/mob/living/simple_mob/proc/pick_size() as null
 	set name = "Pick Size"
 
 	if(picked_size)
@@ -261,7 +261,7 @@ CAPABILITIES(/mob/living/simple_mob)
 	var/nagmessage = "Pick a size between [RESIZE_MINIMUM * 100] to [RESIZE_MAXIMUM * 100]%. (Only usable once!)"
 	open_request(src, /datum/prompt/number, PROC_REF(size_picked), answerer = src, title = "Pick a Size", question = nagmessage, default = size_multiplier*100, max_value = RESIZE_MAXIMUM * 100, min_value = RESIZE_MINIMUM * 100, timeout = 0)
 
-/mob/living/simple_mob/proc/size_picked(datum/act/request/A)
+/mob/living/simple_mob/proc/size_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/new_size = A.answer.value
@@ -269,7 +269,7 @@ CAPABILITIES(/mob/living/simple_mob)
 		resize(new_size/100, uncapped = has_large_resize_bounds(), ignore_prefs = TRUE)
 		set_picked_size(TRUE)
 
-/mob/living/simple_mob/proc/pick_color()
+/mob/living/simple_mob/proc/pick_color() as null
 	set name = "Pick Color"
 	set desc = "You can set your color!"
 	if(picked_color)
@@ -277,19 +277,19 @@ CAPABILITIES(/mob/living/simple_mob)
 		return
 	open_request(src, /datum/prompt/color, PROC_REF(color_picked), answerer = usr, question = "Choose a color.", default = color, timeout = 0)
 
-/mob/living/simple_mob/proc/color_picked(datum/act/request/A)
+/mob/living/simple_mob/proc/color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(!picked_color)
 		set_color(A.answer.value)
 	set_picked_color(TRUE)
 
-/mob/living/simple_mob/SelfMove(turf/n, direct, movetime)
+/mob/living/simple_mob/SelfMove(turf/n, direct as num, movetime as num)
 	var/turf/old_turf = get_turf(src)
 	var/old_dir = dir
 	. = ..()
 	if(. && movement_shake_radius)
-		for(var/mob/living/L in range(movement_shake_radius, src))
+		for(var/mob/living/L in exterior_range(movement_shake_radius, src))
 			shake_camera(L, 1, 1)
 	if(turn_sound && dir != old_dir)
 		playsound(src, turn_sound, 50, 1)
@@ -347,12 +347,12 @@ CAPABILITIES(/mob/living/simple_mob)
 	. += ""
 	. += "Health: [round(vitality() * 100)]%"
 
-/mob/living/simple_mob/proc/chase_target(ticker)
+/mob/living/simple_mob/proc/chase_target(ticker as num) as null
 	if(QDELETED(movement_target))
 		rel_clear(src, nameof(movement_target))
 		return
 
-	if(ticker < 10 && (get_dist(src, movement_target) > 1)) //We only chase our target for 10 tiles or until we are next to them.
+	if(ticker < 10 && (exterior_dist(src, movement_target) > 1)) //We only chase our target for 10 tiles or until we are next to them.
 		step_to(src,movement_target,1)
 		after(src, 0.3 SECONDS, PROC_REF(chase_target), with = list(++ticker))
 		return
@@ -365,13 +365,13 @@ CAPABILITIES(/mob/living/simple_mob)
 		visible_emote("stares at the [movement_target] that [movement_target.loc] has with an unknowable gaze.")
 	rel_clear(src, nameof(movement_target))
 
-/mob/living/simple_mob/say_quote(message, datum/language/speaking = null)
+/mob/living/simple_mob/say_quote(message as text, datum/language/speaking = null)
 	if(speak_emote.len)
 		. = pick(speak_emote)
 	else if(speaking)
 		. = ..()
 
-/mob/living/simple_mob/get_speech_ending(verb, ending)
+/mob/living/simple_mob/get_speech_ending(verb as text, ending)
 	return verb
 
 /mob/living/simple_mob/is_sentient()
@@ -398,7 +398,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
  * How injured are we? Returns a number that is then added to movement cooldown and firing/melee delay respectively.
  * Called by movement_delay and our firing/melee delay checks
 */
-/mob/living/simple_mob/proc/get_injury_level(mob/living/simple_mob/M)
+/mob/living/simple_mob/proc/get_injury_level(mob/living/simple_mob/M) as null
 	var/h = vitality() // 0..1 wellness left (pain-free: simple bodies don't feel pain)
 	if(h > 0) 												// Safety: nothing to compute for a dead/zeroed body
 		if(h <= threshold) 									// Did our health go below our threshold %?
@@ -407,7 +407,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		else												// Healed back over our threshold percentage: reset
 			injury_level = 0								// Reset to no slowdown
 
-/mob/living/simple_mob/proc/ColorMate()
+/mob/living/simple_mob/proc/ColorMate() as null
 	set name = "Recolour"
 	set desc = "Allows to recolour once."
 
@@ -420,7 +420,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 //Thermal vision adding
 
-/mob/living/simple_mob/proc/hunting_vision()
+/mob/living/simple_mob/proc/hunting_vision() as null
 	set name = "Track Prey Through Walls"
 	set desc = "Uses you natural predatory instincts to seek out prey even through walls, or your natural survival instincts to spot predators from a distance."
 
@@ -435,7 +435,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 /mob/living/simple_mob/proc/character_directory_species() as text
 	return "simplemob"
 
-/mob/living/simple_mob/proc/toggle_vore_icons()
+/mob/living/simple_mob/proc/toggle_vore_icons() as null
 	if(!vore_icons && !vore_icons_cache)
 		to_chat(src,span_warning("This simplemob has no vore sprite."))
 	else if(isnull(vore_icons_cache))
@@ -447,11 +447,11 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		vore_icons_cache = null
 		to_chat(src,span_warning("Vore sprite enabled."))
 
-/mob/living/simple_mob/proc/toggle_vore_icons_op(datum/act/op/A)
+/mob/living/simple_mob/proc/toggle_vore_icons_op(datum/act/op/A) as null
 	toggle_vore_icons()
 
 /// Simple mob slip logic, should be overriden if you want the simple mob to slip under certain conditions
-/mob/living/simple_mob/proc/animal_slip(wet_level, dirtslip) as num
+/mob/living/simple_mob/proc/animal_slip(wet_level as num, dirtslip as num) as num
 	return FALSE
 
 // === merged from simple_mob_vr.dm during hard-fork de-suffix (verified no override-order change) ===
@@ -465,7 +465,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 	var/vore_max_size = RESIZE_HUGE as num		// The max size this mob will consider eating
 	var/vore_min_size = RESIZE_TINY as num 	// The min size this mob will consider eating
-	var/vore_bump_chance = 0			// Chance of trying to eat anyone that bumps into them, regardless of hostility
+	var/vore_bump_chance = 0 as num // Chance of trying to eat anyone that bumps into them, regardless of hostility
 	var/vore_bump_emote	= "grabs hold of" as text				// Allow messages for bumpnom mobs to have a flavorful bumpnom
 	var/vore_pounce_chance = 5 as num			// Chance of this mob knocking down an opponent
 	COOLDOWN_DECLARE(vore_pounce_cooldown) // Cooldown timer - if it fails a pounce it won't pounce again for a while
@@ -544,7 +544,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		return 0
 	return 1
 
-/mob/living/simple_mob/apply_attack(atom/A, damage_to_do, stance = I_HURT)
+/mob/living/simple_mob/apply_attack(atom/A, damage_to_do as num, stance = I_HURT as text)
 	if(isliving(A)) // Converts target to living
 		var/mob/living/L = A
 
@@ -581,7 +581,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		return max(0,(vore_pounce_successrate - (vore_pounce_falloff * TargetHealthPercent)))
 
-/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100 as num)
+/mob/living/simple_mob/proc/PounceTarget(mob/living/M, successrate = 100 as num) as /mob/living
 	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 	if(prob(successrate)) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)
@@ -598,7 +598,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 // Attempt to eat target
 // TODO - Review this.  Could be some issues here
-/mob/living/simple_mob/proc/EatTarget(mob/living/M)
+/mob/living/simple_mob/proc/EatTarget(mob/living/M) as /mob/living
 	// ai_log("vr/EatTarget() [M]",2) // AI TEMPORARY REMOVAL
 	// stop_automated_movement = 1 // AI TEMPORARY REMOVAL
 	var/old_target = M
@@ -618,7 +618,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	// stop_automated_movement = 0 // AI TEMPORARY EDIT
 
 // Make sure you don't call ..() on this one, otherwise you duplicate work.
-/mob/living/simple_mob/init_vore(force)
+/mob/living/simple_mob/init_vore(force as num)
 	if(force)
 		set_vore_active(TRUE)
 		set_voremob_loaded(TRUE)
@@ -643,7 +643,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	pref_set(src, PREF_SPONT_PRED, PREF_YES) // Mobs will eat anyone that decides to drop/slip into them by default.
 	load_default_bellies()
 
-/mob/living/simple_mob/proc/load_default_bellies()
+/mob/living/simple_mob/proc/load_default_bellies() as null
 	//A much more detailed version of the default /living implementation
 	var/obj/belly/B = new /obj/belly(src)
 	set_vore_selected(src, B)
@@ -693,11 +693,11 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	B.set_belly_fullscreen_color2("#823232")
 
 /// Something walked into it (the bump action's notice): it may try to eat the bumper.
-/mob/living/simple_mob/proc/bumped_by(datum/act/A)
+/mob/living/simple_mob/proc/bumped_by(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	tryBumpNom(N.bumper)
 
-/mob/living/simple_mob/proc/tryBumpNom(mob/tmob)
+/mob/living/simple_mob/proc/tryBumpNom(mob/tmob) as num
 	//returns TRUE if we actually start an attempt to bumpnom, FALSE if checks fail or the random bump nom chance fails
 	if(istype(tmob) && will_eat(tmob) && !istype(tmob, type) && prob(vore_bump_chance) && !ckey) //check if they decide to eat. Includes sanity check to prevent cannibalism.
 		if(!nature_of(src).faction_bump_vore && mob_rules_of(src).faction == mob_rules_of(tmob).faction)
@@ -712,7 +712,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	return FALSE
 
 // Checks to see if mob doesn't like this kind of turf
-/mob/living/simple_mob/IMove(turf/newloc, safety = TRUE)
+/mob/living/simple_mob/IMove(turf/newloc, safety = TRUE as num)
 	if(istype(newloc,/turf/open/fixed/floor/sky))
 		return MOVEMENT_FAILED //Mobs aren't that stupid, probably
 	return ..() // Procede as normal.
@@ -738,12 +738,12 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	. =..()
 	ridden().visible_message(span_notice("[M] stops riding [ridden()]!"))
 
-/datum/riding/simple_mob/get_offsets(pass_index) // list(dir = x, y, layer)
+/datum/riding/simple_mob/get_offsets(pass_index as num) // list(dir = x, y, layer)
 	var/mob/living/simple_mob/L = ridden()
 	var/scale = L.size_multiplier
 	var/scale_difference = (L.size_multiplier - rider_size) * 10
 
-	var/list/values = list(
+	var/list/values /*: list(text = list(num)) */ = list(
 		"[NORTH]" = list(0, L.mount_offset_y*scale + scale_difference, ABOVE_MOB_LAYER),
 		"[SOUTH]" = list(0, L.mount_offset_y*scale + scale_difference, BELOW_MOB_LAYER),
 		"[EAST]" = list(-L.mount_offset_x*scale, L.mount_offset_y*scale + scale_difference, ABOVE_MOB_LAYER),
@@ -751,7 +751,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 
 	return values
 
-/mob/living/simple_mob/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+/mob/living/simple_mob/buckle_mob(mob/living/M, authority /*: num|/datum/authority_grant */ = null, check_loc = TRUE as num)
 	if(authority_skips(authority, SKIP_REQUIREMENTS))
 		return ..() // Skip our checks
 	if(!riding_datum)
@@ -777,7 +777,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		riding_datum.rider_size = H.size_multiplier
 		src?.buckled_mob_list()[H] = "riding"
 
-/mob/living/simple_mob/unarmed_touch(mob/living/user, stance = I_HELP)
+/mob/living/simple_mob/unarmed_touch(mob/living/user, stance = I_HELP as text)
 	if(riding_datum && LAZYLEN(src?.buckled_mob_list()))
 		//We're getting off!
 		if(user in src?.buckled_mob_list())
@@ -789,7 +789,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		. = ..()
 
-/mob/living/simple_mob/proc/animal_mount(mob/living/M)
+/mob/living/simple_mob/proc/animal_mount(mob/living/M) as null
 	set name = "Animal Mount/Dismount"
 	set desc = "Let people ride on you."
 
@@ -804,10 +804,10 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	if(buckle_mob(M))
 		visible_message(span_notice("[M] starts riding [name]!"))
 
-/mob/living/simple_mob/handle_message_mode(message_mode, message, verb, used_radios, speaking, alt_name)
+/mob/living/simple_mob/handle_message_mode(message_mode as text, message as text, verb as text, used_radios /*: list(/obj/item/radio) */, speaking /*: /datum/language|list(/obj/item/radio) */, alt_name)
 	if(message_mode)
 		if(message_mode == "intercom")
-			for(var/obj/item/radio/intercom/I in view(1, null))
+			for(var/obj/item/radio/intercom/I in exterior_seen(1, null))
 				I.talk_into(src,message,message_mode,verb,speaking)
 				used_radios += I
 		if(message_mode == "headset")
@@ -822,7 +822,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		..()
 
-/mob/living/simple_mob/proc/leap()
+/mob/living/simple_mob/proc/leap() as null
 	set name = "Pounce Target"
 	set desc = "Select a target to pounce at."
 
@@ -834,19 +834,19 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		to_chat(src, "You cannot leap in your current state.")
 		return
 
-	var/list/choices = list()
-	for(var/mob/living/M in view(3,src))
+	var/list/choices /*: list(/mob/living) */ = list()
+	for(var/mob/living/M in exterior_seen(3,src))
 		choices += M
 	choices -= src
 
 	open_request(src, /datum/prompt/choice, PROC_REF(leap_target_chosen), answerer = src, title = "Target Choice", question = "Who do you wish to leap at?", choices = choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/simple_mob/proc/leap_target_chosen(datum/act/request/A)
+/mob/living/simple_mob/proc/leap_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/T = A.answer.value
 
-	if(get_dist(get_turf(T), get_turf(src)) > 3) return
+	if(exterior_dist(get_turf(T), get_turf(src)) > 3) return
 
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
@@ -865,7 +865,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	set_pixel_y(default_pixel_y)
 	after(src, 0.5 SECONDS, PROC_REF(leap_land), with = list(T), keeps_dead = TRUE)
 
-/mob/living/simple_mob/proc/leap_land(mob/living/T)
+/mob/living/simple_mob/proc/leap_land(mob/living/T) as null
 	if(status_flags & LEAPING) set_status_flags(status_flags & ~LEAPING)
 
 	if(!T || !Adjacent(T))
@@ -887,13 +887,13 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 // sets, so every override stays after its base definition (resolution preserved). ===
 /mob/living/simple_mob
 	//speech sounds
-	var/list/speech_sounds = list() // ALLOW(instance_list): d: per-mob speech_sounds, sized at creation and filled in place; mobs are few
+	var/list/speech_sounds = list() /* ALLOW(instance_list): d: per-mob speech_sounds, sized at creation and filled in place; mobs are few */ //: list(/file)
 	var/speech_chance = 75 as num //mobs can be a bit more emotive than carbon/humans
 	var/speech_sound_enabled = TRUE as num
 
 	//spitting projectiles
 	var/spitting = 0 as num
-	var/spit_projectile = null // what our spit projectile is. Can be anything
+	var/spit_projectile = null /* what our spit projectile is. Can be anything */ //: path|null
 
 	//no stripping of simplemobs
 
@@ -902,7 +902,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 		Spit(A)
 	. = ..()
 
-/mob/living/simple_mob/proc/toggle_speech_sounds()
+/mob/living/simple_mob/proc/toggle_speech_sounds() as num
 	set name = "Toggle Species Speech Sounds"
 	set desc = "Toggle if your species defined speech sound has a chance of playing on a Say"
 
@@ -931,10 +931,10 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 // 		update_transform_horizontal()
 
 /// A creature rolled to a random icon scale keeps its proportions: rolls(nameof(icon_scale_y), PROC_REF(roll_same_scale), from = list(nameof(icon_scale_x))).
-/mob/living/simple_mob/proc/roll_same_scale(datum/roller/R)
+/mob/living/simple_mob/proc/roll_same_scale(datum/roller/R) as num
 	return icon_scale_x
 
-/mob/living/simple_mob/proc/update_transform_horizontal()
+/mob/living/simple_mob/proc/update_transform_horizontal() as null
 	// First, get the correct size.
 	var/desired_scale_x = size_multiplier * icon_scale_x
 	var/desired_scale_y = size_multiplier * icon_scale_y
@@ -965,7 +965,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	// src.transform = M //
 	animate(src, transform = M, time = anim_time)
 
-/mob/living/simple_mob/proc/use_headset()
+/mob/living/simple_mob/proc/use_headset() as null
 	set name = "Use Headset"
 	set desc = "Opens your headset's GUI, if you have one."
 
@@ -974,7 +974,7 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		to_chat(src, span_warning("Your mob does not have a radio in its radio slot."))
 
-/mob/living/simple_mob/proc/use_pda()
+/mob/living/simple_mob/proc/use_pda() as null
 	set name = "Use PDA"
 	set desc = "Opens your PDA's GUI, if you have one."
 
@@ -983,12 +983,12 @@ TYPE_TABLE_DECLARE(/datum/decl/mob_organ_names, mob_organ_hit_zones, list("body"
 	else
 		to_chat(src, span_warning("Your mob does not have a PDA in its ID slot."))
 
-/mob/living/simple_mob/proc/hunting_vision_ends()
+/mob/living/simple_mob/proc/hunting_vision_ends() as null
 	to_chat(src, "Your concentration wears off.")
 	sight -= SEE_MOBS
 
-/mob/living/simple_mob/proc/build_friendly()
+/mob/living/simple_mob/proc/build_friendly() as /list /*returns: list(text)*/
 	return list("nuzzles")
 
-/mob/living/simple_mob/proc/build_attacktext()
+/mob/living/simple_mob/proc/build_attacktext() as /list /*returns: list(text)*/
 	return list("attacked")

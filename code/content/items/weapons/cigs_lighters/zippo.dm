@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/flame/lighter/zippo)
 
 /// A zippo flips open and shut with its own states.
 /obj/item/flame/lighter/zippo/toggled(datum/act/op/A)
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(detonator_mode)
 		return OP_DECLINE
 	if(!base_state)

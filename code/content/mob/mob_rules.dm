@@ -8,7 +8,7 @@
 
 STATIC_ENTRY(mob_rules)
 
-/proc/mob_rules(universal_understand = null, forced_psay = null, vent_crawl_time = null, faction = null) as /datum/entry
+/proc/mob_rules(universal_understand = null as num, forced_psay = null as num, vent_crawl_time = null as num, faction = null as text) as /datum/entry
 	return entry_make(ENTRY_MOB_RULES, null, list("universal_understand" = universal_understand, "forced_psay" = forced_psay, "vent_crawl_time" = vent_crawl_time, "faction" = faction))
 
 /datum/type_trait/mob_rules
@@ -41,10 +41,10 @@ READS_AS(/proc/mob_rules_of, MOB_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_MOB_RULES)
 
-/mob/proc/set_universal_understand(value)
+/mob/proc/set_universal_understand(value as num) as num
 	return set_trait(src, ENTRY_MOB_RULES, "universal_understand", value)
 
-/mob/proc/set_forced_psay(value)
+/mob/proc/set_forced_psay(value as num) as num
 	return set_trait(src, ENTRY_MOB_RULES, "forced_psay", value)
 
 /// The standings engine reads a subject's faction through standing_faction(); a mob's is its mob_rules faction (no `faction` var is left to read).
@@ -52,8 +52,8 @@ READS_AS(/proc/mob_rules_of, MOB_RULES_KEY)
 	var/faction = mob_rules_of(src).faction
 	return (istext(faction) && length(faction)) ? faction : null
 
-/mob/proc/set_faction(value)
+/mob/proc/set_faction(value as text) as num
 	return set_trait(src, ENTRY_MOB_RULES, "faction", value)
 
-/mob/proc/set_vent_crawl_time(value)
+/mob/proc/set_vent_crawl_time(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_RULES, "vent_crawl_time", value)

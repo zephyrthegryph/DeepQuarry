@@ -138,18 +138,18 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	setup(PROC_REF(take_id_and_station))
 
 /// Takes its id, and counts as a station crystal on a station level.
-/obj/machinery/power/supermatter/proc/take_id_and_station()
+/obj/machinery/power/supermatter/proc/take_id_and_station() as null
 	uid = next_serial(machinery)
 	if(src.z in using_map.station_levels) // Looping Alarms
 		stationcrystal = TRUE // Looping Alarms
 
 
 /// Its hum: the calm loop, playing from the start.
-/obj/machinery/power/supermatter/proc/make_soundloop(datum/act/A)
+/obj/machinery/power/supermatter/proc/make_soundloop(datum/act/A) as /datum/looping_sound/supermatter
 	return new /datum/looping_sound/supermatter(list(src), TRUE)
 
 // an undelaminated deletion is reported; contract telemetry ends.
-/obj/machinery/power/supermatter/on_destroy(force)
+/obj/machinery/power/supermatter/on_destroy(force as num)
 	if(!delamination_delete)
 		log_game("SUPERMATTER([x],[y],[z]) deleted outside its delamination path. Power:[power], Oxygen:[oxygen], Damage:[damage], Integrity:[get_integrity()], QDEL source:[datum_flags]")
 		message_admins("WARNING: A supermatter at ([x],[y],[z]) was deleted without completing its delamination path. Check game and runtime logs.")
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		), "supermatter-destroyed:[handle_text(handle_of(src))]:[world.time]", src)
 	..()
 
-/obj/machinery/power/supermatter/proc/get_status()
+/obj/machinery/power/supermatter/proc/get_status() as num
 	var/turf/T = get_turf(src)
 	if(!T)
 		return SUPERMATTER_ERROR
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		return SUPERMATTER_NORMAL
 	return SUPERMATTER_INACTIVE
 
-/obj/machinery/power/supermatter/proc/get_epr()
+/obj/machinery/power/supermatter/proc/get_epr() as num
 	var/turf/T = get_turf(src)
 	if(!istype(T))
 		return
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	return round(xgm_total_moles(air) / 23.1, 0.01)
 
 /// Starts the delamination: the pull, then the effects after `pull_time` (explode_effects()).
-/obj/machinery/power/supermatter/proc/explode()
+/obj/machinery/power/supermatter/proc/explode() as null
 	message_admins("Supermatter exploded at ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 	log_game("SUPERMATTER([x],[y],[z]) Exploded. Power:[power], Oxygen:[oxygen], Damage:[damage], Integrity:[get_integrity()]")
 	set_anchored(TRUE)
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 	after(src, pull_time, PROC_REF(explode_effects))
 
-/obj/machinery/power/supermatter/proc/explode_effects()
+/obj/machinery/power/supermatter/proc/explode_effects() as null
 	var/turf/TS = get_turf(src)		// The turf supermatter is on. SM being in a locker, exosuit, or other container shouldn't block it's effects that way.
 	if(!istype(TS))
 		return
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		strength = DETONATION_RADS * 5
 	)
 
-	var/list/affected_z = GetConnectedZlevels(TS.z)
+	var/list/affected_z /*: list(num) */ = GetConnectedZlevels(TS.z)
 
 	// Effect 1: Radiation, weakening to all mobs on Z level
 	for(var/z_to_affect in affected_z)
@@ -293,11 +293,11 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	after(null, 0.5 SECONDS, GLOBAL_PROC_REF(leave_broken_supermatter), with = list(TS))
 	destroyed(src)
 
-/proc/leave_broken_supermatter(turf/TS)
+/proc/leave_broken_supermatter(turf/TS) as null
 	new /obj/item/broken_sm(TS)
 
 //Changes color and luminosity of the light to these values if they were not already set
-/obj/machinery/power/supermatter/proc/shift_light(lum, clr)
+/obj/machinery/power/supermatter/proc/shift_light(lum as num, clr as text) as null
 	if(lum != glow_of(src).range || clr != glow_of(src).color)
 		set_glow(src, GLOW(lum, null, clr))
 
@@ -309,7 +309,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	integrity = integrity < 0 ? 0 : integrity
 	return integrity
 
-/obj/machinery/power/supermatter/proc/announce_warning()
+/obj/machinery/power/supermatter/proc/announce_warning() as null
 	var/integrity = get_integrity()
 	var/alert_msg = " Integrity at [integrity]%"
 	var/message_sound = 'sound/ambience/matteralarm.ogg'
@@ -367,10 +367,10 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 /// One step of the crystal (every MACHINE_SERVICE_INTERVAL): warnings and the countdown, the anomalies, its sound, then the reaction with a share
 /// of the air around it (power, damage and exhaust), the hallucinations and the radiation, and the radiation loss. Off a turf (a crate, an
 /// exosuit) it does nothing until it is back on one.
-/obj/machinery/power/supermatter/proc/sm_step(datum/act/timer/A)
-	var/turf/L = loc
-	if(!istype(L))
+/obj/machinery/power/supermatter/proc/sm_step(datum/act/timer/A) as null
+	if(!istype(loc, /turf))
 		return
+	var/turf/L = loc
 
 	if(damage > explosion_point)
 		if(!exploded)
@@ -484,9 +484,9 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 	spent(removed)
 
-	for(var/mob/living/carbon/human/l in view(src, min(7, round(sqrt(power/6))))) // If they can see it without mesons on.  Bad on them.
+	for(var/mob/living/carbon/human/l in exterior_seen(src, min(7, round(sqrt(power/6))))) // If they can see it without mesons on.  Bad on them.
 		if(!istype(l.get_equipped_item(SLOT_ID_EYES), /obj/item/clothing/glasses/meson) || l.is_incorporeal()) //Only mesons can protect you! OR if they're not in the same plane of existence
-			l.status_set(STAT_HALLUCINATING, max(0, min(200, l.status_units(STAT_HALLUCINATING) + power * config_hallucination_power * sqrt( 1 / max(1,get_dist(l, src)) ) ) ))
+			l.status_set(STAT_HALLUCINATING, max(0, min(200, l.status_units(STAT_HALLUCINATING) + power * config_hallucination_power * sqrt( 1 / max(1,exterior_dist(l, src)) ) ) ))
 
 	// At a power mult of 0.025 for range, this means a 1000power SM (about normal) will reach 25 tiles and be putting off rad pulses of 500. With 0 protection, you have a 10% chance of getting hit.
 	radiation_pulse(
@@ -500,7 +500,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 	power -= (power/DECAY_FACTOR)**3		//energy losses due to radiation
 	if(SScontracts?.has_event_subscribers(CONTRACT_EVENT_MACHINE_RESULT))
-		var/list/telemetry_metrics = list(
+		var/list/telemetry_metrics /*: list(text = null|num) */ = list(
 			"eer" = power,
 			"epr" = get_epr(),
 			"integrity" = get_integrity(),
@@ -527,7 +527,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	if(final_countdown == 1)
 		look.overlay("causality_field")
 
-/obj/machinery/power/supermatter/proc/countdown()
+/obj/machinery/power/supermatter/proc/countdown() as null
 	if(!final_countdown)
 		if(!causalitywarn)
 			if(src.z in using_map.station_levels)
@@ -548,7 +548,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	countdown_tick(SUPERMATTER_COUNTDOWN_TIME)
 
 /// One second of the final countdown (`i` deciseconds left); explodes when it runs out.
-/obj/machinery/power/supermatter/proc/countdown_tick(i)
+/obj/machinery/power/supermatter/proc/countdown_tick(i as num) as null
 	if(i < 0)
 		explode()
 		return
@@ -582,7 +582,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	return 0
 
 /// A hand (or a cyborg's empty touch) on the crystal: whoever touched it is consumed.
-/obj/machinery/power/supermatter/proc/touched(datum/act/op/A)
+/obj/machinery/power/supermatter/proc/touched(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You reach out and touch %T%. Everything starts burning and all you can hear is ringing. Your last thought is \"That was not a wise decision.\"")), \
 		MSG_OTHERS(span_warning("%U% reaches out and touches %T%, inducing a resonance... %Their% body starts to glow and bursts into flames before flashing into ash.")), \
@@ -593,7 +593,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 // This is purely informational UI that may be accessed by AIs or robots
 /obj/machinery/power/supermatter/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["detonating"] = grav_pulling
 	data["integrity_percentage"] = round(get_integrity())
 	var/datum/gas_mixture/env = null
@@ -610,7 +610,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	return data
 
 /// Anything held to the crystal is consumed, and the hand that held it is irradiated.
-/obj/machinery/power/supermatter/proc/touched_with(datum/act/op/A)
+/obj/machinery/power/supermatter/proc/touched_with(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	act_message(user, src, MSG_SELF(span_danger("You touch %I% to %T% when everything suddenly goes silent.\"") + "\n" + span_notice("%I% flashes into dust as you flinch away from %T%.")), \
@@ -627,7 +627,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	return OP_OK
 
 /// Whatever walks or drifts into the crystal is consumed (effects pass through).
-/obj/machinery/power/supermatter/proc/bumped_into(datum/act/A)
+/obj/machinery/power/supermatter/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	if(!AM || QDELETED(AM) || istype(AM, /obj/effect))
@@ -643,7 +643,7 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 
 	Consume(AM)
 
-/obj/machinery/power/supermatter/proc/Consume(mob/living/user)
+/obj/machinery/power/supermatter/proc/Consume(mob/living/user) as null
 	if(istype(user))
 		user.dust()
 		power += 200
@@ -653,8 +653,8 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	power += 200
 
 		//Some poor sod got eaten, go ahead and irradiate people nearby.
-	for(var/mob/living/l in range(10))
-		if(l in view())
+	for(var/mob/living/l in exterior_range(10))
+		if(l in exterior_seen())
 			l.show_message(span_warning("As \the [src] slowly stops resonating, you find your skin covered in new radiation burns."), 1,\
 				span_warning("The unearthly ringing subsides and you notice you have new radiation burns."), 2)
 		else
@@ -667,8 +667,8 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 		strength = 200
 	)
 
-/proc/supermatter_pull(atom/target, pull_range = 255, pull_power = STAGE_FIVE)
-	for(var/atom/A in range(pull_range, target))
+/proc/supermatter_pull(atom/target, pull_range = 255 as num, pull_power = STAGE_FIVE as num) as null
+	for(var/atom/A in exterior_range(pull_range, target))
 		A.singularity_pull(target, pull_power)
 
 // airflow procs were ZAS-only; LINDA has no whole-zone shoves and the
@@ -707,10 +707,10 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 	var/active = null as num|null
 
 /// Declared setup: announce broken shard, after the complete parent chain.
-/obj/item/broken_sm/proc/announce_broken_shard()
+/obj/item/broken_sm/proc/announce_broken_shard() as null
 	message_admins("Broken SM shard created at ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 
-/obj/item/broken_sm/proc/radiate()
+/obj/item/broken_sm/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -730,13 +730,13 @@ CAPABILITIES(/obj/machinery/power/supermatter)
 /obj/machinery/power/supermatter/station
 	stationcrystal = TRUE
 
-/obj/machinery/power/supermatter/proc/reset_alarms()
+/obj/machinery/power/supermatter/proc/reset_alarms() as null
 	reset_sm_alarms()
 	engwarn = FALSE
 	critwarn = FALSE
 	causalitywarn = FALSE
 
-/proc/reset_sm_alarms()
+/proc/reset_sm_alarms() as null
 	for(var/type, area in GLOB.areas_by_type)
 		if(istype(area, /area/engineering))
 			for(var/obj/machinery/light/L in area)

@@ -6,7 +6,7 @@
 	name = "test still"
 	w_class = ITEMSIZE_SMALL
 
-/obj/item/fixture_h3_still/Initialize(mapload)
+/obj/item/fixture_h3_still/Initialize(mapload as num)
 	. = ..()
 	create_reagents(100, /datum/reagents/distilling)
 
@@ -16,29 +16,29 @@
 	w_class = ITEMSIZE_SMALL
 	var/fire_acts = 0
 
-/obj/item/fixture_h3_fire_probe/proc/count_fire(datum/act/A)
+/obj/item/fixture_h3_fire_probe/proc/count_fire(datum/act/A) as null
 	fire_acts++
 
 CAPABILITIES(/obj/item/fixture_h3_fire_probe)
 	on_notice(/datum/notice/atom_fire_act, then(PROC_REF(count_fire)))
 
 /// Puts the test floor's air back at room temperature (burning test objects heat it).
-/proc/h3_cool_floor(turf/open/T)
+/proc/h3_cool_floor(turf/open/T) as null
 	heat_set(T.turf_air(), T20C, HEAT_SOURCE_OTHER)
 
 /// wait_for_condition() helper: TRUE once A is warmer than `start`.
-/proc/h3_probe_warmer_than(atom/A, start)
+/proc/h3_probe_warmer_than(atom/A, start) as num
 	return A.get_temperature() > start
 
 /// A fire needs oxygen; the test map's floor has little. Returns the air to restore.
-/proc/h3_oxygenate(turf/open/T)
+/proc/h3_oxygenate(turf/open/T) as /datum/gas_mixture
 	var/datum/gas_mixture/saved = new
 	saved.copy_from(T.turf_air())
 	T.turf_air().set_moles(GAS_O2, 20)
 	return saved
 
 /// Heat energy of `things`' bodies above 0 K: capacity x temperature.
-/proc/h3_energy(list/things)
+/proc/h3_energy(list/things) as num
 	. = 0
 	for(var/atom/A as anything in things)
 		var/list/properties = A.thermal_properties()

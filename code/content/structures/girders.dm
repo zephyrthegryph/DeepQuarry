@@ -22,7 +22,7 @@
 /obj/structure/girder/var/material_processing = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/structure/girder/proc/build_of(material_key)
+/obj/structure/girder/proc/build_of(material_key) as null
 	var/our_material = get_material_by_name(material_key)
 	if(!our_material)
 		spent(src)
@@ -30,11 +30,11 @@
 	set_material(our_material)
 
 /// Radiates every 2 s while its material needs processing; a material that stopped radiating ends it.
-/obj/structure/girder/proc/girder_step(datum/act/timer/A)
+/obj/structure/girder/proc/girder_step(datum/act/timer/A) as null
 	if(!radiate())
 		set_material_processing(FALSE)
 
-/obj/structure/girder/proc/radiate()
+/obj/structure/girder/proc/radiate() as num
 	// radioactivity moved to a component on /datum/material.
 	var/total_radiation = material_radioactivity(girder_material) + (reinf_material ? material_radioactivity(reinf_material) / 2 : 0)
 	if(!total_radiation)
@@ -50,7 +50,7 @@
 	)
 	return total_radiation
 
-/obj/structure/girder/proc/set_material(datum/material/new_material)
+/obj/structure/girder/proc/set_material(datum/material/new_material) as null
 	girder_material = new_material
 	name = "[girder_material.display_name] [initial(name)]"
 	set_max_integrity(round(girder_material.toughness * MATERIAL_HP_PER_TOUGHNESS)) //Should be 150 for steel. Weaker than ye-olden Girders now.
@@ -82,11 +82,11 @@
 CAPABILITIES(/obj/structure/girder/displaced)
 	after_init(0, then(PROC_REF(init_displace)))
 
-/obj/structure/girder/displaced/proc/init_displace(datum/act/timer/A)
+/obj/structure/girder/displaced/proc/init_displace(datum/act/timer/A) as null
 	displace()
 
 
-/obj/structure/girder/proc/displace()
+/obj/structure/girder/proc/displace() as null
 	name = "displaced [girder_material.display_name] [initial(name)]"
 	set_icon_state("displaced")
 	set_anchored(FALSE)
@@ -130,11 +130,11 @@ CAPABILITIES(/obj/structure/girder/displaced)
 	// redirect the projectile
 	Proj.redirect(new_x, new_y, curloc, null)
 
-/obj/structure/girder/proc/girder_is_reflective()
+/obj/structure/girder/proc/girder_is_reflective() as num
 	return girder_material && girder_material.reflectivity >= 0.5
 
 /// Non-beams mostly pass through the frame; a reflective girder keeps only its share of a beam.
-/obj/structure/girder/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/girder/projectile_damage(obj/item/projectile/P, def_zone as text)
 	if(!istype(P, /obj/item/projectile/beam))
 		return receive_projectile(P, def_zone, 0.4)
 	if(girder_is_reflective())
@@ -154,11 +154,11 @@ CAPABILITIES(/obj/structure/girder)
 	op("hulk_smash", hand(), label("Smash"), when(req_mutation(HULK)), then(PROC_REF(interaction_hulk_smash)))
 
 /// A blob pulls the girder apart.
-/obj/structure/girder/proc/girder_blob(datum/act/hit/blob/A)
+/obj/structure/girder/proc/girder_blob(datum/act/hit/blob/A) as num
 	dismantle()
 	return TRUE
 
-/obj/structure/girder/proc/reset_girder()
+/obj/structure/girder/proc/reset_girder() as null
 	name = "[girder_material.display_name] [initial(name)]"
 	set_anchored(TRUE)
 	cover = initial(cover)
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/structure/girder)
 // Tool steps (secure, dislodge, disassemble, struts): girder_construction.dm.
 
 /// Old attackby: cut/drill apart, reinforce, or build up into a wall.
-/obj/structure/girder/proc/interaction_item(datum/act/op/A)
+/obj/structure/girder/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/pickaxe/diamonddrill))
@@ -198,20 +198,20 @@ CAPABILITIES(/obj/structure/girder)
 MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 
 /// A plasmacutter's slice takes as long as its tool speed makes it.
-/obj/structure/girder/proc/slice_time(datum/act/op/A)
+/obj/structure/girder/proc/slice_time(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	return 3 SECONDS * tooling_of(W).speed
 
-/obj/structure/girder/proc/sliced(datum/act/op/A)
+/obj/structure/girder/proc/sliced(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You slice apart the girder!"))
 	dismantle()
 
 // Reaching 0 integrity dismantles the girder back into its material.
-/obj/structure/girder/atom_destruction(damage_flag)
+/obj/structure/girder/atom_destruction(damage_flag as num|text)
 	dismantle()
 	return ..()
 
-/obj/structure/girder/proc/construct_wall(obj/item/stack/material/S, mob/user)
+/obj/structure/girder/proc/construct_wall(obj/item/stack/material/S, mob/user) as num
 	var/amount_to_use = reinf_material ? 1 : 2
 	if(S.get_amount() < amount_to_use)
 		to_chat(user, span_notice("There isn't enough material here to construct a wall."))
@@ -234,10 +234,10 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	return TRUE
 
 /// How long adding the plating takes: robots get a speed boost.
-/obj/structure/girder/proc/wall_wait(datum/act/op/A)
+/obj/structure/girder/proc/wall_wait(datum/act/op/A) as num
 	return A.actor.wall_plating_duration()
 
-/obj/structure/girder/proc/construct_wall_timed_done(datum/act/op/A)
+/obj/structure/girder/proc/construct_wall_timed_done(datum/act/op/A) as num
 	var/obj/item/stack/material/S = A.held
 	var/mob/user = A.actor
 	var/amount_to_use = A.arg("amount_to_use")
@@ -262,7 +262,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	spent(src)
 	return OP_OK
 
-/obj/structure/girder/proc/reinforce_with_material(obj/item/stack/material/S, mob/user) //if the verb is removed this can be renamed.
+/obj/structure/girder/proc/reinforce_with_material(obj/item/stack/material/S, mob/user) as num //if the verb is removed this can be renamed.
 	if(reinf_material)
 		to_chat(user, span_notice("\The [src] is already reinforced."))
 		return 0
@@ -280,7 +280,7 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	perform_op(user, src, "reinforce_wait", S, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("material" = M))
 	return TRUE
 
-/obj/structure/girder/proc/reinforce_with_material_timed_done(datum/act/op/A)
+/obj/structure/girder/proc/reinforce_with_material_timed_done(datum/act/op/A) as num
 	var/obj/item/stack/material/S = A.held
 	var/mob/user = A.actor
 	var/datum/material/M = A.arg("material")
@@ -293,13 +293,13 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	return OP_OK
 
 /// Shielding derived from the frame material plus any reinforcement.
-/obj/structure/girder/proc/update_rad_insulation()
+/obj/structure/girder/proc/update_rad_insulation() as null
 	var/transmission = girder_material ? girder_material.radiation_transmission(RAD_GIRDER_THICKNESS_MM) : RAD_NO_INSULATION
 	if(reinf_material)
 		transmission *= reinf_material.radiation_transmission(RAD_GIRDER_REINFORCEMENT_THICKNESS_MM)
 	set_rad_insulation(transmission)
 
-/obj/structure/girder/proc/reinforce_girder()
+/obj/structure/girder/proc/reinforce_girder() as null
 	cover = reinf_material.strength
 	update_rad_insulation()
 	var/bonus = round(reinf_material.toughness)
@@ -309,12 +309,12 @@ MSG_DEF_SELF(girder/slicing, span_notice("Now slicing apart the girder..."))
 	set_icon_state("reinforced")
 	reinforcing = 0
 
-/obj/structure/girder/proc/dismantle()
+/obj/structure/girder/proc/dismantle() as null
 	girder_material.place_dismantled_product(get_turf(src), 2)
 	consume(src)
 
 /// Old attack_hand: a Hulk smashes the girder apart.
-/obj/structure/girder/proc/interaction_hulk_smash(datum/act/op/A)
+/obj/structure/girder/proc/interaction_hulk_smash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_danger("%U% smashes %T% apart!"))
 	dismantle()

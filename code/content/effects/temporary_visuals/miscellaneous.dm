@@ -9,10 +9,10 @@ CAPABILITIES(/obj/effect/temp_visual/decoy)
 
 /// What the decoy mimics, or the look it is given (its constructor params, dropped after init).
 /obj/effect/temp_visual/decoy/var/tmp/atom/mimiced_atom
-/obj/effect/temp_visual/decoy/var/tmp/customappearance
+/obj/effect/temp_visual/decoy/var/tmp/customappearance //: /image|/mutable_appearance|/icon|null
 
 /// A decoy takes the look of what it mimics, after its parents' random facing (setup hook).
-/obj/effect/temp_visual/decoy/proc/copy_mimicked_look()
+/obj/effect/temp_visual/decoy/proc/copy_mimicked_look() as null
 	set_alpha(initial(alpha))
 	if(mimiced_atom)
 		name = mimiced_atom.name
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/effect/temp_visual/decoy)
 	if(customappearance)
 		appearance = customappearance
 
-/obj/effect/temp_visual/decoy/fading/proc/start_decoy_fade()
+/obj/effect/temp_visual/decoy/fading/proc/start_decoy_fade() as null
 	animate(src, alpha = 0, time = duration)
 
 /obj/effect/temp_visual/decoy/fading/fivesecond
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/effect/temp_visual/impact_effect/monochrome_laser)
 /obj/effect/temp_visual/impact_effect/monochrome_laser/var/tmp/obj/item/projectile/hit_by
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/temp_visual/impact_effect/monochrome_laser/proc/take_colour(obj/item/projectile/P)
+/obj/effect/temp_visual/impact_effect/monochrome_laser/proc/take_colour(obj/item/projectile/P) as null
 	if(!P)
 		return
 	if(glow_of(P).color)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/effect/temp_visual/heal)
 CAPABILITIES(/obj/effect/temp_visual/circle_wave)
 	setup(PROC_REF(start_wave))
 
-/obj/effect/temp_visual/circle_wave/proc/start_wave()
+/obj/effect/temp_visual/circle_wave/proc/start_wave() as null
 	transform = matrix().Scale(0.1)
 	animate(src, transform = matrix().Scale(amount_to_scale), time = duration, flags = ANIMATION_PARALLEL)
 	animate(src, alpha = max_alpha, time = duration * 0.6, flags = ANIMATION_PARALLEL)

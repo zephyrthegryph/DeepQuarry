@@ -4,7 +4,7 @@
 #define PITCHER_SATED 250 //The amount of nutrition needed before the pitcher will attempt to grow fruit.
 #define PITCHER_HUNGRY 150 //The nutrition cap under which the pitcher actively attempts to lure prey.
 
-GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list(
+GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list( //: list(text)
 	"The pitcher plant smells lovely, beckoning you closer.",
 	"The sweet scent wafting from the pitcher plant  makes your mouth water.",
 	"You feel an urge to investigate the pitcher plant closely.",
@@ -141,14 +141,14 @@ GLOBAL_LIST_INIT(pitcher_plant_lure_messages, list(
 		src.set_anchored(1) // If it's alive, it should root itself back down and once again be impossible to move.
 
 
-/mob/living/simple_mob/vore/pitcher_plant/on_death(gibbed)
+/mob/living/simple_mob/vore/pitcher_plant/on_death(gibbed as num)
 	..()
 	set_anchored(0)
 	if(fruit)
 		new /obj/item/reagent_containers/food/snacks/pitcher_fruit(get_turf(src))
 		fruit = FALSE
 
-/mob/living/simple_mob/vore/pitcher_plant/proc/grow_fruit() //This proc handles the pitcher turning nutrition into fruit (and new pitchers).
+/mob/living/simple_mob/vore/pitcher_plant/proc/grow_fruit() as null //This proc handles the pitcher turning nutrition into fruit (and new pitchers).
 	if(!fruit)
 		if(nutrition_of(src) >= PITCHER_SATED + NUTRITION_FRUIT)
 			fruit = TRUE
@@ -181,7 +181,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pitcher_plant)
 MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 
 /// Old attack_hand: a help-touch picks the fruit; anything else is the normal touch.
-/mob/living/simple_mob/vore/pitcher_plant/proc/pitcher_interaction_hand(datum/act/op/A)
+/mob/living/simple_mob/vore/pitcher_plant/proc/pitcher_interaction_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(fruit)
 		to_chat(user, span_infoplain("You pick a fruit from \the [src]."))
@@ -198,20 +198,20 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 		. += "A plump fruit glistens beneath \the [src]'s cap."
 
 /// The victim a wire loop can snag: the first human in the belly (only carbons, RIP mice).
-/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_victim()
+/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_victim() as /mob/living/carbon/human
 	return locate_within(vore_selected_of(src), /mob/living/carbon/human)
 
 /// You can just spam click to stack attempts if you feel like abusing it.
-/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_started(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_started(datum/act/op/A) /*returns: path*/
+	var/mob/user = A.actor
 	if(!fish_out_victim())
 		return MSG(pitcher/empty)
 	act_message(user, src, MSG_SELF(span_infoplain("You use a loop of wire to try snagging someone trapped in %T%...")), MSG_OTHERS(span_infoplain("%U% uses a loop of wire to try fishing someone out of %T%.")))
 
-/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_time(datum/act/op/A)
+/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_time(datum/act/op/A) as num
 	return rand(3 SECONDS, 7 SECONDS)
 
-/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_done(datum/act/op/A)
+/mob/living/simple_mob/vore/pitcher_plant/proc/fish_out_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = fish_out_victim()
 	if(!H)
@@ -225,7 +225,7 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 		to_chat(user, span_notice("The victim slips from your grasp!"))
 
 /// Old attackby: feed meat, fish victims out with cable (the hit still lands, as before), newspaper does nothing.
-/mob/living/simple_mob/vore/pitcher_plant/proc/pitcher_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/pitcher_plant/proc/pitcher_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/reagent_containers/food/snacks/meat))
@@ -241,7 +241,7 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 		return TRUE // You can't newspaper people to freedom like you do with other mobs, but since that doesn't work, fucking tell people.
 	return OP_DECLINE
 
-/mob/living/simple_mob/vore/pitcher_plant/proc/vore_checks()
+/mob/living/simple_mob/vore/pitcher_plant/proc/vore_checks() as null
 	if(ckey) //This isn't intended to be a playable mob but skip all of this if it's player-controlled.
 		return
 	if(vore_selected_of(src) && contents_count(vore_selected_of(src))) //Looping through all (potential) vore bellies would be more thorough but probably not worth the processing power if this check happens every 30 seconds.
@@ -267,12 +267,12 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 		if(!N)
 			vore_selected_of(src).release_all_contents() //If there's no prey, spit out everything.
 
-/mob/living/simple_mob/vore/pitcher_plant/proc/handle_hungry() //Let's run this check every 30 seconds. This is how a hungry pitcher tries to lure prey.
+/mob/living/simple_mob/vore/pitcher_plant/proc/handle_hungry() as null //Let's run this check every 30 seconds. This is how a hungry pitcher tries to lure prey.
 	if(nutrition_of(src) <= PITCHER_HUNGRY) //Is sanity check another way to say redundancy?
 		var/turf/T = get_turf(src)
 		var/cardinal_turfs = T.CardinalTurfs()
 
-		for(var/mob/living/carbon/human/H in oview(2, src))
+		for(var/mob/living/carbon/human/H in exterior_oview(2, src))
 			if(!istype(H) || !isliving(H) || H.stat == DEAD) //Living mobs only
 				continue
 			if(HAS_SYNTHETIC_BIOLOGY(H) || !H.species.breath_type || H.internal) //Exclude species which don't breathe or have internals.
@@ -312,10 +312,10 @@ MSG_DEF_SELF(pitcher/empty, "The pitcher is empty.")
 
 
 /// It grows into what its seed packet holds (derives(), once the packet exists).
-/obj/item/reagent_containers/food/snacks/pitcher_fruit/proc/seed_of_pit(target)
+/obj/item/reagent_containers/food/snacks/pitcher_fruit/proc/seed_of_pit(target) as /datum/seed
 	return pit?.seed()
 
-/obj/item/reagent_containers/food/snacks/pitcher_fruit/afterattack(obj/O as obj, mob/user as mob, proximity)
+/obj/item/reagent_containers/food/snacks/pitcher_fruit/afterattack(obj/O as obj, mob/user as mob, proximity as num)
 	if(istype(O,/obj/machinery/microwave))
 		return ..()
 	if(istype (O, /obj/machinery/seed_extractor))
@@ -341,7 +341,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/pitcher_fruit)
 	owns_one(nameof(pit), starts = VARIANT(/obj/item/seeds/pitcherseed), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_self: plant the fruit.
-/obj/item/reagent_containers/food/snacks/pitcher_fruit/proc/pitcher_fruit_self(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/pitcher_fruit/proc/pitcher_fruit_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You plant the fruit."))
 	new /obj/machinery/portable_atmospherics/hydroponics/soil/invisible(get_turf(user),src.seed)

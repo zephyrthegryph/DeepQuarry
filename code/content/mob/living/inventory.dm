@@ -2,7 +2,7 @@
 	var/hand = null as num|null
 	var/obj/item/tank/internal = null//Human/Monkey
 
-/mob/living/equip_to_storage(obj/item/newitem, user_initiated = FALSE)
+/mob/living/equip_to_storage(obj/item/newitem, user_initiated = FALSE as num)
 	// Try put it in their backpack
 	var/obj/item/back = get_equipped_item(SLOT_ID_BACK)
 	if(istype(back, /obj/item/storage))
@@ -37,7 +37,7 @@
 
 /// Puts `I` into storage `S` without the user-facing insertion (no sounds or
 /// messages): out of our slots if it is in one, as a ledger move.
-/mob/living/proc/store_in(obj/item/I, atom/S)
+/mob/living/proc/store_in(obj/item/I, atom/S) as null
 	if(inventory_slot_id(I))
 		remove_from_mob(I, S)
 	else if(!move_into(S, null, I, src))
@@ -63,7 +63,7 @@
 	if (istype(item_dropped) && !QDELETED(item_dropped) && TRUE)
 		after(src, 0.1 SECONDS, PROC_REF(make_item_drop_sound), with = list(item_dropped))
 
-/mob/proc/make_item_drop_sound(obj/item/I)
+/mob/proc/make_item_drop_sound(obj/item/I) as null
 	if(QDELETED(I))
 		return
 
@@ -78,21 +78,21 @@
 /mob/living/drop_r_hand(atom/Target)
 	return drop_from_inventory(get_right_hand(), Target)
 
-/mob/living/proc/hands_are_full()
+/mob/living/proc/hands_are_full() as /obj/item
 	return (get_right_hand() && get_left_hand())
 
 /// Hand membership follows ledger reslots as well as physical enter/exit moves.
 READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 
-/mob/living/proc/item_is_in_hands(obj/item/I)
+/mob/living/proc/item_is_in_hands(obj/item/I) as num
 	var/id = inventory_slot_id(I)
 	return id == SLOT_ID_HAND_L || id == SLOT_ID_HAND_R
 
-/mob/living/proc/update_held_icons()
+/mob/living/proc/update_held_icons() as null
 	for(var/obj/item/I as anything in get_all_held_items())
 		I.update_held_icon()
 
-/mob/living/proc/get_type_in_hands(T) as /obj/item
+/mob/living/proc/get_type_in_hands(T /*: path */) as /obj/item
 	var/obj/item/I = get_left_hand()
 	if(istype(I, T))
 		return I
@@ -107,7 +107,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 /mob/living/proc/get_right_hand() as /obj/item
 	return get_equipped_item(SLOT_ID_HAND_R)
 
-/mob/living/inventory_slot_changed(slot_id, atom/movable/thing, inserted)
+/mob/living/inventory_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	..()
 	// Reslotting can change hand membership without changing the item's loc.
 	op_keep_poke(src, OP_KEEP_HAND)
@@ -118,7 +118,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 			other.update_twohanding()
 			other.update_held_icon()
 
-/mob/living/ret_grab(list/L, mobchain_limit = 5)
+/mob/living/ret_grab(list/L, mobchain_limit = 5 as num)
 	// We're the first!
 	if(!L)
 		L = list()
@@ -143,16 +143,16 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 	return L
 
 /// The Activate Held Object menu entry shows on yourself while an item is in your active hand.
-/mob/living/proc/activate_held_ready(datum/act/op/A)
+/mob/living/proc/activate_held_ready(datum/act/op/A) /*returns: path*/
 	if(!get_active_hand())
 		return MSG(req_silent)
 	return null
 
-/mob/living/proc/activate_held_chosen(datum/act/op/A)
+/mob/living/proc/activate_held_chosen(datum/act/op/A) as num
 	return activate_held() ? OP_OK : OP_FAILED
 
 /// The hand keys (Q left, E right): selects that hand, or, when it is already the active one, uses the item it holds. TRUE when the key did something.
-/mob/living/proc/hand_key(left)
+/mob/living/proc/hand_key(left as num) as num
 	if(!isnull(hand) && (hand ? TRUE : FALSE) == (left ? TRUE : FALSE))
 		log_input("Input: [key_name(src)] pressed the [left ? "left" : "right"] hand key with that hand selected: using the held item.")
 		return activate_held()
@@ -160,7 +160,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 	return !isnull(hand) && (hand ? TRUE : FALSE) == (left ? TRUE : FALSE)
 
 /// Uses the item in the active hand (the hand key of the selected hand, the menu entry, the menu entry); FALSE when the mob cannot.
-/mob/living/proc/activate_held()
+/mob/living/proc/activate_held() as num
 	if(ismecha(loc))
 		return FALSE
 
@@ -180,7 +180,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 		inhand.attack_self(src)
 	return TRUE
 
-/mob/living/abiotic(full_body = 0)
+/mob/living/abiotic(full_body = 0 as num)
 	if(full_body && ((get_equipped_item(SLOT_ID_HAND_L) && !( item_rules_of(get_equipped_item(SLOT_ID_HAND_L)).abstract )) || (get_equipped_item(SLOT_ID_HAND_R) && !( item_rules_of(get_equipped_item(SLOT_ID_HAND_R)).abstract )) || (get_equipped_item(SLOT_ID_BACK) || get_equipped_item(SLOT_ID_MASK))))
 		return 1
 
@@ -193,7 +193,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 /// 2. a micro-carry species (teshari) is scooped by or onto the dragger (micro_scoop_with_actor(), the teshari file);
 /// 3. a mob dragged onto its dragger shows them its inventory panel (inventory_drop_with_actor()); the drop then goes on to the target's own handling.
 /// Before the declared form these were three `/mob/living/MouseDrop` overrides chained through ..(); the first two stop the drop, the third does not.
-/mob/living/proc/drop_input(datum/act/input/A)
+/mob/living/proc/drop_input(datum/act/input/A) as num|text
 	if(scoop_with_actor(A.actor, A.over))
 		log_game("drag_onto: [src] scooped by drag onto [A.over] (actor [A.actor])")
 		return TRUE
@@ -204,7 +204,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 		return TRUE
 	return INPUT_FALLTHROUGH
 
-/mob/living/proc/inventory_drop_with_actor(mob/user, atom/over_object)
+/mob/living/proc/inventory_drop_with_actor(mob/user, atom/over_object) as num
 	var/mob/living/L = over_object
 	if(over_object && over_object.is_incorporeal())
 		return TRUE
@@ -216,7 +216,7 @@ READS_AS(/mob/living/proc/item_is_in_hands, OP_KEEP_HAND)
 /mob/living/proc/inventory_panel() as /datum/inventory_panel
 	return link_get(src, LK_INVENTORY_PANEL)
 
-/mob/living/proc/show_inventory_panel(mob/user, datum/tgui_state/state)
+/mob/living/proc/show_inventory_panel(mob/user, datum/tgui_state/state) as num
 	if(!kind_of(src).inventory_panel)
 		return FALSE
 
@@ -266,9 +266,9 @@ CAPABILITIES(/datum/inventory_panel)
 
 /// /datum/inventory_panel's window data.
 /datum/inventory_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = /atom/movable/screen|list(list(text = /obj/item|null|text)|list(text = text))|num) */ = list()
 
-	var/list/slots = list()
+	var/list/slots /*: list(list(text = /obj/item|null|text)|list(text = text)) */ = list()
 	slots.Add(list(list(
 		"name" = "Head (Mask)",
 		"item" = host.get_equipped_item(SLOT_ID_MASK),
@@ -315,7 +315,7 @@ CAPABILITIES(/datum/inventory_panel)
 CAPABILITIES(/datum/inventory_panel/human)
 	ui_shape(specialSlots = list_of(), sensors = bool(), handcuffed = bool(), handcuffedParams = any, legcuffed = bool(), legcuffedParams = any, accessory = bool())
 	op("targetSlot", ui_act("targetSlot", arg("slot", schema_text(4096))), then(PROC_REF(ui_act_targetslot)))
-/datum/inventory_panel/human/proc/ui_act_targetslot(datum/act/op/A, slot)
+/datum/inventory_panel/human/proc/ui_act_targetslot(datum/act/op/A, slot as text) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = host
 	H.handle_strip(slot, user)
@@ -328,7 +328,7 @@ CAPABILITIES(/datum/inventory_panel/human)
 
 /// The picture of `thing` for the inventory window of `viewer`: the address of its icon state as an asset, cut, hashed and registered once for
 /// the life of the world and sent to a client once (icon_file_asset_url()), not a base64 copy built and sent with every push. Null for nothing.
-/proc/inventory_panel_icon(obj/item/thing, mob/viewer)
+/proc/inventory_panel_icon(obj/item/thing, mob/viewer) as text
 	if(!thing?.icon || !viewer?.client)
 		return null
 	return icon_file_asset_url(thing.icon, thing.icon_state, viewer.client)

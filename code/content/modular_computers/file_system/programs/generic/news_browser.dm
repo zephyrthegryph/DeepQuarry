@@ -50,7 +50,7 @@ CAPABILITIES(/datum/computer_file/program/newsbrowser)
 	data["message"] = message
 	data["showing_archived"] = show_archived
 
-	var/list/all_articles = list()
+	var/list/all_articles /*: list(list(text = num|text)) */ = list()
 	data["download"] = null
 	data["article"] = null
 	if(loaded_article && !downloading) 	// Viewing an article.
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/computer_file/program/newsbrowser)
 	set_downloading(FALSE)
 	set_show_archived(FALSE)
 
-/datum/computer_file/program/newsbrowser/proc/ui_act_prg_openarticle(datum/act/op/A, uid)
+/datum/computer_file/program/newsbrowser/proc/ui_act_prg_openarticle(datum/act/op/A, uid as num) as num
 	. = TRUE
 	if(downloading || loaded_article)
 		return TRUE
@@ -98,7 +98,7 @@ CAPABILITIES(/datum/computer_file/program/newsbrowser)
 			set_downloading(1)
 			break
 
-/datum/computer_file/program/newsbrowser/proc/ui_act_prg_reset(datum/act/op/A)
+/datum/computer_file/program/newsbrowser/proc/ui_act_prg_reset(datum/act/op/A) as num
 
 	set_downloading(0)
 	set_download_progress(0)
@@ -106,21 +106,21 @@ CAPABILITIES(/datum/computer_file/program/newsbrowser)
 	rel_clear(src, nameof(/datum/computer_file/program/newsbrowser::loaded_article))
 	return OP_OK
 
-/datum/computer_file/program/newsbrowser/proc/ui_act_prg_clearmessage(datum/act/op/A)
+/datum/computer_file/program/newsbrowser/proc/ui_act_prg_clearmessage(datum/act/op/A) as num
 
 	set_message("")
 	return OP_OK
 
-/datum/computer_file/program/newsbrowser/proc/article_default_name(datum/act/op/A)
+/datum/computer_file/program/newsbrowser/proc/article_default_name(datum/act/op/A) as text
 	return loaded_article?.filename
 
-/datum/computer_file/program/newsbrowser/proc/ui_act_prg_savearticle(datum/act/op/A)
+/datum/computer_file/program/newsbrowser/proc/ui_act_prg_savearticle(datum/act/op/A) as num
 	. = TRUE
 	if(downloading || !loaded_article)
 		return
 
-	var/datum/prompt/P = A.answer
-	var/savename = P?.value
+	var/datum/request/P = A.answer
+	var/savename = text_or_null(P?.value)
 	if(!savename)
 		return TRUE
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
@@ -130,7 +130,7 @@ CAPABILITIES(/datum/computer_file/program/newsbrowser)
 	N.set_filename(savename)
 	HDD.store_file(N)
 
-/datum/computer_file/program/newsbrowser/proc/ui_act_prg_toggle_archived(datum/act/op/A)
+/datum/computer_file/program/newsbrowser/proc/ui_act_prg_toggle_archived(datum/act/op/A) as num
 
 	set_show_archived(!show_archived)
 	return OP_OK

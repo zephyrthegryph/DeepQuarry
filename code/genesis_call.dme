@@ -48,5 +48,5 @@
  * Painful right? Good, now you share my suffering
  * Please lock the door on your way out
  */
-/world/proc/_()
+/world/proc/_() as null
 	var/static/_ = world.Genesis()

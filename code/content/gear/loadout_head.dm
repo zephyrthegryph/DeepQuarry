@@ -55,7 +55,7 @@
 
 /datum/gear/head/cap/selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"black"=/obj/item/clothing/head/soft/black,
 		"blue"=/obj/item/clothing/head/soft/blue,
 		"green"=/obj/item/clothing/head/soft/green,
@@ -99,7 +99,7 @@
 
 /datum/gear/head/cowboy/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Classic"=/obj/item/clothing/head/cowboy,
 		"Rattan"=/obj/item/clothing/head/cowboy/rattan,
 		"Dark"=/obj/item/clothing/head/cowboy/dark,
@@ -119,7 +119,7 @@
 
 /datum/gear/head/fedora/grey/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Brown"=/obj/item/clothing/head/fedora/brown,
 		"White"=/obj/item/clothing/head/fedora/white,
 		"Beige"=/obj/item/clothing/head/fedora/beige,
@@ -143,7 +143,7 @@
 /datum/gear/head/pin/New()
 	..()
 	var/list/pins = list()
-	for(var/obj/item/clothing/head/pin/pin_type as anything in typesof(/obj/item/clothing/head/pin))
+	for(var/obj/item/clothing/head/pin/pin_type /*: path /obj/item/clothing/head/pin */ as anything in typesof(/obj/item/clothing/head/pin))
 		pins[initial(pin_type.name)] = pin_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(pins)))
 
@@ -155,7 +155,7 @@
 /datum/gear/head/hardhat/New()
 	..()
 	var/list/hardhats = list()
-	for(var/obj/item/clothing/head/hardhat/hardhat_type as anything in typesof(/obj/item/clothing/head/hardhat))
+	for(var/obj/item/clothing/head/hardhat/hardhat_type /*: path /obj/item/clothing/head/hardhat */ as anything in typesof(/obj/item/clothing/head/hardhat))
 		hardhats[initial(hardhat_type.name)] = hardhat_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(hardhats)))
 
@@ -195,7 +195,7 @@
 /datum/gear/head/santahat/New()
 	..()
 	var/list/santahats = list()
-	for(var/obj/item/clothing/head/santa/santahat_type as anything in typesof(/obj/item/clothing/head/santa))
+	for(var/obj/item/clothing/head/santa/santahat_type /*: path /obj/item/clothing/head/santa */ as anything in typesof(/obj/item/clothing/head/santa))
 		santahats[initial(santahat_type.name)] = santahat_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(santahats)))
 
@@ -299,7 +299,7 @@
 
 /datum/gear/head/welding/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"plain"=/obj/item/clothing/head/welding,
 		"engineering"=/obj/item/clothing/head/welding/engie,
 		"fancy"=/obj/item/clothing/head/welding/fancy,
@@ -315,8 +315,8 @@
 /datum/gear/head/beret/solgov/New()
 	..()
 	var/list/sols = list()
-	for(var/sol_style in typesof(/obj/item/clothing/head/beret/solgov))
-		var/obj/item/clothing/head/beret/solgov/sol = sol_style
+	for(var/sol_style /*: path /obj/item/clothing/head/beret/solgov */ in typesof(/obj/item/clothing/head/beret/solgov))
+		var/obj/item/clothing/head/beret/solgov/sol /*: path /obj/item/clothing/head/beret/solgov */ = sol_style
 		sols[initial(sol.name)] = sol
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(sols)))
 
@@ -327,7 +327,7 @@
 
 /datum/gear/head/surgery/New()
 	..()
-	var/cap_type = list()
+	var/list/cap_type = list()
 	cap_type["Purple cap"] = /obj/item/clothing/head/surgery/purple
 	cap_type["Blue cap"] = /obj/item/clothing/head/surgery/blue
 	cap_type["Green cap"] = /obj/item/clothing/head/surgery/green
@@ -387,7 +387,7 @@
 
 /datum/gear/head/sec_hat_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Navy Security Beret"=/obj/item/clothing/head/beret/sec/navy/officer,
 		"CorpSec Beret"=/obj/item/clothing/head/beret/sec/corporate/officer,
 		"Security Beret"=/obj/item/clothing/head/beret/sec,
@@ -405,7 +405,7 @@
 
 /datum/gear/head/med_hat_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"medical softcap"=/obj/item/clothing/head/soft/med,
 		"paramedic softcap"=/obj/item/clothing/head/soft/paramed,
 		"medical beret"=/obj/item/clothing/head/beret/medical,
@@ -424,7 +424,7 @@
 
 /datum/gear/head/bows/New()
 	..()
-	var/list/bows = list(
+	var/list/bows /*: list(text = path) */ = list(
 	"large bow"=/obj/item/clothing/head/bow,
 	"small bow"=/obj/item/clothing/head/bow/small,
 	"back bow"=/obj/item/clothing/head/bow/back,
@@ -441,7 +441,7 @@
 
 /datum/gear/head/pilot/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"pilot helmet, standard"=/obj/item/clothing/head/pilot_vr,
 		"pilot helmet, alt"=/obj/item/clothing/head/pilot_vr/alt,
 		"pilot helmet, ITV Talon"=/obj/item/clothing/head/pilot_vr/talon,
@@ -464,7 +464,7 @@
 /datum/gear/head/maid/New()
 	..()
 	var/list/headbands_list = list()
-	for(var/obj/item/clothing/head/bands as anything in typesof(/obj/item/clothing/head/headband/maid))
+	for(var/obj/item/clothing/head/bands /*: path /obj/item/clothing/head */ as anything in typesof(/obj/item/clothing/head/headband/maid))
 		headbands_list[initial(bands.name)] = bands
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(headbands_list)))
 
@@ -481,7 +481,7 @@
 
 /datum/gear/head/bearpelt/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"bear, brown"=/obj/item/clothing/head/pelt,
 		"wolf, brown"=/obj/item/clothing/head/pelt/wolfpelt,
 		"wolf, black"=/obj/item/clothing/head/pelt/wolfpeltblack,

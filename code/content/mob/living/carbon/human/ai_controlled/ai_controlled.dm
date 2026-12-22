@@ -15,7 +15,7 @@
 	var/to_wear_glasses = /obj/item/clothing/glasses/threedglasses //: path|null
 	var/to_wear_mask = /obj/item/clothing/mask/gas //: path
 	var/to_wear_l_radio = /obj/item/radio/headset //: path
-	var/to_wear_r_radio = null
+	var/to_wear_r_radio = null //: path|null
 	var/to_wear_uniform = /obj/item/clothing/under/color/grey //: path
 	var/to_wear_suit = /obj/item/clothing/suit/armor/material/makeshift/glass //: path|null
 	var/to_wear_gloves = /obj/item/clothing/accessory/ring/material/platinum //: path|null
@@ -27,7 +27,7 @@
 	var/to_wear_id_type = /obj/item/card/id //: path
 	var/to_wear_id_job = JOB_ALT_ASSISTANT as text
 
-	var/to_wear_l_hand = null
+	var/to_wear_l_hand = null //: path|null
 	var/to_wear_r_hand = /obj/item/melee/baton //: path|null
 
 // Its outfit: each to_wear_* var names what it starts wearing in that slot (null: nothing), so a subtype only changes the vars.
@@ -57,14 +57,14 @@ CAPABILITIES(/mob/living/carbon/human/ai_controlled)
 TYPE_TABLE(/mob/living/carbon/human/ai_controlled, initial_species_copy, TRUE)
 
 /// Its gender, one of the four at random (rolls(), so it is picked before the human init names it after its gender).
-/mob/living/carbon/human/ai_controlled/proc/roll_gender(datum/roller/R)
+/mob/living/carbon/human/ai_controlled/proc/roll_gender(datum/roller/R) as text
 	return R.choose(list(MALE, FEMALE, PLURAL, NEUTER))
 
 /// Its ID card carries its name and its job's access (wears(each =)).
-/mob/living/carbon/human/ai_controlled/proc/fit_id_card(obj/item/card/id/W)
+/mob/living/carbon/human/ai_controlled/proc/fit_id_card(obj/item/card/id/W) as null
 	W.name = "[real_name]'s ID Card"
 	var/datum/job/jobdatum
-	for(var/jobtype in typesof(/datum/job))
+	for(var/jobtype /*: path /datum/job */ in typesof(/datum/job))
 		var/datum/job/J = new jobtype
 		if(J.title == to_wear_id_job)
 			jobdatum = J

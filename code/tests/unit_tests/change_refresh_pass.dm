@@ -89,7 +89,7 @@ CAPABILITIES(/obj/fixture_nest_outer)
 	var/saw_outer_open = FALSE
 	var/skipped_by_write = 0
 
-/obj/fixture_nest_kid/Initialize(mapload)
+/obj/fixture_nest_kid/Initialize(mapload as num)
 	. = ..()
 	if(!isatom(loc))
 		return

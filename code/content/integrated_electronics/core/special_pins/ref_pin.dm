@@ -12,7 +12,7 @@
 	else
 		write_data_to_pin(null)
 
-/datum/integrated_io/ref/write_data_to_pin(new_data)
+/datum/integrated_io/ref/write_data_to_pin(new_data /*: num|text */)
 	if(isnull(new_data) || ic_is_ref(new_data))
 		set_data(new_data)
 		holder().on_data_written()

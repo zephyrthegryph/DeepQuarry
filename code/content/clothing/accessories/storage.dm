@@ -19,14 +19,14 @@ CAPABILITIES(/obj/item/clothing/accessory/storage)
 	op("storage_accessory_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Storage accessory item"), then(PROC_REF(storage_accessory_item)))
 	op("storage_accessory_empty_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Empty"), then(PROC_REF(storage_accessory_empty_self)))
 
-/obj/item/clothing/accessory/storage/proc/size_accessory_storage()
+/obj/item/clothing/accessory/storage/proc/size_accessory_storage() as null
 	hold.size_grid_for(slots, ITEMSIZE_SMALL)
 	if (!hide_on_roll)
 		on_rolled["down"] = icon_state
 
 
 /// Old attack_hand: open the storage when attached, else handle it as a storage item.
-/obj/item/clothing/accessory/storage/proc/storage_accessory_hand(datum/act/op/A)
+/obj/item/clothing/accessory/storage/proc/storage_accessory_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (has_suit())	//if we are part of a suit
 		hold.open(user)
@@ -43,13 +43,13 @@ CAPABILITIES(/obj/item/clothing/accessory/storage)
 		return ..(A)
 
 /// Old attackby: the item goes to the internal storage.
-/obj/item/clothing/accessory/storage/proc/storage_accessory_item(datum/act/op/A)
+/obj/item/clothing/accessory/storage/proc/storage_accessory_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	return hold.attackby(W, user) ? OP_OK : OP_PASS
 
 /// Old attack_self: empty the storage.
-/obj/item/clothing/accessory/storage/proc/storage_accessory_empty_self(datum/act/op/A)
+/obj/item/clothing/accessory/storage/proc/storage_accessory_empty_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You empty [src]."))
 	var/turf/T = get_turf(src)
@@ -107,9 +107,9 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/knifeharness)
 	setup(PROC_REF(stock_knives))
 
 /// Sizes the harness's storage for two knives and loads it with them.
-/obj/item/clothing/accessory/storage/knifeharness/proc/stock_knives()
+/obj/item/clothing/accessory/storage/knifeharness/proc/stock_knives() as null
 	hold.size_grid_for(2, ITEMSIZE_SMALL)
-	var/static/list/knives = list(/obj/item/material/knife/machete/hatchet/unathiknife, /obj/item/material/knife, /obj/item/material/knife/plastic)
+	var/static/list/knives /*: list(path) */ = list(/obj/item/material/knife/machete/hatchet/unathiknife, /obj/item/material/knife, /obj/item/material/knife/plastic)
 	hold.restrict_hold(knives)
 
 	new /obj/item/material/knife/machete/hatchet/unathiknife(hold)

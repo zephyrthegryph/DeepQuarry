@@ -25,33 +25,33 @@ CAPABILITIES(/transformation/contam/plain)
 	configure(transformation(takes = list(reagent(REAGENT_ID_MERCURY, 1), reagent(REAGENT_ID_CHLORINE, 1)), makes = list(reagent(REAGENT_ID_TIN, 2))))
 
 /// A beaker's holder (the reagents of a real container, in the test world).
-/datum/unit_test/proc/contam_holder(type = /obj/item/reagent_containers/glass/beaker/large)
+/datum/unit_test/proc/contam_holder(type = /obj/item/reagent_containers/glass/beaker/large) as /datum/reagents
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(type, test_floor())
 	return B.reagents
 
 /// A fixture holder of the contaminant regime, inside a beaker.
-/datum/unit_test/proc/contam_regime_holder()
+/datum/unit_test/proc/contam_regime_holder() as /datum/reagents/contam
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
 	var/datum/reagents/contam/H = new(1000, B)
 	own(H)
 	return H
 
-/datum/unit_test/proc/contam_near(a, b)
+/datum/unit_test/proc/contam_near(a as num, b as num) as num
 	return abs(a - b) < 0.001
 
 /// Units of contaminants per unit of stock in a holder: its contaminant volume over what is not contaminant.
-/datum/unit_test/proc/contam_ratio(datum/reagents/H)
+/datum/unit_test/proc/contam_ratio(datum/reagents/H) as num
 	return H.contaminant_volume() / (H.total_volume - H.contaminant_volume())
 
 /// The sum of a source profile: units of contaminant per unit of stock.
-/datum/unit_test/proc/contam_profile_sum(list/profile)
+/datum/unit_test/proc/contam_profile_sum(list/profile) as num
 	var/sum = 0
 	for(var/id in profile)
 		sum += profile[id]
 	return sum
 
 /// A cartridge of dexalin (Standard grade, the chemical supply).
-/datum/unit_test/proc/contam_cartridge(type = /obj/item/reagent_containers/chem_disp_cartridge/dexalin)
+/datum/unit_test/proc/contam_cartridge(type /*: path */ = /obj/item/reagent_containers/chem_disp_cartridge/dexalin) as /datum
 	return allocate(type, test_floor())
 
 /datum/unit_test/contaminant_purity_and_grade

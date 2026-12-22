@@ -13,7 +13,7 @@
 /datum/reagent/ethanol/coffee/jackbrew
 	species_strength = alist(IS_TAJARA = 1.25)
 
-/datum/reagent/ethanol/coffee/jackbrew/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/coffee/jackbrew/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	removed *= species_mult(M)
 	// Kept: a species-only, dose-gated status/nutrition side effect.
 	if(alien == IS_SLIME)

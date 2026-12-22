@@ -3,7 +3,7 @@
 /datum/tgui_module/player_notes
 	name = "Player Notes"
 
-	var/list/ckeys
+	var/list/ckeys //: list(text)
 
 	var/current_filter = "" as text
 	var/current_page = 1 as num
@@ -15,7 +15,7 @@
 	if(!QDELETED(src))
 		spent(src, user)
 
-/datum/tgui_module/player_notes/proc/filter_ckeys(page, filter, mob/user)
+/datum/tgui_module/player_notes/proc/filter_ckeys(page as num, filter as text, mob/user) as null
 	var/savefile/S=new("data/player_notes.sav")
 	var/list/note_keys
 	S >> note_keys
@@ -51,7 +51,7 @@
 
 	set_current_filter(filter)
 
-/datum/tgui_module/player_notes/proc/open_legacy(mob/user)
+/datum/tgui_module/player_notes/proc/open_legacy(mob/user) as null
 	var/datum/admins/A = GLOB.admin_datums[user.ckey]
 	A.PlayerNotesLegacy(user)
 
@@ -64,27 +64,27 @@ CAPABILITIES(/datum/tgui_module/player_notes)
 	op("clear_player_info_filter", ui_act("clear_player_info_filter"), then(PROC_REF(ui_act_clear_player_info_filter)))
 	op("open_legacy_ui", ui_act("open_legacy_ui"), then(PROC_REF(ui_act_open_legacy_ui)))
 
-/datum/tgui_module/player_notes/proc/ui_act_show_player_info(datum/act/op/A, name)
+/datum/tgui_module/player_notes/proc/ui_act_show_player_info(datum/act/op/A, name as text) as null
 	var/mob/user = A.actor
 	var/datum/tgui_module/player_notes_info/A2 = new(src)
 	A2.set_key(name)
 	A2.tgui_interact(user)
 
-/datum/tgui_module/player_notes/proc/ui_act_filter_player_notes(datum/act/op/A)
+/datum/tgui_module/player_notes/proc/ui_act_filter_player_notes(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
-	var/input = A.answer.value
+	var/input = text_or_null(A.answer.value)
 	set_current_filter(input)
 	return OP_OK
 
-/datum/tgui_module/player_notes/proc/ui_act_set_page(datum/act/op/A, index)
+/datum/tgui_module/player_notes/proc/ui_act_set_page(datum/act/op/A, index as num) as null
 	var/page = index
 	set_current_page(page)
 
-/datum/tgui_module/player_notes/proc/ui_act_clear_player_info_filter(datum/act/op/A)
+/datum/tgui_module/player_notes/proc/ui_act_clear_player_info_filter(datum/act/op/A) as null
 	set_current_filter("")
 
-/datum/tgui_module/player_notes/proc/ui_act_open_legacy_ui(datum/act/op/A)
+/datum/tgui_module/player_notes/proc/ui_act_open_legacy_ui(datum/act/op/A) as null
 	var/mob/user = A.actor
 	open_legacy(user)
 
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/tgui_module/player_notes)
 /datum/tgui_module/player_notes_info
 	name = "Player Notes Info"
 
-	var/key = null
+	var/key = null //: text|null
 
 /datum/tgui_module/player_notes_info/tgui_close(mob/user)
 	. = ..()
@@ -122,20 +122,20 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	op("add_player_info", ui_act("add_player_info", arg("ckey", schema_text(4096))), asks(/datum/prompt/text, fields = list("title" = "Add Player Info", "question" = "Write your comment below.", "multiline" = TRUE, "max_len" = MAX_TGUI_INPUT)), then(PROC_REF(ui_act_add_player_info)))
 	op("remove_player_info", ui_act("remove_player_info", arg("ckey", schema_text(4096)), arg("index", num())), then(PROC_REF(ui_act_remove_player_info)))
 
-/datum/tgui_module/player_notes_info/proc/ui_act_cahngekey(datum/act/op/A, ckey)
+/datum/tgui_module/player_notes_info/proc/ui_act_cahngekey(datum/act/op/A, ckey as text) as num
 	set_key(sanitize(ckey))
 	return TRUE
 
-/datum/tgui_module/player_notes_info/proc/ui_act_add_player_info(datum/act/op/A, ckey)
+/datum/tgui_module/player_notes_info/proc/ui_act_add_player_info(datum/act/op/A, ckey as text) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/add = P?.value
 	if(!add)
 		return FALSE
 	notes_add(ckey, add, user)
 	return TRUE
 
-/datum/tgui_module/player_notes_info/proc/ui_act_remove_player_info(datum/act/op/A, ckey, index_arg)
+/datum/tgui_module/player_notes_info/proc/ui_act_remove_player_info(datum/act/op/A, ckey as text, index_arg as num) as num
 	var/mob/user = A.actor
 	var/key = ckey
 	var/index = index_arg
@@ -188,13 +188,13 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 
 // ==== LEGACY UI ====
 
-/datum/admins/proc/PlayerNotesLegacy(mob/user)
+/datum/admins/proc/PlayerNotesLegacy(mob/user) as null
 	PlayerNotesPageLegacy(1, null, user)
 
-/datum/admins/proc/PlayerNotesFilterLegacy(mob/user)
+/datum/admins/proc/PlayerNotesFilterLegacy(mob/user) as null
 	open_request(src, /datum/prompt/text/player_notes_legacy_filter, PROC_REF(player_notes_filter_entered), answerer = user)
 
-/datum/admins/proc/player_notes_filter_entered(datum/act/request/A)
+/datum/admins/proc/player_notes_filter_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	PlayerNotesPageLegacy(1, A.answer.value, A.request.answerer)
@@ -205,13 +205,13 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/text/player_notes_legacy_filter/normalize(given)
+/datum/prompt/text/player_notes_legacy_filter/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/player_notes_legacy_filter/recheck_extra()
 	return QDELETED(owner) || QDELETED(answerer) ? "gone" : null
 
-/datum/admins/proc/PlayerNotesPageLegacy(page, filter, mob/user)
+/datum/admins/proc/PlayerNotesPageLegacy(page as num, filter as text, mob/user) as null
 	var/dat = span_bold("Player notes") + " - <a href='byond://?src=[REF(src)];[HrefToken(user)];notes_legacy=filter'>Apply Filter</a><HR>"
 	var/savefile/S=new("data/player_notes.sav")
 	var/list/note_keys
@@ -258,14 +258,14 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	// structured TGUI AdminReport.
 	admin_report_html(user, "Admin Playernotes", dat, src)
 
-/datum/admins/proc/player_has_info_legacy(key as text)
+/datum/admins/proc/player_has_info_legacy(key as text) as num
 	var/savefile/info = new("data/player_saves/[copytext(key, 1, 2)]/[key]/info.sav")
 	var/list/infos
 	info >> infos
 	if(!infos || !infos.len) return 0
 	else return 1
 
-/datum/admins/proc/show_player_info_legacy(mob/user, key)
+/datum/admins/proc/show_player_info_legacy(mob/user, key) as null
 	var/dat = ""
 
 	var/p_age = "unknown"
@@ -304,7 +304,7 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	admin_report_html(user, "Info on [key]", dat, src)
 
 
-/datum/admins/proc/topic_add_player_info_legacy(datum/act/op/A, href_add_player_info_legacy)
+/datum/admins/proc/topic_add_player_info_legacy(datum/act/op/A, href_add_player_info_legacy as text) as num
 	var/mob/user = A.actor
 	var/key = href_add_player_info_legacy
 	var/add = A.step_value("info")
@@ -316,14 +316,14 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	show_player_info_legacy(user, key)
 	return TRUE
 
-/datum/admins/proc/topic_remove_player_info_legacy(datum/act/op/A, href_remove_player_info_legacy, href_remove_index)
+/datum/admins/proc/topic_remove_player_info_legacy(datum/act/op/A, href_remove_player_info_legacy as text, href_remove_index as num) as num
 	var/mob/user = A.actor
 	var/key = href_remove_player_info_legacy
 	notes_del(key, href_remove_index, user)
 	show_player_info_legacy(user, key)
 	return TRUE
 
-/datum/admins/proc/topic_notes_legacy_show(datum/act/op/A, href_ckey, href_mob)
+/datum/admins/proc/topic_notes_legacy_show(datum/act/op/A, href_ckey as text, href_mob /*: /mob */) as num
 	var/mob/user = A.actor
 	var/ckey = href_ckey
 	if(!ckey)
@@ -332,7 +332,7 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	show_player_info_legacy(user, ckey)
 	return TRUE
 
-/datum/admins/proc/topic_notes_legacy_list(datum/act/op/A, href_index, href_filter)
+/datum/admins/proc/topic_notes_legacy_list(datum/act/op/A, href_index as num, href_filter as text) as num
 	var/mob/user = A.actor
 	var/filter
 	if(href_filter && href_filter != "0")
@@ -340,7 +340,7 @@ CAPABILITIES(/datum/tgui_module/player_notes_info)
 	PlayerNotesPageLegacy(href_index, filter, user)
 	return TRUE
 
-/datum/admins/proc/topic_notes_legacy_filter(datum/act/op/A)
+/datum/admins/proc/topic_notes_legacy_filter(datum/act/op/A) as num
 	var/mob/user = A.actor
 	PlayerNotesFilterLegacy(user)
 	return TRUE

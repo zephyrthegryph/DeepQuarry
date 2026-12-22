@@ -3,7 +3,7 @@
 	paper_type = /obj/item/paper/sticky
 	requires_noticeboard = FALSE
 
-/datum/persistent/paper/sticky/CreateEntryInstance(turf/creating, list/token)
+/datum/persistent/paper/sticky/CreateEntryInstance(turf/creating, list/token /*: list(text = json) */)
 	var/atom/paper = ..()
 	if(paper)
 		// add - sometimes they fall off

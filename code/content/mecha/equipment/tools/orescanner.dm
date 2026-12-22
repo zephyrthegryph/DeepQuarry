@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/orescanner)
 	owns_one(nameof(my_scanner), starts = /obj/item/mining_scanner)
 	op("scan", ai(), takes("spot"), wait(2 SECONDS, keeps = TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(scan_done)))
 
-/obj/item/mecha_parts/mecha_equipment/tool/orescanner/proc/scan_done(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/orescanner/proc/scan_done(datum/act/op/A) as num
 	var/atom/spot = A.arg("spot")
 	if(QDELETED(spot))
 		return OP_REFUSED
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/orescanner)
 	return OP_OK
 
 /obj/item/mecha_parts/mecha_equipment/tool/orescanner/action(atom/target)
-	if(!action_checks(target) || get_dist(chassis, target) > 5)
+	if(!action_checks(target) || exterior_dist(chassis, target) > 5)
 		return FALSE
 
 	if(!enable_special)

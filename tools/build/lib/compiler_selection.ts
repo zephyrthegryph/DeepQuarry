@@ -1,9 +1,12 @@
 import { failedCompileOutcome, observedCompileOutcome, type CompileOutcome } from './compile_outcome';
 /** One build entry point for BYOND, native compilation and isolated shadow checks. */
 import { retryWhileAdmissionExpired } from './admission_retry';
-import { slotsStatus } from './machine_slots';
+import { devCompilerDir, privateCompilerBuild, privateDmbcProfile } from './dmbc_cache';
+import { slotsStatus, withSlot } from './machine_slots';
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
+import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import Juke from '../juke/index.js';
 import { classifyResourceReport } from './shadow_resources';
@@ -22,9 +25,9 @@ type CompilerMode = 'byond' | 'native' | 'shadow';
 const structuralCategories = ['type_set', 'type_headers', 'variable_defaults', 'procedure_table', 'procedure_flags', 'globals', 'strings_by_use', 'bytecode', 'other'];
 export type ShadowAdmission = { status: 'parity' | 'invalid_report' | 'incomplete' | 'differences'; reason: string };
 /** Issued configuration prerequisites do not authenticate compilation inputs. */
-/** Compile workers per native request: DMB_WORKERS, else NATIVE_WORKERS, else 4 (a gentle default; the daemon admits up to 8). */
+/** Compile workers per native request: DMB_WORKERS, else NATIVE_WORKERS, else half the available CPUs up to the daemon limit of 8. */
 export function nativeWorkers(): string {
-  const workers = process.env.DMB_WORKERS ?? process.env.NATIVE_WORKERS ?? '4';
+  const workers = process.env.DMB_WORKERS ?? process.env.NATIVE_WORKERS ?? String(Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2))));
   if (!/^[1-9][0-9]*$/.test(workers) || !Number.isSafeInteger(Number(workers))) {
     throw new Error('DMB_WORKERS (or NATIVE_WORKERS) must be a positive integer.');
   }
@@ -164,6 +167,13 @@ export function compilerCacheIdentity(): string {
   if (strict) hash.update('DM_COMPILER_STRICT=1');
   return hash.digest('hex');
 }
+/** Produce an immutable RustyDream release directory without publishing a DMB. */
+export async function compileNativeBundle(dme: string, options: DreamMakerOptions, directory: string) {
+  const [compiler, args] = nativeCommand(dme, options);
+  args.push('--native-bundle', path.resolve(directory));
+  await Juke.exec(compiler, args);
+}
+
 function nativeCommand(dme: string, options: DreamMakerOptions, artifacts?: string, invocation?: CompilerInvocation): [string, string[]] {
   // The native CLI has no equivalent version selector. Never turn a successful
   // native process into silent policy loss. Warning policy maps to dmbc flags.
@@ -196,6 +206,7 @@ function nativeCommand(dme: string, options: DreamMakerOptions, artifacts?: stri
   return [executable, args];
 }
 class NativeResultError extends Error {}
+class CompilerReplaced extends NativeResultError {}
 const issuedNativeOutputs = new WeakMap<NativePairOutput, {
   configuration: NonNullable<NonNullable<NativePairOutput['publicationProof']>['target_configuration']> | undefined;
   compiler: Readonly<{ executable: string; sha256: string | null }>;
@@ -210,6 +221,44 @@ export function currentNativeTargetConfiguration(output: NativePairOutput) {
   }
   return { configuration, compiler };
 }
+function verifyInBackground(executable: string, args: string[], dme: string, pair: string) {
+  const directory = path.resolve(path.dirname(dme), '.dmbc', 'verification');
+  try {
+    fs.mkdirSync(directory, { recursive: true });
+    const log = path.join(directory, `${pair}-${Date.now()}-${process.pid}.log`);
+    const fd = fs.openSync(log, 'wx');
+    try {
+      const child = spawn(executable, [...args, '--verify', `--verify-pair=${pair}`], {
+        detached: true, windowsHide: true, stdio: ['ignore', fd, fd],
+      });
+      child.on('error', error => Juke.logger.warn(`Verification could not start: ${error}`));
+      child.unref();
+      Juke.logger.info(`Background verification log: ${log}`);
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch (error) {
+    Juke.logger.warn(`Could not schedule background verification: ${error}`);
+  }
+}
+/** One explicitly requested live reload. No ordinary build may consume a
+ * delta as a pair. Keep its output in the same checkout as the host. */
+export async function compileLive(dme: string, options: DreamMakerOptions, base: string, execute: CompilerExecutor = Juke.exec): Promise<void> {
+  if (!/^\d+:\d+:\d+:[0-9a-f]{32}$/.test(base) || compilerMode() !== 'native' || nativeNoDaemon()) {
+    throw new Error('Live reload requires a valid image receipt and the native daemon');
+  }
+  const [executable, args] = nativeCommand(dme, options);
+  args.push('--live-base', base);
+  if (process.env.NATIVE_OUTPUT_STORE) args.push('--output-store', path.resolve(process.env.NATIVE_OUTPUT_STORE));
+  const scope = enterDaemonScope(nativeRoot(), executable);
+  try {
+    const result = await withSlot('dm_compile', `live ${dme}`, () => execute(executable, args, { throw: false }), (m) => Juke.logger.info(m));
+    if (result.code !== 0 || result.signal) throw new Juke.ExitCode(result.code || 1, result.signal ?? null);
+  } finally {
+    scope?.release();
+  }
+}
+
 async function nativeCompile(dme: string, options: DreamMakerOptions, execute: CompilerExecutor, artifacts?: string, invocation?: CompilerInvocation): Promise<{ code: number | null; combined: string; signal?: string | null; output?: NativePairOutput }> {
   const [executable, args] = nativeCommand(dme, options, artifacts, invocation);
   const compilerIdentity = observedExecutable(executable);
@@ -222,13 +271,18 @@ async function nativeCompile(dme: string, options: DreamMakerOptions, execute: C
   try {
     const result = await execute(executable, args, { throw: false, ...(invocation ? { cwd: invocation.root } : {}) });
     const currentIdentity = observedExecutable(executable);
-    if (JSON.stringify(currentIdentity) !== JSON.stringify(compilerIdentity)) throw new NativeResultError('Native executable changed during compilation.');
+    if (JSON.stringify(currentIdentity) !== JSON.stringify(compilerIdentity)) throw new CompilerReplaced('Native executable changed during compilation.');
     if (result.code !== 0 || result.signal) return result;
     const outputProject = artifacts ? path.join(artifacts, path.basename(invocation?.relativeManifest ?? dme)) : invocation ? path.join(invocation.root, invocation.relativeManifest) : dme;
     try {
       const output = parseCompileResult(readNativeResult(receipt), executable, outputProject);
       output.provenance = nativeProvenance(output, options.defines ?? [], compilerIdentity);
       issuedNativeOutputs.set(output, { configuration: output.publicationProof?.target_configuration, compiler: Object.freeze({ ...compilerIdentity }) });
+      if (!invocation && !artifacts && process.env.DMB_VERIFY_BACKGROUND === '1') {
+        const verifyArgs = nativeCommand(dme, options)[1];
+        if (process.env.NATIVE_OUTPUT_STORE) verifyArgs.push('--output-store', path.resolve(process.env.NATIVE_OUTPUT_STORE));
+        verifyInBackground(executable, verifyArgs, dme, output.pairId);
+      }
       return { ...result, output };
     }
     catch (error) { throw new NativeResultError(`Native compile succeeded without an authenticated pair result: ${error}`); }
@@ -264,7 +318,14 @@ export function droppedDaemonPipe(output: string): boolean {
   return /The pipe has been ended|os error 109|os error 232|broken pipe|connection reset by peer/i.test(output);
 }
 async function nativeCompileRetryingDroppedPipe<T extends { code: number | null; signal?: string | null; combined: string }>(run: () => Promise<T>): Promise<T> {
-  const first = await retryWhileAdmissionExpired(run, { holders: () => `Compile slot: ${slotsStatus(['dm_compile']).replace(/\s+/g, ' ').trim()}` });
+  let first: T;
+  try {
+    first = await retryWhileAdmissionExpired(run, { holders: () => `Compile slot: ${slotsStatus(['dm_compile']).replace(/\s+/g, ' ').trim()}` });
+  } catch (error) {
+    if (!(error instanceof CompilerReplaced) || !privateCompilerBuild() || process.env.NATIVE_COMPILER) throw error;
+    Juke.logger.warn('Compiler replaced by a concurrent build. Discarding receipt and retrying once.');
+    return retryWhileAdmissionExpired(run);
+  }
   if (first.code === 0 || first.signal || !droppedDaemonPipe(first.combined)) return first;
   Juke.logger.warn('Native compile: the compiler daemon dropped the connection mid-build (it died or was stopped); retrying once against a fresh daemon.');
   return await retryWhileAdmissionExpired(run);
@@ -279,13 +340,26 @@ export async function selectedCompiler(dme: string, options: DreamMakerOptions, 
   }
   if (mode === 'native') {
     const strict = nativeStrict();
+    // A private compiler has its own daemon namespace. Watching transient
+    // junctions there prevents the journal from proving source edits. Use the
+    // actual checkout so generators and the compiler see the same paths.
+    // A named compiler in this checkout's private target already fixes the
+    // namespace. Avoid fingerprinting the compiler source tree to rediscover it.
+    const named = process.env.NATIVE_COMPILER;
+    const pinnedPrivate = named && path.isAbsolute(named) &&
+      path.relative(path.join(devCompilerDir(), privateDmbcProfile(), 'dmbc.exe'), named) === '';
+    const watched = !invocation && process.platform === 'win32' && process.env.CHECKOUT_BUILD_ROOT
+      && process.env.SHARED_ROOT === undefined && !process.env.COMPILE_ROOTS && (pinnedPrivate || privateCompilerBuild());
+    const runLocal = () => nativeCompileRetryingDroppedPipe(() => nativeCompile(dme, options, execute, undefined, invocation));
     // One compile root per variant, viewing this worktree (lib/compile_root.ts), so the resident compiler's session is shared by
     // every worktree. Not for captured invocations (they name their own root) and not when the manifest is not a worktree file.
-    const shared = invocation ? undefined : await withSharedCompileRoot(
+    const shared = invocation ? undefined : watched
+      ? { result: await withSlot('dm_compile', `watched private compile ${dme}`, runLocal, (m) => Juke.logger.info(m)) }
+      : await withSharedCompileRoot(
       nativeRoot(), dme, (outcome: { code: number | null; signal?: string | null }) => outcome.code === 0 && !outcome.signal,
       (run) => nativeCompileRetryingDroppedPipe(() => nativeCompile(dme, options, execute, undefined, compilerInvocation(run.root, run.relativeManifest, options.defines ?? []))),
       (message) => Juke.logger.info(message));
-    const result = shared ? shared.result : await nativeCompileRetryingDroppedPipe(() => nativeCompile(dme, options, execute, undefined, invocation));
+    const result = shared ? shared.result : await runLocal();
     if (result.code === 0 && !result.signal) return result.output!;
     // Only the typed compiler internal failure status admits fallback.
     // Setup, transport, source, cancellation and infrastructure failures retain

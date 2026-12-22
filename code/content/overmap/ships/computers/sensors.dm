@@ -19,7 +19,7 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors/adv)
 		return
 	find_sensors()
 
-/obj/machinery/computer/ship/sensors/proc/find_sensors()
+/obj/machinery/computer/ship/sensors/proc/find_sensors() as null
 	if(!linked())
 		return
 	for(var/obj/machinery/shipsensors/S in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors/adv)
 			refresh_sensor_light()
 			break
 
-/obj/machinery/computer/ship/sensors/proc/refresh_sensor_light()
+/obj/machinery/computer/ship/sensors/proc/refresh_sensor_light() as null
 	if(!linked())
 		return
 	if(sensors() && sensors().use_power && sensors().powered())
@@ -94,8 +94,8 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 			data["status"] = "VACUUM SEAL BROKEN"
 		else
 			data["status"] = "OK"
-		var/list/contacts = list()
-		for(var/obj/effect/overmap/O in range(7,linked()))
+		var/list/contacts /*: list(list(text = null|num|text)) */ = list()
+		for(var/obj/effect/overmap/O in exterior_range(7,linked()))
 			if(linked() == O)
 				continue
 			if(!O.scannable)
@@ -116,16 +116,16 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	if(!linked())
 		return /datum/msg/req_silent
 
-/obj/machinery/computer/ship/sensors/proc/sensor_range_default(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/sensor_range_default(datum/act/op/A) as num
 	return sensors()?.range
 
-/obj/machinery/computer/ship/sensors/proc/sensor_range_max(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/sensor_range_max(datum/act/op/A) as num|text
 	return world.view
 
-/obj/machinery/computer/ship/sensors/proc/ui_act_viewing(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/ui_act_viewing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(A.authority & AUTH_REMOTE_ACCESS)) // a silicon views over its link, from anywhere it can work the console
-		if(get_dist(user, src) > 1 || user.blinded || !linked())
+		if(exterior_dist(user, src) > 1 || user.blinded || !linked())
 			. = FALSE
 		else if(!viewing_overmap(user) && linked())
 			start_coordinated_remoteview(src, user, linked(), viewers)
@@ -134,19 +134,19 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	terminal_typed(user)
 	return TRUE
 
-/obj/machinery/computer/ship/sensors/proc/ui_act_link(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/ui_act_link(datum/act/op/A) as num
 	find_sensors()
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/sensors/proc/ui_act_scan(datum/act/op/A, obj/effect/overmap/scan)
-	if(istype(scan) && !QDELETED(scan) && (scan in view(7,linked())))
+/obj/machinery/computer/ship/sensors/proc/ui_act_scan(datum/act/op/A, obj/effect/overmap/scan) as num
+	if(istype(scan) && !QDELETED(scan) && (scan in exterior_seen(7,linked())))
 		new/obj/item/paper/(get_turf(src), scan.get_scan_data(A.actor), "paper (Sensor Scan - [scan])")
 		playsound(src, "sound/machines/printer.ogg", 30, 1)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/sensors/proc/ui_act_range(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/ui_act_range(datum/act/op/A) as num
 	if(!sensors())
 		return FALSE
 	var/nrange = A.step_value("range")
@@ -155,14 +155,14 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/sensors/proc/ui_act_toggle_sensor(datum/act/op/A)
+/obj/machinery/computer/ship/sensors/proc/ui_act_toggle_sensor(datum/act/op/A) as num
 	if(!sensors())
 		return FALSE
 	sensors().toggle()
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/sensors/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/ship/sensors/proc/work_step(datum/act/timer/A) as num
 	refresh_sensor_light()
 	return PROCESS_KILL
 
@@ -188,24 +188,24 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 		console.refresh_sensor_light()
 	return ..()
 
-/obj/machinery/shipsensors/proc/refresh_linked_consoles()
+/obj/machinery/shipsensors/proc/refresh_linked_consoles() as null
 	for(var/obj/machinery/computer/ship/sensors/console in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(console.sensors() == src)
 			console.refresh_sensor_light()
 
 /// The sensors are damaged.
-/obj/machinery/shipsensors/proc/damaged(datum/act/A)
+/obj/machinery/shipsensors/proc/damaged(datum/act/A) as num
 	return get_integrity_damage() > 0
 
 /// The repair takes a fifth of a decisecond per point of damage, half a second at least.
-/obj/machinery/shipsensors/proc/weld_time(datum/act/A)
+/obj/machinery/shipsensors/proc/weld_time(datum/act/A) as num
 	return max(5, get_integrity_damage() / 5)
 
-/obj/machinery/shipsensors/proc/weld_repair_done(datum/act/op/A)
+/obj/machinery/shipsensors/proc/weld_repair_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You finish repairing the damage to [src]."))
 	repair_damage(max_integrity - get_integrity())
 
-/obj/machinery/shipsensors/proc/in_vacuum()
+/obj/machinery/shipsensors/proc/in_vacuum() as num
 	var/turf/T=get_turf(src)
 	if(istype(T))
 		var/datum/gas_mixture/environment = T.return_air()
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/machinery/computer/ship/sensors)
 	else if(get_integrity() < max_integrity * 0.75)
 		. += "It shows signs of damage!"
 
-/obj/machinery/shipsensors/proc/toggle()
+/obj/machinery/shipsensors/proc/toggle() as null
 	if(!use_power && (get_integrity() <= 0 || !in_vacuum()))
 		return // No turning on if broken or misplaced.
 	if(!use_power) //need some juice to kickstart
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/machinery/shipsensors)
 	op("use_welder", lit_welder(fuel = 0), priority(OP_PRIORITY_DEFAULT), when_proc(PROC_REF(damaged)), begins(MSG(shipsensors/repairing)), plays(SFX_ITEMS_WELDER, at_start = TRUE), wait(PROC_REF(weld_time)), then(PROC_REF(weld_repair_done)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(sensors_emp_shutdown)))
 
-/obj/machinery/shipsensors/proc/work_step(datum/act/timer/A)
+/obj/machinery/shipsensors/proc/work_step(datum/act/timer/A) as num
 	if(use_power) //can't run in non-vacuum
 		if(!in_vacuum())
 			toggle()
@@ -270,19 +270,19 @@ CAPABILITIES(/obj/machinery/shipsensors)
 	if(use_power && !powered())
 		toggle()
 
-/obj/machinery/shipsensors/proc/set_range(nrange)
+/obj/machinery/shipsensors/proc/set_range(nrange as num) as null
 	range = nrange
 	change_power_consumption(1500 * (range**2), USE_POWER_IDLE) //Exponential increase, also affects speed of overheating
 	refresh_linked_consoles()
 
 
 /// A pulse knocks running sensors offline.
-/obj/machinery/shipsensors/proc/sensors_emp_shutdown(datum/act/A)
+/obj/machinery/shipsensors/proc/sensors_emp_shutdown(datum/act/A) as null
 	if(!use_power)
 		return
 	toggle()
 
-/obj/machinery/shipsensors/atom_destruction(damage_flag)
+/obj/machinery/shipsensors/atom_destruction(damage_flag as num|text)
 	. = ..()
 	if(use_power)
 		toggle()
@@ -307,7 +307,7 @@ CAPABILITIES(/obj/machinery/shipsensors)
 	question = "Set new sensors range"
 	title = "Sensor range"
 	timeout = 0
-	var/displayed_max
+	var/displayed_max //: num|null
 
 /datum/prompt/number/ship_sensor_range/present(mob/user)
 	var/datum/tgui_input_number/prompt/box = new(user, question, title, default || 0, displayed_max, 0, timeout, FALSE, GLOB.tgui_always_state)

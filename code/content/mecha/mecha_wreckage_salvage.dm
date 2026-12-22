@@ -9,16 +9,16 @@ MSG_DEF_SELF(mecha_wreckage/nothing_to_cut_with, "You don't see anything that ca
 MSG_DEF_SELF(mecha_wreckage/nothing_to_cut, "There is nothing left to cut.")
 MSG_DEF_SELF(mecha_wreckage/nothing_to_pry, "You don't see anything that can be pried out.")
 
-/obj/effect/decal/mecha_wreckage/proc/has_salvage_left(datum/act/A)
+/obj/effect/decal/mecha_wreckage/proc/has_salvage_left(datum/act/A) /*returns: path*/
 	return read_once(salvage_num > 0) ? null : MSG(req_failed)
 
-/obj/effect/decal/mecha_wreckage/proc/has_welder_salvage(datum/act/A)
+/obj/effect/decal/mecha_wreckage/proc/has_welder_salvage(datum/act/A) /*returns: path*/
 	return read_once(length(welder_salvage) > 0) ? null : MSG(req_failed)
 
-/obj/effect/decal/mecha_wreckage/proc/has_pry_salvage(datum/act/A)
+/obj/effect/decal/mecha_wreckage/proc/has_pry_salvage(datum/act/A) /*returns: path*/
 	return read_once(length(crowbar_salvage) > 0) ? null : MSG(req_failed)
 
-/obj/effect/decal/mecha_wreckage/proc/cut_salvage(datum/act/op/A)
+/obj/effect/decal/mecha_wreckage/proc/cut_salvage(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/type = prob(70) ? pick(welder_salvage) : null
 	if(!type)
@@ -31,7 +31,7 @@ MSG_DEF_SELF(mecha_wreckage/nothing_to_pry, "You don't see anything that can be 
 	salvage_num--
 	return OP_OK
 
-/obj/effect/decal/mecha_wreckage/proc/snip_salvage(datum/act/op/A)
+/obj/effect/decal/mecha_wreckage/proc/snip_salvage(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isemptylist(wirecutters_salvage))
 		return OP_OK
@@ -44,7 +44,7 @@ MSG_DEF_SELF(mecha_wreckage/nothing_to_pry, "You don't see anything that can be 
 	salvage_num--
 	return OP_OK
 
-/obj/effect/decal/mecha_wreckage/proc/pry_salvage(datum/act/op/A)
+/obj/effect/decal/mecha_wreckage/proc/pry_salvage(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/S = pick(crowbar_salvage)
 	if(!S)

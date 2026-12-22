@@ -9,7 +9,7 @@
 CAPABILITIES(/obj/item/stack/material/cyborg)
 	setup(PROC_REF(material_cyborg_setup))
 
-/obj/item/stack/material/cyborg/proc/material_cyborg_setup()
+/obj/item/stack/material/cyborg/proc/material_cyborg_setup() as null
 	name = "[material.display_name] synthesiser"
 	desc = "A device that synthesises [material.display_name]."
 

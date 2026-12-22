@@ -1,1 +1,1 @@
-GLOBAL_VAR_INIT(servernews_hash, "")
+GLOBAL_VAR_INIT(servernews_hash, "") //: text|null

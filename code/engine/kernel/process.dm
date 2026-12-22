@@ -3,5 +3,5 @@
 
 /// The core's own per-datum hook, kept for tgui windows and database queries (SStgui, SSdbcore).
 /// No gameplay type defines it any more (tools/ci/pollers_lint.py counts the overrides).
-/datum/proc/process()
+/datum/proc/process() as num
 	return PROCESS_KILL

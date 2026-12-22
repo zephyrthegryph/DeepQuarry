@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/toy/chewtoy)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/chewtoy/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/chewtoy/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(loc, SFX_ITEMS_DROP_PLUSHIE)
 	act_message(user, src, MSG_SELF(span_notice("You gnaw on %T%!")), MSG_OTHERS(span_notice(span_bold("%U%") + " gnaws on %T%!")))

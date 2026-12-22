@@ -14,7 +14,7 @@
 	layer = OBJ_LAYER
 	opacity = 0
 
-/obj/structure/curtain/bullet_act(obj/item/projectile/P, def_zone)
+/obj/structure/curtain/bullet_act(obj/item/projectile/P, def_zone as text)
 	if(!P.nodamage)
 		visible_message(span_warning("[P] tears [src] down!"))
 		consume(src)
@@ -22,12 +22,12 @@
 		..(P, def_zone)
 
 /// A hand or anything held draws it; a cyborg beside it too (the AI has no hands to draw it with).
-/obj/structure/curtain/proc/toggled(datum/act/op/A)
+/obj/structure/curtain/proc/toggled(datum/act/op/A) as num
 	play_sfx(src, SFX_RUSTLE, 0.6)
 	toggle()
 	return OP_OK
 
-/obj/structure/curtain/proc/toggle()
+/obj/structure/curtain/proc/toggle() as null
 	set_opacity(!opacity)
 	if(opacity)
 		set_icon_state("closed")
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/structure/curtain)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), label("Cut down"), wait(1 SECOND), begins(MSG(curtain/cutting)), says(MSG(curtain/cut)), then(PROC_REF(cut_down)))
 
 /// The cutters' wait ran out: the curtain is plastic sheets.
-/obj/structure/curtain/proc/cut_down(datum/act/op/A)
+/obj/structure/curtain/proc/cut_down(datum/act/op/A) as num
 	replace_with(src, /obj/item/stack/material/plastic, 3)
 	return OP_OK
 

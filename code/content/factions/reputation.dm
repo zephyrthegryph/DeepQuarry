@@ -1,9 +1,9 @@
-GLOBAL_LIST_INIT(reputation_factions, init_reputation_factions())
+GLOBAL_LIST_INIT(reputation_factions, init_reputation_factions()) //: list(text = /datum/reputation_faction)
 GLOBAL_DATUM_INIT(station_faction_relations, /datum/station_faction_relations, new())
 
-GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFILIATION_OPPOSED, AFFILIATION_NEUTRAL, AFFILIATION_FRIENDLY, AFFILIATION_MEMBER))
+GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFILIATION_OPPOSED, AFFILIATION_NEUTRAL, AFFILIATION_FRIENDLY, AFFILIATION_MEMBER)) //: list(text)
 
-/proc/reputation_for_affiliation(affiliation)
+/proc/reputation_for_affiliation(affiliation as text) as num
 	switch(affiliation)
 		if(AFFILIATION_HOSTILE)
 			return REPUTATION_HOSTILE
@@ -15,7 +15,7 @@ GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFIL
 			return REPUTATION_ALLIED
 	return REPUTATION_NEUTRAL
 
-/proc/reputation_affiliation_total(list/affiliations)
+/proc/reputation_affiliation_total(list/affiliations) as num
 	if(!islist(affiliations))
 		return 0
 	var/total = 0
@@ -24,14 +24,14 @@ GLOBAL_LIST_INIT(reputation_affiliation_choices, list(AFFILIATION_HOSTILE, AFFIL
 	return total
 
 /// Faction ids that older saves hold, mapped to the faction that replaced them.
-GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
+GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list( //: list(text = text)
 	REPUTATION_FACTION_LEGACY_CHIMERA = REPUTATION_FACTION_XION,
 ))
 
 /// Returns `source` (an assoc list of faction id to value) with every legacy faction id moved to
 /// its replacement, logging each move. A value already saved under the replacement id wins.
 /// `origin` names the loader for the log line. Returns the list unchanged when it holds no legacy id.
-/proc/reputation_migrate_legacy_ids(list/source, origin)
+/proc/reputation_migrate_legacy_ids(list/source, origin as text) as /list /*returns: list(text = json)*/
 	if(!islist(source))
 		return source
 	var/list/result = source
@@ -50,7 +50,7 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 		log_world("REPUTATION_MIGRATE [origin]: moved legacy faction '[legacy_id]' to '[current_id]' (value [legacy_value])")
 	return result
 
-/proc/reputation_rank(value)
+/proc/reputation_rank(value as num) as text
 	if(value <= REPUTATION_HATED)
 		return "Hated"
 	if(value <= REPUTATION_HOSTILE)
@@ -65,9 +65,9 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 		return "Allied"
 	return "Revered"
 
-/proc/init_reputation_factions()
-	var/list/factions = list()
-	for(var/datum/reputation_faction/faction_type as anything in subtypesof(/datum/reputation_faction))
+/proc/init_reputation_factions() as /list /*returns: list(text = /datum/reputation_faction)*/
+	var/list/factions /*: list(text = /datum/reputation_faction) */ = list()
+	for(var/datum/reputation_faction/faction_type /*: path /datum/reputation_faction */ as anything in subtypesof(/datum/reputation_faction))
 		if(is_abstract(faction_type))
 			continue
 		var/datum/reputation_faction/faction = new faction_type
@@ -180,10 +180,10 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 	description = "A largely Skrell-owned medical technology corporation with market-leading surgical equipment, trauma-response systems, resurrective cloning history, and extremely lifelike premium prosthetics."
 
 /datum/faction_reputation_ledger
-	var/list/reputations
+	var/list/reputations //: list(text = num)
 	/// Positive in-round adjustments, tracked separately from character-setup
 	/// affiliation so agency must be earned through play this round.
-	var/list/positive_reputation_earned
+	var/list/positive_reputation_earned //: list(text = num)
 	/// Starting affiliations initialize a personal ledger exactly once. New
 	/// bodies linked to the same round-stable account must not reset earned rep.
 	var/affiliations_initialized = FALSE as num
@@ -200,18 +200,18 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 			if(faction_id in GLOB.reputation_factions)
 				reputations[faction_id] = CLAMP(round(initial_values[faction_id]), REPUTATION_MINIMUM, REPUTATION_MAXIMUM)
 
-/datum/faction_reputation_ledger/proc/get_reputation(faction_id)
+/datum/faction_reputation_ledger/proc/get_reputation(faction_id as text) as num
 	if(!(faction_id in GLOB.reputation_factions))
 		return null
 	return reputations[faction_id] || REPUTATION_NEUTRAL
 
-/datum/faction_reputation_ledger/proc/set_reputation(faction_id, value)
+/datum/faction_reputation_ledger/proc/set_reputation(faction_id as text, value as num) as num
 	if(!(faction_id in GLOB.reputation_factions) || !isnum(value))
 		return FALSE
 	reputations[faction_id] = CLAMP(round(value), REPUTATION_MINIMUM, REPUTATION_MAXIMUM)
 	return TRUE
 
-/datum/faction_reputation_ledger/proc/adjust_reputation(faction_id, delta)
+/datum/faction_reputation_ledger/proc/adjust_reputation(faction_id as text, delta as num) as num
 	if(!isnum(delta))
 		return FALSE
 	var/current = get_reputation(faction_id)
@@ -224,10 +224,10 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 		positive_reputation_earned[faction_id] = (positive_reputation_earned[faction_id] || 0) + actual_delta
 	return TRUE
 
-/datum/faction_reputation_ledger/proc/positive_earned(faction_id)
+/datum/faction_reputation_ledger/proc/positive_earned(faction_id as text) as num
 	return max(0, positive_reputation_earned?[faction_id] || 0)
 
-/datum/faction_reputation_ledger/proc/get_rank(faction_id)
+/datum/faction_reputation_ledger/proc/get_rank(faction_id as text) as text
 	var/value = get_reputation(faction_id)
 	return isnull(value) ? null : reputation_rank(value)
 
@@ -235,12 +235,12 @@ GLOBAL_LIST_INIT(reputation_legacy_faction_ids, list(
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/station_faction_relations)
 /datum/station_faction_relations
 	parent_type = /datum/faction_reputation_ledger
-	var/list/department_ledgers
+	var/list/department_ledgers //: list(text = /datum/faction_reputation_ledger)
 	/// Personal ledgers are keyed by account number so reputation follows the
 	/// character's mind through cloning, resleeving, and temporary disconnects.
-	var/list/personal_ledgers
+	var/list/personal_ledgers //: list(text = /datum/faction_reputation_ledger)
 	/// One exclusive, opt-in faction principal per account for this round.
-	var/list/agent_records
+	var/list/agent_records //: list(text = /datum/faction_agent_record)
 
 CAPABILITIES(/datum/station_faction_relations)
 	owns_many(nameof(agent_records))
@@ -248,7 +248,7 @@ CAPABILITIES(/datum/station_faction_relations)
 	owns_many(nameof(personal_ledgers))
 
 /datum/station_faction_relations/New()
-	var/list/defaults = list(
+	var/list/defaults /*: list(text = num) */ = list(
 		REPUTATION_FACTION_NANOTRASEN = REPUTATION_ALLIED,
 		REPUTATION_FACTION_SOLGOV = REPUTATION_FRIENDLY,
 		REPUTATION_FACTION_SYNDICATE = REPUTATION_HATED,
@@ -274,14 +274,14 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 		DEPARTMENT_TALON, \
 	))
 
-/datum/station_faction_relations/proc/get_department_ledger(department, create = TRUE) as /datum/faction_reputation_ledger
+/datum/station_faction_relations/proc/get_department_ledger(department as text, create = TRUE as num) as /datum/faction_reputation_ledger
 	var/datum/faction_reputation_ledger/ledger = department_ledgers?[department]
 	if(!ledger && create && istext(department) && length(department))
 		ledger = new(reputations)
 		rel_add(src, nameof(department_ledgers), ledger, department)
 	return ledger
 
-/datum/station_faction_relations/proc/get_personal_ledger(account_number, create = TRUE, list/initial_values) as /datum/faction_reputation_ledger
+/datum/station_faction_relations/proc/get_personal_ledger(account_number as num, create = TRUE as num, list/initial_values /*: list(text = num) */) as /datum/faction_reputation_ledger
 	if(!account_number)
 		return null
 	var/key = "[account_number]"
@@ -291,31 +291,31 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 		rel_add(src, nameof(personal_ledgers), ledger, key)
 	return ledger
 
-/proc/get_station_faction_reputation(faction_id)
+/proc/get_station_faction_reputation(faction_id as text) as num
 	return GLOB.station_faction_relations.get_reputation(faction_id)
 
-/proc/adjust_station_faction_reputation(faction_id, delta)
+/proc/adjust_station_faction_reputation(faction_id as text, delta as num) as num
 	return GLOB.station_faction_relations.adjust_reputation(faction_id, delta)
 
-/proc/get_department_faction_reputation(department, faction_id)
+/proc/get_department_faction_reputation(department as text, faction_id as text) as num
 	var/datum/faction_reputation_ledger/ledger = GLOB.station_faction_relations.get_department_ledger(department, FALSE)
 	return ledger?.get_reputation(faction_id)
 
-/proc/adjust_department_faction_reputation(department, faction_id, delta)
+/proc/adjust_department_faction_reputation(department as text, faction_id as text, delta as num) as num
 	var/datum/faction_reputation_ledger/ledger = GLOB.station_faction_relations.get_department_ledger(department)
 	return ledger?.adjust_reputation(faction_id, delta)
 
-/proc/get_personal_faction_reputation(account_number, faction_id)
+/proc/get_personal_faction_reputation(account_number as num, faction_id as text) as num
 	var/datum/faction_reputation_ledger/ledger = GLOB.station_faction_relations.get_personal_ledger(account_number, FALSE)
 	return ledger?.get_reputation(faction_id)
 
-/proc/adjust_personal_faction_reputation(account_number, faction_id, delta)
+/proc/adjust_personal_faction_reputation(account_number as num, faction_id as text, delta as num) as num
 	var/datum/faction_reputation_ledger/ledger = GLOB.station_faction_relations.get_personal_ledger(account_number)
 	return ledger?.adjust_reputation(faction_id, delta)
 
 /datum/faction_agent_record
 	var/account_number = 0 as num
-	var/faction_id
+	var/faction_id as text|null
 	var/datum/mind/agent_mind
 	var/tier = FACTION_AGENT_TIER_CANDIDATE as num
 	var/candidate_started_at = 0 as num
@@ -324,11 +324,11 @@ TYPE_TABLE_DECLARE(/datum/station_faction_relations, get_reputation_departments,
 	var/contracts_failed = 0 as num
 	var/next_offer_sequence = 1 as num
 	var/exposure = 0 as num
-	var/operative_contract_id
+	var/operative_contract_id as text|null
 	var/counter_offer_queued = FALSE as num
 	/// Preserved physical/ledger facts let an investigation accepted after the
 	/// discovery use evidence already collected in the world.
-	var/list/investigation_facts
+	var/list/investigation_facts //: list(text = list(text = num|text))
 
 CAPABILITIES(/datum/faction_agent_record)
 	ref_one(nameof(agent_mind), /datum/mind)
@@ -337,7 +337,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	. = ..()
 	investigation_facts = list()
 
-/proc/faction_agent_tier_name(tier)
+/proc/faction_agent_tier_name(tier as num) as text
 	switch(tier)
 		if(FACTION_AGENT_TIER_CANDIDATE)
 			return "Vetting contact"
@@ -349,7 +349,7 @@ CAPABILITIES(/datum/faction_agent_record)
 			return "Contract operative"
 	return "No relationship"
 
-/proc/notify_faction_agent_account(account_number, message)
+/proc/notify_faction_agent_account(account_number as num, message as text) as null
 	if(!account_number || !message)
 		return
 	for(var/obj/item/pda/device in REGISTRY_MEMBERS(REGISTRY_PDAS))
@@ -358,23 +358,23 @@ CAPABILITIES(/datum/faction_agent_record)
 		var/datum/data/pda/app/contracts/app = device.find_program(/datum/data/pda/app/contracts)
 		app?.notify(message)
 
-/datum/station_faction_relations/proc/get_agent_record(account_number) as /datum/faction_agent_record
+/datum/station_faction_relations/proc/get_agent_record(account_number as num) as /datum/faction_agent_record
 	return agent_records?["[account_number]"]
 
-/datum/station_faction_relations/proc/account_is_agent(account_number, faction_id)
+/datum/station_faction_relations/proc/account_is_agent(account_number as num, faction_id as text) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	return record && record.tier >= FACTION_AGENT_TIER_ACCREDITED && (!faction_id || record.faction_id == faction_id)
 
-/datum/station_faction_relations/proc/account_has_principal_access(account_number, faction_id)
+/datum/station_faction_relations/proc/account_has_principal_access(account_number as num, faction_id as text) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	return record && record.tier >= FACTION_AGENT_TIER_CANDIDATE && (!faction_id || record.faction_id == faction_id)
 
-/datum/station_faction_relations/proc/account_has_market_access(account_number, faction_id)
+/datum/station_faction_relations/proc/account_has_market_access(account_number as num, faction_id as text) as num
 	if(account_has_principal_access(account_number, faction_id))
 		return TRUE
 	return !!SScontracts?.agent_contact_contract(account_number, faction_id)
 
-/datum/station_faction_relations/proc/account_agent_eligibility(account_number, faction_id)
+/datum/station_faction_relations/proc/account_agent_eligibility(account_number as num, faction_id as text) as num
 	if(!account_number || !(faction_id in GLOB.reputation_factions) || get_agent_record(account_number))
 		return FALSE
 	var/datum/faction_reputation_ledger/ledger = get_personal_ledger(account_number, FALSE)
@@ -384,7 +384,7 @@ CAPABILITIES(/datum/faction_agent_record)
 		return FALSE
 	return ledger.positive_earned(faction_id) >= required_earned
 
-/datum/station_faction_relations/proc/begin_agent_vetting(mob/living/user, faction_id)
+/datum/station_faction_relations/proc/begin_agent_vetting(mob/living/user, faction_id as text) as num
 	var/datum/money_account/account = contract_account_for_mob(user)
 	if(!account || !account_agent_eligibility(account.account_number, faction_id))
 		return FALSE
@@ -399,7 +399,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	SScontracts?.queue_agent_vetting(account.account_number, faction_id)
 	return TRUE
 
-/datum/station_faction_relations/proc/accredit_agent(account_number)
+/datum/station_faction_relations/proc/accredit_agent(account_number as num) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	if(!record || record.tier != FACTION_AGENT_TIER_CANDIDATE)
 		return FALSE
@@ -408,7 +408,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	SScontracts?.queue_agent_offers(record.account_number, record.faction_id)
 	return TRUE
 
-/datum/station_faction_relations/proc/refresh_agent_tier(datum/faction_agent_record/record)
+/datum/station_faction_relations/proc/refresh_agent_tier(datum/faction_agent_record/record) as num
 	if(!record || record.tier != FACTION_AGENT_TIER_ACCREDITED)
 		return FALSE
 	if(record.contracts_completed < FACTION_AGENT_TRUSTED_COMPLETIONS || get_personal_faction_reputation(record.account_number, record.faction_id) < FACTION_AGENT_TRUSTED_REPUTATION)
@@ -416,7 +416,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	record.set_tier(FACTION_AGENT_TIER_TRUSTED)
 	return TRUE
 
-/datum/station_faction_relations/proc/add_agent_exposure(account_number, faction_id, amount, reason, transaction_id)
+/datum/station_faction_relations/proc/add_agent_exposure(account_number as num, faction_id as text, amount as num, reason as text, transaction_id as text) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	if(!record || record.faction_id != faction_id)
 		var/datum/contract/faction_agent/contact_contract = SScontracts?.agent_contact_contract(account_number, faction_id)
@@ -437,7 +437,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	), "covert-activity:[transaction_id]")
 	return TRUE
 
-/datum/station_faction_relations/proc/activate_contract_operative(account_number, contract_id, mob/living/current_owner)
+/datum/station_faction_relations/proc/activate_contract_operative(account_number as num, contract_id as text, mob/living/current_owner) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	if(!record || record.tier < FACTION_AGENT_TIER_TRUSTED || record.operative_contract_id)
 		return FALSE
@@ -451,7 +451,7 @@ CAPABILITIES(/datum/faction_agent_record)
 	record.operative_contract_id = contract_id
 	return TRUE
 
-/datum/station_faction_relations/proc/deactivate_contract_operative(account_number, contract_id)
+/datum/station_faction_relations/proc/deactivate_contract_operative(account_number as num, contract_id as text) as num
 	var/datum/faction_agent_record/record = get_agent_record(account_number)
 	if(!record || record.operative_contract_id != contract_id)
 		return FALSE
@@ -462,12 +462,12 @@ CAPABILITIES(/datum/faction_agent_record)
 	record.set_tier(FACTION_AGENT_TIER_TRUSTED)
 	return TRUE
 
-/proc/has_faction_market_access(mob/living/user, faction_id)
+/proc/has_faction_market_access(mob/living/user, faction_id as text) as num
 	var/datum/money_account/account = contract_account_for_mob(user)
 	return account && GLOB.station_faction_relations.account_has_market_access(account.account_number, faction_id)
 
-/proc/faction_agent_ui_rows(datum/money_account/account) as /list
-	var/list/rows = list()
+/proc/faction_agent_ui_rows(datum/money_account/account) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
 	if(!account)
 		return rows
 	var/datum/faction_agent_record/active_record = GLOB.station_faction_relations.get_agent_record(account.account_number)
@@ -521,13 +521,13 @@ CAPABILITIES(/datum/faction_agent_record)
 		link_make(src, LK_FACTION_LEDGER, new /datum/faction_reputation_ledger())
 	return faction_reputation()
 
-/mob/living/proc/get_faction_reputation(faction_id)
+/mob/living/proc/get_faction_reputation(faction_id as text) as num
 	return ensure_faction_reputation().get_reputation(faction_id)
 
-/mob/living/proc/adjust_faction_reputation(faction_id, delta)
+/mob/living/proc/adjust_faction_reputation(faction_id as text, delta as num) as num
 	return ensure_faction_reputation().adjust_reputation(faction_id, delta)
 
-/mob/living/proc/set_faction_affiliations(list/affiliations)
+/mob/living/proc/set_faction_affiliations(list/affiliations) as null
 	var/list/affiliated = list()
 	STATE_SET(src, living_misc, faction_affiliations, affiliated)
 	var/datum/faction_reputation_ledger/ledger = ensure_faction_reputation()
@@ -540,8 +540,8 @@ CAPABILITIES(/datum/faction_agent_record)
 			ledger.set_reputation(faction_id, reputation_for_affiliation(affiliation))
 	ledger.affiliations_initialized = TRUE
 
-/mob/living/proc/get_faction_affiliation_summary()
-	var/list/summary = list()
+/mob/living/proc/get_faction_affiliation_summary() as text
+	var/list/summary /*: list(text) */ = list()
 	var/list/affiliated = STATE_GET(src, living_misc, faction_affiliations)
 	for(var/faction_id in affiliated)
 		var/affiliation = affiliated[faction_id]

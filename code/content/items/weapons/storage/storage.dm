@@ -39,7 +39,9 @@
 	var/allow_quick_gather as num|null	//Set this variable to allow the object to have the 'toggle mode' verb, which quickly collects all items from a tile.
 	var/collection_mode = 1 as num  //0 = pick one at a time, 1 = pick all on tile
 	var/use_sound = SFX_RUSTLE as text|null	//sound played when used. null for no sound.
-	var/list/starts_with //Things to spawn on the box on spawn
+	var/list/starts_with /* Things to spawn on the box on spawn */ //: list(path /datum/gear)
+	/// Only the map closet job sets this on private shells. The job finishes them inside out.
+	var/defer_stock = FALSE as num
 	var/empty as num|null //Mapper override to spawn an empty version of a container that usually has stuff
 	/// If you can use this storage while in a pocket
 	var/pocketable = FALSE as num
@@ -47,6 +49,7 @@
 	var/special_handling = FALSE as num
 
 CAPABILITIES(/obj/item/storage)
+	param(nameof(defer_stock))
 	configure(obj_rules(show_messages = 1))
 	storage(
 		max_size = ITEMSIZE_SMALL,
@@ -66,13 +69,13 @@ CAPABILITIES(/obj/item/storage)
 	setup(PROC_REF(storage_start))
 
 /// An empty hand's click on this storage while the person carries it (a click only: the menu lists "Open", not this).
-/obj/item/storage/proc/clicked_carried(datum/act/op/A)
+/obj/item/storage/proc/clicked_carried(datum/act/op/A) as num
 	return (A.origin & ORIGIN_CLICK) && isnull(A.held) && loc == A.actor
 
 /// A single click of an empty hand on a carried storage does not open it (a right click does, toggle_cell_grid()), and the click is
 /// answered here so it is not the item's pick-up either (that took a worn bag off the back, and a right click is the way to open it). A
 /// storage in a pocket still comes to the hand, as it did, unless it is used from the pocket (`pocketable`).
-/obj/item/storage/proc/single_click_carried(datum/act/op/A)
+/obj/item/storage/proc/single_click_carried(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	if(istype(H) && !pocketable && !H.get_active_hand() && (H.get_equipped_item(SLOT_ID_POCKET_L) == src || H.get_equipped_item(SLOT_ID_POCKET_R) == src))
 		H.put_in_hands(src)
@@ -116,11 +119,11 @@ CAPABILITIES(/obj/item/storage)
 	return TRUE
 
 /// A held light replacer that has room takes the good bulbs out of a storage.
-/obj/item/storage/proc/has_bulbs_for(datum/act/op/A)
+/obj/item/storage/proc/has_bulbs_for(datum/act/op/A) as num
 	return holds_good_bulb() && A.actor.lets_go_of_held()
 
 /// Whether it holds a bulb or tube that still works.
-/obj/item/storage/proc/holds_good_bulb()
+/obj/item/storage/proc/holds_good_bulb() as num
 	for(var/obj/item/light/L in slot_contents(CONTAINER_SLOT_STORAGE))
 		if(L.status == 0)
 			return TRUE
@@ -129,18 +132,18 @@ CAPABILITIES(/obj/item/storage)
 READS_AS(/obj/item/storage/proc/holds_good_bulb, STORAGE_CONTENTS_KEY)
 
 /// How many things it holds, declared or real: what a look that shows the fill reads. It is published as STORAGE_CONTENTS_KEY when a move changes it.
-/obj/item/storage/proc/held_count()
+/obj/item/storage/proc/held_count() as num
 	return storage_total(src)
 
 READS_AS(/obj/item/storage/proc/held_count, STORAGE_CONTENTS_KEY)
 
 /// What it holds, a copy in the order the window shows it (the things themselves, so a look can read them). Published as held_count() is.
-/obj/item/storage/proc/held_things()
+/obj/item/storage/proc/held_things() as /list /*returns: list(/atom/movable)*/
 	return slot_contents(CONTAINER_SLOT_STORAGE)
 
 READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
-/obj/item/storage/proc/feed_replacer(datum/act/op/A)
+/obj/item/storage/proc/feed_replacer(datum/act/op/A) as num
 	var/obj/item/lightreplacer/LP = A.held
 	if(LP.uses >= LP.max_uses)
 		return OP_REFUSED
@@ -156,23 +159,27 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	return OP_OK
 
 /// An item that does something of its own when it is put into a storage (a tray with things on it spills) answers TRUE to stop the put-in.
-/obj/item/proc/storage_balks(obj/item/storage/S, mob/user)
+/obj/item/proc/storage_balks(obj/item/storage/S, mob/user) as num
 	return FALSE
 
 // ---- Lifecycle ----
 
 /// Once the storage is made: its starting contents are made (or dropped), and its grid grows to fit what it holds.
-/obj/item/storage/proc/storage_start()
+/obj/item/storage/proc/storage_start() as null
 	if(LAZYLEN(starts_with) && !empty)
+		if(defer_stock)
+			// Subclasses with a later setup may inspect or decorate their
+			// starting contents. Preserve that synchronous contract.
+			var/list/hooks /*: list(list(text|path|/datum|num)) */ = lifeform_plan_of(src).setup_rows_plain
+			if(length(hooks) && hooks[length(hooks)][1] == PROC_REF(storage_start))
+				return
 		// starts_with values are list(count, variant). See code/datums/variants/spawn_with_variant.dm.
 		BOOT_PHASE_BEGIN(bp_declare)
 		create_spawn_contents(starts_with)
 		// Reconcile the initial batch while the spawn list identifies it.
 		// All entries and insertion notices still go through the ledger.
 		// calibrate_size() below sizes and settles the complete grid.
-		if(cell_grid_of(src))
-			ledger_probe(src)
-		set_starts_with(null)
+		adopt_starting_stock()
 		BOOT_PHASE_END(bp_declare, "storage_start: create_spawn_contents", src)
 	else
 		starts_with = null
@@ -181,28 +188,33 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	calibrate_size()
 	BOOT_PHASE_END(bp_calibrate, "storage_start: calibrate_size", src)
 
+/obj/item/storage/proc/adopt_starting_stock() as null
+	if(cell_grid_of(src))
+		ledger_probe(src)
+	set_starts_with(null)
+
 
 // closes on everyone looking into it and leaves its wearer.
-/obj/item/storage/on_destroy(force)
+/obj/item/storage/on_destroy(force as num)
 	close_all()
 	if(ismob(loc))
 		var/mob/M = loc
 		M.remove_from_mob(src)
 	..()
 
-/obj/item/storage/equipped(mob/user, slot)
+/obj/item/storage/equipped(mob/user, slot as text)
 	return ..()
 
-/obj/item/storage/examine(mob/user, infix, suffix)
+/obj/item/storage/examine(mob/user, infix as text, suffix as text)
 	return ..()
 
 // ALLOW(sys_entry_override): virtual contents must be made real before the base emp_act recurses into contents; a reaction runs only after that recursion
-/obj/item/storage/emp_act(severity, recursive)
+/obj/item/storage/emp_act(severity as num, recursive as num)
 	return ..()
 
 /// Spawned and mapped contents may not fit the type's grid: it grows rows until they do, and every item gets its place. Runs once at
 /// Initialize, over what was made inside.
-/obj/item/storage/proc/calibrate_size()
+/obj/item/storage/proc/calibrate_size(max_placements = 0 as num) as /list /*returns: list(/atom/movable)*/
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(src)
 	if(!G)
 		return
@@ -211,7 +223,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	if(short)
 		log_world("CELL_GRID: [src] ([type]) starts with more than its [grid_w]x[grid_h] grid holds: [short] row\s added")
 		set_grid_h(min(CELL_GRID_MAX_H, grid_h + short))
-	G.settle(src)
+	return G.settle(src, max_placements = max_placements)
 
 // ---- Insertion ----
 
@@ -219,11 +231,11 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// slot's acceptance and hold constraint, the count and space limits, and
 /// whether `W` can leave where it is. `user` is the mover (may be null).
 /// Text: ledger_refusal() is the boundary that turns the slot's reason (a /datum/msg, admission.md D1) into what a player reads.
-/obj/item/storage/proc/insert_refusal(obj/item/W, mob/user)
+/obj/item/storage/proc/insert_refusal(obj/item/W, mob/user) as text
 	return ledger_refusal(W, src, CONTAINER_SLOT_STORAGE, user)
 
 /// Tell `user` why `W` didn't go in.
-/obj/item/storage/proc/refuse_insert(obj/item/W, mob/user, reason)
+/obj/item/storage/proc/refuse_insert(obj/item/W, mob/user, reason as text) as null
 	if(!user || !reason || istype(W, /obj/item/hand_labeler))
 		return
 	to_chat(user, span_notice("\The [W] won't go in \the [src]: [reason]."))
@@ -232,7 +244,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// or out of another holder. Returns TRUE if it went in. Refusals are not
 /// reported here (see try_insert()). `prevent_warning` skips the visible
 /// message, for putting many things in at once.
-/obj/item/storage/proc/insert_item(obj/item/W, mob/user, prevent_warning = FALSE)
+/obj/item/storage/proc/insert_item(obj/item/W, mob/user, prevent_warning /*: /mob/living/carbon/human|num */ = FALSE) as num
 	if(insert_refusal(W, user))
 		return FALSE
 	if(user)
@@ -258,10 +270,10 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		if(use_sound)
 			playsound(src, use_sound, 50, 0, -5)
 		if(!prevent_warning)
-			for(var/mob/M in viewers(user, null))
+			for(var/mob/M in exterior_viewers(user, null))
 				if(M == user)
 					to_chat(user, span_notice("You put \the [W] into [src]."))
-				else if(get_dist(M, user) <= 1) //If someone is standing close enough, they can tell what it is...
+				else if(exterior_dist(M, user) <= 1) //If someone is standing close enough, they can tell what it is...
 					M.show_message(span_notice("\The [user] puts [W] into [src]."))
 				else if(W.w_class >= 3) //Otherwise they can only see large or normal items from a distance...
 					M.show_message(span_notice("\The [user] puts [W] into [src]."))
@@ -272,7 +284,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	return isitem(thing) && try_insert(thing, user)
 
 /// insert_item() that tells `user` why when it's refused.
-/obj/item/storage/proc/try_insert(obj/item/W, mob/user, prevent_warning = FALSE)
+/obj/item/storage/proc/try_insert(obj/item/W, mob/user, prevent_warning = FALSE as num) as num
 	var/refusal = insert_refusal(W, user)
 	if(refusal)
 		refuse_insert(W, user, refusal)
@@ -281,14 +293,14 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Called before insertion completes, allowing you to delay or cancel it. Only
 /// for moves with a user.
-/obj/item/storage/proc/stall_insertion(obj/item/W, mob/user)
+/obj/item/storage/proc/stall_insertion(obj/item/W, mob/user) as num
 	return TRUE
 
 // ---- Removal ----
 
 /// Takes `W` out to `new_location` (null: the floor under this). Returns TRUE
 /// if it came out. `user` is whoever takes it (may be null).
-/obj/item/storage/proc/remove_from_storage(obj/item/W, atom/new_location, mob/user)
+/obj/item/storage/proc/remove_from_storage(obj/item/W, atom/new_location, mob/user) as num
 	if(!istype(W) || W.loc != src)
 		return FALSE
 
@@ -308,7 +320,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 /// side (layer, maptext, on_exit_storage(), icon). Never sleeps. `checked`: the caller already
 /// checked the move (a one-call transfer, code/datums/ownership/transfer.dm), so it commits straight
 /// into `slot` with `flags`; otherwise slot_remove() checks it.
-/obj/item/storage/proc/storage_exit(obj/item/W, atom/destination, mob/user, slot = null, flags = 0, checked = FALSE)
+/obj/item/storage/proc/storage_exit(obj/item/W, atom/destination, mob/user, slot = null as text, flags = 0 as num, checked = FALSE as num) as num
 	var/previous_plane = W.plane
 	var/previous_layer = W.layer
 	if(ismob(destination))
@@ -331,18 +343,18 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Called before removal completes, allowing you to delay or cancel it. Only
 /// for moves with a user.
-/obj/item/storage/proc/stall_removal(obj/item/W, mob/user)
+/obj/item/storage/proc/stall_removal(obj/item/W, mob/user) as num
 	return TRUE
 
 /// Every item in here, in the order the HUD shows them.
-/obj/item/storage/proc/stored_items()
+/obj/item/storage/proc/stored_items() as /list /*returns: list(/obj/item)*/
 	. = list()
 	for(var/obj/item/I in slot_contents(CONTAINER_SLOT_STORAGE))
 		. += I
 
 /// Every move in or out, however it happened: a newcomer gets its cell (the one it asked for, else the first free), a leaver gives its cell up,
 /// and the open windows follow.
-/obj/item/storage/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/item/storage/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	PUBLISH_CHANGE(src, STORAGE_CONTENTS_KEY)
 	// A kit can contain several nested holders. Avoid repacking each
 	// growing prefix before storage_start() has sized this holder. Actual
@@ -358,8 +370,8 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 // ---- Gather and empty ----
 
-/obj/item/storage/proc/gather_all(turf/T, mob/user)
-	var/list/rejections = list()
+/obj/item/storage/proc/gather_all(turf/T, mob/user) as null
+	var/list/rejections /*: list(path) */ = list()
 	var/success = 0
 	var/failure = 0
 
@@ -382,7 +394,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		to_chat(user, span_notice("You fail to pick anything up with \the [src]."))
 
 /// Switches between gathering a whole tile at once and one item at a time.
-/obj/item/storage/proc/toggle_gathering(mob/user)
+/obj/item/storage/proc/toggle_gathering(mob/user) as null
 	collection_mode = !collection_mode
 	switch (collection_mode)
 		if(1)
@@ -391,18 +403,18 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 			to_chat(user, "[src] now picks up one item at a time.")
 
 /// Quick-empty onto the floor, if `user` can.
-/obj/item/storage/proc/try_quick_empty(mob/user)
+/obj/item/storage/proc/try_quick_empty(mob/user) as num
 	return user.empty_storage(src)
 
 /// An actor with the physical dumping transaction still needs a clear, nearby floor.
-/obj/item/storage/proc/finish_quick_empty(mob/user)
+/obj/item/storage/proc/finish_quick_empty(mob/user) as num
 	if(user.incapacitated() || !Adjacent(user) || isbelly(user.loc))
 		return FALSE
 	drop_contents(user)
 	return TRUE
 
 /// Everything out onto the floor under this.
-/obj/item/storage/proc/drop_contents(mob/user)
+/obj/item/storage/proc/drop_contents(mob/user) as null
 	if(user)
 		hide_from(user)
 	var/turf/T = get_turf(src)
@@ -410,14 +422,14 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 		remove_from_storage(I, T, user)
 
 //Useful for spilling the contents of containers all over the floor
-/obj/item/storage/proc/spill(dist = 2, turf/T = null)
+/obj/item/storage/proc/spill(dist = 2 as num, turf/T = null) as null
 	if (!istype(T))//If its not on the floor this might cause issues
 		T = get_turf(src)
 	for(var/obj/item/I as anything in stored_items())
 		remove_from_storage(I, T)
 		I.tumble(2)
 
-/obj/item/storage/proc/return_inv()
+/obj/item/storage/proc/return_inv() as /list /*returns: list(/atom/movable)*/
 	var/list/L = list()
 	L += slot_contents(CONTAINER_SLOT_STORAGE)
 	for(var/obj/item/storage/S in slot_contents(CONTAINER_SLOT_STORAGE))
@@ -431,7 +443,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 // ---- Interaction ----
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/storage/proc/mousedrop_input(datum/act/input/A)
+/obj/item/storage/proc/mousedrop_input(datum/act/input/A) as text
 	if(!handle_inventory_drop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
@@ -469,19 +481,19 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	return TRUE
 
 /// Opens the storage for `user`, or closes it when they are looking into it. FALSE when it did neither (not a living thing).
-/obj/item/storage/proc/toggle_window(mob/user)
-	if(user.s_active == src)
+/obj/item/storage/proc/toggle_window(mob/user) as num
+	if(cell_grid_view_of(src, user))
 		close(user)
 		return TRUE
-	if(!isliving(user))
+	if(!isliving(user) || !cell_grid_reachable(src, user))
 		return FALSE
 	open(user)
 	return TRUE
 
 /// Picking the storage up: whoever was looking inside stops.
 /obj/item/storage/pickup(mob/user)
-	for(var/mob/M in range(1))
-		if (M.s_active == src)
+	for(var/mob/M in exterior_range(1))
+		if (cell_grid_view_of(src, M))
 			close(M)
 	return ..()
 
@@ -489,7 +501,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
  * Collect `target` with this bag when it is in pickup mode: its whole tile in
  * collection mode, else just it. TRUE when the bag is a pickup bag (it acted).
  */
-/obj/item/storage/proc/try_collect(obj/item/target, mob/user)
+/obj/item/storage/proc/try_collect(obj/item/target, mob/user) as num
 	if(!use_to_pickup)
 		return FALSE
 	if(collection_mode) //Mode is set to collect all items
@@ -507,31 +519,31 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 // human/inventory.dm (the worn belt) and protean_rig.dm (the rig backpack).
 // The mover is whoever holds the item, if anyone. Don't add callers.
 
-/obj/item/storage/proc/handle_item_insertion(obj/item/W, prevent_warning = FALSE)
+/obj/item/storage/proc/handle_item_insertion(obj/item/W, prevent_warning /*: /mob/living/carbon/human|num */ = FALSE) as num
 	return insert_item(W, ismob(W?.loc) ? W.loc : null, prevent_warning)
 
 // ---- Opening and the HUD ----
 
-/obj/item/storage/proc/open(mob/user)
+/obj/item/storage/proc/open(mob/user) as null
 	if (use_sound)
 		var/obj/belly/B = user.loc
 		if(isliving(user) && (!isbelly(B) || !(B.mode_flags & DM_FLAG_MUFFLEITEMS)))
 			playsound(src, src.use_sound, 50, 0, -5)
 	show_to(user)
 
-/obj/item/storage/proc/close(mob/user)
+/obj/item/storage/proc/close(mob/user) as null
 	cell_grid_close(src, user)
 
-/obj/item/storage/proc/close_all()
+/obj/item/storage/proc/close_all() as num
 	for(var/mob/M as anything in cell_grid_viewers(src))
 		close(M)
 		. = 1
 
 /// Who is looking into it now: a viewer that has gone (no client, or looking at something else) is closed out.
-/obj/item/storage/proc/can_see_contents()
-	var/list/cansee = list()
+/obj/item/storage/proc/can_see_contents() as /list /*returns: list(/mob)*/
+	var/list/cansee /*: list(/mob) */ = list()
 	for(var/mob/M as anything in cell_grid_viewers(src))
-		if(M.s_active == src && M.client)
+		if(cell_grid_view_of(src, M) && M.client)
 			cansee |= M
 		else
 			cell_grid_close(src, M)
@@ -539,22 +551,24 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// Shows the grid to `user` (a hidden thing inside may spring first: on_found()). A viewer without a client is tracked the same way
 /// (can_see_contents() drops it).
-/obj/item/storage/proc/show_to(mob/user)
-	if(user.s_active != src)
+/obj/item/storage/proc/show_to(mob/user) as null
+	if(!cell_grid_reachable(src, user))
+		return
+	if(!cell_grid_view_of(src, user))
 		for(var/obj/item/I as anything in stored_items())
 			if(I.on_found(user))
 				return
 	cell_grid_show(src, user)
 
 /// Takes the grid off `user`'s screen.
-/obj/item/storage/proc/hide_from(mob/user)
+/obj/item/storage/proc/hide_from(mob/user) as null
 	cell_grid_close(src, user)
 
 // ---- Sizes ----
 
 //Returns the storage depth of an atom. This is the number of storage items the atom is contained in before reaching toplevel (the area).
 //Returns -1 if the atom was not found on container.
-/atom/proc/storage_depth(atom/container)
+/atom/proc/storage_depth(atom/container) as num
 	var/depth = 0
 	var/atom/cur_atom = src
 
@@ -572,7 +586,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 //Like storage depth, but returns the depth to the nearest turf
 //Returns -1 if no top level turf (a loc was null somewhere, or a non-turf atom's loc was an area somehow).
-/atom/proc/storage_depth_turf()
+/atom/proc/storage_depth_turf() as num
 	var/depth = 0
 	var/atom/cur_atom = src
 
@@ -589,7 +603,7 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	return depth
 
 // See inventory_sizes.dm for the defines.
-/obj/item/proc/get_storage_cost()
+/obj/item/proc/get_storage_cost() as num
 	if (item_rules_of(src).storage_cost)
 		return item_rules_of(src).storage_cost
 	else
@@ -609,18 +623,18 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 
 /// A fitted kit: its grid is cut to what it starts with (one row of their footprints side by side, wrapped at the widest grid), and it takes only those
 /// types, no bigger than the biggest. Runs at Initialize, over what was made inside.
-/obj/item/storage/proc/make_exact_fit()
-	var/list/items = list()
+/obj/item/storage/proc/make_exact_fit() as null
+	var/list/items /*: list(/obj/item) */ = list()
 	for(var/obj/item/I in contents)
 		items += I
-	var/list/types = list()
+	var/list/types /*: list(path) */ = list()
 	var/max_size = 0
 	var/width = 0
 	var/tallest = 1
 	for(var/obj/item/I as anything in items)
 		types |= I.type
 		max_size = max(I.w_class, max_size)
-		var/list/fp = cell_footprint(I)
+		var/list/fp /*: list(num) */ = cell_footprint(I)
 		width += fp[1]
 		tallest = max(tallest, fp[2])
 	var/rows = max(1, CEILING(width / CELL_GRID_MAX_W, 1))
@@ -631,14 +645,14 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	cell_grid_of(src)?.settle(src)
 
 /// Sizes the grid for `count` things of up to w_class `biggest` side by side (an accessory's pockets, a fitted case).
-/obj/item/storage/proc/size_grid_for(count, biggest = ITEMSIZE_SMALL)
-	var/list/size = cell_grid_size_for(count, biggest)
-	set_grid_w(size[1])
-	set_grid_h(size[2])
+/obj/item/storage/proc/size_grid_for(count as num, biggest = ITEMSIZE_SMALL as num) as null
+	var/list/size /*: list(num) */ = cell_grid_size_for(count, biggest)
+	set_grid_w(num_or_null(size[1]))
+	set_grid_h(num_or_null(size[2]))
 	cell_grid_refresh(src)
 
 /// Narrows what this one storage takes: `types` replaces the types it accepts, `max_size` the largest w_class (null keeps what the type says).
-/obj/item/storage/restrict_hold(list/types, max_size)
+/obj/item/storage/restrict_hold(list/types /*: list(path) */, max_size as num)
 	storage_restrict(src, types, max_size)
 
 /*
@@ -652,8 +666,8 @@ READS_AS(/obj/item/storage/proc/held_things, STORAGE_CONTENTS_KEY)
 	var/open = 0 as num
 	grid_w = 1
 	grid_h = 1
-	var/open_state
-	var/closed_state
+	var/open_state //: text|null
+	var/closed_state //: text|null
 	special_handling = TRUE
 
 
@@ -684,7 +698,7 @@ CAPABILITIES(/obj/item/storage/trinketbox)
 
 
 /// Used in hand: the lid flips.
-/obj/item/storage/trinketbox/proc/flip_lid(datum/act/op/A)
+/obj/item/storage/trinketbox/proc/flip_lid(datum/act/op/A) as num
 	set_open(!open)
 	return OP_OK
 

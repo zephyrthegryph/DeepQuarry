@@ -286,7 +286,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The sorted keys of the window data `host` sends `viewer`, as text.
-/proc/hcs_window_keys(datum/host, mob/viewer)
+/proc/hcs_window_keys(datum/host, mob/viewer) as text
 	var/list/data = hc_data(host, viewer)
 	var/list/keys = list()
 	for(var/key in data)
@@ -495,7 +495,7 @@
 	C.blob_act()
 	TEST_ASSERT(QDELETED(C), "a blob bursts a canister")
 
-/datum/unit_test/hc_struct/tanks_burst_when_hit/proc/dry_the_room()
+/datum/unit_test/hc_struct/tanks_burst_when_hit/proc/dry_the_room() as null
 	for(var/turf/simulated/T in block(locate(run_loc_floor_bottom_left.x - 1, run_loc_floor_bottom_left.y - 1, run_loc_floor_bottom_left.z), locate(run_loc_floor_top_right.x + 1, run_loc_floor_top_right.y + 1, run_loc_floor_top_right.z)))
 		if(T.wet)
 			T.wet_floor_finish()
@@ -988,7 +988,7 @@ CAPABILITIES(/obj/machinery/fixture_native_emag_storage)
 	emag(powered = FALSE)
 	on_change(proc_value(PROC_REF(emagged)), ANY, then(PROC_REF(emag_storage_changed)))
 /obj/machinery/fixture_native_emag_storage/var/emag_notifications = 0
-/obj/machinery/fixture_native_emag_storage/proc/emag_storage_changed(datum/act/A)
+/obj/machinery/fixture_native_emag_storage/proc/emag_storage_changed(datum/act/A) as null
 	emag_notifications++
 
 /datum/unit_test/hc_struct/emag_storage_round_trip

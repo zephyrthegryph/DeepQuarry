@@ -106,7 +106,7 @@ CAPABILITIES(/obj/item/fake_coin)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(PROC_REF(randpixel_range)))
 
 /// Old attack_self.
-/obj/item/fake_coin/proc/interaction_self(datum/act/op/A)
+/obj/item/fake_coin/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/result = rand(1, sides)
 	var/comment = ""

@@ -32,7 +32,7 @@
 		)
 
 	update_icon_define_digi = 'icons/inventory/feet/mob_digi.dmi'
-	var/list/inside_emotes
+	var/list/inside_emotes //: list(text)
 	COOLDOWN_DECLARE(recent_squish)
 
 MSG_DEF_SELF(shoes/layer_locked, "It cannot be worn above your suit.")
@@ -61,11 +61,11 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	setup(PROC_REF(set_inside_emotes))
 
 /// Native requirement: return null or the component refusal.
-/obj/item/clothing/shoes/proc/pred_holding_knife_holds(datum/act/op/A)
+/obj/item/clothing/shoes/proc/pred_holding_knife_holds(datum/act/op/A) as text
 	return holding ? null : "there is no knife in it"
 
 /// What a micro inside the shoes feels, naming the shoes.
-/obj/item/clothing/shoes/proc/set_inside_emotes()
+/obj/item/clothing/shoes/proc/set_inside_emotes() as null
 	inside_emotes = list(
 		span_red("You feel weightless for a moment as \the [name] moves upwards."),
 		span_red("\The [name] are a ride you've got no choice but to participate in as the wearer moves."),
@@ -74,12 +74,12 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	)
 
 /// Old verb "Draw Boot Knife" (offered while a knife is held).
-/obj/item/clothing/shoes/proc/shoes_draw_knife_verb(datum/act/op/A)
+/obj/item/clothing/shoes/proc/shoes_draw_knife_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(isliving(user))
 		draw_knife(user)
 
-/obj/item/clothing/shoes/proc/draw_knife(mob/living/user)
+/obj/item/clothing/shoes/proc/draw_knife(mob/living/user) as null
 	if(user.stat || user.restrained() || user.incapacitated())
 		return
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return
 
 /// Old attack_hand: draw the knife held in worn shoes.
-/obj/item/clothing/shoes/proc/shoes_draw_knife_hand(datum/act/op/A)
+/obj/item/clothing/shoes/proc/shoes_draw_knife_hand(datum/act/op/A) as num
 	var/mob/living/M = A.actor
 	if(can_hold_knife == 1 && holding && src.loc == M)
 		draw_knife(M)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return OP_DECLINE
 
 /// Old verb "Switch Shoe Layer".
-/obj/item/clothing/shoes/proc/shoes_toggle_layer_verb(datum/act/op/A)
+/obj/item/clothing/shoes/proc/shoes_toggle_layer_verb(datum/act/op/A) as null
 	set_shoes_under_pants(!shoes_under_pants)
 
 /obj/item/clothing/shoes/draw(datum/look/look)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	assign_blood_color(src, null)
 	track_blood = 0
 
-/obj/item/clothing/shoes/proc/handle_movement(turf/walking, running, mob/living/carbon/human/pred)
+/obj/item/clothing/shoes/proc/handle_movement(turf/walking, running as num, mob/living/carbon/human/pred) as null
 	if(COOLDOWN_FINISHED(src, recent_squish) && istype(pred))
 		COOLDOWN_START(src, recent_squish, 4 SECONDS)
 		for(var/mob/living/M in contents)
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return
 
 //In shoe steppies!
-/obj/item/clothing/shoes/proc/handle_inshoe_stepping(mob/living/carbon/human/pred, mob/living/carbon/human/prey)
+/obj/item/clothing/shoes/proc/handle_inshoe_stepping(mob/living/carbon/human/pred, mob/living/carbon/human/prey) as null
 	if(!istype(pred)) return //Sorry, inshoe steppies only for carbon/human/ for now. Based on the regular stepping mechanics
 	if(!istype(prey)) return
 	if(!pred.canmove || pred?.buckled_to()) return //We can't be stepping on anyone if src?.buckled_to() or incapable of moving
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return
 
 /// Old attack_self: shake micros out. Runs the clothing circuit first, as the old ..() did.
-/obj/item/clothing/shoes/proc/shoes_shake_out_self(datum/act/op/A)
+/obj/item/clothing/shoes/proc/shoes_shake_out_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	clothing_circuit_self(A)
 	for(var/mob/M in contents_of(src))
@@ -256,22 +256,22 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	to_chat(macro, span_danger("[escape_message_macro]"), type = MESSAGE_TYPE_WARNING)
 	perform_op(micro, src, "micro_escape_macro", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("macro" = macro, "time" = escape_time))
 
-/obj/item/clothing/shoes/proc/micro_climbed_out(datum/act/op/A)
+/obj/item/clothing/shoes/proc/micro_climbed_out(datum/act/op/A) as null
 	var/mob/living/micro = A.actor
 	to_chat(micro, span_notice("You climb out of [src]!"))
 	micro.forceMove(loc)
 
-/obj/item/clothing/shoes/proc/micro_escape_time(datum/act/op/A)
+/obj/item/clothing/shoes/proc/micro_escape_time(datum/act/op/A) as num
 	return A.arg("time")
 
-/obj/item/clothing/shoes/proc/micro_pinned(datum/act/op/A)
+/obj/item/clothing/shoes/proc/micro_pinned(datum/act/op/A) as null
 	var/mob/living/micro = A.actor
 	var/mob/living/carbon/human/macro = A.arg("macro")
 	to_chat(micro, span_danger("You're pinned underfoot!"))
 	if(!QDELETED(macro))
 		to_chat(macro, span_danger("You pin the escapee underfoot!"))
 
-/obj/item/clothing/shoes/proc/micro_escaped_macro(datum/act/op/A)
+/obj/item/clothing/shoes/proc/micro_escaped_macro(datum/act/op/A) as null
 	var/mob/living/micro = A.actor
 	var/mob/living/carbon/human/macro = A.arg("macro")
 	if(QDELETED(macro))
@@ -280,12 +280,12 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	to_chat(macro, span_danger("Someone has climbed out of your [src]!"), type = MESSAGE_TYPE_WARNING)
 	micro.forceMove(macro.loc)
 
-/obj/item/clothing/shoes/equipped(mob/user, slot)
+/obj/item/clothing/shoes/equipped(mob/user, slot as text)
 	. = ..()
 	handle_digitigrade(user)
 
 /// Old MouseDrop_T.
-/obj/item/clothing/shoes/proc/interaction_drag(datum/act/op/A)
+/obj/item/clothing/shoes/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/target = A.dragged
 	if(!istype(user)) return OP_DECLINE // If the user passed in isn't a living mob, exit
@@ -308,7 +308,7 @@ CAPABILITIES(/obj/item/clothing/shoes)
 	return OP_DECLINE
 
 /// Old attackby ("sideways" override): stuff a micro or a knife into the shoes.
-/obj/item/clothing/shoes/proc/shoes_stuff_item(datum/act/op/A)
+/obj/item/clothing/shoes/proc/shoes_stuff_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I,/obj/item/holder/micro))

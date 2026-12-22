@@ -12,7 +12,7 @@ CAPABILITIES(/loot/unit_test/parent/child)
 	configure(loot(all = list(/obj/item/tool/crowbar)))
 
 /// Deletes everything the loot tests spawned on `T` (not the turf's own mapped contents).
-/datum/unit_test/proc/loot_cleanup(list/made)
+/datum/unit_test/proc/loot_cleanup(list/made) as null
 	for(var/atom/movable/AM as anything in made)
 		if(!QDELETED(AM))
 			qdel(AM)
@@ -146,7 +146,7 @@ CAPABILITIES(/loot/unit_test/parent/child)
 	TEST_ASSERT(!map_loading(), "no load is running during a unit test")
 
 /// Takes a test turf back out of the blobstart registry.
-/proc/test_drop_blobstart(turf/T)
+/proc/test_drop_blobstart(turf/T) as null
 	GLOB.blobstart -= T
 
 /// A TTV bomb spawner made inside a container (the syndicate "screwed" kit) fills

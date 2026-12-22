@@ -3,7 +3,7 @@
 /datum/unit_test/items_emag_ops
 	abstract_type = /datum/unit_test/items_emag_ops
 
-/datum/unit_test/items_emag_ops/proc/card(turf/T)
+/datum/unit_test/items_emag_ops/proc/card(turf/T) as /obj/item/card/emag
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, T)
 	E.set_uses(5)
 	return E

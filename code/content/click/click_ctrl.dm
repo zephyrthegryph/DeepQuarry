@@ -1,5 +1,5 @@
 /// Pull (default: ctrl click): the target's click_ctrl, else pull it.
-/mob/proc/action_pull(atom/A)
+/mob/proc/action_pull(atom/A) as null
 	base_click_ctrl(A)
 
 /**
@@ -7,7 +7,7 @@
  *
  * If you wish to add custom `click_ctrl` behavior for a single type, use that proc.
  */
-/mob/proc/base_click_ctrl(atom/target)
+/mob/proc/base_click_ctrl(atom/target) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	// Check if they've hooked in to prevent src from ctrl clicking anything
@@ -38,7 +38,7 @@
 		pull_target(target)
 
 /// Tag (default: ctrl + middle click): admins tag the datum; others Pull.
-/mob/proc/action_tag(atom/A)
+/mob/proc/action_tag(atom/A) as null
 	if(check_rights_for(client, R_ADMIN))
 		client.toggle_tag_datum(A)
 		return
@@ -56,7 +56,7 @@
  *
  * Returning any value besides NONE will stop the attack chain and thus stop the object from getting pulled/grabbed
  **/
-/atom/proc/click_ctrl(mob/user)
+/atom/proc/click_ctrl(mob/user) as num
 	SHOULD_CALL_PARENT(FALSE)
 	return NONE
 
@@ -64,7 +64,7 @@
 	user.stop_pulling()
 
 /// Quick (default: ctrl + shift click): the target's click_ctrl_shift.
-/mob/proc/action_quick(atom/A)
+/mob/proc/action_quick(atom/A) as null
 	base_click_ctrl_shift(A)
 
 /**
@@ -72,7 +72,7 @@
  *
  * If you wish to add custom `click_ctrl_shift` behavior for a single type, use that proc.
  */
-/mob/proc/base_click_ctrl_shift(atom/target)
+/mob/proc/base_click_ctrl_shift(atom/target) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	// Check if they've hooked in to prevent src from ctrl clicking anything
@@ -92,6 +92,6 @@
  * ### Guard clauses
  * Consider adding `interaction_flags_click` before adding unique guard clauses.
  **/
-/atom/proc/click_ctrl_shift(mob/user)
+/atom/proc/click_ctrl_shift(mob/user) as num
 	SHOULD_CALL_PARENT(FALSE)
 	return NONE

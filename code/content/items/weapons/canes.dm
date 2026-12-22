@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/cane/concealed)
 	op("sheathe", item(/obj/item/material/butterfly), label("Sheathe blade"), then(PROC_REF(blade_sheathed)), passes())
 	owns_one(nameof(concealed_blade), starts = /obj/item/material/sword/katana/caneblade, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/cane/concealed/proc/blade_unsheathed(datum/act/op/A)
+/obj/item/cane/concealed/proc/blade_unsheathed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(concealed_blade)
 		act_message(user, src, MSG_SELF("You unsheathe \the [concealed_blade] from %T%."), MSG_OTHERS(span_warning("%U% has unsheathed \a [concealed_blade] from %THEIR% %T%!")))
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/cane/concealed)
 		rel_take(src, nameof(concealed_blade))
 	return OP_OK
 
-/obj/item/cane/concealed/proc/blade_sheathed(datum/act/op/A)
+/obj/item/cane/concealed/proc/blade_sheathed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/material/butterfly/W = A.held
 	if(!src.concealed_blade)
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/cane/concealed)
 	desc = "A white cane. They are commonly used by the blind or visually impaired as a mobility tool or as a courtesy to others."
 	icon_state = "whitecane"
 
-/obj/item/cane/white/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/cane/white/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(stance == I_HELP)
 		act_message(user, M, others = span_notice("%U% has lightly tapped %T% on the ankle with their white cane!"))
 		return ITEM_INTERACT_SUCCESS
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/item/cane/white/collapsible)
 	op("toggle", in_hand(), label("Extend or collapse cane"), then(PROC_REF(collapsed_toggled)))
 
 /// The native held-item activation preserves the complete equipment change.
-/obj/item/cane/white/collapsible/proc/collapsed_toggled(datum/act/op/A)
+/obj/item/cane/white/collapsible/proc/collapsed_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_on(!on)
 	if(on)

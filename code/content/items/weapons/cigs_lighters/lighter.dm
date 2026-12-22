@@ -8,7 +8,7 @@
 	icon_state = "lighter"
 	item_state = "lighter"
 	w_class = ITEMSIZE_TINY
-	var/base_state
+	var/base_state as text|null
 	/// Sounds
 	var/activation_sound = SFX_ITEMS_LIGHTER_ON as text
 	var/deactivation_sound = SFX_ITEMS_LIGHTER_OFF as text
@@ -17,7 +17,7 @@
 	var/flame_intensity = 2 as num
 	/// Color List
 	var/random_color = FALSE as num
-	var/available_colors = list(COLOR_ASSEMBLY_BLACK,
+	var/available_colors = list(COLOR_ASSEMBLY_BLACK, //: list(text)
 								COLOR_ASSEMBLY_BGRAY,
 								COLOR_ASSEMBLY_WHITE,
 								COLOR_ASSEMBLY_RED,
@@ -57,18 +57,18 @@ CAPABILITIES(/obj/item/flame/lighter)
 /// A cheap lighter wears a random pattern and colour, rolled when it spawns (a zippo does not).
 /obj/item/flame/lighter/var/cheap_look = TRUE as num
 
-/obj/item/flame/lighter/var/cheap_pattern
+/obj/item/flame/lighter/var/cheap_pattern //: text|null
 
-/obj/item/flame/lighter/var/cheap_color
+/obj/item/flame/lighter/var/cheap_color //: text|null
 
 /// Rolled before init (rolls()): a cheap lighter's pattern; a zippo has none.
-/obj/item/flame/lighter/proc/roll_cheap_pattern(datum/roller/R)
+/obj/item/flame/lighter/proc/roll_cheap_pattern(datum/roller/R) as text
 	if(!cheap_look)
 		return null
 	return "lighter-[R.choose(list("trans", "tall", "matte"))]"
 
 /// Rolled before init (rolls()): a cheap lighter's colour; a zippo has none.
-/obj/item/flame/lighter/proc/roll_cheap_color(datum/roller/R)
+/obj/item/flame/lighter/proc/roll_cheap_color(datum/roller/R) as text
 	if(!cheap_look)
 		return null
 	return R.choose(available_colors)
@@ -78,8 +78,8 @@ CAPABILITIES(/obj/item/flame/lighter)
 	look.overlay(look_overlay_image(icon, cheap_pattern, color = cheap_color), when = !isnull(cheap_pattern))
 
 /// Using the lighter in the hand lights it or puts it out. Each kind of lighter overrides this; one that does not handle the use declines it, and the click goes on to the item's own use.
-/obj/item/flame/lighter/proc/toggled(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/flame/lighter/proc/toggled(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(special_variant)
 		return OP_DECLINE
 	if(detonator_mode)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/flame/lighter)
 		set_glow(src, GLOW(0, null, null))
 	return OP_OK
 
-/obj/item/flame/lighter/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/flame/lighter/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(lit == 1)
 		M.ignite_mob()
 		add_attack_logs(user,M,"Lit on fire with [src]")

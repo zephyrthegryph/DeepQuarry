@@ -7,7 +7,7 @@
 
 	var/construction_stage = 1 as num
 
-/obj/item/coilgun_assembly/proc/welder_used(datum/act/op/A)
+/obj/item/coilgun_assembly/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(construction_stage != 4)
@@ -27,7 +27,7 @@
 	increment_construction_stage()
 	return OP_OK
 
-/obj/item/coilgun_assembly/proc/screwdriver_used(datum/act/op/A)
+/obj/item/coilgun_assembly/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(construction_stage < 9)
 		return OP_DECLINE
@@ -35,8 +35,9 @@
 	play_sfx(src, SFX_ITEMS_SCREWDRIVER)
 	var/obj/item/gun/magnetic/coilgun = new(loc)
 	var/put_in_hands
-	var/mob/M = src.loc
-	if(istype(M))
+	var/atom/current_location = src.loc
+	if(istype(current_location, /mob))
+		var/mob/M = current_location
 		put_in_hands = M == user
 		M.drop_from_inventory(src)
 	if(put_in_hands)
@@ -50,7 +51,7 @@ CAPABILITIES(/obj/item/coilgun_assembly)
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
 /// Old attackby.
-/obj/item/coilgun_assembly/proc/interaction_item(datum/act/op/A)
+/obj/item/coilgun_assembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/thing = A.held
 
@@ -95,14 +96,14 @@ CAPABILITIES(/obj/item/coilgun_assembly)
 
 	return OP_DECLINE
 
-/obj/item/coilgun_assembly/proc/increment_construction_stage()
+/obj/item/coilgun_assembly/proc/increment_construction_stage() as null
 	if(construction_stage < 9)
 		construction_stage++
 	set_icon_state("coilgun_construction_[construction_stage]")
 
 /obj/item/coilgun_assembly/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		switch(construction_stage)
 			if(2)
 				. += span_notice("It has a metal frame loosely shaped around the stock.")

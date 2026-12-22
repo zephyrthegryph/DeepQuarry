@@ -18,11 +18,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/statpanel_abilities/proc/run_gate()
+/datum/unit_test/statpanel_abilities/proc/run_gate() as null
 	return
 
 /// The first ability of `user` of this type, or null.
-/datum/unit_test/statpanel_abilities/proc/ability_of(mob/user, type)
+/datum/unit_test/statpanel_abilities/proc/ability_of(mob/user, type /*: path */) as /datum/action
 	for(var/datum/action/entry as anything in ordered_abilities(user))
 		if(istype(entry, type))
 			return entry
@@ -51,7 +51,7 @@
 	GLOB.custom_event_msg = previous
 	SSstatpanels.global_data = previous_data
 
-/datum/unit_test/statpanel_abilities/proc/has_event_line(list/lines)
+/datum/unit_test/statpanel_abilities/proc/has_event_line(list/lines) as num
 	for(var/line in lines)
 		if(findtext("[line]", "Custom Event"))
 			return TRUE

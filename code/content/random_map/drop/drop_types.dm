@@ -3,12 +3,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/supply_drop_loot)
 /datum/supply_drop_loot
 	var/name = "" as text
 	var/container = null //: path|null
-	var/list/contents = null
+	var/list/contents = null //: list(path|text)
 
-/datum/supply_drop_loot/proc/contents()
+/datum/supply_drop_loot/proc/contents() as /list /*returns: list(path|text)*/
 	return contents
 
-/datum/supply_drop_loot/proc/drop(turf/T)
+/datum/supply_drop_loot/proc/drop(turf/T) as null
 	var/C = container ? new container(T) : T
 	for(var/content in contents())
 		new content(C)

@@ -3,20 +3,20 @@
 #define TRACKING_TERMINATE 2
 
 /mob/living/silicon/ai/var/max_locations = 30 as num
-/mob/living/silicon/ai/var/stored_locations[0]
+/mob/living/silicon/ai/var/stored_locations[0] //: list(text = /atom|null)
 
-/proc/InvalidPlayerTurf(turf/T as turf)
+/proc/InvalidPlayerTurf(turf/T as turf) as num
 	return !(T?.z in using_map.player_levels)
 
-/mob/living/silicon/ai/proc/get_camera_list()
+/mob/living/silicon/ai/proc/get_camera_list() as /list /*returns: list(text = /obj/machinery/camera)*/
 	if(src.stat == 2)
 		return
 
 	GLOB.cameranet.process_sort()
 
-	var/list/T = list()
+	var/list/T /*: list(text = /obj/machinery/camera) */ = list()
 	for (var/obj/machinery/camera/C in REGISTRY_MEMBERS(REGISTRY_CAMERAS))
-		var/list/tempnetwork = C.network&src.network
+		var/list/tempnetwork /*: list(text) */ = C.network&src.network
 		if (tempnetwork.len)
 			T[text("[][]", C.c_tag, (C.can_use() ? null : " (Deactivated)"))] = C
 
@@ -25,7 +25,7 @@
 	return T
 
 
-/mob/living/silicon/ai/proc/ai_camera_list(camera in get_camera_list())
+/mob/living/silicon/ai/proc/ai_camera_list(camera in get_camera_list()) as num
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 
 	if(check_unable())
@@ -39,7 +39,7 @@
 
 	return
 
-/mob/living/silicon/ai/proc/ai_store_location(location_name as text)
+/mob/living/silicon/ai/proc/ai_store_location(location_name as text) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 
 	location_name = sanitize(location_name)
@@ -63,10 +63,10 @@
 	stored_locations[location_name] = L
 	to_chat(src, "Location '[location_name]' stored")
 
-/mob/living/silicon/ai/proc/sorted_stored_locations()
+/mob/living/silicon/ai/proc/sorted_stored_locations() as /list /*returns: list(text = /atom|null)*/
 	return sortList(stored_locations)
 
-/mob/living/silicon/ai/proc/ai_goto_location(loc in sorted_stored_locations())
+/mob/living/silicon/ai/proc/ai_goto_location(loc in sorted_stored_locations()) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 
 	if (!(loc in stored_locations))
@@ -76,7 +76,7 @@
 	var/L = stored_locations[loc]
 	eyeobj.setLoc(L)
 
-/mob/living/silicon/ai/proc/ai_remove_location(loc in sorted_stored_locations())
+/mob/living/silicon/ai/proc/ai_remove_location(loc in sorted_stored_locations()) as null
 
 	if (!(loc in stored_locations))
 		to_chat(src, span_warning("Location [loc] not found"))
@@ -87,14 +87,14 @@
 
 // Used to allow the AI is write in mob names/camera name from the CMD line.
 /datum/trackable
-	var/list/names = list() // ALLOW(instance_list): d: tracking scratch state rebuilt on every search
-	var/list/namecounts
-	var/list/humans // name -> REF(mob) text; resolve through `tracked`
-	var/list/others // name -> REF(mob) text; resolve through `tracked`
-	var/list/tracked // relation: every mob listed above (cleared by the framework when one dies)
-	var/list/cameras = list() // ALLOW(instance_list): d: tracking scratch state rebuilt on every search
+	var/list/names = list() /* ALLOW(instance_list): d: tracking scratch state rebuilt on every search */ //: list(text)
+	var/list/namecounts //: list(text = num)
+	var/list/humans /* name -> REF(mob) text; resolve through `tracked` */ //: list(text = null|num|text)
+	var/list/others /* name -> REF(mob) text; resolve through `tracked` */ //: list(text = null|num|text)
+	var/list/tracked /* relation: every mob listed above (cleared by the framework when one dies) */ //: list(/mob/living)
+	var/list/cameras = list() /* ALLOW(instance_list): d: tracking scratch state rebuilt on every search */ //: list(text = /obj/machinery/camera)
 
-/mob/living/silicon/ai/proc/trackable_mobs()
+/mob/living/silicon/ai/proc/trackable_mobs() as /list /*returns: list(text = text|num|null)*/
 	if(src.stat == 2)
 		return list()
 
@@ -123,7 +123,7 @@
 	rel_set(src, nameof(track), TB)
 	return targets
 
-/mob/living/silicon/ai/proc/ai_camera_track(target_name in trackable_mobs())
+/mob/living/silicon/ai/proc/ai_camera_track(target_name in trackable_mobs()) as null
 
 	if(src.stat == 2)
 		to_chat(src, "You can't follow [target_name] with cameras because you are dead!")
@@ -136,7 +136,7 @@
 	rel_clear(src, nameof(track))
 	ai_actual_track(target)
 
-/mob/living/silicon/ai/proc/ai_cancel_tracking(forced = 0)
+/mob/living/silicon/ai/proc/ai_cancel_tracking(forced = 0 as num) as null
 	if(!cameraFollow)
 		return
 
@@ -144,7 +144,7 @@
 	cameraFollow.tracking_cancelled()
 	rel_clear(src, nameof(cameraFollow))
 
-/mob/living/silicon/ai/proc/ai_actual_track(mob/living/target as mob)
+/mob/living/silicon/ai/proc/ai_actual_track(mob/living/target as mob) as num
 	if(!istype(target))	return FALSE
 	var/mob/living/silicon/ai/U = src // usr --> src
 
@@ -166,7 +166,7 @@
 /mob/living/silicon/ai/var/track_delay = 1 SECOND as num
 
 /// The every() interval of ai_track_step(): track_delay.
-/mob/living/silicon/ai/proc/track_interval(datum/act/A)
+/mob/living/silicon/ai/proc/track_interval(datum/act/A) as num
 	return track_delay
 
 /// The mob an AI's follow-camera mode is tracking: null once the target is deleted.
@@ -174,7 +174,7 @@
 
 /// Follow camera mode: keeps the eye on `cameraFollow` every second (every ten while it is out of
 /// camera coverage) while tracking (its every() in CAPABILITIES(/mob/living/silicon/ai)).
-/mob/living/silicon/ai/proc/ai_track_step(datum/act/A)
+/mob/living/silicon/ai/proc/ai_track_step(datum/act/A) as null
 	var/mob/living/target = cameraFollow
 	if(QDELETED(target))
 		return
@@ -199,10 +199,11 @@
 
 
 /// Old attack_ai: the AI moves its eye to the camera. Nothing for cyborgs.
-/obj/machinery/camera/proc/camera_silicon_look(datum/act/op/A)
-	var/mob/living/silicon/ai/user = A.actor
-	if(!istype(user))
+/obj/machinery/camera/proc/camera_silicon_look(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/silicon/ai))
 		return OP_OK
+	var/mob/living/silicon/ai/user = acting_mob
 	if(!can_use())
 		return OP_OK
 	var/mob/observer/eye/eyeobj = user.active_eye()
@@ -213,18 +214,18 @@
 
 
 /// Old attack_ai: an AI clicking an AI gets the camera list.
-/mob/living/silicon/ai/proc/ai_silicon_camera_list(datum/act/op/A)
+/mob/living/silicon/ai/proc/ai_silicon_camera_list(datum/act/op/A) as num
 	ai_camera_list()
 	return TRUE
 
-/mob/living/proc/near_camera()
+/mob/living/proc/near_camera() as num
 	if (!isturf(loc))
 		return 0
 	else if(!GLOB.cameranet.checkVis(src))
 		return 0
 	return 1
 
-/mob/living/proc/tracking_status()
+/mob/living/proc/tracking_status() as num
 	// Easy checks first.
 	// Don't detect mobs on CentCom. Since the wizard den is on CentCom, we only need this.
 	var/obj/item/card/id/id = GetIdCard()
@@ -267,14 +268,14 @@
 		if(T && (T.z in using_map.station_levels) && hassensorlevel(src, SUIT_SENSOR_TRACKING))
 			return TRACKING_POSSIBLE
 
-/mob/living/proc/tracking_initiated()
+/mob/living/proc/tracking_initiated() as null
 
 /mob/living/silicon/robot/tracking_initiated()
 	tracking_entities++
 	if(tracking_entities == 1 && has_zeroth_law())
 		to_chat(src, span_warning("Internal camera is currently being accessed."))
 
-/mob/living/proc/tracking_cancelled()
+/mob/living/proc/tracking_cancelled() as null
 
 /mob/living/silicon/robot/tracking_cancelled()
 	tracking_entities--

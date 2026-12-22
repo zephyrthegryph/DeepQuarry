@@ -20,13 +20,13 @@
 
 	var/obj/item/tank/jetpack/rig/jets
 
-/obj/item/rig_module/maneuvering_jets/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/maneuvering_jets/engage(atom/target, notify_ai as num, mob/user)
 	if(!..())
 		return 0
 	jets.toggle_rockets_effect(holder?.wearer())
 	return 1
 
-/obj/item/rig_module/maneuvering_jets/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/maneuvering_jets/activate(skip_engage = 0 as num, mob/user)
 
 	if(active)
 		return 0
@@ -39,7 +39,7 @@
 		jets.jetpack_toggle_effect(holder?.wearer())
 	return 1
 
-/obj/item/rig_module/maneuvering_jets/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/maneuvering_jets/deactivate(forced = FALSE as num, mob/user)
 	if(!..())
 		return 0
 	if(jets.on)

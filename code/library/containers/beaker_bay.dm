@@ -19,21 +19,21 @@ MSG_DEF(beaker_bay/inserted, "You add %I% to %T%.", "%U% adds %I% to %T%.")
 MSG_DEF(beaker_bay/ejected, "You take the container out of %T%.", "%U% takes the container out of %T%.")
 MSG_DEF_SELF(beaker_bay/empty, "There is nothing in it.")
 
-CAPABILITY_TYPE(beaker_bay, CAP_BEAKER_BAY, /datum/capability/lib/beaker_bay, key = slot_var, slot_var = null, accepts = /obj/item/reagent_containers/glass, fits = null, at = null, eject_button = null, exit_to = null)
+CAPABILITY_TYPE(beaker_bay, CAP_BEAKER_BAY, /datum/capability/lib/beaker_bay, key = slot_var, slot_var /*: text|null */ = null, accepts /*: path */ = /obj/item/reagent_containers/glass, fits /*: /datum/entry/part|null */ = null, at /*: text|null */ = null, eject_button /*: text|null */ = null, exit_to /*: num|null */ = null)
 
 /datum/capability/lib/beaker_bay
 
 /datum/capability/lib/beaker_bay/entries()
-	var/list/at_space = list()
+	var/list/at_space /*: list(/datum/entry|null) */ = list()
 	if(!isnull(at))
 		at_space += global.at(at)
-	var/list/entries = list(
+	var/list/entries /*: list(/datum/entry|null) */ = list(
 		op("insert", item(accepts), label("Insert"), put_in(slot_var), at_space, fits ? needs(fits) : null, says(MSG(beaker_bay/inserted)), logs(LOG_GAME)))
 	if(eject_button)
 		entries += op("eject", ui_act(eject_button), needs(req_full(slot_var, because = MSG(beaker_bay/empty))), then(CAP_PROC(eject_op)), says(MSG(beaker_bay/ejected)))
 	return entries
 
-/datum/capability/lib/beaker_bay/proc/eject_op(datum/act/op/A)
+/datum/capability/lib/beaker_bay/proc/eject_op(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	if(!beaker_bay_eject(holder, slot_var))
 		return OP_FAILED
@@ -42,7 +42,7 @@ CAPABILITY_TYPE(beaker_bay, CAP_BEAKER_BAY, /datum/capability/lib/beaker_bay, ke
 
 /// Puts what the bay `slot_var` of `holder` holds out, onto the tile toward its exit_to when nothing blocks it, else the holder's own. The container,
 /// or null when the bay was empty.
-/proc/beaker_bay_eject(atom/holder, slot_var)
+/proc/beaker_bay_eject(atom/holder, slot_var as text) as /atom/movable
 	var/datum/capability/lib/beaker_bay/bay = cap_of(holder, CAP_BEAKER_BAY, slot_var)
 	var/atom/movable/thing = holder.get_var_by_name(slot_var)
 	if(!istype(thing))

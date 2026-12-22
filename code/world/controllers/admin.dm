@@ -1,7 +1,7 @@
 // Clickable stat() button.
 /obj/effect/statclick
 	name = "Initializing..."
-	var/target
+	var/target //: /datum|/client|null
 
 INITIALIZE_IMMEDIATE(/obj/effect/statclick)
 
@@ -10,10 +10,10 @@ CAPABILITIES(/obj/effect/statclick)
 	param(nameof(name), pos = 1)
 	param(nameof(target), pos = 2)
 
-/obj/effect/statclick/proc/cleanup()
+/obj/effect/statclick/proc/cleanup() as null
 	spent(src)
 
-/obj/effect/statclick/proc/update(text)
+/obj/effect/statclick/proc/update(text as text) as /obj/effect/statclick
 	name = text
 	return src
 
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/effect/statclick/debug)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). An admin opens the target's variables.
-/obj/effect/statclick/debug/proc/click_input(datum/act/input/A)
+/obj/effect/statclick/debug/proc/click_input(datum/act/input/A) as num
 	. = TRUE
 	var/mob/user = A.actor
 	if(!check_rights_for(user.client, R_HOLDER) || !target)
@@ -60,7 +60,7 @@ ADMIN_VERB(debug_antagonist_template, R_DEBUG, "Debug Antagonist", "Debug an ant
 		message_admins("Admin [key_name_admin(user)] is debugging the [antag.role_text] template.")
 
 ADMIN_VERB(debug_controller, R_DEBUG, "Debug Controller", "Debug the various periodic loop controllers for the game (be careful!)", ADMIN_CATEGORY_DEBUG_GAME)
-	var/list/options = list()
+	var/list/options /*: list(text = /datum/controller/configuration|/datum/controller/kernel|/datum/kernel_watchdog|/datum/system|/datum/visualnet/camera) */ = list()
 	options["Kernel"] = Kernel
 	options["Watchdog"] = Kernel.watchdog
 	options["Configuration"] = config
@@ -96,10 +96,10 @@ ADMIN_VERB(debug_controller, R_DEBUG, "Debug Controller", "Debug the various per
 	rights = R_DEBUG
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/admin_debug_controller/normalize(given)
+/datum/prompt/choice/admin_debug_controller/normalize(given as text)
 	return given
 
-/datum/prompt/choice/admin_debug_controller/refusal(given)
+/datum/prompt/choice/admin_debug_controller/refusal(given as text)
 	return null
 
 /datum/prompt/choice/admin_debug_controller/recheck_extra()
@@ -107,7 +107,7 @@ ADMIN_VERB(debug_controller, R_DEBUG, "Debug Controller", "Debug the various per
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/admin_verb/debug_controller/proc/debug_controller_answered(datum/act/request/A)
+/datum/admin_verb/debug_controller/proc/debug_controller_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

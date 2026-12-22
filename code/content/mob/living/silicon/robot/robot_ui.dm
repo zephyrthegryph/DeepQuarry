@@ -76,7 +76,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui)
 
 	data["weapon_lock"] = !!after_pending(R, "weapon_lock")
 
-	var/list/modules = list()
+	var/list/modules /*: list(text = null|num) */ = list()
 	for(var/obj/item/I as anything in R.module?.modules)
 		if(!I)
 			continue
@@ -84,7 +84,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui)
 		LAZYSET(modules, "[handle_text(handle_of(I))]", R.get_slot_from_module(I))
 	data["modules"] = modules
 
-	var/list/emag_modules = list()
+	var/list/emag_modules /*: list(text = null|num) */ = list()
 	if(R.module && (R.emagged || R.emag_items))
 		for(var/obj/item/I as anything in R.module.emag)
 			if(!I)
@@ -122,19 +122,19 @@ CAPABILITIES(/datum/tgui_module/robot_ui)
 
 	return data
 
-/datum/tgui_module/robot_ui/proc/ui_act_set_light_col(datum/act/op/A, value)
+/datum/tgui_module/robot_ui/proc/ui_act_set_light_col(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	var/new_color = value
 	if(findtext(new_color, GLOB.is_color))
 		R.set_robot_light_col(new_color)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_select_module(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_select_module(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.pick_module()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_toggle_component(datum/act/op/A, component)
+/datum/tgui_module/robot_ui/proc/ui_act_toggle_component(datum/act/op/A, component as num) as num
 	var/mob/living/silicon/robot/R = host()
 	var/slot = component
 	var/datum/robot_component/C = R.get_component(slot)
@@ -143,23 +143,23 @@ CAPABILITIES(/datum/tgui_module/robot_ui)
 	. = TRUE
 
 /// The module a handle names: one the window lists (the module's tools, and the emag tools while it shows them), nothing else.
-/datum/tgui_module/robot_ui/proc/listed_module(ref)
+/datum/tgui_module/robot_ui/proc/listed_module(ref as text) as /datum
 	var/mob/living/silicon/robot/R = host()
 	if(!R?.module)
 		return null
-	var/list/listed = list()
+	var/list/listed /*: list(/obj/item) */ = list()
 	listed += R.module.modules
 	if(R.emagged || R.emag_items)
 		listed += R.module.emag
 	return ui_member(ref, listed, /obj/item)
 
 /// The modules answer once the weapon lock has lapsed.
-/datum/tgui_module/robot_ui/proc/req_modules_unlocked(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/req_modules_unlocked(datum/act/op/A) /*returns: path*/
 	return after_pending(host(), "weapon_lock") ? /datum/msg/robot_ui/modules_locked : null
 
 MSG_DEF_SELF(robot_ui/modules_locked, span_danger("Error: Modules locked."))
 
-/datum/tgui_module/robot_ui/proc/ui_act_toggle_module(datum/act/op/A, ref)
+/datum/tgui_module/robot_ui/proc/ui_act_toggle_module(datum/act/op/A, ref as text) as num
 	var/mob/living/silicon/robot/R = host()
 	var/obj/item/module = listed_module(ref)
 	if(module)
@@ -169,7 +169,7 @@ MSG_DEF_SELF(robot_ui/modules_locked, span_danger("Error: Modules locked."))
 			R.activate_module(module)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_activate_module(datum/act/op/A, ref)
+/datum/tgui_module/robot_ui/proc/ui_act_activate_module(datum/act/op/A, ref as text) as num
 	var/mob/living/silicon/robot/R = host()
 	var/obj/item/module = listed_module(ref)
 	if(module && module.loc == R)
@@ -178,62 +178,62 @@ MSG_DEF_SELF(robot_ui/modules_locked, span_danger("Error: Modules locked."))
 
 // Quick actions
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_comm(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_comm(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.communicator?.attack_self(R)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_pda(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_pda(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.rbPDA?.tgui_interact(R)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_crew_manifest(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_crew_manifest(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.subsystem_crew_manifest()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_law_manager(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_law_manager(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.subsystem_law_manager()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_alarm_monitoring(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_alarm_monitoring(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.subsystem_alarm_monitor()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_power_monitoring(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_power_monitoring(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.subsystem_power_monitor()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_take_image(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_take_image(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.take_image()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_view_images(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_view_images(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.view_images()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_delete_images(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_delete_images(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	R.delete_images()
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_flashlight(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_flashlight(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	perform_op(R, R, ABILITY_ID_ROBOT_TOGGLE_LIGHTS, null, ORIGIN_MENU)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_sensors(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_sensors(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	perform_op(R, R, ABILITY_ID_ROBOT_SENSOR_MODE, null, ORIGIN_MENU)
 	. = TRUE
 
-/datum/tgui_module/robot_ui/proc/ui_act_quick_action_sparks(datum/act/op/A)
+/datum/tgui_module/robot_ui/proc/ui_act_quick_action_sparks(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	perform_op(R, R, ABILITY_ID_ROBOT_SPARK_PLUG, null, ORIGIN_MENU)
 	. = TRUE

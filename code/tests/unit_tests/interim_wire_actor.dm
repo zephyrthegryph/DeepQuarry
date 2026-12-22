@@ -1,21 +1,21 @@
 /// Capture the real shock call without changing its machinery implementation.
 /obj/machinery/media/jukebox/interim_actor_probe
-	var/shock_actor_ref
-	var/shock_chance
+	var/shock_actor_ref //: text|null
+	var/shock_chance //: num|null
 	var/shock_calls = 0
 
-/obj/machinery/media/jukebox/interim_actor_probe/shock(mob/user, prb)
+/obj/machinery/media/jukebox/interim_actor_probe/shock(mob/user, prb as num)
 	shock_actor_ref = user ? REF(user) : null
 	shock_chance = prb
 	shock_calls++
 	return ..()
 
 /obj/machinery/power/grid_checker/interim_actor_probe
-	var/shock_actor_ref
-	var/shock_chance
+	var/shock_actor_ref //: text|null
+	var/shock_chance //: num|null
 	var/shock_calls = 0
 
-/obj/machinery/power/grid_checker/interim_actor_probe/shock(mob/user, prb)
+/obj/machinery/power/grid_checker/interim_actor_probe/shock(mob/user, prb as num)
 	shock_actor_ref = user ? REF(user) : null
 	shock_chance = prb
 	shock_calls++

@@ -35,7 +35,7 @@
 		universal_underlays(,dir)
 		universal_underlays(,turn(dir, -180))
 
-/obj/machinery/atmospherics/pipe/simple/visible/universal/hide(i)
+/obj/machinery/atmospherics/pipe/simple/visible/universal/hide(i as num)
 	..()
 	update_underlays()
 
@@ -77,11 +77,11 @@
 		universal_underlays(,dir)
 		universal_underlays(,turn(dir, -180))
 
-/obj/machinery/atmospherics/pipe/simple/hidden/universal/hide(i)
+/obj/machinery/atmospherics/pipe/simple/hidden/universal/hide(i as num)
 	..()
 	update_underlays()
 
-/obj/machinery/atmospherics/proc/universal_underlays(obj/machinery/atmospherics/node, direction)
+/obj/machinery/atmospherics/proc/universal_underlays(obj/machinery/atmospherics/node, direction as num) as null
 	var/turf/T = loc
 	if(node)
 		var/node_dir = get_dir(src,node)
@@ -123,7 +123,7 @@
 		add_underlay_adapter(T, , direction, "-aux")
 		add_underlay_adapter(T, , direction, "")
 
-/obj/machinery/atmospherics/proc/add_underlay_adapter(turf/T, obj/machinery/atmospherics/node, direction, icon_connect_type) //modified from add_underlay, does not make exposed underlays
+/obj/machinery/atmospherics/proc/add_underlay_adapter(turf/T, obj/machinery/atmospherics/node, direction as num|text, icon_connect_type as text) as null //modified from add_underlay, does not make exposed underlays
 	if(node)
 		if(!T.is_plating() && node.level == 1 && istype(node, /obj/machinery/atmospherics/pipe))
 			underlays += GLOB.icon_manager.get_atmos_icon("underlay", direction, color_cache_name(node), "down" + icon_connect_type)

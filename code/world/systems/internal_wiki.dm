@@ -11,51 +11,59 @@ SYSTEM_DEF(internal_wiki)
 		// Supply packs come from SSsupply, which boots after SSmapping (before atoms).
 	)
 
-	VAR_PRIVATE/list/pages = list()
+	VAR_PRIVATE/list/pages = list() //: list(/datum/internal_wiki/page)
 
-	VAR_PRIVATE/list/ores = list()
-	VAR_PRIVATE/list/materials = list()
-	VAR_PRIVATE/list/smashers = list()
+	VAR_PRIVATE/list/ores = list() //: list(text = /datum/internal_wiki/page/ore)
+	VAR_PRIVATE/list/materials = list() //: list(text = /datum/internal_wiki/page/material)
+	VAR_PRIVATE/list/smashers = list() //: list(text = /datum/internal_wiki/page/smasher)
 
-	VAR_PRIVATE/list/appliance_list = list("Simple","Microwave","Fryer","Oven","Grill","Candy Maker","Cereal Maker")
-	VAR_PRIVATE/list/catalog_list = list()
-	VAR_PRIVATE/list/drinkreact = list()
-	VAR_PRIVATE/list/chemreact = list()
-	VAR_PRIVATE/list/botseeds = list()
-	VAR_PRIVATE/list/viruses = list()
-	VAR_PRIVATE/list/genes = list()
+	VAR_PRIVATE/list/appliance_list = list("Simple","Microwave","Fryer","Oven","Grill","Candy Maker","Cereal Maker") //: list(text)
+	VAR_PRIVATE/list/catalog_list = list() //: list(text)
+	VAR_PRIVATE/list/drinkreact = list() //: list(text = /datum/internal_wiki/page/drink)
+	VAR_PRIVATE/list/chemreact = list() //: list(text = /datum/internal_wiki/page/chemical)
+	VAR_PRIVATE/list/botseeds = list() //: list(text = /datum/internal_wiki/page/seed)
+	VAR_PRIVATE/list/viruses = list() //: list(text = /datum/internal_wiki/page/virus)
+	VAR_PRIVATE/list/genes = list() //: list(text = /datum/internal_wiki/page/gene)
 
-	VAR_PRIVATE/list/foodrecipe = list()
+	VAR_PRIVATE/list/foodrecipe = list() //: list(text = /datum/internal_wiki/page/recipe)
 
-	VAR_PRIVATE/list/catalogs = list()
+	VAR_PRIVATE/list/catalogs = list() //: list(text = /datum/internal_wiki/page/catalog)
 
-	VAR_PRIVATE/list/searchcache_ore = list()
-	VAR_PRIVATE/list/searchcache_material = list()
-	VAR_PRIVATE/list/searchcache_smasher = list()
-	VAR_PRIVATE/list/searchcache_foodrecipe = list()
-	VAR_PRIVATE/list/searchcache_drinkreact = list()
-	VAR_PRIVATE/list/searchcache_chemreact = list()
-	VAR_PRIVATE/list/searchcache_catalogs = list()
-	VAR_PRIVATE/list/searchcache_botseeds = list()
-	VAR_PRIVATE/list/searchcache_viruses = list()
-	VAR_PRIVATE/list/searchcache_genes = list()
+	VAR_PRIVATE/list/searchcache_ore = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_material = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_smasher = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_foodrecipe = list() //: list(text = list(text))
+	VAR_PRIVATE/list/searchcache_drinkreact = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_chemreact = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_catalogs = list() //: list(text = list(text))
+	VAR_PRIVATE/list/searchcache_botseeds = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_viruses = list() //: list(text)
+	VAR_PRIVATE/list/searchcache_genes = list() //: list(text)
 
-	VAR_PRIVATE/list/spoiler_entries = list()
+	VAR_PRIVATE/list/spoiler_entries = list() //: list(path|text)
 	/// Wiki categories whose pages are built (WIKI_CATEGORY_* -> TRUE).
 	/// Each category is built on its first read, not at boot.
-	VAR_PRIVATE/list/built_categories = list()
+	VAR_PRIVATE/list/built_categories = list() //: list(text = num)
 
 	VAR_PRIVATE/max_donation = 100000 as num
 	VAR_PRIVATE/min_donation = 50000 as num
 	VAR_PRIVATE/donation_goal = 0 as num
 	VAR_PRIVATE/cur_donation = 0 as num
-	VAR_PRIVATE/list/dono_list = list()
+	VAR_PRIVATE/list/dono_list = list() //: list(text = num)
 	VAR_PRIVATE/highest_cached_donator = null //: text
 
 
-/datum/system/internal_wiki/stat_entry(msg)
+/datum/system/internal_wiki/stat_entry(msg as text)
 	msg = "P: [length(pages)] | O: [length(ores)] | M: [length(materials)] | S: [length(smashers)] | F: [length(foodrecipe)]  | D: [length(drinkreact)]  | C: [length(chemreact)]  | B: [length(botseeds)] | V: [length(viruses)] | G: [length(genes)] "
 	return ..()
+
+/// Prepare the station reader before login. Generated article bodies remain lazy.
+/datum/system/internal_wiki/on_members_ready()
+	var/started = REALTIMEOFDAY
+	var/list/menu = wiki_menu_data()
+	var/built = REALTIMEOFDAY
+	wiki_menu_data()
+	log_world("WIKI: [length(menu["index"])] rows and [length(menu["readmes"])] folder texts ready in [(built - started) * 100] ms, repeat lookup [(REALTIMEOFDAY - built) * 100] ms")
 
 /datum/system/internal_wiki/initialize()
 	// Pages are built per category on first read (ensure_category()): the
@@ -70,7 +78,7 @@ SYSTEM_DEF(internal_wiki)
 ///////////////////////////////////////////////////////////////////////////////////
 // Donation system, for the joke of course
 ///////////////////////////////////////////////////////////////////////////////////
-/datum/system/internal_wiki/proc/pay_with_card( obj/item/card/id/I, mob/M, obj/device, paying_amount, pin)
+/datum/system/internal_wiki/proc/pay_with_card( obj/item/card/id/I, mob/M, obj/device, paying_amount as num, pin) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!purchase_with_id_card(I, M, "Bingle.Co.LLC.UK.M.XM.WMP.AVI.COM", device.name, "Donation", paying_amount, null, pin))
 		return FALSE
@@ -82,7 +90,7 @@ SYSTEM_DEF(internal_wiki)
 	donation_add(paying_amount)
 	return TRUE
 
-/datum/system/internal_wiki/proc/donation_add(paying_amount as num)
+/datum/system/internal_wiki/proc/donation_add(paying_amount as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/old_dono = cur_donation
@@ -93,7 +101,7 @@ SYSTEM_DEF(internal_wiki)
 		if(cur_donation >= donation_goal) // Reached goal!
 			message_admins("Bingle donation goal reached! Winner was [get_highest_donor_name()] with [get_highest_donor_value()]") // TODO - Removed me for something actually interesting
 
-/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE as num)
+/datum/system/internal_wiki/proc/update_highest_donator(no_cache = FALSE as num) as text
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(no_cache)
@@ -121,7 +129,7 @@ SYSTEM_DEF(internal_wiki)
 #define WIKI_CATEGORY_GENE "gene"
 
 /// Builds a category's pages the first time anything reads it.
-/datum/system/internal_wiki/proc/ensure_category(category)
+/datum/system/internal_wiki/proc/ensure_category(category as text) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(built_categories[category])
@@ -151,79 +159,79 @@ SYSTEM_DEF(internal_wiki)
 // Accessors for safely talking with the subsystem
 ///////////////////////////////////////////////////////////////////////////////////
 // get a page from a search
-/datum/system/internal_wiki/proc/get_page_food(search) as /datum/internal_wiki/page/food
+/datum/system/internal_wiki/proc/get_page_food(search as text) as /datum/internal_wiki/page/recipe
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_KITCHEN)
 	return foodrecipe[search]
-/datum/system/internal_wiki/proc/get_page_drink(search) as /datum/internal_wiki/page/drink
+/datum/system/internal_wiki/proc/get_page_drink(search as text) as /datum/internal_wiki/page/drink
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return drinkreact[search]
-/datum/system/internal_wiki/proc/get_page_chem(search) as /datum/internal_wiki/page/chemical
+/datum/system/internal_wiki/proc/get_page_chem(search as text) as /datum/internal_wiki/page/chemical
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return chemreact[search]
-/datum/system/internal_wiki/proc/get_page_seed(search) as /datum/internal_wiki/page/seed
+/datum/system/internal_wiki/proc/get_page_seed(search as text) as /datum/internal_wiki/page/seed
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SEED)
 	return botseeds[search]
-/datum/system/internal_wiki/proc/get_page_virus(search) as /datum/internal_wiki/page/virus
+/datum/system/internal_wiki/proc/get_page_virus(search as text) as /datum/internal_wiki/page/virus
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_VIRUS)
 	return viruses[search]
-/datum/system/internal_wiki/proc/get_page_gene(search) as /datum/internal_wiki/page/gene
+/datum/system/internal_wiki/proc/get_page_gene(search as text) as /datum/internal_wiki/page/gene
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_GENE)
 	return genes[search]
-/datum/system/internal_wiki/proc/get_page_catalog(search) as /datum/internal_wiki/page/catalog
+/datum/system/internal_wiki/proc/get_page_catalog(search as text) as /datum/internal_wiki/page/catalog
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	return catalogs[search]
-/datum/system/internal_wiki/proc/get_page_material(search) as /datum/internal_wiki/page/material
+/datum/system/internal_wiki/proc/get_page_material(search as text) as /datum/internal_wiki/page/material
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_MATERIAL)
 	return materials[search]
-/datum/system/internal_wiki/proc/get_page_particle(search) as /datum/internal_wiki/page/smasher
+/datum/system/internal_wiki/proc/get_page_particle(search as text) as /datum/internal_wiki/page/smasher
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SMASHER)
 	return smashers[search]
-/datum/system/internal_wiki/proc/get_page_ore(search) as /datum/internal_wiki/page/ore
+/datum/system/internal_wiki/proc/get_page_ore(search as text) as /datum/internal_wiki/page/ore
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_ORE)
 	return ores[search]
 // Search lists
-/datum/system/internal_wiki/proc/get_appliances() as /list
+/datum/system/internal_wiki/proc/get_appliances() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return appliance_list
-/datum/system/internal_wiki/proc/get_searchcache_food(appliance) as /list
+/datum/system/internal_wiki/proc/get_searchcache_food(appliance as num|text) as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_KITCHEN)
 	return searchcache_foodrecipe[appliance] || list()
-/datum/system/internal_wiki/proc/get_searchcache_drink() as /list
+/datum/system/internal_wiki/proc/get_searchcache_drink() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return searchcache_drinkreact
-/datum/system/internal_wiki/proc/get_searchcache_chem() as /list
+/datum/system/internal_wiki/proc/get_searchcache_chem() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_REAGENT)
 	return searchcache_chemreact
-/datum/system/internal_wiki/proc/get_searchcache_seed() as /list
+/datum/system/internal_wiki/proc/get_searchcache_seed() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SEED)
 	return searchcache_botseeds
-/datum/system/internal_wiki/proc/get_searchcache_viruses() as /list
+/datum/system/internal_wiki/proc/get_searchcache_viruses() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_VIRUS)
 	return searchcache_viruses
-/datum/system/internal_wiki/proc/get_searchcache_genes() as /list
+/datum/system/internal_wiki/proc/get_searchcache_genes() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_GENE)
 	return searchcache_genes
-/datum/system/internal_wiki/proc/get_catalogs() as /list
+/datum/system/internal_wiki/proc/get_catalogs() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	return catalog_list
-/datum/system/internal_wiki/proc/get_searchcache_catalog(section) as /list
+/datum/system/internal_wiki/proc/get_searchcache_catalog(section as num|text) as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_LORE)
 	var/list/known_entries = list()
@@ -234,46 +242,46 @@ SYSTEM_DEF(internal_wiki)
 		if(C.visible || C.value <= CATALOGUER_REWARD_TRIVIAL)
 			known_entries.Add(PG)
 	return known_entries
-/datum/system/internal_wiki/proc/get_searchcache_material() as /list
+/datum/system/internal_wiki/proc/get_searchcache_material() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_MATERIAL)
 	return searchcache_material
-/datum/system/internal_wiki/proc/get_searchcache_particle() as /list
+/datum/system/internal_wiki/proc/get_searchcache_particle() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_SMASHER)
 	return searchcache_smasher
-/datum/system/internal_wiki/proc/get_searchcache_ore() as /list
+/datum/system/internal_wiki/proc/get_searchcache_ore() as /list /*returns: list(text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	ensure_category(WIKI_CATEGORY_ORE)
 	return searchcache_ore
 // Donating
-/datum/system/internal_wiki/proc/get_donor_value(key)
+/datum/system/internal_wiki/proc/get_donor_value(key as text) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!length(dono_list) || isnull(dono_list[key]))
 		return 0
 	return dono_list[key]
-/datum/system/internal_wiki/proc/get_donation_current()
+/datum/system/internal_wiki/proc/get_donation_current() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return cur_donation
-/datum/system/internal_wiki/proc/get_donation_goal()
+/datum/system/internal_wiki/proc/get_donation_goal() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return donation_goal
-/datum/system/internal_wiki/proc/get_highest_donor_name()
+/datum/system/internal_wiki/proc/get_highest_donor_name() as text
 	SHOULD_NOT_OVERRIDE(TRUE)
 	highest_cached_donator = update_highest_donator(FALSE)
 	return highest_cached_donator
-/datum/system/internal_wiki/proc/get_highest_donor_value()
+/datum/system/internal_wiki/proc/get_highest_donor_value() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	highest_cached_donator = update_highest_donator(FALSE)
 	return get_donor_value(highest_cached_donator)
 // Helpers for formatting wiki data for tgui pages
-/datum/system/internal_wiki/proc/assemble_reaction_data(list/data, datum/reagent/R)
-	var/list/reaction_list = xform_makers_of(MEDIUM_REAGENTS, REGIME_INSTANT, R.id)
-	var/list/distilled_list = xform_makers_of(MEDIUM_REAGENTS, REGIME_DISTILLING, R.id)
+/datum/system/internal_wiki/proc/assemble_reaction_data(list/data, datum/reagent/R) as null
+	var/list/reaction_list /*: list(/datum/xform) */ = xform_makers_of(MEDIUM_REAGENTS, REGIME_INSTANT, R.id)
+	var/list/distilled_list /*: list(/datum/xform) */ = xform_makers_of(MEDIUM_REAGENTS, REGIME_DISTILLING, R.id)
 
 	data["instant_reactions"] = null
 	if(reaction_list != null && length(reaction_list) > 0)
-		var/list/display_reactions = list()
+		var/list/display_reactions /*: list(/datum/xform) */ = list()
 		for(var/datum/xform/CR as anything in reaction_list)
 			if(CR.wiki & WIKI_SPOILER)
 				continue
@@ -281,8 +289,8 @@ SYSTEM_DEF(internal_wiki)
 
 		var/reactions = list()
 		for(var/datum/xform/CR as anything in display_reactions)
-			var/list/assemble_reaction = list()
-			var/list/reqs = list()
+			var/list/assemble_reaction /*: list(text = list(text)|null|text) */ = list()
+			var/list/reqs /*: list(text) */ = list()
 			for(var/RQ in CR.reagent_takes)
 				var/datum/reagent/r_RQ = SSchemistry.ready().chemical_reagents[RQ]
 				if(!r_RQ)
@@ -290,7 +298,7 @@ SYSTEM_DEF(internal_wiki)
 					continue
 				reqs.Add("[r_RQ.name]")
 			assemble_reaction["required"] = reqs
-			var/list/inhib = list()
+			var/list/inhib /*: list(text) */ = list()
 			for(var/IH in CR.reagent_blocked)
 				var/datum/reagent/r_IH = SSchemistry.ready().chemical_reagents[IH]
 				if(!r_IH)
@@ -298,7 +306,7 @@ SYSTEM_DEF(internal_wiki)
 					continue
 				inhib.Add("[r_IH.name]")
 			assemble_reaction["inhibitor"] = inhib
-			var/list/catal = list()
+			var/list/catal /*: list(text) */ = list()
 			for(var/CL in CR.reagent_catalysts)
 				var/datum/reagent/r_CL = SSchemistry.ready().chemical_reagents[CL]
 				if(!r_CL)
@@ -308,7 +316,7 @@ SYSTEM_DEF(internal_wiki)
 			assemble_reaction["catalysts"] = catal
 			assemble_reaction["is_slime"] = null
 			if(ispath(CR.rule_type, /transformation/chem/instant/slime))
-				var/obj/item/slime_extract/slime_path = CR.subject_type
+				var/obj/item/slime_extract/slime_path /*: path /obj/item/slime_extract */ = CR.subject_type
 				assemble_reaction["is_slime"] = initial(slime_path.name)
 			reactions += list(assemble_reaction)
 		if(length(display_reactions))
@@ -316,7 +324,7 @@ SYSTEM_DEF(internal_wiki)
 
 	data["distilled_reactions"] = null
 	if(distilled_list != null && length(distilled_list) > 0)
-		var/list/display_reactions = list()
+		var/list/display_reactions /*: list(/datum/xform) */ = list()
 		for(var/datum/xform/CR as anything in distilled_list)
 			if(CR.wiki & WIKI_SPOILER)
 				continue
@@ -325,7 +333,7 @@ SYSTEM_DEF(internal_wiki)
 		var/reactions = list()
 		for(var/datum/xform/CR as anything in display_reactions)
 			var/list/assemble_reaction = list()
-			var/list/window = CR.bands[1]
+			var/list/window /*: list(null|num) */ = CR.bands[1]
 			var/list/ambient = xform_cond_ambient(CR.holds)
 			assemble_reaction["temp_min"] = window[1]
 			assemble_reaction["temp_max"] = window[2]
@@ -333,7 +341,7 @@ SYSTEM_DEF(internal_wiki)
 			assemble_reaction["xgm_max"] = ambient[4]
 			assemble_reaction["require_xgm_gas"] = ambient[1] ? GLOB.gas_data.name[ambient[1]] : null
 			assemble_reaction["rejects_xgm_gas"] = ambient[2] ? GLOB.gas_data.name[ambient[2]] : null
-			var/list/reqs = list()
+			var/list/reqs /*: list(text) */ = list()
 			for(var/RQ in CR.reagent_takes)
 				var/datum/reagent/r_RQ = SSchemistry.ready().chemical_reagents[RQ]
 				if(!r_RQ)
@@ -341,7 +349,7 @@ SYSTEM_DEF(internal_wiki)
 					continue
 				reqs.Add("[r_RQ.name]")
 			assemble_reaction["required"] = reqs
-			var/list/inhib = list()
+			var/list/inhib /*: list(text) */ = list()
 			for(var/IH in CR.reagent_blocked)
 				var/datum/reagent/r_IH = SSchemistry.ready().chemical_reagents[IH]
 				if(!r_IH)
@@ -349,7 +357,7 @@ SYSTEM_DEF(internal_wiki)
 					continue
 				inhib.Add("[r_IH.name]")
 			assemble_reaction["inhibitor"] = inhib
-			var/list/catal = list()
+			var/list/catal /*: list(text) */ = list()
 			for(var/CL in CR.reagent_catalysts)
 				var/datum/reagent/r_CL = SSchemistry.ready().chemical_reagents[CL]
 				if(!r_CL)
@@ -362,8 +370,8 @@ SYSTEM_DEF(internal_wiki)
 		if(length(display_reactions))
 			data["distilled_reactions"] = reactions
 
-	var/grind_list = list()
-	var/list/display_reactions = list()
+	var/list/grind_list = list()
+	var/list/display_reactions /*: list(null|text) */ = list()
 	for(var/datum/xform/grind as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_GRINDING))
 		if(grind.takes[1][1] != XCUR_ITEM || !ispath(grind.takes[1][2], /obj/item/ore))
 			continue
@@ -403,8 +411,8 @@ SYSTEM_DEF(internal_wiki)
 	data["grinding"] = grind_list
 
 	display_reactions = list()
-	for(var/O in GLOB.ore_data)
-		var/datum/ore/OR = GLOB.ore_data[O]
+	for(var/ore_key in GLOB.ore_data)
+		var/datum/ore/OR = GLOB.ore_data[ore_key]
 		if(OR.reagent == R.id)
 			display_reactions.Add(OR.name)
 	data["fluid"] = null
@@ -427,7 +435,7 @@ SYSTEM_DEF(internal_wiki)
 	if(length(display_reactions) > 0)
 		data["produces"] = display_reactions
 
-/datum/system/internal_wiki/proc/assemble_sintering(sinter)
+/datum/system/internal_wiki/proc/assemble_sintering(sinter as text) as text
 	if(sinter == REFINERY_SINTERING_EXPLODE)
 		return "violent detonation"
 	if(sinter == REFINERY_SINTERING_SMOKE)
@@ -436,8 +444,8 @@ SYSTEM_DEF(internal_wiki)
 		return "OH GOD WHY!?"
 	return sinter
 
-/datum/system/internal_wiki/proc/add_icon(list/data, ic, is, col)
-	var/load_data = list()
+/datum/system/internal_wiki/proc/add_icon(list/data, ic /*: /file|/icon */, is as text, col as text) as null
+	var/list/load_data = list()
 	load_data["icon"] = ic // dmi path
 	load_data["state"] = is // string
 	load_data["color"] = col // html color
@@ -447,7 +455,7 @@ SYSTEM_DEF(internal_wiki)
 ///////////////////////////////////////////////////////////////////////////////////
 // Initilizing data and creating wiki pages
 ///////////////////////////////////////////////////////////////////////////////////
-/datum/system/internal_wiki/proc/init_ore_data()
+/datum/system/internal_wiki/proc/init_ore_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// assemble ore wiki
@@ -462,7 +470,7 @@ SYSTEM_DEF(internal_wiki)
 		searchcache_ore.Add("[OR.display_name]")
 		pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_material_data()
+/datum/system/internal_wiki/proc/init_material_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// assemble material wiki
@@ -478,11 +486,11 @@ SYSTEM_DEF(internal_wiki)
 		searchcache_material.Add(id)
 		pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_particle_smasher_data()
+/datum/system/internal_wiki/proc/init_particle_smasher_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// assemble particle smasher wiki
-	for(var/datum/particle_smasher_recipe/D  as anything in subtypesof(/datum/particle_smasher_recipe))
+	for(var/datum/particle_smasher_recipe/D /*: path /datum/particle_smasher_recipe */  as anything in subtypesof(/datum/particle_smasher_recipe))
 		if(initial(D.wiki_flag) & WIKI_SPOILER)
 			spoiler_entries.Add(D)
 			continue
@@ -495,7 +503,7 @@ SYSTEM_DEF(internal_wiki)
 		pages.Add(P)
 		spent(R)
 
-/datum/system/internal_wiki/proc/init_reagent_data()
+/datum/system/internal_wiki/proc/init_reagent_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// assemble chemical reactions wiki
@@ -522,7 +530,7 @@ SYSTEM_DEF(internal_wiki)
 			chemreact[id] = P
 		pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_seed_data()
+/datum/system/internal_wiki/proc/init_seed_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// seeds and plants
@@ -538,11 +546,11 @@ SYSTEM_DEF(internal_wiki)
 			botseeds["[S.display_name]"] = P
 			pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_virus_data()
+/datum/system/internal_wiki/proc/init_virus_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// viruses or diseases
-	for(var/datum/affliction/contagion/D as anything in subtypesof(/datum/affliction/contagion))
+	for(var/datum/affliction/contagion/D /*: path /datum/affliction/contagion */ as anything in subtypesof(/datum/affliction/contagion))
 		if(initial(D.name) == DEVELOPER_WARNING_NAME)
 			continue
 		if(initial(D.visibility_flags) & HIDDEN_PANDEMIC)
@@ -554,7 +562,7 @@ SYSTEM_DEF(internal_wiki)
 		viruses["[initial(D.medical_name)]"] = P
 		pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_gene_data()
+/datum/system/internal_wiki/proc/init_gene_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// viruses or diseases
@@ -569,7 +577,7 @@ SYSTEM_DEF(internal_wiki)
 		genes["[N]"] = P
 		pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_kitchen_data()
+/datum/system/internal_wiki/proc/init_kitchen_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// Build the kitchen recipe lists
@@ -615,7 +623,7 @@ SYSTEM_DEF(internal_wiki)
 								)
 	//Items needs further processing into human-readability.
 	for(var/Rp in food_recipes)
-		var/working_ing_list = list()
+		var/list/working_ing_list = list()
 		food_recipes[Rp]["has_coatable_items"] = FALSE
 		for(var/I in food_recipes[Rp]["Ingredients"])
 			if(I == /obj/item/holder/mouse) // Time for the list of snowflakes
@@ -721,7 +729,7 @@ SYSTEM_DEF(internal_wiki)
 			FL.Add("[P.title]")
 			pages.Add(P)
 
-/datum/system/internal_wiki/proc/init_lore_data()
+/datum/system/internal_wiki/proc/init_lore_data() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -739,7 +747,7 @@ SYSTEM_DEF(internal_wiki)
 			catalogs["[item.name]"] = P
 			if(!searchcache_catalogs[G.name])
 				searchcache_catalogs[G.name] = list()
-			var/list/SC = searchcache_catalogs[G.name]
+			var/list/SC /*: list(text) */ = searchcache_catalogs[G.name]
 			SC.Add(P.title)
 			pages.Add(P)
 		catalog_list.Add(G.name)
@@ -760,15 +768,15 @@ SYSTEM_DEF(internal_wiki)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page
 	var/title = "" as text
-	var/list/data = list() // ALLOW(instance_list): d: every page fills its data table
+	var/list/data = list() /* ALLOW(instance_list): d: every page fills its data table */ //: list(text = json)
 
-/datum/internal_wiki/page/proc/assemble()
+/datum/internal_wiki/page/proc/assemble() as null
 	return
 
-/datum/internal_wiki/page/proc/get_data() as /list
+/datum/internal_wiki/page/proc/get_data() as /list /*returns: list(text = json)*/
 	return data
 
-/datum/internal_wiki/page/proc/get_print()
+/datum/internal_wiki/page/proc/get_print() as text
 	return
 
 
@@ -777,7 +785,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page/ore/assemble(datum/ore/O)
 	title = O.display_name
 	set_data_at("title", title)
-	var/obj/item/ore/ore_path = O.ore
+	var/obj/item/ore/ore_path /*: path /obj/item/ore */ = O.ore
 	SSinternal_wiki.add_icon(data, initial(ore_path.icon), initial(ore_path.icon_state), "#ffffff")
 	// Get internal data
 	set_data_at("smelting", null)
@@ -792,7 +800,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 	set_data_at("alloys", null)
 	if(O.alloy)
-		var/list/alloy_list = list()
+		var/list/alloy_list /*: list(text) */ = list()
 		for(var/datum/xform/A as anything in xform_rules_in(MEDIUM_ORE_STOCK, REGIME_SMELTING))
 			for(var/list/req as anything in A.takes)
 				if(O.name == req[2])
@@ -855,9 +863,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 // MATERIALS
 ////////////////////////////////////////////
 /datum/internal_wiki/page/material/assemble(datum/material/M)
-	title = M.display_name + " "  + M.sheet_singular_name
+	title = text_or_null(M.display_name + " "  + M.sheet_singular_name)
 	set_data_at("title", title)
-	var/obj/item/stack/stack_path = M.stack_type
+	var/obj/item/stack/stack_path /*: path /obj/item/stack */ = M.stack_type
 	SSinternal_wiki.add_icon(data, initial(stack_path.icon), initial(stack_path.icon_state), initial(M.icon_colour))
 	// Get internal data
 	// The card, and the traits the material has (a trait it lacks is not listed).
@@ -910,7 +918,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 	set_data_at("recipies", null)
 	var/list/mat_recipes = M.get_recipes()
 	if(length(mat_recipes))
-		var/list/recipie_list = list()
+		var/list/recipie_list /*: list(text) */ = list()
 		for(var/datum/xform/R in mat_recipes)
 			recipie_list.Add(R.title)
 		set_data_at("recipies", recipie_list)
@@ -965,7 +973,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 // SEEDS
 ////////////////////////////////////////////
 /datum/internal_wiki/page/seed/assemble(datum/seed/S)
-	title = S.display_name
+	title = text_or_null(S.display_name)
 	set_data_at("title", title)
 	SSinternal_wiki.add_icon(data, 'icons/obj/hydroponics_growing.dmi', "[S.get_trait(TRAIT_PLANT_ICON)]-[S.growth_stages]", S.get_trait(TRAIT_PLANT_COLOUR))
 	// Get internal data
@@ -974,7 +982,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 	set_data_at("lighting", S.get_trait(TRAIT_IDEAL_LIGHT))
 	set_data_at("crop_yield", S.get_trait(TRAIT_YIELD))
 
-	var/list/traits = list()
+	var/list/traits /*: list(text) */ = list()
 	if(S.has_item_product)
 		traits.Add("Grown Byproducts")
 	if(S.chems && !isnull(S.chems["woodpulp"]))
@@ -1012,7 +1020,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 	set_data_at("chem_breakdown", null)
 	if(S.chems && length(S.chems) > 0)
-		var/list/chems = list()
+		var/list/chems /*: list(text) */ = list()
 		for(var/CB in S.chems)
 			var/datum/reagent/CBR = SSchemistry.ready().chemical_reagents[CB]
 			if(CBR)
@@ -1023,21 +1031,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 	set_data_at("gas_consumed", null)
 	if(S.consume_gasses && length(S.consume_gasses) > 0)
-		var/list/consumed = list()
+		var/list/consumed /*: list(text = null|num) */ = list()
 		for(var/CG in S.consume_gasses)
 			consumed["[GLOB.gas_data.name[CG]]"] = S.consume_gasses[CG]
 		set_data_at("gas_consumed", consumed)
 
 	set_data_at("gas_exuded", null)
 	if(S.exude_gasses && length(S.exude_gasses) > 0)
-		var/list/exude = list()
+		var/list/exude /*: list(text = num) */ = list()
 		for(var/EG in S.exude_gasses)
 			exude["[GLOB.gas_data.name[EG]]"] = S.exude_gasses[EG]
 		set_data_at("gas_exuded", exude)
 
 	set_data_at("mutations", null)
 	if(S.mutants && length(S.mutants) > 0)
-		var/list/mutations = list()
+		var/list/mutations /*: list(text) */ = list()
 		for(var/MS in S.mutants)
 			var/datum/seed/mut = plants_seeds()[MS]
 			if(mut)
@@ -1096,19 +1104,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page/smasher/assemble(datum/particle_smasher_recipe/M)
 	title = M.display_name
 	set_data_at("title", title)
-	var/obj/item/stack/material/result_path = M.result
+	var/obj/item/stack/material/result_path /*: path /obj/item/stack/material */ = M.result
 	var/datum/material/result_mat = get_material_by_name(initial(result_path.default_type))
 	SSinternal_wiki.add_icon(data, initial(result_path.icon), initial(result_path.icon_state), initial(result_mat.icon_colour))
 	// Get internal data
-	var/obj/item/stack/req_mat = M.required_material
+	var/obj/item/stack/req_mat /*: path /obj/item/stack */ = M.required_material
 	set_data_at("req_mat", null)
 	if(req_mat != null)
 		set_data_at("req_mat", initial(req_mat.name))
 
 	set_data_at("target_items", null)
 	if(M.items && length(M.items) > 0)
-		var/list/targs = list()
-		for(var/obj/Ir as anything in M.items)
+		var/list/targs /*: list(text) */ = list()
+		for(var/obj/Ir /*: path /obj */ as anything in M.items)
 			targs.Add(initial(Ir.name))
 		set_data_at("target_items", targs)
 
@@ -1119,7 +1127,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 	set_data_at("inducers", null)
 	if(M.reagents != null && length(M.reagents) > 0)
-		var/list/inducers = list()
+		var/list/inducers /*: list(text = num) */ = list()
 		for(var/R in M.reagents)
 			var/amnt = M.reagents[R]
 			var/datum/reagent/Rd = SSchemistry.ready().chemical_reagents[R]
@@ -1158,7 +1166,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page/chemical/assemble(datum/reagent/R)
 	title = R.name
 	set_data_at("title", title)
-	var/obj/item/reagent_containers/glass/beaker/large/beaker_path = /obj/item/reagent_containers/glass/beaker/large
+	var/obj/item/reagent_containers/glass/beaker/large/beaker_path /*: path /obj/item/reagent_containers/glass/beaker/large */ = /obj/item/reagent_containers/glass/beaker/large
 	SSinternal_wiki.add_icon(data, initial(beaker_path.icon), initial(beaker_path.icon_state), R.color)
 	// Get internal data
 	set_data_at("description", R.description)
@@ -1218,7 +1226,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 /datum/internal_wiki/page/food/assemble(datum/reagent/R)
 	title = R.name
 	set_data_at("title", title)
-	var/obj/item/reagent_containers/glass/beaker/large/beaker_path = /obj/item/reagent_containers/glass/beaker/large
+	var/obj/item/reagent_containers/glass/beaker/large/beaker_path /*: path /obj/item/reagent_containers/glass/beaker/large */ = /obj/item/reagent_containers/glass/beaker/large
 	SSinternal_wiki.add_icon(data, initial(beaker_path.icon), initial(beaker_path.icon_state), R.color)
 	// Get internal data
 	set_data_at("description", R.description)
@@ -1269,13 +1277,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 // FOOD RECIPIE
 ////////////////////////////////////////////
 /datum/internal_wiki/page/recipe/assemble(list/recipe)
-	title = recipe["Result"]
+	title = text_or_null(recipe["Result"])
 	set_data_at("title", title)
 	var/obj/item/path = recipe["ResultPath"]
 	if(path)
 		SSinternal_wiki.add_icon(data, initial(path.icon), initial(path.icon_state), "#ffffff")
 	else
-		var/obj/item/reagent_containers/glass/beaker/large/beaker_path = /obj/item/reagent_containers/glass/beaker/large
+		var/obj/item/reagent_containers/glass/beaker/large/beaker_path /*: path /obj/item/reagent_containers/glass/beaker/large */ = /obj/item/reagent_containers/glass/beaker/large
 		SSinternal_wiki.add_icon(data, initial(beaker_path.icon), initial(beaker_path.icon_state), "#ffffff")
 	// Get internal data
 	set_data_at("description", recipe["Desc"])
@@ -1392,7 +1400,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 // VIRUSES
 /////////////////////////////////////////////
-/datum/internal_wiki/page/virus/assemble(datum/affliction/contagion/D)
+/datum/internal_wiki/page/virus/assemble(datum/affliction/contagion/D /*: path /datum/affliction/contagion */)
 	title = initial(D.name)
 	set_data_at("title", title)
 	set_data_at("description", initial(D.desc))
@@ -1495,7 +1503,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 	if(istype(G,/datum/gene/trait))
 		// Trait genetics
 		var/datum/gene/trait/T = G
-		title = T.get_name()
+		title = text_or_null(T.get_name())
 		set_data_at("title", title)
 		set_data_at("description", T.get_desc())
 		if(istype(T.linked_trait,/datum/trait/positive))
@@ -1515,8 +1523,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 				set_data_at("trait_type", "Strange") // Not sure what neutrals are hidden, but just incase
 		// Conflicts
 		set_data_at("blockers", null)
-		var/list/output_blockers = list()
-		var/list/blockers = T.conflict_traits
+		var/list/output_blockers /*: list(text) */ = list()
+		var/list/blockers /*: list(path) */ = T.conflict_traits
 		for(var/path in blockers)
 			var/datum/trait/TG = GLOB.all_traits[path]
 			output_blockers.Add(TG.name)
@@ -1529,7 +1537,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 		set_data_at("description", G.desc)
 		set_data_at("trait_type", "Neutral")
 		set_data_at("blockers", null)
-	var/list/bounds = GetDNABounds(G.block)
+	var/list/bounds /*: list(num) */ = GetDNABounds(G.block)
 	set_data_at("bounds_off_min", EncodeDNABlock(bounds[1])) // Minimum hex where gene is off
 	set_data_at("bounds_off_max", EncodeDNABlock(bounds[2])) // Maximum hex where gene is off
 	set_data_at("bounds_on_min", EncodeDNABlock(bounds[3])) // Minimum hex where gene is on
@@ -1552,7 +1560,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 
 // MISC HELPERS
 ////////////////////////////////////////////
-/datum/internal_wiki/page/proc/print_allergens(list/allergens)
+/datum/internal_wiki/page/proc/print_allergens(list/allergens) as text
 	PROTECTED_PROC(TRUE)
 	var/AG = ""
 	if(allergens && length(allergens) > 0)
@@ -1562,7 +1570,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/internal_wiki/page)
 		AG += "<br>"
 	return AG
 
-/datum/internal_wiki/page/proc/print_reaction_data(list/data)
+/datum/internal_wiki/page/proc/print_reaction_data(list/data) as text
 	var/body = ""
 	var/list/instant = data["instant_reactions"]
 	if(instant && length(instant) > 0)

@@ -14,22 +14,22 @@
 		return
 
 	// Set the supply shuttle displays to read out the ETA
+	// No source: a signal's source is an /obj (the sending device) and the shuttle is a datum; the displays read only the command.
 	var/datum/signal/S = new()
-	rel_set(S, nameof(S.source), src)
 	S.data = list("command" = "supply")
 	var/datum/radio_frequency/F = SSradio.return_frequency(1435)
-	F.post_signal(src, S)
+	F.post_signal(null, S)
 
 	//it would be cool to play a sound here
 	set_moving_status(SHUTTLE_WARMUP)
 	publish_schedule()
 	after(src, warmup_time*10, PROC_REF(supply_warmed_up), with = list(destination))
 
-/datum/shuttle/autodock/ferry/supply/proc/supply_warmed_up(obj/effect/shuttle_landmark/destination)
+/datum/shuttle/autodock/ferry/supply/proc/supply_warmed_up(obj/effect/shuttle_landmark/destination) as null
 	make_sounds(HYPERSPACE_WARMUP)
 	after(src, 5 SECONDS, PROC_REF(supply_depart), with = list(destination)) // so the sound finishes.
 
-/datum/shuttle/autodock/ferry/supply/proc/supply_depart(obj/effect/shuttle_landmark/destination)
+/datum/shuttle/autodock/ferry/supply/proc/supply_depart(obj/effect/shuttle_landmark/destination) as null
 	if (moving_status == SHUTTLE_IDLE)
 		make_sounds(HYPERSPACE_END)
 		return	//someone cancelled the launch
@@ -49,25 +49,30 @@
 	set_moving_status(SHUTTLE_INTRANSIT)
 
 	//wait ETA here, plus a late arrival sometimes.
-	COOLDOWN_START(src, arrive_time, supply_movetime())
-	var/wait = supply_movetime()
+	var/travel_time = clamp(supply_movetime(), 0, INFINITY)
+	COOLDOWN_START(src, arrive_time, travel_time)
+	var/wait = travel_time
 	if (next_location() != away_waypoint && prob(late_chance))
 		wait += rand(0,max_late_time)
-	// Cargo bays are enclosed. Reserve the berth throughout travel and move
-	// through the one clear tile west of the station's loading platform.
-	if((approach_x || approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1")
-		wait = max(round(wait), SHUTTLE_APPROACH_TIME)
-		COOLDOWN_START(src, arrive_time, wait)
-		if(destination != next_location() || !start_grid_flight(current_location(), destination, destination == away_waypoint, approach_x, approach_y, wait))
+	// Cargo bays are enclosed. Reserve the berth throughout travel. The station's bay is deck plate on every side
+	// (shuttle_grid_berth_clearance, docking_end_to_end/supply_berth), so the lane is always at the depot: leaving
+	// it (grid_leave, outbound) toward the station and arriving at it (grid_depart) from it; the station end is the
+	// transfer.
+	if((approach_x || approach_y) && SHUTTLE_GRIDS_ENABLED)
+		var/flight_wait = max(round(wait), SHUTTLE_APPROACH_TIME)
+		COOLDOWN_EXTEND(src, arrive_time, flight_wait)
+		var/outbound = current_location() == away_waypoint
+		log_world("SHUTTLE_GRID: [src] flies its depot lane ([approach_x], [approach_y]) [outbound ? "out of [current_location()]" : "into [destination]"]; the station bay end is a transfer")
+		if(destination != next_location() || !start_grid_flight(current_location(), destination, outbound, approach_x, approach_y, flight_wait))
 			abort_scheduled_approach()
 			return
-		after(src, wait, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
+		after(src, flight_wait, PROC_REF(supply_grid_arrive), with = list(destination, away_waypoint), keeps_dead = TRUE)
 		return
 	if(next_location() == away_waypoint)
 		attempt_move(away_waypoint)
 	after(src, wait, PROC_REF(supply_arrive), with = list(destination, away_waypoint))
 
-/datum/shuttle/autodock/ferry/supply/proc/supply_grid_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint)
+/datum/shuttle/autodock/ferry/supply/proc/supply_grid_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint) as null
 	if(moving_status != SHUTTLE_INTRANSIT)
 		return
 	if(flight_grid_flying(ship = src))
@@ -84,7 +89,7 @@
 	if(destination == away_waypoint)
 		SSsupply.sell()
 
-/datum/shuttle/autodock/ferry/supply/proc/supply_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint)
+/datum/shuttle/autodock/ferry/supply/proc/supply_arrive(obj/effect/shuttle_landmark/destination, obj/effect/shuttle_landmark/away_waypoint) as null
 	if (next_location() != away_waypoint)
 		attempt_move(destination)
 
@@ -95,7 +100,7 @@
 		SSsupply.sell()
 
 // returns 1 if the supply shuttle should be prevented from moving because it contains forbidden atoms
-/datum/shuttle/autodock/ferry/supply/proc/forbidden_atoms_check()
+/datum/shuttle/autodock/ferry/supply/proc/forbidden_atoms_check() as num
 	if (!at_station())
 		return 0	//if badmins want to send mobs or a nuke on the supply shuttle from centcom we don't care
 
@@ -103,23 +108,23 @@
 		if(SSsupply.forbidden_atoms_check(A))
 			return 1
 
-/datum/shuttle/autodock/ferry/supply/proc/at_station()
+/datum/shuttle/autodock/ferry/supply/proc/at_station() as num
 	return (!location)
 
 //returns 1 if the shuttle is idle and we can still mess with the cargo shopping list
-/datum/shuttle/autodock/ferry/supply/proc/idle()
+/datum/shuttle/autodock/ferry/supply/proc/idle() as num
 	return (moving_status == SHUTTLE_IDLE)
 
 //returns the ETA in minutes
-/datum/shuttle/autodock/ferry/supply/proc/eta_minutes()
+/datum/shuttle/autodock/ferry/supply/proc/eta_minutes() as num
 	return round((arrive_time - world.time) / (1 MINUTE)) // Floor, so it's an actual timer
 
 // returns the ETA in seconds
-/datum/shuttle/autodock/ferry/supply/proc/eta_seconds()
+/datum/shuttle/autodock/ferry/supply/proc/eta_seconds() as num
 	return round((arrive_time - world.time) / (1 SECOND)) // Floor, so it's an actual timer
 
 //returns the ETA in deciseconds
-/datum/shuttle/autodock/ferry/supply/proc/eta_deciseconds()
+/datum/shuttle/autodock/ferry/supply/proc/eta_deciseconds() as num
 	return round(arrive_time - world.time)
 
 /datum/shuttle/autodock/ferry/supply/cargo

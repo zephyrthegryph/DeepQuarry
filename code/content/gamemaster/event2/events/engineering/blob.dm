@@ -31,17 +31,17 @@
 
 /datum/event2/meta/blob/get_weight()
 	// Count the 'fighters'.
-	var/list/engineers = GLOB.metric.get_people_in_department(DEPARTMENT_ENGINEERING)
-	var/list/security = GLOB.metric.get_people_in_department(DEPARTMENT_SECURITY)
+	var/list/engineers /*: list(/mob) */ = GLOB.metric.get_people_in_department(DEPARTMENT_ENGINEERING)
+	var/list/security /*: list(/mob) */ = GLOB.metric.get_people_in_department(DEPARTMENT_SECURITY)
 
 	if(engineers.len + security.len < required_fighters)
 		return 0
 
 	// Now count the 'support'.
-	var/list/medical = GLOB.metric.get_people_in_department(DEPARTMENT_MEDICAL)
+	var/list/medical /*: list(/mob) */ = GLOB.metric.get_people_in_department(DEPARTMENT_MEDICAL)
 	var/need_medical = FALSE
 
-	var/list/robotics = GLOB.metric.get_people_with_job(/datum/job/roboticist)
+	var/list/robotics /*: list(/datum) */ = GLOB.metric.get_people_with_job(/datum/job/roboticist)
 	var/need_robotics = FALSE
 
 	// Determine what kind of support might be needed.
@@ -79,7 +79,7 @@
 		/area/holodeck,
 		/area/engineering/engine_room
 	)
-	var/list/open_turfs
+	var/list/open_turfs //: list(/turf)
 	var/spawn_blob_type = /obj/structure/blob/core/random_medium //: path
 	var/number_of_blobs = 1 as num
 	/// Relation list: the blob cores created (a destroyed core leaves it).
@@ -123,7 +123,7 @@
 /datum/event2/event/blob/announce()
 	if(!ended) // Don't announce if the blobs die early.
 		var/danger_level = 0
-		var/list/blob_type_names = list()
+		var/list/blob_type_names /*: list(text) */ = list()
 		var/multiblob = FALSE
 		for(var/obj/structure/blob/core/B in blobs)
 			var/datum/blob_type/blob_type = B.overmind.blob_type
@@ -136,7 +136,7 @@
 			danger_level += blob_type_names.len
 			multiblob = TRUE
 
-		var/list/lines = list()
+		var/list/lines /*: list(text) */ = list()
 		//lines += "Confirmed outbreak of level [7 + danger_level] biohazard[multiblob ? "s": ""]
 		lines += "Confirmed outbreak of level 5 biohazard[multiblob ? "s": ""] aboard [location_name()]. All personnel must contain the outbreak."
 

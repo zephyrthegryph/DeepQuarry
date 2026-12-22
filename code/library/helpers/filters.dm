@@ -1,7 +1,7 @@
 #define ICON_NOT_SET "Not Set"
 
 //This is stored as a nested list instead of datums or whatever because it json encodes nicely for usage in tgui
-GLOBAL_LIST_INIT(master_filter_info, list(
+GLOBAL_LIST_INIT(master_filter_info, list( //: list(text = list(text = list(text = num|text|/matrix)))
 	"alpha" = list(
 		"defaults" = list(
 			"x" = 0,
@@ -166,7 +166,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 
 //Helpers to generate lists for filter helpers
 //This is the only practical way of writing these that actually produces sane lists
-/proc/alpha_mask_filter(x, y, icon/icon, render_source, flags)
+/proc/alpha_mask_filter(x as num, y as num, icon/icon /*: /icon|/file */, render_source as text, flags as num) as /list /*returns: list(text = text|num|/icon|/file)*/
 	. = list("type" = "alpha")
 	if(!isnull(x))
 		.["x"] = x
@@ -179,13 +179,13 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 	if(!isnull(flags))
 		.["flags"] = flags
 
-/proc/color_matrix_filter(matrix/in_matrix, space)
+/proc/color_matrix_filter(in_matrix /*: list(num)|text */, space as num) as /list /*returns: list(text = text|list(num)|num)*/
 	. = list("type" = "color")
 	.["color"] = in_matrix
 	if(!isnull(space))
 		.["space"] = space
 
-/proc/drop_shadow_filter(x, y, size, offset, color)
+/proc/drop_shadow_filter(x as num, y as num, size as num, offset as num, color as text) as /list /*returns: list(text = text|num)*/
 	. = list("type" = "drop_shadow")
 	if(!isnull(x))
 		.["x"] = x
@@ -198,7 +198,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 	if(!isnull(color))
 		.["color"] = color
 
-/proc/wave_filter(x, y, size, offset, flags)
+/proc/wave_filter(x as num, y as num, size as num, offset as num, flags as num) as /list /*returns: list(text = num|text)*/
 	. = list("type" = "wave")
 	if(!isnull(size))
 		.["size"] = size
@@ -211,7 +211,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 	if(!isnull(flags))
 		.["flags"] = flags
 
-/proc/apply_wibbly_filters(atom/in_atom, length)
+/proc/apply_wibbly_filters(atom/in_atom, length as num) as null
 	for(var/i in 1 to 7)
 		//This is a very baffling and strange way of doing this but I am just preserving old functionality
 		var/X
@@ -228,7 +228,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		animate(filter, offset = random_roll, time = 0, loop = -1, flags = ANIMATION_PARALLEL)
 		animate(offset = random_roll - 1, time = rand() * 20 + 10)
 
-/proc/remove_wibbly_filters(atom/in_atom, remove_duration = 0 as num)
+/proc/remove_wibbly_filters(atom/in_atom, remove_duration = 0 as num) as null
 	if(QDELETED(in_atom))
 		return
 	var/filter
@@ -241,7 +241,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		animate(filter, x = 0, y = 0, size = 0, offset = 0, time = remove_duration)
 		after(in_atom, remove_duration, TYPE_PROC_REF(/atom, remove_filter), with = list("wibbly-[i]"))
 
-/proc/convert_list_to_filter(list/list_filter)
+/proc/convert_list_to_filter(list/list_filter /*: list(text = num|text|list(num)|/matrix|/icon|/file|null) */) as /dm_filter
 	var/list/arguments = list_filter.Copy()
 	arguments -= "priority"
 	return filter(arglist(arguments))
@@ -255,15 +255,15 @@ GLOBAL_LIST_INIT(master_filter_info, list(
  * * priority - Priority used when sorting the filter.
  * * params - Parameters of the filter.
  */
-/atom/proc/add_filter(name, priority, list/params)
+/atom/proc/add_filter(name as text, priority as num, list/params /*: list(text = num|text|list(num)|/icon|/file) */) as null
 	LAZYINITLIST(filter_data)
-	var/list/copied_parameters = params.Copy()
+	var/list/copied_parameters /*: list(text = /file|/icon|list(num)|num|text) */ = params.Copy()
 	copied_parameters["priority"] = priority
 	filter_data[name] = copied_parameters
 	update_filters()
 
 /// Reapplies all the filters.
-/atom/proc/update_filters()
+/atom/proc/update_filters() as null
 	filters = null
 	sortTim(filter_data, GLOBAL_PROC_REF(cmp_filter_data_priority), TRUE)
 	for(var/filter_raw in filter_data)
@@ -280,7 +280,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
  * * new_params - New parameters of the filter
  * * overwrite - TRUE means we replace the parameter list completely. FALSE means we only replace the things on new_params.
  */
-/atom/proc/modify_filter(name, list/new_params, overwrite = FALSE as num)
+/atom/proc/modify_filter(name as text, list/new_params /*: list(text = num|text|list(num)|/matrix|/icon|/file|null) */, overwrite = FALSE as num) as null
 	var/filter = get_filter(name)
 	if(!filter)
 		return
@@ -301,7 +301,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
  * * easing - easing arg of the BYOND animate() proc.
  * * loop - loop arg of the BYOND animate() proc.
  */
-/atom/proc/transition_filter(name, list/new_params, time, easing, loop)
+/atom/proc/transition_filter(name as text, list/new_params /*: list(text = num|text|list(num)|/matrix|/icon|/file|null) */, time as num, easing as num, loop as num) as null
 	var/filter = get_filter(name)
 	if(!filter)
 		return
@@ -316,7 +316,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 * * duration - the time it takes to animate this step
 * * easing - the type of easing this step has
 */
-/proc/FilterChainStep(params, duration, easing)
+/proc/FilterChainStep(params /*: list(text = num|text|list(num)|/matrix|/icon|/file|null) */, duration as num, easing as num) as /list /*returns: record(params = list(text = num|text|list(num)|/matrix|/icon|/file|null), duration = num, easing = num)*/
 	params -= "type"
 	return list("params"= params, "duration"=duration, "easing"=easing)
 
@@ -332,7 +332,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
  * *	FilterChainStep(color_matrix_filter(COLOR_WHITE), 10 SECONDS, CUBIC_EASING))
  * The above code would edit a color_matrix_filter() to slowly turn blue over 10 seconds before returning back to white 10 seconds after, repeating this chain forever.
  */
-/atom/proc/transition_filter_chain(name, num_loops, ...)
+/atom/proc/transition_filter_chain(name as text, num_loops as num, ... /*: record(params = list(text = num|text|list(num)|/matrix|/icon|/file|null), duration = num, easing = num) */) as null
 	var/list/transition_steps = args.Copy(3)
 	var/filter = get_filter(name)
 	if(!filter)
@@ -344,7 +344,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 		animate(this_step["params"], time = this_step["duration"], easing = this_step["easing"])
 
 /// Updates the priority of the passed filter key
-/atom/proc/change_filter_priority(name, new_priority)
+/atom/proc/change_filter_priority(name as text, new_priority /*: num */) as null
 	if(!filter_data || !filter_data[name])
 		return
 
@@ -352,12 +352,12 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 	update_filters()
 
 /// Returns the filter associated with the passed key
-/atom/proc/get_filter(name)
+/atom/proc/get_filter(name as text) /*returns: /filter|null*/
 	if(filter_data && filter_data[name])
 		return filters[filter_data.Find(name)]
 
 /// Removes the passed filter, or multiple filters, if supplied with a list.
-/atom/proc/remove_filter(name_or_names) as num
+/atom/proc/remove_filter(name_or_names /*: text|list(text) */) as num
 	if(!filter_data)
 		return
 
@@ -366,7 +366,7 @@ GLOBAL_LIST_INIT(master_filter_info, list(
 	. = FALSE
 	for(var/name in names)
 		if(filter_data[name])
-			filter_data -= name
+			filter_data?.Remove(name)
 			. = TRUE
 
 	if(.)

@@ -16,9 +16,12 @@ pub(crate) struct Configuration {
     pub generated: BTreeSet<PathBuf>,
 }
 pub(crate) struct Hint {
-    pub pair: u128,
+    pub pair: Option<u128>,
+    /// Digest of an already admitted read-only inode. Admission still verifies
+    /// path, archive identity, demand, and the immutable store before each link.
+    pub native: Option<(crate::publish::ResourceIdentity, crate::input_snapshot::Stamp, String)>,
     pub manifest: Arc<ResourceManifest>,
-    pub outputs: Arc<InputSnapshot>,
+    pub outputs: Option<Arc<InputSnapshot>>,
 }
 pub(crate) struct Resources {
     values: dm_session::ObservedArtifactStore<Hint, (), Configuration, ()>,
@@ -108,8 +111,10 @@ impl Resources {
                     if c.arc_object("resources.manifest", &value.manifest) {
                         value.manifest.census(&mut c);
                     }
-                    if c.arc_object("resources.publication_proof", &value.outputs) {
-                        inspect_snapshot(&value.outputs, &mut c);
+                    if let Some(outputs) = &value.outputs {
+                        if c.arc_object("resources.publication_proof", outputs) {
+                            inspect_snapshot(outputs, &mut c);
+                        }
                     }
                 }
             }

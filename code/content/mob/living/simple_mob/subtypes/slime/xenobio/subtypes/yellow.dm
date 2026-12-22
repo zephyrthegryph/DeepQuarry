@@ -1,6 +1,6 @@
 // Tier 2
 
-/mob/living/simple_mob/slime/xenobio/yellow/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/yellow/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("In addition to being immune to electrical shocks, this slime will fire ranged lightning attacks at \
 	enemies if they are at range, inflict shocks upon entities they attack, and generate electricity for their stun \
 	attack faster than usual. Insulative or reflective armor can protect from these attacks.") + additional_information)

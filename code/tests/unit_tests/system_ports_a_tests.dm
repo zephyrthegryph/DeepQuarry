@@ -5,18 +5,18 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The work item `S` registered for `handler` (a PROC_REF name), or null.
-/proc/system_work(datum/system/S, handler)
+/proc/system_work(datum/system/S, handler as text) as /datum/work_item
 	return kernel().work_by_key["[S.type]:[handler]"]
 
 /// Common checks for a ported system: singleton, booted.
-/datum/unit_test/proc/assert_system_ported(datum/system/S, path)
+/datum/unit_test/proc/assert_system_ported(datum/system/S, path /*: path */) as null
 	TEST_ASSERT_NOTNULL(S, "[path]: the SS accessor is unset")
 	TEST_ASSERT_EQUAL(system(path), S, "[path]: system(path) is not the SS accessor's datum")
 	TEST_ASSERT_EQUAL(S.type, path, "[path]: the accessor holds a different type")
 	TEST_ASSERT(S.initialized, "[path]: the system never booted")
 
 /// The work item of `S` for `handler`: declared, with its cadence and lane.
-/datum/unit_test/proc/assert_work_declared(datum/system/S, handler, interval, lane = null)
+/datum/unit_test/proc/assert_work_declared(datum/system/S, handler as text, interval as num, lane = null as num) as /datum/work_item
 	var/datum/work_item/W = system_work(S, handler)
 	TEST_ASSERT_NOTNULL(W, "[S.type] declares no work item for [handler]")
 	TEST_ASSERT_EQUAL(W.interval, interval, "[S.type]:[handler] lost the service's cadence")
@@ -129,10 +129,10 @@
 /datum/prefs_probe
 	var/saves = 0
 
-/datum/prefs_probe/proc/client()
+/datum/prefs_probe/proc/client() as num
 	return TRUE
 
-/datum/prefs_probe/proc/save_preferences()
+/datum/prefs_probe/proc/save_preferences() as null
 	saves++
 
 /// Preference saves: queued saves are written on the next pass, then the item parks.

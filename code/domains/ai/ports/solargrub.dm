@@ -54,18 +54,20 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 	return istype(owner, /mob/living/simple_mob/vore/solargrub)
 
 /datum/ai_behavior/solargrub_break_free/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/vore/solargrub/G = brain.get_owner()
-	if(!istype(G))
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/solargrub))
 		return null
+	var/mob/living/simple_mob/vore/solargrub/G = controlled_mob
 	// Only worth running while we're stuck draining or AI-locked.
 	if(!G.anchored && !brain.is_busy())
 		return null
 	return AI_RESULT(115, G)
 
 /datum/ai_behavior/solargrub_break_free/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/solargrub/G = brain.get_owner()
-	if(!istype(G))
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/solargrub))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/vore/solargrub/G = controlled_mob
 	G.set_anchored(FALSE)
 	G.ai_busy_end()
 	return BEHAVIOR_DONE
@@ -89,7 +91,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/solargrub, get_ai_behaviors, list( \
 	ai_attack_on_sight = FALSE  // ignores mobs entirely; hunts machines
 	/// Ring of recently-infested machines to avoid immediately re-nesting.
 	/// Mirrors the legacy ai_holder.ignored_targets.
-	var/list/ignored_machines = null
+	var/list/ignored_machines = null //: list(/obj/machinery)
 
 TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_behaviors, list( \
 	/datum/ai_behavior/larva_infest_machine, \
@@ -101,7 +103,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 /// Shared validity check for a candidate machine, mirroring the legacy
 /// list_targets() / can_attack() filters: powered (or APC/SMES), not on the
 /// ignore list, not an already-occupied or excluded machine type.
-/proc/larva_machine_valid(mob/living/simple_mob/animal/solargrub_larva/LV, obj/machinery/M)
+/proc/larva_machine_valid(mob/living/simple_mob/animal/solargrub_larva/LV, obj/machinery/M) as num
 	if(!istype(LV) || !istype(M))
 		return FALSE
 	if(istype(M, /obj/machinery/atmospherics/unary/vent_pump))
@@ -124,19 +126,20 @@ TYPE_TABLE(/mob/living/simple_mob/animal/solargrub_larva, get_ai_target_selector
 /datum/target_selector/larva_machine
 	name = "larva machine"
 
-/datum/target_selector/larva_machine/select(datum/ai_brain/brain, list/candidates)
-	var/mob/living/simple_mob/animal/solargrub_larva/LV = brain.get_owner()
-	if(!istype(LV))
+/datum/target_selector/larva_machine/select(datum/ai_brain/brain, list/candidates /*: list(/mob) */)
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob/animal/solargrub_larva))
 		return null
+	var/mob/living/simple_mob/animal/solargrub_larva/LV = controlled_mob
 	var/obj/machinery/best = null
 	var/best_dist = INFINITY
-	for(var/obj/machinery/M in range(brain.vision_range, LV))
+	for(var/obj/machinery/M in exterior_range(brain.vision_range, LV))
 		// Legacy gave vents a 50% consideration roll; keep the flavor.
 		if(istype(M, /obj/machinery/atmospherics/unary/vent_pump) && !prob(50))
 			continue
 		if(!larva_machine_valid(LV, M))
 			continue
-		var/d = get_dist(LV, M)
+		var/d = exterior_dist(LV, M)
 		if(d < best_dist)
 			best_dist = d
 			best = M

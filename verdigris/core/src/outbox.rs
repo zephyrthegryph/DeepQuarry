@@ -37,6 +37,7 @@ pub mod reason {
 /// Wake priority lanes (§7). Urgent drains first and in full.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Lane {
     Urgent = 0,
     Normal = 1,
@@ -66,6 +67,7 @@ pub const MAX_SUBSCRIBER: Subscriber = (1 << 24) - 1;
 /// A watch, as `index` plus `generation`. Allocated on the main thread so
 /// DM gets it at registration.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WatchId {
     pub index: u32,
     pub generation: u32,
@@ -81,6 +83,7 @@ impl WatchId {
 
 /// A request to run a subscriber's `react(reason, source)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Wake {
     pub subscriber: Subscriber,
     pub lane: Lane,
@@ -95,6 +98,7 @@ pub struct Wake {
 /// Domain event kinds (§8). Numeric IDs are generated into DM defines.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EventKind {
     PressureJump = 1,
     /// A cell's gating law found a reaction whose requirements hold. `key`
@@ -117,6 +121,7 @@ pub enum EventKind {
 
 /// One fixed-stride event record.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Event {
     pub kind: EventKind,
     /// The entity or group the event is about.
@@ -132,6 +137,7 @@ pub struct Event {
 /// returned what the pinned view showed, which can be up to one frame old;
 /// the difference between the two is what transfer-out must reconcile.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TakeResult<V> {
     pub seq: Seq,
     pub cell: u32,
@@ -144,6 +150,7 @@ pub const EVENT_CAPACITY: usize = 1 << 14;
 
 /// One domain's records since the main thread last collected them.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Outbox<V> {
     /// First and last frame folded into this batch.
     pub frames: Option<(u64, u64)>,

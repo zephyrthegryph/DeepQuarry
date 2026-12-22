@@ -3,7 +3,7 @@ ADMIN_VERB(spawn_chemdisp_cartridge, R_SPAWN, "Spawn Chemical Dispenser Cartridg
 		question_step("size", /datum/prompt/choice, question = "Select the catridge size", title = "Select Size", choices = list("small", "medium", "large"), default = "small"),
 		question_step("reagent", /datum/prompt/choice, question = "Select the reagent to put into the catridge", title = "Select Reagent", choices = SSchemistry.ready().chemical_reagents)), PROC_REF(cartridge_chosen))
 
-/datum/admin_verb/spawn_chemdisp_cartridge/proc/cartridge_chosen(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/spawn_chemdisp_cartridge/proc/cartridge_chosen(datum/ask_sequence/admin_verb/asked) as null
 	var/mob/user_mob = asked.actor()
 	var/client/user = user_mob?.client
 	if(!user)

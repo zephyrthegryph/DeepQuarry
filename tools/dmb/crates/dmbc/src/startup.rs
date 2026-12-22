@@ -256,20 +256,6 @@ fn capture_impl_with_bodies_and_artifacts(
         let identity = roster
             .identity_for_member(body.member)
             .ok_or("startup procedure identity missing")?;
-        let shared = prepared.and_then(|roster| roster.current(body));
-        let owned = if shared.is_none() {
-            Some(
-                frontend
-                    .body_input(body)
-                    .map_err(|e| format!("startup body: {e:?}"))?,
-            )
-        } else {
-            None
-        };
-        let input = shared
-            .map(|row| row.input())
-            .or(owned.as_ref())
-            .expect("current or ordinary input");
         let candidate_key = keys
             .get(&body.member)
             .map(|result| result.as_ref().map(Option::as_deref).map_err(Clone::clone))
@@ -278,7 +264,12 @@ fn capture_impl_with_bodies_and_artifacts(
         let empty = if artifacts.is_some() {
             candidate_key.is_none()
         } else {
-            prefilter && !input.may_contain_stored_declarations()
+            prefilter && match prepared.and_then(|roster| roster.current(body)) {
+                Some(row) => !row.input().may_contain_stored_declarations(),
+                None => !frontend.body_input(body)
+                    .map_err(|e| format!("startup body: {e:?}"))?
+                    .may_contain_stored_declarations(),
+            }
         };
         if empty {
             return Ok((
@@ -303,37 +294,21 @@ fn capture_impl_with_bodies_and_artifacts(
         }
         Ok::<_, String>((body.declaration, ProcedureCapture::Issued(plan)))
     };
-    let workers = executor.workers().min(frontend.bodies.len().max(1));
-    let chunk = frontend.bodies.len().div_ceil(workers).max(1);
-    let chunks: Vec<_> = frontend.bodies.chunks(chunk).collect();
-    let results: Vec<_> = (0..chunks.len())
-        .map(|_| std::sync::Mutex::new(None))
-        .collect();
-    let scheduling = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        executor.scope(|scope| {
-            for (index, bodies) in chunks.iter().enumerate() {
-                let capture_body = &capture_body;
-                let slot = &results[index];
-                scope.spawn(move |_| {
-                    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        let _profile = dm_profile::stage("cold.startup_capture");
-                        bodies
-                            .iter()
-                            .map(capture_body)
-                            .collect::<Result<Vec<_>, String>>()
-                    }))
-                    .unwrap_or_else(|_| Err("startup capture worker panicked".into()));
-                    *slot.lock().unwrap_or_else(|error| error.into_inner()) = Some(result);
-                });
-            }
-        });
-    }));
-    scheduling.map_err(|_| "startup capture scheduler panicked".to_string())?;
-    let chunks = results.into_iter().map(|slot| {
-        slot.into_inner()
-            .unwrap_or_else(|error| error.into_inner())
-            .unwrap_or_else(|| Err("startup capture job did not complete".into()))
-    });
+    // Most bodies have no stored declarations. A fixed range per worker
+    // strands the pool when a generated file concentrates the expensive parses.
+    // Indexed parallel collection preserves source order even on multiple errors.
+    let chunks = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        executor.install(|| {
+            use rayon::prelude::*;
+            frontend.bodies.par_chunks(128).map(|bodies| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let _profile = dm_profile::stage("cold.startup_capture");
+                    bodies.iter().map(&capture_body).collect::<Result<Vec<_>, String>>()
+                }))
+                .unwrap_or_else(|_| Err("startup capture worker panicked".into()))
+            }).collect::<Vec<_>>()
+        })
+    })).map_err(|_| "startup capture scheduler panicked".to_string())?;
     let mut procedures = Vec::with_capacity(frontend.bodies.len());
     // Chunk order is source order, including deterministic first-error selection.
     for result in chunks {

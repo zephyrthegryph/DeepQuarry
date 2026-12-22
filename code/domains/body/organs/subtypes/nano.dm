@@ -46,7 +46,7 @@
 	parent_organ = BP_TORSO
 
 	/// Material name -> stored amount. Lazy: empty until something is stored.
-	var/list/materials
+	var/list/materials //: list(text = num)
 	var/max_storage = 10000 as num
 	organ_verbs = list(
 		/mob/living/carbon/human/proc/reagent_purge
@@ -60,12 +60,12 @@
 	. = ..()
 	set_icon_state("refactory")
 
-/obj/item/organ/internal/nano/refactory/proc/get_stored_material(material)
+/obj/item/organ/internal/nano/refactory/proc/get_stored_material(material as text) as num
 	if(status & ORGAN_DEAD)
 		return 0
 	return LAZYACCESS(materials, material) || 0
 
-/obj/item/organ/internal/nano/refactory/proc/add_stored_material(material,amt)
+/obj/item/organ/internal/nano/refactory/proc/add_stored_material(material as text,amt as num) as num
 	if(status & ORGAN_DEAD)
 		return 0
 	var/stored = LAZYACCESS(materials, material)
@@ -77,7 +77,7 @@
 
 /// Stored material reaches the swarm: steel is feedstock (TREAT_FEEDSTOCK),
 /// anything else contaminates it.
-/obj/item/organ/internal/nano/refactory/proc/take_in_material(material, amount)
+/obj/item/organ/internal/nano/refactory/proc/take_in_material(material as text, amount as num) as null
 	var/points = amount / NANOFORM_STEEL_PER_POINT
 	if(material == MAT_STEEL)
 		owner.mend(TREAT_FEEDSTOCK, points)
@@ -85,7 +85,7 @@
 	owner.body?.afflict(/datum/affliction/nanite/contamination, src, points * NANITE_CONTAMINATION_PER_MATERIAL_POINT)
 	log_game("NANOFORM: [key_name(owner)] stored [amount] [material]; the swarm is contaminated.")
 
-/obj/item/organ/internal/nano/refactory/proc/use_stored_material(material,amt)
+/obj/item/organ/internal/nano/refactory/proc/use_stored_material(material,amt as num) as num
 	if(status & ORGAN_DEAD)
 		return 0
 
@@ -104,7 +104,7 @@
 	return 0
 
 /// Remove up to `amt` of a stored material. Returns the amount removed.
-/obj/item/organ/internal/nano/refactory/proc/consume_stored_material(material, amt)
+/obj/item/organ/internal/nano/refactory/proc/consume_stored_material(material as text, amt as num) as num
 	if(status & ORGAN_DEAD || amt <= 0)
 		return 0
 	var/available = LAZYACCESS(materials, material) || 0
@@ -119,7 +119,7 @@
 /// Spend steel on repairing `patient` through treatment `tags`, at most
 /// `max_points` of repair. Steel is charged from what mend() actually
 /// repaired. Returns the points repaired.
-/obj/item/organ/internal/nano/refactory/proc/fund_repair(mob/living/patient, list/tags, max_points) as num
+/obj/item/organ/internal/nano/refactory/proc/fund_repair(mob/living/patient, list/tags /*: list(text) */, max_points as num) as num
 	if(!patient || (status & ORGAN_DEAD) || !length(tags))
 		return 0
 	var/budget = min(max_points, get_stored_material(MAT_STEEL) / NANOFORM_STEEL_PER_POINT)
@@ -133,13 +133,15 @@
 		consume_stored_material(MAT_STEEL, CEILING(. * NANOFORM_STEEL_PER_POINT, 1))
 
 /// The working refactory of a nanoform body, if any.
-/mob/living/proc/nano_get_refactory()
+/mob/living/proc/nano_get_refactory() as /obj/item/organ/internal/nano/refactory
 	return null
 
 /mob/living/carbon/human/nano_get_refactory()
-	var/obj/item/organ/internal/nano/refactory/R = organ_in(O_FACT)
-	if(istype(R) && !(R.status & ORGAN_DEAD))
-		return R
+	var/obj/item/organ/selected_organ = organ_in(O_FACT)
+	if(istype(selected_organ, /obj/item/organ/internal/nano/refactory))
+		var/obj/item/organ/internal/nano/refactory/R = selected_organ
+		if(!(R.status & ORGAN_DEAD))
+			return R
 	return null
 
 /obj/item/organ/internal/mmi_holder/posibrain/nano
@@ -184,7 +186,7 @@
 	. = ..()
 	set_icon_state("posi1")
 
-/obj/item/mmi/digital/posibrain/nano/take_identity(mob/living/L, move_mind = TRUE)
+/obj/item/mmi/digital/posibrain/nano/take_identity(mob/living/L, move_mind = TRUE as num)
 	. = ..()
 	set_icon_state("posi1")
 

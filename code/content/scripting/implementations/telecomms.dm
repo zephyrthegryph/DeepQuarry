@@ -27,14 +27,14 @@ CAPABILITIES(/datum/TCS_Compiler)
 	owns_many(nameof(sleeping_signals), /datum/signal)
 	ref_one(nameof(Holder))
 
-/datum/TCS_Compiler/proc/Compile(code as message)
+/datum/TCS_Compiler/proc/Compile(code as message) as /list /*returns: list(/datum/scriptError)*/
 	var/datum/n_scriptOptions/nS_Options/options = new()
 	var/datum/n_Scanner/nS_Scanner/scanner       = new(code, options)
 	var/list/tokens                        = scanner.Scan()
 	var/datum/n_Parser/nS_Parser/parser          = new(tokens, options)
 	var/datum/node/BlockDefinition/GlobalBlock/program   	 = parser.Parse()
 
-	var/list/returnerrors = list()
+	var/list/returnerrors /*: list(/datum/scriptError) */ = list()
 
 	returnerrors += scanner.errors
 	returnerrors += parser.errors
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/TCS_Compiler)
  * Returns: TRUE when the script finished at once; FALSE when it didn't run, or sleeps (a timer
  * resumes it, and relays the signal if asked).
  */
-/datum/TCS_Compiler/proc/Run(datum/signal/signal, relay = FALSE)
+/datum/TCS_Compiler/proc/Run(datum/signal/signal, relay = FALSE as num) as num
 
 	if(!ready)
 		return TRUE
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 		// The script called sleep(): the rest runs from timer steps, so the compiler keeps a copy of the signal (ending it when the script is done).
 		// A copy of its own: another server's script sleeping on the same signal keeps its own, and neither takes the other's.
 		var/datum/signal/held = signal.duplicate()
-		held.data -= "original" // the original ends with its delivery
+		held.data?.Remove("original") // the original ends with its delivery
 		signal_keep(src, nameof(sleeping_signals), held)
 		interpreter.SetVar("$sign", held)
 		interpreter.SetProc("broadcast", TYPE_PROC_REF(/datum/signal, tcombroadcast), held, list("message", "freq", "source", "job"))
@@ -220,7 +220,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 /// A telecomms script that called sleep(): each step resumes it after its sleep; once it is done
 /// the signal gets the script's changes and, for a server run, is relayed. Deleting the compiler
 /// drops the timer; a deleted signal drops the rest of the script.
-/datum/TCS_Compiler/proc/script_step(datum/signal/signal, relay)
+/datum/TCS_Compiler/proc/script_step(datum/signal/signal, relay) as null
 	if(!interpreter.Resume())
 		after(src, interpreter.yield_for, PROC_REF(script_step), key = "script", with = list(signal, relay), keeps_dead = TRUE)
 		return
@@ -234,17 +234,17 @@ CAPABILITIES(/datum/TCS_Compiler)
 	spent(signal)
 
 /// Forgets a suspended run.
-/datum/TCS_Compiler/proc/script_dropped()
+/datum/TCS_Compiler/proc/script_dropped() as null
 	interpreter.resume_frames = null
 	interpreter.yield_for = null
 
 /// Backwards-applies the script's variables onto the signal data.
-/datum/TCS_Compiler/proc/apply_signal(datum/signal/signal)
+/datum/TCS_Compiler/proc/apply_signal(datum/signal/signal) as null
 	// Backwards-apply variables onto signal data
 	/* sanitize EVERYTHING. fucking players can't be trusted with SHIT */
 
 	signal.data["message"] 	= interpreter.GetVar("$content")
-	signal.frequency 		= interpreter.GetVar("$freq")
+	signal.frequency 		= num_or_null(interpreter.GetVar("$freq"))
 
 	var/setname = ""
 	var/obj/machinery/telecomms/server/S = signal.data["server"]
@@ -265,7 +265,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 
 /*  -- Actual language proc code --  */
 
-/datum/signal/proc/mem(address, value)
+/datum/signal/proc/mem(address, value) /*returns: json|path|/datum*/
 
 	if(istext(address))
 		var/obj/machinery/telecomms/server/S = data["server"]
@@ -277,7 +277,7 @@ CAPABILITIES(/datum/TCS_Compiler)
 			S.memory[address] = value
 
 
-/datum/signal/proc/tcombroadcast(message, freq, source, job)
+/datum/signal/proc/tcombroadcast(message as text, freq as num, source as text, job as text) as null
 
 	var/datum/signal/newsign = new
 	var/obj/machinery/telecomms/server/S = data["server"]

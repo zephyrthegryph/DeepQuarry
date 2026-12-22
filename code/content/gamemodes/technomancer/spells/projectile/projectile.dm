@@ -21,13 +21,13 @@
 		return 1
 	return 0
 
-/obj/item/spell/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user)
+/obj/item/spell/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user) as /obj/item/projectile
 	var/obj/item/projectile/P = new projectile_type(get_turf(user))
 	P.damage = calculate_spell_power(P.damage)
 	return P
 
 /// TRUE to fire now. With a pre-shot delay it pays, shows the target and fires later (delayed_shot()).
-/obj/item/spell/projectile/proc/set_up(atom/hit_atom, mob/living/user)
+/obj/item/spell/projectile/proc/set_up(atom/hit_atom, mob/living/user) as num
 	if(shot_ready)
 		return TRUE
 	if(spell_projectile)
@@ -43,7 +43,7 @@
 
 /obj/item/spell/projectile/var/shot_ready = FALSE as num
 
-/obj/item/spell/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image)
+/obj/item/spell/projectile/proc/delayed_shot(atom/hit_atom, mob/living/user, image/target_image) as null
 	spent(target_image, user)
 	if(QDELETED(user) || QDELETED(core))
 		return

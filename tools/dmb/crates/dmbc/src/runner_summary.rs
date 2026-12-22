@@ -32,7 +32,12 @@ pub(super) fn finish_report(
         )?;
     }
     let errors = if failed { tally.errors.max(1) } else { tally.errors };
-    writeln!(output, "{}", dmbc::diagnostics::summary_line(project, errors, tally.warnings))?;
+    if let Ok(BuildOutcome::NativeBundle { directory }) = &result {
+        let path = directory.join("program.rdpack");
+        writeln!(output, "{} - {errors} errors, {} warnings", path.display(), tally.warnings)?;
+    } else {
+        writeln!(output, "{}", dmbc::diagnostics::summary_line(project, errors, tally.warnings))?;
+    }
     if warnings_fail {
         return Err(dmbc::request_failure::RequestFailure::source("").into());
     }

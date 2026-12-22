@@ -17,10 +17,10 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return ..()
 	return acceptance_reason(A)
 
-/datum/entry/part/req/acceptance_leaf/proc/acceptance_reason(datum/act/op/A)
+/datum/entry/part/req/acceptance_leaf/proc/acceptance_reason(datum/act/op/A) /*returns: text|path|/datum/msg/instance*/
 	return /datum/msg/req_failed
 
-/proc/req_type(types, exclude = FALSE as num, because = null, fails = null)
+/proc/req_type(types, exclude = FALSE as num, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	var/list/paths = ispath(types) ? list(types) : types
 	if(!islist(paths))
 		CRASH("acceptance type must be a path or list of paths")
@@ -43,7 +43,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return null
 	return src.args["exclude"] ? "not that kind of thing" : "only takes certain things"
 
-/proc/fits(list/bodytypes, exclude = FALSE as num, because = null, negate = FALSE as num, fails = null)
+/proc/fits(list/bodytypes, exclude = FALSE as num, because = null, negate = FALSE as num, fails = null as num) as /datum/entry/part
 	if(!islist(bodytypes))
 		CRASH("fits requires an explicit list of bodytype names")
 	var/list/names = bodytypes.Copy()
@@ -70,7 +70,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	return msg_reason("it only fits [english_list(names, and_text = " or ")]")
 
 // Size requirements carry an explicit numeric size-class unit.
-/proc/req_max_size(size, unit, because = null, fails = null)
+/proc/req_max_size(size as num, unit as text, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	var/datum/property_def/D = property_registry().defs[PROP_SIZE_CLASS]
 	if(!D || D.kind != PROP_KIND_MEASURE || unit != D.unit || !isnum(size))
 		CRASH("acceptance size limit must use the size-class property's numeric unit")
@@ -88,7 +88,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return null
 	return msg_reason("too big: [format_measure(current, PROP_UNIT_SIZE_CLASS)] > [format_measure(src.args["max_size"], PROP_UNIT_SIZE_CLASS)]")
 
-/proc/req_tag(tag_id, exclude = FALSE as num, because = null, fails = null)
+/proc/req_tag(tag_id as text, exclude = FALSE as num, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/property_tag, list("tag" = tag_id, "exclude" = exclude, "because" = because)), fails)
 
 /datum/entry/part/req/acceptance_leaf/property_tag
@@ -167,29 +167,29 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 		return null
 	return constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, H, A.mover)
 
-/proc/req_has_uniform(because = null, fails = null)
+/proc/req_has_uniform(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/has_uniform, list("because" = because)), fails)
 
-/proc/req_glove_layering(because = null, fails = null)
+/proc/req_glove_layering(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/glove_layering, list("because" = because)), fails)
 
-/proc/req_left_ear_free(because = null, fails = null)
+/proc/req_left_ear_free(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/left_ear_free, list("because" = because)), fails)
 
-/proc/req_right_ear_free(because = null, fails = null)
+/proc/req_right_ear_free(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/right_ear_free, list("because" = because)), fails)
 
-/proc/req_accessory_attachable(because = null, fails = null)
+/proc/req_accessory_attachable(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/accessory_attachable, list("because" = because)), fails)
 
-/proc/req_backpack_takes(because = null, fails = null)
+/proc/req_backpack_takes(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/backpack_takes, list("because" = because)), fails)
 
-/proc/req_suit_storage_takes(because = null, fails = null)
+/proc/req_suit_storage_takes(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/suit_storage_takes, list("because" = because)), fails)
 
 // Resolve only actual registered provider contracts, including contributors.
-/proc/acceptance_property_read_keys(datum/thing, property)
+/proc/acceptance_property_read_keys(datum/thing, property as text) as /list /*returns: list(list(/obj/item|text)|list(/obj|text))*/
 	return property_registry().read_keys(thing, property)
 
 /datum/entry/part/req/acceptance_leaf/type/read_keys(datum/act/op/A)
@@ -199,7 +199,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/property_tag/read_keys(datum/act/op/A)
 	return acceptance_property_read_keys(A?.target, src.args["tag"])
 
-/proc/acceptance_species_read_keys(mob/living/carbon/human/H)
+/proc/acceptance_species_read_keys(mob/living/carbon/human/H) as /list /*returns: list(tuple(/datum, text))*/
 	. = list()
 	if(!istype(H))
 		return
@@ -209,11 +209,12 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 
 /datum/entry/part/req/acceptance_leaf/fit/read_keys(datum/act/op/A)
 	. = acceptance_species_read_keys(A?.wearer)
-	var/obj/item/I = A?.target
-	if(istype(I))
+	var/datum/act_target = A?.target
+	if(istype(act_target, /obj/item))
+		var/obj/item/I = act_target
 		. += list(list(I, nameof(I.sprite_sheets)))
 
-/proc/acceptance_wearer_slot_reads(mob/wearer)
+/proc/acceptance_wearer_slot_reads(mob/wearer) as /list /*returns: list(list(/mob|text))*/
 	return wearer ? list(list(wearer, SLOT_OCCUPANCY_KEY)) : list()
 
 /datum/entry/part/req/acceptance_leaf/has_uniform/read_keys(datum/act/op/A)
@@ -233,8 +234,9 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/glove_layering/read_keys(datum/act/op/A)
 	var/mob/living/carbon/human/H = A?.wearer
 	. = acceptance_wearer_slot_reads(H)
-	var/obj/item/clothing/gloves/new_gloves = A?.target
-	if(istype(new_gloves))
+	var/datum/act_target = A?.target
+	if(istype(act_target, /obj/item/clothing/gloves))
+		var/obj/item/clothing/gloves/new_gloves = act_target
 		. += list(list(new_gloves, nameof(new_gloves.glove_level)))
 	if(!istype(H))
 		return
@@ -254,8 +256,9 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/accessory_attachable/read_keys(datum/act/op/A)
 	var/mob/living/carbon/human/H = A?.wearer
 	. = acceptance_wearer_slot_reads(H)
-	var/obj/item/clothing/accessory/incoming = A?.target
-	if(istype(incoming))
+	var/datum/act_target = A?.target
+	if(istype(act_target, /obj/item/clothing/accessory))
+		var/obj/item/clothing/accessory/incoming = act_target
 		. += list(list(incoming, nameof(incoming.slot)))
 	if(!istype(H))
 		return
@@ -284,15 +287,17 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	. = acceptance_wearer_slot_reads(H)
 	if(!istype(H))
 		return
-	var/obj/item/storage/backpack/B = H.get_equipped_item(SLOT_ID_BACK)
-	if(istype(B))
+	var/obj/item/equipped_item = H.get_equipped_item(SLOT_ID_BACK)
+	if(istype(equipped_item, /obj/item/storage/backpack))
+		var/obj/item/storage/backpack/B = equipped_item
 		. += ledger_read_keys(I, B, CONTAINER_SLOT_STORAGE, H)
 
-/datum/entry/part/req/acceptance_leaf/proc/suit_clearance_reads(datum/act/op/A)
+/datum/entry/part/req/acceptance_leaf/proc/suit_clearance_reads(datum/act/op/A) as /list /*returns: list(list(/mob/living/carbon/human|text)|list(/obj/item/clothing/accessory|text)|list(/obj/item|text))*/
 	. = list()
-	var/mob/living/carbon/human/H = A.wearer
-	if(!istype(H))
+	var/mob/wearing_mob = A.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = wearing_mob
 	. += list(list(H, SLOT_OCCUPANCY_KEY))
 	var/obj/item/suit = H.get_equipped_item(SLOT_ID_SUIT)
 	if(!suit)
@@ -308,7 +313,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /// Whether clothing restricted to `bodytypes` fits `bodytype`. Custom-fitted
 /// Vox, Werebeast and Teshari clothing fits only them, and Teshari and
 /// Werebeasts need their own sprites for anything restricted.
-/proc/fits_bodytype(list/bodytypes, exclusive, bodytype, list/sprite_sheets)
+/proc/fits_bodytype(list/bodytypes, exclusive, bodytype as text, list/sprite_sheets /*: list(text = /file) */) as num
 	if(exclusive)
 		return !(bodytype in bodytypes)
 	if(bodytype in bodytypes)
@@ -320,7 +325,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 	return TRUE
 
 // Named requirements shared by the remaining custom-fit declarations.
-/proc/req_wearer_ckey(required_key, because, fails = null)
+/proc/req_wearer_ckey(required_key as text, because /*: text|path */, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/wearer_ckey, list("required_key" = required_key, "because" = because)), fails)
 
 /datum/entry/part/req/acceptance_leaf/wearer_ckey
@@ -332,7 +337,7 @@ MSG_DEF_SELF(slot/needs_suit, "you need a suit first")
 /datum/entry/part/req/acceptance_leaf/wearer_ckey/read_keys(datum/act/op/A)
 	return A?.wearer ? list(list(A.wearer, MOB_KEY_CLIENT)) : null
 
-/proc/req_taur_shape(shape, because, fails = null)
+/proc/req_taur_shape(shape /*: path */, because /*: text|path */, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/taur_shape, list("shape" = shape, "because" = because)), fails)
 
 /datum/entry/part/req/acceptance_leaf/taur_shape/acceptance_reason(datum/act/op/A)

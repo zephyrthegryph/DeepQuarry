@@ -20,7 +20,7 @@
 /datum/reagent/adrenaline
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/adrenaline/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/adrenaline/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_set(STAT_PARALYZED, 0)
 	M.status_set(STAT_WEAKENED, 0)
 	M.injure(INJURY_TOXIN, rand(3), source = src)

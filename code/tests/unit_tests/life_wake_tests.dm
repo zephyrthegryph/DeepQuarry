@@ -8,7 +8,7 @@
 	var/mob/living/carbon/human/H
 
 /// A human on a floor whose life_status step has fallen asleep. FALSE (and a failure saying why) when it never does.
-/datum/unit_test/life_seq/status_wake/proc/sleeper()
+/datum/unit_test/life_seq/status_wake/proc/sleeper() as num
 	H = allocate(/mob/living/carbon/human)
 	// A clientless human counts as SSD, which keeps the status step awake; a teleoperated one is awake as a player's is.
 	STATE_REF_SET(H, mob_misc, teleop, H)

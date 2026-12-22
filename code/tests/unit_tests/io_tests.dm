@@ -8,7 +8,7 @@
 	max_active = 2
 
 GLOBAL_LIST_EMPTY(io_test_ready)
-GLOBAL_VAR_INIT(io_test_seq, 0)
+GLOBAL_VAR_INIT(io_test_seq, 0) //: num|null
 
 /datum/io_backend/test/start(datum/io_job/J)
 	if(J.request[1] == "refuse")
@@ -18,14 +18,14 @@ GLOBAL_VAR_INIT(io_test_seq, 0)
 	GLOB.io_test_ready[id] = J.request[1]
 	return id
 
-/datum/io_backend/test/check(job_id)
+/datum/io_backend/test/check(job_id as num|text)
 	var/answer = GLOB.io_test_ready[job_id]
 	if(answer == "wait")
 		return RUSTG_JOB_NO_RESULTS_YET
 	GLOB.io_test_ready -= job_id
 	return answer
 
-/datum/io_backend/test/decode(raw)
+/datum/io_backend/test/decode(raw as text)
 	if(raw == "fail")
 		return list(null, "failed")
 	return list(raw, null)
@@ -39,7 +39,7 @@ GLOBAL_VAR_INIT(io_test_seq, 0)
 	abstract_type = /datum/unit_test/io_transport
 	var/datum/io_lane/saved_lane
 	var/list/saved_ready
-	var/saved_seq
+	var/saved_seq //: num|null
 
 /datum/unit_test/io_transport/Run()
 	test_driver_begin()
@@ -54,7 +54,7 @@ GLOBAL_VAR_INIT(io_test_seq, 0)
 	defer_cleanup(src, PROC_REF(finish_io_test))
 	run_io()
 
-/datum/unit_test/io_transport/proc/finish_io_test()
+/datum/unit_test/io_transport/proc/finish_io_test() as null
 	cancel_after(GLOB.io_lane, "io_poll")
 	for(var/datum/io_job/J as anything in GLOB.io_lane.jobs)
 		qdel(J)
@@ -66,10 +66,10 @@ GLOBAL_VAR_INIT(io_test_seq, 0)
 	saved_ready = null
 	test_driver_end()
 
-/datum/unit_test/io_transport/proc/run_io()
+/datum/unit_test/io_transport/proc/run_io() as null
 	return
 
-/datum/io_test_entity/proc/io_done(result, error, tag, datum/io_test_entity/other)
+/datum/io_test_entity/proc/io_done(result, error as text, tag, datum/io_test_entity/other) as null
 	LAZYADD(log, "[tag]:[result]:[error]")
 	if(other)
 		LAZYADD(other.log, "[tag] via")

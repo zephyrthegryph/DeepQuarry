@@ -5,17 +5,17 @@
 
 	var/warned_deprecated_configs = FALSE as num
 	var/hiding_entries_by_type = TRUE as num //Set for readability, admins can set this to FALSE if they want to debug it
-	var/list/entries
-	var/list/entries_by_type
+	var/list/entries //: list(text = /datum/config_entry)
+	var/list/entries_by_type //: list(path = /datum/config_entry)
 
 
-	var/list/modes // allowed modes
-	var/list/gamemode_cache
-	var/list/votable_modes // votable modes
-	var/list/mode_names
+	var/list/modes /* allowed modes */ //: list(text)
+	var/list/gamemode_cache //: list(path /datum/game_mode = num)
+	var/list/votable_modes /* votable modes */ //: list(text)
+	var/list/mode_names //: list(text = text)
 
-	var/motd
-	var/list/policy
+	var/motd //: text|null
+	var/list/policy //: list(text = json)
 
 	/// If the configuration is loaded
 	var/loaded = FALSE as num
@@ -42,27 +42,27 @@
 	var/static/regex/soft_ic_outside_pda_filter_regex
 
 	/// An assoc list of blocked IC words to their reasons
-	var/static/list/ic_filter_reasons
+	var/static/list/ic_filter_reasons //: list(text = text)
 
 	/// An assoc list of words that are blocked IC, but not in PDAs, to their reasons
-	var/static/list/ic_outside_pda_filter_reasons
+	var/static/list/ic_outside_pda_filter_reasons //: list(text = text)
 
 	/// An assoc list of words that are blocked both IC and OOC to their reasons
-	var/static/list/shared_filter_reasons
+	var/static/list/shared_filter_reasons //: list(text = text)
 
 	/// An assoc list of soft blocked IC words to their reasons
-	var/static/list/soft_ic_filter_reasons
+	var/static/list/soft_ic_filter_reasons //: list(text = text)
 
 	/// An assoc list of words that are soft blocked IC, but not in PDAs, to their reasons
-	var/static/list/soft_ic_outside_pda_filter_reasons
+	var/static/list/soft_ic_outside_pda_filter_reasons //: list(text = text)
 
 	/// An assoc list of words that are soft blocked both IC and OOC to their reasons
-	var/static/list/soft_shared_filter_reasons
+	var/static/list/soft_shared_filter_reasons //: list(text = text)
 
 	/// A list of configuration errors that occurred during load
-	var/static/list/configuration_errors
+	var/static/list/configuration_errors //: list(text)
 
-/datum/controller/configuration/proc/admin_reload(mob/user)
+/datum/controller/configuration/proc/admin_reload(mob/user) as null
 	var/admin_identity = key_name_admin(user)
 	if(IsAdminAdvancedProcCall() || !PreConfigReload(user))
 		return
@@ -81,7 +81,7 @@
 	reload_in_progress = FALSE
 	return TRUE
 
-/datum/controller/configuration/proc/Load(_directory as text)
+/datum/controller/configuration/proc/Load(_directory as text) as null
 	if(IsAdminAdvancedProcCall()) //If admin proccall is detected down the line it will horribly break everything.
 		return
 	if(_directory)
@@ -91,7 +91,7 @@
 	configuration_errors ||= list()
 	InitEntries()
 	if(fexists("[directory]/config.txt") && LoadEntries("config.txt") <= 1)
-		var/static/list/legacy_configs = list("game_options.txt", "dbconfig.txt", "comms.txt")
+		var/static/list/legacy_configs /*: list(text) */ = list("game_options.txt", "dbconfig.txt", "comms.txt")
 		for(var/I in legacy_configs)
 			if(fexists("[directory]/[I]"))
 				log_config("No $include directives found in config.txt! Loading legacy [legacy_configs.Join("/")] files...")
@@ -116,7 +116,7 @@
 		Kernel.OnConfigLoad()
 	process_config_errors()
 
-/datum/controller/configuration/proc/full_wipe()
+/datum/controller/configuration/proc/full_wipe() as null
 	if(IsAdminAdvancedProcCall())
 		return
 	entries_by_type.Cut()
@@ -125,32 +125,32 @@
 	configuration_errors?.Cut()
 
 // Engine: wipes every config entry and the global config ref.
-/datum/controller/configuration/on_destroy(force)
+/datum/controller/configuration/on_destroy(force as num)
 	full_wipe()
 	config = null
 	..()
 
-/datum/controller/configuration/proc/log_config_error(error_message)
-	configuration_errors += error_message
+/datum/controller/configuration/proc/log_config_error(error_message as text) as null
+	LAZYADD(configuration_errors, error_message)
 	log_config(error_message)
 
-/datum/controller/configuration/proc/process_config_errors()
+/datum/controller/configuration/proc/process_config_errors() as null
 	if(!CONFIG_GET(flag/config_errors_runtime))
 		return
 	for(var/error_message in configuration_errors)
 		stack_trace(error_message)
 
-/datum/controller/configuration/proc/InitEntries()
-	var/list/_entries = list()
+/datum/controller/configuration/proc/InitEntries() as null
+	var/list/_entries /*: list(text = /datum/config_entry) */ = list()
 	entries = _entries
-	var/list/_entries_by_type = list()
+	var/list/_entries_by_type /*: list(path = /datum/config_entry) */ = list()
 	entries_by_type = _entries_by_type
 
-	for(var/I in typesof(/datum/config_entry)) //typesof is faster in this case
-		var/datum/config_entry/E = I
-		if(initial(E.config_abstract_type) == I)
+	for(var/I /*: path /datum/config_entry */ in typesof(/datum/config_entry)) //typesof is faster in this case
+		var/datum/config_entry/entry_path /*: path /datum/config_entry */ = I
+		if(initial(entry_path.config_abstract_type) == I)
 			continue
-		E = new I
+		var/datum/config_entry/E = new I
 		var/esname = E.name
 		var/datum/config_entry/test = _entries[esname]
 		if(test)
@@ -160,11 +160,13 @@
 		_entries[esname] = E
 		_entries_by_type[I] = E
 
-/datum/controller/configuration/proc/RemoveEntry(datum/config_entry/CE)
-	entries -= CE.name
-	entries_by_type -= CE.type
+/datum/controller/configuration/proc/RemoveEntry(datum/config_entry/CE) as null
+	if(entries)
+		entries -= CE.name
+	if(entries_by_type)
+		entries_by_type -= CE.type
 
-/datum/controller/configuration/proc/LoadEntries(filename, list/stack = list())
+/datum/controller/configuration/proc/LoadEntries(filename as text, list/stack = list()) as num
 	if(IsAdminAdvancedProcCall())
 		return
 
@@ -175,8 +177,8 @@
 	stack = stack + filename_to_test
 
 	log_config("Loading config file [filename]...")
-	var/list/lines = world.file2list("[directory]/[filename]")
-	var/list/_entries = entries
+	var/list/lines /*: list(text) */ = world.file2list("[directory]/[filename]")
+	var/list/_entries /*: list(text = /datum/config_entry) */ = entries
 	for(var/L in lines)
 		L = trim(L)
 		if(!L)
@@ -259,36 +261,41 @@
 
 	++.
 
-/datum/controller/configuration/can_vv_get(var_name)
+/datum/controller/configuration/can_vv_get(var_name as text)
 	return (var_name != NAMEOF(src, entries_by_type) || !hiding_entries_by_type) && ..()
 
-/datum/controller/configuration/vv_edit_var(var_name, var_value)
+/datum/controller/configuration/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	var/list/banned_edits = list(NAMEOF(src, entries_by_type), NAMEOF(src, entries), NAMEOF(src, directory))
 	return !(var_name in banned_edits) && ..()
 
-/datum/controller/configuration/stat_entry(msg)
+/datum/controller/configuration/stat_entry(msg as text)
 	msg = "Edit"
 	return msg
 
-/datum/controller/configuration/proc/Get(entry_type)
-	var/datum/config_entry/E = entry_type
-	var/entry_is_abstract = initial(E.config_abstract_type) == entry_type
+/datum/controller/configuration/proc/Get(entry_type /*: path */) /*returns: json|path*/
+	var/datum/config_entry/entry_path /*: path /datum/config_entry */ = entry_type
+	var/entry_is_abstract = initial(entry_path.config_abstract_type) == entry_type
 	if(entry_is_abstract)
 		CRASH("Tried to retrieve an abstract config_entry: [entry_type]")
-	E = entries_by_type[entry_type]
+	var/datum/config_entry/E = entries_by_type[entry_type]
 	if(!E)
 		CRASH("Missing config entry for [entry_type]!")
-	if((E.protection & CONFIG_ENTRY_HIDDEN) && IsAdminAdvancedProcCall() && GLOB.LastAdminCalledProc == "Get" && GLOB.LastAdminCalledTargetRef == handle_of(src))
+	if((E.protection & CONFIG_ENTRY_HIDDEN) && IsAdminAdvancedProcCall() && (GLOB.LastAdminCalledProc == "Get" || GLOB.LastAdminCalledProc == "GetNumber") && GLOB.LastAdminCalledTargetRef == handle_of(src))
 		log_admin("Config access of [entry_type] attempted by [key_name(GLOB.AdminProcCaller)]")
 		return
 	return E.config_entry_value
 
-/datum/controller/configuration/proc/Set(entry_type, new_val)
-	var/datum/config_entry/E = entry_type
-	var/entry_is_abstract = initial(E.config_abstract_type) == entry_type
+/datum/controller/configuration/proc/GetNumber(entry_type /*: path */) as num|null
+	if(!ispath(entry_type, /datum/config_entry/number))
+		CRASH("Tried to read a non-numeric config entry as a number: [entry_type]")
+	return num_or_null(Get(entry_type))
+
+/datum/controller/configuration/proc/Set(entry_type /*: path */, new_val as num|text) as num|text
+	var/datum/config_entry/entry_path /*: path /datum/config_entry */ = entry_type
+	var/entry_is_abstract = initial(entry_path.config_abstract_type) == entry_type
 	if(entry_is_abstract)
 		CRASH("Tried to set an abstract config_entry: [entry_type]")
-	E = entries_by_type[entry_type]
+	var/datum/config_entry/E = entries_by_type[entry_type]
 	if(!E)
 		CRASH("Missing config entry for [entry_type]!")
 	if((E.protection & CONFIG_ENTRY_LOCKED) && IsAdminAdvancedProcCall() && GLOB.LastAdminCalledProc == "Set" && GLOB.LastAdminCalledTargetRef == handle_of(src))
@@ -296,8 +303,8 @@
 		return
 	return E.ValidateAndSet("[new_val]")
 
-/datum/controller/configuration/proc/LoadMOTD()
-	var/list/motd_contents = list()
+/datum/controller/configuration/proc/LoadMOTD() as null
+	var/list/motd_contents /*: list(text) */ = list()
 
 	var/list/motd_list = CONFIG_GET(str_list/motd)
 	if (motd_list.len == 0 && fexists("[directory]/motd.txt"))
@@ -336,18 +343,18 @@ Example config:
 }
 
 */
-/datum/controller/configuration/proc/LoadPolicy()
+/datum/controller/configuration/proc/LoadPolicy() as null
 	policy = list()
 	var/rawpolicy = file2text("[directory]/policy.json")
 	if(rawpolicy)
-		var/parsed = safe_json_decode(rawpolicy)
-		if(!parsed)
+		var/list/parsed = safe_json_decode(rawpolicy)
+		if(!islist(parsed))
 			log_config("JSON parsing failure for policy.json")
 			DelayedMessageAdmins("JSON parsing failure for policy.json")
 		else
 			policy = parsed
 
-/datum/controller/configuration/proc/LoadChatFilter()
+/datum/controller/configuration/proc/LoadChatFilter() as null
 	if(!fexists("[directory]/word_filter.toml"))
 		load_legacy_chat_filter()
 		return
@@ -359,7 +366,7 @@ Example config:
 		log_config(message)
 		DelayedMessageAdmins(message)
 		return
-	var/list/word_filter = json_decode(result["content"])
+	var/list/word_filter /*: json */ = json_decode(result["content"])
 
 	ic_filter_reasons = try_extract_from_word_filter(word_filter, "ic")
 	ic_outside_pda_filter_reasons = try_extract_from_word_filter(word_filter, "ic_outside_pda")
@@ -370,7 +377,7 @@ Example config:
 
 	update_chat_filter_regexes()
 
-/datum/controller/configuration/proc/load_legacy_chat_filter()
+/datum/controller/configuration/proc/load_legacy_chat_filter() as null
 	if (!fexists("[directory]/in_character_filter.txt"))
 		return
 
@@ -394,7 +401,7 @@ Example config:
 	update_chat_filter_regexes()
 
 /// Will update the internal regexes of the chat filter based on the filter reasons
-/datum/controller/configuration/proc/update_chat_filter_regexes()
+/datum/controller/configuration/proc/update_chat_filter_regexes() as null
 	ic_filter_regex = compile_filter_regex(ic_filter_reasons + ic_outside_pda_filter_reasons + shared_filter_reasons)
 	ic_outside_pda_filter_regex = compile_filter_regex(ic_filter_reasons + shared_filter_reasons)
 	ooc_filter_regex = compile_filter_regex(shared_filter_reasons)
@@ -402,7 +409,7 @@ Example config:
 	soft_ic_outside_pda_filter_regex = compile_filter_regex(soft_ic_filter_reasons + soft_shared_filter_reasons)
 	soft_ooc_filter_regex = compile_filter_regex(soft_shared_filter_reasons)
 
-/datum/controller/configuration/proc/try_extract_from_word_filter(list/word_filter, key)
+/datum/controller/configuration/proc/try_extract_from_word_filter(list/word_filter, key as text) as /list /*returns: list(text = text)*/
 	var/list/banned_words = word_filter[key]
 
 	if (isnull(banned_words))
@@ -419,7 +426,7 @@ Example config:
 		formatted_banned_words[lowertext(banned_word)] = banned_words[banned_word]
 	return formatted_banned_words
 
-/datum/controller/configuration/proc/compile_filter_regex(list/banned_words)
+/datum/controller/configuration/proc/compile_filter_regex(list/banned_words) as /regex
 	if (isnull(banned_words) || banned_words.len == 0)
 		return null
 
@@ -427,8 +434,8 @@ Example config:
 
 	// Stuff like emoticons needs another split, since there's no way to get ":)" on a word bound.
 	// Furthermore, normal words need to be on word bounds, so "(adminhelp)" gets filtered.
-	var/list/to_join_on_whitespace_splits = list()
-	var/list/to_join_on_word_bounds = list()
+	var/list/to_join_on_whitespace_splits /*: list(text) */ = list()
+	var/list/to_join_on_word_bounds /*: list(text) */ = list()
 
 	for (var/banned_word in banned_words)
 		if (findtext(banned_word, should_join_on_word_bounds))
@@ -443,5 +450,5 @@ Example config:
 	return regex(regex_filter, "i")
 
 //Message admins when you can.
-/datum/controller/configuration/proc/DelayedMessageAdmins(text)
+/datum/controller/configuration/proc/DelayedMessageAdmins(text as text) as null
 	after(null, 0, GLOBAL_PROC_REF(message_admins), with = list(text))

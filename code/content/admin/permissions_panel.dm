@@ -19,21 +19,19 @@
 
 /datum/admins
 	/// Active page on the structured permissions panel.
-	var/perms_page = null
+	var/perms_page = null as num|null
 	/// Logging-page filter: ckey of the player who was acted on.
 	var/perms_log_target = "" as text
 	/// Logging-page filter: ckey of the admin who acted.
 	var/perms_log_actor = "" as text
 	/// Logging-page filter: operation enum value, or null for "all".
-	var/perms_log_operation = null
+	var/perms_log_operation = null //: text|null
 	/// Logging-page paged offset (page index, 0-based).
 	var/perms_log_page = 0 as num
 	/// Cached panel datum (lazy).
 	var/datum/permissions_panel/permissions_panel
 
-GLOBAL_LIST_EMPTY(permissions_panels)
-
-/datum/admins/proc/edit_admin_permissions(action, log_target, log_actor, log_operation, log_page)
+/datum/admins/proc/edit_admin_permissions(action as num, log_target as text, log_actor as text, log_operation, log_page) as null
 	var/client/panel_owner = owner()
 	if(!admin_require(panel_owner, R_PERMISSIONS, "permissions.panel"))
 		return
@@ -57,11 +55,11 @@ GLOBAL_LIST_EMPTY(permissions_panels)
 /datum/permissions_panel
 	var/tmp/datum/admins/holder
 	/// The database rows the pages show, by query key (an sql_ask() answer); a missing key is loading.
-	var/list/db_rows
+	var/list/db_rows //: list(text = list(list(num|text|list(num)|null)))
 
 /// Fetches the current page's database rows (io_job: nothing waits); tgui_data shows what has
 /// arrived and the rest as loading.
-/datum/permissions_panel/proc/refresh_db()
+/datum/permissions_panel/proc/refresh_db() as null
 	if(!holder() || !SSdbcore.IsConnected())
 		return
 	set_db_rows(null)
@@ -70,14 +68,14 @@ GLOBAL_LIST_EMPTY(permissions_panels)
 			sql_view(src, "admins", "SELECT IFNULL((SELECT ckey FROM [format_table_name("erro_player")] WHERE [format_table_name("erro_player")].ckey = [format_table_name("admin")].ckey), ckey), [format_table_name("admin")].`rank` FROM [format_table_name("admin")]", null, PROC_REF(sql_rows_arrived))
 			sql_view(src, "ranks", "SELECT rank, flags, exclude_flags, can_edit_flags FROM [format_table_name("admin_ranks")]", null, PROC_REF(sql_rows_arrived))
 		if(PERMISSIONS_PAGE_LOGGING)
-			var/list/filter = list("target" = holder().perms_log_target, "adminckey" = holder().perms_log_actor, "operation" = holder().perms_log_operation)
+			var/list/filter /*: list(text = text) */ = list("target" = holder().perms_log_target, "adminckey" = holder().perms_log_actor, "operation" = holder().perms_log_operation)
 			sql_view(src, "log_count", {"
 				SELECT COUNT(id) FROM [format_table_name("admin_log")]
 				WHERE target LIKE CONCAT('%',:target,'%')
 					AND adminckey LIKE CONCAT('%',:adminckey,'%')
 					AND (:operation IS NULL OR operation = :operation)
 				"}, filter, PROC_REF(sql_rows_arrived))
-			var/list/search_args = filter.Copy()
+			var/list/search_args /*: list(text = num|text) */ = filter.Copy()
 			search_args["skip"] = PERMISSIONS_LOGS_PER_PAGE * holder().perms_log_page
 			search_args["take"] = PERMISSIONS_LOGS_PER_PAGE
 			sql_view(src, "log_search", {"
@@ -98,8 +96,8 @@ GLOBAL_LIST_EMPTY(permissions_panels)
 			"}, search_args, PROC_REF(sql_rows_arrived))
 
 /// The rows arrive for whoever still has the panel and the rights to see it.
-/datum/permissions_panel/proc/sql_rows_arrived(list/result, error, key)
-	var/list/rows = sql_view_rows(result, error, key, src)
+/datum/permissions_panel/proc/sql_rows_arrived(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text) as null
+	var/list/rows /*: list(list(num|text|list(num)|null)) */ = sql_view_rows(result, error, key, src)
 	if(!holder()?.owner() || !check_rights_for(holder().owner(), R_PERMISSIONS))
 		return
 	if(error)
@@ -142,7 +140,7 @@ CAPABILITIES(/datum/permissions_panel)
 		return FALSE
 	return TRUE
 
-/datum/permissions_panel/proc/page_data_permissions()
+/datum/permissions_panel/proc/page_data_permissions() as /list /*returns: list(list(text = json))*/
 	var/list/rows = list()
 	for(var/admin_ckey in GLOB.admin_datums + GLOB.deadmins)
 		var/datum/admins/admin_datum = GLOB.admin_datums[admin_ckey]
@@ -161,7 +159,7 @@ CAPABILITIES(/datum/permissions_panel)
 		))
 	return rows
 
-/datum/permissions_panel/proc/page_data_ranks()
+/datum/permissions_panel/proc/page_data_ranks() as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	// Pull admin->rank mapping from DB to feed "held by" counts.
 	var/list/admins_by_rank = list()
@@ -227,7 +225,7 @@ CAPABILITIES(/datum/permissions_panel)
 	data["can_create"] = admin_can(holder().owner(), R_PERMISSIONS) && holder().can_edit_rights_flags() != NONE
 	return data
 
-/datum/permissions_panel/proc/page_data_logging()
+/datum/permissions_panel/proc/page_data_logging() as /list /*returns: list(text = list(list(text = list(num)|null|num|text))|list(text)|num|text)*/
 	var/list/data = list()
 	data["log_target"] = holder().perms_log_target
 	data["log_actor"] = holder().perms_log_actor
@@ -236,7 +234,7 @@ CAPABILITIES(/datum/permissions_panel)
 	data["action_options"] = GLOB.permission_action_types.Copy()
 
 	var/log_count = 0
-	var/list/count_rows = db_rows?["log_count"]
+	var/list/count_rows /*: list(list(num|text|list(num)|null)) */ = db_rows?["log_count"]
 	if(length(count_rows))
 		var/list/count_row = count_rows[1]
 		log_count = text2num("[count_row[1]]")
@@ -256,7 +254,7 @@ CAPABILITIES(/datum/permissions_panel)
 	data["entries"] = entries
 	return data
 
-/datum/permissions_panel/proc/page_data_housekeeping()
+/datum/permissions_panel/proc/page_data_housekeeping() as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	var/list/admins_by_rank = list()
 	for(var/list/row as anything in db_rows?["admins"])
@@ -330,30 +328,30 @@ CAPABILITIES(/datum/permissions_panel)
 	return data
 
 
-/datum/permissions_panel/proc/ui_gate(datum/act/op/A)
+/datum/permissions_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!holder())
 		return FALSE
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_nav_permissions(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_nav_permissions(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowser" = "1"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_nav_ranks(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_nav_ranks(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_nav_logging(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_nav_logging(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserlogging" = "1", "editrightslogpage" = "0"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_nav_housekeeping(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_nav_housekeeping(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1"))
@@ -361,48 +359,48 @@ CAPABILITIES(/datum/permissions_panel)
 
 // Permissions page row actions.
 
-/datum/permissions_panel/proc/ui_act_admin_add(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_admin_add(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "add"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_remove(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_remove(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "remove", "key" = "[key]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_rank(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_rank(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "rank", "key" = "[key]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_permissions(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_permissions(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "permissions", "key" = "[key]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_activate(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_activate(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "activate", "key" = "[key]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_deactivate(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_deactivate(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "deactivate", "key" = "[key]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_admin_sync(datum/act/op/A, key_arg)
+/datum/permissions_panel/proc/ui_act_admin_sync(datum/act/op/A, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
@@ -410,20 +408,20 @@ CAPABILITIES(/datum/permissions_panel)
 	return TRUE
 // Ranks page actions.
 
-/datum/permissions_panel/proc/ui_act_ranks_create(datum/act/op/A)
+/datum/permissions_panel/proc/ui_act_ranks_create(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1", "editrightsaddrank" = "1"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_ranks_edit(datum/act/op/A, name_arg)
+/datum/permissions_panel/proc/ui_act_ranks_edit(datum/act/op/A, name_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserranks" = "1", "editrightseditrank" = "[name]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_ranks_delete(datum/act/op/A, name_arg)
+/datum/permissions_panel/proc/ui_act_ranks_delete(datum/act/op/A, name_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"
@@ -431,7 +429,7 @@ CAPABILITIES(/datum/permissions_panel)
 	return TRUE
 // Logging page actions.
 
-/datum/permissions_panel/proc/ui_act_log_search(datum/act/op/A, actor, operation, target)
+/datum/permissions_panel/proc/ui_act_log_search(datum/act/op/A, actor as text, operation as text, target as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder().perms_log_target = "[target]"
@@ -443,33 +441,31 @@ CAPABILITIES(/datum/permissions_panel)
 		holder().perms_log_operation = op
 	holder().perms_log_page = 0
 	refresh_db()
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_log_page(datum/act/op/A, page)
+/datum/permissions_panel/proc/ui_act_log_page(datum/act/op/A, page as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	holder().perms_log_page = page || 0
 	refresh_db()
-	SStgui.update_uis(src)
 	return TRUE
 // Housekeeping page actions.
 
-/datum/permissions_panel/proc/ui_act_housekeep_change(datum/act/op/A, admin_arg)
+/datum/permissions_panel/proc/ui_act_housekeep_change(datum/act/op/A, admin_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/admin = "[admin_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1", "editrightschange" = "[admin]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_housekeep_remove_admin(datum/act/op/A, admin_arg)
+/datum/permissions_panel/proc/ui_act_housekeep_remove_admin(datum/act/op/A, admin_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/admin = "[admin_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrightsbrowserhousekeep" = "1", "editrightsremove" = "[admin]"))
 	return TRUE
 
-/datum/permissions_panel/proc/ui_act_housekeep_remove_rank(datum/act/op/A, name_arg)
+/datum/permissions_panel/proc/ui_act_housekeep_remove_rank(datum/act/op/A, name_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/name = "[name_arg]"

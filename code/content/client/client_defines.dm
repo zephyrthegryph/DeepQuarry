@@ -54,9 +54,9 @@
 		/////////
 	///Player preferences datum for the client
 	var/datum/preferences/prefs = null
-	var/moving			= null
+	var/moving			= null as num|null
 	var/adminobs		= null as num|null
-	var/area			= null
+	var/area			= null //: /area|null
 	var/time_died_as_mouse = 0 as num //when the client last died as a mouse
 	var/datum/tooltip/tooltips 	= null
 	var/datum/volume_panel/volume_panel = null // Initialized by /client/verb/volume_panel()
@@ -75,9 +75,10 @@
 	var/ip_reputation = 0 as num //Do we think they're using a proxy/vpn? Only if IP Reputation checking is enabled in config.
 
 	///Used for limiting the rate of topic sends by the client to avoid abuse
-	var/list/topiclimiter
+	var/list/topiclimiter //: list(num)
 	/// The rate limiter of the stat panel window's own messages (topic_rate_class()); same layout as topiclimiter.
-	var/list/stat_topiclimiter
+	var/list/stat_topiclimiter //: list(num)
+	var/list/editor_topiclimiter //: list(num)
 	/// tgui messages the server dropped before a window saw them on this connection (tgui_topic_dropped()), and the end of the minute's one log line.
 	var/tgui_topics_dropped = 0 as num
 	COOLDOWN_DECLARE(tgui_drop_log)
@@ -85,7 +86,7 @@
 	COOLDOWN_DECLARE(payload_chunk_cooldown)
 	var/payload_chunks_this_second = 0 as num
 	///Used for limiting the rate of clicks sends by the client to avoid abuse
-	var/list/clicklimiter
+	var/list/clicklimiter //: list(num)
 
 	///these persist between logins/logouts during the same round.
 	var/datum/persistent_client/persistent_client
@@ -100,15 +101,15 @@
 	var/account_join_date = "(Requires database)" as text
 	var/account_age = "(Requires database)" //: num|text
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login
-	var/list/department_hours = list() // Track hours of leave accured for each department.
+	var/list/department_hours = list() /* Track hours of leave accured for each department. */ //: list(text = num)
 	// ALLOW(instance_list): d: one per connected client; loaded from the database on login
-	var/list/play_hours	= list() // Tracks total playtime hours for each departments.
+	var/list/play_hours	= list() /* Tracks total playtime hours for each departments. */ //: list(text = num)
 
 	preload_rsc = PRELOAD_RSC
 
 	control_freak = 0 // KSC 1/30/20 - This enables all clientside options for Players.
 	// List of all asset filenames sent to this client by the asset cache, along with their assoicated md5s
-	var/list/sent_assets = list() // ALLOW(instance_list): d: one per connected client; every client is sent assets on login
+	var/list/sent_assets = list() /* ALLOW(instance_list): d: one per connected client; every client is sent assets on login */ //: list(/datum/asset)
 
 	///Last ping of the client
 	var/lastping = 0 as num
@@ -118,24 +119,25 @@
 	///world.time they connected
 	var/connection_time = 0 as num
 	///world.realtime they connected
-	var/connection_realtime
+	var/connection_realtime as num|null
 
 	// Runechat messages
 	/// message_loc -> the slots of the messages this client sees there (slot_datums() reads them back).
-	var/list/seen_messages
+	var/list/seen_messages //: list(/atom = list(null|num)|null|num)
 	/// our current tab
-	var/stat_tab
+	var/stat_tab //: text|null
 
 	/// list of all tabs
-	var/list/panel_tabs = list() // ALLOW(instance_list): d: one per connected client; rebuilt on every verb refresh
+	// ALLOW(instance_list): d: one per connected client; rebuilt on every verb refresh
+	var/list/panel_tabs = list() //: list(text)
 	/// list of tabs containing spells and abilities
-	var/list/spell_tabs
+	var/list/spell_tabs //: list(text)
 	/// list of misc tabs from mob
-	var/list/misc_tabs = list() // ALLOW(instance_list): d: one per connected client; stat panel tabs
+	var/list/misc_tabs = list() /* ALLOW(instance_list): d: one per connected client; stat panel tabs */ //: list(text)
 
-	var/list/misc_cache = list() // ALLOW(instance_list): d: one per connected client; protean code indexes it directly
+	var/list/misc_cache = list() /* ALLOW(instance_list): d: one per connected client; protean code indexes it directly */ //: list(text = text)
 
-	var/tmp/examine_icon	//Cached examine icon source (icon2html text), useful for statpanel
+	var/tmp/examine_icon	/* Cached examine icon source (icon2html text), useful for statpanel */ //: text|null
 
 	//Hide status bar
 	var/show_status_bar = TRUE as num
@@ -155,12 +157,12 @@
 	/// Bitfield of movement dirs that were pressed down *this* cycle (even if not currently held).
 	/// Note that only dirs that actually are first pressed down during this cycle are included, if it was still held from last cycle it won't be in here.
 	/// On next move, add this dir to the move that would otherwise be done
-	var/next_move_dir_add
+	var/next_move_dir_add as num|null
 
 	/// Bitfield of movement dirs that were released *this* cycle (even if currently held).
 	/// Note that only dirs that were already held at the start of this cycle are included, if it pressed then released it won't be in here.
 	/// On next move, subtract this dir from the move that would otherwise be done
-	var/next_move_dir_sub
+	var/next_move_dir_sub as num|null
 
 	#ifdef CARDINAL_INPUT_ONLY
 
@@ -173,7 +175,7 @@
 	var/fully_created = FALSE as num
 
 	/// Token used for the external chatlog api. Only valid for the current round.
-	var/chatlog_token
+	var/chatlog_token //: text|null
 
 	/// The DPI scale of the client. 1 is equivalent to 100% window scaling, 2 will be 200% window scaling
 	var/window_scaling as num|null
@@ -190,7 +192,7 @@
 	return holder?.click_intercept
 
 /// The cached examine icon source.
-/client/proc/examine_icon()
+/client/proc/examine_icon() as text
 	return examine_icon
 
 CAPABILITIES(/client)

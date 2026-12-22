@@ -18,7 +18,7 @@
 //                 with it).
 
 /// Surgical cures a GM may pick for a custom affliction on a limb: name -> TREAT_*.
-GLOBAL_LIST_INIT(custom_external_surgeries, list( \
+GLOBAL_LIST_INIT(custom_external_surgeries, list( //: list(text = text)
 	"bone reinforcement" = TREAT_BONE_SETTING, \
 	"remove growths" = TREAT_RESECTION, \
 	"redirect blood vessels" = TREAT_VESSEL_REPAIR, \
@@ -27,7 +27,7 @@ GLOBAL_LIST_INIT(custom_external_surgeries, list( \
 ))
 
 /// Surgical cures a GM may pick for a custom affliction on an internal organ.
-GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
+GLOBAL_LIST_INIT(custom_internal_surgeries, list( //: list(text = text)
 	"remove growths" = TREAT_RESECTION, \
 	"redirect blood vessels" = TREAT_VESSEL_REPAIR, \
 	"close holes" = TREAT_SURGICAL_REPAIR, \
@@ -58,7 +58,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	var/showscanner = FALSE as num
 
 	/// INJURY_* dealt to the body each tick, or null for none.
-	var/damage_kind
+	var/damage_kind //: num|null
 	/// Damage the host organ directly instead of the body.
 	var/damage_organ = FALSE as num
 	/// Amount per tick.
@@ -67,20 +67,20 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	var/damage_max = 300 as num
 
 	/// Display name of the cure reagent (the ID lives in cured_by).
-	var/cure_reagent_name
+	var/cure_reagent_name as text|null
 	/// TREAT_* mechanism of the surgical step that cures this, or null.
-	var/cure_surgery
+	var/cure_surgery //: text|null
 	/// What the GM called that surgery.
-	var/cure_surgery_name
+	var/cure_surgery_name //: text|null
 
 	/// Message relayed to the patient now and then.
-	var/symptom_text
+	var/symptom_text as text|null
 	/// Observable effect key (see handle_custom_symptoms()).
-	var/symptom_affect
+	var/symptom_affect //: num|text|null
 
 /// The surgical cure works only as a procedure: one completed step cures the
 /// issue, and drugs sharing the mechanism do nothing.
-/datum/affliction/custom/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/custom/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(cure_surgery && tag == cure_surgery)
 		if(continuous || amount <= 0)
 			return 0
@@ -123,7 +123,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 /datum/affliction/custom/tick_offline()
 	return
 
-/datum/affliction/custom/proc/apply_custom_damage()
+/datum/affliction/custom/proc/apply_custom_damage() as null
 	if(damage_organ)
 		if(istype(location, /obj/item/organ/external))
 			var/obj/item/organ/external/E = location
@@ -141,10 +141,10 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 		return
 	owner.injure(damage_kind, damage_strength, flags = INJURE_SILENT)
 
-/datum/affliction/custom/proc/handle_custom_symptoms()
-	var/mob/living/carbon/human/H = owner
-	if(!istype(H))
+/datum/affliction/custom/proc/handle_custom_symptoms() as null
+	if(!istype(owner, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = owner
 	switch(symptom_affect)
 		if("vomit")
 			if(prob(5))
@@ -171,7 +171,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 			H.status_set(STAT_CONFUSED, max(H.status_units(STAT_CONFUSED), 10))
 
 /// Human-readable cure hint for scanners.
-/datum/affliction/custom/proc/cure_hint()
+/datum/affliction/custom/proc/cure_hint() as text
 	if(cure_reagent_name)
 		return "Suggested treatment: Prescription of [cure_reagent_name]."
 	if(cure_surgery)
@@ -179,7 +179,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	return "[location ? capitalize(location_name()) : "The affected organ"] may require surgical removal or transplantation."
 
 /// Every custom affliction on a mob.
-/proc/custom_afflictions_of(mob/living/M)
+/proc/custom_afflictions_of(mob/living/M) as /list /*returns: list(/datum/affliction/custom)*/
 	. = list()
 	for(var/datum/affliction/custom/A in M?.body?.afflictions)
 		. += A
@@ -187,11 +187,11 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 
 // --- GM setup -----------------------------------------------------------------------
 
-/mob/living/carbon/human/proc/custom_medical_issue(mob/user)
+/mob/living/carbon/human/proc/custom_medical_issue(mob/user) as null
 	return medical_custom_stage(user, list())
 
-/mob/living/carbon/human/proc/medical_custom_stage(mob/user, list/medical_answers, obj/item/organ/selected_organ)
-	var/static/list/possible_symptoms = list("vomit", "temporary weakness", "permanent weakness", "temporary sleeping", "permanent sleeping", "jittery", "paralysed", "cough", "confusion", "None")
+/mob/living/carbon/human/proc/medical_custom_stage(mob/user, list/medical_answers, obj/item/organ/selected_organ) as null
+	var/static/list/possible_symptoms /*: list(text) */ = list("vomit", "temporary weakness", "permanent weakness", "temporary sleeping", "permanent sleeping", "jittery", "paralysed", "cough", "confusion", "None")
 
 	if(!("a1" in medical_answers))
 		open_request(src, /datum/prompt/text/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a1", medical_organ = selected_organ, question = "What would you like to call this medical issue?", title = "Name")
@@ -202,7 +202,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	if(!issue_name)
 		return
 	issue_name = sanitize(issue_name)
-	var/list/organ_options = list()
+	var/list/organ_options /*: list(/obj/item/organ) */ = list()
 	for(var/obj/item/organ/E in organs)
 		organ_options |= E
 	for(var/obj/item/organ/I in internal_organ_list())
@@ -241,14 +241,14 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 		if(!("a5" in medical_answers))
 			open_request(src, /datum/prompt/number/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a5", medical_organ = selected_organ, question = "How much damage should this apply per processing. Low values are recommended, automatically divided by 10.", title = "Damage", default = 1)
 			return
-		var/damage_value_pre = medical_answers["a5"]
+		var/damage_value_pre = num_or_null(medical_answers["a5"])
 		if(isnull(damage_value_pre))
 			return
 		damage_value = max(0, damage_value_pre) / 10
 		if(!("a6" in medical_answers))
 			open_request(src, /datum/prompt/number/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a6", medical_organ = selected_organ, question = "What is the maximum amount of damage this issue can apply? It will not damage above this value.", title = "Damage", default = 300)
 			return
-		var/_answer_a6 = medical_answers["a6"]
+		var/_answer_a6 = num_or_null(medical_answers["a6"])
 		if(isnull(_answer_a6))
 			return
 		damage_max = _answer_a6
@@ -324,13 +324,13 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	if(!("a14" in medical_answers))
 		open_request(src, /datum/prompt/number/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a14", medical_organ = selected_organ, question = "What level of health analyser is needed to see this? 0 for standard, 1 for improved, 2 for advanced, 3 for phasic and 4 for impossible.", title = "Diagnosis", default = 0)
 		return
-	var/scanner_strength = medical_answers["a14"]
+	var/scanner_strength = num_or_null(medical_answers["a14"])
 	if(isnull(scanner_strength))
 		return
 	if(!("a15" in medical_answers))
 		open_request(src, /datum/prompt/number/custom_medical_review, PROC_REF(medical_custom_answered), answerer = user, medical_operator = user, medical_answers = medical_answers, medical_key = "a15", medical_organ = selected_organ, question = "What level of health analyser is required to display the cure? 0 for standard, 1 for improved, 2 for advanced, 3 for phasic and 4 for impossible.", title = "Diagnosis", default = 0)
 		return
-	var/advscan_cure = medical_answers["a15"]
+	var/advscan_cure = num_or_null(medical_answers["a15"])
 	if(isnull(advscan_cure))
 		return
 
@@ -340,7 +340,7 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 		return
 
 	var/datum/affliction/custom/A = new()
-	A.set_name(issue_name)
+	A.set_name(text_or_null(issue_name))
 	A.set_advscan(scanner_strength)
 	A.set_advscan_cure(advscan_cure)
 	A.set_showscanner((scanner_show == "Yes"))
@@ -377,11 +377,11 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	else
 		to_chat(user, "[issue_name] can only be cured by amputation or removal of \the [issue_organ]!")
 
-/mob/living/carbon/human/proc/clear_medical_issue(mob/user)
+/mob/living/carbon/human/proc/clear_medical_issue(mob/user) as null
 	return medical_clear_stage(user, list())
 
-/mob/living/carbon/human/proc/medical_clear_stage(mob/user, list/medical_answers, datum/affliction/custom/selected_issue)
-	var/list/all_issues = custom_afflictions_of(src)
+/mob/living/carbon/human/proc/medical_clear_stage(mob/user, list/medical_answers, datum/affliction/custom/selected_issue) as null
+	var/list/all_issues /*: list(/datum/affliction/custom) */ = custom_afflictions_of(src)
 	if(!length(all_issues))
 		to_chat(user, "No custom medical issues found in [src]!")
 		return
@@ -411,13 +411,13 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	to_chat(user, "[one_issue.name] removed from [one_issue.location] in [src].")
 	one_issue.cure()
 
-/mob/living/carbon/human/proc/medical_custom_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/medical_custom_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = medical_custom_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/medical_custom_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/medical_custom_apply(datum/act/request/A) as null
 	if(istype(A.answer, /datum/prompt/choice/custom_medical_review))
 		var/datum/prompt/choice/custom_medical_review/ask = A.answer
 		if(ask.medical_key == "a2")
@@ -436,13 +436,13 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 		ask.medical_answers[ask.medical_key] = ask.value
 		return medical_custom_stage(ask.medical_operator, ask.medical_answers, ask.medical_organ)
 
-/mob/living/carbon/human/proc/medical_clear_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/medical_clear_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = medical_clear_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/medical_clear_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/medical_clear_apply(datum/act/request/A) as null
 	if(istype(A.answer, /datum/prompt/choice/custom_medical_review))
 		var/datum/prompt/choice/custom_medical_review/ask = A.answer
 		if(ask.medical_key == "a17")
@@ -459,8 +459,8 @@ GLOBAL_LIST_INIT(custom_internal_surgeries, list( \
 	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
-	var/list/medical_answers
-	var/medical_key
+	var/list/medical_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/medical_key //: text|null
 
 CAPABILITIES(/datum/prompt/text/custom_medical_review)
 	ref_one(nameof(medical_operator), /mob)
@@ -496,8 +496,8 @@ CAPABILITIES(/datum/prompt/text/custom_medical_review)
 	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
-	var/list/medical_answers
-	var/medical_key
+	var/list/medical_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/medical_key //: text|null
 
 CAPABILITIES(/datum/prompt/number/custom_medical_review)
 	ref_one(nameof(medical_operator), /mob)
@@ -530,8 +530,8 @@ CAPABILITIES(/datum/prompt/number/custom_medical_review)
 	var/medical_operator_expected = FALSE as num
 	var/obj/item/organ/medical_organ
 	var/datum/affliction/custom/medical_issue
-	var/list/medical_answers
-	var/medical_key
+	var/list/medical_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|num|path)
+	var/medical_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/custom_medical_review)
 	ref_one(nameof(medical_operator), /mob)

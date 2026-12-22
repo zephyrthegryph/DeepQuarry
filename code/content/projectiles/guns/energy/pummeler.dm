@@ -1,5 +1,5 @@
 // -------------- Pummeler -------------
-/obj/item/gun/energy/pummeler/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/pummeler/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This gun punts people away and has a chance of knocking them down briefly. It may also throw them over railings in the process!") + additional_information)
 
 /obj/item/gun/energy/pummeler
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/gun/energy/pummeler)
 CAPABILITIES(/obj/item/projectile/pummel)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/pummel/on_hit(atom/movable/target, blocked = 0)
+/obj/item/projectile/pummel/on_hit(atom/movable/target, blocked = 0 as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		var/throwdir = get_dir(firer,L)

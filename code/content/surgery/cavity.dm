@@ -2,7 +2,7 @@
 // objects (implants, shrapnel, cavity items) back out.
 
 /// Largest total w_class a region's cavity holds.
-/proc/surgical_cavity_capacity(obj/item/organ/external/part)
+/proc/surgical_cavity_capacity(obj/item/organ/external/part) as num
 	switch(part.organ_tag)
 		if(BP_HEAD)
 			return ITEMSIZE_TINY
@@ -12,7 +12,7 @@
 			return ITEMSIZE_SMALL
 	return 0
 
-/proc/surgical_cavity_name(obj/item/organ/external/part)
+/proc/surgical_cavity_name(obj/item/organ/external/part) as text
 	switch(part.organ_tag)
 		if(BP_HEAD)
 			return "cranial"
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/tool)
 	complication_amount = 20
 
 /// A robot places whatever its gripper holds.
-/datum/surgical_step/place_item/proc/placed_item(mob/living/user, obj/item/tool)
+/datum/surgical_step/place_item/proc/placed_item(mob/living/user, obj/item/tool) as /obj/item
 	if(istype(tool, /obj/item/gripper))
 		var/obj/item/gripper/gripper = tool
 		return gripper.get_wrapped_item()
@@ -156,7 +156,7 @@ CAPABILITIES(/datum/prompt/choice/extract_foreign_body)
 		return "lost the grip"
 	return null
 
-/datum/surgical_step/treat/extract_foreign_body/proc/foreign_body_chosen(datum/act/request/A)
+/datum/surgical_step/treat/extract_foreign_body/proc/foreign_body_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/extract_foreign_body/ask = A.request
 	if(!A.answer)
 		if(!isnull(ask.value) && !QDELETED(ask.answerer) && !QDELETED(ask.tool) && !QDELETED(ask.subject) && !QDELETED(ask.part))
@@ -183,18 +183,18 @@ CAPABILITIES(/datum/prompt/choice/extract_foreign_body)
 CAPABILITIES(/datum/surgical_step/treat/extract_foreign_body)
 	op("extract_body", ai(), takes("target", "part", "removed", "duration"), wait(PROC_REF(extract_time)), on_interrupt(PROC_REF(extract_slipped)), then(PROC_REF(extract_done)))
 
-/datum/surgical_step/treat/extract_foreign_body/proc/extract_time(datum/act/op/A)
+/datum/surgical_step/treat/extract_foreign_body/proc/extract_time(datum/act/op/A) as num
 	return A.arg("duration")
 
 
-/datum/surgical_step/treat/extract_foreign_body/proc/extract_slipped(datum/act/op/A)
+/datum/surgical_step/treat/extract_foreign_body/proc/extract_slipped(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("\The [A.arg("removed")] slips back out of your grip."))
 
-/datum/surgical_step/treat/extract_foreign_body/proc/extract_done(datum/act/op/A)
+/datum/surgical_step/treat/extract_foreign_body/proc/extract_done(datum/act/op/A) as null
 	extract_body(A.actor, A.arg("target"), A.arg("part"), A.arg("removed"))
 
 /// Pulls the foreign body out of the part.
-/datum/surgical_step/treat/extract_foreign_body/proc/extract_body(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, atom/movable/removed)
+/datum/surgical_step/treat/extract_foreign_body/proc/extract_body(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, atom/movable/removed) as null
 	if(!(removed in part.implants))
 		return
 	rel_remove(part, nameof(part.implants), removed)

@@ -79,6 +79,16 @@ impl<Q: Ord + Clone, A: Eq + Clone, D: Ord + Clone> ObservationLedger<Q, A, D> {
             });
         }
     }
+    /// Consume a finished ledger in the same query order as reads(), moving
+    /// the recorded observations instead of cloning the answer payloads.
+    pub fn into_reads(self) -> Vec<Observation<Q, A, D>> {
+        let reads = self.state.into_inner().unwrap_or_else(|e| e.into_inner()).reads;
+        let mut result = Vec::with_capacity(reads.len());
+        for mut values in reads.into_values() {
+            result.append(&mut values);
+        }
+        result
+    }
     pub fn reads(&self) -> Vec<Observation<Q, A, D>> {
         self.state
             .lock()

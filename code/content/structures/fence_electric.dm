@@ -52,7 +52,7 @@
 	icon = ICON_ELECFENCE
 	electric = TRUE
 
-/obj/structure/fence/proc/electrocute(mob/living/M)
+/obj/structure/fence/proc/electrocute(mob/living/M) as num
 	if(electrocute_mob(M, get_area(src), src, 0.7))
 		visible_message("\The [src] zaps [M]!")
 		fx_sparks(src, 5)

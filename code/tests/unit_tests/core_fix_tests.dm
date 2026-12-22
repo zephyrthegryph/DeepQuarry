@@ -3,7 +3,7 @@
 
 // ---------------------------------------------------------------- fixtures
 
-/proc/cf_global_hit(datum/engine_test_entity/L)
+/proc/cf_global_hit(datum/engine_test_entity/L) as null
 	LAZYADD(L.log, "global")
 
 // ---------------------------------------------------------------- timers
@@ -12,7 +12,7 @@
 /// the wheel to the next, cancelling another leaves it, and each fires on time.
 /datum/unit_test/engine/core_fix_timer_soonest_cache
 
-/datum/unit_test/engine/core_fix_timer_soonest_cache/run_engine(list/made)
+/datum/unit_test/engine/core_fix_timer_soonest_cache/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/late = after(E, 5 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("late"))
 	var/soon = after(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("soon"))
@@ -36,7 +36,7 @@
 /// after() decides once whether a proc is global; firing does not re-derive it.
 /datum/unit_test/engine/core_fix_timer_global_flag
 
-/datum/unit_test/engine/core_fix_timer_global_flag/run_engine(list/made)
+/datum/unit_test/engine/core_fix_timer_global_flag/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	after(E, 1 SECONDS, /proc/cf_global_hit, with = list(E))
 	after(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("typed"))
@@ -50,7 +50,7 @@
 /// and fire (the throw used to leave the fire loop before timers_reschedule(), and the owner's wheel deadline was gone).
 /datum/unit_test/engine/core_fix_timer_resolve_fault_keeps_rest
 
-/datum/unit_test/engine/core_fix_timer_resolve_fault_keeps_rest/run_engine(list/made)
+/datum/unit_test/engine/core_fix_timer_resolve_fault_keeps_rest/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	after(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("bad"))
 	after(E, 3 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("late"))
@@ -88,7 +88,7 @@
 /// list and soonest cache stay right throughout.
 /datum/unit_test/engine/time_heap_fires_in_due_order
 
-/datum/unit_test/engine/time_heap_fires_in_due_order/run_engine(list/made)
+/datum/unit_test/engine/time_heap_fires_in_due_order/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/list/ids = list()
 	var/list/expected = list()
@@ -122,7 +122,7 @@
 /// A heap that outgrew its live timers through cancellations compacts, and a timer set from a firing timer lands in order.
 /datum/unit_test/engine/time_heap_compacts_and_rearms
 
-/datum/unit_test/engine/time_heap_compacts_and_rearms/run_engine(list/made)
+/datum/unit_test/engine/time_heap_compacts_and_rearms/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	for(var/i in 1 to 400)
 		var/id = after(E, 50 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("x"))
@@ -137,7 +137,7 @@
 /// A world-clock timer without a key names its owner by handle: it fires on a live owner and is dropped, without a runtime, once the owner is deleted.
 /datum/unit_test/engine/time_world_timer_follows_its_owner
 
-/datum/unit_test/engine/time_world_timer_follows_its_owner/run_engine(list/made)
+/datum/unit_test/engine/time_world_timer_follows_its_owner/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/alive = entity(made)
 	var/datum/engine_test_entity/doomed = entity(made)
 	TEST_ASSERT(after(alive, 2 SECONDS, /datum/engine_test_entity/proc/timer_hit, clock = CLOCK_WORLD, with = list("alive")), "an unkeyed world timer on a live owner")

@@ -4,7 +4,7 @@
  * Arguments:
  * * target_datum - The datum you want to create a tag for
  */
-/datum/admins/proc/add_tagged_datum(datum/target_datum)
+/datum/admins/proc/add_tagged_datum(datum/target_datum) as null
 	if(LAZYFIND(tagged_datums, target_datum))
 		to_chat(owner(), span_warning("[target_datum] is already tagged!"))
 		return
@@ -14,7 +14,7 @@
 	to_chat(owner(), span_notice("[target_datum] has been tagged."))
 
 /// Get ahead of the curve with deleting
-/datum/admins/proc/handle_tagged_del(datum/act/notice/A)
+/datum/admins/proc/handle_tagged_del(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 
@@ -29,7 +29,7 @@
  * * target_datum - The datum you want to remove from the tagged_datums list
  * * silent - If TRUE, won't print messages to the owner's chat
  */
-/datum/admins/proc/remove_tagged_datum(datum/target_datum, silent=FALSE)
+/datum/admins/proc/remove_tagged_datum(datum/target_datum, silent=FALSE as num) as null
 	if(!istype(target_datum))
 		return
 

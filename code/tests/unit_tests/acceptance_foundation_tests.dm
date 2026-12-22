@@ -3,10 +3,10 @@
 // Declaration inheritance, override, and pooled-context behavior.
 /obj/item/fixture_acceptance_native
 	var/acceptance_limit = 0
-	var/list/acceptance_changes
+	var/list/acceptance_changes //: list(text = /datum/entry/part/acceptance_plan)
 CAPABILITIES(/obj/item/fixture_acceptance_native)
 	acceptance("acceptance", req(PROC_REF(first_reason)))
-/obj/item/fixture_acceptance_native/proc/first_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_native/proc/first_reason(datum/act/op/A) as text
 	return acceptance_limit < 1 ? "first limit" : null
 /obj/item/fixture_acceptance_native/acceptance_overrides()
 	return acceptance_changes
@@ -15,12 +15,12 @@ CAPABILITIES(/obj/item/fixture_acceptance_native)
 /obj/item/fixture_acceptance_native/appended
 CAPABILITIES(/obj/item/fixture_acceptance_native/appended)
 	acceptance("acceptance", req(PROC_REF(second_reason)))
-/obj/item/fixture_acceptance_native/appended/proc/second_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_native/appended/proc/second_reason(datum/act/op/A) as text
 	return acceptance_limit < 2 ? "second limit" : null
 /obj/item/fixture_acceptance_native/replaced
 CAPABILITIES(/obj/item/fixture_acceptance_native/replaced)
 	acceptance("acceptance", req(PROC_REF(silent_reason)), mode = ACCEPTANCE_REPLACE)
-/obj/item/fixture_acceptance_native/replaced/proc/silent_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_native/replaced/proc/silent_reason(datum/act/op/A) as text
 	return ""
 /obj/item/fixture_acceptance_native/empty
 CAPABILITIES(/obj/item/fixture_acceptance_native/empty)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/fixture_acceptance_native/empty)
 CAPABILITIES(/obj/item/fixture_acceptance_pure)
 	acceptance("acceptance-pure", req(PROC_REF(context_reason)))
 	acceptance("acceptance-nested", part_make(/datum/entry/part/req/nested_acceptance))
-/obj/item/fixture_acceptance_pure/proc/context_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_pure/proc/context_reason(datum/act/op/A) as text
 	if(A.query_options?["fault"])
 		CRASH("expected acceptance callback fault")
 	if(A.held_provider() != A.target)
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/fixture_acceptance_wait)
 	op("dependent_wait", ui_act("dependent_wait"), needs(part_make(/datum/entry/part/req/fixture_acceptance_wait)), wait(10 SECONDS), then(PROC_REF(finished_wait)))
 	op("dependency_menu", hand(), needs(part_make(/datum/entry/part/req/fixture_acceptance_wait)), then(PROC_REF(finished_wait)))
 	op("dependency_selector", hand(), priority(OP_PRIORITY_DEFAULT - 1), when(part_make(/datum/entry/part/req/fixture_acceptance_wait)), then(PROC_REF(finished_wait)))
-/obj/fixture_acceptance_wait/proc/finished_wait(datum/act/op/A)
+/obj/fixture_acceptance_wait/proc/finished_wait(datum/act/op/A) as num
 	finished++
 	return OP_OK
 /datum/entry/part/req/fixture_acceptance_wait/holds(datum/act/op/A)
@@ -277,7 +277,7 @@ CAPABILITIES(/obj/fixture_acceptance_wait)
 	qdel(old)
 	test_driver_end()
 
-/datum/unit_test/acceptance_native_menu_dependencies/proc/row(list/rows, key)
+/datum/unit_test/acceptance_native_menu_dependencies/proc/row(list/rows, key as text) as /list
 	for(var/list/R as anything in rows)
 		if(R["key"] == key)
 			return R
@@ -324,7 +324,7 @@ CAPABILITIES(/obj/fixture_acceptance_metadata_cleanup/needs_fault)
 CAPABILITIES(/obj/fixture_acceptance_metadata_cleanup/when_fault)
 	op("cleanup", ui_act("cleanup"), when(part_make(/datum/entry/part/req/metadata_cleanup)), then(PROC_REF(done)))
 	op("metadata_probe", menu(button = "Metadata probe"), when(part_make(/datum/entry/part/req/metadata_cleanup)), then(PROC_REF(done)))
-/obj/fixture_acceptance_metadata_cleanup/proc/done(datum/act/op/A)
+/obj/fixture_acceptance_metadata_cleanup/proc/done(datum/act/op/A) as num
 	return OP_OK
 /datum/entry/part/req/metadata_cleanup/check(datum/act/op/A)
 	return null
@@ -405,7 +405,7 @@ CAPABILITIES(/obj/fixture_acceptance_metadata_cleanup/when_fault)
 /obj/item/fixture_acceptance_target_reads
 CAPABILITIES(/obj/item/fixture_acceptance_target_reads)
 	acceptance("query-target", req(PROC_REF(target_reason)))
-/obj/item/fixture_acceptance_target_reads/proc/target_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_target_reads/proc/target_reason(datum/act/op/A) as text
 	var/obj/item/fixture_acceptance_native/I = A.target
 	return I.acceptance_limit < 1 ? "target limit" : null
 /datum/unit_test/acceptance_typed_query_reads/Run()
@@ -439,7 +439,7 @@ CAPABILITIES(/obj/item/fixture_acceptance_query_hop)
 /obj/item/fixture_acceptance_query_hop_reader
 CAPABILITIES(/obj/item/fixture_acceptance_query_hop_reader)
 	acceptance("query-hop", req(PROC_REF(hop_reason)))
-/obj/item/fixture_acceptance_query_hop_reader/proc/hop_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_query_hop_reader/proc/hop_reason(datum/act/op/A) as text
 	var/obj/item/fixture_acceptance_query_hop/I = A.target
 	return I.next && I.next.acceptance_limit < 1 ? "hop limit" : null
 /datum/unit_test/acceptance_typed_query_hop/Run()
@@ -480,7 +480,7 @@ CAPABILITIES(/obj/item/fixture_acceptance_query_hop_reader)
 /obj/item/fixture_acceptance_system_query
 CAPABILITIES(/obj/item/fixture_acceptance_system_query)
 	acceptance("system-query", req(PROC_REF(system_reason)))
-/obj/item/fixture_acceptance_system_query/proc/system_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_system_query/proc/system_reason(datum/act/op/A) as text
 	return night_shift_active() ? "night shift active" : null
 /datum/unit_test/acceptance_system_query_dependency/Run()
 	var/obj/item/fixture_acceptance_system_query/D = allocate(/obj/item/fixture_acceptance_system_query)
@@ -517,17 +517,17 @@ CAPABILITIES(/obj/item/fixture_acceptance_query_members)
 CAPABILITIES(/obj/item/fixture_acceptance_query_members_reader)
 	acceptance("query-members", req(PROC_REF(member_reason)))
 	acceptance("query-map", req(PROC_REF(map_reason)))
-/obj/item/fixture_acceptance_query_members_reader/proc/member_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_query_members_reader/proc/member_reason(datum/act/op/A) as text
 	var/obj/item/fixture_acceptance_query_members/I = A.target
 	for(var/obj/item/fixture_acceptance_native/member as anything in I.members)
 		if(member.acceptance_limit < 1)
 			return "member limit"
 	return null
-/obj/item/fixture_acceptance_query_members_reader/proc/map_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_query_members_reader/proc/map_reason(datum/act/op/A) as text
 	var/obj/item/fixture_acceptance_query_members/I = A.target
 	var/obj/item/fixture_acceptance_native/member = I.members?["left"]
 	return member && member.acceptance_limit < 1 ? "map limit" : null
-/datum/unit_test/acceptance_query_list_hops/proc/assert_pair(list/pairs, datum/owner, key)
+/datum/unit_test/acceptance_query_list_hops/proc/assert_pair(list/pairs, datum/owner, key as text) as null
 	for(var/list/pair as anything in pairs)
 		if(pair[1] == owner && pair[2] == key)
 			return
@@ -586,7 +586,7 @@ CAPABILITIES(/obj/item/fixture_acceptance_query_members_reader)
 	var/query_ready = FALSE
 CAPABILITIES(/obj/item/fixture_acceptance_role_destination)
 	acceptance("query-distinct-roles", req(PROC_REF(roles_reason)))
-/obj/item/fixture_acceptance_role_destination/proc/roles_reason(datum/act/op/A)
+/obj/item/fixture_acceptance_role_destination/proc/roles_reason(datum/act/op/A) as text
 	var/mob/fixture_acceptance_role_reads/W = A.wearer
 	var/mob/fixture_acceptance_role_reads/M = A.mover
 	var/obj/item/fixture_acceptance_role_destination/D = A.destination

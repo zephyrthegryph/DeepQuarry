@@ -24,7 +24,7 @@
 
 
 	var/wreckage = /obj/effect/decal/mecha_wreckage/gygax/dark //: path|null
-	var/pilot_type = null // Set to spawn a pilot when destroyed. Setting this also makes the mecha vulnerable to things that affect sentient minds.
+	var/pilot_type = null /* Set to spawn a pilot when destroyed. Setting this also makes the mecha vulnerable to things that affect sentient minds. */ //: path|null
 	var/deflect_chance = 10 as num // Chance to outright stop an attack, just like a normal exosuit.
 	var/has_repair_droid = FALSE as num // If true, heals 2 damage every tick and gets a repair droid overlay.
 
@@ -33,7 +33,7 @@
 
 /mob/living/simple_mob/mechanical/mecha
 
-/mob/living/simple_mob/mechanical/mecha/on_death(gibbed)
+/mob/living/simple_mob/mechanical/mecha/on_death(gibbed as num)
 	..() // Do everything else first.
 
 	// Make the exploding more convincing with an actual explosion and some sparks.
@@ -89,11 +89,11 @@
 /// A shot was just deflected: the static shows.
 /mob/living/simple_mob/mechanical/mecha/var/deflecting = FALSE as num
 
-/mob/living/simple_mob/mechanical/mecha/proc/deflect_sprite()
+/mob/living/simple_mob/mechanical/mecha/proc/deflect_sprite() as null
 	set_deflecting(TRUE)
 	after(src, 1 SECOND, PROC_REF(deflect_sprite_end), key = "deflect_sprite")
 
-/mob/living/simple_mob/mechanical/mecha/proc/deflect_sprite_end()
+/mob/living/simple_mob/mechanical/mecha/proc/deflect_sprite_end() as null
 	set_deflecting(FALSE)
 
 CAPABILITIES(/mob/living/simple_mob/mechanical/mecha)
@@ -107,7 +107,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha)
 	rolls(nameof(desc), PROC_REF(crewed_as), when = not(nameof(pilot_type)))
 
 /// A mecha with no pilot is a drone's, and says so; a piloted one talks like a mercenary (rolls()).
-/mob/living/simple_mob/mechanical/mecha/proc/crewed_as(datum/roller/R, target)
+/mob/living/simple_mob/mechanical/mecha/proc/crewed_as(datum/roller/R, target) as text
 	switch(target)
 		if("name")
 			return "autonomous [initial(name)]"
@@ -115,13 +115,13 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha)
 			return "[initial(desc)] It appears to be piloted by a drone intelligence."
 
 /// A piloted mecha talks like a mercenary; an unpiloted one keeps its drone's say list.
-/mob/living/simple_mob/mechanical/mecha/make_say_list(current)
+/mob/living/simple_mob/mechanical/mecha/make_say_list(current /*: /datum|path|null */)
 	if(pilot_type)
 		return /datum/say_list/merc
 	return ..()
 
 /// Old attackby: armour deflection.
-/mob/living/simple_mob/mechanical/mecha/proc/mecha_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/mechanical/mecha/proc/mecha_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	. = OP_OK
@@ -132,7 +132,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha)
 		return
 	return OP_DECLINE
 
-/mob/living/simple_mob/mechanical/mecha/blast_severity(severity)
+/mob/living/simple_mob/mechanical/mecha/blast_severity(severity as num)
 	if(prob(deflect_chance))
 		severity++ // This somewhat misleadingly makes it less severe.
 		deflect_sprite()

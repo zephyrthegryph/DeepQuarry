@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/smartfridge/drying_rack)
 		else
 			look.state("[icon_base]")
 
-/obj/machinery/smartfridge/drying_rack/proc/dry()
+/obj/machinery/smartfridge/drying_rack/proc/dry() as null
 	for(var/datum/stored_item/I in item_records)
 		for(var/obj/item/reagent_containers/food/snacks/S in I.instances)
 			if(S.dry) continue

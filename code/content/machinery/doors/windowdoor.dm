@@ -15,7 +15,7 @@
 	can_atmos_pass = ATMOS_PASS_PROC
 	air_properties_vary_with_direction = 1
 
-/obj/machinery/door/window/proc/settle_window()
+/obj/machinery/door/window/proc/settle_window() as null
 	update_nearby_tiles()
 	if(LAZYLEN(req_access))
 		set_base_state(icon_state)
@@ -25,7 +25,7 @@
 	..()
 	look.state("[base_state][density ? "" : "open"]")
 
-/obj/machinery/door/window/proc/shatter(display_message = 1)
+/obj/machinery/door/window/proc/shatter(display_message = 1 as num) as null
 	new /obj/item/material/shard(src.loc)
 	new /obj/item/material/shard(src.loc)
 	new /obj/item/stack/cable_coil(src.loc, 1)
@@ -58,8 +58,8 @@
 	if(!AM)
 		return
 	if (!( ismob(AM) ))
-		var/mob/living/bot/bot = AM
-		if(istype(bot))
+		if(istype(AM, /mob/living/bot))
+			var/mob/living/bot/bot = AM
 			if(density && src.check_access(bot.botcard))
 				open()
 				after(src, 5 SECONDS, PROC_REF(close), key = "autoclose", clock = CLOCK_WORLD)
@@ -84,10 +84,10 @@
 	if(get_dir(mover, target) == GLOB.reverse_dir[dir]) // From elsewhere to here, can't move against our dir
 		return !density
 	return TRUE
-/obj/machinery/door/window/can_pathfinding_enter(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/machinery/door/window/can_pathfinding_enter(atom/movable/actor, dir as num, datum/pathfinding/search)
 	return (src.dir != dir) || ..() || (has_access(req_access, req_one_access, search.ss13_with_access) && operable())
 
-/obj/machinery/door/window/can_pathfinding_exit(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/machinery/door/window/can_pathfinding_exit(atom/movable/actor, dir as num, datum/pathfinding/search)
 	return (src.dir != dir)  || ..() || (has_access(req_access, req_one_access, search.ss13_with_access) && operable())
 /obj/machinery/door/window/Uncross(atom/movable/mover, turf/target)
 	if(istype(mover) && mover.checkpass(PASSGLASS))
@@ -96,7 +96,7 @@
 		return !density
 	return TRUE
 
-/obj/machinery/door/window/CanZASPass(turf/T, is_zone)
+/obj/machinery/door/window/CanZASPass(turf/T, is_zone as num)
 	if(get_dir(T, loc) == turn(dir, 180))
 		if(is_zone) // No merging allowed.
 			return FALSE
@@ -114,7 +114,7 @@
 	play_sfx(src, SFX_MACHINES_DOOR_WINDOWDOOR)
 	after(src, 1 SECONDS, PROC_REF(finish_open), key = "swing", clock = CLOCK_WORLD)
 
-/obj/machinery/door/window/proc/finish_open()
+/obj/machinery/door/window/proc/finish_open() as num
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_explosion_resistance(0)
@@ -137,7 +137,7 @@
 	update_nearby_tiles()
 	after(src, 1 SECONDS, PROC_REF(finish_close), key = "swing", clock = CLOCK_WORLD)
 
-/obj/machinery/door/window/proc/finish_close()
+/obj/machinery/door/window/proc/finish_close() as num
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_operating(FALSE)
@@ -147,7 +147,7 @@
 // Window doors shatter outright rather than persisting in the broken state the
 // base door uses, so we deliberately do NOT chain to /obj/machinery/door's
 // atom_destruction (which breaks it through atom_break()). Fire the destruction signal here.
-/obj/machinery/door/window/atom_destruction(damage_flag)
+/obj/machinery/door/window/atom_destruction(damage_flag as num|text)
 	SHOULD_CALL_PARENT(FALSE)
 	shatter()
 
@@ -179,19 +179,19 @@ CAPABILITIES(/obj/machinery/door/window)
 		then(PROC_REF(pried_out)))
 
 /// A crowbar does nothing to a shut windoor (it neither opens it as a touch nor pries it out).
-/obj/machinery/door/window/proc/nothing_done(datum/act/op/A)
+/obj/machinery/door/window/proc/nothing_done(datum/act/op/A) as num
 	return OP_OK
 
 /// It is not mid-swing (a windoor that an emag keeps open for good still answers).
-/obj/machinery/door/window/proc/not_swinging(datum/act/A)
+/obj/machinery/door/window/proc/not_swinging(datum/act/A) as num
 	return operating != 1
 
 /// It has taken damage a welder can mend.
-/obj/machinery/door/window/proc/damaged_now(datum/act/A)
+/obj/machinery/door/window/proc/damaged_now(datum/act/A) /*returns: path*/
 	return (get_integrity() < max_integrity) ? null : MSG(windoor/good_condition)
 
 /// An energy blade slices through the glass: the door gives way as to an emag (it stays open for good).
-/obj/machinery/door/window/proc/sliced_open(datum/act/op/A)
+/obj/machinery/door/window/proc/sliced_open(datum/act/op/A) as num
 	if(emag_target(src, 10, A.actor))
 		fx_sparks(src.loc, 5, FALSE)
 		play_sfx(src, SFX_SPARKS)
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/machinery/door/window)
 	return OP_OK
 
 /// A hostile body with claws (a species that can shred) smashes at the glass.
-/obj/machinery/door/window/proc/shredded(datum/act/op/A)
+/obj/machinery/door/window/proc/shredded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_EFFECTS_GLASSHIT)
 	act_message(user, null, others = span_danger("%U% smashes against the [src.name]."))
@@ -222,12 +222,12 @@ CAPABILITIES(/obj/machinery/door/window)
 	return OP_OK
 
 /// A welder has mended it in full.
-/obj/machinery/door/window/proc/repaired(datum/act/op/A)
+/obj/machinery/door/window/proc/repaired(datum/act/op/A) as num
 	repair_damage(max_integrity)
 	return OP_OK
 
 /// What it flashes: its own sprites for the spark and the denial.
-/obj/machinery/door/window/do_animate(animation)
+/obj/machinery/door/window/do_animate(animation as text)
 	switch(animation)
 		if("spark")
 			if(density)
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/machinery/door/window)
 	return
 
 /// A crowbar pries the open door out of its frame: an assembly stands there, with the door's electronics in it.
-/obj/machinery/door/window/proc/pried_out(datum/act/op/A)
+/obj/machinery/door/window/proc/pried_out(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You pried the windoor out of the frame!"))
 	var/obj/structure/windoor_assembly/assembly = new(loc)
 	if(istype(src, /obj/machinery/door/window/brigdoor))

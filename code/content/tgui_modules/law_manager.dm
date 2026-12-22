@@ -35,70 +35,70 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 	rel_set(src, nameof(owner), S)
 
 /// Every law set the UI may name; handlers check a non-admin picked a player set.
-/datum/tgui_module/law_manager/proc/law_sets()
+/datum/tgui_module/law_manager/proc/law_sets() as /list /*returns: list(/datum/ai_laws)*/
 	return GLOB.admin_laws | GLOB.player_laws
 
-/datum/tgui_module/law_manager/proc/ui_act_law_channel(datum/act/op/A, law_channel)
+/datum/tgui_module/law_manager/proc/ui_act_law_channel(datum/act/op/A, law_channel as text) as num
 	if(law_channel in owner().law_channels())
 		owner().lawchannel = law_channel
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_state_law(datum/act/op/A, ref, state_law_arg)
+/datum/tgui_module/law_manager/proc/ui_act_state_law(datum/act/op/A, ref as text, state_law_arg as num) as num
 	var/datum/ai_law/AL = ui_member(ref, ui_source_owner_laws_all_laws(), /datum/ai_law)
 	if(AL)
 		var/state_law = state_law_arg
 		owner().laws.set_state_law(AL, state_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_add_zeroth_law(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_add_zeroth_law(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(zeroth_law && is_admin(user) && !owner().laws.zeroth_law)
 		owner().set_zeroth_law(zeroth_law, actor = user)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_add_ion_law(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_add_ion_law(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ion_law && is_malf(user))
 		owner().add_ion_law(ion_law, actor = user)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_add_inherent_law(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_add_inherent_law(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(inherent_law && is_malf(user))
 		owner().add_inherent_law(inherent_law, actor = user)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_add_supplied_law(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_add_supplied_law(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(supplied_law && supplied_law_position >= 1 && supplied_law_position <= MAX_SUPPLIED_LAW_NUMBER && is_malf(user))
 		owner().add_supplied_law(supplied_law_position, supplied_law, actor = user)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_change_zeroth_law(datum/act/op/A, val)
+/datum/tgui_module/law_manager/proc/ui_act_change_zeroth_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != zeroth_law)
 		set_zeroth_law(new_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_change_ion_law(datum/act/op/A, val)
+/datum/tgui_module/law_manager/proc/ui_act_change_ion_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != ion_law)
 		set_ion_law(new_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_change_inherent_law(datum/act/op/A, val)
+/datum/tgui_module/law_manager/proc/ui_act_change_inherent_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != inherent_law)
 		set_inherent_law(new_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_change_supplied_law(datum/act/op/A, val)
+/datum/tgui_module/law_manager/proc/ui_act_change_supplied_law(datum/act/op/A, val as text) as num
 	var/new_law = sanitize(val)
 	if(new_law && new_law != supplied_law)
 		set_supplied_law(new_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_change_supplied_law_position(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_change_supplied_law_position(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/new_position = A.answer.value
@@ -108,27 +108,27 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 	return OP_OK
 
 /// Only an antagonist (or an admin on a silicon that is not slaved) edits or deletes laws; anyone else's button is not answered.
-/datum/tgui_module/law_manager/proc/ui_malf(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_malf(datum/act/op/A) /*returns: path*/
 	return (is_malf(A.actor)) ? null : /datum/msg/req_silent
 
 /// The law the edit button names, when it is one of the owner's.
-/datum/tgui_module/law_manager/proc/edited_law(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/edited_law(datum/act/op/A) as /datum
 	return ui_member(A.args["edit_law"], ui_source_owner_laws_all_laws(), /datum/ai_law)
 
-/datum/tgui_module/law_manager/proc/edit_law_default(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/edit_law_default(datum/act/op/A) as text
 	var/datum/ai_law/AL = edited_law(A)
 	return AL?.law
 
-/datum/tgui_module/law_manager/proc/ui_act_edit_law(datum/act/op/A, edit_law)
+/datum/tgui_module/law_manager/proc/ui_act_edit_law(datum/act/op/A, edit_law) as num
 	var/datum/ai_law/AL = edited_law(A)
-	var/datum/prompt/P = A.answer
-	var/new_law = P?.value
+	var/datum/request/P = A.answer
+	var/new_law = text_or_null(P?.value)
 	if(AL && new_law && new_law != AL.law && is_malf(A.actor))
 		log_and_message_admins("has changed a law of [owner()] from '[AL.law]' to '[new_law]'", A.actor)
 		AL.set_law(new_law)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_delete_law(datum/act/op/A, delete_law)
+/datum/tgui_module/law_manager/proc/ui_act_delete_law(datum/act/op/A, delete_law as num|text) as num
 	var/mob/user = A.actor
 	if(is_malf(user))
 		var/datum/ai_law/AL = ui_member(delete_law, ui_source_owner_laws_all_laws(), /datum/ai_law)
@@ -136,18 +136,18 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 			owner().delete_law(AL, actor = user)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_state_laws(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_state_laws(datum/act/op/A) as num
 	owner().statelaws(owner().laws)
 	return OP_OK
 
-/datum/tgui_module/law_manager/proc/ui_act_state_law_set(datum/act/op/A, state_law_set)
+/datum/tgui_module/law_manager/proc/ui_act_state_law_set(datum/act/op/A, state_law_set as num|text) as num
 	var/mob/user = A.actor
 	var/datum/ai_laws/ALs = ui_member(state_law_set, law_sets(), /datum/ai_laws)
 	if(ALs && (is_admin(user) || (ALs in GLOB.player_laws)))
 		owner().statelaws(ALs)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_transfer_laws(datum/act/op/A, transfer_laws)
+/datum/tgui_module/law_manager/proc/ui_act_transfer_laws(datum/act/op/A, transfer_laws as num|text) as num
 	var/mob/user = A.actor
 	if(is_malf(user))
 		var/datum/ai_laws/ALs = ui_member(transfer_laws, law_sets(), /datum/ai_laws)
@@ -156,7 +156,7 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 			ALs.sync(owner(), 0)
 	return TRUE
 
-/datum/tgui_module/law_manager/proc/ui_act_notify_laws(datum/act/op/A)
+/datum/tgui_module/law_manager/proc/ui_act_notify_laws(datum/act/op/A) as num
 	to_chat(owner(), span_danger("Law Notice\n") + owner().laws.get_formatted_laws(), type = MESSAGE_TYPE_INFO)
 	var/mob/living/silicon/ai/AI = owner()
 	if(istype(AI))
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 	return OP_OK
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/datum/tgui_module/law_manager/proc/ui_source_owner_laws_all_laws()
+/datum/tgui_module/law_manager/proc/ui_source_owner_laws_all_laws() as /list /*returns: list(/datum/ai_law)*/
 	return owner().laws.all_laws()
 
 /datum/tgui_module/law_manager/ui_prepare(mob/user, datum/tgui/ui)
@@ -204,14 +204,14 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 
 	return data
 
-/datum/tgui_module/law_manager/proc/package_laws(list/data, field, list/datum/ai_law/laws)
-	var/list/packaged_laws = list()
+/datum/tgui_module/law_manager/proc/package_laws(list/data /*: list(text = json) */, field as text, list/datum/ai_law/laws) as null
+	var/list/packaged_laws /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/ai_law/AL in laws)
 		packaged_laws[++packaged_laws.len] = list("law" = AL.law, "index" = AL.get_index(), "state" = owner().laws.get_state_law(AL), "ref" = handle_of(AL))
 	data[field] = packaged_laws
 	data["has_[field]"] = packaged_laws.len
 
-/datum/tgui_module/law_manager/proc/package_multiple_laws(list/datum/ai_laws/laws)
+/datum/tgui_module/law_manager/proc/package_multiple_laws(list/datum/ai_laws/laws) as /list /*returns: list(list(text = json))*/
 	var/list/law_sets = list()
 	for(var/datum/ai_laws/ALs in laws)
 		var/list/packaged_laws = list()
@@ -223,16 +223,16 @@ CAPABILITIES(/datum/tgui_module/law_manager)
 
 	return law_sets
 
-/datum/tgui_module/law_manager/proc/is_malf(mob/user)
+/datum/tgui_module/law_manager/proc/is_malf(mob/user) as num
 	return (is_admin(user) && !owner().is_slaved()) || is_special_role(user)
 
-/datum/tgui_module/law_manager/proc/is_special_role(mob/user)
+/datum/tgui_module/law_manager/proc/is_special_role(mob/user) as num
 	if(user.mind && user.mind.special_role)
 		return TRUE
 	else
 		return FALSE
 
-/mob/living/silicon/proc/is_slaved()
+/mob/living/silicon/proc/is_slaved() as num|text
 	return 0
 
 /mob/living/silicon/robot/is_slaved()

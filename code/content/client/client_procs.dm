@@ -2,7 +2,7 @@
 	//SECURITY//
 	////////////
 
-GLOBAL_LIST_INIT(blacklisted_builds, list(
+GLOBAL_LIST_INIT(blacklisted_builds, list( //: list(text = text)
 	"1622" = "Bug breaking rendering can lead to wallhacks.",
 	))
 
@@ -13,7 +13,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 //# define TOPIC_DEBUGGING 1
 
 // ALLOW(sys_topic_override): BYOND's href entry point: rate limits, tgui middleware and logging, then the link goes to the input inbox (a datum's link is an op, code/engine/parts/inputs.dm).
-/client/Topic(href, href_list, hsrc)
+/client/Topic(href as text, href_list /*: list(text = text) */, hsrc /*: /datum */)
 	// asset_cache: the ack needs no mob, so it is handled before the usr gate (a body swap
 	// between the send and the ack must not drop it)
 	var/asset_cache_job
@@ -83,12 +83,17 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	..() //redirect to hsrc.Topic()
 
 /// Counts one topic against the budget of its rate class. TRUE when the client is over it (the topic must be dropped).
-/client/proc/topic_limited(rate_class)
+/client/proc/topic_limited(rate_class as text) as num
 	if(rate_class == TOPIC_RATE_CHUNK)
 		return FALSE // metered per window and per client in tgui_window.accept_payload_chunk()
 	var/list/limiter
 	var/scale = 1
-	if(rate_class == TOPIC_RATE_STAT_PANEL)
+	if(rate_class == TOPIC_RATE_EDITOR)
+		if(!editor_topiclimiter)
+			editor_topiclimiter = new /list(LIMITER_SIZE)
+		limiter = editor_topiclimiter
+		scale = TOPIC_EDITOR_LIMIT_SCALE
+	else if(rate_class == TOPIC_RATE_STAT_PANEL)
 		if(!stat_topiclimiter)
 			stat_topiclimiter = new /list(LIMITER_SIZE)
 		limiter = stat_topiclimiter
@@ -131,33 +136,35 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 // Their ops are on the session (code/modules/client/client_session.dm); these are what each one does for the client.
 
 /// A client passed in an href as a client ref, a mob ref (older links) or a ckey.
-/client/proc/topic_client_or_ckey(raw)
+/client/proc/topic_client_or_ckey(raw as num|text) as /client
 	var/client/C = topic_resolve_ref(src, raw, /client, TOPIC_IN_CLIENTS)
 	if(!C)
 		var/mob/M = topic_resolve_ref(src, raw, /mob, TOPIC_ANY)
 		C = M?.client
 	return C
 
-/client/proc/topic_priv_msg(mob/user, passed_key)
+/client/proc/topic_priv_msg(mob/user, passed_key as num|text) as num
 	var/C = topic_client_or_ckey(passed_key)
 	if(!C && istext(passed_key))
 		C = passed_key
 	cmd_admin_pm(C, null)
 	return TRUE
 
-/client/proc/topic_mentorhelp_msg(mob/user, target_key)
+/client/proc/topic_mentorhelp_msg(mob/user, target_key as num|text) as num
 	cmd_mentor_pm(topic_client_or_ckey(target_key), null)
 	return TRUE
 
-/client/proc/topic_discord_reg(mob/user, registration_id)
+/client/proc/topic_discord_reg(mob/user, registration_id as text) as num
 	var/their_id = html_decode(registration_id)
 	var/sane = FALSE
 	for(var/list/L as anything in GLOB.pending_discord_registrations)
 		if(!islist(L))
-			GLOB.pending_discord_registrations -= L
+			if(GLOB.pending_discord_registrations)
+				GLOB.pending_discord_registrations -= L
 			continue
 		if(L["ckey"] == ckey && L["id"] == their_id)
-			GLOB.pending_discord_registrations -= list(L)
+			if(GLOB.pending_discord_registrations)
+				GLOB.pending_discord_registrations -= list(L)
 			var/time = L["time"]
 			if((world.realtime - time) > 10 MINUTES)
 				to_chat(src, span_warning("Sorry, that link has expired. Please request another on Discord."))
@@ -173,28 +180,28 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	io_job(null, /datum/io_backend/sql, "UPDATE erro_player SET discord_id = :discord_id WHERE ckey = :ckey", list("discord_id" = their_id, "ckey" = ckey), GLOBAL_PROC_REF(discord_registration_done), ckey, their_id)
 	return TRUE
 
-/client/proc/topic_reload_statbrowser(mob/user)
+/client/proc/topic_reload_statbrowser(mob/user) as num
 	stat_panel_open(src)
 	return TRUE
 
-/client/proc/topic_asset_cache_preload_data(mob/user, preload_data)
+/client/proc/topic_asset_cache_preload_data(mob/user, preload_data as text) as num
 	asset_cache_preload_data(preload_data)
 	return TRUE
 
-/client/proc/topic_commandbar_typing(mob/user, typed_verb, argument_length)
+/client/proc/topic_commandbar_typing(mob/user, typed_verb as text, argument_length as num) as num
 	handle_commandbar_typing(typed_verb, argument_length)
 	return TRUE
 
-/client/proc/topic_open_link(mob/user, url)
+/client/proc/topic_open_link(mob/user, url as text) as num
 	src << link(url)
 	return TRUE
 
 ///dumb workaround because byond doesnt seem to recognize the Topic() typepath for /datum/proc/Topic() from the client Topic,
 ///so we cant queue it without this
-/client/proc/_Topic(datum/hsrc, href, list/href_list)
+/client/proc/_Topic(datum/hsrc, href as text, list/href_list /*: list(text = text) */) as num
 	return hsrc.Topic(href, href_list)
 
-/client/proc/is_localhost()
+/client/proc/is_localhost() as num
 	var/static/localhost_addresses = list(
 		"127.0.0.1",
 		"::1",
@@ -203,7 +210,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	return address in localhost_addresses
 
 //This stops files larger than UPLOAD_LIMIT being sent from client to server via input(), client.Import() etc.
-/client/AllowUpload(filename, filelength)
+/client/AllowUpload(filename as text, filelength as num)
 	if(filelength > UPLOAD_LIMIT)
 		to_chat(src, span_red("Error: AllowUpload(): File Upload too large. Upload Limit: [UPLOAD_LIMIT/1024]KiB."))
 		return 0
@@ -213,14 +220,16 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	///////////
 	//CONNECT//
 	///////////
-/client/New(TopicData)
+/client/New(TopicData as text)
 	TopicData = null //Prevent calls to client.Topic from connect
-	rel_set(src, nameof(session), new /datum/client_session(src))
+	rel_set(src, nameof(session), new /datum/client_session/station(src))
 
 	if(connection != "seeker" && connection != "web")//Invalid connection type.
 		return null
 
 	winset(src, null, "browser-options=[DEFAULT_CLIENT_BROWSER_OPTIONS]")
+	// The embedded browser survives reconnects even when the old server cannot send MouseExited.
+	winset(src, "mapwindow.tooltip", "is-visible=false")
 
 	if(!(connection in list("seeker", "web")))					//Invalid connection type.
 		return null
@@ -238,7 +247,7 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	if(isnewplayer(src.mob))
 		to_chat(src, span_red("If the title screen is black, resources are still downloading. Please be patient until the title screen appears."))
 
-	GLOB.clients += src // ALLOW(registry): /client is not a datum: no qdel, no registry hooks
+	LAZYADD(GLOB.clients, src)
 	GLOB.directory[ckey] = src // ALLOW(registry): GLOB.directory maps ckey -> client; clients are not datums
 	SSinput.wake_work_item(TYPE_PROC_REF(/datum/system/input, key_step))
 
@@ -391,9 +400,11 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 /client/Destroy()
 	// A client is not a datum: it is the one owner of its panels, windows and screens by design,
 	// so they are plain vars, deleted here by hand.
-	GLOB.directory -= ckey
+	if(GLOB.directory)
+		GLOB.directory -= ckey
 	client_images_client_gone(src)
-	GLOB.clients -= src
+	if(GLOB.clients)
+		GLOB.clients -= src
 	SSproximity.eye_remove(src)
 	persistent_client?.set_client(null)
 
@@ -401,7 +412,8 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 	GLOB.tickets.ClientLogout(src)
 	if(holder)
 		rel_clear(holder, nameof(holder.owner))
-		GLOB.admins -= src
+		if(GLOB.admins)
+			GLOB.admins -= src
 	if(skybox)
 		ended_with(skybox, src)
 		rel_set(src, nameof(skybox), null)
@@ -434,13 +446,13 @@ GLOBAL_LIST_INIT(blacklisted_builds, list(
 
 /// Counts login gates started. Every connection takes the next number, so an answer or the gate timer of an earlier connection of the same
 /// ckey and computer id can be told from the current one's.
-GLOBAL_VAR_INIT(login_seq, 0)
+GLOBAL_VAR_INIT(login_seq, 0) //: num
 
 /// This connection's number from GLOB.login_seq; 0 before its gate starts.
 /client/var/login_serial = 0 as num
 
 /// Holds the client and starts its login checks. Called once, from client/New().
-/client/proc/start_login_gate()
+/client/proc/start_login_gate() as null
 	login_pending = TRUE
 	login_serial = ++GLOB.login_seq
 	log_access("Login gate: holding [key_name(src)] for its login checks (connection #[login_serial])")
@@ -449,7 +461,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 
 /// A gate still closed after LOGIN_GATE_TIMEOUT fails open. The timer belongs to one connection (its serial): a reconnect's new gate is
 /// not admitted by the old connection's timer.
-/proc/login_gate_timeout(ckey, computer_id, serial)
+/proc/login_gate_timeout(ckey as text, computer_id as text, serial as num) as null
 	var/client/C = GLOB.directory[ckey]
 	if(!C || !C.login_pending || C.computer_id != computer_id)
 		return
@@ -461,10 +473,12 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	C.login_admit()
 
 /// Opens the gate: the client may join or observe.
-/client/proc/login_admit()
+/client/proc/login_admit() as null
 	if(!login_pending)
 		return
 	login_pending = FALSE
+	if(GLOB.revdata?.commit)
+		to_chat(src, span_notice("Server revision [copytext(GLOB.revdata.commit, 1, 13)]"))
 	log_access("Login gate: admitted [key_name(src)]")
 	if(CONFIG_GET(flag/paranoia_logging))
 		var/alert = FALSE // start.
@@ -485,7 +499,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		to_chat(src, span_notice("Your connection has been verified."))
 
 /// Lobby actions (join, observe, ready) call this: TRUE, and it says why, while the client is held.
-/client/proc/login_hold_refuses()
+/client/proc/login_hold_refuses() as num
 	if(!login_pending)
 		return FALSE
 	to_chat(src, span_warning("Your connection is still being verified. Please wait a moment and try again."))
@@ -496,7 +510,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 /// Each step starts in the answer of the one before, so no step runs before the ban check has answered: the client stays held
 /// (login_pending) until the last step admits it, a step disconnects it (a ban, the panic bunker, IP reputation) or LOGIN_GATE_TIMEOUT
 /// admits it. A read that fails admits the client unchecked, as a failed check always has.
-/client/proc/log_client_to_db()
+/client/proc/log_client_to_db() as null
 	if(IsGuestKey(src.key) || !SSdbcore.IsConnected())
 		if(!IsGuestKey(src.key) && !CONFIG_GET(flag/ban_legacy_system))
 			var/msg = "Ban database connection failure. Key [ckey] not checked"
@@ -508,7 +522,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 
 /// Starts one of the login reads for this client: `answer` (a PROC_REF on the client) runs as answer(result, error, context...) when it
 /// is answered, if the client is still here. Parameterized only.
-/client/proc/login_ask(query, list/params, answer, ...)
+/client/proc/login_ask(query as text, list/params /*: list(text = json) */, answer as text, ... /*: num|text */) as num
 	log_access("Login gate: [key_name(src)] checking [answer]")
 	var/list/call_args = list(null, query, params, GLOBAL_PROC_REF(login_answered), ckey, computer_id, login_serial, answer)
 	if(length(args) > 3)
@@ -520,7 +534,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	return job
 
 /// Starts one of the login HTTP lookups: `answer` runs as answer(/datum/http_response, error, context...), the response null on a failure.
-/client/proc/login_http_ask(url, answer, ...)
+/client/proc/login_http_ask(url as text, answer as text, ... /*: num|text */) as num
 	log_access("Login gate: [key_name(src)] checking [answer]")
 	var/list/call_args = list(null, url, GLOBAL_PROC_REF(login_answered), ckey, computer_id, login_serial, answer)
 	if(length(args) > 2)
@@ -532,7 +546,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 
 /// io_job() callback of every login read: hands the answer to the step on the client it was started for. A client that has gone, or
 /// reconnected (another computer, or the same one: the connection's serial differs) drops it, because the new connection runs its own checks.
-/proc/login_answered(result, error, ckey, computer_id, serial, answer, ...)
+/proc/login_answered(result /*: /datum/http_response|record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, ckey as text, computer_id as text, serial as num, answer as text, ... /*: num|text */) as null
 	var/client/C = GLOB.directory[ckey]
 	if(!C || C.computer_id != computer_id)
 		log_access("Login gate: dropped the answer to [answer] for [ckey]: the client is gone")
@@ -545,7 +559,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 
 /// The database ban check (moved here from world/IsBanned(), which can't wait on a query): the first login step. A ban disconnects
 /// the client; no ban (or a read that failed) goes on to the player record.
-/client/proc/login_ban_check()
+/client/proc/login_ban_check() as null
 	if(CONFIG_GET(flag/ban_legacy_system) || (ckey in GLOB.admin_datums))
 		login_player_lookup()
 		return
@@ -577,10 +591,10 @@ GLOBAL_VAR_INIT(login_seq, 0)
 
 /// The refusal message for the first ban row, or null when there is no ban row. A ban row always refuses: a row too short or odd to
 /// describe still gives a plain message, so the ban never fails open on the description.
-/proc/login_ban_refusal(list/ban_rows)
+/proc/login_ban_refusal(list/ban_rows /*: list(list(text = num|text|null)) */) as text
 	if(!length(ban_rows))
 		return null
-	var/list/ban_row = ban_rows[1]
+	var/list/ban_row /*: list(text = null|num|text) */ = ban_rows[1]
 	if(!islist(ban_row) || length(ban_row) < 9)
 		return "You have been banned."
 	var/expires = ""
@@ -588,15 +602,15 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		expires = " The ban is for [ban_row[7]] minutes and expires on [ban_row[6]] (server time)."
 	return "You have been banned.\nReason: You, or another user of this computer or connection ([ban_row[1]]) is banned from playing here. The ban reason is:\n[ban_row[5]]\nThis ban was applied by [ban_row[4]] on [ban_row[8]], [expires]"
 
-/client/proc/login_ban_answered(list/result, error, failedcid, failedip)
-	var/list/ban_rows = sql_answer_rows(result, error, "login: ban check for [ckey]")
+/client/proc/login_ban_answered(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, failedcid as num, failedip as num) as null
+	var/list/ban_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "login: ban check for [ckey]")
 	var/refusal = login_ban_refusal(ban_rows)
 	if(refusal)
 		// disconnect first: nothing after this may keep a banned player in
 		var/who = key
 		var/cid = computer_id
 		var/ip = address
-		var/list/ban_row = ban_rows[1]
+		var/list/ban_row /*: list(list(num)|null|num|text) */ = ban_rows[1]
 		var/bantype = islist(ban_row) && length(ban_row) >= 9 ? "[ban_row[9]]" : "unknown"
 		disconnect_with_message(refusal)
 		log_suspicious_login("Failed Login: [who] [cid] [ip] - Banned [bantype]")
@@ -609,25 +623,25 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	login_player_lookup()
 
 /// The player record: the first login read after the ban check.
-/client/proc/login_player_lookup()
+/client/proc/login_player_lookup() as null
 	login_ask("SELECT id, datediff(Now(),firstseen) as age FROM erro_player WHERE ckey = :ckey", list("ckey" = ckey), PROC_REF(login_player_answered))
 
-/client/proc/login_player_answered(list/result, error)
-	var/list/player_rows = sql_answer_rows(result, error, "login: player record of [ckey]")
+/client/proc/login_player_answered(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text) as null
+	var/list/player_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "login: player record of [ckey]")
 	if(isnull(player_rows))
 		login_admit()
 		return
 	var/sql_id = 0
 	set_player_age(0)	// New players won't have an entry so knowing we have a connection we set this to zero to be updated if their is a record.
 	if(length(player_rows))
-		var/list/player_row = player_rows[1]
+		var/list/player_row /*: list(list(num)|null|num|text) */ = player_rows[1]
 		sql_id = player_row[1]
 		set_player_age(text2num(player_row[2]))
 
 	login_http_ask("http://byond.com/members/[ckey]?format=text", PROC_REF(login_join_date_answered), sql_id)
 
 /// The BYOND account's join date, from the member page.
-/client/proc/login_join_date_answered(datum/http_response/response, error, sql_id)
+/client/proc/login_join_date_answered(datum/http_response/response, error as text, sql_id as num|text) as null
 	var/joined
 	if(!response)
 		log_world("Failed to connect to byond age check for [ckey]")
@@ -643,40 +657,40 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		return
 	login_related_ip(sql_id)
 
-/client/proc/login_account_age_answered(list/result, error, sql_id)
-	var/list/datediff_rows = sql_answer_rows(result, error, "login: account age of [ckey]")
+/client/proc/login_account_age_answered(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, sql_id as num|text) as null
+	var/list/datediff_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "login: account age of [ckey]")
 	if(isnull(datediff_rows))
 		login_admit()
 		return
 	if(length(datediff_rows))
-		var/list/datediff_row = datediff_rows[1]
+		var/list/datediff_row /*: list(list(num)|null|num|text) */ = datediff_rows[1]
 		account_age = text2num(datediff_row[1])
 	login_related_ip(sql_id)
 
 /// The accounts that connected from this ip, then from this computer id.
-/client/proc/login_related_ip(sql_id)
+/client/proc/login_related_ip(sql_id as num|text) as null
 	login_ask("SELECT ckey FROM erro_player WHERE ip = :ip", list("ip" = address), PROC_REF(login_related_ip_answered), sql_id)
 
-/client/proc/login_related_ip_answered(list/result, error, sql_id)
-	var/list/ip_rows = sql_answer_rows(result, error, "login: accounts on the ip of [ckey]")
+/client/proc/login_related_ip_answered(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, sql_id as num|text) as null
+	var/list/ip_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "login: accounts on the ip of [ckey]")
 	if(isnull(ip_rows))
 		login_admit()
 		return
 	related_accounts_ip = ""
 	if(length(ip_rows))
-		var/list/ip_row = ip_rows[1]
+		var/list/ip_row /*: list(list(num)|null|num|text) */ = ip_rows[1]
 		related_accounts_ip += "[ip_row[1]], "
 
 	login_ask("SELECT ckey FROM erro_player WHERE computerid = :computerid", list("computerid" = computer_id), PROC_REF(login_related_cid_answered), sql_id)
 
-/client/proc/login_related_cid_answered(list/result, error, sql_id)
-	var/list/cid_rows = sql_answer_rows(result, error, "login: accounts on the computer id of [ckey]")
+/client/proc/login_related_cid_answered(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, sql_id as num|text) as null
+	var/list/cid_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "login: accounts on the computer id of [ckey]")
 	if(isnull(cid_rows))
 		login_admit()
 		return
 	related_accounts_cid = ""
 	if(length(cid_rows))
-		var/list/cid_row = cid_rows[1]
+		var/list/cid_row /*: list(list(num)|null|num|text) */ = cid_rows[1]
 		related_accounts_cid += "[cid_row[1]], "
 
 	//Just the standard check to see if it's actually a number
@@ -709,17 +723,17 @@ GLOBAL_VAR_INIT(login_seq, 0)
 // The IP reputation check uses a couple of different services, one after the other; the worse score counts.
 
 //Service returns a single float in html body
-/client/proc/login_ipr_getipintel(sql_id)
+/client/proc/login_ipr_getipintel(sql_id as num|text) as null
 	if(!CONFIG_GET(string/ipr_email))
 		login_ipr_ipqualityscore(sql_id, -1)
 		return
 	login_http_ask("https://check.getipintel.net/check.php?ip=[address]&contact=[CONFIG_GET(string/ipr_email)]", PROC_REF(login_getipintel_answered), sql_id)
 
-/client/proc/login_getipintel_answered(datum/http_response/response, error, sql_id)
+/client/proc/login_getipintel_answered(datum/http_response/response, error as text, sql_id as num|text) as null
 	login_ipr_ipqualityscore(sql_id, getipintel_score(response))
 
 /// The getipintel.net score of a response, or -1 when there is none.
-/client/proc/getipintel_score(datum/http_response/response)
+/client/proc/getipintel_score(datum/http_response/response) as num
 	if(!response) //If we couldn't check, the service might be down, fail-safe.
 		log_admin("Couldn't connect to getipintel.net to check [address] for [key]")
 		return -1
@@ -767,17 +781,17 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		return score
 
 //Service returns JSON in html body
-/client/proc/login_ipr_ipqualityscore(sql_id, getipintel_result)
+/client/proc/login_ipr_ipqualityscore(sql_id as num|text, getipintel_result as num) as null
 	if(!CONFIG_GET(string/ipqualityscore_apikey))
 		login_ipr_scored(sql_id, getipintel_result, -1)
 		return
 	login_http_ask("https://www.ipqualityscore.com/api/json/ip/[CONFIG_GET(string/ipqualityscore_apikey)]/[address]?strictness=1&fast=true&byond_key=[key]", PROC_REF(login_ipqualityscore_answered), sql_id, getipintel_result)
 
-/client/proc/login_ipqualityscore_answered(datum/http_response/response, error, sql_id, getipintel_result)
+/client/proc/login_ipqualityscore_answered(datum/http_response/response, error as text, sql_id as num|text, getipintel_result as num) as null
 	login_ipr_scored(sql_id, getipintel_result, ipqualityscore_score(response))
 
 /// The ipqualityscore.com score of a response, or -1 when there is none.
-/client/proc/ipqualityscore_score(datum/http_response/response)
+/client/proc/ipqualityscore_score(datum/http_response/response) as num
 	if(!response) //If we couldn't check, the service might be down, fail-safe.
 		log_admin("Couldn't connect to ipqualityscore.com to check [address] for [key]")
 		return -1
@@ -800,14 +814,14 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	return score/100 //To normalize with the 0.0 to 1.0 scores.
 
 /// Both services have answered: the worse score is the client's IP reputation, and a bad one is logged and, if configured, disconnected.
-/client/proc/login_ipr_scored(sql_id, getipintel_result, ipqualityscore_result)
-	var/scores[] = list("GII" = getipintel_result, "IPQS" = ipqualityscore_result)
+/client/proc/login_ipr_scored(sql_id as num|text, getipintel_result as num, ipqualityscore_result as num) as null
+	var/scores[] /*: list(text = num) */ = list("GII" = getipintel_result, "IPQS" = ipqualityscore_result)
 
 	var/log_output = "IP Reputation [key] from [address]"
 	var/worst = 0
 
 	for(var/service in scores)
-		var/score = scores[service]
+		var/score = num_or_null(scores[service])
 		if(score > worst)
 			worst = score
 		log_output += " - [service] ([num2text(score)])"
@@ -832,10 +846,10 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	login_hours_lookup(sql_id)
 
 /// The play hours: the last read, then the writes.
-/client/proc/login_hours_lookup(sql_id)
+/client/proc/login_hours_lookup(sql_id as num|text) as null
 	login_ask("SELECT department, hours, total_hours FROM vr_player_hours WHERE ckey = :ckey", list("ckey" = ckey), PROC_REF(login_hours_answered), sql_id)
 
-/client/proc/login_hours_answered(list/result, error, sql_id)
+/client/proc/login_hours_answered(list/result /*: list(text = json) */, error as text, sql_id as num|text) as null
 	if(error || !result)
 		log_sql("Error loading play hours for [ckey]: [error]")
 		tgui_alert_async(src, "The query to load your existing playtime failed. Screenshot this, give the screenshot to a developer, and reconnect, otherwise you may lose any recorded play hours (which may limit access to jobs). ERROR: [error]", "PROBLEMS!!")
@@ -846,7 +860,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	login_record_and_admit(sql_id)
 
 /// The writes: nothing reads them back, so they go out without holding the gate. Every check has passed: the client is admitted.
-/client/proc/login_record_and_admit(sql_id)
+/client/proc/login_record_and_admit(sql_id as num|text) as null
 	var/admin_rank = "Player"
 	if(admin_can(src, 0))
 		admin_rank = admin_rank_names(src)
@@ -876,7 +890,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 //checks if a client is afk
 //3000 frames = 5 minutes
 /// io_job() callback for the Discord registration link.
-/proc/discord_registration_done(list/result, error, ckey, their_id)
+/proc/discord_registration_done(list/result, error as text, ckey as text, their_id as num|text) as null
 	var/client/C = GLOB.directory[ckey]
 	if(error)
 		if(C)
@@ -894,24 +908,24 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		http_get_async("http://127.0.0.1:[port]?member=[url_encode(json_encode(their_id))]")
 
 /// dx_winexists() callback: a client on a custom skin is told why assets may misbehave.
-/client/proc/asset_browser_checked(control_type)
+/client/proc/asset_browser_checked(control_type as text) as null
 	if(!control_type)
 		to_chat(src, span_warning("Unable to access asset cache browser, if you are using a custom skin file, please allow DS to download the updated version, if you are not, then make a bug report. This is not a critical issue but can cause issues with resource downloading, as it is impossible to know when extra resources arrived to you."))
 
-/client/proc/is_afk(duration=3000)
+/client/proc/is_afk(duration=3000 as num) as num
 	if(inactivity > duration)	return inactivity
 	return 0
 
-/client/proc/last_activity_seconds()
+/client/proc/last_activity_seconds() as num
 	return inactivity / 10
 
 //send resources to the client. It's here in its own proc so we can move it around easiliy if need be
-/client/proc/send_resources()
+/client/proc/send_resources() as null
 	// A second after login: sending them in the same tick leaves every client without its verbs.
 	after(src, 1 SECONDS, PROC_REF(send_resources_now))
 
 /// The asset-cache check page and the slow preload of the other assets (send_resources(), a second after login).
-/client/proc/send_resources_now()
+/client/proc/send_resources_now() as null
 	//load info on what assets the client has
 	src << browse('code/library/ui/asset_cache/validate_assets.html', "window=asset_cache_browser")
 
@@ -919,17 +933,17 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	if (CONFIG_GET(flag/asset_simple_preload))
 		SSassets.preload_client(src, 5 SECONDS)
 
-/mob/proc/MayRespawn()
+/mob/proc/MayRespawn() as num
 	return FALSE
 
-/client/proc/MayRespawn()
+/client/proc/MayRespawn() as num
 	if(mob)
 		return mob.MayRespawn()
 
 	// Something went wrong, client is usually kicked or transfered to a new mob at this point
 	return FALSE
 
-/client/verb/character_setup()
+/client/verb/character_setup() as null
 	set name = "Character Setup"
 	set hidden = TRUE
 
@@ -938,7 +952,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	prefs.tgui_interact(mob)
 	prefs.ensure_character_preview("character setup verb")
 
-/client/verb/game_options()
+/client/verb/game_options() as null
 	set name = "Game Options"
 	set hidden = TRUE
 
@@ -946,7 +960,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	prefs.update_tgui_static_data(mob)
 	prefs.tgui_interact(mob)
 
-/client/vv_edit_var(var_name, var_value)
+/client/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == NAMEOF(src, holder))
 		return FALSE
 	return ..()
@@ -954,7 +968,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 //This is for getipintel.net.
 //You're welcome to replace this proc with your own that does your own cool stuff.
 //Just set the client's ip_reputation var and make sure it makes sense with your config settings (higher numbers are worse results)
-/client/proc/disconnect_with_message(message = "You have been intentionally disconnected by the server.<br>This may be for security or administrative reasons.")
+/client/proc/disconnect_with_message(message = "You have been intentionally disconnected by the server.<br>This may be for security or administrative reasons." as text) as null
 	// disconnect overlay via to_chat + window_flash (no browse).
 	// Pre-disconnect popup windows can't reliably use TGUI: the qdel(src)
 	// below tears down the client before any TGUI window has time to
@@ -966,7 +980,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	to_chat(src, span_warning("If you feel this is in error, you can contact an administrator out-of-game (for example, on Discord)."))
 	spent(src)
 
-/client/verb/show_active_playtime()
+/client/verb/show_active_playtime() as null
 	set name = "Active Playtime"
 	set hidden = TRUE // the Menu page
 
@@ -984,16 +998,16 @@ GLOBAL_VAR_INIT(login_seq, 0)
 	to_chat(src, span_info("Your department hours:" + department_hours))
 
 /// compiles a full list of verbs and sends it to the browser
-/client/proc/init_verbs()
+/client/proc/init_verbs() as null
 	if(IsAdminAdvancedProcCall())
 		return
 	// Admin rights attach during client/New, before the panel opens; the page asks for the list with Update-Verbs once it is up.
 	if(!stat_panel)
 		return
-	var/list/verblist = list()
+	var/list/verblist /*: list(list(text)) */ = list()
 	panel_tabs.Cut()
 	// An admin's panel holds only the admin verbs they pinned, all under one tab; the rest are in the Admin Verbs browser.
-	var/list/pinned_names = admin_holder_of(src) ? admin_verb_panel_names(src) : null
+	var/list/pinned_names /*: list(text = num) */ = admin_holder_of(src) ? admin_verb_panel_names(src) : null
 	for(var/thing in (verbs + mob?.verbs))
 		var/procpath/verb_to_init = thing
 		if(!verb_to_init)
@@ -1008,8 +1022,8 @@ GLOBAL_VAR_INIT(login_seq, 0)
 		panel_tabs |= category
 		verblist[++verblist.len] = list(category, verb_to_init.name, verb_to_init.desc)
 	// The rest of the admin's verbs are not on the panel, but its search finds them (the browser's list: what their rights allow).
-	var/list/searchable = list()
-	var/list/pickers = list()
+	var/list/searchable /*: list(list(text)) */ = list()
+	var/list/pickers /*: list(text = text) */ = list()
 	if(pinned_names)
 		for(var/datum/admin_verb/listed as anything in admin_verbs_listed_for(src))
 			searchable[++searchable.len] = list(listed.category, listed.name)
@@ -1017,7 +1031,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 				pickers[listed.name] = listed.id
 	src.stat_panel.send_message("init_verbs", list(panel_tabs = panel_tabs, verblist = verblist, searchable = searchable, pickers = pickers))
 
-/client/proc/check_panel_loaded()
+/client/proc/check_panel_loaded() as null
 	if(stat_panel && stat_panel.is_ready())
 		return
 	to_chat(src, span_danger("Statpanel failed to load, click <a href='byond://?src=[REF(src)];reload_statbrowser=1'>here</a> to reload the panel. If this does not work, reconnecting will reassign a new panel."), type = MESSAGE_TYPE_WARNING)
@@ -1025,7 +1039,7 @@ GLOBAL_VAR_INIT(login_seq, 0)
 /**
  * Handles incoming messages from the stat-panel TGUI.
  */
-/client/proc/on_stat_panel_message(type, payload)
+/client/proc/on_stat_panel_message(type as text, payload /*: list(text = json) */) as null
 	switch(type)
 		if("Admin-Picker")
 			if(islist(payload) && istext(payload["id"]) && length(payload["id"]) <= 96)
@@ -1035,13 +1049,15 @@ GLOBAL_VAR_INIT(login_seq, 0)
 			SSstatpanels.mc_health_forget(src) // a reloaded page holds no MC Health sections
 			mob?.abilities_changed() // the panel is ready to show the Abilities tab
 		if("Remove-Tabs")
-			panel_tabs -= payload["tab"]
+			panel_tabs -= text_or_null(payload["tab"])
 		if("Send-Tabs")
-			panel_tabs |= payload["tab"]
+			var/category = text_or_null(payload["tab"])
+			if(length(category))
+				panel_tabs |= category
 		if("Reset-Tabs")
 			panel_tabs = list()
 		if("Set-Tab")
-			stat_tab = payload["tab"]
+			stat_tab = text_or_null(payload["tab"])
 			var/sent_now = SSstatpanels.immediate_send_stat_data(src)
 			log_tgui(src, "Stat panel tab set to [stat_tab]: ready=[stat_panel?.is_ready() ? 1 : 0] holder=[holder ? 1 : 0] sent_now=[sent_now ? 1 : 0].", context = "stat_panel")
 		if("Inspect-Act")
@@ -1054,32 +1070,32 @@ GLOBAL_VAR_INIT(login_seq, 0)
 				ability_panel_of(src).act(payload["act"], payload)
 
 /// This grabs the DPI of the user per their skin (a winget round trip, through DX-exec)
-/client/proc/acquire_dpi()
+/client/proc/acquire_dpi() as null
 	dx_winget(src, src, null, "dpi", PROC_REF(dpi_acquired))
 
 /// dx_winget() callback for acquire_dpi().
-/client/proc/dpi_acquired(dpi)
+/client/proc/dpi_acquired(dpi as num|text) as null
 	window_scaling = text2num(dpi)
 
-/client/proc/open_filter_editor(atom/in_atom)
+/client/proc/open_filter_editor(atom/in_atom) as null
 	if(check_rights_for(src, R_HOLDER))
 		rel_set(holder, nameof(holder.filteriffic), new /datum/filter_editor(in_atom))
 		holder.filteriffic.tgui_interact(mob)
 
 ///opens the particle editor UI for the in_atom object for this client
-/client/proc/open_particle_editor(atom/movable/in_atom)
+/client/proc/open_particle_editor(atom/movable/in_atom) as null
 	if(check_rights_for(src, R_HOLDER))
 		rel_set(holder, nameof(holder.particle_test), new /datum/particle_editor(in_atom))
 		holder.particle_test.tgui_interact(mob)
 
-/client/proc/set_eye(new_eye)
+/client/proc/set_eye(new_eye /*: /atom */) as null
 	if(new_eye == eye)
 		return
 	eye = new_eye
 	hide_tooltip()
 	SSproximity.eye_update(src)
 
-/mob/proc/is_remote_viewing()
+/mob/proc/is_remote_viewing() as num
 	if(!client || !client.mob || !client.eye)
 		return FALSE
 	if(isturf(client.mob.loc) && get_turf(client.eye) == get_turf(client.mob))

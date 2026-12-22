@@ -22,6 +22,9 @@ pub fn run(args: &[String], root: &Path) -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if sub == "caps" {
+        return super::cap_editor::run(&engine.tree, &args[1..]);
+    }
     let t = Instant::now();
     let Some(sem) = super::sem_for(&engine.tree) else { return ExitCode::from(2) };
     eprintln!("sem build: {:.2?}, {} parse errors", t.elapsed(), sem.errors.len());
@@ -178,21 +181,84 @@ pub fn debug_proc(sem: &super::Sem, ty: &str, name: &str) {
 /// content digest of every file it wrote or found fresh. While all three still hold, a run has nothing to do.
 #[derive(serde::Serialize, serde::Deserialize, Default)]
 struct GenState {
+    inputs: std::collections::BTreeMap<String, (u128, u128)>,
     engine: String,
     key: u128,
     outputs: Vec<(String, u128)>,
 }
 
 fn gen_state_path() -> Option<std::path::PathBuf> {
-    crate::incr::dir().map(|d| d.join("gen-state.bin"))
+    crate::incr::dir().map(|d| d.join("gen-state-v3.bin"))
 }
 
 /// A digest of everything a generator reads: the content of every file in the tree, and `fluffstation.dme`.
-fn gen_input_key(tree: &crate::tree::Tree, root: &Path) -> u128 {
+// A generator consumes declarations, effects and inferred kinds. In a plain DM
+// procedure, replacing one positive integral operand by another of equal width
+// preserves all three and every source position. Keep macro invocations, strings,
+// calls, defaults, conditional directives, constants used as indices and type
+// initializers byte-exact. This projection is ONLY for generator admission.
+// The parser, lint cache, compiler and publication store still use exact bytes.
+fn generator_body_key(text: &str) -> u128 {
     let mut h = blake3::Hasher::new();
+    let mut method = false;
+    let mut start = 0;
+    let mut offset = 0;
+    for line in text.split_inclusive('\n') {
+        let raw = line.trim_end_matches('\n');
+        let expr = raw.trim_start();
+        if expr.len() == raw.len() && !expr.is_empty() {
+            method = raw.starts_with('/') && raw.split_once('(').is_some_and(|(path, args)|
+                !path.contains("/var/") && path[1..].contains('/')
+                && path.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'/' | b'_'))
+                && args.strip_suffix(')').is_some_and(|args| !args.contains(['(', ')'])));
+        } else if method {
+            if let Some((prefix, literal)) = expr.rsplit_once(' ') {
+                let plain = prefix == "return" || [" +", " -", " *", " /", " +=", " -=", " *=", " /="]
+                    .iter().any(|op| prefix.strip_suffix(op).is_some_and(|lhs| {
+                        let name = lhs.strip_prefix("return ").unwrap_or(lhs);
+                        name.starts_with(|c: char| c.is_ascii_lowercase())
+                            && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+                    }));
+                if plain && (1..=7).contains(&literal.len()) && !literal.starts_with('0')
+                    && literal.bytes().all(|b| b.is_ascii_digit()) {
+                    let end = offset + raw.len();
+                    h.update(&text.as_bytes()[start..end-literal.len()]);
+                    h.update(&[0u8; 7][..literal.len()]);
+                    start = end;
+                }
+            }
+        }
+        offset += line.len();
+    }
+    h.update(&text.as_bytes()[start..]);
+    u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
+}
+
+fn gen_input_key(tree: &crate::tree::Tree, root: &Path, st: &mut GenState) -> u128 {
+    let mut h = blake3::Hasher::new();
+    let mut misses = 0;
     for f in &tree.files {
         h.update(f.rel.as_bytes());
-        h.update(&f.hash.to_le_bytes());
+        let prev = st.inputs.get(&f.rel).copied();
+        let digest = match prev {
+            Some((hash, digest)) if hash == f.hash => digest,
+            _ => {
+                let digest = if f.ext() == "dm" && f.rel.starts_with("code/") && !f.rel.contains("_generated/")
+                    && !f.text().contains('#') && !f.text().contains("{\"")
+                    && !f.text().contains("\\\n") && !f.text().contains('\0') {
+                    generator_body_key(f.text())
+                } else { f.hash };
+                if prev.is_some_and(|(_, d)| d != digest) {
+                    misses += 1;
+                    if misses <= 4 && hostio::var_os("ANALYZE_TRACE").is_some() {
+                        eprintln!("gen: generator input changed: {}", f.rel);
+                    }
+                }
+                st.inputs.insert(f.rel.clone(), (f.hash, digest));
+                digest
+            }
+        };
+        h.update(&digest.to_le_bytes());
     }
     h.update(&std::fs::read(root.join("fluffstation.dme")).unwrap_or_default());
     hash_scope_inputs(&mut h, root);
@@ -245,9 +311,14 @@ fn gen_store_dir() -> Option<std::path::PathBuf> {
 const GEN_STORE_KEEP: usize = 40;
 static GEN_STORE_SEQ: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Restores the stored outputs for `key` into the tree; the paths written, or None (no entry, a damaged one, or nothing to restore).
-fn gen_store_restore(key: u128, root: &Path) -> Option<Vec<std::path::PathBuf>> {
+/// Return the outputs and whether each needed writing. Already-correct files
+/// are verified against the manifest directly, without reading a second copy.
+fn gen_store_restore(key: u128, root: &Path) -> Option<Vec<(std::path::PathBuf, bool)>> {
     let dir = gen_store_dir()?.join(format!("{:032x}", key));
+    restore_generated_files(&dir, root)
+}
+
+fn restore_generated_files(dir: &Path, root: &Path) -> Option<Vec<(std::path::PathBuf, bool)>> {
     let manifest = std::fs::read_to_string(dir.join("manifest")).ok()?;
     let mut rows: Vec<(String, u128)> = Vec::new();
     for line in manifest.lines() {
@@ -257,26 +328,58 @@ fn gen_store_restore(key: u128, root: &Path) -> Option<Vec<std::path::PathBuf>> 
     if rows.is_empty() {
         return None;
     }
-    // Verify every file before writing any: a damaged entry restores nothing.
-    for (rel, d) in &rows {
-        if file_digest(&dir.join("files").join(rel)) != Some(*d) {
-            return None;
-        }
-    }
-    let mut out = Vec::new();
+    // Verify every required replacement before writing any. A cache entry
+    // being pruned must never cause a partial read to be installed.
+    let mut out = Vec::with_capacity(rows.len());
+    let mut replacements = Vec::new();
     for (rel, d) in &rows {
         let dest = root.join(rel);
-        if file_digest(&dest) != Some(*d) {
-            if let Some(parent) = dest.parent() {
-                std::fs::create_dir_all(parent).ok()?;
+        let changed = file_digest(&dest) != Some(*d);
+        if changed {
+            let bytes = std::fs::read(dir.join("files").join(rel)).ok()?;
+            if u128::from_le_bytes(blake3::hash(&bytes).as_bytes()[..16].try_into().unwrap()) != *d {
+                return None;
             }
-            std::fs::copy(dir.join("files").join(rel), &dest).ok()?;
+            replacements.push((dest.clone(), bytes));
         }
-        out.push(dest);
+        out.push((dest, changed));
+    }
+    for (dest, bytes) in replacements {
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).ok()?;
+        }
+        let seq = GEN_STORE_SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = dest.with_extension(format!("restore-{}-{seq}.tmp", std::process::id()));
+        if std::fs::write(&tmp, bytes).and_then(|_| std::fs::rename(&tmp, &dest)).is_err() {
+            let _ = std::fs::remove_file(tmp);
+            return None;
+        }
     }
     // Touch the entry so pruning keeps what is in use.
     let _ = std::fs::write(dir.join("used"), b"");
     Some(out)
+}
+
+#[cfg(test)]
+#[test]
+fn restore_verifies_missing_outputs_before_replacing_any() {
+    let store = tempfile::tempdir().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let files = store.path().join("files");
+    std::fs::create_dir(&files).unwrap();
+    std::fs::write(files.join("a"), "new").unwrap();
+    let hash = file_digest(&files.join("a")).unwrap();
+    std::fs::write(store.path().join("manifest"), format!("a\t{hash:x}\nb\t{hash:x}\n")).unwrap();
+    let a = root.path().join("a");
+    let b = root.path().join("b");
+    std::fs::write(&a, "old").unwrap();
+    std::fs::write(files.join("b"), "bad").unwrap();
+    assert!(restore_generated_files(store.path(), root.path()).is_none());
+    assert_eq!(std::fs::read(&a).unwrap(), b"old");
+    std::fs::write(&b, "new").unwrap();
+    let restored = restore_generated_files(store.path(), root.path()).unwrap();
+    assert_eq!(restored, vec![(a.clone(), true), (b, false)]);
+    assert_eq!(std::fs::read(a).unwrap(), b"new");
 }
 
 fn gen_store_put(key: u128, root: &Path, results: &[super::gen::GenResult]) {
@@ -358,13 +461,13 @@ fn gen_timing_line(started: std::time::Instant, passes: usize, models: &[String]
 fn engine_stamp() -> String {
     // A model from dmbc's front end (`ANALYZE_PARSE=dmbc`) is its own engine: its outputs are neither the memo nor the shared store's.
     let parse = if crate::sem::provided_parse_selected() { "|parse=dmbc" } else { "" };
-    format!("gen-v1|{}{}", crate::cache::ENGINE_HASH, parse)
+    format!("gen-v3|{}{}", crate::cache::ENGINE_HASH, parse)
 }
 
 /// The outputs of the last converged run when nothing they depend on changed (None = run the generators).
 fn gen_memo_hit(tree: &crate::tree::Tree, root: &Path) -> Option<Vec<std::path::PathBuf>> {
-    let st: GenState = crate::incr::de(&std::fs::read(gen_state_path()?).ok()?).ok()?;
-    if st.engine != engine_stamp() || st.outputs.is_empty() || st.key != gen_input_key(tree, root) {
+    let mut st: GenState = crate::incr::de(&std::fs::read(gen_state_path()?).ok()?).ok()?;
+    if st.engine != engine_stamp() || st.outputs.is_empty() || st.key != gen_input_key(tree, root, &mut st) {
         return None;
     }
     let mut paths = Vec::new();
@@ -391,7 +494,8 @@ fn gen_memo_store(tree: &crate::tree::Tree, root: &Path, results: &[super::gen::
             None => return,
         }
     }
-    let st = GenState { engine: engine_stamp(), key: gen_input_key(tree, root), outputs };
+    let mut st = GenState { engine: engine_stamp(), outputs, ..Default::default() };
+    st.key = gen_input_key(tree, root, &mut st);
     if let Ok(bytes) = crate::incr::ser(&st) {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
@@ -410,7 +514,7 @@ fn gen_memo_store(tree: &crate::tree::Tree, root: &Path, results: &[super::gen::
 /// fixed point, then stage 1 on the settled files, so the full model (the 8-15 s parse) is built once against its final inputs. A
 /// stage that wrote something is followed by a pass on the reloaded tree until nothing changes, which also proves the fixed
 /// point. The generated files are not committed: every build runs this first (tools/build/build.ts GenTarget), so it must
-/// converge on its own. A run that converged records a digest of its inputs and outputs (`gen-state.bin`); the next run with the
+/// converge on its own. A run that converged records a digest of its inputs and outputs (`gen-state-v3.bin`); the next run with the
 /// same inputs and intact outputs returns at once.
 /// The generated files the `.dme` includes (`_generated/` directories) exist before the model is built: a fresh worktree has none, and
 /// the compiler's front end refuses a missing include. An empty file is what the generators then overwrite (they are gitignored build
@@ -466,6 +570,14 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
     // The stage 1 results of the pass that ran it: its files were written, and the next pass only proves stage 0 is still fresh.
     let mut stage1_results: Option<Vec<super::gen::GenResult>> = None;
     for pass in 0..6 {
+        if pass > 0 && crate::incr::hosted() {
+            // The previous Engine is gone. Transfer its model directly to the
+            // next pass instead of reading back all sixteen slices.
+            super::model_store::finish();
+            super::walk_cache::finish();
+            super::walk_cache::release_model();
+            super::model_store::keep_resident();
+        }
         passes = pass + 1;
         let o = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], ..Default::default() };
         let engine = match Engine::new(crate::run::registry(), o) {
@@ -475,6 +587,14 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                 return ExitCode::from(2);
             }
         };
+        // Each pass reloads the tree after generated writes. A source edit makes this
+        // request unpublishable regardless of how many more passes we run. Stop before
+        // repeating every generator. The final post-run verification remains necessary.
+        if pass > 0 && !check && first_key.is_some_and(|key| key != gen_store_key(&engine.tree, root)) {
+            eprintln!("analyze: gen: an input changed while the generators ran. Aborting before pass {}. Run it again.", pass + 1);
+            println!("{}", gen_timing_line(gen_started, pass, &super::model_store::take_log()));
+            return ExitCode::from(3);
+        }
         if pass == 0 && names.is_empty() {
             first_key = Some(gen_store_key(&engine.tree, root));
             if let Some(paths) = gen_memo_hit(&engine.tree, root) {
@@ -489,18 +609,24 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
             }
             // Another worktree generated these exact inputs: take its files instead of generating them.
             if !check {
-                if let Some(paths) = gen_store_restore(gen_store_key(&engine.tree, root), root) {
+                if let Some(paths) = gen_store_restore(first_key.expect("store key computed above"), root) {
                     // The restored files are part of the tree now; reload it and record the memo against the full state.
                     let o2 = Options { root: root.to_path_buf(), lints: vec!["sem/keys".to_string()], ..Default::default() };
                     if let Ok(e2) = Engine::new(crate::run::registry(), o2) {
+                        if Some(gen_store_key(&e2.tree, root)) != first_key {
+                            eprintln!("analyze: gen: an input changed during store restore. Run it again.");
+                            println!("{}", gen_timing_line(gen_started, 0, &[]));
+                            return ExitCode::from(3);
+                        }
                         let mut outputs = Vec::new();
-                        for p in &paths {
+                        for (p, _) in &paths {
                             if let Some(d) = file_digest(p) {
                                 outputs.push((p.to_string_lossy().to_string(), d));
                             }
                         }
                         // Also the TypeScript outputs and anything else the store holds are in `paths`; the memo is the same shape.
-                        let st = GenState { engine: engine_stamp(), key: gen_input_key(&e2.tree, root), outputs };
+                        let mut st = GenState { engine: engine_stamp(), outputs, ..Default::default() };
+                        st.key = gen_input_key(&e2.tree, root, &mut st);
                         if let (Some(path), Ok(bytes)) = (gen_state_path(), crate::incr::ser(&st)) {
                             if let Some(dir) = path.parent() {
                                 let _ = std::fs::create_dir_all(dir);
@@ -512,8 +638,8 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                         eprintln!("analyze: gen: restored {} file(s) from the shared store", paths.len());
                     }
                     println!("restored {} generated file(s) from the shared store", paths.len());
-                    for p in paths {
-                        println!("fresh {}", p.display());
+                    for (p, changed) in paths {
+                        println!("{} {}", if changed { "wrote" } else { "fresh" }, p.display());
                     }
                     println!("{}", gen_timing_line(gen_started, 0, &["another worktree generated these inputs".to_string()]));
                     return ExitCode::SUCCESS;
@@ -522,7 +648,10 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
         }
         // Stage 1 renders beside stage 0 on the same tree when this pass would run it next: it is committed only if stage 0 wrote
         // nothing (the tree it read is then the tree a serial pass would hand it), else dropped and rendered again on the reloaded tree.
-        let speculate = stage1_results.is_none() && hostio::var("GEN_SERIAL").is_err();
+        // On a writing first pass a stored tree may itself be stale. Never
+        // speculatively reparse it before declarations have settled.
+        let speculate = stage1_results.is_none() && hostio::var("GEN_SERIAL").is_err()
+            && (check || (pass > 0 && super::model_store::stored(root)));
         let (r0, spec1) = std::thread::scope(|s| {
             let spec = speculate.then(|| {
                 std::thread::Builder::new()
@@ -536,6 +665,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
         });
         let wrote0: Vec<_> = r0.iter().filter(|r| r.state == super::gen::State::Written).map(|r| r.path.clone()).collect();
         if !check && !wrote0.is_empty() {
+            println!("gen: pass {}: stage 0 changed {} file(s), reloading declarations", passes, wrote0.len());
             // Stage 1 reads these files: reload the tree and start over.
             if trace {
                 eprintln!("analyze: gen pass {}: stage 0 wrote {} file(s); reloading before stage 1", pass + 1, wrote0.len());
@@ -583,6 +713,7 @@ pub fn gen(args: &[String], root: &Path) -> ExitCode {
                 }
             }
         }
+        println!("gen: pass {}: stage 1 changed {}", passes, wrote1.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", "));
         let model_written = wrote1.iter().any(|p| p.extension().is_some_and(|e| e == "dm"));
         written.extend(wrote1);
         // A stage 1 file is part of the model the stage 1 generators read: its declarations (`tracked_lists.dm`'s `<list>_version` vars
@@ -683,4 +814,17 @@ pub fn fixture(args: &[String], root: &Path) -> ExitCode {
         println!("wrote {}", dir.join("expected.txt").display());
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+#[test]
+fn generator_projection_keeps_generator_inputs_exact() {
+    let key = generator_body_key;
+    assert_eq!(key("/obj/proc/p()\n\treturn 202\n"), key("/obj/proc/p()\n\treturn 203\n"));
+    assert_eq!(key("/obj/p()\n\tvalue += 2\n"), key("/obj/p()\n\tvalue += 3\n"));
+    for text in ["\treturn 2", "/obj\n\tvar/a = 2", "/obj/p(x = 2)\n", "/obj/p()\n\treturn CALL(2)",
+        "/obj/p()\n\treturn list[2]", "/obj/p()\n\treturn \"2\"", "/obj/p()\n\treturn 2 //: num"] {
+        assert_ne!(key(text), key(&text.replace('2', "3")));
+    }
+    assert_ne!(key("/obj/p()\n\treturn 0"), key("/obj/p()\n\treturn 1"));
 }

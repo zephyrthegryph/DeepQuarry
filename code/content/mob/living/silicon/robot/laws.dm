@@ -1,10 +1,10 @@
-/mob/living/silicon/robot/proc/cmd_show_laws()
+/mob/living/silicon/robot/proc/cmd_show_laws() as null
 	show_laws()
 
-/mob/living/silicon/robot/proc/cmd_show_laws_op(datum/act/op/A)
+/mob/living/silicon/robot/proc/cmd_show_laws_op(datum/act/op/A) as null
 	cmd_show_laws()
 
-/mob/living/silicon/robot/show_laws(everyone = 0)
+/mob/living/silicon/robot/show_laws(everyone = 0 as num)
 	laws_sanity_check()
 	var/who
 	var/mob/living/original
@@ -53,5 +53,5 @@
 	..()
 	return
 
-/mob/living/silicon/robot/proc/robot_checklaws()
+/mob/living/silicon/robot/proc/robot_checklaws() as null
 	subsystem_law_manager()

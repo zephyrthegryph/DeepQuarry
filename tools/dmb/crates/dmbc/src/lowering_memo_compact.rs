@@ -185,7 +185,7 @@ pub(crate) struct Payload<'a> {
     /// current world, so every read the world determines is current without resolving it.
     #[serde(skip)]
     world_certified: bool,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     pub(crate) key: Cow<'a, [u8]>,
     pub(crate) identity: ProcedureIdentity,
     #[serde(borrow)]
@@ -194,7 +194,7 @@ pub(crate) struct Payload<'a> {
     pub(crate) versions: BoundedVec<(ReadDomain, u128)>,
     pub(crate) debug: BoundedVec<crate::debug_sources::RelativeDebugAnchor>,
     pub(crate) required_types: BoundedVec<SymbolId>,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     abi: Cow<'a, [u8]>,
     #[serde(borrow)]
     executable: crate::symbolic::procedure_artifact::disk::Encoded<'a>,
@@ -213,28 +213,23 @@ pub(crate) fn encode_with_id<'a>(
 ) -> Option<(Vec<u8>, u128)> {
     let recipes = value.modified_recipes()?;
     let artifact = value.shared_artifact();
-    let requests = artifact.disk_type_requests_with_modified(
-        &recipes
-            .iter()
-            .map(|r| r.disk_evidence())
-            .collect::<Vec<_>>(),
-    );
+    let evidence: Vec<_> = recipes.iter().map(|recipe| recipe.disk_evidence()).collect();
+    let requests = artifact.disk_type_requests_with_modified(&evidence);
     if requests != value.required_types() {
         return None;
     }
     let executable = artifact.disk_encoded()?;
     let identity = value.identity();
-    let reads: Vec<_> = reads.into_iter().collect();
-    let typed_answers = BoundedVec(
-        reads
-            .iter()
-            .map(|r| dm_ir::PortableResolvedAnswer::capture_declared(&r.answer))
-            .collect(),
-    );
+    let (typed, wire): (Vec<_>, Vec<_>) = reads.into_iter().map(|read| {
+        (dm_ir::PortableResolvedAnswer::capture_declared(&read.answer), ReadWire {
+            query: read.query,
+            answer: Cow::Owned(read.answer.canonical_bytes()),
+        })
+    }).unzip();
     let mut payload = Payload {
         verified_answers: Default::default(),
         world_certified: false,
-        typed_answers,
+        typed_answers: BoundedVec(typed),
         key: Cow::Borrowed(key),
         identity: ProcedureIdentity {
             owner: identity.owner,
@@ -242,15 +237,7 @@ pub(crate) fn encode_with_id<'a>(
             verb: identity.namespace == crate::lowering::Namespace::Verb,
             occurrence: identity.occurrence,
         },
-        reads: BoundedVec(
-            reads
-                .into_iter()
-                .map(|r| ReadWire {
-                    query: r.query,
-                    answer: Cow::Owned(r.answer.canonical_bytes()),
-                })
-                .collect(),
-        ),
+        reads: BoundedVec(wire),
         versions: BoundedVec(
             versions
                 .iter()
@@ -263,7 +250,7 @@ pub(crate) fn encode_with_id<'a>(
         abi: Cow::Owned(artifact.disk_abi()?),
         executable,
         helpers: BoundedVec(artifact.disk_helpers()?),
-        recipes: BoundedVec(recipes.iter().map(|r| r.disk_evidence()).collect()),
+        recipes: BoundedVec(evidence),
         instances: BoundedVec(artifact.disk_instances().to_vec()),
     };
     mandatory_declaration_reads(payload.identity, &payload.reads.0).then_some(())?;

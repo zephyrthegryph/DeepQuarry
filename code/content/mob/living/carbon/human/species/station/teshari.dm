@@ -1,5 +1,5 @@
 // allow teshari to always be scooped, as long as pref is enabled
-/mob/living/proc/micro_scoop_with_actor(mob/user, atom/over_object)
+/mob/living/proc/micro_scoop_with_actor(mob/user, atom/over_object) as num
 	// make sure src (The dragged) is human
 	if(!istype(src, /mob/living/carbon/human))
 		return FALSE

@@ -32,7 +32,7 @@
 	resistance_flags = FIRE_PROOF | ACID_PROOF | LAVA_PROOF
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A field starts down (the generator charges it), unless a diffuser stops it.
-/obj/effect/energy_field/proc/raise_field(new_gen)
+/obj/effect/energy_field/proc/raise_field(new_gen) as null
 	update_integrity(0)
 	if(nearby_active_shield_diffuser(src))
 		spent(src)
@@ -41,13 +41,13 @@
 
 // Leaves its generator's field (a shield generator or a forcefield artifact).
 
-/obj/effect/energy_field/on_destroy(force)
+/obj/effect/energy_field/on_destroy(force as num)
 	update_nearby_tiles()
 	..()
 
 
 /// A blast drains the field instead of damaging it.
-/obj/effect/energy_field/proc/field_blast_drain(datum/act/hit/explosion/A)
+/obj/effect/energy_field/proc/field_blast_drain(datum/act/hit/explosion/A) as num
 	var/datum/damage_packet/packet = A.packet
 	adjust_strength(-(4 - packet.severity) * 4)
 	return OP_OK
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/effect/energy_field)
 	ref_one(nameof(my_gen), on_other_deleted = OTHER_DELETE_ME) // meaningless without it (D2)
 
 /// Old attackby: a forceful hit weakens the field; the item's normal handling carries on.
-/obj/effect/energy_field/proc/interaction_hit_energy_field(datum/act/op/A)
+/obj/effect/energy_field/proc/interaction_hit_energy_field(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(combat_of(held).force)
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/effect/energy_field)
 		user.setClickCooldown(user.get_attack_speed(held))
 	return OP_DECLINE
 
-/obj/effect/energy_field/proc/smashed_by(datum/act/hit/generic/A)
+/obj/effect/energy_field/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	if(damage)
@@ -85,12 +85,12 @@ CAPABILITIES(/obj/effect/energy_field)
 	return OP_OK
 
 /// Old attack_hand: harmless, but still produces the 'impact' effect; the touch carries on.
-/obj/effect/energy_field/proc/interaction_touch_energy_field(datum/act/op/A)
+/obj/effect/energy_field/proc/interaction_touch_energy_field(datum/act/op/A) as num
 	impact_effect(3)
 	return OP_DECLINE
 
 /// The bump notice: something walked into it (was Bumped()).
-/obj/effect/energy_field/proc/bumped_by(datum/act/bump_act)
+/obj/effect/energy_field/proc/bumped_by(datum/act/bump_act) as null
 	impact_effect(2)
 
 /obj/effect/energy_field/handle_meteor_impact(obj/effect/meteor/meteor)
@@ -104,18 +104,18 @@ CAPABILITIES(/obj/effect/energy_field)
 	return penetrated // If the shield's still around, the meteor was successfully stopped, otherwise keep going and plow into the station.
 
 /// Field strength in Renwicks.
-/obj/effect/energy_field/proc/get_strength()
+/obj/effect/energy_field/proc/get_strength() as num
 	return get_integrity() / FIELD_INTEGRITY_PER_RENWICK
 
-/obj/effect/energy_field/proc/set_strength(renwicks)
+/obj/effect/energy_field/proc/set_strength(renwicks as num) as null
 	update_integrity(clamp(renwicks * FIELD_INTEGRITY_PER_RENWICK, 0, max_integrity))
 
-/obj/effect/energy_field/proc/set_max_strength(renwicks)
+/obj/effect/energy_field/proc/set_max_strength(renwicks as num) as null
 	set_max_integrity(renwicks * FIELD_INTEGRITY_PER_RENWICK)
 	if(get_integrity() > max_integrity)
 		update_integrity(max_integrity)
 
-/obj/effect/energy_field/proc/adjust_strength(amount, impact = 1)
+/obj/effect/energy_field/proc/adjust_strength(amount as num, impact = 1 as num) as null
 	if(amount < 0) // Taking damage.
 		if(impact)
 			impact_effect(round(abs(amount * 2)))
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/effect/energy_field)
 	else if(amount > 0) // Healing damage.
 		repair_damage(amount * FIELD_INTEGRITY_PER_RENWICK)
 
-/obj/effect/energy_field/on_update_integrity(old_value, new_value)
+/obj/effect/energy_field/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	var/old_density = density
 	//if we take too much damage, drop out - the generator will bring us back up if we have enough power
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/effect/energy_field)
 		update_nearby_tiles()
 
 /// A drained field stays up for its generator to recharge.
-/obj/effect/energy_field/atom_destruction(damage_flag)
+/obj/effect/energy_field/atom_destruction(damage_flag as num|text)
 	SHOULD_CALL_PARENT(FALSE)
 	return
 
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/effect/energy_field)
 			look.overlay(look_overlay_image(icon, "shield_edge", dir = direction))
 
 // Small visual effect, makes the shield tiles brighten up by becoming more opaque for a moment, and spreads to nearby shields.
-/obj/effect/energy_field/proc/impact_effect(i, list/affected_shields = list())
+/obj/effect/energy_field/proc/impact_effect(i as num, list/affected_shields = list()) as null
 	i = between(1, i, 10)
 	set_alpha(200)
 	animate(src, alpha = initial(alpha), time = 1 SECOND)
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/effect/energy_field)
 	if(i)
 		after(src, 0.2 SECONDS, PROC_REF(spread_impact), with = list(i, affected_shields))
 
-/obj/effect/energy_field/proc/spread_impact(i, list/affected_shields)
+/obj/effect/energy_field/proc/spread_impact(i as num, list/affected_shields) as null
 	for(var/direction in GLOB.cardinal)
 		var/turf/T = get_step(src, direction)
 		if(T) // Incase we somehow stepped off the map.

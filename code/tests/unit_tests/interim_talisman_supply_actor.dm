@@ -4,7 +4,7 @@
 	exercise_supply()
 	test_driver_end()
 
-/datum/unit_test/interim_talisman_supply_actor/proc/exercise_supply()
+/datum/unit_test/interim_talisman_supply_actor/proc/exercise_supply() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()
@@ -44,7 +44,7 @@
 	exercise_release()
 	test_driver_end()
 
-/datum/unit_test/interim_talisman_supply_released/proc/exercise_release()
+/datum/unit_test/interim_talisman_supply_released/proc/exercise_release() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()

@@ -11,11 +11,11 @@
 MSG_DEF_SELF(welder/off, "Turn on the welding tool first!")
 
 /// A lit welding tool in hand, spending `fuel` units of it at the commit (the welder profile's wait, sound and verbs come with tool()).
-/proc/lit_welder(fuel = 1 as num)
+/proc/lit_welder(fuel = 1 as num) as /list /*returns: list(/datum/entry/part|null)*/
 	return list(tool(TOOL_WELDER), costs(RES_FUEL, fuel), needs(req_welder_lit()))
 
 /// The welding tool in hand is lit.
-/proc/req_welder_lit(because = null, fails = null)
+/proc/req_welder_lit(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/welder_lit, list("because" = because)), fails)
 
 /datum/entry/part/req/welder_lit

@@ -20,17 +20,17 @@ CAPABILITIES(/obj/item/spell/reflect)
 	look_glow(GLOW(3, 2, "#006AFF"))
 
 /// The caster is told how long the shield lasts, and it expires then.
-/obj/item/spell/reflect/proc/start_shield_timer()
+/obj/item/spell/reflect/proc/start_shield_timer() as null
 	to_chat(owner_ref(), span_notice("Your shield will expire in 5 seconds!"))
 	expire(5 SECONDS)
 
 // the caster is told the shield expired.
-/obj/item/spell/reflect/on_destroy(force)
+/obj/item/spell/reflect/on_destroy(force as num)
 	if(owner_ref())
 		to_chat(owner_ref(), span_danger("Your shield expires!"), type = MESSAGE_TYPE_WARNING)
 	..()
 
-/obj/item/spell/reflect/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/spell/reflect/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(user.incapacitated())
 		return 0
 
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/spell/reflect)
 		return 1
 	return 0
 
-/obj/item/spell/reflect/proc/expire_reflect()
+/obj/item/spell/reflect/proc/expire_reflect() as null
 	to_chat(owner_ref(), span_danger("Your shield fades due being used up!"), type = MESSAGE_TYPE_WARNING)
 	spent(src)
 

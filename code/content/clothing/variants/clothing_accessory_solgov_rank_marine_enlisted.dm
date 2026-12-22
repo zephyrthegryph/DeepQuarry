@@ -1,6 +1,6 @@
 // Auto-generated. 11 variants of /obj/item/clothing/accessory/solgov/rank/marine/enlisted.
 
-GLOBAL_LIST_INIT(variants_accessory_solgov_rank_marine_enlisted, list(
+GLOBAL_LIST_INIT(variants_accessory_solgov_rank_marine_enlisted, list( //: list(text = list(text = text))
 	"e2" = list("name" = "ranks (E-2 private second class)", "desc" = "Insignia denoting the rank of Private Second Class."),
 	"e3" = list("name" = "ranks (E-3 private first class)", "desc" = "Insignia denoting the rank of Private First Class."),
 	"e4" = list("name" = "ranks (E-4 corporal)", "desc" = "Insignia denoting the rank of Corporal."),
@@ -18,5 +18,5 @@ CAPABILITIES(/obj/item/clothing/accessory/solgov/rank/marine/enlisted)
 	variants(nameof(variant), PROC_REF(variant_table))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/accessory/solgov/rank/marine/enlisted/proc/variant_table()
+/obj/item/clothing/accessory/solgov/rank/marine/enlisted/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_accessory_solgov_rank_marine_enlisted

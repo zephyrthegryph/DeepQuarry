@@ -4,7 +4,7 @@
 
 /// One step of an item's periodic work. The legacy periodic lane is not driven by the test clock, so the tests call the step the lane would (an adapter:
 /// only its body changes when the family moves to every()).
-/proc/hci2b_step(obj/item/I)
+/proc/hci2b_step(obj/item/I) as null
 	if(istype(I, /obj/item/flame))
 		var/obj/item/flame/F = I
 		F.flame_step(null)

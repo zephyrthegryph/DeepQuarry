@@ -4,20 +4,20 @@
 	/// The item doing the removing.
 	var/obj/item/owner
 	/// Line sent to the user on successful removal.
-	var/success_feedback
+	var/success_feedback //: text|null
 	/// Line forcesaid by the user on successful removal.
-	var/success_forcesay
+	var/success_forcesay //: text|null
 	/// A PROC_REF on the owning item, called as owner.on_clear(effect, user) when an effect is removed (holder_call()).
-	var/on_clear
+	var/on_clear //: text|/proc|null
 	/// A typecache of all effects we can clear with our item.
-	var/list/effects_we_clear // typecache
+	var/list/effects_we_clear /* typecache */ //: list(path)
 	/// If above 0, how long it takes while standing still to remove the effect.
 	var/time_to_remove = 0 SECONDS as num
 
 CAPABILITIES(/datum/effect_remover)
 	ref_one(nameof(owner))
 
-/datum/effect_remover/New(obj/item/new_owner, success_forcesay, success_feedback, on_clear, effects_we_clear, time_to_remove)
+/datum/effect_remover/New(obj/item/new_owner, success_forcesay, success_feedback, on_clear /*: /proc|text */, effects_we_clear, time_to_remove as num)
 	PROC_SLOT(on_clear)
 	..()
 	if(!isitem(new_owner))
@@ -33,7 +33,7 @@ CAPABILITIES(/datum/effect_remover)
 	src.time_to_remove = time_to_remove
 	observe(owner, /datum/notice/pre_attacked, src, then(PROC_REF(try_remove_effect)))
 
-/datum/effect_remover/proc/try_remove_effect(datum/act/notice/N)
+/datum/effect_remover/proc/try_remove_effect(datum/act/notice/N) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/pre_attacked/event = N
 	var/atom/target = event.target_
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/effect_remover)
 		do_remove_effects(target, user)
 		return
 
-/datum/effect_remover/proc/do_remove_effects(obj/effect/target, mob/living/user)
+/datum/effect_remover/proc/do_remove_effects(obj/effect/target, mob/living/user) as null
 	if(on_clear && !QDELETED(owner))
 		holder_call(owner, on_clear, list(target, user))
 

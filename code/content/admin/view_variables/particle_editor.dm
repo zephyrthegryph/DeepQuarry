@@ -19,8 +19,8 @@ CAPABILITIES(/datum/particle_editor)
 	. += get_asset_datum(/datum/asset/simple/particle_editor)
 
 ///returns ui_data values for the particle editor
-/particles/proc/return_ui_representation(mob/user)
-	var/data = list()
+/particles/proc/return_ui_representation(mob/user) as /list /*returns: list(text = json)*/
+	var/list/data = list()
 	//affect entire set: no generators
 	data["width"] = width //float
 	data["height"] = height //float
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/particle_editor)
 	data["particle_data"] = target().particles.return_ui_representation(user)
 	return data
 
-/datum/particle_editor/proc/ui_act_delete_and_close(datum/act/op/A)
+/datum/particle_editor/proc/ui_act_delete_and_close(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	ui?.close()
@@ -123,18 +123,18 @@ CAPABILITIES(/datum/particle_editor)
 	rel_clear(src, nameof(target))
 	. = FALSE
 
-/datum/particle_editor/proc/particle_type_choices(datum/act/op/A)
+/datum/particle_editor/proc/particle_type_choices(datum/act/op/A) as /list /*returns: list(text = path)*/
 	return make_types_fancy(typesof(/particles))
 
-/datum/particle_editor/proc/ui_act_new_type(datum/act/op/A)
-	var/list/types = make_types_fancy(typesof(/particles))
+/datum/particle_editor/proc/ui_act_new_type(datum/act/op/A) as num
+	var/list/types /*: list(text = path) */ = make_types_fancy(typesof(/particles))
 	var/new_type = types[A.step_value("type")]
 	if(!ispath(new_type, /particles))
 		return
 	return apply_particle_type(new_type)
 
-/datum/particle_editor/proc/ui_act_transform_size(datum/act/op/A, new_value)
-	var/static/list/matrix_size = list("Simple Matrix" = 6, "Complex Matrix" = 12, "Projection Matrix" = 16)
+/datum/particle_editor/proc/ui_act_transform_size(datum/act/op/A, new_value) as num
+	var/static/list/matrix_size /*: list(text = num) */ = list("Simple Matrix" = 6, "Complex Matrix" = 12, "Projection Matrix" = 16)
 	var/new_size = matrix_size[new_value]
 	if(!new_size)
 		return FALSE
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/particle_editor)
 				target().particles.transform = TRANSFORM_PROJECTION_MATRIX_IDENTITY
 		return
 
-/datum/particle_editor/proc/ui_act_edit(datum/act/op/A, new_value, var_arg, var_mod_arg)
+/datum/particle_editor/proc/ui_act_edit(datum/act/op/A, new_value, var_arg as text, var_mod_arg as text) as num
 	var/mob/user = A.actor
 	if(!isnull(new_value) && !islist(new_value))
 		return FALSE
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/particle_editor)
 	return target
 
 /// The icon questions of an "add icon" edit are answered.
-/datum/particle_editor/proc/icon_added(datum/ask_sequence/picker/icon_pick/asked)
+/datum/particle_editor/proc/icon_added(datum/ask_sequence/picker/icon_pick/asked) as null
 	var/var_value = asked.get("result")
 	if(!var_value || !target())
 		return
@@ -228,7 +228,7 @@ CAPABILITIES(/datum/particle_editor)
 	target().particles.datum_flags |= DF_VAR_EDITED
 	SStgui.update_uis(src)
 
-/datum/particle_editor/proc/apply_particle_type(new_type)
+/datum/particle_editor/proc/apply_particle_type(new_type /*: path */) as num
 	target().particles = new new_type
 	target().particles.datum_flags |= DF_VAR_EDITED
 	return TRUE

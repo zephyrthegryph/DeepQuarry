@@ -105,7 +105,7 @@ CAPABILITIES(/obj/item/projectile/energy/lightingspark/nanoweave)
 CAPABILITIES(/obj/item/projectile/knockback)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/knockback/on_hit(atom/movable/target, blocked = 0)
+/obj/item/projectile/knockback/on_hit(atom/movable/target, blocked = 0 as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		var/throwdir = get_dir(firer,L)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/projectile/knockback)
 CAPABILITIES(/obj/item/projectile/metalball)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/metalball/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/metalball/on_hit(atom/target, blocked = 0 as num)
 	if(isturf(target.loc))
 		var/obj/structure/foamedmetal/W = locate_within(get_turf(target), /obj/structure/foamedmetal)
 		if(!W)
@@ -166,7 +166,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot)
 		/obj/item/prop/deconstructable/gigacell = 100,
 			)
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/boss/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/boss/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	var/rng_cycle
 	if(attackcycle == 1)
@@ -222,7 +222,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot)
 /mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/cyan/event
 	endurance = 3000
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/cyan/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/cyan/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Phase 3
@@ -264,7 +264,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot)
 /mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/green/event
 	endurance = 3000
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/green/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/green/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Phase 3
@@ -420,7 +420,7 @@ CAPABILITIES(/obj/item/prop/nanoweave/terraformers)
 
 
 /*
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/green/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/green/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Phase 3 1 safe zone

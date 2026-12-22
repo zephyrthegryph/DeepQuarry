@@ -9,7 +9,7 @@
 	run_spell_ask()
 	test_driver_end()
 
-/datum/unit_test/spell_ask/proc/run_spell_ask()
+/datum/unit_test/spell_ask/proc/run_spell_ask() as null
 	return
 
 /// A selectable two-target stun that takes its charge from a counter.

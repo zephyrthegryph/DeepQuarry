@@ -16,13 +16,13 @@ handles linking back and forth.
 	///Material container. the value is either the silo or local
 	var/datum/material_container/mat_container
 	///Should we create a local storage if we can't connect to silo
-	var/allow_standalone
+	var/allow_standalone //: num|null
 	///Local size of container when silo = null
 	var/local_size = INFINITY as num
 	///Flags used for the local material container(exceptions for item insert & intent flags)
 	var/mat_container_flags = NONE as num
 	///List of event path -> owner proc ref to hook onto the local container
-	var/list/mat_container_events
+	var/list/mat_container_events //: list(path = /datum/entry)
 	///The machine this connection belongs to (holds us in one of its vars; deletes us with it).
 	var/atom/owner
 	///Our own container when not linked to a silo (owned).
@@ -37,11 +37,11 @@ CAPABILITIES(/datum/remote_materials)
 
 /datum/remote_materials/New(
 	atom/new_owner,
-	mapload,
-	allow_standalone = TRUE,
-	force_connect = FALSE,
-	mat_container_flags = NONE,
-	list/mat_container_events = null,
+	mapload /*: num */,
+	allow_standalone /*: num */ = TRUE,
+	force_connect /*: num */ = FALSE,
+	mat_container_flags = NONE as num,
+	list/mat_container_events /*: list(path = /datum/entry) */ = null,
 )
 	..()
 	if (!isatom(new_owner))
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/remote_materials)
  * connect_to_silo- if true connect to global silo. If not successfull then go to local storage
  * only if allow_standalone = TRUE, else you a null mat_container
  */
-/datum/remote_materials/proc/_PrepareStorage(connect_to_silo)
+/datum/remote_materials/proc/_PrepareStorage(connect_to_silo as num) as null
 	PRIVATE_PROC(TRUE)
 
 	if (connect_to_silo)
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/remote_materials)
 		allow_standalone = FALSE
 		disconnect()
 
-/datum/remote_materials/proc/_MakeLocal()
+/datum/remote_materials/proc/_MakeLocal() as null
 	PRIVATE_PROC(TRUE)
 
 	rel_clear(src, nameof(silo))
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/remote_materials)
 	rel_set(src, nameof(mat_container), local_container)
 
 /// Adds/Removes this connection from the silo
-/datum/remote_materials/proc/toggle_holding()
+/datum/remote_materials/proc/toggle_holding() as null
 	if(isnull(silo()))
 		return
 
@@ -123,14 +123,14 @@ CAPABILITIES(/datum/remote_materials)
  *
  * * size - the new size for local storage. measured in SHEET_MATERIAL_SIZE units
  */
-/datum/remote_materials/proc/set_local_size(size)
+/datum/remote_materials/proc/set_local_size(size as num) as null
 	local_size = size
 	tracked_changed(src, nameof(local_size))
 	if (!silo() && mat_container())
 		mat_container().set_max_amount(size)
 
 ///Disconnects this connection from the silo
-/datum/remote_materials/proc/disconnect()
+/datum/remote_materials/proc/disconnect() as null
 	if(isnull(silo()))
 		return
 
@@ -141,7 +141,7 @@ CAPABILITIES(/datum/remote_materials)
 	if (allow_standalone)
 		_MakeLocal()
 
-/datum/remote_materials/proc/OnMultitool(datum/source, mob/user, obj/item/multitool/M)
+/datum/remote_materials/proc/OnMultitool(datum/source, mob/user, obj/item/multitool/M) as num
 	SHOULD_NOT_SLEEP(TRUE)
 
 	. = NONE
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/remote_materials)
 		to_chat(user, span_notice("You connect [owner] to [silo()] from the multitool's buffer."))
 		return TRUE
 
-/datum/remote_materials/proc/on_item_insert(datum/act/attackby/use)
+/datum/remote_materials/proc/on_item_insert(datum/act/attackby/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/item/target = use.item
 	var/mob/living/user = use.user
@@ -204,7 +204,7 @@ CAPABILITIES(/datum/remote_materials)
 	return attempt_insert(user, target) ? TRUE : HOOK_DECLINE
 
 /// Insert mats into silo
-/datum/remote_materials/proc/attempt_insert(mob/living/user, obj/item/target)
+/datum/remote_materials/proc/attempt_insert(mob/living/user, obj/item/target) as num
 	if(silo())
 		mat_container().user_insert(target, user, owner)
 		return TRUE
@@ -218,14 +218,14 @@ CAPABILITIES(/datum/remote_materials)
  *
  * Returns true if both are on the station or same z level
  */
-/datum/remote_materials/proc/check_z_level(obj/silo_to_check = silo())
+/datum/remote_materials/proc/check_z_level(obj/silo_to_check = silo()) as num
 	if(isnull(silo_to_check))
 		return FALSE
 
 	return is_valid_z_level(get_turf(silo_to_check), get_turf(owner))
 
 /// returns TRUE if this connection put on hold by the silo
-/datum/remote_materials/proc/on_hold()
+/datum/remote_materials/proc/on_hold() as num
 	return check_z_level() ? (src in silo().holds) : FALSE
 
 /**
@@ -237,7 +237,7 @@ CAPABILITIES(/datum/remote_materials)
  * Arguments
  * * check_hold - should we check if the silo() is on hold
  */
-/datum/remote_materials/proc/can_use_resource(check_hold = TRUE)
+/datum/remote_materials/proc/can_use_resource(check_hold = TRUE as num) as num
 	var/atom/movable/movable_parent = owner
 	if (!istype(movable_parent))
 		return FALSE
@@ -260,11 +260,11 @@ CAPABILITIES(/datum/remote_materials)
  * action- For logging only. e.g. build, create, i.e. the action you are trying to perform
  * name- For logging only. the design you are trying to build e.g. matter bin, etc.
  */
-/datum/remote_materials/proc/use_materials(list/mats, coefficient = 1, multiplier = 1, action = "build", name = "design")
+/datum/remote_materials/proc/use_materials(list/mats /*: list(/datum/material = num) */, coefficient = 1 as num, multiplier = 1 as num, action = "build" as text, name = "design" as text) as num
 	if(!can_use_resource())
 		return 0
 
-	var/list/rebuilt_mats = list()
+	var/list/rebuilt_mats /*: list(/datum/material = num) */ = list()
 	for(var/datum/material/req_mat as anything in mats)
 		var/imat = mats[req_mat]
 		if(!istype(req_mat))
@@ -274,7 +274,7 @@ CAPABILITIES(/datum/remote_materials)
 	var/amount_consumed = mat_container().use_materials(rebuilt_mats, coefficient, multiplier)
 
 	if (silo())//log only if silo is linked
-		var/list/scaled_mats = list()
+		var/list/scaled_mats /*: list(/datum/material = num) */ = list()
 		for(var/i in rebuilt_mats)
 			scaled_mats[i] = OPTIMAL_COST(OPTIMAL_COST(rebuilt_mats[i] * coefficient) * multiplier)
 		silo().silo_log(owner, action, -multiplier, name, scaled_mats)
@@ -289,7 +289,7 @@ CAPABILITIES(/datum/remote_materials)
  * eject_amount- how many sheets to eject
  * [drop_target][atom]- optional where to drop the sheets. null means it is dropped at our owner location
  */
-/datum/remote_materials/proc/eject_sheets(datum/material/material_ref, eject_amount, atom/drop_target = null)
+/datum/remote_materials/proc/eject_sheets(datum/material/material_ref, eject_amount as num, atom/drop_target = null) as num
 	if(!can_use_resource())
 		return 0
 
@@ -306,7 +306,7 @@ CAPABILITIES(/datum/remote_materials)
  * * obj/item/weapon - the item you are trying to insert
  * * multiplier - the multiplier applied on the materials consumed
  */
-/datum/remote_materials/proc/insert_item(obj/item/weapon, multiplier = 1)
+/datum/remote_materials/proc/insert_item(obj/item/weapon, multiplier = 1 as num) as num
 	if(!can_use_resource(FALSE))
 		return MATERIAL_INSERT_ITEM_FAILURE
 

@@ -41,16 +41,16 @@
 	var/sees_masked = FALSE as num
 
 /// Profile type -> its registered singleton (created on first use).
-GLOBAL_LIST_EMPTY(diagnostic_profiles)
+GLOBAL_LIST_EMPTY(diagnostic_profiles) //: list(path = /datum/diagnostic_profile)
 
 /// Profiles are registry singletons: a /datum/diagnostic_profile var is implicitly shared.
 REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 
-/proc/registry_diagnostic_profile(datum/diagnostic_profile/D)
+/proc/registry_diagnostic_profile(datum/diagnostic_profile/D) as /datum/diagnostic_profile
 	return GLOB.diagnostic_profiles[D.type]
 
 /// The shared singleton for a profile type.
-/proc/diagnostic_profile(profile_type)
+/proc/diagnostic_profile(profile_type /*: path /datum/diagnostic_profile */) as /datum/diagnostic_profile
 	READS_FROM()
 	. = GLOB.diagnostic_profiles[profile_type]
 	if(!.)
@@ -76,6 +76,12 @@ REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 	senses = PRESENT_VISIBLE
 	vitals = VITALS_PULSE
 
+/// Only findings expressed in drawn blood, never the donor's live state.
+/datum/diagnostic_profile/blood_sample
+	name = "blood sample"
+	senses = PRESENT_LAB
+	biology = BIOLOGY_ORGANIC
+
 /// Suit sensors: coarse vitals over the crew monitor.
 /datum/diagnostic_profile/suit_sensors
 	name = "suit sensors"
@@ -96,25 +102,25 @@ REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 	localize = TRUE
 	scan_level = SCANNABLE_ADVANCED
 
-/// Advanced analyzer: internal imaging, full vitals, clinical hints.
+/// Advanced analyzer: internal imaging, full vitals.
 /datum/diagnostic_profile/health_analyzer/advanced
+	describe = TRUE
+	hints = TRUE
 	name = "advanced health analyzer"
 	senses = PRESENT_VISIBLE | PRESENT_SURFACE | PRESENT_INTERNAL
 	vitals = VITALS_ALL
 	part_detail = DIAG_PARTS_BANDS
 	localize = TRUE
-	describe = TRUE
-	hints = TRUE
 	scan_level = SCANNABLE_DIFFICULT
 
 /datum/diagnostic_profile/health_analyzer/phasic
+	describe = TRUE
+	hints = TRUE
 	name = "phasic health analyzer"
 	senses = PRESENT_VISIBLE | PRESENT_SURFACE | PRESENT_INTERNAL | PRESENT_LAB
 	vitals = VITALS_ALL
 	part_detail = DIAG_PARTS_BANDS
 	localize = TRUE
-	describe = TRUE
-	hints = TRUE
 	trends = TRUE
 	scan_level = SCANNABLE_SECRETIVE
 
@@ -150,25 +156,25 @@ REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 
 /// Cyborg analyzer: the synthetic diagnostic bus.
 /datum/diagnostic_profile/robot_analyzer
+	describe = TRUE
+	hints = TRUE
 	name = "cyborg analyzer"
 	senses = PRESENT_VISIBLE | PRESENT_SYNTHETIC
 	biology = BIOLOGY_SYNTHETIC | BIOLOGY_NANOFORM
 	vitals = VITALS_TEMP | VITALS_CONSCIOUSNESS
 	part_detail = DIAG_PARTS_BANDS
 	localize = TRUE
-	describe = TRUE
-	hints = TRUE
 
 /// Nanite swarm telemetry (protean diagnostics).
 /datum/diagnostic_profile/nanite
+	describe = TRUE
+	hints = TRUE
 	name = "nanite diagnostic"
 	senses = PRESENT_VISIBLE | PRESENT_SYNTHETIC | PRESENT_NANITE
 	biology = BIOLOGY_NANOFORM | BIOLOGY_SYNTHETIC
 	vitals = VITALS_TEMP | VITALS_CONSCIOUSNESS
 	part_detail = DIAG_PARTS_BANDS
 	localize = TRUE
-	describe = TRUE
-	hints = TRUE
 
 /// Automation (medbots, kiosks, sleepers): surface sensors plus treatment
 /// demand, so a trained doctor with better instruments stays ahead.
@@ -183,6 +189,7 @@ REGISTRY_TYPE(/datum/diagnostic_profile, registry_diagnostic_profile)
 /// Medical kiosk: automated triage with a thorough (internal) scan of organic patients.
 /datum/diagnostic_profile/automation/kiosk
 	name = "medical kiosk"
+	part_detail = DIAG_PARTS_BANDS
 	senses = PRESENT_VISIBLE | PRESENT_SURFACE | PRESENT_INTERNAL
 
 /// Field automation (exosuit crisis drones): automated triage that also

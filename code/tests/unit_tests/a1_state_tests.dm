@@ -4,13 +4,13 @@
 
 /datum/a1_fx
 	var/hits = 0
-	var/last
+	var/last //: num|text|null
 	var/gate = FALSE
 	var/refuse = FALSE
-	var/seen_key
+	var/seen_key //: text|null
 	var/list/datum/species/proto_species
 
-/datum/a1_fx/proc/hit(value)
+/datum/a1_fx/proc/hit(value) as null
 	hits++
 	last = value
 
@@ -19,10 +19,10 @@
 	. += reaction_on_change(list("a1_fact"), PROC_REF(on_fact), when = nameof(gate))
 	. += before_op(GUARD_STUMBLED_INTO, PROC_REF(on_stumble))
 
-/datum/a1_fx/proc/on_fact(list/keys)
+/datum/a1_fx/proc/on_fact(list/keys /*: list(text) */) as null
 	hits++
 
-/datum/a1_fx/proc/on_stumble(datum/guard_ctx/ctx)
+/datum/a1_fx/proc/on_stumble(datum/guard_ctx/ctx) as text
 	seen_key = ctx.key
 	return refuse ? "refused" : null
 
@@ -80,7 +80,7 @@
 /// A structure with one verb, for the grant proof.
 /obj/structure/a1_verb_fixture
 
-/obj/structure/a1_verb_fixture/proc/a1_fixture_verb()
+/obj/structure/a1_verb_fixture/proc/a1_fixture_verb() as null
 	set name = "Fixture Verb"
 	set src in view(1)
 

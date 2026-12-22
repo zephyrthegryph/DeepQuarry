@@ -15,7 +15,7 @@
 /datum/reagent/drink/highpower
 	immune_species_ingest = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/drink/highpower/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/highpower/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(5))
 		M.say("!skin's crackles with energy and seems to be in pain.")
 		M.custom_pain("You feel painful electricity running through your body, like adrenaline, and like your blood's boiling!",30)

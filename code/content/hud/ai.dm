@@ -1,4 +1,4 @@
-/mob/living/silicon/ai/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE)
+/mob/living/silicon/ai/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE as num)
 	..()
 
 	HUD.set_ui_style('icons/mob/screen_ai.dmi')

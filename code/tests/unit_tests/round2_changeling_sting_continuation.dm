@@ -7,7 +7,7 @@
 	exercise_sting()
 	test_driver_end()
 
-/datum/unit_test/round2_changeling_sting_continuation/proc/exercise_sting()
+/datum/unit_test/round2_changeling_sting_continuation/proc/exercise_sting() as null
 	var/turf/simulated/floor/surface
 	var/turf/simulated/floor/adjacent
 	for(var/turf/simulated/floor/candidate in world)

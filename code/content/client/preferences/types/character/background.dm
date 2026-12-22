@@ -11,7 +11,7 @@
 /datum/preference/text/human/home_system/create_default_value()
 	return "Unset"
 
-/datum/preference/text/human/home_system/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/human/home_system/pref_deserialize(input as text, datum/preferences/preferences)
 	if(!input || !istext(input))
 		return create_default_value()
 	return sanitize_input(input)
@@ -20,7 +20,7 @@
 /datum/preference/text/human/home_system/get_pref_choices(datum/preferences/preferences)
 	return GLOB.home_system_choices + list("Unset")
 
-/datum/preference/text/human/home_system/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/home_system/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.home_system = value
 
 /datum/preference/text/human/birthplace
@@ -33,7 +33,7 @@
 /datum/preference/text/human/birthplace/create_default_value()
 	return "Unset"
 
-/datum/preference/text/human/birthplace/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/human/birthplace/pref_deserialize(input as text, datum/preferences/preferences)
 	if(!input || !istext(input))
 		return create_default_value()
 	return sanitize_input(input)
@@ -42,7 +42,7 @@
 /datum/preference/text/human/birthplace/get_pref_choices(datum/preferences/preferences)
 	return GLOB.home_system_choices + list("Unset")
 
-/datum/preference/text/human/birthplace/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/birthplace/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.birthplace = value
 
 /datum/preference/text/human/citizenship
@@ -55,7 +55,7 @@
 /datum/preference/text/human/citizenship/create_default_value()
 	return "None"
 
-/datum/preference/text/human/citizenship/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/human/citizenship/pref_deserialize(input as text, datum/preferences/preferences)
 	if(!input || !istext(input))
 		return create_default_value()
 	return sanitize_input(input)
@@ -64,7 +64,7 @@
 /datum/preference/text/human/citizenship/get_pref_choices(datum/preferences/preferences)
 	return GLOB.citizenship_choices + list("None")
 
-/datum/preference/text/human/citizenship/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/citizenship/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.citizenship = value
 
 /datum/preference/text/human/religion
@@ -77,7 +77,7 @@
 /datum/preference/text/human/religion/create_default_value()
 	return "None"
 
-/datum/preference/text/human/religion/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/human/religion/pref_deserialize(input as text, datum/preferences/preferences)
 	if(!input || !istext(input))
 		return create_default_value()
 	return sanitize_input(input)
@@ -86,7 +86,7 @@
 /datum/preference/text/human/religion/get_pref_choices(datum/preferences/preferences)
 	return GLOB.religion_choices + list("None")
 
-/datum/preference/text/human/religion/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/religion/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.religion = value
 
 // Economic Status
@@ -103,7 +103,7 @@
 /datum/preference/choiced/human/economic_status/create_default_value()
 	return "Average"
 
-/datum/preference/choiced/human/economic_status/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/economic_status/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return // Economic status is read directly from prefs when needed, not stored on the mob.
 
 // /datum/category_item/player_setup_item/general/background was the Bay-prefs UI

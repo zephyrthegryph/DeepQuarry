@@ -3,15 +3,15 @@
 	desc = "Used to apply a even coat of paint to pipes. Atmospheric usage reccomended."
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "labeler1"
-	var/list/modes
-	var/mode
+	var/list/modes //: list(text)
+	var/mode //: num|text|null
 
-/obj/item/pipe_painter/proc/choose_initial_mode()
+/obj/item/pipe_painter/proc/choose_initial_mode() as null
 	set_mode(pick(modes))
 
 
 /// It paints every pipe colour (derives(), at init).
-/obj/item/pipe_painter/proc/all_colours()
+/obj/item/pipe_painter/proc/all_colours() as /list /*returns: list(text)*/
 	. = list()
 	for(var/C in GLOB.pipe_colors)
 		. += "[C]"
@@ -37,15 +37,15 @@ CAPABILITIES(/obj/item/pipe_painter)
 		if(istype(painter))
 			choices = painter.modes.Copy()
 
-/obj/item/pipe_painter/proc/mode_picked(datum/act/op/A)
-	var/datum/prompt/choice/picked = A.answer
-	set_mode(picked.value)
+/obj/item/pipe_painter/proc/mode_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
+	set_mode(text_or_null(picked.value))
 	return OP_OK
 
-/obj/item/pipe_painter/proc/paintable_pipe(datum/act/op/A)
+/obj/item/pipe_painter/proc/paintable_pipe(datum/act/op/A) /*returns: path*/
 	return (!istype(A.target, /obj/machinery/atmospherics/pipe/tank) && !istype(A.target, /obj/machinery/atmospherics/pipe/vent) && !istype(A.target, /obj/machinery/atmospherics/pipe/simple/heat_exchanging) && !istype(A.target, /obj/machinery/atmospherics/pipe/simple/insulated)) ? null : MSG(op/not_available)
 
-/obj/item/pipe_painter/proc/pipe_painted(datum/act/op/A)
+/obj/item/pipe_painter/proc/pipe_painted(datum/act/op/A) as num
 	var/obj/machinery/atmospherics/pipe/P = A.target
 	P.change_color(GLOB.pipe_colors[mode])
 	return OP_OK

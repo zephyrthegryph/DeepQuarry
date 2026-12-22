@@ -48,28 +48,28 @@ CAPABILITIES(/datum/using_machine_shim)
 		seq_extra_remove(owner, /datum/sequence/life, src)
 		owner.reset_perspective()
 
-/datum/using_machine_shim/proc/on_mob_moved(datum/act/notice/A)
+/datum/using_machine_shim/proc/on_mob_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	on_mob_action()
 
-/datum/using_machine_shim/proc/on_mob_action()
+/datum/using_machine_shim/proc/on_mob_action() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(host_mob().stat == DEAD || !host_mob().client || !host_mob().Adjacent(linked_machine()))
 		spent(src)
 
 /// Called by the using machine shim trait system each Life() cycle.
-/datum/using_machine_shim/proc/on_mob_life()
+/datum/using_machine_shim/proc/on_mob_life() as null
 	on_mob_action()
 
-/datum/using_machine_shim/proc/on_machine_qdelete(datum/act/notice/A)
+/datum/using_machine_shim/proc/on_machine_qdelete(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	spent(src)
 
-/datum/using_machine_shim/proc/on_mob_logout(datum/act/notice/A)
+/datum/using_machine_shim/proc/on_mob_logout(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -86,20 +86,20 @@ CAPABILITIES(/datum/using_machine_shim)
 	return shim.linked_machine()
 
 /// deprecated, do not use
-/mob/proc/check_current_machine(obj/checking)
+/mob/proc/check_current_machine(obj/checking) as num
 	var/datum/using_machine_shim/shim = machine_shim()
 	if(!shim)
 		return FALSE
 	return (shim.linked_machine() == checking)
 
 /// deprecated, do not use
-/mob/proc/unset_machine()
+/mob/proc/unset_machine() as null
 	var/datum/using_machine_shim/shim = machine_shim()
 	if(shim)
 		spent(shim)
 
 /// deprecated, do not use
-/mob/proc/set_machine(obj/O)
+/mob/proc/set_machine(obj/O) as null
 	var/datum/using_machine_shim/shim = machine_shim()
 	if(shim)
 		if(shim.linked_machine() == O) // Already in use
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/using_machine_shim)
 		return null
 	return list(seq_step(PROC_REF(life_trait_using_machine_shim), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_using_machine_shim"))
 
-/datum/using_machine_shim/proc/life_trait_using_machine_shim(mob/living/user, datum/seq_frame/life/F)
+/datum/using_machine_shim/proc/life_trait_using_machine_shim(mob/living/user, datum/seq_frame/life/F) as null
 	on_mob_life()
 
 /// The mob using the machine (our owner).

@@ -34,7 +34,7 @@
 
 	T.apply_fire_protection() // Apply fire protection
 
-/datum/reagent/space_cleaner/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/space_cleaner/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	if(M.get_equipped_item(SLOT_ID_HAND_R))
 		M.get_equipped_item(SLOT_ID_HAND_R).wash(CLEAN_SCRUB)
 	if(M.get_equipped_item(SLOT_ID_HAND_L))
@@ -63,12 +63,12 @@
 	immune_species_ingest = SPECIES_TAG_BIT(IS_SLIME)
 	species_injuries_ingest = alist(IS_SLIME = alist(INJURY_TOXIN = 6))
 
-/datum/reagent/space_cleaner/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/space_cleaner/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_TOXIN, 3 * removed, source = src)
 	if(prob(5))
 		M.vomit()
 
-/datum/reagent/space_cleaner/touch_mob(mob/M, amount)
+/datum/reagent/space_cleaner/touch_mob(mob/M, amount as num)
 	..()
 	if(iscarbon(M))
 		var/mob/living/carbon/C = M

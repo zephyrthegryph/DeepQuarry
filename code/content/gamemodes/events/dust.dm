@@ -6,7 +6,7 @@ No command report on the common version of this event.
 The "dust" will damage the hull of the station causin minor hull breaches.
 */
 
-/proc/dust_swarm(strength = "weak", list/affecting_z)
+/proc/dust_swarm(strength = "weak" as num|text, list/affecting_z /*: list(num) */) as null
 	var/numbers = 1
 	var/dust_type = /obj/effect/space_dust
 	switch(strength)
@@ -87,7 +87,7 @@ The "dust" will damage the hull of the station causin minor hull breaches.
 
 /obj/effect/space_dust/Bump(atom/A)
 	if(prob(50))
-		for(var/mob/M in range(10, src))
+		for(var/mob/M in exterior_range(10, src))
 			if(!M.stat && !isAI(M))
 				shake_camera(M, 3, 1)
 	if (A)
@@ -106,7 +106,7 @@ The "dust" will damage the hull of the station causin minor hull breaches.
 	return
 
 /// The bump notice: `A` walked into it (was Bumped()).
-/obj/effect/space_dust/proc/bumped_by(datum/act/bump_act)
+/obj/effect/space_dust/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/A = N.bumper
 	Bump(A)

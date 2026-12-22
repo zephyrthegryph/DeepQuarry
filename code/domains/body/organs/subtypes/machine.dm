@@ -20,7 +20,7 @@
 	var/datum/damage_packet/packet = N.packet
 	owner?.adjust_nutrition(-rand(10 / packet.severity, 50 / packet.severity))
 
-/obj/item/organ/internal/cell/machine/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/cell/machine/handle_organ_proc_special(cycles as num)
 	..()
 	// D25: the power cell is the one source of chassis waste heat.
 	apply_robobody_heat()
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 /obj/item/organ/internal/mmi_holder/var/tmp/obj/item/mmi/installed_mmi
 
 /// Runs in the regular setup phase, after organ_setup() has placed the holder in its body (owner) and before the params drop.
-/obj/item/organ/internal/mmi_holder/proc/install_initial_mmi()
+/obj/item/organ/internal/mmi_holder/proc/install_initial_mmi() as null
 	if(!ishuman(owner) || ismannequin(owner))
 		return
 	if(installed_mmi)
@@ -59,8 +59,8 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 
 /// THE way an MMI goes into a human's brain slot (surgery, vore reform): born in `target`, a
 /// holder of the MMI's kind takes the slot and stores `M`. Returns the holder.
-/proc/install_mmi_holder(mob/living/carbon/human/target, obj/item/mmi/M)
-	var/holder_type = /obj/item/organ/internal/mmi_holder
+/proc/install_mmi_holder(mob/living/carbon/human/target, obj/item/mmi/M) as /obj/item/organ/internal/mmi_holder
+	var/holder_type /*: path /obj/item/organ/internal/mmi_holder */ = /obj/item/organ/internal/mmi_holder
 	if(istype(M, /obj/item/mmi/digital/posibrain/nano))
 		holder_type = /obj/item/organ/internal/mmi_holder/posibrain/nano
 	else if(istype(M, /obj/item/mmi/digital/posibrain))
@@ -70,13 +70,13 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 	return new holder_type(target, 1, M)
 
 /// Takes its name and brain from the body it was made in, once that has placed it.
-/obj/item/organ/internal/mmi_holder/proc/mmi_after_init(datum/act/timer/A)
+/obj/item/organ/internal/mmi_holder/proc/mmi_after_init(datum/act/timer/A) as null
 	if(!ishuman(owner) || ismannequin(owner))
 		return
 	update_from_mmi()
 
 
-/obj/item/organ/internal/mmi_holder/proc/update_from_mmi()
+/obj/item/organ/internal/mmi_holder/proc/update_from_mmi() as null
 	if(!owner) return
 
 	// An assisted interface keeps real brain tissue in its MMI; the mind stays
@@ -106,8 +106,9 @@ CAPABILITIES(/obj/item/organ/internal/mmi_holder)
 			view?.reset_perspective()
 	..()
 
-	var/mob/living/holder_mob = loc
-	if(istype(holder_mob))
+	var/atom/current_location = loc
+	if(istype(current_location, /mob/living))
+		var/mob/living/holder_mob = current_location
 		holder_mob.drop_from_inventory(src)
 	replaced_by(src, stored_mmi) // out of the body, the interface is its MMI again
 /obj/item/organ/internal/mmi_holder/posibrain

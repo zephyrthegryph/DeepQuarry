@@ -1,6 +1,6 @@
 // contains the Radiation Absorption Device (RAD) and Atmospheric Protective Equipment (APE) modules
 // you shits ready for some COPY AND PASTE?
-/obj/item/rig_module/rad_shield/get_mechanics_info(list/additional_information)
+/obj/item/rig_module/rad_shield/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Protects the wearer from incoming ionizing radiation at a very high power cost; use it in short bursts.") + additional_information)
 
 /obj/item/rig_module/rad_shield
@@ -23,7 +23,7 @@
 	interface_desc = "Provides passive protection against radiation, at the cost of power."
 	var/stored_rad_armor = 0 as num //: num
 
-/obj/item/rig_module/rad_shield/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/rad_shield/activate(skip_engage = 0 as num, mob/user)
 
 	if(!..())
 		return FALSE
@@ -34,7 +34,7 @@
 	var/obj/item/clothing/head/helmet/space/rig/helmet = holder.helmet
 	var/obj/item/clothing/gloves/gauntlets/rig/gloves = holder.gloves
 
-	var/list/items_to_update = list()
+	var/list/items_to_update /*: list(/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit|/obj/item/rig) */ = list()
 
 	to_chat(H, span_boldnotice("You activate your suit's powered radiation shielding."))
 	stored_rad_armor = holder.get_armor().value("rad")
@@ -56,7 +56,7 @@
 		add_trait(part, TRAIT_RADIATION_PROTECTED_CLOTHING, MOD_TRAIT)
 	H?.worn_protection_changed()
 
-/obj/item/rig_module/rad_shield/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/rad_shield/deactivate(forced = FALSE as num, mob/user)
 
 	if(!..())
 		return FALSE
@@ -67,7 +67,7 @@
 	var/obj/item/clothing/head/helmet/space/rig/helmet = holder.helmet
 	var/obj/item/clothing/gloves/gauntlets/rig/gloves = holder.gloves
 
-	var/list/items_to_update = list()
+	var/list/items_to_update /*: list(/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit|/obj/item/rig) */ = list()
 
 	to_chat(H, span_danger("You deactivate your suit's powered radiation shielding."), type = MESSAGE_TYPE_WARNING)
 
@@ -99,7 +99,7 @@
 	use_power_cost = 5
 	active_power_cost = 5
 
-/obj/item/rig_module/atmos_shield/get_mechanics_info(list/additional_information)
+/obj/item/rig_module/atmos_shield/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Protects the wearer from atmospheric pressure and temperature at a very high power cost; use it in short bursts.") + additional_information)
 
 /obj/item/rig_module/atmos_shield
@@ -124,7 +124,7 @@
 	var/stored_max_pressure = 0 as num
 	var/stored_max_temp = 0 as num
 
-/obj/item/rig_module/atmos_shield/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/atmos_shield/activate(skip_engage = 0 as num, mob/user)
 
 	if(!..())
 		return FALSE
@@ -156,7 +156,7 @@
 	holder.set_max_heat_protection_temperature(INFINITY)
 	H?.worn_protection_changed()
 
-/obj/item/rig_module/atmos_shield/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/atmos_shield/deactivate(forced = FALSE as num, mob/user)
 
 	if(!..())
 		return FALSE
@@ -195,7 +195,7 @@
 	use_power_cost = 5
 	active_power_cost = 5
 
-/obj/item/rig_module/faraday_shield/get_mechanics_info(list/additional_information)
+/obj/item/rig_module/faraday_shield/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Grounds the wearer against electrical attacks (Teslas and the like) provided the body is fully covered by the suit, \
 	at a very high power cost; use it in short bursts.") + additional_information)
 
@@ -220,7 +220,7 @@
 	var/stored_siemens_coefficient = 0 as num
 	var/stored_gloves_siemens_coefficient = 0 as num
 
-/obj/item/rig_module/faraday_shield/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/faraday_shield/activate(skip_engage = 0 as num, mob/user)
 	if(!..())
 		return FALSE
 
@@ -245,7 +245,7 @@
 	holder.set_siemens_coefficient(0)
 	H?.worn_protection_changed()
 
-/obj/item/rig_module/faraday_shield/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/faraday_shield/deactivate(forced = FALSE as num, mob/user)
 
 	if(!..())
 		return 0

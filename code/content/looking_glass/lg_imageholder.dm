@@ -4,48 +4,49 @@
 	var/image/holding
 
 	/// The viewing players, by ckey (clients are not entities; a disconnected one resolves to null).
-	var/list/viewers
+	var/list/viewers //: list(text)
 
-	var/lg_id //Area sets this for you
+	var/lg_id /* Area sets this for you */ //: text|null
 
 	mouse_opacity = 0
 
-/obj/effect/landmark/looking_glass/proc/prepare_viewer_list()
+/obj/effect/landmark/looking_glass/proc/prepare_viewer_list() as null
 	viewers = list()
 
-/obj/effect/landmark/looking_glass/proc/gain_viewer(client/C)
+/obj/effect/landmark/looking_glass/proc/gain_viewer(client/C) as null
 	if(!C)
 		return
 	if(C.ckey in viewers)
 		log_mapping("Looking Glass [x],[y],[z] tried to add a duplicate viewer.")
-	viewers |= C.ckey
+	LAZYOR(viewers, C.ckey)
 	if(holding)
 		show_to(C)
 
-/obj/effect/landmark/looking_glass/proc/lose_viewer(client/C)
+/obj/effect/landmark/looking_glass/proc/lose_viewer(client/C) as null
 	if(!C)
 		return
 	if(!(C.ckey in viewers))
 		log_mapping("Looking Glass [x],[y],[z] tried to remove a viewer it didn't have")
-	viewers -= C.ckey
+	if(viewers)
+		viewers -= C.ckey
 	if(holding)
 		unshow_to(C)
 
 /// The connected viewer clients (ckeys of disconnected players resolve to nothing).
-/obj/effect/landmark/looking_glass/proc/viewer_clients()
+/obj/effect/landmark/looking_glass/proc/viewer_clients() as /list /*returns: list(/client)*/
 	. = list()
 	for(var/viewer_ckey in viewers)
 		var/client/C = GLOB.directory[viewer_ckey]
 		if(C)
 			. += C
 
-/obj/effect/landmark/looking_glass/proc/show_to(client/C)
+/obj/effect/landmark/looking_glass/proc/show_to(client/C) as null
 	C?.images |= holding
 
-/obj/effect/landmark/looking_glass/proc/unshow_to(client/C)
+/obj/effect/landmark/looking_glass/proc/unshow_to(client/C) as null
 	C?.images -= holding
 
-/obj/effect/landmark/looking_glass/proc/take_image(image/newimage)
+/obj/effect/landmark/looking_glass/proc/take_image(image/newimage) as null
 	if(!istype(newimage))
 		return
 
@@ -64,7 +65,7 @@
 	for(var/client in viewer_clients())
 		show_to(client)
 
-/obj/effect/landmark/looking_glass/proc/drop_image()
+/obj/effect/landmark/looking_glass/proc/drop_image() as null
 	if(!holding)
 		return
 

@@ -8,10 +8,10 @@
 	return link_get(src, LK_GENETIC_HOST)
 
 /// The genetic side effects this human suffers (a fresh list).
-/mob/living/carbon/human/proc/genetic_side_effects()
+/mob/living/carbon/human/proc/genetic_side_effects() as /list /*returns: list(/datum)*/
 	return link_list(src, LK_GENETIC_EFFECTS)
 
-/proc/trigger_side_effect(mob/living/carbon/human/H)
+/proc/trigger_side_effect(mob/living/carbon/human/H) as null
 	if(!ishuman(H)) return
 	var/tp = pick(subtypesof(/datum/genetics/side_effect))
 	var/datum/genetics/side_effect/S = new tp
@@ -21,20 +21,20 @@
 	after(S, S.duration, TYPE_PROC_REF(/datum/genetics/side_effect, complete))
 	//above is doing: Call S.finish() in S.duration (dropped if H, and so S, is deleted first)
 
-/datum/genetics/side_effect/proc/start(mob/living/carbon/human/H)
+/datum/genetics/side_effect/proc/start(mob/living/carbon/human/H) as null
 	if(H && ishuman(H))
 		link_make(H, LK_GENETIC_EFFECTS, src)
 	// start the side effect, this should give some cue as to what's happening,
 	// such as gasping. These cues need to be unique among side-effects.
 
 /// The timer's end: runs finish(), then the side effect is disposed of.
-/datum/genetics/side_effect/proc/complete()
+/datum/genetics/side_effect/proc/complete() as null
 	var/mob/living/carbon/human/H = host()
 	finish()
 	if(H && !QDELETED(src))
 		spent(src)
 
-/datum/genetics/side_effect/proc/finish()
+/datum/genetics/side_effect/proc/finish() as num
 	var/mob/living/carbon/human/H = host()
 	if(!H || !ishuman(H)) return FALSE
 	if(antidote_reagent && (H.reagents.has_reagent(antidote_reagent)|| H.ingested.has_reagent(antidote_reagent) || H.touching.has_reagent(antidote_reagent)))

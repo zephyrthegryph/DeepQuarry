@@ -163,7 +163,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/leopardmander)
 	glow_color = "#FF006E"
 	glow_intensity = 1.5
 
-/mob/living/simple_mob/vore/leopardmander/exotic/proc/toggle_glow()
+/mob/living/simple_mob/vore/leopardmander/exotic/proc/toggle_glow() as null
 	set name = "Toggle Glow"
 	set desc = "Switch between glowing and not glowing."
 

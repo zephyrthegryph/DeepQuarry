@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The attached flu on `H`, or null.
-/datum/unit_test/proc/contagion_of(mob/living/carbon/human/H, path)
+/datum/unit_test/proc/contagion_of(mob/living/carbon/human/H, path /*: path */) as /datum/affliction/contagion
 	for(var/datum/affliction/contagion/D as anything in H.get_contagions())
 		if(istype(D, path))
 			return D

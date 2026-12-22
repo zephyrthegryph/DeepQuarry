@@ -6,7 +6,7 @@ use fs2::FileExt;
 use std::{
     collections::BTreeMap,
     fs::{File, OpenOptions},
-    io::{Read, Seek, SeekFrom, Write},
+    io::{self, Read, Seek, SeekFrom, Write},
     path::PathBuf,
     sync::atomic::{AtomicU64, Ordering},
 };
@@ -47,7 +47,37 @@ pub struct BatchSpool {
     /// End of the spool and whether the file cursor is there (a duplicate check reads elsewhere).
     end: Option<u64>,
     at_end: bool,
+    pending: Vec<u8>,
+    writer: Option<BlockWriter>,
 }
+// A large request can write hundreds of MiB under the shared spool lock.
+// Keep at most 16 full blocks queued. The cloned handle shares its cursor
+// with the spool, so every seek/read, direct write and publication first
+// closes the queue and joins the writer. Small spools stay synchronous.
+const BLOCK: usize = 256 * 1024;
+struct BlockWriter {
+    sender: std::sync::mpsc::SyncSender<Vec<u8>>,
+    worker: std::thread::JoinHandle<io::Result<()>>,
+}
+impl BlockWriter {
+    fn start(file: &File) -> io::Result<Self> {
+        let mut output = file.try_clone()?;
+        let (sender, blocks) = std::sync::mpsc::sync_channel::<Vec<u8>>(16);
+        let worker = std::thread::Builder::new().name("dmb-spool".into()).spawn(move || {
+            for bytes in blocks {
+                output.write_all(&bytes)?;
+            }
+            Ok(())
+        })?;
+        Ok(Self { sender, worker })
+    }
+
+    fn finish(self) -> io::Result<()> {
+        drop(self.sender);
+        self.worker.join().map_err(|_| io::Error::other("spool writer panicked"))?
+    }
+}
+
 /// Free space proven per query beyond the record being written.
 const HEADROOM_CHUNK: u64 = 64 << 20;
 #[derive(Debug, Default)]
@@ -117,19 +147,52 @@ impl Cache {
             headroom: 0,
             end: None,
             at_end: false,
+            pending: Vec::new(),
+            writer: None,
         })
     }
 }
+/// A producer can compress a single variant before entering the shared spool.
+/// Keep the original immutable record bound to its packing decision. Framing,
+/// collisions, space limits and write failures are still checked by the spool.
+pub struct PreparedAppend {
+    record: Record,
+    single: Option<Option<Vec<u8>>>,
+}
+
+impl PreparedAppend {
+    pub fn new(record: Record) -> Self {
+        let single = if record.payload.starts_with(b"DMCVAR01") {
+            match crate::decode_variants(&record.payload).as_deref() {
+                Ok([payload]) => Some(crate::segment::pack_payload(record.key.stage, payload)),
+                _ => None,
+            }
+        } else {
+            Some(crate::segment::pack_payload(record.key.stage, &record.payload))
+        };
+        Self { record, single }
+    }
+
+    pub fn into_record(self) -> Record {
+        self.record
+    }
+}
+
 impl BatchSpool {
     pub fn append(&mut self, record: Record) -> Result<(), CacheError> {
+        self.append_prepared(PreparedAppend { record, single: None })
+    }
+
+    pub fn append_prepared(&mut self, prepared: PreparedAppend) -> Result<(), CacheError> {
         if self.failed {
             return Err(invalid("batch append previously failed"));
         }
-        let result = self.append_inner(record);
+        let result = self.append_inner(prepared);
         self.failed |= result.is_err();
         result
     }
-    fn append_inner(&mut self, record: Record) -> Result<(), CacheError> {
+    fn append_inner(&mut self, prepared: PreparedAppend) -> Result<(), CacheError> {
+        let PreparedAppend { record, mut single } = prepared;
         let mut local = BTreeMap::new();
         for symbol in &record.symbols {
             if local.insert(symbol.id, &symbol.text).is_some() {
@@ -178,7 +241,7 @@ impl BatchSpool {
         for payload in payloads {
             // Payloads are spooled in their segment form (compressed when that pays), so the spool writes a fraction of the bytes;
             // the same bytes always pack the same way, so equal stored forms are equal payloads.
-            let packed = crate::segment::pack_payload(record.key.stage, payload);
+            let packed = single.take().unwrap_or_else(|| crate::segment::pack_payload(record.key.stage, payload));
             let stored: &[u8] = packed.as_deref().unwrap_or(payload);
             let mut duplicate = false;
             for extent in &extents {
@@ -208,6 +271,13 @@ impl BatchSpool {
         );
         Ok(())
     }
+    fn finish_writes(&mut self) -> io::Result<()> {
+        if let Some(writer) = self.writer.take() {
+            writer.finish()?;
+        }
+        Ok(())
+    }
+
     fn write(&mut self, bytes: &[u8]) -> Result<Extent, CacheError> {
         let len = bytes.len() as u64;
         if len > self.headroom {
@@ -221,15 +291,41 @@ impl BatchSpool {
                 }
             };
         }
+        if !self.at_end || bytes.len() >= BLOCK {
+            self.finish_writes()?;
+        }
         let file = self.file.as_mut().ok_or_else(|| invalid("closed batch"))?;
         let at = match self.end {
             Some(end) if self.at_end => end,
-            Some(end) => file.seek(SeekFrom::Start(end))?,
+            Some(end) => {
+                file.seek(SeekFrom::Start(end - self.pending.len() as u64))?;
+                end
+            }
             None => file.seek(SeekFrom::End(0))?,
         };
         // A failed write leaves the cursor unknown; the spool is marked failed by the caller.
         self.at_end = false;
-        file.write_all(bytes)?;
+        // Coalesce the many short symbol and artifact writes into sequential blocks.
+        if self.pending.len() + bytes.len() > BLOCK {
+            if at >= (4 << 20) && bytes.len() < BLOCK && self.writer.is_none() {
+                self.writer = BlockWriter::start(file).ok();
+            }
+            if let Some(writer) = &self.writer {
+                let block = std::mem::replace(&mut self.pending, Vec::with_capacity(BLOCK));
+                if writer.sender.send(block).is_err() {
+                    self.finish_writes()?;
+                    return Err(invalid("spool writer disconnected"));
+                }
+            } else {
+                file.write_all(&self.pending)?;
+                self.pending.clear();
+            }
+        }
+        if bytes.len() >= BLOCK {
+            file.write_all(bytes)?;
+        } else {
+            self.pending.extend_from_slice(bytes);
+        }
         self.headroom -= len;
         self.end = Some(at + len);
         self.at_end = true;
@@ -240,9 +336,16 @@ impl BatchSpool {
         })
     }
     fn equal(&mut self, extent: Extent, bytes: &[u8]) -> Result<bool, CacheError> {
+        // Each extent is wholly buffered or wholly flushed.
+        let flushed = self.end.unwrap_or(0) - self.pending.len() as u64;
+        if extent.at >= flushed {
+            let start = (extent.at - flushed) as usize;
+            return Ok(self.pending.get(start..start + extent.len as usize) == Some(bytes));
+        }
         if extent.len != bytes.len() as u64 {
             return Ok(false);
         }
+        self.finish_writes()?;
         let file = self.file.as_mut().ok_or_else(|| invalid("closed batch"))?;
         self.at_end = false;
         file.seek(SeekFrom::Start(extent.at))?;
@@ -280,11 +383,19 @@ impl BatchSpool {
         if self.entries.is_empty() {
             return Ok(BatchReport::default());
         }
+        self.finish_writes()?;
+        if !self.pending.is_empty() {
+            let file = self.file.as_mut().ok_or_else(|| invalid("closed batch"))?;
+            file.seek(SeekFrom::End(0))?;
+            file.write_all(&self.pending)?;
+            self.pending.clear();
+        }
         self.finish_inner()
     }
 }
 impl Drop for BatchSpool {
     fn drop(&mut self) {
+        let _ = self.finish_writes();
         if let Some(file) = &self.file {
             // If staging cleanup is denied, retain the master name so a later
             // nonblocking reaper can retry after this lifetime lock is released.

@@ -233,6 +233,17 @@ mod runner_summary;
 use runner_summary::finish_report;
 #[path = "runner_output_digest.rs"]
 mod output_digest;
+#[cfg(feature = "rd-native-compiler")]
+pub(crate) struct NativeRevision {
+    pub(crate) project: PathBuf,
+    pub(crate) defines: std::collections::BTreeMap<String, String>,
+    epoch: u64,
+    inputs: dmbc::input_snapshot::InputSnapshot,
+    source: rd_compiler::Revision,
+    manifest: (PathBuf, [u8; 32]),
+    pub(crate) image: rd_compiler::ProjectPublication<()>,
+}
+
 fn run_build_attempt(
     request: BuildRequest,
     host: &mut crate::runner_host::BuildHost,
@@ -256,18 +267,28 @@ fn run_build_attempt(
         cache_root,
         record_inputs,
         replay_inputs,
+        live_base,
         artifact_directory,
         no_daemon: _,
         trace_path,
         warnings: _,
         emit_image,
+        native_bundle,
     } = request;
+    if native_bundle && (emit_image.as_ref().is_none_or(|p| p.exists() || p.file_name().is_none())
+        || record_inputs.is_some() || replay_inputs.is_some() || exact_inputs || live_base.is_some()) {
+        return Err("--native-bundle requires a new directory and a non-replay compile".into());
+    }
     let publishable_artifacts = command == BuildCommand::Compile;
     let project = std::fs::canonicalize(project)?;
     if record_inputs.is_some() && replay_inputs.is_some() {
         return Err("record and replay inputs are mutually exclusive".into());
     }
     let verification_capture = record_inputs.is_some() || replay_inputs.is_some();
+    let live = live_base.as_deref().map(parse_live_base).transpose()?;
+    if live.is_some() && (verification_capture || artifact_directory.is_some() || exact_inputs || emit_image.is_some()) {
+        return Err("live reload requires an ordinary development compile".into());
+    }
     let output_project = match &artifact_directory {
         Some(directory) => {
             std::fs::create_dir_all(directory)?;
@@ -304,7 +325,8 @@ fn run_build_attempt(
         _ => dmbc::frozen_inputs::Inputs::Live,
     };
     // Stamps come from session validation's directory proofs once captured.
-    let stamped_provider = dmbc::frozen_inputs::ProofStampedInputs::new(&input_provider);
+    let stamped_provider = dmbc::frozen_inputs::ProofStampedInputs::new(&input_provider)
+        .with_final_sweep(cfg!(feature = "rd-native-compiler") && native_bundle);
     let generated_provider = dmbc::input_snapshot::GeneratedOutputInputs::new(
         &stamped_provider,
         runner_generated_paths::paths(
@@ -332,6 +354,11 @@ fn run_build_attempt(
     } else {
         None
     };
+    if serves_later && cfg!(feature = "rd-native-compiler") && native_bundle {
+        if let Some(root) = project.parent() {
+            dmbc::daemon::checkout_revision(root);
+        }
+    }
     // Prepared inputs: the host's retained owner (a daemon session), else one for this request alone; an owner miss looks in
     // the stored prepared inputs before it reads the file (`PreparedSourceDisk`). Verification captures read every input.
     let prepared_disk = memo_cache
@@ -353,10 +380,14 @@ fn run_build_attempt(
         .as_ref()
         .filter(|_| !verification_capture)
         .map(|cache| Arc::new(dmbc::stored_records::StoredRecords::new(Arc::clone(cache))));
+    // Native revisions already retain the source plan. Recording a second
+    // checkout-keyed copy and spilling it for the DMB frontend wastes memory
+    // and filesystem traffic. Keep the verified input ledger in both paths.
+    let legacy_preparation = !(cfg!(feature = "rd-native-compiler") && native_bundle);
     let inputs_capture = dmbc::input_snapshot::RecordingInputs::new(&generated_provider, now_ns())
         .with_exact_reuse(exact_inputs)
-        .with_prepared_sources(prepared_sources.clone())
-        .with_prepared_disk(prepared_disk.clone());
+        .with_prepared_sources(prepared_sources.clone().filter(|_| legacy_preparation))
+        .with_prepared_disk(prepared_disk.clone().filter(|_| legacy_preparation));
     drop(request_profile);
     dm_profile::detail_mark("request.prepare", total);
     let engine_input_profile = dm_profile::stage("engine_input");
@@ -399,6 +430,159 @@ fn run_build_attempt(
     // This driver supports the pinned 516.1687 ABI. The reusable frontend
     // still receives explicit configuration rather than inferring a target.
     dmbc::pinned_target::admit_defines(&mut defines)?;
+    #[cfg(feature = "rd-native-compiler")]
+    if native_bundle {
+        // Preserve daemon admission, checkout proofs and atomic publication.
+        // A rejected native request never falls through to the DMB linker.
+        static CORE: std::sync::OnceLock<rd_compiler::Compiler> = std::sync::OnceLock::new();
+        let compiler = CORE.get_or_init(Default::default);
+        let directory = emit_image.as_ref().ok_or("missing bundle destination")?;
+        // Consume the old proof while building the candidate. A failed or
+        // retried request can never leave an edited image under the old proof.
+        let retain = serves_later && !no_cache;
+        let mut prior = host.native_revision.take()
+            .filter(|p| retain && p.project == project);
+        let mut inherited = None;
+        let mut changed = std::collections::BTreeSet::new();
+        let mut refresh_assets = false;
+        if let Some(old) = &prior {
+            // Batch stamps by parent directory, just as the live publication
+            // gate does. Each build still receives an independent final sweep.
+            stamped_provider.adopt(Some(Arc::new(
+                dmbc::filesystem_proofs::BulkFileSystemProofs::capture_snapshot(&old.inputs)?,
+            )));
+            let (report, refreshed) = old.inputs.validate(&generated_provider, false, now_ns())?;
+            let reusable = report.changed.iter().all(|path| {
+                if !refreshed.files().any(|input| input.path == *path) {
+                    return false;
+                }
+                if old.source.contains_source(path) && path.extension().is_some_and(|e| e.eq_ignore_ascii_case("dm")) {
+                    changed.insert(path.clone());
+                    return true;
+                }
+                // Only an already resolved resource can reuse the source plan.
+                // Any change to a directory, lookup miss, or included file
+                // invalidates the candidate rather than guessing its role.
+                if !old.source.is_dependency(path) && old.image.capture().is_some_and(|capture|
+                    capture.resources.inputs.iter().any(|r| r.disk_path == *path))
+                {
+                    refresh_assets = true;
+                    return true;
+                }
+                false
+            });
+            if reusable {
+                inherited = Some(refreshed);
+            } else {
+                prior = None;
+                changed.clear();
+            }
+        }
+        dm_profile::detail_mark("rd.validate", total);
+        let epoch = prior.as_ref().map_or(1, |old| old.epoch.saturating_add(1));
+        let batch = dmbc::input_snapshot::NativeSourceBatch::new(&inputs_capture);
+        let revision = compiler.index_validated(&project, &batch, &defines, workers,
+            prior.as_ref().map(|p| &p.source), epoch, changed)?;
+        dmbc::daemon_eprintln!("rd-compiler: shared physical reads={}", batch.shared());
+        dm_profile::detail_mark("rd.index", total);
+        if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+            dmbc::daemon_eprintln!("rd-compiler: process accumulators {}", dm_profile::take_accumulated());
+        }
+        dmbc::daemon_eprintln!("rd-compiler: indexing phases={:?} acquisition={:?} refresh_assets={refresh_assets}", revision.phases, revision.acquired);
+        dmbc::daemon_eprintln!("rd-compiler: worker time lookup/read/prepare={:?}", revision.acquisition_work);
+        for warning in &revision.warnings {
+            dmbc::diagnostics::count_warning(None);
+            dmbc::daemon_eprintln!("{}:{}: warning: {}", warning.path.display(), warning.line, warning.message);
+        }
+        if dmbc::diagnostics::tally().warnings_fail() {
+            return Err("warnings prevented native publication".into());
+        }
+        let previous = prior.as_ref().map(|p| p.manifest.clone());
+        let mut candidate = match prior {
+            Some(old) => old.image.with_validated_reader(&batch),
+            None => rd_compiler::ProjectPublication::new(&batch),
+        };
+        if refresh_assets {
+            candidate.invalidate_resources();
+        }
+        candidate.publish(compiler, &revision)?;
+        dmbc::daemon_eprintln!("rd-compiler: shared physical assets={}", batch.shared_assets());
+        dm_profile::detail_mark("rd.publish", total);
+        let build = candidate.current().ok_or("missing native image")?;
+        if std::env::var_os("DMB_TIMINGS_DETAIL").is_some() {
+            dmbc::daemon_eprintln!("rd-compiler: resources/layout_ready={:?} image collect/layout/bind/link={:?}",candidate.parallel_phases, build.link_phases);
+        }
+        let assets = candidate.capture().ok_or("missing native assets")?;
+        dmbc::daemon_eprintln!("rd-compiler: epoch={epoch} relink={} changed={} parsed={}",
+            candidate.relinked(), candidate.changed().len(), revision.parsed);
+        let stage = directory.with_file_name(format!(".rdstage-{}-{}", std::process::id(), now_ns()));
+        std::fs::create_dir(&stage)?;
+        let result = (|| -> Result<_, Box<dyn std::error::Error>> {
+            use sha2::{Digest, Sha256};
+            let manifest = stage.join("program.rdpack");
+            let (_, execution, _) = host.execution(workers, None)?;
+            // Pages use the admitted worker pool while the request thread writes
+            // the independent archive. The scope joins even on a failed write.
+            let (mut stats, archive) = execution.run(|executor| {
+                let mut archive = None;
+                let base = previous.as_ref().filter(|_| !candidate.relinked()).map(|(path, digest)| {
+                    rustydream_image::pages::PackedBase {
+                        manifest: path,
+                        digest: *digest,
+                        changed: candidate.changed(),
+                    }
+                });
+                let pages = rustydream_image::pages::save_packed(&manifest, &build.image, base, |jobs| {
+                    executor.scope(|scope| {
+                        for job in jobs {
+                            scope.spawn(move |_| job.run());
+                        }
+                        archive = Some((|| -> std::io::Result<_> {
+                            let bytes = assets.resources.rsc_bytes()?;
+                            std::fs::write(stage.join("program.rsc"), &bytes)?;
+                            Ok((bytes.len(), Sha256::digest(&bytes)))
+                        })());
+                    });
+                });
+                Ok::<_, std::io::Error>((pages?, archive.ok_or_else(|| std::io::Error::other("archive writer skipped"))??))
+            })??;
+            dm_profile::detail_mark("rd.bundle", total);
+            dmbc::daemon_eprintln!("native bundle: pages={} reused={} image_bytes={} asset_bytes={}",
+                stats.created + stats.reused, stats.reused, stats.bytes_written, archive.0);
+            dmbc::daemon_eprintln!("native procedure pages: encoded={} skipped={}",
+                stats.built_proc_pages, stats.skipped_proc_pages);
+            let manifest_digest = Sha256::digest(std::fs::read(manifest)?);
+            let descriptor = serde_json::json!({
+                "version": 1,
+                "entry": project.file_name().and_then(|v| v.to_str()),
+                "defines": &defines,
+                "bootstrap": bootstrap_catalog,
+                "image": format!("{:x}", manifest_digest),
+                "archive": format!("{:x}", archive.1),
+            });
+            std::fs::write(stage.join("program.target.json"), serde_json::to_vec(&descriptor)?)?;
+            let admitted = runner_freshness::admit_captured(&inputs_capture, inherited.as_ref(), &input_provider, generated_paths)?;
+            input_provider.finish()?;
+            inputs_capture.finish_prepared()?;
+            dmbc::daemon::control::begin_publication()?;
+            if directory.exists() { return Err("native output already exists".into()); }
+            std::fs::rename(&stage, directory)?;
+            stats.commit_recipes();
+            Ok((admitted, manifest_digest))
+        })();
+        if result.is_err() { let _ = std::fs::remove_dir_all(&stage); }
+        let (admitted, manifest_digest) = result?;
+        dmbc::daemon_eprintln!("rd-compiler: {} files, {} procedures, {:.3}s",
+            revision.files, build.functions(), total.elapsed().as_secs_f64());
+        if retain {
+            host.native_revision = Some(Box::new(NativeRevision {
+                project, defines, epoch, inputs: admitted, source: revision,
+                manifest: (directory.join("program.rdpack"), manifest_digest.into()),
+                image: candidate.with_validated_reader(()),
+            }));
+        }
+        return Ok(BuildOutcome::NativeBundle { directory: directory.clone() });
+    }
     let mut session = None;
     let mut pair_store = None;
     // Request-owned leases outlive the borrowed capture sink and cold compiler.
@@ -416,8 +600,8 @@ fn run_build_attempt(
     let session_profile = dm_profile::stage("session_validation");
     if serves_later {
         if let Some(root) = project.parent() {
-            dmbc::fs_watch::arm(root);
-            dmbc::fs_watch::sync(root);
+            let (revision, _) = dmbc::daemon::checkout_revision(root);
+            if progress_enabled { dmbc::daemon_eprintln!("native checkout revision: {revision}"); }
         }
         dm_profile::request_mark("session.watch_synced");
     }
@@ -426,7 +610,7 @@ fn run_build_attempt(
     let compiler = if !no_cache || host.retains_artifacts() {
         let compiler = dmbc::daemon::compiler_identity()?;
         let mut policy_bytes = b"native-lowering-policy-v1\0".to_vec();
-        policy_bytes.extend_from_slice(&compiler.to_le_bytes());
+        policy_bytes.extend_from_slice(env!("DM_LOWERING_POLICY").as_bytes());
         policy_bytes.extend_from_slice(&engine_identity.to_le_bytes());
         policy_bytes.push(u8::from(bootstrap_catalog));
         // DbgFile/DbgLine are emitted only under DEBUG, so a DEBUG flip must not reuse memoized code.
@@ -500,7 +684,7 @@ fn run_build_attempt(
                         if resource_prior.is_none() {
                             if let Some(manifest) = &record.resource_manifest {
                                 resource_prior =
-                                    Some((record.pair, std::sync::Arc::new(manifest.clone())));
+                                    Some((Some(record.pair), std::sync::Arc::new(manifest.clone())));
                             }
                         }
                         other_images
@@ -539,7 +723,18 @@ fn run_build_attempt(
                         exact_inputs,
                         now_ns(),
                     )?;
-                    runner_freshness::admit_live(&validated.record().inputs, generated_paths)?;
+                    let output_seconds = output_validation_started.elapsed().as_secs_f64();
+                    let admission_started = Instant::now();
+                    let inputs = &validated.record().inputs;
+                    let subset = if serves_later && !exact_inputs && std::env::var_os("DMB_INPUTS_VERIFY").is_none() {
+                        project.parent().and_then(|root| inputs.publication_recheck(root))
+                    } else { None };
+                    let recheck = subset.as_ref().unwrap_or(inputs);
+                    runner_freshness::admit_live(recheck, generated_paths)?;
+                    if progress_enabled {
+                        dmbc::daemon_eprintln!("native publication recheck: files={}/{} elapsed={:.3}s",
+                            recheck.files().count(), inputs.files().count(), admission_started.elapsed().as_secs_f64());
+                    }
                     dmbc::daemon::control::begin_publication()?;
                     if !outputs_match {
                         store.install_exact(
@@ -553,7 +748,7 @@ fn run_build_attempt(
                     runner_report::replay_warnings(&validated.record().warnings)?;
                     if progress_enabled {
                         let timing = &validated.timings;
-                        dmbc::daemon_eprintln!("native session validation: record={:.3}s bulk_capture={:.3}s input_validate={:.3}s pair={:.3}s outputs={:.3}s proofs={:?}", timing.record_decode.as_secs_f64(), timing.bulk_capture.as_secs_f64(), timing.input_validate.as_secs_f64(), pair_verification_seconds, output_validation_started.elapsed().as_secs_f64(), timing.proofs);
+                        dmbc::daemon_eprintln!("native session validation: record={:.3}s bulk_capture={:.3}s input_validate={:.3}s pair={:.3}s outputs={:.3}s proofs={:?}", timing.record_decode.as_secs_f64(), timing.bulk_capture.as_secs_f64(), timing.input_validate.as_secs_f64(), pair_verification_seconds, output_seconds, timing.proofs);
                     }
                     let rehashed = validated.validation.rehashed;
                     if validated.validation.rehashed > 0 || output_rehashes > 0 || !outputs_match {
@@ -657,7 +852,7 @@ fn run_build_attempt(
     let procedure_memo = host
         .procedure_memo(memo_policy, facts_policy, cache_snapshot.clone(), publishable_artifacts)
         .map(|memo| {
-            let memo = memo.with_explanation_limit(131072).with_facts_policy(facts_policy);
+            let mut memo = memo.with_explanation_limit(131072).with_facts_policy(facts_policy);
             match &cache_publisher {
                 Some(publisher) => memo.with_publisher(Arc::clone(publisher)),
                 None => memo,
@@ -665,7 +860,15 @@ fn run_build_attempt(
         });
     let retention_status = host.retention_status();
     let expansion_memo = cache_snapshot.clone().map(|snapshot| {
-        let memo = dmbc::expansion_memo::DiskExpansionMemo::with_lazy_disk(memo_policy, snapshot);
+        // Keep the engine and define-mode fences. A link/ABI or publication
+        // change must not make every declaration a fresh parse.
+        let mut fragments = env!("DM_FRAGMENT_POLICY").as_bytes().to_vec();
+        fragments.extend_from_slice(&engine_identity.to_le_bytes());
+        fragments.push(u8::from(bootstrap_catalog));
+        fragments.push(u8::from(defines.contains_key("DEBUG")));
+        let memo = dmbc::expansion_memo::DiskExpansionMemo::with_lazy_disk(
+            xxhash_rust::xxh3::xxh3_128(&fragments), snapshot,
+        );
         match &cache_publisher {
             Some(publisher) => memo.with_publisher(Arc::clone(publisher)),
             None => memo,
@@ -717,12 +920,14 @@ fn run_build_attempt(
         store: output_store.clone(),
         generated: generated_paths.clone(),
     };
+    let mut native_archive = None;
     if let Some(hint) = resource_owner
         .as_ref()
         .and_then(|owner| owner.hint(&resource_configuration))
     {
         resource_prior = Some((hint.pair, std::sync::Arc::clone(&hint.manifest)));
-        prior_outputs = Some(std::sync::Arc::clone(&hint.outputs));
+        prior_outputs = hint.outputs.clone();
+        native_archive = hint.native.clone();
     }
     let host_facts = host.host_facts();
     let query_db = host.retains_artifacts().then(|| std::sync::Arc::clone(host.query_db()));
@@ -756,14 +961,32 @@ fn run_build_attempt(
         if hints.is_empty() {
             hints = std::mem::take(&mut recorded_source_paths);
         }
+        // A restored plan may contain thousands of nested includes fetched by
+        // the ordered provider. Neither the manifest nor an evicted preparation
+        // cache proves that the query database has ever seen their contents.
+        let previous = semantic_state.previous_frontend(&project, &defines);
+        if let Some(frontend) = &previous {
+            hints.extend(frontend.plan.occurrences.iter()
+                .filter(|file| !file.suppressed)
+                .map(|file| file.path.as_ref().clone()));
+        }
         if progress_enabled && !hints.is_empty() {
             dmbc::daemon_eprintln!("native input preparation hints: {} previously prepared paths", hints.len());
         }
-        let inputs = match dmbc::native_inputs::NativeInputs::prepare_with_hints(
+        let inputs = match dmbc::native_inputs::NativeInputs::prepare_recorded(
             &project,
             &inputs_capture,
             executor,
-            hints,
+            |canonical, manifest| {
+                if previous.is_none() && hints.is_empty() {
+                    if let Some(paths) = check_store.as_ref().and_then(|store|
+                        dmbc::query_db::revision_disk::restore(store, canonical, &defines, manifest)) {
+                        dmbc::daemon_eprintln!("native revision: restored {} input paths", paths.len());
+                        return paths;
+                    }
+                }
+                hints
+            },
         ) {
             Ok(inputs) => Some(inputs),
             Err(dmbc::native_inputs::NativeInputError::RequiredSourceRead { .. }) => None,
@@ -780,16 +1003,24 @@ fn run_build_attempt(
                 "native input preparation: {:.3}s {:?} {}",
                 input_preparation_seconds,
                 inputs.as_ref().map(|inputs| inputs.stats()),
-                dmbc::input_snapshot::prepared::counters::take()
+                inputs_capture.preparation_report()
             );
         }
+        let mut delta_valid = false;
         if let (Some(inputs), Some(query_db)) = (&inputs, &query_db) {
             let _timer = dm_profile::detail_timer("query_db.revise");
             let mut configuration = format!("{project:?}\0{defines:?}\0").into_bytes();
             configuration.extend_from_slice(&memo_policy.to_le_bytes());
             configuration.push(u8::from(bootstrap_catalog));
-            match query_db.revise(inputs.sources(), dm_query::hash_bytes(&configuration)) {
-                Ok(revision) => dmbc::daemon_eprintln!("native query db: {revision:?}"),
+            match query_db.revise_checkout(project.parent().unwrap_or(std::path::Path::new("")), inputs.sources(), dm_query::hash_bytes(&configuration)) {
+                Ok(revision) => {
+                    dmbc::daemon_eprintln!("native query db: {revision:?}");
+                    delta_valid = previous.as_ref().is_none_or(|frontend| {
+                        frontend.plan.occurrences.iter().all(|file| {
+                            file.suppressed || inputs.sources().get(file.path.as_path()).is_some()
+                        })
+                    });
+                }
                 Err(error) => dmbc::daemon_eprintln!("native query db: {error:?}"),
             }
         }
@@ -799,8 +1030,8 @@ fn run_build_attempt(
                 let provider = inputs.provider(&inputs_capture);
                 match &query_db {
                     // The frontend asks the database which sources changed since its last plan.
-                    Some(db) => provider.with_changes(&**db),
-                    None => provider,
+                    Some(db) if delta_valid => provider.with_changes(&**db),
+                    _ => provider,
                 }
             }
             None => dm_preprocess::regions::prepared_source::PreparedSourceProvider::new(
@@ -808,6 +1039,17 @@ fn run_build_attempt(
                 &inputs_capture,
             ),
         };
+        let batch = |paths: &[std::path::PathBuf]| {
+            // An unavailable speculative batch falls back to the ordinary
+            // ordered provider. Never interpret a read error as an absent file.
+            let started = std::time::Instant::now();
+            let result = dmbc::native_inputs::NativeInputs::active_includes(&inputs_capture, executor, paths);
+            if progress_enabled {
+                dmbc::daemon_eprintln!("native active includes: files={} elapsed={:.3}s", paths.len(), started.elapsed().as_secs_f64());
+            }
+            result.unwrap_or_default()
+        };
+        let provider = if verification_capture { provider } else { provider.with_batches(&batch) };
         // Only requested captures enter the semantic model. Release unused
         // speculative preparations before maps, resources and lowering begin.
         drop(source_context_profile);
@@ -848,6 +1090,14 @@ fn run_build_attempt(
         }
     });
     dm_profile::request_mark("frontend.revision");
+    // The durable index seeds a newly created host. Retained hosts already
+    // have the complete, authoritative include plan. Never make a warm edit
+    // walk the tree to publish another speculative path list.
+    if semantic_state.previous_frontend(&project, &defines).is_none() {
+        if let Some(store) = &check_store {
+            dmbc::query_db::revision_disk::stage(store, &project, &defines, &frontend);
+        }
+    }
     if serves_later {
         // The next request adopts this revision's unchanged include subtrees and regions.
         let _timer = dm_profile::detail_timer("frontend.remember");
@@ -870,7 +1120,7 @@ fn run_build_attempt(
         // patch base built from them at publication), so with the patchers off none is captured.
         let patch_shape = generation
             .as_ref()
-            .filter(|_| !verification_capture && dmbc::retained_output::patchers_enabled())
+            .filter(|_| !native_bundle && !verification_capture && dmbc::retained_output::patchers_enabled())
             .map(|_| Arc::new(dmbc::retained_output::SourceShape::capture(&frontend, executor)));
         dm_profile::request_mark("patch.source_shape");
         let mut frontend_report = runner_report::FrontendReport::capture(&frontend);
@@ -928,11 +1178,22 @@ fn run_build_attempt(
                 pair_store = dmbc::publish::PairStore::open(path).ok();
             }
         }
+        let write_pages = |path: &std::path::Path, image: &rustydream_image::ProgramImage, bodies: Option<&dyn rustydream_image::pages::ProcedureSource>| {
+            let page_root = (native_bundle && !no_cache && !verification_capture)
+                .then(|| cache_root.clone().map_or_else(dm_cache::Cache::default_root, Ok).ok()).flatten();
+            rustydream_image::pages::save_generated(path, image, page_root.as_deref(), bodies, emit_image.as_deref(), |jobs| {
+                executor.scope(|scope| {
+                    for job in jobs {
+                        scope.spawn(move |_| job.run());
+                    }
+                });
+            })
+        };
         let resource_destination = output_project.with_extension("rsc");
         let resource_sink = pair_store.as_ref().map(|store| OutputResourceSink {
             store,
             exact: exact_inputs,
-            destination: &resource_destination,
+            destination: (!native_bundle).then_some(resource_destination.as_path()),
             outputs: &resource_outputs,
         });
         let roots = retained_engine
@@ -1098,6 +1359,8 @@ fn run_build_attempt(
         // An incremental output claims nothing it reused in the procedure memo;
         // publishing its request lease would replace (evict) every resident record.
         let incremental = std::cell::Cell::new(false);
+        let reload_delta = std::cell::Cell::new(None);
+        let mut native_candidate = None;
         let compile_result = { (|| {
             let values = dmbc::type_values::CapturedTypeValues::pinned(&frontend, engine)
                 .map_err(dmbc::cold::ColdError::RuntimeTypeValues)?;
@@ -1145,6 +1408,7 @@ fn run_build_attempt(
                 progress_enabled.then_some(&cold_observer),
                 procedure_memo.as_ref(),
                 retained,
+                if native_bundle { dmbc::cold::Backend::NativePages } else { dmbc::cold::Backend::Compatibility },
             )?;
             let mut prepared = match prepared {
                 dmbc::cold::Prepared::Full(prepared) => prepared,
@@ -1159,16 +1423,17 @@ fn run_build_attempt(
                     drop(compilation_resolver);
                     let (resolver, _stage, publication) = nontext.into_composition_parts();
                     let patched = *patched;
+                    reload_delta.set(patched.reload_delta);
                     drop(resolver);
                     let explanations = runner_report::explanations(&frontend, None);
                     drop(frontend);
                     return Ok::<_, dmbc::cold::ColdError>((
-                        dmbc::cold::ColdOutput {
+                        Some(dmbc::cold::ColdOutput {
                             dmb: patched.dmb,
                             timings: Default::default(),
                             warnings: patched.warnings,
                             startup: None,
-                        },
+                        }),
                         publication,
                         explanations,
                         None,
@@ -1197,23 +1462,40 @@ fn run_build_attempt(
             drop(resolver);
 
             let patch_records = patch_shape.as_ref().and_then(|_| prepared.take_patch_records()).map(|(records, warnings)| {
-                (dmbc::retained_output::OutputBase::unit_digests(records), warnings)
+                (dmbc::retained_output::OutputBase::unit_digests(records), warnings, prepared.retained_statics())
             });
             if let Some(path) = &emit_image {
                 // The runtime's image, straight from the pre-link units (no table assignment, no `.dmb`).
                 let started = std::time::Instant::now();
-                let (image, notes) = prepared
-                    .to_image(bytes, owned_values.as_ref(), Some(&output_stage), Some(executor))
+                let (image, notes, bodies) = prepared
+                    .prepare_image(bytes, owned_values.as_ref(), Some(&output_stage), Some(executor), native_bundle)
                     .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image: {e}")))?;
                 let built = started.elapsed();
-                let file = std::fs::File::create(path).map_err(|e| {
-                    dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display()))
-                })?;
-                let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
-                image
-                    .save(&mut out)
-                    .and_then(|()| std::io::Write::flush(&mut out))
-                    .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display())))?;
+                if native_bundle {
+                    if progress_enabled || dm_profile::detail_enabled() {
+                        dmbc::daemon_eprintln!("native image: types={} procs={} elapsed={:.3}s",
+                            image.types.len(), image.procs.len(), built.as_secs_f64());
+                        for part in &notes {
+                            dmbc::daemon_eprintln!("native image: {part}");
+                        }
+                    }
+                    native_candidate = Some((image, bodies, prepared.into_image_warnings()));
+                    return Ok((None, publication, explanations, None));
+                }
+                if path.extension().is_some_and(|ext| ext == "rdpack") {
+                    let stats = write_pages(path, &image, None)
+                        .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("native pages {}: {e}", path.display())))?;
+                    dmbc::daemon_eprintln!("native image pages: created={} reused={} bytes_written={}", stats.created, stats.reused, stats.bytes_written);
+                } else {
+                    let file = std::fs::File::create(path).map_err(|e| {
+                        dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display()))
+                    })?;
+                    let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
+                    image
+                        .save(&mut out)
+                        .and_then(|()| std::io::Write::flush(&mut out))
+                        .map_err(|e| dmbc::cold::ColdError::InitializerInvariant(format!("program image {}: {e}", path.display())))?;
+                }
                 dmbc::daemon_eprintln!(
                     "program image: {} types, {} procs, {} instructions, built from units in {:.3}s, written in {:.3}s to {}",
                     image.types.len(),
@@ -1239,7 +1521,7 @@ fn run_build_attempt(
             dm_profile::request_mark("compilation.frontend_dropped");
             let output =
                 composition.compose_with_generation(executor, progress_enabled.then_some(&cold_observer), generation.as_deref())?;
-            Ok::<_, dmbc::cold::ColdError>((output, publication, explanations, patch_records))
+            Ok::<_, dmbc::cold::ColdError>((Some(output), publication, explanations, patch_records))
         })() };
         if progress_enabled && compile_result.is_err() {
             dmbc::daemon_eprintln!("native failed stages: input_preparation={:.3}s frontend={:.3}s captured_facts={:.3}s resources_maps={:.3}s linking_inputs={:.3}s compilation={:.3}s total={:.3}s",
@@ -1283,7 +1565,7 @@ fn run_build_attempt(
         };
         let compilation_seconds = compilation_started.elapsed().as_secs_f64();
         dmbc::heap_census::emit_if_enabled("publication.ready", |census| {
-            census.output_encoded("dmb.bytes", &output.dmb);
+            if let Some(output) = &output { census.output_encoded("dmb.bytes", &output.dmb); }
             if let Some(generation) = &generation { census.composition_generation(generation); }
             if let dmbc::assets::ResourceArchive::Captured(archive) = &publication.archive {
                 census.output_resources("rsc.bytes", archive);
@@ -1375,6 +1657,222 @@ fn run_build_attempt(
         }
         drop(cache_flush_profile);
         dm_profile::detail_mark("cache_flush", total);
+        // Both output formats publish the same validated frontend and lowering
+        // work. Only the compatibility path owns a linked DMB generation.
+        let publish_memos = || {
+            declaration_request.publish_successful();
+            dm_profile::request_mark("finalization.declarations_published");
+            if let Some(generation) = generation.as_ref().filter(|_| !native_bundle) {
+                generation.publish_successful();
+                if !serves_later {
+                    // A one-request host uses nothing of the generation after this but its patch slot (the base it stores
+                    // before the process exits): the composition plan, the encoded image and the wire memo (about 0.2 GB)
+                    // are freed before the cache batch is finished, where this host's private peak was.
+                    generation.clear();
+                }
+            }
+            dm_profile::request_mark("finalization.generation_published");
+            if let Some(memo) = procedure_memo.as_ref() {
+                if built_on_retained {
+                    memo.publish_after_patch();
+                } else {
+                    memo.publish_successful(Some(executor));
+                }
+            }
+            dm_profile::request_mark("finalization.procedure_memo_published");
+            if let Some(memo) = &map_memo {
+                memo.publish_successful();
+            }
+            dm_profile::request_mark("finalization.memo_published");
+            // A daemon replies once the output is installed and publishes the cache batch in the background (`cache_flush`); a
+            // one-shot compile exits when the request ends, so it publishes here.
+            let cache_batch_stats = memo_cache.as_ref().map(|cache| {
+                if defer_cache_batch {
+                    if let Some(root) = cache.root().map(std::path::Path::to_path_buf) {
+                        return match cache.take_batch() {
+                            Ok(dmbc::runner_disk::TakenBatch::Spool(spool)) => {
+                                dmbc::cache_flush::defer(root, "request batch", move || {
+                                    spool.finish().map_err(|error| error.to_string()).map(|report| {
+                                        format!(
+                                            "segment {} records={} variants={}",
+                                            report.segment.map_or_else(|| "none".to_owned(), |id| format!("{id:032x}")),
+                                            report.records,
+                                            report.variants
+                                        )
+                                    })
+                                });
+                                serde_json::json!({"segment":null,"committed_records":0,"committed_variants":0,
+                                    "status":"deferred","scope":"one_request_completed_batch"})
+                            }
+                            Ok(dmbc::runner_disk::TakenBatch::Report(report)) => serde_json::json!({
+                                "segment": report.segment.map(|id| format!("{id:032x}")),
+                                "committed_records": report.records,
+                                "committed_variants": report.variants,
+                                "status": "completed",
+                                "scope": "one_request_completed_batch",
+                            }),
+                            Err(error) => {
+                                dmbc::daemon_eprintln!("native cache publication skipped: {error}");
+                                serde_json::json!({"segment":null,"committed_records":0,
+                                    "committed_variants":0,"status":"failed","error":error,
+                                    "scope":"one_request_completed_batch"})
+                            }
+                        };
+                    }
+                }
+                match cache.finish_batch() {
+                Ok(report) => serde_json::json!({
+                    "segment": report.segment.map(|id| format!("{id:032x}")),
+                    "committed_records": report.records,
+                    "committed_variants": report.variants,
+                    "status": "completed",
+                    "scope": "one_request_completed_batch",
+                }),
+                Err(error) => {
+                    dmbc::daemon_eprintln!("native cache publication skipped: {error}");
+                    serde_json::json!({"segment":null,"committed_records":0,
+                        "committed_variants":0,"status":"failed","error":error,
+                        "scope":"one_request_completed_batch"})
+                }
+                }
+            });
+            dm_profile::request_mark("finalization.cache_batch");
+            cache_batch_stats
+        };
+        let capture_resource_manifest = |inputs: &dmbc::input_snapshot::InputSnapshot|
+                -> Result<_, Box<dyn std::error::Error>> {
+                let asset_paths = publication
+                    .resource_catalog
+                    .record()
+                    .aliases
+                    .iter()
+                    .map(|alias| alias.disk_path.clone())
+                    .collect();
+                let resource_manifest = dmbc::resource_manifest::ResourceManifest::capture(
+                    memo_policy,
+                    &publication.resource_catalog,
+                    inputs.select_files(&asset_paths)?,
+                    publication.resource_archive_order.clone(),
+                    publication.archive.identity(),
+                )?;
+                let resource_manifest = std::sync::Arc::new(resource_manifest);
+                Ok(resource_manifest)
+        };
+        // Both publishers consume the same early sweep and recheck the
+        // checkout after their last potentially expensive preparation step.
+        let admit_output = || -> Result<_, Box<dyn std::error::Error>> {
+            // Snapshot equality alone says nothing about edits during lowering.
+            // Fence the checkout again, including generated outputs and dependencies
+            // outside the analysis tree. A lost journal forces a complete admission.
+            let early_inputs = early_admission.and_then(|early| {
+                snapshot_memo
+                    .get(&inputs_capture, publication.retained_resource_inputs.as_ref())
+                    .ok()
+                    .and_then(|current| early.finish(&current))
+            });
+            let early_admitted = early_inputs.is_some();
+            let publication_inputs = match early_inputs {
+                Some(inputs) => {
+                    if serves_later || native_bundle {
+                        let subset = if serves_later && !exact_inputs && std::env::var_os("DMB_INPUTS_VERIFY").is_none() {
+                            project.parent().and_then(|root| inputs.publication_recheck(root))
+                        } else { None };
+                        let check = subset.as_ref().unwrap_or(&inputs);
+                        runner_freshness::admit_live(check, generated_paths)?;
+                        if progress_enabled {
+                            dmbc::daemon_eprintln!("native early admission fence: files={}/{}", check.files().count(), inputs.files().count());
+                        }
+                    }
+                    inputs
+                }
+                None => runner_freshness::admit_captured(&inputs_capture, publication.retained_resource_inputs.as_ref(), &input_provider, generated_paths)?,
+            };
+            Ok((publication_inputs, early_admitted))
+        };
+        let Some(output) = output else {
+            let (image, bodies, warnings) = native_candidate.ok_or("missing native candidate")?;
+            let directory = emit_image.as_ref().ok_or("missing native destination")?;
+            dmbc::initializer_policy::warnings::write_warnings(&mut dmbc::daemon::stderr_writer(), &warnings)?;
+            if dmbc::diagnostics::tally().warnings_fail() {
+                return Err("warnings prevented native publication".into());
+            }
+            let archive = publication.archive.identity();
+            let stage = directory.with_file_name(format!(".rdstage-{}-{}", std::process::id(),
+                std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos()));
+            std::fs::create_dir(&stage)?;
+            let result = (|| -> Result<_, Box<dyn std::error::Error>> {
+                let bodies = bodies.as_ref().ok_or("missing native symbolic program")?;
+                dm_profile::request_mark("native.warnings");
+                let mut stats = write_pages(&stage.join("program.rdpack"), &image, Some(bodies))?;
+                dmbc::daemon_eprintln!("native procedure pages: encoded={} skipped={}", stats.built_proc_pages, stats.skipped_proc_pages);
+                dm_profile::request_mark("native.pages");
+                let destination = stage.join("program.rsc");
+                let link = match &publication.archive {
+                    dmbc::assets::ResourceArchive::Captured(bytes) => {
+                        std::fs::write(destination, bytes.bytes())?;
+                        None
+                    },
+                    dmbc::assets::ResourceArchive::Retained(id) => pair_store.as_ref()
+                        .ok_or("missing native resource store")?
+                        .export_native_archive(*id, &destination, exact_inputs)?,
+                };
+                // Bind both exported files to the target the host can admit.
+                let digest = |name: &str| -> std::io::Result<String> {
+                    use sha2::{Digest, Sha256};
+                    let mut hash = Sha256::new();
+                    std::io::copy(&mut std::fs::File::open(stage.join(name))?, &mut hash)?;
+                    Ok(format!("{:x}", hash.finalize()))
+                };
+                let prior = native_archive.as_ref().filter(|(id, stamp, _)| {
+                    !exact_inputs && !no_cache && *id == archive && link.as_ref() == Some(stamp)
+                });
+                let archive_digest = match prior {
+                    Some((_,_,hash)) => hash.clone(),
+                    None => digest("program.rsc")?,
+                };
+                dmbc::daemon_eprintln!("native archive: linked={} digest_reused={}",link.is_some(),prior.is_some());
+                dm_profile::request_mark("native.archive");
+                let descriptor = serde_json::json!({
+                    "version": 1,
+                    "entry": project.file_name().and_then(|v| v.to_str()),
+                    "defines": &defines,
+                    "bootstrap": bootstrap_catalog,
+                    "image": digest("program.rdpack")?,
+                    "archive": &archive_digest,
+                });
+                std::fs::write(stage.join("program.target.json"), serde_json::to_vec(&descriptor)?)?;
+                dm_profile::request_mark("native.descriptor");
+                let (inputs, early_admitted) = admit_output()?;
+                dmbc::daemon_eprintln!("native bundle admission: early={early_admitted}");
+                let hint = resource_owner.as_ref().map(|_| capture_resource_manifest(&inputs)).transpose()?;
+                input_provider.finish()?;
+                inputs_capture.finish_prepared()?;
+                dm_profile::request_mark("native.admission");
+                dmbc::daemon::control::begin_publication()?;
+                if directory.exists() { return Err("native output already exists".into()); }
+                std::fs::rename(&stage, directory)?;
+                stats.commit_recipes();
+                if let (Some(owner), Some(manifest)) = (&resource_owner, hint) {
+                    owner.remember(resource_configuration, crate::runner_host::resources::Hint {
+                        pair: None, manifest, outputs: None, native: link.map(|stamp| (archive,stamp,archive_digest)),
+                    });
+                }
+                Ok(stats)
+            })();
+            if result.is_err() {
+                dmbc::publish::PairStore::discard_native_link(&stage.join("program.rsc"));
+                let _ = std::fs::remove_dir_all(&stage);
+            }
+            let stats = result?;
+            dm_profile::request_mark("native.commit");
+            drop((image,bodies));
+            dm_profile::request_mark("native.release");
+            publish_memos();
+            dm_profile::request_mark("native.memos");
+            dmbc::daemon_eprintln!("native bundle: pages={} reused={} image_bytes={} asset_bytes={} total={:.3}s",
+                stats.created, stats.reused, stats.bytes_written, archive.bytes, total.elapsed().as_secs_f64());
+            return Ok(BuildOutcome::NativeBundle { directory: directory.clone() });
+        };
         let publication_started = Instant::now();
         let publication_profile = dm_profile::stage("publication");
         if progress_enabled {
@@ -1392,25 +1890,48 @@ fn run_build_attempt(
             Some(session) => session.identity()?,
             None => xxhash_rust::xxh3::xxh3_128(project.to_string_lossy().as_bytes()),
         };
-        // A live admission (early or here) already proved these exact inputs,
-        // so the session record below needs no second freshness sweep.
-        let early_inputs = early_admission.and_then(|early| {
-            snapshot_memo
-                .get(&inputs_capture, publication.retained_resource_inputs.as_ref())
-                .ok()
-                .and_then(|current| early.finish(&current))
-        });
-        let early_admitted = early_inputs.is_some();
-        let publication_inputs = match early_inputs {
-            Some(inputs) => inputs,
-            None => runner_freshness::admit_captured(&inputs_capture, publication.retained_resource_inputs.as_ref(), &input_provider, generated_paths)?,
-        };
+        let (publication_inputs, early_admitted) = admit_output()?;
         let live_admitted = early_admitted || !matches!(input_provider, dmbc::frozen_inputs::Inputs::Replay(_));
         dmbc::daemon_eprintln!("native publication admission: early={early_admitted} live={live_admitted}");
         input_provider.finish()?;
         inputs_capture.finish_prepared()?;
         dm_profile::request_mark("publication.inputs_admitted");
         dmbc::daemon::control::begin_publication()?;
+        if let (Some((from, hash, size, id)), Some(delta)) = (live, live.and_then(|_| reload_delta.take())) {
+            let archive = publication.archive.identity();
+            if archive.hash == hash && archive.bytes == size && delta.len() >= 56
+                && &delta[..8] == b"RDDIFF01" && delta[8..24] == from.to_le_bytes()
+                && delta[24..40] == output.dmb.content_hash().to_le_bytes()
+            {
+                dmbc::initializer_policy::warnings::write_warnings(&mut dmbc::daemon::stderr_writer(), &output.warnings)?;
+                let dir = project.parent().ok_or("missing project root")?.join(".dmbc");
+                std::fs::create_dir_all(&dir)?;
+                let tmp = dir.join(format!("live-{id}.tmp"));
+                {
+                    use std::io::Write;
+                    let mut file = std::fs::File::create_new(&tmp)?;
+                    file.write_all(&delta)?;
+                    file.flush()?;
+                }
+                dmbc::daemon::control::checkpoint()?;
+                std::fs::rename(tmp, dir.join(format!("live-{id}.delta")))?;
+                // Advance the retained transaction only. A subsequent ordinary
+                // compile still has to publish its own pair and session record.
+                declaration_request.publish_successful();
+                if let Some(generation) = &generation {
+                    generation.publish_successful();
+                }
+                if let Some(memo) = procedure_memo.as_ref() {
+                    memo.publish_after_patch();
+                }
+                if let Some(memo) = &map_memo {
+                    memo.publish_successful();
+                }
+                dmbc::daemon_eprintln!("native live delta: {} bytes, {:.3}s, canonical publication skipped", delta.len(), total.elapsed().as_secs_f64());
+                return Ok(BuildOutcome::LiveDelta);
+            }
+            reload_delta.set(Some(delta));
+        }
         let pair = match &publication.archive {
             dmbc::assets::ResourceArchive::Captured(bytes) => {
                 store.publish_images_exact(session_id, &output.dmb, bytes, exact_inputs)?
@@ -1425,10 +1946,11 @@ fn run_build_attempt(
         };
         dm_profile::request_mark("publication.pair_stored");
         // A whole-program build leaves its output for the next request to build on.
-        if let (Some(generation), Some(shape), Some((digests, warnings))) = (&generation, &patch_shape, patch_records) {
+        if let (Some(generation), Some(shape), Some((digests, warnings, statics))) = (&generation, &patch_shape, patch_records) {
             match dmbc::retained_output::OutputBase::of_full_build(
                 Arc::clone(shape),
                 digests,
+                statics,
                 publication_inputs.clone(),
                 publication.archive.identity(),
                 resource_roster,
@@ -1466,6 +1988,13 @@ fn run_build_attempt(
             Some(&output.dmb),
         )?;
         dm_profile::request_mark("publication.installed");
+        // Optional accelerator only. The receiver checks both image digests.
+        if let Some(bytes) = reload_delta.take() {
+            let sidecar = output_project.with_extension("dmb-delta");
+            if let Err(error) = std::fs::write(&sidecar, bytes) {
+                dmbc::daemon_eprintln!("reload delta unavailable: {error}");
+            }
+        }
         let resource_journal_admission = resource_journal_admission.into_inner().unwrap_or_else(|error| error.into_inner());
         let publication_proof = verification_capture.then(|| crate::publication_proof::issue_with_resource_admission(&publication_inputs, &pair, &project, &defines, engine_identity, bootstrap_catalog, store.root_path(), resource_journal_admission)).transpose().map_err(|error| std::io::Error::other(format!("output pair {} was published, but native input proof issuance failed: {error}", pair.name())))?;
         if !verification_capture && (session.is_some() || resource_owner.is_some()) {
@@ -1481,24 +2010,10 @@ fn run_build_attempt(
             if unchanged {
                 let mut outputs = dmbc::input_snapshot::InputSnapshot::new(now_ns());
                 installation.record_outputs(&mut outputs)?;
-                let asset_paths = publication
-                    .resource_catalog
-                    .record()
-                    .aliases
-                    .iter()
-                    .map(|alias| alias.disk_path.clone())
-                    .collect();
-                let resource_manifest = dmbc::resource_manifest::ResourceManifest::capture(
-                    memo_policy,
-                    &publication.resource_catalog,
-                    inputs.select_files(&asset_paths)?,
-                    publication.resource_archive_order.clone(),
-                    publication.archive.identity(),
-                )?;
-                let resource_manifest = std::sync::Arc::new(resource_manifest);
+                let resource_manifest = capture_resource_manifest(&inputs)?;
                 if let Some(owner) = &resource_owner {
                     owner.remember(resource_configuration, crate::runner_host::resources::Hint {
-                        pair: pair.id, manifest: std::sync::Arc::clone(&resource_manifest), outputs: std::sync::Arc::new(outputs.clone()),
+                        pair: Some(pair.id), native: None, manifest: std::sync::Arc::clone(&resource_manifest), outputs: Some(std::sync::Arc::new(outputs.clone())),
                     });
                 }
                 dm_profile::request_mark("publication.resource_manifest");
@@ -1529,83 +2044,7 @@ fn run_build_attempt(
         // succeeded. The sole cache segment is published only at this boundary.
         dmbc::daemon::control::checkpoint()?;
         dm_profile::request_mark("finalization.checkpoint");
-        declaration_request.publish_successful();
-        dm_profile::request_mark("finalization.declarations_published");
-        if let Some(generation) = &generation {
-            generation.publish_successful();
-            if !serves_later {
-                // A one-request host uses nothing of the generation after this but its patch slot (the base it stores
-                // before the process exits): the composition plan, the encoded image and the wire memo (about 0.2 GB)
-                // are freed before the cache batch is finished, where this host's private peak was.
-                generation.clear();
-            }
-        }
-        dm_profile::request_mark("finalization.generation_published");
-        if let Some(memo) = procedure_memo.as_ref() {
-            if built_on_retained {
-                memo.publish_after_patch();
-            } else {
-                memo.publish_successful(Some(executor));
-            }
-        }
-        dm_profile::request_mark("finalization.procedure_memo_published");
-        if let Some(memo) = &map_memo {
-            memo.publish_successful();
-        }
-        dm_profile::request_mark("finalization.memo_published");
-        // A daemon replies once the output is installed and publishes the cache batch in the background (`cache_flush`); a
-        // one-shot compile exits when the request ends, so it publishes here.
-        let cache_batch_stats = memo_cache.as_ref().map(|cache| {
-            if defer_cache_batch {
-                if let Some(root) = cache.root().map(std::path::Path::to_path_buf) {
-                    return match cache.take_batch() {
-                        Ok(dmbc::runner_disk::TakenBatch::Spool(spool)) => {
-                            dmbc::cache_flush::defer(root, "request batch", move || {
-                                spool.finish().map_err(|error| error.to_string()).map(|report| {
-                                    format!(
-                                        "segment {} records={} variants={}",
-                                        report.segment.map_or_else(|| "none".to_owned(), |id| format!("{id:032x}")),
-                                        report.records,
-                                        report.variants
-                                    )
-                                })
-                            });
-                            serde_json::json!({"segment":null,"committed_records":0,"committed_variants":0,
-                                "status":"deferred","scope":"one_request_completed_batch"})
-                        }
-                        Ok(dmbc::runner_disk::TakenBatch::Report(report)) => serde_json::json!({
-                            "segment": report.segment.map(|id| format!("{id:032x}")),
-                            "committed_records": report.records,
-                            "committed_variants": report.variants,
-                            "status": "completed",
-                            "scope": "one_request_completed_batch",
-                        }),
-                        Err(error) => {
-                            dmbc::daemon_eprintln!("native cache publication skipped: {error}");
-                            serde_json::json!({"segment":null,"committed_records":0,
-                                "committed_variants":0,"status":"failed","error":error,
-                                "scope":"one_request_completed_batch"})
-                        }
-                    };
-                }
-            }
-            match cache.finish_batch() {
-            Ok(report) => serde_json::json!({
-                "segment": report.segment.map(|id| format!("{id:032x}")),
-                "committed_records": report.records,
-                "committed_variants": report.variants,
-                "status": "completed",
-                "scope": "one_request_completed_batch",
-            }),
-            Err(error) => {
-                dmbc::daemon_eprintln!("native cache publication skipped: {error}");
-                serde_json::json!({"segment":null,"committed_records":0,
-                    "committed_variants":0,"status":"failed","error":error,
-                    "scope":"one_request_completed_batch"})
-            }
-            }
-        });
-        dm_profile::request_mark("finalization.cache_batch");
+        let cache_batch_stats = publish_memos();
         let memo_stats = procedure_memo.as_ref()
             .map(|memo| runner_report::memo_statistics(memo, &retention_status));
         let expansion_stats = expansion_memo.as_ref().map(|memo| {
@@ -1665,4 +2104,19 @@ fn run_build_attempt(
     host.prune_foreign_callable_index();
     dm_profile::request_mark("runner.host_pruned");
     execution_result?
+}
+
+// Only the development host consumes this result. Bind both images and the
+// resource archive. Never turn a client-supplied id into a directory or path.
+fn parse_live_base(value: &str) -> Result<(u128, u128, u64, &str), &'static str> {
+    let mut fields = value.split(':');
+    let bad = "invalid live reload base";
+    let image = fields.next().ok_or(bad)?.parse().map_err(|_| bad)?;
+    let archive = fields.next().ok_or(bad)?.parse().map_err(|_| bad)?;
+    let size = fields.next().ok_or(bad)?.parse().map_err(|_| bad)?;
+    let id = fields.next().ok_or(bad)?;
+    if fields.next().is_some() || id.len() != 32 || !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(bad);
+    }
+    Ok((image, archive, size, id))
 }

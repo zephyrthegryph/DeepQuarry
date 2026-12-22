@@ -7,7 +7,7 @@
 // test. Its vector is an alist keyed by stat id, over the body factors (the keys of body_factor_defs).
 
 /// The ids of the body factor stats, in a fixed order.
-/proc/oracle_ids()
+/proc/oracle_ids() as /list
 	var/static/list/ids
 	if(!ids)
 		ids = list()
@@ -17,11 +17,11 @@
 	return ids
 
 /// The baseline of a factor, for a mob whose sources contribute nothing.
-/proc/oracle_baseline(id)
+/proc/oracle_baseline(id) as num|text
 	return stat_def_of(id)?.base
 
 /// The old body_factor_accumulate(): folds one table into `acc` (seeded with the baselines on the first contribution) at `scale`.
-/proc/oracle_accumulate(alist/acc, alist/table, scale = 1)
+/proc/oracle_accumulate(alist/acc, alist/table, scale = 1 as num) as /list
 	if(!length(table) || scale <= 0)
 		return acc
 	if(!acc)
@@ -47,7 +47,7 @@
 	return acc
 
 /// The old body_factor_finalize(): clamps every factor to its bounds. Null when nothing was folded.
-/proc/oracle_finalize(alist/acc)
+/proc/oracle_finalize(alist/acc) as /list
 	if(!acc)
 		return null
 	for(var/id in oracle_ids())
@@ -59,7 +59,7 @@
 // --- The sources, folded as recompute_factors() folded them ---------------------------------------------------------------------
 
 /// What this affliction folds in now (the old accumulate_factors()).
-/datum/affliction/proc/oracle_factors(alist/acc)
+/datum/affliction/proc/oracle_factors(alist/acc) as /list
 	if(stage)
 		var/list/stages = TYPE_TABLE_GET(src, affliction_stages)
 		var/list/entry = stages?[stage]
@@ -87,7 +87,7 @@
 	return oracle_accumulate(acc, alist(STAT_CARDIAC_IRRITABILITY = 1 + depth * (PHYSIOLOGY_HYPOXIA_IRRITABILITY_MAX - 1)), 1)
 
 /// Every body effect's table, once per stack (the old accumulate_body_effect_factors()).
-/mob/living/proc/oracle_effect_factors(alist/acc)
+/mob/living/proc/oracle_effect_factors(alist/acc) as /list
 	var/list/active = body_effects()
 	for(var/path in active)
 		var/alist/table
@@ -103,13 +103,13 @@
 	return acc
 
 /// Every stasis level held by a source (the old accumulate_stasis_factors()).
-/mob/living/proc/oracle_stasis_factors(alist/acc)
+/mob/living/proc/oracle_stasis_factors(alist/acc) as /list
 	for(var/key in stasis_sources)
 		acc = oracle_accumulate(acc, body_effect_def(stasis_type_at(key)).factors)
 	return acc
 
 /// Patient-side contributions of a reagent (the old accumulate_special_factors()).
-/datum/reagent/proc/oracle_special_factors(alist/acc, mob/living/L, volume)
+/datum/reagent/proc/oracle_special_factors(alist/acc, mob/living/L, volume as num) as /list
 	if(!ishuman(L) || volume <= 0)
 		return acc
 	var/mob/living/carbon/human/H = L
@@ -120,7 +120,7 @@
 		acc = oracle_accumulate(acc, alist(STAT_BLOOD_REGEN = 1.6), scale)
 	return acc
 
-/datum/reagent/ethanol/oracle_special_factors(alist/acc, mob/living/L, volume)
+/datum/reagent/ethanol/oracle_special_factors(alist/acc, mob/living/L, volume as num)
 	acc = ..()
 	if(!ishuman(L) || volume <= 0)
 		return acc
@@ -133,7 +133,7 @@
 	return acc
 
 /// Every reagent in the body at its dose (the old accumulate_reagent_factors()).
-/datum/body/proc/oracle_reagent_factors(alist/acc)
+/datum/body/proc/oracle_reagent_factors(alist/acc) as /list
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
 	var/list/volumes = reagent_volumes
@@ -149,10 +149,10 @@
 	return acc
 
 /// One reagent table; the humanoid plan scales analgesia by the species' analgesic sensitivity.
-/datum/body/proc/oracle_scaled_reagent(alist/acc, alist/table, scale)
+/datum/body/proc/oracle_scaled_reagent(alist/acc, alist/table, scale as num) as /list
 	return oracle_accumulate(acc, table, scale)
 
-/datum/body/humanoid/oracle_scaled_reagent(alist/acc, alist/table, scale)
+/datum/body/humanoid/oracle_scaled_reagent(alist/acc, alist/table, scale as num)
 	acc = ..()
 	var/mob/living/carbon/human/H = owner
 	var/strength = H.species?.chem_strength_pain
@@ -162,7 +162,7 @@
 	return acc
 
 /// Species and trait baselines, the form and the worn items (the old accumulate_plan_factors()).
-/datum/body/proc/oracle_plan_factors(alist/acc)
+/datum/body/proc/oracle_plan_factors(alist/acc) as /list
 	return acc
 
 /datum/body/humanoid/oracle_plan_factors(alist/acc)
@@ -190,7 +190,7 @@
 
 /// What the equipment a human carries adds to its movement delay, folded the way the old calculate_item_encumbrance() did: the worn slots (not suit
 /// storage or pockets) scale a slowdown by the species' item_slowdown_mod and leave a speed-up alone, a held item counts only when it slows.
-/proc/oracle_item_encumbrance(mob/living/carbon/human/H)
+/proc/oracle_item_encumbrance(mob/living/carbon/human/H) as num
 	var/mod = H.species?.item_slowdown_mod
 	if(isnull(mod))
 		mod = 1
@@ -214,7 +214,7 @@
 	return total
 
 /// The vector the old fold gives this body now, keyed by stat id; null when no source contributes.
-/datum/body/proc/oracle_fold()
+/datum/body/proc/oracle_fold() as /list
 	var/alist/acc = null
 	for(var/datum/affliction/A as anything in afflictions)
 		acc = A.oracle_factors(acc)
@@ -225,7 +225,7 @@
 	return oracle_finalize(acc)
 
 /// The oracle's value of the factor stat `id` for `L` now, as the stat reads: evasion is the mob's own base evasion (the type's constant) and the factor.
-/proc/factor_oracle_value(mob/living/L, id, alist/vector = null)
+/proc/factor_oracle_value(mob/living/L, id, alist/vector = null) as num
 	if(isnull(vector))
 		vector = L.body?.oracle_fold()
 	. = vector ? vector[id] : oracle_baseline(id)
@@ -235,12 +235,12 @@
 // --- Comparison with the stat vars ----------------------------------------------------------------------------------------------
 
 /// TRUE for a factor whose value is a bit field or a flag (compared exactly).
-/proc/factor_oracle_exact(id)
+/proc/factor_oracle_exact(id) as num
 	return id == STAT_SIGHT_FLAGS || id == STAT_ACTION_BLOCKS
 
 /// The factors on which the stat vars of `L` and the oracle disagree: a list of "name: stat value, oracle value" lines, empty when they agree
 /// (relative 1e-5 for numbers, exact for bit fields).
-/proc/factor_oracle_diff(mob/living/L)
+/proc/factor_oracle_diff(mob/living/L) as /list
 	. = list()
 	if(!L?.body || QDELETED(L))
 		return
@@ -258,7 +258,7 @@
 
 /// The end of a unit test (RunWrapped): every living mob the test allocated, or that stands in its block, reads what the oracle folds from its
 /// sources. A disagreement fails the test that left the mob in that state.
-/proc/factor_oracle_audit(datum/unit_test/test)
+/proc/factor_oracle_audit(datum/unit_test/test) as null
 	var/list/mobs = list()
 	for(var/datum/thing as anything in test.allocated)
 		if(isliving(thing) && !QDELETED(thing))

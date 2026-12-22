@@ -12,16 +12,16 @@ CAPABILITIES(/obj/structure/prop/transmitter)
 	setup(PROC_REF(start_initial_transmission))
 	owns_one(nameof(soundloop), /datum/looping_sound/sequence/morse, starts = /datum/looping_sound/sequence/morse)
 
-/obj/structure/prop/transmitter/proc/start_initial_transmission()
+/obj/structure/prop/transmitter/proc/start_initial_transmission() as null
 	set_new_message(message_to_play)
 	soundloop.start()
 	set_interaction_message("On the monitor it displays '[uppertext(message_to_play)]'.")
 
-/obj/structure/prop/transmitter/vv_edit_var(var_name, var_value)
+/obj/structure/prop/transmitter/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == "message_to_play")
 		set_new_message(var_value)
 	return ..()
 
-/obj/structure/prop/transmitter/proc/set_new_message(new_message)
+/obj/structure/prop/transmitter/proc/set_new_message(new_message) as null
 	soundloop.set_new_sequence(new_message)
 	set_interaction_message("On the monitor it displays '[uppertext(new_message)]'.")

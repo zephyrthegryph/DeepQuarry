@@ -27,15 +27,15 @@ CAPABILITIES(/obj/fixture_tool_target)
 	op("tool_weld", lit_welder(fuel = 3), wait(0), label("Probe weld"), then(PROC_REF(note_weld)))
 	op("tool_dig", tool(TOOL_SHOVEL), label("Probe dig"), then(PROC_REF(note_dig)))
 
-/obj/fixture_tool_target/proc/note_weld(datum/act/op/A)
+/obj/fixture_tool_target/proc/note_weld(datum/act/op/A) as num
 	LAZYADD(done, "tool_weld")
 	return OP_OK
 
-/obj/fixture_tool_target/proc/note_dig(datum/act/op/A)
+/obj/fixture_tool_target/proc/note_dig(datum/act/op/A) as num
 	LAZYADD(done, "tool_dig")
 	return OP_OK
 
-/datum/unit_test/proc/zero_speed(obj/item/tool)
+/datum/unit_test/proc/zero_speed(obj/item/tool) as /obj/item
 	tool.set_toolspeed(0)
 	return tool
 

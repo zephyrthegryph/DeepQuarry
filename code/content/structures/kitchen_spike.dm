@@ -9,7 +9,7 @@
 	anchored = TRUE
 	var/meat = 0 as num
 	var/occupied = FALSE as num
-	var/meat_type
+	var/meat_type //: path|null
 	var/victim_name = "corpse" as text
 
 
@@ -18,7 +18,7 @@ CAPABILITIES(/obj/structure/kitchenspike)
 	op("carve", hand(), label("Carve"), when(nameof(occupied)), then(PROC_REF(interaction_hand)))
 
 /// A grab forces the grabbed mob onto the spike.
-/obj/structure/kitchenspike/proc/interaction_item(datum/act/op/A)
+/obj/structure/kitchenspike/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/grab/G = A.held
 	if(!istype(G, /obj/item/grab) || !ismob(G?.grab_target()))
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/structure/kitchenspike)
 			to_chat(user, span_danger("They are too big for the spike, try something smaller!"), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
-/obj/structure/kitchenspike/proc/spike(mob/living/victim)
+/obj/structure/kitchenspike/proc/spike(mob/living/victim) as num
 	if(!istype(victim))
 		return
 
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/structure/kitchenspike)
 	return 1
 
 /// A hand carves meat off the spiked corpse (offered only while one is on it).
-/obj/structure/kitchenspike/proc/interaction_hand(datum/act/op/A)
+/obj/structure/kitchenspike/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	meat--
 	new meat_type(get_turf(src))

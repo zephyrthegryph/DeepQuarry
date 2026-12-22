@@ -12,10 +12,10 @@
 // The text is deterministic (types, not names or refs) so a test can compare it with a golden.
 
 /// What an op holds while it waits, for the debug output: "hands+body (derived)", "none", "target (claims())".
-/proc/op_claims_text(datum/op_plan/P)
+/proc/op_claims_text(datum/op_plan/P) as text
 	if(!P || isnull(P.claim_mask))
 		return "none"
-	var/list/held = list()
+	var/list/held /*: list(text) */ = list()
 	if(P.claim_mask & CLAIM_HANDS)
 		held += "hands"
 	if(P.claim_mask & CLAIM_BODY)
@@ -25,7 +25,7 @@
 	return "[length(held) ? jointext(held, "+") : "none"] ([P.claims_derived ? "derived" : "claims()"])"
 
 /// The tier a number stands for, by name.
-/proc/op_tier_name(tier)
+/proc/op_tier_name(tier as num) as text
 	switch(tier)
 		if(OP_PRIORITY_SUBVERT)
 			return "subvert"
@@ -43,7 +43,7 @@
 			return "default"
 	return "[tier]"
 
-/proc/op_intent_name(intent)
+/proc/op_intent_name(intent) as text
 	switch(intent)
 		if(INTENT_USE)
 			return "use"
@@ -63,7 +63,7 @@
 			return "present"
 	return "none"
 
-/proc/op_origin_name(origin)
+/proc/op_origin_name(origin as num) as text
 	switch(origin)
 		if(ORIGIN_CLICK)
 			return "click"
@@ -82,7 +82,7 @@
 	return "[origin]"
 
 /// A candidate's one line: its key, binding, intent, tier, where it came from and what happened to it.
-/proc/op_cand_line(datum/op_cand/C, datum/op_resolution/R, index, datum/op_cand/winner, list/passed_chain)
+/proc/op_cand_line(datum/op_cand/C, datum/op_resolution/R, index as num, datum/op_cand/winner, list/passed_chain) as text
 	var/binding_text = C.binding ? C.binding.describe() : "unbound"
 	var/key = C.oplan?.key
 	var/origin_text = C.oplan?.origin
@@ -111,9 +111,9 @@
 		line += " (passes)"
 	return line
 
-/proc/op_cond_text(cond)
+/proc/op_cond_text(cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as text
 	if(islist(cond))
-		var/list/parts = list()
+		var/list/parts /*: list(null|text) */ = list()
 		for(var/part in cond)
 			parts += op_cond_text(part)
 		return "([jointext(parts, " ")])"
@@ -123,14 +123,14 @@
 	return "[cond]"
 
 /// The explain text of a resolution: one line per candidate in the order they were considered, then the winner.
-/proc/op_explain_lines(datum/op_resolution/R)
+/proc/op_explain_lines(datum/op_resolution/R) as /list /*returns: list(text)*/
 	. = list()
 	var/datum/op_cand/winner = op_resolution_winner(R)
 	. += "explain: actor [R.actor?.type] target [R.target?.type] held [R.held ? R.held.type : "nothing"] origin [op_origin_name(R.origin)][R.gesture ? " gesture [R.gesture]" : ""]"
 	if(R.gate_reason)
 		. += "  actor gate: [reason_text(R.gate_reason)]"
 	if(R.intents)
-		var/list/names = list()
+		var/list/names /*: list(null|text) */ = list()
 		for(var/intent in R.intents)
 			names += op_intent_name(intent)
 		. += "  intents: [length(names) ? jointext(names, ", ") : "none"]"
@@ -151,20 +151,20 @@
 			. += "  near miss: [R.near_miss.oplan.key]: [reason_text(R.near_miss.dropped_reason)]"
 
 /// explain_click(): the explanation of a click as text lines (one string, newline separated), or a list when `as_list`.
-/proc/explain_click(mob/actor, atom/target, obj/held, gesture = GESTURE_CLICK, as_list = FALSE as num)
+/proc/explain_click(mob/actor, atom/target, obj/held, gesture = GESTURE_CLICK as text, as_list = FALSE as num) /*returns: text|list(text)*/
 	var/datum/op_resolution/R = op_resolve(actor, target, held, ORIGIN_CLICK, actor_authority(actor), gesture, null, TRUE)
-	var/list/lines = op_explain_lines(R)
+	var/list/lines /*: list(text) */ = op_explain_lines(R)
 	return as_list ? lines : jointext(lines, "\n")
 
 /// Asserts in a unit test that a click resolves to `key`. Returns TRUE when it does; a test calls it inside TEST_ASSERT.
-/proc/assert_resolves(mob/actor, atom/target, obj/held, gesture, key)
+/proc/assert_resolves(mob/actor, atom/target, obj/held, gesture as text, key as text) as num
 	var/datum/op_resolution/R = op_resolve(actor, target, held, ORIGIN_CLICK, actor_authority(actor), gesture, null)
 	var/datum/op_cand/winner = op_resolution_winner(R)
 	return !!winner && winner.oplan?.key == key
 
 /// A pending op, printed: who waits on what, at which step, under which origin.
-/proc/op_pending_line(datum/pending_op/P)
-	var/list/lines = list("[P.actor || "something"] is waiting on [P.key] (step [P.cursor - 1] of [length(P.oplan.steps)], origin [op_origin_name(P.origin)])")
+/proc/op_pending_line(datum/pending_op/P) as text
+	var/list/lines /*: list(text) */ = list("[P.actor || "something"] is waiting on [P.key] (step [P.cursor - 1] of [length(P.oplan.steps)], origin [op_origin_name(P.origin)])")
 	if(P.request)
 		lines += "  open request: [P.request.type]"
 	if(length(P.watching))
@@ -172,8 +172,8 @@
 	return jointext(lines, "\n")
 
 /// Every pending op in the world, one block each (the system-origin ones too).
-/proc/op_pending_all_text()
-	var/list/blocks = list()
+/proc/op_pending_all_text() as text
+	var/list/blocks /*: list(null|text) */ = list()
 	for(var/ref in GLOB.op_pending_all)
 		var/datum/pending_op/P = handle_get(GLOB.op_pending_all[ref])
 		if(P?.active && !QDELETED(P))

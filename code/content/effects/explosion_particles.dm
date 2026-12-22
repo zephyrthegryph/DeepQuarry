@@ -13,17 +13,17 @@ CAPABILITIES(/obj/effect/expl_particles)
 	var/number = 10 as num
 	var/turf/location
 
-/datum/effect/system/expl_particles/proc/set_up(n = 10, loca)
+/datum/effect/system/expl_particles/proc/set_up(n = 10 as num, loca /*: /turf */) as null
 	number = n
 	if(istype(loca, /turf/)) rel_set(src, nameof(location), loca)
 	else rel_set(src, nameof(location), get_turf(loca))
 
-/datum/effect/system/expl_particles/proc/emit_one_particle()
+/datum/effect/system/expl_particles/proc/emit_one_particle() as null
 	var/obj/effect/expl_particles/expl = new /obj/effect/expl_particles(src.get_location())
 	var/direct = pick(GLOB.alldirs)
 	expl.drift(direct, pick(1;25,2;50,3,4;200), 1)
 
-/datum/effect/system/expl_particles/proc/start()
+/datum/effect/system/expl_particles/proc/start() as null
 	var/i = 0
 	for(i=0, i<src.number, i++)
 		emit_one_particle()
@@ -44,11 +44,11 @@ CAPABILITIES(/obj/effect/explosion)
 /datum/effect/system/explosion
 	var/turf/location
 
-/datum/effect/system/explosion/proc/set_up(loca)
+/datum/effect/system/explosion/proc/set_up(loca /*: /turf */) as null
 	if(istype(loca, /turf/)) rel_set(src, nameof(location), loca)
 	else rel_set(src, nameof(location), get_turf(loca))
 
-/datum/effect/system/explosion/proc/start()
+/datum/effect/system/explosion/proc/start() as null
 	new/obj/effect/explosion( get_location() )
 	var/datum/effect/system/expl_particles/P = new/datum/effect/system/expl_particles()
 	P.set_up(10,get_location())
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/effect/explosion)
 	// out (a pending expire()), not one dropped with its timer still holding it.
 	expire(1 SECOND)
 
-/datum/effect/system/explosion/proc/spread_smoke()
+/datum/effect/system/explosion/proc/spread_smoke() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/datum/effect/effect/system/smoke_spread/S = new/datum/effect/effect/system/smoke_spread()

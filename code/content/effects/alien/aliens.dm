@@ -34,11 +34,11 @@
 	var/obj/effect/alien/weeds/node/linked_node
 
 /// Weeds do not grow in space, nor where a node already marked them for removal (keeps_if()).
-/obj/effect/alien/weeds/proc/may_grow()
+/obj/effect/alien/weeds/proc/may_grow() as num
 	return !isspace(loc) && !delete_me
 
 /// Rolled before init (rolls()): the plain weed sprite takes one of its variants; a node keeps its own.
-/obj/effect/alien/weeds/proc/roll_variant(datum/roller/R)
+/obj/effect/alien/weeds/proc/roll_variant(datum/roller/R) as text
 	if(icon_state != "weeds")
 		return icon_state
 	return R.choose(list("weeds", "weeds1", "weeds2", "weeds3", "weeds4", "weeds5", "weeds6", "weeds7", "weeds8", "weeds9", "weeds10", "weeds11", "weeds12", "weeds13", "weeds14", "weeds15"))
@@ -51,7 +51,7 @@
 
 	var/node_range = NODERANGE as num
 
-/obj/effect/alien/weeds/node/proc/claim_node_tile()
+/obj/effect/alien/weeds/node/proc/claim_node_tile() as null
 	for(var/obj/effect/alien/weeds/existing in contents_of(loc))
 		if(existing == src)
 			continue
@@ -76,7 +76,7 @@
 	look.overlay(look_overlay_image('icons/mob/alien.dmi', "weeds_side_e", layer = 2.11, pixel_x = -32), when = istype(W, /turf/simulated/floor) && !length(look.neighbours(src, WEST, /obj/effect/alien)))
 
 // NB: Only the node runs a timer; the node spreads the rest of the weeds by calling this.
-/obj/effect/alien/weeds/proc/weed_spread()
+/obj/effect/alien/weeds/proc/weed_spread() as null
 	var/turf/U = get_turf(src)
 
 	if(isspace(U))
@@ -86,7 +86,7 @@
 	if(!linked_node())
 		return
 
-	if(get_dist(linked_node(), src) > linked_node().node_range)
+	if(exterior_dist(linked_node(), src) > linked_node().node_range)
 		return
 
 	for(var/dirn in GLOB.cardinal)
@@ -102,14 +102,14 @@
 		new /obj/effect/alien/weeds(T2, linked_node()) // No coloration.
 
 /// The node's own timer step (every(), see CAPABILITIES(/obj/effect/alien/weeds/node)).
-/obj/effect/alien/weeds/node/proc/node_step(datum/act/timer/A)
+/obj/effect/alien/weeds/node/proc/node_step(datum/act/timer/A) as null
 	weed_spread()
 
 /obj/effect/alien/weeds/node/weed_spread()
 	. = ..()
 
-	var/list/nearby_weeds = list()
-	for(var/obj/effect/alien/weeds/W in orange(node_range, src))
+	var/list/nearby_weeds /*: list(/obj/effect/alien/weeds) */ = list()
+	for(var/obj/effect/alien/weeds/W in exterior_orange(node_range, src))
 		nearby_weeds |= W
 
 	for(var/obj/effect/alien/weeds/W as anything in nearby_weeds)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/effect/alien/weeds/node)
 	configure(light_glow(range = 3, color = "#673972")) // NODERANGE
 	every(2 SECONDS, then(PROC_REF(node_step)))
 
-/obj/effect/alien/weeds/proc/welder_used(datum/act/op/A)
+/obj/effect/alien/weeds/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/weldingtool/welder = tool.get_welder()
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/effect/alien/weeds/node)
 
 // start - Smaller-ranged nodes for Xenomorph Hybrids, node/weed deletion.
 /// Old attack_hand: hulks tear the weeds up; hivenode carriers melt them on harm intent.
-/obj/effect/alien/weeds/proc/interaction_touch_weeds(datum/act/op/A)
+/obj/effect/alien/weeds/proc/interaction_touch_weeds(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(user.has_mutation(HULK))
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/effect/alien/weeds/node)
 	return OP_OK
 
 /// The harm-intent touch: as the plain touch, and a hivenode carrier melts the weeds away.
-/obj/effect/alien/weeds/proc/interaction_tear_weeds(datum/act/op/A)
+/obj/effect/alien/weeds/proc/interaction_tear_weeds(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(user.has_mutation(HULK))
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/effect/alien/acid)
 	every(PROC_REF(acid_tick_delay), then(PROC_REF(tick)))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). Acid takes twice as long on a turf.
-/obj/effect/alien/acid/proc/start_melting(atom/melting)
+/obj/effect/alien/acid/proc/start_melting(atom/melting) as null
 	if(isturf(melting))
 		target_strength = 8
 	else
@@ -225,11 +225,11 @@ CAPABILITIES(/obj/effect/alien/acid)
 	tick()
 
 /// Deciseconds until the acid's next bite (read each time the every() re-arms).
-/obj/effect/alien/acid/proc/acid_tick_delay(datum/act/A)
+/obj/effect/alien/acid/proc/acid_tick_delay(datum/act/A) as num
 	return rand(15 SECONDS, 20 SECONDS)
 
 /// One bite. Every ending of the acid consumes it, which ends the every() with it.
-/obj/effect/alien/acid/proc/tick(datum/act/timer/A)
+/obj/effect/alien/acid/proc/tick(datum/act/timer/A) as null
 	if(!target)
 		consume(src)
 		return
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/effect/alien/acid)
 	ticks += 1
 	if(ticks >= target_strength)
 
-		for(var/mob/O in hearers(src, null))
+		for(var/mob/O in exterior_hearers(src, null))
 			O.show_message(span_alium("[src.target] collapses under its own weight into a puddle of goop and undigested debris!"), 1)
 
 		if(iswall(target))

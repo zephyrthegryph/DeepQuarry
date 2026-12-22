@@ -38,8 +38,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill)
 
 			else if(ismineralturf(target))
 				if(enable_special)
-					for(var/turf/simulated/mineral/M in range(chassis,1))
-						if(get_dir(chassis,M)&chassis.dir)
+					for(var/turf/simulated/mineral/M in exterior_range(chassis,1))
+						if(exterior_get_dir(chassis,M)&chassis.dir)
 							M.GetDrilled()
 				else
 					var/turf/simulated/mineral/M1 = target
@@ -49,8 +49,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill)
 					var/obj/mecha/working/ripley/ripley_chassis = chassis
 					var/obj/structure/ore_box/ore_box = locate_in_list(ripley_chassis.cargo, /obj/structure/ore_box)
 					if(ore_box)
-						for(var/obj/item/ore/ore in range(chassis,1))
-							if(get_dir(chassis,ore)&chassis.dir)
+						for(var/obj/item/ore/ore in exterior_range(chassis,1))
+							if(exterior_get_dir(chassis,ore)&chassis.dir)
 								ore_box.stored_ore[ore.material]++
 								consume(ore)
 			else if(isliving(target))
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill)
 				target.ex_act(2)
 	return 1
 
-/obj/item/mecha_parts/mecha_equipment/tool/drill/proc/drill_mob(mob/living/target, mob/user, stance = I_HURT)
+/obj/item/mecha_parts/mecha_equipment/tool/drill/proc/drill_mob(mob/living/target, mob/user, stance = I_HURT as text) as null
 	add_attack_logs(user, target, "attacked", "[name]", "(STANCE: [uppertext(stance)]) (KIND: [injury_kind_name(combat_of(src).injury_kind)])")
 	var/drill_force = combat_of(src).force	//Couldn't manage it otherwise.
 	if(ishuman(target))
@@ -134,8 +134,8 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/drill/bore)
 					var/obj/mecha/working/ripley/ripley_chassis = chassis
 					var/obj/structure/ore_box/ore_box = locate_in_list(ripley_chassis.cargo, /obj/structure/ore_box)
 					if(ore_box)
-						for(var/obj/item/ore/ore in range(chassis,1))
-							if(get_dir(chassis,ore)&chassis.dir)
+						for(var/obj/item/ore/ore in exterior_range(chassis,1))
+							if(exterior_get_dir(chassis,ore)&chassis.dir)
 								ore.forceMove(ore_box)
 			else if(target.loc == C)
 				src.mecha_log_message("Drilled through [target]")

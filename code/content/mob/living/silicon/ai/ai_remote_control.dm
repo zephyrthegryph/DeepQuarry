@@ -2,7 +2,7 @@
 	var/mob/living/silicon/robot/deployed_shell = null //For shell control
 
 /// `picked`: the target came from the shell list (don't ask again if it's no longer usable).
-/mob/living/silicon/ai/proc/deploy_to_shell(mob/living/silicon/robot/target, picked = FALSE)
+/mob/living/silicon/ai/proc/deploy_to_shell(mob/living/silicon/robot/target, picked = FALSE as num) as null
 	if(!CONFIG_GET(flag/allow_ai_shells))
 		to_chat(src, span_warning("AI Shells are not allowed on this server. You shouldn't have this verb because of it, so consider making a bug report."))
 		return
@@ -19,7 +19,7 @@
 		to_chat(src, span_warning("Wireless networking module is offline."))
 		return
 
-	var/list/possible = list()
+	var/list/possible /*: list(/mob/living/silicon/robot) */ = list()
 	for(var/mob/living/silicon/robot/R as anything in REGISTRY_MEMBERS(REGISTRY_AI_SHELLS))
 		if(R.shell && !R.deployed && (R.stat != DEAD) && (!R.connected_ai || (R.connected_ai == src) ) ) // shell restrictions
 			if(istype(R.loc, /obj/machinery/recharge_station))	//Check Rechargers
@@ -70,16 +70,16 @@
 		target.post_deploy()
 
 /// Picking a shell to deploy to. A cancel aborts deployment.
-/mob/living/silicon/ai/proc/shell_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/shell_picked(datum/act/request/A) as null
 	if(!A.answer)
 		to_chat(src, span_notice("Deployment aborted."))
 		return
 	deploy_to_shell(A.answer.value, TRUE)
 
-/mob/living/silicon/ai/proc/deploy_to_shell_act()
+/mob/living/silicon/ai/proc/deploy_to_shell_act() as null
 	deploy_to_shell() // This is so the AI is not prompted with a list of all mobs when using the 'real' proc.
 
-/mob/living/silicon/ai/proc/disconnect_shell(message = "Your remote connection has been reset!")
+/mob/living/silicon/ai/proc/disconnect_shell(message = "Your remote connection has been reset!" as text) as null
 	if(deployed_shell) // Forcibly call back AI in event of things such as damage, EMP or power loss.
 		message = span_danger(message)
 		deployed_shell.undeploy(message)

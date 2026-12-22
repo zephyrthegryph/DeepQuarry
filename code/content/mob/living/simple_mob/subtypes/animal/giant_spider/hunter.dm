@@ -46,7 +46,7 @@
 	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 // Multiplies damage if the victim is stunned in some form, including a successful leap.
-/mob/living/simple_mob/animal/giant_spider/hunter/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/animal/giant_spider/hunter/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(isliving(A))
 		var/mob/living/L = A
 		if(L.incapacitated(INCAPACITATION_DISABLED))
@@ -55,13 +55,13 @@
 
 
 // The actual leaping attack.
-/mob/living/simple_mob/animal/giant_spider/hunter/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/giant_spider/hunter/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	// Telegraph, since getting stunned suddenly feels bad.
 	do_windup_animation(A, leap_warmup)
 	after(src, leap_warmup, PROC_REF(hunter_leap), with = list(A)) // For the telegraphing.
 
-/mob/living/simple_mob/animal/giant_spider/hunter/proc/hunter_leap(atom/A)
+/mob/living/simple_mob/animal/giant_spider/hunter/proc/hunter_leap(atom/A) as null
 
 	// Do the actual leap.
 	set_status_flags(status_flags | LEAPING) // Lets us pass over everything.
@@ -71,7 +71,7 @@
 
 	after(src, 0.5 SECONDS, PROC_REF(hunter_land)) // For the throw to complete.
 
-/mob/living/simple_mob/animal/giant_spider/hunter/proc/hunter_land()
+/mob/living/simple_mob/animal/giant_spider/hunter/proc/hunter_land() as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.

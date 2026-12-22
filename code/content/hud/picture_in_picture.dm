@@ -8,10 +8,10 @@ SERIAL_DEF(pic_in_pic, 1, FALSE)
 	var/atom/center
 	var/width = 0 as num
 	var/height = 0 as num
-	var/list/shown_to
+	var/list/shown_to //: list(/client = num)
 	/// The skin name of this window's popup ("camera-<number>"), set when its views are prepared.
 	var/popup_name as text|null
-	var/list/viewing_turfs
+	var/list/viewing_turfs //: list(/turf)
 	var/atom/movable/screen/component_button/button_x
 	var/atom/movable/screen/component_button/button_expand
 	var/atom/movable/screen/component_button/button_shrink
@@ -39,19 +39,19 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	owns_one(nameof(button_x), /atom/movable/screen/component_button)
 	owns_one(nameof(popup_screen), /atom/movable/screen/map_view_tg, starts = /atom/movable/screen/map_view_tg, starts_args = NO_LOC)
 
-/atom/movable/screen/movable/pic_in_pic/proc/prepare_popup_views()
+/atom/movable/screen/movable/pic_in_pic/proc/prepare_popup_views() as null
 	popup_name = "camera-[next_serial(pic_in_pic)]"
 	make_backgrounds()
 	popup_screen.generate_view("[popup_name]_map")
 
 
 // hides itself from every client it is shown to.
-/atom/movable/screen/movable/pic_in_pic/on_destroy(force)
+/atom/movable/screen/movable/pic_in_pic/on_destroy(force as num)
 	for(var/C in shown_to)
 		unshow_to(C)
 	..()
 
-/atom/movable/screen/movable/pic_in_pic/component_click(atom/movable/screen/component_button/component, params, mob/user)
+/atom/movable/screen/movable/pic_in_pic/component_click(atom/movable/screen/component_button/component, params as text, mob/user)
 	if(component == button_x)
 		user?.client?.close_popup(popup_name)
 		spent(src, user)
@@ -62,7 +62,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	else if(component == button_pop)
 		pop_to_screen(user)
 
-/atom/movable/screen/movable/pic_in_pic/proc/make_backgrounds()
+/atom/movable/screen/movable/pic_in_pic/proc/make_backgrounds() as null
 	standard_background = new /mutable_appearance()
 	standard_background.icon = 'icons/hud/pic_in_pic.dmi'
 	standard_background.icon_state = "background"
@@ -70,7 +70,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	standard_background.plane = PLATING_PLANE
 	standard_background.appearance_flags = PIXEL_SCALE
 
-/atom/movable/screen/movable/pic_in_pic/proc/add_buttons()
+/atom/movable/screen/movable/pic_in_pic/proc/add_buttons() as null
 	var/matrix/M = matrix()
 	M.Translate(0, (height + 0.25) * world.icon_size)
 	set_move_tab_overlay(look_appearance('icons/hud/pic_in_pic.dmi', "move", plane = PLANE_PLAYER_HUD))
@@ -128,7 +128,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	button_pop.transform = M
 	vis_add(src, button_pop)
 
-/atom/movable/screen/movable/pic_in_pic/proc/add_background()
+/atom/movable/screen/movable/pic_in_pic/proc/add_background() as null
 	if((width > 0) && (height > 0))
 		var/matrix/M = matrix()
 		M.Scale(width + 0.5, height + 0.5)
@@ -137,7 +137,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 		scaled_background.transform = M
 		set_background_overlay(scaled_background)
 
-/atom/movable/screen/movable/pic_in_pic/proc/set_view_size(width, height, do_refresh = TRUE)
+/atom/movable/screen/movable/pic_in_pic/proc/set_view_size(width as num, height as num, do_refresh = TRUE as num) as null
 	width = CLAMP(width, 0, 10)
 	height = CLAMP(height, 0, 10)
 	src.width = width
@@ -152,12 +152,12 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	if(do_refresh)
 		refresh_view()
 
-/atom/movable/screen/movable/pic_in_pic/proc/set_view_center(atom/target, do_refresh = TRUE)
+/atom/movable/screen/movable/pic_in_pic/proc/set_view_center(atom/target, do_refresh = TRUE as num) as null
 	rel_set(src, nameof(center), target)
 	if(do_refresh)
 		refresh_view()
 
-/atom/movable/screen/movable/pic_in_pic/proc/refresh_view()
+/atom/movable/screen/movable/pic_in_pic/proc/refresh_view() as null
 	vis_remove(src, viewing_turfs)
 	if(!width || !height)
 		return
@@ -167,7 +167,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 		vis_clear(popup_screen)
 		if(length(viewing_turfs)) vis_add(popup_screen, viewing_turfs)
 
-/atom/movable/screen/movable/pic_in_pic/proc/get_visible_turfs()
+/atom/movable/screen/movable/pic_in_pic/proc/get_visible_turfs() as /list /*returns: list(/turf)*/
 	var/turf/T = get_turf(center())
 	if(!T)
 		return list()
@@ -175,17 +175,17 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	var/turf/upperright = locate(min(world.maxx, lowerleft.x + width - 1), min(world.maxy, lowerleft.y + height - 1), lowerleft.z)
 	return block(lowerleft, upperright)
 
-/atom/movable/screen/movable/pic_in_pic/proc/show_to(client/C)
+/atom/movable/screen/movable/pic_in_pic/proc/show_to(client/C) as null
 	if(C)
 		LAZYSET(shown_to, C, 1)
 		C.screen += src
 
-/atom/movable/screen/movable/pic_in_pic/proc/unshow_to(client/C)
+/atom/movable/screen/movable/pic_in_pic/proc/unshow_to(client/C) as null
 	if(C)
 		LAZYREMOVE(shown_to, C)
 		C.screen -= src
 
-/atom/movable/screen/movable/pic_in_pic/proc/pop_to_screen(mob/user)
+/atom/movable/screen/movable/pic_in_pic/proc/pop_to_screen(mob/user) as null
 	if(!user?.client)
 		return
 	if(user.client.screen_maps["[popup_name]_map"])
@@ -194,11 +194,10 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic)
 	popup_screen.display_to(user)
 	observe(user, /datum/notice/popup_cleared, src, then(PROC_REF(on_popup_clear)))
 
-/atom/movable/screen/movable/pic_in_pic/proc/on_popup_clear(datum/act/notice/A)
+/atom/movable/screen/movable/pic_in_pic/proc/on_popup_clear(datum/notice/popup_cleared/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/source = A.target
-	var/datum/notice/popup_cleared/event = A
-	if(event.window_id == popup_name)
+	if(A.window_id == popup_name)
 		unobserve(source, /datum/notice/popup_cleared, src)
 		popup_screen.hide_from(source)
 

@@ -16,7 +16,7 @@
 	var/print_delay = 100 as num
 	var/base_print_delay = 100 as num	// For Adminbus reasons
 	var/printing as num|null
-	var/list/loaded_dna //Blood sample for DNA hashing.
+	var/list/loaded_dna /* Blood sample for DNA hashing. */ //: list(/mob/living/carbon/human)
 	var/malfunctioning = FALSE as num	// May cause rejection, or the printing of some alien limb instead!
 
 	var/complex_organs = FALSE as num	// Can it print more 'complex' organs?
@@ -27,7 +27,7 @@
 
 	// These should be subtypes of /obj/item/organ
 	// Costs roughly 20u Phoron (1 sheet) per internal organ, limbs are 60u for limb and extremity
-	var/static/list/products = list(
+	var/static/list/products = list( //: list(text = list(num|path))
 		"Heart"   = list(/obj/item/organ/internal/heart,  20),
 		"Lungs"   = list(/obj/item/organ/internal/lungs,  20),
 		"Kidneys" = list(/obj/item/organ/internal/kidneys,20),
@@ -47,20 +47,20 @@
 		"Organ Lattice" = list(/obj/item/organ/internal/malignant/engineered/lattice,  30) // Bioprinting engineered lattice organs
 		)
 
-	var/static/list/complex_products = list(
+	var/static/list/complex_products = list( //: list(text = list(num|path))
 		"Brain" = list(/obj/item/organ/internal/brain, 60),
 		"Larynx" = list(/obj/item/organ/internal/voicebox, 20),
 		"Head" = list(/obj/item/organ/external/head, 40)
 		)
 
-	var/static/list/anomalous_products = list(
+	var/static/list/anomalous_products = list( //: list(text = list(num|path))
 		"Lymphatic Complex" = list(/obj/item/organ/internal/immunehub, 120),
 		"Respiration Nexus" = list(/obj/item/organ/internal/lungs/replicant/mending, 80),
 		"Adrenal Valve Cluster" = list(/obj/item/organ/internal/heart/replicant/rage, 80)
 		)
 
 	// begin - engineered organs
-	var/static/list/engineered_products = list(
+	var/static/list/engineered_products = list( //: list(text = list(num|path))
 		"Phoroketic Gland"  = list(/obj/item/organ/internal/malignant/engineered/chemorgan/phoron, 90),
 		"Trioketic Gland"  	= list(/obj/item/organ/internal/malignant/engineered/chemorgan/tricord, 90),
 		"Tramoketic Gland"  = list(/obj/item/organ/internal/malignant/engineered/chemorgan/tramadol, 90),
@@ -80,7 +80,7 @@
 
 
 /// Old attackby.
-/obj/machinery/organ_printer/proc/organ_printer_interaction_item(datum/act/op/A)
+/obj/machinery/organ_printer/proc/organ_printer_interaction_item(datum/act/op/A) as num
 	return default_part_replacement(A.actor, A.held_provider()) ? OP_OK : OP_DECLINE
 
 /// The look (the draw sweep: from its layers).
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	. = ..()
 
 /// Requirement: null, or why the printer's menu can't be opened.
-/obj/machinery/organ_printer/proc/can_open_menu(datum/act/op/A)
+/obj/machinery/organ_printer/proc/can_open_menu(datum/act/op/A) as text
 	if(!operable())
 		return null // the effect ignores it silently
 	if(panel_open)
@@ -148,8 +148,8 @@ CAPABILITIES(/obj/machinery/organ_printer)
 		return "it's busy"
 	return null
 
-/obj/machinery/organ_printer/proc/printer_product_choices(datum/act/op/A)
-	var/list/possible_list = list()
+/obj/machinery/organ_printer/proc/printer_product_choices(datum/act/op/A) as /list /*returns: list(text = list(num|path))*/
+	var/list/possible_list /*: list(text = list(num|path)) */ = list()
 
 	possible_list |= products
 
@@ -166,14 +166,14 @@ CAPABILITIES(/obj/machinery/organ_printer)
 
 	return possible_list
 
-/obj/machinery/organ_printer/proc/print_choice_made(datum/act/op/A)
+/obj/machinery/organ_printer/proc/print_choice_made(datum/act/op/A) as num
 	if(!printer_has_reservoir(A))
 		if(operable())
 			to_chat(A.actor, span_warning("\The [src] can't operate without a reagent reservoir!"))
 		return OP_OK
 	if(!printer_choosing_product(A) || !A.step_value("product") || printing || !operable())
 		return OP_OK
-	var/list/possible_list = printer_product_choices(A)
+	var/list/possible_list /*: list(text = list(num|path)) */ = printer_product_choices(A)
 	var/choice = A.step_value("product")
 	if(!possible_list[choice])
 		return OP_OK
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	after(src, print_delay, PROC_REF(printing_done), with = list(possible_list[choice][1]))
 
 /// The print delay is over: the organ comes out unless the printer lost power.
-/obj/machinery/organ_printer/proc/printing_done(organ_path)
+/obj/machinery/organ_printer/proc/printing_done(organ_path) as null
 	set_use_power(USE_POWER_IDLE)
 	set_printing(0)
 
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	print_organ(organ_path)
 
 /// Old verb "Eject Beaker".
-/obj/machinery/organ_printer/proc/organ_printer_eject_beaker(datum/act/op/A)
+/obj/machinery/organ_printer/proc/organ_printer_eject_beaker(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat != 0)
 		return
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 
 // Does exactly what it says it does
 // Returns 1 if it succeeds, 0 if it fails. Added in case someone wants to add messages to the user.
-/obj/machinery/organ_printer/proc/remove_beaker()
+/obj/machinery/organ_printer/proc/remove_beaker() as num
 	if(container)
 		container.forceMove(get_turf(src))
 		rel_take(src, nameof(container))
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 	return 0
 
 // Checks for reagents, then reports how much biomass it has in it
-/obj/machinery/organ_printer/proc/get_biomass_volume()
+/obj/machinery/organ_printer/proc/get_biomass_volume() as num
 	var/biomass_count = 0
 	if(container && container.reagents)
 		for(var/datum/reagent/R in container.reagents.reagent_list)
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 
 	return biomass_count
 
-/obj/machinery/organ_printer/proc/can_print(choice, masscount = 0)
+/obj/machinery/organ_printer/proc/can_print(choice, masscount = 0 as num) as num
 	var/biomass = get_biomass_volume()
 	if(biomass < masscount)
 		visible_message(span_infoplain(span_bold("\The [src]") + " displays a warning: 'Not enough biomass. [biomass] stored and [masscount] needed.'"))
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 
 	return 1
 
-/obj/machinery/organ_printer/proc/print_organ(choice)
+/obj/machinery/organ_printer/proc/print_organ(choice) as /obj/item/organ
 	var/new_organ = choice
 	var/obj/item/organ/O = new new_organ(get_turf(src))
 	O.set_status(O.status | ORGAN_CUT_AWAY)
@@ -252,7 +252,7 @@ CAPABILITIES(/obj/machinery/organ_printer)
 
 	if(malfunctioning && prob(30)) // Alien Tech is a hell of a drug.
 		malfunctioned = TRUE
-		var/possible_species = list(SPECIES_HUMAN, SPECIES_VOX, SPECIES_SKRELL, SPECIES_ZADDAT, SPECIES_UNATHI, SPECIES_GOLEM, SPECIES_SHADOW)
+		var/list/possible_species = list(SPECIES_HUMAN, SPECIES_VOX, SPECIES_SKRELL, SPECIES_ZADDAT, SPECIES_UNATHI, SPECIES_GOLEM, SPECIES_SHADOW)
 		var/new_species = pick(possible_species)
 		if(!GLOB.all_species[new_species])
 			new_species = SPECIES_HUMAN
@@ -299,14 +299,14 @@ CAPABILITIES(/obj/machinery/organ_printer/flesh/full)
 
 MSG_DEF_SELF(flesh_printer/container_loaded, "the printer already has a container loaded")
 
-/obj/machinery/organ_printer/proc/load_container_done(datum/act/op/A)
+/obj/machinery/organ_printer/proc/load_container_done(datum/act/op/A) as num
 	var/obj/item/reagent_containers/glass/G = A.held
 	if(!move_into(src, nameof(container), G, A.actor))
 		return OP_FAILED
 	act_message(A.actor, src, MSG_SELF("You load %I% into %T%."), MSG_OTHERS("%U% has loaded %I% into %T%."), item = G)
 	return OP_OK
 
-/obj/machinery/organ_printer/proc/container_available(datum/act/op/A)
+/obj/machinery/organ_printer/proc/container_available(datum/act/op/A) /*returns: path*/
 	return (!read_once(container)) ? null : MSG(flesh_printer/container_loaded)
 
 CAPABILITIES(/obj/machinery/organ_printer/flesh)
@@ -315,7 +315,7 @@ CAPABILITIES(/obj/machinery/organ_printer/flesh)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bioprinter)))
 
 /// Old attackby; anything else falls through to the base printer's.
-/obj/machinery/organ_printer/flesh/proc/flesh_printer_interaction_item(datum/act/op/A)
+/obj/machinery/organ_printer/flesh/proc/flesh_printer_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	// DNA sample from syringe.
@@ -332,8 +332,8 @@ CAPABILITIES(/obj/machinery/organ_printer/flesh)
 // END FLESH ORGAN PRINTER
 
 
-/obj/machinery/organ_printer/proc/printer_has_reservoir(datum/act/op/A)
+/obj/machinery/organ_printer/proc/printer_has_reservoir(datum/act/op/A) as num
 	return operable() && !!container
 
-/obj/machinery/organ_printer/proc/printer_choosing_product(datum/act/op/A)
+/obj/machinery/organ_printer/proc/printer_choosing_product(datum/act/op/A) as num
 	return A.step_value("menu") == "Print Limbs" && printer_has_reservoir(A)

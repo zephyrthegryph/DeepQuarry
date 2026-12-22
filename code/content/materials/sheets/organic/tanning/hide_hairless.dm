@@ -1,6 +1,6 @@
 //Step two - washing..... it's actually in washing machine code, and ere.
 
-/obj/item/stack/hairlesshide/get_mechanics_info(list/additional_information)
+/obj/item/stack/hairlesshide/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Get it " + span_bold(span_blue("wet")) + " to continue tanning it into leather: set it in a river, wash it in a sink, or splash water on it.") + additional_information)
 
 /obj/item/stack/hairlesshide
@@ -33,7 +33,7 @@
 		// Increment the amount
 		src.use(1)
 
-/obj/item/stack/hairlesshide/proc/rapidcure(stacknum = 1)
+/obj/item/stack/hairlesshide/proc/rapidcure(stacknum = 1 as num) as null
 	stacknum = min(stacknum, amount)
 
 	while(stacknum)

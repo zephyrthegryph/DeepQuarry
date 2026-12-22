@@ -42,12 +42,14 @@ CAPABILITIES_PART(/datum/preferences, belly_setup)
 	link_make(body, LK_VORE_PANEL, panel)
 	rel_set(panel, nameof(panel.setup_for), src)
 	// The colour presets are the player's: the panel's window loads them when it opens (ui_static_data()), and setup mode has no window.
-	panel.set_preset_colors(read_preference(/datum/preference/text/preset_colors))
+	panel.set_preset_colors(text_or_null(read_preference(/datum/preference/text/preset_colors)))
 	log_vore("[client_ckey]: belly setup body [REF(body)] made for slot [default_slot] with [length(body.vore_organs)] bell[length(body.vore_organs) == 1 ? "y" : "ies"]")
 	return body
 
 /// Writes the setup body's bellies and soulcatcher into `store` and its file. FALSE without a setup body or when the file did not write.
-/datum/preferences/proc/belly_setup_save(datum/vore_preferences/store)
+/datum/preferences/proc/belly_setup_save(datum/vore_preferences/store) as num
+	if(preview_slot_data)
+		return FALSE
 	if(!store)
 		store = belly_setup_store()
 	var/mob/body = belly_setup_body
@@ -65,18 +67,20 @@ CAPABILITIES_PART(/datum/preferences, belly_setup)
 	return TRUE
 
 /// An edit of the setup body: the slot is written on the next tick, once for every edit made before then (the panel's set_unsaved_changes(TRUE)).
-/datum/preferences/proc/belly_setup_edited()
+/datum/preferences/proc/belly_setup_edited() as null
+	if(preview_slot_data)
+		return
 	after(src, 0, PROC_REF(belly_setup_autosave), key = "belly_setup_save")
 
 /// The write an edit scheduled: the setup body's bellies to the slot, when an edit is still unwritten (a slot switch may have written it already).
-/datum/preferences/proc/belly_setup_autosave()
+/datum/preferences/proc/belly_setup_autosave() as num
 	if(!belly_setup_panel()?.unsaved_changes)
 		return FALSE
 	log_vore("[client_ckey]: belly setup edited, saved to slot [default_slot]")
 	return belly_setup_save()
 
 /// Saves the setup body's bellies at once when they hold an edit not written yet (before a slot switch, when the creator saves or closes).
-/datum/preferences/proc/belly_setup_flush(reason, datum/vore_preferences/store)
+/datum/preferences/proc/belly_setup_flush(reason as text, datum/vore_preferences/store) as num
 	if(!store)
 		store = belly_setup_store()
 	var/datum/vore_look/panel = belly_setup_panel()
@@ -87,7 +91,7 @@ CAPABILITIES_PART(/datum/preferences, belly_setup)
 	return belly_setup_save(store)
 
 /// Replaces the setup body's bellies with the slot's (the vore save `store` holds now): a slot switch, a reset, or the creator's reload.
-/datum/preferences/proc/belly_setup_rebuild(mob/user, reason, datum/vore_preferences/store)
+/datum/preferences/proc/belly_setup_rebuild(mob/user, reason as text, datum/vore_preferences/store) as num
 	if(!store)
 		store = belly_setup_store()
 	var/mob/body = belly_setup_body
@@ -105,7 +109,7 @@ CAPABILITIES_PART(/datum/preferences, belly_setup)
 
 /// The creator closed: an edit not written yet is saved (like every other edit of the creator, which persists as it is made) and the setup
 /// body is deleted with its panel.
-/datum/preferences/proc/belly_setup_end(reason, datum/vore_preferences/store)
+/datum/preferences/proc/belly_setup_end(reason as text, datum/vore_preferences/store) as num
 	if(!store)
 		store = belly_setup_store()
 	if(!belly_setup_body)

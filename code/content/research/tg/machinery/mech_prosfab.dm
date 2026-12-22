@@ -15,11 +15,12 @@ MSG_DEF(prosfab/uploading, "You begin uploading the modification files from %I%.
 	fab_type = PROSFAB
 
 	// Prosfab specific stuff
-	var/manufacturer = null
-	var/species_types = list("Human")
+	var/manufacturer = null //: text|null
+	var/list/species_types //: list(text)
 	var/species = "Human" as text
 
 CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
+	per_type(nameof(species_types), PROC_REF(build_species_types), copy_on_write = TRUE)
 	ui_shape(species_types = list_of(schema_text()), species = schema_text(), manufacturer = nullable(schema_text()), all_manufacturers = list_of(row(id = schema_text(), company = schema_text())))
 	op("limb_disk", item(/obj/item/disk/limb), label("Install blueprints"), needs(req(PROC_REF(limb_disk_valid))),
 		wait(5 SECONDS), begins(MSG(prosfab/installing)), then(PROC_REF(limb_disk_done)))
@@ -30,6 +31,9 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 	op("manufacturer", ui_act(), asks(/datum/prompt/choice, fields = list("question" = "Select a new manufacturer", "title" = "Prosfab Species Selection",
 		"choices" = computed(PROC_REF(manufacturer_choices)), "timeout" = 0)), then(PROC_REF(manufacturer_chosen)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prosthetics)))
+
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/build_species_types() as /list /*returns: list(text)*/
+	return list("Human")
 
 /obj/machinery/mecha_part_fabricator_tg/prosthetics/AfterMaterialInsert()
 	return // its sprite has no loading animation
@@ -48,7 +52,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 	data["species_types"] = species_types
 	data["species"] = species
 	data["manufacturer"] = manufacturer
-	var/list/T = list()
+	var/list/T /*: list(list(text = text)) */ = list()
 	for(var/company in GLOB.all_robolimbs)
 		var/datum/robolimb/R = GLOB.all_robolimbs[company]
 		if(R.unavailable_to_build || (species in R.species_cannot_use))
@@ -59,11 +63,11 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 
 // ---- the window's questions ----
 
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_choices(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return species_types
 
 /// The manufacturers that can build for the species it is set to.
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/manufacturer_choices(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/manufacturer_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	for(var/company in GLOB.all_robolimbs)
 		var/datum/robolimb/R = GLOB.all_robolimbs[company]
@@ -71,26 +75,26 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 			continue
 		. += company
 
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_chosen(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_chosen(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	if(P?.value)
-		set_species(P.value)
+		set_species(text_or_null(P.value))
 	return OP_OK
 
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/manufacturer_chosen(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/manufacturer_chosen(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	if(P?.value)
-		set_manufacturer(P.value)
+		set_manufacturer(text_or_null(P.value))
 	return OP_OK
 
 // ---- the disks ----
 
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/limb_disk_valid(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/limb_disk_valid(datum/act/op/A) /*returns: path*/
 	var/obj/item/disk/limb/D = A.held
 	return (istype(D) && D.company && (D.company in GLOB.all_robolimbs)) ? null : MSG(prosfab/corrupted)
 
 /// The manufacturer's blueprints are installed: its limbs can be built.
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/limb_disk_done(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/limb_disk_done(datum/act/op/A) as num
 	var/obj/item/disk/limb/D = A.held
 	add_fingerprint(A.actor)
 	var/datum/robolimb/R = GLOB.all_robolimbs[D.company]
@@ -99,18 +103,19 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg/prosthetics)
 	consume(D, A.actor)
 	return OP_OK
 
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_disk_valid(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_disk_valid(datum/act/op/A) /*returns: path*/
 	var/obj/item/disk/species/D = A.held
 	return (istype(D) && D.species && (D.species in GLOB.all_species)) ? null : MSG(prosfab/corrupted)
 
 /// The species' files are uploaded: it can build for that species.
-/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_disk_done(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/prosthetics/proc/species_disk_done(datum/act/op/A) as num
 	var/obj/item/disk/species/D = A.held
 	add_fingerprint(A.actor)
-	var/upload_species = D.species
+	var/list/upload_species = D.species
 	if(!consume(D, A.actor))
 		return OP_REFUSED
-	set_species_types(species_types | upload_species)
+	var/list/merged_species = species_types | upload_species
+	set_species_types(merged_species)
 	to_chat(A.actor, span_notice("Uploaded [upload_species] files!"))
 	return OP_OK
 

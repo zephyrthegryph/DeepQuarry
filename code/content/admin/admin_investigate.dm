@@ -8,14 +8,14 @@
 #define INVESTIGATE_DIR "data/investigate/"
 
 //SYSTEM
-/proc/investigate_subject2file(subject)
+/proc/investigate_subject2file(subject as text) as /icon
 	return file("[INVESTIGATE_DIR][subject].html")
 
-/proc/investigate_reset()
+/proc/investigate_reset() as num
 	if(fdel(INVESTIGATE_DIR))	return 1
 	return 0
 
-/atom/proc/investigate_log(message, subject)
+/atom/proc/investigate_log(message as text, subject as text) as null
 	if(!message)	return
 	var/F = investigate_subject2file(subject)
 	if(!F)	return
@@ -28,10 +28,10 @@ ADMIN_VERB(investigate_show, R_ADMIN|R_MOD|R_SERVER, "Investigate", "Check hrefs
 		return
 	open_request(src, /datum/prompt/choice/admin_investigation, PROC_REF(investigation_subject_chosen), answerer = answerer, choices = list("hrefs","notes","singulo","telesci"))
 
-/datum/admin_verb/investigate_show/proc/investigation_subject_chosen(datum/act/request/A)
+/datum/admin_verb/investigate_show/proc/investigation_subject_chosen(datum/act/request/A) as null
 	investigation_subject_answered(A)
 
-/datum/admin_verb/investigate_show/proc/investigation_subject_answered(datum/act/request/A)
+/datum/admin_verb/investigate_show/proc/investigation_subject_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
@@ -73,6 +73,6 @@ ADMIN_VERB(investigate_show, R_ADMIN|R_MOD|R_SERVER, "Investigate", "Check hrefs
 
 #undef INVESTIGATE_DIR
 
-/hook/startup/proc/resetInvestigate()
+/hook/startup/proc/resetInvestigate() as num
 	investigate_reset()
 	return 1

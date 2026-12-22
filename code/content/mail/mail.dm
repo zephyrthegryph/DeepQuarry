@@ -13,7 +13,7 @@
 	var/goodie_count = 1 as num
 	// Goodies which can be given to anyone.
 	/// Weight sum will be 1000
-	var/static/list/generic_goodies = list(
+	var/static/list/generic_goodies = list( //: list(path = num)
 		/obj/item/spacecash/c50 = 75,
 		/obj/item/reagent_containers/food/drinks/cans/cola = 75,
 		/obj/item/reagent_containers/food/snacks/chips = 75,
@@ -32,7 +32,7 @@
 	/// Does the letter have a stamp overlay?
 	var/stamped = TRUE as num
 	/// List of all stamp overlays on the letter.
-	var/list/stamps // rolled at creation (rolls())
+	var/list/stamps /* rolled at creation (rolls()) */ //: list(/obj/item/stamp)
 	/// Maximum number of stamps on the letter.
 	var/stamp_max = 1 as num
 	/// Physical offset of stamps on the object. X direction.
@@ -43,7 +43,7 @@
 	/// If the mail has been scanned with a mail scanner
 	var/scanned as num|null
 	/// Does it have a colored envelope?
-	var/colored_envelope
+	var/colored_envelope as text|null
 	/// Where the postmark sits, rolled once at creation so a redraw keeps it.
 	var/postmark_dx = 0 as num
 	var/postmark_roll = 0 as num
@@ -68,7 +68,7 @@
 	stamp_offset_y = 5
 
 /// Rolled before init (rolls()): one to stamp_max random stamps.
-/obj/item/mail/proc/roll_stamps(datum/roller/R)
+/obj/item/mail/proc/roll_stamps(datum/roller/R) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i in 1 to R.number(1, stamp_max))
 		. += "stamp_[R.number(2, 8)]"
@@ -80,7 +80,7 @@
 	var/set_recipient = FALSE as num
 	var/set_content = FALSE as num
 	var/sealed = FALSE as num
-	var/list/mail_recipients
+	var/list/mail_recipients //: list(text = text)
 	special_handling = TRUE
 
 
@@ -100,14 +100,14 @@ CAPABILITIES(/obj/item/mail/blank)
 	op("take_out", hand(), ungated(), gesture(GESTURE_ALT), label("Take out"), then(PROC_REF(interaction_alt)))
 
 /// A sealed envelope with nobody on it yet can be addressed.
-/obj/item/mail/blank/proc/addressable(datum/act/op/A)
+/obj/item/mail/blank/proc/addressable(datum/act/op/A) as num
 	return sealed && !set_recipient
 
 /// An open, empty envelope takes an item (what it holds and whether it is sealed are fixed while the click is decided).
-/obj/item/mail/blank/proc/fillable(datum/act/op/A)
+/obj/item/mail/blank/proc/fillable(datum/act/op/A) /*returns: path*/
 	return (!read_once(set_content) && !sealed) ? null : MSG(req_failed)
 
-/obj/item/mail/blank/proc/placed_inside(datum/act/op/A)
+/obj/item/mail/blank/proc/placed_inside(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.drop_item()
@@ -117,18 +117,18 @@ CAPABILITIES(/obj/item/mail/blank)
 	return OP_OK
 
 /// The players who can be sent mail (not antagonists, and listed in the directory).
-/obj/item/mail/blank/proc/recipient_choices(datum/act/op/A)
+/obj/item/mail/blank/proc/recipient_choices(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	. = list()
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!SSantag.player_is_antag(player.mind) && player.mind.show_in_directory)
 			. += player
 
 /// The pen's choice: the envelope is addressed to them (an unsealed or addressed one lets the pen go inside instead).
-/obj/item/mail/blank/proc/recipient_chosen(datum/act/op/A)
+/obj/item/mail/blank/proc/recipient_chosen(datum/act/op/A) as num
 	if(!addressable(A))
 		return OP_DECLINE
 	add_fingerprint(A.actor)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/mob/living/recipient_mob = R?.value
 	if(istype(recipient_mob) && recipient_mob?.mind)
 		initialize_for_recipient(recipient_mob.mind, preset_goodies = TRUE)
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/mail/blank)
 	return OP_PASS
 
 /// Old click_alt.
-/obj/item/mail/blank/proc/interaction_alt(datum/act/op/A)
+/obj/item/mail/blank/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(sealed)
 		return OP_OK
@@ -154,14 +154,14 @@ CAPABILITIES(/obj/item/mail/blank)
 	if(!sealed)
 		open_request(src, /datum/prompt/text, PROC_REF(sender_named), answerer = user, title = "Name", question = "Write name", default = user.name, ask_flags = ASK_CARRIED | ASK_CAPABLE, timeout = 0)
 
-/obj/item/mail/blank/proc/sender_named(datum/act/request/A)
+/obj/item/mail/blank/proc/sender_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value && !sealed)
 		desc = "A signed envelope, from [A.answer.value]."
 
 /// The envelope is sealed.
-/obj/item/mail/blank/proc/seal_done(datum/act/op/A)
+/obj/item/mail/blank/proc/seal_done(datum/act/op/A) as num
 	set_sealed(TRUE)
 	return OP_OK
 
@@ -192,11 +192,11 @@ CAPABILITIES(/obj/item/mail)
 	op("tag", item(/obj/item/destTagger), label("Tag"), priority(OP_PRIORITY_PART + 2), then(PROC_REF(interaction_tag)))
 
 /// Old attackby: destination tagging.
-/obj/item/mail/proc/interaction_tag(datum/act/op/A)
+/obj/item/mail/proc/interaction_tag(datum/act/op/A) as num
 	tag_with(A.actor, A.held)
 	return OP_PASS
 
-/obj/item/mail/proc/tag_with(mob/user, obj/item/destTagger/O)
+/obj/item/mail/proc/tag_with(mob/user, obj/item/destTagger/O) as null
 	if(O.currTag)
 		if(src.sortTag != O.currTag)
 			balloon_alert(user, "labeled for [O.currTag].")
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/mail)
 MSG_DEF_SELF(mail/not_yours, "You can't open somebody's mail! That's <em>illegal</em>")
 
 /// Somebody else's mail stays shut: the addressee's enzymes are the opener's (who is who is fixed while the click is decided).
-/obj/item/mail/proc/may_open(datum/act/op/A)
+/obj/item/mail/proc/may_open(datum/act/op/A) /*returns: path*/
 	var/datum/mind/recipient = read_once(addressee)
 	if(!recipient)
 		return null
@@ -219,13 +219,13 @@ MSG_DEF_SELF(mail/not_yours, "You can't open somebody's mail! That's <em>illegal
 	return (read_once(recipient.current?.dna.unique_enzymes) == read_once(user.dna.unique_enzymes)) ? null : MSG(mail/not_yours)
 
 /// Opened: out come the contents (special handling keeps them in).
-/obj/item/mail/proc/unwrap_timed_done(datum/act/op/A)
+/obj/item/mail/proc/unwrap_timed_done(datum/act/op/A) as num
 	if(special_handling)
 		return OP_OK
 	after_unwrap(A.actor)
 	return OP_OK
 
-/obj/item/mail/proc/after_unwrap(mob/user)
+/obj/item/mail/proc/after_unwrap(mob/user) as null
 	user.temporarilyRemoveItemFromInventory(src, TRUE)
 	for(var/obj/stuff as anything in contents)
 		if(isitem(stuff))
@@ -242,7 +242,7 @@ MSG_DEF_SELF(mail/not_yours, "You can't open somebody's mail! That's <em>illegal
 	play_sfx(loc, SFX_ITEMS_POSTER_RIPPED)
 	consume(src, user)
 
-/obj/item/mail/proc/initialize_for_recipient(datum/mind/recipient, preset_goodies = FALSE)
+/obj/item/mail/proc/initialize_for_recipient(datum/mind/recipient, preset_goodies = FALSE as num) as num
 	var/current_title = recipient.role_alt_title ? recipient.role_alt_title : recipient.assigned_role
 	name = "[initial(name)] for [recipient.name] ([current_title])"
 	rel_set(src, nameof(addressee), recipient)
@@ -270,8 +270,8 @@ MSG_DEF_SELF(mail/not_yours, "You can't open somebody's mail! That's <em>illegal
 
 // Mail spawn for events
 ADMIN_VERB(spawn_mail, R_SPAWN, "Spawn Mail", "Spawn mail for a specific player, with a specific item.", ADMIN_CATEGORY_FUN_EVENT_KIT, object as text)
-	var/list/types = typesof(/atom)
-	var/list/matches = new()
+	var/list/types /*: list(path) */ = typesof(/atom)
+	var/list/matches /*: list(path) */ = new()
 	for(var/path in types)
 		if(findtext("[path]", object))
 			matches += path
@@ -290,7 +290,7 @@ ADMIN_VERB(spawn_mail, R_SPAWN, "Spawn Mail", "Spawn mail for a specific player,
 	rights = R_SPAWN
 	timeout = 0
 	/// The atom type to put in the envelope.
-	var/chosen
+	var/chosen //: /datum|null
 	/// The recipient picked at the second step.
 	var/mob/living/recipient
 	var/recipient_expected = FALSE as num
@@ -316,39 +316,39 @@ CAPABILITIES(/datum/prompt/choice/admin_mail)
 			return "gone"
 	return null
 
-/client/proc/spawn_mail_type_picked(datum/act/request/A)
+/client/proc/spawn_mail_type_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_spawn_mail_type_picked(A)
 
-/client/proc/apply_spawn_mail_type_picked(datum/act/request/A)
+/client/proc/apply_spawn_mail_type_picked(datum/act/request/A) as null
 	spawn_mail_type_chosen(A.answer.value)
 
-/client/proc/spawn_mail_type_chosen(chosen)
-	var/list/recipients = list()
+/client/proc/spawn_mail_type_chosen(chosen) as null
+	var/list/recipients /*: list(/mob/living) */ = list()
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		recipients += player
 	if(!ismob(mob) || QDELETED(mob))
 		return
 	open_request(src, /datum/prompt/choice/admin_mail, PROC_REF(spawn_mail_recipient_picked), answerer = mob, title = "Recipients", question = "Choose recipient", choices = recipients, chosen = chosen)
 
-/client/proc/spawn_mail_recipient_picked(datum/act/request/A)
+/client/proc/spawn_mail_recipient_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_spawn_mail_recipient_picked(A)
 
-/client/proc/apply_spawn_mail_recipient_picked(datum/act/request/A)
+/client/proc/apply_spawn_mail_recipient_picked(datum/act/request/A) as null
 	var/datum/prompt/choice/admin_mail/ask = A.request
 	if(!ismob(mob) || QDELETED(mob))
 		return
 	open_request(src, /datum/prompt/choice/admin_mail, PROC_REF(spawn_mail_finish), answerer = mob, title = "Spawn mail", question = "Spawn mail at location or in the shuttle?", choices = list("Location", "Shuttle"), buttons = TRUE, chosen = ask.chosen, recipient = A.answer.value, recipient_expected = !isnull(A.answer.value))
 
-/client/proc/spawn_mail_finish(datum/act/request/A)
+/client/proc/spawn_mail_finish(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_spawn_mail_finish(A)
 
-/client/proc/apply_spawn_mail_finish(datum/act/request/A)
+/client/proc/apply_spawn_mail_finish(datum/act/request/A) as null
 	var/datum/prompt/choice/admin_mail/ask = A.request
 	var/mob/user_mob = mob
 	var/mob/living/chosen_player = ask.recipient
@@ -381,9 +381,9 @@ CAPABILITIES(/obj/structure/closet/crate/mail/full)
 	initial_contents(PROC_REF(roll_mail))
 
 /// Rolled contents (initial_contents()): a crateful of letters and envelopes, one for each active crew member it can address, junk after.
-/obj/structure/closet/crate/mail/full/proc/roll_mail(datum/roller/R)
+/obj/structure/closet/crate/mail/full/proc/roll_mail(datum/roller/R) as /list /*returns: list(/obj/item/mail)*/
 	. = list()
-	var/list/mail_recipients = list()
+	var/list/mail_recipients /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/alive in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(alive.stat != DEAD && alive.client && alive.client.inactivity <= 10 MINUTES)
 			mail_recipients += alive
@@ -425,7 +425,7 @@ CAPABILITIES(/obj/item/storage/bag/mail)
 	name = "letter compartment"
 	desc = "A compartment specifically made for small postage."
 
-/obj/item/storage/bag/mail/borg/proc/upgrade()
+/obj/item/storage/bag/mail/borg/proc/upgrade() as null
 	name += " of holding"
 	size_grid_for(45, ITEMSIZE_NORMAL)
 
@@ -450,7 +450,7 @@ CAPABILITIES(/obj/item/mail_scanner)
 	. = ..()
 	. += span_notice("Scan a letter to log it into the active database, then scan the person you wish to hand the letter to. Correctly scanning the recipient of the letter logged into the active database will add points to the supply budget.")
 
-/obj/item/mail_scanner/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/mail_scanner/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
 /obj/item/mail_scanner/afterattack(atom/A, mob/user)
@@ -504,7 +504,7 @@ CAPABILITIES(/obj/item/mail_scanner)
 CAPABILITIES(/obj/item/mail/junkmail)
 	setup(PROC_REF(junk_mail))
 
-/obj/item/mail/proc/junk_mail()
+/obj/item/mail/proc/junk_mail() as num
 
 	var/obj/junk = /obj/item/paper/fluff/junkmail_generic
 	var/special_name = FALSE
@@ -528,7 +528,7 @@ CAPABILITIES(/obj/item/mail/junkmail)
 			/obj/item/storage/briefcase/target_toy
 		))
 
-	var/list/junk_names = list(
+	var/list/junk_names /*: list(path = text) */ = list(
 		/obj/item/paper/fluff/junkmail_redpill = "[initial(name)] for those feeling tired working at Nanotrasen",
 		/obj/effect/decal/cleanable/ash = "[initial(name)] with INCREDIBLY IMPORTANT ARTIFACT- DELIVER TO SCIENCE DIVISION. HANDLE WITH CARE.",
 		/obj/item/paper/fluff/love_letter = "[initial(name)] for STUPID CARGO MAILMEN.",
@@ -554,7 +554,7 @@ CAPABILITIES(/obj/item/paper/fluff/junkmail_generic)
 	rolls(nameof(info), PROC_REF(roll_info))
 
 /// Rolled before init (rolls()): one of the junk letters.
-/obj/item/paper/fluff/junkmail_generic/proc/roll_info(datum/roller/R)
+/obj/item/paper/fluff/junkmail_generic/proc/roll_info(datum/roller/R) as text
 	return R.weighted(list("Hello! I am executive at Nanotrasen Nigel Takall. Due to accounting error all of my salary is stored in an account unreachable. In order to withdraw I am required to utilize your account to make a deposit to confirm my reality situation. In exchange for a temporary deposit I will give you a payment 1000 credits. All I need is access to your account. Will you be assistant please?" = 5, "WE NEED YOUR BLOOD! WE ARE AN ANARCHO-COMMUNIST VAMPIRE COMMUNE. BLOOD ONLY LASTS 42 DAYS BEFORE IT GOES BAD! WE DO NOT HAVE NANOTRASEN STASIS! PLEASE, SEND BLOOD! THANK YOU! OR WE KILL YOU!" = 5, "Triple deposits are waiting for you at MaxBet Online when you register to play with us. You can qualify for a 200% Welcome Bonus at MaxBet Online when you sign up today. Once you are a player with MaxBet, you will also receive lucrative weekly and monthly promotions. You will be able to enjoy over 450 top-flight casino games at MaxBet." = 5, "Hello !, I'm the former HoS of your deerest station accused by the Nanotrasen of being a traitor . I was the best we had to offer but it seems that nanotramsen has turned their back on me. I need 2000 credits to pay for my bail and then we can restore order on space station 14!" = 5, "Hello, I noticed you riding in a 2555 Ripley and wondered if you'd be interested in selling. Low mileage mechs sell very well in our current market. Please call 223-334-3245 if you're interested" = 5, "Resign Now. I'm on you now. You are fucking with me now Let's see who you are. Watch your back , bitch. Call me.  Don't be afraid, you piece of shit.  Stand up.  If you don't call, you're just afraid. And later: I already know where you live, I'm on you.  You might as well call me. You will see me. I promise.  Bro." = 5, "Clown Planet Is Going To Become Awesome Possum Again! If This Wasn't Sent To A Clown, Disregard. If This Was Sent To A Mime, Blow It Out Your Ass, Space Frenchie! Anyway! We Make Big Progress On Clown Planet After Stupid Mimes BLOW IT ALL TO SAM HELL!!!!! Sorry I Am Mad.. Anyway Come And Visit, Honkles! We Thought You Were Dead Long Time :^()" = 5, "MONTHPEOPLE ARE REAL, THE NANOTRASEN DEEP STATE DOESN'T WANT YOU TO SEE THIS! I'VE SEEN THEM IN REAL LIFE, THEY HAVE HUGE EYEBALLS AND NO HEAD. THEY'RE SENTIENT CALENDARS. I'M NOT CRAZY. SEARCH THE CALENDAR INCIDENT ON NTNET. USE A PROXY! #BIGTRUTHS #WAKEYWAKEYSPACEMEN #21STOFSEPTEMBER" = 5, "hello :wave::wave: nanotrasens! fuck :point_left::ok_hand: the syndicate! they :older_woman: got ☄ me :heart_eyes::cold_sweat: questioning my :pregnant_woman: loyalty to nanotraben! so :ok_hand::100: please :tired_face: lets :no_entry::eyes: gather our :camera_with_flash::poop: energy :sunglasses: and :moneybag::symbols: QUICK. :astonished: send this :wastebasket::point_left: to :sweat_drops::pill: 10 :joy::joy: other loyal :100: nanotraysens to :sweat_drops::thinking: show we :dog: dont :person_gesturing_no::no_entry_sign: take :shopping_bags: nothing from :joy: the ✝ syndicate!! bless your :point_right_tone2: heart :heart_eyes::broken_heart:" = 5, "Hello, my name is Immigration officer Mimi Sashimi from the American-Felinid Homeworld consulate. It appears your current documents are either inaccurate if not entirely fraudulent. This action in it's current state is a federal offense as listed in the United Earth Commission charter section NY-4. Please pay a fine of 300,000 Space credits or $3000 United States Dollars or face deportation" = 5, "Hi %name%, We are unable to validate your billing information for the next billing cycle of your subscription to HONK Weekly therefore we'll suspend your membership if we do not receive a response from you within 48 hours. Obviously we'd love to have you back, simply mail %address% to update your details and continue to enjoy all the best pranks & gags without interruption." = 5, "Loyal customer, DonkCo Customer Service. We appreciate your brand loyalty support. As such, it is our responsibility and pleasure to inform you of the status of your package. Your package for one \"Moth-Fuzz Parka\" has been delayed. Due to local political tensions, an animal rights group has seized and eaten your package. We appreciate the patience, DonkCo" = 5, "MESSAGE FROM CENTCOMM HIGH COMMAND: DO NOT ACCEPT THE FRIEND REQUEST OF TICKLEBALLS THE CLOWN. HE IS NOT FUNNY AND ON TOP OF THAT HE WILL HACK YOUR NTNET ACCOUNT AND MAKE YOU UNFUNNY TOO. YOU WILL LOSE ALL YOUR SPACECREDITS!!!!! SPREAD THE WORD. ANYONE WHO BECOMES FRIENDS WITH TINKLEBALLS THE CLOWN IS GOING TO LOSE ALL OF THEIR SPACECREDITS AND LOOK LIKE A HUGE IDIOT." = 5, "i WAS A NORMAL BOY AND I CAME HOME FROM SCHOOL AND I WANTED TO PLAY SOME ORION TRAIL WHICH IS A VERY FUN GAME BUT WHEN WENT TO ARCADE MACHINE SOMETHING WAS WEIRD TEH LOGO HASD BLOD IN IT AND I BECAME VERY SCARE AND I CHECK OPTIONS AND TEHRES ONLY 1 \"GO BACK\" I CKLICK IT AND I SEE CHAT  SI EMPTY THERE'S ONLY ONE CHARACTER CALLED \"CLOSE TEH GAME  \" AND I GO TO ANOTHER MACHINE AND PLAY THERE BUT WHEN I PLAY GAME IS FULL OF BLOOD AND DEAD BODIES FROM SPACEMAN LOOK CLOSER AND SEE CLOWN AND CLOWN COMES CLOSER AND LOOKS AT ME AND SAYS \"DON'T SAY I DIKDNT' WWARN YOU\" AND CLOWN CLOSEUP APPEARS WITH BLOOD-RED HYPERREALISTIC EYES AND HE TELLS ME \"YOU WILL BE THE NEXT ONE\" AND ARCADE MACHINE POWER SHUT OFF AND THAT NITE CLOWN APPEAR AT MY WINDOW AND KILL ME AT 3 AM AND NOW IM DEAD AND YOU WILL BE TRHNE NEXT OEN UNLESS YOU PASTE THIS STORY TO 10 NTNET FRIENDS" = 5))
 
 /obj/item/paper/fluff/junkmail_redpill
@@ -565,7 +565,7 @@ CAPABILITIES(/obj/item/paper/fluff/junkmail_redpill)
 	rolls(nameof(info), PROC_REF(roll_info))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/paper/fluff/junkmail_redpill/proc/roll_info(datum/roller/R)
+/obj/item/paper/fluff/junkmail_redpill/proc/roll_info(datum/roller/R) as text
 	return "You need to escape the simulation. Don't forget the numbers, they help you remember: '[R.number(0, 9)]*[R.number(0, 9)][R.number(0, 9)]...'"
 
 /obj/item/paper/fluff/love_letter

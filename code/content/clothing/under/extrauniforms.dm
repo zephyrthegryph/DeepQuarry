@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/clothing/under/yw/victsuit)
 	icon_state = "victorianredvest"
 	item_state = "victorianredvest"
 
-/obj/item/clothing/under/yw/victsuit/get_worn_icon_file(body_type,slot_name,default_icon,inhands)
+/obj/item/clothing/under/yw/victsuit/get_worn_icon_file(body_type as text,slot_name as text,default_icon /*: /file|/icon */,inhands as num)
 	if(body_type == SPECIES_GREY_YW && !inhands)
 		return 'icons/mob/species/grey/uniform.dmi'
 	return ..()

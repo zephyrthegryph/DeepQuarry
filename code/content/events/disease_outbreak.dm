@@ -1,9 +1,8 @@
-GLOBAL_LIST_EMPTY(current_pending_diseases)
 /datum/event/disease_outbreak
 	var/datum/affliction/contagion/chosen_disease
-	var/static/list/transmissable_symptoms = list()
-	var/static/list/diseases_minor = list()
-	var/static/list/diseases_moderate_major = list()
+	var/static/list/transmissable_symptoms = list() //: list(path)
+	var/static/list/diseases_minor = list() //: list(path)
+	var/static/list/diseases_moderate_major = list() //: list(path)
 
 CAPABILITIES(/datum/event/disease_outbreak)
 	owns_one(nameof(chosen_disease), /datum/affliction/contagion)
@@ -13,7 +12,7 @@ CAPABILITIES(/datum/event/disease_outbreak)
 		populate_diseases()
 	if(isemptylist(transmissable_symptoms))
 		populate_symptoms()
-	var/datum/affliction/contagion/virus
+	var/datum/affliction/contagion/virus /*: path /datum/affliction/contagion */
 	if(prob(50))
 		switch(severity)
 			if(EVENT_LEVEL_MODERATE)
@@ -33,9 +32,7 @@ CAPABILITIES(/datum/event/disease_outbreak)
 	chosen_disease.set_virus_modifiers(chosen_disease.virus_modifiers | CARRIER)
 
 /datum/event/disease_outbreak/start()
-	GLOB.current_pending_diseases += chosen_disease.Copy()
-
-	var/list/candidates = list()
+	var/list/candidates /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/G in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(G.mind && G.stat != DEAD && G.is_client_active(5) && !SSantag.player_is_antag(G.mind))
 			var/area/A = get_area(G)
@@ -65,14 +62,14 @@ CAPABILITIES(/datum/event/disease_outbreak)
 		GLOB.archive_diseases[chosen_disease.GetDiseaseID()] = chosen_disease.Copy()
 
 //Creates a virus with a harmful effect, guaranteed to be spreadable by contact or airborne
-/datum/event/disease_outbreak/proc/create_virus(max_severity = 6) as /datum/affliction/contagion/engineered
+/datum/event/disease_outbreak/proc/create_virus(max_severity = 6 as num) as /datum/affliction/contagion/engineered
 	var/datum/affliction/contagion/engineered/A = new /datum/affliction/contagion/engineered
-	var/list/payload_symptoms = A.GenerateSymptomsBySeverity(max_severity - 1, max_severity, 2) //Choose "Payload" symptoms
+	var/list/payload_symptoms /*: list(/datum/viral_trait) */ = A.GenerateSymptomsBySeverity(max_severity - 1, max_severity, 2) //Choose "Payload" symptoms
 	own_clear(A, nameof(A.symptoms), OWN_DELETE)
 	for(var/datum/viral_trait/payload_symptom as anything in payload_symptoms)
 		rel_add(A, nameof(A.symptoms), payload_symptom)
 	A.AssignProperties(A.GenerateProperties())
-	var/list/symptoms_to_try = transmissable_symptoms.Copy()
+	var/list/symptoms_to_try /*: list(path) */ = transmissable_symptoms.Copy()
 	while(length(symptoms_to_try))
 		if(A.spread_text != "Blood")
 			break
@@ -87,8 +84,8 @@ CAPABILITIES(/datum/event/disease_outbreak)
 	A.Refresh()
 	return A
 
-/datum/event/disease_outbreak/proc/populate_diseases()
-	for(var/candidate in subtypesof(/datum/affliction/contagion))
+/datum/event/disease_outbreak/proc/populate_diseases() as null
+	for(var/candidate /*: path /datum/affliction/contagion */ in subtypesof(/datum/affliction/contagion))
 		var/datum/affliction/contagion/CD = new candidate
 		if(CD.disease_flags & CAN_NOT_POPULATE)
 			continue
@@ -98,9 +95,9 @@ CAPABILITIES(/datum/event/disease_outbreak)
 			if(DISEASE_MEDIUM, DISEASE_HARMFUL, DISEASE_DANGEROUS, DISEASE_BIOHAZARD)
 				diseases_moderate_major += candidate
 
-/datum/event/disease_outbreak/proc/populate_symptoms()
-	for(var/candidate in subtypesof(/datum/viral_trait))
-		var/datum/viral_trait/CS = candidate
+/datum/event/disease_outbreak/proc/populate_symptoms() as null
+	for(var/candidate /*: path /datum/viral_trait */ in subtypesof(/datum/viral_trait))
+		var/datum/viral_trait/CS /*: path /datum/viral_trait */ = candidate
 		if(initial(CS.transmission) > 1)
 			transmissable_symptoms += candidate
 

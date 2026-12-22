@@ -1,4 +1,4 @@
-/datum/seed/proc/diverge_mutate_gene(datum/decl/plantgene/G, turf/T)
+/datum/seed/proc/diverge_mutate_gene(datum/decl/plantgene/G, turf/T) as /datum/seed
 	if(!istype(G))
 		log_runtime("Attempted to mutate [src] with a non-plantgene var.")
 		return src
@@ -48,7 +48,7 @@
 /datum/decl/plantgene/special
 	gene_tag = GENE_SPECIAL
 
-/datum/decl/plantgene/proc/mutate(datum/seed/S)
+/datum/decl/plantgene/proc/mutate(datum/seed/S) as null
 	return
 
 /datum/decl/plantgene/biochem/mutate(datum/seed/S)

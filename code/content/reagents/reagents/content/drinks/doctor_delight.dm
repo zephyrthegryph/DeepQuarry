@@ -18,7 +18,7 @@
 	allergen_type = ALLERGEN_FRUIT|ALLERGEN_DAIRY //Made from several fruit juices, and cream.
 	medallergen_type = MEDALLERGEN_TRICORD // this too!
 
-/datum/reagent/drink/doctor_delight/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/doctor_delight/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return

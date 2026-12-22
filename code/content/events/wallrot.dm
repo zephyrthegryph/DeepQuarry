@@ -2,8 +2,8 @@
 	var/tmp/turf/simulated/wall/center
 
 /datum/event/wallrot/setup()
-	announceWhen = rand(0, 300)
-	endWhen = announceWhen + 1
+	set_announceWhen(rand(0, 300))
+	set_endWhen(announceWhen + 1)
 
 	// 100 attempts
 	for(var/i=0, i<100, i++)
@@ -28,7 +28,7 @@
 		// Have a chance to rot lots of other walls.
 		var/rotcount = 0
 		var/actual_severity = severity * rand(5, 10)
-		for(var/turf/simulated/wall/W in range(5, center())) if(prob(50))
+		for(var/turf/simulated/wall/W in exterior_range(5, center())) if(prob(50))
 			W.rot()
 			rotcount++
 

@@ -2,19 +2,22 @@
 //! The mixture maths DM's gas procs run (merge, remove, share, compare).
 
 use super::constants::{
-	GAS_MIN_MOLES, MINIMUM_HEAT_CAPACITY, MINIMUM_MOLES_DELTA_TO_MOVE,
-	MINIMUM_TEMPERATURE_DELTA_TO_SUSPEND, R_IDEAL_GAS_EQUATION, TCMB,
+	MINIMUM_HEAT_CAPACITY, MINIMUM_MOLES_DELTA_TO_MOVE, MINIMUM_TEMPERATURE_DELTA_TO_SUSPEND,
+	R_IDEAL_GAS_EQUATION, TCMB,
 };
 use super::GasIDX;
-use crate::cell::{N, SPECIFIC_HEATS};
+use crate::cell::{N, TRACE_FLOOR};
+use crate::gas::Moles;
+use crate::gate::{filter_matches, gas_count, specific_heat};
 
 /// A gas mixture.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Mixture {
 	temperature: f32,
 	pub volume: f32,
 	min_heat_capacity: f32,
-	moles: [f32; N],
+	moles: Moles<f32>,
 	immutable: bool,
 }
 
@@ -32,7 +35,7 @@ impl Mixture {
 			temperature: 2.7,
 			volume: 2500.0,
 			min_heat_capacity: 0.0,
-			moles: [0.0; N],
+			moles: Moles::new(),
 			immutable: false,
 		}
 	}
@@ -47,25 +50,36 @@ impl Mixture {
 
 	/// A mixture from a full mole vector.
 	#[must_use]
-	pub fn from_parts(moles: &[f32; N], temperature: f32, volume: f32, immutable: bool) -> Self {
+	pub fn from_parts(
+		moles: impl Into<Moles<f32>>,
+		temperature: f32,
+		volume: f32,
+		immutable: bool,
+	) -> Self {
 		let temperature = if temperature.is_normal() {
 			temperature
 		} else {
 			TCMB
 		};
+		let mut moles = moles.into();
+		moles.retain_positive(TRACE_FLOOR);
 		Self {
-			temperature,
+			temperature: temperature.max(TCMB),
 			volume,
 			min_heat_capacity: 0.0,
-			moles: *moles,
+			moles,
 			immutable,
 		}
 	}
 
 	/// Every gas's moles, by gas index.
 	#[must_use]
-	pub const fn moles_array(&self) -> [f32; N] {
-		self.moles
+	pub fn moles_array(&self) -> Moles<f32> {
+		self.moles.clone()
+	}
+
+	pub fn iter_moles(&self) -> impl Iterator<Item = (usize, f32)> + '_ {
+		self.moles.entries()
 	}
 
 	/// Whether two mixtures hold exactly the same gas in the same state.
@@ -87,12 +101,14 @@ impl Mixture {
 	/// Sets the temperature, unless immutable (or not a normal number).
 	pub fn set_temperature(&mut self, temp: f32) {
 		if !self.immutable && temp.is_normal() {
-			self.temperature = temp;
+			self.temperature = temp.max(TCMB);
 		}
 	}
 
 	pub fn set_min_heat_capacity(&mut self, amt: f32) {
-		self.min_heat_capacity = amt;
+		if amt.is_finite() {
+			self.min_heat_capacity = amt.max(0.0);
+		}
 	}
 
 	/// Calls `f` with every gas index and its moles.
@@ -103,10 +119,7 @@ impl Mixture {
 		&self,
 		mut f: impl FnMut(GasIDX, f32) -> eyre::Result<()>,
 	) -> eyre::Result<()> {
-		self.moles
-			.iter()
-			.enumerate()
-			.try_for_each(|(i, &g)| f(i, g))
+		self.moles.entries().try_for_each(|(i, g)| f(i, g))
 	}
 
 	#[must_use]
@@ -123,17 +136,17 @@ impl Mixture {
 		self.immutable
 	}
 
-	/// Zeroes every gas below [`GAS_MIN_MOLES`].
+	/// Zeroes every gas below [`TRACE_FLOOR`].
 	fn garbage_collect(&mut self) {
-		self.moles
-			.iter_mut()
-			.filter(|m| **m <= GAS_MIN_MOLES)
-			.for_each(|m| *m = 0.0);
+		self.moles.retain_positive(TRACE_FLOOR);
 	}
 
 	pub fn set_moles(&mut self, idx: GasIDX, amt: f32) {
-		if !self.immutable && idx < N {
+		if !self.immutable && (idx < N || idx < gas_count()) && amt.is_finite() {
 			self.moles[idx] = amt;
+			if amt <= TRACE_FLOOR {
+				self.garbage_collect();
+			}
 		}
 	}
 
@@ -142,15 +155,18 @@ impl Mixture {
 	}
 
 	/// Adds `(gas, moles)` pairs (a removal zeroes what drops below
-	/// [`GAS_MIN_MOLES`]).
+	/// [`TRACE_FLOOR`]).
 	pub fn adjust_multi(&mut self, adjustments: &[(usize, f32)]) {
 		if self.immutable {
 			return;
 		}
 		let mut collect = false;
-		for &(idx, amt) in adjustments.iter().filter(|(i, a)| *i < N && a.is_normal()) {
+		for &(idx, amt) in adjustments
+			.iter()
+			.filter(|(i, a)| (*i < N || *i < gas_count()) && a.is_normal())
+		{
 			self.moles[idx] += amt;
-			collect |= amt <= 0.0;
+			collect |= self.moles[idx] <= TRACE_FLOOR || !self.moles[idx].is_finite();
 		}
 		if collect {
 			self.garbage_collect();
@@ -169,7 +185,7 @@ impl Mixture {
 		self.moles
 			.get(idx)
 			.filter(|amt| amt.is_normal())
-			.map_or(0.0, |amt| amt * SPECIFIC_HEATS[idx])
+			.map_or(0.0, |amt| amt * specific_heat(idx))
 	}
 
 	#[must_use]
@@ -180,7 +196,11 @@ impl Mixture {
 	/// kPa.
 	#[must_use]
 	pub fn return_pressure(&self) -> f32 {
-		self.total_moles() * R_IDEAL_GAS_EQUATION * self.temperature / self.volume
+		if self.volume > 0.0 {
+			self.moles.pressure_moles() * R_IDEAL_GAS_EQUATION * self.temperature / self.volume
+		} else {
+			0.0
+		}
 	}
 
 	/// J.
@@ -195,10 +215,9 @@ impl Mixture {
 			return;
 		}
 		let (ours, theirs) = (self.heat_capacity(), giver.heat_capacity());
-		self.moles
-			.iter_mut()
-			.zip(giver.moles)
-			.for_each(|(a, b)| *a += b);
+		for (i, v) in giver.moles.entries() {
+			self.moles[i] += v;
+		}
 		if ours + theirs > MINIMUM_HEAT_CAPACITY {
 			self.set_temperature(
 				(ours * self.temperature + theirs * giver.temperature) / (ours + theirs),
@@ -208,27 +227,36 @@ impl Mixture {
 
 	/// Moves fraction `r` of the listed gases (with their heat) into `into`.
 	pub fn transfer_gases_to(&mut self, r: f32, gases: &[GasIDX], into: &mut Self) {
-		if !r.is_finite() {
+		if !r.is_finite() || r <= 0.0 || into.immutable {
 			return;
 		}
 		let ratio = r.clamp(0.0, 1.0);
 		let initial_energy = into.thermal_energy();
 		let mut heat = 0.0;
-		for &i in gases.iter().filter(|&&i| i < N) {
+		for &i in gases.iter().filter(|&&i| i < N || i < gas_count()) {
 			let delta = self.moles[i] * ratio;
-			heat += delta * self.temperature * SPECIFIC_HEATS[i];
+			if delta <= 0.0 {
+				continue;
+			}
+			heat += delta * self.temperature * specific_heat(i);
 			if !self.immutable {
 				self.moles[i] -= delta;
 			}
 			into.adjust_moles(i, delta);
 		}
-		into.set_temperature((initial_energy + heat) / into.heat_capacity());
+		if !self.immutable {
+			self.garbage_collect();
+		}
+		let capacity = into.heat_capacity();
+		if capacity > 0.0 {
+			into.set_temperature((initial_energy + heat) / capacity);
+		}
 	}
 
 	/// Moves fraction `ratio` of this mixture into `into` (which it replaces;
 	/// an immutable source keeps its gas).
 	pub fn remove_ratio_into(&mut self, ratio: f32, into: &mut Self) {
-		if ratio.is_nan() || ratio <= 0.0 {
+		if !ratio.is_finite() || ratio <= 0.0 || into.immutable {
 			return;
 		}
 		let ratio = ratio.min(1.0);
@@ -239,7 +267,10 @@ impl Mixture {
 
 	/// As [`Mixture::remove_ratio_into`], by moles.
 	pub fn remove_into(&mut self, amount: f32, into: &mut Self) {
-		self.remove_ratio_into(amount / self.total_moles(), into);
+		let total = self.total_moles();
+		if total > 0.0 {
+			self.remove_ratio_into(amount / total, into);
+		}
 	}
 
 	#[must_use]
@@ -251,13 +282,15 @@ impl Mixture {
 
 	#[must_use]
 	pub fn remove(&mut self, amount: f32) -> Self {
-		self.remove_ratio(amount / self.total_moles())
+		let mut removed = Self::from_vol(self.volume);
+		self.remove_into(amount, &mut removed);
+		removed
 	}
 
 	/// Copies `sample`'s gas and temperature, unless immutable.
 	pub fn copy_from_mutable(&mut self, sample: &Self) {
 		if !self.immutable {
-			self.moles = sample.moles;
+			self.moles = sample.moles.clone();
 			self.temperature = sample.temperature;
 		}
 	}
@@ -282,9 +315,8 @@ impl Mixture {
 	#[must_use]
 	pub fn compare(&self, sample: &Self) -> f32 {
 		self.moles
-			.iter()
-			.zip(sample.moles)
-			.fold(0.0, |acc, (a, b)| acc.max((a - b).abs()))
+			.pairs(&sample.moles)
+			.fold(0.0, |acc, (_, a, b)| acc.max((a - b).abs()))
 	}
 
 	/// Whether any gas differs by at least `amt`.
@@ -295,13 +327,13 @@ impl Mixture {
 
 	pub fn clear(&mut self) {
 		if !self.immutable {
-			self.moles = [0.0; N];
+			self.moles = Moles::new();
 		}
 	}
 
 	pub fn multiply(&mut self, multiplier: f32) {
 		if !self.immutable {
-			self.moles.iter_mut().for_each(|amt| *amt *= multiplier);
+			self.moles.map_values(|_, v| v * multiplier);
 			self.garbage_collect();
 		}
 	}
@@ -309,7 +341,9 @@ impl Mixture {
 	/// Adds `num` moles of every gas.
 	pub fn add(&mut self, num: f32) {
 		if !self.immutable {
-			self.moles.iter_mut().for_each(|amt| *amt += num);
+			for i in 0..gas_count() {
+				self.moles[i] += num;
+			}
 			self.garbage_collect();
 		}
 	}
@@ -339,23 +373,32 @@ impl Mixture {
 	/// Adds `heat` joules.
 	pub fn adjust_heat(&mut self, heat: f32) {
 		let cap = self.heat_capacity();
-		self.set_temperature((cap * self.temperature + heat) / cap);
+		if cap > 0.0 {
+			self.set_temperature((cap * self.temperature + heat) / cap);
+		}
 	}
 
 	/// `mask` (a `1 << gas_id` bitset; 0 means every gas) as the gas indices it names.
 	#[must_use]
 	pub fn mask_indices(mask: u32) -> Vec<GasIDX> {
-		(0..N.min(32))
-			.filter(|i| mask == 0 || mask & (1 << i) != 0)
+		(0..gas_count())
+			.filter(|&i| filter_matches(mask, i))
+			.collect()
+	}
+
+	pub fn selected_indices(&self, mask: u32) -> Vec<usize> {
+		self.moles
+			.entries()
+			.filter_map(|(id, _)| filter_matches(mask, id).then_some(id))
 			.collect()
 	}
 
 	/// Total moles of the gases in `mask` (0: every gas).
 	#[must_use]
 	pub fn masked_moles(&self, mask: u32) -> f32 {
-		Self::mask_indices(mask)
-			.into_iter()
-			.map(|i| self.moles[i])
+		self.moles
+			.entries()
+			.filter_map(|(id, v)| filter_matches(mask, id).then_some(v))
 			.sum()
 	}
 
@@ -373,11 +416,11 @@ impl Mixture {
 		mask: u32,
 		sink_volume_mod: f32,
 	) -> f32 {
-		let idx = Self::mask_indices(mask);
+		let idx = self.selected_indices(mask);
 		let avail = f64::from(self.masked_moles(mask));
 		let src_cap: f64 = idx
 			.iter()
-			.map(|&i| f64::from(self.moles[i]) * f64::from(SPECIFIC_HEATS[i]))
+			.map(|&i| f64::from(self.moles[i]) * f64::from(specific_heat(i)))
 			.sum();
 		let t_src = f64::from(self.temperature);
 		if avail <= 0.0 || src_cap <= 0.0 || t_src <= 0.0 {
@@ -386,14 +429,16 @@ impl Mixture {
 		let vol = f64::from((sink.volume + sink_volume_mod).max(1e-3));
 		let r = f64::from(R_IDEAL_GAS_EQUATION);
 		let target = f64::from(target_kpa);
-		let n1 = f64::from(sink.total_moles());
+		let n1 = f64::from(sink.moles.pressure_moles());
+		let fraction = idx.iter().copied().filter(|&i| crate::gate::pressure_bearing(i))
+			.map(|i| f64::from(self.moles[i])).sum::<f64>() / avail;
 		let (c1, t1) = (f64::from(sink.heat_capacity()), f64::from(sink.temperature));
 		let w1 = c1 * t1;
 		// Per-mole heat capacity and energy of the incoming gas.
 		let (c_mol, w_mol) = (src_cap / avail, src_cap * t_src / avail);
 		let pressure_after = |n: f64| {
 			let temp = (w1 + n * w_mol) / (c1 + n * c_mol).max(1e-9);
-			(n1 + n) * r * temp / vol
+			(n1 + n * fraction) * r * temp / vol
 		};
 		if pressure_after(0.0) >= target {
 			return 0.0;
@@ -424,7 +469,7 @@ impl Mixture {
 		if mask == 0 {
 			sink.merge(&self.remove(moles));
 		} else {
-			self.transfer_gases_to(moles / avail, &Self::mask_indices(mask), sink);
+			self.transfer_gases_to(moles / avail, &self.selected_indices(mask), sink);
 		}
 		moles
 	}
@@ -445,7 +490,10 @@ mod tests {
 		assert!(sink.get_moles(0).abs() < 1e-6);
 		src.mark_immutable();
 		src.transfer_gases_to(0.5, &[0], &mut sink);
-		assert!((src.get_moles(0) - 10.0).abs() < 1e-6, "immutable keeps its gas");
+		assert!(
+			(src.get_moles(0) - 10.0).abs() < 1e-6,
+			"immutable keeps its gas"
+		);
 		assert!((sink.get_moles(0) - 5.0).abs() < 1e-4);
 	}
 

@@ -2,13 +2,13 @@
 
 /datum/unit_test/kernel_await
 	boot_needs = list()
-	var/awaited_result
-	var/awaited_done = FALSE
+	var/awaited_result //: text|null
+	var/awaited_done = FALSE as num
 
-/datum/unit_test/kernel_await/proc/finished()
+/datum/unit_test/kernel_await/proc/finished() as num
 	return awaited_done
 
-/datum/unit_test/kernel_await/proc/wait_on(datum/waiter/W)
+/datum/unit_test/kernel_await/proc/wait_on(datum/waiter/W) as null
 	set waitfor = FALSE
 	awaited_result = await(W)
 	awaited_done = TRUE

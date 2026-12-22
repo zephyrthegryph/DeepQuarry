@@ -12,7 +12,7 @@ CAPABILITIES(/obj/structure/holosign)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	param(nameof(projector), pos = 1)
 
-/obj/structure/holosign/proc/interaction_hand(datum/act/op/A)
+/obj/structure/holosign/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(user.get_attack_speed())
 	user.do_attack_animation(src)
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/structure/holosign)
 	take_damage(5, BRUTE, MELEE, sound_effect = FALSE)
 	return TRUE
 
-/obj/structure/holosign/proc/interaction_item(datum/act/op/A)
+/obj/structure/holosign/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(user.get_attack_speed(W))
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/structure/holosign/barrier/medical)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/holosign/barrier/medical/proc/bumped_into(datum/act/A)
+/obj/structure/holosign/barrier/medical/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	if(ishuman(AM) && !CheckHuman(AM))
@@ -79,10 +79,10 @@ CAPABILITIES(/obj/structure/holosign/barrier/medical)
 		set_icon_state("holo_medical-deny")
 		after(src, 10 SECONDS, PROC_REF(reset_deny_icon), key = "medical_holosign_deny_reset")
 
-/obj/structure/holosign/barrier/medical/proc/reset_deny_icon()
+/obj/structure/holosign/barrier/medical/proc/reset_deny_icon() as null
 	set_icon_state("holo_medical")
 
-/obj/structure/holosign/barrier/medical/proc/CheckHuman(mob/living/carbon/human/H)
+/obj/structure/holosign/barrier/medical/proc/CheckHuman(mob/living/carbon/human/H) as num
 	if(H.get_species() == SPECIES_XENOCHIMERA)
 		return FALSE
 	var/threat = H.contagion_threat()

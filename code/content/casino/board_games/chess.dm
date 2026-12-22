@@ -25,7 +25,7 @@
 	var/mob/player_two
 	var/player_one_time = 0 as num
 	var/player_two_time = 0 as num
-	var/static/list/default_board = list(
+	var/static/list/default_board = list( //: list(list(null|text))
 		list("bR","bN","bB","bQ","bK","bB","bN","bR"),
 		list("bP","bP","bP","bP","bP","bP","bP","bP"),
 		list(null,null,null,null,null,null,null,null),
@@ -35,13 +35,13 @@
 		list("wP","wP","wP","wP","wP","wP","wP","wP"),
 		list("wR","wN","wB","wQ","wK","wB","wN","wR")
 	)
-	var/list/current_board = list() // ALLOW(instance_list): the board list is live per-game state: always filled, so a lazy list saves nothing
-	var/list/valid_moves
-	var/list/selected_figure
-	var/list/last_double_pawn_move
+	var/list/current_board = list() /* ALLOW(instance_list): the board list is live per-game state: always filled, so a lazy list saves nothing */ //: list(list(null|text))
+	var/list/valid_moves //: list(list(num))
+	var/list/selected_figure //: list(num)
+	var/list/last_double_pawn_move //: list(num)
 	var/game_flags = NONE as num
 	var/turn_start_time = 0 as num
-	var/winner
+	var/winner as text|null
 
 CAPABILITIES(/datum/board_game/chess)
 	ref_one(nameof(player_one), /mob)
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/board_game/chess)
 	op("play_again_swapped", ui_act("play_again_swapped"), then(PROC_REF(ui_act_play_again_swapped)))
 	op("game_action", ui_act("game_action", arg("action", schema_text(64)), arg("data")), then(PROC_REF(ui_act_game_action)))
 
-GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
+GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess")) //: list(text = text)
 
 /datum/board_game/chess/ui_static_data(datum/act/eval/A)
 	return GLOB.chess_static_data
@@ -82,7 +82,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 		"game_flags" = game_flags
 	)
 
-/datum/board_game/chess/proc/ui_act_be_player_one(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_be_player_one(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -92,7 +92,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	rel_set(src, nameof(player_one), user)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_be_player_two(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_be_player_two(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -102,7 +102,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	rel_set(src, nameof(player_two), user)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_swap_players(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_swap_players(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -111,13 +111,13 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	rel_set(src, nameof(player_one), player_two)
 	rel_set(src, nameof(player_two), temp_player)
 
-/datum/board_game/chess/proc/ui_act_clear_game(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_clear_game(datum/act/op/A) as num
 	if(game_state == GAME_SETUP)
 		return FALSE
 	reset(TRUE)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_start_game(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_start_game(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -127,7 +127,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_play_again(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_play_again(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_play_again_swapped(datum/act/op/A)
+/datum/board_game/chess/proc/ui_act_play_again_swapped(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -148,7 +148,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	STAMP(src, turn_start_time, CLOCK_WORLD)
 	return TRUE
 
-/datum/board_game/chess/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/chess/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 			return TRUE
 	return FALSE
 
-/datum/board_game/chess/proc/reset(full)
+/datum/board_game/chess/proc/reset(full as num) as null
 	set_winner(null)
 	set_player_one_time(0)
 	set_player_two_time(0)
@@ -185,7 +185,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 		set_current_board(get_defaultboard())
 		set_game_state(GAME_PLAYER_ONE)
 
-/datum/board_game/chess/proc/game_select_figure(mob/user, list/params, extra)
+/datum/board_game/chess/proc/game_select_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return GAME_ACTION_NONE
@@ -201,7 +201,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 	update_valid_moves()
 	return GAME_ACTION_SELECT
 
-/datum/board_game/chess/proc/game_move_figure(mob/user, list/params, extra)
+/datum/board_game/chess/proc/game_move_figure(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/coords = validate_coords(params["loc_x"], params["loc_y"])
 	if(!coords || !selected_figure)
 		return GAME_ACTION_NONE
@@ -254,13 +254,13 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 
 	return GAME_ACTION_END_TURN
 
-/datum/board_game/chess/proc/valid_move(to_x, to_y)
-	for(var/list/move in valid_moves)
+/datum/board_game/chess/proc/valid_move(to_x /*: num */, to_y /*: num */) as num
+	for(var/list/move /*: list(num) */ in valid_moves)
 		if(move[1] == to_x && move[2] == to_y)
 			return TRUE
 	return FALSE
 
-/datum/board_game/chess/proc/handle_castling(active_color, from_x, from_y, to_x, to_y)
+/datum/board_game/chess/proc/handle_castling(active_color /*: text */, from_x as num, from_y as num, to_x as num, to_y as num) as num
 	if(active_color == "w" && (game_flags & (GAME_FLAG_CASTLING_USED_PONE|GAME_FLAG_CHECK_PONE)))
 		return FALSE
 	if(active_color == "b" && (game_flags & (GAME_FLAG_CASTLING_USED_PTWO|GAME_FLAG_CHECK_PTWO)))
@@ -314,7 +314,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 		x += step
 	return TRUE
 
-/datum/board_game/chess/proc/do_castling(active_color, from_x, from_y, to_x, to_y)
+/datum/board_game/chess/proc/do_castling(active_color as text, from_x /*: num */, from_y /*: num */, to_x as num, to_y /*: num */) as num
 	var/row = from_y
 	var/king = current_board[from_y][from_x]
 	var/rook_x
@@ -343,14 +343,14 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 
 	return TRUE
 
-/datum/board_game/chess/proc/update_valid_moves()
+/datum/board_game/chess/proc/update_valid_moves() as null
 	clear_valid_moves()
 	if(length(selected_figure))
 		var/x = LAZYACCESS(selected_figure, 1)
 		var/y = LAZYACCESS(selected_figure, 2)
 		set_valid_moves(generate_valid_moves(x, y))
 
-/datum/board_game/chess/proc/square_under_attack(opponent_color, x, y)
+/datum/board_game/chess/proc/square_under_attack(opponent_color as text, x as num, y as num) as num
 	for(var/row = 1; row <= GRID_SIZE; row++)
 		for(var/col = 1; col <= GRID_SIZE; col++)
 			var/piece = current_board[row][col]
@@ -385,7 +385,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 						return TRUE
 	return FALSE
 
-/datum/board_game/chess/proc/path_clear(from_x, from_y, to_x, to_y)
+/datum/board_game/chess/proc/path_clear(from_x as num, from_y as num, to_x as num, to_y as num) as num
 	var/dx = to_x - from_x
 	var/dy = to_y - from_y
 	var/step_x = dx == 0 ? 0 : (dx / abs(dx))
@@ -403,7 +403,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 
 	return TRUE
 
-/datum/board_game/chess/proc/validate_victory(active_color)
+/datum/board_game/chess/proc/validate_victory(active_color as text) as null
 	var/opponent_color = active_color == "w" ? "b" : "w"
 
 	var/king_pos = locate_king(opponent_color)
@@ -441,7 +441,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 		set_winner(null)
 		set_game_state(GAME_OVER_DRAW)
 
-/datum/board_game/chess/proc/locate_king(color)
+/datum/board_game/chess/proc/locate_king(color as text) as /list /*returns: list(num)*/
 	var/king_symbol = color + "K"
 	for(var/row = 1 to GRID_SIZE)
 		for(var/col = 1 to GRID_SIZE)
@@ -449,9 +449,9 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 				return list(col, row)
 	return null
 
-/datum/board_game/chess/proc/generate_valid_moves(x, y)
+/datum/board_game/chess/proc/generate_valid_moves(x as num, y as num) as /list /*returns: list(tuple(num, num))*/
 	var/piece = current_board[y][x]
-	var/moves = list()
+	var/list/moves = list()
 	if(!piece)
 		return moves
 
@@ -463,7 +463,7 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 				UNTYPED_LIST_ADD(moves, list(col, row))
 	return moves
 
-/datum/board_game/chess/proc/can_move_piece(from_x, from_y, to_x, to_y)
+/datum/board_game/chess/proc/can_move_piece(from_x as num, from_y as num, to_x as num, to_y as num) as num
 	var/piece = current_board[from_y][from_x]
 	if(!piece)
 		return FALSE
@@ -533,19 +533,19 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 
 	return !in_check
 
-/datum/board_game/chess/proc/can_en_passant(from_x, from_y, to_x, to_y)
+/datum/board_game/chess/proc/can_en_passant(from_x /*: num */, from_y /*: num */, to_x /*: num */, to_y /*: num */) as num
 	if(!last_double_pawn_move)
 		return FALSE
 	return LAZYACCESS(last_double_pawn_move, 1) == to_x && LAZYACCESS(last_double_pawn_move, 2) == from_y && LAZYACCESS(last_double_pawn_move, 3) == (current_board[from_y][from_x][1] == "w" ? "b" : "w")
 
-/datum/board_game/chess/proc/field_check(new_x_location, new_y_location)
+/datum/board_game/chess/proc/field_check(new_x_location /*: num */, new_y_location /*: num */) as num
 	if(new_x_location < 1 || new_x_location > GRID_SIZE)
 		return FALSE
 	if(new_y_location < 1 || new_y_location > GRID_SIZE)
 		return FALSE
 	return TRUE
 
-/datum/board_game/chess/proc/validate_coords(x_loc, y_loc)
+/datum/board_game/chess/proc/validate_coords(x_loc /*: json */, y_loc /*: json */) as /list /*returns: list(json)*/
 
 	if(!isnum(x_loc) || !isnum(y_loc))
 		return null
@@ -555,9 +555,9 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 
 	return list(x_loc, y_loc)
 
-/datum/board_game/chess/proc/get_defaultboard()
+/datum/board_game/chess/proc/get_defaultboard() as /list /*returns: list(list(text|null))*/
 	var/list/deep_copy = list()
-	for(var/list/row in default_board)
+	for(var/list/row /*: list(null|text) */ in default_board)
 		UNTYPED_LIST_ADD(deep_copy, row.Copy())
 	return deep_copy
 
@@ -576,12 +576,12 @@ GLOBAL_LIST_INIT(chess_static_data, list("game_type" = "chess"))
 #undef GAME_ACTION_END_TURN
 
 /// /datum/board_game/chess's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/chess/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/chess/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("select_figure")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_select_figure(user, typed, extra) : FALSE
 		if("move_figure")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num(), "promotion_choice" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num(), "promotion_choice" = num()))
 			return typed ? game_move_figure(user, typed, extra) : FALSE
 	return ..()

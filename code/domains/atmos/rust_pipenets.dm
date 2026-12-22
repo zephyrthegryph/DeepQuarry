@@ -3,26 +3,28 @@ SERIAL_DEF(rust_budget_group, 1, FALSE)
 
 /datum/system/air
 	/// Pipe region gas handle -> its /datum/pipe_network wrapper (numeric keys).
-	var/alist/rust_pipe_region_networks = alist()
+	var/alist/rust_pipe_region_networks = alist() //: alist(num = /datum/pipe_network)
 	/// Pipes' temporary mixtures that a commit's binds replaced: destroyed as one batch when the commit ends (about 11,000 at boot).
-	var/list/rust_pipe_replaced_air
+	var/list/rust_pipe_replaced_air //: list(/datum/gas_mixture)
 	/// Topology changed since the last vg_pipe_commit().
 	var/rust_pipe_topology_dirty = FALSE as num
 	/// Registered device edges (M2, simulation.md §5), for the step's early out.
 	var/rust_pipe_device_count = 0 as num
+	/// Port handles a dock holds paired now (vg_pipe_dock_ends()): such an end is joined across the seam, not open.
+	var/alist/rust_dock_ports = alist() //: alist(num = num)
 
 /// One physical gas port of a pipe machine: a World entity (its handle is
 /// the port's identity in Rust), found again through SSvg's entity table.
 /datum/pipe_port
 	var/obj/machinery/atmospherics/machine
 	/// The machine's port index (rust_pipe_port_ids).
-	var/index
+	var/index //: num|null
 	var/handle = 0 as num
 
 CAPABILITIES(/datum/pipe_port)
 	ref_one(nameof(machine))
 
-/datum/pipe_port/New(obj/machinery/atmospherics/machine, index)
+/datum/pipe_port/New(obj/machinery/atmospherics/machine, index as num)
 	..()
 	rel_set(src, nameof(machine), machine)
 	src.index = index
@@ -35,26 +37,26 @@ CAPABILITIES(/datum/pipe_port)
 		handle = 0
 
 /// The live port behind `handle`, or null.
-/proc/rust_pipe_port_of(handle)
+/proc/rust_pipe_port_of(handle as num) as /datum/pipe_port
 	var/datum/pipe_port/port = SSvg.entity_lookup(handle)
 	return (istype(port) && port.handle == handle) ? port : null
 
 /// A new port for `machine`'s `index`; returns its handle.
-/proc/rust_new_pipe_port(obj/machinery/atmospherics/machine, index)
+/proc/rust_new_pipe_port(obj/machinery/atmospherics/machine, index as num) as num
 	var/datum/pipe_port/port = new(machine, index)
 	return port.handle
 
 /// Frees the port behind `handle` (after Rust has removed it).
-/proc/rust_free_pipe_port(handle)
+/proc/rust_free_pipe_port(handle as num) as null
 	spent(rust_pipe_port_of(handle))
 
 /// An entity handle's World slot index (a component's entity-index field).
-/proc/vg_entity_index(handle)
+/proc/vg_entity_index(handle as num) as num
 	return (handle - 1) & VG_ENTITY_INDEX_MASK
 
 /obj/machinery/atmospherics
 	/// This machine's physical gas ports, by index: /datum/pipe_port entity handles. Rust owns connectivity.
-	var/list/rust_pipe_port_ids
+	var/list/rust_pipe_port_ids //: list(null|num)
 	/// Only components without a pre-existing gas slot (valves/connectors) use this: port
 	/// index (text) -> the private mixture this machine owns until Rust binds the port.
 	var/list/datum/gas_mixture/rust_unbound_port_air
@@ -71,9 +73,9 @@ CAPABILITIES(/datum/pipe_port)
 	/// slot (an arbitrary string key the caller picks, e.g. "filtered"/
 	/// "clean", or "a"/"b") -- the N-edges-per-machine extension of
 	/// `rust_device_id` (`rust_set_device_n()` and friends, below).
-	var/list/rust_device_ids
+	var/list/rust_device_ids //: list(num)
 	/// Per slot, that edge's `DeviceFlow` row entity (a budget leg).
-	var/list/rust_flow_entities
+	var/list/rust_flow_entities //: list(text = null|num)
 
 CAPABILITIES(/obj/machinery/atmospherics)
 	configure(movable_motion(unacidable = TRUE))
@@ -89,17 +91,17 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	op("painter", item(/obj/item/pipe_painter), wait(0), then(PROC_REF(painter_swallowed)))
 	param(nameof(dir), pos = 1, overrides = TRUE)
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_count()
+/obj/machinery/atmospherics/proc/rust_pipe_port_count() as num
 	return 0
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_node(index as num) as /obj/machinery/atmospherics
 	return null
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_neighbors(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_neighbors(index as num) as /list /*returns: list(/obj/machinery/atmospherics)*/
 	var/obj/machinery/atmospherics/node = rust_pipe_port_node(index)
 	return node ? list(node) : null
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_air(index as num) as /datum/gas_mixture
 	var/datum/gas_mixture/air = rust_unbound_port_air?["[index]"]
 	if(!air)
 		air = new(max(rust_pipe_port_volume(index), 1))
@@ -107,36 +109,55 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	return air
 
 /// Whether port `index` joins the boot upsert (setup_rust_pipenets()): a port with air.
-/obj/machinery/atmospherics/proc/rust_pipe_port_present(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_present(index) as num
 	return !!rust_pipe_port_air(index)
 
 /// The gas port `index` brings to its region at the boot upsert: its air, or null for none (Rust then starts the port empty, at TCMB, as an empty
 /// mixture would).
-/obj/machinery/atmospherics/proc/rust_pipe_port_seed_air(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_seed_air(index as num) as /datum/gas_mixture
 	return rust_pipe_port_air(index)
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_volume(index)
+/obj/machinery/atmospherics/proc/rust_pipe_port_volume(index as num) as num
 	return 0
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_network(index)
+/// The directions port `index` opens to (NORTH/SOUTH/EAST/WEST bits), or 0 when it opens to no neighbouring turf (a device's own
+/// side, a tank's connector): only a port that opens to a face can meet a pipe across a dock seam.
+/// Port placement (local_grids.md "Dock transaction and services", Pipes): the port's turf and this socket are registered with the port
+/// itself (vg_pipe_upsert), so Rust keeps them on the port's node and the dock transaction finds and pairs the pipe ends on a docked face
+/// from that one record.
+/obj/machinery/atmospherics/proc/rust_pipe_port_dirs(index as num) as num
+	return 0
+
+/// Port `index`'s socket as the pipe network keeps it (verdigris/domains/gas/src/dock.rs, Socket::pack): the directions it opens to (an UP
+/// or DOWN end on its own bit: it pairs across a vertical seam link, a page over its page one deck down), its piping layer and its family
+/// (connect_types). 0 for a port that opens nowhere.
+/obj/machinery/atmospherics/proc/rust_pipe_port_socket(index as num) as num
+	var/all_dirs = rust_pipe_port_dirs(index)
+	var/dirs = all_dirs & (NORTH|SOUTH|EAST|WEST)
+	var/vertical = ((all_dirs & UP) ? VG_PIPE_SOCKET_UP : 0) | ((all_dirs & DOWN) ? VG_PIPE_SOCKET_DOWN : 0)
+	if(!dirs && !vertical)
+		return 0
+	return VG_PIPE_SOCKET_PLACED | dirs | vertical | ((piping_layer & 7) << VG_PIPE_SOCKET_LAYER_SHIFT) | ((connect_types & 63) << VG_PIPE_SOCKET_FAMILY_SHIFT)
+
+/obj/machinery/atmospherics/proc/rust_pipe_port_network(index /*: num */) as /datum/pipe_network
 	return null
 
-/obj/machinery/atmospherics/proc/rust_pipe_port_index_for_neighbor(obj/machinery/atmospherics/neighbor)
+/obj/machinery/atmospherics/proc/rust_pipe_port_index_for_neighbor(obj/machinery/atmospherics/neighbor) as num
 	for(var/index = 1 to rust_pipe_port_count())
 		if(rust_pipe_port_node(index) == neighbor)
 			return index
 	return 0
 
-/obj/machinery/atmospherics/proc/rust_pipe_internal_edges()
+/obj/machinery/atmospherics/proc/rust_pipe_internal_edges() as /list /*returns: list(num)*/
 	return null
 
-/obj/machinery/atmospherics/proc/rust_bind_pipe_port(index, datum/pipe_network/network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/proc/rust_bind_pipe_port(index as num, datum/pipe_network/network, datum/gas_mixture/network_air) as num
 	var/datum/gas_mixture/old_air = rust_unbound_port_air?["[index]"]
 	if(old_air && old_air != network_air)
 		rel_add(src, nameof(rust_unbound_port_air), null, "[index]")
 	return FALSE
 
-/obj/machinery/atmospherics/proc/rust_allocate_pipe_ports()
+/obj/machinery/atmospherics/proc/rust_allocate_pipe_ports() as null
 	var/port_count = rust_pipe_port_count()
 	if(port_count <= 0)
 		return
@@ -150,7 +171,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		var/port_id = rust_new_pipe_port(src, index) // a numeric Rust port id, not an entity
 		rust_pipe_port_ids[index] = port_id
 
-/obj/machinery/atmospherics/proc/rust_register_pipe_topology(commit = TRUE as num)
+/obj/machinery/atmospherics/proc/rust_register_pipe_topology(commit = TRUE as num) as null
 	rust_allocate_pipe_ports()
 	rust_register_pipe_port_data()
 	rust_register_pipe_edges()
@@ -161,14 +182,15 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// Queue authoritative port records without publishing any edges. Bulk graph
 /// construction must publish every endpoint before it queues connectivity.
-/obj/machinery/atmospherics/proc/rust_register_pipe_port_data()
+/obj/machinery/atmospherics/proc/rust_register_pipe_port_data() as null
+	var/turf/site = get_turf(src)
 	for(var/index = 1 to rust_pipe_port_count())
 		var/datum/gas_mixture/port_air = rust_pipe_port_air(index)
 		if(port_air)
-			SSair.rust_queue_pipe_operation(RUST_PIPE_OP_UPSERT, rust_pipe_port_ids[index], port_air, rust_pipe_port_volume(index))
+			SSair.rust_queue_pipe_operation(RUST_PIPE_OP_UPSERT, rust_pipe_port_ids[index], port_air, rust_pipe_port_volume(index), site, rust_pipe_port_socket(index))
 
 /// Queue physical and internal connectivity after all referenced ports exist.
-/obj/machinery/atmospherics/proc/rust_register_pipe_edges()
+/obj/machinery/atmospherics/proc/rust_register_pipe_edges() as null
 	for(var/index = 1 to rust_pipe_port_count())
 		for(var/obj/machinery/atmospherics/neighbor as anything in rust_pipe_port_neighbors(index))
 			if(!neighbor)
@@ -176,11 +198,11 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			var/neighbor_index = neighbor.rust_pipe_port_index_for_neighbor(src)
 			if(neighbor_index && neighbor.rust_pipe_port_ids && neighbor_index <= length(neighbor.rust_pipe_port_ids))
 				SSair.rust_queue_pipe_operation(RUST_PIPE_OP_CONNECT, rust_pipe_port_ids[index], neighbor.rust_pipe_port_ids[neighbor_index])
-	var/list/internal_edges = rust_pipe_internal_edges()
+	var/list/internal_edges /*: list(num) */ = rust_pipe_internal_edges()
 	for(var/edge_index = 1, edge_index < length(internal_edges), edge_index += 2)
 		SSair.rust_queue_pipe_operation(RUST_PIPE_OP_CONNECT, rust_pipe_port_ids[internal_edges[edge_index]], rust_pipe_port_ids[internal_edges[edge_index + 1]])
 
-/obj/machinery/atmospherics/proc/rust_set_physical_edges(enabled, commit = TRUE as num)
+/obj/machinery/atmospherics/proc/rust_set_physical_edges(enabled, commit = TRUE as num) as null
 	if(!length(rust_pipe_port_ids))
 		return
 	for(var/index = 1 to rust_pipe_port_count())
@@ -194,7 +216,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	if(commit)
 		SSair.rust_commit_pending_pipenets()
 
-/obj/machinery/atmospherics/proc/rust_rewire_internal_ports(list/old_edges, list/new_edges)
+/obj/machinery/atmospherics/proc/rust_rewire_internal_ports(list/old_edges /*: list(num) */, list/new_edges /*: list(num) */) as null
 	// Map-loaded valves establish state during Initialize(), before SSair assigns
 	// stable ports. setup_rust_pipenets() publishes that final state later.
 	if(!length(rust_pipe_port_ids))
@@ -206,7 +228,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	if(!SSexplosions.is_bulk_resolving())
 		SSair.rust_commit_pending_pipenets()
 
-/obj/machinery/atmospherics/proc/rust_unregister_pipe_topology()
+/obj/machinery/atmospherics/proc/rust_unregister_pipe_topology() as null
 	rust_unregister_device()
 	rust_unregister_all_devices_n()
 	for(var/index = 1 to length(rust_pipe_port_ids))
@@ -228,7 +250,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// Drop this compatibility membership without attempting to destroy a
 /// Rust-owned region wrapper. The topology commit is the sole wrapper owner.
-/obj/machinery/atmospherics/proc/rust_release_network_wrapper(datum/pipe_network/network)
+/obj/machinery/atmospherics/proc/rust_release_network_wrapper(datum/pipe_network/network) as null
 	if(!network || QDELETED(network))
 		return
 	if(network.rust_authoritative)
@@ -238,12 +260,13 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// One topology edit (RUST_PIPE_OP_*), applied to the Rust network now;
 /// rust_commit_pending_pipenets() commits the batch and rebuilds wrappers.
-/// `first`/`second` are port handles (REMOVE_TO_MIXTURE: port, mixture handle).
-/datum/system/air/proc/rust_queue_pipe_operation(opcode, first, second = 0 as num, volume = 0 as num)
+/// `first`/`second` are port handles (REMOVE_TO_MIXTURE: port, mixture handle). UPSERT also takes the port's turf `site` and its `socket`
+/// (rust_pipe_port_socket()): the port's placement, registered with it.
+/datum/system/air/proc/rust_queue_pipe_operation(opcode as num, first as num, second = 0 as num, volume = 0 as num, turf/site = null, socket = 0 as num) as null
 	rust_pipe_topology_dirty = TRUE
 	switch(opcode)
 		if(RUST_PIPE_OP_UPSERT)
-			vg_pipe_upsert(first, second, volume)
+			vg_pipe_upsert(first, second, volume, site?.x || 0, site?.y || 0, site?.z || 0, socket)
 		if(RUST_PIPE_OP_REMOVE)
 			vg_pipe_remove(first, 0)
 		if(RUST_PIPE_OP_CONNECT)
@@ -255,15 +278,61 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		if(RUST_PIPE_OP_REMOVE_TO_MIXTURE)
 			vg_pipe_remove(first, second)
 
-/datum/system/air/proc/rust_commit_pending_pipenets()
+/datum/system/air/proc/rust_commit_pending_pipenets() as null
 	if(!rust_pipe_topology_dirty)
 		return
 	// Inside a batched destroy the topology commits once, after the batch's
 	// one port removal call (batch_flush()).
-	if(batch_defer_pipe_commit())
+	if(batch_defer_pipe_commit() || SSexplosions?.defers_pipe_publication())
 		return
 	rust_pipe_topology_dirty = FALSE
 	rust_apply_pipe_commit()
+
+// ---- Docked pipe ends (local_grids.md "Dock transaction and services", Pipes) ----
+
+/// A dock transaction paired or split pipe ends, or held or restored an edge across a docked face, outside a DM commit
+/// (NATIVE_NOTICE_PIPE_DOCK): Rust has already moved the regions at its barrier; the wrappers follow now, then the ends' leak state.
+/datum/system/air/proc/rust_pipe_dock_changed() as null
+	rust_pipe_topology_dirty = TRUE
+	rust_commit_pending_pipenets()
+	var/list/joined /*: list(num) */ = vg_pipe_dock_ends()
+	log_world("PIPE_DOCK notice at [world.time]: [length(joined)] joined ends")
+	rust_apply_dock_ends(joined)
+
+/// Takes the dock-paired port handles `ports` as the joined set: each machine whose port joined or left it re-reads whether that end
+/// is open (rust_dock_end_changed()). Logs every end that changed.
+/datum/system/air/proc/rust_apply_dock_ends(list/ports /*: list(num) */) as null
+	var/alist/now /*: alist(num = num) */ = alist()
+	for(var/port in ports)
+		now[port] = TRUE
+	var/alist/before = rust_dock_ports || alist()
+	rust_dock_ports = now
+	var/list/changed /*: list(num) */ = list()
+	for(var/port in before)
+		if(!now[port])
+			changed += port
+	for(var/port in now)
+		if(!before[port])
+			changed += port
+	for(var/port in changed)
+		var/datum/pipe_port/dock_port = rust_pipe_port_of(port)
+		var/obj/machinery/atmospherics/machine = dock_port?.machine
+		log_world("PIPE_DOCK: port [port] [now[port] ? "paired" : "split"] ([machine ? "[machine.type] at [machine.x],[machine.y],[machine.z] port [dock_port.index]" : "no machine"])")
+		if(machine && !QDELETED(machine))
+			machine.rust_dock_end_changed(dock_port.index)
+
+/// Whether port `index` is joined to a pipe end across a dock seam now.
+/obj/machinery/atmospherics/proc/rust_dock_joined(index = 1 as num) as num
+	var/port /*: num|null */ = index <= length(rust_pipe_port_ids) ? rust_pipe_port_ids[index] : 0
+	return port && SSair?.rust_dock_ports?[port] ? TRUE : FALSE
+
+/// Port `index` was paired across a dock seam, or split from it.
+/obj/machinery/atmospherics/proc/rust_dock_end_changed(index as num) as null
+	return
+
+/// A pipe's open end is the leak: one joined across a dock seam is not open.
+/obj/machinery/atmospherics/pipe/rust_dock_end_changed(index as num)
+	handle_leaking()
 
 // ---- M2: device edges (simulation.md §5) ------------------------------
 
@@ -271,7 +340,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// `id` is the device's entity handle; SET uses `f1`/`f2` as the two port
 /// handles, SET_TURF `f1` the port and `f2` the turf's /datum/gas_mixture (its handle is checked against its generation). A device's
 /// flow(s) and valve are rows set through the generated component accessors.
-/datum/system/air/proc/rust_queue_device_operation(opcode, id, f1 = 0 as num, f2 = 0 as num)
+/datum/system/air/proc/rust_queue_device_operation(opcode as num, id as num, f1 = 0 as num, f2 = 0 as num) as null
 	switch(opcode)
 		if(RUST_DEVICE_OP_SET)
 			vg_pipe_device_set(id, f1, f2)
@@ -281,21 +350,28 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			vg_pipe_device_remove(id)
 
 /// Kept for callers that batch device edits: they apply as queued.
-/datum/system/air/proc/rust_commit_pending_devices()
+/datum/system/air/proc/rust_commit_pending_devices() as null
 	return
 
 /// A new device edge handle bound to `machine`.
-/proc/rust_new_pipe_device(obj/machinery/atmospherics/machine)
+/proc/rust_new_pipe_device(obj/machinery/atmospherics/machine) as num
 	SSair.rust_pipe_device_count++
 	return SSvg.bind_datum(machine)
 
+/// Removes the device edges `devices` (handles) from the Rust network in one go: a destroy batch's flush (batch_flush(),
+/// pipe_device_remove()). Each is queued as rust_free_pipe_device()'s caller queues it, and the count drops by as many.
+/datum/system/air/proc/rust_remove_devices(list/devices /*: list(num) */) as null
+	for(var/device in devices)
+		rust_queue_device_operation(RUST_DEVICE_OP_REMOVE, device)
+	rust_pipe_device_count = max(rust_pipe_device_count - length(devices), 0)
+
 /// Frees a device edge handle (after Rust has removed the edge).
-/proc/rust_free_pipe_device(obj/machinery/atmospherics/machine, id)
+/proc/rust_free_pipe_device(obj/machinery/atmospherics/machine, id as num) as null
 	SSair.rust_pipe_device_count = max(SSair.rust_pipe_device_count - 1, 0)
 	SSvg.unbind_datum(machine, id)
 
 /// Whether `id` is one of this machine's device edges.
-/obj/machinery/atmospherics/proc/rust_owns_device(id) as num
+/obj/machinery/atmospherics/proc/rust_owns_device(id /*: num */) as num
 	if(id == rust_device_id)
 		return TRUE
 	for(var/slot in rust_device_ids)
@@ -304,7 +380,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	return FALSE
 
 /// Allocates `src`'s stable device id on first use.
-/obj/machinery/atmospherics/proc/rust_ensure_device_id()
+/obj/machinery/atmospherics/proc/rust_ensure_device_id() as num
 	if(!rust_device_id)
 		if(rust_device_binds_self())
 			rust_device_id = vg_entity
@@ -315,13 +391,13 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// Whether this machine's device edge is its own entity (vg_entity): true for a device whose flow law is a Rust component on
 /// that entity (the pump's Pump row), which the staging reads directly, so it needs no edge handle of its own.
-/obj/machinery/atmospherics/proc/rust_device_binds_self()
+/obj/machinery/atmospherics/proc/rust_device_binds_self() as num
 	return FALSE
 
 /// Registers (or replaces) `machine`'s device edge between its two ports
 /// `port_index_a`/`port_index_b` (1-based, `rust_pipe_port_ids` indices).
 /// Carries no flow law of its own: a single-edge device's law is its own Rust component on its entity (rust_device_binds_self()).
-/obj/machinery/atmospherics/proc/rust_set_device(port_index_a, port_index_b) as num
+/obj/machinery/atmospherics/proc/rust_set_device(port_index_a as num, port_index_b as num) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	if(!rust_ensure_device_id())
@@ -335,7 +411,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// mixture `turf_air` faces (a vent pump or scrubber). Allocates a stable
 /// device id on first use. `device::VentPump`/`Scrubber`'s `a` side is the
 /// turf, so pass flow fields with that convention.
-/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index, datum/gas_mixture/turf_air) as num
+/obj/machinery/atmospherics/proc/rust_set_turf_device(port_index as num, datum/gas_mixture/turf_air) as num
 	if(!rust_pipe_port_ids || port_index > length(rust_pipe_port_ids) || !turf_air)
 		return FALSE
 	// Space, walls and fixed-fabric turfs hand back a shared immutable vacuum
@@ -355,17 +431,21 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// single via rust_set_device_flow_n()). `rows` is flat, nine values per row: row entity (0: a new
 /// one), device entity index, gases, rate_kind (RUST_FLOW_*), rate, direction, stop_side,
 /// stop_cmp, stop_kpa. Returns the row entity handles in row order.
-/proc/rust_bind_device_flow_list(list/rows)
+/proc/rust_bind_device_flow_list(list/rows /*: list(num) */) as /list /*returns: list(num)*/
 	return vg_component_bind_list(VG_KIND_DEVICEFLOW, list(VG_DEVICEFLOW_FIELD_DEVICE, VG_DEVICEFLOW_FIELD_GASES, VG_DEVICEFLOW_FIELD_RATE_KIND, VG_DEVICEFLOW_FIELD_RATE, VG_DEVICEFLOW_FIELD_DIRECTION, VG_DEVICEFLOW_FIELD_STOP_SIDE, VG_DEVICEFLOW_FIELD_STOP_CMP, VG_DEVICEFLOW_FIELD_STOP_KPA), rows)
 
-/obj/machinery/atmospherics/proc/rust_unregister_device()
+/// Removes the machine's device edge; while it is being destroyed in a batch, with the batch's one pass (pipe_device_remove(), batch.dm),
+/// the path a bulk retirement's release also takes (retired_native_release()).
+/obj/machinery/atmospherics/proc/rust_unregister_device() as null
 	if(!rust_device_id)
 		return
-	SSair.rust_queue_device_operation(RUST_DEVICE_OP_REMOVE, rust_device_id)
-	if(rust_device_binds_self())
-		SSair.rust_pipe_device_count = max(SSair.rust_pipe_device_count - 1, 0)
-	else
-		rust_free_pipe_device(src, rust_device_id)
+	var/binds_self = rust_device_binds_self()
+	if(!pipe_device_remove(src, rust_device_id, !binds_self))
+		SSair.rust_queue_device_operation(RUST_DEVICE_OP_REMOVE, rust_device_id)
+		if(binds_self)
+			SSair.rust_pipe_device_count = max(SSair.rust_pipe_device_count - 1, 0)
+		else
+			rust_free_pipe_device(src, rust_device_id)
 	rust_device_id = 0
 	SSair.rust_commit_pending_devices()
 
@@ -377,7 +457,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 // >filtered and source->clean edges; a mixer's two input->output edges).
 
 /// Allocates `src`'s `slot` device id on first use.
-/obj/machinery/atmospherics/proc/rust_ensure_device_id_n(slot)
+/obj/machinery/atmospherics/proc/rust_ensure_device_id_n(slot) as num
 	LAZYINITLIST(rust_device_ids)
 	if(!rust_device_ids[slot])
 		var/device_id = rust_new_pipe_device(src) // a numeric Rust device id, not an entity
@@ -386,7 +466,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// `rust_set_device()`'s N-edge counterpart: registers (or replaces)
 /// `slot`'s device edge between ports `port_index_a`/`port_index_b`.
-/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a, port_index_b) as num
+/obj/machinery/atmospherics/proc/rust_set_device_n(slot, port_index_a as num, port_index_b as num) as num
 	if(!rust_pipe_port_ids || port_index_a > length(rust_pipe_port_ids) || port_index_b > length(rust_pipe_port_ids))
 		return FALSE
 	var/id = rust_ensure_device_id_n(slot)
@@ -396,7 +476,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// A budget leg's flow: sets (creating on first
 /// use) `slot`'s one flow law.
-/obj/machinery/atmospherics/proc/rust_set_device_flow_n(slot, gases, rate_kind, rate, direction, stop_side = RUST_SIDE_A, stop_cmp = RUST_STOP_NONE, stop_kpa = 0 as num, limit_side = RUST_SIDE_A, limit_cmp = RUST_STOP_NONE, limit_kpa = 0 as num, group = 0 as num, role = 0 as num, ratio = 0 as num, power_w = 0 as num, efficiency = 1 as num)
+/obj/machinery/atmospherics/proc/rust_set_device_flow_n(slot as text, gases as num, rate_kind as num, rate as num, direction as num, stop_side = RUST_SIDE_A as num, stop_cmp = RUST_STOP_NONE as num, stop_kpa = 0 as num, limit_side = RUST_SIDE_A as num, limit_cmp = RUST_STOP_NONE as num, limit_kpa = 0 as num, group = 0 as num, role = 0 as num, ratio = 0 as num, power_w = 0 as num, efficiency = 1 as num) as num
 	LAZYINITLIST(rust_device_ids)
 	var/id = rust_device_ids[slot]
 	if(!id)
@@ -411,7 +491,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /// budget, the split across the legs): `rate` is the requested volume flow (L/s), `power_w` the available power and
 /// `efficiency` the pumping efficiency; a filter leg takes the gases in `gases` (role RUST_ROLE_OUTPUT) or the rest
 /// (RUST_ROLE_CLEAN), a mixer leg is an input with share `ratio`. A filter's hub is port a, a mixer's port b.
-/obj/machinery/atmospherics/proc/rust_set_budget_leg(slot, port_index_a, port_index_b, rate_kind, gases, role, ratio, rate, power_w, efficiency)
+/obj/machinery/atmospherics/proc/rust_set_budget_leg(slot as text, port_index_a as num, port_index_b as num, rate_kind as num, gases as num, role as num, ratio as num, rate as num, power_w as num, efficiency as num) as num
 	if(!rust_set_device_n(slot, port_index_a, port_index_b))
 		return FALSE
 	if(!rust_budget_group)
@@ -419,19 +499,22 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	return rust_set_device_flow_n(slot, gases, rate_kind, rate, RUST_DIR_FORCED, RUST_SIDE_A, RUST_STOP_NONE, 0, RUST_SIDE_A, RUST_STOP_NONE, 0, rust_budget_group, role, ratio, power_w, efficiency)
 
 /// `rust_unregister_device()`'s N-edge counterpart: removes just `slot`.
-/obj/machinery/atmospherics/proc/rust_unregister_device_n(slot)
+/obj/machinery/atmospherics/proc/rust_unregister_device_n(slot as text) as null
 	if(rust_flow_entities?[slot])
-		vg_entity_unbind(rust_flow_entities[slot])
-		rust_flow_entities -= slot
+		entity_unbind(src, rust_flow_entities[slot])
+		rust_flow_entities?.Remove(slot)
 	var/id = rust_device_ids?[slot]
 	if(!id)
 		return
-	rust_device_ids -= slot
+	if(rust_device_ids)
+		rust_device_ids -= slot
+	if(pipe_device_remove(src, id, TRUE))
+		return
 	SSair.rust_queue_device_operation(RUST_DEVICE_OP_REMOVE, id)
 	rust_free_pipe_device(src, id)
 
 /// Removes every slot this machine registered (`rust_unregister_pipe_topology()`).
-/obj/machinery/atmospherics/proc/rust_unregister_all_devices_n()
+/obj/machinery/atmospherics/proc/rust_unregister_all_devices_n() as null
 	if(!length(rust_device_ids))
 		return
 	for(var/slot in rust_device_ids.Copy())
@@ -439,29 +522,35 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 /// Called once per gas tick with this tick's flow-law result (M2). The base
 /// implementation does nothing; devices with a UI/events override it.
-/obj/machinery/atmospherics/proc/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/proc/rust_device_stepped(moles as num, power_w as num, target_reached as num) as null
 	return
 
 /// Publish the complete map topology once, then materialize all compatibility
 /// `/datum/pipe_network` wrappers from Rust's atomic connected-region result.
-/datum/system/air/proc/setup_rust_pipenets()
+/datum/system/air/proc/setup_rust_pipenets() as null
 	rel_clear(src, nameof(rust_pipe_region_networks))
 	rust_queue_pipe_operation(RUST_PIPE_OP_CLEAR, 0, 0)
 	// The whole map's ports and edges go to Rust in one call each
 	// (init_and_turfs.md §3.3 step 4), not one call per port and edge.
-	var/list/upserts = list()
-	var/list/edges = list()
+	var/list/upserts /*: list(/datum/gas_mixture|null|num) */ = list()
+	var/list/edges /*: list(num) */ = list()
 	var/phase_started = REALTIMEOFDAY
-	var/list/phase_s = list()
+	var/list/phase_s /*: list(text = num) */ = list()
 
 	for(var/obj/machinery/atmospherics/machine in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		machine.rust_allocate_pipe_ports()
+		var/turf/site = get_turf(machine)
 		for(var/index = 1 to machine.rust_pipe_port_count())
 			if(!machine.rust_pipe_port_present(index))
 				continue
+			// One VG_PIPE_UPSERT_ROW per port: the port, its seed air and volume, and its placement (turf and socket).
 			upserts += machine.rust_pipe_port_ids[index]
 			upserts += machine.rust_pipe_port_seed_air(index)
 			upserts += machine.rust_pipe_port_volume(index)
+			upserts += site?.x || 0
+			upserts += site?.y || 0
+			upserts += site?.z || 0
+			upserts += machine.rust_pipe_port_socket(index)
 
 	phase_s["ports and port air"] = (REALTIMEOFDAY - phase_started) / 10
 	phase_started = REALTIMEOFDAY
@@ -484,7 +573,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 				if(first < second)
 					edges += first
 					edges += second
-		var/list/internal_edges = machine.rust_pipe_internal_edges()
+		var/list/internal_edges /*: list(num) */ = machine.rust_pipe_internal_edges()
 		for(var/edge_index = 1, edge_index < length(internal_edges), edge_index += 2)
 			var/first_index = internal_edges[edge_index]
 			var/second_index = internal_edges[edge_index + 1]
@@ -500,17 +589,17 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	rust_pipe_topology_dirty = TRUE
 	rust_commit_pending_pipenets()
 	phase_s["commit"] = (REALTIMEOFDAY - phase_started) / 10
-	var/list/parts = list()
+	var/list/parts /*: list(text) */ = list()
 	for(var/name in phase_s)
 		parts += "[name] [phase_s[name]]s"
-	log_world("AIR_INIT: rust pipenets for [length(upserts) / 3] port(s), [length(edges) / 2] edge(s): [jointext(parts, ", ")]")
+	log_world("AIR_INIT: rust pipenets for [length(upserts) / VG_PIPE_UPSERT_ROW] port(s), [length(edges) / 2] edge(s): [jointext(parts, ", ")]")
 
 /// Reads the region list vg_pipe_commit() returned: list(transitions, retired regions, explicitly retired regions, fault). Each transition is a list with the
 /// "region" handle, its "ports" and its "volume". A truncated tail is dropped, not crashed on: `fault` is then what was wrong with it (else null).
-/datum/system/air/proc/rust_read_pipe_commit(list/result)
-	var/list/transitions = list()
-	var/alist/retired_regions = alist()
-	var/alist/explicit_retired = alist()
+/datum/system/air/proc/rust_read_pipe_commit(list/result /*: list(num) */) as /list /*returns: tuple(list(record(region = num, ports = list(num), volume = num)), alist(num = num), alist(num = num), text|null)*/
+	var/list/transitions /*: list(record(region = num, ports = list(num), volume = num)) */ = list()
+	var/alist/retired_regions /*: alist(num = num) */ = alist()
+	var/alist/explicit_retired /*: alist(num = num) */ = alist()
 	var/fault = null
 	var/cursor = 1
 	while(cursor <= length(result))
@@ -526,9 +615,9 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		if(cursor + port_count + prior_count > length(result) + 1)
 			fault = "a truncated region [region] (needs [port_count] port(s) and [prior_count] prior region(s), [length(result) - cursor + 1] values left); it and the regions after it were not applied"
 			break
-		var/list/ports = result.Copy(cursor, cursor + port_count)
+		var/list/ports /*: list(num) */ = result.Copy(cursor, cursor + port_count)
 		cursor += port_count
-		var/list/prior_regions = result.Copy(cursor, cursor + prior_count)
+		var/list/prior_regions /*: list(num) */ = result.Copy(cursor, cursor + prior_count)
 		cursor += prior_count
 		for(var/prior_region in prior_regions)
 			retired_regions[prior_region] = TRUE
@@ -536,24 +625,25 @@ CAPABILITIES(/obj/machinery/atmospherics)
 			retired_regions[region] = TRUE
 			explicit_retired[region] = TRUE
 			continue
-		transitions += list(list("region" = region, "ports" = ports, "volume" = volume))
+		var/list/transition /*: record(region = num, ports = list(num), volume = num) */ = list("region" = region, "ports" = ports, "volume" = volume)
+		transitions += list(transition)
 	return list(transitions, retired_regions, explicit_retired, fault)
 
 /// Commits this batch of topology edits to the Rust pipe network (R7) and
 /// rebuilds the compatibility wrappers of every region whose membership
 /// changed. Gas never passes through DM: the network pools, splits and
 /// releases it, and each region's air datum is bound to the region's gas handle.
-/datum/system/air/proc/rust_apply_pipe_commit()
+/datum/system/air/proc/rust_apply_pipe_commit() as null
 	var/commit_start = TICK_USAGE
 	var/list/result = vg_pipe_commit()
 	var/native_ms = TICK_USAGE_TO_MS(commit_start)
 	if(!islist(result))
 		rust_pipe_topology_dirty = TRUE // nothing came back to apply: the batch is still pending, and the next commit asks again
 		CRASH("Rust pipenet topology did not return a region list")
-	var/list/parsed = rust_read_pipe_commit(result)
-	var/list/transitions = parsed[1]
-	var/alist/retired_regions = parsed[2]
-	var/alist/explicit_retired = parsed[3]
+	var/list/parsed /*: tuple(list(record(region = num, ports = list(num), volume = num)), alist(num = num), alist(num = num), text|null) */ = rust_read_pipe_commit(result)
+	var/list/transitions /*: list(record(region = num, ports = list(num), volume = num)) */ = parsed[1]
+	var/alist/retired_regions /*: alist(num = num) */ = parsed[2]
+	var/alist/explicit_retired /*: alist(num = num) */ = parsed[3]
 	if(parsed[4])
 		stack_trace("Rust pipenet topology returned [parsed[4]]") // reported, and the rest of the batch goes on
 
@@ -561,7 +651,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	// only the ports that left or joined it are touched (rust_update_pipe_region()), so a valve closing in a pipenet of thousands of ports no longer
 	// rebuilds every port of it.
 	var/alist/in_place = alist()
-	for(var/list/transition as anything in transitions)
+	for(var/list/transition /*: record(region = num, ports = list(num), volume = num) */ as anything in transitions)
 		var/kept_slot = transition["region"]
 		if(explicit_retired[kept_slot])
 			continue
@@ -582,7 +672,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	// dropped from the table still owning its mixture and hard-delete with the gas stamped.
 	var/kept_count = 0
 	var/kept_ports = 0
-	for(var/list/transition as anything in transitions)
+	for(var/list/transition /*: record(region = num, ports = list(num), volume = num) */ as anything in transitions)
 		var/kept_region = transition["region"]
 		if(in_place[kept_region])
 			continue
@@ -597,65 +687,90 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	var/ports_total = 0
 	var/updated_in_place = 0
 	var/updated_ports = 0
-	for(var/list/transition as anything in transitions)
+	var/update_ms = 0
+	var/create_ms = 0
+	// During a split the same port leaves one roster and joins another.
+	// Reuse the resolved port within this atomic commit, never across commits.
+	var/alist/ports_seen = length(in_place) && length(transitions) > 1 ? alist() : null
+	for(var/list/transition /*: record(region = num, ports = list(num), volume = num) */ as anything in transitions)
+		var/region_start = TICK_USAGE
 		if(in_place[transition["region"]])
-			updated_ports += rust_update_pipe_region(transition, in_place[transition["region"]])
+			updated_ports += rust_update_pipe_region(transition, in_place[transition["region"]], ports_seen)
+			update_ms += TICK_USAGE_TO_MS(region_start)
 			updated_in_place++
 			continue
 		var/datum/gas_mixture/region_air = new(max(transition["volume"], 1))
 		vg_bind_handle(region_air, transition["region"])
-		transition["air"] = region_air
 		ports_total += length(transition["ports"])
-		rust_materialize_pipe_region(transition)
+		rust_materialize_pipe_region(transition, region_air, ports_seen)
+		create_ms += TICK_USAGE_TO_MS(region_start)
 	if(length(rust_pipe_replaced_air))
-		var/list/replaced = rust_pipe_replaced_air
+		var/list/replaced /*: list(/datum/gas_mixture) */ = rust_pipe_replaced_air
 		rust_pipe_replaced_air = null
 		qdel_batch(replaced)
 	var/total_ms = TICK_USAGE_TO_MS(commit_start)
 	if(total_ms >= 25)
-		log_world("PIPE_COMMIT: [round(total_ms, 0.1)] ms: Rust commit [round(native_ms, 0.1)] ms, parse [round(parse_ms, 0.1)] ms, retire [length(retired_regions)] region(s) [round(retire_ms, 0.1)] ms, materialize [length(transitions) - updated_in_place] region(s) with [ports_total] port(s) ([kept_count] of them replaced a wrapper under the same handle, [kept_ports] port(s)); [updated_in_place] region(s) updated in place for [updated_ports] port(s) that left or joined [round(TICK_USAGE_TO_MS(materialize_start), 0.1)] ms")
+		log_world("PIPE_COMMIT: [round(total_ms, 0.1)] ms: Rust commit [round(native_ms, 0.1)] ms, parse [round(parse_ms, 0.1)] ms, retire [length(retired_regions)] region(s) [round(retire_ms, 0.1)] ms, materialize [length(transitions) - updated_in_place] region(s) with [ports_total] port(s) ([kept_count] of them replaced a wrapper under the same handle, [kept_ports] port(s)); [updated_in_place] region(s) updated in place for [updated_ports] port(s) that left or joined [round(TICK_USAGE_TO_MS(materialize_start), 0.1)] ms (create [round(create_ms, 0.1)], update [round(update_ms, 0.1)])")
 
 /// A region that kept its handle across a commit (a split's remainder, a merge's target), updated where it stands: the machines of the ports that left it
 /// are taken off its rosters (the region they went to binds them again), the machines of the ports that joined are bound to it as a fresh region would
 /// bind them, and its shutoff valves look for leaks again (its leaks may have gone with the split half). Returns how many ports left or joined.
-/datum/system/air/proc/rust_update_pipe_region(list/transition, datum/pipe_network/network)
+/datum/system/air/proc/rust_update_pipe_region(list/transition /*: record(region = num, ports = list(num), volume = num) */, datum/pipe_network/network, alist/ports_seen /*: alist(num = /datum/pipe_port)|null */) as num
 	var/list/new_ports = transition["ports"]
-	var/list/old_ports = network.rust_ports
-	var/alist/old_set = alist()
-	for(var/port_handle in old_ports)
-		old_set[port_handle] = TRUE
+	var/list/old_ports /*: list(list(num)|num) */ = network.rust_ports
+	// A port belongs to a region once. Mark retained members during the
+	// removal pass so a second index of the old region isn't needed.
 	var/alist/new_set = alist()
-	var/alist/staying_machines = alist()
+	var/to_join = length(new_ports)
 	for(var/port_handle in new_ports)
 		new_set[port_handle] = TRUE
-		var/datum/pipe_port/staying_port = rust_pipe_port_of(port_handle)
-		if(staying_port?.machine)
-			// Keyed by text, never by the object: BYOND's alist keeps a reference to an object key when the alist is freed (alist_object_key_refs), so
-			// this local leaked one reference per commit to every machine on the line, and they hard-deleted when destroyed.
-			staying_machines[SLOT(staying_port.machine)] = TRUE
 	var/datum/gas_mixture/region_air = network.air
 	var/datum/pipeline/pipeline = network.line_members?[1]
 	var/changed = 0
 	for(var/port_handle in old_ports)
 		if(new_set[port_handle])
+			new_set[port_handle] = -1 // retained, still present for sibling-port checks
+			to_join--
 			continue
 		changed++
-		var/datum/pipe_port/left_port = rust_pipe_port_of(port_handle)
+		var/datum/pipe_port/left_port = ports_seen?[port_handle]
+		if(!left_port)
+			left_port = rust_pipe_port_of(port_handle)
+			if(ports_seen)
+				ports_seen[port_handle] = left_port
 		var/obj/machinery/atmospherics/left = left_port?.machine
-		if(!left || staying_machines[SLOT(left)])
+		if(!left)
 			continue
+		// Fixed pipes have a single port. Their parent transfers in bulk.
 		if(istype(left, /obj/machinery/atmospherics/pipe))
-			rel_remove(network, nameof(network.leaks), left)
-			if(pipeline)
+			// Most transferred pipes have no leak row on either side.
+			if(left in network.leaks)
+				rel_remove(network, nameof(network.leaks), left)
+			if(pipeline && (left in pipeline.leaks))
 				rel_remove(pipeline, nameof(pipeline.leaks), left)
 		else
-			rel_remove(network, nameof(network.normal_members), left)
-	var/list/joined_pipes = list()
+			// A multi-port machine may still be here via another port.
+			var/stays = FALSE
+			if(length(left.rust_pipe_port_ids) > 1)
+				for(var/other in left.rust_pipe_port_ids)
+					if(new_set[other])
+						stays = TRUE
+						break
+			if(!stays)
+				rel_remove(network, nameof(network.normal_members), left)
+	var/list/joined_pipes /*: list(/obj/machinery/atmospherics/pipe) */ = list()
 	for(var/port_handle in new_ports)
-		if(old_set[port_handle])
+		if(!to_join)
+			break
+		if(new_set[port_handle] == -1)
 			continue
 		changed++
-		var/datum/pipe_port/joined_port = rust_pipe_port_of(port_handle)
+		to_join--
+		var/datum/pipe_port/joined_port = ports_seen?[port_handle]
+		if(!joined_port)
+			joined_port = rust_pipe_port_of(port_handle)
+			if(ports_seen)
+				ports_seen[port_handle] = joined_port
 		var/obj/machinery/atmospherics/joined = joined_port?.machine
 		if(!joined)
 			continue
@@ -683,7 +798,7 @@ CAPABILITIES(/obj/machinery/atmospherics)
 		wake_automatic_shutoff_valves(network)
 	return changed
 
-/datum/system/air/proc/rust_retire_pipe_network(datum/pipe_network/network)
+/datum/system/air/proc/rust_retire_pipe_network(datum/pipe_network/network) as null
 	if(!network)
 		return
 	STOP_PROCESSING_PIPENET(network)
@@ -709,10 +824,9 @@ CAPABILITIES(/obj/machinery/atmospherics)
 	// The network owns the retired region mixture: destroyed with it.
 	spent(network)
 
-/datum/system/air/proc/rust_materialize_pipe_region(list/transition)
+/datum/system/air/proc/rust_materialize_pipe_region(list/transition /*: record(region = num, ports = list(num), volume = num) */, datum/gas_mixture/region_air, alist/ports_seen /*: alist(num = /datum/pipe_port)|null */) as null
 	var/region = transition["region"]
 	var/list/ports = transition["ports"]
-	var/datum/gas_mixture/region_air = transition["air"]
 	var/datum/pipe_network/network = new
 	network.rust_authoritative = TRUE
 	network.rust_ports = ports
@@ -722,7 +836,11 @@ CAPABILITIES(/obj/machinery/atmospherics)
 
 	var/list/obj/machinery/atmospherics/pipe/region_pipes = list()
 	for(var/port_handle in ports)
-		var/datum/pipe_port/port = rust_pipe_port_of(port_handle)
+		var/datum/pipe_port/port = ports_seen?[port_handle]
+		if(!port)
+			port = rust_pipe_port_of(port_handle)
+			if(ports_seen)
+				ports_seen[port_handle] = port
 		var/obj/machinery/atmospherics/machine = port?.machine
 		var/index = port?.index
 		if(!machine)
@@ -754,16 +872,16 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/pipe/rust_pipe_port_count()
 	return 1
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/pipe/rust_pipe_port_node(index as num)
 	return null
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_neighbors(index)
+/obj/machinery/atmospherics/pipe/rust_pipe_port_neighbors(index as num)
 	return pipeline_expansion()
 
 /obj/machinery/atmospherics/pipe/rust_pipe_port_index_for_neighbor(obj/machinery/atmospherics/neighbor)
 	return 1
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/pipe/rust_pipe_port_air(index as num)
 	if(parent?.air)
 		return parent.air
 	if(!air_temporary)
@@ -775,38 +893,47 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/pipe/rust_pipe_port_present(index)
 	return TRUE
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_seed_air(index)
+/obj/machinery/atmospherics/pipe/rust_pipe_port_seed_air(index as num)
 	return parent?.air || air_temporary
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_volume(index)
+/obj/machinery/atmospherics/pipe/rust_pipe_port_volume(index as num)
 	return volume
 
-/obj/machinery/atmospherics/pipe/rust_pipe_port_network(index)
+/// A fixed pipe's one port opens wherever the pipe does: every direction it connects to (get_init_dirs(), so a heat-exchange pipe's
+/// initialize_directions_he and a junction's two sides count; a manifold, cap, tank or vent opens where its init_dir() set).
+/obj/machinery/atmospherics/pipe/rust_pipe_port_dirs(index as num)
+	return get_init_dirs()
+
+/obj/machinery/atmospherics/pipe/rust_pipe_port_network(index /*: num */)
 	return parent?.network
 
-/obj/machinery/atmospherics/pipe/rust_bind_pipe_port(index, datum/pipe_network/network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/pipe/rust_bind_pipe_port(index as num, datum/pipe_network/network, datum/gas_mixture/network_air)
 	if(air_temporary == network_air)
 		rel_take(src, nameof(air_temporary))
 	else if(air_temporary)
-		LAZYADD(SSair.rust_pipe_replaced_air, rel_take(src, nameof(air_temporary)))
+		var/datum/gas_mixture/replaced_air = rel_take(src, nameof(air_temporary))
+		LAZYADD(SSair.rust_pipe_replaced_air, replaced_air)
 	return TRUE
 
 /obj/machinery/atmospherics/unary/rust_pipe_port_count()
 	return 1
 
-/obj/machinery/atmospherics/unary/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/unary/rust_pipe_port_node(index as num)
 	return node
 
-/obj/machinery/atmospherics/unary/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/unary/rust_pipe_port_air(index as num)
 	return air_contents
 
-/obj/machinery/atmospherics/unary/rust_pipe_port_volume(index)
+/obj/machinery/atmospherics/unary/rust_pipe_port_volume(index as num)
 	return 200
 
-/obj/machinery/atmospherics/unary/rust_pipe_port_network(index)
+/obj/machinery/atmospherics/unary/rust_pipe_port_dirs(index as num)
+	return dir
+
+/obj/machinery/atmospherics/unary/rust_pipe_port_network(index /*: num */)
 	return network
 
-/obj/machinery/atmospherics/unary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/unary/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	atmos_air_set(src, nameof(air_contents), network_air)
 	rel_set(src, nameof(network), new_network)
 	return TRUE
@@ -814,19 +941,23 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/binary/rust_pipe_port_count()
 	return 2
 
-/obj/machinery/atmospherics/binary/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/binary/rust_pipe_port_node(index as num)
 	return index == 1 ? node1 : node2
 
-/obj/machinery/atmospherics/binary/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/binary/rust_pipe_port_air(index as num)
 	return index == 1 ? air1 : air2
 
-/obj/machinery/atmospherics/binary/rust_pipe_port_volume(index)
+/obj/machinery/atmospherics/binary/rust_pipe_port_volume(index as num)
 	return 200
 
-/obj/machinery/atmospherics/binary/rust_pipe_port_network(index)
+/// Node 1 is behind the machine, node 2 ahead (binary atmos_init()).
+/obj/machinery/atmospherics/binary/rust_pipe_port_dirs(index as num)
+	return index == 1 ? turn(dir, 180) : dir
+
+/obj/machinery/atmospherics/binary/rust_pipe_port_network(index /*: num */)
 	return index == 1 ? network1 : network2
 
-/obj/machinery/atmospherics/binary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/binary/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	if(index == 1)
 		atmos_air_set(src, nameof(air1), network_air)
 		rel_set(src, nameof(network1), new_network)
@@ -838,19 +969,24 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/trinary/rust_pipe_port_count()
 	return 3
 
-/obj/machinery/atmospherics/trinary/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/trinary/rust_pipe_port_node(index as num)
 	return index == 1 ? node1 : (index == 2 ? node2 : node3)
 
-/obj/machinery/atmospherics/trinary/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/trinary/rust_pipe_port_air(index as num)
 	return index == 1 ? air1 : (index == 2 ? air2 : air3)
 
-/obj/machinery/atmospherics/trinary/rust_pipe_port_volume(index)
+/obj/machinery/atmospherics/trinary/rust_pipe_port_volume(index as num)
 	return 200
 
-/obj/machinery/atmospherics/trinary/rust_pipe_port_network(index)
+/// Port `index` opens where node `index` is looked for (trinary atmos_init(): get_node_connect_dirs()).
+/obj/machinery/atmospherics/trinary/rust_pipe_port_dirs(index as num)
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
+	return (index >= 1 && index <= length(node_connects)) ? node_connects[index] : 0
+
+/obj/machinery/atmospherics/trinary/rust_pipe_port_network(index /*: num */)
 	return index == 1 ? network1 : (index == 2 ? network2 : network3)
 
-/obj/machinery/atmospherics/trinary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/trinary/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	if(index == 1)
 		atmos_air_set(src, nameof(air1), network_air)
 		rel_set(src, nameof(network1), new_network)
@@ -865,10 +1001,13 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/portables_connector/rust_pipe_port_count()
 	return 1
 
-/obj/machinery/atmospherics/portables_connector/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/portables_connector/rust_pipe_port_node(index as num)
 	return node
 
-/obj/machinery/atmospherics/portables_connector/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/portables_connector/rust_pipe_port_dirs(index as num)
+	return index == 1 ? dir : 0
+
+/obj/machinery/atmospherics/portables_connector/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	if(index == 2)
 		connected_device?.set_port_network_air(network_air)
 		return TRUE
@@ -879,13 +1018,23 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/valve/rust_pipe_port_count()
 	return 2
 
-/obj/machinery/atmospherics/valve/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/valve/rust_pipe_port_node(index as num)
 	return index == 1 ? node1 : node2
 
 /obj/machinery/atmospherics/valve/rust_pipe_internal_edges()
 	return open ? list(1, 2) : null
 
-/obj/machinery/atmospherics/valve/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/// Node 1 opens to the first cardinal of initialize_directions, node 2 to the second (valve atmos_init()).
+/obj/machinery/atmospherics/valve/rust_pipe_port_dirs(index as num)
+	var/seen = 0
+	for(var/direction in GLOB.cardinal)
+		if(direction & initialize_directions)
+			seen++
+			if(seen == index)
+				return direction
+	return 0
+
+/obj/machinery/atmospherics/valve/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 1)
 		rel_set(src, nameof(network_node1), new_network)
@@ -896,13 +1045,18 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/tvalve/rust_pipe_port_count()
 	return 3
 
-/obj/machinery/atmospherics/tvalve/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/tvalve/rust_pipe_port_node(index as num)
 	return index == 1 ? node1 : (index == 2 ? node2 : node3)
+
+/// Port `index` opens where node `index` is looked for (tvalve atmos_init(): get_node_connect_dirs()).
+/obj/machinery/atmospherics/tvalve/rust_pipe_port_dirs(index as num)
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
+	return (index >= 1 && index <= length(node_connects)) ? node_connects[index] : 0
 
 /obj/machinery/atmospherics/tvalve/rust_pipe_internal_edges()
 	return state ? list(1, 2) : list(1, 3)
 
-/obj/machinery/atmospherics/tvalve/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/tvalve/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 1)
 		rel_set(src, nameof(network_node1), new_network)
@@ -915,22 +1069,30 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/omni/rust_pipe_port_count()
 	return length(ports)
 
-/obj/machinery/atmospherics/omni/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/omni/rust_pipe_port_node(index as num)
 	var/datum/omni_port/port = ports[index]
 	return port?.node
 
-/obj/machinery/atmospherics/omni/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/omni/rust_pipe_port_air(index as num)
 	var/datum/omni_port/port = ports[index]
 	return port?.air
 
-/obj/machinery/atmospherics/omni/rust_pipe_port_volume(index)
+/// Port `index` opens towards its own direction while it has a mode; an unused port (mode 0) looks for no node and opens nowhere
+/// (omni atmos_init()).
+/obj/machinery/atmospherics/omni/rust_pipe_port_dirs(index as num)
+	if(index < 1 || index > length(ports))
+		return 0
+	var/datum/omni_port/port = ports[index]
+	return (port && port.mode > 0) ? port.dir : 0
+
+/obj/machinery/atmospherics/omni/rust_pipe_port_volume(index as num)
 	return 200
 
-/obj/machinery/atmospherics/omni/rust_pipe_port_network(index)
+/obj/machinery/atmospherics/omni/rust_pipe_port_network(index /*: num */)
 	var/datum/omni_port/port = ports[index]
 	return port?.network
 
-/obj/machinery/atmospherics/omni/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/omni/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	var/datum/omni_port/port = ports[index]
 	if(!port)
 		return FALSE
@@ -941,19 +1103,23 @@ CAPABILITIES(/obj/machinery/atmospherics)
 /obj/machinery/atmospherics/pipeturbine/rust_pipe_port_count()
 	return 2
 
-/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_node(index)
+/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_node(index as num)
 	return index == 1 ? node1 : node2
 
-/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_air(index)
+/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_air(index as num)
 	return index == 1 ? air_in : air_out
 
-/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_volume(index)
+/// Node 1 is to its left (turn(dir, 90)), node 2 to its right (turn(dir, -90)) (pipeturbine atmos_init()).
+/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_dirs(index as num)
+	return index == 1 ? turn(dir, 90) : (index == 2 ? turn(dir, -90) : 0)
+
+/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_volume(index as num)
 	return index == 1 ? 200 : 800
 
-/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_network(index)
+/obj/machinery/atmospherics/pipeturbine/rust_pipe_port_network(index /*: num */)
 	return index == 1 ? network1 : network2
 
-/obj/machinery/atmospherics/pipeturbine/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/pipeturbine/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	if(index == 1)
 		atmos_air_set(src, nameof(air_in), network_air)
 		rel_set(src, nameof(network1), new_network)

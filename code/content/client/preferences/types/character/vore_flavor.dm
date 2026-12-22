@@ -13,7 +13,7 @@
 /datum/preference/text/living/vore_taste/create_default_value()
 	return VORE_FLAVOR_DEFAULT
 
-/datum/preference/text/living/vore_taste/apply_to_living(mob/living/target, value)
+/datum/preference/text/living/vore_taste/apply_to_living(mob/living/target, value as text)
 	target.vore_prefs.vore_taste = value
 
 /datum/preference/text/living/vore_smell
@@ -28,5 +28,5 @@
 /datum/preference/text/living/vore_smell/create_default_value()
 	return VORE_FLAVOR_DEFAULT
 
-/datum/preference/text/living/vore_smell/apply_to_living(mob/living/target, value)
+/datum/preference/text/living/vore_smell/apply_to_living(mob/living/target, value as text)
 	target.vore_prefs.vore_smell = value

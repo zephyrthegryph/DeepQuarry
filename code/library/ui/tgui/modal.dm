@@ -12,7 +12,7 @@
  * host's op bound to "modal:<id>", an asks() question shown inline): `modal_answer` answers the current modal and `modal_close` clears it.
  * `id` is the modal's text id, `answer` the modal's answer text after the current modal's preprocess_answer().
  */
-/proc/tgui_modal_window_answer(datum/host, mob/user, id, answer)
+/proc/tgui_modal_window_answer(datum/host, mob/user, id as text, answer as text) as num
 	id = ui_text(id, 64)
 	if(isnull(id))
 		log_world("UI: [user] answered a modal of [host.type]'s window with no id: refused")
@@ -37,7 +37,7 @@
 	return delegated ? TRUE : FALSE
 
 /// The client closed the window's modal `id` (any modal when it names none: the older windows send no id). Only a user the modal's question is put to may close it.
-/proc/tgui_modal_window_close(datum/host, mob/user, id)
+/proc/tgui_modal_window_close(datum/host, mob/user, id as text) as num
 	var/datum/tgui_modal/current = tgui_modal_current(host)
 	if(!current)
 		return TRUE
@@ -57,7 +57,7 @@
  * Arguments:
  * * source - The source datum
  */
-/proc/tgui_modal_data(datum/source)
+/proc/tgui_modal_data(datum/source) as /list /*returns: list(text = json)*/
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/current = tgui_modal_current(source)
@@ -72,7 +72,7 @@
  * Arguments:
  * * source - The source datum
  */
-/proc/tgui_modal_clear(datum/source)
+/proc/tgui_modal_clear(datum/source) as num
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/previous = tgui_modal_current(source)
@@ -94,7 +94,7 @@
  * * text - The text to display above the answers
  * * arguments - List of arguments passed to and from JS (mostly useful for chaining modals)
  */
-/proc/tgui_modal_message(datum/source, id, text = "Default modal message" as text, arguments)
+/proc/tgui_modal_message(datum/source, id as text, text = "Default modal message" as text, arguments /*: list(text = json|path|/datum)|null */) as num
 	ASSERT(length(id))
 
 	var/datum/tgui_modal/modal = new(id, text, arguments)
@@ -111,7 +111,7 @@
  * * value - The default value of the input
  * * max_length - The maximum char length of the input
  */
-/proc/tgui_modal_input(datum/source, id, text = "Default modal message" as text, arguments, value = "" as text, max_length = TGUI_MODAL_INPUT_MAX_LENGTH)
+/proc/tgui_modal_input(datum/source, id as text, text = "Default modal message" as text, arguments /*: list(text = json|path|/datum)|null */, value = "" as text, max_length = TGUI_MODAL_INPUT_MAX_LENGTH as num) as num
 	ASSERT(length(id))
 	ASSERT(max_length > 0)
 
@@ -130,7 +130,7 @@
  * * value - The default value of the dropdown
  * * choices - The list of available choices in the dropdown
  */
-/proc/tgui_modal_choice(datum/source, id, text = "Default modal message" as text, arguments, value = "" as text, choices)
+/proc/tgui_modal_choice(datum/source, id as text, text = "Default modal message" as text, arguments /*: list(text = json|path|/datum)|null */, value = "" as text, choices /*: list(text)|null */) as num
 	ASSERT(length(id))
 
 	var/datum/tgui_modal/input/choice/modal = new(id, text, arguments, value, choices)
@@ -145,7 +145,7 @@
  * * replace_previous - Whether any modal currently assigned to source should be replaced
  * * instant_update - Whether the changes should reflect immediately
  */
-/proc/tgui_modal_new(datum/source, datum/tgui_modal/modal = null, replace_previous = TRUE as num, instant_update = TRUE as num)
+/proc/tgui_modal_new(datum/source, datum/tgui_modal/modal = null, replace_previous = TRUE as num, instant_update = TRUE as num) as num
 	ASSERT(istype(source))
 	ASSERT(istype(modal))
 
@@ -173,7 +173,7 @@
  * * id - The ID of the modal
  * * answer - The provided answer
  */
-/proc/tgui_modal_answer(datum/source, id, answer = "" as text)
+/proc/tgui_modal_answer(datum/source, id as text, answer = "" as num|text) as num
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/current = tgui_modal_current(source)
@@ -191,7 +191,7 @@
  * * source - The source datum
  * * answer - The provided answer
  */
-/proc/tgui_modal_preprocess_answer(datum/source, answer = "" as text)
+/proc/tgui_modal_preprocess_answer(datum/source, answer = "" as text) as num|text
 	ASSERT(istype(source))
 
 	var/datum/tgui_modal/current = tgui_modal_current(source)
@@ -205,12 +205,12 @@
  */
 /datum/tgui_modal
 	var/tmp/datum/owning_source
-	var/id
-	var/text
-	var/list/arguments
+	var/id //: text|null
+	var/text as text|null
+	var/list/arguments //: list(text = /datum|json|path)
 	var/modal_type = "message" as text
 
-/datum/tgui_modal/New(id, text, list/arguments)
+/datum/tgui_modal/New(id /*: text|null */, text as text, list/arguments /*: list(text = json|path|/datum) */)
 	src.id = id
 	src.text = text
 	src.arguments = arguments
@@ -221,11 +221,11 @@
  * Arguments:
  * * answer - The answer, a nullable text
  */
-/datum/tgui_modal/proc/preprocess_answer(answer)
+/datum/tgui_modal/proc/preprocess_answer(answer as text) as num|text
 	return reject_bad_text(answer, TGUI_MODAL_INPUT_MAX_LENGTH) // bleh
 
 /// Whether `user` may answer or close this modal: a modal of the window is anyone's who works the window, unless its question names an answerer.
-/datum/tgui_modal/proc/permits(mob/user)
+/datum/tgui_modal/proc/permits(mob/user) as num
 	return TRUE
 
 /**
@@ -236,13 +236,13 @@
  * Arguments:
  * * answer - The answer, a nullable text
  */
-/datum/tgui_modal/proc/on_answer(answer)
+/datum/tgui_modal/proc/on_answer(answer as num|text) as num
 	return FALSE
 
 /**
  * Creates a list that describes a modal visually to be passed to JS
  */
-/datum/tgui_modal/proc/to_data()
+/datum/tgui_modal/proc/to_data() as /list /*returns: list(text = json)*/
 	. = list()
 	.["id"] = id
 	.["text"] = text
@@ -254,15 +254,15 @@
  */
 /datum/tgui_modal/input
 	modal_type = "input"
-	var/value
-	var/max_length
+	var/value //: json|path|/datum|/client|/file|null
+	var/max_length //: num|null
 
-/datum/tgui_modal/input/New(id, text, list/arguments, value, max_length)
+/datum/tgui_modal/input/New(id /*: text|null */, text as text, list/arguments /*: list(text = json|path|/datum) */, value /*: json|path|/datum|/client|/file|null */, max_length as num)
 	..(id, text, arguments)
 	src.value = value
 	src.max_length = max_length
 
-/datum/tgui_modal/input/preprocess_answer(answer)
+/datum/tgui_modal/input/preprocess_answer(answer as text)
 	. = ..(answer)
 	if(length(answer) > max_length)
 		. = copytext(., 1, max_length + 1)
@@ -276,13 +276,13 @@
  */
 /datum/tgui_modal/input/choice
 	modal_type = "choice"
-	var/choices
+	var/choices //: list(text)|null
 
-/datum/tgui_modal/input/choice/New(id, text, list/arguments, value, choices)
+/datum/tgui_modal/input/choice/New(id /*: text|null */, text as text, list/arguments /*: list(text = json|path|/datum) */, value as text, choices /*: list(text)|null */)
 	..(id, text, arguments, value, TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in dropdowns, but whatever
 	src.choices = choices
 
-/datum/tgui_modal/input/choice/on_answer(answer)
+/datum/tgui_modal/input/choice/on_answer(answer as text)
 	if(answer in choices) // Make sure the answer is actually in our choices!
 		return ..(answer, arguments)
 	return FALSE
@@ -298,16 +298,16 @@
  */
 /datum/tgui_modal/input/bento
 	modal_type = "bento"
-	var/choices
+	var/choices //: list(text)|null
 
-/datum/tgui_modal/input/bento/New(id, text, list/arguments, value, choices)
+/datum/tgui_modal/input/bento/New(id /*: text|null */, text as text, list/arguments /*: list(text = json|path|/datum) */, value as text, choices /*: list(text)|null */)
 	..(id, text, arguments, text2num(value), TGUI_MODAL_INPUT_MAX_LENGTH) // Max length doesn't really matter in here, but whatever
 	src.choices = choices
 
-/datum/tgui_modal/input/bento/preprocess_answer(answer)
+/datum/tgui_modal/input/bento/preprocess_answer(answer as text)
 	return text2num(answer) || 0
 
-/datum/tgui_modal/input/bento/on_answer(answer)
+/datum/tgui_modal/input/bento/on_answer(answer as num)
 	if(answer >= 1 && answer <= length(choices)) // Make sure the answer index is actually in our indexes!
 		return ..(answer, arguments)
 	return FALSE
@@ -325,18 +325,18 @@
  */
 /datum/tgui_modal/boolean
 	modal_type = "boolean"
-	var/yes_text
-	var/no_text
+	var/yes_text //: text|null
+	var/no_text //: text|null
 
-/datum/tgui_modal/boolean/New(id, text, list/arguments, yes_text, no_text)
+/datum/tgui_modal/boolean/New(id /*: text|null */, text as text, list/arguments /*: list(text = json|path|/datum) */, yes_text as text, no_text as text)
 	..(id, text, arguments)
 	src.yes_text = yes_text
 	src.no_text = no_text
 
-/datum/tgui_modal/boolean/preprocess_answer(answer)
+/datum/tgui_modal/boolean/preprocess_answer(answer as text)
 	return text2num(answer) || FALSE
 
-/datum/tgui_modal/boolean/on_answer(answer)
+/datum/tgui_modal/boolean/on_answer(answer as num)
 	if(answer)
 		return ..(answer, arguments)
 	return FALSE
@@ -347,7 +347,7 @@
 	.["no_text"] = no_text
 
 /// The modal went away without an answer (cleared, closed by the client, replaced): a question it showed ends cancelled.
-/datum/tgui_modal/proc/closed()
+/datum/tgui_modal/proc/closed() as null
 	return
 
 /// The owning_source this refers to (a relation view: null once that is deleted).

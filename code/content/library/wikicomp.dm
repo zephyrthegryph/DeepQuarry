@@ -13,13 +13,13 @@
 
 	VAR_PRIVATE/doc_title = "Click a search entry!" as text|null
 	VAR_PRIVATE/doc_body = "" as text|null
-	VAR_PRIVATE/searchmode = null
-	VAR_PRIVATE/sub_category = null //sublists for food menu
+	VAR_PRIVATE/searchmode = null //: text|null
+	VAR_PRIVATE/sub_category = null /* sublists for food menu */ //: num|text|null
 	VAR_PRIVATE/crash = FALSE as num
 	VAR_PRIVATE/just_donated = FALSE as num
 	VAR_PRIVATE/datum/internal_wiki/page/P
 
-/obj/machinery/librarywikicomp/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(crash)
 		act_message(user, src, MSG_SELF("You try to smack some sense into %T%."), MSG_OTHERS("%U% performs percussive maintenance on %T%."))
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 
 /// /obj/machinery/librarywikicomp's window data.
 /obj/machinery/librarywikicomp/ui_data(datum/act/eval/A)
-	var/data = list()
+	var/list/data = list()
 	// every key is always sent (null when the viewed page is another kind), so the window's types need no optional fields
 	data["crash"] = crash
 	data["errorText"] = ""
@@ -176,13 +176,13 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		data["errorText"] = "Database unreachable."
 	return data
 
-/obj/machinery/librarywikicomp/proc/ui_gate(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	play_sfx(src, SFX_KEYBOARD) // into console
 	return TRUE
 
-/obj/machinery/librarywikicomp/proc/ui_act_closesearch(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/ui_act_closesearch(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!crash)
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		set_doc_body("")
 	. = TRUE
 
-/obj/machinery/librarywikicomp/proc/ui_act_swapsearch(datum/act/op/A, data)
+/obj/machinery/librarywikicomp/proc/ui_act_swapsearch(datum/act/op/A, data as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!crash)
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		set_searchmode(new_mode)
 	. = TRUE
 
-/obj/machinery/librarywikicomp/proc/ui_act_crash(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/ui_act_crash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		after(src, rand(100 SECONDS, 400 SECONDS), PROC_REF(uncrash))
 	. = TRUE
 
-/obj/machinery/librarywikicomp/proc/ui_act_print(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/ui_act_print(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!crash && doc_title && doc_body)
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 		paper.set_info(doc_body)
 	. = TRUE
 
-/obj/machinery/librarywikicomp/proc/ui_act_setsubcat(datum/act/op/A, data)
+/obj/machinery/librarywikicomp/proc/ui_act_setsubcat(datum/act/op/A, data) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!crash)
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	. = TRUE
 // final search
 
-/obj/machinery/librarywikicomp/proc/ui_act_search(datum/act/op/A, data)
+/obj/machinery/librarywikicomp/proc/ui_act_search(datum/act/op/A, data as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!crash)
@@ -285,7 +285,7 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	. = TRUE
 // Support the wiki
 
-/obj/machinery/librarywikicomp/proc/ui_act_donate(datum/act/op/A, donate)
+/obj/machinery/librarywikicomp/proc/ui_act_donate(datum/act/op/A, donate as num) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -306,10 +306,10 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	. = TRUE
 
 /// The pin question opens for a human's donation while the terminal works (the handler uses the pin only for a card that needs one).
-/obj/machinery/librarywikicomp/proc/donation_needs_pin(datum/act/op/A)
+/obj/machinery/librarywikicomp/proc/donation_needs_pin(datum/act/op/A) as num|text
 	return !crash && ishuman(A.actor) && A.args["donate"]
 
-/obj/machinery/librarywikicomp/proc/pay_donation(obj/item/card/id/I, mob/user, amount, datum/tgui/ui, pin)
+/obj/machinery/librarywikicomp/proc/pay_donation(obj/item/card/id/I, mob/user, amount as num, datum/tgui/ui, pin) as null
 	act_message(user, src, others = span_info("%U% swipes a card through %T%."))
 	play_sfx(src, SFX_MACHINES_ID_SWIPE)
 	if(SSinternal_wiki.pay_with_card(I, user, src, amount, pin))
@@ -323,5 +323,5 @@ CAPABILITIES(/obj/machinery/librarywikicomp)
 	desc = "Have you Bingled THAT today?"
 
 /// after() target: the prank crash fixes itself.
-/obj/machinery/librarywikicomp/proc/uncrash()
+/obj/machinery/librarywikicomp/proc/uncrash() as null
 	set_crash(FALSE)

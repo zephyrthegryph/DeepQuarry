@@ -4,11 +4,11 @@
 	var/name = "None" as text
 	var/strength = 0 as num
 	var/start = 0 as num
-	var/list/triggers
-	var/list/cures
+	var/list/triggers //: list(text = num)
+	var/list/cures //: list(text)
 	var/cure_message as text|null
 
-/datum/medical_effect/proc/manifest(mob/living/carbon/human/H)
+/datum/medical_effect/proc/manifest(mob/living/carbon/human/H) as num
 	for(var/R in cures)
 		if(H.reagents.has_reagent(R))
 			return 0
@@ -17,10 +17,10 @@
 			return 1
 	return 0
 
-/datum/medical_effect/proc/on_life(mob/living/carbon/human/H, strength)
+/datum/medical_effect/proc/on_life(mob/living/carbon/human/H, strength as num) as null
 	return
 
-/datum/medical_effect/proc/cure(mob/living/carbon/human/H)
+/datum/medical_effect/proc/cure(mob/living/carbon/human/H) as num
 	for(var/R in cures)
 		if(H.reagents.has_reagent(R))
 			if (cure_message)
@@ -32,11 +32,11 @@
 // MOB HELPERS
 // ===========
 /// Builds the medical effect registry: effect name => prototype. Read via GLOBAL_TABLE_GET(medical_effect_registry).
-/proc/build_medical_effect_registry()
-	var/list/registry = list()
+/proc/build_medical_effect_registry() as /list /*returns: list(text = /datum/medical_effect)*/
+	var/list/registry /*: list(text = /datum/medical_effect) */ = list()
 	// Explicit catalog: adding an effect requires registering it here, making
 	// discovery deterministic and eliminating runtime subtype-tree reflection.
-	var/static/list/effect_types = list(
+	var/static/list/effect_types /*: list(path) */ = list(
 		/datum/medical_effect/headache,
 		/datum/medical_effect/bad_stomach,
 		/datum/medical_effect/cramps,
@@ -49,17 +49,17 @@
 GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_registry))
 
 /// The medication side effects this human suffers (a fresh list): sparse links, each effect gone with its human.
-/mob/living/carbon/human/proc/side_effects()
+/mob/living/carbon/human/proc/side_effects() as /list /*returns: list(/datum)*/
 	return link_list(src, LK_SIDE_EFFECTS)
 
-/mob/proc/add_side_effect(name, strength = 0)
-/mob/living/carbon/human/add_side_effect(name, strength = 0)
+/mob/proc/add_side_effect(name as text, strength = 0 as num) as null
+/mob/living/carbon/human/add_side_effect(name as text, strength = 0 as num)
 	for(var/datum/medical_effect/M in side_effects())
 		if(M.name == name)
 			M.set_strength(max(M.strength, 10))
 			M.start = life_tick
 			return
-	var/list/registry = GLOBAL_TABLE_GET(medical_effect_registry)
+	var/list/registry /*: list(text = /datum/medical_effect) */ = GLOBAL_TABLE_GET(medical_effect_registry)
 	var/datum/medical_effect/prototype = registry[name]
 	if(!prototype)
 		return
@@ -71,11 +71,11 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 /// Reconcile once per Life cycle, and only when the reagent holder changed
 /// (BODY_DIRTY_CHEMS, consumed by process_dirty_medical_conditions). The old architecture
 /// allocated every medical-effect subtype for every human every 30 seconds.
-/mob/living/carbon/human/proc/reconcile_medical_side_effects()
+/mob/living/carbon/human/proc/reconcile_medical_side_effects() as null
 	for(var/datum/medical_effect/active in side_effects())
 		if(active.cure(src))
 			dissolved(active)
-	var/list/registry = GLOBAL_TABLE_GET(medical_effect_registry)
+	var/list/registry /*: list(text = /datum/medical_effect) */ = GLOBAL_TABLE_GET(medical_effect_registry)
 	for(var/effect_name in registry)
 		var/datum/medical_effect/prototype = registry[effect_name]
 		if(!prototype.manifest(src))
@@ -89,7 +89,7 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 			add_side_effect(effect_name)
 
 /// Medication side effects, every 15 life ticks.
-/mob/living/carbon/human/proc/life_medical_side_effects()
+/mob/living/carbon/human/proc/life_medical_side_effects() as num
 	if(!link_count(src, LK_SIDE_EFFECTS) || src.life_tick % 15 != 0)
 		return 0
 
@@ -116,7 +116,7 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 	cures = list(REAGENT_ID_ALKYSINE, REAGENT_ID_TRAMADOL, REAGENT_ID_PARACETAMOL, REAGENT_ID_OXYCODONE)
 	cure_message = "Your head stops throbbing..."
 
-/datum/medical_effect/headache/on_life(mob/living/carbon/human/H, strength)
+/datum/medical_effect/headache/on_life(mob/living/carbon/human/H, strength as num)
 	switch(strength)
 		if(1 to 10)
 			H.custom_pain("You feel a light pain in your head.",0)
@@ -133,7 +133,7 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 	cures = list(REAGENT_ID_ANTITOXIN)
 	cure_message = "Your stomach feels a little better now..."
 
-/datum/medical_effect/bad_stomach/on_life(mob/living/carbon/human/H, strength)
+/datum/medical_effect/bad_stomach/on_life(mob/living/carbon/human/H, strength as num)
 	switch(strength)
 		if(1 to 10)
 			H.custom_pain("You feel a bit light around the stomach.",0)
@@ -150,14 +150,14 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 	cures = list(REAGENT_ID_INAPROVALINE)
 	cure_message = "The cramps let up..."
 
-/datum/medical_effect/cramps/on_life(mob/living/carbon/human/H, strength)
+/datum/medical_effect/cramps/on_life(mob/living/carbon/human/H, strength as num)
 	switch(strength)
 		if(1 to 10)
 			H.custom_pain("The muscles in your body hurt a little.",0)
 		if(11 to 30)
 			H.custom_pain("The muscles in your body cramp up painfully.",0)
 		if(31 to INFINITY)
-			H.automatic_custom_emote(VISIBLE_MESSAGE, "flinches as all the muscles in their body cramp up.", check_stat = TRUE)
+			H.symptom_tremor(40)
 			H.custom_pain("There's pain all over your body.",1)
 
 // ITCH
@@ -168,13 +168,13 @@ GLOBAL_TABLE(medical_effect_registry, GLOBAL_PROC_REF(build_medical_effect_regis
 	cures = list(REAGENT_ID_INAPROVALINE)
 	cure_message = "The itching stops..."
 
-/datum/medical_effect/itch/on_life(mob/living/carbon/human/H, strength)
+/datum/medical_effect/itch/on_life(mob/living/carbon/human/H, strength as num)
 	switch(strength)
 		if(1 to 10)
 			H.custom_pain("You feel a slight itch.",0)
 		if(11 to 30)
 			H.custom_pain("You want to scratch your itch badly.",0)
 		if(31 to INFINITY)
-			H.automatic_custom_emote(VISIBLE_MESSAGE, "shivers slightly.", check_stat = TRUE)
+			H.symptom_tremor(40)
 			H.custom_pain("This itch makes it really hard to concentrate.",1)
 

@@ -27,14 +27,14 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/area_atmos)))
 
 /// The connected scrubber with this id, or null.
-/obj/machinery/computer/area_atmos/proc/scrubber_by_id(scrub_id)
+/obj/machinery/computer/area_atmos/proc/scrubber_by_id(scrub_id as text) as /obj/machinery/portable_atmospherics/powered/scrubber/huge
 	for(var/obj/machinery/portable_atmospherics/powered/scrubber/huge/S as anything in connectedscrubbers)
 		if("[S.id]" == "[scrub_id]")
 			return S
 	return null
 
 /obj/machinery/computer/area_atmos/ui_data(datum/act/eval/A)
-	var/list/working = list()
+	var/list/working /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/portable_atmospherics/powered/scrubber/huge/scrubber as anything in connectedscrubbers)
 		if(!validscrubber(scrubber))
 			rel_remove(src, nameof(connectedscrubbers), scrubber)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 
 	return list("scrubbers" = working)
 
-/obj/machinery/computer/area_atmos/proc/ui_act_toggle(datum/act/op/A, id)
+/obj/machinery/computer/area_atmos/proc/ui_act_toggle(datum/act/op/A, id as text) as num
 	var/scrub_id = id
 	var/obj/machinery/portable_atmospherics/powered/scrubber/huge/S = scrubber_by_id(scrub_id)
 	if(!validscrubber(S))
@@ -60,42 +60,42 @@ CAPABILITIES(/obj/machinery/computer/area_atmos)
 	S.set_on(!S.on)
 	return OP_OK
 
-/obj/machinery/computer/area_atmos/proc/ui_act_allon(datum/act/op/A)
+/obj/machinery/computer/area_atmos/proc/ui_act_allon(datum/act/op/A) as num
 	toggle_all(TRUE)
 	return OP_OK
 
-/obj/machinery/computer/area_atmos/proc/ui_act_alloff(datum/act/op/A)
+/obj/machinery/computer/area_atmos/proc/ui_act_alloff(datum/act/op/A) as num
 	toggle_all(FALSE)
 	return OP_OK
 
-/obj/machinery/computer/area_atmos/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/computer/area_atmos/proc/ui_act_scan(datum/act/op/A) as num
 	scanscrubbers_user(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/area_atmos/proc/toggle_all(on)
+/obj/machinery/computer/area_atmos/proc/toggle_all(on as num) as null
 	for(var/obj/machinery/portable_atmospherics/powered/scrubber/huge/S as anything in connectedscrubbers)
 		if(!validscrubber(S))
 			rel_remove(src, nameof(connectedscrubbers), S)
 			continue
 		S.set_on(on)
 
-/obj/machinery/computer/area_atmos/proc/validscrubber(obj/machinery/portable_atmospherics/powered/scrubber/huge/scrubber as obj)
+/obj/machinery/computer/area_atmos/proc/validscrubber(obj/machinery/portable_atmospherics/powered/scrubber/huge/scrubber as obj) as num
 	if(!isobj(scrubber) || get_dist(scrubber.loc, src.loc) > src.range || scrubber.loc.z != src.loc.z)
 		return FALSE
 	return TRUE
 
-/obj/machinery/computer/area_atmos/proc/scanscrubbers()
+/obj/machinery/computer/area_atmos/proc/scanscrubbers() as num
 	rel_clear(src, nameof(connectedscrubbers))
 
 	var/found = 0
-	for(var/obj/machinery/portable_atmospherics/powered/scrubber/huge/scrubber in range(range, src.loc))
+	for(var/obj/machinery/portable_atmospherics/powered/scrubber/huge/scrubber in exterior_range(range, src.loc))
 		found = 1
 		rel_add(src, nameof(connectedscrubbers), scrubber)
 
 	if(!found)
 		status = "ERROR: No scrubber found!"
 
-/obj/machinery/computer/area_atmos/proc/scanscrubbers_user(mob/user) //Used when the user is in the UI and scans for scrubbers.
+/obj/machinery/computer/area_atmos/proc/scanscrubbers_user(mob/user) as null //Used when the user is in the UI and scans for scrubbers.
 	scanscrubbers()
 
 // The one that only works in the same map area

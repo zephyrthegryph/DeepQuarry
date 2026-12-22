@@ -10,31 +10,31 @@
 /obj/effect/landmark/mobcorpse
 	name = "Unknown"
 	var/mobname = "Unknown" as text  //Unused now but it'd fuck up maps to remove it now
-	var/corpseuniform = null //Set this to an object path to have the slot filled with said object on the corpse.
+	var/corpseuniform = null /* Set this to an object path to have the slot filled with said object on the corpse. */ //: path|text|null
 	var/corpsesuit = null //: path|null
-	var/corpseshoes = null //: path|null
-	var/corpsegloves = null //: path|null
-	var/corpseradio = null //: path|null
-	var/corpseglasses = null //: path|null
-	var/corpsemask = null //: path|null
+	var/corpseshoes = null //: path /obj/item|null
+	var/corpsegloves = null //: path /obj/item|null
+	var/corpseradio = null //: path /obj/item|null
+	var/corpseglasses = null //: path /obj/item|null
+	var/corpsemask = null //: path /obj/item|null
 	var/corpsehelmet = null //: path|null
-	var/corpsebelt = null
-	var/corpsepocket1 = null //: path|null
-	var/corpsepocket2 = null
-	var/corpseback = null //: path|null
+	var/corpsebelt = null //: path /obj/item|null
+	var/corpsepocket1 = null //: path /obj/item|null
+	var/corpsepocket2 = null //: path /obj/item|null
+	var/corpseback = null //: path /obj/item|null
 	var/corpseid = 0 as num     //Just set to 1 if you want them to have an ID
 	var/corpseidjob = null as text|null // Needs to be in quotes, such as "Clown" or "Chef." This just determines what the ID reads as, not their access
 	var/corpseidaccess = null as text|null //This is for access. See access.dm for which jobs give what access. Again, put in quotes. Use "Captain" if you want it to be all access.
-	var/corpseidicon = null //For setting it to be a gold, silver, CentCom etc ID
+	var/corpseidicon = null /* For setting it to be a gold, silver, CentCom etc ID */ //: text|null
 	var/species = SPECIES_HUMAN as text	//defaults to generic-ass humans
 	var/random_species = FALSE as num	//flip to TRUE to randomize species from the list below
-	var/static/list/random_species_list = list(SPECIES_HUMAN,SPECIES_TAJARAN,SPECIES_UNATHI,SPECIES_SKRELL)
-	var/list/tail_type = null
-	var/list/ear_type = null
+	var/static/list/random_species_list = list(SPECIES_HUMAN,SPECIES_TAJARAN,SPECIES_UNATHI,SPECIES_SKRELL) //: list(text)
+	var/list/tail_type = null //: list(text)
+	var/list/ear_type = null //: list(text)
 	/// list(name of ear, color of ear, color of ear, ...).
 	/// Color is optional, each position after the name is a color channel from 1 to n.
-	var/list/ear_secondary_type
-	var/list/wing_type = null
+	var/list/ear_secondary_type //: list(text)
+	var/list/wing_type = null //: list(text)
 	var/hair = null as text|null
 	var/corpsesynthtype = 0 as num			// 0 for organic, 1 for drone, 2 for posibrain
 	var/corpsesynthbrand = "Unbranded" as text
@@ -44,7 +44,7 @@
 CAPABILITIES(/obj/effect/landmark/mobcorpse)
 	setup(PROC_REF(createCorpse))
 
-/obj/effect/landmark/mobcorpse/proc/createCorpse() //Creates a mob and checks for gear in each slot before attempting to equip it.
+/obj/effect/landmark/mobcorpse/proc/createCorpse() as null //Creates a mob and checks for gear in each slot before attempting to equip it.
 	var/mob/living/carbon/human/M = new /mob/living/carbon/human (src.loc)
 	M.set_low_sorting_priority(TRUE)
 	if(random_species)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 		if(tail_type[1] in GLOB.tail_styles_list)
 			rel_set(M, nameof(M.tail_style), GLOB.tail_styles_list[tail_type[1]])
 			if(tail_type.len > 1)
-				var/list/color_rgb_list = hex2rgb(tail_type[2])
+				var/list/color_rgb_list /*: list(num) */ = hex2rgb(tail_type[2])
 				M.looks.set_tail_color(rgb(color_rgb_list[1], color_rgb_list[2], color_rgb_list[3]))
 				if(tail_type.len > 2)
 					color_rgb_list = hex2rgb(tail_type[3])
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 		if(ear_type[1] in GLOB.ear_styles_list)
 			rel_set(M, nameof(M.ear_style), GLOB.ear_styles_list[ear_type[1]])
 			if(ear_type.len > 1)
-				var/list/color_rgb_list = hex2rgb(ear_type[2])
+				var/list/color_rgb_list /*: list(num) */ = hex2rgb(ear_type[2])
 				M.looks.set_ears_color(rgb(color_rgb_list[1], color_rgb_list[2], color_rgb_list[3]))
 				if(ear_type.len > 2)
 					color_rgb_list = hex2rgb(ear_type[3])
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 		if(wing_type[1] in GLOB.wing_styles_list)
 			rel_set(M, nameof(M.wing_style), GLOB.wing_styles_list[wing_type[1]])
 			if(wing_type.len > 1)
-				var/list/color_rgb_list = hex2rgb(wing_type[2])
+				var/list/color_rgb_list /*: list(num) */ = hex2rgb(wing_type[2])
 				M.looks.set_wing_color(rgb(color_rgb_list[1], color_rgb_list[2], color_rgb_list[3]))
 				if(wing_type.len > 2)
 					color_rgb_list = hex2rgb(wing_type[3])
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 		var/obj/item/card/id/W = new(M)
 		W.name = "[M.real_name]'s ID Card"
 		var/datum/job/jobdatum
-		for(var/jobtype in typesof(/datum/job))
+		for(var/jobtype /*: path /datum/job */ in typesof(/datum/job))
 			var/datum/job/J = new jobtype
 			if(J.title == corpseidaccess)
 				jobdatum = J
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/effect/landmark/mobcorpse)
 	if(src.corpsesuit)
 		M.equip_voidsuit_to_slot_or_del_with_refit(new src.corpsesuit(M), SLOT_ID_SUIT, src.species)
 
-/obj/effect/landmark/mobcorpse/proc/generateCorpseName()
+/obj/effect/landmark/mobcorpse/proc/generateCorpseName() as text
 	return name
 
 //List of different corpse types

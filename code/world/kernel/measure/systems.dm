@@ -31,7 +31,7 @@
 	var/datum/km_systems/systems
 	var/datum/tick_meter/meter
 	/// km_system_prefixes(), built on first use.
-	var/list/prefixes
+	var/list/prefixes //: list(text)
 
 CAPABILITIES(/datum/km_holder)
 	ref_one(nameof(systems))
@@ -59,12 +59,12 @@ CAPABILITIES(/datum/km_holder)
 
 /datum/km_systems
 	/// Index -> key. Indices are stable for the life of the world.
-	var/list/keys
-	var/list/index_by_key
+	var/list/keys //: list(text)
+	var/list/index_by_key //: list(text|path = num)
 	/// Index -> KM_KIND_*.
-	var/list/kinds
+	var/list/kinds //: list(num)
 	/// Index -> bitmask of (1 << lane) for the lanes the system's behaviours run in.
-	var/list/lane_masks
+	var/list/lane_masks //: list(num)
 
 /datum/km_systems/New()
 	keys = list()
@@ -81,14 +81,14 @@ CAPABILITIES(/datum/km_holder)
 		CRASH("km: the pseudo system indices no longer match their KM_SYS_* constants")
 
 /// The index of `key`, registering it first if it is new. Past KM_MAX_SYSTEMS the overflow is KM_SYS_OTHER.
-/datum/km_systems/proc/index_for(key, kind = KM_KIND_SCHED, lane = 0 as num)
+/datum/km_systems/proc/index_for(key as text, kind = KM_KIND_SCHED as num, lane = 0 as num) as num
 	var/idx = index_by_key[key]
 	if(!idx)
 		if(length(keys) >= KM_MAX_SYSTEMS)
 			return KM_SYS_OTHER
-		keys += key
-		kinds += kind
-		lane_masks += 0
+		LAZYADD(keys, key)
+		LAZYADD(kinds, kind)
+		LAZYADD(lane_masks, 0)
 		idx = length(keys)
 		index_by_key[key] = idx
 	if(lane)
@@ -96,21 +96,21 @@ CAPABILITIES(/datum/km_holder)
 	return idx
 
 /// The key of system `idx`, or "?" when it does not exist.
-/datum/km_systems/proc/key_of(idx)
+/datum/km_systems/proc/key_of(idx as num) as text
 	return (idx >= 1 && idx <= length(keys)) ? keys[idx] : "?"
 
-/datum/km_systems/proc/count()
+/datum/km_systems/proc/count() as num
 	return length(keys)
 
 /// "urgent+sim" style label of the lanes a system runs in; the kind name for MC and pseudo systems.
-/datum/km_systems/proc/lane_label(idx)
+/datum/km_systems/proc/lane_label(idx as num) as text
 	var/kind = kinds[idx]
 	if(kind == KM_KIND_MC)
 		return "mc"
 	if(kind == KM_KIND_PSEUDO)
 		return idx == KM_SYS_INPUT ? "input" : "om"
-	var/static/list/lane_names = list("urgent", "sim", "derived", "present", "bg", "world")
-	var/list/parts = list()
+	var/static/list/lane_names /*: list(text) */ = list("urgent", "sim", "derived", "present", "bg", "world")
+	var/list/parts /*: list(text) */ = list()
 	var/mask = lane_masks[idx]
 	for(var/lane in 1 to LANE_COUNT)
 		if(mask & (1 << lane))
@@ -121,10 +121,10 @@ CAPABILITIES(/datum/km_holder)
 
 /// Code-folder ownership of behaviour types: key -> the type paths (prefixes) whose behaviours it owns.
 /// First match wins, so list a specific type before a broader prefix. Keep a row's comment naming its folder.
-/proc/km_system_rows()
+/proc/km_system_rows() as /list /*returns: list(text = list(path))*/
 	// Not a static: this runs while the registry builds inside the global variable controller's New(), before
 	// proc statics holding type paths are set up (a static here read as null and the table came out empty).
-	var/list/rows = list(
+	var/list/rows /*: list(text = list(path)) */ = list(
 		// code/engine/: the scheduler's own behaviours (expiry, rates, timers, tasks, io, ui pushes, edges) and
 		// the sleeper/timed bases in pipeline.dm.
 		"sched_core" = list(/datum/scheduled_behaviour/internal, /datum/scheduled_behaviour/sleeper/timed),
@@ -132,11 +132,11 @@ CAPABILITIES(/datum/km_holder)
 	return rows
 
 /// The prefix -> key list km_system_rows() flattens to: "/datum/scheduled_behaviour/observer_upkeep" = "life", ... in row order.
-/proc/km_system_prefixes()
+/proc/km_system_prefixes() as /list /*returns: list(text)*/
 	var/datum/km_holder/holder = km_holder()
 	if(!length(holder.prefixes))
-		var/list/built = list()
-		var/list/rows = km_system_rows()
+		var/list/built /*: list(text = text) */ = list()
+		var/list/rows /*: list(text = list(path)) */ = km_system_rows()
 		for(var/key in rows)
 			for(var/path in rows[key])
 				built["[path]"] = key
@@ -145,9 +145,9 @@ CAPABILITIES(/datum/km_holder)
 
 /// The system key of a behaviour type path (rules 2 and 3 above). Matching is by path prefix at a "/" boundary,
 /// so a `life` row owns `life_derive` too (life*) but not `/datum/work_pipeline/lifeboat/x`.
-/proc/km_system_key_for_path(path)
+/proc/km_system_key_for_path(path /*: path */) as text
 	var/text = "[path]"
-	var/list/prefixes = km_system_prefixes()
+	var/list/prefixes /*: list(text) */ = km_system_prefixes()
 	for(var/prefix in prefixes)
 		if(findtext(text, prefix) != 1)
 			continue
@@ -158,13 +158,13 @@ CAPABILITIES(/datum/km_holder)
 	return km_family_key(text)
 
 /// Rule 3: the family fallback.
-/proc/km_family_key(text)
+/proc/km_family_key(text as text) as text
 	var/rest = text
 	if(findtext(text, "/datum/scheduled_behaviour/") == 1)
 		rest = copytext(text, length("/datum/scheduled_behaviour/") + 1)
 	else if(findtext(text, "/datum/work_pipeline/") == 1)
 		rest = copytext(text, length("/datum/work_pipeline/") + 1)
-	var/list/segments = splittext(rest, "/")
+	var/list/segments /*: list(text) */ = splittext(rest, "/")
 	if(!length(segments) || !length(segments[1]))
 		return KM_KEY_OTHER
 	var/first = segments[1]
@@ -176,12 +176,12 @@ CAPABILITIES(/datum/km_holder)
 
 /// The system key of the inline behaviours a bundle or decl declares: the bundle's own name
 /// (`/datum/definition_bundle/powered_machine` -> "powered_machine").
-/proc/km_bundle_key(datum/definition_bundle/bundle)
-	var/list/segments = splittext("[bundle.type]", "/")
+/proc/km_bundle_key(datum/definition_bundle/bundle) as text
+	var/list/segments /*: list(text) */ = splittext("[bundle.type]", "/")
 	return segments[length(segments)]
 
 /// Binds every behaviour of a freshly built registry to its system (called at the end of build_behaviours()).
-/proc/km_bind_behaviours(list/behaviours)
+/proc/km_bind_behaviours(list/behaviours /*: list(/datum/scheduled_behaviour) */) as null
 	var/datum/km_systems/systems = km_systems()
 	for(var/datum/scheduled_behaviour/B as anything in behaviours)
 		B.system_idx = systems.index_for(B.system_key || km_system_key_for_path(B.type), KM_KIND_SCHED, B.lane)

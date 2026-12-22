@@ -65,10 +65,10 @@ CAPABILITIES(/obj/item/computer_hardware/battery_module)
 	to_chat(user, "Internal battery charge: [battery.charge]/[battery.maxcharge] CU")
 
 /// The cell type the module is made with (its constructor param), or null for a basic cell.
-/obj/item/computer_hardware/battery_module/var/cell_type //: path|null
+/obj/item/computer_hardware/battery_module/var/cell_type //: path /obj/item/cell|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The module's cell, empty, at the module's rating.
-/obj/item/computer_hardware/battery_module/proc/fit_cell(path)
+/obj/item/computer_hardware/battery_module/proc/fit_cell(path) as null
 	if(ispath(path))
 		rel_set(src, nameof(battery), new path(src))
 	else
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/computer_hardware/battery_module)
 	battery.set_charge(0)
 
 
-/obj/item/computer_hardware/battery_module/proc/charge_to_full()
+/obj/item/computer_hardware/battery_module/proc/charge_to_full() as null
 	if(battery)
 		battery.set_charge(battery.maxcharge)
 

@@ -25,10 +25,10 @@ GLOBAL_DATUM(error_cache, /datum/error_viewer/error_cache)
 	var/name = "" as text
 
 // browse_to body relocated to code/modules/error_handler/error_viewer_panel.dm (structured TGUI).
-/datum/error_viewer/proc/browse_to(client/user, html)
+/datum/error_viewer/proc/browse_to(client/user, html) as null
 	return  // body provided by modular override
 
-/datum/error_viewer/proc/build_header(datum/error_viewer/back_to, linear)
+/datum/error_viewer/proc/build_header(datum/error_viewer/back_to, linear as num|text) as text
 	// Common starter HTML for show_to
 
 	. = ""
@@ -38,11 +38,11 @@ GLOBAL_DATUM(error_cache, /datum/error_viewer/error_cache)
 
 	. += "[make_link("Refresh")]<br><br>"
 
-/datum/error_viewer/proc/show_to(user, datum/error_viewer/back_to, linear)
+/datum/error_viewer/proc/show_to(user /*: /client */, datum/error_viewer/back_to, linear as num|text) as null
 	// Specific to each child type
 	return
 
-/datum/error_viewer/proc/make_link(linktext, datum/error_viewer/back_to, linear)
+/datum/error_viewer/proc/make_link(linktext as text, datum/error_viewer/back_to, linear as num|text) as text
 	var/back_to_param = ""
 	if (!linktext)
 		linktext = name
@@ -58,14 +58,14 @@ GLOBAL_DATUM(error_cache, /datum/error_viewer/error_cache)
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/error_viewer/error_cache)
 /datum/error_viewer/error_cache
-	var/list/errors = list()
-	var/list/error_sources
+	var/list/errors = list() //: list(/datum/error_viewer/error_entry)
+	var/list/error_sources //: list(text = /datum/error_viewer/error_source)
 
 CAPABILITIES(/datum/error_viewer/error_cache)
 	owns_many(nameof(errors))
 	owns_many(nameof(error_sources))
 
-/datum/error_viewer/error_cache/show_to(user, datum/error_viewer/back_to, linear)
+/datum/error_viewer/error_cache/show_to(user /*: /client */, datum/error_viewer/back_to, linear as num|text)
 	var/html = build_header()
 	html += "<b>[GLOB.total_runtimes]</b> runtimes, <b>[GLOB.total_runtimes_skipped]</b> skipped<br><br>"
 	if (!linear)
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/error_viewer/error_cache)
 
 	browse_to(user, html)
 
-/datum/error_viewer/error_cache/proc/log_error(exception/e, list/desclines, skip_count)
+/datum/error_viewer/error_cache/proc/log_error(exception/e, list/desclines, skip_count as num) as null
 	if (!istype(e))
 		return // Abnormal exception, don't even bother
 
@@ -105,14 +105,14 @@ CAPABILITIES(/datum/error_viewer/error_cache)
 		var/const/viewtext = "\[view]" // Nesting these in other brackets went poorly
 		var/err_msg_delay
 		if(config?.loaded)
-			err_msg_delay = CONFIG_GET(number/error_msg_delay)
+			err_msg_delay = CONFIG_GET_NUMBER(error_msg_delay)
 		else
-			var/datum/config_entry/CE = /datum/config_entry/number/error_msg_delay
-			err_msg_delay = initial(CE.default)
+			var/datum/config_entry/CE /*: path /datum/config_entry */ = /datum/config_entry/number/error_msg_delay
+			err_msg_delay = num_or_null(initial(CE.default))
 		COOLDOWN_START(error_source, next_message_at, err_msg_delay)
 
 /datum/error_viewer/error_source
-	var/list/errors = list() // ALLOW(instance_list): d: error viewer state
+	var/list/errors = list() /* ALLOW(instance_list): d: error viewer state */ //: list(/datum/error_viewer/error_entry)
 	COOLDOWN_DECLARE(next_message_at)
 
 /datum/error_viewer/error_source/New(exception/e)
@@ -122,7 +122,7 @@ CAPABILITIES(/datum/error_viewer/error_cache)
 
 	name = "<b>\[[time_stamp()]]</b> Runtime in <b>[error_where(e)]</b>: <b>[html_encode(e.name)]</b>"
 
-/datum/error_viewer/error_source/show_to(user, datum/error_viewer/back_to, linear)
+/datum/error_viewer/error_source/show_to(user /*: /client */, datum/error_viewer/back_to, linear as num|text)
 	if (!istype(back_to))
 		back_to = GLOB.error_cache
 
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/error_viewer/error_entry)
 		usr_ref = "[REF(acting)]"
 		rel_set(src, nameof(usr_loc), get_turf(acting))
 
-/datum/error_viewer/error_entry/show_to(user, datum/error_viewer/back_to, linear)
+/datum/error_viewer/error_entry/show_to(user /*: /client */, datum/error_viewer/back_to, linear as num|text)
 	if (!istype(back_to))
 		back_to = error_source()
 
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/error_viewer/error_entry)
 
 	browse_to(user, html)
 
-/datum/error_viewer/error_entry/make_link(linktext, datum/error_viewer/back_to, linear)
+/datum/error_viewer/error_entry/make_link(linktext as text, datum/error_viewer/back_to, linear as num|text)
 	return is_skip_count ? name : ..()
 
 

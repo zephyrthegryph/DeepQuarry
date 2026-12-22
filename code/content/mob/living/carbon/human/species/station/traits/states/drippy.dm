@@ -21,7 +21,7 @@
 	var/decal_type = /obj/effect/decal/cleanable/blood/splatter
 
 	// Are we dripping or splattering?
-	var/list/drips = list()
+	var/list/drips /*: list(text) */ = list()
 	// Only a certain number of drips (or one large splatter) can be on a given turf.
 	for(var/obj/effect/decal/cleanable/blood/drip/drop in turf_contents_of_type(T, /obj/effect/decal/cleanable/blood/drip))
 		drips |= drop.drips
@@ -49,7 +49,7 @@
 	assign_fluorescent(B, 0)
 	B.set_invisibility(INVISIBILITY_NONE)
 
-/datum/trait_state/drippy/proc/create_color(datum/act/notice/A)
+/datum/trait_state/drippy/proc/create_color(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(ishuman(owner))
 		var/mob/living/carbon/human/temp_human = owner

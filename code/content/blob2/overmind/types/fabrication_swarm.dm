@@ -22,7 +22,7 @@
 	ai_aggressiveness = 50 //Really doesn't like you near it.
 	spore_type = /mob/living/simple_mob/mechanical/hivebot/swarm
 
-/datum/blob_type/fabrication_swarm/on_received_damage(obj/structure/blob/B, damage, damage_type, mob/living/attacker)
+/datum/blob_type/fabrication_swarm/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text, mob/living/attacker)
 	if(istype(B, /obj/structure/blob/normal))
 		if(damage > 0)
 			var/reinforce_probability = min(damage, 70)
@@ -31,12 +31,12 @@
 				replace_with(B, /obj/structure/blob/shield, B.overmind)
 	return ..()
 
-/datum/blob_type/fabrication_swarm/on_emp(obj/structure/blob/B, severity)
+/datum/blob_type/fabrication_swarm/on_emp(obj/structure/blob/B, severity as num)
 	B.adjust_integrity(-(30 / severity))
 
 /datum/blob_type/fabrication_swarm/on_chunk_tick(obj/item/blobcore_chunk/B)
 	var/turf/T = get_turf(B)
-	for(var/mob/living/L in view(world.view, T))
+	for(var/mob/living/L in exterior_seen(world.view, T))
 		if(L.stat != DEAD && HAS_SYNTHETIC_BIOLOGY(L))
 			L.mend(TREAT_PLATING_REPAIR, 1)
 			L.mend(TREAT_WIRING_REPAIR, 1)

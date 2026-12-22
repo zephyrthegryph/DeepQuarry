@@ -1,9 +1,25 @@
-// Opt-in RustyDream final approach for the mapped Merchant ferry.
+// Opt-in RustyDream physical grids for every ship. Both world params are accepted during the
+// migration and select the one grid configuration: read SHUTTLE_GRIDS_ENABLED, never a param.
 #define SHUTTLE_GRID_PARAMETER "shuttle-grids"
 #define MERCHANT_GRID_PARAMETER "merchant-grid"
+#define SHUTTLE_GRIDS_ENABLED (world.params[SHUTTLE_GRID_PARAMETER] == "1" || world.params[MERCHANT_GRID_PARAMETER] == "1")
 #define SHUTTLE_APPROACH_TIME (5 SECONDS)
-#define MERCHANT_APPROACH_TIME SHUTTLE_APPROACH_TIME
-#define MERCHANT_APPROACH_DISTANCE 32
+
+// A player-built ship's docking state (/datum/shuttle/constructed::dock_state).
+/// Free flight at home (commissioned, or back from a station).
+#define CUTTER_FREE "free"
+/// On the generic grid route from home to a generated station's berth.
+#define CUTTER_DOCKING "docking"
+/// Attached to a generated station's berth: an occupant of that station.
+#define CUTTER_DOCKED "docked"
+/// On the generic grid route from the station's berth back home.
+#define CUTTER_UNDOCKING "undocking"
+/// One leg of a cutter's route: departure, level crossing and final approach.
+#define CUTTER_DOCK_TIME (2 * SHUTTLE_APPROACH_TIME)
+/// Approach assists a cutter's leg may take before it is given up.
+#define CUTTER_DOCK_RETRIES 3
+/// The longest clear approach lane, in tiles, a cutter takes beyond a station's outer port.
+#define CUTTER_APPROACH_TILES 8
 
 // Shuttle flags
 #define SHUTTLE_FLAGS_NONE    0

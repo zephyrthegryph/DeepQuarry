@@ -6,7 +6,7 @@
 	w_class = ITEMSIZE_TINY
 
 
-/obj/item/tape_roll/proc/can_place(mob/living/carbon/human/H, mob/user)
+/obj/item/tape_roll/proc/can_place(mob/living/carbon/human/H, mob/user) as num
 	return !!user.restraint_evidence(H)
 
 MSG_DEF_SELF(tape/no_grip, span_danger("You need to have a firm grip on %T% before you can use %I%!"))
@@ -32,51 +32,51 @@ CAPABILITIES(/obj/item/tape_roll)
 			req(PROC_REF(mask_free)), req(PROC_REF(face_free))),
 		begins(MSG(tape/mouth_begin)), wait(3 SECONDS), then(PROC_REF(tape_mouth_done)))
 
-/obj/item/tape_roll/proc/aimed_at_eyes(datum/act/op/A)
+/obj/item/tape_roll/proc/aimed_at_eyes(datum/act/op/A) as num
 	return read_once(hud_of(A.actor)?.zone_sel?.selecting) == O_EYES
 
-/obj/item/tape_roll/proc/aimed_at_mouth(datum/act/op/A)
+/obj/item/tape_roll/proc/aimed_at_mouth(datum/act/op/A) as num
 	var/zone = read_once(hud_of(A.actor)?.zone_sel?.selecting)
 	return zone == O_MOUTH || zone == BP_HEAD
 
-/obj/item/tape_roll/proc/firm_grip(datum/act/op/A)
+/obj/item/tape_roll/proc/firm_grip(datum/act/op/A) /*returns: path*/
 	return (read_once(can_place(A.target, A.actor))) ? null : /datum/msg/tape/no_grip
 
 
-/obj/item/tape_roll/proc/has_head(datum/act/op/A)
+/obj/item/tape_roll/proc/has_head(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (!!read_once(H.organs_by_name[BP_HEAD])) ? null : /datum/msg/tape/no_head
 
 
-/obj/item/tape_roll/proc/has_eyes(datum/act/op/A)
+/obj/item/tape_roll/proc/has_eyes(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (!!read_once(H.has_eyes())) ? null : /datum/msg/tape/no_eyes
 
 
-/obj/item/tape_roll/proc/has_mouth(datum/act/op/A)
+/obj/item/tape_roll/proc/has_mouth(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (!!read_once(H.check_has_mouth())) ? null : /datum/msg/tape/no_mouth
 
 
-/obj/item/tape_roll/proc/eyes_free(datum/act/op/A)
+/obj/item/tape_roll/proc/eyes_free(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (!H.get_equipped_item(SLOT_ID_EYES)) ? null : /datum/msg/tape/eyes_covered
 
 
-/obj/item/tape_roll/proc/mask_free(datum/act/op/A)
+/obj/item/tape_roll/proc/mask_free(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (!H.get_equipped_item(SLOT_ID_MASK)) ? null : /datum/msg/tape/mask_worn
 
 
 /// A helmet or hat that covers the face keeps the tape off.
-/obj/item/tape_roll/proc/face_free(datum/act/op/A)
+/obj/item/tape_roll/proc/face_free(datum/act/op/A) as text
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/worn = H.get_equipped_item(SLOT_ID_HEAD)
 	return (!worn || !(read_once(worn_of(worn).covers) & FACE)) ? null : span_warning("Remove their [worn] first.")
 
-/obj/item/tape_roll/proc/tape_eyes_done(datum/act/op/A)
+/obj/item/tape_roll/proc/tape_eyes_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!can_place(H, user)) // the grip is checked again where the work ends
 		return OP_FAILED
 	act_message(user, H, others = span_danger("%U% has taped up %T%'s eyes!"))
@@ -84,9 +84,9 @@ CAPABILITIES(/obj/item/tape_roll)
 	play_sfx(src, SFX_EFFECTS_TAPE)
 	return OP_OK
 
-/obj/item/tape_roll/proc/tape_mouth_done(datum/act/op/A)
+/obj/item/tape_roll/proc/tape_mouth_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!can_place(H, user)) // the grip is checked again where the work ends
 		return OP_FAILED
 	act_message(user, H, others = span_danger("%U% has taped up %T%'s mouth!"))
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/tape_roll)
 	play_sfx(src, SFX_EFFECTS_TAPE)
 	return OP_OK
 
-/obj/item/tape_roll/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/tape_roll/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(stance == I_HELP)
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/tape_roll)
 				return ..()
 			return ITEM_INTERACT_SUCCESS
 
-/obj/item/tape_roll/proc/stick(obj/item/W, mob/user)
+/obj/item/tape_roll/proc/stick(obj/item/W, mob/user) as null
 	if(!istype(W, /obj/item/paper) || istype(W, /obj/item/paper/sticky) || !user.unEquip(W))
 		return
 	user.drop_from_inventory(W)
@@ -141,14 +141,14 @@ CAPABILITIES(/obj/item/tape_roll)
 	SHOULD_CALL_PARENT(FALSE)
 	return stuck.examine(user)
 
-/obj/item/ducttape/proc/attach(obj/item/W)
+/obj/item/ducttape/proc/attach(obj/item/W) as null
 	own_move(W, src, nameof(src.stuck)) // CONTAINED: the move takes it in
 	set_icon_state(W.icon_state + "_taped")
 	name = W.name + " (taped)"
 	overlays = W.overlays
 
 /// Old attack_self.
-/obj/item/ducttape/proc/interaction_self(datum/act/op/A)
+/obj/item/ducttape/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!stuck)
 		return TRUE
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/tape_roll)
 	return TRUE
 
 /// Old attackby.
-/obj/item/ducttape/proc/interaction_item(datum/act/op/A)
+/obj/item/ducttape/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!(istype(src, /obj/item/handcuffs/cable/tape) || istype(src, /obj/item/clothing/mask/muzzle/tape)))
@@ -184,11 +184,11 @@ CAPABILITIES(/obj/item/ducttape)
 	owns_one(nameof(stuck), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand.
-/obj/item/ducttape/proc/interaction_hand(datum/act/op/A)
+/obj/item/ducttape/proc/interaction_hand(datum/act/op/A) as num
 	set_anchored(FALSE)
 	return OP_DECLINE // Pick it up now that it's unanchored.
 
-/obj/item/ducttape/afterattack(A, mob/user, flag, params)
+/obj/item/ducttape/afterattack(A /*: /atom */, mob/user, flag as num, params as text)
 
 	if(!in_range(user, A) || istype(A, /obj/machinery/door) || !stuck)
 		return
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/item/ducttape)
 	set_anchored(TRUE)
 
 	if(params)
-		var/list/mouse_control = params2list(params)
+		var/list/mouse_control /*: list(text = text) */ = params2list(params)
 		if(mouse_control["icon-x"])
 			set_pixel_x(text2num(mouse_control["icon-x"]) - 16)
 			if(dir_offset & EAST)

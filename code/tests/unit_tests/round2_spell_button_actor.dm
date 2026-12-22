@@ -50,7 +50,7 @@
 	test_driver_end()
 
 /// The ability of `spell` that `user` has, or null.
-/datum/unit_test/proc/spell_ability_of(mob/user, datum/spell/spell)
+/datum/unit_test/proc/spell_ability_of(mob/user, datum/spell/spell) as /datum/action/spell_ability
 	for(var/datum/action/spell_ability/entry in user.actions)
 		if(entry.spell() == spell)
 			return entry

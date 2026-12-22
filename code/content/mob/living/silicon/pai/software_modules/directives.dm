@@ -12,7 +12,7 @@ CAPABILITIES(/datum/pai_software/directives)
 
 /datum/pai_software/directives/ui_data(datum/act/eval/A)
 	var/mob/living/silicon/pai/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = text) */ = list()
 
 	data["master"] = user.master
 	data["dna"] = user.master_dna
@@ -35,30 +35,30 @@ CAPABILITIES(/datum/pai_software/directives)
 	return M
 
 /// The carrier is who is asked for the sample.
-/datum/pai_software/directives/proc/dna_asked(datum/act/op/A)
+/datum/pai_software/directives/proc/dna_asked(datum/act/op/A) as /atom
 	return dna_carrier(A.actor)
 
 /// There is a carrier to ask.
-/datum/pai_software/directives/proc/dna_has_carrier(datum/act/op/A)
+/datum/pai_software/directives/proc/dna_has_carrier(datum/act/op/A) as num
 	return !!dna_carrier(A.actor)
 
 /// Why there is nobody to ask, or null.
-/datum/pai_software/directives/proc/dna_refusal(datum/act/op/A)
+/datum/pai_software/directives/proc/dna_refusal(datum/act/op/A) as /datum/msg/instance
 	return dna_carrier(A.actor) ? null : msg_reason("You are not being carried by anyone!")
 
-/datum/pai_software/directives/proc/dna_title(datum/act/op/A)
+/datum/pai_software/directives/proc/dna_title(datum/act/op/A) as text
 	return "[A.actor] Check DNA"
 
-/datum/pai_software/directives/proc/dna_question(datum/act/op/A)
+/datum/pai_software/directives/proc/dna_question(datum/act/op/A) as text
 	return "[A.actor] is requesting a DNA sample from you. Will you allow it to confirm your identity?"
 
 /// A pAI asks its carrier for a DNA sample. The op goes on on no too (the pAI is told).
-/datum/pai_software/directives/proc/ui_act_getdna(datum/act/op/A)
+/datum/pai_software/directives/proc/ui_act_getdna(datum/act/op/A) as num
 	var/mob/living/silicon/pai/P = A.actor
 	var/mob/living/M = dna_carrier(P)
 	if(A.step_value("dna"))
 		var/turf/T = get_turf(P.loc)
-		for (var/mob/v in viewers(T))
+		for (var/mob/v in exterior_viewers(T))
 			v.show_message(span_notice("[M] presses [M.p_their()] thumb against [P]."), 3, span_notice("[P] makes a sharp clicking sound as it extracts DNA material from [M]."), 2)
 		var/datum/dna/dna = M.dna
 		to_chat(P, span_infoplain(span_red("<h3>[M]'s UE string : [dna.unique_enzymes]</h3>")))

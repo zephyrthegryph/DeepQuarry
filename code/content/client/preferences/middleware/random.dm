@@ -11,7 +11,7 @@
 	)
 
 /datum/preference_middleware/random/get_constant_data()
-	var/list/randomizable = list()
+	var/list/randomizable /*: list(text) */ = list()
 
 	for (var/preference_type in GLOB.preference_entries)
 		var/datum/preference/preference = GLOB.preference_entries[preference_type]
@@ -24,7 +24,7 @@
 		"randomizable" = randomizable,
 	)
 
-/datum/preference_middleware/random/proc/randomize_character()
+/datum/preference_middleware/random/proc/randomize_character() as num
 	for (var/datum/preference/preference as anything in get_preferences_in_priority_order())
 		if (preferences().should_randomize(preference))
 			preferences().write_preference(preference, preference.create_random_value(preferences()))
@@ -32,7 +32,7 @@
 
 	return TRUE
 
-/datum/preference_middleware/random/proc/set_random_preference(list/params, mob/user)
+/datum/preference_middleware/random/proc/set_random_preference(list/params /*: list(text = json) */, mob/user) as num
 	var/requested_preference_key = params["preference"]
 	var/value = params["value"]
 
@@ -58,7 +58,7 @@
 	return TRUE
 
 /// Returns if a preference should be randomized.
-/datum/preferences/proc/should_randomize(datum/preference/preference, is_antag)
+/datum/preferences/proc/should_randomize(datum/preference/preference, is_antag as num) /*returns: param(is_antag)|num*/
 	if (!preference.is_randomizable())
 		return FALSE
 
@@ -74,7 +74,7 @@
 			return FALSE
 
 /// Given randomization flags, will return whether or not this preference should be randomized.
-/datum/preference/proc/included_in_randomization_flags(randomize_flags)
+/datum/preference/proc/included_in_randomization_flags(randomize_flags) as num
 	return TRUE
 
 

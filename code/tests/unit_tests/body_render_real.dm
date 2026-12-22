@@ -2,7 +2,7 @@
 // The fixture holds only the appearance of the character (code/tests/unit_tests/data/profile_saves/taur_wings_character.json).
 
 /// A human built from the fixture character by preferences copy_to, settled the way a spawn is (deferred redraws and bakes run out).
-/datum/unit_test/proc/real_character(fixture = "taur_wings_character")
+/datum/unit_test/proc/real_character(fixture = "taur_wings_character" as text) as /mob/living/carbon/human
 	var/list/overrides = json_decode(file2text("code/tests/unit_tests/data/profile_saves/[fixture].json"))
 	var/datum/preferences/test_stub/P = palette_test_prefs(overrides)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
@@ -15,7 +15,7 @@
 	return H
 
 /// The opaque pixels of `thing` seen facing `d`.
-/datum/unit_test/proc/real_pixels(thing, d)
+/datum/unit_test/proc/real_pixels(thing /*: /atom|/image|/mob/living/carbon/human */, d as num) as /list
 	return br_opaque(getFlatIcon(thing, d, no_anim = TRUE))
 
 /datum/unit_test/body_render_real_character
@@ -181,7 +181,7 @@
 
 /// Every appearance under `I` (its overlays, recursively) that is on the emissive plane or kept apart, as text: a blocker nested in a group of the mob
 /// is drawn into the mob's own (KEEP_TOGETHER) buffer, in black over the sprite it was to leave alone, so none may be nested.
-/datum/unit_test/proc/br_nested_blockers(I, list/into)
+/datum/unit_test/proc/br_nested_blockers(I /*: /image */, list/into) as /list
 	if(isnull(into))
 		into = list()
 	for(var/part in I:overlays)

@@ -36,7 +36,7 @@ CAPABILITIES(/datum/pai_software/sec_records)
 
 	return data
 
-/datum/pai_software/sec_records/proc/ui_act_select(datum/act/op/A, select)
+/datum/pai_software/sec_records/proc/ui_act_select(datum/act/op/A, select /*: /datum/data/record */) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/pai/P = user
 	var/datum/data/record/record = select

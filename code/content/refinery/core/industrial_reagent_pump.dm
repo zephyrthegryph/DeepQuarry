@@ -40,13 +40,13 @@ CAPABILITIES(/obj/machinery/reagent_refinery/pump)
 	if(R?.total_volume >= 5)
 		look.overlay(look_overlay_image(icon, "pump_r", color = R.tint, dir = dir))
 
-/obj/machinery/reagent_refinery/pump/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/pump/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// pumps, furnaces, splitters and filters can only be FED in a straight line
 	if(source_forward_dir != dir)
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
-/obj/machinery/reagent_refinery/pump/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/pump/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_INPUT, .)

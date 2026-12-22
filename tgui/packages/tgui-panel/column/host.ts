@@ -214,8 +214,13 @@ export class ColumnHost {
             return;
           message = {
             ...message,
-            ...trackCommand(backend.store, generation, ++sequence, (current) =>
-              backend.send('snapshot/resync', { generation: current }),
+            ...trackCommand(
+              backend.store,
+              generation,
+              ++sequence,
+              (current) =>
+                backend.send('snapshot/resync', { generation: current }),
+              message,
             ),
           };
         }
@@ -460,7 +465,11 @@ export class ColumnHost {
 
   /** Whether a window's header offers float and close, and a drag out floats it: the server says so (closable) and it may leave. */
   hasWindowButtons(wid: string): boolean {
-    return this.windowConfig(wid)?.closable !== false && this.mayLeave(wid);
+    return (
+      this.state.windows[wid]?.iface !== CHAT_INTERFACE &&
+      this.windowConfig(wid)?.closable !== false &&
+      this.mayLeave(wid)
+    );
   }
 
   /**

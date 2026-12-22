@@ -15,7 +15,7 @@
 	//blood stuff
 	var/mode = 1 as num // 1 is injecting, 0 is taking blood.
 	var/obj/item/reagent_containers/beaker
-	var/static/list/transfer_amounts = list(REM, 1, 2)
+	var/static/list/transfer_amounts = list(REM, 1, 2) //: list(num)
 	var/transfer_amount = 1 as num
 
 CAPABILITIES(/obj/structure/medical_stand)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/structure/medical_stand)
 MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 
 /// Only a living thing works the stand's menu.
-/obj/structure/medical_stand/proc/actor_is_living(datum/act/op/A)
+/obj/structure/medical_stand/proc/actor_is_living(datum/act/op/A) /*returns: path*/
 	return (isliving(A.actor)) ? null : MSG(medical_stand/cannot)
 
 /obj/structure/medical_stand/var/mob/living/carbon/human/breather
@@ -69,7 +69,7 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 			look.overlay(look_overlay_image('icons/obj/medical_stand.dmi', fill_look_state(percent), color = reagents.get_color()))
 
 /// The overlay state of the tank by what it holds.
-/obj/structure/medical_stand/proc/tank_look_state(obj/item/tank/T)
+/obj/structure/medical_stand/proc/tank_look_state(obj/item/tank/T) as text
 	if(istype(T, /obj/item/tank/anesthetic))
 		return "tank_anest"
 	if(istype(T, /obj/item/tank/nitrogen))
@@ -81,7 +81,7 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 	return "tank_other"
 
 /// The overlay state of the reagent bag by how full it is (under a tenth the bare "reagent").
-/obj/structure/medical_stand/proc/fill_look_state(percent)
+/obj/structure/medical_stand/proc/fill_look_state(percent as num) as text
 	switch(percent)
 		if(10 to 24)
 			return "reagent10"
@@ -108,12 +108,12 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm): dragged onto a patient, the stand attaches
 /// or detaches what the actor picks, then the native drop goes on.
-/obj/structure/medical_stand/proc/stand_dropped(datum/act/input/A)
+/obj/structure/medical_stand/proc/stand_dropped(datum/act/input/A) as text
 	var/mob/living/carbon/human/target = A.over
 	var/mob/user = A.actor
 	if(!ismob(user) || user.stat == DEAD || !CanMouseDrop(target, user))
 		return INPUT_FALLTHROUGH
-	var/list/available_options = list()
+	var/list/available_options /*: list(text) */ = list()
 	if (tank)
 		available_options += "Gas mask"
 	if (beaker)
@@ -132,13 +132,13 @@ MSG_DEF_SELF(medical_stand/cannot, "You can't do that.")
 CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	ref_one(nameof(patient), /mob/living/carbon/human)
 
-/obj/structure/medical_stand/proc/attach_choice_made(datum/act/request/A)
+/obj/structure/medical_stand/proc/attach_choice_made(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/medical_stand_attach/R = A.request
 	attach_action(R.answerer, A.answer.value, R.patient)
 
-/obj/structure/medical_stand/proc/attach_action(mob/user, action_type, mob/living/carbon/human/target)
+/obj/structure/medical_stand/proc/attach_action(mob/user, action_type as text, mob/living/carbon/human/target) as null
 	if(!user || user.stat == DEAD || !CanMouseDrop(target, user))
 		return
 	switch (action_type)
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 					MSG_OTHERS(span_infoplain(span_bold("%U%") + " begins inserting needle into %T%'s vein.")))
 				perform_op(user, src, "insert_needle", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("patient" = target))
 
-/obj/structure/medical_stand/proc/needle_removed(datum/act/op/A)
+/obj/structure/medical_stand/proc/needle_removed(datum/act/op/A) as num
 	if(!attached())
 		return OP_OK
 	visible_message("\The [attached()] is taken off \the [src]")
@@ -169,7 +169,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	return OP_OK
 
 /// The hand slipped: the user moved, or the patient did, before the needle was in.
-/obj/structure/medical_stand/proc/needle_slipped(datum/act/op/A)
+/obj/structure/medical_stand/proc/needle_slipped(datum/act/op/A) as null
 	var/mob/living/carbon/human/target = A.arg("patient")
 	var/mob/user = A.actor
 	if(!target || !user)
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	act_message(user, target, MSG_SELF(span_notice("Your hand slips and pricks %T%.")), MSG_OTHERS(span_notice("%U%'s hand slips and pricks %T%.")))
 	target.injure(INJURY_PIERCE, 3, pick(BP_R_ARM, BP_L_ARM), src)
 
-/obj/structure/medical_stand/proc/needle_inserted(datum/act/op/A)
+/obj/structure/medical_stand/proc/needle_inserted(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.arg("patient")
 	var/mob/user = A.actor
 	if(QDELETED(target) || !Adjacent(target))
@@ -190,7 +190,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	rel_set(src, nameof(attached), target)
 	return OP_OK
 
-/obj/structure/medical_stand/proc/mask_removed(datum/act/op/A)
+/obj/structure/medical_stand/proc/mask_removed(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.arg("patient")
 	if(!can_apply_to_target(target, A.actor))
 		return OP_OK
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	src.visible_message(span_infoplain(span_bold("\The [contained]") + " slips to \the [src]!"))
 	return OP_OK
 
-/obj/structure/medical_stand/proc/mask_placed(datum/act/op/A)
+/obj/structure/medical_stand/proc/mask_placed(datum/act/op/A) as num
 	var/mob/living/carbon/human/target = A.arg("patient")
 	var/mob/user = A.actor
 	if(!can_apply_to_target(target, user))
@@ -220,8 +220,8 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 
 /// Old attack_hand (it never reached the structure gate).
 /// What a hand on the stand can do now.
-/obj/structure/medical_stand/proc/hand_options(datum/act/op/A)
-	var/list/available_options = list()
+/obj/structure/medical_stand/proc/hand_options(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/available_options /*: list(text) */ = list()
 	if (tank)
 		available_options += "Toggle valve"
 		available_options += "Remove tank"
@@ -230,12 +230,12 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	return available_options
 
 /// More than one thing to do: the hand asks which.
-/obj/structure/medical_stand/proc/hand_options_many(datum/act/op/A)
+/obj/structure/medical_stand/proc/hand_options_many(datum/act/op/A) as num
 	return length(hand_options(A)) > 1
 
-/obj/structure/medical_stand/proc/medical_stand_interaction_hand(datum/act/op/A)
+/obj/structure/medical_stand/proc/medical_stand_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/list/available_options = hand_options(A)
+	var/list/available_options /*: list(text) */ = hand_options(A)
 	var/choice = A.step_value("action")
 	if(isnull(choice) && length(available_options) == 1)
 		choice = available_options[1]
@@ -243,7 +243,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 		stand_action(user, choice)
 	return TRUE
 
-/obj/structure/medical_stand/proc/stand_action(mob/user, action_type)
+/obj/structure/medical_stand/proc/stand_action(mob/user, action_type) as null
 	switch (action_type)
 		if ("Remove tank")
 			if (!tank)
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 				beaker.forceMove(loc)
 				rel_take(src, nameof(beaker))
 
-/obj/structure/medical_stand/proc/medical_stand_toggle_mode_effect(datum/act/op/A)
+/obj/structure/medical_stand/proc/medical_stand_toggle_mode_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.incapacitated())
 		return OP_OK
@@ -291,23 +291,23 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	to_chat(user, "The IV drip is now [mode ? "injecting" : "taking blood"].")
 	return OP_OK
 
-/obj/structure/medical_stand/proc/stand_title(datum/act/op/A)
+/obj/structure/medical_stand/proc/stand_title(datum/act/op/A) as text
 	return "[src]"
 
-/obj/structure/medical_stand/proc/transfer_amount_choices(datum/act/op/A)
+/obj/structure/medical_stand/proc/transfer_amount_choices(datum/act/op/A) as /list /*returns: list(num)*/
 	return transfer_amounts
 
 /// The amount per transfer the question was answered with.
-/obj/structure/medical_stand/proc/set_APTFT_effect(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/structure/medical_stand/proc/set_APTFT_effect(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return OP_OK
-	var/N = answer.value
+	var/N = num_or_null(answer.value)
 	if(N)
 		transfer_amount = N
 	return OP_OK
 
-/obj/structure/medical_stand/proc/attach_mask(mob/living/carbon/C)
+/obj/structure/medical_stand/proc/attach_mask(mob/living/carbon/C) as num
 	if(C && istype(C))
 		if(C.equip_to_slot_if_possible(contained, SLOT_ID_MASK))
 			if(tank)
@@ -315,7 +315,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 			rel_set(src, nameof(breather), C)
 			return TRUE
 
-/obj/structure/medical_stand/proc/can_apply_to_target(mob/living/carbon/human/target, mob/user)
+/obj/structure/medical_stand/proc/can_apply_to_target(mob/living/carbon/human/target, mob/user) as num
 	if(!user)
 		user = target
 	// Check target validity
@@ -353,7 +353,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	return 1
 
 /// Old attackby.
-/obj/structure/medical_stand/proc/medical_stand_interaction_item(datum/act/op/A)
+/obj/structure/medical_stand/proc/medical_stand_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/tank))
@@ -378,7 +378,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 		return TRUE
 	return OP_DECLINE
 
-/obj/structure/medical_stand/proc/wrench_used(datum/act/op/A)
+/obj/structure/medical_stand/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(valve_opened)
 		to_chat(user, span_warning("Close the valve first."))
@@ -394,7 +394,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 /obj/structure/medical_stand/examine(mob/user)
 	. = ..()
 
-	if (get_dist(src, user) > 2)
+	if (exterior_dist(src, user) > 2)
 		return
 
 	if(beaker)
@@ -417,7 +417,7 @@ CAPABILITIES(/datum/prompt/choice/medical_stand_attach)
 	else
 		. += span_notice("There is no tank.")
 
-/obj/structure/medical_stand/proc/medical_stand_step(datum/act/timer/A)
+/obj/structure/medical_stand/proc/medical_stand_step(datum/act/timer/A) as null
 	//Gas Stuff
 	if(breather())
 		if(!can_apply_to_target(breather()))

@@ -1,4 +1,4 @@
-/obj/item/melee/baton/slime/get_mechanics_info(list/additional_information)
+/obj/item/melee/baton/slime/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This baton will stun a slime or other slime-based lifeform for about five seconds, if hit with it while on.") + additional_information)
 
 /obj/item/melee/baton/slime
@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/melee/baton/slime)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_combat(force = 9))
 
-/obj/item/melee/baton/slime/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/baton/slime/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(istype(M) && status) // Is it on?
 		if(kind_of(M).mob_class & MOB_CLASS_SLIME) // Are they some kind of slime? (Prommies might pass this check someday).
 			if(isslime(M))
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/melee/baton/slime/loaded)
 	owns_one(nameof(bcell), /obj/item/cell, starts = /obj/item/cell/device) // starts with a cell installed
 
 // Xeno stun gun + projectile
-/obj/item/gun/energy/taser/xeno/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/taser/xeno/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This gun will stun a slime or other lesser slimy lifeform for about two seconds if hit with the projectile it fires.") + additional_information)
 
 /obj/item/gun/energy/taser/xeno
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/gun/energy/taser/xeno/sec)
 /obj/item/projectile/beam/stun/xeno/weak //Weaker variant for non-research equipment, turrets, or rapid fire types.
 	agony = 3
 
-/obj/item/projectile/beam/stun/xeno/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/beam/stun/xeno/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	if(isliving(target))
 		var/mob/living/L = target
 		if(kind_of(L).mob_class & MOB_CLASS_SLIME)
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/xenobio)
 	op("interaction_item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_hand.
-/obj/item/xenobio/proc/interaction_hand(datum/act/op/A)
+/obj/item/xenobio/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src && loaded_item)
 		user.put_in_hands(loaded_item)
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/item/xenobio)
 	return OP_OK
 
 /// Old attackby.
-/obj/item/xenobio/proc/interaction_item(datum/act/op/A)
+/obj/item/xenobio/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, loadable_item))
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/xenobio)
 	return OP_DECLINE
 
 /// Old attack_self.
-/obj/item/xenobio/proc/interaction_self(datum/act/op/A)
+/obj/item/xenobio/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(loaded_item)
 		user.put_in_hands(loaded_item)
@@ -214,14 +214,14 @@ CAPABILITIES(/obj/item/xenobio)
 	name = "portable slime processor"
 	desc = "An industrial grinder used to automate the process of slime core extraction.  It can also recycle biomatter. This one appears miniturized"
 	icon_state = "chainsaw0"
-	var/list/to_be_processed
+	var/list/to_be_processed //: list(/atom/movable)
 	var/monkeys_recycled = 0 as num
 
 /// Set after a monkey is ground: make_cubes() runs every second while it is (every()).
 /obj/item/slime_grinder/var/cube_making = FALSE as num
 
 /// What the grinder is working on: the handle (handle_of) of the target of the running grind, or "cubes" while the last monkey's cubes are made. Null: free.
-/obj/item/slime_grinder/var/grinding = null
+/obj/item/slime_grinder/var/grinding = null //: num|text|null
 
 // Instead of bringing the slime to the grinder, lets bring the grinder to the slime! This will process slimes and monkies one at a time:
 // the grinder is busy for a whole grind, a slime's cores one timed action each, a monkey one timed action and then the cubes.
@@ -235,25 +235,25 @@ CAPABILITIES(/obj/item/slime_grinder)
 		claims(0), starts(PROC_REF(grind_started)), wait(1.5 SECONDS), on_interrupt(PROC_REF(grind_ended)), then(PROC_REF(grind_core_done)))
 
 /// Requirement: nothing else is being ground (another target, or the cubes of the last monkey). The grind the op itself started does not refuse it.
-/obj/item/slime_grinder/proc/grinder_free(datum/act/op/A)
+/obj/item/slime_grinder/proc/grinder_free(datum/act/op/A) /*returns: path*/
 	var/working = read_once(grinding) // a plain var: the juicer starts inside the wait, and a published write there would re-check the op half-started
 	return (isnull(working) || working == handle_of(A.target)) ? null : MSG(req_failed)
 
 /// Requirement: the target is a dead slime or a dead monkey.
-/obj/item/slime_grinder/proc/target_processable(datum/act/op/A)
+/obj/item/slime_grinder/proc/target_processable(datum/act/op/A) as /datum/msg/instance
 	return insert_refusal(A.target)
 
 /// The juicer starts and the grinder is busy until the grind ends.
-/obj/item/slime_grinder/proc/grind_started(datum/act/op/A)
+/obj/item/slime_grinder/proc/grind_started(datum/act/op/A) as null
 	play_sfx(src, SFX_MACHINES_JUICER)
 	grinding = handle_of(A.target)
 
 /// A grind that ends without finishing: the grinder is free again.
-/obj/item/slime_grinder/proc/grind_ended(datum/act/op/A)
+/obj/item/slime_grinder/proc/grind_ended(datum/act/op/A) as null
 	grinding = null
 
 /// One core out of the slime; the next core is the same op again, and a slime with none left is consumed.
-/obj/item/slime_grinder/proc/grind_core_done(datum/act/op/A)
+/obj/item/slime_grinder/proc/grind_core_done(datum/act/op/A) as num
 	var/mob/living/simple_mob/slime/S = A.target
 	grinding = null
 	if(S.cores > 0)
@@ -267,7 +267,7 @@ CAPABILITIES(/obj/item/slime_grinder)
 	consumed(S, src)
 	return OP_OK
 
-/obj/item/slime_grinder/proc/grind_monkey(datum/act/op/A)
+/obj/item/slime_grinder/proc/grind_monkey(datum/act/op/A) as num
 	play_sfx(src, SFX_EFFECTS_SPLAT)
 	consumed(A.target, src)
 	monkeys_recycled++
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/slime_grinder)
 	return OP_OK
 
 /// One monkey cube a second while four monkeys' worth is recycled.
-/obj/item/slime_grinder/proc/make_cubes(datum/act/timer/A)
+/obj/item/slime_grinder/proc/make_cubes(datum/act/timer/A) as null
 	if(monkeys_recycled < 4)
 		grinding = null
 		set_cube_making(FALSE)
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/slime_grinder)
 	monkeys_recycled -= 4
 
 /// Why AM can't go in to be processed, or null: a dead slime or a dead monkey is taken (admission.md D6: a pure reason).
-/obj/item/slime_grinder/proc/insert_refusal(atom/movable/AM)
+/obj/item/slime_grinder/proc/insert_refusal(atom/movable/AM) as /datum/msg/instance
 	if(istype(AM, /mob/living/simple_mob/slime))
 		var/mob/living/simple_mob/slime/S = AM
 		return read_once(S.stat) == DEAD ? null : msg_reason("\The [src] cannot process \the [AM] at this time.")

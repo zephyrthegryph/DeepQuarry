@@ -9,12 +9,12 @@
 	icon_state = "sky_slow"
 	dir = SOUTH
 	var/does_skyfall = TRUE as num
-	var/list/skyfall_levels
+	var/list/skyfall_levels //: list(num)
 
-/turf/open/fixed/floor/sky/proc/prepare_skyfall_glow()
+/turf/open/fixed/floor/sky/proc/prepare_skyfall_glow() as null
 	if(does_skyfall && !LAZYLEN(skyfall_levels))
 		log_mapping("## ERROR [x],[y],[z], [get_area(src)] doesn't have skyfall_levels defined! Can't skyfall!")
-	if(locate_in_list(orange(src,1), /turf/simulated))
+	if(locate_in_list(exterior_orange(src,1), /turf/simulated))
 		set_glow(src, GLOW(2, 2, color))
 
 /turf/open/fixed/floor/sky/Entered(atom/movable/AM,atom/oldloc)
@@ -48,7 +48,7 @@
 
 	do_fall(source)
 
-/turf/open/fixed/floor/sky/proc/do_fall(atom/movable/source)
+/turf/open/fixed/floor/sky/proc/do_fall(atom/movable/source) as null
 	//Bye
 	if(!LAZYLEN(skyfall_levels))
 		return

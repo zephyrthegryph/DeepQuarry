@@ -22,10 +22,10 @@
 	length_upper_bound = 12 MINUTES
 	var/tmp/turf/chosen_turf_with_windows
 	var/tmp/obj/structure/window/chosen_window
-	var/list/collateral_windows
+	var/list/collateral_windows //: list(/obj/structure/window)
 
 /datum/event2/event/window_break/set_up()
-	var/list/areas = find_random_areas()
+	var/list/areas /*: list(/area) */ = find_random_areas()
 	if(!LAZYLEN(areas))
 		log_game("Window Break event could not find any areas. Aborting.")
 		abort()
@@ -106,7 +106,7 @@
 
 // Checks if a window is adjacent to a space tile, and also that the opposite direction is open.
 // This is done to avoid getting caught in corner parts of windows.
-/datum/event2/event/window_break/proc/is_window_to_space(obj/structure/window/W)
+/datum/event2/event/window_break/proc/is_window_to_space(obj/structure/window/W) as num
 	for(var/direction in GLOB.cardinal)
 		var/turf/T = get_step(W, direction)
 		if(T.is_space())
@@ -116,7 +116,7 @@
 	return FALSE
 
 //TL;DR: breadth first search for all connected turfs with windows
-/datum/event2/event/window_break/proc/gather_collateral_windows(obj/structure/window/target_window)
+/datum/event2/event/window_break/proc/gather_collateral_windows(obj/structure/window/target_window) as /list /*returns: list(/obj/structure/window)*/
 	var/list/turf/frontier_set = list(target_window.loc)
 	var/list/obj/structure/window/result_set = list()
 	var/list/turf/explored_set = list()

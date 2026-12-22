@@ -23,23 +23,23 @@ CAPABILITIES(/obj/machinery/computer/fusion_core_control)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_core_control)))
 
 /// Declared setup: prepare core monitor, after the complete parent chain.
-/obj/machinery/computer/fusion_core_control/proc/prepare_core_monitor()
+/obj/machinery/computer/fusion_core_control/proc/prepare_core_monitor() as null
 	monitor.core_tag = id_tag
 
 
-/obj/machinery/computer/fusion_core_control/proc/open_monitor(datum/act/op/A)
+/obj/machinery/computer/fusion_core_control/proc/open_monitor(datum/act/op/A) as num
 	monitor.tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/fusion_core_control/proc/tag_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/computer/fusion_core_control/proc/tag_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	var/new_ident = sanitize_text(answer?.value)
 	if(new_ident && A.actor?.Adjacent(src))
 		monitor.core_tag = new_ident
 	return OP_OK
 
 //Returns 1 if the machine can be interacted with via this console.
-/obj/machinery/computer/fusion_core_control/proc/check_core_status(obj/machinery/power/fusion_core/C)
+/obj/machinery/computer/fusion_core_control/proc/check_core_status(obj/machinery/power/fusion_core/C) as num
 	return istype(C) ? C.check_core_status() : FALSE
 
 /// The core this console is viewing: a relation view, null once that core is deleted.

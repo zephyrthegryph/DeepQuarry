@@ -1,7 +1,7 @@
 // The state guard (unit_test_globals_guard): a scalar global that flips is reported, a declared diagnostic counter (GLOBAL_COUNTER) is not.
 
 /// A plain global number that flips 0 -> 1 is reported as a leak, whatever its name.
-GLOBAL_VAR_INIT(guard_probe_flag, 0)
+GLOBAL_VAR_INIT(guard_probe_flag, 0) //: num|null
 
 /datum/unit_test/state_guard_reports_a_global_flag_flip
 

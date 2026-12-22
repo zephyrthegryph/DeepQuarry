@@ -8,7 +8,7 @@
 	density = TRUE
 	max_integrity = 100
 	var/datum/material/material
-	var/material_colour // the material's icon colour, kept beside it for the look
+	var/material_colour /* the material's icon colour, kept beside it for the look */ //: text|null
 
 CAPABILITIES(/obj/structure/barricade)
 	passable(pass_flags = PASSTABLE) // movers with PASSTABLE go through (admission.md D7: the old CanPass override)
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/structure/barricade)
 /obj/structure/barricade/var/barricade_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/structure/barricade/proc/build_of(material_name)
+/obj/structure/barricade/proc/build_of(material_name /*: text */) as null
 	set_material(get_material_by_name("[material_name || MAT_WOOD]"))
 	if(!material)
 		spent(src)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/structure/barricade)
 	return material
 
 /// Barricades are cover: small rounds mostly bury themselves, heavy ones and beams bite.
-/obj/structure/barricade/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/barricade/projectile_damage(obj/item/projectile/P, def_zone as text)
 	var/heavy = P.get_structure_damage() > 30
 	if(P.obj_damage_type() == BURN)
 		return receive_projectile(P, def_zone, heavy ? 0.5 : 0.25)
@@ -45,21 +45,21 @@ CAPABILITIES(/obj/structure/barricade)
 MSG_DEF(barricade/repairing, null, span_notice("%U% begins to repair %T%."))
 
 /// A sheet of its own material, held to a barricade that is hurt, repairs it.
-/obj/structure/barricade/proc/repairs_it(datum/act/op/A)
+/obj/structure/barricade/proc/repairs_it(datum/act/op/A) /*returns: path*/
 	var/obj/item/stack/D = A.held
 	return (get_integrity_damage() > 0 && read_once(D.get_material_name()) == read_once(material.name)) ? null : MSG(req_failed)
 
-/obj/structure/barricade/proc/repair_started(datum/act/op/A)
+/obj/structure/barricade/proc/repair_started(datum/act/op/A) as null
 	A.actor.setClickCooldown(A.actor.get_attack_speed(A.held))
 
-/obj/structure/barricade/proc/repaired(datum/act/op/A)
+/obj/structure/barricade/proc/repaired(datum/act/op/A) as null
 	if(get_integrity_damage() <= 0)
 		return
 	repair_damage(max_integrity)
 	act_message(A.actor, src, others = span_notice("%U% repairs %T%."))
 
 /// Old attackby: anything else hits it (a sheet of any kind that does not repair it does nothing).
-/obj/structure/barricade/proc/interaction_item(datum/act/op/A)
+/obj/structure/barricade/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(user.get_attack_speed(W))
@@ -77,7 +77,7 @@ MSG_DEF(barricade/repairing, null, span_notice("%U% begins to repair %T%."))
 			receive_weapon_hit(W, user, combat_of(W).force * 0.75)
 	return OP_OK
 
-/obj/structure/barricade/atom_destruction(damage_flag)
+/obj/structure/barricade/atom_destruction(damage_flag as num|text)
 	dismantle()
 	return ..()
 
@@ -98,7 +98,7 @@ MSG_DEF(barricade/repairing, null, span_notice("%U% begins to repair %T%."))
 	receive_generic_attack(user, damage)
 	return OP_OK
 
-/obj/structure/barricade/proc/dismantle()
+/obj/structure/barricade/proc/dismantle() as null
 	material.place_dismantled_product(get_turf(src))
 	visible_message(span_danger("\The [src] falls apart!"))
 	consume(src)
@@ -121,7 +121,7 @@ MSG_DEF(barricade/repairing, null, span_notice("%U% begins to repair %T%."))
 CAPABILITIES(/obj/structure/barricade/sandbag)
 	smoothing()
 
-/obj/structure/barricade/sandbag/build_of(material_name)
+/obj/structure/barricade/sandbag/build_of(material_name /*: text */)
 	..()
 	if(QDELETED(src))
 		return
@@ -148,11 +148,11 @@ DESTROY_EFFECTS(/obj/structure/barricade/sandbag, new /datum/destroy_effects_dat
 		var/connect = connections?[i] || 0
 		look.overlay(look_overlay_image('icons/obj/sandbags.dmi', "sandbags[connect]", color = material_colour, dir = 1<<(i-1)))
 
-/obj/structure/barricade/sandbag/update_connections(propagate = 0, obj/structure/barricade/sandbag/ignore = null)
+/obj/structure/barricade/sandbag/update_connections(propagate = 0 as num, obj/structure/barricade/sandbag/ignore = null)
 	if(!material)
 		return
-	var/list/dirs = list()
-	for(var/obj/structure/barricade/sandbag/S in orange(src, 1))
+	var/list/dirs /*: list(num) */ = list()
+	for(var/obj/structure/barricade/sandbag/S in exterior_orange(src, 1))
 		if(!S.material)
 			continue
 		if(S == ignore)
@@ -160,11 +160,11 @@ DESTROY_EFFECTS(/obj/structure/barricade/sandbag, new /datum/destroy_effects_dat
 		if(propagate >= 1)
 			S.update_connections(propagate - 1, ignore)
 		if(can_join_with(S))
-			dirs += get_dir(src, S)
+			dirs += exterior_get_dir(src, S)
 
 	set_connections(string_list(dirs_to_corner_states(dirs)))
 
-/obj/structure/barricade/sandbag/proc/can_join_with(obj/structure/barricade/sandbag/S)
+/obj/structure/barricade/sandbag/proc/can_join_with(obj/structure/barricade/sandbag/S) as num
 	if(material == S.material)
 		return 1
 	return 0
@@ -176,6 +176,6 @@ DESTROY_EFFECTS(/obj/structure/barricade/sandbag, new /datum/destroy_effects_dat
 		if(istype(mover, /obj/item/projectile))
 			var/obj/item/projectile/P = mover
 
-			if(P.firer && get_dist(P.firer, src) > 1)	// If you're firing from adjacent turfs, you are unobstructed.
+			if(P.firer && exterior_dist(P.firer, src) > 1)	// If you're firing from adjacent turfs, you are unobstructed.
 				if(combat_of(P).armor_penetration < (material.protectiveness() + material.strength) || prob(33))
 					return FALSE

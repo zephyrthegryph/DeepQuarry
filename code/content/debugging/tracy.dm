@@ -6,11 +6,11 @@ GLOBAL_REAL(Tracy, /datum/tracy)
 	/// Is byond-tracy enabled and running?
 	VAR_FINAL/enabled = FALSE as num
 	/// The error text, if initializing byond-tracy errored.
-	VAR_FINAL/error
+	VAR_FINAL/error //: num|text|null
 	/// A description of what / who enabled byond-tracy.
-	VAR_FINAL/init_reason
+	VAR_FINAL/init_reason //: text|null
 	/// A path to the file containing the output trace, if any.
-	VAR_FINAL/trace_path
+	VAR_FINAL/trace_path //: text|null
 
 /datum/tracy/New()
 	if(!isnull(Tracy))
@@ -24,7 +24,7 @@ GLOBAL_REAL(Tracy, /datum/tracy)
 	return ..()
 
 /// Tries to initialize byond-tracy.
-/datum/tracy/proc/enable(init_reason)
+/datum/tracy/proc/enable(init_reason as text) as num
 #ifndef OPENDREAM_REAL
 	if(enabled)
 		return TRUE
@@ -57,8 +57,8 @@ GLOBAL_REAL(Tracy, /datum/tracy)
 	return FALSE
 #endif
 
-/datum/tracy/vv_edit_var(var_name, var_value)
+/datum/tracy/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return FALSE // no.
 
-/datum/tracy/CanProcCall(procname)
+/datum/tracy/CanProcCall(procname as text)
 	return FALSE // double no.

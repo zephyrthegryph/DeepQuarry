@@ -12,7 +12,7 @@
 	GLOB.act_report_capture = null
 	test_driver_end()
 
-/datum/unit_test/veto/proc/run_veto()
+/datum/unit_test/veto/proc/run_veto() as null
 	return
 
 /datum/unit_test/veto/instead_takes_over_and_unobserve_ends_it

@@ -17,29 +17,29 @@
 // If hooded, have [kit_icon]_suit_t in both files for the hood-up version.
 // If not using the default overlay, have [kit_icon]_light in both files for custom light overlays.
 
-GLOBAL_LIST_INIT(custom_items, load_custom_items())
+GLOBAL_LIST_INIT(custom_items, load_custom_items()) //: list(text = list(/datum/custom_item))
 
 /datum/custom_item
 	var/assoc_key as text|null
 	var/character_name as text|null
 	var/inherit_inhands = 1 as num //if unset, and inhands are not provided, then the inhand overlays will be invisible.
-	var/item_icon
-	var/item_desc
-	var/name
+	var/item_icon as text|null
+	var/item_desc as text|null
+	var/name as text|null
 	var/item_path = /obj/item //: path|null
 	var/req_access = 0 as num
-	var/list/req_titles
-	var/kit_name
-	var/kit_desc
-	var/kit_icon
-	var/additional_data //for modular modkits, item path; for mech modkits, allowed mechs; for voidsuit modkits, light overlays
+	var/list/req_titles //: list(text)
+	var/kit_name as text|null
+	var/kit_desc as text|null
+	var/kit_icon as text|null
+	var/additional_data as text|null //for modular modkits, item path; for mech modkits, allowed mechs; for voidsuit modkits, light overlays
 
-/datum/custom_item/proc/spawn_item(newloc)
+/datum/custom_item/proc/spawn_item(newloc /*: /turf */) as /obj/item
 	var/obj/item/citem = new item_path(newloc)
 	apply_to_item(citem)
 	return citem
 
-/datum/custom_item/proc/apply_to_item(obj/item/item)
+/datum/custom_item/proc/apply_to_item(obj/item/item) as /obj/item
 	if(!item)
 		return
 	if(name)
@@ -63,8 +63,8 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 			item.set_item_state(null)
 			item.set_icon_override(CUSTOM_ITEM_MOB)
 
-		var/obj/item/clothing/under/U = item
-		if(istype(U))
+		if(istype(item, /obj/item/clothing/under))
+			var/obj/item/clothing/under/U = item
 			U.worn_state = U.icon_state
 			U.update_rolldown_status()
 
@@ -74,9 +74,9 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 		K.set_info(kit_name, kit_desc, kit_icon, additional_data = additional_data)
 	return item
 
-/datum/custom_item/proc/apply_inherit_inhands(obj/item/item)
-	var/list/new_item_icons = list()
-	var/list/new_item_state_slots = list()
+/datum/custom_item/proc/apply_inherit_inhands(obj/item/item) as null
+	var/list/new_item_icons /*: list(text = /icon|null) */ = list()
+	var/list/new_item_state_slots /*: list(text = null|text) */ = list()
 
 	var/list/available_states = icon_states_fast(CUSTOM_ITEM_MOB)
 
@@ -94,7 +94,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 	item.set_item_icons(new_item_icons)
 
 //this has to mirror the way update_inv_*_hand() selects the state
-/datum/custom_item/proc/get_state(obj/item/item, slot_str, hand_str)
+/datum/custom_item/proc/get_state(obj/item/item, slot_str as text, hand_str as text) as text
 	var/t_state
 	if(LAZYACCESS(item.item_state_slots, slot_str))
 		t_state = item.item_state_slots[slot_str]
@@ -107,7 +107,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 	return t_state
 
 //this has to mirror the way update_inv_*_hand() selects the icon
-/datum/custom_item/proc/get_icon(obj/item/item, slot_str, icon/hand_icon)
+/datum/custom_item/proc/get_icon(obj/item/item, slot_str as text, icon/hand_icon) as /icon
 	var/icon/t_icon
 	if(item.icon_override)
 		t_icon = item.icon_override
@@ -118,7 +118,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 	return t_icon
 
 // Parses the config file into the custom_items list.
-/proc/load_custom_items()
+/proc/load_custom_items() as /list /*returns: list(text = list(/datum/custom_item))*/
 	var/list/all_custom_items = list()
 	var/datum/custom_item/current_data
 	for(var/line in splittext(file2text("config/custom_items.txt"), "\n"))
@@ -176,7 +176,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 	return all_custom_items
 
 //gets the relevant list for the key from the listlist if it exists, check to make sure they are meant to have it and then calls the giving function
-/proc/equip_custom_items(mob/living/carbon/human/M)
+/proc/equip_custom_items(mob/living/carbon/human/M) as null
 	var/list/key_list = GLOB.custom_items[M.ckey]
 	if(!key_list || key_list.len < 1)
 		return
@@ -220,7 +220,7 @@ GLOBAL_LIST_INIT(custom_items, load_custom_items())
 			place_custom_item(M,citem)
 
 // Places the item on the target mob.
-/proc/place_custom_item(mob/living/carbon/human/M, datum/custom_item/citem)
+/proc/place_custom_item(mob/living/carbon/human/M, datum/custom_item/citem) as /obj/item
 
 	if(!citem) return
 	var/obj/item/newitem = citem.spawn_item()

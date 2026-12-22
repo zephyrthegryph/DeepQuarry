@@ -1,7 +1,7 @@
-DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for ashtray_overlays: `colour` is null for the fill-level overlays.
-/proc/build_ashtray_overlay(state, colour)
+/proc/build_ashtray_overlay(state, colour as text) as /image
 	var/image/I = image('icons/obj/objects.dmi', state)
 	if(colour)
 		I.color = colour
@@ -18,13 +18,14 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 	var/max_butts = 10 as num
 
 /// Declared setup: prepare material dish, after its parents initialize.
-/obj/item/material/ashtray/proc/prepare_material_dish()
+/obj/item/material/ashtray/proc/prepare_material_dish() as null
 	if(!material)
 		spent(src)
 		return
 	set_max_butts(round(material.strength/5)) //This is arbitrary but whatever.
 	set_color(null)
-	set_base_overlay(CACHED_KEY(ashtray_overlays, "base-[material.name]", "ashtray", material.icon_colour))
+	var/image/base_image = CACHED_KEY(ashtray_overlays, "base-[material.name]", "ashtray", material.icon_colour)
+	set_base_overlay(base_image)
 	sync_butts()
 
 /// How many butts it holds, as its look shows them.
@@ -33,7 +34,7 @@ DECLARE_SHARED_CACHE(ashtray_overlays, GLOBAL_PROC_REF(build_ashtray_overlay), S
 /obj/item/material/ashtray/var/image/base_overlay
 
 /// The fill changes what it says about itself.
-/obj/item/material/ashtray/proc/set_butts(value)
+/obj/item/material/ashtray/proc/set_butts(value as num) as num
 	if(butts == value)
 		return FALSE
 	butts = value
@@ -51,15 +52,15 @@ CAPABILITIES(/obj/item/material/ashtray)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(PROC_REF(randpixel_range)))
 
 /// A click with the held item on itself is the in-hand use, not an item put in it.
-/obj/item/material/ashtray/proc/held_is_another(datum/act/op/A)
+/obj/item/material/ashtray/proc/held_is_another(datum/act/op/A) /*returns: path*/
 	return (A.held != src) ? null : /datum/msg/req_failed
 
 /// The count follows what it holds (everything that puts butts in or spills them out ends here).
-/obj/item/material/ashtray/proc/sync_butts()
+/obj/item/material/ashtray/proc/sync_butts() as null
 	if(!set_butts(contents_count(src)))
 		describe_fill()
 
-/obj/item/material/ashtray/proc/describe_fill()
+/obj/item/material/ashtray/proc/describe_fill() as null
 	if(butts == max_butts)
 		desc = "It's stuffed full."
 	else if(butts > max_butts / 2)
@@ -76,7 +77,7 @@ CAPABILITIES(/obj/item/material/ashtray)
 		look.overlay(CACHED_KEY(ashtray_overlays, "half", "ashtray_half", null))
 
 /// A butt, a cigarette or a match put in; a lit cigarette is put out on the way. Any other item hits it. It never took the material's repairs (it answers first and the click ends).
-/obj/item/material/ashtray/proc/butt_added(datum/act/op/A)
+/obj/item/material/ashtray/proc/butt_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (get_integrity() <= 0)
@@ -125,7 +126,7 @@ CAPABILITIES(/obj/item/material/ashtray)
 	return ..()
 
 /// An ashtray broken by blows shatters. Fire and acid destroy it outright.
-/obj/item/material/ashtray/atom_destruction(damage_flag)
+/obj/item/material/ashtray/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	shatter()

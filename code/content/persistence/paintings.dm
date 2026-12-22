@@ -11,7 +11,7 @@
 	load_database()
 
 /// Reads the painting database from disk into the persistence system and loads the frames from it.
-/datum/persistent/paintings/proc/load_database()
+/datum/persistent/paintings/proc/load_database() as null
 	if(fexists(filename))
 		SSpersistence.load_paintings(json_decode(file2text(filename)))
 		var/list/tokens = persistence_all_paintings()
@@ -25,7 +25,7 @@
 	for(var/obj/structure/sign/painting/P in persistence_painting_frames())
 		P.load_persistent()
 
-/datum/persistent/paintings/CheckTokenSanity(list/token)
+/datum/persistent/paintings/CheckTokenSanity(list/token /*: list(text = json) */)
 	var/png_filename = "data/paintings/[token["persistence_id"]]/[token["md5"]].png"
 	if(!fexists(png_filename))
 		return FALSE

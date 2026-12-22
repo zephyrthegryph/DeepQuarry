@@ -2,6 +2,7 @@
 
 /// A fixed-length set of `u32` indices backed by 64-bit words.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DenseBitSet {
     words: Vec<u64>,
     len: u32,

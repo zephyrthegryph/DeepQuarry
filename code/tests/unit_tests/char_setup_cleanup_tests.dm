@@ -1,7 +1,7 @@
 // The character setup cleanup: where each setting sits now, what a borg sees, and what is no longer carried or chosen.
 
 /// The groups of one page of the setup, in order, for a character of `mode` ("human" or "robot").
-/proc/cleanup_test_groups(mode, category)
+/proc/cleanup_test_groups(mode as text, category as text) as /list
 	var/datum/preferences/test_stub/prefs = palette_test_prefs(mode == "human" ? null : list("play_mode" = mode))
 	var/datum/preference_middleware/character_setup/setup = new(prefs)
 	var/list/groups = list()

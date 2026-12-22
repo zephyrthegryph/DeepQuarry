@@ -7,7 +7,7 @@
 	var/list/obj/machinery/vending/infectedVendingMachines
 	var/tmp/obj/machinery/vending/originMachine
 
-	var/static/list/rampant_speeches = list("try our aggressive new marketing strategies!", \
+	var/static/list/rampant_speeches = list("try our aggressive new marketing strategies!", //: list(text)
 										"you should buy products to feed your lifestyle obession!", \
 										"consume!", \
 										"your money can buy happiness!", \
@@ -21,7 +21,7 @@
 
 
 /datum/event/brand_intelligence/start()
-	for(var/obj/machinery/vending/V in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/vending/V in registry_levels(REGISTRY_VENDING, using_map.station_levels))
 		if(isNotStationLevel(V.z))	continue
 		rel_add(src, nameof(vendingMachines), V)
 

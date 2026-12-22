@@ -7,12 +7,12 @@
 // read from that table; the effects written are the same.
 
 /// Role -> its default material, role -> units, and the primary material of a pristine `item_type`, as a list ("materials", "amounts", "primary").
-DECLARE_SHARED_CACHE(pristine_blueprint, GLOBAL_PROC_REF(pristine_blueprint_build), SC_NEVER)
+DECLARE_SHARED_CACHE(pristine_blueprint, GLOBAL_PROC_REF(pristine_blueprint_build), SC_NEVER) //: list(path = record(materials = list(text = /datum/material|null), amounts = list(text = num), primary = /datum/material|null))
 
-/proc/pristine_blueprint_build(item_type)
+/proc/pristine_blueprint_build(item_type /*: /obj/item */) as /list /*returns: list(text = json|path)*/
 	var/obj/item/proto = item_type
 	var/datum/material_template/template = material_template_singleton(initial(proto.material_template))
-	var/list/materials = list()
+	var/list/materials /*: list(text = /datum/material|null) */ = list()
 	for(var/role in template?.roles)
 		var/material_id = template.default_material(role)
 		materials[role] = material_id ? get_material_by_name(material_id) : null
@@ -24,25 +24,25 @@ DECLARE_SHARED_CACHE(pristine_blueprint, GLOBAL_PROC_REF(pristine_blueprint_buil
 	return list("materials" = materials, "amounts" = template ? template.role_amounts(initial(proto.material_total)) : list(), "primary" = primary)
 
 /// Whether this item is built as its type declares: its own template and total, no part changed and nothing customised.
-/obj/item/proc/blueprint_pristine()
+/obj/item/proc/blueprint_pristine() as num
 	if(material_template != initial(material_template) || material_total != initial(material_total) || material_template == /datum/material_template/mix)
 		return FALSE
 	return !length(material_build_of(src)?.overrides) && !material_assembly_view(src).custom
 
 /// The material of `role`: from the type's table for a pristine item (`pristine`, CACHED(pristine_blueprint)), else resolved (material_for_role()).
-/obj/item/proc/blueprint_material(list/pristine, role)
+/obj/item/proc/blueprint_material(list/pristine, role as text) as /datum/material
 	if(pristine)
 		var/list/materials = pristine["materials"]
 		return materials[role]
 	return material_for_role(role)
 
 /// Type -> the worked effects of a pristine item of it (blueprint_worked_effects()).
-GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
+GLOBAL_LIST_EMPTY(pristine_blueprint_effects) //: list(path = list(text = num))
 
 /// What this item's blend of materials gives it: "total" (units of material counted), "density", "resistance" (the weighted dielectric strength),
 /// "throw_speed", "throw_range", "siemens" and "max_integrity" (the numbers its handling, conduction and integrity are set to). A pure function of the
 /// type's declarations, the item's template and total and the materials, so a pristine item's is kept per type.
-/obj/item/proc/blueprint_worked_effects(list/pristine, datum/material/primary, application_profile)
+/obj/item/proc/blueprint_worked_effects(list/pristine, datum/material/primary, application_profile as text) as /list /*returns: list(text = num)*/
 	var/total_amount = 0
 	var/weighted_density = 0
 	var/weighted_dielectric = 0
@@ -56,7 +56,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 		total_amount += part_amount
 		weighted_density += part_material.weight * part_amount
 		weighted_dielectric += part_material.dielectric_strength() * part_amount
-	var/list/worked = list("total" = total_amount)
+	var/list/worked /*: list(text = num) */ = list("total" = total_amount)
 	if(total_amount <= 0)
 		return worked
 	var/effective_density = weighted_density / total_amount
@@ -82,7 +82,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 		worked["max_integrity"] = max(1, round(initial(max_integrity) * integrity_factor))
 	return worked
 
-/obj/item/proc/apply_material_role_effects(application_profile)
+/obj/item/proc/apply_material_role_effects(application_profile as text) as num
 	BOOT_PHASE_BEGIN(bp_roles)
 	// A fresh item of its type's own blueprint reads its materials from its type's table (resolved once); anything else resolves them one by one.
 	var/list/pristine = blueprint_pristine() ? CACHED(pristine_blueprint, type) : null
@@ -103,8 +103,8 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 			GLOB.pristine_blueprint_effects[type] = worked
 	var/total_amount = worked["total"]
 	if(total_amount > 0)
-		build.effective_density = worked["density"]
-		build.effective_electrical_resistance = worked["resistance"]
+		build.effective_density = num_or_null(worked["density"])
+		build.effective_electrical_resistance = num_or_null(worked["resistance"])
 		set_throw_speed(worked["throw_speed"])
 		set_throw_range(worked["throw_range"])
 		set_siemens_coefficient(worked["siemens"])
@@ -114,7 +114,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 	var/datum/material/structure = blueprint_material(pristine, MATERIAL_ROLE_STRUCTURE) || blueprint_material(pristine, MATERIAL_ROLE_FRAME) || blueprint_material(pristine, MATERIAL_ROLE_BODY) || primary
 	if(max_integrity > 0 && total_amount > 0 && worked["max_integrity"])
 		var/condition = atom_rules_of(src).uses_integrity ? get_integrity() / max_integrity : 1
-		set_max_integrity(worked["max_integrity"])
+		set_max_integrity(num_or_null(worked["max_integrity"]))
 		if(atom_rules_of(src).uses_integrity)
 			update_integrity(max_integrity * condition)
 	BOOT_PHASE_END(bp_integrity, "blueprint effects: integrity", src)
@@ -244,7 +244,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 	var/material_discharge_limit = INFINITY as num
 
 /// How clean the material is, 0-100: an ordinary material 80, a processed alloy its batch's quality (100 minus its flaws).
-/datum/material/proc/quality()
+/datum/material/proc/quality() as num
 	if(istype(src, /datum/material/processed_alloy))
 		var/datum/material/processed_alloy/processed = src
 		return processed.batch_template ? 100 - processed.batch_template.flaws : 80
@@ -278,7 +278,7 @@ GLOBAL_LIST_EMPTY(pristine_blueprint_effects)
 
 /// Apply the declared blueprint's physical effects (integrity, handling, and family
 /// stats such as a cell's discharge limit) to a freshly made item. Stores no lists.
-/obj/item/proc/apply_blueprint_effects()
+/obj/item/proc/apply_blueprint_effects() as null
 	var/datum/material_template/template = get_material_template()
 	if(template && !template.bulk)
 		apply_material_role_effects(template.application)

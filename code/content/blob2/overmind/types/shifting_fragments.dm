@@ -16,10 +16,10 @@
 	attack_message = "A fragment strikes you"
 	attack_verb = "strikes"
 
-/datum/blob_type/shifting_fragments/on_received_damage(obj/structure/blob/B, damage, damage_type)
+/datum/blob_type/shifting_fragments/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text)
 	if(damage > 0 && prob(60))
-		var/list/available_blobs = list()
-		for(var/obj/structure/blob/OB in orange(1, B))
+		var/list/available_blobs /*: list(/obj/structure/blob) */ = list()
+		for(var/obj/structure/blob/OB in exterior_orange(1, B))
 			if((istype(OB, /obj/structure/blob/normal) || (istype(OB, /obj/structure/blob/shield) && prob(25))) && OB.overmind && OB.overmind == B.overmind)
 				available_blobs += OB
 		if(available_blobs.len)

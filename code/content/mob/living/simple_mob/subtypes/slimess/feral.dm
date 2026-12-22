@@ -6,7 +6,7 @@
 	melee_damage_upper = 15
 	unity = 1
 
-/mob/living/simple_mob/slime/feral/apply_melee_effects(mob/living/L, stance = I_HURT)
+/mob/living/simple_mob/slime/feral/apply_melee_effects(mob/living/L, stance = I_HURT as text)
 	if(istype(L) && stance == I_HURT)
 		// Pump them full of toxins, if able.
 		if(L.reagents && !L.inject_refusal() && reagent_injected)
@@ -80,9 +80,9 @@
 
 /mob/living/simple_mob/slime/feral/dark_purple
 
-/mob/living/simple_mob/slime/feral/dark_purple/proc/ignite()
+/mob/living/simple_mob/slime/feral/dark_purple/proc/ignite() as null
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U% erupts in an inferno!")))
-	for(var/turf/simulated/target_turf in view(2, src))
+	for(var/turf/simulated/target_turf in exterior_seen(2, src))
 		target_turf.assume_gas(GAS_PHORON, 30, 1500+T0C)
 		target_turf.hotspot_expose(1500+T0C, 400)
 	destroyed(src, null, BURN)
@@ -92,12 +92,12 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/dark_purple)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_ignite)), order = ORDER_EARLY))
 	op("feral_darkpurple_item", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(feral_darkpurple_interaction_item)))
 
-/mob/living/simple_mob/slime/feral/dark_purple/proc/blast_ignite(datum/act/A)
+/mob/living/simple_mob/slime/feral/dark_purple/proc/blast_ignite(datum/act/A) as num
 	log_and_message_admins("[src] ignited due to a chain reaction with an explosion.", null)
 	ignite()
 	return TRUE
 
-/mob/living/simple_mob/slime/feral/dark_purple/bullet_act(obj/item/projectile/P, def_zone)
+/mob/living/simple_mob/slime/feral/dark_purple/bullet_act(obj/item/projectile/P, def_zone as text)
 	if(P.obj_damage_type() && P.obj_damage_type() == BURN && P.damage) // Most bullets won't trigger the explosion, as a mercy towards Security.
 		log_and_message_admins("[src] ignited due to bring hit by a burning projectile[P.firer ? " by [key_name(P.firer)]" : ""].", null)
 		ignite()
@@ -105,7 +105,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/dark_purple)
 		..()
 
 /// Old attackby: burning weapons ignite it.
-/mob/living/simple_mob/slime/feral/dark_purple/proc/feral_darkpurple_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/slime/feral/dark_purple/proc/feral_darkpurple_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_OK
@@ -135,14 +135,14 @@ CAPABILITY(/mob/living/simple_mob/slime/feral/silver, reflects(list(/obj/item/pr
 	special_attack_max_range = 7
 	special_attack_cooldown = 5 SECONDS
 
-/mob/living/simple_mob/slime/feral/bluespace/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/slime/feral/bluespace/do_special_attack(atom/A, stance as num|text)
 	// Teleport attack.
 	if(!A)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(1, A)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(1, A)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)
@@ -190,7 +190,7 @@ CAPABILITY(/mob/living/simple_mob/slime/feral/silver, reflects(list(/obj/item/pr
 CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 	body_effect(/datum/body_effect/slime_strength) // always swole
 
-/mob/living/simple_mob/slime/feral/ruby/apply_melee_effects(atom/A, stance = I_HURT)
+/mob/living/simple_mob/slime/feral/ruby/apply_melee_effects(atom/A, stance = I_HURT as text)
 	..()
 
 	if(isliving(A) && stance == I_HURT)
@@ -227,7 +227,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 		src.irradiate()
 	..()
 
-/mob/living/simple_mob/slime/feral/green/proc/irradiate()
+/mob/living/simple_mob/slime/feral/green/proc/irradiate() as null
 	radiation_pulse(
 		src,
 		max_range = 3,
@@ -248,8 +248,8 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 		src.heal_aura()
 	..()
 
-/mob/living/simple_mob/slime/feral/pink/proc/heal_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/slime/feral/pink/proc/heal_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/slime_heal, null, src)
@@ -267,8 +267,8 @@ CAPABILITIES(/mob/living/simple_mob/slime/feral/ruby)
 		src.zoom_aura()
 	..()
 
-/mob/living/simple_mob/slime/feral/emerald/proc/zoom_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/slime/feral/emerald/proc/zoom_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/technomancer/haste, 5 SECONDS, src)

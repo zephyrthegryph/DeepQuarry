@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/nifrepairer)
 	owns_one(nameof(supply), /datum/reagents, starts = /datum/reagents, starts_args = list(NO_LOC, 60, OWNER)) // new /datum/reagents(60, src)
 	op("item", item(/obj/item), label("Load"), then(PROC_REF(interaction_item)))
 
-/obj/item/nifrepairer/proc/interaction_item(datum/act/op/A)
+/obj/item/nifrepairer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/stack/nanopaste))
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/nifrepairer)
 			to_chat(user, span_warning("\The [src] is too full. Empty it into a container first."))
 	return TRUE
 
-/obj/item/nifrepairer/proc/appearance_filled()
+/obj/item/nifrepairer/proc/appearance_filled() as num
 	return supply?.total_volume ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/nifrepairer)
 	look.watch(supply) // its level is tracked on the holder
 	look.state("[initial(icon_state)][appearance_filled() ? "2" : ""]")
 
-/obj/item/nifrepairer/afterattack(atom/target, mob/user, proximity)
+/obj/item/nifrepairer/afterattack(atom/target, mob/user, proximity as num)
 	if(!target.is_open_container() || !target.reagents)
 		return 0
 

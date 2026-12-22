@@ -28,7 +28,7 @@
 	run_case()
 	test_driver_end()
 
-/datum/unit_test/shuttle_stuck_dock/proc/run_case()
+/datum/unit_test/shuttle_stuck_dock/proc/run_case() as null
 	return
 
 /// A launch asked while the port is still docking abandons the docking: both ports are undocked at once, so the shuttle can leave.
@@ -77,7 +77,7 @@
 	set_var(ferry, "location", FERRY_LOCATION_OFFSITE)
 	TEST_ASSERT(emergency.returned(), "back at centcom after leaving the station: the round ends")
 
-/datum/unit_test/emergency_return_ends_round/proc/restore_owner(datum/system/emergency_shuttle/owner, datum/system/emergency_shuttle/registered)
+/datum/unit_test/emergency_return_ends_round/proc/restore_owner(datum/system/emergency_shuttle/owner, datum/system/emergency_shuttle/registered) as null
 	SSemergency_shuttle = owner
 	var/list/table = system_table()
 	if(registered)

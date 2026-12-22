@@ -1,15 +1,15 @@
 /datum/contract_audit_entry
 	var/time = 0 as num
-	var/category
-	var/detail
+	var/category //: text|null
+	var/detail //: text|null
 
-/datum/contract_audit_entry/New(_category, _detail)
+/datum/contract_audit_entry/New(_category as text, _detail as text)
 	. = ..()
 	STAMP(src, time, CLOCK_WORLD)
 	category = _category
 	detail = _detail
 
-/proc/contract_unit_test_mode()
+/proc/contract_unit_test_mode() as num
 	#ifdef CITESTING
 	return TRUE
 	#else
@@ -18,9 +18,9 @@
 
 /// One selectable term within a generic contract negotiation clause.
 /datum/contract_clause_option
-	var/id
-	var/title
-	var/description
+	var/id //: text|null
+	var/title //: text|null
+	var/description //: text|null
 	var/station_reward_delta = 0 as num
 	var/department_reward_delta = 0 as num
 	var/staff_reward_delta = 0 as num
@@ -30,16 +30,16 @@
 	var/deadline_delta = 0 as num
 	/// Generic gameplay semantics selected by this option. Contract subtypes
 	/// consume named values without coupling the negotiation engine to content.
-	var/list/effects
+	var/list/effects //: list(text = num|text|list(text = num))
 
-/datum/contract_clause_option/New(_id, _title, _description)
+/datum/contract_clause_option/New(_id as text, _title as text, _description as text)
 	. = ..()
 	id = _id
 	title = _title
 	description = _description
 	effects = list()
 
-/proc/make_contract_clause_option(id, title, description, station_money = 0, department_money = 0, staff_money = 0, station_rep = 0, department_rep = 0, staff_rep = 0, deadline_change = 0, list/effects) as /datum/contract_clause_option
+/proc/make_contract_clause_option(id as text, title as text, description as text, station_money = 0 as num, department_money = 0 as num, staff_money = 0 as num, station_rep = 0 as num, department_rep = 0 as num, staff_rep = 0 as num, deadline_change = 0 as num, list/effects) as /datum/contract_clause_option
 	var/datum/contract_clause_option/option = new(id, title, description)
 	option.station_reward_delta = station_money
 	option.department_reward_delta = department_money
@@ -53,16 +53,16 @@
 
 /// A mutually-exclusive group of terms. Definitions may add any number of these.
 /datum/contract_negotiation_clause
-	var/id
-	var/title
-	var/description
-	var/default_option_id
-	var/list/options
+	var/id //: text|null
+	var/title //: text|null
+	var/description //: text|null
+	var/default_option_id //: text|null
+	var/list/options //: list(text = /datum/contract_clause_option)
 
 CAPABILITIES(/datum/contract_negotiation_clause)
 	owns_many(nameof(options))
 
-/datum/contract_negotiation_clause/New(_id, _title, _description)
+/datum/contract_negotiation_clause/New(_id as text, _title as text, _description as text)
 	. = ..()
 	id = _id
 	title = _title
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/contract_negotiation_clause)
 	rel_take_all(src, nameof(options))
 
 
-/datum/contract_negotiation_clause/proc/add_option(datum/contract_clause_option/option, make_default = FALSE)
+/datum/contract_negotiation_clause/proc/add_option(datum/contract_clause_option/option, make_default = FALSE as num) as num
 	if(!option?.id || options?[option.id])
 		return FALSE
 	rel_add(src, nameof(options), option, option.id)
@@ -106,13 +106,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/deadline_grace_duration = CONTRACT_DEFAULT_GRACE_DURATION as num
 	var/contract_type = /datum/contract //: path
 
-/datum/contract_definition/proc/is_available(list/context)
+/datum/contract_definition/proc/is_available(list/context /*: list(text = json|path|/datum) */) as num
 	return TRUE
 
-/datum/contract_definition/proc/candidate_key(list/context)
+/datum/contract_definition/proc/candidate_key(list/context /*: record(offer_key = text|null, * = json|path|/datum) */) as text
 	return context?["offer_key"] || id
 
-/datum/contract_definition/proc/board_key(list/context)
+/datum/contract_definition/proc/board_key(list/context /*: list(text = json|path|/datum) */) as text
 	switch(scope)
 		if(CONTRACT_SCOPE_STATION)
 			return CONTRACT_SCOPE_STATION
@@ -123,23 +123,23 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 			var/owner_account = context?["owner_account"]
 			return owner_account ? "[CONTRACT_SCOPE_PERSONAL]:[owner_account]" : null
 
-/datum/contract_definition/proc/offer_remains_available(datum/contract/contract)
+/datum/contract_definition/proc/offer_remains_available(datum/contract/contract) as num
 	return is_available(contract.offer_context)
 
-/datum/contract_definition/proc/active_remains_possible(datum/contract/contract)
+/datum/contract_definition/proc/active_remains_possible(datum/contract/contract) as num
 	return TRUE
 
 /// Final event-driven feasibility reconciliation at acceptance time. Definitions
 /// may scale terms to the live crew or reject a missing hard dependency.
-/datum/contract_definition/proc/prepare_accept(datum/contract/contract, datum/money_account/accepting_account, mob/living/user, atom/source)
+/datum/contract_definition/proc/prepare_accept(datum/contract/contract, datum/money_account/accepting_account, mob/living/user, atom/source) as num
 	return TRUE
 
 /// Return TRUE after making a viable amendment. Returning FALSE withdraws the
 /// impossible contract without penalty.
-/datum/contract_definition/proc/amend_impossible_contract(datum/contract/contract, reason)
+/datum/contract_definition/proc/amend_impossible_contract(datum/contract/contract, reason as text) as num
 	return FALSE
 
-/datum/contract_definition/proc/create_contract(list/context) as /datum/contract
+/datum/contract_definition/proc/create_contract(list/context /*: list(text = json|path|/datum) */) as /datum/contract
 	if(!is_available(context))
 		return null
 	var/datum/contract/contract = new contract_type
@@ -151,10 +151,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	contract.issuer_faction = issuer_faction
 	contract.reward = reward
 	contract.definition_id = id
-	contract.offer_kind = context?["offer_kind"] || offer_kind
-	contract.offer_key = context?["offer_key"] || candidate_key(context)
-	contract.offer_reason = context?["offer_reason"] || "Direct offer creation"
-	contract.board_key = context?["board_key"] || board_key(context)
+	contract.offer_kind = text_or_null(context?["offer_kind"]) || offer_kind
+	contract.offer_key = text_or_null(context?["offer_key"]) || candidate_key(context)
+	contract.offer_reason = text_or_null(context?["offer_reason"]) || "Direct offer creation"
+	contract.board_key = text_or_null(context?["board_key"]) || board_key(context)
 	contract.offer_context = context ? deepCopyList(context) : list()
 	contract.deadline_grace_duration = deadline_grace_duration
 	configure_contract(contract, context)
@@ -164,12 +164,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 		return null
 	return contract
 
-/datum/contract_definition/proc/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/proc/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */) as null
 	return
 
 /// Last authoring pass after a concrete definition has added its objectives.
 /// Families use this to derive negotiation choices from the finished contract.
-/datum/contract_definition/proc/finalize_contract_authoring(datum/contract/contract, list/context)
+/datum/contract_definition/proc/finalize_contract_authoring(datum/contract/contract, list/context /*: list(text = json|path|/datum) */) as null
 	return
 
 /datum/contract
@@ -180,9 +180,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/scope = CONTRACT_SCOPE_STATION as text
 	var/state = CONTRACT_OFFERED as text
 	var/issuer_name = "External issuer" as text
-	var/issuer_faction
-	var/department
-	var/owner_account_number
+	var/issuer_faction //: text|null
+	var/department //: text|null
+	var/owner_account_number as num|null
 	var/funding_mode = CONTRACT_FUNDING_EXTERNAL as text
 	var/datum/money_account/funding_account
 	var/reward = 0 as num
@@ -211,20 +211,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/accepted_by_account = 0 as num
 	var/closed_at = 0 as num
 	var/offer_kind = CONTRACT_OFFER_OPPORTUNITY as text
-	var/offer_key
-	var/board_key
-	var/offer_reason
-	var/closure_code
-	var/list/offer_context
-	var/list/requirements
-	var/list/children
+	var/offer_key //: text|null
+	var/board_key //: text|null
+	var/offer_reason //: text|null
+	var/closure_code //: text|null
+	var/list/offer_context //: list(text = json)
+	var/list/requirements //: list(/datum/contract_requirement)
+	var/list/children //: list(/datum/contract)
 	var/datum/contract/parent
-	var/list/contributions
-	var/list/contributor_names
-	var/list/audit_log
-	var/list/negotiation_clauses
-	var/list/negotiation_selections
-	var/list/negotiated_effects
+	var/list/contributions //: list(text = num)
+	var/list/contributor_names //: list(text = text)
+	var/list/audit_log //: list(/datum/contract_audit_entry)
+	var/list/negotiation_clauses //: list(text = /datum/contract_negotiation_clause)
+	var/list/negotiation_selections //: list(text = text)
+	var/list/negotiated_effects //: list(text = num|text|list(text = num))
 	var/negotiation_locked = FALSE as num
 	var/base_terms_captured = FALSE as num
 	var/base_reward = 0 as num
@@ -239,7 +239,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/contract_definition)
 	var/standing_tier = AFFILIATION_NEUTRAL as text
 	var/standing_reward_modifier = 0 as num
 	/// Additional station-level faction consequences selected by negotiation.
-	var/list/secondary_faction_reputation_rewards
+	var/list/secondary_faction_reputation_rewards //: list(text = num)
 
 CAPABILITIES(/datum/contract)
 	ref_one(nameof(funding_account), /datum/money_account)
@@ -269,7 +269,7 @@ CAPABILITIES(/datum/contract)
 	SScontracts?.unregister_contract(src)
 
 
-/datum/contract/proc/finalize_offer(duration)
+/datum/contract/proc/finalize_offer(duration as num) as num
 	if(state != CONTRACT_OFFERED || !isnum(duration) || duration <= 0)
 		return FALSE
 	capture_base_terms()
@@ -283,34 +283,34 @@ CAPABILITIES(/datum/contract)
 	after(src, duration, PROC_REF(expire_offer), key = "offer_timer")
 	return TRUE
 
-/datum/contract/proc/expire_offer()
+/datum/contract/proc/expire_offer() as null
 	if(state == CONTRACT_OFFERED)
 		close(CONTRACT_CANCELLED, CONTRACT_AUDIT_CANCELLED, "The offer expired without acceptance.", CONTRACT_CLOSE_EXPIRED)
 
-/datum/contract/proc/audit(category, detail)
+/datum/contract/proc/audit(category as text, detail as text) as null
 	rel_add(src, nameof(audit_log), new /datum/contract_audit_entry(category, detail))
 
-/datum/contract/proc/add_requirement(datum/contract_requirement/requirement)
+/datum/contract/proc/add_requirement(datum/contract_requirement/requirement) as num
 	if(!requirement || state != CONTRACT_OFFERED)
 		return FALSE
 	rel_set(requirement, nameof(requirement.contract), src)
 	rel_add(src, nameof(requirements), requirement)
 	return TRUE
 
-/datum/contract/proc/add_child(datum/contract/child)
+/datum/contract/proc/add_child(datum/contract/child) as num
 	if(!child || child == src || child.parent)
 		return FALSE
 	rel_set(child, nameof(child.parent), src)
 	return TRUE
 
-/datum/contract/proc/add_negotiation_clause(datum/contract_negotiation_clause/clause)
+/datum/contract/proc/add_negotiation_clause(datum/contract_negotiation_clause/clause) as num
 	if(!clause?.id || state != CONTRACT_OFFERED || negotiation_clauses?[clause.id] || !length(clause.options))
 		return FALSE
 	rel_add(src, nameof(negotiation_clauses), clause, clause.id)
 	negotiation_selections[clause.id] = clause.default_option_id
 	return TRUE
 
-/datum/contract/proc/capture_base_terms()
+/datum/contract/proc/capture_base_terms() as null
 	if(base_terms_captured)
 		return
 	base_terms_captured = TRUE
@@ -320,7 +320,7 @@ CAPABILITIES(/datum/contract)
 	base_department_reputation_reward = department_reputation_reward
 	base_personal_reputation_reward = personal_reputation_reward
 
-/datum/contract/proc/select_negotiation_option(clause_id, option_id, actor_name)
+/datum/contract/proc/select_negotiation_option(clause_id as text, option_id as text, actor_name as text) as num
 	if(state != CONTRACT_OFFERED || negotiation_locked)
 		return FALSE
 	var/datum/contract_negotiation_clause/clause = negotiation_clauses?[clause_id]
@@ -333,7 +333,7 @@ CAPABILITIES(/datum/contract)
 	audit(CONTRACT_AUDIT_NEGOTIATION, "[actor_name || "An authorized representative"] selected [clause.title]: [option.title].")
 	return TRUE
 
-/datum/contract/proc/recalculate_negotiated_terms()
+/datum/contract/proc/recalculate_negotiated_terms() as null
 	if(!base_terms_captured)
 		return
 	negotiated_station_bonus = 0
@@ -373,34 +373,34 @@ CAPABILITIES(/datum/contract)
 
 /// Content may project declarative clause effects into its visible objectives.
 /// This is called while an offer is mutable and must not create gameplay state.
-/datum/contract/proc/on_negotiated_terms_changed()
+/datum/contract/proc/on_negotiated_terms_changed() as null
 	return
 
-/datum/contract/proc/negotiated_effect(effect_key, fallback)
+/datum/contract/proc/negotiated_effect(effect_key as text, fallback as num|text) /*returns: num|text|list(text = num)*/
 	return (effect_key in negotiated_effects) ? negotiated_effects[effect_key] : fallback
 
-/datum/contract/proc/negotiated_station_amount()
+/datum/contract/proc/negotiated_station_amount() as num
 	capture_base_terms()
 	return max(0, floor(base_reward * station_share) + negotiated_station_bonus)
 
-/datum/contract/proc/negotiated_department_amount()
+/datum/contract/proc/negotiated_department_amount() as num
 	capture_base_terms()
 	return max(0, floor(base_reward * department_share) + negotiated_department_bonus)
 
-/datum/contract/proc/negotiated_staff_amount()
+/datum/contract/proc/negotiated_staff_amount() as num
 	capture_base_terms()
 	var/base_station_amount = floor(base_reward * station_share)
 	var/base_department_amount = min(base_reward - base_station_amount, floor(base_reward * department_share))
 	return max(0, base_reward - base_station_amount - base_department_amount + negotiated_staff_bonus)
 
-/datum/contract/proc/negotiation_complete()
+/datum/contract/proc/negotiation_complete() as num
 	for(var/clause_id in negotiation_clauses)
 		var/datum/contract_negotiation_clause/clause = negotiation_clauses?[clause_id]
 		if(!clause.options?[negotiation_selections[clause_id]])
 			return FALSE
 	return TRUE
 
-/datum/contract/proc/validate()
+/datum/contract/proc/validate() as text
 	capture_base_terms()
 	recalculate_negotiated_terms()
 	if(!length(title) || !(scope in list(CONTRACT_SCOPE_STATION, CONTRACT_SCOPE_DEPARTMENT, CONTRACT_SCOPE_PERSONAL)))
@@ -465,13 +465,13 @@ CAPABILITIES(/datum/contract)
 
 /// Post-activation hook. Return FALSE (after withdrawing) to abort the
 /// acceptance; the contract is then reported to the caller as not accepted.
-/datum/contract/proc/on_accepted(mob/living/user, atom/source)
+/datum/contract/proc/on_accepted(mob/living/user, atom/source) as num
 	return TRUE
 
-/datum/contract/proc/ui_details(mob/living/user)
+/datum/contract/proc/ui_details(mob/living/user) as /list /*returns: list(text = json)*/
 	return null
 
-/datum/contract/proc/check_deadline()
+/datum/contract/proc/check_deadline() as null
 	if(state == CONTRACT_ACTIVE && deadline && COOLDOWN_LAPSED(src, deadline))
 		if(deadline_grace_duration > 0)
 			enter_grace()
@@ -480,7 +480,7 @@ CAPABILITIES(/datum/contract)
 	else if(state == CONTRACT_GRACE && grace_until && COOLDOWN_LAPSED(src, grace_until))
 		fail("The evidence grace period expired.")
 
-/datum/contract/proc/enter_grace()
+/datum/contract/proc/enter_grace() as num
 	if(state != CONTRACT_ACTIVE || deadline_grace_duration <= 0)
 		return FALSE
 	var/old_state = state
@@ -492,18 +492,18 @@ CAPABILITIES(/datum/contract)
 	SScontracts?.notify_contract(src, "Contract [id] entered its evidence grace period.")
 	return TRUE
 
-/datum/contract/proc/subscribe_events()
+/datum/contract/proc/subscribe_events() as null
 	for(var/datum/contract_requirement/requirement in requirements)
 		for(var/event_type in requirement.event_types)
 			SScontracts.subscribe(src, event_type)
 
-/datum/contract/proc/unsubscribe_events()
+/datum/contract/proc/unsubscribe_events() as null
 	for(var/datum/contract_requirement/requirement in requirements)
 		for(var/event_type in requirement.event_types)
 			SScontracts.unsubscribe(src, event_type)
 		requirement.on_contract_closed()
 
-/datum/contract/proc/receive_event(datum/contract_event/event)
+/datum/contract/proc/receive_event(datum/contract_event/event) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	if(state == CONTRACT_ACTIVE && deadline && ELAPSED(src, deadline, CLOCK_WORLD) > 0)
@@ -516,7 +516,7 @@ CAPABILITIES(/datum/contract)
 			matched = requirement.handle_event(event) || matched
 	return matched
 
-/datum/contract/proc/record_contribution(account_number, amount, detail, contributor_name)
+/datum/contract/proc/record_contribution(account_number as num, amount as num, detail as text, contributor_name as text) as num
 	if(!account_number || !isnum(amount) || amount <= 0)
 		return FALSE
 	var/key = "[account_number]"
@@ -530,7 +530,7 @@ CAPABILITIES(/datum/contract)
 		audit(CONTRACT_AUDIT_PROGRESS, "[contributor_name || "Account [account_number]"]: [detail]")
 	return TRUE
 
-/datum/contract/proc/reconcile_completion()
+/datum/contract/proc/reconcile_completion() as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	for(var/datum/contract_requirement/requirement in requirements)
@@ -541,7 +541,7 @@ CAPABILITIES(/datum/contract)
 			return FALSE
 	return complete()
 
-/datum/contract/proc/complete()
+/datum/contract/proc/complete() as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	if(!payout())
@@ -581,7 +581,7 @@ CAPABILITIES(/datum/contract)
 	parent?.reconcile_completion()
 	return TRUE
 
-/datum/contract/proc/find_mob_by_account(account_number)
+/datum/contract/proc/find_mob_by_account(account_number as num) as /mob/living
 	for(var/mob/living/living_mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(living_mob.mind?.initial_account()?.account_number == account_number)
 			return living_mob
@@ -591,16 +591,16 @@ CAPABILITIES(/datum/contract)
 /// and have no trustworthy single operator; those awards fall back to the
 /// active department roster instead of silently diverting the staff share to
 /// station reserves. Personal contracts always fall back to their owner.
-/datum/contract/proc/reward_recipient_weights()
+/datum/contract/proc/reward_recipient_weights() as /list /*returns: list(text = num)*/
 	if(length(contributions))
-		var/list/normalized = list()
+		var/list/normalized /*: list(text = num) */ = list()
 		for(var/account_number in contributions)
 			// Evidence uses incomparable units: currency, joules, items and people.
 			// Logarithmic weighting preserves meaningful effort without allowing a
 			// large currency counter to erase every other contributor.
 			normalized[account_number] = 1 + log(1 + max(0, contributions[account_number]))
 		return normalized
-	var/list/recipients = list()
+	var/list/recipients /*: list(text = num) */ = list()
 	if(scope == CONTRACT_SCOPE_PERSONAL && owner_account_number)
 		recipients["[owner_account_number]"] = 1
 		return recipients
@@ -614,7 +614,7 @@ CAPABILITIES(/datum/contract)
 			recipients["[account.account_number]"] = 1
 	return recipients
 
-/datum/contract/proc/fail(reason)
+/datum/contract/proc/fail(reason as text) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	close(CONTRACT_FAILED, CONTRACT_AUDIT_FAILED, reason, CONTRACT_CLOSE_FAILED)
@@ -622,7 +622,7 @@ CAPABILITIES(/datum/contract)
 	apply_failure_reputation()
 	return TRUE
 
-/datum/contract/proc/apply_failure_reputation()
+/datum/contract/proc/apply_failure_reputation() as null
 	if(!issuer_faction)
 		return
 	var/station_penalty = -max(1, round(max(1, station_reputation_reward) * CONTRACT_DEFAULT_FAILURE_REPUTATION_FACTOR))
@@ -633,27 +633,27 @@ CAPABILITIES(/datum/contract)
 	if(accepted_by_account && personal_reputation_reward)
 		adjust_personal_faction_reputation(accepted_by_account, issuer_faction, -max(1, round(personal_reputation_reward * CONTRACT_DEFAULT_FAILURE_REPUTATION_FACTOR)))
 
-/datum/contract/proc/cancel(reason = "Cancelled by issuer.")
+/datum/contract/proc/cancel(reason = "Cancelled by issuer." as text) as num
 	if(!(state in list(CONTRACT_OFFERED, CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	close(CONTRACT_CANCELLED, CONTRACT_AUDIT_CANCELLED, reason, CONTRACT_CLOSE_CANCELLED)
 	refund_escrow()
 	return TRUE
 
-/datum/contract/proc/decline(mob/living/user)
+/datum/contract/proc/decline(mob/living/user) as num
 	if(state != CONTRACT_OFFERED)
 		return FALSE
 	close(CONTRACT_CANCELLED, CONTRACT_AUDIT_CANCELLED, "Offer declined by [user?.real_name || "an authorized representative"].", CONTRACT_CLOSE_DECLINED)
 	return TRUE
 
-/datum/contract/proc/withdraw(reason)
+/datum/contract/proc/withdraw(reason as text) as num
 	if(!(state in list(CONTRACT_OFFERED, CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	close(CONTRACT_CANCELLED, CONTRACT_AUDIT_CANCELLED, reason || "The offer was withdrawn because it was no longer fulfillable.", CONTRACT_CLOSE_INELIGIBLE)
 	refund_escrow()
 	return TRUE
 
-/datum/contract/proc/close(new_state, category, detail, _closure_code = CONTRACT_CLOSE_CANCELLED)
+/datum/contract/proc/close(new_state as text, category as text, detail as text, _closure_code = CONTRACT_CLOSE_CANCELLED as text) as null
 	var/old_state = state
 	if(old_state in list(CONTRACT_ACTIVE, CONTRACT_GRACE))
 		unsubscribe_events()
@@ -671,7 +671,7 @@ CAPABILITIES(/datum/contract)
 	SScontracts?.on_contract_closed(src)
 	SScontracts?.schedule_contract_evidence_prune(id)
 
-/datum/contract/proc/refund_escrow()
+/datum/contract/proc/refund_escrow() as num
 	if(escrow_balance <= 0 || !funding_account)
 		return FALSE
 	var/refund_amount = escrow_balance
@@ -681,7 +681,7 @@ CAPABILITIES(/datum/contract)
 	escrow_balance = 0
 	return TRUE
 
-/datum/contract/proc/payout()
+/datum/contract/proc/payout() as num
 	if(payout_distributed)
 		return TRUE
 	return payout_to_amount(reward, "Final settlement")
@@ -689,12 +689,12 @@ CAPABILITIES(/datum/contract)
 /// Settle a cumulative portion of the currently authored award. This is a
 /// cumulative target rather than a delta so duplicate/replayed milestone
 /// events cannot issue the same money twice.
-/datum/contract/proc/payout_to_fraction(fraction, reason = "Project milestone")
+/datum/contract/proc/payout_to_fraction(fraction, reason = "Project milestone" as text) as num
 	if(!isnum(fraction))
 		return FALSE
 	return payout_to_amount(round(reward * clamp(fraction, 0, 1)), reason)
 
-/datum/contract/proc/payout_to_amount(target_paid, reason = "Project milestone")
+/datum/contract/proc/payout_to_amount(target_paid as num, reason = "Project milestone" as text) as num
 	if(payout_distributed)
 		return target_paid <= paid_reward
 	target_paid = clamp(round(target_paid), 0, reward)

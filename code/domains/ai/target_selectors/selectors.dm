@@ -4,7 +4,7 @@
 /datum/target_selector/closest
 	name = "closest"
 
-/datum/target_selector/closest/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/closest/select(datum/ai_brain/brain, list/candidates /*: list(/mob) */)
 	if(!length(candidates))
 		return null
 	var/mob/living/owner = brain.get_owner()
@@ -13,7 +13,7 @@
 	var/best
 	var/best_dist = INFINITY
 	for(var/mob/M as anything in candidates)
-		var/d = get_dist(owner, M)
+		var/d = exterior_dist(owner, M)
 		if(d < best_dist)
 			best_dist = d
 			best = M
@@ -23,7 +23,7 @@
 /datum/target_selector/lowest_hp
 	name = "lowest hp"
 
-/datum/target_selector/lowest_hp/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/lowest_hp/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	var/best
 	var/best_hp = INFINITY
 	for(var/mob/living/M as anything in candidates)
@@ -37,7 +37,7 @@
 /datum/target_selector/recent_attacker
 	name = "recent attacker"
 
-/datum/target_selector/recent_attacker/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/recent_attacker/select(datum/ai_brain/brain, list/candidates /*: list(/mob) */)
 	if(!length(candidates))
 		return null
 	var/atom/attacker = brain.last_attacker()
@@ -50,10 +50,10 @@
 /datum/target_selector/prefer_players
 	name = "prefer players"
 
-/datum/target_selector/prefer_players/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/prefer_players/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
-	var/list/players = list()
+	var/list/players /*: list(/mob/living) */ = list()
 	for(var/mob/living/M as anything in candidates)
 		if(M.client)
 			players += M
@@ -67,7 +67,7 @@
 /datum/target_selector/highest_threat
 	name = "highest threat"
 
-/datum/target_selector/highest_threat/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/highest_threat/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	var/best
@@ -79,7 +79,7 @@
 			score *= 2
 		// Held items that grant AI behaviors are dangerous.
 		for(var/obj/item/I in M.get_all_held_items())
-			var/list/granted = TYPE_TABLE_GET(I, item_granted_behaviors)
+			var/list/granted /*: list(path /datum/ai_behavior/aimed_shot|path /datum/ai_behavior/throw_grenade) */ = TYPE_TABLE_GET(I, item_granted_behaviors)
 			if(LAZYLEN(granted))
 				score += length(granted) * 25
 		if(score > best_score)

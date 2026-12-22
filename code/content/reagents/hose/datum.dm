@@ -31,17 +31,17 @@ CAPABILITIES(/datum/hose)
 	return null
 
 // a hose disconnects both ends.
-/datum/hose/on_destroy(force)
+/datum/hose/on_destroy(force as num)
 	disconnect()
 	..()
 
-/datum/hose/proc/has_pairing()
+/datum/hose/proc/has_pairing() as /datum/hose_connector
 	return (node1 && node2)
 
-/datum/hose/proc/disconnect(mob/user = null)
+/datum/hose/proc/disconnect(mob/user = null) as null
 	// Stop processing, we're disconnecting anyway
 	set_hose_formed(FALSE)
-	var/list/drop_locs = list()
+	var/list/drop_locs /*: list(/turf) */ = list()
 	if(node1)
 		var/atom/A = node1.get_carrier()
 		if(A)
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/hose)
 		initial_distance = 0
 	update_beam()
 
-/datum/hose/proc/set_hose(datum/hose_connector/target1, datum/hose_connector/target2, distancetonode)
+/datum/hose/proc/set_hose(datum/hose_connector/target1, datum/hose_connector/target2, distancetonode as num) as null
 	if(target1 && target2)
 		rel_set(src, nameof(node1), target1)
 		rel_set(src, nameof(node2), target2)
@@ -91,12 +91,12 @@ CAPABILITIES(/datum/hose)
 		play_sfx(A, SFX_EFFECTS_POP, 1.3)
 
 /// Updates the beam visual effect for the hose. Returns if the hose is still has a valid connection or not.
-/datum/hose/proc/update_beam()
+/datum/hose/proc/update_beam() as num
 	if(!node1 && !node2) // We've already disconnected, clear beam
 		if(current_beam)
 			rel_clear(src, nameof(current_beam))
 		return FALSE
-	if(get_dist(get_turf(node1.get_carrier()), get_turf(node2.get_carrier())) > initial_distance)	// The hose didn't form. Something's fucky.
+	if(exterior_dist(get_turf(node1.get_carrier()), get_turf(node2.get_carrier())) > initial_distance)	// The hose didn't form. Something's fucky.
 		spent(src)
 		return FALSE
 
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/hose)
 
 	return TRUE
 
-/datum/hose/proc/hose_step(datum/act/timer/A)
+/datum/hose/proc/hose_step(datum/act/timer/A) as null
 	if(node1 && node2)
 		if(!update_beam())
 			return

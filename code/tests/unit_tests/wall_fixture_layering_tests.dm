@@ -3,7 +3,7 @@
 // tall floor lamp) draws over mobs, and it says so by its plane or layer.
 
 /// A fixture made facing `facing` as a map load makes one (the facing is known to its init), deleted when the test is over.
-/datum/unit_test/proc/wall_fixture_made(type, turf/T, facing)
+/datum/unit_test/proc/wall_fixture_made(type /*: path */, turf/T, facing as num) as /datum
 	var/obj/machinery/light/L = make(type, at = T, dir = facing)
 	TEST_ASSERT(!isnull(L), "[type] was made")
 	return own(L)

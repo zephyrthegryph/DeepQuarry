@@ -134,19 +134,7 @@ pub(crate) fn expression_facts(source: &str, owner: SymbolId) -> Option<Facts> {
     Some(facts)
 }
 
-/// The declared type of a variable that has an initializer is one more reference of that initializer. A typed list
-/// asks for its element type; an untyped or plain `list` asks for none.
-pub(crate) fn declared_type_ref(declared: Option<&str>) -> Option<Ref> {
-    let declared = declared?;
-    let rest = declared
-        .strip_prefix("/list")
-        .filter(|rest| rest.is_empty() || rest.starts_with('/'));
-    match rest {
-        Some("") => None,
-        Some(element) => Some(Ref::Type(SymbolId::of(element))),
-        None => Some(Ref::Type(SymbolId::of(declared))),
-    }
-}
+pub(crate) use dm_ir::startup_order::declared_type_ref;
 
 fn walk(expr: &Expr, owner: SymbolId, out: &mut Facts) {
     match &expr.kind {

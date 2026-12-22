@@ -11,7 +11,7 @@
 	glass_desc = "A black ichor with an oily purple sheer on top. Are you sure you should drink this?"
 	allergen_type = ALLERGEN_FRUIT //Made from berries which are fruit
 
-/datum/reagent/ethanol/pwine/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/pwine/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))

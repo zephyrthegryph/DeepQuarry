@@ -647,7 +647,7 @@ impl RetainedGeneration {
         variable_values: &[(u32, u8, u32)],
         base: crate::retained_output::OutputBase,
         initializers: Option<Vec<crate::symbolic::PositionedCode>>,
-    ) -> Result<byond_dmb::dmb::EncodedDmb, String> {
+    ) -> Result<(byond_dmb::dmb::EncodedDmb, Option<Vec<u8>>), String> {
         self.attempt
             .with_pending(|_| {
                 // The relinked rows hold class slots; the image is written in class order.
@@ -679,6 +679,9 @@ impl RetainedGeneration {
                         .collect::<Result<_, String>>()?;
                     &translated
                 };
+                let delta = if variable_values.is_empty() {
+                    image.rows.procedure_delta(rows)
+                } else { None };
                 let mut spliced = {
                     let _profile = dm_profile::stage("patch.splice");
                     image
@@ -715,7 +718,7 @@ impl RetainedGeneration {
                 if let Some(left) = left {
                     self.spill_replaced(left);
                 }
-                Ok(encoded)
+                Ok((encoded, delta))
             })
             .unwrap_or_else(|| Err("generation attempt is not pending".into()))
     }

@@ -12,7 +12,7 @@
 MSG_DEF_SELF(popup_cover/lowered, "Its cover is down.")
 MSG_DEF_SELF(popup_cover/still, "Its cover is still.")
 
-CAPABILITY_TYPE(popup_cover, CAP_POPUP_COVER, /datum/capability/lib/popup_cover, key = NONE, raised_while = null, transition = 1 SECOND, on_move = null)
+CAPABILITY_TYPE(popup_cover, CAP_POPUP_COVER, /datum/capability/lib/popup_cover, key = NONE, raised_while /*: list(/datum/entry/part)|null */ = null, transition /*: num */ = 1 SECOND, on_move /*: text|null */ = null)
 cap_keys(CAP_POPUP_COVER, RAISED = MSG(popup_cover/lowered), MOVING = MSG(popup_cover/still))
 
 /datum/capability/lib/popup_cover
@@ -23,11 +23,11 @@ cap_keys(CAP_POPUP_COVER, RAISED = MSG(popup_cover/lowered), MOVING = MSG(popup_
 		when(any_of(POPUP_COVER_RAISED, POPUP_COVER_MOVING), contributes(STAT_DENSITY, TRUE, priority = PRIORITY_FORCE)))
 
 /// The condition changed: the cover starts toward it, unless it is already moving (the move ends by looking again).
-/datum/capability/lib/popup_cover/proc/condition_moved(datum/act/A)
+/datum/capability/lib/popup_cover/proc/condition_moved(datum/act/A) as null
 	follow(A.holder)
 
 /// Starts the cover toward what `raised_while` says now, when it is not there and not already moving.
-/datum/capability/lib/popup_cover/proc/follow(datum/holder)
+/datum/capability/lib/popup_cover/proc/follow(datum/holder) as null
 	if(!holder || QDELETED(holder) || popup_cover_moving(holder))
 		return
 	var/wanted = !!change_condition(holder, raised_while)
@@ -43,7 +43,7 @@ cap_keys(CAP_POPUP_COVER, RAISED = MSG(popup_cover/lowered), MOVING = MSG(popup_
 	after(holder, transition, GLOBAL_PROC_REF(popup_cover_settled), key = "popup_cover", with = list(holder, wanted))
 
 /// A move ended: the cover is where it went, and starts again if the condition changed meanwhile.
-/proc/popup_cover_settled(datum/holder, raised)
+/proc/popup_cover_settled(datum/holder, raised as num) as null
 	if(!holder || QDELETED(holder))
 		return
 	cap_key_set(holder, POPUP_COVER_RAISED, raised, null)

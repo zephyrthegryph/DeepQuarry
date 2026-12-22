@@ -42,18 +42,18 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 // ---- the funnel ----
 
 /// A funnel can go on.
-/obj/item/reagent_containers/glass/proc/funnel_free(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/funnel_free(datum/act/op/A) /*returns: path*/
 	return funnel ? MSG(glass/funnel_fitted) : null
 
 /// There is a funnel to take off.
-/obj/item/reagent_containers/glass/proc/funnel_fitted(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/funnel_fitted(datum/act/op/A) /*returns: path*/
 	return funnel ? null : /datum/msg/req_failed
 
 /// The filter in the funnel on the mouth, or null: what everything poured in passes through.
 /obj/item/reagent_containers/glass/proc/funnel_filter() as /obj/item/chem_filter
 	return funnel?.filter
 
-/obj/item/reagent_containers/glass/proc/funnel_attached(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/funnel_attached(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_funnel/F = A.held
 	if(!move_into(src, nameof(src.funnel), F, user))
@@ -63,7 +63,7 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 		log_world("CHEM: [user] fitted [F] ([F.filter ? F.filter.name : "no filter"]) on [src]")
 	return OP_OK
 
-/obj/item/reagent_containers/glass/proc/funnel_removed(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/funnel_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_funnel/F = funnel
 	if(!F)
@@ -77,14 +77,14 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 // ---- the electrode pair ----
 
 /// An electrode pair can clip on.
-/obj/item/reagent_containers/glass/proc/electrode_free(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/electrode_free(datum/act/op/A) /*returns: path*/
 	return electrode ? MSG(glass/electrode_fitted) : null
 
 /// There is an electrode pair to take off.
-/obj/item/reagent_containers/glass/proc/electrode_fitted(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/electrode_fitted(datum/act/op/A) /*returns: path*/
 	return electrode ? null : /datum/msg/req_failed
 
-/obj/item/reagent_containers/glass/proc/electrode_attached(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/electrode_attached(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_electrode/E = A.held
 	if(!move_into(src, nameof(src.electrode), E, user))
@@ -95,7 +95,7 @@ CAPABILITY_DEF(glass_purification, CAP_GLASS_PURIFICATION, key = NONE)
 	reagents?.handle_reactions() // an electrolysis may go now, if the plate is on
 	return OP_OK
 
-/obj/item/reagent_containers/glass/proc/electrode_removed(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/electrode_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_electrode/E = electrode
 	if(!E)

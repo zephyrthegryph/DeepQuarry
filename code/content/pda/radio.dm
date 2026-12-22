@@ -5,18 +5,18 @@
 	icon_state = "power_mod"
 	var/obj/item/pda/hostpda
 
-	var/list/botlist = null		// bots that answered (a relation list)
+	var/list/botlist = null /* bots that answered (a relation list) */ //: list(/mob/living/bot)
 	var/tmp/mob/living/bot/active	// the active bot (a relation view); if null, show bot list
-	var/list/botstatus			// the status signal sent by the bot
+	var/list/botstatus /* the status signal sent by the bot */ //: list(text = json|/datum)
 
-	var/bot_type				//The type of bot it is.
-	var/bot_filter				//Determines which radio filter to use.
+	var/bot_type				/* The type of bot it is. */ //: path|null
+	var/bot_filter				/* Determines which radio filter to use. */ //: num|text|null
 
 	var/control_freq = BOT_FREQ as num
 
 	on = 0 //Are we currently active??
 
-/obj/item/radio/integrated/proc/bind_containing_pda()
+/obj/item/radio/integrated/proc/bind_containing_pda() as null
 	if(istype(loc?.loc, /obj/item/pda))
 		rel_set(src, nameof(hostpda), loc.loc)
 
@@ -25,7 +25,7 @@
 	if(bot_filter)
 		add_to_radio(bot_filter)
 
-/obj/item/radio/integrated/proc/post_signal(freq, key, value, key2, value2, key3, value3, s_filter)
+/obj/item/radio/integrated/proc/post_signal(freq as num, key, value, key2, value2, key3, value3, s_filter as text) as null
 
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(freq)
 
@@ -52,7 +52,7 @@
 			var/list/b = signal.data
 			botstatus = b.Copy()
 
-/obj/item/radio/integrated/proc/add_to_radio(bot_filter) //Master filter control for bots. Must be placed in the bot's local Initialize(mapload) to support map spawned bots.
+/obj/item/radio/integrated/proc/add_to_radio(bot_filter as text) as null //Master filter control for bots. Must be placed in the bot's local Initialize(mapload) to support map spawned bots.
 	if(SSradio)
 		SSradio.add_object(src, control_freq, radio_filter = bot_filter)
 
@@ -66,17 +66,17 @@
 CAPABILITIES(/obj/item/radio/integrated/signal)
 	setup(PROC_REF(integrated_signal_setup))
 
-/obj/item/radio/integrated/signal/proc/integrated_signal_setup()
+/obj/item/radio/integrated/signal/proc/integrated_signal_setup() as null
 	// Just the data; on_materialize() (C5) registers it with SSradio.
 	if(src.frequency < PUBLIC_LOW_FREQ || src.frequency > PUBLIC_HIGH_FREQ)
 		set_frequency(sanitize_frequency(src.frequency))
 
-/obj/item/radio/integrated/signal/set_frequency(new_frequency)
+/obj/item/radio/integrated/signal/set_frequency(new_frequency as num)
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency))
 
-/obj/item/radio/integrated/signal/proc/send_signal(message="ACTIVATE", mob/user)
+/obj/item/radio/integrated/signal/proc/send_signal(message="ACTIVATE" as text, mob/user) as null
 	if(!COOLDOWN_FINISHED(src, transmission_cooldown))
 		return
 	COOLDOWN_START(src, transmission_cooldown, 0.5 SECONDS)

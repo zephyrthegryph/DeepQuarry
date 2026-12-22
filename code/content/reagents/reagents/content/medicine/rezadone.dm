@@ -28,14 +28,14 @@
 /datum/reagent/rezadone
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/rezadone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/rezadone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/mob/living/carbon/human/H = M
 	if(alien == IS_SLIME && istype(H))
 		// each channel (red, green, blue) of skin, hair and beard moves halfway to 50 at a coin flip; a zero channel stays
 		for(var/channel in 1 to 3)
 			if(!prob(50))
 				continue
-			var/list/channels = hex2rgb(H.looks.skin_color)
+			var/list/channels /*: list(num) */ = hex2rgb(H.looks.skin_color)
 			var/value = channels[channel]
 			if(value)
 				H.looks.set_skin_color(colour_set_channel(H.looks.skin_color, channel, (value + 50) / 2))

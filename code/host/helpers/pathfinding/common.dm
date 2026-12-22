@@ -37,7 +37,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	/// keep in mind that pathing with 0 to a dense object is usually going to fail!
 	/// this is in byond distance, *not* pathfinding distance
 	/// this means that 1 tile away diagonally = 1, 2 diagonally away = 2, etc.
-	var/target_distance
+	var/target_distance //: num|null
 	/// if target distance is one, we require adjacency
 	var/require_adjacency_when_going_adjacent = TRUE as num
 	/// how far away total we can search
@@ -46,7 +46,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 	/// this should not be used to limit pathfinding max distance / path distance
 	/// this just tells the algorithm when it should give up
 	/// different algorithms respond differently to this.
-	var/max_path_length
+	var/max_path_length //: num|null
 	// Whether a turf can be entered is each algorithm's own fixed proc, called directly from its search():
 	// default_pathfinding_adjacency() (A*) or jps_pathfinding_adjacency() (JPS); the distance estimate is default_pathfinding_heuristic().
 	/// danger flags to ignore
@@ -54,14 +54,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/pathfinding_predicate)
 
 	//* ss13-specific things
 	/// access list ; used to get through doors and other objects if set
-	var/list/ss13_with_access
+	var/list/ss13_with_access //: list(num)
 
 CAPABILITIES(/datum/pathfinding)
 	ref_one(nameof(actor), /atom/movable)
 	ref_one(nameof(goal))
 	ref_one(nameof(start))
 
-/datum/pathfinding/New(atom/movable/actor, turf/start, turf/goal, target_distance, max_path_length)
+/datum/pathfinding/New(atom/movable/actor, turf/start, turf/goal, target_distance /*: num */, max_path_length as num)
 	rel_set(src, nameof(actor), actor)
 	rel_set(src, nameof(start), start)
 	rel_set(src, nameof(goal), goal)
@@ -82,16 +82,16 @@ CAPABILITIES(/datum/pathfinding)
 /**
  * returns raw list of nodes returned by algorithm
  */
-/datum/pathfinding/proc/search() as /list
+/datum/pathfinding/proc/search() as /list /*returns: list(/turf)*/
 	CRASH("Not implemented on base type.")
 
 /// The walkable turfs of what search() returned. The default: search() already returns them; JPS returns jump points and expands them.
-/datum/pathfinding/proc/turf_path(list/found)
+/datum/pathfinding/proc/turf_path(list/found /*: list(/turf) */) as /list /*returns: list(/turf)*/
 	return found
 
 /// Identifies everything that decides this search's result, for the pathfinder service's failure cache.
 /// Returns null when the search can't be cached.
-/datum/pathfinding/proc/failure_cache_key()
+/datum/pathfinding/proc/failure_cache_key() as text
 	var/turf/start = search_start()
 	var/turf/goal = search_goal()
 	if(!start || !goal)
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/pathfinding)
 	var/access_key = length(ss13_with_access) ? jointext(ss13_with_access, ",") : ""
 	return "[type]|[search_actor()?.type]|[text_ref(start)]|[text_ref(goal)]|[target_distance]|[require_adjacency_when_going_adjacent]|[max_path_length]|[turf_path_danger_ignore]|[access_key]"
 
-/datum/pathfinding/proc/debug_log_string()
+/datum/pathfinding/proc/debug_log_string() as text
 	var/list/fields = list()
 	for(var/name in vars)
 		fields[name] = get_var_by_name(name)
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/pathfinding)
 
 // The adjacency checks: A* calls default_pathfinding_adjacency(), JPS jps_pathfinding_adjacency(); keep the pair in step.
 
-/proc/default_pathfinding_adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search)
+/proc/default_pathfinding_adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search) as num
 	// we really need to optimize this furthur
 	// this currently catches abstract stuff like lighting objects
 	// not great for performance.
@@ -140,10 +140,10 @@ CAPABILITIES(/datum/pathfinding)
 			return FALSE
 	return TRUE
 
-/proc/default_pathfinding_heuristic(turf/current, turf/goal)
+/proc/default_pathfinding_heuristic(turf/current, turf/goal) as num
 	return max(abs(current.x - goal.x), abs(current.y - goal.y))
 
-/proc/jps_pathfinding_adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search)
+/proc/jps_pathfinding_adjacency(turf/A, turf/B, atom/movable/actor, datum/pathfinding/search) as num
 	// we really need to optimize this furthur
 	// this currently catches abstract stuff like lighting objects
 	// not great for performance.
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/pathfinding)
  *
  * dir is where they're coming from
  */
-/atom/movable/proc/can_pathfinding_enter(atom/movable/actor, dir, datum/pathfinding/search)
+/atom/movable/proc/can_pathfinding_enter(atom/movable/actor, dir as num, datum/pathfinding/search) as num
 	return !density /*|| (pass_flags_self & actor.pass_flags)*/
 
 /**
@@ -186,7 +186,7 @@ CAPABILITIES(/datum/pathfinding)
  *
  * dir is where they're going to
  */
-/atom/movable/proc/can_pathfinding_exit(atom/movable/actor, dir, datum/pathfinding/search)
+/atom/movable/proc/can_pathfinding_exit(atom/movable/actor, dir as num, datum/pathfinding/search) as num
 	return !(flags & ON_BORDER) || !density /*|| (pass_flags_self & actor.pass_flags)*/
 
 /**
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/pathfinding)
  * this is used for JPS because it does not at all play nicely with situations where one direction
  * is blocked and another isn't.
  */
-/atom/movable/proc/can_pathfinding_pass(atom/movable/actor, datum/pathfinding/search)
+/atom/movable/proc/can_pathfinding_pass(atom/movable/actor, datum/pathfinding/search) as num
 	return !density /*|| (pass_flags_self & actor.pass_flags)*/
 
 /**
@@ -203,9 +203,9 @@ CAPABILITIES(/datum/pathfinding)
  *
  * accepts **TURFS**
  */
-/proc/get_manhattan_dist(turf/A, turf/B)
+/proc/get_manhattan_dist(turf/A, turf/B) as num
 	return abs(A.x - B.x) + abs(A.y - B.y)
 
 /// Its base colour, under any colour layers. The pathfinder's debug tint calls it; content implements it.
-/atom/proc/set_base_color(new_color)
+/atom/proc/set_base_color(new_color /*: text|list(num) */) as null
 	return

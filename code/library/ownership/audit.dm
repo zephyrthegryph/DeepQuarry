@@ -1,4 +1,4 @@
-// Orphan audit (doc/rewrite/ownership.md Â§1.5).
+// Orphan audit (doc/rewrite/ownership.md §1.5).
 //
 // Two findings:
 //   - orphan: an entity stamped as owned whose owner no longer names it (or is dying);
@@ -15,7 +15,7 @@
 
 /// Test builds: names the type that stamped D when the key now resolves to another type (a
 /// recycled key: the real owner is gone and an unrelated datum reuses its ref).
-/proc/own_audit_owner_note(datum/D, datum/H)
+/proc/own_audit_owner_note(datum/D, datum/H) as text
 	#ifdef UNIT_TESTS
 	if(D.own_holder_type && D.own_holder_type != H?.type)
 		return " (stamped by [D.own_holder_type]; its key was recycled)"
@@ -23,7 +23,7 @@
 	return ""
 
 /// Runs the audit. Returns the report lines (each also reported through OWN_REPORT unless `quiet`).
-/proc/own_audit(quiet = FALSE as num)
+/proc/own_audit(quiet = FALSE as num) as /list /*returns: list(text)*/
 	. = list()
 	// Collected first (in a helper, so no loop variable of this frame holds a datum while
 	// own_audit_rec_dropped() counts references): the checks below unstamp and tear down.
@@ -57,9 +57,9 @@
 			OWN_REPORT("AUDIT: [line]")
 
 /// Every live datum stamped as owned, and every scheduler record: list(stamped, recs).
-/proc/own_audit_collect()
-	var/list/stamped = list()
-	var/list/recs = list()
+/proc/own_audit_collect() as /list /*returns: list(list(/datum)|list(/datum/scheduler_record))*/
+	var/list/stamped /*: list(/datum) */ = list()
+	var/list/recs /*: list(/datum/scheduler_record) */ = list()
 	for(var/datum/thing) // every live datum
 		if(thing.own_holder_ref)
 			stamped += thing
@@ -69,7 +69,7 @@
 
 /// TRUE when rec's owner is held by nothing but the slot table: unowned, not in the world, not a registered singleton, and the slot table's reference is
 /// the only one left (the record names its owner by handle, so the record holds nothing; the table keeps the entity until its destroy transaction releases the slot).
-/proc/own_audit_rec_dropped(datum/scheduler_record/rec)
+/proc/own_audit_rec_dropped(datum/scheduler_record/rec) as num
 	if(!own_audit_owner_candidate(rec))
 		return FALSE
 	// No variable of this frame holds the owner: slot_refs() counts the table's reference and its own local, the baseline slot_only_refs() measured the same way.
@@ -77,7 +77,7 @@
 	return slot_refs(id) <= slot_only_refs()
 
 /// The owner of rec is something the audit may judge dropped: a live, unregistered, unowned datum that is not placed in the world.
-/proc/own_audit_owner_candidate(datum/scheduler_record/rec)
+/proc/own_audit_owner_candidate(datum/scheduler_record/rec) as num
 	var/datum/O = rec.owner()
 	if(!O || QDELETED(O) || is_registered(O) || owner_of(O))
 		return FALSE
@@ -94,23 +94,23 @@
 	return TRUE
 
 /// World time of the next periodic audit (test builds).
-GLOBAL_VAR_INIT(own_audit_next, 0)
+GLOBAL_VAR_INIT(own_audit_next, 0) //: num|null
 
 /// Test builds: the periodic audit. The suite runner calls it between tests once OWN_AUDIT_INTERVAL has passed (own_audit_due()); it is not a
 /// scheduler callback because the walk over every live datum is long enough for the runtime to yield it, and a scheduler callback must not sleep.
-/proc/own_audit_periodic()
+/proc/own_audit_periodic() as null
 	// Re-armed first: each finding is reported as a runtime (OWN_REPORT), which unwinds this proc,
 	// and a finding must not end the periodic audit for the rest of the run.
 	COOLDOWN_START(GLOB, own_audit_next, OWN_AUDIT_INTERVAL)
-	var/list/lines = own_audit()
+	var/list/lines /*: list(text) */ = own_audit()
 	log_world("OWN AUDIT: [length(lines)] finding\s")
 
 /// TRUE when the periodic audit is due.
-/proc/own_audit_due()
+/proc/own_audit_due() as num
 	return COOLDOWN_FINISHED(GLOB, own_audit_next)
 
 ADMIN_VERB(ownership_audit, R_DEBUG, "Ownership Audit", "Runs the ownership orphan audit now.", ADMIN_CATEGORY_DEBUG_MISC)
-	var/list/lines = own_audit(quiet = TRUE)
+	var/list/lines /*: list(text) */ = own_audit(quiet = TRUE)
 	to_chat(user, span_notice("Ownership audit: [length(lines)] finding\s."))
 	for(var/line in lines)
 		to_chat(user, line)

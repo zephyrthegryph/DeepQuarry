@@ -17,7 +17,7 @@
 	rel_set(C, nameof(C.current), AI)
 	verify_module_click(C, H, AI)
 
-/datum/unit_test/hc_computers/proc/verify_module_click(obj/machinery/computer/C, mob/living/carbon/human/H, mob/living/silicon/recipient)
+/datum/unit_test/hc_computers/proc/verify_module_click(obj/machinery/computer/C, mob/living/carbon/human/H, mob/living/silicon/recipient) as null
 	set_global(nameof(GLOB.lawchanges), GLOB.lawchanges.Copy())
 	var/obj/item/aiModule/safeguard/module = allocate(/obj/item/aiModule/safeguard, hc_side())
 	module.set_targetName("Round2 public upload recipient")

@@ -17,14 +17,14 @@
 #define PARITY_FIXTURE "code/tests/unit_tests/data/constraint_parity.json"
 #define PARITY_REPORT_LIMIT 30
 
-/proc/parity_fixture()
+/proc/parity_fixture() as /list
 	var/static/list/fixture
 	if(!fixture)
 		fixture = json_decode(file2text(PARITY_FIXTURE))
 	return fixture
 
 /// A fresh instance of `path` on `T`, or null if it can't be made there.
-/proc/parity_make(path, turf/T)
+/proc/parity_make(path /*: path */, turf/T) as /atom/movable
 	var/atom/movable/A
 	try
 		A = new path(T)
@@ -39,28 +39,28 @@
 	return A
 
 /// Instances of the fixture's item set, index-aligned (null where creation failed).
-/proc/parity_items(list/names, turf/T)
+/proc/parity_items(list/names /*: list(text) */, turf/T) as /list
 	. = list()
 	for(var/name in names)
 		var/path = text2type(name)
 		. += path ? parity_make(path, T) : null
 		CHECK_TICK
 
-/proc/parity_hex_bit(hex, index)
+/proc/parity_hex_bit(hex as text, index as num) as num
 	var/static/list/values = list("0" = 0, "1" = 1, "2" = 2, "3" = 3, "4" = 4, "5" = 5, "6" = 6, "7" = 7, "8" = 8, "9" = 9, "a" = 10, "b" = 11, "c" = 12, "d" = 13, "e" = 14, "f" = 15)
 	var/nibble = values[copytext(hex, round((index - 1) / 4) + 1, round((index - 1) / 4) + 2)]
 	return (nibble & (1 << ((index - 1) % 4))) ? 1 : 0
 
 /// Whether `W` gained suit storage it didn't have when the parity fixture was
 /// captured (shared by the clothing sweep and the suit-storage parity test).
-/proc/parity_gained_suit_storage(obj/item/W)
+/proc/parity_gained_suit_storage(obj/item/W) as num
 	if(parity_fixture()["suit"]["[W.type]"])
 		return FALSE
 	return constraint_present(W, CONSTRAINT_SUIT_STORAGE) ? TRUE : FALSE
 
 /// Holder/item cells the legacy fixture recorded as taken whose refusal is a documented intended change
 /// (doc/rewrite/intended_changes.md): the legacy check lived in the click handler, outside can_be_inserted().
-/proc/parity_intended_refusal(holder_name, item_type)
+/proc/parity_intended_refusal(holder_name, item_type /*: path */) as num
 	var/static/list/intended = list(
 		// "A crayon the box will not take says the general refusal": the mime and rainbow crayons are refuses of the crayon box.
 		"/obj/item/storage/fancy/crayons" = list(/obj/item/pen/crayon/mime, /obj/item/pen/crayon/rainbow),
@@ -76,19 +76,19 @@
 	var/mismatches = 0
 	var/list/report
 
-/datum/unit_test/constraint_parity/proc/mismatch(text)
+/datum/unit_test/constraint_parity/proc/mismatch(text as text) as null
 	mismatches++
 	if(LAZYLEN(report) < PARITY_REPORT_LIMIT)
 		LAZYADD(report, text)
 
-/datum/unit_test/constraint_parity/proc/finish(what, cells)
+/datum/unit_test/constraint_parity/proc/finish(what as text, cells as num) as null
 	if(mismatches)
 		TEST_FAIL("[what]: [mismatches] of [cells] cells differ from the legacy answer:\n[jointext(report, "\n")]")
 	else
 		TEST_NOTICE(src, "[what]: [cells] cells match the legacy answer")
 
 /// Holders from a fixture group, each checked against the item set by `check`.
-/datum/unit_test/constraint_parity/proc/run_holders(group, what, check)
+/datum/unit_test/constraint_parity/proc/run_holders(group as text, what as text, check as text) as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/list/fixture = parity_fixture()
 	var/list/items = parity_items(fixture["items"], T)
@@ -124,15 +124,15 @@
 	own_turf_contents(T)
 	finish(what, cells)
 
-/datum/unit_test/constraint_parity/proc/storage_takes(obj/item/storage/S, obj/item/I)
+/datum/unit_test/constraint_parity/proc/storage_takes(obj/item/storage/S, obj/item/I) as num
 	return I != S && !S.insert_refusal(I, null)
 
-/datum/unit_test/constraint_parity/proc/suit_storage_takes(obj/item/suit, obj/item/I)
+/datum/unit_test/constraint_parity/proc/suit_storage_takes(obj/item/suit, obj/item/I) as num
 	if(!constraint_present(suit, CONSTRAINT_SUIT_STORAGE))
 		return FALSE
 	return istype(I, /obj/item/pda) || istype(I, /obj/item/pen) || isnull(constraint_refusal(suit, CONSTRAINT_SUIT_STORAGE, I, null))
 
-/datum/unit_test/constraint_parity/proc/holster_takes(obj/item/holster, obj/item/I)
+/datum/unit_test/constraint_parity/proc/holster_takes(obj/item/holster, obj/item/I) as num
 	return !constraint_refusal(holster, CONSTRAINT_HOLD, I, null)
 
 /datum/unit_test/constraint_parity/storage/Run()
@@ -169,7 +169,7 @@
 	return parity_fixture()["equip_species"]
 
 /// Checks every Nth item of the equip item set (1: all of them).
-/datum/unit_test/constraint_parity/equip/proc/item_stride()
+/datum/unit_test/constraint_parity/equip/proc/item_stride() as num
 	return 1
 
 /datum/unit_test/constraint_parity/equip/Run()

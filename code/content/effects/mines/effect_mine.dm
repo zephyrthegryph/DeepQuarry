@@ -15,7 +15,7 @@
 	var/obj/item/trap = null
 
 /// A mine under a camouflage net is faint (derives(), at init).
-/obj/effect/mine/proc/camo_alpha()
+/obj/effect/mine/proc/camo_alpha() as num
 	return camo_net ? 50 : alpha
 
 CAPABILITIES(/obj/effect/mine)
@@ -35,28 +35,28 @@ CAPABILITIES(/obj/effect/mine)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(mine_blast)))
 	derives(nameof(alpha), PROC_REF(camo_alpha))
 
-/obj/effect/mine/proc/wire_lights()
+/obj/effect/mine/proc/wire_lights() as /list /*returns: list(text)*/
 	return list("\[Warning: detonation may occur even with proper equipment.]")
 
-/obj/effect/mine/proc/wire_beep(text)
-	visible_message("[icon2html(src, viewers(src))] [text]", "[icon2html(src, viewers(src))] [text]")
+/obj/effect/mine/proc/wire_beep(text as text) as null
+	visible_message("[icon2html(src, exterior_viewers(src))] [text]", "[icon2html(src, exterior_viewers(src))] [text]")
 
 /// Either explode wire, cut or mended, sets it off.
-/obj/effect/mine/proc/explode_wire_cut(datum/act/A)
+/obj/effect/mine/proc/explode_wire_cut(datum/act/A) as null
 	wire_beep("*BEEE-*")
 	explode()
 
-/obj/effect/mine/proc/explode_wire_pulsed(datum/act/A)
+/obj/effect/mine/proc/explode_wire_pulsed(datum/act/A) as null
 	wire_beep("*beep*")
 
 /// The delay wire pulsed sets it off in two seconds.
-/obj/effect/mine/proc/delay_wire_pulsed(datum/act/A)
+/obj/effect/mine/proc/delay_wire_pulsed(datum/act/A) as null
 	wire_beep("*BEEPBEEPBEEP*")
 	if(!after_pending(src, "mine_explode")) // the earliest countdown stands: a re-pulse must not push the blast back
 		after(src, 2 SECONDS, PROC_REF(explode), key = "mine_explode")
 
 /// The disarm wire, cut: the mine comes up as its item (with its trap), the signalers on it fall off.
-/obj/effect/mine/proc/disarm_wire_cut(datum/act/A)
+/obj/effect/mine/proc/disarm_wire_cut(datum/act/A) as null
 	wire_beep("*click!*")
 	var/obj/effect/mine/MI = new mineitemtype(get_turf(src))
 	if(trap)
@@ -67,12 +67,12 @@ CAPABILITIES(/obj/effect/mine)
 	expire(0)
 
 /// The bad disarm wire, cut: it goes off in two seconds.
-/obj/effect/mine/proc/bad_disarm_wire_cut(datum/act/A)
+/obj/effect/mine/proc/bad_disarm_wire_cut(datum/act/A) as null
 	wire_beep("*BEEPBEEPBEEP*")
 	if(!after_pending(src, "mine_explode")) // the earliest countdown stands: a re-pulse must not push the blast back
 		after(src, 2 SECONDS, PROC_REF(explode), key = "mine_explode")
 
-/obj/effect/mine/proc/ping_wire_pulsed(datum/act/A)
+/obj/effect/mine/proc/ping_wire_pulsed(datum/act/A) as null
 	wire_beep("*ping*")
 
 /// The look (the draw sweep: from its layers).
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/effect/mine)
 			old_turf.unregister_dangerous_object(src)
 			new_turf.register_dangerous_object(src)
 
-/obj/effect/mine/proc/explode(mob/living/M)
+/obj/effect/mine/proc/explode(mob/living/M) as null
 	if(triggered) // Prevents circular mine explosions from two mines detonating eachother
 		return
 	triggered = TRUE
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/effect/mine)
 
 	consume(src)
 
-/obj/effect/mine/proc/trigger_trap(mob/living/victim)
+/obj/effect/mine/proc/trigger_trap(mob/living/victim) as null
 	if(istype(trap, /obj/item/grenade))
 		var/obj/item/grenade/G = trap
 		rel_take(src, nameof(trap))
@@ -126,13 +126,13 @@ CAPABILITIES(/obj/effect/mine)
 		TV.toggle_valve()
 
 /// A round may set the mine off; either way it takes no damage.
-/obj/effect/mine/proc/mine_shot(datum/act/hit/projectile/A)
+/obj/effect/mine/proc/mine_shot(datum/act/hit/projectile/A) as num
 	if(prob(50))
 		explode()
 	return OP_OK
 
 /// A blast sets the mine off (always if heavy).
-/obj/effect/mine/proc/mine_blast(datum/act/A)
+/obj/effect/mine/proc/mine_blast(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(packet.severity <= 2 || prob(50))
@@ -144,12 +144,12 @@ CAPABILITIES(/obj/effect/mine)
 	touched_by(AM)
 
 /// The bump notice (was Bumped()).
-/obj/effect/mine/proc/bumped_by(datum/act/bump_act)
+/obj/effect/mine/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	touched_by(N.bumper)
 
 /// Something walked into or over the mine: a vehicle, a mech or a living thing heavy enough on the ground sets it off.
-/obj/effect/mine/proc/touched_by(mob/M)
+/obj/effect/mine/proc/touched_by(mob/M) as null
 
 	if(triggered)
 		return
@@ -165,8 +165,8 @@ CAPABILITIES(/obj/effect/mine)
 		if(!(get_hovering(mob) || mob.flying || mob.is_incorporeal() || mob.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY)))
 			explode(M)
 
-/obj/effect/mine/proc/screwdriver_used(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/effect/mine/proc/screwdriver_used(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_panel_open(!panel_open)
 	act_message(user, null, MSG_SELF(span_notice("You very carefully screw the mine's panel [panel_open ? "open" : "closed"].")), \
@@ -175,14 +175,14 @@ CAPABILITIES(/obj/effect/mine)
 	set_alpha(camo_net ? (panel_open ? 255 : 50) : 255)
 	return OP_OK
 
-/obj/effect/mine/proc/wirecutter_used(datum/act/op/A)
+/obj/effect/mine/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!panel_open)
 		return OP_OK
 	interact(user)
 	return OP_OK
 
-/obj/effect/mine/proc/multitool_used(datum/act/op/A)
+/obj/effect/mine/proc/multitool_used(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!panel_open)
 		return OP_OK

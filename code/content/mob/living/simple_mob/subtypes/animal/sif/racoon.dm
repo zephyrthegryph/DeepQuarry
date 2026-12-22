@@ -39,13 +39,13 @@
 
 
 	var/obj/item/clothing/head/hat = null // The hat the Sakimm may be wearing.
-	var/static/list/friend_loot_list = list(/obj/item/coin)	// What will make this animal non-hostile if held?
+	var/static/list/friend_loot_list = list(/obj/item/coin) /* What will make this animal non-hostile if held? */ //: list(path)
 	var/randomize_size = TRUE as num
 
-/mob/living/simple_mob/animal/sif/sakimm/proc/remove_hat_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/sakimm/proc/remove_hat_op(datum/act/op/A) as null
 	drop_hat(A.actor)
 
-/mob/living/simple_mob/animal/sif/sakimm/proc/drop_hat(mob/user)
+/mob/living/simple_mob/animal/sif/sakimm/proc/drop_hat(mob/user) as null
 	if(hat)
 		var/obj/item/clothing/head/old_hat = rel_take(src, nameof(hat))
 		old_hat.forceMove(get_turf(user))
@@ -59,10 +59,10 @@
 			return
 		to_chat(user, span_notice("\The [src] is not wearing a hat!"))
 
-/mob/living/simple_mob/animal/sif/sakimm/proc/give_hat_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/sakimm/proc/give_hat_op(datum/act/op/A) as null
 	take_hat(A.actor)
 
-/mob/living/simple_mob/animal/sif/sakimm/proc/take_hat(mob/user)
+/mob/living/simple_mob/animal/sif/sakimm/proc/take_hat(mob/user) as null
 	if(hat)
 		if(user == src)
 			to_chat(user, span_notice("You already have a hat!"))
@@ -122,9 +122,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/sakimm)
 /mob/living/simple_mob/animal/sif/sakimm/IIsAlly(mob/living/L)
 	. = ..()
 
-	var/mob/living/carbon/human/H = L
-	if(!istype(H))
+	if(!istype(L, /mob/living/carbon/human))
 		return .
+	var/mob/living/carbon/human/H = L
 
 	if(!.)
 		var/has_loot = FALSE

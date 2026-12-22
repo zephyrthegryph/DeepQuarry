@@ -25,7 +25,7 @@ MSG_DEF(cover/refitted, "You fit a new cover on %T%.", "%U% fits a new cover on 
 MSG_DEF_SELF(cover/open_examine, "Its cover is open.")
 MSG_DEF_SELF(cover/removed_examine, "Its cover has been removed.")
 
-CAPABILITY_TYPE(cover, CAP_COVER, /datum/capability/lib/cover, key = name, name = "cover", open = null, remove = null, replace = null, starts_open = FALSE, broken = null, space = SPACE_HATCH)
+CAPABILITY_TYPE(cover, CAP_COVER, /datum/capability/lib/cover, key = name, name /*: text */ = "cover", open /*: /datum/entry/part|null */ = null, remove /*: list(/datum/entry/part)|null */ = null, replace /*: list(/datum/entry/part)|null */ = null, starts_open /*: num */ = FALSE, broken /*: text|null */ = null, space /*: text */ = SPACE_HATCH)
 cap_keys(CAP_COVER, OPEN = MSG(cover/closed), REMOVED = MSG(cover/still_on))
 
 /// Base of the library's capability datums (a CAPABILITY_TYPE with code of its own). The legacy library owns the plain names
@@ -36,7 +36,7 @@ cap_keys(CAP_COVER, OPEN = MSG(cover/closed), REMOVED = MSG(cover/still_on))
 	holder_hooks = HOLDER_HOOK_INIT
 
 /datum/capability/lib/cover/entries()
-	var/list/entries = list()
+	var/list/entries /*: list(/datum/entry|null) */ = list()
 	entries += op("open", open || tool(TOOL_CROWBAR), \
 		needs(req_is(COVER_REMOVED, FALSE, because = MSG(cover/removed)), req_door_free(CAP_COVER)), \
 		toggles(COVER_OPEN), says(CAP_PROC(open_message)))
@@ -55,7 +55,7 @@ cap_keys(CAP_COVER, OPEN = MSG(cover/closed), REMOVED = MSG(cover/still_on))
 	return entries
 
 /// What cover.open just did: opened or closed.
-/datum/capability/lib/cover/proc/open_message(datum/act/A)
+/datum/capability/lib/cover/proc/open_message(datum/act/A) /*returns: path*/
 	return cover_open(A.holder, selector) ? /datum/msg/cover/opened : /datum/msg/cover/shut
 
 /// A cover that starts open is open from the moment its holder initializes.
@@ -67,7 +67,7 @@ cap_keys(CAP_COVER, OPEN = MSG(cover/closed), REMOVED = MSG(cover/still_on))
 /datum/capability/lib/cover/door_open(datum/holder)
 	return cover_open(holder, null) || cover_removed(holder, null)
 
-GLOBAL_LIST_INIT(cover_door_keys, list(COVER_OPEN, COVER_REMOVED))
+GLOBAL_LIST_INIT(cover_door_keys, list(COVER_OPEN, COVER_REMOVED)) //: list(num)
 
 /datum/capability/lib/cover/door_keys(datum/holder)
 	return GLOB.cover_door_keys
@@ -82,9 +82,9 @@ GLOBAL_LIST_INIT(cover_door_keys, list(COVER_OPEN, COVER_REMOVED))
 // ---- the bundles a cover's params are made of ----
 
 /// remove = force_pry(): a crowbar on harm intent forces the thing open for good.
-/proc/force_pry()
+/proc/force_pry() as /list /*returns: list(/datum/entry/part|null)*/
 	return list(tool(TOOL_CROWBAR), hostile())
 
 /// replace = component_swap(T): the held T goes in (it is used up) over `delay`, and the holder is whole again.
-/proc/component_swap(item_type, delay = 5 SECONDS)
+/proc/component_swap(item_type /*: path */, delay = 5 SECONDS as num) as /list /*returns: list(/datum/entry/part|null)*/
 	return list(item(item_type), consumes(), wait(delay), fixes())

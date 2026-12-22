@@ -30,21 +30,21 @@ CAPABILITIES(/obj/item/disposable_teleporter)
 		asks(/datum/prompt/choice/technomancer_carried, fields = list("title" = "Teleportation", "question" = "Area to teleport to", "choices" = computed(PROC_REF(teleport_area_choices))), step = "area", when_proc = PROC_REF(has_uses)),
 		then(PROC_REF(interaction_self)))
 
-/obj/item/disposable_teleporter/proc/has_uses(datum/act/op/A)
+/obj/item/disposable_teleporter/proc/has_uses(datum/act/op/A) as num
 	return uses > 0
 
-/obj/item/disposable_teleporter/proc/teleport_area_choices(datum/act/op/A)
+/obj/item/disposable_teleporter/proc/teleport_area_choices(datum/act/op/A) as /list /*returns: list(text = /area)*/
 	return GLOB.teleportlocs
 
 /// Old attack_self: with uses left, teleports to the area the question was answered with.
-/obj/item/disposable_teleporter/proc/interaction_self(datum/act/op/A)
+/obj/item/disposable_teleporter/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/picked = A.step_value("area")
 	if(isnull(picked))
 		if(!uses)
 			to_chat(user, span_danger("\The [src] has ran out of uses, and is now useless to you!"), type = MESSAGE_TYPE_WARNING)
 		return TRUE
-	var/datum/prompt/ask = A.answer
+	var/datum/request/ask = A.answer
 	if(!ask)
 		return TRUE
 	var/area/A_area = GLOB.teleportlocs[ask.value]
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/disposable_teleporter)
 	teleport_to_area(user, A_area)
 	return TRUE
 
-/obj/item/disposable_teleporter/proc/teleport_to_area(mob/user, area/A)
+/obj/item/disposable_teleporter/proc/teleport_to_area(mob/user, area/A) as null
 
 	fx_sparks(user, 5, FALSE)
 
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/disposable_teleporter)
 		var/atom/movable/_tmp_buck_4 = user?.buckled_to()
 		_tmp_buck_4.unbuckle_mob()
 
-	var/list/targets = list()
+	var/list/targets /*: list(/turf/simulated) */ = list()
 
 	//Copypasta
 	valid_turfs:

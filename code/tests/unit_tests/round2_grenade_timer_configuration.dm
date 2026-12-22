@@ -7,7 +7,7 @@
 	exercise_timer()
 	test_driver_end()
 
-/datum/unit_test/round2_grenade_timer_configuration/proc/exercise_timer()
+/datum/unit_test/round2_grenade_timer_configuration/proc/exercise_timer() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/grenade/chem_grenade/metalfoam/grenade = allocate(/obj/item/grenade/chem_grenade/metalfoam, surface)

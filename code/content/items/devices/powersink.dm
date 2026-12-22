@@ -24,25 +24,25 @@
 /obj/item/powersink/var/mode = 0 as num
 
 /// Whether the sink drains (its every() gate, polled).
-/obj/item/powersink/proc/operating(datum/act/A)
+/obj/item/powersink/proc/operating(datum/act/A) as num
 	return mode == 2
 
 /// It is attached over an exposed cable on bare plating.
-/obj/item/powersink/proc/cable_refusal(datum/act/op/A)
+/obj/item/powersink/proc/cable_refusal(datum/act/op/A) as text
 	var/turf/T = read_once(loc)
 	if(!isturf(T) || !read_once(T.is_plating()))
 		return "the device must be placed over an exposed cable to attach to it"
 	if(!read_once(locate_within(T, /obj/structure/cable)))
 		return "there is no exposed cable here to attach to"
 
-/obj/item/powersink/proc/attached_to_cable(datum/act/op/A)
+/obj/item/powersink/proc/attached_to_cable(datum/act/op/A) as num
 	rel_set(src, nameof(attached), locate_within(loc, /obj/structure/cable))
 	set_anchored(TRUE)
 	act_message(A.actor, src, others = span_notice("%U% attaches %T% to the cable!"))
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	return OP_OK
 
-/obj/item/powersink/proc/detached_from_cable(datum/act/op/A)
+/obj/item/powersink/proc/detached_from_cable(datum/act/op/A) as num
 	set_anchored(FALSE)
 	act_message(A.actor, src, others = span_notice("%U% detaches %T% from the cable!"))
 	set_glow(src, GLOW(0, null, null))
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/powersink)
 		stage_step(2, 0, tool(TOOL_SCREWDRIVER), label("Detach"), wait(0), then(PROC_REF(detached_from_cable)), key = "detach_running"))
 	ref_one(nameof(attached), /obj/structure/cable)
 
-/obj/item/powersink/proc/interaction_hand(datum/act/op/A)
+/obj/item/powersink/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(mode)
 		if(0)
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/powersink)
 	return 1
 
 /// Every 2 s while operating: drain the attached powernet (and its APCs), then dissipate.
-/obj/item/powersink/proc/powersink_step(datum/act/timer/A)
+/obj/item/powersink/proc/powersink_step(datum/act/timer/A) as null
 	drained_this_tick = 0
 	PN = attached()?.get_power_region() || 0
 	pwr_drain()

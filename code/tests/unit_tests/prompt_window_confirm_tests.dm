@@ -4,14 +4,14 @@
 /// The asker of the probe prompts: records what each answer was.
 /datum/prompt_probe
 	var/answered = FALSE
-	var/value
+	var/value //: num|text|null
 
-/datum/prompt_probe/proc/got(datum/act/request/A)
+/datum/prompt_probe/proc/got(datum/act/request/A) as null
 	answered = TRUE
 	value = A.answer?.value
 
 /// Opens a `kind` prompt for `user` with `fields`, shows its window and returns list(prompt, window, probe).
-/datum/unit_test/proc/prompt_window(mob/user, kind, list/fields)
+/datum/unit_test/proc/prompt_window(mob/user, kind /*: path */, list/fields) as /list
 	var/datum/prompt_probe/probe = allocate(/datum/prompt_probe)
 	var/list/all = list("answerer" = user, "timeout" = 30 SECONDS) + fields
 	var/datum/prompt/P = request_open(request_new(probe, kind)?.request_set_by_name(all), TYPE_PROC_REF(/datum/prompt_probe, got))
@@ -27,7 +27,7 @@
 	return list(P, shown, probe, ui)
 
 /// The window of a confirmed prompt is closed: its tgui is gone or no longer open for `user`.
-/datum/unit_test/proc/prompt_window_assert_closed(mob/user, list/got, kind)
+/datum/unit_test/proc/prompt_window_assert_closed(mob/user, list/got, kind as text) as null
 	var/datum/tgui/ui = got[4]
 	TEST_ASSERT(QDELETED(ui) || !SStgui.get_open_ui(user, got[2]), "the [kind] window closes on confirm")
 

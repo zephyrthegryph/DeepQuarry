@@ -105,7 +105,7 @@
 
 
 /// A local SYSTEM_DEF clone must not replace the running world owner, even if construction fails.
-/datum/unit_test/ticker_boundary/proc/restore_boundary_owner(datum/system/ticker/owner, datum/system/ticker/registered)
+/datum/unit_test/ticker_boundary/proc/restore_boundary_owner(datum/system/ticker/owner, datum/system/ticker/registered) as null
 	SSticker = owner
 	var/list/table = system_table()
 	if(registered)
@@ -114,7 +114,7 @@
 		table -= /datum/system/ticker
 
 /// A local SYSTEM_DEF clone must not replace the running world owner, even if construction fails.
-/datum/unit_test/job_boundary/proc/restore_boundary_owner(datum/system/job/owner, datum/system/job/registered)
+/datum/unit_test/job_boundary/proc/restore_boundary_owner(datum/system/job/owner, datum/system/job/registered) as null
 	SSjob = owner
 	var/list/table = system_table()
 	if(registered)
@@ -123,7 +123,7 @@
 		table -= /datum/system/job
 
 /// A local SYSTEM_DEF clone must not replace the running world owner, even if construction fails.
-/datum/unit_test/emergency_boundary/proc/restore_boundary_owner(datum/system/emergency_shuttle/owner, datum/system/emergency_shuttle/registered)
+/datum/unit_test/emergency_boundary/proc/restore_boundary_owner(datum/system/emergency_shuttle/owner, datum/system/emergency_shuttle/registered) as null
 	SSemergency_shuttle = owner
 	var/list/table = system_table()
 	if(registered)
@@ -149,7 +149,7 @@
 	ticker.request_immediate_start(TRUE)
 	TEST_ASSERT_EQUAL(ticker.lobby_refreshes, before + 3, "Changing the immediate start flag must push every lobby window")
 
-/datum/unit_test/ticker_state_refreshes_lobby/proc/restore_boundary_owner(datum/system/ticker/owner, datum/system/ticker/registered)
+/datum/unit_test/ticker_state_refreshes_lobby/proc/restore_boundary_owner(datum/system/ticker/owner, datum/system/ticker/registered) as null
 	SSticker = owner
 	var/list/table = system_table()
 	if(registered)

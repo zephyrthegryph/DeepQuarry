@@ -108,8 +108,8 @@
 /datum/gear/mask/masquerade/New()
 	..()
 	var/list/masks = list()
-	for(var/mask in typesof(/obj/item/clothing/mask/masquerade))
-		var/obj/item/clothing/mask/mask_type = mask
+	for(var/mask /*: path /obj/item/clothing/mask/masquerade */ in typesof(/obj/item/clothing/mask/masquerade))
+		var/obj/item/clothing/mask/mask_type /*: path /obj/item/clothing/mask */ = mask
 		masks[initial(mask_type.name)] = mask_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortTim(masks, GLOBAL_PROC_REF(cmp_text_asc))))
 

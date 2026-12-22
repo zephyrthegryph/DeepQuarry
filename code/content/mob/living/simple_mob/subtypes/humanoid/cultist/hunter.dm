@@ -27,7 +27,7 @@
 
 /mob/living/simple_mob/humanoid/cultist/hunter
 
-/mob/living/simple_mob/humanoid/cultist/hunter/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/hunter/on_death(gibbed as num)
 	new /obj/effect/decal/cleanable/blood/gibs (src.loc)
 	..()
 	ghostize()

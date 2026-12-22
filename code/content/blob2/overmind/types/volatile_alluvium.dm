@@ -28,8 +28,8 @@
 	resource_type = /obj/structure/blob/resource/sluggish
 	chunk_active_ability_cooldown = 2 MINUTES
 
-/datum/blob_type/volatile_alluvium/on_received_damage(obj/structure/blob/B, damage, damage_type, mob/living/attacker)
-	if(damage > 0 && attacker && get_dist(B, attacker) <= 2 && prob(min(damage, 70)) && ishuman(attacker)) // Melee weapons of any type carried by a human will have a high chance of being stolen.
+/datum/blob_type/volatile_alluvium/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text, mob/living/attacker)
+	if(damage > 0 && attacker && exterior_dist(B, attacker) <= 2 && prob(min(damage, 70)) && ishuman(attacker)) // Melee weapons of any type carried by a human will have a high chance of being stolen.
 		var/mob/living/carbon/human/H = attacker
 		var/obj/item/I = H.get_active_hand()
 		H.drop_item()
@@ -43,14 +43,14 @@
 		B.blob_attack_animation(attacker, B.overmind)
 	return ..()
 
-/datum/blob_type/volatile_alluvium/on_water(obj/structure/blob/B, amount)
+/datum/blob_type/volatile_alluvium/on_water(obj/structure/blob/B, amount as num)
 	after(B, 0.1 SECONDS, TYPE_PROC_REF(/obj/structure/blob, alluvium_crumble), with = list(amount * 4, name))
 
 /datum/blob_type/volatile_alluvium/on_chunk_use(obj/item/blobcore_chunk/B, mob/living/user)
 	if(user)
 		user.apply_body_effect(/datum/body_effect/fortify, 60 SECONDS)
 
-/obj/structure/blob/proc/alluvium_crumble(damage, blob_name)
+/obj/structure/blob/proc/alluvium_crumble(damage, blob_name) as null
 	adjust_integrity(-(damage))
 	if(!QDELETED(src) && prob(damage))
 		visible_message(span_danger("The [blob_name] begins to crumble!"))

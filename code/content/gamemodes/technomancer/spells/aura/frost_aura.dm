@@ -21,7 +21,7 @@
 	if(!pay_energy(100))
 		spent(src)
 		return
-	var/list/nearby_mobs = range(round(calculate_spell_power(4)),owner_ref())
+	var/list/nearby_mobs /*: list(/atom) */ = exterior_range(round(calculate_spell_power(4)),owner_ref())
 
 	var/temp_change = calculate_spell_power(40)
 	var/datum/species/baseline = GLOB.all_species["Human"]

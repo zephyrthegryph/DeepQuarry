@@ -13,7 +13,7 @@
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_BURN = 3))
 
-/datum/reagent/toxin/potassium_chlorophoride/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/potassium_chlorophoride/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

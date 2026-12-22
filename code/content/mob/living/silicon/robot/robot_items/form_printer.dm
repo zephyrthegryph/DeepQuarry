@@ -10,10 +10,10 @@
 			)
 	item_state = "sheet-metal"
 
-/obj/item/form_printer/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/form_printer/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
-/obj/item/form_printer/afterattack(atom/target, mob/living/user, flag, params)
+/obj/item/form_printer/afterattack(atom/target, mob/living/user, flag as num, params as text)
 
 	if(!target || !flag)
 		return
@@ -25,15 +25,15 @@ CAPABILITIES(/obj/item/form_printer)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/form_printer/proc/interaction_self(datum/act/op/A)
+/obj/item/form_printer/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	deploy_paper(user)
 	return TRUE
 
-/obj/item/form_printer/proc/deploy_paper(mob/user)
+/obj/item/form_printer/proc/deploy_paper(mob/user) as null
 	open_request(src, /datum/prompt/choice, PROC_REF(deploy_choice_made), answerer = user, ask_flags = ASK_CARRIED | ASK_CAPABLE, title = "Dispense", question = "Would you like dispense and empty page or print a form?", choices = list("Paper", "Form"), buttons = TRUE, timeout = 0)
 
-/obj/item/form_printer/proc/deploy_choice_made(datum/act/request/A)
+/obj/item/form_printer/proc/deploy_choice_made(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/form_printer)
 		if ("Form")
 			open_request(src, /datum/prompt/choice, PROC_REF(ask_form), answerer = user, ask_flags = ASK_CARRIED | ASK_CAPABLE, title = "Department", question = "What kind of form do you want to print?", choices = list("Empty", "Command", "Security", "Supply", "Science", "Medical", "Engineering", "Service", "Exploration", "Event", "Other", "Mercenary"), timeout = 0)
 
-/obj/item/form_printer/proc/ask_form(datum/act/request/A)
+/obj/item/form_printer/proc/ask_form(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -58,31 +58,31 @@ CAPABILITIES(/obj/item/form_printer)
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(form_chosen), answerer = user, ask_flags = ASK_CARRIED | ASK_CAPABLE, title = "Form", question = "What kind of [lowertext(department)] form do you want to print?", choices = forms, timeout = 0)
 
-/obj/item/form_printer/proc/form_chosen(datum/act/request/A)
+/obj/item/form_printer/proc/form_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	print_form(splittext(A.answer.value, ": "))
 
 /// Prints list(form code, form name).
-/obj/item/form_printer/proc/print_form(list/split)
+/obj/item/form_printer/proc/print_form(list/split /*: list(text) */) as null
 	if(length(split) < 2)
 		return
 	flick("doc_printer_mod_printing", src)
 	after(src, 2.2 SECONDS, PROC_REF(dispense_form), with = list(list(select_form(split[1], split[2]), split[1] + ": " + split[2])))
 
 /// The forms the printer knows for a department.
-/obj/item/form_printer/proc/department_forms(department)
-	var/list/command_paper_forms = list("COM-0002: Dismissal Order", "COM-0003: Job Change Request", "COM-0004: ID Replacement Request", "COM-0005: Access Change Order", "COM-0006: Formal Complaint", "COM-0009: Visitor Permit", "COM-0012: Personnel Request Form", "COM-0013: Employee of the Month Nomination Form")
-	var/list/security_paper_forms = list("SEC-1001: Shift-Start Checklist", "SEC-1002: Patrol Assignment Sheet", "SEC-1003: Incident Report", "SEC-1004: Arrest Report", "SEC-1005: Arrest Warrant", "SEC-1006: Search Warrant", "SEC-1007: Forensics Investigation Report", "SEC-1008: Interrogation Report", "SEC-1009: Witness Statement", "SEC-1010: Armory Inventory", "SEC-1011: Armory Equipment Request", "SEC-1012: Armory Equipment Deployment", "SEC-1013: Weapon Permit", "SEC-1014: Injunction", "SEC-1015: Deputization Waiver")
-	var/list/supply_paper_forms = list("SUP-2001: Delivery of Goods", "SUP-2002: Delivery of Resources", "SUP-2003: Material Stock")
-	var/list/science_paper_forms = list("SCI-3003: Cyborg / Robot Inspection", "SCI-3004: Cyborg / Robot Upgrades", "SCI-3009: Xenoflora Genetics Report")
-	var/list/medical_paper_forms = list("MED-4001: Death Certificate", "MED-4002: Prescription", "MED-4003: Against Medical Advice", "MED-4004: Cyborgification Contract", "MED-4005: Mental Health Patient Intake", "MED-4006: NIF Surgery", "MED-4007: Psychiatric Evaluation")
-	var/list/engineering_paper_forms = list("ENG-5001: Building Permit")
-	var/list/service_paper_forms = list("SER-6005: Certificate of Marriage")
+/obj/item/form_printer/proc/department_forms(department) as /list /*returns: list(text)*/
+	var/list/command_paper_forms /*: list(text) */ = list("COM-0002: Dismissal Order", "COM-0003: Job Change Request", "COM-0004: ID Replacement Request", "COM-0005: Access Change Order", "COM-0006: Formal Complaint", "COM-0009: Visitor Permit", "COM-0012: Personnel Request Form", "COM-0013: Employee of the Month Nomination Form")
+	var/list/security_paper_forms /*: list(text) */ = list("SEC-1001: Shift-Start Checklist", "SEC-1002: Patrol Assignment Sheet", "SEC-1003: Incident Report", "SEC-1004: Arrest Report", "SEC-1005: Arrest Warrant", "SEC-1006: Search Warrant", "SEC-1007: Forensics Investigation Report", "SEC-1008: Interrogation Report", "SEC-1009: Witness Statement", "SEC-1010: Armory Inventory", "SEC-1011: Armory Equipment Request", "SEC-1012: Armory Equipment Deployment", "SEC-1013: Weapon Permit", "SEC-1014: Injunction", "SEC-1015: Deputization Waiver")
+	var/list/supply_paper_forms /*: list(text) */ = list("SUP-2001: Delivery of Goods", "SUP-2002: Delivery of Resources", "SUP-2003: Material Stock")
+	var/list/science_paper_forms /*: list(text) */ = list("SCI-3003: Cyborg / Robot Inspection", "SCI-3004: Cyborg / Robot Upgrades", "SCI-3009: Xenoflora Genetics Report")
+	var/list/medical_paper_forms /*: list(text) */ = list("MED-4001: Death Certificate", "MED-4002: Prescription", "MED-4003: Against Medical Advice", "MED-4004: Cyborgification Contract", "MED-4005: Mental Health Patient Intake", "MED-4006: NIF Surgery", "MED-4007: Psychiatric Evaluation")
+	var/list/engineering_paper_forms /*: list(text) */ = list("ENG-5001: Building Permit")
+	var/list/service_paper_forms /*: list(text) */ = list("SER-6005: Certificate of Marriage")
 	var/list/exploration_paper_forms = list()
 	var/list/event_paper_forms = list()
-	var/list/other_paper_forms = list("OTHR-9001: Emergency Transmission", "OTHR-9032: Ownership Transfer")
-	var/list/mercenary_paper_forms = list("MERC-?071: Mercenary Request")
+	var/list/other_paper_forms /*: list(text) */ = list("OTHR-9001: Emergency Transmission", "OTHR-9032: Ownership Transfer")
+	var/list/mercenary_paper_forms /*: list(text) */ = list("MERC-?071: Mercenary Request")
 
 	switch(department)
 		if("Command")
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/form_printer)
 			return mercenary_paper_forms
 	return null
 
-/obj/item/form_printer/proc/select_form(paperid, name)
+/obj/item/form_printer/proc/select_form(paperid /*: text */, name as text) as text
 	var/content = ""
 	var/revision = ""
 	switch(paperid)
@@ -254,17 +254,17 @@ CAPABILITIES(/obj/item/form_printer)
 			revision = @{"[field]"}
 	return create_form(paperid, name, content, revision)
 
-/obj/item/form_printer/proc/create_form(paperid, name, content, revision)
+/obj/item/form_printer/proc/create_form(paperid /*: text */, name as text, content as text, revision as text) as text
 	var/header = "\[center]\[br]\[small]" + paperid + "\[/small]\[br]\[h1]\[u]" + name + "\[/u]\[/h1]\[br]\[logo]\[br]\[br]\[station]\[br]\[/center]\[br]\[hr]\[br]\[b]Station Time:\[/b] \[date], \[time]\[br]\[br]"
 	var/footer = "\[hr]\[br]\[center]\[small]Stamp here.\[/small]\[/center]\[br]\[small]" + revision + "\[/small]"
 	return header + content + footer
 
-/obj/item/form_printer/proc/dispense_paper()
+/obj/item/form_printer/proc/dispense_paper() as null
 	var/turf/T = get_turf(src)
 	T.visible_message(span_notice("\The [src.loc] dispenses a sheet of crisp white paper."))
 	new /obj/item/paper(T)
 
-/obj/item/form_printer/proc/dispense_form(list/content)
+/obj/item/form_printer/proc/dispense_form(list/content) as null
 	var/turf/T = get_turf(src)
 	T.visible_message(span_notice("\The [src.loc] dispenses an official form to fill."))
 	new /obj/item/paper(T, content[1], content[2])

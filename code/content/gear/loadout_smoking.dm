@@ -11,8 +11,8 @@
 /datum/gear/pipe/New()
 	..()
 	var/list/pipes = list()
-	for(var/pipe_style in typesof(/obj/item/clothing/mask/smokable/pipe))
-		var/obj/item/clothing/mask/smokable/pipe/pipe = pipe_style
+	for(var/pipe_style /*: path /obj/item/clothing/mask/smokable/pipe */ in typesof(/obj/item/clothing/mask/smokable/pipe))
+		var/obj/item/clothing/mask/smokable/pipe/pipe /*: path /obj/item/clothing/mask/smokable/pipe */ = pipe_style
 		pipes[initial(pipe.name)] = pipe
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(pipes)))
 
@@ -31,8 +31,8 @@
 /datum/gear/lighter/zippo/New()
 	..()
 	var/list/zippos = list()
-	for(var/zippo in typesof(/obj/item/flame/lighter/zippo))
-		var/obj/item/flame/lighter/zippo/zippo_type = zippo
+	for(var/zippo /*: path /obj/item/flame/lighter/zippo */ in typesof(/obj/item/flame/lighter/zippo))
+		var/obj/item/flame/lighter/zippo/zippo_type /*: path /obj/item/flame/lighter/zippo */ = zippo
 		zippos[initial(zippo_type.name)] = zippo_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(zippos)))
 

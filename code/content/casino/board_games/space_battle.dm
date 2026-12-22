@@ -17,27 +17,27 @@
 	table_icon = "gamble_space"
 	var/mob/player_one
 	var/mob/player_two
-	var/list/ship_count_pone
-	var/list/ship_count_ptwo
-	var/list/shots_fired_pone = list() // ALLOW(instance_list): d: board state written through an alias (current_shots[key] = hit); one per game table
-	var/list/shots_fired_ptwo = list() // ALLOW(instance_list): d: board state written through an alias (current_shots[key] = hit); one per game table
-	var/list/ships_placed_pone = list() // ALLOW(instance_list): d: board state written through an alias; one per game table
-	var/list/ships_placed_ptwo = list() // ALLOW(instance_list): d: board state written through an alias; one per game table
-	var/list/destroyed_ships_pone
-	var/list/destroyed_ships_ptwo
-	var/static/list/total_ships = list(
+	var/list/ship_count_pone //: list(text = num)
+	var/list/ship_count_ptwo //: list(text = num)
+	var/list/shots_fired_pone = list() /* ALLOW(instance_list): d: board state written through an alias (current_shots[key] = hit); one per game table */ //: list(text = num)
+	var/list/shots_fired_ptwo = list() /* ALLOW(instance_list): d: board state written through an alias (current_shots[key] = hit); one per game table */ //: list(text = num)
+	var/list/ships_placed_pone = list() /* ALLOW(instance_list): d: board state written through an alias; one per game table */ //: list(list(text = num|text|list(list(num))))
+	var/list/ships_placed_ptwo = list() /* ALLOW(instance_list): d: board state written through an alias; one per game table */ //: list(list(text = num|text|list(list(num))))
+	var/list/destroyed_ships_pone //: list(list(text = num|text|list(list(num))))
+	var/list/destroyed_ships_ptwo //: list(list(text = num|text|list(list(num))))
+	var/static/list/total_ships = list( //: list(text = num)
 		"Carrier" = 1,
 		"Cruiser" = 2,
 		"Corvette" = 3,
 		"Figher" = 4,
 	)
-	var/static/list/ship_sizes = list(
+	var/static/list/ship_sizes = list( //: list(text = num)
 		"Carrier" = 6,
 		"Cruiser" = 4,
 		"Corvette" = 3,
 		"Figher" = 2,
 	)
-	var/winner
+	var/winner as text|null
 	var/ships_have_been_placed = NONE as num
 
 CAPABILITIES(/datum/board_game/space_battle)
@@ -69,7 +69,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	var/mob/player_one_mob = player_one
 	var/mob/player_two_mob = player_two
 
-	var/list/visible_ships = list()
+	var/list/visible_ships /*: list(list(text = num|text|list(list(num)))) */ = list()
 	if(user == player_one_mob || game_state == GAME_OVER)
 		visible_ships += ships_placed_pone
 	if(user == player_two_mob || game_state == GAME_OVER)
@@ -92,7 +92,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 		"has_won" = winner == user.name
 	)
 
-/datum/board_game/space_battle/proc/ui_act_be_player_one(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_be_player_one(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	rel_set(src, nameof(player_one), user)
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_be_player_two(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_be_player_two(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -112,7 +112,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	rel_set(src, nameof(player_two), user)
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_swap_players(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_swap_players(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -121,13 +121,13 @@ CAPABILITIES(/datum/board_game/space_battle)
 	rel_set(src, nameof(player_one), player_two)
 	rel_set(src, nameof(player_two), temp_player)
 
-/datum/board_game/space_battle/proc/ui_act_clear_game(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_clear_game(datum/act/op/A) as num
 	if(game_state == GAME_SETUP)
 		return FALSE
 	reset(TRUE)
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_prepare_game(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_prepare_game(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	var/mob/player_one_mob = player_one
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	set_ship_count_ptwo(get_remaining_ships(2))
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_start_game(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_start_game(datum/act/op/A) as num
 	if(game_state != GAME_PLACE_SHIPS)
 		return FALSE
 	if(!(ships_have_been_placed == (PLAYER_ONE_PLACED_SHIPS | PLAYER_TWO_PLACED_SHIPS)))
@@ -153,7 +153,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	set_game_state(GAME_PLAYER_ONE)
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_play_again(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_play_again(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	reset()
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_play_again_swapped(datum/act/op/A)
+/datum/board_game/space_battle/proc/ui_act_play_again_swapped(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	rel_set(src, nameof(player_two), temp_player)
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_place_ship(datum/act/op/A, ship)
+/datum/board_game/space_battle/proc/ui_act_place_ship(datum/act/op/A, ship /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(ship) && !islist(ship))
 		return FALSE
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 
 	return TRUE
 
-/datum/board_game/space_battle/proc/ui_act_remove_ship(datum/act/op/A, loc_x_arg, loc_y_arg, player_arg)
+/datum/board_game/space_battle/proc/ui_act_remove_ship(datum/act/op/A, loc_x_arg as num, loc_y_arg as num, player_arg as num) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_PLACE_SHIPS)
 		return FALSE
@@ -250,7 +250,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	if(player == 2 && user != player_two_mob)
 		return FALSE
 
-	var/list/ships
+	var/list/ships /*: list(list(text = num|text|list(list(num)))) */
 	if(player == 1)
 		ships = ships_placed_pone
 	else
@@ -259,7 +259,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	var/loc_x = loc_x_arg
 	var/loc_y = loc_y_arg
 	for(var/i in length(ships) to 1 step -1)
-		var/list/ship = ships[i]
+		var/list/ship /*: list(text = list(list(num))|num|text) */ = ships[i]
 		for(var/list/coord in ship["coords"])
 			if(coord[1] == loc_x && coord[2] == loc_y)
 				ships.Cut(i, i + 1)
@@ -270,7 +270,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 				return TRUE
 	return FALSE
 
-/datum/board_game/space_battle/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/space_battle/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -290,7 +290,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 			return TRUE
 	return FALSE
 
-/datum/board_game/space_battle/proc/reset(full)
+/datum/board_game/space_battle/proc/reset(full as num) as null
 	clear_ship_count_pone()
 	clear_ship_count_ptwo()
 	shots_fired_pone.Cut()
@@ -308,14 +308,14 @@ CAPABILITIES(/datum/board_game/space_battle)
 	else
 		set_game_state(GAME_PLACE_SHIPS)
 
-/datum/board_game/space_battle/proc/game_fire_shot(mob/user, list/params, extra)
+/datum/board_game/space_battle/proc/game_fire_shot(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return FALSE
 
 	var/key = validated_data[1]
 
-	var/list/opponent_ships
+	var/list/opponent_ships /*: list(list(text = num|text|list(list(num)))) */
 	var/list/current_shots
 
 	if(game_state == GAME_PLAYER_ONE)
@@ -329,7 +329,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 		return FALSE
 
 	var/hit = 0
-	for(var/list/ship in opponent_ships)
+	for(var/list/ship /*: list(text = list(list(num))|num|text) */ in opponent_ships)
 		for(var/coord in ship["coords"])
 			if(coord[1] == validated_data[2] && coord[2] == validated_data[3])
 				hit = 1
@@ -344,7 +344,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 
 	return TRUE
 
-/datum/board_game/space_battle/proc/validate_victory(list/opponent_ships, list/current_shots, mob/user)
+/datum/board_game/space_battle/proc/validate_victory(list/opponent_ships, list/current_shots, mob/user) as null
 	for(var/list/ship in opponent_ships)
 		var/ship_destroyed = TRUE
 		for(var/coord in ship["coords"])
@@ -356,11 +356,11 @@ CAPABILITIES(/datum/board_game/space_battle)
 		if(ship_destroyed)
 			if(game_state == GAME_PLAYER_ONE)
 				if(!(LAZYFIND(destroyed_ships_pone, ship)))
-					UNTYPED_LIST_ADD(destroyed_ships_pone, ship)
+					add_destroyed_ships_pone(list(ship))
 					set_ship_count_pone(get_alive_ships(1))
 			else
 				if(!(LAZYFIND(destroyed_ships_ptwo, ship)))
-					UNTYPED_LIST_ADD(destroyed_ships_ptwo, ship)
+					add_destroyed_ships_ptwo(list(ship))
 					set_ship_count_ptwo(get_alive_ships(2))
 
 	for(var/list/ship in opponent_ships)
@@ -373,14 +373,14 @@ CAPABILITIES(/datum/board_game/space_battle)
 	set_winner(user.name)
 	set_game_state(GAME_OVER)
 
-/datum/board_game/space_battle/proc/field_check(new_x_location, new_y_location)
+/datum/board_game/space_battle/proc/field_check(new_x_location /*: num */, new_y_location /*: num */) as num
 	if(new_x_location < 1 || new_x_location > GRID_SIZE)
 		return FALSE
 	if(new_y_location < 1 || new_y_location > GRID_SIZE)
 		return FALSE
 	return TRUE
 
-/datum/board_game/space_battle/proc/validate_coords(x_loc, y_loc)
+/datum/board_game/space_battle/proc/validate_coords(x_loc /*: json */, y_loc /*: json */) as /list /*returns: list(json|text)*/
 
 	if(!isnum(x_loc) || !isnum(y_loc))
 		return null
@@ -391,9 +391,9 @@ CAPABILITIES(/datum/board_game/space_battle)
 	var/key = "[x_loc],[y_loc]"
 	return list(key, x_loc, y_loc)
 
-/datum/board_game/space_battle/proc/get_remaining_ships(player)
-	var/list/remaining_ships = list()
-	var/list/placed_ships
+/datum/board_game/space_battle/proc/get_remaining_ships(player as num) as /list /*returns: list(text = num)*/
+	var/list/remaining_ships /*: list(text = num) */ = list()
+	var/list/placed_ships /*: list(list(text = num|text|list(list(num)))) */
 	var/ship_placed_flag
 
 	if(player == 1)
@@ -409,7 +409,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 		var/allowed_count = total_ships[ship_name]
 		var/placed_count = 0
 
-		for(var/list/placed_ship in placed_ships)
+		for(var/list/placed_ship /*: list(text = list(list(num))|num|text) */ in placed_ships)
 			if(placed_ship["name"] == ship_name)
 				placed_count++
 
@@ -424,9 +424,9 @@ CAPABILITIES(/datum/board_game/space_battle)
 
 	return remaining_ships
 
-/datum/board_game/space_battle/proc/get_alive_ships(player)
+/datum/board_game/space_battle/proc/get_alive_ships(player as num) as /list /*returns: list(text = num)*/
 	var/list/alive_ships = list()
-	var/list/ships
+	var/list/ships /*: list(list(text = num|text|list(list(num)))) */
 
 	if(player == 1)
 		ships = ships_placed_pone
@@ -435,7 +435,7 @@ CAPABILITIES(/datum/board_game/space_battle)
 	else
 		return alive_ships
 
-	for(var/list/ship in ships)
+	for(var/list/ship /*: list(text = list(list(num))|num|text) */ in ships)
 		if(game_state == GAME_PLAYER_ONE && !(LAZYFIND(destroyed_ships_pone, ship)))
 			alive_ships[ship["name"]] = length(alive_ships) ? alive_ships[ship["name"]] + 1 : 1
 
@@ -453,9 +453,9 @@ CAPABILITIES(/datum/board_game/space_battle)
 #undef PLAYER_TWO_PLACED_SHIPS
 
 /// /datum/board_game/space_battle's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/space_battle/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/space_battle/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("fire_shot")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_fire_shot(user, typed, extra) : FALSE
 	return ..()

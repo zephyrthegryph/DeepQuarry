@@ -12,7 +12,7 @@
 /// Test helper: give `L` a fresh mind named `name` with some OOC notes. The mind is `test`'s
 /// to delete when it ends: it owns the character identity, and a mind dropped without qdel()
 /// would leave that identity stamped with a dead owner (an own_audit orphan).
-/proc/test_give_mind(datum/unit_test/test, mob/living/L, name)
+/proc/test_give_mind(datum/unit_test/test, mob/living/L, name as text) as /datum/mind
 	var/datum/mind/M = test.own(new /datum/mind("mind_test_[name]"))
 	M.set_name(name)
 	M.transfer_to(L)
@@ -21,13 +21,13 @@
 	return M
 
 /// Test helper: take `H`'s brain out. Returns the organ.
-/proc/test_remove_brain(mob/living/carbon/human/H)
+/proc/test_remove_brain(mob/living/carbon/human/H) as /obj/item/organ/internal/brain
 	var/obj/item/organ/internal/brain/brain = H.organ_in(O_BRAIN)
 	brain.removed()
 	return brain
 
 /// Test helper: a human with an empty brain slot, ready for a transplant.
-/proc/test_brainless_recipient(datum/unit_test/test)
+/proc/test_brainless_recipient(datum/unit_test/test) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = test.allocate(/mob/living/carbon/human)
 	var/obj/item/organ/internal/brain/old = H.organ_in(O_BRAIN)
 	old.removed()
@@ -37,7 +37,7 @@
 /// Test helper: the first stale-reference fault after a mind move, or null.
 /// `M` must be in `holder`; the view (if any) must be the only other mob that
 /// ever held it and must not claim it.
-/proc/test_mind_fault(datum/mind/M, mob/living/holder, datum/character_identity/I, mob/living/old_holder = null)
+/proc/test_mind_fault(datum/mind/M, mob/living/holder, datum/character_identity/I, mob/living/old_holder = null) as text
 	if(M.current != holder)
 		return "mind.current is [M.current], expected [holder]"
 	if(holder.mind != M)

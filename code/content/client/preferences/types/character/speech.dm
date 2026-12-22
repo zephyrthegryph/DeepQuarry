@@ -18,7 +18,7 @@
 	. = ..()
 	.["default_text"] = "says"
 
-/datum/preference/text/human/custom_say/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_say/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.custom_say = lowertext(trim(value))
 
 
@@ -37,7 +37,7 @@
 	. = ..()
 	.["default_text"] = "whispers"
 
-/datum/preference/text/human/custom_whisper/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_whisper/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.custom_whisper = lowertext(trim(value))
 
 
@@ -56,7 +56,7 @@
 	. = ..()
 	.["default_text"] = "asks"
 
-/datum/preference/text/human/custom_ask/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_ask/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.custom_ask = lowertext(trim(value))
 
 
@@ -75,7 +75,7 @@
 	. = ..()
 	.["default_text"] = "exclaims"
 
-/datum/preference/text/human/custom_exclaim/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_exclaim/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.custom_exclaim = lowertext(trim(value))
 
 
@@ -89,5 +89,5 @@
 /datum/preference/text/human/custom_species/create_default_value()
 	return null
 
-/datum/preference/text/human/custom_species/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_species/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.custom_species = value

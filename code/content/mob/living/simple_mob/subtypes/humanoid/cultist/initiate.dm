@@ -22,7 +22,7 @@
 
 /mob/living/simple_mob/humanoid/cultist/initiate
 
-/mob/living/simple_mob/humanoid/cultist/initiate/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/initiate/on_death(gibbed as num)
 	new /obj/effect/decal/remains/human (src.loc)
 	..()
 	ghostize()

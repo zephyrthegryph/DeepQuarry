@@ -13,14 +13,14 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
-/datum/reagent/acid/artificial_sustenance/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/acid/artificial_sustenance/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	// You need me...
 	if(M.get_addiction_to_reagent(REAGENT_ID_ASUSTENANCE))
 		return
 	// Continue to acid damage, no changes on injection or splashing, as this is meant to be edible only to those pre-addicted to it! Not a snowflake acid that doesn't hurt you!
 	. = ..()
 
-/datum/reagent/acid/artificial_sustenance/handle_addiction(mob/living/carbon/M, alien)
+/datum/reagent/acid/artificial_sustenance/handle_addiction(mob/living/carbon/M, alien as num)
 	// A copy of the base with withdrawl, but with death, and different messages
 	var/current_addiction = M.get_addiction_to_reagent(id)
 	// slow degrade

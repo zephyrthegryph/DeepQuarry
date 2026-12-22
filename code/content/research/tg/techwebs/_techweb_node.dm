@@ -20,22 +20,22 @@
 	var/experimental = FALSE as num
 	/// Whether it's available without any research
 	var/starting_node = FALSE as num
-	var/list/prereq_ids
-	var/list/design_ids
+	var/list/prereq_ids //: list(text = num)
+	var/list/design_ids //: list(text = num)
 	/// CALCULATED FROM OTHER NODE'S PREREQUISITIES. Associated list id = TRUE
-	var/list/unlock_ids // Lazy: leaf nodes unlock nothing.
+	var/list/unlock_ids /* Lazy: leaf nodes unlock nothing. */ //: list(text = /datum/techweb_node)
 	/// List of items you need to deconstruct to unlock this node.
-	var/list/required_items_to_unlock // Lazy
+	var/list/required_items_to_unlock /* Lazy */ //: list(path = list(text = num))
 	/// The points cost to research the node, type = amount
-	var/list/research_costs
+	var/list/research_costs //: list(text = num)
 	/// The category of the node
 	var/category = "Misc" as text
 	/// The list of experiments required to research the node
-	var/list/required_experiments // Lazy
+	var/list/required_experiments /* Lazy */ //: list(path)
 	/// If completed, these experiments give a specific point amount discount to the node.
-	var/list/discount_experiments // Lazy
+	var/list/discount_experiments /* Lazy */ //: list(path = num)
 	/// When this node is completed, allows these experiments to be performed.
-	var/list/experiments_to_unlock // Lazy
+	var/list/experiments_to_unlock /* Lazy */ //: list(text|path)
 	/// Whether or not this node should show on the wiki
 	var/show_on_wiki = TRUE as num
 	/**
@@ -43,7 +43,7 @@
 	 * with 'announce_research_node' set to TRUE when researched by the station.
 	 * Not every node has to be announced if you want, some are best kept a little "subtler", like Illegal Weapons.
 	 */
-	var/list/announce_channels
+	var/list/announce_channels //: list(text)
 
 /datum/techweb_node/error_node
 	id = "ERROR"
@@ -51,7 +51,7 @@
 	description = "This usually means something in the database has corrupted. If it doesn't go away automatically, inform Central Command for their techs to fix it ASAP(tm)"
 	show_on_wiki = FALSE
 
-/datum/techweb_node/proc/index_ids()
+/datum/techweb_node/proc/index_ids() as null
 	//Make lists associative for lookup
 	for(var/id in prereq_ids)
 		LAZYSET(prereq_ids, id, TRUE)
@@ -63,30 +63,31 @@
 // Nodes are immutable global datums registered at startup via SSresearch.
 // Destroying one at runtime would corrupt every techweb that references this node ID,
 // so qdel() refuses (the error_node sentinel may still be deleted).
-/datum/techweb_node/lifecycle_keep(force)
+/datum/techweb_node/lifecycle_keep(force as num)
 	if(id == "ERROR")
 		return FALSE
 	stack_trace("Attempted to destroy techweb node '[id]' ([type]) at runtime; nodes are immutable global datums")
 	return TRUE
 
 /datum/techweb_node/lifecycle_dematerialize()
-	SSresearch.techweb_nodes -= id
+	SSresearch.techweb_nodes?.Remove(id)
 	..()
 
-/datum/techweb_node/proc/on_design_deletion(datum/design_techweb/D)
+/datum/techweb_node/proc/on_design_deletion(datum/design_techweb/D) as null
 	prune_design_id(D.id)
 
-/datum/techweb_node/proc/on_node_deletion(datum/techweb_node/TN)
+/datum/techweb_node/proc/on_node_deletion(datum/techweb_node/TN) as null
 	prune_node_id(TN.id)
 
-/datum/techweb_node/proc/prune_design_id(design_id)
+/datum/techweb_node/proc/prune_design_id(design_id as text) as null
 	LAZYREMOVE(design_ids, design_id)
 
-/datum/techweb_node/proc/prune_node_id(node_id)
+/datum/techweb_node/proc/prune_node_id(node_id as text) as null
 	LAZYREMOVE(prereq_ids, node_id)
-	unlock_ids -= node_id
+	if(unlock_ids)
+		unlock_ids -= node_id
 
-/datum/techweb_node/proc/get_price(datum/techweb/host)
+/datum/techweb_node/proc/get_price(datum/techweb/host) as /list /*returns: list(text = num)*/
 	if(!host)
 		return research_costs || list()
 
@@ -98,14 +99,14 @@
 				actual_costs[cost_type] -= discount_experiments[experiment_type]
 
 	if(LAZYACCESS(host.boosted_nodes, id)) // Boosts should be subservient to experiments. Discount from boosts are capped when costs fall below 250.
-		var/list/boostlist = LAZYACCESS(host.boosted_nodes, id)
+		var/list/boostlist /*: list(text = num) */ = LAZYACCESS(host.boosted_nodes, id)
 		for(var/booster in boostlist)
 			if(actual_costs[booster])
 				actual_costs[booster] = max(actual_costs[booster] - boostlist[booster], 0)
 
 	return actual_costs
 
-/datum/techweb_node/proc/is_free(datum/techweb/host)
+/datum/techweb_node/proc/is_free(datum/techweb/host) as num
 	var/list/costs = get_price(host)
 	var/total_points = 0
 
@@ -117,13 +118,13 @@
 	return FALSE
 
 ///Proc called when the Station (Science techweb specific) researches a node.
-/datum/techweb_node/proc/on_station_research(atom/research_source)
+/datum/techweb_node/proc/on_station_research(atom/research_source) as null
 	SHOULD_CALL_PARENT(TRUE)
 
 /// Nodes are round definitions in SSresearch.techweb_nodes: shared.
 REGISTRY_TYPE(/datum/techweb_node, registry_techweb_node)
 
 /// The registered node D stands for (D itself when it is the table's entry for its id).
-/proc/registry_techweb_node(datum/techweb_node/D)
+/proc/registry_techweb_node(datum/techweb_node/D) as /datum/techweb_node
 	var/datum/techweb_node/entry = SSresearch?.techweb_nodes[D.id]
 	return entry == D ? D : null

@@ -14,7 +14,7 @@
 /datum/viral_trait/blobspores/agate/pop(datum/affliction/contagion/engineered/A, mob/living/M)
 	if(!A || !M)
 		return
-	var/list/blob_options = list(/obj/structure/blob/normal)
+	var/list/blob_options /*: list(path) */ = list(/obj/structure/blob/normal)
 	if(factory_blob)
 		blob_options += /obj/structure/blob/factory
 	if(strong_blob)

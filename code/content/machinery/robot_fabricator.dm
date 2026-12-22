@@ -18,15 +18,17 @@
 	look.overlay("fab-active", when = operating)
 
 /// No side effects: whether this stack is steel and we're not already mid-insertion.
-/obj/machinery/robotic_fabricator/proc/wants_steel(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/wants_steel(datum/act/op/A) /*returns: path*/
 	if(inserting)
 		return /datum/msg/req_failed
-	var/obj/item/stack/material/held = A.held
-	if(istype(held) && read_once(held.get_material_name()) == MAT_STEEL)
-		return null
+	var/obj/held_item = A.held
+	if(istype(held_item, /obj/item/stack/material))
+		var/obj/item/stack/material/held = held_item
+		if(read_once(held.get_material_name()) == MAT_STEEL)
+			return null
 	return /datum/msg/req_failed
 
-/obj/machinery/robotic_fabricator/proc/interaction_insert_steel(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/interaction_insert_steel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/supplied_stack = A.held
 	if(metal_amount < 150000)
@@ -38,13 +40,13 @@
 	to_chat(user, "The robot part maker is full. Please remove metal from the robot part maker in order to insert more.")
 	return TRUE
 
-/obj/machinery/robotic_fabricator/proc/interaction_reject(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/interaction_reject(datum/act/op/A) as num
 	return TRUE
 
-/obj/machinery/robotic_fabricator/proc/complete_insertion(mob/user, obj/item/stack/supplied_stack)
+/obj/machinery/robotic_fabricator/proc/complete_insertion(mob/user, obj/item/stack/supplied_stack) as null
 	var/count = 0
 	while(metal_amount < 150000 && !QDELETED(supplied_stack) && supplied_stack.get_amount() > 0)
-		var/steel_amount = supplied_stack.material_totals()[MAT_STEEL]
+		var/steel_amount = num_or_null(supplied_stack.material_totals()[MAT_STEEL])
 		if(!supplied_stack.use(1))
 			break
 		set_metal_amount(metal_amount + steel_amount)
@@ -76,35 +78,35 @@ CAPABILITIES(/obj/machinery/robotic_fabricator)
 /obj/machinery/robotic_fabricator/ui_data(datum/act/eval/A)
 	return list("operating" = operating, "metal_amount" = metal_amount)
 
-/obj/machinery/robotic_fabricator/proc/build_l_arm(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_l_arm(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/l_arm, 20 SECONDS, 25000)
 
-/obj/machinery/robotic_fabricator/proc/build_r_arm(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_r_arm(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/r_arm, 20 SECONDS, 25000)
 
-/obj/machinery/robotic_fabricator/proc/build_l_leg(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_l_leg(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/l_leg, 20 SECONDS, 25000)
 
-/obj/machinery/robotic_fabricator/proc/build_r_leg(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_r_leg(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/r_leg, 20 SECONDS, 25000)
 
-/obj/machinery/robotic_fabricator/proc/build_chest(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_chest(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/chest, 35 SECONDS, 50000)
 
-/obj/machinery/robotic_fabricator/proc/build_head(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_head(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/head, 35 SECONDS, 50000)
 
-/obj/machinery/robotic_fabricator/proc/build_frame(datum/act/op/A)
+/obj/machinery/robotic_fabricator/proc/build_frame(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return try_start_building(/obj/item/robot_parts/robot_suit, 60 SECONDS, 75000)
 
-/obj/machinery/robotic_fabricator/proc/try_start_building(build_type, build_time, build_cost)
+/obj/machinery/robotic_fabricator/proc/try_start_building(build_type /*: path */, build_time as num, build_cost as num) as num
 	var/building = build_type
 	if(isnull(building))
 		return FALSE
@@ -119,7 +121,7 @@ CAPABILITIES(/obj/machinery/robotic_fabricator)
 	after(src, build_time, PROC_REF(complete_building), with = list(building))
 	return TRUE
 
-/obj/machinery/robotic_fabricator/proc/complete_building(building)
+/obj/machinery/robotic_fabricator/proc/complete_building(building) as null
 	rel_set(src, nameof(being_built), new building(src))
 	being_built.forceMove(get_turf(src))
 	rel_take(src, nameof(being_built))

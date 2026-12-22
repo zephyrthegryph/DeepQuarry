@@ -1,0 +1,47 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/wall/glass,/area/generated_station)
+"ad" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Bunks"})
+"ae" = (/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Bunks"})
+"af" = (/obj/machinery/door/airlock{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"ag" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Archive"})
+"ah" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Switchboard"})
+"ai" = (/turf/simulated/floor/bluegrid,/area/generated_station{name = "Listening"})
+"aj" = (/obj/machinery/telecomms/server{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Listening"})
+"ak" = (/obj/machinery/door/airlock{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"al" = (/obj/machinery/computer/communications{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Switchboard"})
+"am" = (/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Repairs"})
+"an" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Archive"})
+"ao" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Vault"})
+"ap" = (/turf/simulated/floor/bluegrid,/area/generated_station{name = "Intercept"})
+"aq" = (/obj/machinery/telecomms/server{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Intercept"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaababacacacababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaabadaeaeaeadabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaabaeaeaeaeaeabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaabaeaeaeaeaeabaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaabaeaeaeaeaeabaaaaaaaaaaaaaaaaaaaaaaaaabababababababaaaaaaaaaaaaaa
+aaaaaaaaaaaaabababafababababacacacacacacacacacacababagagagagagabaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahabaiajaiajaiajaiajaiajaiaiabagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahabaiaiaiaiaiaiaiaiaiaiaiaiabagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahakaiaiaiaiaiaiaiaiaiaiaiaiakagagagagagacaaaaaaaaaaaaaa
+abababababababalahahahahabaiaiaiaiaiaiaiaiaiaiaiaiabagagagagagacaaaaaaaaaaaaaa
+abamamamamamabahahahahahababababababababababababababagagagagagacaaaaaaaaaaaaaa
+abamamamamamabahahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabanagagagagabababababababab
+abamamamamamabalahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabagagagagagabaoaoaoaoaoaoab
+abamamamamamabahahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabanagagagagabaoaoaoaoaoaoab
+abamamamamamakahahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabagagagagagakaoaoaoaoaoaoab
+abamamamamamabahahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabanagagagagabaoaoaoaoaoaoab
+abamamamamamabalahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabagagagagagabaoaoaoaoaoaoab
+abamamamamamabahahahahahabaaaaaaaaaaaaaaaaaaaaaaaaabanagagagagabababababababab
+abamamamamamabahahahahahababababababababababababababagagagagagacaaaaaaaaaaaaaa
+abababababababalahahahahabapapapapapapapapapapapapabagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahakapapapapapapapapapapapapakagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahabapapapapapapapapapapapapabagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaabahahahahahabapaqapaqapaqapaqapaqapapabagagagagagacaaaaaaaaaaaaaa
+aaaaaaaaaaaaababababababababacacacacacacacacacacababagagagagagabaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabababababababaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+"}

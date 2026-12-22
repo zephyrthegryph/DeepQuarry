@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable)
 	op("unwrap", in_hand(), label("Unwrap"), then(PROC_REF(unwrapped)))
 
 /// Using it in the hand unwraps it; the clothing's own self-use still follows, as the old ..() did.
-/obj/item/clothing/mask/chewable/proc/unwrapped(datum/act/op/A)
+/obj/item/clothing/mask/chewable/proc/unwrapped(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(wrapped)
 		set_wrapped(FALSE)
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable)
 		look.overlay("[initial(icon_state)]_wrapper")
 
 
-/obj/item/clothing/mask/chewable/equipped(mob/living/user, slot)
+/obj/item/clothing/mask/chewable/equipped(mob/living/user, slot as text)
 	..()
 	if(slot == SLOT_ID_MASK)
 		var/mob/living/carbon/human/C = user
@@ -47,11 +47,11 @@ CAPABILITIES(/obj/item/clothing/mask/chewable)
 		else
 			to_chat(user, span_notice("You don't have a mouth, and can't make much use of \the [src]."))
 
-/obj/item/clothing/mask/chewable/dropped(mob/user, equipping, slot)
+/obj/item/clothing/mask/chewable/dropped(mob/user, equipping as num, slot as text)
 	set_chewing(FALSE)
 	..()
 
-/obj/item/clothing/mask/chewable/proc/chew()
+/obj/item/clothing/mask/chewable/proc/chew() as null
 	chewtime--
 	if(reagents && reagents.total_volume)
 		if(ishuman(loc))
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable)
 		else
 			set_chewing(FALSE)
 
-/obj/item/clothing/mask/chewable/proc/chewable_step(datum/act/timer/A)
+/obj/item/clothing/mask/chewable/proc/chewable_step(datum/act/timer/A) as null
 	chew()
 	if(chewtime < 1)
 		spitout()
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/tobacco)
 	configure(movable_motion(throw_speed = 0.5))
 	configure(item_worn(slots = SLOT_EARS | SLOT_MASK))
 
-/obj/item/clothing/mask/chewable/proc/spitout(transfer_color = 1, no_message = 0)
+/obj/item/clothing/mask/chewable/proc/spitout(transfer_color = 1 as num, no_message = 0 as num) as null
 	if(type_butt)
 		var/obj/item/butt = new type_butt(src.loc)
 		transfer_fingerprints_to(butt)
@@ -168,8 +168,8 @@ CAPABILITIES(/obj/item/storage/chewables)
 	grid_h = 1
 	use_sound = SFX_ITEMS_STORAGE_BOX
 	var/open = 0 as num
-	var/open_state
-	var/closed_state
+	var/open_state //: text|null
+	var/closed_state //: text|null
 
 CAPABILITIES(/obj/item/storage/box/fancy/chewables/tobacco/nico)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_BOX))
@@ -209,11 +209,11 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy)
 	configure(reagents(add = list(REAGENT_ID_SUGAR = 2)))
 
 /// A wrapped candy's random fruit flavour (rolls()) and how much of it it holds; the candy takes the colour of what it holds.
-/obj/item/clothing/mask/chewable/candy/var/flavour
+/obj/item/clothing/mask/chewable/candy/var/flavour //: text|null
 /obj/item/clothing/mask/chewable/candy/var/flavour_amount = 0 as num
 
 /// The rolled flavour (reagents(contents_from =)).
-/obj/item/clothing/mask/chewable/candy/proc/flavour_contents()
+/obj/item/clothing/mask/chewable/candy/proc/flavour_contents() as /list /*returns: list(text = num)*/
 	return flavour ? list("[flavour]" = flavour_amount) : null
 
 
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/item/storage/box/gum)
 	item_state = "lollipop"
 	wrapped = TRUE
 	flavour_amount = 20
-	var/list/victims = null
+	var/list/victims = null //: list(/mob/living = /turf)
 
 /obj/item/clothing/mask/chewable/candy/lolli/chewable_step(datum/act/timer/A)
 	chew()
@@ -312,7 +312,7 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/lolli)
 	owns_many(nameof(victims), on_destroy = ON_DESTROY_SPILL)
 
 /// A small living thing in a holder can be stuck to the lollipop (unwrapped); the click goes on.
-/obj/item/clothing/mask/chewable/candy/lolli/proc/stuck_on(datum/act/op/A)
+/obj/item/clothing/mask/chewable/candy/lolli/proc/stuck_on(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/holder))
@@ -382,6 +382,6 @@ CAPABILITIES(/obj/item/clothing/mask/chewable/candy/pocky)
 		spitout(0)
 
 
-/obj/item/clothing/mask/chewable/proc/configure_wrapped_slots()
+/obj/item/clothing/mask/chewable/proc/configure_wrapped_slots() as null
 	if(wrapped)
 		set_slot_flags(null)

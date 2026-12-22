@@ -1,7 +1,7 @@
-/mob/living/silicon/robot/proc/transform_with_anim()
+/mob/living/silicon/robot/proc/transform_with_anim() as null
 	do_transform_animation()
 
-/mob/living/silicon/robot/proc/do_transform_animation()
+/mob/living/silicon/robot/proc/do_transform_animation() as null
 	notransform = TRUE
 	set_dir(SOUTH)
 	var/obj/effect/temp_visual/decoy/fading/fivesecond/ANM = new /obj/effect/temp_visual/decoy/fading/fivesecond(loc, src)
@@ -17,10 +17,10 @@
 /// Transform animation in progress: drill sounds still to play, plus one for the end of the lockdown.
 /mob/living/silicon/robot/var/transform_sounds_left = 0 as num
 /// The lockdown state from before the transform animation, restored when it ends.
-/mob/living/silicon/robot/var/transform_prev_lockcharge
+/mob/living/silicon/robot/var/transform_prev_lockcharge as num|null
 
 /// A drill sound, or the end of the lockdown (its every() runs while transform_sounds_left is set).
-/mob/living/silicon/robot/proc/transform_animation_sounds(datum/act/A)
+/mob/living/silicon/robot/proc/transform_animation_sounds(datum/act/A) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(transform_sounds_left > 1)
@@ -30,7 +30,7 @@
 	set_transform_sounds_left(0)
 	transform_animation_end_lockdown(transform_prev_lockcharge)
 
-/mob/living/silicon/robot/proc/transform_animation_end_lockdown(prev_lockcharge)
+/mob/living/silicon/robot/proc/transform_animation_end_lockdown(prev_lockcharge as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!prev_lockcharge)

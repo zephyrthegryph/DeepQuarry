@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/organ/external/stump)
 		stump.joint = limb.joint
 
 /// A stump takes the damage of the limb it replaces, robotic when both are (setup(), with the limb param still held).
-/obj/item/organ/external/stump/proc/take_limb_condition()
+/obj/item/organ/external/stump/proc/take_limb_condition() as null
 	var/obj/item/organ/external/limb = stump_of
 	if(istype(limb))
 		set_max_damage(limb.max_damage)

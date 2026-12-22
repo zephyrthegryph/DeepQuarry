@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { resolveAsset } from 'tgui/assets';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
@@ -56,9 +56,14 @@ const dayFormatter = new Intl.DateTimeFormat('en-US', {
 const formatDate = (date: string, includeDay = false) =>
   (includeDay ? dayFormatter : monthFormatter).format(new Date(date));
 
+export function newestFirst(a: string, b: string) {
+  return Date.parse(b) - Date.parse(a);
+}
+
 export const Changelog = (props) => {
   const { act, data } = useBackend<ChangelogData, ChangelogActions>();
-  const dates = data.dates ?? [];
+  const dates = [...(data.dates ?? [])].sort(newestFirst);
+  const requested = useRef('');
 
   const dateChoices = dates.map((date) => formatDate(date));
 
@@ -72,6 +77,8 @@ export const Changelog = (props) => {
 
   const getData = useCallback(
     (date: string, attemptNumber = 1) => {
+      if (attemptNumber === 1) requested.current = date;
+      if (requested.current !== date) return;
       const maxAttempts = 6;
 
       if (attemptNumber > maxAttempts) {
@@ -84,6 +91,7 @@ export const Changelog = (props) => {
       fetch(resolveAsset(`${date}.yml`))
         .then(async (response) => {
           const result = await response.text();
+          if (requested.current !== date) return;
           const errorRegex = /^Cannot find/;
 
           if (errorRegex.test(result)) {
@@ -96,6 +104,7 @@ export const Changelog = (props) => {
             }, timeout);
           } else {
             import('js-yaml').then((yaml) => {
+              if (requested.current !== date) return;
               setChangelogData(yaml.load(result, { schema: yaml.CORE_SCHEMA }));
             });
           }
@@ -128,10 +137,6 @@ export const Changelog = (props) => {
     setChangelogData('Loading changelog data...');
     setSelectedIndex(index);
     setSelectedDate(dateChoices[index]);
-    window.scrollTo(
-      0,
-      document.body.scrollHeight || document.documentElement.scrollHeight,
-    );
     getData(dates[index]);
   };
 
@@ -209,7 +214,7 @@ export const Changelog = (props) => {
     changelogData !== null &&
     Object.keys(changelogData).length > 0 &&
     Object.entries(changelogData as Record<string, unknown>)
-      .reverse()
+      .sort(([a], [b]) => newestFirst(a, b))
       .map(([date, authors]) => (
         <Section key={date} title={formatDate(date, true)}>
           <Box ml={3}>
@@ -259,7 +264,7 @@ export const Changelog = (props) => {
 
   return (
     <Window title="Changelog" width={675} height={650}>
-      <Window.Content scrollable>
+      <Window.Content key={selectedDate} scrollable>
         {header}
         {changes}
         {typeof changelogData === 'string' && <p>{changelogData}</p>}

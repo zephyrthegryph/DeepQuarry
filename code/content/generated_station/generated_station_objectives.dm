@@ -1,10 +1,10 @@
 /// Strategic generated-station objectives bind to real department controls and
 /// read authoritative simulation state. They never place arbitrary target props.
 /datum/expedition_objective/generated_department
-	var/list/department_ids
+	var/list/department_ids //: list(text)
 	var/action = "disable" as text
 
-/datum/expedition_objective/generated_department/New(_required = TRUE)
+/datum/expedition_objective/generated_department/New(_required = TRUE as num)
 	..()
 	department_ids = list()
 
@@ -15,7 +15,7 @@
 			rel_add(src, nameof(tracked), control)
 	target = length(department_ids)
 
-/datum/expedition_objective/generated_department/proc/required_siblings_complete()
+/datum/expedition_objective/generated_department/proc/required_siblings_complete() as num
 	for(var/datum/expedition_objective/objective in site()?.mission?.objectives)
 		if(objective != src && objective.required && objective.state != EXP_OBJ_COMPLETE)
 			return FALSE
@@ -50,13 +50,13 @@
 /datum/expedition_objective/generated_department/progress_text()
 	return "[clamp(progress, 0, target)] / [target] departments [action == "preserve" ? "preserved" : "secured"]"
 
-/datum/expedition_objective/proc/generated_department_turf(department_id)
+/datum/expedition_objective/proc/generated_department_turf(department_id as text) as /turf
 	if(!site()?.station_spec || !site().station_materialization)
 		return null
 	for(var/datum/generated_station_department_instance/department in site().station_spec.departments)
 		if(department.id != department_id)
 			continue
-		var/list/candidate_areas = list()
+		var/list/candidate_areas /*: list(/area/generated_station) */ = list()
 		var/area/generated_station/department_area = site().station_materialization.department_areas?[department.layout_node_id]
 		if(department_area)
 			candidate_areas += department_area
@@ -83,7 +83,7 @@
 	icon_state = "server"
 	density = TRUE
 	anchored = TRUE
-	var/station_id
+	var/station_id //: text|null
 	var/uploaded = FALSE as num
 
 CAPABILITIES(/obj/machinery/generated_station_upload_terminal)
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/machinery/generated_station_upload_terminal)
 MSG_DEF_SELF(generated_station_upload_terminal/uploaded, "the payload is already resident")
 MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uploading the malware payload."), span_notice("%U% begins uploading a control payload."))
 
-/obj/machinery/generated_station_upload_terminal/proc/upload_done(datum/act/op/A)
+/obj/machinery/generated_station_upload_terminal/proc/upload_done(datum/act/op/A) as null
 	if(uploaded)
 		return
 	set_uploaded(TRUE)
@@ -116,6 +116,7 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	real_name = "Station Command Officer"
 
 /datum/expedition_objective/generated_asset
+	dispatch = TRUE
 	name = "Recover the command core"
 
 /datum/expedition_objective/generated_asset/populate(datum/expedition_site/S)
@@ -124,11 +125,6 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	if(T)
 		rel_add(src, nameof(tracked), new /obj/item/generated_station_command_asset(T))
 
-/datum/expedition_objective/generated_asset/check()
-	progress = count_returned(/obj/item/generated_station_command_asset)
-	if(progress)
-		state = EXP_OBJ_COMPLETE
-	return state
 
 /datum/expedition_objective/generated_malware
 	name = "Upload director malware"
@@ -149,6 +145,7 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	return state
 
 /datum/expedition_objective/generated_rescue_prisoner
+	dispatch = TRUE
 	name = "Rescue the brig prisoner"
 
 /datum/expedition_objective/generated_rescue_prisoner/populate(datum/expedition_site/S)
@@ -157,13 +154,9 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	if(T)
 		rel_add(src, nameof(tracked), new /obj/structure/expedition_survivor_pod(T))
 
-/datum/expedition_objective/generated_rescue_prisoner/check()
-	progress = count_returned(/obj/structure/expedition_survivor_pod)
-	if(progress)
-		state = EXP_OBJ_COMPLETE
-	return state
 
 /datum/expedition_objective/generated_capture_officer
+	dispatch = TRUE
 	name = "Capture command personnel"
 
 /datum/expedition_objective/generated_capture_officer/populate(datum/expedition_site/S)
@@ -172,36 +165,25 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	if(T)
 		rel_add(src, nameof(tracked), new /mob/living/carbon/human/generated_station_command_officer(T))
 
-/datum/expedition_objective/generated_capture_officer/check()
-	var/datum/shuttle/autodock/overmap/shuttle = site()?.assigned_shuttle()
-	if(!shuttle)
-		return state
-	for(var/area/A in shuttle.shuttle_area)
-		for(var/mob/living/carbon/human/generated_station_command_officer/officer in contents_of(A))
-			if(officer.stat != DEAD)
-				progress = 1
-				state = EXP_OBJ_COMPLETE
-				return state
-	return state
 
 /datum/expedition_objective/generated_department/disable_command
 	name = "Disable Command"
 
-/datum/expedition_objective/generated_department/disable_command/New(_required = TRUE)
+/datum/expedition_objective/generated_department/disable_command/New(_required = TRUE as num)
 	..()
 	department_ids = list("command-1")
 
 /datum/expedition_objective/generated_department/disable_security
 	name = "Neutralize Security"
 
-/datum/expedition_objective/generated_department/disable_security/New(_required = TRUE)
+/datum/expedition_objective/generated_department/disable_security/New(_required = TRUE as num)
 	..()
 	department_ids = list("security-1")
 
 /datum/expedition_objective/generated_department/disable_ai
 	name = "Disable the AI core"
 
-/datum/expedition_objective/generated_department/disable_ai/New(_required = TRUE)
+/datum/expedition_objective/generated_department/disable_ai/New(_required = TRUE as num)
 	..()
 	department_ids = list("ai-1")
 
@@ -209,7 +191,7 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	name = "Capture the AI core"
 	action = "capture"
 
-/datum/expedition_objective/generated_department/capture_ai/New(_required = TRUE)
+/datum/expedition_objective/generated_department/capture_ai/New(_required = TRUE as num)
 	..()
 	department_ids = list("ai-1")
 
@@ -217,7 +199,7 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	name = "Preserve Engineering"
 	action = "preserve"
 
-/datum/expedition_objective/generated_department/preserve_engineering/New(_required = TRUE)
+/datum/expedition_objective/generated_department/preserve_engineering/New(_required = TRUE as num)
 	..()
 	department_ids = list("engineering-1")
 
@@ -225,17 +207,16 @@ MSG_DEF(generated_station_upload_terminal/uploading, span_notice("You begin uplo
 	name = "Station Assault"
 	desc = "Breach the generated station, neutralize its command and security control nodes, and preserve useful infrastructure where possible."
 	difficulty = EXP_DIFF_MED
-	reward_points = 260
 	reward_cash = 400
 
 /datum/expedition_mission/station_assault/build_objectives()
 	return list(
 		required_obj(/datum/expedition_objective/generated_department/disable_command),
 		required_obj(/datum/expedition_objective/generated_department/disable_security),
-		bonus_obj(/datum/expedition_objective/generated_asset, 120, 150),
-		bonus_obj(/datum/expedition_objective/generated_malware, 80, 100),
-		bonus_obj(/datum/expedition_objective/generated_rescue_prisoner, 100, 100),
-		bonus_obj(/datum/expedition_objective/generated_capture_officer, 120, 150),
-		bonus_obj(/datum/expedition_objective/generated_department/capture_ai, 100, 100),
-		bonus_obj(/datum/expedition_objective/generated_department/preserve_engineering, 75, 100),
+		bonus_obj(/datum/expedition_objective/generated_asset, 150),
+		bonus_obj(/datum/expedition_objective/generated_malware, 100),
+		bonus_obj(/datum/expedition_objective/generated_rescue_prisoner, 100),
+		bonus_obj(/datum/expedition_objective/generated_capture_officer, 150),
+		bonus_obj(/datum/expedition_objective/generated_department/capture_ai, 100),
+		bonus_obj(/datum/expedition_objective/generated_department/preserve_engineering, 100),
 	)

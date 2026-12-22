@@ -1,11 +1,11 @@
-/mob/living/silicon/pai/proc/fold_out_ready(datum/act/op/A)
+/mob/living/silicon/pai/proc/fold_out_ready(datum/act/op/A) /*returns: path*/
 	if(stat || has_status(STAT_SLEEPING) || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED))
 		return MSG(req_silent)
 	if(loc != card)
 		return MSG(req_silent)
 	return null
 
-/mob/living/silicon/pai/proc/fold_out()
+/mob/living/silicon/pai/proc/fold_out() as num
 	// Lets not trap the pai forever. These are special cases we want to escape out of when in our card
 	if(istype(loc.loc, /obj/item/pda))
 		var/obj/item/pda/ourpda = loc.loc
@@ -70,28 +70,28 @@
 	grant(src, granted_verb(/mob/living/silicon/pai/proc/pai_nom), src)
 	grant(src, granted_verb(/mob/living/proc/vertical_nom), src)
 
-/mob/living/silicon/pai/proc/fold_out_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/fold_out_op(datum/act/op/A) as null
 	fold_out()
 
-/mob/living/silicon/pai/proc/fold_up_ready(datum/act/op/A)
+/mob/living/silicon/pai/proc/fold_up_ready(datum/act/op/A) /*returns: path*/
 	if(stat || has_status(STAT_SLEEPING) || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED))
 		return MSG(req_silent)
 	if(src.loc == card)
 		return MSG(req_silent)
 	return null
 
-/mob/living/silicon/pai/proc/fold_up()
+/mob/living/silicon/pai/proc/fold_up() as null
 	// The last-special cooldown is a click-clock read, which no requirement may track, so it stays the effect's own check.
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_warning("You can't fold up yet."))
 		return
 	close_up()
 
-/mob/living/silicon/pai/proc/fold_up_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/fold_up_op(datum/act/op/A) as null
 	fold_up()
 
 //I'm not sure how much of this is necessary, but I would rather avoid issues.
-/mob/living/silicon/pai/proc/close_up(silent= FALSE)
+/mob/living/silicon/pai/proc/close_up(silent= FALSE as num) as null
 	// A destroyed card has already cleared its incoming relation before pAI death runs.
 	if(!card)
 		return
@@ -117,11 +117,13 @@
 	set_resting(0)
 
 	// If we are being held, handle removing our holder from their inv.
-	var/obj/item/holder/our_holder = loc
-	if(istype(our_holder))
+	var/atom/current_location = loc
+	if(istype(current_location, /obj/item/holder))
+		var/obj/item/holder/our_holder = current_location
 		var/turf/drop_turf = get_turf(our_holder)
-		var/mob/living/M = our_holder.loc
-		if(istype(M))
+		var/atom/container_atom = our_holder.loc
+		if(istype(container_atom, /mob/living))
+			var/mob/living/M = container_atom
 			M.drop_from_inventory(our_holder)
 		src.forceMove(card)
 		card.forceMove(drop_turf)
@@ -147,5 +149,5 @@
 	revoke(src, granted_verb(/mob/living/silicon/pai/proc/pai_nom), src)
 	revoke(src, granted_verb(/mob/living/proc/vertical_nom), src)
 
-/mob/living/silicon/pai/proc/is_folding_unsafe(check_location)
+/mob/living/silicon/pai/proc/is_folding_unsafe(check_location /*: /atom */) as num
 	return isbelly(check_location) || istype(check_location, /obj/machinery) || istype(check_location, /obj/item/storage/vore_egg) || istype(check_location, /obj/item/pda)

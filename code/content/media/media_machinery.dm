@@ -12,7 +12,7 @@
 
 // Notify everyone in the area of new music.
 // YOU MUST SET MEDIA_URL AND MEDIA_START_TIME YOURSELF!
-/obj/machinery/media/proc/update_music()
+/obj/machinery/media/proc/update_music() as null
 	update_media_source()
 	// Bail if we lost connection to master.
 	if(!master_area())
@@ -22,7 +22,7 @@
 		if(M && M.client)
 			M.update_music()
 
-/obj/machinery/media/proc/update_media_source()
+/obj/machinery/media/proc/update_media_source() as null
 	var/area/A = get_area(src)
 	if(!A)
 		return
@@ -36,7 +36,7 @@
 		rel_set(A, nameof(/area::media_source), src)
 	master_area = A
 
-/obj/machinery/media/proc/disconnect_media_source()
+/obj/machinery/media/proc/disconnect_media_source() as null
 	var/area/A = get_area(src)
 	// Sanity
 	if(!A)
@@ -53,20 +53,20 @@
 		M.update_music()
 	master_area = null
 
-/obj/machinery/media/Move(atom/newloc, direct = 0, movetime)
+/obj/machinery/media/Move(atom/newloc, direct = 0 as num, movetime as num)
 	disconnect_media_source()
 	. = ..()
 	if(anchored)
 		update_music()
 
-/obj/machinery/media/forceMove(atom/destination, direction, movetime)
+/obj/machinery/media/forceMove(atom/destination, direction as num, movetime as num)
 	disconnect_media_source()
 	. = ..(destination, direction, movetime)
 	if(anchored)
 		update_music()
 
 // disconnects from its media source.
-/obj/machinery/media/on_destroy(force)
+/obj/machinery/media/on_destroy(force as num)
 	disconnect_media_source()
 	..()
 

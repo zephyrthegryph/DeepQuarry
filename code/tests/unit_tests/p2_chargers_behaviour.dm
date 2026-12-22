@@ -7,43 +7,43 @@
 // code did not); no assertion reads message text, an op key or a click result.
 
 /// The anchored flag (the converted charger keeps the same plain var).
-/proc/p2c_anchored(obj/machinery/M)
+/proc/p2c_anchored(obj/machinery/M) as num
 	return !!M.anchored
 
 /// What a charger holds (its `charging` var, a cell for the cell charger, any device for a recharger).
-/proc/p2c_held(obj/machinery/M)
+/proc/p2c_held(obj/machinery/M) as /obj/item
 	var/obj/machinery/recharger/R = M
 	var/obj/machinery/cell_charger/C = M
 	return istype(R) ? R.charging : C.charging
 
 /// The charge per charging frame a charger gives.
-/proc/p2c_rate(obj/machinery/M)
+/proc/p2c_rate(obj/machinery/M) as num
 	var/obj/machinery/recharger/R = M
 	var/obj/machinery/cell_charger/C = M
 	return CELLRATE * (istype(R) ? R.efficiency : C.efficiency)
 
 /// The power of the area changed: the machine hears it.
-/proc/p2c_power_change(obj/machinery/M)
+/proc/p2c_power_change(obj/machinery/M) as null
 	M.power_change()
 
 /// A wrench used on the machine.
-/proc/p2c_wrench(mob/living/carbon/human/H, obj/machinery/M, obj/item/tool)
+/proc/p2c_wrench(mob/living/carbon/human/H, obj/machinery/M, obj/item/tool) as null
 	STATE_SET(H, cooldowns, next_click, 0)
 	test_click(H, M, tool)
 
 /// A dragged item dropped onto the machine.
-/proc/p2c_drag(mob/living/carbon/human/H, obj/machinery/M, obj/item/dragged)
+/proc/p2c_drag(mob/living/carbon/human/H, obj/machinery/M, obj/item/dragged) as null
 	test_click(H, M, dragged, GESTURE_DRAG)
 
 /// A cyborg beside the machine touches it with no module in hand.
-/proc/p2c_borg_touch(mob/living/silicon/robot/B, obj/machinery/M)
+/proc/p2c_borg_touch(mob/living/silicon/robot/B, obj/machinery/M) as null
 	test_click(B, M, null)
 
 /datum/unit_test/p2_chargers
 	abstract_type = /datum/unit_test/p2_chargers
 	var/area/p2_area
-	var/p2_area_requires
-	var/p2_area_equip
+	var/p2_area_requires //: num|null
+	var/p2_area_equip //: num|null
 
 /datum/unit_test/p2_chargers/Run()
 	test_driver_begin()
@@ -62,24 +62,24 @@
 	p2_area.set_power_equip(p2_area_equip)
 	test_driver_end()
 
-/datum/unit_test/p2_chargers/proc/run_gate()
+/datum/unit_test/p2_chargers/proc/run_gate() as null
 	return
 
-/datum/unit_test/p2_chargers/proc/p2c_settle()
+/datum/unit_test/p2_chargers/proc/p2c_settle() as null
 	test_time(10 SECONDS)
 
-/datum/unit_test/p2_chargers/proc/p2c_actor(turf/T)
+/datum/unit_test/p2_chargers/proc/p2c_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
-/datum/unit_test/p2_chargers/proc/p2c_borg(turf/T)
+/datum/unit_test/p2_chargers/proc/p2c_borg(turf/T) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T || run_loc_floor_bottom_left)
 	R.enable_godmode()
 	return R
 
 /// The cyborg's gripper (of `type`), selected: a cyborg handles things with it (doc/rewrite/final_api.html 16.8).
-/datum/unit_test/p2_chargers/proc/p2c_gripper(mob/living/silicon/robot/R, type = /obj/item/gripper/omni)
+/datum/unit_test/p2_chargers/proc/p2c_gripper(mob/living/silicon/robot/R, type = /obj/item/gripper/omni) as /obj/item/gripper
 	if(!R.module)
 		rel_set(R, nameof(R.module), new /obj/item/robot_module/robot/standard(R))
 	var/obj/item/gripper/G = new type(R.module)
@@ -89,34 +89,34 @@
 	return G
 
 /// A big, empty cell, so a charge never saturates.
-/datum/unit_test/p2_chargers/proc/p2c_cell(type = /obj/item/cell)
+/datum/unit_test/p2_chargers/proc/p2c_cell(type /*: path */ = /obj/item/cell) as /obj/item/cell
 	var/obj/item/cell/C = allocate(type, run_loc_floor_bottom_left)
 	C.set_maxcharge(1e7)
 	C.set_charge(0)
 	return C
 
-/datum/unit_test/p2_chargers/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held, gesture = GESTURE_CLICK)
+/datum/unit_test/p2_chargers/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held, gesture = GESTURE_CLICK as text) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
 	test_click(H, target, held, gesture)
 	p2c_settle()
 
-/datum/unit_test/p2_chargers/proc/wrench(mob/living/carbon/human/H, obj/machinery/M, obj/item/tool)
+/datum/unit_test/p2_chargers/proc/wrench(mob/living/carbon/human/H, obj/machinery/M, obj/item/tool) as null
 	H.drop_item()
 	H.put_in_active_hand(tool)
 	p2c_wrench(H, M, tool)
 	p2c_settle()
 
-/datum/unit_test/p2_chargers/proc/p2c_tool(path)
+/datum/unit_test/p2_chargers/proc/p2c_tool(path /*: path */) as /obj/item
 	return fast_tool(path, run_loc_floor_bottom_left)
 
-/datum/unit_test/p2_chargers/proc/p2c_cell_charger(turf/T)
+/datum/unit_test/p2_chargers/proc/p2c_cell_charger(turf/T) as /obj/machinery/cell_charger
 	var/obj/machinery/cell_charger/C = allocate(/obj/machinery/cell_charger, T || run_loc_floor_bottom_left)
 	p2c_settle()
 	return C
 
-/datum/unit_test/p2_chargers/proc/p2c_recharger(type = /obj/machinery/recharger, turf/T)
+/datum/unit_test/p2_chargers/proc/p2c_recharger(type /*: path */ = /obj/machinery/recharger, turf/T) as /obj/machinery/recharger
 	var/obj/machinery/recharger/R = allocate(type, T || run_loc_floor_bottom_left)
 	p2c_settle()
 	return R
@@ -335,7 +335,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A stun baton with a big empty cell (a device the recharger and the wall recharger both take).
-/datum/unit_test/p2_chargers/proc/p2c_gun(charge = 0)
+/datum/unit_test/p2_chargers/proc/p2c_gun(charge = 0 as num) as /obj/item/melee/baton/loaded
 	var/obj/item/melee/baton/loaded/G = allocate(/obj/item/melee/baton/loaded, run_loc_floor_bottom_left)
 	var/obj/item/cell/C = G.get_cell()
 	C.set_maxcharge(1e7)

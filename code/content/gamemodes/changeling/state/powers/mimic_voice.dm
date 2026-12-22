@@ -8,12 +8,12 @@
 
 // Fake Voice
 
-/mob/proc/changeling_mimicvoice()
+/mob/proc/changeling_mimicvoice() as null
 
 
 	return changeling_mimicvoice_review()
 
-/mob/proc/changeling_mimicvoice_review(answered = FALSE, reply)
+/mob/proc/changeling_mimicvoice_review(answered = FALSE as num, reply as text) as null
 	var/datum/changeling/changeling = changeling_power()
 	if(!changeling)	return
 
@@ -39,13 +39,13 @@
 	feedback_add_details("changeling_powers","MV")
 
 /// Mimicry costs a chemical every 4 seconds while it lasts (every() while mimicing).
-/datum/changeling/proc/mimic_drain(datum/act/timer/A)
+/datum/changeling/proc/mimic_drain(datum/act/timer/A) as null
 	if(!owner?.mind)
 		return
 	chem_charges = max(chem_charges - 1, 0)
 
 /// Replay the current changeling state and choices after an accepted native answer.
-/mob/proc/changeling_mimicvoice_answered(datum/act/request/context)
+/mob/proc/changeling_mimicvoice_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	changeling_mimicvoice_review(TRUE, context.answer.value)

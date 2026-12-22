@@ -6,7 +6,7 @@
 // (linked back to the Conditions tab). Nothing here is written by hand beyond each step's own one-sentence `about`.
 
 /// The finding steps that answer to an affliction type: affliction typepath -> list of /datum/surgical_step.
-/proc/build_surgical_steps_answering()
+/proc/build_surgical_steps_answering() as /list /*returns: list(text = list(path))*/
 	var/list/answering = list()
 	for(var/datum/surgical_step/S as anything in surgical_steps())
 		if(!S.finds)
@@ -19,24 +19,24 @@
 			steps += S
 	return answering
 
-GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_steps_answering))
+GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_steps_answering)) //: list(text = list(text = list(path)))
 
 /// The finding steps that answer to an affliction type, built once.
-/proc/surgical_steps_answering()
+/proc/surgical_steps_answering() as /list /*returns: list(text = list(path))*/
 	return GLOBAL_TABLE_GET(surgical_steps_answering_table)
 
 /// Display names of a step's tools: the named tools it takes at full quality, then the qualities an improvised tool needs.
-/proc/surgical_step_tool_names(datum/surgical_step/S)
+/proc/surgical_step_tool_names(datum/surgical_step/S) as /list /*returns: list(null|text)*/
 	. = list()
 	for(var/tool_type in S.allowed_tools)
 		if(S.allowed_tools[tool_type] < 100)
 			continue
-		var/obj/tool_path = tool_type
+		var/obj/tool_path /*: path /obj */ = tool_type
 		. |= capitalize(initial(tool_path.name))
 	for(var/quality in S.allowed_tool_qualities)
 		. |= "Any tool with the [quality] quality"
 
-/proc/_book_surgeries()
+/proc/_book_surgeries() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	out += list(_book_access_entry())
 	for(var/datum/surgical_step/S as anything in surgical_steps())
@@ -45,7 +45,7 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 	return out
 
 /// Opening and closing: the only fixed part of any operation.
-/proc/_book_access_entry()
+/proc/_book_access_entry() as /list /*returns: list(text = json)*/
 	var/list/entry = list()
 	entry["id"] = "surgery_access"
 	entry["name"] = "Opening and closing a site"
@@ -60,14 +60,14 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 		"Answer each finding in any order by using the matching tool on the targeted limb. When several findings answer to the same tool, the most urgent goes first: bleeders, then the worst-off organ, a finding organ before a healthy one.",
 		"Set the bone layer, then cauterize the incision closed. A prosthesis is opened and closed through its maintenance hatch instead.",
 	)
-	var/list/tools = list()
+	var/list/tools /*: list(null|text) */ = list()
 	for(var/step_type in list(/datum/surgical_step/access/incise, /datum/surgical_step/access/retract, /datum/surgical_step/access/saw, /datum/surgical_step/access/pry_bone, /datum/surgical_step/set_bone, /datum/surgical_step/cauterize))
 		tools |= surgical_step_tool_names(surgical_step(step_type))
 	entry["tools"] = tools
 	entry["treats"] = list()
 	return entry
 
-/proc/_book_step_entry(datum/surgical_step/S)
+/proc/_book_step_entry(datum/surgical_step/S) as /list /*returns: list(text = json)*/
 	var/list/entry = list()
 	entry["id"] = "[S.type]"
 	entry["name"] = S.name
@@ -75,7 +75,7 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 	entry["subcategory"] = null
 	entry["description"] = S.about
 	entry["body_region"] = S.zones ? "Limbs it applies to" : (S.scope == SURGERY_SCOPE_PART ? "The opened limb" : "The opened limb and the organs in it")
-	var/list/tools = surgical_step_tool_names(S)
+	var/list/tools /*: list(null|text) */ = surgical_step_tool_names(S)
 	entry["steps"] = list(
 		"Open the site (see Opening and closing a site) and read the findings.",
 		"Pick this step when the findings below are there. It works at the retracted flesh[S.needs_full_access ? " or deeper: where the limb is encased, once the bone is retracted" : ""].",
@@ -84,7 +84,7 @@ GLOBAL_TABLE(surgical_steps_answering_table, GLOBAL_PROC_REF(build_surgical_step
 		"Answer the other findings in any order, then close the site.",
 	)
 	entry["tools"] = tools
-	var/list/treats = list()
+	var/list/treats /*: list(list(text = null|text)) */ = list()
 	for(var/condition_type in S.treated_afflictions())
 		treats += list(list(
 			"id"   = "[condition_type]",

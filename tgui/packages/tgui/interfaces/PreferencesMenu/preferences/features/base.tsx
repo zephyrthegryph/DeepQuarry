@@ -207,7 +207,8 @@ export const FeatureSliderInput = (
       maxValue={props.serverData.maximum}
       step={props.serverData.step}
       value={props.value}
-      stepPixelSize={10}
+      stepPixelSize={2}
+      unit="%"
     />
   );
 };

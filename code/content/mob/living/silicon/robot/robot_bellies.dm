@@ -1,7 +1,7 @@
-/mob/living/silicon/robot/proc/update_multibelly()
-	var/list/icon_bellies = list() //Clear any belly options that may not exist now
-	var/list/capacity = list()
-	var/list/fullness = list()
+/mob/living/silicon/robot/proc/update_multibelly() as null
+	var/list/icon_bellies /*: list(text) */ = list() //Clear any belly options that may not exist now
+	var/list/capacity /*: list(text = num) */ = list()
+	var/list/fullness /*: list(text = num) */ = list()
 	set_vore_icon_bellies(icon_bellies)
 	set_vore_capacity_ex(capacity)
 	set_vore_fullness_ex(fullness)
@@ -25,7 +25,7 @@
 	PUBLISH(src, belly_change) //Set how full the newly defined bellies are, if they're already full; the belly lights follow it
 
 /// A belly's struggle sprite shows over the belly for a moment.
-/mob/living/silicon/robot/vs_animate(belly_class)
+/mob/living/silicon/robot/vs_animate(belly_class as text)
 	if(!sprite_datum.has_vore_struggle_sprite)
 		return
 	if(belly_class == "sleeper" && !belly_display_fullness(belly_class))

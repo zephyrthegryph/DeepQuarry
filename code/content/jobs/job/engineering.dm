@@ -40,7 +40,7 @@
 
 TYPE_TABLE(/datum/job/chief_engineer, get_request_reasons, list("Engine setup", "Construction project", "Repairs necessary", "Training crew", "Assembling expedition team"))
 
-/datum/job/chief_engineer/equip(mob/living/carbon/human/H, alt_title)
+/datum/job/chief_engineer/equip(mob/living/carbon/human/H, alt_title as text)
 	. = ..()
 	add_trait(H, TRAIT_CAN_SEE_WIRES, JOB_TRAIT)
 	if(H.mind)
@@ -85,7 +85,7 @@ TYPE_TABLE(/datum/job/chief_engineer, get_request_reasons, list("Engine setup", 
 
 TYPE_TABLE(/datum/job/engineer, get_request_reasons, list("Engine setup", "Construction project", "Repairs necessary", "Assembling expedition team"))
 
-/datum/job/engineer/equip(mob/living/carbon/human/H, alt_title)
+/datum/job/engineer/equip(mob/living/carbon/human/H, alt_title as text)
 	. = ..()
 	add_trait(H, TRAIT_CAN_SEE_WIRES, JOB_TRAIT)
 	if(H.mind)

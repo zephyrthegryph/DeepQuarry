@@ -2,7 +2,7 @@
 // CLIENT PROCS
 //
 
-/client/verb/mentorhelp(msg as text)
+/client/verb/mentorhelp(msg as text) as null
 	set hidden = TRUE // the Adminhelp window (F1) asks which help you want
 	set name = "Mentorhelp"
 
@@ -65,14 +65,14 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 		return "gone"
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/proc/mentor_ticket_panel_advanced_call(mob/actor)
+/proc/mentor_ticket_panel_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/cmd_mentor_ticket_panel/proc/mentor_ticket_panel_answered(datum/act/request/context)
+/datum/admin_verb/cmd_mentor_ticket_panel/proc/mentor_ticket_panel_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -98,7 +98,7 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 			return
 	GLOB.tickets.BrowseTickets(browse_to, user.mob)
 
-/proc/message_mentors(msg)
+/proc/message_mentors(msg as text) as null
 	msg = span_mentor_channel(span_prefix("Mentor: ") + span_message("[msg]"))
 
 	for(var/client/C in GLOB.admins)
@@ -108,7 +108,7 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 // CLIENT PROCS
 //
 
-/client/verb/requesthelp()
+/client/verb/requesthelp() as null
 	set name = "Request help"
 	set hidden = 1
 
@@ -134,7 +134,7 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 
 	adminhelp(msg)
 
-/client/verb/adminhelp(msg as text)
+/client/verb/adminhelp(msg as text) as null
 	set hidden = TRUE // Request help (F1, the Menu page) asks for it
 	set name = "Adminhelp"
 
@@ -177,17 +177,17 @@ ADMIN_VERB(cmd_mentor_ticket_panel, (R_ADMIN|R_SERVER|R_MOD|R_MENTOR), "Mentor T
 //admin proc
 /datum/admin_ticket_panel_review
 	var/tmp/mob/actor
-	var/client_ckey
+	var/client_ckey //: text|null
 
 CAPABILITIES(/datum/admin_ticket_panel_review)
 	ref_one(nameof(actor), /mob)
 
-/datum/admin_ticket_panel_review/proc/answered(datum/act/request/context)
+/datum/admin_ticket_panel_review/proc/answered(datum/act/request/context) as null
 	if(context.answer)
 		apply_choice(context.request.value)
 	retire()
 
-/datum/admin_ticket_panel_review/proc/apply_choice(choice)
+/datum/admin_ticket_panel_review/proc/apply_choice(choice) as null
 	var/client/requester = GLOB.directory[client_ckey]
 	if(!requester || QDELETED(actor))
 		return
@@ -207,7 +207,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	GLOB.tickets.BrowseTickets(browse_to, requester.mob)
 
 
-/datum/admin_ticket_panel_review/proc/retire()
+/datum/admin_ticket_panel_review/proc/retire() as null
 	spent(src)
 
 /datum/prompt/choice/admin_ticket_panel_list
@@ -224,7 +224,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	if(QDELETED(review.actor) || !GLOB.directory[review.client_ckey])
 		return "The original administrator is no longer available."
 
-/datum/ticket/proc/send2adminchatwebhook()
+/datum/ticket/proc/send2adminchatwebhook() as null
 	if(!CONFIG_GET(string/chat_webhook_url))
 		return
 
@@ -240,7 +240,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	query_string += "&admin_number_afk=[afkmins.len]"
 	http_get_async("[CONFIG_GET(string/chat_webhook_url)]?[query_string]")
 
-/client/verb/adminspice()
+/client/verb/adminspice() as null
 	set hidden = TRUE // a choice of the Adminhelp window (F1)
 	set name = "Request Spice"
 	set desc = "Request admins to spice round up for you"
@@ -267,7 +267,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	if(user.prefs.muted & MUTE_ADMINHELP)
 		return "muted"
 
-/client/proc/adminspice_answered(datum/act/request/context)
+/client/proc/adminspice_answered(datum/act/request/context) as null
 	if(!context.answer)
 		if(!isnull(context.request.value) && context.request.last_error == "muted")
 			to_chat(src, span_danger("Error: You cannot request spice (muted from adminhelps)."), type = MESSAGE_TYPE_WARNING)
@@ -286,7 +286,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 // MENTOR PROCS
 //
 
-/client/proc/cmd_mhelp_reply(whom)
+/client/proc/cmd_mhelp_reply(whom /*: /client */) as null
 	if(prefs.muted & MUTE_ADMINHELP)
 		to_chat(src, span_admin_pm_warning("Error: Mentor-PM: You are unable to use admin PM-s (muted)."))
 		return
@@ -323,7 +323,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	cmd_mentor_pm(whom, msg, T)
 
 /// The original client's public reply entry rereads the current recipient's ticket on every answer.
-/client/proc/mentor_reply_entered(datum/act/request/A)
+/client/proc/mentor_reply_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/whom = A.answer.captured["original_whom"]
@@ -341,10 +341,10 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	max_len = MAX_TGUI_INPUT
 	recheck_on_open = TRUE
 
-/datum/prompt/text/mentor_pm_message/normalize(given)
+/datum/prompt/text/mentor_pm_message/normalize(given as text)
 	return given
 
-/datum/prompt/text/mentor_pm_message/refusal(given)
+/datum/prompt/text/mentor_pm_message/refusal(given as text)
 	return null
 
 /datum/prompt/text/mentor_pm_message/recheck_extra()
@@ -355,7 +355,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	return null
 
 /// The Mentor-PM message was typed: send it as the verb would have with the message given.
-/client/proc/mentor_pm_entered(datum/act/request/A)
+/client/proc/mentor_pm_entered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/whom = A.answer.captured["original_whom"]
@@ -373,10 +373,10 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	max_len = MAX_TGUI_INPUT
 	recheck_on_open = TRUE
 
-/datum/prompt/text/mentor_reply/normalize(given)
+/datum/prompt/text/mentor_reply/normalize(given as text)
 	return given
 
-/datum/prompt/text/mentor_reply/refusal(given)
+/datum/prompt/text/mentor_reply/refusal(given as text)
 	return null
 
 /datum/prompt/text/mentor_reply/recheck_extra()
@@ -386,7 +386,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 		return "gone"
 	return null
 
-/client/proc/cmd_mentor_pm(whom, msg, datum/ticket/T)
+/client/proc/cmd_mentor_pm(whom /*: /client */, msg as text, datum/ticket/T) as null
 	set name = "Mentor-PM"
 	set hidden = 1
 
@@ -472,7 +472,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 			to_chat(C, interaction_message)
 
 /// Public help verbs replay their current prefix with only their original scalar argument and answers.
-/client/proc/ticket_help_question(mob/actor, entry, step, original_msg, datum/request/resumed, question, title, list/choices, is_text = FALSE)
+/client/proc/ticket_help_question(mob/actor, entry as text, step as text, original_msg as text, datum/request/resumed, question as text, title as text, list/choices /*: list(text) */, is_text = FALSE as num) as text
 	var/list/answers = list()
 	if((istype(resumed, /datum/prompt/choice/ticket_help_verb) || istype(resumed, /datum/prompt/text/ticket_help_verb)) && resumed.owner == src && resumed.answerer == actor && resumed.outcome == REQ_ANSWERED && !resumed.is_open() && !QDELETED(resumed) && resumed.handler == PROC_REF(ticket_help_answered) && resumed.captured["entry"] == entry && resumed.captured["original_msg"] == original_msg)
 		var/list/previous = resumed.captured["answers"]
@@ -487,7 +487,7 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 		open_request(src, /datum/prompt/choice/ticket_help_verb, PROC_REF(ticket_help_answered), answerer = mob, question = question, title = title, choices = choices, captured = captured)
 	return null
 
-/client/proc/ticket_help_answered(datum/act/request/A)
+/client/proc/ticket_help_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	SStgui.update_uis(src)
@@ -504,10 +504,10 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	buttons = TRUE
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/ticket_help_verb/normalize(given)
+/datum/prompt/choice/ticket_help_verb/normalize(given as text)
 	return given
 
-/datum/prompt/choice/ticket_help_verb/refusal(given)
+/datum/prompt/choice/ticket_help_verb/refusal(given as text)
 	return null
 
 /datum/prompt/choice/ticket_help_verb/recheck_extra()
@@ -520,10 +520,10 @@ CAPABILITIES(/datum/admin_ticket_panel_review)
 	max_len = MAX_TGUI_INPUT
 	recheck_on_open = TRUE
 
-/datum/prompt/text/ticket_help_verb/normalize(given)
+/datum/prompt/text/ticket_help_verb/normalize(given as text)
 	return given
 
-/datum/prompt/text/ticket_help_verb/refusal(given)
+/datum/prompt/text/ticket_help_verb/refusal(given as text)
 	return null
 
 /datum/prompt/text/ticket_help_verb/recheck_extra()

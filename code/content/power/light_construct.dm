@@ -22,7 +22,7 @@ MSG_DEF_SELF(light_frame/no_cells, "This casing can't support a power cell!")
 	plane = MOB_PLANE
 	layer = BELOW_MOB_LAYER
 	/// The fixture type this builds, and the sheets a bare frame comes apart into.
-	var/fixture_type = /obj/machinery/light
+	var/fixture_type = /obj/machinery/light //: path|null
 	var/sheets_refunded = 2 as num
 	/// The picture prefix of the type: "[construct_state]-construct-stage1", "-stage2".
 	var/construct_state = "tube" as text
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/light_construct)
 /obj/machinery/light_construct/var/tmp/obj/machinery/light/fixture_at_make
 
 /// A frame taken down from a fixture keeps its facing and wiring.
-/obj/machinery/light_construct/proc/take_fixture_state()
+/obj/machinery/light_construct/proc/take_fixture_state() as null
 	if(fixture_at_make)
 		var/obj/machinery/light/fixture = fixture_at_make
 		fixture_type = fixture.type
@@ -59,16 +59,16 @@ CAPABILITIES(/obj/machinery/light_construct)
 	update_state()
 
 /// The picture follows how far the frame is built.
-/obj/machinery/light_construct/proc/update_state()
+/obj/machinery/light_construct/proc/update_state() as null
 	set_icon_state(built(src, STAGE_LIGHT_FRAME_WIRED) ? "[construct_state]-construct-stage2" : "[construct_state]-construct-stage1")
 
-/obj/machinery/light_construct/proc/takes_cells(datum/act/A)
+/obj/machinery/light_construct/proc/takes_cells(datum/act/A) /*returns: path*/
 	return (cell_connectors) ? null : MSG(light_frame/no_cells)
 
 /// Within two tiles it says what the casing can hold.
-/obj/machinery/light_construct/proc/examine_cell(datum/act/op/A)
+/obj/machinery/light_construct/proc/examine_cell(datum/act/op/A) as text
 	var/mob/user = A.actor
-	if(!user || get_dist(user, src) > 2)
+	if(!user || exterior_dist(user, src) > 2)
 		return null
 	if(!cell_connectors)
 		return span_danger("This casing doesn't support power cells for backup power.")
@@ -76,19 +76,19 @@ CAPABILITIES(/obj/machinery/light_construct)
 		return "The casing has no power cell for backup power."
 	return null
 
-/obj/machinery/light_construct/proc/wired(datum/act/op/A)
+/obj/machinery/light_construct/proc/wired(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You add wires to %T%."), MSG_OTHERS("[A.actor.name] adds wires to %T%."))
 	update_state()
 	return OP_OK
 
 /// The ledger gives the cable back; the frame is bare again.
-/obj/machinery/light_construct/proc/unwired(datum/act/op/A)
+/obj/machinery/light_construct/proc/unwired(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You remove the wiring from %T%."), MSG_OTHERS("[A.actor.name] removes the wiring from %T%."), MSG_BLIND("You hear a noise."))
 	update_state()
 	return OP_OK
 
 /// The casing closes: the fixture of its kind takes the frame's place, facing the same way, with the frame's cell.
-/obj/machinery/light_construct/proc/closed_into_fixture(datum/act/op/A)
+/obj/machinery/light_construct/proc/closed_into_fixture(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF("You close %T%'s casing."), MSG_OTHERS("[user.name] closes %T%'s casing."), MSG_BLIND("You hear a noise."))
 	var/obj/machinery/light/finished_light = new fixture_type(loc, src)
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/machinery/light_construct)
 	return OP_OK
 
 /// A bare frame comes apart into its sheets.
-/obj/machinery/light_construct/proc/taken_apart(datum/act/op/A)
+/obj/machinery/light_construct/proc/taken_apart(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You deconstruct %T%."), MSG_OTHERS("[A.actor.name] deconstructs %T%."), MSG_BLIND("You hear a noise."))
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT, 1.5)
 	replace_with(src, /obj/item/stack/material/steel, sheets_refunded)

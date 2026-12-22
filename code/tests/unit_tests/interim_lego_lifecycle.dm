@@ -16,8 +16,8 @@
 
 /// Observe the real report formatter while retaining the production admin broadcast.
 /obj/structure/gootrap/interim_actor_probe
-	var/reported_actor_ref
-	var/reported_message
+	var/reported_actor_ref //: text|null
+	var/reported_message //: text|null
 	var/report_count = 0
 
 /obj/structure/gootrap/interim_actor_probe/crossing_admin_message(mob/living/victim)

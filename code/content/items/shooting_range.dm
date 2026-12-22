@@ -7,20 +7,20 @@
 	density = FALSE
 	max_integrity = 1800
 	var/icon/virtualIcon
-	var/list/bulletholes
+	var/list/bulletholes //: list(/datum/bullethole)
 	/// The scorch and dent marks the target shows over its face.
-	var/list/marks
+	var/list/marks //: list(/image)
 
-/obj/item/target/atom_destruction(damage_flag)
+/obj/item/target/atom_destruction(damage_flag as num|text)
 	for(var/mob/O in oviewers(src))
 		if ((O.client && !( O.blinded )))
 			to_chat(O, span_warning("\The [src] breaks into tiny pieces and collapses!"))
 	return ..()
 
-/obj/item/target/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/target/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	// After target moves, check for nearby stakes. If associated, move to target
-	for(var/obj/structure/target_stake/M in view(3,src))
+	for(var/obj/structure/target_stake/M in exterior_seen(3,src))
 		if(M.density == 0 && M.pinned_target == src)
 			M.forceMove(loc)
 
@@ -29,7 +29,7 @@
 	// a stake's density to 0 meaning it can't be pushed anymore. Instead of pushing
 	// the stake now, we have to push the target.
 
-/obj/item/target/proc/welder_used(datum/act/op/A)
+/obj/item/target/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/weldingtool/WT = W.get_welder()
@@ -44,18 +44,18 @@ CAPABILITIES(/obj/item/target)
 	ref_many(nameof(bulletholes))
 
 /// The stake this target is pinned to, if one is near.
-/obj/item/target/proc/pinning_stake()
-	for(var/obj/structure/target_stake/T in view(3,src))
+/obj/item/target/proc/pinning_stake() as /obj/structure/target_stake
+	for(var/obj/structure/target_stake/T in exterior_seen(3,src))
 		if(T.pinned_target == src)
 			return T
 	return null
 
 /// An empty hand takes a pinned target off its stake; a free target is picked up as any item.
-/obj/item/target/proc/is_pinned(datum/act/op/A)
+/obj/item/target/proc/is_pinned(datum/act/op/A) /*returns: path*/
 	return (!!pinning_stake()) ? null : /datum/msg/req_failed
 
 /// Taking pinned targets off.
-/obj/item/target/proc/unpinned(datum/act/op/A)
+/obj/item/target/proc/unpinned(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/structure/target_stake/stake = pinning_stake()
 	if(!stake)
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/target)
 	var/b2y1 = 0 as num
 	var/b2y2 = 0 as num
 
-/datum/bullethole/New(obj/item/target/Target, pixel_x = 0, pixel_y = 0)
+/datum/bullethole/New(obj/item/target/Target, pixel_x = 0 as num, pixel_y = 0 as num)
 	if(!Target) return
 
 	// Randomize the first box

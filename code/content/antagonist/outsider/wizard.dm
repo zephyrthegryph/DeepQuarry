@@ -100,12 +100,12 @@
 		to_chat(world, span_boldannounce(span_large("The [(length(current_antagonists)>1)?"[role_text_plural] have":"[role_text] has"] been killed by the crew!")))
 
 // Removing antag should remove spells
-/datum/antagonist/wizard/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/wizard/remove_antagonist(datum/mind/player, show_message as num, implanted as num)
 	. = ..()
 	player.current.spellremove()
 
 //To batch-remove wizard spells. Linked to mind.dm.
-/mob/proc/spellremove()
+/mob/proc/spellremove() as null
 	for(var/datum/spell/spell_to_remove in src.spell_list)
 		remove_spell(spell_to_remove)
 
@@ -117,12 +117,12 @@
 	var/helmet_handling = FALSE as num
 
 // Does this clothing slot count as wizard garb? (Combines a few checks)
-/proc/is_wiz_garb(obj/item/clothing/C)
+/proc/is_wiz_garb(obj/item/clothing/C) as num
 	return C && C.wizard_garb
 
 /*Checks if the wizard is wearing the proper attire.
 Made a proc so this is not repeated 14 (or more) times.*/
-/mob/proc/wearing_wiz_garb()
+/mob/proc/wearing_wiz_garb() as num
 	to_chat(src, "Silly creature, you're not a human. Only humans can cast this spell.")
 	return 0
 

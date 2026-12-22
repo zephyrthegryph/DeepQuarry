@@ -114,6 +114,9 @@ fn put(
     }
 }
 
+// Bound the interval before flush waiters see progress even under continuous input.
+const BATCH_LIMIT: u64 = 256;
+
 fn run(w: &Writer, rx: &Receiver<Line>) {
     while let Ok(first) = rx.recv() {
         // One batch: every line already queued, then close the handles so a file deleted or rewritten
@@ -128,6 +131,9 @@ fn run(w: &Writer, rx: &Receiver<Line>) {
                 failed += 1;
             }
             done += 1;
+            if done == BATCH_LIMIT {
+                break;
+            }
             next = rx.try_recv().ok();
         }
         for f in files.values_mut() {
@@ -146,18 +152,21 @@ fn run(w: &Writer, rx: &Receiver<Line>) {
 }
 
 /// Queues `text` (exactly the bytes to append) for `path`. With no writer thread to be had, the line is written here, so it is never lost.
-pub fn append(path: &str, text: &str) {
+fn append(path: String, text: String) {
+    let started = std::time::Instant::now();
     let w = &WRITER;
     let line = Line {
-        path: path.to_owned(),
-        text: text.to_owned(),
+        path,
+        text,
     };
     let tx = w.inner.lock().ok().and_then(|mut i| sender(&mut i));
     if let Some(tx) = tx {
         if let Ok(mut p) = w.progress.lock() {
             p.queued += 1;
         }
-        if tx.send(line).is_ok() {
+        let sent = tx.send(line).is_ok();
+        observe("log.enqueue_us", started);
+        if sent {
             return;
         }
         // The writer thread ended between the lookup and the send: count the line done and failed.
@@ -167,9 +176,12 @@ pub fn append(path: &str, text: &str) {
         }
         return;
     }
+    observe("log.enqueue_us", started);
+    let fallback = std::time::Instant::now();
     let mut files = HashMap::new();
     let mut recovered = 0_u64;
     let ok = put(&mut files, &line, &mut recovered).is_ok() && files.values_mut().all(|f| f.flush().is_ok());
+    observe("log.fallback_us", fallback);
     if let Ok(mut p) = w.progress.lock() {
         p.queued += 1;
         p.written += 1;
@@ -177,6 +189,13 @@ pub fn append(path: &str, text: &str) {
             p.failed += 1;
         }
     }
+}
+
+fn observe(name: &str, start: std::time::Instant) {
+    let us = start.elapsed().as_secs_f64() * 1e6;
+    crate::metrics::registry()
+        .histogram(name, &[10., 100., 1000., 5000., 25000., 100000., 500000.])
+        .observe(us);
 }
 
 /// Blocks until every line queued before the call is on disk (at most 5 s without progress).
@@ -227,13 +246,15 @@ pub fn set_header(path: &str, text: &str) {
 }
 
 /// Queues `text` for `path` and returns at once.
+/// @dm-signature (path: text, text: text) -> null
 #[auxmacros::bind("/proc/verdigris_log_append")]
 fn verdigris_log_append(path: HostValue, text: HostValue) -> Result<HostValue> {
-    append(&path.get_string()?, &text.get_string()?);
+    append(path.get_string()?, text.get_string()?);
     Ok(HostValue::null())
 }
 
 /// Registers `text` as the header `path` starts with; the writer thread writes it first if it finds the file gone.
+/// @dm-signature (path: text, text: text) -> null
 #[auxmacros::bind("/proc/verdigris_log_header")]
 fn verdigris_log_header(path: HostValue, text: HostValue) -> Result<HostValue> {
     set_header(&path.get_string()?, &text.get_string()?);
@@ -241,6 +262,7 @@ fn verdigris_log_header(path: HostValue, text: HostValue) -> Result<HostValue> {
 }
 
 /// Blocks until everything queued so far is on disk (world reboot, shutdown, a category file reset, a test's read).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/verdigris_log_flush")]
 fn verdigris_log_flush() -> Result<HostValue> {
     flush();
@@ -248,6 +270,7 @@ fn verdigris_log_flush() -> Result<HostValue> {
 }
 
 /// Flushes and joins the writer thread (world shutdown); a later append starts a new one.
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/verdigris_log_stop")]
 fn verdigris_log_stop() -> Result<HostValue> {
     stop();
@@ -255,6 +278,7 @@ fn verdigris_log_stop() -> Result<HostValue> {
 }
 
 /// `"queued,written,failed,recovered"`: counts since the DLL loaded.
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/verdigris_log_counts")]
 fn verdigris_log_counts() -> Result<HostValue> {
     let (q, w, f, r) = counts();
@@ -270,16 +294,16 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vg-log-test-{}", std::process::id()));
         let a = dir.join("a.log").to_string_lossy().into_owned();
         let b = dir.join("sub").join("b.log").to_string_lossy().into_owned();
-        for i in 0..200 {
-            append(&a, &format!("a{i}\n"));
-            append(&b, &format!("b{i}\n"));
+        for i in 0..600 {
+            append(a.clone(), format!("a{i}\n"));
+            append(b.clone(), format!("b{i}\n"));
         }
         flush();
         stop();
         let ra = fs::read_to_string(&a).unwrap();
         let rb = fs::read_to_string(&b).unwrap();
-        let ea: String = (0..200).map(|i| format!("a{i}\n")).collect();
-        let eb: String = (0..200).map(|i| format!("b{i}\n")).collect();
+        let ea: String = (0..600).map(|i| format!("a{i}\n")).collect();
+        let eb: String = (0..600).map(|i| format!("b{i}\n")).collect();
         assert_eq!(ra, ea);
         assert_eq!(rb, eb);
         let _ = fs::remove_dir_all(dir);

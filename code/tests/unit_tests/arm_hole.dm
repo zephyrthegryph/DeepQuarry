@@ -2,7 +2,7 @@
 // of another, so the floor never shows through where the lost arm was. The empty space beside the torso is the gap of the wing sprite, which the arm fills when worn.
 
 /// Every appearance under `I` (overlays and underlays, recursively) as one line each: the properties a client composes with.
-/datum/unit_test/proc/hole_dump(I, depth, list/into)
+/datum/unit_test/proc/hole_dump(I /*: /mob/living/carbon/human|/mutable_appearance */, depth as num, list/into) as null
 	for(var/kind in list("overlays", "underlays"))
 		var/list/children = kind == "overlays" ? I:overlays : I:underlays
 		for(var/part in children)
@@ -15,7 +15,7 @@
 
 /// Whether any appearance under `I` erases pixels of the ones drawn before it: a subtracting, multiplying or inset blend, or a filter on an appearance that holds
 /// others (an alpha mask on a leaf clips only that leaf, as the taur's clip mask clips a backpack). Returns the offending lines.
-/datum/unit_test/proc/hole_erasers(I, list/into)
+/datum/unit_test/proc/hole_erasers(I /*: /mob/living/carbon/human|/mutable_appearance */, list/into) as /list
 	for(var/kind in list("overlays", "underlays"))
 		var/list/children = kind == "overlays" ? I:overlays : I:underlays
 		for(var/part in children)

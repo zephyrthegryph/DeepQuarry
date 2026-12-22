@@ -17,10 +17,10 @@ CAPABILITIES(/datum/computer_file/program/fishing)
 /datum/computer_file/program/fishing/ui_data(datum/act/eval/A)
 	return get_header_data()
 
-/datum/computer_file/program/fishing/proc/ui_act_lose(datum/act/op/A)
+/datum/computer_file/program/fishing/proc/ui_act_lose(datum/act/op/A) as num
 	play_sfx(computer(), SFX_ARCADE_LOSE)
 	return OP_OK
 
-/datum/computer_file/program/fishing/proc/ui_act_win(datum/act/op/A)
+/datum/computer_file/program/fishing/proc/ui_act_win(datum/act/op/A) as num
 	play_sfx(computer(), SFX_ARCADE_WIN)
 	return OP_OK

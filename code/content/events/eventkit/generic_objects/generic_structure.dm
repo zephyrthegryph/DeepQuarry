@@ -15,24 +15,24 @@
 	var/text_activated = "The structure turns on." as text
 	var/text_deactivated = "The structure turns off." as text
 	var/effect = 0 as num
-	var/object = 0 as num
-	var/sound_activated = 0 as num
+	var/object //: path /atom|null
+	var/sound/sound_activated
 	var/delay_time = 0 as num
-	var/icon_on = 0 as num
-	var/icon_off = 0 as num
+	var/icon/icon_on
+	var/icon/icon_off
 
 CAPABILITIES(/obj/structure/generic_structure)
 	op("interaction_hand", hand(), wait(PROC_REF(use_delay)), then(PROC_REF(interaction_hand)))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 
 /// How long using it takes: its delay_time while using it would change something, else nothing.
-/obj/structure/generic_structure/proc/use_delay(datum/act/A)
+/obj/structure/generic_structure/proc/use_delay(datum/act/A) as num
 	if(!activatable_hand || (on && !togglable))
 		return 0
 	return delay_time
 
 /// Old attack_hand.
-/obj/structure/generic_structure/proc/interaction_hand(datum/act/op/A)
+/obj/structure/generic_structure/proc/interaction_hand(datum/act/op/A) as num
 	if(activatable_hand)
 		if(!on)
 			on = 1
@@ -47,13 +47,13 @@ CAPABILITIES(/obj/structure/generic_structure)
 				fx_sparks(src, 3)
 			if(effect == 2)
 				for(var/obj/machinery/light/L in REGISTRY_MEMBERS(REGISTRY_MACHINES))
-					if(L.z != src.z || get_dist(src,L) > 10)
+					if(!exterior_deck_within(src, L, 10))
 						continue
 					else
 						L.flicker(10)
 			if(effect == 3)
-				for (var/mob/O in viewers(src, null))
-					if(get_dist(src, O) > 3)
+				for (var/mob/O in exterior_viewers(src, null))
+					if(exterior_dist(src, O) > 3)
 						continue
 
 					var/flash_time = 10
@@ -82,15 +82,15 @@ CAPABILITIES(/obj/structure/generic_structure)
 				var/atom/o = new object(get_turf(src))
 				src.visible_message(span_notice("[src] has produced [o]!"))
 			if(effect == 5)
-				for (var/mob/O in viewers(src, null))
-					if(get_dist(src, O) > 7)
+				for (var/mob/O in exterior_viewers(src, null))
+					if(exterior_dist(src, O) > 7)
 						continue
 
 					if(ishuman(O))
 						var/mob/living/carbon/human/H = O
 						H.status_set(STAT_FEAR, 200)
 			if(sound_activated)
-				playsound(src, sound_activated, 50, 1)
+				playsound(src, sound_activated.file, 50, 1)
 		else if(togglable)
 			on = 0
 			set_icon_state(icon_state_off)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/structure/generic_structure)
 			src.visible_message(span_notice("[text_deactivated]"))
 	return OP_DECLINE
 
-/obj/structure/generic_structure/proc/wrench_used(datum/act/op/A)
+/obj/structure/generic_structure/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!wrenchable)
 		return OP_OK
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/structure/generic_structure)
 ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a customisable structure with a range of different options.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	return generic_setup_stage(user, list())
 
-/datum/admin_verb/generic_structure/proc/generic_setup_stage(client/user, list/setup_answers)
+/datum/admin_verb/generic_structure/proc/generic_setup_stage(client/user, list/setup_answers) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	var/s_wrenchable = 0
@@ -121,16 +121,16 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 	var/s_density = 0
 	var/s_activatable = 0
 	var/s_togglable = 0
-	var/s_icon_state_on = 0
+	var/s_icon_state_on
 	var/s_delay = 0
-	var/s_text_activated = 0
-	var/s_text_deactivated = 0
+	var/s_text_activated
+	var/s_text_deactivated
 	var/s_effect = 0
-	var/s_sound = 0
-	var/s_object = 0
-	var/s_icon = 0
-	var/s_icon2 = 0
-	var/static/list/icon_state_options = list("bsb_off",
+	var/s_sound
+	var/s_object
+	var/s_icon
+	var/s_icon2
+	var/static/list/icon_state_options /*: list(text) */ = list("bsb_off",
 										"bsb_on",
 										"bsc",
 										"bsc_dust",
@@ -282,7 +282,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 	if(!("a6" in setup_answers))
 		open_request(src, /datum/prompt/choice/generic_spawn_setup, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "a6", question = "Choose starting icon state:", title = "icon_state_off", choices = icon_state_options)
 		return
-	var/s_icon_state_off = setup_answers["a6"]
+	var/s_icon_state_off = text_or_null(setup_answers["a6"])
 	if(isnull(s_icon_state_off))
 		return
 	// Uploads (s_icon) are asked last: a file upload is a native dialog that waits.
@@ -304,7 +304,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 		var/_answer_a8 = setup_answers["a8"]
 		if(isnull(_answer_a8))
 			return
-		s_text_activated = _answer_a8
+		s_text_activated = text_or_null(_answer_a8)
 		if(!("a9" in setup_answers))
 			open_request(src, /datum/prompt/choice/generic_spawn_setup, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "a9", question = "Allow it to be turned back off again?", title = "togglable", choices = list("Yes", "No", "Cancel"), buttons = TRUE)
 			return
@@ -323,7 +323,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 			var/_answer_a10 = setup_answers["a10"]
 			if(isnull(_answer_a10))
 				return
-			s_text_deactivated = _answer_a10
+			s_text_deactivated = text_or_null(_answer_a10)
 			s_togglable = 1
 		if(!("a11" in setup_answers))
 			open_request(src, /datum/prompt/choice/generic_spawn_setup, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "a11", question = "Choose activated icon state:", title = "icon_state_on", choices = icon_state_options)
@@ -331,7 +331,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 		var/_answer_a11 = setup_answers["a11"]
 		if(isnull(_answer_a11))
 			return
-		s_icon_state_on = _answer_a11
+		s_icon_state_on = text_or_null(_answer_a11)
 		// Uploads (s_icon2) are asked last: a file upload is a native dialog that waits.
 		if(!("a12" in setup_answers))
 			open_request(src, /datum/prompt/number/generic_spawn_setup, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "a12", question = "Do you want it to take time to put turn on? Choose a number of deciseconds to activate, or 0 for instant.", title = "Delay")
@@ -339,7 +339,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 		var/_answer_a12 = setup_answers["a12"]
 		if(isnull(_answer_a12))
 			return
-		s_delay = _answer_a12
+		s_delay = num_or_null(_answer_a12)
 		if(!("a13" in setup_answers))
 			open_request(src, /datum/prompt/choice/generic_spawn_setup, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "a13", question = "Produce an effect on activation?", title = "Effect?", choices = list("No", "Spark", "Flicker Lights", "Flash", "Spawn Item", "Fear", "Cancel"), buttons = TRUE)
 			return
@@ -362,7 +362,7 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 				open_request(src, /datum/prompt/text/generic_spawn_type_query, PROC_REF(generic_setup_answered), answerer = user.mob, setup_answers = setup_answers, setup_key = "object", question = "Enter full or partial typepath.", title = "Typepath", max_len = MAX_TGUI_INPUT)
 				return
 			s_object = setup_answers["object"]
-			if(isnull(s_object))
+			if(!ispath(s_object, /atom))
 				return
 		if(check_effect == "Fear")
 			s_effect = 5
@@ -409,16 +409,17 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 	P.text_activated = s_text_activated
 	P.text_deactivated = s_text_deactivated
 	P.effect = s_effect
-	P.sound_activated = s_sound
+	P.sound_activated = s_sound ? sound(s_sound) : null
 	P.delay_time = s_delay
-	P.object = s_object
+	if(ispath(s_object, /atom))
+		P.object = s_object
 	P.set_icon_state(s_icon_state_off)
-	P.icon_off = s_icon
-	P.icon_on = s_icon2
+	P.icon_off = s_icon ? icon(s_icon) : null
+	P.icon_on = s_icon2 ? icon(s_icon2) : null
 	if(s_icon)
 		P.set_icon(s_icon)
 
-/datum/admin_verb/generic_structure/proc/generic_setup_answered(datum/act/request/context)
+/datum/admin_verb/generic_structure/proc/generic_setup_answered(datum/act/request/context) as null
 	// A file prompt that ended unanswered (cancelled, timed out) means no upload: the setup goes on without that sprite.
 	if(!context.answer && !istype(context.request, /datum/prompt/file/generic_spawn_setup))
 		return
@@ -449,8 +450,8 @@ ADMIN_VERB(generic_structure, R_SPAWN, "Spawn Generic Structure", "Spawn a custo
 	var/is_type_query = istype(context.answer, /datum/prompt/text/generic_spawn_type_query)
 	var/selected = context.answer?.value
 	if(setup_key == "object" && istext(selected))
-		var/list/matches = list()
-		for(var/path in typesof(/atom))
+		var/list/matches /*: list(path) */ = list()
+		for(var/path /*: path /atom */ in typesof(/atom))
 			if(findtext("[path]", selected))
 				matches += path
 		if(length(matches) == 1)

@@ -23,9 +23,9 @@
  * @param hook	Identifier of the hook to call.
  * @returns		1 if all hooked code runs successfully, 0 otherwise.
  */
-GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order: startup_hooks_exist_and_run reads it
+GLOBAL_LIST_EMPTY(hooks_called) /* every hook proc callHook() has run, in order: startup_hooks_exist_and_run reads it */ //: list(/proc)
 
-/proc/callHook(hook, list/arguments=null)
+/proc/callHook(hook as text, list/arguments /*: list(/obj/item/card/id) */=null) as num
 	var/hook_path = hook_type_of(hook)
 	var/list/hook_procs = hook_procs_of(hook)
 	if(!hook_path || !hook_procs)
@@ -43,7 +43,7 @@ GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order:
 	return status
 
 /// The type of a hook (a closed table, like hook_procs_of()).
-/proc/hook_type_of(hook)
+/proc/hook_type_of(hook as text) /*returns: path*/
 	switch(hook)
 		if("startup")
 			return /hook/startup
@@ -53,7 +53,7 @@ GLOBAL_LIST_EMPTY(hooks_called) // every hook proc callHook() has run, in order:
 
 /// The procs a hook runs: one literal typesof() per hook type, so the procs a hook can call are the ones the program names (a
 /// typesof() of a computed text could list any proc: runtime/docs/typed_contracts.md section 8). A new /hook type adds its line here.
-/proc/hook_procs_of(hook)
+/proc/hook_procs_of(hook as text) as /list /*returns: list(/proc)*/
 	switch(hook)
 		if("startup")
 			return typesof("/hook/startup/proc")

@@ -4,7 +4,7 @@
 // ---------------------------------------------------------------------------
 /datum/state_codec/reagents
 
-/datum/state_codec/reagents/encode(datum/owner, var_name, value, datum/state_context/ctx)
+/datum/state_codec/reagents/encode(datum/owner, var_name as text, value, datum/state_context/ctx)
 	var/datum/reagents/holder = value
 	if(isnull(holder))
 		return null
@@ -17,7 +17,7 @@
 		reagents += list(list(R.id, R.volume, data))
 	return list("max" = holder.maximum_volume, "list" = reagents)
 
-/datum/state_codec/reagents/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
+/datum/state_codec/reagents/decode(datum/owner, var_name as text, encoded, datum/state_context/ctx)
 	var/atom/A = owner
 	if(!istype(A))
 		ctx.refuse("the reagents codec needs an atom, got [owner.type]")
@@ -29,7 +29,7 @@
 		A.create_reagents(encoded["max"])
 	var/datum/reagents/holder = A.reagents
 	holder.clear_reagents()
-	holder.set_maximum_volume(encoded["max"])
+	holder.set_maximum_volume(num_or_null(encoded["max"]))
 	for(var/list/entry as anything in encoded["list"])
 		// safety = TRUE: the saved mix was stable, so adding it back must not react.
 		holder.add_reagent(entry[1], entry[2], ctx.decode_value(entry[3]), TRUE)
@@ -46,7 +46,7 @@
 // ---------------------------------------------------------------------------
 /datum/state_codec/frame_type
 
-/datum/state_codec/frame_type/encode(datum/owner, var_name, value, datum/state_context/ctx)
+/datum/state_codec/frame_type/encode(datum/owner, var_name as text, value, datum/state_context/ctx)
 	if(isnull(value))
 		return null
 	if(!isdatum(value))
@@ -59,7 +59,7 @@
 		return null
 	return list(STATE_WRAP_OWNED = nested)
 
-/datum/state_codec/frame_type/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
+/datum/state_codec/frame_type/decode(datum/owner, var_name as text, encoded, datum/state_context/ctx)
 	if(isnull(encoded))
 		owner.set_var_by_name(var_name, null)
 		return

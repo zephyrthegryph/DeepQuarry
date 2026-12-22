@@ -58,7 +58,7 @@
 /mob/living/simple_mob/animal/sif/frostfly/get_cold_protection()
 	return 1	// It literally produces a cryogenic mist inside itself. Cold doesn't bother it.
 
-/mob/living/simple_mob/animal/sif/frostfly/proc/frostfly_pest_ready(datum/act/timer/A)
+/mob/living/simple_mob/animal/sif/frostfly/proc/frostfly_pest_ready(datum/act/timer/A) as null
 	add_trait(src, TRAIT_AMBIENT_PEST_MOB, ROUNDSTART_TRAIT)
 
 
@@ -93,7 +93,7 @@
 		return TRUE
 	return FALSE
 
-/mob/living/simple_mob/animal/sif/frostfly/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/sif/frostfly/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM)

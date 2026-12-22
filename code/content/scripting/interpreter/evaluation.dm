@@ -1,7 +1,7 @@
-/proc/isobject(x)
+/proc/isobject(x /*: json|/datum */) as num
 	return !(isnum(x) || istext(x))
 
-/datum/n_Interpreter/proc/Eval(datum/node/expression/exp)
+/datum/n_Interpreter/proc/Eval(datum/node/expression/exp) /*returns: json|/datum*/
 	if(istype(exp, /datum/node/expression/FunctionCall))
 		return RunFunction(exp)
 	else if(istype(exp, /datum/node/expression/op))
@@ -34,7 +34,7 @@
 	else
 		return exp
 
-/datum/n_Interpreter/proc/EvalOperator(datum/node/expression/op/exp)
+/datum/n_Interpreter/proc/EvalOperator(datum/node/expression/op/exp) /*returns: json|/datum*/
 	if(istype(exp, /datum/node/expression/op/binary))
 		var/datum/node/expression/op/binary/bin=exp
 		switch(bin.type)
@@ -92,22 +92,23 @@
 
 //Binary//
 	//Comparison operators
-/datum/n_Interpreter/proc/Equal(a, b) 			return a==b
-/datum/n_Interpreter/proc/NotEqual(a, b)			return a!=b //LogicalNot(Equal(a, b))
-/datum/n_Interpreter/proc/Greater(a, b)			return a>b
-/datum/n_Interpreter/proc/Less(a, b)				return a<b
-/datum/n_Interpreter/proc/GreaterOrEqual(a, b)	return a>=b
-/datum/n_Interpreter/proc/LessOrEqual(a, b)		return a<=b
+/datum/n_Interpreter/proc/Equal(a /*: json|/datum */, b /*: json|/datum */) as num 			return a==b
+/datum/n_Interpreter/proc/NotEqual(a /*: json|/datum */, b /*: json|/datum */) as num			return a!=b //LogicalNot(Equal(a, b))
+/datum/n_Interpreter/proc/Greater(a /*: json|/datum */, b /*: json|/datum */) as num			return a>b
+/datum/n_Interpreter/proc/Less(a /*: json|/datum */, b /*: json|/datum */) as num				return a<b
+/datum/n_Interpreter/proc/GreaterOrEqual(a /*: json|/datum */, b /*: json|/datum */) as num	return a>=b
+/datum/n_Interpreter/proc/LessOrEqual(a /*: json|/datum */, b /*: json|/datum */) as num		return a<=b
 	//Logical Operators
-/datum/n_Interpreter/proc/LogicalAnd(a, b)		return a&&b
-/datum/n_Interpreter/proc/LogicalOr(a, b)			return a||b
-/datum/n_Interpreter/proc/LogicalXor(a, b)		return (a||b) && !(a&&b)
+/datum/n_Interpreter/proc/LogicalAnd(a /*: json|/datum */, b /*: json|/datum */) /*returns: json|/datum*/		return a&&b
+/datum/n_Interpreter/proc/LogicalOr(a /*: json|/datum */, b /*: json|/datum */) /*returns: json|/datum*/			return a||b
+/datum/n_Interpreter/proc/LogicalXor(a /*: json|/datum */, b /*: json|/datum */) as num|text
+	return (a||b) && !(a&&b)
 	//Bitwise Operators
-/datum/n_Interpreter/proc/BitwiseAnd(a, b)		return a&b
-/datum/n_Interpreter/proc/BitwiseOr(a, b)			return a|b
-/datum/n_Interpreter/proc/BitwiseXor(a, b)		return a^b
+/datum/n_Interpreter/proc/BitwiseAnd(a /*: json|/datum */, b /*: json|/datum */) as num		return a&b
+/datum/n_Interpreter/proc/BitwiseOr(a /*: json|/datum */, b /*: json|/datum */) as num			return a|b
+/datum/n_Interpreter/proc/BitwiseXor(a /*: json|/datum */, b /*: json|/datum */) as num		return a^b
 	//Arithmetic Operators
-/datum/n_Interpreter/proc/Add(a, b)
+/datum/n_Interpreter/proc/Add(a /*: json|/datum */, b /*: json|/datum */) /*returns: json|/datum*/
 	if(istext(a)&&!istext(b)) 		b="[b]"
 	else if(istext(b)&&!istext(a))	a="[a]"
 	if(isobject(a) && !isobject(b))
@@ -117,7 +118,7 @@
 		RaiseError(new/datum/runtimeError/TypeMismatch("+", a, b))
 		return null
 	return a+b
-/datum/n_Interpreter/proc/Subtract(a, b)
+/datum/n_Interpreter/proc/Subtract(a /*: json|/datum */, b /*: json|/datum */) /*returns: json|/datum*/
 	if(isobject(a) && !isobject(b))
 		RaiseError(new/datum/runtimeError/TypeMismatch("-", a, b))
 		return null
@@ -125,7 +126,7 @@
 		RaiseError(new/datum/runtimeError/TypeMismatch("-", a, b))
 		return null
 	return a-b
-/datum/n_Interpreter/proc/Divide(a, b)
+/datum/n_Interpreter/proc/Divide(a /*: json|/datum */, b /*: json|/datum */) as num
 	if(isobject(a) && !isobject(b))
 		RaiseError(new/datum/runtimeError/TypeMismatch("/", a, b))
 		return null
@@ -136,7 +137,7 @@
 		RaiseError(new/datum/runtimeError/DivisionByZero())
 		return null
 	return a/b
-/datum/n_Interpreter/proc/Multiply(a, b)
+/datum/n_Interpreter/proc/Multiply(a /*: json|/datum */, b /*: json|/datum */) as num
 	if(isobject(a) && !isobject(b))
 		RaiseError(new/datum/runtimeError/TypeMismatch("*", a, b))
 		return null
@@ -144,7 +145,7 @@
 		RaiseError(new/datum/runtimeError/TypeMismatch("*", a, b))
 		return null
 	return a*b
-/datum/n_Interpreter/proc/Modulo(a, b)
+/datum/n_Interpreter/proc/Modulo(a /*: json|/datum */, b /*: json|/datum */) as num
 	if(isobject(a) && !isobject(b))
 		RaiseError(new/datum/runtimeError/TypeMismatch("%", a, b))
 		return null
@@ -152,7 +153,7 @@
 		RaiseError(new/datum/runtimeError/TypeMismatch("%", a, b))
 		return null
 	return a%b
-/datum/n_Interpreter/proc/Power(a, b)
+/datum/n_Interpreter/proc/Power(a /*: json|/datum */, b /*: json|/datum */) as num
 	if(isobject(a) && !isobject(b))
 		RaiseError(new/datum/runtimeError/TypeMismatch("**", a, b))
 		return null
@@ -162,6 +163,6 @@
 	return a**b
 
 //Unary//
-/datum/n_Interpreter/proc/Minus(a)				return -a
-/datum/n_Interpreter/proc/LogicalNot(a)			return !a
-/datum/n_Interpreter/proc/BitwiseNot(a)			return ~a
+/datum/n_Interpreter/proc/Minus(a /*: json|/datum */) as num				return -a
+/datum/n_Interpreter/proc/LogicalNot(a /*: json|/datum */) as num			return !a
+/datum/n_Interpreter/proc/BitwiseNot(a /*: json|/datum */) as num			return ~a

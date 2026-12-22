@@ -16,13 +16,14 @@
 	body_type = /datum/body/humanoid
 
 /datum/body/humanoid
+	owner = null //: /mob/living/carbon/human|null
 	plan_flag = BODY_PLAN_HUMANOID
 	physiology_type = /datum/physiology/humanoid
 	// Limb and organ state changes outside the body (surgery, organ procs),
 	// and brainless bodies must still die.
 	always_evaluate = TRUE
 
-/datum/body/humanoid/proc/human()
+/datum/body/humanoid/proc/human() as /mob/living/carbon/human
 	return owner
 
 /// A humanoid body is a human's (the plan of /mob/living/carbon/human): its parts serve that human.
@@ -31,7 +32,7 @@
 
 // --- Parts & biology ---------------------------------------------------------------
 
-/datum/body/humanoid/resolve_zone(zone)
+/datum/body/humanoid/resolve_zone(zone /*: text|/obj/item/organ|/datum/robot_component|null */) /*returns: /obj/item/organ|null */
 	if(!zone)
 		return null
 	if(istype(zone, /obj/item/organ))
@@ -43,7 +44,7 @@
 		return O
 	return H.organ_in(zone)
 
-/datum/body/humanoid/biology_of(location)
+/datum/body/humanoid/biology_of(location /*: /obj/item/organ|/obj/item/organ/external */)
 	var/obj/item/organ/O = location
 	if(istype(O))
 		return O.biology()
@@ -56,7 +57,7 @@
 	// No torso yet (mid species setup): the chassis model is the only record.
 	return H.synthetic ? BIOLOGY_SYNTHETIC : BIOLOGY_ORGANIC
 
-/datum/body/humanoid/injury_multiplier(kind, location)
+/datum/body/humanoid/injury_multiplier(kind as num, location /*: /obj/item/organ/external */)
 	var/mob/living/carbon/human/H = owner
 	. = H.species ? H.species.injury_multiplier(kind, H) : 1
 	if(H.nif)
@@ -71,7 +72,7 @@
 
 /// The part's own multiplier: a limb's brute_mod for physical injury and
 /// burn_mod for thermal injury (prosthetic models, species limbs).
-/datum/body/humanoid/proc/part_multiplier(kind, obj/item/organ/external/E)
+/datum/body/humanoid/proc/part_multiplier(kind as num, obj/item/organ/external/E) as num
 	if(!istype(E))
 		return 1
 	switch(injury_category(kind))
@@ -101,7 +102,7 @@
 
 // --- Injury resolution -----------------------------------------------------------------
 
-/datum/body/humanoid/receive_injury(kind, amount, target, atom/source, affliction_type, flags)
+/datum/body/humanoid/receive_injury(kind as num, amount as num, target /*: text|/obj/item/organ|/datum/robot_component|null */, datum/source, affliction_type /*: path */, flags as num)
 	var/mob/living/carbon/human/H = owner
 	var/obj/item/organ/part = resolve_zone(target)
 	if(!part && istype(target, /obj/item/organ))
@@ -153,8 +154,8 @@
 
 /// Lesion kind an injury of `kind` makes on an internal organ (null = the
 /// organ can't be hurt that way). Indexed by INJURY_*.
-/proc/organ_lesion_for_injury(kind)
-	var/static/list/lesion_by_kind = list(
+/proc/organ_lesion_for_injury(kind as num) /*returns: path*/
+	var/static/list/lesion_by_kind /*: list(null|path) */ = list(
 		/datum/affliction/lesion/contusion,       // blunt
 		/datum/affliction/lesion/laceration,      // cut
 		/datum/affliction/lesion/perforation,     // pierce (solid organs tear instead)
@@ -174,7 +175,7 @@
 /// Injury aimed at an internal organ: a lesion. A lesion typepath as the
 /// affliction picks the kind; any other affliction takes hold on the organ
 /// alongside the default lesion for `kind`.
-/datum/body/humanoid/proc/receive_organ_injury(kind, amount, obj/item/organ/internal/O, atom/source, affliction_type, flags)
+/datum/body/humanoid/proc/receive_organ_injury(kind as num, amount as num, obj/item/organ/internal/O, datum/source, affliction_type /*: path */, flags as num) as num
 	var/lesion_type
 	if(ispath(affliction_type, /datum/affliction/lesion))
 		lesion_type = affliction_type
@@ -186,16 +187,16 @@
 		return 0
 	return O.apply_lesion_damage(amount, lesion_type, flags & (INJURE_SILENT | INJURE_CONTINUOUS))
 
-/datum/body/humanoid/proc/systemic_injury(affliction_type, amount, kind, atom/source)
+/datum/body/humanoid/proc/systemic_injury(affliction_type /*: path */, amount as num, kind as num, datum/source) as num
 	var/datum/affliction/A = afflict(affliction_type)
 	return A ? A.receive_injury(amount, kind, source) : 0
 
 /// Located injury with no zone: spread across damageable limbs in random
 /// order, like the old take_overall_damage(). Each limb applies its own part
 /// multiplier (resistance-ignoring injuries skip it).
-/datum/body/humanoid/proc/spread_located_injury(kind, amount, atom/source, flags) as num
+/datum/body/humanoid/proc/spread_located_injury(kind as num, amount as num, datum/source, flags as num) as num
 	var/mob/living/carbon/human/H = owner
-	var/list/parts = H.get_damageable_organs()
+	var/list/parts /*: list(/obj/item/organ/external) */ = H.get_damageable_organs()
 	. = 0
 	while(length(parts) && amount > 0)
 		var/obj/item/organ/external/E = pick_n_take(parts)
@@ -241,7 +242,7 @@
 
 /// Consciousness: 100 less affliction penalties and pain above tolerance.
 /// Patients who feel no pain drop out when a vital part fails structurally.
-/datum/body/humanoid/proc/compute_consciousness(worst_part)
+/datum/body/humanoid/proc/compute_consciousness(worst_part as num) as num
 	var/mob/living/carbon/human/H = owner
 	. = 100 - owner.sedation
 	for(var/datum/affliction/A as anything in afflictions)
@@ -253,7 +254,7 @@
 
 /// Vitality readout: the worst of vital-organ failure, vital-part
 /// destruction, injury afflictions and lost consciousness.
-/datum/body/humanoid/proc/compute_vitality(worst_part)
+/datum/body/humanoid/proc/compute_vitality(worst_part as num) as num
 	var/mob/living/carbon/human/H = owner
 	var/danger = worst_part / VITAL_PART_LETHAL_MULT
 	for(var/obj/item/organ/internal/O as anything in H.internal_organ_list())
@@ -267,12 +268,12 @@
 	danger = max(danger, VITALITY_CONSCIOUSNESS_WEIGHT * clamp((100 - consciousness) / 100, 0, 1))
 	return clamp(1 - danger, 0, 1)
 
-/datum/body/humanoid/proc/pain_tolerance()
+/datum/body/humanoid/proc/pain_tolerance() as num
 	var/mob/living/carbon/human/H = owner
 	return H.species.total_health * PAIN_TOLERANCE_FRACTION * (H.species.crit_mod || 1)
 
 /// Highest (trauma + burn) / max_damage across vital body parts.
-/datum/body/humanoid/proc/worst_vital_part_fraction()
+/datum/body/humanoid/proc/worst_vital_part_fraction() as num
 	. = 0
 	var/mob/living/carbon/human/H = owner
 	for(var/obj/item/organ/external/E as anything in H.organs)
@@ -292,11 +293,11 @@
 
 // --- Human helpers ------------------------------------------------------------------------
 
-/mob/living/carbon/human/proc/feels_pain()
+/mob/living/carbon/human/proc/feels_pain() as num
 	return can_feel_pain() || (HAS_SYNTHETIC_BIOLOGY(src) && synth_cosmetic_pain)
 
 /// Visible limb mutation tracks genetic damage.
-/mob/living/carbon/human/proc/genetic_damage_mutations(amount)
+/mob/living/carbon/human/proc/genetic_damage_mutations(amount as num) as null
 	var/cellular = injury_load(INJURY_CATEGORY_GENETIC)
 	if(amount > 0 && prob(min(80, cellular + 10)))
 		var/list/obj/item/organ/external/candidates = list()
@@ -311,7 +312,7 @@
 /// Species immunities (mitigation stage 4). The NO_* flags are checked live
 /// because traits can grant flags after setup. Graded species resistances are
 /// body factors (factor_baseline STAT_INCOMING_*, stage 3).
-/datum/species/proc/injury_multiplier(kind, mob/living/carbon/human/H)
+/datum/species/proc/injury_multiplier(kind as num, mob/living/carbon/human/H) as num
 	switch(kind)
 		if(INJURY_TOXIN)
 			if(flags & NO_POISON)
@@ -332,7 +333,7 @@
 	var/mob/living/carbon/human/H = owner
 	var/datum/species/S = H.species
 	set_factor_source(FACTOR_SOURCE_SPECIES, S?.factor_baseline)
-	var/list/kept = list()
+	var/list/kept /*: list(text) */ = list()
 	for(var/alist/table as anything in S?.granted_factors)
 		var/key = "[FACTOR_SOURCE_GRANT][length(kept) + 1]"
 		kept += key
@@ -340,7 +341,7 @@
 	drop_factor_sources(FACTOR_SOURCE_GRANT, kept)
 	// P2-S4: the NO_PAIN species flag is a grant of STAT_PAIN_IMMUNITY, so every
 	// can_feel_pain() caller (and any factor reader) sees it the same way.
-	var/static/alist/no_pain_grant = alist(STAT_PAIN_IMMUNITY = 1)
+	var/static/alist/no_pain_grant /*: alist(num = num) */ = alist(STAT_PAIN_IMMUNITY = 1)
 	set_factor_source(FACTOR_SOURCE_NO_PAIN, (S && (S.flags & NO_PAIN)) ? no_pain_grant : null)
 	sync_worn_factors() // the species' item_slowdown_mod scales what the carried items add
 
@@ -354,7 +355,7 @@
 /// item that has a table.
 /datum/body/humanoid/sync_worn_factors()
 	var/mob/living/carbon/human/H = owner
-	var/list/kept = list()
+	var/list/kept /*: list(text) */ = list()
 	var/mod = H.species?.item_slowdown_mod
 	if(isnull(mod))
 		mod = 1
@@ -383,7 +384,7 @@
 
 /// What a worn item's encumbrance `value` adds to its wearer whose species scales item slowdown by `mod` (HIGHER = SLOWER). A slowdown is scaled by the
 /// mod, a speed-up is left alone; the negative-mod branches are for admin-edited species.
-/proc/worn_encumbrance(value, mod)
+/proc/worn_encumbrance(value as num, mod as num) as num
 	if(value > 0 && mod > 0)
 		return value * mod
 	if(mod < 0 && value < 0)
@@ -403,13 +404,13 @@
 	return null
 
 /// Grant a factor table (a trait's or perk's) to this species instance.
-/datum/species/proc/grant_factors(alist/table)
+/datum/species/proc/grant_factors(alist/table /*: alist(num = num) */) as null
 	if(!length(table))
 		return
 	LAZYINITLIST(granted_factors)
 	set_granted_factors_at(++granted_factors.len, table)
 
-/datum/species/proc/revoke_factors(alist/table)
+/datum/species/proc/revoke_factors(alist/table /*: alist(num = num) */) as null
 	if(!granted_factors)
 		return
 	remove_granted_factors(list(table))
@@ -417,7 +418,7 @@
 
 /// The species' own value of a factor (baseline plus traits), without any
 /// other source. Feral movement compresses everything above it.
-/datum/species/proc/baseline_factor(id)
+/datum/species/proc/baseline_factor(id as num) as num
 	var/list/tables = list(factor_baseline)
 	for(var/alist/table as anything in granted_factors)
 		tables += list(table)
@@ -430,7 +431,7 @@
 
 /// Humanoid load: limb wounds for physical/thermal, brain integrity for
 /// neural, affliction severity for everything else.
-/datum/body/humanoid/injury_load(category)
+/datum/body/humanoid/injury_load(category as num)
 	var/mob/living/carbon/human/H = owner
 	switch(category)
 		if(INJURY_CATEGORY_PHYSICAL)

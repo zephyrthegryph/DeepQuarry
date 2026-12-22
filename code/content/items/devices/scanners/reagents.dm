@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/reagent_scanner)
 	configure(item_thrown(force = 5))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 
-/obj/item/reagent_scanner/afterattack(obj/O, mob/living/user, proximity)
+/obj/item/reagent_scanner/afterattack(obj/O, mob/living/user, proximity as num)
 	if(!proximity || user.stat || !istype(O))
 		return
 	if(!istype(user))

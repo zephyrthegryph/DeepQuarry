@@ -5,7 +5,7 @@
 
 STATIC_ENTRY(footstep_rules)
 
-/proc/footstep_rules(footstep_volume = null, footstep_e_range = null, footstep_type = null, custom_footstep = null) as /datum/entry
+/proc/footstep_rules(footstep_volume = null as num, footstep_e_range = null as num, footstep_type = null as text, custom_footstep = null) as /datum/entry
 	return entry_make(ENTRY_FOOTSTEP_RULES, null, list("footstep_volume" = footstep_volume, "footstep_e_range" = footstep_e_range, "footstep_type" = footstep_type, "custom_footstep" = custom_footstep))
 
 /datum/type_trait/footstep_rules
@@ -38,14 +38,14 @@ READS_AS(/proc/footstep_of, FOOTSTEP_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_FOOTSTEP_RULES)
 
-/mob/living/proc/set_footstep_volume(value)
+/mob/living/proc/set_footstep_volume(value as num) as num
 	return set_trait(src, ENTRY_FOOTSTEP_RULES, "footstep_volume", value)
 
-/mob/living/proc/set_footstep_e_range(value)
+/mob/living/proc/set_footstep_e_range(value as num) as num
 	return set_trait(src, ENTRY_FOOTSTEP_RULES, "footstep_e_range", value)
 
-/mob/living/proc/set_footstep_type(value)
+/mob/living/proc/set_footstep_type(value as text) as num
 	return set_trait(src, ENTRY_FOOTSTEP_RULES, "footstep_type", value)
 
-/mob/living/proc/set_custom_footstep(value)
+/mob/living/proc/set_custom_footstep(value as text) as num
 	return set_trait(src, ENTRY_FOOTSTEP_RULES, "custom_footstep", value)

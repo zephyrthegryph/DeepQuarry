@@ -9,23 +9,23 @@
 
 	var/tmp/obj/structure/redgate/target
 	var/secret = FALSE as num	//If either end of the redgate has this enabled, ghosts will not be able to click to teleport
-	var/static/list/exceptions = list(
+	var/static/list/exceptions = list( //: list(path)
 		/obj/structure/ore_box,
 		/obj/structure/bed/roller
 		)	//made it a var so that GMs or map makers can selectively allow things to pass through
-	var/static/list/restrictions = list(
+	var/static/list/restrictions = list( //: list(path)
 		/mob/living/simple_mob/vore/overmap/stardog,
 		/mob/living/simple_mob/vore/bigdragon
 		)	//There are some things we don't want to come through no matter what.
 
 // its paired gate closes (the link to it is undone with this gate, on both sides: the declared pair).
-/obj/structure/redgate/on_destroy(force)
+/obj/structure/redgate/on_destroy(force as num)
 	var/obj/structure/redgate/other = target()
 	if(other)
 		other.toggle_portal(closing = TRUE)
 	..()
 
-/obj/structure/redgate/proc/teleport(mob/M as mob)
+/obj/structure/redgate/proc/teleport(mob/M as mob) as null
 	var/keycheck = TRUE
 	if (!isliving(M))		//We only want mob/living, no bullets or mechs or AI eyes or items
 		if(is_type_in_list(M, exceptions))
@@ -84,7 +84,7 @@
 	return temptarg
 
 /// Opens or closes the portal to match its link; `closing` says the partner is going and the link is not yet undone.
-/obj/structure/redgate/proc/toggle_portal(closing = FALSE)
+/obj/structure/redgate/proc/toggle_portal(closing = FALSE as num) as null
 	if(target() && !closing)
 		set_icon_state("on")
 		set_density(TRUE)
@@ -97,7 +97,7 @@
 		set_glow(src, GLOW(0, null, null))
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/redgate/proc/bumped_into(datum/act/A)
+/obj/structure/redgate/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/mob/M = N.bumper
 	src.teleport(M)
@@ -108,34 +108,34 @@
 	return
 
 /// Old attack_hand.
-/obj/structure/redgate/proc/interaction_hand(datum/act/op/A)
+/obj/structure/redgate/proc/interaction_hand(datum/act/op/A) as num
 	redgate_use(A.actor, A.step_value("k121"))
 	return OP_OK
 
 /// The restricted humans near any redgate that `O` (not restricted themselves) could let through.
-/obj/structure/redgate/proc/nearby_restricted_for(mob/living/carbon/human/O)
-	var/list/nearby_restricted = list()
+/obj/structure/redgate/proc/nearby_restricted_for(mob/living/carbon/human/O) as /list /*returns: list(/mob/living/carbon/human)*/
+	var/list/nearby_restricted /*: list(/mob/living/carbon/human) */ = list()
 	for(var/obj/structure/redgate/g in world)
-		for(var/mob/living/carbon/human/H in oview(7,g))
+		for(var/mob/living/carbon/human/H in exterior_oview(7,g))
 			if(H.redgate_restricted && !O.redgate_restricted) //For every restricted human near the redgate, if you aren't restricted yourself, put them in a list.
 				nearby_restricted |= H
 	return nearby_restricted
 
 /// Question gate of the hand use: a human at a lit gate with restricted humans nearby is asked who to admit.
-/obj/structure/redgate/proc/redgate_asks_who(datum/act/op/A)
+/obj/structure/redgate/proc/redgate_asks_who(datum/act/op/A) as num
 	if(!density || !ishuman(A.actor))
 		return FALSE
 	return length(nearby_restricted_for(A.actor)) > 0
 
-/obj/structure/redgate/proc/redgate_restricted_choices(datum/act/op/A)
+/obj/structure/redgate/proc/redgate_restricted_choices(datum/act/op/A) as /list /*returns: list(/mob/living/carbon/human)*/
 	return nearby_restricted_for(A.actor)
 
 /// The hand use of a gate; `restricted_human` is who the user chose to admit (asked when restricted humans are nearby).
-/obj/structure/redgate/proc/redgate_use(mob/M, mob/living/carbon/human/restricted_human = null)
+/obj/structure/redgate/proc/redgate_use(mob/M, mob/living/carbon/human/restricted_human = null) as null
 	if(density)
 		if(ishuman(M))
 			var/mob/living/carbon/human/O = M
-			var/list/nearby_restricted = nearby_restricted_for(O)
+			var/list/nearby_restricted /*: list(/mob/living/carbon/human) */ = nearby_restricted_for(O)
 			if(!nearby_restricted.len)
 				teleport(M) //teleport functionality remains if no restricted people are nearby.
 			else
@@ -154,7 +154,7 @@
 			to_chat(M, span_warning("The [src] remains off... seems like it doesn't have a destination."))
 
 /// Old attack_ghost: follow the gate to its target; with no target, the ghost default.
-/obj/structure/redgate/proc/redgate_ghost_travel(datum/act/op/A)
+/obj/structure/redgate/proc/redgate_ghost_travel(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	if(!target())
 		return OP_DECLINE
@@ -165,11 +165,11 @@
 CAPABILITIES(/obj/structure/redgate/away)
 	after_init(0, then(PROC_REF(check_partner)))
 
-/obj/structure/redgate/away/proc/check_partner(datum/act/timer/A)
+/obj/structure/redgate/away/proc/check_partner(datum/act/timer/A) as null
 	if(!find_partner())
 		log_and_message_admins("An away redgate spawned but wasn't able to find a gateway to link to. If this appeared at roundstart, something has gone wrong, otherwise if you spawn another gate they should connect.", null)
 
-/obj/structure/redgate/proc/find_partner()
+/obj/structure/redgate/proc/find_partner() as num
 	for(var/obj/structure/redgate/g in world)
 		if(istype(g, /obj/structure/redgate))
 			if(g.target())
@@ -225,18 +225,18 @@ CAPABILITIES(/obj/structure/redgate/away)
 	var/atom/start_pos
 	var/flag_return_delay = 3 SECONDS as num	//how long you have to hold onto your team's flag before it returns home
 
-/obj/item/laserdome_flag/proc/remember_start_pos()
+/obj/item/laserdome_flag/proc/remember_start_pos() as null
 	rel_set(src, nameof(start_pos), src.loc)	//save our starting location for later
 
-/obj/item/laserdome_flag/proc/flag_return_failed(datum/act/op/A)
+/obj/item/laserdome_flag/proc/flag_return_failed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user?.drop_from_inventory(src)
 
 /// How long the channelled return takes.
-/obj/item/laserdome_flag/proc/flag_return_wait(datum/act/op/A)
+/obj/item/laserdome_flag/proc/flag_return_wait(datum/act/op/A) as num
 	return flag_return_delay
 
-/obj/item/laserdome_flag/proc/flag_returned(datum/act/op/A)
+/obj/item/laserdome_flag/proc/flag_returned(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.drop_from_inventory(src)
 	src.forceMove(src.start_pos)
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/item/laserdome_flag)
 	op("return_flag", ai(), wait(PROC_REF(flag_return_wait), keeps = HELD | STAY | ALIVE), on_interrupt(PROC_REF(flag_return_failed)), then(PROC_REF(flag_returned)))
 
 /// Picking the flag up: the other team is told who has it.
-/obj/item/laserdome_flag/proc/flag_pick_up(datum/act/op/A)
+/obj/item/laserdome_flag/proc/flag_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	pick_up_by_hand(user)
@@ -329,7 +329,7 @@ CAPABILITIES(/obj/structure/flag_base)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/flag_base/proc/interaction_item(datum/act/op/A)
+/obj/structure/flag_base/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/F = A.held
 
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/structure/flag_base)
 			flag.forceMove(src.loc)			//place our flag neatly back on its pedestal
 	return OP_PASS
 
-/obj/item/laserdome_hyperball/get_mechanics_info(list/additional_information)
+/obj/item/laserdome_hyperball/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Dunking the ball directly into the opposing goal scores more points than throwing it in, but you must be next to the goal.") + additional_information)
 
 /obj/item/laserdome_hyperball
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/structure/flag_base)
 	var/last_holder_name = "" as text // the holder's name as text, so the announcements still name a holder who is gone
 	var/last_team as text|null
 
-/obj/item/laserdome_hyperball/proc/remember_start_pos()
+/obj/item/laserdome_hyperball/proc/remember_start_pos() as null
 	rel_set(src, nameof(start_pos), src.loc)	//save our starting location for later
 
 CAPABILITIES(/obj/item/laserdome_hyperball)
@@ -384,7 +384,7 @@ CAPABILITIES(/obj/item/laserdome_hyperball)
 	op("pick_up", hand(), label("Pick up"), then(PROC_REF(hyperball_pick_up)))
 
 /// Picking the ball up: the teams are told who has it.
-/obj/item/laserdome_hyperball/proc/hyperball_pick_up(datum/act/op/A)
+/obj/item/laserdome_hyperball/proc/hyperball_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	pick_up_by_hand(user)
@@ -424,7 +424,7 @@ CAPABILITIES(/obj/item/laserdome_hyperball)
 	anchored = TRUE
 
 //Finally, the goal objects. Like the flag bases, both goals *must* be in the same map area (e.g. /area/hyperball_arena) for the scoring system to work properly. But if they are, then it's basically just spawn-and-play, no other setup needed!
-/obj/structure/hyperball_goal/get_mechanics_info(list/additional_information)
+/obj/structure/hyperball_goal/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("A dunk scores more than a throw. A thrown ball may miss, or be intercepted by an enemy team member.") + additional_information)
 
 /obj/structure/hyperball_goal
@@ -454,7 +454,7 @@ CAPABILITIES(/obj/structure/hyperball_goal)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/hyperball_goal/proc/interaction_item(datum/act/op/A)
+/obj/structure/hyperball_goal/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/B = A.held
 	var/mob/living/carbon/human/M = user

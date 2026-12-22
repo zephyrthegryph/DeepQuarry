@@ -13,13 +13,13 @@
 // may swing at it narrows the op with extend("melee_hit", when(...)); one whose blow differs in kind (a door's minimum force, a lamp that smashes)
 // keeps an op of its own, which answers first.
 
-/obj/proc/melee_scale()
+/obj/proc/melee_scale() as num
 	return 1
 
-/obj/proc/melee_passes()
+/obj/proc/melee_passes() as num
 	return FALSE
 
-/obj/proc/melee_hit(datum/act/op/A)
+/obj/proc/melee_hit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	add_fingerprint(user)

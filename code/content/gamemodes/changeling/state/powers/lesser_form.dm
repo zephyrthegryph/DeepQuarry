@@ -5,7 +5,7 @@
 	verbpath = /mob/proc/changeling_lesser_form
 
 //Transform into a monkey.
-/mob/proc/changeling_lesser_form()
+/mob/proc/changeling_lesser_form() as num
 
 	var/datum/changeling/changeling = changeling_power(1,0,0)
 	if(!changeling)
@@ -31,7 +31,7 @@
 	act_message(H, null, others = span_warning("%U% transforms!"))
 	changeling.geneticdamage = 30
 	to_chat(H, span_warning("Our genes cry out!"))
-	var/list/implants = list() //Try to preserve implants.
+	var/list/implants /*: list(/obj/item/implant) */ = list() //Try to preserve implants.
 	for(var/obj/item/implant/W in contents_of(H))
 		implants += W
 	H.monkeyize()
@@ -39,12 +39,12 @@
 	return 1
 
 //Transform into a human
-/mob/proc/lesser_transform_stage(selected_form, selected_ready = FALSE)
+/mob/proc/lesser_transform_stage(selected_form, selected_ready = FALSE as num) as num
 
 	var/datum/changeling/changeling = changeling_power(1,1,0)
 	if(!changeling)	return
 
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/datum/dna/DNA in changeling.absorbed_dna)
 		names += "[DNA.real_name]"
 
@@ -68,7 +68,7 @@
 	act_message(C, null, others = span_warning("%U% transforms!"))
 	rel_set(C, nameof(C.dna), chosen_dna.Clone())
 
-	var/list/implants = list()
+	var/list/implants /*: list(/obj/item/implant) */ = list()
 	for (var/obj/item/implant/I in C) //Still preserving implants
 		implants += I
 
@@ -85,7 +85,7 @@
 	return 1
 
 /// The transformation, once its animation has played.
-/mob/proc/changeling_lesser_transform_finish(atom/movable/overlay/animation, datum/dna/chosen_dna, list/implants)
+/mob/proc/changeling_lesser_transform_finish(atom/movable/overlay/animation, datum/dna/chosen_dna, list/implants /*: list(/obj/item/implant) */) as num
 	var/mob/living/carbon/C = src
 	var/datum/changeling/changeling = is_changeling(src)
 	spent(animation)
@@ -127,11 +127,11 @@
 	spent(C)
 	return 1
 
-/mob/proc/lesser_transform_answered(datum/act/request/context)
+/mob/proc/lesser_transform_answered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	. = lesser_transform_apply(context)
 	SStgui.update_uis(src)
 
-/mob/proc/lesser_transform_apply(datum/act/request/context)
+/mob/proc/lesser_transform_apply(datum/act/request/context) as num
 	return lesser_transform_stage(context.answer.value, TRUE)

@@ -20,7 +20,7 @@ ADMIN_VERB(map_template_load, R_SPAWN, "Map template - Place At Loc", "Spawns a 
 		return
 
 	// The preview stays up while the admin confirms; the answer takes it down.
-	var/list/preview = list()
+	var/list/preview /*: list(/image) */ = list()
 	template.preload_size(template.mappath)
 	for(var/S in template.get_affected_turfs(T,centered = TRUE))
 		preview += image('icons/misc/debug_group.dmi',S ,"red")
@@ -39,9 +39,9 @@ ADMIN_VERB(map_template_load, R_SPAWN, "Map template - Place At Loc", "Spawns a 
 	buttons = TRUE
 	rights = R_SPAWN
 	timeout = 0
-	var/template_name
+	var/template_name //: text|null
 	var/turf/place_at
-	var/list/preview
+	var/list/preview //: list(/image|/obj)
 	var/preview_transferred = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/map_template_place)
@@ -56,16 +56,16 @@ CAPABILITIES(/datum/prompt/choice/map_template_place)
 /datum/prompt/choice/map_template_place/recheck_extra()
 	return QDELETED(place_at) ? "gone" : null
 
-/datum/prompt/choice/map_template_place/proc/end_preview()
+/datum/prompt/choice/map_template_place/proc/end_preview() as null
 	var/mob/user = answerer
 	client_images_remove(user.client, preview)
 
-/datum/prompt/choice/map_template_place/on_destroy(force)
+/datum/prompt/choice/map_template_place/on_destroy(force as num)
 	if(!preview_transferred)
 		end_preview()
 	return ..()
 
-/datum/admin_verb/map_template_load/proc/location_confirmed(datum/act/request/A)
+/datum/admin_verb/map_template_load/proc/location_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	var/datum/prompt/choice/map_template_place/ask = A.answer
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/prompt/choice/map_template_place)
 		return
 	place_confirmed(A)
 
-/datum/admin_verb/map_template_load/proc/place_confirmed(datum/act/request/A)
+/datum/admin_verb/map_template_load/proc/place_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	var/datum/prompt/choice/map_template_place/ask = A.answer
@@ -153,13 +153,13 @@ ADMIN_VERB(map_template_upload, R_SPAWN, "Map Template - Upload", "Uploads the s
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_map_template_replay/normalize(given)
+/datum/prompt/choice/admin_map_template_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_map_template_replay/refusal(given)
+/datum/prompt/choice/admin_map_template_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/map_template_load/proc/map_template_load_replay_answered(datum/act/request/A)
+/datum/admin_verb/map_template_load/proc/map_template_load_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -178,13 +178,13 @@ ADMIN_VERB(map_template_upload, R_SPAWN, "Map Template - Upload", "Uploads the s
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_map_template_z_replay/normalize(given)
+/datum/prompt/choice/admin_map_template_z_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_map_template_z_replay/refusal(given)
+/datum/prompt/choice/admin_map_template_z_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/map_template_load_on_new_z/proc/map_template_load_on_new_z_replay_answered(datum/act/request/A)
+/datum/admin_verb/map_template_load_on_new_z/proc/map_template_load_on_new_z_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

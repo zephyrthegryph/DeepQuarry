@@ -25,21 +25,22 @@
 
 /// A compiled spawns() row.
 /datum/xform_spawn
-	var/what
+	var/what //: path|text|list(path|text)|/datum/entry/part/pick_from|null
 	var/n = 1 as num
+	var/list/count_range //: list(num)
 	var/per = SPAWN_PER_STEP as text
-	var/amount
+	var/amount //: num|null
 	var/scatter = 0 as num
 	var/inherit = TRUE as num
-	var/tell
-	var/audit
-	var/sfx
+	var/tell //: text|num|null
+	var/audit //: text|null
+	var/sfx //: text|null
 	/// Percent chance a copy is scattered at all (null: always, when `scatter` is set).
-	var/scatter_chance
+	var/scatter_chance //: num|null
 
 /// The rows of a rule's `spawns` argument (one spawns() or a list of them), or null (reported) when one is wrong.
-/proc/xform_spawn_rows(type, origin, spawns_argument)
-	var/list/rows = list()
+/proc/xform_spawn_rows(type /*: path */, origin as text, spawns_argument /*: /datum/entry|list(/datum/entry) */) as /list /*returns: list(/datum/xform_spawn)*/
+	var/list/rows /*: list(/datum/xform_spawn) */ = list()
 	for(var/datum/entry/part/effect/spawns/E as anything in entry_flatten(islist(spawns_argument) ? spawns_argument : list(spawns_argument)))
 		if(!istype(E))
 			declare_report("[origin]: [type]: spawns = takes spawns(...) rows")
@@ -68,10 +69,13 @@
 			return null
 		var/datum/xform_spawn/row = new
 		row.what = what
-		row.n = n
-		row.per = per
+		if(islist(n))
+			row.count_range = n
+		else
+			row.n = num_or_null(n)
+		row.per = text_or_null(per)
 		row.amount = arguments["amount"]
-		row.scatter = arguments["scatter"] || 0
+		row.scatter = num_or_null(arguments["scatter"] || 0)
 		row.inherit = isnull(arguments["inherit"]) ? TRUE : !!arguments["inherit"]
 		row.tell = arguments["tell"]
 		row.audit = arguments["audit"]
@@ -84,7 +88,7 @@
 	return rows
 
 /// The weighted list or type a row's `what` names now. Null (logged) when the global list is not there.
-/proc/xform_spawn_source(datum/xform/X, datum/xform_spawn/row)
+/proc/xform_spawn_source(datum/xform/X, datum/xform_spawn/row) /*returns: text|path|list(path|text|/datum)*/
 	if(istype(row.what, /datum/entry/part/pick_from))
 		var/datum/entry/part/pick_from/pick = row.what
 		return xform_pick_table(X, pick.args["choices"])
@@ -97,10 +101,10 @@
 	return table
 
 /// How many copies a row makes in a step that made `made`.
-/proc/xform_spawn_count(datum/xform_spawn/row, made)
+/proc/xform_spawn_count(datum/xform_spawn/row, made as num) as num
 	var/n = row.n
-	if(islist(n))
-		n = rand(n[1], n[2])
+	if(row.count_range)
+		n = rand(row.count_range[1], row.count_range[2])
 	switch(row.per)
 		if(SPAWN_PER_MADE)
 			return n * FLOOR(made, 1)
@@ -110,7 +114,7 @@
 			return n
 
 /// Runs every spawns() row of `X` for a step of `holder` that made `made`. Called by xform_effects().
-/proc/xform_run_spawns(datum/xform/X, datum/reagents/holder, made)
+/proc/xform_run_spawns(datum/xform/X, datum/reagents/holder, made as num) as null
 	var/atom/subject = holder.my_atom
 	if(!subject || QDELETED(subject))
 		log_world("XFORM: [X.rule_type] spawns nothing: its subject is gone")
@@ -160,7 +164,7 @@
 					step(made_thing, pick(NORTH, SOUTH, EAST, WEST))
 
 /// The table a pick_from() settles on now: one of its choices by weight, then that choice's source as a list of types (weighted or not).
-/proc/xform_pick_table(datum/xform/X, list/choices)
+/proc/xform_pick_table(datum/xform/X, list/choices) as /list /*returns: list(path = num|null)*/
 	var/list/weights = list()
 	for(var/i in 1 to length(choices))
 		var/weight = choices[i][1]
@@ -174,7 +178,7 @@
 	return xform_pick_source(X, choices[chosen][2])
 
 /// The number a length_of() or weight_sum_of() weight stands for now.
-/proc/xform_pick_weight(list/spec)
+/proc/xform_pick_weight(list/spec) as num
 	if(spec[1] == "length_of")
 		var/list/measured = GLOB.get_var_by_name(spec[2])
 		return islist(measured) ? length(measured) : 0
@@ -189,7 +193,7 @@
 	return total
 
 /// The choice (list(weight, source[, amount])) a pick_from() settles on now, or null.
-/proc/xform_pick_choice(list/choices)
+/proc/xform_pick_choice(list/choices) as /list /*returns: list(json|path|/datum)*/
 	var/list/weights = list()
 	for(var/i in 1 to length(choices))
 		var/weight = choices[i][1]
@@ -201,7 +205,7 @@
 	return chosen ? choices[chosen] : null
 
 /// A pick_from() source as a list of types: a GLOB list's name, a list of names (their union), or subtypes_of().
-/proc/xform_pick_source(datum/xform/X, source)
+/proc/xform_pick_source(datum/xform/X, source) as /list /*returns: list(path = num|null)*/
 	if(istext(source))
 		var/list/table = GLOB.get_var_by_name(source)
 		if(!islist(table) || !length(table))
@@ -230,7 +234,7 @@
 	return union
 
 /// TRUE when every GLOB name a spawns() `what` mentions (a bare name, or inside a pick_from()) is a GLOB var; reports the first that is not (the boot gate).
-/proc/xform_names_ok(type, origin, what)
+/proc/xform_names_ok(type /*: path */, origin as text, what /*: path|text|list(path|text)|/datum/entry/part/pick_from */) as num
 	var/list/names = list()
 	if(istext(what))
 		names += what

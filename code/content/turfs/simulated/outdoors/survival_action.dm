@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(has_rocks, list("dirt5", "dirt6", "dirt7", "dirt8", "dirt9"))
+GLOBAL_LIST_INIT(has_rocks, list("dirt5", "dirt6", "dirt7", "dirt8", "dirt9")) //: list(text)
 
 CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	rolls(nameof(flooring_override), pick_one(list("dirt0" = 150, "dirt1" = 25, "dirt2" = 25, "dirt3" = 25, "dirt4" = 25, "dirt5" = 10, "dirt6" = 10, "dirt7" = 3, "dirt8" = 3, "dirt9" = 1)))
@@ -9,7 +9,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	op("pile_up", ai(), wait(5 SECONDS), then(PROC_REF(pile_done)))
 
 /// Clear dirt, in reach and not pulling: touching it asks whether to build a growplot.
-/turf/simulated/floor/outdoors/newdirt/proc/growplot_askable(datum/act/op/A)
+/turf/simulated/floor/outdoors/newdirt/proc/growplot_askable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user?.pulling_target())
 		return FALSE
@@ -20,7 +20,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	return !locate_on(src, /obj)
 
 /// Old attack_hand: loosen rocks, or pile the dirt into a growplot. Outside combat mode only (the interaction's stance); pulling or out of reach, the turf's own touch.
-/turf/simulated/floor/outdoors/newdirt/proc/newdirt_hand(datum/act/op/A)
+/turf/simulated/floor/outdoors/newdirt/proc/newdirt_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user?.pulling_target())
 		return OP_DECLINE
@@ -33,7 +33,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	if(locate_on(src, /obj))
 		to_chat(user, span_notice("The [name] isn't clear."))
 		return TRUE
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(answer?.value)
 		act_message(user, src, MSG_SELF("You start piling up %T%..."), MSG_OTHERS("%U% starts piling up %T%..."))
 		perform_op(user, src, "pile_up", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
@@ -49,7 +49,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 /datum/prompt/yes_no/build_growplot/recheck_extra()
 	return locate_on(subject, /obj) ? "not clear" : null // an op's question is about its holder
 
-/turf/simulated/floor/outdoors/newdirt/proc/loosen_rocks_done(datum/act/op/A)
+/turf/simulated/floor/outdoors/newdirt/proc/loosen_rocks_done(datum/act/op/A) as num
 	if(!(icon_state in GLOB.has_rocks))
 		return OP_REFUSED
 	var/obj/item/stack/material/flint/R = new(get_turf(src), rand(1,4))
@@ -58,7 +58,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	set_icon_state("dirt0")
 	return OP_OK
 
-/turf/simulated/floor/outdoors/newdirt/proc/pile_done(datum/act/op/A)
+/turf/simulated/floor/outdoors/newdirt/proc/pile_done(datum/act/op/A) as num
 	if(!locate_on(src, /obj))
 		new /obj/machinery/portable_atmospherics/hydroponics/soil(src)
 	return OP_OK
@@ -84,7 +84,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 /turf/simulated/floor/outdoors/newdirt/examine(mob/user)
 	. = ..()
 	if(Adjacent(user))
-		var/static/list/has_rocks = list("dirt5", "dirt6", "dirt7", "dirt8", "dirt9")
+		var/static/list/has_rocks /*: list(text) */ = list("dirt5", "dirt6", "dirt7", "dirt8", "dirt9")
 		if(icon_state in has_rocks)
 			. += span_notice("There are some rocks in the dirt.")
 
@@ -92,7 +92,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 	var/sticks = TRUE as num
 
 
-/obj/structure/flora/tree/proc/sticks_found(datum/act/op/A)
+/obj/structure/flora/tree/proc/sticks_found(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!sticks)
 		return
@@ -104,5 +104,5 @@ CAPABILITIES(/turf/simulated/floor/outdoors/newdirt)
 MSG_DEF(tree/searching_sticks, "You search %T% for loose sticks...", "%U% searches %T% for loose sticks...")
 MSG_DEF_SELF(tree/no_sticks, span_notice("You don't see any loose sticks..."))
 
-/obj/structure/flora/tree/proc/has_sticks(datum/act/op/A)
+/obj/structure/flora/tree/proc/has_sticks(datum/act/op/A) /*returns: path*/
 	return (sticks) ? null : MSG(tree/no_sticks)

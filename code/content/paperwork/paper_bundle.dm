@@ -10,11 +10,11 @@
 	pressure_resistance = 1
 	var/page = 1 as num    // current page
 	// ALLOW(instance_list): d: a bundle holds pages
-	var/list/pages = list()  // Ordered list of pages as they are to be displayed. Can be different order than src.contents.
+	var/list/pages = list() /* Ordered list of pages as they are to be displayed. Can be different order than src.contents. */ //: list(/obj/item)
 
 
 /// Old attackby.
-/obj/item/paper_bundle/proc/interaction_item(datum/act/op/A)
+/obj/item/paper_bundle/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
@@ -55,7 +55,7 @@
 	add_fingerprint(user)
 	return OP_PASS
 
-/obj/item/paper_bundle/proc/insert_sheet_at(mob/user, index, obj/item/sheet)
+/obj/item/paper_bundle/proc/insert_sheet_at(mob/user, index as num, obj/item/sheet) as null
 	if(!own_bring_in(src, nameof(pages), sheet, null, user, TRUE, null, FALSE))
 		return
 	if(istype(sheet, /obj/item/paper))
@@ -65,7 +65,7 @@
 
 
 	// pages is an ordered relation list: rebuild it in the new order through the accessors.
-	var/list/ordered = pages ? pages.Copy() : list()
+	var/list/ordered /*: list(/obj/item) */ = pages ? pages.Copy() : list()
 	ordered.Insert(clamp(index, 1, length(ordered) + 1), sheet)
 	rel_clear(src, nameof(pages))
 	for(var/obj/item/ordered_sheet as anything in ordered)
@@ -74,7 +74,7 @@
 	if(index <= page)
 		set_page(page + 1)
 
-/obj/item/paper_bundle/proc/burnpaper(obj/item/flame/P, mob/user)
+/obj/item/paper_bundle/proc/burnpaper(obj/item/flame/P, mob/user) as null
 	var/class = "warning"
 
 	if(P.lit && !user.restrained())
@@ -97,23 +97,23 @@
 // Topic page-flip and remove move to tgui_act. Photo image embedding via
 // browse_rsc is not yet wired through TGUI assets; photo pages show name
 // + scribble only.
-/obj/item/paper_bundle/proc/show_content(mob/user)
+/obj/item/paper_bundle/proc/show_content(mob/user) as null
 	tgui_interact(user)
 
 /// Old attack_self.
-/obj/item/paper_bundle/proc/interaction_self(datum/act/op/A)
+/obj/item/paper_bundle/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
 	return OP_OK
 
 /// The Rename bundle menu entry.
-/obj/item/paper_bundle/proc/bundle_rename_op(datum/act/op/A)
+/obj/item/paper_bundle/proc/bundle_rename_op(datum/act/op/A) as num
 	paper_bundle_verb_rename(A.actor)
 	return OP_OK
 
 /// The Loose bundle menu entry.
-/obj/item/paper_bundle/proc/bundle_loosen_op(datum/act/op/A)
+/obj/item/paper_bundle/proc/bundle_loosen_op(datum/act/op/A) as num
 	paper_bundle_verb_loosen(A.actor)
 	return OP_OK
 
@@ -137,15 +137,15 @@ CAPABILITIES(/obj/item/paper_bundle)
 /obj/item/paper_bundle/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["page"] = page
-	var/list/merged_1 = ui_data_obj_item_paper_bundle(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_obj_item_paper_bundle(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/paper_bundle's window data.
-/obj/item/paper_bundle/proc/ui_data_obj_item_paper_bundle(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/paper_bundle/proc/ui_data_obj_item_paper_bundle(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
+	var/list/data /*: list(text = num|text) */ = list()
 	data["total_pages"] = length(pages)
 	data["scribble"] = ""
 	if(length(pages))
@@ -171,13 +171,13 @@ CAPABILITIES(/obj/item/paper_bundle)
 	return data
 
 /// Why the bundle can't be worked from its window, or null: it must be held (or in a folder that is).
-/obj/item/paper_bundle/proc/hold_refusal(datum/act/op/A)
+/obj/item/paper_bundle/proc/hold_refusal(datum/act/op/A) as /datum/msg/instance
 	var/mob/user = A.actor
 	if((src?.loc == user) || (istype(src.loc, /obj/item/folder) && (src.loc.loc == user)))
 		return null
 	return msg_reason("You need to hold it in hands!")
 
-/obj/item/paper_bundle/proc/ui_act_next_page(datum/act/op/A)
+/obj/item/paper_bundle/proc/ui_act_next_page(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	var/obj/item/in_hand = user.get_active_hand()
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/paper_bundle)
 		play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
-/obj/item/paper_bundle/proc/ui_act_prev_page(datum/act/op/A)
+/obj/item/paper_bundle/proc/ui_act_prev_page(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	var/obj/item/in_hand = user.get_active_hand()
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/paper_bundle)
 		play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
-/obj/item/paper_bundle/proc/ui_act_remove(datum/act/op/A)
+/obj/item/paper_bundle/proc/ui_act_remove(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	if(!length(pages))
@@ -218,10 +218,10 @@ CAPABILITIES(/obj/item/paper_bundle)
 	return TRUE
 
 /// Old Rename bundle verb.
-/obj/item/paper_bundle/proc/paper_bundle_verb_rename(mob/user, obj/item/held)
+/obj/item/paper_bundle/proc/paper_bundle_verb_rename(mob/user, obj/item/held) as null
 	return paper_bundle_label_stage(user, held)
 
-/obj/item/paper_bundle/proc/paper_bundle_label_stage(mob/user, obj/item/held, paper_answer, paper_answer_ready = FALSE)
+/obj/item/paper_bundle/proc/paper_bundle_label_stage(mob/user, obj/item/held, paper_answer, paper_answer_ready = FALSE as num) as null
 	if(!paper_answer_ready)
 		open_request(src, /datum/prompt/text/paper_rename_review, PROC_REF(paper_bundle_label_answered), answerer = user, paper_operator = user, paper_held = held, question = "What would you like to label the bundle?", title = "Bundle Labelling", max_len = MAX_NAME_LEN, encode = FALSE, name_text = TRUE)
 		return
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/item/paper_bundle)
 
 
 /// Old Loose bundle verb.
-/obj/item/paper_bundle/proc/paper_bundle_verb_loosen(mob/user, obj/item/held)
+/obj/item/paper_bundle/proc/paper_bundle_verb_loosen(mob/user, obj/item/held) as null
 	to_chat(user, span_notice("You loosen the bundle."))
 	for(var/obj/O in contents_of(src))
 		O.forceMove(user.loc)
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/item/paper_bundle)
 	var/obj/item/paper/top = pages[1]
 	look.watch(top)
 	look.state(top.icon_state)
-	for(var/list/mark in top.stamp_marks)
+	for(var/list/mark /*: list(num|text) */ in top.stamp_marks)
 		look.overlay(top.stamp_image(mark))
 	var/i = 0
 	var/photo = FALSE
@@ -275,8 +275,8 @@ CAPABILITIES(/obj/item/paper_bundle)
 	look.identity(desc = "[i > 1 ? "[i] papers clipped to each other." : "A single sheet of paper."][photo ? "\nThere is a photo attached to it." : ""]")
 	look.overlay(look_overlay_image('icons/obj/bureaucracy.dmi', "clip"))
 
-/obj/item/paper_bundle/proc/burn_through(mob/user, obj/item/flame/P, class)
-	if(user && P && get_dist(src, user) < 2 && user.get_active_hand() == P && P.lit)
+/obj/item/paper_bundle/proc/burn_through(mob/user, obj/item/flame/P, class) as null
+	if(user && P && exterior_dist(src, user) < 2 && user.get_active_hand() == P && P.lit)
 		act_message(user, src, MSG_SELF("<span class='[class]'>You burn right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.</span>"), \
 			MSG_OTHERS("<span class='[class]'>%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.</span>"))
 
@@ -288,12 +288,12 @@ CAPABILITIES(/obj/item/paper_bundle)
 	else
 		to_chat(user, span_red("You must hold \the [P] steady to burn \the [src]."))
 
-/obj/item/paper_bundle/proc/paper_bundle_label_answered(datum/act/request/A)
+/obj/item/paper_bundle/proc/paper_bundle_label_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = paper_bundle_label_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/paper_bundle/proc/paper_bundle_label_apply(datum/act/request/A)
+/obj/item/paper_bundle/proc/paper_bundle_label_apply(datum/act/request/A) as null
 	var/datum/prompt/text/paper_rename_review/ask = A.answer
 	return paper_bundle_label_stage(ask.paper_operator, ask.paper_held, ask.value, TRUE)

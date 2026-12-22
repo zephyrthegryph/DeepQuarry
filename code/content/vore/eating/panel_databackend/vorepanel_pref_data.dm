@@ -1,4 +1,4 @@
-/datum/vore_look/proc/get_preference_data(mob/owner)
+/datum/vore_look/proc/get_preference_data(mob/owner) as /list /*returns: list(text = json)*/
 	return list(
 		"digestable" = (pref_setting(owner, PREF_DIGEST) == PREF_YES),
 		"devourable" = (pref_setting(owner, PREF_DEVOUR) == PREF_YES),
@@ -68,7 +68,7 @@
 #define SET_NUTRITION_EX "Set Nutrition Examine"
 #define SET_WEIGHT_EX "Set Weight Examine"
 
-/datum/vore_look/proc/get_general_data(mob/owner)
+/datum/vore_look/proc/get_general_data(mob/owner) as /list /*returns: list(text = list(text = list(text)|num|text)|list(text = null|text)|list(text = num)|list(text)|text)*/
 	return list(
 		"active_belly" = vore_selected_of(owner)?.name,
 		"belly_rub_target" = owner.vore_prefs.belly_rub_target,
@@ -79,10 +79,10 @@
 		"vore_icon_options" = living_rules_of(owner).vore_icon_bellies,
 	)
 
-/datum/vore_look/proc/compile_aesthetic_messages(mob/owner)
+/datum/vore_look/proc/compile_aesthetic_messages(mob/owner) as /list /*returns: list(text = list(text)|num|text)*/
 	if(!aset_message_subtab)
 		set_aset_message_subtab(SET_NUTRITION_EX)
-	var/list/tab_data = list(
+	var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 		"possible_messages" = list(SET_NUTRITION_EX, SET_WEIGHT_EX),
 		"aest_subtab" = aset_message_subtab
 		)

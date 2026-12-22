@@ -14,7 +14,7 @@
 	equip_type = EQUIP_UTILITY
 
 /// Pushes `A` away from `target` once every 0.2 s, `left` more times.
-/obj/item/mecha_parts/mecha_equipment/gravcatapult/proc/catapult_push(atom/movable/A, atom/target, left)
+/obj/item/mecha_parts/mecha_equipment/gravcatapult/proc/catapult_push(atom/movable/A, atom/target, left as num) as null
 	if(!A || !target)
 		return
 	step_away(A,target)
@@ -42,7 +42,7 @@
 				update_equip_info()
 				return
 			else if(target!=locked())
-				if(locked() in view(chassis))
+				if(locked() in exterior_seen(chassis))
 					locked().throw_at(target, 14, 1.5, chassis)
 					rel_clear(src, nameof(locked))
 					update_equip_info()
@@ -55,14 +55,14 @@
 					update_equip_info()
 		if(2)
 			if(!action_checks(target)) return
-			var/list/atoms = list()
+			var/list/atoms /*: list(/atom) */ = list()
 			if(isturf(target))
-				atoms = range(target,3)
+				atoms = exterior_range(target,3)
 			else
-				atoms = orange(target,3)
+				atoms = exterior_orange(target,3)
 			for(var/atom/movable/A in atoms)
 				if(A.anchored) continue
-				catapult_push(A, target, 5-get_dist(A,target))
+				catapult_push(A, target, 5-exterior_dist(A,target))
 			set_ready_state(FALSE)
 			chassis.use_power(energy_drain)
 			do_after_cooldown()
@@ -76,7 +76,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/gravcatapult, catapult_
 /obj/item/mecha_parts/mecha_equipment/gravcatapult/equip_controls()
 	return TYPE_TABLE_GET(src, catapult_buttons)
 
-/obj/item/mecha_parts/mecha_equipment/gravcatapult/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/gravcatapult/equip_press(mob/user, control as text, value as num|text)
 	switch(control)
 		if("sling")
 			set_catapult_mode(1)
@@ -89,7 +89,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/gravcatapult, catapult_
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/gravcatapult)
 	ref_one(nameof(locked))
 
-/obj/item/mecha_parts/mecha_equipment/gravcatapult/proc/set_catapult_mode(new_mode)
+/obj/item/mecha_parts/mecha_equipment/gravcatapult/proc/set_catapult_mode(new_mode as num) as null
 	mode = new_mode
 	update_equip_info()
 	return

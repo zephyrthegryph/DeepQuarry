@@ -36,7 +36,7 @@
 	. += drawn_from(nameof(state))
 
 /// The wheel-turning animation, played when the toggle starts (the state follows a second later).
-/obj/machinery/atmospherics/tvalve/proc/animate_toggle()
+/obj/machinery/atmospherics/tvalve/proc/animate_toggle() as null
 	flick("tvalve[mirrored ? "m" : ""][src.state][!src.state]", src)
 
 /obj/machinery/atmospherics/tvalve/update_underlays()
@@ -45,12 +45,12 @@
 	var/turf/T = get_turf(src)
 	if(!istype(T))
 		return
-	var/list/node_connects = get_node_connect_dirs()
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
 	add_underlay(T, node1, node_connects[1])
 	add_underlay(T, node2, node_connects[2])
 	add_underlay(T, node3, node_connects[3])
 
-/obj/machinery/atmospherics/tvalve/hide(i)
+/obj/machinery/atmospherics/tvalve/hide(i as num)
 	update_underlays()
 
 /obj/machinery/atmospherics/tvalve/init_dir()
@@ -63,7 +63,7 @@
 
 	if(state) return 0
 
-	var/list/old_edges = rust_pipe_internal_edges()
+	var/list/old_edges /*: list(num) */ = rust_pipe_internal_edges()
 	set_state(1)
 	rust_rewire_internal_ports(old_edges, rust_pipe_internal_edges())
 
@@ -74,7 +74,7 @@
 	if(!state)
 		return 0
 
-	var/list/old_edges = rust_pipe_internal_edges()
+	var/list/old_edges /*: list(num) */ = rust_pipe_internal_edges()
 	set_state(0)
 	rust_rewire_internal_ports(old_edges, rust_pipe_internal_edges())
 
@@ -94,13 +94,13 @@ CAPABILITIES(/obj/machinery/atmospherics/tvalve)
 	return null
 
 /// The wheel turns: the valve moves a second later.
-/obj/machinery/atmospherics/tvalve/proc/wheel_turned(datum/act/op/A)
+/obj/machinery/atmospherics/tvalve/proc/wheel_turned(datum/act/op/A) as num
 	animate_toggle()
 	after(src, 1 SECOND, PROC_REF(finish_toggle))
 	return OP_OK
 
 /// The switch, a second after the wheel is turned.
-/obj/machinery/atmospherics/tvalve/proc/finish_toggle()
+/obj/machinery/atmospherics/tvalve/proc/finish_toggle() as null
 	if(state)
 		go_straight()
 	else
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/machinery/atmospherics/tvalve)
 	if(node1 && node2 && node3)
 		return
 
-	var/list/node_connects = get_node_connect_dirs()
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
 
 	STANDARD_ATMOS_CHOOSE_NODE(1, node_connects[1])
 	STANDARD_ATMOS_CHOOSE_NODE(2, node_connects[2])
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/machinery/atmospherics/tvalve)
 	pipe_state = "dtvalve"
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null //: num|text|null
 	var/datum/radio_frequency/radio_connection
 
 /obj/machinery/atmospherics/tvalve/digital/bypass
@@ -193,12 +193,12 @@ CAPABILITIES(/obj/machinery/atmospherics/tvalve/digital)
 	silicon_hand()
 	extend("toggle", needs(req(PROC_REF(actor_allowed)), req(PROC_REF(has_power))))
 
-/obj/machinery/atmospherics/tvalve/digital/proc/has_power(datum/act/A)
+/obj/machinery/atmospherics/tvalve/digital/proc/has_power(datum/act/A) /*returns: path*/
 	return (!power_lost()) ? null : MSG(valve/unpowered)
 
 //Radio remote control
 
-/obj/machinery/atmospherics/tvalve/digital/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/tvalve/digital/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

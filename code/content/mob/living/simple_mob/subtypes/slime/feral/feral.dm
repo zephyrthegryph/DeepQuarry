@@ -1,6 +1,6 @@
 // These slimes lack certain xenobio features but get more combat-oriented goodies. Generally these are more oriented towards Explorers than Xenobiologists.
 
-/mob/living/simple_mob/slime/feral/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/feral/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Processing this large slime gives six cores.") + additional_information)
 
 /mob/living/simple_mob/slime/feral
@@ -28,7 +28,7 @@
 
 
 // Slimebatoning/xenotasing it just makes it mad at you (which can be good if you're heavily armored and your friends aren't).
-/mob/living/simple_mob/slime/feral/slimebatoned(mob/living/user, amount)
+/mob/living/simple_mob/slime/feral/slimebatoned(mob/living/user, amount as num)
 	taunt(user, TRUE)
 
 
@@ -83,13 +83,13 @@ CAPABILITIES(/obj/item/projectile/icicle)
 		src.cold_aura()
 	..()
 
-/mob/living/simple_mob/slime/feral/dark_blue/proc/cold_aura()
-	for(var/mob/living/L in view(3, src))
+/mob/living/simple_mob/slime/feral/dark_blue/proc/cold_aura() as null
+	for(var/mob/living/L in exterior_seen(3, src))
 		if(L == src)
 			continue
 		chill(L)
 
-/mob/living/simple_mob/slime/feral/dark_blue/proc/chill(mob/living/L)
+/mob/living/simple_mob/slime/feral/dark_blue/proc/chill(mob/living/L) as null
 	L.inflict_cold_damage(10)
 	if(L.get_cold_protection() < 1)
 		L.apply_body_effect(/datum/body_effect/chilled, 5 SECONDS, src)

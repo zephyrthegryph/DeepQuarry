@@ -3,12 +3,12 @@
 	desc = "It's useful for igniting flammable items."
 	icon = 'icons/obj/stationobjs.dmi'
 	icon_state = "igniter1"
-	var/id = null
+	var/id = null //: text|null
 	on = 1.0
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 
-/obj/machinery/igniter/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/igniter/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	use_power(50)
@@ -31,14 +31,14 @@ CAPABILITIES(/obj/machinery/igniter)
 /obj/machinery/igniter/var/air_burnable = FALSE as num
 
 /// The tile's gas changed (its gas watch): it rereads whether the air could catch.
-/obj/machinery/igniter/proc/air_changed(list/observation, index)
+/obj/machinery/igniter/proc/air_changed(list/observation, index) as null
 	settle_air()
 
-/obj/machinery/igniter/proc/settle_air(datum/act/A)
+/obj/machinery/igniter/proc/settle_air(datum/act/A) as null
 	set_air_burnable(igniter_air_burnable(loc))
 
 /// Whether hotspot_expose() on `T` could light or feed a fire.
-/proc/igniter_air_burnable(turf/open/T)
+/proc/igniter_air_burnable(turf/open/T) as num
 	if(!istype(T) || !T.turf_air())
 		return FALSE
 	if(T.active_hotspot)
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/igniter)
 		return FALSE
 	return air.get_moles(/datum/gas/plasma) > 0.5 || air.get_moles(/datum/gas/tritium) > 0.5 || air.get_moles(/datum/gas/hydrogen) > 0.5 || air.get_moles(/datum/gas/freon) > 0.5
 
-/obj/machinery/igniter/proc/work_step(datum/act/timer/A)
+/obj/machinery/igniter/proc/work_step(datum/act/timer/A) as num
 	if(power_lost())
 		return work_wait_for_power(src)
 	var/turf/location = src.loc
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/igniter)
 	else
 		set_icon_state("[base_state]-p")
 
-/obj/machinery/sparker/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/sparker/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	add_fingerprint(user)
@@ -110,12 +110,12 @@ CAPABILITIES(/obj/machinery/igniter)
 	return OP_OK
 
 /// Old attack_ai: the AI triggers it directly while it is anchored.
-/obj/machinery/sparker/proc/sparker_silicon_trigger(datum/act/op/A)
+/obj/machinery/sparker/proc/sparker_silicon_trigger(datum/act/op/A) as num
 	if(anchored)
 		ignite()
 	return TRUE
 
-/obj/machinery/sparker/proc/ignite()
+/obj/machinery/sparker/proc/ignite() as num
 	if(!(powered()))
 		return
 
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/sparker)
 	op("sparker_silicon_trigger", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Ignite"), then(PROC_REF(sparker_silicon_trigger)))
 
 /// An EMP makes a working sparker spark.
-/obj/machinery/sparker/proc/sparker_emp(datum/act/hit/emp/A)
+/obj/machinery/sparker/proc/sparker_emp(datum/act/hit/emp/A) as text
 	if(!operable())
 		return HOOK_DECLINE
 	ignite()
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/machinery/button/ignition)
 /obj/machinery/button/ignition/var/list/obj/machinery/sparker/controlled_sparkers
 /obj/machinery/button/ignition/var/list/obj/machinery/igniter/controlled_igniters
 
-/obj/machinery/button/ignition/proc/interaction_trigger(datum/act/op/A)
+/obj/machinery/button/ignition/proc/interaction_trigger(datum/act/op/A) as num
 	use_power(5)
 
 	if(active)
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/button/ignition)
 		after(src, 5 SECONDS, PROC_REF(finish_trigger), key = "finish_trigger")
 	return TRUE
 
-/obj/machinery/button/ignition/proc/finish_trigger()
+/obj/machinery/button/ignition/proc/finish_trigger() as null
 	PRIVATE_PROC(TRUE)
 
 	set_icon_state("launcherbtt")

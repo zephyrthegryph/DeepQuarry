@@ -1,7 +1,7 @@
 // Verbs that became right-click menu entries (ops on the mob, item or turf): each is listed only where it applies, and none is left as a verb.
 
 /// The menu row of key on target for actor, or null when the Menu does not list it.
-/proc/vmo_row(mob/actor, atom/target, key)
+/proc/vmo_row(mob/actor, atom/target, key as text) as /list
 	for(var/list/row as anything in op_menu(actor, target, null))
 		if(row["key"] == key)
 			return row

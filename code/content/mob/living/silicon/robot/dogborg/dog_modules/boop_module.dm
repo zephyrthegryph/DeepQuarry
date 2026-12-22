@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/boop_module)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/boop_module/proc/interaction_self(datum/act/op/A)
+/obj/item/boop_module/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (!( istype(user.loc, /turf) ))
 		return TRUE
@@ -34,14 +34,15 @@ CAPABILITIES(/obj/item/boop_module)
 	if(total_moles)
 		// was XGM env.gas[g] iteration; under LINDA, env.gases keys are
 		// /datum/gas type paths and the moles live at gases[g][MOLES].
-		for(var/datum/gas/g as anything in environment.get_gases())
-			var/moles = environment.get_moles(g)
-			to_chat(user, span_notice("[initial(g.name)]: [round((moles / total_moles) * 100)]%"))
+		var/list/gases = environment.get_gases()
+		for(var/g in gases)
+			var/moles = gases[g]
+			to_chat(user, span_notice("[GLOB.meta_gas_info[g][META_GAS_NAME]]: [round((moles / total_moles) * 100)]%"))
 		var/environment_temperature = environment.return_temperature()
 		to_chat(user, span_notice("Temperature: [round(environment_temperature-T0C,0.1)]&deg;C ([round(environment_temperature,0.1)]K)"))
 	return TRUE
 
-/obj/item/boop_module/afterattack(obj/O, mob/user as mob, proximity)
+/obj/item/boop_module/afterattack(obj/O, mob/user as mob, proximity as num)
 	if(!proximity)
 		return
 	if (user.stat)

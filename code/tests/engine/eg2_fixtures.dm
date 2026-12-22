@@ -9,7 +9,7 @@
 /obj/eg2_asker
 	name = "eg2 asker"
 	/// The last answer an op's handler saw.
-	var/got
+	var/got //: num|text|null
 	/// How many handlers ran.
 	var/ran = 0
 	var/tint = "#336699"
@@ -24,13 +24,13 @@ CAPABILITIES(/obj/eg2_asker)
 	op("words", menu(), asks(/datum/prompt/text, fields = list("max_len" = 5)), then(PROC_REF(answered)))
 	op("amount", menu(), asks(/datum/prompt/number, fields = list("min_value" = 1, "max_value" = 10, "step" = 1)), then(PROC_REF(answered)))
 
-/obj/eg2_asker/proc/computed_choices(datum/act/op/A)
+/obj/eg2_asker/proc/computed_choices(datum/act/op/A) as /list
 	var/list/names = list()
 	names += "alpha"
 	names += "beta"
 	return names
 
-/obj/eg2_asker/proc/answered(datum/act/op/A)
+/obj/eg2_asker/proc/answered(datum/act/op/A) as num
 	var/datum/prompt/P = A.answer
 	got = P.value
 	ran++
@@ -47,18 +47,18 @@ CAPABILITIES(/obj/eg2_asker)
 	name = "eg2 drag target"
 	var/mobs = 0
 	var/items = 0
-	var/last
+	var/last //: /atom|null
 
 CAPABILITIES(/obj/eg2_dragtarget)
 	op("mob_in", item(/mob/living), gesture(GESTURE_DRAG), then(PROC_REF(mob_dropped)))
 	op("item_in", item(/obj/item), gesture(GESTURE_DRAG), then(PROC_REF(item_dropped)))
 
-/obj/eg2_dragtarget/proc/mob_dropped(datum/act/op/A)
+/obj/eg2_dragtarget/proc/mob_dropped(datum/act/op/A) as num
 	mobs++
 	last = A.dragged
 	return OP_OK
 
-/obj/eg2_dragtarget/proc/item_dropped(datum/act/op/A)
+/obj/eg2_dragtarget/proc/item_dropped(datum/act/op/A) as num
 	items++
 	return OP_OK
 

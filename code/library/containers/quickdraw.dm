@@ -13,7 +13,7 @@ MSG_DEF_SELF(quickdraw/draws, "%T% now draws the first object inside.")
 MSG_DEF_SELF(quickdraw/opens, "%T% now opens as a container.")
 MSG_DEF_SELF(quickdraw/is_off, "It opens as a container.")
 
-CAPABILITY_TYPE(quickdraw, CAP_QUICKDRAW, /datum/capability/lib/quickdraw, key = NONE, starts = null)
+CAPABILITY_TYPE(quickdraw, CAP_QUICKDRAW, /datum/capability/lib/quickdraw, key = NONE, starts /*: text|null */ = null)
 cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 
 /datum/capability/lib/quickdraw
@@ -36,11 +36,11 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 		key_set(A.holder, QUICKDRAW_DRAWS, TRUE)
 
 /// What the mode switch just did.
-/datum/capability/lib/quickdraw/proc/switched_message(datum/act/A)
+/datum/capability/lib/quickdraw/proc/switched_message(datum/act/A) /*returns: path*/
 	return quickdraw_draws(A.holder) ? /datum/msg/quickdraw/draws : /datum/msg/quickdraw/opens
 
 /// A human's empty hand on a case they carry that draws, or that sits in a pocket.
-/datum/capability/lib/quickdraw/proc/draws_by_hand(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/draws_by_hand(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	var/obj/item/storage/S = A.holder
 	if(!istype(H) || S.loc != H || !isnull(A.held) || H.get_active_hand())
@@ -60,7 +60,7 @@ cap_keys(CAP_QUICKDRAW, DRAWS = MSG(quickdraw/is_off))
 	S.open(H)
 	return OP_OK
 
-/datum/capability/lib/quickdraw/proc/carried_by_actor(datum/act/op/A)
+/datum/capability/lib/quickdraw/proc/carried_by_actor(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	return holder.loc == A.actor
 

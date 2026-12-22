@@ -9,7 +9,7 @@
 	w_class = ITEMSIZE_HUGE
 
 	var/state = 0 as num
-	var/created_name = null
+	var/created_name = null as text|null
 
 
 CAPABILITIES(/obj/structure/ladder_assembly)
@@ -28,46 +28,46 @@ CAPABILITIES(/obj/structure/ladder_assembly)
 MSG_DEF_SELF(ladder_assembly/on_shuttle, span_warning("%T% cannot be constructed on a shuttle."))
 
 /// Requirement: the assembly does not stand on a shuttle.
-/obj/structure/ladder_assembly/proc/not_on_shuttle(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/not_on_shuttle(datum/act/op/A) /*returns: path*/
 	return (read_once(!istype(get_area(src), /area/shuttle))) ? null : /datum/msg/req_failed
 
 /// A welder on a loose assembly: the bolts come first.
-/obj/structure/ladder_assembly/proc/bolts_refusal(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/bolts_refusal(datum/act/op/A) as text
 	return "the reinforcing bolts need to be secured"
 
 /// A wrench on a welded assembly: the weld comes first.
-/obj/structure/ladder_assembly/proc/unweld_refusal(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/unweld_refusal(datum/act/op/A) as text
 	return "\the [src] needs to be unwelded"
 
-/obj/structure/ladder_assembly/proc/bolted(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/bolted(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_RATCHET, 1.5)
 	act_message(A.actor, src, MSG_SELF("You secure the reinforcing bolts."), MSG_OTHERS("%U% secures %T%'s reinforcing bolts."), MSG_BLIND("You hear a ratchet"))
 	set_anchored(TRUE)
 	return OP_OK
 
-/obj/structure/ladder_assembly/proc/unbolted(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/unbolted(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_RATCHET, 1.5)
 	act_message(A.actor, src, MSG_SELF("You undo the reinforcing bolts."), MSG_OTHERS("%U% unsecures %T%'s reinforcing bolts."), MSG_BLIND("You hear a ratchet"))
 	set_anchored(FALSE)
 	return OP_OK
 
-/obj/structure/ladder_assembly/proc/weld_down_begins(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/weld_down_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to weld %T% to the floor.", "%U% starts to weld %T% to the floor.", "You hear welding")
 
-/obj/structure/ladder_assembly/proc/weld_up_begins(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/weld_up_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to cut %T% free from the floor.", "%U% starts to cut %T% free from the floor.", "You hear welding")
 
-/obj/structure/ladder_assembly/proc/weld_down_done(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/weld_down_done(datum/act/op/A) as num
 	to_chat(A.actor, "You weld \the [src] to the floor.")
 	try_construct(A.actor)
 	return OP_OK
 
-/obj/structure/ladder_assembly/proc/weld_up_done(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/weld_up_done(datum/act/op/A) as num
 	to_chat(A.actor, "You cut \the [src] free from the floor.")
 	return OP_OK
 
 /// Old attackby: a pen names the ladder (the click goes on).
-/obj/structure/ladder_assembly/proc/interaction_item(datum/act/op/A)
+/obj/structure/ladder_assembly/proc/interaction_item(datum/act/op/A) as num
 	var/t = sanitizeSafe(A.step_value("k15"), MAX_NAME_LEN)
 	if(in_range(src, A.actor))
 		set_created_name(t)
@@ -77,7 +77,7 @@ MSG_DEF_SELF(ladder_assembly/on_shuttle, span_warning("%T% cannot be constructed
 // It must have a matching ladder assembly above and/or below, and both must be welded in place
 // NOTE - Currently this design only supports three story tall ladders.  Its fine for our map tho.
 // A better way would search upwards until finding the top, then call a proc on that to build the string.
-/obj/structure/ladder_assembly/proc/try_construct(mob/user)
+/obj/structure/ladder_assembly/proc/try_construct(mob/user) as null
 	var/obj/structure/ladder_assembly/below
 	var/obj/structure/ladder_assembly/above
 

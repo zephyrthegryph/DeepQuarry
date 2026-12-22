@@ -12,7 +12,7 @@
 
 /datum/unit_test/xform_grinding_pin
 
-/datum/unit_test/xform_grinding_pin/proc/outcome(item_type, turf/T)
+/datum/unit_test/xform_grinding_pin/proc/outcome(item_type /*: num|path|text */, turf/T) as text
 	var/obj/box = new /obj(T)
 	var/datum/reagents/R = new /datum/reagents(XFORM_VOLUME, box)
 	box.reagents = R

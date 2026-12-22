@@ -1,8 +1,8 @@
 /// The platform's look is its module's paint: the body, armour, decals, eyes and pupils, and the open hatch. It has no sprite datum sheet.
 /mob/living/silicon/robot/platform/look_parts(datum/look/look)
-	var/obj/item/robot_module/robot/platform/tank_module = module
-	if(!istype(tank_module))
+	if(!istype(module, /obj/item/robot_module/robot/platform))
 		return
+	var/obj/item/robot_module/robot/platform/tank_module = module
 	look.watch(tank_module)
 	// This is necessary due to Polaris' liberal use of KEEP_TOGETHER and propensity for scaling transforms.
 	// If we just apply state/colour to the base icon, RESET_COLOR on the additional overlays is ignored.
@@ -27,7 +27,7 @@
 		else
 			look.overlay(look_overlay_image(tank_module.user_icon, "[tank_module.user_icon_state]-nowires", appearance_flags = flags))
 
-/mob/living/silicon/robot/platform/proc/try_paint(obj/item/floor_painter/painting, mob/user)
+/mob/living/silicon/robot/platform/proc/try_paint(obj/item/floor_painter/painting, mob/user) as num
 
 	var/obj/item/robot_module/robot/platform/tank_module = module
 	if(!istype(tank_module))
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/prompt/choice/platform_paint)
 	ref_one(nameof(painting), /obj/item/floor_painter)
 
 /// Re-checks the old custom state after a paint radial answer.
-/mob/living/silicon/robot/platform/proc/paint_still_valid(datum/act/request/A)
+/mob/living/silicon/robot/platform/proc/paint_still_valid(datum/act/request/A) as num
 	if(!A.answer)
 		return FALSE
 	var/datum/prompt/choice/platform_paint/paint_question = A.request
@@ -68,17 +68,17 @@ CAPABILITIES(/datum/prompt/choice/platform_paint)
 	return TRUE
 
 /// First paint radial answer: a part, or "Decal" which opens the decal menu.
-/mob/living/silicon/robot/platform/proc/paint_part_chosen(datum/act/request/A)
+/mob/living/silicon/robot/platform/proc/paint_part_chosen(datum/act/request/A) as null
 	if(!paint_still_valid(A))
 		return
 	var/datum/prompt/choice/platform_paint/paint_question = A.request
 	var/choice = A.answer.value
 	if(choice == "Decal")
-		var/obj/item/robot_module/robot/platform/tank_module = module
-		if(!istype(tank_module))
+		if(!istype(module, /obj/item/robot_module/robot/platform))
 			return
-		var/list/available = tank_module.available_decals
-		var/list/options = list()
+		var/obj/item/robot_module/robot/platform/tank_module = module
+		var/list/available /*: list(text = text) */ = tank_module.available_decals
+		var/list/options /*: list(text = /image) */ = list()
 		for(var/decal_name in available)
 			LAZYSET(options, decal_name, new /image('icons/effects/thinktank_labels.dmi', decal_name))
 		var/datum/prompt/choice/platform_paint/decal_question = open_request(src, /datum/prompt/choice/platform_paint, PROC_REF(paint_decal_chosen), answerer = A.request.answerer, radial = TRUE, choices = options, anchor = paint_question.painting, radius = 42, require_near = TRUE, autopick_single_option = TRUE, timeout = 0)
@@ -88,14 +88,14 @@ CAPABILITIES(/datum/prompt/choice/platform_paint)
 	apply_paint(choice, paint_question.painting)
 
 /// Decal radial answer.
-/mob/living/silicon/robot/platform/proc/paint_decal_chosen(datum/act/request/A)
+/mob/living/silicon/robot/platform/proc/paint_decal_chosen(datum/act/request/A) as null
 	if(!paint_still_valid(A))
 		return
 	var/datum/prompt/choice/platform_paint/paint_question = A.request
 	apply_paint(A.answer.value, paint_question.painting)
 
 /// Applies a paint choice. Returns TRUE if anything changed.
-/mob/living/silicon/robot/platform/proc/apply_paint(choice, obj/item/floor_painter/painting)
+/mob/living/silicon/robot/platform/proc/apply_paint(choice, obj/item/floor_painter/painting) as num
 	var/obj/item/robot_module/robot/platform/tank_module = module
 	. = TRUE
 	switch(choice)
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/prompt/choice/platform_paint)
 			tank_module.set_decals(null)
 		else
 			if(choice in tank_module.available_decals)
-				var/list/painted = tank_module.decals?.Copy()
+				var/list/painted /*: list(text = text) */ = tank_module.decals?.Copy()
 				LAZYSET(painted, tank_module.available_decals[choice], painting.paint_colour)
 				tank_module.set_decals(painted)
 			else

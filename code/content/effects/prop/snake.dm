@@ -17,7 +17,7 @@
 	var/ignore_density = FALSE as num
 
 // The turfs this snake has already crossed.
-	var/list/iterated_turfs
+	var/list/iterated_turfs //: list(/turf)
 // How many turfs this snake should remember.
 	var/total_turf_memory = 5 as num
 // Relation view: is the snake hunting a specific atom? (Will always try to meander toward this target.)
@@ -32,13 +32,13 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 /obj/effect/temporary_effect/pulse/snake/pulse_loop()	// Override needed unfortunately to handle the possibility of not finding a target turf.
 	snake_pulse_wait()
 
-/obj/effect/temporary_effect/pulse/snake/proc/snake_pulse_wait()
+/obj/effect/temporary_effect/pulse/snake/proc/snake_pulse_wait() as null
 	if(pulses_remaining <= 0)
 		consume(src)
 		return
 	after(src, pulse_delay, PROC_REF(snake_pulse), key = "snake_pulse")
 
-/obj/effect/temporary_effect/pulse/snake/proc/snake_pulse()
+/obj/effect/temporary_effect/pulse/snake/proc/snake_pulse() as null
 	if(!on_pulse())
 		consume(src)
 		return
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 		if(safe && creator() && get_dir(src, T) == get_dir(src,creator()))
 			continue
 
-		if(hunting() && get_dist(T, hunting()) > get_dist(src, hunting()))
+		if(hunting() && exterior_dist(T, hunting()) > exterior_dist(src, hunting()))
 			continue
 
 		possible_turfs |= T
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 	if(LAZYLEN(possible_turfs))	// Pick from our remaining possible turfs.
 		Target = pickweight(possible_turfs)
 	else	// IF we have none left, just pick a random one.
-		for(var/turf/T in oview(1, src))
+		for(var/turf/T in exterior_oview(1, src))
 			possible_turfs |= T
 		Target = pick(possible_turfs)
 
@@ -93,9 +93,9 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 		on_leave_turf(get_turf(src))
 		return FALSE
 
-/obj/effect/temporary_effect/pulse/snake/proc/on_leave_turf(turf/T)
+/obj/effect/temporary_effect/pulse/snake/proc/on_leave_turf(turf/T) as null
 
-/obj/effect/temporary_effect/pulse/snake/proc/on_enter_turf(turf/T)
+/obj/effect/temporary_effect/pulse/snake/proc/on_enter_turf(turf/T) as null
 
 /obj/effect/temporary_effect/pulse/snake/test/on_leave_turf(turf/T)
 	if(T)
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/snake)
 		after(T, 3 SECONDS, TYPE_PROC_REF(/atom, set_base_color), with = list(initial(T.color)))
 
 /obj/effect/temporary_effect/pulse/snake/test/hunter/pulse_loop()
-	rel_set(src, nameof(hunting), locate_in_list(range(7, src), /mob/living))
+	rel_set(src, nameof(hunting), locate_in_list(exterior_range(7, src), /mob/living))
 	..()
 
 /*

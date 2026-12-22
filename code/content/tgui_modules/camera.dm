@@ -10,7 +10,7 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 	owns_one(nameof(cam_foreground), /atom/movable/screen/background)
 	owns_one(nameof(local_skybox), /atom/movable/screen/skybox)
 
-/atom/movable/screen/map_view_tg/camera/generate_view(map_key)
+/atom/movable/screen/map_view_tg/camera/generate_view(map_key as text)
 	. = ..()
 	rel_set(src, nameof(cam_background), new /atom/movable/screen/background())
 	cam_background.del_on_map_removal = FALSE
@@ -39,18 +39,19 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 	show_to.register_map_obj(local_skybox)
 	. = ..()
 
-/atom/movable/screen/map_view_tg/camera/proc/show_camera(list/visible_turfs, turf/newturf, size_x, size_y)
+/atom/movable/screen/map_view_tg/camera/proc/show_camera(list/visible_turfs /*: list(/turf) */, turf/newturf, size_x as num, size_y as num) as null
 	vis_set(src, visible_turfs)
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, size_x, size_y)
 
 	cam_foreground.fill_rect(1, 1, size_x, size_y)
 
-	local_skybox.set_sky_image(SSskybox.ready().get_skybox(get_z(newturf)))
+	var/image/deck_sky = SSskybox.ready().get_skybox(get_z(newturf))
+	local_skybox.set_sky_image(deck_sky)
 	local_skybox.scale_to_view(size_x)
 	local_skybox.set_position("CENTER", "CENTER", (world.maxx>>1) - newturf.x, (world.maxy>>1) - newturf.y)
 
-/atom/movable/screen/map_view_tg/camera/proc/show_camera_static()
+/atom/movable/screen/map_view_tg/camera/proc/show_camera_static() as null
 	vis_clear(src)
 	cam_background.icon_state = "scanline2"
 	cam_background.fill_rect(1, 1, DEFAULT_MAP_SIZE, DEFAULT_MAP_SIZE)
@@ -60,11 +61,11 @@ CAPABILITIES(/atom/movable/screen/map_view_tg/camera)
 	name = "Security Cameras"
 
 	var/access_based = FALSE as num
-	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
-	var/list/additional_networks
+	var/list/network = list() /* ALLOW(instance_list): d: camera console network filter; many call sites */ //: list(text)
+	var/list/additional_networks //: list(text)
 
 	var/tmp/obj/machinery/camera/active_camera
-	var/list/concurrent_users
+	var/list/concurrent_users //: list(null|num|text)
 
 	// Stuff needed to render the map
 	var/map_name as text|null
@@ -84,7 +85,7 @@ CAPABILITIES(/datum/tgui_module/camera)
 	ref_one(nameof(active_camera))
 	ref_one(nameof(last_camera_turf))
 
-/datum/tgui_module/camera/New(host, list/network_computer)
+/datum/tgui_module/camera/New(host, list/network_computer /*: list(text) */)
 	. = ..()
 	if(!LAZYLEN(network_computer))
 		access_based = TRUE
@@ -134,7 +135,7 @@ CAPABILITIES(/datum/tgui_module/camera)
 	var/mob/user = A.actor
 	var/list/data = ..()
 	data["mapRef"] = map_name
-	var/list/cameras = get_available_cameras(user)
+	var/list/cameras /*: list(text = /obj/machinery/camera|/obj/machinery/camera/intcircuit) */ = get_available_cameras(user)
 	data["cameras"] = list()
 	data["allNetworks"] = list()
 	for(var/i in cameras)
@@ -147,15 +148,15 @@ CAPABILITIES(/datum/tgui_module/camera)
 	return data
 
 /// Every button clicks, unless a silicon presses it.
-/datum/tgui_module/camera/proc/ui_typed(datum/act/op/A)
+/datum/tgui_module/camera/proc/ui_typed(datum/act/op/A) as num
 	if(!(A.authority & AUTH_REMOTE_ACCESS))
 		play_sfx(tgui_host(), SFX_TERMINAL_TYPE)
 	return OP_OK
 
-/datum/tgui_module/camera/proc/ui_act_switch_camera(datum/act/op/A, name)
+/datum/tgui_module/camera/proc/ui_act_switch_camera(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	var/c_tag = name
-	var/list/cameras = get_available_cameras(user)
+	var/list/cameras /*: list(text = /obj/machinery/camera|/obj/machinery/camera/intcircuit) */ = get_available_cameras(user)
 	var/obj/machinery/camera/C = cameras["[ckey(c_tag)]"]
 	if(active_camera())
 		unobserve(active_camera(), /datum/notice/movable_attempted_move, src)
@@ -167,7 +168,7 @@ CAPABILITIES(/datum/tgui_module/camera)
 	update_active_camera_screen()
 	return TRUE
 
-/datum/tgui_module/camera/proc/ui_act_pan(datum/act/op/A, dir_arg)
+/datum/tgui_module/camera/proc/ui_act_pan(datum/act/op/A, dir_arg as num) as num
 	var/mob/user = A.actor
 	var/dir = dir_arg
 	var/turf/T = get_turf(active_camera())
@@ -177,11 +178,11 @@ CAPABILITIES(/datum/tgui_module/camera)
 		var/obj/machinery/camera/target
 		var/best_dist = INFINITY
 
-		var/list/possible_cameras = get_available_cameras(user)
+		var/list/possible_cameras /*: list(text = /obj/machinery/camera|/obj/machinery/camera/intcircuit) */ = get_available_cameras(user)
 		for(var/obj/machinery/camera/C in get_area(T))
 			if(!possible_cameras["[ckey(C.c_tag)]"])
 				continue
-			var/dist = get_dist(C, T)
+			var/dist = exterior_dist(C, T)
 			if(dist < best_dist)
 				best_dist = dist
 				target = C
@@ -197,11 +198,11 @@ CAPABILITIES(/datum/tgui_module/camera)
 			. = TRUE
 
 /// Event wrapper: the watched camera (or something carrying it) moved.
-/datum/tgui_module/camera/proc/on_active_camera_moved_event(datum/act/notice/N)
+/datum/tgui_module/camera/proc/on_active_camera_moved_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	update_active_camera_screen()
 
-/datum/tgui_module/camera/proc/update_active_camera_screen(datum/act/notice/N)
+/datum/tgui_module/camera/proc/update_active_camera_screen(datum/act/notice/N) as num
 	if(!active_camera()?.can_use())
 		cam_screen_tg.show_camera_static()
 		return TRUE
@@ -222,9 +223,9 @@ CAPABILITIES(/datum/tgui_module/camera)
 	// Cameras that get here are moving, and are likely attached to some moving atom such as cyborgs.
 	rel_set(src, nameof(last_camera_turf), newturf)
 
-	var/list/visible_turfs = list()
+	var/list/visible_turfs /*: list(/turf) */ = list()
 	for(var/turf/T in (active_camera().isXRay() \
-			? range(active_camera().view_range, newturf) \
+			? exterior_range(active_camera().view_range, newturf) \
 			: view(active_camera().view_range, newturf)))
 		visible_turfs += T
 
@@ -238,7 +239,7 @@ CAPABILITIES(/datum/tgui_module/camera)
 // This proc operates in two distinct ways depending on the context in which the module is created.
 // It can either return a list of cameras sharing the same the internal `network` variable, or
 // It can scan all station networks and determine what cameras to show based on the access of the user.
-/datum/tgui_module/camera/proc/get_available_cameras(mob/user)
+/datum/tgui_module/camera/proc/get_available_cameras(mob/user) as /list /*returns: list(text = /obj/machinery/camera|/obj/machinery/camera/intcircuit)*/
 	var/list/all_networks = list()
 	// Access Based
 	if(access_based)
@@ -255,7 +256,7 @@ CAPABILITIES(/datum/tgui_module/camera)
 	if(additional_networks)
 		if(length(additional_networks)) all_networks += additional_networks
 
-	var/list/D = list()
+	var/list/D /*: list(text = /obj/machinery/camera) */ = list()
 	for(var/obj/machinery/camera/C in REGISTRY_MEMBERS(REGISTRY_CAMERAS))
 		if(!C.network)
 			stack_trace("Camera in a cameranet has no camera network")
@@ -263,12 +264,12 @@ CAPABILITIES(/datum/tgui_module/camera)
 		if(!(islist(C.network)))
 			stack_trace("Camera in a cameranet has a non-list camera network")
 			continue
-		var/list/tempnetwork = C.network & all_networks
+		var/list/tempnetwork /*: list(text) */ = C.network & all_networks
 		if(tempnetwork.len)
 			D["[ckey(C.c_tag)]"] = C
 	return D
 
-/datum/tgui_module/camera/proc/can_ACCESS_NETWORK(mob/user, network_access, station_network = 0)
+/datum/tgui_module/camera/proc/can_ACCESS_NETWORK(mob/user, network_access as num, station_network = 0 as num) as num
 	// No access passed, or 0 which is considered no access requirement. Allow it.
 	if(!network_access)
 		return 1

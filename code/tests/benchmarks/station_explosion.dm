@@ -28,7 +28,7 @@
 	var/after_seconds = param("after", 60)
 	// Settle the boot first so the windows measure the blast, not the tail of init.
 	wait_seconds(10)
-	SSexplosions.enable_atom_type_profiling()
+	SSexplosions.enable_atom_type_profiling(param("stride", 1))
 	var/list/garbage_before = SSgarbage.performance_diagnostics()
 	count_metric("before_atoms", length(world.contents), "atoms", "none")
 	mark("before")

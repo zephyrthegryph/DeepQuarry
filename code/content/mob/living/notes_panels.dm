@@ -2,7 +2,7 @@
 // Owner edits gated to user==host; OOC view is open to anyone.
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(ooc_notes_panels)
+GLOBAL_ALIST_EMPTY(ooc_notes_panels) //: alist(num|text = num|text)
 
 // ---- OOC Notes ------------------------------------------------------------
 
@@ -16,7 +16,9 @@ GLOBAL_ALIST_EMPTY(ooc_notes_panels)
 /datum/ooc_notes_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.ooc_notes_panels -= handle_of(host)
+		var/panel_key_id = handle_of(host)
+		if(GLOB.ooc_notes_panels)
+			GLOB.ooc_notes_panels -= panel_key_id
 
 CAPABILITIES(/datum/ooc_notes_panel)
 	ref_one(nameof(host), /mob/living)
@@ -24,7 +26,6 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	ui_shape(owner = schema_text(), is_owner = bool(), ooc_notes = schema_text(), ooc_likes = schema_text(), ooc_dislikes = schema_text(), ooc_favs = schema_text(), ooc_maybes = schema_text(), ooc_style = bool(), markers = map_of(schema_text(), schema_text()))
 	op("print", ui_act("print"), then(PROC_REF(ui_act_print)))
 	op("save", ui_act("save"), then(PROC_REF(ui_act_save)))
-	op("toggle_style", ui_act("toggle_style"), then(PROC_REF(ui_act_toggle_style)))
 	op("edit_notes", ui_act("edit_notes"), then(PROC_REF(ui_act_edit_notes)))
 	op("edit_favs", ui_act("edit_favs"), then(PROC_REF(ui_act_edit_favs)))
 	op("edit_likes", ui_act("edit_likes"), then(PROC_REF(ui_act_edit_likes)))
@@ -42,7 +43,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 /// /datum/ooc_notes_panel's window data.
 /datum/ooc_notes_panel/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = list(text = text)|num|text) */ = list()
 	if(!host)
 		return data
 	data["owner"] = host.name
@@ -56,19 +57,19 @@ CAPABILITIES(/datum/ooc_notes_panel)
 	data["markers"] = GLOB.speech_toppings // the chat's emphasis markers, applied as the say preview applies them
 	return data
 
-/datum/ooc_notes_panel/proc/ui_gate(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!host)
 		return FALSE
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_print(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_print(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	host.print_ooc_notes_chat(user)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_save(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_save(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -76,15 +77,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 		host.save_ooc_panel(host)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_toggle_style(datum/act/op/A)
-	var/mob/user = A.actor
-	if(!ui_gate(A))
-		return FALSE
-	if(user == host)
-		host.set_metainfo_ooc_style(host)
-	return TRUE
-
-/datum/ooc_notes_panel/proc/ui_act_edit_notes(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_edit_notes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -92,7 +85,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 		host.set_metainfo_panel(host)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_edit_favs(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_edit_favs(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -100,7 +93,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 		host.set_metainfo_favs(host)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_edit_likes(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_edit_likes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -108,7 +101,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 		host.set_metainfo_likes(host)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_edit_maybes(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_edit_maybes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -116,7 +109,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 		host.set_metainfo_maybes(host)
 	return TRUE
 
-/datum/ooc_notes_panel/proc/ui_act_edit_dislikes(datum/act/op/A)
+/datum/ooc_notes_panel/proc/ui_act_edit_dislikes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -126,7 +119,7 @@ CAPABILITIES(/datum/ooc_notes_panel)
 
 /// custom_state: the state the window is held in (the character setup's inspection opens it from the lobby, where the default state, which
 /// wants the viewer near the mob, always closes it). always: open even without notes, so the owner sees the empty window others would.
-/mob/living/proc/ooc_notes_window(mob/user, datum/tgui_state/custom_state = null, always = FALSE)
+/mob/living/proc/ooc_notes_window(mob/user, datum/tgui_state/custom_state = null, always = FALSE as num) as null
 	if(!identity().ooc_notes && !always)
 		return
 	var/key = handle_of(src)

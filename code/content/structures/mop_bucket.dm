@@ -22,7 +22,7 @@ CAPABILITIES(/obj/structure/mopbucket)
 	if(Adjacent(user))
 		. += "It contains [reagents.total_volume] unit\s of water!"
 
-/obj/structure/mopbucket/proc/interaction_item(datum/act/op/A)
+/obj/structure/mopbucket/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/mop) || istype(I, /obj/item/soap) || istype(I, /obj/item/reagent_containers/glass/rag)) // "Allows soap and rags to be used on mopbuckets"

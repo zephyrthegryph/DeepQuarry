@@ -24,15 +24,15 @@ CAPABILITIES(/obj/item/mop)
 	op("mop", at_target(/turf), at_target(/obj/effect/decal/cleanable), at_target(/obj/effect/overlay), at_target(/obj/effect/rune), begins(MSG(mop/cleaning)), starts(PROC_REF(mop_started)), wait(PROC_REF(mop_duration)), then(PROC_REF(mopped)))
 
 /// A dry mop starts nothing.
-/obj/item/mop/proc/mop_started(datum/act/op/A)
+/obj/item/mop/proc/mop_started(datum/act/op/A) /*returns: path*/
 	if(reagents.total_volume < 1)
 		return /datum/msg/mop/dry
 	return null
 
-/obj/item/mop/proc/mop_duration(datum/act/A)
+/obj/item/mop/proc/mop_duration(datum/act/A) as num
 	return mop_time
 
-/obj/item/mop/proc/mopped(datum/act/op/A)
+/obj/item/mop/proc/mopped(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = get_turf(A.target)
 	if(T)

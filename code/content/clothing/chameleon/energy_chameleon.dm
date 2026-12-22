@@ -14,9 +14,9 @@
 	charge_cost = 48 //uses next to no power, since it's just holograms
 	battery_lock = 1
 
-	var/copy_projectile	// a projectile type path
+	var/copy_projectile /* a projectile type path */ //: path|null
 	/// The icon_state of the gun it mimics (null: its own base sprite); the look draws it, so a redraw keeps the disguise.
-	var/disguise_state
+	var/disguise_state as text|null
 
 /// The look: the mimicked gun's sprite, whatever the charge.
 /obj/item/gun/energy/chameleon/charge_state_name()
@@ -25,13 +25,13 @@
 /obj/item/gun/energy/chameleon/on_materialize()
 	if(!LAZYLEN(GLOB.gun_choices))
 		for(var/gun_type in typesof(/obj/item/gun/) - src.type)
-			var/obj/item/gun/G = gun_type
+			var/obj/item/gun/G /*: path /obj/item/gun */ = gun_type
 			GLOB.gun_choices[initial(G.name)] = gun_type
 	. = ..()
 
 /obj/item/gun/energy/chameleon/consume_next_projectile()
 	var/obj/item/projectile/P = ..()
-	var/obj/item/projectile/copy_type = copy_projectile
+	var/obj/item/projectile/copy_type /*: path /obj/item/projectile */ = copy_projectile
 	if(P && ispath(copy_projectile))
 		P.name = initial(copy_type.name)
 		P.set_icon(initial(copy_type.icon))
@@ -46,12 +46,12 @@
 	return P
 
 /// A pulse scrambles the disguise back to its base look (the cover is blown).
-/obj/item/gun/energy/chameleon/proc/chameleon_emp_reveal(datum/act/A)
+/obj/item/gun/energy/chameleon/proc/chameleon_emp_reveal(datum/act/A) as null
 	name = "desert eagle"
 	desc = "It's a desert eagle."
 	set_disguise_state("deagle")
 
-/obj/item/gun/energy/chameleon/disguise(newtype)
+/obj/item/gun/energy/chameleon/disguise(newtype /*: path */)
 	var/obj/item/gun/copy = ..()
 	set_disguise_state(copy.icon_state)
 
@@ -77,10 +77,10 @@ CAPABILITIES(/obj/item/gun/energy/chameleon)
 	op("energy_chameleon_change_verb", menu(button = "Change Gun Appearance"), label("Change Gun Appearance"), needs(carried()), asks(/datum/prompt/choice, fields = list("question" = "Choose an appearance.", "title" = "Chameleon", "choices" = computed(PROC_REF(energy_chameleon_change_verb_a1_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(energy_chameleon_change_verb)))
 
 /// Old verb "Change Gun Appearance".
-/obj/item/gun/energy/chameleon/proc/energy_chameleon_change_verb_a1_choices(datum/act/op/A)
+/obj/item/gun/energy/chameleon/proc/energy_chameleon_change_verb_a1_choices(datum/act/op/A) as /list /*returns: list(text = path)*/
 	return GLOB.gun_choices
 
-/obj/item/gun/energy/chameleon/proc/energy_chameleon_change_verb(datum/act/op/A)
+/obj/item/gun/energy/chameleon/proc/energy_chameleon_change_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/picked = A.step_value("a1")
 	if(get(src, /mob) != user)

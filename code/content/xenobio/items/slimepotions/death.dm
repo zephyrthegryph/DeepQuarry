@@ -3,7 +3,7 @@
 	desc = "A potent chemical mix that will instantly kill a slime."
 	icon_state = "potblue"
 
-/obj/item/slimepotion/death/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/slimepotion/death/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/simple_mob/slime/xenobio))
 		to_chat(user, span_warning("The stabilizer only works on slimes!"))
 		return ..()

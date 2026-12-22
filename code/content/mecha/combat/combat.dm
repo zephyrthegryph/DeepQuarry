@@ -27,7 +27,7 @@ TYPE_TABLE(/obj/mecha/combat, mecha_starting_components, list( \
 /*
 /obj/mecha/combat/range_action(target as obj|mob|turf)
 	if(mech_body_plan().has_affliction(src, MECHA_INT_CONTROL_LOST))
-		target = pick(view(3,target))
+		target = pick(exterior_seen(3,target))
 	if(selected_weapon)
 		selected_weapon.fire(target)
 	return
@@ -35,7 +35,7 @@ TYPE_TABLE(/obj/mecha/combat, mecha_starting_components, list( \
 
 /obj/mecha/combat/melee_action(atom/T)
 	if(mech_body_plan().has_affliction(src, MECHA_INT_CONTROL_LOST))
-		T = safepick(oview(1,src))
+		T = safepick(exterior_oview(1,src))
 	if(!melee_can_hit)
 		return
 	if(isliving(T))
@@ -120,5 +120,5 @@ TYPE_TABLE(/obj/mecha/combat, mecha_starting_components, list( \
 	..()
 	return
 
-/obj/mecha/combat/proc/reset_melee()
+/obj/mecha/combat/proc/reset_melee() as null
 	melee_can_hit = 1

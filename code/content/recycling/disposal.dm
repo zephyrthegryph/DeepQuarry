@@ -14,22 +14,22 @@
 	// reaching 0 clears the pipe entirely (atom_destruction).
 	plane = PLATING_PLANE
 	layer = DISPOSAL_LAYER	// slightly lower than wires and other pipes
-	var/base_icon_state	// initial icon state on map
+	var/base_icon_state as text|null	// initial icon state on map
 	var/sortType = "" as text
 	var/subtype = 0 as num
 
 // new pipe, set the icon_state as on map
-/obj/structure/disposalpipe/proc/structure_disposalpipe_setup()
+/obj/structure/disposalpipe/proc/structure_disposalpipe_setup() as null
 	set_base_icon_state(icon_state)
 
 // returns the direction of the next pipe object, given the entrance dir
 // by default, returns the bitmask of remaining directions
-/obj/structure/disposalpipe/proc/nextdir(fromdir)
+/obj/structure/disposalpipe/proc/nextdir(fromdir as num) as num
 	return dpdir & (~turn(fromdir, 180))
 
 // transfer the holder through this pipe segment
 // overriden for special behaviour
-/obj/structure/disposalpipe/proc/transfer(obj/structure/disposalholder/H)
+/obj/structure/disposalpipe/proc/transfer(obj/structure/disposalholder/H) as /obj/structure/disposalpipe
 	var/nextdir = nextdir(H.dir)
 	H.set_dir(nextdir)
 	var/turf/T = H.nextloc()
@@ -49,7 +49,7 @@
 	return P
 
 // update the icon_state to reflect hidden status
-/obj/structure/disposalpipe/proc/update()
+/obj/structure/disposalpipe/proc/update() as null
 	var/turf/T = get_turf(src)
 	hide(!T.is_plating() && !istype(T,/turf/space))	// space never hides pipes
 
@@ -64,7 +64,7 @@
 
 // expel the held objects into a turf
 // called when there is a break in the pipe
-/obj/structure/disposalpipe/proc/pipe_expel(obj/structure/disposalholder/H, turf/T, direction)
+/obj/structure/disposalpipe/proc/pipe_expel(obj/structure/disposalholder/H, turf/T, direction as num) as null
 	if(!istype(H))
 		return
 
@@ -125,7 +125,7 @@
 // will expel any holder inside at the time
 // then delete the pipe
 // remains : set to leave broken pipe pieces in place
-/obj/structure/disposalpipe/proc/broken(remains = 0)
+/obj/structure/disposalpipe/proc/broken(remains = 0 as num) as null
 	if(remains)
 		for(var/D in GLOB.cardinal)
 			if(D & dpdir)
@@ -156,11 +156,11 @@
 
 // pipe affected by explosion
 // Light damage leaves broken pipe segments in place.
-/obj/structure/disposalpipe/proc/pipe_broken(datum/act/A)
+/obj/structure/disposalpipe/proc/pipe_broken(datum/act/A) as null
 	broken(1)
 
 // Heavy damage clears the pipe entirely.
-/obj/structure/disposalpipe/atom_destruction(damage_flag)
+/obj/structure/disposalpipe/atom_destruction(damage_flag as num|text)
 	broken(0)
 	return ..()
 
@@ -174,30 +174,30 @@ CAPABILITIES(/obj/structure/disposalpipe)
 
 	setup(PROC_REF(structure_disposalpipe_setup))
 /// Only a pipe under bare plating is sliced (a T-scanner shows the hidden ones; they are not reached).
-/obj/structure/disposalpipe/proc/on_bare_plating(datum/act/op/A)
+/obj/structure/disposalpipe/proc/on_bare_plating(datum/act/op/A) as num
 	var/turf/T = get_turf(src)
 	return istype(T) && read_once(T.is_plating())
 
-/obj/structure/disposalpipe/proc/plating_refusal(datum/act/op/A)
+/obj/structure/disposalpipe/proc/plating_refusal(datum/act/op/A) as text
 	return on_bare_plating(A) ? null : "the plating is covered"
 
-/obj/structure/disposalpipe/proc/slice_started(datum/act/op/A)
+/obj/structure/disposalpipe/proc/slice_started(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	playsound(src, sounds_of(A.held).use, 100, TRUE)
 
-/obj/structure/disposalpipe/proc/slice_begins(datum/act/op/A)
+/obj/structure/disposalpipe/proc/slice_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start slicing [src]....")
 
-/obj/structure/disposalpipe/proc/welder_act_tool_done(datum/act/op/A)
+/obj/structure/disposalpipe/proc/welder_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, "You slice [src]")
 	welded()
 
-/obj/structure/disposalpipe/proc/welder_act_tool_failed(datum/act/op/A)
+/obj/structure/disposalpipe/proc/welder_act_tool_failed(datum/act/op/A) as null
 	to_chat(A.actor, "You must stay still while welding the pipe.")
 
 // called when pipe is cut with welder
-/obj/structure/disposalpipe/proc/welded()
+/obj/structure/disposalpipe/proc/welded() as null
 
 	var/obj/structure/disposalconstruct/C = new (get_turf(src))
 	switch(base_icon_state)
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/structure/disposalpipe)
 // pipe is deleted
 // ensure if holder is present, it is expelled
 // a holder travelling in it is expelled.
-/obj/structure/disposalpipe/on_destroy(force)
+/obj/structure/disposalpipe/on_destroy(force as num)
 	var/obj/structure/disposalholder/H = locate_within(src, /obj/structure/disposalholder)
 	if(H)
 		// holder was present
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/structure/disposalpipe/up)
 	setup(TYPE_PROC_REF(/obj/structure/disposalpipe, update))
 	derives(nameof(dpdir), PROC_REF(facing_end)) // at init: the pipe's ends follow how it was placed
 
-/obj/structure/disposalpipe/up/nextdir(fromdir)
+/obj/structure/disposalpipe/up/nextdir(fromdir as num)
 	var/nextdir
 	if(fromdir == 11)
 		nextdir = dir
@@ -335,7 +335,7 @@ CAPABILITIES(/obj/structure/disposalpipe/down)
 	setup(TYPE_PROC_REF(/obj/structure/disposalpipe, update))
 	derives(nameof(dpdir), PROC_REF(facing_end)) // at init: the pipe's ends follow how it was placed
 
-/obj/structure/disposalpipe/down/nextdir(fromdir)
+/obj/structure/disposalpipe/down/nextdir(fromdir as num)
 	var/nextdir
 	if(fromdir == 12)
 		nextdir = dir
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/structure/disposalpipe/down)
 CAPABILITIES(/obj/structure/disposalpipe/broken)
 	after_init(0, then(PROC_REF(init_update)))
 
-/obj/structure/disposalpipe/broken/proc/init_update(datum/act/timer/A)
+/obj/structure/disposalpipe/broken/proc/init_update(datum/act/timer/A) as null
 	update()
 
 
@@ -396,23 +396,23 @@ CAPABILITIES(/obj/structure/disposalpipe/broken)
 
 // called when movable is expelled from a disposal pipe or outlet
 // by default does nothing, override for special behaviour
-/atom/movable/proc/pipe_eject(direction)
+/atom/movable/proc/pipe_eject(direction as num) as null
 	return
 
 // check if mob has client, if so restore client view on eject
-/mob/pipe_eject(direction)
+/mob/pipe_eject(direction as num)
 	reset_perspective()
 
-/obj/effect/decal/cleanable/blood/gibs/pipe_eject(direction)
-	var/list/dirs
+/obj/effect/decal/cleanable/blood/gibs/pipe_eject(direction as num)
+	var/list/dirs /*: list(num) */
 	if(direction)
 		dirs = list( direction, turn(direction, -45), turn(direction, 45))
 	else
 		dirs = GLOB.alldirs.Copy()
 	streak(dirs)
 
-/obj/effect/decal/cleanable/blood/gibs/robot/pipe_eject(direction)
-	var/list/dirs
+/obj/effect/decal/cleanable/blood/gibs/robot/pipe_eject(direction as num)
+	var/list/dirs /*: list(num) */
 	if(direction)
 		dirs = list( direction, turn(direction, -45), turn(direction, 45))
 	else
@@ -420,13 +420,13 @@ CAPABILITIES(/obj/structure/disposalpipe/broken)
 	streak(dirs)
 
 /// A straight segment joins its two ends, a bent one turns.
-/obj/structure/disposalpipe/segment/proc/segment_ends()
+/obj/structure/disposalpipe/segment/proc/segment_ends() as num
 	return icon_state == "pipe-s" ? (dir | turn(dir, 180)) : (dir | turn(dir, -90))
 
 /// Its one end faces the way it was placed.
-/obj/structure/disposalpipe/up/proc/facing_end()
+/obj/structure/disposalpipe/up/proc/facing_end() as num
 	return dir
 
 /// Its one end faces the way it was placed.
-/obj/structure/disposalpipe/down/proc/facing_end()
+/obj/structure/disposalpipe/down/proc/facing_end() as num
 	return dir

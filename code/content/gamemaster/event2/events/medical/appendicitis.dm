@@ -6,7 +6,7 @@
 	event_type = /datum/event2/event/appendicitis
 
 /datum/event2/meta/appendicitis/get_weight()
-	var/list/doctors = GLOB.metric.get_people_with_job(/datum/job/doctor)
+	var/list/doctors /*: list(/datum) */ = GLOB.metric.get_people_with_job(/datum/job/doctor)
 
 	doctors -= GLOB.metric.get_people_with_alt_title(/datum/job/doctor, /datum/alt_title/nurse)
 	doctors -= GLOB.metric.get_people_with_alt_title(/datum/job/doctor, /datum/alt_title/virologist)

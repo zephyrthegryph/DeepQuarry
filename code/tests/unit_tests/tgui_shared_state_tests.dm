@@ -24,7 +24,7 @@
 	qdel(ui)
 
 /// `count` copies of `char`.
-/proc/repeat_char(char, count)
+/proc/repeat_char(char as text, count as num) as text
 	var/list/parts = new /list(count)
 	for(var/i in 1 to count)
 		parts[i] = char

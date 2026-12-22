@@ -6,7 +6,7 @@
 	density = TRUE
 	anchored = TRUE
 	req_access = list(ACCESS_CE)
-	var/list/monitored_alarm_ids = null
+	var/list/monitored_alarm_ids = null //: list(text)
 	var/datum/tgui_module/atmos_control/atmos_control
 
 MSG_DEF(atmoscontrol/emagged, "You cause the screen to flash as you gain full control.", "%U% does something to %T%, causing the screen to flash!")
@@ -32,16 +32,16 @@ CAPABILITIES(/obj/machinery/computer/atmoscontrol)
 CAPABILITIES(/obj/machinery/computer/atmoscontrol/laptop)
 	configure(light_glow(color = "#00cc00"))
 
-/obj/machinery/computer/atmoscontrol/proc/console_works(datum/act/A)
+/obj/machinery/computer/atmoscontrol/proc/console_works(datum/act/A) /*returns: path*/
 	return (operable()) ? null : MSG(machine/inoperable)
 
-/obj/machinery/computer/atmoscontrol/proc/open_console(datum/act/op/A)
+/obj/machinery/computer/atmoscontrol/proc/open_console(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	tgui_interact(A.actor)
 	return OP_OK
 
 /// The emag gives the console's controller full control (made now when nobody opened the console yet).
-/obj/machinery/computer/atmoscontrol/proc/emag_screen(datum/act/op/A)
+/obj/machinery/computer/atmoscontrol/proc/emag_screen(datum/act/op/A) as num
 	var/datum/tgui_module/atmos_control/controller = ui_redirect(A.actor)
 	controller.emagged = TRUE
 	return OP_OK
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/computer/atmoscontrol/laptop)
 
 // A cyborg with access interfaces remotely as the AI does (FALSE: the robot adapter's default); without it, only by hand from next to it.
 
-/obj/machinery/computer/atmoscontrol/proc/atmoscontrol_robot_use(datum/act/op/A)
+/obj/machinery/computer/atmoscontrol/proc/atmoscontrol_robot_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		return OP_DECLINE

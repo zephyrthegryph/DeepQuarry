@@ -5,8 +5,8 @@
 	announceWhen = -1 // Never (setup may override)
 	var/botEmagChance = 0 as num
 	var/ionBorgs = TRUE as num
-	var/list/cloud_hueshift
-	var/list/players
+	var/list/cloud_hueshift //: list(num)
+	var/list/players //: list(text)
 
 /datum/event/ionstorm/get_skybox_image()
 	if(!cloud_hueshift)
@@ -18,9 +18,9 @@
 	return res
 
 /datum/event/ionstorm/setup()
-	endWhen = rand(500, 1500)
+	set_endWhen(rand(500, 1500))
 	if(prob(50))
-		announceWhen = endWhen + rand(250, 400)
+		set_announceWhen(endWhen + rand(250, 400))
 
 /datum/event/ionstorm/announce()
 	GLOB.command_announcement.Announce("It has come to our attention that \the [location_name()] passed through an ion storm.  Please monitor all electronic equipment for malfunctions.", "Anomaly Alert")

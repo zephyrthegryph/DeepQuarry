@@ -5,7 +5,7 @@
 
 /datum/unit_test/engine/dx_condition_timed_grant
 
-/datum/unit_test/engine/dx_condition_timed_grant/run_engine(list/made)
+/datum/unit_test/engine/dx_condition_timed_grant/run_engine(list/made /*: list(/datum) */)
 	var/obj/cap_fixture/dx_core/F = new
 	made += F
 	var/datum/src_a = new
@@ -27,7 +27,7 @@
 
 /datum/unit_test/engine/dx_condition_sources
 
-/datum/unit_test/engine/dx_condition_sources/run_engine(list/made)
+/datum/unit_test/engine/dx_condition_sources/run_engine(list/made /*: list(/datum) */)
 	var/obj/cap_fixture/dx_core/F = new
 	made += F
 	var/datum/src_a = new

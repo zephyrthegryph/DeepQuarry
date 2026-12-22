@@ -9,7 +9,7 @@
 	icon_living = "metroid"
 	icon_dead = "metroid_dead"
 	layer = MOB_LAYER + 1 // Need them on top of other mobs or it looks weird when consuming something.
-	var/icon_state_override = null // Used for special slime appearances like the rainbow slime.
+	var/icon_state_override = null /* Used for special slime appearances like the rainbow slime. */ //: text|null
 	gender = NEUTER
 
 	endurance = 25
@@ -56,7 +56,7 @@
 /// The screech it gives as it appears (after_init()), or null for a quiet kind.
 /mob/living/simple_mob/metroid/var/arrival_sound = null as text|null
 
-/mob/living/simple_mob/metroid/proc/screech_on_arrival(datum/act/timer/A)
+/mob/living/simple_mob/metroid/proc/screech_on_arrival(datum/act/timer/A) as null
 	if(arrival_sound)
 		play_sfx(src, arrival_sound)
 
@@ -117,7 +117,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid)
 	"The metroid swells as it absorbs the rest of your life force and nutrients into its body, making it stronger and even hungry for more."
 	))
 
-/mob/living/simple_mob/metroid/on_death(gibbed)
+/mob/living/simple_mob/metroid/on_death(gibbed as num)
 	..()
 
 

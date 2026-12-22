@@ -49,7 +49,7 @@
 	var/obj/structure/control_pod/control_node = null
 	var/admin_override = FALSE as num	//If true, makes affinity and nutrition irrelevant.
 	// ALLOW(instance_list): d: per-mob weather_areas, sized at creation and filled in place; mobs are few
-	var/list/weather_areas = list()	//We'll call a proc on these areas when we eat, don't worry!
+	var/list/weather_areas = list() /* We'll call a proc on these areas when we eat, don't worry! */ //: list(/area)
 
 CAPABILITIES(/mob/living/simple_mob/vore/overmap/stardog)
 	configure(atom_rules(armor_spec = "melee=1000;bullet=1000;laser=1000;energy=1000;bomb=1000;bio=1000;rad=1000", catalogue_data = list(/datum/category_item/catalogue/fauna/stardog)))
@@ -68,13 +68,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap/stardog)
 	op("fur_pick", hand(), ungated(), label("Use"), when(req(PROC_REF(fur_pick_possible))), begins(MSG(stardog/fur_look)), asks(/datum/prompt/choice/stardog_fur_pick, fields = list("choices" = computed(PROC_REF(fur_pick_choices))), step = "pick"), starts(PROC_REF(fur_pick_reaches)), wait(3 SECONDS), then(PROC_REF(fur_pick_done)))
 
 /// The one picked is told a hand is coming, as the wait starts.
-/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_reaches(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_reaches(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/that_one = A.step_value("pick")
 	if(istype(that_one))
 		to_chat(that_one, span_danger("\The [user]'s hand reaches toward you!!!"))
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_done(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_done(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	var/mob/living/that_one = A.step_value("pick")
 	if(!istype(that_one))
@@ -92,13 +92,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap/stardog)
 MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_warning("%U% reaches for something in %T%'s fur..."))
 
 /// Old attack_hand: pick someone out of the fur. Offered while there is someone to pick (the target list is the asks() step's choices).
-/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_possible(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_possible(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	return (read_once(istype(user) && pref_allowed(user, src, PREF_PICKUP) && STATE_GET(user, living_misc, pickup_active) && length(fur_pick_targets()))) ? null : /datum/msg/req_failed // preferences and who stands in the fur are asked when the click is made
 
 /// The players standing in the fur who may be picked up.
-/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_targets()
-	var/list/possible_targets = list()
+/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_targets() as /list /*returns: list(/mob/living)*/
+	var/list/possible_targets /*: list(/mob/living) */ = list()
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!(player.z in child_om_marker.map_z))
 			continue
@@ -108,11 +108,12 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			possible_targets |= player
 	return possible_targets
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_choices(datum/act/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/fur_pick_choices(datum/act/A) as /list /*returns: list(/mob/living)*/
 	return fur_pick_targets()
 
 /// Re-checked on the answer: next to the stardog and able, and the one picked is still in its fur.
 /datum/prompt/choice/stardog_fur_pick
+	value = null //: /mob/living|null
 	timeout = 0
 	title = "Select a mob to grab!"
 	question = "Select a mob:"
@@ -171,7 +172,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 		set_glow(src.child_om_marker, GLOW(0, null, null))
 		src.movement_cooldown = 0
 
-/mob/living/simple_mob/vore/overmap/stardog/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time)
+/mob/living/simple_mob/vore/overmap/stardog/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time as num)
 	to_chat(src, span_warning("You can't do that."))	//The dog can move back and forth between the overmap.
 	return															//If it can do normal vore mechanics, it can carry players to the OM,
 																	//and release them there. I think that's probably a bad idea.
@@ -180,7 +181,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	to_chat(src, span_warning("You can't do that."))
 	return
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/stardog_light_ready(datum/act/timer/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/stardog_light_ready(datum/act/timer/A) as null
 	set_glow(child_om_marker, GLOW(5, 1, "#ff8df5"))
 
 /mob/living/simple_mob/vore/overmap/stardog/get_status_tab_items()
@@ -192,7 +193,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	if(!istype(loc, /turf/open/fixed/map))	//Don't pull stuff on the overmap
 		..()
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/adjust_affinity(amount)
+/mob/living/simple_mob/vore/overmap/stardog/proc/adjust_affinity(amount as num) as null
 	if(amount > 0)
 		var/multiplier = nutrition_of(src) / 250
 		affinity += (amount * multiplier)
@@ -203,13 +204,13 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	if(affinity > 1000)
 		affinity = 1000
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/eject()
+/mob/living/simple_mob/vore/overmap/stardog/proc/eject() as null
 	control_node.eject()
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/eject_op(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/eject_op(datum/act/op/A) as null
 	eject()
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather()
+/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather() as num
 	var/obj/effect/overmap/event/E
 	var/nut = 0
 	var/aff = 0
@@ -226,7 +227,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			nut = 250
 			aff = -50
 			mob = TRUE
-			var/list/msglist = list(
+			var/list/msglist /*: list(text) */ = list(
 				"You lap up \the [E]. They're pretty filling, but you don't really like the taste...",
 				"You lap up \the [E]. You can feel them wiggle all the way down... They don't taste very good, but you feel energized afterward.",
 				"You lap up \the [E]. They flee away from you, attempting to scatter in all directions, but you're faster! They leave an unpleasant taste on your tongue, but your belly doesn't seem to mind them."
@@ -237,7 +238,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			aff = -100
 			tre = 15
 			ore = 25
-			var/list/msglist = list(
+			var/list/msglist /*: list(text) */ = list(
 				"You lap up \the [E]. The dust clings to your mouth and throat!!! You cough and splutter unhappily! It is literally space dirt, and it tastes like it!",
 				"You lap up \the [E]. The bitter taste of the dust sticks to your tongue and takes a lot of work to get off! It's really frustrating!",
 				"You lap up \the [E]. Not only does it taste horrible and feel worse going down, some of it gets in your eyes!"
@@ -248,7 +249,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 			aff = -200
 			tre = 5
 			ore = 100
-			var/list/msglist = list(
+			var/list/msglist /*: list(text) */ = list(
 				"You lap up \the [E]. The rocks roll down your gullet haphazardly. Some of them knock together and clatter their way down, while others turn to powder. Some of them even have some pretty sharp edges that don't feel very nice! They certainly don't taste very nice, and they weight heavily inside of your belly...",
 				"You lap up \the [E]. When they land inside you can feel the weight of them settle in. They make your insides kind of queasy...",
 				"You lap up \the [E]. They taste like rocks, and make you think of all the better things you could be eating..."
@@ -279,10 +280,10 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	perform_op(src, src, "eat_weather", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("event" = E, "nut" = nut, "aff" = aff, "monster" = mob, "ore" = ore, "tre" = tre, "msg" = msg, "heal" = heal, "delet" = delet))
 	return TRUE
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather_op(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather_op(datum/act/op/A) as null
 	eat_space_weather()
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather_stardog_done(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/eat_space_weather_stardog_done(datum/act/op/A) as null
 	var/obj/effect/overmap/event/E = A.arg("event")
 	var/nut = A.arg("nut")
 	var/aff = A.arg("aff")
@@ -310,20 +311,20 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	if(delet)
 		consumed(E)
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_mob()
+/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_mob() as null
 	for(var/area/redgate/stardog/flesh_abyss/a in weather_areas)
 		if(istype(a, /area/redgate/stardog/flesh_abyss))
 			a.spawn_mob()
-/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_ore(chance)
+/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_ore(chance) as null
 	for(var/area/redgate/stardog/flesh_abyss/a in weather_areas)
 		if(istype(a, /area/redgate/stardog/flesh_abyss) && prob(chance))
 			a.spawn_ore()
-/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_treasure(chance)
+/mob/living/simple_mob/vore/overmap/stardog/proc/spawn_treasure(chance) as null
 	for(var/area/redgate/stardog/flesh_abyss/a in weather_areas)
 		if(istype(a, /area/redgate/stardog/flesh_abyss) && prob(chance))
 			a.spawn_treasure()
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_down_done(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_down_done(datum/act/op/A) as null
 	var/atom/our_dest = A.arg("destination")
 	if(QDELETED(our_dest))
 		return
@@ -334,9 +335,9 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% steps into the area as if from nowhere!")))
 
 /// The landmarks the stardog can land on from where it floats: those of the other sites in the overmap square. Empty off the map or with none near.
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_destinations(datum/act/op/A)
-	var/list/destinations = list()
-	var/list/our_maps = list()
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_destinations(datum/act/op/A) as /list /*returns: list(/obj/effect/landmark/stardog)*/
+	var/list/destinations /*: list(/obj/effect/landmark/stardog) */ = list()
+	var/list/our_maps /*: list(num|text) */ = list()
 	for(var/obj/effect/overmap/visitable/v in contents_of(loc))
 		if(v == child_om_marker)
 			continue
@@ -351,11 +352,11 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	return destinations
 
 /// Condition: the stardog is out on the overmap (it picks a destination), not down on a site (it goes back up).
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_on_map(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_on_map(datum/act/op/A) as num
 	return istype(loc, /turf/open/fixed/map)
 
 /// Transition refuses when the stardog is hungry, and out on the map when there is nowhere near to go.
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_ready(datum/act/op/A) as text
 	if(nutrition_of(src) <= 500)
 		return span_warning("You're too hungry...")
 	if(!transition_on_map(A))
@@ -371,7 +372,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 		return span_warning("There is nowhere nearby to land! You need to get closer to somewhere else that you can transition to before you can transition.")
 	return null
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_op(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_op(datum/act/op/A) as null
 	if(transition_on_map(A))
 		var/obj/effect/overmap/visitable/our_dest = A.step_value("destination")
 		if(QDELETED(our_dest))
@@ -389,14 +390,14 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	timeout = 15 SECONDS
 	ask_flags = ASK_CONSCIOUS
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_stardog_done(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_stardog_done(datum/act/op/A) as null
 
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% disappears!!!")))
 	stop_pulling()
 	forceMove(get_turf(get_overmap_sector(z)))
 	adjust_nutrition(-500)
 
-/mob/living/simple_mob/vore/overmap/stardog/proc/transition_stardog_failed(datum/act/op/A)
+/mob/living/simple_mob/vore/overmap/stardog/proc/transition_stardog_failed(datum/act/op/A) as null
 	to_chat(src, span_warning("You were interrupted."))
 
 /obj/effect/overmap/visitable/ship/simplemob/stardog
@@ -419,7 +420,7 @@ MSG_DEF(stardog/fur_look, span_notice("You look through %T%'s fur..."), span_war
 	initial_flooring = /datum/decl/flooring/fur
 	resistance_flags = BOMB_PROOF // it's a living hide: blasts don't tear it up
 	var/tree_chance = 25 as num
-	var/tree_color = null
+	var/tree_color = null //: text|null
 	var/tree_type = /obj/structure/flora/tree/fur //: path
 
 CAPABILITIES(/turf/simulated/floor/outdoors/fur)
@@ -432,18 +433,18 @@ CAPABILITIES(/turf/simulated/floor/outdoors/fur)
 MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 
 /// Old Emote Beyond verb: Emote to those beyond the fur!
-/turf/simulated/floor/outdoors/fur/proc/emoter_is_living(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/emoter_is_living(datum/act/op/A) /*returns: path*/
 	return (isliving(A.actor)) ? null : /datum/msg/req_failed
 
-/turf/simulated/floor/outdoors/fur/proc/emoter_not_muted(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/emoter_not_muted(datum/act/op/A) /*returns: path*/
 	return (actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
 
 /// An item used on the fur does nothing to it: the click goes on (the old interaction_pass).
-/turf/simulated/floor/outdoors/fur/proc/fur_item_passes(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/fur_item_passes(datum/act/op/A) as num
 	return OP_PASS
 
 /// Old attack_hand: the turf's own touch, then petting.
-/turf/simulated/floor/outdoors/fur/proc/fur_pet(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/fur_pet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	turf_hand(user, A.held)
 	fur_verb_pet(A)
@@ -462,7 +463,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 		sunk.refresh_submersion() // a human standing in the fur is drawn sunk into it
 
 /// Declared setup: plant initial tree, after the complete parent chain.
-/turf/simulated/floor/outdoors/fur/proc/plant_initial_tree()
+/turf/simulated/floor/outdoors/fur/proc/plant_initial_tree() as null
 	if(tree_chance && prob(tree_chance) && !check_density())
 		var/obj/structure/flora/tree/tree = new tree_type(src)
 		if(tree_color)
@@ -471,7 +472,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 			tree.set_color(color)
 
 /// Old Pet Fur verb: Pet the fur!
-/turf/simulated/floor/outdoors/fur/proc/fur_verb_pet(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/fur_verb_pet(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You pet %T%.")), MSG_OTHERS(span_notice("%U% pets %T%.")), runemessage = "pet pat...")
 	var/obj/effect/overmap/visitable/ship/simplemob/stardog/s = get_overmap_sector(z)
@@ -483,16 +484,16 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 			act_message(m, null, null, MSG_OTHERS("%U%'s tail wags happily!"))
 
 /// Requirement: the actor isn't muted from IC speech.
-/proc/actor_not_ic_muted(mob/actor, atom/target, obj/item/held)
+/proc/actor_not_ic_muted(mob/actor, atom/target, obj/item/held) as num
 	READS_FROM() // a player's mute preference is asked when the verb is chosen
 	return !(actor?.client?.prefs?.muted & MUTE_IC)
 
-/turf/simulated/floor/outdoors/fur/proc/fur_verb_emote_beyond(datum/act/op/A)
+/turf/simulated/floor/outdoors/fur/proc/fur_verb_emote_beyond(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	emote_beyond_entered(L, A.step_value("message"))
 	return OP_OK
 
-/turf/simulated/floor/outdoors/fur/proc/emote_beyond_entered(mob/living/L, message)
+/turf/simulated/floor/outdoors/fur/proc/emote_beyond_entered(mob/living/L, message as text) as null
 	message = sanitize_or_reflect(message,L)
 	if (!message)
 		return
@@ -547,7 +548,7 @@ MSG_DEF_SELF(fur/ic_muted, "you cannot speak in IC (muted)")
 	shake_animation_degrees = 2
 	sticks = FALSE
 	var/mob_chance = 5 as num
-	var/static/list/mob_list = list(	//Just, all the vore mobs. If some of the paths weren't shitty I would just put like `subtypesof(/mob/living/simple_mob/vore)` here. Maybe I'll fix that later, I am dying right now, I hope I will be remembered fondly when I die
+	var/static/list/mob_list = list( /* Just, all the vore mobs. If some of the paths weren't shitty I would just put like `subtypesof(/mob/living/simple_mob/vore)` here. Maybe I'll fix that later, I am dying right now, I hope I will be remembered fondly when I die */ //: list(path)
 		/mob/living/simple_mob/vore/aggressive/corrupthound,
 		/mob/living/simple_mob/vore/aggressive/corrupthound/prettyboi,
 		/mob/living/simple_mob/vore/aggressive/deathclaw,
@@ -632,7 +633,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 	op("fur_wall_item", item(/obj/item), passes(), priority(OP_PRIORITY_PART + 1), then(PROC_REF(fur_wall_item_passes)))
 
 /// An item used on the dense fur does nothing to it: the click goes on (the old interaction_pass).
-/obj/structure/flora/tree/fur/wall/proc/fur_wall_item_passes(datum/act/op/A)
+/obj/structure/flora/tree/fur/wall/proc/fur_wall_item_passes(datum/act/op/A) as num
 	return OP_PASS
 
 /area/redgate/stardog
@@ -670,7 +671,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 
 	var/mob_chance = 10 as num
 	var/treasure_chance = 50 as num
-	var/static/list/valid_treasure = list(
+	var/static/list/valid_treasure = list( //: list(path = num)
 		/obj/item/cell/infinite = 5,
 		/obj/item/cell/device/weapon/recharge/alien = 5,
 		/obj/item/nif/authentic = 1,
@@ -754,7 +755,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 				var/mob/ourmob = new M(Turf)
 				adjust_mob(ourmob)
 
-/area/redgate/stardog/flesh_abyss/proc/spawn_mob()
+/area/redgate/stardog/flesh_abyss/proc/spawn_mob() as null
 	if(!spawnstuff)
 		return
 	if(!length(valid_mobs))
@@ -773,7 +774,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 			var/mob/ourmob = new M(Turf)
 			adjust_mob(ourmob)
 
-/area/redgate/stardog/flesh_abyss/proc/spawn_ore()
+/area/redgate/stardog/flesh_abyss/proc/spawn_ore() as null
 	if(!spawnstuff)
 		return
 	if(!length(valid_flora))
@@ -789,7 +790,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 		if(!Turf.check_density())
 			new F(Turf)
 
-/area/redgate/stardog/flesh_abyss/proc/spawn_treasure()
+/area/redgate/stardog/flesh_abyss/proc/spawn_treasure() as null
 	if(!spawnstuff)
 		return
 	if(treasure_chance <= 0)
@@ -809,7 +810,7 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 		if(!Turf.check_density())
 			new F(Turf)
 
-/area/redgate/stardog/flesh_abyss/play_ambience(mob/living/L, initial = TRUE)
+/area/redgate/stardog/flesh_abyss/play_ambience(mob/living/L, initial = TRUE as num)
 	..()
 
 /obj/structure/control_pod	//god someone is going to try to fuck with this, everyone is going to be angry, I'm so sorry
@@ -826,10 +827,10 @@ CAPABILITIES(/obj/structure/flora/tree/fur/wall)
 	var/mob/living/simple_mob/vore/overmap/stardog/host
 	var/mob/living/controller
 
-/obj/structure/control_pod/proc/control_pod_setup(datum/act/timer/A)
+/obj/structure/control_pod/proc/control_pod_setup(datum/act/timer/A) as null
 	set_up()
 
-/obj/structure/control_pod/proc/set_up()
+/obj/structure/control_pod/proc/set_up() as null
 	var/obj/effect/overmap/visitable/ship/simplemob/stardog/s = get_overmap_sector(z)
 	if(istype(s,/obj/effect/overmap/visitable/ship/simplemob/stardog))
 		var/mob/living/simple_mob/vore/overmap/stardog/dog = s.parent
@@ -848,16 +849,16 @@ CAPABILITIES(/obj/structure/control_pod)
 	op("hand", hand(), label("Use"), needs(req(PROC_REF(pod_free))), starts(PROC_REF(control_started)), begins(MSG(control_pod/reaching)), wait(10 SECONDS), on_interrupt(PROC_REF(control_failed)), then(PROC_REF(control_done)))
 
 /// Nobody is in the pod.
-/obj/structure/control_pod/proc/pod_free(datum/act/op/A)
+/obj/structure/control_pod/proc/pod_free(datum/act/op/A) as text
 	return read_once(controller) ? pod_busy_text(A) : null
 
 /// Why the pod is taken: names who is inside.
-/obj/structure/control_pod/proc/pod_busy_text(datum/act/op/A)
+/obj/structure/control_pod/proc/pod_busy_text(datum/act/op/A) as text
 	var/mob/living/user_inside = read_once(controller)
 	return span_warning("You can see \the [user_inside] inside! Tendrils of nerves seem to have attached themselves to \the [user_inside]! There's no room for you right now!")
 
 /// Refuses a pod with no dog to answer it, or a dog that does not trust anyone yet (take care of my dog).
-/obj/structure/control_pod/proc/control_started(datum/act/op/A)
+/obj/structure/control_pod/proc/control_started(datum/act/op/A) /*returns: path*/
 	if(!host)
 		set_up()
 		if(!host)
@@ -865,7 +866,7 @@ CAPABILITIES(/obj/structure/control_pod)
 	if(!host.affinity)
 		return MSG(control_pod/resists)
 
-/obj/structure/control_pod/proc/control_done(datum/act/op/A)
+/obj/structure/control_pod/proc/control_done(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	if(controller)	//got busy while you were waiting, get rekt
 		to_chat(user, pod_busy_text(A))
@@ -880,10 +881,10 @@ CAPABILITIES(/obj/structure/control_pod)
 	set_plane(ABOVE_MOB_PLANE)
 	set_glow(src, GLOW(5, 0.75, "#f94bff"))
 
-/obj/structure/control_pod/proc/control_failed(datum/act/op/A)
+/obj/structure/control_pod/proc/control_failed(datum/act/op/A) as null
 	act_message_t(A.actor, src, /datum/msg/control_pod/pulls_back)
 
-/obj/structure/control_pod/proc/eject()
+/obj/structure/control_pod/proc/eject() as null
 	to_chat(host, span_warning("You feel your control over \the [host] slip away from you!"))
 	controller.forceMove(get_turf(src))
 	move_player(host, controller, "ejected from [host] through [src]")
@@ -909,7 +910,7 @@ CAPABILITIES(/obj/structure/control_pod)
 CAPABILITIES(/obj/effect/landmark/stardog)
 	rolls(nameof(name), PROC_REF(area_name))
 
-/obj/effect/landmark/stardog/proc/area_name(datum/roller/R)
+/obj/effect/landmark/stardog/proc/area_name(datum/roller/R) as text
 	var/area/a = get_area(src)
 	return a ? a.name : name
 
@@ -931,21 +932,21 @@ CAPABILITIES(/obj/machinery/computer/ship/navigation/telescreen/dog_eye)
 MSG_DEF_SELF(ship_emote/too_far, "too far away")
 MSG_DEF_SELF(ship_emote/incapable, "you can't do that right now")
 
-/obj/machinery/computer/ship/navigation/proc/ship_emote_in_view(datum/act/op/A)
+/obj/machinery/computer/ship/navigation/proc/ship_emote_in_view(datum/act/op/A) /*returns: path*/
 	// The host's current seven-tile view has no published visibility dependency; sample the real view at admission and resumption.
-	return (A.actor && read_once(get_dist(A.actor, src)) <= 7 && (src in read_once(view(7, A.actor)))) ? null : MSG(ship_emote/too_far)
+	return (A.actor && read_once(exterior_dist(A.actor, src)) <= 7 && (src in read_once(exterior_seen(7, A.actor)))) ? null : MSG(ship_emote/too_far)
 
-/obj/machinery/computer/ship/navigation/proc/ship_emoter_capable(datum/act/op/A)
+/obj/machinery/computer/ship/navigation/proc/ship_emoter_capable(datum/act/op/A) /*returns: path*/
 	return (actor_may_act(A.actor, src, A.held)) ? null : MSG(ship_emote/incapable)
 
-/obj/machinery/computer/ship/navigation/proc/ship_emoter_not_muted(datum/act/op/A)
+/obj/machinery/computer/ship/navigation/proc/ship_emoter_not_muted(datum/act/op/A) /*returns: path*/
 	return (actor_not_ic_muted(A.actor)) ? null : MSG(fur/ic_muted)
 
 /// The old verb's `set src in oview(7)`.
-/proc/emote_beyond_in_view(mob/actor, atom/target, obj/item/held)
-	return actor && target && get_dist(actor, target) <= 7 && (target in view(7, actor))
+/proc/emote_beyond_in_view(mob/actor, atom/target, obj/item/held) as num
+	return actor && target && exterior_dist(actor, target) <= 7 && (target in exterior_seen(7, actor))
 
-/obj/machinery/computer/ship/navigation/proc/emote_beyond_entered(datum/act/op/A)
+/obj/machinery/computer/ship/navigation/proc/emote_beyond_entered(datum/act/op/A) as null
 	var/mob/living/L = A.actor
 	var/message = sanitize_or_reflect(A.step_value("message"), L)
 	if (!message)
@@ -988,10 +989,10 @@ MSG_DEF_SELF(ship_emote/incapable, "you can't do that right now")
 	. = ..()
 	consider_eyes()
 
-/area/redgate/stardog/eyes/proc/consider_eyes()	//CONSIDER THEM PLEASE
+/area/redgate/stardog/eyes/proc/consider_eyes() as null	//CONSIDER THEM PLEASE
 	var/close = FALSE
-	var/list/our_eyes = list()
-	var/list/check = get_area_turfs(/area/redgate/stardog/eyes)
+	var/list/our_eyes /*: list(/obj/effect/dog_eye) */ = list()
+	var/list/check /*: list(/turf) */ = get_area_turfs(/area/redgate/stardog/eyes)
 	for(var/turf/t in check)
 		for(var/thing in contents_of(t))
 			if(istype(thing, /obj/effect/dog_eye))	//We can have eyes in our eyes, it's fine
@@ -1028,8 +1029,8 @@ CAPABILITIES(/obj/effect/dog_nose)
 	op("boop_snoot", hand(), label("Boop"), then(PROC_REF(interaction_boop_snoot)))
 
 /// Old attack_hand.
-/obj/effect/dog_nose/proc/interaction_boop_snoot(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/effect/dog_nose/proc/interaction_boop_snoot(datum/act/op/A) as num
+	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You boop the snoot.")), MSG_OTHERS(span_notice("%U% boops the snoot.")), runemessage = "boop")
 	return TRUE
 
@@ -1037,7 +1038,7 @@ CAPABILITIES(/obj/effect/dog_nose)
 	. = ..()
 	sneef(AM)
 
-/obj/effect/dog_nose/proc/sneef(mob/living/L)
+/obj/effect/dog_nose/proc/sneef(mob/living/L) as null
 	if(!isliving(L))
 		return
 	if(L.client)
@@ -1063,7 +1064,7 @@ CAPABILITIES(/obj/effect/dog_nose)
 // Every teleporter, for pairing by id (do_setup() pairs a sender on its first use).
 REGISTRY_MEMBERSHIP(/obj/effect/dog_teleporter, REGISTRY_DOG_TELEPORTERS)
 
-/obj/effect/dog_teleporter/proc/do_setup()
+/obj/effect/dog_teleporter/proc/do_setup() as null
 	if(target)
 		return
 	for(var/obj/effect/dog_teleporter/T as anything in REGISTRY_MEMBERS(REGISTRY_DOG_TELEPORTERS))
@@ -1084,16 +1085,16 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 	op("dog_teleport", hand(), then(PROC_REF(interaction_dog_teleport)))
 
 /// Old attack_hand: touching it sends you through.
-/obj/effect/dog_teleporter/proc/interaction_dog_teleport(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/effect/dog_teleporter/proc/interaction_dog_teleport(datum/act/op/A) as num
+	var/mob/user = A.actor
 	lets_go(user)
 	return TRUE
 
-/obj/effect/dog_teleporter/proc/smashed_by(datum/act/hit/generic/A)
+/obj/effect/dog_teleporter/proc/smashed_by(datum/act/hit/generic/A) as text
 	lets_go(A.attacker)
 	return HOOK_DECLINE
 
-/obj/effect/dog_teleporter/proc/lets_go(atom/movable/AM as mob|obj)	//Wahoo! Here we go!
+/obj/effect/dog_teleporter/proc/lets_go(atom/movable/AM as mob|obj) as null	//Wahoo! Here we go!
 	if(reciever)
 		return
 	if(!target)
@@ -1122,7 +1123,7 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 	AM.forceMove(place)
 	extra(AM)
 
-/obj/effect/dog_teleporter/proc/extra(atom/movable/AM as mob|obj)
+/obj/effect/dog_teleporter/proc/extra(atom/movable/AM as mob|obj) as null
 	var/go = FALSE
 	if(isobserver(AM))
 		return
@@ -1154,7 +1155,7 @@ CAPABILITIES(/obj/effect/dog_teleporter)
 		gobble_food(AM)
 	else return	..()
 
-/obj/effect/dog_teleporter/food_gobbler/proc/gobble_food(obj/item/I)
+/obj/effect/dog_teleporter/food_gobbler/proc/gobble_food(obj/item/I) as null
 	if(!isitem(I))
 		return
 	var/obj/effect/overmap/visitable/ship/simplemob/stardog/s = get_overmap_sector(z)
@@ -1254,11 +1255,11 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	if(digest_stuff(source))
 		set_we_process(TRUE)
 
-/turf/simulated/floor/water/digestive_enzymes/proc/digestive_enzymes_step(datum/act/timer/A)
+/turf/simulated/floor/water/digestive_enzymes/proc/digestive_enzymes_step(datum/act/timer/A) as null
 	if(!digest_stuff())
 		set_we_process(FALSE)
 
-/turf/simulated/floor/water/digestive_enzymes/proc/can_digest(atom/movable/digest_target)
+/turf/simulated/floor/water/digestive_enzymes/proc/can_digest(atom/movable/digest_target) as num
 	. = FALSE
 	if(digest_target.loc != src)
 		return FALSE
@@ -1292,7 +1293,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 				return TRUE
 		else return TRUE
 
-/turf/simulated/floor/water/digestive_enzymes/proc/digest_stuff(atom/movable/digest_target)	//I'm so sorry
+/turf/simulated/floor/water/digestive_enzymes/proc/digest_stuff(atom/movable/digest_target) as num	//I'm so sorry
 	. = FALSE
 
 	var/damage = 1
@@ -1378,7 +1379,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes)
 	var/isSwitchingStates = 0 as num
 	var/countdown = 0 as num
 	var/knock_sound = SFX_EFFECTS_ATTACKBLOB as text
-	var/static/list/open_sounds = list(
+	var/static/list/open_sounds = list( //: list(/file)
 		'sound/vore/sunesound/prey/squish_01.ogg',
 		'sound/vore/sunesound/prey/squish_02.ogg',
 		'sound/vore/sunesound/prey/squish_03.ogg',
@@ -1397,27 +1398,27 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	op("flesh_door_hand_grab", hand(), stance(I_GRAB), label("Hammer on"), then(PROC_REF(interaction_hand_grab)))
 
 /// The help-stance input of interaction_hand: the shared handler with its stance.
-/obj/structure/auto_flesh_door/proc/interaction_hand_help(datum/act/op/A)
+/obj/structure/auto_flesh_door/proc/interaction_hand_help(datum/act/op/A) as num
 	return interaction_hand(A, I_HELP)
 
 /// The hurt-stance input of interaction_hand: the shared handler with its stance.
-/obj/structure/auto_flesh_door/proc/interaction_hand_hurt(datum/act/op/A)
+/obj/structure/auto_flesh_door/proc/interaction_hand_hurt(datum/act/op/A) as num
 	return interaction_hand(A, I_HURT)
 
 /// The disarm-stance input of interaction_hand: the shared handler with its stance.
-/obj/structure/auto_flesh_door/proc/interaction_hand_disarm(datum/act/op/A)
+/obj/structure/auto_flesh_door/proc/interaction_hand_disarm(datum/act/op/A) as num
 	return interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of interaction_hand: the shared handler with its stance.
-/obj/structure/auto_flesh_door/proc/interaction_hand_grab(datum/act/op/A)
+/obj/structure/auto_flesh_door/proc/interaction_hand_grab(datum/act/op/A) as num
 	return interaction_hand(A, I_GRAB)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/auto_flesh_door/proc/roll_countdown(datum/roller/R)
+/obj/structure/auto_flesh_door/proc/roll_countdown(datum/roller/R) as num
 	. = R.number(50, 250)
 
 /// Opens and closes (and squeezes whoever is inside) only while a mob is near; otherwise it waits.
-/obj/structure/auto_flesh_door/proc/auto_flesh_door_step(datum/act/timer/A)
+/obj/structure/auto_flesh_door/proc/auto_flesh_door_step(datum/act/timer/A) as null
 	if(!mob_near(world.view))
 		return
 	if(countdown <= 0)
@@ -1450,7 +1451,7 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	return OP_OK
 
 /// Old attack_hand.
-/obj/structure/auto_flesh_door/proc/interaction_hand(datum/act/op/A, stance)
+/obj/structure/auto_flesh_door/proc/interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(!Adjacent(user))
@@ -1470,20 +1471,20 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 /obj/structure/auto_flesh_door/CanPass(atom/movable/mover, turf/target)
 	return !density
 
-/obj/structure/auto_flesh_door/proc/SwitchState()
+/obj/structure/auto_flesh_door/proc/SwitchState() as null
 	if(state)
 		Close()
 	else
 		Open()
 
-/obj/structure/auto_flesh_door/proc/Open()
+/obj/structure/auto_flesh_door/proc/Open() as null
 	isSwitchingStates = 1
 	var/oursound = pick(open_sounds)
 	playsound(src, oursound, 100, 1 , volume_channel = VOLUME_CHANNEL_VORE)
 	flick("flesh-opening",src)
 	after(src, 0.8 SECONDS, PROC_REF(open_finish))
 
-/obj/structure/auto_flesh_door/proc/open_finish()
+/obj/structure/auto_flesh_door/proc/open_finish() as null
 	set_density(FALSE)
 	set_opacity(0)
 	set_state(1)
@@ -1493,14 +1494,14 @@ CAPABILITIES(/obj/structure/auto_flesh_door)
 	set_layer(OBJ_LAYER)
 	set_plane(OBJ_PLANE)
 
-/obj/structure/auto_flesh_door/proc/Close()
+/obj/structure/auto_flesh_door/proc/Close() as null
 	isSwitchingStates = 1
 	var/oursound = pick(open_sounds)
 	playsound(src, oursound, 100, 1 , volume_channel = VOLUME_CHANNEL_VORE)
 	flick("flesh-closing",src)
 	after(src, 0.8 SECONDS, PROC_REF(close_finish))
 
-/obj/structure/auto_flesh_door/proc/close_finish()
+/obj/structure/auto_flesh_door/proc/close_finish() as null
 	set_density(TRUE)
 	set_opacity(1)
 	set_state(0)

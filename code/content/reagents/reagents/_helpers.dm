@@ -1,4 +1,4 @@
-/atom/movable/proc/can_be_injected_by(atom/injector)
+/atom/movable/proc/can_be_injected_by(atom/injector) as num
 	if(!Adjacent(get_turf(injector)))
 		return FALSE
 	if(!reagents)
@@ -8,7 +8,7 @@
 	return TRUE
 
 // Helper for anything checking if it can inject a container like a syringe.
-/atom/movable/proc/is_injectable_container()
+/atom/movable/proc/is_injectable_container() as num
 	return is_open_container() || \
 		istype(src, /obj/item/reagent_containers/food) || \
 		istype(src, /obj/item/slime_extract) || \
@@ -29,7 +29,7 @@
 /// Water's latent heat, the one rule for water and water-based foam: hot air
 /// on `T` above the boiling point gives up to `volume` x WATER_LATENT_HEAT to
 /// boiling the liquid off (abstracted as steam). Returns TRUE if it was hot.
-/proc/reagent_boil_off(turf/T, volume)
+/proc/reagent_boil_off(turf/T, volume as num) as num
 	var/datum/gas_mixture/environment = T.return_air()
 	if(!environment || environment.return_temperature() <= WATER_BOILING_POINT)
 		return FALSE
@@ -39,7 +39,7 @@
 
 /// Liquid on a burning tile knocks the fire back: the tile's gas loses at least
 /// half its temperature (2000 K at most) and the hotspot goes out.
-/proc/reagent_quench_hotspot(turf/T)
+/proc/reagent_quench_hotspot(turf/T) as null
 	var/obj/effect/hotspot/hotspot = locate_on(T, /obj/effect/hotspot)
 	if(!hotspot || isspace(T))
 		return

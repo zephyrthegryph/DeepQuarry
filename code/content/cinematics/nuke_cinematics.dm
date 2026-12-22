@@ -10,7 +10,7 @@
 	after(src, intro_time, PROC_REF(play_nuke_blast))
 
 /// The second half of the nuke cinematic, after the intro animation.
-/datum/cinematic/nuke/proc/play_nuke_blast()
+/datum/cinematic/nuke/proc/play_nuke_blast() as null
 	play_nuke_effect()
 	if(special_callback)
 		special_callback.Invoke()
@@ -18,7 +18,7 @@
 		screen.icon_state = after_nuke_summary_state
 
 /// Specific effects for each type of cinematics goes here.
-/datum/cinematic/nuke/proc/play_nuke_effect()
+/datum/cinematic/nuke/proc/play_nuke_effect() as null
 	return
 
 /// The syndicate nuclear bomb was activated, and destroyed the station!

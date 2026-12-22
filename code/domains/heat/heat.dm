@@ -17,7 +17,7 @@
 /// The vg-heat body handle while this atom diverges from its surroundings, else
 /// null. A dead handle (dropped) reads as null from Rust and is
 /// cleared lazily.
-/atom/var/heat_body
+/atom/var/heat_body //: num|null
 /// Written only through set_heat_body(): reactive code reads the temperature as a band (watched()), not the handle, so nothing generates it.
 
 
@@ -25,7 +25,7 @@
 
 /// This atom's temperature in kelvin: its heat body's, or, with none, the
 /// temperature its surroundings impose.
-/atom/proc/get_temperature()
+/atom/proc/get_temperature() as num
 	if(!isnull(heat_body))
 		HEAT_BODY_RESOLVE(src)
 		var/temperature = vg_heat_body_temperature(heat_body)
@@ -35,19 +35,19 @@
 	return get_ambient_temperature()
 
 /// The temperature this atom's surroundings impose on it.
-/atom/proc/get_ambient_temperature()
+/atom/proc/get_ambient_temperature() as num
 	var/atom/holder = loc
 	if(isnull(holder))
 		return T20C
 	return holder.get_interior_temperature()
 
 /// The temperature something inside this atom sees.
-/atom/proc/get_interior_temperature()
+/atom/proc/get_interior_temperature() as num
 	return get_temperature()
 
 /// Adds heat (J; negative removes) to this atom. Creates its heat body on first
 /// divergence. Returns the joules accepted.
-/atom/proc/add_heat(joules)
+/atom/proc/add_heat(joules as num) as num
 	if(!joules || !isnum(joules))
 		return 0
 	if(!isnull(heat_body))
@@ -60,17 +60,17 @@
 
 /// list(heat capacity J/K, conductance to the surroundings W/K, emissivity).
 /// Items take theirs from their materials (heat_objects.dm).
-/atom/proc/thermal_properties()
+/atom/proc/thermal_properties() as /list /*returns: list(num)*/
 	return GLOB.default_thermal_properties
 
 /// The default thermal_properties(). Shared, read-only.
-GLOBAL_LIST_INIT(default_thermal_properties, list(THERMAL_CAPACITY_DEFAULT, THERMAL_CONDUCTANCE_DEFAULT, THERMAL_EMISSIVITY_DEFAULT))
+GLOBAL_LIST_INIT(default_thermal_properties, list(THERMAL_CAPACITY_DEFAULT, THERMAL_CONDUCTANCE_DEFAULT, THERMAL_EMISSIVITY_DEFAULT)) //: list(num)
 /// heat_coupling() of an atom with nothing around it. Shared, read-only.
-GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
+GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0)) //: tuple(num, num)
 
 
 /// This atom's heat capacity changed (reagents added or removed): update its body.
-/atom/proc/heat_capacity_changed()
+/atom/proc/heat_capacity_changed() as null
 	if(isnull(heat_body))
 		return
 	HEAT_BODY_RESOLVE(src)
@@ -80,7 +80,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 
 /// Creates this atom's heat body at its surroundings' temperature, coupled to
 /// them. Returns TRUE on success.
-/atom/proc/create_heat_body(keep = FALSE as num, start_temperature = null)
+/atom/proc/create_heat_body(keep = FALSE as num, start_temperature = null as num) as num
 	if(!isnull(heat_body))
 		return TRUE
 	var/list/properties = thermal_properties()
@@ -104,7 +104,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 
 /// This atom's heat body now exists in Rust with its real configuration: what follows its
 /// arrival (create_heat_body(), or a bind scope's flush for a reserved body).
-/atom/proc/heat_body_created()
+/atom/proc/heat_body_created() as null
 	// Sensings following this object move onto the new body.
 	for(var/datum/sense_sub/heat/sub as anything in heat_subs?.Copy())
 		sub.rearm()
@@ -115,7 +115,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 /// list(HEAT_TARGET_*, target) this atom's body couples to: its turf's air (or
 /// the turf's solid when it has none), or its container's body, or else the
 /// container's own surroundings.
-/atom/proc/heat_coupling()
+/atom/proc/heat_coupling() as /list /*returns: tuple(num, /turf|/datum/gas_mixture|num)*/
 	var/atom/holder = loc
 	if(isturf(holder))
 		var/turf/T = holder
@@ -127,7 +127,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 	return holder.heat_coupling()
 
 /// Re-couples this atom's body after it moved (a no-op without one).
-/atom/proc/heat_recouple()
+/atom/proc/heat_recouple() as null
 	if(isnull(heat_body))
 		return
 	HEAT_BODY_RESOLVE(src)
@@ -137,12 +137,13 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 		set_heat_body(null)
 		return
 	// Moving off a burning tile ends the fire coupling.
-	var/atom/movable/self = src
-	if(istype(self) && !isnull(self.heat_fire_turf) && self.heat_fire_turf != loc)
-		self.decouple_from_fire()
+	if(istype(src, /atom/movable))
+		var/atom/movable/self = src
+		if(!isnull(self.heat_fire_turf) && self.heat_fire_turf != loc)
+			self.decouple_from_fire()
 
 /// Logs bodies dropped on deletion (`report` is Rust's line per body that held heat over its surroundings, null when none did).
-/proc/heat_drop_log(report)
+/proc/heat_drop_log(report as text) as null
 	if(istext(report) && length(report))
 		log_world("HEAT DROPPED on deletion (nothing transferred): [report]")
 
@@ -150,7 +151,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 /// into the tile, the floor or a container (only the exchange a relaxing body had already made is booked). A real transformation that leaves
 /// remains (gibs, ash, melt) carries the heat on explicitly with inherit_heat() before the source goes. In a batched destroy the drop is the
 /// batch's one call.
-/atom/proc/drop_heat_body()
+/atom/proc/drop_heat_body() as null
 	if(isnull(heat_body))
 		return
 	heat_bind_forget(src)
@@ -159,7 +160,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 
 /// This atom starts at `temperature` K: the product of a real transformation (gibs, ash, a melt) inheriting its source's temperature. The
 /// heat it needs comes with the transformation, not from the surroundings. Does nothing for a null temperature or one it is already at.
-/atom/proc/inherit_heat(temperature)
+/atom/proc/inherit_heat(temperature as num) as null
 	if(!isnum(temperature) || QDELETED(src))
 		return
 	var/delta = temperature - get_temperature()
@@ -186,7 +187,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 		return air.return_temperature()
 	return get_temperature()
 
-/turf/add_heat(joules)
+/turf/add_heat(joules as num)
 	if(!joules || !isnum(joules))
 		return 0
 	return vg_heat_add_turf(src, joules) ? joules : 0
@@ -194,11 +195,11 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 /turf/thermal_properties()
 	return list(heat_capacity, thermal_conductivity, THERMAL_EMISSIVITY_DEFAULT)
 
-/turf/create_heat_body(keep = FALSE, start_temperature = null)
+/turf/create_heat_body(keep = FALSE as num, start_temperature = null as num)
 	return FALSE
 
 /// HEAT_CELL_* kind of this turf's solid.
-/turf/proc/heat_cell_kind()
+/turf/proc/heat_cell_kind() as num
 	return HEAT_CELL_SOLID
 
 /turf/open/heat_cell_kind()
@@ -213,7 +214,7 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 /turf/space/heat_space_cell = TRUE
 
 /// Whether this turf's solid couples to air on it.
-/turf/proc/heat_has_air()
+/turf/proc/heat_has_air() as num
 	return FALSE
 
 /turf/open/heat_has_air()
@@ -221,12 +222,12 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 
 /// Pushes this turf's thermal values into the heat field. A new cell starts at
 /// the turf's seed (initial_temperature); an existing one keeps its temperature.
-/turf/proc/update_heat_cell()
+/turf/proc/update_heat_cell() as num
 	var/list/properties = thermal_properties()
 	return vg_heat_set_turf(src, heat_cell_kind(), properties[THERMAL_CAPACITY], properties[THERMAL_CONDUCTANCE], properties[THERMAL_EMISSIVITY], initial_temperature, heat_has_air())
 
 /// Bulk form of update_heat_cell for round-start setup: one FFI call.
-/proc/heat_register_turfs(list/turfs)
+/proc/heat_register_turfs(list/turfs /*: list(/turf) */) as num
 	var/list/records = list()
 	for(var/turf/T as anything in turfs)
 		var/list/properties = T.thermal_properties()
@@ -247,8 +248,8 @@ GLOBAL_LIST_INIT(heat_coupling_none, list(HEAT_TARGET_NONE, 0))
 // A heat body's temperature is sensed with sense_heat() (heat_sense.dm).
 
 /// The temperature channel of a heat world kind (a channel index Rust owns).
-/proc/heat_temperature_channel(code)
-	var/static/list/channels
+/proc/heat_temperature_channel(code as num) as num
+	var/static/list/channels /*: list(text = num) */
 	if(!channels)
 		channels = list()
 	var/found = channels["[code]"]

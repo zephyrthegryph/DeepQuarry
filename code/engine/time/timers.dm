@@ -17,22 +17,22 @@
 //
 // The behaviour-keyed deadline underneath is deadline_deadline() (code/engine/time/deadlines.dm).
 
-/datum/scheduler_record/var/list/timers
+/datum/scheduler_record/var/list/timers //: list(list(json|path|/datum))
 /// The pending keyed timers (after(key =)) of this owner: key text -> list(timer id, token, clock). Null until one is pending (timer_key_set()).
-/datum/scheduler_record/var/list/timer_keys
+/datum/scheduler_record/var/list/timer_keys //: list(num|text)
 /// The soonest due time in rec.timers (timer-clock ds), or null with no timers. Kept in step by
 /// every add/remove so arming the wheel never rescans the list.
-/datum/scheduler_record/var/timer_soonest
+/datum/scheduler_record/var/timer_soonest //: num|null
 /// Timer ids, per record.
 /datum/scheduler_record/var/timer_seq = 0 as num
 /// A binary min-heap of (due, id) pairs over rec.timers (SCHED_TIMER_HEAP_STRIDE numbers per entry): the next due timer is its root. Entries are
 /// deleted lazily: one whose id is no longer in rec.timers is stale and dropped when it reaches the root. Null with no timers.
-/datum/scheduler_record/var/list/timer_heap
+/datum/scheduler_record/var/list/timer_heap //: list(num)
 /// The record's timer clock: list(local ds, settled at (sched ds), rate). Null until a timer.
-/datum/scheduler_record/var/list/tclock
+/datum/scheduler_record/var/list/tclock //: list(num)
 
 /// The clock domain (CLOCK_*) E's timers and task steps follow, or null for real time.
-/datum/proc/timer_clock()
+/datum/proc/timer_clock() as text
 	return null
 
 
@@ -47,7 +47,7 @@
 /// Timers that ran with at least one deleted argument passed as null (the default, timer_schedule()/after()).
 /datum/time_scheduler/var/timers_nulled = 0 as num
 /// Deleted arguments resolve_captured_value() replaced with null during the current resolution.
-GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
+GLOBAL_VAR_INIT(handle_resolve_nulled, 0) //: num|null
 
 /proc/timer_global_owner() as /datum/timer_owner
 	var/datum/time_scheduler/sched = time_scheduler()
@@ -60,7 +60,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// Runs `proc` after `delay` deciseconds of E's timer clock. A
 /// global proc (/proc/x) gets `call_args`; a type proc is called on E. Returns the timer id
 /// (for timer_cancel()), or 0 if E or an argument is already gone. E null: the global owner.
-/proc/timer_schedule(datum/E, delay, proc_ref, ...)
+/proc/timer_schedule(datum/E, delay as num, proc_ref /*: /proc|text */, ...) as num
 	PROC_SLOT(proc_ref)
 	return rx_after(E, delay, proc_ref, null, CLOCK_OWN, length(args) > 3 ? args.Copy(4) : null, FALSE)
 
@@ -68,7 +68,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 /// deleted before the timer fires, or already deleted when it is scheduled, is passed as null and the
 /// call runs. FALSE (the default): the call is dropped, and an already-deleted argument is
 /// refused up front (returns 0).
-/proc/timer_schedule_list(datum/E, delay, proc_ref, list/call_args, nulls_for_gone = FALSE as num, owner_first = FALSE as num)
+/proc/timer_schedule_list(datum/E, delay as num, proc_ref /*: /proc|text */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, nulls_for_gone = FALSE as num, owner_first = FALSE as num) as num
 	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
@@ -91,7 +91,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return timer_row_add(rec, delay, proc_ref, captured, positions, (deferred_proc_is_global(proc_ref) ? SCHED_TIMER_GLOBAL : 0) | (nulls_for_gone ? SCHED_TIMER_NULLS_FOR_GONE : 0) | (owner_first ? SCHED_TIMER_OWNER_FIRST : 0))
 
 /// Adds a timer row to `rec`: due `delay` deciseconds of its timer clock from now, calling `proc_ref` with the already captured arguments. Returns the timer id.
-/proc/timer_row_add(datum/scheduler_record/rec, delay, proc_ref, list/captured, list/positions, flags)
+/proc/timer_row_add(datum/scheduler_record/rec, delay as num, proc_ref /*: /proc|text */, list/captured, list/positions, flags as num) as num
 	PROC_SLOT(proc_ref)
 	var/local = timer_local(rec)
 	var/id = ++rec.timer_seq
@@ -106,11 +106,11 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 // ---------------------------------------------------------------- keyed timers: the key table
 
 /// The pending keyed timer of `key` on `holder`: list(timer id, token, clock), or null.
-/proc/timer_key_get(datum/holder, key)
+/proc/timer_key_get(datum/holder, key /*: text|num */) as num|text
 	return holder.sched_rec?.timer_keys?[istext(key) ? key : "[key]"]
 
 /// Records `key` on `holder` as pending in timer `id` (token tells a replaced timer from the current one). The holder's record is made if it has none.
-/proc/timer_key_set(datum/holder, key, id, token, clock)
+/proc/timer_key_set(datum/holder, key /*: text|num */, id as num, token as num, clock as num) as num
 	var/datum/scheduler_record/rec = scheduler_record_of(holder)
 	if(!rec)
 		return FALSE
@@ -121,9 +121,9 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return TRUE
 
 /// Forgets `key` on `holder`; the table goes when it is empty.
-/proc/timer_key_clear(datum/holder, key)
+/proc/timer_key_clear(datum/holder, key /*: text|num */) as null
 	var/datum/scheduler_record/rec = holder.sched_rec
-	var/list/keys = rec?.timer_keys
+	var/list/keys /*: list(num|text) */ = rec?.timer_keys
 	if(!keys)
 		return
 	keys -= (istext(key) ? key : "[key]")
@@ -142,28 +142,30 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
 /// Schedules `proc_ref` after `delay` into E's slot `slot` (an after() key), replacing any timer pending there.
 /// Returns TRUE if scheduled. E null: the global owner.
-/proc/after_slot(datum/E, slot, delay, proc_ref, ...)
+/proc/after_slot(datum/E, slot as text, delay as num, proc_ref as text, ...) as num
 	PROC_SLOT(proc_ref)
 	return !!rx_after(E, delay, proc_ref, slot, CLOCK_OWN, length(args) > 4 ? args.Copy(5) : null, FALSE)
 
 /// TRUE while a timer is pending in E's slot `slot`.
-/proc/timer_slot_pending(datum/E, slot)
+/proc/timer_slot_pending(datum/E, slot as text) as num
 	return after_pending(E, slot)
 
 /// TRUE when `proc_ref` is a global proc (/proc/x), FALSE for a type proc. Decided once, when a
 /// deferred call is recorded, so firing never stringifies the proc.
-/proc/deferred_proc_is_global(proc_ref)
+/proc/deferred_proc_is_global(proc_ref /*: /proc|text */) as num
 	// Memoized per proc ref: stringifying a proc path costs microseconds, and reaction delivery (rx_call) asks on
 	// every call. The set of proc refs is the code's, so the table is bounded.
-	var/static/list/answers = list()
+	var/static/list/answers /*: list(/proc|text = num) */ = list()
 	if(isnull(proc_ref))
 		return FALSE
 	. = answers[proc_ref]
 	if(isnull(.))
-		. = answers[proc_ref] = (copytext("[proc_ref]", 1, 7) == "/proc/")
+		var/is_global = (copytext("[proc_ref]", 1, 7) == "/proc/")
+		answers[proc_ref] = is_global
+		. = is_global
 
 /// The position in rec.timers of timer `id`, or 0. Binary search: the list is sorted by id.
-/proc/timer_index(datum/scheduler_record/rec, id)
+/proc/timer_index(datum/scheduler_record/rec, id as num) as num
 	var/list/T = rec?.timers
 	if(!T || !isnum(id))
 		return 0
@@ -183,7 +185,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
 /// Removes the timer at position `at`, keeping timer_soonest right (a rescan only when the
 /// soonest one leaves). Does not arm the wheel: the caller does, once.
-/proc/timer_remove_at(datum/scheduler_record/rec, at)
+/proc/timer_remove_at(datum/scheduler_record/rec, at as num) as num
 	var/list/T = rec.timers
 	var/due = T[at + 1]
 	T.Cut(at, at + SCHED_TIMER_STRIDE)
@@ -196,13 +198,13 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return FALSE
 
 /// The soonest due time of rec.timers, read from the heap root (stale entries above it are dropped). O(log n) amortized, never a scan.
-/proc/timers_recompute_soonest(datum/scheduler_record/rec)
+/proc/timers_recompute_soonest(datum/scheduler_record/rec) as null
 	timer_heap_clean_top(rec)
 	var/list/H = rec.timer_heap
 	rec.timer_soonest = length(H) ? H[1] : null
 
 /// Drops every timer of the record (its owner's teardown, or its last timer leaving).
-/proc/timers_clear(datum/scheduler_record/rec)
+/proc/timers_clear(datum/scheduler_record/rec) as null
 	rec.timers = null
 	rec.timer_heap = null
 	rec.timer_soonest = null
@@ -210,7 +212,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 // ---- the due-order heap (rec.timer_heap) ----
 
 /// Adds timer `id` due at `due` to the heap. A heap that has grown past the live timers (cancellations leave stale entries) is rebuilt first.
-/proc/timer_heap_push(datum/scheduler_record/rec, due, id)
+/proc/timer_heap_push(datum/scheduler_record/rec, due as num, id as num) as null
 	var/list/H = rec.timer_heap
 	if(!H)
 		rec.timer_heap = H = list()
@@ -235,7 +237,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 		child = parent
 
 /// Removes the root of the heap (the earliest (due, id) pair).
-/proc/timer_heap_pop(datum/scheduler_record/rec)
+/proc/timer_heap_pop(datum/scheduler_record/rec) as null
 	var/list/H = rec.timer_heap
 	var/count = length(H) / SCHED_TIMER_HEAP_STRIDE
 	if(count <= 1)
@@ -271,7 +273,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 		parent = best
 
 /// Drops stale entries (timers cancelled or fired since they were pushed) from the root until it names a live timer.
-/proc/timer_heap_clean_top(datum/scheduler_record/rec)
+/proc/timer_heap_clean_top(datum/scheduler_record/rec) as null
 	var/list/H = rec.timer_heap
 	while(length(H))
 		if(rec.timers && timer_index(rec, H[2]))
@@ -280,7 +282,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 		H = rec.timer_heap
 
 /// Rebuilds the heap from the live timers (a heap that outgrew them through cancellations, or one lost to a bad write).
-/proc/timer_heap_rebuild(datum/scheduler_record/rec)
+/proc/timer_heap_rebuild(datum/scheduler_record/rec) as null
 	rec.timer_heap = null
 	var/list/T = rec.timers
 	for(var/i in 1 to length(T) step SCHED_TIMER_STRIDE)
@@ -305,7 +307,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 			child = parent
 
 /// Cancels timer `id` on E. Always safe: nothing is suspended inside a timer.
-/proc/timer_cancel(datum/E, id)
+/proc/timer_cancel(datum/E, id as num) as num
 	var/datum/owner = E || timer_global_owner()
 	var/datum/scheduler_record/rec = owner.sched_rec
 	var/at = timer_index(rec, id)
@@ -316,15 +318,15 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return TRUE
 
 /// How many timer_schedule() timers E has pending.
-/datum/time_scheduler/proc/timer_count(datum/E)
+/datum/time_scheduler/proc/timer_count(datum/E) as num
 	return length(E?.sched_rec?.timers) / SCHED_TIMER_STRIDE
 
-/proc/timer_pending(datum/E, id)
+/proc/timer_pending(datum/E, id as num) as num
 	var/datum/owner = E || timer_global_owner()
 	return timer_index(owner.sched_rec, id) != 0
 
 /// Deciseconds of E's timer clock left on timer `id`, or null.
-/proc/timer_left(datum/E, id)
+/proc/timer_left(datum/E, id as num) as num
 	var/datum/owner = E || timer_global_owner()
 	var/datum/scheduler_record/rec = owner.sched_rec
 	var/at = timer_index(rec, id)
@@ -333,7 +335,7 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return max(rec.timers[at + 1] - timer_local(rec), 0)
 
 /// The rate of E's timer clock: 0 while suspended, else its clock domain's rate.
-/proc/timer_rate(datum/scheduler_record/rec)
+/proc/timer_rate(datum/scheduler_record/rec) as num
 	if(entity_suspended(rec))
 		return 0
 	var/clock_id = rec.owner()?.timer_clock()
@@ -343,15 +345,15 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	return C ? clock_rate(rec, C.idx) : 1
 
 /proc/timer_local(datum/scheduler_record/rec) as num
-	var/list/K = rec.tclock
+	var/list/K /*: list(null|num) */ = rec.tclock
 	if(!K)
 		rec.tclock = K = list(OWN_CLOCK_START, rec.sched.now(), timer_rate(rec))
 	return K[1] + (rec.sched.now() - K[2]) * K[3]
 
 /// A clock effect or suspension changed on `rec`: fold elapsed time in at the old rate,
 /// take the new one, and move the wheel deadline.
-/proc/timers_rate_changed(datum/scheduler_record/rec)
-	var/list/K = rec.tclock
+/proc/timers_rate_changed(datum/scheduler_record/rec) as null
+	var/list/K /*: list(null|num) */ = rec.tclock
 	if(!K)
 		return
 	var/new_rate = timer_rate(rec)
@@ -363,29 +365,48 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 	timers_arm(rec)
 
 /// Rescans rec.timers for the soonest due time and arms the wheel for it.
-/proc/timers_reschedule(datum/scheduler_record/rec)
+/proc/timers_reschedule(datum/scheduler_record/rec) as null
 	timers_recompute_soonest(rec)
 	timers_arm(rec)
 
 /// Arms (or cancels) the owner's wheel deadline for the cached timer_soonest. O(1) in timers.
-/proc/timers_arm(datum/scheduler_record/rec)
-	if(rec.torn_down || !rec.owner())
+/proc/timers_arm(datum/scheduler_record/rec) as null
+	if(rec.torn_down)
+		return
+	var/datum/owner = rec.owner() // resolved once: a turf's text handle is parsed or looked up, not a slot read
+	if(!owner)
 		return
 	var/datum/scheduled_behaviour/B = definition_registry().timer_behaviour
 	var/soonest = rec.timer_soonest
 	if(!rec.timers || isnull(soonest))
-		deadline_cancel_after(rec.owner(), B)
+		deadline_cancel_after(owner, B)
 		return
 	var/rate = rec.tclock[3]
 	if(rate <= 0)
-		deadline_cancel_after(rec.owner(), B)
+		deadline_cancel_after(owner, B)
 		return
-	deadline_deadline(rec.owner(), CEILING(max(soonest - timer_local(rec), 0) / rate, 1), B)
+	if(istext(rec.owner_h))
+		timer_turf_first_arm_note(owner, rec)
+	deadline_deadline(owner, CEILING(max(soonest - timer_local(rec), 0) / rate, 1), B)
+
+/// Turf timers armed on the wheel since boot (each arming of a turf owner's soonest timer), for the boot census and the metrics.
+GLOBAL_VAR_INIT(timers_turf_armed, 0) //: num
+
+/// A timer owned by a turf is armed: counted, and the first arming per turf type is logged (turf timers did not run from 2026-11-05 until the
+/// scheduler read text handles, so what a type starts doing is worth one line).
+/proc/timer_turf_first_arm_note(datum/owner, datum/scheduler_record/rec) as null
+	GLOB.timers_turf_armed++
+	var/static/alist/told = alist()
+	if(told[owner.type])
+		return
+	told[owner.type] = TRUE
+	// The owner handle is the turf's key text: "<scramble>t<x>:<y>:<z>", then "#<generation>" on a released level or a backing slot.
+	log_world("scheduler: first timer armed on a turf of [owner.type] ([length(rec.timers) / SCHED_TIMER_STRIDE] pending on [owner], handle [rec.owner_h]; first handler [rec.timers[3]]); [GLOB.timers_turf_armed] turf timer arming(s) since boot")
 
 /// Calls a stored proc: a global proc with the arguments, or a type proc on `E`. proc_ref is a timer row's, written only by the proc-ref
 /// slots of timer_schedule_list() / timer_row_add() (an IO job's callback runs through io_callback_fire(), io/jobs.dm, behind the guard).
 /// `is_global`: deferred_proc_is_global(proc_ref), when the caller recorded it; null decides here.
-/proc/deferred_invoke(datum/E, proc_ref, list/call_args, is_global = null)
+/proc/deferred_invoke(datum/E, proc_ref /*: /proc */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, is_global = null as num) /*returns: dispatch(E,proc_ref)*/
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 	if(E && GLOB.pipeline_traced[E.handle_slot])
 		GLOB.pipeline_traced[E.handle_slot]++
@@ -402,14 +423,14 @@ GLOBAL_VAR_INIT(handle_resolve_nulled, 0)
 
 /datum/time_scheduler/var/callees_slept = 0 as num
 /// Test hook: while set, a sleeping callee is counted and logged but does not fail the test.
-GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
+GLOBAL_VAR_INIT(timer_expect_sleep, FALSE) //: num|null
 
 /// Runs a scheduler callback without letting it stall the scheduler. The call goes through
 /// a waitfor = FALSE trampoline: if the callee sleeps, control comes back here at once, the
 /// rest of the callee finishes on its own later, and the sleep is reported. Returns the
 /// callee's return value, or CALLEE_SLEPT. Runtimes re-throw as before.
-/proc/deferred_guarded_call(datum/E, proc_ref, list/call_args, is_global = null)
-	var/list/state = list(TRUE, null, null, FALSE) // running, result, exception, abandoned
+/proc/deferred_guarded_call(datum/E, proc_ref /*: /proc */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, is_global = null as num) as num|text
+	var/list/state /*: list(null|num) */ = list(TRUE, null, null, FALSE) // running, result, exception, abandoned
 	deferred_trampoline(state, E, proc_ref, call_args, is_global)
 	if(state[3])
 		throw state[3]
@@ -428,7 +449,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 #endif
 	return CALLEE_SLEPT
 
-/proc/deferred_trampoline(list/state, datum/E, proc_ref, list/call_args, is_global = null)
+/proc/deferred_trampoline(list/state /*: list(null|num) */, datum/E, proc_ref /*: /proc */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, is_global = null as num) as null
 	set waitfor = FALSE // ALLOW(scheduler): scheduler sleep-guard trampoline (detects callees that sleep)
 	try
 		state[2] = deferred_invoke(E, proc_ref, call_args, E ? is_global : TRUE)
@@ -546,7 +567,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 // time_scheduler().after_unique() / time_scheduler().after_replace() / time_scheduler().cancel_calls() / time_scheduler().timer_count() macros.
 
 /// The position in rec.timers of a pending timer calling `proc_ref` with `call_args`, or 0.
-/datum/time_scheduler/proc/timer_find(datum/scheduler_record/rec, proc_ref, list/call_args)
+/datum/time_scheduler/proc/timer_find(datum/scheduler_record/rec, proc_ref /*: /proc|text */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as num
 	var/list/T = rec?.timers
 	for(var/i in 1 to length(T) step SCHED_TIMER_STRIDE)
 		if(T[i + 2] != proc_ref)
@@ -565,7 +586,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 	return 0
 
 /// TRUE when a captured argument is what capturing `arg` now would give (datums as handles).
-/proc/captured_matches(captured_value, arg)
+/proc/captured_matches(captured_value, arg) as num
 	var/list/result = capture_value(arg, 0)
 	if(!result)
 		return FALSE
@@ -576,7 +597,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 /// timer_schedule(), unless the same call (owner, proc, arguments) is already pending: then
 /// nothing, and the pending timer's id is returned. (Was TIMER_UNIQUE.)
-/datum/time_scheduler/proc/after_unique(datum/E, delay, proc_ref, list/call_args = null)
+/datum/time_scheduler/proc/after_unique(datum/E, delay as num, proc_ref /*: /proc|text */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */ = null) /*returns: num|list(json|path|/datum)*/
 	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
@@ -589,7 +610,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 /// timer_schedule(), replacing the same call if it is pending: the delay restarts. (Was
 /// TIMER_UNIQUE | TIMER_OVERRIDE.)
-/datum/time_scheduler/proc/after_replace(datum/E, delay, proc_ref, list/call_args = null)
+/datum/time_scheduler/proc/after_replace(datum/E, delay as num, proc_ref /*: /proc|text */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */ = null) as num
 	PROC_SLOT(proc_ref)
 	if(isnull(E))
 		E = timer_global_owner()
@@ -601,7 +622,7 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 	return rx_after(E, delay, proc_ref, null, CLOCK_OWN, length(call_args) ? call_args : null, FALSE)
 
 /// Cancels every pending timer on E that calls `proc_ref`, whatever its arguments.
-/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref) as num
+/datum/time_scheduler/proc/cancel_calls(datum/E, proc_ref /*: /proc|text */) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	var/list/T = rec?.timers
 	. = 0
@@ -620,10 +641,10 @@ GLOBAL_VAR_INIT(timer_expect_sleep, FALSE)
 
 /// Set by an every() fire that ran none of its holder's work (its gate skipped the run, or it only queued it): the timer that fired it does not
 /// redraw the holder (refresh_dispatched()). Cleared around each timer call.
-GLOBAL_VAR_INIT(timer_fire_quiet, FALSE)
+GLOBAL_VAR_INIT(timer_fire_quiet, FALSE) //: num|null
 
 /// The churn census name of a fired timer: the handler an after() timer wraps (rx_timer_fire), and the number of a type-level every().
-/proc/timer_census_name(proc_ref, list/captured)
+/proc/timer_census_name(proc_ref /*: /proc|text */, list/captured) as text
 	if(proc_ref != GLOBAL_PROC_REF(rx_timer_fire) || length(captured) < 5)
 		return "[proc_ref]"
 	var/handler = captured[2]

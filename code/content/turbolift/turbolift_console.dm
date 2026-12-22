@@ -9,7 +9,7 @@
 
 	var/tmp/datum/turbolift/lift
 
-/obj/structure/lift/set_dir(newdir)
+/obj/structure/lift/set_dir(newdir as num)
 	. = ..()
 	set_pixel_x(0)
 	set_pixel_y(0)
@@ -23,7 +23,7 @@
 		set_pixel_x(32)
 
 /// `stance`: the touch's stance (a tgui button press is a plain press).
-/obj/structure/lift/proc/pressed(mob/user, stance = I_HELP)
+/obj/structure/lift/proc/pressed(mob/user, stance = I_HELP as text) as null
 	if(!istype(user, /mob/living/silicon))
 		if(stance == I_HURT)
 			act_message(user, null, others = span_danger("%U% hammers on the lift button!"), chat_type = MESSAGE_TYPE_WARNING)
@@ -43,17 +43,17 @@ CAPABILITIES(/obj/structure/lift)
 	return OP_OK
 
 /// Old attack_hand with a harmful stance.
-/obj/structure/lift/proc/interaction_hammer(datum/act/op/A)
+/obj/structure/lift/proc/interaction_hammer(datum/act/op/A) as num
 	interact(A.actor, I_HURT)
 	return OP_OK
 
 /// Old attack_hand with any other stance.
-/obj/structure/lift/proc/interaction_hand(datum/act/op/A)
+/obj/structure/lift/proc/interaction_hand(datum/act/op/A) as num
 	interact(A.actor, I_HELP)
 	return OP_OK
 
 /// `stance`: the touch's stance, passed on to pressed().
-/obj/structure/lift/interact(mob/user, stance = I_HELP)
+/obj/structure/lift/interact(mob/user, stance = I_HELP as text)
 	if(!lift().is_functional())
 		return 0
 	return 1
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/structure/lift)
 	var/datum/turbolift_floor/floor
 
 
-/obj/structure/lift/button/proc/reset()
+/obj/structure/lift/button/proc/reset() as null
 	set_light_up(FALSE)
 
 // Hit it with a PDA or ID to enable priority call mode
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/structure/lift/button)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/lift/button/proc/interaction_item(datum/act/op/A)
+/obj/structure/lift/button/proc/interaction_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/obj/item/card/id/id = W.GetID()
 	if(istype(id))
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/structure/lift/button)
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/structure/lift/button/interact(mob/user, stance = I_HELP)
+/obj/structure/lift/button/interact(mob/user, stance = I_HELP as text)
 	if(!..())
 		return
 	if(lift().fire_mode || lift().priority_mode)
@@ -107,10 +107,10 @@ CAPABILITIES(/obj/structure/lift/button)
 		return
 	lift().queue_move_to(floor)
 
-/obj/structure/lift/button/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/structure/lift/button/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
-/obj/structure/lift/button/proc/light_up()
+/obj/structure/lift/button/proc/light_up() as null
 	set_light_up(TRUE)
 
 /obj/structure/lift/button/draw(datum/look/look)
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/structure/lift/button)
 
 // Hit it with a PDA or ID to enable priority call mode
 /// Old attackby.
-/obj/structure/lift/panel/proc/interaction_item(datum/act/op/A)
+/obj/structure/lift/panel/proc/interaction_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/obj/item/card/id/id = W.GetID()
 	if(istype(id))
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/structure/lift/button)
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/structure/lift/panel/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/structure/lift/panel/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/structure/lift/panel/interact(mob/user)
@@ -176,12 +176,12 @@ CAPABILITIES(/obj/structure/lift/panel)
 
 /// /obj/structure/lift/panel's window data.
 /obj/structure/lift/panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))|num) */ = list()
 
 	data["doors_open"] = !!lift().doors_are_open()
 	data["fire_mode"] = !!lift().fire_mode
 
-	var/list/floors = list()
+	var/list/floors /*: list(list(text = null|num|text)) */ = list()
 	for(var/i in lift().floors.len to 1 step -1)
 		var/datum/turbolift_floor/floor = lift().floors[i]
 		floors.Add(list(list(
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/structure/lift/panel)
 
 	return data
 
-/obj/structure/lift/panel/proc/ui_act_move_to_floor(datum/act/op/A, ref)
+/obj/structure/lift/panel/proc/ui_act_move_to_floor(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/datum/turbolift_floor/target_floor = ui_member(ref, lift()?.floors, /datum/turbolift_floor)
 	if(!target_floor)
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/structure/lift/panel)
 	lift().queue_move_to(target_floor)
 	pressed(user)
 
-/obj/structure/lift/panel/proc/ui_act_toggle_doors(datum/act/op/A)
+/obj/structure/lift/panel/proc/ui_act_toggle_doors(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(lift().doors_are_open())
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/structure/lift/panel)
 	if(.)
 		pressed(user)
 
-/obj/structure/lift/panel/proc/ui_act_emergency_stop(datum/act/op/A)
+/obj/structure/lift/panel/proc/ui_act_emergency_stop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	lift().emergency_stop()

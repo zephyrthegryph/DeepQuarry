@@ -77,10 +77,10 @@ They're also cool, and Rykka/Nyria wrote this uwu
 	var/obj/item/clothing/head/hat = null // The hat the yeen is wearing when initialized, var will update with the chosen hat.
 
 // Silly stuff. HATS! Give your yeen a hat today <3
-/mob/living/simple_mob/animal/hyena/proc/remove_hat_op(datum/act/op/A)
+/mob/living/simple_mob/animal/hyena/proc/remove_hat_op(datum/act/op/A) as null
 	drop_hat(A.actor)
 
-/mob/living/simple_mob/animal/hyena/proc/drop_hat(mob/user)
+/mob/living/simple_mob/animal/hyena/proc/drop_hat(mob/user) as null
 	if(hat)
 		var/obj/item/clothing/head/old_hat = rel_take(src, nameof(hat))
 		old_hat.forceMove(get_turf(user))
@@ -94,10 +94,10 @@ They're also cool, and Rykka/Nyria wrote this uwu
 			return
 		to_chat(user, span_notice("\The [src] is not wearing a hat!"))
 
-/mob/living/simple_mob/animal/hyena/proc/give_hat_op(datum/act/op/A)
+/mob/living/simple_mob/animal/hyena/proc/give_hat_op(datum/act/op/A) as null
 	take_hat(A.actor)
 
-/mob/living/simple_mob/animal/hyena/proc/take_hat(mob/user)
+/mob/living/simple_mob/animal/hyena/proc/take_hat(mob/user) as null
 	if(hat)
 		if(user == src)
 			to_chat(user, span_notice("You already have a hat!"))

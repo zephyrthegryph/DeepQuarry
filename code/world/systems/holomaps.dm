@@ -9,19 +9,19 @@ SYSTEM_DEF(holomaps)
 		/datum/system/atoms
 	)
 	var/static/holomaps_initialized = FALSE as num
-	var/static/list/holoMiniMaps = list()
-	var/static/list/extraMiniMaps = list()
+	var/static/list/holoMiniMaps = list() //: list(/icon)
+	var/static/list/extraMiniMaps = list() //: list(text = /icon)
 
 
 /datum/system/holomaps/initialize()
 	generateHoloMinimaps()
 
-/datum/system/holomaps/stat_entry(msg)
+/datum/system/holomaps/stat_entry(msg as text)
 	if (!GLOB.Debug2)
 		return // Only show up in stat panel if debugging is enabled.
 	. = ..()
 
-/datum/system/holomaps/proc/dump_nanomap_icons()
+/datum/system/holomaps/proc/dump_nanomap_icons() as /list /*returns: list(text = text)*/
 	. = list()
 
 	// Only the levels rendered at init: z-levels added since (an expedition's preallocated

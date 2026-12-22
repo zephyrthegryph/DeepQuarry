@@ -95,7 +95,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	owns_one(nameof(energy_ball), /obj/effect/overlay/energy_ball)
 
 
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -110,12 +110,12 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	icon_state = "force_missile"
 	damage = 20
 
-/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/energy/homing_bolt/launch_projectile(atom/target, target_zone as text, atom/movable/user, params, angle_override as num, forced_spread = 0 as num)
 	..()
 	if(target)
 		set_homing_target(target)
 
-/obj/item/projectile/energy/homing_bolt/fire(angle, atom/direct_target)
+/obj/item/projectile/energy/homing_bolt/fire(angle as num, atom/direct_target)
 	..()
 	set_pixel_speed(0.5)
 
@@ -123,7 +123,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 
 // Charges a tesla shot, while emitting a dangerous electric field. The exosuit is immune to electric damage while this is ongoing.
 // It also briefly blinds anyone looking directly at the mech without flash protection.
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/electric_defense(atom/target) as null
 	if(energy_ball || after_pending(src, "energy_ball"))
 		log_game("[key_name(src)] electric defense ignored: a charge is already running")
 		return // one charge at a time: a second would restart the countdown and keep the first one's saved shock resist as the shield
@@ -145,10 +145,10 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	energy_ball_pulse(1, old_shock_resist)
 
 /// One second of the charging energy ball (10 pulses), then the discharge.
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_pulse(i, old_shock_resist)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_pulse(i as num, old_shock_resist as num) as null
 	energy_ball.adjust_scale(0.5 + (i/10))
 	set_glow(energy_ball, GLOW(i/2, i/2, "#0000FF"))
-	for(var/thing in range(3, src))
+	for(var/thing in exterior_range(3, src))
 		// This is stupid because mechs are stupid and not mobs.
 		if(isliving(thing))
 			var/mob/living/L = thing
@@ -170,16 +170,16 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 		return
 	after(src, 1 SECOND, PROC_REF(energy_ball_discharge), key = "energy_ball", with = list(old_shock_resist))
 
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_discharge(old_shock_resist)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_discharge(old_shock_resist) as null
 
 	// Shoot a tesla bolt, and flashes people who are looking at the mecha without sufficent eye protection.
 	visible_message(span_warning("\The [energy_ball] explodes in a flash of light, sending a shock everywhere!"))
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGBOLT, extrarange = 30)
 	tesla_zap(src.loc, 5, ELECTRIC_ZAP_POWER, FALSE, current_jumps = 1)
-	for(var/mob/living/L in viewers(src))
+	for(var/mob/living/L in exterior_viewers(src))
 		if(L == src)
 			continue
-		var/dir_towards_us = get_dir(L, src)
+		var/dir_towards_us = exterior_get_dir(L, src)
 		if(L.dir && L.dir & dir_towards_us)
 			to_chat(L, span_danger("The flash of light blinds you briefly."))
 			L.flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = TRUE)
@@ -190,13 +190,13 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 
 	after(src, 1 SECOND, PROC_REF(energy_ball_done), with = list(old_shock_resist))
 
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_done(old_shock_resist)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/energy_ball_done(old_shock_resist as num) as null
 	// Resist resistance to old value.
 	shock_resist = old_shock_resist // Not using initial() in case the value gets modified by an admin or something.
 
 #undef ELECTRIC_ZAP_POWER
 
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/launch_rockets(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced)
 	new /obj/effect/explosion(T) // Weak explosions don't produce this on their own, apparently.
 	explosion(T, 0, 0, 2, adminlog = FALSE)
 
-/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/gygax/dark/advanced/proc/launch_microsingularity(atom/target) as null
 	var/turf/T = get_turf(target)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% fires an energetic sphere into the air!")))
 	play_sfx(src, SFX_WEAPONS_LASER)
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/microsingulo)
 	configure(light_glow(range = 4, power = 5, color = "#2ECCFA"))
 
 /obj/effect/temporary_effect/pulse/microsingulo/on_pulse()
-	for(var/atom/A in range(pull_radius, src))
+	for(var/atom/A in exterior_range(pull_radius, src))
 		A.singularity_pull(src, pull_strength)
 
 // The Advanced Dark Gygax's AI.

@@ -24,7 +24,7 @@ GLOBAL_LIST_INIT(wiki_required_system_guides, list(
 ))
 
 /// Category -> list(missing names) and the number checked, for every category. The coverage report.
-/proc/wiki_coverage_report()
+/proc/wiki_coverage_report() as /list
 	var/list/index = wiki_index()
 	var/list/missing = list()
 	var/list/checked = list()
@@ -129,7 +129,7 @@ GLOBAL_LIST_INIT(wiki_required_system_guides, list(
 		TEST_ASSERT(length(names) <= ceiling, "[category]: [length(names)], above the ratchet of [ceiling]; document them: [english_list(names.Copy(1, min(length(names), 20) + 1))]")
 
 /// The text of a body, flattened for reading: every block's text, items, rows and tabs, one line each.
-/proc/wiki_flatten_blocks(list/blocks, list/into)
+/proc/wiki_flatten_blocks(list/blocks, list/into) as null
 	for(var/list/block in blocks)
 		if(block["t"])
 			into += "  [block["k"]]: [block["t"]]"

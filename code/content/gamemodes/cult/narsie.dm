@@ -1,5 +1,5 @@
-GLOBAL_VAR_INIT(narsie_behaviour, "CultStation13")
-GLOBAL_VAR_INIT(narsie_cometh, 0)
+GLOBAL_VAR_INIT(narsie_behaviour, "CultStation13") //: text|null
+GLOBAL_VAR_INIT(narsie_cometh, 0) //: num|null
 /obj/singularity/narsie //Moving narsie to its own file for the sake of being clearer
 	resistance_flags = BOMB_PROOF
 	name = "Nar-Sie"
@@ -39,10 +39,10 @@ CAPABILITIES(/obj/singularity/narsie/large)
 /// The first Nar-Sie to rise calls the evacuation (after_init()).
 /obj/singularity/narsie/large/var/calls_evac = FALSE as num
 
-/obj/singularity/narsie/large/proc/call_evac_after_init(datum/act/A)
+/obj/singularity/narsie/large/proc/call_evac_after_init(datum/act/A) as null
 	narsie_call_evac()
 
-/obj/singularity/narsie/large/proc/announce_arrival()
+/obj/singularity/narsie/large/proc/announce_arrival() as null
 	if(announce)
 		to_chat(world, span_world(span_narsie(span_red("[uppertext(name)] HAS RISEN"))))
 		world << sound('sound/effects/weather/old_wind/wind_5_1.ogg') // For some reason different wind sound path
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		mezzer()
 
 /obj/singularity/narsie/large/eat()
-	for (var/turf/A in orange(consume_range, src))
+	for (var/turf/A in exterior_orange(consume_range, src))
 		consume(A)
 
 /obj/singularity/narsie/mezzer()
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	else if(istype(A, /obj/structure/cult))
 		consumed(A, src)
 
-/obj/singularity/narsie/move(force_move = 0)
+/obj/singularity/narsie/move(force_move = 0 as num)
 	if(!move_self)
 		return 0
 
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	drift(movement_dir, 1, 0.1 SECONDS)
 	return 1
 
-/obj/singularity/narsie/large/move(force_move = 0)
+/obj/singularity/narsie/large/move(force_move = 0 as num)
 	if(!move_self)
 		return 0
 
@@ -129,14 +129,14 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	after(src, 1 SECOND, PROC_REF(large_step), with = list(movement_dir))
 	return 1
 
-/obj/singularity/narsie/large/proc/large_step(movement_dir)
+/obj/singularity/narsie/large/proc/large_step(movement_dir as num) as null
 	step(src, movement_dir)
 	narsiefloor(get_turf(loc))
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(M.client)
 			M.see_narsie(src,movement_dir)
 
-/obj/singularity/narsie/proc/narsiefloor(turf/T)//leaving "footprints"
+/obj/singularity/narsie/proc/narsiefloor(turf/T) as null//leaving "footprints"
 	if(!(istype(T, /turf/simulated/wall/cult)||istype(T, /turf/space)))
 		if(T.icon_state != "cult-narsie")
 			T.desc = "something that goes beyond your understanding went this way."
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 			T.set_icon_state("cult-narsie")
 			set_glow(T, GLOW(1, null, null))
 
-/obj/singularity/narsie/proc/narsiewall(turf/T)
+/obj/singularity/narsie/proc/narsiewall(turf/T) as null
 	T.desc = "An opening has been made on that wall, but who can say if what you seek truly lies on the other side?"
 	T.set_icon('icons/turf/walls.dmi')
 	T.set_icon_state("cult-narsie")
@@ -162,8 +162,8 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	else if(GLOB.narsie_behaviour == "Nar-Singulo")
 		old_narsie(A)
 
-/obj/singularity/narsie/proc/new_narsie(const/atom/A)
-	if (istype(A, /mob/) && (get_dist(A, src) <= 7))
+/obj/singularity/narsie/proc/new_narsie(const/atom/A) as num
+	if (istype(A, /mob/) && (exterior_dist(A, src) <= 7))
 		var/mob/M = A
 
 		if(in_godmode(M))
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 
 //TURF PROCESSING
 	else if (isturf(A))
-		var/dist = get_dist(A, src)
+		var/dist = exterior_dist(A, src)
 
 		for (var/atom/movable/AM in contents_of(A))
 			if (dist <= consume_range)
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 				T.holy = 0 //Nar-Sie doesn't give a shit about sacred grounds.
 			T.cultify()
 
-/obj/singularity/narsie/proc/old_narsie(const/atom/A)
+/obj/singularity/narsie/proc/old_narsie(const/atom/A) as num
 	if(!(A.singuloCanEat()))
 		return 0
 
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		if (A)
 			spent(A)
 	else if (isturf(A))
-		var/dist = get_dist(A, src)
+		var/dist = exterior_dist(A, src)
 
 		for (var/atom/movable/AM2 in contents_of(A))
 			if (AM2 == src) // This is the snowflake.
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		if (A)
 			consumed(A, src)
 	else if (isturf(A))
-		var/dist = get_dist(A, src)
+		var/dist = exterior_dist(A, src)
 
 		for (var/atom/movable/AM2 in contents_of(A))
 			if (AM2 == src) // This is the snowflake.
@@ -264,8 +264,8 @@ CAPABILITIES(/obj/singularity/narsie/large)
 			var/turf/T2 = A
 			T2.ChangeTurf(get_base_turf_by_area(A))
 
-/obj/singularity/narsie/proc/pickcultist() //Narsie rewards his cultists with being devoured first, then picks a ghost to follow. --NEO
-	var/list/cultists = list()
+/obj/singularity/narsie/proc/pickcultist() as null //Narsie rewards his cultists with being devoured first, then picks a ghost to follow. --NEO
+	var/list/cultists /*: list(/mob/living|/mob/living/carbon/human|/mob/observer/dead) */ = list()
 	for(var/datum/mind/cult_nh_mind in antag_cult().current_antagonists)
 		if(!cult_nh_mind.current)
 			continue
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/singularity/narsie/large)
 		return
 		//no living humans, follow a ghost instead.
 
-/obj/singularity/narsie/proc/acquire(const/mob/food)
+/obj/singularity/narsie/proc/acquire(const/mob/food) as null
 	var/capname = uppertext(name)
 
 	to_chat(target, span_boldnotice("[capname] HAS LOST INTEREST IN YOU."))
@@ -349,19 +349,19 @@ CAPABILITIES(/obj/singularity/narsie/large)
 	for (var/turf/T in trange(consume_range, src))
 		consume(T)
 
-/obj/singularity/narsie/proc/narsie_spawn_animation()
+/obj/singularity/narsie/proc/narsie_spawn_animation() as null
 	set_icon('icons/obj/narsie_spawn_anim.dmi')
 	set_dir(SOUTH)
 	move_self = 0
 	flick("narsie_spawn_anim",src)
 	after(src, 1.1 SECONDS, PROC_REF(after_animation))
 
-/obj/singularity/narsie/proc/after_animation()
+/obj/singularity/narsie/proc/after_animation() as null
 	move_self = 1
 	set_icon(initial(icon))
 
 /// Nar-Sie has come: the evacuation shuttle is called and cannot be recalled.
-/proc/narsie_call_evac()
+/proc/narsie_call_evac() as null
 	if(SSemergency_shuttle)
 		SSemergency_shuttle.call_evac()
 		SSemergency_shuttle.make_launch_irrevocable()	// Cannot recall

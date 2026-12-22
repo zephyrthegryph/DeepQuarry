@@ -10,7 +10,7 @@
 
 	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING) as num
 	/// Occupants the soulcatcher creates and owns (lazy; deleted with it). Each names it back through `soulcatcher`.
-	var/list/brainmobs
+	var/list/brainmobs //: list(/mob/living/carbon/brain/caught_soul)
 	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'." as text
 
 CAPABILITIES(/datum/nifsoft/soulcatcher)
@@ -26,7 +26,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 		show_settings(nif().human)
 		after(src, 0, PROC_REF(deactivate))
 
-/datum/nifsoft/soulcatcher/deactivate(force = FALSE)
+/datum/nifsoft/soulcatcher/deactivate(force = FALSE as num)
 	if((. = ..()))
 		return TRUE
 
@@ -46,21 +46,21 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 		revoke(nif().human, granted_verb(/mob/proc/nsay), src)
 		revoke(nif().human, granted_verb(/mob/proc/nme), src)
 
-/datum/nifsoft/soulcatcher/proc/save_settings()
+/datum/nifsoft/soulcatcher/proc/save_settings() as num
 	if(!nif())
 		return
 	nif().save_data["[list_pos]"] = inside_flavor
 	return TRUE
 
-/datum/nifsoft/soulcatcher/proc/load_settings()
+/datum/nifsoft/soulcatcher/proc/load_settings() as num
 	if(!nif())
 		return
-	var/load = nif().save_data["[list_pos]"]
+	var/load = text_or_null(nif().save_data["[list_pos]"])
 	if(load)
 		inside_flavor = load
 	return TRUE
 
-/datum/nifsoft/soulcatcher/proc/notify_into(message)
+/datum/nifsoft/soulcatcher/proc/notify_into(message as text) as null
 	var/obj/item/nif/nif_item = nif()
 	var/sound = nif_item.good_sound
 
@@ -77,7 +77,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 				html = span_nif(span_bold("\[[icon2html(nif_item.big_icon, CS.client)]NIF\]") + message))
 		CS << sound
 
-/datum/nifsoft/soulcatcher/proc/say_into(message, mob/living/sender, mob/eyeobj, whisper)
+/datum/nifsoft/soulcatcher/proc/say_into(message as text, mob/living/sender, mob/eyeobj, whisper) as null
 	var/obj/item/nif/nif_item = nif()
 	var/sender_name = eyeobj ? eyeobj.name : sender.name
 
@@ -111,7 +111,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 
 	sender.log_talk("NSAY (NIF:[nif().human.real_name]): [message]", LOG_SAY, color="#ff00c8")
 
-/datum/nifsoft/soulcatcher/proc/emote_into(message, mob/living/sender, mob/eyeobj, whisper)
+/datum/nifsoft/soulcatcher/proc/emote_into(message as text, mob/living/sender, mob/eyeobj, whisper) as null
 	var/obj/item/nif/nif_item = nif()
 	var/sender_name = eyeobj ? eyeobj.name : sender.name
 
@@ -140,11 +140,11 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 
 	sender.log_message("NME (NIF:[nif().human.real_name]): [message]", LOG_EMOTE, color="#ff00c8")
 
-/datum/nifsoft/soulcatcher/proc/show_settings(mob/living/carbon/human/H)
+/datum/nifsoft/soulcatcher/proc/show_settings(mob/living/carbon/human/H) as num
 	return soul_settings_stage(H, list())
 
-/datum/nifsoft/soulcatcher/proc/soul_settings_stage(mob/living/carbon/human/H, list/soul_answers, mob/living/carbon/brain/caught_soul/selected_soul)
-	var/settings_list = list(
+/datum/nifsoft/soulcatcher/proc/soul_settings_stage(mob/living/carbon/human/H, list/soul_answers, mob/living/carbon/brain/caught_soul/selected_soul) as num
+	var/list/settings_list = list(
 	"Catching You \[[setting_flags & NIF_SC_CATCHING_ME ? "Enabled" : "Disabled"]\]" = NIF_SC_CATCHING_ME,
 	"Catching Prey \[[setting_flags & NIF_SC_CATCHING_OTHERS ? "Enabled" : "Disabled"]\]" = NIF_SC_CATCHING_OTHERS,
 	"Ext. Hearing \[[setting_flags & NIF_SC_ALLOW_EARS ? "Enabled" : "Disabled"]\]" = NIF_SC_ALLOW_EARS,
@@ -166,7 +166,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 				if(!("k155" in soul_answers))
 					open_request(src, /datum/prompt/text/soulcatcher_settings, PROC_REF(soul_settings_answered), answerer = nif().human, settings_operator = H, selected_soul = selected_soul, soul_answers = soul_answers, soul_key = "k155", question = "Type what the prey sees after being 'caught'. This will be printed after an intro ending with: \"Around you, you see...\" to the prey. If you already have prey, this will be printed to them after \"Your surroundings change to...\". Limit 2048 char.", title = "VR Environment", default = html_decode(inside_flavor), max_len = MAX_MESSAGE_LEN*2, multiline = TRUE)
 					return
-				var/new_flavor = soul_answers["k155"]
+				var/new_flavor = text_or_null(soul_answers["k155"])
 				if(isnull(new_flavor))
 					return
 				inside_flavor = new_flavor
@@ -199,7 +199,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 				var/flag = settings_list[choice]
 				return toggle_setting(flag)
 
-/datum/nifsoft/soulcatcher/proc/toggle_setting(flag)
+/datum/nifsoft/soulcatcher/proc/toggle_setting(flag as num) as num
 	setting_flags ^= flag
 
 	var/notify_message
@@ -246,7 +246,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 	return TRUE
 
 //Complex version for catching in-round characters
-/datum/nifsoft/soulcatcher/proc/catch_mob(mob/M)
+/datum/nifsoft/soulcatcher/proc/catch_mob(mob/M) as num
 	if(!M.mind)	return
 	if(!pref_allowed(M, nif(), PREF_SOUL_CAPTURE) && !isobserver(M)) return // Bypass pref check for observer join
 
@@ -308,7 +308,7 @@ CAPABILITIES(/datum/nifsoft/soulcatcher)
 
 	var/tmp/obj/item/nif/nif
 	var/tmp/datum/nifsoft/soulcatcher/soulcatcher
-	var/identifying_gender
+	var/identifying_gender as text|null
 
 CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	op("ar_project", menu(button = "AR/SR Project", desc = "Project your form into Augmented Reality for those around your predator with the appearance of your loaded character."), label("AR/SR Project"), needs(req_self()), then(PROC_REF(ar_project_op)))
@@ -326,7 +326,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	identifying_gender = text_or_null(client.prefs.read_preference(/datum/preference/choiced/gender/identifying))
 
 // the soulcatcher is told the mind unloaded.
-/mob/living/carbon/brain/caught_soul/on_destroy(force)
+/mob/living/carbon/brain/caught_soul/on_destroy(force as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(soulcatcher())
 		soulcatcher().notify_into("Mind unloaded: [name]")
@@ -384,7 +384,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 		return FALSE
 	.=..()
 
-/mob/living/carbon/brain/caught_soul/show_message(msg, type, alt, alt_type, chat_type)
+/mob/living/carbon/brain/caught_soul/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	if(ext_blind || !client)
 		return FALSE
 	..()
@@ -396,7 +396,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	else
 		return ..(A)
 
-/mob/living/carbon/brain/caught_soul/set_dir(direction)
+/mob/living/carbon/brain/caught_soul/set_dir(direction as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(eyeobj)
 		return eyeobj.set_dir(direction)
@@ -413,12 +413,12 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	if(has_status(STAT_MUTED)) return FALSE
 	soulcatcher().say_into(message,src,eyeobj,TRUE)
 
-/mob/living/carbon/brain/caught_soul/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/carbon/brain/caught_soul/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(has_status(STAT_MUTED)) return FALSE
 	soulcatcher().say_into(message,src,eyeobj)
 
-/mob/living/carbon/brain/caught_soul/emote(act, m_type = 1, message = null, typed = FALSE)
+/mob/living/carbon/brain/caught_soul/emote(act as text, m_type = 1 as num, message = null as text, typed = FALSE as num)
 	if(has_status(STAT_MUTED)) return FALSE
 	if (act == "me")
 		if(has_status(STAT_MUTED))
@@ -435,7 +435,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul)
 	else
 		return FALSE
 
-/mob/living/carbon/brain/caught_soul/custom_emote(m_type, message, typed = FALSE)
+/mob/living/carbon/brain/caught_soul/custom_emote(m_type as num, message as text, typed = FALSE as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(has_status(STAT_MUTED)) return FALSE
 	soulcatcher().emote_into(message,src,eyeobj)
@@ -462,7 +462,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	ref_one(nameof(parent_human))
 
 /// An AR soul looks through its brain mob and follows its owner's body (setup(), mapload = TRUE): INITIALIZE_HINT_QDEL when no brain mob with a client holds it.
-/mob/observer/eye/ar_soul/proc/setup_ar_soul(mapload)
+/mob/observer/eye/ar_soul/proc/setup_ar_soul(mapload as num) as num
 	var/mob/brainmob = loc
 	if(!istype(brainmob) || !brainmob.client)
 		return INITIALIZE_HINT_QDEL
@@ -479,7 +479,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	return INITIALIZE_HINT_NORMAL
 
 /// Time to play dressup: the soul wears its brain mob's character as a hologram.
-/mob/observer/eye/ar_soul/proc/dress_as_owner(datum/act/A)
+/mob/observer/eye/ar_soul/proc/dress_as_owner(datum/act/A) as null
 	var/mob/brainmob = eye_looker
 	if(QDELETED(brainmob) || !brainmob.client?.prefs)
 		return
@@ -489,7 +489,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	draw_now(mannequin)
 	set_icon(getHologramIcon(getCompoundIcon(mannequin)))
 
-/mob/observer/eye/ar_soul/EyeMove(n, direct)
+/mob/observer/eye/ar_soul/EyeMove(n /*: /turf */, direct as num)
 	var/initial = initial(sprint)
 	var/max_sprint = 50
 
@@ -510,14 +510,14 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 		sprint = initial
 	return 1
 
-/mob/observer/eye/ar_soul/proc/human_moved(datum/act/notice/A)
+/mob/observer/eye/ar_soul/proc/human_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!can_see(parent_human(),src))
 		forceMove(get_turf(parent_human()))
 
 ///////////////////
 //The catching hook
-/mob/living/proc/soulcatcher_on_mob_death()
+/mob/living/proc/soulcatcher_on_mob_death() as null
 	if(!mind)
 		return
 
@@ -532,9 +532,9 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 			gem.catch_mob(src, to_use_custom_name)
 			return
 		var/mob/living/carbon/human/HP = B.owner
-		var/mob/living/carbon/human/H = src
-		if(!istype(H))
+		if(!istype(src, /mob/living/carbon/human))
 			return
+		var/mob/living/carbon/human/H = src
 		if(istype(HP) && HP.nif && HP.nif.flag_check(NIF_O_SCOTHERS,NIF_FLAGS_OTHER))
 			var/datum/nifsoft/soulcatcher/SC = HP.nif.imp_check(NIF_SOULCATCHER)
 			if(istype(SC))
@@ -547,9 +547,9 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 				to_use_custom_name = name
 			gem.catch_mob(src, to_use_custom_name)
 			return
-		var/mob/living/carbon/human/H = src
-		if(!istype(H))
+		if(!istype(src, /mob/living/carbon/human))
 			return
+		var/mob/living/carbon/human/H = src
 		if(H.nif && H.nif.flag_check(NIF_O_SCMYSELF,NIF_FLAGS_OTHER)) //They are caught in their own NIF
 			var/datum/nifsoft/soulcatcher/SC = H.nif.imp_check(NIF_SOULCATCHER)
 			if(istype(SC))
@@ -557,20 +557,20 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 
 ///////////////////
 //Verbs for humans
-/mob/proc/nsay(message as text)
+/mob/proc/nsay(message as text) as null
 	set name = "NSay"
 	set desc = "Speak into your NIF's Soulcatcher."
 	set category = VERB_CAT_IC_NIF
 
 	src.nsay_act(message)
 
-/mob/proc/nsay_act(message as text)
+/mob/proc/nsay_act(message as text) as num
 	to_chat(src, span_warning("You must be a humanoid with a NIF implanted to use that."))
 
 /mob/living/carbon/human/nsay_act(message as text)
 	return nif_say_stage(message)
 
-/mob/living/carbon/human/proc/nif_say_stage(message, prompted = FALSE)
+/mob/living/carbon/human/proc/nif_say_stage(message as text, prompted = FALSE as num) as num
 	if(stat != CONSCIOUS)
 		to_chat(src,span_warning("You can't use NSay while unconscious."))
 		return
@@ -592,20 +592,20 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 		var/sane_message = sanitize(message)
 		SC.say_into(sane_message,src)
 
-/mob/proc/nme(message as message)
+/mob/proc/nme(message as message) as null
 	set name = "NMe"
 	set desc = "Emote into your NIF's Soulcatcher."
 	set category = VERB_CAT_IC_NIF
 
 	src.nme_act(message)
 
-/mob/proc/nme_act(message as message)
+/mob/proc/nme_act(message as message) as num
 	to_chat(src, span_warning("You must be a humanoid with a NIF implanted to use that."))
 
 /mob/living/carbon/human/nme_act(message as message)
 	return nif_emote_stage(message)
 
-/mob/living/carbon/human/proc/nif_emote_stage(message, prompted = FALSE)
+/mob/living/carbon/human/proc/nif_emote_stage(message as text, prompted = FALSE as num) as num
 	if(stat != CONSCIOUS)
 		to_chat(src,span_warning("You can't use NMe while unconscious."))
 		return
@@ -630,7 +630,7 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 
 ///////////////////
 //Verbs for soulbrains
-/mob/living/carbon/brain/caught_soul/proc/ar_project()
+/mob/living/carbon/brain/caught_soul/proc/ar_project() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(eyeobj)
 		to_chat(src,span_warning("You're already projecting in AR!"))
@@ -646,10 +646,10 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	new /mob/observer/eye/ar_soul(src, nif().human) // takes itself as our eye
 	soulcatcher().notify_into("[src] now AR projecting.")
 
-/mob/living/carbon/brain/caught_soul/proc/ar_project_op(datum/act/op/A)
+/mob/living/carbon/brain/caught_soul/proc/ar_project_op(datum/act/op/A) as null
 	ar_project()
 
-/mob/living/carbon/brain/caught_soul/proc/jump_to_owner()
+/mob/living/carbon/brain/caught_soul/proc/jump_to_owner() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!eyeobj)
 		to_chat(src,span_warning("You're not projecting into AR!"))
@@ -657,10 +657,10 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 
 	eyeobj.forceMove(get_turf(nif()))
 
-/mob/living/carbon/brain/caught_soul/proc/jump_to_owner_op(datum/act/op/A)
+/mob/living/carbon/brain/caught_soul/proc/jump_to_owner_op(datum/act/op/A) as null
 	jump_to_owner()
 
-/mob/living/carbon/brain/caught_soul/proc/reenter_soulcatcher()
+/mob/living/carbon/brain/caught_soul/proc/reenter_soulcatcher() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!eyeobj)
 		to_chat(src,span_warning("You're not projecting into AR!"))
@@ -669,16 +669,16 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	QDEL_NULL(eyeobj)
 	soulcatcher().notify_into("[src] ended AR projection.")
 
-/mob/living/carbon/brain/caught_soul/proc/reenter_soulcatcher_op(datum/act/op/A)
+/mob/living/carbon/brain/caught_soul/proc/reenter_soulcatcher_op(datum/act/op/A) as null
 	reenter_soulcatcher()
-/mob/living/carbon/brain/caught_soul/verb/nsay_brain(message as text)
+/mob/living/carbon/brain/caught_soul/verb/nsay_brain(message as text) as null
 	set name = "NSay"
 	set desc = "Speak into the NIF's Soulcatcher (circumventing AR speaking)."
 	set category = VERB_CAT_SOULCATCHER
 
 	return nif_brain_say_stage(message)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_stage(message, prompted = FALSE)
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_stage(message as text, prompted = FALSE as num) as null
 	if(!message)
 		if(!prompted)
 			open_request(src, /datum/prompt/text/soulcatcher_speech, PROC_REF(nif_brain_say_answered), answerer = src, question = "Type a message to say.", title = "Speak into Soulcatcher", encode = FALSE)
@@ -687,14 +687,14 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 		var/sane_message = sanitize(message)
 		soulcatcher().say_into(sane_message,src,null)
 
-/mob/living/carbon/brain/caught_soul/verb/nme_brain(message as message)
+/mob/living/carbon/brain/caught_soul/verb/nme_brain(message as message) as null
 	set name = "NMe"
 	set desc = "Emote into the NIF's Soulcatcher (circumventing AR speaking)."
 	set category = VERB_CAT_SOULCATCHER
 
 	return nif_brain_emote_stage(message)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_stage(message, prompted = FALSE)
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_stage(message as text, prompted = FALSE as num) as null
 	if(!message)
 		if(!prompted)
 			open_request(src, /datum/prompt/text/soulcatcher_speech, PROC_REF(nif_brain_emote_answered), answerer = src, question = "Type an action to perform.", title = "Emote into Soulcatcher", encode = FALSE)
@@ -715,56 +715,56 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 /mob/living/carbon/brain/caught_soul/proc/nif() as /obj/item/nif
 	return nif
 
-/mob/living/carbon/human/proc/nif_say_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/nif_say_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = nif_say_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/nif_say_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/human/proc/nif_say_apply(datum/act/request/A) as num
+	var/datum/request/ask = A.answer
 	return nif_say_stage(ask.value, TRUE)
 
-/mob/living/carbon/human/proc/nif_emote_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/nif_emote_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = nif_emote_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/nif_emote_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/human/proc/nif_emote_apply(datum/act/request/A) as num
+	var/datum/request/ask = A.answer
 	return nif_emote_stage(ask.value, TRUE)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_answered(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = nif_brain_say_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_say_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return nif_brain_say_stage(ask.value, TRUE)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_answered(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = nif_brain_emote_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/brain/caught_soul/proc/nif_brain_emote_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return nif_brain_emote_stage(ask.value, TRUE)
 
 /datum/prompt/text/soulcatcher_speech
 	timeout = 0
 
-/datum/nifsoft/soulcatcher/proc/soul_settings_answered(datum/act/request/A)
+/datum/nifsoft/soulcatcher/proc/soul_settings_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = soul_settings_apply(A)
 	SStgui.update_uis(src)
 
-/datum/nifsoft/soulcatcher/proc/soul_settings_apply(datum/act/request/A)
+/datum/nifsoft/soulcatcher/proc/soul_settings_apply(datum/act/request/A) as num
 	if(istype(A.answer, /datum/prompt/choice/soulcatcher_settings))
 		var/datum/prompt/choice/soulcatcher_settings/ask = A.answer
 		if(ask.soul_key == "k164")
@@ -784,8 +784,8 @@ CAPABILITIES(/mob/observer/eye/ar_soul)
 	var/mob/living/carbon/human/settings_operator
 	var/settings_operator_expected = FALSE as num
 	var/mob/living/carbon/brain/caught_soul/selected_soul
-	var/list/soul_answers
-	var/soul_key
+	var/list/soul_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/soul_key //: text|null
 
 CAPABILITIES(/datum/prompt/text/soulcatcher_settings)
 	ref_one(nameof(settings_operator), /mob/living/carbon/human)
@@ -812,8 +812,8 @@ CAPABILITIES(/datum/prompt/text/soulcatcher_settings)
 	var/mob/living/carbon/human/settings_operator
 	var/settings_operator_expected = FALSE as num
 	var/mob/living/carbon/brain/caught_soul/selected_soul
-	var/list/soul_answers
-	var/soul_key
+	var/list/soul_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|num|path)
+	var/soul_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/soulcatcher_settings)
 	ref_one(nameof(settings_operator), /mob/living/carbon/human)

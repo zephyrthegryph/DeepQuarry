@@ -12,7 +12,7 @@
 	var/active = FALSE as num					//Is it set up?
 	var/mob/living/owner				//Reference to the owner
 	var/mob/living/bound_mob			//Reference to our bound mob
-	var/spawn_mob_type					//The kind of mob an inactive crystal will try to spawn when activated
+	var/spawn_mob_type					/* The kind of mob an inactive crystal will try to spawn when activated */ //: path|null
 	var/activate_cooldown = 30 SECONDS as num	//How long do we wait between unleashing and recalling
 	/// Set by things that try to move the bound mob or capture things, until the cooldown is over.
 	var/recharging = FALSE as num
@@ -41,21 +41,21 @@ CAPABILITIES(/obj/item/capture_crystal)
 		asks(/datum/prompt/choice, fields = list("title" = "Invite ghosts?", "question" = computed(PROC_REF(ghost_invite_question)), "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), when_proc = PROC_REF(asks_ghost_invite)),
 		then(PROC_REF(invite_ghost_effect)))
 
-/obj/item/capture_crystal/proc/verb_follow(datum/act/op/A)
+/obj/item/capture_crystal/proc/verb_follow(datum/act/op/A) as num
 	follow_owner_effect(A.actor)
 	return OP_OK
 
-/obj/item/capture_crystal/proc/verb_destroy(datum/act/op/A)
+/obj/item/capture_crystal/proc/verb_destroy(datum/act/op/A) as num
 	destroy_crystal_effect(A.actor)
 	return OP_OK
 
-/obj/item/capture_crystal/proc/verb_release(datum/act/op/A)
+/obj/item/capture_crystal/proc/verb_release(datum/act/op/A) as num
 	release_ownership_effect(A.actor)
 	return OP_OK
 
 //Let's make sure we clean up our references and things if the crystal goes away (such as when it's digested)
 // the bound mob is unleashed and freed of its command.
-/obj/item/capture_crystal/on_destroy(force)
+/obj/item/capture_crystal/on_destroy(force as num)
 	if(bound_mob)
 		if(bound_mob in contents)
 			unleash()
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		STATE_SET(bound_mob, capture, capture_caught, FALSE)
 	..()
 
-/obj/item/capture_crystal/examine(user)
+/obj/item/capture_crystal/examine(user /*: /mob */)
 	. = ..()
 	if(user == owner && bound_mob)
 		. += span_notice("[bound_mob]'s crystal")
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		. += span_deptradio("<a href='byond://?src=[REF(bound_mob)];vore_prefs=1'>\[Mechanical Vore Preferences\]</a>")
 
 //Command! This lets the owner toggle hostile on AI controlled mobs, or send a silent command message to your bound mob, wherever they may be.
-/obj/item/capture_crystal/ui_action_click(mob/user, actiontype)
+/obj/item/capture_crystal/ui_action_click(mob/user, actiontype /*: path */)
 	if(!ismob(loc))
 		return
 	var/mob/living/M = src.loc
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 
 //Lets the owner get AI controlled bound mobs to follow them, or tells player controlled mobs to follow them.
-/obj/item/capture_crystal/proc/follow_owner_effect(mob/user)
+/obj/item/capture_crystal/proc/follow_owner_effect(mob/user) as null
 	if(!ismob(loc))
 		return
 	var/mob/living/M = src.loc
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 			AI.set_follow(M)
 			AI.ally_by_effect(src, M) // the crystal is the source: the standing goes with it
 			to_chat(M, span_notice("\The [src] chimes~ \The [bound_mob] started following [M]."))
-	else if(!(bound_mob in view(M)))
+	else if(!(bound_mob in exterior_seen(M)))
 		to_chat(M, span_notice("\The [src] emits an unpleasant tone... \The [bound_mob] is not able to hear your command."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 		if(!bound_mob.ai_brain)
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 
 //Don't really want people 'haha funny' capturing and releasing one another willy nilly. So! If you wanna release someone, you gotta destroy the thingy.
 //(Which is consistent with how it works with digestion anyway.)
-/obj/item/capture_crystal/proc/destroy_crystal_effect(mob/user)
+/obj/item/capture_crystal/proc/destroy_crystal_effect(mob/user) as null
 	if(!ismob(loc))
 		return
 	var/mob/living/M = src.loc
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 			act_message(M, null, MSG_SELF(self_message), MSG_OTHERS(others_message))
 
 //If you catch something/someone and want to give it to someone else though, that's fine.
-/obj/item/capture_crystal/proc/release_ownership_effect(mob/user)
+/obj/item/capture_crystal/proc/release_ownership_effect(mob/user) as null
 	if(!ismob(loc))
 		return
 	var/mob/living/M = src.loc
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		return "not the owner"
 	return null
 
-/obj/item/capture_crystal/proc/command_entered(datum/act/request/A)
+/obj/item/capture_crystal/proc/command_entered(datum/act/request/A) as null
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
 			to_chat(A.request.answerer, span_notice("You decided against it."))
@@ -203,22 +203,22 @@ CAPABILITIES(/obj/item/capture_crystal)
 	log_admin("[key_name_admin(M)] sent the command, '[transmit_msg]' to [bound_mob].")
 
 /// The ghost offer is asked of the owner when the bound mob is an animal with no player that ghosts can't join yet.
-/obj/item/capture_crystal/proc/asks_ghost_invite(datum/act/op/A)
+/obj/item/capture_crystal/proc/asks_ghost_invite(datum/act/op/A) as num
 	return A.actor == owner && crystal_ghost_offerable(bound_mob)
 
 /// Can `M` (a crystal's bound mob) be offered to ghosts: an animal with no player that ghosts can't join yet?
-/proc/crystal_ghost_offerable(mob/living/M)
+/proc/crystal_ghost_offerable(mob/living/M) as num
 	READS_FROM() // whether a player has the mob is asked when the owner makes the offer
 	if(!M || M.client || !isanimal(M))
 		return FALSE
 	var/mob/living/simple_mob/S = M
 	return !S.ghostjoin
 
-/obj/item/capture_crystal/proc/ghost_invite_question(datum/act/op/A)
+/obj/item/capture_crystal/proc/ghost_invite_question(datum/act/op/A) as text
 	return "Do you want to offer your [bound_mob] up to ghosts to play as? There is no way undo this once a ghost takes over."
 
 /// The old verb: offer the bound animal to ghosts (after a yes), or withdraw the offer.
-/obj/item/capture_crystal/proc/invite_ghost_effect(datum/act/op/A)
+/obj/item/capture_crystal/proc/invite_ghost_effect(datum/act/op/A) as num
 	if(!ismob(loc))
 		return OP_OK
 	var/mob/living/U = src.loc
@@ -235,7 +235,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_PROBLEM)
 		return OP_OK		//Need to type cast the mob so it can detect ghostjoin
 	var/mob/living/simple_mob/M = bound_mob
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(M.ghostjoin)
 		if(R) // the offer was made while this one was asked
 			return OP_OK
@@ -264,17 +264,17 @@ CAPABILITIES(/obj/item/capture_crystal)
 		drawn_state = look.state("[drawn_state]-busy")
 
 /// Starts the activation cooldown; the busy sprite is fixed once, when it ends.
-/obj/item/capture_crystal/proc/start_activate_cooldown()
+/obj/item/capture_crystal/proc/start_activate_cooldown() as null
 	set_recharging(TRUE)
 	after(src, activate_cooldown, PROC_REF(activate_cooldown_over), key = "cooldown_icon")
 
-/obj/item/capture_crystal/proc/activate_cooldown_over()
+/obj/item/capture_crystal/proc/activate_cooldown_over() as null
 	set_recharging(FALSE)
 
-/obj/item/capture_crystal/proc/cooldown_check()
+/obj/item/capture_crystal/proc/cooldown_check() as num
 	return !recharging
 
-/obj/item/capture_crystal/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/capture_crystal/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(bound_mob)
 		if(!pref_allowed(bound_mob, user, PREF_DEVOUR, PREF_ROLE_PREY))	//Don't eat if prefs are bad
 			return ITEM_INTERACT_FAILURE
@@ -297,14 +297,14 @@ CAPABILITIES(/obj/item/capture_crystal)
 
 //Tries to unleash or recall your stored mob
 /// Asked of anyone but the bound mob when the crystal has a mob and no owner.
-/obj/item/capture_crystal/proc/asks_claim(datum/act/op/A)
+/obj/item/capture_crystal/proc/asks_claim(datum/act/op/A) as num
 	return bound_mob && !owner && bound_mob != A.actor
 
-/obj/item/capture_crystal/proc/claim_question(datum/act/op/A)
+/obj/item/capture_crystal/proc/claim_question(datum/act/op/A) as text
 	return "\The [src] hasn't got an owner. It has \the [bound_mob] registered to it. Would you like to claim this as yours?"
 
 /// Old attack_self: a loadout crystal waits for its mob; an ownerless one is claimed (on a yes), then the crystal is used.
-/obj/item/capture_crystal/proc/interaction_self(datum/act/op/A)
+/obj/item/capture_crystal/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(loadout && !bound_mob)
 		to_chat(user, span_notice("\The [src] emits an unpleasant tone... It is not ready yet."))
@@ -315,7 +315,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 			to_chat(user, span_notice("\The [src] emits an unpleasant tone... It does not activate for you."))
 			play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 			return OP_OK
-		var/datum/prompt/R = A.answer
+		var/datum/request/R = A.answer
 		if(!R)
 			return OP_OK
 		if(R.value == "Yes")
@@ -323,7 +323,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	use_crystal(user)
 	return OP_OK
 
-/obj/item/capture_crystal/proc/use_crystal(mob/living/user)
+/obj/item/capture_crystal/proc/use_crystal(mob/living/user) as null
 	if(!cooldown_check())
 		to_chat(user, span_notice("\The [src] emits an unpleasant tone... It is not ready yet."))
 		if(bound_mob)
@@ -339,12 +339,12 @@ CAPABILITIES(/obj/item/capture_crystal)
 		determine_action(user)
 
 //Make it so the crystal knows if its mob references get deleted to make sure things get cleaned up
-/obj/item/capture_crystal/proc/knowyoursignals(mob/living/M, mob/living/U)
+/obj/item/capture_crystal/proc/knowyoursignals(mob/living/M, mob/living/U) as null
 	observe(M, /datum/notice/qdeleting, src, then(PROC_REF(mob_was_deleted)))
 	observe(U, /datum/notice/qdeleting, src, then(PROC_REF(owner_was_deleted)))
 
 //The basic capture command does most of the registration work.
-/obj/item/capture_crystal/proc/capture(mob/living/M, mob/living/U)
+/obj/item/capture_crystal/proc/capture(mob/living/M, mob/living/U) as null
 	if(!pref_allowed(M, U, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
@@ -361,7 +361,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	desc = "A glowing crystal in what appears to be some kind of steel housing."
 
 //Determines the capture chance! So you can't capture AI mobs if they're perfectly healthy and all that
-/obj/item/capture_crystal/proc/capture_chance(mob/living/M, user)
+/obj/item/capture_crystal/proc/capture_chance(mob/living/M, user /*: /mob/living */) as num
 	if(capture_chance_modifier >= 100)		//Master crystal always work
 		return 100
 	var/capture_chance = ((1 - M.vitality()) * 100)	//Inverted health percent! 100% = 0%
@@ -407,7 +407,7 @@ CAPABILITIES(/obj/item/capture_crystal)
 	return capture_chance
 
 //Handles checking relevent bans, preferences, and asking the player if they want to be caught
-/obj/item/capture_crystal/proc/capture_player(mob/living/M, mob/living/U)
+/obj/item/capture_crystal/proc/capture_player(mob/living/M, mob/living/U) as null
 	if(jobban_isbanned(M, JOB_GHOSTROLES))
 		to_chat(U, span_warning("This creature is not suitable for capture."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
@@ -450,11 +450,11 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	if(!istype(M) || M.stat != CONSCIOUS)
 		return "not conscious"
 	var/obj/item/capture_crystal/crystal = owner
-	if(crystal.bound_mob || !pref_allowed(M, capturer, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught) || get_dist(capturer, M) > 7)
+	if(crystal.bound_mob || !pref_allowed(M, capturer, PREF_CAPTURE_CRYSTAL) || STATE_GET(M, capture, capture_escaped) || STATE_GET(M, capture, capture_caught) || exterior_dist(capturer, M) > 7)
 		return "not catchable"
 	return null
 
-/obj/item/capture_crystal/proc/ask_capture_sure(datum/act/request/A)
+/obj/item/capture_crystal/proc/ask_capture_sure(datum/act/request/A) as null
 	var/datum/prompt/choice/crystal_capture/ask = A.request
 	if(QDELETED(ask.answerer))
 		return
@@ -464,12 +464,12 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 		return
 	open_request(src, /datum/prompt/choice/crystal_capture, PROC_REF(capture_answered), answerer = ask.answerer, question = "Are you really sure? The only way to undo this is to OOC escape while you're in the crystal.", capturer = ask.capturer)
 
-/obj/item/capture_crystal/proc/capture_refused(mob/living/U)
+/obj/item/capture_crystal/proc/capture_refused(mob/living/U) as null
 	if(U)
 		to_chat(U, span_warning("This creature is too strong willed to be captured."))
 	play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 
-/obj/item/capture_crystal/proc/capture_answered(datum/act/request/A)
+/obj/item/capture_crystal/proc/capture_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/crystal_capture/ask = A.request
 	if(QDELETED(ask.answerer))
 		return
@@ -484,7 +484,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	recall(U)
 
 //The clean up procs!
-/obj/item/capture_crystal/proc/mob_was_deleted(datum/act/notice/A)
+/obj/item/capture_crystal/proc/mob_was_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	unobserve(bound_mob, /datum/notice/qdeleting, src)
 	unobserve(owner, /datum/notice/qdeleting, src)
@@ -494,14 +494,14 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	active = FALSE
 	set_persist_storable(TRUE)
 
-/obj/item/capture_crystal/proc/owner_was_deleted(datum/act/notice/A)
+/obj/item/capture_crystal/proc/owner_was_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	unobserve(owner, /datum/notice/qdeleting, src)
 	rel_clear(src, nameof(owner))
 	active = FALSE
 
 //If the crystal hasn't been set up, it does this
-/obj/item/capture_crystal/proc/activate(mob/living/user, target)
+/obj/item/capture_crystal/proc/activate(mob/living/user, target /*: /mob/living */) as null
 	if(!cooldown_check())		//Are we ready to do things yet?
 		to_chat(user, span_notice("\The [src] clicks unsatisfyingly... It is not ready yet."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
@@ -560,7 +560,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	to_chat(user, span_notice("\The [src] clicks unsatisfyingly."))
 
 //We're using the crystal, but what will it do?
-/obj/item/capture_crystal/proc/determine_action(mob/living/U, T)
+/obj/item/capture_crystal/proc/determine_action(mob/living/U, T /*: /atom */) as null
 	if(!cooldown_check())	//Are we ready yet?
 		to_chat(U, span_notice("\The [src] clicks unsatisfyingly... It is not ready yet."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
@@ -579,8 +579,8 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 
 //Let's try to call our mob back!
-/obj/item/capture_crystal/proc/recall(mob/living/user)
-	if(bound_mob in view(user))		//We can only recall it if we can see it
+/obj/item/capture_crystal/proc/recall(mob/living/user) as null
+	if(bound_mob in exterior_seen(user))		//We can only recall it if we can see it
 		var/turf/turfmemory = get_turf(bound_mob)
 		if(isanimal(bound_mob) && bound_mob.ai_brain)
 			var/mob/living/simple_mob/M = bound_mob
@@ -595,7 +595,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
 
 //Let's let our mob out!
-/obj/item/capture_crystal/proc/unleash(mob/living/user, atom/target)
+/obj/item/capture_crystal/proc/unleash(mob/living/user, atom/target) as null
 	if(!user && !target)			//We got thrown but we're not sure who did it, let's go to where the crystal is
 		var/drop_loc = get_turf(src)
 		if (drop_loc)
@@ -615,7 +615,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_OUT)
 
 //Let's make a flashy sparkle when someone appears or disappears!
-/obj/item/capture_crystal/proc/animate_action(atom/thing)
+/obj/item/capture_crystal/proc/animate_action(atom/thing) as null
 	look_flash(thing, look_overlay_image(animation_icon, "animation", plane = PLANE_LIGHTING_ABOVE), animation_time)
 
 //IF the crystal somehow ends up in a tummy and digesting with a bound mob who doesn't want to be eaten, let's move them to the ground
@@ -626,7 +626,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	return ..()
 
 //We got thrown! Let's figure out what to do
-/obj/item/capture_crystal/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE, then = null, datum/then_owner = null, list/then_with = null)
+/obj/item/capture_crystal/throw_at(atom/target, range as num, speed as num, mob/thrower, spin = TRUE as num, then /*: /proc|text */ = null, datum/then_owner = null, list/then_with /*: list(/datum|num|text|path|list(json)) */ = null)
 	PROC_SLOT(then)
 	. = ..()
 	if(target == bound_mob && thrower != bound_mob)		//We got thrown at our bound mob (and weren't thrown by the bound mob) let's ignore the cooldown and just put them back in
@@ -683,7 +683,7 @@ CAPABILITIES(/datum/prompt/choice/crystal_capture)
 	spawn_mob_type = /mob/living/simple_mob/vore/alienanimals/dustjumper
 
 /obj/item/capture_crystal/random
-	var/static/list/possible_mob_types = list(
+	var/static/list/possible_mob_types = list( //: list(list(path = num) = num)
 		list(/mob/living/simple_mob/animal/goat),
 		list(
 			/mob/living/simple_mob/animal/passive/bird,
@@ -996,7 +996,7 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 	rolls(nameof(spawn_mob_type), PROC_REF(roll_mob_type))
 
 /// Rolled before init (rolls()): one of the nested lists, then a mob from it; using the crystal spawns it.
-/obj/item/capture_crystal/random/proc/roll_mob_type(datum/roller/R)
+/obj/item/capture_crystal/random/proc/roll_mob_type(datum/roller/R) /*returns: path|null*/
 	return R.weighted(R.weighted(possible_mob_types))
 
 
@@ -1004,7 +1004,7 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 	active = TRUE
 	loadout = TRUE
 
-/obj/item/capture_crystal/loadout/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/capture_crystal/loadout/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!bound_mob && M != user)
 		to_chat(user, span_notice("\The [src] emits an unpleasant tone..."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)
@@ -1037,7 +1037,7 @@ CAPABILITIES(/obj/item/capture_crystal/random)
 		set_persist_storable(FALSE)
 	desc = "A silent, unassuming crystal in what appears to be some kind of steel housing. This one seems to be cheaply made and can only handle a willing mind."
 
-/obj/item/capture_crystal/cheap/activate(mob/living/user, target)
+/obj/item/capture_crystal/cheap/activate(mob/living/user, target /*: /mob/living */)
 	if(!cooldown_check())		//Are we ready to do things yet?
 		to_chat(user, span_notice("\The [src] clicks unsatisfyingly... It is not ready yet."))
 		play_sfx(src, SFX_EFFECTS_CAPTURE_CRYSTAL_NEGATIVE)

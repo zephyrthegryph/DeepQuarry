@@ -9,7 +9,7 @@
 
 /// Puts a test mob on a floor (the living core is gated on "placed"), and makes it relevant: the
 /// test world has no living player on any z-level.
-/proc/life_test_place(mob/living/L)
+/proc/life_test_place(mob/living/L) as num
 	L.set_low_priority(FALSE)
 	if(isturf(L.loc))
 		return TRUE
@@ -20,27 +20,27 @@
 	return isturf(L.loc)
 
 /// `L`'s state on the Life sequence.
-/proc/life_test_state(mob/living/L)
+/proc/life_test_state(mob/living/L) as /datum/seq_state
 	RETURN_TYPE(/datum/seq_state)
 	var/datum/sequence/S = sequence_def(LIFE_SEQ)
 	return SEQ_STATE_OF(L, S.idx)
 
 /// The step keys of `L`'s Life table, in run order.
-/proc/life_test_steps(mob/living/L)
+/proc/life_test_steps(mob/living/L) as /list
 	. = list()
 	var/datum/seq_state/state = life_test_state(L)
 	for(var/datum/seq_step/S as anything in state?.table.steps)
 		. += S.key
 
 /// Frames the Life sequence ran on `L`.
-/proc/life_test_frames(mob/living/L)
+/proc/life_test_frames(mob/living/L) as num
 	return life_test_state(L)?.frames || 0
 
-/proc/life_test_parked(mob/living/L)
+/proc/life_test_parked(mob/living/L) as num
 	return seq_parked(L, LIFE_SEQ)
 
 /// TRUE when every key in `expected` appears in `actual`, in the same relative order.
-/proc/life_test_in_order(list/actual, list/expected)
+/proc/life_test_in_order(list/actual, list/expected /*: list(text) */) as num
 	var/last = 0
 	for(var/key in expected)
 		var/index = actual.Find(key)
@@ -51,7 +51,7 @@
 
 /// A mouse that can park: placed on a floor, its AI asleep, and its environment limits opened
 /// so the test floor's air can't hurt it.
-/proc/life_test_idle_mouse(mob/living/simple_mob/M)
+/proc/life_test_idle_mouse(mob/living/simple_mob/M) as num
 	if(!life_test_place(M))
 		return FALSE
 	M.ai_brain?.go_sleep()
@@ -72,7 +72,7 @@
 
 /// Runs frames until the mob parks, at most `frames` times. Returns TRUE if it did. Each frame is followed by a
 /// pass of the test scheduler, so the changes it raised are delivered before the next frame, as they are live.
-/proc/life_test_settle(mob/living/L, frames = 6)
+/proc/life_test_settle(mob/living/L, frames = 6 as num) as num
 	for(var/i in 1 to frames)
 		if(life_test_parked(L))
 			return TRUE
@@ -81,7 +81,7 @@
 	return life_test_parked(L)
 
 /// Keys of the steps that would keep this mob awake (should_run() holds), for failure messages.
-/proc/life_test_busy(mob/living/L)
+/proc/life_test_busy(mob/living/L) as text
 	var/list/names = list()
 	var/datum/seq_state/state = life_test_state(L)
 	for(var/datum/seq_step/S as anything in state?.table.steps)
@@ -90,11 +90,11 @@
 	return jointext(names, ", ")
 
 /// TRUE when step `key` sleeps on `L`.
-/proc/life_test_asleep(mob/living/L, key)
+/proc/life_test_asleep(mob/living/L, key as text) as num
 	return seq_step_asleep(L, LIFE_SEQ, key)
 
 /// Deciseconds until step `key`'s rewake fires on `L`, or 0 when none is pending.
-/proc/life_test_rewake_in(mob/living/L, key)
+/proc/life_test_rewake_in(mob/living/L, key) as num
 	var/datum/seq_state/state = life_test_state(L)
 	var/datum/seq_step/S = state?.table.by_key?[key]
 	if(!S || !S.pos || length(state.rewake_at) < S.pos || isnull(state.rewake_at[S.pos]))
@@ -102,7 +102,7 @@
 	return max(state.rewake_at[S.pos] - seq_rewake_now(L), 0.1)
 
 /// Steps of `L` that are awake.
-/proc/life_test_awake(mob/living/L)
+/proc/life_test_awake(mob/living/L) as /list
 	. = list()
 	var/datum/seq_state/state = life_test_state(L)
 	for(var/datum/seq_step/S as anything in state?.table.steps)
@@ -110,19 +110,19 @@
 			. += S.key
 
 /// The test clock: the kernel on its injected clock (test_time()), the test scheduler current; the Life sweep runs on it.
-/proc/life_test_clock_begin()
+/proc/life_test_clock_begin() as /datum/time_scheduler
 	RETURN_TYPE(/datum/time_scheduler)
 	test_driver_begin()
 	return time_scheduler()
 
-/proc/life_test_clock_end()
+/proc/life_test_clock_end() as null
 	test_driver_end()
 
 /// Lets `seconds` of test time pass: every kernel phase, drain and sweep that falls due. A second at a time, each followed
 /// by the change-reaction drain: the live scheduler runs it every tick on its presentation lane, but the test scheduler
 /// (manual time) leaves the world's presentation queues alone, so an on_change() reaction (vision, HUD) published with no
 /// refresh queued beside it waited for some unrelated refresh to drain it.
-/proc/life_test_advance(seconds)
+/proc/life_test_advance(seconds as num) as null
 	var/left = seconds
 	while(left > 0)
 		var/step = min(left, 1)
@@ -137,14 +137,14 @@
 	var/list/runs
 	var/last_dt = 0
 
-/datum/life_test_step/proc/count(mob/living/L, datum/seq_frame/life/F)
+/datum/life_test_step/proc/count(mob/living/L, datum/seq_frame/life/F) as null
 	LAZYSET(runs, "[REF(L)]", (LAZYACCESS(runs, "[REF(L)]") || 0) + 1)
 	last_dt = F?.dt
 
 /datum/life_test_step/proc/runs_on(mob/living/L)
 	return LAZYACCESS(runs, "[REF(L)]") || 0
 
-/datum/life_test_step/proc/no_work(mob/living/L)
+/datum/life_test_step/proc/no_work(mob/living/L) as num
 	return FALSE
 
 /// Always awake: runs every frame.
@@ -165,7 +165,7 @@
 		return null
 	return list(seq_step(PROC_REF(raise), after = LIFE_INPUT, key = "life_test_raiser", should_run = PROC_REF(no_work)))
 
-/datum/life_test_step/raiser/proc/raise(mob/living/L, datum/seq_frame/life/F)
+/datum/life_test_step/raiser/proc/raise(mob/living/L, datum/seq_frame/life/F) as null
 	PUBLISH_CHANGE(L, MOB_KEY_HEALTH)
 
 /// Runs once per wake; health changes wake it.
@@ -186,11 +186,11 @@
 		return null
 	return list(seq_step(PROC_REF(delete_mob), after = LIFE_TAIL, key = "life_test_deleter"))
 
-/datum/life_test_step/deleter/proc/delete_mob(mob/living/L, datum/seq_frame/life/F)
+/datum/life_test_step/deleter/proc/delete_mob(mob/living/L, datum/seq_frame/life/F) as null
 	qdel(L)
 
 /// Adds a test step of `type` to `L`'s Life table. Returns the contributor.
-/proc/life_test_add(mob/living/L, type)
+/proc/life_test_add(mob/living/L, type /*: path */) as /datum/life_test_step
 	var/datum/life_test_step/C = new type
 	seq_extra_add(L, LIFE_SEQ, C)
 	return C
@@ -217,30 +217,30 @@
 		TEST_FAIL("runtime in life test: [e] ([e.file]:[e.line])")
 	life_test_clock_end()
 
-/datum/unit_test/life_seq/proc/run_life()
+/datum/unit_test/life_seq/proc/run_life() as null
 	return
 
 /// The handlers (as text) of `L`'s on_change() reactions.
-/proc/life_test_reaction_handlers(mob/living/L)
+/proc/life_test_reaction_handlers(mob/living/L) as /list
 	. = list()
 	for(var/datum/hook/H as anything in hook_table_of(table_of(L)))
 		if(H.kind == HOOK_CHANGE)
 			. |= life_test_hook_handler(H)
 
 /// The name of the handler a published on_change hook runs (its then()), as text.
-/proc/life_test_hook_handler(datum/hook/H)
+/proc/life_test_hook_handler(datum/hook/H) as text
 	for(var/datum/entry/part in H.entry.children)
 		if(part.kind == ENTRY_THEN)
 			return "[part.args["handler"]]"
 	return null
 
 /// A handler ref (a PROC_REF name or a TYPE_PROC_REF path) as the bare proc name a hook stores.
-/proc/life_test_handler_name(handler)
+/proc/life_test_handler_name(handler as text) as text
 	var/name = "[handler]"
 	return copytext(name, findlasttext(name, "/") + 1)
 
 /// The on_change hook of `L`'s type that runs `handler`, or null.
-/proc/life_test_hook(mob/living/L, handler)
+/proc/life_test_hook(mob/living/L, handler as text) as /datum/hook
 	RETURN_TYPE(/datum/hook)
 	var/name = life_test_handler_name(handler)
 	for(var/datum/hook/H as anything in hook_table_of(table_of(L)))
@@ -249,22 +249,22 @@
 	return null
 
 /// Drains what a Life reaction is owed: the legacy change queue, then the marked on_change hooks.
-/proc/life_test_drain()
+/proc/life_test_drain() as null
 	rx_drain()
 	act_drain_point()
 
 /// Raises a mob change the way its producer does: publishes the change key Life's steps and the presentation reactions read.
-/proc/life_test_raise(mob/living/L, key)
+/proc/life_test_raise(mob/living/L, key as text) as null
 	PUBLISH_CHANGE(L, key)
 
 /// TRUE when `L`'s on_change hook with `handler` is marked for the next drain (its `when` gate is asked at the drain, not here).
-/proc/life_test_rx_queued(mob/living/L, handler)
+/proc/life_test_rx_queued(mob/living/L, handler as text) as num
 	var/datum/hook/H = life_test_hook(L, handler)
 	var/list/pending = ALAZYACCESS(GLOB.hook_change_pending, handle_of(L))
 	return !!H && !!pending?[H]
 
 /// TRUE while `L`'s coalesce window of the hook running `handler` is open (a trigger passed the hook's gates and its run is waiting).
-/proc/life_test_window_open(mob/living/L, handler)
+/proc/life_test_window_open(mob/living/L, handler /*: /proc|text */) as num
 	var/datum/hook/H = life_test_hook(L, handler)
 	return !!H && coalesce_pending(L, H)
 
@@ -778,7 +778,7 @@
 
 /// A human whose HUD gate and HUD pass the tests control (no client is possible in a test).
 /mob/living/carbon/human/fixture_test_hud_probe
-	var/pretend_client = FALSE
+	var/pretend_client = FALSE as num
 	var/hud_runs = 0
 	/// The place part of the HUD (a move's own reaction, life_hud_place_changed()).
 	var/place_runs = 0
@@ -1081,7 +1081,7 @@
 CAPABILITIES(/mob/living/carbon/human/fixture_test_status_probe)
 	on_change(cond_published(MOB_KEY_STATUS), ANY, then(PROC_REF(probe_status)))
 
-/mob/living/carbon/human/fixture_test_status_probe/proc/probe_status(datum/act/A)
+/mob/living/carbon/human/fixture_test_status_probe/proc/probe_status(datum/act/A) as null
 	status_deliveries++
 
 /// A status change publishes MOB_KEY_STATUS, and a change that doesn't change the value publishes nothing.
@@ -1238,7 +1238,7 @@ CAPABILITIES(/mob/living/carbon/human/fixture_test_status_probe)
 #endif
 
 /// Takes a test mob back out of its z-level's living players (a no-op once it has left).
-/proc/life_test_drop_living_player(z, mob/living/H)
+/proc/life_test_drop_living_player(z as num, mob/living/H) as null
 	if(!(H in GLOB.living_players_by_zlevel[z]))
 		return
 	GLOB.living_players_by_zlevel[z] -= H

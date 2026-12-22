@@ -18,13 +18,13 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 	op("factoryreset", ui_act("factoryreset"), asks(/datum/prompt/yes_no, fields = list("title" = "Factory Reset", "question" = "This will factory reset the card, including access and owner. Continue?", "timeout" = 0)), then(PROC_REF(ui_act_factoryreset)))
 
 /datum/tgui_module/agentcard/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = text))|num) */ = list()
 
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	if(!istype(S))
 		return list("entries" = list(), "electronic_warfare" = FALSE)
 
-	var/list/entries = list()
+	var/list/entries /*: list(list(text = text)) */ = list()
 	entries += list(list("name" = "Age", 				"value" = "[S.age]"))
 	entries += list(list("name" = "Appearance",			"value" = "Set"))
 	entries += list(list("name" = "Assignment",			"value" = S.assignment))
@@ -43,31 +43,32 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 	return data
 
 /datum/tgui_module/agentcard/tgui_status(mob/user, datum/tgui_state/state)
-	var/obj/item/card/id/syndicate/S = tgui_host()
-	if(!istype(S))
+	var/datum/ui_host = tgui_host()
+	if(!istype(ui_host, /obj/item/card/id/syndicate))
 		return STATUS_CLOSE
+	var/obj/item/card/id/syndicate/S = ui_host
 	if(user != S.registered_user())
 		return STATUS_CLOSE
 	return ..()
 
-/datum/tgui_module/agentcard/proc/ui_act_electronic_warfare(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_electronic_warfare(datum/act/op/A) as num
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	S.electronic_warfare = !S.electronic_warfare
 	return OP_OK
 
 /// What a field's question offers first: the card's own value, or (for the three hashes) the asker's own when the card still has the stock one.
-/datum/tgui_module/agentcard/proc/age_default(datum/act/A)
+/datum/tgui_module/agentcard/proc/age_default(datum/act/A) as num|text
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	return S.age
 
-/datum/tgui_module/agentcard/proc/appearance_choices(datum/act/A)
+/datum/tgui_module/agentcard/proc/appearance_choices(datum/act/A) as /list /*returns: list(/datum/card_state)*/
 	return id_card_states()
 
-/datum/tgui_module/agentcard/proc/assignment_default(datum/act/A)
+/datum/tgui_module/agentcard/proc/assignment_default(datum/act/A) as text
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	return S.assignment
 
-/datum/tgui_module/agentcard/proc/bloodtype_default(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/bloodtype_default(datum/act/op/A) as text
 	var/mob/user = A.actor
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	var/default = S.blood_type
@@ -77,7 +78,7 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 			default = H.dna.b_type
 	return default
 
-/datum/tgui_module/agentcard/proc/dnahash_default(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/dnahash_default(datum/act/op/A) as text
 	var/mob/user = A.actor
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	var/default = S.dna_hash
@@ -87,7 +88,7 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 			default = H.dna.unique_enzymes
 	return default
 
-/datum/tgui_module/agentcard/proc/fingerprinthash_default(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/fingerprinthash_default(datum/act/op/A) as text
 	var/mob/user = A.actor
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	var/default = S.fingerprint_hash
@@ -97,23 +98,23 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 			default = md5(H.dna.GetUniIdentity())
 	return default
 
-/datum/tgui_module/agentcard/proc/name_default(datum/act/A)
+/datum/tgui_module/agentcard/proc/name_default(datum/act/A) as text
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	return S.registered_name
 
-/datum/tgui_module/agentcard/proc/sex_default(datum/act/A)
+/datum/tgui_module/agentcard/proc/sex_default(datum/act/A) as text
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	return S.sex
 
-/datum/tgui_module/agentcard/proc/species_default(datum/act/A)
+/datum/tgui_module/agentcard/proc/species_default(datum/act/A) as text
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	return S.species
 
-/datum/tgui_module/agentcard/proc/ui_act_age(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_age(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_age = A.step_value("answer")
+	var/new_age = num_or_null(A.step_value("answer"))
 	if(!isnull(new_age))
 		if(new_age < 0)
 			S.set_age(initial(S.age))
@@ -121,7 +122,7 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 			S.set_age(new_age)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_appearance(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_appearance(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/mob/user = A.actor
@@ -130,48 +131,49 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 	if(choice)
 		S.set_icon_state(choice.icon_state)
 		S.set_item_state(choice.item_state)
-		S.set_sprite_stack(choice.sprite_stack)
+		var/list/selected_stack /*: list(text) */ = choice.sprite_stack
+		S.set_sprite_stack(selected_stack)
 		to_chat(user, span_notice("Appearance changed to [choice]."))
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_assignment(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_assignment(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	var/new_job = A.step_value("answer")
 	if(!isnull(new_job))
-		S.set_assignment(new_job)
+		S.set_assignment(text_or_null(new_job))
 		S.update_name()
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_bloodtype(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_bloodtype(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_blood_type = A.step_value("answer")
+	var/new_blood_type = text_or_null(A.step_value("answer"))
 	if(!isnull(new_blood_type))
 		S.set_blood_type(new_blood_type)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_dnahash(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_dnahash(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_dna_hash = A.step_value("answer")
+	var/new_dna_hash = text_or_null(A.step_value("answer"))
 	if(!isnull(new_dna_hash))
 		S.set_dna_hash(new_dna_hash)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_fingerprinthash(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_fingerprinthash(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_fingerprint_hash = A.step_value("answer")
+	var/new_fingerprint_hash = text_or_null(A.step_value("answer"))
 	if(!isnull(new_fingerprint_hash))
 		S.set_fingerprint_hash(new_fingerprint_hash)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_name(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_name(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
@@ -181,31 +183,31 @@ CAPABILITIES(/datum/tgui_module/agentcard)
 		S.update_name()
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_photo(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_photo(datum/act/op/A) as num
 	var/obj/item/card/id/syndicate/S = tgui_host()
 	S.set_id_photo(A.actor)
 	to_chat(A.actor, span_notice("Photo changed."))
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_sex(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_sex(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_sex = A.step_value("answer")
+	var/new_sex = text_or_null(A.step_value("answer"))
 	if(!isnull(new_sex))
 		S.set_sex(new_sex)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_species(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_species(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/obj/item/card/id/syndicate/S = tgui_host()
-	var/new_species = A.step_value("answer")
+	var/new_species = text_or_null(A.step_value("answer"))
 	if(!isnull(new_species))
 		S.set_species(new_species)
 	return OP_OK
 
-/datum/tgui_module/agentcard/proc/ui_act_factoryreset(datum/act/op/A)
+/datum/tgui_module/agentcard/proc/ui_act_factoryreset(datum/act/op/A) as num
 	if(!A.answer || !A.answer.value)
 		return OP_OK
 	var/mob/user = A.actor

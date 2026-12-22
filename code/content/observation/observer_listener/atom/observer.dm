@@ -4,7 +4,7 @@
 // keeping them as instance methods doesn't add proc-table cost). The internal
 // list lookup goes through the global helper get_listener_list_from_event.
 
-/atom/on_destroy(force)
+/atom/on_destroy(force as num)
 	// Peek (no component allocation). If nothing ever registered an
 	// observer-event on this atom, there's no component, no listeners,
 	// and we skip the whole iteration — important for transient boot-time
@@ -19,10 +19,10 @@
 	// alternate appearances (code/modules/entopics/alternate_appearance.dm) leave everyone who saw them.
 	remove_all_alt_appearances()
 
-/atom/proc/register(event, procOwner, proc_call)
+/atom/proc/register(event as text, procOwner /*: /obj/item/card/id/syndicate */, proc_call /*: /proc */) as null
 	var/list/listeners = get_listener_list_from_event(src, event)
 	listeners[procOwner] = proc_call
 
-/atom/proc/unregister(event, procOwner)
+/atom/proc/unregister(event as text, procOwner) as null
 	var/list/listeners = get_listener_list_from_event(src, event)
 	listeners -= procOwner

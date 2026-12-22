@@ -4,9 +4,9 @@
 	selection_type = "range"
 	var/atom/near_target
 	var/atom/far_target
-	var/before_actor_ref
-	var/cast_actor_ref
-	var/cast_target_count
+	var/before_actor_ref //: text|null
+	var/cast_actor_ref //: text|null
+	var/cast_target_count //: num|null
 
 /datum/spell/interim_range_actor_probe/choose_targets(mob/user)
 	return list(near_target, far_target)
@@ -15,7 +15,7 @@
 	before_actor_ref = user ? REF(user) : null
 	return ..(targets, user)
 
-/datum/spell/interim_range_actor_probe/cast(list/targets, mob/user)
+/datum/spell/interim_range_actor_probe/cast(list/targets /*: list(/atom) */, mob/user)
 	cast_actor_ref = user ? REF(user) : null
 	cast_target_count = length(targets)
 
@@ -82,7 +82,7 @@
 /// Record validation's actor while retaining all real spell checks and rune construction.
 /datum/spell/rune_write/interim_actor_probe
 	spell_flags = NONE
-	var/check_actor_ref
+	var/check_actor_ref //: text|null
 	var/check_count = 0
 
 /datum/spell/rune_write/interim_actor_probe/target_questions(mob/user)
@@ -92,7 +92,7 @@
 	picked_rune = "Stun"
 	return list(user)
 
-/datum/spell/rune_write/interim_actor_probe/cast_check(skipcharge = 0, mob/user)
+/datum/spell/rune_write/interim_actor_probe/cast_check(skipcharge = 0 as num, mob/user)
 	check_actor_ref = user ? REF(user) : null
 	check_count++
 	return ..(skipcharge, user)

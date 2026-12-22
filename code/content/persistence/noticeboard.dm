@@ -7,7 +7,7 @@
 	density = FALSE
 	anchored = TRUE
 	flags = WALL_ITEM
-	var/list/notices
+	var/list/notices //: list(/obj/item)
 	var/base_icon_state = "nboard0" as text
 	var/const/max_notices = 5
 
@@ -29,24 +29,24 @@ CAPABILITIES(/obj/structure/noticeboard)
 	op("use_wrench", tool(TOOL_WRENCH), starts(PROC_REF(wrench_started)), begins(PROC_REF(wrench_begins)), wait(5 SECONDS), then(PROC_REF(wrench_act_tool_done)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Offset"), wait(0), asks(/datum/prompt/choice/noticeboard_offset, step = "offset"), then(PROC_REF(offset_chosen)))
 
-/obj/structure/noticeboard/proc/collect_initial_notices()
+/obj/structure/noticeboard/proc/collect_initial_notices() as null
 	for(var/obj/item/paper/note in get_turf(src))
 		if(LAZYLEN(notices) >= max_notices)
 			break
 		move_into(src, nameof(src.notices), note)
 
-/obj/structure/noticeboard/proc/add_paper(atom/movable/paper, skip_icon_update)
+/obj/structure/noticeboard/proc/add_paper(atom/movable/paper, skip_icon_update) as null
 	if(istype(paper))
 		paper.forceMove(src)
 		own_move(paper, src, nameof(notices)) // it may come from another holder (a bundle, a clipboard)
 
-/obj/structure/noticeboard/proc/remove_paper(atom/movable/paper, skip_icon_update)
+/obj/structure/noticeboard/proc/remove_paper(atom/movable/paper, skip_icon_update as num) as null
 	if(istype(paper) && paper.loc == src)
 		paper.dropInto(loc)
 		own_take_member(src, nameof(notices), paper)
 		SSpersistence.forget_value(paper, /datum/persistent/paper)
 
-/obj/structure/noticeboard/proc/dismantle()
+/obj/structure/noticeboard/proc/dismantle() as null
 	for(var/thing in notices)
 		remove_paper(thing, skip_icon_update = TRUE)
 	replace_with(src, /obj/item/stack/material/wood)
@@ -54,11 +54,11 @@ CAPABILITIES(/obj/structure/noticeboard)
 
 
 /// Any blast knocks the board down into its parts.
-/obj/structure/noticeboard/proc/noticeboard_blast_dismantle(datum/act/hit/explosion/A)
+/obj/structure/noticeboard/proc/noticeboard_blast_dismantle(datum/act/hit/explosion/A) as num
 	dismantle()
 	return OP_OK
 
-/obj/structure/noticeboard/proc/appearance_count()
+/obj/structure/noticeboard/proc/appearance_count() as num
 	return LAZYLEN(notices)
 
 /// The look (the draw sweep: from its template).
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 	look.state("[base_icon_state][appearance_count()]")
 
 /// Old attackby.
-/obj/structure/noticeboard/proc/interaction_item(datum/act/op/A)
+/obj/structure/noticeboard/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/paper) || istype(I, /obj/item/photo))
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 	return OP_DECLINE
 
 /// The answer moves the board (the op re-checks the user is still beside it with the screwdriver in hand).
-/obj/structure/noticeboard/proc/offset_chosen(datum/act/op/A)
+/obj/structure/noticeboard/proc/offset_chosen(datum/act/op/A) as num
 	var/choice = A.step_value("offset")
 	if(!choice)
 		return OP_OK
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 	choices = list("North", "South", "East", "West", "No Offset")
 	timeout = 0
 
-/obj/structure/noticeboard/proc/apply_noticeboard_offset(choice, obj/item/tool)
+/obj/structure/noticeboard/proc/apply_noticeboard_offset(choice, obj/item/tool) as num
 	playsound(loc, sounds_of(tool).use, 50, TRUE)
 	switch(choice)
 		if("North")
@@ -119,26 +119,26 @@ CAPABILITIES(/obj/structure/noticeboard)
 			set_pixel_y(0)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/structure/noticeboard/proc/wrench_started(datum/act/op/A)
+/obj/structure/noticeboard/proc/wrench_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/noticeboard/proc/wrench_begins(datum/act/op/A)
+/obj/structure/noticeboard/proc/wrench_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, "[A.actor] begins dismantling [src].")
 
-/obj/structure/noticeboard/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/structure/noticeboard/proc/wrench_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_danger("%U% has dismantled %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	dismantle()
 	return OP_OK
 
 /// Old attack_ai: look at the board.
-/obj/structure/noticeboard/proc/noticeboard_silicon_examine(datum/act/op/A)
+/obj/structure/noticeboard/proc/noticeboard_silicon_examine(datum/act/op/A) as num
 	var/mob/user = A.actor
 	examine(user)
 	return TRUE
 
 /// Old attack_hand.
-/obj/structure/noticeboard/proc/interaction_hand(datum/act/op/A)
+/obj/structure/noticeboard/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	examine(user)
 	return TRUE
@@ -149,9 +149,9 @@ CAPABILITIES(/obj/structure/noticeboard)
 
 /// /obj/structure/noticeboard's window data.
 /obj/structure/noticeboard/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
 
-	var/list/tgui_notices = list()
+	var/list/tgui_notices /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/item/I in src.notices)
 		tgui_notices.Add(list(list(
 			"ispaper" = istype(I, /obj/item/paper),
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 	data["notices"] = tgui_notices
 	return data
 
-/obj/structure/noticeboard/proc/ui_act_read(datum/act/op/A, ref)
+/obj/structure/noticeboard/proc/ui_act_read(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/obj/item/paper/P = ui_member(ref, notices, /obj/item/paper)
 	if(!P)
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 		P.show_content(user)
 	. = TRUE
 
-/obj/structure/noticeboard/proc/ui_act_look(datum/act/op/A, ref)
+/obj/structure/noticeboard/proc/ui_act_look(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/obj/item/photo/P = ui_member(ref, notices, /obj/item/photo)
 	if(!P)
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/structure/noticeboard)
 		P.show(user)
 	. = TRUE
 
-/obj/structure/noticeboard/proc/ui_act_remove(datum/act/op/A, ref)
+/obj/structure/noticeboard/proc/ui_act_remove(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!in_range(src, user))
 		return FALSE
@@ -193,18 +193,18 @@ CAPABILITIES(/obj/structure/noticeboard)
 	. = TRUE
 
 /// Why the person can't write on a notice, or null: they need a pen in hand.
-/obj/structure/noticeboard/proc/writer_has_pen(datum/act/op/A)
+/obj/structure/noticeboard/proc/writer_has_pen(datum/act/op/A) as /datum/msg/instance
 	var/mob/living/M = A.actor
 	return (istype(M) && M.get_type_in_hands(/obj/item/pen)) ? null : msg_reason("You'll need something to write with!")
 
-/obj/structure/noticeboard/proc/ui_act_write(datum/act/op/A, ref)
+/obj/structure/noticeboard/proc/ui_act_write(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!in_range(src, user))
 		return FALSE
 	var/obj/item/P = ui_member(ref, notices, /obj/item)
 	if(P && P.loc == src) //if the paper's on the board
-		var/mob/living/M = user
-		if(istype(M))
+		if(istype(user, /mob/living))
+			var/mob/living/M = user
 			var/obj/item/pen/E = M.get_type_in_hands(/obj/item/pen)
 			if(E)
 				add_fingerprint(M)

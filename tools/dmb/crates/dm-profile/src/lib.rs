@@ -1036,7 +1036,12 @@ pub fn detail_mark(label: &'static str, start: Instant) {
 }
 
 /// When the request timeline started, and the process's CPU nanoseconds then (`None` where the platform query fails).
-static REQUEST_ORIGIN: std::sync::Mutex<Option<(Instant, Option<u64>)>> = std::sync::Mutex::new(None);
+// Each daemon request owns a dedicated serving thread and response stream.
+// Concurrent builds must not reset another request's elapsed-time origin.
+// The CPU sample remains process-wide and includes concurrent work.
+thread_local! {
+    static REQUEST_ORIGIN: std::cell::Cell<Option<(Instant, Option<u64>)>> = const { std::cell::Cell::new(None) };
+}
 fn request_origin_now() -> (Instant, Option<u64>) {
     (Instant::now(), clock::process().cpu_ns)
 }
@@ -1049,15 +1054,14 @@ pub fn detail_enabled() -> bool {
 /// admission, the build and the reply; one-shot builds start it in the runner.
 pub fn request_marks_begin() {
     if detail_enabled() {
-        *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = Some(request_origin_now());
+        REQUEST_ORIGIN.set(Some(request_origin_now()));
     }
 }
 /// Starts the request timeline only when none is running.
 pub fn request_marks_begin_if_idle() {
     if detail_enabled() {
-        let mut origin = REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner());
-        if origin.is_none() {
-            *origin = Some(request_origin_now());
+        if REQUEST_ORIGIN.get().is_none() {
+            REQUEST_ORIGIN.set(Some(request_origin_now()));
         }
     }
 }
@@ -1066,7 +1070,7 @@ pub fn request_marks_end(label: &'static str) {
     if detail_enabled() {
         detail_summary();
         request_mark(label);
-        *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        REQUEST_ORIGIN.set(None);
     }
 }
 /// Prints `detail rmark <label>: <seconds since request arrival>s cpu=<process CPU seconds since then>s` when
@@ -1076,7 +1080,7 @@ pub fn request_marks_end(label: &'static str) {
 pub fn request_mark(label: &'static str) {
     memory_mark(label);
     if detail_enabled() {
-        if let Some((origin, cpu_origin)) = *REQUEST_ORIGIN.lock().unwrap_or_else(|e| e.into_inner()) {
+        if let Some((origin, cpu_origin)) = REQUEST_ORIGIN.get() {
             let wall = origin.elapsed().as_secs_f64();
             match (cpu_origin, clock::process().cpu_ns) {
                 (Some(start), Some(now)) => detail_line(format_args!(
@@ -1190,4 +1194,21 @@ pub fn take_accumulated() -> String {
         })
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod request_timeline_tests {
+    use super::*;
+
+    #[test]
+    fn concurrent_request_end_preserves_its_sibling() {
+        let original = REQUEST_ORIGIN.replace(Some(request_origin_now()));
+        let here = REQUEST_ORIGIN.get();
+        std::thread::spawn(|| {
+            assert!(REQUEST_ORIGIN.get().is_none());
+            REQUEST_ORIGIN.set(Some(request_origin_now()));
+            REQUEST_ORIGIN.set(None);
+        }).join().unwrap();
+        assert_eq!(REQUEST_ORIGIN.replace(original), here);
+    }
 }

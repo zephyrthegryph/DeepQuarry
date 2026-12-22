@@ -100,7 +100,7 @@
 /datum/unit_test/retire_after_independent_handler_argument
 	abstract_type = /datum/unit_test/retire_after_independent_handler_argument
 
-/datum/unit_test/retire_after_independent_handler_argument/proc/exercise_timer(datum/owner, handler, datum/payload)
+/datum/unit_test/retire_after_independent_handler_argument/proc/exercise_timer(datum/owner, handler as text, datum/payload) as null
 	PROC_SLOT(handler)
 	set_global("handle_resolve_nulled", GLOB.handle_resolve_nulled)
 	var/faults_before = GLOB.total_runtimes
@@ -165,9 +165,9 @@
 
 /// The isolated seam seeds immediately before the actual effect, so kernel work cannot consume its first draw.
 /obj/item/batterer/c4_seeded
-	var/probe_seed
+	var/probe_seed //: num|null
 
-/obj/item/batterer/c4_seeded/proc/seeded_effect(mob/living/carbon/human/M)
+/obj/item/batterer/c4_seeded/proc/seeded_effect(mob/living/carbon/human/M) as null
 	for(var/candidate in 1 to 100)
 		rand_seed(candidate)
 		if(prob(50))
@@ -455,7 +455,7 @@
 	TEST_ASSERT_NULL(drill.drilling_turf(), "Missing target must still clear the owner drilling relation")
 	TEST_ASSERT_EQUAL(get_turf(drill), surface, "Missing target must not move the drill onto the replacement")
 
-/datum/unit_test/retire_gigadrill_replaced_mineral_timer/proc/restore_mineral(x, y, z, original_type)
+/datum/unit_test/retire_gigadrill_replaced_mineral_timer/proc/restore_mineral(x, y, z as num, original_type /*: path */) as null
 	var/turf/current = locate(x, y, z)
 	if(current && current.type != original_type)
 		current.ChangeTurf(original_type)
@@ -487,7 +487,7 @@
 	TEST_ASSERT_EQUAL(length(kernel().fault_log), faults, "Missing saved destination never reaches get_dist/jaunt movement")
 
 /// The mob type's arrival handler, scheduled as its jaunt does with no saved destination.
-/datum/unit_test/c4_jaunt_missing_saved_turf/proc/schedule_arrival(mob/living/simple_mob/actor, turf/surface)
+/datum/unit_test/c4_jaunt_missing_saved_turf/proc/schedule_arrival(mob/living/simple_mob/actor, turf/surface) as null
 	after(actor, 0.1 SECONDS, TYPE_PROC_REF(/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt, do_special_attack_1), key = "c4_jaunt", with = list(null, null, surface))
 
 /datum/unit_test/c4_jaunt_missing_saved_turf/wraith
@@ -882,9 +882,9 @@
 	TEST_ASSERT_EQUAL(GLOB.total_runtimes, faults, "Missing target produces no callback fault")
 
 /obj/machinery/maint_recycler/c4_shot_probe
-	var/observed_new_shots
+	var/observed_new_shots //: num|null
 
-/obj/machinery/maint_recycler/c4_shot_probe/proc/probe_shoot(mob/victim)
+/obj/machinery/maint_recycler/c4_shot_probe/proc/probe_shoot(mob/victim) as null
 	var/shot_count = 0
 	for(var/obj/item/projectile/beam/stun/shot in world)
 		shot_count++

@@ -115,6 +115,8 @@ pub(super) fn parse_declarations_with_state(
     let keys_elapsed = keys_started.elapsed();
     let workers_started = Instant::now();
     let workers_timer = dm_profile::detail_timer("decl.workers");
+    let wave = retained.and_then(|s| s.waves.as_ref()).map(|w| w.join());
+    let joined = std::sync::atomic::AtomicUsize::new(0);
     let region_hits = std::sync::atomic::AtomicUsize::new(0);
     let independent_hits = std::sync::atomic::AtomicUsize::new(0);
     let facts_hits = std::sync::atomic::AtomicUsize::new(0);
@@ -128,14 +130,34 @@ pub(super) fn parse_declarations_with_state(
     // One bounded pool for the complete capture. Workers claim whole grammar-
     // safe descriptors; completion order never determines declaration identity.
     let next = std::sync::atomic::AtomicUsize::new(0);
+    // Large generated units otherwise form a serial tail when they occur at
+    // the end of the manifest. Schedule expensive misses first. The ordinal
+    // remains the key for all reads, publication, and diagnostics.
+    let mut schedule: Vec<_> = (0..chunks.len()).collect();
+    if worker_count > 1 {
+        schedule.sort_unstable_by_key(|&i| {
+            let carried = carried_chunks.get(i).is_some_and(Option::is_some);
+            (carried, std::cmp::Reverse(chunks[i].1), i)
+        });
+    }
+    // Workers publish into the final ordinal, so large syntax records never
+    // cross a channel or move through a reorder buffer. The caller owns the
+    // non-Sync observer. At most one progress notification can be outstanding.
+    let mut ordered: Vec<_> = (0..chunks.len()).map(|_| std::sync::OnceLock::new()).collect();
+    let completed = std::sync::atomic::AtomicUsize::new(0);
     let parse = || {
         executor.scope(|scope| {
-        let (sender, receiver) = std::sync::mpsc::sync_channel(worker_count * 2);
+        let (sender, receiver) = std::sync::mpsc::sync_channel::<()>(1);
         for _ in 0..worker_count {
                     let sender = sender.clone();
+                    let wave = wave.as_ref();
+                    let joined = &joined;
+                    let ordered = &ordered;
+                    let completed = &completed;
                     let chunks = &chunks;
                     let retained_keys = &retained_keys;
                     let (carried_chunks, previous_chunks) = (&carried_chunks, &previous_chunks);
+                    let schedule = &schedule;
                     let next = &next;
                     let (
                         region_hits,
@@ -156,11 +178,19 @@ pub(super) fn parse_declarations_with_state(
                     );
                     scope.spawn(move |_| {
                         let _profile_worker = dm_profile::stage("frontend.declaration_parsing");
+                        let publish = |index: usize, result| {
+                            assert!(ordered[index].set(result).is_ok(), "duplicate declaration chunk");
+                            let count = completed.fetch_add(1, std::sync::atomic::Ordering::Release) + 1;
+                            if count % 16 == 0 || count == chunks.len() {
+                                let _ = sender.try_send(());
+                            }
+                        };
                         loop {
-                            let index = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(&(offset, len)) = chunks.get(index) else {
+                            let position = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(&index) = schedule.get(position) else {
                                 break;
                             };
+                            let (offset, len) = chunks[index];
                             let text = &source[offset..offset + len];
                             let shared_started = Instant::now();
                             let known = carried_chunks
@@ -177,7 +207,7 @@ pub(super) fn parse_declarations_with_state(
                             );
                             if let Some(current) = shared {
                                 facts_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                                if sender.send((index, offset, Vec::new(), None, Ok(current))).is_err() { break; }
+                                publish(index, (offset, Vec::new(), None, Ok(current)));
                                 continue;
                             }
                             let lookup_start = Instant::now();
@@ -240,6 +270,21 @@ pub(super) fn parse_declarations_with_state(
                             }
                             let cached = cached.or(independent);
                             let cached_fragment_hit = cached.is_some();
+                            // Join after disk lookup. The slot owner performs only
+                            // local grammar, adaptation, encoding and capture. No
+                            // recursive query, worker dispatch or disk I/O under it.
+                            let slot = wave.zip(retained_keys.as_ref())
+                                .filter(|_| !cached_fragment_hit)
+                                .map(|(wave, keys)| wave.slot(&keys[index]));
+                            let mut leaf = slot.as_ref().map(|s| s.lock().unwrap_or_else(|e| e.into_inner()));
+                            if let Some(bound) = leaf.as_ref().and_then(|v|
+                                super::declaration_state::wave::bind(v, text, offset)) {
+                                drop(leaf);
+                                joined.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                facts_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                publish(index, (offset, Vec::new(), None, Ok(bound)));
+                                continue;
+                            }
                             let (mut parsed, errors, cached_facts) = match cached {
                                 Some((items, errors, facts)) => (items, errors, facts),
                                 None => {
@@ -374,6 +419,10 @@ pub(super) fn parse_declarations_with_state(
                                 };
                                 current.ok_or_else(||vec![crate::AdapterError{kind:dm_syntax::DiagnosticKind::Unsupported,span:dm_ir::Span{file:FileId(0),start:offset as u32,end:offset as u32},message:"relative declaration binding failed".into()}])
                             });
+                            if let (Some(slot), Ok(bound)) = (leaf.as_mut(), &current) {
+                                **slot = Arc::downgrade(&bound.value);
+                            }
+                            drop(leaf);
                             if !cached_fragment_hit {
                                 if let Some(memo) = memo {
                                     if let Some(bytes) = &produced_payload {
@@ -389,54 +438,47 @@ pub(super) fn parse_declarations_with_state(
                                     }
                                 }
                             }
-                            if sender
-                                .send((index, offset, errors, fragment, current))
-                                .is_err()
-                            {
-                                break;
-                            }
+                            publish(index, (offset, errors, fragment, current));
                         }
                     });
                 }
         drop(sender);
-        let mut ordered = Vec::with_capacity(chunks.len());
-        // The receiver is the only consumer of the workers' bounded channel: a progress line per
-        // few results (1,268 lines over a pipe, about 0.5 s per request) stalls every worker behind
-        // it. Progress is time-driven instead, and the last result always reports.
         let mut last_progress = parse_start;
-        for result in receiver {
-            ordered.push(result);
-            if ordered.len() == chunks.len()
-                || last_progress.elapsed() >= PROGRESS_INTERVAL
-            {
+        for () in receiver {
+            let count = completed.load(std::sync::atomic::Ordering::Acquire);
+            if count == chunks.len() || last_progress.elapsed() >= PROGRESS_INTERVAL {
                 last_progress = Instant::now();
                 observe(
                     config,
                     FrontendStage::DeclarationParsing,
                     ProgressKind::Advanced,
                     parse_start.elapsed(),
-                    ordered.len(),
+                    count,
                     chunks.len(),
                 );
+                if count == chunks.len() {
+                    break;
+                }
             }
         }
-        ordered
     })
     };
-    let mut ordered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(parse))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(parse))
         .map_err(|_| vec![internal("declaration parsing worker panicked")])?;
-    ordered.sort_by_key(|(index, _, _, _, _)| *index);
+    if completed.into_inner() != chunks.len() {
+        return Err(vec![internal("missing declaration chunk")]);
+    }
     drop(workers_timer);
     let workers_elapsed = workers_started.elapsed();
     let adopt_started = Instant::now();
     let adopt_timer = dm_profile::detail_timer("decl.adopt_authored");
     if let Some(state) = retained {
-        if ordered.iter().all(|(_, _, _, _, current)| current.is_ok()) {
+        if ordered.iter().all(|slot| slot.get().is_some_and(|(_, _, _, current)| current.is_ok())) {
             state
                 .adopt_authored(
                     ordered
                         .iter_mut()
-                        .filter_map(|(_, _, _, _, current)| current.as_mut().ok()),
+                        .filter_map(|slot| slot.get_mut()?.3.as_mut().ok()),
                 )
                 .ok_or_else(|| vec![internal("exact authored declaration adoption failed")])?;
         }
@@ -459,7 +501,8 @@ pub(super) fn parse_declarations_with_state(
     let mut origin_leaves = crate::relative_origins::RelativeOriginRoster::default();
     let mut declaration_errors = Vec::new();
     let mut current_contributions = Vec::new();
-    for (_, offset, errors, fragment, facts) in ordered {
+    for slot in ordered {
+        let (offset, errors, fragment, facts) = slot.into_inner().expect("all chunks published");
         match facts {
             Ok(current) => {
                 if retained.is_none() {
@@ -591,16 +634,18 @@ pub(super) fn parse_declarations_with_state(
     let catalog_elapsed = catalog_started.elapsed();
     let publish_started = Instant::now();
     if let Some(memo) = memo {
-        for record in updated.into_values() {
-            memo.insert(Arc::new(record));
+        let records: Vec<_> = updated.into_values().map(Arc::new).collect();
+        for batch in records.chunks(128) {
+            memo.insert_batch(batch, executor);
         }
     }
     let publish_elapsed = publish_started.elapsed();
     let roster_started = Instant::now();
     let declaration_syntax = DeclarationSyntax::new(syntax_chunks)
         .map_err(|error| vec![internal(&format!("relative syntax roster: {error:?}"))])?;
+    let joined_count = joined.load(std::sync::atomic::Ordering::Relaxed);
     crate::change_set::record_outcome(format!(
-        "frontend parse detail: chunks={} carried={} worker_get_shared_sum={:.3}s scan={:.3}s keys={:.3}s workers={:.3}s adopt={:.3}s merge={:.3}s catalog={:.3}s memo_publish={:.3}s syntax_roster={:.3}s total={:.3}s",
+        "frontend parse detail: chunks={} carried={} worker_get_shared_sum={:.3}s scan={:.3}s keys={:.3}s workers={:.3}s adopt={:.3}s merge={:.3}s catalog={:.3}s memo_publish={:.3}s syntax_roster={:.3}s total={:.3}s joined={joined_count}",
         chunks.len(),
         carried_count,
         Duration::from_nanos(shared_ns.load(std::sync::atomic::Ordering::Relaxed)).as_secs_f64(),

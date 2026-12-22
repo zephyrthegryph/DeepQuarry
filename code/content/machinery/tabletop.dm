@@ -13,16 +13,16 @@ MSG_DEF_SELF(tabletop/no_room, "There is no room to set it down there.")
 MSG_DEF_SELF(tabletop/gone, "There is nothing in it to set down.")
 
 /// The holder is bolted down (a control a bulky machine refuses while it is loose).
-/proc/req_bolted()
+/proc/req_bolted() as /datum/entry/part
 	return req_is(nameof(/atom/movable::anchored), TRUE, because = MSG(tabletop/unbolted))
 
-CAPABILITY_TYPE(tabletop, CAP_TABLETOP, /datum/capability/tabletop, key = NONE, carry = FALSE)
+CAPABILITY_TYPE(tabletop, CAP_TABLETOP, /datum/capability/tabletop, key = NONE, carry /*: num */ = FALSE)
 
 /datum/capability/tabletop
 	holder_hooks = HOLDER_HOOK_INIT
 
 /datum/capability/tabletop/entries()
-	var/list/entries = list(contributes(STAT_OPERABLE, nameof(/atom/movable::anchored), key = "bolted_operable", reason = MSG(tabletop/unbolted)))
+	var/list/entries /*: list(/datum/entry|null) */ = list(contributes(STAT_OPERABLE, nameof(/atom/movable::anchored), key = "bolted_operable", reason = MSG(tabletop/unbolted)))
 	if(carry)
 		// Above the machine's own empty-hand controls: a loose machine is picked up, not used.
 		entries += op("tabletop_pick_up", hand(), ungated(), priority(OP_PRIORITY_PART), label("Pick up"),
@@ -39,7 +39,7 @@ CAPABILITY_TYPE(tabletop, CAP_TABLETOP, /datum/capability/tabletop, key = NONE, 
 		holder.set_anchored(TRUE)
 
 /// An empty hand takes the loose machine: it goes into a pack with everything it holds, and the pack is in the actor's hand.
-/datum/capability/tabletop/proc/pick_up(datum/act/op/A)
+/datum/capability/tabletop/proc/pick_up(datum/act/op/A) as num
 	var/obj/machinery/M = A.holder
 	var/mob/user = A.actor
 	var/obj/item/tabletop_pack/P = new(get_turf(M))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/tabletop_pack)
 		needs(req_adjacent(), req(PROC_REF(target_clear))), then(PROC_REF(set_down_there)))
 
 /// The machine goes into the pack and the pack looks like it.
-/obj/item/tabletop_pack/proc/pack(obj/machinery/M)
+/obj/item/tabletop_pack/proc/pack(obj/machinery/M) as null
 	M.forceMove(src)
 	rel_set(src, nameof(machine), M) // adopts the machine where it is: it already moved in
 	name = M.name
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/tabletop_pack)
 	look.mimic(machine)
 
 /// Why the machine can't be set down on `T`, or null.
-/obj/item/tabletop_pack/proc/spot_refusal(turf/T)
+/obj/item/tabletop_pack/proc/spot_refusal(turf/T) /*returns: path*/
 	if(!machine)
 		return MSG(tabletop/gone)
 	if(!isturf(T) || T.density)
@@ -93,21 +93,21 @@ CAPABILITIES(/obj/item/tabletop_pack)
 			return MSG(tabletop/no_room)
 	return null
 
-/obj/item/tabletop_pack/proc/here_clear(datum/act/op/A)
+/obj/item/tabletop_pack/proc/here_clear(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return spot_refusal(get_turf(user))
 
-/obj/item/tabletop_pack/proc/target_clear(datum/act/op/A)
+/obj/item/tabletop_pack/proc/target_clear(datum/act/op/A) /*returns: path*/
 	return spot_refusal(get_turf(A.target))
 
-/obj/item/tabletop_pack/proc/set_down_here(datum/act/op/A)
+/obj/item/tabletop_pack/proc/set_down_here(datum/act/op/A) as num
 	return set_down(A.actor, get_turf(A.actor))
 
-/obj/item/tabletop_pack/proc/set_down_there(datum/act/op/A)
+/obj/item/tabletop_pack/proc/set_down_there(datum/act/op/A) as num
 	return set_down(A.actor, get_turf(A.target))
 
 /// The machine leaves the pack for `T` as it was packed (still unbolted); the empty pack is used up.
-/obj/item/tabletop_pack/proc/set_down(mob/user, turf/T)
+/obj/item/tabletop_pack/proc/set_down(mob/user, turf/T) as num
 	var/obj/machinery/M = machine
 	if(!M || spot_refusal(T))
 		return OP_REFUSED

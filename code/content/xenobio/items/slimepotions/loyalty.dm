@@ -1,5 +1,5 @@
 // Makes slimes not kill (most) humanoids but still fight spiders/carp/bears/etc.
-/obj/item/slimepotion/loyalty/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/loyalty/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The slime or other animal needs to be alive for this to work. The slime this is applied to will have their 'faction' change to \
 	the user's faction, which means the slime will attack things that are hostile to the user's faction, such as carp, spiders, and other slimes.") + additional_information)
 
@@ -8,7 +8,7 @@
 	desc = "A potent chemical mix that makes an animal deeply loyal to the species of whoever applies this, and will attack threats to them."
 	icon_state = "potlightpink"
 
-/obj/item/slimepotion/loyalty/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/slimepotion/loyalty/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/simple_mob))
 		to_chat(user, span_warning("The agent only works on creatures!"))
 		return ..()

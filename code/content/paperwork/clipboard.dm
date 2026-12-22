@@ -9,11 +9,11 @@
 	var/tmp/obj/item/toppaper	//The topmost piece of paper.
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/clipboard/proc/mousedrop_input(datum/act/input/A)
+/obj/item/clipboard/proc/mousedrop_input(datum/act/input/A) as text
 	if(!handle_hand_drop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
-/obj/item/clipboard/proc/handle_hand_drop(mob/user, obj/over_object)
+/obj/item/clipboard/proc/handle_hand_drop(mob/user, obj/over_object) as num
 	if(ishuman(user))
 		var/mob/M = user
 		if(!(istype(over_object, /atom/movable/screen) ))
@@ -37,16 +37,16 @@
 	if(top)
 		look.watch(top)
 		look.overlay(top.icon_state)
-		var/obj/item/paper/sheet = top
-		if(istype(sheet))
-			for(var/list/mark in sheet.stamp_marks)
+		if(istype(top, /obj/item/paper))
+			var/obj/item/paper/sheet = top
+			for(var/list/mark /*: list(num|text) */ in sheet.stamp_marks)
 				look.overlay(sheet.stamp_image(mark))
 	if(haspen())
 		look.overlay("clipboard_pen")
 	look.overlay("clipboard_over")
 
 /// Old attackby.
-/obj/item/clipboard/proc/interaction_item(datum/act/op/A)
+/obj/item/clipboard/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
@@ -74,7 +74,7 @@
 // (Paper.tsx / Photo.tsx).
 
 /// Old attack_self.
-/obj/item/clipboard/proc/interaction_self(datum/act/op/A)
+/obj/item/clipboard/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -101,9 +101,9 @@ CAPABILITIES(/obj/item/clipboard)
 
 /// /obj/item/clipboard's window data.
 /obj/item/clipboard/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))|num) */ = list()
 	data["has_pen"] = !!haspen()
-	var/list/items = list()
+	var/list/items /*: list(list(text = null|num|text)) */ = list()
 	// Top paper first so React can render it at the head of the list.
 	if(toppaper())
 		items += list(list(
@@ -131,13 +131,13 @@ CAPABILITIES(/obj/item/clipboard)
 	data["items"] = items
 	return data
 
-/obj/item/clipboard/proc/ui_gate(datum/act/op/A)
+/obj/item/clipboard/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained() || loc != user)
 		return FALSE
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_remove_pen(datum/act/op/A)
+/obj/item/clipboard/proc/ui_act_remove_pen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/item/clipboard)
 		rel_clear(src, nameof(/obj/item/clipboard::haspen))
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_add_pen(datum/act/op/A)
+/obj/item/clipboard/proc/ui_act_add_pen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/clipboard)
 			rel_set(src, nameof(/obj/item/clipboard::haspen), W)
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_write(datum/act/op/A, ref)
+/obj/item/clipboard/proc/ui_act_write(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/item/clipboard)
 			O.attackby(I, user)
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_remove(datum/act/op/A, ref)
+/obj/item/clipboard/proc/ui_act_remove(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/item/clipboard)
 			rel_set(src, nameof(/obj/item/clipboard::toppaper), locate_within(src, /obj/item/paper))
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_rename(datum/act/op/A, ref)
+/obj/item/clipboard/proc/ui_act_rename(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/item/clipboard)
 		ph.photo_verb_rename(user)
 	return TRUE
 
-/obj/item/clipboard/proc/ui_act_open(datum/act/op/A, kind, ref)
+/obj/item/clipboard/proc/ui_act_open(datum/act/op/A, kind as text, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

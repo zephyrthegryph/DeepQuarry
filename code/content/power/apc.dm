@@ -59,14 +59,14 @@
 
 	// ── area/cell wiring ────────────────────────────────────────────────────
 	var/tmp/area/area
-	var/areastring = null
+	var/areastring = null //: text|null
 	var/obj/item/cell/cell
 	/// Cap for how fast APC cells charge, as a percentage-per-tick.
 	/// 0.0005 means cellcharge is capped to ~0.05% per second.
 	var/chargelevel = 0.0005 as num
 	var/start_charge = 90 as num           // initial cell charge %
 	/// The starting cell: a mapper or a subtype changes it here, and only here.
-	var/cell_type = /obj/item/cell/apc //: path
+	var/cell_type = /obj/item/cell/apc //: path /obj/item/cell
 
 	// ── physical state ──────────────────────────────────────────────────────
 	// Cover, wire panel, ID lock and emag are capability state keys (COVER_OPEN, PANEL_OPEN, LOCK_LOCKED, EMAG_EMAGGED), read through cover_open(),
@@ -99,10 +99,10 @@
 	/// Power events applied (tests check that a settled APC hears none).
 	var/power_event_count = 0 as num
 	/// The reference text of the cell whose charge became Rust's Apc.charge last (push_to_rust() reconciles a newly seated cell once).
-	var/tmp/pushed_cell_ref
+	var/tmp/pushed_cell_ref as text|null
 	/// The standing load (equipment, lighting, environment watts) Rust was last sent for this APC's area, or null when it must be sent again (a new
 	/// node, a rebind): power_flush_areas() compares it with the area's demand every step.
-	var/tmp/list/pushed_demand
+	var/tmp/list/pushed_demand //: list(num)
 
 	// ── channel state ────────────────────────────────────────────────────────
 	// Rust reports these after every power step; push_to_rust() sends edits.
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// The build ladder of an APC: an empty frame, the board, ten lengths of cable (the floor plating off) and a screwdriver. The ledger refunds the board
 /// and the cable; the welder takes the frame down into its item, or into scrap when it is ruined. A global bundle names holder procs by type.
-/proc/apc_frame()
+/proc/apc_frame() as /datum/capability
 	return construction(start(STAGE_APC_FRAME),
 		stage(STAGE_APC_BOARD, item(/obj/item/module/power_control), put_in(SLOT_CONSTRUCTION),
 			then(TYPE_PROC_REF(/obj/machinery/power/apc, board_seated)), protrudes(because = MSG(apc/board_first))),
@@ -259,11 +259,11 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 // ---- the hatch: the latch on the cover ----
 
 /// The cover's latch holds: the APC is broken, or the cover lock keeps a charged cell in.
-/obj/machinery/power/apc/proc/cover_latched(datum/act/A)
+/obj/machinery/power/apc/proc/cover_latched(datum/act/A) as num
 	return !isnull(cover_latch_reason(A))
 
 /// Why the latch holds the cover shut, or null: broken, or the cover lock over a charged cell.
-/obj/machinery/power/apc/proc/cover_latch_reason(datum/act/A)
+/obj/machinery/power/apc/proc/cover_latch_reason(datum/act/A) /*returns: path*/
 	if(broken_now())
 		return /datum/msg/apc/cover_broken
 	if(coverlocked && built(src, STAGE_APC_SECURED) && charge_percent_now() > CELL_BAY_LOW_PERCENT)
@@ -271,28 +271,28 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	return null
 
 /// The new cover is on (the repair step of the cover has made it whole): the APC boots again.
-/obj/machinery/power/apc/proc/cover_replaced(datum/act/op/A)
+/obj/machinery/power/apc/proc/cover_replaced(datum/act/op/A) as num
 	reboot()
 	return OP_OK
 
 // ---- the ladder's hooks ----
 
 /// A ruined frame (broken, emagged, its cover gone) comes apart into scrap, not a reusable frame.
-/obj/machinery/power/apc/proc/frame_ruined(datum/act/A)
+/obj/machinery/power/apc/proc/frame_ruined(datum/act/A) as num
 	return emag_emagged(src) || broken_now() || cover_removed(src)
 
 /// needs: the floor plating in front of the frame is off.
-/obj/machinery/power/apc/proc/floor_exposed(datum/act/A)
+/obj/machinery/power/apc/proc/floor_exposed(datum/act/A) /*returns: path*/
 	var/turf/T = loc
 	return (!istype(T) || T.is_plating()) ? null : MSG(apc/floor_blocks)
 
 /// The power control board went in: the frame boots.
-/obj/machinery/power/apc/proc/board_seated(datum/act/op/A)
+/obj/machinery/power/apc/proc/board_seated(datum/act/op/A) as num
 	reboot()
 	return OP_OK
 
 /// The cable went in: the terminal is made and joins the network (with a chance of a shock from the live cable).
-/obj/machinery/power/apc/proc/terminal_wired(datum/act/op/A)
+/obj/machinery/power/apc/proc/terminal_wired(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = loc
 	var/obj/structure/cable/N = istype(T) ? T.get_cable_node() : null
@@ -303,7 +303,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	return OP_OK
 
 /// The wirecutters took the cable back out (with a chance of a shock): the terminal goes.
-/obj/machinery/power/apc/proc/terminal_cut(datum/act/op/A)
+/obj/machinery/power/apc/proc/terminal_cut(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user && terminal && prob(50) && electrocute_mob(user, terminal.power_region, terminal))
 		fx_sparks(src, 5)
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// STAT_OPERABLE: the build is finished (its last stage, the electronics fastened). An unfinished frame does not run. built() stands for the
 /// construction graph's key, which every stage change publishes, so the stat caches.
-/obj/machinery/power/apc/proc/electronics_fastened(datum/act/A)
+/obj/machinery/power/apc/proc/electronics_fastened(datum/act/A) as num
 	return built(src, STAGE_APC_SECURED)
 
 /// STAT_OPERABLE's reading of the machine core's bits, for the APC: only BROKEN. The APC is its area's supply, so the area going dark (NOPOWER)
@@ -322,33 +322,33 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 // ---- the controls ----
 
 /// The charge switch went over: with charging off the charging flag drops at once.
-/obj/machinery/power/apc/proc/chargemode_applied(datum/act/op/A)
+/obj/machinery/power/apc/proc/chargemode_applied(datum/act/op/A) as num
 	if(!chargemode)
 		set_charging(0)
 	return OP_OK
 
 /// The channel buttons (UI args arrive typed and validated).
-/obj/machinery/power/apc/proc/ui_set_channel(datum/act/op/A, channel, mode)
+/obj/machinery/power/apc/proc/ui_set_channel(datum/act/op/A, channel as num, mode as num) as num
 	set_channel_mode(channel, mode)
 	return OP_OK
 
 /// The night lighting breaker.
-/obj/machinery/power/apc/proc/ui_set_nightshift(datum/act/op/A, nightshift)
+/obj/machinery/power/apc/proc/ui_set_nightshift(datum/act/op/A, nightshift as num) as num
 	set_nightshift_setting(nightshift)
 	return OP_OK
 
 /// The reboot button: the failure ends (a pulse's outage and an event's power failure alike).
-/obj/machinery/power/apc/proc/ui_reboot(datum/act/op/A)
+/obj/machinery/power/apc/proc/ui_reboot(datum/act/op/A) as num
 	end_power_failure()
 	return OP_OK
 
-/obj/machinery/power/apc/proc/ui_overload(datum/act/op/A)
+/obj/machinery/power/apc/proc/ui_overload(datum/act/op/A) as num
 	overload_lighting()
 	return OP_OK
 
 /// A silicon may work the window over its link: the AI-control wire lets silicons in, or it is the AI that hacked the APC (or one of that AI's
 /// cyborgs). req_window_usable() asks it (code/library/access/window_access.dm).
-/obj/machinery/power/apc/proc/remote_control_allowed(datum/act/op/A)
+/obj/machinery/power/apc/proc/remote_control_allowed(datum/act/op/A) as num
 	if(!aidisabled)
 		return TRUE
 	var/mob/user = A.actor
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 // ---- the emag and the subversion reset ----
 
 /// The emag op's effect, after its wait: sparks (and the ID lock lets go, which the op's own sets() does).
-/obj/machinery/power/apc/proc/emag_sparks(datum/act/op/A)
+/obj/machinery/power/apc/proc/emag_sparks(datum/act/op/A) as num
 	flick("sparks", src)
 	return OP_OK
 
@@ -375,7 +375,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// An item used on it that no op answered (the attackby action's notice): a hard swing at a broken APC may knock its cover off. A silicon's
 /// module opens the window instead (the interface's remote() binding answers that click before any swing).
-/obj/machinery/power/apc/proc/apc_struck(datum/act/A)
+/obj/machinery/power/apc/proc/apc_struck(datum/notice/attacked_by/A) as null
 	var/datum/notice/attacked_by/N = A
 	var/mob/user = N.user
 	var/obj/item/held = N.item
@@ -389,21 +389,21 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 			act_message(user, src, self = span_danger("You knock down the APC cover with %I%!"), others = span_danger("The APC cover was knocked down with %I% by %U%!"), blind = "You hear a bang!", item = held)
 
 /// A signaller held to the open wire panel: the wire window, where it can be attached to a wire.
-/obj/machinery/power/apc/proc/signaler_at_the_wires(datum/act/op/A)
+/obj/machinery/power/apc/proc/signaler_at_the_wires(datum/act/op/A) as num
 	wires_open(src, A.actor)
 	return OP_OK
 
 // ---- the wires ----
 
 /// The lights under the APC's wires.
-/obj/machinery/power/apc/proc/wire_lights()
+/obj/machinery/power/apc/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The APC is [lock_locked(src) ? "" : "un"]locked.",
 		shorted ? "The APCs power has been shorted." : "The APC is working properly!",
 		"The 'AI control allowed' light is [aidisabled ? "off" : "on"].")
 
 /// Claws at it (the slash, which only a shredder gets): a few slashes spring the cover, then the wires are shredded.
-/obj/machinery/power/apc/proc/apc_slashed(datum/act/A)
+/obj/machinery/power/apc/proc/apc_slashed(datum/act/A) as null
 	if(beenhit >= pick(3, 4) && !panel_open(src))
 		key_set(src, PANEL_OPEN, TRUE)
 		visible_message(span_warning("The [name]'s cover flies open, exposing the wires!"))
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 		beenhit += 1
 
 /// emp_disable()'s outage for a pulse of `severity`: eight to twelve minutes over the severity; a critical APC shrugs most of it off.
-/obj/machinery/power/apc/proc/emp_outage(severity)
+/obj/machinery/power/apc/proc/emp_outage(severity as num) as num
 	var/outage = rand(8 MINUTES, 12 MINUTES) / max(severity, 1)
 	return round(is_critical ? outage / CRITICAL_APC_EMP_PROTECTION : outage)
 
@@ -421,7 +421,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 // Powernet integration
 // ─────────────────────────────────────────────────────────────────────────────
 
-/obj/machinery/power/apc/connect_to_network(bind_now = TRUE)
+/obj/machinery/power/apc/connect_to_network(bind_now = TRUE as num)
 	// Reports carry only charge bands, so the seated cell may lag what Rust holds. While Rust still holds this cell's charge and nothing wrote
 	// the cell since DM last mirrored it, the cell takes Rust's charge first, so the re-seat below moves nothing.
 	if(!isnull(cell_charge_mirror) && cell && cell.charge == cell_charge_mirror)
@@ -446,7 +446,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	area?.power_loads_changed()
 	return !!power_region
 
-/obj/machinery/power/apc/drain_power(drain_check, surge, amount = 0)
+/obj/machinery/power/apc/drain_power(drain_check as num, surge as num, amount = 0 as num)
 	if(drain_check)
 		return 1
 
@@ -471,17 +471,17 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /// The facing and whether it is built by hand (its constructor params).
-/obj/machinery/power/apc/var/build_dir
+/obj/machinery/power/apc/var/build_dir //: num|null
 /obj/machinery/power/apc/var/building = FALSE as num
 
 /// A frame built by hand starts without the cell its relation would make; a map-edited cell wins over the type's.
-/obj/machinery/power/apc/proc/starting_cell(current, mapload)
+/obj/machinery/power/apc/proc/starting_cell(current /*: /datum|path|null */, mapload as num) /*returns: path|/datum*/
 	if(isdatum(current) || ispath(current))
 		return current
 	return building ? null : cell_type
 
 /// A hand-built APC starts as a bare frame on its builder's wall; a mapped one starts up.
-/obj/machinery/power/apc/proc/start_as_frame_or_start_up()
+/obj/machinery/power/apc/proc/start_as_frame_or_start_up() as null
 	// The wall mount offsets it into the wall; a built APC faces its builder's way and starts at the bare frame.
 	if(building)
 		set_dir(build_dir)
@@ -495,7 +495,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	init()
 
 /// Sets its area's power from what it supplies, once the area's machines exist.
-/obj/machinery/power/apc/proc/apply_power_after_init(datum/act/timer/A)
+/obj/machinery/power/apc/proc/apply_power_after_init(datum/act/timer/A) as null
 	if(building)
 		update_station_night() // a hand-built APC skips init(): it reads the station's night where it was placed
 	apply_area_power()
@@ -507,7 +507,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 		power_unbind_node(src, vg_entity)
 
 // its area loses power and its power alarm clears.
-/obj/machinery/power/apc/on_destroy(force)
+/obj/machinery/power/apc/on_destroy(force as num)
 	if(power_alarm_raised)
 		GLOB.power_alarm.clearAlarm(loc, src)
 	var/area/served = area
@@ -556,12 +556,12 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	native_write(src, NATIVE_APC_CHANNELS, environ, POWER_CHANNEL_ENVIRON)
 
 /// A cell went in or out (the cell var changed): a newly seated cell's charge becomes Rust's.
-/obj/machinery/power/apc/proc/cell_changed(datum/act/A)
+/obj/machinery/power/apc/proc/cell_changed(datum/act/A) as null
 	seat_cell_charge()
 
 /// Makes the seated cell's charge Rust's Apc.charge, once per cell (`force`: again, as after a fresh bind), as a
 /// conserved delta.
-/obj/machinery/power/apc/proc/seat_cell_charge(force = FALSE)
+/obj/machinery/power/apc/proc/seat_cell_charge(force = FALSE as num) as null
 	if(QDELETED(src) || !vg_entity)
 		return
 	var/seated_ref = cell ? REF(cell) : null
@@ -581,7 +581,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// Sets the seated cell's charge from outside the power step (an event that drains or refills every APC): the cell and Rust's Apc.charge both
 /// take it, as a conserved delta, so the next poll does not put the old charge back.
-/obj/machinery/power/apc/proc/set_cell_charge(amount)
+/obj/machinery/power/apc/proc/set_cell_charge(amount as num) as null
 	if(!cell)
 		return
 	sync_cell_charge() // the delta is against what Rust holds, not the last reported band
@@ -596,7 +596,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 /// and the frame's outbox delivers it. Between bands the seated cell's charge lags; a reader that shows the number reads charge_now().
 /// Nothing polls the APC: a settled one hears nothing. A channel change repowers the area (apply_area_power()), which its machines' has_power
 /// stats read.
-/obj/machinery/power/apc/on_apc_report(new_equipment, new_lighting, new_environ, new_charging, alarm, new_status, charge)
+/obj/machinery/power/apc/on_apc_report(new_equipment as num, new_lighting as num, new_environ as num, new_charging as num, alarm as num, new_status as num, charge as num)
 	if(QDELETED(src))
 		return
 	// A report that moved only the cell's charge and the charging lamp (every APC's cell crosses a percent together and the lamps flip together, so ~380 of
@@ -645,7 +645,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 		// A channel, status or alarm change is always logged. The charging lamp flips back and forth on a settled station (about 18 reports a second over
 		// 310 APCs), so a charging-only report is logged once per APC_REPORT_LOG_INTERVAL and the line says how many it stands for.
 		if(structural_changed || COOLDOWN_FINISHED(src, report_log_cooldown))
-			log_world("APC_REPORT: [src] ([area]) channels [equipment]/[lighting]/[environ] charging [charging] status [main_status] alarm [alarm] charge [charge][report_log_skipped ? " ([report_log_skipped] charging-only reports since the last line)" : ""]")
+			write_power_report(alarm, charge)
 			report_log_skipped = 0
 			COOLDOWN_START(src, report_log_cooldown, APC_REPORT_LOG_INTERVAL)
 		else
@@ -659,9 +659,23 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	if(report_ms >= 50)
 		log_world("APC_REPORT_SLOW: [src] ([area]) took [round(report_ms, 0.1)] ms: charge write [round(cell_ms, 0.1)], charging setter [round(charging_ms, 0.1)], status setter [round(status_ms, 0.1)], alarm [round(alarm_ms, 0.1)], channel apply [round(apply_ms, 0.1)], channel setters [round(channel_setters_ms, 0.1)], cost note [round(note_ms, 0.1)], report log [round(log_ms, 0.1)], unaccounted [round(report_ms - cell_ms - channel_setters_ms - charging_ms - status_ms - note_ms - alarm_ms - log_ms - apply_ms, 0.1)] (channels changed [channels_changed], structural [structural_changed], alarm raised [power_alarm_raised]) at charge [charge]")
 
+/// Keep the numeric fields separate until the final join. Interpolating a
+/// long run of same-shaped messages can stall before log_world even begins.
+/obj/machinery/power/apc/proc/write_power_report(raised as num, reported_charge as num|text) as null
+	var/start = TICK_USAGE_REAL
+	var/list/parts /*: list(num|text) */ = list("APC_REPORT: [src] ([area]) channels ", equipment, "/", lighting, "/", environ, " charging ", charging, " status ", main_status, " alarm ", raised, " charge ", reported_charge)
+	if(report_log_skipped)
+		parts.Add(" (", report_log_skipped, " charging-only reports since the last line)")
+	var/line = parts.Join("")
+	var/assembled = TICK_USAGE_REAL
+	log_world(line)
+	var/done = TICK_USAGE_REAL
+	if(TICK_DELTA_TO_MS(done - start) >= LOG_WORLD_SLOW_MS)
+		world_log_line("APC_LOG_SLOW: format_ms=[TICK_DELTA_TO_MS(assembled - start)] write_with_diagnostics_ms=[TICK_DELTA_TO_MS(done - assembled)]")
+
 /// A report that moved only the charge (null: the cell is not the one Rust charges) and the charging lamp, applied: the cell's charge, the lamp and, when the
 /// lamp changed, the folded APC_REPORT line (a charging-only report is logged once per APC_REPORT_LOG_INTERVAL and says how many it stands for).
-/obj/machinery/power/apc/proc/apply_cosmetic_report(new_charging, new_charge)
+/obj/machinery/power/apc/proc/apply_cosmetic_report(new_charging as num, new_charge as num) as null
 	var/cost_start = TICK_USAGE
 	if(!isnull(new_charge) && cell)
 		cell.set_charge(new_charge)
@@ -673,7 +687,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	apc_report_cost_note(lamp_changed, cell_ms, TICK_USAGE_TO_MS(setters_start))
 	if(lamp_changed)
 		if(COOLDOWN_FINISHED(src, report_log_cooldown))
-			log_world("APC_REPORT: [src] ([area]) channels [equipment]/[lighting]/[environ] charging [charging] status [main_status] alarm [power_alarm_raised] charge [isnull(new_charge) ? "unchanged" : new_charge][report_log_skipped ? " ([report_log_skipped] charging-only reports since the last line)" : ""]")
+			write_power_report(power_alarm_raised, isnull(new_charge) ? "unchanged" : new_charge)
 			report_log_skipped = 0
 			COOLDOWN_START(src, report_log_cooldown, APC_REPORT_LOG_INTERVAL)
 		else
@@ -684,14 +698,14 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// The exact charge Rust holds now, into the seated cell (the report carries it only at band crossings): for a writer that needs it
 /// exact (a delta against it, a re-seat).
-/obj/machinery/power/apc/proc/sync_cell_charge()
+/obj/machinery/power/apc/proc/sync_cell_charge() as null
 	if(cell && vg_entity && pushed_cell_ref == REF(cell))
 		cell.set_charge(get_charge())
 		cell_charge_mirror = cell.charge
 
 /// The seated cell's exact charge, pulled from Rust on demand (reports carry it only at band crossings, so `cell.charge` may lag by up to a
 /// band): 0 with no cell. Writes nothing, so a UI or a look may call it.
-/obj/machinery/power/apc/proc/charge_now()
+/obj/machinery/power/apc/proc/charge_now() as num
 	if(!cell)
 		return 0
 	if(vg_entity && pushed_cell_ref == REF(cell))
@@ -699,11 +713,11 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	return cell.charge
 
 /// charge_now() in percent of the seated cell (0 with no cell).
-/obj/machinery/power/apc/proc/charge_percent_now()
+/obj/machinery/power/apc/proc/charge_percent_now() as num
 	return cell?.maxcharge ? 100 * charge_now() / cell.maxcharge : 0
 
 // APCs are pixel-shifted so they need a full refresh when dir changes.
-/obj/machinery/power/apc/set_dir(new_dir)
+/obj/machinery/power/apc/set_dir(new_dir /*: num */)
 	..()
 	wall_mount_orient(src)
 	if(terminal)
@@ -714,7 +728,7 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 
 /// An event's power failure for `duration` machine service ticks (the electrical fault, the supermatter's shutdown): the APC is held out of
 /// operation until it runs out or someone reboots it. A longer failure already running is kept (the hold never shortens).
-/obj/machinery/power/apc/proc/energy_fail(duration)
+/obj/machinery/power/apc/proc/energy_fail(duration as num) as null
 	var/lasts = max(round(duration), 0) * max(MACHINE_SERVICE_INTERVAL, 1 TICK)
 	if(lasts <= 0)
 		return
@@ -722,35 +736,35 @@ CAPABILITIES(/obj/machinery/power/apc/angled)
 	hold(src, STAT_OPERABLE, FALSE, SRC_POWER_FAILURE, lasts, reason = /datum/msg/apc/power_failure)
 
 /// The failure ends now (the reboot button, a reboot): a pulse's outage and an event's power failure alike.
-/obj/machinery/power/apc/proc/end_power_failure()
+/obj/machinery/power/apc/proc/end_power_failure() as null
 	release(src, STAT_OPERABLE, SRC_POWER_FAILURE)
 	release(src, STAT_OPERABLE, SRC_EMP)
 
 /// Time left on the failure that holds the APC down (deciseconds; 0 when none): the longer of a pulse's outage and an event's failure.
-/obj/machinery/power/apc/proc/failure_left()
+/obj/machinery/power/apc/proc/failure_left() as num
 	return max(emp_disabled_left(src), hold_left(src, STAT_OPERABLE, SRC_POWER_FAILURE) || 0)
 
 /// The output is down for a failure (a pulse or an event), as opposed to broken or unfinished: what the bluescreen shows. Its holds settle
 /// STAT_OPERABLE and so `supplying` in the same step, which is what marks the look: the proc stands for that stat's key.
 READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
-/obj/machinery/power/apc/proc/power_failing()
+/obj/machinery/power/apc/proc/power_failing() as num
 	return failure_left() > 0
 
 /// Not supplying for its own build: broken, or its electronics not fastened (the maintenance lights behind an open cover). Read through
 /// `supplying`, which the build stage settles, so the look is marked when it changes.
-/obj/machinery/power/apc/proc/out_of_order()
+/obj/machinery/power/apc/proc/out_of_order() as num
 	return broken_now() || (!supplying && !power_failing())
 
 /// STAT_SUPPLYING or the breaker changed (a failure began or ended, it broke, its build was finished or undone, the breaker went over): the area
 /// follows.
-/obj/machinery/power/apc/proc/supply_changed(datum/act/A)
+/obj/machinery/power/apc/proc/supply_changed(datum/act/A) as null
 	apply_area_power()
 
-/obj/machinery/power/apc/proc/make_terminal()
+/obj/machinery/power/apc/proc/make_terminal() as null
 	rel_set(src, nameof(terminal), new /obj/machinery/power/terminal(loc)) // paired: the terminal's master is this APC
 	terminal.set_dir(dir)
 
-/obj/machinery/power/apc/proc/init()
+/obj/machinery/power/apc/proc/init() as null
 	if(cell) // made at init by its relation (starts = PROC_REF(starting_cell))
 		cell.set_charge(start_charge * cell.maxcharge / 100.0)
 
@@ -770,7 +784,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 
 /// The panel's fault lights, to someone beside a working APC with its cover and panel shut (the capabilities say the rest: cover, wire panel,
 /// lock, broken, cell; the build graph how far the frame is built): unresponsive when hacked or locked while emagged, else an error while emagged.
-/obj/machinery/power/apc/proc/fault_lights_text(datum/act/eval/A)
+/obj/machinery/power/apc/proc/fault_lights_text(datum/act/eval/A) as text
 	var/mob/viewer = A.actor
 	if(!viewer || !Adjacent(viewer) || broken_now() || cover_open(src) || panel_open(src))
 		return null
@@ -791,11 +805,11 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 
 /// is_lit() for the APC, whose own supply keeps its screen up (cap_powered()): whole and showing its normal display (screen_override(), read
 /// through the APC's own keys so its draw caches).
-/obj/machinery/power/apc/proc/screen_lit()
+/obj/machinery/power/apc/proc/screen_lit() as num
 	return !broken_now() && supplying && !emag_emagged(src) && !cover_open(src) && !panel_open(src)
 
 /// The screen shows the fault bluescreen (subverted or failed, with the cover and panel shut).
-/obj/machinery/power/apc/proc/apc_bluescreen()
+/obj/machinery/power/apc/proc/apc_bluescreen() /*returns: num|/mob/living/silicon/ai*/
 	return !cover_open(src) && !panel_open(src) && (emag_emagged(src) || hacker || power_failing())
 
 // The library draws the cover, wire panel, wires, broken, the emagged screen and lock lamp of the hatch, and the cell behind an open
@@ -817,14 +831,14 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 			look.part("channel-[channel]", "[mode]") // a text value: mode 0 is a state too
 			look.glow("channel-[channel]", "[mode]")
 	if(bluescreen)
-		look.glow(2, 0.25, "#0000FF")
+		look.glow(1.5, 1, "#0000FF")
 	else if(lit)
 		look.glow("charge", "[charging]")
-		var/static/list/charge_colors = list("#F86060", "#A8B0F8", "#82FF4C")
-		look.glow(2, 0.25, charge_colors[clamp(charging, 0, 2) + 1])
+		var/static/list/charge_colors /*: list(text) */ = list("#F86060", "#A8B0F8", "#82FF4C")
+		look.glow(1.5, 1, charge_colors[clamp(charging, 0, 2) + 1])
 
 /// One channel's mode (POWERCHAN_*), as the channel var holds it.
-/obj/machinery/power/apc/proc/channel_mode(channel)
+/obj/machinery/power/apc/proc/channel_mode(channel as num) as num
 	switch(channel)
 		if(POWER_CHANNEL_EQUIPMENT)
 			return equipment
@@ -835,7 +849,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 	return POWERCHAN_OFF
 
 /// One channel's mode (POWERCHAN_*): the setting, the Rust copy and the area's power follow.
-/obj/machinery/power/apc/proc/set_channel_mode(channel, mode)
+/obj/machinery/power/apc/proc/set_channel_mode(channel, mode) as num
 	var/value = setsubsystem(mode)
 	switch(channel)
 		if(POWER_CHANNEL_EQUIPMENT)
@@ -855,8 +869,8 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 
 /obj/machinery/power/apc/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/channels = list()
-	var/static/list/channel_titles = list("Equipment", "Lighting", "Environment")
+	var/list/channels /*: list(list(text = list(text = list(text = num))|null|num|text)) */ = list()
+	var/static/list/channel_titles /*: list(text) */ = list("Equipment", "Lighting", "Environment")
 	for(var/channel in POWER_CHANNEL_EQUIPMENT to POWER_CHANNEL_ENVIRON)
 		channels += list(list(
 			"title" = channel_titles[channel + 1],
@@ -889,9 +903,9 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /// Pushes the channel state to the area; fires area.power_change() (the machinery power signals) only when a channel changed. The push to
 /// Rust is push_to_rust()'s (generated: it follows the state it reads).
 /// The charge a cosmetic report carried that has not reached the cell yet (apc_cosmetic_report()).
-/obj/machinery/power/apc/var/tmp/pending_report_charge
+/obj/machinery/power/apc/var/tmp/pending_report_charge as num|null
 /// The lamp that report carried (null: nothing waits).
-/obj/machinery/power/apc/var/tmp/pending_report_charging
+/obj/machinery/power/apc/var/tmp/pending_report_charging as num|null
 /// The seated cell's charge as DM last took it from Rust or gave it to Rust (null: Rust holds no charge of this cell). A cell whose charge
 /// still equals it was written by nobody else, so connect_to_network() may refresh it from Rust before re-seating.
 /obj/machinery/power/apc/var/tmp/cell_charge_mirror as num|null
@@ -899,7 +913,7 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /// How long the last channel write took (ms), for apc_flip_note().
 /obj/machinery/power/apc/var/tmp/flip_channels_ms = 0 as num
 
-/obj/machinery/power/apc/proc/apply_area_power()
+/obj/machinery/power/apc/proc/apply_area_power() as null
 	if(!area)
 		return
 	var/new_power_light = FALSE
@@ -921,14 +935,14 @@ READS_AS(/obj/machinery/power/apc/proc/power_failing, "supplying")
 /obj/machinery/power/apc/var/tmp/contract_report_waiting = FALSE as num
 
 /// The world time the last queued contract report was given, so reports run one a tick (apc_contract_report_queue()).
-GLOBAL_VAR_INIT(apc_contract_slot, 0)
+GLOBAL_VAR_INIT(apc_contract_slot, 0) //: num|null
 /// Contract reports run late, longest time one waited, and the slowest one (ms), for the log.
-GLOBAL_VAR_INIT(apc_contract_late_max, 0)
-GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
+GLOBAL_VAR_INIT(apc_contract_late_max, 0) //: num|null
+GLOBAL_VAR_INIT(apc_contract_ms_max, 0) //: num|null
 
 /// `apc`'s channels flipped: its power-service report goes to the contracts (apc_contract_report()), at one a tick across the station. The report was 77-134 ms of the native
 /// frame's APC notice (the event, its history and the opportunity windows); a station start flips every APC at once, so each takes its own tick instead.
-/proc/apc_contract_report_queue(obj/machinery/power/apc/apc)
+/proc/apc_contract_report_queue(obj/machinery/power/apc/apc) as null
 	if(apc.contract_report_waiting)
 		return
 	apc.contract_report_waiting = TRUE
@@ -938,7 +952,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 	after(apc, slot - now, TYPE_PROC_REF(/obj/machinery/power/apc, apc_contract_report))
 
 /// The deferred power-service contract report of this APC: what its area shows now (operating channels out of three), published once however many flips happened meanwhile.
-/obj/machinery/power/apc/proc/apc_contract_report()
+/obj/machinery/power/apc/proc/apc_contract_report() as null
 	contract_report_waiting = FALSE
 	if(QDELETED(src) || !area || !SScontracts)
 		return
@@ -970,13 +984,13 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 	else
 		return 0
 
-/obj/machinery/power/apc/proc/last_surplus()
+/obj/machinery/power/apc/proc/last_surplus() as num
 	if(terminal && terminal.power_region)
 		return power_surplus(terminal.power_region)
 	else
 		return 0
 
-/obj/machinery/power/apc/draw_power(amount)
+/obj/machinery/power/apc/draw_power(amount as num)
 	if(terminal && terminal.power_region)
 		return power_draw(terminal.power_region, amount, terminal)
 	return 0
@@ -993,7 +1007,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 
 /// autoset() — the channel state machine (Rust runs the same table).
 /// on: 0 = force off, 1 = allow on, 2 = auto-off.
-/obj/machinery/power/apc/proc/autoset(cur_state, on)
+/obj/machinery/power/apc/proc/autoset(cur_state as num, on as num) as num
 	switch(cur_state)
 		if(POWERCHAN_OFF_AUTO)
 			if(on == 1)
@@ -1007,7 +1021,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 	return cur_state
 
 /// setsubsystem() — maps a UI value to a valid POWERCHAN_* constant.
-/obj/machinery/power/apc/proc/setsubsystem(val)
+/obj/machinery/power/apc/proc/setsubsystem(val) as num
 	if(charge_now() > 0)
 		return (val == 1) ? POWERCHAN_OFF : val
 	else if(val == POWERCHAN_ON_AUTO)
@@ -1019,7 +1033,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 // Damage / destruction
 // ─────────────────────────────────────────────────────────────────────────────
 
-/obj/machinery/power/apc/proc/apc_broken(datum/act/A)
+/obj/machinery/power/apc/proc/apc_broken(datum/act/A) as null
 	visible_message(span_warning("[src]'s screen flickers suddenly, then explodes in a rain of sparks and small debris!"))
 	set_operating(0)
 
@@ -1027,7 +1041,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 	if(terminal)
 		rel_clear(src, nameof(terminal)) // paired: leaves the terminal's master too
 
-/obj/machinery/power/apc/proc/overload_lighting(chance = 100)
+/obj/machinery/power/apc/proc/overload_lighting(chance = 100 as num) as null
 	if(!operating || shorted || grid_check)
 		return
 	if(charge_now() >= 20)
@@ -1043,7 +1057,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 // AI malfunction
 // ─────────────────────────────────────────────────────────────────────────────
 
-/obj/machinery/power/apc/proc/ai_hack(mob/living/silicon/ai/A = null)
+/obj/machinery/power/apc/proc/ai_hack(mob/living/silicon/ai/A = null) as num
 	if(!A || !A.is_malf() || hacker || aidisabled || A.stat == DEAD)
 		return 0
 	rel_set(src, nameof(hacker), A) // two-sided: lists us in A.hacked_apcs
@@ -1054,7 +1068,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 // Reboot
 // ─────────────────────────────────────────────────────────────────────────────
 
-/obj/machinery/power/apc/proc/reboot()
+/obj/machinery/power/apc/proc/reboot() as null
 	// Reset distribution state.
 	set_lighting(POWERCHAN_ON_AUTO)
 	set_equipment(POWERCHAN_ON_AUTO)
@@ -1106,7 +1120,7 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 
 /// STAT_LIGHTS_NIGHTSHIFT of its area (section 16.11): the UI setting, and on "automatic" the station's night (the night-shift system's flag,
 /// read through its accessor) for an APC the station's night reaches (station_night).
-/obj/machinery/power/apc/proc/wants_night_lights(datum/act/A)
+/obj/machinery/power/apc/proc/wants_night_lights(datum/act/A) as num
 	switch(nightshift_setting)
 		if(NIGHTSHIFT_ALWAYS)
 			return TRUE
@@ -1116,11 +1130,11 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 
 /// Whether the station's night reaches the APC where it stands: a station level, outside a shuttle. Run where it is placed and when the
 /// blueprints change its area (an APC never moves between levels).
-/obj/machinery/power/apc/proc/update_station_night()
+/obj/machinery/power/apc/proc/update_station_night() as null
 	set_station_night((z in using_map.station_levels) && !istype(area, /area/shuttle))
 
 /// The blueprints redrew the areas: the APC serves the area it now stands in.
-/obj/machinery/power/apc/proc/update_area()
+/obj/machinery/power/apc/proc/update_area() as null
 	var/area/NA = get_area(src)
 	if(NA != area)
 		rel_set(src, nameof(area), NA) // paired: the old area lets go, the new one names this APC
@@ -1132,26 +1146,26 @@ GLOBAL_VAR_INIT(apc_contract_ms_max, 0)
 	return cell
 
 /// Watts channel `index` (0 equipment, 1 lighting, 2 environment) draws now, read from Rust.
-/obj/machinery/power/apc/proc/channel_load(index)
+/obj/machinery/power/apc/proc/channel_load(index as num) as num
 	return vg_entity ? get_static_load(index) + get_oneoff(index) : 0
 
 /// Watts all three channels draw now.
-/obj/machinery/power/apc/proc/channel_load_total()
+/obj/machinery/power/apc/proc/channel_load_total() as num
 	return channel_load(0) + channel_load(1) + channel_load(2)
 
 /// The lights of the area this APC powers (a copy, the loops yield).
-/obj/machinery/power/apc/proc/area_lights()
+/obj/machinery/power/apc/proc/area_lights() as /list /*returns: list(/obj/machinery/light)*/
 	return area ? area.lights_here() : list()
 
 
 /// What the APC reports cost, so a frame that delivers a burst of them (every APC's cell crosses a percent together) names its share: reports heard, the
 /// ones that changed what the APC shows, the ms in the cell's charge write and in the five setters, logged every 1000 reports.
-GLOBAL_VAR_INIT(apc_report_count, 0)
-GLOBAL_VAR_INIT(apc_report_shown, 0)
-GLOBAL_VAR_INIT(apc_report_cell_ms, 0)
-GLOBAL_VAR_INIT(apc_report_setter_ms, 0)
+GLOBAL_VAR_INIT(apc_report_count, 0) //: num|null
+GLOBAL_VAR_INIT(apc_report_shown, 0) //: num|null
+GLOBAL_VAR_INIT(apc_report_cell_ms, 0) //: num|null
+GLOBAL_VAR_INIT(apc_report_setter_ms, 0) //: num|null
 
-/proc/apc_report_cost_note(shown, cell_ms, setter_ms)
+/proc/apc_report_cost_note(shown as num, cell_ms as num, setter_ms as num) as null
 	GLOB.apc_report_count++
 	if(shown)
 		GLOB.apc_report_shown++
@@ -1163,7 +1177,7 @@ GLOBAL_VAR_INIT(apc_report_setter_ms, 0)
 
 /// An APC channel flip's cost, by step, for the flips of 25 ms or more (APC_FLIP lines): the channel write (what the area's machines hear synchronously) and the
 /// contract report that follows it, with how many machines the area holds.
-/proc/apc_flip_note(obj/machinery/power/apc/A, channels_ms, started, finished = FALSE)
+/proc/apc_flip_note(obj/machinery/power/apc/A, channels_ms as num, started as num, finished = FALSE as num) as null
 	if(!finished)
 		A.flip_channels_ms = channels_ms
 		return
@@ -1173,17 +1187,17 @@ GLOBAL_VAR_INIT(apc_report_setter_ms, 0)
 	log_world("APC_FLIP: [A] ([A.area]) took [round(total_ms, 0.1)] ms: channel write [round(A.flip_channels_ms, 0.1)] ms, contract report [round(total_ms - A.flip_channels_ms, 0.1)] ms; the area holds [length(A.area?.power_machines)] machine(s)")
 
 /// A cosmetic report (the charge and the lamp) applies at once while a tick has taken fewer than this many of them; the rest wait their turn (apc_charge_drain()).
-GLOBAL_VAR_INIT(apc_charge_budget, 32)
-GLOBAL_VAR_INIT(apc_charge_tick, -1)
-GLOBAL_VAR_INIT(apc_charge_taken, 0)
+GLOBAL_VAR_INIT(apc_charge_budget, 32) //: num|null
+GLOBAL_VAR_INIT(apc_charge_tick, -1) //: num|null
+GLOBAL_VAR_INIT(apc_charge_taken, 0) //: num|null
 /// Handles of the APCs whose reported charge and lamp wait to be applied, oldest first (their `pending_report_*` vars are the values).
-GLOBAL_LIST_EMPTY(apc_charge_backlog)
+GLOBAL_LIST_EMPTY(apc_charge_backlog) //: list(num|text)
 /// Reports deferred so far, for the log.
-GLOBAL_VAR_INIT(apc_charge_deferred, 0)
+GLOBAL_VAR_INIT(apc_charge_deferred, 0) //: num|null
 
 /// `apc`'s reported charge and lamp reach it: now for the first `GLOB.apc_charge_budget` of a tick, otherwise queued behind them and applied, that many a tick,
 /// by apc_charge_drain(). What the newest report says is what gets applied (a newer report replaces an older one that has not been applied).
-/proc/apc_cosmetic_report(obj/machinery/power/apc/apc, charging, charge)
+/proc/apc_cosmetic_report(obj/machinery/power/apc/apc, charging as num, charge as num) as null
 	if(GLOB.apc_charge_tick != TIME_NOW(CLOCK_WORLD))
 		STAMP(GLOB, apc_charge_tick, CLOCK_WORLD)
 		GLOB.apc_charge_taken = 0
@@ -1195,18 +1209,22 @@ GLOBAL_VAR_INIT(apc_charge_deferred, 0)
 		return
 	GLOB.apc_charge_deferred++
 	if(isnull(apc.pending_report_charging))
-		GLOB.apc_charge_backlog += handle_of(apc)
+		LAZYINITLIST(GLOB.apc_charge_backlog)
+		GLOB.apc_charge_backlog.Add(handle_of(apc))
 	apc.pending_report_charge = charge
 	apc.pending_report_charging = charging
 
 /// Applies the next `GLOB.apc_charge_budget` waiting reports: the native frame calls it after each delivery, so what waits is applied, that many a tick.
-/proc/apc_charge_drain()
+/proc/apc_charge_drain() as null
 	var/applied = 0
 	while(length(GLOB.apc_charge_backlog) && applied < GLOB.apc_charge_budget)
 		var/token = GLOB.apc_charge_backlog[1]
 		GLOB.apc_charge_backlog.Cut(1, 2)
-		var/obj/machinery/power/apc/apc = handle_get(token)
-		if(!istype(apc) || QDELETED(apc) || isnull(apc.pending_report_charging))
+		var/datum/referent = handle_get(token)
+		if(!istype(referent, /obj/machinery/power/apc))
+			continue
+		var/obj/machinery/power/apc/apc = referent
+		if(QDELETED(apc) || isnull(apc.pending_report_charging))
 			continue
 		var/charging = apc.pending_report_charging
 		var/charge = apc.pending_report_charge

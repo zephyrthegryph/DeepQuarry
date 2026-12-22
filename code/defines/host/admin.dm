@@ -90,11 +90,11 @@
 #define ADMIN_VERBOSEJMP(src) "[src ? Admin_Coordinates_Readable(src, TRUE, TRUE) : "nonexistent location"]"
 #define ADMIN_CA(user) "(<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];secretsadmin=check_antagonist'>?</a>)"
 
-/proc/Admin_Coordinates_Readable(atom/source, area_name, admin_jump_ref)
+/proc/Admin_Coordinates_Readable(atom/source, area_name as num, admin_jump_ref as num) as text
 	var/turf/turf_at_coords = Safe_COORD_Location(source)
 	return turf_at_coords ? "[area_name ? "[get_area_name(turf_at_coords, TRUE)] " : " "]([turf_at_coords.x],[turf_at_coords.y],[turf_at_coords.z])[admin_jump_ref ? " [ADMIN_JMP(turf_at_coords)]" : ""]" : "nonexistent location"
 
-/proc/Safe_COORD_Location(atom/source)
+/proc/Safe_COORD_Location(atom/source) as /turf
 	if(isturf(source))
 		return source
 	var/atom/drop_atom = source.drop_location()

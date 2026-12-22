@@ -1,6 +1,6 @@
 /// Observe the actor while retaining real inbox/spam delivery and timestamps.
 /datum/computer_file/data/email_account/interim_actor
-	var/delivery_actor_ref
+	var/delivery_actor_ref //: text|null
 	var/deliveries = 0
 
 /datum/computer_file/data/email_account/interim_actor/receive_mail(datum/computer_file/data/email_message/received_message, relayed, mob/user)
@@ -10,11 +10,11 @@
 
 /// Only the fixture mailbox receives broadcasts; every other scheduled clone is deleted.
 /datum/computer_file/data/email_account/service/broadcaster/interim_actor
-	var/fixture_address
-	var/relay_actor_ref
+	var/fixture_address //: text|null
+	var/relay_actor_ref //: text|null
 	var/fixture_relays = 0
 
-/datum/computer_file/data/email_account/service/broadcaster/interim_actor/send_mail(recipient_address, datum/computer_file/data/email_message/message, relayed = 0, mob/user)
+/datum/computer_file/data/email_account/service/broadcaster/interim_actor/send_mail(recipient_address, datum/computer_file/data/email_message/message, relayed = 0 as num, mob/user)
 	if(recipient_address != fixture_address)
 		qdel(message)
 		return FALSE

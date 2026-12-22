@@ -8,9 +8,9 @@
 	item_state = "electronic"
 	w_class = ITEMSIZE_SMALL
 	var/obj/item/implantcase/case = null
-	var/broadcasting = null
+	var/broadcasting = null //: num|null
 	var/listening = 1.0 as num
-/obj/item/implantpad/proc/update()
+/obj/item/implantpad/proc/update() as null
 	if (src.case)
 		set_icon_state("implantpad-1")
 	else
@@ -29,10 +29,10 @@ CAPABILITIES(/obj/item/implantpad)
 	owns_one(nameof(case), on_destroy = ON_DESTROY_CONTAINED)
 
 /// An empty hand takes the case out of a pad it carries; a pad that is not carried, or holds none, is picked up as any item.
-/obj/item/implantpad/proc/has_case(datum/act/A)
+/obj/item/implantpad/proc/has_case(datum/act/A) as num
 	return !!case
 
-/obj/item/implantpad/proc/case_taken(datum/act/op/A)
+/obj/item/implantpad/proc/case_taken(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	user.put_in_active_hand(case)
 
@@ -44,10 +44,10 @@ CAPABILITIES(/obj/item/implantpad)
 	return OP_OK
 
 /// The pad takes one case.
-/obj/item/implantpad/proc/has_no_case(datum/act/op/A)
+/obj/item/implantpad/proc/has_no_case(datum/act/op/A) /*returns: path*/
 	return (!case) ? null : /datum/msg/req_failed
 
-/obj/item/implantpad/proc/case_inserted(datum/act/op/A)
+/obj/item/implantpad/proc/case_inserted(datum/act/op/A) as num
 	move_into(src, nameof(src.case), A.held, A.actor)
 	src.update()
 	return OP_OK
@@ -55,12 +55,12 @@ CAPABILITIES(/obj/item/implantpad)
 MSG_DEF_SELF(implantpad/unconscious, "You can't do that right now.")
 
 /// The window only answers someone who is conscious.
-/obj/item/implantpad/proc/user_conscious(datum/act/op/A)
+/obj/item/implantpad/proc/user_conscious(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (!user.stat) ? null : MSG(implantpad/unconscious)
 
 /obj/item/implantpad/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["has_case"] = !!case
 	data["has_implant"] = !!(case?.imp)
 	data["implant_info"] = ""
@@ -74,7 +74,7 @@ MSG_DEF_SELF(implantpad/unconscious, "You can't do that right now.")
 			data["tracking_id"] = T.id
 	return data
 
-/obj/item/implantpad/proc/ui_act_tracking_id(datum/act/op/A, delta)
+/obj/item/implantpad/proc/ui_act_tracking_id(datum/act/op/A, delta as num) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!istype(case?.imp, /obj/item/implant/tracking))

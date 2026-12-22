@@ -107,13 +107,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/copper)
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/agate)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/tyrant_bonus, butchery_loot = list( /obj/item/stack/material/weathered_agate = 18 ), meat_amount = 3))
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/agate/proc/explode()
+/mob/living/simple_mob/animal/tyr/mineral_ants/agate/proc/explode() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U%'s body detonates!")))
 		exploded = TRUE
 		explosion(src.loc, 0, 3, 0, 0)
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/agate/on_death(gibbed)
+/mob/living/simple_mob/animal/tyr/mineral_ants/agate/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s body begins to rupture!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	animate(src, color = "#000000", time = 0.1 SECONDS, loop = ceil(delay/2))
@@ -121,7 +121,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/agate)
 	after(src, delay, PROC_REF(explode))
 	return ..()
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/agate/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/tyr/mineral_ants/agate/do_special_attack(atom/A, stance as num|text)
 	injure(INJURY_BLUNT, 30, source = src)
 
 /mob/living/simple_mob/animal/tyr/mineral_ants/quartz //irl quartz is apparently tough?
@@ -182,7 +182,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/verdantium)
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/uranium)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/tyrant_radiation, butchery_loot = list( /obj/item/stack/material/uranium = 18 )))
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/uranium/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/tyr/mineral_ants/uranium/do_special_attack(atom/A, stance as num|text)
 	visible_message(span_bolddanger(span_orange("The ant glows bright green!.")))
 	radiation_pulse(
 		src,
@@ -243,8 +243,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/painite)
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/bronze)
 	configure(butchery_rules(butchery_loot = list( /obj/item/stack/material/bronze = 18 ), meat_amount = 3))
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/bronze/do_special_attack(atom/A, stance)
-	for(var/mob/living/L in orange(src, 7))
+/mob/living/simple_mob/animal/tyr/mineral_ants/bronze/do_special_attack(atom/A, stance as num|text)
+	for(var/mob/living/L in exterior_orange(src, 7))
 		if(IIsAlly(L))
 			L.apply_body_effect(/datum/body_effect/technomancer/haste, 3, src)
 
@@ -276,7 +276,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/builder)
 		src.build_tile(src.loc)
 
 /// Starts building on `T`: a 5 s op (within one tile, conscious, one builder per turf). TRUE when it started.
-/mob/living/simple_mob/animal/tyr/mineral_ants/builder/proc/build_tile(turf/T)
+/mob/living/simple_mob/animal/tyr/mineral_ants/builder/proc/build_tile(turf/T) as num
 	return start_building(T)
 
 /mob/living/simple_mob/animal/tyr/mineral_ants/silver //transparent
@@ -305,13 +305,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/silver)
 CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/gold)
 	configure(butchery_rules(meat_type = /obj/item/reagent_containers/food/snacks/tyrant_burn, butchery_loot = list( /obj/item/stack/material/gold = 18 )))
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/gold/proc/explode()
+/mob/living/simple_mob/animal/tyr/mineral_ants/gold/proc/explode() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U%'s body detonates!")))
 		exploded = TRUE
 		empulse(src, 1, 2, 0, 0)
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/gold/on_death(gibbed)
+/mob/living/simple_mob/animal/tyr/mineral_ants/gold/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s body begins to rupture!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	animate(src, color = "#000000", time = 0.1 SECONDS, loop = ceil(delay/2))
@@ -335,7 +335,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants/queen)
 		src.build_tile(src.loc)
 
 /// Starts building on `T`: a 5 s op (within one tile, conscious, one builder per turf). TRUE when it started.
-/mob/living/simple_mob/animal/tyr/mineral_ants/queen/proc/build_tile(turf/T)
+/mob/living/simple_mob/animal/tyr/mineral_ants/queen/proc/build_tile(turf/T) as num
 	return start_building(T)
 
 /*
@@ -390,7 +390,7 @@ CAPABILITIES(/obj/effect/ant_structure)
 	op("hit_ant_structure", item(/obj/item), label("Hit"), then(PROC_REF(interaction_hit_ant_structure)))
 
 /// Old attackby: any item hits the structure, welders burn it (afterattack still follows, as before).
-/obj/effect/ant_structure/proc/interaction_hit_ant_structure(datum/act/op/A)
+/obj/effect/ant_structure/proc/interaction_hit_ant_structure(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/W = held
@@ -414,10 +414,10 @@ CAPABILITIES(/obj/effect/ant_structure)
 	return OP_PASS
 
 
-/obj/effect/ant_structure/proc/die()
+/obj/effect/ant_structure/proc/die() as null
 	consume(src)
 
-/obj/effect/ant_structure/atom_destruction(damage_flag)
+/obj/effect/ant_structure/atom_destruction(damage_flag as num|text)
 	. = ..()
 	die()
 /obj/effect/ant_structure/trap
@@ -436,7 +436,7 @@ CAPABILITIES(/obj/effect/ant_structure)
 			attack_mob(L)
 	..()
 
-/obj/effect/ant_structure/trap/proc/attack_mob(mob/living/L)
+/obj/effect/ant_structure/trap/proc/attack_mob(mob/living/L) as null
 	L.apply_body_effect(modifiertype, 5 SECONDS)
 
 /obj/effect/ant_structure/trap/burn
@@ -524,7 +524,7 @@ TYPE_TABLE(/obj/effect/spider/spiderling/antling, spiderling_grow_as, list(/mob/
 	faction = FACTION_TYR
 
 /// What the builder and the queen build (ant_build task).
-/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_product()
+/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_product() /*returns: path*/
 	return null
 
 /mob/living/simple_mob/animal/tyr/mineral_ants/builder/build_product()
@@ -543,13 +543,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants)
 	op("build", ai(), reach(REACH_RANGE(1)), claims(), begins(MSG(ant/building)), wait(5 SECONDS, keeps = WAIT_KEEPS_DEFAULT & ~STAY), then(PROC_REF(build_done)), on_interrupt(PROC_REF(build_interrupted)))
 
 /// The build op, started on `T` when the ant is hungry enough, the turf is free of ant work and the ant is idle.
-/mob/living/simple_mob/animal/tyr/mineral_ants/proc/start_building(turf/T)
+/mob/living/simple_mob/animal/tyr/mineral_ants/proc/start_building(turf/T) as num
 	if(nutrition_of(src) < 75 || !istype(T) || (locate_within(T, /obj/effect/ant_structure)) || is_working())
 		return FALSE
 	var/datum/op_result/R = perform_op(src, T, "build", null, ORIGIN_AI, AUTH_AI)
 	return !!R && R.outcome != ACT_REFUSED
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_done(datum/act/op/A)
+/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_done(datum/act/op/A) as null
 	var/turf/T = A.target
 	var/product = build_product()
 	if(!product || (locate_within(T, /obj/effect/ant_structure)))
@@ -557,7 +557,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/tyr/mineral_ants)
 	adjust_nutrition(-30)
 	new product(T)
 
-/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_interrupted(datum/act/op/A)
+/mob/living/simple_mob/animal/tyr/mineral_ants/proc/build_interrupted(datum/act/op/A) as null
 	to_chat(src, span_warning("You need to stay still to build on \the [A.target]."))
 
 

@@ -153,11 +153,11 @@ CAPABILITIES(/atom/movable/screen/rig/airtoggle)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/rig/airtoggle/proc/click_input(datum/act/input/A)
+/atom/movable/screen/rig/airtoggle/proc/click_input(datum/act/input/A) as num
 	toggle_air_with_actor(A.actor)
 	return TRUE
 
-/atom/movable/screen/rig/airtoggle/proc/toggle_air_with_actor(mob/living/carbon/human/user)
+/atom/movable/screen/rig/airtoggle/proc/toggle_air_with_actor(mob/living/carbon/human/user) as null
 	if(!istype(user) || user.stat || user.incapacitated())
 		return
 	var/obj/item/rig/owner_rig = master_ref
@@ -212,11 +212,11 @@ CAPABILITIES(/atom/movable/screen/mech/airtoggle)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/mech/airtoggle/proc/click_input(datum/act/input/A)
+/atom/movable/screen/mech/airtoggle/proc/click_input(datum/act/input/A) as num
 	toggle_air_with_actor(A.actor)
 	return TRUE
 
-/atom/movable/screen/mech/airtoggle/proc/toggle_air_with_actor(mob/living/carbon/human/user)
+/atom/movable/screen/mech/airtoggle/proc/toggle_air_with_actor(mob/living/carbon/human/user) as null
 	if(!istype(user) || user.stat || user.incapacitated())
 		return
 	var/obj/mecha/owner_mech = master_ref

@@ -16,10 +16,10 @@ struct Reference {
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Payload<'a> {
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     key: Cow<'a, [u8]>,
     identity: ProcedureIdentity,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     abi: Cow<'a, [u8]>,
     #[serde(borrow)]
     reads: BoundedVec<ReadWire<'a>>,

@@ -27,10 +27,9 @@
 		var/mob/living/M = A.host
 		Heal(M, A)
 
-/datum/viral_trait/viralreverse/proc/Heal(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/viralreverse/proc/Heal(mob/living/M, datum/affliction/contagion/engineered/A) as null
 	A.set_stage(A.stage - 1)
 	if(A.stage < 2)
-		to_chat(M, span_notice("You suddenly feel healthy."))
 		A.cure(FALSE)
 
 /datum/viral_trait/viralreverse/Start(datum/affliction/contagion/engineered/A)

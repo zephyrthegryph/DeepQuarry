@@ -9,10 +9,10 @@
 	title = "Nerdle™️ V0.8"
 	template = "pda_nerdle"
 
-	var/target_word
-	var/list/guesses //raw text input for guesses
+	var/target_word //: text|null
+	var/list/guesses /* raw text input for guesses */ //: list(text)
 
-	var/list/serialized_guesses //shortcut for tgui serialization
+	var/list/serialized_guesses /* shortcut for tgui serialization */ //: list(list(json))
 
 	var/max_guesses = 6 as num
 
@@ -24,7 +24,7 @@
 	. = ..()
 	set_target_word(nerdle_target_word())
 
-/datum/data/pda/app/nerdle/proc/try_guess(guess)
+/datum/data/pda/app/nerdle/proc/try_guess(guess as text) as num
 	if(completed)
 		return FALSE
 
@@ -51,10 +51,10 @@
 
 	return TRUE
 
-/datum/data/pda/app/nerdle/proc/report_guesses()
+/datum/data/pda/app/nerdle/proc/report_guesses() as null
 	SSnerdle.report_winner_or_loser(LAZYLEN(guesses),failure)
 
-/datum/data/pda/app/nerdle/proc/serialize_guess(guess)
+/datum/data/pda/app/nerdle/proc/serialize_guess(guess as text) as null
 	// We assume that there's 5 letters here, both for the guess and the target word.
 	// If we're getting runtimes and someone forwarded "butt" to here I'm going to smite them down.
 	var/list/out[5]
@@ -89,20 +89,20 @@
 
 	add_serialized_guesses(list(out)) // Wrap it in a list so it stays a list
 
-/datum/data/pda/app/nerdle/update_ui(mob/user, list/data)
+/datum/data/pda/app/nerdle/update_ui(mob/user, list/data /*: list(text = json) */)
 	data["guesses"] = (serialized_guesses || list())
 	data["guesses_raw"] = (guesses || list())
 	data["max"] = max_guesses
 	data["used_guesses"] = LAZYLEN(guesses)
 	data["target_word"] = target_word //if people fuck around with tgui to cheat at nerdle then I can't really be assed enough to care. we'll know who you are.
 
-/datum/data/pda/app/nerdle/proc/ui_gate(datum/act/op/A)
+/datum/data/pda/app/nerdle/proc/ui_gate(datum/act/op/A) as num
 	unnotify()
 	return TRUE
 
 CAPABILITIES(/datum/data/pda/app/nerdle)
 	op("guess", ui_act("guess", arg("lastword", schema_text(4096))), then(PROC_REF(ui_act_guess)))
-/datum/data/pda/app/nerdle/proc/ui_act_guess(datum/act/op/A, lastword)
+/datum/data/pda/app/nerdle/proc/ui_act_guess(datum/act/op/A, lastword as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	. = TRUE

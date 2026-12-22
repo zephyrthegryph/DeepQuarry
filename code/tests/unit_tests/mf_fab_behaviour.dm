@@ -7,31 +7,31 @@
 // ---- adapters: today's accessors (only these bodies change with the conversion) ----
 
 /// The maintenance panel is open.
-/proc/mffab_panel_open(obj/machinery/M)
+/proc/mffab_panel_open(obj/machinery/M) as num
 	return !!panel_open(M)
 
 /// The machine is printing (a run, or an exosuit part under way).
-/proc/mffab_busy(obj/machinery/M)
+/proc/mffab_busy(obj/machinery/M) as num
 	if(istype(M, /obj/machinery/mecha_part_fabricator_tg))
 		var/obj/machinery/mecha_part_fabricator_tg/F = M
 		return !!F.being_built()
 	return !!fabricator_printing(M)
 
 /// `user` drags the machine onto `T`: where it drops what it prints.
-/proc/mffab_drag(mob/user, obj/machinery/M, turf/T)
+/proc/mffab_drag(mob/user, obj/machinery/M, turf/T) as null
 	test_drag(user, M, T)
 
 /// The designs the window offers `user` (its static data).
-/proc/mffab_design_count(obj/machinery/M, mob/user)
+/proc/mffab_design_count(obj/machinery/M, mob/user) as num
 	var/list/data = present_tgui_static_data(M, user)
 	return length(data["designs"])
 
 /// The designs the autolathe knows without a disk.
-/proc/mffab_autolathe_known(obj/machinery/autolathe/L)
+/proc/mffab_autolathe_known(obj/machinery/autolathe/L) as /list
 	return L.stored_research().researched_designs
 
 /// The design ids a disk taught the autolathe.
-/proc/mffab_imported(obj/machinery/autolathe/L)
+/proc/mffab_imported(obj/machinery/autolathe/L) as /list
 	return L.imported_designs
 
 /// The machine's own material store.
@@ -46,15 +46,15 @@
 	return F.rmat.mat_container()
 
 /// The exosuit fabricator starts the first part of its queue (the queue's start does it: a moment passes).
-/proc/mffab_exofab_start(obj/machinery/mecha_part_fabricator_tg/F)
+/proc/mffab_exofab_start(obj/machinery/mecha_part_fabricator_tg/F) as null
 	test_time(5)
 
 /// The exosuit fabricator works until it has nothing left to do: every part made, each dropped or held for a blocked exit.
-/proc/mffab_exofab_run(obj/machinery/mecha_part_fabricator_tg/F)
+/proc/mffab_exofab_run(obj/machinery/mecha_part_fabricator_tg/F) as null
 	test_time(5 MINUTES)
 
 /// What examining the machine tells `user`, as one text.
-/proc/mffab_examine(obj/machinery/M, mob/user)
+/proc/mffab_examine(obj/machinery/M, mob/user) as text
 	return jointext(M.examine(user), " ")
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -63,7 +63,7 @@
 	abstract_type = /datum/unit_test/hc_struct/mffab
 
 /// A tool of `path` that works at once, in the person's active hand.
-/datum/unit_test/hc_struct/mffab/proc/in_hand(mob/living/carbon/human/H, path)
+/datum/unit_test/hc_struct/mffab/proc/in_hand(mob/living/carbon/human/H, path /*: path */) as /obj/item
 	var/obj/item/W = fast_tool(path, get_turf(H))
 	if(H.get_active_hand())
 		H.drop_item()
@@ -71,16 +71,16 @@
 	return W
 
 /// A click as a player makes it, and time passes.
-/datum/unit_test/hc_struct/mffab/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/hc_struct/mffab/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	hci_click(H, target, held)
 	settle()
 
 /// Long enough for any print run of a few items to finish.
-/datum/unit_test/hc_struct/mffab/proc/long_settle()
+/datum/unit_test/hc_struct/mffab/proc/long_settle() as null
 	test_time(5 MINUTES)
 
 /// How many `path` lie on `T`.
-/datum/unit_test/hc_struct/mffab/proc/count_on(turf/T, path)
+/datum/unit_test/hc_struct/mffab/proc/count_on(turf/T, path /*: path|text */) as num
 	. = 0
 	for(var/atom/movable/AM in T)
 		if(istype(AM, path))
@@ -88,7 +88,7 @@
 
 /// A plain design of `build_type`: made of materials only, no material choice, not a stack, not hacked-only; among `ids`
 /// (every design when null), the quickest to make (ties by id). `skip` names one not to pick.
-/datum/unit_test/hc_struct/mffab/proc/plain_design(build_type, list/ids, datum/design_techweb/skip)
+/datum/unit_test/hc_struct/mffab/proc/plain_design(build_type as num, list/ids, datum/design_techweb/skip) as /datum/design_techweb
 	var/datum/design_techweb/best
 	var/list/candidates = ids || SSresearch.techweb_designs
 	for(var/id in candidates)
@@ -102,14 +102,14 @@
 	return best
 
 /// Loads the machine with `times` the materials of `D`.
-/datum/unit_test/hc_struct/mffab/proc/stock(obj/machinery/M, datum/design_techweb/D, times = 10)
+/datum/unit_test/hc_struct/mffab/proc/stock(obj/machinery/M, datum/design_techweb/D, times = 10 as num) as null
 	var/datum/material_container/C = mffab_container(M)
 	for(var/id in D.materials)
 		var/datum/material/mat = istype(id, /datum/material) ? id : get_material_by_name(id)
 		C.insert_amount_mat(D.materials[id] * times, mat)
 
 /// A techweb of its own that knows `designs`, connected to the machine.
-/datum/unit_test/hc_struct/mffab/proc/teach(obj/machinery/M, list/designs)
+/datum/unit_test/hc_struct/mffab/proc/teach(obj/machinery/M, list/designs /*: list(/datum/design_techweb) */) as /datum/techweb
 	var/datum/techweb/web = new /datum/techweb
 	for(var/datum/design_techweb/D as anything in designs)
 		web.add_design(D)
@@ -120,7 +120,7 @@
 // The autolathe
 // ---------------------------------------------------------------------------------------------------------------------
 
-/datum/unit_test/hc_struct/mffab/proc/lathe(turf/T)
+/datum/unit_test/hc_struct/mffab/proc/lathe(turf/T) as /obj/machinery
 	return mach(/obj/machinery/autolathe, T || tile(3, 2))
 
 /// A screwdriver opens the panel (and shows the wires) and closes it again.
@@ -344,7 +344,7 @@
 // The R&D production machines (and the R&D base)
 // ---------------------------------------------------------------------------------------------------------------------
 
-/datum/unit_test/hc_struct/mffab/proc/protolathe(type = /obj/machinery/rnd/production/protolathe, turf/T)
+/datum/unit_test/hc_struct/mffab/proc/protolathe(type /*: path */ = /obj/machinery/rnd/production/protolathe, turf/T) as /obj/machinery
 	return mach(type, T || tile(3, 2))
 
 /// A screwdriver opens the panel and shows the wires; an open panel shows a hand the wires.
@@ -501,7 +501,7 @@
 // The exosuit and prosthetics fabricators
 // ---------------------------------------------------------------------------------------------------------------------
 
-/datum/unit_test/hc_struct/mffab/proc/exofab(type = /obj/machinery/mecha_part_fabricator_tg, turf/T)
+/datum/unit_test/hc_struct/mffab/proc/exofab(type /*: path */ = /obj/machinery/mecha_part_fabricator_tg, turf/T) as /obj/machinery
 	return mach(type, T || tile(3, 3))
 
 /// The queue is built in order and each part drops out of its exit (south by default).
@@ -603,6 +603,24 @@
 	TEST_ASSERT(QDELETED(F), "a crowbar takes it apart")
 	var/obj/structure/frame/frame = locate() in T
 	TEST_ASSERT(frame && variant_is(frame.circuit, VARIANT(/obj/item/circuitboard/mechfab)), "into a frame holding its board")
+
+/// The torso design builds a synthetic human. Its exit can be blocked just like an item's.
+/datum/unit_test/hc_struct/mffab/prosfab_holds_synthetic_body
+/datum/unit_test/hc_struct/mffab/prosfab_holds_synthetic_body/run_gate()
+	var/turf/T = tile(3, 3)
+	var/turf/exit = get_step(T, SOUTH)
+	var/obj/machinery/mecha_part_fabricator_tg/prosthetics/F = exofab(/obj/machinery/mecha_part_fabricator_tg/prosthetics, T)
+	var/datum/design_techweb/D = SSresearch.techweb_design_by_id("pros_torso_m")
+	TEST_ASSERT(istype(D, /datum/design_techweb/prosfab/pros/torso), "the torso design is available")
+	var/was_dense = exit.density
+	exit.set_density(TRUE)
+	var/dispensed = F.dispense_built_part(D)
+	exit.set_density(was_dense)
+	TEST_ASSERT(!dispensed, "a blocked outlet holds the completed body")
+	var/mob/living/carbon/human/body = F.stored_part
+	TEST_ASSERT(istype(body) && body.loc == F, "the complete synthetic body waits inside the fabricator")
+	F.release_stored_part(null)
+	TEST_ASSERT(!F.stored_part && body.loc == exit, "clearing the outlet releases that same body")
 
 /// The prosthetics fabricator asks which manufacturer to build for.
 /datum/unit_test/hc_struct/mffab/prosfab_manufacturer

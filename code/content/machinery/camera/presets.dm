@@ -22,7 +22,7 @@ GLOBAL_LIST_INIT(station_networks, list(
 										NETWORK_INTERROGATION
 										))
 */
-GLOBAL_LIST_INIT(engineering_networks, list(
+GLOBAL_LIST_INIT(engineering_networks, list( //: list(text)
 										NETWORK_ENGINE,
 										NETWORK_SUBSTATIONS,
 										NETWORK_ENGINEERING,
@@ -166,9 +166,9 @@ TYPE_TABLE(/obj/machinery/camera/all, camera_initial_motion, TRUE)
 // AUTONAME
 /obj/machinery/camera/autoname
 	/// Area name -> how many autonamed cameras have been numbered there (numbers only, no camera refs).
-	var/static/list/by_area
+	var/static/list/by_area //: list(text = num)
 
-/obj/machinery/camera/autoname/proc/allocate_area_camera_number()
+/obj/machinery/camera/autoname/proc/allocate_area_camera_number() as null
 	var/area/A = get_area(src)
 	if(!A)
 		return
@@ -181,13 +181,13 @@ TYPE_TABLE(/obj/machinery/camera/all, camera_initial_motion, TRUE)
 
 // CHECKS
 
-/obj/machinery/camera/proc/isEmpProof()
+/obj/machinery/camera/proc/isEmpProof() /*returns: num|/obj/item/stack/material/osmium*/
 	if(!assembly)
 		return FALSE
 	var/O = locate_in_list(assembly.upgrades, /obj/item/stack/material/osmium)
 	return O
 
-/obj/machinery/camera/proc/isXRay()
+/obj/machinery/camera/proc/isXRay() /*returns: num|/obj/item/stock_parts/scanning_module*/
 	if(!assembly)
 		return FALSE
 	var/obj/item/stock_parts/scanning_module/O = locate_in_list(assembly.upgrades, /obj/item/stock_parts/scanning_module)
@@ -195,7 +195,7 @@ TYPE_TABLE(/obj/machinery/camera/all, camera_initial_motion, TRUE)
 		return O
 	return null
 
-/obj/machinery/camera/proc/isMotion()
+/obj/machinery/camera/proc/isMotion() /*returns: num|/obj/item/assembly/prox_sensor*/
 	if(!assembly)
 		return FALSE
 	var/O = locate_in_list(assembly.upgrades, /obj/item/assembly/prox_sensor)
@@ -203,17 +203,17 @@ TYPE_TABLE(/obj/machinery/camera/all, camera_initial_motion, TRUE)
 
 // UPGRADE PROCS
 
-/obj/machinery/camera/proc/upgradeEmpProof()
+/obj/machinery/camera/proc/upgradeEmpProof() as null
 	rel_add(assembly, nameof(assembly.upgrades), new /obj/item/stack/material/osmium(assembly))
 	setPowerUsage()
 	update_coverage()
 
-/obj/machinery/camera/proc/upgradeXRay()
+/obj/machinery/camera/proc/upgradeXRay() as null
 	rel_add(assembly, nameof(assembly.upgrades), new /obj/item/stock_parts/scanning_module(assembly))
 	setPowerUsage()
 	update_coverage()
 
-/obj/machinery/camera/proc/upgradeMotion()
+/obj/machinery/camera/proc/upgradeMotion() as null
 	if(!isturf(loc))
 		return //nooooo
 	rel_add(assembly, nameof(assembly.upgrades), new /obj/item/assembly/prox_sensor(assembly))
@@ -221,7 +221,7 @@ TYPE_TABLE(/obj/machinery/camera/all, camera_initial_motion, TRUE)
 	sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 	update_coverage()
 
-/obj/machinery/camera/proc/setPowerUsage()
+/obj/machinery/camera/proc/setPowerUsage() as null
 	var/mult = 1
 	if (isXRay())
 		mult++

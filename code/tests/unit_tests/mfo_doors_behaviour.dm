@@ -8,15 +8,15 @@
 // after the refresh queue drains.
 
 /// `mover` walks into `target`: the movement path's Bump(), as a blocked step calls it.
-/proc/mfo_walk_into(atom/movable/mover, atom/target)
+/proc/mfo_walk_into(atom/movable/mover, atom/target) as null
 	mover.Bump(target)
 
 /// A simple mob's attack on `target` for `damage`, as its AI lands one.
-/proc/mfo_smash(mob/living/simple_mob/M, atom/target, damage)
+/proc/mfo_smash(mob/living/simple_mob/M, atom/target, damage as num) as null
 	M.apply_attack(target, damage)
 
 /// The icon state `A` shows once every pending redraw has run.
-/proc/mfo_look(atom/A)
+/proc/mfo_look(atom/A) as text
 	refresh_flush()
 	return A.icon_state
 

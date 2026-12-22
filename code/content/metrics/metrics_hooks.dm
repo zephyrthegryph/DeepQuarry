@@ -4,7 +4,7 @@
 
 // ---------------------------------------------------------------- rounds
 
-/hook/roundend/proc/metrics_round_end()
+/hook/roundend/proc/metrics_round_end() as num
 	var/datum/system/server_metrics/M = SSserver_metrics
 	if(M?.wants_recording())
 		METRICS_EVENT(METRICS_EVENT_ROUND, "end", "", "", "round ended", list(
@@ -23,7 +23,7 @@
 
 /// Records the ticket's state change: opened/reopened/closed/resolved from the ticket list,
 /// "handled" when staff take it. Age is seconds since it was opened.
-/datum/ticket/proc/metrics_state_event(change)
+/datum/ticket/proc/metrics_state_event(change as text) as null
 	if(!change)
 		switch(state)
 			if(AHELP_ACTIVE)

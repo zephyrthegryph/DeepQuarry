@@ -6,7 +6,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A capability with a selector (key = "label"): two widgets on one type are e1_widget("a") and e1_widget("b"); stacking keeps only the strongest.
-CAPABILITY_TYPE(e1_widget, CAP_E1_WIDGET, /datum/capability/e1_widget, key = label, stacks = BEST(power), label = "main", power = 1)
+CAPABILITY_TYPE(e1_widget, CAP_E1_WIDGET, /datum/capability/e1_widget, key = label, stacks = BEST(power), label /*: text */ = "main", power /*: num */ = 1)
 /datum/capability/e1_widget
 
 /datum/capability/e1_widget/entries()
@@ -19,12 +19,7 @@ CAPABILITY_TYPE(e1_widget, CAP_E1_WIDGET, /datum/capability/e1_widget, key = lab
 	GLOB.e1_log += "deactivate:[label]"
 
 /// One use per holder (key = NONE), with typed state and capability keys.
-CAPABILITY_TYPE(e1_solo, CAP_E1_SOLO, /datum/capability/e1_solo, key = NONE, note = "plain")
-/datum/capability/e1_solo
-	holder_hooks = HOLDER_HOOK_PREINIT | HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
-
-/datum/capability/e1_solo/cap_data_type()
-	return /datum/cap_data/e1_solo
+CAPABILITY_TYPE(e1_solo, CAP_E1_SOLO, /datum/capability/e1_solo, key = NONE, state_type = /datum/cap_data/e1_solo, note /*: text */ = "plain")
 
 /datum/cap_data/e1_solo
 	var/count = 0
@@ -127,10 +122,10 @@ CAPABILITIES(/obj/e1_fixture/changed)
 
 /// A child with constructor arguments (starts_args).
 /datum/e1_argy
-	var/label
+	var/label //: text|null
 	var/datum/holder_ref
 
-/datum/e1_argy/New(holder, label_arg)
+/datum/e1_argy/New(holder, label_arg as text)
 	label = label_arg
 
 /// The starting-occupant forms: pick_one, when(cond, T), a list with counts, starts_args and a proc.
@@ -153,7 +148,7 @@ CAPABILITIES(/obj/e1_starts)
 	owns_one(nameof(argy), /datum/e1_argy, starts = /datum/e1_argy, starts_args = list("hello"))
 	owns_one(nameof(computed), /obj/item/e1_part, starts = PROC_REF(make_computed))
 
-/obj/e1_starts/proc/make_computed(datum/act/A)
+/obj/e1_starts/proc/make_computed(datum/act/A) /*returns: path*/
 	return /obj/item/e1_part/tarnished
 
 /// slot(starts =, starts_args =) and a capability built on a slot (cell_bay(starts = PROC_REF(x))).
@@ -168,12 +163,12 @@ CAPABILITIES(/obj/e1_slot_starts)
 	slot("e1_cond", accepts = list(/obj/item/e1_part), capacity = 1, starts = when(nameof(flag), /obj/item/e1_part/labelled), starts_args = list("conditional"))
 	cell_bay(nameof(cell), accepts = /obj/item/e0_fixture/cell, starts = PROC_REF(pick_cell))
 
-/obj/e1_slot_starts/proc/pick_cell(datum/act/A)
+/obj/e1_slot_starts/proc/pick_cell(datum/act/A) /*returns: path*/
 	return /obj/item/e0_fixture/cell
 
 /// A part that takes a constructor argument (starts_args on a slot).
 /obj/item/e1_part/labelled
-	var/label
+	var/label //: text|null
 
 CAPABILITIES(/obj/item/e1_part/labelled)
 	param(nameof(label), pos = 1)
@@ -219,5 +214,8 @@ CAPABILITIES(/obj/e1_assembly/finished)
 /// An entity with no graph, for the negative reads.
 /obj/e1_assembly/bare
 	name = "e1 bare"
+
+
+CAPABILITY_TYPE(e1_guard, CAP_E1_GUARD, /datum/capability/e1_guard, key = NONE, requires_caps = list(CAP_E1_SOLO), conflicts_caps = list(CAP_E1_WIDGET))
 
 #endif

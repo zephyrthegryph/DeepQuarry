@@ -12,7 +12,7 @@
 	return ..()
 
 /// Old attackby, in help: a hat goes on the nymph. Anything else reaches the attack.
-/mob/living/carbon/alien/diona/proc/diona_interaction_hat(datum/act/op/A)
+/mob/living/carbon/alien/diona/proc/diona_interaction_hat(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	user.unEquip(held)

@@ -15,23 +15,23 @@
 	/// The blank image that overlaps the cog - hides it from the source user
 	var/image/blank
 	/// The offset of the icon
-	var/offset_y
+	var/offset_y //: num|null
 	/// Icon path of the cog
-	var/cogicon
+	var/cogicon //: /icon|null
 	/// The icon state
-	var/cogiconstate
+	var/cogiconstate //: text|null
 
 CAPABILITIES(/datum/cogbar)
 	ref_one(nameof(user))
 	ref_one(nameof(cog))
 	ref_one(nameof(user_client))
 
-/datum/cogbar/New(mob/user, cogicon, cogiconstate)
+/datum/cogbar/New(mob/user, cogicon /*: /icon */, cogiconstate as text)
 	rel_set(src, nameof(user), user)
 	rel_set(src, nameof(user_client), user.client)
 	src.cogicon = cogicon
 	src.cogiconstate = cogiconstate
-	var/list/icon_offsets = user.get_oversized_icon_offsets()
+	var/list/icon_offsets /*: list(text = num) */ = user.get_oversized_icon_offsets()
 	offset_y = icon_offsets["y"]
 	if(isnull(cogicon))
 		stack_trace("/datum/cogbar was created with a null icon.")
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/cogbar)
 		user_client()?.images -= blank
 
 /// Adds the cog to the user, visible by other players
-/datum/cogbar/proc/add_cog_to_user()
+/datum/cogbar/proc/add_cog_to_user() as null
 	var/obj/effect/overlay/vis/cog = SSvis_overlays.add_vis_overlay(user(),
 		icon = cogicon,
 		iconstate = cogiconstate,
@@ -89,7 +89,7 @@ CAPABILITIES(/datum/cogbar)
 	expire(COGBAR_ANIMATION_TIME)
 
 /// When the user is deleted, remove the cog
-/datum/cogbar/proc/on_user_delete(datum/act/notice/A)
+/datum/cogbar/proc/on_user_delete(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	ended_with(src)

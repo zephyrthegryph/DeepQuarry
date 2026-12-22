@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/projectile/energy/blob/moth)
 
 TYPE_TABLE(/obj/item/projectile/energy/blob/moth, blob_projectile_chems, list(REAGENT_ID_FUEL, REAGENT_ID_MOLD))
 
-/obj/item/projectile/energy/blob/moth/on_hit(atom/target, blocked = 0, def_zone)
+/obj/item/projectile/energy/blob/moth/on_hit(atom/target, blocked = 0 as num, def_zone as text)
 	. = ..()
 	if(isliving(target))
 		var/mob/living/L = target

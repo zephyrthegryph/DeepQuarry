@@ -1,7 +1,7 @@
 // MED-3: regression tests for the P1 "wrong medical results" rows of
 // doc/medical_audit_findings.md. One test (or assertion group) per row, named by row id.
 
-/datum/unit_test/proc/p1_finding(datum/diagnosis/D, source_type)
+/datum/unit_test/proc/p1_finding(datum/diagnosis/D, source_type /*: path */) as /datum/diagnosis_finding
 	for(var/datum/diagnosis_finding/F as anything in D?.findings)
 		if(F.source_type == source_type)
 			return F

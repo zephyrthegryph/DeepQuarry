@@ -26,7 +26,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/egg)
 	without(CAP_ANCHOR)
 	op("cut_open", item(/obj/item/weldingtool), label("Cut open"), priority(OP_PRIORITY_PART + 1), wait(0), then(PROC_REF(cut_open)))
 
-/obj/structure/closet/secure_closet/egg/proc/cut_open(datum/act/op/A)
+/obj/structure/closet/secure_closet/egg/proc/cut_open(datum/act/op/A) as num
 	dump_contents()
 	consume(src, A.actor)
 	return OP_OK

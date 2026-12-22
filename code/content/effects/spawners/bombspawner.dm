@@ -1,5 +1,5 @@
 ADMIN_VERB(spawn_tanktransferbomb, R_SPAWN, "Instant TTV", "Spawn a tank transfer valve bomb.", ADMIN_CATEGORY_DEBUG_GAME)
-	var/obj/effect/spawner/newbomb/proto = /obj/effect/spawner/newbomb/radio/custom
+	var/obj/effect/spawner/newbomb/proto /*: path /obj/effect/spawner/newbomb */ = /obj/effect/spawner/newbomb/radio/custom
 	var/datum/ttv_bomb_review/review = new
 	rel_set(review, nameof(review.actor), user.mob)
 	review.phoron = initial(proto.phoron_amt)
@@ -11,9 +11,9 @@ ADMIN_VERB(spawn_tanktransferbomb, R_SPAWN, "Instant TTV", "Spawn a tank transfe
 /datum/ttv_bomb_review
 	parent_type = /datum/prompt_workflow
 	var/mob/actor
-	var/phoron
-	var/oxygen
-	var/carbon
+	var/phoron //: num|null
+	var/oxygen //: num|null
+	var/carbon as num|null
 
 CAPABILITIES(/datum/ttv_bomb_review)
 	ref_one(nameof(actor), /mob)
@@ -25,7 +25,7 @@ CAPABILITIES(/datum/ttv_bomb_review)
 	min_value = 0
 	max_value = INFINITY
 
-/datum/ttv_bomb_review/proc/start()
+/datum/ttv_bomb_review/proc/start() as null
 	if(QDELETED(actor) || !admin_can(actor.client, R_SPAWN))
 		retire()
 		return
@@ -34,10 +34,10 @@ CAPABILITIES(/datum/ttv_bomb_review)
 		stack_trace("[type] start_step: [result.error]")
 		retire()
 
-/datum/ttv_bomb_review/proc/start_step()
+/datum/ttv_bomb_review/proc/start_step() as null
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(phoron_entered), answerer = actor, asker = actor, title = "Phoron", question = "Enter phoron amount (mol):", default = phoron)
 
-/datum/ttv_bomb_review/proc/run_review_step(step, datum/act/request/A)
+/datum/ttv_bomb_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
@@ -47,24 +47,24 @@ CAPABILITIES(/datum/ttv_bomb_review)
 		stack_trace("TTV bomb step [step]: [result.error]")
 		retire()
 
-/datum/ttv_bomb_review/proc/phoron_entered(datum/act/request/A)
+/datum/ttv_bomb_review/proc/phoron_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(phoron_step), A)
 
-/datum/ttv_bomb_review/proc/phoron_step(datum/act/request/A)
-	phoron = A.answer.value
+/datum/ttv_bomb_review/proc/phoron_step(datum/act/request/A) as null
+	phoron = num_or_null(A.answer.value)
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(oxygen_entered), answerer = actor, asker = actor, title = "Oxygen", question = "Enter oxygen amount (mol):", default = oxygen)
 
-/datum/ttv_bomb_review/proc/oxygen_entered(datum/act/request/A)
+/datum/ttv_bomb_review/proc/oxygen_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(oxygen_step), A)
 
-/datum/ttv_bomb_review/proc/oxygen_step(datum/act/request/A)
-	oxygen = A.answer.value
+/datum/ttv_bomb_review/proc/oxygen_step(datum/act/request/A) as null
+	oxygen = num_or_null(A.answer.value)
 	open_request(src, /datum/prompt/number/ttv_bomb_review, PROC_REF(carbon_entered), answerer = actor, asker = actor, title = "Carbon Dioxide", question = "Enter carbon dioxide amount (mol):", default = carbon)
 
-/datum/ttv_bomb_review/proc/carbon_entered(datum/act/request/A)
+/datum/ttv_bomb_review/proc/carbon_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(carbon_step), A)
 
-/datum/ttv_bomb_review/proc/carbon_step(datum/act/request/A)
+/datum/ttv_bomb_review/proc/carbon_step(datum/act/request/A) as null
 	spawn_ttv_bomb(get_turf(actor), /obj/effect/spawner/newbomb/radio/custom, phoron, oxygen, A.answer.value)
 	retire()
 
@@ -103,14 +103,14 @@ CAPABILITIES(/obj/effect/spawner/newbomb)
 /// The map resolver of mapped TTV bombs. The bomb goes where the spawner was: a
 /// spawner created inside a container (the syndicate "screwed" kit box) fills
 /// that container, not the floor under it.
-/proc/resolve_newbomb(atom/loc, path, list/varedits)
+/proc/resolve_newbomb(atom/loc, path /*: /obj/effect/spawner/newbomb|path */, list/varedits /*: record(phoron_amt = num|null, oxygen_amt = num|null, carbon_amt = num|null) */) as num
 	var/obj/effect/spawner/newbomb/P = path
 	spawn_ttv_bomb(loc, path, MAP_VAR(P, varedits, phoron_amt), MAP_VAR(P, varedits, oxygen_amt), MAP_VAR(P, varedits, carbon_amt))
 	return TRUE
 
 /// Builds a welded tank transfer valve bomb of spawner type `path` (its assembly) at `loc`.
-/proc/spawn_ttv_bomb(atom/loc, path, phoron, oxygen, carbon)
-	var/obj/effect/spawner/newbomb/P = path
+/proc/spawn_ttv_bomb(atom/loc, path /*: path */, phoron as num, oxygen as num, carbon as num) as null
+	var/obj/effect/spawner/newbomb/P /*: path /obj/effect/spawner/newbomb */ = path
 	var/assembly_type = initial(P.assembly_type)
 	var/obj/item/transfer_valve/V = new(loc)
 	var/obj/item/tank/phoron/PT = new(V)

@@ -9,12 +9,12 @@
 	/// The projection is out for a moment while something walks through it.
 	var/plant_flickered_out = FALSE as num
 
-/obj/machinery/holoplant/proc/init_activate(datum/act/timer/A)
+/obj/machinery/holoplant/proc/init_activate(datum/act/timer/A) as null
 	activate()
 
 
 /// Old attack_hand: switch the projection on or off (not while it flickers).
-/obj/machinery/holoplant/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/holoplant/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || interference)
 		return OP_OK
@@ -26,7 +26,7 @@
 	return OP_OK
 
 /// Anchored or loosened (the machine's wrench), the projection goes out.
-/obj/machinery/holoplant/proc/anchoring_changed(datum/act/A)
+/obj/machinery/holoplant/proc/anchoring_changed(datum/act/A) as null
 	deactivate()
 
 /// The look: the projected plant, unless it is flickering out.
@@ -35,7 +35,7 @@
 	if(plant && !plant_flickered_out)
 		look.overlay(look_overlay_image(plant))
 
-/obj/machinery/holoplant/proc/activate()
+/obj/machinery/holoplant/proc/activate() as null
 	if(!anchored || !operable())
 		return
 
@@ -44,7 +44,7 @@
 	set_glow(src, GLOW(2, null, null))
 	set_use_power(USE_POWER_ACTIVE)
 
-/obj/machinery/holoplant/proc/deactivate()
+/obj/machinery/holoplant/proc/deactivate() as null
 	set_plant(null)
 	set_plant_flickered_out(FALSE)
 	set_glow(src, GLOW(0, null, null))
@@ -57,11 +57,11 @@
 	else
 		activate()
 
-/obj/machinery/holoplant/proc/flicker()
+/obj/machinery/holoplant/proc/flicker() as null
 	interference = TRUE
 	flicker_step(1)
 
-/obj/machinery/holoplant/proc/flicker_step(n)
+/obj/machinery/holoplant/proc/flicker_step(n as num) as null
 	if(n % 2)
 		set_plant_flickered_out(TRUE)
 		set_glow(src, GLOW(0, null, null))
@@ -73,7 +73,7 @@
 		return
 	after(src, rand(0.2 SECONDS, 0.4 SECONDS), PROC_REF(flicker_step), with = list(n + 1))
 
-/obj/machinery/holoplant/proc/prepare_icon(state)
+/obj/machinery/holoplant/proc/prepare_icon(state as text) as /icon
 	if(!state)
 		state = pick(GLOB.possible_plants)
 	var/plant_icon = icon(icon, state)
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/holoplant)
 MSG_DEF_SELF(holoplant/unanchored, "It must be anchored before activation.")
 
 /// The sequencer swaps the plant for the corrupted one.
-/obj/machinery/holoplant/proc/on_emag(datum/act/op/A)
+/obj/machinery/holoplant/proc/on_emag(datum/act/op/A) as num
 	set_emagged(TRUE)
 	if(plant)
 		deactivate()

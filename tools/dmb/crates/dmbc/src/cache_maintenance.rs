@@ -67,7 +67,7 @@ pub fn pair_max_age() -> Duration {
 /// The per-machine pair stores a build can publish into without `--output-store`: `%LOCALAPPDATA%/dmbd/pairs` and
 /// `<drive>:/fluff-cache/dmbd/pairs` (and the legacy `<drive>:/.dmbd/pairs`) on each drive (see `publish::default_store_path`). Only existing directories are returned.
 pub fn known_pair_stores() -> Vec<std::path::PathBuf> {
-    let mut stores = Vec::new();
+    let mut stores: Vec<std::path::PathBuf> = Vec::new();
     #[cfg(windows)]
     {
         if let Some(local) = std::env::var_os("LOCALAPPDATA") {

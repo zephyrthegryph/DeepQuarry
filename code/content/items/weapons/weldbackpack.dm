@@ -19,14 +19,14 @@ CAPABILITIES(/obj/item/weldpack)
 	reagents(nameof(max_fuel), starts = list(REAGENT_ID_FUEL = nameof(max_fuel))) // lotsa refills
 
 
-/obj/item/weldpack/dropped(mob/user, equipping, slot)
+/obj/item/weldpack/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(nozzle)
 		user.remove_from_mob(nozzle)
 		return_nozzle()
 		to_chat(user, span_notice("\The [nozzle] retracts to its fueltank."))
 
-/obj/item/weldpack/proc/get_nozzle(mob/living/user)
+/obj/item/weldpack/proc/get_nozzle(mob/living/user) as num
 	if(!ishuman(user))
 		return 0
 
@@ -42,12 +42,12 @@ CAPABILITIES(/obj/item/weldpack)
 
 	return 1
 
-/obj/item/weldpack/proc/return_nozzle(mob/living/user)
+/obj/item/weldpack/proc/return_nozzle(mob/living/user) as null
 	nozzle.forceMove(src) // back in the pack: the declaration stops the nozzle's work
 	nozzle_attached = 1
 
 /// Old attackby.
-/obj/item/weldpack/proc/interaction_item(datum/act/op/A)
+/obj/item/weldpack/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/weldingtool/T = W.get_welder()
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/weldpack)
 	return OP_PASS
 
 /// Old attack_hand.
-/obj/item/weldpack/proc/interaction_hand(datum/act/op/A)
+/obj/item/weldpack/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ishuman(user))
 		var/mob/living/carbon/human/wearer = user
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/weldpack)
 		return OP_DECLINE
 	return TRUE
 
-/obj/item/weldpack/afterattack(obj/O as obj, mob/user as mob, proximity)
+/obj/item/weldpack/afterattack(obj/O as obj, mob/user as mob, proximity as num)
 	if(!proximity) // this replaces and improves the get_dist(src,O) <= 1 checks used previously
 		return
 	if (istype(O, /obj/structure/reagent_dispensers/fueltank) && src.reagents.total_volume < max_fuel)

@@ -6,12 +6,12 @@
 // holder still names the child, so a reused slot never answers.
 
 /// The owner's slot (slot_of()), or null while unowned.
-/datum/var/tmp/own_holder_ref
+/datum/var/tmp/own_holder_ref as num|null
 /// The owner's var holding this entity.
-/datum/var/tmp/own_slot
+/datum/var/tmp/own_slot as text|null
 
 /// The entity's owner, or null (unowned, or its stamp is stale).
-/proc/owner_of(datum/D)
+/proc/owner_of(datum/D) as /datum
 	var/holder_slot = D?.own_holder_ref
 	if(!holder_slot)
 		return null
@@ -21,11 +21,11 @@
 	return H
 
 /// The var of owner_of(D) that holds D, or null.
-/proc/owner_slot_of(datum/D)
+/proc/owner_slot_of(datum/D) as text
 	return owner_of(D) ? D.own_slot : null
 
 /// TRUE when holder.var_name holds D (as the value, a list member or an assoc value).
-/proc/own_names(datum/holder, var_name, datum/D)
+/proc/own_names(datum/holder, var_name as text, datum/D) as num
 	if(!(var_name in holder.vars))
 		return FALSE
 	var/value = holder.get_var_by_name(var_name)
@@ -53,7 +53,7 @@
 
 /// Stamps D as owned by holder.var_name. FALSE (reported) when D already has another owner:
 /// only own_transfer() moves an owned value.
-/proc/own_stamp(datum/D, datum/holder, var_name)
+/proc/own_stamp(datum/D, datum/holder, var_name as text) as num
 	if(!isdatum(D))
 		return TRUE
 	var/holder_ref = SLOT(holder)
@@ -76,14 +76,14 @@
 	return TRUE
 
 /// Clears D's owner stamp.
-/proc/own_unstamp(datum/D)
+/proc/own_unstamp(datum/D) as null
 	if(!isdatum(D))
 		return
 	D.own_holder_ref = null
 	D.own_slot = null
 
 /// The policy for holder.var_name's values now (a conditional policy proc or OWN_IF flag resolved).
-/proc/own_policy(datum/holder, var_name, list/entry)
+/proc/own_policy(datum/holder, var_name as text, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */) as num
 	var/policy = entry[OWNE_ARG]
 	if(istext(policy) || ispath(policy))
 		policy = call_named(holder, own_proc_name(policy))
@@ -95,7 +95,7 @@
 /// movable still inside the holder to the drop location (anything else is destroyed),
 /// CONTAINED leaves a movable to the holder's ledger slot, KEEP only lets it go. The value is
 /// unstamped first.
-/proc/own_dispose(datum/holder, var_name, datum/value, list/entry, policy)
+/proc/own_dispose(datum/holder, var_name as text, datum/value, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */, policy as num) as null
 	if(!isdatum(value))
 		return
 	holder.on_owned_release(var_name, value)
@@ -137,7 +137,7 @@
 /// Owned-child release hook: `child` is leaving holder.var_name (disposed, taken or moved out),
 /// still intact. For consequences outside the child: a media source's listeners, a tooltip's
 /// client, an overmap marker. Must not sleep; call ..().
-/datum/proc/on_owned_release(var_name, datum/child)
+/datum/proc/on_owned_release(var_name as text, datum/child) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
@@ -150,16 +150,17 @@
 /// (own_wants_transfer(), transfer.dm); `into = FALSE` never moves it (own_transfer / own_move re-own in place). Putting
 /// a thing somewhere on a player's or a script's behalf, with the checks, the release, the record and the log, is
 /// move_into() (code/engine/declare/transfer.dm); the transfer arguments (user, slot, force, log) are gone from here.
-/proc/_own_set(datum/holder, var_name, datum/value, into = null)
-	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
-	var/old = holder.get_var_by_name(var_name)
-	if(old == value)
-		return value
+/proc/_own_set(datum/holder, var_name as text, datum/value, into = null as num, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */ = null, datum/old = null, no_transfer = FALSE as num) as /datum
+	if(!entry)
+		entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
+		old = holder.get_var_by_name(var_name)
+		if(old == value)
+			return value
 	if(!isnull(value) && !own_guard(holder, value, "_own_set([var_name])")) // the one teardown guard (guard.dm)
 		return null
 	if(!own_type_ok(holder, var_name, entry, value))
 		return null
-	if(!isnull(value) && !own_bring_in(holder, var_name, value, entry, null, into, null, FALSE))
+	if(!no_transfer && !isnull(value) && !own_bring_in(holder, var_name, value, entry, null, into, null, FALSE))
 		return null
 	if(entry && isdatum(value) && !own_stamp(value, holder, var_name))
 		return null
@@ -173,7 +174,7 @@
 
 /// Detaches and returns holder.var_name's value, now unowned: the caller adopts it
 /// (_own_set / _own_add elsewhere) or destroys it before returning.
-/proc/own_take(datum/holder, var_name)
+/proc/own_take(datum/holder, var_name as text) as /datum
 	var/datum/value = holder.get_var_by_name(var_name)
 	if(isnull(value))
 		return null
@@ -186,15 +187,16 @@
 
 /// Adds `value` to holder's owned list (created on first use). Returns `value`, or null when refused.
 /// A movable somewhere else is moved in first: see _own_set() for `into`.
-/proc/_own_add(datum/holder, var_name, datum/value, into = null)
-	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN, TRUE)
+/proc/_own_add(datum/holder, var_name as text, datum/value, into = null as num, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */ = null) as /datum
+	if(!entry)
+		entry = own_entry_of_kind(holder, var_name, OWNK_OWN, TRUE)
 	if(isnull(value))
 		return null
 	if(!own_guard(holder, value, "_own_add([var_name])")) // the one teardown guard (guard.dm)
 		return null
 	if(!own_type_ok(holder, var_name, entry, value))
 		return null
-	if(!own_bring_in(holder, var_name, value, entry, null, into, null, FALSE))
+	if(isatom(holder) && ismovable(value) && !own_bring_in(holder, var_name, value, entry, null, into, null, FALSE))
 		return null
 	// Already stamped to this var: it is in the list (every removal unstamps), so a long list is not scanned to say so.
 	var/held = value.own_holder_ref == SLOT(holder) && value.own_slot == var_name
@@ -220,7 +222,7 @@
 	return value
 
 /// Removes `value` from holder's owned list and disposes of it by policy.
-/proc/own_remove(datum/holder, var_name, datum/value)
+/proc/own_remove(datum/holder, var_name as text, datum/value) as num
 	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
 	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L))
@@ -250,7 +252,7 @@
 
 /// Values shape: holder.var_name[key] = value, disposing of the value it replaces. A movable
 /// somewhere else is moved in first: see _own_set() for `into`.
-/proc/_own_put(datum/holder, var_name, key, datum/value, into = null)
+/proc/_own_put(datum/holder, var_name as text, key /*: num|text|path|/datum */, datum/value, into = null as num) as /datum
 	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN, TRUE)
 	if(!isnull(value) && !own_guard(holder, value, "_own_put([var_name])")) // the one teardown guard (guard.dm)
 		return null
@@ -289,7 +291,7 @@
 
 /// List or values shape: detaches one member (a value, or the value under a key) and returns it unowned.
 PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/own_take_member(datum/holder, var_name, value_or_key)
+/proc/own_take_member(datum/holder, var_name as text, value_or_key /*: num|text|path|/datum|/client|/image */) as /datum
 	var/list/L = holder.get_var_by_name(var_name)
 	if(!REL_LISTLIKE(L))
 		return null
@@ -316,7 +318,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 
 /// own_take_member() on an alist. A datum is a member (a set's key, or a map's value, taken from every key it sits under) unless it is a key
 /// that maps to a datum; anything else is a key.
-/proc/own_take_member_alist(datum/holder, var_name, alist/L, value_or_key)
+/proc/own_take_member_alist(datum/holder, var_name as text, alist/L, value_or_key /*: num|text|path|/datum|/client|/image */) as /datum
 	if(isnull(value_or_key))
 		return null
 	if(isdatum(value_or_key))
@@ -341,7 +343,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// way, and never moved (a re-own in place; _own_set() with a place to take it from is the
 /// one-call transfer). `member` picks one member of a list/values var (the value, or its key); null moves a
 /// one-shape var's value. A list/values destination adds (or puts under `dest_key`).
-/proc/own_transfer(datum/from, from_var, datum/dest, dest_var, member = null, dest_key = null)
+/proc/own_transfer(datum/from, from_var as text, datum/dest, dest_var as text, member /*: /datum|/client|text */ = null, dest_key /*: path|text */ = null) as /datum
 	// The one teardown guard (guard.dm), before anything is taken from `from`.
 	var/datum/moving = isnull(member) ? from.get_var_by_name(from_var) : member
 	if(!own_guard(dest, isdatum(moving) ? moving : null, "own_transfer([from_var] -> [dest_var])"))
@@ -368,7 +370,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// Moves `value` into dest.dest_var from wherever it is owned now (own_transfer() from its current
 /// owner), or adopts it when nothing owns it. For a hand-off whose source slot the caller doesn't
 /// name (an expedition mission passed through a generation job, a gift's contents).
-/proc/own_move(datum/value, datum/dest, dest_var, dest_key = null)
+/proc/own_move(datum/value, datum/dest, dest_var as text, dest_key = null as text) as /datum
 	if(!isdatum(value))
 		return null
 	if(!own_guard(dest, value, "own_move([dest_var])")) // the one teardown guard (guard.dm)
@@ -387,7 +389,7 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 
 /// Detaches everything holder.var_name owns and returns it as a list, all unowned (the caller
 /// adopts or destroys each). The var is emptied.
-/proc/own_take_all(datum/holder, var_name)
+/proc/own_take_all(datum/holder, var_name as text) as /list /*returns: list(/datum)*/
 	. = own_values(holder, var_name)
 	var/value = holder.get_var_by_name(var_name)
 	if(isnull(value))
@@ -414,18 +416,21 @@ PROC_SUMMARY(/proc/own_take_member) // vars[] / call() dispatcher: the walk cann
 /// "not built yet" checks and "dropped everything" checks (isnull) read it wrong. A list declared
 /// `= list()` stays an empty list for code that reads its length.
 PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/own_list_emptied(datum/holder, var_name)
+/proc/own_list_emptied(datum/holder, var_name as text) as null
 	if(istype(holder.get_var_by_name(var_name), /alist))
 		return // an alist stays, empty: a keyed table or a set is declared with its container
 	if(!holder.requires_list_by_name(var_name) && isnull(holder.initial_var_by_name(var_name)))
 		holder.set_var_by_name(var_name, null)
 
 /// Disposes of everything holder.var_name owns, by policy (or `policy` when given).
-/proc/own_clear(datum/holder, var_name, policy = null)
-	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
-	var/value = holder.get_var_by_name(var_name)
+/proc/own_clear(datum/holder, var_name as text, policy = null as num) as null
+	return own_clear_value(holder, var_name, holder.get_var_by_name(var_name), policy)
+
+/// Consume the immediate field read. Never carry it across a disposal callback.
+/proc/own_clear_value(datum/holder, var_name as text, value, policy = null as num) as null
 	if(isnull(value))
 		return
+	var/list/entry = own_entry_of_kind(holder, var_name, OWNK_OWN)
 	if(!REL_LISTLIKE(value))
 		holder.set_var_by_name(var_name, null)
 		own_field_changed(holder, var_name)
@@ -448,7 +453,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 			own_dispose(holder, var_name, key, entry, policy)
 
 /// Every value holder.var_name owns (one, members, or assoc values), as a new list.
-/proc/own_values(datum/holder, var_name)
+/proc/own_values(datum/holder, var_name as text) as /list /*returns: list(/datum)*/
 	if(var_name == "contents")
 		return own_contents_members(holder)
 	. = list()
@@ -476,7 +481,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /// disposed of by their own var's policy, not spilled with the rest. `contents` is a built-in
 /// list with no associated values (indexing it by an object is a "bad index" runtime), so it is
 /// only ever walked by member.
-/proc/own_contents_members(atom/holder)
+/proc/own_contents_members(atom/holder) as /list /*returns: list(/atom/movable)*/
 	. = list()
 	if(!isatom(holder))
 		return
@@ -490,7 +495,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 
 /// Phase 2: a dying owned entity leaves its owner's var, so no owner keeps a reference to it
 /// (a cell deleted in its APC, a board in its machine). No dispose: it is already dying.
-/proc/own_release_from_owner(datum/D)
+/proc/own_release_from_owner(datum/D) as null
 	var/datum/H = owner_of(D)
 	if(!H)
 		own_unstamp(D)
@@ -510,7 +515,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 /// A contained or spilled owned movable left its owner's contents (the ledger's note_exit()): the
 /// contents slot was its ownership, so the owner's var lets it go (no dispose: it is intact and
 /// somewhere else now). A DELETE-policy movable child keeps its owner wherever it goes.
-/proc/own_contents_exit(atom/holder, atom/movable/thing)
+/proc/own_contents_exit(atom/holder, atom/movable/thing) as null
 	if(thing.own_holder_ref != SLOT(holder) || QDELETED(thing))
 		return
 	var/var_name = thing.own_slot
@@ -526,13 +531,13 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 	own_lost(holder, var_name, thing)
 
 /// owns_*(on_lost = PROC_REF(x)): the holder hears x(thing) when an occupant leaves the var (deleted, or moved out of a contained slot).
-/proc/own_lost(datum/holder, var_name, datum/thing)
+/proc/own_lost(datum/holder, var_name as text, datum/thing) as null
 	var/handler = own_table_of(holder).lost_handlers?[var_name]
 	if(handler && !QDELETED(holder))
 		call_named(holder, handler, thing)
 
 /// Phase 3, for a movable: SPILL-policy owned movables still inside go to the drop location.
-/proc/own_spill_phase(atom/movable/AM)
+/proc/own_spill_phase(atom/movable/AM) as null
 	var/datum/own_table/T = own_table_of(AM)
 	if(!T.own_vars)
 		return
@@ -553,7 +558,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 				thing.containment_move(drop)
 
 /// Takes `value` out of holder.var_name without disposing of it.
-/proc/own_release_member(datum/holder, var_name, datum/value)
+/proc/own_release_member(datum/holder, var_name as text, datum/value) as null
 	var/current = holder.get_var_by_name(var_name)
 	if(current == value)
 		holder.set_var_by_name(var_name, null)
@@ -565,7 +570,7 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 
 /// Takes `D` out of holder.var_name's container `L` wherever it sits: as a member, and under each key it was put under (the holder's key
 /// index names them). A short plain list that may hold a keyed member nothing recorded is scanned too; a long one is trusted to the index.
-/proc/own_list_drop(datum/holder, var_name, list/L, datum/D)
+/proc/own_list_drop(datum/holder, var_name as text, list/L, datum/D) as null
 	if(istype(L, /alist))
 		rel_alist_remove(L, holder, var_name, D)
 		return
@@ -583,30 +588,32 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 				L -= key
 
 /// Phase 4: every owned var disposed of by policy.
-/proc/own_teardown(datum/D)
+/proc/own_teardown(datum/D) as null
 	var/datum/own_table/T = own_table_of(D)
 	for(var/var_name in T.own_vars)
-		if(!isnull(D.get_var_by_name(var_name)))
-			own_clear(D, var_name)
+		var/value = D.get_var_by_name(var_name)
+		if(!isnull(value))
+			own_clear_value(D, var_name, value)
 		D.ownership_field_disposed(var_name)
 	// Only once every child is disposed of: a dying child's own teardown may still read its
 	// owner's (now empty) list, e.g. `length(master.ability_objects - src)`.
 	for(var/var_name in T.own_vars)
-		if(islist(D.get_var_by_name(var_name)) && var_name != "contents" && !length(D.get_var_by_name(var_name)))
+		var/value = D.get_var_by_name(var_name)
+		if(islist(value) && var_name != "contents" && !length(value))
 			own_list_emptied(D, var_name)
 	for(var/var_name in T.proto_vars)
 		proto_teardown(D, var_name)
 	rx_teardown(D)
 
 /// Phase 8: an owned var holding a value again was re-set during teardown. Delete it and say so.
-/proc/own_scrub(datum/D)
+/proc/own_scrub(datum/D) as null
 	var/datum/own_table/T = own_table_of(D)
 	for(var/var_name in T.own_vars)
 		var/value = D.get_var_by_name(var_name)
 		if(isnull(value) || (REL_LISTLIKE(value) && !length(value)))
 			continue
 		OWN_REPORT("[D.type].[var_name] re-set during teardown; deleting what it holds")
-		own_clear(D, var_name, OWN_DELETE)
+		own_clear_value(D, var_name, value, OWN_DELETE)
 	for(var/var_name in T.proto_vars)
 		if(proto_is_private(D, var_name))
 			OWN_REPORT("[D.type].[var_name] (proto) re-set to a private copy during teardown; deleting it")
@@ -620,5 +627,5 @@ PROC_SUMMARY(/proc/own_list_emptied) // vars[] / call() dispatcher: the walk can
 		rel_clear(D, var_name)
 
 /// Extra runtime ownership can preserve the declared field cleanup order.
-/datum/proc/ownership_field_disposed(var_name)
+/datum/proc/ownership_field_disposed(var_name as text) as null
 	return

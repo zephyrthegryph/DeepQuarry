@@ -131,7 +131,7 @@ fn procedure_core(
     reads: &[ResolverRead],
     ledger: impl FnOnce(&mut HeapCensus),
 ) -> Option<usize> {
-    let mut c = HeapCensus::new("resident_admission");
+    let mut c = HeapCensus::for_admission();
     let mut map_overhead = resolver_code_charge(&mut c, &unit.code);
     if let Some(references) = &unit.selected_references {
         if c.arc_object("resident_reference_selections", references)
@@ -174,11 +174,7 @@ fn procedure_core(
         answer(&mut c, &read.answer)
     }
     let allocations = c.buffer_encounters;
-    let report = c.finish();
-    if report.owners.iter().any(|owner| !owner.unknown.is_empty()) {
-        return None;
-    }
-    let capacity = usize::try_from(report.unique_known_capacity_bytes).ok()?;
+    let capacity = c.admission_capacity(false)?;
     Some(
         capacity
             .saturating_add(allocations.saturating_mul(64))

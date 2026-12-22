@@ -11,31 +11,32 @@ SYSTEM_DEF(job)
 	var/list/datum/job/occupation_with_excludes = list()
 		//Players who need jobs
 	var/list/mob/new_player/unassigned = list()
-	var/list/datum/job/occupations_by_name = list()	//Dict of all jobs, keys are titles
-	var/list/type_occupations = list()	//Dict of all jobs, keys are types
+	//Dict of all jobs, keys are titles
+	var/list/datum/job/occupations_by_name = list() //: list(text = /datum/job)
+	var/list/type_occupations = list() /* Dict of all jobs, keys are types */ //: list(path = /datum/job)
 
-	var/list/department_datums = list()
+	var/list/department_datums = list() //: list(text = /datum/department)
 	var/debug_messages = FALSE as num
 
 	var/savepath = "data/job_camp_list.json" as text
 	/// When the last automated staff request went out over the fax relays (0: none this round).
 	var/last_role_request_at = 0 as num
-	var/list/shift_keys = list()
-	var/list/restricted_keys = list()
+	var/list/shift_keys = list() //: list(text = list(text))
+	var/list/restricted_keys = list() //: list(text = json)
 
 
 CAPABILITIES(/datum/system/job)
 	ref_many(nameof(unassigned), /mob/new_player)
 
 /// The automated staff request went out over the fax relays just now.
-/datum/system/job/proc/note_role_request()
+/datum/system/job/proc/note_role_request() as null
 	STAMP(src, last_role_request_at, CLOCK_WORLD)
 
 /// TRUE while the fax relays are still recalibrating after the last automated staff request.
-/datum/system/job/proc/role_request_cooling_down()
+/datum/system/job/proc/role_request_cooling_down() as num
 	return last_role_request_at && ELAPSED(src, last_role_request_at, CLOCK_WORLD) < 5 MINUTES
 
-/datum/system/job/proc/get_all_job_icons() //For all existing HUD icons
+/datum/system/job/proc/get_all_job_icons() as /list /*returns: list(/datum/job)*/ //For all existing HUD icons
 	return occupation_with_excludes + GLOB.alt_titles_with_icons + list("Prisoner")
 
 /datum/system/job/initialize()
@@ -46,10 +47,10 @@ CAPABILITIES(/datum/system/job)
 		load_camp_lists()
 	// end
 
-/datum/system/job/proc/setup_occupations(faction = FACTION_STATION) as num
+/datum/system/job/proc/setup_occupations(faction = FACTION_STATION as text) as num
 	occupations.Cut()
 	occupation_with_excludes.Cut()
-	var/list/all_jobs = subtypesof(/datum/job)
+	var/list/all_jobs /*: list(path) */ = subtypesof(/datum/job)
 	if(!length(all_jobs))
 		to_chat(world, span_warning("Error setting up jobs, no job datums found"))
 		return FALSE
@@ -58,7 +59,7 @@ CAPABILITIES(/datum/system/job)
 		var/datum/job/job = new job_path()
 		if(job.faction != faction)
 			continue
-		occupations += job
+		occupations.Add(job)
 		if(!(is_type_in_list(job, GLOB.exclude_jobs)))
 			occupation_with_excludes += job
 		set_occupations_by_name_at(job.title, job)
@@ -74,7 +75,7 @@ CAPABILITIES(/datum/system/job)
 
 	return TRUE
 
-/datum/system/job/proc/add_to_departments(datum/job/J)
+/datum/system/job/proc/add_to_departments(datum/job/J) as null
 	// Adds to the regular job lists in the departments, which allow multiple departments for a job.
 	for(var/D in J.departments)
 		var/datum/department/dept = LAZYACCESS(department_datums, D)
@@ -93,43 +94,43 @@ CAPABILITIES(/datum/system/job)
 		else
 			LAZYSET(dept.primary_jobs, J.title, J)
 
-/datum/system/job/proc/setup_departments()
-	for(var/t in subtypesof(/datum/department))
+/datum/system/job/proc/setup_departments() as null
+	for(var/t /*: path /datum/department */ in subtypesof(/datum/department))
 		var/datum/department/D = new t()
 		department_datums[D.name] = D
 
 	sortTim(department_datums, GLOBAL_PROC_REF(cmp_department_datums), TRUE)
 
-/datum/system/job/proc/get_all_department_datums()
-	var/list/dept_datums = list()
+/datum/system/job/proc/get_all_department_datums() as /list /*returns: list(/datum/department)*/
+	var/list/dept_datums /*: list(/datum/department) */ = list()
 	for(var/D in department_datums)
 		dept_datums += department_datums[D]
 	return dept_datums
 
-/datum/system/job/proc/get_job(rank)
+/datum/system/job/proc/get_job(rank as text) as /datum/job
 	if(!rank)
 		return null
 	return occupations_by_name[rank]
 
-/datum/system/job/proc/get_player_alt_title(mob/new_player/player, rank)
+/datum/system/job/proc/get_player_alt_title(mob/new_player/player, rank as text) as text
 	return text_or_null(player.client.prefs.GetPlayerAltTitle(get_job(rank)))
 
-/datum/system/job/proc/get_job_type(jobtype)
+/datum/system/job/proc/get_job_type(jobtype /*: path */) as /datum/job
 	return type_occupations[jobtype]
 
 // Determines if a job title is inside of a specific department.
 // Useful to replace the old `if(job_title in GLOB.command_positions)` code.
-/datum/system/job/proc/is_job_in_department(rank, target_department_name)
+/datum/system/job/proc/is_job_in_department(rank as text, target_department_name as text) as num
 	var/datum/department/D = LAZYACCESS(department_datums, target_department_name)
 	if(istype(D))
 		return LAZYFIND(D.jobs, rank) ? TRUE : FALSE
 	return FALSE
 
 // Returns a list of all job names in a specific department.
-/datum/system/job/proc/get_job_titles_in_department(target_department_name)
+/datum/system/job/proc/get_job_titles_in_department(target_department_name as text) as /list /*returns: list(text)*/
 	var/datum/department/D = LAZYACCESS(department_datums, target_department_name)
 	if(istype(D))
-		var/list/job_titles = list()
+		var/list/job_titles /*: list(text) */ = list()
 		for(var/J in D.jobs)
 			job_titles += J
 		return job_titles
@@ -139,7 +140,7 @@ CAPABILITIES(/datum/system/job)
 
 // Returns a reference to the primary department datum that a job is in.
 // Can receive job datum refs, typepaths, or job title strings.
-/datum/system/job/proc/get_primary_department_of_job(datum/job/J)
+/datum/system/job/proc/get_primary_department_of_job(datum/job/J) as /datum/department
 	if(!istype(J, /datum/job))
 		if(ispath(J))
 			J = get_job_type(J)
@@ -161,18 +162,18 @@ CAPABILITIES(/datum/system/job)
 
 	return department_datums[primary_department]
 
-/datum/system/job/proc/get_ping_role(role)
+/datum/system/job/proc/get_ping_role(role as text) as /datum/department
 	var/datum/job/J = get_job(role)
 	if(J?.requestable)
 		return get_primary_department_of_job(J)
 
 // Someday it might be good to port code/game/jobs/job_controller.dm to here and clean it up.
 
-/datum/system/job/proc/job_debug_message(message)
+/datum/system/job/proc/job_debug_message(message as text) as null
 	if(debug_messages)
 		log_world("JOB DEBUG: [message]")
 
-/datum/system/job/proc/assign_role(mob/new_player/player, rank, latejoin = FALSE as num) as num
+/datum/system/job/proc/assign_role(mob/new_player/player, rank as text, latejoin = FALSE as num) as num
 	job_debug_message("Running AR, Player: [player], Rank: [rank], LJ: [latejoin]")
 	if(player && player.mind && rank)
 		var/datum/job/job = get_job(rank)
@@ -197,30 +198,30 @@ CAPABILITIES(/datum/system/job)
 			player.mind.set_assigned_role(rank)
 			player.mind.role_alt_title = get_player_alt_title(player, rank)
 			rel_remove(src, nameof(unassigned), player)
-			job.current_positions++
+			job.set_current_positions(job.current_positions + 1)
 			if(job.camp_protection && round_duration_in_ds < SStransfer.get_hard_end() - 30 MINUTES)
 				job.register_shift_key(player.client.ckey)
 			return TRUE
 	job_debug_message("AR has failed, Player: [player], Rank: [rank]")
 	return FALSE
 
-/datum/system/job/proc/free_role(rank) as num	//making additional slot on the fly
+/datum/system/job/proc/free_role(rank as text) as num	//making additional slot on the fly
 	var/datum/job/job = get_job(rank)
 	if(job && job.total_positions != -1)
-		job.total_positions++
+		job.set_total_positions(job.total_positions + 1)
 		return TRUE
 	return FALSE
 
-/datum/system/job/proc/update_limit(rank, comperator)
+/datum/system/job/proc/update_limit(rank as text, comperator as num) as num
 	var/datum/job/job = get_job(rank)
 	if(job && job.total_positions != -1)
 		job.update_limit(comperator)
 		return TRUE
 	return FALSE
 
-/datum/system/job/proc/find_occupation_candidate(datum/job/job, level, flag)
+/datum/system/job/proc/find_occupation_candidate(datum/job/job, level as num, flag) as /list /*returns: list(/mob/new_player)*/
 	job_debug_message("Running FOC, Job: [job], Level: [level], Flag: [flag]")
-	var/list/candidates = list()
+	var/list/candidates /*: list(/mob/new_player) */ = list()
 	for(var/mob/new_player/player in unassigned)
 		if(jobban_isbanned(player, job.title))
 			job_debug_message("FOC isbanned failed, Player: [player]")
@@ -248,7 +249,7 @@ CAPABILITIES(/datum/system/job)
 			candidates += player
 	return candidates
 
-/datum/system/job/proc/give_random_job(mob/new_player/player)
+/datum/system/job/proc/give_random_job(mob/new_player/player) as null
 	job_debug_message("GRJ Giving random job, Player: [player]")
 	for(var/datum/job/job in shuffle(occupations))
 		if(!job)
@@ -284,7 +285,7 @@ CAPABILITIES(/datum/system/job)
 			rel_remove(src, nameof(unassigned), player)
 			break
 
-/datum/system/job/proc/reset_occupations()
+/datum/system/job/proc/reset_occupations() as null
 	for(var/mob/new_player/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if((player) && (player.mind))
 			player.mind.set_assigned_role(null)
@@ -300,12 +301,12 @@ CAPABILITIES(/datum/system/job)
 			var/datum/job/job = get_job(command_position)
 			if(!job)
 				continue
-			var/list/candidates = find_occupation_candidate(job, level)
+			var/list/candidates /*: list(/mob/new_player) */ = find_occupation_candidate(job, level)
 			if(!length(candidates))
 				continue
 
 			// Build a weighted list, weight by age.
-			var/list/weightedCandidates = list()
+			var/list/weightedCandidates /*: list(/mob = num) */ = list()
 			for(var/mob/mob_candidate in candidates)
 				// Log-out during round-start? What a bad boy, no head position for you!
 				if(!mob_candidate.client)
@@ -333,12 +334,12 @@ CAPABILITIES(/datum/system/job)
 	return FALSE
 
 ///This proc is called at the start of the level loop of DivideOccupations() and will cause head jobs to be checked before any other jobs of the same level
-/datum/system/job/proc/check_head_position(level)
+/datum/system/job/proc/check_head_position(level as num) as null
 	for(var/command_position in SSjob.get_job_titles_in_department(DEPARTMENT_COMMAND))
 		var/datum/job/job = get_job(command_position)
 		if(!job)
 			continue
-		var/list/candidates = find_occupation_candidate(job, level)
+		var/list/candidates /*: list(/mob/new_player) */ = find_occupation_candidate(job, level)
 		if(!length(candidates))
 			continue
 		var/mob/new_player/candidate = pick(candidates)
@@ -377,7 +378,7 @@ CAPABILITIES(/datum/system/job)
 	//People who wants to be assistants, sure, go on.
 	job_debug_message("DO, Running Assistant Check 1")
 	var/datum/job/assist = new DEFAULT_JOB_TYPE ()
-	var/list/assistant_candidates = find_occupation_candidate(assist, 3)
+	var/list/assistant_candidates /*: list(/mob/new_player) */ = find_occupation_candidate(assist, 3)
 	job_debug_message("AC1, Candidates: [length(assistant_candidates)]")
 	for(var/mob/new_player/player in assistant_candidates)
 		job_debug_message("AC1 pass, Player: [player]")
@@ -460,9 +461,9 @@ CAPABILITIES(/datum/system/job)
 
 /// The free roundstart landmarks for a job: the ones named for its title, else the ones named for one of its alt titles
 /// (maps name some landmarks for an alt title, such as "Barista").
-/datum/system/job/proc/roundstart_spawns_for(rank, datum/job/job, include_occupied = FALSE as num, list/candidates = null)
-	var/list/exact = list()
-	var/list/by_alt = list()
+/datum/system/job/proc/roundstart_spawns_for(rank as text, datum/job/job, include_occupied = FALSE as num, list/candidates = null) as /list /*returns: list(/obj/effect/landmark/start)*/
+	var/list/exact /*: list(/obj/effect/landmark/start) */ = list()
+	var/list/by_alt /*: list(/obj/effect/landmark/start) */ = list()
 	for(var/obj/effect/landmark/start/sloc in (candidates || REGISTRY_MEMBERS(REGISTRY_LANDMARKS)))
 		if(!include_occupied && locate_within(sloc.loc, /mob/living))
 			continue
@@ -472,7 +473,7 @@ CAPABILITIES(/datum/system/job)
 			by_alt += sloc
 	return length(exact) ? exact : by_alt
 
-/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank, joined_late = 0 as num, announce = TRUE as num)
+/datum/system/job/proc/equip_rank(mob/living/carbon/human/human_mob, rank as text, joined_late = 0 as num, announce = TRUE as num, datum/decl/hierarchy/outfit/prepared = null, wear_ms = 0 as num) as /mob/living
 	if(!human_mob)
 		return null
 
@@ -481,7 +482,7 @@ CAPABILITIES(/datum/system/job)
 
 	if(!joined_late)
 		var/obj/spawn_point = null
-		var/list/possible_spawns = roundstart_spawns_for(rank, job)
+		var/list/possible_spawns /*: list(/obj/effect/landmark/start) */ = roundstart_spawns_for(rank, job)
 		if(length(possible_spawns))
 			spawn_point = pick(possible_spawns)
 		if(!spawn_point)
@@ -504,13 +505,13 @@ CAPABILITIES(/datum/system/job)
 			human_mob_buckled.set_dir(human_mob.dir)
 
 	var/equip_started = TICK_USAGE_REAL
-	var/list/step_ms = list()
+	var/list/step_ms /*: list(text = num) */ = list()
 	var/list/slow_items = list() // the loadout items that took JOIN_ITEM_SLOW_MS or more to make and wear: type -> ms
 	var/step_started = TICK_USAGE_REAL
 	if(job)
 
 		//Equip custom gear loadout.
-		var/list/custom_equip_slots = list()
+		var/list/custom_equip_slots /*: list(text) */ = list()
 		var/list/custom_equip_leftovers = list()
 		if(human_mob?.client?.prefs && !(job.mob_type & JOB_SILICON))
 			var/list/active_gear_list = human_mob.client.prefs.get_loadout_for_job(rank) // per-job loadout (was: gear_list[gear_slot])
@@ -583,7 +584,12 @@ CAPABILITIES(/datum/system/job)
 		step_started = TICK_USAGE_REAL
 
 		// Equip job items.
-		job.equip(human_mob, human_mob.mind ? human_mob.mind.role_alt_title : "")
+		var/assignment = human_mob.mind ? human_mob.mind.role_alt_title : ""
+		if(prepared)
+			prepared.equip_base_tail(human_mob)
+			prepared.finish_equip(human_mob, job.title, assignment, wear_ms + TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started))
+		else
+			job.equip(human_mob, assignment)
 		step_ms["job outfit"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 		step_started = TICK_USAGE_REAL
 
@@ -758,7 +764,7 @@ CAPABILITIES(/datum/system/job)
 	log_world("JOIN_TIMING_EQUIP: [key_name(human_mob)] as [rank]: whole [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - equip_started), 0.1)] ms[steps]")
 	return human_mob
 
-/datum/system/job/proc/handle_feedback_gathering()
+/datum/system/job/proc/handle_feedback_gathering() as null
 	for(var/datum/job/job in occupations)
 		var/tmp_str = "|[job.title]|"
 
@@ -796,8 +802,8 @@ CAPABILITIES(/datum/system/job)
 		feedback_add_details("job_preferences",tmp_str)
 
 /// The living players a late joiner may spawn into as prey (willing, awake, on the vorespawn levels).
-/datum/system/job/proc/vorespawn_preds() as /list
-	var/list/preds = list()
+/datum/system/job/proc/vorespawn_preds() as /list /*returns: list(/mob/living)*/
+	var/list/preds /*: list(/mob/living) */ = list()
 	for(var/client/current_client in GLOB.clients)
 		if(!isliving(current_client.mob))
 			continue
@@ -812,8 +818,8 @@ CAPABILITIES(/datum/system/job)
 	return preds
 
 /// The living players a late joiner may spawn onto as a pred (willing, awake, on the vorespawn levels).
-/datum/system/job/proc/vorespawn_preys() as /list
-	var/list/preys = list()
+/datum/system/job/proc/vorespawn_preys() as /list /*returns: list(/mob/living)*/
+	var/list/preys /*: list(/mob/living) */ = list()
 	for(var/client/current_client in GLOB.clients)
 		if(!isliving(current_client.mob))
 			continue
@@ -828,15 +834,15 @@ CAPABILITIES(/datum/system/job)
 	return preys
 
 /// The names the join questions show for `mobs` (the answer is found again by its place in the list).
-/datum/system/job/proc/vorespawn_names(list/mobs) as /list
-	var/list/names = list()
+/datum/system/job/proc/vorespawn_names(list/mobs /*: list(/mob) */) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/mob/living/current_mob as anything in mobs)
 		names += current_mob.real_name
 	return names
 
 /// The bellies of `pred` that the player `joiner_ckey` may spawn into.
-/datum/system/job/proc/vorespawn_bellies(mob/living/pred, joiner_ckey)
-	var/list/available_bellies = list()
+/datum/system/job/proc/vorespawn_bellies(mob/living/pred, joiner_ckey as text) as /list /*returns: list(/obj/belly)*/
+	var/list/available_bellies /*: list(/obj/belly) */ = list()
 	for(var/obj/belly/current_belly in pred.vore_organs)
 		if(current_belly.vorespawn_blacklist)
 			continue
@@ -846,7 +852,7 @@ CAPABILITIES(/datum/system/job)
 	return available_bellies
 
 /// The names of the bellies in the joiner's own vore prefs (the pred spawn's belly question).
-/datum/system/job/proc/vorespawn_own_belly_names(client/spawn_client)
+/datum/system/job/proc/vorespawn_own_belly_names(client/spawn_client) as /list /*returns: list(text)*/
 	var/list/available_bellies = list()
 	var/datum/vore_preferences/spawn_preferences = spawn_client.prefs_vr
 	for(var/preference in spawn_preferences.belly_prefs)
@@ -854,10 +860,10 @@ CAPABILITIES(/datum/system/job)
 	return available_bellies
 
 /// The item spawnpoints a joiner may spawn as: list("items" = the items, "names" = how each is shown, "carriers" = who holds each, or null).
-/datum/system/job/proc/itemspawn_options(client/spawn_client)
-	var/list/items = list()
-	var/list/item_names = list()
-	var/list/carriers = list()
+/datum/system/job/proc/itemspawn_options(client/spawn_client) as /list /*returns: list(text = list(/mob/living|null)|list(/obj/item|/obj/item/capture_crystal)|list(text))*/
+	var/list/items /*: list(/obj/item|/obj/item/capture_crystal) */ = list()
+	var/list/item_names /*: list(text) */ = list()
+	var/list/carriers /*: list(/mob/living|null) */ = list()
 	for(var/obj/item/item_spawnpoint in REGISTRY_MEMBERS(REGISTRY_ITEM_TF_SPAWNPOINTS))
 		if(LAZYLEN(STATE_PEEK(item_spawnpoint, item_misc, ckeys_allowed_itemspawn)))
 			if(!(spawn_client.ckey in STATE_PEEK(item_spawnpoint, item_misc, ckeys_allowed_itemspawn)))
@@ -909,21 +915,21 @@ CAPABILITIES(/datum/system/job)
 	title = "Confirm"
 	buttons = TRUE
 	/// The job being joined.
-	var/rank
+	var/rank //: text|null
 	/// The joiner's answers to the join op's questions (step name -> answer), as late_spawn() reads them.
-	var/list/answers
+	var/list/answers //: list(text = num|text)
 	/// What a close or a timeout answers instead (null: the request is dropped).
-	var/cancel_answer
+	var/cancel_answer //: text|null
 
 /// Asks `answerer` (the pred, prey or carrier) to let `joiner` in; the joiner's do_late_spawn() runs again with the answer.
-/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank, list/answers, question, cancel_answer = null, timeout = 0 as num)
+/datum/system/job/proc/late_spawn_ask_consent(mob/new_player/joiner, mob/living/answerer, rank as text, list/answers, question as text, cancel_answer = null as text, timeout = 0 as num) as null
 	open_request(joiner, /datum/prompt/choice/late_spawn_consent, TYPE_PROC_REF(/mob/new_player, late_spawn_consented), answerer = answerer, question = question, choices = list("No", "Yes"), rank = rank, answers = answers, cancel_answer = cancel_answer, timeout = timeout)
 
 /// Where a late joiner spawns. The vore and item spawnpoints ask the joiner first (the join op's questions, code/modules/tgui/modules/late_choices.dm,
 /// handed in as `answers`: step name -> answer) and then the pred, prey or carrier: that request is owned by the joiner, and its answer comes back
 /// as `consent` when the joiner's do_late_spawn() runs again. Until the last answer this returns null. Without a joiner those spawnpoints fall back
 /// to the usual ones.
-/datum/system/job/proc/late_spawn(client/spawn_client, rank, mob/new_player/joiner, list/answers = null, consent = null)
+/datum/system/job/proc/late_spawn(client/spawn_client, rank as text, mob/new_player/joiner, list/answers = null, consent = null) as /list /*returns: list(text = text|/turf|null)*/
 
 	var/datum/spawnpoint/spawnpos
 	var/obj/belly/vore_spawn_gut
@@ -941,17 +947,17 @@ CAPABILITIES(/datum/system/job)
 		preferred_spawn = null
 	if(preferred_spawn)
 		if(preferred_spawn == "Vorespawn - Prey")
-			var/list/preds = vorespawn_preds()
+			var/list/preds /*: list(/mob/living) */ = vorespawn_preds()
 			if(length(preds))
 				var/pred_name = LAZYACCESS(answers, "pred")
 				if(!pred_name)
 					return
-				var/list/pred_names = vorespawn_names(preds)
+				var/list/pred_names /*: list(text) */ = vorespawn_names(preds)
 				var/index = pred_names.Find(pred_name)
 				if(!index)
 					return
 				var/mob/living/pred = preds[index]
-				var/list/available_bellies = vorespawn_bellies(pred, spawn_client.ckey)
+				var/list/available_bellies /*: list(/obj/belly) */ = vorespawn_bellies(pred, spawn_client.ckey)
 				var/backup = LAZYACCESS(answers, "backup_vore")
 				if(isnull(backup))
 					return
@@ -1011,12 +1017,12 @@ CAPABILITIES(/datum/system/job)
 				return
 			spawnpos = GLOB.spawntypes[spawn_client.prefs.read_preference(/datum/preference/choiced/living/spawnpoint)]
 		else if(preferred_spawn == "Vorespawn - Pred") //Same as above, but in reverse!
-			var/list/preys = vorespawn_preys()
+			var/list/preys /*: list(/mob/living) */ = vorespawn_preys()
 			if(length(preys))
 				var/prey_name = LAZYACCESS(answers, "prey")
 				if(!prey_name)
 					return
-				var/list/prey_names = vorespawn_names(preys)
+				var/list/prey_names /*: list(text) */ = vorespawn_names(preys)
 				var/index = prey_names.Find(prey_name)
 				if(!index)
 					return
@@ -1146,13 +1152,13 @@ CAPABILITIES(/datum/system/job)
 	if(spawn_client && job_rank?.offmap_spawn && !vore_spawn_gut && !prey_to_nomph && !item_to_be)
 		to_chat(spawn_client, span_warning("[rank] has no spawn point on this map."))
 		return
-	var/list/arrivals = REGISTRY_MEMBERS(REGISTRY_LATEJOIN)
+	var/list/arrivals /*: list(/datum) */ = REGISTRY_MEMBERS(REGISTRY_LATEJOIN)
 	if(length(arrivals))
 		.["turf"] = get_turf(pick(arrivals))
 		.["msg"] = "has arrived on the station"
 
 /// A refused vore or item spawn: the one who refused may leave the joiner a message.
-/datum/system/job/proc/late_spawn_declined(client/spawn_client, mob/refuser, title)
+/datum/system/job/proc/late_spawn_declined(client/spawn_client, mob/refuser, title as text) as null
 	to_chat(spawn_client, span_warning("[refuser] has declined your spawn request."))
 	open_request(src, /datum/prompt/text/late_spawn_decline, PROC_REF(late_spawn_decline_message), answerer = refuser, title = title, joiner_ckey = spawn_client.ckey)
 
@@ -1161,9 +1167,9 @@ CAPABILITIES(/datum/system/job)
 	question = "Do you want to leave them a message?"
 	timeout = 0
 	/// The joiner, by ckey (a client is gone when it disconnects).
-	var/joiner_ckey
+	var/joiner_ckey //: text|null
 
-/datum/system/job/proc/late_spawn_decline_message(datum/act/request/A)
+/datum/system/job/proc/late_spawn_decline_message(datum/act/request/A) as null
 	var/datum/prompt/text/late_spawn_decline/asked = A.answer
 	if(!asked)
 		return
@@ -1175,20 +1181,20 @@ CAPABILITIES(/datum/system/job)
 	if(message)
 		to_chat(spawn_client, span_notice("[refuser] message : [message]"))
 
-/datum/system/job/proc/m_backup_client(client/target_client)	//Same as m_backup, but takes a client entry. Used for vore late joining.
+/datum/system/job/proc/m_backup_client(client/target_client) as null	//Same as m_backup, but takes a client entry. Used for vore late joining.
 	if(!target_client || !ishuman(target_client.mob))
 		return
 	var/mob/living/carbon/human/target_human = target_client.mob
 	SStranscore.m_backup(target_human.mind, target_human.nif, TRUE)
 
-/datum/system/job/proc/get_all_jobs()
-	var/list/all_jobs = list()
+/datum/system/job/proc/get_all_jobs() as /list /*returns: list(text)*/
+	var/list/all_jobs /*: list(text) */ = list()
 	for(var/datum/job/current_job as anything in occupation_with_excludes)
 		all_jobs += current_job.title
 	return all_jobs
 
 // start
-/datum/system/job/proc/load_camp_lists()
+/datum/system/job/proc/load_camp_lists() as null
 	if(fexists(savepath))
 		var/saved = file2text(savepath)
 		fdel(savepath)
@@ -1196,7 +1202,7 @@ CAPABILITIES(/datum/system/job)
 		// throws on that at boot. A bad file only loses last round's camp list.
 		if(length(saved))
 			try
-				var/list/decoded = json_decode(saved)
+				var/list/decoded /*: json */ = json_decode(saved)
 				if(islist(decoded))
 					restricted_keys = decoded
 			catch(var/exception/error)
@@ -1221,7 +1227,7 @@ CAPABILITIES(/datum/system/job)
 #define JOIN_ITEM_SLOW_MS 4
 
 /// Notes loadout item `item_type` in `slow_items` (type -> ms) when it took JOIN_ITEM_SLOW_MS or more since `started`.
-/proc/join_note_slow_item(list/slow_items, item_type, started)
+/proc/join_note_slow_item(list/slow_items, item_type /*: path */, started as num) as null
 	var/item_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	if(item_ms >= JOIN_ITEM_SLOW_MS)
 		slow_items["[item_type]"] = item_ms

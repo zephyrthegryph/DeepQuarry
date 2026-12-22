@@ -9,7 +9,7 @@
 	var/brainmeat = REAGENT_ID_BRAINPROTEIN as text
 
 /// Ten units of its brain meat.
-/obj/item/reagent_containers/food/snacks/canned/brainzsnax/proc/brain_contents()
+/obj/item/reagent_containers/food/snacks/canned/brainzsnax/proc/brain_contents() as /list /*returns: list(text = num)*/
 	return brainmeat ? list("[brainmeat]" = 10) : null
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/canned/brainzsnax)

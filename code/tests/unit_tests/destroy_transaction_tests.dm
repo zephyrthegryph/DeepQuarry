@@ -13,10 +13,10 @@
 // first and reads it back at the end). ----
 GLOBAL_LIST_EMPTY(destroy_transaction_log)
 
-/proc/destroy_transaction_log_reset()
+/proc/destroy_transaction_log_reset() as null
 	GLOB.destroy_transaction_log = list()
 
-/proc/destroy_transaction_log(entry)
+/proc/destroy_transaction_log(entry as text) as null
 	GLOB.destroy_transaction_log += entry
 
 // ---- Fixtures: phase ordering ----
@@ -31,12 +31,12 @@ GLOBAL_LIST_EMPTY(destroy_transaction_log)
 CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 	owns_one(nameof(child), /datum/destroy_transaction_owned_child)
 
-/obj/item/fixture_destroy_transaction_phase_probe/Initialize(mapload)
+/obj/item/fixture_destroy_transaction_phase_probe/Initialize(mapload as num)
 	. = ..()
 	observe(src, /datum/notice/qdeleting, src, then(PROC_REF(on_qdeleting)))
 	rel_set(src, nameof(child), new /datum/destroy_transaction_owned_child(src))
 
-/obj/item/fixture_destroy_transaction_phase_probe/proc/on_qdeleting(datum/act/notice/N)
+/obj/item/fixture_destroy_transaction_phase_probe/proc/on_qdeleting(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	destroy_transaction_log("guard")
 
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 	var/static/datum/destroy_effects_data/destroy_transaction_logging_effects/data = new
 	return data
 
-/obj/item/fixture_destroy_transaction_phase_probe/on_destroy(force)
+/obj/item/fixture_destroy_transaction_phase_probe/on_destroy(force as num)
 	destroy_transaction_log("destroy")
 	..()
 
@@ -69,9 +69,9 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 	name = "content probe"
 	w_class = ITEMSIZE_SMALL
 	var/saw_destroying_flag = FALSE
-	var/loc_when_unslotted
+	var/loc_when_unslotted //: /atom|null
 
-/obj/item/fixture_destroy_transaction_content_probe/on_unslotted(atom/holder, slot_id, flags = 0)
+/obj/item/fixture_destroy_transaction_content_probe/on_unslotted(atom/holder, slot_id as text, flags = 0 as num)
 	destroy_transaction_log("contents")
 	saw_destroying_flag = (flags & LEDGER_MOVE_DESTROYING) ? TRUE : FALSE
 	loc_when_unslotted = loc // doMove() already committed `loc =` before note_exit/on_unslotted runs
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 /// An owned child (declared owns_one on the probe): its own Destroy() logs "links" (phase 4 deletes it).
 /datum/destroy_transaction_owned_child
 
-/datum/destroy_transaction_owned_child/on_destroy(force)
+/datum/destroy_transaction_owned_child/on_destroy(force as num)
 	destroy_transaction_log("links")
 	..()
 
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 	name = "nesting inner"
 	w_class = ITEMSIZE_SMALL
 
-/obj/item/fixture_destroy_transaction_nest_inner/on_destroy(force)
+/obj/item/fixture_destroy_transaction_nest_inner/on_destroy(force as num)
 	destroy_transaction_log("inner-destroy")
 	..()
 
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 /obj/item/fixture_destroy_transaction_mind_level
 	name = "mind level"
 	w_class = ITEMSIZE_NORMAL
-	var/level_name
+	var/level_name //: text|null
 
 /datum/relation_definition/slot/destroy_transaction_mind_slot
 	holder = /obj/item/fixture_destroy_transaction_mind_level
@@ -202,9 +202,9 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 /obj/item/fixture_destroy_transaction_mind_probe
 	name = "mind probe"
 	w_class = ITEMSIZE_TINY
-	var/still_registered
+	var/still_registered //: num|null
 
-/obj/item/fixture_destroy_transaction_mind_probe/on_unslotted(atom/holder, slot_id, flags = 0)
+/obj/item/fixture_destroy_transaction_mind_probe/on_unslotted(atom/holder, slot_id as text, flags = 0 as num)
 	if(istype(holder, /obj/item/fixture_destroy_transaction_mind_level))
 		var/obj/item/fixture_destroy_transaction_mind_level/level = holder
 		destroy_transaction_log(level.level_name)
@@ -295,10 +295,10 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 	var/qdel_partner_on_signal = FALSE
 
 
-/datum/destroy_transaction_reentrant_pair/proc/watch()
+/datum/destroy_transaction_reentrant_pair/proc/watch() as null
 	observe(src, /datum/notice/qdeleting, src, then(PROC_REF(on_qdeleting)))
 
-/datum/destroy_transaction_reentrant_pair/proc/on_qdeleting(datum/act/notice/N)
+/datum/destroy_transaction_reentrant_pair/proc/on_qdeleting(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(qdel_partner_on_signal && partner && !QDELETED(partner))
 		qdel(partner)
@@ -485,7 +485,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 // Observe the actual nested-ledger cleanup position without replacing disposal.
 /obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_order
 
-/obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_order/ownership_field_disposed(var_name)
+/obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_order/ownership_field_disposed(var_name as text)
 	if(var_name == nameof(forensic_data))
 		destroy_transaction_log(containment_ledger() ? "ledger-before-forensic-hook" : "ledger-missing-before-forensic-hook")
 	. = ..()
@@ -519,7 +519,7 @@ CAPABILITIES(/obj/item/fixture_destroy_transaction_phase_probe)
 
 /obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_abort
 
-/obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_abort/on_destroy(force)
+/obj/item/fixture_destroy_transaction_phase_probe/runtime_ledger_abort/on_destroy(force as num)
 	..()
 	CRASH("runtime ledger abort fixture")
 

@@ -7,7 +7,7 @@
 /datum/unit_test/debug_verbs_admin_only
 
 /// The verbs that used to be native /client/verb entries: ADMIN_VERB datum type -> the name they carried.
-/datum/unit_test/debug_verbs_admin_only/proc/former_native_verbs()
+/datum/unit_test/debug_verbs_admin_only/proc/former_native_verbs() as /list
 	var/static/list/former = list(
 		/datum/admin_verb/generate_procedural_station = "Generate Procedural Station",
 		/datum/admin_verb/generate_expedition_site = "Generate Expedition Site",

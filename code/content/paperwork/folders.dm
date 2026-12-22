@@ -64,7 +64,7 @@ MSG_DEF_SELF(folder/only_paper, "only paper, photos and bundles fit")
 CAPABILITIES(/obj/item/folder/white_rd)
 	setup(PROC_REF(prepare_analysis_memo))
 
-/obj/item/folder/white_rd/proc/prepare_analysis_memo()
+/obj/item/folder/white_rd/proc/prepare_analysis_memo() as null
 	//add some memos
 	var/obj/item/paper/P = new()
 	P.name = "Memo RE: proper analysis procedure"
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 	icon_state = "folder_hos"
 
 /// Old attackby: file a paperwork item. Anything else is handled, the click going on.
-/obj/item/folder/proc/interaction_item(datum/act/op/A)
+/obj/item/folder/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(HAS_TAG(W, TAG_PAPERWORK))
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 	return OP_PASS
 
 /// Old attackby with a pen: label the folder.
-/obj/item/folder/proc/folder_label(datum/act/op/A)
+/obj/item/folder/proc/folder_label(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/n_name = sanitizeSafe(A.step_value("k98"), MAX_NAME_LEN)
 	if(in_range(user, src) && user.stat == CONSCIOUS)
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/folder/white_rd)
 // remove/rename/read/look/browse actions move to tgui_act. Reading a
 // paper/photo chains to that item's TGUI viewer (Paper.tsx / Photo.tsx).
 /// Old attack_self.
-/obj/item/folder/proc/interaction_self(datum/act/op/A)
+/obj/item/folder/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -135,16 +135,16 @@ CAPABILITIES(/obj/item/folder)
 /obj/item/folder/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["folder_name"] = name
-	var/list/merged_1 = ui_data_obj_item_folder(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = null|num|text))) */ = ui_data_obj_item_folder(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/folder's window data.
-/obj/item/folder/proc/ui_data_obj_item_folder(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
-	var/list/items = list()
+/obj/item/folder/proc/ui_data_obj_item_folder(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text)))*/
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
+	var/list/items /*: list(list(text = null|num|text)) */ = list()
 	FOR_REAL_CONTENTS(var/obj/item/paper/P, src)
 		items += list(list("ref" = handle_of(P), "name" = P.name, "kind" = "paper"))
 	FOR_REAL_CONTENTS(var/obj/item/photo/Ph, src)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/folder)
 	data["items"] = items
 	return data
 
-/obj/item/folder/proc/ui_gate(datum/act/op/A)
+/obj/item/folder/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained())
 		return FALSE
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/item/folder)
 		return FALSE
 	return TRUE
 
-/obj/item/folder/proc/ui_act_remove(datum/act/op/A, ref)
+/obj/item/folder/proc/ui_act_remove(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/item/folder)
 		user.put_in_hands(O)
 	return TRUE
 
-/obj/item/folder/proc/ui_act_rename(datum/act/op/A, ref)
+/obj/item/folder/proc/ui_act_rename(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/item/folder)
 		pb.paper_bundle_verb_rename(user)
 	return TRUE
 
-/obj/item/folder/proc/ui_act_open(datum/act/op/A, kind, ref)
+/obj/item/folder/proc/ui_act_open(datum/act/op/A, kind as text, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

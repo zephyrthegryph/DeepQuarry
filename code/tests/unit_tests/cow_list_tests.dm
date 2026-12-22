@@ -3,17 +3,17 @@
 
 /obj/item/fixture_cow_probe
 	name = "cow probe"
-	var/list/words
-	var/list/marks
+	var/list/words //: list(text)
+	var/list/marks //: list(text = num)
 
 CAPABILITIES(/obj/item/fixture_cow_probe)
 	per_type(nameof(words), PROC_REF(build_words), copy_on_write = TRUE)
 	per_type(nameof(marks), PROC_REF(build_marks), copy_on_write = TRUE)
 
-/obj/item/fixture_cow_probe/proc/build_words()
+/obj/item/fixture_cow_probe/proc/build_words() as /list
 	return list("ire", "ego", "veri")
 
-/obj/item/fixture_cow_probe/proc/build_marks()
+/obj/item/fixture_cow_probe/proc/build_marks() as /list
 	return list("a" = 1, "b" = 2)
 
 /// A subtype declaring nothing of its own binds the inherited declaration to a table of its own.

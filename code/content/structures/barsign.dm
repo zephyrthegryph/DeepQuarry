@@ -8,7 +8,7 @@
 	req_access = list(ACCESS_BAR)
 	var/cult = 0 as num
 
-/obj/structure/sign/double/barsign/proc/get_valid_states(initial=1)
+/obj/structure/sign/double/barsign/proc/get_valid_states(initial=1 as num) /*returns: list(text)*/
 	. = icon_states_fast(icon).Copy()
 	. -= "On"
 	. -= "Nar-sie Bistro"
@@ -39,16 +39,16 @@ CAPABILITIES(/obj/structure/sign/double/barsign)
 		then(PROC_REF(sign_chosen)))
 
 /// Rolled before init (rolls()): the sign starts on any of its valid faces.
-/obj/structure/sign/double/barsign/proc/roll_icon_state(datum/roller/R)
+/obj/structure/sign/double/barsign/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(get_valid_states())
 
 /// The faces the sign can be set to.
-/obj/structure/sign/double/barsign/proc/sign_choices(datum/act/A)
+/obj/structure/sign/double/barsign/proc/sign_choices(datum/act/A) as /list /*returns: list(text)*/
 	return get_valid_states(0)
 
 /// The chosen face goes up.
-/obj/structure/sign/double/barsign/proc/sign_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/sign/double/barsign/proc/sign_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R?.value || cult)
 		return OP_OK
 	set_icon_state(R.value)

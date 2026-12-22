@@ -11,7 +11,7 @@ SYSTEM_DEF(early_assets)
 	var/init_source = "early assets"
 	SSatoms.set_tracked_initalized(INITIALIZATION_INNEW_REGULAR, init_source)
 
-	for (var/datum/asset/asset_type as anything in subtypesof(/datum/asset))
+	for (var/datum/asset/asset_type /*: path /datum/asset */ as anything in subtypesof(/datum/asset))
 		if (initial(asset_type._abstract) == asset_type)
 			continue
 

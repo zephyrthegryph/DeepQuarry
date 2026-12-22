@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/toy/eight_ball)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/eight_ball/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/eight_ball/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
 		COOLDOWN_START(src, cooldown, 3 SECONDS)

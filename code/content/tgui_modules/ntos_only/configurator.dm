@@ -18,7 +18,7 @@ CAPABILITIES(/datum/tgui_module/computer_configurator)
 	rel_set(src, nameof(movable), computer)
 	// No computer connection, we can't get data from that.
 	if(!istype(movable(), /obj/item/modular_computer))
-		return 0
+		return null
 
 	var/list/data = list()
 
@@ -30,7 +30,7 @@ CAPABILITIES(/datum/tgui_module/computer_configurator)
 	if(movable().battery_module && movable().battery_module.battery)
 		data["battery"] = list("max" = movable().battery_module.battery.maxcharge, "charge" = round(movable().battery_module.battery.charge))
 
-	var/list/hardware = movable().get_all_components()
+	var/list/hardware /*: list(/obj/item/computer_hardware) */ = movable().get_all_components()
 	var/list/all_entries[0]
 	for(var/obj/item/computer_hardware/H in hardware)
 		all_entries.Add(list(list(
@@ -44,7 +44,7 @@ CAPABILITIES(/datum/tgui_module/computer_configurator)
 	data["hardware"] = all_entries
 	return data
 
-/datum/tgui_module/computer_configurator/proc/ui_act_pc_toggle_component(datum/act/op/A, name)
+/datum/tgui_module/computer_configurator/proc/ui_act_pc_toggle_component(datum/act/op/A, name as text) as num
 	var/obj/item/computer_hardware/H = movable().find_hardware_by_name(name)
 	if(H && istype(H))
 		H.set_enabled(!H.enabled)

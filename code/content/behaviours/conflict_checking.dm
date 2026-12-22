@@ -7,7 +7,7 @@
 /**
  * Counts number of conflicts on something that have the conflict id `id`.
  */
-/atom/proc/ConflictElementCount(id)
+/atom/proc/ConflictElementCount(id as text) as num
 	. = 0
 	for(var/i in GetAllContents())
 		var/atom/movable/AM = i

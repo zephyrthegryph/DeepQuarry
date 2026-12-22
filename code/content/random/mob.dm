@@ -48,17 +48,20 @@ CAPABILITIES(/obj/random/mob)
 
 /// LOOT_HOOK for /obj/random/mob: sets up each spawned simple mob from the spawner's vars (its map
 /// varedits over its type's defaults). Multiple-mob spawners set only the AI and offset.
-/proc/loot_hook_random_mob(atom/spawned, path, list/varedits, datum/loot_rng/rng)
-	var/mob/living/simple_mob/M = spawned
-	if(!istype(M))
+/proc/loot_hook_random_mob(atom/spawned, path, list/varedits /*: record(mob_returns_home = num|null, mob_wander = num|null, mob_wander_distance = num|null, overwrite_hostility = num|null, mob_hostile = num|null, mob_faction = text|null, mob_ghostjoin = num|null) */, datum/loot_rng/rng) as null
+	if(!istype(spawned, /mob/living/simple_mob))
 		return
+	var/mob/living/simple_mob/M = spawned
 	var/obj/random/mob/P = path
 	if(M.ai_brain)
 		var/datum/ai_brain/AI = M.ai_brain
 		AI.go_sleep() //Don't fight eachother while we're still setting up!
-		AI.returns_home = MAP_VAR(P, varedits, mob_returns_home)
-		AI.wander = MAP_VAR(P, varedits, mob_wander)
-		AI.max_home_distance = MAP_VAR(P, varedits, mob_wander_distance)
+		var/returns_home = num_or_null(MAP_VAR(P, varedits, mob_returns_home))
+		AI.returns_home = returns_home
+		var/should_wander = num_or_null(MAP_VAR(P, varedits, mob_wander))
+		AI.wander = should_wander
+		var/wander_distance = num_or_null(MAP_VAR(P, varedits, mob_wander_distance))
+		AI.max_home_distance = wander_distance
 		if(MAP_VAR(P, varedits, overwrite_hostility))
 			AI.set_attack_on_sight(MAP_VAR(P, varedits, mob_hostile))
 		AI.go_wake() //Now you can kill eachother if your faction didn't override.
@@ -588,7 +591,7 @@ CAPABILITIES(/obj/random/outside_mob)
 
 
 /// LOOT_HOOK for /obj/random/outside_mob: one faction for the pack, cold-tolerant, wandered off.
-/proc/loot_hook_outside_mob(atom/spawned, path, list/varedits, datum/loot_rng/rng)
+/proc/loot_hook_outside_mob(atom/spawned, path, list/varedits /*: record(faction = text|null) */, datum/loot_rng/rng) as null
 	var/mob/living/simple_mob/this_mob = spawned
 	if(!isanimal(this_mob))
 		return
@@ -669,8 +672,8 @@ CAPABILITIES(/obj/random/roguemineloot)
 	mob_wander_distance = 4
 	mob_wander = 1
 	mob_returns_home = 1
-	var/newname = null
-	var/newdesc = null
+	var/newname = null //: text|null
+	var/newdesc = null //: text|null
 
 CAPABILITIES(/obj/random/mob/wildscugs)
 	configure(map_resolver(
@@ -682,11 +685,11 @@ CAPABILITIES(/obj/random/mob/wildscugs)
 
 
 /// LOOT_HOOK for the catslug spawner: the random-mob setup, then a random colour and name.
-/proc/loot_hook_wildscugs(atom/spawned, path, list/varedits, datum/loot_rng/rng)
+/proc/loot_hook_wildscugs(atom/spawned, path, list/varedits /*: record(newname = text|null, newdesc = text|null) */, datum/loot_rng/rng) as null
 	loot_hook_random_mob(spawned, path, varedits, rng)
-	var/mob/living/simple_mob/M = spawned
-	if(!istype(M))
+	if(!istype(spawned, /mob/living/simple_mob))
 		return
+	var/mob/living/simple_mob/M = spawned
 	var/obj/random/mob/wildscugs/P = path
 	M.set_color(pick(COLOR_WHITE, COLOR_RED, COLOR_PURPLE, COLOR_YELLOW, COLOR_CYAN_BLUE, COLOR_RED_GRAY, COLOR_BEIGE, COLOR_PINK, COLOR_BLACK))
 	var/newname = MAP_VAR(P, varedits, newname)

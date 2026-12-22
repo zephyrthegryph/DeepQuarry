@@ -17,96 +17,96 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The fixture's bulb state: LIGHT_OK, LIGHT_EMPTY, LIGHT_BURNED or LIGHT_BROKEN.
-/proc/p2l_status(obj/machinery/light/L)
+/proc/p2l_status(obj/machinery/light/L) as num
 	return L.status
 
 /// The bulb fitted in the fixture (a real item, made real if it was data), or null.
-/proc/p2l_bulb(obj/machinery/light/L)
+/proc/p2l_bulb(obj/machinery/light/L) as /obj/item/light
 	return L.bulb()
 
 /// Whether a bulb is fitted (real or data).
-/proc/p2l_has_bulb(obj/machinery/light/L)
+/proc/p2l_has_bulb(obj/machinery/light/L) as num
 	return !!L.has_bulb()
 
 /// The emergency cell of the fixture (made real if it was data), or null.
-/proc/p2l_cell(obj/machinery/light/L)
+/proc/p2l_cell(obj/machinery/light/L) as /obj/item/cell/emergency_light
 	return L.emergency_cell()
 
 /// Whether the fixture has an emergency cell, without making it real.
-/proc/p2l_has_cell(obj/machinery/light/L)
+/proc/p2l_has_cell(obj/machinery/light/L) as num
 	return !!L.has_cell()
 
 /// The fixture is running on its emergency cell.
-/proc/p2l_emergency(obj/machinery/light/L)
+/proc/p2l_emergency(obj/machinery/light/L) as num
 	return !!L.emergency_mode
 
 /// A flicker run is in progress.
-/proc/p2l_flickering(obj/machinery/light/L)
+/proc/p2l_flickering(obj/machinery/light/L) as num
 	return !!L.flickering
 
 /// The night lighting is on at this fixture (the area's APC runs night shift and the fixture allows it).
-/proc/p2l_nightshift(obj/machinery/light/L)
+/proc/p2l_nightshift(obj/machinery/light/L) as num
 	return !!L.nightshift_enabled
 
 /// The fixture is rigged to explode.
-/proc/p2l_rigged(obj/machinery/light/L)
+/proc/p2l_rigged(obj/machinery/light/L) as num
 	return !!L.rigged
 
 /// How many times the fixture was switched.
-/proc/p2l_switchcount(obj/machinery/light/L)
+/proc/p2l_switchcount(obj/machinery/light/L) as num
 	return L.switchcount
 
 /// Sets how many times the fixture was switched (it decides the odds of the bulb burning out).
-/proc/p2l_set_switchcount(obj/machinery/light/L, value)
+/proc/p2l_set_switchcount(obj/machinery/light/L, value as num) as null
 	L.switchcount = value
 
 /// The fixture's own brightness numbers (what a bulb gave it), as list(range, power, color).
-/proc/p2l_numbers(obj/machinery/light/L)
+/proc/p2l_numbers(obj/machinery/light/L) as /list
 	return list(L.brightness_range, L.brightness_power, L.brightness_color)
 
 /// The fixture's night numbers, as list(range, power, color).
-/proc/p2l_night_numbers(obj/machinery/light/L)
+/proc/p2l_night_numbers(obj/machinery/light/L) as /list
 	return list(L.brightness_range_ns, L.brightness_power_ns, L.brightness_color_ns)
 
 /// The fixture was told its area's lights changed power (the area's channel changed, or the light switch was used).
-/proc/p2l_area_power_change(area/A)
+/proc/p2l_area_power_change(area/A) as null
 	A.power_change()
 
 /// The stage of the frame a screwdriver leaves when it opens an empty fixture (the legacy code lost the fixture argument and left a bare frame;
 /// the converted frame is wired and remembers the fixture: intended_changes.md).
-/proc/p2l_opened_frame_stage()
+/proc/p2l_opened_frame_stage() as num
 	return 2
 
 /// The fixture's bulb state, with the light off at once when the bulb is not whole.
-/proc/p2l_set_status(obj/machinery/light/L, value)
+/proc/p2l_set_status(obj/machinery/light/L, value as num) as null
 	L.set_bulb_status(value)
 
 /// The frame's stage: 1 (empty frame), 2 (wired) or 3 (casing closed).
-/proc/p2l_stage(obj/machinery/light_construct/C)
+/proc/p2l_stage(obj/machinery/light_construct/C) as num
 	return built(C, STAGE_LIGHT_FRAME_WIRED) ? 2 : 1
 
 /// The emergency cell the frame holds, or null.
-/proc/p2l_frame_cell(obj/machinery/light_construct/C)
+/proc/p2l_frame_cell(obj/machinery/light_construct/C) as /obj/item/cell/emergency_light
 	return C.cell
 
 /// The light switch's frame stage: FRAME_UNFASTENED, FRAME_FASTENED or FRAME_WIRED.
-/proc/p2l_switch_stage(obj/structure/construction/C)
+/proc/p2l_switch_stage(obj/structure/construction/C) as num
 	return C.frame_stage()
 
 /// The light switch has no power (the NOPOWER state its own power change keeps).
-/proc/p2l_switch_unpowered(obj/machinery/light_switch/S)
+/proc/p2l_switch_unpowered(obj/machinery/light_switch/S) as num
 	return !!S.power_lost()
 
 /// The area the switch works (its own area, or the one it is pointed at).
-/proc/p2l_switch_area(obj/machinery/light_switch/S)
+/proc/p2l_switch_area(obj/machinery/light_switch/S) as /area
 	return S.area()
 
 /// Answers the question `actor` was asked with `value` (`cancel` closes it).
-/proc/p2l_answer(mob/actor, value, cancel = FALSE)
+/proc/p2l_answer(mob/actor, value as num|text, cancel = FALSE as num) as /datum/op_result
 	return test_answer(actor, value, cancel ? REQ_CANCELLED : REQ_ANSWERED)
 
 /// A click as a player makes it: `held` in the active hand, the stance set, the click sent through the input inbox.
-/proc/p2l_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP, modifiers = "left=1")
+/proc/p2l_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP as text, modifiers = "left=1" as text) as /datum/op_result
 	if(held && H.get_active_hand() != held)
 		if(H.get_active_hand())
 			H.drop_item()
@@ -129,10 +129,10 @@
 	/// TRUE: real time and the live kernel (a deadline that world.time owns).
 	var/live = FALSE
 	var/area/p2l_area
-	var/p2l_area_requires
-	var/p2l_area_light
-	var/p2l_area_switch
-	var/p2l_area_equip
+	var/p2l_area_requires //: num|null
+	var/p2l_area_light //: num|null
+	var/p2l_area_switch //: num|null
+	var/p2l_area_equip //: num|null
 	var/list/p2l_apcs
 	var/list/p2l_people
 
@@ -167,15 +167,15 @@
 	if(!live)
 		test_driver_end()
 
-/datum/unit_test/p2_lights/proc/run_gate()
+/datum/unit_test/p2_lights/proc/run_gate() as null
 	return
 
 /// A turf of the 5x5 room, `dx` and `dy` from its bottom-left corner.
-/datum/unit_test/p2_lights/proc/tile(dx, dy)
+/datum/unit_test/p2_lights/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// Time for a click to play out (a tool's wait, a timer, a flick): long on the injected clock, short when live.
-/datum/unit_test/p2_lights/proc/settle()
+/datum/unit_test/p2_lights/proc/settle() as null
 	if(live)
 		sleep(1 SECONDS)
 	else
@@ -183,40 +183,40 @@
 
 /// A person with hands who cannot be knocked out by the test's passing time. Standing at (3, 2): next to the fixture at (2, 2), the switch at
 /// (4, 2) and the frames around them.
-/datum/unit_test/p2_lights/proc/person(turf/T)
+/datum/unit_test/p2_lights/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || tile(3, 2))
 	H.enable_godmode()
 	LAZYADD(p2l_people, H)
 	return H
 
 /// A silicon AI, its core off in the corner.
-/datum/unit_test/p2_lights/proc/make_ai()
+/datum/unit_test/p2_lights/proc/make_ai() as /datum
 	return allocate(/mob/living/silicon/ai, tile(0, 0), null, null, null, TRUE)
 
 /// A cyborg standing next to the fixtures.
-/datum/unit_test/p2_lights/proc/make_borg(turf/T)
+/datum/unit_test/p2_lights/proc/make_borg(turf/T) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T || tile(3, 2))
 	R.enable_godmode()
 	return R
 
 /// Heat-proof gloves on the person (a lit tube is too hot to take out bare-handed).
-/datum/unit_test/p2_lights/proc/gloved(mob/living/carbon/human/H)
+/datum/unit_test/p2_lights/proc/gloved(mob/living/carbon/human/H) as /mob/living/carbon/human
 	var/obj/item/clothing/gloves/G = allocate(/obj/item/clothing/gloves, tile(0, 1))
 	G.set_max_heat_protection_temperature(1000)
 	H.equip_to_slot_or_del(G, SLOT_ID_GLOVES)
 	return H
 
 /// The actor clicks `target` with `held` in hand (nothing: an empty hand), in `stance`, and waits.
-/datum/unit_test/p2_lights/proc/click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP, modifiers = "left=1")
+/datum/unit_test/p2_lights/proc/click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP as text, modifiers = "left=1" as text) as null
 	p2l_click(H, target, held, stance, modifiers)
 	settle()
 
 /// A zero-speed tool of `path`.
-/datum/unit_test/p2_lights/proc/tool(path)
+/datum/unit_test/p2_lights/proc/tool(path /*: path */) as /obj/item
 	return fast_tool(path, tile(0, 1))
 
 /// A fixture of `type` as a map places it (a bulb that happened to be broken at roundstart is mended: the placement roll is not what is under test).
-/datum/unit_test/p2_lights/proc/light(type = /obj/machinery/light, turf/T)
+/datum/unit_test/p2_lights/proc/light(type /*: path */ = /obj/machinery/light, turf/T) as /obj/machinery/light
 	var/obj/machinery/light/L = allocate(type, T || tile(2, 2))
 	if(p2l_status(L) != LIGHT_OK)
 		L.fix()
@@ -224,14 +224,14 @@
 	return L
 
 /// A loose bulb or tube of `type`.
-/datum/unit_test/p2_lights/proc/bulb(type = /obj/item/light/tube, status = LIGHT_OK)
+/datum/unit_test/p2_lights/proc/bulb(type /*: path */ = /obj/item/light/tube, status = LIGHT_OK as num) as /obj/item/light
 	var/obj/item/light/B = allocate(type, tile(3, 1))
 	B.set_status(status)
 	return B
 
 /// An APC for the room's area, so the area has an APC to ask about night shift and emergency lighting. The area's channels are put back as
 /// the test set them (the APC's own frame changes them).
-/datum/unit_test/p2_lights/proc/apc_for_area()
+/datum/unit_test/p2_lights/proc/apc_for_area() as /obj/machinery/power/apc
 	var/obj/machinery/power/apc/A = allocate(/obj/machinery/power/apc, run_loc_floor_bottom_left)
 	LAZYADD(p2l_apcs, A)
 	settle()
@@ -239,13 +239,13 @@
 	return A
 
 /// The area loses (or regains) its light channel and tells the machines in it.
-/datum/unit_test/p2_lights/proc/set_area_power(powered)
+/datum/unit_test/p2_lights/proc/set_area_power(powered as num) as null
 	p2l_area.set_power_light(powered)
 	p2l_area_power_change(p2l_area)
 	settle()
 
 /// The area's light switch goes off (or on) as a light switch leaves it.
-/datum/unit_test/p2_lights/proc/set_area_switch(switched_on)
+/datum/unit_test/p2_lights/proc/set_area_switch(switched_on as num) as null
 	p2l_area.lightswitch = switched_on
 	p2l_area_power_change(p2l_area)
 	settle()
@@ -390,7 +390,7 @@
 
 /// The emergency sprite of an unpowered fixture: the lit tube overlay tinted red over the unlit body, plus its emissive copy, while the cell gives light; none
 /// with a flat cell, and none once the cell's light is gone.
-/proc/p2l_lit_overlays(obj/machinery/light/L, tint = null)
+/proc/p2l_lit_overlays(obj/machinery/light/L, tint = null as text) as num
 	refresh_flush()
 	var/n = 0
 	for(var/overlay in L.overlays)
@@ -679,7 +679,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// An empty fixture (the bulb taken out, as a hand takes it).
-/proc/p2l_make_empty(obj/machinery/light/L)
+/proc/p2l_make_empty(obj/machinery/light/L) as null
 	L.remove_bulb()
 
 /// A matching tube clicked on an empty fixture goes in: the fixture takes its state and its numbers, and lights if it has power.
@@ -1002,7 +1002,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// Flicks still to go in a flicker run.
-/proc/p2l_flicks_left(obj/machinery/light/L)
+/proc/p2l_flicks_left(obj/machinery/light/L) as num
 	return L.flicks_left
 
 /// A flicker run starts at once, runs its flicks and leaves the fixture lit as before.
@@ -1308,7 +1308,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The picture of a light shows its state.
-/proc/p2l_item_icon(obj/item/light/B)
+/proc/p2l_item_icon(obj/item/light/B) as text
 	refresh_flush()
 	return B.icon_state
 
@@ -1379,13 +1379,13 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A frame as the builder leaves it: bare (stage 1).
-/datum/unit_test/p2_lights/proc/frame(type = /obj/machinery/light_construct, turf/T)
+/datum/unit_test/p2_lights/proc/frame(type /*: path */ = /obj/machinery/light_construct, turf/T) as /obj/machinery/light_construct
 	var/obj/machinery/light_construct/C = allocate(type, T || tile(2, 2))
 	settle()
 	return C
 
 /// A coil of cable of `amount` lengths.
-/datum/unit_test/p2_lights/proc/coil(amount = 5)
+/datum/unit_test/p2_lights/proc/coil(amount = 5 as num) as /datum
 	return allocate(/obj/item/stack/cable_coil, tile(0, 1), amount)
 
 /// The bare frame takes a length of cable and is wired.
@@ -1458,7 +1458,7 @@
 
 /// The cell the fixture ends up with after a frame that held `cell` is closed into it: the legacy code moves the cell into the fixture but loses the
 /// link (`cell` stays null: the cell is orphaned in its contents), so a fixture built that way has none; the converted frame hands it over.
-/proc/p2l_cell_after_closing(obj/item/cell/emergency_light/cell)
+/proc/p2l_cell_after_closing(obj/item/cell/emergency_light/cell) as /obj/item/cell/emergency_light
 	return cell
 
 /// The cell in the frame becomes the fixture's emergency cell.
@@ -1559,7 +1559,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A switch in the room.
-/datum/unit_test/p2_lights/proc/light_switch(turf/T)
+/datum/unit_test/p2_lights/proc/light_switch(turf/T) as /obj/machinery/light_switch
 	var/obj/machinery/light_switch/S = allocate(/obj/machinery/light_switch, T || tile(4, 2))
 	settle()
 	return S
@@ -1627,7 +1627,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A switch frame on the wall (unfastened).
-/datum/unit_test/p2_lights/proc/switch_frame(turf/T)
+/datum/unit_test/p2_lights/proc/switch_frame(turf/T) as /obj/structure/construction/lightswitch
 	var/obj/structure/construction/lightswitch/C = allocate(/obj/structure/construction/lightswitch, T || tile(4, 2), SOUTH, TRUE)
 	settle()
 	return C
@@ -1722,7 +1722,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A light replacer with `uses` lights.
-/datum/unit_test/p2_lights/proc/replacer(uses = 10)
+/datum/unit_test/p2_lights/proc/replacer(uses = 10 as num) as /obj/item/lightreplacer
 	var/obj/item/lightreplacer/R = allocate(/obj/item/lightreplacer, tile(3, 3))
 	R.set_uses(uses)
 	return R

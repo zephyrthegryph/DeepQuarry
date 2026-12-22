@@ -34,21 +34,21 @@ SYSTEM_DEF(supply)
 	var/currency_internal_refunded = 0 as num
 	var/service_subsidies = 0 as num
 	var/service_invoice_counter = 0 as num
-	var/list/service_invoices = list()
+	var/list/service_invoices = list() //: list(/datum/service_invoice)
 	/// Identifies the current 15-minute accounting window for Service invoices.
 	var/service_accounting_period = 1 as num
 	/// Portion of an optional gratuity paid directly to the identified worker.
 	var/service_tip_staff_share = 0.5 as num
-	var/list/currency_sources = list()
-	var/list/currency_sinks = list()
+	var/list/currency_sources = list() //: list(text = num)
+	var/list/currency_sinks = list() //: list(text = num)
 	//control
 	var/ordernum = 0 as num						// Start at zero, it's per-shift tracking
-	var/list/shoppinglist = list()			// Approved orders
+	var/list/shoppinglist = list() /* Approved orders */ //: list(/datum/supply_order)
 	var/list/datum/supply_pack/supply_pack = list()			// All supply packs
-	var/list/exported_crates = list()		// Crates sent from the station
-	var/list/order_history = list()			// History of orders, showing edits made by users
-	var/list/adm_order_history = list() 	// Complete history of all orders, for admin use
-	var/list/adm_export_history = list()	// Complete history of all crates sent back on the shuttle, for admin use
+	var/list/exported_crates = list() /* Crates sent from the station */ //: list(/datum/exported_crate)
+	var/list/order_history = list() /* History of orders, showing edits made by users */ //: list(/datum/supply_order)
+	var/list/adm_order_history = list() /* Complete history of all orders, for admin use */ //: list(/datum/supply_order)
+	var/list/adm_export_history = list() /* Complete history of all crates sent back on the shuttle, for admin use */ //: list(/datum/exported_crate)
 	//shuttle movement
 	var/movetime = 1200 as num
 	var/datum/shuttle/autodock/ferry/supply/shuttle
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/system/supply)
 	initialized = TRUE
 	reset_shift_economy_tracking()
 	// build master supply list
-	for(var/typepath in subtypesof(/datum/supply_pack))
+	for(var/typepath /*: path /datum/supply_pack */ in subtypesof(/datum/supply_pack))
 		var/datum/supply_pack/P = new typepath()
 		if(P.name)
 			supply_pack[P.name] = P
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/system/supply)
 	COOLDOWN_START(src, next_payroll, 15 MINUTES)
 	log_world("System [name] initialized: [length(supply_pack)] supply packs.")
 
-/datum/system/supply/proc/reset_shift_economy_tracking()
+/datum/system/supply/proc/reset_shift_economy_tracking() as null
 	rel_clear(src, nameof(service_invoices))
 	service_invoice_counter = 0
 	service_accounting_period = 1
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/system/supply)
 	currency_sources.Cut()
 	currency_sinks.Cut()
 
-/datum/system/supply/proc/supply_step(dt)
+/datum/system/supply/proc/supply_step(dt as num) as num
 	process_cargo_market()
 	if(next_payroll && COOLDOWN_LAPSED(src, next_payroll))
 		payroll_cycle() // every 15 minutes, noticed on the 20 s step (payroll_cycle() sets the next time)
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/system/supply)
 
 /// Every 15 minutes (supply_step() calls it once next_payroll has passed): the department budget cycle and
 /// payroll. next_payroll is the time of the next cycle.
-/datum/system/supply/proc/payroll_cycle()
+/datum/system/supply/proc/payroll_cycle() as null
 	COOLDOWN_START(src, next_payroll, 15 MINUTES)
 	var/completed_service_period = service_accounting_period
 	var/list/funded_allocations = run_department_budget_cycle()
@@ -116,7 +116,7 @@ CAPABILITIES(/datum/system/supply)
 	publish_budget_cycle_settlement(funded_allocations, completed_service_period)
 	settle_service_contract_period(completed_service_period)
 
-/datum/system/supply/proc/run_department_budget_cycle()
+/datum/system/supply/proc/run_department_budget_cycle() as /list /*returns: list(text = num)*/
 	var/list/funded_allocations = list()
 	GLOB.station_account.roll_accounting_period()
 	var/list/plan = department_budget_plan()
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/system/supply)
 		var/list/department_plan = department_plans[department]
 		if(!department_plan)
 			continue
-		budget.monthly_allocation = department_plan["requested"]
+		budget.monthly_allocation = num_or_null(department_plan["requested"])
 	for(var/department in department_plans)
 		var/datum/money_account/budget = GLOB.department_accounts[department]
 		var/list/department_plan = department_plans[department]
@@ -159,7 +159,7 @@ CAPABILITIES(/datum/system/supply)
 /// Build the exact next-cycle allocation plan used by both execution and UI.
 /// Payroll portions are funded before operating allowances, and explicit
 /// department overrides do not disable automatic planning elsewhere.
-/datum/system/supply/proc/department_budget_plan()
+/datum/system/supply/proc/department_budget_plan() as /list /*returns: list(text = json)*/
 	var/projected_payroll = projected_station_payroll()
 	var/nt_grant = max(0, round(projected_payroll * nt_salary_support))
 	var/available = max(0, round((GLOB.station_account?.money || 0) + nt_grant))
@@ -259,7 +259,7 @@ CAPABILITIES(/datum/system/supply)
 /// Divide a constrained station allocation pool proportionally. Whole-Thaler
 /// remainders are distributed one at a time without allowing list order to
 /// decide which departments receive their entire budgets and which get zero.
-/datum/system/supply/proc/proportional_department_allocations(list/requested, available)
+/datum/system/supply/proc/proportional_department_allocations(list/requested, available as num) as /list /*returns: list(text = num)*/
 	var/list/result = list()
 	if(!islist(requested) || !isnum(available) || available <= 0)
 		return result
@@ -296,12 +296,12 @@ CAPABILITIES(/datum/system/supply)
 /// Funds which can authoritatively exist at the next budget cycle before any
 /// speculative player income. Contract acceptance uses this lower bound so it
 /// never promises an allocation the station cannot presently fund.
-/datum/system/supply/proc/projected_station_budget_capacity()
+/datum/system/supply/proc/projected_station_budget_capacity() as num
 	var/current_funds = max(0, GLOB.station_account?.money || 0)
 	var/payroll_grant = max(0, round(projected_station_payroll() * nt_salary_support))
 	return current_funds + payroll_grant
 
-/datum/system/supply/proc/publish_budget_cycle_settlement(list/funded_allocations, accounting_period)
+/datum/system/supply/proc/publish_budget_cycle_settlement(list/funded_allocations /*: list(text = num) */, accounting_period as num) as null
 	var/qualifying_total = 0
 	var/funded_department_count = 0
 	var/command_allocation = 0
@@ -339,7 +339,7 @@ CAPABILITIES(/datum/system/supply)
 		"detail" = "Closed station budget and payroll cycle [accounting_period]",
 	), "budget-cycle:[accounting_period]:station")
 
-/datum/system/supply/proc/projected_department_payroll(department)
+/datum/system/supply/proc/projected_department_payroll(department /*: /datum/money_account */) as num
 	var/datum/money_account/budget = GLOB.department_accounts[department]
 	if(!budget)
 		return 0
@@ -352,28 +352,28 @@ CAPABILITIES(/datum/system/supply)
 			projected += max(1, round(50 * job.economic_modifier * budget.wage_multiplier))
 	return projected
 
-/datum/system/supply/proc/projected_station_payroll()
+/datum/system/supply/proc/projected_station_payroll() as num
 	var/projected = 0
 	for(var/department in GLOB.department_accounts)
 		if(department != "Vendor")
 			projected += projected_department_payroll(department)
 	return projected
 
-/datum/system/supply/proc/active_department_employee_count(department)
+/datum/system/supply/proc/active_department_employee_count(department /*: /datum/money_account */) as num
 	var/count = 0
 	for(var/mob/living/carbon/human/employee in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!QDELETED(employee) && employee.stat != DEAD && employee.mind?.initial_account() && department_for_mob(employee) == department)
 			count++
 	return count
 
-/datum/system/supply/proc/active_station_employee_count()
+/datum/system/supply/proc/active_station_employee_count() as num
 	var/count = 0
 	for(var/department in GLOB.department_accounts)
 		if(department != "Vendor")
 			count += active_department_employee_count(department)
 	return count
 
-/datum/system/supply/proc/set_allocation_policy(policy, clear_overrides = FALSE)
+/datum/system/supply/proc/set_allocation_policy(policy as text, clear_overrides = FALSE as num) as num
 	if(!(policy in list(ALLOCATION_POLICY_EQUAL, ALLOCATION_POLICY_STAFFING, ALLOCATION_POLICY_PAYROLL)))
 		return FALSE
 	allocation_policy = policy
@@ -385,19 +385,19 @@ CAPABILITIES(/datum/system/supply)
 				budget.set_allocation_configured(FALSE)
 	return TRUE
 
-/datum/system/supply/proc/record_currency_created(amount, source)
+/datum/system/supply/proc/record_currency_created(amount as num, source as text) as null
 	if(!isnum(amount) || amount <= 0)
 		return
 	currency_created += amount
 	currency_sources[source] = (currency_sources[source] || 0) + amount
 
-/datum/system/supply/proc/record_currency_destroyed(amount, sink)
+/datum/system/supply/proc/record_currency_destroyed(amount as num, sink as text) as null
 	if(!isnum(amount) || amount <= 0)
 		return
 	currency_destroyed += amount
 	currency_sinks[sink] = (currency_sinks[sink] || 0) + amount
 
-/datum/system/supply/proc/record_currency_refund(amount, reverses_external_sink = FALSE)
+/datum/system/supply/proc/record_currency_refund(amount as num, reverses_external_sink = FALSE as num) as null
 	if(!isnum(amount) || amount <= 0)
 		return
 	currency_refunded += amount
@@ -406,14 +406,14 @@ CAPABILITIES(/datum/system/supply)
 	else
 		currency_internal_refunded += amount
 
-/datum/system/supply/proc/run_department_payroll()
+/datum/system/supply/proc/run_department_payroll() as null
 	for(var/department in GLOB.department_accounts)
 		if(department == "Vendor")
 			continue
 		var/datum/money_account/budget = GLOB.department_accounts[department]
 		if(!budget)
 			continue
-		var/list/employees = list()
+		var/list/employees /*: list(/mob/living/carbon/human) */ = list()
 		var/list/pay_due = list()
 		var/total_due = 0
 		for(var/mob/living/carbon/human/employee in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -453,21 +453,21 @@ CAPABILITIES(/datum/system/supply)
 		budget.set_last_payroll_due(total_due)
 		budget.set_last_payroll_paid(delivered)
 
-/datum/system/supply/stat_entry(msg)
+/datum/system/supply/stat_entry(msg as text)
 	var/datum/money_account/cargo = GLOB.department_accounts[DEPARTMENT_CARGO]
 	return "[msg]Cargo budget: [cargo?.money || 0] Thalers"
 
-/datum/system/supply/proc/pack_price(datum/supply_pack/pack)
+/datum/system/supply/proc/pack_price(datum/supply_pack/pack) as num
 	return max(1, round(pack.cost * SUPPLY_THALERS_PER_LEGACY_POINT))
 
-/datum/system/supply/proc/export_revenue(legacy_points)
+/datum/system/supply/proc/export_revenue(legacy_points as num) as num
 	return max(0, round(legacy_points * SUPPLY_THALERS_PER_LEGACY_POINT))
 
-/datum/system/supply/proc/credit_department(department, legacy_points, purpose)
+/datum/system/supply/proc/credit_department(department as text, legacy_points as num, purpose as text) as num
 	var/datum/money_account/account = GLOB.department_accounts[department]
 	return account?.credit(export_revenue(legacy_points), "External trade", purpose, "Supply shuttle")
 
-/datum/system/supply/proc/distribute_export_revenue(datum/exported_crate/export)
+/datum/system/supply/proc/distribute_export_revenue(datum/exported_crate/export) as null
 	if(!export || export.value <= 0)
 		return
 	var/tagged_value = export.sales_eligible_value
@@ -502,11 +502,11 @@ CAPABILITIES(/datum/system/supply)
 	if(export.value > tagged_value)
 		credit_department(DEPARTMENT_CARGO, export.value - tagged_value, "Exported goods: [export.name]")
 
-/datum/system/supply/proc/budget_balance()
+/datum/system/supply/proc/budget_balance() as num
 	var/datum/money_account/cargo = GLOB.department_accounts[DEPARTMENT_CARGO]
 	return cargo?.money || 0
 
-/datum/system/supply/proc/adjust_budget(amount, purpose = "External market adjustment")
+/datum/system/supply/proc/adjust_budget(amount as num, purpose = "External market adjustment" as text) as num
 	var/datum/money_account/cargo = GLOB.department_accounts[DEPARTMENT_CARGO]
 	if(!cargo || !amount)
 		return FALSE
@@ -515,7 +515,7 @@ CAPABILITIES(/datum/system/supply)
 	return cargo.debit(abs(amount), "External market", purpose, "Cargo market")
 
 //To stop things being sent to CentCom which should not be sent to centcomm. Recursively checks for these types.
-/datum/system/supply/proc/forbidden_atoms_check(atom/A)
+/datum/system/supply/proc/forbidden_atoms_check(atom/A) as num
 	if(isliving(A))
 		var/mob/living/living_content = A
 		// Living passengers must never be exported accidentally. Properly dead
@@ -541,10 +541,10 @@ CAPABILITIES(/datum/system/supply)
 			return 1
 
 /// Shuttle Comsigs Supply shuttle selling, before all items are sold, called by /datum/controller/subsystem/supply/proc/sell() : (/list/area/supply_shuttle_areas)
-ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum/notice/world_supply_shuttle_depart)
+ACTION(world_supply_shuttle_depart, supply_shuttle_areas /*: list(/area) */, FIXED, notice = /datum/notice/world_supply_shuttle_depart)
 
 //Selling
-/datum/system/supply/proc/sell()
+/datum/system/supply/proc/sell() as null
 	// Loop over each area in the supply shuttle
 	PUBLISH(WORLD_NOTICE_BUS, world_supply_shuttle_depart, supply_shuttle_areas = shuttle.shuttle_area)
 	for(var/area/subarea in shuttle.shuttle_area)
@@ -554,7 +554,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 			process_contract_export(MA)
 
 			var/datum/exported_crate/EC = new /datum/exported_crate()
-			EC.name = "\proper[MA.name]"
+			EC.set_name("\proper[MA.name]")
 			EC.set_value(0)
 			EC.set_rows(list())
 			if(istype(MA, /obj/structure/closet/crate))
@@ -566,7 +566,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 			var/base_value = 0
 
 			// Most items must be in a crate!
-			var/list/things_sold_successfully = list()
+			var/list/things_sold_successfully /*: list(/atom|/atom/movable) */ = list()
 			if(istype(MA,/obj/structure/closet/crate))
 				var/obj/structure/closet/crate/CR = MA
 
@@ -590,7 +590,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 
 			// Duplicate the receipt for the admin-side log
 			var/datum/exported_crate/adm = new()
-			adm.name = EC.name
+			adm.set_name(EC.name)
 			adm.set_value(EC.value)
 			adm.set_rows(deepCopyList(EC.rows))
 			adm.market_bid_id = EC.market_bid_id
@@ -609,8 +609,8 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 
 			spent(MA)
 
-/datum/system/supply/proc/get_clear_turfs()
-	var/list/clear_turfs = list()
+/datum/system/supply/proc/get_clear_turfs() as /list /*returns: list(/turf)*/
+	var/list/clear_turfs /*: list(/turf) */ = list()
 
 	for(var/area/subarea in shuttle.shuttle_area)
 		for(var/turf/T in subarea)
@@ -628,9 +628,9 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 	return clear_turfs
 
 //Buying
-/datum/system/supply/proc/buy()
+/datum/system/supply/proc/buy() as null
 	// Approved console orders (order_history) and orders an event queued straight onto the system's shoppinglist (shipping errors).
-	var/list/to_buy = list()
+	var/list/to_buy /*: list(/datum/supply_order) */ = list()
 	for(var/datum/supply_order/SO in order_history)
 		if(SO.status == SUP_ORDER_APPROVED)
 			to_buy += SO
@@ -642,11 +642,11 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 	if(!orderedamount)
 		return
 
-	var/list/clear_turfs = get_clear_turfs()
+	var/list/clear_turfs /*: list(/turf) */ = get_clear_turfs()
 
 	var/shopping_log = "SUPPLY_BUY: "
 
-	var/list/delivered_queued = list()
+	var/list/delivered_queued /*: list(/datum/supply_order) */ = list()
 	for(var/datum/supply_order/SO in to_buy)
 		if(!length(clear_turfs))
 			break
@@ -655,7 +655,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 		var/turf/pickedloc = clear_turfs[i]
 		clear_turfs.Cut(i,i+1)
 
-		SO.status = SUP_ORDER_SHIPPED
+		SO.set_status(SUP_ORDER_SHIPPED)
 		if(SO in shoppinglist)
 			delivered_queued += SO // an event-queued order leaves the shopping list once it ships (after this pass: the list owns it)
 		var/datum/supply_pack/SP = SO.supply_pack_of()
@@ -715,7 +715,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 
 		var/list/contains
 		// any pack may have a variant_pool; pick from it per spawn.
-		var/list/variant_pool_local = SP.variant_pool
+		var/list/variant_pool_local /*: list(text) */ = SP.variant_pool
 		if(istype(SP,/datum/supply_pack/randomised))
 			var/datum/supply_pack/randomised/SPR = SP
 			contains = list()
@@ -764,18 +764,18 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 
 /// Roll the pack's lot table into the holder (a crate, or the shuttle floor). A spawner in the table that drops its item on the
 /// turf has it moved into the crate, so the whole lot arrives together. Returns what was made.
-/datum/system/supply/proc/fill_supply_lot(datum/supply_pack/pack, atom/holder)
+/datum/system/supply/proc/fill_supply_lot(datum/supply_pack/pack, atom/holder) as /list /*returns: list(/atom/movable)*/
 	. = loot_spawn(pack.lot_table, holder) || list()
 	if(isturf(holder))
 		return
 	var/turf/holder_turf = get_turf(holder)
-	var/list/inside = holder.get_all_contents()
+	var/list/inside /*: list(/atom) */ = holder.get_all_contents()
 	for(var/atom/movable/lot_thing in .)
 		if(!QDELETED(lot_thing) && !(lot_thing in inside) && get_turf(lot_thing) == holder_turf)
 			lot_thing.forceMove(holder)
 
 // Will attempt to purchase the specified order, returning TRUE on success, FALSE on failure
-/datum/system/supply/proc/approve_order(datum/supply_order/O, mob/user)
+/datum/system/supply/proc/approve_order(datum/supply_order/O, mob/user) as num
 	if(O.paid_amount > 0 && !O.personal_order)
 		return FALSE
 	var/price = order_price(O)
@@ -803,12 +803,12 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 		idname = user.real_name
 
 	// Update order status
-	O.status = SUP_ORDER_APPROVED
+	O.set_status(SUP_ORDER_APPROVED)
 	O.set_approved_by(idname)
 	O.set_approved_at(stationdate2text() + " - " + stationtime2text())
 	// Update admin-side mirror
 	if(adm_order)
-		adm_order.status = SUP_ORDER_APPROVED
+		adm_order.set_status(SUP_ORDER_APPROVED)
 		adm_order.set_approved_by(idname)
 		adm_order.set_approved_at(stationdate2text() + " - " + stationtime2text())
 
@@ -819,7 +819,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 		notify_personal_order(O, "Personal Cargo order #[O.ordernum] ([O.name]) was approved.")
 	return TRUE
 
-/datum/system/supply/proc/notify_personal_order(datum/supply_order/O, message)
+/datum/system/supply/proc/notify_personal_order(datum/supply_order/O, message as text) as null
 	if(!O?.personal_order || !O.funding_account_number)
 		return
 	for(var/obj/item/pda/device in REGISTRY_MEMBERS(REGISTRY_PDAS))
@@ -828,7 +828,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 		var/datum/data/pda/app/supply_orders/app = device.find_program(/datum/data/pda/app/supply_orders)
 		app?.notify(message)
 
-/datum/system/supply/proc/refund_order(datum/supply_order/O, purpose)
+/datum/system/supply/proc/refund_order(datum/supply_order/O, purpose as text) as num
 	if(!O || O.paid_amount <= 0 || O.status == SUP_ORDER_SHIPPED)
 		return FALSE
 	if(O.market_contract_funded)
@@ -845,7 +845,7 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 	return TRUE
 
 // Will deny the specified order. Only useful if the order is currently requested, but available at any status
-/datum/system/supply/proc/deny_order(datum/supply_order/O, mob/user)
+/datum/system/supply/proc/deny_order(datum/supply_order/O, mob/user) as null
 	// Based on the current model, there shouldn't be any entries in order_history, requestlist, or shoppinglist, that aren't matched in adm_order_history
 	var/datum/supply_order/adm_order
 	for(var/datum/supply_order/temp in adm_order_history)
@@ -863,12 +863,12 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 	release_market_order_reservation(O)
 
 	// Update order status
-	O.status = SUP_ORDER_DENIED
+	O.set_status(SUP_ORDER_DENIED)
 	O.set_approved_by(idname)
 	O.set_approved_at(stationdate2text() + " - " + stationtime2text())
 	// Update admin-side mirror
 	if(adm_order)
-		adm_order.status = SUP_ORDER_DENIED
+		adm_order.set_status(SUP_ORDER_DENIED)
 		adm_order.set_approved_by(idname)
 		adm_order.set_approved_at(stationdate2text() + " - " + stationtime2text())
 		adm_order.set_paid_amount(O.paid_amount)
@@ -876,20 +876,20 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 		notify_personal_order(O, "Personal Cargo order #[O.ordernum] ([O.name]) was cancelled and refunded.")
 	return
 
-/datum/system/supply/proc/cancel_personal_order(datum/supply_order/O, datum/money_account/requester, mob/user)
+/datum/system/supply/proc/cancel_personal_order(datum/supply_order/O, datum/money_account/requester, mob/user) as num
 	if(!O?.personal_order || O.status != SUP_ORDER_REQUESTED || !requester || O.funding_account_number != requester.account_number)
 		return FALSE
 	deny_order(O, user)
 	return TRUE
 
 // Will deny all requested orders
-/datum/system/supply/proc/deny_all_pending(mob/user)
+/datum/system/supply/proc/deny_all_pending(mob/user) as null
 	for(var/datum/supply_order/O in order_history)
 		if(O.status == SUP_ORDER_REQUESTED)
 			deny_order(O, user)
 
 // Will delete the specified order from the user-side list
-/datum/system/supply/proc/delete_order(datum/supply_order/O, mob/user)
+/datum/system/supply/proc/delete_order(datum/supply_order/O, mob/user) as null
 	// Making sure they know what they're doing
 	open_request(src, /datum/prompt/yes_no/supply_delete_record, PROC_REF(delete_order_sure), answerer = user, question = "Are you sure you want to delete this record? Paid, unshipped orders will be refunded.", record = O)
 
@@ -903,13 +903,13 @@ ACTION(world_supply_shuttle_depart, supply_shuttle_areas, FIXED, notice = /datum
 CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 	ref_one(nameof(record), /datum)
 
-/datum/system/supply/proc/delete_order_sure(datum/act/request/A)
+/datum/system/supply/proc/delete_order_sure(datum/act/request/A) as null
 	var/datum/prompt/yes_no/supply_delete_record/asked = A.answer
 	if(!asked?.value)
 		return
 	open_request(src, /datum/prompt/yes_no/supply_delete_record, PROC_REF(delete_order_confirmed), answerer = asked.answerer, question = "Are you really sure? There is no way to recover the order once deleted.", record = asked.record)
 
-/datum/system/supply/proc/delete_order_confirmed(datum/act/request/A)
+/datum/system/supply/proc/delete_order_confirmed(datum/act/request/A) as null
 	var/datum/prompt/yes_no/supply_delete_record/asked = A.answer
 	if(!asked?.value)
 		return
@@ -923,7 +923,7 @@ CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 	own_take_member(src, nameof(order_history), O)
 
 // Will generate a new, requested order, for the given supply pack type
-/datum/system/supply/proc/create_order(datum/supply_pack/S, mob/user, reason, personal_funding = FALSE, market_listing_id, market_counterparty_id, quoted_price = 0)
+/datum/system/supply/proc/create_order(datum/supply_pack/S, mob/user, reason as text, personal_funding = FALSE as num, market_listing_id as text, market_counterparty_id as text, quoted_price = 0 as num) /*returns: num|/datum/supply_order*/
 	if(!S || supply_pack[S.name] != S)
 		return FALSE
 	var/datum/supply_order/new_order = new()
@@ -937,9 +937,9 @@ CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 		idname = user.real_name
 
 	new_order.ordernum = ++ordernum // Ordernum is used to track the order between the playerside list of orders and the adminside list
-	new_order.index = new_order.ordernum // Index can be fabricated, or falsified. Ordernum is a permanent marker used to track the order
+	new_order.set_index(new_order.ordernum) // Index can be fabricated, or falsified. Ordernum is a permanent marker used to track the order
 	new_order.supply_pack_static = S
-	new_order.name = S.name
+	new_order.set_name(S.name)
 	new_order.cost = S.cost
 	new_order.market_listing_id = market_listing_id
 	new_order.set_market_counterparty_id(market_counterparty_id)
@@ -968,12 +968,12 @@ CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 	new_order.set_ordered_by(idname)
 	new_order.set_comment(reason)
 	new_order.set_ordered_at(stationdate2text() + " - " + stationtime2text())
-	new_order.status = SUP_ORDER_REQUESTED
+	new_order.set_status(SUP_ORDER_REQUESTED)
 
 	adm_order.ordernum = new_order.ordernum
-	adm_order.index = new_order.index
+	adm_order.set_index(new_order.index)
 	adm_order.supply_pack_static = new_order.supply_pack_of()
-	adm_order.name = new_order.name
+	adm_order.set_name(new_order.name)
 	adm_order.cost = new_order.cost
 	adm_order.set_funding_department(new_order.funding_department)
 	adm_order.set_personal_order(new_order.personal_order)
@@ -989,24 +989,24 @@ CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 	adm_order.set_ordered_by(new_order.ordered_by)
 	adm_order.set_comment(new_order.comment)
 	adm_order.set_ordered_at(new_order.ordered_at)
-	adm_order.status = new_order.status
+	adm_order.set_status(new_order.status)
 
 	rel_add(src, nameof(order_history), new_order)
 	rel_add(src, nameof(adm_order_history), adm_order)
 	return new_order
 
 // Will delete the specified export receipt from the user-side list
-/datum/system/supply/proc/delete_export(datum/exported_crate/E, mob/user)
+/datum/system/supply/proc/delete_export(datum/exported_crate/E, mob/user) as null
 	// Making sure they know what they're doing
 	open_request(src, /datum/prompt/yes_no/supply_delete_record, PROC_REF(delete_export_sure), answerer = user, question = "Are you sure you want to delete this record?", record = E)
 
-/datum/system/supply/proc/delete_export_sure(datum/act/request/A)
+/datum/system/supply/proc/delete_export_sure(datum/act/request/A) as null
 	var/datum/prompt/yes_no/supply_delete_record/asked = A.answer
 	if(!asked?.value)
 		return
 	open_request(src, /datum/prompt/yes_no/supply_delete_record, PROC_REF(delete_export_confirmed), answerer = asked.answerer, question = "Are you really sure? There is no way to recover the receipt once deleted.", record = asked.record)
 
-/datum/system/supply/proc/delete_export_confirmed(datum/act/request/A)
+/datum/system/supply/proc/delete_export_confirmed(datum/act/request/A) as null
 	var/datum/prompt/yes_no/supply_delete_record/asked = A.answer
 	if(!asked?.value)
 		return
@@ -1018,7 +1018,7 @@ CAPABILITIES(/datum/prompt/yes_no/supply_delete_record)
 	own_take_member(src, nameof(exported_crates), E)
 
 // Will add an item entry to the specified export receipt on the user-side list
-/datum/system/supply/proc/add_export_item(datum/exported_crate/E, mob/user)
+/datum/system/supply/proc/add_export_item(datum/exported_crate/E, mob/user) as null
 	open_request(src, /datum/prompt/text/export_item, PROC_REF(export_name_entered), answerer = user, title = "Name", question = "Please enter the name of the item.", receipt = E)
 
 /// Adding an item line to an export receipt: its name, quantity and value, each asked carrying what came before.
@@ -1032,31 +1032,31 @@ CAPABILITIES(/datum/prompt/text/export_item)
 /datum/prompt/number/export_item
 	timeout = 0
 	var/datum/exported_crate/receipt
-	var/item_name
-	var/quantity
+	var/item_name //: text|null
+	var/quantity //: num|null
 
 CAPABILITIES(/datum/prompt/number/export_item)
 	ref_one(nameof(receipt), /datum/exported_crate)
 
-/datum/system/supply/proc/export_name_entered(datum/act/request/A)
+/datum/system/supply/proc/export_name_entered(datum/act/request/A) as null
 	var/datum/prompt/text/export_item/asked = A.answer
 	if(!asked)
 		return
 	open_request(src, /datum/prompt/number/export_item, PROC_REF(export_quantity_entered), answerer = asked.answerer, title = "Quantity", question = "Please enter the quantity of the item.", receipt = asked.receipt, item_name = asked.value)
 
-/datum/system/supply/proc/export_quantity_entered(datum/act/request/A)
+/datum/system/supply/proc/export_quantity_entered(datum/act/request/A) as null
 	var/datum/prompt/number/export_item/asked = A.answer
 	if(!asked)
 		return
 	open_request(src, /datum/prompt/number/export_item, PROC_REF(export_value_entered), answerer = asked.answerer, title = "Value", question = "Please enter the value of the item.", receipt = asked.receipt, item_name = asked.item_name, quantity = asked.value)
 
-/datum/system/supply/proc/export_value_entered(datum/act/request/A)
+/datum/system/supply/proc/export_value_entered(datum/act/request/A) as null
 	var/datum/prompt/number/export_item/asked = A.answer
 	if(!asked)
 		return
 	export_item_entered(asked.receipt, asked.item_name, asked.quantity, asked.value)
 
-/datum/system/supply/proc/export_item_entered(datum/exported_crate/E, new_name, new_quantity, new_value)
+/datum/system/supply/proc/export_item_entered(datum/exported_crate/E, new_name as text, new_quantity as num, new_value) as null
 	if(!(E in exported_crates) || !new_name || !new_quantity || !new_value)
 		return
 
@@ -1067,23 +1067,23 @@ CAPABILITIES(/datum/prompt/number/export_item)
 		)))
 
 /datum/exported_crate
-	var/name
+	var/name //: text|null
 	var/value = 0 as num
 	/// The receipt's lines (object, quantity, value), or the one "error" entry of a refused sale. A tracked list: edit it through its mutators.
-	var/list/rows
-	var/list/revenue_by_department
-	var/list/revenue_by_producer
-	var/sales_ledger_id
+	var/list/rows //: list(list(text = text|num|null))|record(error = text)
+	var/list/revenue_by_department //: list(text = num)
+	var/list/revenue_by_producer //: list(text = null|num|text)
+	var/sales_ledger_id //: num|text|null
 	var/sales_ledger_valid = FALSE as num
-	var/sales_department
-	var/sales_destination
+	var/sales_department //: text|null
+	var/sales_destination //: text|null
 	var/sales_department_percent = 0 as num
 	var/sales_cargo_percent = 0 as num
-	var/list/sales_producer_percentages
+	var/list/sales_producer_percentages //: list(text = num)
 	var/sales_eligible_value = 0 as num
 
 /// The receipt's total. A hand-written setter: the generated one cannot be named for a var called `value` (the macro's own parameter).
-/datum/exported_crate/proc/set_value(new_value)
+/datum/exported_crate/proc/set_value(new_value as num) as num
 	if(TRACKED_UNCHANGED(value, new_value))
 		return FALSE
 	value = new_value
@@ -1092,17 +1092,17 @@ CAPABILITIES(/datum/prompt/number/export_item)
 SETTER(/datum/exported_crate, value)
 
 /datum/supply_order
-	var/ordernum							// Unfabricatable index
-	var/index								// Fabricatable index
+	var/ordernum							/* Unfabricatable index */ //: num|null
+	var/index								/* Fabricatable index */ //: num|null
 	var/datum/supply_pack/supply_pack_static
-	var/cost								// Cost of the supply pack (Fabricatable) (Changes not reflected when purchasing supply packs, this is cosmetic only)
-	var/name								// Name of the supply pack datum (Fabricatable)
-	var/ordered_by = null					// Who requested the order
-	var/comment = null						// What reason was given for the order
-	var/approved_by = null					// Who approved the order
-	var/ordered_at							// Date and time the order was requested at
-	var/approved_at							// Date and time the order was approved at
-	var/status								// [Requested, Accepted, Denied, Shipped]
+	var/cost								/* Cost of the supply pack (Fabricatable) (Changes not reflected when purchasing supply packs, this is cosmetic only) */ //: num|null
+	var/name								/* Name of the supply pack datum (Fabricatable) */ //: text|null
+	var/ordered_by = null					/* Who requested the order */ //: text|null
+	var/comment = null						/* What reason was given for the order */ //: text|null
+	var/approved_by = null					/* Who approved the order */ //: text|null
+	var/ordered_at							/* Date and time the order was requested at */ //: text|null
+	var/approved_at							/* Date and time the order was approved at */ //: text|null
+	var/status								/* [Requested, Accepted, Denied, Shipped] */ //: text|null
 	var/funding_department = DEPARTMENT_CARGO as text
 	var/personal_order = FALSE as num
 	/// Stable server-derived account identity; never accepted from UI input.

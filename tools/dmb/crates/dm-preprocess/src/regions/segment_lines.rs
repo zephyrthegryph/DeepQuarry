@@ -182,15 +182,17 @@ impl PendingLines {
     }
     /// Take line `index` of the source; consecutive indexes extend the open run.
     pub(super) fn push(&mut self, index: usize) {
-        let index = u32::try_from(index).expect("prepared line index fits u32");
+        self.push_range(index, index + 1);
+    }
+    pub(super) fn push_range(&mut self, start: usize, end: usize) {
+        debug_assert!(start < end);
+        self.len += end - start;
+        let start = u32::try_from(start).expect("prepared line index fits u32");
+        let end = u32::try_from(end).expect("prepared line end fits u32");
         match self.runs.last_mut() {
-            Some(run) if run.end == index => run.end += 1,
-            _ => self.runs.push(LineRun {
-                start: index,
-                end: index + 1,
-            }),
+            Some(run) if run.end == start => run.end = end,
+            _ => self.runs.push(LineRun { start, end }),
         }
-        self.len += 1;
     }
     /// The collected lines, leaving this builder empty.
     pub(super) fn take(&mut self) -> SegmentLines {

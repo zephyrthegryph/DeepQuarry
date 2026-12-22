@@ -2,7 +2,7 @@
 
 /// A PDA that records its window being asked for (a test world has no client, so no window can open).
 /obj/item/pda/fixture_use_probe
-	var/window_asked_by
+	var/window_asked_by //: /mob|null
 
 /obj/item/pda/fixture_use_probe/tgui_interact(mob/user, datum/tgui/ui = null, datum/tgui/parent_ui = null, custom_state = null)
 	window_asked_by = user

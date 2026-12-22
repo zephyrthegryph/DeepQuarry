@@ -6,13 +6,13 @@
 	anchored = TRUE
 	density = FALSE
 	var/busy_bank = FALSE as num
-	var/static/list/item_takers = list()
+	var/static/list/item_takers = list() //: list(text)
 
 
-/obj/machinery/item_bank/proc/persist_item_savefile_path(mob/user)
+/obj/machinery/item_bank/proc/persist_item_savefile_path(mob/user) as text
 	return "data/player_saves/[copytext(user.ckey, 1, 2)]/[user.ckey]/persist_item.sav"
 
-/obj/machinery/item_bank/proc/persist_item_savefile_save(mob/user, obj/item/O)
+/obj/machinery/item_bank/proc/persist_item_savefile_save(mob/user, obj/item/O) as num
 	if(IsGuestKey(user.key))
 		return 0
 
@@ -23,7 +23,7 @@
 
 	return 1
 
-/obj/machinery/item_bank/proc/persist_item_savefile_load(mob/user, thing)
+/obj/machinery/item_bank/proc/persist_item_savefile_load(mob/user, thing as text) /*returns: num|path*/
 	if (IsGuestKey(user.key))
 		return 0
 
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/machinery/item_bank)
 		then(PROC_REF(interaction_store)))
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/item_bank/proc/can_store_holds(datum/act/op/A)
+/obj/machinery/item_bank/proc/can_store_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_store(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/machinery/item_bank)
  * checks, which is what the gate would otherwise have caught. Any message or side effect
  * the base gated attack_hand used to produce is no longer shown; note in the I7 report.
  */
-/obj/machinery/item_bank/proc/interaction_use(datum/act/op/A)
+/obj/machinery/item_bank/proc/interaction_use(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!ishuman(user))
 		return OP_OK
@@ -86,10 +86,10 @@ CAPABILITIES(/obj/machinery/item_bank)
 	return OP_OK
 
 /// The questions re-run this proc; the bank is only taken (busy) once the retrieval starts.
-/obj/machinery/item_bank/proc/start_using(mob/living/user)
+/obj/machinery/item_bank/proc/start_using(mob/living/user) as null
 	return retrieval_stage(user, list())
 
-/obj/machinery/item_bank/proc/retrieval_stage(mob/living/user, list/retrieval_answers)
+/obj/machinery/item_bank/proc/retrieval_stage(mob/living/user, list/retrieval_answers /*: list(text = json) */) as null
 	if(!ishuman(user))
 		return
 	if(busy_bank)
@@ -134,10 +134,10 @@ CAPABILITIES(/obj/machinery/item_bank)
 	timeout = 10 SECONDS
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/item_bank_retrieval/normalize(given)
+/datum/prompt/choice/item_bank_retrieval/normalize(given as text)
 	return given
 
-/datum/prompt/choice/item_bank_retrieval/refusal(given)
+/datum/prompt/choice/item_bank_retrieval/refusal(given as text)
 	return null
 
 /datum/prompt/choice/item_bank_retrieval/recheck_extra()
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/machinery/item_bank)
 		return "gone"
 	return null
 
-/obj/machinery/item_bank/proc/retrieval_answered(datum/act/request/A)
+/obj/machinery/item_bank/proc/retrieval_answered(datum/act/request/A) as null
 	if(!A || !A.answer || A.answer != A.request)
 		return
 	var/datum/prompt/choice/item_bank_retrieval/completed = A.request
@@ -164,26 +164,26 @@ CAPABILITIES(/obj/machinery/item_bank)
 	SStgui.update_uis(src)
 	world.push_usr(completed.answerer, new /datum/callback(src, PROC_REF(retrieval_stage)), completed.answerer, retrieval_answers)
 
-/obj/machinery/item_bank/proc/bank_interrupted()
+/obj/machinery/item_bank/proc/bank_interrupted() as null
 	set_busy_bank(FALSE)
 	set_icon_state("item_bank")
 
 /// The wait ended without its work: the bank is free again.
-/obj/machinery/item_bank/proc/bank_wait_interrupted(datum/act/op/A)
+/obj/machinery/item_bank/proc/bank_wait_interrupted(datum/act/op/A) as null
 	bank_interrupted()
 
-/obj/machinery/item_bank/proc/retrieve_finished(datum/act/op/A)
+/obj/machinery/item_bank/proc/retrieve_finished(datum/act/op/A) as num
 	retrieve_done(A.actor, A.arg("item_type"))
 	return OP_OK
 
-/obj/machinery/item_bank/proc/store_finished(datum/act/op/A)
+/obj/machinery/item_bank/proc/store_finished(datum/act/op/A) as num
 	if(QDELETED(A.held))
 		bank_interrupted()
 		return OP_REFUSED
 	store_done(A.actor, A.held)
 	return OP_OK
 
-/obj/machinery/item_bank/proc/retrieve_done(mob/living/user, I)
+/obj/machinery/item_bank/proc/retrieve_done(mob/living/user, I) as null
 	if(!operable())
 		bank_interrupted()
 		return
@@ -202,14 +202,14 @@ CAPABILITIES(/obj/machinery/item_bank)
 	set_icon_state("item_bank")
 
 /// Requirement: TRUE, or why nothing can be stored right now (a non-human is refused silently by the effect).
-/obj/machinery/item_bank/proc/can_store(mob/living/user, atom/target, obj/item/held)
+/obj/machinery/item_bank/proc/can_store(mob/living/user, atom/target, obj/item/held) as num|text
 	if(!ishuman(user))
 		return TRUE
 	if(busy_bank)
 		return "\The [src] is already in use"
 	return TRUE
 
-/obj/machinery/item_bank/proc/store_done(mob/living/user, obj/item/O)
+/obj/machinery/item_bank/proc/store_done(mob/living/user, obj/item/O) as null
 	if(!operable())
 		bank_interrupted()
 		return
@@ -221,8 +221,8 @@ CAPABILITIES(/obj/machinery/item_bank)
 	set_icon_state("item_bank")
 
 /// The confirmation is asked only of a human storing something storable while the bank holds nothing of theirs.
-/obj/machinery/item_bank/proc/store_asks(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/item_bank/proc/store_asks(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!ishuman(user) || busy_bank)
 		return FALSE
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/machinery/item_bank)
 	return !ispath(read_once(persist_item_stored_type(user)))
 
 /// The type of the item `user` has stored, read without touching the file (persist_item_savefile_load() deletes a broken save and tells the user, which a question gate must not do); null for none.
-/obj/machinery/item_bank/proc/persist_item_stored_type(mob/user)
+/obj/machinery/item_bank/proc/persist_item_stored_type(mob/user) /*returns: path*/
 	if(IsGuestKey(user.key))
 		return null
 	var/path = persist_item_savefile_path(user)
@@ -242,15 +242,15 @@ CAPABILITIES(/obj/machinery/item_bank)
 	F["persist item"] >> persist_item
 	return ispath(persist_item) ? persist_item : null
 
-/obj/machinery/item_bank/proc/store_question(datum/act/op/A)
+/obj/machinery/item_bank/proc/store_question(datum/act/op/A) as text
 	var/obj/item/O = A.held
 	return "If you store \the [O], anything it contains may be lost to \the [src]. Are you sure?"
 
-/obj/machinery/item_bank/proc/store_title(datum/act/op/A)
+/obj/machinery/item_bank/proc/store_title(datum/act/op/A) as text
 	return "[src]"
 
-/obj/machinery/item_bank/proc/interaction_store(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/item_bank/proc/interaction_store(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!ishuman(user))
 		return OP_OK

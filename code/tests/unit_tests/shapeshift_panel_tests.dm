@@ -1,7 +1,7 @@
 // The shapeshift panel (code/content/mob/living/carbon/human/species/shapeshift_panel.dm): the appearance commands of a shapeshifter in one window.
 
 /// The ids of the rows a shapeshift panel lists now, by group.
-/datum/unit_test/proc/shift_row_ids(datum/shapeshift_panel/panel)
+/datum/unit_test/proc/shift_row_ids(datum/shapeshift_panel/panel) as /list
 	var/list/ids = list()
 	for(var/list/group as anything in panel.ui_data(null)["groups"])
 		for(var/list/row as anything in group["rows"])

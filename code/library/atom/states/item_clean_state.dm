@@ -4,6 +4,6 @@
 /datum/item_clean_state
 	parent_type = /datum/lazy_state
 	/// /obj/item
-	var/cleandesc
-	var/cleanname
-	var/oldname
+	var/cleandesc //: text|null
+	var/cleanname //: text|null
+	var/oldname //: text|null

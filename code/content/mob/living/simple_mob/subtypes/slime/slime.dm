@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(slime_default_emotes, list(
+GLOBAL_LIST_INIT(slime_default_emotes, list( //: list(path)
 	/datum/decl/emote/audible/moan,
 	/datum/decl/emote/visible/twitch,
 	/datum/decl/emote/visible/sway,
@@ -69,7 +69,7 @@ GLOBAL_LIST_INIT(slime_default_emotes, list(
 	var/obj/item/clothing/head/hat = null // The hat the slime may be wearing.
 	var/slime_color = "grey" as text // Used for updating the name and for slime color-ism.
 	var/unity = FALSE as num // If true, slimes will consider other colors as their own.  Other slimes will see this slime as the same color as well.
-	var/coretype = /obj/item/slime_extract/grey // What core is inside the slime, and what you get from the processor.
+	var/coretype = /obj/item/slime_extract/grey /* What core is inside the slime, and what you get from the processor. */ //: path|null
 	var/reagent_injected = null as text|null // Some slimes inject reagents on attack.  This tells the game what reagent to use.
 	var/injection_amount = 5 as num // This determines how much.
 	var/mood = ":3" as text // Icon to use to display 'mood', as an overlay.
@@ -99,9 +99,10 @@ CAPABILITIES(/mob/living/simple_mob/slime)
 	op("slime_item", item(/obj/item), then(PROC_REF(slime_interaction_item)))
 
 /// It starts in its mood, glowing its own colour.
-/mob/living/simple_mob/slime/proc/start_glowing()
+/mob/living/simple_mob/slime/proc/start_glowing() as null
 	update_mood()
-	set_glow_color(color)
+	if(istext(color))
+		set_glow_color(color)
 	refresh_glow()
 
 // Slime unique items
@@ -111,13 +112,13 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 		/obj/item/clothing/head, \
 		))
 
-/mob/living/simple_mob/slime/on_death(gibbed)
+/mob/living/simple_mob/slime/on_death(gibbed as num)
 	// Make dead slimes stop glowing.
 	set_glow_toggle(FALSE)
 	refresh_glow()
 	..()
 
-/mob/living/simple_mob/slime/on_revived(reason, datum/source)
+/mob/living/simple_mob/slime/on_revived(reason as text, datum/source)
 	. = ..()
 	// Make revived slimes resume glowing.
 	set_glow_toggle(initial(glow_toggle))
@@ -144,10 +145,10 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 		look.overlay(look_overlay_image('icons/inventory/head/mob.dmi', hat_state, pixel_y = -7, color = hat.color, appearance_flags = (RESET_COLOR|KEEP_APART))) // Slimes are small.
 
 // Controls the 'mood' overlay. Overrided in subtypes for specific behaviour.
-/mob/living/simple_mob/slime/proc/update_mood()
+/mob/living/simple_mob/slime/proc/update_mood() as null
 	set_mood("feral") // This is to avoid another override in the /feral subtype.
 
-/mob/living/simple_mob/slime/proc/unify()
+/mob/living/simple_mob/slime/proc/unify() as null
 	unity = TRUE
 
 // Interface override, because slimes are supposed to attack other slimes of different color regardless of faction.
@@ -178,7 +179,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 
 // Clicked on while holding an object.
 /// Old attackby: weapons may pass through (a hat goes on through the hat_bearer capability).
-/mob/living/simple_mob/slime/proc/slime_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/slime/proc/slime_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	. = OP_OK
@@ -197,13 +198,13 @@ TYPE_TABLE(/mob/living/simple_mob/slime, ventcrawl_get_item_whitelist, list( \
 
 // Called when hit with an active slimebaton (or xeno taser).
 // Subtypes react differently.
-/mob/living/simple_mob/slime/proc/slimebatoned(atom/movable/user, amount)
+/mob/living/simple_mob/slime/proc/slimebatoned(atom/movable/user, amount as num) as null
 	return
 
 /mob/living/simple_mob/slime/speech_bubble_appearance()
 	return "slime"
 
-/mob/living/simple_mob/slime/proc/squish()
+/mob/living/simple_mob/slime/proc/squish() as null
 	play_sfx(src, SFX_EFFECTS_SLIME_SQUISH, vary = FALSE)
 	act_message(src, null, null, MSG_OTHERS(span_infoplain(span_bold("%U%") + " squishes!")))
 
@@ -212,6 +213,18 @@ TYPE_TABLE(/datum/decl/mob_organ_names/slime, mob_organ_hit_zones, list("cytopla
 
 // === merged from slime_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 /mob/living/simple_mob/slime
-	var/static/list/allowed_attack_types = list(
+	var/static/list/allowed_attack_types = list( //: list(path)
 							/obj/item/melee/baton/slime,
 							/obj/item/slimepotion)
+
+/// A slime-calming or slime-enraging wave (XFORM_FX_MOOD, code/library/transformations/transformation_effects.dm) reaches this slime: a living
+/// slime has its berserk effect lifted or set for 30 seconds, and a player slime is told and keeps its free will.
+/mob/living/simple_mob/slime/feel_slime_mood_wave(calm as num) as null
+	if(stat)
+		return
+	if(calm)
+		remove_body_effect(/datum/body_effect/berserk)
+	else
+		apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
+	if(client)
+		to_chat(src, span_warning(calm ? "An intense wave of relaxing calm is felt from inside, but you remain in control of yourself." : "An intense wave of rage is felt from inside, but you remain in control of yourself."))

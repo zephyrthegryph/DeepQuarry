@@ -2,7 +2,7 @@
 // edits are mechanical and span the whole file; the commit SHA
 // is the source of truth for per-line diff context.
 
-/mob/observer/dead/DblClickOn(atom/A, params)
+/mob/observer/dead/DblClickOn(atom/A, params as text)
 	if(check_click_intercept(params,A))
 		return
 	if(client.buildmode)
@@ -31,7 +31,7 @@
 // Now you can click through portals, wormholes, gateways, and teleporters while observing. -Sayu
 
 /// Declared with the hub's other ops (teleporter.dm).
-/obj/machinery/teleport/hub/proc/hub_ghost_follow(datum/act/op/A)
+/obj/machinery/teleport/hub/proc/hub_ghost_follow(datum/act/op/A) as num
 	var/atom/l = loc
 	var/obj/machinery/computer/teleporter/com = locate(/obj/machinery/computer/teleporter, locate(l.x - 2, l.y, l.z))
 	if(!com?.teleport_control.locked())
@@ -40,7 +40,7 @@
 	return OP_OK
 
 /// Declared with the portal's other ops (portals.dm).
-/obj/effect/portal/proc/portal_ghost_follow(datum/act/op/A)
+/obj/effect/portal/proc/portal_ghost_follow(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!target_ref())
 		return OP_DECLINE

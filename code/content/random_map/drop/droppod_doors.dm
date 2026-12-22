@@ -14,12 +14,12 @@
 /obj/structure/droppod_door/var/autoopen = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/structure/droppod_door/proc/arm_autoopen(opens)
+/obj/structure/droppod_door/proc/arm_autoopen(opens) as null
 	if(opens)
 		after(src, 10 SECONDS, PROC_REF(deploy))
 
 /// Old attack_ai: an adjacent silicon opens it as by hand.
-/obj/structure/droppod_door/proc/droppod_door_silicon_use(datum/act/op/A)
+/obj/structure/droppod_door/proc/droppod_door_silicon_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.Adjacent(src))
 		attack_hand(user)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/droppod_door)
 	return OP_OK
 
 /// Old attack_hand.
-/obj/structure/droppod_door/proc/interaction_hand(datum/act/op/A)
+/obj/structure/droppod_door/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(deploying) return TRUE
 	deploying = TRUE
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/structure/droppod_door)
 	after(src, 3 SECONDS, PROC_REF(deploy))
 	return TRUE
 
-/obj/structure/droppod_door/proc/deploy()
+/obj/structure/droppod_door/proc/deploy() as null
 	if(deployed)
 		return
 
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/structure/droppod_door)
 	play_sfx(src, SFX_EFFECTS_BANG, extrarange = 5)
 
 	// This is shit but it will do for the sake of testing.
-	for(var/obj/structure/droppod_door/D in orange(1,src))
+	for(var/obj/structure/droppod_door/D in exterior_orange(1,src))
 		if(D.deployed)
 			continue
 		D.deploy()

@@ -15,18 +15,18 @@
 	return character_forms
 
 /// Gives the character a forms datum of `forms_type` unless it already has one.
-/mob/living/carbon/human/proc/add_forms(forms_type = /datum/forms) as /datum/forms
+/mob/living/carbon/human/proc/add_forms(forms_type /*: path */ = /datum/forms) as /datum/forms
 	if(!character_forms)
 		rel_set(src, nameof(character_forms), new forms_type(src))
 	return character_forms
 
 /// Removes the character's forms datum if it is of `forms_type` (or a subtype).
-/mob/living/carbon/human/proc/remove_forms(forms_type = /datum/forms)
+/mob/living/carbon/human/proc/remove_forms(forms_type /*: path */ = /datum/forms) as null
 	if(istype(character_forms, forms_type))
 		rel_clear(src, nameof(character_forms))
 
 /// The form the character is currently wearing, or null for ordinary humans.
-/mob/living/carbon/human/proc/current_form()
+/mob/living/carbon/human/proc/current_form() as /datum/form
 	var/datum/forms/F = get_forms()
 	return F?.current
 
@@ -34,13 +34,13 @@
 	/// The character wearing these forms.
 	var/mob/living/carbon/human/owner
 	/// Form type -> instance. The instances hold this character's form data.
-	var/list/forms
+	var/list/forms //: list(path = /datum/form)
 	/// The form being worn right now. Never null while attached.
 	var/datum/form/current
 	/// What the current form shows instead of the body (the human's draw shows these while TRAIT_FORM_HIDES_BODY holds).
-	var/list/form_overlays
+	var/list/form_overlays //: list(/image)
 	/// holder_type the mob had before a form replaced it.
-	var/prior_holder_type
+	var/prior_holder_type //: path|null
 	/// A switch is in progress (re-entrancy guard).
 	var/switching = FALSE as num
 	/// Resting state the current appearance was drawn for.
@@ -62,14 +62,14 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 		return
 	rel_set(src, nameof(owner), H)
 	rel_take_all(src, nameof(forms))
-	var/list/types = TYPE_TABLE_GET(src, get_form_types)
+	var/list/types /*: list(path /datum/form/human|path /datum/form/promethean_blob|path /datum/form/protean_blob) */ = TYPE_TABLE_GET(src, get_form_types)
 	for(var/form_type in types)
 		rel_add(src, nameof(forms), new form_type(), form_type)
 	rel_set(src, nameof(current), forms[types[1]])
 	attach()
 
 /// Joins the owner (was RegisterWithParent).
-/datum/forms/proc/attach()
+/datum/forms/proc/attach() as null
 	var/mob/living/carbon/human/H = owner
 	prior_holder_type = H.holder_type
 	seq_extra_add(H, /datum/sequence/life, src)
@@ -77,7 +77,7 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	H.body?.sync_form_factors()
 
 /// Leaves the owner (was UnregisterFromParent).
-/datum/forms/proc/detach()
+/datum/forms/proc/detach() as null
 	var/mob/living/carbon/human/H = owner
 	seq_extra_remove(H, /datum/sequence/life, src)
 	if(current)
@@ -88,18 +88,18 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	H.set_holder_type(prior_holder_type)
 
 // its form mobs are deleted after it detaches.
-/datum/forms/on_destroy(force)
+/datum/forms/on_destroy(force as num)
 	if(owner)
 		detach()
 	..()
 
 /// Is the character wearing a form of this type (or a subtype)?
-/datum/forms/proc/is_form(form_type)
+/datum/forms/proc/is_form(form_type /*: path */) as num
 	return istype(current, form_type)
 
 /// Switch to `form_type`. Instant: callers that want a channel do their
 /// do_after first. Returns TRUE if the form changed.
-/datum/forms/proc/set_form(form_type, silent = FALSE)
+/datum/forms/proc/set_form(form_type /*: path */, silent = FALSE as num) as num
 	var/datum/form/next = forms?[form_type]
 	if(!next || next == current || switching)
 		return FALSE
@@ -121,7 +121,7 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	return TRUE
 
 /// Redraw the current form. Human forms hand back to the ordinary body layers.
-/datum/forms/proc/refresh_appearance()
+/datum/forms/proc/refresh_appearance() as null
 	var/mob/living/carbon/human/H = owner
 	if(QDELETED(H))
 		return
@@ -136,10 +136,10 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	set_form_overlays(current.build_overlays(src, H))
 
 /// The form's own appearance goes: the human's draw shows its body again (or the next form's overlays).
-/datum/forms/proc/clear_form_appearance(mob/living/carbon/human/H)
+/datum/forms/proc/clear_form_appearance(mob/living/carbon/human/H) as null
 	set_form_overlays(null)
 
-/datum/forms/proc/on_life(mob/living/source)
+/datum/forms/proc/on_life(mob/living/source) as null
 	// Shapeless forms draw their own resting states.
 	if(!current.draws_body && source.resting != drawn_resting)
 		refresh_appearance()
@@ -170,44 +170,44 @@ TYPE_TABLE_DECLARE(/datum/forms, get_form_types, list(/datum/form/human))
 	var/enter_sound as text|null
 
 /// Verbs this form grants while worn.
-TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
+TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null) //: list(path = list(text))
 
-/datum/form/proc/on_enter(datum/forms/F, mob/living/carbon/human/H)
+/datum/form/proc/on_enter(datum/forms/F, mob/living/carbon/human/H) as null
 	if(!has_hands)
 		H.drop_l_hand()
 		H.drop_r_hand()
 	if(holder_type)
 		H.set_holder_type(holder_type)
-	var/list/form_verbs = TYPE_TABLE_GET(src, get_form_verbs)
+	var/list/form_verbs /*: list(text) */ = TYPE_TABLE_GET(src, get_form_verbs)
 	if(length(form_verbs))
 		for(var/granted_path in form_verbs)
 			grant(H, granted_verb(granted_path), src)
 
-/datum/form/proc/on_exit(datum/forms/F, mob/living/carbon/human/H)
+/datum/form/proc/on_exit(datum/forms/F, mob/living/carbon/human/H) as null
 	if(holder_type)
 		H.set_holder_type(F.prior_holder_type)
-	var/list/form_verbs = TYPE_TABLE_GET(src, get_form_verbs)
+	var/list/form_verbs /*: list(text) */ = TYPE_TABLE_GET(src, get_form_verbs)
 	if(length(form_verbs))
 		for(var/granted_path in form_verbs)
 			revoke(H, granted_verb(granted_path), src)
 
-/datum/form/proc/announce_enter(mob/living/carbon/human/H)
+/datum/form/proc/announce_enter(mob/living/carbon/human/H) as null
 	if(enter_message)
 		act_message(H, null, others = span_infoplain(span_bold("%U%") + " [enter_message]"))
 	if(enter_sound)
 		playsound(H, enter_sound, 15)
 
 /// Appearances drawn instead of the body when draws_body is FALSE.
-/datum/form/proc/build_overlays(datum/forms/F, mob/living/carbon/human/H)
+/datum/form/proc/build_overlays(datum/forms/F, mob/living/carbon/human/H) as /list /*returns: list(/image)*/
 	return null
 
 /// One Life tick while this form is worn.
-/datum/form/proc/on_life(datum/forms/F, mob/living/carbon/human/H)
+/datum/form/proc/on_life(datum/forms/F, mob/living/carbon/human/H) as null
 	return
 
 /// Common preparation for collapsing into a shapeless form: nothing can stay
 /// buckled, pulled or held in a hand that no longer exists.
-/datum/form/proc/release_everything(mob/living/carbon/human/H)
+/datum/form/proc/release_everything(mob/living/carbon/human/H) as null
 	H.handle_grasp()
 	remove_micros(H, H)
 	if(H?.buckled_to())
@@ -217,9 +217,9 @@ TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
 		var/list/_tmp_buck_17 = H?.buckled_mob_list()
 		for(var/buckledmob in _tmp_buck_17.Copy())
 			H.riding_datum?.force_dismount(buckledmob)
-	var/mob/H_puller = H?.pulled_by_mob()
+	var/atom/movable/H_puller = H?.pulled_by_mob()
 	if(H_puller)
-		H_puller.stop_pulling()
+		H_puller.release_pull()
 	H.stop_pulling()
 	H.drop_l_hand()
 	H.drop_r_hand()
@@ -236,7 +236,7 @@ TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
 
 // Shapeless forms scale with the mob but never rotate to lie down; they draw
 // their own resting states.
-/mob/living/carbon/human/update_transform(instant = FALSE)
+/mob/living/carbon/human/update_transform(instant = FALSE as num)
 	if(!has_trait(src, TRAIT_FORM_HIDES_BODY))
 		return ..()
 	var/matrix/M = matrix()
@@ -253,7 +253,7 @@ TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
 
 /// Drop every held mob (micros in holders) the character is carrying anywhere
 /// in its inventory. Doesn't handle containment cycles.
-/proc/remove_micros(source, mob/root)
+/proc/remove_micros(source /*: /atom/movable */, mob/root) as null
 	for(var/obj/item/I in source)
 		remove_micros(I, root)
 		if(istype(I, /obj/item/holder))
@@ -265,11 +265,11 @@ TYPE_TABLE_DECLARE(/datum/form, get_form_verbs, null)
 		return null
 	return list(seq_step(PROC_REF(life_trait_forms), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_forms", reads = list(MOB_KEY_FORM), should_run = PROC_REF(life_trait_forms_due), woken_by = "set_form(); set_stat()"))
 
-/datum/forms/proc/life_trait_forms(mob/living/carbon/human/H, datum/seq_frame/life/F)
+/datum/forms/proc/life_trait_forms(mob/living/carbon/human/H, datum/seq_frame/life/F) as null
 	H.character_forms?.on_life(H)
 
 /// Has work while the current form has per-tick upkeep (`ticks`) or draws itself (it follows resting).
-/datum/forms/proc/life_trait_forms_due(mob/living/carbon/human/H)
+/datum/forms/proc/life_trait_forms_due(mob/living/carbon/human/H) as num
 	if(!current)
 		return FALSE
 	if(!current.draws_body)

@@ -1,4 +1,4 @@
-/datum/system/ticker/proc/declare_completion(was_forced = END_ROUND_AS_NORMAL)
+/datum/system/ticker/proc/declare_completion(was_forced = END_ROUND_AS_NORMAL as num) as null
 
 	to_chat(world, span_filter_system("<BR><BR><BR><H1>The round has ended.</H1>"))
 	log_game("The round has ended.")
@@ -57,7 +57,7 @@
 			continue
 
 		if (!robo.connected_ai)
-			var/list/robot_stat_display = list()
+			var/list/robot_stat_display /*: list(null|text) */ = list()
 			if (robo.stat != DEAD)
 				robot_stat_display += span_filter_system(span_bold("[robo.name] survived as an AI-less stationbound synthetic! Its laws were:"))
 			else
@@ -106,7 +106,7 @@
 	#endif
 	after(src, report_delay + extra_delay, PROC_REF(standard_reboot))
 
-/datum/system/ticker/proc/standard_reboot()
+/datum/system/ticker/proc/standard_reboot() as null
 	if(ready_for_reboot)
 		if(mode.station_was_nuked)
 			Reboot("Station destroyed by Nuclear Device.", "nuke")

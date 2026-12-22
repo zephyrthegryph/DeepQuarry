@@ -94,7 +94,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 	op("pakkun_interaction_item", item(/obj/item), then(PROC_REF(pakkun_interaction_item)))
 
 /// Old attack_hand: a help-touch shakes a resting pakkun awake; anything else is the normal touch.
-/mob/living/simple_mob/vore/pakkun/proc/pakkun_interaction_hand(datum/act/op/A)
+/mob/living/simple_mob/vore/pakkun/proc/pakkun_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(stat == DEAD)
 		return OP_DECLINE
@@ -105,7 +105,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 	lay_down()
 	return TRUE
 
-/mob/living/simple_mob/vore/pakkun/on_throw_vore_special(pred, mob/living/target)
+/mob/living/simple_mob/vore/pakkun/on_throw_vore_special(pred as num, mob/living/target)
 	if(pred && !extra_possessive && !(LAZYFIND(prey_excludes, target)))
 		rel_add(src, nameof(prey_excludes), target)
 		after(src, 5 MINUTES, PROC_REF(removeMobFromPreyExcludes), with = list(target))
@@ -125,7 +125,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 	B.set_digest_mode(DM_SELECT)
 
 /// Old attackby: if they're newspapered, they'll spit out any junk they've eaten for whatever reason.
-/mob/living/simple_mob/vore/pakkun/proc/pakkun_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/pakkun/proc/pakkun_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!istype(O, /obj/item/newspaper) || ckey || !isturf(user.loc))
@@ -150,7 +150,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 
 	extra_possessive = TRUE //you're gonna get KEPT, at least the first time you go in
 
-/mob/living/simple_mob/vore/pakkun/snapdragon/on_throw_vore_special(pred, mob/living/target)
+/mob/living/simple_mob/vore/pakkun/snapdragon/on_throw_vore_special(pred as num, mob/living/target)
 	..()
 	extra_possessive = !extra_possessive //toggle their possessiveness on and off every time they eat someone
 
@@ -166,7 +166,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 
 	extra_possessive = TRUE // won't let its prey go if it's awake, luckily, see below.
 
-/mob/living/simple_mob/vore/pakkun/sand/on_throw_vore_special(pred, mob/living/target)
+/mob/living/simple_mob/vore/pakkun/sand/on_throw_vore_special(pred as num, mob/living/target)
 	..()
 	autorest_cooldown = 0 // Sand pakkuns, also known as napdragons, like to curl up for an small sleemp after eating. This is your chance to escape.
 
@@ -206,7 +206,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun)
 
 	vore_default_mode = DM_HOLD
 	/// The help-touchers she remembers (a relation list).
-	var/list/petters
+	var/list/petters //: list(/mob/living/carbon/human)
 
 CAPABILITIES(/mob/living/simple_mob/vore/pakkun/snapdragon/snappy)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("digestable" = 0, "devourable" = 0))
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/pakkun/snapdragon/snappy)
 	op("snappy_hand_help", hand(), ungated(), stance(I_HELP), label("Pet"), priority(OP_PRIORITY_NORMAL + 1), then(PROC_REF(snappy_interaction_hand)))
 
 /// Old attack_hand: remember help-touchers, then carry on to the pakkun touch (FALSE).
-/mob/living/simple_mob/vore/pakkun/snapdragon/snappy/proc/snappy_interaction_hand(datum/act/op/A)
+/mob/living/simple_mob/vore/pakkun/snapdragon/snappy/proc/snappy_interaction_hand(datum/act/op/A) as num
 	var/mob/living/carbon/human/M = A.actor
 	if(!(M in petters))
 		to_chat(M, span_notice("\The [src] gets a mischievous glint in her eye!!"))

@@ -9,8 +9,11 @@
 //! (`rust_architecture.md` §8.5 step 6); this module is the first slice.
 
 mod binds;
+#[cfg(feature = "inproc")]
+pub(crate) use binds::{SaveLocals as SaveWatches, SavedLocals as SavedWatches};
 pub(crate) mod mix;
 mod parser;
+mod phase;
 
 use std::cell::Cell;
 
@@ -18,14 +21,14 @@ use crate::held::{Held, HeldRead};
 use vg_host::prelude::*;
 use eyre::{Context, Result, bail, eyre};
 use vg_core::field::{FieldConfig, FieldKey, FieldKind, Geom, Side};
-use vg_core::grid::{BlockKind, Dir, Face};
+use vg_core::grid::{BlockKind, Dir, Face, ZLink};
 use vg_core::network::RegionId;
 use vg_core::outbox::{Lane, Subscriber, Wake, WatchId};
 use vg_core::registry::DomainRegistry;
 use vg_core::slot::RawHandle;
 use vg_core::watch::Cond;
 use vg_core::world::{World, WorldBuilder};
-use vg_gas::cell::{GasCell, GasCmd, Q, TurfGas};
+use vg_gas::cell::{GasCell, GasCmd, TurfGas};
 use vg_gas::gas;
 use vg_gas::gas::constants::CELL_VOLUME;
 use vg_gas::gate::{Fire, GasType, Requirement};
@@ -47,6 +50,7 @@ use crate::world::with_world;
 // through [`region_of_slot`] -- `verdigris/ffi/src/pipes.rs`'s own docs.
 
 #[derive(Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub(crate) struct SlotTable {
     slot_of: std::collections::HashMap<u32, u32>,
     raw_of: Vec<Option<u32>>,
@@ -96,6 +100,11 @@ std::thread_local! {
     /// Region raw handle <-> DM-facing compact slot. See the module docs
     /// above.
     pub(crate) static REGION_SLOTS: std::cell::RefCell<SlotTable> = std::cell::RefCell::default();
+}
+
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    REGION_SLOTS: SlotTable,
 }
 
 /// The generation of a compacted pipe slot (see [`mix::generation`]).
@@ -206,14 +215,19 @@ fn load_reactions() -> Result<()> {
         ));
     }
     table.sort_by(|a, b| b.0.total_cmp(&a.0));
-    vg_gas::gate::install_reactions(table.into_iter().map(|(_, r)| r).collect());
+    // The legacy reaction table can be absent on a registry refresh. In
+    // that case leave the active SSair rules and phase program intact.
+    if !table.is_empty() {
+        vg_gas::gate::install_reactions(table.into_iter().map(|(_, r)| r).collect());
+    }
     Ok(())
 }
 
 /// Installs the gas registry (`vg_gas::gate`) from DM's per-gas rows, one
-/// per gas id in order: `list(specific_heat, molar_mass, moles_visible)`
+/// per gas id in order: `list(specific_heat, molar_mass, moles_visible, flags)`
 /// (`build_auxmos_gas_registry()`), then loads the reactions. Ids and paths
 /// are Rust's own (`gas/ids.rs`); DM only supplies the data it declares.
+/// @dm-signature (rows: list(list(text|num))) -> num
 #[auxmacros::bind("/proc/auxtools_atmos_init")]
 fn hook_init(rows: HostValue) -> Result<HostValue> {
     let rows = rows.held_list()?;
@@ -240,7 +254,8 @@ fn hook_init(rows: HostValue) -> Result<HostValue> {
         }
         gases.push(GasType {
             id: path.into(),
-            flags: 0,
+            flags: values.get(3).filter(|v| !v.is_null())
+                .map(|v| crate::arg::whole(v, "gas flags")).transpose()?.unwrap_or(0),
             molar_mass: number(1).unwrap_or_default(),
             visible: number(2),
             fire: Fire::None,
@@ -251,7 +266,56 @@ fn hook_init(rows: HostValue) -> Result<HostValue> {
     Ok(true.into())
 }
 
+/// The key is a stable chemical identifier. Localized names stay in DM.
+/// @dm-signature (key: text, specific_heat: num, molar_mass: num, flags: num, visible: num) -> num
+#[auxmacros::bind("/proc/register_gas_substance")]
+fn register_gas_substance(
+    key: HostValue,
+    specific_heat: HostValue,
+    molar_mass: HostValue,
+    flags: HostValue,
+    visible: HostValue,
+) -> Result<HostValue> {
+    let id = key.get_string()?;
+    let heat = crate::arg::finite(&specific_heat, "specific heat")?;
+    let mass = crate::arg::finite(&molar_mass, "molar mass")?;
+    if id.is_empty() || heat <= 0.0 || mass <= 0.0 {
+        bail!("A gas requires a stable key, positive heat capacity and molar mass");
+    }
+    let threshold = if visible.is_null() {
+        None
+    } else {
+        let amount = crate::arg::finite(&visible, "visible moles")?;
+        if amount <= 0.0 {
+            bail!("Visible moles must be positive");
+        }
+        Some(amount)
+    };
+    let gas = GasType {
+        id: id.into(),
+        flags: crate::arg::whole(&flags, "gas flags")?,
+        molar_mass: mass,
+        visible: threshold,
+        fire: Fire::None,
+    };
+    let index = vg_gas::gate::register_substance(gas, heat).map_err(|e| eyre!(e))?;
+    Ok(HostValue::from(index as f32))
+}
+
+/// Selector handles above the 24 built-in bits are even and exactly representable by DM.
+/// @dm-signature (ids: list(num), exclude: num, include_flags: num) -> num
+#[auxmacros::bind("/proc/register_gas_filter")]
+fn register_gas_filter(ids: HostValue, exclude: HostValue, include_flags: HostValue) -> Result<HostValue> {
+    let ids = ids.held_list()?.iter()
+        .map(|value| gas::gas_idx_from_value(value.get_number()?))
+        .collect::<Result<Vec<_>>>()?;
+    let mask = vg_gas::gate::register_filter_with_flags(ids, exclude.get_number()? != 0.0, crate::arg::whole(&include_flags, "gas flags")?)
+        .map_err(|e| eyre!(e))?;
+    Ok(HostValue::from(mask as f32))
+}
+
 /// For updating reaction informations for auxmos, only call this when it is changed.
+/// @dm-signature () -> num
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/auxtools_update_reactions")]
 fn update_reactions() -> Result<HostValue> {
     load_reactions()?;
@@ -259,6 +323,7 @@ fn update_reactions() -> Result<HostValue> {
 }
 
 /// Args: (holder). Runs all reactions on this gas mixture. Holder is used by the reactions, and can be any arbitrary datum or null.
+/// @dm-signature (src_ref: /datum/gas_mixture, holder: /atom) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/react")]
 fn react_hook(src: HostValue, holder: HostValue) -> Result<HostValue> {
     let mut ret = 0;
@@ -280,6 +345,7 @@ fn react_hook(src: HostValue, holder: HostValue) -> Result<HostValue> {
 /// The turf a gas field cell index names. `GasEvent`s carry a bare cell
 /// index (the typed-event wire is plain numbers only); `on_gas_cell_*`
 /// handlers call this once to resolve it.
+/// @dm-signature (cell: num) -> /turf
 #[auxmacros::bind("/proc/vg_turf_of")]
 fn turf_of(cell: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -473,7 +539,8 @@ pub(crate) fn turf_device_probe(w: &World, cell: u32) -> Option<(PipeGas, f64)> 
 
 /// Everything [`turf_device_probe`] reads of a turf, unconverted: equal stamps mean equal probes, so a device whose last
 /// step left both its sides as they were can tell they are unchanged without building the mixture.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, PartialEq)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub(crate) struct TurfStamp {
     cell: u32,
     gas: GasCell,
@@ -501,36 +568,74 @@ pub(crate) fn turf_device_stamp(w: &World, cell: u32) -> Option<TurfStamp> {
 /// [`turf_device_probe`] read, as one command.
 pub(crate) fn turf_device_apply(w: &mut World, cell: u32, before: &PipeGas, after: &PipeGas) {
     let Ok(key) = turf_key() else { return };
-    let (b, a) = (before.amounts(), after.amounts());
-    let mut d = [0.0f32; Q];
-    for (o, (x, y)) in d.iter_mut().zip(a.iter().zip(b)) {
-        *o = x - y;
+    let mut delta = after.amounts();
+    let old = before.amounts();
+    for (id, moles) in old.moles.entries() {
+        delta.moles[id] -= moles;
     }
-    if d.iter().any(|v| *v != 0.0) {
-        submit_turf(w, key, cell, GasCmd::Delta(d));
+    delta.energy -= old.energy;
+    if delta.energy != 0.0 || delta.moles.entries().next().is_some() {
+        submit_turf(w, key, cell, GasCmd::Delta(delta));
     }
 }
 
-/// Args: (links). One entry per z-level: the `UP`/`DOWN` bits of the levels
-/// air may cross into. Vertical faces open only between linked levels.
-#[auxmacros::bind("/datum/controller/subsystem/air/proc/auxmos_set_z_links")]
-fn set_z_links(links: HostValue) -> Result<HostValue> {
-    // get_list_values, not iter(): iter() indexes the list by each item.
-    let links = links
-        .held_list()?
-        .iter()
-        .map(|v| v.get_number().unwrap_or(0.0) as u8)
-        .collect::<Vec<_>>();
+/// Numbers per level in [`set_z_link_table`]'s list.
+pub const Z_LINK_STRIDE: usize = 6;
+
+/// DM's flat z-link table (`Z_LINK_STRIDE` numbers per level, level 1
+/// first: the 1-based level above or 0, its x and y shift, the 1-based level
+/// below or 0, its x and y shift) as zero-based [`ZLink`]s per level.
+/// Validated whole: a level outside the table, a shift that is not a whole
+/// number or a list whose length is not a multiple of the stride is refused.
+///
+/// # Errors
+/// A malformed table (nothing is changed).
+pub fn z_link_table_of(values: &[f32]) -> Result<Vec<(Option<ZLink>, Option<ZLink>)>> {
+    if values.len() % Z_LINK_STRIDE != 0 {
+        bail!("z links must be flat records of {Z_LINK_STRIDE} numbers ({} given)", values.len());
+    }
+    let levels = values.len() / Z_LINK_STRIDE;
+    let link = |level: f32, dx: f32, dy: f32| -> Result<Option<ZLink>> {
+        let level = crate::arg::whole_of(level, "z link level")?;
+        if level == 0 {
+            return Ok(None);
+        }
+        if level as usize > levels {
+            bail!("z link to level {level} past the table's {levels} level(s)");
+        }
+        Ok(Some(ZLink {
+            level: level - 1,
+            dx: crate::arg::signed_of(dx, "z link dx")?,
+            dy: crate::arg::signed_of(dy, "z link dy")?,
+        }))
+    };
+    values
+        .chunks_exact(Z_LINK_STRIDE)
+        .map(|r| Ok((link(r[0], r[1], r[2])?, link(r[3], r[4], r[5])?)))
+        .collect()
+}
+
+/// Args: (links). The vertical links of every z-level, flat, six numbers a
+/// level from level 1: the level `UP` leads to (0: none) and the x, y shift
+/// of the cell there, then the same for `DOWN`
+/// (`SSmapping.deck_above()`/`deck_below()` and their shifts,
+/// `doc/rewrite/proposals/continuous_space.md` step 4: a deck need not be the
+/// next level and its origin need not coincide). Vertical faces open only
+/// between linked levels, each onto its shifted cell. A malformed table
+/// changes nothing (an error).
+/// @dm-signature (links: list(num)) -> null
+#[auxmacros::bind("/datum/controller/subsystem/air/proc/auxmos_set_z_link_table")]
+fn set_z_link_table(links: HostValue) -> Result<HostValue> {
+    let values = if links.is_list() {
+        crate::arg::numbers(&links)?
+    } else {
+        Vec::new()
+    };
+    let table = z_link_table_of(&values)?;
     with_world(|w| {
         w.edit_grid(|g| {
-            for (z, bits) in (0u32..).zip(links) {
-                let up = (bits & Dir::UP.0 != 0).then_some(z + 1);
-                let down = if bits & Dir::DOWN.0 != 0 {
-                    z.checked_sub(1)
-                } else {
-                    None
-                };
-                g.set_z_link(z, up, down);
+            for (z, (up, down)) in (0u32..).zip(table) {
+                g.set_z_link_shifted(z, up, down);
             }
         })
         .map_err(|e| eyre!("{e}"))
@@ -609,7 +714,7 @@ fn register_turf(src: HostValue, flag: i32, mask: Option<u8>) -> Result<()> {
             if planet != (value.planet > 0) {
                 let mut value = value;
                 value.planet = if planet {
-                    vg_gas::planet::planet_id(&planet_key(), value)
+                    vg_gas::planet::planet_id(&planet_key(), value.clone())
                 } else {
                     0
                 };
@@ -636,7 +741,7 @@ fn register_turf(src: HostValue, flag: i32, mask: Option<u8>) -> Result<()> {
         });
     }
     if planet {
-        value.planet = vg_gas::planet::planet_id(&planet_key(), value);
+        value.planet = vg_gas::planet::planet_id(&planet_key(), value.clone());
     }
     with_world(|w| {
         register_cell(w, key, cell, value, mix.volume, planet, mask);
@@ -657,6 +762,28 @@ thread_local! {
 }
 
 /// The mixture a turf without an air datum starts its cell from: `turf.air_template()`, cached per template key.
+#[cfg(feature = "inproc")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct Roots {
+    reactions: std::collections::BTreeMap<u64, HostValue>,
+    templates: std::collections::BTreeMap<(u32, u32, u32), HostValue>,
+}
+
+#[cfg(feature = "inproc")]
+impl Roots {
+    pub(crate) fn save() -> Self {
+        Self {
+            reactions: REACTION_VALUES.with_borrow(|t| t.iter().map(|(&k,v)| (k,v.raw())).collect()),
+            templates: AIR_TEMPLATES.with_borrow(|t| t.iter().map(|(&k,v)| (k,v.raw())).collect()),
+        }
+    }
+
+    pub(crate) fn install(self) {
+        REACTION_VALUES.set(self.reactions.into_iter().map(|(k,v)| (k,Held::adopt(v))).collect());
+        AIR_TEMPLATES.set(self.templates.into_iter().map(|(k,v)| (k,Held::adopt(v))).collect());
+    }
+}
+
 fn air_template(src: &HostValue) -> Result<HostValue> {
     let type_id = src
         .held_var_id(byond_string!("type"))
@@ -710,7 +837,7 @@ fn register_from_template(
         let gas = src
             .read_string_id(byond_string!("initial_gas_mix"))
             .unwrap_or_default();
-        value.planet = vg_gas::planet::planet_id(&gas, value);
+        value.planet = vg_gas::planet::planet_id(&gas, value.clone());
     }
     with_world(|w| {
         register_cell(w, key, cell, value, mix.volume, immutable || planet, mask);
@@ -722,6 +849,7 @@ fn register_from_template(
 /// registered): the datum's own arena slot is freed and the datum becomes a handle to the cell. Args: (turf, datum).
 /// Returns: TRUE when bound, FALSE when the turf has no cell (not registered yet: the datum keeps its own gas, and
 /// registration moves it into the cell as before).
+/// @dm-signature (turf: /turf, datum: /datum/gas_mixture) -> num
 #[auxmacros::bind("/proc/_air_bind_turf_air")]
 fn hook_bind_turf_air(turf: HostValue, datum: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -751,6 +879,7 @@ fn hook_bind_turf_air(turf: HostValue, datum: HostValue) -> Result<HostValue> {
 /// turf's gas and publishes its air-block mask (`AIR_BLOCK_KEEP` keeps the
 /// current one). Reads blocks_air, air, immutable_atmos, planetary_atmos and
 /// initial_gas_mix.
+/// @dm-signature (src_ref: /turf, flag: num, mask: num) -> null
 #[auxmacros::bind("/turf/proc/update_air_ref")]
 fn hook_register_turf(src: HostValue, flag: HostValue, mask: HostValue) -> Result<HostValue> {
     register_turf(
@@ -763,6 +892,7 @@ fn hook_register_turf(src: HostValue, flag: HostValue, mask: HostValue) -> Resul
 
 /// Bulk registration for round start and map loads. Args: (turfs, flag),
 /// where `turfs` is an assoc list of turf -> air-block mask.
+/// @dm-signature (list: list(/turf=num), flag: num) -> null
 #[auxmacros::bind("/proc/_auxmos_register_turfs_bulk")]
 fn hook_register_turfs_bulk(list: HostValue, flag: HostValue) -> Result<HostValue> {
     let flag = crate::arg::signed(&flag, "flag")?;
@@ -875,6 +1005,7 @@ fn boot_turf(turf: HostValue, asks: &mut bool) -> Option<BootTurf> {
 /// max_y, max_z). Returns the turfs holding an object that decides air passage in a proc (`ATMOS_PASS_PROC`: windows,
 /// doors, firedoors): DM asks those objects and republishes their masks. byondapi reads are main-thread only, so the
 /// reads are serial; each field's cells are written in one bulk pass.
+/// @dm-signature (max_x: num, max_y: num, max_z: num) -> num
 #[auxmacros::bind("/proc/_air_register_world_turfs")]
 fn hook_register_world_turfs(
     max_x: HostValue,
@@ -891,6 +1022,7 @@ fn hook_register_world_turfs(
 /// Registers one z-level's turfs in one call, as `hook_register_world_turfs` does for the map: a level made after the
 /// atmos core started (`/world/proc/increment_max_z()`), whose turfs skip their own registration while it is made. Args:
 /// (z, max_x, max_y). Returns the turfs DM must ask for air passage.
+/// @dm-signature (z: num, max_x: num, max_y: num) -> num
 #[auxmacros::bind("/proc/_air_register_level_turfs")]
 fn hook_register_level_turfs(
     z: HostValue,
@@ -906,10 +1038,36 @@ fn hook_register_level_turfs(
     register_turf_ids(level * (z.max(1) - 1)..level * z.max(1))
 }
 
+/// Registers a contiguous group of complete rows on a newly allocated,
+/// disconnected vacuum level, before maploaded atom initialization.
+/// @dm-signature (z: num, max_x: num, max_y: num, first_row: num, count: num) -> list
+#[auxmacros::bind("/proc/_air_register_vacuum_rows")]
+fn hook_register_vacuum_rows(
+    z: HostValue,
+    max_x: HostValue,
+    max_y: HostValue,
+    first_row: HostValue,
+    count: HostValue,
+) -> Result<HostValue> {
+    let z = crate::arg::whole(&z, "z")?;
+    let width = crate::arg::whole(&max_x, "max_x")?;
+    let height = crate::arg::whole(&max_y, "max_y")?;
+    let first = crate::arg::whole(&first_row, "first_row")?;
+    let count = crate::arg::whole(&count, "count")?;
+    if z == 0 || width == 0 || first == 0 || first > height || count == 0 || count > height - first + 1 {
+        bail!("invalid vacuum row range");
+    }
+    let plane = width.checked_mul(height).ok_or_else(|| eyre!("vacuum area overflow"))?;
+    let top = plane.checked_mul(z).ok_or_else(|| eyre!("vacuum turf index overflow"))?;
+    let start = top - plane + (first - 1) * width;
+    register_turf_ids(start..start + count * width)
+}
+
 /// One turf made after the map loaded, as [`register_turf_ids`] does a level's: its air cell, air-block mask (the z rule from
 /// `air_z_open`) and solid-heat cell, read and registered in one call instead of the DM chain (`update_air_ref()`,
 /// `air_block_mask()`, `zAirOut()`/`zAirIn()`, `update_heat_cell()`, `thermal_properties()`). Returns 1 when registered, 0 when
 /// an object on it decides air passage in a proc (DM registers it the long way), -1 when it carries no air.
+/// @dm-signature (turf: /turf) -> num
 #[auxmacros::bind("/proc/_air_register_one_turf")]
 fn hook_register_one_turf(turf: HostValue) -> Result<HostValue> {
     let mut asks = false;
@@ -1023,6 +1181,7 @@ pub(crate) fn with_bulk<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 /// This turf's gas revision (bumped whenever its gas changes).
+/// @dm-signature (src_ref: /turf) -> num
 #[auxmacros::bind("/turf/proc/air_revision")]
 fn hook_air_revision(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
@@ -1043,6 +1202,7 @@ fn turf_list(cells: Vec<u32>) -> Result<Held> {
 }
 
 /// Returns: the turfs this turf shares air with (face neighbours only).
+/// @dm-signature (turf: /turf) -> list
 #[auxmacros::bind("/proc/atmos_adjacent_turfs")]
 fn atmos_adjacent_turfs(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -1050,6 +1210,7 @@ fn atmos_adjacent_turfs(turf: HostValue) -> Result<HostValue> {
 }
 
 /// Batched form of `atmos_adjacent_turfs`: a list of lists, one per turf.
+/// @dm-signature (turfs: list(/turf)) -> list
 #[auxmacros::bind("/proc/atmos_adjacent_turfs_bulk")]
 fn atmos_adjacent_turfs_bulk(turfs: HostValue) -> Result<HostValue> {
     let cells = turfs
@@ -1074,6 +1235,7 @@ fn atmos_adjacent_turfs_bulk(turfs: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: the direction bits (NORTH..DOWN) across which this turf shares air.
+/// @dm-signature (turf: /turf) -> num
 #[auxmacros::bind("/proc/atmos_open_dirs")]
 fn atmos_open_dirs(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -1088,6 +1250,7 @@ fn atmos_open_dirs(turf: HostValue) -> Result<HostValue> {
 }
 
 /// Diagnostic: list(registered, mask, z-level links, zero-based z, reservoir: the cell holds immutable or planetary air).
+/// @dm-signature (turf: /turf) -> list
 #[auxmacros::bind("/proc/atmos_cell_info")]
 fn atmos_cell_info(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -1111,6 +1274,7 @@ fn atmos_cell_info(turf: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: whether two turfs are face neighbours that share air.
+/// @dm-signature (first: /turf, second: /turf) -> num
 #[auxmacros::bind("/proc/atmos_turfs_share")]
 fn atmos_turfs_share(first: HostValue, second: HostValue) -> Result<HostValue> {
     let (a, b) = (first.get_ref()?, second.get_ref()?);
@@ -1123,6 +1287,7 @@ fn atmos_turfs_share(first: HostValue, second: HostValue) -> Result<HostValue> {
 
 /// Diagnostic invariant for shuttle and atmos tests: the turf's air datum
 /// names its field cell (or the shared vacuum), and the cell is in the field.
+/// @dm-signature (src_ref: /turf) -> num
 #[auxmacros::bind("/proc/_auxmos_topology_matches")]
 fn topology_matches(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
@@ -1155,6 +1320,7 @@ fn side(cell: &GasCell, g: Geom) -> Side<'_, GasCell> {
 
 /// Diagnostic: whether the turf's gas is still moving (some open edge is
 /// not settled).
+/// @dm-signature (src_ref: /turf) -> num
 #[auxmacros::bind("/turf/proc/auxmos_is_atmos_active")]
 fn turf_active_hook(src: HostValue) -> Result<HostValue> {
     let cell = src.get_ref()?;
@@ -1180,6 +1346,7 @@ fn turf_active_hook(src: HostValue) -> Result<HostValue> {
 /// 0, 0, 0)`: the world's frame metrics in the layout SSair's stat panel,
 /// the profiler and the benchmarks read (the zeros were the old gas-only
 /// driver's own counters).
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/gas_stats")]
 fn gas_stats() -> Result<HostValue> {
     let v = with_world(|w| {
@@ -1214,6 +1381,8 @@ fn gas_stats() -> Result<HostValue> {
 
 /// `list(main mixtures live, main slots, 0, 0, 0, world frames, pending
 /// callbacks, 0, 0, 0)` for SSair's stat panel and the benchmarks.
+/// @dm-health returns list
+/// @dm-signature () -> list
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/auxmos_diagnostics")]
 fn auxmos_diagnostics() -> Result<HostValue> {
     let (live, slots) = mix::counts();

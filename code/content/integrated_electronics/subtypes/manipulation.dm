@@ -26,7 +26,7 @@
 	power_draw_per_use = 50 // The targeting mechanism uses this.  The actual gun uses its own cell for firing if it's an energy weapon.
 
 /// Old attackby.
-/obj/item/integrated_circuit/manipulation/weapon_firing/proc/interaction_item(datum/act/op/A)
+/obj/item/integrated_circuit/manipulation/weapon_firing/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/O = A.held
 	if(istype(O, /obj/item/gun))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/weapon_firing)
 	owns_one(nameof(installed_gun), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_self.
-/obj/item/integrated_circuit/manipulation/weapon_firing/proc/interaction_self(datum/act/op/A)
+/obj/item/integrated_circuit/manipulation/weapon_firing/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(installed_gun)
 		installed_gun.forceMove(get_turf(src))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/weapon_firing)
 	//Generally, this should be a mob, the floor, or a circuitry clothing item.
 	var/our_position = loc.loc
 	if(!ismob(our_position) && !isturf(our_position)) //If we're being held by a mob or we're on the ground, that's fine, continue.
-		var/list/banned_positions = list(
+		var/list/banned_positions /*: list(path) */ = list(
 			/obj/item/storage,
 			/obj/structure/closet,
 			/obj/mecha
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/weapon_firing)
 		if(is_type_in_list(our_position, banned_positions))
 			return
 	//Prevents shoving 40 of these into a closet, opening it, and having it annihilate some poor sap.
-	else if(isturf(our_position) && (locate_in_list(range(0, our_position), /obj/structure/closet)))
+	else if(isturf(our_position) && (locate_in_list(exterior_range(0, our_position), /obj/structure/closet)))
 		return
 
 	var/datum/integrated_io/target_x = inputs[1]
@@ -178,23 +178,24 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/grenade)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
-/obj/item/integrated_circuit/manipulation/grenade/proc/attach_starting_grenade()
+/obj/item/integrated_circuit/manipulation/grenade/proc/attach_starting_grenade() as null
 	if(pre_attached_grenade_type)
 		var/grenade = new pre_attached_grenade_type(src)
 		attach_grenade(grenade)
 
 // An unarmed grenade drops out.
-/obj/item/integrated_circuit/manipulation/grenade/on_destroy(force)
+/obj/item/integrated_circuit/manipulation/grenade/on_destroy(force as num)
 	if(attached_grenade && !attached_grenade.active)
 		attached_grenade.dropInto(loc)
 	detach_grenade()
 	..()
 
 /// Old attackby.
-/obj/item/integrated_circuit/manipulation/grenade/proc/interaction_item(datum/act/op/A)
+/obj/item/integrated_circuit/manipulation/grenade/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/obj/item/grenade/G = A.held
-	if(istype(G))
+	var/obj/held_object = A.held
+	if(istype(held_object, /obj/item/grenade))
+		var/obj/item/grenade/G = held_object
 		if(attached_grenade)
 			to_chat(user, span_warning("There is already a grenade attached!"))
 		else if(user.unEquip(G, force=1))
@@ -206,7 +207,7 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/grenade)
 	return OP_PASS
 
 /// Old attack_self.
-/obj/item/integrated_circuit/manipulation/grenade/proc/interaction_self(datum/act/op/A)
+/obj/item/integrated_circuit/manipulation/grenade/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(attached_grenade)
 		act_message(user, src, MSG_SELF(span_notice("You remove \the [attached_grenade] from %T%.")), \
@@ -227,13 +228,13 @@ CAPABILITIES(/obj/item/integrated_circuit/manipulation/grenade)
 		log_and_message_admins("activated a grenade assembly. Last touches: Assembly: [holder.forensic_data?.get_lastprint()] Circuit: [forensic_data?.get_lastprint()] Grenade: [attached_grenade.forensic_data?.get_lastprint()]", null)
 
 // These procs do not relocate the grenade, that's the callers responsibility
-/obj/item/integrated_circuit/manipulation/grenade/proc/attach_grenade(obj/item/grenade/G)
+/obj/item/integrated_circuit/manipulation/grenade/proc/attach_grenade(obj/item/grenade/G) as null
 	rel_set(src, nameof(attached_grenade), G)
 	observe(attached_grenade, /datum/notice/qdeleting, src, then(PROC_REF(detach_grenade)))
 	set_size(size + G.w_class)
 	desc += " \An [attached_grenade] is attached to it!"
 
-/obj/item/integrated_circuit/manipulation/grenade/proc/detach_grenade(datum/act/notice/N)
+/obj/item/integrated_circuit/manipulation/grenade/proc/detach_grenade(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!attached_grenade)
 		return

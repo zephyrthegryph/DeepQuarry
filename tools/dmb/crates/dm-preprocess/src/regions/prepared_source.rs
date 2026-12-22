@@ -35,6 +35,7 @@ pub struct PreparedLine {
 /// independently. Text is decoded by the capture boundary before preparation.
 #[derive(Clone, Debug)]
 pub struct PreparedSource {
+    content_hash: std::sync::OnceLock<u128>,
     original: SourceText,
     line_starts: Arc<[usize]>,
     lines: prepared_lines::LineStorage,
@@ -116,11 +117,16 @@ impl PreparedSource {
             }));
         let directives = directive_index::DirectiveIndex::new(lines.view());
         Self {
+            content_hash: Default::default(),
             directives,
             original,
             line_starts: starts.into(),
             lines,
         }
+    }
+    /// Identity of the decoded text, independent of path and checkout.
+    pub fn content_hash(&self) -> u128 {
+        *self.content_hash.get_or_init(|| xxhash_rust::xxh3::xxh3_128(self.original.as_str().as_bytes()))
     }
     pub fn original(&self) -> &SourceText {
         &self.original
@@ -209,10 +215,13 @@ impl PreparedSource {
         );
         let lines = prepared_lines::LineStorage::from_lines(lines);
         let directives = directive_index::DirectiveIndex::new(lines.view());
-        Some(Self { directives, original, line_starts: starts.into(), lines })
+        Some(Self { content_hash: Default::default(), directives, original, line_starts: starts.into(), lines })
     }
     pub fn line_starts(&self) -> &Arc<[usize]> {
         &self.line_starts
+    }
+    pub(super) fn next_directive(&self, start: usize) -> usize {
+        self.directives.next(start)
     }
     pub(crate) fn directive(&self, index: usize) -> Option<&directive_syntax::DirectiveSyntax> {
         self.directives.get(index)
@@ -325,6 +334,7 @@ fn shared_prepared_with(text: SourceText, prepare: impl FnOnce(SourceText) -> Pr
         return Arc::new(prepare(text));
     }
     let prepared = Arc::new(prepare(text));
+    let _ = prepared.content_hash.set(digest);
     let mut shard = shard.lock().unwrap_or_else(|error| error.into_inner());
     shard.sources.insert(digest, Arc::downgrade(&prepared));
     if shard.sources.len() >= shard.prune_at {
@@ -460,7 +470,11 @@ impl crate::SourceProvider for PreparedSources {
 /// Known captures are authoritative immutable input bytes. Includes discovered
 /// during directive replay and absent from this set delegate to the source
 /// provider and use the identical on-demand preparation algorithm.
+type BatchReader<'a> = dyn Fn(&[PathBuf]) -> Vec<Option<Arc<PreparedSource>>> + 'a;
 pub struct PreparedSourceProvider<'a, P> {
+    batch: Option<&'a BatchReader<'a>>,
+    streaming: Option<&'a dyn Fn(&Path) -> Option<Arc<PreparedSource>>>,
+    pending: Mutex<BTreeMap<PathBuf,Arc<PreparedSource>>>,
     captures: &'a PreparedSources,
     fallback: &'a P,
     changes: Option<&'a dyn crate::SourceChanges>,
@@ -468,10 +482,23 @@ pub struct PreparedSourceProvider<'a, P> {
 impl<'a, P> PreparedSourceProvider<'a, P> {
     pub fn new(captures: &'a PreparedSources, fallback: &'a P) -> Self {
         Self {
+            batch: None,
+            streaming: None,
+            pending: Mutex::default(),
             captures,
             fallback,
             changes: None,
         }
+    }
+    /// Ordered replay can help complete the next input while parallel readers
+    /// acquire the rest of the manifest.
+    pub fn with_stream(mut self, get: &'a dyn Fn(&Path) -> Option<Arc<PreparedSource>>) -> Self {
+        self.streaming = Some(get);
+        self
+    }
+    pub fn with_batches(mut self, reader: &'a BatchReader<'a>) -> Self {
+        self.batch=Some(reader);
+        self
     }
     /// Serve the input revision and change log of a query database alongside the captures.
     pub fn with_changes(mut self, changes: &'a dyn crate::SourceChanges) -> Self {
@@ -480,6 +507,19 @@ impl<'a, P> PreparedSourceProvider<'a, P> {
     }
 }
 impl<P: crate::SourceProvider> crate::SourceProvider for PreparedSourceProvider<'_, P> {
+    fn prefetch_sources(&self, paths:&[PathBuf]) {
+        let Some(batch)=self.batch else {return};
+        let mut seen=std::collections::HashSet::new();
+        let mut pending=self.pending.lock().unwrap_or_else(|e|e.into_inner());
+        let missing: Vec<_>=paths.iter().filter(|p|
+            !self.captures.sources.contains_key(*p) && !pending.contains_key(*p) && seen.insert(*p)
+        ).cloned().collect();
+        if missing.len()<8 {return}
+        let prepared=batch(&missing);
+        for (path,source) in missing.into_iter().zip(prepared) {
+            if let Some(source)=source {pending.insert(path,source);}
+        }
+    }
     fn read(&self, path: &Path) -> Result<String, String> {
         match self.captures.get(path) {
             Some(source) => Ok(source.original().to_string()),
@@ -489,6 +529,8 @@ impl<P: crate::SourceProvider> crate::SourceProvider for PreparedSourceProvider<
     fn prepared_source(&self, path: &Path) -> Option<Arc<PreparedSource>> {
         self.captures
             .get(path)
+            .or_else(|| self.streaming.and_then(|get| get(path)))
+            .or_else(|| self.batch.and_then(|_| self.pending.lock().unwrap_or_else(|e|e.into_inner()).get(path).cloned()))
             .or_else(|| self.fallback.prepared_source(path))
     }
     fn revision(&self) -> Option<u64> {

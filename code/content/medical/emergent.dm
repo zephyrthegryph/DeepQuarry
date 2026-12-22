@@ -19,7 +19,7 @@
 /// Scalar metrics include environmental values that can be authored outside a
 /// setter. Comparing this small fixed signature is cheaper and safer than
 /// walking every condition/cause when nothing changed.
-/mob/living/carbon/human/proc/refresh_metric_dirty_state()
+/mob/living/carbon/human/proc/refresh_metric_dirty_state() as null
 	var/current_neural = injury_load(INJURY_CATEGORY_NEURAL)
 	if(current_neural == STATE_GET(src, vitals_slot, last_neural_load) && radiation == STATE_GET(src, vitals_slot, last_radiation) && body_temperature() == STATE_GET(src, vitals_slot, last_bodytemperature))
 		return
@@ -29,7 +29,7 @@
 	body?.invalidate(BODY_DIRTY_METRICS)
 
 /// Run the trigger domains the body has invalidated since last time.
-/mob/living/carbon/human/proc/process_dirty_medical_conditions()
+/mob/living/carbon/human/proc/process_dirty_medical_conditions() as null
 	if(!body)
 		return
 	refresh_metric_dirty_state()
@@ -43,7 +43,7 @@
 		check_chem_conditions()
 		reconcile_medical_side_effects()
 
-/mob/living/carbon/human/proc/check_emergent_conditions()
+/mob/living/carbon/human/proc/check_emergent_conditions() as null
 	if(is_dead())
 		return
 	for(var/datum/affliction_trigger/organ_integrity/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/organ_integrity"))
@@ -74,7 +74,7 @@
 /// threshold is met, set its severity continuously based on how far
 /// past the lowest-threshold outcome we are, and cure when no outcome
 /// is met.
-/mob/living/carbon/human/proc/_apply_outcomes(obj/item/organ/host, list/produces, metric, default_threshold)
+/mob/living/carbon/human/proc/_apply_outcomes(obj/item/organ/host, list/produces /*: list(/datum/affliction_trigger_outcome) */, metric as num, default_threshold as num) as null
 	if(!body)
 		return
 	// Bucket outcomes by condition_type so staged conditions can pick
@@ -131,7 +131,7 @@
 /// host organ. Same continuous-severity pattern as organ_damage causes:
 /// at threshold severity is 0, at the cause's `metric_max` (or a
 /// per-cause default) severity is 100.
-/mob/living/carbon/human/proc/check_metric_conditions()
+/mob/living/carbon/human/proc/check_metric_conditions() as null
 	if(is_dead())
 		return
 	for(var/datum/affliction_trigger/metric/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/metric"))
@@ -139,11 +139,7 @@
 		var/obj/item/organ/host = _resolve_organ_on(src, c.host_organ)
 		if(!host)
 			continue
-		// For `<=` causes (cold exposure) we flip the metric so the
-		// shared apply_outcomes helper still uses "value >= threshold"
-		// internally. The thresholds in the cause are authored in the
-		// flipped frame already (e.g. temp_below threshold = 20K below
-		// normal).
+		// Temperature metrics are signed distances past the species limit.
 		_apply_outcomes(host, c.produces, value, 0)
 
 
@@ -166,7 +162,7 @@
 /// Lives on the condition itself rather than in a wrapping cause datum
 /// — the encyclopedia links these conditions directly to their causing
 /// reagents.
-/mob/living/carbon/human/proc/check_chem_conditions()
+/mob/living/carbon/human/proc/check_chem_conditions() as null
 	if(is_dead() || !body)
 		return
 	var/static/list/chem_caused_types
@@ -181,7 +177,7 @@
 
 	for(var/T as anything in chem_caused_types)
 		var/datum/affliction/proto = proto_of(T)
-		var/list/chems = proto.caused_by_chems
+		var/list/chems /*: list(text = num) */ = proto.caused_by_chems
 		if(!length(chems))
 			continue
 
@@ -226,7 +222,7 @@
 /// Binary (presence-gated) chem condition: spawn at severity 50 when
 /// every named reagent is over its threshold, clear instantly when any
 /// drops below.
-/mob/living/carbon/human/proc/_apply_binary_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, list/chems)
+/mob/living/carbon/human/proc/_apply_binary_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type /*: path */, list/chems /*: list(text = num) */) as null
 	var/all_present = TRUE
 	for(var/reagent_id in chems)
 		var/vol = _chem_volume(src, reagent_id)
@@ -249,7 +245,7 @@
 /// drive climb from the SMALLEST over-amount across the gate (any chem
 /// at or below threshold halts the climb), and decay from the same
 /// gate failure. That matches the intuitive "interaction OD" pattern.
-/mob/living/carbon/human/proc/_apply_scaling_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type, datum/affliction/proto, list/chems)
+/mob/living/carbon/human/proc/_apply_scaling_chem_condition(obj/item/organ/host, datum/affliction/existing, condition_type /*: path */, datum/affliction/proto, list/chems /*: list(text = num) */) as null
 	var/min_over_amount = INFINITY
 	for(var/reagent_id in chems)
 		var/vol = _chem_volume(src, reagent_id)
@@ -286,7 +282,7 @@
 ///
 /// Each OD condition declares its own `affliction_stages` table with stage-specific
 /// effect data; the dispatcher only owns the severity→stage_id mapping.
-/proc/_apply_od_stage(datum/affliction/existing)
+/proc/_apply_od_stage(datum/affliction/existing) as null
 	var/new_stage
 	if(existing.severity >= 90)
 		new_stage = "Critical"
@@ -306,10 +302,32 @@
 
 
 /// The patient's normal core temperature (species), BODYTEMP_NORMAL when unknown.
-/mob/living/carbon/human/proc/normal_body_temperature()
+/mob/living/carbon/human/normal_body_temperature()
 	return species?.body_temperature || BODYTEMP_NORMAL
 
-/mob/living/carbon/human/proc/get_metric(metric_name)
+/// Prefer an authored tolerance on the correct side of normal. Otherwise
+/// use the human fraction of the distance from normal to first damage.
+/mob/living/carbon/human/proc/medical_cold_limit() as num
+	var/normal = normal_body_temperature()
+	if(!species)
+		return normal - COLD_EXPOSURE_KELVIN
+	if(species.cold_level_1 <= 0)
+		return -1
+	if(species.cold_discomfort_level != initial(/datum/species::cold_discomfort_level) && species.cold_discomfort_level < normal)
+		return max(species.cold_level_1, species.cold_discomfort_level)
+	var/span = normal - species.cold_level_1
+	return normal - max(1, span * COLD_EXPOSURE_KELVIN / (BODYTEMP_NORMAL - initial(/datum/species::cold_level_1)))
+
+/mob/living/carbon/human/proc/medical_heat_limit() as num
+	var/normal = normal_body_temperature()
+	if(!species)
+		return normal + HEAT_EXPOSURE_KELVIN
+	if(species.heat_discomfort_level != initial(/datum/species::heat_discomfort_level) && species.heat_discomfort_level > normal)
+		return min(species.heat_level_1, species.heat_discomfort_level)
+	var/span = species.heat_level_1 - normal
+	return normal + max(1, span * HEAT_EXPOSURE_KELVIN / (initial(/datum/species::heat_level_1) - BODYTEMP_NORMAL))
+
+/mob/living/carbon/human/proc/get_metric(metric_name as text) as num
 	switch(metric_name)
 		if("radiation")
 			return radiation
@@ -318,11 +336,9 @@
 		if("radiation_load")
 			return max(radiation, accumulated_rads() / 2) // an accumulated dose of 100 (2 Gy) reads as a mild dose of 50
 		if("temp_above")
-			// Kelvin above the species' normal body temperature.
-			return max(0, body_temperature() - normal_body_temperature())
+			return body_temperature() - medical_heat_limit()
 		if("temp_below")
-			// Kelvin below the species' normal body temperature.
-			return max(0, normal_body_temperature() - body_temperature())
+			return medical_cold_limit() - body_temperature()
 	return 0
 
 
@@ -337,7 +353,7 @@
 /// gate), full rate at 60. Rates are deliberately slow: organs accumulate
 /// damage only over minutes of unresolved hypoxia, not seconds.
 #define ISCHEMIA_HYPOXIA_THRESHOLD MEDICAL_STAGE_ISCHEMIA_DEBT
-/mob/living/carbon/human/proc/check_ischemic_damage()
+/mob/living/carbon/human/proc/check_ischemic_damage() as null
 	if(is_dead())
 		return
 	var/hypoxia = oxygen_debt()
@@ -380,7 +396,7 @@
 
 /// Resolve an organ tag to the right organ on a human. Tries external
 /// (BP_*) first, then internal (O_*).
-/proc/_resolve_organ_on(mob/living/carbon/human/H, tag)
+/proc/_resolve_organ_on(mob/living/carbon/human/H, tag as text) as /obj/item/organ
 	if(!H)
 		return null
 	var/obj/item/organ/O = H.get_organ(tag)

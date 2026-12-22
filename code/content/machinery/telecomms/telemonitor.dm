@@ -10,11 +10,11 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 /obj/machinery/computer/telecomms
 	icon_keyboard = "tech_key"
 	var/network = "NULL" as text	// the network to probe
-	var/temp = null			// the status line: list("color", "text") (the traffic console keeps its own text)
+	var/temp = null			/* the status line: list("color", "text") (the traffic console keeps its own text) */ //: list(text = text)|null
 
 
 /// The entries of a console that probes its network: the buttons, the network question, the status line and the emag.
-/proc/tcomms_probe_console()
+/proc/tcomms_probe_console() as /list /*returns: list(/datum/capability/lib/emag|/datum/entry|null)*/
 	return list(
 		op("scan", ui_act("scan"), needs(req(TYPE_PROC_REF(/obj/machinery/computer/telecomms, buffer_empty))), then(TYPE_PROC_REF(/obj/machinery/computer/telecomms, probe_scan))),
 		op("view", ui_act("view", arg("id", schema_text(4096))), then(TYPE_PROC_REF(/obj/machinery/computer/telecomms, ui_act_view))),
@@ -28,43 +28,43 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 // ---- what each console probes (its buffer and the machine it shows) ----
 
 /// The machines in the buffer.
-/obj/machinery/computer/telecomms/proc/probed()
+/obj/machinery/computer/telecomms/proc/probed() as /list /*returns: list(/obj/machinery/telecomms)*/
 	return null
 
 /// The type of machine this console probes for.
-/obj/machinery/computer/telecomms/proc/probe_type()
+/obj/machinery/computer/telecomms/proc/probe_type() /*returns: path*/
 	return /obj/machinery/telecomms
 
-/obj/machinery/computer/telecomms/proc/probe_add(obj/machinery/telecomms/T)
+/obj/machinery/computer/telecomms/proc/probe_add(obj/machinery/telecomms/T) as null
 	return
 
-/obj/machinery/computer/telecomms/proc/probe_clear()
+/obj/machinery/computer/telecomms/proc/probe_clear() as null
 	return
 
-/obj/machinery/computer/telecomms/proc/show(obj/machinery/telecomms/T)
+/obj/machinery/computer/telecomms/proc/show(obj/machinery/telecomms/T) as null
 	return
 
-/obj/machinery/computer/telecomms/proc/show_none()
+/obj/machinery/computer/telecomms/proc/show_none() as null
 	return
 
 // ---- the shared buttons ----
 
 /// The status line: what the last button did.
-/obj/machinery/computer/telecomms/proc/report(text, color = "average")
+/obj/machinery/computer/telecomms/proc/report(text as text, color = "average" as text) as null
 	set_temp(list("color" = color, "text" = text))
 
-/obj/machinery/computer/telecomms/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// needs: the buffer is empty (a full one is released first).
-/obj/machinery/computer/telecomms/proc/buffer_empty(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/buffer_empty(datum/act/op/A) /*returns: path*/
 	return (!length(probed())) ? null : MSG(tcomms_console/buffer_full)
 
 /// The machines of the console's network within range go into the buffer.
-/obj/machinery/computer/telecomms/proc/probe_scan(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/probe_scan(datum/act/op/A) as num
 	var/wanted = probe_type()
-	for(var/obj/machinery/telecomms/T in range(TCOMMS_PROBE_RANGE, src))
+	for(var/obj/machinery/telecomms/T in exterior_range(TCOMMS_PROBE_RANGE, src))
 		if(istype(T, wanted) && T.network == network)
 			probe_add(T)
 	if(!length(probed()))
@@ -74,26 +74,26 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	return OP_OK
 
 /// The machine of that id in the buffer is shown.
-/obj/machinery/computer/telecomms/proc/ui_act_view(datum/act/op/A, raw_id)
+/obj/machinery/computer/telecomms/proc/ui_act_view(datum/act/op/A, raw_id) as num
 	for(var/obj/machinery/telecomms/T in probed())
 		if(T.id == raw_id)
 			show(T)
 			break
 	return OP_OK
 
-/obj/machinery/computer/telecomms/proc/ui_act_mainmenu(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/ui_act_mainmenu(datum/act/op/A) as num
 	show_none()
 	return OP_OK
 
-/obj/machinery/computer/telecomms/proc/ui_act_release(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/ui_act_release(datum/act/op/A) as num
 	probe_clear()
 	show_none()
 	return OP_OK
 
 /// A new network tag empties the buffer.
-/obj/machinery/computer/telecomms/proc/probe_network_entered(datum/act/op/A)
-	var/datum/prompt/P = A.answer
-	var/newnet = P?.value
+/obj/machinery/computer/telecomms/proc/probe_network_entered(datum/act/op/A) as num
+	var/datum/request/P = A.answer
+	var/newnet = text_or_null(P?.value)
 	if(!newnet)
 		return OP_OK
 	set_network(newnet)
@@ -102,7 +102,7 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	report("NEW NETWORK TAG SET IN ADDRESS \[[network]\]", "good")
 	return OP_OK
 
-/obj/machinery/computer/telecomms/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/computer/telecomms/proc/ui_act_cleartemp(datum/act/op/A) as num
 	set_temp(null)
 	return OP_OK
 
@@ -114,7 +114,7 @@ MSG_DEF_SELF(tcomms_console/buffer_full, "The buffer is full: release it before 
 	icon_screen = "comm_monitor"
 
 	var/screen = 0 as num				// the screen number:
-	var/list/machinelist	// the machines located by the computer
+	var/list/machinelist /* the machines located by the computer */ //: list(/obj/machinery/telecomms)
 	var/obj/machinery/telecomms/SelectedMachine
 
 CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
@@ -141,8 +141,8 @@ CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
 	rel_clear(src, nameof(SelectedMachine))
 
 /obj/machinery/computer/telecomms/monitor/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/machinelistData = list()
+	var/list/data /*: list(text = list(list(text = text))|list(text = text)|null|text) */ = list()
+	var/list/machinelistData /*: list(list(text = text)) */ = list()
 	for(var/obj/machinery/telecomms/T in machinelist)
 		machinelistData.Add(list(list(
 			"id" = T.id,
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/monitor)
 			"id" = SelectedMachine().id,
 			"name" = SelectedMachine().name,
 		)
-		var/list/links = list()
+		var/list/links /*: list(list(text = text)) */ = list()
 		for(var/obj/machinery/telecomms/T in SelectedMachine().links)
 			if(!T.hide)
 				links.Add(list(list(

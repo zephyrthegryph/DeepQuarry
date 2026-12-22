@@ -1,7 +1,7 @@
 #define NEXT_PAGE_ID "__next__"
 
 /// Open prompt ring id -> its handle (a ring that was deleted without dismiss() resolves to null).
-GLOBAL_LIST_EMPTY(radial_menus)
+GLOBAL_LIST_EMPTY(radial_menus) //: list(text = null|num|text)
 
 /atom/movable/screen/radial
 	icon = 'icons/mob/radial.dmi'
@@ -13,16 +13,16 @@ GLOBAL_LIST_EMPTY(radial_menus)
 CAPABILITIES(/atom/movable/screen/radial)
 	ref_one(nameof(parent))
 
-/atom/movable/screen/radial/proc/set_parent(new_value)
+/atom/movable/screen/radial/proc/set_parent(new_value /*: /datum */) as null
 	rel_set(src, nameof(parent), new_value)
 
 /atom/movable/screen/radial/slice
 	icon_state = "radial_slice"
-	var/choice
+	var/choice //: text|null
 	var/next_page = FALSE as num
 	var/tooltips = FALSE as num
 	/// The choice's picture (an icon_state, image or icon), drawn over the slice.
-	var/choice_icon
+	var/choice_icon //: /image|/mutable_appearance|/icon|null
 
 /// The slice shows the next-page arrow, or its choice's picture.
 /atom/movable/screen/radial/slice/draw(datum/look/look)
@@ -30,13 +30,13 @@ CAPABILITIES(/atom/movable/screen/radial)
 	look.overlay("radial_next", when = next_page)
 	look.overlay(choice_icon)
 
-/atom/movable/screen/radial/slice/set_parent(new_value)
+/atom/movable/screen/radial/slice/set_parent(new_value /*: /datum/radial_menu */)
 	. = ..()
 	if(parent())
 		set_icon_state(parent().radial_slice_icon)
 
 /// after() target: hovering clicks, once the entry animation has played.
-/atom/movable/screen/radial/slice/proc/enable_hover_click()
+/atom/movable/screen/radial/slice/proc/enable_hover_click() as null
 	click_on_hover = TRUE
 
 CAPABILITIES(/atom/movable/screen/radial/slice)
@@ -45,7 +45,7 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 
 /// The native mouse-over's actor (hover(), code/engine/lifeforms/input.dm): the slice lights up, shows its name and, on a hover-click
 /// menu, is chosen (its own native Click, still inside this mouse-over).
-/atom/movable/screen/radial/slice/proc/hover_input(datum/act/input/A)
+/atom/movable/screen/radial/slice/proc/hover_input(datum/act/input/A) as null
 	var/mob/user = A.actor
 	if(!A.entered)
 		if(next_page || !parent())
@@ -65,7 +65,7 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 		Click(A.native["location"], A.native["control"], A.params)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). Only the menu's own user chooses.
-/atom/movable/screen/radial/slice/proc/click_input(datum/act/input/A)
+/atom/movable/screen/radial/slice/proc/click_input(datum/act/input/A) as num
 	var/mob/user = A.actor
 	if(user?.client == parent()?.current_user())
 		if(next_page)
@@ -79,29 +79,29 @@ CAPABILITIES(/atom/movable/screen/radial/slice)
 	icon_state = "radial_center"
 
 /// The centre lights up while the mouse is over it.
-/atom/movable/screen/radial/center/proc/center_hovered(datum/act/input/A)
+/atom/movable/screen/radial/center/proc/center_hovered(datum/act/input/A) as null
 	set_icon_state(A.entered ? "radial_center_focus" : "radial_center")
 
-/atom/movable/screen/radial/center/proc/center_clicked(datum/act/input/A)
+/atom/movable/screen/radial/center/proc/center_clicked(datum/act/input/A) as null
 	if(A.actor.client == parent().current_user())
 		parent().close_menu()
 
 /datum/radial_menu
 	/// List of choice IDs
-	var/list/choices
+	var/list/choices //: list(null|text)
 
 	/// choice_id -> icon
-	var/list/choices_icons
+	var/list/choices_icons //: list(text = /mutable_appearance)
 
 	/// choice_id -> choice
-	var/list/choices_values
+	var/list/choices_values //: list(text = text)
 
 	/// choice_id -> /datum/radial_menu_choice
-	var/list/choice_datums
+	var/list/choice_datums //: list(text = /image)
 
-	var/list/page_data //list of choices per page
+	var/list/page_data /* list of choices per page */ //: list(list(text|null)|null)
 
-	var/selected_choice
+	var/selected_choice //: num|text|path|null
 	var/list/atom/movable/screen/elements
 	var/atom/movable/screen/radial/center/close_button
 	var/client/current_user
@@ -132,7 +132,7 @@ CAPABILITIES(/datum/radial_menu)
 	ref_one(nameof(current_user))
 
 //If we swap to vis_contens inventory these will need a redo
-/datum/radial_menu/proc/check_screen_border(mob/user)
+/datum/radial_menu/proc/check_screen_border(mob/user) as null
 	var/atom/movable/AM = anchor()
 	if(!istype(AM) || !AM.screen_loc)
 		return
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/radial_menu)
 
 //Sets defaults
 //These assume 45 deg min_angle
-/datum/radial_menu/proc/restrict_to_dir(dir)
+/datum/radial_menu/proc/restrict_to_dir(dir as num) as null
 	switch(dir)
 		if(NORTH)
 			starting_angle = 270
@@ -162,7 +162,7 @@ CAPABILITIES(/datum/radial_menu)
 			starting_angle = 180
 			ending_angle = 45
 
-/datum/radial_menu/proc/setup_menu(use_tooltips, set_page = 1, click_on_hover = FALSE)
+/datum/radial_menu/proc/setup_menu(use_tooltips as num, set_page = 1 as num, click_on_hover = FALSE as num) as null
 	if(ending_angle > starting_angle)
 		zone = ending_angle - starting_angle
 	else
@@ -201,8 +201,8 @@ CAPABILITIES(/datum/radial_menu)
 	set_current_page(clamp(set_page, 1, pages))
 	update_screen_objects(entry_animation, click_on_hover)
 
-/datum/radial_menu/proc/update_screen_objects(anim = FALSE, click_on_hover = FALSE)
-	var/list/page_choices = LAZYACCESS(page_data, current_page)
+/datum/radial_menu/proc/update_screen_objects(anim = FALSE as num, click_on_hover = FALSE as num) as null
+	var/list/page_choices /*: list(null|text) */ = LAZYACCESS(page_data, current_page)
 	var/angle_per_element = round(zone / page_choices.len)
 	for(var/i in 1 to length(elements))
 		var/atom/movable/screen/radial/element = LAZYACCESS(elements, i)
@@ -220,7 +220,7 @@ CAPABILITIES(/datum/radial_menu)
 			else
 				element.click_on_hover = TRUE
 
-/datum/radial_menu/proc/HideElement(atom/movable/screen/radial/slice/E)
+/datum/radial_menu/proc/HideElement(atom/movable/screen/radial/slice/E) as null
 	E.set_choice_icon(null)
 	vis_clear(E)
 	E.set_alpha(0)
@@ -230,7 +230,7 @@ CAPABILITIES(/datum/radial_menu)
 	E.choice = null
 	E.set_next_page(FALSE)
 
-/datum/radial_menu/proc/SetElement(atom/movable/screen/radial/slice/E,choice_id,angle,anim,anim_order)
+/datum/radial_menu/proc/SetElement(atom/movable/screen/radial/slice/E,choice_id,angle as num,anim as num,anim_order as num) as null
 	//Position
 	var/py = round(cos(angle) * radius) + py_shift
 	var/px = round(sin(angle) * radius)
@@ -281,20 +281,20 @@ CAPABILITIES(/datum/radial_menu)
 	rel_set(src, nameof(close_button), new /atom/movable/screen/radial/center)
 	close_button.set_parent(src)
 
-/datum/radial_menu/proc/Reset()
+/datum/radial_menu/proc/Reset() as null
 	LAZYCLEARLIST(choices)
 	LAZYCLEARLIST(choices_icons)
 	LAZYCLEARLIST(choices_values)
 	LAZYCLEARLIST(choice_datums)
 	set_current_page(1)
 
-/datum/radial_menu/proc/element_chosen(choice_id,mob/user)
+/datum/radial_menu/proc/element_chosen(choice_id,mob/user) as null
 	selected_choice = LAZYACCESS(choices_values, choice_id)
 
-/datum/radial_menu/proc/get_next_id()
+/datum/radial_menu/proc/get_next_id() as text
 	return "c_[length(choices)]"
 
-/datum/radial_menu/proc/set_choices(list/new_choices, use_tooltips, click_on_hover = FALSE, set_page = 1)
+/datum/radial_menu/proc/set_choices(list/new_choices /*: list(text = /image) */, use_tooltips as num, click_on_hover = FALSE as num, set_page = 1 as num) as null
 	if(length(choices))
 		Reset()
 	for(var/E in new_choices)
@@ -311,7 +311,7 @@ CAPABILITIES(/datum/radial_menu)
 	tracked_changed(src, nameof(choices))
 	setup_menu(use_tooltips, set_page, click_on_hover)
 
-/datum/radial_menu/proc/extract_image(to_extract_from)
+/datum/radial_menu/proc/extract_image(to_extract_from /*: /datum/radial_menu_choice */) as /mutable_appearance
 	if (istype(to_extract_from, /datum/radial_menu_choice))
 		var/datum/radial_menu_choice/choice = to_extract_from
 		to_extract_from = choice.image
@@ -323,14 +323,14 @@ CAPABILITIES(/datum/radial_menu)
 		MA.appearance_flags |= RESET_TRANSFORM
 	return MA
 
-/datum/radial_menu/proc/next_page()
+/datum/radial_menu/proc/next_page() as null
 	if(pages > 1)
 		set_current_page(WRAP(current_page + 1,1,pages+1))
 		update_screen_objects()
 
 /// Builds the blank image the ring hangs on, with every slice and the centre button in its vis_contents. Returns the number of things it shows
 /// (a ring that shows none is invisible to the client), 0 when there is no anchor.
-/datum/radial_menu/proc/build_holder(offset_x = 0, offset_y = 0)
+/datum/radial_menu/proc/build_holder(offset_x = 0 as num, offset_y = 0 as num) as num
 	if(!anchor())
 		return 0
 	menu_holder = image(icon='icons/effects/effects.dmi',loc=anchor(),icon_state="nothing", layer = RADIAL_BACKGROUND_LAYER, pixel_x = offset_x, pixel_y = offset_y)
@@ -339,7 +339,7 @@ CAPABILITIES(/datum/radial_menu)
 	return vis_image_add(menu_holder, elements + close_button)
 
 /// Shows the ring to `M`. Returns TRUE when the client was given the ring; a ring that could not be shown says why in the world log.
-/datum/radial_menu/proc/show_to(mob/M, offset_x = 0, offset_y = 0)
+/datum/radial_menu/proc/show_to(mob/M, offset_x = 0 as num, offset_y = 0 as num) as num
 	if(current_user())
 		hide()
 	if(!M.client || !anchor())
@@ -358,17 +358,17 @@ CAPABILITIES(/datum/radial_menu)
 	return TRUE
 
 /// A ring nobody can see must not leave its question waiting: the player is told and the ring closes (a prompt ring cancels its question) on the next tick.
-/datum/radial_menu/proc/unshown(mob/M)
+/datum/radial_menu/proc/unshown(mob/M) as null
 	if(M?.client)
 		to_chat(M, span_warning("The menu could not be shown."))
 	after(src, 1 TICK, TYPE_PROC_REF(/datum/radial_menu, close_menu), key = "radial_unshown")
 
-/datum/radial_menu/proc/hide()
+/datum/radial_menu/proc/hide() as null
 	if(current_user())
 		current_user().images -= menu_holder
 
 /// The centre button: close without a choice.
-/datum/radial_menu/proc/close_menu()
+/datum/radial_menu/proc/close_menu() as null
 	finished = TRUE
 
 /// Phase 1: take the menu off the user's screen while its holder image (owned) still exists.
@@ -376,7 +376,7 @@ CAPABILITIES(/datum/radial_menu)
 	hide()
 
 // a menu drops its choice lists, whose keys are the offered atoms.
-/datum/radial_menu/on_destroy(force)
+/datum/radial_menu/on_destroy(force as num)
 	Reset()
 	..()
 
@@ -386,13 +386,13 @@ CAPABILITIES(/datum/radial_menu)
 /// Can be provided to choices in radial menus if you want to provide more information
 /datum/radial_menu_choice
 	/// Required -- what to display for this button
-	var/image
+	var/image //: /image|/icon|/mutable_appearance|null
 
 	/// If provided, this will be the name the radial slice hud button. This has priority over everything else.
-	var/name
+	var/name //: text|null
 
 	/// If provided, will display an info button that will put this text in your chat
-	var/info
+	var/info //: text|null
 
 
 #undef NEXT_PAGE_ID

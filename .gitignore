@@ -120,6 +120,7 @@ define_sanity_output.txt
 # Native compiler immutable output pairs and compatibility installation receipt.
 .dmbc/
 *.dmb-pair.json
+*.dmb-delta
 
 # verdigris cache temp copies
 *.cache-tmp-*

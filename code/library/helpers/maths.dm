@@ -3,12 +3,12 @@
  *
  * Uses the ultra-fast [Bresenham Line-Drawing Algorithm](https://en.wikipedia.org/wiki/Bresenham%27s_line_algorithm).
  */
-/proc/get_line(atom/starting_atom, atom/ending_atom)
+/proc/get_line(atom/starting_atom, atom/ending_atom) as /list /*returns: list(/turf|null)*/
 	var/current_x_step = starting_atom.x//start at x and y, then add 1 or -1 to these to get every turf from starting_atom to ending_atom
 	var/current_y_step = starting_atom.y
 	var/starting_z = starting_atom.z
 
-	var/list/line = list(get_turf(starting_atom))//get_turf(atom) is faster than locate(x, y, z)
+	var/list/line /*: list(/turf|null) */ = list(get_turf(starting_atom))//get_turf(atom) is faster than locate(x, y, z)
 
 	var/x_distance = ending_atom.x - current_x_step //x distance
 	var/y_distance = ending_atom.y - current_y_step
@@ -48,15 +48,15 @@
 
 /// Exponential approach of `x` toward `target` with rate `k` per second over `dt` seconds.
 /// Exact for any dt: two half-steps equal one full step.
-/proc/approach(x, target, k, dt)
+/proc/approach(x as num, target as num, k as num, dt as num) as num
 	return target + (x - target) * NUM_E ** (-k * dt)
 
 /// Exponential decay of `x` at `rate` per second over `dt` seconds.
-/proc/decay(x, rate, dt)
+/proc/decay(x as num, rate as num, dt as num) as num
 	return x * NUM_E ** (-rate * dt)
 
 /// TRUE with the probability that an event of `p_per_second` (0-1) happens within `dt` seconds.
-/proc/chance_over(p_per_second, dt)
+/proc/chance_over(p_per_second as num, dt as num) as num
 	if(p_per_second <= 0 || dt <= 0)
 		return FALSE
 	if(p_per_second >= 1)
@@ -64,7 +64,7 @@
 	return rand() < 1 - (1 - p_per_second) ** dt
 
 /// Linear move of `x` toward `target` by at most `speed * dt`.
-/proc/move_toward(x, target, speed, dt)
+/proc/move_toward(x as num, target as num, speed as num, dt as num) as num
 	var/delta = speed * dt
 	if(abs(target - x) <= delta)
 		return target

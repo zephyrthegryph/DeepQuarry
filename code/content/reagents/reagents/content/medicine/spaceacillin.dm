@@ -17,7 +17,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	medallergen_type = MEDALLERGEN_SPACACIL
 
-/datum/reagent/spaceacillin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/spaceacillin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(alien == IS_SLIME)
 		if(volume <= 0.1 && last_message_at != -1)
@@ -29,5 +29,5 @@
 				STAMP(src, last_message_at, CLOCK_WORLD)
 				to_chat(M, span_warning("Your senses feel unfocused, and divided."))
 
-/datum/reagent/spaceacillin/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/spaceacillin/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	affect_blood(M, alien, removed * 0.8) // Not 100% as effective as injections, though still useful.

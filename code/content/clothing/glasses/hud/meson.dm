@@ -18,12 +18,12 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud/eng/meson)
 	op("meson_toggleprojector_verb", menu(button = "Toggle projector"), label("Toggle projector"), needs(carried()), then(PROC_REF(meson_toggleprojector_verb)))
 
 /// Old attack_self.
-/obj/item/clothing/glasses/omnihud/eng/meson/proc/omnihud_meson_projector_self(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/eng/meson/proc/omnihud_meson_projector_self(datum/act/op/A) as null
 	if(!active)
 		meson_toggleprojector_verb(A)
 
 /// Old verb "Toggle projector".
-/obj/item/clothing/glasses/omnihud/eng/meson/proc/meson_toggleprojector_verb(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/eng/meson/proc/meson_toggleprojector_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return

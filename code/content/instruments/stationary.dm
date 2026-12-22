@@ -15,15 +15,15 @@ CAPABILITIES(/obj/structure/musician)
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("use_wrench", tool(TOOL_WRENCH), starts(PROC_REF(wrench_started)), begins(PROC_REF(wrench_begins)), wait(2 SECONDS), then(PROC_REF(wrench_act_tool_done)))
 
-/obj/structure/musician/proc/clear_initial_instrument_ids()
+/obj/structure/musician/proc/clear_initial_instrument_ids() as null
 	allowed_instrument_ids = null
 
 /// The starting song (owns_one(starts =)).
-/obj/structure/musician/proc/make_song(current)
+/obj/structure/musician/proc/make_song(current /*: /datum|path|null */) as /datum/song/stationary
 	return new /datum/song/stationary(src, allowed_instrument_ids)
 
 
-/obj/structure/musician/proc/can_play(atom/music_player)
+/obj/structure/musician/proc/can_play(atom/music_player) as num
 	if(!anchored && !can_play_unanchored)
 		return FALSE
 	if(!ismob(music_player))
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/structure/musician)
 	return TRUE
 
 /// Old attack_hand.
-/obj/structure/musician/proc/interaction_hand(datum/act/op/A)
+/obj/structure/musician/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!M.IsAdvancedToolUser())
 		return TRUE
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/musician)
 /obj/structure/musician/ui_redirect(mob/user)
 	return song
 
-/obj/structure/musician/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/structure/musician/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/structure/musician/piano
@@ -76,17 +76,17 @@ CAPABILITIES(/obj/structure/musician/piano)
 CAPABILITIES(/obj/structure/musician/piano/minimoog)
 	configure(obj_rules(broken_icon = "minimoogbroken"))
 
-/obj/structure/musician/proc/wrench_started(datum/act/op/A)
+/obj/structure/musician/proc/wrench_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 100, TRUE)
 
-/obj/structure/musician/proc/wrench_begins(datum/act/op/A)
+/obj/structure/musician/proc/wrench_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start [anchored ? "un" : ""]securing \the [src] from the floor.", "[A.actor] begins [anchored ? "un" : ""]securing \the [src] from the floor.")
 
-/obj/structure/musician/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/structure/musician/proc/wrench_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You [anchored ? "un" : ""]secured \the [src]!"))
 	set_anchored(!anchored)
 	return OP_OK
 
-/obj/structure/musician/proc/build_allowed_instrument_ids()
+/obj/structure/musician/proc/build_allowed_instrument_ids() as /list /*returns: list(text)*/
 	return list("r3grand","r3harpsi","crharpsi","crgrand1","crbright1", "crichugan", "crihamgan","piano")

@@ -8,8 +8,8 @@ Buildable meters
 	material_total = SHEET_MATERIAL_AMOUNT
 	name = "pipe"
 	desc = "A pipe."
-	var/pipe_type
-	var/pipename
+	var/pipe_type //: path|null
+	var/pipename as text|null
 	icon = 'icons/obj/pipe-item.dmi'
 	icon_state = "simple"
 	item_state = "buildpipe"
@@ -43,16 +43,15 @@ Buildable meters
 /obj/item/pipe/var/tmp/obj/machinery/atmospherics/make_from
 
 /// Its setup hook (setup() in the pipe's CAPABILITIES): a pipe part takes the shape of the device it was taken from, or its blueprint's effects, and its name and icon.
-/obj/item/pipe/proc/take_shape()
+/obj/item/pipe/proc/take_shape() as null
 	if(make_from)
 		make_from_existing(make_from)
 	else
 		apply_blueprint_effects()
 
 	update()
-	warm_init_dirs()
 
-/obj/item/pipe/proc/make_from_existing(obj/machinery/atmospherics/make_from)
+/obj/item/pipe/proc/make_from_existing(obj/machinery/atmospherics/make_from) as null
 	set_dir(make_from.dir)
 	pipename = make_from.name
 	if(make_from.req_access)
@@ -70,13 +69,13 @@ Buildable meters
 	if(make_from.mirrored)
 		do_a_flip()
 
-/obj/item/pipe/dropped(mob/user, equipping, slot)
+/obj/item/pipe/dropped(mob/user, equipping as num, slot as text)
 	if(loc)
 		setPipingLayer(piping_layer)
 	return ..()
 
-/obj/item/pipe/proc/setPipingLayer(new_layer = PIPING_LAYER_DEFAULT)
-	var/obj/machinery/atmospherics/fakeA = pipe_type
+/obj/item/pipe/proc/setPipingLayer(new_layer = PIPING_LAYER_DEFAULT as num) as null
+	var/obj/machinery/atmospherics/fakeA /*: path /obj/machinery/atmospherics */ = pipe_type
 	if(initial(fakeA.pipe_flags) & (PIPING_ALL_LAYER|PIPING_DEFAULT_LAYER_ONLY))
 		new_layer = PIPING_LAYER_DEFAULT
 	set_piping_layer(new_layer)
@@ -95,12 +94,12 @@ Buildable meters
 			set_color(PIPE_COLOR_CYAN)
 			name = "[initial(fakeA.name)] aux fitting"
 
-/obj/item/pipe/proc/update()
-	var/obj/machinery/atmospherics/fakeA = pipe_type
+/obj/item/pipe/proc/update() as null
+	var/obj/machinery/atmospherics/fakeA /*: path /obj/machinery/atmospherics */ = pipe_type
 	name = "[initial(fakeA.name)] fitting"
 	set_icon_state(initial(fakeA.pipe_state))
 
-/obj/item/pipe/proc/do_a_flip()
+/obj/item/pipe/proc/do_a_flip() as null
 	set_dir(turn(dir, -180))
 	fixdir()
 
@@ -109,18 +108,18 @@ Buildable meters
 	// TG has a magic icon set with the flipped versions in the diagonals.
 	// We may switch to this later, but for now gotta do some magic.
 	mirrored = !mirrored
-	var/obj/machinery/atmospherics/fakeA = pipe_type
+	var/obj/machinery/atmospherics/fakeA /*: path /obj/machinery/atmospherics */ = pipe_type
 	set_icon_state("[initial(fakeA.pipe_state)][mirrored ? "m" : ""]")
 
 // Don't let pulling a pipe straighten it out.
-/obj/item/pipe/binary/bendable/Move(atom/newloc, direct = 0, movetime)
+/obj/item/pipe/binary/bendable/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/old_bent = !IS_CARDINAL(dir)
 	. = ..()
 	if(old_bent && IS_CARDINAL(dir))
 		set_dir(turn(src.dir, -45))
 
 //Helper to clean up dir
-/obj/item/pipe/proc/fixdir()
+/obj/item/pipe/proc/fixdir() as null
 	return
 
 /obj/item/pipe/binary/fixdir()
@@ -156,24 +155,24 @@ CAPABILITIES(/obj/item/pipe)
 	param(nameof(make_from), pos = 3, keep = FALSE)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(5))
 
-/obj/item/pipe/proc/rotated(datum/act/op/A)
+/obj/item/pipe/proc/rotated(datum/act/op/A) as num
 	set_dir(turn(dir,-90))
 	fixdir()
 	return OP_OK
 
-/obj/item/pipe/proc/actor_able(datum/act/op/A)
+/obj/item/pipe/proc/actor_able(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (!user.stat && !user.restrained() && user.canmove) ? null : MSG(pipe_item/cannot_flip)
 
-/obj/item/pipe/proc/flipped(datum/act/op/A)
+/obj/item/pipe/proc/flipped(datum/act/op/A) as num
 	do_a_flip()
 	return OP_OK
 
-/obj/item/pipe/proc/unlined(datum/act/A)
+/obj/item/pipe/proc/unlined(datum/act/A) /*returns: path*/
 	return (!material_engineered_id(src)) ? null : MSG(pipe_item/lined)
 
 /// The sheet (the op's cost) becomes the fitting's liner and shell.
-/obj/item/pipe/proc/lined(datum/act/op/A)
+/obj/item/pipe/proc/lined(datum/act/op/A) as num
 	var/obj/item/stack/material/stock = A.held
 	var/datum/material/material = stock?.material
 	if(!material)
@@ -184,12 +183,12 @@ CAPABILITIES(/obj/item/pipe)
 	to_chat(A.actor, span_notice("You form [material.display_name] around [src]. Its installed geometry will determine pressure strength, heat transfer, and chemical exposure."))
 	return OP_OK
 
-/obj/item/pipe/proc/on_floor(datum/act/A)
+/obj/item/pipe/proc/on_floor(datum/act/A) /*returns: path*/
 	return (isturf(loc)) ? null : MSG(pipe_item/not_on_floor)
 
 /// What stands in the way of building it here (null: nothing): a dense device's tile, or a pipe already on its layer and directions.
-/obj/item/pipe/proc/tile_blocker()
-	var/obj/machinery/atmospherics/fakeA = pipe_type
+/obj/item/pipe/proc/tile_blocker() /*returns: path*/
+	var/obj/machinery/atmospherics/fakeA /*: path /obj/machinery/atmospherics */ = pipe_type
 	var/flags = initial(fakeA.pipe_flags)
 	for(var/obj/machinery/atmospherics/M in contents_of(loc))
 		if((M.pipe_flags & flags & PIPING_ONE_PER_TURF))	//Only one dense/requires density object per tile, eg connectors/cryo/heater/coolers.
@@ -200,23 +199,15 @@ CAPABILITIES(/obj/item/pipe)
 			return /datum/msg/pipe_item/occupied
 	return null
 
-/// Fills the shared cache of its device's directions for every way it can face, so the wrench's check only reads it (the cache builds an entry
-/// by making a probe device, which a requirement may not do).
-/obj/item/pipe/proc/warm_init_dirs()
-	if(!pipe_type)
-		return
-	for(var/d in GLOB.alldirs)
-		SSmachines.get_init_dirs(pipe_type, d)
-
-/obj/item/pipe/proc/tile_free(datum/act/A)
+/obj/item/pipe/proc/tile_free(datum/act/A) /*returns: path*/
 	return tile_blocker()
 
-/obj/item/pipe/proc/fastened(datum/act/op/A)
+/obj/item/pipe/proc/fastened(datum/act/op/A) as num
 	fasten(A.actor)
 	return OP_OK
 
 /// Builds the fitting into its device where it lies (a pipe layer calls this too). Returns the device, or null when nothing held it in place.
-/obj/item/pipe/proc/fasten(mob/user)
+/obj/item/pipe/proc/fasten(mob/user) as /obj/machinery/atmospherics
 	fixdir()
 	var/obj/machinery/atmospherics/M = new pipe_type(loc)
 	build_pipe(M)
@@ -230,14 +221,14 @@ CAPABILITIES(/obj/item/pipe)
 	return M
 
 //called when a turf is attacked with a pipe item
-/obj/item/pipe/afterattack(turf/simulated/floor/target, mob/user, proximity)
+/obj/item/pipe/afterattack(turf/simulated/floor/target, mob/user, proximity as num)
 	if(!proximity) return
 	if(istype(target) && user.canUnEquip(src))
 		user.drop_from_inventory(src, target)
 	else
 		return ..()
 
-/obj/item/pipe/proc/build_pipe(obj/machinery/atmospherics/A)
+/obj/item/pipe/proc/build_pipe(obj/machinery/atmospherics/A) as null
 	A.set_engineered_material_id(material_engineered_id(src))
 	A.material_liner_integrity = material_liner_integrity
 	A.copy_material_construction_from(src)
@@ -274,22 +265,22 @@ MSG_DEF_SELF(pipe_meter/fastened, "You fasten the meter to the pipe.")
 CAPABILITIES(/obj/item/pipe_meter)
 	op("fasten", tool(TOOL_WRENCH), label("Fasten"), wait(0), needs(req(PROC_REF(pipe_here), because = MSG(pipe_meter/no_pipe))), says(MSG(pipe_meter/fastened)), then(PROC_REF(fastened)))
 
-/obj/item/pipe_meter/proc/pipe_here(datum/act/A)
+/obj/item/pipe_meter/proc/pipe_here(datum/act/A) /*returns: path*/
 	for(var/obj/machinery/atmospherics/pipe/P in contents_of(loc))
 		if(P.piping_layer == piping_layer)
 			return null
 	return MSG(pipe_meter/no_pipe)
 
-/obj/item/pipe_meter/proc/fastened(datum/act/op/A)
+/obj/item/pipe_meter/proc/fastened(datum/act/op/A) as num
 	replace_with(src, /obj/machinery/meter, piping_layer)
 	return OP_OK
 
-/obj/item/pipe_meter/dropped(mob/user, equipping, slot)
+/obj/item/pipe_meter/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(loc)
 		setAttachLayer(piping_layer)
 
-/obj/item/pipe_meter/proc/setAttachLayer(new_layer = PIPING_LAYER_DEFAULT)
+/obj/item/pipe_meter/proc/setAttachLayer(new_layer = PIPING_LAYER_DEFAULT as num) as null
 	set_piping_layer(new_layer)
 
 /obj/item/pipe_gsensor
@@ -299,8 +290,8 @@ CAPABILITIES(/obj/item/pipe_meter)
 	icon_state = "gsensor0"
 	item_state = "buildpipe"
 	w_class = ITEMSIZE_LARGE
-	var/label = null
-	var/id_tag
+	var/label = null //: text|null
+	var/id_tag //: text|null
 	var/output = 3 as num
 
 MSG_DEF_SELF(pipe_gsensor/fastened, "You fasten the sensor down.")
@@ -308,7 +299,7 @@ MSG_DEF_SELF(pipe_gsensor/fastened, "You fasten the sensor down.")
 CAPABILITIES(/obj/item/pipe_gsensor)
 	op("fasten", tool(TOOL_WRENCH), label("Fasten"), wait(0), says(MSG(pipe_gsensor/fastened)), then(PROC_REF(fastened)))
 
-/obj/item/pipe_gsensor/proc/fastened(datum/act/op/A)
+/obj/item/pipe_gsensor/proc/fastened(datum/act/op/A) as num
 	var/obj/machinery/air_sensor/air_sensor = new /obj/machinery/air_sensor(loc)
 	air_sensor.id_tag = id_tag
 	air_sensor.set_output(output)

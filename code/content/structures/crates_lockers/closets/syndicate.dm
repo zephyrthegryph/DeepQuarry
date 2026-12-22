@@ -51,7 +51,7 @@ CAPABILITIES(/obj/structure/closet/syndicate/resources)
 
 /// Rolled contents (initial_contents()): one roll of 1-50 decides how deep into the stash list it goes. A mapper who filled the locker
 /// keeps their contents alone.
-/obj/structure/closet/syndicate/resources/proc/roll_stash(datum/roller/R)
+/obj/structure/closet/syndicate/resources/proc/roll_stash(datum/roller/R) as /list /*returns: list(path)*/
 	if(length(starts_with))
 		return null
 	var/pickednum = R.number(1, 50)

@@ -6,7 +6,7 @@
 	var/flipped = 0 as num
 	special_handling = TRUE
 
-/obj/item/clothing/head/soft/dropped(mob/user, equipping, slot)
+/obj/item/clothing/head/soft/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	set_icon_state(initial(icon_state))
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/clothing/head/soft)
 	op("flip", in_hand(), label("Flip"), then(PROC_REF(soft_cap_flip_self)))
 
 /// Old attack_self.
-/obj/item/clothing/head/soft/proc/soft_cap_flip_self(datum/act/op/A)
+/obj/item/clothing/head/soft/proc/soft_cap_flip_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_flipped(!flipped)
 	if(flipped)

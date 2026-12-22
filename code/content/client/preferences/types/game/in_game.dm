@@ -8,11 +8,11 @@
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/micro_pickup/apply_to_client(client/client, value)
+/datum/preference/toggle/micro_pickup/apply_to_client(client/client, value as num)
 	(client?.mob)?.sync_game_settings()
 
 /// Copies the player's game settings that the mob's own state carries onto the mob they play (at Login, and when a setting changes).
-/mob/proc/sync_game_settings()
+/mob/proc/sync_game_settings() as null
 	return
 
 /mob/living/sync_game_settings()

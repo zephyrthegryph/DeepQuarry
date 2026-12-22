@@ -11,7 +11,7 @@ CAPABILITIES(/obj/item/wheelchair)
 	op("unfold", in_hand(), label("Unfold"), then(PROC_REF(unfolded)))
 
 /// The folded chair is set up where its carrier stands, and is used up.
-/obj/item/wheelchair/proc/unfolded(datum/act/op/A)
+/obj/item/wheelchair/proc/unfolded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/structure/bed/chair/wheelchair/R = new unfolded_type(user.loc)
 	R.add_fingerprint(user)

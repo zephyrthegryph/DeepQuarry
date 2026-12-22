@@ -27,9 +27,9 @@ REGISTRY_MEMBERSHIP(/turf/simulated/floor/water/digestive_enzymes/nanites, REGIS
 	/// The mob fed by the nanites: a relation view.
 	var/mob/living/moblink
 	var/obj/machinery/power/smes/linkedsmes //when the nanites digest something, it becomes power in an SMES (a relation view)
-	var/id = null
+	var/id = null //: num|text|null
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/find_local_smes()
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/find_local_smes() as null
 	for(var/obj/machinery/power/smes/tolink in REGISTRY_MEMBERS(REGISTRY_SMES))
 		if(!tolink)
 			continue
@@ -49,10 +49,10 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	op("nanites_ai", remote(), label("Interface"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), when(req(PROC_REF(ai_interface_ok))), asks(/datum/prompt/choice/nanite_state, fields = list("from_ai" = TRUE), step = "state"), asks(/datum/prompt/choice/nanite_targets, fields = list("from_ai" = TRUE), step = "targets", when_proc = PROC_REF(state_is_on)), then(PROC_REF(nanites_ai_chosen)))
 
 /// Old attack_hand: a protean (a human with a NIF) may interface with the pool while nobody else holds it.
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/hand_interface_ok(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/hand_interface_ok(datum/act/op/A) /*returns: path*/
 	return (read_once(hand_interface_open(A.actor))) ? null : MSG(req_failed) // who holds the goop and who stands where is asked when the click is made
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/hand_interface_open(mob/living/user)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/hand_interface_open(mob/living/user) as num
 	var/mob/living/nutrienttarget = moblink
 	var/obj/machinery/power/smes/smes = linkedsmes
 	if(target_present() && (user != nutrienttarget))//prioritize this here, so mobs can turn the turf off
@@ -66,19 +66,19 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 
 /// Old attack_ai. Cyborgs (shells included) never reached it: turfs send their Use to
 /// attack_hand (silicon_hand(robots = TRUE)), so they fall through to the hand op.
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/ai_interface_ok(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/ai_interface_ok(datum/act/op/A) /*returns: path*/
 	return (read_once(ai_interface_open(A.actor))) ? null : MSG(req_failed) // who holds the goop and who stands near it is asked when the click is made
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/ai_interface_open(mob/user)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/ai_interface_open(mob/user) as num
 	var/mob/living/nutrienttarget = moblink
 	if(target_present())
 		if(istype(nutrienttarget, /mob/living/silicon/ai) && user != nutrienttarget)//first come first serve, for AI
-			if(!locate_in_list(range(1, src), user))// AI can always control adjacent nanite tiles
+			if(!locate_in_list(exterior_range(1, src), user))// AI can always control adjacent nanite tiles
 				return FALSE
 	return TRUE
 
 /// The second question is asked only when the first answer was On.
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/state_is_on(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/state_is_on(datum/act/op/A) as num
 	return A.step_value("state") == "On"
 
 /// Interfacing with nanite goop: on or off, then (on) what it recycles. A person must stay next
@@ -115,17 +115,17 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return
 	return QDELETED(answerer) ? "gone" : null
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_hand_chosen(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_hand_chosen(datum/act/op/A) as num
 	check_target() // a goop whose holder is gone turns itself off before it is taken over
 	nanite_interface_chosen(A.actor, A.step_value("state"), A.step_value("targets"))
 	return OP_OK
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_ai_chosen(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_ai_chosen(datum/act/op/A) as num
 	check_target()
 	nanite_ai_interface_chosen(A.actor, A.step_value("state"), A.step_value("targets"))
 	return OP_OK
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanite_interface_chosen(mob/living/carbon/human/checker, state, targets)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanite_interface_chosen(mob/living/carbon/human/checker, state, targets) as null
 	switch(state)
 		if("On")
 			if(!targets)
@@ -141,15 +141,15 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 				act_message(checker, src, MSG_SELF(span_warning("You begin to interface with %T%.")), MSG_OTHERS(span_warning("%U% inspects %T%")))
 				perform_op(checker, src, "nanites_interface_off", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_interface_off_done(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_interface_off_done(datum/act/op/A) as num
 	toggle_all(FALSE)
 	return OP_OK
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_interface_on_done(datum/act/op/A)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanites_interface_on_done(datum/act/op/A) as num
 	interface_on(A.actor, A.arg("choice"))
 	return OP_OK
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/interface_on(mob/user, choice2)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/interface_on(mob/user, choice2) as null
 	rel_set(src, nameof(moblink), user)
 	switch(choice2)
 		if("None")
@@ -168,7 +168,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 			rel_set(src, nameof(moblink), user)
 			toggle_all(TRUE, TRUE)
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanite_ai_interface_chosen(mob/user, state, choice2)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/nanite_ai_interface_chosen(mob/user, state, choice2) as null
 	switch(state)
 		if("On")
 			if(!choice2)
@@ -247,7 +247,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return TRUE
 
 /// The one who holds the goop while still in the area (or an AI on its SMES), or FALSE. Pure: the requirements ask it.
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/target_present()
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/target_present() /*returns: num|/mob/living|/mob/living/silicon/ai*/
 	READS_FROM() // where the owner and the goop stand now
 	var/mob/living/nutrienttarget = moblink
 	var/obj/machinery/power/smes/smes = linkedsmes
@@ -261,7 +261,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 	return FALSE
 
 /// target_present(); a goop whose holder is gone turns itself off.
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/check_target()//check if the target is in the area, or if this is a
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/check_target() /*returns: num|/mob/living|/mob/living/silicon/ai*///check if the target is in the area, or if this is a
 	. = target_present()
 	if(!.)
 		toggle_all(FALSE)
@@ -333,7 +333,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		nutrients += how_much
 	give_nutrients(nutrients)
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/give_nutrients(amt)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/give_nutrients(amt as num) as null
 	var/mob/living/nutrienttarget = moblink
 	var/obj/machinery/power/smes/smes = linkedsmes
 	if(smes)
@@ -355,7 +355,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 		return return_air() //Nanites should always be nonlethal until the AI turns on digestion
 	return ..()
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/toggle_all(on = TRUE, digest = FALSE, robot = FALSE, synth = FALSE)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/toggle_all(on = TRUE as num, digest = FALSE as num, robot = FALSE as num, synth = FALSE as num) as null
 	var/mob/living/nutrienttarget = moblink
 	for(var/turf/simulated/floor/water/digestive_enzymes/nanites/nanites in REGISTRY_MEMBERS(REGISTRY_NANITE_TURFS))
 		if(nanites.id == id)
@@ -364,7 +364,7 @@ CAPABILITIES(/turf/simulated/floor/water/digestive_enzymes/nanites)
 				rel_set(nanites, nameof(nanites.moblink), nutrienttarget)
 			nanites.select_state(on, digest, robot, synth)
 
-/turf/simulated/floor/water/digestive_enzymes/nanites/proc/select_state(on = TRUE, digest = FALSE, robot = FALSE, synth = FALSE)
+/turf/simulated/floor/water/digestive_enzymes/nanites/proc/select_state(on = TRUE as num, digest = FALSE as num, robot = FALSE as num, synth = FALSE as num) as null
 	if(!on)
 		name = "nanite-infested tiles."
 		desc = "This section of reinforced plating appears to host a colony of nanites between the tiles"

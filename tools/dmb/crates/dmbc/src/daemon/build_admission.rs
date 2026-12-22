@@ -56,11 +56,13 @@ mod tests {
             cache_root: None,
             record_inputs: None,
             replay_inputs: None,
+            live_base: None,
             artifact_directory: None,
             no_daemon: false,
             trace_path: None,
             warnings: Default::default(),
             emit_image: None,
+            native_bundle: false,
         }
     }
     #[test]

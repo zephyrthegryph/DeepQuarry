@@ -7,7 +7,7 @@
 	exercise_album()
 	test_driver_end()
 
-/datum/unit_test/round2_silicon_album_delete/proc/exercise_album()
+/datum/unit_test/round2_silicon_album_delete/proc/exercise_album() as null
 	var/turf/surface = test_floor()
 	var/mob/living/silicon/robot/user = allocate(/mob/living/silicon/robot, surface)
 	user.disconnect_from_ai(TRUE)

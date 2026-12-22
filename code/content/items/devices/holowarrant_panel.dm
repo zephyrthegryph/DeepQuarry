@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/holowarrant)
 
 /// /obj/item/holowarrant's window data.
 /obj/item/holowarrant/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	if(!active())
 		data["loaded"] = FALSE
 		return data
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/holowarrant)
 	data["station"] = "[using_map.station_name]"
 	return data
 
-/obj/item/holowarrant/proc/show_content(mob/user)
+/obj/item/holowarrant/proc/show_content(mob/user) as null
 	if(!active())
 		return
 	tgui_interact(user)

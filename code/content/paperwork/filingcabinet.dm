@@ -39,13 +39,13 @@ CAPABILITIES(/obj/structure/filingcabinet)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Take apart"), starts(PROC_REF(dismantle_started)), begins(PROC_REF(dismantle_begins)), wait(1 SECOND), then(PROC_REF(screwdriver_act_tool_done)))
 
 /// Gathers the papers the map placed on its tile.
-/obj/structure/filingcabinet/proc/gather_papers()
+/obj/structure/filingcabinet/proc/gather_papers() as null
 	for(var/obj/item/I in contents_of(loc))
 		if(istype(I, /obj/item/paper) || istype(I, /obj/item/folder) || istype(I, /obj/item/photo) || istype(I, /obj/item/paper_bundle))
 			I.forceMove(src)
 
 /// Old attackby.
-/obj/structure/filingcabinet/proc/interaction_item(datum/act/op/A)
+/obj/structure/filingcabinet/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/P = A.held
 	if(istype(P, /obj/item/paper) || istype(P, /obj/item/folder) || istype(P, /obj/item/photo) || istype(P, /obj/item/paper_bundle))
@@ -58,13 +58,13 @@ CAPABILITIES(/obj/structure/filingcabinet)
 		to_chat(user, span_notice("You can't put [P] in [src]!"))
 	return OP_PASS
 
-/obj/structure/filingcabinet/proc/dismantle_started(datum/act/op/A)
+/obj/structure/filingcabinet/proc/dismantle_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/filingcabinet/proc/dismantle_begins(datum/act/op/A)
+/obj/structure/filingcabinet/proc/dismantle_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin taking the [name] apart.")
 
-/obj/structure/filingcabinet/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/structure/filingcabinet/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, TRUE)
@@ -78,16 +78,16 @@ CAPABILITIES(/obj/structure/filingcabinet)
 MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 
 /// Requirement: the cabinet holds something to browse.
-/obj/structure/filingcabinet/proc/has_files(datum/act/op/A)
+/obj/structure/filingcabinet/proc/has_files(datum/act/op/A) /*returns: path*/
 	return (contents_count(src) > 0) ? null : MSG(filingcabinet/empty)
 
 /// Old attack_hand.
-/obj/structure/filingcabinet/proc/interaction_hand(datum/act/op/A)
+/obj/structure/filingcabinet/proc/interaction_hand(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return TRUE
 
 /// Old attack_tk: rummage in an anchored cabinet at range (the op exists while it is anchored).
-/obj/structure/filingcabinet/proc/interaction_tk(datum/act/op/A)
+/obj/structure/filingcabinet/proc/interaction_tk(datum/act/op/A) as num
 	attack_self_tk(A.actor)
 	return TRUE
 
@@ -115,7 +115,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 
 	return data
 
-/obj/structure/filingcabinet/proc/ui_act_remove_object(datum/act/op/A, ref)
+/obj/structure/filingcabinet/proc/ui_act_remove_object(datum/act/op/A, ref /*: /obj/item */) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
@@ -125,7 +125,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 		open_animation()
 		SStgui.update_uis(src)
 
-/obj/structure/filingcabinet/proc/open_animation()
+/obj/structure/filingcabinet/proc/open_animation() as null
 	flick("[initial(icon_state)]-open",src)
 	play_sfx(src, SFX_BUREAUCRACY_FILINGCABINET)
 	after(src, 2 SECONDS, TYPE_PROC_REF(/atom, set_icon_state), with = list(initial(icon_state)))
@@ -136,7 +136,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 /obj/structure/filingcabinet/security
 	var/virgin = 1 as num
 
-/obj/structure/filingcabinet/security/proc/populate()
+/obj/structure/filingcabinet/security/proc/populate() as null
 	if(virgin)
 		for(var/datum/data/record/G in GLOB.data_core.general)
 			var/datum/data/record/S
@@ -179,7 +179,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 /obj/structure/filingcabinet/medical
 	var/virgin = 1 as num
 
-/obj/structure/filingcabinet/medical/proc/populate()
+/obj/structure/filingcabinet/medical/proc/populate() as null
 	if(virgin)
 		for(var/datum/data/record/G in GLOB.data_core.general)
 			var/datum/data/record/M
@@ -203,7 +203,7 @@ MSG_DEF_SELF(filingcabinet/empty, "It's empty.")
 						//before the records have been generated, so we do this inside the loop.
 
 /// The medical record that goes with `general`, or null.
-/obj/structure/filingcabinet/medical/proc/medical_record_of(datum/data/record/general)
+/obj/structure/filingcabinet/medical/proc/medical_record_of(datum/data/record/general) as /datum/data/record
 	for(var/datum/data/record/R in GLOB.data_core.medical)
 		if((R.fields["name"] == general.fields["name"] || R.fields["id"] == general.fields["id"]))
 			return R

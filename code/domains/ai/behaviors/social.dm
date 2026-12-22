@@ -11,7 +11,7 @@
 	eval_triggers = list(AI_TRIGGER_TARGET_CHANGED)
 	cooldown = 20 SECONDS
 
-	var/static/list/threats = list(
+	var/static/list/threats = list( //: list(text)
 		"snarls at",
 		"bares its teeth at",
 		"hisses at",
@@ -25,7 +25,7 @@
 	if(!owner || !threat)
 		return null
 	// Only when fresh — high score for one tick after target change, then nothing.
-	var/dist = get_dist(owner, threat)
+	var/dist = exterior_dist(owner, threat)
 	if(dist > brain.vision_range)
 		return null
 	// A warning is for someone the mob means to fight: a mob that is not hostile to them (a pet, a docile animal) never warns them,
@@ -33,7 +33,7 @@
 	if(brain.disposition_to(threat) > DISPOSITION_HOSTILE)
 		brain.trace("threaten suppressed: not hostile to [threat]")
 		return null
-	if(!(threat in view(brain.vision_range, owner)))
+	if(!(threat in exterior_seen(brain.vision_range, owner)))
 		brain.trace("threaten suppressed: cannot see [threat]")
 		return null
 	return AI_RESULT(45, threat)

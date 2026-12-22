@@ -1,4 +1,4 @@
-/datum/reagent/hepanephrodaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/hepanephrodaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	daxon_affect(M, removed)
 
 /datum/reagent/hepanephrodaxon
@@ -23,7 +23,7 @@ TYPE_TABLE(/datum/reagent/hepanephrodaxon, daxon_organs, list(O_LIVER, O_KIDNEYS
 
 TYPE_TABLE(/datum/reagent/hepanephrodaxon, daxon_partners, list(REAGENT_ID_CORDRADAXON, REAGENT_ID_PERIDAXON))
 
-/datum/reagent/hepanephrodaxon/daxon_clash(mob/living/carbon/human/H, removed)
+/datum/reagent/hepanephrodaxon/daxon_clash(mob/living/carbon/human/H, removed as num)
 	if(prob(5))
 		H.vomit(1)
 	else if(prob(5))

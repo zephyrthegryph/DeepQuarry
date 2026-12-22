@@ -1,4 +1,4 @@
-/mob/living/silicon/robot/drone/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/silicon/robot/drone/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	if(local_transmit)
 		if (src.client)
 			if(client.prefs.muted & MUTE_IC)
@@ -22,7 +22,7 @@
 		if (stat)
 			return 0
 
-		var/list/listeners = hearers(5,src)
+		var/list/listeners /*: list(/atom|/mob/living/silicon/robot/drone) */ = exterior_hearers(5,src)
 		listeners |= src
 
 		for(var/mob/living/silicon/D in listeners)

@@ -77,13 +77,13 @@
 
 	// Other
 	/// Reagent ids that cure this disease (all of them with NEEDS_ALL_CURES).
-	var/list/cures
+	var/list/cures //: list(list(text|path))
 	var/cure_chance = 8 as num
 	var/permeability_mod = 1 as num
 	var/danger = DISEASE_MINOR as text
 	/// Organ typepaths the host must have; losing one ends the disease.
-	var/list/required_organs
-	var/list/strain_data
+	var/list/required_organs //: list(path)
+	var/list/strain_data //: list(text = json)
 	var/initial = TRUE as num
 
 	/// The host immune response, 0..CONTAGION_IMMUNITY_CLEAR.
@@ -123,7 +123,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 /// Viable on the declared body plans and biologies (a strain carrying
 /// INFECT_SYNTHETICS also takes synthetic and nanoform bodies), and only on
 /// hosts that carry every required organ.
-/datum/affliction/contagion/can_afflict(datum/body/target_body, location)
+/datum/affliction/contagion/can_afflict(datum/body/target_body, location /*: /obj/item/organ/external */)
 	var/allowed = biology
 	if(global_flag_check(virus_modifiers, INFECT_SYNTHETICS))
 		allowed |= BIOLOGY_SYNTHETIC | BIOLOGY_NANOFORM
@@ -134,7 +134,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 		return FALSE
 	return has_required_organs(H)
 
-/datum/affliction/contagion/proc/has_required_organs(mob/living/carbon/human/H)
+/datum/affliction/contagion/proc/has_required_organs(mob/living/carbon/human/H) as num
 	for(var/organ in required_organs)
 		if(locate_in_list(H.internal_organ_list(), organ))
 			continue
@@ -161,12 +161,12 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 	rel_clear(src, nameof(host))
 	type_every_stop(src) // on_added() arms it again on the next body
 
-/datum/affliction/contagion/proc/try_infect(mob/living/infectee, make_copy = TRUE)
+/datum/affliction/contagion/proc/try_infect(mob/living/infectee, make_copy = TRUE as num) /*returns: num|/datum/affliction/contagion*/
 	return infect(infectee, make_copy)
 
 /// Put this contagion (a copy of it, by default) into `infectee`'s body.
 /// Returns the attached contagion, or null.
-/datum/affliction/contagion/proc/infect(mob/living/infectee, make_copy = TRUE)
+/datum/affliction/contagion/proc/infect(mob/living/infectee, make_copy = TRUE as num) as /datum/affliction/contagion
 	if(!infectee?.body)
 		return null
 	var/datum/affliction/contagion/D = make_copy ? Copy() : src
@@ -183,12 +183,12 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 
 /// Severity mirrors the stage, so pain/consciousness scaling, symptom bands
 /// and factor bands follow the disease's course.
-/datum/affliction/contagion/proc/sync_severity()
+/datum/affliction/contagion/proc/sync_severity() as null
 	if(max_stages <= 0)
 		return
 	set_severity(round(100 * clamp(stage, 1, max_stages) / max_stages))
 
-/datum/affliction/contagion/set_stage(new_stage)
+/datum/affliction/contagion/set_stage(new_stage as num|text)
 	new_stage = clamp(new_stage, 1, max(max_stages, 1))
 	if(new_stage == stage)
 		return FALSE
@@ -201,7 +201,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 	return TRUE
 
 /// Called when the stage moves.
-/datum/affliction/contagion/proc/OnStageChange(old_stage)
+/datum/affliction/contagion/proc/OnStageChange(old_stage as num|text) as null
 	return
 
 /// The affliction severity model is replaced by the stage model: severity
@@ -215,7 +215,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 /// Continuous treatment (regeneration, antimicrobials) feeds the immune
 /// response. Instant restoration (admin, magic) cures outright; any other
 /// instant mend that reaches a contagion is a one-off immune boost.
-/datum/affliction/contagion/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/contagion/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(continuous)
 		pending_immunity += amount
 		return amount
@@ -226,12 +226,12 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 	return amount
 
 /// Worsening tags slow the immune response.
-/datum/affliction/contagion/receive_worsening(amount)
+/datum/affliction/contagion/receive_worsening(amount as num)
 	pending_immunity -= amount
 
 /// Reagent cures present in the host: the count found, or 0 when
 /// NEEDS_ALL_CURES is set and one is missing.
-/datum/affliction/contagion/proc/has_cure()
+/datum/affliction/contagion/proc/has_cure() as num
 	if(!(disease_flags & CURABLE) || !body)
 		return 0
 	var/cures_found = 0
@@ -244,7 +244,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 
 /// Immunity gained this tick: continuous treatment, lying down (bed rest),
 /// the strong-immunity trait, scaled by how immunogenic the pathogen is.
-/datum/affliction/contagion/proc/immune_gain()
+/datum/affliction/contagion/proc/immune_gain() as num
 	var/gain = pending_immunity
 	pending_immunity = 0
 	if(!host)
@@ -308,7 +308,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 /// Per-type stage effects, run once per tick while the disease is active
 /// (not dormant, not a carrier without a cure). Returns FALSE when there is
 /// no host to act on.
-/datum/affliction/contagion/proc/stage_act()
+/datum/affliction/contagion/proc/stage_act() as num
 	if(!host || QDELETED(src) || !body)
 		return FALSE
 	set_stage(min(stage, max_stages))
@@ -319,7 +319,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 
 /// Resolve the disease. `add_resistance` leaves lasting immunity on the body
 /// when the disease allows it.
-/datum/affliction/contagion/cure(add_resistance = TRUE)
+/datum/affliction/contagion/cure(add_resistance = TRUE as num)
 	if(body && add_resistance && (disease_flags & CAN_RESIST))
 		body.add_contagion_immunity(GetDiseaseID())
 	..()
@@ -344,7 +344,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 	return "[label] ([lowertext(form)], stage [stage]/[max_stages])"
 
 /datum/affliction/contagion/diagnostic_hint(datum/diagnostic_profile/P)
-	var/list/parts = list()
+	var/list/parts /*: list(text) */ = list()
 	if(spread_text)
 		parts += "Spread: [spread_text]"
 	if(cure_text)
@@ -362,59 +362,59 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 		.[id] = (.[id] || 0) + cure_chance
 
 /// The reference book and describing profiles read clinical_description.
-/datum/affliction/contagion/configure(location)
+/datum/affliction/contagion/configure(location /*: /obj/item/organ */)
 	if(!clinical_description && desc)
 		set_clinical_description(desc)
 
 
 // --- Identity and copies -------------------------------------------------------
 
-/datum/affliction/contagion/proc/IsSame(datum/affliction/contagion/D)
+/datum/affliction/contagion/proc/IsSame(datum/affliction/contagion/D) as num
 	if(ispath(D))
 		return istype(src, D)
 	return istype(src, D.type)
 
 /// A detached copy carrying this strain: its data and modifiers.
-/datum/affliction/contagion/proc/Copy()
+/datum/affliction/contagion/proc/Copy() as /datum/affliction/contagion
 	var/datum/affliction/contagion/D = new type()
 	D.strain_data = LAZYCOPY(strain_data)
 	D.set_virus_modifiers(virus_modifiers & ~(PROCESSING | HAS_TIMER))
 	return D
 
-/datum/affliction/contagion/proc/GetDiseaseID()
+/datum/affliction/contagion/proc/GetDiseaseID() as text
 	return "[type]"
 
-/datum/affliction/contagion/proc/IsSpreadByBlood()
+/datum/affliction/contagion/proc/IsSpreadByBlood() as num
 	return !!(spread_flags & DISEASE_SPREAD_BLOOD)
 
-/datum/affliction/contagion/proc/IsSpreadByFluids()
+/datum/affliction/contagion/proc/IsSpreadByFluids() as num
 	return !!(spread_flags & DISEASE_SPREAD_FLUIDS)
 
-/datum/affliction/contagion/proc/IsSpreadByTouch()
+/datum/affliction/contagion/proc/IsSpreadByTouch() as num
 	return !!(spread_flags & DISEASE_SPREAD_CONTACT)
 
-/datum/affliction/contagion/proc/IsSpreadByAir()
+/datum/affliction/contagion/proc/IsSpreadByAir() as num
 	return !!(spread_flags & DISEASE_SPREAD_AIRBORNE)
 
 /// Can it pass to another host at all (special and non-contagious strains don't)?
-/datum/affliction/contagion/proc/is_spreadable()
+/datum/affliction/contagion/proc/is_spreadable() as num
 	return !(spread_flags & (DISEASE_SPREAD_SPECIAL | DISEASE_SPREAD_NON_CONTAGIOUS))
 
 // Called when the disease starts acting on a host
-/datum/affliction/contagion/proc/Start()
+/datum/affliction/contagion/proc/Start() as null
 	return
 
 // Called when a disease is removed from a mob
-/datum/affliction/contagion/proc/End()
+/datum/affliction/contagion/proc/End() as null
 	return
 
 /// Called when the host dies (engineered strains fire their traits' death effects). The spread lane
 /// needs nothing here: it reads "host.stat" as a derived input.
-/datum/affliction/contagion/proc/OnDeath()
+/datum/affliction/contagion/proc/OnDeath() as null
 	return
 
 // Adds a virus to the virus DB
-/datum/affliction/contagion/proc/addToDB()
+/datum/affliction/contagion/proc/addToDB() as num
 	if(GetDiseaseID() in GLOB.virusDB)
 		return FALSE
 
@@ -432,7 +432,7 @@ REGISTRY_MEMBERSHIP(/datum/affliction/contagion, REGISTRY_ACTIVE_DISEASES)
 
 	return TRUE
 
-/proc/get_disease_danger_value(danger)
+/proc/get_disease_danger_value(danger as text) as num
 	switch(danger)
 		if(DISEASE_BENEFICIAL)
 			return 1

@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/slot_machine)
 	else
 		after(src, rand(0 SECONDS, 1.5 SECONDS), PROC_REF(lose_power))
 
-/obj/machinery/slot_machine/proc/wrench_used(datum/act/op/A)
+/obj/machinery/slot_machine/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(work_busy(src))
 		to_chat(user, span_notice("The slot machine is currently running."))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/slot_machine)
 	return OP_DECLINE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/slot_machine/proc/not_running_holds(datum/act/op/A)
+/obj/machinery/slot_machine/proc/not_running_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = not_running(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -72,10 +72,10 @@ CAPABILITIES(/obj/machinery/slot_machine)
 MSG_DEF_SELF(slot_machine/unanchored, "the slot machine isn't secured")
 
 /// Requirement: the reels aren't spinning.
-/obj/machinery/slot_machine/proc/not_running(mob/user, atom/target, obj/item/held)
+/obj/machinery/slot_machine/proc/not_running(mob/user, atom/target, obj/item/held) as num
 	return !work_busy(src)
 
-/obj/machinery/slot_machine/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/slot_machine/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/spacecasinocash))
@@ -88,7 +88,7 @@ MSG_DEF_SELF(slot_machine/unanchored, "the slot machine isn't secured")
 
 	return OP_OK
 
-/obj/machinery/slot_machine/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user)
+/obj/machinery/slot_machine/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user) as null
 	if (ispowered == 0)
 		return
 	if (isbroken)
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/station_slot_machine)
 	else
 		after(src, rand(0 SECONDS, 1.5 SECONDS), PROC_REF(lose_power))
 
-/obj/machinery/station_slot_machine/proc/wrench_used(datum/act/op/A)
+/obj/machinery/station_slot_machine/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(work_busy(src))
 		to_chat(user, span_notice("The slot machine is currently running."))
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/machinery/station_slot_machine)
 	return OP_DECLINE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/station_slot_machine/proc/not_running_holds(datum/act/op/A)
+/obj/machinery/station_slot_machine/proc/not_running_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = not_running(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -212,10 +212,10 @@ CAPABILITIES(/obj/machinery/station_slot_machine)
 MSG_DEF_SELF(station_slot_machine/unanchored, "the slot machine isn't secured")
 
 /// Requirement: the reels aren't spinning.
-/obj/machinery/station_slot_machine/proc/not_running(mob/user, atom/target, obj/item/held)
+/obj/machinery/station_slot_machine/proc/not_running(mob/user, atom/target, obj/item/held) as num
 	return !work_busy(src)
 
-/obj/machinery/station_slot_machine/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/station_slot_machine/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/spacecash))
@@ -228,7 +228,7 @@ MSG_DEF_SELF(station_slot_machine/unanchored, "the slot machine isn't secured")
 
 	return OP_OK
 
-/obj/machinery/station_slot_machine/proc/insert_cash(obj/item/spacecash/cashmoney, mob/user)
+/obj/machinery/station_slot_machine/proc/insert_cash(obj/item/spacecash/cashmoney, mob/user) as null
 	if (ispowered == 0)
 		return
 	if (isbroken)
@@ -282,7 +282,7 @@ MSG_DEF_SELF(station_slot_machine/unanchored, "the slot machine isn't secured")
 
 	after(src, 5 SECONDS, PROC_REF(show_result), with = list(user, symbol1, symbol2, symbol3))
 
-/obj/machinery/slot_machine/proc/show_result(mob/user, symbol1, symbol2, symbol3)
+/obj/machinery/slot_machine/proc/show_result(mob/user, symbol1, symbol2, symbol3) as null
 	var/output //Output variable to send out in chat after the large if statement.
 	var/winnings = 0 //How much money will be given if any.
 	var/celebrate = 0
@@ -343,11 +343,11 @@ MSG_DEF_SELF(station_slot_machine/unanchored, "the slot machine isn't secured")
 		src.confetti_spread.attach(src) //If somehow people start dragging slot machine
 		confetti_spread.start_repeatedly(confetti_strength, 1 SECOND)
 
-/obj/machinery/slot_machine/proc/pay_out(winnings)
+/obj/machinery/slot_machine/proc/pay_out(winnings as num) as null
 	spawn_casinochips(winnings, src.loc)
 	set_slot_phase(null)
 
-/obj/machinery/station_slot_machine/proc/show_result(mob/user, symbol1, symbol2, symbol3)
+/obj/machinery/station_slot_machine/proc/show_result(mob/user, symbol1, symbol2, symbol3) as null
 	var/output //Output variable to send out in chat after the large if statement.
 	var/winnings = 0 //How much money will be given if any.
 	var/platinumwin = 0 // If you win the platinum chip or not
@@ -413,12 +413,12 @@ MSG_DEF_SELF(station_slot_machine/unanchored, "the slot machine isn't secured")
 		src.confetti_spread.attach(src) //If somehow people start dragging slot machine
 		confetti_spread.start_repeatedly(confetti_strength, 1 SECOND)
 
-/obj/machinery/station_slot_machine/proc/pay_out(winnings)
+/obj/machinery/station_slot_machine/proc/pay_out(winnings as num) as null
 	spawn_money(winnings, src.loc)
 	set_slot_phase(null)
 
-/obj/machinery/slot_machine/proc/lose_power()
+/obj/machinery/slot_machine/proc/lose_power() as null
 	set_ispowered(0)
 
-/obj/machinery/station_slot_machine/proc/lose_power()
+/obj/machinery/station_slot_machine/proc/lose_power() as null
 	set_ispowered(0)

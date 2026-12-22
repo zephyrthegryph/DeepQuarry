@@ -16,7 +16,7 @@
 	if(armed)
 		activate()
 
-/datum/computer_file/program/revelation/proc/activate()
+/datum/computer_file/program/revelation/proc/activate() as null
 	var/obj/item/modular_computer/target = computer()
 	if(!target)
 		return
@@ -43,15 +43,15 @@ CAPABILITIES(/datum/computer_file/program/revelation)
 	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), armed = bool())
 	op("PRG_obfuscate", ui_act("PRG_obfuscate", arg("new_name", schema_text(4096))), then(PROC_REF(ui_act_prg_obfuscate)))
 
-/datum/computer_file/program/revelation/proc/ui_act_prg_arm(datum/act/op/A)
+/datum/computer_file/program/revelation/proc/ui_act_prg_arm(datum/act/op/A) as num
 	set_armed(!armed)
 	return OP_OK
 
-/datum/computer_file/program/revelation/proc/ui_act_prg_activate(datum/act/op/A)
+/datum/computer_file/program/revelation/proc/ui_act_prg_activate(datum/act/op/A) as num
 	activate()
 	return OP_OK
 
-/datum/computer_file/program/revelation/proc/ui_act_prg_obfuscate(datum/act/op/A, new_name)
+/datum/computer_file/program/revelation/proc/ui_act_prg_obfuscate(datum/act/op/A, new_name as text) as num
 	var/newname = new_name
 	if(!newname)
 		return

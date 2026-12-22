@@ -6,18 +6,18 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// A searcher with a ckey: the pile marks searchers by it.
-/datum/unit_test/loot_search_op/proc/searcher(key)
+/datum/unit_test/loot_search_op/proc/searcher(key as text) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = person()
 	bind_player(H, key, as_ckey = TRUE)
 	return H
 
 /// Takes the ckeys off the test mobs (a mob that still has one leaves a ghost behind when it is deleted).
-/datum/unit_test/loot_search_op/proc/forget_keys()
+/datum/unit_test/loot_search_op/proc/forget_keys() as null
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
 		bind_player(H, null, as_ckey = TRUE)
 
 /// The things on the test floor that are not the pile or a person.
-/datum/unit_test/loot_search_op/proc/found_on_floor()
+/datum/unit_test/loot_search_op/proc/found_on_floor() as /list
 	. = list()
 	for(var/atom/movable/AM as anything in contents_of(run_loc_floor_bottom_left))
 		if(istype(AM, /obj/structure/loot_pile) || ismob(AM) || istype(AM, /obj/effect/landmark))

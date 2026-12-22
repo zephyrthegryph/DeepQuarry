@@ -34,13 +34,13 @@ CAPABILITIES(/obj/item/defib_kit)
 	return bcell
 
 /// Its setup hook: the kit makes its paddles (it starts without a cell for rnd).
-/obj/item/defib_kit/proc/tether_paddles()
+/obj/item/defib_kit/proc/tether_paddles() as null
 	make_tethered(paddle_path)
 
 /obj/item/defib_kit/loaded //starts with a cell
 	bcell_type = /obj/item/cell/apc
 
-/obj/item/defib_kit/proc/get_paddles()
+/obj/item/defib_kit/proc/get_paddles() as /obj/item
 	return tethered_handheld()
 
 /obj/item/defib_kit/draw(datum/look/look)
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/defib_kit)
 		look.overlay("[stem]-nocell")
 
 /// Old attack_hand: let the tether swap the paddles into hand before falling through to pickup.
-/obj/item/defib_kit/proc/interaction_hand(datum/act/op/A)
+/obj/item/defib_kit/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// See important note in code/datums/behaviours/tethered_item.dm
 	if(tether_swap(user))
@@ -73,11 +73,11 @@ CAPABILITIES(/obj/item/defib_kit)
 	return OP_DECLINE
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). The worn pack is dragged into its wearer's hands.
-/obj/item/defib_kit/proc/drop_input(datum/act/input/A)
+/obj/item/defib_kit/proc/drop_input(datum/act/input/A) as num
 	drag_backpack_with_actor(A.actor)
 	return TRUE
 
-/obj/item/defib_kit/proc/drag_backpack_with_actor(mob/user)
+/obj/item/defib_kit/proc/drag_backpack_with_actor(mob/user) as null
 	if(ismob(src.loc))
 		if(!CanMouseDrop(src, user))
 			return
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/defib_kit)
 		M.put_in_any_hand_if_possible(src)
 
 
-/obj/item/defib_kit/proc/interaction_item(datum/act/op/A)
+/obj/item/defib_kit/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/defib_kit)
 		return TRUE
 	return OP_DECLINE
 
-/obj/item/defib_kit/proc/screwdriver_used(datum/act/op/A)
+/obj/item/defib_kit/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!bcell)
 		return OP_OK
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/defib_kit)
 	return OP_OK
 
 /// A sequencer on the kit works its paddles (their own emag, by key); the kit pays the card when they took it.
-/obj/item/defib_kit/proc/on_emag(datum/act/op/A)
+/obj/item/defib_kit/proc/on_emag(datum/act/op/A) as num
 	var/obj/item/shockpaddles/linked/paddles = get_paddles()
 	if(!paddles)
 		return OP_DECLINE
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	var/cooldown = 0 as num
 
 
-/obj/item/shockpaddles/proc/start_cooldown(delay)
+/obj/item/shockpaddles/proc/start_cooldown(delay as num) as null
 	set_cooldown(1)
 
 	after(src, delay, PROC_REF(recharged))
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 		look.state("[stem][wielded]_cooldown")
 
 /// Why `user` cannot use the paddles now, or null when they can. It never prints: the attack that asked shows the reason once.
-/obj/item/shockpaddles/proc/use_refusal(mob/user)
+/obj/item/shockpaddles/proc/use_refusal(mob/user) as text
 	if(op_claimed(src))
 		return "\The [src] are already in use."
 	if(!check_charge(chargecost))
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return null
 
 //Checks for various conditions to see if the mob is revivable
-/obj/item/shockpaddles/proc/can_defib(mob/living/carbon/human/H) //This is checked before doing the defib operation
+/obj/item/shockpaddles/proc/can_defib(mob/living/carbon/human/H) as text //This is checked before doing the defib operation
 	if((H.species.flags & NO_DEFIB))
 		return "buzzes, \"Incompatible physiology. Operation aborted.\""
 	else if(HAS_SYNTHETIC_BIOLOGY(H) && !use_on_synthetic)
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 
 	return null
 
-/obj/item/shockpaddles/proc/can_revive(mob/living/carbon/human/H) //This is checked right before attempting to revive
+/obj/item/shockpaddles/proc/can_revive(mob/living/carbon/human/H) as text //This is checked right before attempting to revive
 	// D11: there is nothing to restart without a heart.
 	if(H.should_have_organ(O_HEART) && !H.organ_in(O_HEART))
 		return "buzzes, \"Resuscitation failed - No cardiac activity: patient has no heart. Further attempts futile without replacement.\""
@@ -272,21 +272,21 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 
 	return null
 
-/obj/item/shockpaddles/proc/check_contact(mob/living/carbon/human/H)
+/obj/item/shockpaddles/proc/check_contact(mob/living/carbon/human/H) as num
 	if(!combat)
 		for(var/obj/item/clothing/cloth in list(H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM)))
 			if((worn_of(cloth).covers & UPPER_TORSO) && (worn_of(cloth).flags & THICKMATERIAL))
 				return FALSE
 	return TRUE
 
-/obj/item/shockpaddles/proc/check_vital_organs(mob/living/carbon/human/H)
+/obj/item/shockpaddles/proc/check_vital_organs(mob/living/carbon/human/H) as text
 	var/bad_vital = H.check_vital_organs()
 	if(!bad_vital) //All organs are A-OK. Let's go!
 		return null
 	//Otherwise, we have a bad vital organ, return a message to the user
 	return "buzzes, \"Resuscitation failed - Patient is vital organ ([bad_vital]) is missing / suffering extensive damage. Further attempts futile without surgical intervention.\""
 
-/obj/item/shockpaddles/proc/check_blood_level(mob/living/carbon/human/H)
+/obj/item/shockpaddles/proc/check_blood_level(mob/living/carbon/human/H) as num
 	if(!H.should_have_organ(O_HEART))
 		return FALSE
 
@@ -303,26 +303,26 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 		blood_volume *= 0.9
 	return blood_volume < H.blood_capacity()*H.species.blood_level_fatal
 
-/obj/item/shockpaddles/proc/check_charge(charge_amt)
+/obj/item/shockpaddles/proc/check_charge(charge_amt as num) as num
 	return 0
 
-/obj/item/shockpaddles/proc/checked_use(charge_amt)
+/obj/item/shockpaddles/proc/checked_use(charge_amt as num) as num
 	return 0
 
 /obj/item/shockpaddles/proc/get_power_cell() as /obj/item/cell
 	return null
 
-/obj/item/shockpaddles/proc/power_output_envelope(charge_amt)
+/obj/item/shockpaddles/proc/power_output_envelope(charge_amt as num) as num
 	var/obj/item/cell/power_cell = get_power_cell()
 	return power_cell ? power_cell.material_output_envelope(charge_amt, 1.5) : 1
 
-/obj/item/shockpaddles/proc/consume_enhanced_charge(charge_amt, output_envelope)
+/obj/item/shockpaddles/proc/consume_enhanced_charge(charge_amt as num, output_envelope) as num
 	if(!checked_use(charge_amt * output_envelope))
 		return FALSE
 	get_power_cell()?.material_record_enhanced_output(charge_amt, output_envelope)
 	return TRUE
 
-/obj/item/shockpaddles/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/shockpaddles/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	var/mob/living/carbon/human/H = M
 	if(!istype(H) || stance == I_HURT)
 		return ..() //Do a regular attack. Harm intent shocking happens as a hit effect
@@ -336,7 +336,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return ITEM_INTERACT_SUCCESS
 
 //Since harm-intent now skips the delay for deliberate placement, you have to be able to hit them in combat in order to shock people.
-/obj/item/shockpaddles/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/shockpaddles/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	if(ishuman(target))
 		var/refusal = use_refusal(user)
 		if(refusal)
@@ -349,7 +349,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return ..()
 
 // The revive chain: each timed op claims the paddles (op_claimed()) while it runs; the placing op starts the charging op when it ends.
-/obj/item/shockpaddles/proc/do_revive(mob/living/carbon/human/H, mob/user)
+/obj/item/shockpaddles/proc/do_revive(mob/living/carbon/human/H, mob/user) as num
 	var/mob/observer/dead/ghost = H.get_ghost()
 	if(ghost)
 		ghost.notify_revive("Someone is trying to resuscitate you. Re-enter your body if you want to be revived!", 'sound/effects/genetics.ogg', source = src)
@@ -360,10 +360,10 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return TRUE
 
 /// The patient walked off (or is gone) while the paddles were being placed or charged: the work ends.
-/obj/item/shockpaddles/proc/patient_left(mob/living/carbon/human/H, turf/spot)
+/obj/item/shockpaddles/proc/patient_left(mob/living/carbon/human/H, turf/spot) as num
 	return QDELETED(H) || get_turf(H) != spot
 
-/obj/item/shockpaddles/proc/do_revive_timed_done(datum/act/op/A)
+/obj/item/shockpaddles/proc/do_revive_timed_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/mob/user = A.actor
 	if(patient_left(H, A.arg("spot")))
@@ -386,10 +386,10 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return OP_OK
 
 /// How long the charge takes: the base charge time shortened by the output envelope.
-/obj/item/shockpaddles/proc/charge_wait(datum/act/op/A)
+/obj/item/shockpaddles/proc/charge_wait(datum/act/op/A) as num
 	return chargetime / A.arg("envelope")
 
-/obj/item/shockpaddles/proc/do_revive_charged(datum/act/op/A)
+/obj/item/shockpaddles/proc/do_revive_charged(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/mob/user = A.actor
 	var/output_envelope = A.arg("envelope")
@@ -451,7 +451,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 
 	log_and_message_admins("used \a [src] to revive [key_name(H)].", A.actor)
 
-/obj/item/shockpaddles/proc/do_electrocute(mob/living/carbon/human/H, mob/user, target_zone)
+/obj/item/shockpaddles/proc/do_electrocute(mob/living/carbon/human/H, mob/user, target_zone as text) as num
 	var/obj/item/organ/external/affecting = H.get_organ(target_zone)
 	if(!affecting)
 		to_chat(user, span_warning("They are missing that body part!"))
@@ -472,7 +472,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	perform_op(user, src, "electrocute", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("patient" = H, "spot" = get_turf(H), "zone" = target_zone, "envelope" = output_envelope))
 	return TRUE
 
-/obj/item/shockpaddles/proc/do_electrocute_timed_done(datum/act/op/A)
+/obj/item/shockpaddles/proc/do_electrocute_timed_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/mob/user = A.actor
 	var/target_zone = A.arg("zone")
@@ -500,7 +500,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	return OP_OK
 
 /// Revive the patient through return_from_death(). Returns TRUE, or the refusal reason.
-/obj/item/shockpaddles/proc/make_alive(mob/living/carbon/human/M)
+/obj/item/shockpaddles/proc/make_alive(mob/living/carbon/human/M) as num|text
 	M.body?.begin_revival_grace(src)
 	. = M.return_from_death("defibrillated", src, REVIVE_UNCONSCIOUS) //Life() can bring them back to consciousness if it needs to.
 	if(. != TRUE)
@@ -518,7 +518,7 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 	// s End
 	// SSgame_master.adjust_danger(-20) // We don't use SSgame_master yet.
 
-/obj/item/shockpaddles/proc/apply_brain_damage(mob/living/carbon/human/H)
+/obj/item/shockpaddles/proc/apply_brain_damage(mob/living/carbon/human/H) as null
 	if(!H.should_have_organ(O_BRAIN))
 		return // No brain.
 
@@ -533,10 +533,10 @@ CAPABILITIES(/obj/item/defib_kit/compact)
 		return // Revived before brain damage set in.
 	H.injure(INJURY_NEURAL, brain_damage, BP_HEAD, src, flags = INJURE_IGNORE_RESISTANCE)
 
-/obj/item/shockpaddles/proc/make_announcement(message, msg_class)
+/obj/item/shockpaddles/proc/make_announcement(message as text, msg_class as text) as null
 	audible_message(span_bold(span_info("\The [src]") + " [message]"), span_info("\The [src] vibrates slightly."), runemessage = "buzz")
 
-/obj/item/shockpaddles/proc/on_emag(datum/act/op/A)
+/obj/item/shockpaddles/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(safety)
 		set_safety(0)
@@ -560,7 +560,7 @@ CAPABILITIES(/obj/item/shockpaddles)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
 /// An EMP scrambles the safety.
-/obj/item/shockpaddles/proc/paddles_emp(datum/act/A)
+/obj/item/shockpaddles/proc/paddles_emp(datum/act/A) as null
 	var/new_safety = rand(0, 1)
 	if(safety != new_safety)
 		set_safety(new_safety)
@@ -580,7 +580,7 @@ CAPABILITIES(/obj/item/shockpaddles)
 	item_state = "defibpaddles0"
 	cooldowntime = (3 SECONDS)
 
-/obj/item/shockpaddles/robot/check_charge(charge_amt)
+/obj/item/shockpaddles/robot/check_charge(charge_amt as num)
 	if(isrobot(src.loc))
 		var/mob/living/silicon/robot/R = src.loc
 		return (R.cell && R.cell.check_charge(charge_amt))
@@ -590,7 +590,7 @@ CAPABILITIES(/obj/item/shockpaddles)
 		var/mob/living/silicon/robot/R = src.loc
 		return R.cell
 
-/obj/item/shockpaddles/robot/checked_use(charge_amt)
+/obj/item/shockpaddles/robot/checked_use(charge_amt as num)
 	if(isrobot(src.loc))
 		var/mob/living/silicon/robot/R = src.loc
 		return R.draw_power(ROBOT_CELL_JOULES(charge_amt), src)
@@ -605,7 +605,7 @@ CAPABILITIES(/obj/item/shockpaddles)
 /*
 	Shockpaddles that are linked to a base unit
 */
-/obj/item/shockpaddles/linked/check_charge(charge_amt)
+/obj/item/shockpaddles/linked/check_charge(charge_amt as num)
 	var/obj/item/defib_kit/base_unit = src?.tether_host()
 	return (base_unit.bcell && base_unit.bcell.check_charge(charge_amt))
 
@@ -613,11 +613,11 @@ CAPABILITIES(/obj/item/shockpaddles)
 	var/obj/item/defib_kit/base_unit = src?.tether_host()
 	return base_unit?.bcell
 
-/obj/item/shockpaddles/linked/checked_use(charge_amt)
+/obj/item/shockpaddles/linked/checked_use(charge_amt as num)
 	var/obj/item/defib_kit/base_unit = src?.tether_host()
 	return (base_unit.bcell && base_unit.bcell.checked_use(charge_amt))
 
-/obj/item/shockpaddles/linked/make_announcement(message, msg_class)
+/obj/item/shockpaddles/linked/make_announcement(message as text, msg_class as text)
 	var/obj/item/defib_kit/base_unit = src?.tether_host()
 	base_unit.audible_message(span_infoplain(span_bold("\The [base_unit]") + " [message]"), span_info("\The [base_unit] vibrates slightly."))
 
@@ -629,17 +629,17 @@ CAPABILITIES(/obj/item/shockpaddles)
 	desc = "A pair of shockpaddles powered by an experimental miniaturized reactor" //Inspired by the advanced e-gun
 	var/last_event = 0 as num
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
-	var/active = null
+	var/active = null //: num|null
 
 /// Reactor overload ticks left after an EMP; it irradiates the area while nonzero.
 /obj/item/shockpaddles/standalone/var/fail_counter = 0 as num
 CAPABILITIES(/obj/item/shockpaddles/standalone)
 	every(2 SECONDS, then(PROC_REF(standalone_step)), when = nameof(fail_counter))
 
-/obj/item/shockpaddles/standalone/check_charge(charge_amt)
+/obj/item/shockpaddles/standalone/check_charge(charge_amt as num)
 	return 1
 
-/obj/item/shockpaddles/standalone/checked_use(charge_amt)
+/obj/item/shockpaddles/standalone/checked_use(charge_amt as num)
 	radiation_pulse(
 		src,
 		max_range = 5,
@@ -649,7 +649,7 @@ CAPABILITIES(/obj/item/shockpaddles/standalone)
 	)
 	return 1
 
-/obj/item/shockpaddles/standalone/proc/standalone_step(datum/act/timer/A)
+/obj/item/shockpaddles/standalone/proc/standalone_step(datum/act/timer/A) as null
 	radiation_pulse(
 		src,
 		max_range = 5,
@@ -704,7 +704,7 @@ CAPABILITIES(/obj/item/shockpaddles/standalone)
 
 #undef DEFIB_TIME_LOSS
 
-/obj/item/shockpaddles/proc/recharged()
+/obj/item/shockpaddles/proc/recharged() as null
 	if(cooldown)
 		set_cooldown(0)
 

@@ -17,7 +17,7 @@
 	var/server_password = "" as text							// Optional password to download the file.
 	var/tmp/datum/computer_file/provided_file	// File which is provided to clients.
 	var/datum/computer_file/downloaded_file = null		// File which is being downloaded
-	var/list/connected_clients					// List of connected clients.
+	var/list/connected_clients /* List of connected clients. */ //: list(/datum/computer_file/program)
 	var/tmp/datum/computer_file/program/nttransfer/remote	// Client var, specifies who are we downloading from.
 	var/download_completion = 0 as num							// Download progress in GQ
 	var/actual_netspeed = 0 as num								// Displayed in the UI, this is the actual transfer speed.
@@ -39,7 +39,7 @@
 		if(!remote())
 			crash_download("Connection to remote server lost")
 
-/datum/computer_file/program/nttransfer/kill_program(forced = 0)
+/datum/computer_file/program/nttransfer/kill_program(forced = 0 as num)
 	if(downloaded_file) // Client mode, clean up variables for next use
 		finalize_download()
 
@@ -52,18 +52,18 @@
 	..(forced)
 
 // Finishes download and attempts to store the file on HDD
-/datum/computer_file/program/nttransfer/proc/finish_download()
+/datum/computer_file/program/nttransfer/proc/finish_download() as null
 	if(!computer() || !computer().hard_drive || !computer().hard_drive.store_file(downloaded_file))
 		set_error("I/O Error:  Unable to save file. Check your hard drive and try again.")
 	finalize_download()
 
 //  Crashes the download and displays specific error message
-/datum/computer_file/program/nttransfer/proc/crash_download(message)
+/datum/computer_file/program/nttransfer/proc/crash_download(message as text) as null
 	set_error(message ? message : "An unknown error has occurred during download")
 	finalize_download()
 
 // Cleans up variables for next use
-/datum/computer_file/program/nttransfer/proc/finalize_download()
+/datum/computer_file/program/nttransfer/proc/finalize_download() as null
 	if(remote())
 		rel_remove(remote(), nameof(/datum/computer_file/data/email_account::connected_clients), src)
 	own_clear(src, nameof(downloaded_file), OWN_DELETE) // null when finish_download() stored it
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 
 	data["upload_filelist"] = list()
 	if(upload_menu && computer()?.hard_drive)
-		var/list/all_files = list()
+		var/list/all_files /*: list(list(text = num|text)) */ = list()
 		for(var/datum/computer_file/F in computer().hard_drive.stored_files)
 			all_files.Add(list(list(
 			"uid" = F.uid,
@@ -119,7 +119,7 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 
 	data["servers"] = list()
 	if(GLOB.ntnet_global && !(downloaded_file || provided_file() || upload_menu))
-		var/list/all_servers = list()
+		var/list/all_servers /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/computer_file/program/nttransfer/P in GLOB.ntnet_global.fileservers)
 			if(!P.provided_file())
 				continue
@@ -138,13 +138,13 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 	return (server in read_once(GLOB.ntnet_global.fileservers)) ? server : null
 
 /// The server named offers a file behind a password: the password is asked.
-/datum/computer_file/program/nttransfer/proc/download_needs_password(datum/act/op/A)
+/datum/computer_file/program/nttransfer/proc/download_needs_password(datum/act/op/A) as text
 	var/datum/computer_file/program/nttransfer/P = server_with_uid(A.args["uid"])
 	if(!P)
 		P = remote()
 	return P && P.provided_file() && P.server_password
 
-/datum/computer_file/program/nttransfer/proc/ui_act_prg_downloadfile(datum/act/op/A, uid)
+/datum/computer_file/program/nttransfer/proc/ui_act_prg_downloadfile(datum/act/op/A, uid /*: /datum/computer_file/program/nttransfer */) as num
 	var/datum/computer_file/program/nttransfer/P = server_with_uid(uid)
 	if(P)
 		rel_set(src, nameof(/datum/computer_file/program/nttransfer::remote), P)
@@ -162,11 +162,11 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 	start_download()
 	return TRUE
 
-/datum/computer_file/program/nttransfer/proc/start_download()
+/datum/computer_file/program/nttransfer/proc/start_download() as null
 	rel_set(src, nameof(src.downloaded_file), remote().provided_file().clone())
 	rel_add(remote(), nameof(/datum/computer_file/data/email_account::connected_clients), src)
 
-/datum/computer_file/program/nttransfer/proc/ui_act_prg_reset(datum/act/op/A)
+/datum/computer_file/program/nttransfer/proc/ui_act_prg_reset(datum/act/op/A) as num
 	set_error("")
 	set_upload_menu(0)
 	finalize_download()
@@ -177,13 +177,13 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 	rel_clear(src, nameof(/datum/computer_file/program/nttransfer::provided_file))
 	return TRUE
 
-/datum/computer_file/program/nttransfer/proc/ui_act_prg_setpassword(datum/act/op/A)
-	var/pass = A.step_value("password")
+/datum/computer_file/program/nttransfer/proc/ui_act_prg_setpassword(datum/act/op/A) as null
+	var/pass = text_or_null(A.step_value("password"))
 	if(pass)
 		set_server_password(pass == "none" ? "" : pass)
 	SStgui.update_uis(src)
 
-/datum/computer_file/program/nttransfer/proc/ui_act_prg_uploadfile(datum/act/op/A, uid)
+/datum/computer_file/program/nttransfer/proc/ui_act_prg_uploadfile(datum/act/op/A, uid as num) as num
 	for(var/datum/computer_file/F in computer().hard_drive.stored_files)
 		if(F.uid == uid)
 			if(F.unsendable)
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/computer_file/program/nttransfer)
 	set_error("I/O Error: Unable to locate file on hard drive.")
 	return TRUE
 
-/datum/computer_file/program/nttransfer/proc/ui_act_prg_uploadmenu(datum/act/op/A)
+/datum/computer_file/program/nttransfer/proc/ui_act_prg_uploadmenu(datum/act/op/A) as num
 	set_upload_menu(1)
 	return TRUE
 

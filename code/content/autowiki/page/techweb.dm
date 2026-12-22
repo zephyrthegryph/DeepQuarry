@@ -21,10 +21,10 @@
 
 	return output
 
-/datum/autowiki/techweb/proc/valid_node(datum/techweb_node/node)
+/datum/autowiki/techweb/proc/valid_node(datum/techweb_node/node) as num
 	return !node.experimental
 
-/datum/autowiki/techweb/proc/generate_designs(list/design_ids)
+/datum/autowiki/techweb/proc/generate_designs(list/design_ids /*: list(text = num) */) as text
 	var/output = ""
 
 	for (var/design_id in design_ids)
@@ -36,7 +36,7 @@
 
 	return output
 
-/datum/autowiki/techweb/proc/generate_prerequisites(list/prereq_ids)
+/datum/autowiki/techweb/proc/generate_prerequisites(list/prereq_ids /*: list(text = num) */) as text
 	var/output = ""
 
 	for (var/prereq_id in prereq_ids)
@@ -53,7 +53,7 @@
 /datum/autowiki/techweb/experimental/valid_node(datum/techweb_node/node)
 	return node.experimental
 
-/proc/sort_research_nodes(node_id_a, node_id_b)
+/proc/sort_research_nodes(node_id_a, node_id_b) as num
 	var/datum/techweb_node/node_a = research_techweb_nodes()[node_id_a]
 	var/datum/techweb_node/node_b = research_techweb_nodes()[node_id_b]
 

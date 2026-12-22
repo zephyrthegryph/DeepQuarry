@@ -2,13 +2,13 @@
 
 /obj/item/fixture_param_probe
 	name = "param probe"
-	var/charge = 0
+	var/charge = 0 as num
 	var/label = "unlabelled"
 	var/mob/made_for = null
 	var/list/held_parts = null
 	/// What Initialize() saw: params are in place before the type's init code runs.
-	var/charge_at_init = null
-	var/label_at_init = null
+	var/charge_at_init = null //: num|null
+	var/label_at_init = null //: text|null
 
 CAPABILITIES(/obj/item/fixture_param_probe)
 	param(nameof(charge), int(0, 100), default = 5)
@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/fixture_param_probe)
 	param(nameof(made_for), /mob)
 	built_from(nameof(held_parts))
 
-/obj/item/fixture_param_probe/Initialize(mapload)
+/obj/item/fixture_param_probe/Initialize(mapload as num)
 	. = ..()
 	charge_at_init = charge
 	label_at_init = label
@@ -27,8 +27,8 @@ CAPABILITIES(/obj/item/fixture_param_probe)
 /// A plain datum with a param: make() sets it before New() returns, and the required one is reported when missing.
 /datum/param_record
 	var/amount = 0
-	var/needed = null
-	var/amount_in_new = null
+	var/needed = null //: num|null
+	var/amount_in_new = null //: num|null
 
 CAPABILITIES(/datum/param_record)
 	param(nameof(amount), num(0, 10))

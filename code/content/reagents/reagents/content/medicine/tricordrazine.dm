@@ -25,7 +25,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	medallergen_type = MEDALLERGEN_TRICORD
 
-/datum/reagent/tricordrazine/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/tricordrazine/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.status_at_least(STAT_DRUGGED, 5)
 	M.status_at_least(STAT_CONFUSED, 5)

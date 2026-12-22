@@ -78,9 +78,9 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 	var/nearby = 0
 	if(brain.perceives())
 		for(var/mob/living/M as anything in brain.known_hostiles())
-			if(get_dist(BM, M) <= BROODMOTHER_SWARM_RANGE)
+			if(exterior_dist(BM, M) <= BROODMOTHER_SWARM_RANGE)
 				nearby++
-	var/target_close = get_dist(BM, threat) <= BROODMOTHER_SWARM_RANGE
+	var/target_close = exterior_dist(BM, threat) <= BROODMOTHER_SWARM_RANGE
 	if(nearby < 2 && !target_close)
 		return null
 	// More enemies clustered → more valuable to swarm.
@@ -120,7 +120,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/giant_spider/broodmother, get_ai_target
 	if(!BM.can_special_attack(threat))
 		return null
 	// Legacy: only fling at distant targets (> 4 tiles).
-	if(get_dist(BM, threat) <= BROODMOTHER_SWARM_RANGE)
+	if(exterior_dist(BM, threat) <= BROODMOTHER_SWARM_RANGE)
 		return null
 	return AI_RESULT(74, threat)
 

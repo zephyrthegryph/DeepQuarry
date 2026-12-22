@@ -1,5 +1,5 @@
 //Verbs after this point.
-/mob/living/carbon/alien/diona/proc/merge()
+/mob/living/carbon/alien/diona/proc/merge() as null
 
 	set name = "Merge with gestalt"
 	set desc = "Merge with another diona."
@@ -11,8 +11,8 @@
 		revoke(src, granted_verb(/mob/living/carbon/alien/diona/proc/merge), src)
 		return
 
-	var/list/choices = list()
-	for(var/mob/living/carbon/C in view(1,src))
+	var/list/choices /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/C in exterior_seen(1,src))
 
 		if(!(src.Adjacent(C)) || !(C.client)) continue
 
@@ -39,7 +39,7 @@
 		return reason
 	return istype(answerer.loc, /mob/living/carbon) ? "already merged" : null
 
-/mob/living/carbon/alien/diona/proc/merge_target_chosen(datum/act/request/A)
+/mob/living/carbon/alien/diona/proc/merge_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/M = A.answer.value
@@ -48,7 +48,7 @@
 	if(!do_merge(M))
 		to_chat(src, "You fail to merge with \the [M]...")
 
-/mob/living/carbon/alien/diona/proc/do_merge(mob/living/carbon/human/H)
+/mob/living/carbon/alien/diona/proc/do_merge(mob/living/carbon/human/H) as num
 	if(!istype(H) || !src || !(src.Adjacent(H)))
 		return 0
 	to_chat(H, "You feel your being twine with that of \the [src] as it merges with your biomass.")
@@ -58,7 +58,7 @@
 	revoke(src, granted_verb(/mob/living/carbon/alien/diona/proc/merge), src)
 	return 1
 
-/mob/living/carbon/alien/diona/proc/split()
+/mob/living/carbon/alien/diona/proc/split() as null
 
 	set name = "Split from gestalt"
 	set desc = "Split away from your gestalt as a lone nymph."

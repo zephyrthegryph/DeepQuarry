@@ -28,10 +28,10 @@
 	/// The bolt lights show (the bolt-light wire and the AI's button).
 	var/lights = 1 as num
 	/// The airlocks this one shuts when it opens: every airlock with the same closeOtherId (a symmetric link, joined at init).
-	var/list/close_others
-	var/closeOtherId = null
+	var/list/close_others //: list(/obj/machinery/door/airlock)
+	var/closeOtherId = null //: text|null
 	autoclose = 1
-	var/assembly_type = /obj/structure/door_assembly
+	var/assembly_type = /obj/structure/door_assembly //: path|null
 	var/mineral = null as text|null
 	/// A second between shocks from bumping it.
 	COOLDOWN_DECLARE(bump_zap_cooldown)
@@ -46,8 +46,8 @@
 	var/close_sound_powered = 'sound/machines/door/covert1c.ogg'
 	var/legacy_open_powered = 'sound/machines/door/old_airlock.ogg'
 	var/legacy_close_powered = 'sound/machines/door/old_airlockclose.ogg'
-	var/department_open_powered = null
-	var/department_close_powered = null
+	var/department_open_powered = null //: /sound|null
+	var/department_close_powered = null //: /sound|null
 	var/denied_sound = SFX_MACHINES_DENIEDBEEP as text
 	var/bolt_up_sound = SFX_MACHINES_DOOR_BOLTSUP as text
 	var/bolt_down_sound = SFX_MACHINES_DOOR_BOLTSDOWN as text
@@ -67,7 +67,7 @@
 	var/freeze_weather = FALSE as num
 	/// Those temperature watches.
 	var/list/datum/sense_sub/freeze_watches
-	var/static/list/deicing_tools = list(
+	var/static/list/deicing_tools = list( //: list(path = num)
 		/obj/item/ice_pick = 3,
 		/obj/item/tool/crowbar = 5,
 		/obj/item/pen = 30,
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	on_wire(WIRE_SPEED, cut = PROC_REF(speed_wire_cut), pulse = PROC_REF(speed_wire_pulsed))
 	on_wire(WIRE_BOLT_LIGHT, cut = PROC_REF(bolt_light_wire_cut), pulse = PROC_REF(bolt_light_wire_pulsed))
 	bolts(drop = PROC_REF(drop_bolts), raise = PROC_REF(raise_bolts), starts = nameof(bolted_at_start), wire = WIRE_DOOR_BOLTS)
-	weld_shut(offered = PROC_REF(weld_offered), starts = nameof(welded_at_start))
+	weld_shut(offered = proc_value(PROC_REF(weld_offered)), starts = nameof(welded_at_start))
 	door_emergency()
 	owns_one(nameof(electronics), /obj/item/airlock_electronics)
 	ref_many(nameof(close_others), /obj/machinery/door/airlock)
@@ -194,8 +194,8 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	op("pai_cable", item(/obj/item/pai_cable), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pai_cable_plugin)))
 	op("pry_weapon", item(/obj/item), when_proc(PROC_REF(prying_weapon)), priority(OP_PRIORITY_PART), wait(0), then(PROC_REF(pry_weapon_forced)))
 	op("break_in", ai(), wait(10 SECONDS), then(PROC_REF(break_in_done)))
-	op("deice", item(/obj/item), label("Clear the ice"), when(frozen), priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
-	op("deice_tool", any_of_tools(TOOL_CROWBAR, TOOL_SCREWDRIVER, TOOL_WIRECUTTER, TOOL_MULTITOOL, TOOL_WELDER), label("Clear the ice"), when(frozen),
+	op("deice", item(/obj/item), label("Clear the ice"), when(nameof(frozen)), priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
+	op("deice_tool", any_of_tools(TOOL_CROWBAR, TOOL_SCREWDRIVER, TOOL_WIRECUTTER, TOOL_MULTITOOL, TOOL_WELDER), label("Clear the ice"), when(nameof(frozen)),
 		priority(OP_PRIORITY_SUBVERT), wait(PROC_REF(deice_wait)), then(PROC_REF(deice_done)))
 	extend("panel.open", wait(0), needs(req(PROC_REF(panel_closable))), then(PROC_REF(panel_toggled)))
 	extend("weld_shut.toggle", when(any_of(not(proc_value(PROC_REF(damaged))), not(req_stance(I_HELP)))))
@@ -256,47 +256,47 @@ CAPABILITIES(/obj/machinery/door/airlock)
 // ---- power ----
 
 /// The door can move on its own power: it works, and main power or the backup carries it.
-/obj/machinery/door/airlock/proc/power_systems_on(datum/act/A)
+/obj/machinery/door/airlock/proc/power_systems_on(datum/act/A) as num
 	return operable() && (!main_power_out || !backup_power_out)
 
 /// Both main and backup cables are cut (or the door does not work at all): nothing can power it, and a silicon cannot reach it.
-/obj/machinery/door/airlock/proc/all_power_lost()
+/obj/machinery/door/airlock/proc/all_power_lost() as num
 	return !operable() || (main_cables_cut() && backup_cables_cut())
 
-/obj/machinery/door/airlock/proc/main_cables_cut()
+/obj/machinery/door/airlock/proc/main_cables_cut() as num
 	return wire_is_cut(src, WIRE_MAIN_POWER1) || wire_is_cut(src, WIRE_MAIN_POWER2)
 
-/obj/machinery/door/airlock/proc/backup_cables_cut()
+/obj/machinery/door/airlock/proc/backup_cables_cut() as num
 	return wire_is_cut(src, WIRE_BACKUP_POWER1) || wire_is_cut(src, WIRE_BACKUP_POWER2)
 
 /// The backup is carrying the door now (main power out, the backup up): what the disrupt-backup button can trip, and the backup light.
-/obj/machinery/door/airlock/proc/backup_carries(datum/act/A)
+/obj/machinery/door/airlock/proc/backup_carries(datum/act/A) as num
 	return main_power_out && !backup_power_out
 
 /// A main power breaker trips for a minute (a pulse, the AI's button).
-/obj/machinery/door/airlock/proc/lose_main_power(datum/act/A)
+/obj/machinery/door/airlock/proc/lose_main_power(datum/act/A) as num
 	main_power_goes(SRC_BREAKER, 1 MINUTE)
 	return OP_OK
 
 /// Main power goes out for `source` (for `lasts`, or until released): the backup takes ten seconds to switch over when main power was on.
-/obj/machinery/door/airlock/proc/main_power_goes(source, lasts)
+/obj/machinery/door/airlock/proc/main_power_goes(source as num, lasts as num) as null
 	if(!main_power_out)
 		hold(src, STAT_BACKUP_POWER_OUT, TRUE, SRC_BACKUP_SWITCHOVER, 10 SECONDS)
 	hold(src, STAT_MAIN_POWER_OUT, TRUE, source, lasts)
 
 /// A backup power breaker trips for a minute.
-/obj/machinery/door/airlock/proc/lose_backup_power(datum/act/A)
+/obj/machinery/door/airlock/proc/lose_backup_power(datum/act/A) as num
 	hold(src, STAT_BACKUP_POWER_OUT, TRUE, SRC_BREAKER, 1 MINUTE)
 	return OP_OK
 
 /// Main power went or came back (the switchover started with it, main_power_goes()): back, the backup stands by again.
-/obj/machinery/door/airlock/proc/main_power_changed(datum/act/A)
+/obj/machinery/door/airlock/proc/main_power_changed(datum/act/A) as null
 	if(!main_power_out)
 		release(src, STAT_BACKUP_POWER_OUT, SRC_BACKUP_SWITCHOVER)
 	power_changed(A)
 
 /// Main or backup power changed: a door that lost every power line drops its current, and a door that can move again takes up its autoclose.
-/obj/machinery/door/airlock/proc/power_changed(datum/act/A)
+/obj/machinery/door/airlock/proc/power_changed(datum/act/A) as null
 	if(electrified && all_power_lost())
 		release(src, STAT_ELECTRIFIED, SRC_ALL)
 	resume_autoclose_if_possible()
@@ -311,38 +311,41 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// Electrifies the door: `duration` seconds, -1 until released, 0 releases `source`'s hold (a button, an event or a script is SRC_LOCKDOWN). Refused
 /// without power. `user`, when someone did it, goes in the admins' history; no one is the ambient "EMP" entry.
-/obj/machinery/door/airlock/proc/electrify(duration, source = SRC_LOCKDOWN, mob/user)
+/obj/machinery/door/airlock/proc/electrify(duration as num, source = SRC_LOCKDOWN as num, mob/user) as num
 	if(!duration)
 		return release(src, STAT_ELECTRIFIED, source)
 	if(!power_systems_on())
 		return FALSE
 	if(user)
-		LAZYADD(shockedby, "\[[time_stamp()]\] - [user](ckey:[user.ckey])")
+		var/log_line = "\[[time_stamp()]\] - [user](ckey:[user.ckey])"
+		LAZYADD(shockedby, log_line)
 		add_attack_logs(user, src, "Electrified a door")
 	else
-		LAZYADD(shockedby, "\[[time_stamp()]\] - EMP)")
+		var/log_line = "\[[time_stamp()]\] - EMP)"
+		LAZYADD(shockedby, log_line)
 	return hold(src, STAT_ELECTRIFIED, TRUE, source, duration > 0 ? duration SECONDS : null)
 
 /// Wire holds keep their own sources; the supplied operator still belongs in the admin history.
-/obj/machinery/door/airlock/proc/electrify_wire_cut(datum/notice/wire_cut/N)
+/obj/machinery/door/airlock/proc/electrify_wire_cut(datum/notice/wire_cut/N) as null
 	if(!N.mended)
 		record_electrifier(N.user)
 
-/obj/machinery/door/airlock/proc/electrify_wire_pulsed(datum/notice/wire_pulsed/N)
+/obj/machinery/door/airlock/proc/electrify_wire_pulsed(datum/notice/wire_pulsed/N) as null
 	record_electrifier(N.user)
 
-/obj/machinery/door/airlock/proc/record_electrifier(mob/actor)
+/obj/machinery/door/airlock/proc/record_electrifier(mob/actor) as null
 	if(actor)
-		LAZYADD(shockedby, "\[[time_stamp()]\] - [actor](ckey:[actor.ckey])")
+		var/log_line = "\[[time_stamp()]\] - [actor](ckey:[actor.ckey])"
+		LAZYADD(shockedby, log_line)
 		add_attack_logs(actor, src, "Electrified a door")
 
 /// Who electrified the door, for the admins.
-/obj/machinery/door/airlock/proc/electrified_by(datum/act/op/A)
+/obj/machinery/door/airlock/proc/electrified_by(datum/act/op/A) as num
 	record_electrifier(A.actor)
 	return OP_OK
 
 /// A silicon's alt-click toggled its own current: the one who did it sees a mark on the door.
-/obj/machinery/door/airlock/proc/remote_shock_marked(datum/act/op/A)
+/obj/machinery/door/airlock/proc/remote_shock_marked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(electrified)
@@ -355,7 +358,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return OP_OK
 
 /// An EMP may electrify the door for a while (thirty seconds over the severity).
-/obj/machinery/door/airlock/proc/airlock_emp(datum/act/A)
+/obj/machinery/door/airlock/proc/airlock_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/severity = max(N.packet?.severity, 1)
 	if(prob(40 / severity))
@@ -363,7 +366,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 // shock user with probability prb (if all connections & power are working)
 // returns 1 if shocked, 0 otherwise
-/obj/machinery/door/airlock/shock(mob/user, prb)
+/obj/machinery/door/airlock/shock(mob/user, prb as num)
 	if(!power_systems_on())
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, hasShocked))
@@ -375,7 +378,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// An electrified door shocks whoever touches it, instead of what the touch meant: silicons are spared, a bare hand takes the full shock and a held
 /// thing a smaller one. A shock that does not land (no power source, insulated gloves) lets the touch go on.
-/obj/machinery/door/airlock/proc/shock_toucher(datum/act/op/A)
+/obj/machinery/door/airlock/proc/shock_toucher(datum/act/op/A) as num|text
 	var/mob/user = A.actor
 	if(!user || (A.authority & AUTH_REMOTE_ACCESS)) // a silicon's link touches nothing
 		return HOOK_DECLINE
@@ -386,13 +389,13 @@ CAPABILITIES(/obj/machinery/door/airlock)
 // ---- AI control ----
 
 /// A silicon can work the door over its link: its AI control is not locked out and a power line reaches it.
-/obj/machinery/door/airlock/proc/ai_control_allowed(datum/act/op/A)
+/obj/machinery/door/airlock/proc/ai_control_allowed(datum/act/op/A) as num
 	return !aiControlDisabled && !all_power_lost()
 
 // ---- bolts (the bolts() library's drop and raise, door_parts.dm) ----
 
 /// Drops the bolts: the door's own motor holds them (SRC_DOOR_BOLTS). Refused mid-swing unless forced. TRUE when they dropped now.
-/obj/machinery/door/airlock/proc/drop_bolts(forced = FALSE)
+/obj/machinery/door/airlock/proc/drop_bolts(forced = FALSE as num) as num
 	if(operating && !forced)
 		return FALSE
 	var/was = bolted
@@ -400,7 +403,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return !was
 
 /// Raises the bolts, whoever dropped them. Unless forced, needs power, a still door and an uncut bolt wire. TRUE when they rose.
-/obj/machinery/door/airlock/proc/raise_bolts(forced = FALSE)
+/obj/machinery/door/airlock/proc/raise_bolts(forced = FALSE as num) as num
 	if(!bolted)
 		return FALSE
 	if(!forced && (operating || !power_systems_on() || wire_is_cut(src, WIRE_DOOR_BOLTS)))
@@ -410,9 +413,9 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return !bolted
 
 /// The bolts moved: the clunk, and a bolted open door stops waiting to close.
-/obj/machinery/door/airlock/proc/bolts_moved(datum/act/A)
+/obj/machinery/door/airlock/proc/bolts_moved(datum/act/A) as null
 	playsound(src, bolted ? bolt_down_sound : bolt_up_sound, 30, 0, 3, volume_channel = VOLUME_CHANNEL_DOORS)
-	audible_message("You hear a click from the bottom of the door.", hearing_distance = 1)
+	audible_message("You hear a click from the bottom of the door.", hearing_distance = 1, runemessage = "click")
 	if(bolted)
 		if(!density)
 			autoclose_cancel()
@@ -420,19 +423,19 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		resume_autoclose_if_possible()
 
 /// The bolt button: raising this actor's own hold needs power (dropping one never does).
-/obj/machinery/door/airlock/proc/actor_may_move_bolts(datum/act/op/A)
+/obj/machinery/door/airlock/proc/actor_may_move_bolts(datum/act/op/A) /*returns: path*/
 	return (!held_by_source(src, STAT_BOLTED, A.actor) || power_systems_on()) ? null : MSG(airlock/no_power_to_raise)
 
-/obj/machinery/door/airlock/proc/bolts_message(datum/act/op/A)
+/obj/machinery/door/airlock/proc/bolts_message(datum/act/op/A) /*returns: path*/
 	return bolted ? /datum/msg/airlock/bolts_dropped : /datum/msg/airlock/bolts_raised
 
 /// The bolts come up and the weld lets go, with no mechanism and no noise check (a spirit, a claw, a break-in).
-/obj/machinery/door/airlock/proc/unbolt_unweld()
+/obj/machinery/door/airlock/proc/unbolt_unweld() as null
 	set_bolted(src, FALSE, TRUE)
 	set_welded(src, FALSE)
 
 /// The prison break: a powered cell door opens and its bolts drop again behind it.
-/obj/machinery/door/airlock/proc/prison_open()
+/obj/machinery/door/airlock/proc/prison_open() as null
 	if(!power_systems_on())
 		return
 	set_bolted(src, FALSE)
@@ -441,15 +444,15 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 // ---- the window ----
 
-/obj/machinery/door/airlock/proc/emergency_message(datum/act/op/A)
+/obj/machinery/door/airlock/proc/emergency_message(datum/act/op/A) /*returns: path*/
 	return door_emergency_engaged(src) ? /datum/msg/airlock/emergency_on : /datum/msg/airlock/emergency_off
 
 /// Nobody but the actor holds the door open.
-/obj/machinery/door/airlock/proc/not_held_by_another(datum/act/op/A)
+/obj/machinery/door/airlock/proc/not_held_by_another(datum/act/op/A) /*returns: path*/
 	return (density || isnull(hold_open()) || hold_open() == A.actor) ? null : MSG(airlock/held_open)
 
 /// The window's open-close button: the door swings, a holder's own press lets go of it first.
-/obj/machinery/door/airlock/proc/ui_open_close(datum/act/op/A)
+/obj/machinery/door/airlock/proc/ui_open_close(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(density)
 		open()
@@ -460,7 +463,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return OP_OK
 
 /// The ID scanner switched by a button or the AI: on, or off (a cut ID wire keeps it off whatever it says).
-/obj/machinery/door/airlock/proc/set_idscan(activate)
+/obj/machinery/door/airlock/proc/set_idscan(activate as num) as null
 	if(wire_is_cut(src, WIRE_IDSCAN))
 		return
 	if(activate)
@@ -469,7 +472,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		hold(src, STAT_AIDISABLEDIDSCANNER, null, SRC_AI_CONTROL)
 
 /// The safeties switched by a button or the AI (a cut safety wire keeps them off): back on, they also undo a pulse that turned them off.
-/obj/machinery/door/airlock/proc/set_safeties(activate)
+/obj/machinery/door/airlock/proc/set_safeties(activate as num) as null
 	if(wire_is_cut(src, WIRE_SAFETY))
 		return
 	if(activate)
@@ -479,14 +482,14 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		hold(src, STAT_SAFE, null, SRC_AI_CONTROL)
 
 /// The window's safeties button.
-/obj/machinery/door/airlock/proc/safeties_toggled(datum/act/op/A)
+/obj/machinery/door/airlock/proc/safeties_toggled(datum/act/op/A) as num
 	set_safeties(!safe)
 	return OP_OK
 
 /// The window's data: the power, the wires, and the state each part of the door keeps.
 /obj/machinery/door/airlock/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/power = list()
+	var/list/data /*: list(text = list(text = num)|num) */ = list()
+	var/list/power /*: list(text = num) */ = list()
 	var/main_left = hold_left(src, STAT_MAIN_POWER_OUT, SRC_BREAKER)
 	var/backup_left = max(hold_left(src, STAT_BACKUP_POWER_OUT, SRC_BREAKER), hold_left(src, STAT_BACKUP_POWER_OUT, SRC_BACKUP_SWITCHOVER))
 	power["main"] = (main_power_out && !main_cables_cut()) ? 0 : 2
@@ -497,7 +500,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	data["id_scanner"] = !aiDisabledIdScanner
 	data["lights"] = !!lights
 	data["opened"] = !density
-	var/list/wire = list()
+	var/list/wire /*: list(text = num) */ = list()
 	wire["main_1"] = !wire_is_cut(src, WIRE_MAIN_POWER1)
 	wire["main_2"] = !wire_is_cut(src, WIRE_MAIN_POWER2)
 	wire["backup_1"] = !wire_is_cut(src, WIRE_BACKUP_POWER1)
@@ -528,13 +531,13 @@ CAPABILITIES(/obj/machinery/door/airlock)
 // ---- the touch ----
 
 /// A door someone holds open lets go when they move away from it or touch it again (a bare hand only).
-/obj/machinery/door/airlock/proc/hold_release_touch(datum/act/op/A)
+/obj/machinery/door/airlock/proc/hold_release_touch(datum/act/op/A) as num
 	if(A.held || !A.actor)
 		return OP_OK
 	hold_release(A.actor)
 	return OP_OK
 
-/obj/machinery/door/airlock/proc/hold_release(mob/user)
+/obj/machinery/door/airlock/proc/hold_release(mob/user) as null
 	if(!Adjacent(hold_open()))
 		rel_clear(src, nameof(hold_open))
 	if(hold_open() && !density)
@@ -544,12 +547,12 @@ CAPABILITIES(/obj/machinery/door/airlock)
 			to_chat(user, span_warning("[hold_open()] is holding \the [src] open!"))
 
 /// Someone holds the door: they stand by it, awake. A holder who walked off or fell lets go (hold_lapsed()).
-/obj/machinery/door/airlock/proc/held_by_someone()
+/obj/machinery/door/airlock/proc/held_by_someone() as num
 	var/mob/holder = hold_open()
 	return holder && Adjacent(holder) && !holder.incapacitated()
 
 /// The holder moved: once they are no longer beside the door, they let go of it.
-/obj/machinery/door/airlock/proc/holder_moved(datum/act/A)
+/obj/machinery/door/airlock/proc/holder_moved(datum/act/A) as null
 	var/datum/act/action/N = A
 	var/mob/holder = N.target // the observed mob (the hook runs on this door)
 	if(holder != hold_open())
@@ -560,38 +563,38 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		rel_clear(src, nameof(hold_open))
 
 /// The holder walked off or fell: they no longer hold the door.
-/obj/machinery/door/airlock/proc/hold_lapsed()
+/obj/machinery/door/airlock/proc/hold_lapsed() as null
 	if(hold_open() && !held_by_someone())
 		rel_clear(src, nameof(hold_open))
 
 /// Anything held against the airlock touches it first (a phoron door ignites at a hot one).
-/obj/machinery/door/airlock/proc/touched_early(datum/act/op/A)
+/obj/machinery/door/airlock/proc/touched_early(datum/act/op/A) as num
 	if(A.held && A.actor)
 		touched_with(A.actor, A.held)
 	return OP_OK
 
 /// An item touched the airlock (before anything else it does). Subtypes react (phoron ignites).
-/obj/machinery/door/airlock/proc/touched_with(mob/user, obj/item/held)
+/obj/machinery/door/airlock/proc/touched_with(mob/user, obj/item/held) as null
 	return
 
-/obj/machinery/door/airlock/proc/show_wires(datum/act/op/A)
+/obj/machinery/door/airlock/proc/show_wires(datum/act/op/A) as num
 	wires_open(src, A.actor)
 	return OP_OK
 
 /// A xeno's claws are on the hand.
-/obj/machinery/door/airlock/proc/claws_tear(datum/act/op/A)
+/obj/machinery/door/airlock/proc/claws_tear(datum/act/op/A) as num
 	var/mob/living/carbon/human/X = A.actor
 	return !A.held && istype(X) && istype(X.species, /datum/species/xenos)
 
 /// How long the tear takes: internals behind bolts or a weld, forcing a shut door, nothing for an open one (it is pushed shut).
-/obj/machinery/door/airlock/proc/tear_wait(datum/act/A)
+/obj/machinery/door/airlock/proc/tear_wait(datum/act/A) as num
 	if(bolted || weld_shut_welded(src))
 		return 15 SECONDS
 	if(density)
 		return 5 SECONDS
 	return 0
 
-/obj/machinery/door/airlock/proc/tear_done(datum/act/op/A)
+/obj/machinery/door/airlock/proc/tear_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(bolted || weld_shut_welded(src))
 		act_message(user, src, others = span_alium("%U% tears %T% open, sparks flying from its electronics!"))
@@ -610,24 +613,24 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		close(TRUE)
 	return OP_OK
 
-/obj/machinery/door/airlock/proc/touched_by_held(datum/act/op/A)
+/obj/machinery/door/airlock/proc/touched_by_held(datum/act/op/A) as num
 	touched_early(A)
 	return OP_OK
 
 /// A signaler touching the door touches it like a hand.
-/obj/machinery/door/airlock/proc/signaler_touch(datum/act/op/A)
+/obj/machinery/door/airlock/proc/signaler_touch(datum/act/op/A) as num
 	touched_early(A)
 	toggle_by(A.actor)
 	return OP_OK
 
 /// A cyborg's physical signaler still touches and fingerprints the door, but never toggles it.
-/obj/machinery/door/airlock/proc/signaler_robot_touch(datum/act/op/A)
+/obj/machinery/door/airlock/proc/signaler_robot_touch(datum/act/op/A) as num
 	touched_early(A)
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// A hand's use of the door: it opens for whoever may, and shuts again.
-/obj/machinery/door/airlock/proc/toggle_by(mob/user)
+/obj/machinery/door/airlock/proc/toggle_by(mob/user) as num
 	add_fingerprint(user)
 	if(operating)
 		return FALSE
@@ -641,18 +644,18 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		do_animate("deny")
 	return FALSE
 
-/obj/machinery/door/airlock/proc/pai_cable_plugin(datum/act/op/A)
+/obj/machinery/door/airlock/proc/pai_cable_plugin(datum/act/op/A) as num
 	touched_early(A)
 	var/obj/item/pai_cable/cable = A.held
 	cable.plugin(src, A.actor)
 	return OP_OK
 
 /// A prying weapon that is no crowbar: it forces an unpowered door.
-/obj/machinery/door/airlock/proc/prying_weapon(datum/act/op/A)
+/obj/machinery/door/airlock/proc/prying_weapon(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return istype(held) && tooling_of(held).pry && !held.has_tool_quality(TOOL_CROWBAR) && !power_systems_on()
 
-/obj/machinery/door/airlock/proc/pry_weapon_forced(datum/act/op/A)
+/obj/machinery/door/airlock/proc/pry_weapon_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	touched_early(A)
@@ -674,39 +677,39 @@ CAPABILITIES(/obj/machinery/door/airlock)
 /// A crowbar's force on a door that has lost its power and its bolts.
 
 /// Why a crowbar cannot force the door now (a message), or null.
-/obj/machinery/door/airlock/proc/pry_blocked(datum/act/A)
+/obj/machinery/door/airlock/proc/pry_blocked(datum/act/A) /*returns: path*/
 	if(power_systems_on())
 		return /datum/msg/airlock/pry_motors
 	if(bolted)
 		return /datum/msg/airlock/pry_bolted
 	return null
 
-/obj/machinery/door/airlock/proc/pry_forced(datum/act/op/A)
+/obj/machinery/door/airlock/proc/pry_forced(datum/act/op/A) as num
 	if(density)
 		open(TRUE)
 	else
 		close(TRUE)
 	return OP_OK
 
-/obj/machinery/door/airlock/proc/panel_closable(datum/act/A)
+/obj/machinery/door/airlock/proc/panel_closable(datum/act/A) /*returns: path*/
 	return (!(panel_open(src) && broken_now())) ? null : MSG(airlock/panel_broken)
 
 /// The panel was moved: an open one shows its wires.
-/obj/machinery/door/airlock/proc/panel_toggled(datum/act/op/A)
+/obj/machinery/door/airlock/proc/panel_toggled(datum/act/op/A) as num
 	if(panel_open(src))
 		wires_open(src, A.actor)
 	return OP_OK
 
 /// Welding it shut is on offer for a closed, still door with no plasteel being fitted.
-/obj/machinery/door/airlock/proc/weld_offered(datum/act/A)
+/obj/machinery/door/airlock/proc/weld_offered(datum/act/A) as num
 	return density && operating <= 0 && !reinforcing
 
-/obj/machinery/door/airlock/proc/damaged(datum/act/A)
+/obj/machinery/door/airlock/proc/damaged(datum/act/A) as num
 	return get_integrity() < max_integrity
 
 /// A simple mob's smash on a door that lost its power: through bolts or a weld it breaks into the internals (an op, so it takes its time),
 /// otherwise it forces the door open or shut at once.
-/obj/machinery/door/airlock/proc/break_in_done(datum/act/op/A)
+/obj/machinery/door/airlock/proc/break_in_done(datum/act/op/A) as num
 	unbolt_unweld()
 	open(TRUE)
 	if(prob(25))
@@ -715,7 +718,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 // ---- the ctrl-click: hammer, hold, bell ----
 
-/obj/machinery/door/airlock/proc/hammer_on_door(datum/act/op/A)
+/obj/machinery/door/airlock/proc/hammer_on_door(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	act_message(user, src, others = span_warning("%U% hammers on %T%!"), blind = span_warning("Someone hammers loudly on %T%!"))
@@ -724,7 +727,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	playsound(src, knock_hammer_sound, 50, 0, 3)
 	return OP_OK
 
-/obj/machinery/door/airlock/proc/hold_door_open(datum/act/op/A)
+/obj/machinery/door/airlock/proc/hold_door_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	rel_set(src, nameof(hold_open), user)
@@ -735,7 +738,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	return OP_OK
 
 /// The bell on a powered door (a live one sparks), a knock on a dead one.
-/obj/machinery/door/airlock/proc/ring_doorbell(datum/act/op/A)
+/obj/machinery/door/airlock/proc/ring_doorbell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	add_fingerprint(user)
@@ -756,7 +759,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 // ---- ice ----
 
 // Runs on its own every(), declared only by the airlocks that can freeze (airlock_subtypes.dm), gated there by can_freeze().
-/obj/machinery/door/airlock/proc/check_for_freeze(datum/act/A)
+/obj/machinery/door/airlock/proc/check_for_freeze(datum/act/A) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// If we are not on a planet don't bother checking again. We physically cannot be outdoors. Except shuttles...
@@ -784,7 +787,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	freeze_watch_arm() // the weather moved on: the check stops and the watches wait
 
 /// The outdoor tiles beside it whose air its freeze check reads.
-/obj/machinery/door/airlock/proc/freeze_ground()
+/obj/machinery/door/airlock/proc/freeze_ground() as /list /*returns: list(/turf)*/
 	. = list()
 	var/turf/our_turf = get_turf(src)
 	if(!our_turf)
@@ -799,13 +802,13 @@ CAPABILITIES(/obj/machinery/door/airlock)
 /// could change it starts the freeze check; otherwise each outdoor tile beside it is watched for the temperature that could (below -15 C to
 /// freeze, above 0 C to thaw). A door with no outdoor tile beside it (most shuttle doors, in space or a hangar) watches nothing until it moves.
 /// The check ran every 15 seconds on every such door for the whole round (51 doors, about 1 ms a second on an idle station).
-/obj/machinery/door/airlock/proc/freeze_watch_arm()
+/obj/machinery/door/airlock/proc/freeze_watch_arm() as null
 	rel_clear(src, nameof(freeze_watches))
 	if(!can_freeze_here())
 		set_freeze_weather(FALSE)
 		return
 	var/acting = FALSE
-	var/list/airs = list()
+	var/list/airs /*: list(/datum/gas_mixture) */ = list()
 	for(var/turf/ground as anything in freeze_ground())
 		var/datum/gas_mixture/air = ground.return_air()
 		var/temperature = air?.return_temperature()
@@ -826,32 +829,32 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		rel_add(src, nameof(freeze_watches), sense_gas(src, PROC_REF(freeze_weather_heard), air, CH_GAS_TEMPERATURE, list(frozen ? T0C : T0C - 15), list(frozen ? TRUE : FALSE)))
 
 /// A watched tile crossed the freezing (thawing) temperature.
-/obj/machinery/door/airlock/proc/freeze_weather_heard(band, was)
+/obj/machinery/door/airlock/proc/freeze_weather_heard(band as num, was as num) as null
 	freeze_watch_arm()
 
 /// It moved (a shuttle flew), froze or thawed: the watches follow.
-/obj/machinery/door/airlock/proc/freeze_rearm(datum/act/A)
+/obj/machinery/door/airlock/proc/freeze_rearm(datum/act/A) as null
 	freeze_watch_arm()
 
 /// Its kind can freeze where it is (a subtype's freeze_exposed); the weather is freeze_weather.
-/obj/machinery/door/airlock/proc/can_freeze_here()
+/obj/machinery/door/airlock/proc/can_freeze_here() as num
 	return FALSE
 
 /// Whether weather can reach `door`: it is on a planet's level, or in a shuttle (which may land on one).
-/proc/airlock_weather_exposed(obj/machinery/door/airlock/door)
+/proc/airlock_weather_exposed(obj/machinery/door/airlock/door) as num
 	var/turf/our_turf = get_turf(door)
 	if(!our_turf)
 		return FALSE
 	return istype(get_area(door), /area/shuttle) || !!SSplanets.planet_at_z(our_turf.z)
 
 /// Most airlocks don't freeze, subtypes set this
-/obj/machinery/door/airlock/proc/can_freeze(datum/act/A)
+/obj/machinery/door/airlock/proc/can_freeze(datum/act/A) as num
 	SHOULD_BE_PURE(TRUE) // Don't put logic here, just return if the airlock can freeze or not.
 	PROTECTED_PROC(TRUE)
 	return FALSE
 
 /// How long clearing the ice takes with what is held: a lit welder or a hot thing melts it, a tool chips it, anything else is no use (a moment).
-/obj/machinery/door/airlock/proc/deice_wait(datum/act/op/A)
+/obj/machinery/door/airlock/proc/deice_wait(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	if(!held)
 		return 0
@@ -867,7 +870,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 			return deicing_tools[IT] SECONDS
 	return 0
 
-/obj/machinery/door/airlock/proc/deice_done(datum/act/op/A)
+/obj/machinery/door/airlock/proc/deice_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	// A lit welder melts it.
@@ -912,16 +915,16 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		return
 	return ..()
 
-/obj/machinery/door/airlock/proc/resume_autoclose_if_possible()
+/obj/machinery/door/airlock/proc/resume_autoclose_if_possible() as null
 	if(autoclose && !density && !operating && !bolted && !weld_shut_welded(src) && power_systems_on() && !wire_is_cut(src, WIRE_OPEN_DOOR))
 		autoclose_in(next_close_wait())
 
 /// An airlock's wires: twelve, or fourteen with secure electronics.
-/obj/machinery/door/airlock/proc/wire_count()
+/obj/machinery/door/airlock/proc/wire_count() as num
 	return secured_wires ? 14 : 12
 
 /// Every airlock shares the round's colours, except one built with secure electronics.
-/obj/machinery/door/airlock/proc/wires_randomized()
+/obj/machinery/door/airlock/proc/wires_randomized() as num
 	return !!secured_wires
 
 /obj/machinery/door/airlock/requiresID()
@@ -929,14 +932,14 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// A mob walked into the door (the bump action, taken over before the door's own answer): a live door shocks a non-silicon (once a second), and
 /// a hallucinating one may feel a phantom shock instead of the door opening. A bump that does neither goes on to the door's answer (door_bumped()).
-/obj/machinery/door/airlock/proc/bump_shocks(datum/act/bump/A)
+/obj/machinery/door/airlock/proc/bump_shocks(datum/act/bump/A) as num|text
 	var/mob/living/user = A.bumper
 	if(!istype(user) || !bump_reaches_without_stamp(user))
 		return HOOK_DECLINE
 	return shocks_bumper(user) ? OP_OK : HOOK_DECLINE
 
 /// The shock a mob walking or stumbling into the door takes: TRUE when it took one (or a phantom one), and the door does not open for it.
-/obj/machinery/door/airlock/proc/shocks_bumper(mob/living/user)
+/obj/machinery/door/airlock/proc/shocks_bumper(mob/living/user) as num
 	if(issilicon(user)) // a cyborg's chassis is insulated from the door
 		return FALSE
 	if(electrified)
@@ -990,14 +993,14 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// What a closing door crushes: everything standing in its tiles that takes the crush (airlock_crush()), for `amount` (the stock crush when null); the
 /// door takes the same damage once per crushed thing.
-/obj/machinery/door/airlock/proc/crush_contents(amount)
+/obj/machinery/door/airlock/proc/crush_contents(amount as num) as null
 	var/dealt = isnull(amount) ? DOOR_CRUSH_DAMAGE : amount
 	for(var/turf/T in locs)
 		for(var/atom/movable/AM in contents_of(T))
 			if(AM.airlock_crush(dealt))
 				take_damage(dealt, BRUTE, MELEE)
 
-/obj/machinery/door/airlock/proc/crowbar_act_tool_done(datum/act/op/A)
+/obj/machinery/door/airlock/proc/crowbar_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You removed the airlock electronics!"))
 
@@ -1023,7 +1026,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		rel_take(src, nameof(electronics))
 	replace_with(src, da)
 
-/obj/machinery/door/airlock/proc/can_remove_electronics(datum/act/A)
+/obj/machinery/door/airlock/proc/can_remove_electronics(datum/act/A) as num
 	return !frozen && panel_open(src) && (operating < 0 || (!operating && weld_shut_welded(src) && !power_systems_on() && density && (!bolted || (broken_now()))))
 
 /obj/machinery/door/airlock/on_broken(datum/act/A)
@@ -1035,7 +1038,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// The swing's noise, to each listener as their sound preferences choose: the legacy sounds, the department's, or the stock ones; an unpowered door
 /// is forced, with no actuator.
-/obj/machinery/door/airlock/proc/play_motion_sound(opening)
+/obj/machinery/door/airlock/proc/play_motion_sound(opening as num) as null
 	var/powered = power_systems_on()
 	var/turf/here = get_turf(src)
 	if(!here)
@@ -1045,12 +1048,12 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	var/client_near = FALSE
 	for(var/client/C as anything in GLOB.clients)
 		var/turf/T = get_turf(C.mob)
-		if(T && T.z == here.z && get_dist(T, here) <= range)
+		if(T && exterior_deck_within(T, here, range))
 			client_near = TRUE
 			break
 	if(!client_near)
 		return
-	for(var/mob/M in hearers(range, here))
+	for(var/mob/M in exterior_hearers(range, here))
 		if(!M.client)
 			continue
 		var/sound
@@ -1063,7 +1066,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 		var/volume = powered ? 50 : 75
 		M.playsound_local(here, sound, volume, 1, null, 0, TRUE, sound(sound), volume_channel = VOLUME_CHANNEL_DOORS)
 
-/obj/machinery/door/airlock/open(forced = 0)
+/obj/machinery/door/airlock/open(forced = 0 as num)
 	if(!can_open(forced))
 		return FALSE
 	if(frozen && !forced) //Frozen airlocks can't open.
@@ -1080,7 +1083,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 			other.close()
 	. = ..()
 
-/obj/machinery/door/airlock/can_open(forced = 0)
+/obj/machinery/door/airlock/can_open(forced = 0 as num)
 	if(!forced && (!power_systems_on() || wire_is_cut(src, WIRE_OPEN_DOOR)))
 		return FALSE
 	if(bolted || weld_shut_welded(src))
@@ -1088,14 +1091,14 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	. = ..()
 
 /// A predicate: it reads and writes nothing (close() lets go of a lapsed hold before it asks).
-/obj/machinery/door/airlock/can_close(forced = 0)
+/obj/machinery/door/airlock/can_close(forced = 0 as num)
 	if(bolted || weld_shut_welded(src))
 		return FALSE
 	if(!forced && (held_by_someone() || !power_systems_on() || wire_is_cut(src, WIRE_OPEN_DOOR)))
 		return FALSE
 	. = ..()
 
-/obj/machinery/door/airlock/close(forced = FALSE, ignore_safties = FALSE, crush_damage)
+/obj/machinery/door/airlock/close(forced = FALSE as num, ignore_safties = FALSE as num, crush_damage as num)
 	if(!forced)
 		hold_lapsed()
 	if(!can_close(forced))
@@ -1137,12 +1140,12 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	. = ..()
 
 /// The door's own req_access and req_one_access (a map varies them per door); emergency access lets anyone through.
-/obj/machinery/door/airlock/check_access_list(list/L)
+/obj/machinery/door/airlock/check_access_list(list/L /*: list(num) */)
 	if(door_emergency_engaged(src))
 		return TRUE
 	return ..()
 
-/obj/machinery/door/airlock/can_pathfinding_enter(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/machinery/door/airlock/can_pathfinding_enter(atom/movable/actor, dir as num, datum/pathfinding/search)
 	return ..() || (has_access(req_access, req_one_access, search.ss13_with_access) && !bolted && operable())
 
 /// The assembly a door is built from (its constructor param, dropped after init).
@@ -1150,7 +1153,7 @@ CAPABILITIES(/obj/machinery/door/airlock)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A door built from an assembly takes its electronics,
 /// access, name and facing.
-/obj/machinery/door/airlock/proc/build_from_assembly(obj/structure/door_assembly/assembly)
+/obj/machinery/door/airlock/proc/build_from_assembly(obj/structure/door_assembly/assembly) as null
 	if(!istype(assembly))
 		return
 	assembly_type = assembly.type
@@ -1168,17 +1171,17 @@ CAPABILITIES(/obj/machinery/door/airlock)
 	set_dir(assembly.dir)
 
 /// A door on an admin level gets the secure wires (wire_count(), wires_randomized()), made on first use.
-/obj/machinery/door/airlock/proc/secure_admin_wires()
+/obj/machinery/door/airlock/proc/secure_admin_wires() as null
 	var/turf/T = get_turf(src)
 	if(T && (T.z in using_map.admin_levels))
 		secured_wires = 1
 
 /// The airlocks of each closeOtherId, so a door joins its group at init without a scan of every machine (an airlock is keyed by its id_tag
 /// already, and a type has one key var: this index is the second key).
-GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airlocks sharing it; each leaves it in on_destroy()
+GLOBAL_LIST_EMPTY(airlock_close_groups) /* closeOtherId -> the slots of the airlocks sharing it; each leaves it in on_destroy() */ //: list(text = list(null|num)|null|num)
 
 /// Links this airlock both ways with every airlock that shares its closeOtherId.
-/obj/machinery/door/airlock/proc/join_close_group()
+/obj/machinery/door/airlock/proc/join_close_group() as null
 	if(isnull(closeOtherId))
 		return
 	for(var/obj/machinery/door/airlock/other as anything in slot_datums(LAZYACCESS(GLOB.airlock_close_groups, closeOtherId)))
@@ -1186,14 +1189,14 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airl
 		rel_add(other, nameof(close_others), src)
 	LAZYADDASSOCLIST(GLOB.airlock_close_groups, closeOtherId, SLOT(src))
 
-/obj/machinery/door/airlock/on_destroy(force)
+/obj/machinery/door/airlock/on_destroy(force as num)
 	if(!isnull(closeOtherId))
 		LAZYREMOVEASSOC(GLOB.airlock_close_groups, closeOtherId, SLOT_KNOWN(src))
 	..()
 
 // Most doors will never be deconstructed over the course of a round, so as an optimization defer the creation of electronics until the airlock is
 // deconstructed
-/obj/machinery/door/airlock/proc/create_electronics()
+/obj/machinery/door/airlock/proc/create_electronics() as null
 	if (secured_wires)
 		rel_set(src, nameof(electronics), new/obj/item/airlock_electronics/secure(src))
 	else
@@ -1240,10 +1243,10 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airl
 	look.overlay("snowairlock", when = frozen, icon = 'icons/turf/overlays.dmi')
 
 /// The icon_state of the open door (a subtype shows its bolts on an open door).
-/obj/machinery/door/airlock/proc/open_state()
+/obj/machinery/door/airlock/proc/open_state() as text
 	return "door_open"
 
-/obj/machinery/door/airlock/do_animate(animation)
+/obj/machinery/door/airlock/do_animate(animation as text)
 	switch(animation)
 		if("opening")
 			flick(panel_open(src) ? "o_door_opening" : "door_opening", src)
@@ -1259,7 +1262,7 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airl
 
 // ---- what a closing airlock does to what is in its way ----
 
-/atom/movable/proc/blocks_airlock()
+/atom/movable/proc/blocks_airlock() as num
 	return density
 
 /obj/machinery/door/blocks_airlock()
@@ -1271,24 +1274,24 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airl
 /mob/living/blocks_airlock()
 	return !is_incorporeal()
 
-/atom/movable/proc/airlock_crush(crush_damage)
+/atom/movable/proc/airlock_crush(crush_damage as num) as num
 	return FALSE
 
-/obj/machinery/portable_atmospherics/canister/airlock_crush(crush_damage)
+/obj/machinery/portable_atmospherics/canister/airlock_crush(crush_damage as num)
 	. = ..()
 	take_damage(crush_damage, BRUTE)
 
-/obj/effect/energy_field/airlock_crush(crush_damage)
+/obj/effect/energy_field/airlock_crush(crush_damage as num)
 	adjust_strength(crush_damage)
 
-/obj/structure/closet/airlock_crush(crush_damage)
+/obj/structure/closet/airlock_crush(crush_damage as num)
 	..()
 	take_damage(crush_damage, BRUTE)
 	for(var/atom/movable/AM in contents_of(src))
 		AM.airlock_crush()
 	return TRUE
 
-/mob/living/airlock_crush(crush_damage)
+/mob/living/airlock_crush(crush_damage as num)
 	if(is_incorporeal())
 		return FALSE
 	. = ..()
@@ -1300,12 +1303,12 @@ GLOBAL_LIST_EMPTY(airlock_close_groups) // closeOtherId -> the slots of the airl
 		T.add_blood(src)
 	return TRUE
 
-/mob/living/carbon/airlock_crush(crush_damage)
+/mob/living/carbon/airlock_crush(crush_damage as num)
 	. = ..()
 	if(. && can_feel_pain()) // Only scream if actually crushed!
 		emote("scream")
 
-/mob/living/silicon/robot/airlock_crush(crush_damage)
+/mob/living/silicon/robot/airlock_crush(crush_damage as num)
 	injure(INJURY_BLUNT, crush_damage)
 	return FALSE
 
@@ -1336,23 +1339,23 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	op("set_frequency", ui_act(arg("freq", num())), needs(req_wires_in_reach()), then(PROC_REF(frequency_set)))
 	op("clear_frequency", ui_act(), needs(req_wires_in_reach()), then(PROC_REF(frequency_cleared)))
 
-/datum/cap_data/wires/airlock/proc/id_tag_now(datum/act/A)
+/datum/cap_data/wires/airlock/proc/id_tag_now(datum/act/A) as text
 	var/obj/machinery/door/airlock/door = owner
 	return istype(door) ? door.id_tag : ""
 
-/datum/cap_data/wires/airlock/proc/id_tag_answered(datum/act/op/A)
+/datum/cap_data/wires/airlock/proc/id_tag_answered(datum/act/op/A) as num
 	var/obj/machinery/door/airlock/door = owner
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(istype(door) && R?.value)
 		keyed_set_id(door, nameof(door.id_tag), R.value) // re-links the keyed relations matching on it
 	return OP_OK
 
-/datum/cap_data/wires/airlock/proc/frequency_set(datum/act/op/A, freq)
+/datum/cap_data/wires/airlock/proc/frequency_set(datum/act/op/A, freq as num) as num
 	var/obj/machinery/door/airlock/door = owner
 	door?.set_frequency(sanitize_frequency(freq, RADIO_LOW_FREQ, RADIO_HIGH_FREQ))
 	return OP_OK
 
-/datum/cap_data/wires/airlock/proc/frequency_cleared(datum/act/op/A)
+/datum/cap_data/wires/airlock/proc/frequency_cleared(datum/act/op/A) as num
 	var/obj/machinery/door/airlock/door = owner
 	door?.set_frequency(null)
 	return OP_OK
@@ -1370,16 +1373,16 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 
 /datum/cap_data/wires/airlock/ui_data(datum/act/eval/A)
 	. = ..()
-	var/obj/machinery/door/airlock/door = owner
-	if(!istype(door))
+	if(!istype(owner, /obj/machinery/door/airlock))
 		return
+	var/obj/machinery/door/airlock/door = owner
 	.["id_tag"] = door.id_tag
 	.["frequency"] = door.radio_connection() ? door.frequency : null
 	.["min_freq"] = RADIO_LOW_FREQ
 	.["max_freq"] = RADIO_HIGH_FREQ
 
 /// The lights under the wires: what each wire drives, while the door has power.
-/obj/machinery/door/airlock/proc/wire_lights()
+/obj/machinery/door/airlock/proc/wire_lights() as /list /*returns: list(text)*/
 	var/haspower = power_systems_on() // no power, no lights
 	return list(
 		"The door bolts [bolted ? "have fallen!" : "look up."]",
@@ -1392,19 +1395,19 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 		"The IDScan light is [(!aiDisabledIdScanner && haspower) ? "on" : "off."]")
 
 /// Reaching into a live door's wires shocks anyone but a silicon, instead.
-/obj/machinery/door/airlock/proc/wire_touch_shocks(datum/act/A)
+/obj/machinery/door/airlock/proc/wire_touch_shocks(datum/act/A) as num|text
 	var/datum/act/touch_wires/T = A
 	if(!T.user?.is_silicon_unit() && electrified && shock(T.user, 100))
 		return OP_REFUSED
 	return HOOK_DECLINE
 
 /// The ID wire pulsed flashes the red light (with power, while shut).
-/obj/machinery/door/airlock/proc/idscan_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/idscan_wire_pulsed(datum/act/A) as null
 	if(power_systems_on() && density)
 		do_animate("deny")
 
 /// A main power cable cut takes main power out until both are whole; mending the last frees it at once. Either may shock the hand.
-/obj/machinery/door/airlock/proc/main_power_wire_cut(datum/act/A)
+/obj/machinery/door/airlock/proc/main_power_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(main_cables_cut())
 		main_power_goes(SRC_POWER_WIRE)
@@ -1413,10 +1416,10 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 	shock(N.user, 50)
 
 /// A main power pulse trips its breaker.
-/obj/machinery/door/airlock/proc/main_power_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/main_power_wire_pulsed(datum/act/A) as null
 	lose_main_power()
 
-/obj/machinery/door/airlock/proc/backup_power_wire_cut(datum/act/A)
+/obj/machinery/door/airlock/proc/backup_power_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(backup_cables_cut())
 		hold(src, STAT_BACKUP_POWER_OUT, TRUE, SRC_POWER_WIRE)
@@ -1425,11 +1428,11 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 		release(src, STAT_BACKUP_POWER_OUT, SRC_BREAKER)
 	shock(N.user, 50)
 
-/obj/machinery/door/airlock/proc/backup_power_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/backup_power_wire_pulsed(datum/act/A) as null
 	lose_backup_power()
 
 /// The door-open wire pulsed opens or shuts a door that asks no ID (or whose ID wire is cut), unless it is emagged.
-/obj/machinery/door/airlock/proc/open_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/open_wire_pulsed(datum/act/A) as null
 	if(emag_emagged(src))
 		return
 	if(!requiresID() || check_access(null))
@@ -1439,31 +1442,31 @@ CAPABILITIES(/datum/cap_data/wires/airlock)
 			close()
 
 /// The safety wire pulsed (safety_wire() flipped the safeties): an open door shuts.
-/obj/machinery/door/airlock/proc/safety_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/safety_wire_pulsed(datum/act/A) as null
 	if(!density)
 		close()
 
 /// The timing wire cut stops the autoclose; mended, it autocloses again (an open door shuts).
-/obj/machinery/door/airlock/proc/speed_wire_cut(datum/act/A)
+/obj/machinery/door/airlock/proc/speed_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_autoclose(N.mended)
 	if(N.mended && !density)
 		close()
 
-/obj/machinery/door/airlock/proc/speed_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/speed_wire_pulsed(datum/act/A) as null
 	set_normalspeed(!normalspeed)
 
-/obj/machinery/door/airlock/proc/bolt_light_wire_cut(datum/act/A)
+/obj/machinery/door/airlock/proc/bolt_light_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_lights(N.mended)
 
-/obj/machinery/door/airlock/proc/bolt_light_wire_pulsed(datum/act/A)
+/obj/machinery/door/airlock/proc/bolt_light_wire_pulsed(datum/act/A) as null
 	set_lights(!lights)
 
 #undef AIRLOCK_ACTUATOR_POWER
 
-/obj/machinery/door/airlock/proc/backup_available(datum/act/A)
+/obj/machinery/door/airlock/proc/backup_available(datum/act/A) /*returns: path*/
 	return backup_carries(A) ? null : MSG(airlock/backup_offline)
 
-/obj/machinery/door/airlock/proc/airlock_power_ready(datum/act/A)
+/obj/machinery/door/airlock/proc/airlock_power_ready(datum/act/A) /*returns: path*/
 	return power_systems_on(A) ? null : MSG(airlock/unpowered)

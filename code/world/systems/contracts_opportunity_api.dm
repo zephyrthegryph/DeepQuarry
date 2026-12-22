@@ -1,12 +1,12 @@
 // Contract-system operations moved from code/modules/contracts/opportunity_broker.dm.
 
-/datum/system/contracts/proc/initialize_opportunity_broker()
+/datum/system/contracts/proc/initialize_opportunity_broker() as null
 	opportunity_rules = list()
 	opportunity_rules_by_event = list()
 	opportunity_windows = list()
 	opportunity_cooldowns = list()
 	rel_clear(src, nameof(opportunity_history))
-	for(var/rule_type as anything in subtypesof(/datum/contract_opportunity_rule))
+	for(var/rule_type /*: path /datum/contract_opportunity_rule */ as anything in subtypesof(/datum/contract_opportunity_rule))
 		if(is_abstract(rule_type))
 			continue
 		var/datum/contract_opportunity_rule/rule = new rule_type
@@ -28,7 +28,7 @@
 	// never manufacture live-round opportunities.
 	if(!contract_unit_test_mode() && (!SSticker || ticker_current_state() < GAME_STATE_PLAYING))
 		return FALSE
-	var/list/rules = opportunity_rules_by_event?[event?.event_type]
+	var/list/rules /*: list(/datum/contract_opportunity_rule) */ = opportunity_rules_by_event?[event?.event_type]
 	if(!length(rules))
 		return FALSE
 	opportunity_events_observed++
@@ -63,7 +63,7 @@
 
 /// Snapshots `window` and queues, withdraws or suppresses its offer. `event`
 /// is the fact that last revised it.
-/datum/system/contracts/proc/evaluate_opportunity_window(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, window_key, datum/contract_event/event)
+/datum/system/contracts/proc/evaluate_opportunity_window(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, window_key as text, datum/contract_event/event) as null
 	var/list/signal_snapshots = rule.snapshots(window)
 	if(window.latched)
 		if(rule.should_reset(signal_snapshots))
@@ -92,7 +92,7 @@
 		rel_remove(src, nameof(opportunity_history), expired)
 		lapsed(expired)
 
-/datum/system/contracts/proc/withdraw_unaccepted_opportunity(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, reason)
+/datum/system/contracts/proc/withdraw_unaccepted_opportunity(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, reason as text) as null
 	var/offer_key = "opportunity:[rule.id]:[window.bucket]"
 	var/datum/contract/offer = find_live_offer(offer_key)
 	if(offer?.state == CONTRACT_OFFERED)
@@ -101,7 +101,7 @@
 	if(candidate)
 		withdraw_candidate(candidate, reason)
 
-/datum/system/contracts/proc/opportunity_observability()
+/datum/system/contracts/proc/opportunity_observability() as /list /*returns: list(text = num)*/
 	return list(
 		"rules" = length(opportunity_rules),
 		"windows" = length(opportunity_windows),
@@ -111,8 +111,8 @@
 		"history" = length(opportunity_history),
 	)
 
-/datum/system/contracts/proc/opportunity_near_misses()
-	var/list/result = list()
+/datum/system/contracts/proc/opportunity_near_misses() as /list /*returns: list(list(text = num|text))*/
+	var/list/result /*: list(list(text = num|text)) */ = list()
 	for(var/window_key in opportunity_windows)
 		var/datum/contract_opportunity_window/window = opportunity_windows[window_key]
 		var/rule_id = splittext(window_key, "|")[1]
@@ -121,7 +121,7 @@
 			continue
 		var/list/snapshots = rule.snapshots(window)
 		var/progress = 1
-		var/list/lanes = list()
+		var/list/lanes /*: list(text) */ = list()
 		for(var/datum/contract_opportunity_signal/signal in rule.signals)
 			var/list/snapshot = snapshots[signal.id]
 			var/value_ratio = signal.target > 0 ? min(1, (snapshot["value"] || 0) / signal.target) : 1

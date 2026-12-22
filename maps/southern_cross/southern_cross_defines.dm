@@ -84,6 +84,8 @@
 	allowed_spawns = list("Arrivals Shuttle", "Cryogenic Storage", "Cyborg Storage", "The Dark")
 
 	default_skybox_type = /datum/skybox_settings/southern_cross
+	// Continuous exterior space past deck 1's map edge, opt-in (CONTINUOUS_EXTERIOR; code/world/systems/mapping_exterior.dm).
+	exterior_route_type = /datum/exterior_route/southern_cross
 
 	unit_test_exempt_areas = list(/area/ninja_dojo, /area/ninja_dojo/firstdeck, /area/ninja_dojo/arrivals_dock)
 	unit_test_exempt_from_atmos = list(/area/tcomm/chamber)
@@ -115,6 +117,25 @@
 	name = "Southern Cross carrier sling"
 	mappath = "maps/southern_cross/southern_cross-sling.dmm"
 	annihilate = TRUE
+
+/// Southern Cross's exterior route (doc/rewrite/proposals/continuous_space.md step 2): deck 1's map edge continues into pages of 49 cells
+/// (5 x 5 slots on a 255 level), at most two backing levels. The fixed destination is the existing Salvage workplace (an authored
+/// salvage room, maps/expedition/workplaces/Salvage.dmm, loaded as is), about 125 cells west of the deck's west edge, three pages out.
+/datum/exterior_route/southern_cross
+	anchor_z = Z_LEVEL_STATION_ONE
+	page_size = 49
+	backing_budget = 2
+	platform_mappath = "maps/expedition/workplaces/Salvage.dmm"
+	platform_name = "Southern Cross salvage platform"
+	platform_x = -126
+	platform_y = 119
+	disk_root = "data/persistent/exterior/" // saved pages outlive the route and the world (mapping_exterior_disk.dm)
+
+/// The Exploration Carrier (z4) sits in the station's exterior space north of deck 1, one page clear of its north edge (continuous_space.md
+/// step 6, decided 2026-12-21: the carrier sling is moored north of Dock 2), so its edges are seams onto the route's pages instead of overmap
+/// transit.
+/datum/exterior_route/southern_cross/authored_placements()
+	return list(list(Z_LEVEL_CARRIER, 1, 0, world.maxy - 2 + page_size, "Exploration Carrier"))
 
 // Skybox Settings
 /datum/skybox_settings/southern_cross

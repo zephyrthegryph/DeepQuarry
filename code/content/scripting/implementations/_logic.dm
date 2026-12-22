@@ -3,14 +3,14 @@
 // --- List operations (lists known as vectors in n_script) ---
 
 // Clone of list()
-/proc/n_list()
+/proc/n_list() as /list /*returns: nested(text|num|/datum|null)*/
 	var/list/returnlist = list()
 	for(var/e in args)
 		returnlist.Add(e)
 	return returnlist
 
 // Clone of pick()
-/proc/n_pick()
+/proc/n_pick() /*returns: json|/datum*/
 	var/list/finalpick = list()
 	for(var/e in args)
 		if(isobject(e))
@@ -24,7 +24,7 @@
 	return pick(finalpick)
 
 // Clone of list[]
-/proc/n_listpos(list/L, pos, value)
+/proc/n_listpos(list/L /*: list(json|/datum) */, pos /*: num */, value /*: json|/datum */) /*returns: json|/datum*/
 	if(!istype(L, /list)) return
 	if(isnum(pos))
 		if(!value)
@@ -40,12 +40,12 @@
 			L[pos] = value
 
 // Clone of list.Copy()
-/proc/n_listcopy(list/L, start, end)
+/proc/n_listcopy(list/L /*: list(json|/datum) */, start /*: num */, end /*: num */) as /list /*returns: list(/datum|json)*/
 	if(!istype(L, /list)) return
 	return L.Copy(start, end)
 
 // Clone of list.Add()
-/proc/n_listadd()
+/proc/n_listadd() as null
 	var/list/chosenlist
 	var/i = 1
 	for(var/e in args)
@@ -59,7 +59,7 @@
 				chosenlist.Add(e)
 
 // Clone of list.Remove()
-/proc/n_listremove()
+/proc/n_listremove() as null
 	var/list/chosenlist
 	var/i = 1
 	for(var/e in args)
@@ -73,29 +73,29 @@
 				chosenlist.Remove(e)
 
 // Clone of list.Cut()
-/proc/n_listcut(list/L, start, end)
+/proc/n_listcut(list/L /*: list(json|/datum) */, start /*: num */, end /*: num */) as num
 	if(!istype(L, /list)) return
 	return L.Cut(start, end)
 
 // Clone of list.Swap()
-/proc/n_listswap(list/L, firstindex, secondindex)
+/proc/n_listswap(list/L /*: list(json|/datum) */, firstindex /*: num */, secondindex /*: num */) as num
 	if(!istype(L, /list)) return
 	if(L.len >= secondindex && L.len >= firstindex)
 		return L.Swap(firstindex, secondindex)
 
 // Clone of list.Insert()
-/proc/n_listinsert(list/L, index, element)
+/proc/n_listinsert(list/L /*: list(json|/datum) */, index /*: num */, element /*: json|/datum */) as num
 	if(!istype(L, /list)) return
 	return L.Insert(index, element)
 
 // --- Miscellaneous functions ---
 
 // Clone of prob()
-/proc/prob_chance(chance)
+/proc/prob_chance(chance /*: num */) as num
 	return prob(chance)
 
 // Merge of list.Find() and findtext()
-/proc/smartfind(haystack, needle, start = 1, end = 0)
+/proc/smartfind(haystack /*: text|list(json|/datum) */, needle /*: json|/datum */, start = 1 as num, end = 0 as num) as num
 	if(haystack && needle)
 		if(isobject(haystack))
 			if(istype(haystack, /list))
@@ -109,32 +109,32 @@
 					return findtext(haystack, needle, start, end)
 
 // Clone of copytext()
-/proc/docopytext(string, start = 1, end = 0)
+/proc/docopytext(string as text, start = 1 as num, end = 0 as num) as text
 	if(istext(string) && isnum(start) && isnum(end))
 		if(start > 0)
 			return copytext(string, start, end)
 
 // Clone of length()
-/proc/smartlength(container)
+/proc/smartlength(container /*: text|list(json|/datum) */) as num
 	if(container)
 		if(istype(container, /list) || istext(container))
 			return length(container)
 
 // BY DONKIE~
 // String stuff
-/proc/n_lower(string)
+/proc/n_lower(string as text) as text
 	if(istext(string))
 		return lowertext(string)
 
-/proc/n_upper(string)
+/proc/n_upper(string as text) as text
 	if(istext(string))
 		return uppertext(string)
 
-/proc/string_explode(string, separator)
+/proc/string_explode(string as text, separator /*: text */) as /list /*returns: list(text)*/
 	if(istext(string) && istext(separator))
 		return splittext(string, separator)
 
-/proc/n_repeat(string, amount)
+/proc/n_repeat(string /*: text */, amount as num) as text
 	if(istext(string) && isnum(amount))
 		var/i
 		var/newstring = ""
@@ -147,7 +147,7 @@
 
 		return newstring
 
-/proc/n_reverse(string)
+/proc/n_reverse(string as text) as text
 	if(istext(string))
 		var/newstring = ""
 		var/i
@@ -159,44 +159,44 @@
 		return newstring
 
 // I don't know if it's neccesary to make my own proc, but I think I have to to be able to check for istext.
-/proc/n_str2num(string)
+/proc/n_str2num(string /*: text */) as num
 	if(istext(string))
 		return text2num(string)
 
 // Number shit
-/proc/n_num2str(num)
+/proc/n_num2str(num /*: num */) as text
 	if(isnum(num))
 		return num2text(num)
 
 // Squareroot
-/proc/n_sqrt(num)
+/proc/n_sqrt(num /*: num */) as num
 	if(isnum(num))
 		return sqrt(num)
 
 // Magnitude of num
-/proc/n_abs(num)
+/proc/n_abs(num /*: num */) as num
 	if(isnum(num))
 		return abs(num)
 
 // Round down
-/proc/n_floor(num)
+/proc/n_floor(num /*: num */) as num
 	if(isnum(num))
 		return round(num)
 
 // Round up
-/proc/n_ceil(num)
+/proc/n_ceil(num as num) as num
 	if(isnum(num))
 		return round(num) < num ? round(num) + 1 : round(num)
 
 // Round to nearest integer
-/proc/n_round(num)
+/proc/n_round(num /*: num */) as num
 	if(isnum(num))
 		if(num-round(num)<0.5)
 			return round(num)
 		return n_ceil(num)
 
 // Clamps N between min and max
-/proc/n_clamp(num, min=-1, max=1)
+/proc/n_clamp(num /*: num */, min /*: num */=-1, max=1 as num) as num
 	if(isnum(num)&&isnum(min)&&isnum(max))
 		if(num<=min)
 			return min
@@ -205,20 +205,20 @@
 		return num
 
 // Returns 1 if N is inbetween Min and Max
-/proc/n_inrange(num, min=-1, max=1)
+/proc/n_inrange(num as num, min=-1 as num, max=1 as num) as num
 	if(isnum(num)&&isnum(min)&&isnum(max))
 		return ((min <= num) && (num <= max))
 // END OF BY DONKIE :(
 
 // Non-recursive
 // Imported from Mono string.ReplaceUnchecked
-/proc/string_replacetext(haystack,a,b)
+/proc/string_replacetext(haystack as text,a /*: text */,b /*: text */) as text
 	if(istext(haystack)&&istext(a)&&istext(b))
 		var/i = 1
 		var/lenh=length(haystack)
 		var/lena=length(a)
 		var/count = 0
-		var/list/dat = list()
+		var/list/dat /*: list(num) */ = list()
 		while (i < lenh)
 			var/found = findtext(haystack, a, i, 0)
 			if (found == 0) // Not found

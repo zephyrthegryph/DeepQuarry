@@ -3,13 +3,13 @@
 	filename = "UnknownProgram"				// File name. FILE NAME MUST BE UNIQUE IF YOU WANT THE PROGRAM TO BE DOWNLOADABLE FROM NTNET!
 	filetype = "PRG"
 
-	var/required_access = null				// List of required accesses to run/download the program.
+	var/required_access = null				/* List of required accesses to run/download the program. */ //: num|null
 	var/requires_access_to_run = 1 as num			// Whether the program checks for required_access when run.
 	var/requires_access_to_download = 1 as num		// Whether the program checks for required_access when downloading.
 
 	// TGUIModule
 	var/datum/tgui_module/TM = null			// If the program uses TGUIModule, put it here and it will be automagically opened. Otherwise implement tgui_interact.
-	var/tguimodule_path = null				// Path to tguimodule, make sure to set this if implementing new program.
+	var/tguimodule_path = null /* Path to tguimodule, make sure to set this if implementing new program. */ //: path|null
 	var/program_state = PROGRAM_STATE_KILLED as num// PROGRAM_STATE_KILLED or PROGRAM_STATE_BACKGROUND or PROGRAM_STATE_ACTIVE - specifies whether this program is running.
 	var/tmp/obj/item/modular_computer/computer	// Device that runs this program.
 
@@ -19,7 +19,7 @@
 	var/category = PROG_MISC as text
 	var/usage_flags = PROGRAM_ALL as num			// Bitflags (PROGRAM_CONSOLE, PROGRAM_LAPTOP, PROGRAM_TABLET combination) or PROGRAM_ALL
 
-	var/program_icon_state = null			// Program-specific screen icon state
+	var/program_icon_state = null			/* Program-specific screen icon state */ //: text|null
 	var/program_key_state = "standby_key" as text	// Program-specific keyboard icon state
 	var/program_menu_icon = "newwin" as text		// Icon to use for program's link in main menu
 	var/ui_header = null as text|null					// Example: "something.gif" - a header image that will be rendered in computer's UI when this program is running at background. Images are taken from /nano/images/status_icons. Be careful not to use too large images!
@@ -64,29 +64,29 @@ CAPABILITIES(/datum/computer_file/program)
 	return temp
 
 // Attempts to create a log in global ntnet datum. Returns 1 on success, 0 on fail.
-/datum/computer_file/program/proc/generate_network_log(text)
+/datum/computer_file/program/proc/generate_network_log(text as text) as num
 	if(computer())
 		return computer().add_log(text)
 	return 0
 
-/datum/computer_file/program/proc/is_supported_by_hardware(hardware_flag = 0, loud = 0, mob/user = null)
+/datum/computer_file/program/proc/is_supported_by_hardware(hardware_flag = 0 as num, loud = 0 as num, mob/user = null) as num
 	if(!(hardware_flag & usage_flags))
 		if(loud && computer() && user)
 			to_chat(user, span_warning("\The [computer()] flashes: \"Hardware Error - Incompatible software\"."))
 		return 0
 	return 1
 
-/datum/computer_file/program/proc/get_signal(specific_action = 0)
+/datum/computer_file/program/proc/get_signal(specific_action = 0 as num) as num
 	if(computer())
 		return computer().get_ntnet_status(specific_action)
 	return 0
 
 // Called by Process() on device that runs us, once every tick.
-/datum/computer_file/program/proc/process_tick()
+/datum/computer_file/program/proc/process_tick() as num
 	update_netspeed()
 	return 1
 
-/datum/computer_file/program/proc/update_netspeed()
+/datum/computer_file/program/proc/update_netspeed() as null
 	ntnet_speed = 0
 	switch(ntnet_status)
 		if(1)
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/computer_file/program)
 // User has to wear their ID or have it inhand for ID Scan to work.
 // Can also be called manually, with optional parameter being access_to_check to scan the user's ID.
 // explicit_card can be passed by callers that already have a card reference (e.g. the laptop's inserted card).
-/datum/computer_file/program/proc/can_run(mob/living/user, loud = 0, access_to_check, obj/item/card/id/explicit_card)
+/datum/computer_file/program/proc/can_run(mob/living/user, loud = 0 as num, access_to_check as num, obj/item/card/id/explicit_card) as num
 	// Defaults to required_access
 	if(!access_to_check)
 		access_to_check = required_access
@@ -129,14 +129,14 @@ CAPABILITIES(/datum/computer_file/program)
 
 // This attempts to retrieve header data for NanoUIs. If implementing completely new device of different type than existing ones
 // always include the device here in this proc. This proc basically relays the request to whatever is running the program.
-/datum/computer_file/program/proc/get_header_data()
+/datum/computer_file/program/proc/get_header_data() as /list /*returns: list(text = list(list(text = text))|null|num|text)*/
 	if(computer())
 		return computer().get_header_data()
 	return list()
 
 // This is performed on program startup. May be overriden to add extra logic. Remember to include ..() call. Return 1 on success, 0 on failure.
 // When implementing new program based device, use this to run the program.
-/datum/computer_file/program/proc/run_program(mob/living/user)
+/datum/computer_file/program/proc/run_program(mob/living/user) as num
 	if(can_run(user, 1) || !requires_access_to_run)
 		rel_set(computer(), nameof(/obj/item/modular_computer::active_program), src)
 		if(tguimodule_path)
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/computer_file/program)
 	return 0
 
 // Use this proc to kill the program. Designed to be implemented by each program if it requires on-quit logic, such as the NTNRC client.
-/datum/computer_file/program/proc/kill_program(forced = 0)
+/datum/computer_file/program/proc/kill_program(forced = 0 as num) as num
 	program_state = PROGRAM_STATE_KILLED
 	if(network_destination)
 		generate_network_log("Connection to [network_destination] closed.")
@@ -192,10 +192,10 @@ CAPABILITIES(/datum/computer_file/program)
 // Calls beginning with "PC_" are reserved for computer handling (by whatever runs the program)
 // ALWAYS INCLUDE PARENT CALL ..() OR DIE IN FIRE.
 /// The answer to a question one of the program's buttons asked still counts: the window the program shows is still open and interactive for the one who answers.
-/datum/computer_file/program/proc/request_usable(datum/request/R)
+/datum/computer_file/program/proc/request_usable(datum/request/R) as num
 	return window_request_usable(src, R)
 
-/datum/computer_file/program/proc/ui_act_pc_exit(datum/act/op/A)
+/datum/computer_file/program/proc/ui_act_pc_exit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(computer()))
 		return
@@ -203,7 +203,7 @@ CAPABILITIES(/datum/computer_file/program)
 	SStgui.get_open_ui(user, src)?.close()
 	return 1
 
-/datum/computer_file/program/proc/ui_act_pc_shutdown(datum/act/op/A)
+/datum/computer_file/program/proc/ui_act_pc_shutdown(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(computer()))
 		return
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/computer_file/program)
 	SStgui.get_open_ui(user, src)?.close()
 	return 1
 
-/datum/computer_file/program/proc/ui_act_pc_minimize(datum/act/op/A)
+/datum/computer_file/program/proc/ui_act_pc_minimize(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!(computer()))
 		return

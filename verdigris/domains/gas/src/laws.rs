@@ -27,8 +27,8 @@ use vg_core::vg;
 use crate::cell::{TurfGas, NO_REACTION};
 use crate::device::{self, Flow, StepReport};
 use crate::gas::constants::MINIMUM_MOLES_TO_FILTER;
-use crate::gas::ids::GAS_COUNT;
 use crate::gas::mixture::Mixture;
+use crate::gate::filter_matches;
 use crate::pipes::PipeGas;
 use crate::power_budget::{self, FilterOutput, MixSource};
 
@@ -164,6 +164,7 @@ pub const PIPE_DEVICE_PERIOD: Period = Period::Frame;
 /// One side of a device edge: a pipe region's gas or a turf's, with its volume. Devices that meet on one region (a
 /// vent and a scrubber on one pipe network) or one turf share the side, so each sees what the ones before it did.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceSide {
 	pub gas: PipeGas,
 	pub volume: f64,
@@ -177,6 +178,7 @@ pub struct DeviceSide {
 /// [`PipeDeviceStep`]). A turf device has the turf as side `a` (a vent pump, a scrubber), wherever the graph stores
 /// the cell.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceJob {
 	/// The device's `vg_entity` value (reports are about it).
 	pub entity: f32,
@@ -199,7 +201,7 @@ pub struct DeviceJob {
 impl DeviceJob {
 	/// Runs every flow, then the valve gate, on the pair of `sides` for `dt` seconds, folding into the job's report.
 	pub fn step(&mut self, sides: &mut [DeviceSide], dt: f32) {
-		let (mut a, mut b) = (sides[self.a].gas, sides[self.b].gas);
+		let (mut a, mut b) = (sides[self.a].gas.clone(), sides[self.b].gas.clone());
 		let (vol_a, vol_b) = (sides[self.a].volume, sides[self.b].volume);
 		let clean = !sides[self.a].touched && !sides[self.b].touched;
 		let mut total = StepReport::default();
@@ -236,6 +238,7 @@ impl DeviceJob {
 
 /// What a [`BudgetJob`] computes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum BudgetKind {
 	/// A filter: the hub is the source, each leg takes its masked gases, the clean leg the rest.
 	Filter,
@@ -245,6 +248,7 @@ pub enum BudgetKind {
 
 /// One leg of a [`BudgetJob`]: the side across its edge from the hub and what it takes or gives.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct BudgetLeg {
 	pub side: usize,
 	/// A filter output's gases (`1 << gas id`).
@@ -259,6 +263,7 @@ pub struct BudgetLeg {
 /// budget (`power_budget`) and the split across the legs, all on the shared [`DeviceJobs::sides`]. The device only
 /// declares `rate`, `power_w`, `efficiency` and its legs.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct BudgetJob {
 	pub kind: BudgetKind,
 	/// The entity the report is about (the first leg's device).
@@ -278,7 +283,7 @@ pub struct BudgetJob {
 
 fn mixture_of(side: &DeviceSide) -> Mixture {
 	Mixture::from_parts(
-		&side.gas.moles_f32(),
+		side.gas.moles_f32(),
 		side.gas.temperature_now(),
 		side.volume as f32,
 		false,
@@ -306,7 +311,7 @@ impl BudgetJob {
 
 	fn step_filter(&self, sides: &mut [DeviceSide]) -> (f32, f32) {
 		let hub_mix = mixture_of(&sides[self.hub]);
-		let hub_total: f32 = hub_mix.moles_array().iter().sum();
+		let hub_total: f32 = hub_mix.total_moles();
 		let volume = sides[self.hub].volume as f32;
 		if volume <= 0.0 {
 			return (0.0, 0.0);
@@ -341,18 +346,27 @@ impl BudgetJob {
 		if considered <= 0.0 {
 			return (0.0, 0.0);
 		}
-		let mut hub = sides[self.hub].gas;
-		let mut claimed = 0_u32;
-		for (leg, share) in outputs.iter().zip(&plan.moles) {
-			claimed |= leg.mask;
+		let mut hub = std::mem::take(&mut sides[self.hub].gas);
+		// Match the planner's first leg priority, including overlapping filters.
+		// Registered filters are handles, so complementing their bits is invalid.
+		let destination = |id| {
+			outputs
+				.iter()
+				.position(|leg| leg.mask != 0 && filter_matches(leg.mask, id))
+		};
+		let mut moved = 0.0;
+		for (index, (leg, share)) in outputs.iter().zip(&plan.moles).enumerate() {
 			let n = f64::from(plan.total_transfer_moles * share / considered);
-			hub.transfer_masked(&mut sides[leg.side].gas, leg.mask, n);
+			let portion = hub.carve_matching(n, |id| destination(id) == Some(index));
+			moved += portion.total();
+			sides[leg.side].gas.add(&portion);
 		}
-		let rest = !claimed & (((1_u64 << GAS_COUNT) - 1) as u32);
 		let n = f64::from(plan.total_transfer_moles * plan.clean_moles / considered);
-		hub.transfer_masked(&mut sides[clean.side].gas, rest, n);
+		let portion = hub.carve_matching(n, |id| destination(id).is_none());
+		moved += portion.total();
+		sides[clean.side].gas.add(&portion);
 		sides[self.hub].gas = hub;
-		(plan.total_transfer_moles, plan.power_draw)
+		(moved as f32, plan.power_draw)
 	}
 
 	fn step_mix(&self, sides: &mut [DeviceSide]) -> (f32, f32) {
@@ -365,7 +379,7 @@ impl BudgetJob {
 		for (leg, mix) in self.legs.iter().zip(&mixes) {
 			let volume = sides[leg.side].volume as f32;
 			if volume > 0.0 {
-				requested += self.rate * leg.ratio / volume * mix.moles_array().iter().sum::<f32>();
+				requested += self.rate * leg.ratio / volume * mix.total_moles();
 			}
 		}
 		if requested <= MINIMUM_MOLES_TO_FILTER {
@@ -391,12 +405,12 @@ impl BudgetJob {
 		) else {
 			return (0.0, 0.0);
 		};
-		let mut hub = sides[self.hub].gas;
+		let mut hub = std::mem::take(&mut sides[self.hub].gas);
 		for (leg, moles) in self.legs.iter().zip(&plan.moles) {
 			if *moles > 0.0 {
-				let mut from = sides[leg.side].gas;
-				from.transfer_masked(&mut hub, 0, f64::from(*moles));
-				sides[leg.side].gas = from;
+				sides[leg.side]
+					.gas
+					.transfer_masked(&mut hub, 0, f64::from(*moles));
 			}
 		}
 		sides[self.hub].gas = hub;
@@ -408,6 +422,7 @@ impl BudgetJob {
 /// they share (a main-owned global the FFI layer stages before the World's step and applies after it, as heat does with
 /// its mixture probes). Jobs step in order, each on what the ones before it left.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceJobs {
 	pub sides: Vec<DeviceSide>,
 	pub jobs: Vec<DeviceJob>,
@@ -516,7 +531,7 @@ mod tests {
 		let mut cell = GasCell::new([0.0; crate::cell::N], 250.0);
 		cell.vis = 5;
 		let reads = field_cell(cell, CELL_VOLUME, false);
-		let mut writes = field_cell(reads.value, reads.capacity, reads.reservoir);
+		let mut writes = field_cell(reads.value.clone(), reads.capacity, reads.reservoir);
 		let mut fx = cell_fx(7);
 		let mut ctx = LawCtx::new(&reads, &mut writes, &mut fx);
 		CellVisualChangeLaw::step(&mut ctx, Seconds(1.0));
@@ -535,7 +550,7 @@ mod tests {
 		// Running again with the same `vis`/`last_vis` (as the write-back
 		// left it) emits nothing: the change already fired.
 		let reads2 = field_cell(writes.value, writes.capacity, writes.reservoir);
-		let mut writes2 = field_cell(reads2.value, reads2.capacity, reads2.reservoir);
+		let mut writes2 = field_cell(reads2.value.clone(), reads2.capacity, reads2.reservoir);
 		let mut fx2 = cell_fx(7);
 		let mut ctx2 = LawCtx::new(&reads2, &mut writes2, &mut fx2);
 		CellVisualChangeLaw::step(&mut ctx2, Seconds(1.0));
@@ -594,7 +609,7 @@ mod tests {
 			],
 			293.0,
 		);
-		let b = a;
+		let b = a.clone();
 		let reads = (
 			field_cell(a, CELL_VOLUME, false),
 			Neighbors([
@@ -614,9 +629,9 @@ mod tests {
 	}
 
 	fn device_side(moles: f32) -> DeviceSide {
-		let mut amounts = [0.0_f32; crate::cell::Q];
-		amounts[GAS_OXYGEN] = moles;
-		amounts[crate::cell::N] = moles * 20.0 * 293.15;
+		let mut amounts = crate::cell::GasFlux::default();
+		amounts.moles[GAS_OXYGEN] = moles;
+		amounts.energy = moles * 20.0 * 293.15;
 		DeviceSide {
 			gas: PipeGas::from_amounts(&amounts, 293.15),
 			volume: 200.0,
@@ -760,10 +775,10 @@ mod tests {
 	}
 
 	fn mixed_side(oxygen: f32, co2: f32, volume: f64) -> DeviceSide {
-		let mut amounts = [0.0_f32; crate::cell::Q];
-		amounts[GAS_OXYGEN] = oxygen;
-		amounts[crate::gas::ids::GAS_CARBON_DIOXIDE] = co2;
-		amounts[crate::cell::N] = (oxygen + co2) * 20.0 * 293.15;
+		let mut amounts = crate::cell::GasFlux::default();
+		amounts.moles[GAS_OXYGEN] = oxygen;
+		amounts.moles[crate::gas::ids::GAS_CARBON_DIOXIDE] = co2;
+		amounts.energy = (oxygen + co2) * 20.0 * 293.15;
 		DeviceSide {
 			gas: PipeGas::from_amounts(&amounts, 293.15),
 			volume,

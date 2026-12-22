@@ -116,13 +116,13 @@
 /// Build the organ-dependent parts: treatment table, display name, symptoms.
 /// With no organ (reference prototypes) the generic tissue-repair tag stands
 /// in for the organ's own.
-/datum/affliction/lesion/configure(location)
+/datum/affliction/lesion/configure(location /*: /obj/item/organ */)
 	var/obj/item/organ/internal/O = istype(location, /obj/item/organ/internal) ? location : null
 	set_treated_by(list())
 	if(organ_tag_rate)
 		var/repair_tag = O ? O.lesion_repair_tag() : TREAT_TISSUE_REPAIR
 		set_treated_by_at(repair_tag, organ_tag_rate)
-	var/list/extra = TYPE_TABLE_GET(src, get_extra_treatments)
+	var/list/extra /*: list(text = num) */ = TYPE_TABLE_GET(src, get_extra_treatments)
 	for(var/tag in extra)
 		set_treated_by_at(tag, max(treated_by[tag], extra[tag]))
 	if(istype(O, /obj/item/organ/internal/brain))
@@ -133,8 +133,8 @@
 	symptom_pool = list()
 	if(finding_symptom)
 		symptom_pool[finding_symptom] = 100
-	var/list/symptom_table = TYPE_TABLE_GET(src, lesion_symptom_table)
-	var/list/organ_pool = (O && symptom_table) ? (symptom_table[O.organ_tag] || symptom_table[LESION_SYMPTOMS_ANY_ORGAN]) : null
+	var/list/symptom_table /*: list(text = list(path = num)) */ = TYPE_TABLE_GET(src, lesion_symptom_table)
+	var/list/organ_pool /*: list(path = num) */ = (O && symptom_table) ? (symptom_table[O.organ_tag] || symptom_table[LESION_SYMPTOMS_ANY_ORGAN]) : null
 	for(var/symptom_type in organ_pool)
 		symptom_pool[symptom_type] = organ_pool[symptom_type]
 
@@ -144,7 +144,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, get_extra_treatments, null)
 /// Mechanisms that fully repair this kind (ignore drug_floor). Static per kind.
 TYPE_TABLE_DECLARE(/datum/affliction/lesion, get_full_repair_tags, null)
 
-/datum/affliction/lesion/proc/lesion_name(obj/item/organ/internal/O)
+/datum/affliction/lesion/proc/lesion_name(obj/item/organ/internal/O) as text
 	return "[O.name] [lesion_noun]"
 
 /// Symptom pools for this kind: organ tag -> (symptom type -> weight). The key
@@ -152,7 +152,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, get_full_repair_tags, null)
 TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 
 /// Push damage into severity and the organ's integrity cache.
-/datum/affliction/lesion/proc/sync()
+/datum/affliction/lesion/proc/sync() as null
 	var/obj/item/organ/internal/O = location
 	var/scale = (istype(O) && O.max_damage) ? O.max_damage : 100
 	set_severity(100 * damage / scale)
@@ -160,7 +160,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 		O.recalc_integrity()
 
 /// Grow the lesion by `amount`.
-/datum/affliction/lesion/proc/add_damage(amount)
+/datum/affliction/lesion/proc/add_damage(amount as num) as null
 	if(amount <= 0)
 		return
 	set_damage(damage + amount)
@@ -171,7 +171,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 /// healed. A lesion healed to nothing removes itself. `revive` is soul dew's
 /// mechanism (TREAT_SOULMEND): it is the only one that works on an organ beyond
 /// repair, and it lifts the organ's death flag so the brain can be mended.
-/datum/affliction/lesion/proc/heal(amount, full = FALSE, revive = FALSE)
+/datum/affliction/lesion/proc/heal(amount as num, full = FALSE as num, revive = FALSE as num) as num
 	if(amount <= 0 || damage <= 0)
 		return 0
 	// A dead brain (is_brain_dead()) is repaired by nothing but soul dew: every other mechanism stops here.
@@ -197,30 +197,30 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 	sync()
 	return healed
 
-/datum/affliction/lesion/proc/is_full_repair(tag)
+/datum/affliction/lesion/proc/is_full_repair(tag as text) as num
 	if(tag == TREAT_RESTORATION)
 		return TRUE
-	var/list/full = TYPE_TABLE_GET(src, get_full_repair_tags)
+	var/list/full /*: list(text) */ = TYPE_TABLE_GET(src, get_full_repair_tags)
 	return full && (tag in full)
 
 /// Is a continuous treatment holding this lesion (no bleeding, leaking or
 /// spreading)?
-/datum/affliction/lesion/proc/is_stabilised()
+/datum/affliction/lesion/proc/is_stabilised() as num
 	return stabilised_at && ELAPSED(src, stabilised_at, CLOCK_WORLD) <= LESION_STABILISED_WINDOW
 
 /// Natural regeneration only repairs an organ that isn't badly hurt.
-/datum/affliction/lesion/proc/can_regenerate()
+/datum/affliction/lesion/proc/can_regenerate() as num
 	var/obj/item/organ/internal/O = location
 	return istype(O) && O.damage < O.natural_heal_ceiling()
 
 /// Is this lesion on an organic brain past BRAIN_SALVAGE_FRACTION?
-/datum/affliction/lesion/proc/on_swollen_brain()
+/datum/affliction/lesion/proc/on_swollen_brain() as num
 	var/obj/item/organ/internal/brain/B = location
 	return istype(B) && !B.is_robotic() && B.max_damage && B.damage >= B.max_damage * BRAIN_SALVAGE_FRACTION
 
 /// The one lesion on brain `B` that carries its swelling: the ischemic
 /// injury if there is one, else the first lesion.
-/proc/brain_swelling_carrier(obj/item/organ/internal/brain/B)
+/proc/brain_swelling_carrier(obj/item/organ/internal/brain/B) as /datum/affliction/lesion
 	var/datum/affliction/lesion/carrier = B.find_lesion(/datum/affliction/lesion/ischemic_injury)
 	if(carrier)
 		return carrier
@@ -229,7 +229,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 
 /// Fraction of a partial (non-surgical) treatment that takes: a swollen
 /// brain responds poorly.
-/datum/affliction/lesion/proc/treatment_response()
+/datum/affliction/lesion/proc/treatment_response() as num
 	if(on_swollen_brain())
 		return BRAIN_SWOLLEN_TREATMENT_MULT
 	return 1
@@ -237,7 +237,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 // --- Affliction integration -------------------------------------------------
 
 /// An injury routed straight to this lesion (affliction = lesion type).
-/datum/affliction/lesion/receive_injury(amount, kind, atom/source)
+/datum/affliction/lesion/receive_injury(amount as num, kind as num, datum/source)
 	var/obj/item/organ/internal/O = location
 	if(istype(O))
 		amount = min(amount, max(0, O.max_damage - O.damage))
@@ -247,7 +247,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 /// Lesions respond to WHICH mechanism treats them: full-repair tags close the
 /// lesion, everything else only shrinks it to its drug floor. Continuous
 /// (drug) treatment also stabilises the lesion and is scaled to the tick.
-/datum/affliction/lesion/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/lesion/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(tag == TREAT_REGENERATION)
 		if(!can_regenerate())
 			return 0
@@ -301,9 +301,11 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 /// grows every tick (slowed by neural repair in the blood, pushed back by
 /// overdose upsides in the salvage band only). One lesion per brain carries
 /// it: the ischemic injury if there is one, else the first lesion.
-/datum/affliction/lesion/proc/secondary_injury()
+/datum/affliction/lesion/proc/secondary_injury() as null
+	if(!istype(location, /obj/item/organ/internal/brain))
+		return
 	var/obj/item/organ/internal/brain/B = location
-	if(!istype(B) || B.is_robotic() || !B.max_damage)
+	if(B.is_robotic() || !B.max_damage)
 		return
 	var/fraction = B.damage / B.max_damage
 	if(fraction < BRAIN_SALVAGE_FRACTION)
@@ -326,7 +328,7 @@ TYPE_TABLE_DECLARE(/datum/affliction/lesion, lesion_symptom_table, null)
 		heal(-rate, FALSE)
 
 /// Per-tick effect of an untreated lesion (bleeding, leaking).
-/datum/affliction/lesion/proc/lesion_effects()
+/datum/affliction/lesion/proc/lesion_effects() as null
 	return
 
 
@@ -479,6 +481,7 @@ TYPE_TABLE(/datum/affliction/lesion/synthetic/component_fault, get_full_repair_t
 // diagnosis finds and a surgeon targets.
 
 /datum/affliction_symptom/lesion_finding
+	scanner_senses = PRESENT_INTERNAL | PRESENT_SYNTHETIC | PRESENT_NANITE
 	name = "organ lesion"
 	clinical_description = "A scanner finding of damaged tissue inside an organ: a bruise, a tear or dead tissue. It shows only on instruments that look inside the body; the specific kind names what surgery answers it."
 	category = "Diagnosable"
@@ -502,7 +505,7 @@ TYPE_TABLE(/datum/affliction/lesion/synthetic/component_fault, get_full_repair_t
 /datum/affliction_symptom/lesion_finding/necrosis
 	name = "organ necrosis"
 	clinical_description = "A region of dead organ tissue."
-	scanner_phrase = "necrotic organ tissue; resection indicated"
+	scanner_phrase = "nonviable organ tissue"
 
 /datum/affliction_symptom/lesion_finding/ischemic
 	name = "ischemic organ injury"
@@ -512,7 +515,7 @@ TYPE_TABLE(/datum/affliction/lesion/synthetic/component_fault, get_full_repair_t
 /datum/affliction_symptom/lesion_finding/toxic
 	name = "toxic organ injury"
 	clinical_description = "Organ tissue damaged by the toxins it was clearing."
-	scanner_phrase = "toxic injury to filtering organ tissue"
+	scanner_phrase = "tissue damage in a filtering organ"
 
 /datum/affliction_symptom/lesion_finding/component_fault
 	name = "component fault"

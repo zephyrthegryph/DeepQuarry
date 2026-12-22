@@ -19,14 +19,14 @@
 /// Time of telemetry analysis completion
 /datum/tgui_panel/var/telemetry_analyzed_at = 0 as num|null
 /// List of previous client connections
-/datum/tgui_panel/var/list/telemetry_connections
+/datum/tgui_panel/var/list/telemetry_connections //: list(record(ckey = text, address = text, computer_id = text, * = json))
 
 /**
  * private
  *
  * Requests some telemetry from the client.
  */
-/datum/tgui_panel/proc/request_telemetry()
+/datum/tgui_panel/proc/request_telemetry() as null
 	STAMP(src, telemetry_requested_at, CLOCK_WORLD)
 	telemetry_analyzed_at = null
 	window.send_message("telemetry/request", list(
@@ -42,7 +42,7 @@
  *
  * Is currently only useful for detecting ban evasion attempts.
  */
-/datum/tgui_panel/proc/analyze_telemetry(payload)
+/datum/tgui_panel/proc/analyze_telemetry(payload) as null
 	if(ELAPSED(src, telemetry_requested_at, CLOCK_WORLD) > TGUI_TELEMETRY_RESPONSE_WINDOW)
 		message_admins("[key_name(client())] sent telemetry outside of the allocated time window.")
 		return
@@ -52,7 +52,8 @@
 	STAMP(src, telemetry_analyzed_at, CLOCK_WORLD)
 	if(!payload)
 		return
-	telemetry_connections = payload["connections"]
+	var/list/connections = payload["connections"]
+	telemetry_connections = connections
 	var/len = length(telemetry_connections)
 	if(len == 0)
 		return

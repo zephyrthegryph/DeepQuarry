@@ -20,9 +20,9 @@ CAPABILITIES(/obj/machinery/computer/aiupload)
 	op("observer_view", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("View"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	ref_one(nameof(current), /mob/living/silicon/ai)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/aiupload)))
-/obj/machinery/computer/aiupload/proc/interaction_access_internals(datum/act/op/A)
+/obj/machinery/computer/aiupload/proc/interaction_access_internals(datum/act/op/A) as num
 	var/mob/user = A.actor
-	if(get_dist(src, user) > 1 || user.restrained() || user.lying || user.stat)
+	if(exterior_dist(src, user) > 1 || user.restrained() || user.lying || user.stat)
 		return TRUE
 
 	opened = !opened
@@ -33,21 +33,21 @@ CAPABILITIES(/obj/machinery/computer/aiupload)
 	return TRUE
 
 /// Requirement: the console only reaches the station's contact levels.
-/obj/machinery/computer/aiupload/proc/can_connect(datum/act/op/A)
+/obj/machinery/computer/aiupload/proc/can_connect(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(using_map && !isContactLevel(read_once(user.z)))
 		return "unable to establish a connection, you're too far away from the station"
 	return null
 
 /// Requirement: null, or why no AI can be selected.
-/obj/machinery/computer/aiupload/proc/can_select_ai(datum/act/op/A)
+/obj/machinery/computer/aiupload/proc/can_select_ai(datum/act/op/A) as text
 	if(power_lost())
 		return "the upload computer has no power"
 	if(broken_now())
 		return "the upload computer is broken"
 	return null
 
-/obj/machinery/computer/aiupload/proc/interaction_install(datum/act/op/A)
+/obj/machinery/computer/aiupload/proc/interaction_install(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/aiModule))
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/computer/aiupload)
 		return TRUE
 	return FALSE
 
-/obj/machinery/computer/aiupload/proc/interaction_select_ai(datum/act/op/A)
+/obj/machinery/computer/aiupload/proc/interaction_select_ai(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/ai/picked = A.step_value("selection")
 	if(!(picked in active_ais()))
@@ -81,21 +81,21 @@ CAPABILITIES(/obj/machinery/computer/borgupload)
 	op("observer_view", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("View"), then(TYPE_PROC_REF(/atom, op_swallow)))
 	ref_one(nameof(current), /mob/living/silicon/robot)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/borgupload)))
-/obj/machinery/computer/borgupload/proc/interaction_install(datum/act/op/A)
+/obj/machinery/computer/borgupload/proc/interaction_install(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/aiModule/module = A.held
 	module.install(src, user)
 	return TRUE
 
 /// Requirement: null, or why no cyborg can be selected.
-/obj/machinery/computer/borgupload/proc/can_select_borg(datum/act/op/A)
+/obj/machinery/computer/borgupload/proc/can_select_borg(datum/act/op/A) as text
 	if(power_lost())
 		return "the upload computer has no power"
 	if(broken_now())
 		return "the upload computer is broken"
 	return null
 
-/obj/machinery/computer/borgupload/proc/interaction_select_borg(datum/act/op/A)
+/obj/machinery/computer/borgupload/proc/interaction_select_borg(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/robot/picked = free_borg_choices()[A.step_value("selection")]
 	if(picked)

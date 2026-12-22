@@ -10,10 +10,10 @@
 /// Feeds while a patient and a container are attached.
 /// The fill overlay of the container (a "reagentN" state) and its reagent colour, or null for none: refresh_fill() writes them as the level moves.
 /obj/machinery/feeder/var/fill_state as text|null
-/obj/machinery/feeder/var/fill_color
+/obj/machinery/feeder/var/fill_color as text|null
 
 /// Writes the fill overlay the container's level and colour show.
-/obj/machinery/feeder/proc/refresh_fill()
+/obj/machinery/feeder/proc/refresh_fill() as null
 	var/datum/reagents/reagents = beaker?.reagents
 	if(!reagents?.total_volume)
 		set_fill_state(null)
@@ -57,11 +57,11 @@ CAPABILITIES(/obj/machinery/feeder)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). A drop onto a patient attaches them,
 /// then the native drop goes on.
-/obj/machinery/feeder/proc/drop_input(datum/act/input/A)
+/obj/machinery/feeder/proc/drop_input(datum/act/input/A) as text
 	drop_patient_with_actor(A.actor, A.over)
 	return INPUT_FALLTHROUGH
 
-/obj/machinery/feeder/proc/drop_patient_with_actor(mob/user, atom/over_object)
+/obj/machinery/feeder/proc/drop_patient_with_actor(mob/user, atom/over_object) as null
 	if(!isliving(user))
 		return
 
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/feeder)
 		refresh_fill()
 		return
 
-	if(in_range(src, user) && ishuman(over_object) && get_dist(over_object, src) <= 1)
+	if(in_range(src, user) && ishuman(over_object) && exterior_dist(over_object, src) <= 1)
 		act_message(user, null, others = "%U% inserts the feeding tube into \the [over_object].")
 		rel_set(src, nameof(attached), over_object)
 		refresh_fill()
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/machinery/feeder)
 
 MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 
-/obj/machinery/feeder/proc/interaction_insert_beaker(datum/act/op/A)
+/obj/machinery/feeder/proc/interaction_insert_beaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!move_into(src, nameof(src.beaker), W, user))
@@ -88,10 +88,10 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 	refresh_fill()
 	return TRUE
 
-/obj/machinery/feeder/proc/interaction_reject(datum/act/op/A)
+/obj/machinery/feeder/proc/interaction_reject(datum/act/op/A) as num
 	return TRUE
 
-/obj/machinery/feeder/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/feeder/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, TRUE)
@@ -100,7 +100,7 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 	refresh_fill()
 	return OP_OK
 
-/obj/machinery/feeder/proc/screwdriver_act_timed_done(datum/act/op/A)
+/obj/machinery/feeder/proc/screwdriver_act_timed_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, "You deconstruct the feeder.")
 	new /obj/item/stack/material/plastic(loc, 4)
@@ -110,9 +110,9 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 	destroyed(src, user, "deconstructed")
 
 /// Feeds while a patient and a container are attached; otherwise it sleeps until one is.
-/obj/machinery/feeder/proc/work_step(datum/act/timer/A)
+/obj/machinery/feeder/proc/work_step(datum/act/timer/A) as null
 	if(attached())
-		if(!(get_dist(src, attached()) <= 1 && isturf(attached().loc)))
+		if(!(exterior_dist(src, attached()) <= 1 && isturf(attached().loc)))
 			visible_message("The tube is pulled out of [attached()].")
 			rel_clear(src, nameof(attached))
 			refresh_fill()
@@ -123,7 +123,7 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 		beaker.reagents.trans_to_mob(attached(), transfer_amount, CHEM_INGEST)
 		refresh_fill()
 
-/obj/machinery/feeder/proc/interaction_take_beaker(datum/act/op/A)
+/obj/machinery/feeder/proc/interaction_take_beaker(datum/act/op/A) as num
 	if(!beaker)
 		return OP_DECLINE
 	beaker.forceMove(get_turf(src))
@@ -133,7 +133,7 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 
 /obj/machinery/feeder/examine(mob/user)
 	.=..()
-	if(!(user in view(2)) && user != src.loc) return
+	if(!(user in exterior_seen(2)) && user != src.loc) return
 
 	if(beaker)
 		if(beaker.reagents && beaker.reagents.reagent_list.len)
@@ -145,7 +145,7 @@ MSG_DEF_SELF(feeder/beaker, "There is already a reagent container inserted.")
 
 	. += span_notice("[attached() ? attached() : "No one"] is being fed by it.")
 
-/obj/machinery/feeder/CanPass(atom/movable/mover, turf/target, height = 0, air_group = 0)
+/obj/machinery/feeder/CanPass(atom/movable/mover, turf/target, height = 0 as num, air_group = 0 as num)
 	if(height && istype(mover) && mover.checkpass(PASSTABLE)) //allow bullets, beams, thrown objects, mice, drones, and the like through.
 		return 1
 	return ..()

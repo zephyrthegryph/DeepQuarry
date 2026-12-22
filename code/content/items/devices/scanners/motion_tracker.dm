@@ -18,28 +18,27 @@ CAPABILITIES(/obj/item/motiontracker)
 
 
 /// Its setup hook: it listens to the motion tracker system's pings.
-/obj/item/motiontracker/proc/listen_for_motion()
+/obj/item/motiontracker/proc/listen_for_motion() as null
 	observe(SSmotiontracker, /datum/notice/movable_motiontracker, src, then(PROC_REF(handle_motion_tracking)))
 
 /// A tracker made in a hand or a pocket subscribes its holder to the motion pings.
-/obj/item/motiontracker/proc/subscribe_holder()
+/obj/item/motiontracker/proc/subscribe_holder() as null
 	if(ismob(loc))
 		var/mob/M = loc
 		M.motiontracker_subscribe()
 
 // its holder stops receiving motion pings.
-/obj/item/motiontracker/on_destroy(force)
+/obj/item/motiontracker/on_destroy(force as num)
 	if(ismob(loc))
 		var/mob/M = loc
 		M.motiontracker_unsubscribe()
 	..()
 
-/obj/item/motiontracker/proc/handle_motion_tracking(datum/act/notice/A)
+/obj/item/motiontracker/proc/handle_motion_tracking(datum/notice/movable_motiontracker/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
-	var/datum/notice/movable_motiontracker/event = A
-	var/atom/echo_source = event.source_
+	var/atom/echo_source = A.source_
 	var/atom/scan_pos = src
 	if(!isturf(loc))
 		scan_pos = loc
@@ -47,7 +46,7 @@ CAPABILITIES(/obj/item/motiontracker)
 		return
 	flick("pinondirect",src)
 
-/obj/item/motiontracker/Moved(atom/old_loc, direction, forced, movetime)
+/obj/item/motiontracker/Moved(atom/old_loc, direction as num, forced as num, movetime as num)
 	. = ..()
 	if(ismob(old_loc))
 		var/mob/M = old_loc

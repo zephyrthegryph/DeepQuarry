@@ -12,7 +12,7 @@
 /datum/reagent/condensedcapsaicin/venom
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/condensedcapsaicin/venom/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/condensedcapsaicin/venom/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(50))
 		M.injure(INJURY_TOXIN, 0.5 * removed, source = src)
 	if(prob(50))

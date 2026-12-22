@@ -15,7 +15,7 @@
  * * [target_object][atom] - the target object who's custom materials we are trying to modify
 
  */
-/proc/split_materials_uniformly(list/custom_materials, multiplier, obj/item/target_object)
+/proc/split_materials_uniformly(list/custom_materials /*: list(/datum/material = num) */, multiplier as num, obj/item/target_object) as null
 	if(GLOB.fab_trace)
 		log_world("FAB: [target_object] is recorded as made of [fab_matter_text(custom_materials, multiplier)] (what its design cost)")
 	if(!length(target_object.contents)) //most common case where the object is just 1 thing
@@ -23,13 +23,13 @@
 		return
 
 	//Step 1: Get recursive contents of all objects, only filter obj cause that what's material container accepts
-	var/list/reccursive_contents = target_object.get_all_contents_type(/obj/item)
+	var/list/reccursive_contents /*: list(/atom) */ = target_object.get_all_contents_type(/obj/item)
 
 	//Step 2: find the sum of each material type per object and record their amounts into an 2D list
 	var/list/material_map_sum = list()
 	var/list/material_map_amounts = list()
 	// a stack's matter is per unit and breaking it down returns it times its amount, so it takes its share as a whole and records it per unit
-	var/list/unit_counts = list()
+	var/list/unit_counts /*: list(null|num) */ = list()
 	for(var/obj/item/object as anything in reccursive_contents)
 		var/units = breakdown_units(object)
 		unit_counts += units

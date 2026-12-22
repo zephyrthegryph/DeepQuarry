@@ -1,23 +1,23 @@
 /datum/interim_icon_picker_actor
-	var/result
+	var/result //: /icon|text|null
 	var/runs = 0
 
-/datum/interim_icon_picker_actor/proc/choose(mob/user)
+/datum/interim_icon_picker_actor/proc/choose(mob/user) /*returns: text|/datum/ask_sequence*/
 	runs++
 	return ask_sequence_begin(src, /datum/ask_sequence/picker/icon_pick, user, null, null, PROC_REF(picked), null, null, list("pick_only" = TRUE))
 
-/datum/interim_icon_picker_actor/proc/picked(datum/ask_sequence/picker/icon_pick/asked)
+/datum/interim_icon_picker_actor/proc/picked(datum/ask_sequence/picker/icon_pick/asked) as null
 	result = asked.get("result")
 
 /obj/interim_icon_picker_no_actor_probe
 	var/datum/interim_icon_picker_actor/picker
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_icon_picker_no_actor_probe/proc/probe_clicked(datum/act/input/A)
+/obj/interim_icon_picker_no_actor_probe/proc/probe_clicked(datum/act/input/A) as num
 	picker.choose(null)
 	return TRUE
 
-/datum/unit_test/engine/interim_icon_picker_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_icon_picker_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/interim_icon_picker_actor/picker = allocate(/datum/interim_icon_picker_actor)
@@ -38,7 +38,7 @@
 	TEST_ASSERT_EQUAL(picker.runs, 1, "the real picker is started once and goes on by its own answers")
 	TEST_ASSERT_EQUAL(length(GLOB.test_prompts), 2, "pick-only selection creates no customization prompt")
 
-/datum/unit_test/engine/interim_icon_picker_missing_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_icon_picker_missing_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/interim_icon_picker_actor/picker = allocate(/datum/interim_icon_picker_actor)

@@ -45,12 +45,12 @@ MSG_DEF_SELF(buckle/itself, "It can't be buckled to itself.")
 MSG_DEF_SELF(buckle/too_small, "They are too small to use it.")
 MSG_DEF_SELF(buckle/too_large, "They are too large to use it.")
 
-CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, slots = 1, delay = 1.5 SECONDS, restrained = FALSE, smallest = null, largest = null)
+CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, slots /*: num */ = 1, delay /*: num */ = 1.5 SECONDS, restrained /*: num */ = FALSE, smallest /*: text|num|null */ = null, largest /*: text|num|null */ = null)
 
 /datum/capability/lib/buckle
 
 /datum/capability/lib/buckle/entries()
-	var/list/who = list(req(CAP_PROC(can_buckle_victim)))
+	var/list/who /*: list(/datum/entry/part|null) */ = list(req(CAP_PROC(can_buckle_victim)))
 	return list(
 		click_order(BIND_ITEM, "buckle.buckle_drag", "buckle.buckle_self"),
 		slot(SLOT_BUCKLE, accepts = list(/mob/living), capacity = slots),
@@ -68,31 +68,31 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 // ---- who is being buckled ----
 
 /// The mob an op buckles: the dragged mob, or the one a held grab holds. Null when it is neither.
-/datum/capability/lib/buckle/proc/victim_of(datum/act/op/A)
+/datum/capability/lib/buckle/proc/victim_of(datum/act/op/A) as /atom/movable
 	if(isliving(A.dragged))
 		return A.dragged
 	var/obj/item/held = A.held
-	var/obj/item/grab/G = held
-	if(istype(G))
+	if(istype(held, /obj/item/grab))
+		var/obj/item/grab/G = held
 		return G.grab_target()
 	return null
 
 /// The mob dragged is the actor.
-/datum/capability/lib/buckle/proc/is_self_drag(datum/act/op/A)
+/datum/capability/lib/buckle/proc/is_self_drag(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged == A.actor && A.dragged != A.holder
 
 /// The mob dragged is someone else (never the structure itself).
-/datum/capability/lib/buckle/proc/is_other_drag(datum/act/op/A)
+/datum/capability/lib/buckle/proc/is_other_drag(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged != A.actor && A.dragged != A.holder
 
 /// A grab is in hand: the click is a buckle whether or not anyone is in it (the refusal says so).
-/datum/capability/lib/buckle/proc/holds_someone(datum/act/op/A)
+/datum/capability/lib/buckle/proc/holds_someone(datum/act/op/A) as num
 	return istype(A.held, /obj/item/grab)
 
 // ---- the rules: one read, used by the requirement and its reason ----
 
 /// Why `victim` can't be buckled to `holder` now: the reason (a message type), or null when it can. Reads only.
-/datum/capability/lib/buckle/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor)
+/datum/capability/lib/buckle/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor) /*returns: path*/
 	if(!istype(victim))
 		return /datum/msg/buckle/nobody_to_buckle
 	if(victim == holder)
@@ -121,13 +121,13 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	return null
 
 /// A setting: the value written in the declaration, or what the holder's var of that name says now.
-/datum/capability/lib/buckle/proc/setting(atom/holder, value)
+/datum/capability/lib/buckle/proc/setting(atom/holder, value as num|text) as num|text
 	if(istext(value))
 		value = holder.get_var_by_name(value)
 	return value
 
 /// The occupants a predator sitting down on a full seat would eat (none when the seat has room or the sitter is no predator).
-/datum/capability/lib/buckle/proc/swallowed_by(atom/movable/holder, mob/living/victim)
+/datum/capability/lib/buckle/proc/swallowed_by(atom/movable/holder, mob/living/victim) as /list /*returns: list(/mob/living)*/
 	. = list()
 	if(!is_vore_predator(victim) || !vore_selected_of(victim))
 		return
@@ -135,7 +135,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		if(can_stumble_vore(prey = L, pred = victim))
 			. += L
 
-/datum/capability/lib/buckle/proc/can_buckle_victim(datum/act/op/A)
+/datum/capability/lib/buckle/proc/can_buckle_victim(datum/act/op/A) /*returns: path*/
 	var/why = refusal(A.holder, victim_of(A), A.actor)
 	return isnull(why) ? null : (why || /datum/msg/op/not_available)
 
@@ -158,7 +158,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	if(victim.loc != holder.loc)
 		victim.forceMove(get_turf(holder))
 	link_break(holder, LK_PULLING, victim) // a seat that was pulling the one who sits down lets go (a wheelchair)
-	var/list/eaten = length(holder.buckled_mob_list()) >= slots ? swallowed_by(holder, victim) : list()
+	var/list/eaten /*: list(/mob/living) */ = length(holder.buckled_mob_list()) >= slots ? swallowed_by(holder, victim) : list()
 	for(var/mob/living/L as anything in eaten)
 		holder.unbuckle_mob(L, TRUE)
 		if(victim == A.actor)
@@ -175,33 +175,35 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	if(A.actor)
 		holder.add_fingerprint(A.actor)
 	victim.reveal(TRUE, null)
-	var/obj/item/grab/grip = A.held
-	if(istype(grip) && !QDELETED(grip))
-		consume(grip, A.actor) // the grab lets go: the mob is seated, not held
+	var/obj/held_item = A.held
+	if(istype(held_item, /obj/item/grab))
+		var/obj/item/grab/grip = held_item
+		if(!QDELETED(grip))
+			consume(grip, A.actor) // the grab lets go: the mob is seated, not held
 	act_done(B)
 	return OP_OK
 
 // ---- unbuckle ----
 
 /// Examine: who is buckled to it.
-/datum/capability/lib/buckle/proc/seated_line(datum/act/A)
+/datum/capability/lib/buckle/proc/seated_line(datum/act/A) as text
 	var/atom/movable/holder = A.holder
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/mob/living/L as anything in holder.buckled_mob_list())
 		names += "[L]"
 	return span_notice("[english_list(names)] [length(names) > 1 ? "are" : "is"] buckled to it.")
 
-/datum/capability/lib/buckle/proc/has_occupants(datum/act/A)
+/datum/capability/lib/buckle/proc/has_occupants(datum/act/A) /*returns: path*/
 	var/atom/movable/holder = A.holder
 	return (istype(holder) && length(holder.buckled_mob_list()) > 0) ? null : /datum/msg/buckle/nobody
 
-/datum/capability/lib/buckle/proc/has_several(datum/act/A)
+/datum/capability/lib/buckle/proc/has_several(datum/act/A) as num
 	var/atom/movable/holder = A.holder
 	return istype(holder) && length(holder.buckled_mob_list()) > 1
 
 /// Each occupant by the name the choice shows: a name two share is told apart with a number. Names to mobs.
-/datum/capability/lib/buckle/proc/occupants_by_name(atom/movable/holder)
-	var/list/by_name = list()
+/datum/capability/lib/buckle/proc/occupants_by_name(atom/movable/holder) as /list /*returns: list(text = /mob/living)*/
+	var/list/by_name /*: list(text = /mob/living) */ = list()
 	for(var/mob/living/L as anything in holder.buckled_mob_list())
 		var/label = "[L]"
 		var/n = 2
@@ -211,24 +213,24 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 	return by_name
 
 /// The names the choice shows.
-/datum/capability/lib/buckle/proc/occupant_names(datum/act/op/A)
-	var/list/names = list()
+/datum/capability/lib/buckle/proc/occupant_names(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/label in occupants_by_name(A.holder))
 		names += label
 	return names
 
 /// The occupant the op frees: the only one, or the one the choice named.
-/datum/capability/lib/buckle/proc/chosen_occupant(datum/act/op/A)
+/datum/capability/lib/buckle/proc/chosen_occupant(datum/act/op/A) as /mob/living
 	var/atom/movable/holder = A.holder
 	var/list/seated = holder.buckled_mob_list()
 	if(length(seated) == 1)
 		return seated[1]
 	var/datum/prompt/R = A.answer
-	var/list/by_name = occupants_by_name(holder)
+	var/list/by_name /*: list(text = /mob/living) */ = occupants_by_name(holder)
 	return R ? by_name[R.value] : null
 
 /// The one to free is still buckled to it: read after the choice is answered (a choice not made yet is not a refusal) and again before the effect.
-/datum/capability/lib/buckle/proc/occupant_ready(datum/act/op/A)
+/datum/capability/lib/buckle/proc/occupant_ready(datum/act/op/A) /*returns: path*/
 	var/atom/movable/holder = A.holder
 	if(!A.answer && length(holder.buckled_mob_list()) > 1)
 		return null
@@ -237,7 +239,7 @@ CAPABILITY_TYPE(buckle, CAP_BUCKLE, /datum/capability/lib/buckle, key = NONE, sl
 		return /datum/msg/buckle/nobody
 	return null
 
-/datum/capability/lib/buckle/proc/unbuckle_chosen(datum/act/op/A)
+/datum/capability/lib/buckle/proc/unbuckle_chosen(datum/act/op/A) as num
 	var/atom/movable/holder = A.holder
 	var/mob/living/occupant = chosen_occupant(A)
 	if(!istype(occupant) || occupant.buckled_to() != holder)

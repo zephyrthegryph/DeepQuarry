@@ -44,10 +44,10 @@ CAPABILITIES(/obj/item/clothing/shoes/fixture_test_encumbrance/heavy)
 /datum/unit_test/item_encumbrance_movement_delay
 
 /// Sets the test item's slowdown through whichever form holds it.
-/datum/unit_test/item_encumbrance_movement_delay/proc/set_slow(obj/item/I, value)
+/datum/unit_test/item_encumbrance_movement_delay/proc/set_slow(obj/item/I, value as num) as null
 	I.set_worn_factor(STAT_ITEM_ENCUMBRANCE, value)
 
-/datum/unit_test/item_encumbrance_movement_delay/proc/expected_tally(mod, list/worn, list/held, pulled)
+/datum/unit_test/item_encumbrance_movement_delay/proc/expected_tally(mod as num, list/worn, list/held, pulled) as num
 	var/tally = 0
 	for(var/v in worn)
 		tally += (v > 0) ? v * mod : v

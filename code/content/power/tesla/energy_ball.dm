@@ -27,14 +27,14 @@ CAPABILITIES(/obj/singularity/energy_ball)
 	param(nameof(miniball), pos = 2)
 
 /// Declared setup: prepare energy ball glow, after the complete parent chain.
-/obj/singularity/energy_ball/proc/prepare_energy_ball_glow()
+/obj/singularity/energy_ball/proc/prepare_energy_ball_glow() as null
 	if(!miniball)
 		set_glow(src, GLOW(10, 7, "#EEEEFF"))
 	else
 		set_glow(src, GLOW_OFF) // a mini-ball orbits the big one and casts nothing of its own (not the singularity's declared light)
 
 // its orbiting mini-balls go with it.
-/obj/singularity/energy_ball/on_destroy(force)
+/obj/singularity/energy_ball/on_destroy(force as num)
 	for(var/obj/singularity/energy_ball/EB as anything in orbiting_balls())
 		destroyed(EB)
 
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 	else
 		set_energy(0) // ensure we dont have miniballs of miniballs
 
-/obj/singularity/energy_ball/proc/zap_after_move()
+/obj/singularity/energy_ball/proc/zap_after_move() as null
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGBOLT, extrarange = 30)
 
 	set_dir(tesla_zap(src, 7, TESLA_DEFAULT_POWER, TRUE, current_jumps = 1))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 
 /// One step of the ball's wander (smooth movement: one per decisecond), `left` more to go,
 /// then the zap. `move_bias`: we face the last thing we zapped, so this favours that direction a bit.
-/obj/singularity/energy_ball/proc/basket_ball_step(left, move_bias)
+/obj/singularity/energy_ball/proc/basket_ball_step(left as num, move_bias as num) as null
 	var/move_dir = pick(GLOB.alldirs + move_bias) //ensures large-ball teslas don't just sit around
 	if(target && prob(10))
 		move_dir = get_dir(src,target)
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 	else
 		basket_ball_step(left - 1, move_bias)
 
-/obj/singularity/energy_ball/proc/handle_energy()
+/obj/singularity/energy_ball/proc/handle_energy() as num
 	if (energy <= 0)
 		log_game("TESLA([x],[y],[z]) Collapsed entirely.")
 		investigate_log("collapsed.", I_SINGULO)
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 /obj/singularity/energy_ball/counts_as_singularity(datum/act/A)
 	return !miniball
 
-/obj/singularity/energy_ball/proc/new_mini_ball()
+/obj/singularity/energy_ball/proc/new_mini_ball() as null
 	if(!loc)
 		return
 	var/obj/singularity/energy_ball/EB = new(loc, 0, TRUE)
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 		dust_mob(N.bumper)
 
 /// The miniballs orbiting this ball (ghosts may orbit it too; they don't count).
-/obj/singularity/energy_ball/proc/orbiting_balls()
+/obj/singularity/energy_ball/proc/orbiting_balls() as /list /*returns: list(/obj/singularity/energy_ball)*/
 	. = list()
 	for(var/obj/singularity/energy_ball/EB in src?.orbiter_list())
 		. += EB
@@ -165,13 +165,13 @@ CAPABILITIES(/obj/singularity/energy_ball)
 	if(!loc && !QDELETED(src))
 		expire(0)
 
-/obj/singularity/energy_ball/proc/dust_mob(mob/living/L)
+/obj/singularity/energy_ball/proc/dust_mob(mob/living/L) as null
 	if(!istype(L) || L.is_incorporeal())
 		return
 	// L.dust() - Changing to do fatal elecrocution instead
 	L.electrocute_act(500, src, def_zone = BP_TORSO)
 
-/proc/tesla_zap(atom/source, zap_range = 3, power, explosive = FALSE, stun_mobs = TRUE, current_jumps)
+/proc/tesla_zap(atom/source, zap_range = 3 as num, power as num, explosive = FALSE as num, stun_mobs = TRUE as num, current_jumps as num) as num
 	if(!source) // Some mobs and maybe some objects delete themselves when they die.
 		return
 	. = source.dir
@@ -210,9 +210,9 @@ CAPABILITIES(/obj/singularity/energy_ball)
 										/obj/structure/grille,
 										/obj/machinery/the_singularitygen/tesla))
 
-	for(var/A in typecache_filter_multi_list_exclusion(oview(zap_range+2, source), things_to_shock, blacklisted_tesla_types))
+	for(var/A in typecache_filter_multi_list_exclusion(exterior_oview(zap_range+2, source), things_to_shock, blacklisted_tesla_types))
 		if(istype(A, /obj/machinery/power/tesla_coil))
-			var/dist = get_dist(source, A)
+			var/dist = exterior_dist(source, A)
 			var/obj/machinery/power/tesla_coil/C = A
 			if(!C.anchored)
 				continue
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 
 		else if(istype(A, /obj/machinery/power/grounding_rod))
 			var/obj/machinery/power/grounding_rod/G = A
-			var/dist = get_dist(source, A) - (G.anchored ? 2 : 0)
+			var/dist = exterior_dist(source, A) - (G.anchored ? 2 : 0)
 			if(dist <= zap_range && (dist < closest_dist || !closest_grounding_rod))
 				closest_grounding_rod = A
 				closest_atom = A
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 			continue
 
 		else if(isliving(A))
-			var/dist = get_dist(source, A)
+			var/dist = exterior_dist(source, A)
 			var/mob/living/L = A
 			if(in_godmode(L))
 				continue
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 
 		else if(istype(A, /obj/machinery))
 			var/obj/machinery/M = A
-			var/dist = get_dist(source, A)
+			var/dist = exterior_dist(source, A)
 			if(dist <= zap_range && (dist < closest_dist || !closest_machine) && !STATE_PEEK(M, obj_misc, being_shocked))
 				closest_machine = M
 				closest_atom = A
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 
 		else if(istype(A, /obj/structure/blob))
 			var/obj/structure/blob/B = A
-			var/dist = get_dist(source, A)
+			var/dist = exterior_dist(source, A)
 			if(dist <= zap_range && (dist < closest_dist || !closest_tesla_coil) && !STATE_PEEK(B, obj_misc, being_shocked))
 				closest_blob = B
 				closest_atom = A
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/singularity/energy_ball)
 
 		else if(istype(A, /obj/structure))
 			var/obj/structure/S = A
-			var/dist = get_dist(source, A)
+			var/dist = exterior_dist(source, A)
 			if(dist <= zap_range && (dist < closest_dist || !closest_tesla_coil) && !STATE_PEEK(S, obj_misc, being_shocked))
 				closest_structure = S
 				closest_atom = A

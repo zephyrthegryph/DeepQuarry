@@ -1,7 +1,7 @@
 // Landmark for where to load in the engine on permament map
 /obj/effect/landmark/engine_loader
 	name = "Engine Loader"
-	var/clean_turfs // A list of lists, where each list is (x, )
+	var/clean_turfs /* A list of lists, where each list is (x, ) */ //: list(list(num))|null
 
 INITIALIZE_IMMEDIATE(/obj/effect/landmark/engine_loader)
 
@@ -13,7 +13,7 @@ CAPABILITIES(/obj/effect/landmark/engine_loader)
 /// while SSmapping is still null: it leaves itself to be found by the mapping system's load_engine(). Calling through the null
 /// global here was a runtime before the logs open, and the engine room stayed empty. (As a landmark it is in REGISTRY_LANDMARKS, whose
 /// registries are built before GLOB, so load_engine() finds it there.)
-/obj/effect/landmark/engine_loader/proc/register_loader()
+/obj/effect/landmark/engine_loader/proc/register_loader() as null
 	if(!SSmapping)
 		return
 	if(mapping_engine_loader())
@@ -21,13 +21,13 @@ CAPABILITIES(/obj/effect/landmark/engine_loader)
 		delete_me = TRUE
 	SSmapping.set_engine_loader(src)
 
-/obj/effect/landmark/engine_loader/proc/get_turfs_to_clean()
+/obj/effect/landmark/engine_loader/proc/get_turfs_to_clean() as /list /*returns: list(/turf)*/
 	. = list()
 	if(clean_turfs)
 		for(var/list/coords in clean_turfs)
 			. += block(locate(coords[1], coords[2], src.z), locate(coords[3], coords[4], src.z))
 
-/obj/effect/landmark/engine_loader/proc/annihilate_bounds()
+/obj/effect/landmark/engine_loader/proc/annihilate_bounds() as null
 	var/deleted_atoms = 0
 	admin_notice(span_danger("Annihilating objects in engine loading location."), R_DEBUG)
 	var/list/turfs_to_clean = get_turfs_to_clean()

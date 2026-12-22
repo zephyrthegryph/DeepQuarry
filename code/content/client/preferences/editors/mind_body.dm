@@ -37,7 +37,7 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 	)
 
 /datum/preference_editor/mind_body/build_ui_static_data(datum/preferences/preferences)
-	var/list/categories = list()
+	var/list/categories /*: list(text = list(text = text)) */ = list()
 	for(var/cat_id in GLOB.perk_categories)
 		var/datum/perk_category/C = GLOB.perk_categories[cat_id]
 		categories[cat_id] = list(
@@ -49,10 +49,10 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 			"type" = C.category_type,
 		)
 
-	var/list/trees = list()
+	var/list/trees /*: list(text = list(text = list(num)|list(text)|null|text)) */ = list()
 	for(var/tree_id in GLOB.perk_trees)
 		var/datum/perk_tree/T = GLOB.perk_trees[tree_id]
-		var/list/perk_paths = list()
+		var/list/perk_paths /*: list(text) */ = list()
 		if(islist(T.perks))
 			for(var/path in T.perks)
 				perk_paths += "[path]"
@@ -66,10 +66,10 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 			"perks" = perk_paths,
 		)
 
-	var/list/perks = list()
+	var/list/perks /*: list(text = list(text = list(text)|null|num|text)) */ = list()
 	for(var/path in GLOB.all_perks)
 		var/datum/perk/P = GLOB.all_perks[path]
-		var/list/requires_text = list()
+		var/list/requires_text /*: list(text) */ = list()
 		if(LAZYLEN(P.requires))
 			for(var/req in P.requires)
 				requires_text += "[req]"
@@ -93,7 +93,7 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 		"perks" = perks,
 	)
 
-/datum/preference_editor/mind_body/proc/ui_act_add_perk(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/mind_body/proc/ui_act_add_perk(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/perk_path = params["perk_path"]
 	if(!perk_path)
 		return PREF_UPDATE_REJECTED
@@ -110,7 +110,7 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 	preferences.update_preference_by_type(list_type, current)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/mind_body/proc/ui_act_remove_perk(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/mind_body/proc/ui_act_remove_perk(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/perk_path = params["perk_path"]
 	if(!perk_path)
 		return PREF_UPDATE_REJECTED
@@ -127,21 +127,21 @@ UI_SCHEMA(pref_editor_mind_body_static, row(categories = map_of(schema_text(), r
 	preferences.update_preference_by_type(list_type, current)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/mind_body/proc/perk_list_type_for(datum/perk/P)
+/datum/preference_editor/mind_body/proc/perk_list_type_for(datum/perk/P) /*returns: path*/
 	switch(P.perk_kind)
 		if(PERK_KIND_BODY)
 			return /datum/preference/typed_list/body_perks
 		if(PERK_KIND_MIND)
 			return /datum/preference/typed_list/mind_perks
 
-/datum/preference_editor/mind_body/proc/paths_as_text(list/paths)
-	var/list/out = list()
+/datum/preference_editor/mind_body/proc/paths_as_text(list/paths /*: list(path) */) as /list /*returns: list(text)*/
+	var/list/out /*: list(text) */ = list()
 	for(var/p in paths)
 		out += "[p]"
 	return out
 
 /// /datum/preference_editor/mind_body's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/mind_body/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/mind_body/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("add_perk")

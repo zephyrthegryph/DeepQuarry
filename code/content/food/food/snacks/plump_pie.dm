@@ -20,5 +20,5 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/plump_pie)
 	/// Whether the microwave's fey mood made it exceptional (rolls()).
 	var/exceptional = FALSE as num
 
-/obj/item/reagent_containers/food/snacks/plump_pie/proc/exceptional_contents()
+/obj/item/reagent_containers/food/snacks/plump_pie/proc/exceptional_contents() as /list /*returns: list(text = num)*/
 	return exceptional ? list(REAGENT_ID_NUTRIMENT = 8, REAGENT_ID_TRICORDRAZINE = 5) : null

@@ -29,9 +29,9 @@
 		if(!ismob(asker) || !subject || (asker.get_active_hand() != subject && asker.get_inactive_hand() != subject))
 			return "not holding it"
 	if(flags & ASK_CARRIED)
-		var/atom/movable/carried = subject
-		if(!istype(carried))
+		if(!istype(subject, /atom/movable))
 			return "not carrying it"
+		var/atom/movable/carried = subject
 		var/found = FALSE
 		for(var/atom/holder = carried.loc; holder; holder = holder.loc)
 			if(holder == asker)

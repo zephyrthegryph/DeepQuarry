@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/integrated_circuit/time/ticker)
 	every(PROC_REF(ticker_delay), then(PROC_REF(tick)), when = nameof(is_running))
 
 /// The every() interval: the delay pin, read each time the tick re-arms.
-/obj/item/integrated_circuit/time/ticker/proc/ticker_delay(datum/act/A)
+/obj/item/integrated_circuit/time/ticker/proc/ticker_delay(datum/act/A) as num
 	return delay
 
 /obj/item/integrated_circuit/time/ticker/on_data_written()
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/integrated_circuit/time/ticker)
 
 /// One tick (every delay while is_running). Out of power, the ticker stops
 /// until it is next switched on.
-/obj/item/integrated_circuit/time/ticker/proc/tick(datum/act/timer/A)
+/obj/item/integrated_circuit/time/ticker/proc/tick(datum/act/timer/A) as null
 	if(!check_power())
 		set_is_running(FALSE)
 		return

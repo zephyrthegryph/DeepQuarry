@@ -14,11 +14,11 @@ CAPABILITIES(/transformation/gas)
 	transformation(medium = MEDIUM_GAS, regime = REGIME_GAS)
 
 /// What the reaction does to `air` this tick: NO_REACTION, or REACTING / VOLATILE_REACTION / STOP_REACTIONS flags. `location` is the turf (or holder) the mixture is on.
-/transformation/gas/proc/react(datum/gas_mixture/air, atom/location)
+/transformation/gas/proc/react(datum/gas_mixture/air, atom/location) as num
 	return NO_REACTION
 
 /// Documentation of the factors that shape the reaction, for the atmos handbook: gas type or heading => text (reaction_factors.dm).
-/transformation/gas/proc/factors()
+/transformation/gas/proc/factors() as /list /*returns: list(path|text = text)*/
 	return list()
 
 /**
@@ -142,7 +142,7 @@ CAPABILITIES(/transformation/gas/plasmafire)
 		return
 
 	plasma_burn_rate = min(plasma_burn_rate, plasma, oxygen *  INVERSE(oxygen_burn_ratio)) //Ensures matter is conserved properly
-	var/list/deltas = list(
+	var/list/deltas /*: list(path = null|num) */ = list(
 		/datum/gas/plasma = QUANTIZE(plasma - plasma_burn_rate) - plasma,
 		/datum/gas/oxygen = QUANTIZE(oxygen - (plasma_burn_rate * oxygen_burn_ratio)) - oxygen,
 	)
@@ -156,8 +156,8 @@ CAPABILITIES(/transformation/gas/plasmafire)
 	SET_REACTION_RESULTS((plasma_burn_rate) * (1 + oxygen_burn_ratio))
 
 	// Let the floor know a fire is happening
-	var/turf/open/location = holder
-	if(istype(location))
+	if(istype(holder, /turf/open))
+		var/turf/open/location = holder
 		temperature = air.return_temperature()
 		if(temperature > FIRE_MINIMUM_TEMPERATURE_TO_EXIST)
 			location.hotspot_expose(temperature, CELL_VOLUME)
@@ -196,8 +196,8 @@ CAPABILITIES(/transformation/gas/h2fire)
 	SET_REACTION_RESULTS(burned_fuel)
 
 	//let the floor know a fire is happening
-	var/turf/open/location = holder
-	if(istype(location))
+	if(istype(holder, /turf/open))
+		var/turf/open/location = holder
 		temperature = air.return_temperature()
 		if(temperature > FIRE_MINIMUM_TEMPERATURE_TO_EXIST)
 			location.hotspot_expose(temperature, CELL_VOLUME)
@@ -308,8 +308,8 @@ CAPABILITIES(/transformation/gas/freonfire)
 
 	SET_REACTION_RESULTS(freon_burn_rate * (1 + oxygen_burn_ratio))
 
-	var/turf/open/location = holder
-	if(istype(location))
+	if(istype(holder, /turf/open))
+		var/turf/open/location = holder
 		temperature = air.return_temperature()
 		if(temperature < FREON_MAXIMUM_BURN_TEMPERATURE)
 			location.hotspot_expose(temperature, CELL_VOLUME)
@@ -409,7 +409,7 @@ CAPABILITIES(/transformation/gas/bzformation)
 	*Plasma acts as a catalyst on decomposition, so it doesn't get consumed in the process.
 	*N2O decomposes with its normal decomposition energy
 	*/
-	var/list/deltas = list()
+	var/list/deltas /*: list(path = num) */ = list()
 	if (nitrous_oxide_decomposed_factor>0)
 		var/amount_decomposed = 0.4 * bz_formed * nitrous_oxide_decomposed_factor
 		deltas[/datum/gas/nitrogen] = amount_decomposed
@@ -854,7 +854,7 @@ CAPABILITIES(/transformation/gas/proto_nitrate_bz_response)
 		for(var/i in 1 to nuclear_particle_amount)
 			SSradiation.irradiate(location, 50)
 		radiation_pulse(location, max_range = min(sqrt(consumed_amount - nuclear_particle_amount * PN_BZASE_NUCLEAR_PARTICLE_RADIATION_ENERGY_CONVERSION) / PN_BZASE_RAD_RANGE_DIVISOR, GAS_REACTION_MAXIMUM_RADIATION_PULSE_RANGE), threshold = PN_BZASE_RAD_THRESHOLD)
-		for(var/mob/living/carbon/human/H in range(1, location))
+		for(var/mob/living/carbon/human/H in exterior_range(1, location))
 			if(H.species && (H.species.flags & (NO_POISON | IS_PLANT | NO_HALLUCINATION)))
 				continue
 			H.status_at_least(STAT_HALLUCINATING, (consumed_amount * 2 SECONDS) || 10)

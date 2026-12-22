@@ -68,18 +68,18 @@
 		set_severity(initial_severity)
 
 /// Is the airway closed right now?
-/datum/affliction/airway/proc/blocks_airway()
+/datum/affliction/airway/proc/blocks_airway() as num
 	return severity >= complete_threshold
 
 /// Fraction of the airway still open: narrows to half just short of the
 /// complete threshold, then closes.
-/datum/affliction/airway/proc/patency()
+/datum/affliction/airway/proc/patency() as num
 	if(blocks_airway())
 		return 0
 	return 1 - 0.5 * severity / complete_threshold
 
 /// The airway's patency is a factor the physiology reads.
-/datum/affliction/airway/proc/patency_table(datum/act/eval/A)
+/datum/affliction/airway/proc/patency_table(datum/act/eval/A) as /list /*returns: list(num = null|num)*/
 	return alist(STAT_AIRWAY = patency())
 
 CAPABILITIES(/datum/affliction/airway)
@@ -103,8 +103,7 @@ CAPABILITIES(/datum/affliction/airway)
 	min_symptoms = 1
 	max_symptoms = 3
 	factors = alist(STAT_ACTION_BLOCKS = ACTION_BLOCK_SPEECH, STAT_HEART_RATE = 15)
-	spontaneous_emotes = list("cough", "gasp")
-	spontaneous_emote_prob = 8
+
 
 /// Swelling of the upper airway: anaphylaxis, inhalation burns.
 /datum/affliction/airway_edema
@@ -126,8 +125,7 @@ CAPABILITIES(/datum/affliction/airway)
 	min_symptoms = 1
 	max_symptoms = 3
 	factors = alist(STAT_HEART_RATE = 20, STAT_BP_SYSTOLIC = -15)
-	spontaneous_emotes = list("cough", "gasp")
-	spontaneous_emote_prob = 5
+
 
 // --- Breathing ---------------------------------------------------------------------------
 
@@ -159,18 +157,18 @@ CAPABILITIES(/datum/affliction/airway)
 		set_severity(AFFLICTION_SEVERITY_TERMINAL)
 
 /// Not breathing on their own right now.
-/datum/affliction/respiratory_arrest/proc/is_apneic()
+/datum/affliction/respiratory_arrest/proc/is_apneic() as num
 	return severity >= RESP_ARREST_APNEA_THRESHOLD
 
 /// The drive to breathe is a factor the physiology reads: none while apneic.
-/datum/affliction/respiratory_arrest/proc/drive_table(datum/act/eval/A)
+/datum/affliction/respiratory_arrest/proc/drive_table(datum/act/eval/A) as /list /*returns: list(num = num)*/
 	return alist(STAT_RESP_DRIVE = is_apneic() ? 0 : 1 - severity / AFFLICTION_SEVERITY_TERMINAL)
 
 CAPABILITIES(/datum/affliction/respiratory_arrest)
 	factors(PROC_REF(drive_table), rel = nameof(owner), part = "drive")
 
 /// Is something still suppressing the drive to breathe?
-/datum/affliction/respiratory_arrest/proc/is_sustained()
+/datum/affliction/respiratory_arrest/proc/is_sustained() as num
 	if(!body)
 		return FALSE
 	if(body.has_affliction(/datum/affliction/overdose/oxycodone))
@@ -240,8 +238,6 @@ TYPE_TABLE(/datum/affliction/pneumothorax, affliction_stages, list( \
 		"min_symptoms" = 2, \
 		"max_symptoms" = 4, \
 		"factors" = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -20, STAT_HEART_RATE = 25, STAT_BP_SYSTOLIC = -25, STAT_RESP_RATE = 12, STAT_LUNG_MECHANICS = 0.25, STAT_PUMP = 0.6), \
-		"spontaneous_emotes" = list("gasp", "wince"), \
-		"spontaneous_emote_prob" = 6, \
 	), \
 ))
 
@@ -249,10 +245,10 @@ TYPE_TABLE(/datum/affliction/pneumothorax, affliction_stages, list( \
 	_apply_stage(severity >= PNEUMOTHORAX_TENSION_THRESHOLD ? "Tension" : "Simple")
 
 /// A perforated lung that isn't being held by treatment keeps leaking air.
-/datum/affliction/pneumothorax/proc/leak_active()
-	var/mob/living/carbon/human/H = owner
-	if(!istype(H))
+/datum/affliction/pneumothorax/proc/leak_active() as num
+	if(!istype(owner, /mob/living/carbon/human))
 		return FALSE
+	var/mob/living/carbon/human/H = owner
 	var/obj/item/organ/internal/lungs = H.organ_in(O_LUNGS)
 	if(!lungs)
 		return FALSE
@@ -265,7 +261,7 @@ TYPE_TABLE(/datum/affliction/pneumothorax, affliction_stages, list( \
 		return PNEUMOTHORAX_LEAK_RATE
 	return decompressed ? -PNEUMOTHORAX_LEAK_RATE : progression_rate
 
-/datum/affliction/pneumothorax/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/pneumothorax/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(tag == TREAT_DECOMPRESSION)
 		decompressed = TRUE
 	return ..()
@@ -366,19 +362,19 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 			_apply_stage("Asystole")
 
 /// Does this rhythm move blood?
-/datum/affliction/cardiac_arrhythmia/proc/is_perfusing()
+/datum/affliction/cardiac_arrhythmia/proc/is_perfusing() as num
 	return rhythm == CARDIAC_RHYTHM_SINUS || rhythm == CARDIAC_RHYTHM_TACHY
 
 /// Can a defibrillator convert this rhythm?
-/datum/affliction/cardiac_arrhythmia/proc/is_shockable()
+/datum/affliction/cardiac_arrhythmia/proc/is_shockable() as num
 	return rhythm == CARDIAC_RHYTHM_VF || rhythm == CARDIAC_RHYTHM_TACHY
 
 /// Is someone doing chest compressions (a cardiac-output support)?
-/datum/affliction/cardiac_arrhythmia/proc/is_receiving_compressions()
+/datum/affliction/cardiac_arrhythmia/proc/is_receiving_compressions() as num
 	return body?.is_supported(STAT_PUMP)
 
 /// Move to `new_rhythm`, resetting its severity and progression.
-/datum/affliction/cardiac_arrhythmia/proc/set_rhythm(new_rhythm)
+/datum/affliction/cardiac_arrhythmia/proc/set_rhythm(new_rhythm as num) as null
 	// Instability carries over only from a rhythm that was pumping; a fresh
 	// affliction (created as VF) or a pulseless one starts a tachycardia afresh.
 	if(new_rhythm == CARDIAC_RHYTHM_TACHY && !is_perfusing())
@@ -402,7 +398,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 		body.invalidate(BODY_DIRTY_VITALS)
 
 /// Electrical cardioversion. Returns TRUE if the rhythm converted.
-/datum/affliction/cardiac_arrhythmia/proc/defibrillate()
+/datum/affliction/cardiac_arrhythmia/proc/defibrillate() as num
 	if(!is_shockable())
 		return FALSE
 	var/mob/living/carbon/human/H = owner
@@ -414,10 +410,10 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 	return TRUE
 
 /// Asystole + a vasopressor in the blood: chance the rhythm coarsens into VF.
-/datum/affliction/cardiac_arrhythmia/proc/try_vasopressor_conversion()
+/datum/affliction/cardiac_arrhythmia/proc/try_vasopressor_conversion() as num
 	if(rhythm != CARDIAC_RHYTHM_ASYSTOLE || !body)
 		return FALSE
-	var/list/levels = body.treatment_levels()
+	var/list/levels /*: list(text = num) */ = body.treatment_levels()
 	var/level = levels?[TREAT_VASOPRESSOR]
 	if(!level || !prob(min(60, ARREST_VASOPRESSOR_CONVERSION * level)))
 		return FALSE
@@ -427,7 +423,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 /// Instant mechanisms: shocks and compressions act on the rhythm, not severity.
 /// Drugs (and everything else) can't settle a rhythm that isn't pumping them
 /// anywhere.
-/datum/affliction/cardiac_arrhythmia/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/cardiac_arrhythmia/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	switch(tag)
 		if(TREAT_DEFIBRILLATION)
 			return defibrillate() ? 1 : 0
@@ -455,7 +451,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 /// One tick without cardiac output: the rhythm drifts (VF fades to asystole,
 /// slower under CPR; vasopressors coarsen asystole to VF). The lost output
 /// itself is STAT_PUMP 0, which the physiology turns into oxygen debt.
-/datum/affliction/cardiac_arrhythmia/proc/arrest_tick()
+/datum/affliction/cardiac_arrhythmia/proc/arrest_tick() as null
 	var/compressed = is_receiving_compressions()
 	switch(rhythm)
 		if(CARDIAC_RHYTHM_VF)
@@ -469,7 +465,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 // --- Human integration ----------------------------------------------------------------------
 
 /// Is something stopping this mob taking a breath (closed airway, apnea)?
-/mob/living/carbon/proc/breath_blocked()
+/mob/living/carbon/proc/breath_blocked() as num
 	return FALSE
 
 /// No air moves: the physiology's ventilation (drive, supports, mechanics and
@@ -479,7 +475,7 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 	return !isnull(ventilation) && ventilation < PHYSIOLOGY_APNEA_VENTILATION
 
 /// Is the upper airway closed? (Blocks rescue breaths and bag-valve masks too.)
-/mob/living/carbon/human/proc/airway_obstructed()
+/mob/living/carbon/human/proc/airway_obstructed() as num
 	for(var/datum/affliction/airway/A in body?.afflictions)
 		if(A.blocks_airway())
 			return TRUE
@@ -489,12 +485,12 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 	return body?.find_affliction(/datum/affliction/cardiac_arrhythmia)
 
 /// Is the heart moving blood? (No heart organ is handled by the pulse code.)
-/mob/living/carbon/human/proc/has_cardiac_output()
+/mob/living/carbon/human/proc/has_cardiac_output() as num
 	var/datum/affliction/cardiac_arrhythmia/A = cardiac_arrhythmia()
 	return !A || A.is_perfusing()
 
 /// Push the heart into `rhythm` (only ever toward a worse rhythm).
-/mob/living/carbon/human/proc/induce_arrhythmia(rhythm = CARDIAC_RHYTHM_VF)
+/mob/living/carbon/human/proc/induce_arrhythmia(rhythm = CARDIAC_RHYTHM_VF as num) as /datum/affliction/cardiac_arrhythmia
 	if(!should_have_organ(O_HEART) || !organ_in(O_HEART))
 		return null
 	var/datum/affliction/cardiac_arrhythmia/A = cardiac_arrhythmia()
@@ -508,77 +504,84 @@ TYPE_TABLE(/datum/affliction/cardiac_arrhythmia, affliction_stages, list( \
 	return A
 
 /// Deliver a shock across the heart. TRUE if a shockable rhythm converted.
-/mob/living/carbon/human/proc/defibrillate_heart()
+/mob/living/carbon/human/proc/defibrillate_heart() as num
 	return mend(TREAT_DEFIBRILLATION, 1) > 0
 
 
 // --- Symptoms ----------------------------------------------------------------------------------
 
 /datum/affliction_symptom/choking
+	sensory_overlay = "tunnel"
+	hud_weight = 2
+	patient_line = "difficulty getting air in"
+	exam_zone = BP_TORSO
+	breath_line = "Air movement sounds obstructed."
 	name = "choking"
 	category = "Observable"
 	subcategory = "Breathing"
 	clinical_description = "Hands at the throat, unable to speak or breathe: a foreign body in the airway."
-	examine_line = "They are clutching at their throat, unable to breathe."
+	examine_line = "obstructed breathing"
 	audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 8
-	scanner_phrase = "obstructed upper airway"
+	scanner_phrase = "restricted upper airway flow"
 
-TYPE_TABLE(/datum/affliction_symptom/choking, get_patient_messages, list( \
-		"You can't breathe! Something is stuck in your throat!", \
-		"You try to cough, but nothing moves.", \
-	))
-
-TYPE_TABLE(/datum/affliction_symptom/choking, get_public_emotes, list("clutches at their throat", "makes a strangled noise"))
 
 /datum/affliction_symptom/stridor
+	hud_weight = 1.6
+	patient_line = "difficulty drawing breath through a tight throat"
+	exam_zone = BP_TORSO
+	breath_line = "You hear a high rasp on inhalation."
+	scope_line = "The rasp is loudest over the upper airway during inspiration."
 	name = "stridor"
 	category = "Observable"
 	subcategory = "Breathing"
 	clinical_description = "A harsh, high-pitched noise on inspiration from a narrowed upper airway."
-	examine_line = "Each breath comes with a harsh, high-pitched rasp."
+	examine_line = "rasping breaths"
 	audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 4
 	scanner_phrase = "inspiratory stridor"
 
-TYPE_TABLE(/datum/affliction_symptom/stridor, get_patient_messages, list("Your throat feels tight and narrow.", "Breathing in takes real effort."))
-
-TYPE_TABLE(/datum/affliction_symptom/stridor, get_public_emotes, list("breathes with a harsh, whistling rasp"))
 
 /datum/affliction_symptom/facial_swelling
+	patient_line = "tightness across the face"
+	exam_zone = BP_HEAD
+	glance_band = DIAG_BAND_SEVERE
+	touch_line = "The soft tissue is swollen."
 	name = "facial swelling"
 	category = "Observable"
 	subcategory = "Breathing"
 	clinical_description = "Swollen lips, tongue and face — angioedema from an allergic reaction or burns."
-	examine_line = "Their lips and face are puffy and swollen."
+	examine_line = "facial swelling"
 	audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 0
 	scanner_phrase = "angioedema of the face and tongue"
 
-TYPE_TABLE(/datum/affliction_symptom/facial_swelling, get_patient_messages, list("Your tongue feels too big for your mouth.", "Your lips are tingling and swollen."))
 
 /datum/affliction_symptom/absent_breath_sounds
+	touch_line = "You feel no chest movement."
+	exam_zone = BP_TORSO
+	breath_line = "You hear no air movement."
 	name = "absent breath sounds"
 	category = "Diagnosable"
 	subcategory = "Breathing"
 	clinical_description = "No chest rise and nothing heard over the lungs: the patient is not breathing."
-	examine_line = "Their chest isn't moving."
+	examine_line = "no chest movement"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 0
 	scanner_phrase = "no spontaneous respiration"
 
 /datum/affliction_symptom/agonal_gasping
+	exam_zone = BP_TORSO
+	examine_line = "isolated, irregular gasps"
+	breath_line = "Long silences separate isolated gasps."
 	name = "agonal gasping"
 	category = "Observable"
 	subcategory = "Breathing"
 	clinical_description = "Occasional reflexive gasps from a failing brainstem. Not real breathing."
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 5
 	scanner_phrase = "agonal respirations"
 
-TYPE_TABLE(/datum/affliction_symptom/agonal_gasping, get_public_emotes, list("gasps once, then goes still"))
 
 /datum/affliction_symptom/diminished_breath_sounds
+	exam_zone = BP_TORSO
+	breath_line = "Breathing sounds quieter than expected."
+	scope_line = "Breath sounds are much quieter on one side."
 	name = "diminished breath sounds"
 	category = "Diagnosable"
 	subcategory = "Breathing"
@@ -587,26 +590,29 @@ TYPE_TABLE(/datum/affliction_symptom/agonal_gasping, get_public_emotes, list("ga
 	scanner_phrase = "unilateral loss of breath sounds"
 
 /datum/affliction_symptom/tracheal_deviation
+	touch_line = "The windpipe sits off to one side."
+	exam_zone = BP_TORSO
+	glance_band = "targeted"
 	name = "tracheal deviation"
 	category = "Observable"
 	subcategory = "Breathing"
 	clinical_description = "The windpipe shoved to one side by pressure in the chest: a tension pneumothorax."
-	examine_line = "Their windpipe sits visibly off-centre and their neck veins bulge."
+	examine_line = "displaced windpipe"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 0
 	scanner_phrase = "tracheal deviation with distended neck veins"
 
 /datum/affliction_symptom/absent_pulse
+	exam_zone = BP_HEAD
 	name = "absent pulse"
 	category = "Diagnosable"
 	subcategory = "Circulation"
 	clinical_description = "No palpable pulse and no measurable blood pressure: the heart is not pumping."
-	examine_line = "They are deathly still and grey."
+	examine_line = "grey skin"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 0
 	scanner_phrase = "no palpable pulse"
 
 /datum/affliction_symptom/rhythm_finding
+	scanner_vitals = VITALS_RHYTHM
 	name = "abnormal cardiac rhythm"
 	clinical_description = "A heart rhythm the monitor reads as wrong: too fast, irregular, fibrillating or flat. Only instruments that read the heart show it; the rhythm decides whether to shock, compress or give drugs."
 	category = "Diagnosable"
@@ -626,12 +632,12 @@ TYPE_TABLE(/datum/affliction_symptom/agonal_gasping, get_public_emotes, list("ga
 /datum/affliction_symptom/rhythm_finding/vf
 	name = "ventricular fibrillation"
 	clinical_description = "Chaotic quivering with no output. Shockable."
-	scanner_phrase = "ventricular fibrillation (shockable)"
+	scanner_phrase = "disorganized ventricular activity without effective contractions"
 
 /datum/affliction_symptom/rhythm_finding/asystole
 	name = "asystole"
 	clinical_description = "A flatline: no electrical activity. Not shockable."
-	scanner_phrase = "asystole (not shockable)"
+	scanner_phrase = "no detectable cardiac electrical activity"
 
 #undef ARREST_VF_DECAY_CHANCE
 #undef CARDIAC_TACHY_PROGRESSION

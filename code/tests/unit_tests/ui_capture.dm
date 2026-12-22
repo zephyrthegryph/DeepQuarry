@@ -11,7 +11,7 @@
 /// A prefs datum loaded from a save path with no client.
 /datum/preferences/ui_capture
 
-/datum/preferences/ui_capture/New(path_override)
+/datum/preferences/ui_capture/New(path_override as text)
 	for(var/middleware_type in subtypesof(/datum/preference_middleware))
 		rel_add(src, nameof(middleware), new middleware_type(src))
 	client_ckey = "ui_capture"
@@ -21,7 +21,7 @@
 
 /// One tab switch the way the window does it: select the category (asking for catalogs when the client has none),
 /// then build the update. Returns list(ms, bytes, payload).
-/datum/preferences/ui_capture/proc/switch_to(category, force_catalogs)
+/datum/preferences/ui_capture/proc/switch_to(category as text, force_catalogs as num) as /list
 	var/started = TICK_USAGE_REAL
 	var/datum/preference_middleware/character_setup/setup = locate() in middleware
 	category_index = category_index || character_category_index(read_preference(/datum/preference/text/human/play_mode) || "human")

@@ -1,14 +1,14 @@
-/mob/living/carbon/human/proc/change_appearance(flags = APPEARANCE_ALL_HAIR,
+/mob/living/carbon/human/proc/change_appearance(flags = APPEARANCE_ALL_HAIR as num,
 												mob/user = src,
-												check_species_whitelist = 1,
-												list/species_whitelist = list(),
-												list/species_blacklist = list(),
-												datum/tgui_state/state = GLOB.tgui_self_state)
+												check_species_whitelist /*: num */ = 1,
+												list/species_whitelist /*: list(text) */ = list(),
+												list/species_blacklist /*: list(text) */ = list(),
+												datum/tgui_state/state = GLOB.tgui_self_state) as null
 	var/datum/tgui_module/appearance_changer/self_deleting/AC = new(src, src, check_species_whitelist, species_whitelist, species_blacklist)
 	AC.set_flags(flags)
 	AC.tgui_interact(user, custom_state = state)
 
-/mob/living/carbon/human/proc/change_species(new_species)
+/mob/living/carbon/human/proc/change_species(new_species as text) as num
 	if(!new_species)
 		return
 
@@ -22,7 +22,7 @@
 	reset_hair()
 	return 1
 
-/mob/living/carbon/human/proc/change_gender(gender)
+/mob/living/carbon/human/proc/change_gender(gender as text) as num
 	if(src.gender == gender)
 		return
 
@@ -31,14 +31,14 @@
 	update_dna()
 	return 1
 
-/mob/living/carbon/human/proc/change_gender_identity(identifying_gender)
+/mob/living/carbon/human/proc/change_gender_identity(identifying_gender as text) as num
 	if(src.identifying_gender == identifying_gender)
 		return
 
 	set_identifying_gender(identifying_gender)
 	return 1
 
-/mob/living/carbon/human/proc/change_hair(hair_style)
+/mob/living/carbon/human/proc/change_hair(hair_style as text) as num
 	if(!hair_style)
 		return
 
@@ -52,7 +52,7 @@
 
 	return 1
 
-/mob/living/carbon/human/proc/change_hair_gradient(hair_gradient)
+/mob/living/carbon/human/proc/change_hair_gradient(hair_gradient as text) as num
 	if(!hair_gradient)
 		return
 
@@ -66,7 +66,7 @@
 
 	return 1
 
-/mob/living/carbon/human/proc/change_facial_hair(facial_hair_style)
+/mob/living/carbon/human/proc/change_facial_hair(facial_hair_style as text) as num
 	if(!facial_hair_style)
 		return
 
@@ -80,61 +80,61 @@
 
 	return 1
 
-/mob/living/carbon/human/proc/reset_hair()
-	var/list/valid_hairstyles = generate_valid_hairstyles()
-	var/list/valid_facial_hairstyles = generate_valid_facial_hairstyles()
+/mob/living/carbon/human/proc/reset_hair() as null
+	var/list/valid_hairstyles /*: list(text) */ = generate_valid_hairstyles()
+	var/list/valid_facial_hairstyles /*: list(text) */ = generate_valid_facial_hairstyles()
 
 	if(valid_hairstyles.len)
-		looks.set_hair_style(pick(valid_hairstyles))
+		looks.set_hair_style(text_or_null(pick(valid_hairstyles)))
 	else
 		//this shouldn't happen
 		looks.set_hair_style("Bald")
 
 	if(valid_facial_hairstyles.len)
-		looks.set_facial_style(pick(valid_facial_hairstyles))
+		looks.set_facial_style(text_or_null(pick(valid_facial_hairstyles)))
 	else
 		//this shouldn't happen
 		looks.set_facial_style("Shaved")
 
 
-/mob/living/carbon/human/proc/change_eye_color(colour)
+/mob/living/carbon/human/proc/change_eye_color(colour as text) as num
 	if(!looks.set_eyes_color(colour))
 		return
 
 	return 1
 
-/mob/living/carbon/human/proc/change_hair_color(colour)
+/mob/living/carbon/human/proc/change_hair_color(colour as text) as num
 	if(!looks.set_hair_color(colour))
 		return
 
 	return 1
 
-/mob/living/carbon/human/proc/change_grad_color(colour)
+/mob/living/carbon/human/proc/change_grad_color(colour as text) as num
 	if(!looks.set_grad_color(colour))
 		return
 
 	return 1
 
-/mob/living/carbon/human/proc/change_facial_hair_color(colour)
+/mob/living/carbon/human/proc/change_facial_hair_color(colour as text) as num
 	if(!looks.set_facial_color(colour))
 		return
 
 	return 1
 
-/mob/living/carbon/human/proc/change_skin_color(colour)
+/mob/living/carbon/human/proc/change_skin_color(colour as text) as num
 	if(!(species.appearance_flags & HAS_SKIN_COLOR) || !looks.set_skin_color(colour))
 		return
 
 	force_update_limbs()
 	return 1
 
-/mob/living/carbon/human/proc/update_dna()
+/mob/living/carbon/human/proc/update_dna() as null
 	check_dna()
 	dna.ResetUIFrom(src) // Do not call ready_dna here: it resets ALL SE blocks, wiping trait gene state
 	sync_organ_dna()
 
-/mob/living/carbon/human/proc/generate_valid_species(check_whitelist = 1, list/whitelist = list(), list/blacklist = list())
-	var/list/valid_species = new()
+/mob/living/carbon/human/proc/generate_valid_species(check_whitelist = 1 as num, list/whitelist /*: list(text) */ = list(), list/blacklist /*: list(text) */ = list()) as /list /*returns: list(text)*/
+	var/list/valid_species /*: list(text) */ = new()
 	for(var/current_species_name in GLOB.all_species)
 		var/datum/species/current_species = GLOB.all_species[current_species_name]
 
@@ -152,13 +152,13 @@
 
 	return valid_species
 
-/mob/living/carbon/human/proc/generate_valid_hairstyles(check_gender = 1)
+/mob/living/carbon/human/proc/generate_valid_hairstyles(check_gender = 1 as num) as /list /*returns: list(text)*/
 
 	var/use_species = species.get_bodytype(src)
 	var/obj/item/organ/external/head/H = get_organ(BP_HEAD)
 	if(H) use_species = H.data.get_species_bodytype(src)
 
-	var/list/valid_hairstyles = new()
+	var/list/valid_hairstyles /*: list(text) */ = new()
 	for(var/hairstyle in GLOB.hair_styles_list)
 		var/datum/sprite_accessory/S = GLOB.hair_styles_list[hairstyle]
 
@@ -184,13 +184,13 @@
 
 	return valid_hairstyles
 
-/mob/living/carbon/human/proc/generate_valid_facial_hairstyles()
+/mob/living/carbon/human/proc/generate_valid_facial_hairstyles() as /list /*returns: list(text)*/
 
 	var/use_species = species.get_bodytype(src)
 	var/obj/item/organ/external/head/H = get_organ(BP_HEAD)
 	if(H) use_species = H.data.get_species_bodytype(src)
 
-	var/list/valid_facial_hairstyles = new()
+	var/list/valid_facial_hairstyles /*: list(text) */ = new()
 	for(var/facialhairstyle in GLOB.facial_hair_styles_list)
 		var/datum/sprite_accessory/S = GLOB.facial_hair_styles_list[facialhairstyle]
 
@@ -216,6 +216,6 @@
 
 	return valid_facial_hairstyles
 
-/mob/living/carbon/human/proc/force_update_limbs()
+/mob/living/carbon/human/proc/force_update_limbs() as null
 	for(var/obj/item/organ/external/O in organs)
 		O.sync_colour_to_human(src)

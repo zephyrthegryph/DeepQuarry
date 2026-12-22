@@ -15,7 +15,7 @@
 	var/tmp/mob/living/victim
 
 /datum/event2/event/surprise_carp/set_up()
-	var/list/potential_victims = list()
+	var/list/potential_victims /*: list(/mob/living) */ = list()
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!(L.z in get_location_z_levels()))
 			continue // Not on the right z-level.
@@ -38,10 +38,10 @@
 	// Getting off screen tiles is kind of tricky due to potential edge cases that could arise.
 	// The method we're gonna do is make a big square around the victim, then
 	// subtract a smaller square in the middle for the default vision range.
-	var/list/outer_square = get_safe_square(victim(), world.view + 3)
-	var/list/inner_square = get_safe_square(victim(), world.view)
+	var/list/outer_square /*: list(/turf) */ = get_safe_square(victim(), world.view + 3)
+	var/list/inner_square /*: list(/turf) */ = get_safe_square(victim(), world.view)
 
-	var/list/donut = outer_square - inner_square
+	var/list/donut /*: list(/turf) */ = outer_square - inner_square
 	for(var/T in donut)
 		if(!istype(T, /turf/space))
 			donut -= T
@@ -58,7 +58,7 @@
 
 // Gets suitable spots for carp to spawn, without risk of going off the edge of the map.
 // If there is demand for this proc, then it can easily be made independant and moved into one of the helper files.
-/datum/event2/event/surprise_carp/proc/get_safe_square(atom/center, radius)
+/datum/event2/event/surprise_carp/proc/get_safe_square(atom/center, radius as num) as /list /*returns: list(/turf)*/
 	var/lower_left_x = max(center.x - radius, 1 + TRANSITIONEDGE)
 	var/lower_left_y = max(center.y - radius, 1 + TRANSITIONEDGE)
 

@@ -1,4 +1,4 @@
-/datum/reagent/respirodaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/respirodaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	daxon_affect(M, removed)
 
 /datum/reagent/respirodaxon
@@ -21,11 +21,11 @@ TYPE_TABLE(/datum/reagent/respirodaxon, daxon_organs, list(O_LUNGS, O_VOICE, O_G
 
 TYPE_TABLE(/datum/reagent/respirodaxon, daxon_partners, list(REAGENT_ID_GASTIRODAXON, REAGENT_ID_PERIDAXON))
 
-/datum/reagent/respirodaxon/daxon_clash(mob/living/carbon/human/H, removed)
+/datum/reagent/respirodaxon/daxon_clash(mob/living/carbon/human/H, removed as num)
 	if(H.losebreath() >= 15 && prob(H.losebreath()))
 		H.status_at_least(STAT_STUNNED, 2)
 	else
 		H.set_losebreath(CLAMP(H.losebreath() + 3, 0, 20))
 
-/datum/reagent/respirodaxon/daxon_alone(mob/living/carbon/human/H, removed)
+/datum/reagent/respirodaxon/daxon_alone(mob/living/carbon/human/H, removed as num)
 	H.set_losebreath(max(H.losebreath() - 4, 0))

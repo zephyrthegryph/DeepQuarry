@@ -122,7 +122,7 @@ impl RetainedCallableOwners {
             let anchors: Arc<[_]> = anchors.into();
             let payload = self.store.insert_with_owned(
                 key(*owner),
-                ledger.reads(),
+                ledger.into_reads(),
                 0,
                 || CallableOwner { anchors, duplicate },
             );

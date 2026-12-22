@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/ticket_printer)
 		asks(/datum/prompt/text/ticket_printer_details, fields = list("timeout" = 0), keeps = 0, step = "details", when_proc = PROC_REF(has_recipient)),
 		then(PROC_REF(ticket_printed)))
 
-/obj/item/ticket_printer/proc/has_recipient(datum/act/op/A)
+/obj/item/ticket_printer/proc/has_recipient(datum/act/op/A) as num
 	var/datum/prompt/text/recipient = A.step_answer("recipient")
 	return !!recipient?.value
 
@@ -30,10 +30,10 @@ CAPABILITIES(/obj/item/ticket_printer)
 			question = printer.ticket_details_prompt()
 
 /// The permit printer retains its distinct question through this existing override.
-/obj/item/ticket_printer/proc/ticket_details_prompt()
+/obj/item/ticket_printer/proc/ticket_details_prompt() as text
 	return "What is the ticket for? Avoid entering personally identifiable information in this section. This information should not be used to harrass or otherwise make the person feel uncomfortable. (Max length: 200)"
 
-/obj/item/ticket_printer/proc/ticket_printed(datum/act/op/A)
+/obj/item/ticket_printer/proc/ticket_printed(datum/act/op/A) as num
 	var/datum/prompt/text/recipient = A.step_answer("recipient")
 	var/datum/prompt/text/details = A.step_answer("details")
 	if(!recipient?.value || !details?.value)
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/ticket_printer)
 	print_ticket_paper(A.actor, recipient.value, details.value)
 	return OP_OK
 
-/obj/item/ticket_printer/proc/print_ticket_paper(mob/user, ticket_name, details)
+/obj/item/ticket_printer/proc/print_ticket_paper(mob/user, ticket_name as text, details) as null
 
 	var/turf/our_turf = get_turf(user)
 
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/ticket_printer)
 	p.name = "Security Citation: [ticket_name]"
 	play_sfx(user, SFX_ITEMS_TICKET_PRINTER)
 
-	GLOB.security_printer_tickets |= details
+	LAZYOR(GLOB.security_printer_tickets, details)
 	log_and_message_admins("has issued '[ticket_name]' a security citation: \"[details]\"", user)
 
 /obj/item/paper/sec_ticket
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/ticket_printer)
 /obj/item/ticket_printer/train/ticket_details_prompt()
 	return "What is the ticket for? This could be anything like travel to a destination or permission to do something! This is not official and does not override any rules or authorities on the station."
 
-/obj/item/ticket_printer/train/print_ticket_paper(mob/user, ticket_name, details)
+/obj/item/ticket_printer/train/print_ticket_paper(mob/user, ticket_name as text, details)
 
 	var/turf/our_turf = get_turf(user)
 

@@ -97,7 +97,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/greatwolf)
 	verb_entry(/mob/living/simple_mob/proc/pick_color, login = TRUE)
 
 /// Old attackby: trade food for people!
-/mob/living/simple_mob/vore/greatwolf/proc/greatwolf_interaction_feed(datum/act/op/A)
+/mob/living/simple_mob/vore/greatwolf/proc/greatwolf_interaction_feed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	consume(O, user)

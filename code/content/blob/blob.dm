@@ -19,7 +19,7 @@
 
 
 /// A blast hurts the blob by its own severity ladder, scaled down by its brute resistance (instead of the blast packet).
-/obj/effect/blob/proc/blob_blast_damage(datum/act/hit/explosion/A)
+/obj/effect/blob/proc/blob_blast_damage(datum/act/hit/explosion/A) as num
 	var/datum/damage_packet/packet = A.packet
 	switch(packet.severity)
 		if(1)
@@ -30,7 +30,7 @@
 			take_damage(rand(20, 60) / brute_resist)
 	return OP_OK
 
-/obj/effect/blob/proc/appearance_state()
+/obj/effect/blob/proc/appearance_state() as text
 	return get_integrity() > max_integrity / 2 ? "blob" : "blob_damaged"
 
 /// The look (the draw sweep: from its template).
@@ -38,22 +38,22 @@
 	..()
 	look.state("[appearance_state()]")
 
-/obj/effect/blob/on_update_integrity(old_value, new_value)
+/obj/effect/blob/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 
-/obj/effect/blob/atom_destruction(damage_flag)
+/obj/effect/blob/atom_destruction(damage_flag as num|text)
 	play_sfx(src, SFX_EFFECTS_SPLAT)
 	return ..()
 
 /// Blob damage is already divided by the blob's resistances, so it skips armour.
-/obj/effect/blob/proc/blob_damage(amount, damage_type = BRUTE)
+/obj/effect/blob/proc/blob_damage(amount as num, damage_type = BRUTE as text) as num
 	var/resist = damage_type == BURN ? fire_resist : brute_resist
 	return take_damage(amount / resist, damage_type, null, FALSE)
 
-/obj/effect/blob/proc/regen()
+/obj/effect/blob/proc/regen() as null
 	repair_damage(1)
 
-/obj/effect/blob/proc/expand(turf/T)
+/obj/effect/blob/proc/expand(turf/T) as null
 	if(turf_indestructible(T) || isopenturf(T) || (ismineralturf(T) && T.density))
 		return
 	if(istype(T, /turf/simulated/wall))
@@ -109,14 +109,14 @@
 		return
 	new expandType(T)
 
-/obj/effect/blob/proc/pulse(forceLeft, list/dirs)
+/obj/effect/blob/proc/pulse(forceLeft as num, list/dirs /*: list(num) */) as null
 	regen()
 	animate(src, color = "#FF0000", time=1)
 	animate(color = "#FFFFFF", time=4, easing=ELASTIC_EASING)
 	after(src, 0.5 SECONDS, PROC_REF(pulse_on), key = "blob_pulse", with = list(forceLeft, dirs))
 
 /// The rest of a pulse, after its flash.
-/obj/effect/blob/proc/pulse_on(forceLeft, list/dirs)
+/obj/effect/blob/proc/pulse_on(forceLeft, list/dirs /*: list(num) */) as null
 	var/pushDir = pick(dirs)
 	var/turf/T = get_step(src, pushDir)
 	var/obj/effect/blob/B = (locate_within(T, /obj/effect/blob))
@@ -127,7 +127,7 @@
 	B.pulse(forceLeft - 1, dirs)
 
 /// Projectile adapter: the blob's resistances divide the round.
-/obj/effect/blob/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/effect/blob/projectile_damage(obj/item/projectile/P, def_zone as text)
 	var/damage_type = P.obj_damage_type()
 	if(damage_type != BRUTE && damage_type != BURN)
 		return 0
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/effect/blob)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blob_blast_damage))))
 
 /// Old attackby: any item hits the blob (afterattack still follows, as before).
-/obj/effect/blob/proc/interaction_hit_blob(datum/act/op/A)
+/obj/effect/blob/proc/interaction_hit_blob(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/W = held
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/effect/blob/core)
 	configure(light_glow(range = 3, color = "#ffc880"))
 	every(2 SECONDS, then(PROC_REF(blob_core_step)))
 
-/obj/effect/blob/core/proc/blob_core_step(datum/act/timer/A)
+/obj/effect/blob/core/proc/blob_core_step(datum/act/timer/A) as null
 	pulse(20, list(NORTH, EAST))
 	pulse(20, list(NORTH, WEST))
 	pulse(20, list(SOUTH, EAST))
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/effect/blob/shield)
 	configure(light_glow(range = 3))
 	after_init(0, then(PROC_REF(blob_shield_tiles)))
 
-/obj/effect/blob/shield/proc/blob_shield_tiles(datum/act/timer/A)
+/obj/effect/blob/shield/proc/blob_shield_tiles(datum/act/timer/A) as null
 	update_nearby_tiles()
 
 /obj/effect/blob/shield/appearance_state()

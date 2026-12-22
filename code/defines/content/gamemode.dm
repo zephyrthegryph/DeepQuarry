@@ -36,7 +36,7 @@
 #define BE_SURVIVOR		0x80000
 #define BE_EVENT		0x100000
 
-GLOBAL_LIST_INIT(be_special_flags, list(
+GLOBAL_LIST_INIT(be_special_flags, list( //: list(text = num)
 	"Traitor"          = BE_TRAITOR,
 	"Operative"        = BE_OPERATIVE,
 	"Changeling"       = BE_CHANGELING,

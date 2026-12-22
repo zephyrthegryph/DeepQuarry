@@ -12,7 +12,7 @@
 	var/min_storage = 0 as num
 	var/max_storage = 0 //: num|list(path /obj/item = num)
 	var/store_per_type = FALSE as num // If true, will store up to max_storage for each type stored
-	var/target_type = null // Path of the thing that this expects to put stuff into
+	var/target_type = null /* Path of the thing that this expects to put stuff into */ //: path|null
 
 	var/go_missing_chance = 0 as num // Chance an item will fail to be spawned in from persistence and need to be restocked
 
@@ -49,16 +49,16 @@
 //		[type1] = [stored_quantity],
 //		[type2] = [stored_quantity]
 //	)
-/datum/persistent/storage/proc/get_storage_list(atom/entry)
+/datum/persistent/storage/proc/get_storage_list(atom/entry) as /list /*returns: list(path = num)*/
 	return list() // Subtypes define list structure
 
-/datum/persistent/storage/proc/find_specific_instance(turf/T)
+/datum/persistent/storage/proc/find_specific_instance(turf/T) as /atom/movable
 	return locate_on(T, target_type)
 
-/datum/persistent/storage/CheckTurfContents(turf/T, list/token)
+/datum/persistent/storage/CheckTurfContents(turf/T, list/token /*: list(text = json) */)
 	return istype(find_specific_instance(T), target_type)
 
-/datum/persistent/storage/proc/generate_items(list/L)
+/datum/persistent/storage/proc/generate_items(list/L) as /list /*returns: list(/atom|path)*/
 	. = list()
 	for(var/path in L)
 		// byond's json implementation is "questionable", and uses types as keys and values without quotes sometimes even though they aren't valid json
@@ -71,10 +71,10 @@
 				. += A
 
 /// `path` is a saved_type(): a path, or the VARIANT() reference of a collapsed type's old path.
-/datum/persistent/storage/proc/create_item(path)
+/datum/persistent/storage/proc/create_item(path /*: path|text */) as /atom
 	return variant_new(path, null)
 
-/datum/persistent/storage/GetAdminDataStringFor(thing, can_modify, mob/user)
+/datum/persistent/storage/GetAdminDataStringFor(thing /*: /atom */, can_modify as num, mob/user)
 	var/atom/T = thing
 	if(!istype(T))
 		return "<td><Missing entry><td>"

@@ -95,3 +95,18 @@ fn admission_worker_slots_preserve_source_order_and_isolate_panics() {
     assert_eq!(outcomes, vec![Some(0), Some(10), None, Some(30), Some(40)]);
     assert_eq!(calls.load(Ordering::Relaxed), 5);
 }
+
+#[test]
+fn replay_slices_cover_ragged_inputs_once_in_order() {
+    let executor = dm_exec::BuildExecutor::new(4).unwrap();
+    for n in [0, 1, 31, 32, 127, 128, 129, 1031] {
+        let inputs: Vec<usize> = (0..n).collect();
+        let calls = AtomicUsize::new(0);
+        let results = map_stage(&executor, &inputs, 32, &|index| {
+            calls.fetch_add(1, Ordering::Relaxed);
+            *index
+        });
+        assert_eq!(calls.load(Ordering::Relaxed), n);
+        assert!(results.into_iter().eq(inputs.into_iter().map(Some)));
+    }
+}

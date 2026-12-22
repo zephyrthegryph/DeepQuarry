@@ -1,7 +1,7 @@
-/datum/tgs_message_content/proc/_interop_serialize()
+/datum/tgs_message_content/proc/_interop_serialize() as /list /*returns: list(text = json)*/
 	return list("text" = text, "embed" = embed ? embed._interop_serialize() : null)
 
-/datum/tgs_chat_embed/proc/_interop_serialize()
+/datum/tgs_chat_embed/proc/_interop_serialize() as /list /*returns: list(text = json)*/
 	CRASH("Base /proc/interop_serialize called on [type]!")
 
 /datum/tgs_chat_embed/structure/_interop_serialize()

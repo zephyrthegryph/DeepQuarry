@@ -180,6 +180,11 @@ pub(super) struct InFlight {
 }
 impl InFlight {
     pub(super) const EMPTY: Self = Self { next: 0, builds: std::collections::BTreeMap::new() };
+    /// A process peak belongs to one build only if it was alone at the
+    /// start and no other build was admitted before the final sample.
+    pub(super) fn exclusive_epoch(&self, id: u64) -> Option<u64> {
+        (self.builds.len() == 1 && self.builds.contains_key(&id)).then_some(self.next)
+    }
     pub(super) fn insert(&mut self, expected: u64, private: u64) -> u64 {
         self.next += 1;
         self.builds.insert(self.next, (expected, private));
@@ -224,6 +229,17 @@ mod adaptive_tests {
         assert_eq!(fit_to_reserve(DEFAULT_RETAINED_BUDGET, 10 * GB, 6 * GB, 12 * GB), 10 * GB);
         assert_eq!(fit_to_reserve(DEFAULT_RETAINED_BUDGET, 10 * GB, 15 * GB, 12 * GB), 13 * GB);
     }
+    #[test]
+    fn concurrent_samples_cannot_train_one_builds_memory_estimate() {
+        let mut active = InFlight::default();
+        let first = active.insert(100, 0);
+        let start = active.exclusive_epoch(first).unwrap();
+        let second = active.insert(50, 10);
+        assert_eq!(active.exclusive_epoch(second), None);
+        active.remove(second);
+        assert_ne!(active.exclusive_epoch(first), Some(start));
+    }
+
     #[test]
     fn running_builds_reserve_what_they_have_not_grown_yet() {
         const GB: u64 = 1_000_000_000;

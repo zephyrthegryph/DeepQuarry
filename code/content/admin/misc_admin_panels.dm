@@ -6,7 +6,7 @@
 
 // ---- Mind: show_memory (player-facing memory viewer) ----------------------
 
-/datum/mind/proc/open_memory_panel(mob/recipient)
+/datum/mind/proc/open_memory_panel(mob/recipient) as null
 	if(!recipient)
 		return
 	var/datum/mind_memory_panel/panel = new(src, recipient)
@@ -35,24 +35,24 @@ CAPABILITIES(/datum/mind_memory_panel)
 
 /// /datum/mind_memory_panel's window data.
 /datum/mind_memory_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = text))|text) */ = list()
 	if(!source())
 		return data
 	data["name"] = source().current ? source().current.real_name : (source().name || "(unknown)")
 	data["memory"] = source().memory || ""
 	data["ambitions"] = source().ambitions || ""
-	var/list/objectives = list()
+	var/list/objectives /*: list(list(text = text)) */ = list()
 	for(var/datum/objective/O in source().objectives)
 		objectives += list(list("text" = O.explanation_text))
 	data["objectives"] = objectives
 	return data
 
 /// Requirement: the notes are the viewer's own.
-/datum/mind_memory_panel/proc/req_own_memory(datum/act/op/A)
+/datum/mind_memory_panel/proc/req_own_memory(datum/act/op/A) /*returns: path*/
 	return (A.actor == recipient() && source()) ? null : MSG(req_silent)
 
 /// Add Note: the answered text joins the round's notes (the memory the antagonist panels also write to).
-/datum/mind_memory_panel/proc/ui_act_add_note(datum/act/op/A)
+/datum/mind_memory_panel/proc/ui_act_add_note(datum/act/op/A) as num
 	var/note = sanitize(A.step_value("note"))
 	if(!note)
 		return OP_REFUSED
@@ -64,7 +64,7 @@ CAPABILITIES(/datum/mind_memory_panel)
 
 // ---- Tag Menu (admin tagged-datums list) ---------------------------------
 
-/datum/admins/proc/open_tag_menu(mob/user)
+/datum/admins/proc/open_tag_menu(mob/user) as null
 	if(!user)
 		return
 	var/datum/tag_menu_panel/panel = new(src)
@@ -90,11 +90,11 @@ CAPABILITIES(/datum/tag_menu_panel)
 
 /// /datum/tag_menu_panel's window data.
 /datum/tag_menu_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
 	if(!holder())
 		return data
-	var/list/rows = list()
-	var/list/tagged_datums = holder().tagged_datums
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
+	var/list/tagged_datums /*: list(/datum) */ = holder().tagged_datums
 	var/datum/marked_datum = holder().marked_datum()
 	var/index = 0
 	for(var/datum/d as anything in tagged_datums)
@@ -119,17 +119,17 @@ CAPABILITIES(/datum/tag_menu_panel)
 	data["entries"] = rows
 	return data
 
-/datum/tag_menu_panel/proc/ui_gate(datum/act/op/A)
+/datum/tag_menu_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!holder())
 		return FALSE
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/tag_menu_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_untag(datum/act/op/A, ref_arg)
+/datum/tag_menu_panel/proc/ui_act_untag(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 	holder().topic_internal(user, list("_src_" = "holder", "del_tag" = ref))
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_mark(datum/act/op/A, ref_arg)
+/datum/tag_menu_panel/proc/ui_act_mark(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -145,7 +145,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 	holder().topic_internal(user, list("_src_" = "holder", "mark_datum" = ref))
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_vv(datum/act/op/A, ref_arg)
+/datum/tag_menu_panel/proc/ui_act_vv(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -153,7 +153,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 	user.client?.vv_topic(list("Vars" = ref), TRUE)
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_pp(datum/act/op/A, ref_arg)
+/datum/tag_menu_panel/proc/ui_act_pp(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 	holder().topic_internal(user, list("_src_" = "holder", "adminplayeropts" = ref))
 	return TRUE
 
-/datum/tag_menu_panel/proc/ui_act_follow(datum/act/op/A, ref_arg)
+/datum/tag_menu_panel/proc/ui_act_follow(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/tag_menu_panel)
 // ---- ToRban list ---------------------------------------------------------
 
 /datum/torban_panel
-	var/list/addresses
+	var/list/addresses //: list(text)
 
 /datum/torban_panel/New(list/addr)
 	..()
@@ -192,7 +192,7 @@ CAPABILITIES(/datum/torban_panel)
 	var/subject = "" as text
 	var/log_text = "" as text
 
-/datum/investigate_panel/New(subj, text)
+/datum/investigate_panel/New(subj as text, text as text)
 	..()
 	subject = subj
 	log_text = text
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/investigate_panel)
 
 // ---- NewBan Unban panel --------------------------------------------------
 
-/datum/admins/proc/open_unban_panel(mob/user)
+/datum/admins/proc/open_unban_panel(mob/user) as null
 	if(!user)
 		return
 	var/datum/unban_panel/panel = new(src)
@@ -221,7 +221,7 @@ CAPABILITIES(/datum/investigate_panel)
 
 /datum/unban_panel
 	var/tmp/datum/admins/holder
-	var/list/shown_rows
+	var/list/shown_rows //: list(list(text = text))
 
 
 /datum/unban_panel/New(datum/admins/owner_holder)
@@ -239,8 +239,8 @@ CAPABILITIES(/datum/unban_panel)
 /datum/unban_panel/ui_opening(mob/user, datum/tgui/ui)
 	snapshot_bans()
 
-/datum/unban_panel/proc/snapshot_bans()
-	var/list/rows = list()
+/datum/unban_panel/proc/snapshot_bans() as null
+	var/list/rows /*: list(list(text = text)) */ = list()
 	if(!GLOB.banlist)
 		set_shown_rows(rows)
 		return
@@ -281,25 +281,25 @@ CAPABILITIES(/datum/unban_panel)
 
 /// /datum/unban_panel's window data.
 /datum/unban_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = text))|num) */ = list()
 	if(!holder())
 		return data
 	data["bans"] = shown_rows || list()
 	data["count"] = length(shown_rows)
 	return data
 
-/datum/unban_panel/proc/ui_gate(datum/act/op/A)
+/datum/unban_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!holder())
 		return FALSE
 	return TRUE
 
-/datum/unban_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/unban_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	snapshot_bans()
 	return TRUE
 
-/datum/unban_panel/proc/ui_act_unban(datum/act/op/A, key_id_arg)
+/datum/unban_panel/proc/ui_act_unban(datum/act/op/A, key_id_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -308,7 +308,7 @@ CAPABILITIES(/datum/unban_panel)
 	snapshot_bans()
 	return TRUE
 
-/datum/unban_panel/proc/ui_act_edit(datum/act/op/A, key_id_arg)
+/datum/unban_panel/proc/ui_act_edit(datum/act/op/A, key_id_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -322,9 +322,9 @@ CAPABILITIES(/datum/unban_panel)
 // ---- Job-Ban Panel (admin) ----------------------------------------------
 
 /// Open panels: "holder-target" key -> the panel's handle (a panel deleted elsewhere stops resolving).
-GLOBAL_LIST_EMPTY(jobban_panels)
+GLOBAL_LIST_EMPTY(jobban_panels) //: list(text = null|num|text)
 
-/datum/admins/proc/open_jobban_panel(mob/target)
+/datum/admins/proc/open_jobban_panel(mob/target) as null
 	if(!owner()?.mob || !target)
 		return
 	var/key = "[handle_text(handle_of(src))]-[handle_text(handle_of(target))]"
@@ -347,7 +347,9 @@ GLOBAL_LIST_EMPTY(jobban_panels)
 /datum/jobban_panel/lifecycle_dematerialize()
 	..()
 	if(holder() && target())
-		GLOB.jobban_panels -= "[handle_text(handle_of(holder()))]-[handle_text(handle_of(target()))]"
+		var/panel_key_id = "[handle_text(handle_of(holder()))]-[handle_text(handle_of(target()))]"
+		if(GLOB.jobban_panels)
+			GLOB.jobban_panels -= panel_key_id
 
 CAPABILITIES(/datum/jobban_panel)
 	ref_one(nameof(holder))
@@ -366,8 +368,8 @@ CAPABILITIES(/datum/jobban_panel)
 /datum/jobban_panel/ui_title(mob/user)
 	return "Job-Ban Panel: [target().name]"
 
-/proc/build_jobban_offmap_job_titles()
-	var/list/titles = list()
+/proc/build_jobban_offmap_job_titles() as /list /*returns: list(text)*/
+	var/list/titles /*: list(text) */ = list()
 	for(var/dept in GLOB.offmap_departments)
 		for(var/jobPos in SSjob.get_job_titles_in_department(dept))
 			if(!jobPos)
@@ -378,9 +380,9 @@ CAPABILITIES(/datum/jobban_panel)
 			titles += job.title
 	return titles
 
-GLOBAL_TABLE(jobban_offmap_job_titles, GLOBAL_PROC_REF(build_jobban_offmap_job_titles))
+GLOBAL_TABLE(jobban_offmap_job_titles, GLOBAL_PROC_REF(build_jobban_offmap_job_titles)) //: list(text = list(text))
 
-GLOBAL_LIST_INIT(jobban_dept_layout, list(
+GLOBAL_LIST_INIT(jobban_dept_layout, list( //: list(list(text = null|text))
 	list("title" = "Command Positions",     "color" = "#ccccff", "dept_bantype" = "commanddept",     "dept_const" = DEPARTMENT_COMMAND,     "extra_jobs" = null),
 	list("title" = "Security Positions",    "color" = "#ffddf0", "dept_bantype" = "securitydept",    "dept_const" = DEPARTMENT_SECURITY,    "extra_jobs" = null),
 	list("title" = "Engineering Positions", "color" = "#fff5cc", "dept_bantype" = "engineeringdept", "dept_const" = DEPARTMENT_ENGINEERING, "extra_jobs" = null),
@@ -390,13 +392,13 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	list("title" = "Exploration Positions", "color" = "#ebb8fc", "dept_bantype" = "explorationdept", "dept_const" = DEPARTMENT_PLANET,      "extra_jobs" = null),
 ))
 
-/datum/jobban_panel/proc/get_dept_job_titles(dept_const)
-	var/static/list/titles_by_dept
+/datum/jobban_panel/proc/get_dept_job_titles(dept_const as text) as /list /*returns: list(text)*/
+	var/static/list/titles_by_dept /*: list(text = list(text)) */
 	if(!titles_by_dept)
 		titles_by_dept = list()
 	var/key = "[dept_const]"
 	if(!titles_by_dept[key])
-		var/list/cached = list()
+		var/list/cached /*: list(text) */ = list()
 		for(var/jobPos in SSjob.get_job_titles_in_department(dept_const))
 			if(!jobPos)
 				continue
@@ -407,8 +409,8 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 		titles_by_dept[key] = cached
 	return titles_by_dept[key]
 
-/datum/jobban_panel/proc/build_dept_block(dept_const, dept_title, dept_bantype, color)
-	var/list/jobs = list()
+/datum/jobban_panel/proc/build_dept_block(dept_const as text, dept_title as text, dept_bantype as text, color as text) as /list /*returns: list(text = list(list(text = null|num|text))|num|text)*/
+	var/list/jobs /*: list(list(text = null|num|text)) */ = list()
 	for(var/title in get_dept_job_titles(dept_const))
 		jobs += list(list(
 			"title" = title,
@@ -431,11 +433,11 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	data["target_name"] = target().name
 	data["target_ref"] = handle_of(target())
 	var/list/departments = list()
-	for(var/list/layout_entry in GLOB.jobban_dept_layout)
+	for(var/list/layout_entry /*: list(text = null|text) */ in GLOB.jobban_dept_layout)
 		departments += list(build_dept_block(layout_entry["dept_const"], layout_entry["title"], layout_entry["dept_bantype"], layout_entry["color"]))
 
 	// Offmap is the union of multiple departments.
-	var/list/offmap_block_jobs = list()
+	var/list/offmap_block_jobs /*: list(list(text = null|num|text)) */ = list()
 	for(var/title in GLOBAL_TABLE_GET(jobban_offmap_job_titles))
 		offmap_block_jobs += list(list(
 			"title" = title,
@@ -463,7 +465,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	departments += list(build_dept_block(DEPARTMENT_SYNTHETIC, "Synthetic Positions", "nonhumandept", "#ccffcc"))
 
 	// Antagonist block — driven by the antag service, not by SSjob department.
-	var/list/antag_jobs = list()
+	var/list/antag_jobs /*: list(list(text = num|text)) */ = list()
 	var/dept_antag_ban = !!jobban_isbanned(target(), JOB_SYNDICATE)
 	for(var/antag_type in antag_all_antag_types())
 		var/datum/antagonist/antag = antag_all_antag_types()[antag_type]
@@ -483,8 +485,8 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	))
 
 	// Misc roles.
-	var/static/list/misc_roles = list(JOB_DIONAEA, JOB_GRAFFITI, JOB_CUSTOM_LOADOUT, JOB_PAI, JOB_GHOSTROLES, JOB_ANTAGHUD)
-	var/list/misc_jobs = list()
+	var/static/list/misc_roles /*: list(text) */ = list(JOB_DIONAEA, JOB_GRAFFITI, JOB_CUSTOM_LOADOUT, JOB_PAI, JOB_GHOSTROLES, JOB_ANTAGHUD)
+	var/list/misc_jobs /*: list(list(text = null|num|text)) */ = list()
 	for(var/entry in misc_roles)
 		misc_jobs += list(list(
 			"title" = entry,
@@ -502,12 +504,12 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	data["departments"] = departments
 	return data
 
-/datum/jobban_panel/proc/ui_gate(datum/act/op/A)
+/datum/jobban_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!holder() || !target())
 		return FALSE
 	return TRUE
 
-/datum/jobban_panel/proc/ui_act_toggle_job(datum/act/op/A, title_arg)
+/datum/jobban_panel/proc/ui_act_toggle_job(datum/act/op/A, title_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -515,7 +517,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = title, "jobban4" = handle_of(target())))
 	return TRUE
 
-/datum/jobban_panel/proc/ui_act_toggle_dept(datum/act/op/A, bantype_arg)
+/datum/jobban_panel/proc/ui_act_toggle_dept(datum/act/op/A, bantype_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -523,7 +525,7 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 	holder().topic_internal(user, list("_src_" = "holder", "jobban3" = bantype, "jobban4" = handle_of(target())))
 	return TRUE
 
-/datum/jobban_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/jobban_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	return TRUE
@@ -533,9 +535,9 @@ GLOBAL_LIST_INIT(jobban_dept_layout, list(
 /datum/vending_log_panel
 	var/machine_name = "" as text
 	var/user_name = "" as text
-	var/list/entries
+	var/list/entries //: list(list(null|text))
 
-/datum/vending_log_panel/New(mach_name, viewer_name, list/log_entries)
+/datum/vending_log_panel/New(mach_name as text, viewer_name as text, list/log_entries)
 	..()
 	machine_name = mach_name
 	user_name = viewer_name
@@ -565,11 +567,11 @@ CAPABILITIES(/datum/vending_log_panel)
 
 /datum/delete_book_panel
 	var/tmp/obj/machinery/librarycomp/our_comp
-	var/list/books
+	var/list/books //: list(/obj/item/book)
 	var/error_msg = "" as text
 
 
-/datum/delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error)
+/datum/delete_book_panel/New(obj/machinery/librarycomp/comp, list/book_rows, error as text)
 	..()
 	rel_set(src, nameof(our_comp), comp)
 	set_books(book_rows || list())
@@ -591,12 +593,12 @@ CAPABILITIES(/datum/delete_book_panel)
 		"sort_by" = our_comp() ? our_comp().sortby : "",
 	)
 
-/datum/delete_book_panel/proc/ui_gate(datum/act/op/A)
+/datum/delete_book_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!our_comp())
 		return FALSE
 	return TRUE
 
-/datum/delete_book_panel/proc/ui_act_sort(datum/act/op/A, by_arg)
+/datum/delete_book_panel/proc/ui_act_sort(datum/act/op/A, by_arg as text) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -605,7 +607,7 @@ CAPABILITIES(/datum/delete_book_panel)
 	our_comp().tgui_act("sort", list("field" = by), ui, ui.state())
 	return TRUE
 
-/datum/delete_book_panel/proc/ui_act_order_by_id(datum/act/op/A)
+/datum/delete_book_panel/proc/ui_act_order_by_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -613,7 +615,7 @@ CAPABILITIES(/datum/delete_book_panel)
 	our_comp().tgui_act("orderbyid", list(), ui, ui.state())
 	return TRUE
 
-/datum/delete_book_panel/proc/ui_act_delete(datum/act/op/A, id_arg)
+/datum/delete_book_panel/proc/ui_act_delete(datum/act/op/A, id_arg as text) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	if(!ui_gate(A))
@@ -634,15 +636,15 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 /obj/machinery/syndicate_beacon/virgo/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["charges"] = charges
-	var/list/merged_1 = ui_data_obj_machinery_syndicate_beacon_virgo(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_obj_machinery_syndicate_beacon_virgo(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/syndicate_beacon/virgo's window data.
-/obj/machinery/syndicate_beacon/virgo/proc/ui_data_obj_machinery_syndicate_beacon_virgo(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/syndicate_beacon/virgo/proc/ui_data_obj_machinery_syndicate_beacon_virgo(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["temp"] = temptext || ""
 	data["selfdestructing"] = !!selfdestructing
 	if(ui_viewer_fact(user, "person_console"))
@@ -662,7 +664,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 		data["honorific"] = ""
 	return data
 
-/obj/machinery/syndicate_beacon/virgo/proc/ui_act_transfer_supplies(datum/act/op/A, mob_ref)
+/obj/machinery/syndicate_beacon/virgo/proc/ui_act_transfer_supplies(datum/act/op/A, mob_ref /*: /mob */) as num
 	var/mob/user = A.actor
 	if(!isnull(mob_ref) && !(mob_ref in ui_source_registry_members_registry_mobs()))
 		return FALSE
@@ -673,10 +675,10 @@ CAPABILITIES(/obj/machinery/syndicate_beacon/virgo)
 	return TRUE
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/obj/machinery/syndicate_beacon/virgo/proc/ui_source_registry_members_registry_mobs()
+/obj/machinery/syndicate_beacon/virgo/proc/ui_source_registry_members_registry_mobs() as /list /*returns: list(/datum)*/
 	return REGISTRY_MEMBERS(REGISTRY_MOBS)
 
-/obj/machinery/syndicate_beacon/virgo/proc/interaction_use(datum/act/op/A)
+/obj/machinery/syndicate_beacon/virgo/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	tgui_interact(user)

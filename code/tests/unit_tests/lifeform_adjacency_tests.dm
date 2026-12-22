@@ -13,10 +13,10 @@
 CAPABILITIES(/obj/structure/fixture_adjacency_probe)
 	adjacency(ADJ_KIND_PROBE, connects = PROC_REF(joins), into = nameof(adj_mask), when = nameof(anchored), changed = PROC_REF(adj_mask_changed))
 
-/obj/structure/fixture_adjacency_probe/proc/joins(obj/structure/fixture_adjacency_probe/other, bit)
+/obj/structure/fixture_adjacency_probe/proc/joins(obj/structure/fixture_adjacency_probe/other, bit) as num
 	return !aloof && !other.aloof
 
-/obj/structure/fixture_adjacency_probe/proc/adj_mask_changed(mask)
+/obj/structure/fixture_adjacency_probe/proc/adj_mask_changed(mask) as null
 	changes++
 
 /obj/structure/fixture_adjacency_probe/aloof
@@ -112,4 +112,29 @@ CAPABILITIES(/obj/structure/fixture_adjacency_probe)
 	for(var/datum/D as anything in fillers)
 		qdel(D)
 	qdel(C)
+	qdel(A)
+
+/// A bulk retirement frees a member's datum slot without its teardown (api.dm, region_retire_accepted()): adjacency_forget_slots() takes the
+/// member's handle out of every kind, frees it, and recomputes the live neighbour, so a later recompute never reads the slot's next datum.
+/datum/unit_test/lifeform_adjacency_forget_retired_slots
+
+/datum/unit_test/lifeform_adjacency_forget_retired_slots/Run()
+	var/turf/T = containment_floor()
+	var/turf/east = get_step(T, EAST)
+	TEST_ASSERT(east, "the test floor has room around it")
+	var/obj/structure/fixture_adjacency_probe/A = allocate(/obj/structure/fixture_adjacency_probe, T)
+	var/obj/structure/fixture_adjacency_probe/B = allocate(/obj/structure/fixture_adjacency_probe, east)
+	TEST_ASSERT(A.adj_mask & EAST, "the survivor joins its neighbour before the retirement")
+	var/h = B.adj_handle
+	TEST_ASSERT(h > 0, "the retired member is in the index")
+	var/alist/gone = alist()
+	gone[SLOT(B)] = TRUE
+	TEST_ASSERT_EQUAL(adjacency_forget_slots(gone), 1, "the one retired member's handle is freed")
+	TEST_ASSERT_NULL(GLOB.adjacency_members[h], "the freed handle names no slot")
+	TEST_ASSERT(h in GLOB.adjacency_free, "the freed handle is reusable")
+	TEST_ASSERT_EQUAL(A.adj_mask & EAST, 0, "the survivor is recomputed without the retired neighbour")
+	TEST_ASSERT_EQUAL(adjacency_forget_slots(gone), 0, "a second pass finds nothing")
+	// The retired member never runs its teardown in a retirement; here it is still alive, so it forgets the handle before its destroy.
+	B.adj_handle = 0
+	qdel(B)
 	qdel(A)

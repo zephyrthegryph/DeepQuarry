@@ -13,7 +13,7 @@
 	var/static_vision = TRUE as num
 
 /// Declared setup: prepare static overlay, after its parents initialize.
-/obj/item/clothing/glasses/ghost/proc/prepare_static_overlay()
+/obj/item/clothing/glasses/ghost/proc/prepare_static_overlay() as null
 	if(static_vision)
 		rel_set(src, nameof(overlay), GLOB.global_hud.heavy_whitense) //obscures your vision of the real realm AND makes actually seeing ghosts difficult.
 

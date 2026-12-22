@@ -1,6 +1,67 @@
 // Relations wave 0 (doc/rewrite/proposals/relations.md D1, D3, D14, D17): an undeclared write is reported, vars_write goes through the
 // relation verbs, a link end cannot also be another declaration, and a thing that survives its container is spilled, not deleted.
 
+/// Disposal installs a live observer and reenters dispatch before the outer write returns.
+/datum/relation_write_fixture
+	var/datum/own_test_child/selected
+	var/datum/own_test_child/child
+	var/releases = 0
+	var/deliveries = 0
+
+CAPABILITIES(/datum/relation_write_fixture)
+	ref_one(nameof(selected), /datum/own_test_child)
+	owns_one(nameof(child), /datum/own_test_child)
+
+/datum/relation_write_fixture/on_owned_release(var_name as text, datum/released)
+	. = ..()
+	releases++
+	if(child)
+		observe_reaction(src, reaction_on_change(list(nameof(selected)), PROC_REF(heard)), src, PROC_REF(heard))
+	rel_set(src, nameof(selected), child)
+
+/datum/relation_write_fixture/proc/heard(datum/source, list/keys /*: list(text) */) as null
+	deliveries++
+
+/datum/unit_test/relation_write_plan_parity/Run()
+	var/initial_mismatches = GLOB.rel_write_mismatches
+	var/initial_compared = GLOB.rel_write_compared
+	var/initial_plain = GLOB.rel_write_plain_hits
+	var/initial_owned = GLOB.rel_write_owned_hits
+	for(var/mode in list("ordinary", "shadow", "specialized"))
+		set_global("rel_write_shadow", mode == "shadow")
+		set_global("rel_write_specialize", mode == "specialized")
+		var/list/capture = list()
+		set_global("lifecycle_report_capture", capture)
+		var/datum/relation_write_fixture/H = allocate(/datum/relation_write_fixture)
+		var/datum/own_test_child/A = new
+		var/datum/own_test_child/B = new
+		var/datum/relation_write_fixture/other = allocate(/datum/relation_write_fixture)
+		TEST_ASSERT_NULL(rel_set(H, nameof(H.selected), null), "[mode] empty")
+		TEST_ASSERT_NULL(rel_set(H, nameof(H.selected), other), "[mode] wrong target type")
+		TEST_ASSERT_NULL(H.selected, "[mode] refused write leaves field alone")
+		TEST_ASSERT_EQUAL(rel_set(H, nameof(H.child), A), A, "[mode] adopt")
+		TEST_ASSERT_EQUAL(rel_set(H, nameof(H.child), A), A, "[mode] equality")
+		TEST_ASSERT_NULL(rel_set(other, nameof(other.child), A), "[mode] duplicate owner refused")
+		TEST_ASSERT_EQUAL(owner_of(A), H, "[mode] stamp survived refusal")
+		TEST_ASSERT_EQUAL(length(capture), 2, "[mode] expected only the two refusals")
+		set_global("lifecycle_report_capture", null)
+		rel_set(H, nameof(H.child), B)
+		TEST_ASSERT_EQUAL(H.releases, 1, "[mode] single release")
+		TEST_ASSERT_EQUAL(H.selected, B, "[mode] release reentered the writer")
+		TEST_ASSERT(QDELETED(A), "[mode] previous owned child disposed")
+		rx_drain()
+		TEST_ASSERT_EQUAL(H.deliveries, 1, "[mode] reader added during release heard nested write")
+		unobserve_reaction(H, null, H)
+		rel_set(H, nameof(H.selected), null)
+		TEST_ASSERT_NULL(H.selected, "[mode] cleared")
+		rel_set(H, nameof(H.selected), B)
+		rel_set(H, nameof(H.child), null)
+		TEST_ASSERT_NULL(H.selected, "[mode] released")
+		TEST_ASSERT(QDELETED(B), "[mode] cleared child disposed")
+	TEST_ASSERT(GLOB.rel_write_compared > initial_compared, "shadow compared plans")
+	TEST_ASSERT_EQUAL(GLOB.rel_write_mismatches, initial_mismatches, "ordinary and compiled decisions agree")
+	TEST_ASSERT(GLOB.rel_write_plain_hits > initial_plain && GLOB.rel_write_owned_hits > initial_owned, "both specializations exercised")
+
 /// A holder with a var no declaration names (the write below is by a dynamic name, so the rel_write_undeclared lint does not see it).
 /datum/relations_stray_holder
 	var/datum/stray
@@ -173,7 +234,7 @@ CAPABILITIES(/datum/relations_refuse_dock)
 
 /// A weak reference (D5): the var holds a handle, the generated accessor reads the target or null, and nothing pins or indexes it.
 /datum/relations_weak_holder
-	var/tmp/watched
+	var/tmp/watched //: num|null
 	var/tmp/list/seen
 
 /datum/relations_weak_target

@@ -1,7 +1,7 @@
 /// Records the actor at the real board construction boundary, then chains its actual base behavior.
 /obj/item/circuitboard/arcade/battle/interim_construct_actor_probe
-	var/construct_actor_ref
-	var/construct_product_ref
+	var/construct_actor_ref //: text|null
+	var/construct_product_ref //: text|null
 
 /obj/item/circuitboard/arcade/battle/interim_construct_actor_probe/construct(obj/machinery/M, mob/user = null)
 	construct_actor_ref = REF(user)
@@ -12,10 +12,10 @@
 /obj/interim_frame_construct_actor_probe
 	var/obj/structure/frame/frame
 	var/mob/actor
-	var/result
+	var/result //: num|null
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_frame_construct_actor_probe/proc/probe_clicked(datum/act/input/A)
+/obj/interim_frame_construct_actor_probe/proc/probe_clicked(datum/act/input/A) as num
 	var/datum/op_result/performed = test_click(actor, frame, actor.get_active_hand())
 	result = test_op_committed(performed)
 	return TRUE

@@ -4,17 +4,17 @@
 	name = "requirement probe"
 	anchored = TRUE
 	var/locked = FALSE
-	var/cover
-	var/list/parts
+	var/cover //: text|null
+	var/list/parts //: list(text)
 	var/obj/item/fitted
 	var/mode = 1
 	var/panel_open = FALSE
 	var/emagged = FALSE
-	var/working = TRUE
+	var/working = TRUE as num
 	var/uses = 0
 
 /// A derived field read by the native pure requirement.
-/obj/fixture_req_probe/proc/operable()
+/obj/fixture_req_probe/proc/operable() as num
 	return working
 
 MSG_DEF_SELF(req_refusal/locked, "it's locked")
@@ -25,21 +25,21 @@ CAPABILITIES(/obj/fixture_req_probe)
 	op("req_toggle", hand(), label("Toggle"), needs(req(PROC_REF(is_operable), because = MSG(req_refusal/inoperable)), req(PROC_REF(is_unlocked), because = MSG(req_refusal/locked))), then(PROC_REF(req_toggle)))
 	ref_one(nameof(fitted))
 
-/obj/fixture_req_probe/proc/is_operable(datum/act/A)
+/obj/fixture_req_probe/proc/is_operable(datum/act/A) /*returns: path*/
 	return read_once(operable()) ? null : MSG(req_refusal/inoperable)
 
-/obj/fixture_req_probe/proc/is_unlocked(datum/act/A)
+/obj/fixture_req_probe/proc/is_unlocked(datum/act/A) /*returns: path*/
 	return read_once(!locked) ? null : MSG(req_refusal/locked)
 
-/obj/fixture_req_probe/proc/req_toggle(datum/act/op/A)
+/obj/fixture_req_probe/proc/req_toggle(datum/act/op/A) as num
 	uses++
 	return OP_OK
 
 /// Evaluate the real native part against the same holder/actor/target consumer context.
-/datum/unit_test/proc/req_reason(key, datum/entry/part/req/R, mob/actor, atom/target)
+/datum/unit_test/proc/req_reason(key as text, datum/entry/part/req/R, mob/actor, atom/target)
 	return native_requirement_reason(R, target, actor, target)
 
-/obj/fixture_req_probe/proc/access_reason(datum/act/op/A)
+/obj/fixture_req_probe/proc/access_reason(datum/act/op/A) as text
 	return allowed(A.actor) ? null : "access denied"
 
 /// Field clauses pass and fail on the field's truth, and generate their reasons from the name and value.

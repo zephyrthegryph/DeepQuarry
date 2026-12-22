@@ -3,7 +3,8 @@
 	endWhen		= 30
 
 /datum/event/dust/start()
-	affecting_z -= using_map.sealed_levels // Space levels only please!
+	if(affecting_z)
+		affecting_z -= using_map.sealed_levels // Space levels only please!
 	..()
 
 /datum/event/dust/announce()
@@ -17,7 +18,7 @@
 	..()
 	GLOB.command_announcement.Announce("\The [location_name()] is no longer in danger of impact from space debris.", "Dust Notice", ANNOUNCER_MSG_DEBRISFIELD_END)
 
-/datum/event/dust/proc/get_severity()
+/datum/event/dust/proc/get_severity() as text
 	switch(severity)
 		if(EVENT_LEVEL_MUNDANE)
 			return "weak"

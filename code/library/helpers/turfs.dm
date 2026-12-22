@@ -2,7 +2,7 @@
 * Returns a best attempt at the least-nested containing movable of subject, or subject.
 * eg, if subject is an item in a bag on a mob in a locker in the world, returns the locker.
 */
-/proc/get_atom_on_turf(atom/movable/subject)
+/proc/get_atom_on_turf(atom/movable/subject) as /atom
 	var/atom/parent = subject?.loc
 	if (!parent || !ismovable(subject) || isarea(parent))
 		return subject
@@ -17,20 +17,20 @@
 
 
 /// Whether the turf is part of the map's fixed fabric: the RCD, acid, occult rites and the room tools leave it alone.
-/proc/turf_indestructible(turf/T)
+/proc/turf_indestructible(turf/T) as num
 	return !!(T.flags & TURF_INDESTRUCTIBLE)
 
 /// Whether the turf is station fabric that people build, break and clean: an open turf that is neither space nor fixed fabric.
-/proc/turf_buildable(turf/T)
+/proc/turf_buildable(turf/T) as num
 	return istype(T, /turf/open) && !T.is_space() && !(T.flags & TURF_INDESTRUCTIBLE)
 
-/proc/iswall(turf/T)
+/proc/iswall(turf/T) as num
 	return (istype(T, /turf/simulated/wall) || istype(T, /turf/open/fixed/wall) || istype(T, /turf/simulated/shuttle/wall))
 
-/proc/isfloor(turf/T)
+/proc/isfloor(turf/T) as num
 	return (istype(T, /turf/simulated/floor) || istype(T, /turf/open/fixed/floor) || istype(T, /turf/simulated/shuttle/floor))
 
-/proc/turf_clear(turf/T)
+/proc/turf_clear(turf/T) as num
 	for(var/atom/A in turf_contents_of_type(T, /atom))
 		if(atom_rules_of(A).simulated)
 			return 0
@@ -38,7 +38,7 @@
 
 // Picks a turf without a mob from the given list of turfs, if one exists.
 // If no such turf exists, picks any random turf from the given list of turfs.
-/proc/pick_mobless_turf_if_exists(list/start_turfs)
+/proc/pick_mobless_turf_if_exists(list/start_turfs) as /turf
 	if(!length(start_turfs))
 		return null
 
@@ -52,7 +52,7 @@
 	return pick(available_turfs)
 
 // Picks a turf that is clearance tiles away from the map edge given by dir, on z-level Z
-/proc/pick_random_edge_turf(dir, Z, clearance = TRANSITIONEDGE + 1)
+/proc/pick_random_edge_turf(dir as num, Z /*: num */, clearance = TRANSITIONEDGE + 1 as num) as /turf
 	if(!dir)
 		return
 	switch(dir)
@@ -65,7 +65,7 @@
 		if(WEST)
 			return locate(clearance, rand(clearance, world.maxy - clearance), Z)
 
-/proc/is_below_sound_pressure(turf/T)
+/proc/is_below_sound_pressure(turf/T) as num
 	var/datum/gas_mixture/environment = T ? T.return_air() : null
 	var/pressure =  environment ? environment.return_pressure() : 0
 	if(pressure < SOUND_MINIMUM_PRESSURE)
@@ -78,8 +78,8 @@
 
 //Returns an assoc list that describes how turfs would be changed if the
 //turfs in turfs_src were translated by shifting the src_origin to the dst_origin
-/proc/get_turf_translation(turf/src_origin, turf/dst_origin, list/turfs_src)
-	var/list/turf_map = list()
+/proc/get_turf_translation(turf/src_origin, turf/dst_origin, list/turfs_src /*: list(/turf) */) as /list /*returns: list(/turf = /turf)*/
+	var/list/turf_map /*: list(/turf = /turf) */ = list()
 	for(var/turf/source in turfs_src)
 		var/x_pos = (source.x - src_origin.x)
 		var/y_pos = (source.y - src_origin.y)
@@ -95,7 +95,7 @@
 // Parmaters for stupid historical reasons are:
 // T - Origin
 // B - Destination
-/proc/translate_turf(turf/T, turf/B, turftoleave = null)
+/proc/translate_turf(turf/T, turf/B, turftoleave /*: /turf|path */ = null) /*returns: num|/turf*/
 
 	//You can stay, though.
 	if(istype(T,/turf/space))
@@ -175,14 +175,14 @@
 
 //Used for border objects. This returns true if this atom is on the border between the two specified turfs
 //This assumes that the atom is located inside the target turf
-/atom/proc/is_between_turfs(turf/origin, turf/target)
+/atom/proc/is_between_turfs(turf/origin, turf/target) as num
 	if (flags & ON_BORDER)
 		var/testdir = get_dir(target, origin)
 		return (dir & testdir)
 	return TRUE
 
 ///similar function to RANGE_TURFS(), but will search spiralling outwards from the center (like the above, but only turfs)
-/proc/spiral_range_turfs(dist = 0 as num, atom/center = null, orange = FALSE as num, list/outlist = list(), tick_checked)
+/proc/spiral_range_turfs(dist = 0 as num, atom/center = null, orange = FALSE as num, list/outlist = list(), tick_checked) as /list /*returns: list(/turf)*/
 	outlist.Cut()
 	if(!dist)
 		outlist += center

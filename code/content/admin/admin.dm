@@ -1,8 +1,8 @@
-GLOBAL_VAR_INIT(floorIsLava, 0)
+GLOBAL_VAR_INIT(floorIsLava, 0) //: num|null
 
 
 ////////////////////////////////
-/proc/message_admins(msg)
+/proc/message_admins(msg as text) as null
 	msg = span_filter_adminlog(span_log_message(span_prefix("ADMIN LOG:") + span_message("[msg]")))
 	//log_admin_private(msg) //log_and_message_admins is for this
 
@@ -14,12 +14,12 @@ GLOBAL_VAR_INIT(floorIsLava, 0)
 					confidential = TRUE)
 
 /// Attack messages go to every admin and moderator's chat, always: there is no preference to switch them (the attack itself is logged by its caller).
-/proc/msg_admin_attack(text)
+/proc/msg_admin_attack(text as text) as null
 	var/rendered = span_filter_attacklog(span_log_message(span_prefix("ATTACK:") + span_message("[text]")))
 	for(var/client/C in attack_log_recipients())
 		to_chat(C, type = MESSAGE_TYPE_ATTACKLOG, html = rendered, confidential = TRUE)
 
-/proc/admin_notice(message, rights)
+/proc/admin_notice(message as text, rights as num) as null
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		var/C = M.client
 
@@ -46,15 +46,15 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(show_player_panel, R_HOLDER, "Show Player Panel", m
 	feedback_add_details("admin_verb","SPP")
 
 
-/datum/player_info/var/author // admin who authored the information
-/datum/player_info/var/rank //rank of admin who made the notes
-/datum/player_info/var/content // text content of the information
+/datum/player_info/var/author as text|null // admin who authored the information
+/datum/player_info/var/rank as text|null //rank of admin who made the notes
+/datum/player_info/var/content as text|null // text content of the information
 /datum/player_info/var/timestamp as text|null // Because this is bloody annoying
 
 ADMIN_VERB(PlayerNotes, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Player Notes", "Access the player notes.", ADMIN_CATEGORY_INVESTIGATE)
 	admin_holder_of(user).PlayerNotesPage(user.mob, 1)
 
-/datum/admins/proc/PlayerNotesPage(mob/user, page)
+/datum/admins/proc/PlayerNotesPage(mob/user, page) as null
 	var/savefile/S=new("data/player_notes.sav")
 	var/list/note_keys
 	S >> note_keys
@@ -67,7 +67,7 @@ ADMIN_VERB(PlayerNotes, R_ADMIN|R_MOD|R_EVENT|R_DEBUG, "Player Notes", "Access t
 	A.tgui_interact(user)
 
 
-/datum/admins/proc/player_has_info(key as text)
+/datum/admins/proc/player_has_info(key as text) as num
 	var/savefile/info = new("data/player_saves/[copytext(key, 1, 2)]/[key]/info.sav")
 	var/list/infos
 	info >> infos
@@ -86,7 +86,7 @@ ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "A
 	admin_holder_of(user)?.open_newscaster_panel()
 
 
-/datum/admins/proc/Jobbans() // rights (R_BAN) are declared by the jobbans ADMIN_VERB
+/datum/admins/proc/Jobbans() as null // rights (R_BAN) are declared by the jobbans ADMIN_VERB
 	var/dat = span_bold("Job Bans!") + "<HR><table>"
 	for(var/t in GLOB.jobban_keylist)
 		var/r = t
@@ -98,7 +98,7 @@ ADMIN_VERB(access_news_network, R_ADMIN|R_EVENT, "Access Newscaster Network", "A
 	// structured TGUI AdminReport; byond:// links forwarded to host.
 	admin_report_html(owner(), "Job Bans", dat, src)
 
-/datum/admins/proc/Game()
+/datum/admins/proc/Game() as null
 	if(!admin_require(owner(), 0, "Game", TRUE))	return
 	open_game_panel(owner()?.mob)
 
@@ -118,7 +118,7 @@ ADMIN_VERB(restart, R_SERVER, "Reboot World", "Restarts the world immediately.",
 		if((istype(resumed, /datum/prompt/choice/admin_restart_replay) || istype(resumed, /datum/prompt/number/admin_restart_replay)) && resumed.owner == src && resumed.answerer == user.mob && resumed.outcome == REQ_ANSWERED && !resumed.is_open() && !QDELETED(resumed) && resumed.handler == PROC_REF(restart_replay_answered))
 			replay_answers = resumed.captured.Copy()
 			replay_answers[resumed.step_name] = resumed.value
-	var/list/options = list(REGULAR_RESTART, REGULAR_RESTART_DELAYED, HARD_RESTART)
+	var/list/options /*: list(text) */ = list(REGULAR_RESTART, REGULAR_RESTART_DELAYED, HARD_RESTART)
 
 	// this option runs a codepath that can leak db connections because it skips subsystem (specifically SSdbcore) shutdown
 	if(!SSdbcore.IsConnected())
@@ -195,12 +195,12 @@ ADMIN_VERB(announce, R_SERVER|R_ADMIN|R_EVENT, "Announce", "Announce your desire
 		return
 	open_request(src, /datum/prompt/text/admin_announcement, PROC_REF(announcement_answered), answerer = answerer)
 
-/datum/admin_verb/announce/proc/announcement_answered(datum/act/request/A)
+/datum/admin_verb/announce/proc/announcement_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	send_announcement(A)
 
-/datum/admin_verb/announce/proc/send_announcement(datum/act/request/A)
+/datum/admin_verb/announce/proc/send_announcement(datum/act/request/A) as null
 	var/client/user = A.request.answerer.client
 	var/message = A.request.value
 	if(!message)
@@ -216,7 +216,7 @@ ADMIN_VERB(announce, R_SERVER|R_ADMIN|R_EVENT, "Announce", "Announce your desire
 ADMIN_VERB(intercom, R_ADMIN|R_EVENT, "Intercom Msg", "Send an intercom message, like an arrivals announcement.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	return advance_intercom(user)
 
-/datum/admin_verb/intercom/proc/intercom_answered(datum/act/request/A)
+/datum/admin_verb/intercom/proc/intercom_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/next_stage = 1
@@ -235,7 +235,7 @@ ADMIN_VERB(intercom, R_ADMIN|R_EVENT, "Intercom Msg", "Send an intercom message,
 		channel = A.request.value
 	advance_intercom(A.request.answerer.client, next_stage, channel, sender, message, msgverb)
 
-/datum/admin_verb/intercom/proc/advance_intercom(client/user, stage = 0, channel = null, sender = null, message = null, msgverb = null)
+/datum/admin_verb/intercom/proc/advance_intercom(client/user, stage = 0 as num, channel = null, sender = null as text, message = null as text, msgverb = null as text) as null
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
@@ -274,23 +274,23 @@ ADMIN_VERB(intercom_convo, R_ADMIN|R_EVENT, "Intercom Convo", "Send an intercom 
 		return
 	open_request(src, /datum/prompt/choice/admin_intercom_conversation_channel, PROC_REF(conversation_channel_selected), answerer = answerer, choices = GLOB.radiochannels)
 
-/datum/admin_verb/intercom_convo/proc/conversation_channel_selected(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/conversation_channel_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	ask_conversation_speech(context)
 
-/datum/admin_verb/intercom_convo/proc/ask_conversation_speech(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/ask_conversation_speech(datum/act/request/context) as null
 	var/channel = context.request.value
 	if(!channel)
 		return
 	open_request(src, /datum/prompt/choice/admin_intercom_conversation_speech, PROC_REF(conversation_speech_selected), answerer = context.request.answerer, channel = channel)
 
-/datum/admin_verb/intercom_convo/proc/conversation_speech_selected(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/conversation_speech_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	ask_conversation_content(context)
 
-/datum/admin_verb/intercom_convo/proc/ask_conversation_content(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/ask_conversation_content(datum/act/request/context) as null
 	var/datum/prompt/choice/admin_intercom_conversation_speech/request = context.request
 	var/speech_verb = request.value
 	if(!speech_verb)
@@ -309,18 +309,18 @@ ADMIN_VERB(intercom_convo, R_ADMIN|R_EVENT, "Intercom Convo", "Send an intercom 
 
 	open_request(src, /datum/prompt/text/admin_intercom_conversation_content, PROC_REF(conversation_content_selected), answerer = request.answerer, channel = request.channel, speech_verb = speech_verb)
 
-/datum/admin_verb/intercom_convo/proc/conversation_content_selected(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/conversation_content_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	send_conversation(context)
 
-/datum/admin_verb/intercom_convo/proc/send_conversation(datum/act/request/context)
+/datum/admin_verb/intercom_convo/proc/send_conversation(datum/act/request/context) as null
 	var/datum/prompt/text/admin_intercom_conversation_content/request = context.request
 	var/client/user = request.answerer.client
 	var/channel = request.channel
 	var/speech_verb = request.speech_verb
 	var/message = request.value
-	var/list/decomposed
+	var/list/decomposed /*: list(num|text) */
 	if(!message)
 		return
 
@@ -381,7 +381,7 @@ ADMIN_VERB(intercom_convo, R_ADMIN|R_EVENT, "Intercom Convo", "Send an intercom 
 			after(null, delay, GLOBAL_PROC_REF(admin_intercom_line), with = list("[this_message]", "[this_sender]", "[channel == "Common" ? null : channel]", speech_verb)) //Common is a weird case, as it's not a "channel", it's just talking into a radio without a channel set.
 			delay += this_wait SECONDS
 
-/proc/admin_intercom_line(message, sender, channel, speech_verb)
+/proc/admin_intercom_line(message as text, sender as text, channel as num|text, speech_verb) as null
 	GLOB.global_announcer.autosay(message, sender, channel, states = speech_verb)
 
 ADMIN_VERB(toggleooc, R_ADMIN, "Toggle Player OOC", "Globally Toggles OOC.", ADMIN_CATEGORY_SERVER_CHAT)
@@ -533,7 +533,7 @@ ADMIN_VERB(adrev, R_SERVER, "Toggle Revive", "Toggle admin revives.", ADMIN_CATE
 
 ////////////////////////////////////////////////////////////////////////////////////////////////ADMIN HELPER PROCS
 
-/proc/is_special_character(character) // returns 1 for special characters and 2 for heroes of gamemode
+/proc/is_special_character(character /*: /mob */) as num // returns 1 for special characters and 2 for heroes of gamemode
 	if(!SSticker|| !ticker_mode())
 		return 0
 	var/datum/mind/M
@@ -557,7 +557,7 @@ ADMIN_VERB(adrev, R_SERVER, "Toggle Revive", "Toggle admin revives.", ADMIN_CATE
 ADMIN_VERB(spawn_fruit, R_SPAWN, "Spawn Fruit", "Spawn the product of a seed.", ADMIN_CATEGORY_DEBUG_GAME)
 	return seed_spawn_stage(user, list())
 
-/datum/admin_verb/spawn_fruit/proc/seed_spawn_stage(client/user, list/seed_answers)
+/datum/admin_verb/spawn_fruit/proc/seed_spawn_stage(client/user, list/seed_answers) as null
 	if(!("a9" in seed_answers))
 		if(!user || !user.mob || QDELETED(user.mob))
 			return
@@ -585,7 +585,7 @@ ADMIN_VERB(spawn_fruit, R_SPAWN, "Spawn Fruit", "Spawn the product of a seed.", 
 ADMIN_VERB(spawn_custom_item, R_SPAWN, "Spawn Custom Item", "Spawn a custom item.", ADMIN_CATEGORY_DEBUG_GAME)
 	return custom_item_spawn_stage(user, list())
 
-/datum/admin_verb/spawn_custom_item/proc/custom_item_spawn_stage(client/user, list/custom_answers)
+/datum/admin_verb/spawn_custom_item/proc/custom_item_spawn_stage(client/user, list/custom_answers) as null
 	if(!("a11" in custom_answers))
 		if(!user || !user.mob || QDELETED(user.mob))
 			return
@@ -631,7 +631,7 @@ ADMIN_VERB(check_custom_items, R_SPAWN, "Check Custom Items", "Check the custom 
 ADMIN_VERB(spawn_plant, R_SPAWN, "Spawn Plant", "Spawn a spreading plant effect.", ADMIN_CATEGORY_DEBUG_GAME)
 	return seed_spawn_stage(user, list())
 
-/datum/admin_verb/spawn_plant/proc/seed_spawn_stage(client/user, list/seed_answers)
+/datum/admin_verb/spawn_plant/proc/seed_spawn_stage(client/user, list/seed_answers) as null
 	if(!("a13" in seed_answers))
 		if(!user || !user.mob || QDELETED(user.mob))
 			return
@@ -647,12 +647,12 @@ ADMIN_VERB(spawn_plant, R_SPAWN, "Spawn Plant", "Spawn a spreading plant effect.
 	log_admin("[key_name(user)] spawned [seedtype] vines at ([user_mob.x],[user_mob.y],[user_mob.z])")
 
 ADMIN_VERB(spawn_atom, R_SPAWN, "Spawn", "(atom path) Spawn an atom", ADMIN_CATEGORY_DEBUG_GAME, object as text|null)
-	var/static/list/atom_types
+	var/static/list/atom_types /*: list(path) */
 	if(isnull(atom_types))
 		atom_types = subtypesof(/atom)
 
 	var/chosen_path = null
-	var/list/preparsed = null
+	var/list/preparsed /*: list(text) */ = null
 	if(object)
 		preparsed = splittext(object, ":")
 		var/list/matches = filter_fancy_list(atom_types, preparsed[1])
@@ -722,7 +722,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 	message_admins(span_blue("[key_name_admin(user)] toggled guests game entering [CONFIG_GET(flag/guests_allowed)?"":"dis"]allowed."))
 	feedback_add_details("admin_verb","TGU") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-/proc/get_options_bar(whom, detail = 2, name = 0, link = 1, highlight_special = 1)
+/proc/get_options_bar(whom /*: /client|/mob */, detail = 2 as num, name = 0 as num, link = 1 as num, highlight_special = 1 as num) as text
 	if(!whom)
 		return span_bold("(*null*)")
 	var/mob/M
@@ -755,7 +755,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 			return span_bold("[key_name(C, link, name, highlight_special)] (<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[REF(M)]'>?</a>) (<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayeropts=[ref_mob]'>PP</a>) (<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[ref_mob]'>VV</a>) (<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];subtlemessage=[ref_mob]'>SM</a>) ([admin_jump_link(M)]) (<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];take_question=[REF(M)]'>TAKE</a>)")
 
 
-/proc/ishost(whom)
+/proc/ishost(whom /*: /mob */) as num
 	if(!whom)
 		return 0
 	var/client/C
@@ -777,7 +777,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 
 //Returns 1 to let the dragdrop code know we are trapping this event
 //Returns 0 if we don't plan to trap the event
-/datum/admins/proc/cmd_ghost_drag(mob/observer/dead/frommob, mob/living/tomob, mob/user)
+/datum/admins/proc/cmd_ghost_drag(mob/observer/dead/frommob, mob/living/tomob, mob/user) as num
 	if(!istype(frommob))
 		return //Extra sanity check to make sure only observers are shoved into things
 
@@ -810,7 +810,7 @@ ADMIN_VERB(toggleguests, R_HOST, "Toggle guests", "Guests can't enter.", ADMIN_C
 		return "gone"
 	return frommob.ckey ? null : "no player"
 
-/datum/admins/proc/ghost_drag_confirmed(datum/act/request/context)
+/datum/admins/proc/ghost_drag_confirmed(datum/act/request/context) as num
 	if(!context.answer || context.answer.value != "Yes")
 		return
 	var/mob/admin = context.request.answerer
@@ -867,13 +867,13 @@ ADMIN_VERB(force_mode_latespawn, R_ADMIN|R_EVENT|R_FUN, "Force Mode Spawn", "For
 ADMIN_VERB_AND_CONTEXT_MENU(paralyze_mob, R_ADMIN|R_MOD|R_EVENT, "Toggle Paralyze", "Paralyzes a player. Or unparalyses them.", ADMIN_CATEGORY_EVENTS, mob/living/living_target in REGISTRY_MEMBERS(REGISTRY_MOBS))
 	return toggle_paralyze(user, living_target)
 
-/datum/admin_verb/paralyze_mob/proc/paralyze_answered(datum/act/request/A)
+/datum/admin_verb/paralyze_mob/proc/paralyze_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_paralyze_confirm/ask = A.request
 	toggle_paralyze(ask.answerer.client, ask.target, ask.value, TRUE)
 
-/datum/admin_verb/paralyze_mob/proc/toggle_paralyze(client/user, mob/living/living_target, _answer_a15 = null, answered = FALSE)
+/datum/admin_verb/paralyze_mob/proc/toggle_paralyze(client/user, mob/living/living_target, _answer_a15 = null, answered = FALSE as num) as null
 	var/msg
 	if (!living_target.has_status(STAT_PARALYZED))
 		living_target.status_set(STAT_PARALYZED, 800 SECONDS)
@@ -899,16 +899,16 @@ ADMIN_VERB(set_tcrystals, R_ADMIN|R_EVENT, "Set Telecrystals", "Allows admins to
 		return
 	open_request(src, /datum/prompt/number/admin_telecrystals, PROC_REF(set_crystals), answerer = answerer, question = "Amount of telecrystals for [human_mob.ckey], currently [human_mob.mind.tcrystals].", human_target = human_mob)
 
-/datum/admin_verb/set_tcrystals/proc/set_crystals(datum/act/request/A)
+/datum/admin_verb/set_tcrystals/proc/set_crystals(datum/act/request/A) as null
 	crystals_answered(A)
 
-/datum/admin_verb/set_tcrystals/proc/crystals_answered(datum/act/request/A)
+/datum/admin_verb/set_tcrystals/proc/crystals_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/admin_telecrystals/ask = A.request
 	var/mob/living/carbon/human/human_mob = ask.human_target
 	var/client/user = ask.answerer.client
-	var/crystals = ask.value
+	var/crystals = num_or_null(ask.value)
 	if (!isnull(crystals))
 		human_mob.mind.set_tcrystals(crystals)
 		var/msg = "[key_name(user)] has modified [human_mob.ckey]'s telecrystals to [crystals]."
@@ -920,16 +920,16 @@ ADMIN_VERB(add_tcrystals, R_ADMIN|R_EVENT, "Add Telecrystals", "Allows admins to
 		return
 	open_request(src, /datum/prompt/number/admin_telecrystals, PROC_REF(add_crystals), answerer = answerer, question = "Amount of telecrystals to give to [human_mob.ckey], currently [human_mob.mind.tcrystals].", human_target = human_mob)
 
-/datum/admin_verb/add_tcrystals/proc/add_crystals(datum/act/request/A)
+/datum/admin_verb/add_tcrystals/proc/add_crystals(datum/act/request/A) as null
 	crystals_answered(A)
 
-/datum/admin_verb/add_tcrystals/proc/crystals_answered(datum/act/request/A)
+/datum/admin_verb/add_tcrystals/proc/crystals_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/admin_telecrystals/ask = A.request
 	var/mob/living/carbon/human/human_mob = ask.human_target
 	var/client/user = ask.answerer.client
-	var/crystals = ask.value
+	var/crystals = num_or_null(ask.value)
 	if (!isnull(crystals))
 		human_mob.mind.set_tcrystals(human_mob.mind.tcrystals + crystals)
 		var/msg = "[key_name(user)] has added [crystals] to [human_mob.ckey]'s telecrystals."
@@ -939,7 +939,7 @@ ADMIN_VERB(add_tcrystals, R_ADMIN|R_EVENT, "Add Telecrystals", "Allows admins to
 ADMIN_VERB(sendFax, R_ADMIN|R_MOD|R_EVENT, "Send Fax", "Sends a fax to this machine.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	fax_request_stage(user, list())
 
-/datum/admin_verb/sendFax/proc/fax_request_stage(client/user, list/fax_answers)
+/datum/admin_verb/sendFax/proc/fax_request_stage(client/user, list/fax_answers) as null
 	var/department = fax_answers["department"]
 	if(!("department" in fax_answers))
 		if(!user.mob || QDELETED(user.mob))
@@ -970,7 +970,7 @@ ADMIN_VERB(sendFax, R_ADMIN|R_MOD|R_EVENT, "Send Fax", "Sends a fax to this mach
 
 /datum/admins/var/obj/item/paper/admin/faxreply // var to hold fax replies in (owned)
 
-/datum/admins/proc/faxCallback(obj/item/paper/admin/P, obj/machinery/photocopier/faxmachine/destination)
+/datum/admins/proc/faxCallback(obj/item/paper/admin/P, obj/machinery/photocopier/faxmachine/destination) as null
 	var/client/recipient = owner()
 	if((!isnull(P) && QDELETED(P)) || (!isnull(destination) && QDELETED(destination)))
 		return
@@ -1018,7 +1018,7 @@ CAPABILITIES(/datum/prompt/text/fax_title)
 	var/obj/machinery/photocopier/faxmachine/destination
 	var/paper_required = FALSE as num
 	var/destination_required = FALSE as num
-	var/custom_title
+	var/custom_title //: text|null
 
 CAPABILITIES(/datum/prompt/choice/fax_stamp)
 	ref_one(nameof(paper), /obj/item/paper/admin)
@@ -1038,7 +1038,7 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 /datum/prompt/choice/fax_stamp/recheck_extra()
 	return (paper_required && QDELETED(paper)) || (destination_required && QDELETED(destination)) ? "gone" : null
 
-/datum/admins/proc/fax_titled(datum/act/request/A)
+/datum/admins/proc/fax_titled(datum/act/request/A) as null
 	var/datum/prompt/text/fax_title/ask = A.request
 	if(QDELETED(ask.answerer) || (ask.paper_required && QDELETED(ask.paper)) || (ask.destination_required && QDELETED(ask.destination)))
 		return
@@ -1050,7 +1050,7 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 		return
 	open_request(src, /datum/prompt/choice/fax_stamp, PROC_REF(fax_stamp_answered), answerer = ask.answerer, paper = ask.paper, destination = ask.destination, custom_title = custom_title)
 
-/datum/admins/proc/fax_stamp_answered(datum/act/request/A)
+/datum/admins/proc/fax_stamp_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/fax_stamp/ask = A.request
 	if(QDELETED(ask.answerer) || (ask.paper_required && QDELETED(ask.paper)) || (ask.destination_required && QDELETED(ask.destination)))
 		return
@@ -1058,7 +1058,7 @@ CAPABILITIES(/datum/prompt/choice/fax_stamp)
 		return
 	fax_answered(ask.paper, ask.destination, ask.custom_title, ask.value == "Yes")
 
-/datum/admins/proc/fax_answered(obj/item/paper/admin/P, obj/machinery/photocopier/faxmachine/destination, customname, stamp)
+/datum/admins/proc/fax_answered(obj/item/paper/admin/P, obj/machinery/photocopier/faxmachine/destination, customname as text, stamp as num) as null
 	P.name = "[P.origin] - [customname]"
 	P.desc = "This is a paper titled '" + P.name + "'."
 
@@ -1111,12 +1111,12 @@ ADMIN_VERB(set_uplink, R_ADMIN|R_DEBUG, "Set Uplink", "Allows admins to set up a
 		return
 	open_request(src, /datum/prompt/choice/admin_uplink_target, PROC_REF(uplink_target_chosen), answerer = answerer, choices = REGISTRY_MEMBERS(REGISTRY_HUMANS))
 
-/datum/admin_verb/set_uplink/proc/uplink_target_chosen(datum/act/request/A)
+/datum/admin_verb/set_uplink/proc/uplink_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	give_selected_uplink(A)
 
-/datum/admin_verb/set_uplink/proc/give_selected_uplink(datum/act/request/A)
+/datum/admin_verb/set_uplink/proc/give_selected_uplink(datum/act/request/A) as null
 	var/mob/living/carbon/human/traitor_human = A.request.value
 	var/client/user = A.request.answerer.client
 	antag_traitors().spawn_uplink(traitor_human)
@@ -1188,6 +1188,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_uplink_target
+	value = null //: /mob/living/carbon/human|null
 	rights = R_ADMIN|R_DEBUG
 	timeout = 0
 	question = "Select whom to give an uplink."
@@ -1212,10 +1213,10 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 /datum/prompt/text/admin_intercom
 	rights = R_ADMIN|R_EVENT
 	timeout = 0
-	var/next_stage
-	var/channel
-	var/sender
-	var/message
+	var/next_stage //: num|null
+	var/channel //: text|null
+	var/sender //: text|null
+	var/message //: text|null
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_intercom_conversation_channel
@@ -1230,7 +1231,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	timeout = 0
 	question = "What speech verb to use for the conversation?"
 	title = "Type"
-	var/channel
+	var/channel //: text|null
 	choices = list("states", "says")
 	buttons = TRUE
 	recheck_on_open = TRUE
@@ -1240,8 +1241,8 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	timeout = 0
 	question = "See your chat box for instructions. Keep a copy elsewhere in case it is rejected when you click OK."
 	title = "Input Conversation"
-	var/channel
-	var/speech_verb
+	var/channel //: text|null
+	var/speech_verb //: text|null
 	multiline = TRUE
 	max_len = MAX_TGUI_INPUT
 	recheck_on_open = TRUE
@@ -1251,8 +1252,8 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_SPAWN
-	var/list/seed_answers
-	var/seed_key
+	var/list/seed_answers //: list(text = json|path|/datum)
+	var/seed_key //: text|null
 
 /datum/prompt/choice/admin_seed_spawn/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
@@ -1262,21 +1263,21 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_SPAWN
-	var/list/seed_answers
-	var/seed_key
+	var/list/seed_answers //: list(text = json|path|/datum)
+	var/seed_key //: text|null
 
 /datum/prompt/number/admin_seed_spawn/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/proc/admin_seed_spawn_advanced_call(mob/actor)
+/proc/admin_seed_spawn_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/spawn_fruit/proc/seed_spawn_answered(datum/act/request/context)
+/datum/admin_verb/spawn_fruit/proc/seed_spawn_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1301,7 +1302,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	seed_answers[seed_key] = context.answer.value
 	return seed_spawn_stage(user, seed_answers)
 
-/datum/admin_verb/spawn_plant/proc/seed_spawn_answered(datum/act/request/context)
+/datum/admin_verb/spawn_plant/proc/seed_spawn_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1330,8 +1331,8 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_SPAWN
-	var/list/custom_answers
-	var/custom_key
+	var/list/custom_answers //: list(text = json|path|/datum)
+	var/custom_key //: text|null
 
 /datum/prompt/choice/admin_custom_item_spawn/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
@@ -1341,14 +1342,14 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 		if(!istype(selected) || QDELETED(selected))
 			return "gone"
 
-/proc/custom_item_spawn_advanced_call(mob/actor)
+/proc/custom_item_spawn_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/spawn_custom_item/proc/custom_item_spawn_answered(datum/act/request/context)
+/datum/admin_verb/spawn_custom_item/proc/custom_item_spawn_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1369,7 +1370,7 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_ADMIN|R_MOD|R_EVENT
-	var/list/fax_answers
+	var/list/fax_answers //: list(text = text)
 
 /datum/prompt/choice/admin_fax_department/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
@@ -1378,22 +1379,22 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_ADMIN|R_MOD|R_EVENT
-	var/list/fax_answers
+	var/list/fax_answers //: list(text = text)
 
 /datum/prompt/text/admin_fax_origin/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/admin_fax_origin/normalize(given)
+/datum/prompt/text/admin_fax_origin/normalize(given as text)
 	return istext(given) ? given : null
 
-/proc/admin_fax_advanced_call(mob/actor)
+/proc/admin_fax_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/sendFax/proc/fax_request_answered(datum/act/request/context)
+/datum/admin_verb/sendFax/proc/fax_request_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1428,10 +1429,10 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_restart_replay/normalize(given)
+/datum/prompt/choice/admin_restart_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_restart_replay/refusal(given)
+/datum/prompt/choice/admin_restart_replay/refusal(given as text)
 	return null
 
 /datum/prompt/number/admin_restart_replay
@@ -1444,10 +1445,10 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/number/admin_restart_replay/normalize(given)
+/datum/prompt/number/admin_restart_replay/normalize(given as num)
 	return isnum(given) ? given : null
 
-/datum/admin_verb/restart/proc/restart_replay_answered(datum/act/request/A)
+/datum/admin_verb/restart/proc/restart_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -1466,13 +1467,13 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_force_antag_replay/normalize(given)
+/datum/prompt/choice/admin_force_antag_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_force_antag_replay/refusal(given)
+/datum/prompt/choice/admin_force_antag_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/force_antag_latespawn/proc/force_antag_latespawn_replay_answered(datum/act/request/A)
+/datum/admin_verb/force_antag_latespawn/proc/force_antag_latespawn_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -1482,13 +1483,13 @@ CAPABILITIES(/datum/prompt/choice/admin_paralyze_confirm)
 	world.push_usr(actor, new /datum/callback(SSadmin_verbs, TYPE_PROC_REF(/datum/system/admin_verbs, dynamic_invoke_verb)), user, src.type, A.answer)
 
 /// The clients msg_admin_attack() tells: those whose admin record holds R_ADMIN or R_MOD.
-/proc/attack_log_recipients() as /list
-	var/list/recipients = list()
+/proc/attack_log_recipients() as /list /*returns: list(/client)*/
+	var/list/recipients /*: list(/client) */ = list()
 	for(var/client/C in GLOB.admins)
 		if(admin_holder_of(C)?.receives_attack_logs())
 			recipients += C
 	return recipients
 
 /// Whether this admin record is one attack messages are shown to.
-/datum/admins/proc/receives_attack_logs()
+/datum/admins/proc/receives_attack_logs() as num
 	return check_for_rights(R_ADMIN|R_MOD)

@@ -44,6 +44,7 @@ pub mod gas_kind {
 /// (`temperature.md` §2.2). Its exchange targets are separate
 /// [`SolidCoupling`]/[`BodyCoupling`]/[`GasCoupling`] entities naming it.
 #[vg::component(domain = heat, kind = 1, dm = "/atom/movable/vg_heat_body", owner = worker, computed = [temperature: "K"])]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct HeatBody {
     /// J/K.
     #[vg(config, unit = "J/K", range = 0.0001..=1000000000000.0, default = 1.0, on_invalid = clamp)]
@@ -108,6 +109,7 @@ impl HeatBody {
 /// another entity -- read through `vg_core::query::Foreign<SolidCoupling,
 /// vg_core::field::law::Cell<crate::solid::SolidHeat>>`).
 #[vg::component(domain = heat, kind = 2, dm = "/atom/movable/vg_heat_solid_coupling", owner = worker, links = [body, cell])]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct SolidCoupling {
     #[vg(config, default = 0)]
     pub body: u32,
@@ -132,6 +134,7 @@ pub struct SolidCoupling {
 /// entity, naming the owning body through [`LinksTo`] and the other body
 /// through [`LinksTo2`].
 #[vg::component(domain = heat, kind = 3, dm = "/atom/movable/vg_heat_body_coupling", owner = worker, links = [body, other])]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct BodyCoupling {
     #[vg(config, default = 0)]
     pub body: u32,
@@ -150,6 +153,7 @@ pub struct BodyCoupling {
 /// `Global` resource) instead of a `Foreign`/`Foreign2` join; it is deleted
 /// in step 6 once `TurfGas` lands and the edge becomes field↔field.
 #[vg::component(domain = heat, kind = 4, dm = "/atom/movable/vg_heat_gas_coupling", owner = worker, links = [body])]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct GasCoupling {
     #[vg(config, default = 0)]
     pub body: u32,
@@ -213,6 +217,7 @@ impl GasCoupling {
 /// a controlled [`HeatBody`] to another one through the same [`LinksTo`]/
 /// [`LinksTo2`] shape as [`BodyCoupling`].
 #[vg::component(domain = heat, kind = 5, dm = "/atom/movable/vg_heat_regulator", owner = worker, links = [controlled, other])]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Regulator {
     #[vg(config, default = 0)]
     pub controlled: u32,

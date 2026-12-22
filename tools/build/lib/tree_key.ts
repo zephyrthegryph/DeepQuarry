@@ -14,9 +14,17 @@ import fs from 'node:fs';
 const git = (cwd: string, args: string[]): Promise<string | null> =>
   new Promise((resolve) => {
     // --no-optional-locks: status must not take index.lock (another git command may run in this worktree).
-    execFile('git', ['--no-optional-locks', ...args], { cwd, encoding: 'utf-8', maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (err, stdout) =>
-      resolve(err ? null : stdout),
-    );
+    // A cache hint must not hold the checkout's generation lock indefinitely.
+    // Resolve on the deadline even if a pipe's close notification never arrives.
+    const child = execFile('git', ['--no-optional-locks', ...args], { cwd, encoding: 'utf-8', maxBuffer: 256 * 1024 * 1024, windowsHide: true }, (err, stdout) => {
+      clearTimeout(deadline);
+      resolve(err ? null : stdout);
+    });
+    const deadline = setTimeout(() => {
+      console.warn(`tree_key: git ${args[0]} exceeded 10s, skipping this cache lookup`);
+      resolve(null);
+      if (child.exitCode === null) child.kill();
+    }, 10_000);
   });
 
 const statOf = (file: string): string => {

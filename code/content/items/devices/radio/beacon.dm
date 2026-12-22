@@ -16,9 +16,9 @@ REGISTRY_MEMBERSHIP(/obj/item/radio/beacon, REGISTRY_BEACONS)
 	return null
 
 
-/obj/item/radio/beacon/proc/alter_signal_effect(datum/act/op/A)
+/obj/item/radio/beacon/proc/alter_signal_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/t = A.step_value("beacon_signal")
+	var/t = text_or_null(A.step_value("beacon_signal"))
 	// The old verb took the text as its argument; ask for it instead.
 	if(loc != user)
 		return

@@ -29,20 +29,20 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/jetpack)
 	ion_trail.set_up(chassis)
 	return
 
-/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/toggle()
+/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/toggle() as num
 	if(!chassis)
 		return
 	!equip_ready? turn_off() : turn_on()
 	return equip_ready
 
-/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/turn_on()
+/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/turn_on() as null
 	set_ready_state(FALSE)
 	rel_set(chassis, nameof(chassis.active_jetpack), src)
 	ion_trail.start()
 	occupant_message("Activated")
 	src.mecha_log_message("Activated")
 
-/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/turn_off()
+/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/turn_off() as null
 	set_ready_state(TRUE)
 	if(chassis.active_jetpack == src)
 		rel_clear(chassis, nameof(chassis.active_jetpack))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/jetpack)
 	occupant_message("Deactivated")
 	src.mecha_log_message("Deactivated")
 
-/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/dyndomove(direction)
+/obj/item/mecha_parts/mecha_equipment/tool/jetpack/proc/dyndomove(direction as num) as num
 	if(!action_checks())
 		return chassis.dyndomove(direction)
 	var/move_result = 0
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/jetpack)
 	else
 		move_result	= step(chassis,direction)
 		if(chassis?.slot_item(MECHA_SLOT_PILOT))
-			for(var/obj/effect/speech_bubble/B in range(1, chassis))
+			for(var/obj/effect/speech_bubble/B in exterior_range(1, chassis))
 				if(B.parent == chassis?.slot_item(MECHA_SLOT_PILOT))
 					B.forceMove(chassis.loc)
 	if(move_result)
@@ -125,7 +125,7 @@ TYPE_TABLE_DECLARE(/obj/item/mecha_parts/mecha_equipment/tool/jetpack, jetpack_b
 /obj/item/mecha_parts/mecha_equipment/tool/jetpack/equip_controls()
 	return TYPE_TABLE_GET(src, jetpack_buttons)
 
-/obj/item/mecha_parts/mecha_equipment/tool/jetpack/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/jetpack/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle")
 		return FALSE
 	toggle()

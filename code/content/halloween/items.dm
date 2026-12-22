@@ -52,15 +52,15 @@ CAPABILITIES(/obj/item/storage/bag/plasticbag/halloween)
 
 
 
-	var/static/list/badcandy = list(
+	var/static/list/badcandy = list( //: list(path)
 		/obj/item/reagent_containers/food/snacks/no_raisin,
 		/obj/item/reagent_containers/food/snacks/egg/rotten,
 		/obj/item/reagent_containers/food/snacks/hakarl
 	)
 
-	var/list/treated
+	var/list/treated //: list(text = num)
 
-TYPE_TABLE_DECLARE(/obj/structure/candybowl, candy_choices, list( \
+TYPE_TABLE_DECLARE(/obj/structure/candybowl, candy_choices, list( //: list(path = list(path /obj/item))
 		/obj/item/reagent_containers/food/snacks/cb01, \
 		/obj/item/reagent_containers/food/snacks/cb02, \
 		/obj/item/reagent_containers/food/snacks/cb03, \
@@ -89,16 +89,16 @@ CAPABILITIES(/obj/structure/candybowl)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Requirement: TRUE, or why the bowl can't be searched.
-/obj/structure/candybowl/proc/can_search(mob/user, atom/target, obj/item/held)
+/obj/structure/candybowl/proc/can_search(mob/user, atom/target, obj/item/held) as num|text
 	if(!has_candy)
 		return "there is no candy, someone took too many"
 	return TRUE
 
 /// The repeat question is asked of someone who has taken a sweet from this bowl before.
-/obj/structure/candybowl/proc/has_taken_before(datum/act/op/A)
+/obj/structure/candybowl/proc/has_taken_before(datum/act/op/A) as num
 	return read_once(LAZYACCESS(treated, A.actor.ckey))
 
-/obj/structure/candybowl/proc/search_done(datum/act/op/A)
+/obj/structure/candybowl/proc/search_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!has_candy)
 		return
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/structure/candybowl)
 	if(!isnull(choice))
 		SStgui.update_uis(src)
 
-/obj/structure/candybowl/proc/finish_candy_search(mob/user, choice)
+/obj/structure/candybowl/proc/finish_candy_search(mob/user, choice) as null
 	var/thegoods
 	if(LAZYACCESS(treated, user.ckey))
 		if(choice == "Reach in...")
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/structure/candybowl)
 	user.put_in_hands(goodie)
 
 /// Old attackby.
-/obj/structure/candybowl/proc/interaction_item(datum/act/op/A)
+/obj/structure/candybowl/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/reagent_containers/food/snacks) && !has_candy)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/structure/candybowl)
 		consume(O, user)
 	return OP_PASS
 
-/obj/structure/candybowl/proc/empty()
+/obj/structure/candybowl/proc/empty() as null
 	var/newname = "empty " + initial(name)
 	name = newname
 	desc = "An empty bowl! Someone took too many candies..."
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/structure/candybowl)
 	set_has_candy(FALSE)
 
 
-/obj/structure/candybowl/proc/fill()
+/obj/structure/candybowl/proc/fill() as null
 	name = initial(name)
 	desc = initial(desc)
 	set_icon_state("fullcandy")
@@ -207,15 +207,15 @@ TYPE_TABLE(/obj/structure/candybowl/security, candy_choices, ..() + list( \
 
 	anchored = TRUE
 
-	var/list/ckeys_that_took
-	var/list/costumes
+	var/list/ckeys_that_took //: list(text = num)
+	var/list/costumes //: list(path /obj/item/storage/box/halloween)
 
 CAPABILITIES(/obj/structure/boxpile)
 	per_type(nameof(costumes), PROC_REF(build_costumes))
 	op("hand", hand(), ungated(), label("Use"), claims(), wait(5 SECONDS), then(PROC_REF(rummage_done)))
 
-/obj/structure/boxpile/proc/rummage_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/boxpile/proc/rummage_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	if(!user.ckey)
 		return
 	if(LAZYACCESS(ckeys_that_took, user.ckey))
@@ -244,5 +244,5 @@ CAPABILITIES(/obj/structure/boxpile)
 #undef CANDYBOWL_EMPTY
 
 /// The costume boxes a pile can hand out (per_type()).
-/obj/structure/boxpile/proc/build_costumes()
+/obj/structure/boxpile/proc/build_costumes() as /list /*returns: list(path)*/
 	return typesof(/obj/item/storage/box/halloween/)

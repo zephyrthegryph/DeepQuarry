@@ -8,7 +8,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_slime_docility_name_request/proc/exercise_docility()
+/datum/unit_test/round2_slime_docility_name_request/proc/exercise_docility() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/mob/living/simple_mob/slime/xenobio/slime = allocate(/mob/living/simple_mob/slime/xenobio, surface)

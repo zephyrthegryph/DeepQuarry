@@ -23,7 +23,7 @@
 /obj/item/holder/var/tmp/mob/held_at_make
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/holder/proc/take_held(mob/held)
+/obj/item/holder/proc/take_held(mob/held) as null
 	if(!ismob(held))
 		stack_trace("Holder was not passed a mob.")
 		spent(src)
@@ -85,6 +85,7 @@
 /// Handles restoring the vis flags and scale of the mob, also makes the holder invisible now that it's empty.
 /obj/item/holder/Exited(atom/movable/thing, atom/OldLoc)
 	if(thing == held_mob)
+		vis_remove(src, thing)
 		held_mob.transform = original_transform
 		held_mob.update_transform()
 		held_mob.vis_flags = original_vis_flags
@@ -100,7 +101,7 @@
 
 /// Dumps the mob if we still hold one, and if we are held by a mob clears us from its inventory.
 // the held mob is put down and its view reset.
-/obj/item/holder/on_destroy(force)
+/obj/item/holder/on_destroy(force as num)
 	if(held_mob)
 		var/mob/cached_mob = held_mob
 		dump_mob()
@@ -112,22 +113,22 @@
 
 /// If the mob leaves the holder, or the holder lands on a turf or in a belly, clean us up: checked
 /// right after the move that did it (Exited(), Moved()), never polled.
-/obj/item/holder/proc/schedule_cleanup_check()
+/obj/item/holder/proc/schedule_cleanup_check() as null
 	if(!after_pending(src, "cleanup_timer"))
 		after(src, 0, PROC_REF(cleanup_check), key = "cleanup_timer")
 
-/obj/item/holder/proc/cleanup_check()
+/obj/item/holder/proc/cleanup_check() as null
 	if(held_mob?.loc != src || isturf(loc) || isbelly(loc))
 		spent(src)
 
 /// Releases the mob from inside the holder. Calls forceMove() which calls Exited(). Then does cleanup for the client's eye location.
-/obj/item/holder/proc/dump_mob()
+/obj/item/holder/proc/dump_mob() as null
 	if(!held_mob)
 		return
 	if (held_mob.loc == src || isnull(held_mob.loc))
 		held_mob.forceMove(loc)
 
-/obj/item/holder/throw_at(atom/target, range, speed, thrower)
+/obj/item/holder/throw_at(atom/target, range as num, speed as num, thrower)
 	if(held_mob)
 		var/mob/living/localref = held_mob
 		dump_mob()
@@ -164,7 +165,7 @@
 		if(istype(I))
 			I.on_holder_escape(src)
 
-/obj/item/holder/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run)
+/obj/item/holder/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run as num)
 	. = ..()
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., held_mob.get_contagions())
 
@@ -191,7 +192,7 @@ CAPABILITIES(/obj/item/holder/diona)
 	item_state = "mouse_gray"
 	w_class = ITEMSIZE_TINY
 
-/obj/item/holder/mouse/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run)
+/obj/item/holder/mouse/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run as num)
 	. = ..()
 	var/mob/living/simple_mob/animal/passive/mouse/M = held_mob
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., M.rat_diseases)
@@ -293,7 +294,7 @@ CAPABILITIES(/obj/item/holder/diona)
 	w_class = ITEMSIZE_SMALL
 
 /// Declared setup: settle held bird, after the complete parent chain.
-/obj/item/holder/bird/proc/settle_held_bird()
+/obj/item/holder/bird/proc/settle_held_bird() as null
 	held_mob?.lay_down()
 
 /obj/item/holder/fish
@@ -303,7 +304,7 @@ CAPABILITIES(/obj/item/holder/fish)
 	configure(item_combat(attack_verbs = list("fished", "disrespected", "smacked", "smackereled")))
 	configure(item_sounds(hit = SFX_EFFECTS_SLIME_SQUISH))
 
-/obj/item/holder/fish/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/holder/fish/afterattack(atom/target, mob/living/user, proximity as num)
 	if(!target)
 		return
 	if(!proximity)
@@ -314,7 +315,7 @@ CAPABILITIES(/obj/item/holder/fish)
 			L.status_at_least(STAT_STUNNED, 2)
 
 /// A holder struck with itself in harm intent squeezes what it holds (a stance-declared op ahead of holder_use, which passes the input on).
-/obj/item/holder/proc/holder_squeezed(datum/act/op/A)
+/obj/item/holder/proc/holder_squeezed(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || A.held != src)
 		return OP_DECLINE
@@ -331,17 +332,17 @@ CAPABILITIES(/obj/item/holder/fish)
 	return OP_OK
 
 /// An item used on the holder is passed on to the creatures inside. The input is not used up: the item's afterattack still follows.
-/obj/item/holder/proc/holder_item_used(datum/act/op/A)
+/obj/item/holder/proc/holder_item_used(datum/act/op/A) as num
 	for(var/mob/M in contents_of(src))
 		M.item_used_on(A.held, A.actor)
 	return OP_OK
 
 //Mob procs and vars for scooping up
-/mob/living/var/holder_type
+/mob/living/var/holder_type //: path|null
 
 /// A small mob dragged onto an upright, adjacent human (neither in combat mode) is scooped up by them, or climbs up when it is the one dragging.
 /// TRUE when the drop was this case (the scoop itself may still refuse), FALSE when it is not.
-/mob/living/proc/scoop_with_actor(mob/user, atom/over_object)
+/mob/living/proc/scoop_with_actor(mob/user, atom/over_object) as num
 	var/mob/living/carbon/human/H = over_object
 	if(holder_type && issmall(src) && istype(H) && !H.lying && Adjacent(H) && (!combat_mode && !H.combat_mode))
 		if(!issmall(H) || !ishuman(src))
@@ -349,7 +350,7 @@ CAPABILITIES(/obj/item/holder/fish)
 		return TRUE
 	return FALSE
 
-/mob/living/proc/get_scooped(mob/living/carbon/grabber, self_grab)
+/mob/living/proc/get_scooped(mob/living/carbon/grabber, self_grab /*: /mob/living|num */) as /obj/item/holder
 
 	if(!holder_type || src?.buckled_to() || LAZYLEN(pinned))
 		return
@@ -390,7 +391,7 @@ CAPABILITIES(/obj/item/holder/fish)
 	add_attack_logs(grabber, H.held_mob, "Scooped up", FALSE) // Not important enough to notify admins, but still helpful.
 	return H
 
-/obj/item/holder/proc/sync(mob/living/M)
+/obj/item/holder/proc/sync(mob/living/M) as null
 	set_dir(2)
 	overlays.Cut()
 	if(M.item_state)

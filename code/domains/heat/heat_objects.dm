@@ -35,7 +35,7 @@
 		.[THERMAL_CAPACITY] += reagents.heat_capacity()
 
 /// Conductance (W/K) between this object and a flame or burning gas.
-/atom/proc/fire_conductance()
+/atom/proc/fire_conductance() as num
 	return FIRE_CONDUCTANCE_DEFAULT
 
 /obj/item/fire_conductance()
@@ -46,7 +46,7 @@
 /// An explicit exposure to fire at `temperature` (lava, a flamethrower, a
 /// bonfire): `seconds` of contact through fire_conductance(), never past the
 /// flame's temperature. Returns the joules added.
-/atom/proc/expose_heat(temperature, seconds = FIRE_EXPOSURE_SECONDS)
+/atom/proc/expose_heat(temperature as num, seconds = FIRE_EXPOSURE_SECONDS as num) as num
 	if(!isnum(temperature) || !create_heat_body())
 		return 0
 	var/current = get_temperature()
@@ -74,7 +74,7 @@
 
 /// Ends the fire coupling: the body relaxes to its surroundings and is
 /// released at equilibrium again.
-/atom/movable/proc/decouple_from_fire()
+/atom/movable/proc/decouple_from_fire() as null
 	if(isnull(heat_fire_turf))
 		return
 	rel_clear(src, nameof(heat_fire_turf))
@@ -88,7 +88,7 @@
 /// objects are coupled once to the burning gas, and the heat domain does the
 /// rest. Mobs still take fire_act() (their body heat is H2's). This replaces
 /// calling fire_act() on every atom on the tile on every SSair fire.
-/obj/effect/hotspot/proc/heat_tile(turf/location)
+/obj/effect/hotspot/proc/heat_tile(turf/location) as null
 	for(var/atom/movable/thing as anything in location)
 		if(thing == src || QDELETED(thing))
 			continue
@@ -103,7 +103,7 @@
 
 /// Whether a fire on this object's tile heats it: a physical object that
 /// something happens to when hot (it has heat rules).
-/atom/movable/proc/heats_in_fire()
+/atom/movable/proc/heats_in_fire() as num
 	return FALSE
 
 /obj/heats_in_fire()
@@ -112,7 +112,7 @@
 	return rules_for_type(type) ? TRUE : FALSE
 
 /// The tile stopped burning: uncouple what it heated.
-/obj/effect/hotspot/proc/cool_tile(turf/location)
+/obj/effect/hotspot/proc/cool_tile(turf/location) as null
 	for(var/atom/movable/thing as anything in location)
 		if(thing.heat_fire_turf == location)
 			thing.decouple_from_fire()
@@ -120,11 +120,11 @@
 // ---------------------------------------------------------- overheating
 
 /// Called when the overheating rule starts the damage stream.
-/obj/proc/on_overheat()
+/obj/proc/on_overheat() as null
 	return
 
 /// One step of the overheating damage stream, through the damage pipeline.
-/obj/proc/apply_heat_damage(amount)
+/obj/proc/apply_heat_damage(amount as num) as null
 	if(!atom_rules_of(src).uses_integrity || get_integrity() <= 0)
 		return
 	deal_damage(DAMAGE_THERMAL, amount, FIRE, flags = DAMAGE_PACKET_SILENT)
@@ -144,16 +144,16 @@ CAPABILITY_TYPE(overheating, CAP_OVERHEATING, /datum/capability/overheating, key
 	var/obj/O = A.holder()
 	O.on_overheat()
 
-/datum/capability/overheating/proc/overheat_tick(datum/act/timer/A)
+/datum/capability/overheating/proc/overheat_tick(datum/act/timer/A) as null
 	var/obj/O = A.holder
 	O.overheat_step(A.dt / (1 SECONDS))
 
 /// TRUE while the object overheats.
-/obj/proc/is_overheating()
+/obj/proc/is_overheating() as num
 	return granted(src, /datum/capability/overheating)
 
 /// One second-scaled step of the overheating damage stream.
-/obj/proc/overheat_step(seconds_per_tick)
+/obj/proc/overheat_step(seconds_per_tick as num) as null
 	var/obj/O = src
 	if(QDELETED(O))
 		return
@@ -170,7 +170,7 @@ CAPABILITY_TYPE(overheating, CAP_OVERHEATING, /datum/capability/overheating, key
 	var/heat_cooked = FALSE as num
 
 /// The cook-off rule: the round goes off in a random direction.
-/obj/item/ammo_casing/proc/rule_cook_off(datum/rule/rule)
+/obj/item/ammo_casing/proc/rule_cook_off(datum/rule/rule) as null
 	var/turf/T = get_turf(src)
 	if(!T || !BB)
 		return
@@ -193,19 +193,19 @@ CAPABILITY_TYPE(overheating, CAP_OVERHEATING, /datum/capability/overheating, key
 		.[THERMAL_CONDUCTANCE] = machine_rules_of(src).heat_dissipation
 
 /// Watts the machine emits right now. Subtypes scale it by load.
-/obj/machinery/proc/current_heat_output()
+/obj/machinery/proc/current_heat_output() as num
 	if(!machine_rules_of(src).heat_output || !use_power || (!operable()))
 		return 0
 	return machine_rules_of(src).heat_output
 
 /// Re-reads current_heat_output(). power_change() calls it; call it when load changes.
-/obj/machinery/proc/update_heat_output()
+/obj/machinery/proc/update_heat_output() as null
 	if(!machine_rules_of(src).heat_output && !STATE_PEEK(src, machinery_misc, heat_output_now))
 		return
 	set_heat_output(current_heat_output())
 
 /// Feeds `watts` into the heat body; the body is kept while it emits.
-/obj/machinery/proc/set_heat_output(watts)
+/obj/machinery/proc/set_heat_output(watts as num) as null
 	watts = max(watts, 0)
 	if(watts == STATE_PEEK(src, machinery_misc, heat_output_now) && (!watts || !isnull(heat_body)))
 		return

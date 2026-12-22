@@ -9,6 +9,6 @@
 	glass_name = REAGENT_FETCHINGFIZZ
 	glass_desc = "Induces magnetism in the imbiber. Started as a barroom prank but evolved to become popular with miners and scrappers. Metallic aftertaste."
 
-/datum/reagent/ethanol/fetching_fizz/affect_ingest(mob/living/carbon/M, alien, removed)
-	for(var/obj/item/ore/O in orange(3, M))
+/datum/reagent/ethanol/fetching_fizz/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
+	for(var/obj/item/ore/O in exterior_orange(3, M)) // through an exterior page seam (orange() with no live route)
 		step_towards(O, get_turf(M))

@@ -6,19 +6,19 @@
 // can produce. Also holds the trigger-shape helpers used elsewhere:
 // _affliction_trigger_kind, _affliction_trigger_link, and _cure_type_for.
 
-/proc/_book_causes()
-	var/list/out = list()
+/proc/_book_causes() as /list /*returns: list(list(text = list(list(text = null|num|text))|null|text))*/
+	var/list/out /*: list(list(text = list(list(text = null|num|text))|null|text)) */ = list()
 	for(var/datum/affliction_trigger/c as anything in affliction_triggers_registry())
-		var/list/entry = list()
+		var/list/entry /*: list(text = list(list(text = null|num|text))|null|text) */ = list()
 		entry["id"]          = "[c.type]"
 		entry["name"]        = c.name
 		entry["category"]    = c.category || "Trauma"
 		entry["subcategory"] = c.subcategory
 		entry["description"] = c.description
 		entry["kind"]        = _affliction_trigger_kind(c)
-		var/list/produces_out = list()
+		var/list/produces_out /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/affliction_trigger_outcome/o as anything in c.produces)
-			var/list/po = list()
+			var/list/po /*: list(text = null|num|text) */ = list()
 			po["id"]   = "[o.condition_type]"
 			po["name"] = _condition_name(o.condition_type)
 			po["band"] = describe_cascade_chance(o.chance)
@@ -31,7 +31,7 @@
 	return out
 
 
-/proc/_affliction_trigger_kind(datum/affliction_trigger/c)
+/proc/_affliction_trigger_kind(datum/affliction_trigger/c) as text
 	if(istype(c, /datum/affliction_trigger/injury))
 		return "damage"
 	if(istype(c, /datum/affliction_trigger/organ_integrity))
@@ -46,7 +46,7 @@
 		return "metric"
 	return "trigger"
 
-/proc/_affliction_trigger_link(datum/affliction_trigger/c)
+/proc/_affliction_trigger_link(datum/affliction_trigger/c) as /list /*returns: list(text = null|text)*/
 	return list("id" = "[c.type]", "name" = c.name, "kind" = _affliction_trigger_kind(c))
 
 
@@ -57,7 +57,7 @@
 /// condition re-spawns once the chem wears off. One-shot conditions
 /// (damage_event / severity_gate cascades) get "curative" because their
 /// cured_by chems can permanently clear the condition.
-/proc/_cure_type_for(condition_typepath)
+/proc/_cure_type_for(condition_typepath /*: path */) as text
 	// Chem-driven conditions clear when the chem leaves — they don't
 	// need their own affliction_trigger record but they're still
 	// stabilising-style (cured_by reagents only suppress while present).

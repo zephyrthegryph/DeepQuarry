@@ -34,16 +34,9 @@
 	if(H.stat == DEAD)
 		return
 	switch(A.stage)
-		if(1)
-			if(prob(10))
-				to_chat(H, span_notice("You feel off..."))
-		if(2, 3)
-			if(prob(50))
-				to_chat(H, span_danger("You feel like the atoms inside you are beginning to split..."), type = MESSAGE_TYPE_WARNING)
 		if(4, 5)
 			radiate(H)
 
-/datum/viral_trait/radiation/proc/radiate(mob/living/carbon/human/H)
-	to_chat(H, span_danger("You feel a wave of pain throughout your body!"), type = MESSAGE_TYPE_WARNING)
+/datum/viral_trait/radiation/proc/radiate(mob/living/carbon/human/H) as num
 	H.add_radiation(50 * power)
 	return TRUE

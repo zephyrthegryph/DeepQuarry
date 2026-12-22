@@ -13,7 +13,7 @@
 
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
-import { Box, Button, Section } from 'tgui-core/components';
+import { Box, Button, Section, Tooltip } from 'tgui-core/components';
 import type { EditorDataCache, EditorStaticCache } from './editors';
 import { PrefEditor } from './editors/PrefEditor';
 import { PreferencesTab } from './editors/prefsTab/PreferencesTab';
@@ -125,6 +125,17 @@ export const CategoryPage = ({
     );
   }
 
+  const below = new Map<string, (typeof page.groups)[number]>();
+  for (const [parent, child] of [
+    ['species', 'blood'],
+    ['speech_verbs', 'directory'],
+  ]) {
+    const section = page.groups.find((g) => g.group === child);
+    if (section && page.groups.some((g) => g.group === parent)) {
+      below.set(parent, section);
+    }
+  }
+  const nested = new Set(below.values());
   return (
     <Box
       style={{
@@ -136,26 +147,39 @@ export const CategoryPage = ({
         alignItems: 'start',
       }}
     >
-      {page.groups.map((group, gi) => {
-        const containsFullWidthEditor = group.items.some(
-          (i) => i.type === 'editor' && FULL_WIDTH_EDITORS.has(i.key),
-        );
-        return (
-          <Box
-            key={`${gi}-${group.group}`}
-            style={
-              containsFullWidthEditor ? { gridColumn: '1 / -1' } : undefined
-            }
-          >
-            <GroupBlock
-              group={group}
-              staticData={staticData}
-              values={values}
-              editorData={editorData}
-            />
-          </Box>
-        );
-      })}
+      {page.groups
+        .filter((g) => !nested.has(g))
+        .map((group, gi) => {
+          const attached = below.get(group.group);
+          const containsFullWidthEditor = group.items.some(
+            (i) => i.type === 'editor' && FULL_WIDTH_EDITORS.has(i.key),
+          );
+          return (
+            <Box
+              key={`${gi}-${group.group}`}
+              style={
+                containsFullWidthEditor ? { gridColumn: '1 / -1' } : undefined
+              }
+            >
+              <GroupBlock
+                group={group}
+                staticData={staticData}
+                values={values}
+                editorData={editorData}
+              />
+              {attached && (
+                <Box mt={0.5}>
+                  <GroupBlock
+                    group={attached}
+                    staticData={staticData}
+                    values={values}
+                    editorData={editorData}
+                  />
+                </Box>
+              )}
+            </Box>
+          );
+        })}
     </Box>
   );
 };
@@ -201,6 +225,25 @@ export const DEPENDENT_ROWS: Record<
 /// Groups whose text prefs share one editor, chosen from a button list.
 const SWITCHER_GROUPS = new Set(['speech_verbs', 'records', 'ooc_notes']);
 
+const switchOrder: Record<string, string[]> = {
+  ooc_notes: [
+    'ooc_notes',
+    'ooc_notes_favs',
+    'ooc_notes_likes',
+    'ooc_notes_maybes',
+    'ooc_notes_dislikes',
+  ],
+  speech_verbs: [
+    'custom_say',
+    'custom_whisper',
+    'custom_ask',
+    'custom_exclaim',
+    'vore_taste',
+    'vore_smell',
+  ],
+  records: ['gen_record', 'med_record', 'sec_record'],
+};
+
 const isTextWidget = (item: PrefWidgetItem) =>
   ['text', 'longtext'].includes(resolveWidget(item));
 
@@ -215,16 +258,24 @@ const SwitcherGroup = ({
   values: Record<string, unknown>;
 }) => {
   const { act } = useBackend();
-  const entries: SwitcherEntry[] = widgets.map((item) => ({
-    key: item.key,
-    label: labelForKey(item.key, item.label),
-    value: String(
-      (Object.hasOwn(values, item.key) ? values[item.key] : item.value) ?? '',
-    ),
-    defaultText: item.props?.default_text as string | undefined,
-    maxLength: item.props?.max_length as number | undefined,
-    short: item.widget === 'text',
-  }));
+  const order = switchOrder[group];
+  const rank = (item: PrefWidgetItem) =>
+    order.includes(item.key) ? order.indexOf(item.key) : order.length;
+  const entries: SwitcherEntry[] = widgets
+    .filter((w) => w.key !== 'autohiss' && isTextWidget(w))
+    .sort((a, b) => rank(a) - rank(b))
+    .map((item) => ({
+      key: item.key,
+      label: labelForKey(item.key, item.label),
+      tooltip: help[item.key],
+      value: String(
+        (Object.hasOwn(values, item.key) ? values[item.key] : item.value) ?? '',
+      ),
+      defaultText: item.props?.default_text as string | undefined,
+      maxLength: item.props?.max_length as number | undefined,
+      short: item.widget === 'text',
+    }));
+  const hiss = widgets.find((item) => item.key === 'autohiss');
   return (
     <TextSwitcher
       entries={entries}
@@ -232,7 +283,9 @@ const SwitcherGroup = ({
       buttonsBelow
       formatted={group === 'ooc_notes'}
       actions={
-        group === 'ooc_notes' ? (
+        hiss ? (
+          <InlineWidget item={hiss} values={values} />
+        ) : group === 'ooc_notes' ? (
           <Button
             compact
             icon="up-right-from-square"
@@ -300,6 +353,33 @@ export const WidgetGrid = ({
   );
 };
 
+const help: Record<string, string> = {
+  size_multiplier:
+    'Changes your body size relative to your species’ normal size. 1 is normal size.',
+  weight_vr: 'Your starting body weight. Enter pounds.',
+  weight_gain:
+    'How quickly your character gains weight from digestion. Higher values increase the gain.',
+  weight_loss:
+    'How quickly your character loses weight through activities such as exercise. Higher values increase the loss.',
+  offset_override:
+    'Disables the horizontal centering adjustment for odd and even sprite widths when resizing.',
+  med_record:
+    'Medical history, allergies and other information for medical staff.',
+  sec_record: 'Security history and relevant incidents for security staff.',
+  gen_record: 'Describe your work history, qualifications and employment.',
+};
+
+const PreferenceLabel = ({ item }: { item: PrefWidgetItem }) => (
+  <>
+    {labelForKey(item.key, item.label)}:
+    {help[item.key] && (
+      <Tooltip content={help[item.key]}>
+        <span style={{ cursor: 'help' }}> (?)</span>
+      </Tooltip>
+    )}
+  </>
+);
+
 /// A short control with its label beside it, flowing in a line with the others.
 const InlineWidget = ({
   item,
@@ -309,7 +389,9 @@ const InlineWidget = ({
   values: Record<string, unknown>;
 }) => (
   <Box style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5em' }}>
-    <Label>{labelForKey(item.key, item.label)}:</Label>
+    <Label>
+      <PreferenceLabel item={item} />
+    </Label>
     <PrefWidget
       item={{
         ...item,
@@ -338,7 +420,7 @@ const WidgetRow = ({
           overflowWrap: 'anywhere',
         }}
       >
-        {labelForKey(item.key, item.label)}:
+        <PreferenceLabel item={item} />
       </Label>
       <Box style={{ minWidth: 0 }}>
         <PrefWidget
@@ -367,12 +449,25 @@ const GroupBlock = ({
   editorData: EditorDataCache;
   fillHeight?: boolean;
 }) => {
+  const listed = Object.hasOwn(values, 'show_in_directory')
+    ? values.show_in_directory
+    : group.items.find(
+        (i) => i.type === 'widget' && i.key === 'show_in_directory',
+      );
+  const visible =
+    typeof listed === 'object' && listed && 'value' in listed
+      ? listed.value
+      : listed;
   const widgets = group.items.filter(
-    (i): i is PrefWidgetItem => i.type === 'widget',
+    (i): i is PrefWidgetItem =>
+      i.type === 'widget' &&
+      (group.group !== 'directory' ||
+        !!visible ||
+        i.key === 'show_in_directory'),
   );
   const editors = group.items.filter((i) => i.type === 'editor');
   const switched = SWITCHER_GROUPS.has(group.group)
-    ? widgets.filter(isTextWidget)
+    ? widgets.filter((w) => isTextWidget(w) || w.key === 'autohiss')
     : [];
   const plain = widgets.filter((w) => !switched.includes(w));
   const hasTitle = !!group.group;

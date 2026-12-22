@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/clothing/mask/muzzle)
 	op("muzzle_worn_hand", hand(), then(PROC_REF(muzzle_worn_hand)))
 
 /// Old attack_hand.
-/obj/item/clothing/mask/muzzle/proc/muzzle_worn_hand(datum/act/op/A)
+/obj/item/clothing/mask/muzzle/proc/muzzle_worn_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(user.get_equipped_item(SLOT_ID_MASK) == src && !user.IsAdvancedToolUser())
 		return TRUE
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/clothing/mask/muzzle)
 	w_class = ITEMSIZE_SMALL
 	var/hanging = 0 as num
 
-/obj/item/clothing/mask/surgical/proc/adjust_mask(mob/user)
+/obj/item/clothing/mask/surgical/proc/adjust_mask(mob/user) as null
 	if(user.canmove && !user.stat)
 		src.hanging = !src.hanging
 		if (src.hanging)
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/clothing/mask/surgical)
 	op("surgical_toggle_verb", inputs(hand(), menu(button = "Adjust mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust mask"), when(carried()), then(PROC_REF(surgical_toggle_verb)))
 
 /// Old verb "Adjust mask".
-/obj/item/clothing/mask/surgical/proc/surgical_toggle_verb(datum/act/op/A)
+/obj/item/clothing/mask/surgical/proc/surgical_toggle_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	adjust_mask(user)
 
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/item/clothing/mask/ai)
 	configure(item_worn(hides = HIDEFACE, covers = 0))
 	owns_one(nameof(eye), starts = /mob/observer/eye/aiEye)
 
-/obj/item/clothing/mask/ai/equipped(mob/user, slot)
+/obj/item/clothing/mask/ai/equipped(mob/user, slot as text)
 	..(user, slot)
 	if(slot == SLOT_ID_MASK)
 		user.take_eye(eye)
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/item/clothing/mask/ai)
 			c.remove(eye)
 		eye.setLoc(user)
 
-/obj/item/clothing/mask/ai/dropped(mob/user, equipping, slot)
+/obj/item/clothing/mask/ai/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(eye?.eye_owner() == user)
 		for(var/datum/chunk/c in eye.visibleChunks)
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/clothing/mask/ai)
 CAPABILITIES(/obj/item/clothing/mask/bandana)
 	configure(item_worn(hides = HIDEFACE, slots = SLOT_MASK|SLOT_HEAD, covers = FACE))
 
-/obj/item/clothing/mask/bandana/equipped(mob/user, slot)
+/obj/item/clothing/mask/bandana/equipped(mob/user, slot as text)
 	switch(slot)
 		if(SLOT_ID_MASK) //Mask is the default for all the settings
 			set_flags_inv(worn_of_type(type).hides)
@@ -334,11 +334,11 @@ CAPABILITIES(/obj/item/clothing/mask/veil)
 	desc = "A neat, circular mask made out of paper. Perhaps you could try drawing on it with a pen!"
 	w_class = ITEMSIZE_SMALL
 	icon_state = "papermask"
-	var/list/papermask_designs
+	var/list/papermask_designs //: list(text = /image)
 	special_handling = TRUE
 
 /// The papermask_designs table, one per type (per_type()).
-/obj/item/clothing/mask/paper/proc/build_papermask_designs()
+/obj/item/clothing/mask/paper/proc/build_papermask_designs() as /list /*returns: list(text = /image)*/
 	. = list(
 		"Blank" = image(icon = src.icon, icon_state = "papermask"),
 		"Neutral" = image(icon = src.icon, icon_state = "neutralmask"),
@@ -376,25 +376,25 @@ CAPABILITIES(/obj/item/clothing/mask/paper)
 		then(PROC_REF(paper_mask_design_self)))
 
 /// Only someone able to act changes a mask's design.
-/obj/item/clothing/mask/proc/design_changeable(datum/act/op/A)
+/obj/item/clothing/mask/proc/design_changeable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return istype(user) && !user.incapacitated()
 
 /// The design radial rings the mask.
-/obj/item/clothing/mask/proc/design_anchor(datum/act/op/A)
+/obj/item/clothing/mask/proc/design_anchor(datum/act/op/A) as /obj/item/clothing/mask
 	return src
 
-/obj/item/clothing/mask/paper/proc/papermask_choices(datum/act/op/A)
+/obj/item/clothing/mask/paper/proc/papermask_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	return papermask_designs || list()
 
 /// Old attack_self: the design the radial was answered with.
-/obj/item/clothing/mask/paper/proc/paper_mask_design_self(datum/act/op/A)
+/obj/item/clothing/mask/paper/proc/paper_mask_design_self(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return
 	var/choice = answer.value
-	var/static/list/options = list("Blank" = "papermask", "Neutral" = "neutralmask", "Eyes" = "eyemask",
+	var/static/list/options /*: list(text = text) */ = list("Blank" = "papermask", "Neutral" = "neutralmask", "Eyes" = "eyemask",
 							"Sleeping" ="sleepingmask", "Heart" = "heartmask", "Core" = "coremask",
 							"Plus" = "plusmask", "Square" ="squaremask", "Bullseye" = "bullseyemask",
 							"Vertical" = "verticalmask", "Horizontal" = "horizontalmask", "X" ="xmask",
@@ -414,12 +414,12 @@ CAPABILITIES(/obj/item/clothing/mask/paper)
 	desc = "Express your happiness or hide your sorrows with this modular cutout. Draw your current emotions onto it with a pen!"
 	w_class = ITEMSIZE_SMALL
 	icon_state = "joy"
-	var/list/joymask_designs
+	var/list/joymask_designs //: list(text = /image)
 	special_handling = TRUE
 
 
 /// The joymask_designs table, one per type (per_type()).
-/obj/item/clothing/mask/emotions/proc/build_joymask_designs()
+/obj/item/clothing/mask/emotions/proc/build_joymask_designs() as /list /*returns: list(text = /image)*/
 	. = list(
 		"Joy" = image(icon = src.icon, icon_state = "joy"),
 		"Flushed" = image(icon = src.icon, icon_state = "flushed"),
@@ -435,17 +435,17 @@ CAPABILITIES(/obj/item/clothing/mask/emotions)
 		asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(joymask_choices)), "anchor" = computed(PROC_REF(design_anchor)), "radius" = 36, "require_near" = TRUE, "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "design", when_proc = PROC_REF(design_changeable)),
 		then(PROC_REF(emotion_mask_design_self)))
 
-/obj/item/clothing/mask/emotions/proc/joymask_choices(datum/act/op/A)
+/obj/item/clothing/mask/emotions/proc/joymask_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	return joymask_designs
 
 /// Old attack_self: the design the radial was answered with.
-/obj/item/clothing/mask/emotions/proc/emotion_mask_design_self(datum/act/op/A)
+/obj/item/clothing/mask/emotions/proc/emotion_mask_design_self(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return
 	var/choice = answer.value
-	var/static/list/options = list("Joy" = "joy", "Flushed" = "flushed", "Pensive" = "pensive","Angry" ="angry")
+	var/static/list/options /*: list(text = text) */ = list("Joy" = "joy", "Flushed" = "flushed", "Pensive" = "pensive","Angry" ="angry")
 	if(istype(user) && choice && options[choice] && !user.incapacitated() && in_range(user, src))
 		set_icon_state(options[choice])
 		user.update_mob_action_buttons()

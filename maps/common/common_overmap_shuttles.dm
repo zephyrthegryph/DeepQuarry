@@ -3,6 +3,7 @@
 	name = "Stargazer"
 	warmup_time = 1
 	current_location_tag = "stargazer_dock"
+	transfer_berth_tag = "stargazer_dock" // its carrier hangar is walled on every side: no lane out (shuttle.dm, transfer_berth_tag)
 	docking_controller_tag = "stargazer"
 	shuttle_area = list(/area/shuttle/stargazer)
 	fuel_consumption = 2
@@ -24,6 +25,7 @@
 	name = "Baby_mammoth"
 	warmup_time = 5
 	current_location_tag = "baby_mammoth_dock"
+	transfer_berth_tag = "baby_mammoth_dock" // its carrier hangar is walled on every side: no lane out (shuttle.dm, transfer_berth_tag)
 	docking_controller_tag = "baby_mammoth"
 	shuttle_area = list(/area/shuttle/baby_mammoth)
 	fuel_consumption = 2
@@ -45,6 +47,7 @@
 	name = "Ursula"
 	warmup_time = 2
 	current_location_tag = "ursula_dock"
+	transfer_berth_tag = "ursula_dock" // its carrier hangar is walled on every side: no lane out (shuttle.dm, transfer_berth_tag)
 	docking_controller_tag = "ursula"
 	shuttle_area = list(/area/shuttle/ursula)
 	fuel_consumption = 2
@@ -66,6 +69,7 @@
 	name = "Needle"
 	warmup_time = 0
 	current_location_tag = "needle_dock"
+	transfer_berth_tag = "needle_dock" // its carrier hangar is walled on every side: no lane out (shuttle.dm, transfer_berth_tag)
 	docking_controller_tag = "needle"
 	shuttle_area = list(/area/shuttle/needle)
 	fuel_consumption = 1
@@ -87,6 +91,7 @@
 	name = "Echidna"
 	warmup_time = 4
 	current_location_tag = "echidna_dock"
+	transfer_berth_tag = "echidna_dock" // its carrier hangar is walled on every side: no lane out (shuttle.dm, transfer_berth_tag)
 	docking_controller_tag = "echidna"
 	shuttle_area = list(/area/shuttle/echidna)
 	fuel_consumption = 2

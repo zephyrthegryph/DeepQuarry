@@ -4,15 +4,15 @@
  */
 /datum/instrument_key
 	/// The numerical key of what this is, from 1 to 127 on a standard piano keyboard.
-	var/key
+	var/key //: num|text|null
 	/// The actual sample file that will be loaded when playing.
-	var/sample
+	var/sample //: /file|/icon|null
 	/// The frequency to play the sample to get our desired note.
-	var/frequency
+	var/frequency //: num|null
 	/// Deviation up/down from the pivot point that uses its sample. Used to calculate frequency.
-	var/deviation
+	var/deviation //: num|null
 
-/datum/instrument_key/New(sample = src.sample, key = src.key, deviation = src.deviation, frequency = src.frequency)
+/datum/instrument_key/New(sample /*: /file|/icon */ = src.sample, key /*: num|text|null */ = src.key, deviation = src.deviation as num, frequency = src.frequency as num)
 	src.sample = sample
 	src.key = key
 	src.deviation = deviation
@@ -23,7 +23,7 @@
 /**
  * Calculates and stores our deviation.
  */
-/datum/instrument_key/proc/calculate()
+/datum/instrument_key/proc/calculate() as null
 	if(!deviation)
 		CRASH("Invalid calculate call: No deviation or sample in instrument_key")
 	#define KEY_TWELTH (1/12)

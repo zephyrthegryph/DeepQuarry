@@ -2,7 +2,7 @@
 // (code/library/ui/command_panel.dm). A command that used to take a verb argument asks for it with a typed prompt here and then calls the
 // same proc the HUD buttons call.
 
-GLOBAL_LIST_INIT(ai_panel_commands, list(
+GLOBAL_LIST_INIT(ai_panel_commands, list( //: list(list(text = text))
 	panel_command("camera_list", "Show Camera List", "Pick a camera to look through.", "Camera Control", TYPE_PROC_REF(/mob/living/silicon/ai, panel_camera_list)),
 	panel_command("store_location", "Store Camera Location", "Stores your current camera location by the given name.", "Camera Control", TYPE_PROC_REF(/mob/living/silicon/ai, panel_store_location)),
 	panel_command("goto_location", "Goto Camera Location", "Returns to the selected camera location.", "Camera Control", TYPE_PROC_REF(/mob/living/silicon/ai, panel_goto_location)),
@@ -41,7 +41,7 @@ GLOBAL_LIST_INIT(ai_panel_commands, list(
 ))
 
 /// The one AI verb: opens the AI panel.
-/mob/living/silicon/ai/proc/ai_panel()
+/mob/living/silicon/ai/proc/ai_panel() as null
 	set name = "AI Panel"
 	set desc = "Every AI command in one window: cameras, station commands, settings and subsystems."
 	set category = VERB_CAT_AI_COMMANDS
@@ -49,63 +49,63 @@ GLOBAL_LIST_INIT(ai_panel_commands, list(
 	command_panel_open(src, "ai", "AI Panel", GLOB.ai_panel_commands, TYPE_PROC_REF(/mob/living/silicon/ai, ai_panel_blocked))
 
 /// Why the panel's commands cannot be used: a dead AI has none.
-/mob/living/silicon/ai/proc/ai_panel_blocked()
+/mob/living/silicon/ai/proc/ai_panel_blocked() as text
 	if(stat == DEAD)
 		return "You are dead."
 	return null
 
 // ---- the commands that asked for a verb argument ----
 
-/mob/living/silicon/ai/proc/panel_cancel_camera()
+/mob/living/silicon/ai/proc/panel_cancel_camera() as null
 	cancel_camera()
 
-/mob/living/silicon/ai/proc/panel_camera_list()
+/mob/living/silicon/ai/proc/panel_camera_list() as null
 	if(check_unable())
 		return
-	var/list/cameras = get_camera_list()
+	var/list/cameras /*: list(text = /obj/machinery/camera) */ = get_camera_list()
 	if(!length(cameras))
 		to_chat(src, span_warning("There are no cameras to look through."))
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(panel_camera_list_chosen), answerer = src, question = "Pick Camera:", title = "Camera Choice", choices = cameras, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_camera_list_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_camera_list_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_camera_list(A.answer.value)
 
-/mob/living/silicon/ai/proc/panel_store_location()
+/mob/living/silicon/ai/proc/panel_store_location() as null
 	open_request(src, /datum/prompt/text, PROC_REF(panel_store_location_named), answerer = src, title = "Camera Location", question = "Name this camera location:", max_len = MAX_NAME_LEN, encode = FALSE, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_store_location_named(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_store_location_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_store_location(A.answer.value)
 
-/mob/living/silicon/ai/proc/panel_goto_location()
-	var/list/locations = sorted_stored_locations()
+/mob/living/silicon/ai/proc/panel_goto_location() as null
+	var/list/locations /*: list(text = /atom|null) */ = sorted_stored_locations()
 	if(!length(locations))
 		to_chat(src, span_warning("You have not stored any camera locations."))
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(panel_goto_location_chosen), answerer = src, question = "Go to which location?", title = "Camera Location", choices = locations, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_goto_location_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_goto_location_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_goto_location(A.answer.value)
 
-/mob/living/silicon/ai/proc/panel_remove_location()
-	var/list/locations = sorted_stored_locations()
+/mob/living/silicon/ai/proc/panel_remove_location() as null
+	var/list/locations /*: list(text = /atom|null) */ = sorted_stored_locations()
 	if(!length(locations))
 		to_chat(src, span_warning("You have not stored any camera locations."))
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(panel_remove_location_chosen), answerer = src, question = "Delete which location?", title = "Camera Location", choices = locations, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_remove_location_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_remove_location_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_remove_location(A.answer.value)
 
-/mob/living/silicon/ai/proc/panel_camera_track()
+/mob/living/silicon/ai/proc/panel_camera_track() as null
 	if(stat == DEAD)
 		to_chat(src, "You can't follow anyone with cameras because you are dead!")
 		return
@@ -115,19 +115,19 @@ GLOBAL_LIST_INIT(ai_panel_commands, list(
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(panel_camera_track_chosen), answerer = src, question = "Pick Mob:", title = "Mob Choice", choices = targets, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_camera_track_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_camera_track_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_camera_track(A.answer.value)
 
-/mob/living/silicon/ai/proc/panel_network_change()
+/mob/living/silicon/ai/proc/panel_network_change() as null
 	var/list/networks = get_camera_network_list()
 	if(!length(networks))
 		to_chat(src, span_warning("There are no camera networks to jump to."))
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(panel_network_change_chosen), answerer = src, question = "Jump to which network?", title = "Camera Network", choices = networks, timeout = 0)
 
-/mob/living/silicon/ai/proc/panel_network_change_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/panel_network_change_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ai_network_change(A.answer.value)

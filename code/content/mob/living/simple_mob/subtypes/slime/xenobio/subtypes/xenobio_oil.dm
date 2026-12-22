@@ -1,6 +1,6 @@
 // Tier 5
 
-/mob/living/simple_mob/slime/xenobio/oil/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/oil/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("If this slime suffers damage from a fire or heat based source, or if it is caught inside \
 	an explosion, it will explode. Oil slimes will also suicide-bomb themselves when fighting something that is not a monkey or slime.") + additional_information)
 
@@ -21,13 +21,13 @@
 
 /mob/living/simple_mob/slime/xenobio/oil
 
-/mob/living/simple_mob/slime/xenobio/oil/proc/explode()
+/mob/living/simple_mob/slime/xenobio/oil/proc/explode() as null
 	if(stat != DEAD)
 		explosion(src.loc, 0, 2, 4) // A bit weaker since the suicide charger tended to gib the poor sod being targeted.
 		if(src) // Delete ourselves if the explosion didn't do it.
 			destroyed(src, null, "explosion")
 
-/mob/living/simple_mob/slime/xenobio/oil/proc/suicide_bomb(mob/living/L)
+/mob/living/simple_mob/slime/xenobio/oil/proc/suicide_bomb(mob/living/L) as null
 	log_and_message_admins("has suicide-bombed themselves while trying to kill \the [L].", src)
 	explode()
 
@@ -54,12 +54,12 @@ CAPABILITIES(/mob/living/simple_mob/slime/xenobio/oil)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_explode)), order = ORDER_EARLY))
 	op("oilslime_item", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(oilslime_interaction_item)))
 
-/mob/living/simple_mob/slime/xenobio/oil/proc/blast_explode(datum/act/A)
+/mob/living/simple_mob/slime/xenobio/oil/proc/blast_explode(datum/act/A) as num
 	log_and_message_admins("exploded due to a chain reaction with another explosion.", src)
 	explode()
 	return TRUE
 
-/mob/living/simple_mob/slime/xenobio/oil/bullet_act(obj/item/projectile/P, def_zone)
+/mob/living/simple_mob/slime/xenobio/oil/bullet_act(obj/item/projectile/P, def_zone as text)
 	if(P.obj_damage_type() && P.obj_damage_type() == BURN && P.damage) // Most bullets won't trigger the explosion, as a mercy towards Security.
 		log_and_message_admins("exploded due to bring hit by a burning projectile[P.firer ? " by [key_name(P.firer)]" : ""].", src)
 		explode()
@@ -67,7 +67,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/xenobio/oil)
 		..()
 
 /// Old attackby: burning weapons make it explode.
-/mob/living/simple_mob/slime/xenobio/oil/proc/oilslime_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/slime/xenobio/oil/proc/oilslime_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_OK

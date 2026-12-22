@@ -53,8 +53,8 @@ CAPABILITIES(/datum/event_manager_panel)
 		var/event_time = max(0, EC.next_event_time - world.time)
 		data["selected_severity"] = GLOB.severity_to_string[EC.severity]
 		data["selected_time_left_minutes"] = round(event_time / 600, 0.1)
-		var/list/avail = list()
-		var/list/active_with_role = number_active_with_role()
+		var/list/avail /*: list(list(text = null|num|text)) */ = list()
+		var/list/active_with_role /*: list(text = num) */ = number_active_with_role()
 		for(var/datum/event_meta/EM in EC.available_events)
 			avail += list(list(
 				"ref" = handle_of(EM),
@@ -78,8 +78,8 @@ CAPABILITIES(/datum/event_manager_panel)
 		data["selected_container_ref"] = handle_of(EC)
 	else
 		data["selected_severity"] = null
-		var/list/severities = list()
-		var/list/next_events = list()
+		var/list/severities /*: list(list(text = null|num|text)) */ = list()
+		var/list/next_events /*: list(list(text = null|num|text)) */ = list()
 		for(var/severity = EVENT_LEVEL_MUNDANE to EVENT_LEVEL_MAJOR)
 			var/datum/event_container/EC = events_event_containers()[severity]
 			var/next_event_at = max(0, EC.next_event_time - world.time)
@@ -98,7 +98,7 @@ CAPABILITIES(/datum/event_manager_panel)
 			))
 		data["severities"] = severities
 		data["next_events"] = next_events
-		var/list/running = list()
+		var/list/running /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/event/E in SSevents.active_events())
 			if(!E.event_meta())
 				continue
@@ -116,12 +116,12 @@ CAPABILITIES(/datum/event_manager_panel)
 	return data
 
 /// The event containers (the service's severity containers), for the UI's container refs.
-/datum/event_manager_panel/proc/event_containers()
+/datum/event_manager_panel/proc/event_containers() /*returns: alist(num = /datum/event_container)*/
 	return events_event_containers()
 
 /// The editable event metas, for the UI's meta refs: the selected container's events and the
 /// draft new event.
-/datum/event_manager_panel/proc/editable_metas()
+/datum/event_manager_panel/proc/editable_metas() as /list /*returns: list(/datum/event_meta)*/
 	. = list()
 	var/datum/event_meta/NE = events_new_event()
 	if(NE)
@@ -131,21 +131,21 @@ CAPABILITIES(/datum/event_manager_panel)
 		. += EC.available_events
 
 /// Every container's events, for remove_event (checked against the named container).
-/datum/event_manager_panel/proc/all_available_events()
+/datum/event_manager_panel/proc/all_available_events() as /list /*returns: list(/datum/event_meta)*/
 	. = list()
 	for(var/datum/event_container/EC as anything in events_event_containers())
 		. += EC.available_events
 
 /// The running events, for the UI's stop_event refs.
-/datum/event_manager_panel/proc/active_events()
+/datum/event_manager_panel/proc/active_events() as /list /*returns: list(/datum/event)*/
 	return SSevents.active_events()
 
-/datum/event_manager_panel/proc/ui_gate(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!admin_can(A.actor?.client, R_ADMIN|R_EVENT))
 		return FALSE
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_pause_all(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_act_pause_all(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -153,7 +153,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has [CONFIG_GET(flag/allow_random_events) ? "resumed" : "paused"] countdown for all events.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_toggle_report(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_act_toggle_report(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -162,7 +162,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has [service.report_at_round_end ? "enabled" : "disabled"] the round end event report.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_inc_timer(datum/act/op/A, amount_arg, ref)
+/datum/event_manager_panel/proc/ui_act_inc_timer(datum/act/op/A, amount_arg as num, ref /*: /datum/event_container */) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!ui_gate(A))
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/event_manager_panel)
 		log_and_message_admins("decreased timer for [GLOB.severity_to_string[EC.severity]] events by [change/600] minute(s).", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_toggle_pause(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_toggle_pause(datum/act/op/A, ref /*: /datum/event_container */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has [EC.delayed ? "paused" : "resumed"] countdown for [GLOB.severity_to_string[EC.severity]] events.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_set_interval(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_set_interval(datum/act/op/A, ref /*: /datum/event_container */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has set the interval modifier for [GLOB.severity_to_string[EC.severity]] events to [EC.delay_modifier].", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_select_event(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_select_event(datum/act/op/A, ref /*: /datum/event_container */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -223,7 +223,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	EC.SelectEvent(user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_clear_event(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_clear_event(datum/act/op/A, ref /*: /datum/event_container */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -237,7 +237,7 @@ CAPABILITIES(/datum/event_manager_panel)
 		rel_clear(EC, nameof(/datum/event_container::next_event))
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_view_events(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_view_events(datum/act/op/A, ref /*: /datum/event_container */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in event_containers()))
@@ -249,14 +249,14 @@ CAPABILITIES(/datum/event_manager_panel)
 	rel_set(service, nameof(/datum/system/events::selected_event_container), EC)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_back(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_act_back(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/system/events/service = SSevents
 	rel_clear(service, nameof(/datum/system/events::selected_event_container))
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_stop_event(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_stop_event(datum/act/op/A, ref /*: /datum/event */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -273,7 +273,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	E.kill()
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_set_name(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_set_name(datum/act/op/A, ref /*: /datum/event_meta */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in editable_metas()))
@@ -287,7 +287,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	EM.set_name(text_or_null(name))
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_set_type(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_set_type(datum/act/op/A, ref /*: /datum/event_meta */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in editable_metas()))
@@ -295,13 +295,13 @@ CAPABILITIES(/datum/event_manager_panel)
 	var/datum/event_meta/EM = ref
 	if(!EM)
 		return
-	var/type = A.step_value("type")
+	var/type /*: path /datum/event */ = A.step_value("type")
 	if(!type)
 		return
 	EM.event_type = type
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_set_weight(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_set_weight(datum/act/op/A, ref /*: /datum/event_meta */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -319,7 +319,7 @@ CAPABILITIES(/datum/event_manager_panel)
 		log_and_message_admins("has changed the weight of the [GLOB.severity_to_string[EM.severity]] event '[EM.name]' to [EM.weight].", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_toggle_oneshot(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_toggle_oneshot(datum/act/op/A, ref /*: /datum/event_meta */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -334,7 +334,7 @@ CAPABILITIES(/datum/event_manager_panel)
 		log_and_message_admins("has [EM.one_shot ? "set" : "unset"] the oneshot flag for the [GLOB.severity_to_string[EM.severity]] event '[EM.name]'.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_toggle_enabled(datum/act/op/A, ref)
+/datum/event_manager_panel/proc/ui_act_toggle_enabled(datum/act/op/A, ref /*: /datum/event_meta */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -347,7 +347,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has [EM.enabled ? "enabled" : "disabled"] the [GLOB.severity_to_string[EM.severity]] event '[EM.name]'.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_remove_event(datum/act/op/A, container_ref, ref)
+/datum/event_manager_panel/proc/ui_act_remove_event(datum/act/op/A, container_ref /*: /datum/event_container */, ref /*: /datum/event_meta */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -368,7 +368,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	log_and_message_admins("has removed the [GLOB.severity_to_string[EM.severity]] event '[EM.name]'.", user)
 	return TRUE
 
-/datum/event_manager_panel/proc/ui_act_add_event(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_act_add_event(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -380,7 +380,7 @@ CAPABILITIES(/datum/event_manager_panel)
 	var/answer = A.step_value("add")
 	if(answer != "Yes" || NE != service.new_event)
 		return
-	NE.severity = EC.severity
+	NE.set_severity(EC.severity)
 	// The container adopts the drafted meta; the service starts a fresh draft below.
 	rel_move(service, nameof(/datum/system/events::new_event), EC, nameof(/datum/event_container::event_pool))
 	rel_add(EC, nameof(/datum/event_container::available_events), NE)
@@ -392,6 +392,6 @@ CAPABILITIES(/datum/event_manager_panel)
 	var/datum/event_manager_panel/tgui_event_manager_panel
 
 // The questions' computed fields (asks()).
-/datum/event_manager_panel/proc/ui_act_set_type_type_choices(datum/act/op/A)
+/datum/event_manager_panel/proc/ui_act_set_type_type_choices(datum/act/op/A) as /list /*returns: list(path /datum/event)*/
 	var/datum/system/events/service = SSevents
 	return service.allEvents

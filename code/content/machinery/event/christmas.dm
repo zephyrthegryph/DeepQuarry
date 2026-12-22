@@ -15,7 +15,7 @@ CAPABILITIES(/obj/structure/event/present)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/event/present/proc/roll_icon_state(datum/roller/R)
+/obj/structure/event/present/proc/roll_icon_state(datum/roller/R) as text
 	return "gift[R.choose(list("1", "2", "3"))]_[R.choose(list("g", "r", "b", "y", "p"))]"
 
 /obj/structure/event/santa_sack
@@ -25,14 +25,14 @@ CAPABILITIES(/obj/structure/event/present)
 	icon = 'icons/obj/storage_ch.dmi'
 	icon_state = "santasack"
 
-	var/santa_ckey = null //The ckey set for the person acting as Santa, will be the only one able to anchor/unachor as well as retrieve presents.
-	var/list/nice_list_log //The log that will contain all characters and their ckeys that the santa has given a gift to.
-	var/list/ckey_log //The log that ensures nobody is naughty and tries to trick Santa into giving them twice!
+	var/santa_ckey = null /* The ckey set for the person acting as Santa, will be the only one able to anchor/unachor as well as retrieve presents. */ //: text|null
+	var/list/nice_list_log /* The log that will contain all characters and their ckeys that the santa has given a gift to. */ //: list(text)
+	var/list/ckey_log /* The log that ensures nobody is naughty and tries to trick Santa into giving them twice! */ //: list(text = num)
 	anchored = 1.0
 	density = 1
 
 /// Old verb "Bind/unbind sack".
-/obj/structure/event/santa_sack/proc/santa_sack_setanchor(datum/act/op/A)
+/obj/structure/event/santa_sack/proc/santa_sack_setanchor(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.incapacitated())
 		return
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/structure/event/santa_sack)
 	op("bind_sack", inputs(hand(), menu()), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 1), label("Bind/unbind sack"), needs(req_adjacent(), req_capable()), then(PROC_REF(santa_sack_setanchor)))
 
 /// Old attack_hand.
-/obj/structure/event/santa_sack/proc/present_receiver_chosen(datum/act/op/A)
+/obj/structure/event/santa_sack/proc/present_receiver_chosen(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.actor
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/structure/event/santa_sack)
 		return
 
 	new /obj/item/a_gift/advanced(src.loc)
-	for(var/mob/O in view(src, null))
+	for(var/mob/O in exterior_seen(src, null))
 		O.show_message(span_warning("Santa pulls out a present for [T.name]! \"Merry Christmas!"),1)
 
 	var/santa_log = "[T.ckey] playing as [T.name] got a present!"
@@ -75,9 +75,9 @@ CAPABILITIES(/obj/structure/event/santa_sack)
 	LAZYSET(ckey_log, T.ckey, TRUE)
 	//Currently doesnt have an ingame way to show. Can only be viewed through View-Variables, to ensure theres no chance of players ckeys exposed - Jack
 
-/obj/structure/event/santa_sack/proc/santa_present_allowed(datum/act/op/A)
+/obj/structure/event/santa_sack/proc/santa_present_allowed(datum/act/op/A) /*returns: path*/
 	// Recheck the answering actor identity while retaining the tracked sack owner.
 	return (read_once(A.actor?.ckey) == santa_ckey) ? null : MSG(santa/present_unavailable)
 
-/obj/structure/event/santa_sack/proc/santa_present_receivers(datum/act/op/A)
+/obj/structure/event/santa_sack/proc/santa_present_receivers(datum/act/op/A) as /list /*returns: list(/mob)*/
 	return mobs_in_view(1, A.actor)

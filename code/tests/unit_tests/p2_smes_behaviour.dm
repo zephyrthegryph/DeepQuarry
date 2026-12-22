@@ -20,49 +20,49 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The service hatch is open.
-/proc/p2_smes_panel_open(obj/machinery/power/smes/S)
+/proc/p2_smes_panel_open(obj/machinery/power/smes/S) as num
 	return !!S.panel_open
 
 /// The unit is broken (its overlays dark, its input and output off).
-/proc/p2_smes_broken(obj/machinery/power/smes/S)
+/proc/p2_smes_broken(obj/machinery/power/smes/S) as num
 	return !!(S.broken_now() || S.unwired)
 
 /// The charge held, in SMES units.
-/proc/p2_smes_charge(obj/machinery/power/smes/S)
+/proc/p2_smes_charge(obj/machinery/power/smes/S) as num
 	return S.stored_charge()
 
 /// Sets the charge held.
-/proc/p2_smes_set_charge(obj/machinery/power/smes/S, value)
+/proc/p2_smes_set_charge(obj/machinery/power/smes/S, value as num) as null
 	S.set_stored_charge(value)
 
 /// The input terminals the unit answers for.
-/proc/p2_smes_terminals(obj/machinery/power/smes/S)
+/proc/p2_smes_terminals(obj/machinery/power/smes/S) as /list
 	return S.terminals ? S.terminals.Copy() : list()
 
 /// The master a terminal answers to.
-/proc/p2_terminal_master(obj/machinery/power/terminal/T)
+/proc/p2_terminal_master(obj/machinery/power/terminal/T) as /obj/machinery/power
 	return T.master()
 
 /// The terminals the unit adopted answer to it. Today the SMES's own attempt to link them is refused by the lifecycle layer (the terminal's
 /// `master` relation is declared for an APC only), so the fixture writes the plain var the cutting code reads; once the link holds this is a no-op.
-/proc/p2_smes_link_masters(obj/machinery/power/smes/S)
+/proc/p2_smes_link_masters(obj/machinery/power/smes/S) as null
 	for(var/obj/machinery/power/terminal/term as anything in p2_smes_terminals(S))
 		if(!p2_terminal_master(term))
 			term.master = S
 
 /// The wire controller of the unit.
-/proc/p2_smes_wires(obj/machinery/power/smes/S)
+/proc/p2_smes_wires(obj/machinery/power/smes/S) as /datum/wires_test_adapter
 	var/obj/machinery/power/smes/buildable/B = S
 	return (istype(B) && wiring_of(B)) ? new /datum/wires_test_adapter(B) : null
 
 /// The window's data as a viewer is sent it.
-/proc/p2_smes_data(obj/machinery/power/smes/S, mob/user)
+/proc/p2_smes_data(obj/machinery/power/smes/S, mob/user) as /list
 	var/list/data = list()
 	present_tgui_data(S, user, data)
 	return data
 
 /// Presses a window button as the actor: the engine's op if the SMES has one for the action, else today's tgui_act().
-/proc/p2_smes_ui(mob/actor, obj/machinery/power/smes/S, action, list/args)
+/proc/p2_smes_ui(mob/actor, obj/machinery/power/smes/S, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, S, action, args)
 	if(result)
 		return result
@@ -72,15 +72,15 @@
 	qdel(ui)
 
 /// The actor works the SMES with a welding tool.
-/proc/p2_smes_weld(mob/user, obj/machinery/power/smes/S, obj/item/weldingtool/welder)
+/proc/p2_smes_weld(mob/user, obj/machinery/power/smes/S, obj/item/weldingtool/welder) as null
 	test_click(user, S, welder)
 
 /// The actor works the SMES with wirecutters.
-/proc/p2_smes_cut(mob/user, obj/machinery/power/smes/S, obj/item/tool/wirecutters/cutters)
+/proc/p2_smes_cut(mob/user, obj/machinery/power/smes/S, obj/item/tool/wirecutters/cutters) as null
 	test_click(user, S, cutters)
 
 /// The SMES's window was opened for `user` (a test mob has no client, so the type records the open).
-/proc/p2_smes_interface_opened(obj/machinery/power/smes/S, mob/user)
+/proc/p2_smes_interface_opened(obj/machinery/power/smes/S, mob/user) as num
 	var/obj/machinery/power/smes/p2_test/P = S
 	if(istype(P))
 		return user in P.p2_opened
@@ -88,16 +88,16 @@
 	return istype(B) && (user in B.p2_opened)
 
 /// The sound loop of the unit is running.
-/proc/p2_smes_noisy(obj/machinery/power/smes/S)
+/proc/p2_smes_noisy(obj/machinery/power/smes/S) as num
 	return !!S.noisy
 
 /// The unit is told its output is at `level` as the pipeline would show it (the one input the sound loop reads).
-/proc/p2_smes_show_output(obj/machinery/power/smes/S, level)
+/proc/p2_smes_show_output(obj/machinery/power/smes/S, level as num) as null
 	S.set_outputting(level)
 	S.update_soundloop()
 
 /// The output overlay key and the input overlay key and the charge gauge, as the unit draws them: "" and "" and "0" when nothing of that is drawn.
-/proc/p2_smes_overlay_keys(obj/machinery/power/smes/S)
+/proc/p2_smes_overlay_keys(obj/machinery/power/smes/S) as /list
 	var/datum/look/look = new
 	S.draw(look)
 	var/output = ""
@@ -113,23 +113,23 @@
 	return list(output, input, charge)
 
 /// A power company's grid check suspends all input and output.
-/proc/p2_smes_set_grid_check(obj/machinery/power/smes/S, on)
+/proc/p2_smes_set_grid_check(obj/machinery/power/smes/S, on as num) as null
 	S.set_grid_check(on)
 
 /// The mapper's late pass: coils laid on the tile, the preset's settings.
-/proc/p2_smes_map_late(obj/machinery/power/smes/S)
+/proc/p2_smes_map_late(obj/machinery/power/smes/S) as null
 	S.map_late()
 
 /// The unit's explosion/damage entry: a hit of `amount` integrity.
-/proc/p2_smes_hit(obj/machinery/power/smes/S, amount)
+/proc/p2_smes_hit(obj/machinery/power/smes/S, amount as num) as null
 	S.take_damage(amount)
 
 /// The unit's integrity left.
-/proc/p2_smes_integrity(obj/machinery/power/smes/S)
+/proc/p2_smes_integrity(obj/machinery/power/smes/S) as num
 	return S.get_integrity()
 
 /// One power step as the game runs it.
-/proc/p2_smes_power_step()
+/proc/p2_smes_power_step() as null
 	refresh_flush()
 	power_test_step()
 
@@ -205,66 +205,66 @@
 		F.install_flooring(p2_floors[F])
 	test_driver_end()
 
-/datum/unit_test/p2_smes/proc/run_gate()
+/datum/unit_test/p2_smes/proc/run_gate() as null
 	return
 
 // ---- places ----
 
 /// Where the SMES stands.
-/datum/unit_test/p2_smes/proc/p2_smes_spot()
+/datum/unit_test/p2_smes/proc/p2_smes_spot() as /turf
 	return get_step(run_loc_floor_bottom_left, EAST)
 
 /// The tile of the input terminal (west of the SMES: the tile a builder stands on).
-/datum/unit_test/p2_smes/proc/p2_term_spot()
+/datum/unit_test/p2_smes/proc/p2_term_spot() as /turf
 	return run_loc_floor_bottom_left
 
 /// The tile of the supply that feeds the input terminal.
-/datum/unit_test/p2_smes/proc/p2_supply_spot()
+/datum/unit_test/p2_smes/proc/p2_supply_spot() as /turf
 	return get_step(run_loc_floor_bottom_left, NORTH)
 
 /// The tile of the load on the SMES's output side.
-/datum/unit_test/p2_smes/proc/p2_load_spot()
+/datum/unit_test/p2_smes/proc/p2_load_spot() as /turf
 	return get_step(p2_smes_spot(), EAST)
 
 /// A tile beside the SMES where a bystander stands that is not the terminal's tile.
-/datum/unit_test/p2_smes/proc/p2_side_spot()
+/datum/unit_test/p2_smes/proc/p2_side_spot() as /turf
 	return get_step(p2_smes_spot(), NORTH)
 
 // ---- people ----
 
 /// A conscious person with hands, who cannot be knocked out by the test's passing time.
-/datum/unit_test/p2_smes/proc/p2_actor(turf/T)
+/datum/unit_test/p2_smes/proc/p2_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || p2_side_spot())
 	H.enable_godmode()
 	return H
 
 /// Insulated gloves on the actor: a shock from live cable does nothing to them.
-/datum/unit_test/p2_smes/proc/p2_insulate(mob/living/carbon/human/H)
+/datum/unit_test/p2_smes/proc/p2_insulate(mob/living/carbon/human/H) as null
 	H.equip_to_slot_or_del(allocate(/obj/item/clothing/gloves/yellow, p2_side_spot()), SLOT_ID_GLOVES)
 
 // ---- building the fixture ----
 
 /// A cable end on `T` leading `d2`.
-/datum/unit_test/p2_smes/proc/p2_cable(turf/T, d2)
+/datum/unit_test/p2_smes/proc/p2_cable(turf/T, d2 as num) as /obj/structure/cable
 	var/obj/structure/cable/C = power_test_cable(T, 0, d2)
 	LAZYADD(p2_cables, C)
 	return C
 
 /// An input terminal on `T` facing the SMES (which is east of the default tile), made before the SMES so a mapped unit finds it.
-/datum/unit_test/p2_smes/proc/p2_input_terminal(turf/T, direction = EAST)
+/datum/unit_test/p2_smes/proc/p2_input_terminal(turf/T, direction = EAST as num) as /obj/machinery/power/terminal/smes_input
 	var/obj/machinery/power/terminal/smes_input/term = allocate(/obj/machinery/power/terminal/smes_input, T || p2_term_spot())
 	term.set_dir(direction)
 	LAZYADD(p2_terms, term)
 	return term
 
 /// A generic terminal (a supply or a load stand-in) on `T`.
-/datum/unit_test/p2_smes/proc/p2_plain_terminal(turf/T)
+/datum/unit_test/p2_smes/proc/p2_plain_terminal(turf/T) as /obj/machinery/power/terminal
 	var/obj/machinery/power/terminal/term = allocate(/obj/machinery/power/terminal, T)
 	LAZYADD(p2_terms, term)
 	return term
 
 /// A SMES as a map places it: its input terminal on the tile west of it, a unit that works.
-/datum/unit_test/p2_smes/proc/p2_smes(type = /obj/machinery/power/smes/p2_test, with_terminal = TRUE)
+/datum/unit_test/p2_smes/proc/p2_smes(type /*: path */ = /obj/machinery/power/smes/p2_test, with_terminal = TRUE as num) as /obj/machinery/power/smes
 	if(with_terminal)
 		p2_input_terminal()
 	var/obj/machinery/power/smes/S = allocate(type, p2_smes_spot())
@@ -273,12 +273,12 @@
 	return S
 
 /// A unit with no terminal at all (it breaks at init).
-/datum/unit_test/p2_smes/proc/p2_bare_smes(type = /obj/machinery/power/smes/p2_test)
+/datum/unit_test/p2_smes/proc/p2_bare_smes(type /*: path */ = /obj/machinery/power/smes/p2_test) as /obj/machinery/power/smes
 	return p2_smes(type, FALSE)
 
 /// The whole network fixture: cables, the SMES with its input terminal, a supply behind the terminal, a load beside the SMES.
 /// Returns the SMES; the supply and load terminals are in `p2_supply` and `p2_load`.
-/datum/unit_test/p2_smes/proc/p2_network(type = /obj/machinery/power/smes/p2_test, supply_watts = 500000)
+/datum/unit_test/p2_smes/proc/p2_network(type /*: path */ = /obj/machinery/power/smes/p2_test, supply_watts = 500000 as num) as /obj/machinery/power/smes
 	p2_cable(p2_term_spot(), NORTH)
 	p2_cable(p2_supply_spot(), SOUTH)
 	p2_cable(p2_smes_spot(), EAST)
@@ -294,7 +294,7 @@
 	return S
 
 /// `n` power steps, as the game runs them.
-/datum/unit_test/p2_smes/proc/p2_steps(n)
+/datum/unit_test/p2_smes/proc/p2_steps(n as num) as null
 	for(var/i in 1 to n)
 		p2_smes_power_step()
 	p2_settle()
@@ -304,14 +304,14 @@
 // ---- doing things ----
 
 /// Time for any wait a tool or a window press may start.
-/datum/unit_test/p2_smes/proc/p2_settle()
+/datum/unit_test/p2_smes/proc/p2_settle() as null
 	test_time(10 SECONDS)
 	if(GLOB.op_pure_depth)
 		Fail("pure depth [GLOB.op_pure_depth] after settle")
 		GLOB.op_pure_depth = 0
 
 /// The actor puts `held` in the active hand (an empty hand when null), clicks the target and waits.
-/datum/unit_test/p2_smes/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_smes/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -319,48 +319,48 @@
 	p2_settle()
 
 /// The actor presses a window button and waits.
-/datum/unit_test/p2_smes/proc/press(mob/actor, obj/machinery/power/smes/S, action, list/args)
+/datum/unit_test/p2_smes/proc/press(mob/actor, obj/machinery/power/smes/S, action as text, list/args /*: list(text = json|path|/datum|/client) */) as null
 	p2_smes_ui(actor, S, action, args)
 	p2_settle()
 
 /// The actor welds the SMES and waits.
-/datum/unit_test/p2_smes/proc/weld(mob/living/carbon/human/H, obj/machinery/power/smes/S, obj/item/weldingtool/welder)
+/datum/unit_test/p2_smes/proc/weld(mob/living/carbon/human/H, obj/machinery/power/smes/S, obj/item/weldingtool/welder) as null
 	H.drop_item()
 	H.put_in_active_hand(welder)
 	p2_smes_weld(H, S, welder)
 	test_time(1 MINUTES)
 
 /// The actor cuts at the SMES with wirecutters and waits.
-/datum/unit_test/p2_smes/proc/cut(mob/living/carbon/human/H, obj/machinery/power/smes/S, obj/item/tool/wirecutters/cutters)
+/datum/unit_test/p2_smes/proc/cut(mob/living/carbon/human/H, obj/machinery/power/smes/S, obj/item/tool/wirecutters/cutters) as null
 	H.drop_item()
 	H.put_in_active_hand(cutters)
 	p2_smes_cut(H, S, cutters)
 	p2_settle()
 
 /// A tool with no speed penalty.
-/datum/unit_test/p2_smes/proc/tool(path)
+/datum/unit_test/p2_smes/proc/tool(path /*: path */) as /obj/item
 	return fast_tool(path, p2_side_spot())
 
 /// The service hatch open (the screwdriver).
-/datum/unit_test/p2_smes/proc/open_panel(mob/living/carbon/human/H, obj/machinery/power/smes/S)
+/datum/unit_test/p2_smes/proc/open_panel(mob/living/carbon/human/H, obj/machinery/power/smes/S) as null
 	touch(H, S, tool(/obj/item/tool/screwdriver))
 
 /// The floor of `T` bared to the plating (its flooring is put back when the test ends).
-/datum/unit_test/p2_smes/proc/bare_floor(turf/T)
+/datum/unit_test/p2_smes/proc/bare_floor(turf/T) as null
 	var/turf/simulated/floor/F = T
 	if(!(F in p2_floors))
 		LAZYSET(p2_floors, F, F.flooring)
 	F.make_plating()
 
 /// The total cable on the floor of `T`, in lengths.
-/datum/unit_test/p2_smes/proc/loose_cable(turf/T)
+/datum/unit_test/p2_smes/proc/loose_cable(turf/T) as num
 	var/total = 0
 	for(var/obj/item/stack/cable_coil/C in T)
 		total += C.amount
 	return total
 
 /// True when two charges are the same to within a small rounding.
-/datum/unit_test/p2_smes/proc/same_charge(a, b, tolerance = 5)
+/datum/unit_test/p2_smes/proc/same_charge(a as num, b as num, tolerance = 5 as num) as num
 	return abs(a - b) <= tolerance
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -6,10 +6,12 @@
 
 pub mod cell;
 pub mod device;
+pub mod dock;
 pub mod gas;
 pub mod gate;
 pub mod kind;
 pub mod laws;
+pub mod phase;
 pub mod pipes;
 pub mod planet;
 pub mod power_budget;

@@ -29,7 +29,7 @@ CAPABILITIES(/obj/machinery/flasher/portable)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 
 /// An anchored flasher senses proximity from the start.
-/obj/machinery/flasher/portable/proc/arm_proximity(datum/act/timer/A)
+/obj/machinery/flasher/portable/proc/arm_proximity(datum/act/timer/A) as null
 	// Map start flashers enable proximity sensing
 	if(anchored)
 		sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/machinery/flasher/portable)
 		set_icon_state("[base_state]1-p")
 
 //Don't want to render prison breaks impossible
-/obj/machinery/flasher/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/flasher/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	disable = !disable
@@ -58,12 +58,12 @@ CAPABILITIES(/obj/machinery/flasher/portable)
 //Let the AI trigger them directly.
 
 /// Old attack_ai: the AI triggers it directly while it is anchored.
-/obj/machinery/flasher/proc/flasher_silicon_trigger(datum/act/op/A)
+/obj/machinery/flasher/proc/flasher_silicon_trigger(datum/act/op/A) as num
 	if(anchored)
 		flash()
 	return TRUE
 
-/obj/machinery/flasher/proc/flash()
+/obj/machinery/flasher/proc/flash() as null
 	if(!(powered()))
 		return
 
@@ -75,8 +75,8 @@ CAPABILITIES(/obj/machinery/flasher/portable)
 	COOLDOWN_START(src, flash_cooldown, 15 SECONDS)
 	use_power(1500)
 
-	for (var/mob/O in viewers(src, null))
-		if(get_dist(src, O) > range)
+	for (var/mob/O in exterior_viewers(src, null))
+		if(exterior_dist(src, O) > range)
 			continue
 
 		var/flash_time = strength
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/machinery/flasher)
 	op("flasher_silicon_trigger", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Flash"), then(PROC_REF(flasher_silicon_trigger)))
 
 /// An EMP may set the flasher off.
-/obj/machinery/flasher/proc/flasher_emp(datum/act/hit/emp/A)
+/obj/machinery/flasher/proc/flasher_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(!operable())
 		return HOOK_DECLINE
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/machinery/flasher)
 		flash()
 	return HOOK_DECLINE
 
-/obj/machinery/flasher/portable/HasProximity(turf/T, WF, oldloc)
+/obj/machinery/flasher/portable/HasProximity(turf/T, WF /*: /atom/movable */, oldloc /*: /atom */)
 	if(isnull(WF))
 		return
 
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/flasher)
 		if(M.m_intent != I_WALK)
 			flash()
 
-/obj/machinery/flasher/portable/proc/wrench_used(datum/act/op/A)
+/obj/machinery/flasher/portable/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	set_anchored(!anchored)
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/machinery/button/flasher)
 /// Flashers sharing our id (keyed: linked when either end materializes).
 /obj/machinery/button/flasher/var/list/obj/machinery/flasher/controlled_flashers
 
-/obj/machinery/button/flasher/proc/interaction_trigger(datum/act/op/A)
+/obj/machinery/button/flasher/proc/interaction_trigger(datum/act/op/A) as num
 	use_power(5)
 
 	if(active)
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/machinery/button/flasher)
 		after(src, 5 SECONDS, PROC_REF(finish_trigger), key = "finish_trigger")
 	return TRUE
 
-/obj/machinery/button/flasher/proc/finish_trigger()
+/obj/machinery/button/flasher/proc/finish_trigger() as null
 	PRIVATE_PROC(TRUE)
 	set_icon_state("launcherbtt")
 	set_active(FALSE)

@@ -31,7 +31,7 @@
 			rel_clear(src, nameof(target))
 			set_error("Connection to destination relay lost.")
 
-/datum/computer_file/program/ntnet_dos/kill_program(forced)
+/datum/computer_file/program/ntnet_dos/kill_program(forced as num)
 	if(target())
 		rel_remove(target(), nameof(/obj/machinery/ntnet_relay::dos_sources), src)
 		rel_clear(src, nameof(target))
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/computer_file/program/ntnet_dos)
 		data["overload"] = target().dos_overload
 		data["capacity"] = target().dos_capacity
 	else
-		var/list/relays = list()
+		var/list/relays /*: list(list(text = num)) */ = list()
 		for(var/obj/machinery/ntnet_relay/R in GLOB.ntnet_global.relays)
 			relays += list(list("id" = R.uid))
 		data["relays"] = relays
@@ -74,14 +74,14 @@ CAPABILITIES(/datum/computer_file/program/ntnet_dos)
 
 	return data
 
-/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_target_relay(datum/act/op/A, targid)
+/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_target_relay(datum/act/op/A, targid as num) as num
 	for(var/obj/machinery/ntnet_relay/R in GLOB.ntnet_global.relays)
 		if(R.uid == targid)
 			rel_set(src, nameof(src.target), R)
 			break
 	return TRUE
 
-/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_reset(datum/act/op/A)
+/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_reset(datum/act/op/A) as num
 	if(target())
 		rel_remove(target(), nameof(/obj/machinery/ntnet_relay::dos_sources), src)
 		rel_clear(src, nameof(src.target))
@@ -89,7 +89,7 @@ CAPABILITIES(/datum/computer_file/program/ntnet_dos)
 	set_error("")
 	return TRUE
 
-/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_execute(datum/act/op/A)
+/datum/computer_file/program/ntnet_dos/proc/ui_act_prg_execute(datum/act/op/A) as num
 	if(target())
 		set_executed(TRUE)
 		rel_add(target(), nameof(/obj/machinery/ntnet_relay::dos_sources), src)

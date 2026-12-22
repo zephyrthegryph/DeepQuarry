@@ -14,7 +14,7 @@
 /datum/reagent/lichpowder
 	immune_species_touch = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/lichpowder/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/lichpowder/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	if(!(M.status_flags & FAKEDEATH))
 		M.emote("deathgasp")
 		STATE_SET(M, living_misc, tod, stationtime2text())
@@ -28,7 +28,7 @@
 		M.adjust_bodytemperature(-(10 * TEMPERATURE_DAMAGE_COEFFICIENT), min_temp = T0C - 10)
 
 // its mob wakes from fake death.
-/datum/reagent/lichpowder/on_destroy(force)
+/datum/reagent/lichpowder/on_destroy(force as num)
 	if(holder && holder.my_atom && ismob(holder.my_atom))
 		var/mob/M = holder.my_atom
 		M.set_status_flags(M.status_flags & ~FAKEDEATH)

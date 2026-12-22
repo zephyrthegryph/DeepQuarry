@@ -2,7 +2,7 @@
 	name = "Base random scanning experiment"
 	description = "This experiment's contents will be randomized. Good luck!"
 	///list of types which that can be included in the experiment. Randomly picked from on New
-	var/list/possible_types
+	var/list/possible_types //: list(path = num)
 	/// The total desired number of atoms to have scanned
 	var/total_requirement = 0 as num
 	/// Max amount of a requirement per type

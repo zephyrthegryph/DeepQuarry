@@ -13,10 +13,10 @@
 	glass_desc = "A freezing pint of delicious Araching Slammer, it foams constantly with the air crisp around it."
 	allergen_type = ALLERGEN_GRAINS //Barley is grain
 
-/datum/reagent/ethanol/arachnidslammer/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/arachnidslammer/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	.=..()
 	M.reagents.add_reagent(REAGENT_ID_INFUSEDARACHNIDSLAMMER, removed * 5)
 
-/datum/reagent/ethanol/arachnidslammer/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/arachnidslammer/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	.=..()
 	M.reagents.add_reagent(REAGENT_ID_INFUSEDARACHNIDSLAMMER, removed * 5)

@@ -3,7 +3,7 @@
 #define CULT_UPDATE_BUFFER 30
 
 
-/mob/living/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	MOVE_COST_BEGIN(follow_started)
 	// No cult eye has looked anywhere yet (no chunk is generated): a chunk computes what it sees when it is made, so there is nothing to update.
@@ -15,7 +15,7 @@
 		after(src, CULT_UPDATE_BUFFER, PROC_REF(cult_vision_settle), key = "cult_vision", with = list(old_loc))
 	MOVE_COST_END(MOVE_COST_FOLLOW, follow_started)
 
-/mob/living/proc/cult_vision_settle(atom/old_loc)
+/mob/living/proc/cult_vision_settle(atom/old_loc) as null
 	if(old_loc != loc)
 		GLOB.cultnet.updateVisibility(old_loc, 0)
 		GLOB.cultnet.updateVisibility(loc, 0)
@@ -32,7 +32,7 @@
 	if(src == antag_cult())
 		GLOB.cultnet.updateVisibility(player.current, 0)
 
-/datum/antagonist/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/remove_antagonist(datum/mind/player, show_message as num, implanted as num)
 	..()
 	if(src == antag_cult())
 		GLOB.cultnet.updateVisibility(player.current, 0)

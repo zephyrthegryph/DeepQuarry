@@ -29,7 +29,7 @@ SYSTEM_DEF(profiler)
 	var/last_record as text|null
 	var/last_turns = 0 as num
 
-/datum/system/profiler/stat_entry(msg)
+/datum/system/profiler/stat_entry(msg as text)
 	msg += "F:[round(fetch_cost,1)]ms"
 	msg += "|W:[round(write_cost,1)]ms"
 	return msg
@@ -72,8 +72,8 @@ SYSTEM_DEF(profiler)
 	. += work_every(1 MINUTES, PROC_REF(sample), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
 /// Applies the configured sample interval to the work item.
-/datum/system/profiler/proc/apply_interval()
-	wait = CONFIG_GET(number/profiler_interval)
+/datum/system/profiler/proc/apply_interval() as null
+	wait = CONFIG_GET_NUMBER(profiler_interval)
 	set_work_interval(PROC_REF(sample), wait)
 
 /// One sample being built. A sample is the compact diagnostics record (PERF_PROFILE): reading the natives, the systems' counters, the attribution table and the
@@ -86,17 +86,17 @@ SYSTEM_DEF(profiler)
 	var/build_ms = 0 as num
 	var/max_turn_ms = 0 as num
 	var/turns = 0 as num
-	var/list/atmos_arena
-	var/list/rust_allocator
-	var/list/rust_metrics
-	var/list/subsystems
+	var/list/atmos_arena //: list(text = json)
+	var/list/rust_allocator //: list(text = json)
+	var/list/rust_metrics //: list(text = json)
+	var/list/subsystems //: list(text = json)
 	var/datum/km_attr_walk/attr_walk
 	var/datum/km_ledger_walk/ledger_walk
-	var/list/attribution
-	var/list/ledger
+	var/list/attribution //: list(text = json)
+	var/list/ledger //: list(list(text = json))
 	/// The sections still to encode (key -> value), and the JSON pieces so far ("key":<json>).
-	var/list/sections
-	var/list/encoded
+	var/list/sections //: list(list(text = json))
+	var/list/encoded //: list(text)
 	var/atmos_json as text|null
 	var/alloc_json as text|null
 	var/sequence = 0 as num
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/profile_sample)
 	owns_one(nameof(attr_walk), /datum/km_attr_walk)
 	owns_one(nameof(ledger_walk), /datum/km_ledger_walk)
 
-/datum/system/profiler/proc/sample(dt)
+/datum/system/profiler/proc/sample(dt as num) as null
 	// Full BYOND profile serialization is synchronous and can itself overrun a tick.
 	// Periodic collection therefore records only the inexpensive native diagnostics;
 	// profile dumps are requested explicitly or by the MC drift outlier detector.
@@ -129,18 +129,18 @@ CAPABILITIES(/datum/profile_sample)
 	sample_advance(FALSE)
 
 /// A whole sample at once, for tests: every stage runs in this call.
-/datum/system/profiler/proc/sample_now()
+/datum/system/profiler/proc/sample_now() as null
 	rel_set(src, nameof(building), new /datum/profile_sample)
 	building.started_real = REALTIMEOFDAY
 	sample_advance(TRUE)
 
 /// The next turn of the sample being built.
-/datum/system/profiler/proc/sample_continue()
+/datum/system/profiler/proc/sample_continue() as null
 	if(building)
 		sample_advance(FALSE)
 
 /// Runs turns of the sample: one (a stage, or a slice of a table walk) per tick, or every one at once when `sync`.
-/datum/system/profiler/proc/sample_advance(sync)
+/datum/system/profiler/proc/sample_advance(sync as num) as null
 	var/datum/profile_sample/S = building
 	// A tick already over its budget gets none of the sample: the turn waits for the next one (a bounded number of times, so a sample still finishes).
 	if(!sync && S.deferrals < PROFILE_MAX_DEFERRALS && KERNEL_OVER_BUDGET)
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/profile_sample)
 	rel_clear(src, nameof(building))
 
 /// One turn of the sample's current stage. TRUE when the stage is complete.
-/datum/system/profiler/proc/sample_stage(datum/profile_sample/S)
+/datum/system/profiler/proc/sample_stage(datum/profile_sample/S) as num
 	switch(S.stage)
 		if(PROFILE_STAGE_NATIVES)
 			// Three native calls, one a turn (each is one call that cannot be cut).
@@ -232,14 +232,16 @@ CAPABILITIES(/datum/profile_sample)
 				// send cost (appearance/turf/obj changes pushed to clients) is world.map_cpu
 				// only; with no clients it is ~0. Earlier profiles logged world.cpu and
 				// world.tick_usage under the map_* names, which read as idle map churn.
-				LAZYADD(S.encoded, "\"sequence\":[S.sequence]")
-				LAZYADD(S.encoded, "\"world_time_ds\":[json_encode(TIME_NOW(CLOCK_WORLD))]")
-				LAZYADD(S.encoded, "\"players\":[length(GLOB.clients)]")
-				LAZYADD(S.encoded, "\"cpu\":[json_encode(world.cpu)]")
-				LAZYADD(S.encoded, "\"tick_usage\":[json_encode(world.tick_usage)]")
-				LAZYADD(S.encoded, "\"map_cpu\":[json_encode(world.map_cpu)]")
-				LAZYADD(S.encoded, "\"initialized\":[json_encode(Kernel.initializations_seconds > 0)]")
-				LAZYADD(S.encoded, "\"sleep_offline\":[json_encode(world.sleep_offline)]")
+				S.encoded = list(
+					"\"sequence\":[S.sequence]",
+					"\"world_time_ds\":[json_encode(TIME_NOW(CLOCK_WORLD))]",
+					"\"players\":[length(GLOB.clients)]",
+					"\"cpu\":[json_encode(world.cpu)]",
+					"\"tick_usage\":[json_encode(world.tick_usage)]",
+					"\"map_cpu\":[json_encode(world.map_cpu)]",
+					"\"initialized\":[json_encode(Kernel.initializations_seconds > 0)]",
+					"\"sleep_offline\":[json_encode(world.sleep_offline)]",
+				)
 				S.encode_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - encode_started)
 				return FALSE
 			var/key = S.sections[1]
@@ -278,7 +280,7 @@ CAPABILITIES(/datum/profile_sample)
 	return TRUE
 
 /// The systems' counters as the profile records them.
-/datum/system/profiler/proc/sample_subsystems()
+/datum/system/profiler/proc/sample_subsystems() as /list /*returns: list(text = json)*/
 	var/list/subsystems = list(
 		"atmos" = system_diagnostics(SSair),
 		"machines" = system_diagnostics(SSmachines),
@@ -288,7 +290,7 @@ CAPABILITIES(/datum/profile_sample)
 		"radiation" = system_diagnostics(SSradiation),
 		"explosions" = system_diagnostics(SSexplosions),
 	)
-	var/list/material_graphs = list()
+	var/list/material_graphs /*: list(list(text = num)) */ = list()
 	for(var/id in machines_power_material_overlays())
 		var/datum/material_power_overlay/overlay = machines_power_material_overlays()[id]
 		var/datum/material_power_graph/graph = overlay.material_graph
@@ -340,10 +342,10 @@ CAPABILITIES(/datum/profile_sample)
 	return subsystems
 
 /// The diagnostics readout of a missing subsystem or service (shared; only encoded).
-GLOBAL_LIST_INIT(profiler_missing_diagnostics, list("missing" = TRUE))
+GLOBAL_LIST_INIT(profiler_missing_diagnostics, list("missing" = TRUE)) //: list(text = num)
 
 /// The readout of a system that runs periodic work (the counters the kernel keeps for it; the rest read 0).
-/datum/system/profiler/proc/system_diagnostics(datum/system/target)
+/datum/system/profiler/proc/system_diagnostics(datum/system/target) as /list /*returns: list(text = null|num|text)*/
 	if(!target)
 		return GLOB.profiler_missing_diagnostics
 	return list(
@@ -371,15 +373,15 @@ GLOBAL_LIST_INIT(profiler_missing_diagnostics, list("missing" = TRUE))
 		world.Profile(PROFILE_CLEAR, type = "sendmaps")
 	return ..()
 
-/datum/system/profiler/proc/StartProfiling()
+/datum/system/profiler/proc/StartProfiling() as null
 	world.Profile(PROFILE_START)
 	world.Profile(PROFILE_START, type = "sendmaps")
 
-/datum/system/profiler/proc/StopProfiling()
+/datum/system/profiler/proc/StopProfiling() as null
 	world.Profile(PROFILE_STOP)
 	world.Profile(PROFILE_STOP, type = "sendmaps")
 
-/datum/system/profiler/proc/DumpFile(allow_yield = TRUE as num)
+/datum/system/profiler/proc/DumpFile(allow_yield = TRUE as num) as null
 	var/timer = TICK_USAGE_REAL
 	var/current_profile_data = world.Profile(PROFILE_REFRESH, format = "json")
 	var/current_sendmaps_data = world.Profile(PROFILE_REFRESH, type = "sendmaps", format="json")
@@ -407,37 +409,37 @@ GLOBAL_LIST_INIT(profiler_missing_diagnostics, list("missing" = TRUE))
 /// from one verdigris call, decoded, or null if the library did not answer.
 /// The Rust metrics whose names start with `prefix` (one family: "frame."), decoded, or null. No sampled gauge is refreshed and nothing DM-side
 /// rides along: the cheap read for a report that runs inside a stalled tick.
-/proc/verdigris_metrics_family(prefix)
+/proc/verdigris_metrics_family(prefix as text) as /list /*returns: list(text = json)*/
 	var/text = vg_verdigris_metrics_prefixed(prefix)
 	if(!istext(text) || !length(text))
 		return null
-	var/list/decoded
+	var/list/decoded /*: list(text = json) */
 	try
-		decoded = json_decode(text)
+		decoded = decode_json_record(text)
 	catch // ALLOW(silent_catch): malformed input is the expected failure; the caller handles null
 		return null
 	return decoded
 
 /// The Rust metrics of every family in `prefixes`, after refreshing the sampled gauges (allocator, jobs, FFI counts, the world's laws and fields),
 /// decoded, or null: the MC Health panel's read, about once a second while it is open.
-/proc/verdigris_metrics_panel(list/prefixes)
+/proc/verdigris_metrics_panel(list/prefixes /*: list(text) */) /*returns: json*/
 	var/text = vg_verdigris_metrics_panel(jointext(prefixes, ","))
 	if(!istext(text) || !length(text))
 		return null
 	return safe_json_decode(text)
 
-/proc/verdigris_metrics_list()
+/proc/verdigris_metrics_list() as /list /*returns: list(text = json)*/
 	var/text = vg_verdigris_metrics()
 	if(!istext(text) || !length(text))
 		return null
-	var/list/decoded
+	var/list/decoded /*: list(text = json) */
 	try
-		decoded = json_decode(text)
+		decoded = decode_json_record(text)
 	catch // ALLOW(silent_catch): malformed input is the expected failure; the caller handles null
 		return null
 	// DM-side counters ride along: deliveries through native_changed() and errors per bind.
 	if(islist(decoded))
-		var/list/deliveries = native_delivery_stats()
+		var/list/deliveries /*: list(text = num) */ = native_delivery_stats()
 		for(var/name in deliveries)
 			decoded[name] = deliveries[name]
 		for(var/bind in GLOB.vg_bind_errors)

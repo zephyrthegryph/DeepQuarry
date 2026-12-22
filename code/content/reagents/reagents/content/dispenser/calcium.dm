@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_RAW
 
-/datum/reagent/calcium/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/calcium/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(ishuman(M) && rand(1,10000) == 1)
 		var/mob/living/carbon/human/H = M
 		for(var/obj/item/organ/external/O in H.damaged_limbs())

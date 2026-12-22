@@ -10,10 +10,10 @@
 MSG_DEF_SELF(power/unpowered, "It is unpowered.")
 
 /// The machine has no power: its has_power stat, read directly so the look and the examine line depend on the stat itself.
-/obj/machinery/proc/power_unavailable(datum/act/A)
+/obj/machinery/proc/power_unavailable(datum/act/A) as num
 	return !stat_value(src, STAT_HAS_POWER)
 
-CAPABILITY_TYPE(powered, CAP_POWERED, /datum/capability/lib/powered, key = NONE, channel = POWER_CHANNEL_EQUIPMENT)
+CAPABILITY_TYPE(powered, CAP_POWERED, /datum/capability/lib/powered, key = NONE, channel /*: num */ = POWER_CHANNEL_EQUIPMENT)
 
 /datum/capability/lib/powered
 
@@ -24,7 +24,7 @@ CAPABILITY_TYPE(powered, CAP_POWERED, /datum/capability/lib/powered, key = NONE,
 		look_layer(LOOK_DARK, when_proc = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")),
 		examine_line(MSG(power/unpowered), when_proc = TYPE_PROC_REF(/obj/machinery, power_unavailable), reads = list("stat")))
 
-CAPABILITY_TYPE(powered_by, CAP_POWERED_BY, /datum/capability/lib/powered_by, key = of_system, of_system = null, role = null)
+CAPABILITY_TYPE(powered_by, CAP_POWERED_BY, /datum/capability/lib/powered_by, key = of_system, of_system /*: path|null */ = null, role /*: text|null */ = null)
 
 /datum/capability/lib/powered_by
 	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY

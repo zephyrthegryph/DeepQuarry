@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/firecloak)
 	configure(item_worn(covers = UPPER_TORSO|LOWER_TORSO|LEGS|ARMS))
 	configure(item_protection(cold_parts = UPPER_TORSO|LOWER_TORSO|LEGS|ARMS))
 
-/obj/item/clothing/suit/armor/firecloak/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/firecloak/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(istype(damage_source, /obj/item/projectile))
 		return FALSE
 	if(attacker && attacker != user)
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/firecloak)
 	else
 		return FALSE
 
-/obj/item/clothing/suit/armor/firecloak/proc/shoot_fire(mob/target)
+/obj/item/clothing/suit/armor/firecloak/proc/shoot_fire(mob/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/fire(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/firecloak)
 CAPABILITIES(/obj/item/material/sword/rapier/solar)
 	configure(item_worn(slots = SLOT_BELT))
 
-/obj/item/material/sword/rapier/solar/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/material/sword/rapier/solar/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	. = ..()
 	target.adjust_fire_stacks(10)
 	target.ignite_mob()
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/item/clothing/shoes/boots/frost)
 CAPABILITIES(/obj/item/material/twohanded/sledgehammer/gravity)
 	configure(item_worn(slots = SLOT_BACK))
 
-/obj/item/material/twohanded/sledgehammer/gravity/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/material/twohanded/sledgehammer/gravity/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	. = ..()
 	var/atom/target_zone = get_edge_target_turf(user,get_dir(user, target))
 	if(!target.anchored)
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = -0.5)))
 
 //uggg, why isnt this apart of the base material melee weapons
-/obj/item/material/twohanded/fireaxe/scythe/harvester/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/material/twohanded/fireaxe/scythe/harvester/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(.)
 		return .
 	if(default_parry_check(user, attacker, damage_source) && prob(defend_chance))
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 	icon_state = "regen"
 	item_state = "graygloves"
 
-/obj/item/clothing/gloves/toxinregen/equipped(mob/user, slot)
+/obj/item/clothing/gloves/toxinregen/equipped(mob/user, slot as text)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H && H.get_equipped_item(SLOT_ID_GLOVES) == src)
 		if(H.can_feel_pain())
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/dreamercloak)
 			H.custom_pain("You feel a sharp pain in your hands!",1)
 	..()
 
-/obj/item/clothing/gloves/toxinregen/dropped(mob/user, equipping, slot)
+/obj/item/clothing/gloves/toxinregen/dropped(mob/user, equipping as num, slot as text)
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(H)
 		if(H.can_feel_pain())
@@ -281,7 +281,7 @@ CAPABILITIES(/obj/item/clothing/gloves/toxinregen)
 	every(2 SECONDS, then(PROC_REF(purge_step)), when = nameof(purging))
 
 /// Works every 2 s while worn.
-/obj/item/clothing/gloves/toxinregen/proc/purge_step(datum/act/A)
+/obj/item/clothing/gloves/toxinregen/proc/purge_step(datum/act/A) as null
 	var/mob/living/carbon/human/H = ishuman(wearer) ? wearer : null
 	if(!H || H.get_equipped_item(SLOT_ID_GLOVES) != src)
 		set_purging(FALSE)
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/item/clothing/gloves/toxinregen)
 		return
 	H.mend(TREAT_ANTITOXIN, 0.5) // organic tag: synthetic bodies are unaffected
 
-/obj/item/clothing/gloves/toxinregen/equipped(mob/user, slot)
+/obj/item/clothing/gloves/toxinregen/equipped(mob/user, slot as text)
 	. = ..()
 	if(ismob(wearer))
 		set_purging(TRUE)

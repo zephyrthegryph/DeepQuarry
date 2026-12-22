@@ -6,13 +6,13 @@
 	/// Item we're indexing
 	var/tmp/atom/item
 	/// Url to the image of the object
-	var/icon
+	var/icon as text|null
 	/// Icon state, for inexpensive icons
-	var/icon_state
+	var/icon_state as text|null
 	/// Name of the original object
-	var/name
+	var/name as text|null
 	/// Typepath of the original object for ui grouping
-	var/path
+	var/path //: path|null
 
 CAPABILITIES(/datum/search_object)
 	ref_one(nameof(item), /atom)
@@ -60,11 +60,11 @@ CAPABILITIES(/datum/search_object)
 #endif
 
 /// Generates the icon for the search object. This is the expensive part.
-/datum/search_object/proc/generate_icon(client/owner)
+/datum/search_object/proc/generate_icon(client/owner) as null
 	set_icon(costly_icon2html(item(), owner, sourceonly = TRUE))
 
 /// Parent item has been altered, search object no longer valid
-/datum/search_object/proc/on_item_moved(datum/act/notice/N)
+/datum/search_object/proc/on_item_moved(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	if(QDELETED(src))
@@ -73,13 +73,12 @@ CAPABILITIES(/datum/search_object)
 	spent(src)
 
 /// Parent tile has been altered, entire search needs reset
-/datum/search_object/proc/on_turf_change(datum/act/notice/A)
+/datum/search_object/proc/on_turf_change(datum/notice/turf_change/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/turf_change/event = A
-	turf_change_then(event.post_change_callbacks, src, PROC_REF(turf_changed))
+	turf_change_then(A.post_change_callbacks, src, PROC_REF(turf_changed))
 
 /// The parent tile has changed (post_change_callbacks): this search is stale and goes.
-/datum/search_object/proc/turf_changed(turf/new_turf)
+/datum/search_object/proc/turf_changed(turf/new_turf) as null
 	spent(src)
 
 /// The item this refers to (a relation view: null once that is deleted).

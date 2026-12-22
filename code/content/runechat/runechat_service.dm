@@ -4,7 +4,7 @@ SYSTEM_DEF(runechat)
 	name = "Runechat"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 
-	VAR_PRIVATE/list/message_queue = list() // rows list(message, its finish's arguments), oldest first
+	VAR_PRIVATE/list/message_queue = list() /* rows list(message, its finish's arguments), oldest first */ //: list(list(text|num|/datum|list(json)))
 	/// The next message to deliver while a pass runs (dequeue() keeps it pointing at the same message).
 	VAR_PRIVATE/deliver_cursor = 1 as num
 
@@ -14,7 +14,7 @@ SYSTEM_DEF(runechat)
 
 /// Delivers the queued messages oldest first (a bubble queued first appears first), through an index cursor: the delivered prefix is cut once per pass,
 /// not one element at a time.
-/datum/system/runechat/proc/deliver_messages(dt)
+/datum/system/runechat/proc/deliver_messages(dt as num) as num
 	if(!length(message_queue))
 		deliver_cursor = 1
 		return STEP_PARK

@@ -17,7 +17,7 @@ CAPABILITIES(/datum/tickets)
 	op("undock_ticket", ui_act("undock_ticket"), then(PROC_REF(ui_act_undock_ticket)))
 	op("send_msg", ui_act("send_msg", arg("msg", schema_text(4096))), then(PROC_REF(ui_act_send_msg)))
 
-/datum/tickets/proc/get_ticket_state(state)
+/datum/tickets/proc/get_ticket_state(state as num) as text
 	var/ticket_state
 	switch(state)
 		if(AHELP_ACTIVE)
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/tickets)
 /datum/tickets/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = list()
-	var/list/tickets = list()
+	var/list/tickets /*: list(list(text = null|num|text)) */ = list()
 
 	var/selected_ticket = null
 
@@ -107,32 +107,32 @@ CAPABILITIES(/datum/tickets)
 
 	return data
 
-/datum/tickets/proc/ui_act_legacy(datum/act/op/A)
+/datum/tickets/proc/ui_act_legacy(datum/act/op/A) as num
 	var/choice = A.step_value("list")
 	if(!choice)
 		return
 	TicketListLegacy(A.actor, choice)
 	return TRUE
 
-/datum/tickets/proc/ui_act_new_ticket(datum/act/op/A)
+/datum/tickets/proc/ui_act_new_ticket(datum/act/op/A) as num
 	var/list/answers = list("k115" = A.step_value("ckey"), "k128" = A.step_value("text"), "k133" = A.step_value("level"), "k139" = A.step_value("duplicate"))
 	return new_ticket_stage(A.actor, answers, A.actor)
 
-/datum/tickets/proc/ticket_ckey_choices(datum/act/op/A)
-	var/list/ckeys = list()
+/datum/tickets/proc/ticket_ckey_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/ckeys /*: list(text) */ = list()
 	for(var/client/C in GLOB.clients)
 		ckeys += C.key
 	return ckeys
 
 /// The duplicate question opens only when the chosen player already has an open ticket.
-/datum/tickets/proc/ticket_player_has_ticket(datum/act/op/A)
+/datum/tickets/proc/ticket_player_has_ticket(datum/act/op/A) as num
 	var/ckey = lowertext(A.step_value("ckey"))
 	for(var/client/C in read_once(GLOB.clients))
 		if(C.ckey == ckey)
 			return !!C.current_ticket()
 	return FALSE
 
-/datum/tickets/proc/new_ticket_stage(mob/user, list/answers, mob/token_actor)
+/datum/tickets/proc/new_ticket_stage(mob/user, list/answers, mob/token_actor) as num
 	var/_answer_k115 = answers["k115"]
 	if(isnull(_answer_k115))
 		return
@@ -197,42 +197,42 @@ CAPABILITIES(/datum/tickets)
 /datum/prompt/choice/ticket_create
 	timeout = 0
 
-/datum/prompt/choice/ticket_create/normalize(given)
+/datum/prompt/choice/ticket_create/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/ticket_create/refusal(given)
+/datum/prompt/choice/ticket_create/refusal(given as text)
 	return null
 
 /datum/prompt/text/ticket_create
 	timeout = 0
 	max_len = MAX_MESSAGE_LEN
 
-/datum/prompt/text/ticket_create/normalize(given)
+/datum/prompt/text/ticket_create/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/tickets/proc/ui_act_pick_ticket(datum/act/op/A, ticket_id)
+/datum/tickets/proc/ui_act_pick_ticket(datum/act/op/A, ticket_id as num) as num
 	var/mob/user = A.actor
 	var/datum/ticket/T = ID2Ticket(ticket_id, user)
 	user.client.selected_ticket_id = T?.id
 	. = TRUE
 
-/datum/tickets/proc/ui_act_retitle_ticket(datum/act/op/A)
+/datum/tickets/proc/ui_act_retitle_ticket(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client.selected_ticket().Retitle(user)
 	. = TRUE
 
-/datum/tickets/proc/ui_act_reopen_ticket(datum/act/op/A)
+/datum/tickets/proc/ui_act_reopen_ticket(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client.selected_ticket().Reopen(user)
 	. = TRUE
 
-/datum/tickets/proc/ui_act_undock_ticket(datum/act/op/A)
+/datum/tickets/proc/ui_act_undock_ticket(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client.selected_ticket().tgui_interact(user)
 	user.client.selected_ticket_id = null
 	. = TRUE
 
-/datum/tickets/proc/ui_act_send_msg(datum/act/op/A, msg)
+/datum/tickets/proc/ui_act_send_msg(datum/act/op/A, msg as text) as num
 	var/mob/user = A.actor
 	if(!msg)
 		return
@@ -257,15 +257,15 @@ CAPABILITIES(/datum/tickets)
 	data["level"] = level
 	data["handler"] = handler
 	data["log"] = _interactions
-	var/list/merged_1 = ui_data_datum_ticket(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_datum_ticket(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/ticket's window data.
-/datum/ticket/proc/ui_data_datum_ticket(mob/user, datum/tgui/_ui, datum/tgui_state/_state)
-	var/list/data = list()
+/datum/ticket/proc/ui_data_datum_ticket(mob/user, datum/tgui/_ui, datum/tgui_state/_state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 
 	var/ref_src = handle_of(src)
@@ -294,22 +294,22 @@ CAPABILITIES(/datum/tickets)
 
 	return data
 
-/datum/ticket/proc/ui_act_retitle(datum/act/op/A)
+/datum/ticket/proc/ui_act_retitle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	Retitle(user)
 	. = TRUE
 
-/datum/ticket/proc/ui_act_reopen(datum/act/op/A)
+/datum/ticket/proc/ui_act_reopen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	Reopen(user)
 	. = TRUE
 
-/datum/ticket/proc/ui_act_legacy(datum/act/op/A)
+/datum/ticket/proc/ui_act_legacy(datum/act/op/A) as num
 	var/mob/user = A.actor
 	TicketPanelLegacy(user)
 	. = TRUE
 
-/datum/ticket/proc/ui_act_send_msg(datum/act/op/A, msg, ticket_ref)
+/datum/ticket/proc/ui_act_send_msg(datum/act/op/A, msg as text, ticket_ref /*: /datum/ticket */) as num
 	var/mob/user = A.actor
 	if(!msg || !ticket_ref)
 		return
@@ -324,8 +324,8 @@ CAPABILITIES(/datum/tickets)
 
 	. = TRUE
 
-/datum/ticket/proc/TicketPanelLegacy(mob/user)
-	var/list/dat = list("<html><head><title>Ticket #[id]</title></head>")
+/datum/ticket/proc/TicketPanelLegacy(mob/user) as null
+	var/list/dat /*: list(text) */ = list("<html><head><title>Ticket #[id]</title></head>")
 	var/ref_src = handle_of(src)
 	dat += "<h4>Ticket #[id]: [LinkedReplyName(ref_src)]</h4>"
 	dat += "<b>State: "
@@ -356,8 +356,8 @@ CAPABILITIES(/datum/tickets)
 	// structured TGUI AdminReport (fallback path).
 	admin_report_html(user, "Ticket #[id]", dat.Join(), src)
 
-/datum/tickets/proc/TicketListLegacy(mob/user, state)
-	var/list/dat = list("<html><head><title>[state] Tickets</title></head>")
+/datum/tickets/proc/TicketListLegacy(mob/user, state) as null
+	var/list/dat /*: list(text) */ = list("<html><head><title>[state] Tickets</title></head>")
 	var/tickets_found = 0
 
 	if(state == "Active")

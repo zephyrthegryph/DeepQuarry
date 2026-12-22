@@ -28,12 +28,12 @@
 	name = "test pain immunity"
 	factors = alist(STAT_PAIN_IMMUNITY = 1, STAT_ACTION_BLOCKS = ACTION_BLOCK_HOLD_LEFT)
 
-/datum/unit_test/proc/within_epsilon(a, b, epsilon = 0.001)
+/datum/unit_test/proc/within_epsilon(a as num, b as num, epsilon = 0.001 as num) as num
 	return abs(a - b) < epsilon
 
 /// Straps a shield generator with `cell` (costing 1 charge per point absorbed) to `H`'s back and
 /// raises shield `effect_type`. Returns the generator.
-/datum/unit_test/proc/equip_shield(mob/living/carbon/human/H, effect_type, obj/item/cell/device/cell)
+/datum/unit_test/proc/equip_shield(mob/living/carbon/human/H, effect_type /*: path */, obj/item/cell/device/cell) as /obj/item/personal_shield_generator
 	var/obj/item/personal_shield_generator/G = allocate(/obj/item/personal_shield_generator)
 	rel_set(G, nameof(G.bcell), cell)
 	G.damage_cost = 1

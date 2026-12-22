@@ -17,7 +17,7 @@
 	coolant_modifier = 1 // It's water
 	var/failed_message = FALSE as num
 
-/datum/reagent/water/holywater/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/water/holywater/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(ishuman(M)) // Any location
 		if(M.mind && antag_cult().is_antagonist(M.mind) && prob(10))
@@ -37,7 +37,7 @@
 				to_chat(M, span_notice("The power of the holy water courses through you, but seems to have failed to cure your ailments. Perhaps a larger dose is needed?"))
 				failed_message = TRUE
 
-/datum/reagent/water/holywater/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/water/holywater/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(ishuman(M)) // Any location
 		if(M.mind && antag_cult().is_antagonist(M.mind) && prob(5))

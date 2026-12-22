@@ -33,11 +33,11 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	var/tmp/power_usage = 0 as num						// Nifsoft adds to this
 	var/tmp/mob/living/carbon/human/human		// Our owner!
 	// ALLOW(instance_list): d: fixed-slot software table indexed by list_pos
-	var/tmp/list/nifsofts[TOTAL_NIF_SOFTWARE]	// All our nifsofts
-	var/tmp/list/nifsofts_life			// Ones that want to be talked to on life()
-	var/owner									// Owner character name
-	var/owner_key								// Account associated with the nif
-	var/examine_msg								//Message shown on examine.
+	var/tmp/datum/nifsoft/nifsofts[TOTAL_NIF_SOFTWARE]	// All our nifsofts
+	var/tmp/list/nifsofts_life /* Ones that want to be talked to on life() */ //: list(/datum/nifsoft)
+	var/owner									/* Owner character name */ //: text|null
+	var/owner_key as text|null								// Account associated with the nif
+	var/examine_msg								/* Message shown on examine. */ //: text|null
 
 	var/tmp/vision_flags = 0 as num		// Flags implants set for faster lookups
 	var/tmp/health_flags = 0 as num
@@ -51,24 +51,24 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 	var/obj/item/communicator/commlink/comm		// The commlink requires this
 
-	var/list/starting_software
+	var/list/starting_software //: list(path)
 
 	var/global/icon/big_icon
 	var/global/click_sound = 'sound/items/nif_click.ogg'
 	var/global/bad_sound = 'sound/items/nif_tone_bad.ogg'
 	var/global/good_sound = 'sound/items/nif_tone_good.ogg'
 
-	var/list/save_data
+	var/list/save_data //: record(examine_msg = text|null, commlink_name = text|null, ui_theme = text|null, * = json)
 
-	var/list/planes_visible
+	var/list/planes_visible //: list(num)
 
 /// The wear and the saved data a NIF is made with (its constructor params).
-/obj/item/nif/var/tmp/wear_at_make
-/obj/item/nif/var/tmp/list/load_data_at_make
+/obj/item/nif/var/tmp/wear_at_make as num|null
+/obj/item/nif/var/tmp/list/load_data_at_make //: list(text = json)
 
 //Constructor comes with a free AR HUD
 /// A NIF loads its saved data, implants into the human it is made in and takes its starting wear (setup(), mapload = TRUE).
-/obj/item/nif/proc/setup_nif(mapload)
+/obj/item/nif/proc/setup_nif(mapload as num) as num
 	//First one to spawn in the game, make a big icon
 	if(!big_icon)
 		big_icon = new(icon,icon_state = "nif_full")
@@ -97,10 +97,10 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	//Draw me yo.
 	return INITIALIZE_HINT_NORMAL
 
-/obj/item/nif/proc/register_human()
+/obj/item/nif/proc/register_human() as null
 	observe(human, /datum/notice/mob_death, src, then(PROC_REF(on_human_death)))
 
-/obj/item/nif/proc/unregister_human()
+/obj/item/nif/proc/unregister_human() as null
 	if(!human)
 		return
 	unobserve(human, /datum/notice/mob_death, src)
@@ -108,24 +108,24 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 /// Saves the NIF's data when the implanted human dies. The save does savefile I/O, so it
 /// runs right after the event instead of inside it (handlers must not sleep).
-/obj/item/nif/proc/on_human_death(datum/act/notice/A)
+/obj/item/nif/proc/on_human_death(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/source = A.target
 	after(src, 0, PROC_REF(persist_on_death), with = list(source))
 
-/obj/item/nif/proc/persist_on_death(mob/living/carbon/human/source)
+/obj/item/nif/proc/persist_on_death(mob/living/carbon/human/source) as null
 	if(!QDELETED(source))
 		persist_nif_data(source)
 
 //Destructor cleans up references
 
 // the NIF unregisters from its human.
-/obj/item/nif/on_destroy(force)
+/obj/item/nif/on_destroy(force as num)
 	unregister_human()
 	..()
 
 //Being implanted in some mob
-/obj/item/nif/proc/implant(mob/living/carbon/human/H)
+/obj/item/nif/proc/implant(mob/living/carbon/human/H) as num
 	var/obj/item/organ/brain = H.organ_in(O_BRAIN)
 	if(istype(brain))
 		should_be_in = brain.parent_organ
@@ -148,7 +148,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	return FALSE
 
 //For debug or antag purposes
-/obj/item/nif/proc/quick_implant(mob/living/carbon/human/H)
+/obj/item/nif/proc/quick_implant(mob/living/carbon/human/H) as num
 	if(istype(H))
 		var/obj/item/organ/external/parent
 		//Try to find their brain and put it near that
@@ -167,7 +167,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 
 	return FALSE
 
-/obj/item/nif/proc/quick_install(mob/living/carbon/human/H)
+/obj/item/nif/proc/quick_install(mob/living/carbon/human/H) as null
 	if(QDELETED(H)) //Or letting them get deleted
 		return
 	if(H.mind)
@@ -176,7 +176,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	implant(H)
 
 //Being removed from some mob
-/obj/item/nif/proc/unimplant(mob/living/carbon/human/H)
+/obj/item/nif/proc/unimplant(mob/living/carbon/human/H) as null
 	var/datum/nifsoft/soulcatcher/SC = imp_check(NIF_SOULCATCHER)
 	if(SC) //Clean up stored people, this is dirty but the easiest way.
 		own_clear(SC, nameof(SC.brainmobs), OWN_DELETE)
@@ -189,7 +189,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 	install_done = null
 
 //Wear update/check proc
-/obj/item/nif/proc/wear(wear = 0)
+/obj/item/nif/proc/wear(wear = 0 as num) as null
 	wear *= (rand(85,115) / 100) //Apparently rand() only takes integers.
 	set_durability(durability - wear)
 
@@ -205,7 +205,7 @@ You can also set the stat of a NIF to NIF_TEMPFAIL without any issues to disable
 			to_chat(human,span_danger("Your NIF vision overlays disappear and your head suddenly seems very quiet..."), type = MESSAGE_TYPE_WARNING)
 
 //Repair update/check proc
-/obj/item/nif/proc/repair(repair = 0)
+/obj/item/nif/proc/repair(repair = 0 as num) as null
 	set_durability(min(durability + repair, initial(durability)))
 
 	if(human)
@@ -220,35 +220,35 @@ MSG_DEF(nif/resealed, span_notice("You re-seal %T% for use once more."), "%U% cl
 MSG_DEF(nif/reset, span_notice("You find and repair any faulty circuits in %T%."), "%U% resets several circuits in %T%.")
 MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that needs replacing!"))
 
-/obj/item/nif/proc/needs_rewiring(datum/act/op/A)
+/obj/item/nif/proc/needs_rewiring(datum/act/op/A) as num
 	return open == 1 && durability < initial(durability)
 
-/obj/item/nif/proc/wiring_intact(datum/act/op/A)
+/obj/item/nif/proc/wiring_intact(datum/act/op/A) as num
 	return open == 1 && durability >= initial(durability)
 
-/obj/item/nif/proc/wiring_checked(datum/act/op/A)
+/obj/item/nif/proc/wiring_checked(datum/act/op/A) as null
 	set_open(3)
 
-/obj/item/nif/proc/rewire_done(datum/act/op/A)
+/obj/item/nif/proc/rewire_done(datum/act/op/A) as null
 	set_open(2)
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 
-/obj/item/nif/proc/pry_open_done(datum/act/op/A)
+/obj/item/nif/proc/pry_open_done(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	set_open(1)
 
-/obj/item/nif/proc/reseal_done(datum/act/op/A)
+/obj/item/nif/proc/reseal_done(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	set_open(FALSE)
 	repair(initial(durability))
 	set_stat(NIF_PREINSTALL)
 
-/obj/item/nif/proc/reset_circuits_done(datum/act/op/A)
+/obj/item/nif/proc/reset_circuits_done(datum/act/op/A) as null
 	set_open(3)
 
 //Icon updating
 /// Appearance reader: the icon_state suffix for the open panel or install state.
-/obj/item/nif/proc/appearance_nif_state()
+/obj/item/nif/proc/appearance_nif_state() as text
 	if(open)
 		return "open[open]"
 	switch(stat)
@@ -264,7 +264,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 	look.state("nif_[appearance_nif_state()]")
 
 //The (dramatic) install process
-/obj/item/nif/proc/handle_install()
+/obj/item/nif/proc/handle_install() as num
 	if(human.stat || !human.mind) //No stuff while KO or not sleeved
 		return FALSE
 	set_persist_storable(FALSE) // I am not sure if polaris has nifs, but just in case.
@@ -331,7 +331,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 			notify("Calibration complete! User data stored!")
 
 //Called each life() tick on the mob
-/obj/item/nif/proc/life()
+/obj/item/nif/proc/life() as num
 	if(!human || loc != human.get_organ(should_be_in))
 		unimplant(human)
 		return FALSE
@@ -369,7 +369,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 			return FALSE
 
 //Prints 'AR' messages to the user
-/obj/item/nif/proc/notify(message,alert = 0)
+/obj/item/nif/proc/notify(message as text,alert = 0 as num) as null
 	if(!human || stat == NIF_TEMPFAIL) return
 
 	set_last_notification(message) // TGUI Hook
@@ -382,7 +382,7 @@ MSG_DEF_SELF(nif/wiring_intact, span_notice("There's no damaged wiring that need
 		human << good_sound
 
 //Called to spend nutrition, returns 1 if it was able to
-/obj/item/nif/proc/use_charge(use_charge)
+/obj/item/nif/proc/use_charge(use_charge) as num
 	if(stat != NIF_WORKING) return FALSE
 
 	//You don't want us to take any? Well okay.
@@ -408,7 +408,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 /// Why the NIF cannot take the software (a /datum/msg type), or null. Reads only: a shop asks it before it sells.
 /// req_nif_takes(): the NIF (the holder) can take this software (the candidate: a /datum/nifsoft instance or its type path) now. One rule for the
 /// shop, the install and anything that asks first (admission.md D2g); it reads the NIF's state, its installed set and the wearer's biology.
-/proc/req_nif_takes(fails = null)
+/proc/req_nif_takes(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/nif_takes), fails)
 
 /datum/entry/part/req/nif_takes
@@ -423,7 +423,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	var/soft = A.target
 	if(!istype(N))
 		return default_reason
-	var/datum/nifsoft/as_type = ispath(soft) ? soft : null
+	var/datum/nifsoft/as_type /*: path /datum/nifsoft */ = ispath(soft) ? soft : null
 	var/datum/nifsoft/as_soft = istype(soft, /datum/nifsoft) ? soft : null
 	if(!as_type && !as_soft)
 		return default_reason
@@ -442,11 +442,11 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	return null
 
 /// Why this NIF won't take `soft` (a /datum/nifsoft or its type path) now, or null.
-/obj/item/nif/proc/install_refusal(soft)
+/obj/item/nif/proc/install_refusal(soft /*: /datum/nifsoft|path */) /*returns: text|path|/datum/msg|null*/
 	return requirement_reason(req_nif_takes(), src, soft)
 
 //Install a piece of software
-/obj/item/nif/proc/install(datum/nifsoft/new_soft)
+/obj/item/nif/proc/install(datum/nifsoft/new_soft) as num
 	var/why = install_refusal(new_soft)
 	if(why)
 		// The wearer hears the biology refusals, as before; a failed NIF or a second copy is refused quietly.
@@ -466,7 +466,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	return TRUE
 
 //Uninstall a piece of software
-/obj/item/nif/proc/uninstall(datum/nifsoft/old_soft)
+/obj/item/nif/proc/uninstall(datum/nifsoft/old_soft) as num
 	var/datum/nifsoft/NS
 	if(nifsofts && old_soft.list_pos >= 1 && old_soft.list_pos <= length(nifsofts))
 		NS = nifsofts[old_soft.list_pos]
@@ -497,7 +497,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	return TRUE
 
 //Activate a nifsoft
-/obj/item/nif/proc/activate(datum/nifsoft/soft)
+/obj/item/nif/proc/activate(datum/nifsoft/soft) as num
 	if(stat != NIF_WORKING) return FALSE
 
 	if(human)
@@ -526,7 +526,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	return TRUE
 
 //Deactivate a nifsoft
-/obj/item/nif/proc/deactivate(datum/nifsoft/soft)
+/obj/item/nif/proc/deactivate(datum/nifsoft/soft) as num
 	if(human)
 		if(prob(5)) act_message(human, null, others = span_notice("%U% [pick(GLOB.nif_look_messages)]."))
 		human << click_sound
@@ -539,14 +539,14 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	return TRUE
 
 //Deactivate several nifsofts
-/obj/item/nif/proc/deactivate_these(list/turn_off)
+/obj/item/nif/proc/deactivate_these(list/turn_off) as null
 	for(var/N in turn_off)
 		var/datum/nifsoft/NS = nifsofts[N]
 		if(NS)
 			NS.deactivate()
 
 //Add a flag to one of the holders
-/obj/item/nif/proc/set_flag(flag,hint)
+/obj/item/nif/proc/set_flag(flag as num,hint) as null
 	ASSERT(flag != null && hint)
 
 	switch(hint)
@@ -562,7 +562,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 			CRASH("Not a valid NIF set_flag hint: [hint]")
 
 //Clear a flag from one of the holders
-/obj/item/nif/proc/clear_flag(flag,hint)
+/obj/item/nif/proc/clear_flag(flag as num, hint) as null
 	ASSERT(flag != null && hint)
 
 	switch(hint)
@@ -578,19 +578,19 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 			CRASH("Not a valid NIF clear_flag hint: [hint]")
 
 //Check for an installed implant
-/obj/item/nif/proc/imp_check(soft)
-	if(stat != NIF_WORKING) return FALSE
+/obj/item/nif/proc/imp_check(soft /*: num|path /datum/nifsoft */) as /datum/nifsoft
+	if(stat != NIF_WORKING) return null
 	ASSERT(soft)
 
 	if(ispath(soft))
-		var/datum/nifsoft/path = soft
+		var/datum/nifsoft/path /*: path /datum/nifsoft */ = soft
 		soft = initial(path.list_pos)
 	var/entry = nifsofts[soft]
 	if(entry)
 		return entry
 
 //Check for a set flag
-/obj/item/nif/proc/flag_check(flag,hint)
+/obj/item/nif/proc/flag_check(flag as num,hint as num) as num
 	if(stat != NIF_WORKING) return FALSE
 
 	ASSERT(flag && hint)
@@ -610,23 +610,23 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 
 	return result
 
-/obj/item/nif/proc/planes_visible()
+/obj/item/nif/proc/planes_visible() as /list /*returns: list(num)*/
 	if(stat != NIF_WORKING)
 		return list() //None!
 
 	return planes_visible || list()
 
-/obj/item/nif/proc/add_plane(planeid = null)
+/obj/item/nif/proc/add_plane(planeid = null) as null
 	if(!planeid)
 		return
 	LAZYOR(planes_visible, planeid)
 
-/obj/item/nif/proc/del_plane(planeid = null)
+/obj/item/nif/proc/del_plane(planeid = null) as null
 	if(!planeid)
 		return
 	LAZYREMOVE(planes_visible, planeid)
 
-/obj/item/nif/proc/vis_update()
+/obj/item/nif/proc/vis_update() as null
 	if(human)
 		human.recalculate_vis()
 
@@ -687,29 +687,32 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 ////////////////////////////////
 // Special Promethean """surgery"""
 /// The op's `when()`: another person with a slime body, the chest aimed at. Anything else is an ordinary hit.
-/obj/item/nif/proc/stuffable(datum/act/op/A)
+/obj/item/nif/proc/stuffable(datum/act/op/A) as num
 	var/mob/living/carbon/human/T = A.target
-	var/mob/living/carbon/human/U = A.actor
-	if(!istype(U) || !istype(T) || U == T)
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/carbon/human))
+		return FALSE
+	var/mob/living/carbon/human/U = acting_mob
+	if(!istype(T) || U == T)
 		return FALSE
 	return read_once(T.species?.is_slime_bodied) && read_once(hud_of(U)?.zone_sel?.selecting) == BP_TORSO
 
 /// Requirement: nothing worn on the body to interfere.
-/obj/item/nif/proc/stuff_in_unclothed(datum/act/op/A)
+/obj/item/nif/proc/stuff_in_unclothed(datum/act/op/A) as text
 	var/mob/living/carbon/human/T = A.target
 	return (!read_once(T.get_equipped_item(SLOT_ID_UNIFORM) || T.get_equipped_item(SLOT_ID_SUIT))) ? null : span_warning("Remove any clothing they have on, as it might interfere!")
 
 /// Requirement: the chest is there to stuff it into.
-/obj/item/nif/proc/stuff_in_torso(datum/act/op/A)
+/obj/item/nif/proc/stuff_in_torso(datum/act/op/A) as text
 	var/mob/living/carbon/human/T = A.target
 	return (!isnull(read_once(T.get_organ(BP_TORSO)))) ? null : span_warning("They should probably regrow their torso first.")
 
-/obj/item/nif/proc/stuffing_text(datum/act/op/A)
+/obj/item/nif/proc/stuffing_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You begin installing %I% into %T%'s chest by just stuffing it in."), \
 		span_notice("%U% begins installing %I% into %T%'s chest by just stuffing it in."), \
 		span_notice("There's a wet SQUISH noise."))
 
-/obj/item/nif/proc/stuff_in_done(datum/act/op/A)
+/obj/item/nif/proc/stuff_in_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/T = A.target
 	var/obj/item/organ/external/eo = T.get_organ(BP_TORSO)
@@ -722,7 +725,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	play_sfx(T, SFX_EFFECTS_SLIME_SQUISH)
 	return OP_OK
 
-/mob/living/carbon/human/proc/set_nif_examine()
+/mob/living/carbon/human/proc/set_nif_examine() as null
 	set name = "NIF Appearance"
 	set desc = "If your NIF alters your appearance in some way, describe it here."
 
@@ -747,7 +750,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	if(!user.nif)
 		return "no NIF"
 
-/mob/living/carbon/human/proc/nif_appearance_answered(datum/act/request/context)
+/mob/living/carbon/human/proc/nif_appearance_answered(datum/act/request/context) as null
 	if(isnull(context.request.value) || context.request.last_error == "gone")
 		return
 	SStgui.update_uis(src)
@@ -756,7 +759,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 	else if(context.request.last_error == "no NIF")
 		to_chat(src,span_warning("You don't have a NIF, not sure why this was here."))
 
-/mob/living/carbon/human/proc/apply_nif_appearance(new_flavor)
+/mob/living/carbon/human/proc/apply_nif_appearance(new_flavor) as null
 	//Sanitize or user cleaned it entirely
 	if(!new_flavor)
 		nif.examine_msg = ""
@@ -769,7 +772,7 @@ MSG_DEF_SELF(nif/not_for_organics, "That software is not supported in organic li
 // The implanted human and its NIF name each other (the NIF lives in an organ's implants).
 
 
-/obj/item/nif/proc/build_starting_software()
+/obj/item/nif/proc/build_starting_software() as /list /*returns: list(path /datum/nifsoft/ar_civ|path /datum/nifsoft/commlink|path /datum/nifsoft/soulcatcher)*/
 	return list(
 			/datum/nifsoft/commlink,
 			/datum/nifsoft/soulcatcher,

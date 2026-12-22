@@ -15,14 +15,14 @@
 
 // Buttons and pod consoles find their drivers by id (REL_KEYED sources).
 
-/obj/machinery/mass_driver/proc/id_title(datum/act/A)
+/obj/machinery/mass_driver/proc/id_title(datum/act/A) as text
 	return "[src] ID]"
 
-/obj/machinery/mass_driver/proc/id_question(datum/act/A)
+/obj/machinery/mass_driver/proc/id_question(datum/act/A) as text
 	return "[src] has an id of \"[id]\". What would you like it to be?"
 
 /// The multitool's answer: the driver's new id (the keyed buttons and consoles follow it).
-/obj/machinery/mass_driver/proc/driver_id_entered(datum/act/op/A)
+/obj/machinery/mass_driver/proc/driver_id_entered(datum/act/op/A) as num
 	var/new_id = A.answer?.value
 	if(!new_id)
 		to_chat(A.actor, "No input found please hang up and try your call again.")
@@ -30,17 +30,17 @@
 	keyed_set_id(src, nameof(id), new_id) // re-links the keyed buttons and consoles
 	return OP_OK
 
-/obj/machinery/mass_driver/proc/drive(amount)
+/obj/machinery/mass_driver/proc/drive(amount as num) as null
 	if(!operable())
 		return
 	use_power(500)
-	var/O_limit
+	var/O_limit /*: num */
 	var/atom/target = get_edge_target_turf(src, dir)
 	for(var/atom/movable/O in contents_of(loc))
 		if(!O.anchored||istype(O, /obj/mecha))//Mechs need their launch platforms.
 			O_limit++
 			if(O_limit >= 20)
-				for(var/mob/M in hearers(src, null))
+				for(var/mob/M in exterior_hearers(src, null))
 					to_chat(M, span_notice("The mass driver lets out a screech, it mustn't be able to handle any more items."))
 				break
 			use_power(500)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/mass_driver)
 	default_parts()
 
 /// An EMP fires the driver.
-/obj/machinery/mass_driver/proc/mass_driver_emp(datum/act/hit/emp/A)
+/obj/machinery/mass_driver/proc/mass_driver_emp(datum/act/hit/emp/A) as text
 	if(!operable())
 		return HOOK_DECLINE
 	drive()

@@ -4,29 +4,29 @@
 	var/const/MAIN_CHANNEL = "Main Frequency"
 	var/lawchannel = MAIN_CHANNEL // Default channel on which to state laws
 	// ALLOW(instance_list): d: per-mob stating_laws, sized at creation and filled in place; mobs are few
-	var/list/stating_laws = list()// Channels laws are currently being stated on
+	var/list/stating_laws = list() /* Channels laws are currently being stated on */ //: list(text = num)
 	var/obj/item/radio/common_radio
 
 	// ALLOW(instance_list): d: per-mob speech_synthesizer_langs, filled at runtime; mobs are few
-	var/list/speech_synthesizer_langs = list()	//which languages can be vocalized by the speech synthesizer
+	var/list/speech_synthesizer_langs = list() /* which languages can be vocalized by the speech synthesizer */ //: list(/datum/language)
 
 	//Used in say.dm.
 	var/speak_statement = "states" as text
 	var/speak_exclamation = "declares" as text
 	var/speak_query = "queries" as text
-	var/pose //Yes, now AIs can pose too.
+	var/pose as text|null //Yes, now AIs can pose too.
 	var/obj/item/camera/siliconcam/aiCamera = null //photography
 	var/local_transmit as num|null //If set, can only speak to others of the same type within a short range.
 
-	var/next_alarm_notice
+	var/next_alarm_notice as num|null
 	/// One owned /datum/silicon_alarm_queue per registered alarm handler, keyed by "[handler.type]" text.
-	var/list/queued_alarms
+	var/list/queued_alarms //: list(text = /datum/silicon_alarm_queue)
 
 	var/obj/item/card/id/idcard
 
 	var/sensor_type = 0 as num // add - silicon omni "is sensor on or nah"
 
-	var/idcard_type = /obj/item/card/id/synthetic //: path
+	var/idcard_type = /obj/item/card/id/synthetic //: path /obj/item/card/id
 	// footsteps (footstep() in its CAPABILITIES)
 
 /mob/living/silicon/fire_stack_decay_rate()
@@ -63,7 +63,7 @@ CAPABILITIES(/mob/living/silicon)
 
 /// Its ID card (owns_one(starts =)): the one it already has (a robot's module issues one before its parents' init), else its type's,
 /// filled in with its name; a decoy has none.
-/mob/living/silicon/proc/start_idcard(current, mapload)
+/mob/living/silicon/proc/start_idcard(current /*: /datum|path|null */, mapload as num) /*returns: path|/datum|/obj/item/card/id*/
 	if(current || decoy || !idcard_type)
 		return current
 	var/obj/item/card/id/card = new idcard_type(src)
@@ -71,7 +71,7 @@ CAPABILITIES(/mob/living/silicon)
 	return card
 
 /// It listens to every alarm handler, one queue each, in handler order (owns_many(starts =)); a decoy or a silent type does not.
-/mob/living/silicon/proc/start_alarm_queues(current, mapload)
+/mob/living/silicon/proc/start_alarm_queues(current /*: list(/datum|path)|null */, mapload as num) as /list /*returns: list(text = /datum/silicon_alarm_queue)*/
 	. = list()
 	if(decoy || !register_alarms)
 		return
@@ -86,12 +86,12 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 // speech_synthesizer_langs holds shared language definitions: no declaration needed.
 
 // leaves every alarm handler and its subsystems.
-/mob/living/silicon/on_destroy(force)
+/mob/living/silicon/on_destroy(force as num)
 	for(var/datum/alarm_handler/AH in all_alarm_handlers())
 		AH.unregister_alarm(src)
 	..()
 
-/mob/living/silicon/proc/init_id(idcard_type)
+/mob/living/silicon/proc/init_id(idcard_type /*: path */) as null
 	if(!idcard_type)
 		return
 	if(idcard)
@@ -99,11 +99,11 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	rel_set(src, nameof(idcard), new idcard_type(src))
 	set_id_info(idcard)
 
-/mob/living/silicon/proc/SetName(pickedName as text)
+/mob/living/silicon/proc/SetName(pickedName as text) as null
 	set_real_name(pickedName)
 	name = real_name
 
-/mob/living/silicon/proc/show_laws()
+/mob/living/silicon/proc/show_laws() as null
 	return
 
 /mob/living/silicon/drop_item(atom/Target)
@@ -111,14 +111,14 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 
 /// An EMP is an electrical injury that brings a power fault with it. Blocking
 /// components are asked before anything is pulsed, and the parent runs once.
-/mob/living/silicon/emp_act(severity, recursive)
+/mob/living/silicon/emp_act(severity as num, recursive as num)
 	if(in_godmode(src))
 		return EMP_PROTECT_SELF
 	. = ..()
 	if(. & EMP_PROTECT_SELF)
 		return
-	var/static/list/surge_by_severity = list(20, 15, 10, 5)
-	var/static/list/confusion_by_severity = list(5, 4, 3, 2)
+	var/static/list/surge_by_severity /*: list(num) */ = list(20, 15, 10, 5)
+	var/static/list/confusion_by_severity /*: list(num) */ = list(5, 4, 3, 2)
 	var/band = round(severity)
 	if(band >= 1 && band <= length(surge_by_severity))
 		injure(INJURY_ELECTRIC, surge_by_severity[band], emp_injury_zone(), null, 0, /datum/affliction/synthetic/power_fault)
@@ -128,13 +128,13 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	to_chat(src, span_danger("Warning: Electromagnetic pulse detected."), type = MESSAGE_TYPE_WARNING)
 
 /// Where an EMP surge lands. Robots route it past their armour plating.
-/mob/living/silicon/proc/emp_injury_zone()
+/mob/living/silicon/proc/emp_injury_zone() as /datum/robot_component
 	return null
 
-/mob/living/silicon/stun_effect_act(stun_amount, agony_amount, def_zone, used_weapon=null, electric = FALSE)
+/mob/living/silicon/stun_effect_act(stun_amount as num, agony_amount as num, def_zone as text, atom/used_weapon = null, electric = FALSE as num)
 	return	//immune
 
-/mob/living/silicon/electrocute_act(shock_damage, obj/source, siemens_coeff = 0.0, def_zone = null, stun = 1)
+/mob/living/silicon/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 0.0 as num, def_zone = null as text, stun = 1 as num)
 	if(shock_damage > 0)
 		fx_sparks(loc, 5)
 
@@ -159,10 +159,10 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	Proj.on_hit(src,2)
 	return 2
 
-/mob/living/silicon/apply_effect(effect = 0,effecttype = STUN, blocked = 0, check_protection = 1)
+/mob/living/silicon/apply_effect(effect = 0 as num,effecttype = STUN as text, blocked = 0 as num, check_protection = 1 as num)
 	return 0//The only effect that can hit them atm is flashes and they still directly edit so this works for now
 
-/proc/islinked(mob/living/silicon/robot/bot, mob/living/silicon/ai/ai)
+/proc/islinked(mob/living/silicon/robot/bot, mob/living/silicon/ai/ai) as num
 	if(!istype(bot) || !istype(ai))
 		return 0
 	if (bot.connected_ai == ai)
@@ -171,18 +171,18 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 
 // this function shows the health of the AI in the Status panel
 // TGPanel
-/mob/living/silicon/proc/show_system_integrity()
+/mob/living/silicon/proc/show_system_integrity() as text
 	if(!src.stat)
 		. = "System integrity: [round(vitality() * 100)]%"
 	else
 		. = "Systems nonfunctional"
 
 // This is a pure virtual function, it should be overwritten by all subclasses
-/mob/living/silicon/proc/show_malf_ai()
+/mob/living/silicon/proc/show_malf_ai() as text
 	return ""
 
 // this function displays the shuttles ETA in the status panel if the shuttle has been called
-/mob/living/silicon/proc/show_emergency_shuttle_eta()
+/mob/living/silicon/proc/show_emergency_shuttle_eta() as text
 	if(SSemergency_shuttle)
 		var/eta_status = SSemergency_shuttle.get_status_panel_eta()
 		if(eta_status)
@@ -197,7 +197,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	. += show_malf_ai()
 
 //can't inject synths
-/mob/living/silicon/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE)
+/mob/living/silicon/inject_refusal(mob/user, target_zone as text, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE as num)
 	return "The armoured plating is too tough."
 
 //Silicon mob language procs
@@ -212,7 +212,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		return TRUE
 	return FALSE
 
-/mob/living/silicon/add_language(language, can_speak=1)
+/mob/living/silicon/add_language(language as text, can_speak=1 as num)
 	var/datum/language/added_language = GLOB.all_languages[language]
 	if(!added_language)
 		return
@@ -223,10 +223,10 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		return 1
 
 /// knows(LANGUAGE_X, speaks = FALSE) learns a language the speech synthesizer leaves out.
-/mob/living/silicon/lifeform_learn(language, speaks = TRUE)
+/mob/living/silicon/lifeform_learn(language as text, speaks = TRUE as num)
 	return add_language(language, speaks)
 
-/mob/living/silicon/remove_language(rem_language)
+/mob/living/silicon/remove_language(rem_language /*: /datum/language|text */)
 	var/datum/language/removed_language = GLOB.all_languages[rem_language]
 	if(!removed_language)
 		return
@@ -234,7 +234,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	..(rem_language)
 	remove_speech_synthesizer_langs(removed_language)
 
-/mob/living/silicon/proc/toggle_sensor_mode() // to make borgs use omni starts here - Tank, clueless bird
+/mob/living/silicon/proc/toggle_sensor_mode() as num // to make borgs use omni starts here - Tank, clueless bird
 	if(sensor_type)
 		if(hud_used?.plane_holder)
 			//Enable the planes, its basically just AR-Bs
@@ -266,24 +266,24 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 // ends here
 
 /// The Set Pose HUD button: a description shown when someone examines you.
-/mob/living/silicon/proc/pose()
+/mob/living/silicon/proc/pose() as null
 	// A cancel answers "": the pose is cleared.
 	open_request(src, /datum/prompt/text, PROC_REF(silicon_pose_entered), answerer = src, title = "Pose", question = "This is [src]. It is...", timeout = 0)
 
-/mob/living/silicon/proc/silicon_pose_entered(datum/act/request/A)
+/mob/living/silicon/proc/silicon_pose_entered(datum/act/request/A) as null
 	var/text = A.answer ? A.answer.value : ""
 	pose = text ? strip_html_simple(text) : null
 
-/mob/living/silicon/proc/set_flavor()
+/mob/living/silicon/proc/set_flavor() as null
 	set name = "Set Flavour Text"
 	set desc = "Sets an extended description of your character's features."
 
 	open_request(src, /datum/prompt/text, PROC_REF(silicon_flavor_entered), answerer = src, title = "Flavour text", question = "Please enter your new flavour text.", default = bio.flavor_text, multiline = TRUE, timeout = 0)
 
-/mob/living/silicon/proc/silicon_flavor_entered(datum/act/request/A)
+/mob/living/silicon/proc/silicon_flavor_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/new_flavortext = strip_html_simple(A.answer.value)
+	var/new_flavortext = text_or_null(strip_html_simple(A.answer.value))
 	if(new_flavortext)
 		bio.flavor_text = new_flavortext
 
@@ -295,7 +295,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 	silicon_blast_ladder(A.packet.severity)
 	return OP_OK
 
-/mob/living/silicon/proc/silicon_blast_ladder(severity)
+/mob/living/silicon/proc/silicon_blast_ladder(severity as num) as null
 	if(!blinded)
 		flash_eyes()
 
@@ -323,7 +323,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 			if (stat != 2)
 				injure(INJURY_BLUNT, 30, null, null, 0, null, INJURE_SILENT)
 
-/mob/living/silicon/proc/receive_alarm(datum/alarm_handler/alarm_handler, datum/alarm/alarm, was_raised)
+/mob/living/silicon/proc/receive_alarm(datum/alarm_handler/alarm_handler, datum/alarm/alarm, was_raised) as null
 	if(!next_alarm_notice)
 		COOLDOWN_START(src, next_alarm_notice, (10 SECONDS))
 	if(alarm.hidden)
@@ -347,7 +347,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 		else
 			rel_add(Q, nameof(Q.cleared), alarm)
 
-/mob/living/silicon/proc/process_queued_alarms()
+/mob/living/silicon/proc/process_queued_alarms() as null
 	if(next_alarm_notice && (COOLDOWN_FINISHED(src, next_alarm_notice)))
 		next_alarm_notice = 0
 
@@ -382,11 +382,11 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon, REGISTRY_SILICONS)
 /// A silicon's pending alarm notices for one alarm handler: what was raised and what was cleared
 /// since the last notice. Owned by the silicon; the alarms themselves belong to their handler.
 /datum/silicon_alarm_queue
-	var/category
-	var/list/raised
-	var/list/cleared
+	var/category //: text|null
+	var/list/raised //: list(/datum/alarm)
+	var/list/cleared //: list(/datum/alarm)
 
-/datum/silicon_alarm_queue/New(category)
+/datum/silicon_alarm_queue/New(category as text)
 	..()
 	src.category = category
 
@@ -394,7 +394,7 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 	ref_many(nameof(raised))
 	ref_many(nameof(cleared))
 
-/mob/living/silicon/proc/raised_alarm(datum/alarm/A)
+/mob/living/silicon/proc/raised_alarm(datum/alarm/A) as null
 	to_chat(src, span_filter_warning("[A.alarm_name()]!"))
 
 /mob/living/silicon/ai/raised_alarm(datum/alarm/A)
@@ -403,13 +403,13 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 		cameratext += "[(cameratext == "")? "" : "|"]<A HREF='byond://?src=[REF(src)];switchcamera=[REF(C)]'>[C.c_tag]</A>"
 	to_chat(src, span_filter_warning("[A.alarm_name()]! ([(cameratext)? cameratext : "No Camera"])"))
 
-/mob/living/silicon/proc/is_traitor()
+/mob/living/silicon/proc/is_traitor() as num
 	return mind && (mind in antag_traitors().current_antagonists)
 
-/mob/living/silicon/proc/is_malf()
+/mob/living/silicon/proc/is_malf() as num
 	return mind && (mind in antag_malf().current_antagonists)
 
-/mob/living/silicon/proc/is_malf_or_traitor()
+/mob/living/silicon/proc/is_malf_or_traitor() as num
 	return is_traitor() || is_malf()
 
 /mob/living/silicon/adjustEarDamage()
@@ -422,18 +422,18 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 	rel_clear(src, nameof(cameraFollow))
 
 /// What a perspective change ends on this silicon: an AI's follow-camera mode.
-/mob/living/silicon/proc/reset_perspective_clear_follow()
+/mob/living/silicon/proc/reset_perspective_clear_follow() as null
 	return
 
 /mob/living/silicon/reset_perspective(atom/new_eye)
 	. = ..()
 	reset_perspective_clear_follow()
 
-/mob/living/silicon/flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = FALSE, visual = FALSE, type = /atom/movable/screen/fullscreen/flash)
+/mob/living/silicon/flash_eyes(intensity = FLASH_PROTECTION_MODERATE as num, override_blindness_check = FALSE as num, affect_silicon = FALSE as num, visual = FALSE as num, type /*: path */ = /atom/movable/screen/fullscreen/flash)
 	if(affect_silicon)
 		return ..()
 
-/mob/living/silicon/proc/clear_client()
+/mob/living/silicon/proc/clear_client() as null
 	//Handle job slot/tater cleanup.
 	var/job = mind.assigned_role
 
@@ -472,5 +472,5 @@ CAPABILITIES(/datum/silicon_alarm_queue)
 //			plane_holder?.set_vis(VIS_CH_BACKUP,FALSE)
 
 /// Silicon bodies draw no shock energy and trigger no grid warning or damage calculation.
-/mob/living/silicon/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0)
+/mob/living/silicon/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0 as num)
 	return 0

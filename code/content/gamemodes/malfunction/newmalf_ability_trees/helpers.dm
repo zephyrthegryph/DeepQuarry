@@ -1,7 +1,7 @@
 // Verb: ai_select_hardware()
 // Parameters: None
 // Description: Allows AI to select it's hardware module.
-/mob/living/silicon/ai/proc/malf_ai_select_hardware()
+/mob/living/silicon/ai/proc/malf_ai_select_hardware() as null
 	var/mob/living/silicon/ai/user = src
 
 	if(!ability_prechecks(user, 0, 1))
@@ -11,12 +11,12 @@
 		to_chat(user, "You have already selected your hardware.")
 		return
 
-	var/hardware_list = list()
-	for(var/H in typesof(/datum/malf_hardware))
-		var/datum/malf_hardware/HW = new H
+	var/list/hardware_list = list()
+	for(var/hardware_type in typesof(/datum/malf_hardware))
+		var/datum/malf_hardware/HW = new hardware_type
 		hardware_list += HW
 
-	var/possible_choices = list()
+	var/list/possible_choices = list()
 	for(var/datum/malf_hardware/H in hardware_list)
 		possible_choices += H.name
 
@@ -37,15 +37,20 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	name = "CPU"
 
 /datum/resource/cpu/available(datum/act/op/A)
-	var/mob/living/silicon/ai/AI = A.actor
-	if(!istype(AI) || !AI.research)
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/silicon/ai))
+		return 0
+	var/mob/living/silicon/ai/AI = acting_mob
+	if(!AI.research)
 		return 0
 	return AI.research.stored_cpu
 
-/datum/resource/cpu/refusal(datum/act/op/A, n)
-	var/mob/living/silicon/ai/AI = A.actor
-	if(istype(AI) && AI.research && AI.research.max_cpu < n)
-		return /datum/msg/malf/cpu_storage
+/datum/resource/cpu/refusal(datum/act/op/A, n as num)
+	var/mob/acting_mob = A.actor
+	if(istype(acting_mob, /mob/living/silicon/ai))
+		var/mob/living/silicon/ai/AI = acting_mob
+		if(AI.research && AI.research.max_cpu < n)
+			return /datum/msg/malf/cpu_storage
 	return /datum/msg/malf/cpu_short
 
 /datum/resource/cpu/commit(datum/reservation/R)
@@ -56,11 +61,11 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	return OP_OK
 
 /// The AI can still use an ability when its answer arrives: it malfunctions, has its research, and is neither hacking nor on backup power. Reads only.
-/mob/living/silicon/ai/proc/malf_able(datum/request/R)
+/mob/living/silicon/ai/proc/malf_able(datum/request/R) as num
 	return malfunctioning && research && !hacking && !APU_power
 
 /// malf_able() for an ability that works while the AI is busy or on backup power (the core self-destruct).
-/mob/living/silicon/ai/proc/malf_able_overridden(datum/request/R)
+/mob/living/silicon/ai/proc/malf_able_overridden(datum/request/R) /*returns: num|/datum/malf_research*/
 	return malfunctioning && research
 
 /// The hardware confirmation carries the piece the AI picked.
@@ -69,14 +74,14 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	ask_flags = ASK_CONSCIOUS
 	timeout = 0
 	/// The hardware type picked.
-	var/hardware_type
+	var/hardware_type //: path|null
 
-/mob/living/silicon/ai/proc/malf_hardware_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_hardware_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/silicon/ai/user = src
 	var/datum/malf_hardware/C
-	for(var/H in typesof(/datum/malf_hardware))
+	for(var/H /*: path /datum/malf_hardware */ in typesof(/datum/malf_hardware))
 		var/datum/malf_hardware/HW = new H
 		if(HW.name == A.answer.value)
 			C = HW
@@ -89,7 +94,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 		return
 	open_request_valid(user, /datum/prompt/yes_no/malf_hardware, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hardware_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, question = "[C.desc] - Is this what you want?", hardware_type = C.type)
 
-/mob/living/silicon/ai/proc/malf_hardware_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_hardware_confirmed(datum/act/request/A) as null
 	var/mob/living/silicon/ai/user = src
 	var/datum/prompt/yes_no/malf_hardware/ask = A.answer
 	if(!ask || !ask.value)
@@ -105,7 +110,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 // Verb: ai_help()
 // Parameters: None
 // Descriptions: Opens help file and displays it to the AI.
-/mob/living/silicon/ai/proc/malf_ai_help()
+/mob/living/silicon/ai/proc/malf_ai_help() as null
 	var/mob/living/silicon/ai/user = src
 
 	var/help = file2text('html/malf_ai.html')
@@ -119,7 +124,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 // Verb: ai_select_research()
 // Parameters: None
 // Description: Allows AI to select it's next research priority.
-/mob/living/silicon/ai/proc/malf_ai_select_research()
+/mob/living/silicon/ai/proc/malf_ai_select_research() as null
 	var/mob/living/silicon/ai/user = src
 
 	if(!ability_prechecks(user, 0, 1))
@@ -128,7 +133,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 	var/datum/malf_research/res = user.research
 	open_request(user, /datum/prompt/choice/malf_research_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_research_chosen), answerer = user, choices = res.available_abilities?.Copy())
 
-/mob/living/silicon/ai/proc/malf_research_chosen(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_research_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/living/silicon/ai/user = src
@@ -141,7 +146,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 // Proc: ability_prechecks()
 // Parameters 2 - (user - User which used this ability check_price - If different than 0 checks for ability CPU price too. Does NOT use the CPU time!)
 // Description: This is pre-check proc used to determine if the AI can use the ability.
-/proc/ability_prechecks(mob/living/silicon/ai/user = null, check_price = 0, override = 0)
+/proc/ability_prechecks(mob/living/silicon/ai/user = null, check_price = 0 as num, override = 0 as num) as num
 	if(!user)
 		return 0
 	if(!istype(user))
@@ -170,7 +175,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 // Proc: announce_hack_failure()
 // Parameters 2 - (user - hacking user, text - Used in alert text creation)
 // Description: Uses up certain amount of CPU power. Returns 1 on success, 0 on failure.
-/proc/announce_hack_failure(mob/living/silicon/ai/user = null, text)
+/proc/announce_hack_failure(mob/living/silicon/ai/user = null, text as text) as num
 	if(!user || !text)
 		return 0
 	var/fulltext = ""
@@ -191,8 +196,8 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 // Proc: get_unhacked_apcs()
 // Parameters: None
 // Description: Returns a list of all unhacked APCs
-/proc/get_unhacked_apcs(mob/living/silicon/ai/user)
-	var/list/H = list()
+/proc/get_unhacked_apcs(mob/living/silicon/ai/user) as /list /*returns: list(/obj/machinery/power/apc)*/
+	var/list/H /*: list(/obj/machinery/power/apc) */ = list()
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(A.hacker && A.hacker == user)
 			continue
@@ -202,39 +207,39 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 
 /// Asks the AI to pick one of `candidates` (atoms, listed by name) and calls `picked_proc` with the answer (`malf_picked()` finds the atom again).
 /// The ability's re-check (malf_able()) runs when the answer arrives.
-/mob/living/silicon/ai/proc/malf_pick_target(list/candidates, title, question, picked_proc)
-	var/list/names = list()
+/mob/living/silicon/ai/proc/malf_pick_target(list/candidates /*: list(/atom) */, title as text, question as text, picked_proc as text) as null
+	var/list/names /*: list(null|text) */ = list()
 	for(var/atom/candidate as anything in candidates)
 		names += malf_target_label(candidate)
 	open_request_valid(src, /datum/prompt/choice, picked_proc, TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = title, question = question, choices = names, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /// How a candidate is listed: its name and where it is, so identical machines can be told apart.
-/proc/malf_target_label(atom/candidate)
+/proc/malf_target_label(atom/candidate) as text
 	var/turf/where = get_turf(candidate)
 	return where ? "[candidate.name] ([where.x],[where.y],[where.z])" : candidate.name
 
 /// The candidate listed as `picked`, or null.
-/proc/malf_picked(list/candidates, picked)
+/proc/malf_picked(list/candidates /*: list(/atom) */, picked as text) as /atom
 	for(var/atom/candidate as anything in candidates)
 		if(malf_target_label(candidate) == picked)
 			return candidate
 	return null
 
 /// What the AI's camera eye sees nearby: the things of `type` within `range` of it (the old pickers listed the whole world).
-/mob/living/silicon/ai/proc/malf_visible(type, range = 7)
+/mob/living/silicon/ai/proc/malf_visible(type /*: path */, range = 7 as num) as /list /*returns: list(/atom)*/
 	var/atom/eye = active_eye() || src
-	var/list/found = list()
-	for(var/atom/candidate in view(range, eye))
+	var/list/found /*: list(/atom) */ = list()
+	for(var/atom/candidate in exterior_seen(range, eye))
 		if(istype(candidate, type))
 			found += candidate
 	return found
 
 // Helper procs which return lists of relevant mobs.
-/proc/get_unlinked_cyborgs(mob/living/silicon/ai/A)
+/proc/get_unlinked_cyborgs(mob/living/silicon/ai/A) as /list /*returns: list(/mob/living/silicon/robot)*/
 	if(!A || !istype(A))
 		return
 
-	var/list/L = list()
+	var/list/L /*: list(/mob/living/silicon/robot) */ = list()
 	for(var/mob/living/silicon/robot/RB in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(istype(RB, /mob/living/silicon/robot/drone))
 			continue
@@ -243,16 +248,16 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 		L.Add(RB)
 	return L
 
-/proc/get_linked_cyborgs(mob/living/silicon/ai/A)
+/proc/get_linked_cyborgs(mob/living/silicon/ai/A) as /list /*returns: list(/mob/living/silicon/robot)*/
 	if(!A || !istype(A))
 		return
 	return A.connected_robots
 
-/proc/get_other_ais(mob/living/silicon/ai/A)
+/proc/get_other_ais(mob/living/silicon/ai/A) as /list /*returns: list(/mob/living/silicon/ai)*/
 	if(!A || !istype(A))
 		return
 
-	var/list/L = list()
+	var/list/L /*: list(/mob/living/silicon/ai) */ = list()
 	for(var/mob/living/silicon/ai/AT in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(AT == A)
 			continue
@@ -261,6 +266,7 @@ MSG_DEF_SELF(malf/cpu_storage, "Your CPU storage is not large enough to use this
 
 
 /datum/prompt/choice/malf_research_target
+	value = null //: /datum/malf_research_ability|null
 	title = "Select Research"
 	question = "Select your next research target"
 	timeout = 0

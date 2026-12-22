@@ -75,15 +75,15 @@
 	data["red_switch"] = red_switch
 	data["green_switch"] = green_switch
 	data["blue_switch"] = blue_switch
-	var/list/merged_1 = ui_data_mob_living_bot_cleanbot_edCLN(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_mob_living_bot_cleanbot_edCLN(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /mob/living/bot/cleanbot/edCLN's window data.
-/mob/living/bot/cleanbot/edCLN/proc/ui_data_mob_living_bot_cleanbot_edCLN(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/mob/living/bot/cleanbot/edCLN/proc/ui_data_mob_living_bot_cleanbot_edCLN(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
+	var/list/data /*: list(text = num|text) */ = list()
 	data["version"] = "v3.0"
 	data["rgbpanel"] = TRUE
 	return data
@@ -93,25 +93,25 @@ CAPABILITIES(/mob/living/bot/cleanbot/edCLN)
 	op("green_switch", ui_act(), then(PROC_REF(ui_act_green_switch)))
 	op("blue_switch", ui_act(), then(PROC_REF(ui_act_blue_switch)))
 
-/mob/living/bot/cleanbot/edCLN/proc/ui_act_red_switch(datum/act/op/A)
+/mob/living/bot/cleanbot/edCLN/proc/ui_act_red_switch(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_red_switch(!red_switch)
 	to_chat(A.actor, span_notice("You flip the red switch [red_switch ? "on" : "off"]."))
 	return OP_OK
 
-/mob/living/bot/cleanbot/edCLN/proc/ui_act_green_switch(datum/act/op/A)
+/mob/living/bot/cleanbot/edCLN/proc/ui_act_green_switch(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_green_switch(!green_switch)
 	to_chat(A.actor, span_notice("You flip the green switch [green_switch ? "on" : "off"]."))
 	return OP_OK
 
-/mob/living/bot/cleanbot/edCLN/proc/ui_act_blue_switch(datum/act/op/A)
+/mob/living/bot/cleanbot/edCLN/proc/ui_act_blue_switch(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_blue_switch(!blue_switch)
 	to_chat(A.actor, span_notice("You flip the blue switch [blue_switch ? "on" : "off"]."))
 	return OP_OK
 
-/mob/living/bot/cleanbot/edCLN/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/cleanbot/edCLN/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!emagged)
 		if(user)
@@ -160,14 +160,14 @@ CAPABILITIES(/obj/item/secbot_assembly/edCLN_assembly)
 		stage(STAGE_EDCLN_ATTACHED, tool(TOOL_SCREWDRIVER), wait(4 SECONDS), begins(MSG(edcln/start_attach_mop)), then(PROC_REF(mop_attached)), undo = NO_UNDO),
 		stage(STAGE_EDCLN_FINISHED, item(/obj/item/cell), consumes(), wait(0), then(PROC_REF(finished)), undo = NO_UNDO))
 
-/obj/item/secbot_assembly/edCLN_assembly/proc/bucket_added(datum/act/op/A)
+/obj/item/secbot_assembly/edCLN_assembly/proc/bucket_added(datum/act/op/A) as num
 	name = "bucket/legs/frame assembly"
 	set_item_state("edCLN_bucket")
 	set_icon_state("edCLN_bucket")
 	to_chat(A.actor, span_notice("You add \the [A.held] to \the [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/edCLN_assembly/proc/bucket_welded(datum/act/op/A)
+/obj/item/secbot_assembly/edCLN_assembly/proc/bucket_welded(datum/act/op/A) as num
 	name = "bucketed frame assembly"
 	to_chat(A.actor, span_notice("You welded the bucket to \the [src]."))
 	return OP_OK
@@ -179,19 +179,19 @@ CAPABILITIES(/obj/item/secbot_assembly/edCLN_assembly)
 	to_chat(A.actor, span_notice("You add \the [A.held] to \the [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/edCLN_assembly/proc/wired_up(datum/act/op/A)
+/obj/item/secbot_assembly/edCLN_assembly/proc/wired_up(datum/act/op/A) as num
 	name = "wired ED-CLN assembly"
 	to_chat(A.actor, span_notice("You wire the ED-CLN assembly."))
 	return OP_OK
 
-/obj/item/secbot_assembly/edCLN_assembly/proc/mop_added(datum/act/op/A)
+/obj/item/secbot_assembly/edCLN_assembly/proc/mop_added(datum/act/op/A) as num
 	name = "mop ED-CLN assembly"
 	set_item_state("edCLN_mop")
 	set_icon_state("edCLN_mop")
 	to_chat(A.actor, span_notice("You add \the [A.held] to \the [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/edCLN_assembly/proc/mop_attached(datum/act/op/A)
+/obj/item/secbot_assembly/edCLN_assembly/proc/mop_attached(datum/act/op/A) as num
 	name = "mopped ED-CLN assembly"
 	to_chat(A.actor, span_notice("Mop attached."))
 	return OP_OK

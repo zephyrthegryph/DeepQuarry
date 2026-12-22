@@ -36,7 +36,7 @@ CAPABILITIES(/obj/effect/phase_shift)
 	every(2 SECONDS, then(PROC_REF(phase_shift_step)))
 
 /// Wears on whoever hides inside every 2 s; empty, the run does nothing.
-/obj/effect/phase_shift/proc/phase_shift_step(datum/act/timer/A)
+/obj/effect/phase_shift/proc/phase_shift_step(datum/act/timer/A) as null
 	if(!(locate_within(src, /mob/living)))
 		return
 	for(var/mob/living/L in contents)

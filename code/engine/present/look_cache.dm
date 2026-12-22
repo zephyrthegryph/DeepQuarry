@@ -14,36 +14,40 @@
 // is a draw that reads something its plan does not name.
 
 /// TRUE: the cache serves hits. FALSE: every draw builds its look (the before of the cost measurement).
-GLOBAL_VAR_INIT(look_cache_on, TRUE)
-/// Key -> the finished /datum/look. Bounded (LOOK_CACHE_MAX); a full cache is emptied and counted.
-GLOBAL_ALIST_EMPTY(look_cache)
+GLOBAL_VAR_INIT(look_cache_on, TRUE) //: num|null
+/// Key -> the finished /datum/look. Bounded (LOOK_CACHE_MAX); trim a small batch at capacity. Count entries explicitly because alist length scans the table.
+GLOBAL_ALIST_EMPTY(look_cache) //: alist(text = /datum/look)
+GLOBAL_VAR_INIT(look_cache_size, 0) //: num|null
 #define LOOK_CACHE_MAX 40000
 /// What the type cache holds for a type the cache never serves.
 #define LOOK_CACHE_NEVER "never"
 /// Draws served by the cache (no look built), draws that built and stored a look, draws that built one the cache could not hold (the holder or the look
-/// is not cacheable), and the times the cache was emptied for size.
-GLOBAL_VAR_INIT(look_cache_hits, 0)
-GLOBAL_VAR_INIT(look_cache_misses, 0)
-GLOBAL_VAR_INIT(look_cache_bypassed, 0)
-GLOBAL_VAR_INIT(look_cache_flushed, 0)
+/// is not cacheable), and the times the cache was trimmed for size.
+GLOBAL_VAR_INIT(look_cache_hits, 0) //: num|null
+GLOBAL_VAR_INIT(look_cache_misses, 0) //: num|null
+GLOBAL_VAR_INIT(look_cache_bypassed, 0) //: num|null
+GLOBAL_VAR_INIT(look_cache_flushed, 0) //: num|null
 /// Looks built by the builder (refresh_look_draw() runs draw()): the cache's hit path adds none.
-GLOBAL_VAR_INIT(look_builds, 0)
+GLOBAL_VAR_INIT(look_builds, 0) //: num|null
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// TRUE: a hit is checked against a fresh draw (a stale hit stack_traces). The hit-path test turns it off to count builds.
-GLOBAL_VAR_INIT(look_cache_verify, TRUE)
-GLOBAL_VAR_INIT(look_cache_drift_expected, FALSE)
+GLOBAL_VAR_INIT(look_cache_verify, TRUE) //: num|null
+GLOBAL_VAR_INIT(look_cache_drift_expected, FALSE) //: num|null
 #endif
 
 /// Type path -> the holder vars its key names (a list), or LOOK_CACHE_NEVER for a type the cache never serves.
-DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build), SC_NEVER)
+DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build), SC_NEVER) //: list(path = text|list(text))
 
 /// `sample` is the first atom of the type to be keyed: its vars say which names the plan names are the holder's own.
-/proc/look_cache_vars_build(atom/sample)
+/proc/look_cache_vars_build(atom/sample) /*returns: text|list(text)*/
 	var/type = sample.type
 	if(ispath(type, /mob) || ispath(type, /area))
 		return LOOK_CACHE_NEVER
 	var/list/plan = plan_of(type)
 	if(!length(plan) || plan_type_fallback(type))
+		return LOOK_CACHE_NEVER
+	// A lookup can change while its numeric selector and every local field stay equal.
+	if(length(sample.generated_lookup_reads("draw")))
 		return LOOK_CACHE_NEVER
 	if(derived_generated_draw_keys(sample))
 		return LOOK_CACHE_NEVER // a draw that reads a published key (a machine's stat, a slot's occupancy) reads state no var of the holder carries
@@ -71,7 +75,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 /// One value of a look cache key, written so that no two different values (or runs of values) give the same key text: text is tagged "t" and its
 /// "|" and "\" are escaped (a1 = "x|y", a2 = "z" must not key like a1 = "x", a2 = "y|z"), a file "f", null "_", so neither collides with a number,
 /// a path or the "~" of a look-set base var.
-/proc/look_key_part(v)
+/proc/look_key_part(v /*: /icon|text */) as text
 	if(isnull(v))
 		return "_"
 	if(istext(v))
@@ -81,12 +85,12 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	return "[v]"
 
 /// `text` with "\" and "|" escaped, for look_key_part().
-/proc/look_key_escape(text)
+/proc/look_key_escape(text as text) as text
 	return replacetext(replacetext(text, "\\", "\\\\"), "|", "\\!")
 
 /// The cache key of `A`'s next draw, or null when A is not cacheable now. `base` FALSE leaves the base vars (icon_state, dir, ...) out: the key of the
 /// vars the type's draw names alone, which is what the default-look stamp compares (a space turf's icon_state differs per turf and its draw reads none).
-/proc/look_cache_key(atom/A, base = TRUE as num)
+/proc/look_cache_key(atom/A, base = TRUE as num) as text
 	if(!GLOB.look_cache_on)
 		return null
 	var/list/names = CACHED_KEY(look_cache_vars_of, A.type, A)
@@ -94,7 +98,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 		return null
 	if(LAZYLEN(A.rx?.activations) && look_cache_granted(A))
 		return null // a look layer a grant brings (a held condition) is state the key cannot see
-	var/list/parts = list("[A.type]")
+	var/list/parts /*: list(null|num|text) */ = list("[A.type]")
 	for(var/name in names)
 		var/value = A.get_var_by_name(name)
 		if(!(isnull(value) || isnum(value) || istext(value) || ispath(value) || (isfile(value) && length("[value]"))))
@@ -118,7 +122,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	return jointext(parts, "|")
 
 /// TRUE when `A` carries a running grant its type's table does not declare itself (a held condition, a granted capability).
-/proc/look_cache_granted(atom/A)
+/proc/look_cache_granted(atom/A) as num
 	var/datum/type_table/T = table_of(A)
 	for(var/datum/activation/act as anything in A.rx?.activations)
 		if(act.dead || !act.runs || T.caps[act.def.key])
@@ -127,7 +131,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	return FALSE
 
 /// Whether the finished look in `L` may be held: plain data that builds the same for any holder with the same key.
-/proc/look_cache_storable(datum/look/L)
+/proc/look_cache_storable(datum/look/L) as num
 	if(!L.touched || L.watched || L.watched_worn || L.watched_looks || L.effects || L.flick_state || L.vis || L.underlays)
 		return FALSE
 	for(var/entry in L.overlays)
@@ -136,7 +140,7 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	return TRUE
 
 /// A copy of the builder's finished look, as the cache holds it.
-/proc/look_cache_copy(datum/look/L, key)
+/proc/look_cache_copy(datum/look/L, key as text) as /datum/look
 	var/datum/look/C = new
 	C.icon_state = L.icon_state
 	C.icon = L.icon
@@ -163,15 +167,25 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 	return C
 
 /// Holds `L` (just built, look key `look_key`) under `cache_key`.
-/proc/look_cache_store(cache_key, datum/look/L, look_key)
-	var/list/held = GLOB.look_cache
-	if(length(held) >= LOOK_CACHE_MAX)
-		held.Cut()
-		GLOB.look_cache_flushed++
+/proc/look_cache_store(cache_key as text, datum/look/L, look_key as text) as null
+	var/list/held /*: list(text = /datum/look|null) */ = GLOB.look_cache
+	if(!held[cache_key])
+		if(GLOB.look_cache_size >= LOOK_CACHE_MAX)
+			// Snapshot keys before removing them. An alist has no guaranteed recency order.
+			var/list/victims = list()
+			for(var/k in held)
+				victims += k
+				if(length(victims) >= 64)
+					break
+			for(var/k in victims)
+				held -= k
+			GLOB.look_cache_size -= length(victims)
+			GLOB.look_cache_flushed++
+		GLOB.look_cache_size++
 	held[cache_key] = look_cache_copy(L, look_key)
 
 /// Serves `A` its draw from the cache entry `hit`: nothing is built. Returns the look key, as refresh_look() does.
-/proc/look_cache_serve(atom/A, datum/look/hit)
+/proc/look_cache_serve(atom/A, datum/look/hit) as text
 	GLOB.look_cache_hits++
 	var/datum/rx_state/S = rx_of(A)
 	if(hit.made_key == S.look_key)
@@ -198,22 +212,22 @@ DECLARE_SHARED_CACHE(look_cache_vars_of, GLOBAL_PROC_REF(look_cache_vars_build),
 // ---- what a draw costs, by type ----
 
 /// Type path -> list(draws, ms in all, then a count per cost bucket (look_cost_bounds)). Every draw adds to it, served or built.
-GLOBAL_ALIST_EMPTY(look_cost)
+GLOBAL_ALIST_EMPTY(look_cost) //: alist(path = list(num))
 /// The upper bound (ms) of each cost bucket; a draw over the last is counted in the one past it.
-GLOBAL_LIST_INIT(look_cost_bounds, list(0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5))
-GLOBAL_VAR_INIT(look_cost_hit_ms, 0)
-GLOBAL_VAR_INIT(look_cost_built_ms, 0)
-GLOBAL_VAR_INIT(look_cost_all_draws, 0)
-GLOBAL_VAR_INIT(look_cost_all_ms, 0)
+GLOBAL_LIST_INIT(look_cost_bounds, list(0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5)) //: list(num)
+GLOBAL_VAR_INIT(look_cost_hit_ms, 0) //: num|null
+GLOBAL_VAR_INIT(look_cost_built_ms, 0) //: num|null
+GLOBAL_VAR_INIT(look_cost_all_draws, 0) //: num|null
+GLOBAL_VAR_INIT(look_cost_all_ms, 0) //: num|null
 
 /// A row of look_cost, empty.
-/proc/look_cost_row()
-	var/list/row = list(0, 0)
+/proc/look_cost_row() as /list /*returns: list(num)*/
+	var/list/row /*: list(num) */ = list(0, 0)
 	for(var/i in 1 to length(GLOB.look_cost_bounds) + 1)
 		row += 0
 	return row
 
-/proc/look_cost_note(type, ms, hit)
+/proc/look_cost_note(type /*: path */, ms as num, hit as num) as null
 	var/list/row = GLOB.look_cost[type]
 	if(!row)
 		row = look_cost_row()
@@ -234,7 +248,7 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 		GLOB.look_cost_built_ms += ms
 
 /// The p95 draw cost of a row: the upper bound of the bucket the 95th percentile draw fell in.
-/proc/look_cost_p95(list/row)
+/proc/look_cost_p95(list/row) as num
 	var/target = row[1] * 0.95
 	var/seen = 0
 	var/last = length(GLOB.look_cost_bounds)
@@ -245,49 +259,49 @@ GLOBAL_VAR_INIT(look_cost_all_ms, 0)
 	return 0
 
 /// Draw cost over every draw (mean and p95 ms) and the `top` types by time spent, as one line.
-/proc/look_cost_text(top = 5 as num)
+/proc/look_cost_text(top = 5 as num) as text
 	var/draws = GLOB.look_cost_all_draws
 	var/list/all = look_cost_row()
-	var/list/ranked = list()
+	var/list/ranked /*: list(text = num) */ = list()
 	for(var/type in GLOB.look_cost)
-		var/list/row = GLOB.look_cost[type]
+		var/list/row /*: list(num) */ = GLOB.look_cost[type]
 		for(var/i in 3 to length(all))
 			all[i] += row[i]
 		ranked["[type]"] = row[2]
 	all[1] = draws
 	var/text = "draw cost: mean [draws ? round(GLOB.look_cost_all_ms / draws, 0.0001) : 0] ms, p95 [draws ? look_cost_p95(all) : 0] ms over [draws] draws"
 	for(var/best in look_report_top(ranked, top))
-		var/list/row = GLOB.look_cost[text2type(best)]
+		var/list/row /*: list(num) */ = GLOB.look_cost[text2type(best)]
 		text += "; [best] x[row[1]] mean [round(row[2] / row[1], 0.0001)] p95 [look_cost_p95(row)] ms"
 	return text
 
 // ---- what each type's draws did: served, built and stored, built and not held, built with no key, built and empty ----
 
 /// Type path -> list(served, built and stored, built and not held, built with no cache key, built and drew nothing), counted for applied draws only.
-GLOBAL_ALIST_EMPTY(look_kinds)
+GLOBAL_ALIST_EMPTY(look_kinds) //: alist(path = list(num))
 
-/proc/look_kind_note(type, kind)
-	var/list/row = GLOB.look_kinds[type]
+/proc/look_kind_note(type /*: path */, kind as num) as null
+	var/list/row /*: list(num) */ = GLOB.look_kinds[type]
 	if(!row)
 		row = list(0, 0, 0, 0, 0)
 		GLOB.look_kinds[type] = row
 	row[kind]++
 
 /// The `top` types whose draws ran draw() most (everything but a served hit), with how each of their draws went: the types a boot should not be drawing.
-/proc/look_kinds_text(top = 12 as num)
-	var/list/ranked = list()
+/proc/look_kinds_text(top = 12 as num) as text
+	var/list/ranked /*: list(text = num) */ = list()
 	for(var/type in GLOB.look_kinds)
-		var/list/row = GLOB.look_kinds[type]
+		var/list/row /*: list(num) */ = GLOB.look_kinds[type]
 		ranked["[type]"] = row[LOOK_KIND_STORED] + row[LOOK_KIND_BYPASSED] + row[LOOK_KIND_NOKEY] + row[LOOK_KIND_EMPTY]
 	var/text = "draws that ran draw() by type (type: built stored/held not/no key/empty, served)"
 	for(var/best in look_report_top(ranked, top))
 		if(!ranked[best])
 			break
-		var/list/row = GLOB.look_kinds[text2type(best)]
+		var/list/row /*: list(num) */ = GLOB.look_kinds[text2type(best)]
 		text += "; [best]: [ranked[best]] ([row[LOOK_KIND_STORED]]/[row[LOOK_KIND_BYPASSED]]/[row[LOOK_KIND_NOKEY]]/[row[LOOK_KIND_EMPTY]], [row[LOOK_KIND_HIT]] served)"
 	return text
 
 /// The cache's counters, for the look log line.
-/proc/look_cache_text()
+/proc/look_cache_text() as text
 	var/served = GLOB.look_cache_hits + GLOB.look_cache_misses
-	return "cache: [GLOB.look_cache_hits] hits, [GLOB.look_cache_misses] misses ([served ? round(100 * GLOB.look_cache_hits / served, 0.1) : 0]% hit rate), [GLOB.look_cache_bypassed] bypassed, [length(GLOB.look_cache)] held, flushed [GLOB.look_cache_flushed]x; looks built [GLOB.look_builds]"
+	return "cache: [GLOB.look_cache_hits] hits, [GLOB.look_cache_misses] misses ([served ? round(100 * GLOB.look_cache_hits / served, 0.1) : 0]% hit rate), [GLOB.look_cache_bypassed] bypassed, [GLOB.look_cache_size] held, trimmed [GLOB.look_cache_flushed]x; looks built [GLOB.look_builds]"

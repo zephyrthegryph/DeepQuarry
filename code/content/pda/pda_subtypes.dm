@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/pda/mime)
 	after_init(0, then(PROC_REF(silence_messenger)))
 
 /// Mimes keep their messenger silent.
-/obj/item/pda/proc/silence_messenger(datum/act/timer/A)
+/obj/item/pda/proc/silence_messenger(datum/act/timer/A) as null
 	var/datum/data/pda/app/M = find_program(/datum/data/pda/app/messenger)
 	if(M)
 		M.set_notify_silent(TRUE)
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/item/pda/librarian)
 	icon_state = "NONE"
 	detonate = 0
 	spam_proof = TRUE // Spam messages don't actually work and its difficult to disable these.
-	var/list/cartridges_to_send_to
+	var/list/cartridges_to_send_to //: list(path)
 
 /obj/item/pda/multicaster/starting_programs()
 	return list(

@@ -8,7 +8,7 @@
 	issuer_faction = REPUTATION_FACTION_WORKERS_UNION
 	reward = 3200
 
-/datum/contract_definition/social/program/mutual_aid/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/mutual_aid/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "coordinator", "Mutual-aid coordinator", "Allocates resources and resolves interdepartmental priorities.", list(DEPARTMENT_COMMAND), 1, 2)
 	add_social_role(contract, "recipient", "Funded department lead", "Accepts funding and delivers a useful project for station operation.", list(DEPARTMENT_ENGINEERING, DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_SECURITY, DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN, DEPARTMENT_SYNTHETIC), 3, 7)

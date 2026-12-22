@@ -22,7 +22,7 @@ MATERIAL_MIX(/obj/item/fixture_matter_test, list(MAT_STEEL = 100, MAT_GLASS = 50
 
 /// Whether two material lists hold the same materials and amounts (within float noise).
 /// Null and empty are the same: made of nothing.
-/proc/matter_lists_equal(list/a, list/b)
+/proc/matter_lists_equal(list/a, list/b /*: list(text = num) */) as num
 	if(!length(a) || !length(b))
 		return !length(a) && !length(b)
 	if(length(a) != length(b))
@@ -34,10 +34,10 @@ MATERIAL_MIX(/obj/item/fixture_matter_test, list(MAT_STEEL = 100, MAT_GLASS = 50
 			return FALSE
 	return TRUE
 
-/proc/matter_text(list/L)
+/proc/matter_text(list/L) as text
 	return length(L) ? json_encode(L) : "nothing"
 
-/proc/matter_sum(list/L)
+/proc/matter_sum(list/L) as num
 	. = 0
 	for(var/mat in L)
 		. += L[mat]

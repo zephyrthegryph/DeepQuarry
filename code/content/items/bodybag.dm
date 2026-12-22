@@ -19,12 +19,12 @@ CAPABILITIES(/obj/item/bodybag)
 	op("unfold", in_hand(), label("Unfold"), needs(req(PROC_REF(can_unfold))), then(PROC_REF(unfolded)))
 
 /// Unfolding must leave a refused folded bag and its owned injector intact: where it is carried must let it go.
-/obj/item/bodybag/proc/can_unfold(datum/act/op/A)
+/obj/item/bodybag/proc/can_unfold(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/reason = read_once(loc?.release_refusal(src, A.actor)) // where the bag is carried and whether that lets it go are sampled when it is unfolded
 	return isnull(reason) ? null : (reason || /datum/msg/op/not_available)
 
 /// The floor structure this folded bag makes.
-/obj/item/bodybag/proc/unfolded_type()
+/obj/item/bodybag/proc/unfolded_type() /*returns: path*/
 	if(cryogenic)
 		return /obj/structure/closet/body_bag/cryobag
 	if(robotic)
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/bodybag)
 	return /obj/structure/closet/body_bag
 
 /// The folded item is released from where it is carried, the floor structure is made (and takes the injector the folded bag owned), and the folded bag is used up.
-/obj/item/bodybag/proc/unfolded(datum/act/op/A)
+/obj/item/bodybag/proc/unfolded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!loc.release_to(src, user.loc, null, user))
 		return OP_REFUSED
@@ -96,11 +96,11 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	op("fold", at_target(/mob/living), gesture(GESTURE_DRAG), label("Fold up"), when(req(PROC_REF(dragged_onto_self))), then(PROC_REF(folded_up)))
 
 /// The label the pen was asked for is put on the bag (an empty one leaves the bag as it was).
-/obj/structure/closet/body_bag/proc/labelled(datum/act/op/A)
+/obj/structure/closet/body_bag/proc/labelled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(in_range(src, user) || loc == user))
 		return OP_REFUSED
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/t = sanitizeSafe(R?.value, MAX_NAME_LEN)
 	if(t)
 		name = "body bag - [t]"
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	return OP_OK
 
 /// The tag comes off.
-/obj/structure/closet/body_bag/proc/label_cut(datum/act/op/A)
+/obj/structure/closet/body_bag/proc/label_cut(datum/act/op/A) as num
 	name = "body bag"
 	set_has_label(FALSE)
 	return OP_OK
@@ -126,11 +126,11 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	return 0
 
 /// The bag is dragged onto the one dragging it.
-/obj/structure/closet/body_bag/proc/dragged_onto_self(datum/act/op/A)
+/obj/structure/closet/body_bag/proc/dragged_onto_self(datum/act/op/A) /*returns: path*/
 	return (A.target == A.actor) ? null : /datum/msg/req_failed
 
 /// The bag folds back into its item where it lay (a human only, and only while it is shut and empty). A cryo bag keeps its injector.
-/obj/structure/closet/body_bag/proc/folded_up(datum/act/op/A)
+/obj/structure/closet/body_bag/proc/folded_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(in_range(src, user) || user.contents.Find(src)))
 		return OP_OK
@@ -144,22 +144,22 @@ CAPABILITIES(/obj/structure/closet/body_bag)
 	return OP_OK
 
 /// What the folded item takes from the bag it comes from (a stasis bag hands its injector on).
-/obj/structure/closet/body_bag/proc/fold_into_item(obj/item/bodybag/folded)
+/obj/structure/closet/body_bag/proc/fold_into_item(obj/item/bodybag/folded) as /obj/item/bodybag
 	return folded
 
-/obj/structure/closet/body_bag/relaymove(mob/user,direction)
+/obj/structure/closet/body_bag/relaymove(mob/user,direction as num)
 	if(src.loc != get_turf(src))
 		src.loc.relaymove(user,direction)
 	else
 		..()
 
-/obj/structure/closet/body_bag/proc/get_occupants()
-	var/list/occupants = list()
+/obj/structure/closet/body_bag/proc/get_occupants() as /list /*returns: list(/mob/living/carbon/human)*/
+	var/list/occupants /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/H in contents)
 		occupants += H
 	return occupants
 
-/obj/structure/closet/body_bag/proc/update(broadcast=0)
+/obj/structure/closet/body_bag/proc/update(broadcast=0 as num) as null
 	if(istype(loc, /obj/structure/morgue))
 		var/obj/structure/morgue/M = loc
 		M.update(broadcast)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 		return tank.air_contents
 	..()
 
-/obj/structure/closet/body_bag/cryobag/proc/inject_occupant(mob/living/carbon/human/H)
+/obj/structure/closet/body_bag/cryobag/proc/inject_occupant(mob/living/carbon/human/H) as null
 	if(!syringe)
 		return
 
@@ -281,21 +281,21 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 			. += L.examine(user)
 
 /// Loading an injector must respect its current holder's release rules, and the bag takes one.
-/obj/structure/closet/body_bag/cryobag/proc/can_insert_injector(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/proc/can_insert_injector(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	if(syringe)
 		return /datum/msg/cryobag/has_injector
 	var/reason = read_once(A.held.loc?.release_refusal(A.held, A.actor)) // where the injector is carried and whether that lets it go are sampled when it is put in
 	return isnull(reason) ? null : (reason || /datum/msg/op/not_available)
 
 /// A shut stasis bag is scanned through its skin: every one inside is read by the analyzer.
-/obj/structure/closet/body_bag/cryobag/proc/analyser_used(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/proc/analyser_used(datum/act/op/A) as num
 	var/obj/item/healthanalyzer/analyzer = A.held
 	for(var/mob/living/L in contents)
 		analyzer.attack(L, A.actor)
 	return OP_OK
 
 /// The injector goes into the bag's slot, out of the hand, and into whoever is already zipped in.
-/obj/structure/closet/body_bag/cryobag/proc/injector_inserted(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/proc/injector_inserted(datum/act/op/A) as num
 	var/obj/item/reagent_containers/syringe/loaded = A.held
 	if(!loaded.loc.release_to(loaded, get_turf(src), null, A.actor))
 		return OP_REFUSED
@@ -308,13 +308,13 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 	return OP_OK
 
 /// There is an injector to take out, and the bag has not been used.
-/obj/structure/closet/body_bag/cryobag/proc/injector_removable(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/proc/injector_removable(datum/act/op/A) /*returns: path*/
 	if(syringe && !used)
 		return null
 	return used ? /datum/msg/cryobag/injector_stuck : /datum/msg/cryobag/no_injector
 
 /// The injector is pried out onto the floor.
-/obj/structure/closet/body_bag/cryobag/proc/injector_removed(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/proc/injector_removed(datum/act/op/A) as num
 	syringe.forceMove(src.loc)
 	rel_take(src, nameof(syringe))
 	return OP_OK
@@ -327,3 +327,6 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag)
 
 // The injector is kept in nullspace (never ejected with the contents): owned (implicit OWN,
 // deleted with the bag) by the folded bag or the unfolded cryobag, moved with own_transfer().
+
+/obj/structure/closet/body_bag/keeps_grid_items()
+	return FALSE

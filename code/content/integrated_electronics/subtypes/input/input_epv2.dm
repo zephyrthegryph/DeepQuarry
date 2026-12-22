@@ -25,7 +25,7 @@
 	var/datum/exonet_protocol/exonet = null
 	var/obj/machinery/exonet_node/node = null
 
-/obj/item/integrated_circuit/input/EPv2/proc/get_connection_to_tcomms()
+/obj/item/integrated_circuit/input/EPv2/proc/get_connection_to_tcomms() as num
 	if(node && node.on)
 		return can_telecomm(src,node)
 	return 0
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/integrated_circuit/input/EPv2)
 	ref_one(nameof(node), /obj/machinery/exonet_node)
 	owns_one(nameof(exonet), /datum/exonet_protocol, starts = /datum/exonet_protocol)
 
-/obj/item/integrated_circuit/input/EPv2/proc/prepare_exonet_address()
+/obj/item/integrated_circuit/input/EPv2/proc/prepare_exonet_address() as null
 	exonet.make_address("EPv2_circuit-[handle_text(handle_of(src))]")
 	desc += "<br>This circuit's EPv2 address is: [exonet.address]"
 	rel_set(src, nameof(node), get_exonet_node())

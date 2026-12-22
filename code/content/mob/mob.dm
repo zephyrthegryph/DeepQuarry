@@ -16,7 +16,7 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	registry_join(stat == DEAD ? REGISTRY_DEAD_MOBS : REGISTRY_LIVING_MOBS, src) // ALLOW(decl): registry picked by stat
 
 
-/mob/on_destroy(force)//This makes sure that mobs withGLOB.clients/keys are not just deleted from the game.
+/mob/on_destroy(force as num)//This makes sure that mobs withGLOB.clients/keys are not just deleted from the game.
 	publish_mob_chunk(src, FALSE)
 	if(client)
 		stack_trace("Mob with client has been deleted.")
@@ -47,25 +47,25 @@ REGISTRY_MEMBERSHIP(/mob/living, REGISTRY_FORCED_AMBIANCE)
 	//return QDEL_HINT_HARDDEL_NOW
 
 /// The area it starts in (preset): what the gravity checks read before it ever enters an area.
-/mob/proc/start_lastarea(target)
+/mob/proc/start_lastarea(target) as /area
 	return get_area(src)
 
 /// Its own keyboard input to start with (the focus relation's starting occupant).
-/mob/proc/start_focus(current, mapload)
+/mob/proc/start_focus(current /*: /datum|path|null */, mapload as num) as /mob
 	return src
 
 /// Called from base of /mob/Initialise : (mob)
 ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_created)
 
 /// The world hears of it, then its size, mob chunk and creation log, once its Initialize() chain has returned (a setup() hook of /mob): a rolled size_multiplier or icon scale (rolls()) is in place by then.
-/mob/proc/finish_mob_setup()
+/mob/proc/finish_mob_setup() as null
 	PUBLISH(WORLD_NOTICE_BUS, world_mob_created, mob = src)
 	update_transform() // Some mobs may start bigger or smaller than normal.
 	publish_mob_chunk(src, TRUE)
 	log_mob_tag(src, "TAG: [tag] CREATED: [key_name(src)] \[[type]\]")
 	//return QDEL_HINT_HARDDEL_NOW Just keep track of mob references. They delete SO much faster now.
 
-/mob/show_message(msg, type, alt, alt_type, chat_type)
+/mob/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 
 	if(!client && !teleop())	return
 
@@ -99,7 +99,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 // message is the message output to anyone who can see e.g. "[src] does something!"
 // self_message (optional) is what the src mob sees  e.g. "You do something!"
 // blind_message (optional) is what blind people will hear e.g. "You hear something!"
-/mob/visible_message(message, self_message, blind_message, list/exclude_mobs = null, range = world.view, runemessage, chat_type)
+/mob/visible_message(message as text, self_message as num|text, blind_message as text, list/exclude_mobs /*: list(/mob) */ = null, range = world.view as num, runemessage as text, chat_type as text)
 	if(self_message)
 		if(LAZYLEN(exclude_mobs))
 			exclude_mobs |= src
@@ -114,11 +114,11 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 // If drain_check is set it will not actually drain power, just return a value.
 // If surge is set, it will destroy/damage the recipient and not return any power.
 // Not sure where to define this, so it can sit here for the rest of time.
-/atom/proc/drain_power(drain_check,surge, amount = 0)
+/atom/proc/drain_power(drain_check as num,surge as num, amount = 0 as num) as num
 	return -1
 
 // used for petrification machines
-/proc/get_ultimate_mob(atom/source)
+/proc/get_ultimate_mob(atom/source) as /mob
 	READS_FROM(source)
 	var/mob/ultimate_mob
 	var/atom/to_check = source.loc
@@ -135,7 +135,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 // self_message (optional) is what the src mob hears.
 // deaf_message (optional) is what deaf people will see.
 // hearing_distance (optional) is the range, how many tiles away the message can be heard.
-/mob/audible_message(message, deaf_message, hearing_distance, self_message, radio_message, runemessage, chat_type)
+/mob/audible_message(message as text, deaf_message as text, hearing_distance as num, self_message as text, radio_message as text, runemessage as text, chat_type as text)
 
 	var/range = hearing_distance || world.view
 	var/list/hear = get_mobs_and_objs_in_view_fast(get_turf(src),range,remote_ghosts = FALSE)
@@ -162,7 +162,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 			M.create_chat_message(src, "[runemessage || message]", FALSE, list("emote"), audible = FALSE)
 
 /// `who` was the last to push, drag or grab this mob: remembered when it is a carbon, else the old assailant is forgotten (LAssailant is a weak slot).
-/mob/proc/note_assailant(mob/living/who)
+/mob/proc/note_assailant(mob/living/who) as null
 	if(iscarbon(who))
 		STATE_REF_SET(src, attacker, LAssailant, who)
 	else
@@ -177,7 +177,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 /mob/proc/teleop() as /mob
 	return STATE_REF(src, mob_misc, teleop)
 
-/mob/proc/findname(msg)
+/mob/proc/findname(msg) /*returns: num|/mob*/
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if (M.real_name == text("[]", msg))
 			return M
@@ -186,29 +186,29 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 #define UNBUCKLED 0
 #define PARTIALLY_BUCKLED 1
 #define FULLY_BUCKLED 2
-/mob/proc/buckled()
+/mob/proc/buckled() as num
 	// Preliminary work for a future buckle rewrite,
 	// where one might be fully restrained (like an elecrical chair), or merely secured (shuttle chair, keeping you safe but not otherwise restrained from acting)
 	if(!src?.buckled_to())
 		return UNBUCKLED
 	return restrained() ? FULLY_BUCKLED : PARTIALLY_BUCKLED
 
-/mob/proc/is_blind()
+/mob/proc/is_blind() as num
 	return ((sdisabilities & BLIND) || blinded || incapacitated(INCAPACITATION_KNOCKOUT))
 
-/mob/proc/is_deaf()
+/mob/proc/is_deaf() as num
 	return ((sdisabilities & DEAF) || has_status(STAT_DEAFENED) || incapacitated(INCAPACITATION_KNOCKOUT))
 
-/mob/proc/is_paralyzed()
+/mob/proc/is_paralyzed() as num
 	return status_units(STAT_PARALYZED)
 
-/mob/proc/is_physically_disabled()
+/mob/proc/is_physically_disabled() as num
 	return incapacitated(INCAPACITATION_DISABLED)
 
-/mob/proc/cannot_stand()
+/mob/proc/cannot_stand() as num
 	return incapacitated(INCAPACITATION_KNOCKDOWN)
 
-/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT) as num
+/mob/proc/incapacitated(incapacitation_flags = INCAPACITATION_DEFAULT as num) as num
 	if((incapacitation_flags & INCAPACITATION_STUNNED) && has_status(STAT_STUNNED))
 		return 1
 
@@ -234,7 +234,7 @@ ACTION(world_mob_created, mob/mob, FIXED, notice = /datum/notice/world_mob_creat
 #undef PARTIALLY_BUCKLED
 #undef FULLY_BUCKLED
 
-/mob/proc/restrained()
+/mob/proc/restrained() as num
 	return
 
 /// From base of /mob/proc/reset_perspective() : ()
@@ -246,7 +246,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
  * reset_perspective() set eye to common default : mob on turf, loc otherwise. If the client mob is inside an object with REMOTEVIEW_ON_ENTER, it will restart that object's remote view.
  * reset_perspective(thing) set the eye to the thing (if it's equal to current default reset to mob perspective). This ignores REMOTEVIEW_ON_ENTER, and forces focus to the mob.
  */
-/mob/proc/reset_perspective(atom/new_eye)
+/mob/proc/reset_perspective(atom/new_eye) as num
 	SHOULD_CALL_PARENT(TRUE)
 	if(!client)
 		return
@@ -289,7 +289,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	return TRUE
 
 /// Reapplies remote views based on object type and flags. Returns true if the view was assigned.
-/mob/proc/restore_remote_views()
+/mob/proc/restore_remote_views() as num
 	if(!loc) // Nullspace during respawn
 		return FALSE
 	if(QDELETED(loc) || QDELETED(src)) // location or ourselves is qdeleted, don't restart remote viewing during destroy
@@ -308,10 +308,10 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		return TRUE
 	return FALSE
 
-/mob/proc/ret_grab(list/L, flag)
+/mob/proc/ret_grab(list/L, flag as num) as /list /*returns: list(/mob|null)*/
 	return
 
-/mob/verb/memory()
+/mob/verb/memory() as null
 	set name = "Notes"
 	set desc = "View notes stored for this round only."
 	set hidden = TRUE
@@ -321,7 +321,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		to_chat(src, "The game appears to have misplaced your mind datum, so we can't show you your notes.")
 
 /// Adds a note to the round's notes (the Notes window's Add Note does the same).
-/mob/proc/add_memory(msg)
+/mob/proc/add_memory(msg as text) as null
 	msg = sanitize(msg)
 
 	if(mind)
@@ -329,7 +329,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	else
 		to_chat(src, "The game appears to have misplaced your mind datum, so we can't show you your notes.")
 
-/mob/proc/store_memory(msg as message, popup, sane = 1)
+/mob/proc/store_memory(msg as message, popup, sane = 1 as num) as null
 	msg = copytext(msg, 1, MAX_MESSAGE_LEN)
 
 	if (sane)
@@ -343,36 +343,36 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if (popup)
 		memory()
 
-/mob/proc/update_flavor_text()
+/mob/proc/update_flavor_text() as null
 	set src in usr
 	if(usr != src)
 		to_chat(src, "No.")
 	open_request(src, /datum/prompt/text, PROC_REF(flavor_text_entered), answerer = src, timeout = 0, title = "Flavor Text", question = "Set the flavor text in your 'examine' verb.", default = html_decode(bio.flavor_text), max_len = MAX_MESSAGE_LEN, multiline = TRUE)
 
-/mob/proc/flavor_text_entered(datum/act/request/A)
+/mob/proc/flavor_text_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return flavor_text_apply(A.answer.value)
 
-/mob/proc/flavor_text_apply(new_text)
+/mob/proc/flavor_text_apply(new_text as text) as null
 	bio.flavor_text = new_text
 
-/mob/proc/warn_flavor_changed()
+/mob/proc/warn_flavor_changed() as null
 	if(bio.flavor_text && bio.flavor_text != "") // don't spam people that don't use it!
 		to_chat(src, span_filter_notice("<h2 class='alert'>OOC Warning:</h2>"))
 		to_chat(src, span_filter_notice(span_warning("Your flavor text is likely out of date! <a href='byond://?src=[REF(src)];flavor_change=1'>Change</a>")))
 
 /// Flavor text as players read it: "||" pairs hide spoilers, the chat's emphasis markers (GLOB.speech_toppings) style the rest, line breaks kept.
 /// The character setup's live preview renders the same rules (tgui/kit FormattedText).
-/proc/render_flavor(text)
-	var/list/parts = splittext(text, "||")
+/proc/render_flavor(text as text) as text
+	var/list/parts /*: list(text) */ = splittext(text, "||")
 	. = ""
 	for(var/i in 1 to length(parts))
 		var/part = encode_html_emphasis(parts[i])
 		. += (i % 2) ? part : span_spoiler(part)
 	. = replacetext(., "\n", "<BR>")
 
-/mob/proc/print_flavor_text()
+/mob/proc/print_flavor_text() as text
 	if (bio.flavor_text && bio.flavor_text != "")
 		var/msg = replacetext(bio.flavor_text, "\n", " ")
 		if(length(msg) <= 40)
@@ -381,7 +381,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 			// Shortened before rendering, so a cut never splits a tag; a marker left open just shows as typed.
 			return span_notice("[render_flavor(copytext(msg, 1, 37))]... <a href='byond://?src=[REF(src)];flavor_more=1'>More...</a>")
 
-/mob/proc/set_respawn_timer(time)
+/mob/proc/set_respawn_timer(time as num) as null
 	// Try to figure out what time to use
 
 	// Special cases, can never respawn
@@ -413,7 +413,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	else
 		return // Don't set it, no need
 
-/mob/verb/abandon_mob()
+/mob/verb/abandon_mob() as null
 	set name = "Return to Menu"
 	set hidden = TRUE // the Menu page
 	if(istype(src, /mob/new_player))
@@ -447,7 +447,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	question = "Do you want to Quit This Round before you return to lobby? This will properly remove you from manifest, as well as prevent resleeving. BEWARE: Pressing 'NO' will STILL return you to lobby!"
 	choices = list("Quit Round", "No")
 
-/mob/proc/abandon_mob_confirmed(datum/act/request/A)
+/mob/proc/abandon_mob_confirmed(datum/act/request/A) as null
 	if(A.answer?.value != "Yes, leave")
 		return
 	if(mind?.assigned_role)
@@ -455,14 +455,14 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		return
 	abandon_mob_finish(FALSE)
 
-/mob/proc/abandon_mob_quit_answered(datum/act/request/A)
+/mob/proc/abandon_mob_quit_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	abandon_mob_finish(A.answer.value == "Quit Round")
 
 /// Quits the round for this mob's mind: its objectives end, resleeving is given up, its job is freed and its records and manifest entry go. One
 /// action for the ghost's Quit This Round and for the lobby return.
-/mob/proc/quit_round_release()
+/mob/proc/quit_round_release() as null
 	if(!mind)
 		return
 	//Update any existing objectives involving this mob.
@@ -503,7 +503,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	to_chat(src,span_notice("Your job has been free'd up, and you can rejoin as another character or quit. Thanks for properly quitting round, it helps the server!"))
 
 /// Leaves the body for the lobby; `quit_round` also frees the job and removes the records.
-/mob/proc/abandon_mob_finish(quit_round)
+/mob/proc/abandon_mob_finish(quit_round as num) as null
 	if(quit_round && mind)
 		quit_round_release()
 
@@ -534,7 +534,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		M.mind.reset()
 	return
 
-/client/verb/changes()
+/client/verb/changes() as null
 	set name = "Changelog"
 	set hidden = TRUE // the Menu page
 
@@ -545,7 +545,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if(prefs?.read_preference(/datum/preference/text/lastchangelog) != GLOB.changelog_hash)
 		prefs.write_preference_by_type(/datum/preference/text/lastchangelog, GLOB.changelog_hash)
 
-/mob/verb/observe()
+/mob/verb/observe() as null
 	set name = "Observe"
 	set hidden = TRUE // the Menu page and the lobby
 	var/is_admin = 0
@@ -559,7 +559,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if(is_admin && stat == DEAD)
 		is_admin = 0
 
-	var/list/targets = list()
+	var/list/targets /*: list(text = /atom) */ = list()
 
 	targets += observe_list_format(REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
 	targets += observe_list_format(REGISTRY_MEMBERS(REGISTRY_SINGULARITIES))
@@ -577,12 +577,12 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	timeout = 0
 	var/is_admin = FALSE as num
 
-/mob/proc/observe_target_chosen(datum/act/request/A)
+/mob/proc/observe_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return observe_target_apply(A)
 
-/mob/proc/observe_target_apply(datum/act/request/A)
+/mob/proc/observe_target_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/observe_target/ask = A.answer
 	var/is_admin = ask.is_admin
 	var/mob/mob_eye = ask.choices[ask.value]
@@ -594,31 +594,39 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 			if(mob_eye == client.mob || !is_remote_viewing())
 				client.adminobs = FALSE
 
-/mob/verb/cancel_camera()
+/mob/verb/cancel_camera() as null
 	set name = "Cancel Camera View"
 	set hidden = TRUE // the Menu page
 	reset_perspective()
 
 
-/mob/proc/topic_flavor_more(datum/act/op/A)
+/mob/proc/topic_flavor_more(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// The whole text, in chat where the shortened one was.
 	to_chat(user, examine_block(span_infoplain(span_notice(render_flavor(bio.flavor_text)))))
 	return TRUE
 
-/mob/proc/topic_flavor_change(datum/act/op/A, href_flavor_change)
+/mob/proc/topic_flavor_change(datum/act/op/A, href_flavor_change as text) as num
 	update_flavor_text()
 	return TRUE
 
 ///Proc that checks to see if we DO damage via pulling or not.
-/mob/proc/pull_damage()
+/mob/proc/pull_damage() as num
 	return FALSE
 
 ///Proc that says if it's POSSIBLE to be damaged via pulling or not.
-/mob/proc/pull_can_damage()
+/mob/proc/pull_can_damage() as num
 	return FALSE
 
-/mob/verb/stop_pulling()
+/// Release the pulling end even when it belongs to a wheelchair. A mob also
+/// announces letting go of a person through its existing verb.
+/atom/movable/proc/release_pull() as null
+	link_break(src, LK_PULLING)
+
+/mob/release_pull()
+	stop_pulling()
+
+/mob/verb/stop_pulling() as null
 
 	set name = "Stop Pulling"
 	set hidden = TRUE
@@ -633,7 +641,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		// pull_released() clears the pull HUD icon.
 		link_break(src, LK_PULLING, pulling)
 
-/mob/proc/start_pulling(atom/movable/AM)
+/mob/proc/start_pulling(atom/movable/AM) as num
 
 	if ( !AM || src==AM || !isturf(loc) )	//if there's no person pulling OR the person is pulling themself OR the object being pulled is inside something: abort!
 		return
@@ -717,7 +725,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 // We have pulled something before, so we should be able to safely continue pulling it. This proc is only for portals!
 /// src pulls AM (a mob, or a wheelchair pulling its pusher): the pull link (LK_PULLING / LK_PULLED_BY) and what pulling does to the puller's HUD and the pulled's
 /// momentum. FALSE when the link was refused.
-/atom/movable/proc/pull_link(atom/movable/AM)
+/atom/movable/proc/pull_link(atom/movable/AM) as num
 	if(!link_make(src, LK_PULLING, AM))
 		return FALSE
 	if(ismob(src))
@@ -731,11 +739,11 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	return TRUE
 
 /// links(holds_while) of the pull pair: it stands while the two are within a tile of each other.
-/atom/movable/proc/link_stays_in_pull_range(atom/movable/pulled)
+/atom/movable/proc/link_stays_in_pull_range(atom/movable/pulled) as num
 	return link_in_range(pulled, 1)
 
 /// The pull link broke: the puller's HUD icon drops.
-/atom/movable/proc/pull_released(atom/movable/was_pulled)
+/atom/movable/proc/pull_released(atom/movable/was_pulled) as null
 	if(!ismob(src))
 		return
 	var/mob/M = src
@@ -743,7 +751,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	if(hud_of(M)?.pullin)
 		hud_of(M)?.pullin?.icon_state = "pull0"
 
-/mob/proc/continue_pulling(atom/movable/AM)
+/mob/proc/continue_pulling(atom/movable/AM) as null
 
 	if ( !AM || src==AM || !isturf(loc) )	//if there's no person pulling OR the person is pulling themself OR the object being pulled is inside something: abort!
 		return
@@ -759,69 +767,69 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		var/mob/pulled = AM
 		STATE_SET(pulled, mob_misc, inertia_dir, 0)
 
-/mob/proc/can_use_hands()
+/mob/proc/can_use_hands() as num
 	return
 
-/mob/proc/is_active()
+/mob/proc/is_active() as num
 	return (0 >= stat)
 
 /// Vital-state predicate: is this mob dead (stat)? See code/domains/body/vital_state.dm.
-/mob/proc/is_dead()
+/mob/proc/is_dead() as num
 	return stat == DEAD
 
 /// Vital-state predicate: is this mob alive (not DEAD)?
-/mob/proc/is_alive()
+/mob/proc/is_alive() as num
 	return stat != DEAD
 
-/mob/proc/is_ready()
+/mob/proc/is_ready() as num
 	return client && !!mind
 
-/mob/proc/get_gender()
+/mob/proc/get_gender() /*returns: num|text|path*/
 	return gender
 
-/mob/proc/name_gender()
+/mob/proc/name_gender() /*returns: num|text|path*/
 	return gender
 
-/mob/proc/see(message)
+/mob/proc/see(message as text) as num
 	if(!is_active())
 		return 0
 	to_chat(src,message)
 	return 1
 
-/mob/proc/show_viewers(message)
-	for(var/mob/M in viewers())
+/mob/proc/show_viewers(message as text) as null
+	for(var/mob/M in exterior_viewers())
 		M.see(message)
 
 /// Adds this list to the output to the stat browser
-/mob/proc/get_status_tab_items()
+/mob/proc/get_status_tab_items() as /list /*returns: list(text)*/
 	. = list()
 
 /// Gets all relevant proc holders for the browser statpenl
-/mob/proc/get_proc_holders()
+/mob/proc/get_proc_holders() as /list /*returns: list(/datum)*/
 	. = list()
 	//if(mind)
 		//. += get_spells_for_statpanel(mind.spell_list)
 	//. += get_spells_for_statpanel(mob_spell_list)
 
-/mob/proc/update_misc_tabs()
+/mob/proc/update_misc_tabs() as null
 	STATE_SET(src, mob_misc, misc_tabs, null) //Reset misc_tabs every Stat() to prevent old shit sticking around
 
 // facing verbs
-/mob/proc/canface()
+/mob/proc/canface() as num
 	if(stat)							return 0
 	if(anchored)						return 0
 	if(transforming)						return 0
 	return 1
 
 // Not sure what to call this. Used to check if humans are wearing an AI-controlled exosuit and hence don't need to fall over yet.
-/mob/proc/can_stand_overridden()
+/mob/proc/can_stand_overridden() as num
 	return 0
 
 //Updates canmove, lying and icons. Could perhaps do with a rename but I can't think of anything to describe it.
-/mob/proc/update_canmove()
+/mob/proc/update_canmove() as num
 	return canmove
 
-/mob/proc/facedir(ndir)
+/mob/proc/facedir(ndir as num) as num
 	if(!canface())
 		DEBUG_INPUT("Denying Facedir for [src] (moving=[client?.moving])")
 		return 0
@@ -839,74 +847,74 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		setMoveCooldown(movement_delay())
 	return 1
 
-/mob/verb/eastface()
+/mob/verb/eastface() as num
 	set hidden = 1
 	return facedir(client.client_dir(EAST))
 
-/mob/verb/westface()
+/mob/verb/westface() as num
 	set hidden = 1
 	return facedir(client.client_dir(WEST))
 
-/mob/verb/northface()
+/mob/verb/northface() as num
 	set hidden = 1
 	return facedir(client.client_dir(NORTH))
 
-/mob/verb/southface()
+/mob/verb/southface() as num
 	set hidden = 1
 	return facedir(client.client_dir(SOUTH))
 
 //This might need a rename but it should replace the can this mob use things check
-/mob/proc/IsAdvancedToolUser()
+/mob/proc/IsAdvancedToolUser() as num
 	return 0
 
-/mob/proc/Resting(amount)
+/mob/proc/Resting(amount as num) as null
 	STATE_SET(src, mob_misc, facing_dir, null)
 	set_resting(max(max(resting,amount),0))
 	update_canmove()
 	return
 
-/mob/proc/SetResting(amount)
+/mob/proc/SetResting(amount as num) as null
 	set_resting(max(amount,0))
 	update_canmove()
 	return
 
-/mob/proc/AdjustResting(amount)
+/mob/proc/AdjustResting(amount as num) as null
 	set_resting(max(resting + amount,0))
 	update_canmove()
 	return
 
-/mob/proc/AdjustLosebreath(amount)
+/mob/proc/AdjustLosebreath(amount as num) as null
 	set_losebreath(CLAMP(losebreath() + amount, 0, 25))
 
-/mob/proc/SetLosebreath(amount)
+/mob/proc/SetLosebreath(amount as num) as null
 	set_losebreath(CLAMP(amount, 0, 25))
 
-/mob/proc/get_species()
+/mob/proc/get_species() as text
 	return ""
 
-/mob/proc/flash_weak_pain()
+/mob/proc/flash_weak_pain() as null
 	flick("weak_pain",hud_used?.pain)
 
-/mob/proc/get_visible_implants(class = 0)
-	var/list/visible_implants = list()
+/mob/proc/get_visible_implants(class = 0 as num) as /list /*returns: list(/obj/item)*/
+	var/list/visible_implants /*: list(/obj/item) */ = list()
 	for(var/obj/item/O in embedded)
 		if(O.w_class > class)
 			visible_implants += O
 	return visible_implants
 
-/mob/proc/embedded_needs_process()
+/mob/proc/embedded_needs_process() as num
 	return (LAZYLEN(embedded) > 0)
 
 /// What pulling an embedded object out costs the body it was in (a human's limb and blood, a robot's wiring); `U` is the one pulling.
-/mob/proc/yank_out_tear(obj/item/selection, mob/U)
+/mob/proc/yank_out_tear(obj/item/selection, mob/U) as null
 	return
 
-/mob/proc/yank_out_done(datum/act/op/A)
+/mob/proc/yank_out_done(datum/act/op/A) as num
 	var/mob/U = A.actor
 	var/obj/item/selection = A.arg("selection")
 	var/self = A.arg("self")
 	var/mob/S = src
-	var/list/valid_objects
+	var/list/valid_objects /*: list(/obj/item) */
 	if(!selection || !S || !U)
 		return
 
@@ -934,7 +942,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 
 /// The preamble of the verbs that work on a body (pulling out an object, popping a joint): the doer is a living mob out of its click
 /// cooldown, awake and unrestrained. Starts the cooldown; returns TRUE (after telling the doer why) when the doer may not.
-/mob/proc/body_work_refused(mob/doer)
+/mob/proc/body_work_refused(mob/doer) as num
 	if(!isliving(doer) || !doer.checkClickCooldown())
 		return TRUE
 	doer.setClickCooldown(2 SECONDS)
@@ -949,22 +957,22 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	return FALSE
 
 /// The Yank out object menu entry shows on a mob with something stuck in it that is large enough to pull out.
-/mob/proc/yank_out_ready(datum/act/op/A)
+/mob/proc/yank_out_ready(datum/act/op/A) /*returns: path*/
 	if(!length(get_visible_implants(0)))
 		return MSG(req_silent)
 	return null
 
-/mob/proc/yank_out_chosen(datum/act/op/A)
+/mob/proc/yank_out_chosen(datum/act/op/A) as num
 	yank_out_object(A.actor)
 	return OP_OK
 
 /// Remove an embedded item at the cost of bleeding and pain.
-/mob/proc/yank_out_object(mob/U)
+/mob/proc/yank_out_object(mob/U) as null
 	if(body_work_refused(U))
 		return
 
 	var/mob/S = src
-	var/list/valid_objects = list()
+	var/list/valid_objects /*: list(/obj/item) */ = list()
 	var/self = null
 
 	if(S == U)
@@ -982,11 +990,12 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 
 /// Which embedded object to pull out: the answerer must still be next to the body.
 /datum/prompt/choice/yank_object
+	value = null //: /obj/item|null
 	title = "Embedded objects"
 	question = "What do you want to yank out?"
 	timeout = 0
 	ask_flags = ASK_ADJACENT | ASK_CAPABLE
-	var/self
+	var/self //: num|null
 
 /datum/prompt/choice/yank_object/recheck_extra()
 	if(!isnull(value))
@@ -994,12 +1003,12 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		if(!istype(selected) || QDELETED(selected))
 			return "gone"
 
-/mob/proc/yank_object_chosen(datum/act/request/A)
+/mob/proc/yank_object_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return yank_object_apply(A)
 
-/mob/proc/yank_object_apply(datum/act/request/A)
+/mob/proc/yank_object_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/yank_object/ask = A.answer
 	var/mob/U = ask.answerer
 	var/obj/item/selection = ask.value
@@ -1015,16 +1024,14 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	perform_op(U, src, "yank_out", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("selection" = selection, "self" = self))
 
 //Check for brain worms in head.
-/mob/proc/has_brain_worms()
+/mob/proc/has_brain_worms() as /mob/living/simple_mob/animal/borer
 
-	for(var/I in contents)
-		if(istype(I,/mob/living/simple_mob/animal/borer))
-			return I
-
-	return 0
+	for(var/mob/living/simple_mob/animal/borer/I in contents)
+		return I
+	return null
 
 
-/mob/verb/face_direction()
+/mob/verb/face_direction() as null
 
 	set name = "Face Direction"
 	set hidden = TRUE
@@ -1037,7 +1044,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	else
 		to_chat(src, span_filter_notice("You are now facing [dir2text(STATE_GET(src, mob_misc, facing_dir))]."))
 
-/mob/proc/set_face_dir(newdir)
+/mob/proc/set_face_dir(newdir as num) as null
 	var/locked = STATE_GET(src, mob_misc, facing_dir)
 	if(locked && (!newdir || newdir == locked))
 		STATE_SET(src, mob_misc, facing_dir, null)
@@ -1059,24 +1066,24 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 			return
 	return ..()
 
-/mob/verb/northfaceperm()
+/mob/verb/northfaceperm() as null
 	set hidden = 1
 	set_face_dir(client.client_dir(NORTH))
 
-/mob/verb/southfaceperm()
+/mob/verb/southfaceperm() as null
 	set hidden = 1
 	set_face_dir(client.client_dir(SOUTH))
 
-/mob/verb/eastfaceperm()
+/mob/verb/eastfaceperm() as null
 	set hidden = 1
 	set_face_dir(client.client_dir(EAST))
 
-/mob/verb/westfaceperm()
+/mob/verb/westfaceperm() as null
 	set hidden = 1
 	set_face_dir(client.client_dir(WEST))
 
 // Begin VOREstation edit
-/mob/verb/shiftnorth()
+/mob/verb/shiftnorth() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1084,7 +1091,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		set_pixel_y(pixel_y + 1)
 		set_is_shifted(TRUE)
 
-/mob/verb/shiftsouth()
+/mob/verb/shiftsouth() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1092,7 +1099,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		set_pixel_y(pixel_y - 1)
 		set_is_shifted(TRUE)
 
-/mob/verb/shiftwest()
+/mob/verb/shiftwest() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1100,7 +1107,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		set_pixel_x(pixel_x - 1)
 		set_is_shifted(TRUE)
 
-/mob/verb/shifteast()
+/mob/verb/shifteast() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1108,7 +1115,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		set_pixel_x(pixel_x + 1)
 		set_is_shifted(TRUE)
 
-/mob/verb/planeup()
+/mob/verb/planeup() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1121,7 +1128,7 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		set_layer(MOB_LAYER)
 	set_is_shifted(TRUE)
 
-/mob/verb/planedown()
+/mob/verb/planedown() as num
 	set hidden = TRUE
 	if(!canface())
 		return FALSE
@@ -1136,14 +1143,14 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 
 // End VOREstation edit
 
-/mob/proc/adjustEarDamage()
+/mob/proc/adjustEarDamage() as null
 	return
 
-/mob/proc/setEarDamage()
+/mob/proc/setEarDamage() as null
 	return
 
 // Set client view distance (size of client's screen). Returns TRUE if anything changed.
-/mob/proc/set_viewsize(new_view = world.view)
+/mob/proc/set_viewsize(new_view = world.view) as num
 	if (client && new_view != client.view)
 		client.view = new_view
 		client.attempt_auto_fit_viewport()
@@ -1153,81 +1160,81 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 
 //Throwing stuff
 
-/mob/proc/toggle_throw_mode()
+/mob/proc/toggle_throw_mode() as null
 	if (STATE_GET(src, mob_misc, in_throw_mode))
 		throw_mode_off()
 	else
 		throw_mode_on()
 
-/mob/proc/throw_mode_off()
+/mob/proc/throw_mode_off() as null
 	STATE_SET(src, mob_misc, in_throw_mode, 0)
 	if(hud_used?.throw_icon && !issilicon(src)) //in case we don't have the HUD and we use the hotkey. Silicon use this for something else. Do not overwrite their HUD icon
 		hud_used?.throw_icon?.icon_state = "act_throw_off"
 
-/mob/proc/throw_mode_on()
+/mob/proc/throw_mode_on() as null
 	STATE_SET(src, mob_misc, in_throw_mode, 1)
 	if(hud_used?.throw_icon && !issilicon(src)) // Silicon use this for something else. Do not overwrite their HUD icon
 		hud_used?.throw_icon?.icon_state = "act_throw_on"
 
-/mob/verb/spacebar_throw_on()
+/mob/verb/spacebar_throw_on() as null
 	set name = ".throwon"
 	set hidden = TRUE
 	set instant = TRUE
 	throw_mode_on()
 
-/mob/verb/spacebar_throw_off()
+/mob/verb/spacebar_throw_off() as null
 	set name = ".throwoff"
 	set hidden = TRUE
 	set instant = TRUE
 	throw_mode_off()
 
-/mob/proc/is_muzzled()
+/mob/proc/is_muzzled() as num
 	return 0
 
-/mob/proc/amend_exploitable(obj/item/I)
+/mob/proc/amend_exploitable(obj/item/I) as null
 	if(istype(I))
 		var/exploitmsg = html_decode("\n" + "Has " + I.name + ".")
 		bio.exploit_record = bio.exploit_record + (exploitmsg)
 
-/client/proc/check_has_body_select()
+/client/proc/check_has_body_select() as num
 	return mob && mob.hud_used && istype(hud_of(mob)?.zone_sel, /atom/movable/screen/zone_sel)
 
-/client/verb/body_toggle_head()
+/client/verb/body_toggle_head() as null
 	set name = "body-toggle-head"
 	set hidden = 1
 	toggle_zone_sel(list(BP_HEAD, O_EYES, O_MOUTH))
 
-/client/verb/body_r_arm()
+/client/verb/body_r_arm() as null
 	set name = "body-r-arm"
 	set hidden = 1
 	toggle_zone_sel(list(BP_R_ARM,BP_R_HAND))
 
-/client/verb/body_l_arm()
+/client/verb/body_l_arm() as null
 	set name = "body-l-arm"
 	set hidden = 1
 	toggle_zone_sel(list(BP_L_ARM,BP_L_HAND))
 
-/client/verb/body_chest()
+/client/verb/body_chest() as null
 	set name = "body-chest"
 	set hidden = 1
 	toggle_zone_sel(list(BP_TORSO))
 
-/client/verb/body_groin()
+/client/verb/body_groin() as null
 	set name = "body-groin"
 	set hidden = 1
 	toggle_zone_sel(list(BP_GROIN))
 
-/client/verb/body_r_leg()
+/client/verb/body_r_leg() as null
 	set name = "body-r-leg"
 	set hidden = 1
 	toggle_zone_sel(list(BP_R_LEG,BP_R_FOOT))
 
-/client/verb/body_l_leg()
+/client/verb/body_l_leg() as null
 	set name = "body-l-leg"
 	set hidden = 1
 	toggle_zone_sel(list(BP_L_LEG,BP_L_FOOT))
 
-/client/proc/toggle_zone_sel(list/zones)
+/client/proc/toggle_zone_sel(list/zones /*: list(text) */) as null
 	if(!check_has_body_select())
 		return
 	var/atom/movable/screen/zone_sel/selector = hud_of(mob)?.zone_sel
@@ -1236,12 +1243,12 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 // This handles setting the client's color variable, which makes everything look a specific color.
 // This proc is here so it can be called without needing to check if the client exists, or if the client relogs.
 // This is for inheritence since /mob/living will serve most cases. If you need ghosts to use this you'll have to implement that yourself.
-/mob/proc/update_client_color()
+/mob/proc/update_client_color() as null
 	if(client && client.color)
 		animate(client, color = get_location_color_tint(), time = 10)
 	return
 
-/mob/proc/get_location_color_tint()
+/mob/proc/get_location_color_tint() /*returns: text|list(num)*/
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/turf/T = get_turf(src)
@@ -1256,33 +1263,33 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 	// If not weather based then just area's
 	return A.get_color_tint()
 
-/mob/proc/swap_hand()
+/mob/proc/swap_hand() as null
 	return
 
 //Throwing stuff
 /// Throws the active item at target; `stance` is the thrower's input stance (the adapter reads it): in help, next to a person, it hands the item over instead.
-/mob/proc/throw_item(atom/target, stance = I_HURT)
+/mob/proc/throw_item(atom/target, stance = I_HURT as text) as num
 	return FALSE
 
-/mob/proc/will_show_tooltip()
+/mob/proc/will_show_tooltip() as num
 	if(alpha <= EFFECTIVE_INVIS)
 		return FALSE
 	return TRUE
 
 /// The native mouse-over's actor (hover(), code/engine/lifeforms/input.dm): a hovered mob shows its nametag tooltip.
-/mob/proc/hover_input(datum/act/input/A)
+/mob/proc/hover_input(datum/act/input/A) as text
 	if(A.entered)
 		show_mob_hover_tip(A.actor, A.params)
 	else
 		closeToolTip(A.actor, src)
 	return INPUT_FALLTHROUGH
 
-/mob/proc/show_mob_hover_tip(mob/user, params)
+/mob/proc/show_mob_hover_tip(mob/user, params) as null
 	if(user != src && will_show_tooltip())
 		openToolTip(user, src, params, title = get_nametag_name(user), content = get_nametag_desc(user))
 
 // Manages a global list of mobs with clients attached, indexed by z-level.
-/mob/proc/update_client_z(new_z) // +1 to register, null to unregister.
+/mob/proc/update_client_z(new_z as num) as null // +1 to register, null to unregister.
 	var/was_z = STATE_GET(src, mob_misc, registered_z)
 	if(was_z != new_z)
 		if(was_z)
@@ -1294,8 +1301,8 @@ ACTION(mob_reset_perspective, FIXED, notice = /datum/notice/mob_reset_perspectiv
 		else
 			STATE_SET(src, mob_misc, registered_z, null)
 
-GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
-/mob/living/update_client_z(new_z)
+GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list) //: list(list(num)|null)
+/mob/living/update_client_z(new_z as num)
 	var/precall_reg_z = STATE_GET(src, mob_misc, registered_z)
 	. = ..() // will update registered_z if necessary
 	var/now_reg_z = STATE_GET(src, mob_misc, registered_z)
@@ -1307,7 +1314,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 			GLOB.living_players_by_zlevel[now_reg_z] += SLOT(src)
 			life_z_occupancy_changed(now_reg_z)
 
-/mob/onTransitZ(old_z, new_z)
+/mob/onTransitZ(old_z as num, new_z as num)
 	..()
 	update_client_z(new_z)
 
@@ -1333,14 +1340,14 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 
 	return selfimage
 
-/mob/proc/GetAltName()
+/mob/proc/GetAltName() /*returns: num|text|path|list(json|path|/datum)|/client|/datum*/
 	return ""
 
-/mob/proc/get_ghost(even_if_they_cant_reenter = 0)
+/mob/proc/get_ghost(even_if_they_cant_reenter = 0 as num) as /mob/observer/dead
 	if(mind)
 		return mind.get_ghost(even_if_they_cant_reenter)
 
-/mob/proc/grab_ghost(force)
+/mob/proc/grab_ghost(force as num) as /mob/observer/dead
 	if(mind)
 		return mind.grab_ghost(force = force)
 
@@ -1415,7 +1422,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 	rights = R_HOLDER
 	recheck_on_open = TRUE
 
-/mob/proc/vv_language_added_apply(datum/act/op/A)
+/mob/proc/vv_language_added_apply(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_language = A.step_value("language")
 	if(add_language(new_language))
@@ -1423,7 +1430,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 		return
 	to_chat(user, "Mob already knows that language.")
 
-/mob/proc/vv_language_removed_apply(datum/act/op/A)
+/mob/proc/vv_language_removed_apply(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/language/rem_language = A.step_value("language")
 	if(remove_language(rem_language.name))
@@ -1431,20 +1438,20 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 		return
 	to_chat(user, "Mob doesn't know that language.")
 
-/mob/proc/vv_verb_added_apply(datum/act/op/A)
+/mob/proc/vv_verb_added_apply(datum/act/op/A) as null
 	var/verb = A.step_value("verb")
 	if(verb != "Cancel")
 		// An admin's hand edit: lifts that admin hand's hide, grants from the admin source.
 		revoke(src, granted_verb(verb, hidden = TRUE), verb_source(VERB_SOURCE_ADMIN))
 		grant(src, granted_verb(verb), verb_source(VERB_SOURCE_ADMIN))
 
-/mob/proc/vv_verb_removed_apply(datum/act/op/A)
+/mob/proc/vv_verb_removed_apply(datum/act/op/A) as null
 	var/verb_name = A.step_value("verb")
 	// Hidden, not revoked: the verb goes whatever grants it (the type, other sources).
 	revoke(src, granted_verb(verb_name), verb_source(VERB_SOURCE_ADMIN))
 	grant(src, granted_verb(verb_name, hidden = TRUE), verb_source(VERB_SOURCE_ADMIN))
 
-/mob/proc/vv_organ_added_apply(datum/act/op/A)
+/mob/proc/vv_organ_added_apply(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_organ = A.step_value("organ")
 	var/mob/living/carbon/M = src
@@ -1453,7 +1460,7 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 		return
 	new new_organ(M)
 
-/mob/proc/vv_organ_removed_apply(datum/act/op/A)
+/mob/proc/vv_organ_removed_apply(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/organ/rem_organ = A.step_value("organ")
 	var/mob/living/carbon/M = src
@@ -1465,43 +1472,43 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 	spent(rem_organ, src)
 
 
-/mob/proc/vv_topic_regen_icons(datum/act/op/A)
+/mob/proc/vv_topic_regen_icons(datum/act/op/A) as num
 	regenerate_icons()
 	return TRUE
 
-/mob/proc/vv_topic_regen_icons_full(datum/act/op/A)
+/mob/proc/vv_topic_regen_icons_full(datum/act/op/A) as num
 	regenerate_icons()
 	return TRUE
 
-/mob/proc/vv_topic_player_panel(datum/act/op/A)
+/mob/proc/vv_topic_player_panel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_player_panel, src)
 	return TRUE
 
-/mob/proc/vv_topic_godmode(datum/act/op/A)
+/mob/proc/vv_topic_godmode(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/cmd_admin_godmode, src)
 	return TRUE
 
 /// The choices of the VV language questions.
-/mob/proc/vv_language_choices(datum/act/op/A)
+/mob/proc/vv_language_choices(datum/act/op/A) as /list /*returns: list(/datum/language)*/
 	return GLOB.all_languages
 
-/mob/proc/vv_known_language_choices(datum/act/op/A)
+/mob/proc/vv_known_language_choices(datum/act/op/A) as /list /*returns: list(/datum/language)*/
 	return languages
 
 
 
 /// The choices of the VV verb questions.
-/mob/proc/vv_verb_choices(datum/act/op/A)
+/mob/proc/vv_verb_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return vv_addable_verbs(src)
 
-/mob/proc/vv_current_verb_choices(datum/act/op/A)
+/mob/proc/vv_current_verb_choices(datum/act/op/A) as /list /*returns: list(path)*/
 	return verbs
 
 /// The verbs VV can add to `H` (a global proc: typesof(/mob/proc) inside a /mob proc is a cross-reference loop).
-/proc/vv_addable_verbs(mob/H)
-	var/list/possibleverbs = list()
+/proc/vv_addable_verbs(mob/H) as /list /*returns: list(text)*/
+	var/list/possibleverbs /*: list(text) */ = list()
 	possibleverbs += "Cancel" 								// One for the top...
 	possibleverbs += typesof(/mob/proc, /mob/verb)
 	if(isobserver(H))
@@ -1522,21 +1529,21 @@ GLOBAL_LIST_EMPTY_TYPED(living_players_by_zlevel, /list)
 	return possibleverbs
 
 /// The choices of the VV organ questions.
-/mob/living/carbon/proc/vv_organ_type_choices(datum/act/op/A)
+/mob/living/carbon/proc/vv_organ_type_choices(datum/act/op/A) as /list /*returns: list(path)*/
 	return subtypesof(/obj/item/organ)
 
-/mob/living/carbon/proc/vv_organ_choices(datum/act/op/A)
+/mob/living/carbon/proc/vv_organ_choices(datum/act/op/A) as /list /*returns: list(/obj/item/organ)*/
 	return internal_organ_list()
 
 MSG_DEF_SELF(vv/player_mob, "This cannot be used on player mobs!")
 MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 
 /// Requirement: nobody drives the mob by remote control (its teleop is a relation view: null once that is gone).
-/mob/proc/vv_not_remote_driven(datum/act/op/A)
+/mob/proc/vv_not_remote_driven(datum/act/op/A) /*returns: path*/
 	return (!teleop()) ? null : MSG(vv/player_mob)
 
 /// A VV AI brain setup, after the faction, the combat mode and the wake question have all been answered.
-/mob/living/proc/vv_topic_give_ai(datum/act/op/A)
+/mob/living/proc/vv_topic_give_ai(datum/act/op/A) as null
 	if(ai_brain)	//Cleaning up the original ai
 		rel_clear(src, nameof(ai_brain))
 	initialize_ai_brain()
@@ -1549,36 +1556,36 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	if(A.step_value("wake") == "Yes")
 		status_adjust(STAT_SLEEPING, -100)
 
-/mob/proc/vv_topic_give_spell(datum/act/op/A)
+/mob/proc/vv_topic_give_spell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/give_spell, src)
 	return TRUE
 
-/mob/proc/vv_topic_remove_spell(datum/act/op/A)
+/mob/proc/vv_topic_remove_spell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/remove_spell, src)
 	return TRUE
 
-/mob/proc/vv_topic_give_modifier(datum/act/op/A)
+/mob/proc/vv_topic_give_modifier(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/admin_give_modifier, src)
 	return TRUE
 
-/mob/proc/vv_topic_gib(datum/act/op/A)
+/mob/proc/vv_topic_gib(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/gib_them, src)
 	return TRUE
 
-/mob/proc/vv_topic_buildmode(datum/act/op/A)
+/mob/proc/vv_topic_buildmode(datum/act/op/A) as num
 	togglebuildmode(src)
 	return TRUE
 
-/mob/proc/vv_topic_drop_all(datum/act/op/A)
+/mob/proc/vv_topic_drop_all(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/drop_everything, src)
 	return TRUE
 
-/mob/proc/vv_topic_direct_control(datum/act/op/A)
+/mob/proc/vv_topic_direct_control(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/cmd_assume_direct_control, src)
 	return TRUE
@@ -1587,7 +1594,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 /**
  * extra var handling for the logging var
  */
-/mob/vv_get_var(var_name, mob/viewer)
+/mob/vv_get_var(var_name as text, mob/viewer)
 	//switch(var_name)
 	//	if(NAMEOF(src, logging))
 	//		return debug_variable(var_name, logging, 0, src, FALSE)
@@ -1602,7 +1609,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 	item_restore_user_vars(user)
 
 /// Puts back the wearer vars this item remembered, those still holding the value the item set.
-/obj/item/proc/item_restore_user_vars(mob/living/user)
+/obj/item/proc/item_restore_user_vars(mob/living/user) as null
 	var/list/remembered = STATE_PEEK(src, item_misc, user_vars_remembered)
 	if(!LAZYLEN(remembered))
 		return
@@ -1613,7 +1620,7 @@ MSG_DEF_SELF(vv/no_languages, "This mob knows no languages.")
 				user.set_var_by_name(variable, remembered[variable])
 	STATE_SET(src, item_misc, user_vars_remembered, null)
 
-/obj/item/equipped(mob/living/user, slot_equipped)
+/obj/item/equipped(mob/living/user, slot_equipped as text)
 	. = ..()
 	if (!istype(user))
 		return

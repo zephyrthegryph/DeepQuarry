@@ -34,7 +34,7 @@
 	owner.toggle_shades()
 
 /// The Toggle Integrated Thermoshades menu entry shows on yourself while you carry a working thermolensing implant.
-/mob/living/carbon/human/proc/toggle_shades_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_shades_ready(datum/act/op/A) /*returns: path*/
 	var/obj/item/organ/internal/augment/bioaugment/thermalshades/aug = organ_in(O_AUG_EYES)
 	if(!istype(aug) || !aug.check_verb_compatability())
 		return MSG(req_silent)
@@ -45,7 +45,7 @@
 	return OP_OK
 
 /// Toggle your flash-proof, thermal-integrated sunglasses.
-/mob/living/carbon/human/proc/toggle_shades()
+/mob/living/carbon/human/proc/toggle_shades() as null
 	var/obj/item/organ/internal/augment/aug = organ_in(O_AUG_EYES)
 
 	if(get_equipped_item(SLOT_ID_EYES))

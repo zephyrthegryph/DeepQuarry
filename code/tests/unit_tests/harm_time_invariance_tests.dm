@@ -3,14 +3,14 @@
 // the thermal constants have one source.
 
 /// Every injury category's load on `L`, summed.
-/proc/harm_test_total_load(mob/living/L)
+/proc/harm_test_total_load(mob/living/L) as num
 	. = 0
 	for(var/category in 1 to INJURY_CATEGORY_COUNT)
 		. += L.injury_load(category)
 
 /// A fresh human given `rate` of `kind` per 6 s as continuous harm, in `ticks`
 /// ticks of `seconds` each. Returns its total injury load.
-/datum/unit_test/proc/harm_test_rate(kind, rate, ticks, seconds)
+/datum/unit_test/proc/harm_test_rate(kind as num, rate as num, ticks as num, seconds as num) as num
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	for(var/i in 1 to ticks)
 		H.injure(kind, rate * seconds / 6, flags = INJURE_CONTINUOUS)

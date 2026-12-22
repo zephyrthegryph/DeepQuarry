@@ -2,7 +2,7 @@
 // hearing words like "fire", "breach", "blob", "delaminat", etc.
 
 /mob/living/simple_mob/animal/passive/opossum/poppy
-	var/static/list/aaa_words = list(
+	var/static/list/aaa_words = list( //: list(text)
 		"delaminat",
 		"meteor",
 		"fire",
@@ -15,14 +15,14 @@
 		"vine",
 	)
 
-/mob/living/simple_mob/animal/passive/opossum/poppy/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/animal/passive/opossum/poppy/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(!speaker || !speaker.client || speaker == src)
 		return
 	var/message = multilingual_to_message(message_pieces)
 	after(src, rand(1 SECOND, 3 SECONDS), PROC_REF(poppy_check_keywords), with = list(message))
 
-/mob/living/simple_mob/animal/passive/opossum/poppy/proc/poppy_check_keywords(message)
+/mob/living/simple_mob/animal/passive/opossum/poppy/proc/poppy_check_keywords(message as text) as null
 	if(client || stat != CONSCIOUS)
 		return
 	message = lowertext(message)

@@ -15,7 +15,7 @@
 	/// Skrell take none of the rejection toxin (a multiplier on that toxin only).
 	species_strength = alist(IS_SKRELL = 0)
 
-/datum/reagent/skrellimmuno/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/skrellimmuno/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/strength_mod = 0.5 * M.species.chem_strength_heal
 	// B16: a species with no healing strength must not divide the rejection toxin by zero.
 	var/toxin_divisor = max(strength_mod, 0.1)
@@ -26,7 +26,7 @@
 		if(toxin_mult)
 			H.injure(INJURY_TOXIN, 20 * removed * toxin_mult, source = src)
 
-		var/list/organtotal = list()
+		var/list/organtotal /*: list(/obj/item/organ) */ = list()
 		organtotal |= H.organs
 		organtotal |= H.internal_organ_list()
 

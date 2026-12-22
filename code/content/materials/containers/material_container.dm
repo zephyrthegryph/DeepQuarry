@@ -14,17 +14,17 @@
 
 /datum/material_container
 	/// The maximum amount of materials this material container can contain
-	var/max_amount
+	var/max_amount //: num|null
 	/// Map of material ref -> amount
-	var/list/materials //Map of key = material ref | Value = amount
+	var/list/materials /* Map of key = material ref | Value = amount */ //: list(/datum/material = num)
 	/// The list of materials that this material container can accept
-	var/list/allowed_materials
+	var/list/allowed_materials //: list(text|path /datum/material|/datum/material)
 	/// The typecache of things that this material container can accept
-	var/list/allowed_item_typecache
+	var/list/allowed_item_typecache //: list(path = num)
 	/// Whether or not this material container allows specific amounts from sheets to be inserted
 	var/precise_insertion = FALSE as num
 	/// The material container flags. See __DEFINES/construction/materials.dm.
-	var/mat_container_flags
+	var/mat_container_flags //: num|null
 	/// The atom this container belongs to (holds it in one of its vars; deleted with it).
 	var/atom/owner
 
@@ -39,12 +39,12 @@ CAPABILITIES(/datum/material_container)
  */
 /datum/material_container/New(
 	atom/new_owner,
-	list/init_mats,
-	max_amt = 0,
-	_mat_container_flags = NONE,
-	list/allowed_mats = init_mats,
-	list/allowed_items,
-	list/container_events
+	list/init_mats /*: list(path /datum/material)|list(path /datum/material = num) */,
+	max_amt /*: num */ = 0,
+	_mat_container_flags /*: num */ = NONE,
+	list/allowed_mats /*: list(path /datum/material)|list(path /datum/material = num) */ = init_mats,
+	list/allowed_items /*: path /obj/item|list(path /obj/item) */,
+	list/container_events /*: list(path = /datum/entry) */,
 )
 	..()
 	if(!isatom(new_owner))
@@ -87,22 +87,22 @@ CAPABILITIES(/datum/material_container)
 	//drop sheets when object is deconstructed but not deleted
 	observe(owner, /datum/notice/obj_deconstruct, src, then(PROC_REF(drop_sheets)))
 
-/datum/material_container/proc/drop_sheets(datum/act/notice/N)
+/datum/material_container/proc/drop_sheets(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	retrieve_all()
 
-/datum/material_container/proc/on_examine(datum/act/notice/N)
+/datum/material_container/proc/on_examine(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/examine/event = N
-	var/list/examine_texts = event.texts
+	var/list/examine_texts /*: list(text) */ = event.texts
 
 	for(var/datum/material/M as anything in materials)
 		var/amt = materials[M]
 		if(amt)
 			examine_texts += span_notice("It has [amt] units of [lowertext(M.name)] stored.")
 
-/datum/material_container/vv_edit_var(var_name, var_value)
+/datum/material_container/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	var/old_flags = mat_container_flags
 	. = ..()
 	if(var_name == NAMEOF(src, mat_container_flags) && owner)
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/material_container)
  * and is used mostly for silo logging, the silo resends this signal on the context to give it a
  * chance to process the item
  */
-/datum/material_container/proc/insert_item_materials(obj/item/source, multiplier = 1, atom/context = owner)
+/datum/material_container/proc/insert_item_materials(obj/item/source, multiplier = 1 as num, atom/context = owner) as /datum/material
 	var/primary_mat
 	var/max_mat_value = 0
 	var/material_amount = 0
@@ -173,7 +173,7 @@ CAPABILITIES(/datum/material_container)
  * - amt: amount of said material to insert
  * - mat: the material type to insert
  */
-/datum/material_container/proc/insert_amount_mat(amt, datum/material/mat)
+/datum/material_container/proc/insert_amount_mat(amt as num, datum/material/mat) as num
 	if(amt <= 0)
 		return 0
 	amt = OPTIMAL_COST(amt)
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/material_container)
  * - context: the atom performing the operation, this is the last argument sent in /datum/notice/matcontainer_item_consumed and is used mostly for silo logging
  * * - delete_item: should we delete the item after its materials are consumed. does not apply to stacks if they were split due to lack of space
  */
-/datum/material_container/proc/insert_item(obj/item/weapon, multiplier = 1, atom/context = owner, delete_item = TRUE)
+/datum/material_container/proc/insert_item(obj/item/weapon, multiplier = 1 as num, atom/context = owner, delete_item = TRUE as num) as num
 	if(QDELETED(weapon))
 		return MATERIAL_INSERT_ITEM_NO_MATS
 	multiplier = CEILING(multiplier, 0.01)
@@ -255,7 +255,7 @@ CAPABILITIES(/datum/material_container)
  * * user - the mob inserting this item
  * * context - the atom performing the operation, this is the last argument sent in /datum/notice/matcontainer_item_consumed and is used mostly for silo logging
  */
-/datum/material_container/proc/user_insert(obj/item/held_item, mob/living/user, atom/context = owner, requested_amount)
+/datum/material_container/proc/user_insert(obj/item/held_item, mob/living/user, atom/context = owner, requested_amount as num) as num
 	set waitfor = FALSE // ALLOW(scheduler): waits on a prompt (tgui_input_number)
 	. = 0
 
@@ -476,7 +476,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 	rel_set(src, nameof(context), captured_context)
 
 /// The amount to insert was typed: the insertion goes on with it.
-/datum/material_container/proc/insert_amount_answered(datum/act/request/A)
+/datum/material_container/proc/insert_amount_answered(datum/act/request/A) as null
 	var/datum/prompt/number/material_insert/asked = A.answer
 	if(!asked || isnull(asked.value))
 		return
@@ -485,7 +485,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 		return
 	user_insert(asked.held_item, user, asked.context, asked.value)
 
-/datum/material_container/proc/on_attackby(datum/act/attackby/use)
+/datum/material_container/proc/on_attackby(datum/act/attackby/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/item/I = use.item
 	var/mob/living/user = use.user
@@ -495,16 +495,16 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 
 	return attempt_insert(user, I) ? TRUE : HOOK_DECLINE
 
-/datum/material_container/proc/OnSheetSnatcher(datum/source, mob/user, obj/item/storage/bag/sheetsnatcher/S)
+/datum/material_container/proc/OnSheetSnatcher(datum/source, mob/user, obj/item/storage/bag/sheetsnatcher/S) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	// this is called both locally and from remote_materials
 
-	var/list/sheets = S.stored_items() // was the quick_empty verb, which returned nothing
+	var/list/sheets /*: list(/obj/item) */ = S.stored_items() // was the quick_empty verb, which returned nothing
 	for(var/obj/item/stack/material/M as anything in sheets)
 		attempt_insert(user, M)
 
 /// Proc that allows players to fill the parent with mats
-/datum/material_container/proc/attempt_insert(mob/living/user, obj/item/weapon)
+/datum/material_container/proc/attempt_insert(mob/living/user, obj/item/weapon) as num
 	if(istype(owner, /obj/machinery))
 		var/obj/machinery/machine = owner
 		if(machine.has_condition() || machine.panel_open)
@@ -526,7 +526,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * Arguments:
  * * amt - can this container hold this much amount of materials
  */
-/datum/material_container/proc/has_space(amt = 0)
+/datum/material_container/proc/has_space(amt = 0 as num) as num
 	return (total_amount() + amt) <= max_amount
 
 /**
@@ -535,7 +535,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * Arguments:
  * - [mat][/atom/material]: The material we are checking for insertability.
  */
-/datum/material_container/proc/can_hold_material(datum/material/mat)
+/datum/material_container/proc/can_hold_material(datum/material/mat) as num
 	if(mat in allowed_materials)
 		return TRUE
 	if(istype(mat) && ((mat.name in allowed_materials) || (mat.type in allowed_materials)))
@@ -554,7 +554,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * b) If it's text then its an category material & there is no way to deal with it so return 0
  * c) If normal material proceeds as usual
  */
-/datum/material_container/proc/get_material_amount(datum/material/mat)
+/datum/material_container/proc/get_material_amount(datum/material/mat) as num
 	if(!istype(mat))
 		mat = GET_MATERIAL_REF(mat)
 	return materials[mat]
@@ -566,7 +566,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * Arguments:
  * - [I][obj/item]: the item whos materials must be retrieved
  */
-/datum/material_container/proc/get_item_material_amount(obj/item/I, breakdown_flags = mat_container_flags)
+/datum/material_container/proc/get_item_material_amount(obj/item/I, breakdown_flags = mat_container_flags as num) as num
 	if(!istype(I) || !length(I.material_totals()))
 		return 0
 	var/material_amount = 0
@@ -580,7 +580,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 
 //=========================================HIGH LEVEL==========================================
 /// returns the total amount of material in the container
-/datum/material_container/proc/total_amount()
+/datum/material_container/proc/total_amount() as num
 	. = 0
 	for(var/i in materials)
 		. += get_material_amount(i)
@@ -592,7 +592,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - [req_mat][datum/material]: the material to check for
  * - amount: how much material do we need
  */
-/datum/material_container/proc/has_enough_of_material(datum/material/req_mat, amount = 1)
+/datum/material_container/proc/has_enough_of_material(datum/material/req_mat, amount = 1 as num) as num
 	return get_material_amount(req_mat) >= OPTIMAL_COST(amount)
 
 /**
@@ -604,7 +604,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - coefficient: scaling applied to 1 unit of material in the mats list
  * - multiplier: how many units(after scaling) do we require
  */
-/datum/material_container/proc/has_materials(list/mats, coefficient = 1, multiplier = 1) as num
+/datum/material_container/proc/has_materials(list/mats, coefficient = 1 as num, multiplier = 1 as num) as num
 	if(!length(mats))
 		return FALSE
 
@@ -627,7 +627,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - amt: amount of said material to use
  * - [mat][datum/material]: type of mat to use
  */
-/datum/material_container/proc/use_amount_mat(amt, datum/material/mat)
+/datum/material_container/proc/use_amount_mat(amt as num, datum/material/mat) as num
 	//round amount
 	amt = OPTIMAL_COST(amt)
 
@@ -652,7 +652,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - coefficient: how much fraction of unit material in the mats list must be consumed. This is usually your machines efficiency
  * - multiplier: how many units of material in the mats list(after each unit is multiplied and rounded with coefficient) must be consumed, This is usually your print quantity
  */
-/datum/material_container/proc/use_materials(list/mats, coefficient = 1, multiplier = 1)
+/datum/material_container/proc/use_materials(list/mats /*: list(/datum/material = num) */, coefficient = 1 as num, multiplier = 1 as num) as num
 	if(!mats || !length(mats))
 		return FALSE
 
@@ -674,7 +674,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * [target][atom]: drop location
  * [atom][context]: context - the atom performing the operation, this is the last argument sent in /datum/notice/matcontainer_stack_retrieved and is used mostly for silo logging
  */
-/datum/material_container/proc/retrieve_sheets(sheet_amt, datum/material/material, atom/target = null, atom/context = owner)
+/datum/material_container/proc/retrieve_sheets(sheet_amt as num, datum/material/material, atom/target = null, atom/context = owner) as num
 	//do we support sheets of this material
 	if(!material.stack_type)
 		return 0 //Add greyscale sheet handling here later
@@ -724,7 +724,7 @@ CAPABILITIES(/datum/prompt/number/material_insert)
  * - target: drop location of the sheets
  * - context: the atom which is ejecting the sheets. Used mostly in silo logging
  */
-/datum/material_container/proc/retrieve_all(target = null, atom/context = owner)
+/datum/material_container/proc/retrieve_all(target /*: /atom */ = null, atom/context = owner) as num
 	var/result = 0
 	for(var/MAT in materials)
 		result += retrieve_sheets(amount2sheet(materials[MAT]), MAT, target, context)
@@ -732,13 +732,13 @@ CAPABILITIES(/datum/prompt/number/material_insert)
 //============================================================================================
 
 /// Turns a material amount into the amount of sheets it should output
-/datum/material_container/proc/amount2sheet(amt)
+/datum/material_container/proc/amount2sheet(amt as num) as num
 	if(amt >= SHEET_MATERIAL_AMOUNT)
 		return round(amt / SHEET_MATERIAL_AMOUNT)
 	return FALSE
 
 /// Turns an amount of sheets into the amount of material amount it should output
-/datum/material_container/proc/sheet2amount(sheet_amt)
+/datum/material_container/proc/sheet2amount(sheet_amt as num) as num
 	if(sheet_amt > 0)
 		return sheet_amt * SHEET_MATERIAL_AMOUNT
 	return FALSE
@@ -752,8 +752,8 @@ UI_SCHEMA(lathe_material, row(name = schema_text(), ref = num(), amount = num(),
 
 /// List format is list(list(name = ..., amount = ..., ref = ..., etc.), list(...))
 /// The stored materials as UI rows (a machine embeds them in its window data).
-/datum/material_container/proc/material_list_data(mob/user, skip_empty = FALSE)
-	var/list/data = list()
+/datum/material_container/proc/material_list_data(mob/user, skip_empty = FALSE as num) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/data /*: list(list(text = null|num|text)) */ = list()
 
 	for(var/datum/material/material as anything in materials)
 		var/amount = materials[material]

@@ -1,7 +1,7 @@
-/obj/belly/proc/instant_digest(mob/user, mob/living/target)
+/obj/belly/proc/instant_digest(mob/user, mob/living/target) as num
 	return instant_digest_stage(user, target, null)
 
-/obj/belly/proc/instant_digest_stage(mob/user, mob/living/target, decision)
+/obj/belly/proc/instant_digest_stage(mob/user, mob/living/target, decision) as num
 	if(target.absorbed)
 		to_chat(user, span_vwarning("\The [target] is absorbed, and cannot presently be digested."))
 		return FALSE
@@ -36,10 +36,10 @@
 		handle_digestion_death(target)
 	return TRUE
 
-/obj/belly/proc/instant_break_bone(mob/user, mob/living/target)
+/obj/belly/proc/instant_break_bone(mob/user, mob/living/target) as num
 	return instant_break_bone_stage(user, target, null)
 
-/obj/belly/proc/instant_break_bone_stage(mob/user, mob/living/target, decision)
+/obj/belly/proc/instant_break_bone_stage(mob/user, mob/living/target, decision) as num
 	if(!ishuman(target))
 		to_chat(user, span_vwarning("\The [target] has no breakable organs."))
 		return FALSE
@@ -67,10 +67,10 @@
 	target_organ.fracture()
 	return TRUE
 
-/obj/belly/proc/instant_absorb(mob/user, mob/living/target)
+/obj/belly/proc/instant_absorb(mob/user, mob/living/target) as num
 	return instant_absorb_stage(user, target, null)
 
-/obj/belly/proc/instant_absorb_stage(mob/user, mob/living/target, decision)
+/obj/belly/proc/instant_absorb_stage(mob/user, mob/living/target, decision) as num
 	if(isnull(decision))
 		if(!ismob(target) || QDELETED(target))
 			return
@@ -91,10 +91,10 @@
 	absorb_living(target)
 	return TRUE
 
-/obj/belly/proc/instant_knockout(mob/user, mob/living/target)
+/obj/belly/proc/instant_knockout(mob/user, mob/living/target) as num
 	return instant_knockout_stage(user, target, null)
 
-/obj/belly/proc/instant_knockout_stage(mob/user, mob/living/target, decision)
+/obj/belly/proc/instant_knockout_stage(mob/user, mob/living/target, decision) as num
 	if(isnull(decision))
 		if(!ismob(target) || QDELETED(target))
 			return
@@ -111,47 +111,47 @@
 	to_chat(target, span_vwarning("\The [user] has put you to sleep, you will remain unconscious until ejected from the belly."))
 	return TRUE
 
-/obj/belly/proc/instant_digest_answered(datum/act/request/A)
+/obj/belly/proc/instant_digest_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = instant_digest_accepted(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/belly/proc/instant_digest_accepted(datum/act/request/A)
+/obj/belly/proc/instant_digest_accepted(datum/act/request/A) as num
 	var/datum/prompt/choice/belly_instant_consent/ask = A.answer
 	return instant_digest_stage(ask.instigator, ask.answerer, ask.value)
 
-/obj/belly/proc/instant_break_bone_answered(datum/act/request/A)
+/obj/belly/proc/instant_break_bone_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = instant_break_bone_accepted(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/belly/proc/instant_break_bone_accepted(datum/act/request/A)
+/obj/belly/proc/instant_break_bone_accepted(datum/act/request/A) as num
 	var/datum/prompt/choice/belly_instant_consent/ask = A.answer
 	return instant_break_bone_stage(ask.instigator, ask.answerer, ask.value)
 
-/obj/belly/proc/instant_absorb_answered(datum/act/request/A)
+/obj/belly/proc/instant_absorb_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = instant_absorb_accepted(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/belly/proc/instant_absorb_accepted(datum/act/request/A)
+/obj/belly/proc/instant_absorb_accepted(datum/act/request/A) as num
 	var/datum/prompt/choice/belly_instant_consent/ask = A.answer
 	return instant_absorb_stage(ask.instigator, ask.answerer, ask.value)
 
-/obj/belly/proc/instant_knockout_answered(datum/act/request/A)
+/obj/belly/proc/instant_knockout_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = instant_knockout_accepted(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/belly/proc/instant_knockout_accepted(datum/act/request/A)
+/obj/belly/proc/instant_knockout_accepted(datum/act/request/A) as num
 	var/datum/prompt/choice/belly_instant_consent/ask = A.answer
 	return instant_knockout_stage(ask.instigator, ask.answerer, ask.value)
 

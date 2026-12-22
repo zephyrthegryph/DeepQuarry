@@ -14,5 +14,5 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch)
 	configure(reagents(add = list(REAGENT_ID_BATTER = 6.5)))
 	configure(reagents(add = list(REAGENT_ID_OIL = 4)))
 
-/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch/proc/bind_batter_coating()
+/obj/item/reagent_containers/food/snacks/sliceable/pizza/crunch/proc/bind_batter_coating() as null
 	rel_set(src, nameof(coating), reagents.get_reagent(REAGENT_ID_BATTER))

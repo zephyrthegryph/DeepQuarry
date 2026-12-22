@@ -87,6 +87,7 @@ pub mod stop_cmp {
 /// packed. `owner = main`: DM sets these synchronously (device settings,
 /// vent release/siphon mode switches), same as a pipe port itself.
 #[vg::component(domain = gas, kind = 3, owner = main)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceFlow {
 	/// The owning device entity's raw index (`LinksTo`).
 	#[vg(config, default = 0)]
@@ -198,6 +199,7 @@ impl DeviceFlow {
 /// that merge's next commit catches up). At most one per device -- unlike
 /// `DeviceFlow`, a valve doesn't compose with others on the same edge.
 #[vg::component(domain = gas, kind = 4, owner = main)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeviceValve {
 	/// The owning device entity's raw index (`LinksTo`).
 	#[vg(config, default = 0)]

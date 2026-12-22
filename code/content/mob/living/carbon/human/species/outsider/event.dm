@@ -109,7 +109,7 @@ Variables you may want to make use of are:
 	var/overcome_gravity = 0 as num
 	var/hover = 0 as num
 
-/datum/species/event1/proc/set_limbset(setnum = 1) //Will require existing ones to be respawned for changes to take effect.
+/datum/species/event1/proc/set_limbset(setnum = 1 as num) as null //Will require existing ones to be respawned for changes to take effect.
 	switch(setnum)
 		if(1) //Normal.
 			set_has_limbs(list(
@@ -169,50 +169,50 @@ Variables you may want to make use of are:
 				))
 	return
 
-/datum/species/event1/proc/choose_limbset(mob/user)
-	var/static/list/limb_sets = list("Normal" = 1, "Unbreakable" = 2, "Unseverable" = 3, "Indestructible" = 4)
+/datum/species/event1/proc/choose_limbset(mob/user) as null
+	var/static/list/limb_sets /*: list(text = num) */ = list("Normal" = 1, "Unbreakable" = 2, "Unseverable" = 3, "Indestructible" = 4)
 	open_request(src, /datum/prompt/choice, PROC_REF(limbset_chosen), answerer = user, question = "Choose limb set to use for future spawns.", title = "Limb types.", choices = limb_sets, timeout = 0)
 
-/datum/species/event1/proc/limbset_chosen(datum/act/request/A)
+/datum/species/event1/proc/limbset_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/asked = A.answer
 	if(asked)
 		set_limbset(asked.choices[asked.value])
 
-/datum/species/event1/proc/toggle_thermal()
+/datum/species/event1/proc/toggle_thermal() as null
 	vision_flags ^= SEE_MOBS
 
-/datum/species/event1/proc/toggle_meson()
+/datum/species/event1/proc/toggle_meson() as null
 	vision_flags ^= SEE_TURFS
 
-/datum/species/event1/proc/toggle_material()
+/datum/species/event1/proc/toggle_material() as null
 	vision_flags ^= SEE_OBJS
 
-/datum/species/event1/proc/toggle_infection()
+/datum/species/event1/proc/toggle_infection() as null
 	set_flags(flags ^ NO_INFECT)
 
-/datum/species/event1/proc/toggle_noslip()
+/datum/species/event1/proc/toggle_noslip() as null
 	set_flags(flags ^ NO_SLIP)
 
-/datum/species/event1/proc/toggle_cloning()
+/datum/species/event1/proc/toggle_cloning() as null
 	set_flags(flags ^ NO_SLEEVE)
 
-/datum/species/event1/proc/toggle_dna()
+/datum/species/event1/proc/toggle_dna() as null
 	set_flags(flags ^ NO_DNA)
 
-/datum/species/event1/proc/toggle_defibbing()
+/datum/species/event1/proc/toggle_defibbing() as null
 	set_flags(flags ^ NO_DEFIB)
 
-/datum/species/event1/proc/toggle_pain()
+/datum/species/event1/proc/toggle_pain() as null
 	set_flags(flags ^ NO_PAIN)
 	// The flag feeds STAT_PAIN_IMMUNITY: refresh the factors of every body wearing this species.
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(H.species == src)
 			H.body?.sync_species_factors()
 
-/datum/species/event1/proc/toggle_embedding()
+/datum/species/event1/proc/toggle_embedding() as null
 	set_flags(flags ^ NO_EMBED)
 
-/datum/species/event1/proc/toggle_plant() //Maybe it's a distant cousin of the Venus Fly Trap.
+/datum/species/event1/proc/toggle_plant() as null //Maybe it's a distant cousin of the Venus Fly Trap.
 	set_flags(flags ^ IS_PLANT)
 
 /datum/species/event1/get_bodytype(mob/living/carbon/human/H) //Default to human sprites, if they're based on another species, var edit use_bodyshape to the correct thing in _defines/mobs.dm of the species you want to use.
@@ -232,5 +232,5 @@ Variables you may want to make use of are:
 	name = SPECIES_EVENT3
 	name_plural = SPECIES_EVENT3
 
-/datum/species/event1/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen = null)
+/datum/species/event1/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen /*: list(text|path) */ = null)
 	return list(list(src, nameof(use_bodyshape)))

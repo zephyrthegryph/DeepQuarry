@@ -8,27 +8,27 @@
 	/// Boolean field describing if the tgui_input_colormatrix was closed by the user.
 	var/closed as num|null
 	/// The entry that the user has return_typed in.
-	var/entry
+	var/entry //: list(num)|null
 	/// The prompt's body, if any, of the TGUI window.
-	var/message
+	var/message //: text|null
 	/// The target for our display
 	var/tmp/atom/movable/target
 	/// The base color matrix
-	var/list/default
+	var/list/default //: list(num)
 	/// static mode users can't change
-	var/matrix_only
+	var/matrix_only //: num|null
 	/// our default list should not be edited as it might be a reference
-	var/list/color_matrix_last
+	var/list/color_matrix_last //: list(num)
 	/// The time at which the number input was created, for displaying timeout progress.
 	var/start_time = 0 as num
 	/// The lifespan of the color matrix input, after which the window will close and delete itself.
-	var/timeout
+	var/timeout //: num|null
 	/// The title of the TGUI window
-	var/title
+	var/title as text|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 	/// Internal var to remember if we only passed a path before
-	var/was_path
+	var/was_path //: num|null
 
 	var/activecolor = "#FFFFFF" as text
 	var/active_mode = COLORMATE_HSV as num
@@ -46,7 +46,7 @@
 	/// Temporary messages
 	var/temp as text|null
 
-/datum/tgui_input_colormatrix/New(mob/user, message, title, atom/movable/target, list/default, matrix_only, timeout, datum/tgui_state/ui_state, was_path)
+/datum/tgui_input_colormatrix/New(mob/user, message as text, title as text, atom/movable/target, list/default /*: list(num) */, matrix_only as num, timeout as num, datum/tgui_state/ui_state, was_path as num)
 	src.default = default
 	src.message = message
 	rel_set(src, nameof(target), target)
@@ -66,7 +66,7 @@
  * Waits for a user's response to the tgui_input_colormatrix's prompt before returning. Returns early if
  * the window was closed by the user.
  */
-/datum/tgui_input_colormatrix/proc/wait()
+/datum/tgui_input_colormatrix/proc/wait() as null
 	while (!entry && !closed && !QDELETED(src))
 		stoplag(1) // ALLOW(scheduler): tgui_input is the blocking prompt API itself: it waits on the player by design
 
@@ -93,7 +93,7 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	return state()
 
 /datum/tgui_input_colormatrix/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["message"] = message || ""
 	data["title"] = title || ""
 	data["item_name"] = target().name
@@ -108,15 +108,15 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	data["buildhue"] = build_hue
 	data["buildsat"] = build_sat
 	data["buildval"] = build_val
-	var/list/merged_1 = ui_data_datum_tgui_input_colormatrix(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(text = num)|null|num|text) */ = ui_data_datum_tgui_input_colormatrix(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/tgui_input_colormatrix's window data.
-/datum/tgui_input_colormatrix/proc/ui_data_datum_tgui_input_colormatrix(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/tgui_input_colormatrix/proc/ui_data_datum_tgui_input_colormatrix(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(text = num)|null|num|text)*/
+	var/list/data /*: list(text = list(text = num)|null|num|text) */ = list()
 	data["matrixcolors"] = list(
 		"rr" = color_matrix_last[1],
 		"rg" = color_matrix_last[2],
@@ -136,7 +136,7 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	data["temp"] = temp || null
 	return data
 
-/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode as num)
+/datum/tgui_input_colormatrix/proc/ui_act_switch_modes(datum/act/op/A, mode as num) as num
 	if(matrix_only && active_mode < 3)
 		return FALSE
 	set_active_mode(mode)
@@ -145,14 +145,14 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 /datum/tgui_input_colormatrix/proc/choose_color_title(datum/act/op/A) as text
 	return "[title] colour picking"
 
-/datum/tgui_input_colormatrix/proc/active_color_default(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/active_color_default(datum/act/op/A) as text
 	return activecolor
 
-/datum/tgui_input_colormatrix/proc/ui_act_choose_color(datum/act/op/A)
-	set_activecolor(A.step_value("color"))
+/datum/tgui_input_colormatrix/proc/ui_act_choose_color(datum/act/op/A) as num
+	set_activecolor(text_or_null(A.step_value("color")))
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_paint(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/ui_act_paint(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!do_paint(user, !was_path))
 		return TRUE
@@ -162,13 +162,13 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_drop(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/ui_act_drop(datum/act/op/A) as num
 	set_temp("")
 	closed = TRUE
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_clear(datum/act/op/A)
+/datum/tgui_input_colormatrix/proc/ui_act_clear(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	target().remove_atom_colour(FIXED_COLOUR_PRIORITY)
@@ -178,13 +178,13 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	update_tgui_static_data(user, ui)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_matrix_color(datum/act/op/A, color, value)
+/datum/tgui_input_colormatrix/proc/ui_act_set_matrix_color(datum/act/op/A, color as num, value as num) as num
 	set_color_matrix_last_at(color, value)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_matrix_string(datum/act/op/A, value)
+/datum/tgui_input_colormatrix/proc/ui_act_set_matrix_string(datum/act/op/A, value as text) as num
 	if(value)
-		var/list/colours = splittext(value, ",")
+		var/list/colours /*: list(text) */ = splittext(value, ",")
 		if(length(colours) > 12)
 			colours.Cut(13)
 		for(var/i = 1, i <= length(colours), i++)
@@ -193,25 +193,25 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 				set_color_matrix_last_at(i, clamp(number, -10, 10))
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue as num)
+/datum/tgui_input_colormatrix/proc/ui_act_set_hue(datum/act/op/A, buildhue as num) as num
 	set_build_hue(buildhue)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat as num)
+/datum/tgui_input_colormatrix/proc/ui_act_set_sat(datum/act/op/A, buildsat as num) as num
 	set_build_sat(buildsat)
 	return TRUE
 
-/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval as num)
+/datum/tgui_input_colormatrix/proc/ui_act_set_val(datum/act/op/A, buildval as num) as num
 	set_build_val(buildval)
 	return TRUE
 
 /datum/prompt/color/matrix_active_colour
 	timeout = 0
 
-/datum/prompt/color/matrix_active_colour/normalize(given)
+/datum/prompt/color/matrix_active_colour/normalize(given as text)
 	return given
 
-/datum/prompt/color/matrix_active_colour/refusal(given)
+/datum/prompt/color/matrix_active_colour/refusal(given as text)
 	return null
 
 /datum/prompt/color/matrix_active_colour/present(mob/user)
@@ -220,11 +220,11 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 	picker.tgui_interact(user)
 	return picker
 
-/datum/tgui_input_colormatrix/proc/set_entry(entry)
+/datum/tgui_input_colormatrix/proc/set_entry(entry) as null
 	src.entry = entry
 	tracked_changed(src, nameof(entry))
 
-/datum/tgui_input_colormatrix/proc/do_paint(mob/user, apply)
+/datum/tgui_input_colormatrix/proc/do_paint(mob/user, apply) as num
 	var/color_to_use
 	switch(active_mode)
 		if(COLORMATE_TINT)
@@ -246,7 +246,8 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 			)
 		if(COLORMATE_HSV)
 			color_to_use = color_matrix_hsv(build_hue, build_sat, build_val)
-			set_color_matrix_last(color_to_use)
+			var/list/hsv_matrix = color_to_use
+			set_color_matrix_last(hsv_matrix)
 	if(!color_to_use || !check_valid_color(color_to_use, user))
 		set_temp("Invalid color!")
 		return FALSE
@@ -264,16 +265,16 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 /// Produces the preview image of the item, used in the UI, the way the color is not stacking is a sin.
 /// The flat picture of `A` as it looks now: null while it is drawn (the window shows no picture until picture_landed). The content side draws
 /// it through the shared portrait cache; this default flattens it now.
-/datum/tgui_input_colormatrix/proc/flat_picture(atom/A)
+/datum/tgui_input_colormatrix/proc/flat_picture(atom/A) as /icon
 	return get_flat_icon(A, dir = SOUTH, no_anim = TRUE)
 
 /// A picture flat_picture() asked for landed: the window draws again (its static data holds the item's own picture).
-/datum/tgui_input_colormatrix/proc/picture_landed(picture)
+/datum/tgui_input_colormatrix/proc/picture_landed(picture) as null
 	update_static_data_for_all_viewers()
 
-/datum/tgui_input_colormatrix/proc/build_preview(mob/user)
+/datum/tgui_input_colormatrix/proc/build_preview(mob/user) as /icon
 	if(target()) //sanity
-		var/list/cm
+		var/list/cm /*: list(num) */
 		switch(active_mode)
 			if(COLORMATE_MATRIX, COLORMATE_MATRIX_AUTO)
 				cm = rgb_construct_color_matrix(
@@ -312,9 +313,9 @@ CAPABILITIES(/datum/tgui_input_colormatrix)
 
 		. = preview
 
-/datum/tgui_input_colormatrix/proc/check_valid_color(list/cm, mob/user)
+/datum/tgui_input_colormatrix/proc/check_valid_color(list/cm, mob/user) as num
 	if(!islist(cm))		// normal
-		var/list/HSV = ReadHSV(RGBtoHSV(cm))
+		var/list/HSV /*: list(num) */ = ReadHSV(RGBtoHSV(cm))
 		if(HSV[3] < minimum_normal_lightness)
 			set_temp("[cm] is too dark (Minimum lightness: [minimum_normal_lightness])")
 			return FALSE

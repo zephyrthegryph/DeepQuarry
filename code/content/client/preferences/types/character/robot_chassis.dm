@@ -20,11 +20,11 @@
 /datum/preference/text/human/robot_module/create_default_value()
 	return ""
 
-/datum/preference/text/human/robot_module/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/robot_module/apply_to_human(mob/living/carbon/human/target, value as text)
 	// Cyborg-spawn-time prefs, not applied to humans.
 	return
 
-/datum/preference/text/human/robot_module/is_valid(value)
+/datum/preference/text/human/robot_module/is_valid(value as text)
 	if(!istext(value))
 		return FALSE
 	if(value == "")
@@ -40,8 +40,8 @@
 /datum/preference/text/human/robot_chassis/create_default_value()
 	return ""
 
-/datum/preference/text/human/robot_chassis/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/robot_chassis/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/text/human/robot_chassis/is_valid(value)
+/datum/preference/text/human/robot_chassis/is_valid(value as text)
 	return istext(value)

@@ -12,7 +12,7 @@
 
 	hud_state = "wiz_knock"
 
-/datum/spell/aoe_turf/knock/cast(list/targets)
+/datum/spell/aoe_turf/knock/cast(list/targets /*: list(/atom) */)
 	for(var/turf/T in targets)
 		for(var/obj/machinery/door/door in contents_of(T))
 			after(door, 0.1 SECONDS, TYPE_PROC_REF(/obj/machinery/door, knocked_open))
@@ -20,7 +20,7 @@
 
 
 /// The knock spell unbolts and opens the door.
-/obj/machinery/door/proc/knocked_open()
+/obj/machinery/door/proc/knocked_open() as null
 	if(istype(src, /obj/machinery/door/airlock))
 		var/obj/machinery/door/airlock/AL = src //casting is important
 		set_bolted(AL, FALSE, TRUE)

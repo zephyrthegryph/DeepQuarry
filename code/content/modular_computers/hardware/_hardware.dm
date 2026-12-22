@@ -29,8 +29,8 @@ CAPABILITIES(/obj/item/computer_hardware)
 	ref_one(nameof(holder2))
 
 /// Old attackby.
-/obj/item/computer_hardware/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/computer_hardware/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	// Multitool. Runs diagnostics
 	if(W.has_tool_quality(TOOL_MULTITOOL))
@@ -66,26 +66,26 @@ CAPABILITIES(/obj/item/computer_hardware)
 /// vars[] without requiring an explicit branch per hardware kind.
 /// Adding a new hardware type only requires: defining the var on
 /// /obj/item/modular_computer and overriding this proc — no edits to core.
-/obj/item/computer_hardware/proc/get_slot_var()
+/obj/item/computer_hardware/proc/get_slot_var() as text
 	return null
 
 /// Returns TRUE if hot-removing this component while the computer is running
 /// should trigger an immediate shutdown (e.g. processor, primary hard drive).
 /// Override to TRUE on hardware whose absence makes the computer inoperable.
-/obj/item/computer_hardware/proc/is_critical_slot()
+/obj/item/computer_hardware/proc/is_critical_slot() as num
 	return FALSE
 
 /// Returns a list of lines containing diagnostic information for display.
-/obj/item/computer_hardware/proc/diagnostics(mob/user)
+/obj/item/computer_hardware/proc/diagnostics(mob/user) as null
 	var/missing = get_integrity_damage()
 	to_chat(user, "Hardware Integrity Test... (Corruption: [missing]/[max_integrity]) [hardware_failed() ? "FAIL" : missing > damage_malfunction ? "WARN" : "PASS"]")
 
-/obj/item/computer_hardware/proc/link_holder()
+/obj/item/computer_hardware/proc/link_holder() as null
 	if(istype(loc, /obj/item/modular_computer))
 		rel_set(src, nameof(/obj/item/computer_hardware/::holder2), loc)
 
 /// Handles damage checks
-/obj/item/computer_hardware/proc/check_functionality()
+/obj/item/computer_hardware/proc/check_functionality() as num
 	// Turned off
 	if(!enabled)
 		return FALSE
@@ -110,11 +110,11 @@ CAPABILITIES(/obj/item/computer_hardware)
 		. += "It seems to be slightly damaged."
 
 /// Below integrity_failure the part does not work at all.
-/obj/item/computer_hardware/proc/hardware_failed()
+/obj/item/computer_hardware/proc/hardware_failed() as num
 	return get_integrity() < max_integrity * atom_rules_of(src).integrity_failure
 
 /// A wrecked part stays a (useless) part. Fire and acid still destroy it.
-/obj/item/computer_hardware/atom_destruction(damage_flag)
+/obj/item/computer_hardware/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 
@@ -122,5 +122,5 @@ CAPABILITIES(/obj/item/computer_hardware)
 /obj/item/computer_hardware/proc/holder2() as /obj/item/modular_computer
 	return holder2
 
-/obj/item/computer_hardware/proc/initial_hardware_size()
+/obj/item/computer_hardware/proc/initial_hardware_size() as num
 	return hardware_size

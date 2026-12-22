@@ -7,7 +7,7 @@ CAPABILITIES(/obj/cancel_silent_fixture)
 		asks(/datum/prompt/choice, fields = list("choices" = list("a"), "timeout" = REQUEST_NO_TIMEOUT), step = "pick"),
 		then(PROC_REF(noop)))
 
-/obj/cancel_silent_fixture/proc/noop(datum/act/op/A)
+/obj/cancel_silent_fixture/proc/noop(datum/act/op/A) as num
 	return OP_OK
 
 /datum/unit_test/cancel_is_silent

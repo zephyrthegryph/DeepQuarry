@@ -18,13 +18,13 @@ CAPABILITIES(/datum/map_report)
 	return data
 
 /// /datum/map_report's window data.
-/datum/map_report/proc/ui_data_datum_map_report(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/map_report/proc/ui_data_datum_map_report(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["crashed"] = !!crashed
 	data["loadable"] = !!loadable
-	var/list/path_rows = list()
+	var/list/path_rows /*: list(list(text = list(text)|text)) */ = list()
 	for(var/path in bad_paths)
-		var/list/keys = LAZYACCESS(bad_paths, path)
+		var/list/keys /*: list(text) */ = LAZYACCESS(bad_paths, path)
 		path_rows += list(list("path" = "[path]", "keys" = keys.Copy()))
 	data["bad_paths"] = path_rows
 	var/list/key_rows = list()

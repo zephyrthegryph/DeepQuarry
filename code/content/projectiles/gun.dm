@@ -7,7 +7,7 @@
 */
 /datum/firemode
 	var/name = "default" as text
-	var/list/settings
+	var/list/settings //: list(text = num|path|text|null|list(num))
 
 /datum/firemode/New(obj/item/gun/gun, list/properties = null)
 	..()
@@ -17,13 +17,14 @@
 		var/propvalue = properties[propname]
 
 		if(propname == "mode_name")
-			name = propvalue
+			var/mode_name = text_or_null(propvalue)
+			name = mode_name
 		if(isnull(propvalue))
 			LAZYSET(settings, propname, gun.get_var_by_name(propname)) //better than initial() as it handles list vars like burst_accuracy
 		else
 			LAZYSET(settings, propname, propvalue)
 
-/datum/firemode/proc/apply_to(obj/item/gun/gun)
+/datum/firemode/proc/apply_to(obj/item/gun/gun) as null
 	for(var/propname in settings)
 		var/propvalue = LAZYACCESS(settings, propname)
 		if(gun.get_var_by_name(propname) == propvalue)
@@ -51,18 +52,20 @@
 	var/fire_delay = 6 as num|null 	//delay after shooting before the gun can be used again
 	var/burst_delay = 2 as num	//delay between shots, if firing in bursts
 	var/move_delay = 1 as num
-	var/fire_sound = null // This is handled by projectile.dm's fire_sound var now, but you can override the projectile's fire_sound with this one if you want to.
+	var/fire_sound = null /* This is handled by projectile.dm's fire_sound var now, but you can override the projectile's fire_sound with this one if you want to. */ //: /file|text|null
 	var/fire_sound_text = "gunshot" as text
-	var/fire_anim = null
+	var/fire_anim = null //: text|null
 	var/recoil = 0 as num|null		//screen shake
 	var/silenced = 0 as num
 	var/muzzle_flash = 3 as num
 	var/accuracy = 0 as num   //Accuracy is measured in percents. +15 accuracy means that everything is effectively one tile closer for the purpose of miss chance, -15 means the opposite. launchers are not supported, at the moment.
 	var/scoped_accuracy = null as num|null
-	var/list/burst_accuracy //allows for different accuracies for each shot in a burst. Applied on top of accuracy. Null means 0 for every shot.
-	var/list/dispersion // Per-shot dispersion in a burst. Null means 0 for every shot.
+	/// allows for different accuracies for each shot in a burst. Applied on top of accuracy. Null means 0 for every shot.
+	var/list/burst_accuracy //: list(num)
+	/// Per-shot dispersion in a burst. Null means 0 for every shot.
+	var/list/dispersion //: list(num)
 	var/mode_name = null as text|null
-	var/projectile_type = /obj/item/projectile	//On ballistics, only used to check for the cham gun
+	var/projectile_type = /obj/item/projectile /* On ballistics, only used to check for the cham gun */ //: path /obj/item/projectile|null
 
 	var/wielded_item_state as text|null
 	var/one_handed_penalty = 0 as num // Penalty applied if someone fires a two-handed gun with one hand.
@@ -71,7 +74,7 @@
 	var/next_fire_time = 0 as num
 
 	var/sel_mode = 1 as num //index of the currently selected mode
-	var/list/firemodes
+	var/list/firemodes //: list(/datum/firemode|list(text = num|path|text|null))
 
 	var/reload_time = 1 as num		//Base reload time in seconds
 
@@ -133,7 +136,7 @@ CAPABILITIES(/obj/item/gun)
 MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /// The gun's firemodes: one /datum/firemode per settings row the gun (or a map edit) put in `firemodes`.
-/obj/item/gun/proc/starting_firemodes(list/settings)
+/obj/item/gun/proc/starting_firemodes(list/settings) as /list /*returns: list(/datum/firemode)*/
 	. = list()
 	for(var/i in 1 to length(settings))
 		. += new /datum/firemode(src, settings[i])
@@ -144,7 +147,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	else
 		return ..()
 
-/obj/item/gun/proc/toggle_flashlight()
+/obj/item/gun/proc/toggle_flashlight() as null
 	if(gun_light)
 		set_glow(src, GLOW(0, null, null))
 		gun_light = FALSE
@@ -154,7 +157,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 	play_sfx(src, SFX_MACHINES_BUTTON, volume = 25, vary = FALSE)
 
-/obj/item/gun/proc/item_gun_setup()
+/obj/item/gun/proc/item_gun_setup() as null
 	if(isnull(scoped_accuracy))
 		scoped_accuracy = accuracy
 
@@ -167,8 +170,9 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /obj/item/gun/update_twohanding()
 	if(one_handed_penalty)
-		var/mob/living/M = loc
-		if(istype(M))
+		var/atom/current_location = loc
+		if(istype(current_location, /mob/living))
+			var/mob/living/M = current_location
 			if(M.can_wield_item(src) && src.is_held_twohanded(M))
 				name = "[initial(name)] (wielded)"
 			else
@@ -192,7 +196,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 //Checks whether a given mob can use the gun
 //Any checks that shouldn't result in handle_click_empty() being called if they fail should go here.
 //Otherwise, if you want handle_click_empty() to be called, check in consume_next_projectile() and return null there.
-/obj/item/gun/proc/special_check(mob/user)
+/obj/item/gun/proc/special_check(mob/user) as num
 
 	if(!isliving(user))
 		return FALSE
@@ -248,11 +252,11 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		return FALSE
 	return TRUE
 
-/obj/item/gun/proc/lock_explosion()
+/obj/item/gun/proc/lock_explosion() as null
 	explosion(src, 0, 0, 3, 4)
 	expire(1)
 
-/obj/item/gun/afterattack(atom/A, mob/living/user, adjacent, params, stance = I_HURT)
+/obj/item/gun/afterattack(atom/A, mob/living/user, adjacent as num, params as text, stance = I_HURT as text)
 	if(adjacent) return //A is adjacent, is the user, or is on the user's person
 
 	if(!user.aiming)
@@ -290,10 +294,10 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /// Does this gun harm no one it is fired at, so its holder may fire it at themselves in any stance (a size gun, a medigun)? A gun that does harm is fired at
 /// its holder only in combat mode.
-/obj/item/gun/proc/self_fire_safe()
+/obj/item/gun/proc/self_fire_safe() as num
 	return FALSE
 
-/obj/item/gun/attack(mob/living/A, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/gun/attack(mob/living/A, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if (A == user && hud_of(user)?.zone_sel?.selecting == O_MOUTH && !mouthshoot)
 		handle_suicide(user)
 		return ITEM_INTERACT_SUCCESS
@@ -321,7 +325,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
  * follows, OP_DECLINE falls through to the base item's attackby (as the old ..() did).
  * A gun type overrides this and calls ..(A) the way the old attackby chain did.
  */
-/obj/item/gun/proc/gun_item(datum/act/op/A)
+/obj/item/gun/proc/gun_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/dnalockingchip))
@@ -338,15 +342,15 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	return OP_DECLINE
 
 /// The DNA lock comes off only a gun that has one its controller does not hold.
-/obj/item/gun/proc/lock_refusal(datum/act/op/A)
+/obj/item/gun/proc/lock_refusal(datum/act/op/A) as text
 	if(!read_once(dna_lock) || !read_once(attached_lock) || read_once(attached_lock.controller_lock))
 		return "\the [src] is not accepting modifications at this time"
 
-/obj/item/gun/proc/lock_removal_begins(datum/act/op/A)
+/obj/item/gun/proc/lock_removal_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin removing \the [attached_lock] from \the [src].")
 
 /// After 2.5 seconds with the screwdriver, the lock comes off into the hand.
-/obj/item/gun/proc/lock_removed(datum/act/op/A)
+/obj/item/gun/proc/lock_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You remove \the [attached_lock] from \the [src]."))
 	user.put_in_hands(attached_lock)
@@ -354,7 +358,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	rel_take(src, nameof(attached_lock))
 	return OP_OK
 
-/obj/item/gun/proc/on_emag(datum/act/op/A)
+/obj/item/gun/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(dna_lock && attached_lock.controller_lock)
 		to_chat(user, span_notice("You short circuit the internal locking mechanisms of \the [src]!"))
@@ -365,7 +369,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	return OP_DECLINE
 
 /// `stance` is the firer's stance from the input that pulled the trigger (I_HURT for machines, AI and reflex shots).
-/obj/item/gun/proc/Fire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, stance = I_HURT)
+/obj/item/gun/proc/Fire(atom/target, mob/living/user, clickparams as text, pointblank=0 as num, reflex=0 as num, stance = I_HURT as text) as null
 	if(!user || !target)
 		return
 	if(target.z != user.z)
@@ -389,7 +393,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	handle_gunfire(target, user, clickparams, pointblank, reflex, 1, FALSE, stance)
 
 /// What a shot does to a firer that is too small for the gun (effective size 0.6 or less: a micro, or a Teshari): they drop it, and a ballistic gun hurts them.
-/obj/item/gun/proc/apply_micro_recoil(mob/living/carbon/micro)
+/obj/item/gun/proc/apply_micro_recoil(mob/living/carbon/micro) as null
 	var/mysize = micro.get_effective_size(TRUE)
 	if(recoil_mode > 0 && mysize <= 0.60)
 		micro.status_at_least(STAT_WEAKENED, 1*recoil_mode)
@@ -399,7 +403,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		else
 			to_chat(micro, span_danger("You're so tiny that the pull of the trigger causes you to drop the gun!"), type = MESSAGE_TYPE_WARNING)
 
-/obj/item/gun/proc/handle_gunfire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, ticker, recursive = FALSE, stance = I_HURT)
+/obj/item/gun/proc/handle_gunfire(atom/target, mob/living/user, clickparams as text, pointblank=0 as num, reflex=0 as num, ticker as num, recursive = FALSE as num, stance = I_HURT as text) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(ticker > burst)
@@ -437,8 +441,8 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 			process_accuracy(projectile, user, target, ticker, held_twohanded)
 
-			var/obj/item/projectile/fired = projectile
-			if(istype(fired))
+			if(istype(projectile, /obj/item/projectile))
+				var/obj/item/projectile/fired = projectile
 				fired.receive_firer_stance(stance)
 
 			if(pointblank)
@@ -478,7 +482,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 						after(src, burst_delay, PROC_REF(muzzle_glow), with = list(0))
 
 // Similar to the above proc, but does not require a user, which is ideal for things like turrets.
-/obj/item/gun/proc/Fire_userless(atom/target)
+/obj/item/gun/proc/Fire_userless(atom/target) as null
 	if(!target)
 		return
 
@@ -491,7 +495,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 // This is horrible. I tried to keep the old way it had because if I try to use the fancy procs above like handle_post_fire, it expects a user.
 // Which this doesn't have. It's ugly but whatever. This is used in literally one place (sawn off shotguns) and should honestly just be axed.
-/obj/item/gun/proc/handle_userless_gunfire(atom/target, ticker, recursive = FALSE)
+/obj/item/gun/proc/handle_userless_gunfire(atom/target, ticker as num, recursive = FALSE as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(ticker > burst)
@@ -513,11 +517,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			return
 
 		else
-			var/acc = LAZYACCESS(burst_accuracy, min(ticker, length(burst_accuracy))) || 0
-			var/disp = LAZYACCESS(dispersion, min(ticker, length(dispersion))) || 0
-
-			P.accuracy = accuracy + acc
-			P.dispersion = disp
+			apply_burst_accuracy(P, ticker)
 
 			P.shot_from = src.name
 			P.silenced |= silenced // A silent bullet (e.g., BBs) can be fired quietly from any gun.
@@ -544,11 +544,11 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	add_attack_logs(src,target,"Fired [src.name] (Unmanned)")
 
 //obtains the next projectile to fire
-/obj/item/gun/proc/consume_next_projectile(mob/user)
+/obj/item/gun/proc/consume_next_projectile(mob/user) as /obj/item
 	return null
 
 //used by aiming code
-/obj/item/gun/proc/can_hit(atom/target as mob, mob/living/user as mob)
+/obj/item/gun/proc/can_hit(atom/target as mob, mob/living/user as mob) as num
 	if(!special_check(user))
 		return 2
 	//just assume we can shoot through glass and stuff. No big deal, the player can just choose to not target someone
@@ -557,14 +557,14 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 		return 1 // Magic numbers are fun.
 
 //called if there was no projectile to shoot
-/obj/item/gun/proc/handle_click_empty(mob/user)
+/obj/item/gun/proc/handle_click_empty(mob/user) as null
 	if (user)
 		act_message(user, null, MSG_SELF(span_danger("*click*")), MSG_OTHERS("*click click*"), chat_type = MESSAGE_TYPE_WARNING)
 		user.hud_used?.update_ammo_hud(user, src)
 		// Running dry ends any held-trigger autofire immediately, so a dropped
 		// magazine turns into one click instead of a stream of them.
-		var/mob/living/L = user
-		if(istype(L))
+		if(istype(user, /mob/living))
+			var/mob/living/L = user
 			L.stop_autofire()
 	else
 		src.visible_message("*click click*")
@@ -572,10 +572,10 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 // Called when the user is about to fire.
 // Moved from handle_post_fire() because if using a laser, the message for when someone got shot would show up before the firing message.
-/obj/item/gun/proc/handle_firing_text(mob/user, atom/target, pointblank = FALSE, reflex = FALSE)
+/obj/item/gun/proc/handle_firing_text(mob/user, atom/target, pointblank = FALSE as num, reflex = FALSE as num) as null
 	if(silenced)
 		to_chat(user, span_warning("You fire \the [src][pointblank ? " point blank at \the [target]":""][reflex ? " by reflex":""]"))
-		for(var/mob/living/L in oview(2,user))
+		for(var/mob/living/L in exterior_oview(2,user))
 			if(L.stat)
 				continue
 			if(L.blinded)
@@ -590,7 +590,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	add_attack_logs(user, target, "Fired gun '[src.name]' ([reflex ? "REFLEX" : "MANUAL"])")
 
 //called after successfully firing
-/obj/item/gun/proc/handle_post_fire(mob/user, atom/target, pointblank=0, reflex=0)
+/obj/item/gun/proc/handle_post_fire(mob/user, atom/target, pointblank=0 as num, reflex=0 as num) as null
 	if(fire_anim)
 		flick(fire_anim, src)
 
@@ -624,10 +624,10 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	if(recoil)
 		shake_camera(user, recoil+1, recoil)
 
-/obj/item/gun/proc/process_point_blank(obj/projectile, mob/user, atom/target)
-	var/obj/item/projectile/P = projectile
-	if(!istype(P))
+/obj/item/gun/proc/process_point_blank(obj/projectile, mob/user, atom/target) as null
+	if(!istype(projectile, /obj/item/projectile))
 		return //default behaviour only applies to true projectiles
+	var/obj/item/projectile/P = projectile
 
 	//default point blank multiplier
 	var/damage_mult = 1.3
@@ -646,22 +646,24 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	P.agony *= damage_mult
 	P.damage *= damage_mult
 
-/obj/item/gun/proc/process_accuracy(obj/projectile, mob/living/user, atom/target, burst, held_twohanded)
-	var/obj/item/projectile/P = projectile
-	if(!istype(P))
-		return //default behaviour only applies to true projectiles
-
-	var/acc_mod = LAZYACCESS(burst_accuracy, min(burst, length(burst_accuracy))) || 0
-	var/disp_mod = LAZYACCESS(dispersion, min(burst, length(dispersion))) || 0
-
-	if(one_handed_penalty)
-		if(!held_twohanded)
-			acc_mod += -CEILING(one_handed_penalty/2, 1)
-			disp_mod += one_handed_penalty*0.5 //dispersion per point of two-handedness
-
-	//Accuracy modifiers
+/// Both aimed and unattended shots repeat the last entry of each burst profile.
+/obj/item/gun/proc/apply_burst_accuracy(obj/item/projectile/P, shot as num, one_handed = FALSE as num) as null
+	var/acc_index = min(shot, length(burst_accuracy))
+	var/disp_index = min(shot, length(dispersion))
+	var/acc_mod = acc_index > 0 ? (burst_accuracy[acc_index] || 0) : 0
+	var/disp_mod = disp_index > 0 ? (dispersion[disp_index] || 0) : 0
+	if(one_handed && one_handed_penalty)
+		acc_mod -= CEILING(one_handed_penalty/2, 1)
+		disp_mod += one_handed_penalty*0.5
 	P.accuracy = accuracy + acc_mod
 	P.dispersion = disp_mod
+
+/obj/item/gun/proc/process_accuracy(obj/projectile, mob/living/user, atom/target, burst as num, held_twohanded as num) as null
+	if(!istype(projectile, /obj/item/projectile))
+		return //default behaviour only applies to true projectiles
+	var/obj/item/projectile/P = projectile
+
+	apply_burst_accuracy(P, burst, !held_twohanded)
 
 	P.accuracy -= user.get_accuracy_penalty()
 
@@ -681,13 +683,13 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 //does the actual launching of the projectile
 /// A projectile about to leave a gun learns the stance its firer pulled the trigger in. Most ignore it.
-/obj/item/projectile/proc/receive_firer_stance(stance)
+/obj/item/projectile/proc/receive_firer_stance(stance as text) as null
 	return
 
-/obj/item/gun/proc/process_projectile(obj/projectile, mob/user, atom/target, target_zone, params=null)
-	var/obj/item/projectile/P = projectile
-	if(!istype(P))
+/obj/item/gun/proc/process_projectile(obj/projectile, mob/user, atom/target, target_zone as text, params=null as text) as num
+	if(!istype(projectile, /obj/item/projectile))
 		return FALSE //default behaviour only applies to true projectiles
+	var/obj/item/projectile/P = projectile
 
 	//shooting while in shock
 	var/forcespread
@@ -704,7 +706,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 	return launched
 
-/obj/item/gun/proc/play_fire_sound(mob/user, obj/item/projectile/P)
+/obj/item/gun/proc/play_fire_sound(mob/user, obj/item/projectile/P) as null
 	var/shot_sound = fire_sound
 
 	if(!shot_sound && istype(P) && P.fire_sound) // If the gun didn't have a fire_sound, but the projectile exists, and has a sound...
@@ -720,7 +722,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 //Suicide handling.
 /obj/item/gun/var/mouthshoot = 0 as num //To stop people from suiciding twice... >.>
 
-/obj/item/gun/proc/handle_suicide(mob/living/user)
+/obj/item/gun/proc/handle_suicide(mob/living/user) as null
 	if(!ishuman(user))
 		return
 	var/mob/living/carbon/human/M = user
@@ -729,12 +731,12 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 	act_message(user, M, others = span_red("%U% sticks their gun in their mouth, ready to pull the trigger..."))
 	perform_op(M, src, "suicide", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 
-/obj/item/gun/proc/suicide_reconsidered(datum/act/op/A)
+/obj/item/gun/proc/suicide_reconsidered(datum/act/op/A) as null
 	var/mob/living/carbon/human/M = A.actor
 	M?.visible_message(span_blue("[M] decided life was worth living"))
 	mouthshoot = 0
 
-/obj/item/gun/proc/suicide_trigger(datum/act/op/A)
+/obj/item/gun/proc/suicide_trigger(datum/act/op/A) as null
 	var/mob/living/carbon/human/M = A.actor
 	var/mob/living/user = M
 	var/obj/item/projectile/in_chamber = consume_next_projectile(user)
@@ -764,11 +766,11 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /// Use the same declared requirements and feedback for an action button as the interaction menu.
 /// The scope button: runs the gun's scope menu op (`key`) as the user's own choice.
-/obj/item/gun/proc/perform_scope_interaction(mob/user, key)
+/obj/item/gun/proc/perform_scope_interaction(mob/user, key as text) as num
 	var/datum/op_result/result = perform_op(user, src, key, user?.get_active_hand(), ORIGIN_MENU, AUTH_PHYSICAL)
 	return result?.outcome == ACT_COMMITTED
 
-/obj/item/gun/proc/toggle_scope(zoom_amount=2.0, mob/living/user)
+/obj/item/gun/proc/toggle_scope(zoom_amount=2.0 as num, mob/living/user) as null
 	//looking through a scope limits your periphereal vision
 	//still, increase the view size by a tiny amount so that sniping isn't too restricted to NSEW
 	var/zoom_offset = round(world.view * zoom_amount)
@@ -782,7 +784,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			recoil = round(recoil*zoom_amount+1) //recoil is worse when looking through a scope
 
 //make sure accuracy and recoil are reset regardless of how the item is unzoomed.
-/obj/item/gun/zoom(mob/living/M, tileoffset = 14, viewsize = 9)
+/obj/item/gun/zoom(mob/living/M, tileoffset = 14 as num, viewsize = 9 as num)
 	..()
 	if(!STATE_PEEK(src, item_misc, zoom))
 		accuracy = initial(accuracy)
@@ -797,7 +799,7 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 			description = "The fire selector is set to [current_mode.name]."
 		. += description
 
-/obj/item/gun/proc/switch_firemodes(mob/user)
+/obj/item/gun/proc/switch_firemodes(mob/user) as /datum/firemode
 	if(length(firemodes) <= 1)
 		return null
 
@@ -819,11 +821,11 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 /// Old attack_self (the "gun_self" op, in every stance). `callback` is the projectile gun's re-entry flag (l6_saw). A decline
 /// (as the old chain's falsy return) leaves the self-use unhandled. A gun type overrides this and
 /// calls ..() the way the old attack_self chain did.
-/obj/item/gun/proc/gun_self(datum/act/op/A)
+/obj/item/gun/proc/gun_self(datum/act/op/A) as num
 	return gun_operate(A)
 
 /// The self-use chain of a gun type (a type overrides this and calls ..() the way the old attack_self chain did).
-/obj/item/gun/proc/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/proc/gun_operate(datum/act/op/A, callback as num) as num
 	if(special_handling)
 		return OP_DECLINE
 	switch_firemodes(A.actor)
@@ -833,16 +835,16 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 /obj/item/gun
 	var/hud_enabled = TRUE as num
 
-/obj/item/gun/proc/has_ammo_counter()
+/obj/item/gun/proc/has_ammo_counter() as num
 	return FALSE
 
-/obj/item/gun/proc/get_ammo_type()
+/obj/item/gun/proc/get_ammo_type() /*returns: num|list(path|num)*/
 	return FALSE
 
-/obj/item/gun/proc/get_ammo_count()
+/obj/item/gun/proc/get_ammo_count() as num
 	return FALSE
 
-/obj/item/gun/equipped(mob/living/user, slot) // When a gun is equipped to your hands, we'll add the HUD to the user. Pending porting over TGMC guncode where wielding is far more sensible.
+/obj/item/gun/equipped(mob/living/user, slot as text) // When a gun is equipped to your hands, we'll add the HUD to the user. Pending porting over TGMC guncode where wielding is far more sensible.
 	if(slot == SLOT_ID_HAND_L || slot == SLOT_ID_HAND_R)
 		user.hud_used?.add_ammo_hud(user, src)
 	else
@@ -850,14 +852,14 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 	return ..()
 
-/obj/item/gun/dropped(mob/user, equipping, slot) // Ditto as above, we remove the HUD. Pending porting TGMC code to clean up this fucking nightmare of spaghetti.
+/obj/item/gun/dropped(mob/user, equipping as num, slot as text) // Ditto as above, we remove the HUD. Pending porting TGMC code to clean up this fucking nightmare of spaghetti.
 	user.hud_used?.remove_ammo_hud(user, src)
 
 	..()
 
 
 /// the auto_target this refers to (a relation view: null once it is deleted).
-/obj/item/gun/proc/auto_target()
+/obj/item/gun/proc/auto_target() as /datum
 	return auto_target
 
 /// Used to fire faster at more than one person. (a relation view: null once it is deleted).
@@ -866,10 +868,10 @@ MSG_DEF_SELF(gun/no_dna_lock, "it has no DNA lock")
 
 /// Called after each shot; starts the post-fire cooldowns that hold off recharging.
 /// Loaded smart magazines wait their own production_delay before forming new rounds.
-/obj/item/gun/proc/note_shot()
+/obj/item/gun/proc/note_shot() as null
 	for(var/obj/item/ammo_magazine/smart/M in contents)
 		COOLDOWN_START(M, gun_fired_cooldown, M.production_delay)
 
 /// The gun's light after a burst: `range` 0 is dark (what set_glow(src, GLOW(range, null, null)) did).
-/obj/item/gun/proc/muzzle_glow(range)
+/obj/item/gun/proc/muzzle_glow(range) as null
 	set_glow(src, GLOW(range, null, null))

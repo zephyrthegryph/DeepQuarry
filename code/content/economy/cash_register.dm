@@ -17,7 +17,7 @@
 // Claim machine ID
 REGISTRY_MEMBERSHIP(/obj/machinery/cash_register, REGISTRY_TRANSACTION_DEVICES)
 
-/obj/machinery/cash_register/proc/set_up_register(datum/act/timer/A)
+/obj/machinery/cash_register/proc/set_up_register(datum/act/timer/A) as null
 	till.assign_machine_id()
 	set_cash_stored(rand(10, 70)*10)
 	if(GLOB.economy_init && account_to_connect)
@@ -34,7 +34,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/cash_register, REGISTRY_TRANSACTION_DEVICES)
 		else
 			. += "It's completely empty."
 
-/obj/machinery/cash_register/proc/interaction_use(datum/act/op/A)
+/obj/machinery/cash_register/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Don't be accessible from the wrong side of the machine
 	if(get_dir(src, user) & GLOB.reverse_dir[src.dir])
@@ -50,7 +50,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/cash_register, REGISTRY_TRANSACTION_DEVICES)
 	tgui_interact(user)
 	return OP_OK
 
-/obj/machinery/cash_register/proc/interaction_open_box_alt(datum/act/op/A)
+/obj/machinery/cash_register/proc/interaction_open_box_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	open_cash_box(user)
 	return OP_OK
@@ -61,7 +61,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/cash_register, REGISTRY_TRANSACTION_DEVICES)
  * `else if(istype(O, /obj/item/card/emag)) return ..()` branch did.
  */
 
-/obj/machinery/cash_register/proc/interaction_pay(datum/act/op/A)
+/obj/machinery/cash_register/proc/interaction_pay(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	// Check for a method of paying (ID, PDA, e-wallet, cash, ect.)
@@ -114,15 +114,15 @@ CAPABILITIES(/obj/machinery/cash_register)
 /obj/machinery/cash_register/ui_data(datum/act/eval/A)
 	return list("cash_locked" = cash_locked)
 
-/obj/machinery/cash_register/proc/ui_act_toggle_cash_lock(datum/act/op/A)
+/obj/machinery/cash_register/proc/ui_act_toggle_cash_lock(datum/act/op/A) as num
 	if(till.locked)
 		return FALSE
 	set_cash_locked(!cash_locked)
 
-/obj/machinery/cash_register/proc/wrench_begins(datum/act/op/A)
+/obj/machinery/cash_register/proc/wrench_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(anchored ? "You begin unsecuring [src] from the floor." : "You begin securing [src] to the floor.", anchored ? "[A.actor] begins unsecuring [src] from the floor." : "[A.actor] begins securing [src] to the floor.")
 
-/obj/machinery/cash_register/proc/wrench_used(datum/act/op/A)
+/obj/machinery/cash_register/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!anchored)
 		act_message(user, src, MSG_SELF(span_notice("You have secured %T% to the floor.")), MSG_OTHERS(span_notice("%U% has secured %T% to the floor.")))
@@ -132,19 +132,19 @@ CAPABILITIES(/obj/machinery/cash_register)
 	set_anchored(!anchored)
 	return OP_OK
 
-/obj/machinery/cash_register/proc/interaction_drop(datum/act/op/A)
+/obj/machinery/cash_register/proc/interaction_drop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/dropping = A.dragged
 	if(Adjacent(dropping) && Adjacent(user) && !user.stat)
 		attackby(dropping, user)
 	return OP_OK
 
-/obj/machinery/cash_register/proc/interaction_open_box_verb(datum/act/op/A)
+/obj/machinery/cash_register/proc/interaction_open_box_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	open_cash_box(user)
 	return TRUE
 
-/obj/machinery/cash_register/proc/open_cash_box(mob/user)
+/obj/machinery/cash_register/proc/open_cash_box(mob/user) as null
 	if(user.stat) return
 
 	if(cash_open)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/cash_register)
 	else
 		to_chat(user, span_warning("The cash box is locked."))
 
-/obj/machinery/cash_register/proc/on_emag(datum/act/op/A)
+/obj/machinery/cash_register/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_danger("%T%'s cash box springs open as %U% swipes the card through the scanner!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SPARKS)

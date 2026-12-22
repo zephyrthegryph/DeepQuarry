@@ -1,0 +1,6 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - rscadd: "Player-built expedition ships now physically dock at a generated station's port, so air, power and pipes can connect across the berth, and undock to fly home."
+  - balance: "A generated station is never released while a player-built ship is docked at it; a forced release sends the ship home first."
+  - refactor: "One grid configuration: every ship, the Merchant included, uses the same grid flight, movement and throwing rules under either grid setting."

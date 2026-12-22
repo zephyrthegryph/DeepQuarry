@@ -11,9 +11,9 @@
 	var/wall_type = /turf/simulated/wall/elevator //: path|null
 	var/floor_type = /turf/simulated/floor/tiled/dark //: path
 	var/door_type =  /obj/machinery/door/airlock/lift //: path
-	var/firedoor_type = /obj/machinery/door/firedoor/glass //for adding a firedoor to the exterior door
+	var/firedoor_type = /obj/machinery/door/firedoor/glass /* for adding a firedoor to the exterior door */ //: path|null
 
-	var/list/areas_to_use
+	var/list/areas_to_use //: list(path)
 
 // Resolved at map time: the lift is built once the load is in place, and the holder never lives.
 CAPABILITIES(/obj/turbolift_map_holder)
@@ -24,17 +24,17 @@ CAPABILITIES(/obj/turbolift_map_holder)
 /// The map resolver of turbolift holders. The per-type area list is a list var, which only an
 /// instance carries: placed by the map reader (no instance yet) the holder is made and resolved
 /// when it initializes.
-/proc/resolve_turbolift_holder(atom/loc, path, list/varedits)
+/proc/resolve_turbolift_holder(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	if(!varedits || !islist(varedits["areas_to_use"]))
 		return FALSE
 	map_resolve_later(GLOBAL_PROC_REF(turbolift_build), get_turf(loc), path, varedits)
 	return TRUE
 
 /// Builds the lift whose holder of type `path` sat on `origin` (bottom left of the shaft).
-/proc/turbolift_build(turf/origin, path, list/varedits)
+/proc/turbolift_build(turf/origin, path /*: path */, list/varedits /*: record(name = text|null, depth = num|null, lift_size_x = num|null, lift_size_y = num|null, wall_type = path|null, floor_type = path|null, door_type = path|null, firedoor_type = path|null, dir = num|null) */) as null
 	if(!origin)
 		return
-	var/obj/turbolift_map_holder/P = path
+	var/obj/turbolift_map_holder/P /*: path /obj/turbolift_map_holder */ = path
 	var/name = MAP_VAR(P, varedits, name)
 	var/depth = MAP_VAR(P, varedits, depth)
 	var/lift_size_x = MAP_VAR(P, varedits, lift_size_x)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/turbolift_map_holder)
 			light_y2 = ey - (make_walls ? 1 : 0)
 
 	// The shaft and the door cells outside it are planned as data (their final turf on every level), then placed as one load.
-	var/list/shaft_types = list()
+	var/list/shaft_types /*: list(/turf = null|path) */ = list()
 	for(var/cz = uz;cz<=ez;cz++)
 		for(var/tx = ux to ex)
 			for(var/ty = uy to ey)
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/turbolift_map_holder)
 		var/datum/turbolift_floor/cfloor = new()
 		rel_add(lift, nameof(lift.floors), cfloor)
 
-		var/list/floor_turfs = list()
+		var/list/floor_turfs /*: list(/turf) */ = list()
 		// Update the appropriate turfs.
 		for(var/tx = ux to ex)
 			for(var/ty = uy to ey)

@@ -6,11 +6,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/visualnet/ghost)
 /datum/visualnet/ghost
 	chunk_type = /datum/chunk/ghost
 
-/datum/visualnet/ghost/proc/addVisibility(list/moved_eyes, client/C)
+/datum/visualnet/ghost/proc/addVisibility(list/moved_eyes /*: list(/mob/observer/dead) */, client/C) as null
 	if(!islist(moved_eyes))
 		moved_eyes = moved_eyes ? list(moved_eyes) : list()
 
-	var/list/chunks_pre_seen = list()
+	var/list/chunks_pre_seen /*: list(/datum/chunk) */ = list()
 
 	for(var/mob/observer/dead/ghost as anything in moved_eyes)
 		if(C)
@@ -21,11 +21,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/visualnet/ghost)
 			for(var/mob/observer/dead/ghost as anything in moved_eyes)
 				c.remove(ghost)
 
-/datum/visualnet/ghost/proc/removeVisibility(list/moved_eyes, client/C)
+/datum/visualnet/ghost/proc/removeVisibility(list/moved_eyes /*: list(/mob/observer/dead) */, client/C) as null
 	if(!islist(moved_eyes))
 		moved_eyes = moved_eyes ? list(moved_eyes) : list()
 
-	var/list/chunks_post_seen = list()
+	var/list/chunks_post_seen /*: list(/datum/chunk) */ = list()
 
 	for(var/mob/observer/dead/ghost as anything in moved_eyes)
 		// 0xf = 15
@@ -35,13 +35,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/visualnet/ghost)
 		var/x2 = min(world.maxx, ghost.x + static_range) & ~(CHUNK_SIZE - 1)
 		var/y2 = min(world.maxy, ghost.y + static_range) & ~(CHUNK_SIZE - 1)
 
-		var/list/visibleChunks = list()
+		var/list/visibleChunks /*: list(/datum/chunk|null) */ = list()
 
 		for(var/x = x1; x <= x2; x += CHUNK_SIZE)
 			for(var/y = y1; y <= y2; y += CHUNK_SIZE)
 				visibleChunks |= getChunk(x, y, ghost.z)
 
-		var/list/add = visibleChunks - ghost.visibleChunks
+		var/list/add /*: list(/datum/chunk|null) */ = visibleChunks - ghost.visibleChunks
 
 		for(var/datum/chunk/ghost/c as anything in add)
 			c.add(ghost, FALSE)
@@ -55,23 +55,23 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/visualnet/ghost)
 			if(length(c.obscured)) C.images += c.obscured
 
 // Removes a area from a chunk.
-/datum/visualnet/ghost/proc/removeArea(area/A)
+/datum/visualnet/ghost/proc/removeArea(area/A) as null
 	if(!A.flag_check(AREA_BLOCK_GHOST_SIGHT))
 		majorChunkChange(A, 0)
 
 // Add a area to a chunk.
-/datum/visualnet/ghost/proc/addArea(area/A)
+/datum/visualnet/ghost/proc/addArea(area/A) as null
 	if(A.flag_check(AREA_BLOCK_GHOST_SIGHT))
 		majorChunkChange(A, 1)
 
 // Used for ghost visible areas. Since portable areas can be in ANY chunk.
-/datum/visualnet/ghost/proc/updateArea(area/A)
+/datum/visualnet/ghost/proc/updateArea(area/A) as null
 	if(A.flag_check(AREA_BLOCK_GHOST_SIGHT))
 		majorChunkChange(A, 1)
 	else
 		majorChunkChange(A, 0)
 
-/datum/visualnet/ghost/majorChunkChange(area/A, choice)
+/datum/visualnet/ghost/majorChunkChange(area/A, choice as num)
 	if(choice == 2)
 		return
 	for(var/entry in chunks)
@@ -82,7 +82,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/visualnet/ghost)
 				gchunk.hasChanged(TRUE)
 				break
 
-/datum/visualnet/ghost/onMajorChunkChange(atom/c, choice, datum/chunk/ghost/chunk)
+/datum/visualnet/ghost/onMajorChunkChange(atom/c, choice as num, datum/chunk/ghost/chunk)
 // Only add actual areas to the list of areas
 	if(istype(c, /area))
 		if(choice == 0)

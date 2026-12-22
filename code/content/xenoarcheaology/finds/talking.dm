@@ -1,5 +1,5 @@
 /datum/talking_atom
-	var/list/heard_words = list() // ALLOW(instance_list): d: speech memory of a talking item, filled as it hears
+	var/list/heard_words = list() /* ALLOW(instance_list): d: speech memory of a talking item, filled as it hears */ //: list(text = list(text))
 	COOLDOWN_DECLARE(talk_cooldown)
 	var/talk_interval = 50 as num
 	var/talk_chance = 10 as num
@@ -15,22 +15,22 @@ CAPABILITIES(/datum/talking_atom)
 	link_make(holder, LK_TALKING_ATOM, src)
 	init()
 
-/datum/talking_atom/proc/init()
+/datum/talking_atom/proc/init() as null
 	if(holder_atom())
 		set_talking(TRUE)
 
-/datum/talking_atom/proc/talk_step(datum/act/A)
+/datum/talking_atom/proc/talk_step(datum/act/A) as null
 	if(!holder_atom())
 		set_talking(FALSE)
 
 	else if(heard_words.len >= 1 && COOLDOWN_FINISHED(src, talk_cooldown) && prob(talk_chance))
 		SaySomething()
 
-/datum/talking_atom/proc/catchMessage(msg, mob/source)
+/datum/talking_atom/proc/catchMessage(msg as text, mob/source) as null
 	if(!holder_atom())
 		return
 
-	var/list/seperate = list()
+	var/list/seperate /*: list(text) */ = list()
 	if(findtext(msg,"(("))
 		return
 	else if(findtext(msg,"))"))
@@ -49,20 +49,20 @@ CAPABILITIES(/datum/talking_atom)
 			heard_words.Remove(heard_words[1])
 		if(!heard_words["[lowertext(seperate[Xa])]"])
 			heard_words["[lowertext(seperate[Xa])]"] = list()
-		var/list/w = heard_words["[lowertext(seperate[Xa])]"]
+		var/list/w /*: list(text) */ = heard_words["[lowertext(seperate[Xa])]"]
 		if(w)
 			w.Add("[lowertext(seperate[next])]")
 
 	if(prob(30))
-		var/list/options = list("[holder_atom()] seems to be listening intently to [source]...",\
+		var/list/options /*: list(text) */ = list("[holder_atom()] seems to be listening intently to [source]...",\
 			"[holder_atom()] seems to be focusing on [source]...",\
 			"[holder_atom()] seems to turn it's attention to [source]...")
-		holder_atom().loc.visible_message(span_blue("[icon2html(holder_atom(),viewers(holder_atom().loc))] [pick(options)]"))
+		holder_atom().loc.visible_message(span_blue("[icon2html(holder_atom(),exterior_viewers(holder_atom().loc))] [pick(options)]"))
 
 	if(prob(20))
 		after(src, 0.2 SECONDS, PROC_REF(SaySomething), with = list(pick(seperate)))
 
-/datum/talking_atom/proc/SaySomething(word = null)
+/datum/talking_atom/proc/SaySomething(word = null as text) as null
 	if(!holder_atom())
 		return
 
@@ -86,10 +86,10 @@ CAPABILITIES(/datum/talking_atom)
 		q=1
 
 	text=lowertext(text)
-	for(var/ya,ya <= limit,ya++)
+	for(var/ya /*: num */,ya <= limit,ya++)
 
 		if(heard_words.Find("[text]"))
-			var/list/w = heard_words["[text]"]
+			var/list/w /*: list(text) */ = heard_words["[text]"]
 			text=pick(w)
 		else
 			text = "[pick(heard_words)]"
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/talking_atom)
 		else
 			msg+="!"
 
-	var/list/listening = viewers(holder_atom())
+	var/list/listening /*: list(/mob) */ = exterior_viewers(holder_atom())
 
 	for(var/mob/M in listening)
 		to_chat(M, "[icon2html(holder_atom(),M.client)] " + span_bold("[holder_atom()] reverberates") +" , \"[span_blue(msg)]\"")

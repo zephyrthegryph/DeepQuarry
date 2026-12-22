@@ -26,14 +26,14 @@ CAPABILITIES(/obj/effect/landmark)
 /// The map resolver of landmarks: a coordinate-only landmark (spawn points, event starts) becomes a
 /// row in its coordinate registry and never an atom; costume landmarks roll their costume. Any
 /// other landmark (one that stays, or a subtype with work of its own) is made normally.
-/proc/resolve_landmark(atom/loc, path, list/varedits)
+/proc/resolve_landmark(atom/loc, path /*: path */, list/varedits /*: record(name = text|null) */) as num
 	if(ispath(path, /obj/effect/landmark/costume))
 		loot_spawn(path, loc, varedits)
 		return TRUE
 	if(path != /obj/effect/landmark && !ispath(path, /obj/effect/landmark/start) && !ispath(path, /obj/effect/landmark/virtual_reality))
 		return FALSE
-	var/obj/effect/landmark/P = path
-	var/list/registry = landmark_coordinate_registry(MAP_VAR(P, varedits, name))
+	var/obj/effect/landmark/P /*: path /obj/effect/landmark */ = path
+	var/list/registry /*: list(/turf) */ = landmark_coordinate_registry(MAP_VAR(P, varedits, name))
 	if(!registry)
 		return FALSE
 	var/turf/T = get_turf(loc)
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/effect/landmark)
 
 /// The coordinate registry a coordinate-only landmark name records into (the landmark itself is
 /// never kept), or null for a landmark that stays an atom.
-/proc/landmark_coordinate_registry(name)
+/proc/landmark_coordinate_registry(name as text) as /list /*returns: list(/turf)*/
 	switch(name) //some of these are probably obsolete
 		if("monkey")
 			return GLOB.monkeystart
@@ -84,20 +84,20 @@ CAPABILITIES(/obj/effect/landmark)
 	return null
 
 /// What locate("[kind]*[name]") finds it by (derives(), at init).
-/obj/effect/landmark/proc/landmark_tag()
+/obj/effect/landmark/proc/landmark_tag() as text
 	return "[tag_kind]*[name]"
 
 /// Initial membership is decided once; changing a landmark name later does not reclassify it.
-/obj/effect/landmark/proc/is_latejoin_landmark(datum/act/A)
+/obj/effect/landmark/proc/is_latejoin_landmark(datum/act/A) as num
 	return name == "JoinLate"
 
 /// The latejoin landmark is simulated, since its spawn point has to move (setup hook; always use the registry with get_turf).
-/obj/effect/landmark/proc/simulate_latejoin()
+/obj/effect/landmark/proc/simulate_latejoin() as null
 	if(name == "JoinLate")
 		set_simulated(TRUE)
 
 // Landmarks survive deletion unless flagged delete_me or forced.
-/obj/effect/landmark/lifecycle_keep(force)
+/obj/effect/landmark/lifecycle_keep(force as num)
 	return !delete_me && !force
 
 /obj/effect/landmark/start
@@ -245,21 +245,26 @@ CAPABILITIES(/obj/effect/landmark/costume/sexymime)
 	var/wildlife_type = 2 as num		//1 for water, 2 for land; thats all for now
 
 
-/obj/effect/landmark/proc/record_named_coordinate()
+/obj/effect/landmark/proc/record_named_coordinate() as null
 	// A subtype placed with a coordinate-only name still records (it stays: its type has work).
-	var/list/registry = landmark_coordinate_registry(name)
+	var/list/registry /*: list(/atom|/turf) */ = landmark_coordinate_registry(name)
 	if(registry)
 		registry += loc
 
-/obj/effect/landmark/proc/record_special_coordinates()
+/obj/effect/landmark/proc/record_special_coordinates() as null
 	switch(name)
 		if("Holding Facility")
-			GLOB.holdingfacility += get_turf(src) // a turf, never deleted (the landmark sits on it)
+			var/turf/marker_turf = get_turf(src)
+			LAZYADD(GLOB.holdingfacility, marker_turf) // a turf, never deleted (the landmark sits on it)
 		if("tdome1")
-			GLOB.tdome1 += get_turf(src) // a turf, never deleted (the landmark sits on it)
+			var/turf/marker_turf = get_turf(src)
+			LAZYADD(GLOB.tdome1, marker_turf) // a turf, never deleted (the landmark sits on it)
 		if("tdome2")
-			GLOB.tdome2 += get_turf(src) // a turf, never deleted (the landmark sits on it)
+			var/turf/marker_turf = get_turf(src)
+			LAZYADD(GLOB.tdome2, marker_turf) // a turf, never deleted (the landmark sits on it)
 		if("tdomeadmin")
-			GLOB.tdomeadmin += get_turf(src) // a turf, never deleted (the landmark sits on it)
+			var/turf/marker_turf = get_turf(src)
+			LAZYADD(GLOB.tdomeadmin, marker_turf) // a turf, never deleted (the landmark sits on it)
 		if("tdomeobserve")
-			GLOB.tdomeobserve += get_turf(src) // a turf, never deleted (the landmark sits on it)
+			var/turf/marker_turf = get_turf(src)
+			LAZYADD(GLOB.tdomeobserve, marker_turf) // a turf, never deleted (the landmark sits on it)

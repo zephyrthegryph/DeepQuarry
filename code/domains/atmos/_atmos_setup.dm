@@ -6,7 +6,7 @@
 //  atmospherics devices.
 //--------------------------------------------
 
-/proc/pipe_color_check(color)
+/proc/pipe_color_check(color /*: text|list(num) */) as num
 	if(!color)
 		return 1
 	for(var/C in GLOB.pipe_colors)
@@ -20,11 +20,11 @@
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pipe_icon_manager)
 /datum/pipe_icon_manager
-	var/list/pipe_icons[]
-	var/list/manifold_icons[]
-	var/list/device_icons[]
-	var/list/underlays[]
-	var/list/omni_icons[]
+	var/pipe_icons[] //: list(text = /image)
+	var/manifold_icons[] //: list(text = /image)
+	var/device_icons[] //: list(text = /image)
+	var/underlays[] //: list(text = /image)
+	var/omni_icons[] //: list(text = /image)
 
 /datum/pipe_icon_manager/New()
 	check_icons()
@@ -32,7 +32,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pipe_icon_manager)
 /// A memoized pure function of its arguments: the icon tables are built once, on first use, from the icon files, and an entry never changes after.
 /// A draw that reads an icon here has nothing to subscribe to (PROC_SUMMARY: no entity state is read).
 PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
-/datum/pipe_icon_manager/proc/get_atmos_icon(device, dir, color, state)
+/datum/pipe_icon_manager/proc/get_atmos_icon(device as text, dir as num|text, color as text, state as text) as /image
 	check_icons()
 
 	device = "[device]"
@@ -52,7 +52,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 		if("underlay")
 			return underlays[state + dir + color]
 
-/datum/pipe_icon_manager/proc/check_icons()
+/datum/pipe_icon_manager/proc/check_icons() as null
 	if(!pipe_icons)
 		gen_pipe_icons()
 	if(!manifold_icons)
@@ -64,7 +64,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 	if(!underlays)
 		gen_underlay_icons()
 
-/datum/pipe_icon_manager/proc/gen_pipe_icons()
+/datum/pipe_icon_manager/proc/gen_pipe_icons() as null
 	if(!pipe_icons)
 		pipe_icons = list()
 
@@ -95,7 +95,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 			continue
 		pipe_icons["hejunction" + state] = image('icons/atmos/junction.dmi', icon_state = state)
 
-/datum/pipe_icon_manager/proc/gen_manifold_icons()
+/datum/pipe_icon_manager/proc/gen_manifold_icons() as null
 	if(!manifold_icons)
 		manifold_icons = list()
 
@@ -115,7 +115,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 				I.color = GLOB.pipe_colors[pipe_color]
 				manifold_icons[state + GLOB.pipe_colors[pipe_color]] = I
 
-/datum/pipe_icon_manager/proc/gen_device_icons()
+/datum/pipe_icon_manager/proc/gen_device_icons() as null
 	if(!device_icons)
 		device_icons = list()
 
@@ -133,7 +133,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 			continue
 		device_icons["scrubber" + state] = image('icons/atmos/vent_scrubber.dmi', icon_state = state)
 
-/datum/pipe_icon_manager/proc/gen_omni_icons()
+/datum/pipe_icon_manager/proc/gen_omni_icons() as null
 	if(!omni_icons)
 		omni_icons = list()
 
@@ -144,7 +144,7 @@ PROC_SUMMARY(/datum/pipe_icon_manager/proc/get_atmos_icon)
 			continue
 		omni_icons[state] = image('icons/atmos/omni_devices_vr.dmi', icon_state = state) // New Icons
 
-/datum/pipe_icon_manager/proc/gen_underlay_icons()
+/datum/pipe_icon_manager/proc/gen_underlay_icons() as null
 
 	if(!underlays)
 		underlays = list()

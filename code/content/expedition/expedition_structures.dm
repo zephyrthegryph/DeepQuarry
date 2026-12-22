@@ -47,17 +47,17 @@ CAPABILITIES(/obj/structure/expedition_survey_beacon)
 		begins(MSG(survey_beacon/logging)), plays(SFX_ITEMS_DECONSTRUCT, at_start = TRUE), wait(3 SECONDS), then(PROC_REF(log_readings_done)))
 
 /// Requirement: the marker hasn't been logged yet.
-/obj/structure/expedition_survey_beacon/proc/not_logged(datum/act/op/A)
+/obj/structure/expedition_survey_beacon/proc/not_logged(datum/act/op/A) /*returns: path*/
 	return (!scanned) ? null : MSG(survey_beacon/logged)
 
 /// Old attack_hand.
-/obj/structure/expedition_survey_beacon/proc/interaction_hand(datum/act/op/A)
+/obj/structure/expedition_survey_beacon/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("[src] needs a survey scanner or analyzer to log its readings — your bare hands won't cut it."))
 	return TRUE
 
 // Scanned with a survey scanner or any handheld analyzer.
-/obj/structure/expedition_survey_beacon/proc/log_readings_done(datum/act/op/A)
+/obj/structure/expedition_survey_beacon/proc/log_readings_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(scanned)
@@ -88,18 +88,18 @@ CAPABILITIES(/obj/structure/expedition_survey_beacon)
 	max_integrity = 150
 
 // Use the unstable-core glass impact instead of the default structure smash sound.
-/obj/structure/expedition_demo_target/play_attack_sound(damage_amount, damage_type = BRUTE, damage_flag = 0)
+/obj/structure/expedition_demo_target/play_attack_sound(damage_amount as num, damage_type = BRUTE as text, damage_flag = 0 as num|text)
 	play_sfx(src, SFX_EFFECTS_GLASSHIT)
 
 // Reaching 0 integrity ruptures the core.
-/obj/structure/expedition_demo_target/atom_destruction(damage_flag)
+/obj/structure/expedition_demo_target/atom_destruction(damage_flag as num|text)
 	visible_message(span_danger("[src] ruptures and collapses in a shower of sparks!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SHATTER)
 	new /obj/effect/decal/cleanable/ash(get_turf(src))
 	return ..()
 
 /// Old attackby.
-/obj/structure/expedition_demo_target/proc/interaction_item(datum/act/op/A)
+/obj/structure/expedition_demo_target/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W))
@@ -134,3 +134,66 @@ CAPABILITIES(/obj/structure/expedition_demo_target)
 	desc = "A pulsing waypoint beacon marking a point of interest."
 	density = FALSE
 	anchored = TRUE
+
+/// Physical contract handoff. Only the objective's own marked cargo can be sent.
+/obj/structure/expedition_dispatch
+	name = "field dispatch"
+	desc = "Check in with an empty hand. Present tagged cargo, or pull an evacuee alongside and use an empty hand."
+	icon = 'icons/obj/machines/research.dmi'
+	icon_state = "server"
+	anchored = TRUE
+	density = FALSE
+	var/datum/expedition_site/assignment
+
+CAPABILITIES(/obj/structure/expedition_dispatch)
+	ref_one(nameof(assignment), /datum/expedition_site)
+	op("hand", hand(), label("Check in or evacuate"), then(PROC_REF(dispatch)))
+	op("item", item(/obj/item), label("Ship contract cargo"), then(PROC_REF(dispatch)))
+
+/obj/structure/expedition_dispatch/proc/dispatch(datum/act/op/A) as num
+	var/mob/living/user = A.actor
+	if(!istype(user) || !assignment || !assignment.mission)
+		return OP_DECLINE
+	var/datum/expedition_mission/M = assignment.mission
+	if(!(user in assignment.participants))
+		if(assignment.rewarded || M.state != EXP_MISSION_ACTIVE)
+			to_chat(user, span_warning("Crew registration is closed."))
+			return TRUE
+		rel_add(assignment, nameof(assignment.participants), user)
+		to_chat(user, span_notice("Checked in for [M.name]. [M.objective_text()]"))
+		return TRUE
+	var/atom/movable/cargo = A.held || user.pulling_target()
+	for(var/datum/expedition_objective/O in M.objectives)
+		if(!O.dispatch || O.state != EXP_OBJ_INCOMPLETE || !(cargo in O.tracked) || M.state == EXP_MISSION_FAILED)
+			continue
+		if(istype(cargo, /obj/item))
+			if(cargo != A.held || !user.drop_from_inventory(A.held, src))
+				return OP_DECLINE
+		else
+			if(!cargo || !Adjacent(cargo))
+				to_chat(user, span_warning("Bring the evacuee alongside the terminal."))
+				return TRUE
+			if(istype(cargo, /mob/living/carbon/human))
+				var/mob/living/carbon/human/H = cargo
+				if(H.client || H.mind || H.stat == DEAD)
+					to_chat(user, span_warning("Dispatch requires a live, unoccupied rescue target."))
+					return TRUE
+				if(istype(H, /mob/living/carbon/human/expedition_surveyor))
+					var/obj/item/organ/external/arm = H.organs_by_name[BP_L_ARM]
+					if(!arm || arm.get_trauma() >= 24)
+						to_chat(user, span_warning("Treat the surveyor's left arm before evacuation."))
+						return TRUE
+					for(var/datum/affliction/wound/W in arm.get_wounds())
+						if(W.bleeding())
+							to_chat(user, span_warning("Control the bleeding before evacuation."))
+							return TRUE
+				else if(!H.restrained())
+					to_chat(user, span_warning("Restrain the officer before transfer."))
+					return TRUE
+		if(O.receipt(cargo))
+			log_world("Expedition [assignment.name]: [user] dispatched [cargo] for [O.name]")
+			to_chat(user, span_notice("Dispatch confirmed. [O.name] — [O.progress_text()]."))
+			qdel(cargo)
+		return TRUE
+	to_chat(user, span_notice("[M.name] — [M.objective_text()]. Present tagged cargo or pull an evacuee alongside."))
+	return TRUE

@@ -11,7 +11,7 @@
 
 /datum/gear/uniform/engineering_chief_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/chief_engineer/skirt,
 		"TG&C jumpsuit"=/obj/item/clothing/under/rank/neo_chiefengi,
 		"TG&C jumpskirt"=/obj/item/clothing/under/rank/neo_chiefengi_skirt,

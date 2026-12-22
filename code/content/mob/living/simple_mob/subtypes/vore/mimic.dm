@@ -53,13 +53,13 @@ CAPABILITIES(/obj/structure/closet/crate/mimic)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_consume)), order = ORDER_EARLY))
 
 /// A blast makes the mimic swallow what it held and vanish (its subtypes store the contents for later).
-/obj/structure/closet/crate/mimic/proc/blast_consume(datum/act/A)
+/obj/structure/closet/crate/mimic/proc/blast_consume(datum/act/A) as num
 	for(var/obj/O in contents_of(src))
 		consume(O)
 	consumed(src)
 	return TRUE
 
-/obj/structure/closet/crate/mimic/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/structure/closet/crate/mimic/take_damage(damage_amount as num, damage_type = BRUTE as text, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	if(contents_count(src))
 		visible_message(span_bolddanger("[src] makes out a crunchy noise as its contents are destroyed!"))
 		for(var/obj/O in contents_of(src))
@@ -145,7 +145,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 
 /mob/living/simple_mob/vore/aggressive/mimic
 
-/mob/living/simple_mob/vore/aggressive/mimic/on_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/mimic/on_death(gibbed as num)
 	..()
 	if(real_crate)
 		real_crate.forceMove(loc)
@@ -188,7 +188,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	else
 		return ..()
 
-/obj/structure/closet/crate/mimic/airlock/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/structure/closet/crate/mimic/airlock/take_damage(damage_amount as num, damage_type = BRUTE as text, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	if(contents_count(src))
 		visible_message(span_bolddanger("The [src] let's out an enraged screach!"))
 		for(var/obj/O in contents_of(src))
@@ -225,7 +225,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	return FALSE
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/vore/aggressive/mimic/airlock/replace_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/mimic/airlock/replace_death(gibbed as num)
 	new/obj/machinery/door/airlock/maintenance/common (src.loc)
 	rel_clear(src, nameof(real_crate))
 	replaced_by(src)
@@ -268,7 +268,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic)
 	else
 		return ..()
 
-/obj/structure/closet/crate/mimic/closet/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/structure/closet/crate/mimic/closet/take_damage(damage_amount as num, damage_type = BRUTE as text, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	if(contents_count(src))
 		visible_message(span_bolddanger("The [src] makes out a crunchy noise as its contents are destroyed!"))
 		for(var/obj/O in contents_of(src))
@@ -311,7 +311,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	configure(atom_rules(armor_spec = "melee=10;bullet=20;laser=20;energy=20;bomb=20;bio=100;rad=100"))
 	configure(living_rules(delete_on_death = TRUE))
 
-/mob/living/simple_mob/vore/aggressive/mimic/closet/on_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/mimic/closet/on_death(gibbed as num)
 	..()
 	if(real_crate)
 		real_crate.forceMove(loc)
@@ -335,12 +335,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	tryTrigger(AM)
 
 /// The bump notice: `AM` walked into it (was Bumped()).
-/obj/effect/floormimic/proc/bumped_by(datum/act/bump_act)
+/obj/effect/floormimic/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/movable/AM = N.bumper
 	tryTrigger(AM)
 
-/obj/effect/floormimic/proc/tryTrigger(atom/movable/victim)
+/obj/effect/floormimic/proc/tryTrigger(atom/movable/victim) as null
 	if(!isliving(victim))
 		return
 	var/mob/living/L = victim
@@ -348,7 +348,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 		return
 	awaken(L)
 
-/obj/effect/floormimic/proc/awaken(mob/living/L)
+/obj/effect/floormimic/proc/awaken(mob/living/L) as null
 	if(!mimic_active)
 		spent(src, L)
 		return
@@ -361,7 +361,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/closet)
 	replace_with(src, new_mimic)
 
 /// Old attackby: prodding an active mimic wakes it.
-/obj/effect/floormimic/proc/floormimic_awaken_item(datum/act/op/A)
+/obj/effect/floormimic/proc/floormimic_awaken_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(mimic_active)
 		awaken(user)
@@ -374,7 +374,7 @@ CAPABILITIES(/obj/effect/floormimic)
 	op("floormimic_awaken_item", item(/obj/item), then(PROC_REF(floormimic_awaken_item)))
 
 /// Any blast destroys the mimic outright.
-/obj/effect/floormimic/proc/blasted_away(datum/act/A)
+/obj/effect/floormimic/proc/blasted_away(datum/act/A) as num
 	spent(src)
 	return TRUE
 
@@ -412,7 +412,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/mimic/floor)
 	configure(mob_kind(attack_cooldown = 5))
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/vore/aggressive/mimic/floor/replace_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/mimic/floor/replace_death(gibbed as num)
 	dissolved(src)
 	return TRUE
 

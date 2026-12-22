@@ -1,6 +1,6 @@
 /datum/unit_test/interim_fabricator_drop_actor
 	abstract_type = /datum/unit_test/interim_fabricator_drop_actor
-	var/machine_type
+	var/machine_type //: path|null
 
 /datum/unit_test/interim_fabricator_drop_actor/production
 	machine_type = /obj/machinery/rnd/production/protolathe

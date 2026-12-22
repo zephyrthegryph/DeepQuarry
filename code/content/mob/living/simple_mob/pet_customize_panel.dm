@@ -11,7 +11,7 @@
 #define PET_SET_RECOLOUR "recolour"
 
 /// Open panels: pet -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(pet_panels)
+GLOBAL_ALIST_EMPTY(pet_panels) //: alist(num|text = num|text)
 
 /datum/pet_panel
 	var/mob/living/simple_mob/pet
@@ -23,7 +23,9 @@ GLOBAL_ALIST_EMPTY(pet_panels)
 /datum/pet_panel/lifecycle_dematerialize()
 	. = ..()
 	if(pet)
-		GLOB.pet_panels -= handle_of(pet)
+		var/panel_key_id = handle_of(pet)
+		if(GLOB.pet_panels)
+			GLOB.pet_panels -= panel_key_id
 
 CAPABILITIES(/datum/pet_panel)
 	ref_one(nameof(pet), /mob/living/simple_mob)
@@ -37,7 +39,7 @@ CAPABILITIES(/datum/pet_panel)
 	return TRUE
 
 /// The settings of the panel, in order: id, label, the button's text, what it does and the proc of the mob that grants it.
-GLOBAL_LIST_INIT(pet_panel_settings, list(
+GLOBAL_LIST_INIT(pet_panel_settings, list( //: list(tuple(text, text, text, text, /proc))
 	list(PET_SET_NAME, "Name", "Rename", "Sets your mob's name. You only get to do this once.", /mob/living/simple_mob/proc/set_name),
 	list(PET_SET_DESC, "Description", "Rewrite", "Set your description.", /mob/living/simple_mob/proc/set_desc),
 	list(PET_SET_GENDER, "Gender", "Change", "Set your gender.", /mob/living/simple_mob/proc/choose_gender),
@@ -47,7 +49,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 ))
 
 /// Why the setting cannot be used now, or null.
-/datum/pet_panel/proc/setting_refusal(list/setting)
+/datum/pet_panel/proc/setting_refusal(list/setting) as text
 	switch(setting[1])
 		if(PET_SET_NAME)
 			if(pet.limit_renames && pet.nameset)
@@ -66,7 +68,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 	return null
 
 /// What the setting is now, as the window shows it.
-/datum/pet_panel/proc/setting_value(id)
+/datum/pet_panel/proc/setting_value(id /*: text */) /*returns: text|list(text)*/
 	switch(id)
 		if(PET_SET_NAME)
 			return "[pet.name]"
@@ -98,11 +100,11 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 	data["settings"] = rows
 	return data
 
-/datum/pet_panel/proc/ui_act_pet_do(datum/act/op/A, action)
+/datum/pet_panel/proc/ui_act_pet_do(datum/act/op/A, action as text) as num
 	return run_action(A.actor, action)
 
 /// Runs one setting for the pet that pressed it; FALSE when it is not this panel's pet, the setting is not granted or refused, or unknown.
-/datum/pet_panel/proc/run_action(mob/user, action)
+/datum/pet_panel/proc/run_action(mob/user, action as text) as num
 	if(!pet || user != pet)
 		return FALSE
 	for(var/list/setting as anything in GLOB.pet_panel_settings)
@@ -116,7 +118,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 	return FALSE
 
 /// Opens the customize window of this pet.
-/mob/living/simple_mob/proc/open_pet_customize()
+/mob/living/simple_mob/proc/open_pet_customize() as null
 	var/key = handle_of(src)
 	var/datum/pet_panel/panel = handle_get(ALAZYACCESS(GLOB.pet_panels, key))
 	if(!panel)
@@ -125,7 +127,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 	panel.tgui_interact(src)
 
 /// Has the pet been granted the proc of this setting (a row of GLOB.pet_panel_settings)?
-/mob/living/simple_mob/proc/pet_setting_granted(list/setting)
+/mob/living/simple_mob/proc/pet_setting_granted(list/setting) as num
 	var/wanted = "[setting[5]]"
 	for(var/granted_verb in verbs)
 		if("[granted_verb]" == wanted)
@@ -133,7 +135,7 @@ GLOBAL_LIST_INIT(pet_panel_settings, list(
 	return FALSE
 
 /// Does this mob have any customize setting granted? (The Abilities panel lists the Customize command for those that do.)
-/mob/living/proc/pet_customize_listed(id)
+/mob/living/proc/pet_customize_listed(id) as num
 	return FALSE
 
 /mob/living/simple_mob/pet_customize_listed(id)

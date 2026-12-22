@@ -15,20 +15,20 @@
 	question = "Choose one."
 	timeout = 60 SECONDS
 	/// What to pick from: the answer is one of these (an assoc list's keys; its values are the icons of a radial ring).
-	var/list/choices
+	var/list/choices //: list(num|text|path|/datum|/client = json|path|/image|/icon|/datum)
 	/// The list window opens on this one.
-	var/default
+	var/default //: json|path|/datum|/client|null
 	/// A few choices as buttons instead of a list.
 	var/buttons = FALSE as num
 	/// Inline only (asks(..., "inline" = TRUE)): the choices are shown as a grid of images ("bento"), or of spritesheet classes ("spritesheet"), and the
 	/// window answers with the index of one: the old bento modals. Null: a dropdown.
-	var/bento
+	var/bento //: text|null
 	/// A radial ring around `anchor` (default: the answerer) instead of a window.
 	var/radial = FALSE as num
 	/// Where the radial ring is drawn.
 	var/atom/anchor
 	/// The radial ring's radius in pixels (null: the ring's own).
-	var/radius
+	var/radius as num|null
 	/// The radial ring shows each choice's name as a tooltip.
 	var/tooltips = FALSE as num
 	/// The ring's slice icon state.
@@ -44,7 +44,7 @@
 	/// Drop an answer given out of reach (in_range) of the anchor, or of the subject when there is none.
 	var/require_near = FALSE as num
 	/// The key GLOB.radial_menus holds the ring under (default: the answerer and the anchor); asking again with the same key closes the open ring.
-	var/uniqueid
+	var/uniqueid //: text|null
 
 CAPABILITIES(/datum/prompt/choice)
 	ref_one(nameof(anchor), /atom)
@@ -60,23 +60,23 @@ CAPABILITIES(/datum/prompt/choice)
 	return bento ? (text2num(answer) || 0) : answer
 
 /// A dropdown answers with one of the choices; a bento grid answers with the index of one (its value is the choice).
-/datum/prompt/choice/inline_answer(answer)
+/datum/prompt/choice/inline_answer(answer /*: num|text|path|/datum|/client */)
 	if(bento)
 		return (isnum(answer) && answer >= 1 && answer <= length(choices)) ? choices[answer] : null
 	return (answer in choices) ? answer : null
 
-/datum/prompt/choice/inline_data(list/data)
+/datum/prompt/choice/inline_data(list/data /*: list(text = json) */)
 	if(bento)
 		data["choices"] = choices.Copy()
 		data["value"] = default ? choices.Find(default) : 0
 		return
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/name in choices)
 		names += "[name]"
 	data["choices"] = names
 	data["value"] = default
 
-/datum/prompt/choice/refusal(given)
+/datum/prompt/choice/refusal(given /*: num|text|path|/datum|/client */)
 	if(isnull(given) || !(given in choices))
 		return "that is not one of the choices"
 	return null
@@ -89,7 +89,7 @@ CAPABILITIES(/datum/prompt/choice)
 		return
 	return ..()
 
-/datum/prompt/choice/proc/autopick()
+/datum/prompt/choice/proc/autopick() as null
 	if(is_open())
 		prompt_window_answer(src, choices[1])
 
@@ -168,11 +168,11 @@ CAPABILITIES(/datum/prompt/choice)
 	/// What the picker starts on.
 	var/default = "#000000" as text
 
-/datum/prompt/color/normalize(given)
+/datum/prompt/color/normalize(given as text)
 	var/hex = sanitize_hexcolor(given, "invalid") // a null default would be taken for none given
 	return hex == "invalid" ? null : hex
 
-/datum/prompt/color/refusal(given)
+/datum/prompt/color/refusal(given as text)
 	return isnull(given) ? "that is not a color" : null
 
 /datum/prompt/color/present(mob/user)
@@ -185,21 +185,21 @@ CAPABILITIES(/datum/prompt/choice)
 /datum/prompt/checklist
 	question = "Select any."
 	timeout = 60 SECONDS
-	var/list/choices
+	var/list/choices //: list(text)
 	/// The fewest and most that may be ticked.
 	var/min_picks = 0 as num
 	var/max_picks = 50 as num
 
-/datum/prompt/checklist/normalize(given)
+/datum/prompt/checklist/normalize(given /*: list(text) */)
 	if(!islist(given))
 		return null
-	var/list/ticked = list()
+	var/list/ticked /*: list(text) */ = list()
 	for(var/entry in choices)
 		if(entry in given)
 			ticked += entry
 	return ticked
 
-/datum/prompt/checklist/refusal(given)
+/datum/prompt/checklist/refusal(given /*: list(text) */)
 	if(!islist(given))
 		return "that is not a list of choices"
 	if(length(given) < min_picks)
@@ -221,20 +221,20 @@ CAPABILITIES(/datum/prompt/choice)
 /datum/prompt/bitfield
 	question = "Set the flags."
 	timeout = 5 MINUTES
-	var/bitfield
+	var/bitfield //: num|null
 	var/default = 0 as num
 	var/editable = ALL as num
 
-/datum/prompt/bitfield/normalize(given)
+/datum/prompt/bitfield/normalize(given as num)
 	if(!isnum(given))
 		return null
 	return (given & editable) | (default & ~editable)
 
-/datum/prompt/bitfield/refusal(given)
+/datum/prompt/bitfield/refusal(given as num)
 	return isnum(given) ? null : "that is not a set of flags"
 
 /datum/prompt/bitfield/present(mob/user)
-	var/list/flags = get_valid_bitflags(bitfield)
+	var/list/flags /*: list(text = num) */ = get_valid_bitflags(bitfield)
 	if(!length(flags))
 		return null
 	var/datum/tgui_bitfield_input/prompt/boxes = new(user, title || question, flags, default, editable, timeout)
@@ -247,8 +247,8 @@ CAPABILITIES(/datum/prompt/choice)
 /datum/prompt/colormatrix
 	question = "Pick a color matrix."
 	timeout = 30 MINUTES
-	var/preview
-	var/list/default
+	var/preview //: /atom|/image|/icon|null
+	var/list/default //: list(num)
 	var/matrix_only = FALSE as num
 	/// The tgui state the window uses (null: always).
 	var/datum/tgui_state/ui_state
@@ -267,7 +267,7 @@ CAPABILITIES(/datum/prompt/choice)
 	window.tgui_interact(user)
 	return window
 
-/datum/prompt/colormatrix/refusal(given)
+/datum/prompt/colormatrix/refusal(given /*: list(num) */)
 	return islist(given) ? null : "that is not a colour matrix"
 
 /// kind colormatrix: the ColorMate window answers its matrix.
@@ -292,7 +292,7 @@ CAPABILITIES(/datum/tgui_input_colormatrix/prompt)
 		prompt_window_closed(P)
 	spent(src, user)
 
-/datum/tgui_input_colormatrix/prompt/on_destroy(force)
+/datum/tgui_input_colormatrix/prompt/on_destroy(force as num)
 	if(was_path && target())
 		destroyed(target())
 	..()

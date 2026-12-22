@@ -22,7 +22,7 @@
 /obj/item/state_variant_baseline()
 	return variant_vars(type, variant)
 
-/obj/item/state_pre_apply(list/saved, flags)
+/obj/item/state_pre_apply(list/saved, flags as num)
 	..()
 	if(!("variant" in saved) || saved["variant"] == variant)
 		return

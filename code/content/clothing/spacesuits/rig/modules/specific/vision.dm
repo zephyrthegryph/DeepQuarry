@@ -78,9 +78,9 @@ CAPABILITIES(/datum/rig_vision)
 
 	var/datum/rig_vision/vision
 	/// The /datum/rig_vision types it starts with (a starting table shared by the type, never written); prepare_vision_modes() makes vision_modes from it.
-	var/list/vision_mode_types
+	var/list/vision_mode_types //: list(path)
 	/// The module's own /datum/rig_vision instances.
-	var/list/vision_modes
+	var/list/vision_modes //: list(/datum/rig_vision)
 
 	var/vision_index as num|null
 
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/item/rig_module/vision)
 	rel_set(holder, nameof(holder.visor), src)
 
 
-/obj/item/rig_module/vision/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/vision/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..() || !vision_modes)
 		return FALSE
@@ -237,15 +237,15 @@ CAPABILITIES(/obj/item/rig_module/vision)
 		to_chat(holder.wearer(), span_blue("Your sensors only have one mode."))
 	return TRUE
 
-/obj/item/rig_module/vision/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/vision/activate(skip_engage = 0 as num, mob/user)
 	if((. = ..()) && holder.wearer())
 		holder.wearer().recalculate_vis()
 
-/obj/item/rig_module/vision/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/vision/deactivate(forced = FALSE as num, mob/user)
 	if((. = ..()) && holder.wearer())
 		holder.wearer().recalculate_vis()
 
-/obj/item/rig_module/vision/proc/prepare_vision_modes()
+/obj/item/rig_module/vision/proc/prepare_vision_modes() as null
 	if(!vision_mode_types)
 		return
 
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/item/rig_module/vision)
 
 // vision_modes holds the module's own /datum/rig_vision instances; vision points at one of them.
 
-/obj/item/rig_module/vision/proc/build_vision_mode_types()
+/obj/item/rig_module/vision/proc/build_vision_mode_types() as /list /*returns: list(path /datum/rig_vision/meson|path /datum/rig_vision/nvg|path /datum/rig_vision/thermal)*/
 	return list(
 			/datum/rig_vision/nvg,
 			/datum/rig_vision/thermal,

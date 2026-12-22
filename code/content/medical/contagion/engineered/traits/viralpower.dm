@@ -6,8 +6,8 @@
 	stage_speed = 2
 	transmission = 2
 	level = -1
-	var/maxpower
-	var/powerbudget
+	var/maxpower //: num|null
+	var/powerbudget //: num|null
 	var/scramble = FALSE as num
 	var/used = FALSE as num
 

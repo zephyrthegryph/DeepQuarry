@@ -54,7 +54,7 @@
 ///otie pounce code!///
 ///-------------------------------------------------------------------------------------------------------------------------------------------------------------///
 
-/mob/living/simple_mob/vore/otie/syndicate/blackhole/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/otie/syndicate/blackhole/do_special_attack(atom/A, stance as num|text)
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -70,7 +70,7 @@
 	after(src, leap_warmup, PROC_REF(doLeap), with = list(L), keeps_dead = TRUE)
 	return TRUE
 
-/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/doLeap(mob/living/L)
+/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/doLeap(mob/living/L) as num
 	if(!L)
 		ai_busy_end()
 		return FALSE
@@ -85,7 +85,7 @@
 
 	after(src, 0.5 SECONDS, PROC_REF(afterLeap), with = list(L))
 
-/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/afterLeap(mob/living/L)
+/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/afterLeap(mob/living/L) as num
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
 
@@ -189,7 +189,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/blackhole/grotesque)
 	configure(mob_rules(faction = FACTION_BLACKHOLE))
 	configure(living_rules(say_list_type = /datum/say_list/merc/blackhole/grotesque))
 
-/mob/living/simple_mob/vore/blackhole/grotesque/on_death(gibbed)
+/mob/living/simple_mob/vore/blackhole/grotesque/on_death(gibbed as num)
 	..()
 	act_message(src, null, null, MSG_OTHERS("%U% lets out a horrible cry as it collapses into an inky black pile of gore!"))
 	play_sfx(src, SFX_METROID_METROIDDEATH)
@@ -554,7 +554,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/combat/durand/blackhole)
 
 #define OBELISK_LURE 401
 
-GLOBAL_LIST_INIT(obelisk_lure_messages, list(
+GLOBAL_LIST_INIT(obelisk_lure_messages, list( //: list(text)
 	"You see images of friends, and loved ones among the ranks of the Black Hole fanatics...",
 	"The stone structure whispers soothing words to you, in familiar voices...",
 	"The ominous stone structure calms your mind. It feels good...",
@@ -651,9 +651,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/blackhole_obelisk)
 
 // hackified shitcode poached from the pitcher plant for ~~cool flavor text~~ when you're near either 'structure'
 
-/mob/living/simple_mob/vore/blackhole_obelisk/proc/handle_hungry()
+/mob/living/simple_mob/vore/blackhole_obelisk/proc/handle_hungry() as null
 	if(nutrition_of(src) <= OBELISK_LURE)
-		for(var/mob/living/carbon/human/H in oview(6, src))
+		for(var/mob/living/carbon/human/H in exterior_oview(6, src))
 			if(!istype(H) || !isliving(H) || H.stat == DEAD)
 				continue
 			if(HAS_SYNTHETIC_BIOLOGY(H))
@@ -676,7 +676,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/blackhole_obelisk)
 
 
 /// Was attack_hand with ..() first: the obelisk's reactions follow the normal touch.
-/mob/living/simple_mob/vore/blackhole_obelisk/unarmed_touch(mob/living/L, stance = I_HELP)
+/mob/living/simple_mob/vore/blackhole_obelisk/unarmed_touch(mob/living/L, stance = I_HELP as text)
 	. = ..()
 
 	switch(stance)
@@ -720,7 +720,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/blackhole/bikers)
 	configure(mob_kind(attack_cooldown = 4))
 	after_init(0, then(PROC_REF(biker_rescale)))
 
-/mob/living/simple_mob/vore/blackhole/bikers/proc/biker_rescale(datum/act/timer/A)
+/mob/living/simple_mob/vore/blackhole/bikers/proc/biker_rescale(datum/act/timer/A) as null
 	resize(1) // Scale them back down
 
 CAPABILITIES(/mob/living/simple_mob/vore/otie/syndicate/blackhole)
@@ -741,14 +741,14 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/sniper/blackhole)
 ///explode on death!///
 ///-------------------------------------------------------------------------------------------------------------------------------------------------------------///
 
-/mob/living/simple_mob/vore/blackhole/proc/explode()
+/mob/living/simple_mob/vore/blackhole/proc/explode() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U%'s body violently explodes!")))
 		exploded = TRUE
 		explosion(src.loc, explosion_dev_range, explosion_heavy_range, explosion_light_range, explosion_flash_range)
 		gib(src)
 
-/mob/living/simple_mob/vore/blackhole/on_death(gibbed)
+/mob/living/simple_mob/vore/blackhole/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s explosive implant lets out a shrill beep!!!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	animate(src, color = "#FFFFFF", time = 0.1 SECONDS, loop = ceil(delay/2))
@@ -756,13 +756,13 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/sniper/blackhole)
 	after(src, delay, PROC_REF(explode))
 	return ..()
 
-/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/explode()
+/mob/living/simple_mob/vore/otie/syndicate/blackhole/proc/explode() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U%'s body violently explodes!")))
 		exploded = TRUE
 		explosion(src.loc, explosion_dev_range, explosion_heavy_range, explosion_light_range, explosion_flash_range)
 
-/mob/living/simple_mob/vore/otie/syndicate/blackhole/on_death(gibbed)
+/mob/living/simple_mob/vore/otie/syndicate/blackhole/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s explosive implant lets out a shrill beep!!!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	animate(src, color = "#FFFFFF", time = 0.1 SECONDS, loop = ceil(delay/2))
@@ -770,13 +770,13 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/sniper/blackhole)
 	after(src, delay, PROC_REF(explode))
 	return ..()
 
-/mob/living/simple_mob/vore/blackhole_obelisk/proc/explode()
+/mob/living/simple_mob/vore/blackhole_obelisk/proc/explode() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U% violently explodes!")))
 		exploded = TRUE
 		explosion(src.loc, explosion_dev_range, explosion_heavy_range, explosion_light_range, explosion_flash_range)
 
-/mob/living/simple_mob/vore/blackhole_obelisk/on_death(gibbed)
+/mob/living/simple_mob/vore/blackhole_obelisk/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U% suddenly destablizes!")))
 	act_message(src, null, null, MSG_OTHERS("%U% flashes brightly, crumbling as its psychic influence suddenly vanishes from the minds of those nearby..."))
 	play_sfx(src, SFX_EFFECTS_MONOLITH_DEATH)

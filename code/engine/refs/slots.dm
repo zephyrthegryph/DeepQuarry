@@ -31,19 +31,19 @@
 // The tables are real BYOND globals, made by the first slot_make(): the kernel creates its systems in Genesis, before the GLOB controller exists, and a
 // system owns children (a datum named by its owner's slot), and a managed global would be wiped by its initializer after being used.
 /// Per handle slot: the generation (0 to SLOT_GEN_MAX; above it the slot is retired).
-GLOBAL_REAL(handle_gens, /list)
+GLOBAL_REAL(handle_gens, /list) //: list(num)
 /// Per handle slot: the datum it names, held strongly; null while the slot is free, parked, weak, or its datum was freed with del().
-GLOBAL_REAL(handle_data, /list)
+GLOBAL_REAL(handle_data, /list) //: list(/datum|null)
 /// Per handle slot: the type of the datum it names (for the leak report).
-GLOBAL_REAL(handle_types, /list)
+GLOBAL_REAL(handle_types, /list) //: list(null|path)
 /// Slots free to reuse, the last freed on top.
-GLOBAL_REAL(handle_free, /list)
+GLOBAL_REAL(handle_free, /list) //: list(num)
 /// Per weak slot (a sentinel): the type part of the target's address (the number in "[0x<type><id>]"), or null.
-GLOBAL_REAL(handle_ta, /list)
+GLOBAL_REAL(handle_ta, /list) //: list(null|num)
 /// Per weak slot: the id part of the target's address (the last six hex digits of its ref).
-GLOBAL_REAL(handle_ib, /list)
+GLOBAL_REAL(handle_ib, /list) //: list(null|num)
 /// Slot -> leak count by the last slot_leak_report(): the datum type's text -> how many, logged and kept for the memory report.
-GLOBAL_REAL(slot_leak_counts, /list)
+GLOBAL_REAL(slot_leak_counts, /list) //: list(text = num)
 
 /// The datum's slot, 0 until slot_of() is first called on it (a turf's is its position and is never stored).
 /datum/var/tmp/handle_slot = 0 as num
@@ -94,12 +94,13 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		handle_free = list()
 		handle_ta = list()
 		handle_ib = list()
-	var/list/gens = handle_gens
-	var/list/free = handle_free
+	var/list/gens /*: list(num) */ = handle_gens
+	var/list/free /*: list(num) */ = handle_free
 	var/id
 	if(length(free))
 		id = free[length(free)]
 		free.len--
+		slot_reused_total++
 	else
 		id = length(gens) + 1
 		if(id > SLOT_MAX)
@@ -117,11 +118,12 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		handle_ta.len++
 		handle_ib.len++
 		gens[id] = 0
+		slot_made_total++
 	slot_bind(id, D)
 	return id
 
 /// Slot `id` names `D` from now on: D itself (its address instead, for a sentinel), its type, and D's own back-pointer.
-/proc/slot_bind(id as num, datum/D)
+/proc/slot_bind(id as num, datum/D) as null
 	if(istype(D, /datum/handle_sentinel))
 		var/ref_text = "\ref[D]"
 		var/n = length(ref_text)
@@ -138,7 +140,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 
 /// The datum slot `id` names, or null (a free or parked slot, a datum BYOND freed with del()). Never reports and never changes a slot. A turf's slot
 /// is a position.
-/proc/slot_datum(id)
+/proc/slot_datum(id as num) as /datum
 	READS_FROM()
 	if(!isnum(id) || !id)
 		return null
@@ -157,31 +159,33 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	return (isdatum(D) && D.handle_slot == id) ? D : null
 
 /// TRUE while slot `id` is taken: bound to a datum (or a sentinel's address).
-/proc/slot_taken(id)
+/proc/slot_taken(id as num) as num
 	return id > 0 && id <= length(handle_types) && !isnull(handle_types[id])
 
 /// Frees slot `id`: every handle to it stops resolving (the generation moves on) and it is free to reuse, until its generation reaches
 /// SLOT_GEN_MAX, when it is retired instead.
-/proc/slot_free(id)
-	var/list/gens = handle_gens
+/proc/slot_free(id as num) as null
+	var/list/gens /*: list(num) */ = handle_gens
 	handle_data[id] = null
 	handle_types[id] = null
 	handle_ta[id] = null
 	handle_ib[id] = null
 	gens[id]++
+	slot_freed_total++
 	if(gens[id] > SLOT_GEN_MAX)
+		slot_retired_total++
 		return // the generation 32 no handle can carry: nothing ever matches this slot again, and it is not offered for reuse
-	handle_free += id
+	LAZYADD(handle_free, id)
 
 /// How many slots have been retired (the generation reached SLOT_GEN_MAX and the slot left circulation). A scan, for tests and the memory report.
-/proc/slots_retired()
+/proc/slots_retired() as num
 	. = 0
 	for(var/gen in handle_gens)
 		if(gen > SLOT_GEN_MAX)
 			.++
 
 /// Lifecycle phase 5: frees `D`'s slot. Every handle to it stops resolving.
-/proc/slot_release(datum/D)
+/proc/slot_release(datum/D) as null
 	var/id = D.handle_slot
 	if(!id)
 		return
@@ -190,7 +194,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		slot_free(id)
 
 /// TRUE when slot `id` names `D` (D may be mid-delete and no longer name the slot back).
-/proc/slot_names(id, datum/D)
+/proc/slot_names(id as num, datum/D) as num
 	if(!isnull(handle_data[id]))
 		return handle_data[id] == D
 	var/ta = handle_ta[id]
@@ -201,7 +205,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	return n >= 11 && ta == text2num(copytext(ref_text, 4, n - 6), 16) && handle_ib[id] == text2num(copytext(ref_text, n - 6, n), 16)
 
 /// Slot `id` names `successor` now (replace_with(): old handles resolve to the successor), if it names `original`.
-/proc/slot_rebind(datum/original, datum/successor)
+/proc/slot_rebind(datum/original, datum/successor) as num
 	var/id = original.handle_slot
 	if(!id || successor.handle_slot || !slot_names(id, original))
 		return FALSE
@@ -211,7 +215,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 
 /// The handle to `D`: slot + SLOT_SPAN * generation for a datum with a slot, the text handle_keyed_of() makes for a turf or a client. Null for a deleted
 /// datum or a non-datum. Store it in any var; handle_get() reads it back.
-/proc/handle_of(datum/D)
+/proc/handle_of(datum/D) as num|text
 	READS_FROM() // the same identity bookkeeping as slot_of()
 	if(isturf(D) || isclient(D))
 		return handle_keyed_of(D)
@@ -223,7 +227,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 	return id + SLOT_SPAN * handle_gens[id]
 
 /// The datums slots `slots` name, as a new list: a slot with no datum (freed, parked) is skipped. Null for none.
-/proc/slot_datums(list/slots)
+/proc/slot_datums(list/slots /*: list(null|num) */) as /list /*returns: list(/datum)*/
 	. = list()
 	for(var/slot in slots)
 		var/datum/D = slot_datum(slot)
@@ -235,14 +239,14 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /// Also for a handle you stored: text made from it later ("[x.some_ref]", a key "[stored]|...", an href or log line built in another proc) needs handle_text()
 /// just the same; the handle_of_interpolated_into_text lint only sees a handle_of() call written inside the brackets, so the stored case is on you. A list index by the
 /// number itself is fine (numbers key lists exactly).
-/proc/handle_text(h)
+/proc/handle_text(h as num|text) as text
 	READS_FROM() // text of a handle: identity bookkeeping, not reactive state
 	if(isnum(h))
 		return num2text(h, 16)
 	return h
 
 /// The datum handle `h` names (from handle_of(), a number or the text of one), or null once it was deleted, whatever now uses its slot.
-/proc/handle_get(h)
+/proc/handle_get(h /*: num|text */) as /datum
 	READS_FROM() // turns a handle back into the datum: identity bookkeeping, not reactive state
 	if(istext(h))
 		var/static/regex/whole = regex(@"^\d+$")
@@ -259,7 +263,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 // ---------------------------------------------------------------- leaks
 
 /// How many references slot_refs() reports for a datum that only the slot table holds: measured once on a probe, so the number is never a guess.
-/proc/slot_only_refs()
+/proc/slot_only_refs() as num
 	var/static/baseline
 	if(isnull(baseline))
 		var/id = slot_probe_make()
@@ -274,12 +278,12 @@ GLOBAL_REAL(slot_leak_counts, /list)
 /datum/slot_probe_datum
 
 /// Names a probe and lets go of it, so the slot table alone holds it when this returns. Returns its slot.
-/proc/slot_probe_make()
+/proc/slot_probe_make() as num
 	var/datum/slot_probe_datum/probe = new
 	return slot_make(probe)
 
 /// The references to slot `id`'s datum, counted in a frame of its own (its local, and the table's); 0 for a slot with no live datum.
-/proc/slot_refs(id)
+/proc/slot_refs(id as num) as num
 	var/datum/D = handle_data[id]
 	if(isnull(D) || QDELETED(D))
 		return 0
@@ -287,7 +291,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 
 /// Every slot whose datum the table alone keeps alive (nothing else names it, and it was never qdel()ed), and every slot whose datum BYOND freed
 /// with del(), as a list of the slot numbers. One pass over the table: called on request (a test, the round's end), never on a timer.
-/proc/slot_leaks()
+/proc/slot_leaks() as /list /*returns: list(num)*/
 	. = list()
 	if(isnull(handle_data))
 		return
@@ -303,7 +307,7 @@ GLOBAL_REAL(slot_leak_counts, /list)
 			. += id // the datum was freed with del(): the slot is still taken
 
 /// slot_leaks() by type: type text -> count. Logs one line per type (never a hard delete; the datum and its slot stay, so the holder can be found).
-/proc/slot_leak_report(log = TRUE as num)
+/proc/slot_leak_report(log = TRUE as num) as /list /*returns: list(text = num)*/
 	var/list/leaks = slot_leaks()
 	var/list/by_type = list()
 	for(var/id in leaks)
@@ -314,3 +318,15 @@ GLOBAL_REAL(slot_leak_counts, /list)
 		for(var/type_text in by_type)
 			log_world("SLOT LEAK: [by_type[type_text]] x [type_text] dropped without qdel() (the slot table still holds them)")
 	return by_type
+
+// ---------------------------------------------------------------- churn counters
+
+// Always on, for handle_metrics() and the release log. Real globals, like the tables: the first slot is made before the GLOB controller exists.
+/// Slots the table grew by (a new slot number).
+GLOBAL_REAL_VAR(slot_made_total) = 0 //: num
+/// Slots handed out again from the free list.
+GLOBAL_REAL_VAR(slot_reused_total) = 0 //: num
+/// Slot frees (each bumps the slot's generation).
+GLOBAL_REAL_VAR(slot_freed_total) = 0 //: num
+/// Slots retired: freed at the last generation a handle can carry, never handed out again (slots_retired() counts the table by scan).
+GLOBAL_REAL_VAR(slot_retired_total) = 0 //: num

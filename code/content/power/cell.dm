@@ -27,7 +27,7 @@ SERIAL_DEF(power_cell, 1, FALSE)
 	var/robot_durability = 50 as num
 	/// Material-derived resistance to EMP charge loss, as a percentage.
 	var/material_emp_resistance = 0 as num
-	var/material_discharge_credit
+	var/material_discharge_credit //: num|null
 	var/material_discharge_updated = 0 as num
 	/// Hysteretic physical state. A quenched conductor must cool meaningfully
 	/// below its transition before it can carry enhanced output again.
@@ -89,38 +89,42 @@ CAPABILITIES(/obj/item/cell)
 /// milliseconds of service for each of the map's cells); it gets a service later, from the event that gives it a reason (heavy use, heat, a
 /// monitoring tool), like any other assembly. Whether the surroundings differ is decided by material_service_ambient_check(): at map load the
 /// turf's air is not set up yet (it reads 2.7 K), so a cell made while the world starts asks after the boot spread, when the air is real.
-/obj/item/cell/proc/material_service_needed_at_start()
+/obj/item/cell/proc/material_service_needed_at_start() as num
 	if(material_assembly_view(src).custom)
 		return TRUE
 	var/datum/material/thermal = material_for_role(MATERIAL_ROLE_THERMAL) || primary_construction_material()
 	if(thermal?.trait(MT_EXOTHERMIC) > 0)
 		return TRUE
 	if(!GLOB.cells_ambient_ready)
-		GLOB.cells_awaiting_ambient += handle_of(src) // a handle, not the cell: held until init completes, which is when the air is real (cells_ambient_checked())
+		LAZYINITLIST(GLOB.cells_awaiting_ambient)
+		GLOB.cells_awaiting_ambient.Add(handle_of(src)) // a handle, not the cell: held until init completes, which is when the air is real (cells_ambient_checked())
 		return FALSE
 	return material_service_ambient_differs()
 
 /// Whether the air around the cell is a different temperature from the cell (a fresh cell is at T20C).
-/obj/item/cell/proc/material_service_ambient_differs()
+/obj/item/cell/proc/material_service_ambient_differs() as num
 	var/turf/location = get_turf(src)
 	var/datum/gas_mixture/ambient = location?.return_air()
 	var/ambient_temperature = ambient?.return_temperature() || T20C
 	return abs(T20C - ambient_temperature) >= MATERIAL_THERMAL_RESOLUTION
 
 /// Handles (handle_of) of the cells made while the world was initializing, waiting for their surroundings' air to be real.
-GLOBAL_LIST_EMPTY(cells_awaiting_ambient)
+GLOBAL_LIST_EMPTY(cells_awaiting_ambient) //: list(num|text)
 /// Set once initialization is complete (cells_ambient_checked()): from then on a new cell reads its air at once.
-GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
+GLOBAL_VAR_INIT(cells_ambient_ready, FALSE) //: num|null
 
 /// Initialization is complete: every cell that waited gets a service when it sits in air of another temperature, and the list is let go.
-/proc/cells_ambient_checked()
+/proc/cells_ambient_checked() as null
 	GLOB.cells_ambient_ready = TRUE
 	var/list/waiting = GLOB.cells_awaiting_ambient
 	GLOB.cells_awaiting_ambient = list()
 	var/started = 0
 	for(var/handle in waiting)
-		var/obj/item/cell/C = handle_get(handle)
-		if(!istype(C) || QDELETED(C) || material_service_of(C))
+		var/datum/referent = handle_get(handle)
+		if(!istype(referent, /obj/item/cell))
+			continue
+		var/obj/item/cell/C = referent
+		if(QDELETED(C) || material_service_of(C))
 			continue
 		if(C.material_service_ambient_differs())
 			C.enable_material_service()
@@ -128,7 +132,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 	log_world("MATERIAL SERVICE after boot: [length(waiting)] cell(s) checked, [started] started a service (the rest are at their air's temperature)")
 
 /// Takes its blueprint's effects, starts its material service and gets its id.
-/obj/item/cell/proc/start_up()
+/obj/item/cell/proc/start_up() as null
 	// A cell's temperature and electrical phase are functional state even for
 	// the standard construction. Unlike idle machine housings, cells therefore
 	// always need a service datum; it sleeps dependency-driven when stable.
@@ -145,7 +149,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 	return src
 
 /// Self-recharge (while self_recharge holds). Full, it parks; use() starts it again after a discharge.
-/obj/item/cell/proc/recharge_step(datum/act/timer/A)
+/obj/item/cell/proc/recharge_step(datum/act/timer/A) as null
 	if(charge >= maxcharge)
 		set_recharging(FALSE)
 		return
@@ -154,11 +158,12 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		// TGMC Ammo HUD - Update the HUD every time we're called to recharge.
 		if(istype(loc, /obj/item/gun/energy)) // Are we in a gun currently?
 			var/obj/item/gun/energy/gun = loc
-			var/mob/living/user = gun.loc
-			if(istype(user))
+			var/atom/container_atom = gun.loc
+			if(istype(container_atom, /mob/living))
+				var/mob/living/user = container_atom
 				user?.hud_used.update_ammo_hud(user, gun) // Update the HUD
 
-/obj/item/cell/drain_power(drain_check, surge, power = 0)
+/obj/item/cell/drain_power(drain_check as num, surge as num, power = 0 as num)
 
 	if(drain_check)
 		return 1
@@ -177,40 +182,40 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		look.overlay("[initial(icon_state)]_[charge_step]")
 
 /// Keeps charge_step on the quarter step of the stored charge (it changes, and the cell redraws, only when the step does) and charged on whether any is stored.
-/obj/item/cell/proc/update_charge_step(datum/act/A = null)
+/obj/item/cell/proc/update_charge_step(datum/act/A = null) as null
 	var/step = clamp(round(percent() * 4 / 100, 1), 0, 4) * 25
 	if(step != charge_step)
 		set_charge_step(step)
 	if((charge > 0) != charged)
 		set_charged(charge > 0)
 
-/obj/item/cell/proc/percent()		// return % charge of cell
+/obj/item/cell/proc/percent() as num		// return % charge of cell
 	var/charge_percent = 0
 	if(maxcharge > 0)
 		charge_percent = 100.0 * charge / maxcharge
 	return charge_percent
 
-/obj/item/cell/proc/fully_charged()
+/obj/item/cell/proc/fully_charged() as num
 	return (charge == maxcharge)
 
 /// Whether the stored charge alone reaches `amount`: a pure read for an indicator (a look). A use asks check_charge(), which also settles the
 /// material delivery losses and the discharge credit.
-/obj/item/cell/proc/charge_reaches(amount)
+/obj/item/cell/proc/charge_reaches(amount as num) as num
 	return amount >= 0 && charge >= amount
 
 // checks if the power cell is able to provide the specified amount of charge
-/obj/item/cell/proc/check_charge(amount)
+/obj/item/cell/proc/check_charge(amount as num) as num
 	refresh_material_discharge()
 	return amount >= 0 && charge >= amount / material_delivery_efficiency(amount) && material_discharge_credit >= amount
 
-/obj/item/cell/proc/refresh_material_discharge()
+/obj/item/cell/proc/refresh_material_discharge() as null
 	if(isnull(material_discharge_credit))
 		material_discharge_credit = material_discharge_limit
 	else
 		material_discharge_credit = min(material_discharge_limit, material_discharge_credit + max(world.time - material_discharge_updated, 0) / 10 * material_discharge_limit)
 	STAMP(src, material_discharge_updated, CLOCK_WORLD)
 
-/obj/item/cell/proc/material_delivery_efficiency(amount)
+/obj/item/cell/proc/material_delivery_efficiency(amount as num) as num
 	var/temperature = material_service_of(src)?.temperature() || T20C
 	var/current = max(amount / CELLRATE, 0) / MATERIAL_SERVICE_NOMINAL_VOLTAGE
 	var/resistance = construction_electrical_resistance(0.1, MATERIAL_CABLE_REFERENCE_AREA, temperature, current / MATERIAL_CABLE_REFERENCE_AREA) || 0
@@ -219,7 +224,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 /// Refresh the conductor phase from actual assembly temperature. No predictive
 /// UI is involved: the state is discovered through device performance and the
 /// physical quench/recovery cues emitted here.
-/obj/item/cell/proc/update_superconducting_state(requested_output = 0)
+/obj/item/cell/proc/update_superconducting_state(requested_output = 0 as num) as num
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR)
 	var/datum/material_service/service = material_service_of(src)
 	if(!conductor?.critical_temperature() || !service)
@@ -244,7 +249,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		material_phase_feedback(TRUE)
 	return material_superconducting
 
-/obj/item/cell/proc/material_phase_feedback(quenching)
+/obj/item/cell/proc/material_phase_feedback(quenching as num) as null
 	if(!COOLDOWN_FINISHED(src, material_feedback_cooldown))
 		return
 	COOLDOWN_START(src, material_feedback_cooldown, 2 SECONDS)
@@ -258,7 +263,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 /// Return the strongest output envelope this cell can physically support for
 /// one action. Ordinary cells always return 1; superconductors automatically
 /// use available current and charge without a player-facing mode switch.
-/obj/item/cell/proc/material_output_envelope(base_cost, device_limit = MATERIAL_SUPERCONDUCTING_MAX_OUTPUT)
+/obj/item/cell/proc/material_output_envelope(base_cost as num, device_limit = MATERIAL_SUPERCONDUCTING_MAX_OUTPUT as num) as num
 	if(base_cost <= 0 || device_limit <= 1 || !update_superconducting_state(base_cost))
 		return 1
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR)
@@ -269,7 +274,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 /// Enhanced devices convert a small part of their additional work into heat in
 /// the complete cell assembly. This is not conductor resistance; contacts,
 /// electrodes, and the powered device itself still produce heat.
-/obj/item/cell/proc/material_record_enhanced_output(base_cost, multiplier)
+/obj/item/cell/proc/material_record_enhanced_output(base_cost as num, multiplier as num) as null
 	var/datum/material_service/service = material_service_of(src)
 	if(multiplier <= 1 || !service)
 		return
@@ -284,7 +289,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 /// cell's operating heat into its surroundings. This is the physical consumer
 /// for cryogenic/thermoelectric composites: it can hold a conductor below its
 /// critical temperature, while the insulation layer controls heat leaking back.
-/obj/item/cell/proc/run_material_heat_pump(delivered_charge)
+/obj/item/cell/proc/run_material_heat_pump(delivered_charge as num) as num
 	var/datum/material_service/service = material_service_of(src)
 	if(delivered_charge <= 0 || !service)
 		return 0
@@ -319,19 +324,19 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 /// A conservative preflight budget for consumers that perform physical work
 /// before debiting the cell. Repeated callers share the same discharge credit.
-/obj/item/cell/proc/material_available_output(requested)
+/obj/item/cell/proc/material_available_output(requested as num) as num
 	refresh_material_discharge()
 	requested = max(0, min(requested, material_discharge_credit))
 	return min(requested, charge * material_delivery_efficiency(requested))
 
 // Returns how much charge is missing from the cell, useful to make sure not overdraw from the grid when recharging.
-/obj/item/cell/proc/amount_missing()
+/obj/item/cell/proc/amount_missing() as num
 	return max(maxcharge - charge, 0)
 
 // use power from a cell, returns the amount actually used. `seconds`: the draw was a steady load over that long,
 // settled in one batch (an emergency light's discharge): its rate, not its total, is what the cell's discharge
 // limit, efficiency and heating see.
-/obj/item/cell/proc/use(amount, seconds = 0)
+/obj/item/cell/proc/use(amount as num, seconds = 0 as num) as num
 	if(rigged && amount > 0)
 		explode()
 		return 0
@@ -345,20 +350,20 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 	amount = material_cell_use_cost(amount)
 	amount = clamp(amount, 0, span > 1 ? material_discharge_limit * span : material_discharge_credit)
 	var/efficiency = material_delivery_efficiency(amount / span)
-	var/used = min(charge * efficiency, amount)
-	var/debited = used / efficiency
+	var/requested_output = min(charge * efficiency, amount)
+	var/debited = requested_output / efficiency
 	var/charge_before = charge
-	set_charge(max(0, min(charge - used, charge - debited)))
+	set_charge(max(0, min(charge - requested_output, charge - debited)))
 	// BYOND uses single-precision numbers. Account the represented change in
 	// stored charge, not a pre-rounding estimate of that change.
 	debited = charge_before - charge
-	if(debited < used)
+	if(debited < requested_output)
 		// Pay a representable charge step rather than reporting an affordable
 		// fractional action as failed after already debiting the cell. Any
 		// rounding surplus is included in the actual waste-heat accounting.
 		set_charge(max(0, charge - max(charge_before * MATERIAL_CHARGE_FLOAT_EPSILON, MATERIAL_CHARGE_FLOAT_EPSILON)))
 		debited = charge_before - charge
-	used = min(used, debited)
+	var/used = min(requested_output, debited)
 	if(span <= 1)
 		material_discharge_credit -= used
 	var/datum/material_service/service = material_service_of(src)
@@ -376,13 +381,13 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 // Checks if the specified amount can be provided. If it can, it removes the amount
 // from the cell and returns 1. Otherwise does nothing and returns 0.
-/obj/item/cell/proc/checked_use(amount)
+/obj/item/cell/proc/checked_use(amount as num) as num
 	if(!check_charge(amount))
 		return 0
 	return use(amount) >= amount
 
 // recharge the cell
-/obj/item/cell/proc/give(amount)
+/obj/item/cell/proc/give(amount as num) as num
 	if(rigged && amount > 0)
 		explode()
 		return 0
@@ -393,7 +398,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 /// Recharges the cell over time. 100 per second multiplied by the multiplier, `iterations` times
 /// (the first step now, the rest by gradual_charge_step() every second).
-/obj/item/cell/proc/gradual_charge(iterations, multiplier, sparks, mob/living/user)
+/obj/item/cell/proc/gradual_charge(iterations as num, multiplier as num, sparks as num, mob/living/user) as null
 	if(!multiplier || iterations <= 0)
 		return
 	gradual_multiplier = multiplier
@@ -407,11 +412,11 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 	gradual_charge_step()
 
 /// The gradual charge's clock: one step a second while steps are left.
-/obj/item/cell/proc/gradual_charge_tick(datum/act/timer/A)
+/obj/item/cell/proc/gradual_charge_tick(datum/act/timer/A) as null
 	gradual_charge_step()
 
 /// One gradual_charge() step; ends when the steps run out or the user wanders off.
-/obj/item/cell/proc/gradual_charge_step()
+/obj/item/cell/proc/gradual_charge_step() as null
 	if(gradual_charge_left <= 0)
 		return
 	var/charged_object = src
@@ -422,7 +427,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 			return
 		if(istype(loc, /obj/machinery/power/apc)) //We're in an APC!
 			charged_object = loc
-		if(loc != user && !(user in orange(1,charged_object))) //If we have a user fed to us, they need to hold us or be in range of us.
+		if(loc != user && !(user in exterior_orange(1,charged_object))) //If we have a user fed to us, they need to hold us or be in range of us.
 			if(loc.loc && loc.loc != user) //Are we inside of something the user is holding?
 				set_gradual_charge_left(0)
 				return
@@ -438,7 +443,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		. += "It has a power rating of [maxcharge]."
 		. += "The charge meter reads [round(src.percent() )]%."
 
-/obj/item/cell/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/cell/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(isrobot(M))
 		var/mob/living/silicon/robot/target = M
 		if(target.opened)
@@ -448,7 +453,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 
 /// Old attackby.
-/obj/item/cell/proc/interaction_item(datum/act/op/A)
+/obj/item/cell/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/reagent_containers/syringe))
@@ -466,7 +471,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		S.reagents.clear_reagents()
 	return OP_PASS
 
-/obj/item/cell/proc/explode()
+/obj/item/cell/proc/explode() as null
 	// use() and give() can both be reached before qdel drains.  Make detonation
 	// idempotent so one rigged cell contributes exactly one blast to an epoch.
 	if(QDELETED(src) || detonation_pending)
@@ -502,7 +507,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 	consume(src)
 
-/obj/item/cell/proc/corrupt()
+/obj/item/cell/proc/corrupt() as null
 	set_charge(charge / 2)
 	set_maxcharge(maxcharge / 2)
 	if (prob(10))
@@ -511,7 +516,7 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 
 /// A pulse drains charge, less the material's EMP resistance.
-/obj/item/cell/proc/cell_emp_drain(datum/act/A)
+/obj/item/cell/proc/cell_emp_drain(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	set_charge(max(0, charge - (charge / packet.severity) * (1 - material_emp_resistance / 100)))
@@ -519,13 +524,13 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 
 
 /// A cell that survives a blast can come out of it corrupted.
-/obj/item/cell/proc/cell_blast_corrupt(datum/act/A)
+/obj/item/cell/proc/cell_blast_corrupt(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(prob(50 / packet.severity))
 		corrupt()
 
-/obj/item/cell/proc/get_electrocute_damage()
+/obj/item/cell/proc/get_electrocute_damage() as num
 	//1kW = 5
 	//10kW = 24
 	//100kW = 45
@@ -542,5 +547,5 @@ GLOBAL_VAR_INIT(cells_ambient_ready, FALSE)
 		return 0
 
 /// Immediate admission samples the real hand getters, including robot virtual hands; these effects never suspend.
-/obj/item/cell/proc/electrovore_in_hand(datum/act/op/A)
+/obj/item/cell/proc/electrovore_in_hand(datum/act/op/A) /*returns: path*/
 	return (A.actor && (read_once(A.actor.get_active_hand()) == src || read_once(A.actor.get_inactive_hand()) == src)) ? null : MSG(cell/not_in_hand)

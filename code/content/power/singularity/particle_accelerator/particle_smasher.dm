@@ -18,9 +18,9 @@
 	var/max_energy = 600 as num
 	var/obj/item/target	// The material or persistent workpiece being bombarded.
 	var/tmp/obj/item/reagent_containers/reagent_container	// Holds the beaker. The process will consume ALL reagents inside it.
-	var/list/storage		// Holds references to items allowed to be used in the fabrication phase.
+	var/list/storage /* Holds references to items allowed to be used in the fabrication phase. */ //: list(/obj/item)
 	var/max_storage = 3 as num	// How many items can be jammed into it?
-	var/list/recipes	// The list containing the Particle Smasher's recipes.
+	var/list/recipes /* The list containing the Particle Smasher's recipes. */ //: list(/datum/particle_smasher_recipe)
 
 /obj/machinery/particle_smasher/var/energy = 0 as num
 /obj/machinery/particle_smasher/examine(mob/user)
@@ -62,44 +62,44 @@ CAPABILITIES(/obj/machinery/particle_smasher)
 
 MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 
-/obj/machinery/particle_smasher/proc/nothing_happens(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/nothing_happens(datum/act/op/A) as null
 	return
 
 /// Synthesiser stock can't fill the target.
-/obj/machinery/particle_smasher/proc/not_synthesized(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/not_synthesized(datum/act/op/A) /*returns: path*/
 	var/obj/item/stack/material/held = A.held
 	return (!(istype(held) && held.uses_charge)) ? null : MSG(particle_smasher/synthesizer)
 
-/obj/machinery/particle_smasher/proc/interaction_fill_target(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/interaction_fill_target(datum/act/op/A) as null
 	var/obj/item/stack/material/M = A.held
 	var/obj/item/stack/material/piece = M.split(1)
 	move_into(src, nameof(src.target), piece, A.actor)
 
-/obj/machinery/particle_smasher/proc/interaction_attach_beaker(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/interaction_attach_beaker(datum/act/op/A) as null
 	if(!move_into(src, nameof(src.reagent_container), A.held, A.actor))
 		return
 	to_chat(A.actor, span_notice("You add \the [reagent_container()] to \the [src]."))
 
-/obj/machinery/particle_smasher/proc/interaction_swipe_id(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/interaction_swipe_id(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("Swiping \the [A.held] on \the [src] doesn't seem to do anything..."))
 
 /// The item can leave the hand (a cyborg's gripper lets go of what it holds; a module item stays) and there is room.
-/obj/machinery/particle_smasher/proc/can_store_item(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/can_store_item(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return (istype(held.loc, /obj/item/gripper) || held.canremove) && length(storage) < max_storage
 
-/obj/machinery/particle_smasher/proc/interaction_store(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/interaction_store(datum/act/op/A) as null
 	move_into(src, nameof(src.storage), A.held, A.actor)
 
 /// Retains the old living-only restraint/full-buckle gate.
-/obj/machinery/particle_smasher/proc/actor_can_act(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/actor_can_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())
 		return "You can't do that right now."
 	return null
 
-/obj/machinery/particle_smasher/proc/secured(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/secured(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	set_anchored(!anchored)
@@ -128,7 +128,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 		look.glow(GLOW(energy_light_range(), 2, target_material_color()))
 
 /// The light's range for the stored energy: 1 to 4 tiles by quarters of the maximum.
-/obj/machinery/particle_smasher/proc/energy_light_range()
+/obj/machinery/particle_smasher/proc/energy_light_range() as num
 	var/power_percent = round((energy / max_energy) * 100)
 	switch(power_percent)
 		if(0 to 25)
@@ -139,7 +139,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 			return 3
 	return 4
 
-/obj/machinery/particle_smasher/proc/target_material_color()
+/obj/machinery/particle_smasher/proc/target_material_color() as text
 	if(istype(target, /obj/item/stack/material))
 		var/obj/item/stack/material/material_stack = target
 		return material_stack.material?.icon_colour || "#aaaaaa"
@@ -153,7 +153,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 	return ..()
 
 /// Bleeds its stored energy (radiating) while it has any; empty, it sleeps until a particle hits.
-/obj/machinery/particle_smasher/proc/work_step(datum/act/timer/A)
+/obj/machinery/particle_smasher/proc/work_step(datum/act/timer/A) as null
 	if(!src.anchored)	// Rapidly loses focus.
 		radiation_pulse(
 			src,
@@ -178,12 +178,12 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 	)
 	set_energy(CLAMP(energy - 5, 0, max_energy))
 
-/obj/machinery/particle_smasher/proc/prepare_recipes()
+/obj/machinery/particle_smasher/proc/prepare_recipes() as null
 	rel_clear(src, nameof(recipes))
-	for(var/D in subtypesof(/datum/particle_smasher_recipe))
+	for(var/D /*: path /datum/particle_smasher_recipe */ in subtypesof(/datum/particle_smasher_recipe))
 		rel_add(src, nameof(recipes), new D)
 
-/obj/machinery/particle_smasher/proc/TryCraft()
+/obj/machinery/particle_smasher/proc/TryCraft() as null
 
 	if(!length(recipes))
 		prepare_recipes()
@@ -209,7 +209,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 			set_energy(max(0, energy - 30))
 		return
 
-	var/list/possible_recipes = list()
+	var/list/possible_recipes /*: list(/datum/particle_smasher_recipe) */ = list()
 	var/max_prob = 0
 	for(var/datum/particle_smasher_recipe/R in recipes)	// Only things for the smasher. Don't get things like the chef's cake recipes.
 		if(R.probability)	// It's actually a recipe you're supposed to be able to make.
@@ -238,7 +238,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 				DoCraft(R)
 				break
 
-/obj/machinery/particle_smasher/proc/DoCraft(datum/particle_smasher_recipe/recipe)
+/obj/machinery/particle_smasher/proc/DoCraft(datum/particle_smasher_recipe/recipe) as null
 	if(!successful_craft || !recipe)
 		return
 
@@ -261,10 +261,10 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 	else if(recipe.recipe_type == PS_RESULT_ITEM)
 		new result(get_turf(src))
 
-/obj/machinery/particle_smasher/proc/interaction_eject_contents(datum/act/op/A)
+/obj/machinery/particle_smasher/proc/interaction_eject_contents(datum/act/op/A) as null
 	DumpContents()
 
-/obj/machinery/particle_smasher/proc/DumpContents()
+/obj/machinery/particle_smasher/proc/DumpContents() as null
 	// Everything goes to the floor below: detach the owned slots first.
 	rel_take(src, nameof(target))
 	rel_take(src, nameof(reagent_container))
@@ -281,12 +281,12 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 
 /datum/particle_smasher_recipe
 	var/display_name = "" as text
-	var/list/reagents	// example: = list(REAGENT_ID_PACID = 5)
-	var/list/items		// example: = list(/obj/item/tool/crowbar, /obj/item/welder) Place /foo/bar before /foo. Do not include fruit. Maximum of 3 items.
+	var/list/reagents /* example: = list(REAGENT_ID_PACID = 5) */ //: list(text = num)
+	var/list/items /* example: = list(/obj/item/tool/crowbar, /obj/item/welder) Place /foo/bar before /foo. Do not include fruit. Maximum of 3 items. */ //: list(path)
 	var/recipe_type = PS_RESULT_STACK as text			// Are we producing a stack or an item?
 
-	var/result = /obj/item/stack/material/iron		// The sheet this will produce.
-	var/required_material = /obj/item/stack/material/iron	// The required material sheet.
+	var/result = /obj/item/stack/material/iron /* The sheet this will produce. */ //: path|null
+	var/required_material = /obj/item/stack/material/iron /* The required material sheet. */ //: path|null
 	var/required_energy_min = 0 as num			// The minimum energy this recipe can process at.
 	var/required_energy_max = 600 as num		// The maximum energy this recipe can process at.
 	var/required_atmos_temp_min = 0 as num		// The minimum ambient atmospheric temperature required, in kelvin.
@@ -295,10 +295,10 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 	var/item_consume_chance = 100 as num		// The probability for the items (not materials) used in the recipe to be consume.
 	var/wiki_flag = NONE as num
 
-/datum/particle_smasher_recipe/proc/check_items(obj/container as obj)
+/datum/particle_smasher_recipe/proc/check_items(obj/container as obj) as num
 	. = 1
 	if (items && items.len)
-		var/list/checklist = list()
+		var/list/checklist /*: list(path) */ = list()
 		checklist = items.Copy() // You should really trust Copy
 		if(istype(container, /obj/machinery/particle_smasher))
 			var/obj/machinery/particle_smasher/machine = container
@@ -318,7 +318,7 @@ MSG_DEF_SELF(particle_smasher/cannot_act, "You can't do that right now.")
 			. = -1
 	return .
 
-/datum/particle_smasher_recipe/proc/check_reagents(datum/reagents/avail_reagents)
+/datum/particle_smasher_recipe/proc/check_reagents(datum/reagents/avail_reagents) as num
 	. = 1
 	for (var/r_r in reagents)
 		var/aval_r_amnt = avail_reagents.get_reagent_amount(r_r)

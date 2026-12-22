@@ -10,7 +10,7 @@
  * new_master is optional and sets the alert's icon state to "template" in the ui_style icons with the master as an overlay.
  * Clicks are forwarded to master
  */
-/mob/proc/throw_alert(category, type, severity, obj/new_master)
+/mob/proc/throw_alert(category as text, type /*: path */, severity as num, obj/new_master) /*returns: num|/atom/movable/screen/alert*/
 	if(!category)
 		return
 
@@ -62,12 +62,12 @@
 		COOLDOWN_START(alert, timeout, alert.timeout - world.tick_lag)
 	return alert
 
-/mob/proc/alert_timeout(atom/movable/screen/alert/alert, category)
+/mob/proc/alert_timeout(atom/movable/screen/alert/alert, category as text) as null
 	if(alert && alert.timeout && LAZYACCESS(alerts, category) == alert && COOLDOWN_LAPSED(alert, timeout))
 		clear_alert(category)
 
 // Proc to clear an existing alert.
-/mob/proc/clear_alert(category)
+/mob/proc/clear_alert(category as text) as num
 	var/atom/movable/screen/alert/alert = LAZYACCESS(alerts, category)
 	if(!alert)
 		return 0
@@ -104,7 +104,7 @@ CAPABILITIES(/atom/movable/screen/alert)
 	click_on(PROC_REF(alert_click_input))
 
 /// The tooltip the hovering mob sees (tooltip(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/proc/input_tooltip(mob/user)
+/atom/movable/screen/alert/proc/input_tooltip(mob/user) as /list /*returns: list(text)*/
 	return list(name, desc)
 
 //Gas alerts
@@ -292,10 +292,10 @@ CAPABILITIES(/atom/movable/screen/alert/embeddedobject)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/embeddedobject/proc/click_input(datum/act/input/A)
+/atom/movable/screen/alert/embeddedobject/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/alert/embeddedobject/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/alert/embeddedobject/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(isliving(user))
 		var/mob/living/carbon/human/M = user
 		return M.help_shake_act(M)
@@ -322,10 +322,10 @@ CAPABILITIES(/atom/movable/screen/alert/fire)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/fire/proc/click_input(datum/act/input/A)
+/atom/movable/screen/alert/fire/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/alert/fire/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/alert/fire/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(isliving(user))
 		var/mob/living/L = user
 		return L.resist()
@@ -423,10 +423,10 @@ CAPABILITIES(/atom/movable/screen/alert/notify_cloning)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/notify_cloning/proc/click_input(datum/act/input/A)
+/atom/movable/screen/alert/notify_cloning/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/alert/notify_cloning/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/alert/notify_cloning/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user || !user.client) return
 	var/mob/observer/dead/G = user
 	G.reenter_corpse()
@@ -449,10 +449,10 @@ CAPABILITIES(/atom/movable/screen/alert/restrained)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/restrained/proc/click_input(datum/act/input/A)
+/atom/movable/screen/alert/restrained/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/alert/restrained/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/alert/restrained/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(isliving(user))
 		var/mob/living/L = user
 		return L.resist()
@@ -467,10 +467,10 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/alert/open_ticket/proc/click_input(datum/act/input/A)
+/atom/movable/screen/alert/open_ticket/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/alert/open_ticket/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/alert/open_ticket/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user || !user.client) return
 
 	// Open a new chat with the user
@@ -481,8 +481,8 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 // PRIVATE = only edit, use, or override these if you're editing the system as a whole
 
 // Re-render all alerts - also called in /datum/hud/show_hud() because it's needed there
-/datum/hud/proc/reorganize_alerts()
-	var/list/alerts = mymob().alerts
+/datum/hud/proc/reorganize_alerts() as num|text
+	var/list/alerts /*: list(text = /atom/movable/screen/alert) */ = mymob().alerts
 	if(!hud_shown)
 		for(var/i in 1 to length(alerts))
 			client_screen_remove(mymob()?.client, alerts[alerts[i]])
@@ -521,11 +521,11 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 	return 1
 
 /mob
-	var/list/alerts = null // contains /atom/movable/screen/alert only // On /mob so clientless mobs will throw alerts properly
+	var/list/alerts = null /* contains /atom/movable/screen/alert only // On /mob so clientless mobs will throw alerts properly */ //: list(text = /atom/movable/screen/alert)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). An inspect or a master
 /// forwards the click; anything else goes on to the native parent (click_vr).
-/atom/movable/screen/alert/proc/alert_click_input(datum/act/input/A)
+/atom/movable/screen/alert/proc/alert_click_input(datum/act/input/A) as num|text
 	var/mob/user = A.actor
 	if(!user || !user.client)
 		return TRUE
@@ -538,7 +538,7 @@ CAPABILITIES(/atom/movable/screen/alert/open_ticket)
 		return TRUE
 	return INPUT_FALLTHROUGH
 
-/atom/movable/screen/alert/proc/prepare_alert_click(mob/user, params)
+/atom/movable/screen/alert/proc/prepare_alert_click(mob/user, params as text) /*returns: num|/obj*/
 	if(GLOB.input_router.click_is(params, TYPE_TABLE_GET(GLOB.input_router, shift_table), INPUT_ACTION_INSPECT)) // screen objects don't do the normal Click() stuff so we'll cheat
 		to_chat(user,span_boldnotice(name) + " - " + span_info(desc))
 		return TRUE

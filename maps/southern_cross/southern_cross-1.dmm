@@ -5381,6 +5381,7 @@
 	dir = 4
 	},
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /turf/simulated/shuttle/floor,
@@ -14906,9 +14907,6 @@
 	},
 /turf/simulated/shuttle/wall/no_join,
 /area/shuttle/large_escape_pod1/station)
-"aED" = (
-/turf/simulated/floor/airless,
-/area/maintenance/firstdeck/centralstarboard)
 "aEE" = (
 /obj/effect/floor_decal/borderfloor{
 	dir = 8
@@ -16135,7 +16133,6 @@
 "aHr" = (
 /obj/machinery/sleep_console,
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /turf/simulated/shuttle/floor,
@@ -21232,9 +21229,6 @@
 	},
 /turf/simulated/wall/r_wall,
 /area/hallway/secondary/escape/firstdeck/ep_aftstarboard)
-"aRI" = (
-/turf/simulated/floor/airless,
-/area/hallway/secondary/escape/firstdeck/ep_aftport)
 "aRJ" = (
 /turf/simulated/shuttle/wall,
 /area/shuttle/escape_pod3/station)
@@ -21403,9 +21397,6 @@
 "aSd" = (
 /turf/simulated/shuttle/wall/no_join/orange,
 /area/shuttle/escape_pod5/station)
-"aSe" = (
-/turf/simulated/floor/airless,
-/area/hallway/secondary/escape/firstdeck/ep_aftstarboard)
 "aSf" = (
 /turf/space,
 /area/skipjack_station/firstdeck)
@@ -25750,7 +25741,7 @@
 	},
 /obj/item/clothing/glasses/hud/security,
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -26597,7 +26588,7 @@
 /area/security/main)
 "bbo" = (
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -26810,7 +26801,6 @@
 	dir = 1
 	},
 /obj/item/radio/intercom/department/security{
-	dir = 1;
 	pixel_y = -21
 	},
 /turf/simulated/floor/tiled,
@@ -27566,6 +27556,7 @@
 	c_tag = "SEC - Warden's Office"
 	},
 /obj/item/radio/intercom/department/security{
+	dir = 1;
 	pixel_y = 21
 	},
 /turf/simulated/floor/tiled/dark,
@@ -29067,7 +29058,7 @@
 "bfu" = (
 /obj/structure/table/standard,
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -29124,6 +29115,7 @@
 /obj/structure/closet/l3closet/security,
 /obj/effect/floor_decal/industrial/outline/yellow,
 /obj/item/radio/intercom/department/security{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/machinery/camera/network/security{
@@ -31937,6 +31929,7 @@
 /obj/structure/table/reinforced,
 /obj/machinery/microscope,
 /obj/item/radio/intercom/department/security{
+	dir = 1;
 	pixel_y = 21
 	},
 /turf/simulated/floor/tiled/freezer,
@@ -32015,7 +32008,7 @@
 "bkg" = (
 /obj/structure/closet/wardrobe/detective,
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -32056,7 +32049,7 @@
 	dir = 8
 	},
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -32119,7 +32112,7 @@
 /area/security/lobby)
 "bkp" = (
 /obj/item/radio/intercom/department/security{
-	dir = 8;
+	dir = 4;
 	icon_override = "secintercom";
 	pixel_x = 21
 	},
@@ -34645,7 +34638,7 @@
 "bpp" = (
 /obj/structure/filingcabinet,
 /obj/item/radio/intercom/department/security{
-	dir = 4;
+	dir = 8;
 	icon_override = "secintercom";
 	pixel_x = -21
 	},
@@ -57573,6 +57566,7 @@
 	pixel_x = 30
 	},
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -63920,7 +63914,7 @@
 	pixel_y = 24
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /turf/simulated/floor/tiled/steel_grid,
@@ -64030,7 +64024,7 @@
 /obj/random/medical,
 /obj/random/firstaid,
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /obj/machinery/status_display{
@@ -64077,6 +64071,7 @@
 	dir = 4
 	},
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/effect/landmark/start{
@@ -64366,7 +64361,7 @@
 /area/medical/biostorage)
 "cwF" = (
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
@@ -66888,6 +66883,7 @@
 "cBX" = (
 /obj/machinery/atmospherics/unary/vent_pump/on,
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -67725,7 +67721,7 @@
 "cDr" = (
 /obj/structure/bed/chair/wheelchair,
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -67778,7 +67774,7 @@
 "cDw" = (
 /obj/structure/bed/chair/wheelchair,
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /turf/simulated/floor/tiled/dark,
@@ -68583,7 +68579,7 @@
 /obj/machinery/reagentgrinder,
 /obj/structure/table/glass,
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -69278,7 +69274,7 @@
 	icon_state = "1-2"
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /turf/simulated/floor/tiled/white,
@@ -71345,7 +71341,6 @@
 	dir = 4
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite/corner{
@@ -71689,7 +71684,7 @@
 	pixel_y = 24
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -72122,7 +72117,6 @@
 "cLq" = (
 /obj/structure/table/glass,
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /turf/simulated/floor/tiled/dark,
@@ -74059,12 +74053,6 @@
 	},
 /turf/simulated/floor/tiled/white,
 /area/medical/sleeper)
-"cPe" = (
-/obj/machinery/bodyscanner{
-	dir = 1
-	},
-/turf/simulated/floor/tiled/white,
-/area/medical/sleeper)
 "cPf" = (
 /obj/machinery/atmospherics/pipe/manifold/hidden/supply{
 	dir = 8
@@ -74234,7 +74222,6 @@
 	dir = 8
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /obj/machinery/vending/wallmed1{
@@ -74913,6 +74900,9 @@
 /turf/simulated/floor/tiled/white,
 /area/medical/sleeper)
 "cQz" = (
+/obj/machinery/bodyscanner{
+	dir = 8
+	},
 /obj/machinery/atmospherics/pipe/manifold/hidden/scrubbers{
 	dir = 8
 	},
@@ -74937,9 +74927,7 @@
 /obj/structure/cable/green{
 	icon_state = "4-8"
 	},
-/obj/machinery/body_scanconsole{
-	dir = 1
-	},
+/obj/machinery/body_scanconsole,
 /turf/simulated/floor/tiled/white,
 /area/medical/sleeper)
 "cQB" = (
@@ -75440,7 +75428,6 @@
 "cRw" = (
 /obj/machinery/photocopier,
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -75462,7 +75449,6 @@
 "cRy" = (
 /obj/structure/closet/secure_closet/medical1,
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite,
@@ -75659,7 +75645,6 @@
 	icon_state = "1-4"
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 1;
 	pixel_y = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite/corner{
@@ -75755,6 +75740,7 @@
 /area/medical/genetics_cloning)
 "cRQ" = (
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/machinery/camera/network/medbay{
@@ -76435,7 +76421,7 @@
 	dir = 10
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /turf/simulated/floor/tiled/white,
@@ -76810,6 +76796,7 @@
 "cTW" = (
 /obj/structure/closet/secure_closet/personal/patient,
 /obj/item/radio/intercom/department/medbay{
+	dir = 1;
 	pixel_y = 21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -79366,7 +79353,7 @@
 	pixel_y = -22
 	},
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -80620,9 +80607,11 @@
 /obj/structure/table/glass,
 /obj/machinery/vending/wallmed1{
 	name = "NanoMed Wall";
-	pixel_x = 25
+	pixel_x = 4
 	},
-/obj/machinery/recharger,
+/obj/machinery/recharger{
+	pixel_x = -10
+	},
 /obj/machinery/atmospherics/unary/vent_pump/on{
 	dir = 8
 	},
@@ -81337,7 +81326,7 @@
 	},
 /obj/item/surgical/scalpel,
 /obj/item/radio/intercom/department/medbay{
-	dir = 4;
+	dir = 8;
 	pixel_x = -21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -81428,7 +81417,7 @@
 	},
 /obj/item/surgical/scalpel,
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /obj/effect/floor_decal/borderfloorwhite{
@@ -82316,7 +82305,7 @@
 "ddT" = (
 /obj/structure/reagent_dispensers/water_cooler/full,
 /obj/item/radio/intercom/department/medbay{
-	dir = 8;
+	dir = 4;
 	pixel_x = 21
 	},
 /obj/machinery/newscaster{
@@ -88733,7 +88722,7 @@
 	dir = 4
 	},
 /obj/item/radio/intercom/department/security{
-	dir = 4;
+	dir = 8;
 	icon_override = "secintercom";
 	pixel_x = -21
 	},
@@ -90890,6 +90879,9 @@
 /turf/simulated/floor/tiled/monotile,
 /area/hallway/secondary/entry/D1)
 "dvV" = (
+/obj/structure/cable{
+	icon_state = "0-2"
+	},
 /obj/structure/cable,
 /obj/machinery/power/apc{
 	dir = 4;
@@ -91068,6 +91060,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dwk" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/manifold/hidden{
 	dir = 4
@@ -91133,11 +91128,6 @@
 /obj/machinery/atmospherics/pipe/simple/hidden/scrubbers,
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
-"dwt" = (
-/obj/machinery/atmospherics/pipe/simple/hidden/supply,
-/obj/machinery/atmospherics/pipe/simple/hidden,
-/turf/simulated/floor/tiled,
-/area/hallway/secondary/entry/D1)
 "dwu" = (
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/simple/hidden,
@@ -91148,6 +91138,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D3)
 "dww" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/simple/hidden,
 /obj/machinery/camera/network/second_deck{
@@ -91183,6 +91176,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dwA" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/item/radio/intercom{
 	dir = 4;
@@ -91254,6 +91250,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dwI" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/manifold/hidden{
 	dir = 8
@@ -91418,6 +91417,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dxc" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/access_button{
 	command = "cycle_interior";
@@ -91734,6 +91736,9 @@
 /turf/space,
 /area/shuttle/shuttle2/arrivals_dock)
 "dxy" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/simple/hidden,
 /obj/effect/floor_decal/industrial/warning{
@@ -91973,6 +91978,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dxS" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/door/firedoor/border_only,
 /obj/machinery/atmospherics/pipe/simple/hidden/supply,
 /obj/machinery/atmospherics/pipe/manifold/hidden{
@@ -92431,6 +92439,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dyI" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden/supply{
 	dir = 9
 	},
@@ -92516,6 +92527,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dyT" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/manifold/hidden{
 	dir = 8
 	},
@@ -92562,6 +92576,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D3)
 "dyZ" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden,
 /obj/effect/floor_decal/industrial/warning{
 	dir = 4
@@ -92829,6 +92846,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D3)
 "dzt" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/access_button{
 	command = "cycle_interior";
 	frequency = 1381;
@@ -93112,6 +93132,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dzM" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/effect/floor_decal/industrial/warning/corner{
 	dir = 4
 	},
@@ -93170,6 +93193,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dzS" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/item/radio/intercom{
 	dir = 4;
 	name = "Station Intercom (General)";
@@ -93226,6 +93252,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dzZ" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/machinery/atmospherics/pipe/simple/hidden,
 /obj/machinery/light{
 	dir = 4
@@ -93279,6 +93308,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dAg" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/effect/floor_decal/industrial/warning,
 /obj/machinery/atmospherics/pipe/manifold/hidden,
 /turf/simulated/floor/tiled,
@@ -93360,6 +93392,9 @@
 /turf/simulated/floor/tiled/dark,
 /area/hallway/secondary/entry/D1)
 "dAp" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/effect/floor_decal/industrial/hatch/yellow,
 /obj/machinery/door/airlock/glass_external{
 	bolted_at_start = 1;
@@ -93423,6 +93458,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dAv" = (
+/obj/structure/cable{
+	icon_state = "1-2"
+	},
 /obj/effect/floor_decal/industrial/warning{
 	dir = 5
 	},
@@ -93518,6 +93556,9 @@
 /turf/simulated/floor/plating,
 /area/hallway/secondary/entry/D3)
 "dAE" = (
+/obj/structure/cable{
+	icon_state = "2-4"
+	},
 /obj/effect/floor_decal/industrial/warning{
 	dir = 10
 	},
@@ -93534,6 +93575,9 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D1)
 "dAF" = (
+/obj/structure/cable{
+	icon_state = "1-8"
+	},
 /obj/effect/floor_decal/industrial/warning{
 	dir = 6
 	},
@@ -93642,6 +93686,7 @@
 /turf/simulated/floor/tiled,
 /area/hallway/secondary/entry/D3)
 "dAM" = (
+/obj/machinery/atmospherics/pipe/cap/hidden,
 /obj/machinery/shield_diffuser,
 /obj/machinery/door/airlock/external{
 	bolted_at_start = 1;
@@ -137508,13 +137553,13 @@ aQZ
 byS
 azg
 aMf
-aRI
-aRI
-aRI
+aaa
+aaa
+aaa
 aSR
-aRI
-aRI
-aRI
+aaa
+aaa
+aaa
 aUu
 aUF
 aVg
@@ -143355,7 +143400,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaL
 aaL
 abr
@@ -143612,7 +143657,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaM
 aba
 abs
@@ -143869,7 +143914,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaL
 aaL
 abr
@@ -144383,7 +144428,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaN
 aaN
 abu
@@ -144640,7 +144685,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaO
 abb
 abv
@@ -144897,7 +144942,7 @@ aaa
 aaa
 aaa
 aaa
-aak
+aaa
 aaN
 aaN
 abu
@@ -145732,13 +145777,13 @@ byl
 bzX
 azB
 aPI
-aSe
-aSe
-aSe
+aaa
+aaa
+aaa
 aTj
-aSe
-aSe
-aSe
+aaa
+aaa
+aaa
 aUu
 aUF
 aVD
@@ -154962,11 +155007,11 @@ alr
 arR
 aCq
 avp
-aED
+aaa
 aEz
 aGF
 aEz
-aED
+aaa
 alr
 aaa
 aaa
@@ -155219,11 +155264,11 @@ alr
 arR
 aCr
 avp
-aED
-aED
-aED
-aED
-aED
+aaa
+aaa
+aaa
+aaa
+aaa
 alr
 aaa
 aKm
@@ -201801,7 +201846,7 @@ dvs
 dvG
 dvV
 dwk
-dwt
+dvs
 dww
 dwA
 dwI
@@ -201809,7 +201854,7 @@ dxc
 dxy
 dxS
 dwk
-dwt
+dvs
 dyI
 dyT
 dyZ
@@ -217425,7 +217470,7 @@ cJN
 cLf
 cMA
 cNU
-cPe
+cQx
 cQA
 cRE
 cSR

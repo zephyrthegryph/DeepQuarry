@@ -26,7 +26,7 @@
 MSG_DEF_SELF(newspaper/unintelligible, "the paper is full of unintelligible symbols")
 
 /// Old attack_self.
-/obj/item/newspaper/proc/interaction_self(datum/act/op/A)
+/obj/item/newspaper/proc/interaction_self(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -52,16 +52,16 @@ CAPABILITIES(/obj/item/newspaper)
 	return data
 
 /// /obj/item/newspaper's window data.
-/obj/item/newspaper/proc/ui_data_obj_item_newspaper(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/newspaper/proc/ui_data_obj_item_newspaper(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = list(list(text = text))|num|text))|list(text = text)|null|num|text)*/
 	var/list/data = list()
 	data["company_name"] = using_map.company_name
 	data["scribble_page"] = isnum(scribble_page) ? scribble_page : -1
 	data["scribble"] = scribble || ""
-	var/list/chs = list()
+	var/list/chs /*: list(list(text = list(list(text = text))|num|text)) */ = list()
 	set_pages(0)
 	for(var/datum/feed_channel/NP in news_content)
 		set_pages(pages + 1)
-		var/list/msgs = list()
+		var/list/msgs /*: list(list(text = text)) */ = list()
 		if(!NP.censored)
 			for(var/datum/feed_message/M in NP.messages)
 				msgs += list(list(
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/newspaper)
 		data["wanted"] = null
 	return data
 
-/obj/item/newspaper/proc/ui_act_next_page(datum/act/op/A)
+/obj/item/newspaper/proc/ui_act_next_page(datum/act/op/A) as num
 	if(curr_page == pages + 1)
 		return TRUE
 	if(curr_page == pages)
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/newspaper)
 	play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
-/obj/item/newspaper/proc/ui_act_prev_page(datum/act/op/A)
+/obj/item/newspaper/proc/ui_act_prev_page(datum/act/op/A) as num
 	if(curr_page == 0)
 		return TRUE
 	if(curr_page == 1)
@@ -109,17 +109,17 @@ CAPABILITIES(/obj/item/newspaper)
 	return TRUE
 
 /// A pen can write on a page that has no scribble yet: only then is the text asked.
-/obj/item/newspaper/proc/scribble_free(datum/act/op/A)
+/obj/item/newspaper/proc/scribble_free(datum/act/op/A) as num
 	return scribble_page != curr_page
 
 /// Why the page can't take a scribble, or null.
-/obj/item/newspaper/proc/scribble_refusal(datum/act/op/A)
+/obj/item/newspaper/proc/scribble_refusal(datum/act/op/A) as /datum/msg/instance
 	return scribble_free(A) ? null : msg_reason("There's already a scribble in this page... You wouldn't want to make things too cluttered, would you?")
 
 /// Old attackby with a pen: the answer is written on the current page; the click goes on either way.
-/obj/item/newspaper/proc/interaction_item(datum/act/op/A)
+/obj/item/newspaper/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/s = A.step_value("scribble")
+	var/s = text_or_null(A.step_value("scribble"))
 	if(!s)
 		return OP_PASS
 	if(!in_range(src, user) && src.loc != user)

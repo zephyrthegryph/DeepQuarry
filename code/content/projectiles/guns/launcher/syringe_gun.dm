@@ -26,7 +26,7 @@ MATERIAL_MIX(/obj/item/syringe_cartridge, list(MAT_STEEL = 125, MAT_GLASS = 375)
 		look.overlay(look_overlay_image(loaded.icon, "filler[round(loaded.reagents.total_volume, round(loaded.reagents.maximum_volume / 3))]", color = loaded.reagents.get_color()))
 
 /// Old attackby.
-/obj/item/syringe_cartridge/proc/interaction_item(datum/act/op/A)
+/obj/item/syringe_cartridge/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/reagent_containers/syringe))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_self.
-/obj/item/syringe_cartridge/proc/interaction_self(datum/act/op/A)
+/obj/item/syringe_cartridge/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(syringe())
 		to_chat(user, span_notice("You remove [syringe()] from [src]."))
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 		name = initial(name)
 	return TRUE
 
-/obj/item/syringe_cartridge/proc/prime()
+/obj/item/syringe_cartridge/proc/prime() as null
 	//the flight sprite reverts when throw_impact() lands it
 	set_in_flight(TRUE)
 
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 	release_force = 10
 	throw_distance = 10
 
-	var/list/darts
+	var/list/darts //: list(/obj/item)
 	var/max_darts = 1 as num
 	var/tmp/obj/item/syringe_cartridge/next
 
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/syringe_cartridge)
 	rel_clear(src, nameof(next))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/syringe/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/launcher/syringe/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -141,8 +141,8 @@ CAPABILITIES(/obj/item/gun/launcher/syringe)
 	ref_one(nameof(next))
 
 /// Old attack_hand.
-/obj/item/gun/launcher/syringe/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/gun/launcher/syringe/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(!length(darts))
 			to_chat(user, span_warning("[src] is empty."))

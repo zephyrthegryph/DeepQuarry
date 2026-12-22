@@ -2,7 +2,7 @@
 // machine joining or moving used to re-add every row. The total is kept as rows come and go and must equal the full sum at every read.
 
 /// The full sum of `A`'s rows for demand stat `stat_id`, computed with no running total (the reference).
-/proc/test_full_stat_sum(area/A, stat_id)
+/proc/test_full_stat_sum(area/A, stat_id as num)
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	var/datum/stat_record/rec = A.rx?.stats
 	if(!rec)

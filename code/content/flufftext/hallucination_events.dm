@@ -1,7 +1,7 @@
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 // Hallucination events
 /////////////////////////////////////////////////////////////////////////////////////////////////////
-/datum/hallucinations/proc/event_hudscrew()
+/datum/hallucinations/proc/event_hudscrew() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Screwy HUD
@@ -14,12 +14,12 @@
 							))
 	after(src, rand(15,35) SECONDS, PROC_REF(clear_screwyhud))
 
-/datum/hallucinations/proc/event_painmessage()
+/datum/hallucinations/proc/event_painmessage() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Fake pain messages
 	//to_chat(our_human, "fake messages")
-	var/list/pain_message = list("The inside of your head hurts...",
+	var/list/pain_message /*: list(text) */ = list("The inside of your head hurts...",
 								"Your stomach hurts.",
 								"You feel sick.",
 								"Your upper body hurts.",
@@ -43,7 +43,7 @@
 		our_human.status_adjust(STAT_JITTERY, 120)
 	to_chat(our_human, span_danger(pick(pain_message)), type = MESSAGE_TYPE_WARNING)
 
-/datum/hallucinations/proc/event_fake_item()
+/datum/hallucinations/proc/event_fake_item() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Strange items
@@ -51,7 +51,7 @@
 	if(halitem)
 		return
 
-	var/list/slots_free = list(ui_lhand,ui_rhand)
+	var/list/slots_free /*: list(text) */ = list(ui_lhand,ui_rhand)
 	if(our_human.get_equipped_item(SLOT_ID_HAND_L))
 		slots_free -= ui_lhand
 	if(our_human.get_equipped_item(SLOT_ID_HAND_R))
@@ -101,7 +101,7 @@
 	client_screen_add(our_human.client, CI)
 	after(src, rand(10,25) SECONDS, PROC_REF(remove_hallucination_item))
 
-/datum/hallucinations/proc/remove_hallucination_item()
+/datum/hallucinations/proc/remove_hallucination_item() as null
 	// I can't manage this with /image/client_only due to screenloc, so an owned item plus its client it is! Called on both timer and destroying this component.
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
@@ -110,7 +110,7 @@
 	rel_clear(src, nameof(halitem_client))
 	rel_clear(src, nameof(halitem))
 
-/datum/hallucinations/proc/event_strange_sound()
+/datum/hallucinations/proc/event_strange_sound() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 
@@ -158,12 +158,12 @@
 
 	our_human.playsound_local(get_turf(our_human), send_sound, vol = 75, channel = CHANNEL_AMBIENCE_FORCED)
 
-/datum/hallucinations/proc/secondary_sound(sound_path)
+/datum/hallucinations/proc/secondary_sound(sound_path) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	our_human.playsound_local(get_turf(our_human), sound_path, vol = 75, channel = CHANNEL_AMBIENCE_FORCED)
 
-/datum/hallucinations/proc/event_flash_environmental_threats()
+/datum/hallucinations/proc/event_flash_environmental_threats() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Flashes of danger
@@ -171,8 +171,8 @@
 	if(halimage)
 		return
 
-	var/list/possible_points = list()
-	for(var/turf/simulated/floor/F in view(our_human,world.view))
+	var/list/possible_points /*: list(/turf/simulated/floor) */ = list()
+	for(var/turf/simulated/floor/F in exterior_seen(our_human,world.view))
 		possible_points += F
 	if(!possible_points.len)
 		return
@@ -190,7 +190,7 @@
 	CI.append_client(our_human.client)
 	after(null, rand(1,5) SECONDS, GLOBAL_PROC_REF(qdel), with = list(CI)) //Only seen for a brief moment.
 
-/datum/hallucinations/proc/event_flash_monsters()
+/datum/hallucinations/proc/event_flash_monsters() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Flashes of danger
@@ -198,8 +198,8 @@
 	if(halbody)
 		return
 
-	var/list/possible_points = list()
-	for(var/turf/simulated/floor/F in view(our_human,world.view))
+	var/list/possible_points /*: list(/turf/simulated/floor) */ = list()
+	for(var/turf/simulated/floor/F in exterior_seen(our_human,world.view))
 		possible_points += F
 	if(!possible_points.len)
 		return
@@ -217,7 +217,7 @@
 	CI.append_client(our_human.client)
 	after(null, rand(5,8) SECONDS, GLOBAL_PROC_REF(qdel), with = list(CI)) //Only seen for a brief moment.
 
-/datum/hallucinations/proc/event_sleeping()
+/datum/hallucinations/proc/event_sleeping() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//Fake death
@@ -227,17 +227,17 @@
 	hal_screwyhud = HUD_HALLUCINATION_CRIT
 	after(src, rand(5,10) SECONDS, PROC_REF(reset_hallucination_sleeping))
 
-/datum/hallucinations/proc/clear_screwyhud()
+/datum/hallucinations/proc/clear_screwyhud() as null
 	hal_screwyhud = HUD_HALLUCINATION_NONE
 
-/datum/hallucinations/proc/reset_hallucination_sleeping()
+/datum/hallucinations/proc/reset_hallucination_sleeping() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	our_human.status_set(STAT_SLEEPING, 0)
 	hal_crit = FALSE
 	hal_screwyhud = HUD_HALLUCINATION_NONE
 
-/datum/hallucinations/proc/event_attacker()
+/datum/hallucinations/proc/event_attacker() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/obj/effect/fake_attacker/attacker = our_human.create_hallucination_attacker(forced_type = /obj/effect/fake_attacker/human/attacker) // Currently just uses the attacker type for now, remove argument to use any other subtype
@@ -247,15 +247,15 @@
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 // Xenochimera feral events
 /////////////////////////////////////////////////////////////////////////////////////////////////////
-/datum/hallucinations/proc/event_hunger()
+/datum/hallucinations/proc/event_hunger() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//food
 	if(halbody)
 		return
 
-	var/list/possible_points = list()
-	for(var/turf/simulated/floor/F in view(our_human,world.view))
+	var/list/possible_points /*: list(/turf/simulated/floor) */ = list()
+	for(var/turf/simulated/floor/F in exterior_seen(our_human,world.view))
 		possible_points += F
 	if(!possible_points.len)
 		return
@@ -288,11 +288,11 @@
 	CI.append_client(our_human.client)
 	after(null, rand(5,8) SECONDS, GLOBAL_PROC_REF(qdel), with = list(CI)) //Only seen for a brief moment.
 
-/datum/hallucinations/proc/event_hear_voices()
+/datum/hallucinations/proc/event_hear_voices() as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//hear voices. Could make the voice pick from nearby creatures, but nearby creatures make feral hallucinations rare so don't bother.
-	var/list/hiddenspeakers = list("Someone distant", "A voice nearby","A familiar voice", "An echoing voice", "A cautious voice", "A scared voice", "Someone around the corner", "Someone", "Something", "Something scary", "An urgent voice", "An angry voice")
-	var/list/speakerverbs = list("calls out", "yells", "screams", "exclaims", "shrieks", "shouts", "hisses", "snarls")
-	var/list/spookyphrases = list("It's over here!","Stop it!", "Hunt it down!", "Get it!", "Quick, over here!", "Anyone there?", "Who's there?", "Catch that thing!", "Stop it! Kill it!", "Anyone there?", "Where is it?", "Find it!", "There it is!")
+	var/list/hiddenspeakers /*: list(text) */ = list("Someone distant", "A voice nearby","A familiar voice", "An echoing voice", "A cautious voice", "A scared voice", "Someone around the corner", "Someone", "Something", "Something scary", "An urgent voice", "An angry voice")
+	var/list/speakerverbs /*: list(text) */ = list("calls out", "yells", "screams", "exclaims", "shrieks", "shouts", "hisses", "snarls")
+	var/list/spookyphrases /*: list(text) */ = list("It's over here!","Stop it!", "Hunt it down!", "Get it!", "Quick, over here!", "Anyone there?", "Who's there?", "Catch that thing!", "Stop it! Kill it!", "Anyone there?", "Where is it?", "Find it!", "There it is!")
 	to_chat(our_human, span_game(span_say(span_name(pick(hiddenspeakers)) + " [pick(speakerverbs)], \"[pick(spookyphrases)]\"")))

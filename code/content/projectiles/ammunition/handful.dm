@@ -32,7 +32,7 @@
 
 /// Build a fresh handful holding the two supplied casings (same caliber assumed).
 /// Returns the handful, or null on failure.
-/proc/make_ammo_handful(obj/item/ammo_casing/a, obj/item/ammo_casing/b, mob/user)
+/proc/make_ammo_handful(obj/item/ammo_casing/a, obj/item/ammo_casing/b, mob/user) as /obj/item/ammo_magazine/handful
 	if(QDELETED(a) || QDELETED(b) || a.caliber != b.caliber)
 		return null
 	var/obj/item/ammo_magazine/handful/H = new(get_turf(a))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/ammo_magazine/handful)
 	op("pick_up", hand(), priority(OP_PRIORITY_DEFAULT), label("Pick up"), then(PROC_REF(handful_pick_up)))
 
 /// Old attackby. A decline: everything else (loose casing -> handful, etc.) is handled by the magazine's.
-/obj/item/ammo_magazine/handful/proc/handful_interaction_item(datum/act/op/A)
+/obj/item/ammo_magazine/handful/proc/handful_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	// Merge two handfuls: pour the other one into this, up to capacity.
@@ -86,18 +86,18 @@ CAPABILITIES(/obj/item/ammo_magazine/handful)
 // invisible empty stack lying around.
 /// Old attack_hand, first half: taking a round out by hand (the magazine's hand effect, run here
 /// so the empty check follows it). FALSE goes on to pickup; the pickup checks again after.
-/obj/item/ammo_magazine/handful/proc/handful_interaction_hand(datum/act/op/A)
+/obj/item/ammo_magazine/handful/proc/handful_interaction_hand(datum/act/op/A) as num
 	. = magazine_interaction_hand(A)
 	if(. == OP_OK)
 		consume_if_empty(A.actor)
 
 /// Picking a handful up: an empty one is used up.
-/obj/item/ammo_magazine/handful/proc/handful_pick_up(datum/act/op/A)
+/obj/item/ammo_magazine/handful/proc/handful_pick_up(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	pick_up_by_hand(user)
 	consume_if_empty(user)
 	return OP_OK
 
-/obj/item/ammo_magazine/handful/proc/consume_if_empty(mob/user)
+/obj/item/ammo_magazine/handful/proc/consume_if_empty(mob/user) as null
 	if(!QDELETED(src) && !length(stored_ammo) && loc == user)
 		consume(src, user)

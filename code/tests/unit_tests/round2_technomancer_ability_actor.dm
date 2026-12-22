@@ -52,7 +52,7 @@
 	test_driver_end()
 
 /// The technomancer ability of `button` that `user` has, or null.
-/datum/unit_test/proc/technomancer_ability_of(mob/user, obj/spellbutton/button)
+/datum/unit_test/proc/technomancer_ability_of(mob/user, obj/spellbutton/button) as /datum/action/technomancer_spell
 	for(var/datum/action/technomancer_spell/entry in user.actions)
 		if(entry.button() == button)
 			return entry

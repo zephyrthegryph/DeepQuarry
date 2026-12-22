@@ -17,27 +17,27 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The service panel is open.
-/proc/p2v_panel_open(obj/machinery/vending/V)
+/proc/p2v_panel_open(obj/machinery/vending/V) as num
 	return !!panel_open(V)
 
 /// The vendor is emagged (its product lock shorted out).
-/proc/p2v_emagged(obj/machinery/vending/V)
+/proc/p2v_emagged(obj/machinery/vending/V) as num
 	return !!emag_emagged(V)
 
 /// The vendor is broken.
-/proc/p2v_broken(obj/machinery/vending/V)
+/proc/p2v_broken(obj/machinery/vending/V) as num
 	return !!V.broken_now()
 
 /// The vendor's wire record.
-/proc/p2v_wires(obj/machinery/vending/V)
+/proc/p2v_wires(obj/machinery/vending/V) as /datum/cap_data/wires
 	return wiring_of(V)
 
 /// The window's data as a viewer is sent it.
-/proc/p2v_data(obj/machinery/vending/V, mob/user)
+/proc/p2v_data(obj/machinery/vending/V, mob/user) as /list
 	return V.tgui_data(user)
 
 /// Presses a window button as the actor: the engine's op if the vendor has one for the action, else today's tgui_act().
-/proc/p2v_ui(mob/actor, obj/machinery/vending/V, action, list/args)
+/proc/p2v_ui(mob/actor, obj/machinery/vending/V, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, V, action, args)
 	if(result)
 		return result
@@ -47,15 +47,15 @@
 	qdel(ui)
 
 /// The actor asks the vendor for its log (the menu entry "Check vending logs").
-/proc/p2v_check_logs(mob/actor, obj/machinery/vending/V)
+/proc/p2v_check_logs(mob/actor, obj/machinery/vending/V) as /datum/op_result
 	return test_menu(actor, V, "check_logs")
 
 /// The vendor's records, in order.
-/proc/p2v_records(obj/machinery/vending/V)
+/proc/p2v_records(obj/machinery/vending/V) as /list
 	return V.product_records.Copy()
 
 /// The record of a product type.
-/proc/p2v_record(obj/machinery/vending/V, path)
+/proc/p2v_record(obj/machinery/vending/V, path /*: path */) as /datum/stored_item/vending_product
 	RETURN_TYPE(/datum/stored_item/vending_product)
 	for(var/datum/stored_item/vending_product/R as anything in V.product_records)
 		if(R.item_path == path)
@@ -63,7 +63,7 @@
 	return null
 
 /// The window key (the position in the list) of a product type.
-/proc/p2v_key(obj/machinery/vending/V, path)
+/proc/p2v_key(obj/machinery/vending/V, path /*: path */) as num
 	for(var/i in 1 to length(V.product_records))
 		var/datum/stored_item/vending_product/R = V.product_records[i]
 		if(R.item_path == path)
@@ -71,41 +71,41 @@
 	return 0
 
 /// The vendor is ready for a purchase (none in progress).
-/proc/p2v_ready(obj/machinery/vending/V)
+/proc/p2v_ready(obj/machinery/vending/V) as num
 	return !!V.vend_ready
 
 /// The coin held, or null.
-/proc/p2v_coin(obj/machinery/vending/V)
+/proc/p2v_coin(obj/machinery/vending/V) as /obj/item/coin
 	return V.coin
 
 /// Which categories the window lists now.
-/proc/p2v_categories(obj/machinery/vending/V)
+/proc/p2v_categories(obj/machinery/vending/V) as num
 	return V.categories
 
 /// The wires' effects, read: shoot, electrified, contraband shown, scanning the ID.
-/proc/p2v_shoot(obj/machinery/vending/V)
+/proc/p2v_shoot(obj/machinery/vending/V) as num
 	return !!V.shoot_inventory
 
-/proc/p2v_electrified(obj/machinery/vending/V)
+/proc/p2v_electrified(obj/machinery/vending/V) as num
 	return !!shock_live(V)
 
-/proc/p2v_scans_id(obj/machinery/vending/V)
+/proc/p2v_scans_id(obj/machinery/vending/V) as num
 	return !!V.scan_id
 
 /// The vendor is told to be quiet or loud (the brand intelligence event does this).
-/proc/p2v_set_quiet(obj/machinery/vending/V, quiet)
+/proc/p2v_set_quiet(obj/machinery/vending/V, quiet as num) as null
 	V.set_shut_up(quiet)
 
 /// The vendor is told to shoot its stock (the brand intelligence event, a cut wire).
-/proc/p2v_set_shoot(obj/machinery/vending/V, on)
+/proc/p2v_set_shoot(obj/machinery/vending/V, on as num) as null
 	V.set_shoot_inventory(on)
 
 /// The vendor is electrified by an event for `lasts` (null: until released).
-/proc/p2v_set_electrified(obj/machinery/vending/V, lasts)
+/proc/p2v_set_electrified(obj/machinery/vending/V, lasts as num) as null
 	hold(V, STAT_ELECTRIFIED, 1, SRC_ROUND_EVENT, lasts)
 
 /// The look the vendor draws: its icon state and overlays.
-/proc/p2v_look(obj/machinery/vending/V)
+/proc/p2v_look(obj/machinery/vending/V) as /datum/look
 	var/datum/look/look = new
 	V.draw(look)
 	return look
@@ -128,11 +128,11 @@
 	LAZYADD(p2v_opened, user)
 	return ..()
 
-/obj/machinery/vending/p2v_test/shock(mob/user, prb)
+/obj/machinery/vending/p2v_test/shock(mob/user, prb as num)
 	p2v_shocks++
 	return p2v_shock_result
 
-/obj/machinery/vending/p2v_test/speak(message)
+/obj/machinery/vending/p2v_test/speak(message as text)
 	if(power_lost())
 		return
 	LAZYADD(p2v_spoken, message)
@@ -187,8 +187,8 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	abstract_type = /datum/unit_test/p2_vending
 	var/list/p2v_vendors
 	var/list/p2v_accounts
-	var/saved_vendor_account
-	var/saved_luminosity
+	var/saved_vendor_account //: num|text|null
+	var/saved_luminosity //: num|null
 	var/area/lit_area
 
 /datum/unit_test/p2_vending/Run()
@@ -212,49 +212,49 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	GLOB.p2v_log_windows = null
 	test_driver_end()
 
-/datum/unit_test/p2_vending/proc/run_gate()
+/datum/unit_test/p2_vending/proc/run_gate() as null
 	return
 
 // ---- places and people ----
 
-/datum/unit_test/p2_vending/proc/p2v_spot()
+/datum/unit_test/p2_vending/proc/p2v_spot() as /turf
 	return get_step(run_loc_floor_bottom_left, EAST)
 
-/datum/unit_test/p2_vending/proc/p2v_side_spot()
+/datum/unit_test/p2_vending/proc/p2v_side_spot() as /turf
 	return get_step(p2v_spot(), NORTH)
 
 /// A vendor standing at the spot, powered and bolted down.
-/datum/unit_test/p2_vending/proc/p2v_vendor(type = /obj/machinery/vending/p2v_test)
+/datum/unit_test/p2_vending/proc/p2v_vendor(type /*: path */ = /obj/machinery/vending/p2v_test) as /obj/machinery/vending
 	var/obj/machinery/vending/V = allocate(type, p2v_spot())
 	machine_clear(V)
 	LAZYADD(p2v_vendors, V)
 	return V
 
 /// The room is lit (a vendor sees who stands near it through view(), which shows nothing in the dark).
-/datum/unit_test/p2_vending/proc/p2v_light_room()
+/datum/unit_test/p2_vending/proc/p2v_light_room() as null
 	lit_area = get_area(run_loc_floor_bottom_left)
 	saved_luminosity = lit_area.luminosity
 	lit_area.luminosity = 1
 
 /// A conscious person with hands, who cannot be knocked out by the test's passing time.
-/datum/unit_test/p2_vending/proc/p2v_actor(turf/T)
+/datum/unit_test/p2_vending/proc/p2v_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || p2v_side_spot())
 	H.enable_godmode()
 	return H
 
 /// A person who can be hurt (the shock tests).
-/datum/unit_test/p2_vending/proc/p2v_mortal(turf/T)
+/datum/unit_test/p2_vending/proc/p2v_mortal(turf/T) as /datum
 	return allocate(/mob/living/carbon/human, T || p2v_side_spot())
 
 /// Time for any wait a tool, a window press or a vend delay may start.
-/datum/unit_test/p2_vending/proc/p2v_settle(t = 3 SECONDS)
+/datum/unit_test/p2_vending/proc/p2v_settle(t = 3 SECONDS as num) as null
 	test_time(t)
 	if(GLOB.op_pure_depth)
 		Fail("pure depth [GLOB.op_pure_depth] after settle")
 		GLOB.op_pure_depth = 0
 
 /// The actor puts `held` in the active hand (an empty hand when null), clicks the target and waits.
-/datum/unit_test/p2_vending/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held, t = 3 SECONDS)
+/datum/unit_test/p2_vending/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held, t = 3 SECONDS as num) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -262,20 +262,20 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	p2v_settle(t)
 
 /// The actor presses a window button and waits.
-/datum/unit_test/p2_vending/proc/press(mob/actor, obj/machinery/vending/V, action, list/args, t = 3 SECONDS)
+/datum/unit_test/p2_vending/proc/press(mob/actor, obj/machinery/vending/V, action as text, list/args /*: list(text = json|path|/datum|/client) */, t = 3 SECONDS as num) /*returns: num|/datum/op_result*/
 	. = p2v_ui(actor, V, action, args)
 	p2v_settle(t)
 
 /// A tool with no speed penalty.
-/datum/unit_test/p2_vending/proc/tool(path)
+/datum/unit_test/p2_vending/proc/tool(path /*: path */) as /obj/item
 	return fast_tool(path, p2v_side_spot())
 
 /// The actor opens or closes the service panel.
-/datum/unit_test/p2_vending/proc/toggle_panel(mob/living/carbon/human/H, obj/machinery/vending/V)
+/datum/unit_test/p2_vending/proc/toggle_panel(mob/living/carbon/human/H, obj/machinery/vending/V) as null
 	touch(H, V, tool(/obj/item/tool/screwdriver))
 
 /// An ID card on the actor (worn) with `access`, and (when money is given) an account of that much behind it. Returns the card.
-/datum/unit_test/p2_vending/proc/p2v_id(mob/living/carbon/human/H, list/access, money)
+/datum/unit_test/p2_vending/proc/p2v_id(mob/living/carbon/human/H, list/access /*: list(num) */, money as num) as /obj/item/card/id
 	var/obj/item/card/id/C = allocate(/obj/item/card/id, p2v_side_spot())
 	C.set_access(access ? access.Copy() : list())
 	C.set_registered_name(H.real_name)
@@ -290,12 +290,12 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	return C
 
 /// The account behind a card.
-/datum/unit_test/p2_vending/proc/p2v_account(obj/item/card/id/C)
+/datum/unit_test/p2_vending/proc/p2v_account(obj/item/card/id/C) as /datum/money_account
 	RETURN_TYPE(/datum/money_account)
 	return get_account(C.associated_account_number)
 
 /// The vendor's department account holds `amount` more than it did (a fresh account the vendor pays into).
-/datum/unit_test/p2_vending/proc/p2v_own_vendor_account(money = 0)
+/datum/unit_test/p2_vending/proc/p2v_own_vendor_account(money = 0 as num) as /datum/money_account
 	saved_vendor_account = GLOB.vendor_account
 	var/datum/money_account/A = create_account("P2 Vendor Dept", money)
 	LAZYADD(p2v_accounts, A)
@@ -303,13 +303,13 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	return A
 
 /// Every product left on the vendor's shelves, hidden and premium included.
-/datum/unit_test/p2_vending/proc/p2v_stock_total(obj/machinery/vending/V)
+/datum/unit_test/p2_vending/proc/p2v_stock_total(obj/machinery/vending/V) as num
 	. = 0
 	for(var/datum/stored_item/vending_product/R as anything in V.product_records)
 		. += R.get_amount()
 
 /// How many things of `path` lie on the turf of `V`.
-/datum/unit_test/p2_vending/proc/p2v_count_on_floor(obj/machinery/vending/V, path)
+/datum/unit_test/p2_vending/proc/p2v_count_on_floor(obj/machinery/vending/V, path /*: path */) as num
 	. = 0
 	for(var/obj/item/I in get_turf(V))
 		if(istype(I, path) && !QDELETED(I))
@@ -1213,6 +1213,34 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 	TEST_ASSERT_EQUAL(p2v_count_on_floor(V, /obj/item/pen), 3, "its stock is on the floor")
 	TEST_ASSERT_EQUAL(p2v_record(V, /obj/item/paper).get_amount(), 2, "the others are whole")
 
+/datum/unit_test/p2_vending/malfunction_reserves_large_shelf
+/datum/unit_test/p2_vending/malfunction_reserves_large_shelf/run_gate()
+	var/obj/machinery/vending/V = p2v_vendor()
+	var/datum/stored_item/vending_product/R = p2v_record(V, /obj/item/pen)
+	R.set_amount(12)
+	V.malfunction()
+	TEST_ASSERT_EQUAL(R.get_amount(), 0, "all copies leave the ledger immediately")
+	V.malfunction()
+	R.set_amount(2)
+	test_time(16)
+	TEST_ASSERT_EQUAL(p2v_count_on_floor(V, /obj/item/pen), 12, "two hits spill the original stock exactly once")
+	TEST_ASSERT_EQUAL(R.get_amount(), 2, "restocking does not feed the pending spill")
+
+/datum/unit_test/p2_vending/malfunction_survives_vendor_loss
+/datum/unit_test/p2_vending/malfunction_survives_vendor_loss/run_gate()
+	var/obj/machinery/vending/V = p2v_vendor()
+	var/turf/drop = get_turf(V)
+	var/datum/stored_item/vending_product/R = p2v_record(V, /obj/item/pen)
+	R.set_amount(12)
+	V.malfunction()
+	qdel(V)
+	test_time(16)
+	var/found = 0
+	for(var/obj/item/pen/P in drop)
+		if(!QDELETED(P))
+			found++
+	TEST_ASSERT_EQUAL(found, 12, "pending stock lands on the original turf after the vendor is destroyed")
+
 /// A welder does not repair a vendor's casing (the vendor has no repair tool).
 /datum/unit_test/p2_vending/welder_does_not_repair_the_vendor
 /datum/unit_test/p2_vending/welder_does_not_repair_the_vendor/run_gate()
@@ -1382,14 +1410,14 @@ GLOBAL_LIST_EMPTY(p2v_log_windows)
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The actor pulses a wire (the panel is opened first when it is shut; it is left as it was).
-/datum/unit_test/p2_vending/proc/p2v_wires_pulse(mob/living/carbon/human/H, obj/machinery/vending/V, wire)
+/datum/unit_test/p2_vending/proc/p2v_wires_pulse(mob/living/carbon/human/H, obj/machinery/vending/V, wire as text) as null
 	wires_pulse(V, wire, H)
 	p2v_settle(0)
 
-/datum/unit_test/p2_vending/proc/p2v_wires_cut(mob/living/carbon/human/H, obj/machinery/vending/V, wire)
+/datum/unit_test/p2_vending/proc/p2v_wires_cut(mob/living/carbon/human/H, obj/machinery/vending/V, wire as text) as null
 	wires_cut(V, wire, H)
 	p2v_settle(0)
 
-/datum/unit_test/p2_vending/proc/p2v_wires_mend(mob/living/carbon/human/H, obj/machinery/vending/V, wire)
+/datum/unit_test/p2_vending/proc/p2v_wires_mend(mob/living/carbon/human/H, obj/machinery/vending/V, wire as text) as null
 	wires_mend(V, wire, H)
 	p2v_settle(0)

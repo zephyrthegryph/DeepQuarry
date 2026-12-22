@@ -4,9 +4,9 @@
 	generated_reagents = list("egg" = 2)
 	usable_volume = 1500
 	transfer_amount = 300
-	var/verb_descriptor = list("squeezes", "pushes", "hugs")
-	var/self_verb_descriptor = list("squeeze", "push", "hug")
-	var/short_emote_descriptor = list("lays", "forces out", "pushes out")
+	var/verb_descriptor = list("squeezes", "pushes", "hugs") //: list(text)
+	var/self_verb_descriptor = list("squeeze", "push", "hug") //: list(text)
+	var/short_emote_descriptor = list("lays", "forces out", "pushes out") //: list(text)
 	random_emote = list("lets out an embarrassed moan", "yelps in embarrassment", "quietly groans in a mixture of discomfort and pleasure")
 	var/eggtype = /obj/item/reagent_containers/food/snacks/egg //: path
 	var/cascade as num|null
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	return 1
 
 /// The reagent generator this human carries, or null. `egg_only` asks for an egg laying implant.
-/mob/living/carbon/human/proc/reagent_implant_of(egg_only = FALSE)
+/mob/living/carbon/human/proc/reagent_implant_of(egg_only = FALSE as num) as /obj/item/implant/reagent_generator
 	for(var/obj/item/organ/external/E in organs)
 		for(var/obj/item/implant/I in E.implants)
 			if(istype(I, /obj/item/implant/reagent_generator) && (!egg_only || istype(I, /obj/item/implant/reagent_generator/egg)))
@@ -32,18 +32,18 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	return null
 
 /// The Force Someone Adjacent To Lay An Egg menu entry shows on a human who carries a generator, to an actor beside them who carries an egg laying implant.
-/mob/living/carbon/human/proc/egg_implant_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/egg_implant_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/user = A.actor
 	if(!istype(user) || !user.reagent_implant_of(egg_only = TRUE) || !reagent_implant_of())
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/human/proc/egg_implant_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/egg_implant_chosen(datum/act/op/A) as num
 	use_reagent_implant_egg(A.actor)
 	return OP_OK
 
 /// The one using the egg implant forces this human to lay an egg by squeezing into their lower body.
-/mob/living/carbon/human/proc/use_reagent_implant_egg(mob/living/user)
+/mob/living/carbon/human/proc/use_reagent_implant_egg(mob/living/user) as null
 	if(!isliving(user) || !user.checkClickCooldown())
 		return
 
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	perform_op(user, rimplant, "squeeze", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("host" = src))
 
 /// The squeeze is over: the egg is laid, and with cascading on the rest follow.
-/obj/item/implant/reagent_generator/egg/proc/squeeze_done(datum/act/op/A)
+/obj/item/implant/reagent_generator/egg/proc/squeeze_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/host = A.arg("host")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(host) || !host.Adjacent(usr_mob))
@@ -103,14 +103,14 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	return OP_OK
 
 /// Another egg is laid in three seconds while there is enough left for one.
-/obj/item/implant/reagent_generator/egg/proc/cascade_next(mob/living/carbon/human/host, egg)
+/obj/item/implant/reagent_generator/egg/proc/cascade_next(mob/living/carbon/human/host, egg /*: path */) as null
 	if(reagents.total_volume >= transfer_amount)
 		perform_op(host, src, "cascade", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("host" = host, "egg" = egg))
 
-/obj/item/implant/reagent_generator/egg/proc/cascade_more(datum/act/op/A)
+/obj/item/implant/reagent_generator/egg/proc/cascade_more(datum/act/op/A) as num
 	return read_once(reagents.total_volume >= transfer_amount)
 
-/obj/item/implant/reagent_generator/egg/proc/cascade_lap(datum/act/op/A)
+/obj/item/implant/reagent_generator/egg/proc/cascade_lap(datum/act/op/A) as null
 	var/mob/living/carbon/human/host = A.arg("host")
 	if(QDELETED(host))
 		return
@@ -124,17 +124,17 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 		act_message(host, null, others = span_notice("%U% [pick(random_emote)]."))
 
 /// The Toggle cascading menu entry shows on a human who carries an egg laying implant, to that human.
-/mob/living/carbon/human/proc/cascade_toggle_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/cascade_toggle_ready(datum/act/op/A) /*returns: path*/
 	if(!reagent_implant_of(egg_only = TRUE))
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/human/proc/toggle_cascade_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_cascade_chosen(datum/act/op/A) as num
 	toggle_cascade()
 	return OP_OK
 
 /// Whether being forced to lay an egg makes this human lay all the others in rapid succession.
-/mob/living/carbon/human/proc/toggle_cascade()
+/mob/living/carbon/human/proc/toggle_cascade() as null
 	var/obj/item/implant/reagent_generator/egg/rimplant = reagent_implant_of(egg_only = TRUE)
 	if(!rimplant)
 		return
@@ -152,16 +152,16 @@ CAPABILITIES(/obj/item/implant/reagent_generator/egg)
 	name = "reagent generator implant"
 	desc = "This is an implant that has attached storage and generates a reagent."
 	implant_color = "r"
-	var/list/generated_reagents
+	var/list/generated_reagents //: list(text = num)
 	var/reagent_name = REAGENT_ID_WATER as text //What is shown when reagents are removed, doesn't need to be an actual reagent
 	var/gen_cost = 0.5 as num //amount of nutrient taken from the host per process tick
 	var/transfer_amount = 30 as num //amount transferred when using verb
 	var/usable_volume = 120 as num
 
-	var/list/empty_message
+	var/list/empty_message //: list(text)
 	var/full_message = "You feel as though your internal reagent implant is full." //: text|list(text)
-	var/list/emote_descriptor
-	var/list/random_emote //An emote the person with the implant may be forced to perform after a prob check, such as [X] meows.
+	var/list/emote_descriptor //: list(text)
+	var/list/random_emote /* An emote the person with the implant may be forced to perform after a prob check, such as [X] meows. */ //: list(text)
 
 // In format of You [self_emote_descriptor] some [generated_reagent] into [container]
 TYPE_TABLE_DECLARE(/obj/item/implant/reagent_generator, reagent_implant_self_emotes, list("transfer"))
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/item/implant/reagent_generator)
 	to_chat(source, span_notice("You implant [source] with \the [src]."))
 	return 1
 
-/obj/item/implant/reagent_generator/proc/reagent_step(datum/act/timer/A)
+/obj/item/implant/reagent_generator/proc/reagent_step(datum/act/timer/A) as null
 	var/before_gen
 	if(isliving(imp_in()) && generated_reagents)
 		before_gen = reagents.total_volume
@@ -200,13 +200,13 @@ CAPABILITIES(/obj/item/implant/reagent_generator)
 		else if(reagents.total_volume == reagents.maximum_volume && before_gen < reagents.maximum_volume)
 			to_chat(imp_in(), span_warning("[pick(full_message)]"))
 
-/obj/item/implant/reagent_generator/proc/do_generation(mob/living/L)
+/obj/item/implant/reagent_generator/proc/do_generation(mob/living/L) as null
 	L.adjust_nutrition(-gen_cost)
 	for(var/reagent in generated_reagents)
 		reagents.add_reagent(reagent, generated_reagents[reagent])
 
 /// The Transfer From Reagent Implant menu entry shows on a human who carries a generator, to an actor beside them who carries a (non egg) one.
-/mob/living/carbon/human/proc/reagent_implant_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/reagent_implant_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/user = A.actor
 	if(!istype(user) || !reagent_implant_of())
 		return MSG(req_silent)
@@ -216,11 +216,11 @@ CAPABILITIES(/obj/item/implant/reagent_generator)
 	return null
 
 /// Remove reagents from an internal reagent implant into a container.
-/mob/living/carbon/human/proc/reagent_implant_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/reagent_implant_chosen(datum/act/op/A) as num
 	do_reagent_implant(A.actor)
 	return OP_OK
 
-/mob/living/carbon/human/proc/do_reagent_implant(mob/living/carbon/human/user)
+/mob/living/carbon/human/proc/do_reagent_implant(mob/living/carbon/human/user) as null
 	if(!isliving(user) || !user.checkClickCooldown())
 		return
 
@@ -245,11 +245,11 @@ CAPABILITIES(/obj/item/implant/reagent_generator)
 			if(rimplant.reagents.total_volume == rimplant.reagents.maximum_volume * 0.05)
 				to_chat(src, span_notice("[pick(rimplant.empty_message)]"))
 
-/obj/item/implant/reagent_generator/proc/build_empty_message()
+/obj/item/implant/reagent_generator/proc/build_empty_message() as /list /*returns: list(text)*/
 	return list("You feel as though your internal reagent implant is almost empty.")
 
-/obj/item/implant/reagent_generator/proc/build_emote_descriptor()
+/obj/item/implant/reagent_generator/proc/build_emote_descriptor() as /list /*returns: list(text)*/
 	return list("tranfers something")
 
-/obj/item/implant/reagent_generator/proc/build_generated_reagents()
+/obj/item/implant/reagent_generator/proc/build_generated_reagents() as /list /*returns: list(text = num)*/
 	return list(REAGENT_ID_WATER = 2)

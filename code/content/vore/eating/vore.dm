@@ -38,19 +38,19 @@
 /// is what the mob does not hold as a preference: the bellies, the soulcatcher and the spontaneous-vore belly names.
 /datum/vore_preferences
 	var/datum/record/vore_prefs/prefs
-	var/spont_belly_rear = null
-	var/spont_belly_left = null
-	var/spont_belly_right = null
-	var/spont_belly_front = null
+	var/spont_belly_rear = null as text|null
+	var/spont_belly_left = null as text|null
+	var/spont_belly_right = null as text|null
+	var/spont_belly_front = null as text|null
 	var/autotransferable = TRUE as num
-	var/list/soulcatcher_prefs
-	var/list/belly_prefs
+	var/list/soulcatcher_prefs //: list(text = json)
+	var/list/belly_prefs //: list(list(text = json))
 
 	//Mechanically required
 	var/path as text|null
 	var/slot as num|null
 	var/tmp/client/client
-	var/client_ckey
+	var/client_ckey as text|null
 
 /datum/vore_preferences/New(client/C)
 	rel_set(src, nameof(prefs), new /datum/record/vore_prefs)
@@ -62,7 +62,7 @@
 //
 //	Check if an object is capable of eating things, based on vore_organs
 //
-/proc/is_vore_predator(mob/living/O)
+/proc/is_vore_predator(mob/living/O) as num
 	if(isliving(O))
 		if(isanimal(O)) //On-demand belly loading.
 			var/mob/living/simple_mob/SM = O
@@ -77,13 +77,13 @@
 //	Belly searching for simplifying other procs
 //	Mostly redundant now with belly-objects and isbelly(loc)
 //
-/proc/check_belly(atom/movable/A)
+/proc/check_belly(atom/movable/A) as num
 	return isbelly(A.loc)
 
 //
 // Save/Load Vore Preferences
 //
-/datum/vore_preferences/proc/load_path(ckey, slot, filename="character", ext="json")
+/datum/vore_preferences/proc/load_path(ckey as text, slot as num, filename="character" as text, ext="json" as text) as null
 	if(!ckey || !slot)
 		return
 	path = "data/player_saves/[copytext(ckey,1,2)]/[ckey]/vore/[filename][slot].[ext]"
@@ -91,10 +91,10 @@
 
 /// Saves from before the taste and smell moved to the character settings: when the character's save has no value of its own, the
 /// vore save's text becomes it, once (the vore save stops holding them the next time it is written).
-/datum/vore_preferences/proc/migrate_flavor_to_character(list/json_from_file, datum/preferences/character)
+/datum/vore_preferences/proc/migrate_flavor_to_character(list/json_from_file /*: list(text = text) */, datum/preferences/character) as null
 	if(!character)
 		return
-	var/static/list/moved = list("vore_taste" = /datum/preference/text/living/vore_taste, "vore_smell" = /datum/preference/text/living/vore_smell)
+	var/static/list/moved /*: list(text = path) */ = list("vore_taste" = /datum/preference/text/living/vore_taste, "vore_smell" = /datum/preference/text/living/vore_smell)
 	for(var/key in moved)
 		var/old_text = json_from_file[key]
 		if(!istext(old_text) || !length(old_text) || character.read_preference(moved[key]) != VORE_FLAVOR_DEFAULT)
@@ -102,7 +102,7 @@
 		log_vore("[client_ckey]: [key] moves from the vore save to the character save of slot [slot].")
 		character.update_preference_by_type(moved[key], old_text)
 
-/datum/vore_preferences/proc/load_vore()
+/datum/vore_preferences/proc/load_vore() as num
 	if(!client() || !client_ckey)
 		return FALSE //No client, how can we save?
 	if(!client().prefs || !client().prefs.default_slot)
@@ -110,18 +110,19 @@
 
 	slot = client().prefs.default_slot
 
-	load_path(client_ckey,slot)
-
-	if(!path)
-		return FALSE //Path couldn't be set?
-	if(!fexists(path)) //Never saved before: the defaults, plus what the character's own save already held
-		var/datum/record/vore_prefs/fresh = new
-		pref_decode(fresh, patch_version(list(), null))
-		rel_set(src, nameof(prefs), fresh)
-		save_vore() //Make the file first
-		return TRUE
-
-	var/list/json_from_file = json_decode(file2text(path))
+	// Numbered guests can be reused next round. Keep their slot data in the same
+	// session-only tree as the character, including when switching to an empty slot.
+	var/encoded = null as text|null
+	if(client().prefs.load_and_save)
+		load_path(client_ckey, slot)
+		if(!path)
+			return FALSE
+		if(fexists(path))
+			encoded = file2text(path)
+	else
+		path = null
+		encoded = client().prefs.savefile.get_entry("vore_slot[slot]")
+	var/list/json_from_file = isnull(encoded) ? list() : json_decode(encoded)
 	if(!json_from_file)
 		return FALSE //My concern grows
 
@@ -133,10 +134,12 @@
 	pref_decode(loaded, json_from_file)
 	rel_set(src, nameof(prefs), loaded)
 
-	belly_prefs = json_from_file["belly_prefs"]
+	var/list/loaded_bellies = json_from_file["belly_prefs"]
+	belly_prefs = loaded_bellies
 	if(!islist(belly_prefs))
 		belly_prefs = list()
-	soulcatcher_prefs = json_from_file["soulcatcher_prefs"]
+	var/list/loaded_soulcatcher = json_from_file["soulcatcher_prefs"]
+	soulcatcher_prefs = loaded_soulcatcher
 	if(!islist(soulcatcher_prefs))
 		soulcatcher_prefs = list()
 	set_spont_belly_rear(text_or_null(json_from_file["spont_belly_rear"]))
@@ -149,8 +152,9 @@
 		save_vore() // an older file is rewritten in the current format at once, so what the migration took from elsewhere is kept
 	return TRUE
 
-/datum/vore_preferences/proc/save_vore()
-	if(!path)
+/datum/vore_preferences/proc/save_vore() as num
+	var/datum/preferences/character = client()?.prefs
+	if(!path && (!character?.savefile || character.load_and_save || !slot))
 		return FALSE
 
 	var/list/settings_list = pref_encode(prefs)
@@ -170,6 +174,9 @@
 		return FALSE
 
 	//Write it out
+	if(!path)
+		character.savefile.set_entry("vore_slot[slot]", json_to_file)
+		return TRUE
 	rustg_file_write(json_to_file, path)
 
 	if(!fexists(path))
@@ -181,7 +188,7 @@
 /// The bellies and the soulcatcher of `body` become this save's belly_prefs and soulcatcher_prefs (in memory: save_vore() writes the file).
 /// The one serializer of a slot's bellies: a live body's save (/mob/proc/copy_to_prefs_vr()) and the character creator's setup body
 /// (/datum/preferences/proc/belly_setup_save()) both call it. A belly marked prevent_saving is left out.
-/datum/vore_preferences/proc/store_bellies_of(mob/body)
+/datum/vore_preferences/proc/store_bellies_of(mob/body) as null
 	// A lobby or observer may save settings, but has no body to replace the slot's saved organs.
 	if(!isliving(body))
 		return
@@ -206,7 +213,7 @@
 /// Replaces the bellies and the soulcatcher of `body` with this save's (what is inside the old ones is let out first). A save with no
 /// bellies gives the body the default Stomach. The one loader of a slot's bellies: a live body (/mob/proc/copy_from_prefs_vr()) and the
 /// character creator's setup body (/datum/preferences/proc/belly_setup_ensure()) both call it.
-/datum/vore_preferences/proc/load_bellies_onto(mob/body)
+/datum/vore_preferences/proc/load_bellies_onto(mob/body) as null
 	// The preferences tab reads settings from the lobby mob. Only the living setup dummy or
 	// a live character can own a belly and soulcatcher, including the default ones.
 	if(!isliving(body))
@@ -240,7 +247,7 @@
 		rel_set(body, nameof(body.soulgem), new /obj/soulgem(body))
 
 /// Brings an older file's settings to the current format (VORE_VERSION). Called with the version the file holds (null for a very old one).
-/datum/vore_preferences/proc/patch_version(list/json_from_file, version)
+/datum/vore_preferences/proc/patch_version(list/json_from_file, version as num) as /list /*returns: list(text = json)*/
 	if(isnull(version) || version < 3)
 		// Before version 3 a file without these keys loaded them as allowed.
 		if(!isnull(version) && isnull(json_from_file["step_mechanics_pref"]))

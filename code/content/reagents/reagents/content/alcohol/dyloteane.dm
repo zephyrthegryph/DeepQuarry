@@ -12,7 +12,7 @@
 /datum/reagent/drink/tea/dyloteane
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/drink/tea/dyloteane/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/tea/dyloteane/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.ingested)
 		for(var/datum/reagent/R in M.ingested.reagent_list)
 			if(istype(R, /datum/reagent/ethanol))
@@ -25,6 +25,6 @@
 /datum/reagent/drink/tea/dyloteane
 	immune_species_ingest = SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/drink/tea/dyloteane/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/tea/dyloteane/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_DROWSY, -(6 * removed))
 	M.status_adjust(STAT_HALLUCINATING, -(9 * removed))

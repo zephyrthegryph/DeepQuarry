@@ -8,27 +8,27 @@
 	interact(user)
 
 // interact() body moved to code/content/integrated_electronics/list_pin_panel.dm (structured TGUI).
-/datum/integrated_io/list/proc/interact(mob/user)
+/datum/integrated_io/list/proc/interact(mob/user) as null
 	return  // body provided by modular override
 
-/datum/integrated_io/list/proc/add_to_list(mob/user, new_entry)
+/datum/integrated_io/list/proc/add_to_list(mob/user, new_entry /*: num|text|/datum|/client */) as null
 	if(!new_entry && user)
 		ask_for_data_type(user, on_value = PROC_REF(list_entry_chosen))
 		return
 	if(is_valid(new_entry))
 		Add(new_entry)
 
-/datum/integrated_io/list/proc/list_entry_chosen(mob/user, new_entry, datum/pin_value_review/seq)
+/datum/integrated_io/list/proc/list_entry_chosen(mob/user, new_entry, datum/pin_value_review/seq) as null
 	if(is_valid(new_entry))
 		Add(new_entry)
 
-/datum/integrated_io/list/proc/Add(new_entry)
+/datum/integrated_io/list/proc/Add(new_entry /*: num|text|/datum|/client */) as null
 	var/list/my_list = data
 	if(my_list.len > IC_MAX_LIST_LENGTH)
 		my_list.Cut(Start=1,End=2)
 	my_list.Add(new_entry)
 
-/datum/integrated_io/list/proc/remove_from_list_by_position(mob/user, position)
+/datum/integrated_io/list/proc/remove_from_list_by_position(mob/user, position as num) as null
 	var/list/my_list = data
 	if(!my_list.len)
 		to_chat(user, span_warning("The list is empty, there's nothing to remove."))
@@ -39,7 +39,7 @@
 	if(target_entry)
 		my_list.Remove(target_entry)
 
-/datum/integrated_io/list/proc/remove_from_list(mob/user, target_entry)
+/datum/integrated_io/list/proc/remove_from_list(mob/user, target_entry /*: num|text|/datum|/client */) as null
 	var/list/my_list = data
 	if(!my_list.len)
 		to_chat(user, span_warning("The list is empty, there's nothing to remove."))
@@ -50,7 +50,7 @@
 	if(target_entry)
 		my_list.Remove(target_entry)
 
-/datum/integrated_io/list/proc/edit_in_list(mob/user, target_entry)
+/datum/integrated_io/list/proc/edit_in_list(mob/user, target_entry /*: num|text|/datum|/client */) as null
 	var/list/my_list = data
 	if(!my_list.len)
 		to_chat(user, span_warning("The list is empty, there's nothing to modify."))
@@ -65,17 +65,17 @@
 
 /// A list entry being edited: the entry, and its position when edited by position.
 /datum/pin_value_review/list_edit
-	var/entry_scalar
+	var/entry_scalar //: num|text|null
 	var/datum/entry_entity
 	var/entry_entity_selected = FALSE as num
-	var/entry_client_ckey
+	var/entry_client_ckey as text|null
 	var/entry_client_selected = FALSE as num
-	var/position
+	var/position as num|null
 
 CAPABILITIES(/datum/pin_value_review/list_edit)
 	ref_one(nameof(entry_entity), /datum)
 
-/datum/pin_value_review/list_edit/proc/capture_entry(entry, position)
+/datum/pin_value_review/list_edit/proc/capture_entry(entry, position as num) as null
 	src.position = position
 	if(istype(entry, /client))
 		var/client/C = entry
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	else
 		entry_scalar = entry
 
-/datum/pin_value_review/list_edit/proc/entry_value()
+/datum/pin_value_review/list_edit/proc/entry_value() /*returns: num|text|/client|/datum*/
 	if(entry_client_selected)
 		return GLOB.directory[entry_client_ckey]
 	return entry_entity_selected ? entry_entity : entry_scalar
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 		return "gone"
 
 /// The entry is found again by value: it may have moved while they typed.
-/datum/integrated_io/list/proc/list_entry_edited(mob/user, edited_entry, datum/pin_value_review/list_edit/seq)
+/datum/integrated_io/list/proc/list_entry_edited(mob/user, edited_entry, datum/pin_value_review/list_edit/seq) as null
 	var/list/my_list = data
 	if(!edited_entry)
 		return
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	if(idx)
 		my_list[idx] = edited_entry
 
-/datum/integrated_io/list/proc/edit_in_list_by_position(mob/user, position)
+/datum/integrated_io/list/proc/edit_in_list_by_position(mob/user, position as num) as null
 	var/list/my_list = data
 	if(!my_list.len)
 		to_chat(user, span_warning("The list is empty, there's nothing to modify."))
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 		review.capture_entry(target_entry, position)
 		ask_for_data_type(user, target_entry, on_value = PROC_REF(list_entry_edited), sequence = review)
 
-/datum/integrated_io/list/proc/swap_inside_list(mob/user, first_target, second_target)
+/datum/integrated_io/list/proc/swap_inside_list(mob/user, first_target, second_target) as null
 	var/list/my_list = data
 	if(my_list.len <= 1)
 		to_chat(user, span_warning("The list is empty, or too small to do any meaningful swapping."))
@@ -144,7 +144,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 			var/second_pos = my_list.Find(second_target)
 			my_list.Swap(first_pos, second_pos)
 
-/datum/integrated_io/list/proc/clear_list(mob/user)
+/datum/integrated_io/list/proc/clear_list(mob/user) as null
 	var/list/my_list = data
 	my_list.Cut()
 
@@ -153,9 +153,9 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	my_list = shuffle(my_list)
 	push_data()
 
-/datum/integrated_io/list/write_data_to_pin(new_data)
+/datum/integrated_io/list/write_data_to_pin(new_data /*: list(num|text|/datum|/client) */)
 	if(islist(new_data))
-		var/list/new_list = new_data
+		var/list/new_list /*: list(/client|/datum|num|text) */ = new_data
 		set_data(new_list.Copy())
 		holder().on_data_written()
 
@@ -165,8 +165,8 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 
 /// List selection retains arbitrary values using the same weak capture rules as pin editing.
 /datum/pin_value_review/list_edit/selection
-	var/action
-	var/original_client_ckey
+	var/action as text|null
+	var/original_client_ckey as text|null
 	var/selecting_second = FALSE as num
 
 /datum/prompt/choice/pin_list_selection
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	if(isdatum(selected) && QDELETED(selected))
 		return "gone"
 
-/datum/integrated_io/list/proc/start_list_selection(mob/user, action, first_target, second_target)
+/datum/integrated_io/list/proc/start_list_selection(mob/user, action as text, first_target, second_target) as null
 	var/original_client_ckey
 	if(istype(user, /client))
 		var/client/C = user
@@ -201,7 +201,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	review.selecting_second = !!first_target
 	review.begin_selection()
 
-/datum/pin_value_review/list_edit/selection/proc/begin_selection()
+/datum/pin_value_review/list_edit/selection/proc/begin_selection() as null
 	if(why_not())
 		retire()
 		return
@@ -217,7 +217,7 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 	if(original_client_ckey && !GLOB.directory[original_client_ckey])
 		return "gone"
 
-/datum/pin_value_review/list_edit/selection/proc/open_selection()
+/datum/pin_value_review/list_edit/selection/proc/open_selection() as null
 	if(why_not())
 		retire()
 		return
@@ -240,20 +240,21 @@ CAPABILITIES(/datum/pin_value_review/list_edit)
 				choices = my_list - default_value()
 	open_request(src, /datum/prompt/choice/pin_list_selection, PROC_REF(selection_entered), answerer = actor, title = title, question = question, choices = choices)
 
-/datum/pin_value_review/list_edit/selection/proc/selection_entered(datum/act/request/A)
+/datum/pin_value_review/list_edit/selection/proc/selection_entered(datum/act/request/A) as null
 	var/datum/integrated_io/refreshed_pin = pin
 	var/refresh = A.answer && !why_not()
 	run_review_step(PROC_REF(selection_step), A)
 	if(refresh && !QDELETED(refreshed_pin))
 		SStgui.update_uis(refreshed_pin)
 
-/datum/pin_value_review/list_edit/selection/proc/selection_step(datum/act/request/A)
+/datum/pin_value_review/list_edit/selection/proc/selection_step(datum/act/request/A) as null
 	var/selected = A.answer.value
 	if(!selected)
 		retire()
 		return
 	var/datum/integrated_io/list_pin = pin
-	var/mob/user = original_client_ckey ? GLOB.directory[original_client_ckey] : actor
+	var/client/responder = original_client_ckey ? GLOB.directory[original_client_ckey] : null
+	var/mob/user = original_client_ckey ? responder?.mob : actor
 	switch(action)
 		if("remove")
 			call(list_pin, TYPE_PROC_REF(/datum/integrated_io/list, remove_from_list))(user, selected)

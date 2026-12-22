@@ -36,7 +36,7 @@
 	look.overlay("nt_pod_panel", when = panel_shown)
 
 /// The pod's visual layers; a mapped pod takes in what stands on its tile (setup hook).
-/obj/structure/prop/machine/nt_pod/proc/make_layers(mapload)
+/obj/structure/prop/machine/nt_pod/proc/make_layers(mapload as num) as null
 	rel_set(src, nameof(outside), add_vis_overlay(icon, "nt_pod_over", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
 	rel_set(src, nameof(door), add_vis_overlay(icon, "nothing", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
 	rel_set(src, nameof(fluid), add_vis_overlay(icon, "nothing", ABOVE_MOB_LAYER, MOB_PLANE, unique = TRUE))
@@ -49,7 +49,7 @@
 /obj/structure/prop/machine/nt_pod/Entered(atom/movable/mover)
 	abduct(mover)
 
-/obj/structure/prop/machine/nt_pod/proc/abduct(atom/movable/AM)
+/obj/structure/prop/machine/nt_pod/proc/abduct(atom/movable/AM) as null
 	// Save old settings
 	contents_vis_flags = AM.vis_flags
 	contents_original_pixel_y = AM.pixel_y
@@ -66,7 +66,7 @@
 	// TRAP THEM
 	change_state("closed")
 
-/obj/structure/prop/machine/nt_pod/proc/unduct(atom/movable/AM)
+/obj/structure/prop/machine/nt_pod/proc/unduct(atom/movable/AM) as null
 	// Geddout
 	vis_remove(src, AM)
 	if(ismob(AM))
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 	op("interaction_drag", item(/atom/movable), gesture(GESTURE_DRAG), then(PROC_REF(interaction_drag)))
 
 /// Old MouseDrop_T.
-/obj/structure/prop/machine/nt_pod/proc/interaction_drag(datum/act/op/A)
+/obj/structure/prop/machine/nt_pod/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/AM = A.dragged
 	if(contents_count(src))
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 	AM.forceMove(src)
 	return OP_PASS
 
-/obj/structure/prop/machine/nt_pod/change_state(state)
+/obj/structure/prop/machine/nt_pod/change_state(state as text)
 	. = ..()
 	if(changing_state)
 		return
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 
 // Old Virology stuff
 
-/obj/structure/prop/machine/nt_pod/proc/delayed_flick(obj/effect/overlay/ovrl, icon_state, flicked, get_out_time)
+/obj/structure/prop/machine/nt_pod/proc/delayed_flick(obj/effect/overlay/ovrl, icon_state as text, flicked, get_out_time as num) as null
 	if(ovrl) // the overlay may be gone; the pod still has to finish changing state
 		ovrl.set_icon_state(icon_state)
 		flick(flicked, ovrl)
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 		return
 	changing_state = FALSE
 
-/obj/structure/prop/machine/nt_pod/proc/get_out()
+/obj/structure/prop/machine/nt_pod/proc/get_out() as null
 	outside.layer = BELOW_MOB_LAYER
 	if(contents_count(src))
 		for(var/atom/movable/AM as anything in contents)
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/structure/prop/machine/nt_pod)
 	changing_state = FALSE
 
 /// The alpha mask that keeps things from sneaking out of the pod.
-/obj/structure/prop/machine/nt_pod/proc/add_alpha_mask(datum/act/timer/A)
+/obj/structure/prop/machine/nt_pod/proc/add_alpha_mask(datum/act/timer/A) as null
 	var/obj/effect/overlay/vis/mask = new
 	mask.set_icon(icon)
 	mask.set_icon_state("nt_pod_mask")

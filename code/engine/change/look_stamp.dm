@@ -12,23 +12,23 @@
 // is stamped only while its inputs are the sample's (type_look_stamped()): a fresh instance a map var edit changed is drawn.
 
 /// Type path -> TRUE (the default look is empty: no first draw) or FALSE (a first draw is kept). Absent: not sampled yet.
-GLOBAL_LIST_EMPTY(type_look_stamp)
+GLOBAL_LIST_EMPTY(type_look_stamp) //: list(path = null|num)
 /// Type path -> the cache key of the sample's inputs, for a stamped type the cache can key (look_cache_key()). Absent: any instance is stamped.
-GLOBAL_LIST_EMPTY(type_look_stamp_key)
+GLOBAL_LIST_EMPTY(type_look_stamp_key) //: list(path = null|text)
 /// Type path -> the full cache key (look_cache_key(), base vars included) of the inputs of the type's sampled instance before its first draw, for a type whose sampled
 /// draw left that instance's appearance as the map made it and that the cache can key. A fresh instance of such a type whose own key is the same has the same
 /// inputs, so its draw would leave the map's look as it is: it is spared the draw (type_look_noop_matches()). Sound because look_cache_vars_build() keys only a
 /// type whose draw reads nothing but the vars its plan names (a draw that reads a published key, a stat or a neighbour is never keyed).
-GLOBAL_ALIST_EMPTY(type_look_noop_key)
+GLOBAL_ALIST_EMPTY(type_look_noop_key) //: alist(path = null|text)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 /// Type path -> the look key the sampled draw made, for a type in type_look_noop_key: a test build draws each spared atom once more and compares (LOOK SKIP DRIFT).
-GLOBAL_ALIST_EMPTY(type_look_noop_made)
+GLOBAL_ALIST_EMPTY(type_look_noop_made) //: alist(path = text|null)
 #endif
 /// Fresh entities the stamp spared a first refresh (the draw-queue test and the boot log read it).
-GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
+GLOBAL_VAR_INIT(type_look_stamp_skipped, 0) //: num|null
 
 /// Whether `D` (a fresh instance, just refreshed for the first time) shows that its type's default look is empty.
-/proc/type_look_default_empty(datum/D)
+/proc/type_look_default_empty(datum/D) as num
 	if(!isatom(D) || ismob(D))
 		return FALSE
 	var/atom/A = D
@@ -45,7 +45,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 
 /// TRUE when a fresh `D` of a stamped type needs no first refresh: its type's verdict is in and its default look is empty, and (for a type whose draw the
 /// cache keys) its inputs are the sample's.
-/proc/type_look_stamped(datum/D)
+/proc/type_look_stamped(datum/D) as num
 	if(!GLOB.type_look_stamp[D.type] || LAZYLEN(D.open_tguis))
 		return FALSE
 	var/flags = GLOB.type_derives_cache[D.type]
@@ -58,7 +58,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 
 /// TRUE when a fresh `A` of a type whose sampled draw left the map's look as it was has the sample's inputs (the same full cache key): its first draw would leave
 /// the look as it is, so it owes none.
-/proc/type_look_noop_matches(atom/A)
+/proc/type_look_noop_matches(atom/A) as num
 	var/sample_key = GLOB.type_look_noop_key[A.type]
 	if(!sample_key || LAZYLEN(A.open_tguis))
 		return FALSE
@@ -74,7 +74,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 
 /// Whether the draw just made for `A` (the shared builder still holds it) is one a fresh instance can be spared: it sets nothing besides the look the map already
 /// shows (no held state, light, effect, flick or watch), the type derives nothing else, and the atom hides and grants no verbs and watches nothing.
-/proc/type_look_noop_sample(atom/A)
+/proc/type_look_noop_sample(atom/A) as num
 	var/flags = GLOB.type_derives_cache[A.type]
 	if(isnull(flags) || (flags & (TYPE_DERIVES_PENDING | TYPE_DERIVES_SIDE | TYPE_DERIVES_DEPS)))
 		return FALSE
@@ -84,7 +84,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 	return !(L.held_state || L.light_spec || L.effects || L.flick_state || L.watched || L.watched_worn || L.watched_looks)
 
 /// Records the stamp from a fresh instance's first refresh, once per type.
-/proc/type_look_stamp_record(datum/D)
+/proc/type_look_stamp_record(datum/D) as null
 	if(!isnull(GLOB.type_look_stamp[D.type]))
 		return
 	var/stamped = type_look_default_empty(D)
@@ -97,12 +97,12 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 /// Boot (after every system's members are ready): one fresh sample per type still waiting for a verdict is refreshed now, then every queued fresh instance
 /// of a type whose default look is empty leaves the queue, and each held atom (boot_created_hold()) is released by its type's verdict. What is left to draw
 /// goes to the draw queue (draw_file()) or stays in the refresh queue when it has outputs besides its look.
-/proc/refresh_settle_created()
+/proc/refresh_settle_created() as null
 	var/start = REALTIMEOFDAY
-	var/list/Q = GLOB.refresh_queue
+	var/list/Q /*: list(/datum|null) */ = GLOB.refresh_queue
 	var/before = length(Q)
 	log_world("refresh queue by kind at boot, before the settle: [refresh_kind_census(Q)]")
-	var/list/sampled = list()
+	var/list/sampled /*: list(path = num) */ = list()
 	for(var/i in 1 to length(Q))
 		var/datum/D = Q[i]
 		if(isnull(D) || sampled[D.type] || QDELETED(D) || !D.refresh_queued)
@@ -134,7 +134,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 			GLOB.type_look_noop_made[D.type] = sample_atom.rx?.look_key
 #endif
 	var/sampled_at = REALTIMEOFDAY
-	var/list/kept = list()
+	var/list/kept /*: list(/datum) */ = list()
 	var/skipped = 0
 	var/filed = 0
 	for(var/datum/D as anything in Q)
@@ -160,7 +160,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 
 /// Boot: draws everything still owed, with no budget (a test world reads looks right after boot, and nobody is connected to wait on a server's boot).
 /// One line per pass (queued, left, milliseconds) so a slow or stuck boot shows where it is.
-/proc/refresh_boot_drain()
+/proc/refresh_boot_drain() as null
 	var/start = REALTIMEOFDAY
 	var/before = length(GLOB.refresh_queue) + draw_depth()
 	var/passes = 0
@@ -176,7 +176,7 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 
 /// The kinds of work queued in `Q`, as one line: entries whose live pending bits are look only, values, effects, UI/periodic, and entries with nothing live
 /// (a mark that does nothing). Counted per entry, an entry counts under each kind it holds; `datums` is the part of `entries` that are not atoms.
-/proc/refresh_kind_census(list/Q)
+/proc/refresh_kind_census(list/Q /*: list(/datum) */) as text
 	var/entries = 0
 	var/datums = 0
 	var/look = 0
@@ -213,20 +213,20 @@ GLOBAL_VAR_INIT(type_look_stamp_skipped, 0)
 // before. A write to a held atom marks nothing: the settle draws it once, with what it was written, never an atom at a time.
 
 /// type -> the fresh atoms of a map load held for the type's verdict (boot_created_hold()). Empty outside a load's settle window.
-GLOBAL_LIST_EMPTY(boot_created_buckets)
+GLOBAL_LIST_EMPTY(boot_created_buckets) //: list(path = list(/atom))
 /// type -> TRUE once a fresh instance of the type has been queued as its sample during a map load.
-GLOBAL_LIST_EMPTY(boot_created_sampled)
+GLOBAL_LIST_EMPTY(boot_created_sampled) //: list(path = num)
 /// TRUE once the boot settle ran: a later map load (an expedition, a template) queues its fresh atoms as before, since no settle follows it.
-GLOBAL_VAR_INIT(boot_created_settled, FALSE)
+GLOBAL_VAR_INIT(boot_created_settled, FALSE) //: num|null
 /// Fresh atoms held by type, and how many of them the settle released without a draw.
-GLOBAL_VAR_INIT(boot_created_held, 0)
-GLOBAL_VAR_INIT(boot_created_dropped, 0)
+GLOBAL_VAR_INIT(boot_created_held, 0) //: num|null
+GLOBAL_VAR_INIT(boot_created_dropped, 0) //: num|null
 
 /// caps_init(), for a fresh `A` not yet queued: TRUE when it is held instead of queued (made by the boot map load, a type with no verdict, its sample
 /// already queued). FALSE queues it as before; the first such instance of a type is recorded as the sample.
 /// Only an atom on the map (a turf, or anything with a turf under it) waits: a client's HUD (its plane masters and fullscreen overlays, which live in
 /// nullspace) made while the server boots, for a player who connects early, is drawn at once.
-/proc/boot_created_hold(atom/A)
+/proc/boot_created_hold(atom/A) as num
 	if(GLOB.boot_created_settled || ismob(A) || isnull(get_turf(A)) || !materialization_host().frame_running())
 		return FALSE // the cheap tests first: this runs for every atom created at boot
 	if(!isnull(GLOB.type_look_stamp[A.type]))
@@ -234,7 +234,7 @@ GLOBAL_VAR_INIT(boot_created_dropped, 0)
 	if(!GLOB.boot_created_sampled[A.type])
 		GLOB.boot_created_sampled[A.type] = TRUE
 		return FALSE
-	var/list/bucket = GLOB.boot_created_buckets[A.type]
+	var/list/bucket /*: list(/atom) */ = GLOB.boot_created_buckets[A.type]
 	if(!bucket)
 		bucket = list()
 		GLOB.boot_created_buckets[A.type] = bucket
@@ -244,14 +244,14 @@ GLOBAL_VAR_INIT(boot_created_dropped, 0)
 	return TRUE
 
 /// refresh_forget(): a held atom is destroyed before the settle: it leaves its bucket (it was appended last, so the search from the end is short).
-/proc/boot_created_forget(datum/D)
+/proc/boot_created_forget(datum/D) as null
 	D.datum_flags &= ~DF_BOOT_HELD
-	var/list/bucket = GLOB.boot_created_buckets?[D.type]
+	var/list/bucket /*: list(/atom) */ = GLOB.boot_created_buckets?[D.type]
 	bucket?.Remove(D)
 
 /// refresh_settle_created(), once the samples are drawn: each bucket by its type's verdict. Returns how many held atoms owed nothing.
-/proc/boot_created_release()
-	var/list/buckets = GLOB.boot_created_buckets
+/proc/boot_created_release() as num
+	var/list/buckets /*: list(path = list(/atom)) */ = GLOB.boot_created_buckets
 	GLOB.boot_created_buckets = list()
 	GLOB.boot_created_sampled = list()
 	GLOB.boot_created_settled = TRUE
@@ -259,7 +259,7 @@ GLOBAL_VAR_INIT(boot_created_dropped, 0)
 	var/list/marked = list() // type -> held atoms of it that owe a first draw: what the boot will draw
 	var/same_as_map = 0 // of the dropped, atoms with the inputs of a sample whose draw showed what the map already shows
 	for(var/type in buckets)
-		var/list/bucket = buckets[type]
+		var/list/bucket /*: list(/atom) */ = buckets[type]
 		var/empty = GLOB.type_look_stamp[type]
 		for(var/atom/A as anything in bucket)
 			if(QDELETED(A) || !(A.datum_flags & DF_BOOT_HELD))

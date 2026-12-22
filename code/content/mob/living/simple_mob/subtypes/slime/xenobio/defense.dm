@@ -3,11 +3,11 @@
 // Clicked on by empty hand.
 // Handles trying to wrestle a slime off of someone being eatten.
 /// Declared in CAPABILITIES(/mob/living/simple_mob/slime/xenobio) (combat_ai/ports/slime.dm): it only answers while the slime is eating someone.
-/mob/living/simple_mob/slime/xenobio/proc/eating_someone(datum/act/A)
+/mob/living/simple_mob/slime/xenobio/proc/eating_someone(datum/act/A) as num
 	return read_once(!!victim)
 
 /// Wrestle it off its victim.
-/mob/living/simple_mob/slime/xenobio/proc/xenoslime_wrestle_off(datum/act/op/A)
+/mob/living/simple_mob/slime/xenobio/proc/xenoslime_wrestle_off(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	var/fail_odds = 30
 	if(victim == L) // Harder to get the slime off if it's you that is being eatten.
@@ -28,7 +28,7 @@
 	return OP_OK
 
 // Handles the actual harming by a melee weapon.
-/mob/living/simple_mob/slime/xenobio/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/slime/xenobio/hit_with_weapon(obj/item/I, mob/living/user, effective_force as num, hit_zone as text)
 	..() // Apply damage and etc.
 	if(!stat && effective_force > 0)
 		if(!is_justified_to_discipline()) // Wow, buddy, why am I getting attacked??
@@ -47,11 +47,11 @@
 				adjust_discipline(2) // Justified.
 
 // Shocked grilles don't hurt slimes, and in fact give them charge.
-/mob/living/simple_mob/slime/xenobio/electrocute_act(shock_damage, obj/source, siemens_coeff = 1.0, def_zone = null, stun = 1)
+/mob/living/simple_mob/slime/xenobio/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 1.0 as num, def_zone = null as text, stun = 1 as num)
 	power_charge = between(0, power_charge + round(shock_damage / 10), 10)
 	to_chat(src, span_notice("\The [source] shocks you, and it charges you."))
 
 // Getting slimebatoned/xenotased.
-/mob/living/simple_mob/slime/xenobio/slimebatoned(mob/living/user, amount)
+/mob/living/simple_mob/slime/xenobio/slimebatoned(mob/living/user, amount as num)
 	adjust_discipline(round(amount/2))
 	status_at_least(STAT_WEAKENED, amount*5) // This needs to come afterwards or else it will always be considered abuse to the slime. Multiply by 5 for stun to not end instantly.

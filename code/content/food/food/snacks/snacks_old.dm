@@ -10,14 +10,14 @@
 
 /obj/item/reagent_containers/food/snacks/old
 	/// What it went bad with (rolls()): 5 units, and 5 of salmonella.
-	var/old_taint
+	var/old_taint //: text|null
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/old)
 	configure(item_handling(center_x = 15, center_y = 9))
 	rolls(nameof(old_taint), pick_one(list(REAGENT_ID_FUEL, REAGENT_ID_AMATOXIN, REAGENT_ID_CARPOTOXIN, REAGENT_ID_ZOMBIEPOWDER, REAGENT_ID_CRYPTOBIOLIN, REAGENT_ID_PSILOCYBIN)))
 	configure(reagents(contents_proc = PROC_REF(old_contents)))
 
-/obj/item/reagent_containers/food/snacks/old/proc/old_contents()
+/obj/item/reagent_containers/food/snacks/old/proc/old_contents() as /list /*returns: list(text = num)*/
 	return old_taint ? list("[old_taint]" = 5, REAGENT_ID_SALMONELLA = 5) : list(REAGENT_ID_SALMONELLA = 5)
 
 /obj/item/reagent_containers/food/snacks/old/pizza

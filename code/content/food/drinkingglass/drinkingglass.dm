@@ -7,11 +7,11 @@
 	volume = 30
 	icon_state = "square"
 
-	var/list/filling_states // List of percentages full that have icons
+	var/list/filling_states /* List of percentages full that have icons */ //: list(num)
 
-	var/list/extras // List of extras. Two extras maximum
+	var/list/extras /* List of extras. Two extras maximum */ //: list(/obj/item)
 
-	var/rim_pos
+	var/rim_pos //: list(num)|null
 
 
 	amount_per_transfer_from_this = 5
@@ -38,7 +38,7 @@
 	if(has_fizz())
 		. += "It is fizzing slightly."
 
-/obj/item/reagent_containers/food/drinks/glass2/proc/has_ice()
+/obj/item/reagent_containers/food/drinks/glass2/proc/has_ice() as num
 	if(reagents.reagent_list.len > 0)
 		var/datum/reagent/R = reagents.get_master_reagent()
 		if(!((R.id == REAGENT_ID_ICE) || (REAGENT_ID_ICE in R.glass_special))) // if it's not a cup of ice, and it's not already supposed to have ice in, see if the bartender's put ice in it
@@ -47,7 +47,7 @@
 
 	return FALSE
 
-/obj/item/reagent_containers/food/drinks/glass2/proc/has_fizz()
+/obj/item/reagent_containers/food/drinks/glass2/proc/has_fizz() as num
 	if(reagents.reagent_list.len > 0)
 		var/datum/reagent/R = reagents.get_master_reagent()
 		if(!("fizz" in R.glass_special))
@@ -60,7 +60,7 @@
 	return FALSE
 
 
-/obj/item/reagent_containers/food/drinks/glass2/proc/can_add_extra(obj/item/glass_extra/GE)
+/obj/item/reagent_containers/food/drinks/glass2/proc/can_add_extra(obj/item/glass_extra/GE) as num
 	if(!icon_exists(icon, "[base_icon]_[GE.glass_addition]left") || !icon_exists(icon, "[base_icon]_[GE.glass_addition]right"))
 		return FALSE
 
@@ -74,14 +74,14 @@
 	draw_contents(look)
 
 /// The contents of the glass: a type with its own sprite of them (the mugs, the shakers) replaces this.
-/obj/item/reagent_containers/food/drinks/glass2/proc/draw_contents(datum/look/look)
+/obj/item/reagent_containers/food/drinks/glass2/proc/draw_contents(datum/look/look) as null
 	var/master = reagents.master_id
 	if(master)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[master]
 		look.identity("[base_name] of [R.glass_name ? R.glass_name : "something"]", R.glass_desc ? R.glass_desc : initial(desc))
 
-		var/list/under_liquid = list()
-		var/list/over_liquid = list()
+		var/list/under_liquid /*: list(text) */ = list()
+		var/list/over_liquid /*: list(text) */ = list()
 
 		var/amnt = 100
 		var/percent = volume ? round((reagents.total_volume / volume) * 100) : 0

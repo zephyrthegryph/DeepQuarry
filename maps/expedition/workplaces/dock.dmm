@@ -1,0 +1,64 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Control"})
+"ad" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Fabrication"})
+"ae" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Fabrication"})
+"af" = (/obj/machinery/autolathe{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Fabrication"})
+"ag" = (/obj/machinery/computer/power_monitor{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Control"})
+"ah" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Parts"})
+"ai" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Parts"})
+"aj" = (/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Fabrication"})
+"ak" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Fabrication"})
+"al" = (/obj/machinery/door/airlock{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"am" = (/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Parts"})
+"an" = (/obj/structure/bed/chair/office{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Control"})
+"ao" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Control"})
+"ap" = (/obj/structure/table/rack/shelf/steel{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "Parts"})
+"aq" = (/obj/machinery/door/airlock{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"ar" = (/turf/simulated/wall/glass,/area/generated_station)
+"as" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressurization"})
+"at" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Dock floor"})
+"au" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Dock floor"})
+"av" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Fabrication"})
+"aw" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressurization"})
+"ax" = (/turf/simulated/floor/tiled/yellow,/area/generated_station{name = "Dock floor"})
+"ay" = (/turf/simulated/floor/reinforced,/area/generated_station{name = "Dock floor"})
+"az" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/reinforced,/area/generated_station{name = "Dock floor"})
+"ba" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/reinforced,/area/generated_station{name = "Dock floor"})
+"bb" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/reinforced,/area/generated_station{name = "Dock floor"})
+"bc" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Fabrication"})
+"bd" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Dock floor"})
+"be" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Dock floor"})
+"bf" = (/turf/simulated/floor/wood,/area/generated_station{name = "Office"})
+"bg" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Office"})
+"bh" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Office"})
+"bi" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Freight"})
+"bj" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Freight"})
+"bk" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/wood,/area/generated_station{name = "Office"})
+"bl" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Freight"})
+"bm" = (/obj/structure/table/rack/shelf/steel{dir = 2},/turf/simulated/floor/wood,/area/generated_station{name = "Office"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaababababababaaaaaaaaaaaaababababababababab
+aaaaabababababacacacacababababababababadaeaeaeaeadafab
+aaaaabagacacacacacacacabahahahahaiaiabadajakakakajafab
+aaaaabacacacacacacacacalamamamamamamaladajakakakajadab
+aaaaabacacacacanacanacabamamamamamamabadajakakakajadab
+aaaaabacacacacaoacaoacabamamamamapapabadajakakakajadab
+ababababaqabababababababararararararabarararabakajadab
+abasasasasasabatatatauauauauauauauauauauauauabavajadab
+abawasasasasabauaxayayayayayayayayayayayaxauabakajadab
+abasasasasasabauaxayayayazazazazazbaayayaxaualakajadab
+abasasasasasabauaxaybbayayayayayayayayayaxauabakajbcab
+abasasasasasalauaxayayayayayayayayaybbayaxauaradadbcab
+abasasasasasabauaxayayayazazazazazbaayayaxauarabababab
+abasasasasasabbdaxayayayayayayayayayayayaxbearaaaaaaaa
+abababababababbdauauauauauauauauauauauauaubeabaaaaaaaa
+aaaaaaaaababababaqababababababaqaqababababababaaaaaaaa
+aaaaaaaaabbfbgbfbfbfbhabbibibibjbjbjbjbjabaaaaaaaaaaaa
+aaaaaaaaabbfbkbfbfbfbfabbjbjbjbjbjbjbjbiabaaaaaaaaaaaa
+aaaaaaaaabbfbfbfbfbfbfalbjbjbjbjbjbjbjbjabaaaaaaaaaaaa
+aaaaaaaaabbfbfbfbfbfbfabbjbjbjbjbjblblbiabaaaaaaaaaaaa
+aaaaaaaaabbmbmbfbfbfbfabarararararababababaaaaaaaaaaaa
+aaaaaaaaababababababababaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+"}

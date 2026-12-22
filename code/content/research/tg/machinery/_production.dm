@@ -47,17 +47,17 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	ui_shape(busy = bool(), materials = list_of(lathe_material()), materialChoices = list_of(lathe_material_choice()), onHold = bool(), SHEET_MATERIAL_AMOUNT = num(), designs = map_of(schema_text(), fabricator_design()), fabName = schema_text())
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
-/obj/machinery/rnd/production/proc/make_remote_materials(current, mapload)
+/obj/machinery/rnd/production/proc/make_remote_materials(current /*: /datum|path|null */, mapload as num) as /datum/remote_materials
 	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/rnd/production, local_material_insert))))
 
-/obj/machinery/rnd/production/proc/configure_initial_parts()
+/obj/machinery/rnd/production/proc/configure_initial_parts() as null
 	default_apply_parts()
 	RefreshParts()
 
-/obj/machinery/rnd/production/proc/make_print_sound(current)
+/obj/machinery/rnd/production/proc/make_print_sound(current /*: /datum|path|null */) as /datum/looping_sound/lathe_print
 	return new /datum/looping_sound/lathe_print(list(src), FALSE)
 
-/obj/machinery/rnd/production/proc/build_time_text(datum/act/A)
+/obj/machinery/rnd/production/proc/build_time_text(datum/act/A) as text
 	return span_notice("Build time at <b>[efficiency_coeff * 100]%</b>.")
 
 // ---- the look ----
@@ -77,8 +77,8 @@ CAPABILITIES(/obj/machinery/rnd/production)
 		look.overlay(production_stripe(stripe_color, open))
 
 /// A department lathe's stripe in its colour, open or shut (one shared appearance per colour and state).
-/proc/production_stripe(color, open)
-	var/static/list/stripes = list()
+/proc/production_stripe(color as text, open) as /mutable_appearance
+	var/static/list/stripes /*: list(text = /mutable_appearance) */ = list()
 	var/key = "[color][open ? "_t" : ""]"
 	var/mutable_appearance/stripe = stripes[key]
 	if(!stripe)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	update_designs()
 
 /// Updates the list of designs this fabricator can print.
-/obj/machinery/rnd/production/proc/update_designs()
+/obj/machinery/rnd/production/proc/update_designs() as null
 	PROTECTED_PROC(TRUE)
 	var/previous_design_count = LAZYLEN(available_designs)
 	clear_available_designs()
@@ -114,18 +114,18 @@ CAPABILITIES(/obj/machinery/rnd/production)
 		play_sfx(src, SFX_MACHINES_TWOBEEP)
 
 /// Designs come and go in bursts: one refresh two seconds after the first of them.
-/obj/machinery/rnd/production/proc/on_techweb_update(datum/act/notice/A)
+/obj/machinery/rnd/production/proc/on_techweb_update(datum/act/notice/A) as null
 	if(!after_pending(src, "techweb_designs"))
 		after(src, 2 SECONDS, PROC_REF(update_designs), key = "techweb_designs")
 
 /// A lathe's hacked designs went (a hack pulse ran out): the window of whoever pulsed the wire shows it.
-/obj/machinery/rnd/production/proc/lathe_hack_ran_out(datum/act/A)
+/obj/machinery/rnd/production/proc/lathe_hack_ran_out(datum/act/A) as null
 	update_tgui_static_data(wires_last_user(src))
 
 // ---- the fabricator's questions ----
 
 /// It knows a researched design its department may make; a hacked design only while hacked.
-/obj/machinery/rnd/production/proc/knows_design(datum/design_techweb/D)
+/obj/machinery/rnd/production/proc/knows_design(datum/design_techweb/D) as num
 	if(!stored_research || !LAZYACCESS(stored_research.researched_designs, D.id))
 		return FALSE
 	if(!isnull(allowed_department_flags) && !(D.departmental_flags & allowed_department_flags))
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
  * * list/mats_consumed - list of mats consumed
  * * amount_inserted - amount of material actually processed
  */
-/obj/machinery/rnd/production/proc/process_item(obj/item/item_inserted, list/mats_consumed, amount_inserted)
+/obj/machinery/rnd/production/proc/process_item(obj/item/item_inserted, list/mats_consumed /*: list(/datum/material) */, amount_inserted as num) as null
 	PRIVATE_PROC(TRUE)
 
 	//we use initial(active_power_usage) because higher tier parts will have higher active usage but we have no benifit from it
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
  *
  * * mat - the material ref we are trying to animate on the machine
  */
-/obj/machinery/rnd/production/proc/flick_animation(datum/material/mat_ref)
+/obj/machinery/rnd/production/proc/flick_animation(datum/material/mat_ref) as null
 	PROTECTED_PROC(TRUE)
 	SHOULD_CALL_PARENT(FALSE)
 
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	flick_overlay_view_atom(mutable_appearance('icons/obj/machines/research_vr.dmi', "protolathe_progress"), 1 SECONDS)
 
 ///When materials are instered into local storage
-/obj/machinery/rnd/production/proc/local_material_insert(datum/act/notice/N)
+/obj/machinery/rnd/production/proc/local_material_insert(datum/act/notice/N) as null
 	var/datum/notice/matcontainer_item_consumed/event = N
 	process_item(event.item, event.mats_consumed, event.material_amount)
 
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 	set_efficiency_coeff(compute_efficiency())
 
 ///Computes this machines cost efficiency based on the available parts
-/obj/machinery/rnd/production/proc/compute_efficiency()
+/obj/machinery/rnd/production/proc/compute_efficiency() as num
 	PROTECTED_PROC(TRUE)
 	return 1.2 - get_part_rating(/obj/item/stock_parts/manipulator) * 0.1
 
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 
 // Shared: loaded materials (>= 1 sheet) offered in a lathe's per-design material
 // picker. Used by both the protolathe family and the autolathe.
-/proc/lathe_material_choice_list(datum/material_container/cont)
+/proc/lathe_material_choice_list(datum/material_container/cont) as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	if(!istype(cont))
 		return out
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/machinery/rnd/production)
 UI_SCHEMA(lathe_material_choice, row(id = schema_text(), label = schema_text(), sheets = int(), color = schema_text(), layers = list_of(row(role = schema_text(), name = schema_text(), share = num())), responses = list_of(schema_text()), card = list_of(row(name = schema_text(), value = num(), breakdown = list_of(row(label = schema_text(), delta = num())))), strength = num(), weight = num(), toughness = num(), conductivity = num(), heatResistance = num(), corrosionResistance = num(), pressureLimit = num(), resistivity = num(), criticalTemperature = num(), criticalCurrentDensity = num(), specificHeat = num(), phaseCapacity = num(), phaseTemperature = num(), dielectricStrength = num(), meltingPoint = num()))
 
 /// One canonical material presentation for lathes and hand crafting.
-/proc/material_choice_tgui(datum/material/mat, amount)
+/proc/material_choice_tgui(datum/material/mat, amount as num) as /list /*returns: list(text = json)*/
 	return list(
 			"id" = mat.name,
 			"label" = mat.display_name || mat.name,

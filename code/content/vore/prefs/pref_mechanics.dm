@@ -2,18 +2,18 @@
 // A mechanic names one field of the preference store (/datum/record/vore_prefs, pref_store.dm); pref_allows() (pref_allows.dm) is
 // the one place that answers whether it holds for an actor.
 
-GLOBAL_LIST_INIT(pref_mechanics, pref_mechanics_build())
+GLOBAL_LIST_INIT(pref_mechanics, pref_mechanics_build()) //: list(text = /datum/pref_mechanic)
 
 /// id -> /datum/pref_mechanic, built once from the subtypes below.
-/proc/pref_mechanics_build()
-	var/list/all = list()
-	for(var/path in subtypesof(/datum/pref_mechanic))
+/proc/pref_mechanics_build() as /list /*returns: list(text = /datum/pref_mechanic)*/
+	var/list/all /*: list(text = /datum/pref_mechanic) */ = list()
+	for(var/path /*: path /datum/pref_mechanic */ in subtypesof(/datum/pref_mechanic))
 		var/datum/pref_mechanic/M = new path
 		all[M.id] = M
 	return all
 
 /// The mechanic of an id; an unknown id is a bug in the caller.
-/proc/pref_mechanic_of(mechanic) as /datum/pref_mechanic
+/proc/pref_mechanic_of(mechanic as text) as /datum/pref_mechanic
 	var/datum/pref_mechanic/M = GLOB.pref_mechanics[mechanic]
 	if(!M)
 		CRASH("Unknown preference mechanic [mechanic]")
@@ -252,5 +252,5 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pref_mechanic)
 	group = "capture"
 
 /// Whether the settings panel offers Ask for a mechanic: one a player starts on purpose and a plain setting (not a flag of the soulcatcher set).
-/proc/pref_can_ask(datum/pref_mechanic/M)
+/proc/pref_can_ask(datum/pref_mechanic/M) as num
 	return !M.accidental && !M.flag

@@ -5,7 +5,7 @@
 	// Stuff needed to render the map
 	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
-	var/list/cam_plane_masters
+	var/list/cam_plane_masters //: list(/atom/movable/screen)
 	var/atom/movable/screen/background/cam_background
 	var/atom/movable/screen/skybox/local_skybox
 
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/communicator)
 // Proc: setup_tgui_camera()
 // Parameters: None
 // Description: This sets up all of the variables above to handle in-UI map windows.
-/obj/item/communicator/proc/setup_tgui_camera()
+/obj/item/communicator/proc/setup_tgui_camera() as null
 	set_map_name("communicator_[REF(src)]_map")
 
 	// Initialize map objects
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/communicator)
 // Proc: update_active_camera_screen()
 // Parameters: None
 // Description: This refreshes the camera location
-/obj/item/communicator/proc/update_active_camera_screen(datum/act/notice/N)
+/obj/item/communicator/proc/update_active_camera_screen(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!video_source?.can_use())
 		show_static()
@@ -127,8 +127,9 @@ CAPABILITIES(/obj/item/communicator)
 		show_static()
 		return
 
-	var/obj/item/communicator/communicator = video_source.loc
-	if(istype(communicator))
+	var/atom/container_atom = video_source.loc
+	if(istype(container_atom, /obj/item/communicator))
+		var/obj/item/communicator/communicator = container_atom
 		if(communicator.selfie_mode)
 			var/mob/target = get(communicator, /mob)
 			if(istype(target))
@@ -152,8 +153,8 @@ CAPABILITIES(/obj/item/communicator)
 		show_static()
 		return
 
-	var/list/visible_turfs = list()
-	var/list/visible_things = view(video_range, last_camera_turf())
+	var/list/visible_turfs /*: list(/turf) */ = list()
+	var/list/visible_things /*: list(/atom) */ = view(video_range, last_camera_turf())
 	for(var/turf/visible_turf in visible_things)
 		visible_turfs += visible_turf
 
@@ -161,11 +162,12 @@ CAPABILITIES(/obj/item/communicator)
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, (video_range * 2), (video_range * 2))
 
-	local_skybox.set_sky_image(SSskybox.ready().get_skybox(get_z(last_camera_turf())))
+	var/image/deck_sky = SSskybox.ready().get_skybox(get_z(last_camera_turf()))
+	local_skybox.set_sky_image(deck_sky)
 	local_skybox.scale_to_view(video_range * 2)
 	local_skybox.set_position("CENTER", "CENTER", (world.maxx>>1) - last_camera_turf().x, (world.maxy>>1) - last_camera_turf().y)
 
-/obj/item/communicator/proc/show_static()
+/obj/item/communicator/proc/show_static() as null
 	vis_clear(cam_screen)
 	cam_background.icon_state = "scanline2"
 	cam_background.fill_rect(1, 1, (video_range * 2), (video_range * 2))
@@ -212,20 +214,20 @@ CAPABILITIES(/obj/item/communicator)
 	return data
 
 /// /obj/item/communicator's window data.
-/obj/item/communicator/proc/ui_data_obj_item_communicator(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/communicator/proc/ui_data_obj_item_communicator(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	// this is the data which will be sent to the ui
 	var/list/data = list()						//General nanoUI information
-	var/list/communicators = list()			    //List of communicators
-	var/list/invites = list()					//Communicators and ghosts we've invited to our communicator.
-	var/list/requests = list()					//Communicators and ghosts wanting to go in our communicator.
-	var/list/voices = list()					//Current /mob/living/voice s inside the device.
-	var/list/connected_communicators = list()	//Current communicators connected to the device.
+	var/list/communicators /*: list(list(text = null|text)) */ = list()			    //List of communicators
+	var/list/invites /*: list(list(text = null|num|text)) */ = list()					//Communicators and ghosts we've invited to our communicator.
+	var/list/requests /*: list(list(text = null|num|text)) */ = list()					//Communicators and ghosts wanting to go in our communicator.
+	var/list/voices /*: list(list(text = null|num|text)) */ = list()					//Current /mob/living/voice s inside the device.
+	var/list/connected_communicators /*: list(list(text = null|num|text)) */ = list()	//Current communicators connected to the device.
 
-	var/list/im_contacts_ui = list()			//List of communicators that have been messaged.
+	var/list/im_contacts_ui /*: list(list(text = null|num|text)) */ = list()			//List of communicators that have been messaged.
 	var/list/im_list_ui = list()				//List of messages.
 
-	var/list/weather = list()
-	var/list/modules_ui = list()				//Home screen info.
+	var/list/weather /*: list(list(text = null|num|text)) */ = list()
+	var/list/modules_ui /*: list(list(text = num|text)) */ = list()				//Home screen info.
 
 	//First we add other 'local' communicators.
 	for(var/obj/item/communicator/comm in known_devices)
@@ -325,7 +327,7 @@ CAPABILITIES(/obj/item/communicator)
 	//Weather reports.
 	for(var/datum/planet/planet in planets_planets())
 		if(planet.weather_holder && planet.weather_holder.current_weather)
-			var/list/W = list(
+			var/list/W /*: list(text = null|num|text) */ = list(
 				"Planet" = planet.name,
 				"Time" = planet.current_time.show_time("hh:mm"),
 				"Weather" = planet.weather_holder.current_weather.name,
@@ -339,7 +341,7 @@ CAPABILITIES(/obj/item/communicator)
 			weather.Add(list(W))
 
 	//Modules for homescreen.
-	for(var/list/R in modules)
+	for(var/list/R /*: list(text = num|text) */ in modules)
 		modules_ui.Add(list(R))
 
 	data["owner"] = owner ? owner : "Unset"
@@ -407,46 +409,46 @@ CAPABILITIES(/obj/item/communicator)
 	question = "Please enter message"
 	multiline = TRUE
 
-/obj/item/communicator/proc/actor_name(datum/act/op/A)
+/obj/item/communicator/proc/actor_name(datum/act/op/A) as text
 	return A.actor?.name
 
-/obj/item/communicator/proc/device_name(datum/act/op/A)
+/obj/item/communicator/proc/device_name(datum/act/op/A) as text
 	return name
 
-/obj/item/communicator/proc/note_default(datum/act/op/A)
+/obj/item/communicator/proc/note_default(datum/act/op/A) as text
 	return notehtml
 
-/obj/item/communicator/proc/ui_act_rename(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_rename(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	var/new_name = sanitizeSafe(A.step_value("name"))
 	if(new_name)
 		register_device(new_name)
 	return TRUE
 
-/obj/item/communicator/proc/ui_act_toggle_ringer(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_toggle_ringer(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_ringer(!ringer)
 	return OP_OK
 
-/obj/item/communicator/proc/ui_act_set_ringer_tone(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_set_ringer_tone(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	var/tone = A.step_value("tone")
 	if(tone)
 		ttone = text_or_null(tone)
 	return TRUE
 
-/obj/item/communicator/proc/ui_act_add_hex(datum/act/op/A, add_hex)
+/obj/item/communicator/proc/ui_act_add_hex(datum/act/op/A, add_hex as text) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	var/hex = add_hex
 	add_to_EPv2(hex)
 
-/obj/item/communicator/proc/ui_act_write_target_address(datum/act/op/A, val)
+/obj/item/communicator/proc/ui_act_write_target_address(datum/act/op/A, val as text) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_target_address(sanitizeSafe(val))
 
-/obj/item/communicator/proc/ui_act_dial(datum/act/op/A, dial)
+/obj/item/communicator/proc/ui_act_dial(datum/act/op/A, dial as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	. = TRUE
@@ -456,14 +458,14 @@ CAPABILITIES(/obj/item/communicator)
 	var/their_address = dial
 	exonet.send_message(their_address, "voice")
 
-/obj/item/communicator/proc/ui_act_decline(datum/act/op/A, decline_arg)
+/obj/item/communicator/proc/ui_act_decline(datum/act/op/A, decline_arg /*: /atom */) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	var/atom/decline = decline_arg
 	if(decline)
 		del_request(decline)
 
-/obj/item/communicator/proc/ui_act_message(datum/act/op/A, message)
+/obj/item/communicator/proc/ui_act_message(datum/act/op/A, message as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	if(!get_connection_to_tcomms())
@@ -487,7 +489,7 @@ CAPABILITIES(/obj/item/communicator)
 			M.show_message("Comm IM - [src] -> [exonet.get_atom_from_address(their_address)]: [text]")
 	return TRUE
 
-/obj/item/communicator/proc/ui_act_disconnect(datum/act/op/A, disconnect)
+/obj/item/communicator/proc/ui_act_disconnect(datum/act/op/A, disconnect as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	. = TRUE
@@ -499,7 +501,7 @@ CAPABILITIES(/obj/item/communicator)
 		if(name_to_disconnect == sanitize(comm.name))
 			close_connection(user, comm, "[user] hung up")
 
-/obj/item/communicator/proc/ui_act_startvideo(datum/act/op/A, startvideo)
+/obj/item/communicator/proc/ui_act_startvideo(datum/act/op/A, startvideo /*: /obj/item/communicator */) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	. = TRUE
@@ -507,22 +509,22 @@ CAPABILITIES(/obj/item/communicator)
 	if(comm)
 		connect_video(user, comm)
 
-/obj/item/communicator/proc/ui_act_copy(datum/act/op/A, copy)
+/obj/item/communicator/proc/ui_act_copy(datum/act/op/A, copy as text) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_target_address(copy)
 
-/obj/item/communicator/proc/ui_act_copy_name(datum/act/op/A, copy_name)
+/obj/item/communicator/proc/ui_act_copy_name(datum/act/op/A, copy_name as text) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_target_address_name(copy_name)
 
-/obj/item/communicator/proc/ui_act_switch_tab(datum/act/op/A, switch_tab)
+/obj/item/communicator/proc/ui_act_switch_tab(datum/act/op/A, switch_tab as num) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_selected_tab(switch_tab)
 
-/obj/item/communicator/proc/ui_act_edit(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_edit(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	var/n = sanitizeSafe(A.step_value("note"), extra = 0)
 	if(n)
@@ -534,13 +536,13 @@ CAPABILITIES(/obj/item/communicator)
 		notehtml = note
 	return TRUE
 
-/obj/item/communicator/proc/ui_act_light(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_light(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_fon(!fon)
 	set_glow(src, GLOW(fon * flum, null, null))
 
-/obj/item/communicator/proc/ui_act_newsfeed(datum/act/op/A, newsfeed)
+/obj/item/communicator/proc/ui_act_newsfeed(datum/act/op/A, newsfeed as num) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_newsfeed_channel(newsfeed)
@@ -550,14 +552,14 @@ CAPABILITIES(/obj/item/communicator)
 	return last_camera_turf
 
 /// Stop Video: ends the video feed, whichever contact it came from.
-/obj/item/communicator/proc/ui_act_endvideo(datum/act/op/A, endvideo)
+/obj/item/communicator/proc/ui_act_endvideo(datum/act/op/A, endvideo as text) as num
 	add_fingerprint(A.actor)
 	if(video_source)
 		end_video("[A.actor] ended the video call")
 	return OP_OK
 
 /// Hang Up: closes every call (ghost callers and other communicators).
-/obj/item/communicator/proc/ui_act_hang_up(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_hang_up(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(video_source)
 		end_video()
@@ -565,12 +567,12 @@ CAPABILITIES(/obj/item/communicator)
 	return OP_OK
 
 /// Hides or shows this communicator in the directory other communicators list.
-/obj/item/communicator/proc/ui_act_toggle_visibility(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_toggle_visibility(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_network_visibility(!network_visibility)
 	return OP_OK
 
-/obj/item/communicator/proc/ui_act_clear_target_address(datum/act/op/A)
+/obj/item/communicator/proc/ui_act_clear_target_address(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	set_target_address("")
 	return OP_OK

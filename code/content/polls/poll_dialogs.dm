@@ -42,7 +42,7 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 	SStgui.close_uis(src)
 	spent(src, user)
 
-/datum/privacy_poll_dialog/proc/ui_act_vote(datum/act/op/A, choice_arg)
+/datum/privacy_poll_dialog/proc/ui_act_vote(datum/act/op/A, choice_arg) as num
 	if(!isnull(choice_arg) && !(choice_arg in list(PRIVACY_OPTION_LATER, PRIVACY_OPTION_SIGNED, PRIVACY_OPTION_ANONYMOUS, PRIVACY_OPTION_NOSTATS, PRIVACY_OPTION_ABSTAIN)))
 		return FALSE
 	var/choice = choice_arg
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 	return TRUE
 
 /// Records the vote unless this player already voted: the check is a read on the I/O lane, and the vote is written in its callback.
-/datum/privacy_poll_dialog/proc/record_vote(option)
+/datum/privacy_poll_dialog/proc/record_vote(option as text) as null
 	if(!owner || answered)
 		return
 	if(record_inflight)
@@ -78,11 +78,11 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 	if(!sql_ask(src, "SELECT 1 FROM erro_privacy WHERE ckey = :t_ckey", list("t_ckey" = owner.ckey), PROC_REF(vote_checked), option))
 		record_inflight = FALSE
 
-/datum/privacy_poll_dialog/proc/vote_checked(list/result, error, option)
+/datum/privacy_poll_dialog/proc/vote_checked(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, option as text) as null
 	if(!owner || answered)
 		record_inflight = FALSE
 		return
-	var/list/check_rows = sql_answer_rows(result, error, "privacy poll: earlier vote of [owner.ckey]")
+	var/list/check_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "privacy poll: earlier vote of [owner.ckey]")
 	if(isnull(check_rows))
 		record_inflight = FALSE
 		to_chat(owner, span_warning("Your vote could not be checked. Please try again later."))
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 		to_chat(owner, span_warning("Your vote could not be saved. Please try again later."))
 
 /// The privacy vote's insert answered: thanks and done only when it was written, else the player can try again.
-/datum/privacy_poll_dialog/proc/vote_written(list/result, error, option)
+/datum/privacy_poll_dialog/proc/vote_written(list/result, error as text, option as text) as null
 	record_inflight = FALSE
 	if(!owner || answered)
 		return
@@ -121,10 +121,10 @@ CAPABILITIES(/datum/privacy_poll_dialog)
 
 /datum/poll_browser_dialog
 	var/mob/new_player/owner
-	var/list/poll_ids
-	var/list/poll_meta
+	var/list/poll_ids //: list(text)
+	var/list/poll_meta //: list(text = record(id = num, question = text|null))
 	var/selected_pollid as num|null
-	var/list/selected_detail
+	var/list/selected_detail //: list(text = json)
 
 /datum/poll_browser_dialog/New(mob/new_player/owner)
 	rel_set(src, nameof(owner), owner)
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	spent(src, user)
 
 /// Reloads the poll list: the read is on the I/O lane, and the list is replaced when the rows arrive.
-/datum/poll_browser_dialog/proc/refresh_poll_list()
+/datum/poll_browser_dialog/proc/refresh_poll_list() as null
 	if(!SSdbcore.IsConnected() || !owner?.client)
 		clear_poll_ids()
 		clear_poll_meta()
@@ -163,8 +163,8 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	// parameters. Parameterised queries below for any user-derived value.
 	sql_ask(src, "SELECT id, question FROM erro_poll_question WHERE [(isadmin ? "" : "adminonly = false AND")] Now() BETWEEN starttime AND endtime", null, PROC_REF(poll_list_loaded))
 
-/datum/poll_browser_dialog/proc/poll_list_loaded(list/result, error)
-	var/list/question_rows = sql_answer_rows(result, error, "poll list")
+/datum/poll_browser_dialog/proc/poll_list_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text) as null
+	var/list/question_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "poll list")
 	clear_poll_ids()
 	clear_poll_meta()
 	for(var/list/question_row as anything in question_rows)
@@ -178,14 +178,14 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	var/list/data = list()
 	data["polls"] = list()
 	for(var/id_str in poll_ids)
-		var/list/meta = poll_meta[id_str]
+		var/list/meta /*: list(text = null|num|text) */ = poll_meta[id_str]
 		data["polls"] += list(list("id" = meta["id"], "question" = meta["question"]))
 	data["selected"] = (selected_pollid && selected_detail) ? selected_detail : null
 	return data
 
 /// Loads the selected poll's detail: the question, then (by its type) its options and this player's earlier vote are read on the I/O
 /// lane, one after another, and the detail shows once they have all arrived. Each answer is dropped if another poll was selected meanwhile.
-/datum/poll_browser_dialog/proc/load_poll_detail(pollid)
+/datum/poll_browser_dialog/proc/load_poll_detail(pollid as num) as null
 	if(selected_pollid != pollid)
 		return
 	if(!SSdbcore.IsConnected() || !owner?.ckey)
@@ -194,26 +194,26 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	sql_ask(src, "SELECT starttime, endtime, question, polltype, multiplechoiceoptions FROM erro_poll_question WHERE id = :t_pollid", list("t_pollid" = pollid), PROC_REF(poll_detail_loaded), pollid)
 
 /// A poll detail with every key the window reads, empty: the poll's own answers fill it in.
-/datum/poll_browser_dialog/proc/blank_detail(pollid, error = null)
+/datum/poll_browser_dialog/proc/blank_detail(pollid as num, error = null as text) as /list /*returns: list(text = json)*/
 	return list("id" = pollid, "error" = error, "voted" = FALSE, "start_time" = null, "end_time" = null, "question" = null, "poll_type" = null, "multi_max" = 0, "options" = list(), "voted_option_id" = null, "voted_options" = list(), "vote_text" = null, "voted_ratings" = list())
 
 /// The detail is complete (or failed): it is shown.
-/datum/poll_browser_dialog/proc/poll_detail_done(pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_done(pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
 	set_selected_detail(detail)
 	SStgui.update_uis(src)
 
-/datum/poll_browser_dialog/proc/poll_detail_loaded(list/result, error, pollid)
+/datum/poll_browser_dialog/proc/poll_detail_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num) as null
 	if(selected_pollid != pollid)
 		return
 	var/list/detail = blank_detail(pollid)
-	var/list/detail_rows = sql_answer_rows(result, error, "poll detail: question [pollid]")
+	var/list/detail_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "poll detail: question [pollid]")
 	if(!length(detail_rows))
 		detail["error"] = "Poll question details not found."
 		poll_detail_done(pollid, detail)
 		return
-	var/list/detail_row = detail_rows[1]
+	var/list/detail_row /*: list(list(num)|null|num|text) */ = detail_rows[1]
 	var/poll_type = detail_row[4]
 	detail["start_time"] = detail_row[1]
 	detail["end_time"] = detail_row[2]
@@ -235,23 +235,23 @@ CAPABILITIES(/datum/poll_browser_dialog)
 			poll_detail_done(pollid, detail)
 
 /// An option or multichoice poll's options arrived: this player's earlier votes are next.
-/datum/poll_browser_dialog/proc/poll_detail_options_loaded(list/result, error, pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_options_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
 	detail["options"] = option_list_from_rows(sql_answer_rows(result, error, "poll detail: options of [pollid]"))
 	sql_ask(src, "SELECT optionid FROM erro_poll_vote WHERE pollid = :t_pollid AND ckey = :t_ckey", list("t_pollid" = pollid, "t_ckey" = owner?.ckey), PROC_REF(poll_detail_votes_loaded), pollid, detail)
 
-/datum/poll_browser_dialog/proc/poll_detail_votes_loaded(list/result, error, pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_votes_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
-	var/list/voted_rows = sql_answer_rows(result, error, "poll detail: votes on [pollid]")
+	var/list/voted_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "poll detail: votes on [pollid]")
 	if(detail["poll_type"] == "OPTION")
 		if(length(voted_rows))
-			var/list/voted_row = voted_rows[1]
+			var/list/voted_row /*: list(list(num)|null|num|text) */ = voted_rows[1]
 			detail["voted"] = TRUE
 			detail["voted_option_id"] = text2num("[voted_row[1]]")
 	else
-		var/list/voted_for = list()
+		var/list/voted_for /*: list(num) */ = list()
 		for(var/list/voted_row as anything in voted_rows)
 			voted_for += text2num("[voted_row[1]]")
 		if(length(voted_for))
@@ -260,41 +260,41 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	poll_detail_done(pollid, detail)
 
 /// A text poll's earlier reply arrived.
-/datum/poll_browser_dialog/proc/poll_detail_reply_loaded(list/result, error, pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_reply_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
-	var/list/reply_rows = sql_answer_rows(result, error, "poll detail: reply to [pollid]")
+	var/list/reply_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "poll detail: reply to [pollid]")
 	if(length(reply_rows))
-		var/list/reply_row = reply_rows[1]
+		var/list/reply_row /*: list(list(num)|null|num|text) */ = reply_rows[1]
 		detail["voted"] = TRUE
 		detail["vote_text"] = "[reply_row[1]]"
 	poll_detail_done(pollid, detail)
 
 /// A rating poll's options arrived: this player's earlier ratings are next.
-/datum/poll_browser_dialog/proc/poll_detail_numval_options_loaded(list/result, error, pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_numval_options_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
 	detail["options"] = numval_options_from_rows(sql_answer_rows(result, error, "poll detail: rating options of [pollid]"))
 	detail["voted_ratings"] = list()
 	sql_ask(src, "SELECT o.text, v.rating FROM erro_poll_option o, erro_poll_vote v WHERE o.pollid = :t_pollid AND v.ckey = :t_ckey AND o.id = v.optionid", list("t_pollid" = pollid, "t_ckey" = owner?.ckey), PROC_REF(poll_detail_ratings_loaded), pollid, detail)
 
-/datum/poll_browser_dialog/proc/poll_detail_ratings_loaded(list/result, error, pollid, list/detail)
+/datum/poll_browser_dialog/proc/poll_detail_ratings_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, pollid as num, list/detail /*: list(text = json) */) as null
 	if(selected_pollid != pollid)
 		return
-	var/list/rating_rows = sql_answer_rows(result, error, "poll detail: ratings on [pollid]")
+	var/list/rating_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "poll detail: ratings on [pollid]")
 	for(var/list/rating_row as anything in rating_rows)
 		detail["voted"] = TRUE
 		detail["voted_ratings"] += list(list("text" = "[rating_row[1]]", "rating" = "[rating_row[2]]"))
 	poll_detail_done(pollid, detail)
 
-/datum/poll_browser_dialog/proc/option_list_from_rows(list/option_rows)
-	var/list/out = list()
+/datum/poll_browser_dialog/proc/option_list_from_rows(list/option_rows /*: list(list(num|text|list(num)|null)) */) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/out /*: list(list(text = null|num|text)) */ = list()
 	for(var/list/option_row as anything in option_rows)
 		out += list(list("id" = text2num("[option_row[1]]"), "text" = "[option_row[2]]", "min" = null, "max" = null, "scale" = null))
 	return out
 
-/datum/poll_browser_dialog/proc/numval_options_from_rows(list/numval_rows)
-	var/list/out = list()
+/datum/poll_browser_dialog/proc/numval_options_from_rows(list/numval_rows /*: list(list(num|text|list(num)|null)) */) as /list /*returns: list(list(text = list(list(text = text))|num|text))*/
+	var/list/out /*: list(list(text = list(list(text = text))|num|text)) */ = list()
 	for(var/list/numval_row as anything in numval_rows)
 		var/optionid = text2num("[numval_row[1]]")
 		var/optiontext = "[numval_row[2]]"
@@ -306,7 +306,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		if(isnull(minvalue) || isnull(maxvalue) || minvalue == maxvalue)
 			continue
 		var/midvalue = round((maxvalue + minvalue) / 2)
-		var/list/scale = list()
+		var/list/scale /*: list(list(text = text)) */ = list()
 		scale += list(list("value" = "abstain", "label" = "abstain"))
 		for(var/i = minvalue, i <= maxvalue, i++)
 			var/label = "[i]"
@@ -326,12 +326,12 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		))
 	return out
 
-/datum/poll_browser_dialog/proc/ui_gate(datum/act/op/A)
+/datum/poll_browser_dialog/proc/ui_gate(datum/act/op/A) as num
 	if(!owner)
 		return FALSE
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_refresh(datum/act/op/A)
+/datum/poll_browser_dialog/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	refresh_poll_list()
@@ -339,7 +339,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		load_poll_detail(selected_pollid)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_select(datum/act/op/A, id_arg)
+/datum/poll_browser_dialog/proc/ui_act_select(datum/act/op/A, id_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/id = id_arg
@@ -350,14 +350,14 @@ CAPABILITIES(/datum/poll_browser_dialog)
 	load_poll_detail(id)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_back(datum/act/op/A)
+/datum/poll_browser_dialog/proc/ui_act_back(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_selected_pollid(null)
 	set_selected_detail(null)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_vote_option(datum/act/op/A, optionid_arg, pollid_arg)
+/datum/poll_browser_dialog/proc/ui_act_vote_option(datum/act/op/A, optionid_arg as num, pollid_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/pollid = pollid_arg
@@ -366,7 +366,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		owner.vote_on_poll(pollid, optionid)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_vote_text(datum/act/op/A, pollid_arg, replytext_arg)
+/datum/poll_browser_dialog/proc/ui_act_vote_text(datum/act/op/A, pollid_arg as num, replytext_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/pollid = pollid_arg
@@ -375,7 +375,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		owner.log_text_poll_reply(pollid, replytext)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_vote_text_abstain(datum/act/op/A, pollid_arg)
+/datum/poll_browser_dialog/proc/ui_act_vote_text_abstain(datum/act/op/A, pollid_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/pollid = pollid_arg
@@ -383,7 +383,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		owner.log_text_poll_reply(pollid, "ABSTAIN")
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_vote_numval(datum/act/op/A, pollid_arg, ratings_arg)
+/datum/poll_browser_dialog/proc/ui_act_vote_numval(datum/act/op/A, pollid_arg as num, ratings_arg) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ratings_arg) && !islist(ratings_arg))
@@ -409,7 +409,7 @@ CAPABILITIES(/datum/poll_browser_dialog)
 		owner.vote_on_numval_poll(pollid, optionid, rating)
 	return TRUE
 
-/datum/poll_browser_dialog/proc/ui_act_vote_multi(datum/act/op/A, optionids, pollid_arg)
+/datum/poll_browser_dialog/proc/ui_act_vote_multi(datum/act/op/A, optionids, pollid_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(optionids) && !islist(optionids))

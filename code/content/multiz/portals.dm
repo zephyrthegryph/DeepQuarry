@@ -10,7 +10,7 @@
 	var/obj/target
 
 /// The bump notice: `M` walked into it (was Bumped()).
-/obj/structure/portal_event/proc/bumped_by(datum/act/bump_act)
+/obj/structure/portal_event/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/mob/M = N.bumper
 	if(ismob(M) && !(isliving(M)))
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/portal_event)
 	op("portal_ghost_nothing", observer(), priority(OP_PRIORITY_DEFAULT - 1), then(TYPE_PROC_REF(/atom, op_swallow)))
 
 /// Old attack_hand.
-/obj/structure/portal_event/proc/interaction_hand(datum/act/op/A)
+/obj/structure/portal_event/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!istype(user))
 		return OP_OK
@@ -45,51 +45,51 @@ CAPABILITIES(/obj/structure/portal_event)
 		teleport(user)
 	return OP_OK
 
-/obj/structure/portal_event/proc/portal_here(datum/act/op/A)
+/obj/structure/portal_event/proc/portal_here(datum/act/op/A) as num
 	return A.step_value("k36") == "Portal Here"
 
-/obj/structure/portal_event/proc/target_here(datum/act/op/A)
+/obj/structure/portal_event/proc/target_here(datum/act/op/A) as num
 	return A.step_value("k36") == "Target Here"
 
 /// The type questions of a context (a: after Portal Here, b: after Target Here, c: Select Type) are asked after a Yes there.
-/obj/structure/portal_event/proc/asks_type_a(datum/act/op/A)
+/obj/structure/portal_event/proc/asks_type_a(datum/act/op/A) as num
 	return portal_here(A) && A.step_value("k41") == "Yes"
 
-/obj/structure/portal_event/proc/asks_type_b(datum/act/op/A)
+/obj/structure/portal_event/proc/asks_type_b(datum/act/op/A) as num
 	return target_here(A) && A.step_value("k50") == "Yes"
 
-/obj/structure/portal_event/proc/asks_type_c(datum/act/op/A)
+/obj/structure/portal_event/proc/asks_type_c(datum/act/op/A) as num
 	return A.step_value("k36") == "Select Type"
 
-/obj/structure/portal_event/proc/types_a(datum/act/op/A)
+/obj/structure/portal_event/proc/types_a(datum/act/op/A) as num
 	return asks_type_a(A)
 
-/obj/structure/portal_event/proc/star_a(datum/act/op/A)
+/obj/structure/portal_event/proc/star_a(datum/act/op/A) as num
 	return asks_type_a(A) && A.step_value("k64a") == "Star"
 
-/obj/structure/portal_event/proc/pulsing_a(datum/act/op/A)
+/obj/structure/portal_event/proc/pulsing_a(datum/act/op/A) as num
 	return asks_type_a(A) && A.step_value("k64a") == "Pulsing"
 
-/obj/structure/portal_event/proc/types_b(datum/act/op/A)
+/obj/structure/portal_event/proc/types_b(datum/act/op/A) as num
 	return asks_type_b(A)
 
-/obj/structure/portal_event/proc/star_b(datum/act/op/A)
+/obj/structure/portal_event/proc/star_b(datum/act/op/A) as num
 	return asks_type_b(A) && A.step_value("k64b") == "Star"
 
-/obj/structure/portal_event/proc/pulsing_b(datum/act/op/A)
+/obj/structure/portal_event/proc/pulsing_b(datum/act/op/A) as num
 	return asks_type_b(A) && A.step_value("k64b") == "Pulsing"
 
-/obj/structure/portal_event/proc/types_c(datum/act/op/A)
+/obj/structure/portal_event/proc/types_c(datum/act/op/A) as num
 	return asks_type_c(A)
 
-/obj/structure/portal_event/proc/star_c(datum/act/op/A)
+/obj/structure/portal_event/proc/star_c(datum/act/op/A) as num
 	return asks_type_c(A) && A.step_value("k64c") == "Star"
 
-/obj/structure/portal_event/proc/pulsing_c(datum/act/op/A)
+/obj/structure/portal_event/proc/pulsing_c(datum/act/op/A) as num
 	return asks_type_c(A) && A.step_value("k64c") == "Pulsing"
 
 /// Old attack_ghost: staff bind an unbound portal, or travel through a bound one. Never fell through.
-/obj/structure/portal_event/proc/portal_event_ghost_use(datum/act/op/A)
+/obj/structure/portal_event/proc/portal_event_ghost_use(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	var/response = A.step_value("k36")
 	if(isnull(response))
@@ -123,12 +123,12 @@ CAPABILITIES(/obj/structure/portal_event)
 	return OP_OK
 
 /// Old attack_ghost: staff travel through a bound portal.
-/obj/structure/portal_event/proc/portal_staff_use(datum/act/op/A)
+/obj/structure/portal_event/proc/portal_staff_use(datum/act/op/A) as num
 	src.teleport(A.actor)
 	return OP_OK
 
 /// The icon the type questions of a context picked.
-/obj/structure/portal_event/proc/chosen_portal_icon(datum/act/op/A, context)
+/obj/structure/portal_event/proc/chosen_portal_icon(datum/act/op/A, context as text) as text
 	var/portal_type = A.step_value("k64[context]")
 	if(isnull(portal_type))
 		return
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/structure/portal_event)
 	return portal_icon_selection
 
 
-/obj/structure/portal_event/proc/teleport(atom/movable/M as mob|obj)
+/obj/structure/portal_event/proc/teleport(atom/movable/M as mob|obj) as null
 	if(istype(M, /obj/effect)) //sparks don't teleport
 		return
 	if (M.anchored&&istype(M, /obj/mecha))
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/structure/portal_event)
 	anchored = TRUE
 
 /// The bump notice: `M` walked into it (was Bumped()).
-/obj/structure/portal_gateway/proc/bumped_by(datum/act/bump_act)
+/obj/structure/portal_gateway/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/mob/M = N.bumper
 	if(ismob(M) && !(isliving(M)))
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/structure/portal_event)
 	send_through(M)
 
 /// Sends `M` to a random event destination; an abductor destination also strips their belongings and drops them in the away abductors' room.
-/obj/structure/portal_gateway/proc/send_through(mob/M)
+/obj/structure/portal_gateway/proc/send_through(mob/M) as null
 	var/obj/effect/landmark/dest = pick(GLOB.eventdestinations)
 	if(dest)
 		M << 'sound/effects/phasein.ogg'
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/structure/portal_event)
 	return
 
 /// Knocked out on arrival from an abductor portal.
-/mob/living/proc/abduction_arrived()
+/mob/living/proc/abduction_arrived() as null
 	status_at_least(STAT_PARALYZED, 10)
 	status_at_least(STAT_SLEEPING, 10)
 	src << 'sound/effects/bamf.ogg'
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/structure/portal_event)
 
 /// A portal's other end goes with it: the two ends name each other through relation views (the
 /// framework clears them), and deleting one end deletes the other.
-/obj/structure/portal_event/on_destroy(force)
+/obj/structure/portal_event/on_destroy(force as num)
 	var/obj/other = target
 	..()
 	if(other && !QDELETED(other))

@@ -6,7 +6,7 @@
 	var/location_amount as num|null
 
 /datum/event/roaming_wildlife/start()
-	var/list/possible_spawns = list()
+	var/list/possible_spawns /*: list(/obj/effect/landmark/wildlife) */ = list()
 	for(var/obj/effect/landmark/C in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(istype(C, /obj/effect/landmark/wildlife))
 			var/obj/effect/landmark/wildlife/WLLM = C

@@ -18,7 +18,7 @@
 	grant(H, granted_verb(/mob/living/proc/toggle_trash_catching), src)
 
 // Traitgenes made into a genetrait
-/datum/trait/neutral/trashcan/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/trashcan/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	revoke(H, granted_verb(/mob/living/proc/eat_trash), src)
 	revoke(H, granted_verb(/mob/living/proc/toggle_trash_catching), src)

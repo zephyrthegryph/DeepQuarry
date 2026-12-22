@@ -19,7 +19,7 @@
 
 REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 
-/obj/effect/engine_setup/proc/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/proc/activate(last = 0 as num, mob/actor) as num
 	return 1
 
 
@@ -28,7 +28,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 /obj/effect/engine_setup/pump_max/
 	name = "Pump Setup Marker"
 
-/obj/effect/engine_setup/pump_max/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/pump_max/activate(last = 0 as num, mob/actor)
 	..()
 	var/obj/machinery/atmospherics/binary/pump/P = locate_within(get_turf(src), /obj/machinery/atmospherics/binary/pump)
 	if(!P)
@@ -45,7 +45,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 /obj/effect/engine_setup/empty_canister/
 	name = "Empty Canister Marker"
 
-/obj/effect/engine_setup/empty_canister/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/empty_canister/activate(last = 0 as num, mob/actor)
 	..()
 	var/obj/machinery/atmospherics/portables_connector/P = locate_within(get_turf(src), /obj/machinery/atmospherics/portables_connector)
 	if(!P)
@@ -61,9 +61,9 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Triggers error when unable to locate connector port or when coolant canister type is unset.
 /obj/effect/engine_setup/coolant_canister/
 	name = "Coolant Canister Marker"
-	var/canister_type = null
+	var/canister_type = null //: path|null
 
-/obj/effect/engine_setup/coolant_canister/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/coolant_canister/activate(last = 0 as num, mob/actor)
 	..()
 	var/obj/machinery/atmospherics/portables_connector/P = locate_within(get_turf(src), /obj/machinery/atmospherics/portables_connector)
 	if(!P)
@@ -82,7 +82,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 	name = "Supermatter Core Marker"
 	var/energy_setting = 0 as num
 
-/obj/effect/engine_setup/core/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/core/activate(last = 0 as num, mob/actor)
 	if(!last)
 		return SETUP_DELAYED
 	..()
@@ -108,7 +108,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 	target_input_level = 750000
 	target_output_level = 750000
 
-/obj/effect/engine_setup/smes/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/smes/activate(last = 0 as num, mob/actor)
 	..()
 	var/obj/machinery/power/smes/S = locate_within(get_turf(src), /obj/machinery/power/smes)
 	if(!S)
@@ -139,9 +139,9 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 // Sets up filters. This assumes filters are set to filter out N2 back to the core loop by default!
 /obj/effect/engine_setup/atmo_filter/
 	name = "Omni Filter Marker"
-	var/coolant = null
+	var/coolant = null as text|null
 
-/obj/effect/engine_setup/atmo_filter/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/atmo_filter/activate(last = 0 as num, mob/actor)
 	..()
 	var/obj/machinery/atmospherics/omni/atmos_filter/F = locate_within(get_turf(src), /obj/machinery/atmospherics/omni/atmos_filter)
 	if(!F)
@@ -175,7 +175,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/engine_setup, REGISTRY_ENGINE_SETUP_MARKERS)
 	name = "Shutter Button Marker"
 	var/target_button = "Engine Monitoring Room Blast Doors" as text	// This needs to be set to whatever the shutter button is called
 
-/obj/effect/engine_setup/shutters/activate(last = 0, mob/actor)
+/obj/effect/engine_setup/shutters/activate(last = 0 as num, mob/actor)
 	if(!target_button)
 		log_and_message_admins("## WARNING: No button type set at [x] [y] [z]!", actor)
 		return SETUP_WARNING

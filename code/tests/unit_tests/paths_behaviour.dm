@@ -3,13 +3,13 @@
 // and after (doc/rewrite/final_api.html section 8 "Spaces and doors", 16.1a).
 
 /// The key of the op a click by `actor` on `target` with `held` would run, or null when nothing answers.
-/proc/paths_winner_key(mob/actor, atom/target, obj/item/held)
+/proc/paths_winner_key(mob/actor, atom/target, obj/item/held) /*returns: text|path*/
 	var/datum/op_resolution/R = op_resolve(actor, target, held, ORIGIN_CLICK, actor_authority(actor), GESTURE_CLICK, null)
 	var/datum/op_cand/winner = op_resolution_winner(R)
 	return winner?.oplan?.key
 
 /// Did a click by `actor` on `target` with `held` run op `key` to the end? (A refused or set-aside op did not.)
-/proc/paths_click_ran(mob/actor, atom/target, obj/item/held, key)
+/proc/paths_click_ran(mob/actor, atom/target, obj/item/held, key) as num
 	if(held && actor.get_active_hand() != held)
 		actor.drop_item()
 		actor.put_in_active_hand(held)

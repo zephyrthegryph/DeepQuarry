@@ -8,7 +8,7 @@
 /// One native frame. `elapsed` is deciseconds since the last frame (the kernel caps it at
 /// KERNEL_NATIVE_MAX_CATCHUP ticks); `budget` is the per-tick wake budget the frame may deliver. Runs at most
 /// once per wheel tick, and never on a scheduler running injected time.
-/proc/native_frame(elapsed, budget)
+/proc/native_frame(elapsed as num, budget as num) as null
 	var/datum/time_scheduler/sched = kernel().sched
 	if(!sched || !sched.world_frame_begin(world_tick_of(world.time)))
 		return

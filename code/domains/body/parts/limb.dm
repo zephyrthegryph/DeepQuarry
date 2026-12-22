@@ -12,7 +12,7 @@
 
 /obj/item/organ
 	/// Afflictions carried while this organ is outside a body.
-	var/list/detached_afflictions
+	var/list/detached_afflictions //: list(/datum/affliction)
 
 // The organ's CAPABILITIES block (organ.dm) runs its loose clock and owns its detached afflictions.
 
@@ -27,16 +27,16 @@
 	var/tmp/integrity_dirty = FALSE as num
 	/// D24: cached wound view, rebuilt with the integrity caches. Replaced (never
 	/// mutated) on rebuild, so a caller iterating it survives wounds closing.
-	var/tmp/list/wound_view
+	var/tmp/list/wound_view //: list(/datum/affliction/wound)
 
 /// Physical trauma load on this limb (cuts, bruises, punctures, dents).
-/obj/item/organ/external/proc/get_trauma()
+/obj/item/organ/external/proc/get_trauma() as num
 	if(integrity_dirty)
 		recalc_integrity()
 	return trauma_cache
 
 /// Burn load on this limb (burns, frostbite, chemical/electrical burns, scorching).
-/obj/item/organ/external/proc/get_burn()
+/obj/item/organ/external/proc/get_burn() as num
 	if(integrity_dirty)
 		recalc_integrity()
 	return burn_cache
@@ -47,8 +47,8 @@
 	set_trauma_cache(0)
 	set_burn_cache(0)
 	set_number_wounds(0)
-	var/list/view = list()
-	var/list/source = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
+	var/list/view /*: list(/datum/affliction/wound) */ = list()
+	var/list/source /*: list(/datum/affliction) */ = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
 	for(var/datum/affliction/wound/W in source)
 		if(W.location == src)
 			view += W
@@ -65,13 +65,13 @@
 
 /// Wound afflictions located on this limb, attached or detached. D24: a cached
 /// read-only view rebuilt only when a wound changed; `.Copy()` it before mutating.
-/obj/item/organ/external/proc/get_wounds() as /list
+/obj/item/organ/external/proc/get_wounds() as /list /*returns: list(/datum/affliction/wound)*/
 	if(integrity_dirty || !wound_view)
 		recalc_integrity()
 	return wound_view
 
 /// Put a wound affliction on this limb.
-/obj/item/organ/external/proc/add_wound(datum/affliction/wound/W)
+/obj/item/organ/external/proc/add_wound(datum/affliction/wound/W) as null
 	if(owner?.body)
 		owner.body.add_affliction(W, src)
 	else
@@ -81,7 +81,7 @@
 	set_integrity_dirty(TRUE)
 
 /// Take a wound affliction off this limb and delete it.
-/obj/item/organ/external/proc/remove_wound(datum/affliction/wound/W)
+/obj/item/organ/external/proc/remove_wound(datum/affliction/wound/W) as null
 	if(W.body)
 		W.body.remove_affliction(W)
 	set_integrity_dirty(TRUE)
@@ -91,7 +91,7 @@
 /// Apply a located injury to this limb. Returns the amount applied.
 /// Organic limbs grow cuts/punctures/bruises/burns; synthetic limbs dents,
 /// breaches and scorching (see code/modules/medical/conditions/wounds.dm).
-/obj/item/organ/external/proc/receive_injury(kind, amount, atom/source, flags)
+/obj/item/organ/external/proc/receive_injury(kind as num, amount as num, datum/source, flags as num) as num
 	var/synthetic = (is_robotic())
 	if(synthetic && kind == INJURY_FROSTBITE)
 		return 0 // prosthetics don't get frostbite
@@ -119,7 +119,7 @@
 /// in ticks of any length lands the same total. Past the limb's capacity the
 /// excess becomes shock, as in apply_wound_damage(). Returns the amount the
 /// wounds took.
-/obj/item/organ/external/proc/accumulate_wound_damage(wound_kind, amount)
+/obj/item/organ/external/proc/accumulate_wound_damage(wound_kind as text, amount as num) as num
 	if(amount <= 0 || (owner && in_godmode(owner)))
 		return 0
 	owner?.body?.invalidate(BODY_DIRTY_ORGANS)
@@ -131,7 +131,7 @@
 	if(inflict <= 0)
 		return 0
 	var/synthetic = (is_robotic())
-	var/datum/affliction/wound/wound_type = wound_affliction_type(wound_kind, inflict, synthetic)
+	var/datum/affliction/wound/wound_type /*: path /datum/affliction/wound */ = wound_affliction_type(wound_kind, inflict, synthetic)
 	if(!wound_type)
 		return 0
 	var/wanted_damage_type = initial(wound_type.damage_type)
@@ -158,7 +158,7 @@
 /// The organ left this body: its located afflictions come with it. Called
 /// only by release_part() (attach.dm), which recomputes the organ's integrity
 /// once its owner is cleared and invalidates the body once per subtree.
-/datum/body/proc/detach_part(obj/item/organ/O)
+/datum/body/proc/detach_part(obj/item/organ/O) as null
 	for(var/datum/affliction/A as anything in afflictions_at(O))
 		remove_affliction(A)
 		rel_set(A, nameof(A.location), O)
@@ -166,7 +166,7 @@
 
 /// The organ joined this body: adopt what it carries. Called only by
 /// adopt_part() (attach.dm), which invalidates the body once per subtree.
-/datum/body/proc/attach_part(obj/item/organ/O)
+/datum/body/proc/attach_part(obj/item/organ/O) as null
 	for(var/datum/affliction/A as anything in O.detached_afflictions?.Copy())
 		// C23: a carried affliction that can't exist on this body (plan or the part's biology
 		// here) is dropped, not smuggled in past can_afflict().
@@ -179,14 +179,14 @@
 	O.recalc_integrity() // lesions / wounds moved: one recompute from the index
 
 /// Offline tick for afflictions riding a detached organ.
-/obj/item/organ/proc/tick_detached_afflictions()
+/obj/item/organ/proc/tick_detached_afflictions() as null
 	for(var/datum/affliction/A as anything in detached_afflictions?.Copy())
 		A.tick_offline()
 		if(A.severity <= 0 && !istype(A, /datum/affliction/load))
 			rel_remove(src, nameof(detached_afflictions), A)
 
 /// Afflictions located on this organ, whether it's in a body or detached.
-/obj/item/organ/proc/afflictions_here()
+/obj/item/organ/proc/afflictions_here() as /list /*returns: list(/datum/affliction)*/
 	if(owner?.body)
 		return owner.body.afflictions_at(src)
 	return detached_afflictions ? detached_afflictions.Copy() : list()

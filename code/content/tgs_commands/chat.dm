@@ -44,7 +44,7 @@ it will be sent to all connected chats.
  * channel_tag - Required. If "", the message with be sent to all connected (Game-type for TGS3) channels. Otherwise, it will be sent to TGS4 channels with that tag (Delimited by ','s).
  * admin_only - Determines if this communication can only be sent to admin only channels.
  */
-/proc/send2chat(datum/tgs_message_content/message, channel_tag, admin_only = FALSE)
+/proc/send2chat(datum/tgs_message_content/message, channel_tag, admin_only = FALSE as num) as null
 	set waitfor = FALSE // ALLOW(scheduler): TGS chat bridge (blocking topic to TGS)
 	if(channel_tag == null || !world.TgsAvailable())
 		return
@@ -54,10 +54,10 @@ it will be sent to all connected chats.
 		world.TgsTargetedChatBroadcast(message, admin_only)
 		return
 
-	var/list/channels_to_use = list()
+	var/list/channels_to_use /*: list(/datum/tgs_chat_channel) */ = list()
 	for(var/I in world.TgsChatChannelInfo())
 		var/datum/tgs_chat_channel/channel = I
-		var/list/applicable_tags = splittext(channel.custom_tag, ",")
+		var/list/applicable_tags /*: list(text) */ = splittext(channel.custom_tag, ",")
 		if((!admin_only || channel.is_admin_channel) && (channel_tag in applicable_tags))
 			channels_to_use += channel
 
@@ -70,7 +70,7 @@ it will be sent to all connected chats.
  * category - The category of the mssage.
  * message - The message to send.
  */
-/proc/send2adminchat(category, message, embed_links = FALSE)
+/proc/send2adminchat(category as text, message as text, embed_links = FALSE as num) as null
 	set waitfor = FALSE // ALLOW(scheduler): TGS chat bridge (blocking topic to TGS)
 
 	category = strip_improper(category)

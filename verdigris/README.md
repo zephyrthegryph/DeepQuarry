@@ -179,6 +179,60 @@ verdigris/                  <- workspace root (this dir)
   An APC channel change calls `area.power_change()` once; subscribed machines
   (not lights, which use the reactor key) re-check power and the base
   `power_change()` sends `COMSIG_MACHINERY_POWER_LOST`/`_RESTORED`.
+- **Docking** (`doc/rewrite/proposals/local_grids.md`). A field connection
+  (`Grid::set_connection`) names both endpoint cells and both faces (a
+  ship's north may meet a station's west), with generations, contact span
+  and the revision it was published at; `Grid::clear_connection(owner,
+  revision)` removes exactly that connection once. Fields read the far mask
+  on the far face and a rotated pair is owned by one side
+  (`Grid::owns_rotated`). The inproc bridge (`vg_ffi::world::set_ship_links`,
+  `clear_ship_links`; `set_ship_ports` is the aligned form) changes the
+  grid and power in one call, rolling the grid back if power cannot change:
+  `NetworkHost::set_cuts` cuts the stored-coordinate cable reach across every
+  sealed or paired face (diagonals cut only when both orthogonal paths
+  cross, `vg_power::dock::cut_pairs`) and `NetworkHost::pair` gives the
+  cable ends that meet across a paired face one explicit edge
+  (`vg_power::dock::match_ends`); `unpair`/`unpair_owner` remove it once, a
+  rebound end keeps it, a deleted end drops it. Pipes are the same
+  transaction's third service (`dock_pipes`): a pipe port carries its turf
+  and socket (open directions, layer, family) on its node, registered with
+  the port by `vg_pipe_upsert` (`vg_gas::dock::Socket`), so the transaction
+  pairs facing ends of one family and layer across each non-plain paired face
+  (`vg_gas::dock::match_ends`; a mismatch is refused and logged alone),
+  whatever the doors do, and the same cuts hold DM's own edges across a
+  sealed hull face (`NetworkHost` keeps them in `held_edges` and connects
+  them again when the cut lifts). An undock, abort or deletion splits each
+  pair once by volume; the pipe network commits in the call, and the next
+  frame raises `NATIVE_NOTICE_PIPE_DOCK` so DM rebuilds its wrappers and
+  marks paired ends joined (`vg_pipe_dock_ends`). The runtime (`runtime/crates/bworld/src/
+  shuttle/grid.rs`, `grid_links`) publishes every dock, undock and abort as
+  one `set_ship_links` from the berth pose (both cells, both faces, the
+  grids' revisions as generations) and clears the stored revision once on
+  deletion; at the home berth it names the plain stored neighbours, which
+  the grid leaves alone and power pairs only for shore contacts (wires
+  already reach). A plain link that disagrees with a face another link
+  holds is refused (`FaceClaimedTwice`). Shore power is this pairing alone:
+  a `/obj/structure/cable/ender/berth` is a link group of its own (a
+  contact), and DM no longer switches ender ids on dock. **Dynamic
+  connections**: one matching path (`world.rs` `pair_power_link`,
+  `pair_pipe_link`, by `vg_power::dock::meets` / `vg_gas::dock::meets`)
+  serves the dock transaction and every later change: a cable bound,
+  rebound or unbound (`vg_power_bind_cable*`, `vg_power_unbind_node*`) or a
+  pipe port upserted or removed (`vg_pipe_upsert*`, `vg_pipe_remove*`) on a
+  cell of a published link re-evaluates that owner's links on the changed
+  cells (`redock_power` / `redock_pipes`, driven by the change, never a
+  rescan): a pair that still meets is kept (a republish of the same berth or
+  of a hull face after damage or repair moves nothing), one that no longer
+  meets or whose end left the face is split once, free facing ends are
+  paired once (an end joins at most one dock pair). **Failures**: a clear
+  whose grid edit fails changes nothing and returns false; once the grid
+  removed the connection, a service that cannot follow is retried at once,
+  then at every frame (`settle_dock_services`) until it holds, and is logged
+  and reported to DM with what it left connected; a dock rolled back after a
+  service failure restores the grid at the revision the caller still holds
+  (`Grid::restore_connection`). Tests on a live
+  world: `ffi/src/dock_tests.rs` (`cargo test -p vg-ffi
+  --no-default-features --features inproc --lib dock_tests`).
 - **Not built here.** Storage charge is stepped, not solved by rate-model
   crossings (a settled APC reports nothing, so DM cost is already zero); the TEG
   still computes its output in DM and registers it as a supply rate (the gas

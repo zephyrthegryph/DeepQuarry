@@ -12,7 +12,7 @@
 	var/vore_respawn = 5 MINUTES as num		//The time to wait if you died from vore
 	var/respawn = 30 MINUTES as num			//The time to wait if you didn't die from vore
 	var/spawn_slots = -1 as num				//How many people can be spawned from this? If -1 it's unlimited
-	var/spawntype						//The kind of mob that will be spawned, if set.
+	var/spawntype						/* The kind of mob that will be spawned, if set. */ //: path|null
 
 REGISTRY_MEMBERSHIP(/obj/machinery/transhuman/autoresleever, REGISTRY_AUTORESLEEVERS)
 
@@ -21,7 +21,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/transhuman/autoresleever, REGISTRY_AUTORESLEE
 	..()
 	look.state("autoresleever[appearance_faulty() ? "-o" : ""]")
 
-/obj/machinery/transhuman/autoresleever/proc/appearance_faulty()
+/obj/machinery/transhuman/autoresleever/proc/appearance_faulty() as num
 	return (broken_now() || under_maintenance() || emp_held())
 
 CAPABILITIES(/obj/machinery/transhuman/autoresleever)
@@ -32,21 +32,21 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	op("autoresleever_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(autoresleever_interaction_item)))
 
 /// The question of the special-spawn respawn (computed field: it names the machine).
-/obj/machinery/transhuman/autoresleever/proc/special_question(datum/act/op/A)
+/obj/machinery/transhuman/autoresleever/proc/special_question(datum/act/op/A) as text
 	return "This [src] spawns something special, would you like to play as it?"
 
 /// The ghost has no mind and the machine spawns something special: ask whether to play as it.
-/obj/machinery/transhuman/autoresleever/proc/asks_special(datum/act/op/A)
+/obj/machinery/transhuman/autoresleever/proc/asks_special(datum/act/op/A) /*returns: num|path*/
 	var/mob/observer/dead/user = A.actor
 	return spawn_slots != 0 && !user.mind && spawntype
 
 /// The ghost has no mind and the machine lets unspawned ghosts in as their loaded character: ask whether to.
-/obj/machinery/transhuman/autoresleever/proc/asks_spawn_here(datum/act/op/A)
+/obj/machinery/transhuman/autoresleever/proc/asks_spawn_here(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	return spawn_slots != 0 && !user.mind && !spawntype && ghost_spawns
 
 /// Old attack_ghost: the ghost's respawn flow; its first questions are the op's steps, the later ones are asked by autoresleeve().
-/obj/machinery/transhuman/autoresleever/proc/autoresleever_interaction_ghost(datum/act/op/A)
+/obj/machinery/transhuman/autoresleever/proc/autoresleever_interaction_ghost(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	if(spawn_slots == 0)
 		to_chat(user, span_warning("There are no more respawn slots."))
@@ -74,10 +74,10 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	return OP_OK
 
 /// Old attackby: let's not let people mess with this.
-/obj/machinery/transhuman/autoresleever/proc/autoresleever_interaction_item(datum/act/op/A)
+/obj/machinery/transhuman/autoresleever/proc/autoresleever_interaction_item(datum/act/op/A) as num
 	return OP_PASS
 
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve(mob/observer/dead/ghost)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve(mob/observer/dead/ghost) as null
 	if((broken_now() || under_maintenance() || emp_held())) // Let it still work when power is just off, it has it's own backup reserve or something.
 		to_chat(ghost, span_warning("This machine is not functioning..."))
 		return
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	autoresleeve_continue(ghost)
 
 /// The ghost answered the "delete your brain?" question.
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve_brain_answered(datum/act/request/A)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve_brain_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/observer/dead/ghost = A.answer.answerer
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	autoresleeve_continue(ghost)
 
 /// The checks after the body is dealt with, then the "would you like to be resleeved?" question.
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve_continue(mob/observer/dead/ghost)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve_continue(mob/observer/dead/ghost) as null
 	var/client/ghost_client = ghost.client
 
 	if(alien_whitelist_refusal(ghost.client, GLOB.all_species[ghost_client?.prefs?.read_preference(/datum/preference/choiced/species)]) && !admin_can(ghost_client, R_ADMIN)) // Prevents a ghost ghosting in on a slot and spawning via a resleever with race they're not whitelisted for, getting around normal join restrictions.
@@ -154,12 +154,12 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 /// "Would you like to be resleeved?": the slot and the job the ghost was asked with ride on the prompt.
 /datum/prompt/choice/resleeve
 	/// The ghost's savefile slot when it was asked.
-	var/slot
+	var/slot //: text|null
 	/// The job the new body gets.
-	var/charjob
+	var/charjob //: text|null
 
 /// The ghost answered "would you like to be resleeved?".
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve_answered(datum/act/request/A)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/resleeve/asked = A.answer
 	if(!asked)
 		return
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	consume_spawn_slot()
 
 /// Can `ghost`'s loaded species be resleeved here? Tells them why not.
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve_species_allowed(mob/observer/dead/ghost)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve_species_allowed(mob/observer/dead/ghost) as num
 	var/datum/species/chosen_species
 	var/pref_species = ghost.client.prefs.read_preference(/datum/preference/choiced/species)
 	if(pref_species) // In case we somehow don't have a species set here.
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	return TRUE
 
 /// A spawner resleever (spawntype set) hands the ghost a fresh `spawntype` instead of their character.
-/obj/machinery/transhuman/autoresleever/proc/autoresleeve_spawn_type(mob/observer/dead/ghost, turf/spawnloc, player_key, picked_ckey)
+/obj/machinery/transhuman/autoresleever/proc/autoresleeve_spawn_type(mob/observer/dead/ghost, turf/spawnloc, player_key as text, picked_ckey as text) as null
 	var/spawnthing = new spawntype(spawnloc)
 	if(isliving(spawnthing))
 		var/mob/living/L = spawnthing
@@ -229,12 +229,12 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	consume_spawn_slot()
 
 /// Uses one spawn slot; -1 is unlimited and 0 is exhausted.
-/obj/machinery/transhuman/autoresleever/proc/consume_spawn_slot()
+/obj/machinery/transhuman/autoresleever/proc/consume_spawn_slot() as null
 	if(spawn_slots > 0)
 		set_spawn_slots(spawn_slots - 1)
 
 /// Build the ghost's loaded character at `spawnloc`, move their mind in and restore antag roles.
-/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key, picked_ckey, picked_slot) as /mob/living/carbon/human
+/obj/machinery/transhuman/autoresleever/proc/build_autoresleeved_character(mob/observer/dead/ghost, client/ghost_client, turf/spawnloc, player_key as text, picked_ckey as text, picked_slot as num) as /mob/living/carbon/human
 	var/mob/living/carbon/human/new_character = new(spawnloc)
 
 	//We were able to spawn them, right?
@@ -273,8 +273,8 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	return new_character
 
 /// The character's whitelisted languages, custom language keys and preferred language.
-/obj/machinery/transhuman/autoresleever/proc/apply_resleeve_languages(mob/living/carbon/human/new_character, mob/observer/dead/ghost, client/ghost_client)
-	var/list/_ghost_alt_languages = ghost_client.prefs.read_preference(/datum/preference/alternate_languages)
+/obj/machinery/transhuman/autoresleever/proc/apply_resleeve_languages(mob/living/carbon/human/new_character, mob/observer/dead/ghost, client/ghost_client) as null
+	var/list/_ghost_alt_languages /*: list(text) */ = ghost_client.prefs.read_preference(/datum/preference/alternate_languages)
 	for(var/lang in _ghost_alt_languages)
 		var/datum/language/chosen_language = GLOB.all_languages[lang]
 		if(chosen_language)
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	new_character.apply_language_prefs(ghost_client.prefs)
 
 /// Equip, log, implant a backup and announce a freshly resleeved character.
-/obj/machinery/transhuman/autoresleever/proc/finish_autoresleeve(mob/living/carbon/human/new_character, charjob)
+/obj/machinery/transhuman/autoresleever/proc/finish_autoresleeve(mob/living/carbon/human/new_character, charjob as text) as null
 	//If desired, apply equipment.
 	if(equip_body)
 		if(charjob)
@@ -315,7 +315,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 		CRASH("[new_character] just came out of an autosleever and has no DNA! Species: [new_character.species] as mob: [new_character.type]. NIF Status: [new_character.nif]")
 
 /// Restores a resleeved body's backed-up NIF, then (a moment later, once a new NIF is in) its software.
-/proc/resleeve_restore_nif(mob/living/carbon/human/new_character, datum/transhuman/mind_record/record)
+/proc/resleeve_restore_nif(mob/living/carbon/human/new_character, datum/transhuman/mind_record/record) as null
 	if(!new_character || !record)
 		return
 	var/obj/item/nif/nif = new_character.nif
@@ -324,7 +324,7 @@ CAPABILITIES(/obj/machinery/transhuman/autoresleever)
 	after(nif, 0, GLOBAL_PROC_REF(install_nif_software), with = list(nif, record.nif_software, record.nif_durability))
 
 /// Installs `software` (NIFsoft types) in the NIF, then restores its durability if given.
-/proc/install_nif_software(obj/item/nif/nif, list/software, durability)
+/proc/install_nif_software(obj/item/nif/nif, list/software, durability as num) as null
 	for(var/path in software)
 		new path(nif)
 	if(!isnull(durability))

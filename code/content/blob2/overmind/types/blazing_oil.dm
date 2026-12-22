@@ -20,7 +20,7 @@
 /datum/blob_type/blazing_oil/on_attack(obj/structure/blob/B, mob/living/victim)
 	victim.fire_act() // Burn them.
 
-/datum/blob_type/blazing_oil/on_water(obj/structure/blob/B, amount)
+/datum/blob_type/blazing_oil/on_water(obj/structure/blob/B, amount as num)
 	after(B, 0.1 SECONDS, TYPE_PROC_REF(/obj/structure/blob, adjust_integrity), with = list(-(amount * 5)))
 
 /datum/blob_type/blazing_oil/on_pulse(obj/structure/blob/B)

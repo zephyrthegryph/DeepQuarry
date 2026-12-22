@@ -15,6 +15,7 @@
 //! annotation := "//:" type option*
 //! type       := alt ("|" alt)*
 //! alt        := num | int | bool | text | msg | null | any | path [abs_path] | abs_path
+//!             | json | nested "(" type ")" | tuple "(" type ("," type)* ")"
 //!             | list ["(" type [= type] ")"] | alist "(" type "=" type ")" | enum "(" literal ("," literal)* ")"
 //! option     := min N | max N | step N | default literal | sanitize (plain | name) | checked     (N: a number or a CONSTANT)
 //! ```
@@ -40,6 +41,13 @@ pub enum Alt {
     Obj(String),
     /// A list: no element type, an element type, or key = value.
     List(Option<Box<Ty>>, Option<Box<Ty>>),
+    /// A fixed-width DM list, with a distinct type for each position.
+    Tuple(Vec<Ty>),
+    Record(Vec<(String, Ty)>),
+    /// Decoder data: null, number, string, array of JSON or text-keyed object of JSON.
+    Json,
+    /// A finite, acyclic ordinary list. Every leaf, including keys, fits this domain.
+    Nested(Box<Ty>),
     /// An alist with key and value types.
     Alist(Box<Ty>, Box<Ty>),
     /// One of these literal values (numbers or texts, as written).
@@ -49,6 +57,48 @@ pub enum Alt {
 /// A type: one alternative or a union.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ty(pub Vec<Alt>);
+
+/// Keep the nested type when copying a declared list. Reducing a nested
+/// element to St::List(None) would lose its key/value domains.
+pub(crate) fn spelling(ty: &Ty) -> Option<String> {
+    let mut parts = Vec::new();
+    for alt in &ty.0 {
+        parts.push(match alt {
+            Alt::Num => "num".into(),
+            Alt::Int => "int".into(),
+            Alt::Bool => "bool".into(),
+            Alt::Text => "text".into(),
+            Alt::Msg => "msg".into(),
+            Alt::Json => "json".into(),
+            Alt::Nested(leaf) => format!("nested({})", spelling(leaf)?),
+            Alt::Record(fields) => format!(
+                "record({})",
+                fields
+                    .iter()
+                    .map(|(k, t)| Some(format!("{k} = {}", spelling(t)?)))
+                    .collect::<Option<Vec<_>>>()?
+                    .join(", ")
+            ),
+            Alt::Tuple(items) => format!(
+                "tuple({})",
+                items
+                    .iter()
+                    .map(spelling)
+                    .collect::<Option<Vec<_>>>()?
+                    .join(", ")
+            ),
+            Alt::Null => "null".into(),
+            Alt::Path(None) => "path".into(),
+            Alt::Path(Some(t)) => format!("path {t}"),
+            Alt::Obj(t) => t.clone(),
+            Alt::List(Some(k), None) => format!("list({})", spelling(k)?),
+            Alt::List(Some(k), Some(v)) => format!("list({} = {})", spelling(k)?, spelling(v)?),
+            Alt::Alist(k, v) => format!("alist({} = {})", spelling(k)?, spelling(v)?),
+            _ => return None,
+        });
+    }
+    (!parts.is_empty()).then(|| parts.join("|"))
+}
 
 impl Ty {
     pub fn nullable(&self) -> bool {
@@ -118,6 +168,15 @@ pub fn comment_start(line: &str) -> Option<usize> {
             None => {
                 if c == b'"' || c == b'\'' {
                     quote = Some(c);
+                } else if b[i..].starts_with(b"/*") {
+                    let mut depth = 1;
+                    i += 2;
+                    while i < b.len() && depth != 0 {
+                        if b[i..].starts_with(b"/*") { depth += 1; i += 2; }
+                        else if b[i..].starts_with(b"*/") { depth -= 1; i += 2; }
+                        else { i += 1; }
+                    }
+                    continue;
                 } else if c == b'/' && b.get(i + 1) == Some(&b'/') {
                     return Some(i);
                 }
@@ -145,7 +204,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
         let ch = c[i];
         if ch.is_whitespace() {
             i += 1;
-        } else if "()=|,".contains(ch) {
+        } else if "()=|,*".contains(ch) {
             out.push(Tok::Punct(ch));
             i += 1;
         } else if ch == '/' {
@@ -259,6 +318,55 @@ impl P {
                 "msg" => Ok(Alt::Msg),
                 "null" => Ok(Alt::Null),
                 "any" => Ok(Alt::Any),
+                "json" => Ok(Alt::Json),
+                "nested" => {
+                    self.expect('(')?;
+                    let leaf = self.ty()?;
+                    self.expect(')')?;
+                    if leaf.non_null().is_empty() || !leaf.0.iter().all(|alt| match alt {
+                        Alt::Text | Alt::Num | Alt::Null | Alt::Path(_) => true,
+                        Alt::Obj(p) => !matches!(p.as_str(), "/list" | "/alist"),
+                        _ => false,
+                    }) {
+                        return Err("nested requires explicit non-container leaf types".into());
+                    }
+                    Ok(Alt::Nested(Box::new(leaf)))
+                }
+                "record" => {
+                    self.expect('(')?;
+                    let mut fields = Vec::new();
+                    loop {
+                        let key = match self.next() {
+                            Some(Tok::Word(key)) => key,
+                            // A decimal label denotes the text representation
+                            // of an integer, never a positional list index.
+                            Some(Tok::Num(key)) if key.parse::<u32>().is_ok_and(|n| n.to_string() == key) => key,
+                            Some(Tok::Punct('*')) if !fields.is_empty() => {
+                                self.expect('=')?;
+                                fields.push(("*".to_owned(), self.ty()?));
+                                break;
+                            }
+                            _ => return Err("expected a record field name".into()),
+                        };
+                        if fields.iter().any(|(k, _)| k == &key) {
+                            return Err(format!("duplicate record field `{key}`"));
+                        }
+                        self.expect('=')?;
+                        fields.push((key, self.ty()?));
+                        if !self.eat(',') { break; }
+                    }
+                    self.expect(')')?;
+                    Ok(Alt::Record(fields))
+                }
+                "tuple" => {
+                    self.expect('(')?;
+                    let mut items = vec![self.ty()?];
+                    while self.eat(',') {
+                        items.push(self.ty()?);
+                    }
+                    self.expect(')')?;
+                    Ok(Alt::Tuple(items))
+                }
                 "path" => {
                     if let Some(Tok::Path(p)) = self.peek().cloned() {
                         self.i += 1;
@@ -366,7 +474,7 @@ impl Annotation {
         if self.opts.sanitize.is_some() && !matches!(one, Some(Alt::Text)) {
             return Err("sanitize applies to text".into());
         }
-        if self.opts.checked && self.ty.non_null().iter().any(|a| matches!(a, Alt::List(..) | Alt::Alist(..))) {
+        if self.opts.checked && self.ty.non_null().iter().any(|a| matches!(a, Alt::List(..) | Alt::Alist(..) | Alt::Tuple(..) | Alt::Record(..) | Alt::Nested(_) | Alt::Json)) {
             return Err("checked applies to a field that is not a list (a list's mutators are not checked)".into());
         }
         if self.opts.checked && self.ty.is_any() {
@@ -409,7 +517,7 @@ pub fn check_against(a: &Annotation, d: &DmDecl, is_subtype: &dyn Fn(&str, &str)
     if let Some(p) = &d.path {
         match p.as_str() {
             "/list" => {
-                if !alts.iter().all(|x| matches!(x, Alt::List(..))) {
+                if !alts.iter().all(|x| matches!(x, Alt::List(..) | Alt::Tuple(_) | Alt::Record(_) | Alt::Nested(_))) {
                     return Err("the var is a DM list: the annotation must be `list(...)`".into());
                 }
             }
@@ -456,11 +564,42 @@ fn alt_expr(a: &Alt, out: &mut String) {
         Alt::Bool => out.push_str("bool()"),
         Alt::Text => out.push_str("schema_text()"),
         Alt::Msg => out.push_str("schema_msg()"),
+        Alt::Json => out.push_str("schema_json()"),
+        Alt::Nested(leaf) => {
+            out.push_str("schema_nested(");
+            ty_expr(leaf, out);
+            out.push(')');
+        }
+        Alt::Tuple(items) => {
+            out.push_str("schema_tuple(");
+            for (i, item) in items.iter().enumerate() {
+                if i > 0 { out.push_str(", "); }
+                ty_expr(item, out);
+            }
+            out.push(')');
+        }
+        Alt::Record(fields) => {
+            out.push_str("schema_record(list(");
+            for (i, (key, ty)) in fields.iter().enumerate() {
+                if key == "*" {
+                    out.push_str("), ");
+                    ty_expr(ty, out);
+                    out.push(')');
+                    return;
+                }
+                if i > 0 { out.push_str(", "); }
+                let _ = write!(out, "\"{key}\" = ");
+                ty_expr(ty, out);
+            }
+            out.push_str("))");
+        }
         Alt::Null | Alt::Any => out.push_str("schema_any()"),
         Alt::Path(None) => out.push_str("schema_path(null)"),
         Alt::Path(Some(p)) => {
             let _ = write!(out, "schema_path({p})");
         }
+        Alt::Obj(p) if p == "/proc" => out.push_str("schema_callable()"),
+        Alt::Obj(p) if p == "/file" => out.push_str("schema_file()"),
         Alt::Obj(p) => {
             let _ = write!(out, "schema_ref({p})");
         }
@@ -543,10 +682,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn nested_lists_have_concrete_leaves() {
+        let ann = parse("nested(num|/turf|null)").unwrap();
+        assert_eq!(spelling(&ann.ty).as_deref(), Some("nested(num|/turf|null)"));
+        assert_eq!(schema_expr(&ann), "schema_nested(schema_nullable(schema_one_of(num(), schema_ref(/turf))))");
+        for bad in ["any", "null", "list", "/list", "/alist", "list(num)", "json", "nested(text)"] {
+            assert!(parse(&format!("nested({bad})")).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
     fn as_clause_skips_literals() {
         assert_eq!(as_kinds("var/x = \"known as Bob\" as text"), vec!["text".to_string()]);
         assert!(as_kinds("var/full = \"You feel as though it is full.\"").is_empty());
         assert!(as_kinds("var/f = 'a as b.ogg'").is_empty());
+        assert_eq!(annotation_text("var/list/jobs /* group's // as above */ //: list(num)"), Some("list(num)"));
+        assert!(as_kinds("var/list/jobs /* as above */").is_empty());
+        assert_eq!(as_kinds("var/n = 0 as num /* as above */"), vec!["num".to_string()]);
         assert_eq!(as_kinds("var/n = 0 as num|null"), vec!["num".to_string(), "null".to_string()]);
         assert_eq!(dm_decl("var/full = \"as though\"").map(|(n, d)| (n, d.as_kinds.len())), Some(("full".to_string(), 0)));
     }
@@ -565,6 +717,20 @@ mod tests {
         assert_eq!(schema_expr(&parse("path|text|null").unwrap()), "schema_nullable(schema_one_of(schema_path(null), schema_text()))");
         assert_eq!(schema_expr(&parse("num min 0 max MAX_PUMP_PRESSURE step 1 default 101 checked").unwrap()), "num(min = 0, max = MAX_PUMP_PRESSURE, step = 1)");
         assert_eq!(schema_expr(&parse("enum(\"a\", \"b\")").unwrap()), "enum(list(\"a\", \"b\"))");
+        assert_eq!(schema_expr(&parse("list(tuple(text, json, num))").unwrap()), "list_of(schema_tuple(schema_text(), schema_json(), num()))");
+        assert_eq!(schema_expr(&parse("record(rows = list(num), total = num)").unwrap()), "schema_record(list(\"rows\" = list_of(num()), \"total\" = num()))");
+        assert_eq!(schema_expr(&parse("record(35 = text)").unwrap()), "schema_record(list(\"35\" = schema_text()))");
+        assert!(parse("record(035 = text)").is_err());
+        assert!(parse("record()").is_err());
+        assert!(parse("record(x = num, x = text)").is_err());
+        assert!(parse("record(x = list(num),)").is_err());
+        let open = parse("record(command = text|null, * = json)").unwrap();
+        assert_eq!(spelling(&open.ty).unwrap(), "record(command = text|null, * = json)");
+        assert_eq!(schema_expr(&open), "schema_record(list(\"command\" = schema_nullable(schema_text())), schema_json())");
+        assert!(parse("record(* = json)").is_err());
+        assert!(parse("record(x = text, * = json, y = num)").is_err());
+        assert!(parse("tuple()").is_err());
+        assert!(parse("tuple(text,)").is_err());
         assert!(parse("txt").is_err());
         assert!(parse("any|null").is_err());
         assert!(parse("path step 2").is_err());
@@ -688,10 +854,41 @@ pub fn code_part(line: &str) -> &str {
 
 /// The `as` kinds written on a declaration's code (`= 0 as num|null` -> ["num", "null"]).
 fn as_kinds(code: &str) -> Vec<String> {
+    if code.contains("/*") {
+        return as_kinds_clean(&super::decls::strip_comments_keep_strings(code));
+    }
+    as_kinds_clean(code)
+}
+
+fn as_kinds_clean(code: &str) -> Vec<String> {
     match as_clause_at(code).map(|at| (&code[..at], &code[at + 4..])) {
         Some((_, a)) => a.split(|c: char| c == '|' || c.is_whitespace()).filter(|s| !s.is_empty()).map(str::to_string).collect(),
         None => Vec::new(),
     }
+}
+
+/// Inherited field overrides can narrow a reference type, including one
+/// arm of a heterogeneous request-answer union. The nearest declared
+/// schema takes precedence over a wider native type on the root field.
+pub(super) fn refinement_allowed(
+    sem: &crate::sem::Sem, owner: &str, name: &str, narrow: &str,
+    mut schema_at: impl FnMut(&str, dreammaker::Location) -> Option<Annotation>,
+) -> bool {
+    let mut at = sem.ty(owner).and_then(|t|t.parent_type());
+    let accepts = |base:&str| base == narrow || sem.is_subtype(narrow, base);
+    while let Some(parent) = at {
+        if let Some(v) = parent.get().vars.get(name) {
+            let location = v.declaration.as_ref().map_or(v.value.location, |d| d.location);
+            if let Some(a) = schema_at(&parent.get().path,location) {
+                return a.ty.non_null().iter().any(|alt| matches!(alt, Alt::Obj(p) if accepts(p)));
+            }
+            if let Some(d) = &v.declaration {
+                return !d.var_type.type_path.is_empty() && accepts(&format!("/{}",d.var_type.type_path.join("/")));
+            }
+        }
+        at = parent.parent_type();
+    }
+    false
 }
 
 /// Builds the table once per tree: every field declaration whose line carries a `//:` annotation, parsed and checked against what DM
@@ -703,19 +900,31 @@ pub fn table(tree: &crate::tree::Tree, sem: &crate::sem::Sem) -> std::sync::Arc<
 fn build(tree: &crate::tree::Tree, sem: &crate::sem::Sem) -> Table {
     let mut t = Table::default();
     let mut seen: std::collections::HashSet<(String, u32)> = std::collections::HashSet::new();
-    for ty in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for ty in sem.objtree.iter_types() {
         let owner = ty.get().path.clone();
         for (name, v) in &ty.get().vars {
-            let Some(decl) = &v.declaration else { continue };
-            if decl.location.is_builtins() {
+            let (decl, location) = match v.declaration.as_ref() {
+                Some(d) => (d, d.location),
+                None if v.value.expression.as_ref().is_some_and(super::field_census::is_null_expr) => {
+                    let Some(d) = ty.get_var_declaration(name) else {continue};
+                    (d, v.value.location)
+                }
+                _ => continue,
+            };
+            if location.is_builtins() {
                 continue;
             }
-            let Some(file) = sem.file_of(decl.location) else { continue };
+            let Some(file) = sem.file_of(location) else { continue };
             let Some(sf) = tree.get(file) else { continue };
-            let line = sf.line(decl.location.line as usize);
+            let line = sf.line(location.line as usize);
+            // Cache macros declare a store, hit counter and owner together. The
+            // element annotation belongs to the store only.
+            if (name.starts_with("_sch_") || name.starts_with("_sc_")) && decl.var_type.type_path.first().is_none_or(|t| t != "list") {
+                continue;
+            }
             let Some(text) = annotation_text(line) else { continue };
-            seen.insert((file.to_string(), decl.location.line));
-            let problem = |rule: &'static str, msg: String| Problem { file: file.to_string(), line: decl.location.line, rule, msg };
+            seen.insert((file.to_string(), location.line));
+            let problem = |rule: &'static str, msg: String| Problem { file: file.to_string(), line: location.line, rule, msg };
             let ann = match parse(text) {
                 Ok(a) => a,
                 Err(e) => {
@@ -725,18 +934,27 @@ fn build(tree: &crate::tree::Tree, sem: &crate::sem::Sem) -> Table {
             };
             let path = if decl.var_type.type_path.is_empty() { None } else { Some(format!("/{}", decl.var_type.type_path.join("/"))) };
             let path = path.map(|p| if p.starts_with("/list") { "/list".to_string() } else { p });
+            if v.declaration.is_none() && (!ann.ty.nullable()
+                || !matches!(ann.ty.non_null().as_slice(), [Alt::Obj(narrow)] if refinement_allowed(sem, &owner, name, narrow, |_,loc| {
+                    let line = tree.get(sem.file_of(loc)?)?.line(loc.line as usize);
+                    parse(annotation_text(line)?).ok()
+                }))
+                || decl.var_type.flags.intersects(dreammaker::ast::VarTypeFlags::STATIC | dreammaker::ast::VarTypeFlags::CONST)) {
+                t.problems.push(problem("contradicts", format!("a null override must refine an instance field to a single nullable object subtype: {owner}.{name}")));
+                continue;
+            }
             let d = DmDecl { path, as_kinds: as_kinds(code_part(line)) };
             if let Err(e) = check_against(&ann, &d, &|a, b| sem.is_subtype(a, b)) {
                 t.problems.push(problem("contradicts", format!("`//: {text}` on {owner}.{name}: {e}")));
                 continue;
             }
             for p in paths_of(&ann.ty) {
-                if sem.ty(&p).is_none() {
+                if !matches!(p.as_str(), "/proc" | "/file") && sem.ty(&p).is_none() {
                     t.problems.push(problem("malformed", format!("`//: {text}` on {owner}.{name}: no type {p}")));
                 }
             }
             let expr = schema_expr(&ann);
-            let row = Row { owner: owner.clone(), var: name.clone(), file: file.to_string(), line: decl.location.line, ann, expr };
+            let row = Row { owner: owner.clone(), var: name.clone(), file: file.to_string(), line: location.line, ann, expr };
             t.by_type.entry(owner.clone()).or_default().insert(name.clone(), row.clone());
             t.rows.push(row);
         }
@@ -767,6 +985,12 @@ fn paths_of(t: &Ty) -> Vec<String> {
     for a in &t.0 {
         match a {
             Alt::Path(Some(p)) | Alt::Obj(p) => out.push(p.clone()),
+            Alt::Record(fields) => {
+                for (_, item) in fields { out.extend(paths_of(item)); }
+            }
+            Alt::Tuple(items) => {
+                for item in items { out.extend(paths_of(item)); }
+            }
             Alt::List(k, v) => {
                 for x in [k, v].into_iter().flatten() {
                     out.extend(paths_of(x));

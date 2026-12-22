@@ -1,0 +1,20 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/obj/structure/closet/secure_closet/medical1{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ac" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ad" = (/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ae" = (/obj/machinery/chem_master{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"af" = (/obj/machinery/computer/operating{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ag" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ah" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"ai" = (/obj/machinery/smartfridge{dir = 2},/turf/simulated/floor/tiled/white,/area/generated_station{name = "Pathology"})
+"aj" = (/turf/simulated/wall/glass,/area/generated_station)
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaaaaaaa
+aaabacadaeadaeadadafaa
+aaadadadadadadadadagaa
+aaadadahahadahahadadaa
+aaadadadadadadadadadaa
+aaadadadaaadadadadaiaa
+aaaaaaaaaaajajajajaaaa
+"}

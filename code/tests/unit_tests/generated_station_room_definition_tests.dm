@@ -44,7 +44,8 @@
 
 /datum/unit_test/generated_room_fragments_have_valid_sockets/Run()
 	var/datum/generated_room_fragment/reception_corner/fragment = new
-	TEST_ASSERT(fragment.template_path && fragment.width > 0 && fragment.height > 0, "Reception fragment has no usable footprint or template")
+	// The reception corner builds its desk in materialize() rather than from a map template.
+	TEST_ASSERT(fragment.width > 0 && fragment.height > 0 && length(fragment.occupied_offsets), "Reception fragment has no usable footprint")
 	var/list/socket_ids = list()
 	for(var/datum/generated_room_fragment_socket/socket in fragment.sockets)
 		TEST_ASSERT(socket.id && !socket_ids[socket.id], "Reception fragment has a missing or duplicate socket ID")

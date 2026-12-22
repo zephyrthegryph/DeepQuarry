@@ -34,7 +34,7 @@ TYPE_TABLE(/obj/mecha/combat/gorilla, mecha_starting_equipment, list( \
 		/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/lmg \
 		))
 
-/obj/mecha/combat/gorilla/mechstep(direction)
+/obj/mecha/combat/gorilla/mechstep(direction as num)
 	var/result = step(src,direction)
 	var/stepsound = rand(1,2)
 	if(result)
@@ -45,7 +45,7 @@ TYPE_TABLE(/obj/mecha/combat/gorilla, mecha_starting_equipment, list( \
 				play_sfx(src, SFX_MECHA_BIGMECH_RSTEP)
 	return result
 
-/obj/mecha/combat/gorilla/mechturn(direction)
+/obj/mecha/combat/gorilla/mechturn(direction as num)
 	set_dir(direction)
 	var/turnsound = rand(1,2)
 	switch(turnsound)
@@ -55,7 +55,7 @@ TYPE_TABLE(/obj/mecha/combat/gorilla, mecha_starting_equipment, list( \
 			play_sfx(src, SFX_MECHA_BIGMECH_RTURN)
 	return 1
 
-/obj/mecha/combat/gorilla/relaymove(mob/user,direction)
+/obj/mecha/combat/gorilla/relaymove(mob/user,direction as num)
 	if(user != src?.slot_item(MECHA_SLOT_PILOT)) //While not "realistic", this piece is player friendly.
 		user.forceMove(get_turf(src))
 		user << "You climb out from [src]"
@@ -114,7 +114,7 @@ TYPE_TABLE(/obj/mecha/combat/gorilla, mecha_starting_equipment, list( \
 	icon_state = "shell"
 	damage = 1000 // In order to 1-hit any other mech and royally fuck anyone unfortunate enough to get in the way.
 
-/obj/item/projectile/bullet/cannon/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/bullet/cannon/on_hit(atom/target, blocked = 0 as num)
 	explosion(target, 0, 0, 2, 4)
 	return 1
 

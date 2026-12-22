@@ -3,7 +3,7 @@
 
 /// Answers an href on `target` for `user`: the op that names it (the inbox tried first for a player's link; this reaches the admin holder's own,
 /// a re-run answer and a forward), else the datum's topic_forward(). Returns TRUE when an op took it, or null when nothing did.
-/proc/topic_dispatch(target, mob/user, list/href_list)
+/proc/topic_dispatch(target, mob/user, list/href_list /*: list(text = text) */) as num
 	if(!target || !href_list)
 		return null
 	if(istype(user, /client))
@@ -18,11 +18,11 @@
 		return topic_dispatch(forward, user, href_list)
 	return null
 
-/datum/input_topic_dispatch(mob/user, list/href_list)
+/datum/input_topic_dispatch(mob/user, list/href_list /*: list(text = text) */)
 	return topic_dispatch(src, user, href_list)
 
 /// The thing `raw` names (a handle_of() handle, else a plain REF() text) in <source>, then istype(`wanted`); null if either fails or it is being deleted.
-/proc/topic_resolve_ref(target, raw, wanted, source)
+/proc/topic_resolve_ref(target /*: /client|/datum */, raw as num|text, wanted /*: path|list(path) */, source /*: num|text */) as /datum
 	if(isnull(source))
 		if(ispath(wanted, /client))
 			source = TOPIC_IN_CLIENTS
@@ -43,9 +43,9 @@
 		if(TOPIC_IN_MOBS)
 			found = locate_in_list(REGISTRY_MEMBERS(REGISTRY_MOBS), raw)
 		if(TOPIC_IN_CONTENTS)
-			var/atom/A = target
-			if(!istype(A))
+			if(!istype(target, /atom))
 				return null
+			var/atom/A = target
 			found = locate_in_list(contents_of(A), raw)
 		else
 			var/list/pool = call_named(target, source)

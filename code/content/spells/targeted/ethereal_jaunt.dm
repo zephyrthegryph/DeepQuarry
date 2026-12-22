@@ -14,7 +14,7 @@
 
 	hud_state = "wiz_jaunt"
 
-/datum/spell/targeted/ethereal_jaunt/cast(list/targets) //magnets, so mostly hardcoded
+/datum/spell/targeted/ethereal_jaunt/cast(list/targets /*: list(/atom) */) //magnets, so mostly hardcoded
 	for(var/mob/living/target in targets)
 		target.set_transforming(1) //protects the mob from being transformed (replaced) midjaunt and getting stuck in bluespace
 		if(target?.buckled_to())
@@ -41,7 +41,7 @@
 		after(src, duration, PROC_REF(jaunt_resurface), with = list(target, holder, animation), keeps_dead = TRUE)
 
 /// The jaunt ends: steam where the jaunter will come out.
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_resurface(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_resurface(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation) as null
 	if(!target || !holder || !animation)
 		jaunt_finish(target, holder, animation)
 		return
@@ -52,14 +52,14 @@
 	holder.reappearing = 1
 	after(src, 2 SECONDS, PROC_REF(jaunt_reform), with = list(target, holder, animation), keeps_dead = TRUE)
 
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_reform(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_reform(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation) as null
 	if(!target || !holder || !animation)
 		jaunt_finish(target, holder, animation)
 		return
 	jaunt_reappear(animation, target)
 	after(src, 0.5 SECONDS, PROC_REF(jaunt_finish), with = list(target, holder, animation), keeps_dead = TRUE)
 
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_finish(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_finish(mob/living/target, obj/effect/dummy/spell_jaunt/holder, atom/movable/overlay/animation) as null
 	var/mobloc = holder?.last_valid_turf() || get_turf(target)
 	if(target)
 		if(mobloc && !target.forceMove(mobloc))
@@ -73,14 +73,14 @@
 	spent(animation)
 	spent(holder)
 
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_disappear(atom/movable/overlay/animation, mob/living/target)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_disappear(atom/movable/overlay/animation, mob/living/target) as null
 	animation.set_icon_state("liquify")
 	flick("liquify",animation)
 
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_reappear(atom/movable/overlay/animation, mob/living/target)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_reappear(atom/movable/overlay/animation, mob/living/target) as null
 	flick("reappear",animation)
 
-/datum/spell/targeted/ethereal_jaunt/proc/jaunt_steam(mobloc)
+/datum/spell/targeted/ethereal_jaunt/proc/jaunt_steam(mobloc /*: /turf */) as null
 	var/datum/effect/effect/system/steam_spread/steam = new /datum/effect/effect/system/steam_spread()
 	steam.set_up(10, 0, mobloc)
 	steam.start()
@@ -96,7 +96,7 @@
 	anchored = TRUE
 	var/tmp/turf/last_valid_turf
 
-/obj/effect/dummy/spell_jaunt/proc/remember_turf()
+/obj/effect/dummy/spell_jaunt/proc/remember_turf() as null
 	rel_set(src, nameof(last_valid_turf), get_turf(loc))
 
 CAPABILITIES(/obj/effect/dummy/spell_jaunt)
@@ -105,9 +105,16 @@ CAPABILITIES(/obj/effect/dummy/spell_jaunt)
 	extend(/datum/act/hit/projectile, instead(then(GLOBAL_PROC_REF(act_absorbed))))
 	ref_one(nameof(last_valid_turf))
 
-/obj/effect/dummy/spell_jaunt/relaymove(mob/user, direction)
+/obj/effect/dummy/spell_jaunt/relaymove(mob/user, direction as num)
 	if (!src.canmove || reappearing) return
-	var/turf/newLoc = get_step(src,direction)
+	// Through a route's page seams onto the canonical neighbour's live turf, as a step (exterior_next_cell(): get_step() off a route); a page
+	// that is not resident is requested and the jaunt waits for it, as a walker's step does.
+	var/next = exterior_next_cell(src, direction, user)
+	if(next == EXTERIOR_STEP_REFUSED)
+		src.canmove = 0
+		after(src, 0.2 SECONDS, PROC_REF(allow_move))
+		return
+	var/turf/newLoc = isturf(next) ? next : null
 	if(newLoc && !(newLoc.flags & NOJAUNT))
 		loc = newLoc // ALLOW(containment): jaunt holder abstract move: must not trigger Entered/Crossed
 		var/turf/T = get_turf(loc)
@@ -119,7 +126,7 @@ CAPABILITIES(/obj/effect/dummy/spell_jaunt)
 	after(src, 0.2 SECONDS, PROC_REF(allow_move))
 
 
-/obj/effect/dummy/spell_jaunt/proc/allow_move()
+/obj/effect/dummy/spell_jaunt/proc/allow_move() as null
 	canmove = 1
 
 /// the last_valid_turf this refers to (a relation view: null once it is deleted).

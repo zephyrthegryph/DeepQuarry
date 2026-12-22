@@ -38,7 +38,7 @@
 	/// The part of the last frame spent in Rust (vg_frame), the rest being delivery.
 	var/last_vg_ms = 0 as num
 	/// The `frame.us.*` counters at the last slow-frame report, so the next report names the phases that grew (NATIVE_SLOW_FRAME_MS).
-	var/list/slow_frame_prev
+	var/list/slow_frame_prev //: list(text = num)
 	var/slow_frames = 0 as num
 	/// The slow-frame log's rate limit: when this minute began (REALTIMEOFDAY), the lines it has logged, and the reports it held back since the last line.
 	var/slow_log_minute_start = 0 as num
@@ -57,18 +57,18 @@
 	var/last_post_deferral_log_ms = 0 as num
 	var/last_post_report_ms = 0 as num
 	/// The Rust phases (ms, frame.slow_us.*) the last slow-frame report named, and the frame of that report: the slow-tick trace shows them beside vg_frame.
-	var/list/last_rust_phases
+	var/list/last_rust_phases //: list(text = num)
 	var/last_rust_phases_frame = -1 as num
 	/// NOTICE records delivered since boot, "[header]" -> count: which notices flood the delivery (a notice per APC per tick showed here as 65538).
-	var/list/notice_counts
+	var/list/notice_counts //: list(text = num)
 	/// NATIVE_NOTICE_SLOW lines waiting for the end of the frame: written inside the record they describe, the write was charged to that record.
-	var/list/slow_notice_lines
+	var/list/slow_notice_lines //: list(text)
 	/// world.tick_lag as last sent to Rust.
 	var/tick_lag_sent = 0 as num
 	/// The wheel tick of the last frame (elapsed ticks are measured from it).
 	var/last_tick = 0 as num
 	/// "[entity]" -> ("[key]:[index]" -> value) read once this frame; cleared every frame and per entity by CHANGED.
-	var/list/read_cache
+	var/list/read_cache //: list(text = list(text = num|null))
 	/// Reads answered from the cache and reads that crossed the FFI, since boot.
 	var/cache_hits = 0 as num
 	var/cache_misses = 0 as num
@@ -77,7 +77,7 @@
 	/// How long a paced frame delivers records (ms) before leaving the rest for the next frame; a test sets it to 0.
 	var/delivery_budget_ms = NATIVE_DELIVERY_BUDGET_MS as num
 	/// The records of earlier frames that deliver() ran out of budget for, in emission order (the next frame delivers them before its own).
-	var/list/deferred_box
+	var/list/deferred_box //: list(num)
 	/// The deferral streak being traced (NATIVE_DELIVERY_DEFERRED): frames that left records, records delivered late, the most waiting at once.
 	var/deferred_frames = 0 as num
 	var/deferred_late = 0 as num
@@ -96,7 +96,7 @@
 	send_tick_lag()
 
 /// Tells Rust how long a wheel tick is (boot, and whenever world.tick_lag changes).
-/datum/system/native/proc/send_tick_lag()
+/datum/system/native/proc/send_tick_lag() as null
 	tick_lag_sent = world.tick_lag
 	vg_frame_set_tick_lag(world.tick_lag)
 
@@ -112,7 +112,7 @@
 /// frame (that is what aligns the clocks), one tick on a normal one, more after a hitch. Rust bounds how much game time
 /// it paces from that. `elapsed_ds` (the kernel caps it at NATIVE_MAX_CATCHUP ticks) only scales the wake `budget`
 /// (normal/background wakes per tick), so a late tick takes the skipped ticks' share. Returns TRUE when a frame ran.
-/datum/system/native/proc/kernel_frame(elapsed_ds, budget = NATIVE_WAKE_BUDGET)
+/datum/system/native/proc/kernel_frame(elapsed_ds as num, budget = NATIVE_WAKE_BUDGET as num) as num
 	if(tick_lag_sent != world.tick_lag)
 		send_tick_lag()
 	var/tick_now = world_tick_of(world.time)
@@ -122,7 +122,7 @@
 	return run_frame(ticks, budget * budget_ticks)
 
 /// Runs a frame for `elapsed` wheel ticks (0: no pacing, only drain: tests that stepped Rust by hand).
-/datum/system/native/proc/run_frame(elapsed, budget = NATIVE_WAKE_BUDGET)
+/datum/system/native/proc/run_frame(elapsed as num, budget = NATIVE_WAKE_BUDGET as num) as num
 	var/start = TICK_USAGE_REAL
 	frames++
 	read_cache = null
@@ -158,7 +158,7 @@
 
 /// Logs a frame that took NATIVE_SLOW_FRAME_MS or more with the Rust phases (`frame.us.<phase>`, microseconds) that grew since the
 /// previous slow frame: a multi-second frame names its phase here instead of showing as an anonymous native_step overrun.
-/datum/system/native/proc/report_slow_frame(vg_ms = 0 as num)
+/datum/system/native/proc/report_slow_frame(vg_ms = 0 as num) as null
 	slow_frames++
 	if(abs(REALTIMEOFDAY - slow_log_minute_start) >= 1 MINUTES)
 		slow_log_minute_start = REALTIMEOFDAY
@@ -180,7 +180,7 @@
 	for(var/name in rust)
 		if(findtext(name, "frame.slow_n.") == 1 && isnum(rust[name]))
 			now_us[name] = rust[name]
-	var/list/grew = list()
+	var/list/grew /*: list(text = num) */ = list()
 	for(var/name in now_us)
 		var/delta = now_us[name] - (slow_frame_prev ? slow_frame_prev[name] : 0)
 		if(findtext(name, "frame.slow_n.") == 1)
@@ -198,12 +198,12 @@
 	log_world("NATIVE_SLOW_FRAME: frame [frames] took [round(last_frame_ms, 0.1)] ms, of which vg_frame [round(vg_ms, 0.1)] ms and delivery [round(last_frame_ms - vg_ms, 0.1)] ms (records [last_records], changed [last_changed], notices [last_notices]); delivery ms by kind: changed [round(delivery_changed_ms, 0.1)], notices [round(delivery_notices_ms, 0.1)], crossed [round(delivery_crossed_ms, 0.1)], slowest record [round(last_slowest_ms, 0.1)] ms ([last_slowest]); Rust phases of the slow frames since the previous report, ms (frame.slow_us.*, empty when Rust saw no frame over 20 ms; os_machine_busy against os_machine_capacity is the share of the whole machine in use, os_process_cpu the server's own CPU): [json_encode(grew)]; counts over the same frames (page_faults, io_ops) and the server's priority class (16384 below normal, 32 normal, 32768 above normal): [json_encode(os_counts)]")
 
 /// Test hook: drains what Rust holds now without pacing it (after vg_world_run_steps()).
-/datum/system/native/proc/drain()
+/datum/system/native/proc/drain() as num
 	return run_frame(0, NATIVE_WAKE_BUDGET * 4)
 
 /// Hands every record of `box` to its consumer, in emission order. A `budgeted` (paced) frame stops after NATIVE_DELIVERY_BUDGET_MS and keeps the
 /// rest for the next frame, which delivers it first; a hand-stepped frame (tests, drain()) delivers all of it.
-/datum/system/native/proc/deliver(list/box, budgeted = FALSE as num)
+/datum/system/native/proc/deliver(list/box /*: list(num) */, budgeted = FALSE as num) as null
 	var/started = TICK_USAGE_REAL
 	var/had_deferred = !!deferred_box
 	if(had_deferred)
@@ -275,10 +275,10 @@
 		deferred_peak = 0
 
 /// Writes the NATIVE_NOTICE_SLOW lines the frame's records raised (at most NATIVE_NOTICE_SLOW_LINES a frame; the rest are counted in the last line).
-/datum/system/native/proc/flush_slow_notice_lines()
+/datum/system/native/proc/flush_slow_notice_lines() as null
 	if(!length(slow_notice_lines))
 		return
-	var/list/lines = slow_notice_lines
+	var/list/lines /*: list(text) */ = slow_notice_lines
 	slow_notice_lines = null
 	var/dropped = length(lines) - NATIVE_NOTICE_SLOW_LINES
 	if(dropped > 0)
@@ -308,7 +308,7 @@
 	return TRUE
 
 /// CHANGED (`a`, `key`): a world watch's change wake goes to its lane, anything else is a change of the entity's datum.
-/datum/system/native/proc/on_changed(a, key, list/box, p, count)
+/datum/system/native/proc/on_changed(a as num, key, list/box /*: list(num) */, p /*: num */, count as num) as null
 	if(read_cache)
 		read_cache -= num2text(a, 12)
 	var/datum/target = SSvg.entity_lookup(a)
@@ -324,12 +324,15 @@
 #define NATIVE_NOTICE_SLOW_MS 25
 
 /// NOTICE (`entity`, `header`, fields at box[p]): a pipe device's step, else a generated typed event.
-/datum/system/native/proc/on_notice(entity, header, list/box, p, count)
+/datum/system/native/proc/on_notice(entity as num, header as num, list/box /*: list(num) */, p as num, count as num) as null
 	if(header == NATIVE_NOTICE_PIPE_DEVICE)
 		pipe_devices_last++
 		var/obj/machinery/atmospherics/device = SSvg.entity_lookup(entity)
 		if(istype(device) && device.rust_owns_device(entity))
 			device.rust_device_stepped(box[p], box[p + 1], box[p + 2])
+		return
+	if(header == NATIVE_NOTICE_PIPE_DOCK)
+		SSair.rust_pipe_dock_changed()
 		return
 	var/header_key = "[header]"
 	LAZYINITLIST(notice_counts)
@@ -355,10 +358,11 @@
 			publish_ms = TICK_USAGE_TO_MS(publish_start)
 	var/total_ms = TICK_USAGE_TO_MS(start)
 	if(total_ms >= NATIVE_NOTICE_SLOW_MS)
-		LAZYADD(slow_notice_lines, "NATIVE_NOTICE_SLOW: header [header] entity [entity] ([target ? target.type : "none"]) payload [count] took [round(total_ms, 0.1)] ms: handler (vg_dispatch_notice) [round(dispatch_ms, 0.1)], entity lookup [round(lookup_ms, 0.1)], notice_wanted [round(wanted_ms, 0.1)], publish [round(publish_ms, 0.1)], unaccounted [round(total_ms - dispatch_ms - lookup_ms - wanted_ms - publish_ms, 0.1)]")
+		var/log_line = "NATIVE_NOTICE_SLOW: header [header] entity [entity] ([target ? target.type : "none"]) payload [count] took [round(total_ms, 0.1)] ms: handler (vg_dispatch_notice) [round(dispatch_ms, 0.1)], entity lookup [round(lookup_ms, 0.1)], notice_wanted [round(wanted_ms, 0.1)], publish [round(publish_ms, 0.1)], unaccounted [round(total_ms - dispatch_ms - lookup_ms - wanted_ms - publish_ms, 0.1)]"
+		LAZYADD(slow_notice_lines, log_line)
 
 /// CROSSED (`watch`, `band`): the watch's own delivery.
-/datum/system/native/proc/on_crossed(handle, band, list/box, p, count)
+/datum/system/native/proc/on_crossed(handle /*: num */, band as num, list/box /*: list(num) */, p /*: num */, count as num) as null
 	var/datum/native_watch/W = kernel_native_native_watch_of(handle)
 	if(!W)
 		world_wake_dropped()
@@ -374,21 +378,21 @@
 
 /// NATIVE_KEY / channel value -> the name `native("...")` specs use for it. Register a Rust-owned value once
 /// with native_key_name_add(); a key without a name publishes to no reaction (only the bridge sees it).
-GLOBAL_LIST_EMPTY(native_key_names)
+GLOBAL_LIST_EMPTY(native_key_names) //: list(text = text)
 
 /// Names the Rust key `key` (a NATIVE_KEY or a channel mask) `name`, the text `native(name)` reads.
-/proc/native_key_name_add(key, name)
+/proc/native_key_name_add(key as num, name as text) as null
 	GLOB.native_key_names[num2text(key, 12)] = name
 
 /// The `native("...")` name of `key`, or null.
-/proc/native_key_name(key)
+/proc/native_key_name(key as num) as text
 	return GLOB.native_key_names[num2text(key, 12)]
 
 /// `E`'s value under `key` (a Rust channel mask) changed. Reactions hear it through
 /// publish_change() under the key's `native("...")` name (READERS demand-gates it). The entity_raise_change() call is
 /// the bridge for old readers that key on channel bits: change_listen listeners, declared appearances, caches
 /// and periodic work (code/engine/entity.dm dispatch_change).
-/proc/native_publish_change(datum/E, key)
+/proc/native_publish_change(datum/E, key as num) as num
 	if(QDELETED(E) || !key)
 		return FALSE
 	GLOB.native_deliveries[NATIVE_SRC_OTHER]++
@@ -400,7 +404,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 
 /// Something of `kind` (an event header) happened to `E`, with `args`. Published as a /datum/notice/native:
 /// nothing is allocated unless E's reactions or an observer want that type.
-/proc/native_publish_notice(datum/E, kind, list/args)
+/proc/native_publish_notice(datum/E, kind as num, list/args) as num
 	if(QDELETED(E))
 		return FALSE
 	PUBLISH(E, native, kind = kind, record = args)
@@ -410,7 +414,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 /// (`rx_reaction`, set by native_watch_for_reaction()) delivers through rx_crossed() on its holder (bands,
 /// hysteresis, urgent path); any other watch calls its owner's own callback (a world watch queues on its lane,
 /// a heat watch picks the wake or set-crossing form).
-/proc/native_crossed(datum/native_watch/watch, band, list/detail)
+/proc/native_crossed(datum/native_watch/watch, band as num, list/detail /*: list(num) */) as num
 	if(QDELETED(watch) || !watch.handle)
 		return FALSE
 	if(watch.rx_reaction)
@@ -425,7 +429,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 
 /// Marks `watch` as the Rust side of the on_cross reaction `R` (and the observer `L`, when dynamic) on its
 /// owner: its crossings deliver through rx_crossed().
-/proc/native_watch_for_reaction(datum/native_watch/watch, datum/reaction/R, datum/rx_listener/L)
+/proc/native_watch_for_reaction(datum/native_watch/watch, datum/reaction/R, datum/rx_listener/L) as /datum/native_watch
 	// Flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
 	watch.rx_reaction = R
 	// ALLOW(ownership): flyweight or pooled framework bookkeeping: the framework is the accessor, not a holder of a relation
@@ -433,7 +437,7 @@ GLOBAL_LIST_EMPTY(native_key_names)
 	return watch
 
 /// A native notice: the event header (`kind`, a NATIVE_NOTICE_* or generated event code) and the record's fields (`record`).
-ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
+ACTION(native, kind /*: num|text */, record /*: list(num|text|/datum|path) */, FIXED, notice = /datum/notice/native)
 
 // ---------------------------------------------------------------- declared pushes
 
@@ -441,7 +445,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 /// entity number); `index` selects an element of an array field. Returns the stored value (Rust clamps or
 /// rejects). This is the one write door: a DM var that mirrors a field is TRACKED with a rust_push read,
 /// and its push_to_rust() calls this; a Rust-only field has one hand-written setter that calls it.
-/proc/native_write(E, key, value, index = -1 as num)
+/proc/native_write(E /*: num|/datum */, key as num, value as num, index = -1 as num) as num
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null
@@ -451,7 +455,7 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 /// A freshly bound (or rebound) entity sends its settings: its push_to_rust() runs at phase S (refresh_drain_pushes()), before the next native step, coalesced with any other change of
 /// what it reads. The bind itself is not a tracked write, so the hook that learns of a (re)bind (power_registered()) calls this instead of
 /// calling push_to_rust() by hand.
-/proc/native_resync(datum/E)
+/proc/native_resync(datum/E) as null
 	if(!E || QDELING(E))
 		return
 	refresh_mark(E, DEP_PUSH, 0)
@@ -460,14 +464,14 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 
 /// The Rust-owned value of `key` (NATIVE_KEY) on `E` (a bound atom or an entity number), read through the
 /// frame's cache. `index` selects an element of an array field.
-/proc/native_read(E, key, index = 0 as num)
+/proc/native_read(E /*: /datum|num */, key as num, index = 0 as num) as num
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	if(!entity)
 		return null
 	var/datum/system/native/N = native_system()
 	// Text keys (num2text with full digits: "[entity]" rounds a large handle to six): a number would index the list.
 	var/entity_key = num2text(entity, 12)
-	var/list/cached = N.read_cache?[entity_key]
+	var/list/cached /*: list(text = null|num) */ = N.read_cache?[entity_key]
 	var/slot = "[num2text(key, 12)]:[num2text(index, 12)]"
 	if(cached && (slot in cached))
 		N.cache_hits++
@@ -483,18 +487,18 @@ ACTION(native, kind, record, FIXED, notice = /datum/notice/native)
 	return value
 
 /// `E`'s entity handle (its vg_entity), or 0.
-/proc/native_entity_of(datum/E)
+/proc/native_entity_of(datum/E) as num
 	if(istype(E, /atom/movable))
 		var/atom/movable/mover = E
 		return mover.vg_entity
 	return 0
 
 /// Forgets what native_read() cached for `E` (a write through DM that Rust does not report back).
-/proc/native_read_invalidate(E)
+/proc/native_read_invalidate(E /*: /datum|num */) as null
 	var/entity = isnum(E) ? E : native_entity_of(E)
 	var/datum/system/native/N = native_system()
 	if(entity && N.read_cache)
-		N.read_cache -= num2text(entity, 12)
+		N.read_cache?.Remove(num2text(entity, 12))
 
 // ---- the step length (cadence holds reach Rust here; the grant holder is code/engine/cadence.dm) ----
 
@@ -513,11 +517,11 @@ CAPABILITIES(/datum/system/native)
 	return step_cadence
 
 /// Runs the world at the shortest step any cadence grant names.
-/datum/system/native/proc/apply_step_cadence()
+/datum/system/native/proc/apply_step_cadence() as null
 	set_step_dt(get_step_cadence().dt_seconds())
 
 /// Sets the step length: Rust integrates it from the next step (the native frame runs every tick either way).
-/datum/system/native/proc/set_step_dt(dt)
+/datum/system/native/proc/set_step_dt(dt as num) as null
 	if(dt == current_dt)
 		return
 	current_dt = vg_world_set_dt(dt)

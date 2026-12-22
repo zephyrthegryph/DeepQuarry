@@ -16,7 +16,7 @@
 /datum/preference/text/human/custom_base/get_pref_choices(datum/preferences/preferences)
 	return GLOB.custom_species_bases ? GLOB.custom_species_bases : null
 
-/datum/preference/text/human/custom_base/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/custom_base/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
 
@@ -27,7 +27,7 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/dirty_synth/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/dirty_synth/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -38,6 +38,6 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/gross_meatbag/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/gross_meatbag/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 

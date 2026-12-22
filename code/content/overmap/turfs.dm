@@ -1,5 +1,5 @@
 //Dimension of overmap (squares 4 lyfe)
-GLOBAL_ALIST_EMPTY(map_sectors)
+GLOBAL_ALIST_EMPTY(map_sectors) //: alist(text = /obj/effect/overmap/visitable)
 
 /area/overmap
 	name = "System Map"
@@ -17,7 +17,7 @@ GLOBAL_ALIST_EMPTY(map_sectors)
 	opacity = 1
 	density = TRUE
 	alpha = 255
-	var/map_is_to_my
+	var/map_is_to_my //: num|null
 	var/tmp/turf/open/fixed/map/edge/wrap_buddy
 
 CAPABILITIES(/turf/open/fixed/map/edge)
@@ -26,7 +26,7 @@ CAPABILITIES(/turf/open/fixed/map/edge)
 	ref_one(nameof(wrap_buddy))
 
 /// Finds the map it wraps to, once the overmap exists.
-/turf/open/fixed/map/edge/proc/find_wrap(datum/act/timer/A)
+/turf/open/fixed/map/edge/proc/find_wrap(datum/act/timer/A) as null
 	//This could be done by using the using_map.overmap_size much faster, HOWEVER, doing it programatically to 'find'
 	//  the edges this way allows for 'sub overmaps' elsewhere and whatnot.
 	for(var/side in GLOB.alldirs) //The order of this list is relevant: It should definitely break on finding a GLOB.cardinal FIRST.
@@ -44,7 +44,7 @@ CAPABILITIES(/turf/open/fixed/map/edge)
 				break
 
 /// The bump notice: `AM` walked into it (was Bumped()).
-/turf/open/fixed/map/edge/proc/bumped_by(datum/act/bump_act)
+/turf/open/fixed/map/edge/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/movable/AM = N.bumper
 	if(wrap_buddy()?.map_is_to_my)
@@ -55,9 +55,9 @@ CAPABILITIES(/turf/open/fixed/map)
 	setup(PROC_REF(name_and_number_from_coordinates))
 
 /// Names and numbers itself from its overmap coordinates.
-/turf/open/fixed/map/proc/name_and_number_from_coordinates()
+/turf/open/fixed/map/proc/name_and_number_from_coordinates() as null
 	name = "[x]-[y]"
-	var/list/numbers = list()
+	var/list/numbers /*: list(text) */ = list()
 	coord_marks = list()
 
 	if(x == 1 || x == using_map.overmap_size)
@@ -98,10 +98,10 @@ CAPABILITIES(/turf/open/fixed/map)
 	return wrap_buddy
 
 /// The coordinate digits an edge tile shows: list(list(state, pixel_x, pixel_y), ...), worked out at init from where it lies.
-/turf/open/fixed/map/var/list/coord_marks
+/turf/open/fixed/map/var/list/coord_marks //: list(list(num|text))
 
 /// An edge tile of the map shows its coordinates.
 /turf/open/fixed/map/draw(datum/look/look)
 	..()
-	for(var/list/mark in coord_marks)
+	for(var/list/mark /*: list(num|text) */ in coord_marks)
 		look.overlay(look_overlay_image('icons/effects/numbers.dmi', mark[1], pixel_x = mark[2], pixel_y = mark[3]))

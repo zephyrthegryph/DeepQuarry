@@ -9,7 +9,7 @@
 #define VV_SLOT_PREFIX "@slot."
 
 /// The fields `D`'s type can hold in lazy states: list(list(holder type, field name, value kind), ...).
-/proc/vv_slot_rows_of(datum/D)
+/proc/vv_slot_rows_of(datum/D) as /list /*returns: list(tuple(text, text, text))*/
 	var/list/out = list()
 	for(var/list/lazy as anything in lazy_rows_of(D))
 		var/list/defaults = lazy_state_defaults(lazy[3])
@@ -18,7 +18,7 @@
 	return out
 
 /// The value kind a field of state type `state_type` with default `default` shows as.
-/proc/vv_slot_kind_of(state_type, field, default)
+/proc/vv_slot_kind_of(state_type /*: path */, field as text, default) as text
 	if(lazy_field_is_weak(state_type, field))
 		return LAZY_KIND_WEAK
 	if(isnum(default))
@@ -28,12 +28,12 @@
 	return ""
 
 /// The View Variables name of field `slot`.
-/proc/vv_slot_label(slot)
+/proc/vv_slot_label(slot as text) as text
 	return "[VV_SLOT_PREFIX][slot]"
 
 /// Resolves a by-name access to a field `D` can hold: `@slot.name` (what View Variables lists), or the bare field name where no var of D has it
 /// (SDQL). The field's name, or null.
-/proc/vv_slot_named(datum/D, name)
+/proc/vv_slot_named(datum/D, name as text) as text
 	if(!isdatum(D) || !istext(name))
 		return null
 	var/slot = name
@@ -46,33 +46,33 @@
 	return null
 
 /// The row of field `slot` on `D`, or null.
-/proc/vv_slot_row(datum/D, slot)
+/proc/vv_slot_row(datum/D, slot as text) as /list /*returns: tuple(text, text, text)*/
 	var/list/lazy = lazy_row_of_field(D, slot)
 	if(lazy)
 		return list(lazy[1], slot, vv_slot_kind_of(lazy[3], slot, lazy_state_defaults(lazy[3])[slot]))
 	return null
 
 /// Every field `D` can hold, for View Variables: list("@slot.name" = value or null, ...).
-/proc/vv_slots_of(datum/D)
+/proc/vv_slots_of(datum/D) as /list /*returns: list(text = json|path|/datum|/file|/icon|/proc)*/
 	var/list/out = list()
 	for(var/list/row as anything in vv_slot_rows_of(D))
 		out[vv_slot_label(row[2])] = vv_slot_value(D, row[2])
 	return out
 
 /// The value of field `slot` of `D` as View Variables shows it: a weak reference answers the datum it names, any other field its value or its default.
-/proc/vv_slot_value(datum/D, slot)
+/proc/vv_slot_value(datum/D, slot as text) /*returns: json|path|/datum|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	var/list/lazy = lazy_row_of_field(D, slot)
 	return lazy ? lazy_field_read(D, lazy, slot) : null
 
 /// Writes field `slot` of `D` through its feature's write proc (null resets it). Returns TRUE.
-/proc/vv_slot_write(datum/D, slot, value)
+/proc/vv_slot_write(datum/D, slot as text, value) as num
 	var/list/lazy = lazy_row_of_field(D, slot)
 	if(lazy)
 		lazy_field_write(D, lazy, slot, value)
 	return TRUE
 
 /// The value of var `name` of `D` as View Variables and mass edit show it: a field's value, else the var.
-/proc/vv_var_value(datum/D, name)
+/proc/vv_var_value(datum/D, name as text) /*returns: json|path|/datum|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	if(!(name in D.vars))
 		var/slot = vv_slot_named(D, name)
 		if(slot)
@@ -83,7 +83,7 @@
 	return D.get_var_by_name(name)
 
 /// What Restore to Default sets var `name` of `D` to: a field its state type's default, a var its compiled default.
-/proc/vv_var_default(datum/D, name)
+/proc/vv_var_default(datum/D, name as text) /*returns: json|path|/datum|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	var/slot = !(name in D.vars) ? vv_slot_named(D, name) : null
 	if(slot)
 		var/list/lazy = lazy_row_of_field(D, slot)
@@ -95,7 +95,7 @@
 	return D.initial_var_by_name(name)
 
 /// The View Variables editor class a field of value kind `kind` opens on while it is unset.
-/proc/vv_slot_class(kind)
+/proc/vv_slot_class(kind /*: text */) as text
 	switch(kind)
 		if("num", "bool")
 			return VV_NUM

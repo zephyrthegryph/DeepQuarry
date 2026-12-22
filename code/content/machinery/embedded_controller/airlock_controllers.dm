@@ -22,41 +22,41 @@
 	var/override_enabled = FALSE as num
 
 /// The tags an airlock console's panel edits: each is a var of the console, and a keyed relation re-links when it changes.
-GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag_interior_door", "tag_airpump", "tag_chamber_sensor", "tag_exterior_sensor", "tag_interior_sensor", "tag_airlock_mech_sensor", "tag_shuttle_mech_sensor"))
+GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag_interior_door", "tag_airpump", "tag_chamber_sensor", "tag_exterior_sensor", "tag_interior_sensor", "tag_airlock_mech_sensor", "tag_shuttle_mech_sensor")) //: list(text)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/editable_tags()
+/obj/machinery/embedded_controller/radio/airlock/proc/editable_tags() as /list /*returns: list(text)*/
 	return GLOB.airlock_editable_tags
 
 /// While docked, the airlock refuses its own cycle and door commands unless an override is on.
-/obj/machinery/embedded_controller/radio/airlock/proc/dock_locked()
+/obj/machinery/embedded_controller/radio/airlock/proc/dock_locked() as num
 	return docked_port && !docked_port.override_enabled && !override_enabled
 
 // ---- what its docking port asks of it (direct calls: the airlock steps at once, nothing to wake for) ----
 
-/obj/machinery/embedded_controller/radio/airlock/proc/dock_prepare(datum/docking_port/P)
+/obj/machinery/embedded_controller/radio/airlock/proc/dock_prepare(datum/docking_port/P) as null
 	rel_set(src, nameof(docked_port), P)
 	if(!override_enabled)
 		begin_dock_cycle()
 
-/obj/machinery/embedded_controller/radio/airlock/proc/dock_ready()
+/obj/machinery/embedded_controller/radio/airlock/proc/dock_ready() as num
 	return done_cycling()
 
-/obj/machinery/embedded_controller/radio/airlock/proc/dock_finish()
+/obj/machinery/embedded_controller/radio/airlock/proc/dock_finish() as null
 	if(!override_enabled)
 		set_mech_regulation(TRUE)
 		open_doors()
 
-/obj/machinery/embedded_controller/radio/airlock/proc/undock_prepare()
+/obj/machinery/embedded_controller/radio/airlock/proc/undock_prepare() as null
 	if(!override_enabled)
 		stop_cycling()
 		close_doors()
 		set_mech_regulation(FALSE)
 
 /// Ready to leave: either door shut and bolted (read from the doors).
-/obj/machinery/embedded_controller/radio/airlock/proc/undock_ready()
+/obj/machinery/embedded_controller/radio/airlock/proc/undock_ready() as num
 	return check_exterior_door_secured() || check_interior_door_secured()
 
-/obj/machinery/embedded_controller/radio/airlock/proc/undock_finish()
+/obj/machinery/embedded_controller/radio/airlock/proc/undock_finish() as null
 	rel_set(src, nameof(docked_port), null)
 
 /obj/machinery/embedded_controller/radio/airlock/tgui_status(mob/user, datum/tgui_state/state)
@@ -65,7 +65,7 @@ GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag
 		return min(STATUS_UPDATE, .)
 
 /// Only a controller built to come apart opens its panel or comes off the wall (the others take the click and do nothing).
-/obj/machinery/embedded_controller/radio/airlock/proc/may_deconstruct(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/airlock/proc/may_deconstruct(datum/act/op/A) /*returns: path*/
 	return (deconstructable) ? null : MSG(req_failed)
 
 /// The window's data.
@@ -77,7 +77,7 @@ GLOBAL_LIST_INIT(airlock_editable_tags, list("id_tag", "tag_exterior_door", "tag
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/embedded_controller/radio/airlock/proc/ui_data_part_airlock(datum/act/eval/A)
+/obj/machinery/embedded_controller/radio/airlock/proc/ui_data_part_airlock(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["tags"] = null
@@ -130,24 +130,24 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock)
 	extend("machine_panel_close", needs(req(PROC_REF(may_deconstruct), silent = TRUE)))
 	extend("machine_deconstruct", needs(req(PROC_REF(may_deconstruct), silent = TRUE)))
 
-/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_question(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_question(datum/act/op/A) as text
 	return "What would you like to set [A.args["tag"]] to?"
 
-/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_title(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_title(datum/act/op/A) as text
 	return "New [A.args["tag"]]?"
 
-/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_default(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/airlock/proc/edit_tag_default(datum/act/op/A) as text
 	var/tag_name = A.args["tag"]
 	return (tag_name in editable_tags()) ? get_var_by_name(tag_name) : null
 
 /// The answered tag is set: its keyed relation drops the old devices and links the new ones.
-/obj/machinery/embedded_controller/radio/airlock/proc/ui_act_edit_tag(datum/act/op/A, tag)
+/obj/machinery/embedded_controller/radio/airlock/proc/ui_act_edit_tag(datum/act/op/A, tag as text) as num
 	var/new_tag = A.step_value("tag")
 	if(new_tag && (tag in editable_tags()))
 		keyed_set_id(src, tag, new_tag)
 	return TRUE
 
-/obj/machinery/embedded_controller/radio/airlock/proc/ui_act_set_frequency(datum/act/op/A, freq)
+/obj/machinery/embedded_controller/radio/airlock/proc/ui_act_set_frequency(datum/act/op/A, freq as num) as num
 	set_frequency(sanitize_frequency(freq, RADIO_LOW_FREQ, RADIO_HIGH_FREQ))
 	return TRUE
 

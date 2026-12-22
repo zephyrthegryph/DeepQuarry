@@ -2,10 +2,10 @@
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stockMarket)
 /datum/stockMarket
-	var/list/stocks = list()
-	var/list/balances
-	var/list/stockBrokers
-	var/list/logs
+	var/list/stocks = list() //: list(/datum/stock)
+	var/list/balances //: list(text = num)
+	var/list/stockBrokers //: list(text)
+	var/list/logs //: list(/datum/stock_log)
 
 CAPABILITIES(/datum/stockMarket)
 	owns_many(nameof(logs))
@@ -17,23 +17,23 @@ CAPABILITIES(/datum/stockMarket)
 		generateStocks()
 		schedule_process()
 
-/datum/stockMarket/proc/schedule_process()
+/datum/stockMarket/proc/schedule_process() as null
 	if(QDELETED(src) || after_pending(src, "process_timer"))
 		return
 	after(src, 10 SECONDS, PROC_REF(market_tick), key = "process_timer")
 
-/datum/stockMarket/proc/balanceLog(whose, net)
+/datum/stockMarket/proc/balanceLog(whose as text, net as num) as null
 	if (!(whose in balances))
 		LAZYSET(balances, whose, net)
 	else
 		LAZYADDASSOC(balances, whose, net)
-/datum/stockMarket/proc/generateBrokers()
+/datum/stockMarket/proc/generateBrokers() as null
 	stockBrokers = list()
-	var/list/fnames = list("Goldman", "Edward", "James", "Luis", "Alexander", "Walter", "Eugene", "Mary", "Morgan", "Jane", "Elizabeth", "Xavier", "Hayden", "Samuel", "Lee")
-	var/list/names = list("Johnson", "Rothschild", "Sachs", "Stanley", "Hepburn", "Brown", "McColl", "Fischer", "Edwards", "Becker", "Witter", "Walker", "Lambert", "Smith", "Montgomery", "Lynch", "Roosevelt", "Lehman")
-	var/list/locations = list("Earth", "Luna", "Mars", "Saturn", "Jupiter", "Uranus", "Pluto", "Europa", "Io", "Phobos", "Deimos", "Space", "Venus", "Neptune", "Mercury", "Kalliope", "Ganymede", "Callisto", "Amalthea", "Himalia", "Sybil", "Basil", "Badger", "Terry", "Artyom")
-	var/list/first = list("The", "First", "Premier", "Finest", "Prime")
-	var/list/company = list("Investments", "Securities", "Corporation", "Bank", "Brokerage", "& Co.", "Brothers", "& Sons", "Investement Firm", "Union", "Partners", "Capital", "Trade", "Holdings")
+	var/list/fnames /*: list(text) */ = list("Goldman", "Edward", "James", "Luis", "Alexander", "Walter", "Eugene", "Mary", "Morgan", "Jane", "Elizabeth", "Xavier", "Hayden", "Samuel", "Lee")
+	var/list/names /*: list(text) */ = list("Johnson", "Rothschild", "Sachs", "Stanley", "Hepburn", "Brown", "McColl", "Fischer", "Edwards", "Becker", "Witter", "Walker", "Lambert", "Smith", "Montgomery", "Lynch", "Roosevelt", "Lehman")
+	var/list/locations /*: list(text) */ = list("Earth", "Luna", "Mars", "Saturn", "Jupiter", "Uranus", "Pluto", "Europa", "Io", "Phobos", "Deimos", "Space", "Venus", "Neptune", "Mercury", "Kalliope", "Ganymede", "Callisto", "Amalthea", "Himalia", "Sybil", "Basil", "Badger", "Terry", "Artyom")
+	var/list/first /*: list(text) */ = list("The", "First", "Premier", "Finest", "Prime")
+	var/list/company /*: list(text) */ = list("Investments", "Securities", "Corporation", "Bank", "Brokerage", "& Co.", "Brothers", "& Sons", "Investement Firm", "Union", "Partners", "Capital", "Trade", "Holdings")
 	for(var/i in 1 to 5)
 		var/pname = ""
 		switch (rand(1,5))
@@ -52,10 +52,10 @@ CAPABILITIES(/datum/stockMarket)
 			continue
 		LAZYADD(stockBrokers, pname)
 
-/datum/stockMarket/proc/generateDesignation(name)
+/datum/stockMarket/proc/generateDesignation(name as text) as text
 	if (length(name) <= 4)
 		return uppertext(name)
-	var/list/w = splittext(name, " ")
+	var/list/w /*: list(text) */ = splittext(name, " ")
 	if (w.len >= 2)
 		var/d = ""
 		for(var/i in 1 to min(5, w.len))
@@ -68,12 +68,12 @@ CAPABILITIES(/datum/stockMarket)
 				d += uppertext(ascii2text(text2ascii(name, i)))
 		return d
 
-/datum/stockMarket/proc/generateStocks(amt = 15)
-	var/list/fruits = list("Banana", "Mimana", "Watermelon", "Ambrosia", "Pomegranate", "Reishi", "Papaya", "Mango", "Tomato", "Conkerberry", "Wood", "Lychee", "Mandarin", "Harebell", "Pumpkin", "Rhubarb", "Tamarillo", "Yantok", "Ziziphus", "Oranges", "Gatfruit", "Daisy", "Kudzu")
-	var/list/tech_prefix = list("Nano", "Cyber", "Funk", "Astro", "Fusion", "Tera", "Exo", "Star", "Virtual", "Plasma", "Robust", "Bit", "Future", "Hugbox", "Carbon", "Nerf", "Buff", "Nova", "Space", "Meta", "Cyber")
-	var/list/tech_short = list("soft", "tech", "prog", "tec", "tek", "ware", "", "gadgets", "nics", "tric", "trasen", "tronic", "coin")
-	var/list/random_nouns = list("Johnson", "Cluwne", "General", "Specific", "Master", "King", "Queen", "Table", "Rupture", "Dynamic", "Massive", "Mega", "Giga", "Certain", "Singulo", "State", "National", "International", "Interplanetary", "Sector", "Planet", "Burn", "Robust", "Exotic", "Solar", "Lunar", "Chelp", "Corgi", "Lag", "Lizard")
-	var/list/company = list("Company", "Factory", "Incorporated", "Industries", "Group", "Consolidated", "GmbH", "LLC", "Ltd", "Inc.", "Association", "Limited", "Software", "Technology", "Programming", "IT Group", "Electronics", "Nanotechnology", "Farms", "Stores", "Mobile", "Motors", "Electric", "Designs", "Energy", "Pharmaceuticals", "Communications", "Wholesale", "Holding", "Health", "Machines", "Astrotech", "Gadgets", "Kinetics")
+/datum/stockMarket/proc/generateStocks(amt = 15 as num) as null
+	var/list/fruits /*: list(text) */ = list("Banana", "Mimana", "Watermelon", "Ambrosia", "Pomegranate", "Reishi", "Papaya", "Mango", "Tomato", "Conkerberry", "Wood", "Lychee", "Mandarin", "Harebell", "Pumpkin", "Rhubarb", "Tamarillo", "Yantok", "Ziziphus", "Oranges", "Gatfruit", "Daisy", "Kudzu")
+	var/list/tech_prefix /*: list(text) */ = list("Nano", "Cyber", "Funk", "Astro", "Fusion", "Tera", "Exo", "Star", "Virtual", "Plasma", "Robust", "Bit", "Future", "Hugbox", "Carbon", "Nerf", "Buff", "Nova", "Space", "Meta", "Cyber")
+	var/list/tech_short /*: list(text) */ = list("soft", "tech", "prog", "tec", "tek", "ware", "", "gadgets", "nics", "tric", "trasen", "tronic", "coin")
+	var/list/random_nouns /*: list(text) */ = list("Johnson", "Cluwne", "General", "Specific", "Master", "King", "Queen", "Table", "Rupture", "Dynamic", "Massive", "Mega", "Giga", "Certain", "Singulo", "State", "National", "International", "Interplanetary", "Sector", "Planet", "Burn", "Robust", "Exotic", "Solar", "Lunar", "Chelp", "Corgi", "Lag", "Lizard")
+	var/list/company /*: list(text) */ = list("Company", "Factory", "Incorporated", "Industries", "Group", "Consolidated", "GmbH", "LLC", "Ltd", "Inc.", "Association", "Limited", "Software", "Technology", "Programming", "IT Group", "Electronics", "Nanotechnology", "Farms", "Stores", "Mobile", "Motors", "Electric", "Designs", "Energy", "Pharmaceuticals", "Communications", "Wholesale", "Holding", "Health", "Machines", "Astrotech", "Gadgets", "Kinetics")
 	for (var/i = 1, i <= amt, i++)
 		var/datum/stock/S = new
 		var/sname = ""
@@ -117,13 +117,13 @@ CAPABILITIES(/datum/stockMarket)
 		rel_add(src, nameof(stocks), S)
 		S.set_last_read(list())
 
-/datum/stockMarket/proc/market_tick()
+/datum/stockMarket/proc/market_tick() as null
 	for (var/stock in stocks)
 		var/datum/stock/S = stock
 		S.stock_tick(5)
 	schedule_process()
 
-/datum/stockMarket/proc/add_log(log_type, user, company_name, stocks, shareprice, money)
+/datum/stockMarket/proc/add_log(log_type /*: path */, user as text, company_name as text, stocks as num, shareprice as num, money as num) as null
 	var/datum/stock_log/L = new log_type
 	L.set_user_name(user)
 	L.set_company_name(company_name)

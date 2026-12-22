@@ -1,4 +1,4 @@
-/datum/antagonist/proc/create_antagonist(datum/mind/target, move, gag_announcement, preserve_appearance)
+/datum/antagonist/proc/create_antagonist(datum/mind/target, move, gag_announcement, preserve_appearance) as num
 
 	if(!target)
 		return
@@ -17,7 +17,7 @@
 	greet(target)
 	announce_antagonist_spawn()
 
-/datum/antagonist/proc/create_default(mob/source)
+/datum/antagonist/proc/create_default(mob/source) as /mob/living
 	var/mob/living/M
 	if(mob_path)
 		M = new mob_path(get_turf(source))
@@ -31,7 +31,7 @@
 	add_antagonist(M.mind, 1, 0, 1) // Equip them and move them to spawn.
 	return M
 
-/datum/antagonist/proc/create_id(assignment, mob/living/carbon/human/player, equip = 1) as /obj/item/card/id
+/datum/antagonist/proc/create_id(assignment as text, mob/living/carbon/human/player, equip = 1 as num) as /obj/item/card/id
 
 	var/obj/item/card/id/W = new id_type(player)
 	if(!W) return
@@ -42,7 +42,7 @@
 	if(equip) player.equip_to_slot_or_del(W, SLOT_ID_ID)
 	return W
 
-/datum/antagonist/proc/create_radio(freq, mob/living/carbon/human/player)
+/datum/antagonist/proc/create_radio(freq as num, mob/living/carbon/human/player) as /obj/item/radio
 	var/obj/item/radio/R
 
 	switch(freq)
@@ -57,7 +57,7 @@
 	player.equip_to_slot_or_del(R, SLOT_ID_EAR_L)
 	return R
 
-/datum/antagonist/proc/create_nuke(atom/paper_spawn_loc, datum/mind/code_owner)
+/datum/antagonist/proc/create_nuke(atom/paper_spawn_loc, datum/mind/code_owner) as text
 
 	// Decide on a code.
 	var/obj/effect/landmark/nuke_spawn = locate(nuke_spawn_loc ? nuke_spawn_loc : "landmark*Nuclear-Bomb")
@@ -96,7 +96,7 @@
 	spawned_nuke = code
 	return code
 
-/datum/antagonist/proc/greet(datum/mind/player)
+/datum/antagonist/proc/greet(datum/mind/player) as num
 	// Makes it harder to miss if you're alt-tabbed or not paying attention.
 	if(antag_sound)
 		SEND_SOUND(player.current, sound(antag_sound))
@@ -118,11 +118,11 @@
 		show_objectives(player)
 	return 1
 
-/datum/antagonist/proc/set_antag_name(mob/living/player)
+/datum/antagonist/proc/set_antag_name(mob/living/player) as null
 	// Choose a name, if any.
 	open_request(src, /datum/prompt/text, PROC_REF(antag_name_chosen), answerer = player, question = "You are a [role_text]. Would you like to change your name to something else?", title = "Name change", max_len = MAX_NAME_LEN, name_text = TRUE, timeout = 0)
 
-/datum/antagonist/proc/antag_name_chosen(datum/act/request/A)
+/datum/antagonist/proc/antag_name_chosen(datum/act/request/A) as null
 	var/datum/request/R = A.request
 	if(!A.answer && R.outcome != REQ_CANCELLED)
 		return
@@ -130,7 +130,7 @@
 	if(QDELETED(player))
 		return
 	// Closing the original name prompt supplied a blank answer and still refreshed access.
-	var/newname = A.answer ? A.answer.value : ""
+	var/newname = A.answer ? text_or_null(A.answer.value) : ""
 	if (newname)
 		player.set_real_name(newname)
 		player.name = player.real_name

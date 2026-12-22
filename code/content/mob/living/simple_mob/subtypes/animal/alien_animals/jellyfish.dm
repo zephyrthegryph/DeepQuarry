@@ -1,5 +1,5 @@
 GLOBAL_VAR_CONST(max_jellyfish, 50)
-GLOBAL_VAR_INIT(jellyfish_count, 0)
+GLOBAL_VAR_INIT(jellyfish_count, 0) //: num|null
 
 /datum/category_item/catalogue/fauna/space_jellyfish
 	name = "Alien Wildlife - Space Jellyfish"
@@ -112,7 +112,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_jellyfish)
 /mob/living/simple_mob/vore/alienanimals/space_jellyfish/var/tmp/mob/living/simple_mob/vore/alienanimals/space_jellyfish/budded_from
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/mob/living/simple_mob/vore/alienanimals/space_jellyfish/proc/join_swarm(mob/living/simple_mob/vore/alienanimals/space_jellyfish/parent)
+/mob/living/simple_mob/vore/alienanimals/space_jellyfish/proc/join_swarm(mob/living/simple_mob/vore/alienanimals/space_jellyfish/parent) as null
 	enable_swarming()
 	GLOB.jellyfish_count++
 	if(parent)
@@ -120,7 +120,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_jellyfish)
 
 /mob/living/simple_mob/vore/alienanimals/space_jellyfish
 
-/mob/living/simple_mob/vore/alienanimals/space_jellyfish/on_death(gibbed)
+/mob/living/simple_mob/vore/alienanimals/space_jellyfish/on_death(gibbed as num)
 	. = ..()
 	new /obj/item/reagent_containers/food/snacks/jellyfishcore(loc, nutrition_of(src))
 
@@ -143,7 +143,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_jellyfish)
 /mob/living/simple_mob/vore/alienanimals/space_jellyfish/life_type_post_rewake()
 	return max(src.reproduce_after - world.time, 0)
 
-/mob/living/simple_mob/vore/alienanimals/space_jellyfish/proc/reproduce()
+/mob/living/simple_mob/vore/alienanimals/space_jellyfish/proc/reproduce() as null
 	if(!COOLDOWN_FINISHED(src, reproduce_after))
 		return
 	if(GLOB.jellyfish_count >= GLOB.max_jellyfish)
@@ -155,7 +155,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_jellyfish)
 		adjust_nutrition(-400)
 		COOLDOWN_START(src, reproduce_after, 60 * LIFE_CYCLE)
 
-/mob/living/simple_mob/vore/alienanimals/space_jellyfish/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/vore/alienanimals/space_jellyfish/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /obj/item/reagent_containers/food/snacks/jellyfishcore

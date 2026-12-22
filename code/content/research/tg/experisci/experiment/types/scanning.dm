@@ -13,11 +13,11 @@
 	allowed_experimentors = list(/obj/item/experi_scanner)
 	performance_hint = "Perform scanning experiments using a handheld experi-scanner."
 	/// The typepaths and number of atoms that must be scanned
-	var/list/required_atoms
+	var/list/required_atoms //: list(path = num)
 	/// The list of atoms with sub-lists of atom references for scanned atoms contributing to the experiment (Or a count of atoms destoryed for destructive expiriments)
-	var/list/scanned = list() // ALLOW(instance_list): d: one sub-list per requirement, filled when the experiment is set up
+	var/list/scanned = list() /* ALLOW(instance_list): d: one sub-list per requirement, filled when the experiment is set up */ //: list(path = num|list(text)|list(path = num))
 	/// If set, it'll be used in place of the generic "Scan samples of \a [initial(target.name)]" in serialize_progress_stage()
-	var/scan_message
+	var/scan_message //: text|null
 
 /**
  * Initializes the scanned atoms lists
@@ -57,8 +57,8 @@
 /datum/experiment/scanning/check_progress()
 	. = list()
 	for (var/atom_type in required_atoms)
-		var/atom/required_atom = atom_type
-		var/list/seen_instances = scanned[required_atom]
+		var/required_atom = atom_type
+		var/seen_instances = scanned[required_atom]
 		. += serialize_progress_stage(required_atom, seen_instances)
 
 /**
@@ -66,9 +66,9 @@
  *
  * Arguments:
  * * target - The targeted atom for this progress stage
- * * seen_instances - The number of instances seen of this atom
+ * * seen_instances - Destructive count, list of references, or type cache for this atom
  */
-/datum/experiment/scanning/proc/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/proc/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */) as /list /*returns: list(text = json)*/
 	var/scanned_total = (traits & EXPERIMENT_TRAIT_DESTRUCTIVE && !(traits & EXPERIMENT_TRAIT_TYPECACHE)) ? scanned[target] : seen_instances.len
 	var/message = scan_message || "Scan samples of \a [initial(target.name)]"
 	return EXPERIMENT_PROG_INT(message, scanned_total, LAZYACCESS(required_atoms, target))
@@ -104,7 +104,7 @@
  * Arguments:
  * * target - The atom to attempt to scan
  */
-/datum/experiment/scanning/proc/experiment_requirements(datum/experiment_handler/experiment_handler, atom/target, mob/user)
+/datum/experiment/scanning/proc/experiment_requirements(datum/experiment_handler/experiment_handler, atom/target, mob/user) /*returns: path*/
 	var/destructive = (traits & EXPERIMENT_TRAIT_DESTRUCTIVE)
 	for (var/req_atom in required_atoms)
 		if (!istype(target, req_atom))
@@ -129,7 +129,7 @@
  * * target - The atom being scanned
  * * typepath - The typepath (selected index) of the target atom
  */
-/datum/experiment/scanning/proc/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath, mob/user)
+/datum/experiment/scanning/proc/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath /*: path */, mob/user) as num
 	return TRUE
 
 /**
@@ -142,5 +142,5 @@
  * * target - The atom being scanned
  * * typepath - The typepath (selected index) of the target atom
  */
-/datum/experiment/scanning/proc/do_after_experiment(atom/target, typepath)
+/datum/experiment/scanning/proc/do_after_experiment(atom/target, typepath /*: path */) as num
 	return TRUE

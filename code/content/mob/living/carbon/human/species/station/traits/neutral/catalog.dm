@@ -779,7 +779,7 @@
 	can_take = SYNTHETICS
 	has_preferences = list("pain" = list(TRAIT_PREF_TYPE_BOOLEAN, "Enabled on spawn", TRAIT_VAREDIT_TARGET_MOB, FALSE))
 
-/datum/trait/neutral/synth_cosmetic_pain/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/synth_cosmetic_pain/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	grant(H, granted_verb(/mob/living/carbon/human/proc/toggle_pain_module), src)
 
@@ -809,7 +809,7 @@
 
 TYPE_TABLE_DECLARE(/datum/trait/neutral/food_pref, food_pref_allergens, list(ALLERGEN_MEAT))
 
-/datum/trait/neutral/food_pref/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/food_pref/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	. = ..()
 	for(var/a in TYPE_TABLE_GET(src, food_pref_allergens))
 		LAZYOR(S.food_preference, a)
@@ -1031,7 +1031,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/nyctophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/nyctophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | NYCTOPHOBIA)
 
@@ -1041,7 +1041,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/arachnophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/arachnophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | ARACHNOPHOBIA)
 
@@ -1051,7 +1051,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/hemophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/hemophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | HEMOPHOBIA)
 
@@ -1061,7 +1061,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/thalassophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/thalassophobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | THALASSOPHOBIA)
 
@@ -1071,7 +1071,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/clasutrophobia_minor/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/clasutrophobia_minor/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | CLAUSTROPHOBIA_MINOR)
 
@@ -1081,7 +1081,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/clasutrophobia_major/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/clasutrophobia_major/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | CLAUSTROPHOBIA_MAJOR)
 
@@ -1091,7 +1091,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/anatidaephobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/anatidaephobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | ANATIDAEPHOBIA)
 
@@ -1101,7 +1101,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	cost = 0
 	custom_only = FALSE
 
-/datum/trait/neutral/agraviaphobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/neutral/agraviaphobia/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	..()
 	H.set_phobias(H.phobias | AGRAVIAPHOBIA)
 
@@ -1133,7 +1133,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	custom_only = FALSE
 	has_preferences = list("biting_toggle" = list(TRAIT_PREF_TYPE_BOOLEAN, "Enabled on spawn", TRAIT_NO_VAREDIT_TARGET, TRUE))
 
-/datum/trait/neutral/patting_defence/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/patting_defence/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	if(trait_prefs && trait_prefs["biting_toggle"])
 		STATE_SET(H, living_misc, touch_reaction_flags, STATE_GET(H, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PATTING_DEFENCE))
@@ -1147,7 +1147,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	multiple_choice = list(REAGENT_ID_ETHANOL, REAGENT_ID_CAPSAICIN, REAGENT_ID_SODIUMCHLORIDE, REAGENT_ID_STOXIN, REAGENT_ID_RAINBOWTOXIN, REAGENT_ID_PARALYSISTOXIN, REAGENT_ID_PAINENZYME)
 	has_preferences = list("Reagent" = list(TRAIT_PREF_TYPE_LIST, "Skin Reagent", TRAIT_NO_VAREDIT_TARGET, REAGENT_ID_ETHANOL))
 
-/datum/trait/neutral/skin_reagents/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/skin_reagents/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	if(trait_prefs && trait_prefs["Reagent"])
 		STATE_SET(H, living_misc, skin_reagent, trait_prefs["Reagent"])
@@ -1159,7 +1159,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	custom_only = FALSE
 	banned_species = list(SPECIES_SHADEKIN, SPECIES_SHADEKIN_CREW)
 
-/datum/trait/neutral/colour_changing_eyes/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/colour_changing_eyes/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	grant(H, granted_verb(/mob/living/carbon/human/proc/shapeshifter_select_eye_colour), src)
 
@@ -1333,11 +1333,11 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	has_preferences = list("waddler" = list(TRAIT_PREF_TYPE_BOOLEAN, "Waddle on Spawn", TRAIT_NO_VAREDIT_TARGET, TRUE))
 	added_component_path = /datum/trait_state/waddle_trait
 
-/datum/trait/neutral/waddle/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/waddle/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	var/datum/trait_state/waddle_trait/G = H.get_trait_state(added_component_path)
 	if(trait_prefs)
-		G.waddling = trait_prefs["waddler"]
+		G.waddling = num_or_null(trait_prefs["waddler"])
 
 /datum/trait/neutral/nutritiongrow
 	name = "Growing"
@@ -1361,7 +1361,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	can_take = ORGANICS
 	custom_only = FALSE
 
-/datum/trait/neutral/disease_carrier/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/disease_carrier/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	H.give_random_dormant_disease(200, 2, 3, 1, 9)
 
@@ -1372,7 +1372,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 
 	can_take = ORGANICS
 
-/datum/trait/neutral/strongimmunesystem/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/strongimmunesystem/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	add_trait(H, STRONG_IMMUNITY_TRAIT, ROUNDSTART_TRAIT)
 
@@ -1439,11 +1439,11 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 	added_component_path = /datum/trait_state/radiation_effects
 	excludes = list(/datum/trait/positive/radioactive_heal)
 
-/datum/trait/neutral/glowing_radiation/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/glowing_radiation/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	var/datum/trait_state/radiation_effects/G = H.get_trait_state(added_component_path)
 	if(trait_prefs)
-		G.set_radiation_color(trait_prefs["glow_color"])
+		G.set_radiation_color(text_or_null(trait_prefs["glow_color"]))
 
 /* Used twofold:
  * One, for scenes where someone is using dominate-pred and they don't want to easily be detected who is in control at what time.
@@ -1457,7 +1457,7 @@ TYPE_TABLE(/datum/trait/neutral/food_pref/stimulant, food_pref_allergens, list(A
 
 	can_take = ORGANICS
 
-/datum/trait/neutral/abnormal_mind/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/abnormal_mind/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	add_trait(H, UNIQUE_MINDSTRUCTURE, ROUNDSTART_TRAIT)
 

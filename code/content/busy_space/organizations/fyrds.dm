@@ -76,19 +76,19 @@
 /datum/lore/organization/gov/fyrds/New()
 	..()
 	var/fyrdsgen = rand(8, 16) //significantly increased from original values due to the greater length of rounds on YW
-	var/list/location = list(
+	var/list/location /*: list(text) */ = list(
 			"Base","Outpost","Installation","Station","Waypoint","Nav Point"
 			)
-	var/list/greek = list(
+	var/list/greek /*: list(text) */ = list(
 			"Alpha","Beta","Gamma","Delta","Epsilon","Zeta","Eta","Theta","Iota","Kappa","Lambda","Mu","Nu","Xi","Omicron","Pi","Rho","Sigma","Tau","Upsilon","Phi","Chi","Psi","Omega"
 			)
-	var/list/phoenician = list(
+	var/list/phoenician /*: list(text) */ = list(
 			"Aleph","Beth","Gimel","Daleth","He","Zayin","Heth","Teth","Yodh","Kaph","Lamedh","Mem","Nun","Samekh","'Ayin","Pe","Res","Sin","Taw","Waw","Sade","Qoph"
 			)
-	var/list/russian = list(
+	var/list/russian /*: list(text) */ = list(
 			"Anna","Boris","Vasily","Gregory","Galina","Dmitri","Yelena","Zhenya","Zinaida","Zoya","Ivan","Konstantin","Leonid","Mikhail","Mariya","Nikolai","Olga","Pavel","Roman","Semyon","Sergei","Tatyana","Tamara","Ulyana","Fyodor","Khariton","Tsaplya","Tsentr","Chelovek","Shura","Shchuka","Yery","Znak","Echo","Emma","Yuri","Yakov"
 			)
-	var/list/american = list(
+	var/list/american /*: list(text) */ = list(
 			"Alfa","Bravo","Charlie","Delta","Echo","Foxtrot","Golf","Hotel","India","Juliet","Kilo","Lima","Mike","November","Oscar","Papa","Quebec","Romeo","Sierra","Tango","Uniform","Victor","Whiskey","Xray","Yankee","Zulu"
 			)
 

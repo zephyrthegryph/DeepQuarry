@@ -34,7 +34,7 @@
 	Notifications will be sent as updates occur."
 	var/my_department = "[location_name()] Firewall Subroutines"
 
-	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(!MS.active)
 			continue
 		MS.send_rc_message(JOB_HEAD_OF_PERSONNEL + "'s Desk", my_department, "[message]<br>", "", "", 2)
@@ -55,13 +55,13 @@
 
 	var/my_department = "[location_name()] Firewall Subroutines"
 
-	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(!MS.active) continue
 		MS.send_rc_message(JOB_HEAD_OF_PERSONNEL + "'s Desk", my_department, message, "", "", 2)
 
 	GLOB.global_announcer.autosay(message, my_department, DEPARTMENT_COMMAND)
 
-/datum/event2/event/money_hacker/proc/hack_account(datum/money_account/A)
+/datum/event2/event/money_hacker/proc/hack_account(datum/money_account/A) as null
 	// Subtract the money.
 	var/lost = A.money * 0.8 + (rand(2,4) - 2) / 10
 	A.debit(lost, "Unknown attacker", "Account intrusion loss", "Compromised GalaxyNet terminal")

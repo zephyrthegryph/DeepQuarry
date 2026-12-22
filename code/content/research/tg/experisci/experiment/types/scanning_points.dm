@@ -12,9 +12,9 @@
 /datum/experiment/scanning/points/check_progress()
 	. = EXPERIMENT_PROG_INT("Scan samples of the following objects to accumulate enough points to complete this experiment.", points, required_points)
 	var/complete = is_complete()
-	var/point_val_cache = list()
+	var/list/point_val_cache = list()
 	for (var/a_type in required_atoms)
-		var/atom/req_atom = a_type
+		var/atom/req_atom /*: path /atom */ = a_type
 		if (!point_val_cache["[LAZYACCESS(required_atoms, a_type)]"])
 			point_val_cache["[LAZYACCESS(required_atoms, a_type)]"] = list()
 		point_val_cache["[LAZYACCESS(required_atoms, a_type)]"] += initial(req_atom.name)
@@ -41,6 +41,6 @@
 		if (selected && final_contributing_index_checks(experiment_handler, target, selected, user))
 			return selected
 
-/datum/experiment/scanning/points/do_after_experiment(atom/target, typepath)
+/datum/experiment/scanning/points/do_after_experiment(atom/target, typepath /*: path */)
 	. = ..()
-	points = min(required_points, points + LAZYACCESS(required_atoms, typepath))
+	points = min(required_points, points + num_or_null(LAZYACCESS(required_atoms, typepath)))

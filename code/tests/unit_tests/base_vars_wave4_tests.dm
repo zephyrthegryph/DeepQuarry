@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Every slot of this wave: list(owner type, slot name, a value to set, the default it reads as).
-/proc/wave4_slot_rows()
+/proc/wave4_slot_rows() as /list
 	var/static/list/rows = list(
 		list(/mob, "lastareachange", 50, 0),
 		list(/mob, "global_hud_claims", list("a" = TRUE), null),

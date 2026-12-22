@@ -1,7 +1,7 @@
 /// A generic attack (a simple mob's, a xeno's, a bot's, a hulk's smash) on `target`: the hit/generic action (doc/rewrite/final_api.html, section 8).
 /// The one emitter: a type answers it with extend(/datum/act/hit/generic, instead(...)); when nothing takes it over the default generic attack
 /// (attack_generic()) lands with the act's final damage. Returns what the default attack returned, or FALSE when the target took it over.
-/proc/generic_hit(atom/target, mob/user, damage, attack_verb)
+/proc/generic_hit(atom/target, mob/user, damage as num, attack_verb as text) as num
 	if(!target || QDELETED(target))
 		return FALSE
 	var/datum/damage_packet/packet = damage_packet(user, user, null, null, DAMAGE_PACKET_SILENT, 0, user ? get_dir(user, target) : 0, null, DAMAGE_ENTRY_GENERIC)
@@ -15,7 +15,7 @@
 	packet.release()
 
 // Generic damage proc (slimes and monkeys): the default a generic hit lands when no hook takes it over. Reached only through generic_hit().
-/atom/proc/attack_generic(mob/user, damage, attack_verb)
+/atom/proc/attack_generic(mob/user, damage as num, attack_verb as text) as num
 	if(!damage || !atom_rules_of(src).uses_integrity)
 		react_to_entry(DAMAGE_ENTRY_GENERIC, 0, user, user)
 		return 0
@@ -30,7 +30,7 @@
 
 	Otherwise pretty standard.
 */
-/mob/living/carbon/human/UnarmedAttack(atom/A, proximity, stance = I_HURT)
+/mob/living/carbon/human/UnarmedAttack(atom/A, proximity as num, stance = I_HURT as text)
 
 	if(!..())
 		return
@@ -48,7 +48,7 @@
  * Touched with an empty hand, or a silicon's Use through silicon_use: the ops answered it first; what is left is the type's gate (hand_gate()).
  * Returns TRUE when the gate stopped the touch.
  */
-/atom/proc/attack_hand(mob/user as mob)
+/atom/proc/attack_hand(mob/user as mob) as num
 	if(!user)
 		return FALSE
 	return hand_gate(user) ? TRUE : FALSE
@@ -58,14 +58,14 @@
  * listeners, unbuckling, the machinery operability checks. Returns TRUE to stop
  * the touch there. Overrides call ..() at the point the old attack_hand did.
  */
-/atom/proc/hand_gate(mob/user)
+/atom/proc/hand_gate(mob/user) as num
 	var/datum/act/attack_hand/touch = ACT_ATTEMPT(src, attack_hand, user)
 	if(ACT_REFUSED_BY(touch))
 		return TRUE
 	act_done(touch)
 	return FALSE
 
-/mob/proc/has_telegrip()
+/mob/proc/has_telegrip() as num
 	return has_mutation(TK)
 
 /mob/living/carbon/human/has_telegrip()
@@ -75,7 +75,7 @@
 			return TRUE
 	return ..()
 
-/mob/living/carbon/human/RangedAttack(atom/A, params, stance = I_HURT)
+/mob/living/carbon/human/RangedAttack(atom/A, params as text, stance = I_HURT as text)
 	if(!get_equipped_item(SLOT_ID_GLOVES) && !mutation_count() && !spitting)
 		return
 	var/obj/item/clothing/gloves/G = get_equipped_item(SLOT_ID_GLOVES)
@@ -91,24 +91,24 @@
 			TKG.use_grip_power(src,TRUE)
 		if(is_remote_viewing()) // Extremely bad exploits if allowed to TK while remote viewing
 			to_chat(src, TK_DENIED_MESSAGE)
-		else if(get_dist(src, A) > TK_MAXRANGE)
+		else if(exterior_dist(src, A) > TK_MAXRANGE)
 			to_chat(src, TK_OUTRANGED_MESSAGE)
 		else
 			actor_use(/datum/input_adapter/telekinesis, src, A)
 	else if(spitting) //Only used by xenos right now, can be expanded.
 		Spit(A)
 
-/mob/living/RestrainedClickOn(atom/A, stance = I_HURT)
+/mob/living/RestrainedClickOn(atom/A, stance = I_HURT as text)
 	return
 
 /*
 	Aliens
 */
 
-/mob/living/carbon/alien/RestrainedClickOn(atom/A, stance = I_HURT)
+/mob/living/carbon/alien/RestrainedClickOn(atom/A, stance = I_HURT as text)
 	return
 
-/mob/living/carbon/alien/UnarmedAttack(atom/A, proximity, stance = I_HURT)
+/mob/living/carbon/alien/UnarmedAttack(atom/A, proximity /*: num */, stance = I_HURT as text)
 
 	if(!..())
 		return 0

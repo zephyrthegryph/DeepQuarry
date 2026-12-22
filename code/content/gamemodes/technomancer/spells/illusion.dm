@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/spell/illusion)
 	if(illusion)
 		open_request(src, /datum/prompt/choice, PROC_REF(illusion_action_chosen), answerer = user, title = "Illusion", question = "Would you like to have \the [illusion] speak, or do an emote?", choices = list("Speak","Emote","Cancel"), buttons = TRUE, timeout = 0)
 
-/obj/item/spell/illusion/proc/illusion_action_chosen(datum/act/request/A)
+/obj/item/spell/illusion/proc/illusion_action_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	switch(A.answer.value)
@@ -56,14 +56,14 @@ CAPABILITIES(/obj/item/spell/illusion)
 		if("Emote")
 			open_request(src, /datum/prompt/text, PROC_REF(illusion_emote), answerer = A.request.answerer, title = "Illusion Emote", question = "What do you want \the [illusion] to do?", encode = FALSE, timeout = 0)
 
-/obj/item/spell/illusion/proc/illusion_speak(datum/act/request/A)
+/obj/item/spell/illusion/proc/illusion_speak(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	//Sanitize occurs inside say() already.
 	if(A.answer.value && illusion)
 		illusion.say(A.answer.value)
 
-/obj/item/spell/illusion/proc/illusion_emote(datum/act/request/A)
+/obj/item/spell/illusion/proc/illusion_emote(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value && illusion)

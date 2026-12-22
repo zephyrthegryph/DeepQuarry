@@ -10,7 +10,7 @@
 	available_on_ntnet = FALSE
 	undeletable = TRUE
 
-	var/open_file
+	var/open_file //: num|null
 	var/error as text|null
 	usage_flags = PROGRAM_ALL
 	category = PROG_UTIL
@@ -31,16 +31,16 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	op("PRG_copyfromusb", ui_act("PRG_copyfromusb", arg("uid", num())), then(PROC_REF(ui_act_prg_copyfromusb)))
 	op("PRG_clearerror", ui_act("PRG_clearerror"), then(PROC_REF(ui_act_prg_clearerror)))
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_openfile(datum/act/op/A, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_openfile(datum/act/op/A, uid as num) as num
 	set_open_file(uid)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_newtextfile(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_newtextfile(datum/act/op/A) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
-	var/datum/prompt/P = A.answer
-	var/newname = P?.value
+	var/datum/request/P = A.answer
+	var/newname = text_or_null(P?.value)
 	if(!newname)
 		return
 	if(HDD.find_file_by_name(newname))
@@ -51,11 +51,11 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	HDD.store_file(F)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_closefile(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_closefile(datum/act/op/A) as num
 	set_open_file(null)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_clone(datum/act/op/A, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_clone(datum/act/op/A, uid as num) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	return TRUE
 
 /// The file the window has open, when it is a data file.
-/datum/computer_file/program/filemanager/proc/edited_file()
+/datum/computer_file/program/filemanager/proc/edited_file() as /datum/computer_file/data
 	var/obj/item/computer_hardware/hard_drive/HDD = computer()?.hard_drive
 	if(!HDD || !open_file)
 		return null
@@ -75,28 +75,28 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	return istype(F) ? F : null
 
 /// A file the editor does not suit asks to be edited anyway first.
-/datum/computer_file/program/filemanager/proc/edit_file_incompatible(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/edit_file_incompatible(datum/act/op/A) as num
 	var/datum/computer_file/data/F = edited_file()
 	return F?.do_not_edit
 
 /// The text is asked for unless the file was refused.
-/datum/computer_file/program/filemanager/proc/edit_file_ok(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/edit_file_ok(datum/act/op/A) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum|/file*/
 	var/datum/computer_file/data/F = edited_file()
 	if(!F)
 		return FALSE
 	var/datum/prompt/P = A.step_answer("sure")
 	return !F.do_not_edit || P?.value
 
-/datum/computer_file/program/filemanager/proc/edit_question(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/edit_question(datum/act/op/A) as text
 	var/datum/computer_file/data/F = edited_file()
 	return "Editing file [F?.filename].[F?.filetype]. You may use most tags used in paper formatting:"
 
-/datum/computer_file/program/filemanager/proc/edit_default(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/edit_default(datum/act/op/A) as text
 	var/datum/computer_file/data/F = edited_file()
 	var/oldtext = html_decode(F?.stored_data)
 	return replacetext(oldtext, "\[br\]", "\n")
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_edit(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_edit(datum/act/op/A) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -130,7 +130,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 			spent(backup)
 		return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_printfile(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_printfile(datum/act/op/A) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 		return TRUE
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_deletefile(datum/act/op/A, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_deletefile(datum/act/op/A, uid as num) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 		spent(file)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_rename(datum/act/op/A, new_name, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_rename(datum/act/op/A, new_name as text, uid as num) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -174,7 +174,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	file.set_filename(newname)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_copytousb(datum/act/op/A, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_copytousb(datum/act/op/A, uid as num) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	var/obj/item/computer_hardware/hard_drive/RHDD = computer().portable_drive
 	if(!HDD || !RHDD)
@@ -189,7 +189,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	RHDD.store_file(C)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_copyfromusb(datum/act/op/A, uid)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_copyfromusb(datum/act/op/A, uid as num) as num
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	var/obj/item/computer_hardware/hard_drive/RHDD = computer().portable_drive
 	if(!HDD || !RHDD)
@@ -204,7 +204,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 	HDD.store_file(C)
 	return TRUE
 
-/datum/computer_file/program/filemanager/proc/ui_act_prg_clearerror(datum/act/op/A)
+/datum/computer_file/program/filemanager/proc/ui_act_prg_clearerror(datum/act/op/A) as num
 	set_error(null)
 	return OP_OK
 
@@ -239,7 +239,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 				data["filedata"] = pencode2html(file.stored_data)
 				data["filename"] = "[file.filename].[file.filetype]"
 	else if(HDD)
-		var/list/files = list()
+		var/list/files /*: list(list(text = num|text)) */ = list()
 		for(var/datum/computer_file/F in HDD.stored_files)
 			files += list(list(
 				"name" = F.filename,
@@ -251,7 +251,7 @@ CAPABILITIES(/datum/computer_file/program/filemanager)
 		data["files"] = files
 		if(RHDD)
 			data["usbconnected"] = TRUE
-			var/list/usbfiles = list()
+			var/list/usbfiles /*: list(list(text = num|text)) */ = list()
 			for(var/datum/computer_file/F in RHDD.stored_files)
 				usbfiles += list(list(
 					"name" = F.filename,

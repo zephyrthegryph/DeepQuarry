@@ -4,14 +4,14 @@ SYSTEM_DEF(lobby_monitor)
 	name = "Lobby Art"
 
 	/// The clients who we've waited an interval to start working. If they haven't, we reboot them
-	var/to_reinitialize = list()
+	var/to_reinitialize = list() //: list(/mob/new_player)
 
 /datum/system/lobby_monitor/reactions()
 	. = ..()
 	. += work_every(2 SECONDS, PROC_REF(watch_lobby), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/lobby_monitor/proc/watch_lobby(dt)
-	var/list/new_players = REGISTRY_MEMBERS(REGISTRY_NEW_PLAYERS)
+/datum/system/lobby_monitor/proc/watch_lobby(dt as num) as num
+	var/list/new_players /*: list(/datum) */ = REGISTRY_MEMBERS(REGISTRY_NEW_PLAYERS)
 
 	for(var/mob/new_player/player as anything in to_reinitialize)
 		if(!player.client)
@@ -24,7 +24,7 @@ SYSTEM_DEF(lobby_monitor)
 		log_tgui(player, "Reinitialized [player.client.ckey]'s lobby window: [ui ? "ui" : "no ui"], status: [player.lobby_window?.status].", "lobby_monitor/Fire")
 		do_reinit(player)
 
-	var/initialize_queue = list()
+	var/list/initialize_queue = list()
 	for(var/mob/new_player/player as anything in new_players)
 		if(!player.client)
 			continue
@@ -41,7 +41,7 @@ SYSTEM_DEF(lobby_monitor)
 	to_reinitialize = initialize_queue
 	return STEP_DONE
 
-/datum/system/lobby_monitor/proc/do_reinit(mob/new_player/player)
+/datum/system/lobby_monitor/proc/do_reinit(mob/new_player/player) as null
 	var/datum/tgui/ui = SStgui.get_open_ui(player, player)
 	if(ui && player.lobby_window && player.lobby_window.status > TGUI_WINDOW_CLOSED)
 		return

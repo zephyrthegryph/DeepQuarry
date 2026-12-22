@@ -3,13 +3,10 @@
 // around the generated hull.
 /datum/map_template/expedition_site
 	name = "Expedition Site"
+	blank_vacuum = TRUE
 	mappath = "maps/expedition/expedition_blank.dmm"
 
-
-// A real, pre-piped thermoelectric engine bay (TEG + circulators + burn chamber
-// + phoron/nitrogen canisters) reused from the Southern Cross engine submaps.
-// Stamped onto a site for the "commission the engine" objective: the crew must
-// fuel the burn chamber, start the loop, and bring the generator online.
+// Hand-authored Southern Cross engine bay retained for the map reader fixture.
 /datum/map_template/expedition_engine
 	name = "Derelict Engine Bay"
 	mappath = "maps/submaps/engine_submaps/southern_cross/engine_sme.dmm"

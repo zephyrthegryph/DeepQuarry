@@ -13,11 +13,11 @@
 #define TYPE_EVERY_PHASE_MIN (2 SECONDS)
 #define TYPE_EVERY_PHASE_FLOOR 0.25
 
-#define COOLDOWN_DECLARE(cd_index) var/##cd_index = 0
+#define COOLDOWN_DECLARE(cd_index) var/##cd_index = 0 as num
 
-#define STATIC_COOLDOWN_DECLARE(cd_index) var/static/##cd_index = 0
+#define STATIC_COOLDOWN_DECLARE(cd_index) var/static/##cd_index = 0 as num
 
-#define COOLDOWN_TMP_DECLARE(cd_index) var/tmp/##cd_index = 0
+#define COOLDOWN_TMP_DECLARE(cd_index) var/tmp/##cd_index = 0 as num
 
 #define COOLDOWN_START(cd_source, cd_index, cd_time) (cd_source.cd_index = TIME_NOW(CLOCK_WORLD) + (cd_time))
 

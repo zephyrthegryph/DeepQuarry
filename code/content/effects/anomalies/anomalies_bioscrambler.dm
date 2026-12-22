@@ -20,10 +20,10 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	setup(PROC_REF(acquire_initial_target))
 	ref_one(nameof(pursuit_target))
 
-/obj/effect/anomaly/bioscrambler/proc/acquire_initial_target()
+/obj/effect/anomaly/bioscrambler/proc/acquire_initial_target() as null
 	rel_set(src, nameof(pursuit_target), find_nearest_target())
 
-/obj/effect/anomaly/bioscrambler/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/bioscrambler/anomalyEffect(seconds_per_tick as num)
 	. = ..()
 	if(stats)
 		return
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	new /obj/effect/temp_visual/circle_wave/bioscrambler(get_turf(src))
 	play_sfx(src, SFX_EFFECTS_COSMIC_ENERGY)
 	COOLDOWN_START(src, pulse_cooldown, pulse_delay)
-	for(var/mob/living/carbon/human/nearby in viewers(range, src))
+	for(var/mob/living/carbon/human/nearby in exterior_viewers(range, src))
 		var/susceptibility = GetAnomalySusceptibility(nearby)
 		if(prob(susceptibility * 100))
 			randmutb(nearby)
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 	var/turf/step_turf = get_step(src, get_dir(src, pursuit_target))
 	step_to(src, step_turf)
 
-/obj/effect/anomaly/bioscrambler/proc/update_target()
+/obj/effect/anomaly/bioscrambler/proc/update_target() as null
 	var/mob/living/current_target = pursuit_target
 	if(QDELETED(current_target))
 		rel_clear(src, nameof(pursuit_target))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/effect/anomaly/bioscrambler)
 			continue
 		if(istype(get_area(target), /area/crew_quarters))
 			continue
-		var/distance_from_target = get_dist(src, target)
+		var/distance_from_target = exterior_dist(src, target)
 		if(distance_from_target >= closest_distance)
 			continue
 		closest_distance = distance_from_target

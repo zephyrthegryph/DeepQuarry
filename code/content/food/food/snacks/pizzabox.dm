@@ -9,7 +9,7 @@
 	var/obj/item/reagent_containers/food/snacks/sliceable/pizza/pizza // Content pizza
 	/// The pizza a box starts with (a subtype or a map edit sets it); made into `pizza` at init.
 	var/pizza_type //: path|null
-	var/list/boxes // If the boxes are stacked, they come here
+	var/list/boxes /* If the boxes are stacked, they come here */ //: list(/obj/item/pizzabox)
 	var/boxtag = "" as text
 
 // A pizza box: using it opens and shuts it (a stack stays shut); an empty hand takes the pizza out of an open one, or the top box off a stack held in the
@@ -71,31 +71,31 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	look.state("pizzabox[stacked + 1]")
 
 /// Which pizza an open box holds, asked when it is examined (a name is not a tracked read, so it is not part of the look).
-/obj/item/pizzabox/proc/pizza_text(datum/act/A)
+/obj/item/pizzabox/proc/pizza_text(datum/act/A) as text
 	if(!open || !pizza)
 		return null
 	return "The pizza inside is a [read_once(pizza.name)]."
 
 /// A stack stays shut.
-/obj/item/pizzabox/proc/not_stacked(datum/act/op/A)
+/obj/item/pizzabox/proc/not_stacked(datum/act/op/A) /*returns: path*/
 	return (length(boxes) == 0) ? null : MSG(pizzabox/stacked)
 
-/obj/item/pizzabox/proc/toggled(datum/act/op/A)
+/obj/item/pizzabox/proc/toggled(datum/act/op/A) as num
 	set_open(!open)
 	if( open && pizza )
 		set_ismessy(1)
 	return OP_OK
 
-/obj/item/pizzabox/proc/open_with_pizza(datum/act/op/A)
+/obj/item/pizzabox/proc/open_with_pizza(datum/act/op/A) /*returns: path*/
 	return (open && !isnull(pizza) && isnull(A.held)) ? null : /datum/msg/req_failed
 
-/obj/item/pizzabox/proc/is_open(datum/act/op/A)
+/obj/item/pizzabox/proc/is_open(datum/act/op/A) /*returns: path*/
 	return (!!open) ? null : /datum/msg/pizzabox/lid_shut
 
-/obj/item/pizzabox/proc/is_shut(datum/act/op/A)
+/obj/item/pizzabox/proc/is_shut(datum/act/op/A) /*returns: path*/
 	return (!open) ? null : /datum/msg/req_failed
 
-/obj/item/pizzabox/proc/pizza_taken(datum/act/op/A)
+/obj/item/pizzabox/proc/pizza_taken(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.put_in_hands( pizza )
 	to_chat(user, span_warning("You take \the [src.pizza] out of \the [src]."))
@@ -103,11 +103,11 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	return OP_OK
 
 /// A stack of boxes, with the one it is in held in the other hand.
-/obj/item/pizzabox/proc/stack_in_off_hand(datum/act/op/A)
+/obj/item/pizzabox/proc/stack_in_off_hand(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (length(boxes) > 0 && isnull(A.held) && user.get_inactive_hand() == src) ? null : /datum/msg/req_failed
 
-/obj/item/pizzabox/proc/box_taken(datum/act/op/A)
+/obj/item/pizzabox/proc/box_taken(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/pizzabox/box = boxes[length(boxes)]
 	rel_remove(src, nameof(boxes), box)
@@ -116,23 +116,23 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	return OP_OK
 
 /// The held box is another one, not this one used in hand.
-/obj/item/pizzabox/proc/held_is_another(datum/act/op/A)
+/obj/item/pizzabox/proc/held_is_another(datum/act/op/A) as num
 	return A.held != src
 
-/obj/item/pizzabox/proc/both_shut(datum/act/op/A)
+/obj/item/pizzabox/proc/both_shut(datum/act/op/A) /*returns: path*/
 	var/obj/item/pizzabox/box = A.held
 	return (!box.open && !open) ? null : MSG(pizzabox/close_first)
 
 /// The boxes to add, with the ones already in the pile, are no more than five.
-/obj/item/pizzabox/proc/stack_has_room(datum/act/op/A)
+/obj/item/pizzabox/proc/stack_has_room(datum/act/op/A) /*returns: path*/
 	var/obj/item/pizzabox/box = A.held
 	return ((length(boxes) + 1) + (1 + length(box.boxes)) <= 5) ? null : MSG(pizzabox/too_high)
 
-/obj/item/pizzabox/proc/box_stacked(datum/act/op/A)
+/obj/item/pizzabox/proc/box_stacked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/pizzabox/box = A.held
 	// Make a list of all boxes to be added
-	var/list/boxestoadd = list()
+	var/list/boxestoadd /*: list(/obj/item/pizzabox) */ = list()
 	boxestoadd += box
 	for(var/obj/item/pizzabox/i in box.boxes)
 		boxestoadd += i
@@ -144,7 +144,7 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	to_chat(user, span_warning("You put \the [box] ontop of \the [src]!"))
 	return OP_OK
 
-/obj/item/pizzabox/proc/pizza_put_in(datum/act/op/A)
+/obj/item/pizzabox/proc/pizza_put_in(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!move_into(src, nameof(src.pizza), I, user))
@@ -152,8 +152,8 @@ MSG_DEF_SELF(pizzabox/lid_shut, "You try to push it through the lid but it doesn
 	to_chat(user, span_warning("You put \the [I] in \the [src]!"))
 	return OP_OK
 
-/obj/item/pizzabox/proc/tag_written(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/pizzabox/proc/tag_written(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/obj/item/pizzabox/boxtotagto = src
 	if(length(boxes) > 0)
 		boxtotagto = boxes[length(boxes)]

@@ -77,7 +77,7 @@
 	var/turf/despawn_loc
 	var/has_hunted_unlucky = FALSE as num
 
-/obj/effect/immovablerod/proc/TakeFlight(turf/end)
+/obj/effect/immovablerod/proc/TakeFlight(turf/end) as null
 	rel_set(src, nameof(despawn_loc), end)
 	walk_towards(src, despawn_loc(), 1)
 	explosion(loc, 2, 3, 5) // start out with a bang
@@ -92,7 +92,7 @@
 		if (isturf(clong) && !turf_indestructible(clong))
 			if(clong.density)
 				clong.ex_act(2)
-				for (var/mob/O in hearers(src, null))
+				for (var/mob/O in exterior_hearers(src, null))
 					O.show_message("CLANG", 2)
 				if(prob(25))
 					explosion(clong, 1, 2, 4) // really spice it up
@@ -100,7 +100,7 @@
 		else if (istype(clong, /obj))
 			if(clong.density)
 				clong.ex_act(2)
-				for (var/mob/O in hearers(src, null))
+				for (var/mob/O in exterior_hearers(src, null))
 					O.show_message("CLANG", 2)
 
 		else if (istype(clong, /mob))
@@ -117,8 +117,8 @@
 	if(prob(10) && !has_hunted_unlucky)
 		hunt_unlucky()
 
-/obj/effect/immovablerod/proc/hunt_unlucky()
-	for(var/mob/living/unlucky_bugger in orange(7,src))
+/obj/effect/immovablerod/proc/hunt_unlucky() as null
+	for(var/mob/living/unlucky_bugger in exterior_orange(7,src))
 		if(has_trait(unlucky_bugger, TRAIT_UNLUCKY))
 			has_hunted_unlucky = TRUE
 			walk(src, 0)
@@ -126,11 +126,11 @@
 			after(src, 1 SECOND, PROC_REF(fetch_boy), with = list(unlucky_bugger))
 			break
 
-/obj/effect/immovablerod/proc/fetch_boy(unlucky_bugger)
+/obj/effect/immovablerod/proc/fetch_boy(unlucky_bugger) as null
 	walk_towards(src, unlucky_bugger, 1)
 	after(src, 2 SECONDS, PROC_REF(resume_path))
 
-/obj/effect/immovablerod/proc/resume_path()
+/obj/effect/immovablerod/proc/resume_path() as null
 	walk(src, 0)
 	walk_towards(src, despawn_loc(), 1)
 

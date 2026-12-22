@@ -9,11 +9,11 @@
 // Each default list is a single proc-local static — instantiated once on
 // first use, shared across every mob in the round whose stats match.
 
-DECLARE_SHARED_CACHE(default_behavior, GLOBAL_PROC_REF(build_default_behavior), SC_NEVER)
+DECLARE_SHARED_CACHE(default_behavior, GLOBAL_PROC_REF(build_default_behavior), SC_NEVER) //: list(text = list(path))
 
 /// Compose a default behavior list for the given mob. Returns a per-shape
 /// static list (cached by signature) so identical-shape mobs share storage.
-/proc/default_behavior_list_for(mob/living/simple_mob/SM)
+/proc/default_behavior_list_for(mob/living/simple_mob/SM) as /list /*returns: list(path)*/
 	if(!istype(SM))
 		return null
 	// Compose a signature from the mob's combat shape.
@@ -25,8 +25,8 @@ DECLARE_SHARED_CACHE(default_behavior, GLOBAL_PROC_REF(build_default_behavior), 
 	return CACHED_KEY(default_behavior, sig, has_melee, has_ranged, has_hands, hostile)
 
 /// Builds the default behavior list for one combat-shape signature.
-/proc/build_default_behavior(has_melee, has_ranged, has_hands, hostile)
-	var/list/L = list()
+/proc/build_default_behavior(has_melee, has_ranged, has_hands, hostile) as /list /*returns: list(path)*/
+	var/list/L /*: list(path) */ = list()
 	// Idle always.
 	L += /datum/ai_behavior/idle_wander
 	L += /datum/ai_behavior/idle_speak

@@ -11,7 +11,7 @@
 
 //Search for space turfs within range that are adjacent to a simulated turf.
 /obj/machinery/shield_gen/external/get_shielded_turfs_on_z_level(turf/gen_turf)
-	var/list/out = list()
+	var/list/out /*: list(/turf) */ = list()
 
 	if (!gen_turf)
 		return
@@ -22,7 +22,7 @@
 			T = locate(gen_turf.x + x_offset, gen_turf.y + y_offset, gen_turf.z)
 			if (is_type_in_list(T,GLOB.external_shield_gen_blockedturfs) && !(T.flags & TURF_UNSHIELDABLE))
 				//check neighbors of T
-				for(var/i in orange(1, T))
+				for(var/i in exterior_orange(1, T))
 					if(istype(i, /turf/simulated) && !is_type_in_list(i,GLOB.external_shield_gen_blockedturfs))
 						out += T
 						break

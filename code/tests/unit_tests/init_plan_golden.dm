@@ -2,7 +2,7 @@
 // doc/rewrite/proposals/init_plan.md): init_plan_parity compares a fresh instance made by the construction plan against it.
 // Re-record only on purpose (a type's own init changed): the old path is gone, so a new recording is the plan path itself.
 
-/proc/init_plan_golden()
+/proc/init_plan_golden() as /list
 	var/static/list/golden
 	if(golden)
 		return golden

@@ -35,7 +35,7 @@
 /datum/reagent/ethanol/contributes_factors(mob/living/L)
 	return ishuman(L) || ..()
 
-/datum/reagent/ethanol/special_table(part, mob/living/L, volume)
+/datum/reagent/ethanol/special_table(part, mob/living/L, volume as num)
 	if(part != REAGENT_PART_INTOXICATION && part != REAGENT_PART_HEPATOTOXICITY)
 		return ..()
 	if(!ishuman(L) || volume <= 0)
@@ -43,25 +43,25 @@
 	var/mob/living/carbon/human/H = L
 	if(HAS_SYNTHETIC_BIOLOGY(H) && !H.species.robo_ethanol_drunk)
 		return null
-	var/static/alist/intoxication = alist(STAT_INTOXICATION = 1)
-	var/static/alist/hepatotoxicity = alist(STAT_HEPATOTOXICITY = 1)
+	var/static/alist/intoxication /*: alist(num = num) */ = alist(STAT_INTOXICATION = 1)
+	var/static/alist/hepatotoxicity /*: alist(num = num) */ = alist(STAT_HEPATOTOXICITY = 1)
 	if(part == REAGENT_PART_INTOXICATION)
 		return intoxication
 	if(strength && volume >= strength * H.species.chem_strength_alcohol * 6)
 		return hepatotoxicity
 	return null
 
-/datum/reagent/ethanol/special_scale(part, volume)
+/datum/reagent/ethanol/special_scale(part, volume as num)
 	if(part == REAGENT_PART_HEPATOTOXICITY)
 		return toxicity
 	return ..()
 
-/datum/reagent/ethanol/touch_mob(mob/living/L, amount)
+/datum/reagent/ethanol/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		L.adjust_fire_stacks(amount / 15)
 
-/datum/reagent/ethanol/affect_blood(mob/living/carbon/M, alien, removed) //This used to do just toxin. That's boring. Let's make this FUN.
+/datum/reagent/ethanol/affect_blood(mob/living/carbon/M, alien as num, removed as num) //This used to do just toxin. That's boring. Let's make this FUN.
 
 	var/strength_mod = 3 //Alcohol is 3x stronger when injected into the veins.
 	if(!strength_mod)
@@ -92,7 +92,7 @@
 		if(halluci)
 			M.status_at_least(STAT_HALLUCINATING, halluci*3)
 
-/datum/reagent/ethanol/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	var/ep_base_power = 60	//base nutrition gain for ethanol-processing synthetics, reduced by alcohol strength
 	var/ep_final_mod = 30	//final divisor on nutrition gain
 
@@ -130,7 +130,7 @@
 
 		M.adjust_bodytemperature(drink_temperature_step(M.body_temperature(), targ_temp, adj_temp) - M.body_temperature()) // B12
 
-/datum/reagent/ethanol/touch_obj(obj/O, amount, mob/user = null)
+/datum/reagent/ethanol/touch_obj(obj/O, amount as num, mob/user = null)
 	..()
 	if(istype(O, /obj/item/paper))
 		var/obj/item/paper/paperaffected = O
@@ -148,7 +148,7 @@
 		to_chat(user, span_notice("The solution dissolves the ink on the book."))
 	return
 
-/datum/reagent/ethanol/handle_addiction(mob/living/carbon/M, alien)
+/datum/reagent/ethanol/handle_addiction(mob/living/carbon/M, alien as num)
 	// A copy of the base with withdrawl, but with much less effects, such as vomiting.
 	var/current_addiction = M.get_addiction_to_reagent(id)
 	var/realistic_addiction = FALSE //DEFAULT set to FALSE. Toggle to TRUE for a more realistic addiction with potentially fatal side effects.
@@ -168,7 +168,7 @@
 				to_chat(M, span_danger("You feel absolutely awful. You need some some liquor. Now."), type = MESSAGE_TYPE_WARNING)
 				if(realistic_addiction && prob(20)) //1 in 5 on a 1 in 50, so 1 in 250 chance. DTs
 					to_chat(M, span_red("You have a seizure!"))
-					for(var/mob/O in viewers(M, null))
+					for(var/mob/O in exterior_viewers(M, null))
 						if(O == M)
 							continue
 						O.show_message(span_danger("[M] starts having a seizure!"), 1, chat_type = MESSAGE_TYPE_WARNING)

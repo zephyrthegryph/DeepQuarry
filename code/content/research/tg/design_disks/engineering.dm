@@ -5,7 +5,7 @@
 CAPABILITIES(/obj/item/disk/design_disk/rapid_construction)
 	after_init(0, then(PROC_REF(load_designs)))
 
-/obj/item/disk/design_disk/rapid_construction/proc/load_designs(datum/act/timer/A)
+/obj/item/disk/design_disk/rapid_construction/proc/load_designs(datum/act/timer/A) as null
 	add_blueprints(SSresearch.techweb_design_by_id(/datum/design_techweb/rcd_loaded::id))
 	add_blueprints(SSresearch.techweb_design_by_id(/datum/design_techweb/rcd_ammo::id))
 	add_blueprints(SSresearch.techweb_design_by_id(/datum/design_techweb/rpd::id))

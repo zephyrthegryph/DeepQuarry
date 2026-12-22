@@ -14,7 +14,7 @@
 	var/panel_req = TRUE as num
 	var/pshoom_or_beepboopblorpzingshadashwoosh = SFX_ITEMS_RPED as text
 	var/reskin_ran = FALSE as num
-	var/unique_reskin = list("Soulless" = "RPED",
+	var/unique_reskin = list("Soulless" = "RPED", //: list(text = text)
 							"Soulful" = "RPED_old")
 
 
@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/storage/part_replacer)
 	configure(storage(accepts = list(/obj/item/stock_parts), max_size = ITEMSIZE_NORMAL))
 	op("reskin", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Reskin"), then(PROC_REF(interaction_reskin_alt)))
 
-/obj/item/storage/part_replacer/proc/play_rped_sound()
+/obj/item/storage/part_replacer/proc/play_rped_sound() as null
 	//Plays the sound for RPED exhanging or installing parts.
 	playsound(src, pshoom_or_beepboopblorpzingshadashwoosh, 40, 1)
 
@@ -33,18 +33,18 @@ CAPABILITIES(/obj/item/storage/part_replacer)
 		. += span_notice("[src]'s external casing can be modified via alt-click.")
 
 /// Old click_alt: the storage's own alt-click, then the one-time reskin menu.
-/obj/item/storage/part_replacer/proc/interaction_reskin_alt(datum/act/op/A)
+/obj/item/storage/part_replacer/proc/interaction_reskin_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = toggle_window(user) ? OP_OK : OP_DECLINE
 	if(!reskin_ran)
 		reskin_radial(user)
 		return OP_OK
 
-/obj/item/storage/part_replacer/proc/reskin_radial(mob/M)
+/obj/item/storage/part_replacer/proc/reskin_radial(mob/M) as null
 	if(!LAZYLEN(unique_reskin))
 		return
 
-	var/list/items = list()
+	var/list/items /*: list(text = /image) */ = list()
 	for(var/reskin_option in unique_reskin)
 		var/image/item_image = image(icon = src.icon, icon_state = unique_reskin[reskin_option])
 		items += list("[reskin_option]" = item_image)
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/storage/part_replacer)
 
 	open_request(src, /datum/prompt/choice, PROC_REF(reskin_chosen), answerer = M, choices = items, anchor = src, radius = 38, require_near = TRUE, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
-/obj/item/storage/part_replacer/proc/reskin_chosen(datum/act/request/A)
+/obj/item/storage/part_replacer/proc/reskin_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/M = A.request.answerer
@@ -118,8 +118,8 @@ CAPABILITIES(/obj/item/storage/part_replacer/adv)
 	unique_reskin = list("Soulless" = "DBRPED",
 						"Soulful" = "DBRPED_old")
 
-/obj/item/storage/part_replacer/adv/bluespace/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
-	if(!(target in view(user)))
+/obj/item/storage/part_replacer/adv/bluespace/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
+	if(!(target in exterior_seen(user)))
 		return ..()
 
 	if(istype(target, /obj/structure/frame))

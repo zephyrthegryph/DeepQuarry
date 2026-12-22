@@ -9,7 +9,7 @@
  * The one UI repair verb: closes stuck TGUI windows, reloads the ones left, and reloads the chat panel.
  * Also lets devs reattach a dev server without relogging, since it reinitializes the windows.
  */
-/client/verb/fix_ui()
+/client/verb/fix_ui() as null
 	set name = "Fix UI"
 	set desc = "Use this if the chat panel or a TGUI window is broken or stuck on your screen."
 	set category = VERB_CAT_OOC_DEBUG
@@ -20,7 +20,7 @@
 	nuke_chat()
 	to_chat(src, span_notice("UI reloaded. If something is still broken, try again or ask an admin."))
 
-/client/proc/nuke_chat()
+/client/proc/nuke_chat() as null
 	// Catch all solution (kick the whole thing in the pants)
 	winset(src, SKIN_LEGACY_OUTPUT_SELECTOR, "left=output_legacy")
 	if(!tgui_panel || !istype(tgui_panel))
@@ -35,7 +35,7 @@
 		winset(src, null, "browser-options=[DEFAULT_CLIENT_BROWSER_OPTIONS],devtools")
 
 /// Reinitializes every open TGUI window of this client.
-/client/proc/refresh_tgui()
+/client/proc/refresh_tgui() as null
 	var/alist/windows = session?.tgui_windows || alist()
 	for(var/window_id in windows)
 		var/datum/tgui_window/window = windows[window_id]

@@ -43,7 +43,7 @@
 	look.overlay("nt_reader_c_[cruciform_light]", when = cruciform_light)
 	look.overlay("nt_reader_panel", when = panel_shown)
 
-/obj/structure/prop/esoteric/reader/change_state(state)
+/obj/structure/prop/esoteric/reader/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

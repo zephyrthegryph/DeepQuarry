@@ -39,7 +39,7 @@ CAPABILITIES(/obj/vehicle/bike)
 	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 
-/obj/vehicle/bike/proc/prepare_initial_bike()
+/obj/vehicle/bike/proc/prepare_initial_bike() as null
 	ion.set_up(src)
 	turn_off()
 
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	rolls(nameof(paint_color), PROC_REF(roll_paint_color))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/vehicle/bike/random/proc/roll_paint_color(datum/roller/R)
+/obj/vehicle/bike/random/proc/roll_paint_color(datum/roller/R) as text
 	return rgb(R.number(1, 255),R.number(1, 255),R.number(1, 255))
 
 /// A vehicle's paint colour (multitool, panel open). Re-checked on the answer: the painter is
@@ -62,8 +62,8 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE
 	timeout = 0
 
-/obj/vehicle/proc/vehicle_paint_picked(datum/act/op/A)
-	var/picked = A.step_value("colour")
+/obj/vehicle/proc/vehicle_paint_picked(datum/act/op/A) as null
+	var/picked = text_or_null(A.step_value("colour"))
 	if(isnull(picked))
 		return
 	set_paint_color(picked)
@@ -75,11 +75,11 @@ CAPABILITIES(/obj/vehicle/bike/random)
 		return ..()
 
 /// Old verb "Toggle Engine".
-/obj/vehicle/bike/proc/bike_toggle_engine(datum/act/op/A)
+/obj/vehicle/bike/proc/bike_toggle_engine(datum/act/op/A) as null
 	var/mob/user = A.actor
 	toggle_proc(user)
 
-/obj/vehicle/bike/proc/toggle_proc(mob/user)
+/obj/vehicle/bike/proc/toggle_proc(mob/user) as num
 	if(!isliving(user) || has_trait(user, TRAIT_AMBIENT_PEST_MOB))
 		return CLICK_ACTION_BLOCKING
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 		return CLICK_ACTION_SUCCESS
 
 /// Old click_alt: toggle the kickstand when adjacent.
-/obj/vehicle/bike/proc/interaction_bike_kickstand(datum/act/op/A)
+/obj/vehicle/bike/proc/interaction_bike_kickstand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return OP_DECLINE
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	return OP_OK
 
 /// Old verb "Toggle Kickstand".
-/obj/vehicle/bike/proc/bike_kickstand(datum/act/op/A)
+/obj/vehicle/bike/proc/bike_kickstand(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user) || has_trait(user, TRAIT_AMBIENT_PEST_MOB))
 		return
@@ -118,9 +118,9 @@ CAPABILITIES(/obj/vehicle/bike/random)
 			to_chat(user, span_warning(" You don't think kickstands work here..."))
 			return
 		act_message(user, src, others = "%U% puts down %T%'s kickstand.")
-		var/mob/pulledby = src?.pulled_by_mob()
+		var/atom/movable/pulledby = src?.pulled_by_mob()
 		if(pulledby)
-			pulledby.stop_pulling()
+			pulledby.release_pull()
 
 	kickstand = !kickstand
 	set_anchored((kickstand || on))
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	return ..(M, user)
 
 /// Old MouseDrop_T: load the dropped atom onto the bike.
-/obj/vehicle/bike/proc/interaction_bike_drag(datum/act/op/A)
+/obj/vehicle/bike/proc/interaction_bike_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(!load(C, user))
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	return OP_OK
 
 /// Old attack_hand: buckle yourself on, or off.
-/obj/vehicle/bike/proc/interaction_bike_hand(datum/act/op/A)
+/obj/vehicle/bike/proc/interaction_bike_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user == load)
 		unload(load, user)
@@ -150,14 +150,14 @@ CAPABILITIES(/obj/vehicle/bike/random)
 		to_chat(user, "You buckle yourself to \the [src].")
 	return OP_OK
 
-/obj/vehicle/bike/relaymove(mob/user, direction)
+/obj/vehicle/bike/relaymove(mob/user, direction as num)
 	if(user != load || !on)
 		return 0
 	if(Move(get_step(src, direction)))
 		return 1
 	return 0
 
-/obj/vehicle/bike/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/bike/Move(atom/newloc, direct = 0 as num, movetime as num)
 	if(kickstand) return 0
 
 	if(on && (!cell || cell.charge < charge_use))
@@ -184,9 +184,9 @@ CAPABILITIES(/obj/vehicle/bike/random)
 	set_anchored(TRUE)
 
 
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if(pulledby)
-		pulledby.stop_pulling()
+		pulledby.release_pull()
 	..()
 
 /obj/vehicle/bike/turn_off()

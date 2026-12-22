@@ -20,12 +20,12 @@ CAPABILITIES(/obj/item/lockpick)
 	op("pick", at_target(/obj/structure/simple_door), at_target(/obj/structure/fence/door), priority(OP_PRIORITY_PART), answers(INTENT_USE), needs(req(PROC_REF(handy_user), silent = TRUE)), starts(PROC_REF(pick_started)), begins(PROC_REF(pick_begins)), wait(PROC_REF(pick_duration)), then(PROC_REF(picked)))
 
 /// No lockpicking for monkeys.
-/obj/item/lockpick/proc/handy_user(datum/act/op/A)
+/obj/item/lockpick/proc/handy_user(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return user?.IsAdvancedToolUser() ? null : /datum/msg/req_silent
 
 /// A door that is not locked, of another lock type or not pickable at all ends the click before anything starts.
-/obj/item/lockpick/proc/pick_started(datum/act/op/A)
+/obj/item/lockpick/proc/pick_started(datum/act/op/A) /*returns: path*/
 	var/obj/structure/simple_door/door = A.target
 	if(istype(door))
 		if(!door.locked)
@@ -36,9 +36,10 @@ CAPABILITIES(/obj/item/lockpick)
 			return /datum/msg/lockpick/cannot_pick
 		playsound(src, door.keysound, 100, 1)
 		return null
-	var/obj/structure/fence/door/gate = A.target
-	if(!istype(gate))
+	var/datum/act_target = A.target
+	if(!istype(act_target, /obj/structure/fence/door))
 		return /datum/msg/lockpick/cannot_pick
+	var/obj/structure/fence/door/gate = act_target
 	if(!gate.locked)
 		return /datum/msg/lockpick/not_locked
 	if(gate.lock_type != pick_type)
@@ -48,17 +49,17 @@ CAPABILITIES(/obj/item/lockpick)
 	playsound(src, gate.keysound, 100, 1)
 	return null
 
-/obj/item/lockpick/proc/pick_begins(datum/act/op/A)
+/obj/item/lockpick/proc/pick_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start to [pick_verb] the lock on \the [A.target]..."), span_notice("[A.actor] starts to [pick_verb] the lock on \the [A.target]."))
 
-/obj/item/lockpick/proc/pick_duration(datum/act/op/A)
+/obj/item/lockpick/proc/pick_duration(datum/act/op/A) as num
 	var/obj/structure/simple_door/door = A.target
 	if(istype(door))
 		return pick_time * door.lock_difficulty
 	var/obj/structure/fence/door/gate = A.target
 	return pick_time * (istype(gate) ? gate.lock_difficulty : 1)
 
-/obj/item/lockpick/proc/picked(datum/act/op/A)
+/obj/item/lockpick/proc/picked(datum/act/op/A) as num
 	var/obj/structure/simple_door/door = A.target
 	var/obj/structure/fence/door/gate = A.target
 	to_chat(A.actor, span_notice("Success!"))

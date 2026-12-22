@@ -5,7 +5,7 @@
 	else if(get_integrity_damage())
 		. += "It is damaged."
 
-/obj/item/modular_computer/proc/break_apart()
+/obj/item/modular_computer/proc/break_apart() as null
 	visible_message("\The [src] breaks apart!")
 	var/turf/newloc = get_turf(src)
 	new /obj/item/stack/material/steel(newloc, round(steel_sheet_cost/2))
@@ -17,22 +17,22 @@
 	destroyed(src)
 
 /// Below integrity_failure the computer ceases to operate.
-/obj/item/modular_computer/proc/computer_broken()
+/obj/item/modular_computer/proc/computer_broken() as num
 	return get_integrity() < max_integrity * atom_rules_of(src).integrity_failure
 
-/obj/item/modular_computer/proc/chassis_broken(datum/act/A)
+/obj/item/modular_computer/proc/chassis_broken(datum/act/A) as null
 	if(enabled)
 		shutdown_computer()
 
 /// At zero integrity the chassis breaks apart and drops its parts. Fire and acid still destroy it outright.
-/obj/item/modular_computer/atom_destruction(damage_flag)
+/obj/item/modular_computer/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	break_apart()
 
 /// Damages the casing and, with `component_probability`% chance each, the
 /// installed hardware (half as hard). The casing takes no armour.
-/obj/item/modular_computer/proc/damage_computer(amount, component_probability, damage_casing = TRUE, randomize = TRUE)
+/obj/item/modular_computer/proc/damage_computer(amount as num, component_probability as num, damage_casing = TRUE as num, randomize = TRUE as num) as num
 	if(randomize)
 		// 75%-125%, rand() works with integers, apparently.
 		amount *= (rand(75, 125) / 100.0)
@@ -53,7 +53,7 @@
 // Minor explosions are mostly mitigitated by casing.
 
 /// A blast damages the casing and components by its severity (instead of the blast packet).
-/obj/item/modular_computer/proc/computer_blast_damage(datum/act/hit/explosion/A)
+/obj/item/modular_computer/proc/computer_blast_damage(datum/act/hit/explosion/A) as num
 	var/datum/damage_packet/packet = A.packet
 	damage_computer(rand(100,200) / packet.severity, 30 / packet.severity, TRUE)
 	return OP_OK
@@ -61,7 +61,7 @@
 // EMPs are similar to explosions, but don't cause physical damage to the casing. Instead they screw up the components
 
 /// A pulse damages the computer and its hardware.
-/obj/item/modular_computer/proc/computer_emp_damage(datum/act/A)
+/obj/item/modular_computer/proc/computer_emp_damage(datum/act/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	damage_computer(rand(100,200) / packet.severity, 50 / packet.severity, FALSE)
@@ -73,7 +73,7 @@
 /// component damage (short-circuits), burns hit components and casing
 /// equally, and physical damage mostly hits the casing.
 /obj/item/modular_computer/damage_sink(datum/damage_packet/packet)
-	var/list/amounts = packet.amounts
+	var/list/amounts /*: list(num) */ = packet.amounts
 	var/physical = amounts[DAMAGE_BLUNT] + amounts[DAMAGE_SHARP] + amounts[DAMAGE_PIERCE] + amounts[DAMAGE_BLAST]
 	var/thermal = amounts[DAMAGE_THERMAL] + amounts[DAMAGE_CORROSIVE]
 	var/pain = amounts[DAMAGE_PAIN]

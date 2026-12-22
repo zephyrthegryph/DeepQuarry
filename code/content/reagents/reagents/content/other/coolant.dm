@@ -15,7 +15,7 @@
 	industrial_use = REFINERYEXPORT_REASON_INDUSTRY
 	coolant_modifier = 2 // In the name
 
-/datum/reagent/coolant/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/coolant/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(HAS_SYNTHETIC_BIOLOGY(M) && ishuman(M))
 		var/mob/living/carbon/human/H = M
 

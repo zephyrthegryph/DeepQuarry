@@ -32,8 +32,7 @@
 	// No heart-rate or blood-pressure factors: pulse and BP are derived from actual blood
 	// volume; the bleed itself drives them through vitals.dm.
 	factors = alist(STAT_SLOWDOWN = 0.5, STAT_MOTOR_CONTROL = 0.98)
-	spontaneous_emotes = list("wince", "groan")
-	spontaneous_emote_prob = 3
+
 
 // Arterial bleed — drains much faster than passive hemorrhage AND
 // splatters visibly. Player's blood pool drops noticeably between
@@ -98,24 +97,23 @@
 // Body factors depend on which limb is affected, which is fixed for the
 // lifetime of the condition: the affected hand can't hold anything; a leg
 // slows movement heavily (2 slowdown at the spawn severity of 50).
-/datum/affliction/tendon_severed/configure(location)
+/datum/affliction/tendon_severed/configure(location /*: /obj/item/organ */)
 	var/obj/item/organ/O = location
 	if(!istype(O))
 		return
-	var/static/alist/left_hand = alist(STAT_ACTION_BLOCKS = ACTION_BLOCK_HOLD_LEFT)
-	var/static/alist/right_hand = alist(STAT_ACTION_BLOCKS = ACTION_BLOCK_HOLD_RIGHT)
-	var/static/alist/leg = alist(STAT_SLOWDOWN = 4)
+	var/static/alist/left_hand /*: alist(num = num) */ = alist(STAT_ACTION_BLOCKS = ACTION_BLOCK_HOLD_LEFT)
+	var/static/alist/right_hand /*: alist(num = num) */ = alist(STAT_ACTION_BLOCKS = ACTION_BLOCK_HOLD_RIGHT)
+	var/static/alist/leg /*: alist(num = num) */ = alist(STAT_SLOWDOWN = 4)
 	switch(O.organ_tag)
 		if(BP_L_ARM, BP_L_HAND)
 			set_factors(left_hand)
-			spontaneous_emotes = list("wince at their useless arm")
+
 		if(BP_R_ARM, BP_R_HAND)
 			set_factors(right_hand)
-			spontaneous_emotes = list("wince at their useless arm")
+
 		if(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT)
 			set_factors(leg)
-			spontaneous_emotes = list("limps badly")
-			spontaneous_emote_prob = 3
+
 
 /datum/affliction/nerve_damage
 	name = "nerve damage"
@@ -168,8 +166,7 @@
 	min_symptoms = 2
 	max_symptoms = 3
 	factors = alist(STAT_SLOWDOWN = 1, STAT_ACCURACY = -15, STAT_MOTOR_CONTROL = 0.97)
-	spontaneous_emotes = list("clutch at their limb", "groan in agony")
-	spontaneous_emote_prob = 5
+
 
 /datum/affliction/tissue_necrosis
 	name = "tissue necrosis"
@@ -188,8 +185,7 @@
 	min_symptoms = 2
 	max_symptoms = 3
 	factors = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -20)
-	spontaneous_emotes = list("smells faintly of decay")
-	spontaneous_emote_prob = 2
+
 
 /datum/affliction/tissue_necrosis
 	initial_severity = 75

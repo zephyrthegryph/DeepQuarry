@@ -20,7 +20,7 @@
 	var/destructible = 0 as num
 	max_integrity = 50
 
-	var/list/spawned_mobs
+	var/list/spawned_mobs //: list(/mob/living)
 
 TYPE_TABLE_DECLARE(/obj/structure/mob_spawner, mob_spawner_types, list( \
 	/mob/living/simple_mob/animal/passive/dog/corgi = 100, \
@@ -30,7 +30,7 @@ TYPE_TABLE_DECLARE(/obj/structure/mob_spawner, mob_spawner_types, list( \
 /obj/structure/mob_spawner/proximity_tracked = TRUE
 
 /// Setup: the first spawn waits one to two delays.
-/obj/structure/mob_spawner/proc/start_spawn_cooldown()
+/obj/structure/mob_spawner/proc/start_spawn_cooldown() as null
 	COOLDOWN_START(src, spawn_cooldown, spawn_delay + rand(0, spawn_delay))
 
 // Spawned mobs leave the list when they die (one-sided: the mob's own `nest` var is its side).
@@ -44,9 +44,12 @@ CAPABILITIES(/obj/structure/mob_spawner)
 /// Setup: the first spawner of a round builds (and deletes) one mob of each type it can spawn, so the one-time per-type tables (declarations, ownership,
 /// capabilities) are built while the map loads and not in the timer callback of the first spawn, a 50 to 60 ms tick. The tables are the ones every later
 /// mob of the type reads; nothing is built twice.
-/obj/structure/mob_spawner/proc/warm_spawn_types()
-	var/static/list/warmed = list()
-	for(var/mob_path in TYPE_TABLE_GET(src, mob_spawner_types))
+/obj/structure/mob_spawner/proc/warm_spawn_types() as null
+	warm_mob_spawn_types(TYPE_TABLE_GET(src, mob_spawner_types))
+
+/proc/warm_mob_spawn_types(list/types /*: list(path) */) as null
+	var/static/list/warmed /*: list(path = num) */ = list()
+	for(var/mob_path in types)
 		if(warmed[mob_path] || !ispath(mob_path, /mob/living))
 			continue
 		warmed[mob_path] = TRUE
@@ -57,7 +60,7 @@ CAPABILITIES(/obj/structure/mob_spawner)
 
 /// How long until the next step: when the spawn cooldown ends, so a nest does not wake every 2 s for a spawn that is minutes away. A full nest
 /// looks again in a minute (a spawned mob dying frees a place), a nest that may spawn now in 2 s.
-/obj/structure/mob_spawner/proc/spawn_wait(datum/act/A)
+/obj/structure/mob_spawner/proc/spawn_wait(datum/act/A) as num
 	if(!total_spawns)
 		return SPAWNER_FULL_WAIT
 	if(length(spawned_mobs) >= simultaneous_spawns)
@@ -65,14 +68,14 @@ CAPABILITIES(/obj/structure/mob_spawner)
 	return max(SPAWNER_MIN_WAIT, COOLDOWN_TIMELEFT(src, spawn_cooldown))
 
 /// Acts only while a player is near (STAT_RELEVANCE); otherwise the every() parks until one comes near.
-/obj/structure/mob_spawner/proc/mob_spawner_step(datum/act/timer/A)
+/obj/structure/mob_spawner/proc/mob_spawner_step(datum/act/timer/A) as null
 	if(!can_spawn())
 		return
 	var/chosen_mob = choose_spawn()
 	if(chosen_mob)
 		do_spawn(chosen_mob)
 
-/obj/structure/mob_spawner/proc/can_spawn()
+/obj/structure/mob_spawner/proc/can_spawn() as num
 	if(!total_spawns)
 		return 0
 	if(length(spawned_mobs) >= simultaneous_spawns)
@@ -81,14 +84,14 @@ CAPABILITIES(/obj/structure/mob_spawner)
 		return 0
 	return 1
 
-/obj/structure/mob_spawner/proc/choose_spawn()
+/obj/structure/mob_spawner/proc/choose_spawn() /*returns: path*/
 	return pickweight(TYPE_TABLE_GET(src, mob_spawner_types))
 
 /// Where a spawned mob appears; null when there is nowhere fit (the spawn then does not happen and costs nothing).
-/obj/structure/mob_spawner/proc/spawn_turf()
+/obj/structure/mob_spawner/proc/spawn_turf() as /turf
 	return get_turf(src)
 
-/obj/structure/mob_spawner/proc/do_spawn(mob_path)
+/obj/structure/mob_spawner/proc/do_spawn(mob_path) /*returns: num|/mob/living|/obj/structure/closet/crate/mimic*/
 	if(!ispath(mob_path))
 		return 0
 	if(!ispath(mob_path, /mob/living) && !ispath(mob_path, /obj/structure/closet/crate/mimic))
@@ -113,12 +116,12 @@ CAPABILITIES(/obj/structure/mob_spawner)
 		return O
 	return 0
 
-/obj/structure/mob_spawner/proc/get_death_report(mob/living/L)
+/obj/structure/mob_spawner/proc/get_death_report(mob/living/L) as null
 	if(L in spawned_mobs)
 		rel_remove(src, nameof(spawned_mobs), L)
 
 /// Old attackby.
-/obj/structure/mob_spawner/proc/interaction_item(datum/act/op/A)
+/obj/structure/mob_spawner/proc/interaction_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/I = A.held
 	if(!combat_of(I).force || I.flags & NOBLUDGEON || !destructible)
@@ -135,7 +138,7 @@ CAPABILITIES(/obj/structure/mob_spawner)
 		return 0
 	return ..()
 // Reaching 0 integrity breaks the spawner apart.
-/obj/structure/mob_spawner/atom_destruction(damage_flag)
+/obj/structure/mob_spawner/atom_destruction(damage_flag as num|text)
 	visible_message(span_warning("\The [src] breaks apart!"))
 	return ..()
 
@@ -148,7 +151,7 @@ It also makes it so a ghost wont know where all the goodies/mobs are.
 	name ="Lazy Mob Spawner"
 	var/range = 10 as num //range in tiles from the spawner to detect moving stuff
 	var/datum/proximity_monitor/mobspawner/prox
-	var/list/mobs_in_range
+	var/list/mobs_in_range //: list(/mob/living)
 
 CAPABILITIES(/obj/structure/mob_spawner/scanner)
 	every(2 SECONDS, then(PROC_REF(scanner_spawn_step)))
@@ -156,7 +159,7 @@ CAPABILITIES(/obj/structure/mob_spawner/scanner)
 	ref_many(nameof(mobs_in_range))
 
 /// The starting proximity monitor (owns_one(starts =)): it watches `range` tiles.
-/obj/structure/mob_spawner/scanner/proc/make_prox(current)
+/obj/structure/mob_spawner/scanner/proc/make_prox(current /*: /datum|path|null */) as /datum/proximity_monitor/mobspawner
 	return new /datum/proximity_monitor/mobspawner(src, range)
 
 /// A free spot within five tiles of the scanner, or null after 15 tries.
@@ -167,19 +170,19 @@ CAPABILITIES(/obj/structure/mob_spawner/scanner)
 			return candidate
 	return null
 
-/obj/structure/mob_spawner/scanner/proc/NewProximity(atom/movable/AM)
+/obj/structure/mob_spawner/scanner/proc/NewProximity(atom/movable/AM) as null
 	if(istype(AM,/mob/living) && !(AM in mobs_in_range))
 		rel_add(src, nameof(mobs_in_range), AM)
 
-/obj/structure/mob_spawner/scanner/proc/CheckProximity(atom/movable/AM,turf/new_loc)
-	if((AM in mobs_in_range) && (!AM || get_dist(src,new_loc) > range))
+/obj/structure/mob_spawner/scanner/proc/CheckProximity(atom/movable/AM,turf/new_loc) as null
+	if((AM in mobs_in_range) && (!AM || exterior_dist(src,new_loc) > range))
 		rel_remove(src, nameof(mobs_in_range), AM)
 
 /// The scanner spawner is not gated on a player being near: it spawns on those its proximity monitor sees (its own every(); the base step does nothing here).
 /obj/structure/mob_spawner/scanner/mob_spawner_step(datum/act/timer/A)
 	return
 
-/obj/structure/mob_spawner/scanner/proc/scanner_spawn_step(datum/act/timer/timer)
+/obj/structure/mob_spawner/scanner/proc/scanner_spawn_step(datum/act/timer/timer) as null
 	if(!can_spawn())
 		return
 	if(COOLDOWN_FINISHED(src, spawn_cooldown))
@@ -306,7 +309,7 @@ TYPE_TABLE(/obj/structure/mob_spawner/scanner/mining_animals, mob_spawner_types,
 		/mob/living/simple_mob/vore/demon = 0.5 /* VERY rare! */ \
 	))
 
-/obj/structure/mob_spawner/proc/get_used_report(obj/structure/closet/crate/mimic/O)
+/obj/structure/mob_spawner/proc/get_used_report(obj/structure/closet/crate/mimic/O) as null
 	if(O in spawned_mobs)
 		rel_remove(src, nameof(spawned_mobs), O)
 

@@ -3,13 +3,13 @@
 	var/mob/destination
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_tabletop_pickup_actor_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_tabletop_pickup_actor_click/proc/probe_clicked(datum/act/input/A) as num
 	item.MouseDrop(destination)
 	return TRUE
 
 /datum/unit_test/interim_tabletop_pickup_actor
 	abstract_type = /datum/unit_test/interim_tabletop_pickup_actor
-	var/item_type
+	var/item_type //: path|null
 
 /datum/unit_test/interim_tabletop_pickup_actor/deck
 	item_type = /obj/item/deck/cards

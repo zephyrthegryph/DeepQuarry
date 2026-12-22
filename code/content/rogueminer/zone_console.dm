@@ -18,15 +18,15 @@
 	var/scanning = 0 as num
 	var/tmp/obj/machinery/computer/shuttle_control/belter/shuttle_control
 
-/obj/machinery/computer/roguezones/proc/link_shuttle_console()
+/obj/machinery/computer/roguezones/proc/link_shuttle_console() as null
 	rel_set(src, nameof(shuttle_control), locate(/obj/machinery/computer/shuttle_control/belter))
 
 /// Makes the rogue controller the first console needs.
-/obj/machinery/computer/roguezones/proc/make_controller(datum/act/timer/A)
+/obj/machinery/computer/roguezones/proc/make_controller(datum/act/timer/A) as null
 	if(!GLOB.rm_controller)
 		GLOB.rm_controller = new /datum/controller/rogue()
 
-/obj/machinery/computer/roguezones/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/roguezones/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -51,18 +51,18 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	var/list/data = list()
 	data["scanning"] = scanning ? TRUE : FALSE
 	data["debug"] = debug
-	var/list/merged_1 = ui_data_obj_machinery_computer_roguezones(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_obj_machinery_computer_roguezones(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/computer/roguezones's window data.
-/obj/machinery/computer/roguezones/proc/ui_data_obj_machinery_computer_roguezones(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/roguezones/proc/ui_data_obj_machinery_computer_roguezones(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
 	var/chargePercent = min(100, ((((world.time - GLOB.rm_controller.last_scan) / 10) / 60) / GLOB.rm_controller.scan_wait) * 100)
 	var/curZoneOccupied = GLOB.rm_controller.current_zone() ? GLOB.rm_controller.current_zone().is_occupied() : 0
 
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["shuttle_location"] = "Unknown"
 	data["shuttle_at_station"] = 0
 	data["timeout_percent"] = chargePercent
@@ -98,19 +98,19 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	data["can_recall_shuttle"] = (shuttle_control() && (shuttle_control().z in using_map.belter_belt_z) && !curZoneOccupied) ? TRUE : FALSE
 	return data
 
-/obj/machinery/computer/roguezones/proc/ui_act_scan_for_new(datum/act/op/A)
+/obj/machinery/computer/roguezones/proc/ui_act_scan_for_new(datum/act/op/A) as num
 	var/mob/user = A.actor
 	scan_for_new_zone()
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/computer/roguezones/proc/ui_act_recall_shuttle(datum/act/op/A)
+/obj/machinery/computer/roguezones/proc/ui_act_recall_shuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	failsafe_shuttle_recall(user)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/machinery/computer/roguezones/proc/scan_for_new_zone()
+/obj/machinery/computer/roguezones/proc/scan_for_new_zone() as null
 	if(scanning)
 		return
 
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	set_scanning(1)
 	after(src, 6 SECONDS, PROC_REF(finish_scan))
 
-/obj/machinery/computer/roguezones/proc/finish_scan()
+/obj/machinery/computer/roguezones/proc/finish_scan() as null
 	//Break the shuttle temporarily.
 	shuttle_control().set_shuttle_tag(null)
 
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/machinery/computer/roguezones)
 	return
 
 
-/obj/machinery/computer/roguezones/proc/failsafe_shuttle_recall(mob/user)
+/obj/machinery/computer/roguezones/proc/failsafe_shuttle_recall(mob/user) as null
 	if(!shuttle_control())
 		return // Shuttle computer has been destroyed
 	if (!(shuttle_control().z in using_map.belter_belt_z))

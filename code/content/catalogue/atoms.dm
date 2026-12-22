@@ -4,7 +4,7 @@
 
 // Tests if something can be catalogued.
 // If something goes wrong and a mob was supplied, the mob will be told why they can't catalogue it.
-/atom/proc/can_catalogue(mob/user)
+/atom/proc/can_catalogue(mob/user) as num
 	// First check if anything is even on here.
 	var/list/data = get_catalogue_data()
 	if(!LAZYLEN(data))
@@ -44,12 +44,12 @@
 // Override for special behaviour.
 // Should return a list with one or more "/datum/category_item/catalogue" types, or null.
 // If overriding, it may be wise to call the super and get the results in order to merge the base result and the special result, if appropiate.
-/atom/proc/get_catalogue_data()
+/atom/proc/get_catalogue_data() as /list /*returns: list(path)*/
 	var/datum/type_trait/atom_rules/rules = atom_rules_of(src)
 	return rules.catalogue_data
 
 /mob/living/carbon/human/get_catalogue_data()
-	var/list/data = list()
+	var/list/data /*: list(path) */ = list()
 	// First, handle robot-ness.
 	var/beep_boop = get_FBP_type()
 	switch(beep_boop)
@@ -66,7 +66,7 @@
 	return data
 
 /mob/living/silicon/robot/get_catalogue_data()
-	var/list/data = list()
+	var/list/data /*: list(path) */ = list()
 	switch(braintype)
 		if(BORG_BRAINTYPE_CYBORG)
 			data += /datum/category_item/catalogue/technology/cyborgs

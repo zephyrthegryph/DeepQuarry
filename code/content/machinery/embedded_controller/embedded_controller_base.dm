@@ -8,7 +8,7 @@
 	var/datum/docking_port/port
 	/// The type port starts as (owns_one(starts = nameof(port_type))).
 	var/port_type = null //: path /datum/docking_port|null
-	var/list/valid_actions
+	var/list/valid_actions //: list(text)
 	on = 1
 
 /// TRUE while the controller has work (a cycle, a docking handshake): work_step() writes it each step, the display shows it.
@@ -27,43 +27,43 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 
 
 /// The controller's commands are listed per type in valid_actions: a command op the type inherits but does not list is refused.
-/obj/machinery/embedded_controller/proc/command_listed(datum/act/op/A)
+/obj/machinery/embedded_controller/proc/command_listed(datum/act/op/A) /*returns: path*/
 	return ((A.window_action() in valid_actions)) ? null : MSG(req_failed)
 
 /// A command from the window: the op's window action is the command.
-/obj/machinery/embedded_controller/proc/ui_act_program_command(datum/act/op/A)
+/obj/machinery/embedded_controller/proc/ui_act_program_command(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	work_start(src)
 	run_command(A.window_action())
 	return TRUE
 
 /// A command from the window: the docking port takes its own, the console the rest.
-/obj/machinery/embedded_controller/proc/run_command(command)
+/obj/machinery/embedded_controller/proc/run_command(command as text) as num
 	if(port?.user_command(command))
 		return TRUE
 	return user_command(command)
 
 /// The console's own commands (an airlock's cycle buttons); TRUE when it took the command.
-/obj/machinery/embedded_controller/proc/user_command(command)
+/obj/machinery/embedded_controller/proc/user_command(command as text) as num
 	return FALSE
 
 /// The console's own step (an airlock's cycle).
-/obj/machinery/embedded_controller/proc/controller_step()
+/obj/machinery/embedded_controller/proc/controller_step() as null
 	return
 
 /// Whether the console's own work keeps it stepping.
-/obj/machinery/embedded_controller/proc/needs_step()
+/obj/machinery/embedded_controller/proc/needs_step() as num
 	return FALSE
 
 /// The airlocks a docking port on this console cycles (its relations; none by default).
-/obj/machinery/embedded_controller/proc/port_airlocks()
+/obj/machinery/embedded_controller/proc/port_airlocks() as /list /*returns: list(/obj/machinery/embedded_controller/radio/airlock/docking_port|/obj/machinery/embedded_controller/radio/airlock/docking_port_multi)*/
 	return list()
 
 /// The hatch doors a docking port on this console opens and bolts (its relations; none by default).
-/obj/machinery/embedded_controller/proc/port_hatches()
+/obj/machinery/embedded_controller/proc/port_hatches() as /list /*returns: list(/obj/machinery/door/airlock)*/
 	return list()
 
-/obj/machinery/embedded_controller/proc/work_step(datum/act/timer/A)
+/obj/machinery/embedded_controller/proc/work_step(datum/act/timer/A) as num
 	controller_step()
 	port?.handshake_step()
 
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/machinery/embedded_controller)
 	work_start(src)
 
 /// Old attack_hand: a tool user opens the window.
-/obj/machinery/embedded_controller/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/embedded_controller/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.IsAdvancedToolUser())
 		return TRUE
@@ -117,13 +117,13 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio)
 		look.state("[display_base]_[processing_shown ? "process" : "standby"]")
 
 
-/obj/machinery/embedded_controller/radio/examine(mob/user, infix, suffix)
+/obj/machinery/embedded_controller/radio/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(in_range(src, user))
 		. += "It has an ID tag of \"[id_tag]\""
 
 
-/obj/machinery/embedded_controller/radio/proc/set_frequency(new_frequency)
+/obj/machinery/embedded_controller/radio/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, radio_filter))

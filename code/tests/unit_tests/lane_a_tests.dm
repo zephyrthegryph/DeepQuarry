@@ -30,35 +30,35 @@ CAPABILITIES(/obj/lanea_fixture)
 	on_change(nameof(armed), ANY, then(PROC_REF(armed_changed)))
 	on_notice(/datum/notice/lanea_boomed, then(PROC_REF(heard_boom)))
 
-/obj/lanea_fixture/proc/boom(datum/act/A)
+/obj/lanea_fixture/proc/boom(datum/act/A) as null
 	booms++
 	CRASH("lane a deliberate runtime in an instead hook")
 
-/obj/lanea_fixture/proc/gate(datum/act/A)
+/obj/lanea_fixture/proc/gate(datum/act/A) as num
 	if(gate_throws)
 		CRASH("lane a deliberate runtime in an every() gate")
 	return TRUE
 
-/obj/lanea_fixture/proc/tick(datum/act/timer/A)
+/obj/lanea_fixture/proc/tick(datum/act/timer/A) as null
 	ticks++
 
-/obj/lanea_fixture/proc/next_gap(datum/act/timer/A)
+/obj/lanea_fixture/proc/next_gap(datum/act/timer/A) as num
 	gap_context_ok = !!(A && A.holder == src)
 	if(gap_throws)
 		CRASH("lane a deliberate runtime in an every() interval")
 	return 1 SECOND
 
-/obj/lanea_fixture/proc/gap_tick(datum/act/timer/A)
+/obj/lanea_fixture/proc/gap_tick(datum/act/timer/A) as null
 	gap_runs++
 
-/obj/lanea_fixture/proc/armed_changed(datum/act/A)
+/obj/lanea_fixture/proc/armed_changed(datum/act/A) as null
 	fired++
 
-/obj/lanea_fixture/proc/heard_boom(datum/act/A)
+/obj/lanea_fixture/proc/heard_boom(datum/act/A) as null
 	heard++
 
 /// Begins the runtiming action: the caller wraps it in safe_call().
-/proc/lanea_try_boom(obj/lanea_fixture/F)
+/proc/lanea_try_boom(obj/lanea_fixture/F) as null
 	var/datum/act/lanea_boom/A = ACT_ATTEMPT(F, lanea_boom)
 	if(!ACT_REFUSED_BY(A))
 		act_cancel(A)
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/lanea_fixture)
 	GLOB.total_runtimes = runtimes_at_start
 	test_driver_end()
 
-/datum/unit_test/lane_a/proc/run_lane_a()
+/datum/unit_test/lane_a/proc/run_lane_a() as null
 	return
 
 // ---------------------------------------------------------------- D1: act_depth leak
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/lanea_owner/bare)
 /datum/unit_test/lane_a_own
 	abstract_type = /datum/unit_test/lane_a_own
 
-/datum/unit_test/lane_a_own/proc/part()
+/datum/unit_test/lane_a_own/proc/part() as /datum
 	return allocate(/datum/lanea_part)
 
 /datum/unit_test/lane_a_own/rel_take_without_a_member_takes_nothing

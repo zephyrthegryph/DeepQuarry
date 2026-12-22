@@ -2,13 +2,13 @@
 /datum/unit_test/round3_living_action_status
 	parent_type = /datum/unit_test/read_once_machinery_admission
 	abstract_type = /datum/unit_test/round3_living_action_status
-	var/status_id
+	var/status_id //: num|null
 
 /datum/unit_test/round3_living_action_status/New()
 	..()
 	status_policies()
 
-/datum/unit_test/round3_living_action_status/proc/action_blocked(mob/living/carbon/human/H, obj/machinery/ai_status_display/D)
+/datum/unit_test/round3_living_action_status/proc/action_blocked(mob/living/carbon/human/H, obj/machinery/ai_status_display/D) as num
 	TEST_ASSERT(!stat_value(H, STAT_CAN_ACT), "A real impairment immediately vetoes the composed action stat")
 	var/list/row = find_row(op_menu(H, D, H.get_active_hand()), "touch")
 	TEST_ASSERT(row && !row["enabled"], "The actual machine Use row is disabled")
@@ -16,7 +16,7 @@
 	TEST_ASSERT_EQUAL(result?.outcome, ACT_REFUSED, "The real public machine operation is refused")
 	return TRUE
 
-/datum/unit_test/round3_living_action_status/proc/action_restored(mob/living/carbon/human/H, obj/machinery/ai_status_display/D, obj/item/I)
+/datum/unit_test/round3_living_action_status/proc/action_restored(mob/living/carbon/human/H, obj/machinery/ai_status_display/D, obj/item/I) as num
 	TEST_ASSERT_EQUAL(H.stat, CONSCIOUS, "Action recovery is checked only after actual consciousness returns")
 	TEST_ASSERT(stat_value(H, STAT_CAN_ACT), "Lifting the last impairment restores the composed stat immediately")
 	// Production weakness/paralysis hooks update posture; always recover physical hand custody using its API.

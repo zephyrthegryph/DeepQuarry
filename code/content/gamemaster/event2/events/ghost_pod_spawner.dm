@@ -2,8 +2,8 @@
 
 /datum/event2/event/ghost_pod_spawner
 	var/pod_type = null //: path|null
-	var/list/desired_turf_areas // If this is left empty, it will default to a global list of 'station' turfs.
-	var/list/free_turfs
+	var/list/desired_turf_areas /* If this is left empty, it will default to a global list of 'station' turfs. */ //: list(path)
+	var/list/free_turfs //: list(/turf)
 
 /datum/event2/event/ghost_pod_spawner/set_up()
 	free_turfs = find_random_turfs(5, desired_turf_areas || list())
@@ -18,4 +18,4 @@
 	post_pod_creation(pod)
 
 // Override to do things to the pod after it's spawned.
-/datum/event2/event/ghost_pod_spawner/proc/post_pod_creation(obj/structure/ghost_pod/pod)
+/datum/event2/event/ghost_pod_spawner/proc/post_pod_creation(obj/structure/ghost_pod/pod) as null

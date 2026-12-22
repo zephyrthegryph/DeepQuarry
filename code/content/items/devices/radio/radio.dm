@@ -19,7 +19,7 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 	var/broadcasting = FALSE as num
 	var/listening = TRUE as num
 	// ALLOW(instance_list): d: radios are given channels on creation
-	var/list/channels = list() //see communications.dm for full list. First channel is a "default" for :h
+	var/list/channels = list() /* see communications.dm for full list. First channel is a "default" for :h */ //: list(text = num)
 	var/subspace_transmission = FALSE as num
 	var/subspace_switchable = FALSE as num
 	var/adhoc_fallback = FALSE as num //Falls back to 'radio' mode if subspace not available
@@ -38,30 +38,30 @@ MATERIAL_MIX(/obj/item/radio, list(MAT_GLASS = 25,MAT_STEEL = 75))
 	var/bs_rx_preload_id as text|null
 
 	var/const/FREQ_LISTENING = 1
-	var/list/internal_channels
+	var/list/internal_channels //: list(text = list(num))
 
 	var/datum/radio_frequency/radio_connection
 	/// Channel name -> the radio service's shared frequency datum (not owned; rebuilt on materialize).
-	var/tmp/alist/secure_radio_connections // SSradio's live subscriptions (shared frequency datums the radio does not own)
+	var/tmp/alist/secure_radio_connections /* SSradio's live subscriptions (shared frequency datums the radio does not own) */ //: alist(text = /datum/radio_frequency)
 
 	///If we're a syndicate beacon or not.
 	var/beacon = FALSE as num
 	var/electric_pack = FALSE as num
 	var/uplink = FALSE as num
 
-/obj/item/radio/proc/set_frequency(new_frequency)
+/obj/item/radio/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	tracked_changed(src, nameof(frequency))
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT))
 SETTER(/obj/item/radio, frequency)
 
-/obj/item/radio/proc/sanitize_start_frequency()
+/obj/item/radio/proc/sanitize_start_frequency() as null
 	if(frequency < RADIO_LOW_FREQ || frequency > RADIO_HIGH_FREQ)
 		set_frequency(sanitize_frequency(frequency, RADIO_LOW_FREQ, RADIO_HIGH_FREQ))
 
 /// The internal channels it starts with (derives(), at init): frequency text -> the access each needs (a subtype answers its own set).
-/obj/item/radio/proc/starting_channels()
+/obj/item/radio/proc/starting_channels() as /list /*returns: list(text = list(num))*/
 	return GLOB.default_internal_channels.Copy()
 
 // radio_connection/secure_radio_connections are SSradio's live subscriptions,
@@ -86,7 +86,7 @@ SETTER(/obj/item/radio, frequency)
 	return ..()
 
 /// A bluespace radio links the machines its preload ids name, once they all exist.
-/obj/item/radio/proc/radio_after_init(datum/act/timer/A)
+/obj/item/radio/proc/radio_after_init(datum/act/timer/A) as null
 	if(!bluespace_radio || !(bs_tx_preload_id || bs_rx_preload_id))
 		return
 	if(bs_tx_preload_id)
@@ -131,14 +131,14 @@ SETTER(/obj/item/radio, frequency)
 	return bs_rx_broadcaster
 
 /// The bluespace radios transmitting to this machine.
-/obj/machinery/telecomms/proc/bs_tx_radios() as /list
+/obj/machinery/telecomms/proc/bs_tx_radios() as /list /*returns: list(/obj/item/radio)*/
 	return bs_tx_senders
 
 /// The bluespace radios this machine forces its broadcasts onto.
-/obj/machinery/telecomms/proc/bs_rx_radios() as /list
+/obj/machinery/telecomms/proc/bs_rx_radios() as /list /*returns: list(/obj/item/radio)*/
 	return bs_rx_listeners
 
-/obj/item/radio/proc/recalculateChannels()
+/obj/item/radio/proc/recalculateChannels() as null
 	return
 
 /// The radios a telecomms receiver (or all-in-one) is the bluespace transmit target of; bs_tx_receiver is the other end.
@@ -177,39 +177,39 @@ CAPABILITIES(/obj/item/radio)
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// The guard every window button of the family asks first (a subtype overrides it).
-/obj/item/radio/proc/ui_gate(datum/act/op/A)
+/obj/item/radio/proc/ui_gate(datum/act/op/A) as num
 	return TRUE
 
 
 /// The signal wire cut kills the speaker and the mic; mended, each comes back unless its own wire is cut.
-/obj/item/radio/proc/signal_wire_cut(datum/act/A)
+/obj/item/radio/proc/signal_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_listening(N.mended && !wire_is_cut(src, WIRE_RADIO_RECEIVER))
 	set_broadcasting(N.mended && !wire_is_cut(src, WIRE_RADIO_TRANSMIT))
 
-/obj/item/radio/proc/signal_wire_pulsed(datum/act/A)
+/obj/item/radio/proc/signal_wire_pulsed(datum/act/A) as null
 	set_listening(!listening && !wire_is_cut(src, WIRE_RADIO_RECEIVER))
 	set_broadcasting(listening && !wire_is_cut(src, WIRE_RADIO_TRANSMIT))
 
-/obj/item/radio/proc/receiver_wire_cut(datum/act/A)
+/obj/item/radio/proc/receiver_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_listening(N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
-/obj/item/radio/proc/receiver_wire_pulsed(datum/act/A)
+/obj/item/radio/proc/receiver_wire_pulsed(datum/act/A) as null
 	set_listening(!listening && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
-/obj/item/radio/proc/transmit_wire_cut(datum/act/A)
+/obj/item/radio/proc/transmit_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_broadcasting(N.mended && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
-/obj/item/radio/proc/transmit_wire_pulsed(datum/act/A)
+/obj/item/radio/proc/transmit_wire_pulsed(datum/act/A) as null
 	set_broadcasting(!broadcasting && !wire_is_cut(src, WIRE_RADIO_SIGNAL))
 
-/obj/item/radio/proc/radio_controls_opened(datum/act/op/A)
+/obj/item/radio/proc/radio_controls_opened(datum/act/op/A) as num
 	interaction_self(A.actor, A.held)
 	return OP_OK
 
-/obj/item/radio/proc/interaction_self(mob/user, obj/item/held)
+/obj/item/radio/proc/interaction_self(mob/user, obj/item/held) as num
 	if(beacon || electric_pack || uplink)
 		return FALSE
 	interact(user)
@@ -245,8 +245,8 @@ CAPABILITIES(/obj/item/radio)
 	return data
 
 /// /obj/item/radio's window data.
-/obj/item/radio/proc/ui_data_obj_item_radio(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/data = list()
+/obj/item/radio/proc/ui_data_obj_item_radio(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
+	var/list/data = list()
 
 
 	data["mic_cut"] = (wire_is_cut(src, WIRE_RADIO_TRANSMIT) || wire_is_cut(src, WIRE_RADIO_SIGNAL))
@@ -268,10 +268,10 @@ CAPABILITIES(/obj/item/radio)
 
 	return data
 
-/obj/item/radio/proc/list_channels(mob/user)
+/obj/item/radio/proc/list_channels(mob/user) /*returns: text|list(list(text = text|num|null))*/
 	return list_internal_channels(user)
 
-/obj/item/radio/proc/list_secure_channels(mob/user)
+/obj/item/radio/proc/list_secure_channels(mob/user) as /list /*returns: list(list(text = num|text))*/
 	var/dat[0]
 
 	for(var/ch_name in channels)
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/item/radio)
 
 	return dat
 
-/obj/item/radio/proc/list_internal_channels(mob/user)
+/obj/item/radio/proc/list_internal_channels(mob/user) as /list /*returns: list(list(text = null|num|text))*/
 	var/dat[0]
 	for(var/internal_chan in internal_channels)
 		if(has_channel_access(user, internal_chan))
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/item/radio)
 
 	return dat
 
-/obj/item/radio/proc/has_channel_access(mob/user, freq)
+/obj/item/radio/proc/has_channel_access(mob/user, freq as num) as num
 	if(!user)
 		return FALSE
 
@@ -299,24 +299,24 @@ CAPABILITIES(/obj/item/radio)
 
 	return user.has_internal_radio_channel_access(internal_channels[freq])
 
-/mob/proc/has_internal_radio_channel_access(list/req_one_accesses)
+/mob/proc/has_internal_radio_channel_access(list/req_one_accesses) as num
 	var/obj/item/card/id/I = GetIdCard()
 	return has_access(list(), req_one_accesses, I ? I.GetAccess() : list())
 
 /mob/observer/dead/has_internal_radio_channel_access(list/req_one_accesses)
 	return can_admin_interact()
 
-/obj/item/radio/proc/text_sec_channel(chan_name, chan_stat)
+/obj/item/radio/proc/text_sec_channel(chan_name, chan_stat) as text
 	var/list = !!(chan_stat&FREQ_LISTENING)!=0
 	return {"
 			<B>[chan_name]</B><br>
 			Speaker: <A href='byond://?src=[REF(src)];ch_name=[chan_name];listen=[!list]'>[list ? "Engaged" : "Disengaged"]</A><BR>
 			"}
 
-/obj/item/radio/proc/ToggleBroadcast()
+/obj/item/radio/proc/ToggleBroadcast() as null
 	set_broadcasting(!broadcasting && !(wire_is_cut(src, WIRE_RADIO_TRANSMIT) || wire_is_cut(src, WIRE_RADIO_SIGNAL)))
 
-/obj/item/radio/proc/ToggleReception()
+/obj/item/radio/proc/ToggleReception() as null
 	set_listening(!listening && !(wire_is_cut(src, WIRE_RADIO_RECEIVER) || wire_is_cut(src, WIRE_RADIO_SIGNAL)))
 
 /obj/item/radio/CanUseTopic()
@@ -324,7 +324,7 @@ CAPABILITIES(/obj/item/radio)
 		return STATUS_CLOSE
 	return ..()
 
-/obj/item/radio/proc/ui_act_setfrequency(datum/act/op/A, freq)
+/obj/item/radio/proc/ui_act_setfrequency(datum/act/op/A, freq as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -340,7 +340,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_broadcast(datum/act/op/A)
+/obj/item/radio/proc/ui_act_broadcast(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -349,7 +349,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_listen(datum/act/op/A)
+/obj/item/radio/proc/ui_act_listen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_channel(datum/act/op/A, channel)
+/obj/item/radio/proc/ui_act_channel(datum/act/op/A, channel as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -371,7 +371,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_specfreq(datum/act/op/A, channel)
+/obj/item/radio/proc/ui_act_specfreq(datum/act/op/A, channel as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -382,7 +382,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_subspace(datum/act/op/A)
+/obj/item/radio/proc/ui_act_subspace(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -398,7 +398,7 @@ CAPABILITIES(/obj/item/radio)
 	if(. && iscarbon(user))
 		play_sfx(src, SFX_BUTTON)
 
-/obj/item/radio/proc/ui_act_toggleloudspeaker(datum/act/op/A)
+/obj/item/radio/proc/ui_act_toggleloudspeaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -416,7 +416,7 @@ CAPABILITIES(/obj/item/radio)
 
 GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 
-/obj/item/radio/proc/autosay(message, from, channel, list/zlevels, states)
+/obj/item/radio/proc/autosay(message as text, from as text, channel as num|text, list/zlevels /*: list(num) */, states as text) as null
 
 	if(!GLOB.autospeaker)
 		return
@@ -442,7 +442,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 						DATA_FAKE, 0, zlevels, connection.frequency, states)
 
 // Interprets the message mode when talking into a radio, possibly returning a connection datum
-/obj/item/radio/proc/handle_message_mode(mob/living/M as mob, list/message_pieces, message_mode)
+/obj/item/radio/proc/handle_message_mode(mob/living/M as mob, list/message_pieces /*: list(/datum/multilingual_say_piece) */, message_mode as text) /*returns: num|/datum/radio_frequency*/
 	// If a channel isn't specified, send to common.
 	if(!message_mode || message_mode == "headset")
 		return radio_connection()
@@ -458,7 +458,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 	// If we were to send to a channel we don't have, drop it.
 	return RADIO_CONNECTION_FAIL
 
-/obj/item/radio/talk_into(mob/living/M as mob, list/message_pieces, channel, verb = "says")
+/obj/item/radio/talk_into(mob/living/M as mob, list/message_pieces /*: list(/datum/multilingual_say_piece) */, channel as text, verb = "says" as text)
 	if(!on)
 		return FALSE // the device has to be on
 	//  Fix for permacell radios, but kinda eh about actually fixing them.
@@ -585,7 +585,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 	signal_release(signal)
 
 /// Sends a voice signal through the radio's kind of transmission and answers whether it was carried (talk_into() ends the signal).
-/obj/item/radio/proc/transmit_voice(datum/signal/signal, mob/living/M, list/message_pieces, datum/radio_frequency/connection, pos_z, displayname, jobname, real_name, voicemask, verb)
+/obj/item/radio/proc/transmit_voice(datum/signal/signal, mob/living/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, datum/radio_frequency/connection, pos_z as num, displayname, jobname as text, real_name as text, voicemask as num, verb as text) as num
 	var/filter_type = DATA_LOCAL //If we end up having to send it the old fashioned way, it's with this data var.
 
 	/* ###### Bluespace radios talk directly to receivers (and only directly to receivers) ###### */
@@ -664,12 +664,12 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 		src, message_pieces, displayname, jobname, real_name, kind_of(M).voice_name,
 		filter_type, signal.data["compression"], using_map.get_map_levels(pos_z), connection.frequency, verb)
 
-/obj/item/radio/hear_talk(mob/M as mob, list/message_pieces, verb = "says")
+/obj/item/radio/hear_talk(mob/M as mob, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text)
 	if(broadcasting)
-		if(get_dist(src, M) <= canhear_range)
+		if(exterior_dist(src, M) <= canhear_range)
 			talk_into(M, message_pieces, null, verb)
 
-/obj/item/radio/proc/receive_range(freq, level)
+/obj/item/radio/proc/receive_range(freq as num, level /*: num|list(num) */) as num
 	// check if this radio can receive on the given frequency, and if so,
 	// what the range is in which mobs will hear the radio
 	// returns: -1 if can't receive, range otherwise
@@ -699,7 +699,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 		return -1
 	return canhear_range
 
-/obj/item/radio/proc/send_hear(freq, level)
+/obj/item/radio/proc/send_hear(freq as num, level as num) as /list /*returns: list(/mob|/obj)*/
 	var/range = receive_range(freq, level)
 	if(range > -1 && loudspeaker)
 		return get_mobs_or_objects_in_view(range, src)
@@ -713,7 +713,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 		else
 			. += span_notice("\The [src] can not be modified or attached!")
 
-/obj/item/radio/proc/screwdriver_used(datum/act/op/A)
+/obj/item/radio/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /obj/item/radio/beacon))
 		return OP_OK
@@ -729,7 +729,7 @@ GLOBAL_DATUM(autospeaker, /mob/living/silicon/ai/announcer)
 	return OP_OK
 
 /// An EMP switches the radio's microphone, speaker and channels off.
-/obj/item/radio/proc/radio_emp(datum/act/A)
+/obj/item/radio/proc/radio_emp(datum/act/A) as null
 	set_broadcasting(FALSE)
 	set_listening(FALSE)
 	for (var/ch_name in channels)
@@ -766,7 +766,7 @@ CAPABILITIES(/obj/item/radio/borg)
 		R.use_component(ROBOT_SLOT_RADIO)
 
 /// An encryption key goes into the free key slot.
-/obj/item/radio/borg/proc/interaction_item(datum/act/op/A)
+/obj/item/radio/borg/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(keyslot)
@@ -819,7 +819,7 @@ CAPABILITIES(/obj/item/radio/borg)
 	controller_check(TRUE)
 	return
 
-/obj/item/radio/borg/proc/controller_check(initial_run = FALSE)
+/obj/item/radio/borg/proc/controller_check(initial_run = FALSE as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!SSradio && initial_run)
@@ -831,7 +831,7 @@ CAPABILITIES(/obj/item/radio/borg)
 	for (var/ch_name in channels)
 		rel_add(src, nameof(secure_radio_connections), SSradio.add_object(src, GLOB.radiochannels[ch_name],  RADIO_CHAT), ch_name)
 
-/obj/item/radio/proc/config(op)
+/obj/item/radio/proc/config(list/op /*: list(text = num) */) as null
 	if(SSradio)
 		for (var/ch_name in channels)
 			SSradio.remove_object(src, GLOB.radiochannels[ch_name])
@@ -860,7 +860,7 @@ CAPABILITIES(/obj/item/radio/borg)
 
 /// Whether a listener standing on `listener` hears this radio from `from` (its turf): within canhear_range, the corners of the
 /// square cut to a circle. Worked out from the two turfs on each broadcast, so a radio that moves (carried, on a shuttle) needs no cache.
-/obj/item/radio/proc/reaches(turf/from, turf/listener)
+/obj/item/radio/proc/reaches(turf/from, turf/listener) as num
 	if(from.z != listener.z)
 		return FALSE
 	var/dx = abs(from.x - listener.x)

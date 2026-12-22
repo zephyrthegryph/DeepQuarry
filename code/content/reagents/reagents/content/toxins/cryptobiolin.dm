@@ -15,7 +15,7 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 	species_strength = alist(IS_SLIME = 0.15) // ~1/6
 
-/datum/reagent/cryptobiolin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/cryptobiolin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/drug_strength = 4
 	if(M.species.chem_strength_tox > 0) //Closer to 0 means they're more resistant to toxins. Higher than 1 means they're weaker to toxins.
 		drug_strength *= M.species.chem_strength_tox

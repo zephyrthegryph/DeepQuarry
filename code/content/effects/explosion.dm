@@ -66,7 +66,7 @@ CAPABILITIES(/obj/effect/instantboom)
 	map_resolver(GLOBAL_PROC_REF(resolve_instantboom), reads = list("devastation", "flash", "heavyboom", "lightboom"))
 
 /// The map resolver of instant explosions: the explosion, where it was placed.
-/proc/resolve_instantboom(atom/loc, path, list/varedits)
-	var/obj/effect/instantboom/P = path
+/proc/resolve_instantboom(atom/loc, path /*: path */, list/varedits /*: record(devastation = num|null, heavyboom = num|null, lightboom = num|null, flash = num|null) */) as num
+	var/obj/effect/instantboom/P /*: path /obj/effect/instantboom */ = path
 	explosion(get_turf(loc), MAP_VAR(P, varedits, devastation), MAP_VAR(P, varedits, heavyboom), MAP_VAR(P, varedits, lightboom), MAP_VAR(P, varedits, flash))
 	return TRUE

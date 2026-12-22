@@ -21,38 +21,38 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(port_gen_emp_fault))))
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(gen_step)), when_proc = PROC_REF(has_work))
 
-/obj/machinery/power/port_gen/proc/IsBroken()
+/obj/machinery/power/port_gen/proc/IsBroken() as num
 	return broken_now() || emp_disabled(src)
 
-/obj/machinery/power/port_gen/proc/HasFuel() //Placeholder for fuel check.
+/obj/machinery/power/port_gen/proc/HasFuel() as num //Placeholder for fuel check.
 	return 1
 
-/obj/machinery/power/port_gen/proc/UseFuel() //Placeholder for fuel use.
+/obj/machinery/power/port_gen/proc/UseFuel() as null //Placeholder for fuel use.
 	return
 
-/obj/machinery/power/port_gen/proc/DropFuel()
+/obj/machinery/power/port_gen/proc/DropFuel() as null
 	return
 
 /// Off and cooling: TRUE while it still has cooling to do.
-/obj/machinery/power/port_gen/proc/handleInactive()
+/obj/machinery/power/port_gen/proc/handleInactive() as num
 	return FALSE
 
 /// Off and cold, it has nothing to do (cooling_needed(): a hot generator cools on its step).
-/obj/machinery/power/port_gen/proc/cooling_needed()
+/obj/machinery/power/port_gen/proc/cooling_needed() as num
 	return FALSE
 
 /// Its step runs while it is on, or still has heat to lose.
-/obj/machinery/power/port_gen/proc/has_work(datum/act/A)
+/obj/machinery/power/port_gen/proc/has_work(datum/act/A) as num
 	return active || cooling_needed()
 
-/obj/machinery/power/port_gen/proc/TogglePower()
+/obj/machinery/power/port_gen/proc/TogglePower() as null
 	if(active)
 		set_active(FALSE)
 	else if(HasFuel())
 		set_active(TRUE)
 
 /// One step: running, it supplies and burns fuel; otherwise it stops supplying and cools.
-/obj/machinery/power/port_gen/proc/gen_step(datum/act/timer/A)
+/obj/machinery/power/port_gen/proc/gen_step(datum/act/timer/A) as null
 	if(active && HasFuel() && !IsBroken() && anchored && power_region)
 		set_power_supply(power_gen * power_output)
 		UseFuel()
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 			. += span_notice("The generator is off.")
 
 /// A pulse can break the generator outright, or blow it up (the outage itself is emp_disable()). The pulse goes on unless it blew up.
-/obj/machinery/power/port_gen/proc/port_gen_emp_fault(datum/act/hit/emp/A)
+/obj/machinery/power/port_gen/proc/port_gen_emp_fault(datum/act/hit/emp/A) as num|text
 	. = HOOK_DECLINE
 	var/datum/damage_packet/packet = A.packet
 	switch(packet.severity)
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 		if(EMP_HARMLESS)
 			if(prob(10)) atom_break()
 
-/obj/machinery/power/port_gen/proc/explode()
+/obj/machinery/power/port_gen/proc/explode() as null
 	explosion(src.loc, -1, 3, 5, -1)
 	destroyed(src)
 
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 
 
 // its unburnt fuel drops as sheets.
-/obj/machinery/power/port_gen/pacman/on_destroy(force)
+/obj/machinery/power/port_gen/pacman/on_destroy(force as num)
 	DropFuel()
 	..()
 
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 		set_overheating(overheating - 1)
 
 /// The temperature it cools to while off: 20, plus the room's offset from 20 C scaled by its pressure.
-/obj/machinery/power/port_gen/pacman/proc/cooling_temperature()
+/obj/machinery/power/port_gen/pacman/proc/cooling_temperature() as num
 	var/cooling_temperature = 20
 	var/datum/gas_mixture/environment
 	if(isturf(loc))
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 		set_overheating(overheating - 1)
 	return core_temperature > cooling_temperature + 0.1 || overheating > 0
 
-/obj/machinery/power/port_gen/pacman/proc/overheat()
+/obj/machinery/power/port_gen/pacman/proc/overheat() as null
 	set_overheating(overheating + 1)
 	if (overheating > 60)
 		explode()
@@ -279,18 +279,18 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	..()
 
 /// A card lets the output go to 2.5 times its maximum; on a running generator it may set it off.
-/obj/machinery/power/port_gen/pacman/proc/on_emag(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/on_emag(datum/act/op/A) as num
 	if(active && prob(25))
 		explode() //if they're foolish enough to emag while it's running
 	return OP_OK
 
-/obj/machinery/power/port_gen/pacman/proc/sheet_match(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/sheet_match(datum/act/op/A) as num
 	return istype(A.held, sheet_path)
 
-/obj/machinery/power/port_gen/pacman/proc/has_room(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/has_room(datum/act/op/A) /*returns: path*/
 	return (sheets < max_sheets) ? null : MSG(pacman/full)
 
-/obj/machinery/power/port_gen/pacman/proc/sheets_added(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/sheets_added(datum/act/op/A) as num
 	var/obj/item/stack/addstack = A.held
 	var/amount = min((max_sheets - sheets), addstack.get_amount())
 	to_chat(A.actor, span_notice("You add [amount] sheet\s to the [src.name]."))
@@ -298,24 +298,24 @@ CAPABILITIES(/obj/machinery/power/port_gen)
 	addstack.use(amount)
 	return OP_OK
 
-/obj/machinery/power/port_gen/pacman/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/screwdriver_used(datum/act/op/A) as num
 	if(active)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/power/port_gen/pacman/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/crowbar_used(datum/act/op/A) as num
 	if(active)
 		return OP_OK
 	return OP_DECLINE
 
 /// Bolted down it joins its cable network; loose it leaves it.
-/obj/machinery/power/port_gen/pacman/proc/anchoring_changed(datum/act/A)
+/obj/machinery/power/port_gen/pacman/proc/anchoring_changed(datum/act/A) as null
 	if(anchored)
 		connect_to_network()
 	else
 		disconnect_from_network()
 
-/obj/machinery/power/port_gen/pacman/proc/not_broken(datum/act/A)
+/obj/machinery/power/port_gen/pacman/proc/not_broken(datum/act/A) /*returns: path*/
 	return (!IsBroken()) ? null : MSG(pacman/broken)
 
 MSG_DEF_SELF(pacman/full, "It's full.")
@@ -347,7 +347,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 	default_parts()
 
 /obj/machinery/power/port_gen/pacman/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["anchored"] = anchored ? TRUE : FALSE
 	data["temperature_current"] = core_temperature
 	data["temperature_max"] = max_temperature
@@ -369,24 +369,24 @@ CAPABILITIES(/obj/machinery/power/port_gen/pacman)
 
 	return data
 
-/obj/machinery/power/port_gen/pacman/proc/ui_act_toggle_power(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/ui_act_toggle_power(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	TogglePower()
 	. = TRUE
 
-/obj/machinery/power/port_gen/pacman/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/ui_act_eject(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(!active)
 		DropFuel()
 		. = TRUE
 
-/obj/machinery/power/port_gen/pacman/proc/ui_act_lower_power(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/ui_act_lower_power(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(power_output > 1)
 		set_power_output(power_output - 1)
 		. = TRUE
 
-/obj/machinery/power/port_gen/pacman/proc/ui_act_higher_power(datum/act/op/A)
+/obj/machinery/power/port_gen/pacman/proc/ui_act_higher_power(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(power_output < max_power_output || (is_emagged(src) && power_output < round(max_power_output * 2.5)))
 		set_power_output(power_output + 1)
@@ -548,14 +548,14 @@ CAPABILITIES(/obj/machinery/power/rtg)
 	default_parts()
 
 /// A mapped RTG takes the parts laid on its tile.
-/obj/machinery/power/rtg/proc/mapped_upgrades_after_init(datum/act/timer/A)
+/obj/machinery/power/rtg/proc/mapped_upgrades_after_init(datum/act/timer/A) as null
 	if(!A.mapload)
 		return
 	apply_mapped_upgrades()
 
 /obj/machinery/power/rtg/apply_mapped_upgrades()
 	// Detect new parts placed by mappers
-	var/list/parts_found = list()
+	var/list/parts_found /*: list(/obj/item/stock_parts/capacitor|/obj/item/stock_parts/micro_laser) */ = list()
 	for(var/i = 1, i <= contents_count(loc), i++)
 		var/obj/item/W = loc.contents[i]
 		if(istype(W, /obj/item/stock_parts/capacitor))
@@ -590,7 +590,7 @@ CAPABILITIES(/obj/machinery/power/rtg)
 	RefreshParts()
 
 /// One step: its supply for the next power step, and its radiation while open.
-/obj/machinery/power/rtg/proc/rtg_step(datum/act/timer/A)
+/obj/machinery/power/rtg/proc/rtg_step(datum/act/timer/A) as null
 	add_avail(power_gen)
 	if(panel_open && irradiate)
 		radiation_pulse(
@@ -667,7 +667,7 @@ CAPABILITIES(/obj/machinery/power/rtg/fake_gen)
 	if(!cell)
 		power_gen = 0
 
-/obj/machinery/power/rtg/abductor/proc/asplod()
+/obj/machinery/power/rtg/abductor/proc/asplod() as null
 	if(going_kaboom)
 		return
 	going_kaboom = TRUE
@@ -692,7 +692,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(void_core_blast))))
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/abductor/core))
 
-/obj/machinery/power/rtg/abductor/proc/cell_taken(datum/act/op/A)
+/obj/machinery/power/rtg/abductor/proc/cell_taken(datum/act/op/A) as num
 	var/obj/item/cell/void/taken = rel_take(src, nameof(cell))
 	taken.forceMove(get_turf(src))
 	A.actor.put_in_active_hand(taken)
@@ -701,7 +701,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	play_sfx(src, SFX_EFFECTS_METAL_CLOSE)
 	return OP_OK
 
-/obj/machinery/power/rtg/abductor/proc/cell_inserted(datum/act/op/A)
+/obj/machinery/power/rtg/abductor/proc/cell_inserted(datum/act/op/A) as num
 	RefreshParts()
 	play_sfx(src, SFX_EFFECTS_METAL_CLOSE)
 	return OP_OK
@@ -711,18 +711,18 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	look.state("[icon_base][appearance_core_suffix()]")
 
 /// Sprite suffix: no cell, open panel, or closed.
-/obj/machinery/power/rtg/abductor/proc/appearance_core_suffix()
+/obj/machinery/power/rtg/abductor/proc/appearance_core_suffix() as text
 	if(!cell)
 		return "-nocell"
 	return panel_open ? "-open" : ""
 
 /// A blob arms the core instead of damaging it.
-/obj/machinery/power/rtg/abductor/proc/void_core_hit_asplod(datum/act/hit/blob/A)
+/obj/machinery/power/rtg/abductor/proc/void_core_hit_asplod(datum/act/hit/blob/A) as num
 	asplod()
 	return TRUE
 
 /// A blast arms the core, or finishes one already armed.
-/obj/machinery/power/rtg/abductor/proc/void_core_blast(datum/act/hit/explosion/A)
+/obj/machinery/power/rtg/abductor/proc/void_core_blast(datum/act/hit/explosion/A) as num
 	// Exception: asplod() is this volatile core's already-armed detonation lifecycle.
 	// qdel here only completes that lifecycle; ordinary shell damage enters through
 	// the inherited obj_integrity projectile path before arming the core.
@@ -733,7 +733,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor)
 	return TRUE
 
 /// Heat behaviour rule: fire sets off a void core.
-/obj/machinery/power/rtg/abductor/proc/rule_asplod(datum/rule/rule)
+/obj/machinery/power/rtg/abductor/proc/rule_asplod(datum/rule/rule) as null
 	asplod()
 
 // Comes with an installed cell
@@ -770,7 +770,7 @@ CAPABILITIES(/obj/machinery/power/rtg/abductor/hybrid)
 	irradiate = FALSE // Green energy!
 	can_buckle = FALSE
 
-/obj/machinery/power/rtg/kugelblitz/proc/asplod()
+/obj/machinery/power/rtg/kugelblitz/proc/asplod() as null
 	visible_message(span_danger("\The [src] lets out an shower of sparks as it starts to lose stability!"),\
 		span_warningplain("You hear a loud electrical crack!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
@@ -783,12 +783,12 @@ CAPABILITIES(/obj/machinery/power/rtg/kugelblitz)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(kugelblitz_hit_asplod))))
 
 /// A blob or a blast collapses the containment.
-/obj/machinery/power/rtg/kugelblitz/proc/kugelblitz_hit_asplod(datum/act/A)
+/obj/machinery/power/rtg/kugelblitz/proc/kugelblitz_hit_asplod(datum/act/A) as num
 	asplod()
 	return TRUE
 
 /// Heat behaviour rule: fire sets off a kugelblitz.
-/obj/machinery/power/rtg/kugelblitz/proc/rule_asplod(datum/rule/rule)
+/obj/machinery/power/rtg/kugelblitz/proc/rule_asplod(datum/rule/rule) as null
 	asplod()
 
 /obj/machinery/power/rtg/kugelblitz/bullet_act(obj/item/projectile/Proj)
@@ -818,12 +818,12 @@ CAPABILITIES(/obj/machinery/power/rtg/reg)
 	configure(machine_usage(interact_offline = TRUE))
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/machine/reg_d))
 
-/obj/machinery/power/rtg/reg/user_buckle_mob(mob/living/M, mob/user, authority = null, silent = TRUE)
+/obj/machinery/power/rtg/reg/user_buckle_mob(mob/living/M, mob/user, authority = null, silent = TRUE as num)
 	. = ..()
 	M.set_pixel_y(8)
 	act_message(M, src, others = span_notice("%U%, hops up onto %T% and begins running!"))
 
-/obj/machinery/power/rtg/reg/unbuckle_mob(mob/living/buckled_mob, force = FALSE)
+/obj/machinery/power/rtg/reg/unbuckle_mob(mob/living/buckled_mob, force = FALSE as num)
 	. = ..()
 	buckled_mob.set_pixel_y(buckled_mob.default_pixel_y)
 
@@ -847,7 +847,7 @@ CAPABILITIES(/obj/machinery/power/rtg/reg)
 	else
 		power_gen = 0
 
-/obj/machinery/power/rtg/reg/proc/runner_process(mob/living/runner)
+/obj/machinery/power/rtg/reg/proc/runner_process(mob/living/runner) as null
 	if(runner.stat != CONSCIOUS)
 		unbuckle_mob(runner)
 		act_message(runner, src, others = span_warning("%U%, topples off of %T%!"))
@@ -927,7 +927,7 @@ CAPABILITIES(/obj/machinery/power/rtg/reg/c)
 	var/max_sheets = 100 as num 		//max capacity of the hopper
 
 // its unburnt fuel drops as sheets.
-/obj/machinery/power/port_gen/large_altevian/on_destroy(force)
+/obj/machinery/power/port_gen/large_altevian/on_destroy(force as num)
 	DropFuel()
 	..()
 
@@ -962,13 +962,13 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 	op("toggle", hand(), label("Toggle"), wait(0), when(req_empty_hand()), when(nameof(anchored)), then(PROC_REF(toggled)))
 	extend("toggle", binds(remote()))
 
-/obj/machinery/power/port_gen/large_altevian/proc/sheet_match(datum/act/op/A)
+/obj/machinery/power/port_gen/large_altevian/proc/sheet_match(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, sheet_path)) ? null : MSG(req_failed)
 
-/obj/machinery/power/port_gen/large_altevian/proc/has_room(datum/act/op/A)
+/obj/machinery/power/port_gen/large_altevian/proc/has_room(datum/act/op/A) /*returns: path*/
 	return (sheets < max_sheets) ? null : MSG(pacman/full)
 
-/obj/machinery/power/port_gen/large_altevian/proc/sheets_added(datum/act/op/A)
+/obj/machinery/power/port_gen/large_altevian/proc/sheets_added(datum/act/op/A) as num
 	var/obj/item/stack/addstack = A.held
 	var/amount = min((max_sheets - sheets), addstack.get_amount())
 	to_chat(A.actor, span_notice("You add [amount] sheet\s to the [src.name]."))
@@ -976,7 +976,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 	addstack.use(amount)
 	return OP_OK
 
-/obj/machinery/power/port_gen/large_altevian/proc/toggled(datum/act/op/A)
+/obj/machinery/power/port_gen/large_altevian/proc/toggled(datum/act/op/A) as num
 	TogglePower()
 	return OP_OK
 
@@ -986,7 +986,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 	look.overlay("alteviangen-fuel-[level]", when = level)
 
 /// Fuel gauge step for the hopper overlay ("" when empty).
-/obj/machinery/power/port_gen/large_altevian/proc/appearance_fuel_level()
+/obj/machinery/power/port_gen/large_altevian/proc/appearance_fuel_level() as text
 	if(sheets > 75)
 		return "100"
 	if(sheets > 25)
@@ -1008,7 +1008,7 @@ CAPABILITIES(/obj/machinery/power/port_gen/large_altevian)
 
 /obj/machinery/power/rtg/antimatter_core
 
-/obj/machinery/power/rtg/antimatter_core/proc/asplod()
+/obj/machinery/power/rtg/antimatter_core/proc/asplod() as null
 	visible_message(span_danger("\The [src] ruptures!"), span_danger("You hear a loud reverberating bang!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/T = get_turf(src)
 	spent(src)
@@ -1030,11 +1030,11 @@ CAPABILITIES(/obj/machinery/power/rtg/antimatter_core)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(antimatter_core_blast))))
 
 /// A blob does nothing to it.
-/obj/machinery/power/rtg/antimatter_core/proc/blob_shrugged(datum/act/A)
+/obj/machinery/power/rtg/antimatter_core/proc/blob_shrugged(datum/act/A) as num
 	return TRUE
 
 /// A blast ruptures the reactor.
-/obj/machinery/power/rtg/antimatter_core/proc/antimatter_core_blast(datum/act/A)
+/obj/machinery/power/rtg/antimatter_core/proc/antimatter_core_blast(datum/act/A) as num
 	asplod()
 	return TRUE
 

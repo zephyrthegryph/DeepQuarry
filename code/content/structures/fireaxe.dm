@@ -33,7 +33,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 	op("remove_fire_axe_effect", menu(inspect_only = TRUE), label("Remove Fire Axe"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), needs(req_adjacent(), req_capable()), then(PROC_REF(remove_fire_axe_effect)))
 	owns_one(nameof(fireaxe), starts = nameof(fireaxe_type), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/structure/fireaxecabinet/proc/interaction_item(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	//..() //That's very useful, Erro
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 	return OP_OK
 
 /// A locked cabinet (or any cyborg module) only strikes the glass, or a multitool resets the lock.
-/obj/structure/fireaxecabinet/proc/struck_shut(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/struck_shut(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	user.setClickCooldown(1 SECOND)
@@ -97,32 +97,32 @@ CAPABILITIES(/obj/structure/fireaxecabinet)
 MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 
 /// A locked cabinet (struck shut) is unlocked by resetting its lock.
-/obj/structure/fireaxecabinet/proc/lock_resettable_open(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/lock_resettable_open(datum/act/op/A) as num
 	return !!read_once(locked)
 
 /// A shut, unbroken, unlocked cabinet is locked again.
-/obj/structure/fireaxecabinet/proc/lock_resettable_shut(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/lock_resettable_shut(datum/act/op/A) as num
 	return read_once(!locked && !smashed && !open)
 
-/obj/structure/fireaxecabinet/proc/reset_started(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/reset_started(datum/act/op/A) as null
 	A.actor.setClickCooldown(1 SECOND)
 	play_sfx(src, SFX_MACHINES_LOCKRESET)
 
-/obj/structure/fireaxecabinet/proc/lock_started(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/lock_started(datum/act/op/A) as null
 	A.actor.setClickCooldown(1 SECOND)
 	play_sfx(src, SFX_MACHINES_LOCKENABLE)
 
-/obj/structure/fireaxecabinet/proc/attackby_tool_done(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/attackby_tool_done(datum/act/op/A) as num
 	set_locked(0)
 	to_chat(A.actor, span_warning("You disable the locking modules."))
 	return OP_OK
 
-/obj/structure/fireaxecabinet/proc/attackby_tool_done2(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/attackby_tool_done2(datum/act/op/A) as num
 	set_locked(1)
 	to_chat(A.actor, span_warning("You re-enable the locking modules."))
 	return OP_OK
 
-/obj/structure/fireaxecabinet/proc/interaction_hand(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(open)
@@ -142,7 +142,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	return OP_OK
 
 /// Old attack_tk: pull the axe out of an open case at range; otherwise act as a hand would.
-/obj/structure/fireaxecabinet/proc/interaction_tk(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/interaction_tk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(open && fireaxe)
 		fireaxe.forceMove(loc)
@@ -152,14 +152,14 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	attack_hand(user)
 	return OP_OK
 
-/obj/structure/fireaxecabinet/proc/toggle_close_open()
+/obj/structure/fireaxecabinet/proc/toggle_close_open() as null
 	set_open(!open)
 	if(open)
 		flick("[cabinet_state()]opening", src)
 	else
 		flick("[cabinet_state()]closing", src)
 
-/obj/structure/fireaxecabinet/proc/toggle_openness_effect(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/toggle_openness_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	if (locked || smashed)
@@ -171,7 +171,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 
 	toggle_close_open()
 
-/obj/structure/fireaxecabinet/proc/remove_fire_axe_effect(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/remove_fire_axe_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	if (open)
@@ -185,7 +185,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 		to_chat(user, span_notice("The [name] is closed."))
 
 /// Old attack_ai: lock or unlock it remotely.
-/obj/structure/fireaxecabinet/proc/fireaxecabinet_silicon_lock(datum/act/op/A)
+/obj/structure/fireaxecabinet/proc/fireaxecabinet_silicon_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(smashed)
 		to_chat(user, span_warning("The security of the cabinet is compromised."))
@@ -198,7 +198,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	return OP_OK
 
 //Template: fireaxe[has fireaxe][is opened][hits taken][is smashed]. If you want the opening or closing animations, add "opening" or "closing" right after the numbers
-/obj/structure/fireaxecabinet/proc/appearance_hasaxe()
+/obj/structure/fireaxecabinet/proc/appearance_hasaxe() as num
 	return fireaxe ? 1 : 0
 
 /// The look (the draw sweep: from its template).
@@ -207,7 +207,7 @@ MSG_DEF_SELF(fireaxecabinet/resetting, span_warning("Resetting circuitry..."))
 	look.state(cabinet_state())
 
 /// The cabinet's sprite for its state: the draw shows it, and the door animations are named after it ("<state>opening").
-/obj/structure/fireaxecabinet/proc/cabinet_state()
+/obj/structure/fireaxecabinet/proc/cabinet_state() as text
 	return "fireaxe[appearance_hasaxe()][open][hitstaken][smashed]"
 
 /obj/structure/fireaxecabinet/empty

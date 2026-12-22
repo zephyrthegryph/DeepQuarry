@@ -1,5 +1,5 @@
 /// The eater clicks themselves with the food in hand and a moment goes by (the bite's aftermath runs a tick later).
-/proc/interim_bite(mob/living/carbon/human/eater, obj/item/food)
+/proc/interim_bite(mob/living/carbon/human/eater, obj/item/food) as num
 	STATE_SET(eater, cooldowns, next_click, 0)
 	test_click(eater, eater, food)
 	test_time(3)

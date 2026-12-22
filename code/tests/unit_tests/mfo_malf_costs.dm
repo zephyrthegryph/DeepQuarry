@@ -18,11 +18,11 @@
 	run_malf()
 	test_driver_end()
 
-/datum/unit_test/mfo_malf/proc/run_malf()
+/datum/unit_test/mfo_malf/proc/run_malf() as null
 	return
 
 /// The AI uses ability `verb_path` (with `target` when the ability takes one).
-/datum/unit_test/mfo_malf/proc/use(verb_path, target)
+/datum/unit_test/mfo_malf/proc/use(verb_path /*: /proc */, target /*: /obj/machinery/camera */) as null
 	usr = ai
 	if(target)
 		call_named(ai, verb_path, target)
@@ -30,11 +30,11 @@
 		call_named(ai, verb_path)
 	test_time(1)
 
-/datum/unit_test/mfo_malf/proc/answer(value)
+/datum/unit_test/mfo_malf/proc/answer(value) as null
 	p2cl_answer(ai, value)
 	test_time(1)
 
-/datum/unit_test/mfo_malf/proc/cpu()
+/datum/unit_test/mfo_malf/proc/cpu() as num
 	return ai.research.stored_cpu
 
 /// Yes spends the price; no spends nothing.

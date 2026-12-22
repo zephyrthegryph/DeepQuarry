@@ -16,7 +16,7 @@ CAPABILITIES(/datum/board_game/rpg_dice)
 /datum/board_game/rpg_dice
 	name = GAME_RGP_DICE
 	table_icon = "gamble_dice"
-	var/list/last_rolls
+	var/list/last_rolls //: list(record(player = text, count = num, size = num, results = list(record(result = num, state = num)), mod = num, apply_to_all = num, sum = num))
 
 /// /datum/board_game/rpg_dice's window data.
 /datum/board_game/rpg_dice/ui_data(datum/act/eval/A)
@@ -24,7 +24,7 @@ CAPABILITIES(/datum/board_game/rpg_dice)
 		"last_rolls" = (last_rolls || list()),
 	)
 
-/datum/board_game/rpg_dice/proc/ui_act_roll_dice(datum/act/op/A, dice_count_arg, dice_mod, dice_size_arg, mod_all)
+/datum/board_game/rpg_dice/proc/ui_act_roll_dice(datum/act/op/A, dice_count_arg as num, dice_mod as num, dice_size_arg as num, mod_all as num) as num
 	var/mob/user = A.actor
 	var/dice_size = dice_size_arg
 	if(!isnum(dice_size) || dice_size > 10000)
@@ -43,20 +43,20 @@ CAPABILITIES(/datum/board_game/rpg_dice)
 		UNTYPED_LIST_ADD(results, list("result" = result, "state" = check_crit(1, dice_size, result)))
 		sum += result
 	sum += apply_to_all ? modifier * dice_count : modifier
-	UNTYPED_LIST_ADD(last_rolls, list("player" = user, "count" = dice_count, "size" = dice_size, "results" = results, "mod" = modifier, "apply_to_all" = apply_to_all, "sum" = sum))
+	add_last_rolls(list(list("player" = "[user]", "count" = dice_count, "size" = dice_size, "results" = results, "mod" = modifier, "apply_to_all" = apply_to_all, "sum" = sum)))
 	return TRUE
 
 /// A typed roll, "NdS", "NdS+M" or "NdS-M" (N defaults to 1): rolled like the roller panel's dice.
-/datum/board_game/rpg_dice/proc/ui_act_custom_roll(datum/act/op/A, custom)
-	var/list/roll = parse_roll(custom)
+/datum/board_game/rpg_dice/proc/ui_act_custom_roll(datum/act/op/A, custom as text) as num
+	var/list/roll /*: list(num) */ = parse_roll(custom)
 	return ui_act_roll_dice(A, roll[1], roll[3], roll[2], FALSE)
 
 /// Why the typed roll can't be made, or null.
-/datum/board_game/rpg_dice/proc/custom_roll_refusal(datum/act/op/A)
+/datum/board_game/rpg_dice/proc/custom_roll_refusal(datum/act/op/A) as /datum/msg/instance
 	return parse_roll(A.args["custom"]) ? null : msg_reason("Write a roll like 2d6+3.")
 
 /// The typed roll as list(count, size, modifier), or null when it isn't a roll.
-/datum/board_game/rpg_dice/proc/parse_roll(custom)
+/datum/board_game/rpg_dice/proc/parse_roll(custom as text) as /list /*returns: list(num)*/
 	var/static/regex/dice_text = regex(@"^\s*(\d*)\s*[dD]\s*(\d+)\s*(?:([+-])\s*(\d+))?\s*$")
 	if(!istext(custom) || !dice_text.Find(custom))
 		return null
@@ -69,11 +69,11 @@ CAPABILITIES(/datum/board_game/rpg_dice)
 		return null
 	return list(count, size, mod)
 
-/datum/board_game/rpg_dice/proc/ui_act_clear_history(datum/act/op/A)
+/datum/board_game/rpg_dice/proc/ui_act_clear_history(datum/act/op/A) as num
 	clear_last_rolls()
 	return OP_OK
 
-/datum/board_game/rpg_dice/proc/check_crit(low, max, result)
+/datum/board_game/rpg_dice/proc/check_crit(low as num, max as num, result as num) as num
 	if(result == low)
 		return 1
 	if(result == max)

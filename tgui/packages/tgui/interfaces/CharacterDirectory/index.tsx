@@ -63,68 +63,66 @@ export const CharacterDirectory = (props) => {
                     {personalVisibility ? 'Shown' : 'Not Shown'}
                   </Button>
                 </LabeledList.Item>
-                <LabeledList.Item label="Vore Tag">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('setTag', { overwrite_prefs: overwritePrefs })
-                    }
-                  >
-                    {personalTag}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="Gender">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('setGenderTag', { overwrite_prefs: overwritePrefs })
-                    }
-                  >
-                    {personalGenderTag}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="Sexuality">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('setSexualityTag', {
-                        overwrite_prefs: overwritePrefs,
-                      })
-                    }
-                  >
-                    {personalSexualityTag}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="ERP Tag">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('setErpTag', { overwrite_prefs: overwritePrefs })
-                    }
-                  >
-                    {personalErpTag}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="Event Pref">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('setEventTag', { overwrite_prefs: overwritePrefs })
-                    }
-                  >
-                    {personalEventTag}
-                  </Button>
-                </LabeledList.Item>
-                <LabeledList.Item label="Advertisement">
-                  <Button
-                    fluid
-                    onClick={() =>
-                      act('editAd', { overwrite_prefs: overwritePrefs })
-                    }
-                  >
-                    Edit Ad
-                  </Button>
-                </LabeledList.Item>
+                {!!personalVisibility && (
+                  <>
+                    <LabeledList.Item label="Vore Tag">
+                      <Button
+                        fluid
+                        onClick={() =>
+                          act('setTag', { overwrite_prefs: overwritePrefs })
+                        }
+                      >
+                        {personalTag}
+                      </Button>
+                    </LabeledList.Item>
+                    <LabeledList.Item label="Gender">
+                      <Button
+                        fluid
+                        onClick={() =>
+                          act('setGenderTag', {
+                            overwrite_prefs: overwritePrefs,
+                          })
+                        }
+                      >
+                        {personalGenderTag}
+                      </Button>
+                    </LabeledList.Item>
+                    <LabeledList.Item label="Sexuality">
+                      <Button
+                        fluid
+                        onClick={() =>
+                          act('setSexualityTag', {
+                            overwrite_prefs: overwritePrefs,
+                          })
+                        }
+                      >
+                        {personalSexualityTag}
+                      </Button>
+                    </LabeledList.Item>
+                    <LabeledList.Item label="ERP Tag">
+                      <Button
+                        fluid
+                        onClick={() =>
+                          act('setErpTag', { overwrite_prefs: overwritePrefs })
+                        }
+                      >
+                        {personalErpTag}
+                      </Button>
+                    </LabeledList.Item>
+                    <LabeledList.Item label="Event Pref">
+                      <Button
+                        fluid
+                        onClick={() =>
+                          act('setEventTag', {
+                            overwrite_prefs: overwritePrefs,
+                          })
+                        }
+                      >
+                        {personalEventTag}
+                      </Button>
+                    </LabeledList.Item>
+                  </>
+                )}
               </LabeledList>
             </Section>
             <CharacterDirectoryList

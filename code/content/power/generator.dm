@@ -56,11 +56,11 @@ CAPABILITIES(/obj/machinery/power/generator)
 	setup(PROC_REF(state_rating))
 
 /// Its description states the power it is rated for.
-/obj/machinery/power/generator/proc/state_rating()
+/obj/machinery/power/generator/proc/state_rating() as null
 	desc = initial(desc) + " Rated for [round(max_power/1000)] kW."
 
 /// Connects its circulators, once they exist.
-/obj/machinery/power/generator/proc/connect_circulators(datum/act/timer/A)
+/obj/machinery/power/generator/proc/connect_circulators(datum/act/timer/A) as null
 	reconnect()
 
 //generators connect in dir and GLOB.reverse_dir(dir) directions
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 //so a circulator to the NORTH of the generator connects first to the EAST, then to the WEST
 //and a circulator to the WEST of the generator connects first to the NORTH, then to the SOUTH
 //note that the circulator's outlet dir is it's always facing dir, and it's inlet is always the reverse
-/obj/machinery/power/generator/proc/reconnect()
+/obj/machinery/power/generator/proc/reconnect() as null
 	rel_clear(src, nameof(circ1))
 	rel_clear(src, nameof(circ2))
 	if(src.loc && anchored)
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 // ---- its work: woken by its loops' gas, its bolts, its power; nothing polls ----
 
 /// Whether it has work, and the watches it sleeps on: its circulators' four mixtures, re-armed each time (a rebuilt loop is a new mixture).
-/obj/machinery/power/generator/proc/reconsider(datum/act/A)
+/obj/machinery/power/generator/proc/reconsider(datum/act/A) as null
 	gas_watch_many_clear(src, nameof(loop_watches))
 	if(!anchored || !circ1() || !circ2() || !operable())
 		set_generating(FALSE)
@@ -106,15 +106,15 @@ CAPABILITIES(/obj/machinery/power/generator)
 	gas_watch_many(src, nameof(loop_watches), list(circ1().air1, circ1().air2, circ2().air1, circ2().air2), GAS_DEPENDENCY_PRESSURE, PROC_REF(loop_heard))
 
 /// Rust reported a change of one of its loops while it slept.
-/obj/machinery/power/generator/proc/loop_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/power/generator/proc/loop_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	if(gas_wake_condition())
 		reconsider()
 
 /// Bolted down and working: its window opens.
-/obj/machinery/power/generator/proc/ready(datum/act/A)
+/obj/machinery/power/generator/proc/ready(datum/act/A) /*returns: path*/
 	return (anchored && operable()) ? null : MSG(teg/not_ready)
 
-/obj/machinery/power/generator/proc/gas_wake_condition()
+/obj/machinery/power/generator/proc/gas_wake_condition() as num
 	if(!circ1() || !circ2())
 		return FALSE
 	var/list/pressures = gas_pressures(list(circ1().air1, circ1().air2, circ2().air1, circ2().air2))
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 	. += drawn_from(nameof(lastgenlev), nameof(anchored))
 
 /// Its circulators show which side runs hot while it generates.
-/obj/machinery/power/generator/proc/update_circulator_temperatures()
+/obj/machinery/power/generator/proc/update_circulator_temperatures() as null
 	var/obj/machinery/atmospherics/binary/circulator/one = circ1()
 	var/obj/machinery/atmospherics/binary/circulator/two = circ2()
 	if(!one || !two)
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 	two.set_temperature_overlay("circ-[extreme][one_cold ? "hot" : "cold"]")
 
 /// One service interval of generating (its every(), while it has work).
-/obj/machinery/power/generator/proc/teg_step(datum/act/A)
+/obj/machinery/power/generator/proc/teg_step(datum/act/A) as null
 	if(!circ1() || !circ2() || !operable())
 		stored_energy = 0
 		set_power_supply(0)
@@ -210,11 +210,11 @@ CAPABILITIES(/obj/machinery/power/generator)
 		set_power_supply(0)
 		reconsider()
 
-/obj/machinery/power/generator/proc/anchor_message(datum/act/A)
+/obj/machinery/power/generator/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/teg/secured : /datum/msg/teg/unsecured
 
 /// The wrench bolts it down onto the grid, or frees it.
-/obj/machinery/power/generator/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/power/generator/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	set_use_power(anchored ? USE_POWER_IDLE : USE_POWER_ACTIVE)
 	if(anchored)
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 	return data
 
 /// /obj/machinery/power/generator's window data.
-/obj/machinery/power/generator/proc/ui_data_obj_machinery_power_generator(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/power/generator/proc/ui_data_obj_machinery_power_generator(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	// this is the data which will be sent to the ui
 	var/vertical = 0
 	if (dir == NORTH || dir == SOUTH)
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 	. = ..()
 	reconsider()
 
-/obj/machinery/power/generator/power_spike(announce_prob = 30)
+/obj/machinery/power/generator/power_spike(announce_prob = 30 as num)
 	if(!(effective_gen >= max_power / 2 && power_region)) // Don't make a spike if we're not making a whole lot of power.
 		return
 
@@ -304,7 +304,7 @@ CAPABILITIES(/obj/machinery/power/generator)
 			if(i >= limit)
 				break
 
-/obj/machinery/power/generator/proc/announce_power_spike()
+/obj/machinery/power/generator/proc/announce_power_spike() as null
 	GLOB.command_announcement.Announce("Dangerous power spike detected in the power network.  Please check machinery \
 	for electrical damage.",
 	"Critical Power Overload",

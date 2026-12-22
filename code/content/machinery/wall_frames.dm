@@ -8,17 +8,17 @@
 	var/refund_amt = 5 as num
 	var/refund_type = /obj/item/stack/material/steel //: path
 	var/reverse = 0 as num //if resulting object faces opposite its dir (like light fixtures)
-	var/list/frame_types_floor
-	var/list/frame_types_wall
+	var/list/frame_types_floor //: list(/datum/frame/frame_types)
+	var/list/frame_types_wall //: list(/datum/frame/frame_types)
 
-/obj/item/frame/proc/update_type_list()
+/obj/item/frame/proc/update_type_list() as null
 	if(!frame_types_floor)
 		frame_types_floor = GLOB.construction_frame_floor
 	if(!frame_types_wall)
 		frame_types_wall = GLOB.construction_frame_wall
 
 /// A wrench takes the loose frame apart: it becomes the materials it was made of (refund_amt of refund_type).
-/obj/item/frame/proc/refund_materials(datum/act/op/A)
+/obj/item/frame/proc/refund_materials(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	replace_with(src, refund_type, refund_amt)
 	return OP_OK
@@ -40,25 +40,25 @@ CAPABILITIES(/obj/item/frame)
 		asks(/datum/prompt/choice/frame_type_wall, fields = list("title" = "Frame type request", "question" = "What kind of frame would you like to make?", "choices" = computed(PROC_REF(wall_choices)), "wall_turf" = computed(PROC_REF(mount_spot)), "wall_dir" = computed(PROC_REF(mount_direction)), "subject" = computed(PROC_REF(prompt_frame)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "frame_type", keeps = ALIVE, when_proc = PROC_REF(wall_type_needed)),
 		then(PROC_REF(mount_on)))
 
-/obj/item/frame/proc/prompt_frame(datum/act/op/A)
+/obj/item/frame/proc/prompt_frame(datum/act/op/A) as /obj/item/frame
 	return src
 
-/obj/item/frame/proc/floor_type_needed(datum/act/op/A)
+/obj/item/frame/proc/floor_type_needed(datum/act/op/A) as num
 	return !read_once(build_machine_type) && !read_once(build_wall_only)
 
-/obj/item/frame/proc/wall_type_needed(datum/act/op/A)
+/obj/item/frame/proc/wall_type_needed(datum/act/op/A) as num
 	return !read_once(build_machine_type)
 
-/obj/item/frame/proc/floor_choices(datum/act/op/A)
+/obj/item/frame/proc/floor_choices(datum/act/op/A) as /list /*returns: list(/datum/frame/frame_types)*/
 	return read_once(frame_types_floor) || read_once(GLOB.construction_frame_floor)
 
-/obj/item/frame/proc/wall_choices(datum/act/op/A)
+/obj/item/frame/proc/wall_choices(datum/act/op/A) as /list /*returns: list(/datum/frame/frame_types)*/
 	return read_once(frame_types_wall) || read_once(GLOB.construction_frame_wall)
 
-/obj/item/frame/proc/mount_spot(datum/act/op/A)
+/obj/item/frame/proc/mount_spot(datum/act/op/A) as /turf
 	return get_turf(A.actor)
 
-/obj/item/frame/proc/mount_direction(datum/act/op/A)
+/obj/item/frame/proc/mount_direction(datum/act/op/A) as num
 	return mount_dir(A.target, A.actor)
 
 /// The frame must still be untyped when its choice is answered.
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/frame)
 
 /datum/prompt/choice/frame_type_wall
 	var/turf/wall_turf
-	var/wall_dir
+	var/wall_dir //: num|null
 
 CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 	ref_one(nameof(wall_turf), /turf)
@@ -83,7 +83,7 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 	var/obj/item/frame/F = subject
 	return !istype(F) || F.build_machine_type ? "the frame already has a type" : null
 
-/obj/item/frame/proc/interaction_self(datum/act/op/A)
+/obj/item/frame/proc/interaction_self(datum/act/op/A) as num
 	var/datum/frame/frame_types/frame_type = A.step_value("frame_type")
 	if(frame_type)
 		select_frame_type(A.actor, frame_type)
@@ -91,12 +91,12 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 	return OP_OK
 
 /// Both native choices select a frame kind and refund its unused sheet material.
-/obj/item/frame/proc/select_frame_type(mob/user, datum/frame/frame_types/frame_type)
+/obj/item/frame/proc/select_frame_type(mob/user, datum/frame/frame_types/frame_type) as null
 	build_machine_type = /obj/structure/frame
 	if(frame_type.frame_size != 5)
 		new /obj/item/stack/material/steel(user.loc, (5 - frame_type.frame_size))
 
-/obj/item/frame/proc/build_on_floor(mob/user, datum/frame/frame_types/frame_type)
+/obj/item/frame/proc/build_on_floor(mob/user, datum/frame/frame_types/frame_type) as null
 	var/ndir
 	ndir = user.dir
 	if(!(ndir in GLOB.cardinal))
@@ -109,22 +109,23 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 	consume(src, user)
 
 /// The way the mounted thing faces: away from the wall, or into it for a frame that faces backwards (a light fixture).
-/obj/item/frame/proc/mount_dir(atom/wall, mob/user)
+/obj/item/frame/proc/mount_dir(atom/wall, mob/user) as num
 	return reverse ? get_dir(user, wall) : get_dir(wall, user)
 
 /// The builder is beside the wall, straight in front of it (the old guard refused silently).
-/obj/item/frame/proc/mount_facing(datum/act/op/A)
+/obj/item/frame/proc/mount_facing(datum/act/op/A) /*returns: path*/
 	var/atom/wall = A.target
 	var/mob/user = A.actor
-	if(!wall || !user || get_dist(wall, user) > 1)
+	if(!wall || !user || exterior_dist(wall, user) > 1)
 		return MSG(req_failed)
-	var/obj/structure/window/W = wall
-	if(istype(W) && !W.anchored)
-		return MSG(req_failed)
+	if(istype(wall, /obj/structure/window))
+		var/obj/structure/window/W = wall
+		if(!W.anchored)
+			return MSG(req_failed)
 	return ((mount_dir(wall, user) in GLOB.cardinal)) ? null : MSG(req_failed)
 
 /// Why the frame can't go on this wall from where the builder stands, or null.
-/obj/item/frame/proc/mount_refusal(datum/act/op/A)
+/obj/item/frame/proc/mount_refusal(datum/act/op/A) /*returns: path*/
 	var/turf/spot = get_turf(A.actor)
 	var/area/where = spot?.loc
 	if(!istype(spot, /turf/simulated/floor))
@@ -136,7 +137,7 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 	return null
 
 /// req_frame_mount(): the frame's mount_refusal() has nothing against the spot. Asked when the frame is held to a wall; nothing caches it.
-/proc/req_frame_mount(fails = null)
+/proc/req_frame_mount(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/frame_mount), fails)
 
 /datum/entry/part/req/frame_mount
@@ -148,13 +149,13 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 
 /datum/entry/part/req/frame_mount/refusal(datum/act/op/A)
 	var/obj/item/frame/F = A.holder
-	return (istype(F) && F.mount_refusal(A)) || default_reason
+	return istype(F) ? (F.mount_refusal(A) || default_reason) : default_reason
 
 /datum/entry/part/req/frame_mount/read_keys(datum/act/op/A)
 	return list()
 
 /// The mount: a frame of no set kind asks which kind first; one that knows builds there.
-/obj/item/frame/proc/mount_on(datum/act/op/A)
+/obj/item/frame/proc/mount_on(datum/act/op/A) as num
 	var/datum/prompt/choice/frame_type_wall/R = A.step_answer("frame_type")
 	if(R)
 		var/datum/frame/frame_types/frame_type = R.value
@@ -164,7 +165,7 @@ CAPABILITIES(/datum/prompt/choice/frame_type_wall)
 		build_on_wall(A.actor, get_turf(A.actor), mount_dir(A.target, A.actor), null)
 	return OP_OK
 
-/obj/item/frame/proc/build_on_wall(mob/user, turf/loc, ndir, datum/frame/frame_types/frame_type)
+/obj/item/frame/proc/build_on_wall(mob/user, turf/loc, ndir as num, datum/frame/frame_types/frame_type) as null
 	var/obj/machinery/M = new build_machine_type(loc, ndir, 1, frame_type)
 	M.init_forensic_data().merge_allprints(forensic_data)
 	if(istype(src.loc, /obj/item/gripper)) //Typical gripper shenanigans

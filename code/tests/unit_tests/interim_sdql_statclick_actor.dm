@@ -38,5 +38,5 @@
 	TEST_ASSERT_EQUAL(target.loc, actor, "query deletion preserves the actor's actual pen containment")
 
 /// SDQL CHECK_TICK yields on native world ticks, outside the injected kernel clock.
-/datum/unit_test/interim_sdql_statclick_actor/proc/query_finished(datum/SDQL2_query/query)
+/datum/unit_test/interim_sdql_statclick_actor/proc/query_finished(datum/SDQL2_query/query) as num
 	return !QDELETED(query) && query.finished

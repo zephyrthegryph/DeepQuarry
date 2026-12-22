@@ -60,11 +60,11 @@
 		look.glow(GLOW_OFF)
 
 /// An alert light of the tray, above the lighting.
-/obj/machinery/portable_atmospherics/hydroponics/proc/tray_alert(state)
+/obj/machinery/portable_atmospherics/hydroponics/proc/tray_alert(state as text) as /image
 	return look_overlay_image(icon, state, plane = PLANE_LIGHTING_ABOVE)
 
 /// The plant of `key` ("[icon]-[stage]" or "[icon]-dead"), in the colour of its seed (frozen or dead plants in theirs), shared by every tray that grows it.
-/obj/machinery/portable_atmospherics/hydroponics/proc/plant_look(key, frozen_look = FALSE, colour)
+/obj/machinery/portable_atmospherics/hydroponics/proc/plant_look(key as text, frozen_look = FALSE as num, colour as text) as /image
 	if(dead)
 		return look_cached_image("plant-[key]-dead", 'icons/obj/hydroponics_growing.dmi', key, DEAD_PLANT_COLOUR)
 	if(frozen_look)
@@ -72,5 +72,5 @@
 	return look_cached_image("plant-[key]-[colour]", 'icons/obj/hydroponics_growing.dmi', key, colour)
 
 /// The ripe product on a grown plant, shared by every tray that grows it.
-/obj/machinery/portable_atmospherics/hydroponics/proc/product_look(product_icon, product_colour, plant_colour)
+/obj/machinery/portable_atmospherics/hydroponics/proc/product_look(product_icon as text, product_colour as text, plant_colour) as /image
 	return look_cached_image("product-[product_icon]-[product_colour]", 'icons/obj/hydroponics_products.dmi', product_icon, product_colour)

@@ -11,8 +11,8 @@
 	w_class = ITEMSIZE_SMALL
 	var/list/datum/autopsy_data_scanner/wdata
 	var/list/datum/autopsy_data_scanner/chemtraces
-	var/target_name = null
-	var/timeofdeath = null
+	var/target_name = null as text|null
+	var/timeofdeath = null as num|null
 
 CAPABILITIES(/obj/item/autopsy_scanner)
 	configure(item_handling(cavity_implantable = FALSE))
@@ -22,8 +22,8 @@ CAPABILITIES(/obj/item/autopsy_scanner)
 	op("print_data_effect", menu(button = "Print Data"), label("Print Data"), needs(req_adjacent(), req_capable(), req(PROC_REF(can_print_data_holds))), then(PROC_REF(print_data_effect)))
 
 /datum/autopsy_data_scanner
-	var/weapon = null // this is the DEFINITE weapon type that was used
-	var/list/organs_scanned	// this maps a number of scanned organs to
+	var/weapon = null /* this is the DEFINITE weapon type that was used */ //: text|null
+	var/list/organs_scanned /* this maps a number of scanned organs to */ //: list(text = /datum/autopsy_data)
 										// the wounds to those organs with this data's weapon type
 	var/organ_names = "" as text
 
@@ -31,13 +31,13 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 	owns_many(nameof(organs_scanned))
 
 /datum/autopsy_data
-	var/weapon = null
-	var/pretend_weapon = null
+	var/weapon = null //: text|null
+	var/pretend_weapon = null //: text|null
 	var/damage = 0 as num
 	var/hits = 0 as num
 	var/time_inflicted = 0 as num
 
-/datum/autopsy_data/proc/copy()
+/datum/autopsy_data/proc/copy() as /datum/autopsy_data
 	var/datum/autopsy_data/W = new()
 	W.weapon = weapon
 	W.pretend_weapon = pretend_weapon
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 	W.time_inflicted = time_inflicted
 	return W
 
-/obj/item/autopsy_scanner/proc/add_data(obj/item/organ/external/O)
+/obj/item/autopsy_scanner/proc/add_data(obj/item/organ/external/O) as null
 	if(!LAZYLEN(O.autopsy_data) && !LAZYLEN(O.trace_chemicals)) return
 
 	for(var/V in O.autopsy_data)
@@ -75,13 +75,13 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 
 /// Requirement: only a conscious human can print the data.
 /// Requirement: answers null to allow or a reason.
-/obj/item/autopsy_scanner/proc/can_print_data_holds(datum/act/op/A)
+/obj/item/autopsy_scanner/proc/can_print_data_holds(datum/act/op/A) as text
 	if(A.actor.stat || !ishuman(A.actor))
 		return "no"
 	return null
 
 /// Why can_print_data_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/item/autopsy_scanner/proc/print_data_effect(datum/act/op/A)
+/obj/item/autopsy_scanner/proc/print_data_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/scan_data = ""
 
@@ -149,12 +149,12 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 			scan_data += chemID
 			scan_data += "<br>"
 
-	for(var/mob/O in viewers(user))
+	for(var/mob/O in exterior_viewers(user))
 		O.show_message(span_notice("\The [src] rattles and prints out a sheet of paper."), 1)
 
 	after(src, 1 SECOND, PROC_REF(print_report), with = list(user, scan_data))
 
-/obj/item/autopsy_scanner/proc/print_report(mob/usr_mob, scan_data)
+/obj/item/autopsy_scanner/proc/print_report(mob/usr_mob, scan_data as text) as null
 	if(!usr_mob)
 		return
 	var/obj/item/paper/P = new(usr_mob.loc)
@@ -165,7 +165,7 @@ CAPABILITIES(/datum/autopsy_data_scanner)
 	if(istype(usr_mob, /mob/living/carbon))
 		usr_mob.put_in_hands(P)
 
-/obj/item/autopsy_scanner/use_on_patient(mob/living/carbon/human/M, mob/living/user, stance = I_HURT)
+/obj/item/autopsy_scanner/use_on_patient(mob/living/carbon/human/M, mob/living/user, stance = I_HURT as text)
 	if(!istype(M))
 		return 0
 

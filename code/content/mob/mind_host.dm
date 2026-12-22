@@ -74,7 +74,7 @@ CAPABILITIES(/datum/mind_host)
 
 
 /// The brain organ backing the view's status.
-/datum/mind_host/proc/set_tissue(obj/item/organ/internal/brain/new_tissue)
+/datum/mind_host/proc/set_tissue(obj/item/organ/internal/brain/new_tissue) as null
 	// Compare the view var, not tissue(): a tissue being deleted already reads null through
 	// tissue() (QDELETED), so on_tissue_deleted()'s set_tissue(null) would look like a no-op
 	// and the view would never learn its brain is gone.
@@ -87,19 +87,19 @@ CAPABILITIES(/datum/mind_host)
 		observe(tissue, /datum/notice/qdeleting, src, then(PROC_REF(on_tissue_deleted)))
 	view?.refresh_host_status()
 
-/datum/mind_host/proc/on_tissue_deleted(datum/act/notice/A)
+/datum/mind_host/proc/on_tissue_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	set_tissue(null)
 
 /// The view mob, creating it if needed.
-/datum/mind_host/proc/ensure_view()
+/datum/mind_host/proc/ensure_view() as /mob/living/carbon/brain
 	if(!view)
 		var/atom/movable/holder = owner
 		var/mob/living/carbon/brain/new_view = new view_type(holder)
 		attach_view(new_view)
 	return view
 
-/datum/mind_host/proc/attach_view(mob/living/carbon/brain/new_view)
+/datum/mind_host/proc/attach_view(mob/living/carbon/brain/new_view) as null
 	rel_set(src, nameof(view), new_view)
 	rel_set(new_view, nameof(new_view.host), src)
 	rel_set(new_view, nameof(new_view.container), owner) // the item holding the view (it owns us, not the view)
@@ -108,26 +108,26 @@ CAPABILITIES(/datum/mind_host)
 	new_view.refresh_host_status()
 
 /// The mind this host holds, if any.
-/datum/mind_host/proc/hosted_mind()
+/datum/mind_host/proc/hosted_mind() as /datum/mind
 	return view?.mind
 
 /// A mind comes into this host. With no mind, the view is still made (an
 /// empty, waiting host). Returns the view.
-/datum/mind_host/proc/receive_mind(datum/mind/M, reason = "received")
+/datum/mind_host/proc/receive_mind(datum/mind/M, reason = "received" as text) as /mob/living/carbon/brain
 	ensure_view()
 	if(M)
 		transfer_mind(M, view, "[reason] (into [owner])")
 	return view
 
 /// The hosted mind goes into `dest`. Returns TRUE on success.
-/datum/mind_host/proc/release_mind(mob/living/dest, reason = "released")
+/datum/mind_host/proc/release_mind(mob/living/dest, reason = "released" as text) as num
 	var/datum/mind/M = hosted_mind()
 	if(!M)
 		return FALSE
 	return transfer_mind(M, dest, "[reason] (from [owner])")
 
 /// Delete the (now empty) view once its mind has left.
-/datum/mind_host/proc/discard_view()
+/datum/mind_host/proc/discard_view() as null
 	if(!view)
 		return
 	var/mob/living/carbon/brain/old_view = view
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/mind_host)
 
 /// Move `other`'s view (and the mind in it) into this host. Returns TRUE if a
 /// view moved.
-/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over") as num
+/datum/mind_host/proc/adopt_view(datum/mind_host/other, reason = "handed over" as text) as num
 	if(!other?.view || view)
 		return FALSE
 	var/mob/living/carbon/brain/moved_view = other.view
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/mind_host)
 	return TRUE
 
 /// The mind host of `A`, if it is one.
-/proc/get_mind_host(atom/A)
+/proc/get_mind_host(atom/A) as /datum/mind_host
 	if(!isitem(A))
 		return null
 	var/obj/item/I = A

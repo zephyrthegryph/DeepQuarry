@@ -39,5 +39,5 @@
 			T.emp_act(1)
 
 	// Communicators go down no matter what.
-	for(var/obj/machinery/exonet_node/N in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/exonet_node/N in registry_all(REGISTRY_EXONET_NODES))
 		N.emp_act(1)

@@ -7,11 +7,11 @@
 
 STATIC_ENTRY(machine_rules)
 
-/proc/machine_rules(heat_dissipation = null, maintenance_flags = null, heat_output = null, circuit_type = null) as /datum/entry
+/proc/machine_rules(heat_dissipation = null as num, maintenance_flags = null as num, heat_output = null as num, circuit_type /*: path|text */ = null) as /datum/entry
 	return entry_make(ENTRY_MACHINE_RULES, null, list("heat_dissipation" = heat_dissipation, "maintenance_flags" = maintenance_flags, "heat_output" = heat_output, "circuit_type" = circuit_type))
 
 /datum/type_trait/machine_rules
-	var/heat_dissipation = null
+	var/heat_dissipation = null //: num|null
 	var/maintenance_flags = NONE as num
 	var/heat_output = 0 as num
 	var/circuit_type = null //: path /obj/item/circuitboard|text|null
@@ -40,8 +40,8 @@ READS_AS(/proc/machine_rules_of, MACHINE_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_MACHINE_RULES)
 
-/obj/machinery/proc/set_heat_dissipation(value)
+/obj/machinery/proc/set_heat_dissipation(value /*: num */) as num
 	return set_trait(src, ENTRY_MACHINE_RULES, "heat_dissipation", value)
 
-/obj/machinery/proc/set_maintenance_flags(value)
+/obj/machinery/proc/set_maintenance_flags(value /*: num */) as num
 	return set_trait(src, ENTRY_MACHINE_RULES, "maintenance_flags", value)

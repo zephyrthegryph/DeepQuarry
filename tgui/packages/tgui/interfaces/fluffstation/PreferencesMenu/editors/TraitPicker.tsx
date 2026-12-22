@@ -1,13 +1,17 @@
-// FluffAdd — Trait picker UI. Three columns (positive/neutral/negative), point + max-trait
-// budget header, click-to-add from the pool, click-to-remove from the
-// selected list.
-
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
-import { Box, Button, Input, Section, Stack } from 'tgui-core/components';
+import {
+  Box,
+  Button,
+  Dropdown,
+  Input,
+  Section,
+  Stack,
+} from 'tgui-core/components';
 import type { PrefEditorTraitPickerStatic } from '../../../generated/_schemas';
 import type { EditorProps } from './index';
+import { type TraitChoice, traitGroups } from './traitGroups';
 
 const send = (
   act: ReturnType<typeof useBackend>['act'],
@@ -25,7 +29,6 @@ export const TraitPicker = ({
   data: d,
   staticData: s,
 }: EditorProps<'trait_picker'>) => {
-  const { act } = useBackend();
   const [search, setSearch] = useState('');
 
   if (!s) return null;
@@ -129,133 +132,176 @@ const TraitColumn = ({
   allTraits: PrefEditorTraitPickerStatic['all_traits'];
   search: string;
 }) => {
-  const { act } = useBackend();
   const selectedSet = new Set(selected);
-  const lcSearch = search.trim().toLowerCase();
-  const matches = (path: string) => {
-    if (!lcSearch) return true;
-    const meta = allTraits[path];
-    if (!meta) return false;
-    return (
-      meta.name.toLowerCase().includes(lcSearch) ||
-      meta.desc.toLowerCase().includes(lcSearch)
-    );
-  };
+  const query = search.trim().toLowerCase();
+  const groups = useMemo(
+    () => traitGroups(available, selected, allTraits),
+    [available, selected, allTraits],
+  );
   const color = COLUMN_COLOR[categoryKey];
 
   return (
     <Section fill scrollable title={label}>
-      <Box>
-        <Box mb={0.25} bold color={color} fontSize="1.1em">
-          Selected
-        </Box>
-        {selected.length === 0 && (
-          <Label italic mb={0.5} fontSize="1.05em">
-            None
-          </Label>
-        )}
-        {selected.map((path) => {
-          const meta = allTraits[path];
-          if (!meta) return null;
-          return (
-            <TraitRow
-              key={path}
-              meta={meta}
-              action="remove_trait"
-              categoryKey={categoryKey}
-              path={path}
-              icon="times"
-              iconColor="bad"
-            />
-          );
-        })}
-        <Box mt={0.75} mb={0.25} bold color={color} fontSize="1.1em">
-          Available
-        </Box>
-        {available
-          .filter((path) => !selectedSet.has(path) && matches(path))
-          .map((path) => {
-            const meta = allTraits[path];
-            if (!meta) return null;
+      {['Selected', 'Available'].map((heading) => (
+        <Box key={heading}>
+          <Box mt={0.5} mb={0.25} bold color={color} fontSize="1.1em">
+            {heading}
+          </Box>
+          {heading === 'Selected' && !selected.length && (
+            <Label italic>None</Label>
+          )}
+          {groups.map((group) => {
+            const picked = group.choices.filter((c) => selectedSet.has(c.path));
+            const selectedRows = heading === 'Selected';
+            // Stackable variants stay available until the last one is picked.
+            // Show each selection separately so removal always has one target.
+            if (selectedRows && (group.multiple || picked.length > 1)) {
+              return picked.map((choice) => (
+                <TraitRow
+                  key={choice.path}
+                  name={allTraits[choice.path].name}
+                  choices={[choice]}
+                  current={choice.path}
+                  allTraits={allTraits}
+                  category={categoryKey}
+                />
+              ));
+            }
+            if (
+              selectedRows ? !picked.length : !group.multiple && picked.length
+            )
+              return null;
+            const choices = selectedRows
+              ? group.choices
+              : group.choices.filter(({ path }) => !selectedSet.has(path));
+            if (!choices.length) return null;
+            const match =
+              !selectedRows &&
+              query &&
+              !group.name.toLowerCase().includes(query)
+                ? choices.find(({ path }) =>
+                    [allTraits[path].name, allTraits[path].desc].some((text) =>
+                      text.toLowerCase().includes(query),
+                    ),
+                  )
+                : choices[0];
+            if (!match) return null;
             return (
               <TraitRow
-                key={path}
-                meta={meta}
-                action="add_trait"
-                categoryKey={categoryKey}
-                path={path}
-                icon="plus"
-                iconColor={color}
+                key={group.name}
+                name={
+                  choices.length === 1
+                    ? allTraits[choices[0].path].name
+                    : group.name
+                }
+                choices={choices}
+                current={selectedRows ? picked[0]?.path : undefined}
+                suggested={match.path}
+                allTraits={allTraits}
+                category={categoryKey}
               />
             );
           })}
-      </Box>
+        </Box>
+      ))}
     </Section>
   );
 };
 
 const TraitRow = ({
-  meta,
-  action,
-  categoryKey,
-  path,
-  icon,
-  iconColor,
+  name,
+  choices,
+  current,
+  suggested,
+  allTraits,
+  category,
 }: {
-  meta: { name: string; desc: string; cost: number; category: number };
-  action: 'add_trait' | 'remove_trait';
-  categoryKey: 'pos' | 'neu' | 'neg';
-  path: string;
-  icon: string;
-  iconColor: string;
+  name: string;
+  choices: TraitChoice[];
+  current?: string;
+  suggested?: string;
+  allTraits: PrefEditorTraitPickerStatic['all_traits'];
+  category: keyof typeof COLUMN_COLOR;
 }) => {
   const { act } = useBackend();
   const [open, setOpen] = useState(false);
-  const costStr =
-    meta.cost === 0 ? '0' : meta.cost > 0 ? `+${meta.cost}` : `${meta.cost}`;
+  const [draft, setDraft] = useState<string>();
+  const choice =
+    choices.find((c) => c.path === (current ?? draft)) ??
+    choices.find((c) => c.path === suggested) ??
+    choices[0];
+  const { cost, desc } = allTraits[choice.path];
+  const costText = (value: number) => (value > 0 ? '+' + value : String(value));
   return (
     <Box mb={0.25} fontSize="1.15em">
       <Box style={{ display: 'flex', alignItems: 'center', gap: '0.333em' }}>
         <Button
           compact
-          icon={icon}
-          color={iconColor}
+          icon={current ? 'times' : 'plus'}
+          color={current ? 'bad' : COLUMN_COLOR[category]}
           onClick={() =>
-            send(act, action, {
-              category: categoryKey,
-              trait_path: path,
+            send(act, current ? 'remove_trait' : 'add_trait', {
+              category,
+              trait_path: choice.path,
             })
           }
         />
         <Box
+          bold
           style={{
             cursor: 'pointer',
             flex: 1,
             minWidth: 0,
-            display: 'flex',
-            alignItems: 'baseline',
-            gap: '0.333em',
+            overflowWrap: 'anywhere',
+            whiteSpace: 'normal',
           }}
           onClick={() => setOpen((v) => !v)}
         >
-          <Box
-            bold
-            style={{
-              flex: 1,
-              minWidth: 0,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {meta.name}
-          </Box>
-          <Label style={{ flex: '0 0 auto' }}>({costStr})</Label>
+          {name}
         </Box>
+        {choices.length > 1 && (
+          <Box
+            className="TraitPicker__variant"
+            style={{ flex: '0 1 45%', minWidth: 0 }}
+          >
+            <Dropdown
+              fluid
+              menuWidth="20em"
+              selected={choice.path}
+              displayText={choice.label}
+              options={choices.map(({ path, label }) => ({
+                value: path,
+                displayText: (
+                  <span
+                    style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+                  >
+                    {label + ' (' + costText(allTraits[path].cost) + ')'}
+                  </span>
+                ),
+              }))}
+              onSelected={(value) => {
+                const path = String(value);
+                if (!current) setDraft(path);
+                else if (path !== current)
+                  send(act, 'replace_trait', {
+                    category,
+                    previous: current,
+                    trait_path: path,
+                  });
+              }}
+            />
+          </Box>
+        )}
+        <Label style={{ flex: '0 0 auto' }}>({costText(cost)})</Label>
       </Box>
       {open && (
-        <Label fontSize="1em" pl={3} pr={1}>
-          {meta.desc}
+        <Label
+          fontSize="1em"
+          pl={3}
+          pr={1}
+          style={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}
+        >
+          {desc}
         </Label>
       )}
     </Box>

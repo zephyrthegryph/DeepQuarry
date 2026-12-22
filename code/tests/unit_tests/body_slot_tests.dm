@@ -2,14 +2,14 @@
 // code/modules/body/worn_protection.dm; roadmap C3).
 
 /// The slot ids a holder declares, in order, joined for comparison.
-/proc/test_slot_ids(atom/holder)
+/proc/test_slot_ids(atom/holder) as text
 	var/list/ids = list()
 	for(var/datum/relation_definition/slot/def as anything in slot_defs_for(holder))
 		ids += def.slot_id
 	return jointext(ids, ",")
 
 /// The slot ids the group declared for holder key `key`, joined.
-/proc/test_slot_group_ids(key)
+/proc/test_slot_group_ids(key /*: path */) as text
 	var/list/ids = list()
 	for(var/datum/relation_definition/slot/def as anything in (definition_registry().slot_group_for(key) || list()))
 		ids += def.slot_id
@@ -105,7 +105,7 @@
 
 /// Dresses `H` in a spread of equipment with known armour, coverage,
 /// conductivity and thermal limits, including an accessory.
-/datum/unit_test/proc/dress_for_protection(mob/living/carbon/human/H)
+/datum/unit_test/proc/dress_for_protection(mob/living/carbon/human/H) as null
 	var/obj/item/clothing/under/color/grey/uniform = allocate(/obj/item/clothing/under/color/grey)
 	uniform.set_armor(make_armor(list("melee" = 5, "bullet" = 0, "laser" = 5, "energy" = 0, "bomb" = 0, "bio" = 10, "rad" = 0)))
 	uniform.set_body_parts_covered(UPPER_TORSO | LOWER_TORSO | LEGS | ARMS)
@@ -164,13 +164,13 @@
 	TEST_ASSERT(uniform.attempt_attach_accessory(band), "the armband should attach to the uniform")
 
 /// The old per-hit armour sum: every covering item's armour list.
-/datum/unit_test/proc/old_armor(obj/item/organ/external/E, key)
+/datum/unit_test/proc/old_armor(obj/item/organ/external/E, key as text) as num
 	. = 0
 	for(var/obj/item/clothing/gear in E.get_covering_clothing())
 		. += gear.get_armor().value(key)
 
 /// The old per-hit conductivity product over head, mask, suit, uniform, gloves, shoes.
-/datum/unit_test/proc/old_siemens(mob/living/carbon/human/H, obj/item/organ/external/E)
+/datum/unit_test/proc/old_siemens(mob/living/carbon/human/H, obj/item/organ/external/E) as num
 	. = max(H.species.siemens_coefficient, 0)
 	for(var/obj/item/clothing/C in list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM), H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_SHOES)))
 		if(worn_of(C).covers & E.body_part)
@@ -179,7 +179,7 @@
 
 /// The old per-tick heat or cold protection flags, restricted to the parts
 /// thermal protection counts.
-/datum/unit_test/proc/old_thermal_flags(mob/living/carbon/human/H, temperature, heat)
+/datum/unit_test/proc/old_thermal_flags(mob/living/carbon/human/H, temperature as num, heat as num) as num
 	. = 0
 	for(var/obj/item/clothing/C in list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM), H.get_equipped_item(SLOT_ID_SHOES), H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_MASK)))
 		if(heat ? C.handle_high_temperature(temperature) : C.handle_low_temperature(temperature))

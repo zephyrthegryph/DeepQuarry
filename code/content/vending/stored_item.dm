@@ -9,18 +9,18 @@
  */
 /datum/stored_item
 	var/item_name = "name" as text	//Name of the item(s) displayed
-	var/item_desc
-	var/item_path = null
+	var/item_desc as text|null
+	var/item_path = null //: path|null
 	/// Counted copies (no atom).
 	var/amount = 0 as num
 	/// Real items with state of their own, held in the stock slot. Lazy.
-	var/list/instances
-	var/stored				//The thing holding it is
-	var/variant = null // variant key for consolidated parent types
+	var/list/instances //: list(/atom/movable)
+	var/stored				/* The thing holding it is */ //: /atom|null
+	var/variant = null /* variant key for consolidated parent types */ //: text|null
 	/// The state blob counted copies share, or null for a pristine spawn.
-	var/list/counted_blob
+	var/list/counted_blob //: list(text = json)
 	/// state_hash() of counted_blob.
-	var/counted_hash
+	var/counted_hash as text|null
 	/// Whether inserted items may collapse into the count at all.
 	var/collapsible = TRUE as num
 	/// Whether the first collapsible item inserted into an empty record sets the
@@ -32,12 +32,12 @@ CAPABILITIES(/datum/stored_item)
 	ref_many(nameof(instances)) // the stock ledger holds the actual products
 
 
-/datum/stored_item/New(stored, path, name = null, amount = 0)
+/datum/stored_item/New(stored /*: /atom */, path /*: path|null */, name = null as text, amount = 0 as num)
 	src.item_path = path
 
 	if(!name)
-		var/atom/tmp = saved_type_path(path) // a path, or a VARIANT() reference's parent
-		src.item_name = initial(tmp.name)
+		var/atom/tmp /*: path /atom */ = saved_type_path(path) // a path, or a VARIANT() reference's parent
+		src.item_name = text_or_null(initial(tmp.name))
 	else
 		src.item_name = name
 
@@ -47,29 +47,29 @@ CAPABILITIES(/datum/stored_item)
 	..()
 
 // deletes only the stock still inside the machine (instances handed out stay).
-/datum/stored_item/on_destroy(force)
+/datum/stored_item/on_destroy(force as num)
 	for(var/atom/movable/product as anything in instances)
 		if(product.loc == stored)
 			ended_with(product, src)
 	stored = null
 	..()
 
-/datum/stored_item/proc/get_amount()
+/datum/stored_item/proc/get_amount() as num
 	return amount + LAZYLEN(instances)
 
 /// Makes one counted copy real at `loc`. Does not touch `amount`.
-/datum/stored_item/proc/materialize(loc)
+/datum/stored_item/proc/materialize(loc /*: /atom */) as /datum
 	if(counted_blob)
 		return state_materialize(counted_blob, loc)
 	return spawn_with_variant(item_path, loc, variant)
 
 /// Makes every counted copy real at `loc`. Only destruction does this.
-/datum/stored_item/proc/materialize_all(loc)
+/datum/stored_item/proc/materialize_all(loc /*: /atom */) as null
 	for(var/i in 1 to amount)
 		materialize(loc)
 	set_amount(0)
 
-/datum/stored_item/proc/get_product(product_location)
+/datum/stored_item/proc/get_product(product_location /*: /atom */) as /datum
 	if(!get_amount() || !product_location)
 		return
 	var/atom/movable/product
@@ -86,12 +86,12 @@ CAPABILITIES(/datum/stored_item)
 	return product
 
 /// The hash `blob` is merged by.
-/datum/stored_item/proc/hash_of(list/blob)
+/datum/stored_item/proc/hash_of(list/blob) as text
 	return state_hash(blob)
 
 /// Folds `product` into the count if its state matches. TRUE if it did
 /// (the product is then deleted).
-/datum/stored_item/proc/try_collapse(atom/movable/product)
+/datum/stored_item/proc/try_collapse(atom/movable/product) as num
 	if(!collapsible)
 		return FALSE
 	var/list/blob = stock_blob(product)
@@ -111,10 +111,10 @@ CAPABILITIES(/datum/stored_item)
 	return TRUE
 
 /// Units one collapsed product adds.
-/datum/stored_item/proc/collapse_units(atom/movable/product)
+/datum/stored_item/proc/collapse_units(atom/movable/product) as num
 	return 1
 
-/datum/stored_item/proc/add_product(atom/movable/product)
+/datum/stored_item/proc/add_product(atom/movable/product) as num
 	if(istext(item_path))
 		// A VARIANT() reference: the parent type made with the row's key.
 		var/obj/item/made = product
@@ -130,11 +130,11 @@ CAPABILITIES(/datum/stored_item)
 	return TRUE
 
 /// Restock: adds counted copies. Nothing is created.
-/datum/stored_item/proc/refill_products(refill_amount)
+/datum/stored_item/proc/refill_products(refill_amount as num) as null
 	set_amount(amount + (max(0, refill_amount)))
 
 /// A var of one of this record's items, without keeping anything made.
-/datum/stored_item/proc/sample_var(var_name)
+/datum/stored_item/proc/sample_var(var_name as text) /*returns: json|path|/datum*/
 	if(LAZYLEN(instances))
 		var/atom/movable/real = instances[1]
 		return real.get_var_by_name(var_name)
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/stored_item)
 	spent(sample)
 
 /// The holder calls this when a thing leaves its stock slot some other way.
-/datum/stored_item/proc/forget(atom/movable/thing)
+/datum/stored_item/proc/forget(atom/movable/thing) as null
 	rel_remove(src, nameof(instances), thing)
 
 // ---- Stacks: the count is in sheets ----
@@ -174,7 +174,7 @@ CAPABILITIES(/datum/stored_item)
 	for(var/obj/item/stack/S as anything in instances)
 		. += S.get_amount()
 
-/datum/stored_item/stack/materialize(loc, count = 1)
+/datum/stored_item/stack/materialize(loc /*: /atom */, count = 1 as num)
 	var/obj/item/stack/S
 	if(counted_blob)
 		S = state_materialize(counted_blob, loc)
@@ -184,18 +184,18 @@ CAPABILITIES(/datum/stored_item)
 		S.set_amount(count)
 	return S
 
-/datum/stored_item/stack/materialize_all(loc)
-	var/obj/item/stack/proto = item_path
+/datum/stored_item/stack/materialize_all(loc /*: /atom */)
+	var/obj/item/stack/proto /*: path /obj/item/stack */ = item_path
 	var/max_amount = initial(proto.max_amount) || 50
 	while(amount > 0)
 		var/n = min(amount, max_amount)
 		set_amount(amount - (n))
 		materialize(loc, n)
 
-/datum/stored_item/stack/get_product(product_location, count)
+/datum/stored_item/stack/get_product(product_location /*: /atom */, count as num)
 	if(!product_location || count < 1)
 		return null
-	var/obj/item/stack/proto = item_path
+	var/obj/item/stack/proto /*: path /obj/item/stack */ = item_path
 	var/max_amount = initial(proto.max_amount) || 50
 	count = min(count, max_amount) // We won't vend more than one full stack per call
 	if(amount > 0)

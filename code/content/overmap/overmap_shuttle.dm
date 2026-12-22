@@ -10,11 +10,11 @@
 
 	category = /datum/shuttle/autodock/overmap
 
-/datum/shuttle/autodock/overmap/New(_name, obj/effect/shuttle_landmark/start_waypoint)
+/datum/shuttle/autodock/overmap/New(_name as text, obj/effect/shuttle_landmark/start_waypoint)
 	..(_name, start_waypoint)
 	refresh_fuel_ports_list()
 
-/datum/shuttle/autodock/overmap/proc/refresh_fuel_ports_list() //loop through all
+/datum/shuttle/autodock/overmap/proc/refresh_fuel_ports_list() as null //loop through all
 	rel_clear(src, nameof(fuel_ports))
 	for(var/area/A in shuttle_area)
 		for(var/obj/structure/fuel_port/fuel_port_in_area in contents_of(A))
@@ -29,7 +29,7 @@
 		return 0 //failure!
 	return 1 //sucess, continue with launch
 
-/datum/shuttle/autodock/overmap/proc/can_go()
+/datum/shuttle/autodock/overmap/proc/can_go() as num
 	if(!next_location())
 		return FALSE
 	if(moving_status == SHUTTLE_INTRANSIT)
@@ -55,19 +55,19 @@
 	var/distance_mod = get_dist(current_sector, destination_sector)
 	return move_time * (1 + distance_mod)
 
-/datum/shuttle/autodock/overmap/proc/set_destination(obj/effect/shuttle_landmark/A)
+/datum/shuttle/autodock/overmap/proc/set_destination(obj/effect/shuttle_landmark/A) as null
 	if(A != current_location())
 		rel_set(src, nameof(next_location), A)
 
-/datum/shuttle/autodock/overmap/proc/get_possible_destinations()
-	var/list/res = list()
+/datum/shuttle/autodock/overmap/proc/get_possible_destinations() as /list /*returns: list(text = /obj/effect/shuttle_landmark|/obj/effect/shuttle_landmark/ship)*/
+	var/list/res /*: list(text = /obj/effect/shuttle_landmark|/obj/effect/shuttle_landmark/ship) */ = list()
 	var/our_sector = waypoint_sector(current_location())
 	if(!our_sector && myship()?.landmark)
 		res["Perform Test Jump"] = myship().landmark
 		return res //We're not on the overmap, maybe an admin spawned us on a non-sector map. We're broken until we connect to our space z-level.
 	if(!our_sector)
 		return res
-	for (var/obj/effect/overmap/visitable/S in range(get_turf(our_sector), range))
+	for (var/obj/effect/overmap/visitable/S in exterior_range(get_turf(our_sector), range))
 		var/list/waypoints = S.get_waypoints(name)
 		for(var/obj/effect/shuttle_landmark/LZ in waypoints)
 			if(LZ.is_valid(src))
@@ -84,7 +84,7 @@
 		return "None"
 	return "[waypoint_sector(next_location())] - [next_location()]"
 
-/datum/shuttle/autodock/overmap/proc/try_consume_fuel() //returns 1 if sucessful, returns 0 if error (like insufficient fuel)
+/datum/shuttle/autodock/overmap/proc/try_consume_fuel() as num //returns 1 if sucessful, returns 0 if error (like insufficient fuel)
 	if(!fuel_consumption)
 		return 1 //shuttles with zero fuel consumption are magic and can always launch
 	if(!length(fuel_ports))
@@ -131,7 +131,7 @@
 	var/loaded = FALSE as num
 
 
-/obj/structure/fuel_port/proc/fill_starting_tank()
+/obj/structure/fuel_port/proc/fill_starting_tank() as null
 	if(base_tank)
 		new base_tank(src)
 	set_loaded(contents_count(src) > 0)
@@ -145,7 +145,7 @@
 	icon_state = "fuel_port_empty"	//set the default state just to be safe
 
 /// Old attack_hand.
-/obj/structure/fuel_port/proc/interaction_hand(datum/act/op/A)
+/obj/structure/fuel_port/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(contents_count(src) > 0)
 		user.put_in_hands(contents[1])
@@ -163,7 +163,7 @@
 	..()
 
 /// Old attackby.
-/obj/structure/fuel_port/proc/interaction_item(datum/act/op/A)
+/obj/structure/fuel_port/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(contents_count(src) == 0)
@@ -172,7 +172,7 @@
 		set_loaded(contents_count(src) > 0)
 	return OP_PASS
 
-/obj/structure/fuel_port/proc/crowbar_used(datum/act/op/A)
+/obj/structure/fuel_port/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_opened(!opened)
 	to_chat(user, span_notice("You [opened ? "open up" : "tightly shut"] \the [src] door."))

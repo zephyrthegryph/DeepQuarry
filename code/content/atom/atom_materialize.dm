@@ -24,7 +24,7 @@
 /// A movable brings along initialized contents that are not yet live (parts a
 /// sandboxed Initialize() created, like a casing's bullet). Turfs don't: map
 /// load materializes their contents one by one as each finishes Initialize().
-/atom/proc/materialize()
+/atom/proc/materialize() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(flags & ATOM_MATERIALIZED)
 		return FALSE
@@ -42,7 +42,7 @@
 
 /// Leave the live world. Does nothing if not materialized. A movable takes
 /// its live contents with it, children first.
-/atom/proc/dematerialize()
+/atom/proc/dematerialize() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!(flags & ATOM_MATERIALIZED))
 		return FALSE
@@ -55,7 +55,7 @@
 	return TRUE
 
 /// World registration. See the top of this file.
-/atom/proc/on_materialize()
+/atom/proc/on_materialize() as null
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	// One type-table lookup (atom_type_table.dm) says which of the three this type needs.
@@ -90,7 +90,7 @@
 		hop_area_reader_join(src)
 
 /// The exact inverse of on_materialize(). See the top of this file.
-/atom/proc/on_dematerialize()
+/atom/proc/on_dematerialize() as null
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	var/table = atom_type_table(src)
@@ -110,7 +110,7 @@
 /// Creates `path` at `loc` and runs its Initialize() without materializing it.
 /// Extra arguments go to Initialize(). The result is a sandboxed object: it has
 /// its own state but no world registrations. Call materialize() to make it live.
-/proc/new_unmaterialized(path, loc, ...)
+/proc/new_unmaterialized(path /*: path /atom/movable */, loc /*: /turf */, ...) as /atom/movable /*returns: instance(path)*/
 	SSatoms.suppress_materialize()
 	var/list/arguments = args.Copy(2)
 	try

@@ -16,6 +16,7 @@ player.onStop(() => {
 });
 
 type PlayPayload = {
+  gain?: number;
   url: string;
   pitch: number;
   start: number;

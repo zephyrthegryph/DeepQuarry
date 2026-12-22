@@ -15,11 +15,11 @@
 		"mind_perks",
 	)
 
-/datum/preference_constraint/mind_body_refit/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/mind_body_refit/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	prune_side(preferences, /datum/preference/typed_list/body_perks, PERK_KIND_BODY)
 	prune_side(preferences, /datum/preference/typed_list/mind_perks, PERK_KIND_MIND)
 
-/datum/preference_constraint/mind_body_refit/proc/prune_side(datum/preferences/preferences, list_type, kind)
+/datum/preference_constraint/mind_body_refit/proc/prune_side(datum/preferences/preferences, list_type /*: path */, kind as text) as null
 	var/list/perks = preferences.read_preference(list_type)
 	if(!islist(perks) || !length(perks))
 		return
@@ -43,7 +43,7 @@
 	if(changed)
 		preferences.update_preference_by_type(list_type, perks)
 
-/datum/preference_constraint/mind_body_refit/proc/total_cost(list/perks)
+/datum/preference_constraint/mind_body_refit/proc/total_cost(list/perks /*: list(path) */) as num
 	. = 0
 	for(var/path in perks)
 		var/datum/perk/P = GLOB.all_perks?[path]

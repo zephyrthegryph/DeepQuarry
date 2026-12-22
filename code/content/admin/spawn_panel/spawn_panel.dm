@@ -23,27 +23,27 @@
 	var/where_target_type = WHERE_FLOOR_BELOW_MOB as text
 	/// The atom selected from the panel.
 	/// The type path to spawn (the copy mode picks an object's type).
-	var/selected_atom = null
+	var/selected_atom = null //: path|null
 	/// The icon selected for the atom from the panel.
-	var/selected_atom_icon = null
+	var/selected_atom_icon = null //: /file|/icon|null
 	/// The icon state selected for the atom from the panel.
-	var/selected_atom_icon_state = null
+	var/selected_atom_icon_state = null //: text|null
 	/// Should selected icon/icon state override the initial ones? Added as an edge case to not replace animated GAGS icons.
 	var/apply_icon_override = FALSE as num
 	/// A list of icon states to display in preview panels.
-	var/list/available_icon_states = null
+	var/list/available_icon_states = null //: list(text)
 	/// Override for the icon size of the spawned mob.
 	var/atom_icon_size = 100 as num
 	/// How many atoms will be spawned at once.
 	var/atom_amount = 1 as num
 	/// Custom atom name (leave `null` for initial).
-	var/atom_name = null
+	var/atom_name = null //: text|null
 	/// Custom atom description (leave `null` for initial).
-	var/atom_desc = null
+	var/atom_desc = null //: text|null
 	/// Custom atom dir (leave `null` for `2`).
 	var/atom_dir = 1 as num
 	/// An associative list of x-y-z offsets.
-	var/list/offset
+	var/list/offset //: list(text = num)
 	/// The pivot point for offsetting — relative or absolute.
 	var/offset_type = OFFSET_RELATIVE as text
 	/// Precise mode toggle. Used for build-mode-like spawning experience and targeting datums.
@@ -75,20 +75,20 @@ CAPABILITIES(/datum/spawnpanel)
 		toggle_precise_mode(PRECISE_MODE_OFF, user)
 
 /// The Escape key (escape_menu.dm): leaves precise mode. TRUE if it was on.
-/datum/spawnpanel/proc/escape_cancel(mob/user)
+/datum/spawnpanel/proc/escape_cancel(mob/user) as num
 	if(!precise_mode || precise_mode == PRECISE_MODE_OFF)
 		return FALSE
 	toggle_precise_mode(PRECISE_MODE_OFF, user)
 	SStgui.update_uis(src)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_gate(datum/act/op/A)
+/datum/spawnpanel/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!check_rights_for(user.client, R_SPAWN))
 		return FALSE
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_select_new_dmi(datum/act/op/A)
+/datum/spawnpanel/proc/ui_act_select_new_dmi(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/icon/new_icon = input("Select a new icon file:", "Icon") as null|icon // ALLOW(scheduler): file uploads need the BYOND file dialog
@@ -99,19 +99,19 @@ CAPABILITIES(/datum/spawnpanel)
 			set_selected_atom_icon_state(available_icon_states[1])
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_set_apply_icon_override(datum/act/op/A, value)
+/datum/spawnpanel/proc/ui_act_set_apply_icon_override(datum/act/op/A, value as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_apply_icon_override(!!value)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_reset_dmi_icon(datum/act/op/A)
+/datum/spawnpanel/proc/ui_act_reset_dmi_icon(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_selected_atom_icon(null)
 	set_selected_atom_icon_state(null)
 	if(selected_atom)
-		var/atom/selected_type = selected_atom
+		var/atom/selected_type /*: path /atom */ = selected_atom
 		set_selected_atom_icon(initial(selected_type.icon))
 		set_selected_atom_icon_state(initial(selected_type.icon_state))
 		set_available_icon_states(icon_states(selected_atom_icon))
@@ -119,52 +119,52 @@ CAPABILITIES(/datum/spawnpanel)
 		set_available_icon_states(list())
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_select_new_icon_state(datum/act/op/A, new_state)
+/datum/spawnpanel/proc/ui_act_select_new_icon_state(datum/act/op/A, new_state) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_selected_atom_icon_state(new_state)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_reset_icon_state(datum/act/op/A)
+/datum/spawnpanel/proc/ui_act_reset_icon_state(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_selected_atom_icon_state(null)
 	if(selected_atom)
-		var/atom/selected_type = selected_atom
+		var/atom/selected_type /*: path /atom */ = selected_atom
 		set_selected_atom_icon_state(initial(selected_type.icon_state))
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_set_icon_size(datum/act/op/A, size)
+/datum/spawnpanel/proc/ui_act_set_icon_size(datum/act/op/A, size as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_atom_icon_size(size)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_reset_icon_size(datum/act/op/A)
+/datum/spawnpanel/proc/ui_act_reset_icon_size(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_atom_icon_size(100)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_get_icon_states(datum/act/op/A)
+/datum/spawnpanel/proc/ui_act_get_icon_states(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_available_icon_states(icon_states(selected_atom_icon))
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_selected_atom_changed(datum/act/op/A, newObj)
+/datum/spawnpanel/proc/ui_act_selected_atom_changed(datum/act/op/A, newObj /*: path /datum */) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/path = newObj
 	if(path)
-		var/atom/temp_atom = path
+		var/atom/temp_atom /*: path /atom */ = path
 		set_selected_atom_icon(initial(temp_atom.icon))
 		set_selected_atom_icon_state(initial(temp_atom.icon_state))
 		set_available_icon_states(icon_states(selected_atom_icon))
 		set_selected_atom(temp_atom)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_create_atom_action(datum/act/op/A, atom_amount, atom_icon_size, atom_name, dir, offset, offset_type, selected_atom_icon_arg, selected_atom_icon_state_arg, where_target_type)
+/datum/spawnpanel/proc/ui_act_create_atom_action(datum/act/op/A, atom_amount as num, atom_icon_size, atom_name, dir as num, offset, offset_type, selected_atom_icon_arg, selected_atom_icon_state_arg, where_target_type) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -187,7 +187,7 @@ CAPABILITIES(/datum/spawnpanel)
 	spawn_atom(spawn_params, user)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_toggle_precise_mode(datum/act/op/A, newPreciseType, where_target_type_arg)
+/datum/spawnpanel/proc/ui_act_toggle_precise_mode(datum/act/op/A, newPreciseType as text, where_target_type_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -197,7 +197,7 @@ CAPABILITIES(/datum/spawnpanel)
 	toggle_precise_mode(precise_type, user)
 	return TRUE
 
-/datum/spawnpanel/proc/ui_act_update_settings(datum/act/op/A, atom_amount_arg, atom_dir_arg, atom_icon_size_arg, atom_name_arg, offset_arg, offset_type_arg, selected_atom_icon_arg, selected_atom_icon_state_arg, where_target_type_arg)
+/datum/spawnpanel/proc/ui_act_update_settings(datum/act/op/A, atom_amount_arg as num, atom_dir_arg as num, atom_icon_size_arg as num, atom_name_arg as text, offset_arg, offset_type_arg as text, selected_atom_icon_arg, selected_atom_icon_state_arg, where_target_type_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(offset_arg) && !islist(offset_arg))
@@ -225,7 +225,7 @@ CAPABILITIES(/datum/spawnpanel)
 		set_selected_atom_icon_state(selected_atom_icon_state_arg)
 	return TRUE
 
-/datum/spawnpanel/proc/toggle_precise_mode(precise_type, mob/user)
+/datum/spawnpanel/proc/toggle_precise_mode(precise_type as text, mob/user) as null
 	set_precise_mode(precise_type)
 	var/client/admin_client = user.client
 	if (!admin_client)
@@ -248,8 +248,8 @@ CAPABILITIES(/datum/spawnpanel)
 	holder_mob?.update_mouse_pointer()
 	*/
 
-/datum/spawnpanel/proc/InterceptClickOn(mob/user, params, atom/target)
-	var/list/modifiers = params2list(params)
+/datum/spawnpanel/proc/InterceptClickOn(mob/user, params as text, atom/target) as num
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	var/left_click = GLOB.input_router.click_is(modifiers, TYPE_TABLE_GET(GLOB.input_router, primary_table), INPUT_ACTION_USE)
 	var/right_click = GLOB.input_router.click_is(modifiers, TYPE_TABLE_GET(GLOB.input_router, secondary_table), INPUT_ACTION_ALTERNATE_SECONDARY)
 
@@ -268,7 +268,7 @@ CAPABILITIES(/datum/spawnpanel)
 
 		switch(precise_mode)
 			if(PRECISE_MODE_TARGET)
-				var/list/spawn_params = list(
+				var/list/spawn_params /*: list(text = /atom|/file|/icon|num|path|text) */ = list(
 					"selected_atom" = selected_atom,
 					"atom_amount" = atom_amount,
 					"offset" = "0,0,0",
@@ -320,9 +320,9 @@ CAPABILITIES(/datum/spawnpanel)
 	return data
 
 /// /datum/spawnpanel's window data.
-/datum/spawnpanel/proc/ui_data_datum_spawnpanel(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/data = list()
-	var/list/states = list()
+/datum/spawnpanel/proc/ui_data_datum_spawnpanel(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
+	var/list/data = list()
+	var/list/states /*: list(text) */ = list()
 	if(available_icon_states)
 		for(var/icon_state_name in available_icon_states)
 			states += icon_state_name

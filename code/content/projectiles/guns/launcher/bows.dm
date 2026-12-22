@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/arrow/energy)
 /obj/item/gun/launcher/crossbow/bow/update_release_force(obj/item/projectile)
 	return 0
 
-/obj/item/gun/launcher/crossbow/bow/proc/unload(mob/user)
+/obj/item/gun/launcher/crossbow/bow/proc/unload(mob/user) as null
 	var/obj/item/arrow/A = bolt
 	rel_take(src, nameof(bolt))
 	set_drawn(FALSE)
@@ -74,8 +74,8 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow/bow)
 	op("draw_bow", ai(), wait(2.5 SECONDS), then(PROC_REF(drawn_fully)))
 
 /// Old attack_hand.
-/obj/item/gun/launcher/crossbow/bow/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/gun/launcher/crossbow/bow/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(loc == user && bolt && !drawn)
 		act_message(user, src, MSG_SELF(span_infoplain("You remove [bolt] from %T%.")), \
 			MSG_OTHERS(span_infoplain(span_bold("%U%") + " removes [bolt] from %T%.")))
@@ -85,8 +85,8 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow/bow)
 	return TRUE
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/crossbow/bow/gun_operate(datum/act/op/A, callback)
-	var/mob/living/user = A.actor
+/obj/item/gun/launcher/crossbow/bow/gun_operate(datum/act/op/A, callback as num)
+	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
 		return OP_OK
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow/bow)
 		MSG_OTHERS(span_infoplain(span_bold("%U%") + " begins to draw back the string of %T%.")))
 	perform_op(user, src, "draw_bow", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 
-/obj/item/gun/launcher/crossbow/bow/proc/drawn_fully(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/bow/proc/drawn_fully(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_drawn(TRUE)
 	act_message(user, src, MSG_SELF(span_infoplain("You draw the string on %T% back fully!")), \
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow/bow/hardlight)
 	rel_clear(src, nameof(bolt))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/crossbow/bow/hardlight/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/launcher/crossbow/bow/hardlight/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)

@@ -36,7 +36,7 @@ CAPABILITIES(/mob/living/simple_mob/construct/shade)
 	op("shade_item", item(/obj/item), then(PROC_REF(shade_interaction_item)))
 
 /// Old attackby: soulstone capture.
-/mob/living/simple_mob/construct/shade/proc/shade_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/construct/shade/proc/shade_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -48,9 +48,9 @@ CAPABILITIES(/mob/living/simple_mob/construct/shade)
 
 /mob/living/simple_mob/construct/shade
 
-/mob/living/simple_mob/construct/shade/on_death(gibbed)
+/mob/living/simple_mob/construct/shade/on_death(gibbed as num)
 	..()
-	for(var/mob/M in viewers(src, null))
+	for(var/mob/M in exterior_viewers(src, null))
 		if((M.client && !( M.blinded )))
 			M.show_message(span_red("[src] lets out a contented sigh as their form unwinds."))
 

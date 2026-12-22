@@ -1,4 +1,4 @@
-/mob/living/carbon/human/update_fullness(returning = FALSE)
+/mob/living/carbon/human/update_fullness(returning = FALSE as num)
 	if(!returning)
 		if(STATE_GET(src, mob_misc, updating_fullness))
 			return
@@ -21,7 +21,7 @@
 			set_hide_underwear_at(undergarment_class.name, new_fullness[undergarment_class.name])
 	underwear_edited() // the loop above edits the underwear lists in place
 
-/mob/living/carbon/human/vs_animate(belly_to_animate)
+/mob/living/carbon/human/vs_animate(belly_to_animate as text)
 	if(belly_to_animate == "stomach")
 		vore_belly_animation()
 	else if(belly_to_animate == "taur belly")

@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/responseteam/janitor)
 	return (!!(boots || tank || cooler)) ? null : MSG(void/nothing_installed)
 
 /obj/item/clothing/suit/space/void/responseteam/removable_components(datum/act/A)
-	var/list/choices = list()
+	var/list/choices /*: list(/obj/item) */ = list()
 	for(var/obj/item/I in list(boots, tank, cooler))
 		choices += I
 	return choices
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/responseteam/janitor)
 	icon_state = "erthelmet"
 	item_state = "erthelmet"
 	enables_planes = list(VIS_CH_ID,VIS_CH_HEALTH_VR,VIS_AUGMENTED)
-	var/away_planes = null
+	var/list/away_planes //: list(num)
 	plane_slots = list(SLOT_ID_HEAD)
 	var/hud_active = 1 as num
 	var/activation_sound = SFX_ITEMS_NIF_CLICK as text
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space/void/responseteam)
 	op("responseteam_toggle_verb", inputs(hand(), menu(button = "Toggle Mark 7 Suit HUD")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Mark 7 Suit HUD"), when(carried()), then(PROC_REF(responseteam_toggle_verb)))
 
 /// Old verb "Toggle Mark 7 Suit HUD".
-/obj/item/clothing/head/helmet/space/void/responseteam/proc/responseteam_toggle_verb(datum/act/op/A)
+/obj/item/clothing/head/helmet/space/void/responseteam/proc/responseteam_toggle_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.canmove && !user.stat && !user.restrained())
 		if(src.hud_active)

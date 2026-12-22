@@ -2,7 +2,7 @@
 	name = "sheetmaterials_batched"
 
 /datum/asset/spritesheet_batched/sheetmaterials/create_spritesheets()
-	for(var/obj/item/stack/material/M as anything in subtypesof(/obj/item/stack/material))
+	for(var/obj/item/stack/material/M /*: path /obj/item/stack/material */ as anything in subtypesof(/obj/item/stack/material))
 		if(M::exotic_no_autolathe_reprint)
 			continue
 		if(M::default_type in entries)

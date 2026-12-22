@@ -122,7 +122,7 @@
 	qdel(p, TRUE) // preferences are kept unless forced (LIFECYCLE_KEEP_UNLESS_FORCED)
 
 /// A gear entry whose type has channels and that once had the colour tweak (colour tweak and recolor tweak both on it).
-/proc/cc_legacy_gear()
+/proc/cc_legacy_gear() as /datum/gear
 	for(var/name in GLOB.gear_datums)
 		var/datum/gear/G = GLOB.gear_datums[name]
 		var/list/bases = clothing_channel_bases(G.path)

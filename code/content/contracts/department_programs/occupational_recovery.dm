@@ -12,7 +12,7 @@
 	issuer_faction = REPUTATION_FACTION_WORKERS_UNION
 	reward = 2900
 
-/datum/contract_definition/social/program/occupational_recovery/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/occupational_recovery/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/patient_target = contract_scaled_participant_target(6, 2)
 	add_social_role(contract, "clinician", "Occupational clinician", "Coordinates diagnosis, treatment, and follow-up records.", list(DEPARTMENT_MEDICAL), 1, 4)

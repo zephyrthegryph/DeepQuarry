@@ -1,7 +1,7 @@
 /obj/item/tool/transforming
 	name = "transforming tool"
 	desc = "You should never see this..."
-	var/list/possible_tooltypes
+	var/list/possible_tooltypes //: list(text)
 	var/current_tooltype = 1 as num
 	var/obj/item/weldingtool/welder // owned: the internal welder the tool transforms into, kept in its contents
 	var/weldertype = /obj/item/weldingtool/dummy //: path
@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/tool/transforming)
 	owns_one(nameof(welder), /obj/item/weldingtool)
 	op("switch", in_hand(), label("Change tool mode"), then(PROC_REF(mode_switched)))
 
-/obj/item/tool/transforming/proc/start_up()
+/obj/item/tool/transforming/proc/start_up() as null
 	if(TOOL_WELDER in possible_tooltypes)
 		rel_set(src, nameof(welder), new weldertype(src))
 	on_tool_switch()
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/tool/transforming)
 	return welder
 
 /// The subtype owns its complete equipment change; retain the original actor.
-/obj/item/tool/transforming/proc/mode_switched(datum/act/op/A)
+/obj/item/tool/transforming/proc/mode_switched(datum/act/op/A) as num
 	if(!length(possible_tooltypes) || length(possible_tooltypes) < 2)
 		return OP_OK
 	if(current_tooltype == length(possible_tooltypes))
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/tool/transforming)
 	on_tool_switch(A.actor)
 	return OP_OK
 
-/obj/item/tool/transforming/proc/on_tool_switch(mob/user)
+/obj/item/tool/transforming/proc/on_tool_switch(mob/user) as null
 	return
 
 MATERIAL_MIX(/obj/item/tool/transforming/jawsoflife, list(MAT_STEEL=150, MAT_SILVER=50))

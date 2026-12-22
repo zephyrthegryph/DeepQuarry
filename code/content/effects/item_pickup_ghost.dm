@@ -6,14 +6,14 @@
 	time_to_die = 0.5 SECONDS
 	var/lifetime = 0.25 SECONDS as num //so it doesn't die before animation ends
 
-/obj/effect/temporary_effect/item_pickup_ghost/proc/assumeform(obj/item/picked_up)
+/obj/effect/temporary_effect/item_pickup_ghost/proc/assumeform(obj/item/picked_up) as null
 	set_icon(picked_up.icon)
 	set_icon_state(picked_up.icon_state)
 	set_pixel_x(picked_up.pixel_x)
 	set_pixel_y(picked_up.pixel_y)
 	set_color(picked_up.color)
 
-/obj/effect/temporary_effect/item_pickup_ghost/proc/animate_towards(atom/target)
+/obj/effect/temporary_effect/item_pickup_ghost/proc/animate_towards(atom/target) as null
 	var/new_pixel_x = pixel_x + (target.x - src.x) * 32
 	var/new_pixel_y = pixel_y + (target.y - src.y) * 32
 	animate(src, pixel_x = new_pixel_x, pixel_y = new_pixel_y, transform = matrix()*0, time = lifetime)

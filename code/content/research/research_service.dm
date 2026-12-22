@@ -8,8 +8,8 @@ SYSTEM_DEF(research)
 	/// Income period; must match the lane's `every`.
 	var/income_interval = 1 SECOND as num
 	//TECHWEB STATIC
-	var/list/techweb_nodes = list() //associative id = node datum
-	var/list/techweb_designs = list() //associative id = node datum
+	var/list/techweb_nodes = list() /* associative id = node datum */ //: list(text = /datum/techweb_node)
+	var/list/techweb_designs = list() /* associative id = node datum */ //: list(text = /datum/design_techweb)
 	var/list/list/datum/design_techweb/item_to_design = list() //typepath = list of design datums
 
 	///The round's registered techwebs (science, admin, the autounlock webs), generating points or not.
@@ -24,24 +24,24 @@ SYSTEM_DEF(research)
 
 	//ERROR LOGGING
 	///associative id = number of times
-	var/list/invalid_design_ids = list()
+	var/list/invalid_design_ids = list() //: list(text = num)
 	///associative id = number of times
-	var/list/invalid_node_ids = list()
+	var/list/invalid_node_ids = list() //: list(text = num)
 	///associative id = error message
-	var/list/invalid_node_boost = list()
+	var/list/invalid_node_boost = list() //: list(text = text)
 
 	///associative id = TRUE
-	var/list/techweb_nodes_starting = list()
+	var/list/techweb_nodes_starting = list() //: list(text = num)
 	///category name = list(node.id = TRUE)
-	var/list/techweb_categories = list()
+	var/list/techweb_categories = list() //: list(text = list(text = num))
 	///List of all items that can unlock a node. (node.id = list(items))
-	var/list/techweb_unlock_items = list()
+	var/list/techweb_unlock_items = list() //: list(path = list(text = list(text = num)))
 	///Node ids that should be hidden by default.
-	var/list/techweb_nodes_hidden = list()
+	var/list/techweb_nodes_hidden = list() //: list(text = num)
 	///Node ids that are exclusive to the BEPIS.
-	var/list/techweb_nodes_experimental = list()
+	var/list/techweb_nodes_experimental = list() //: list(text = num)
 	///path = list(point type = value)
-	var/list/techweb_point_items = list(
+	var/list/techweb_point_items = list( //: list(path = list(text = num))
 		/obj/item/research_sample/common = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_1_POINTS*0.5),
 		/obj/item/research_sample/uncommon = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_2_POINTS*0.5),
 		/obj/item/research_sample/rare = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_3_POINTS*0.5),
@@ -88,7 +88,7 @@ SYSTEM_DEF(research)
 		/obj/item/slime_extract/sound = list(TECHWEB_POINT_TYPE_GENERIC = TECHWEB_TIER_1_POINTS),
 	)
 	///Allows repeated deconstruction of these items for points. These items MUST be in techweb_point_items as well.
-	var/list/techweb_repeatable_items = list(
+	var/list/techweb_repeatable_items = list( //: list(path)
 		/obj/item/research_sample/common,
 		/obj/item/research_sample/uncommon,
 		/obj/item/research_sample/rare,
@@ -115,11 +115,10 @@ SYSTEM_DEF(research)
 		/obj/item/slime_extract/emerald,
 		/obj/item/slime_extract/rainbow,
 	)
-	var/list/errored_datums = list()
 	///Associated list of all point types that techwebs will have and their respective 'abbreviated' name.
-	var/list/point_types = list(TECHWEB_POINT_TYPE_GENERIC = "Gen. Res.")
+	var/list/point_types = list(TECHWEB_POINT_TYPE_GENERIC = "Gen. Res.") //: list(text = text)
 	//----------------------------------------------
-	var/list/single_server_income = list(
+	var/list/single_server_income = list( //: list(text = num)
 		TECHWEB_POINT_TYPE_GENERIC = TECHWEB_SINGLE_SERVER_INCOME,
 	)
 	//^^^^^^^^ ALL OF THESE ARE PER SECOND! ^^^^^^^^
@@ -131,8 +130,6 @@ SYSTEM_DEF(research)
 	/// The global list of raw anomaly types that have been refined, for hard limits.
 	/// The hard limits of cores created for each anomaly type. For faster code lookup without switch statements.
 
-	/// Lookup list for ordnance briefers.
-	var/list/ordnance_experiments = list()
 
 /datum/system/research/reactions()
 	. = ..()
@@ -144,13 +141,16 @@ SYSTEM_DEF(research)
 	initialize_all_techweb_nodes()
 	register_techweb(new /datum/techweb/science)
 	register_techweb(new /datum/techweb/admin)
+	// This catalog is common to every lathe. Build it with the other round
+	// catalogs so the first runtime installation never scans all designs.
+	autounlock_techweb(/datum/techweb/autounlocking/autolathe)
 	// new /datum/techweb/oldstation
 	autosort_categories()
 	proto_set(src, nameof(error_design), new /datum/design_techweb/error_design)
 	proto_set(src, nameof(error_node), new /datum/techweb_node/error_node)
 	log_world("System [name] initialized: [length(techweb_nodes)] nodes, [length(techweb_designs)] designs, [length(techwebs)] techwebs.")
 
-/datum/system/research/proc/income_step(dt)
+/datum/system/research/proc/income_step(dt as num) as num
 	for(var/datum/techweb/techweb_list as anything in techwebs)
 		if(!techweb_list.should_generate_points)
 			continue
@@ -178,7 +178,7 @@ SYSTEM_DEF(research)
 					techweb_list.research_node(node)
 	return STEP_DONE
 
-/datum/system/research/proc/autosort_categories()
+/datum/system/research/proc/autosort_categories() as null
 	for(var/i in techweb_nodes)
 		var/datum/techweb_node/I = techweb_nodes[i]
 		if(techweb_categories[I.category])
@@ -186,7 +186,7 @@ SYSTEM_DEF(research)
 		else
 			techweb_categories[I.category] = list(I.id = TRUE)
 
-/datum/system/research/proc/on_design_deletion(datum/design_techweb/D)
+/datum/system/research/proc/on_design_deletion(datum/design_techweb/D) as null
 	for(var/i in techweb_nodes)
 		var/datum/techweb_node/TN = techweb_nodes[i]
 		TN.on_design_deletion(D)
@@ -194,7 +194,7 @@ SYSTEM_DEF(research)
 		var/datum/techweb/T = i
 		T.recalculate_nodes(TRUE)
 
-/datum/system/research/proc/on_node_deletion(datum/techweb_node/TN)
+/datum/system/research/proc/on_node_deletion(datum/techweb_node/TN) as null
 	for(var/i in techweb_nodes)
 		var/datum/techweb_node/TN2 = techweb_nodes[i]
 		TN2.on_node_deletion(TN)
@@ -202,7 +202,7 @@ SYSTEM_DEF(research)
 		var/datum/techweb/T = i
 		T.recalculate_nodes(TRUE)
 
-/datum/system/research/proc/initialize_all_techweb_nodes(clearall = FALSE)
+/datum/system/research/proc/initialize_all_techweb_nodes(clearall = FALSE as num) as null
 	if(islist(techweb_nodes) && clearall)
 		QDEL_LIST(techweb_nodes)
 	if(islist(techweb_nodes_starting) && clearall)
@@ -213,7 +213,7 @@ SYSTEM_DEF(research)
 	// so it cannot silently corrupt the techweb graph at runtime.
 	var/list/seen_node_ids = list()
 	for(var/path in subtypesof(/datum/techweb_node))
-		var/datum/techweb_node/TN_check = path
+		var/datum/techweb_node/TN_check /*: path /datum/techweb_node */ = path
 		var/raw_id = initial(TN_check.id)
 		if(isnull(raw_id))
 			continue // Nodes without IDs (abstract bases) are silently skipped.
@@ -222,11 +222,11 @@ SYSTEM_DEF(research)
 		seen_node_ids[raw_id] = "[path]"
 	// Second pass: instantiate with guaranteed-unique IDs.
 	for(var/path in subtypesof(/datum/techweb_node))
-		var/datum/techweb_node/TN = path
-		if(isnull(initial(TN.id)))
+		var/datum/techweb_node/node_type /*: path /datum/techweb_node */ = path
+		if(isnull(initial(node_type.id)))
 			continue
-		TN = new path
-		returned[initial(TN.id)] = TN
+		var/datum/techweb_node/TN = new path
+		returned[initial(node_type.id)] = TN
 		if(TN.starting_node)
 			techweb_nodes_starting[TN.id] = TRUE
 	techweb_nodes = returned
@@ -241,7 +241,7 @@ SYSTEM_DEF(research)
 	if(!verify_techweb_nodes()) //Verify nodes and designs have been crosslinked properly.
 		CRASH("Invalid techweb nodes detected after cross-linking")
 
-/datum/system/research/proc/initialize_all_techweb_designs(clearall = FALSE)
+/datum/system/research/proc/initialize_all_techweb_designs(clearall = FALSE as num) as null
 	if(islist(techweb_designs) && clearall)
 		item_to_design = list()
 		QDEL_LIST(techweb_designs)
@@ -251,7 +251,7 @@ SYSTEM_DEF(research)
 	// at startup, not silently degrade at runtime with a warning.
 	var/list/seen_ids = list()
 	for(var/path in subtypesof(/datum/design_techweb))
-		var/datum/design_techweb/DN_check = path
+		var/datum/design_techweb/DN_check /*: path /datum/design_techweb */ = path
 		var/raw_id = initial(DN_check.id)
 		if(isnull(raw_id))
 			CRASH("Techweb design has null ID. Type: [path] — Build path: [initial(DN_check.build_path)]")
@@ -262,28 +262,28 @@ SYSTEM_DEF(research)
 		seen_ids[raw_id] = "[path]"
 	// Second pass: instantiate now that every ID is verified unique.
 	for(var/path in subtypesof(/datum/design_techweb))
-		var/datum/design_techweb/DN = path
-		var/raw_id = initial(DN.id)
+		var/datum/design_techweb/design_type /*: path /datum/design_techweb */ = path
+		var/raw_id = initial(design_type.id)
 		if(isnull(raw_id) || raw_id == DESIGN_ID_IGNORE)
 			continue
-		DN = new path
+		var/datum/design_techweb/DN = new path
 		var/build_path = saved_type_path(DN.build_path)
 		if(!isnull(build_path))
 			if(!(build_path in item_to_design))
 				item_to_design[build_path] = list()
 			item_to_design[build_path] += DN
 		DN.InitializeMaterials() //Initialize the materials in the design
-		returned[initial(DN.id)] = DN
+		returned[initial(design_type.id)] = DN
 	techweb_designs = returned
 	verify_techweb_designs()
 
-/datum/system/research/proc/verify_techweb_nodes()
+/datum/system/research/proc/verify_techweb_nodes() as num
 	. = TRUE
 	for(var/n in techweb_nodes)
 		var/datum/techweb_node/N = techweb_nodes[n]
 		if(!istype(N))
 			WARNING("Invalid research node with ID [n] detected and removed.")
-			techweb_nodes -= n
+			techweb_nodes?.Remove(n)
 			research_node_id_error(n)
 			. = FALSE
 		for(var/p in N.prereq_ids)
@@ -304,44 +304,47 @@ SYSTEM_DEF(research)
 			var/datum/techweb_node/U = techweb_nodes[u]
 			if(!istype(U))
 				WARNING("Invalid research unlock node with ID [u] detected in node [N.display_name]\[[N.id]\] removed.")
-				N.unlock_ids -= u
+				if(N.unlock_ids)
+					N.unlock_ids -= u
 				research_node_id_error(u)
 				. = FALSE
 		for(var/p in N.required_items_to_unlock)
 			if(!ispath(p))
-				N.required_items_to_unlock -= p
+				if(N.required_items_to_unlock)
+					N.required_items_to_unlock -= p
 				WARNING("[p] is not a valid path.")
 				node_boost_error(N.id, "[p] is not a valid path.")
 				. = FALSE
-			var/list/points = N.required_items_to_unlock[p]
+			var/list/points /*: list(text = num) */ = N.required_items_to_unlock[p]
 			if(!isnull(points))
-				N.required_items_to_unlock -= p
+				if(N.required_items_to_unlock)
+					N.required_items_to_unlock -= p
 				node_boost_error(N.id, "No valid list.")
 				WARNING("No valid list.")
 				. = FALSE
 		CHECK_TICK
 
-/datum/system/research/proc/verify_techweb_designs()
+/datum/system/research/proc/verify_techweb_designs() as null
 	for(var/d in techweb_designs)
 		var/datum/design_techweb/D = techweb_designs[d]
 		if(!istype(D))
 			stack_trace("WARNING: Invalid research design with ID [d] detected and removed.")
-			techweb_designs -= d
+			techweb_designs?.Remove(d)
 		CHECK_TICK
 
-/datum/system/research/proc/research_node_id_error(id)
+/datum/system/research/proc/research_node_id_error(id as text) as null
 	if(invalid_node_ids[id])
 		invalid_node_ids[id]++
 	else
 		invalid_node_ids[id] = 1
 
-/datum/system/research/proc/design_id_error(id)
+/datum/system/research/proc/design_id_error(id /*: text */) as null
 	if(invalid_design_ids[id])
 		invalid_design_ids[id]++
 	else
 		invalid_design_ids[id] = 1
 
-/datum/system/research/proc/calculate_techweb_nodes()
+/datum/system/research/proc/calculate_techweb_nodes() as null
 	// Clear all unlocked_by lists before recomputing — unlocked_by is a precomputed
 	// read-only cache derived from node.design_ids; it must not be mutated after this proc.
 	for(var/design_id in techweb_designs)
@@ -365,7 +368,7 @@ SYSTEM_DEF(research)
 		CHECK_TICK
 	generate_techweb_unlock_linking()
 
-/datum/system/research/proc/generate_techweb_unlock_linking()
+/datum/system/research/proc/generate_techweb_unlock_linking() as null
 	for(var/node_id in techweb_nodes) //Clear all unlock links to avoid duplication.
 		var/datum/techweb_node/node = techweb_nodes[node_id]
 		node.unlock_ids = null
@@ -375,7 +378,7 @@ SYSTEM_DEF(research)
 			var/datum/techweb_node/prereq_node = techweb_node_by_id(prereq_id)
 			LAZYSET(prereq_node.unlock_ids, node.id, node)
 
-/datum/system/research/proc/calculate_techweb_item_unlocking_requirements()
+/datum/system/research/proc/calculate_techweb_item_unlocking_requirements() as null
 	for(var/node_id in techweb_nodes)
 		var/datum/techweb_node/node = techweb_nodes[node_id]
 		for(var/path in node.required_items_to_unlock)

@@ -1,4 +1,4 @@
-/client/proc/triple_ai()
+/client/proc/triple_ai() as null
 	set category = VERB_CAT_FUN_EVENT_KIT
 	set name = "Create AI Triumvirate"
 

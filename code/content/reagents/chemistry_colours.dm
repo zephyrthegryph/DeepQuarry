@@ -1,4 +1,4 @@
-/datum/reagents/proc/get_color()
+/datum/reagents/proc/get_color() as text
 	if(!length(reagent_list))
 		return "#ffffffff"
 	if(length(reagent_list) == 1) // It's pretty common and saves a lot of work

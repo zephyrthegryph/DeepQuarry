@@ -1,4 +1,4 @@
-/client/verb/vote()
+/client/verb/vote() as null
 	set hidden = TRUE // the Menu page
 	set name = "Vote"
 
@@ -11,7 +11,7 @@
 ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", ADMIN_CATEGORY_GAME)
 	return vote_setup_stage(user, list())
 
-/datum/admin_verb/start_vote/proc/vote_setup_stage(client/user, list/vote_answers)
+/datum/admin_verb/start_vote/proc/vote_setup_stage(client/user, list/vote_answers) as null
 	if(SSvote.get_active_vote())
 		to_chat(user, span_warning("A vote is already in progress"))
 		return
@@ -79,7 +79,7 @@ ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", AD
 			return
 		open_request(src, /datum/prompt/choice/vote_setup_review, PROC_REF(vote_setup_answered), answerer = user.mob, vote_answers = vote_answers, vote_key = "k44", finish_options = FALSE, question = "Select a result calculation type", title = "Vote", choices = list(VOTE_RESULT_TYPE_MAJORITY))
 		return
-	var/c3 = vote_answers["k44"]
+	var/c3 = text_or_null(vote_answers["k44"])
 	if(isnull(c3))
 		return
 
@@ -93,8 +93,8 @@ ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", AD
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_HOLDER
-	var/list/vote_answers
-	var/vote_key
+	var/list/vote_answers //: list(text = json)
+	var/vote_key //: text|null
 	var/finish_options = FALSE as num
 
 /datum/prompt/choice/vote_setup_review/recheck_extra()
@@ -105,25 +105,25 @@ ADMIN_VERB(start_vote, R_HOLDER, "Start Vote", "Start a vote on the server.", AD
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_HOLDER
-	var/list/vote_answers
-	var/vote_key
+	var/list/vote_answers //: list(text = json)
+	var/vote_key //: text|null
 	var/finish_options = FALSE as num
 
 /datum/prompt/text/vote_setup_review/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/datum/prompt/text/vote_setup_review/normalize(given)
+/datum/prompt/text/vote_setup_review/normalize(given as text)
 	return istext(given) ? given : null
 
-/proc/vote_setup_advanced_call(mob/actor)
+/proc/vote_setup_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/start_vote/proc/vote_setup_answered(datum/act/request/context)
+/datum/admin_verb/start_vote/proc/vote_setup_answered(datum/act/request/context) as null
 	var/list/vote_answers
 	var/vote_key
 	var/finish_options = FALSE

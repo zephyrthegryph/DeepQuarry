@@ -10,10 +10,10 @@
 	var/tmp/datum/radio_frequency/radio_connection
 	special_collar = TRUE
 
-/obj/item/clothing/accessory/collar/shock/proc/connect_collar_radio()
+/obj/item/clothing/accessory/collar/shock/proc/connect_collar_radio() as null
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_CHAT)) // Makes it so you don't need to change the frequency off of default for it to work.
 
-/obj/item/clothing/accessory/collar/shock/proc/set_frequency(new_frequency)
+/obj/item/clothing/accessory/collar/shock/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	tracked_changed(src, nameof(frequency))
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock)
 	op("power", ui_act("power"), then(PROC_REF(ui_act_power)))
 	op("tag", ui_act("tag"), asks(/datum/prompt/text/shock_collar_ui_tag, step = "tag"), then(PROC_REF(ui_act_tag)))
 
-/obj/item/clothing/accessory/collar/shock/proc/shock_collar_controls_opened(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/proc/shock_collar_controls_opened(datum/act/op/A) as num
 	if(!ishuman(A.actor))
 		return OP_OK
 	tgui_interact(A.actor)
@@ -51,31 +51,31 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock)
 	return data
 
 /obj/item/clothing/accessory/collar/shock/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["on"] = on
 	data["frequency"] = frequency
 	data["code"] = code
 	return data
 
-/obj/item/clothing/accessory/collar/shock/proc/ui_act_freq(datum/act/op/A, freq)
+/obj/item/clothing/accessory/collar/shock/proc/ui_act_freq(datum/act/op/A, freq as text) as num
 	var/new_freq = sanitize_frequency(freq)
 	set_frequency(new_freq)
 	. = TRUE
 
-/obj/item/clothing/accessory/collar/shock/proc/ui_act_code(datum/act/op/A, code_arg)
+/obj/item/clothing/accessory/collar/shock/proc/ui_act_code(datum/act/op/A, code_arg as num) as num
 	set_code(CLAMP(code_arg, 1, 100))
 	. = TRUE
 
-/obj/item/clothing/accessory/collar/shock/proc/ui_act_power(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/proc/ui_act_power(datum/act/op/A) as num
 	set_on(!on)
 	if(!istype(src, /obj/item/clothing/accessory/collar/shock/bluespace))
 		set_icon_state("collar_shk[on]")
 	. = TRUE
 
-/obj/item/clothing/accessory/collar/shock/proc/ui_act_tag(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/proc/ui_act_tag(datum/act/op/A) as num
 	return apply_ui_tag(A.actor, A.step_value("tag"))
 
-/obj/item/clothing/accessory/collar/shock/proc/apply_ui_tag(mob/user, sanitized)
+/obj/item/clothing/accessory/collar/shock/proc/apply_ui_tag(mob/user, sanitized as text) as num
 	if(!length(sanitized))
 		to_chat(user, span_notice("[src]'s tag set to blank."))
 		name = initial(name)

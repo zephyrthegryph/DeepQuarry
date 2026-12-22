@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// What a grinder puts in a large holder for `thing`: reagent id => units.
-/proc/feed_ground(obj/item/thing, turf/T)
+/proc/feed_ground(obj/item/thing, turf/T) as /list
 	var/obj/box = new /obj(T)
 	var/datum/reagents/R = new /datum/reagents(5000, box)
 	box.reagents = R
@@ -17,7 +17,7 @@
 	qdel(box)
 
 /// The units in a reagent list that are not contaminants.
-/proc/feed_stock_total(list/ground)
+/proc/feed_stock_total(list/ground) as num
 	. = 0
 	for(var/id in ground)
 		if(!contaminant_def(id))
@@ -161,7 +161,7 @@
 	TEST_ASSERT(feed_near(batch.composition["hydrogen"], 0.004), "a vacuum degasses the dissolved hydrogen to its floor ([batch.composition["hydrogen"]])")
 	qdel(batch)
 
-/proc/feed_near(value, expected, tolerance = 0.0005)
+/proc/feed_near(value, expected as num, tolerance = 0.0005 as num) as num
 	return isnum(value) && abs(value - expected) <= tolerance
 
 /// A stack's traces are its source's: the signature always, an assay reads them, and they come out of a grinder as the contaminants they are.

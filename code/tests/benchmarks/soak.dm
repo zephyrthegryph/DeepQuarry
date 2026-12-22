@@ -7,7 +7,7 @@
 // Run: tools/build/build.sh bench --scenario=soak --arg=minutes=10 --arg=humans=20 -DCITESTING_FULL_MAP
 
 /// The highest list id among `count` lists held at once (see list_id_high_water() in the unit tests: a list's ref carries its id).
-/proc/benchmark_list_id_high_water(count = 64)
+/proc/benchmark_list_id_high_water(count = 64 as num) as num
 	var/list/held = list()
 	var/high = 0
 	for(var/i in 1 to count)
@@ -19,7 +19,7 @@
 	return high
 
 /// Live instances by type: type text -> count.
-/proc/benchmark_census_by_type()
+/proc/benchmark_census_by_type() as /list
 	var/list/by_type = list()
 	for(var/datum/thing)
 		by_type["[thing.type]"]++
@@ -30,7 +30,7 @@
 	return by_type
 
 /// GLOB var name -> length, for the list globals.
-/proc/benchmark_glob_lengths()
+/proc/benchmark_glob_lengths() as /list
 	. = list()
 	for(var/name in GLOB.vars)
 		var/value = GLOB.get_var_by_name(name)
@@ -38,7 +38,7 @@
 			.[name] = length(value)
 
 /// The `top` largest increases from `before` to `after` (both name -> number), as "name: before -> after".
-/proc/benchmark_growth_rows(list/before, list/after, top = 25)
+/proc/benchmark_growth_rows(list/before, list/after, top = 25 as num) as /list
 	var/list/delta = list()
 	for(var/name in after)
 		var/grew = after[name] - (before[name] || 0)

@@ -7,7 +7,7 @@
 	sent_calls++
 	return asset_list
 
-/datum/asset_transport/assets_boundary_test/send_assets_slow(client/client, list/files, filerate, start)
+/datum/asset_transport/assets_boundary_test/send_assets_slow(client/client, list/files, filerate as num, start as num)
 	slow_calls++
 	slow_files = files
 

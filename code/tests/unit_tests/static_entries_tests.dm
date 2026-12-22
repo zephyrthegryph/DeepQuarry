@@ -20,10 +20,10 @@ CAPABILITIES(/datum/static_fixture/parent/child)
 CAPABILITIES(/datum/static_fixture/searcher)
 	loot_search(table = /datum/static_fixture/parent, wake_chance = 5)
 
-/proc/static_fixture_hook(atom/spawned, path, list/varedits, datum/loot_rng/rng)
+/proc/static_fixture_hook(atom/spawned, path, list/varedits /*: list(text = json|path|/file|/icon|/datum) */, datum/loot_rng/rng) as null
 	return
 
-/proc/static_fixture_resolver(atom/loc, path, list/varedits)
+/proc/static_fixture_resolver(atom/loc, path, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	return TRUE
 
 /// The constructors build interned entries; the rows keep their weights and order.

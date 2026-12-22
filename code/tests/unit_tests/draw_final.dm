@@ -159,7 +159,7 @@
 	TEST_ASSERT_EQUAL(length(J.underlays), 0, "and is gone with it")
 
 /// What the slot of a net or a jar holds, as the draw reads it.
-/datum/unit_test/proc/look_things_of(atom/holder)
+/datum/unit_test/proc/look_things_of(atom/holder) as /list
 	var/slot = istype(holder, /obj/item/glass_jar) ? CONTAINER_SLOT_JAR : CONTAINER_SLOT_NET
 	return holder.slot_contents(slot)
 

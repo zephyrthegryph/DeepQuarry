@@ -4,12 +4,12 @@
 	var/datum/decl/hierarchy/parent_static
 	/// Owned child nodes, sorted (untyped: the lint reads a registry-typed list as SHARED; the
 	/// FALSE-init nodes are private to this tree, not registered decls).
-	var/list/children
+	var/list/children //: list(/datum/decl/hierarchy)
 
 CAPABILITIES(/datum/decl/hierarchy)
 	owns_many(nameof(children))
 
-/datum/decl/hierarchy/New(full_init = TRUE)
+/datum/decl/hierarchy/New(full_init = TRUE as num)
 	if(!full_init)
 		return
 
@@ -33,10 +33,10 @@ CAPABILITIES(/datum/decl/hierarchy)
 		for(var/datum/decl/hierarchy/child as anything in sorted_children[node])
 			rel_add(node, nameof(node.children), child)
 
-/datum/decl/hierarchy/proc/is_category()
+/datum/decl/hierarchy/proc/is_category() as num
 	return hierarchy_type == type || length(children)
 
-/datum/decl/hierarchy/proc/is_hidden_category()
+/datum/decl/hierarchy/proc/is_hidden_category() as num
 	return hierarchy_type == type
 
 /datum/decl/hierarchy/dd_SortValue()

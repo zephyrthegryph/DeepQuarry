@@ -9,17 +9,17 @@
 // Proc: open_connection_to_ghost()
 // Parameters: 2 (refer to base definition for arguments)
 // Description: Synths don't use languages properly, so this is a bandaid fix until that can be resolved..
-/obj/item/communicator/integrated/open_connection_to_ghost(user, candidate)
+/obj/item/communicator/integrated/open_connection_to_ghost(user /*: /mob */, candidate /*: /mob */)
 	..(user, candidate)
 	after(src, 0.1 SECONDS, PROC_REF(set_ghost_voice_universal))
 
-/obj/item/communicator/integrated/proc/set_ghost_voice_universal()
+/obj/item/communicator/integrated/proc/set_ghost_voice_universal() as null
 	for(var/mob/living/voice/V in contents)
 		V.set_universal_speak(1)
 		V.set_universal_understand(1)
 
 /// Lets synths use their communicators without hands (the Use Communicator command of their panels).
-/obj/item/communicator/integrated/proc/use_by(mob/user)
+/obj/item/communicator/integrated/proc/use_by(mob/user) as null
 	if(user.stat == DEAD)
 		to_chat(user, "You can't do that because you are dead!")
 		return

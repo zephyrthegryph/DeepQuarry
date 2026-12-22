@@ -54,7 +54,7 @@
 	TEST_ASSERT(!length(differing), "the world's tables bake to other files than its bake: [jointext(differing, ", ")] (the world's are in [path].world/)")
 
 /// How many slots of `L` are set.
-/datum/unit_test/declare_bake_round_trip/proc/declare_bake_count(list/L)
+/datum/unit_test/declare_bake_round_trip/proc/declare_bake_count(list/L) as num
 	. = 0
 	for(var/v in L)
 		if(v)

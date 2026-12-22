@@ -9,7 +9,7 @@
 	item_state = "choker_cst"
 	overlay_state = "choker_cst"
 	var/customized = 0 as num
-	var/icon_previous_override
+	var/icon_previous_override //: /icon|/file|null
 
 CAPABILITIES(/obj/item/clothing/accessory/choker)
 	configure(item_worn(slots = SLOT_TIE | SLOT_OCLOTHING))
@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 	..()
 	setUniqueSpeciesSprite()
 
-/obj/item/clothing/accessory/choker/proc/setUniqueSpeciesSprite()
+/obj/item/clothing/accessory/choker/proc/setUniqueSpeciesSprite() as null
 	var/mob/living/carbon/human/H = loc
 	if(!istype(H) && istype(has_suit(), /obj/item/clothing) && ishuman(has_suit().loc))
 		H = has_suit().loc
@@ -37,6 +37,6 @@ CAPABILITIES(/obj/item/clothing/accessory/choker)
 	setUniqueSpeciesSprite()
 	..(S, user)
 
-/obj/item/clothing/accessory/choker/dropped(mob/user, equipping, slot)
+/obj/item/clothing/accessory/choker/dropped(mob/user, equipping as num, slot as text)
 	..()
 	set_icon_override(icon_previous_override)

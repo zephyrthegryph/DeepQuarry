@@ -5,17 +5,17 @@
 //   SSpai.get_invite_list_data() / get_detailed_invite_data(ref) / get_ghost_from_ref(ref)
 //   SSpai.check_is_already_pai(ckey) / block_pai_invites(ref) / clear_pai_block_delay(ref)
 
-/datum/system/pai/proc/get_chassis_list() as /list
+/datum/system/pai/proc/get_chassis_list() as /list /*returns: list(/datum/pai_sprite)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return pai_chassis_sprites
 
-/datum/system/pai/proc/chassis_data(id_name) as /datum/pai_sprite
+/datum/system/pai/proc/chassis_data(id_name as text) as /datum/pai_sprite
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!(id_name in pai_chassis_sprites))
 		return pai_chassis_sprites[PAI_DEFAULT_CHASSIS]
 	return pai_chassis_sprites[id_name]
 
-/datum/system/pai/proc/invite_valid(mob/user)
+/datum/system/pai/proc/invite_valid(mob/user) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!user.client?.prefs || !user.ckey)
 		return FALSE
@@ -33,7 +33,7 @@
 		return FALSE
 	return TRUE
 
-/datum/system/pai/proc/invite_ghost(mob/inquirer, ghost_ref, obj/item/paicard/card)
+/datum/system/pai/proc/invite_ghost(mob/inquirer, ghost_ref as text, obj/item/paicard/card) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	// Is our card legal to inhabit?
 	if(QDELETED(card) || card.pai || card.is_damage_critical())
@@ -66,7 +66,7 @@
 		rel_set(invite, nameof(invite.card), card)
 		rel_set(invite, nameof(invite.inquirer), inquirer)
 
-/datum/system/pai/proc/get_invite_list_data() as /list
+/datum/system/pai/proc/get_invite_list_data() as /list /*returns: list(list(text = json))*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	var/list/data = list()
@@ -93,7 +93,7 @@
 			))
 	return data
 
-/datum/system/pai/proc/get_detailed_invite_data(ghost_ref) as /list
+/datum/system/pai/proc/get_detailed_invite_data(ghost_ref as text) as /list /*returns: list(text = null|num|path|text)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	var/mob/observer/ghost = get_ghost_from_ref(ghost_ref)
@@ -123,20 +123,20 @@
 			"sprite_datum_size" = spritesheet.icon_size_id(css_class + "S"), // just get the south icon's size, the rest will be the same
 		)
 
-/datum/system/pai/proc/get_ghost_from_ref(ghost_ref) as /mob/observer
+/datum/system/pai/proc/get_ghost_from_ref(ghost_ref as text) as /mob/observer
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!ghost_ref)
 		return null
 	return locate_in_list(pai_ghosts, ghost_ref)
 
-/datum/system/pai/proc/check_is_already_pai(check_ckey)
+/datum/system/pai/proc/check_is_already_pai(check_ckey as text) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return read_once(check_ckey in GLOB.paikeys)
 
-/datum/system/pai/proc/block_pai_invites(ghost_ref)
+/datum/system/pai/proc/block_pai_invites(ghost_ref as num|text) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	asked[ghost_ref] = TIME_NOW(CLOCK_WORLD) + 99 HOURS // We never want to be asked again
 
-/datum/system/pai/proc/clear_pai_block_delay(ghost_ref)
+/datum/system/pai/proc/clear_pai_block_delay(ghost_ref as num|text) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
-	asked -= ghost_ref
+	asked?.Remove(ghost_ref)

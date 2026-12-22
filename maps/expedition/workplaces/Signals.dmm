@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/turf/simulated/floor/bluegrid,/area/generated_station{name = "Signals"})
+"ad" = (/obj/machinery/computer/communications{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Signals"})
+"ae" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Signals"})
+"af" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Signals"})
+"ag" = (/obj/machinery/telecomms/server{dir = 2},/turf/simulated/floor/bluegrid,/area/generated_station{name = "Signals"})
+"ah" = (/obj/machinery/computer/crew{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Signals"})
+
+(1,1,1) = {"
+aaaaababababaaaa
+aaacadacadacacaa
+aaaeafaeafaeaeaa
+aaaeaeaeaeaeaeaa
+aaaeaeaeaeaeagaa
+aaaeaeaeaeaeagaa
+aaaeaeaeaeaeagaa
+aaaeaeaeaeaeaeaa
+aaaeaeaeaeaeahaa
+aaaaaaaaaaaaaaaa
+"}

@@ -43,7 +43,7 @@ CAPABILITIES(/obj/machinery/shield_capacitor)
 	max_charge = 12e6
 	max_charge_rate = 600000
 
-/obj/machinery/shield_capacitor/proc/on_emag(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_DECLINE
 	if(prob(75))
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/machinery/shield_capacitor)
 		. = OP_OK
 	fx_sparks(src, 5)
 
-/obj/machinery/shield_capacitor/proc/interaction_id_swipe(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/interaction_id_swipe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/W = A.held
 	if((ACCESS_CAPTAIN in W.GetAccess()) || (ACCESS_SECURITY in W.GetAccess()) || (ACCESS_ENGINE in W.GetAccess()))
@@ -62,23 +62,23 @@ CAPABILITIES(/obj/machinery/shield_capacitor)
 		to_chat(user, span_red("Access denied."))
 	return TRUE
 
-/obj/machinery/shield_capacitor/proc/wrench_used(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	set_anchored(!anchored)
 	playsound(src, sounds_of(W).use, 75, 1)
-	act_message(user, src, others = span_blue("[icon2html(src,viewers(src))] %T% has been [anchored ? "bolted to the floor" : "unbolted from the floor"] by %U%."))
+	act_message(user, src, others = span_blue("[icon2html(src,exterior_viewers(src))] %T% has been [anchored ? "bolted to the floor" : "unbolted from the floor"] by %U%."))
 
 	if(anchored)
-		for(var/obj/machinery/shield_gen/gen in range(1, src))
-			if(get_dir(src, gen) == src.dir)
+		for(var/obj/machinery/shield_gen/gen in exterior_range(1, src))
+			if(exterior_get_dir(src, gen) == src.dir)
 				rel_set(src, nameof(owned_gen), gen)
 	else
 		set_active(0)
 		rel_clear(src, nameof(owned_gen))
 	return OP_OK
 
-/obj/machinery/shield_capacitor/proc/interaction_use(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(broken_now())
 		return TRUE
@@ -97,21 +97,21 @@ CAPABILITIES(/obj/machinery/shield_capacitor)
 	data["max_charge"] = max_charge
 	data["charge_rate"] = charge_rate
 	data["max_charge_rate"] = max_charge_rate
-	var/list/merged_1 = ui_data_obj_machinery_shield_capacitor(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_shield_capacitor(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/shield_capacitor's window data.
-/obj/machinery/shield_capacitor/proc/ui_data_obj_machinery_shield_capacitor(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/shield_capacitor/proc/ui_data_obj_machinery_shield_capacitor(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["active"] = active ? TRUE : FALSE
 
 	return data
 
-/obj/machinery/shield_capacitor/proc/work_step(datum/act/timer/A)
+/obj/machinery/shield_capacitor/proc/work_step(datum/act/timer/A) as num
 	//see if we can connect to a power net.
 	var/PN = 0
 	var/turf/T = get_turf(src)
@@ -139,14 +139,14 @@ CAPABILITIES(/obj/machinery/shield_capacitor)
 MSG_DEF_SELF(shield_capacitor/unsecured, "The capacitor needs to be firmly secured to the floor first.")
 
 /// Switching it on needs it bolted down.
-/obj/machinery/shield_capacitor/proc/secured_to_switch_on(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/secured_to_switch_on(datum/act/op/A) /*returns: path*/
 	return (active || anchored) ? null : MSG(shield_capacitor/unsecured)
 
-/obj/machinery/shield_capacitor/proc/ui_act_toggle(datum/act/op/A)
+/obj/machinery/shield_capacitor/proc/ui_act_toggle(datum/act/op/A) as num
 	set_active(!active)
 	. = TRUE
 
-/obj/machinery/shield_capacitor/proc/ui_act_charge_rate(datum/act/op/A, rate)
+/obj/machinery/shield_capacitor/proc/ui_act_charge_rate(datum/act/op/A, rate as num) as num
 	set_charge_rate(clamp(rate, 10000, max_charge_rate))
 	if(stored_charge < max_charge)
 		work_start(src)

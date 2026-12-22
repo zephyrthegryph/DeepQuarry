@@ -1,4 +1,4 @@
-/client/CanProcCall(procname)
+/client/CanProcCall(procname as text)
 	if(findtext(procname, "__avd_") == 1)
 		message_admins("[key_name_admin(usr)] attempted to directly call admin verb '[procname]'.")
 		log_admin("[key_name(usr)] attempted to directly call admin verb '[procname]'.")
@@ -23,7 +23,7 @@
 	permissions = ##verb_permissions; \
 	verb_path = /client/proc/__avd_##verb_path_name; \
 }; \
-/client/proc/__avd_##verb_path_name(##verb_args) \
+/client/proc/__avd_##verb_path_name(##verb_args) as null \
 { \
 	set name = ##verb_name; \
 	set desc = ##verb_desc; \
@@ -51,7 +51,7 @@ _ADMIN_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_categor
 #define DEBUG_VERBS
 #define DEBUG_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, verb_args...) /datum/admin_verb/##verb_path_name/debug_only = TRUE; _ADMIN_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, FALSE, ##verb_args)
 #else
-#define DEBUG_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, verb_args...) /datum/debug_verb_body/##verb_path_name/proc/debug_verb_body(client/user, ##verb_args)
+#define DEBUG_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_category, verb_args...) /datum/debug_verb_body/##verb_path_name/proc/debug_verb_body(client/user, ##verb_args) as num
 #endif
 
 #ifndef DEBUG_VERBS
@@ -73,11 +73,11 @@ _ADMIN_VERB(verb_path_name, verb_permissions, verb_name, verb_desc, verb_categor
 #define ADMIN_VERB_VISIBILITY(verb_path_name, verb_visibility) /datum/admin_verb/##verb_path_name/visibility_flag = ##verb_visibility
 
 // These are put here to prevent the "procedure override precedes definition" error.
-/datum/admin_verb/proc/__avd_get_verb_path()
+/datum/admin_verb/proc/__avd_get_verb_path() as null
 	CRASH("__avd_get_verb_path not defined. use the macro")
-/datum/admin_verb/proc/__avd_do_verb(...)
+/datum/admin_verb/proc/__avd_do_verb(...) as num
 	CRASH("__avd_do_verb not defined. use the macro")
-/datum/admin_verb/proc/__avd_check_should_exist()
+/datum/admin_verb/proc/__avd_check_should_exist() as num
 	return TRUE
 
 /*

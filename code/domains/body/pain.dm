@@ -1,8 +1,11 @@
-/mob/proc/flash_pain()
+/mob/proc/flash_pain() as null
 	flick("hud_used?.pain",hud_used?.pain)
 
 /datum/body
-	/// The last pain message the person was shown (a repeat waits for its cooldown).
+	COOLDOWN_KEYED_DECLARE(medical_notices) //: list(text = num)
+	COOLDOWN_DECLARE(next_medical_notice)
+	COOLDOWN_DECLARE(next_tremor)
+	/// Latest injury cue for body diagnostics.
 	var/last_pain_message = "" as text
 	/// COOLDOWN: the next pain message.
 	var/next_pain_time = 0 as num
@@ -12,26 +15,22 @@
 
 // message is the custom message to be displayed
 // power decides how much painkillers will stop the message
-// force means it ignores anti-spam timer
-/mob/living/carbon/proc/custom_pain(message as text, power, force) as num
+// Explicit alerts share a cooldown across all body parts.
+/mob/living/carbon/proc/custom_pain(message as text, power as num, force as num) as num
 	if(!body)
 		return 0
 	if((!message || stat || !can_feel_pain() || src.analgesia > power) && !synth_cosmetic_pain)
 		return 0
-	message = span_danger("[message]") // an illness or injury hurting, not a fight: it is filed under Warnings below
-	if(power >= 50)
-		message = span_large("[message]")
-
-	// Anti message spam checks
-	// If multiple limbs are injured, cooldown is ignored to print all injuries until all limbs are iterated over
-	if(force || (message != body.last_pain_message) || (COOLDOWN_FINISHED(body, next_pain_time)))
+	// Rotating injured limbs must not bypass the limit. The body still
+	// records the event for mechanics, without scripting a response.
+	if(COOLDOWN_FINISHED(body, next_pain_time))
 		body.last_pain_message = message
-		to_chat(src, message, type = MESSAGE_TYPE_WARNING)
-		COOLDOWN_START(body, next_pain_time, (10 SECONDS - power))
-		COOLDOWN_START(body, multilimb_pain_time, (10 SECONDS - power))
-		// Emote in pain for custom pain, too
-		if(prob(power / 10) && !isbelly(loc)) // No pain noises inside bellies.
-			emote("pain")
+		COOLDOWN_START(body, next_pain_time, 10 SECONDS)
+		COOLDOWN_START(body, multilimb_pain_time, max(1 SECOND, 10 SECONDS - power))
+		if(force)
+			medical_notice("injury", span_warning("Injury alert."), TRUE)
+		return 1
+	return 0
 
 // Pain messages (doc/rewrite/body_migration.md, slice 4). How much a body hurts is derived in its vitals; what the
 // person is told about it is periodic, so it is an every(LIFE_CYCLE) per human gated by STAT_PAIN_FELT, which the body
@@ -41,19 +40,19 @@
 STAT(/mob/living/carbon/human, pain_felt, ANY)
 
 /// The pain messages' entries, for the human's CAPABILITIES block: `active` is STAT_PAIN_FELT.
-/proc/pain_clock(active)
+/proc/pain_clock(active as num) as /datum/entry
 	return every(LIFE_CYCLE, then(TYPE_PROC_REF(/mob/living/carbon/human, pain_tick)), when = active)
 
-/mob/living/carbon/human/proc/pain_tick(datum/act/timer/A)
+/mob/living/carbon/human/proc/pain_tick(datum/act/timer/A) as null
 	pain_step()
 
-/mob/living/carbon/human/proc/pain_refresh()
+/mob/living/carbon/human/proc/pain_refresh() as null
 	if(QDELETED(src))
 		return
 	body_hold_flag(STAT_PAIN_FELT, is_alive() && LAZYLEN(body?.afflictions))
 
 /// Pain messages from limbs and organs.
-/mob/living/carbon/human/proc/pain_step()
+/mob/living/carbon/human/proc/pain_step() as null
 	var/mob/living/carbon/human/self = src
 	if(self.stat)
 		return
@@ -81,35 +80,42 @@ STAT(/mob/living/carbon/human, pain_felt, ANY)
 			self.status_adjust(STAT_PARALYZED, -round(maxdam/10))
 		if(maxdam > 50 && prob(maxdam / 5))
 			self.drop_item()
-		var/burning = damaged_organ.get_burn() > damaged_organ.get_trauma()
-		var/msg
-		switch(maxdam)
-			if(1 to 10)
-				msg =  "Your [damaged_organ.name] [burning ? "burns" : "hurts"]."
-			if(11 to 90)
-				self.flash_weak_pain()
-				msg = span_normal("Your [damaged_organ.name] [burning ? "burns" : "hurts"] badly!")
-			if(91 to 10000)
-				self.flash_pain()
-				msg = span_large("OH GOD! Your [damaged_organ.name] is [burning ? "on fire" : "hurting terribly"]!")
-		self.custom_pain(msg, maxdam, prob(10))
+		if(maxdam > 90)
+			self.flash_pain()
+		else if(maxdam > 10)
+			self.flash_weak_pain()
+		if(maxdam > 0)
+			self.body.last_pain_message = "[damaged_organ.name] injury"
+			COOLDOWN_START(self.body, multilimb_pain_time, max(1 SECOND, 10 SECONDS - maxdam))
 
-	// Damage to internal organs hurts a lot.
-	for(var/obj/item/organ/I in self.internal_organ_list())
-		if((I.status & ORGAN_DEAD) || I.is_robotic()) continue
-		if(I.damage > 2) if(prob(2))
-			var/obj/item/organ/external/parent = self.get_organ(I.parent_organ)
-			if(parent) // D22: the parent limb can be gone
-				self.custom_pain("You feel a sharp pain in your [parent.name]", 50)
+/// Only gates unsolicited output. Never use this to gate damage, timers, or examination results.
+/datum/body/proc/admit_medical_notice(topic as text, urgent = FALSE as num) as num
+	if(COOLDOWN_KEYED_RUNNING(src, medical_notices, topic))
+		return FALSE
+	if(!urgent && COOLDOWN_RUNNING(src, next_medical_notice))
+		return FALSE
+	COOLDOWN_KEYED_START(src, medical_notices, topic, 20 SECONDS)
+	COOLDOWN_START(src, next_medical_notice, 4 SECONDS)
+	return TRUE
 
-	if(prob(2))
-		var/toxic = self.injury_load(INJURY_CATEGORY_TOXIC)
-		switch(toxic)
-			if(1 to 10)
-				self.custom_pain("Your body stings slightly.", toxic)
-			if(11 to 30)
-				self.custom_pain("Your body hurts a little.", toxic)
-			if(31 to 60)
-				self.custom_pain("Your whole body hurts badly.", toxic)
-			if(61 to INFINITY)
-				self.custom_pain("Your body aches all over, it's driving you mad.", toxic)
+/mob/living/proc/medical_notice(topic as text, line as text, urgent = FALSE as num) as null
+	if(!body || body.admit_medical_notice(topic, urgent))
+		to_chat(src, line, type = MESSAGE_TYPE_WARNING)
+
+/mob/living/proc/medical_emote(topic as text, line = null as text, urgent = FALSE as num) as null
+	if(body && !body.admit_medical_notice(topic, urgent))
+		return
+	if(line)
+		automatic_custom_emote(VISIBLE_MESSAGE, line, check_stat = TRUE)
+	else
+		emote(topic)
+
+/mob/living/proc/symptom_tremor(severity as num) as null
+	if(!body || stat != CONSCIOUS || COOLDOWN_RUNNING(body, next_tremor) || status_units(STAT_JITTERY) > 100)
+		return
+	COOLDOWN_START(body, next_tremor, 8 SECONDS)
+	var/origin = pixel_x
+	var/amount = severity >= 75 ? 2 : 1
+	animate(src, pixel_x = origin + amount, time = 1 DECISECONDS, flags = ANIMATION_PARALLEL)
+	animate(pixel_x = origin - amount, time = 1 DECISECONDS)
+	animate(pixel_x = origin, time = 1 DECISECONDS)

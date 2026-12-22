@@ -20,7 +20,7 @@
 
 /mob/living/simple_mob/humanoid/cultist/castertesh
 
-/mob/living/simple_mob/humanoid/cultist/castertesh/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/castertesh/on_death(gibbed as num)
 	new /obj/effect/decal/cleanable/ash (src.loc)
 	..()
 	ghostize()

@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/toy/chainsaw)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/chainsaw/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/chainsaw/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!cooldown)
 		play_sfx(user, SFX_WEAPONS_CHAINSAW_STARTUP)
@@ -23,5 +23,5 @@ CAPABILITIES(/obj/item/toy/chainsaw)
 		after(src, 5 SECONDS, PROC_REF(cooldownreset))
 	return TRUE
 
-/obj/item/toy/chainsaw/proc/cooldownreset()
+/obj/item/toy/chainsaw/proc/cooldownreset() as null
 	cooldown = 0

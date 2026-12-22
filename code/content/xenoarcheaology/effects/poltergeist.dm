@@ -6,10 +6,10 @@
 	effect_state = "shield2"
 	effect_color = "#a824c9"
 
-/datum/artifact_effect/poltergeist/proc/throw_at_mob(mob/living/target, damage = 20)
-	var/list/valid_targets = list()
+/datum/artifact_effect/poltergeist/proc/throw_at_mob(mob/living/target, damage = 20 as num) as null
+	var/list/valid_targets /*: list(/obj) */ = list()
 
-	for(var/obj/O in oview(world.view, target))
+	for(var/obj/O in exterior_oview(world.view, target))
 		if(!O.anchored && isturf(O.loc))
 			valid_targets |= O
 
@@ -26,11 +26,11 @@
 	if(istype(holder, /obj/item/anobattery))
 		holder = holder.loc //We are inside of an artifact harvester. Make that the holder.
 	var/mob/living/target = null
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L.stat || !L.mind)
 			continue
 
-		if(target && get_dist(get_turf(holder), L) > get_dist(get_turf(holder), target))
+		if(target && exterior_dist(get_turf(holder), L) > exterior_dist(get_turf(holder), target))
 			continue
 
 		target = L
@@ -43,11 +43,11 @@
 	var/mob/living/target = null
 	if(istype(holder, /obj/item/anobattery))
 		holder = holder.loc //We are inside of an artifact harvester. Make that the holder.
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L.stat || !L.mind)
 			continue
 
-		if(target && get_dist(get_turf(holder), L) > get_dist(get_turf(holder), target))
+		if(target && exterior_dist(get_turf(holder), L) > exterior_dist(get_turf(holder), target))
 			continue
 
 		target = L

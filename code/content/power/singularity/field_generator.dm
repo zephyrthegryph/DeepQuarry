@@ -64,13 +64,13 @@ CAPABILITIES(/obj/machinery/field_generator)
 
 
 /// Its fields stand (active 2) and must be paid for, or an admin quick-start is pending.
-/obj/machinery/field_generator/proc/fields_running(datum/act/A)
+/obj/machinery/field_generator/proc/fields_running(datum/act/A) as num
 	return active == 2 || Varedit_start
 
-/obj/machinery/field_generator/proc/is_secured(datum/act/A)
+/obj/machinery/field_generator/proc/is_secured(datum/act/A) /*returns: path*/
 	return (state == FLOOR_WELD_WELDED) ? null : MSG(fieldgen/unsecured)
 
-/obj/machinery/field_generator/proc/is_off(datum/act/A)
+/obj/machinery/field_generator/proc/is_off(datum/act/A) /*returns: path*/
 	return (active < 1) ? null : MSG(fieldgen/online)
 
 /obj/machinery/field_generator/draw(datum/look/look)
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 	look.overlay("+p[level]", when = level)
 
 /// One step while the fields stand (every machine service interval): an admin quick-start, or the fields' bill.
-/obj/machinery/field_generator/proc/field_step(datum/act/timer/A)
+/obj/machinery/field_generator/proc/field_step(datum/act/timer/A) as null
 	if(Varedit_start)
 		if(active == 0)
 			set_active(1)
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 	calc_power()
 
 /// Switched on by hand: the warm-up starts.
-/obj/machinery/field_generator/proc/activated(datum/act/op/A)
+/obj/machinery/field_generator/proc/activated(datum/act/op/A) as num
 	var/mob/user = A.actor
 	turn_on()
 	log_game("FIELDGEN([x],[y],[z]) Activated by [key_name(user)]")
@@ -112,29 +112,29 @@ CAPABILITIES(/obj/machinery/field_generator)
 	return ..()
 
 // its field comes down.
-/obj/machinery/field_generator/on_destroy(force)
+/obj/machinery/field_generator/on_destroy(force as num)
 	src.cleanup()
 	..()
 
-/obj/machinery/field_generator/proc/turn_off()
+/obj/machinery/field_generator/proc/turn_off() as null
 	set_active(0)
 	cancel_after(src, "warm_up_1")
 	cancel_after(src, "warm_up_2")
 	set_warming_up(0)
 	after(src, 0.1 SECONDS, PROC_REF(finish_turn_off))
 
-/obj/machinery/field_generator/proc/finish_turn_off()
+/obj/machinery/field_generator/proc/finish_turn_off() as null
 	cleanup()
 	set_glow(src, GLOW(0, null, null))
 
-/obj/machinery/field_generator/proc/turn_on()
+/obj/machinery/field_generator/proc/turn_on() as null
 	set_active(1)
 	set_warming_up(1)
 	after(src, FIELD_GEN_WARMUP_STAGE, PROC_REF(warm_up_step), key = "warm_up_1")
 	after(src, FIELD_GEN_WARMUP_STAGE * 2, PROC_REF(warm_up_step), key = "warm_up_2")
 
 /// One warm-up stage (turn_on() arms both, FIELD_GEN_WARMUP_STAGE apart): the fields go up at the third.
-/obj/machinery/field_generator/proc/warm_up_step()
+/obj/machinery/field_generator/proc/warm_up_step() as null
 	if(active != 1)
 		return
 	set_warming_up(warming_up + 1)
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 		start_fields()
 		set_glow(src, GLOW(light_range_on, light_power_on, null))
 
-/obj/machinery/field_generator/proc/calc_power()
+/obj/machinery/field_generator/proc/calc_power() as num
 	if(Varpower)
 		return 1
 
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 	if(draw_power(round(power_draw)) >= power_draw)
 		return 1
 	else
-		for(var/mob/M in viewers(src))
+		for(var/mob/M in exterior_viewers(src))
 			M.show_message(span_red("\The [src] shuts down!"))
 		turn_off()
 		log_game("FIELDGEN([x],[y],[z]) Lost power and was ON.")
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 		return 0
 
 //Tries to draw the needed power from our own power reserve, or connected generators if we can. Returns the amount of power we were able to get.
-/obj/machinery/field_generator/proc/draw_power(draw = 0, list/flood_list = list())
+/obj/machinery/field_generator/proc/draw_power(draw = 0 as num, list/flood_list = list()) as num
 	flood_list += src
 
 	if(power >= draw)//We have enough power
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 
 	return actual_draw
 
-/obj/machinery/field_generator/proc/start_fields()
+/obj/machinery/field_generator/proc/start_fields() as null
 	if(src.state != FLOOR_WELD_WELDED || !anchored)
 		turn_off()
 		return
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 	after(src, 0.4 SECONDS, PROC_REF(setup_field), with = list(8))
 	set_active(2)
 
-/obj/machinery/field_generator/proc/setup_field(NSEW)
+/obj/machinery/field_generator/proc/setup_field(NSEW as num) as num
 	var/turf/T = src.loc
 	var/obj/machinery/field_generator/G
 	var/steps = 0
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/machinery/field_generator)
 			CF.set_dir(field_dir)
 	rel_add(src, nameof(connected_gens), G) // symmetric: G lists us too
 
-/obj/machinery/field_generator/proc/cleanup()
+/obj/machinery/field_generator/proc/cleanup() as null
 	clean_up = 1
 	// Each field leaves both generators' lists as it is destroyed.
 	for (var/obj/machinery/containment_field/F as anything in fields?.Copy())
@@ -273,5 +273,5 @@ CAPABILITIES(/obj/machinery/field_generator)
 /obj/machinery/field_generator/floor_weld_state()
 	return state
 
-/obj/machinery/field_generator/floor_weld_set_state(rung)
+/obj/machinery/field_generator/floor_weld_set_state(rung as num)
 	return set_state(rung)

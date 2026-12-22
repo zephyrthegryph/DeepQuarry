@@ -75,7 +75,27 @@ impl Generator for RequestFields {
                         continue;
                     }
                 }
-                fields.push((name.clone(), param_decl(&sem, &decl.var_type), false));
+                // A request's parameter accepts the same values as its field,
+                // including a union DM cannot express as an input filter.
+                let native = param_decl(&sem, &decl.var_type);
+                let contract = (|| {
+                    let file = sem.file_of(decl.location)?;
+                    let line = cx.tree.get(file)?.line(decl.location.line as usize);
+                    let text = crate::sem::field_annotation::annotation_text(line)?;
+                    if text.contains("*/") || text.contains("/*") {
+                        return None;
+                    }
+                    let annotation = crate::sem::field_annotation::parse(text).ok()?;
+                    if annotation.ty.non_null().iter().any(|a| matches!(a, crate::sem::field_annotation::Alt::Any)) {
+                        return None;
+                    }
+                    Some(format!("/*: {text} */"))
+                })();
+                let formal = match (native, contract) {
+                    (Some(path), Some(annotation)) if matches!(path.as_str(), "/list" | "/alist") => Some(format!("{path} {annotation}")),
+                    (native, annotation) => native.or(annotation),
+                };
+                fields.push((name.clone(), formal, false));
             }
             fields.sort();
             own.insert(path, fields);
@@ -129,7 +149,7 @@ impl Generator for RequestFields {
         let emit = |out: &mut GenOut, ty: &str, fields: &[(String, Option<String>, bool)], list: &[String]| {
             let sig: Vec<String> = list.iter().map(|n| param_text(n, decl_of(ty, n).as_deref())).collect();
             if ty == ROOT {
-                out.line(format!("{ty}/proc/request_set({})", sig.join(", ")));
+                out.line(format!("{ty}/proc/request_set({}) as /datum/request", sig.join(", ")));
                 out.line("	RETURN_TYPE(/datum/request)");
                 out.line("	. = src");
             } else {
@@ -200,6 +220,11 @@ fn param_decl(sem: &crate::sem::Sem, vt: &dreammaker::ast::VarType) -> Option<St
 fn param_text(name: &str, decl: Option<&str>) -> String {
     match decl {
         Some(d) if d.starts_with("as ") => format!("{name} = null {d}|null"),
+        Some(d) if d.starts_with("/*:") => format!("{name} {d} = null"),
+        Some(d) if d.contains(" /*:") => {
+            let (path, annotation) = d.split_once(' ').unwrap();
+            format!("{}/{name} {annotation} = null", path.trim_start_matches('/'))
+        }
         Some(path) => format!("{}/{name} = null", path.trim_start_matches('/')),
         None => format!("{name} = null"),
     }

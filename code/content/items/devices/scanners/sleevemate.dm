@@ -13,20 +13,20 @@ GLOBAL_DATUM(sleevemate_mob, /mob/living/carbon/human/dummy/mannequin)
 	/// The stored mind. Its identity (OOC notes and all) is carried with it.
 	var/datum/mind/stored_mind
 	/// The stored mind's soulcatcher settings (mechanic id -> PREF_YES/PREF_NO), carried with the mind and written back on upload.
-	var/list/soulcatcher_settings
+	var/list/soulcatcher_settings //: list(text = null|num)
 
 	// Resleeving database this machine interacts with. Blank for default database
 	// Needs a matching /datum/transcore_db with key defined in code
-	var/db_key
+	var/db_key //: text|null
 
 /// The soulcatcher mechanics a stored mind carries between bodies.
-GLOBAL_LIST_INIT(sleevemate_soul_mechanics, list(PREF_SOUL_CAPTURE, PREF_SOUL_TRANSFER, PREF_SOUL_TAKEOVER, PREF_SOUL_DELETE, PREF_SOUL_DELETE_INSTANT))
+GLOBAL_LIST_INIT(sleevemate_soul_mechanics, list(PREF_SOUL_CAPTURE, PREF_SOUL_TRANSFER, PREF_SOUL_TAKEOVER, PREF_SOUL_DELETE, PREF_SOUL_DELETE_INSTANT)) //: list(text)
 
 //These don't perform any checks and need to be wrapped by checks
-/obj/item/sleevemate/proc/clear_mind()
+/obj/item/sleevemate/proc/clear_mind() as null
 	rel_clear(src, nameof(stored_mind))
 
-/obj/item/sleevemate/proc/get_mind(mob/living/M)
+/obj/item/sleevemate/proc/get_mind(mob/living/M) as null
 	ASSERT(M.mind)
 	rel_set(src, nameof(stored_mind), M.mind)
 	stored_mind().get_identity() // make sure the identity rides the stored mind
@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(sleevemate_soul_mechanics, list(PREF_SOUL_CAPTURE, PREF_SOUL_TR
 	M.ghostize()
 	rel_clear(stored_mind(), nameof(/datum/mind::current))
 
-/obj/item/sleevemate/proc/put_mind(mob/living/M)
+/obj/item/sleevemate/proc/put_mind(mob/living/M) as null
 	stored_mind().set_active(TRUE)
 	transfer_mind(stored_mind(), M, "sleevemate upload")
 	for(var/mechanic in soulcatcher_settings)
@@ -46,9 +46,9 @@ GLOBAL_LIST_INIT(sleevemate_soul_mechanics, list(PREF_SOUL_CAPTURE, PREF_SOUL_TR
 
 
 
-/obj/item/sleevemate/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/sleevemate/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	// Gather potential subtargets
-	var/list/choices = list(M)
+	var/list/choices /*: list(/mob/living|/mob/living/carbon/human) */ = list(M)
 	if(istype(M))
 		for(var/obj/belly/B as anything in M.vore_organs)
 			for(var/mob/living/carbon/human/H in B) // I do want an istype
@@ -80,12 +80,12 @@ CAPABILITIES(/datum/prompt/choice/sleevemate_target)
 /datum/prompt/choice/sleevemate_target/recheck_extra()
 	return answerer.get_active_hand() == sleevemate ? null : "not holding it"
 
-/obj/item/sleevemate/proc/scan_target_chosen(datum/act/request/A)
+/obj/item/sleevemate/proc/scan_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	scan_target(A.request.answerer, A.answer.value)
 
-/obj/item/sleevemate/proc/scan_target(mob/living/user, mob/living/M)
+/obj/item/sleevemate/proc/scan_target(mob/living/user, mob/living/M) as num
 	if(isrobot(M))
 		var/mob/living/silicon/robot/R = M
 		var/obj/item/dogborg/sleeper/S = locate_in_list(R.module.modules, /obj/item/dogborg/sleeper)
@@ -125,20 +125,20 @@ CAPABILITIES(/obj/item/sleevemate)
 	op("mindrelease", topic("mindrelease", arg("target", schema_ref(/mob/living), optional = TRUE, among = TOPIC_IN_MOBS), arg("mindrelease", schema_text(MAX_NAME_LEN), optional = TRUE)), then(PROC_REF(topic_mindrelease)))
 
 /// Requirement: there has to be a stored mind to manage.
-/obj/item/sleevemate/proc/can_manage_mind(datum/act/op/A)
+/obj/item/sleevemate/proc/can_manage_mind(datum/act/op/A) /*returns: path*/
 	return (!!stored_mind) ? null : MSG(sleevemate/empty)
 
 MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 
-/obj/item/sleevemate/proc/stored_title(datum/act/A)
+/obj/item/sleevemate/proc/stored_title(datum/act/A) as text
 	return "Stored: [stored_mind()?.name]"
 
 /// Old attack_self: delete or back up the stored mind.
-/obj/item/sleevemate/proc/stored_mind_action(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/sleevemate/proc/stored_mind_action(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R || !stored_mind())
 		return OP_OK
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	switch(R.value)
 		if("Delete")
 			to_chat(user,span_notice("Internal copy of [stored_mind().name] deleted."))
@@ -150,7 +150,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 			return OP_OK
 	return OP_OK
 
-/obj/item/sleevemate/proc/scan_mob(mob/living/carbon/human/H, mob/living/user)
+/obj/item/sleevemate/proc/scan_mob(mob/living/carbon/human/H, mob/living/user) as null
 	var/output = ""
 
 	output += "<br><br>" + span_boldnotice("[src.name] Scan Results") + "<br>"
@@ -235,12 +235,12 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	return A.actor.get_active_hand() == src ? null : MSG(op/topic_gate)
 
 /// Every scan link spends a click, held or not (it was the gate's first act).
-/obj/item/sleevemate/proc/topic_click_spent(datum/act/op/A)
+/obj/item/sleevemate/proc/topic_click_spent(datum/act/op/A) as num
 	A.actor.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	return OP_OK
 
 /// The link's target, if it is there and next to `user` (says why not otherwise).
-/obj/item/sleevemate/proc/topic_target(mob/user, mob/living/target)
+/obj/item/sleevemate/proc/topic_target(mob/user, mob/living/target) as /mob/living
 	if(!target)
 		to_chat(user,span_warning("Unable to operate on that target."))
 		return null
@@ -249,7 +249,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 		return null
 	return target
 
-/obj/item/sleevemate/proc/topic_mindscan(datum/act/op/A, href_target)
+/obj/item/sleevemate/proc/topic_mindscan(datum/act/op/A, href_target /*: /mob/living */) as null
 	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
@@ -267,7 +267,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	act_message(user, null, MSG_SELF(span_notice("You begin scanning [target]'s mind.")), MSG_OTHERS("%U% begins scanning [target]'s mind."))
 	perform_op(user, src, "mindscan_wait", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "nif" = nif))
 
-/obj/item/sleevemate/proc/topic_bodyscan(datum/act/op/A, href_target)
+/obj/item/sleevemate/proc/topic_bodyscan(datum/act/op/A, href_target /*: /mob/living */) as null
 	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
@@ -282,8 +282,8 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	perform_op(user, src, "bodyscan_wait", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = H))
 
 /// The mind steal link, after "Continue": the target is looked at again, as the scan buttons do.
-/obj/item/sleevemate/proc/topic_mindsteal(datum/act/op/A, href_target)
-	var/mob/living/user = A.actor
+/obj/item/sleevemate/proc/topic_mindsteal(datum/act/op/A, href_target /*: /mob/living */) as null
+	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
 		return
@@ -298,7 +298,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	act_message(user, null, MSG_SELF(span_notice("You begin downloading [target]'s mind!")), MSG_OTHERS(span_warning("%U% begins downloading [target]'s mind!")))
 	perform_op(user, src, "mindsteal_wait", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target))
 
-/obj/item/sleevemate/proc/topic_mindput(datum/act/op/A, href_target)
+/obj/item/sleevemate/proc/topic_mindput(datum/act/op/A, href_target /*: /mob/living */) as null
 	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
@@ -331,7 +331,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	SC.catch_mob(GLOB.sleevemate_mob)
 	to_chat(user,span_notice("Mind transferred into Soulcatcher!"))
 
-/obj/item/sleevemate/proc/topic_mindupload(datum/act/op/A, href_target)
+/obj/item/sleevemate/proc/topic_mindupload(datum/act/op/A, href_target /*: /mob/living */) as null
 	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
@@ -357,7 +357,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 		MSG_OTHERS(span_warning("%U% begins uploading someone's mind into %T%!")))
 	perform_op(user, src, "mindupload_wait", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target))
 
-/obj/item/sleevemate/proc/topic_mindrelease(datum/act/op/A, href_target, href_mindrelease)
+/obj/item/sleevemate/proc/topic_mindrelease(datum/act/op/A, href_target /*: /mob/living */, href_mindrelease as text) as null
 	var/mob/user = A.actor
 	var/mob/living/target = topic_target(user, href_target)
 	if(!target)
@@ -365,8 +365,10 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	if(stored_mind())
 		to_chat(user,span_warning("There is already someone's mind stored inside"))
 		return
+	if(!istype(target, /mob/living/carbon/human))
+		return
 	var/mob/living/carbon/human/H = target
-	if(!istype(H) || !H.nif)
+	if(!H.nif)
 		return
 	var/datum/nifsoft/soulcatcher/SC = H.nif.imp_check(NIF_SOULCATCHER)
 	if(!SC)
@@ -379,7 +381,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 			return
 	to_chat(user,span_notice("Unable to find that mind in Soulcatcher!"))
 
-/obj/item/sleevemate/proc/Topic_timed_done(datum/act/op/A)
+/obj/item/sleevemate/proc/Topic_timed_done(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target) || !usr_mob.Adjacent(target))
@@ -389,10 +391,10 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	to_chat(usr_mob,span_notice("Mind backed up!"))
 	return OP_OK
 
-/obj/item/sleevemate/proc/Topic_timed_failed(datum/act/op/A)
+/obj/item/sleevemate/proc/Topic_timed_failed(datum/act/op/A) as null
 	to_chat(A.actor,span_warning("You must remain close to your target!"))
 
-/obj/item/sleevemate/proc/Topic_timed_done2(datum/act/op/A)
+/obj/item/sleevemate/proc/Topic_timed_done2(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(H) || !usr_mob.Adjacent(H))
@@ -403,7 +405,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	to_chat(usr_mob,span_notice("Body scanned!"))
 	return OP_OK
 
-/obj/item/sleevemate/proc/Topic_timed_done3(datum/act/op/A)
+/obj/item/sleevemate/proc/Topic_timed_done3(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target))
@@ -414,7 +416,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 		return OP_OK
 	return OP_FAILED
 
-/obj/item/sleevemate/proc/Topic_timed_done4(datum/act/op/A)
+/obj/item/sleevemate/proc/Topic_timed_done4(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target))
@@ -426,7 +428,7 @@ MSG_DEF_SELF(sleevemate/empty, "There is no stored mind in it.")
 	to_chat(usr_mob,span_notice("Mind transferred into [target]!"))
 	return OP_OK
 
-/obj/item/sleevemate/proc/appearance_has_mind()
+/obj/item/sleevemate/proc/appearance_has_mind() as num
 	return stored_mind() ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).
@@ -463,12 +465,12 @@ CAPABILITIES(/datum/prompt/choice/sleevemate_mindsteal)
 		return "too far away"
 	return null
 
-/obj/item/sleevemate/proc/hack_question(datum/act/A)
+/obj/item/sleevemate/proc/hack_question(datum/act/A) as text
 	return "How would you like to modify the [src]?"
 
 /// The sequencer's choice: the sleevemate becomes a body snatcher or a mind binder (a card use is spent only when one is picked).
-/obj/item/sleevemate/proc/hack_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/sleevemate/proc/hack_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/choice = R?.value
 	if(!(choice in list("Body Snatcher","Mind Binder")))
 		return OP_DECLINE
@@ -477,7 +479,7 @@ CAPABILITIES(/datum/prompt/choice/sleevemate_mindsteal)
 	after(src, 0, PROC_REF(hacked_into), with = list(choice))
 	return OP_OK
 
-/obj/item/sleevemate/proc/hacked_into(choice)
+/obj/item/sleevemate/proc/hacked_into(choice) as null
 	fx_sparks(src.loc, 5, FALSE)
 	play_sfx(src, SFX_SPARKS)
 	if(isliving(src.loc))

@@ -33,7 +33,7 @@
 	TEST_ASSERT(!QDELETED(user) && !QDELETED(mouse), "actual gas-mine cleanup preserves both real victims")
 
 /// Registered before detonation; teardown restores every snapshot even after an assertion or runtime.
-/datum/unit_test/interim_n2o_mine_cleanup/proc/restore_floor_atmosphere(turf/simulated/floor/floor, original_n2o, original_temperature)
+/datum/unit_test/interim_n2o_mine_cleanup/proc/restore_floor_atmosphere(turf/simulated/floor/floor, original_n2o as num, original_temperature as num) as null
 	var/datum/gas_mixture/air = floor.return_air()
 	air.set_moles(GAS_N2O, original_n2o)
 	heat_set(air, original_temperature, HEAT_SOURCE_OTHER)

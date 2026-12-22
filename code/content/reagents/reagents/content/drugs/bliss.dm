@@ -1,6 +1,7 @@
 /datum/reagent/drugs/bliss /// Replaces Space Drugs.
 	name = REAGENT_BLISS
 	id = REAGENT_ID_BLISS
+	pupil_threshold = 5
 	description = "Known for providing a euphoric high, this psychoactive drug is often used recreationally."
 	taste_description = "unpleasant bitterness"
 	taste_mult = 0.4
@@ -18,7 +19,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED // bonus
 	industrial_use = REFINERYEXPORT_REASON_ILLDRUG
 
-/datum/reagent/drugs/bliss/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/bliss/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/drug_strength = 15
 	if(M.species.chem_strength_tox > 0)

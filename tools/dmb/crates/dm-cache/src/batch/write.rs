@@ -10,38 +10,15 @@ impl Drop for Temporary {
         let _ = std::fs::remove_file(&self.path);
     }
 }
-fn emit(output: &mut File, hash: &mut Xxh3, bytes: &[u8]) -> Result<(), CacheError> {
-    output.write_all(bytes)?;
+fn emit(output: &mut Vec<u8>, hash: &mut Xxh3, bytes: &[u8]) -> Result<(), CacheError> {
+    output.extend_from_slice(bytes);
     hash.update(bytes);
     Ok(())
 }
-fn copy(
-    source: &mut File,
-    output: &mut File,
-    hash: &mut Xxh3,
-    extent: Extent,
-) -> Result<(), CacheError> {
-    source.seek(SeekFrom::Start(extent.at))?;
-    let mut left = extent.len;
-    let mut buffer = [0; COPY_BYTES];
-    while left != 0 {
-        let count = left.min(COPY_BYTES as u64) as usize;
-        source.read_exact(&mut buffer[..count])?;
-        emit(output, hash, &buffer[..count])?;
-        left -= count as u64;
-    }
-    Ok(())
-}
-/// A spooled payload's original bytes.
-fn read_payload(source: &mut File, extent: Extent) -> Result<Vec<u8>, CacheError> {
-    source.seek(SeekFrom::Start(extent.at))?;
-    let mut bytes = vec![0; extent.len as usize];
-    source.read_exact(&mut bytes)?;
-    if extent.packed {
-        crate::segment::AlignedBytes::unpack(&bytes)
-    } else {
-        Ok(bytes)
-    }
+
+fn span(source: &[u8], extent: Extent) -> Result<&[u8], CacheError> {
+    let end = extent.at.checked_add(extent.len).ok_or_else(|| invalid("extent overflow"))?;
+    source.get(extent.at as usize..end as usize).ok_or_else(|| invalid("short spool"))
 }
 impl BatchSpool {
     pub(super) fn finish_inner(&mut self) -> Result<BatchReport, CacheError> {
@@ -68,44 +45,68 @@ impl BatchSpool {
             .ok_or_else(|| invalid("metadata overflow"))?;
         output.seek(SeekFrom::Start(body_at))?;
         let source = self.file.as_mut().ok_or_else(|| invalid("closed batch"))?;
+        // SAFETY: the request exclusively owns and locks this temporary spool.
+        // All appends have finished. The mapping is dropped before spool cleanup.
+        let mapping = if source.metadata()?.len() == 0 { None } else {
+            Some(unsafe { memmap2::MmapOptions::new().map(&*source)? })
+        };
+        let source: &[u8] = mapping.as_deref().unwrap_or_default();
+        let mut buffer = std::io::BufWriter::with_capacity(256 << 10, &mut *output);
+        let mut row = Vec::new();
+        let mut length = body_at;
         let mut metadata = Vec::with_capacity(metadata_len);
         let mut variants = 0usize;
         for (key, entry) in &self.entries {
-            let at = output.stream_position()?;
+            row.clear();
+            let at = length;
             let mut checksum = Xxh3::new();
             let symbol_count =
                 u32::try_from(entry.symbols.len()).map_err(|_| invalid("symbol count overflow"))?;
-            emit(output, &mut checksum, &symbol_count.to_le_bytes())?;
+            emit(&mut row, &mut checksum, &symbol_count.to_le_bytes())?;
             for (id, extent) in &entry.symbols {
                 let len = u32::try_from(extent.len).map_err(|_| invalid("symbol text overflow"))?;
-                emit(output, &mut checksum, &id.to_le_bytes())?;
-                emit(output, &mut checksum, &len.to_le_bytes())?;
-                copy(source, output, &mut checksum, *extent)?;
+                emit(&mut row, &mut checksum, &id.to_le_bytes())?;
+                emit(&mut row, &mut checksum, &len.to_le_bytes())?;
+                emit(&mut row, &mut checksum, span(source, *extent)?)?;
             }
             // The record's logical payload (the variant frame around the spooled variants, or the one raw payload), packed exactly as
             // the in-memory encoder packs it so both writers produce identical segments.
             let mut logical = Vec::new();
-            if entry.framed {
-                let count = u32::try_from(entry.payloads.len())
-                    .map_err(|_| invalid("variant count overflow"))?;
-                logical.extend_from_slice(b"DMCVAR01");
-                logical.extend_from_slice(&count.to_le_bytes());
-            }
-            for extent in &entry.payloads {
-                let bytes = read_payload(source, *extent)?;
+            let packed;
+            let (stored, compressed) = if !entry.framed && entry.payloads.len() == 1 {
+                let extent = entry.payloads[0];
+                (span(source, extent)?, extent.packed)
+            } else {
                 if entry.framed {
-                    logical.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+                    let count = u32::try_from(entry.payloads.len())
+                        .map_err(|_| invalid("variant count overflow"))?;
+                    logical.extend_from_slice(b"DMCVAR01");
+                    logical.extend_from_slice(&count.to_le_bytes());
                 }
-                logical.extend_from_slice(&bytes);
-            }
-            let packed = crate::segment::pack_payload(key.stage, &logical);
-            let stored: &[u8] = packed.as_deref().unwrap_or(&logical);
+                for extent in &entry.payloads {
+                    let bytes = span(source, *extent)?;
+                    let unpacked;
+                    let bytes = if extent.packed {
+                        unpacked = crate::segment::AlignedBytes::unpack(bytes)?;
+                        unpacked.as_slice()
+                    } else { bytes };
+                    if entry.framed {
+                        logical.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+                    }
+                    logical.extend_from_slice(bytes);
+                }
+                packed = crate::segment::pack_payload(key.stage, &logical);
+                (packed.as_deref().unwrap_or(&logical), packed.is_some())
+            };
             let payload_len = stored.len() as u64
-                | if packed.is_some() { crate::segment::COMPRESSED } else { 0 };
-            emit(output, &mut checksum, &payload_len.to_le_bytes())?;
-            let padding = (16 - output.stream_position()? % 16) % 16;
-            emit(output, &mut checksum, &[0; 16][..padding as usize])?;
-            emit(output, &mut checksum, stored)?;
+                | if compressed { crate::segment::COMPRESSED } else { 0 };
+            emit(&mut row, &mut checksum, &payload_len.to_le_bytes())?;
+            let padding = (16 - (at + row.len() as u64) % 16) % 16;
+            emit(&mut row, &mut checksum, &[0; 16][..padding as usize])?;
+            checksum.update(stored);
+            buffer.write_all(&row)?;
+            buffer.write_all(stored)?;
+            length += row.len() as u64 + stored.len() as u64;
             variants = variants
                 .checked_add(entry.payloads.len())
                 .ok_or_else(|| invalid("variant count overflow"))?;
@@ -113,10 +114,12 @@ impl BatchSpool {
             metadata.extend_from_slice(&key.version.to_le_bytes());
             metadata.extend_from_slice(&key.content.to_le_bytes());
             metadata.extend_from_slice(&at.to_le_bytes());
-            metadata.extend_from_slice(&(output.stream_position()? - at).to_le_bytes());
+            metadata.extend_from_slice(&(length - at).to_le_bytes());
             metadata.extend_from_slice(&checksum.digest128().to_le_bytes());
         }
-        let length = output.stream_position()?;
+        buffer.flush()?;
+        drop(buffer);
+        drop(mapping);
         let mut identity = Xxh3::new();
         identity.update(&metadata);
         output.seek(SeekFrom::Start(body_at))?;

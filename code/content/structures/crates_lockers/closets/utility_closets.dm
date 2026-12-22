@@ -21,7 +21,7 @@ CAPABILITIES(/obj/structure/closet/emcloset)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls()): one of four emergency kits.
-/obj/structure/closet/emcloset/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/emcloset/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	var/static/list/kits = list(
 		"small" = list(
 			/obj/item/storage/toolbox/emergency,
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/structure/closet/toolcloset)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/toolcloset/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/toolcloset/proc/roll_starts_with(datum/roller/R) /*returns: path|list(path)|list(path = num)*/
 	. = islist(starts_with) ? list() + starts_with : starts_with
 	. = list()
 	if(R.chance(40))

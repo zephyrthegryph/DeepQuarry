@@ -37,9 +37,9 @@
 	/// When on, docking and undocking leave the airlocks and hatches to the crew.
 	var/override_enabled = FALSE as num
 	/// A server takes only requests carrying these, when set.
-	var/docking_codes
+	var/docking_codes as text|null
 	/// The name on the docking monitor; area and coordinates when unset.
-	var/display_name
+	var/display_name //: text|null
 
 CAPABILITIES(/datum/docking_port)
 	ref_one(nameof(console))
@@ -63,16 +63,16 @@ CAPABILITIES(/datum/docking_port)
 // ---- what the port holds ----
 
 /// The airlocks this port cycles and opens (its console's relations).
-/datum/docking_port/proc/airlocks()
+/datum/docking_port/proc/airlocks() as /list /*returns: list(/obj/machinery/embedded_controller/radio/airlock/docking_port)*/
 	return console ? console.port_airlocks() : list()
 
 /// The hatch doors this port opens and bolts (its console's relations).
-/datum/docking_port/proc/hatches()
+/datum/docking_port/proc/hatches() as /list /*returns: list(/obj/machinery/door/airlock)*/
 	return console ? console.port_hatches() : list()
 
 // ---- the handshake ----
 
-/datum/docking_port/proc/set_dock_state(value)
+/datum/docking_port/proc/set_dock_state(value as num) as num
 	if(dock_state == value)
 		return FALSE
 	log_game("Docking [id_tag] ([get_docking_status()] -> state [value], mode [control_mode], peer [peer?.id_tag || "none"])")
@@ -83,12 +83,12 @@ CAPABILITIES(/datum/docking_port)
 SETTER(/datum/docking_port, dock_state)
 
 /// The port's waits (ready to dock, ready to undock) run in its console's step.
-/datum/docking_port/proc/wake()
+/datum/docking_port/proc/wake() as null
 	if(console)
 		work_start(console)
 
 /// Client: asks the port tagged `target` to dock.
-/datum/docking_port/proc/initiate_docking(target)
+/datum/docking_port/proc/initiate_docking(target as text) as null
 	if(dock_state != DOCK_UNDOCKED || control_mode == DOCK_MODE_SERVER) // must be undocked and not serving another request
 		return
 	var/datum/docking_port/server = SSshuttles.docking_port(target)
@@ -101,7 +101,7 @@ SETTER(/datum/docking_port, dock_state)
 	server.dock_requested(src, docking_codes)
 
 /// Server: `client` asks to dock. A busy port, or a wrong code, leaves the client waiting (it may ask again).
-/datum/docking_port/proc/dock_requested(datum/docking_port/client, code)
+/datum/docking_port/proc/dock_requested(datum/docking_port/client, code as text) as null
 	if(control_mode != DOCK_MODE_NONE || dock_state != DOCK_UNDOCKED)
 		return
 	if(docking_codes && code != docking_codes)
@@ -116,7 +116,7 @@ SETTER(/datum/docking_port, dock_state)
 	client.dock_accepted(src)
 
 /// Client: the server took the request.
-/datum/docking_port/proc/dock_accepted(datum/docking_port/server)
+/datum/docking_port/proc/dock_accepted(datum/docking_port/server) as null
 	if(control_mode != DOCK_MODE_CLIENT || dock_state != DOCK_UNDOCKED || peer != server)
 		return
 	ready_reported = FALSE
@@ -125,14 +125,14 @@ SETTER(/datum/docking_port, dock_state)
 		prepare_for_docking()
 
 /// Server: the client is ready for the operation in flight.
-/datum/docking_port/proc/peer_ready_report(datum/docking_port/client)
+/datum/docking_port/proc/peer_ready_report(datum/docking_port/client) as null
 	if(control_mode != DOCK_MODE_SERVER || peer != client || (dock_state != DOCK_DOCKING && dock_state != DOCK_UNDOCKING))
 		return
 	ready_reported = TRUE
 	wake()
 
 /// Client: the server finished docking.
-/datum/docking_port/proc/dock_completed(datum/docking_port/server)
+/datum/docking_port/proc/dock_completed(datum/docking_port/server) as null
 	if(control_mode != DOCK_MODE_CLIENT || dock_state != DOCK_DOCKING || peer != server)
 		return
 	set_dock_state(DOCK_DOCKED)
@@ -141,7 +141,7 @@ SETTER(/datum/docking_port, dock_state)
 	ready_reported = FALSE
 
 /// Client: starts undocking (only the client can).
-/datum/docking_port/proc/initiate_undocking()
+/datum/docking_port/proc/initiate_undocking() as null
 	if(dock_state == DOCK_DOCKING && control_mode == DOCK_MODE_CLIENT)
 		// The airlocks never finished preparing, so it never docked: a shuttle asked to leave must not wait on a dock that is not coming.
 		log_game("Docking [id_tag] asked to undock while still docking with [peer?.id_tag || "none"]: abandoning the docking")
@@ -156,7 +156,7 @@ SETTER(/datum/docking_port, dock_state)
 	peer?.undock_requested(src)
 
 /// Server: the client is undocking.
-/datum/docking_port/proc/undock_requested(datum/docking_port/client)
+/datum/docking_port/proc/undock_requested(datum/docking_port/client) as null
 	if(control_mode != DOCK_MODE_SERVER || dock_state != DOCK_DOCKED || peer != client)
 		return
 	ready_reported = FALSE
@@ -165,7 +165,7 @@ SETTER(/datum/docking_port, dock_state)
 		prepare_for_undocking()
 
 /// Client: the server finished undocking.
-/datum/docking_port/proc/undock_completed(datum/docking_port/server)
+/datum/docking_port/proc/undock_completed(datum/docking_port/server) as null
 	if(control_mode != DOCK_MODE_CLIENT || dock_state != DOCK_UNDOCKING || peer != server)
 		return
 	if(!override_enabled)
@@ -173,12 +173,12 @@ SETTER(/datum/docking_port, dock_state)
 	reset()
 
 /// The peer gave up (forced undock, or it found itself in a state it cannot be in).
-/datum/docking_port/proc/dock_error(datum/docking_port/from)
+/datum/docking_port/proc/dock_error(datum/docking_port/from) as null
 	if(peer == from)
 		reset()
 
 /// The console's step: the waits of the operation in flight.
-/datum/docking_port/proc/handshake_step()
+/datum/docking_port/proc/handshake_step() as null
 	switch(dock_state)
 		if(DOCK_DOCKING)
 			if(ready_for_docking())
@@ -213,10 +213,10 @@ SETTER(/datum/docking_port, dock_state)
 		control_mode = DOCK_MODE_NONE
 
 /// Whether the console keeps stepping for the port: while an operation is in flight.
-/datum/docking_port/proc/needs_step()
+/datum/docking_port/proc/needs_step() as num
 	return dock_state == DOCK_DOCKING || dock_state == DOCK_UNDOCKING
 
-/datum/docking_port/proc/reset()
+/datum/docking_port/proc/reset() as null
 	set_dock_state(DOCK_UNDOCKED)
 	control_mode = DOCK_MODE_NONE
 	rel_set(src, nameof(peer), null)
@@ -224,7 +224,7 @@ SETTER(/datum/docking_port, dock_state)
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		A.undock_finish()
 
-/datum/docking_port/proc/force_undock()
+/datum/docking_port/proc/force_undock() as null
 	var/datum/docking_port/was = peer
 	reset()
 	was?.dock_error(src)
@@ -232,69 +232,69 @@ SETTER(/datum/docking_port, dock_state)
 // ---- what docking does to the port's airlocks and hatches ----
 
 /// Getting ready to dock: each airlock cycles in.
-/datum/docking_port/proc/prepare_for_docking()
+/datum/docking_port/proc/prepare_for_docking() as null
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		A.dock_prepare(src)
 
-/datum/docking_port/proc/ready_for_docking()
+/datum/docking_port/proc/ready_for_docking() as num
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		if(!A.dock_ready())
 			return FALSE
 	return TRUE
 
 /// Docked: the airlocks open both doors, the hatches open and bolt.
-/datum/docking_port/proc/finish_docking()
+/datum/docking_port/proc/finish_docking() as null
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		A.dock_finish()
 	open_hatches()
 
 /// Getting ready to undock: the airlocks shut and bolt their doors, the hatches close.
-/datum/docking_port/proc/prepare_for_undocking()
+/datum/docking_port/proc/prepare_for_undocking() as null
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		A.undock_prepare()
 	close_hatches()
 
 /// Ready to undock: every airlock has a door shut and bolted, every hatch is shut and bolted.
-/datum/docking_port/proc/ready_for_undocking()
+/datum/docking_port/proc/ready_for_undocking() as num
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		if(!A.undock_ready())
 			return FALSE
 	return hatches_secured()
 
-/datum/docking_port/proc/finish_undocking()
+/datum/docking_port/proc/finish_undocking() as null
 	for(var/obj/machinery/embedded_controller/radio/airlock/A as anything in airlocks())
 		A.undock_finish()
 
 /// An undock asked while a hatch was still swinging open (a pilot launching right after docking) must not wait for a shut hatch forever:
 /// while undocking, an open hatch is closed again each step. It is read from the door itself, so it is never a stale report.
-/datum/docking_port/proc/keep_hatches_closing()
+/datum/docking_port/proc/keep_hatches_closing() as null
 	for(var/obj/machinery/door/airlock/D as anything in hatches())
 		if(!D.density)
 			D.airlock_command("secure_close")
 
-/datum/docking_port/proc/open_hatches()
+/datum/docking_port/proc/open_hatches() as null
 	for(var/obj/machinery/door/airlock/D as anything in hatches())
 		if(D.density)
 			D.airlock_command("secure_open")
 		else if(!is_bolted(D))
 			D.airlock_command("lock")
 
-/datum/docking_port/proc/close_hatches()
+/datum/docking_port/proc/close_hatches() as null
 	for(var/obj/machinery/door/airlock/D as anything in hatches())
 		if(!D.density)
 			D.airlock_command("secure_close")
 		else if(!is_bolted(D))
 			D.airlock_command("lock")
 
-/datum/docking_port/proc/hatches_secured()
+/datum/docking_port/proc/hatches_secured() as num
 	for(var/obj/machinery/door/airlock/D as anything in hatches())
 		if(!D.density || !is_bolted(D))
 			return FALSE
 	return TRUE
 
 /// The window's hatch status: list(state = "open"|"closed", lock = "locked"|"unlocked") of its first hatch (closed and locked with none).
-/datum/docking_port/proc/hatch_status()
-	var/list/doors = hatches()
+/datum/docking_port/proc/hatch_status() as /list /*returns: list(text = text)*/
+	var/list/doors /*: list(/obj/machinery/door/airlock) */ = hatches()
 	var/obj/machinery/door/airlock/D = length(doors) ? doors[1] : null
 	if(!D)
 		return list("state" = "closed", "lock" = "locked")
@@ -303,7 +303,7 @@ SETTER(/datum/docking_port, dock_state)
 // ---- the console's commands ----
 
 /// A command from the console's window: TRUE when the port took it.
-/datum/docking_port/proc/user_command(command)
+/datum/docking_port/proc/user_command(command as text) as num
 	switch(command)
 		if("toggle_override")
 			set_override_enabled(!override_enabled)
@@ -319,17 +319,17 @@ SETTER(/datum/docking_port, dock_state)
 
 // ---- reads ----
 
-/datum/docking_port/proc/docked()
+/datum/docking_port/proc/docked() as num
 	return dock_state == DOCK_DOCKED
 
-/datum/docking_port/proc/undocked()
+/datum/docking_port/proc/undocked() as num
 	return dock_state == DOCK_UNDOCKED
 
 /// Safely undocked: the shuttle can leave.
-/datum/docking_port/proc/can_launch()
+/datum/docking_port/proc/can_launch() as num
 	return undocked()
 
-/datum/docking_port/proc/get_docking_status()
+/datum/docking_port/proc/get_docking_status() as text
 	switch(dock_state)
 		if(DOCK_UNDOCKED)
 			return "undocked"
@@ -340,7 +340,7 @@ SETTER(/datum/docking_port, dock_state)
 		if(DOCK_DOCKED)
 			return "docked"
 
-/datum/docking_port/proc/get_name()
+/datum/docking_port/proc/get_name() as text
 	return display_name ? display_name : "[get_area(console)] ([console?.x], [console?.y])"
 
 #undef DOCK_UNDOCKED

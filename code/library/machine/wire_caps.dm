@@ -21,18 +21,18 @@
 // pulse_lasts = WIRE_PULSE_TOGGLES makes a pulse flip the hold instead of timing it; pulse_lasts = 0, a pulse does nothing. A capability given
 // no stat brings its wire with no state of its own (a wire the holder reads with wire_is_cut(), or a decoy).
 
-CAPABILITY_TYPE(ai_control, CAP_AI_CONTROL, /datum/capability/lib/ai_control, key = NONE, stat = null, pulse_lasts = 1 SECOND)
+CAPABILITY_TYPE(ai_control, CAP_AI_CONTROL, /datum/capability/lib/ai_control, key = NONE, stat /*: num|null */ = null, pulse_lasts /*: num */ = 1 SECOND)
 
 TYPE_TABLE(/datum/capability/lib/ai_control, brought_wires, list(WIRE_AI_CONTROL))
 
-CAPABILITY_TYPE(power_wires, CAP_POWER_WIRES, /datum/capability/lib/power_wires, key = NONE, stat = null, count = 1, pulse_lasts = 0, shock = 0, shock_hands_only = FALSE)
+CAPABILITY_TYPE(power_wires, CAP_POWER_WIRES, /datum/capability/lib/power_wires, key = NONE, stat /*: num|null */ = null, count /*: num */ = 1, pulse_lasts /*: num */ = 0, shock /*: num */ = 0, shock_hands_only /*: num */ = FALSE)
 
 /datum/capability/lib/power_wires/brings_wires()
 	return count >= 2 ? list(WIRE_MAIN_POWER1, WIRE_MAIN_POWER2) : list(WIRE_MAIN_POWER1)
 
 /// A power wire cut or mended: cutting it may shock the hand, and so may mending it when that brings the power back. shock_hands_only: only a
 /// living hand is shocked (a scripted cut sparks nothing); otherwise the machine's shock runs whoever (or nothing) cut it.
-/datum/capability/lib/power_wires/proc/power_wire_moved(atom/holder, wire, mob/user)
+/datum/capability/lib/power_wires/proc/power_wire_moved(atom/holder, wire, mob/user) as null
 	if(!shock || !istype(holder, /obj/machinery))
 		return
 	if(shock_hands_only && !isliving(user))
@@ -42,36 +42,36 @@ CAPABILITY_TYPE(power_wires, CAP_POWER_WIRES, /datum/capability/lib/power_wires,
 	var/obj/machinery/M = holder
 	M.shock(user, shock)
 
-CAPABILITY_TYPE(shock_wire, CAP_SHOCK_WIRE, /datum/capability/lib/shock_wire, key = NONE, wire = WIRE_ELECTRIFY, stat = null, cut_value = TRUE, pulse_value = TRUE, pulse_lasts = 30 SECONDS)
+CAPABILITY_TYPE(shock_wire, CAP_SHOCK_WIRE, /datum/capability/lib/shock_wire, key = NONE, wire /*: text */ = WIRE_ELECTRIFY, stat /*: num|null */ = null, cut_value /*: num */ = TRUE, pulse_value /*: num */ = TRUE, pulse_lasts /*: num */ = 30 SECONDS)
 
 /datum/capability/lib/shock_wire/brings_wires()
 	return list(wire)
 
 /// Is E electrified now: a hold on its STAT_ELECTRIFIED (the shock wire's, an AI's, an event's; the strongest wins, none overwrites another)
 /// while it is operable. A timed hold's clock runs on while E is down, so a pulse's 30 s can run out before the power comes back.
-/proc/shock_live(datum/E)
+/proc/shock_live(datum/E) as num
 	READS_FROM(E)
 	return stat_value(E, STAT_ELECTRIFIED) && stat_value(E, STAT_OPERABLE)
 
-CAPABILITY_TYPE(id_scan, CAP_ID_SCAN, /datum/capability/lib/id_scan, key = NONE, stat = null, cut_value = TRUE, pulse_value = TRUE, pulse_lasts = WIRE_PULSE_TOGGLES)
+CAPABILITY_TYPE(id_scan, CAP_ID_SCAN, /datum/capability/lib/id_scan, key = NONE, stat /*: num|null */ = null, cut_value /*: num */ = TRUE, pulse_value /*: num */ = TRUE, pulse_lasts /*: num */ = WIRE_PULSE_TOGGLES)
 
 TYPE_TABLE(/datum/capability/lib/id_scan, brought_wires, list(WIRE_IDSCAN))
 
-CAPABILITY_TYPE(item_throw, CAP_ITEM_THROW, /datum/capability/lib/item_throw, key = NONE, stat = null, pulse_lasts = WIRE_PULSE_TOGGLES)
+CAPABILITY_TYPE(item_throw, CAP_ITEM_THROW, /datum/capability/lib/item_throw, key = NONE, stat /*: num|null */ = null, pulse_lasts /*: num */ = WIRE_PULSE_TOGGLES)
 
 TYPE_TABLE(/datum/capability/lib/item_throw, brought_wires, list(WIRE_THROW_ITEM))
 
-CAPABILITY_TYPE(safety_wire, CAP_SAFETY_WIRE, /datum/capability/lib/safety_wire, key = NONE, stat = null, pulse_lasts = WIRE_PULSE_TOGGLES)
+CAPABILITY_TYPE(safety_wire, CAP_SAFETY_WIRE, /datum/capability/lib/safety_wire, key = NONE, stat /*: num|null */ = null, pulse_lasts /*: num */ = WIRE_PULSE_TOGGLES)
 
 TYPE_TABLE(/datum/capability/lib/safety_wire, brought_wires, list(WIRE_SAFETY))
 
-CAPABILITY_TYPE(lathe_wires, CAP_LATHE_WIRES, /datum/capability/lib/lathe_wires, key = NONE, hack_stat = STAT_HACKED, disable_stat = STAT_DISABLED, pulse_lasts = WIRE_PULSE_TOGGLES, refresh = FALSE)
+CAPABILITY_TYPE(lathe_wires, CAP_LATHE_WIRES, /datum/capability/lib/lathe_wires, key = NONE, hack_stat /*: num */ = STAT_HACKED, disable_stat /*: num */ = STAT_DISABLED, pulse_lasts /*: num */ = WIRE_PULSE_TOGGLES, refresh /*: num */ = FALSE)
 
 TYPE_TABLE(/datum/capability/lib/lathe_wires, brought_wires, list(WIRE_LATHE_HACK, WIRE_LATHE_DISABLE))
 
 /// The hack wire moved under a hand (lathe_wires(refresh = TRUE)): the hacked designs came or went, so that hand's window refreshes its designs at
 /// once. A pulse running out refreshes through the holder's own on_change(nameof(hacked), EXIT, ...).
-/datum/capability/lib/lathe_wires/proc/hack_wire_moved(datum/holder, moved_wire, mob/user)
+/datum/capability/lib/lathe_wires/proc/hack_wire_moved(datum/holder, moved_wire, mob/user) as null
 	if(!refresh || !istype(holder, /obj/machinery))
 		return
 	var/obj/machinery/M = holder

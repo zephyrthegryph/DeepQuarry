@@ -1,4 +1,4 @@
-/obj/item/pai_cable/proc/plugin(obj/machinery/M, mob/user)
+/obj/item/pai_cable/proc/plugin(obj/machinery/M, mob/user) as null
 	if(istype(M, /obj/machinery/door) || istype(M, /obj/machinery/camera))
 		if(istype(M, /obj/machinery/door/airlock))
 			var/obj/machinery/door/airlock/A = M
@@ -13,5 +13,5 @@
 	else
 		act_message(user, src, MSG_SELF("There aren't any ports on [M] that match the jack belonging to %T%."), MSG_OTHERS("%U% fumbles to find a place on [M] to plug in %T%."))
 
-/obj/item/pai_cable/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pai_cable/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE

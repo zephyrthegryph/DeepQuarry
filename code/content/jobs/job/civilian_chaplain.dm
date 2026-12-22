@@ -43,7 +43,7 @@
 /datum/alt_title/monk
 	title = JOB_ALT_MONK
 
-/datum/job/chaplain/equip(mob/living/carbon/human/H, alt_title, ask_questions = TRUE)
+/datum/job/chaplain/equip(mob/living/carbon/human/H, alt_title as text, ask_questions = TRUE as num)
 	. = ..()
 	if(!.)
 		return
@@ -58,7 +58,7 @@
 
 	religion_prompts(H, B, I)
 
-/datum/job/chaplain/proc/religion_prompts(mob/living/carbon/human/H, obj/item/storage/bible/B, obj/item/card/id/I)
+/datum/job/chaplain/proc/religion_prompts(mob/living/carbon/human/H, obj/item/storage/bible/B, obj/item/card/id/I) as null
 	if(QDELETED(H) || (!isnull(B) && QDELETED(B)) || (!isnull(I) && QDELETED(I)))
 		return
 	open_request(src, /datum/prompt/text/chaplain_religion, PROC_REF(religion_entered), answerer = H, bible = B, id = I, question = "You are the crew services officer. Would you like to change your religion? Default is Unitarianism", default = "Unitarianism", title = "Name change")
@@ -72,8 +72,8 @@
 	var/obj/item/card/id/id
 	var/bible_required = FALSE as num
 	var/id_required = FALSE as num
-	var/religion
-	var/deity
+	var/religion //: text|null
+	var/deity //: text|null
 
 CAPABILITIES(/datum/prompt/text/chaplain_religion)
 	ref_one(nameof(bible), /obj/item/storage/bible)
@@ -93,34 +93,43 @@ CAPABILITIES(/datum/prompt/text/chaplain_religion)
 /datum/prompt/text/chaplain_religion/recheck_extra()
 	return (bible_required && QDELETED(bible)) || (id_required && QDELETED(id)) ? "gone" : null
 
-/datum/job/chaplain/proc/religion_entered(datum/act/request/A)
+/datum/job/chaplain/proc/religion_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	var/datum/prompt/text/chaplain_religion/ask = A.answer
-	var/mob/living/carbon/human/H = ask.answerer
-	if(!istype(H) || QDELETED(H))
+	var/mob/answering_mob = ask.answerer
+	if(!istype(answering_mob, /mob/living/carbon/human))
+		return
+	var/mob/living/carbon/human/H = answering_mob
+	if(QDELETED(H))
 		return
 	open_request(src, /datum/prompt/text/chaplain_religion, PROC_REF(deity_entered), answerer = H, bible = ask.bible, id = ask.id, religion = ask.value, question = "Would you like to change your deity? Default is Hashem", default = "Hashem", title = "Name change")
 
-/datum/job/chaplain/proc/deity_entered(datum/act/request/A)
+/datum/job/chaplain/proc/deity_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	var/datum/prompt/text/chaplain_religion/ask = A.answer
-	var/mob/living/carbon/human/H = ask.answerer
-	if(!istype(H) || QDELETED(H))
+	var/mob/answering_mob = ask.answerer
+	if(!istype(answering_mob, /mob/living/carbon/human))
+		return
+	var/mob/living/carbon/human/H = answering_mob
+	if(QDELETED(H))
 		return
 	open_request(src, /datum/prompt/text/chaplain_religion, PROC_REF(title_entered), answerer = H, bible = ask.bible, id = ask.id, religion = ask.religion, deity = ask.value, title = "Title Change", question = "Would you like to change your title?", default = ask.id.assignment)
 
-/datum/job/chaplain/proc/title_entered(datum/act/request/A)
+/datum/job/chaplain/proc/title_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	var/datum/prompt/text/chaplain_religion/ask = A.answer
-	var/mob/living/carbon/human/H = ask.answerer
-	if(!istype(H) || QDELETED(H))
+	var/mob/answering_mob = ask.answerer
+	if(!istype(answering_mob, /mob/living/carbon/human))
+		return
+	var/mob/living/carbon/human/H = answering_mob
+	if(QDELETED(H))
 		return
 	chaplain_religion_chosen(H, ask.bible, ask.id, ask.religion, ask.deity, ask.value)
 
-/proc/chaplain_religion_chosen(mob/living/carbon/human/H, obj/item/storage/bible/B, obj/item/card/id/I, new_religion, new_deity, new_title)
+/proc/chaplain_religion_chosen(mob/living/carbon/human/H, obj/item/storage/bible/B, obj/item/card/id/I, new_religion as text, new_deity as text, new_title as text) as null
 	var/religion_name = "Unitarianism"
 	if(!new_religion)
 		new_religion = religion_name
@@ -166,7 +175,7 @@ CAPABILITIES(/datum/prompt/text/chaplain_religion)
 	if((length(new_deity) == 0) || (new_deity == "Hashem"))
 		new_deity = deity_name
 
-	var/list/all_jobs = get_job_datums()
+	var/list/all_jobs /*: list(/datum/job) */ = get_job_datums()
 
 	// Are they trying to fake an actual existent job
 	var/faking_job = FALSE
@@ -194,7 +203,7 @@ CAPABILITIES(/datum/prompt/text/chaplain_religion)
 	var/title = JOB_CHAPLAIN as text
 	var/configured = FALSE as num
 
-/datum/religion/New(r, d, bn, bis, bits, t)
+/datum/religion/New(r as text, d as text, bn as text, bis as text, bits as text, t as text)
 	. = ..()
 	religion = r
 	deity = d

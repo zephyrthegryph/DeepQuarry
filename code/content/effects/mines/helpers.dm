@@ -7,33 +7,33 @@
 	icon = 'icons/obj/weapons.dmi'
 	icon_state = "landmine"
 	var/countdown = 10 as num
-	var/minetype = /obj/effect/mine		//This MUST be an /obj/effect/mine type, or it'll runtime.
+	var/minetype = /obj/effect/mine /* This MUST be an /obj/effect/mine type, or it'll runtime. */ //: path|null
 
 	var/obj/item/trap = null
 
-	var/list/allowed_gadgets = null
+	var/list/allowed_gadgets = null //: list(path)
 
 MSG_DEF(mine/priming, span_infoplain("You start priming %T%. Hold still!"), "%U% starts priming %T%.")
 
 /// The start of priming: the admin log line, the fingerprint and what is said (a start hook that answers its message).
-/obj/item/mine/proc/priming_begins(datum/act/op/A)
+/obj/item/mine/proc/priming_begins(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	msg_admin_attack("[key_name_admin(user)] primed \a [src]")
 	return /datum/msg/mine/priming
 
-/obj/item/mine/proc/primed(datum/act/op/A)
+/obj/item/mine/proc/primed(datum/act/op/A) as null
 	play_sfx(src, SFX_WEAPONS_ARMBOMB)
 	prime(A.actor)
 
-/obj/item/mine/proc/priming_failed(datum/act/op/A)
+/obj/item/mine/proc/priming_failed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, null, others = "%U% triggers \the [src.name]!", blind = "You accidentally trigger \the [src.name]!")
 	prime(user, TRUE)
 
 /// Old attackby.
-/obj/item/mine/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/mine/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(LAZYLEN(allowed_gadgets) && !trap)
 		var/allowed = FALSE
@@ -48,7 +48,7 @@ MSG_DEF(mine/priming, span_infoplain("You start priming %T%. Hold still!"), "%U%
 
 	return OP_DECLINE
 
-/obj/item/mine/proc/prime(mob/user as mob, explode_now = FALSE)
+/obj/item/mine/proc/prime(mob/user as mob, explode_now = FALSE as num) as null
 	visible_message("\The [src.name] beeps as the priming sequence completes.")
 	var/obj/effect/mine/R = new minetype(get_turf(src))
 	src.transfer_fingerprints_to(R)
@@ -129,10 +129,10 @@ CAPABILITIES(/obj/item/mine)
 
 MSG_DEF_SELF(mine/removing_trap, span_notice("You begin removing the trap from %T%."))
 
-/obj/item/mine/proc/has_trap(datum/act/op/A)
+/obj/item/mine/proc/has_trap(datum/act/op/A) /*returns: path*/
 	return (!!trap) ? null : MSG(req_failed)
 
-/obj/item/mine/proc/screwdriver_act_done(datum/act/op/A)
+/obj/item/mine/proc/screwdriver_act_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!(trap))
 		return

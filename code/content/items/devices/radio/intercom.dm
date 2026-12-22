@@ -14,13 +14,13 @@
 	var/number = 0 as num
 	var/wiresexposed = FALSE as num
 
-/obj/item/radio/intercom/proc/start_listening_to_area()
+/obj/item/radio/intercom/proc/start_listening_to_area() as null
 	var/area/A = get_area(src)
 	if(A)
 		observe(A, /datum/notice/observer_apc, src, then(PROC_REF(on_observer_apc)))
 	set_on(A?.powered(EQUIP))
 
-/obj/item/radio/intercom/proc/on_observer_apc(datum/act/notice/N)
+/obj/item/radio/intercom/proc/on_observer_apc(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/area/A = get_area(src)
 	set_on(A?.powered(EQUIP))
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 	derives(nameof(channels), PROC_REF(all_channels))
 
 /// The global announcer speaks on every channel (derives(), at init).
-/obj/item/radio/intercom/omni/proc/all_channels()
+/obj/item/radio/intercom/omni/proc/all_channels() as /list /*returns: list(text = num)*/
 	return GLOB.radiochannels.Copy()
 
 /obj/item/radio/intercom/department/medbay/starting_channels()
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 	.[num2text(RAID_FREQ)] = list(ACCESS_SYNDICATE)
 
 /// Old attack_hand, and old attack_ai (the same body).
-/obj/item/radio/intercom/proc/interaction_hand(datum/act/op/A)
+/obj/item/radio/intercom/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	src.add_fingerprint(user)
 	attack_self(user)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/item/radio/intercom/proc/wirecutter_used(datum/act/op/A)
+/obj/item/radio/intercom/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!wiresexposed)
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 	replace_with(src, /obj/item/stack/cable_coil, 5)
 	return OP_OK
 
-/obj/item/radio/intercom/receive_range(freq, level)
+/obj/item/radio/intercom/receive_range(freq as num, level /*: num|list(num) */)
 	if (!on)
 		return -1
 	if(!(0 in level))
@@ -198,13 +198,13 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 		look.overlay(emissive_appearance(icon, "[stem]_ov"))
 		look.glow(2, glow_of_type(type).power, glow_of_type(type).color)
 
-/obj/item/radio/intercom/proc/remote_microphone(datum/act/op/A)
+/obj/item/radio/intercom/proc/remote_microphone(datum/act/op/A) as num
 	var/mob/user = A.actor
 	ToggleBroadcast()
 	to_chat(user, span_notice("\The [src]'s microphone is now <b>[broadcasting ? "enabled" : "disabled"]</b>."))
 	return OP_OK
 
-/obj/item/radio/intercom/proc/remote_channel(datum/act/op/A)
+/obj/item/radio/intercom/proc/remote_channel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	if(frequency == AI_FREQ)
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/item/radio/intercom/omni)
 		set_frequency(AI_FREQ)
 		to_chat(user, span_notice("\The [src]'s frequency is now set to [span_pink(span_bold("AI Private"))]."))
 /obj/item/radio/intercom/locked
-	var/locked_frequency
+	var/locked_frequency //: num|null
 
 /obj/item/radio/intercom/locked/set_frequency(frequency)
 	if(frequency == locked_frequency)

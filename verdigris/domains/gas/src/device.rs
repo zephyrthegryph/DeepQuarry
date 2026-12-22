@@ -36,6 +36,7 @@ use crate::pipes::PipeGas;
 
 /// How much a [`Flow`] may move per second.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum Rate {
 	/// A volume (L/s) of the source's current density.
 	Volume(f32),
@@ -56,6 +57,7 @@ pub enum Rate {
 /// Whether a [`Flow`] moves regardless of the pressure gradient, or only
 /// while its source is the higher-pressure side.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum Direction {
 	/// Moves every tick `stop` still allows, ignoring which side is
 	/// higher (a pump pushing against its own target; a scrubber pulling
@@ -72,6 +74,7 @@ pub enum Direction {
 
 /// Which endpoint a [`Target`] is measured on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum Side {
 	A,
 	B,
@@ -79,6 +82,7 @@ pub enum Side {
 
 /// How a [`Target`] compares its side's pressure to `kpa`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum Cmp {
 	/// Flow continues while `side` is below `kpa` (a goal to reach, or a
 	/// ceiling not to exceed - the stop condition is the same either way:
@@ -93,6 +97,7 @@ pub enum Cmp {
 /// also picks the flow's source and destination when `stop` is set - see
 /// [`Flow::step`]), and the edge reports `target_reached` once it's met.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Target {
 	pub side: Side,
 	pub cmp: Cmp,
@@ -111,6 +116,7 @@ pub struct Target {
 /// (an injector, a siphoning scrubber); `Downhill` moves from whichever of
 /// `a`/`b` is higher pressure (a valve, an unregulated passive gate).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Flow {
 	pub gases: u32,
 	pub rate: Rate,

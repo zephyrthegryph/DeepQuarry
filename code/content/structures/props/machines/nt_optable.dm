@@ -14,7 +14,7 @@
 	..()
 	look.overlay("nt_optable_panel", when = panel_shown)
 
-/obj/structure/prop/machine/nt_optable/change_state(state)
+/obj/structure/prop/machine/nt_optable/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("idle")

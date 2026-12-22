@@ -33,19 +33,19 @@ CAPABILITIES(/obj/item/storage/lockbox)
 	op("locked_click", item(/obj/item), when(LOCK_LOCKED), label("Put in"), says(MSG(lockbox/locked)), passes())
 
 /// The lock still works: a broken one stays open.
-/obj/item/storage/lockbox/proc/lock_works(datum/act/A)
+/obj/item/storage/lockbox/proc/lock_works(datum/act/A) /*returns: path*/
 	return (!broken) ? null : MSG(lockbox/broken)
 
 /// Locking it shuts the window of whoever is looking inside; either way it is drawn again.
-/obj/item/storage/lockbox/proc/lock_changed(datum/act/A)
+/obj/item/storage/lockbox/proc/lock_changed(datum/act/A) as null
 	if(lock_locked(src))
 		close_all()
 
-/obj/item/storage/lockbox/proc/blade_can_slice(datum/act/op/A)
+/obj/item/storage/lockbox/proc/blade_can_slice(datum/act/op/A) as num
 	return !broken
 
 /// An energy blade slices the lock open; the click goes on (the blade may then go in).
-/obj/item/storage/lockbox/proc/slice_open(datum/act/op/A)
+/obj/item/storage/lockbox/proc/slice_open(datum/act/op/A) as num
 	if(break_lock("The locker has been sliced open by [A.actor] with an energy blade!", "You hear metal being sliced and sparks flying."))
 		fx_sparks(src.loc, 5, FALSE)
 		play_sfx(src, SFX_WEAPONS_BLADE1)
@@ -68,12 +68,12 @@ CAPABILITIES(/obj/item/storage/lockbox)
 		..()
 	return
 
-/obj/item/storage/lockbox/proc/on_emag(datum/act/op/A)
+/obj/item/storage/lockbox/proc/on_emag(datum/act/op/A) as num
 	break_lock(null, null, A.actor)
 	return OP_OK
 
 /// Breaks the lock open (an emag, or a blade slicing it). Returns 1 if it was still intact.
-/obj/item/storage/lockbox/proc/break_lock(visual_feedback, audible_feedback, mob/user)
+/obj/item/storage/lockbox/proc/break_lock(visual_feedback as text, audible_feedback as text, mob/user) as num
 	if(!broken)
 		if(visual_feedback)
 			visual_feedback = span_warning("[visual_feedback]")

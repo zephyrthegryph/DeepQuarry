@@ -1,6 +1,6 @@
 // Set Flavour Text — structured TGUI panel replacing the legacy form.
 
-/mob/living/carbon/human/proc/open_flavor_panel(mob/user)
+/mob/living/carbon/human/proc/open_flavor_panel(mob/user) as null
 	if(!istype(user))
 		return
 	var/key = handle_of(src)
@@ -11,7 +11,7 @@
 	panel.tgui_interact(user)
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(flavor_panels)
+GLOBAL_ALIST_EMPTY(flavor_panels) //: alist(num|text = num|text)
 
 /datum/flavor_panel
 	var/mob/living/carbon/human/host
@@ -23,7 +23,9 @@ GLOBAL_ALIST_EMPTY(flavor_panels)
 /datum/flavor_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.flavor_panels -= handle_of(host)
+		var/panel_key_id = handle_of(host)
+		if(GLOB.flavor_panels)
+			GLOB.flavor_panels -= panel_key_id
 
 CAPABILITIES(/datum/flavor_panel)
 	ref_one(nameof(host), /mob/living/carbon/human)
@@ -50,8 +52,8 @@ TYPE_TABLE_DECLARE(/datum/flavor_panel, get_flavor_labels, list( \
 	var/list/data = list("parts" = list())
 	if(!host)
 		return data
-	var/list/parts = list()
-	var/list/labels = TYPE_TABLE_GET(src, get_flavor_labels)
+	var/list/parts /*: list(list(text = text)) */ = list()
+	var/list/labels /*: list(text = text) */ = TYPE_TABLE_GET(src, get_flavor_labels)
 	for(var/k in TYPE_TABLE_GET(src, get_flavor_keys))
 		parts += list(list(
 			"key" = k,
@@ -61,22 +63,21 @@ TYPE_TABLE_DECLARE(/datum/flavor_panel, get_flavor_labels, list( \
 	data["parts"] = parts
 	return data
 
-/datum/flavor_panel/proc/ui_gate(datum/act/op/A)
+/datum/flavor_panel/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!host || user != host)
 		return FALSE
 	return TRUE
 
-/datum/flavor_panel/proc/ui_act_edit(datum/act/op/A, key_arg)
+/datum/flavor_panel/proc/ui_act_edit(datum/act/op/A, key_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	topic_dispatch(host, user, list("flavor_change" = key))
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/flavor_panel/proc/ui_act_done(datum/act/op/A)
+/datum/flavor_panel/proc/ui_act_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

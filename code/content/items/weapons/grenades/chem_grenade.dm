@@ -12,7 +12,7 @@
 	/// If TRUE, grenade is permanently sealed when fully assembled, useful for things like off-the-shelf grenades.
 	var/sealed = FALSE as num
 	var/obj/item/assembly_holder/detonator = null
-	var/list/beakers
+	var/list/beakers //: list(/obj/item)
 	var/affected_area = 3 as num
 	special_handling = TRUE
 
@@ -40,7 +40,7 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 
 
 /// Old attack_self: take the detonator or the containers out, or prime it once assembled.
-/obj/item/grenade/chem_grenade/proc/interaction_self(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!stage || stage==1)
 		if(detonator)
@@ -69,11 +69,11 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 	return OP_OK
 
 /// A matching chemical container must be releasable before grenade assembly changes it: null, or why not.
-/obj/item/grenade/chem_grenade/proc/container_refusal(mob/user, obj/item/held)
+/obj/item/grenade/chem_grenade/proc/container_refusal(mob/user, obj/item/held) /*returns: text|path|/datum/msg*/
 	return held.loc?.release_refusal(held, user)
 
 /// Old attackby: fit a detonator assembly or a chemical container.
-/obj/item/grenade/chem_grenade/proc/interaction_item(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/assembly_holder) && (!stage || stage==1) && !detonator && path != 2)
@@ -119,18 +119,18 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 	return OP_PASS
 
 /// A casing put together by hand (path 2 is the premade kind, whose screwdriver only turns the timer).
-/obj/item/grenade/chem_grenade/proc/hand_built(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/hand_built(datum/act/op/A) as num
 	return read_once(path) != 2
 
 /// Requirement for the cell grid: the containers and the detonator come out of an assembly that is not locked (interaction_self takes them apart at stage 0 or 1).
-/obj/item/grenade/chem_grenade/proc/assembly_open(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/assembly_open(datum/act/op/A) /*returns: path*/
 	return (read_once(stage) < 2) ? null : MSG(chem_grenade/locked)
 
 /// A sealed grenade has no way to be taken apart (unless it is live: the screwdriver may set it off).
-/obj/item/grenade/chem_grenade/proc/sealed_refusal(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/sealed_refusal(datum/act/op/A) as text
 	return (read_once(sealed) && !read_once(active)) ? "this grenade lacks a way to disassemble it" : null
 
-/obj/item/grenade/chem_grenade/proc/assembly_locked(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/assembly_locked(datum/act/op/A) as num
 	path = 1
 	if(length(beakers))
 		to_chat(A.actor, span_notice("You lock the assembly."))
@@ -143,7 +143,7 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 	return OP_OK
 
 /// Unlocked, the parts come loose again; a live grenade almost always goes off instead.
-/obj/item/grenade/chem_grenade/proc/assembly_unlocked(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/assembly_unlocked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(active && prob(95))
 		set_stage(2) // it was still locked when it went off
@@ -184,7 +184,7 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 
 	return
 
-/obj/item/grenade/chem_grenade/proc/primed(primed = 1)
+/obj/item/grenade/chem_grenade/proc/primed(primed = 1 as num) as null
 	if(active)
 		set_icon_state(initial(icon_state) + (primed?"_primed":"_active"))
 
@@ -213,7 +213,7 @@ TYPE_TABLE_DECLARE(/obj/item/grenade/chem_grenade, chem_grenade_containers, list
 		steam.attach(src)
 		steam.start()
 
-		for(var/atom/A in view(affected_area, src.loc))
+		for(var/atom/A in exterior_seen(affected_area, src.loc)) // through an exterior page seam (view() with no live route)
 			if( A == src ) continue
 			src.reagents.touch(A)
 
@@ -343,7 +343,7 @@ CAPABILITIES(/obj/item/grenade/chem_grenade/teargas)
 	owns_many(nameof(beakers), starts = list(/obj/item/reagent_containers/glass/beaker/large/grenade_fill_teargas_a, /obj/item/reagent_containers/glass/beaker/large/grenade_fill_teargas_b))
 	owns_one(nameof(detonator), /obj/item/assembly_holder, starts = /obj/item/assembly_holder/timer_igniter)
 
-/obj/item/grenade/chem_grenade/proc/sync_det_time()
+/obj/item/grenade/chem_grenade/proc/sync_det_time() as null
 	if(istimer(detonator.a_left)) //Make sure description reflects that the timer has been reset
 		var/obj/item/assembly/timer/T = detonator.a_left
 		set_det_time(10*T.time)

@@ -28,7 +28,7 @@
 /// See TEST_TIER_* in code/tests/unit_tests/_unit_tests.dm.
 #define TEST_TIER_PARAMETER "test-tier"
 
-GLOBAL_VAR(restart_counter)
+GLOBAL_VAR(restart_counter) //: num|null
 
 /**
  * WORLD INITIALIZATION
@@ -108,9 +108,6 @@ GLOBAL_VAR(restart_counter)
 	Profile(PROFILE_RESTART)
 	Profile(PROFILE_RESTART, type = "sendmaps")
 
-	// Write everything to this log file until we get to SetupLogs() later
-	_initialize_log_files("data/logs/config_error.[GUID()].log")
-
 	// Init the debugger first so we can debug the kernel
 	Debugger = new
 
@@ -122,6 +119,8 @@ GLOBAL_VAR(restart_counter)
 	// registration: the static variable inits those registrations read run between this and world/New.
 	Kernel = new /datum/controller/kernel
 	Kernel.preboot()
+	// Temporary destinations are fields of the global controller created by preboot.
+	_initialize_log_files("data/logs/config_error.[GUID()].log")
 
 /**
  * World creation
@@ -150,7 +149,7 @@ GLOBAL_VAR(restart_counter)
  * All atoms in both compiled and uncompiled maps are initialized()
  */
 /// world.timeofday when world/New() began: after the .dmb, the global variables and the compiled map have loaded.
-GLOBAL_REAL_VAR(boot_world_new_tod)
+GLOBAL_REAL_VAR(boot_world_new_tod) //: num|null
 
 /world/New()
 	boot_world_new_tod = world.timeofday
@@ -200,7 +199,7 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 	// Rust world but keep those slots and their gas (gas/mix.rs reset_watches).
 	// What they can't know is which slots still have a datum: the library
 	// outlives a world reboot, so free every slot no live mixture names.
-	var/list/live_mixtures = list()
+	var/list/live_mixtures /*: list(/datum/gas_mixture) */ = list()
 	for(var/datum/gas_mixture/live_mix)
 		if(!isnull(live_mix._extools_pointer_gasmixture))
 			live_mixtures += live_mix
@@ -282,12 +281,12 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 	return
 
 /// Initializes TGS and loads the returned revising info into GLOB.revdata
-/world/proc/InitTgs()
+/world/proc/InitTgs() as null
 	TgsNew(new /datum/tgs_event_handler/impl, TGS_SECURITY_TRUSTED)
 	GLOB.revdata.load_tgs_info()
 
 /// Runs after config is loaded but before the systems boot
-/world/proc/ConfigLoaded()
+/world/proc/ConfigLoaded() as null
 	// Everything in here is prioritized in a very specific way.
 	// If you need to add to it, ask yourself hard if what your adding is in the right spot
 	// (i.e. basically nothing should be added before load_admins() in here)
@@ -304,7 +303,7 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 		fdel(RESTART_COUNTER_PATH)
 
 /// Runs after the call to Kernel.boot_systems, but before the delay kicks in. Used to turn the world execution into some single function then exit
-/world/proc/RunUnattendedFunctions()
+/world/proc/RunUnattendedFunctions() as null
 
 	#ifdef AUTOWIKI
 	setup_autowiki()
@@ -313,15 +312,15 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 
 
 /// Returns a list of data about the world state, don't clutter
-/world/proc/get_world_state_for_logging()
-	var/data = list()
+/world/proc/get_world_state_for_logging() as /list /*returns: list(text = json)*/
+	var/list/data = list()
 	data["tick_usage"] = world.tick_usage
 	data["tick_lag"] = world.tick_lag
 	data["time"] = TIME_NOW(CLOCK_WORLD)
 	data["timestamp"] = rustg_unix_timestamp()
 	return data
 
-/world/proc/SetupLogs()
+/world/proc/SetupLogs() as null
 	var/override_dir = params[OVERRIDE_LOG_DIRECTORY_PARAMETER]
 	if(!override_dir)
 		var/realtime = world.realtime
@@ -357,10 +356,10 @@ GLOBAL_REAL_VAR(boot_world_new_tod)
 		world.log = file("[GLOB.log_directory]/dd.log")
 #endif
 
-GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
+GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0") //: text|null
 
 // ALLOW(sys_topic_override): server queries from BYOND world.Export (T is a query string, not an href to a datum); TGS and the status/ping protocol own its shape.
-/world/Topic(T, addr, master, key)
+/world/Topic(T, addr as text, master, key)
 	TGS_TOPIC
 	log_topic("\"[T]\", from:[addr], master:[master], key:[key]")
 
@@ -400,7 +399,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 				var/bname = B ? "[B.type]" : "bid [bid]"
 				var/is_live = FALSE
 				if(rec && !rec.torn_down && rec.deadlines)
-					var/list/D = rec.deadlines
+					var/list/D /*: list(null|num) */ = rec.deadlines
 					for(var/j in 1 to length(D) step 3)
 						if(D[j] == dl_key && D[j + 1] == L[i + 2])
 							is_live = TRUE
@@ -415,7 +414,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only census of light source updates by source atom type (SSlighting.fire()) since the churn
 	// metrics last took them (every metrics sample, or never with metrics off), top 40.
 	if (diag == "lightcensus")
-		var/list/census = GLOB.churn_census.lights.Copy()
+		var/list/census /*: list(path = num) */ = GLOB.churn_census.lights.Copy()
 		var/list/rows = list()
 		for(var/source_type in census)
 			rows["[source_type]"] = census[source_type]
@@ -469,7 +468,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only: how far from its air the awake material services are (MATERIAL_THERMAL_RESOLUTION decides when one may sleep): a histogram of
 	// |assembly temperature - ambient temperature| in K, and the owner types of the services that stay above the candidate sleep threshold.
 	if (diag == "matheat")
-		var/static/list/edges = list(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 20)
+		var/static/list/edges /*: list(num) */ = list(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 20)
 		var/list/hist = list()
 		var/list/over = list()
 		var/list/samples = list()
@@ -502,7 +501,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only: flips one power channel of the area with the most machines (or `area=<name>`) the way an APC report does (area.set_channels()), and back, timing
 	// the write itself (the inline settle) and the drain that follows: what one channel flip costs the tick. `channel=equip|light|environ` (default light).
 	if (diag == "powerflip")
-		var/list/flip_params = params2list(T)
+		var/list/flip_params /*: list(text = text) */ = params2list(T)
 		var/area/target
 		for(var/area/A)
 			if(flip_params["area"] ? (A.name == flip_params["area"]) : (!target || length(A.power_machines) > length(target.power_machines)))
@@ -510,7 +509,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 		if(!target)
 			return "no area"
 		var/channel = flip_params["channel"] || "light"
-		var/list/rows = list()
+		var/list/rows /*: list(list(text = num|text)) */ = list()
 		for(var/round in 1 to 2)
 			var/equip = target.power_equip
 			var/light = target.power_light
@@ -532,7 +531,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	// Localhost-only census of timer callbacks and tracked writes (code/engine/time/census.dm): `census&on=1` starts it, `census` reads it,
 	// `census&reset=1` clears it, `census&on=0` stops it.
 	if (diag == "census")
-		var/list/census_params = params2list(T)
+		var/list/census_params /*: list(text = text) */ = params2list(T)
 		if(!isnull(census_params["on"]))
 			GLOB.census_on = !!text2num(census_params["on"])
 		return census_report(!!text2num(census_params["reset"]))
@@ -543,16 +542,16 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 	if (diag == "kmticks")
 		var/datum/tick_meter/meter = km_meter()
 		var/since = text2num(params2list(T)["since"]) || 0
-		var/list/tick_ids = list()
-		var/list/usage = list()
-		var/list/maptick = list()
+		var/list/tick_ids /*: list(num) */ = list()
+		var/list/usage /*: list(num) */ = list()
+		var/list/maptick /*: list(num) */ = list()
 		for(var/n in 1 to meter.ring_count)
-			var/at = meter.ring_index(n)
-			if(meter.fr_tick[at] <= since)
+			var/sample_index = meter.ring_index(n)
+			if(meter.fr_tick[sample_index] <= since)
 				continue
-			tick_ids += meter.fr_tick[at]
-			usage += round(meter.fr_usage[at], 0.1)
-			maptick += round(meter.fr_maptick[at], 0.1)
+			tick_ids += meter.fr_tick[sample_index]
+			usage += round(meter.fr_usage[sample_index], 0.1)
+			maptick += round(meter.fr_maptick[sample_index], 0.1)
 		return json_encode(list("world_time_ds" = TIME_NOW(CLOCK_WORLD), "players" = length(GLOB.clients), "state" = round_game_state(),
 			"cpu" = world.cpu, "map_cpu" = world.map_cpu, "ticks" = tick_ids, "usage" = usage, "maptick" = maptick))
 	// Localhost-only per-system kernel accounting of the live stats set (the stat panel's Kernel view), the 40 costliest rows;
@@ -626,7 +625,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 		return n
 
 	else if (copytext(T,1,7) == "status")
-		var/input[] = params2list(T)
+		var/input[] /*: list(text = text) */ = params2list(T)
 		var/list/s = list()
 		s["version"] = GLOB.game_version
 		s["mode"] = GLOB.master_mode
@@ -645,8 +644,8 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 
 		if(input["status"] == "2") // Shiny new hip status.
 			var/active = 0
-			var/list/players = list()
-			var/list/admins = list()
+			var/list/players /*: list(text) */ = list()
+			var/list/admins /*: list(text = null|text) */ = list()
 
 			for(var/client/C in GLOB.clients)
 				if(admin_can(C, 0))
@@ -667,18 +666,18 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 			//s["adminlist"] = list2params(admins)
 		else // Legacy.
 			var/n = 0
-			var/admins = 0
+			var/admin_count = 0
 
 			for(var/client/C in GLOB.clients)
 				if(admin_can(C, 0))
 					if(admin_fakekey(C))
 						continue	//so stealthmins aren't revealed by the hub
-					admins++
+					admin_count++
 				s["player[n]"] = C.key
 				n++
 
 			s["players"] = n
-			s["admins"] = admins
+			s["admins"] = admin_count
 
 		return list2params(s)
 
@@ -687,7 +686,7 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 			return null
 
 		var/list/positions = list()
-		var/list/set_names = list(
+		var/list/set_names /*: list(text = list(text)) */ = list(
 				"heads" = SSjob.get_job_titles_in_department(DEPARTMENT_COMMAND),
 				"sec" = SSjob.get_job_titles_in_department(DEPARTMENT_SECURITY),
 				"eng" = SSjob.get_job_titles_in_department(DEPARTMENT_ENGINEERING),
@@ -791,23 +790,23 @@ GLOBAL_VAR_INIT(world_topic_spam_protect_ip, "0.0.0.0")
 
 /// Callbacks run at the start of the next world tick (/world/Tick()), in order. For world procs
 /// whose follow-up must run after they return, including after the MC has shut down.
-GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
+GLOBAL_LIST_EMPTY(world_next_tick_callbacks) //: list(text)
 
 /// `handler` is a GLOBAL_PROC_REF taking no arguments.
-/proc/world_next_tick(handler)
+/proc/world_next_tick(handler /*: /proc|text */) as null
 	PROC_SLOT(handler)
 	GLOB.world_next_tick_callbacks.Add(new /datum/next_tick_call(handler))
 
 /// One world_next_tick() callback: the global proc (a proc-ref slot field: New() fills it).
 /datum/next_tick_call
-	var/handler
+	var/handler //: text|/proc|null
 
-/datum/next_tick_call/New(handler)
+/datum/next_tick_call/New(handler /*: /proc|text */)
 	PROC_SLOT(handler)
 	src.handler = handler
 
 /// Runs the queued handler (its New()'s proc-ref slot).
-/datum/next_tick_call/proc/fire()
+/datum/next_tick_call/proc/fire() as null
 	PLANNED_CALL_GLOBAL(handler)()
 
 /// The last DM code of every tick: the MC and every sleeping proc due this tick have run, the map send
@@ -820,7 +819,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	if(!length(GLOB.world_next_tick_callbacks))
 		return
 	var/started = TICK_USAGE
-	var/list/due = GLOB.world_next_tick_callbacks
+	var/list/due /*: list(text) */ = GLOB.world_next_tick_callbacks
 	GLOB.world_next_tick_callbacks = list()
 	for(var/datum/next_tick_call/next as anything in due)
 		next.fire()
@@ -829,7 +828,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 
 /// world.Reboot() as `actor` (code/engine/kernel/entry.dm: the input event says who asked; null when the server did). Closes the round down and
 /// answers TRUE when the native reboot goes on.
-/world/input_reboot(mob/actor, reason = 0, fast_track = FALSE)
+/world/input_reboot(mob/actor, reason = 0 as num, fast_track = FALSE as num)
 	log_world("EXIT: input_reboot by [actor ? key_name(actor) : "the server"] (reason [reason ? "[reason]" : "none"], fast_track [fast_track ? "yes" : "no"])")
 	if (reason || fast_track) //special reboot, do none of the normal stuff
 		if (actor)
@@ -876,12 +875,12 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	QDEL_NULL(Debugger)
 	. = ..()
 
-/world/proc/load_mode()
+/world/proc/load_mode() as null
 	if(!fexists("data/mode.txt"))
 		return
 
 
-	var/list/Lines = file2list("data/mode.txt")
+	var/list/Lines /*: list(text) */ = file2list("data/mode.txt")
 	if(Lines.len)
 		if(Lines[1])
 			GLOB.master_mode = Lines[1]
@@ -889,12 +888,12 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 				GLOB.master_mode = "extended"
 			log_world("## MISC Saved mode is '[GLOB.master_mode]'")
 
-/world/proc/save_mode(the_mode)
+/world/proc/save_mode(the_mode as text) as null
 	var/F = file("data/mode.txt")
 	fdel(F)
 	F << the_mode
 
-/world/proc/update_status()
+/world/proc/update_status() as null
 	var/s = ""
 
 	if (config && CONFIG_GET(string/servername))
@@ -907,7 +906,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	s += "</a>"
 	s += ")"
 
-	var/list/features = list()
+	var/list/features /*: list(text) */ = list()
 
 	if(SSticker)
 		if(GLOB.master_mode)
@@ -952,7 +951,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 		src.status = s
 
 // Things to do when a new z-level was just made.
-/world/proc/max_z_changed()
+/world/proc/max_z_changed() as null
 	if(!istype(GLOB.players_by_zlevel, /list))
 		GLOB.players_by_zlevel = new /list(world.maxz, 0)
 		GLOB.living_players_by_zlevel = new /list(world.maxz, 0)
@@ -969,7 +968,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
  * If map_load_z_cutoff is passed in, it will only load turfs up to that z level, inclusive.
  * This is because maploading will handle the turfs it loads itself.
  */
-/world/proc/increase_max_x(new_maxx, map_load_z_cutoff = maxz)
+/world/proc/increase_max_x(new_maxx as num, map_load_z_cutoff = maxz as num) as null
 	if(new_maxx <= maxx)
 		return
 	if(GLOB.world_size_fixed)
@@ -988,7 +987,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 
 	// 	global_area.turfs_by_zlevel[zlevel] += to_add
 
-/world/proc/increase_max_y(new_maxy, map_load_z_cutoff = maxz)
+/world/proc/increase_max_y(new_maxy as num, map_load_z_cutoff = maxz as num) as null
 	if(new_maxy <= maxy)
 		return
 	if(GLOB.world_size_fixed)
@@ -1011,7 +1010,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 // BEFORE max_z_changed() runs, so even if that yields and another
 // allocation happens, this call still reports the z it created — callers
 // can rely on it instead of re-reading world.maxz across a yield.
-/world/proc/increment_max_z()
+/world/proc/increment_max_z() as num
 	vg_configure_world(maxx, maxy, maxz + 1)
 	// The new level's turfs (space) are made and initialized inside `maxz++`: they skip their own air and heat registration (register_open_air())
 	// and the atmos core registers the whole level from the turf grid in one call after.
@@ -1019,12 +1018,18 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	maxz++
 	GLOB.air_level_registering = 0
 	. = maxz
-	if(SSair?.initialized)
-		SSair.register_level_turfs(maxz)
+	finish_level_growth(.)
+
+/// Both synchronous growth and staged map jobs publish one complete deck here.
+/world/proc/finish_level_growth(level as num, staged = FALSE as num, vacuum_rows = FALSE as num) as null
+	if(staged)
+		vg_configure_world(maxx, maxy, level)
+	if(SSair?.initialized && !vacuum_rows)
+		SSair.register_level_turfs(level)
 	max_z_changed()
 
 // Call this to change world.fps, don't modify it directly.
-/world/proc/change_fps(new_value = 40 as num)
+/world/proc/change_fps(new_value = 40 as num) as null
 	if(new_value <= 0)
 		CRASH("change_fps() called with [new_value] new_value.")
 	if(fps == new_value)
@@ -1034,16 +1039,16 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 	on_tickrate_change()
 
 // Called whenver world.tick_lag or world.fps are changed.
-/world/proc/on_tickrate_change()
+/world/proc/on_tickrate_change() as null
 	return
 
-/proc/auxtools_stack_trace(msg)
+/proc/auxtools_stack_trace(msg) as null
 	CRASH(msg)
 
-/proc/enable_debugging(mode, port)
+/proc/enable_debugging(mode, port) as null
 	CRASH("auxtools not loaded")
 
-/world/Profile(command, type, format)
+/world/Profile(command as num, type as text, format as text)
 	if((command & PROFILE_STOP) || !global.config?.loaded || !CONFIG_GET(flag/forbid_all_profiling))
 		. = ..()
 
@@ -1052,15 +1057,15 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 #undef USE_TRACY_PARAMETER
 #undef RESTART_COUNTER_PATH
 
-/proc/cmp_mcprof_real(list/a, list/b)
+/proc/cmp_mcprof_real(list/a /*: record(real = num, * = json) */, list/b /*: record(real = num, * = json) */) as num
 	return b["real"] - a["real"]
 
 /// The diagnostic probe a world/Topic call asks for ("mcdiag", "omsteps", ...), or null unless it
 /// comes from localhost and, when DIAG_TOPIC_KEY is set, carries key=<it>.
-/proc/diag_topic_command(T, addr)
+/proc/diag_topic_command(T, addr as text) as text
 	if(addr != "127.0.0.1" && findtext(addr, "127.0.0.1:") != 1)
 		return null
-	var/list/topic_params = params2list(T)
+	var/list/topic_params /*: list(text = text) */ = params2list(T)
 	if(!length(topic_params))
 		return null
 	var/required_key = config?.entries ? CONFIG_GET(string/diag_topic_key) : null
@@ -1068,7 +1073,7 @@ GLOBAL_LIST_EMPTY(world_next_tick_callbacks)
 		return null
 	return topic_params[1]
 
-/proc/auxtools_expr_stub()
+/proc/auxtools_expr_stub() as null
 	CRASH("auxtools not loaded")
 
 /hook/startup/proc/loadMode() as num

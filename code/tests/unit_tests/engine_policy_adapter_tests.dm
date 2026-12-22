@@ -3,7 +3,7 @@
 	var/mob/seen_actor
 	var/list/seen_args
 
-/datum/engine_policy_callback_probe/proc/capture(first, second)
+/datum/engine_policy_callback_probe/proc/capture(first, second) as text
 	seen_actor = input_actor()
 	seen_args = list(first, second)
 	return "captured"
@@ -20,7 +20,7 @@
 	TEST_ASSERT_EQUAL(input_actor(), before, "Callback completion restores the previous actor")
 
 /datum/request/engine_policy_extra
-	var/extra_checks = 0
+	var/extra_checks = 0 as num
 
 /datum/request/engine_policy_extra/recheck_extra()
 	extra_checks++
@@ -39,7 +39,7 @@
 	TEST_ASSERT_EQUAL(request.extra_checks, 2, "The accepted generic path runs the extra policy exactly once")
 
 /datum/engine_policy_clock_probe
-	var/rate
+	var/rate //: num|null
 
 /datum/engine_policy_clock_probe/biological_clock_rate()
 	return rate

@@ -27,17 +27,17 @@
 	/// whose apply_to_turf() edits the existing turfs in place (caves, ore), which keeps the cell-by-cell job.
 	var/places_turfs = TRUE as num
 	/// The cells (get_map_cell numbers) whose spawns run once the turfs are placed.
-	var/list/spawn_cells
+	var/list/spawn_cells //: list(list(num))
 
 	// Storage for the final iteration of the map.
 	// ALLOW(instance_list): d: the generated map grid
-	var/list/map = list()           // Actual map.
+	var/list/map = list() /* Actual map. */ //: list(num|null)
 
 	// If set, the map is applied at once instead of as a cursor job (job_cursor()).
 	// Test to see if rand_seed() can be used reliably.
 	var/priority_process as num|null
 
-/datum/random_map/New(seed, tx, ty, tz, tlx, tly, do_not_apply, do_not_announce, admin_map)
+/datum/random_map/New(seed /*: num|null */, tx as num, ty as num, tz as num, tlx as num, tly as num, do_not_apply as num, do_not_announce as num, admin_map as num)
 	if(!isnum(tz))
 		var/old_tz = tz
 		tz = GLOB.map_templates_loaded[tz]
@@ -86,14 +86,14 @@
 		else
 			admin_notice(span_danger("[capitalize(name)] failed to generate ([round(0.1*(world.timeofday-start_time),0.1)] seconds): could not produce sane map."), R_DEBUG)
 
-/datum/random_map/proc/get_map_cell(x,y)
+/datum/random_map/proc/get_map_cell(x as num,y as num) as num
 	if(!map)
 		set_map_size()
 	. = ((y-1)*limit_x)+x
 	if((. < 1) || (. > map.len))
 		return null
 
-/datum/random_map/proc/get_map_char(value)
+/datum/random_map/proc/get_map_char(value /*: num */) as text
 	switch(value)
 		if(WALL_CHAR)
 			return "#"
@@ -112,7 +112,7 @@
 		else
 			return " "
 
-/datum/random_map/proc/display_map(atom/user)
+/datum/random_map/proc/display_map(atom/user) as null
 
 	if(!user)
 		user = world
@@ -126,11 +126,11 @@
 		dat += "<br>"
 	to_chat(user, "[dat]+------+</code>")
 
-/datum/random_map/proc/set_map_size()
+/datum/random_map/proc/set_map_size() as null
 	map = list()
 	map.len = limit_x * limit_y
 
-/datum/random_map/proc/seed_map()
+/datum/random_map/proc/seed_map() as null
 	for(var/x = 1, x <= limit_x, x++)
 		for(var/y = 1, y <= limit_y, y++)
 			var/current_cell = get_map_cell(x,y)
@@ -139,12 +139,12 @@
 			else
 				map[current_cell] = FLOOR_CHAR
 
-/datum/random_map/proc/clear_map()
+/datum/random_map/proc/clear_map() as null
 	for(var/x = 1, x <= limit_x, x++)
 		for(var/y = 1, y <= limit_y, y++)
 			map[get_map_cell(x,y)] = 0
 
-/datum/random_map/proc/generate()
+/datum/random_map/proc/generate() as num
 	seed_map()
 	generate_map()
 	if(check_map_sanity())
@@ -155,31 +155,31 @@
 	return 0
 
 // Unused for basic map.
-/datum/random_map/proc/generate_map()
+/datum/random_map/proc/generate_map() as num
 	return 1
 
-/datum/random_map/proc/check_map_sanity()
+/datum/random_map/proc/check_map_sanity() as num
 	return 1
 
-/datum/random_map/proc/set_origins(tx, ty, tz)
+/datum/random_map/proc/set_origins(tx as num, ty as num, tz as num) as null
 	origin_x = tx ? tx : 1
 	origin_y = ty ? ty : 1
 	origin_z = tz ? tz : 1
 
-/datum/random_map/proc/apply_to_map()
+/datum/random_map/proc/apply_to_map() as null
 	apply_cells()
 
 /// Applies the map as lane work. A map of final turfs plans them as data and places them in one load (place_turfs), then runs the spawns over the
 /// placed cells a column a slice; a map that edits turfs in place runs apply_to_turf() a column a slice. Either way a column is resumed by cursor (at
 /// once with priority_process, or before the scheduler runs) and apply_finished() runs after the last.
-/datum/random_map/proc/apply_cells()
+/datum/random_map/proc/apply_cells() as null
 	if(!origin_x) origin_x = 1
 	if(!origin_y) origin_y = 1
 	if(!origin_z) origin_z = 1
 	if(!places_turfs)
 		job_cursor(src, PROC_REF(apply_column), 1, PROC_REF(apply_finished), priority_process)
 		return
-	var/list/types = plan_turfs()
+	var/list/types /*: list(/turf = null|path) */ = plan_turfs()
 	if(priority_process || !Kernel?.processing) // at once, or before the kernel runs (world init)
 		place_turfs(types, clear = FALSE, label = descriptor, preserve_outdoors = keep_outside)
 		spawn_placed()
@@ -188,9 +188,9 @@
 
 /// The final turf of every cell the map changes (turf -> path), and the cells whose spawns run after (spawn_cells). A cell is skipped when it is
 /// outside the map, its turf is dense under skip_dense, or the turf is not a target_turf_type.
-/datum/random_map/proc/plan_turfs()
-	var/list/types = list()
-	var/list/cells = list()
+/datum/random_map/proc/plan_turfs() as /list /*returns: list(/turf = null|path)*/
+	var/list/types /*: list(/turf = null|path) */ = list()
+	var/list/cells /*: list(list(num)) */ = list()
 	for(var/x = 1, x <= limit_x, x++)
 		for(var/y = 1, y <= limit_y, y++)
 			var/current_cell = get_map_cell(x,y)
@@ -207,14 +207,14 @@
 	return types
 
 /// The turfs are placed: the spawns run over their cells, then apply_finished().
-/datum/random_map/proc/spawn_placed(list/placed)
+/datum/random_map/proc/spawn_placed(list/placed) as null
 	job_cursor(src, PROC_REF(spawn_slice), 1, PROC_REF(apply_finished), priority_process)
 
 /// A slice of the spawns: cells from `at` while the scheduler has room. The next cell, or null after the last.
-/datum/random_map/proc/spawn_slice(at)
+/datum/random_map/proc/spawn_slice(at as num) as num
 	var/looked = 0
 	while(at <= length(spawn_cells))
-		var/list/cell = spawn_cells[at++]
+		var/list/cell /*: list(num) */ = spawn_cells[at++]
 		var/turf/T = locate((origin_x-1)+cell[1],(origin_y-1)+cell[2],origin_z)
 		if(T)
 			get_additional_spawns(map[get_map_cell(cell[1], cell[2])], T, get_spawn_dir(cell[1], cell[2]))
@@ -224,37 +224,37 @@
 	return null
 
 /// One column of the map. The next column, or null after the last.
-/datum/random_map/proc/apply_column(x)
+/datum/random_map/proc/apply_column(x as num) as num
 	for(var/y = 1, y <= limit_y, y++)
 		apply_to_turf(x, y)
 	return x < limit_x ? x + 1 : null
 
 /// The whole map is applied: subtypes finish up here.
-/datum/random_map/proc/apply_finished()
+/datum/random_map/proc/apply_finished() as null
 	return
 
 /// A map that edits its turfs in place (places_turfs FALSE) does it here, one cell.
-/datum/random_map/proc/apply_to_turf(x,y)
+/datum/random_map/proc/apply_to_turf(x as num,y as num) /*returns: num|/turf/simulated/mineral*/
 	return 0
 
-/datum/random_map/proc/get_spawn_dir()
+/datum/random_map/proc/get_spawn_dir() as num
 	return 0
 
-/datum/random_map/proc/get_appropriate_path(value)
+/datum/random_map/proc/get_appropriate_path(value /*: num */) /*returns: path*/
 	switch(value)
 		if(FLOOR_CHAR)
 			return floor_type
 		if(WALL_CHAR)
 			return wall_type
 
-/datum/random_map/proc/get_additional_spawns(value, turf/T)
+/datum/random_map/proc/get_additional_spawns(value /*: num */, turf/T) as null
 	if(value == DOOR_CHAR)
 		new /obj/machinery/door/airlock(T)
 
-/datum/random_map/proc/cleanup()
+/datum/random_map/proc/cleanup() as num
 	return
 
-/datum/random_map/proc/overlay_with(datum/random_map/target_map, tx, ty)
+/datum/random_map/proc/overlay_with(datum/random_map/target_map, tx, ty) as null
 	if(!map.len || !istype(target_map))
 		return
 	tx-- // Update origin so that x/y index
@@ -272,16 +272,16 @@
 	handle_post_overlay_on(target_map,tx,ty)
 
 
-/datum/random_map/proc/handle_post_overlay_on(datum/random_map/target_map, tx, ty)
+/datum/random_map/proc/handle_post_overlay_on(datum/random_map/target_map, tx, ty) as null
 	return
 
 REGISTRY_MEMBERSHIP(/datum/random_map, REGISTRY_RANDOM_MAPS)
 
-/datum/random_map/registry_key(registry_id)
+/datum/random_map/registry_key(registry_id as text)
 	return registry_id == REGISTRY_RANDOM_MAPS ? name : null
 
 /// Every preserved or admin random map as name -> map (a new list, for pickers).
-/proc/random_maps_by_name()
+/proc/random_maps_by_name() as /list /*returns: list(text = /datum/random_map)*/
 	. = list()
 	for(var/datum/random_map/M as anything in REGISTRY_MEMBERS(REGISTRY_RANDOM_MAPS))
 		.[M.name] = M

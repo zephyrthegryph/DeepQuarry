@@ -7,8 +7,8 @@
 
 
 /// The icons a figure can take, by name.
-/obj/item/godfig/proc/figure_options(datum/act/op/A)
-	var/list/options = list()
+/obj/item/godfig/proc/figure_options(datum/act/op/A) as /list /*returns: list(text = text)*/
+	var/list/options /*: list(text = text) */ = list()
 	options["Painted - Robed Human Female"] = "frobe"
 	options["Painted - Robed Human Male (Pale)"] = "mrobe"
 	options["Painted - Robed Human Male (Dark)"] = "mrobedark"
@@ -41,11 +41,11 @@
 	return options
 
 /// The icon the question was answered with.
-/obj/item/godfig/proc/resprite_figure_effect(datum/act/op/A)
-	var/datum/prompt/prompt = A.answer
+/obj/item/godfig/proc/resprite_figure_effect(datum/act/op/A) as num
+	var/datum/request/prompt = A.answer
 	if(!prompt)
 		return 0
-	var/list/options = figure_options(A)
+	var/list/options /*: list(text = text) */ = figure_options(A)
 	var/choice = prompt.value
 	set_icon_state(options[choice])
 	if(options[choice] == "frobe")
@@ -113,12 +113,12 @@
 
 
 /// Only someone with a mind names a figure.
-/obj/item/godfig/proc/actor_has_mind(datum/act/op/A)
+/obj/item/godfig/proc/actor_has_mind(datum/act/op/A) as num
 	return !!A.actor.mind
 
-/obj/item/godfig/proc/rename_fig_effect(datum/act/op/A)
+/obj/item/godfig/proc/rename_fig_effect(datum/act/op/A) as null
 	var/mob/M = A.actor
-	var/datum/prompt/prompt = A.answer
+	var/datum/request/prompt = A.answer
 	if(!prompt)
 		return
 	var/input = prompt.value

@@ -15,16 +15,16 @@ CAPABILITIES(/obj/structure/prop/desert_rock/rock)
 
 MSG_DEF_SELF(desert_rock/push, "You push on %T%.")
 
-/obj/structure/prop/desert_rock/rock/proc/can_push(datum/act/op/A)
+/obj/structure/prop/desert_rock/rock/proc/can_push(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	return (istype(user) && !user.is_incorporeal()) ? null : MSG(req_failed)
 
-/obj/structure/prop/desert_rock/rock/proc/pushed(datum/act/op/A)
+/obj/structure/prop/desert_rock/rock/proc/pushed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	step(src, user.dir)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/prop/desert_rock/rock/proc/roll_icon_state(datum/roller/R)
+/obj/structure/prop/desert_rock/rock/proc/roll_icon_state(datum/roller/R) as text
 	return "desert_rock[R.number(0, 6)]"
 
 /obj/structure/prop/desert_rock/pebble
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/structure/prop/desert_rock/pebble)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/prop/desert_rock/pebble/proc/roll_icon_state(datum/roller/R)
+/obj/structure/prop/desert_rock/pebble/proc/roll_icon_state(datum/roller/R) as text
 	return "desert_pebble[R.number(0, 6)]"
 
 /obj/structure/prop/desert_rock/anthill
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/structure/prop/desert_rock/anthill)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/prop/desert_rock/anthill/proc/roll_icon_state(datum/roller/R)
+/obj/structure/prop/desert_rock/anthill/proc/roll_icon_state(datum/roller/R) as text
 	return "anthill[R.number(0, 2)]"
 
 /obj/structure/prop/desert_planet64x64

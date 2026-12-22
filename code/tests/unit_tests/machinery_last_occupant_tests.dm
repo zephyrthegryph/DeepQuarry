@@ -10,7 +10,7 @@
 /obj/machinery/cryopod/last_occupant_fixture/loading_needs_consent(datum/act/op/A)
 	return TRUE
 
-/datum/unit_test/timed_pin/last_occupant/proc/consent(obj/machinery/cryopod/P, mob/passenger, mob/loader)
+/datum/unit_test/timed_pin/last_occupant/proc/consent(obj/machinery/cryopod/P, mob/passenger, mob/loader) as /datum/request
 	var/obj/item/grab/G = allocate(/obj/item/grab, loader, passenger)
 	if(loader.get_active_hand() != G)
 		loader.put_in_active_hand(G)

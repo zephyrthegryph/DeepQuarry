@@ -44,6 +44,118 @@ impl EncodedDmb {
     pub fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }
+    /// One span for a local edit, or bounded disjoint spans for scattered changes. The canonical output pair
+    /// remains authoritative if either endpoint is absent or the edit is large.
+    pub fn reload_delta(&self, previous: &Self) -> Option<Vec<u8>> {
+        let a = previous.bytes();
+        let b = self.bytes();
+        let head = a.chunks_exact(64).zip(b.chunks_exact(64)).take_while(|(l,r)| l == r).count() * 64;
+        let tail = a[head..].rchunks_exact(64).zip(b[head..].rchunks_exact(64)).take_while(|(l,r)| l == r).count() * 64;
+        let body = &b[head..b.len()-tail];
+        // A relocated string or instruction can also change a distant table.
+        // Preserve the old compact representation for small and resizing edits.
+        if body.len() >= 1024 && a.len() == b.len() {
+            let limit = (body.len() + 56).min(b.len() / 2);
+            let mut delta = b"RDDIFF02".to_vec();
+            delta.extend_from_slice(&previous.content_hash.to_le_bytes());
+            delta.extend_from_slice(&self.content_hash.to_le_bytes());
+            delta.extend_from_slice(&(b.len() as u64).to_le_bytes());
+            let mut runs = 0u64;
+            delta.extend_from_slice(&runs.to_le_bytes());
+            let mut last = 0;
+            let mut length_at = 0;
+            for (i, chunk) in body.chunks(64).enumerate() {
+                let offset = head + i * 64;
+                if a[offset..offset + chunk.len()] == *chunk { continue }
+                if runs == 0 || offset != last {
+                    runs += 1;
+                    delta.extend_from_slice(&(offset as u64).to_le_bytes());
+                    length_at = delta.len();
+                    delta.extend_from_slice(&0u64.to_le_bytes());
+                }
+                delta.extend_from_slice(chunk);
+                last = offset + chunk.len();
+                let len = (delta.len() - length_at - 8) as u64;
+                delta[length_at..length_at+8].copy_from_slice(&len.to_le_bytes());
+                if delta.len() >= limit { break }
+            }
+            if delta.len() < limit && runs > 0 {
+                delta[48..56].copy_from_slice(&runs.to_le_bytes());
+                return Some(delta);
+            }
+        }
+        if body.len() + 56 >= b.len()/2 { return None; }
+        let mut data = Vec::with_capacity(body.len()+56);
+        data.extend_from_slice(b"RDDIFF01");
+        data.extend_from_slice(&previous.content_hash.to_le_bytes());
+        data.extend_from_slice(&self.content_hash.to_le_bytes());
+        data.extend_from_slice(&(head as u64).to_le_bytes());
+        data.extend_from_slice(&(tail as u64).to_le_bytes());
+        data.extend_from_slice(body);
+        Some(data)
+    }
+
+    /// Matches the digest in the compiler's pair receipt.
+    pub fn reload_hash(bytes: &[u8]) -> u128 {
+        xxhash_rust::xxh3::xxh3_128(bytes)
+    }
+
+    /// A scheduler retry may already have reconstructed the exact target.
+    pub fn matches_reload_target(bytes: &[u8], delta: &[u8]) -> bool {
+        delta.len() >= 56 && (delta.starts_with(b"RDDIFF01") || delta.starts_with(b"RDDIFF02")) &&
+            xxhash_rust::xxh3::xxh3_128(bytes).to_le_bytes() == delta[24..40]
+    }
+
+    /// Validate the entire patch before exposing borrowed replacement slices.
+    /// A receiver with a decoded model can consume the edits without a second image allocation.
+    pub fn reload_edits<'a>(base: &[u8], delta: &'a [u8]) -> Option<Vec<(Range<usize>, &'a [u8])>> {
+        if delta.len() < 56 || Self::reload_hash(base).to_le_bytes() != delta[8..24] { return None }
+        let number = |bytes: &[u8]| usize::try_from(u64::from_le_bytes(bytes.try_into().ok()?)).ok();
+        let head = number(&delta[40..48])?;
+        let tail = number(&delta[48..56])?;
+        let mut edits = Vec::new();
+        let mut rest = &delta[56..];
+        if delta.starts_with(b"RDDIFF02") {
+            if head != base.len() || tail == 0 || tail > rest.len()/17 { return None }
+            let mut end = 0;
+            for _ in 0..tail {
+                let start = number(rest.get(..8)?)?;
+                let n = number(rest.get(8..16)?)?;
+                if start < end || n == 0 { return None }
+                end = start.checked_add(n)?;
+                if end > base.len() { return None }
+                let stop = 16usize.checked_add(n)?;
+                edits.push((start..end, rest.get(16..stop)?));
+                rest = &rest[stop..];
+            }
+            if !rest.is_empty() { return None }
+        } else if delta.starts_with(b"RDDIFF01") && head.checked_add(tail)? <= base.len() {
+            edits.push((head..base.len()-tail, rest));
+        } else { return None }
+        let mut hash = Xxh3::new();
+        let mut cursor = 0;
+        for (range, words) in &edits {
+            hash.update(&base[cursor..range.start]);
+            hash.update(words);
+            cursor = range.end;
+        }
+        hash.update(&base[cursor..]);
+        (hash.digest128().to_le_bytes() == delta[24..40]).then_some(edits)
+    }
+
+    pub fn apply_reload_delta(base: &[u8], delta: &[u8]) -> Option<Vec<u8>> {
+        let edits = Self::reload_edits(base, delta)?;
+        let mut next = Vec::with_capacity(base.len());
+        let mut cursor = 0;
+        for (range, words) in edits {
+            next.extend_from_slice(&base[cursor..range.start]);
+            next.extend_from_slice(words);
+            cursor = range.end;
+        }
+        next.extend_from_slice(&base[cursor..]);
+        Some(next)
+    }
+
     pub fn shared_bytes(&self) -> &std::sync::Arc<Vec<u8>> {
         &self.bytes
     }
@@ -1032,4 +1144,46 @@ mod tests {
             ErrorKind::InvalidData
         );
     }
+}
+
+#[test]
+fn reload_delta_roundtrip_and_stale_endpoints() {
+    fn encoded(bytes: Vec<u8>) -> EncodedDmb {
+        let hash = xxhash_rust::xxh3::xxh3_128(&bytes);
+        EncodedDmb::from_stored(bytes, hash).unwrap()
+    }
+    let old = encoded(vec![42; 4096]);
+    let mut buf = old.bytes().to_vec();
+    buf.splice(901..906, [1, 2, 3]);
+    let new = encoded(buf);
+    let mut delta = new.reload_delta(&old).unwrap();
+    assert_eq!(EncodedDmb::apply_reload_delta(old.bytes(), &delta).unwrap(), new.bytes());
+    assert!(EncodedDmb::apply_reload_delta(new.bytes(), &delta).is_none());
+    delta[56] ^= 1;
+    assert!(EncodedDmb::apply_reload_delta(old.bytes(), &delta).is_none());
+    delta[40..48].fill(255);
+    assert!(EncodedDmb::apply_reload_delta(old.bytes(), &delta).is_none());
+}
+
+#[test]
+fn reload_delta_distant_writes_reject_overlap_truncation_and_overflow() {
+    let encode = |v: Vec<u8>| {
+        let hash = EncodedDmb::reload_hash(&v);
+        EncodedDmb::from_stored(v, hash).unwrap()
+    };
+    let base = encode(vec![0; 8193]);
+    let mut bytes = base.bytes().to_vec();
+    bytes[0] = 1;
+    bytes[8192] = 2;
+    let new = encode(bytes);
+    let mut delta = new.reload_delta(&base).unwrap();
+    assert!(delta.starts_with(b"RDDIFF02") && delta.len() < 256);
+    let apply = |d: &[u8]| EncodedDmb::apply_reload_delta(base.bytes(), d);
+    assert_eq!(apply(&delta).unwrap(), new.bytes());
+    assert!(EncodedDmb::matches_reload_target(new.bytes(), &delta));
+    for i in 0..delta.len() { assert!(apply(&delta[..i]).is_none()); }
+    delta[136..144].fill(0);
+    assert!(apply(&delta).is_none());
+    delta[64..72].fill(255);
+    assert!(apply(&delta).is_none());
 }

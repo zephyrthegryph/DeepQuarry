@@ -50,12 +50,12 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/viscerator)
 	configure(mob_movement(swap = 0, push = 0))
 	after_init(0, then(PROC_REF(viscerator_swarm_ready)))
 
-/mob/living/simple_mob/mechanical/viscerator/proc/viscerator_swarm_ready(datum/act/timer/A)
+/mob/living/simple_mob/mechanical/viscerator/proc/viscerator_swarm_ready(datum/act/timer/A) as null
 	enable_swarming()
 
 /mob/living/simple_mob/mechanical/viscerator
 
-/mob/living/simple_mob/mechanical/viscerator/on_death(gibbed)
+/mob/living/simple_mob/mechanical/viscerator/on_death(gibbed as num)
 	..()
 
 // Variant that is always loyal to mercenary antagonists.

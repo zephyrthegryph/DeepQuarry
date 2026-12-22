@@ -21,44 +21,44 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 /// One compiled op. Immutable after build, shared by every instance of the type; never write one.
 /datum/op_plan
-	var/key
+	var/key //: text|path|null
 	/// The key as the op declared it, without the capability's prefix (a window action may name it that way).
-	var/base_key
+	var/base_key //: text|path|null
 	/// "file:line" of the op's declaration (kept in every build).
-	var/origin
+	var/origin as text|null
 	/// The key of the capability that brought the op, or null for a type's own.
-	var/owner
+	var/owner //: text|path|null
 	/// The capability definition that brought it, or null.
 	var/datum/capability/owner_def
 	/// Position among the type's ops: the last tie-break (declaration order).
 	var/seq = 0 as num
 	/// /datum/entry/part/bind, in declaration order.
-	var/list/bindings
+	var/list/bindings //: list(/datum/entry/part/bind)
 	/// Select columns: "origin", "reach", "by", "authority", "gesture", "presents" -> value; "answers" -> list; "stance" -> list.
-	var/list/selects
+	var/list/selects //: list(text = /datum/entry)
 	/// Match conditions: every one must hold.
-	var/list/conds
+	var/list/conds //: list(/datum/entry/part/req)
 	/// Requirements, in order (/datum/entry/part/req).
-	var/list/needs
+	var/list/needs //: list(/datum/entry)
 	/// The space an at(SPACE_X) places the op in, or null (code/engine/parts/spaces.dm).
-	var/space
+	var/space //: text|null
 	/// The Wait workflow in declaration order: /datum/entry/part/wait and /datum/entry/part/asks.
-	var/list/steps
+	var/list/steps //: list(/datum/entry/part/asks|/datum/entry/part/wait)
 	/// resource id -> amount, from costs(); cost_order keeps declaration order.
-	var/list/costs
-	var/list/cost_order
+	var/list/costs //: list(text = num)
+	var/list/cost_order //: list(text)
 	/// resource id -> TRUE for a costs(..., locked = TRUE): the amount is read when a wait starts and kept.
-	var/list/cost_locked
+	var/list/cost_locked //: list(text = num)
 	/// takes("name", ...): the argument names a foreign caller may pass to perform_op(with =).
-	var/list/takes
+	var/list/takes //: list(text|list(text|num|path))
 	/// A cooldown(t) in deciseconds, or null.
-	var/cooldown_t
+	var/cooldown_t //: num|null
 	var/consumes = FALSE as num
 	/// The captured fields: name -> resume policy.
-	var/list/captured
+	var/list/captured //: list(text = json|path|/datum)
 	var/datum/entry/part/chance/chance
 	/// Effects in declaration order, the early ones (then(.., early = TRUE)) first.
-	var/list/effects
+	var/list/effects //: list(/datum/entry/part/effect)
 	var/early_effects = 0 as num
 	var/datum/entry/part/says/says
 	var/datum/entry/part/begins/begins
@@ -66,76 +66,78 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_plan)
 	/// plays(SFX, at_start = TRUE): played when the first wait starts.
 	var/datum/entry/part/plays/start_plays
 	/// starts(): the handlers that run when the first wait starts.
-	var/list/starts
+	var/list/starts //: list(/datum/entry)
 	var/datum/entry/part/verbs/verb_pair
 	var/datum/entry/part/flash/flash
-	var/log_type
-	var/list/delayed
+	var/log_type //: num|null
+	var/list/delayed //: list(/datum/entry/part/delayed)
 	var/quiet = FALSE as num
 	/// claims(mask): what the op holds while it waits (CLAIM_*); null when it declares none (op_derive_claims fills it from the parts at table build:
 	/// hands for a wait with an item/tool/stack binding, body for a wait that keeps STAY). claims() alone is CLAIM_ALL; claims(NONE) holds nothing.
-	var/claim_mask
+	var/claim_mask //: num|null
 	/// TRUE when claim_mask was derived from the parts (op_derive_claims), not written with claims().
 	var/claims_derived = FALSE as num
 	var/passes = FALSE as num
 	/// silent_wait(): the wait draws no progress bar.
 	var/silent_wait = FALSE as num
 	/// on_interrupt(): the handler that runs when the wait is broken.
-	var/interrupted
-	var/label
+	var/interrupted //: text|null
+	var/label //: text|null
 	/// label(state =, state_text =): the state key whose being set swaps the label for `label_state_text`, or null.
-	var/label_state
-	var/label_state_text
+	var/label_state //: num|null
+	var/label_state_text //: text|null
 	/// An explicit OP_PRIORITY_X, or null.
-	var/priority_tier
+	var/priority_tier as num|null
 	/// The first key of the click order, ahead of the tier: the tier, raised to OP_PRIORITY_PART for an op bound to a tool, item, stack or put_in (op_plan_finish()).
 	var/band = OP_PRIORITY_NORMAL as num
 	/// list("above"|"below", key), or null.
-	var/list/priority_rel
+	var/list/priority_rel //: list(text|num)
 	/// What a canonical click_order() puts this op above: list(list(input, key pattern, ...), ...), nearest first; or null.
-	var/list/click_below
-	var/list/tags
+	var/list/click_below //: list(list(text|path|/datum|num))
+	var/list/tags //: list(text)
 	/// The window action a ui_act() binding is reached by, and the arg() parts it declares.
-	var/ui_action
-	var/list/ui_args
-	var/topic_key
+	var/ui_action //: text|path|null
+	var/list/ui_args //: list(/datum/entry/part/ui_arg)
+	var/topic_key //: text|null
 	/// The href namespace of the topic() binding (null: plain hrefs).
-	var/topic_namespace
-	var/list/topic_args
+	var/topic_namespace //: text|null
+	var/list/topic_args //: list(/datum/entry/part/ui_arg)
 	var/toggles = FALSE as num
 	var/hostile = FALSE as num
-	var/list/undone
+	var/list/undone //: list(/datum/entry/part/undone)
 	/// Every part folded in, three items each: level, part, origin text. op_plan_provenance() makes the "level part @ origin" lines from it.
-	var/list/provenance
+	var/list/provenance //: list(text|num)
 	/// The tier the op sits at (OP_PRIORITY_X): explicit priority, else the highest its parts yield.
 	var/tier = OP_PRIORITY_NORMAL as num
 	/// Build problems found while compiling this plan (also reported through table_error()).
-	var/list/problems
+	var/list/problems //: list(text)
 	/// What a Menu read can know of the op without its state (op_menu_never_lists()): null until asked, 0 nothing, 1 never a Menu line,
 	/// 2 a line only on the actor's own holder. Derived from the immutable parts, once.
 	var/menu_static as num|null
 	/// P.conds in the order op_conds_cheapest_first() tests them, made on first use.
-	var/list/conds_ordered
+	var/list/conds_ordered //: list(/datum/entry)
+	/// Only this prefix contains holder stat IDs or variable names.
+	var/holder_cond_count = 0 as num
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// The compiled ops of a type table, by key and in order.
 /datum/op_index
-	var/list/by_key
-	var/list/ordered
+	var/list/by_key //: list(text|path = /datum/op_plan)
+	var/list/ordered //: list(/datum/op_plan)
 	/// TRUE when one of the ops has a clicks() binding: its holder, as an actor, has ops its own clicks can reach.
 	var/has_clicks = FALSE as num
 	/// Topic namespace ("" for plain hrefs) -> topic key -> plan, made on first use (op_topic_table()).
-	var/list/topic_plans
+	var/list/topic_plans //: list(text = list(/datum/op_plan))
 	/// How many op items (centry of kind op, built or not) the index was built over: a subtype's table that only appends numbers its own ops from here.
 	var/op_items = 0 as num
 
 /datum/op_index
 	/// op key -> list(button name, category or null) of the ops of this index that have a menu() button (op_index_buttons()), made on first use.
-	var/list/button_cache
+	var/list/button_cache //: list(text = list(json|/datum))
 
 /// The ops of a compiled index that show as abilities (a menu() binding with a button): op key -> list(button name, menu(category =) or null). An
 /// index never changes once built, so this is interned on it; a holder's ability list (sync_op_abilities()) reads it on every capability change.
-/proc/op_index_buttons(datum/op_index/index)
+/proc/op_index_buttons(datum/op_index/index) as /list /*returns: list(text = list(json|/datum))*/
 	if(isnull(index.button_cache))
 		var/list/buttons = list()
 		for(var/datum/op_plan/plan as anything in index.ordered)
@@ -149,15 +151,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /datum/type_table
 	/// The compiled ops of the table (made on first use), and the ones each granted capability definition would bring to a holder of it, by definition key.
 	var/datum/op_index/op_index
-	var/list/op_def_indexes
+	var/list/op_def_indexes //: list(path|text = /datum/op_index)
 
 /// Entries (centry) of an index being built, with the extend items that address them.
 /// `base`, when given, is the index of a table whose items are a prefix of `items` (op_inherited_base()), `base_items` long: its plans are shared and only
 /// the items after the prefix are built. A plan is immutable and reads only its own centry, the extends, its owner's definition and its position.
-/proc/op_index_build(datum/type_table/T, list/items, list/extends, report = TRUE as num, datum/op_index/base = null, base_items = 0 as num) as /datum/op_index
+/proc/op_index_build(datum/type_table/T, list/items /*: list(/datum/centry) */, list/extends /*: list(/datum/centry) */, report = TRUE as num, datum/op_index/base = null, base_items = 0 as num) as /datum/op_index
 	var/datum/op_index/index = new
 	var/seq = 0
-	var/list/fresh_plans = null
+	var/list/fresh_plans /*: list(/datum/op_plan) */ = null
 	if(base)
 		index.by_key = base.by_key.Copy()
 		index.ordered = base.ordered.Copy()
@@ -169,8 +171,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 		index.ordered = list()
 	for(var/item_index in (base_items + 1) to length(items))
 		var/datum/centry/C = items[item_index]
-		var/datum/entry/E = C.item
-		if(!istype(E) || E.kind != ENTRY_OP)
+		var/datum/table_item = C.item
+		if(!istype(table_item, /datum/entry))
+			continue
+		var/datum/entry/E = table_item
+		if(E.kind != ENTRY_OP)
 			continue
 		seq++
 		var/datum/op_plan/P = op_plan_build(T, C, E, extends, seq, report)
@@ -178,7 +183,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 			continue
 		// One plan per key: the table already replaced an earlier declaration of the key in place (table_add_item()).
 		index.by_key[P.key] = P // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
-		index.ordered += P // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+		LAZYADD(index.ordered, P) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 		if(base)
 			fresh_plans += P
 	index.op_items = seq
@@ -186,7 +191,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 		for(var/datum/entry/part/bind/B as anything in clicked.bindings)
 			if(B.bind_kind == BIND_CLICKS)
 				index.has_clicks = TRUE
-	var/list/chains = list()
+	var/list/chains /*: list(/datum/entry) */ = list()
 	for(var/datum/centry/C as anything in items)
 		var/datum/entry/E = C.item
 		if(istype(E) && E.kind == ENTRY_CLICK_ORDER)
@@ -205,7 +210,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 /// "*" names every op whose key starts with the rest ("construction.undo:*"); a list of keys is one rank (its ops are not ordered among
 /// themselves). Each op sits just above the nearest lower rank the holder has. Keys the type does not have are skipped, so one order serves every
 /// type the bundle is on. An op's own priority(above/below(...)) still wins over it.
-/proc/click_order(input, k1, k2, k3, k4, k5, k6)
+/proc/click_order(input as text, k1, k2 as text, k3 as text, k4, k5, k6) as /datum/entry
 	var/list/keys = list()
 	for(var/k in list(k1, k2, k3, k4, k5, k6))
 		if(!isnull(k))
@@ -213,7 +218,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 	return entry_make(ENTRY_CLICK_ORDER, null, list("input" = input, "keys" = keys))
 
 /// Does `key` match a click_order() pattern (exact, a prefix ending in "*", or a list of those: one rank)?
-/proc/op_key_matches(key, pattern)
+/proc/op_key_matches(key /*: path|text */, pattern as text) as num
 	if(islist(pattern))
 		for(var/one in pattern)
 			if(op_key_matches(key, one))
@@ -225,7 +230,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 
 /// Does the op answer the click_order() input (a tool quality, or a binding kind: BIND_HAND, BIND_ITEM, BIND_IN_HAND, BIND_AT_TARGET, ...)?
 /// BIND_ITEM takes a stack binding too: a stack is an item.
-/proc/op_plan_takes_input(datum/op_plan/P, input)
+/proc/op_plan_takes_input(datum/op_plan/P, input) as num
 	for(var/datum/entry/part/bind/B as anything in P.bindings)
 		if(B.bind_kind == BIND_TOOL)
 			if(input in B.args["quality"])
@@ -235,7 +240,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 	return FALSE
 
 /// Records on P what each click order puts it above: the ranks after the first one P matches.
-/proc/op_plan_take_click_orders(datum/op_plan/P, list/chains)
+/proc/op_plan_take_click_orders(datum/op_plan/P, list/chains /*: list(/datum/entry) */) as null
 	for(var/datum/entry/E as anything in chains)
 		var/input = E.args["input"]
 		if(!op_plan_takes_input(P, input))
@@ -245,11 +250,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 			if(!op_key_matches(P.key, keys[i]))
 				continue
 			if(i < length(keys))
-				LAZYADD(P.click_below, list(list(input) + keys.Copy(i + 1)))
+				var/list/click_row = list(list(input) + keys.Copy(i + 1))
+				LAZYADD(P.click_below, click_row)
 			break
 
 /// Does a click order of A put A above B?
-/proc/op_plans_click_ordered(datum/op_plan/A, datum/op_plan/B)
+/proc/op_plans_click_ordered(datum/op_plan/A, datum/op_plan/B) as num
 	for(var/list/chain as anything in A.click_below)
 		if(!op_plan_takes_input(B, chain[1]))
 			continue
@@ -269,7 +275,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 		var/datum/type_table/read_parent = type_blocks_cache()[T.parent_owner_type] || type_table_cache()[T.parent_owner_type]
 		if(read_parent?.owner_type == T.parent_owner_type)
 			parent = read_parent
-	var/list/extends = list()
+	var/list/extends /*: list(/datum/centry) */ = list()
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
 		if(istype(E) && E.kind == ENTRY_EXTEND)
@@ -278,18 +284,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/op_index)
 	T.op_index = op_index_build(T, T.items, extends, TRUE, base, base ? length(parent.items) : 0) // ALLOW(ownership): the compiled index belongs to its table: it is dropped with it
 	return T.op_index
 
-GLOBAL_VAR_INIT(op_plans_inherited, 0)
-GLOBAL_VAR_INIT(op_plans_built, 0)
+GLOBAL_VAR_INIT(op_plans_inherited, 0) //: num|null
+GLOBAL_VAR_INIT(op_plans_built, 0) //: num|null
 
 /// The parent's op index when T's index is the parent's plus ops of its own, else null (build every plan). That holds when T's items begin with
 /// exactly the parent's items (the same centry objects), the rest hold no extend() and no click_order() (they would reach the inherited ops), and every
 /// capability definition the parent held is still the same (an op's plan reads its owner's definition).
-/proc/op_inherited_base(datum/type_table/T, datum/type_table/parent)
+/proc/op_inherited_base(datum/type_table/T, datum/type_table/parent) as /datum/op_index
 	var/datum/op_index/base = parent.op_index
 	if(!base)
 		return null
-	var/list/mine = T.items
-	var/list/theirs = parent.items
+	var/list/mine /*: list(/datum/centry) */ = T.items
+	var/list/theirs /*: list(/datum/centry) */ = parent.items
 	var/count = length(theirs)
 	if(length(mine) < count)
 		return null
@@ -304,7 +310,8 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	for(var/key in parent.caps)
 		if(T.caps[key] != parent.caps[key])
 			return null
-	GLOB.op_plans_inherited += length(base.ordered)
+	if(GLOB)
+		GLOB.op_plans_inherited += length(base.ordered)
 	return base
 
 /// The compiled ops a capability definition brings when it is granted to a holder of table T (T's extends reach them by key, CAP_X and tag).
@@ -313,7 +320,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	if(known)
 		return known
 	var/list/items = activation_plan(def)
-	var/list/extends = list()
+	var/list/extends /*: list(/datum/centry) */ = list()
 	for(var/datum/centry/C as anything in items)
 		var/datum/entry/E = C.item
 		if(istype(E) && E.kind == ENTRY_EXTEND)
@@ -327,7 +334,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return known
 
 /// Is `C` (an extend item) addressed to the op `key` brought by capability `owner_def` with tags `tag_list`? level: group or key.
-/proc/op_extend_level(datum/entry/E, key, datum/capability/owner_def, list/tag_list)
+/proc/op_extend_level(datum/entry/E, key /*: path|text */, datum/capability/owner_def, list/tag_list /*: list(text) */) as num
 	var/target = E.args["target"]
 	if(istext(target))
 		return target == key ? PLAN_LEVEL_KEY : null
@@ -340,14 +347,15 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return null
 
 /// Reports a problem of op `key` on `T` and keeps it on the plan.
-/proc/op_problem(datum/type_table/T, datum/op_plan/P, report, rule, message, hint)
+/proc/op_problem(datum/type_table/T, datum/op_plan/P, report as num, rule as text, message as text, hint as text) as null
 	LAZYADD(P.problems, "[rule] [message]")
 	if(report && T)
 		table_error(T, P.origin, declare_rule(rule), "op \"[P.key]\": [message]", hint)
 
 /// Compiles one op entry and everything addressed to it into a plan.
-/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends, seq as num, report) as /datum/op_plan
-	GLOB.op_plans_built++
+/proc/op_plan_build(datum/type_table/T, datum/centry/C, datum/entry/E, list/extends /*: list(/datum/centry) */, seq as num, report as num) as /datum/op_plan
+	if(GLOB)
+		GLOB.op_plans_built++
 	var/datum/op_plan/P = new
 	P.key = C.eff_key || E.key
 	P.base_key = E.key
@@ -377,12 +385,12 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	op_plan_fold(T, P, own, PLAN_LEVEL_OWN, C.origin, report)
 	P.tags = P.tags || list()
 	if(P.ui_action || length(P.ui_args) || op_plan_has_binding(P, BIND_UI))
-		P.tags |= TAG_UI
+		LAZYOR(P.tags, TAG_UI)
 	if(op_plan_has_plain_topic(P))
-		P.tags |= TAG_TOPIC
+		LAZYOR(P.tags, TAG_TOPIC)
 	// levels 2 and 3: extends
-	var/list/group_hits = list()
-	var/list/key_hits = list()
+	var/list/group_hits /*: list(/datum/centry) */ = list()
+	var/list/key_hits /*: list(/datum/centry) */ = list()
 	for(var/datum/centry/XC as anything in extends)
 		var/datum/entry/XE = XC.item
 		var/level = op_extend_level(XE, P.key, P.owner_def, P.tags)
@@ -400,7 +408,8 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			var/removed = FALSE
 			for(var/requirement in P.needs.Copy())
 				if(op_req_id(requirement) == drop)
-					P.needs -= requirement
+					if(P.needs)
+						P.needs -= requirement
 					removed = TRUE
 			if(!removed)
 				op_problem(T, P, report, RULE_OP_PART, "extend(\"[P.key]\", drop = \"[drop]\") names a requirement the op does not have", "declare the requirement with id = \"[drop]\"")
@@ -408,26 +417,26 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return P
 
 /// Flattens nested lists (bundles) and returns only entries.
-/proc/op_flatten_parts(list/children)
+/proc/op_flatten_parts(list/children /*: list(/datum/entry) */) as /list /*returns: list(/datum/entry/part)*/
 	. = list()
 	for(var/part in entry_flatten(children))
 		. += part
 
-/proc/op_plan_has_binding(datum/op_plan/P, bind_kind)
+/proc/op_plan_has_binding(datum/op_plan/P, bind_kind as text) as num
 	for(var/datum/entry/part/bind/B as anything in P.bindings)
 		if(B.bind_kind == bind_kind)
 			return TRUE
 	return FALSE
 
 /// A plain Topic link (topic(), not topic_in()): a namespace brings its own gate, so extend(TAG_TOPIC, needs(...)) never reaches it.
-/proc/op_plan_has_plain_topic(datum/op_plan/P)
+/proc/op_plan_has_plain_topic(datum/op_plan/P) as num
 	for(var/datum/entry/part/bind/B as anything in P.bindings)
 		if(B.bind_kind == BIND_TOPIC && isnull(B.args["namespace"]))
 			return TRUE
 	return FALSE
 
 /// An effect written above an asks() is a build error: nothing irreversible happens before the last answer.
-/proc/op_plan_check_order(datum/type_table/T, datum/op_plan/P, list/parts, report)
+/proc/op_plan_check_order(datum/type_table/T, datum/op_plan/P, list/parts /*: list(/datum/entry) */, report as num) as null
 	var/seen_effect = null
 	for(var/part in parts)
 		if(istype(part, /datum/entry/part/effect) && !seen_effect)
@@ -444,21 +453,21 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /// Every part folded into the plan, one "level part @ origin" line each, made on request (describe() of every part of every op was a
 /// tenth of a table's compile).
-/proc/op_plan_provenance(datum/op_plan/P) as /list
+/proc/op_plan_provenance(datum/op_plan/P) as /list /*returns: list(text)*/
 	. = list()
-	var/list/raw = P.provenance
+	var/list/raw /*: list(num|text) */ = P.provenance
 	for(var/i in 1 to length(raw) step 3)
 		var/datum/entry/part/Q = raw[i + 1]
 		. += "[raw[i]] [Q.describe()] @ [raw[i + 2]]"
 
 /// Records that `part` was folded into the plan at `level` from `origin_text` (op_plan_provenance() makes the text).
-/proc/op_plan_note(datum/op_plan/P, level, datum/entry/part/part, origin_text)
-	var/list/notes = P.provenance || list()
+/proc/op_plan_note(datum/op_plan/P, level as num, datum/entry/part/part, origin_text as text) as null
+	var/list/notes /*: list(/datum/entry/part|num|text) */ = P.provenance || list()
 	notes.Add(level, part, origin_text)
 	P.provenance = notes
 
 /// Folds `parts` into the plan at `level`.
-/proc/op_plan_fold(datum/type_table/T, datum/op_plan/P, list/parts, level, origin_text, report)
+/proc/op_plan_fold(datum/type_table/T, datum/op_plan/P, list/parts /*: list(/datum/entry) */, level as num, origin_text as text, report as num) as null
 	for(var/part in entry_flatten(parts))
 		if(istype(part, /datum/entry/part))
 			var/datum/entry/part/Q = part
@@ -489,7 +498,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			op_problem(T, P, report, RULE_OP_PART, "[part] is not an op part", "an op holds the constructors of code/engine/parts/part.dm")
 
 /// After every layer is folded: derive the tier, check what only the whole plan can say.
-/proc/op_plan_finish(datum/type_table/T, datum/op_plan/P, report)
+/proc/op_plan_finish(datum/type_table/T, datum/op_plan/P, report as num) as null
 	if(!length(P.bindings))
 		// An op with no binding is reached by key only (a state-graph edge's stand-in, a fixture's placeholder).
 		P.bindings = P.bindings || list()
@@ -497,8 +506,9 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		if(B.bind_kind == BIND_UI)
 			P.ui_action = P.ui_action || B.args["action"] || P.key
 		if(B.bind_kind == BIND_TOPIC)
-			P.topic_key = B.args["key"]
-			P.topic_namespace = B.args["namespace"]
+			var/list/topic_args = B.args
+			P.topic_key = topic_args["key"]
+			P.topic_namespace = topic_args["namespace"]
 	// Tier: an explicit priority, else the highest tier the parts yield.
 	var/part_floor = OP_PRIORITY_NORMAL
 	for(var/datum/entry/part/bind/B as anything in P.bindings)
@@ -520,23 +530,23 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	if(length(P.captured) && !length(P.steps))
 		op_problem(T, P, report, RULE_OP_PART, "captures() on an op with no wait(), asks() or confirms()", "captures() snapshots fields when the op first suspends at a workflow step: an op without one has nothing to capture")
 	for(var/requirement in P.needs)
-		var/datum/entry/part/req/R = requirement
-		if(istype(R))
+		if(istype(requirement, /datum/entry/part/req))
+			var/datum/entry/part/req/R = requirement
 			var/problem = R.build_problem()
 			if(problem)
 				op_problem(T, P, report, RULE_OP_PART, problem, "give the requirement because = MSG(x), or a library requirement that carries a reason")
 
 /// What an effect or a binding yields to the op's tier (OP_PRIORITY_X): by default nothing above normal.
-/datum/entry/part/proc/yielded_tier()
+/datum/entry/part/proc/yielded_tier() as num
 	return OP_PRIORITY_NORMAL
 
 /// A requirement's build check: text when it cannot be built, else null.
-/datum/entry/part/req/proc/build_problem()
+/datum/entry/part/req/proc/build_problem() as text
 	return null
 
 // ---- how each part folds into a plan ----
 
-/datum/entry/part/bind/compile(datum/op_plan/P, level)
+/datum/entry/part/bind/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.bindings, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	if(bind_kind == BIND_UI)
 		for(var/datum/entry/part/ui_arg/arg_part in children)
@@ -545,27 +555,27 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		for(var/datum/entry/part/ui_arg/arg_part2 in children)
 			LAZYADD(P.topic_args, arg_part2) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/inputs/compile(datum/op_plan/P, level)
+/datum/entry/part/inputs/compile(datum/op_plan/P, level as num)
 	P.bindings = null
 	P.ui_args = null
 	P.topic_args = null
 	for(var/datum/entry/part/bind/B in children)
 		B.compile(P, level)
 
-/datum/entry/part/binds/compile(datum/op_plan/P, level)
+/datum/entry/part/binds/compile(datum/op_plan/P, level as num)
 	for(var/datum/entry/part/bind/B in children)
 		B.compile(P, level)
 
-/datum/entry/part/select/compile(datum/op_plan/P, level)
+/datum/entry/part/select/compile(datum/op_plan/P, level as num)
 	LAZYSET(P.selects, column, src.args["value"])
 	if(column == "answers" && src.args["hostile"])
 		P.hostile = TRUE
 
-/datum/entry/part/needs/compile(datum/op_plan/P, level)
+/datum/entry/part/needs/compile(datum/op_plan/P, level as num)
 	for(var/requirement in children)
 		LAZYADD(P.needs, requirement)
 
-/datum/entry/part/wait/compile(datum/op_plan/P, level)
+/datum/entry/part/wait/compile(datum/op_plan/P, level as num)
 	// A wait written in a later layer replaces the one before it, in the position the earlier one held; a first one is added where it is declared.
 	for(var/i in 1 to length(P.steps))
 		if(istype(P.steps[i], /datum/entry/part/wait))
@@ -573,18 +583,18 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			return
 	LAZYADD(P.steps, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/takes/compile(datum/op_plan/P, level)
+/datum/entry/part/takes/compile(datum/op_plan/P, level as num)
 	for(var/name in src.args["names"])
 		LAZYOR(P.takes, name)
 
-/datum/entry/part/asks/compile(datum/op_plan/P, level)
+/datum/entry/part/asks/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.steps, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/captures/compile(datum/op_plan/P, level)
+/datum/entry/part/captures/compile(datum/op_plan/P, level as num)
 	for(var/field in src.args["fields"])
 		LAZYSET(P.captured, field, src.args["resume"])
 
-/datum/entry/part/costs/compile(datum/op_plan/P, level)
+/datum/entry/part/costs/compile(datum/op_plan/P, level as num)
 	var/id = src.args["resource"]
 	var/n = src.args["n"]
 	if(src.args["add"] && !isnull(LAZYACCESS(P.costs, "[id]")))
@@ -593,28 +603,29 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	if(src.args["locked"])
 		LAZYSET(P.cost_locked, "[id]", TRUE)
 	P.cost_order = P.cost_order || list()
-	P.cost_order |= "[id]"
+	LAZYOR(P.cost_order, "[id]")
 
-/datum/entry/part/cooldown/compile(datum/op_plan/P, level)
-	P.cooldown_t = src.args["t"]
+/datum/entry/part/cooldown/compile(datum/op_plan/P, level as num)
+	var/list/cooldown_t_args = src.args
+	P.cooldown_t = cooldown_t_args["t"]
 
-/datum/entry/part/consumes/compile(datum/op_plan/P, level)
+/datum/entry/part/consumes/compile(datum/op_plan/P, level as num)
 	P.consumes = TRUE
 
-/datum/entry/part/chance/compile(datum/op_plan/P, level)
+/datum/entry/part/chance/compile(datum/op_plan/P, level as num)
 	P.chance = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/effect/compile(datum/op_plan/P, level)
+/datum/entry/part/effect/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.effects, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/effect/then/compile(datum/op_plan/P, level)
+/datum/entry/part/effect/then/compile(datum/op_plan/P, level as num)
 	if(!src.args["early"])
 		return ..()
 	if(!P.effects)
 		P.effects = list()
 	P.effects.Insert(++P.early_effects, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/effect/toggles/compile(datum/op_plan/P, level)
+/datum/entry/part/effect/toggles/compile(datum/op_plan/P, level as num)
 	..()
 	P.toggles = TRUE
 	// toggles(KEY, when = cond): the switch exists only while cond holds (a setting the type locks: a lasertag turret's targets), so the op is not a
@@ -622,68 +633,71 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	if(!isnull(src.args["when"]))
 		LAZYADD(P.conds, list(src.args["when"]))
 
-/datum/entry/part/passes/compile(datum/op_plan/P, level)
+/datum/entry/part/passes/compile(datum/op_plan/P, level as num)
 	P.passes = TRUE
 
-/datum/entry/part/says/compile(datum/op_plan/P, level)
+/datum/entry/part/says/compile(datum/op_plan/P, level as num)
 	P.says = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/begins/compile(datum/op_plan/P, level)
+/datum/entry/part/begins/compile(datum/op_plan/P, level as num)
 	P.begins = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/plays/compile(datum/op_plan/P, level)
+/datum/entry/part/plays/compile(datum/op_plan/P, level as num)
 	if(src.args["at_start"])
 		P.start_plays = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 		return
 	P.plays = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/starts/compile(datum/op_plan/P, level)
+/datum/entry/part/starts/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.starts, src.args["handler"])
 
-/datum/entry/part/verbs/compile(datum/op_plan/P, level)
+/datum/entry/part/verbs/compile(datum/op_plan/P, level as num)
 	P.verb_pair = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/flash/compile(datum/op_plan/P, level)
+/datum/entry/part/flash/compile(datum/op_plan/P, level as num)
 	P.flash = src // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/logs/compile(datum/op_plan/P, level)
-	P.log_type = src.args["type"]
+/datum/entry/part/logs/compile(datum/op_plan/P, level as num)
+	var/list/log_type_args = src.args
+	P.log_type = log_type_args["type"]
 
-/datum/entry/part/delayed/compile(datum/op_plan/P, level)
+/datum/entry/part/delayed/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.delayed, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/entry/part/on_interrupt/compile(datum/op_plan/P, level)
-	P.interrupted = src.args["handler"]
+/datum/entry/part/on_interrupt/compile(datum/op_plan/P, level as num)
+	var/list/interrupted_args = src.args
+	P.interrupted = interrupted_args["handler"]
 
-/datum/entry/part/silent_wait/compile(datum/op_plan/P, level)
+/datum/entry/part/silent_wait/compile(datum/op_plan/P, level as num)
 	P.silent_wait = TRUE
 
-/datum/entry/part/quiet/compile(datum/op_plan/P, level)
+/datum/entry/part/quiet/compile(datum/op_plan/P, level as num)
 	P.quiet = TRUE
 
-/datum/entry/part/claims/compile(datum/op_plan/P, level)
+/datum/entry/part/claims/compile(datum/op_plan/P, level as num)
 	P.claim_mask = isnull(src.args?["mask"]) ? CLAIM_ALL : (src.args["mask"] & CLAIM_ALL)
 
-/datum/entry/part/label/compile(datum/op_plan/P, level)
-	P.label = src.args["text"]
-	P.label_state = src.args["state"]
-	P.label_state_text = src.args["state_text"]
+/datum/entry/part/label/compile(datum/op_plan/P, level as num)
+	var/list/label_args = src.args
+	P.label = label_args["text"]
+	P.label_state = label_args["state"]
+	P.label_state_text = label_args["state_text"]
 
-/datum/entry/part/priority/compile(datum/op_plan/P, level)
+/datum/entry/part/priority/compile(datum/op_plan/P, level as num)
 	var/value = src.args["value"]
 	if(islist(value))
 		P.priority_rel = value
 	else
-		P.priority_tier = value
+		P.priority_tier = num_or_null(value)
 
-/datum/entry/part/tag/compile(datum/op_plan/P, level)
+/datum/entry/part/tag/compile(datum/op_plan/P, level as num)
 	LAZYOR(P.tags, src.args["tag"])
 
-/datum/entry/part/undone/compile(datum/op_plan/P, level)
+/datum/entry/part/undone/compile(datum/op_plan/P, level as num)
 	LAZYADD(P.undone, src) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
 /// replaces(parts...): swaps the effect list for these parts (only meaningful inside an extend).
-/datum/entry/part/replaces/compile(datum/op_plan/P, level)
+/datum/entry/part/replaces/compile(datum/op_plan/P, level as num)
 	P.effects = null
 	for(var/part in children)
 		if(istype(part, /datum/entry/part/effect))
@@ -693,7 +707,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			var/datum/entry/part/Q = part
 			Q.compile(P, level)
 
-/datum/entry/part/ui_arg/compile(datum/op_plan/P, level)
+/datum/entry/part/ui_arg/compile(datum/op_plan/P, level as num)
 	return
 
 // yielded tiers
@@ -726,9 +740,9 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /// Compiles every op of a table (reporting each problem at table build) and checks the one rule that spans ops: two ops of a type with the same
 /// input, the same intent and the same tier are a build error naming both lines.
-/proc/op_validate_table(datum/type_table/T, datum/type_table/parent = null)
+/proc/op_validate_table(datum/type_table/T, datum/type_table/parent = null) as null
 	var/datum/op_index/index = op_index_of_table(T, parent)
-	var/list/plans = index.ordered
+	var/list/plans /*: list(/datum/op_plan) */ = index.ordered
 	for(var/pair in op_clash_candidates(plans))
 		var/datum/op_plan/A = plans[pair[1]]
 		var/datum/op_plan/B = plans[pair[2]]
@@ -737,7 +751,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			table_error(T, B.origin, declare_rule(RULE_OP_CLASH), "ops \"[A.key]\" ([A.origin]) and \"[B.key]\" take the same input ([clash]) at the same tier ([op_tier_name(A.tier)])", "give one a different input, a different tier, or passes() on the first; order them in the composing bundle's click_order(), or with priority(above(\"[A.key]\")); or make their when() parts mutually exclusive")
 
 /// The text two bindings must share to answer the same input (op_plans_clash() compares exactly this), or null for a binding that never clashes.
-/proc/op_binding_input_key(datum/op_plan/P, datum/entry/part/bind/B)
+/proc/op_binding_input_key(datum/op_plan/P, datum/entry/part/bind/B) as text
 	switch(B.bind_kind)
 		if(BIND_UI)
 			return "[B.bind_kind]|ui|[B.args["action"] || P.key]"
@@ -749,9 +763,9 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 
 /// The pairs (i, j), i < j, of `plans` that share at least one binding input, in the order the full i-then-j walk would reach them: the only
 /// pairs op_plans_clash() can report, because it returns null unless some binding of one equals some binding of the other.
-/proc/op_clash_candidates(list/plans)
+/proc/op_clash_candidates(list/plans /*: list(/datum/op_plan) */) as /list /*returns: list(tuple(num, num))*/
 	var/list/buckets = list()
-	var/list/seen_pairs = list()
+	var/list/seen_pairs /*: list(text = num) */ = list()
 	var/list/pairs = list()
 	var/count = length(plans)
 	for(var/j in 1 to count)
@@ -781,7 +795,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return ordered
 
 /// The shared input text of two ops that would answer the same input at the same tier and intent, or null.
-/proc/op_plans_clash(datum/op_plan/A, datum/op_plan/B)
+/proc/op_plans_clash(datum/op_plan/A, datum/op_plan/B) as text
 	if(A.tier != B.tier)
 		return null
 	// priority(above(key)) / priority(below(key)) orders two ops: the hint of the build error, so it must also silence it
@@ -824,7 +838,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return null
 
 /// Are two ops' when conditions mutually exclusive? (when(c) against when(not(c)), req_is(K) against req_is(K, FALSE).)
-/proc/op_conds_exclusive(datum/op_plan/A, datum/op_plan/B)
+/proc/op_conds_exclusive(datum/op_plan/A, datum/op_plan/B) as num
 	for(var/cond_a in A.conds)
 		for(var/cond_b in B.conds)
 			if(op_cond_negates(cond_a, cond_b) || op_cond_negates(cond_b, cond_a))
@@ -834,7 +848,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 /// Can `cond_a` and `cond_b` never both hold? any_of(...) excludes a condition when every alternative does, all_of(...) when one conjunct does, so
 /// any_of(req_is(a), req_is(b)) excludes all_of(req_is(a, FALSE), req_is(b, FALSE)) (and the other way round); the leaves are compared one by one.
 /// What `cond` negates: the inner condition of a ("not", x) tree or of a not(requirement) part, else null.
-/proc/op_cond_negated_inner(cond)
+/proc/op_cond_negated_inner(cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) /*returns: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc)*/
 	if(islist(cond))
 		var/list/L = cond
 		return (length(L) == 2 && L[1] == "not") ? L[2] : null
@@ -843,7 +857,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 		return length(N.children) ? N.children[1] : null
 	return null
 
-/proc/op_cond_negates(cond_a, cond_b)
+/proc/op_cond_negates(cond_a /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */, cond_b /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as num|text
 	var/inner_b = op_cond_negated_inner(cond_b)
 	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
@@ -854,15 +868,15 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return op_cond_leaf_negates(cond_a, cond_b)
 
 /// The same condition: the same value, or two proc_value() leaves (each call a list of its own) of one proc.
-/proc/op_cond_same(cond_a, cond_b)
+/proc/op_cond_same(cond_a /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */, cond_b /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as num
 	if(cond_a == cond_b)
 		return TRUE
 	var/handler = proc_value_handler(cond_a)
 	return !isnull(handler) && handler == proc_value_handler(cond_b)
 
 /// `group` is an any_of or an all_of; does it exclude `other` (a leaf or another group)?
-/proc/op_cond_group_negates(datum/entry/group, other)
-	var/list/members = group.children
+/proc/op_cond_group_negates(datum/entry/group, other /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as num
+	var/list/members /*: list(/datum/entry) */ = group.children
 	if(!length(members))
 		return FALSE
 	if(istype(group, /datum/entry/part/req/all))
@@ -875,7 +889,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 			return FALSE
 	return TRUE
 
-/proc/op_cond_leaf_negates(cond_a, cond_b)
+/proc/op_cond_leaf_negates(cond_a /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */, cond_b /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as num|text
 	var/inner_b = op_cond_negated_inner(cond_b)
 	if(!isnull(inner_b) && op_cond_same(inner_b, cond_a))
 		return TRUE
@@ -901,7 +915,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 	return FALSE
 
 /// Do two req_actor_kind() type arguments name the same kinds (a type, or a list of them, in any order)?
-/proc/actor_kind_same_types(a, b)
+/proc/actor_kind_same_types(a, b) as num
 	if(ispath(a) || ispath(b))
 		return a == b
 	var/list/la = islist(a) ? a : list()
@@ -911,7 +925,7 @@ GLOBAL_VAR_INIT(op_plans_built, 0)
 /// The claims of an op that writes no claims(), derived once when the table is built: CLAIM_HANDS when it has a wait() and works with a held item or tool
 /// (an item(), tool() or stack() binding), CLAIM_BODY when a wait() keeps the actor in place (STAY), nothing for an op without a wait. An explicit
 /// claims() (claims(NONE) included) is never touched.
-/proc/op_derive_claims(datum/op_plan/P)
+/proc/op_derive_claims(datum/op_plan/P) as null
 	if(!isnull(P.claim_mask))
 		return
 	var/mask = NONE

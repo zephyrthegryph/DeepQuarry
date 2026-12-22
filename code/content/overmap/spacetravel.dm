@@ -13,17 +13,17 @@ CAPABILITIES(/obj/effect/overmap/visitable/sector/temporary)
 	setup(PROC_REF(check_zlevel), mapload = TRUE)
 
 /// Deep space is only ever made on the overmap.
-/obj/effect/overmap/visitable/sector/temporary/proc/on_overmap()
+/obj/effect/overmap/visitable/sector/temporary/proc/on_overmap() as num
 	return istype(loc, /turf/open/fixed/map)
 
-/obj/effect/overmap/visitable/sector/temporary/proc/start_at_x(target)
+/obj/effect/overmap/visitable/sector/temporary/proc/start_at_x(target) as num
 	return loc?.x
 
-/obj/effect/overmap/visitable/sector/temporary/proc/start_at_y(target)
+/obj/effect/overmap/visitable/sector/temporary/proc/start_at_y(target) as num
 	return loc?.y
 
 /// No empty z-level to claim: the sector is discarded (setup hook).
-/obj/effect/overmap/visitable/sector/temporary/proc/check_zlevel(mapload)
+/obj/effect/overmap/visitable/sector/temporary/proc/check_zlevel(mapload as num) as num
 	if(!map_z[1])
 		log_and_message_admins("Could not create empty sector at [x], [y]. No available z levels to allocate.", null)
 		return INITIALIZE_HINT_QDEL
@@ -40,10 +40,11 @@ CAPABILITIES(/obj/effect/overmap/visitable/sector/temporary)
 /// Claims the sector's empty z-levels, before the parent's reader (register_sector()) uses map_z. Two claims, as Initialize() then find_z_levels()
 /// made them: the first level, which Initialize() took before the chain, then the one this proc takes (check_zlevel() reads the first).
 /obj/effect/overmap/visitable/sector/temporary/find_z_levels()
-	map_z += using_map.get_empty_zlevel()
-	LAZYADD(map_z, using_map.get_empty_zlevel())
+	map_z.Add(using_map.get_empty_zlevel())
+	LAZYINITLIST(map_z)
+	map_z.Add(using_map.get_empty_zlevel())
 
-/obj/effect/overmap/visitable/sector/temporary/proc/is_empty(mob/observer)
+/obj/effect/overmap/visitable/sector/temporary/proc/is_empty(mob/observer) as num
 	if(!LAZYLEN(map_z))
 		log_and_message_admins("CANARY: [src] tried to check is_empty, but map_z is `[map_z || "null"]`", null)
 		return TRUE
@@ -58,7 +59,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/sector/temporary)
 	if(is_empty())
 		spent(src)
 
-/proc/get_deepspace(x,y)
+/proc/get_deepspace(x as num,y as num) as /obj/effect/overmap/visitable/sector/temporary
 	var/turf/open/fixed/map/overmap_turf = locate(x,y,using_map.overmap_z)
 	if(!istype(overmap_turf))
 		CRASH("Attempt to get deepspace at ([x],[y]) which is not on overmap: [overmap_turf]")
@@ -70,7 +71,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/sector/temporary)
 		res = null
 	return res
 
-/atom/movable/proc/lost_in_space()
+/atom/movable/proc/lost_in_space() as num
 	for(var/atom/movable/AM in contents)
 		if(!AM.lost_in_space())
 			return FALSE
@@ -103,7 +104,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/sector/temporary)
 /mob/living/carbon/human/lost_in_space()
 	return FALSE
 
-/proc/overmap_spacetravel(turf/space/T, atom/movable/A)
+/proc/overmap_spacetravel(turf/space/T, atom/movable/A) as null
 	if (!T || !A)
 		return
 

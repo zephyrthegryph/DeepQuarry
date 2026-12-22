@@ -24,7 +24,7 @@
 
 #ifdef MULTIZAS
 
-GLOBAL_LIST_INIT(gzn_check, list(
+GLOBAL_LIST_INIT(gzn_check, list( //: list(num)
 	NORTH,
 	SOUTH,
 	EAST,
@@ -33,7 +33,7 @@ GLOBAL_LIST_INIT(gzn_check, list(
 	DOWN
 ))
 
-GLOBAL_LIST_INIT(csrfz_check, list(
+GLOBAL_LIST_INIT(csrfz_check, list( //: list(num)
 	NORTHEAST,
 	NORTHWEST,
 	SOUTHEAST,

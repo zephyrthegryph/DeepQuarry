@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// TRUE when loop capability `C` is granted on `E` and its runs are not skipped (relevance, runlevel).
-/proc/ai_test_on_ring(mob/living/E, C)
+/proc/ai_test_on_ring(mob/living/E, C /*: path */) as num
 	return granted(E, C) && ai_loops_may_run(E)
 
 /// A new brain runs the strategic loop only; a combat target adds the tactical loop, losing it

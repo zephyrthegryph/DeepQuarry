@@ -7,7 +7,7 @@
 	var/phrase = 1 as num
 	var/aggressiveness = 1 as num
 	var/safety = 1 as num
-	var/static/list/phrase_list = list(
+	var/static/list/phrase_list = list( //: list(text = text)
 		"halt" 			= "HALT! HALT! HALT! HALT!",
 		"bobby" 		= "Stop in the name of the Law.",
 		"compliance" 	= "Compliance is in your best interest.",
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/sechailer/swat)
 	configure(item_worn(covers = HEAD|FACE|EYES, hides = HIDEFACE|BLOCKHAIR))
 
 
-/obj/item/clothing/mask/gas/sechailer/ui_action_click(mob/user, actiontype)
+/obj/item/clothing/mask/gas/sechailer/ui_action_click(mob/user, actiontype /*: path */)
 	sechailer_halt_verb(user)
 
 
@@ -77,23 +77,23 @@ CAPABILITIES(/obj/item/clothing/mask/gas/sechailer)
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), needs(req(PROC_REF(hailer_removal_refusal))), then(PROC_REF(crowbar_used)))
 
 /// The sechailer_selectphrase_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/mask/gas/sechailer/proc/sechailer_selectphrase_verb_op(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/sechailer_selectphrase_verb_op(datum/act/op/A) as num
 	sechailer_selectphrase_verb(A.actor, A.held)
 	return OP_OK
 
 /// The sechailer_halt_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/mask/gas/sechailer/proc/sechailer_halt_verb_op(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/sechailer_halt_verb_op(datum/act/op/A) as num
 	sechailer_halt_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old click_alt. It never reached the clothing alt-click.
-/obj/item/clothing/mask/gas/sechailer/proc/sechailer_phrase_alt(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/sechailer_phrase_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	sechailer_selectphrase_verb(user)
 	return TRUE
 
 /// Old verb "Select gas mask phrase".
-/obj/item/clothing/mask/gas/sechailer/proc/sechailer_selectphrase_verb(mob/user, obj/item/held)
+/obj/item/clothing/mask/gas/sechailer/proc/sechailer_selectphrase_verb(mob/user, obj/item/held) as null
 	var/key = phrase_list[phrase]
 	var/message = phrase_list[key]
 
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/sechailer)
 			else
 				to_chat(user, span_notice("It's broken."))
 
-/obj/item/clothing/mask/gas/sechailer/proc/on_emag(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(safety)
 		safety = 0
@@ -141,7 +141,7 @@ MSG_DEF_SELF(sechailer/restrictor_broken, span_warning("You broke it!"))
 MSG_DEF_SELF(sechailer/restrictor_dead, span_warning("You adjust the restrictor but nothing happens, probably because its broken."))
 
 /// Each restrictor position opens on its own phrase.
-/obj/item/clothing/mask/gas/sechailer/proc/restrictor_turned(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/restrictor_turned(datum/act/op/A) as num
 	switch(aggressiveness)
 		if(2)
 			phrase = 7
@@ -152,12 +152,12 @@ MSG_DEF_SELF(sechailer/restrictor_dead, span_warning("You adjust the restrictor 
 	return OP_OK
 
 /// The hailer comes off only a mask that has a separate one, and only when the mask's holder lets it go.
-/obj/item/clothing/mask/gas/sechailer/proc/hailer_removal_refusal(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/hailer_removal_refusal(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	if(!read_once(hailer()))
 		return "this mask has an integrated hailer, you can't remove it"
 	return read_once(loc?.release_refusal(src, A.actor))
 
-/obj/item/clothing/mask/gas/sechailer/proc/crowbar_used(datum/act/op/A)
+/obj/item/clothing/mask/gas/sechailer/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/clothing/mask/gas/half/mask = new(loc)
@@ -175,7 +175,7 @@ MSG_DEF_SELF(sechailer/restrictor_dead, span_warning("You adjust the restrictor 
 	return OP_OK
 
 /// Old verb "HALT!".
-/obj/item/clothing/mask/gas/sechailer/proc/sechailer_halt_verb(mob/user, obj/item/held)
+/obj/item/clothing/mask/gas/sechailer/proc/sechailer_halt_verb(mob/user, obj/item/held) as null
 	var/key = phrase_list[phrase]
 	var/message = phrase_list[key]
 

@@ -4,7 +4,7 @@
 	// world.time the bote started at
 	var/started_time = 0 as num
 	// The question being asked
-	var/question
+	var/question //: text|null
 	// Vote type text, for showing in UIs and stuff
 	var/vote_type_text = "unset" as text
 	// Do we want to show the vote count as it goes
@@ -14,13 +14,13 @@
 	// Was this this vote custom started?
 	var/is_custom = FALSE as num
 	// Choices available in the vote
-	var/list/choices
+	var/list/choices //: list(text)
 	// Assoc list of [ckeys => choice] who have voted. We don't want to hold clients refs.
-	var/list/voted
+	var/list/voted //: list(text = text)
 	// For how long will it be up
 	var/vote_time = 60 SECONDS as num
 
-/datum/vote/New(_initiator, _question, list/_choices, _is_custom = FALSE)
+/datum/vote/New(_initiator as text, _question as text, list/_choices /*: list(text) */, _is_custom = FALSE as num)
 	if(SSvote.get_active_vote())
 		CRASH("Attempted to start another vote with one already in progress!")
 
@@ -37,7 +37,7 @@
 	if(!length(choices))
 		generate_choices()
 
-/datum/vote/proc/start(mob/user)
+/datum/vote/proc/start(mob/user) as null
 	var/text = "[capitalize(vote_type_text)] vote started by [initiator]."
 	if(is_custom)
 		vote_type_text = "custom"
@@ -52,18 +52,18 @@
 	STAMP(src, started_time, CLOCK_WORLD)
 	announce(text)
 
-/datum/vote/proc/remaining()
+/datum/vote/proc/remaining() as num
 	return max(((started_time + vote_time - world.time)/10), 0)
 
-/datum/vote/proc/calculate_result()
+/datum/vote/proc/calculate_result() as text
 	if(!length(voted))
 		to_chat(world, span_interface("No votes were cast. Do you all hate democracy?!"))
 		return null
 
 	return calculate_vote_result(voted || list(), choices, vote_result_type)
 
-/datum/vote/proc/calculate_vote_result(list/voted, list/choices, vote_result_type)
-	var/list/results = list()
+/datum/vote/proc/calculate_vote_result(list/voted /*: list(text = text) */, list/choices /*: list(text) */, vote_result_type as text) as text
+	var/list/results /*: list(text = num) */ = list()
 
 	for(var/ck in voted)
 		if(voted[ck] in results)
@@ -116,18 +116,18 @@
 
 	return null
 
-/datum/vote/proc/announce(start_text, time = vote_time)
+/datum/vote/proc/announce(start_text as text, time = vote_time) as null
 	to_chat(world, span_lightpurple("Type <b>vote</b> or click <a href='byond://?src=[REF(src)];vote=open'>here</a> to place your vote. \
 		You have [time/10] seconds to vote."))
 	world << sound('sound/ambience/alarm4.ogg', repeat = 0, wait = 0, volume = 50, channel = 3)
 
 
-/datum/vote/proc/topic_open(datum/act/op/A)
+/datum/vote/proc/topic_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
 
-/datum/vote/proc/tick()
+/datum/vote/proc/tick() as null
 	if(remaining() == 0)
 		var/result = calculate_result()
 		handle_result(result)
@@ -138,10 +138,10 @@
 	..()
 	SSvote.forget_vote(src)
 
-/datum/vote/proc/handle_result(result)
+/datum/vote/proc/handle_result(result) as null
 	return
 
-/datum/vote/proc/generate_choices()
+/datum/vote/proc/generate_choices() as null
 	return
 
 /*
@@ -164,7 +164,7 @@ CAPABILITIES(/datum/vote)
 	return data
 
 /// /datum/vote's window data.
-/datum/vote/proc/ui_data_datum_vote(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/vote/proc/ui_data_datum_vote(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["remaining"] = remaining()
 	data["user_vote"] = null
@@ -190,7 +190,7 @@ CAPABILITIES(/datum/vote)
 
 	return data
 
-/datum/vote/proc/ui_act_vote(datum/act/op/A, target)
+/datum/vote/proc/ui_act_vote(datum/act/op/A, target as text) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(target in choices)

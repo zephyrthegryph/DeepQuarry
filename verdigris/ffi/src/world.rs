@@ -29,6 +29,7 @@
 //! all.
 
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 use crate::arg::{num, whole};
 use crate::held::{HeldList, HeldRead};
@@ -155,6 +156,11 @@ fn register(b: &mut WorldBuilder) -> Fields {
         .after::<PowerSettle>()
         .after::<SmesFlowReset>();
 
+    let _ = b
+        .add_law::<vg_power::laws::SmesReport>()
+        .after::<SmesOutputApply>()
+        .after::<SmesInputApply>();
+
     // Pipes (`rust_architecture.md` §6, §8.5, step 5): a main-owned network,
     // its region payloads pooled gas (`vg_gas::pipes::PipeGas`). The devices
     // are one law, `PipeDeviceStep`, on the pacer's period (0.5 s): their jobs
@@ -218,49 +224,1003 @@ fn build() -> Result<World> {
 /// If a registered law is inconsistent (a build error is a code bug).
 pub fn reset() -> Result<()> {
     let world = build()?;
-    WORLD.with_borrow_mut(|w| *w = Some(world));
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|w| *w = Some(world));
+    // The services that were waiting on the old world's connections went with it.
+    UNSETTLED.with_borrow_mut(std::collections::BTreeMap::clear);
+    crate::power::reset_delivery();
     crate::corners::reset(); // the corner layer's lights and samples belong to the world that went
     Ok(())
 }
 
 /// Update the active simulation only. A standalone flight world has no
 /// Verdigris fields and must not acquire a dummy world during launch.
+///
+/// The aligned form: each peer is met on the face opposite `normal` in index
+/// space, which holds only when the two grids share a heading. A rotated
+/// berth names both faces with [`set_ship_links`].
 #[cfg(feature = "inproc")]
 pub fn set_ship_ports(
     owner: u32,
     exposed: bool,
     ports: &[([u16; 3], [i32; 3], Option<[u16; 3]>)],
 ) -> bool {
+    let links: Vec<ShipLink> = ports
+        .iter()
+        .map(|&(cell, normal, peer)| ShipLink {
+            cell,
+            normal,
+            generation: 0,
+            peer: peer.map(|p| (p, normal.map(|n| -n), 0)),
+        })
+        .collect();
+    set_ship_links(owner, exposed, &links).is_some()
+}
+
+/// One face of a ship's field connection: the ship cell (1-based turf
+/// coordinates), its outward normal, the generation the caller holds for it,
+/// and the peer cell with the peer's own outward normal (the face of the
+/// peer that meets this one; a station's west when a ship's north meets it)
+/// and generation. No peer seals the face, or vents it when exposed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShipLink {
+    pub cell: [u16; 3],
+    pub normal: [i32; 3],
+    pub generation: u32,
+    pub peer: Option<([u16; 3], [i32; 3], u32)>,
+}
+
+/// Face of an outward unit normal: planar, or `Up` (`[0, 0, 1]`) and `Down`
+/// (`[0, 0, -1]`) for a vertical link (a page over a page one deck apart that
+/// the level-wide z links cannot carry; the grid pairs a vertical face only
+/// with the opposite one). `None` for anything else.
+#[must_use]
+pub fn face_of_normal(normal: [i32; 3]) -> Option<vg_core::grid::Face> {
     use vg_core::grid::Face;
-    WORLD.with_borrow_mut(|world| {
-        let Some(w) = world.as_mut() else { return true };
-        w.edit_grid(|grid| {
+    match normal {
+        [0, 1, 0] => Some(Face::North),
+        [0, -1, 0] => Some(Face::South),
+        [1, 0, 0] => Some(Face::East),
+        [-1, 0, 0] => Some(Face::West),
+        [0, 0, 1] => Some(Face::Up),
+        [0, 0, -1] => Some(Face::Down),
+        _ => None,
+    }
+}
+
+/// Replace `owner`'s field connection with `links`, both faces of every pair
+/// named, as one dock transaction: every link is converted and the grid
+/// validates the whole set before anything changes (a refusal changes
+/// nothing); then, in this one call (one barrier: nothing steps in
+/// between), the grid's faces and the power graph change together. Power
+/// cuts the stored-coordinate reach across every face the connection seals
+/// or pairs and pairs the cable ends that meet across each paired face
+/// ([`dock_power`]). If power cannot be edited the grid goes back to the
+/// connection it had. Returns the grid revision it was published at (pass
+/// it to [`clear_ship_links`] to remove exactly this connection), `Some(0)`
+/// when no world is running (nothing to connect), `None` when a link is
+/// malformed or claims a face another connection holds.
+pub fn set_ship_links(owner: u32, exposed: bool, links: &[ShipLink]) -> Option<u64> {
+    publish_links(owner, exposed, links, false).map(|(revision, _)| revision)
+}
+
+/// [`set_ship_links`] that yields to the faces other owners hold
+/// ([`vg_core::grid::Grid::set_connection_yielding`]): a link that would claim
+/// a face another connection (a ship's dock) holds is left out and the rest
+/// is published as one transaction, the other connection untouched. Returns
+/// the revision and the indices of the links left out; `Some((0, []))` when
+/// no world runs; `None` when a link is malformed or two of `owner`'s own
+/// links claim one face (nothing changed).
+pub fn set_links_yielding(owner: u32, exposed: bool, links: &[ShipLink]) -> Option<(u64, Vec<usize>)> {
+    publish_links(owner, exposed, links, true)
+}
+
+fn publish_links(owner: u32, exposed: bool, links: &[ShipLink], yielding: bool) -> Option<(u64, Vec<usize>)> {
+    use vg_core::grid::{Endpoint, FaceLink};
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|world| {
+        let Some(w) = world.as_mut() else {
+            return Some((0, Vec::new()));
+        };
+        let previous = w.grid().ok().and_then(|g| g.connection(owner).cloned());
+        let result = w.edit_grid(|grid| {
             let dims = grid.dims();
             let index = |p: [u16; 3]| {
                 let [x, y, z] = p.map(u32::from);
                 dims.index(x.checked_sub(1)?, y.checked_sub(1)?, z.checked_sub(1)?)
             };
-            let mut edges = Vec::with_capacity(ports.len());
-            for &(cell, normal, peer) in ports {
-                let face = match normal {
-                    [0, 1, 0] => Face::North,
-                    [0, -1, 0] => Face::South,
-                    [1, 0, 0] => Face::East,
-                    [-1, 0, 0] => Face::West,
-                    _ => return false,
+            let mut edges = Vec::with_capacity(links.len());
+            for link in links {
+                let near = Endpoint {
+                    cell: index(link.cell)?,
+                    face: face_of_normal(link.normal)?,
+                    generation: link.generation,
                 };
-                let Some(hatch) = index(cell) else {
-                    return false;
+                let far = match link.peer {
+                    Some((cell, normal, generation)) => Some(Endpoint {
+                        cell: index(cell)?,
+                        face: face_of_normal(normal)?,
+                        generation,
+                    }),
+                    None => None,
                 };
-                let other = peer.and_then(index);
-                if other.is_none() && peer.is_some() {
-                    return false;
-                }
-                edges.push((hatch, face, other));
+                edges.push(FaceLink { near, far });
             }
-            grid.set_ports_with_exposure(owner, &edges, exposed)
+            if yielding {
+                grid.set_connection_yielding(owner, &edges, exposed).ok()
+            } else {
+                grid.set_connection(owner, &edges, exposed).ok().map(|r| (r, Vec::new()))
+            }
+        });
+        let (revision, refused) = match result {
+            Ok(Some(published)) => published,
+            Ok(None) => {
+                eprintln!("[verdigris] dock: owner {owner} refused {} links (nothing changed)", links.len());
+                return None;
+            }
+            Err(e) => {
+                eprintln!("[verdigris] dock: owner {owner} grid edit failed: {e}");
+                return None;
+            }
+        };
+        // The services follow the published connection in the same call: power, then pipes.
+        match dock_services(w, owner) {
+            Ok((power, pipes)) => {
+                UNSETTLED.with_borrow_mut(|u| u.remove(&owner));
+                eprintln!(
+                    "[verdigris] dock: owner {owner} published {} links at revision {revision} (exposed {exposed}, {} yielded to other owners): power {power}; pipes {pipes}",
+                    links.len() - refused.len(),
+                    refused.len()
+                );
+                Some((revision, refused))
+            }
+            Err(e) => {
+                // Roll the grid back to what it had (the revision the caller still holds included),
+                // and the services with it (each is recomputed from the restored connection): all
+                // or nothing. A rollback that cannot complete is reported, never dropped.
+                let restored = w.edit_grid(|grid| match &previous {
+                    Some(c) => grid.restore_connection(c),
+                    None => grid.set_connection(owner, &[], false).map(|_| ()),
+                });
+                if !matches!(restored, Ok(Ok(()))) {
+                    report_dropped(eyre!(
+                        "verdigris dock: owner {owner} service edit failed ({e}) and the grid could not be rolled back ({restored:?}): the grid keeps revision {revision}, which the caller was not given"
+                    ));
+                }
+                let followed = follow_services(w, owner, "rollback");
+                eprintln!(
+                    "[verdigris] dock: owner {owner} service edit failed ({e}); grid rolled back: {restored:?}, services {}",
+                    followed.map_or_else(|| "unsettled (retried each frame)".to_owned(), |(p, q)| format!("power {p}; pipes {q}"))
+                );
+                None
+            }
+        }
+    })
+}
+
+/// Remove `owner`'s connection if it is still the one published at
+/// `revision`, with the power cuts and pairs and the pipe pairs it made; a
+/// repeated removal (abort after undock, deletion after either) changes
+/// nothing and returns `false`.
+///
+/// A failure is never dropped. A grid edit that fails changes nothing and
+/// returns `false` (the caller still holds the revision and may retry). Once
+/// the grid has removed the connection, a service that cannot follow is
+/// retried at once and then at every frame until it holds
+/// ([`settle_dock_services`]); it is logged and reported to DM with what it
+/// left connected. The grid is the record: the transaction rolls forward to
+/// it, never back.
+#[cfg(feature = "inproc")]
+pub fn clear_ship_links(owner: u32, revision: u64) -> bool {
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|world| {
+        let Some(w) = world.as_mut() else {
+            return false;
+        };
+        let removed = match w.edit_grid(|grid| grid.clear_connection(owner, revision)) {
+            Ok(removed) => removed,
+            Err(e) => {
+                report_dropped(eyre!(
+                    "verdigris dock: owner {owner} clear at revision {revision}: the grid edit failed ({e}); nothing changed, the connection and its services stay as published"
+                ));
+                return false;
+            }
+        };
+        if !removed {
+            eprintln!(
+                "[verdigris] dock: owner {owner} clear at revision {revision}: nothing to remove (removed before or replaced)"
+            );
+            return false;
+        }
+        let followed = follow_services(w, owner, "clear");
+        eprintln!(
+            "[verdigris] dock: owner {owner} clear at revision {revision}: removed, services {}",
+            followed.map_or_else(|| "unsettled (retried each frame)".to_owned(), |(p, q)| format!("power {p}; pipes {q}"))
+        );
+        true
+    })
+}
+
+thread_local! {
+    /// Owners whose power or pipe services did not follow their grid connection (an edit that
+    /// failed at a dock, undock, abort, rollback or re-evaluation), with the step that left them
+    /// and how many retries failed since. The grid is the record: [`settle_dock_services`] brings
+    /// each in line again at every frame until it holds.
+    static UNSETTLED: RefCell<std::collections::BTreeMap<u32, (&'static str, u32)>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Service edits to fail on purpose, each consumed by the next pass of that service (`"power"`, `"pipes"`).
+    pub(crate) static FAIL_DOCK_SERVICE: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+}
+
+/// A failure injected by a test for `service`, consumed once.
+#[cfg(test)]
+fn injected_failure(service: &'static str) -> Result<()> {
+    let fail = FAIL_DOCK_SERVICE.with_borrow_mut(|f| {
+        f.iter().position(|s| *s == service).map(|i| f.remove(i)).is_some()
+    });
+    if fail {
+        bail!("injected {service} edit failure");
+    }
+    Ok(())
+}
+
+/// Both services of `owner`'s current connection: power, then pipes.
+fn dock_services(w: &mut World, owner: u32) -> Result<(PowerDock, PipeDock)> {
+    let power = dock_power(w, owner)?;
+    Ok((power, dock_pipes(w, owner)?))
+}
+
+/// Brings `owner`'s services in line with its grid connection after `step` changed it, retrying
+/// once at once. If they still cannot follow, the owner is kept for [`settle_dock_services`]
+/// and the failure is logged and reported to DM with what was left connected.
+fn follow_services(w: &mut World, owner: u32, step: &'static str) -> Option<(PowerDock, PipeDock)> {
+    let result = dock_services(w, owner).or_else(|e| {
+        eprintln!("[verdigris] dock: owner {owner} {step}: services failed ({e}); retrying once");
+        dock_services(w, owner)
+    });
+    match result {
+        Ok(done) => {
+            UNSETTLED.with_borrow_mut(|u| u.remove(&owner));
+            Some(done)
+        }
+        Err(e) => {
+            let left = describe_services(w, owner);
+            eprintln!(
+                "[verdigris] dock: owner {owner} {step}: services failed twice ({e}); left connected: {left}; retried each frame"
+            );
+            UNSETTLED.with_borrow_mut(|u| u.insert(owner, (step, 0)));
+            report_dropped(eyre!(
+                "verdigris dock: owner {owner} {step}: the power and pipe services could not follow the grid ({e}); left connected: {left}; retried each frame until they hold"
+            ));
+            None
+        }
+    }
+}
+
+/// What `owner` holds in each service now (for a failure report): its power pairs and cuts, its
+/// pipe pairs, cuts and the edges cuts hold.
+fn describe_services(w: &World, owner: u32) -> String {
+    use vg_gas::pipes::Pipes;
+    let pairs = |p: &[(u64, u32, EntityId, EntityId)]| -> Vec<(u32, u32)> {
+        p.iter().filter(|p| p.1 == owner).map(|p| (p.2.bits(), p.3.bits())).collect()
+    };
+    let power = w.network::<vg_power::Cables>().map_or_else(
+        |e| format!("power unreadable ({e})"),
+        |h| format!("power pairs {:?}, cuts {}", pairs(h.pairs()), h.cuts_of(owner).len()),
+    );
+    let pipes = w.network::<Pipes>().map_or_else(
+        |e| format!("pipes unreadable ({e})"),
+        |h| {
+            format!(
+                "pipe pairs {:?}, cuts {}, held edges {}",
+                pairs(h.pairs()),
+                h.cuts_of(owner).len(),
+                h.held_edges().len()
+            )
+        },
+    );
+    format!("{power}; {pipes}")
+}
+
+/// Retries every owner whose services did not follow its connection ([`follow_services`]):
+/// called once per frame (cheap when there are none). Logs each owner that settles, and a
+/// failing retry at 1, 2, 4, 8, ... attempts.
+pub fn settle_dock_services() {
+    if UNSETTLED.with_borrow(std::collections::BTreeMap::is_empty) {
+        return;
+    }
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|world| {
+        let Some(w) = world.as_mut() else {
+            return;
+        };
+        let owners: Vec<(u32, (&'static str, u32))> = UNSETTLED.with_borrow(|u| u.iter().map(|(&o, &s)| (o, s)).collect());
+        for (owner, (step, attempts)) in owners {
+            match dock_services(w, owner) {
+                Ok((power, pipes)) => {
+                    UNSETTLED.with_borrow_mut(|u| u.remove(&owner));
+                    eprintln!(
+                        "[verdigris] dock: owner {owner} services settled after {step} ({} failed retries): power {power}; pipes {pipes}",
+                        attempts
+                    );
+                }
+                Err(e) => {
+                    let attempts = attempts + 1;
+                    UNSETTLED.with_borrow_mut(|u| u.insert(owner, (step, attempts)));
+                    if attempts.is_power_of_two() {
+                        eprintln!(
+                            "[verdigris] dock: owner {owner} services still unsettled after {step} ({attempts} retries): {e}; left connected: {}",
+                            describe_services(w, owner)
+                        );
+                    }
+                }
+            }
+        }
+    });
+}
+
+/// Whether `owner`'s services are waiting to follow its connection (tests, diagnostics).
+#[must_use]
+pub fn dock_services_unsettled(owner: u32) -> bool {
+    UNSETTLED.with_borrow(|u| u.contains_key(&owner))
+}
+
+/// Numbers per seam link in [`set_seam_links`]'s list: x, y, z, face, peer x, peer y, peer z, peer face.
+pub const SEAM_LINK_STRIDE: usize = 8;
+
+/// The outward normal of a BYOND cardinal direction (`NORTH` 1, `SOUTH` 2, `EAST` 4, `WEST` 8, `UP` 16, `DOWN` 32).
+fn normal_of_dir(dir: f32) -> Result<[i32; 3]> {
+    let normal = match dir as u32 {
+        1 if dir.fract() == 0.0 => Some([0, 1, 0]),
+        2 if dir.fract() == 0.0 => Some([0, -1, 0]),
+        4 if dir.fract() == 0.0 => Some([1, 0, 0]),
+        8 if dir.fract() == 0.0 => Some([-1, 0, 0]),
+        16 if dir.fract() == 0.0 => Some([0, 0, 1]),
+        32 if dir.fract() == 0.0 => Some([0, 0, -1]),
+        _ => None,
+    };
+    normal.ok_or_else(|| eyre!("bad seam face {dir}: expected NORTH, SOUTH, EAST, WEST, UP or DOWN"))
+}
+
+/// A 1-based turf coordinate of a seam link.
+fn seam_coord(n: f32, what: &str) -> Result<u16> {
+    let whole = crate::arg::whole_of(n, what)?;
+    if whole == 0 || whole > u32::from(u16::MAX) {
+        bail!("bad seam {what} {n}: expected a turf coordinate");
+    }
+    Ok(whole as u16)
+}
+
+/// DM's flat seam list (`SEAM_LINK_STRIDE` numbers per link: a cell, its face, the peer cell and the peer's face, 1-based turf coordinates and
+/// BYOND directions) as the dock transaction's links. A paired link joins two live cells across a seam. An unpaired one (peer x, y, z and face
+/// all 0) is a page edge with no resident page past it: its face leads nowhere for the walks that read the seam window (light, sight, EMP,
+/// radiation: an unresolved offset, never the slot's ring or the next slot's storage) and vents to vacuum for the fields, as its ring did
+/// (`set_seam_links` publishes the connection exposed). A vertical link (face `UP` 16 with the peer's `DOWN` 32, or the reverse) joins a page
+/// cell to the cell of its page one deck over that the level-wide z links cannot carry (two pages on one backing level, or slots that
+/// disagree): the grid reads it before the z links; air still crosses only through the upper cell's open floor (its `DOWN` face). Validated
+/// whole before anything changes (a vertical face paired with anything but the opposite vertical face is refused by the grid).
+///
+/// # Errors
+/// A list whose length is not a multiple of the stride, a coordinate that is not a turf's, a face that is not a cardinal direction (`UP` and
+/// `DOWN` included), a peer that is partly 0.
+pub fn seam_links_of(values: &[f32]) -> Result<Vec<ShipLink>> {
+    if values.len() % SEAM_LINK_STRIDE != 0 {
+        bail!("seam links must be flat records of {SEAM_LINK_STRIDE} numbers ({} given)", values.len());
+    }
+    values
+        .chunks_exact(SEAM_LINK_STRIDE)
+        .map(|r| {
+            let unpaired = r[4..8].iter().all(|&v| v == 0.0);
+            Ok(ShipLink {
+                cell: [seam_coord(r[0], "x")?, seam_coord(r[1], "y")?, seam_coord(r[2], "z")?],
+                normal: normal_of_dir(r[3])?,
+                generation: 0,
+                peer: if unpaired {
+                    None
+                } else {
+                    Some((
+                        [seam_coord(r[4], "peer x")?, seam_coord(r[5], "peer y")?, seam_coord(r[6], "peer z")?],
+                        normal_of_dir(r[7])?,
+                        0,
+                    ))
+                },
+            })
         })
-        .unwrap_or(false)
+        .collect()
+}
+
+/// Args: (owner, links). Replaces `owner`'s seam connection with `links`
+/// (flat, 8 numbers a link: x, y, z, face, peer x, peer y, peer z, peer
+/// face; peer 0, 0, 0, 0 for an unpaired page edge; `UP` with the peer's
+/// `DOWN` for a page over its page one deck down where the level-wide z
+/// links cannot carry them; an empty list removes it): the continuous
+/// exterior's page seams
+/// (`doc/rewrite/proposals/continuous_space.md` step 4). The same dock
+/// transaction as a ship's berth ([`set_links_yielding`]): each paired face
+/// leads to its peer for gas and heat, the displaced backing neighbours are
+/// sealed, an unpaired face leads nowhere and vents to vacuum (published
+/// exposed, as a detached ship's faces), and power and pipes pair the ends
+/// that meet across it. A link
+/// that would claim a face another connection holds (a ship docked at the
+/// hull) is left out and the rest is published; the other connection keeps
+/// its faces. Returns `list(revision, left out...)`: the grid revision it was
+/// published at (0 when no world runs) and the 1-based index of each link
+/// left out; `list(-1)` when a link is malformed or two of them claim one
+/// face (nothing changed).
+/// @dm-signature (owner: num, links: list(num)) -> list(num)
+#[auxmacros::bind("/proc/vg_set_seam_links")]
+fn set_seam_links(owner: HostValue, links: HostValue) -> Result<HostValue> {
+    let owner = whole(&owner, "owner")?;
+    let values = if links.is_list() {
+        crate::arg::numbers(&links)?
+    } else {
+        Vec::new()
+    };
+    let parsed = seam_links_of(&values)?;
+    let out: Vec<f32> = match set_links_yielding(owner, true, &parsed) {
+        Some((revision, refused)) => std::iter::once(revision as f32).chain(refused.iter().map(|i| (i + 1) as f32)).collect(),
+        None => vec![-1.0],
+    };
+    crate::arg::number_list(&out)
+}
+
+/// One paired face of a published connection in power's packed turf keys
+/// ([`vg_power::dock::pack`], which pipe ports share): the near cell and its
+/// face, the far cell and its face, and `plain` when the far end is the
+/// stored neighbour across an aligned face (the home berth, where stored
+/// cable reach and DM's own pipe edges already join).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DockLink {
+    near: u32,
+    near_face: vg_core::grid::Face,
+    far: u32,
+    far_face: vg_core::grid::Face,
+    plain: bool,
+}
+
+impl DockLink {
+    /// Whether the link has an end on one of `cells`.
+    fn touches(&self, cells: &HashSet<u32>) -> bool {
+        cells.contains(&self.near) || cells.contains(&self.far)
+    }
+
+    /// `(a, b)` oriented near-to-far if the two cells are this link's (either order).
+    fn orient<T>(&self, (ca, a): (u32, T), (cb, b): (u32, T)) -> Option<(T, T)> {
+        if (ca, cb) == (self.near, self.far) {
+            Some((a, b))
+        } else if (ca, cb) == (self.far, self.near) {
+            Some((b, a))
+        } else {
+            None
+        }
+    }
+}
+
+/// A field connection's boundary: the stored-coordinate cell pairs its faces
+/// cut (packed, normalized, sorted), and its paired links.
+type DockBoundary = (Vec<(u32, u32)>, Vec<DockLink>);
+
+/// A grid cell as power's packed turf key (`None` past the packing's plane).
+fn packed_cell(dims: GridDims, c: u32) -> Option<u32> {
+    let (x, y, z) = dims.coords(c)?;
+    (x < 1023 && y < 1023).then(|| vg_power::dock::pack(x + 1, y + 1, z + 1))
+}
+
+/// `c`'s paired links as [`DockLink`]s. A link is plain when its far end is the neighbour the plane or the z links already give (a vertical
+/// pair the level-wide link carries too: the cables' own `UP`/`DOWN` reach joins there).
+fn paired_links(grid: &vg_core::grid::Grid, c: &vg_core::grid::Connection) -> Vec<DockLink> {
+    let dims = grid.dims();
+    c.links
+        .iter()
+        .filter_map(|l| {
+            let far = l.far?;
+            let plain = grid.base_neighbor(l.near.cell, l.near.face) == Some(far.cell)
+                && far.face == l.near.face.opposite();
+            Some(DockLink {
+                near: packed_cell(dims, l.near.cell)?,
+                near_face: l.near.face,
+                far: packed_cell(dims, far.cell)?,
+                far_face: far.face,
+                plain,
+            })
+        })
+        .collect()
+}
+
+/// `owner`'s current connection as [`DockBoundary`] (none: empty). The planar faces cut as
+/// [`vg_power::dock::cut_pairs`] says (diagonals included); a vertical face (a page over a page
+/// one deck apart) cuts the pair of its cell and the cell the z links gave that face
+/// ([`vg_core::grid::Grid::base_neighbor`]), so a cable's stored `UP`/`DOWN` reach does not hold
+/// across a face the connection redirected.
+///
+/// # Errors
+/// The world has no grid.
+fn dock_boundary(w: &World, owner: u32) -> Result<DockBoundary> {
+    use vg_core::grid::Face;
+    let grid = w.grid().map_err(|e| eyre!("{e}"))?;
+    let dims = grid.dims();
+    let raw = grid.connection_faces(owner);
+    let faces: Vec<_> = raw
+        .iter()
+        .filter_map(|&(c, f)| Some((packed_cell(dims, c)?, f)))
+        .collect();
+    let mut cuts = vg_power::dock::cut_pairs(&faces);
+    let vertical = raw.iter().filter(|(_, f)| matches!(f, Face::Up | Face::Down)).filter_map(|&(c, f)| {
+        let (a, b) = (packed_cell(dims, c)?, packed_cell(dims, grid.base_neighbor(c, f)?)?);
+        Some(if a <= b { (a, b) } else { (b, a) })
+    });
+    let before = cuts.len();
+    cuts.extend(vertical);
+    if cuts.len() != before {
+        cuts.sort_unstable();
+        cuts.dedup();
+    }
+    let links = grid.connection(owner).map(|c| paired_links(&grid, c)).unwrap_or_default();
+    Ok((cuts, links))
+}
+
+/// Every owner with a paired link on one of `cells`, each with all its paired links (a
+/// re-evaluation needs them all to tell a stale pair from a live one). Empty at once when no
+/// connection is published.
+///
+/// # Errors
+/// The world has no grid.
+fn links_touching(w: &World, cells: &HashSet<u32>) -> Result<Vec<(u32, Vec<DockLink>)>> {
+    let grid = w.grid().map_err(|e| eyre!("{e}"))?;
+    if grid.connections().is_empty() || cells.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(grid
+        .connections()
+        .iter()
+        .filter_map(|c| {
+            let links = paired_links(&grid, c);
+            links.iter().any(|l| l.touches(cells)).then_some((c.owner, links))
+        })
+        .collect())
+}
+
+/// `owner`'s pairs on `host` whose two ends sit on `l`'s two cells, as `(token, near end, far end)`.
+fn link_pairs<K: vg_core::network::NetworkKind>(
+    host: &vg_core::network::NetworkHost<K>,
+    owner: u32,
+    l: &DockLink,
+) -> Vec<(u64, EntityId, EntityId)> {
+    host.pairs()
+        .iter()
+        .filter(|p| p.1 == owner)
+        .filter_map(|&(token, _, a, b)| {
+            let (near, far) = l.orient((host.node_site(a)?.0, a), (host.node_site(b)?.0, b))?;
+            Some((token, near, far))
+        })
+        .collect()
+}
+
+/// Splits every pair `owner` holds on `host` whose ends no longer sit on the two cells of one
+/// of `links` that `carries` (a pair left by an earlier berth, an end moved off the face, the
+/// manual pair of an unplaced end). Each split is logged under `service`. Returns how many.
+fn split_stale<K: vg_core::network::NetworkKind>(
+    host: &mut vg_core::network::NetworkHost<K>,
+    owner: u32,
+    links: &[DockLink],
+    carries: impl Fn(&DockLink) -> bool,
+    service: &str,
+) -> usize {
+    let stale: Vec<(u64, EntityId, EntityId)> = host
+        .pairs()
+        .iter()
+        .filter(|p| p.1 == owner)
+        .filter(|&&(_, _, a, b)| {
+            let (Some((ca, _)), Some((cb, _))) = (host.node_site(a), host.node_site(b)) else {
+                return true;
+            };
+            !links.iter().any(|l| carries(l) && l.orient((ca, ()), (cb, ())).is_some())
+        })
+        .map(|&(t, _, a, b)| (t, a, b))
+        .collect();
+    let mut split = 0;
+    for (token, a, b) in stale {
+        if host.unpair(token) {
+            split += 1;
+            eprintln!("[verdigris] dock {service}: owner {owner} split {a:?} <-> {b:?} (no longer on a paired face of its connection)");
+        }
+    }
+    split
+}
+
+/// Every end some pair holds now (any owner): an end joins at most one dock pair.
+fn paired_ends<K: vg_core::network::NetworkKind>(host: &vg_core::network::NetworkHost<K>) -> HashSet<EntityId> {
+    host.pairs().iter().flat_map(|p| [p.2, p.3]).collect()
+}
+
+/// What one pipe pass changed: pairs split, kept and made, ends refused, edges cut and held.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PipeDock {
+    pub split: usize,
+    pub kept: usize,
+    pub paired: usize,
+    pub refused: usize,
+    pub cuts: usize,
+    pub held: usize,
+}
+
+impl PipeDock {
+    /// Whether the pass moved any pair (a split or a new pair).
+    #[must_use]
+    pub const fn moved(&self) -> bool {
+        self.split > 0 || self.paired > 0
+    }
+}
+
+impl std::fmt::Display for PipeDock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "split {}, kept {}, paired {}, refused {}, cuts {}, held {}",
+            self.split, self.kept, self.paired, self.refused, self.cuts, self.held
+        )
+    }
+}
+
+/// What one power pass changed: pairs split, kept and made, and the cut cell pairs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PowerDock {
+    pub split: usize,
+    pub kept: usize,
+    pub paired: usize,
+    pub cuts: usize,
+}
+
+impl std::fmt::Display for PowerDock {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "split {}, kept {}, paired {}, cuts {}",
+            self.split, self.kept, self.paired, self.cuts
+        )
+    }
+}
+
+/// Re-evaluates the pipe ends across one paired link of `owner`: the matching both the dock
+/// transaction and a later change on the face use. A pair whose ends still meet
+/// ([`vg_gas::dock::meets`]) is kept as it is (no split and re-merge); one that no longer meets
+/// (a port re-registered with another socket, rotated, moved) is split once; the free ends that
+/// meet are paired ([`vg_gas::dock::match_ends`]: facing, family, layer, whatever the doors do),
+/// and a facing end that does not fit is refused alone. Every split, pair and refusal is logged.
+/// A plain (home) link pairs nothing: DM's own edges join there.
+fn pair_pipe_link(
+    host: &mut vg_core::network::NetworkHost<vg_gas::pipes::Pipes>,
+    owner: u32,
+    l: &DockLink,
+    r: &mut PipeDock,
+) {
+    use vg_gas::dock::{Socket, match_ends, meets};
+    if l.plain {
+        return;
+    }
+    let socket = |host: &vg_core::network::NetworkHost<vg_gas::pipes::Pipes>, e| Socket::unpack(host.node_site(e)?.1);
+    let at = |c| vg_power::dock::unpack(c);
+    for (token, a, b) in link_pairs(host, owner, l) {
+        let holds = match (socket(host, a), socket(host, b)) {
+            (Some(sa), Some(sb)) => meets(l.near_face, sa, l.far_face, sb),
+            _ => false,
+        };
+        if holds {
+            r.kept += 1;
+        } else if host.unpair(token) {
+            r.split += 1;
+            eprintln!(
+                "[verdigris] dock pipes: owner {owner} split {a:?} ({:?} of {:?}) <-> {b:?} ({:?} of {:?}): the ends no longer meet",
+                l.near_face,
+                at(l.near),
+                l.far_face,
+                at(l.far)
+            );
+        }
+    }
+    let taken = paired_ends(host);
+    let ends = |cell: u32| -> Vec<(EntityId, Socket)> {
+        host.occupants(cell)
+            .iter()
+            .filter(|e| !taken.contains(e))
+            .filter_map(|&e| Some((e, socket(host, e)?)))
+            .collect()
+    };
+    let (n, f) = (ends(l.near), ends(l.far));
+    let (pairs, refused) = match_ends(l.near_face, &n, l.far_face, &f);
+    for (a, b) in pairs {
+        if host.pair(owner, a, b).is_some() {
+            r.paired += 1;
+            eprintln!(
+                "[verdigris] dock pipes: owner {owner} paired {a:?} ({:?} of {:?}) <-> {b:?} ({:?} of {:?})",
+                l.near_face,
+                at(l.near),
+                l.far_face,
+                at(l.far)
+            );
+        }
+    }
+    for (a, b, why) in refused {
+        r.refused += 1;
+        eprintln!(
+            "[verdigris] dock pipes: owner {owner} refused {a:?} ({:?} of {:?}) against {b:?} ({:?} of {:?}): {why:?} mismatch",
+            l.near_face,
+            at(l.near),
+            l.far_face,
+            at(l.far)
+        );
+    }
+}
+
+/// Re-evaluates the cable ends across one paired link of `owner`, as [`pair_pipe_link`] does
+/// for pipes: a pair whose ends still meet ([`vg_power::dock::meets`]) is kept, one that no
+/// longer meets (a cable rebound with another shape, a contact replaced by a wire) is split,
+/// and the free ends that meet are paired. At a plain (home) link only shore contacts pair:
+/// stored cable reach already joins the wires there.
+fn pair_power_link(
+    host: &mut vg_core::network::NetworkHost<vg_power::Cables>,
+    owner: u32,
+    l: &DockLink,
+    r: &mut PowerDock,
+) {
+    use vg_power::dock::{is_contact, match_ends, meets};
+    use vg_power::{Cable, PowerNode};
+    let cable = |host: &vg_core::network::NetworkHost<vg_power::Cables>, e| match host.node_data(e) {
+        Some(PowerNode::Cable(c)) if !l.plain || is_contact(c) => Some(c.clone()),
+        _ => None,
+    };
+    let at = |c| vg_power::dock::unpack(c);
+    for (token, a, b) in link_pairs(host, owner, l) {
+        let holds = match (cable(host, a), cable(host, b)) {
+            (Some(ca), Some(cb)) => meets(l.near_face, &ca, l.far_face, &cb),
+            _ => false,
+        };
+        if holds {
+            r.kept += 1;
+        } else if host.unpair(token) {
+            r.split += 1;
+            eprintln!(
+                "[verdigris] dock power: owner {owner} split {a:?} ({:?} of {:?}) <-> {b:?} ({:?} of {:?}): the ends no longer meet",
+                l.near_face,
+                at(l.near),
+                l.far_face,
+                at(l.far)
+            );
+        }
+    }
+    let taken = paired_ends(host);
+    let ends = |c: u32| -> Vec<(EntityId, Cable)> {
+        host.occupants(c)
+            .iter()
+            .filter(|e| !taken.contains(e))
+            .filter_map(|&e| Some((e, cable(host, e)?)))
+            .collect()
+    };
+    let (n, f) = (ends(l.near), ends(l.far));
+    let n: Vec<_> = n.iter().map(|(e, c)| (*e, c)).collect();
+    let f: Vec<_> = f.iter().map(|(e, c)| (*e, c)).collect();
+    for (a, b) in match_ends(l.near_face, &n, l.far_face, &f) {
+        if host.pair(owner, a, b).is_some() {
+            r.paired += 1;
+            eprintln!(
+                "[verdigris] dock power: owner {owner} paired {a:?} ({:?} of {:?}) <-> {b:?} ({:?} of {:?})",
+                l.near_face,
+                at(l.near),
+                l.far_face,
+                at(l.far)
+            );
+        }
+    }
+}
+
+/// Brings the pipe network in line with `owner`'s current field connection
+/// (none: lifts everything), the pipe half of the dock transaction
+/// (`local_grids.md`, "Dock transaction and services", Pipes):
+///
+/// - splits every pair the owner holds that is no longer on one of its
+///   paired faces (an undock, an abort, a deletion, or the previous berth of
+///   a re-dock): the network splits each region by volume, gas and energy
+///   kept, exactly once (a second pass finds none);
+/// - cuts the stored-coordinate cell pairs across every face the connection
+///   seals or pairs (power's [`vg_power::dock::cut_pairs`], the same
+///   boundary): a pipe edge DM declared across one (a hull pipe running into
+///   its home berth while the ship is away) is held, not lost, and holds
+///   again when the cut lifts;
+/// - re-evaluates each paired, non-plain face ([`pair_pipe_link`]): a pair
+///   that still meets is kept (a republish of the same berth, a hull face
+///   republished after damage, moves nothing), the rest are split, and the
+///   free facing ends are paired by their sockets whatever the doors are
+///   doing. A mismatched end is refused on its own and logged; the rest of
+///   the dock goes on.
+///
+/// The same matching runs when a port on a docked face changes later
+/// ([`redock_pipes`]). A shut valve is two ports with no edge between them:
+/// pairing its seam port joins only that side, so the volumes behind it stay
+/// apart. The network commits now (the one barrier) and DM is told to
+/// rebuild its wrappers and its ends' leak state at the next frame
+/// ([`crate::pipes::note_dock_topology`]).
+///
+/// # Errors
+/// The world has no grid or no pipe network.
+fn dock_pipes(w: &mut World, owner: u32) -> Result<PipeDock> {
+    use std::sync::{Arc, Mutex};
+    use vg_gas::pipes::Pipes;
+    #[cfg(test)]
+    injected_failure("pipes")?;
+    let (cuts, links) = dock_boundary(w, owner)?;
+    let out = Arc::new(Mutex::new(PipeDock { cuts: cuts.len(), ..PipeDock::default() }));
+    let report = Arc::clone(&out);
+    w.edit_network::<Pipes>(move |host| {
+        let mut r = report.lock().expect("not poisoned");
+        r.split = split_stale(host, owner, &links, |l| !l.plain, "pipes");
+        host.set_cuts(owner, &cuts);
+        for l in &links {
+            pair_pipe_link(host, owner, l, &mut r);
+        }
+        r.held = host.held_edges().len();
+    })
+    .map_err(|e| eyre!("{e}"))?;
+    w.commit_network::<Pipes>();
+    let result = *out.lock().expect("not poisoned");
+    // Every pass can move regions (a split, a pair, a held or restored edge): DM rebuilds once.
+    crate::pipes::note_dock_topology();
+    Ok(result)
+}
+
+/// Brings the power graph in line with `owner`'s current field connection
+/// (none: lifts everything): splits the pairs the owner holds that are no
+/// longer on one of its paired faces, cuts the stored-coordinate cable reach
+/// across every face its connection seals or pairs (diagonals included), and
+/// re-evaluates each paired face ([`pair_power_link`]: kept, split, paired).
+/// Only the cells on the boundary are revisited. Takes effect at the power
+/// network's next commit, with every other topology edit of the tick. The
+/// same matching runs when a cable on a docked face changes later
+/// ([`redock_power`]).
+///
+/// # Errors
+/// The world has no grid or no power network.
+fn dock_power(w: &mut World, owner: u32) -> Result<PowerDock> {
+    use std::sync::{Arc, Mutex};
+    #[cfg(test)]
+    injected_failure("power")?;
+    let (cuts, links) = dock_boundary(w, owner)?;
+    let out = Arc::new(Mutex::new(PowerDock { cuts: cuts.len(), ..PowerDock::default() }));
+    let report = Arc::clone(&out);
+    w.edit_network::<vg_power::Cables>(move |host| {
+        let mut r = report.lock().expect("not poisoned");
+        // A plain link carries only shore contacts; its wire pairs are split by the link pass.
+        r.split = split_stale(host, owner, &links, |_| true, "power");
+        host.set_cuts(owner, &cuts);
+        for l in &links {
+            pair_power_link(host, owner, l, &mut r);
+        }
+    })
+    .map_err(|e| eyre!("{e}"))?;
+    let result = *out.lock().expect("not poisoned");
+    Ok(result)
+}
+
+/// The cells a utility change touched, as a set (the unplaced cell dropped).
+fn touched_cells(cells: &[u32]) -> HashSet<u32> {
+    cells.iter().copied().filter(|&c| c != vg_core::network::NO_CELL).collect()
+}
+
+/// A utility change on a docked face, after the fact (local_grids.md, "Dock transaction and
+/// services": dynamic utility connections). A pipe port was registered, re-registered (rotated,
+/// moved, replaced) or removed on one of `cells` (power's packed turf keys: the port's old and
+/// new cells); every published link with an end there is re-evaluated through the dock
+/// transaction's own matching ([`pair_pipe_link`]): pairs that still meet are kept, the rest
+/// split once, free facing ends paired once, gas and energy kept by the network's split and
+/// merge. A pair whose end moved off the face is split too. Driven by the change itself, never a
+/// rescan: a cell on no link costs one set lookup per connection. Logs each re-evaluation; DM
+/// hears of a moved pair at the next frame (`NATIVE_NOTICE_PIPE_DOCK`). Takes effect at the
+/// pipe network's next commit, with the change that caused it. A failed edit is reported and
+/// the owners are settled again each frame ([`settle_dock_services`]).
+pub(crate) fn redock_pipes(w: &mut World, cells: &[u32], why: &'static str) {
+    use std::sync::{Arc, Mutex};
+    use vg_gas::pipes::Pipes;
+    let touched = touched_cells(cells);
+    let owners = match links_touching(w, &touched) {
+        Ok(o) if o.is_empty() => return,
+        Ok(o) => o,
+        Err(e) => {
+            report_dropped(eyre!("verdigris dock pipes: re-evaluation after {why} could not read the grid: {e}"));
+            return;
+        }
+    };
+    let names: Vec<u32> = owners.iter().map(|o| o.0).collect();
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let report = Arc::clone(&out);
+    let cells_log: Vec<_> = touched.iter().map(|&c| vg_power::dock::unpack(c)).collect();
+    let edit = w.edit_network::<Pipes>(move |host| {
+        let mut done = report.lock().expect("not poisoned");
+        for (owner, links) in owners {
+            let mut r = PipeDock { cuts: host.cuts_of(owner).len(), ..PipeDock::default() };
+            r.split = split_stale(host, owner, &links, |l| !l.plain, "pipes");
+            for l in links.iter().filter(|l| l.touches(&touched)) {
+                pair_pipe_link(host, owner, l, &mut r);
+            }
+            r.held = host.held_edges().len();
+            done.push((owner, r));
+        }
+    });
+    if let Err(e) = edit {
+        for owner in names {
+            UNSETTLED.with_borrow_mut(|u| u.insert(owner, ("pipe re-evaluation", 0)));
+        }
+        report_dropped(eyre!("verdigris dock pipes: re-evaluation after {why} at {cells_log:?} failed ({e}); retried each frame"));
+        return;
+    }
+    let done = std::mem::take(&mut *out.lock().expect("not poisoned"));
+    let mut moved = false;
+    for (owner, r) in done {
+        moved |= r.moved();
+        eprintln!("[verdigris] dock pipes: owner {owner} re-evaluated after {why} at {cells_log:?}: {r}");
+    }
+    if moved {
+        crate::pipes::note_dock_topology();
+    }
+}
+
+/// [`redock_pipes`] for power: a cable was bound, rebound (rotated, reshaped, replaced) or
+/// unbound on one of `cells` (its old and new cells), and every published link with an end
+/// there is re-evaluated through [`pair_power_link`]. Takes effect at the power network's next
+/// commit.
+pub(crate) fn redock_power(w: &mut World, cells: &[u32], why: &'static str) {
+    use std::sync::{Arc, Mutex};
+    let touched = touched_cells(cells);
+    let owners = match links_touching(w, &touched) {
+        Ok(o) if o.is_empty() => return,
+        Ok(o) => o,
+        Err(e) => {
+            report_dropped(eyre!("verdigris dock power: re-evaluation after {why} could not read the grid: {e}"));
+            return;
+        }
+    };
+    let names: Vec<u32> = owners.iter().map(|o| o.0).collect();
+    let out = Arc::new(Mutex::new(Vec::new()));
+    let report = Arc::clone(&out);
+    let cells_log: Vec<_> = touched.iter().map(|&c| vg_power::dock::unpack(c)).collect();
+    let edit = w.edit_network::<vg_power::Cables>(move |host| {
+        let mut done = report.lock().expect("not poisoned");
+        for (owner, links) in owners {
+            let mut r = PowerDock { cuts: host.cuts_of(owner).len(), ..PowerDock::default() };
+            r.split = split_stale(host, owner, &links, |_| true, "power");
+            for l in links.iter().filter(|l| l.touches(&touched)) {
+                pair_power_link(host, owner, l, &mut r);
+            }
+            done.push((owner, r));
+        }
+    });
+    if let Err(e) = edit {
+        for owner in names {
+            UNSETTLED.with_borrow_mut(|u| u.insert(owner, ("power re-evaluation", 0)));
+        }
+        report_dropped(eyre!("verdigris dock power: re-evaluation after {why} at {cells_log:?} failed ({e}); retried each frame"));
+        return;
+    }
+    for (owner, r) in std::mem::take(&mut *out.lock().expect("not poisoned")) {
+        eprintln!("[verdigris] dock power: owner {owner} re-evaluated after {why} at {cells_log:?}: {r}");
+    }
+}
+
+/// The world as a section view sees it (`crate::section_view`).
+pub(crate) enum ViewWorld {
+    /// A pointer to the built world.
+    Built(*const World),
+    /// Not built yet: nothing in it to read.
+    Unbuilt,
+    /// Shut down, or borrowed now: no view may be opened.
+    Unavailable,
+}
+
+pub(crate) fn view_world() -> ViewWorld {
+    if SHUT_DOWN.with(std::cell::Cell::get) {
+        return ViewWorld::Unavailable;
+    }
+    WORLD.with(|w| match w.try_borrow_mut() {
+        Err(_) => ViewWorld::Unavailable,
+        Ok(slot) => slot.as_ref().map_or(ViewWorld::Unbuilt, |w| ViewWorld::Built(std::ptr::from_ref(w))),
     })
 }
 
@@ -272,11 +1232,16 @@ pub fn with_world<T>(f: impl FnOnce(&mut World) -> Result<T>) -> Result<T> {
     if SHUT_DOWN.with(std::cell::Cell::get) {
         bail!("verdigris is shut down");
     }
+    // A section view (`crate::section_view`) holds a shared pointer to the world: no `&mut` may be made while it is open
+    // (a debug build panics in `tripwire`; a release build refuses the call here).
+    if crate::section_view::tripwire() {
+        bail!("verdigris world refused: a section view is open (the runtime's worker phase reads it)");
+    }
     let missing = WORLD.with_borrow(Option::is_none);
     if missing {
         reset()?;
     }
-    WORLD.with_borrow_mut(|w| f(w.as_mut().expect("built above")))
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|w| f(w.as_mut().expect("built above")))
 }
 
 #[cfg(test)]
@@ -533,6 +1498,7 @@ fn text_list(values: impl IntoIterator<Item = String>) -> Result<HostValue> {
 /// Attaches component `code` to `entity` (0: a new entity), seeded from its
 /// defaults with `init` (`[field, value, ...]`) applied as validated
 /// writes. Returns the entity handle.
+/// @dm-signature (entity: num, code: num, init: list(num)) -> num
 #[auxmacros::bind("/proc/vg_component_bind")]
 fn component_bind(entity: HostValue, code: HostValue, init: HostValue) -> Result<HostValue> {
     let e = entity::bind_or_reuse(num(&entity)?)?;
@@ -564,6 +1530,7 @@ fn component_bind(entity: HostValue, code: HostValue, init: HostValue) -> Result
 /// values per row: `[entity (0: a new entity), value for each field...]`.
 /// Returns the list of entity handles, in row order. One bad row fails the
 /// whole call (nothing is half-bound past the failing row).
+/// @dm-signature (code: num, fields: list(num), rows: list(num)) -> list
 #[auxmacros::bind("/proc/vg_component_bind_list")]
 fn component_bind_list(
     code: HostValue,
@@ -608,6 +1575,7 @@ fn component_bind_list(
 }
 
 /// Detaches one component.
+/// @dm-signature (entity: num, code: num) -> null
 #[auxmacros::bind("/proc/vg_component_detach")]
 fn component_detach(entity: HostValue, code: HostValue) -> Result<HostValue> {
     let e = entity::decode(num(&entity)?)?;
@@ -619,6 +1587,7 @@ fn component_detach(entity: HostValue, code: HostValue) -> Result<HostValue> {
 }
 
 /// Whether `entity` has component `code` (never a runtime).
+/// @dm-signature (entity: num, code: num) -> num
 #[auxmacros::bind("/proc/vg_component_has")]
 fn component_has(entity: HostValue, code: HostValue) -> Result<HostValue> {
     let Ok(e) = entity::decode(num(&entity)?) else {
@@ -629,6 +1598,7 @@ fn component_has(entity: HostValue, code: HostValue) -> Result<HostValue> {
 }
 
 /// One field (element `index` of an array field; 0 otherwise).
+/// @dm-signature (entity: num, code: num, field_id: num, index: num) -> num
 #[auxmacros::bind("/proc/vg_component_get")]
 fn component_get(
     entity: HostValue,
@@ -652,6 +1622,7 @@ fn component_get(
 }
 
 /// Several fields in one call (a query group): one number per field id.
+/// @dm-signature (entity: num, code: num, fields: list(num)) -> list
 #[auxmacros::bind("/proc/vg_component_get_many")]
 fn component_get_many(
     entity: HostValue,
@@ -680,6 +1651,7 @@ fn component_get_many(
 
 /// A validated write (`index` < 0 or null: the whole field). Returns the
 /// value DM now reads back.
+/// @dm-signature (entity: num, code: num, field_id: num, index: num, value: num) -> num
 #[auxmacros::bind("/proc/vg_component_set")]
 fn component_set(
     entity: HostValue,
@@ -707,6 +1679,7 @@ fn component_set(
 
 /// Take reconciliation on a conserved field: adds `delta` to the owner's
 /// current value. Returns the shortfall of a removal.
+/// @dm-signature (entity: num, code: num, field_id: num, index: num, delta: num) -> num
 #[auxmacros::bind("/proc/vg_component_adjust")]
 fn component_adjust(
     entity: HostValue,
@@ -753,10 +1726,17 @@ pub(crate) fn pace(seconds: f64, force: bool) -> Result<Vec<f32>> {
         lap.lap("pace_stage");
         if force {
             w.step_blocking();
+            lap.lap("pace_forced_wait");
         } else {
-            let _ = w.tick(Seconds(seconds));
+            // A pending worker frame defers dispatch instead of blocking.
+            // Distinguish these ticks from completed steps in slow-frame traces.
+            if !w.tick(Seconds(seconds)) && due {
+                lap.lap("pace_deferred");
+                crate::metrics::registry().counter("frame.deferred_steps").inc();
+            } else {
+                lap.lap(if due { "pace_step" } else { "pace_tick" });
+            }
         }
-        lap.lap(if due { "pace_step" } else { "pace_tick" });
         let applied = if due {
             crate::pipes::apply_devices(w)
         } else {
@@ -798,6 +1778,8 @@ impl PaceLaps {
 /// Every law integrates the new `dt` from the next step on. Returns the step
 /// length now in effect, in seconds; a non-finite or non-positive `seconds` is
 /// refused and the current length is returned.
+/// @dm-health returns num
+/// @dm-signature (seconds: num) -> num
 #[auxmacros::bind("/proc/vg_world_set_dt")]
 fn world_set_dt(seconds: HostValue) -> Result<HostValue> {
     let s = f64::from(num(&seconds)?);
@@ -819,6 +1801,7 @@ pub(crate) fn take_events() -> Result<Vec<f32>> {
 }
 
 /// Conservation violations since the last call, as text (empty: none).
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/vg_world_violations")]
 fn world_violations() -> Result<HostValue> {
     let v = with_world(|w| Ok(w.violations()))?;
@@ -826,6 +1809,7 @@ fn world_violations() -> Result<HostValue> {
 }
 
 /// Per-law statistics, as `name phase stepped awake` lines.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/vg_world_laws")]
 fn world_laws() -> Result<HostValue> {
     let stats = with_world(|w| Ok(w.law_stats()))?;
@@ -842,6 +1826,7 @@ fn world_laws() -> Result<HostValue> {
 /// (or while the grid is still the 2x2x2 placeholder); once the world holds
 /// state, a later call is a no-op and cells past the z headroom are ignored
 /// (rebuilding would wipe every other domain's state to grow the grid).
+/// @dm-signature (max_x: num, max_y: num, max_z: num) -> null
 #[auxmacros::bind("/proc/auxmos_configure_world")]
 fn configure_world(max_x: HostValue, max_y: HostValue, max_z: HostValue) -> Result<HostValue> {
     let max_x = whole(&max_x, "max_x")?.max(1);
@@ -886,6 +1871,7 @@ fn configure_dims(max_x: u32, max_y: u32, max_z: u32) -> Result<()> {
 
 /// Runs `steps` world steps now, each waiting for its worker frame
 /// (deterministic, no pacing: tests and admin tools).
+/// @dm-signature (steps: num) -> null
 #[auxmacros::bind("/proc/world_run_steps")]
 fn world_run_steps(steps: HostValue) -> Result<HostValue> {
     let n = whole(&steps, "steps")?.min(100_000);
@@ -911,8 +1897,12 @@ pub fn shutdown() {
         w.shutdown();
         drop(w);
     }
+    vg_gas::gate::reset_custom();
     SHUT_DOWN.with(|s| s.set(true));
+    #[cfg(windows)]
+    crate::frame::stop_address_sampler();
     crate::jobs::shutdown();
+    crate::log_writer::stop();
 }
 
 /// Undoes [`shutdown`] for a new `world/New()`. BYOND keeps the library
@@ -928,6 +1918,7 @@ pub fn revive() -> Result<()> {
     crate::jobs::restart()
 }
 
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/vg_shutdown")]
 fn world_shutdown() -> Result<HostValue> {
     shutdown();
@@ -966,7 +1957,7 @@ mod tests {
             "more turfs than gas handles"
         );
         reset().unwrap();
-        WORLD.with_borrow_mut(|w| *w = None);
+        crate::section_view::refuse_write(&WORLD).with_borrow_mut(|w| *w = None);
         configure_dims(20, 20, 3).unwrap();
         configure_dims(20, 20, 4).expect("growing z inside the capacity is fine");
         let e = configure_dims(30, 20, 3).unwrap_err().to_string();
@@ -1000,10 +1991,25 @@ mod tests {
 
 /// The size in bytes of a file, from its metadata: no read. Null when the file does not exist. The build-time map template
 /// bounds (`build_time_template_bounds()`) check by size that a map is the one the build measured, without loading it.
+/// @dm-signature (path: text) -> num
 #[auxmacros::bind("/proc/vg_file_size")]
 fn file_size(path: HostValue) -> Result<HostValue> {
     let path = path.get_string()?;
     #[allow(clippy::cast_precision_loss)]
     Ok(std::fs::metadata(&path)
         .map_or_else(|_| HostValue::null(), |m| HostValue::from(m.len() as f32)))
+}
+
+#[cfg(feature = "inproc")]
+#[path = "network_checkpoint.rs"]
+pub mod checkpoint;
+
+/// Complete pending worker writes before the next recorded host call.
+#[cfg(feature = "inproc")]
+pub fn checkpoint_barrier() {
+    crate::section_view::refuse_write(&WORLD).with_borrow_mut(|world| {
+        if let Some(w) = world.as_mut() {
+            w.checkpoint_barrier();
+        }
+    });
 }

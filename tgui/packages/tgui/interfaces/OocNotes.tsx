@@ -15,17 +15,37 @@ type SectionDef = {
 };
 
 const SECTIONS: SectionDef[] = [
-  { title: 'Favourites', field: 'ooc_favs', edit_action: 'edit_favs' },
-  { title: 'Likes', field: 'ooc_likes', edit_action: 'edit_likes' },
-  { title: 'Maybes', field: 'ooc_maybes', edit_action: 'edit_maybes' },
-  { title: 'Dislikes', field: 'ooc_dislikes', edit_action: 'edit_dislikes' },
+  {
+    title: 'Favorites',
+    color: 'blue',
+    field: 'ooc_favs',
+    edit_action: 'edit_favs',
+  },
+  {
+    title: 'Likes',
+    color: 'good',
+    field: 'ooc_likes',
+    edit_action: 'edit_likes',
+  },
+  {
+    title: 'Maybes',
+    color: 'average',
+    field: 'ooc_maybes',
+    edit_action: 'edit_maybes',
+  },
+  {
+    title: 'Dislikes',
+    color: 'bad',
+    field: 'ooc_dislikes',
+    edit_action: 'edit_dislikes',
+  },
 ];
 
 export const OocNotes = () => {
   const { data, act } = useBackend<OocNotesData, OocNotesActions>();
-  const { owner, is_owner, ooc_notes, ooc_style } = data;
+  const { owner, is_owner, ooc_notes } = data;
   return (
-    <Window width={680} height={620} title={`OOC Notes: ${owner}`}>
+    <Window hideStatus width={680} height={620} title={`OOC Notes: ${owner}`}>
       <Window.Content scrollable>
         <Section
           title="OOC Notes"
@@ -38,12 +58,6 @@ export const OocNotes = () => {
                 <>
                   <Button onClick={() => act('edit_notes')} icon="pen">
                     Edit
-                  </Button>{' '}
-                  <Button
-                    onClick={() => act('toggle_style')}
-                    icon="table-columns"
-                  >
-                    {ooc_style ? 'Lists' : 'Fields'}
                   </Button>{' '}
                   <Button color="good" onClick={() => act('save')} icon="save">
                     Save Character Preferences
@@ -61,43 +75,50 @@ export const OocNotes = () => {
             <EmptyState>(none)</EmptyState>
           )}
         </Section>
-        <Stack
-          fill
-          vertical={!ooc_style}
-          // when in "fields" mode (ooc_style=true) lay out the sections in a row.
-        >
-          {SECTIONS.map((s) => {
-            const text = data[s.field];
-            if (!text && !is_owner) {
-              return null;
-            }
-            return (
-              <Stack.Item grow key={s.field}>
-                <Section
-                  title={s.title}
-                  buttons={
-                    is_owner ? (
-                      <Button
-                        onClick={() => act(s.edit_action)}
-                        icon="pen"
-                        compact
-                      >
-                        Edit
-                      </Button>
-                    ) : null
-                  }
+        <Stack mt={1}>
+          {SECTIONS.slice()
+            .sort((a, b) => a.title.localeCompare(b.title))
+            .map((s) => {
+              const text = data[s.field];
+              if (!text && !is_owner) {
+                return null;
+              }
+              return (
+                <Stack.Item
+                  grow
+                  basis={0}
+                  key={s.field}
+                  style={{ minWidth: 0, overflowWrap: 'anywhere' }}
                 >
-                  {text ? (
-                    <Box>
-                      <FormattedText text={text} markers={data.markers} />
-                    </Box>
-                  ) : (
-                    <EmptyState>(none)</EmptyState>
-                  )}
-                </Section>
-              </Stack.Item>
-            );
-          })}
+                  <Section
+                    title={
+                      <Box inline color={s.color}>
+                        {s.title}
+                      </Box>
+                    }
+                    buttons={
+                      is_owner ? (
+                        <Button
+                          onClick={() => act(s.edit_action)}
+                          icon="pen"
+                          compact
+                        >
+                          Edit
+                        </Button>
+                      ) : null
+                    }
+                  >
+                    {text ? (
+                      <Box>
+                        <FormattedText text={text} markers={data.markers} />
+                      </Box>
+                    ) : (
+                      <EmptyState>(none)</EmptyState>
+                    )}
+                  </Section>
+                </Stack.Item>
+              );
+            })}
         </Stack>
       </Window.Content>
     </Window>

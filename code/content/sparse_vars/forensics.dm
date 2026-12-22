@@ -10,7 +10,7 @@
 // the atom's delta. blood_color has per-type defaults (synth/various species
 // blood colors) in a type-default GLOB; the var is the per-instance override.
 
-GLOBAL_LIST_INIT(blood_color_by_type, list(
+GLOBAL_LIST_INIT(blood_color_by_type, list( //: list(path = text|null)
 	// Default for /atom is null. The robolimb file's per-subtype overrides
 	// (robolimbs_*.dm) populate this list at world-init via the registration
 	// hook below. Add explicit defaults here only for non-instance-overrideable
@@ -18,42 +18,42 @@ GLOBAL_LIST_INIT(blood_color_by_type, list(
 ))
 
 /atom
-	var/forensic_was_bloodied
+	var/forensic_was_bloodied as num|null
 	/// Per-instance blood color, or null for the per-type default.
-	var/forensic_blood_color
-	var/forensic_fluorescent
+	var/forensic_blood_color as text|null
+	var/forensic_fluorescent as num|null
 
 /// Tracked: a drawn thing that shows its blood (a clothing item's stain) redraws when these change; the set_* helpers below are the writers.
 
 // ---- Helpers (global procs to avoid /atom proc-table bloat) ----
 
-/proc/get_was_bloodied(atom/a)
+/proc/get_was_bloodied(atom/a) as num
 	return a.forensic_was_bloodied
 
-/proc/assign_was_bloodied(atom/a, v)
+/proc/assign_was_bloodied(atom/a, v as num) as null
 	a.set_forensic_was_bloodied(v)
 
-GLOBAL_LIST_EMPTY(_blood_color_resolved)
+GLOBAL_LIST_EMPTY(_blood_color_resolved) //: list(path = text|null)
 
-/proc/get_blood_color(atom/a)
+/proc/get_blood_color(atom/a) as text
 	READS_FROM(a)
 	if(a.forensic_blood_color != null)
 		return a.forensic_blood_color
 	return _resolve_typed_default(a.type, GLOB.blood_color_by_type, GLOB._blood_color_resolved, null)
 
-/proc/assign_blood_color(atom/a, color)
+/proc/assign_blood_color(atom/a, color as text) as null
 	a.set_forensic_blood_color(color)
 
-/proc/get_forensic_data(atom/a)
+/proc/get_forensic_data(atom/a) as /datum/forensics_crime
 	return a.forensic_data
 
-/proc/assign_forensic_data(atom/a, datum/forensics_crime/fd)
+/proc/assign_forensic_data(atom/a, datum/forensics_crime/fd) as null
 	rel_set(a, nameof(/atom::forensic_data), fd)
 
-/proc/get_fluorescent(atom/a)
+/proc/get_fluorescent(atom/a) as num
 	return a.forensic_fluorescent
 
-/proc/assign_fluorescent(atom/a, v)
+/proc/assign_fluorescent(atom/a, v as num) as null
 	a.set_forensic_fluorescent(v)
 
 CAPABILITIES_PART(/atom, forensics)

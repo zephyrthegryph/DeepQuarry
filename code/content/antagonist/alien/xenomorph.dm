@@ -26,8 +26,8 @@
 /datum/antagonist/xenos/attempt_random_spawn()
 	if(CONFIG_GET(flag/aliens_allowed)) ..()
 
-/datum/antagonist/xenos/proc/get_vents()
-	var/list/vents = list()
+/datum/antagonist/xenos/proc/get_vents() as /list /*returns: list(/obj/machinery/atmospherics/unary/vent_pump)*/
+	var/list/vents /*: list(/obj/machinery/atmospherics/unary/vent_pump) */ = list()
 	for(var/obj/machinery/atmospherics/unary/vent_pump/temp_vent in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(!is_welded(temp_vent) && temp_vent.network && (temp_vent.loc.z in using_map.station_levels))
 			if(temp_vent.network.normal_members.len > 50)

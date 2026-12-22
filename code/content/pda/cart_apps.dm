@@ -4,10 +4,10 @@
 	template = "pda_status_display"
 	category = "Utilities"
 
-	var/message1	// used for status_displays
-	var/message2
+	var/message1 as text|null	// used for status_displays
+	var/message2 as text|null
 
-/datum/data/pda/app/status_display/update_ui(mob/user, list/data)
+/datum/data/pda/app/status_display/update_ui(mob/user, list/data /*: list(text = json) */)
 	data["records"] = list(
 		"message1" = message1 ? message1 : "(none)",
 		"message2" = message2 ? message2 : "(none)")
@@ -15,7 +15,7 @@
 CAPABILITIES(/datum/data/pda/app/status_display)
 	op("Status", ui_act("Status", arg("alert"), arg("statdisp", schema_text(4096))), asks(/datum/prompt/text, fields = list("question" = "Line 1", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line1_default)), "timeout" = 0), step = "k26", when_proc = PROC_REF(status_sets_line1)), asks(/datum/prompt/text, fields = list("question" = "Line 2", "title" = "Enter Message Text", "default" = computed(PROC_REF(status_line2_default)), "timeout" = 0), step = "k28", when_proc = PROC_REF(status_sets_line2)), then(PROC_REF(ui_act_status)))
 
-/datum/data/pda/app/status_display/proc/ui_act_status(datum/act/op/A, alert, statdisp)
+/datum/data/pda/app/status_display/proc/ui_act_status(datum/act/op/A, alert as text, statdisp as text) as num
 	switch(statdisp)
 		if("message")
 			post_status("message", message1, message2)
@@ -35,19 +35,19 @@ CAPABILITIES(/datum/data/pda/app/status_display)
 			post_status(statdisp)
 	return TRUE
 
-/datum/data/pda/app/status_display/proc/status_sets_line1(datum/act/op/A)
+/datum/data/pda/app/status_display/proc/status_sets_line1(datum/act/op/A) as num
 	return A.args["statdisp"] == "setmsg1"
 
-/datum/data/pda/app/status_display/proc/status_sets_line2(datum/act/op/A)
+/datum/data/pda/app/status_display/proc/status_sets_line2(datum/act/op/A) as num
 	return A.args["statdisp"] == "setmsg2"
 
-/datum/data/pda/app/status_display/proc/status_line1_default(datum/act/op/A)
+/datum/data/pda/app/status_display/proc/status_line1_default(datum/act/op/A) as text
 	return message1
 
-/datum/data/pda/app/status_display/proc/status_line2_default(datum/act/op/A)
+/datum/data/pda/app/status_display/proc/status_line2_default(datum/act/op/A) as text
 	return message2
 
-/datum/data/pda/app/status_display/proc/post_status(command, data1, data2)
+/datum/data/pda/app/status_display/proc/post_status(command as text, data1 as text, data2 as text) as null
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(1435)
 	if(!frequency)
 		return
@@ -78,7 +78,7 @@ CAPABILITIES(/datum/data/pda/app/status_display)
 	template = "pda_signaller"
 	category = "Utilities"
 
-/datum/data/pda/app/signaller/update_ui(mob/user, list/data)
+/datum/data/pda/app/signaller/update_ui(mob/user, list/data /*: list(text = json) */)
 	if(pda().cartridge && istype(pda().cartridge.radio, /obj/item/radio/integrated/signal))
 		var/obj/item/radio/integrated/signal/R = pda().cartridge.radio
 		data["frequency"] = R.frequency
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/data/pda/app/status_display)
 		data["code"] = R.code
 
 /// The cartridge's signaller radio, if it has one.
-/datum/data/pda/app/signaller/proc/signal_radio()
+/datum/data/pda/app/signaller/proc/signal_radio() as /obj/item/radio/integrated
 	if(pda().cartridge && istype(pda().cartridge.radio, /obj/item/radio/integrated/signal))
 		return pda().cartridge.radio
 	return null
@@ -97,12 +97,12 @@ CAPABILITIES(/datum/data/pda/app/signaller)
 	op("freq", ui_act("freq", arg("freq", num())), then(PROC_REF(ui_act_freq)))
 	op("code", ui_act("code", arg("code", int(1, 100))), then(PROC_REF(ui_act_code)))
 	op("reset", ui_act("reset", arg("reset", schema_text(16))), then(PROC_REF(ui_act_reset)))
-/datum/data/pda/app/signaller/proc/ui_act_signal(datum/act/op/A)
+/datum/data/pda/app/signaller/proc/ui_act_signal(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/radio/integrated/signal/R = signal_radio()
 	R?.send_signal("ACTIVATE", user)
 
-/datum/data/pda/app/signaller/proc/ui_act_freq(datum/act/op/A, freq)
+/datum/data/pda/app/signaller/proc/ui_act_freq(datum/act/op/A, freq as num) as num
 	var/obj/item/radio/integrated/signal/R = signal_radio()
 	if(!R)
 		return
@@ -111,14 +111,14 @@ CAPABILITIES(/datum/data/pda/app/signaller)
 	R.set_frequency(frequency)
 	return TRUE
 
-/datum/data/pda/app/signaller/proc/ui_act_code(datum/act/op/A, code)
+/datum/data/pda/app/signaller/proc/ui_act_code(datum/act/op/A, code as num) as num
 	var/obj/item/radio/integrated/signal/R = signal_radio()
 	if(!R || isnull(code))
 		return
 	R.set_code(code)
 	return TRUE
 
-/datum/data/pda/app/signaller/proc/ui_act_reset(datum/act/op/A, reset)
+/datum/data/pda/app/signaller/proc/ui_act_reset(datum/act/op/A, reset as text) as num
 	var/obj/item/radio/integrated/signal/R = signal_radio()
 	if(!R)
 		return
@@ -147,17 +147,17 @@ CAPABILITIES(/datum/data/pda/app/power)
 	. = ..()
 
 
-/datum/data/pda/app/power/update_ui(mob/user, list/data)
+/datum/data/pda/app/power/update_ui(mob/user, list/data /*: list(text = json) */)
 	data.Add(power_monitor.tgui_data(user))
 
-/datum/data/pda/app/power/proc/ui_act_back(datum/act/op/A)
+/datum/data/pda/app/power/proc/ui_act_back(datum/act/op/A) as num
 	power_monitor.active_sensor = null
 	return OP_OK
 
 /datum/data/pda/app/crew_records
 	var/tmp/datum/data/record/general_records
 
-/datum/data/pda/app/crew_records/update_ui(mob/user, list/data)
+/datum/data/pda/app/crew_records/update_ui(mob/user, list/data /*: list(text = json) */)
 	var/list/records[0]
 
 	if(general_records() && (general_records() in GLOB.data_core.general))
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 	op("Records", ui_act("Records", arg("target", schema_ref(/datum/data/record))), then(PROC_REF(ui_act_records)))
 	ref_one(nameof(general_records))
 
-/datum/data/pda/app/crew_records/proc/ui_act_records(datum/act/op/A, target)
+/datum/data/pda/app/crew_records/proc/ui_act_records(datum/act/op/A, target /*: /datum/data/record */) as num
 	if(isnull(target))
 		return FALSE
 	var/datum/data/record/R = target
@@ -185,12 +185,12 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 		load_records(R)
 	return TRUE
 
-/datum/data/pda/app/crew_records/proc/ui_act_back(datum/act/op/A)
+/datum/data/pda/app/crew_records/proc/ui_act_back(datum/act/op/A) as num
 	rel_clear(src, nameof(/datum/data/pda/app/crew_records::general_records))
 	set_has_back(0)
 	return OP_OK
 
-/datum/data/pda/app/crew_records/proc/load_records(datum/data/record/R)
+/datum/data/pda/app/crew_records/proc/load_records(datum/data/record/R) as null
 	rel_set(src, nameof(general_records), R)
 	set_has_back(1)
 
@@ -202,7 +202,7 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 
 	var/tmp/datum/data/record/medical_records
 
-/datum/data/pda/app/crew_records/medical/update_ui(mob/user, list/data)
+/datum/data/pda/app/crew_records/medical/update_ui(mob/user, list/data /*: list(text = json) */)
 	var/list/records = ..()
 	if(!records)
 		return
@@ -227,7 +227,7 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 
 	var/tmp/datum/data/record/security_records
 
-/datum/data/pda/app/crew_records/security/update_ui(mob/user, list/data)
+/datum/data/pda/app/crew_records/security/update_ui(mob/user, list/data /*: list(text = json) */)
 	var/list/records = ..()
 	if(!records)
 		return
@@ -250,7 +250,7 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 	template = "pda_supply"
 	category = "Quartermaster"
 
-/datum/data/pda/app/supply/update_ui(mob/user, list/data)
+/datum/data/pda/app/supply/update_ui(mob/user, list/data /*: list(text = json) */)
 	var/supplyData[0]
 	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
 	if (shuttle)
@@ -287,56 +287,75 @@ CAPABILITIES(/datum/data/pda/app/crew_records)
 	template = "pda_janitor"
 	category = "Utilities"
 
-/datum/data/pda/app/janitor/update_ui(mob/user, list/data)
+/datum/data/pda/app/janitor/update_ui(mob/user, list/data /*: list(text = json) */)
 	var/JaniData[0]
 	var/turf/cl = get_turf(pda())
 
-	if(cl)
-		JaniData["user_loc"] = list("x" = cl.x, "y" = cl.y)
-	else
-		JaniData["user_loc"] = list("x" = 0, "y" = 0)
+	// The PDA's place as a locator reads it (gps_place(): on the exterior route the canonical cell on its deck's level, else x, y, z); null with
+	// no turf (no position: the window says so, and lists nothing).
+	var/list/here /*: tuple(text, text, num) */ = cl ? gps_place(cl) : null
+	JaniData["user_loc"] = here ? list("x" = locator_coord(here[1]), "y" = locator_coord(here[2])) : null
 
 	var/MopData[0]
-	for(var/obj/item/mop/M in REGISTRY_MEMBERS(REGISTRY_MOPS))//GLOB.janitorial_equipment)
-		var/turf/ml = get_turf(M)
-		if(ml)
-			if(ml.z != cl.z)
-				continue
-			var/direction = get_dir(pda(), M)
-			MopData[++MopData.len] = list ("x" = ml.x, "y" = ml.y, "dir" = uppertext(dir2text(direction)), "status" = M.reagents.total_volume ? "Wet" : "Dry")
-
 	var/BucketData[0]
-	for(var/obj/structure/mopbucket/B in REGISTRY_MEMBERS(REGISTRY_MOP_BUCKETS))//GLOB.janitorial_equipment)
-		var/turf/bl = get_turf(B)
-		if(bl)
-			if(bl.z != cl.z)
-				continue
-			var/direction = get_dir(pda(),B)
-			BucketData[++BucketData.len] = list ("x" = bl.x, "y" = bl.y, "dir" = uppertext(dir2text(direction)), "volume" = B.reagents.total_volume, "max_volume" = B.reagents.maximum_volume)
-
 	var/CbotData[0]
-	for(var/mob/living/bot/cleanbot/B in REGISTRY_MEMBERS(REGISTRY_MOBS))
-		var/turf/bl = get_turf(B)
-		if(bl)
-			if(bl.z != cl.z)
-				continue
-			var/direction = get_dir(pda(),B)
-			CbotData[++CbotData.len] = list("x" = bl.x, "y" = bl.y, "dir" = uppertext(dir2text(direction)), "status" = B.on ? "Online" : "Offline")
-
 	var/CartData[0]
-	for(var/obj/structure/janitorialcart/B in REGISTRY_MEMBERS(REGISTRY_JANITORIAL_CARTS))//GLOB.janitorial_equipment)
-		var/turf/bl = get_turf(B)
-		if(bl)
-			if(bl.z != cl.z)
-				continue
-			var/direction = get_dir(pda(),B)
-			CartData[++CartData.len] = list("x" = bl.x, "y" = bl.y, "dir" = uppertext(dir2text(direction)), "volume" = B.mybucket?.reagents.total_volume || 0, "max_volume" = B.mybucket?.reagents.maximum_volume || 0)
+	var/list/crossed /*: list(/turf) */ = list() // rows on this level across a route seam, for the log
+	if(cl)
+		for(var/obj/item/mop/M in REGISTRY_MEMBERS(REGISTRY_MOPS))//GLOB.janitorial_equipment)
+			var/list/row /*: list(text = num|text) */ = locator_row(cl, M, crossed)
+			if(row)
+				row["status"] = M.reagents.total_volume ? "Wet" : "Dry"
+				MopData[++MopData.len] = row
+
+		for(var/obj/structure/mopbucket/B in REGISTRY_MEMBERS(REGISTRY_MOP_BUCKETS))//GLOB.janitorial_equipment)
+			var/list/row /*: list(text = num|text) */ = locator_row(cl, B, crossed)
+			if(row)
+				row["volume"] = B.reagents.total_volume
+				row["max_volume"] = B.reagents.maximum_volume
+				BucketData[++BucketData.len] = row
+
+		for(var/mob/living/bot/cleanbot/B in REGISTRY_MEMBERS(REGISTRY_MOBS))
+			var/list/row /*: list(text = num|text) */ = locator_row(cl, B, crossed)
+			if(row)
+				row["status"] = B.on ? "Online" : "Offline"
+				CbotData[++CbotData.len] = row
+
+		for(var/obj/structure/janitorialcart/B in REGISTRY_MEMBERS(REGISTRY_JANITORIAL_CARTS))//GLOB.janitorial_equipment)
+			var/list/row /*: list(text = num|text) */ = locator_row(cl, B, crossed)
+			if(row)
+				row["volume"] = B.mybucket?.reagents.total_volume || 0
+				row["max_volume"] = B.mybucket?.reagents.maximum_volume || 0
+				CartData[++CartData.len] = row
+
+	if(length(crossed))
+		log_mapping("exterior: PDA custodial locator at z[cl.z] [cl.x],[cl.y] (place [here[1]],[here[2]] on z[here[3]]) lists [length(crossed)] item(s) on its level across a seam, by their canonical places")
 
 	JaniData["mops"] = MopData.len ? MopData : null
 	JaniData["buckets"] = BucketData.len ? BucketData : null
 	JaniData["cleanbots"] = CbotData.len ? CbotData : null
 	JaniData["carts"] = CartData.len ? CartData : null
 	data["janitor"] = JaniData
+
+/// The row for A as the PDA at turf `from` locates it: its place (gps_place()) and its direction (gps_offset(): through the exterior route's
+/// seams, else the raw offset on one z, as get_dir() named it). Null when A has no turf or is on another level. A row across a seam adds its turf
+/// to `crossed`.
+/datum/data/pda/app/janitor/proc/locator_row(turf/from, atom/A, list/crossed /*: list(/turf) */) as /list /*returns: list(text = num|text)*/
+	var/turf/T = get_turf(A)
+	if(!T)
+		return null
+	var/list/offset /*: list(num) */ = gps_offset(from, T)
+	if(!offset)
+		return null
+	if(T.z != from.z)
+		crossed += T
+	var/list/there /*: tuple(text, text, num) */ = gps_place(T)
+	return list("x" = locator_coord(there[1]), "y" = locator_coord(there[2]), "dir" = uppertext(dir2text(exterior_dir_of(offset[1], offset[2]))))
+
+/// One coordinate of a place (gps_place()) for the window: a number wherever it is one (always off the route), else its "page:cell" text.
+/datum/data/pda/app/janitor/proc/locator_coord(coord as text) as num|text
+	var/n = gps_place_number(coord)
+	return isnull(n) ? coord : n
 
 /// The general_records this refers to (a relation view: null once that is deleted).
 /datum/data/pda/app/crew_records/proc/general_records() as /datum/data/record

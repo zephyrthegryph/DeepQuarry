@@ -20,7 +20,7 @@ SYSTEM_DEF(asset_loading)
 	. += work_every(2, PROC_REF(generate_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Builds queued assets until the tick budget runs out; parks the item when the queue (and its cleanup) is done.
-/datum/system/asset_loading/proc/generate_step(dt)
+/datum/system/asset_loading/proc/generate_step(dt as num) as num
 	var/started = TICK_USAGE_REAL
 	. = generate_queue_step()
 	var/step_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
@@ -74,9 +74,9 @@ SYSTEM_DEF(asset_loading)
 #endif
 	return has_work() ? STEP_DONE : STEP_PARK
 
-/datum/system/asset_loading/proc/has_work()
+/datum/system/asset_loading/proc/has_work() as num
 	return length(generate_queue) || last_queue_len
 
 /// Wakes the generation item after work was queued.
-/datum/system/asset_loading/proc/demand()
+/datum/system/asset_loading/proc/demand() as null
 	wake_work_item(PROC_REF(generate_step))

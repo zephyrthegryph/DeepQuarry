@@ -7,7 +7,7 @@
 	opacity = 0
 	density = TRUE
 
-/obj/structure/foodcart/proc/gather_mapped_food()
+/obj/structure/foodcart/proc/gather_mapped_food() as null
 	for(var/obj/item/I in contents_of(loc))
 		if(istype(I, /obj/item/reagent_containers/food))
 			I.forceMove(src)
@@ -20,18 +20,18 @@ CAPABILITIES(/obj/structure/foodcart)
 		then(PROC_REF(food_chosen)))
 
 /// Food in hand goes into the cart.
-/obj/structure/foodcart/proc/interaction_item(datum/act/op/A)
+/obj/structure/foodcart/proc/interaction_item(datum/act/op/A) as num
 	if(!own_bring_in(src, nameof(contents), A.held, null, A.actor, TRUE, null, FALSE))
 		return OP_OK
 	return OP_OK
 
 /// What the cart holds, to pick from.
-/obj/structure/foodcart/proc/food_choices(datum/act/A)
+/obj/structure/foodcart/proc/food_choices(datum/act/A) as /list /*returns: list(/atom)*/
 	return contents_of(src)
 
 /// The picked food comes out into the hand (or onto the floor).
-/obj/structure/foodcart/proc/food_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/foodcart/proc/food_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R)
 		return OP_OK
 	var/mob/user = A.actor

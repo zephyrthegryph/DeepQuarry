@@ -22,15 +22,15 @@
 	GLOB.stat_marked_sorted = 0
 	GLOB.stat_tick_spent = 0
 
-/datum/unit_test/e3/proc/run_e3()
+/datum/unit_test/e3/proc/run_e3() as null
 	return
 
-/datum/unit_test/e3/proc/reports()
+/datum/unit_test/e3/proc/reports() as /list
 	var/list/capture = GLOB.declare_report_capture
 	return capture ? capture : list()
 
 /// A fresh source of holds.
-/datum/unit_test/e3/proc/source()
+/datum/unit_test/e3/proc/source() as /datum
 	return allocate(/obj/e3_source)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -348,7 +348,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// An APC with `count` loads naming it: list(apc, loads).
-/datum/unit_test/e3/proc/make_fan(count)
+/datum/unit_test/e3/proc/make_fan(count as num) as /list
 	var/obj/e3_apc/A = allocate(/obj/e3_apc)
 	var/list/loads = list()
 	for(var/i in 1 to count)

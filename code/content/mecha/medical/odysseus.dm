@@ -46,21 +46,21 @@ CAPABILITIES(/obj/mecha/medical/odysseus)
 //	process_hud(var/mob/M) //TODO VIS
 /*
 		to_world("view(M)")
-		for(var/mob/mob in view(M))
+		for(var/mob/mob in exterior_seen(M))
 			to_world("[mob]")
 		to_world("view(M.client)")
-		for(var/mob/mob in view(M.client))
+		for(var/mob/mob in exterior_seen(M.client))
 			to_world("[mob]")
 		to_world("view(M.loc)")
-		for(var/mob/mob in view(M.loc))
+		for(var/mob/mob in exterior_seen(M.loc))
 			to_world("[mob]")
 
 
-		if(!M || M.stat || !(M in view(M)))	return
+		if(!M || M.stat || !(M in exterior_seen(M)))	return
 		if(!M.client)	return
 		var/client/C = M.client
 		var/image/holder
-		for(var/mob/living/carbon/human/patient in view(M.loc))
+		for(var/mob/living/carbon/human/patient in exterior_seen(M.loc))
 			if(M.see_invisible < patient.invisibility)
 				continue
 			var/foundVirus = 0
@@ -110,7 +110,7 @@ TYPE_TABLE(/obj/mecha/medical/odysseus/loaded, mecha_starting_equipment, list( \
 CAPABILITIES(/obj/mecha/medical/odysseus/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/medical/odysseus/old/proc/wear_out()
+/obj/mecha/medical/odysseus/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, (cell.charge/2)))
 

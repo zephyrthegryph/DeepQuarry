@@ -11,50 +11,50 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The interactive cut: cuts an intact wire, mends a cut one (the window's cut button).
-/proc/wbt_cut(atom/H, wire, mob/user)
+/proc/wbt_cut(atom/H, wire as text, mob/user) as null
 	wires_toggle(H, wire, user)
 
-/proc/wbt_pulse(atom/H, wire, mob/user)
+/proc/wbt_pulse(atom/H, wire as text, mob/user) as null
 	wires_pulse(H, wire, user)
 
-/proc/wbt_is_cut(atom/H, wire)
+/proc/wbt_is_cut(atom/H, wire as text) as num
 	return !!wire_is_cut(H, wire)
 
 /// Every wire of the holder, duds included.
-/proc/wbt_all(atom/H)
+/proc/wbt_all(atom/H) as /list
 	return wires_all(H)
 
 /// The holder's colour layout: colour -> wire.
-/proc/wbt_layout(atom/H)
+/proc/wbt_layout(atom/H) as /list
 	return wires_layout(H)
 
-/proc/wbt_cut_all(atom/H)
+/proc/wbt_cut_all(atom/H) as num
 	return wires_cut_all(H)
 
-/proc/wbt_mend_all(atom/H)
+/proc/wbt_mend_all(atom/H) as num
 	return wires_mend_all(H)
 
-/proc/wbt_all_cut(atom/H)
+/proc/wbt_all_cut(atom/H) as num
 	return !!wires_all_cut(H)
 
-/proc/wbt_attach(atom/H, color, obj/item/assembly/signaler/S)
+/proc/wbt_attach(atom/H, color /*: text|list(num) */, obj/item/assembly/signaler/S) as /obj/item/assembly/signaler
 	return wire_attach_signaler(H, color, S)
 
-/proc/wbt_detach(atom/H, color)
+/proc/wbt_detach(atom/H, color /*: text|list(num) */) as /obj/item/assembly/signaler
 	return wire_detach_signaler(H, color)
 
-/proc/wbt_attached(atom/H, color)
+/proc/wbt_attached(atom/H, color /*: text|list(num) */)
 	return wire_signaler_at(H, color)
 
 /// The colour of `wire` in the holder's layout.
-/proc/wbt_color_of(atom/H, wire)
+/proc/wbt_color_of(atom/H, wire as text)
 	var/list/layout = wbt_layout(H)
 	for(var/color in layout)
 		if(layout[color] == wire)
 			return color
 	return null
 
-/proc/wbt_is_dud(wire)
+/proc/wbt_is_dud(wire as text) as num
 	return findtext(wire, WIRE_DUD_PREFIX) == 1
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -64,19 +64,19 @@
 /obj/machinery/power/tesla_coil/wbt_probe
 	var/zaps = 0
 
-/obj/machinery/power/tesla_coil/wbt_probe/zap(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/wbt_probe/zap(power, explosive, current_jumps as num)
 	zaps++
 
 /obj/item/plastique/wbt_probe
 	var/explosions = 0
 
-/obj/item/plastique/wbt_probe/explode(location)
+/obj/item/plastique/wbt_probe/explode(location /*: /turf */)
 	explosions++
 
 /obj/machinery/smartfridge/wbt_probe
 	var/shocks = 0
 
-/obj/machinery/smartfridge/wbt_probe/shock(mob/user, prb)
+/obj/machinery/smartfridge/wbt_probe/shock(mob/user, prb as num)
 	shocks++
 	return FALSE
 
@@ -85,7 +85,7 @@
 /obj/machinery/suit_cycler/wbt_probe
 	var/shocks = 0
 
-/obj/machinery/suit_cycler/wbt_probe/shock(mob/user, prb)
+/obj/machinery/suit_cycler/wbt_probe/shock(mob/user, prb as num)
 	shocks++
 	return FALSE
 
@@ -400,19 +400,19 @@ GLOBAL_LIST_EMPTY(wires_test_opened)
 /datum/wires_test_adapter/New(atom/holder)
 	src.holder = holder
 
-/datum/wires_test_adapter/proc/cut(wire, mob/user)
+/datum/wires_test_adapter/proc/cut(wire as text, mob/user) as null
 	wires_toggle(holder, wire, user)
 
-/datum/wires_test_adapter/proc/pulse(wire, mob/user)
+/datum/wires_test_adapter/proc/pulse(wire as text, mob/user) as null
 	wires_pulse(holder, wire, user)
 
-/datum/wires_test_adapter/proc/is_cut(wire)
+/datum/wires_test_adapter/proc/is_cut(wire as text) as num
 	return wire_is_cut(holder, wire)
 
-/datum/wires_test_adapter/proc/cut_all()
+/datum/wires_test_adapter/proc/cut_all() as num
 	return wires_cut_all(holder)
 
-/datum/wires_test_adapter/proc/interactable(mob/user)
+/datum/wires_test_adapter/proc/interactable(mob/user) as num
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	return W && isnull(W.reach_reason(user))
 
@@ -421,13 +421,13 @@ GLOBAL_LIST_EMPTY(wires_test_opened)
 	return GLOB.wires_test_opened[holder] || list()
 
 /// The adapter of a holder with wires, or null.
-/proc/wires_test(atom/H)
+/proc/wires_test(atom/H) as /datum/wires_test_adapter
 	RETURN_TYPE(/datum/wires_test_adapter)
 	return wiring_of(H) ? new /datum/wires_test_adapter(H) : null
 
-/datum/wires_test_adapter/proc/cut_wire(wire, mob/user)
+/datum/wires_test_adapter/proc/cut_wire(wire as text, mob/user) as num
 	return wires_cut(holder, wire, user)
 
 /// Every wire, duds included (the legacy datum's `wires`).
-/datum/wires_test_adapter/proc/all_wires()
+/datum/wires_test_adapter/proc/all_wires() as /list
 	return wires_all(holder)

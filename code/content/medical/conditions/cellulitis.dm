@@ -37,5 +37,3 @@
 	// reading — leave readings linked to truth.
 	// C16: fever raises the thermoregulation set point (up to +2 K at severity 100).
 	factors = alist(STAT_SLOWDOWN = 0.3, STAT_TEMPERATURE = 2.0)
-	spontaneous_emotes = list("wince", "shudder")
-	spontaneous_emote_prob = 3

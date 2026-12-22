@@ -20,13 +20,13 @@ CAPABILITIES(/obj/hop_lamp)
 	on_change("loc.hop_lit", ANY, then(PROC_REF(crate_flipped)))
 
 /// 5 in a lit crate, 1 in any other (including none). The generated reads of this proc are the stat's inputs: loc, loc.hop_lit.
-/obj/hop_lamp/proc/crate_level(datum/act/A)
+/obj/hop_lamp/proc/crate_level(datum/act/A) as num
 	if(!istype(loc, /obj/hop_crate))
 		return 1
 	var/obj/hop_crate/C = loc
 	return C.hop_lit ? 5 : 1
 
-/obj/hop_lamp/proc/crate_flipped(datum/act/A)
+/obj/hop_lamp/proc/crate_flipped(datum/act/A) as null
 	hop_heard++
 
 // A mob whose hook follows its key: ckey is published from Login() and Logout() (ckey_changed()).
@@ -37,5 +37,5 @@ CAPABILITIES(/obj/hop_lamp)
 CAPABILITIES(/mob/hop_keyed)
 	on_change("ckey", ANY, then(PROC_REF(key_changed)))
 
-/mob/hop_keyed/proc/key_changed(datum/act/A)
+/mob/hop_keyed/proc/key_changed(datum/act/A) as null
 	hop_key_heard++

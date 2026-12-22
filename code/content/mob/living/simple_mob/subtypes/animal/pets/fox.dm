@@ -99,14 +99,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fox)
 			return FALSE // Cats and mice can never get along.
 
 /// Renault only befriends one person: anyone else is ignored, and the same person is told they already are.
-/mob/living/simple_mob/animal/passive/fox/renault/proc/become_friends_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fox/renault/proc/become_friends_ready(datum/act/op/A) as text
 	if(friend)
 		if(friend == A.actor)
 			return span_notice("\The [src] is already your friend!")
 		return span_warning("\The [src] ignores you.")
 	return null
 
-/mob/living/simple_mob/animal/passive/fox/renault/proc/become_friends_op(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fox/renault/proc/become_friends_op(datum/act/op/A) as null
 	var/mob/living/L = A.actor
 	rel_set(src, nameof(friend), L)
 	face_atom(L)

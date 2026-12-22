@@ -2,13 +2,13 @@
 // The looks below are compared with each other (a copy of a record looks like the original), not with recorded fingerprints.
 
 /// The flat south icon of H, hashed.
-/datum/unit_test/proc/profile_look_hash(mob/living/carbon/human/H)
+/datum/unit_test/proc/profile_look_hash(mob/living/carbon/human/H) as text
 	H.force_update_limbs()
 	refresh_flush()
 	return md5(icon2base64(getFlatIcon(H, SOUTH)))
 
 /// The first style of `styles` the species of H may wear (deterministic: list order).
-/datum/unit_test/proc/profile_style(mob/living/carbon/human/H, list/styles, skip)
+/datum/unit_test/proc/profile_style(mob/living/carbon/human/H, list/styles, skip as text)
 	for(var/name in styles)
 		if(name == skip)
 			continue
@@ -18,7 +18,7 @@
 	return null
 
 /// Dresses H in a fixed, non-default appearance: every colour channel, both styles, a gradient, skin tone, lips.
-/datum/unit_test/proc/profile_dress(mob/living/carbon/human/H, tone)
+/datum/unit_test/proc/profile_dress(mob/living/carbon/human/H, tone as num) as null
 	H.looks.set_hair_style(profile_style(H, GLOB.hair_styles_list, "Bald"))
 	H.looks.set_facial_style(profile_style(H, GLOB.facial_hair_styles_list, "Shaved"))
 	H.looks.set_grad_style(GLOB.hair_gradients[min(2, length(GLOB.hair_gradients))])
@@ -220,7 +220,7 @@
 #undef PROFILE_SAVES
 
 /// Writes the fixture save with character1's keys overridden, to a scratch path; returns the path.
-/proc/test_write_character_save(list/overrides)
+/proc/test_write_character_save(list/overrides) as text
 	var/list/save = json_decode(file2text("code/tests/unit_tests/data/profile_saves/headless_preferences.json"))
 	var/list/character = save["character1"]
 	for(var/key in overrides)
@@ -265,4 +265,71 @@
 	if(picker)
 		var/list/data = picker.build_ui_data(P)
 		TEST_ASSERT(data["starting_trait_points"] > 0, "the trait picker shows a non-zero budget")
+	fdel(path)
+
+/datum/unit_test/pref_trait_variant/Run()
+	var/path = test_write_character_save(list("species" = SPECIES_HUMAN))
+	var/datum/preferences/test_stub/P = allocate(/datum/preferences/test_stub)
+	P.load_and_save = TRUE
+	P.path = path
+	P.load_savefile()
+	TEST_ASSERT(P.load_character(1), "the trait fixture loads")
+	var/datum/preference_editor/trait_picker/picker = GLOB.preference_editors_by_key["trait_picker"]
+	var/bucket = /datum/preference/typed_list/traits/neu_traits
+	var/old_trait = /datum/trait/neutral/addiction_coffee
+	var/new_trait = /datum/trait/neutral/addiction_nicotine
+	TEST_ASSERT(P.update_preference_by_type(bucket, list(old_trait)), "Initial selection saves")
+	var/list/change = list("category" = "neu", "previous" = "[old_trait]", "trait_path" = "[new_trait]")
+	TEST_ASSERT_EQUAL(picker.handle_action(P, "replace_trait", change, null), PREF_UPDATE_ACCEPTED, "Replace in one write")
+	TEST_ASSERT_EQUAL(picker.handle_action(P, "replace_trait", change, null), PREF_UPDATE_REJECTED, "Reject stale previous selection")
+	change["previous"] = "[new_trait]"
+	change["trait_path"] = "/datum/trait/neutral/addiction_alcohol"
+	TEST_ASSERT_EQUAL(picker.handle_action(P, "replace_trait", change, null), PREF_UPDATE_REJECTED, "Hidden traits stay unavailable")
+	var/list/current = P.read_preference(bucket)
+	TEST_ASSERT_EQUAL(length(current), 1, "Only the replacement remains")
+	TEST_ASSERT(new_trait in current, "Failed swaps preserve the replacement")
+	fdel(path)
+
+/datum/unit_test/pref_species_trait_catalog/Run()
+	var/path = test_write_character_save(list("species" = SPECIES_HUMAN))
+	var/datum/preferences/test_stub/P = allocate(/datum/preferences/test_stub)
+	P.load_and_save = TRUE
+	P.path = path
+	P.load_savefile()
+	TEST_ASSERT(P.load_character(1), "the species fixture loads")
+	var/datum/preference_editor/trait_picker/picker = GLOB.preference_editors_by_key["trait_picker"]
+	var/list/human = editor_static_shared_payload(picker, P)
+	var/species_key = /datum/preference/choiced/species
+	var/bucket = /datum/preference/typed_list/traits/neu_traits
+	var/feet = /datum/trait/positive/hardfeet/xenochimera
+	TEST_ASSERT(P.update_preference_by_type(species_key, SPECIES_XENOCHIMERA), "Switch to Xenochimera")
+	var/list/chimera = editor_static_shared_payload(picker, P)
+	TEST_ASSERT("[feet]" in chimera["neutral_traits"], "Xenochimeras can select Hard Feet")
+	for(var/key in chimera["all_traits"])
+		var/datum/trait/entry = GLOB.all_traits[text2type(key)]
+		if((SPECIES_XENOCHIMERA in entry.allowed_species) && !(SPECIES_HUMAN in entry.allowed_species))
+			TEST_ASSERT(!human["all_traits"][key], "Human catalog should omit [entry.name]")
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	H.set_species(SPECIES_XENOCHIMERA)
+	TEST_ASSERT(P.update_preference_by_type(bucket, list(feet)), "Pick Hard Feet")
+	var/datum/species/S = H.species.produceCopy(P.read_preference(bucket), H, null)
+	TEST_ASSERT(S.flags & NO_MINOR_CUT, "Hard Feet protects from glass")
+	TEST_ASSERT(S.flags & NO_DNA, "Hard Feet retains existing flags")
+	TEST_ASSERT(P.update_preference_by_type(species_key, SPECIES_XENOMORPH_HYBRID), "Switch to Xenomorph Hybrid")
+	var/list/hybrid = editor_static_shared_payload(picker, P)
+	TEST_ASSERT(!hybrid["all_traits"]["[feet]"], "No stale Hard Feet after switching")
+	TEST_ASSERT(!(feet in P.read_preference(bucket)), "Changing species drops the old trait")
+	H.set_species(SPECIES_XENOMORPH_HYBRID)
+	var/list/castes = list(/datum/trait/neutral/xenomorph_praetorian = 175, /datum/trait/neutral/xenomorph_warrior = 150, /datum/trait/neutral/xenomorph_hunter = 125, /datum/trait/neutral/xenomorph_queen = 200)
+	for(var/caste in castes)
+		TEST_ASSERT("[caste]" in hybrid["neutral_traits"], "Hybrid catalog includes [caste]")
+		TEST_ASSERT(!human["all_traits"]["[caste]"], "Caste is restricted to hybrids")
+		TEST_ASSERT(P.update_preference_by_type(bucket, list(caste)), "Pick [caste]")
+		S = H.species.produceCopy(P.read_preference(bucket), H, null)
+		TEST_ASSERT_EQUAL(S.total_health, castes[caste], "[caste] applies to the constructed species")
+		if(caste == /datum/trait/neutral/xenomorph_warrior)
+			TEST_ASSERT_EQUAL(S.stun_mod, 0.8, "Warrior stun modifier")
+			TEST_ASSERT_EQUAL(S.weaken_mod, 0.8, "Warrior weaken modifier")
+		if(caste == /datum/trait/neutral/xenomorph_hunter)
+			TEST_ASSERT(H.pass_flags & PASSTABLE, "Hunter can pass tables")
 	fdel(path)

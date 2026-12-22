@@ -1,6 +1,6 @@
 // Pet cubes!
 /obj/item/reagent_containers/food/snacks/monkeycube/pet
-	var/pet_path = null
+	var/pet_path = null //: path|null
 
 /obj/item/reagent_containers/food/snacks/monkeycube/pet/wrapped
 	desc = "Still wrapped in some paper."

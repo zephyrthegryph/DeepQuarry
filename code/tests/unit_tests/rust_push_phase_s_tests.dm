@@ -3,7 +3,7 @@
 // APC stepped on the component's schema defaults (no capacity, no cell) unless connect_to_network() pushed by hand.
 
 /// A finished APC as the map places it, rebound as a fresh component would be: Rust holds the schema defaults until the push.
-/datum/unit_test/p2_apc/proc/push_test_apc()
+/datum/unit_test/p2_apc/proc/push_test_apc() as /obj/machinery/power/apc
 	var/obj/machinery/power/apc/A = p2_apc()
 	native_write(A, NATIVE_APC_CAPACITY, 0)
 	native_write(A, NATIVE_APC_HAS_CELL, 0)

@@ -12,7 +12,7 @@ CAPABILITIES(/mob/living/carbon/alien)
 	setup(PROC_REF(stamp_birth))
 
 /// Aliens take the blast through their own ladder (the mob explosion entry delivers no damage).
-/mob/living/carbon/alien/proc/alien_blast(datum/act/A)
+/mob/living/carbon/alien/proc/alien_blast(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/severity = N.packet.severity
 

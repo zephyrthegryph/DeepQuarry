@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/extinguisher/atmo)
 /obj/item/extinguisher/var/overlay_choice = 0 as num
 
 /// Rolled before init (rolls()): which decal overlay this extinguisher wears (0: none).
-/obj/item/extinguisher/proc/roll_overlay_choice(datum/roller/R)
+/obj/item/extinguisher/proc/roll_overlay_choice(datum/roller/R) as num
 	if(!rand_overlays)
 		return 0
 	return R.number(1, rand_overlays)
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/extinguisher/atmo)
 
 /obj/item/extinguisher/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) == 0)
+	if(exterior_dist(user, src) == 0)
 		. += "[src] has [src.reagents.total_volume] units of foam left!"
 
 CAPABILITIES(/obj/item/extinguisher)
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/item/extinguisher)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/extinguisher/proc/interaction_self(datum/act/op/A)
+/obj/item/extinguisher/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	safety = !safety
 	set_icon_state("[sprite_name][!safety]")
@@ -83,26 +83,27 @@ CAPABILITIES(/obj/item/extinguisher)
 	to_chat(user, "The safety is [safety ? "on" : "off"].")
 	return TRUE
 
-/obj/item/extinguisher/proc/propel_object(obj/O, mob/user, movementdirection)
+/obj/item/extinguisher/proc/propel_object(obj/O, mob/user, movementdirection as num) as null
 	if(O.anchored) return
 
 	// Six pushes slowing down (each sets a chair's propelled countdown), then three more.
-	var/static/list/move_speed = list(1, 1, 1, 2, 2, 3, 3, 3, 3)
+	var/static/list/move_speed /*: list(num) */ = list(1, 1, 1, 2, 2, 3, 3, 3, 3)
 	var/delay = 0
 	for(var/i in 1 to 9)
 		after(O, delay, TYPE_PROC_REF(/obj, extinguisher_propel_step), with = list(user, movementdirection, i <= 6 ? 6 - i : null), keeps_dead = TRUE)
 		delay += move_speed[i]
 
 /// One push of an extinguisher's recoil on the thing its user sits on.
-/obj/proc/extinguisher_propel_step(mob/user, movementdirection, propelled)
-	var/obj/structure/bed/chair/C = src
-	if(istype(C) && !isnull(propelled))
-		C.propelled = propelled
+/obj/proc/extinguisher_propel_step(mob/user, movementdirection as num, propelled as num) as null
+	if(istype(src, /obj/structure/bed/chair))
+		var/obj/structure/bed/chair/C = src
+		if(!isnull(propelled))
+			C.propelled = propelled
 	if(!user)
 		return
 	Move(get_step(user, movementdirection), movementdirection)
 
-/obj/item/extinguisher/afterattack(atom/target, mob/user, flag)
+/obj/item/extinguisher/afterattack(atom/target, mob/user, flag as num)
 	//TODO; Add support for reagents in water.
 
 	if( istype(target, /obj/structure/reagent_dispensers) && flag)
@@ -133,7 +134,7 @@ CAPABILITIES(/obj/item/extinguisher)
 		var/turf/T1 = get_step(T,turn(direction, 90))
 		var/turf/T2 = get_step(T,turn(direction, -90))
 
-		var/list/the_targets = list(T,T1,T2)
+		var/list/the_targets /*: list(/turf) */ = list(T,T1,T2)
 
 		for(var/a = 1 to spray_particles)
 			spray_particle(a, the_targets, user)
@@ -145,7 +146,7 @@ CAPABILITIES(/obj/item/extinguisher)
 		return ..()
 	return
 
-/obj/item/extinguisher/proc/spray_particle(a, list/the_targets, mob/user = null)
+/obj/item/extinguisher/proc/spray_particle(a as num, list/the_targets /*: list(/turf) */, mob/user = null) as null
 	if(!src || !reagents.total_volume) return
 
 	var/obj/effect/effect/water/W = new /obj/effect/effect/water(get_turf(src))

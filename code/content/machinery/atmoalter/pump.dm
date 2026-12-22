@@ -41,8 +41,8 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 /obj/machinery/portable_atmospherics/powered/pump/starting_cell(datum/act/A)
 	return skip_cell ? null : /obj/item/cell/apc
 
-/obj/machinery/portable_atmospherics/powered/pump/proc/fill_standard_air()
-	var/list/air_mix = StandardAirMix()
+/obj/machinery/portable_atmospherics/powered/pump/proc/fill_standard_air() as null
+	var/list/air_mix /*: list(text = num) */ = StandardAirMix()
 	src.air_contents.adjust_multi(GAS_O2, air_mix[GAS_O2], GAS_N2, air_mix[GAS_N2])
 
 
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 	. += drawn_from(nameof(on), nameof(holding), rel(nameof(cell), nameof(/obj/item/cell::charged)))
 
 /// An EMP scrambles a working pump's settings (before the hit lands; the hit goes on).
-/obj/machinery/portable_atmospherics/powered/pump/proc/pump_emp(datum/act/hit/emp/A)
+/obj/machinery/portable_atmospherics/powered/pump/proc/pump_emp(datum/act/hit/emp/A) as text
 	if(!operable())
 		return HOOK_DECLINE
 
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 	return HOOK_DECLINE
 
 /// One service interval of pumping while it is on (its every()): toward its target, between its tank or the room and its own gas.
-/obj/machinery/portable_atmospherics/powered/pump/proc/pump_step(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/pump/proc/pump_step(datum/act/A) as num
 	react_or_update()
 	if(!on)
 		return PROCESS_KILL
@@ -116,8 +116,9 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 		// pump_gas mutated loc.return_air() directly when not piped
 		// to a holding tank. Enroll the turf so SSair sees the change.
 		if(!holding && isturf(loc))
-			var/turf/open/T = loc
-			if(istype(T))
+			var/atom/current_location = loc
+			if(istype(current_location, /turf/open))
+				var/turf/open/T = current_location
 				T.update_visuals()
 				T.air_update_turf(FALSE, FALSE)
 
@@ -148,21 +149,21 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump)
 
 	return data
 
-/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_power(datum/act/op/A) as num
 	set_on(!on)
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_direction(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_direction(datum/act/op/A) as num
 	set_direction_out(!direction_out)
 	. = 1
 
-/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_eject(datum/act/op/A) as num
 	if(holding)
 		holding.forceMove(loc)
 		rel_take(src, nameof(src.holding))
 	. = 1
 
-/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_pressure(datum/act/op/A, raw_pressure)
+/obj/machinery/portable_atmospherics/powered/pump/proc/ui_act_pressure(datum/act/op/A, raw_pressure) as num
 	var/pressure = raw_pressure
 	if(pressure == "reset")
 		pressure = initial(target_pressure)
@@ -206,7 +207,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump/huge)
 
 /// What a huge portable (a pump or a scrubber) is to a hand: worked only from its console; it takes no cell or tank; its wrench bolts it down
 /// while it is off. A plain proc returning entries (the pump and the scrubber share it).
-/proc/huge_portable_controls()
+/proc/huge_portable_controls() as /list /*returns: list(text = json)*/
 	return list(without("ui_open"), without("cell_in"), without("cell_out"), without("tank_bay.holding.insert"), without("port"),
 		op("console_only", hand(), label("Use"), wait(0), when(not(req(/obj/item))), says(MSG(huge_portable/console_only)), then(TYPE_PROC_REF(/obj/machinery/portable_atmospherics/powered, swallowed))),
 		op("swallow_cell", item(/obj/item/cell), label("Use"), wait(0), then(TYPE_PROC_REF(/obj/machinery/portable_atmospherics/powered, swallowed))),
@@ -215,13 +216,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump/huge)
 			says(TYPE_PROC_REF(/obj/machinery/portable_atmospherics/powered, anchor_message)), then(TYPE_PROC_REF(/obj/machinery/portable_atmospherics/powered, anchor_toggled))))
 
 /// Switching it keeps the power draw in step.
-/obj/machinery/portable_atmospherics/powered/pump/huge/set_on(value)
+/obj/machinery/portable_atmospherics/powered/pump/huge/set_on(value as num)
 	. = ..()
 	if(.)
 		set_use_power(1 + on)
 
 /// A huge pump takes the next number and carries it in its name once it is made.
-/obj/machinery/portable_atmospherics/powered/pump/huge/proc/number_huge_pump()
+/obj/machinery/portable_atmospherics/powered/pump/huge/proc/number_huge_pump() as null
 	id = gid
 	gid++
 
@@ -232,7 +233,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/pump/huge)
 	look.state((on && operable()) ? "siphon:1" : "siphon:0")
 
 /// One service interval while it is on: loose or dead, it switches off.
-/obj/machinery/portable_atmospherics/powered/pump/huge/proc/huge_step(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/pump/huge/proc/huge_step(datum/act/A) as null
 	if(!anchored || (!operable()))
 		set_on(0)
 		set_last_flow_rate(0)

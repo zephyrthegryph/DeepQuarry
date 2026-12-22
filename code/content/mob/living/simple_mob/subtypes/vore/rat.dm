@@ -108,8 +108,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/rat/tame)
 
 	if(hunger > 0 && life_since_foodscan++ > 5) //Only look for floor food when hungry.
 		life_since_foodscan = 0
-		for(var/obj/item/reagent_containers/food/snacks/S in oview(src,3)) //Accept thrown offerings and scavenge surroundings.
-			if(get_dist(src,S) <=1)
+		for(var/obj/item/reagent_containers/food/snacks/S in exterior_oview(src,3)) //Accept thrown offerings and scavenge surroundings.
+			if(exterior_dist(src,S) <=1)
 				visible_emote("hungrily devours \the [S].")
 				play_sfx(src, SFX_ITEMS_EATFOOD, volume = rand(10,50))
 				spent(S)
@@ -207,7 +207,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/rat/tame)
 			break
 	return T
 */
-/mob/living/simple_mob/vore/aggressive/rat/on_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/rat/on_death(gibbed as num)
 	play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK_LOUD, volume = 50)
 	..()
 
@@ -266,10 +266,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/rat/pet)
 	rolls(nameof(melee_damage_upper), PROC_REF(sibling_trait), from = list(nameof(sibling)))
 
 /// Which sibling it is (rolls()).
-/mob/living/simple_mob/vore/aggressive/rat/pet/var/sibling
+/mob/living/simple_mob/vore/aggressive/rat/pet/var/sibling //: text|null
 
 /// The sibling's name, story and (Brick's) build (rolls(), after the sibling).
-/mob/living/simple_mob/vore/aggressive/rat/pet/proc/sibling_trait(datum/roller/R, target)
+/mob/living/simple_mob/vore/aggressive/rat/pet/proc/sibling_trait(datum/roller/R, target) as num|text
 	switch(target)
 		if("name")
 			return sibling

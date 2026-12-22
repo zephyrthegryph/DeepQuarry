@@ -11,20 +11,20 @@
 // Canonical accessors; structural readers (walls, girders, doors, fuel) go
 // through these so the storage can change without touching every site.
 
-/proc/material_luminescence(datum/material/M)
+/proc/material_luminescence(datum/material/M) as num
 	return M ? M.trait(MT_LUMINESCENT) : 0
 
-/proc/material_radioactivity(datum/material/M)
+/proc/material_radioactivity(datum/material/M) as num
 	return M ? M.trait(MT_RADIOACTIVE) : 0
 
-/proc/material_toxicity(datum/material/M)
+/proc/material_toxicity(datum/material/M) as num
 	return M ? M.trait(MT_TOXIC) : 0
 
 // ---- Item application ------------------------------------------------------
 // Called from each material item's set_material once the material is assigned.
 // Configures the item's emissions (light now; rad/tox while carried).
 
-/datum/material/proc/apply_material_behaviors(obj/item/I)
+/datum/material/proc/apply_material_behaviors(obj/item/I) as null
 	if(!I)
 		return
 	// Geometry-specific consumers can override thickness; ordinary fabricated
@@ -44,11 +44,11 @@ CAPABILITY_TYPE(material_emission, CAP_MATERIAL_EMISSION, /datum/capability/mate
 /datum/capability/material_emission/entries()
 	return list(every(2 SECONDS, then(CAP_PROC(emission_tick))))
 
-/datum/capability/material_emission/proc/emission_tick(datum/act/timer/A)
+/datum/capability/material_emission/proc/emission_tick(datum/act/timer/A) as null
 	var/obj/item/I = A.holder
 	I.material_emission_step()
 
-/obj/item/proc/configure_material_behaviors(_lum = 0, _rad = 0, _tox = 0, colour = null)
+/obj/item/proc/configure_material_behaviors(_lum = 0 as num, _rad = 0 as num, _tox = 0 as num, colour = null as text) as null
 	var/old_luminescence = STATE_PEEK(src, item_material, mat_luminescence)
 	// A material that glows, irradiates and poisons nothing, on an item that never did: nothing to write, light or grant or revoke.
 	if(!_lum && !_rad && !_tox && !old_luminescence && !STATE_PEEK(src, item_material, mat_radioactivity) && !STATE_PEEK(src, item_material, mat_toxicity))
@@ -68,10 +68,10 @@ CAPABILITY_TYPE(material_emission, CAP_MATERIAL_EMISSION, /datum/capability/mate
 		revoke(src, /datum/capability/material_emission, src)
 
 /// TRUE while the item's material irradiates or poisons.
-/obj/item/proc/material_emitting()
+/obj/item/proc/material_emitting() as num
 	return granted(src, /datum/capability/material_emission)
 
-/obj/item/proc/material_emission_step()
+/obj/item/proc/material_emission_step() as null
 	var/obj/item/I = src
 	if(QDELETED(I))
 		return

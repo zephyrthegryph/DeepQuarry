@@ -1,27 +1,27 @@
 #define TO_HEX_DIGIT(n) ascii2text((n&15) + ((n&15)<10 ? 48 : 87))
 
-/icon/proc/MakeLying()
+/icon/proc/MakeLying() as /icon
 	var/icon/I = new(src,dir=SOUTH)
 	I.BecomeLying()
 	return I
 
-/icon/proc/BecomeLying()
+/icon/proc/BecomeLying() as null
 	Turn(90)
 	Shift(SOUTH,6)
 	Shift(EAST,1)
 
 // Multiply all alpha values by this float
-/icon/proc/ChangeOpacity(opacity = 1.0)
+/icon/proc/ChangeOpacity(opacity = 1.0 as num) as null
 	MapColors(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,opacity, 0,0,0,0)
 
 // Convert to grayscale
-/icon/proc/GrayScale()
+/icon/proc/GrayScale() as null
 	MapColors(0.3,0.3,0.3, 0.59,0.59,0.59, 0.11,0.11,0.11, 0,0,0)
 
-/icon/proc/ColorTone(tone)
+/icon/proc/ColorTone(tone as text) as null
 	GrayScale()
 
-	var/list/TONE = rgb2num(tone)
+	var/list/TONE /*: list(num) */ = rgb2num(tone)
 	var/gray = round(TONE[1]*0.3 + TONE[2]*0.59 + TONE[3]*0.11, 1)
 
 	var/icon/upper = (255-gray) ? new(src) : null
@@ -36,14 +36,14 @@
 		Blend(upper, ICON_ADD)
 
 // Take the minimum color of two icons; combine transparency as if blending with ICON_ADD
-/icon/proc/MinColors(icon)
+/icon/proc/MinColors(icon /*: /icon|/file|text */) as null
 	var/icon/I = new(src)
 	I.Opaque()
 	I.Blend(icon, ICON_SUBTRACT)
 	Blend(I, ICON_SUBTRACT)
 
 // Take the maximum color of two icons; combine opacity as if blending with ICON_OR
-/icon/proc/MaxColors(icon)
+/icon/proc/MaxColors(icon /*: /icon|/file|text */) as null
 	var/icon/I
 	if(isicon(icon))
 		I = new(icon)
@@ -59,29 +59,29 @@
 	Blend(I, ICON_OR)
 
 // make this icon fully opaque--transparent pixels become black
-/icon/proc/Opaque(background = "#000000")
+/icon/proc/Opaque(background /*: text */ = "#000000") as null
 	SwapColor(null, background)
 	MapColors(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,0, 0,0,0,1)
 
 // Change a grayscale icon into a white icon where the original color becomes the alpha
 // I.e., black -> transparent, gray -> translucent white, white -> solid white
-/icon/proc/BecomeAlphaMask()
+/icon/proc/BecomeAlphaMask() as null
 	SwapColor(null, "#000000ff")	// don't let transparent become gray
 	MapColors(0,0,0,0.3, 0,0,0,0.59, 0,0,0,0.11, 0,0,0,0, 1,1,1,0)
 
-/icon/proc/UseAlphaMask(mask)
+/icon/proc/UseAlphaMask(mask /*: /icon */) as null
 	Opaque()
 	AddAlphaMask(mask)
 
-/icon/proc/AddAlphaMask(mask)
+/icon/proc/AddAlphaMask(mask /*: /icon */) as null
 	var/icon/M = new(mask)
 	M.Blend("#ffffff", ICON_SUBTRACT)
 	// apply mask
 	Blend(M, ICON_ADD)
 
-/proc/BlendRGB(rgb1, rgb2, amount)
-	var/list/RGB1 = ReadRGB(rgb1)
-	var/list/RGB2 = ReadRGB(rgb2)
+/proc/BlendRGB(rgb1 as text, rgb2 as text, amount as num) as text
+	var/list/RGB1 /*: list(num) */ = ReadRGB(rgb1)
+	var/list/RGB2 /*: list(num) */ = ReadRGB(rgb2)
 
 	// add missing alpha if needed
 	if(!RGB1 || !RGB2) //Don't blend if we don't two! No use blending what we don't have!
@@ -100,7 +100,7 @@
 // Ported from /tg/station
 // Creates a single icon from a given /atom or /image.  Only the first argument is required.
 // appearance_flags indicates whether appearance_flags should be respected (at the cost of about 10-20% perf)
-/proc/getFlatIcon(image/appearance, defdir, deficon, defstate, defblend, start = TRUE, no_anim = FALSE, force_south = FALSE, appearance_flags = FALSE)
+/proc/getFlatIcon(image/appearance /*: /atom|/image */, defdir as num, deficon as num, defstate /*: text */, defblend /*: num */, start = TRUE as num, no_anim = FALSE as num, force_south = FALSE as num, appearance_flags = FALSE as num) as /icon
 	READS_FROM() // sampled: a flat icon is a picture of the appearance it is handed at this moment, never a value that follows it
 	// Loop through the underlays, then overlays, sorting them into the layers list
 	#define PROCESS_OVERLAYS_OR_UNDERLAYS(flat, process, base_layer) \
@@ -296,7 +296,7 @@
 	#undef PROCESS_OVERLAYS_OR_UNDERLAYS
 
 //getFlatIcon but generates an icon that can face ALL four directions. The only four.
-/proc/getCompoundIcon(atom/A)
+/proc/getCompoundIcon(atom/A) as /icon
 	var/icon/north = getFlatIcon(A,defdir=NORTH)
 	var/icon/south = getFlatIcon(A,defdir=SOUTH)
 	var/icon/east = getFlatIcon(A,defdir=EAST)
@@ -315,12 +315,12 @@
 	spent(west)
 	return full
 
-/proc/downloadImage(atom/A, dir, client/user)
+/proc/downloadImage(atom/A, dir as num, client/user) as null
 	var/icon/this_icon = getFlatIcon(A,defdir=dir)
 
 	user << ftp(this_icon,"[A.name].png")
 
-/proc/getHologramIcon(icon/A, safety=1, no_color = FALSE)//If safety is on, a new icon is not created.
+/proc/getHologramIcon(icon/A, safety=1 as num, no_color = FALSE as num) as /icon //If safety is on, a new icon is not created.
 	var/icon/flat_icon = safety ? A : new(A)//Has to be a new icon to not constantly change the same icon.
 	/* For AI Vore effects
 	if(!no_color)
@@ -332,26 +332,25 @@
 	return flat_icon
 
 //For photo camera.
-/proc/build_composite_icon(atom/A)
+/proc/build_composite_icon(atom/A) as /icon
 	var/icon/composite = icon(A.icon, A.icon_state, A.dir, 1)
 	for(var/image/I as anything in A.overlays)
 		composite.Blend(icon(I.icon, I.icon_state, I.dir, 1), ICON_OVERLAY)
 	return composite
 
-GLOBAL_LIST_EMPTY(icon_state_lists)
-/proc/adjust_brightness(color, value)
+/proc/adjust_brightness(color as text, value as num) as text
 	if (!color) return "#FFFFFF"
 	if (!value) return color
 
-	var/list/RGB = rgb2num(color)
+	var/list/RGB /*: list(num) */ = rgb2num(color)
 	RGB[1] = CLAMP(RGB[1]+value,0,255)
 	RGB[2] = CLAMP(RGB[2]+value,0,255)
 	RGB[3] = CLAMP(RGB[3]+value,0,255)
 	return rgb(RGB[1],RGB[2],RGB[3])
 
-/proc/sort_atoms_by_layer(list/atoms)
+/proc/sort_atoms_by_layer(list/atoms /*: list(/atom) */) as /list /*returns: list(/atom)*/
 	// Comb sort icons based on levels
-	var/list/result = atoms.Copy()
+	var/list/result /*: list(/atom) */ = atoms.Copy()
 	var/gap = result.len
 	var/swapped = 1
 	while (gap > 1 || swapped)
@@ -368,7 +367,7 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 				swapped = 1
 	return result
 
-/proc/gen_hud_image(file, person, state, plane)
+/proc/gen_hud_image(file /*: /icon */, person /*: /mob/living */, state as text, plane as num) as /image
 	var/image/img = image(file, person, state)
 	img.plane = plane //Thanks Byond.
 	img.layer = MOB_LAYER-0.2
@@ -378,7 +377,7 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 /// generates a filename for a given asset.
 /// like generate_asset_name(), except returns the rsc reference and the rsc file hash as well as the asset name (sans extension)
 /// used so that certain asset files dont have to be hashed twice
-/proc/generate_and_hash_rsc_file(file, dmi_file_path)
+/proc/generate_and_hash_rsc_file(file /*: /icon */, dmi_file_path as num|text) as /list /*returns: tuple(/file, text, text)*/
 	var/rsc_ref = fcopy_rsc(file)
 	var/hash
 	//if we have a valid dmi file path we can trust md5'ing the rsc file because we know it doesnt have the bug described in http://www.byond.com/forum/post/2611357
@@ -389,58 +388,34 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 
 	return list(rsc_ref, hash, "asset.[hash]")
 
-/// Gets a dummy savefile for usage in icon generation.
-/// The ten scratch files are made once and kept open: a caller writes its own entry, which replaces what the last caller left there, so
-/// nothing is deleted or created per call (a join makes three icon2base64() calls, and a delete and create on disk cost several ms each).
-/proc/get_dummy_savefile(from_failure = FALSE)
-	var/static/slot = 0 // one of ten rotating scratch files, not an entity id
-	var/static/list/scratch_files // built on first use: the first caller can run before static initialisers
-	if(!scratch_files)
-		scratch_files = new /list(10)
-	slot = (slot % 10) + 1
-	var/savefile/scratch = scratch_files[slot]
-	if(scratch)
-		return scratch
-	// scratch_tag makes this path unique per DreamDaemon process: two
-	// worlds that happen to share a working directory (a sharded dm-test run
-	// boots N worlds in the same worktree) would otherwise round-robin
-	// through the SAME tmp/dummy-save-N.sav paths and race each other for
-	// the file (observed as "cannot open savefile buffer dummy for write").
-	var/savefile_path = "tmp/dummy-save-[GLOB.scratch_tag]-[slot].sav"
-	try
-		if(fexists(savefile_path))
-			fdel(savefile_path)
-		scratch = new /savefile(savefile_path)
-		scratch_files[slot] = scratch
-		return scratch
-	catch(var/exception/error)
-		// if we failed to create a dummy once, try again; maybe someone slept somewhere they shouldnt have
-		if(from_failure) // this *is* the retry, something fucked up
-			throw EXCEPTION("get_dummy_savefile failed to create a dummy savefile: '[error]'")
-		return get_dummy_savefile(from_failure = TRUE)
-
 /// Generate a filename for this asset
 /// The same asset will always lead to the same asset name
 /// (Generated names do not include file extention.)
-/proc/generate_asset_name(file)
+/proc/generate_asset_name(file /*: /atom|/image|/icon|/file|text */) as text
 	return "asset.[md5(fcopy_rsc(file))]"
 
 /**
- * Converts an icon to base64. Operates by putting the icon in the iconCache savefile,
+ * Converts an icon to base64. Operates by putting the icon in a temporary savefile,
  * exporting it as text, and then parsing the base64 from that.
  * (This relies on byond automatically storing icons in savefiles as base64)
  */
-/proc/icon2base64(icon/icon)
+/proc/icon2base64(icon/icon) as num|text
 	if (!isicon(icon))
 		return FALSE
-	var/savefile/dummySave = get_dummy_savefile()
+	// Export is synchronous. Reuse one anonymous buffer per world so an
+	// icon is never passed to the named savefile's binary persistence codec.
+	var/static/savefile/dummySave
+	if(!dummySave)
+		dummySave = new /savefile()
 	WRITE_FILE(dummySave["dummy"], icon)
 	var/iconData = dummySave.ExportText("dummy")
-	var/list/partial = splittext(iconData, "{")
+	var/list/partial /*: list(text) */ = splittext(iconData, "{")
+	if(length(partial) < 2)
+		return FALSE // No encoded icon in the export. Allow the caller to retry.
 	return replacetext(copytext_char(partial[2], 3, -5), "\n", "") //if cleanup fails we want to still return the correct base64
 
 ///given a text string, returns whether it is a valid dmi icons folder path
-/proc/is_valid_dmi_file(icon_path)
+/proc/is_valid_dmi_file(icon_path as text) as num
 	if(!istext(icon_path) || !length(icon_path))
 		return FALSE
 
@@ -456,7 +431,7 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 /// but stringifying rsc references returns a dmi file path
 /// ONLY if that icon represents a completely unchanged dmi file from when the game was compiled.
 /// so if the given object is associated with an icon that was in the rsc when the game was compiled, this returns a path. otherwise it returns ""
-/proc/get_icon_dmi_path(icon/icon)
+/proc/get_icon_dmi_path(icon/icon /*: /atom|/image|/mutable_appearance|/icon */) as num|text
 	/// the dmi file path we attempt to return if the given object argument is associated with a stringifiable icon
 	/// if successful, this looks like "icons/path/to/dmi_file.dmi"
 	var/icon_path = ""
@@ -499,13 +474,13 @@ GLOBAL_LIST_EMPTY(icon_state_lists)
 
 // FluffStation icon pipeline caches (shared caches, doc/rewrite/caching.md). Every one is keyed by the source path text and never invalidated: a
 // DMI file does not change while the world runs, so a hit is the builder's value for that path.
-DECLARE_SHARED_CACHE(icon_resolved_path, GLOBAL_PROC_REF(build_resolved_icon_path), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_dmi_metadata, GLOBAL_PROC_REF(build_icon_metadata), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_state_names, GLOBAL_PROC_REF(build_icon_state_names), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_state_set, GLOBAL_PROC_REF(build_icon_state_set), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_state_dir_counts, GLOBAL_PROC_REF(build_icon_state_dir_counts), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_size, GLOBAL_PROC_REF(build_icon_size), SC_NEVER)
-DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_NEVER)
+DECLARE_SHARED_CACHE(icon_resolved_path, GLOBAL_PROC_REF(build_resolved_icon_path), SC_NEVER) //: list(text = text)
+DECLARE_SHARED_CACHE(icon_dmi_metadata, GLOBAL_PROC_REF(build_icon_metadata), SC_NEVER) //: list(text = json)
+DECLARE_SHARED_CACHE(icon_state_names, GLOBAL_PROC_REF(build_icon_state_names), SC_NEVER) //: list(text = list(text))
+DECLARE_SHARED_CACHE(icon_state_set, GLOBAL_PROC_REF(build_icon_state_set), SC_NEVER) //: list(text = list(text = num))
+DECLARE_SHARED_CACHE(icon_state_dir_counts, GLOBAL_PROC_REF(build_icon_state_dir_counts), SC_NEVER) //: list(text = list(text = num))
+DECLARE_SHARED_CACHE(icon_size, GLOBAL_PROC_REF(build_icon_size), SC_NEVER) //: list(text = list(num))
+DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_NEVER) //: list(text = list(num))
 
 /// Resolves a DMI source path to a file rust-g can read.
 ///
@@ -519,10 +494,10 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 ///
 /// Returns the on-disk path rust-g can use, or the original path unchanged when
 /// neither location exists (callers may then fail gracefully or crash on their own).
-/proc/resolve_icon_dmi_path(path)
+/proc/resolve_icon_dmi_path(path as num|text) as text
 	return CACHED(icon_resolved_path, "[path]")
 
-/proc/build_resolved_icon_path(path)
+/proc/build_resolved_icon_path(path as text) as text
 	var/out = path
 	if(!rustg_file_exists(path))
 		var/gen_path = "icons/gen/[path]"
@@ -530,7 +505,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 			out = gen_path
 	return out
 
-/proc/build_icon_metadata(file_string)
+/proc/build_icon_metadata(file_string as num|text) as /list /*returns: list(text = json)*/
 	// Resolve the on-disk path; handles icons/gen/ fallback for repacked DMIs.
 	var/resolved = resolve_icon_dmi_path(file_string)
 	var/list/metadata_result = rustg_dmi_read_metadata(resolved)
@@ -543,14 +518,14 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 ///
 /// If you want a stack trace to be output when the given state/file doesn't exist, use
 /// `/proc/icon_exists_or_scream()`.
-/proc/icon_exists(file, state)
+/proc/icon_exists(file /*: /icon|/file|text */, state as text) as num
 	if(isnull(file) || isnull(state))
 		return FALSE //This is common enough that it shouldn't panic, imo.
 	var/list/known = icon_state_set_of(file)
 	return !isnull(known[state])
 
 /// Cached, rustg-based alternative to icon_states(). The list is shared: copy it before changing it.
-/proc/icon_states_fast(file) as /list
+/proc/icon_states_fast(file /*: /icon|/file|text */) as /list /*returns: list(text)*/
 	if(isnull(file))
 		return null
 	if(!icon_has_stable_key(file))
@@ -560,7 +535,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 
 /// Whether the state `state` of `file` has more than its south frame (north, east or west). A file's DMI metadata says how many directions
 /// each state has; a runtime icon has none, so it is asked the slow way: whether the state exists when read for each of those directions.
-/proc/icon_state_has_directions(file, state)
+/proc/icon_state_has_directions(file /*: /file */, state as text) as num
 	if(icon_has_stable_key(file))
 		var/list/dir_counts = CACHED_KEY(icon_state_dir_counts, "[file]", file)
 		var/dirs = dir_counts?[state]
@@ -571,16 +546,16 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 /// Whether an icon argument names a file on disk, so its text form identifies it. A runtime /icon and a dynamic rsc
 /// file (a generated body icon) stringify to nothing or to something shared, so keying a cache by that text would hand
 /// one icon the state list of another.
-/proc/icon_has_stable_key(file)
+/proc/icon_has_stable_key(file /*: /file */) as num
 	return istext(file) || (isfile(file) && length("[file]") > 0)
 
 /// The states of an icon file as a lookup (state name -> TRUE). Shared: never written.
-/proc/icon_state_set_of(file)
+/proc/icon_state_set_of(file /*: /icon|/file|text */) as /list /*returns: list(text = num)*/
 	if(!icon_has_stable_key(file))
 		return build_icon_state_set(file)
 	return CACHED_KEY(icon_state_set, "[file]", file)
 
-/proc/build_icon_state_set(file)
+/proc/build_icon_state_set(file /*: /icon|/file|text */) as /list /*returns: list(text = num)*/
 	. = list()
 	for(var/istate in icon_states_fast(file))
 		.[istate] = TRUE
@@ -592,24 +567,24 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
  *
  * @return size of the sprite in tiles
  */
-/proc/get_size_in_tiles(obj/target)
+/proc/get_size_in_tiles(obj/target) as num
 	var/icon/size_check = icon(target.icon, target.icon_state)
 	var/size = size_check.Width() / ICON_SIZE_X
 
 	return size
 
 /// Returns a list containing the width and height of an icon file, without using rustg for pure function calls
-/proc/get_icon_dimensions_pure(icon_path)
+/proc/get_icon_dimensions_pure(icon_path /*: /icon|/file|text */) as /list /*returns: record(width = num, height = num)*/
 	// Dynamic icons are an unbounded concept cache identity wise (see get_icon_dimensions()): never cached.
 	if (!isfile(icon_path) || !length("[icon_path]"))
 		return build_icon_size_pure(icon_path)
 	return CACHED_KEY(icon_size_pure, "[icon_path]", icon_path)
 
-/proc/build_icon_size_pure(icon_path)
+/proc/build_icon_size_pure(icon_path /*: /icon|/file|text */) as /list /*returns: list(text = num)*/
 	var/icon/my_icon = icon(icon_path)
 	return list("width" = my_icon.Width(), "height" = my_icon.Height())
 
-/proc/AverageColor(icon/I, accurate = 0, ignoreGreyscale = 0)
+/proc/AverageColor(icon/I, accurate = 0 as num, ignoreGreyscale = 0 as num) as text
 //Accurate: Use more accurate color averaging, usually has better results and prevents muddied or overly dark colors. Mad thanks to wwjnc.
 //ignoreGreyscale: Excempts greyscale colors from the color list, useful for filtering outlines or plate overlays.
 	var/list/colors = ListColors(I, ignoreGreyscale)
@@ -617,7 +592,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 		return null
 
 	var/list/colorsum = list(0, 0, 0) //Holds the sum of the RGB values to calculate the average
-	var/list/RGB = list(0, 0, 0) //Temp list for each color
+	var/list/RGB /*: list(num) */ = list(0, 0, 0) //Temp list for each color
 	var/total = colors.len
 
 	var/final_average
@@ -637,7 +612,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 		final_average = rgb(colorsum[1]/total, colorsum[2]/total, colorsum[3]/total)
 	return final_average
 
-/proc/ListColors(icon/I, ignoreGreyscale = 0)
+/proc/ListColors(icon/I, ignoreGreyscale = 0 as num) as /list /*returns: list(text)*/
 	var/list/colors = list()
 	for(var/x_pixel = 1 to I.Width())
 		for(var/y_pixel = 1 to I.Height())
@@ -648,14 +623,14 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 				colors.Add(this_color)
 	return colors
 
-/proc/empty_Y_space(icon/I) //Returns the amount of lines containing only transparent pixels in an icon, starting from the bottom
+/proc/empty_Y_space(icon/I) as num //Returns the amount of lines containing only transparent pixels in an icon, starting from the bottom
 	for(var/y_pixel = 1 to I.Height())
 		for(var/x_pixel = 1 to I.Width())
 			if (I.GetPixel(x_pixel, y_pixel))
 				return y_pixel - 1
 	return null
 
-/proc/ReadRGB(rgb)
+/proc/ReadRGB(rgb /*: list(num)|text */) as /list /*returns: list(num)*/
 	if(!rgb)
 		return
 
@@ -722,7 +697,7 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 /// Save file as an external file then md5 it.
 /// Used because md5ing files stored in the rsc sometimes gives incorrect md5 results.
 /// https://www.byond.com/forum/post/2611357
-/proc/md5asfile(file)
+/proc/md5asfile(file /*: /file */) as text
 	var/static/notch = 0
 	var/filename = "tmp/md5asfile.[world.realtime].[world.timeofday].[world.time].[world.tick_usage].[notch]"
 	notch = WRAP(notch+1, 0, 2**15)
@@ -731,5 +706,5 @@ DECLARE_SHARED_CACHE(icon_size_pure, GLOBAL_PROC_REF(build_icon_size_pure), SC_N
 	fdel(filename)
 
 /// Returns the md5 of a file at a given path.
-/proc/md5filepath(path)
+/proc/md5filepath(path as text) as text
 	. = md5(file(path))

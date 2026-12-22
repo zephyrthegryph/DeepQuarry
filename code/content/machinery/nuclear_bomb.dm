@@ -1,4 +1,4 @@
-GLOBAL_VAR(bomb_set)
+GLOBAL_VAR(bomb_set) //: num|null
 
 /obj/machinery/nuclearbomb
 	// The armed device owns its detonation lifecycle; ambient blasts cannot remove it.
@@ -19,10 +19,10 @@ GLOBAL_VAR(bomb_set)
 	var/yes_code = 0.0 as num
 	var/safety = 1.0 as num
 	var/obj/item/disk/nuclear/auth
-	var/list/wires_list
-	var/light_wire
-	var/safety_wire
-	var/timing_wire
+	var/list/wires_list //: list(text = num)
+	var/light_wire //: text|null
+	var/safety_wire //: text|null
+	var/timing_wire //: text|null
 	var/removal_stage = 0 as num // 0 is no removal, 1 is covers removed, 2 is covers open,
 	  					// 3 is sealant open, 4 is unwrenched, 5 is removed from bolts.
 	// TGUI: which view the same TGUI window shows. attack_hand sets
@@ -31,7 +31,7 @@ GLOBAL_VAR(bomb_set)
 	var/wire_view = FALSE as num
 	use_power = USE_POWER_OFF
 
-/obj/machinery/nuclearbomb/proc/seed_wire_states()
+/obj/machinery/nuclearbomb/proc/seed_wire_states() as null
 	set_wires_list_at("Red", 0)
 	set_wires_list_at("Blue", 0)
 	set_wires_list_at("Green", 0)
@@ -40,37 +40,37 @@ GLOBAL_VAR(bomb_set)
 	set_wires_list_at("Black", 0)
 	set_wires_list_at("Pearl", 0)
 
-/obj/machinery/nuclearbomb/proc/roll_initial_code(datum/roller/R)
+/obj/machinery/nuclearbomb/proc/roll_initial_code(datum/roller/R) as text
 	return "[R.number(10000, 99999)]"
 
-/obj/machinery/nuclearbomb/proc/roll_initial_light_wire(datum/roller/R)
+/obj/machinery/nuclearbomb/proc/roll_initial_light_wire(datum/roller/R) as text
 	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl"))
 
-/obj/machinery/nuclearbomb/proc/roll_initial_timing_wire(datum/roller/R)
+/obj/machinery/nuclearbomb/proc/roll_initial_timing_wire(datum/roller/R) as text
 	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl") - light_wire)
 
-/obj/machinery/nuclearbomb/proc/roll_initial_safety_wire(datum/roller/R)
+/obj/machinery/nuclearbomb/proc/roll_initial_safety_wire(datum/roller/R) as text
 	return R.choose(list("Red", "Blue", "Green", "Marigold", "Black", "Fuschia", "Pearl") - light_wire - timing_wire)
 
-/obj/machinery/nuclearbomb/proc/work_step(datum/act/timer/A)
+/obj/machinery/nuclearbomb/proc/work_step(datum/act/timer/A) as num
 	if(timing)
 		GLOB.bomb_set = 1 //So long as there is one nuke timing, it means one nuke is armed.
 		set_timeleft(timeleft - 1)
 		play_sfx(src, SFX_ITEMS_TIMER)
 		if(timeleft <= 0)
 			explode()
-		for(var/mob/M in viewers(1, src))
+		for(var/mob/M in exterior_viewers(1, src))
 			if((M.client && M.check_current_machine(src)))
 				attack_hand(M)
 	return PROCESS_KILL
 
 
-/obj/machinery/nuclearbomb/proc/is_extended(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/is_extended(datum/act/op/A) /*returns: path*/
 	if(extended)
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/nuclearbomb/proc/interaction_insert_disk(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/interaction_insert_disk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!insert_auth_disk(user, O))
@@ -79,14 +79,14 @@ GLOBAL_VAR(bomb_set)
 	return TRUE
 
 /// Check the disk's actual source before recording its authentication relation.
-/obj/machinery/nuclearbomb/proc/insert_auth_disk(mob/user, obj/item/disk)
+/obj/machinery/nuclearbomb/proc/insert_auth_disk(mob/user, obj/item/disk) as num
 	if(!own_bring_in(src, nameof(auth), disk, null, user, TRUE, null, FALSE))
 		return FALSE
 	rel_set(src, nameof(auth), disk)
 	return TRUE
 
 /// Without the authentication disk in, the panel stays locked in (and buzzes).
-/obj/machinery/nuclearbomb/proc/panel_auth_refusal(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/panel_auth_refusal(datum/act/op/A) as text
 	if(read_once(auth()))
 		return null
 	return "\the [src] emits a buzzing noise, the panel staying locked in"
@@ -96,13 +96,13 @@ GLOBAL_VAR(bomb_set)
 	..()
 	look.overlay("npanel_open", when = (opened == 1))
 
-/obj/machinery/nuclearbomb/proc/panel_opened(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/panel_opened(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	add_fingerprint(A.actor)
 	to_chat(A.actor, "You unscrew the control panel of [src].")
 	return OP_OK
 
-/obj/machinery/nuclearbomb/proc/panel_closed(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/panel_closed(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	add_fingerprint(A.actor)
 	to_chat(A.actor, "You screw the control panel of [src] back on.")
@@ -111,37 +111,37 @@ GLOBAL_VAR(bomb_set)
 	return OP_OK
 
 /// The wirecutters or a multitool: behind the open cover, the wiring window.
-/obj/machinery/nuclearbomb/proc/wire_tool_used(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/wire_tool_used(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(opened == 1)
 		nukehack_win(A.actor)
 	return OP_OK
 
 /// Each removal step leaves the worker's prints on the bomb.
-/obj/machinery/nuclearbomb/proc/removal_started(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/removal_started(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	var/obj/item/tool = A.held
 	if(tool && sounds_of(tool).use)
 		playsound(src, sounds_of(tool).use, 50, 1)
 	return OP_OK
 
-/obj/machinery/nuclearbomb/proc/covers_cut_begins(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/covers_cut_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start cutting loose the anchoring bolt covers with %I%...", "%U% starts cutting loose the anchoring bolt covers on %T%.")
 
-/obj/machinery/nuclearbomb/proc/covers_forced_begins(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/covers_forced_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start forcing open the anchoring bolt covers with %I%...", "%U% starts forcing open the bolt covers on %T%.")
 
-/obj/machinery/nuclearbomb/proc/sealant_cut_begins(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/sealant_cut_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start cutting apart the anchoring system's sealant with %I%...", "%U% starts cutting apart the anchoring system sealant on %T%.")
 
-/obj/machinery/nuclearbomb/proc/bolts_unwrenched_begins(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/bolts_unwrenched_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin unwrenching the anchoring bolts...", "%U% begins unwrenching the anchoring bolts on %T%.")
 
-/obj/machinery/nuclearbomb/proc/lift_begins(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/lift_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin lifting the device off the anchors...", "%U% begins lifting %T% off of the anchors.")
 
 /// Lifted off its anchors, the bomb can be moved.
-/obj/machinery/nuclearbomb/proc/lifted_off(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/lifted_off(datum/act/op/A) as num
 	set_anchored(FALSE)
 	return OP_OK
 
@@ -149,7 +149,7 @@ GLOBAL_VAR(bomb_set)
 // of NuclearBomb.tsx; nukehack_win switches to the wire-defusion view of
 // the same window. All keypad/auth/timer/safety/anchor and wire/pulse
 // actions are dispatched via tgui_act below.
-/obj/machinery/nuclearbomb/proc/interaction_use(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(extended)
 		if(!ishuman(user))
@@ -215,22 +215,22 @@ MSG_DEF(nuclearbomb/bolts_unwrenched, "You unwrench the anchoring bolts.", "%U% 
 MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and lift it off its anchors. You can now move it!", "%U% crowbars %T% off of the anchors. It can now be moved.")
 
 /// The panel answers someone who can move and act and stands next to the bomb (a remote link, an AI's, works it from anywhere).
-/obj/machinery/nuclearbomb/proc/bomb_reachable(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/bomb_reachable(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return MSG(nuclearbomb/unreachable)
-	return (get_dist(src, user) <= 1 || (A.authority & AUTH_REMOTE_ACCESS)) ? null : MSG(nuclearbomb/unreachable)
+	return (exterior_dist(src, user) <= 1 || (A.authority & AUTH_REMOTE_ACCESS)) ? null : MSG(nuclearbomb/unreachable)
 
 /// Whoever presses a button leaves their prints on the bomb.
-/obj/machinery/nuclearbomb/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /obj/machinery/nuclearbomb/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = num|text))|num|text) */ = list()
 	data["wire_view"] = !!wire_view
 	data["lighthack"] = !!lighthack
-	var/list/wires_out = list()
+	var/list/wires_out /*: list(list(text = num|text)) */ = list()
 	for(var/wire in wires_list)
 		wires_out += list(list(
 			"name" = wire,
@@ -266,7 +266,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	return data
 
 
-/obj/machinery/nuclearbomb/proc/ui_act_auth(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/ui_act_auth(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(auth())
 		auth().forceMove(src.loc)
@@ -278,7 +278,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 			insert_auth_disk(user, I)
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_type(datum/act/op/A, raw_key)
+/obj/machinery/nuclearbomb/proc/ui_act_type(datum/act/op/A, raw_key) as num
 	if(!auth())
 		return TRUE
 	var/key = raw_key
@@ -297,7 +297,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 			set_code("ERROR")
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_time(datum/act/op/A, raw_delta)
+/obj/machinery/nuclearbomb/proc/ui_act_time(datum/act/op/A, raw_delta as num) as num
 	if(!auth() || !yes_code)
 		return TRUE
 	var/delta = raw_delta
@@ -305,7 +305,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	set_timeleft(min(max(round(timeleft), 60), 600))
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_timer(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/ui_act_timer(datum/act/op/A) as num
 	if(!auth() || !yes_code || timing == -1.0 || safety) // the window greys the button while the safety is on
 		return TRUE
 	set_timing(!timing)
@@ -325,7 +325,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 			set_icon_state("nuclearbomb1")
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_safety(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/ui_act_safety(datum/act/op/A) as num
 	if(!auth() || !yes_code)
 		return TRUE
 	set_safety(!safety)
@@ -335,7 +335,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		set_security_level("red")
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_anchor(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/ui_act_anchor(datum/act/op/A) as num
 	if(!auth() || !yes_code)
 		return TRUE
 	if(removal_stage == 5)
@@ -349,7 +349,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		visible_message(span_warning("The anchoring bolts slide back into the depths of [src]."))
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_wire(datum/act/op/A, raw_wire)
+/obj/machinery/nuclearbomb/proc/ui_act_wire(datum/act/op/A, raw_wire) as num
 	var/mob/user = A.actor
 	var/wire = raw_wire
 	if(!(wire in wires_list))
@@ -371,7 +371,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		set_lighthack(!lighthack)
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/ui_act_pulse(datum/act/op/A, raw_wire)
+/obj/machinery/nuclearbomb/proc/ui_act_pulse(datum/act/op/A, raw_wire) as num
 	var/mob/user = A.actor
 	var/wire = raw_wire
 	if(!(wire in wires_list))
@@ -399,14 +399,14 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 			visible_message(span_notice("The [src] emits a quiet whirling noise!"))
 	return TRUE
 
-/obj/machinery/nuclearbomb/proc/nukehack_win(mob/user as mob)
+/obj/machinery/nuclearbomb/proc/nukehack_win(mob/user as mob) as null
 	// wire-defusion view of the same TGUI window. Setting wire_view
 	// before re-opening swaps the React-side view.
 	set_wire_view(TRUE)
 	tgui_interact(user)
 
 /// Requirement: only something with hands can adjust the panels.
-/obj/machinery/nuclearbomb/proc/can_make_deployable(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/can_make_deployable(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(!read_once(user.canmove) || user.stat || user.restrained())
 		return null // the effect declines silently
@@ -414,7 +414,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 		return "you don't have the dexterity to do this"
 	return null
 
-/obj/machinery/nuclearbomb/proc/interaction_make_deployable(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/interaction_make_deployable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return TRUE
@@ -427,7 +427,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	return TRUE
 
 #define NUKERANGE 80
-/obj/machinery/nuclearbomb/proc/explode()
+/obj/machinery/nuclearbomb/proc/explode() as null
 	if(safety)
 		set_timing(0)
 		return
@@ -442,7 +442,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 	after(src, 10 SECONDS, PROC_REF(detonate))
 
 /// Ten seconds after the alarm: the blast, the cinematic and the round outcome.
-/obj/machinery/nuclearbomb/proc/detonate()
+/obj/machinery/nuclearbomb/proc/detonate() as null
 
 	var/off_station = 0
 	var/turf/bomb_location = get_turf(src)
@@ -459,7 +459,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 				ticker_mode():syndies_didnt_escape = (syndie_location.z > 1 ? 0 : 1)	//muskets will make me change this, but it will do for now
 			ticker_mode():nuke_off_station = off_station
 
-		var/datum/cinematic/cinematic_type
+		var/datum/cinematic/cinematic_type /*: path /datum/cinematic */
 		switch(off_station)
 			if(0)
 				cinematic_type = ticker_mode().name == "mercenary" ? /datum/cinematic/nuke/ops_victory : /datum/cinematic/nuke/self_destruct
@@ -473,7 +473,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 
 /// A nuke's blast, after its cinematic's intro: kills the station for a self-destruct hit,
 /// then settles the round.
-/proc/nuke_blast_aftermath(off_station, mercenary)
+/proc/nuke_blast_aftermath(off_station, mercenary) as null
 	if(off_station == 0 && !mercenary)
 		// FIXME: Probably a better way
 		for(var/mob/living/M in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
@@ -501,7 +501,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 				GLOB.blackbox.save_all_data_to_sql()
 			after(null, 30 SECONDS, GLOBAL_PROC_REF(nuke_reboot))
 
-/proc/nuke_reboot()
+/proc/nuke_reboot() as null
 	log_game("Rebooting due to nuclear detonation")
 	world.Reboot()
 
@@ -510,7 +510,7 @@ MSG_DEF(nuclearbomb/lifted, "You jam the crowbar under the nuclear device and li
 REGISTRY_MEMBERSHIP(/obj/item/disk/nuclear, REGISTRY_NUKE_DISKS)
 
 // the last disk respawns at a blob start.
-/obj/item/disk/nuclear/on_destroy(force)
+/obj/item/disk/nuclear/on_destroy(force as num)
 	if(!REGISTRY_COUNT(REGISTRY_NUKE_DISKS) && GLOB.blobstart.len > 0)
 		var/obj/D = new /obj/item/disk/nuclear(pick(GLOB.blobstart))
 		message_admins("[src], the last authentication disk, has been destroyed. Spawning [D] at ([D.x], [D.y], [D.z]).")
@@ -524,17 +524,17 @@ REGISTRY_MEMBERSHIP(/obj/item/disk/nuclear, REGISTRY_NUKE_DISKS)
 /obj/machinery/nuclearbomb/step_start_condition()
 	return timing
 
-/obj/machinery/nuclearbomb/proc/toggle_lighthack()
+/obj/machinery/nuclearbomb/proc/toggle_lighthack() as null
 	set_lighthack(!lighthack)
 
-/obj/machinery/nuclearbomb/proc/toggle_safety()
+/obj/machinery/nuclearbomb/proc/toggle_safety() as null
 	set_safety(!safety)
 
 /// auth (a relation view: it reads null once the target is deleted).
 /obj/machinery/nuclearbomb/proc/auth() as /obj/item/disk/nuclear
 	return auth
 
-/obj/machinery/nuclearbomb/proc/actor_may_act(datum/act/op/A)
+/obj/machinery/nuclearbomb/proc/actor_may_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())

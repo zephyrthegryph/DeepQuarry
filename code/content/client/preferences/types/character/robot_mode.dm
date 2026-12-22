@@ -24,10 +24,10 @@
 /datum/preference/text/human/play_mode/create_default_value()
 	return "human"
 
-/datum/preference/text/human/play_mode/is_valid(value)
+/datum/preference/text/human/play_mode/is_valid(value as text)
 	return value == "human" || value == "robot" || value == "pai"
 
-/datum/preference/text/human/play_mode/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/play_mode/apply_to_human(mob/living/carbon/human/target, value as text)
 	// UI-only preference. The cyborg/pAI spawn flow is driven by job priority
 	// + chargen robot_module/robot_chassis, not by this pref directly.
 	return

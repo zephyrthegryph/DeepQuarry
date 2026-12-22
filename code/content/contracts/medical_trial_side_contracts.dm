@@ -7,17 +7,17 @@
 /datum/contract_document
 	/// The paper this document state belongs to.
 	var/obj/item/paper/holder
-	var/contract_id
-	var/document_kind
-	var/destination
+	var/contract_id //: text|null
+	var/document_kind //: text|null
+	var/destination //: num|text|null
 	var/submitted = FALSE as num
-	var/list/payload
-	var/evidence_id
+	var/list/payload //: record(subject_id = num|text|null, issuer_account = num|null, * = json)
+	var/evidence_id //: text|null
 
 CAPABILITIES(/datum/contract_document)
 	ref_one(nameof(holder), /obj/item/paper)
 
-/datum/contract_document/New(obj/item/paper/new_holder, _contract_id, _document_kind, _destination, list/_payload)
+/datum/contract_document/New(obj/item/paper/new_holder, _contract_id as text, _document_kind as text, _destination as num|text, list/_payload /*: record(subject_id = num|text|null, issuer_account = num|null, * = json) */)
 	. = ..()
 	if(!istype(new_holder))
 		log_runtime("contract_document: cannot attach to [new_holder]; discarded")
@@ -49,11 +49,11 @@ CAPABILITIES(/datum/contract_document)
 	), "document-created:[evidence_id]", holder)
 
 // releases its evidence id.
-/datum/contract_document/on_destroy(force)
+/datum/contract_document/on_destroy(force as num)
 	SScontracts?.release_evidence(evidence_id)
 	..()
 
-/proc/create_contract_document(atom/location, document_name, document_info, contract_id, document_kind, destination, list/payload)
+/proc/create_contract_document(atom/location, document_name as text, document_info as text, contract_id as text, document_kind as text, destination as text, list/payload /*: record(subject_id = num|text|null, issuer_account = num|null, * = json) */) as /obj/item/paper
 	var/obj/item/paper/document = new(location)
 	document.name = document_name
 	document.set_info(document_info)
@@ -61,16 +61,16 @@ CAPABILITIES(/datum/contract_document)
 	return document
 
 /datum/contract/medical_trial_personal
-	var/linked_trial_id
-	var/target_ref
-	var/target_name
-	var/action_key
+	var/linked_trial_id //: text|null
+	var/target_ref //: text|null
+	var/target_name //: text|null
+	var/action_key //: text|null
 	var/datum/contract_requirement/event_count/action_requirement
 
 CAPABILITIES(/datum/contract/medical_trial_personal)
 	ref_one(nameof(action_requirement), /datum/contract_requirement/event_count)
 
-/datum/contract/medical_trial_personal/proc/initialize_side_contract()
+/datum/contract/medical_trial_personal/proc/initialize_side_contract() as null
 	scope = CONTRACT_SCOPE_PERSONAL
 	station_share = 0
 	department_share = 0
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	action_requirement.description = "Remittance is contingent upon verified receipt through the station fax or outbound freight network."
 	add_requirement(action_requirement)
 
-/datum/contract/medical_trial_personal/proc/complete_action(account_number, detail)
+/datum/contract/medical_trial_personal/proc/complete_action(account_number as num, detail as text) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || account_number != owner_account_number)
 		return FALSE
 	var/completed = !!emit_contract_event(CONTRACT_EVENT_CONTRACT_ACTION_ACCEPTED, list(
@@ -118,10 +118,10 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	max_simultaneous = 32
 	contract_type = /datum/contract/medical_trial_personal
 
-/datum/contract_definition/medical_trial_coverup/is_available(list/context)
+/datum/contract_definition/medical_trial_coverup/is_available(list/context /*: list(text = json|path|/datum) */)
 	return medical_trial_side_offer_available(context, REPUTATION_FACTION_VEYMED, REPUTATION_NEUTRAL)
 
-/datum/contract_definition/medical_trial_coverup/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/medical_trial_coverup/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	medical_trial_configure_personal(contract, context, MEDICAL_SIDE_COVERUP)
 	contract.title = "Suppress Consent Record: [context["target_name"]]"
 	contract.personal_reputation_reward = 12
@@ -138,10 +138,10 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	max_simultaneous = 32
 	contract_type = /datum/contract/medical_trial_personal
 
-/datum/contract_definition/medical_trial_advocate/is_available(list/context)
+/datum/contract_definition/medical_trial_advocate/is_available(list/context /*: list(text = json|path|/datum) */)
 	return medical_trial_side_offer_available(context, REPUTATION_FACTION_WORKERS_UNION, REPUTATION_UNFRIENDLY)
 
-/datum/contract_definition/medical_trial_advocate/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/medical_trial_advocate/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	medical_trial_configure_personal(contract, context, MEDICAL_SIDE_ADVOCATE)
 	contract.title = "Protect Consent Record: [context["target_name"]]"
 	contract.personal_reputation_reward = 10
@@ -156,12 +156,12 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	max_simultaneous = 32
 	contract_type = /datum/contract/medical_trial_personal
 
-/datum/contract_definition/medical_trial_espionage/is_available(list/context)
+/datum/contract_definition/medical_trial_espionage/is_available(list/context /*: list(text = json|path|/datum) */)
 	return medical_trial_side_offer_available(context, context?["sponsor_faction"], REPUTATION_NEUTRAL)
 
-/datum/contract_definition/medical_trial_espionage/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/medical_trial_espionage/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	medical_trial_configure_personal(contract, context, MEDICAL_SIDE_ESPIONAGE)
-	contract.issuer_faction = context?["sponsor_faction"] || pick(REPUTATION_FACTION_VEYMED, REPUTATION_FACTION_ECLIPSE)
+	contract.issuer_faction = text_or_null(context?["sponsor_faction"]) || pick(REPUTATION_FACTION_VEYMED, REPUTATION_FACTION_ECLIPSE)
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.issuer_faction]
 	contract.issuer_name = "[faction?.name || "Commercial competitor"] Special Acquisitions"
 	contract.personal_reputation_reward = 14
@@ -178,27 +178,27 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	max_simultaneous = 32
 	contract_type = /datum/contract/medical_trial_personal
 
-/datum/contract_definition/medical_trial_autopsy/is_available(list/context)
+/datum/contract_definition/medical_trial_autopsy/is_available(list/context /*: list(text = json|path|/datum) */)
 	return medical_trial_side_offer_available(context, REPUTATION_FACTION_VEYMED, REPUTATION_UNFRIENDLY)
 
-/datum/contract_definition/medical_trial_autopsy/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/medical_trial_autopsy/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	medical_trial_configure_personal(contract, context, MEDICAL_SIDE_AUTOPSY)
 	contract.title = "Recover Irreversible Study Fatality: [context["target_name"]]"
 	contract.personal_reputation_reward = 18
 	apply_personal_contract_standing_terms(contract)
 
-/proc/medical_trial_configure_personal(datum/contract/medical_trial_personal/contract, list/context, action_key)
-	contract.owner_account_number = context?["owner_account"]
-	contract.linked_trial_id = context?["trial_id"]
-	contract.target_ref = context?["target_ref"]
-	contract.target_name = context?["target_name"]
+/proc/medical_trial_configure_personal(datum/contract/medical_trial_personal/contract, list/context /*: list(text = json|path|/datum) */, action_key as text) as null
+	contract.owner_account_number = num_or_null(context?["owner_account"])
+	contract.linked_trial_id = text_or_null(context?["trial_id"])
+	contract.target_ref = text_or_null(context?["target_ref"])
+	contract.target_name = text_or_null(context?["target_name"])
 	contract.action_key = action_key
 	contract.initialize_side_contract()
 
 /proc/medical_trial_account_for_mob(mob/living/mob) as /datum/money_account
 	return contract_account_for_mob(mob)
 
-/proc/medical_trial_side_offer_available(list/context, faction_id, minimum_reputation = REPUTATION_UNFRIENDLY)
+/proc/medical_trial_side_offer_available(list/context /*: list(text = json|path|/datum) */, faction_id as text, minimum_reputation = REPUTATION_UNFRIENDLY as num) as num
 	if(!context?["owner_account"] || !get_account(context["owner_account"]))
 		return FALSE
 	var/mob/living/owner
@@ -215,10 +215,10 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	var/datum/contract/medical_trial/trial = contracts_contracts_by_id()[context["trial_id"]]
 	return istype(trial) && trial.state == CONTRACT_ACTIVE
 
-/proc/medical_trial_offer_side_contract(definition_id, datum/contract/medical_trial/trial, owner_account, datum/medical_trial_participant/participant, list/additional_context)
+/proc/medical_trial_offer_side_contract(definition_id as text, datum/contract/medical_trial/trial, owner_account as num, datum/medical_trial_participant/participant, list/additional_context /*: list(text = text) */) as /datum
 	if(!trial || trial.state != CONTRACT_ACTIVE || !owner_account)
 		return null
-	var/list/context = list(
+	var/list/context /*: list(text = num|text) */ = list(
 		"owner_account" = owner_account,
 		"trial_id" = trial.id,
 		"target_ref" = participant?.subject_id,
@@ -233,18 +233,18 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	// recorded and must not be generated a second time.
 	return offer || SScontracts.find_candidate(offer_key)
 
-/proc/medical_trial_offer_patient_advocate(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant)
+/proc/medical_trial_offer_patient_advocate(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant) as /datum
 	var/datum/money_account/account = medical_trial_account_for_mob(participant?.current_subject())
 	return medical_trial_offer_side_contract("medical_trial_advocate", trial, account?.account_number, participant)
 
-/proc/medical_trial_offer_coverup(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant)
+/proc/medical_trial_offer_coverup(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant) as /datum
 	if(participant?.consent_resolution)
 		return null
 	return medical_trial_offer_side_contract("medical_trial_coverup", trial, participant?.clinician_account, participant)
 
-/proc/medical_trial_offer_industrial_espionage(datum/contract/medical_trial/trial, excluded_account = 0)
-	var/list/candidates = list()
-	var/list/fallback_candidates = list()
+/proc/medical_trial_offer_industrial_espionage(datum/contract/medical_trial/trial, excluded_account = 0 as num) as /datum
+	var/list/candidates /*: list(/mob/living) */ = list()
+	var/list/fallback_candidates /*: list(/mob/living) */ = list()
 	var/sponsor_faction = pick(REPUTATION_FACTION_VEYMED, REPUTATION_FACTION_ECLIPSE)
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!player.client || player.stat == DEAD)
@@ -263,8 +263,8 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	var/datum/money_account/account = medical_trial_account_for_mob(selected)
 	return medical_trial_offer_side_contract("medical_trial_espionage", trial, account.account_number, null, list("sponsor_faction" = sponsor_faction))
 
-/proc/medical_trial_offer_corpse_autopsy(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant, excluded_account = 0)
-	var/list/candidate_accounts = list()
+/proc/medical_trial_offer_corpse_autopsy(datum/contract/medical_trial/trial, datum/medical_trial_participant/participant, excluded_account = 0 as num) as /datum
+	var/list/candidate_accounts /*: list(num|text) */ = list()
 	if(participant?.clinician_account && participant.clinician_account != excluded_account)
 		candidate_accounts += participant.clinician_account
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 /// Availability changes can make a previously impossible private recovery
 /// offer deliverable. Revisit only participants whose first attempt never made
 /// it onto either the live board or candidate queue.
-/proc/reconcile_medical_trial_side_contracts()
+/proc/reconcile_medical_trial_side_contracts() as null
 	for(var/datum/contract/medical_trial/trial in contracts_active_contracts())
 		for(var/subject_id in trial.participants)
 			var/datum/medical_trial_participant/participant = trial.participants?[subject_id]
@@ -291,7 +291,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 				continue
 			participant.corpse_contract_offered = !!medical_trial_offer_corpse_autopsy(trial, participant)
 
-/proc/medical_trial_cancel_conflicts(datum/contract/medical_trial_personal/completed)
+/proc/medical_trial_cancel_conflicts(datum/contract/medical_trial_personal/completed) as null
 	if(!(completed.action_key in list(MEDICAL_SIDE_COVERUP, MEDICAL_SIDE_ADVOCATE)))
 		return
 	for(var/id in contracts_contracts_by_id())
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 		if((other.action_key in list(MEDICAL_SIDE_COVERUP, MEDICAL_SIDE_ADVOCATE)) && (other.state in list(CONTRACT_OFFERED, CONTRACT_ACTIVE, CONTRACT_GRACE)))
 			other.cancel("The consent record was resolved by a competing claimant.")
 
-/proc/medical_trial_cancel_subject_contracts(trial_id, subject_id)
+/proc/medical_trial_cancel_subject_contracts(trial_id as text, subject_id) as null
 	for(var/id in contracts_contracts_by_id())
 		var/datum/contract/medical_trial_personal/side_contract = contracts_contracts_by_id()[id]
 		if(!istype(side_contract) || side_contract.linked_trial_id != trial_id || side_contract.target_ref != subject_id)
@@ -309,7 +309,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 		if(side_contract.state in list(CONTRACT_OFFERED, CONTRACT_ACTIVE, CONTRACT_GRACE))
 			side_contract.cancel("The subject withdrew consent from the linked study.")
 
-/obj/item/paper/on_signature(mob/living/user, signature)
+/obj/item/paper/on_signature(mob/living/user, signature as text)
 	. = ..()
 	var/datum/contract_document/document = contract_document
 	if(document?.document_kind == CONTRACT_DOCUMENT_CLINICAL_CASE)
@@ -319,7 +319,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	else if(document?.document_kind == CONTRACT_DOCUMENT_CONSENT_REVOCATION)
 		document.register_consent_revocation(src, user)
 
-/obj/item/paper/on_field_written(mob/living/user, field_id, obj/item/pen/writing_implement)
+/obj/item/paper/on_field_written(mob/living/user, field_id as num, obj/item/pen/writing_implement)
 	. = ..()
 	var/datum/contract_document/document = contract_document
 	if(document?.document_kind == CONTRACT_DOCUMENT_CLINICAL_CASE && field_id == 1)
@@ -337,7 +337,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	else if(document?.document_kind == CONTRACT_DOCUMENT_AGENT_CHARTER)
 		document.register_agent_approach_signature(src, user, field_id)
 
-/datum/contract_document/proc/register_clinical_signature(obj/item/paper/paper, mob/living/carbon/human/subject, signature)
+/datum/contract_document/proc/register_clinical_signature(obj/item/paper/paper, mob/living/carbon/human/subject, signature as text) as num
 	var/datum/contract/medical_trial/trial = contracts_contracts_by_id()[contract_id]
 	if(payload["subject_id"] || !istype(subject) || !istype(trial) || trial.state != CONTRACT_ACTIVE)
 		return FALSE
@@ -369,7 +369,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	), "document-signed:[evidence_id]", paper, subject, subject)
 	return TRUE
 
-/datum/contract_document/proc/register_consent_revocation(obj/item/paper/paper, mob/living/carbon/human/subject)
+/datum/contract_document/proc/register_consent_revocation(obj/item/paper/paper, mob/living/carbon/human/subject) as num
 	if(payload["signed"] || !istype(subject) || SScontracts.subject_identity(subject)?.id != payload["subject_id"])
 		return FALSE
 	payload["signed"] = TRUE
@@ -386,7 +386,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	), "document-signed:[evidence_id]", paper, subject, subject)
 	return TRUE
 
-/proc/process_contract_fax(obj/item/sent, destination, sender_account, mob/living/sender)
+/proc/process_contract_fax(obj/item/sent, destination as text, sender_account as num, mob/living/sender) as num
 	var/success = process_contract_fax_payload(sent, destination, sender_account, sender)
 	if(success)
 		emit_contract_event(CONTRACT_EVENT_FAX_ACCEPTED, list(
@@ -396,14 +396,14 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 		), "fax-accepted:[REF(sent)]:[destination]", sent, sender)
 	return success
 
-/proc/process_contract_fax_payload(obj/item/sent, destination, sender_account, mob/living/sender)
+/proc/process_contract_fax_payload(obj/item/sent, destination as text, sender_account as num, mob/living/sender) as num
 	if(istype(sent, /obj/item/paper_bundle) && destination == CONTRACT_FAX_CASE_REGISTRY)
 		return process_rare_case_evidence_packet(sent, sender_account, sender)
 	if(istype(sent, /obj/item/paper_bundle) && destination == CONTRACT_FAX_VEYMED)
 		return process_medical_trial_evidence_packet(sent, sender_account, sender)
-	var/obj/item/paper/paper = sent
-	if(!istype(paper))
+	if(!istype(sent, /obj/item/paper))
 		return FALSE
+	var/obj/item/paper/paper = sent
 	if(destination == CONTRACT_FAX_ENGINEERING)
 		return process_engineering_measurement_fax(paper, sender_account, sender)
 	var/datum/contract_document/document = paper.contract_document
@@ -454,7 +454,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	document.payload["consent_submitted"] = TRUE
 	return TRUE
 
-/proc/process_medical_trial_evidence_packet(obj/item/paper_bundle/packet, sender_account, mob/living/sender)
+/proc/process_medical_trial_evidence_packet(obj/item/paper_bundle/packet, sender_account as num, mob/living/sender) as num
 	var/obj/item/paper/consent
 	var/datum/contract_document/consent_document
 	var/list/scan_reports = list()
@@ -528,19 +528,19 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	consent_document.payload["veymed_submitted"] = TRUE
 	return TRUE
 
-/proc/medical_trial_corpse_irrecoverable(mob/living/carbon/human/corpse)
+/proc/medical_trial_corpse_irrecoverable(mob/living/carbon/human/corpse) as num
 	if(!corpse || corpse.stat != DEAD)
 		return FALSE
 	var/obj/item/organ/brain = corpse.organ_in(O_BRAIN)
 	return brain && brain.max_damage > 0 && brain.damage >= brain.max_damage
 
-/proc/contract_export_contents(atom/root)
+/proc/contract_export_contents(atom/root) as /list /*returns: list(/atom)*/
 	var/list/result = list(root)
 	for(var/atom/content in contents_of(root))
 		result += contract_export_contents(content)
 	return result
 
-/proc/process_contract_export(atom/movable/shipment)
+/proc/process_contract_export(atom/movable/shipment) as num
 	process_agent_contract_export(shipment)
 	if(!process_contract_export_payload(shipment))
 		return FALSE
@@ -551,7 +551,7 @@ CAPABILITIES(/datum/contract/medical_trial_personal)
 	), "shipment-departed:[handle_text(handle_of(shipment))]", shipment)
 	return TRUE
 
-/proc/process_contract_export_payload(atom/movable/shipment)
+/proc/process_contract_export_payload(atom/movable/shipment) as num
 	var/list/all_contents = contract_export_contents(shipment)
 	for(var/obj/item/paper/paper in all_contents)
 		var/datum/contract_document/manifest = paper.contract_document

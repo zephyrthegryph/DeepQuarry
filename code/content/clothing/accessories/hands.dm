@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bracelet/friendship)
 	op("friendship_dedicate_bracelet_verb", item(/obj/item/pen), label("Dedicate Bracelet"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Who do you want to dedicate the bracelet to?", "title" = "Friendship Bracelet", "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "a1"), then(PROC_REF(friendship_dedicate_bracelet_verb)))
 
 /// Old verb "Dedicate Bracelet": the answer is who the bracelet is dedicated to.
-/obj/item/clothing/accessory/bracelet/friendship/proc/friendship_dedicate_bracelet_verb(datum/act/op/A)
+/obj/item/clothing/accessory/bracelet/friendship/proc/friendship_dedicate_bracelet_verb(datum/act/op/A) as null
 	var/mob/M = A.actor
 	if(!M.mind)
 		return
@@ -56,19 +56,19 @@ CAPABILITIES(/obj/item/clothing/accessory/bracelet/friendship)
 	icon_state = "materialbracelet"
 	material_slowdown_multiplier = 0
 
-TYPE_TABLE_DECLARE(/obj/item/clothing/accessory/bracelet/material, bracelet_forced_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/clothing/accessory/bracelet/material, bracelet_forced_material, as text, null)
 
 /// The material it is made of (derives(), at init, before find_material reads it): the type's forced one, else its default.
-/obj/item/clothing/accessory/bracelet/material/proc/forced_material()
+/obj/item/clothing/accessory/bracelet/material/proc/forced_material() as text
 	return TYPE_TABLE_GET(src, bracelet_forced_material) || default_material
 
 /// A material bracelet is made of its material (steel when it names none); one with no such material is discarded.
-/obj/item/clothing/accessory/bracelet/material/proc/find_material(mapload)
+/obj/item/clothing/accessory/bracelet/material/proc/find_material(mapload as num) as num
 	material = get_material_by_name(default_material || MAT_STEEL)
 	if(!istype(material))
 		return INITIALIZE_HINT_QDEL
 
-/obj/item/clothing/accessory/bracelet/material/proc/show_material_identity()
+/obj/item/clothing/accessory/bracelet/material/proc/show_material_identity() as null
 	name = "[material.display_name] bracelet"
 	desc = "A bracelet made from [material.display_name]."
 	set_color(material.icon_colour)

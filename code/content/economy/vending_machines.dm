@@ -214,13 +214,13 @@ CAPABILITIES(/obj/machinery/vending/hydronutrients)
  */
 /obj/machinery/vending/hydroseeds/build_inventory()
 	load_catalog_stock()
-	var/list/all_products = list(
+	var/list/all_products /*: list(tuple(list(path|text = num|null)|null, num)) */ = list(
 		list(products, CAT_NORMAL),
 		list(contraband, CAT_HIDDEN),
 		list(premium, CAT_COIN))
 
 	for(var/current_list in all_products)
-		var/category = current_list[2]
+		var/category = num_or_null(current_list[2])
 
 		for(var/entry in current_list[1])
 			var/obj/item/seeds/S = variant_new(entry, null)
@@ -228,8 +228,8 @@ CAPABILITIES(/obj/machinery/vending/hydronutrients)
 			spent(S)
 			var/datum/stored_item/vending_product/product = new/datum/stored_item/vending_product(src, entry, name)
 
-			product.set_price((entry in prices) ? prices[entry] : 0)
-			product.set_amount((current_list[1][entry]) ? current_list[1][entry] : 1)
+			product.set_price((entry in prices) ? num_or_null(prices[entry]) : 0)
+			product.set_amount(num_or_null(current_list[1][entry]) || 1)
 			product.set_category(category)
 
 			rel_add(src, nameof(product_records), product)

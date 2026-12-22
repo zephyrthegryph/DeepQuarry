@@ -37,7 +37,7 @@
 	if(!owner)
 		return BEHAVIOR_FAILED
 	brain.last_juke_at = brain.last_attack_at
-	var/turf/T = get_step(owner, pick(GLOB.alldirs))
+	var/turf/T = exterior_get_step(owner, pick(GLOB.alldirs))
 	if(T && !T.density)
 		brain.act_step(T)
 	owner.face_atom(target)
@@ -62,7 +62,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner)
 		return null
-	var/dist = get_dist(owner, threat)
+	var/dist = exterior_dist(owner, threat)
 	if(dist >= kite_distance)
 		return null
 	// Only kite if we have ranged ability.
@@ -123,7 +123,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target)
 		return BEHAVIOR_FAILED
-	if(get_dist(owner, target) >= 5)
+	if(exterior_dist(owner, target) >= 5)
 		return BEHAVIOR_DONE
 	var/turf/away = get_step_away(owner, target)
 	if(away && !away.density)
@@ -171,7 +171,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target)
 		return BEHAVIOR_FAILED
-	if(get_dist(owner, target) >= 10)
+	if(exterior_dist(owner, target) >= 10)
 		return BEHAVIOR_DONE
 	var/turf/away = get_step_away(owner, target)
 	if(away && !away.density)
@@ -195,11 +195,11 @@
 		return null  // in combat, don't run home
 	var/mob/living/owner = brain.get_owner()
 	var/turf/home = brain.home_turf()
-	if(!owner || !home || owner.z != home.z)
+	if(!owner || !home || isnull(exterior_deck_dist(owner, home))) // one level, or one exterior route deck across a page seam
 		return null
 	// Use brain.max_home_distance as override when set; defaults to return_threshold.
 	var/threshold = brain.max_home_distance || return_threshold
-	if(get_dist(owner, home) < threshold)
+	if(exterior_dist(owner, home) < threshold)
 		return null
 	return AI_RESULT(8, home)
 
@@ -207,7 +207,7 @@
 	if(!target || !brain.holder)
 		return BEHAVIOR_FAILED
 	if(brain.smart_step_toward(target, 0))
-		if(get_dist(brain.holder, target) == 0)
+		if(exterior_dist(brain.holder, target) == 0)
 			return BEHAVIOR_DONE
 		return BEHAVIOR_CONTINUE
 	return BEHAVIOR_CONTINUE
@@ -230,16 +230,16 @@
 	if(!leader)
 		return null
 	var/mob/living/owner = brain.get_owner()
-	if(!owner || owner.z != leader.z)
+	if(!owner || isnull(exterior_deck_dist(owner, leader))) // one level, or one exterior route deck across a page seam
 		return null
-	if(get_dist(owner, leader) <= follow_distance)
+	if(exterior_dist(owner, leader) <= follow_distance)
 		return null
 	return AI_RESULT(15, leader)
 
 /datum/ai_behavior/follow_leader/tick(datum/ai_brain/brain, atom/target, atom/source)
 	if(!target || !brain.holder)
 		return BEHAVIOR_FAILED
-	if(get_dist(brain.holder, target) <= follow_distance)
+	if(exterior_dist(brain.holder, target) <= follow_distance)
 		return BEHAVIOR_DONE
 	brain.smart_step_toward(target, follow_distance)
 	return BEHAVIOR_CONTINUE

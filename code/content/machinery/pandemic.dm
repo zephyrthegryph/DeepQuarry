@@ -27,61 +27,61 @@ CAPABILITIES(/obj/item/reagent_containers/glass/beaker/vial/vaccine)
 	look.state("pandemic[(beaker)?"1":"0"][!(power_lost()) ? "" : "_nopower"]")
 
 
-/obj/machinery/computer/pandemic/proc/ui_act_create_culture_bottle(datum/act/op/A, index)
+/obj/machinery/computer/pandemic/proc/ui_act_create_culture_bottle(datum/act/op/A, index as num) as num
 	var/mob/user = A.actor
 	if(wait)
 		return FALSE
 	create_culture_bottle(index, user)
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_create_vaccine_bottle(datum/act/op/A, index)
+/obj/machinery/computer/pandemic/proc/ui_act_create_vaccine_bottle(datum/act/op/A, index as text) as num
 	if(wait)
 		return FALSE
 	create_vaccine_bottle(index)
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_eject_beaker(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/ui_act_eject_beaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	eject_beaker()
 	update_tgui_static_data(user)
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_destroy_eject_beaker(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/ui_act_destroy_eject_beaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	beaker.reagents.clear_reagents()
 	eject_beaker()
 	update_tgui_static_data(user)
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_empty_beaker(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/ui_act_empty_beaker(datum/act/op/A) as num
 	beaker.reagents.clear_reagents()
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_rename_disease(datum/act/op/A, index, raw_name)
+/obj/machinery/computer/pandemic/proc/ui_act_rename_disease(datum/act/op/A, index, raw_name as text) as num
 	rename_disease(index, raw_name)
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/ui_act_print_release_form(datum/act/op/A, index)
+/obj/machinery/computer/pandemic/proc/ui_act_print_release_form(datum/act/op/A, index as num) as num
 	if(A.step_value("reason"))
 		release_form_written(A)
 	return OP_OK
 
-/obj/machinery/computer/pandemic/proc/release_strain(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_strain(datum/act/op/A) as /datum/affliction/contagion/engineered
 	var/id = get_virus_id_by_index(A.args["index"])
 	return id ? GLOB.archive_diseases[id] : null
 
-/obj/machinery/computer/pandemic/proc/release_form_ready(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_form_ready(datum/act/op/A) /*returns: path*/
 	// Printing is a volatile legacy flag; sample the actual busy state at admission and resumption.
 	return (!read_once(printing)) ? null : MSG(pandemic/printing)
 
-/obj/machinery/computer/pandemic/proc/release_has_reason(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_has_reason(datum/act/op/A) as num
 	return !!A.step_value("reason")
 
-/obj/machinery/computer/pandemic/proc/release_reason_disease(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_reason_disease(datum/act/op/A) as /datum/affliction/contagion/engineered
 	var/datum/prompt/text/pandemic_release_reason/P = A.step_answer("reason")
 	return P?.affliction
 
-/obj/machinery/computer/pandemic/proc/release_reason_text(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_reason_text(datum/act/op/A) as text
 	return A.step_value("reason")
 
 MSG_DEF_SELF(pandemic/beaker_loaded, "a beaker is already loaded")
@@ -118,7 +118,7 @@ MSG_DEF_SELF(pandemic/not_working, "It isn't working.")
 MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 
 /// The console answers only while it works.
-/obj/machinery/computer/pandemic/proc/console_works(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/console_works(datum/act/op/A) /*returns: path*/
 	return (operable()) ? null : MSG(pandemic/not_working)
 
 /obj/machinery/computer/pandemic/ui_data(datum/act/eval/A)
@@ -149,7 +149,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 
 	return data
 
-/obj/machinery/computer/pandemic/proc/eject_beaker()
+/obj/machinery/computer/pandemic/proc/eject_beaker() as null
 	if(!beaker)
 		return
 	beaker.forceMove(loc)
@@ -176,7 +176,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 /// The signature question: the strain and the reason are kept on it.
 /datum/prompt/yes_no/pandemic_release_sign
 	var/datum/affliction/contagion/engineered/disease
-	var/reason
+	var/reason //: text|null
 	var/obj/machinery/computer/pandemic/console
 	recheck_on_open = TRUE
 
@@ -191,7 +191,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 		return "Unable to find requested strain."
 	return ..()
 
-/obj/machinery/computer/pandemic/proc/release_form_written(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/release_form_written(datum/act/op/A) as null
 	var/datum/prompt/yes_no/pandemic_release_sign/R = A.step_answer("signature")
 	if(!R)
 		return
@@ -199,7 +199,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	var/datum/affliction/contagion/engineered/D = R.disease
 	var/reason = R.reason
 	reason += "<span class=\"paper_field\"></span>"
-	var/english_symptoms = list()
+	var/list/english_symptoms = list()
 	for(var/I in D.symptoms)
 		var/datum/viral_trait/S = I
 		english_symptoms += S.name
@@ -233,17 +233,17 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	printing = FALSE
 
 
-/obj/machinery/computer/pandemic/proc/is_beaker_or_syringe(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/is_beaker_or_syringe(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	if((istype(held, /obj/item/reagent_containers/glass) && held.is_open_container()) || istype(held, /obj/item/reagent_containers/syringe))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/computer/pandemic/proc/beaker_slot_empty(mob/actor, atom/target, obj/item/held)
+/obj/machinery/computer/pandemic/proc/beaker_slot_empty(mob/actor, atom/target, obj/item/held) as num
 	return !beaker
 
 /// The old stat check was silent (no message), so it stays in the effect.
-/obj/machinery/computer/pandemic/proc/interaction_insert_beaker(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/interaction_insert_beaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!operable())
@@ -255,9 +255,9 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	set_icon_state("pandemic1")
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/get_viruses_data(datum/reagent/blood/blood)
+/obj/machinery/computer/pandemic/proc/get_viruses_data(datum/reagent/blood/blood) as /list /*returns: list(list(text = json))*/
 	. = list()
-	var/list/viruses = blood.get_diseases()
+	var/list/viruses /*: list(/datum/affliction/contagion) */ = blood.get_diseases()
 	var/index = 1
 
 	for(var/datum/affliction/contagion/disease as anything in viruses)
@@ -294,7 +294,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 
 		. += list(traits)
 
-/obj/machinery/computer/pandemic/proc/get_resistance_data(datum/reagent/blood/blood)
+/obj/machinery/computer/pandemic/proc/get_resistance_data(datum/reagent/blood/blood) as /list /*returns: list(list(text = json))*/
 	var/list/data = list()
 	if(!islist(blood.data["resistances"]))
 		return data
@@ -308,7 +308,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 			data += list(resistance)
 	return data
 
-/obj/machinery/computer/pandemic/proc/get_by_index(thing, index)
+/obj/machinery/computer/pandemic/proc/get_by_index(thing as text, index as num) /*returns: num|/datum/affliction/contagion*/
 	if(!beaker || !beaker.reagents)
 		return FALSE
 	var/datum/reagent/blood/blood = locate_in_list(beaker.reagents.reagent_list, /datum/reagent/blood)
@@ -316,14 +316,14 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 		return blood.data[thing][index]
 	return FALSE
 
-/obj/machinery/computer/pandemic/proc/get_virus_id_by_index(index)
+/obj/machinery/computer/pandemic/proc/get_virus_id_by_index(index as num) as num|text
 	var/datum/affliction/contagion/disease = get_by_index("viruses", index)
 	if(!disease)
 		return FALSE
 	return disease.GetDiseaseID()
 
 /// A vaccine bottle against the antibody `id` the window names (a resistance of the beaker's blood).
-/obj/machinery/computer/pandemic/proc/create_vaccine_bottle(id)
+/obj/machinery/computer/pandemic/proc/create_vaccine_bottle(id as text) as num
 	var/datum/affliction/contagion/disease = GLOB.archive_diseases[id]
 	if(!disease || !beaker?.reagents)
 		return FALSE
@@ -340,7 +340,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	after(src, 20 SECONDS, PROC_REF(reset_replicator_cooldown))
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/create_culture_bottle(index, mob/user)
+/obj/machinery/computer/pandemic/proc/create_culture_bottle(index as num, mob/user) as num
 	var/id = get_virus_id_by_index(text2num(index))
 	var/datum/affliction/contagion/engineered/adv_disease = GLOB.archive_diseases[id]
 
@@ -359,9 +359,10 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	adv_disease.set_name(old_name)
 	var/list/cures = get_beaker_cures(id)
 	if(cures.len)
-		adv_disease.cures = cures[1]
-		adv_disease.set_cure_text(cures[2])
-	var/list/data = list("viruses" = list(adv_disease))
+		var/list/cure_reagents = cures[1]
+		adv_disease.cures = cure_reagents
+		adv_disease.set_cure_text(text_or_null(cures[2]))
+	var/list/data /*: list(text = list(/datum/affliction/contagion/engineered)) */ = list("viruses" = list(adv_disease))
 
 	var/obj/item/reagent_containers/glass/beaker/vial/bottle = new(drop_location())
 	bottle.name = "[adv_disease.name] culture vial"
@@ -372,8 +373,8 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	after(src, 5 SECONDS, PROC_REF(reset_replicator_cooldown))
 	return TRUE
 
-/obj/machinery/computer/pandemic/proc/get_beaker_cures(disease_id)
-	var/list/cures = list()
+/obj/machinery/computer/pandemic/proc/get_beaker_cures(disease_id as num|text) as /list /*returns: list(list(text|path)|text)*/
+	var/list/cures /*: list(list(text|path)|text) */ = list()
 	if(!beaker)
 		return cures
 
@@ -381,7 +382,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 	if(!blood)
 		return cures
 
-	var/list/viruses = blood.get_diseases()
+	var/list/viruses /*: list(/datum/affliction/contagion) */ = blood.get_diseases()
 	if(!length(viruses))
 		return cures
 
@@ -393,7 +394,7 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 
 	return cures
 
-/obj/machinery/computer/pandemic/proc/rename_disease(index, name)
+/obj/machinery/computer/pandemic/proc/rename_disease(index, name as text) as num
 	var/id = get_virus_id_by_index(text2num(index))
 	var/datum/affliction/contagion/engineered/adv_disease = GLOB.archive_diseases[id]
 
@@ -404,12 +405,12 @@ MSG_DEF_SELF(pandemic/printing, "The console is already printing.")
 		return TRUE
 	return FALSE
 
-/obj/machinery/computer/pandemic/proc/reset_replicator_cooldown()
+/obj/machinery/computer/pandemic/proc/reset_replicator_cooldown() as num
 	set_wait(FALSE)
 	SStgui.update_uis(src)
 	play_sfx(src, SFX_MACHINES_PING, 0.6, vary = TRUE)
 	return TRUE
 
 
-/obj/machinery/computer/pandemic/proc/empty_slot_holds(datum/act/op/A)
+/obj/machinery/computer/pandemic/proc/empty_slot_holds(datum/act/op/A) /*returns: path*/
 	return (!beaker) ? null : MSG(pandemic/beaker_loaded)

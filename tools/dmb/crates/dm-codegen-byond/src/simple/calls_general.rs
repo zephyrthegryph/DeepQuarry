@@ -509,14 +509,17 @@ impl Compiler<'_> {
                 return Err(error(statement, "missing built-in default arguments"));
             }
             for default in &spec.trailing_defaults[spec.trailing_defaults.len() - omitted..] {
-                if let ValueWord::Number(bits) = default {
+                if let dm_ir::builtin_catalog::DefaultValue::Number(bits) = default {
                     let number = f32::from_bits(*bits);
                     if number >= 0.0 && number <= u16::MAX as f32 && number.fract() == 0.0 {
                         self.emit(opcode::PUSH_INT, vec![Word::Immediate(number as u32)]);
                         continue;
                     }
                 }
-                self.emit(opcode::PUSH_VAL, vec![Word::Value(default.clone())]);
+                self.emit(opcode::PUSH_VAL, vec![Word::Value(match *default {
+                    dm_ir::builtin_catalog::DefaultValue::Number(bits) => ValueWord::Number(bits),
+                    dm_ir::builtin_catalog::DefaultValue::Null => ValueWord::Null,
+                })]);
             }
             let operands = match spec.count_operand {
                 crate::builtin_catalog::OpcodeCountPolicy::None => vec![],

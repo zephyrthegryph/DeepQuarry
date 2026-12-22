@@ -2,8 +2,8 @@
 /obj/item/organ/internal/malignant
 	organ_tag = "malignant" // gets a random number after, to allow multiple organs!
 	icon = 'icons/obj/surgery_op.dmi'
-	var/validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // copy of BP_ALL
-	var/surgeryAllowedSites = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) // everything except engineered uses a BP_ALL copy
+	var/validBPspawns = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) /* copy of BP_ALL */ //: list(text)
+	var/surgeryAllowedSites = list(BP_GROIN, BP_TORSO, BP_HEAD, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG) /* everything except engineered uses a BP_ALL copy */ //: list(text)
 
 	var/cooldown = 0 as num
 	var/cooldownmin = 0 as num
@@ -17,8 +17,8 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	param(nameof(forcetag), pos = 3)
 
 /// Where the growth is forced to grow and its forced tag (its constructor params).
-/obj/item/organ/internal/malignant/var/force_location
-/obj/item/organ/internal/malignant/var/forcetag
+/obj/item/organ/internal/malignant/var/force_location as text|null
+/obj/item/organ/internal/malignant/var/forcetag //: text|null
 
 /datum/capability/malignant_identity
 	holder_hooks = HOLDER_HOOK_PREINIT
@@ -36,7 +36,8 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 				// Preinit runs before the organ body chooses its containing part.
 				// attempt to select a valid exterior organ that isn't synthetic!
 				if(isliving(growth.loc))
-					growth.set_parent_organ(pick(growth.validBPspawns))
+					var/selected_organ = text_or_null(pick(growth.validBPspawns))
+					growth.set_parent_organ(selected_organ)
 					var/mob/living/L = growth.loc
 					var/obj/item/organ/checklimb = L.organs_by_name[growth.parent_organ]
 					if(checklimb)
@@ -54,9 +55,9 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 			growth.set_parent_organ(growth.force_location)
 	return
 
-/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE as num, allowparasites = TRUE as num, allowengineered = TRUE as num)
+/mob/living/carbon/human/proc/random_malignant_organ( allowtumors = TRUE as num, allowparasites = TRUE as num, allowengineered = TRUE as num) as num
 	// get a list of valid malignant organs and spawn one
-	var/list/paths = list()
+	var/list/paths /*: list(path) */ = list()
 	if(allowtumors)
 		paths += subtypesof(/obj/item/organ/internal/malignant/tumor)
 	if(allowparasites)
@@ -66,7 +67,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		paths -= /obj/item/organ/internal/malignant/engineered/chemorgan // Don't use this one
 	return malignant_organ_spawn(pick(paths)) // place in body
 
-/mob/living/carbon/human/proc/malignant_organ_spawn(type_path) as num
+/mob/living/carbon/human/proc/malignant_organ_spawn(type_path /*: path */) as num
 	if(!type_path)
 		return FALSE
 	if(is_dead())
@@ -112,7 +113,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	var/feedmodmin = 1 as num
 	var/feedmodmax = 2 as num
 
-/obj/item/organ/internal/malignant/parasite/organ_tick(cycles)
+/obj/item/organ/internal/malignant/parasite/organ_tick(cycles as num)
 	. = ..()
 
 	if(cooldown > 0)
@@ -127,7 +128,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		if(feed())
 			growth++
 
-/obj/item/organ/internal/malignant/parasite/proc/feed()
+/obj/item/organ/internal/malignant/parasite/proc/feed() as num
 	// perform actions based on the parasite
 	if(feedmodmax > 0)
 		if(nutrition_of(owner) > 0)
@@ -146,7 +147,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	surgeryAllowedSites = list(BP_GROIN, BP_TORSO) // Lets keep these a little more restricted, due to size and complexity
 	supply_conversion_value = 100
 
-/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance, intensity) as num
+/obj/item/organ/internal/malignant/engineered/proc/update_degeneration(degradechance as num, intensity as num) as num
 	if(degradechance == 0)
 		return FALSE
 	if(prob(degradechance))
@@ -156,7 +157,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 		return TRUE // do handle_sideeffects proc
 	return FALSE
 
-/obj/item/organ/internal/malignant/engineered/proc/handle_sideeffects(base_mult)
+/obj/item/organ/internal/malignant/engineered/proc/handle_sideeffects(base_mult as num) as null
 	if(damage < min_bruised_damage)
 		// skip any major effects if under bruise damage
 		return
@@ -184,7 +185,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	cooldownmin = 15
 	cooldownmax = 25
 
-/obj/item/organ/internal/malignant/tumor/cancer/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/cancer/organ_tick(cycles as num)
 	. = ..()
 
 	if(cooldown > 0)
@@ -242,7 +243,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant)
 	cooldownmax = 35
 	supply_conversion_value = 10
 
-/obj/item/organ/internal/malignant/tumor/potato/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/potato/organ_tick(cycles as num)
 	. = ..()
 
 	if(cooldown > 0)
@@ -262,7 +263,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 	op("cut", item(/obj/item/material/knife), label("Cut"), priority(OP_PRIORITY_PART), then(PROC_REF(potato_cut)))
 	op("wire", item(/obj/item/stack/cable_coil), label("Wire"), then(PROC_REF(potato_wired)))
 
-/obj/item/organ/internal/malignant/tumor/potato/proc/potato_cut(datum/act/op/A)
+/obj/item/organ/internal/malignant/tumor/potato/proc/potato_cut(datum/act/op/A) as null
 	new /obj/item/reagent_containers/food/snacks/rawsticks(get_turf(src))
 	to_chat(A.actor, span_notice("You cut the mimetic potato."))
 	consume(src, A.actor)
@@ -289,7 +290,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 	name = "pinata gland"
 	icon_state = "pinata"
 
-/obj/item/organ/internal/malignant/tumor/pinata/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/pinata/organ_tick(cycles as num)
 	. = ..()
 
 	if(stage_progress == 0)
@@ -319,13 +320,13 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/potato)
 		var/obj/item/organ/external/O = owner.organs_by_name[parent_organ]
 		if(stage_progress > 200)
 			owner.custom_pain(span_warning("You feel bloated. The pain in your [O.name] is agonizing."),20,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces slightly.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 		else if(stage_progress > 100)
 			owner.custom_pain(span_warning("You feel a pressure inside your [O.name]."),5,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 		else
 			owner.custom_pain(span_danger("The pressure inside your [O.name] hurts."),1,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 
 // Anything that punctures pops it.
 CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
@@ -373,7 +374,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 	cooldownmax = 65
 	supply_conversion_value = 50
 
-/obj/item/organ/internal/malignant/tumor/bluespace/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/bluespace/organ_tick(cycles as num)
 	. = ..()
 
 	if(cooldown > 0)
@@ -395,10 +396,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 		var/outer_teleport_radius = stage * 2
 		var/inner_teleport_radius = stage / 2
 
-		var/list/turfs = list()
+		var/list/turfs /*: list(/turf) */ = list()
 		if(inner_teleport_radius > 0)
-			for(var/turf/T in orange(owner,outer_teleport_radius))
-				if(get_dist(owner,T) >= inner_teleport_radius)
+			for(var/turf/T in exterior_orange(owner,outer_teleport_radius))
+				if(exterior_dist(owner,T) >= inner_teleport_radius)
 					turfs |= T
 
 		if(turfs.len)
@@ -418,7 +419,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 	cooldownmax = 95
 	supply_conversion_value = 50
 
-/obj/item/organ/internal/malignant/tumor/beerbelly/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/beerbelly/organ_tick(cycles as num)
 	. = ..()
 
 	if(!owner)
@@ -450,7 +451,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 	var/thalers = 0
 	supply_conversion_value = 25
 
-/obj/item/organ/internal/malignant/tumor/moneyorgan/organ_tick(cycles)
+/obj/item/organ/internal/malignant/tumor/moneyorgan/organ_tick(cycles as num)
 	. = ..()
 
 	if(!owner)
@@ -475,10 +476,10 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 			pass()
 		else if(thalers < 500)
 			owner.custom_pain(span_warning("You feel bloated."),1,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces slightly.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 		else if(thalers < 1000)
 			owner.custom_pain(span_warning("You feel a pressure inside your [O.name]."),6,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 			if(prob(30))
 				owner.vomit()
 			else if(prob(30))
@@ -487,7 +488,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/pinata)
 				owner.status_at_least(STAT_CONFUSED, 15)
 		else if(thalers < 5000)
 			owner.custom_pain(span_danger("The pressure inside your [O.name] hurts."),15,TRUE)
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
+			owner.symptom_tremor(40)
 			owner.status_at_least(STAT_WEAKENED, 3)
 			if(prob(30))
 				owner.status_at_least(STAT_STUNNED, 10)
@@ -577,7 +578,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/moneyorgan)
 		playsound(owner, sound, 50, 1)
 	else
 		// obnoxious, terrible jokes that'll get you punched by a vox
-		var/jokelist = list("honk", \
+		var/list/jokelist = list("honk", \
 							"hehe", \
 							"Don't worry, my jokes have the same opinion about you!", \
 							"Wowie, was that yours or the space asshole's?",
@@ -622,13 +623,13 @@ CAPABILITIES(/obj/item/organ/internal/malignant/tumor/moneyorgan)
 	var/growth = 0 as num 		// grows until it hits trigger
 	var/growth_trigger = 1 as num
 	var/prepared = FALSE as num
-	var/chem_target = null
+	var/chem_target = null //: text|null
 	supply_conversion_value = 0
 
 CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 	rolls(nameof(growth_trigger), range_of(150, 200))
 
-/obj/item/organ/internal/malignant/engineered/lattice/organ_tick(cycles)
+/obj/item/organ/internal/malignant/engineered/lattice/organ_tick(cycles as num)
 	. = ..()
 	if(cooldown > 0)
 		cooldown--
@@ -668,7 +669,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 			growth = 0
 		cooldown = rand(2,6)
 
-/obj/item/organ/internal/malignant/engineered/lattice/proc/get_mutation_result(reagent)
+/obj/item/organ/internal/malignant/engineered/lattice/proc/get_mutation_result(reagent as text) /*returns: path*/
 	var/newpath = null
 	switch(reagent)
 		if(REAGENT_ID_PHORON)
@@ -712,7 +713,7 @@ CAPABILITIES(/obj/item/organ/internal/malignant/engineered/lattice)
 	var/deg_intensity = 1 as num
 	var/side_effect_multiplier = 1 as num
 
-/obj/item/organ/internal/malignant/engineered/chemorgan/organ_tick(cycles)
+/obj/item/organ/internal/malignant/engineered/chemorgan/organ_tick(cycles as num)
 	. = ..()
 	if(cooldown > 0)
 		cooldown--

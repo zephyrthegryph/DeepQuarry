@@ -11,7 +11,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_DIET
 
-/datum/reagent/lipostipo/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/lipostipo/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// B23: the weight-gain drug feeds (it was a copy of lipozilase and starved you).
 	M.adjust_nutrition(20 * removed)
 	if(STATE_GET(M, bodyweight, weight) < 500)

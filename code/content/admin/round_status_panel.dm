@@ -17,7 +17,7 @@
 
 /datum/round_status_panel
 	var/datum/admins/owner_admin
-	var/list/shown_antag_blocks
+	var/list/shown_antag_blocks //: list(text)
 
 /datum/round_status_panel/New(datum/admins/owner_admin)
 	..()
@@ -44,7 +44,7 @@ CAPABILITIES(/datum/round_status_panel)
 /datum/round_status_panel/ui_opening(mob/user, datum/tgui/ui)
 	snapshot_antag_blocks()
 
-/datum/round_status_panel/proc/snapshot_antag_blocks()
+/datum/round_status_panel/proc/snapshot_antag_blocks() as null
 	var/list/blocks = list()
 	if(antag_all_antag_types())
 		for(var/antag_type in antag_all_antag_types())
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/round_status_panel)
 	data["round_duration"] = roundduration2text()
 	data["delay_end"] = !!SSticker?.delay_end
 
-	var/list/shuttle_data = list()
+	var/list/shuttle_data /*: list(text = null|num|text) */ = list()
 	if(!SSemergency_shuttle.online())
 		shuttle_data["state"] = SHUTTLE_STATE_IDLE
 	else if(emergency_shuttle_wait_for_launch())
@@ -88,7 +88,7 @@ CAPABILITIES(/datum/round_status_panel)
 	data["antag_blocks"] = shown_antag_blocks || list()
 	return data
 
-/datum/round_status_panel/proc/format_shuttle_timer(seconds)
+/datum/round_status_panel/proc/format_shuttle_timer(seconds as num) as text
 	return "[(seconds / 60) % 60]:[add_zero(num2text(seconds % 60), 2)]"
 
 MSG_DEF_SELF(round_status/blob, "You can't call the shuttle during blob!")
@@ -96,19 +96,19 @@ MSG_DEF_SELF(round_status/not_counting, "The shuttle is neither counting down to
 MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 
 /// The panel works only while the admin holder it belongs to exists (an answer to nobody is dropped silently).
-/datum/round_status_panel/proc/ui_gate(datum/act/op/A)
+/datum/round_status_panel/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return owner_admin ? null : /datum/msg/req_silent
 
 /// req: no calling the shuttle during blob.
-/datum/round_status_panel/proc/shuttle_not_blob(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_not_blob(datum/act/op/A) /*returns: path*/
 	return (ticker_mode()?.name == "blob") ? MSG(round_status/blob) : null
 
 /// req: the round has a game mode running.
-/datum/round_status_panel/proc/round_in_progress(datum/act/op/A)
+/datum/round_status_panel/proc/round_in_progress(datum/act/op/A) /*returns: path*/
 	return (SSticker && ticker_mode()) ? null : MSG(round_status/not_started)
 
 /// What the shuttle is counting down to: "launch", "arrive", or null while it is neither.
-/datum/round_status_panel/proc/shuttle_countdown_kind()
+/datum/round_status_panel/proc/shuttle_countdown_kind() as text
 	if(emergency_shuttle_wait_for_launch())
 		return "launch"
 	if(read_once(SSemergency_shuttle.has_arrival_countdown()))
@@ -116,28 +116,28 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 	return null
 
 /// req: the shuttle is counting down to launch or arrival.
-/datum/round_status_panel/proc/shuttle_counting(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_counting(datum/act/op/A) /*returns: path*/
 	return shuttle_countdown_kind() ? null : MSG(round_status/not_counting)
 
 /// when: the shuttle is counting down to launch.
-/datum/round_status_panel/proc/shuttle_is_launching(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_is_launching(datum/act/op/A) as num
 	return shuttle_countdown_kind() == "launch"
 
 /// when: the shuttle is in transit with an arrival time.
-/datum/round_status_panel/proc/shuttle_is_arriving(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_is_arriving(datum/act/op/A) as num
 	return shuttle_countdown_kind() == "arrive"
 
-/datum/round_status_panel/proc/shuttle_launch_default(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_launch_default(datum/act/op/A) as num
 	return SSemergency_shuttle.estimate_launch_time()
 
-/datum/round_status_panel/proc/shuttle_arrival_default(datum/act/op/A)
+/datum/round_status_panel/proc/shuttle_arrival_default(datum/act/op/A) as num
 	return SSemergency_shuttle.estimate_arrival_time()
 
-/datum/round_status_panel/proc/ui_act_refresh_antags(datum/act/op/A)
+/datum/round_status_panel/proc/ui_act_refresh_antags(datum/act/op/A) as num
 	snapshot_antag_blocks()
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_call_shuttle(datum/act/op/A)
+/datum/round_status_panel/proc/ui_act_call_shuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!SSticker || !SSemergency_shuttle.location())
 		return FALSE
@@ -146,7 +146,7 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 		log_and_message_admins("called the Emergency Shuttle to the station.", user)
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_recall_shuttle(datum/act/op/A)
+/datum/round_status_panel/proc/ui_act_recall_shuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!SSticker || !SSemergency_shuttle.location())
 		return FALSE
@@ -155,7 +155,7 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 		log_and_message_admins("sent the Emergency Shuttle back.", user)
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_edit_shuttle_time(datum/act/op/A)
+/datum/round_status_panel/proc/ui_act_edit_shuttle_time(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/kind = shuttle_countdown_kind()
 	if(kind == "launch")
@@ -174,7 +174,7 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 		return FALSE
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_toggle_delay_end(datum/act/op/A)
+/datum/round_status_panel/proc/ui_act_toggle_delay_end(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSticker.toggle_round_end_delay()
 	log_and_message_admins("[ticker_delay_end() ? "delayed the round end" : "has made the round end normally"].", user)
@@ -182,21 +182,21 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 
 // Antag-row actions: PP / PM / TP for an antagonist's mob.
 
-/datum/round_status_panel/proc/ui_act_antag_pp(datum/act/op/A, ref)
+/datum/round_status_panel/proc/ui_act_antag_pp(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/mob/M = ui_token(ref, null, /mob)
 	if(M && user.client)
 		SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_player_panel, M)
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_antag_pm(datum/act/op/A, ref)
+/datum/round_status_panel/proc/ui_act_antag_pm(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/mob/M = ui_token(ref, null, /mob)
 	if(M && user.client)
 		user.client.cmd_admin_pm(M)
 	return TRUE
 
-/datum/round_status_panel/proc/ui_act_antag_tp(datum/act/op/A, ref)
+/datum/round_status_panel/proc/ui_act_antag_tp(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/mob/M = ui_token(ref, null, /mob)
 	if(M && user.client)
@@ -207,7 +207,7 @@ MSG_DEF_SELF(round_status/not_started, "The game hasn't started yet!")
 /datum/admins
 	var/datum/round_status_panel/round_status_panel
 
-/datum/admins/proc/open_round_status_panel(mob/user)
+/datum/admins/proc/open_round_status_panel(mob/user) as null
 	if(!(SSticker && round_game_state() >= GAME_STATE_PLAYING))
 		tgui_alert_async(user, "The game hasn't started yet!")
 		return

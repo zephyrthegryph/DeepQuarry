@@ -3,7 +3,7 @@
 /// gibs, ghostize, then delete the overlay and the body after DISINTEGRATE_DELAY. Subtypes
 /// customise through their gib()/dust()/ash() overrides, which end by calling ..().
 #define DISINTEGRATE_DELAY (1.5 SECONDS)
-/mob/proc/disintegrate(anim, remains, do_gibs, anim_file = 'icons/mob/mob.dmi')
+/mob/proc/disintegrate(anim as num|text, remains, do_gibs as num, anim_file = 'icons/mob/mob.dmi') as null
 	// Everything deleted on the way is destroyed as one batch (batch.dm).
 	destroy_collect_begin()
 	// The remains and gibs are this body turned into something else: they start at its temperature (deleting the body drops its heat, heat.dm).
@@ -43,15 +43,15 @@
 #undef DISINTEGRATE_DELAY
 
 /// Gib: burst into gibs. Cannot gib ghosts.
-/mob/proc/gib(anim="blank", do_gibs, gib_file = 'icons/mob/mob.dmi')
+/mob/proc/gib(anim="blank" as text, do_gibs as num, gib_file = 'icons/mob/mob.dmi') as null
 	disintegrate(anim, null, do_gibs, gib_file)
 
 /// Dust: crumble into `remains`. Dusting robots does not eject the MMI.
-/mob/proc/dust(anim="dust-m",remains=/obj/effect/decal/cleanable/ash)
+/mob/proc/dust(anim="dust-m" as num|text,remains=/obj/effect/decal/cleanable/ash) as null
 	disintegrate(anim, remains, FALSE)
 
 /// Ash: burn away with no remains of its own.
-/mob/proc/ash(anim="dust-m")
+/mob/proc/ash(anim="dust-m" as text) as null
 	disintegrate(anim, null, FALSE)
 
 // --- The death pipeline ----------------------------------------------------------------------
@@ -71,14 +71,14 @@
 // The way back is /mob/living/proc/return_from_death() (code/domains/body/revival.dm).
 
 /// Mob died somewhere : (mob/living, gibbed)
-ACTION(world_mob_death, mob/living/living, gibbed, FIXED, notice = /datum/notice/world_mob_death)
+ACTION(world_mob_death, mob/living/living, gibbed as num, FIXED, notice = /datum/notice/world_mob_death)
 
 /// From base of mob/death(): (gibbed)
-ACTION(mob_death, gibbed, FIXED, notice = /datum/notice/mob_death)
+ACTION(mob_death, gibbed as num, FIXED, notice = /datum/notice/mob_death)
 
 /// Kill this mob. Returns TRUE if it went from alive to dead, FALSE otherwise (already dead,
 /// deleted, or replace_death() took over). `deathmessage` overrides get_death_message(gibbed).
-/mob/proc/death(gibbed, deathmessage)
+/mob/proc/death(gibbed as num, deathmessage) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	// 1. Guard. A repeated call must not repeat any side effect.
 	if(stat == DEAD || QDELETED(src))
@@ -160,41 +160,41 @@ ACTION(mob_death, gibbed, FIXED, notice = /datum/notice/mob_death)
 
 /// Return TRUE to end this mob some other way instead of dying (it vanishes, splits, retreats).
 /// Runs after the guard and before any side effect; the mob must not become DEAD through death().
-/mob/proc/replace_death(gibbed)
+/mob/proc/replace_death(gibbed as num) as num
 	return FALSE
 
 /// The visible death message ("\The [src] <message>"), or DEATHGASP_NO_MESSAGE.
-/mob/proc/get_death_message(gibbed)
+/mob/proc/get_death_message(gibbed as num) as text
 	return kind_of(src).death_message
 
 /// A mob dies quietly when the thing holding it says so (muffles_death_of()): the core asks
 /// its container instead of knowing every kind of container.
-/mob/proc/death_message_suppressed()
+/mob/proc/death_message_suppressed() as num
 	return loc?.muffles_death_of(src)
 
 /// Does this container keep `occupant`'s death message quiet? Bellies, sleepers, shoes and a
 /// transformation holder answer TRUE.
-/atom/proc/muffles_death_of(mob/occupant)
+/atom/proc/muffles_death_of(mob/occupant) as num
 	return FALSE
 
 /// Does being here numb `occupant`'s pain? Asked by can_feel_pain(); digesting bellies and
 /// enzyme pools answer for occupants who opted out of digestion pain.
-/atom/proc/numbs_pain_of(mob/living/occupant)
+/atom/proc/numbs_pain_of(mob/living/occupant) as num
 	return FALSE
 
 /mob/living/muffles_death_of(mob/occupant)
 	return tf_mob_holder == occupant
 
 /// Notify what this mob is bound to: soul links, nests, vore death flags. Runs once per death.
-/mob/proc/death_links(gibbed)
+/mob/proc/death_links(gibbed as num) as null
 	return
 
 /// The death sound. Runs once per death.
-/mob/proc/play_death_sound(gibbed)
+/mob/proc/play_death_sound(gibbed as num) as null
 	return
 
 /// Subtype contributions to death: remains, loot, verbs, machinery. The mob is already DEAD and
 /// listed as dead. It may qdel itself; the pipeline checks for that afterwards.
-/mob/proc/on_death(gibbed)
+/mob/proc/on_death(gibbed as num) as null
 	SHOULD_CALL_PARENT(TRUE)
 	return

@@ -13,11 +13,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/churn_census)
 /// A singleton (GLOB.churn_census). Count with CHURN_COUNT() (__defines/metrics.dm).
 /datum/churn_census
 	/// key -> count since the churn source last took them (take()). Never null, so a count is one increment.
-	var/list/draws
-	var/list/timers
-	var/list/signals
-	var/list/lights
-	var/list/power_edits
+	var/list/draws //: list(path = num)
+	var/list/timers //: list(text = num)
+	var/list/signals //: list(text = num)
+	var/list/lights //: list(path = num)
+	var/list/power_edits //: list(path = num)
 
 /datum/churn_census/New()
 	. = ..()
@@ -25,11 +25,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/churn_census)
 
 /// The counts of every kind in the current window, without ending it (the MC Health panel reads them while the churn source owns the window).
 /// The lists are the live ones: read them, never write them.
-/datum/churn_census/proc/peek()
+/datum/churn_census/proc/peek() as /list /*returns: list(text = list(path = num)|list(text = num))*/
 	return list("draw" = draws, "timer" = timers, "signal" = signals, "light" = lights, "power_edit" = power_edits)
 
 /// The counts of every kind since the last call, as list(kind = list(key = count)); starts the next window.
-/datum/churn_census/proc/take()
+/datum/churn_census/proc/take() as /list /*returns: list(text = list(path = num)|list(text = num))*/
 	. = list("draw" = draws, "timer" = timers, "signal" = signals, "light" = lights, "power_edit" = power_edits)
 	draws = list()
 	timers = list()

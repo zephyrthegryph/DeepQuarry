@@ -2,7 +2,7 @@
 	name = "dumbfire spell"
 
 /datum/spell/targeted/projectile/dumbfire/choose_targets(mob/user)
-	var/list/targets = list()
+	var/list/targets /*: list(/turf) */ = list()
 
 	var/starting_dir = user.dir //where are we facing at the time of casting?
 	var/turf/starting_turf = get_turf(user)

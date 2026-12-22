@@ -8,12 +8,12 @@
  * Also set the same tag as your /obj/effect/fancy_shuttle on the decals.
  */
 
-GLOBAL_LIST_EMPTY(fancy_shuttles)
+GLOBAL_LIST_EMPTY(fancy_shuttles) //: list(text = tuple(/icon, num, num, /file))
 
-/// What a wall or window of tag `tag` needs of its helper, as data: list(icon, x, y), or null. The helper registers it while the map loads, before any wall
+/// What a wall or window of tag `tag` needs of its helper, as data: list(icon, x, y, split_file), or null. The helper registers it while the map loads, before any wall
 /// can draw (it initializes immediately), and it is never replaced, so a look that reads it has nothing to subscribe to (PROC_SUMMARY: no entity state).
 PROC_SUMMARY(/proc/fancy_shuttle_helper)
-/proc/fancy_shuttle_helper(tag)
+/proc/fancy_shuttle_helper(tag as text) as /list /*returns: tuple(/icon, num, num, /file)*/
 	return GLOB.fancy_shuttles[tag]
 /**
  * Generic shuttle
@@ -29,7 +29,7 @@ PROC_SUMMARY(/proc/fancy_shuttle_helper)
 	alpha = 90 // so you can see it a bit easier on the map if you placed walls properly
 	var/split_file = 'icons/turf/fancy_shuttles/generic.dmi'
 	var/icon/split_icon
-	var/fancy_shuttle_tag
+	var/fancy_shuttle_tag //: text|null
 
 INITIALIZE_IMMEDIATE(/obj/effect/fancy_shuttle) // initializes at once so the walls can grab what it registers
 
@@ -37,13 +37,13 @@ CAPABILITIES(/obj/effect/fancy_shuttle)
 	setup(PROC_REF(register_helper), mapload = TRUE)
 
 /// A helper with no tag is deleted; the rest register their icon for the walls and windows of their tag (setup hook).
-/obj/effect/fancy_shuttle/proc/register_helper(mapload)
+/obj/effect/fancy_shuttle/proc/register_helper(mapload as num) as num
 	if(!fancy_shuttle_tag)
 		log_mapping("## ERROR Fancy shuttle with no tag at [x],[y],[z]! Type is: [type]")
 		return INITIALIZE_HINT_QDEL
 	split_icon = icon(split_file, null, dir)
-	// What the walls need, as data (no reference to the helper): tag -> list(icon, x, y).
-	GLOB.fancy_shuttles[fancy_shuttle_tag] = list(split_icon, x, y)
+	// What the walls need, as data (no reference to the helper): tag -> list(icon, x, y, split_file).
+	GLOB.fancy_shuttles[fancy_shuttle_tag] = list(split_icon, x, y, split_file)
 
 /obj/effect/fancy_shuttle_floor_preview
 	name = "shuttle floor preview"
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/effect/fancy_shuttle_floor_preview)
 	wall_masks = 'icons/turf/fancy_shuttles/_fancy_helpers.dmi'
 	var/mutable_appearance/under_MA
 	var/mutable_appearance/under_EM
-	var/fancy_shuttle_tag
+	var/fancy_shuttle_tag //: text|null
 
 // Reinforced hull steel
 TYPE_TABLE(/turf/simulated/wall/fancy_shuttle, wall_forced_materials, list(MAT_STEELHULL, MAT_STEELHULL, MAT_STEELHULL))
@@ -79,7 +79,7 @@ TYPE_TABLE(/turf/simulated/wall/fancy_shuttle, wall_forced_materials, list(MAT_S
 	return ..()
 
 // No girders, and Eris plating
-/turf/simulated/wall/fancy_shuttle/dismantle_wall(devastated, explode, no_product)
+/turf/simulated/wall/fancy_shuttle/dismantle_wall(devastated as num, explode as num, no_product as num)
 
 	play_sfx(src, SFX_ITEMS_WELDER)
 	if(!no_product && !devastated)
@@ -94,7 +94,7 @@ TYPE_TABLE(/turf/simulated/wall/fancy_shuttle, wall_forced_materials, list(MAT_S
 
 	ChangeTurf(/turf/simulated/floor/plating/eris/under)
 
-/turf/simulated/wall/fancy_shuttle/proc/remove_underlay()
+/turf/simulated/wall/fancy_shuttle/proc/remove_underlay() as null
 	if(under_MA)
 		underlays -= under_MA
 		under_MA = null
@@ -102,10 +102,10 @@ TYPE_TABLE(/turf/simulated/wall/fancy_shuttle, wall_forced_materials, list(MAT_S
 		underlays -= under_EM
 		under_EM = null
 
-/turf/simulated/wall/fancy_shuttle/proc/apply_underlay()
+/turf/simulated/wall/fancy_shuttle/proc/apply_underlay() as null
 	remove_underlay()
 
-	var/turf/path = get_base_turf_by_area(src) || /turf/space
+	var/turf/path /*: path /turf */ = get_base_turf_by_area(src) || /turf/space
 
 	var/do_plane = null
 	var/do_state = initial(path.icon_state)
@@ -126,14 +126,14 @@ CAPABILITIES(/turf/simulated/wall/fancy_shuttle)
 	after_init(0, then(PROC_REF(helper_check)))
 
 /// Reports a tagged wall whose helper is not there (the helper is made very early, so every wall of the load can find it).
-/turf/simulated/wall/fancy_shuttle/proc/helper_check(datum/act/timer/A)
+/turf/simulated/wall/fancy_shuttle/proc/helper_check(datum/act/timer/A) as null
 	if(fancy_shuttle_tag && !fancy_shuttle_helper(fancy_shuttle_tag))
 		WARNING("Fancy shuttle wall at [x],[y],[z] couldn't locate a helper with tag [fancy_shuttle_tag]")
 
 // Trust me, this is WAY faster than the normal wall overlays shenanigans, don't worry about performance
 /turf/simulated/wall/fancy_shuttle/look_parts(datum/look/look)
 	if(fancy_shuttle_tag) // after a shuttle jump it won't be set anymore, but the shuttle jump proc will set our icon and state
-		var/list/helper = fancy_shuttle_helper(fancy_shuttle_tag)
+		var/list/helper /*: tuple(/icon, num, num, /file) */ = fancy_shuttle_helper(fancy_shuttle_tag)
 		if(!helper)
 			return
 		look.set_icon(helper[1])
@@ -154,30 +154,30 @@ CAPABILITIES(/turf/simulated/wall/fancy_shuttle)
 	icon = 'icons/turf/fancy_shuttles/_fancy_helpers.dmi'
 	icon_state = "fancy_shuttle"
 	layer = DECAL_LAYER-1
-	var/fancy_shuttle_tag
+	var/fancy_shuttle_tag //: text|null
 
 CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
 	configure(map_resolver(GLOBAL_PROC_REF(resolve_fancy_shuttle_decal), reads = list("fancy_shuttle_tag")))
 
 /// The map resolver of fancy shuttle floors: cuts this tile's piece out of the helper's split icon,
 /// once the load is in place (the helper may be loaded after the decal).
-/proc/resolve_fancy_shuttle_decal(atom/loc, path, list/varedits)
+/proc/resolve_fancy_shuttle_decal(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(fancy_shuttle_decal_resolve), get_turf(loc), path, varedits)
 	return TRUE
 
-/proc/fancy_shuttle_decal_resolve(turf/T, path, list/varedits)
+/proc/fancy_shuttle_decal_resolve(turf/T, path, list/varedits /*: record(fancy_shuttle_tag = text|null) */) as null
 	var/obj/effect/floor_decal/fancy_shuttle/P = path
 	var/tag = MAP_VAR(P, varedits, fancy_shuttle_tag)
-	var/obj/effect/fancy_shuttle/F = GLOB.fancy_shuttles[tag]
-	if(!F || !T)
+	var/list/helper /*: tuple(/icon, num, num, /file) */ = fancy_shuttle_helper(tag)
+	if(!helper || !T)
 		WARNING("Fancy shuttle floor decal at [T?.x],[T?.y],[T?.z] couldn't locate a helper with tag [tag]")
 		return
-	fancy_shuttle_decal_apply(F, T, path, varedits)
+	fancy_shuttle_decal_apply(helper, T, path, varedits)
 
-/proc/fancy_shuttle_decal_apply(obj/effect/fancy_shuttle/F, turf/T, path, list/varedits)
+/proc/fancy_shuttle_decal_apply(list/helper /*: tuple(/icon, num, num, /file) */, turf/T, path, list/varedits /*: record(dir = num|null, color = text|list(num)|null, alpha = num|null) */) as null
 	var/obj/effect/floor_decal/fancy_shuttle/P = path
-	floor_decal_apply(T, F.split_icon, "floors [T.x - F.x],[T.y - F.y]", MAP_VAR(P, varedits, dir), \
-		MAP_VAR(P, varedits, color), MAP_VAR(P, varedits, alpha), BUILTIN_DECAL_LAYER, "-[F.split_file]")
+	floor_decal_apply(T, helper[1], "floors [T.x - helper[2]],[T.y - helper[3]]", MAP_VAR(P, varedits, dir), \
+		MAP_VAR(P, varedits, color), MAP_VAR(P, varedits, alpha), BUILTIN_DECAL_LAYER, "-[helper[4]]")
 
 /**
  * Shuttle Glass
@@ -193,20 +193,20 @@ CAPABILITIES(/obj/effect/floor_decal/fancy_shuttle)
 	max_integrity = 60
 	reinf = 1
 	force_threshold = 7
-	var/fancy_shuttle_tag
+	var/fancy_shuttle_tag //: text|null
 
 /// The sprite of this window out of its helper's sheet, set once the helper is looked up after init (a shuttle jump sets the icon and state itself).
-/obj/structure/window/fancy_shuttle/var/fancy_walls_icon
+/obj/structure/window/fancy_shuttle/var/fancy_walls_icon //: /icon|text|null
 /obj/structure/window/fancy_shuttle/var/fancy_walls_state as text|null
 
 CAPABILITIES(/obj/structure/window/fancy_shuttle)
 	after_init(0, then(PROC_REF(settle_fancy_state)))
 
 /// Takes this window's place on the helper's sheet: the sheet and the state named by where the window stands from the helper.
-/obj/structure/window/fancy_shuttle/proc/settle_fancy_state(datum/act/timer/A)
+/obj/structure/window/fancy_shuttle/proc/settle_fancy_state(datum/act/timer/A) as null
 	if(!fancy_shuttle_tag)
 		return
-	var/list/helper = fancy_shuttle_helper(fancy_shuttle_tag)
+	var/list/helper /*: tuple(/icon, num, num, /file) */ = fancy_shuttle_helper(fancy_shuttle_tag)
 	var/turf/T = get_turf(src)
 	if(!helper || !T)
 		WARNING("Fancy shuttle window at [T?.x],[T?.y],[T?.z] couldn't locate a helper with tag [fancy_shuttle_tag]")

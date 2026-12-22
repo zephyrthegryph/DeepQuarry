@@ -12,14 +12,14 @@
 	special_handling = TRUE
 
 /// Its setup hook (setup() in the codex's CAPABILITIES): the tree is shared by every codex of this root type (the codex_trees shared cache holds it): we only view it.
-/obj/item/book/codex/proc/view_tree()
+/obj/item/book/codex/proc/view_tree() as null
 	rel_set(src, nameof(tree), CACHED_KEY(codex_trees, root_type, src, root_type))
 
 /// One codex_tree per root type, shared by every codex of that type for the round (never invalidated,
 /// never owned by a book: a codex dying doesn't take the others' tree with it).
-DECLARE_SHARED_CACHE(codex_trees, GLOBAL_PROC_REF(build_codex_tree), SC_NEVER)
+DECLARE_SHARED_CACHE(codex_trees, GLOBAL_PROC_REF(build_codex_tree), SC_NEVER) //: list(path = /datum/codex_tree)
 
-/proc/build_codex_tree(atom/movable/first_holder, root_type)
+/proc/build_codex_tree(atom/movable/first_holder, root_type) as /datum/codex_tree
 	return new /datum/codex_tree(first_holder, root_type)
 
 CAPABILITIES(/obj/item/book/codex)
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/book/codex)
 	op("read_codex", in_hand(), label("Read"), then(PROC_REF(interaction_read_codex)))
 
 /// Old attack_self.
-/obj/item/book/codex/proc/interaction_read_codex(datum/act/op/A)
+/obj/item/book/codex/proc/interaction_read_codex(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!tree)
 		rel_set(src, nameof(tree), CACHED_KEY(codex_trees, root_type, src, root_type))

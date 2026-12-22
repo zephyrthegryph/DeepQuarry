@@ -8,10 +8,10 @@ CAPABILITIES(/obj/item/circuitboard/airlock_cycling)
 		asks(/datum/prompt/choice, fields = list("title" = "Multitool-Circuitboard interface", "question" = "What do you want to reconfigure the board to?", "choices" = list("Button", "Sensor", "Controller - Standard", "Controller - Advanced", "Controller - Access"), "subject" = computed(PROC_REF(board_subject)), "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "board_type", keeps = ADJACENT | ALIVE),
 		then(PROC_REF(board_type_chosen)))
 
-/obj/item/circuitboard/airlock_cycling/proc/board_subject(datum/act/op/A)
+/obj/item/circuitboard/airlock_cycling/proc/board_subject(datum/act/op/A) as /obj/item/circuitboard/airlock_cycling
 	return src
 
-/obj/item/circuitboard/airlock_cycling/proc/board_type_chosen(datum/act/op/A)
+/obj/item/circuitboard/airlock_cycling/proc/board_type_chosen(datum/act/op/A) as num
 	var/result = A.step_value("board_type")
 	switch(result)
 		if("Button")

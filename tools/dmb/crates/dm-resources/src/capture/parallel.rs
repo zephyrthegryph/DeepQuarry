@@ -74,31 +74,29 @@ fn capture_wave<P: CaptureProvider + Sync>(
     if paths.is_empty() {
         return Ok(());
     }
+    provider.prepare_candidates(&paths);
     let slots = (0..paths.len())
         .map(|_| Mutex::new(None))
         .collect::<Vec<_>>();
-    let chunk_size = paths.len().div_ceil(executor.workers());
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        executor.scope(|scope| {
-            for (paths, slots) in paths.chunks(chunk_size).zip(slots.chunks(chunk_size)) {
-                scope.spawn(move |_| {
-                    let _profile = dm_profile::stage("resources.candidate_capture");
-                    for (path, slot) in paths.iter().zip(slots) {
-                        let candidate = provider
-                            .read_candidate(path)
-                            .map(|bytes| CapturedCandidate {
-                                digest: bytes.as_ref().map(|bytes| bytes.sha256()),
-                                bytes,
-                            })
-                            .map_err(|source| CaptureError::Io {
-                                path: path.clone(),
-                                source,
-                            });
-                        *slot.lock().unwrap_or_else(|error| error.into_inner()) = Some(candidate);
-                    }
+        executor.read_pipeline(
+            paths.len(),
+            |index| {
+                let _read = dm_profile::stage("resources.candidate_capture");
+                provider.read_candidate(&paths[index])
+            },
+            |index, bytes| {
+                let _hash = dm_profile::stage("resources.candidate_digest");
+                let candidate = bytes.map(|bytes| CapturedCandidate {
+                    digest: bytes.as_ref().map(|bytes| bytes.sha256()),
+                    bytes,
+                }).map_err(|source| CaptureError::Io {
+                    path: paths[index].clone(),
+                    source,
                 });
-            }
-        });
+                *slots[index].lock().unwrap_or_else(|error| error.into_inner()) = Some(candidate);
+            },
+        );
     }));
     if result.is_err() {
         return Err(CaptureError::Invalid(

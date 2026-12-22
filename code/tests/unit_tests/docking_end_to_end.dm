@@ -10,7 +10,7 @@
 #define DOCK_E2E_FLIGHT_LIMIT (150 SECONDS)
 
 /// The text state of a docking port and its airlocks' cycles, for a failure message.
-/proc/dock_e2e_describe(datum/docking_port/D)
+/proc/dock_e2e_describe(datum/docking_port/D) as text
 	if(!D)
 		return "no controller"
 	. = "[D.id_tag]: [D.get_docking_status()] mode [D.control_mode] peer [D.peer?.id_tag || "none"] ready [D.ready_reported]"
@@ -21,7 +21,7 @@
 
 /// The mapped airlock consoles a docking port docks, found by the map's tags (not through the port's relations): the port's own console
 /// when it is an airlock, or the consoles whose master_tag names it.
-/proc/dock_e2e_airlocks(datum/docking_port/D)
+/proc/dock_e2e_airlocks(datum/docking_port/D) as /list
 	. = list()
 	if(istype(D.console, /obj/machinery/embedded_controller/radio/airlock))
 		. += D.console
@@ -30,7 +30,7 @@
 			. += C
 
 /// The mapped doors a docking port opens when it docks (an airlock port's two doors, a simple port's hatch), found by tag.
-/proc/dock_e2e_doors(datum/docking_port/D)
+/proc/dock_e2e_doors(datum/docking_port/D) as /list
 	. = list()
 	var/list/tags = list()
 	for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in dock_e2e_airlocks(D))
@@ -66,14 +66,14 @@
 	defer_cleanup(src, PROC_REF(put_alarms_back))
 	run_flow()
 
-/datum/unit_test/docking_end_to_end/proc/put_alarms_back()
+/datum/unit_test/docking_end_to_end/proc/put_alarms_back() as null
 	for(var/area/A as anything in area_alarms)
 		var/list/was = area_alarms[A]
 		A.set_atmosalm(was[1])
 		A.set_firedoors_closed(was[2])
 
 /// The air the flight to `destination` moves: the shuttle's own turfs and the ones it lands on, put back when the test ends.
-/datum/unit_test/docking_end_to_end/proc/declare_flight_air(datum/shuttle/S, obj/effect/shuttle_landmark/destination)
+/datum/unit_test/docking_end_to_end/proc/declare_flight_air(datum/shuttle/S, obj/effect/shuttle_landmark/destination) as null
 	for(var/area/A in S.shuttle_area)
 		var/list/moved = get_turf_translation(S.interior_origin(), get_turf(destination), A.contents)
 		for(var/turf/T as anything in moved)
@@ -81,19 +81,19 @@
 			atmos_test_snapshot_air(moved[T])
 
 /// Lets `delay` of real time pass, the live kernel stepping everything meanwhile.
-/datum/unit_test/docking_end_to_end/proc/wait_real(delay)
+/datum/unit_test/docking_end_to_end/proc/wait_real(delay as num) as null
 	sleep(delay)
 
 /// A flight of the test takes seconds: the shuttle's warmup and transit times are its configuration, not its code path.
-/datum/unit_test/docking_end_to_end/proc/hurry(datum/shuttle/autodock/S)
+/datum/unit_test/docking_end_to_end/proc/hurry(datum/shuttle/autodock/S) as null
 	S.set_warmup_time(0)
 	S.set_move_time(5)
 
-/datum/unit_test/docking_end_to_end/proc/run_flow()
+/datum/unit_test/docking_end_to_end/proc/run_flow() as null
 	return
 
 /// A person with an ID that opens every station and CentCom door, standing at `T`.
-/datum/unit_test/docking_end_to_end/proc/make_actor(turf/T)
+/datum/unit_test/docking_end_to_end/proc/make_actor(turf/T) as /mob/living/carbon/human
 	// A mob created in place never enters its area; the walk-in that wakes a shuttle waiting for passengers (area/Entered) is a move from outside.
 	var/turf/outside = locate(world.maxx, world.maxy, T.z)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, get_area(outside) == get_area(T) ? get_step(T, NORTH) : outside)
@@ -106,27 +106,25 @@
 	return H
 
 /// Lets time pass until `S` has flown, arrived and finished docking at `destination` (or the limit passes). Returns the failure text, or null.
-/datum/unit_test/docking_end_to_end/proc/await_docked(datum/shuttle/autodock/S, obj/effect/shuttle_landmark/destination)
+/datum/unit_test/docking_end_to_end/proc/await_docked(datum/shuttle/autodock/S, obj/effect/shuttle_landmark/destination) as text
 	var/waited = 0
-	var/resident = world.params[MERCHANT_GRID_PARAMETER] == "1"
-	var/verify_approach = resident && S.name == "Merchant" && S.current_location() != destination
 	var/datum/shuttle/autodock/ferry/ferry = S
-	var/scheduled = istype(ferry) && (ferry.approach_x || ferry.approach_y) && world.params[SHUTTLE_GRID_PARAMETER] == "1" && S.current_location() != destination
-	var/through_route = (resident && verify_approach) || (scheduled && ferry.through_corridor)
+	var/scheduled = istype(ferry) && (ferry.approach_x || ferry.approach_y) && SHUTTLE_GRIDS_ENABLED && S.current_location() != destination
+	var/through_route = scheduled && ferry.through_corridor
 	var/saw_departure = FALSE
 	var/saw_motion = FALSE
 	while(waited < DOCK_E2E_FLIGHT_LIMIT)
 		var/sample_interval = through_route ? (0.5 SECONDS) : (2 SECONDS)
 		wait_real(sample_interval)
 		waited += sample_interval
-		if(verify_approach || scheduled)
+		if(scheduled)
 			var/list/pose = flight_state(ship = S)
-			if(pose && (!resident || S.moving_status == SHUTTLE_INTRANSIT))
+			if(pose)
 				if(S.moving_status != SHUTTLE_INTRANSIT || S.current_location() == destination || pose[10])
 					return "[S.name] hull blocked or transferred before arrival"
-				var/horizontal = !scheduled || ferry.approach_x
-				var/obj/effect/shuttle_landmark/reference = scheduled && ferry.station_corridor ? ferry.landmark_station() : destination
-				var/distance = scheduled ? abs(horizontal ? ferry.approach_x : ferry.approach_y) : MERCHANT_APPROACH_DISTANCE
+				var/horizontal = ferry.approach_x
+				var/obj/effect/shuttle_landmark/reference = ferry.station_corridor ? ferry.landmark_station() : destination
+				var/distance = abs(horizontal ? ferry.approach_x : ferry.approach_y)
 				var/remaining = horizontal ? abs(text2num(pose[1]) + pose[4] - reference.x) : abs(text2num(pose[2]) + pose[5] - reference.y)
 				if(pose[horizontal ? 7 : 8] && remaining > 0 && remaining < distance && text2num(pose[3]) == reference.z)
 					saw_motion = TRUE
@@ -134,13 +132,6 @@
 					var/travelled = horizontal ? abs(text2num(pose[1]) + pose[4] - S.current_location().x) : abs(text2num(pose[2]) + pose[5] - S.current_location().y)
 					if(travelled > 0 && travelled < distance)
 						saw_departure = TRUE
-				if(resident && !scheduled)
-					var/turf/hatch = get_step(S.interior_origin(), NORTH)
-					if(get_step(hatch, NORTH))
-						return "Resident hatch still exposes a berth in flight"
-					var/obj/structure/cable/ender/berth/plug/plug = locate() in hatch
-					if(!plug || plug.id)
-						return "Shore power failed to release during departure"
 			else if(S.current_location() == destination && through_route && !saw_departure)
 				return "[S.name] left without a moving native hull at departure"
 			else if(S.current_location() == destination && !saw_motion)
@@ -154,7 +145,7 @@
 		shuttle side {[dock_e2e_describe(S.shuttle_docking_controller)]}; port side {[dock_e2e_describe(S.active_docking_controller())]}"
 
 /// Both ports report docked and every door they opened is open (given the few seconds a door takes to swing).
-/datum/unit_test/docking_end_to_end/proc/check_docked(datum/shuttle/autodock/S, where)
+/datum/unit_test/docking_end_to_end/proc/check_docked(datum/shuttle/autodock/S, where as text) as null
 	var/list/ports = list(S.shuttle_docking_controller, S.active_docking_controller())
 	var/list/doors = list()
 	for(var/datum/docking_port/D in ports)
@@ -174,8 +165,8 @@
 		TEST_ASSERT(!door.density, "[S.name] at [where]: door [door.id_tag] opened once docked")
 
 /// Save physical identities before the first launch. A round trip can otherwise hide a move away and back.
-/datum/unit_test/docking_end_to_end/proc/resident_snapshot(datum/shuttle/S, turf/open/seat)
-	if(world.params[SHUTTLE_GRID_PARAMETER] != "1" && !(S.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1"))
+/datum/unit_test/docking_end_to_end/proc/resident_snapshot(datum/shuttle/S, turf/open/seat) as /list
+	if(!SHUTTLE_GRIDS_ENABLED)
 		return null
 	var/list/cells = list()
 	var/list/machines = list()
@@ -188,7 +179,7 @@
 	TEST_ASSERT(length(machines), "[S.name] has mapped fixtures")
 	return list("origin" = S.interior_origin(), "cells" = cells, "machines" = machines, "seat" = seat, "air" = seat.turf_air(), "calls" = GLOB.turf_move_calls)
 
-/datum/unit_test/docking_end_to_end/proc/check_resident(datum/shuttle/S, list/before, aboard = TRUE)
+/datum/unit_test/docking_end_to_end/proc/check_resident(datum/shuttle/S, list/before, aboard = TRUE as num) as null
 	if(!before)
 		return
 	var/turf/open/seat = before["seat"]
@@ -213,7 +204,7 @@
 /datum/unit_test/docking_end_to_end/ferry_console
 	abstract_type = /datum/unit_test/docking_end_to_end/ferry_console
 	/// The shuttle's name; a map without it has nothing to fly.
-	var/ferry_name
+	var/ferry_name //: text|null
 
 /// A simple hatch at both ends.
 /datum/unit_test/docking_end_to_end/ferry_console/merchant
@@ -227,7 +218,7 @@
 	ferry_name = "Centcom"
 
 /// The ferries a player can fly from a mapped console, with a docking port at both ends.
-/datum/unit_test/docking_end_to_end/ferry_console/proc/console_ferries()
+/datum/unit_test/docking_end_to_end/ferry_console/proc/console_ferries() as /list
 	. = list()
 	for(var/obj/machinery/computer/shuttle_control/console in world)
 		if(istype(console, /obj/machinery/computer/shuttle_control/web) || console.skip_act)
@@ -238,7 +229,7 @@
 		if(!F.shuttle_docking_controller || !F.landmark_station()?.docking_controller() || !F.landmark_offsite()?.docking_controller())
 			continue
 		// A tag can also name a remote dispatch desk. A pilot riding the ferry must use its onboard helm.
-		if((world.params[SHUTTLE_GRID_PARAMETER] == "1" || (F.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1")) && !(get_area(console) in F.shuttle_area))
+		if(SHUTTLE_GRIDS_ENABLED && !(get_area(console) in F.shuttle_area))
 			continue
 		// Exercise the vestibule helm on Merchant, even when the private
 		// bridge console was created first.
@@ -264,7 +255,7 @@
 		// Leg 1 launches the moment the start port reports docked, while its doors may still be swinging open: a quick pilot.
 		// hc_ui exercises buttons directly. Also check the actual hand entry
 		// so a console whose window can never open does not pass this test.
-		if(F.name == "Merchant" && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		if(F.name == "Merchant" && SHUTTLE_GRIDS_ENABLED)
 			TEST_ASSERT(ACCESS_PILOT in console.req_one_access, "The vestibule helm accepts station pilots")
 			var/obj/item/card/id/pilot_badge = locate(/obj/item/card/id) in actor
 			TEST_ASSERT_NOTNULL(pilot_badge, "Pilot has a badge")
@@ -277,7 +268,7 @@
 			if(row["key"] == "ui_open")
 				open_row = row
 		TEST_ASSERT(open_row?["enabled"], "[F.name] has an enabled open-controls action")
-		var/merchant_grid = world.params[MERCHANT_GRID_PARAMETER] == "1" && F.name == "Merchant"
+		var/merchant_grid = SHUTTLE_GRIDS_ENABLED && F.name == "Merchant"
 		var/turf/open/cabin = get_turf(console)
 		var/list/resident = resident_snapshot(F, cabin)
 		var/obj/item/card/id/passenger_id

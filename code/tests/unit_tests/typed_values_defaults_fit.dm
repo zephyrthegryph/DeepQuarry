@@ -10,7 +10,7 @@
 
 /datum/unit_test/typed_values_defaults_fit
 
-/proc/schema_fit_make(typepath)
+/proc/schema_fit_make(typepath /*: path /datum */) as /datum
 	return new typepath()
 
 /datum/unit_test/typed_values_defaults_fit/Run()

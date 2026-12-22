@@ -1,15 +1,15 @@
 /// The Open Hardsuit Interface menu entry shows on the AI inside a hardsuit module, to that AI.
-/mob/living/proc/hardsuit_interface_ready(datum/act/op/A)
+/mob/living/proc/hardsuit_interface_ready(datum/act/op/A) /*returns: path*/
 	if(!loc || !loc.loc || !istype(loc.loc, /obj/item/rig_module))
 		return MSG(req_silent)
 	return null
 
-/mob/living/proc/open_hardsuit_interface_chosen(datum/act/op/A)
+/mob/living/proc/open_hardsuit_interface_chosen(datum/act/op/A) as num
 	open_hardsuit_interface()
 	return OP_OK
 
 /// The AI inside a hardsuit module opens the suit's interface.
-/mob/living/proc/open_hardsuit_interface()
+/mob/living/proc/open_hardsuit_interface() as null
 	if(!loc || !loc.loc || !istype(loc.loc, /obj/item/rig_module))
 		to_chat(src, "You are not loaded into a hardsuit.")
 		return
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/rig_module/ai_container)
 
 	return 0
 
-/obj/item/rig_module/ai_container/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/ai_container/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/rig_module/ai_container)
 	eject_ai()
 	..()
 
-/obj/item/rig_module/ai_container/proc/eject_ai(mob/user)
+/obj/item/rig_module/ai_container/proc/eject_ai(mob/user) as num
 
 	if(ai_card)
 		if(istype(ai_card, /obj/item/aicard))
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/rig_module/ai_container)
 	rel_take(src, nameof(ai_card))
 	rel_clear(src, nameof(integrated_ai))
 
-/obj/item/rig_module/ai_container/proc/integrate_ai(obj/item/ai,mob/user)
+/obj/item/rig_module/ai_container/proc/integrate_ai(obj/item/ai,mob/user) as num
 	if(!ai) return
 
 	// The ONLY THING all the different AI systems have in common is that they all store the mob inside an item.

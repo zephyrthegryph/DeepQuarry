@@ -10,7 +10,7 @@
 /datum/recursive_move
 	/// The movable we relay container moves to.
 	var/atom/movable/holder
-	var/list/parents
+	var/list/parents //: list(/atom/movable)
 	var/noparents = FALSE as num
 
 CAPABILITIES(/datum/recursive_move)
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/recursive_move)
 
 
 /// Gives `AM` a recursive move relay, or rebuilds the container chain of the one it has.
-/proc/add_recursive_move(atom/movable/AM)
+/proc/add_recursive_move(atom/movable/AM) as /datum/recursive_move
 	if(!istype(AM) || QDELETED(AM))
 		return null
 	if(AM.recursive_move)
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/recursive_move)
 	rel_set(src, nameof(holder), new_holder)
 	after(src, 0, PROC_REF(setup_parents)) // Delayed action if our holder is spawned in nullspace and then loc = target, hopefully this catches it. VV Add item does this, for example.
 
-/datum/recursive_move/proc/setup_parents()
+/datum/recursive_move/proc/setup_parents() as null
 	if(QDELETED(src) || QDELETED(holder))
 		return
 	if(length(parents)) // safety check just incase this was called without clearing
@@ -82,11 +82,11 @@ CAPABILITIES(/datum/recursive_move)
 		noparents = FALSE
 		unobserve(holder, /datum/notice/atom_entering, src)
 
-/datum/recursive_move/proc/on_holder_entering(datum/act/notice/A)
+/datum/recursive_move/proc/on_holder_entering(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	setup_parents()
 
-/datum/recursive_move/proc/unregister_hooks()
+/datum/recursive_move/proc/unregister_hooks() as null
 	if(noparents) // safety check
 		noparents = FALSE
 		if(holder)
@@ -105,27 +105,24 @@ CAPABILITIES(/datum/recursive_move)
 ACTION(movable_attempted_move, atom/old_loc, atom/new_loc, FIXED, notice = /datum/notice/movable_attempted_move)
 
 //Parent at top of heirarchy moved.
-/datum/recursive_move/proc/top_moved(datum/act/notice/A)
+/datum/recursive_move/proc/top_moved(datum/notice/atom_entering/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_entering/event = A
 	if(WANTS(holder, /datum/notice/movable_attempted_move))
-		PUBLISH(holder, movable_attempted_move, old_loc = event.old_loc, new_loc = event.destination)
+		PUBLISH(holder, movable_attempted_move, old_loc = A.old_loc, new_loc = A.destination)
 
 //One of the parents other than the top parent moved.
-/datum/recursive_move/proc/on_parent_exited(datum/act/notice/A)
+/datum/recursive_move/proc/on_parent_exited(datum/notice/atom_exited/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/old_loc = A.target
-	var/datum/notice/atom_exited/event = A
-	heirarchy_changed(old_loc, event.new_loc)
+	heirarchy_changed(old_loc, A.new_loc)
 
-/datum/recursive_move/proc/on_parent_equipped(datum/act/notice/A)
+/datum/recursive_move/proc/on_parent_equipped(datum/notice/item_equipped/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/old_loc = A.target
-	var/datum/notice/item_equipped/event = A
 	// As before: the equip signal's second argument (the slot) stood in for the new loc.
-	heirarchy_changed(old_loc, event.slot)
+	heirarchy_changed(old_loc, A.slot)
 
-/datum/recursive_move/proc/heirarchy_changed(atom/old_loc, atom/new_loc)
+/datum/recursive_move/proc/heirarchy_changed(atom/old_loc, atom/new_loc) as null
 	if(WANTS(holder, /datum/notice/movable_attempted_move))
 		PUBLISH(holder, movable_attempted_move, old_loc = old_loc, new_loc = new_loc)
 	//Rebuild our list of parents
@@ -134,14 +131,14 @@ ACTION(movable_attempted_move, atom/old_loc, atom/new_loc, FIXED, notice = /datu
 
 //Some things will move their contents on qdel so we should prepare ourselves to be moved.
 //If this qdel does destroy our holder, the holder deletes us (we are owned).
-/datum/recursive_move/proc/on_qdel(datum/act/notice/A)
+/datum/recursive_move/proc/on_qdel(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	reset_parents()
 	noparents = TRUE
 	if(holder)
 		observe(holder, /datum/notice/atom_entering, src, then(PROC_REF(on_holder_entering)))
 
-/datum/recursive_move/proc/reset_parents()
+/datum/recursive_move/proc/reset_parents() as null
 	unregister_hooks()
 	rel_clear(src, nameof(parents))
 
@@ -154,7 +151,7 @@ CAPABILITIES(/obj/item/bananapeel/test)
 	owns_one(nameof(recursive_move), /datum/recursive_move, starts = /datum/recursive_move) // it hears its holders move
 	on_notice(/datum/notice/movable_attempted_move, then(PROC_REF(shmove)))
 
-/obj/item/bananapeel/test/proc/shmove(datum/act/notice/A)
+/obj/item/bananapeel/test/proc/shmove(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
 	var/datum/notice/movable_attempted_move/event = A

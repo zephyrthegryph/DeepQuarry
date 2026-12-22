@@ -23,18 +23,18 @@ CAPABILITIES(/obj/item/vehicle_assembly)
 	ref_one(nameof(cell))
 
 /// Every assembly starts as its bare frame (stage 0 of its pictures).
-/obj/item/vehicle_assembly/proc/frame_picture(datum/act/timer/A)
+/obj/item/vehicle_assembly/proc/frame_picture(datum/act/timer/A) as null
 	set_build_visuals(0)
 
 /// Sets the numbered icon_state for `stage` and, when given, the display name.
-/obj/item/vehicle_assembly/proc/set_build_visuals(stage, new_name)
+/obj/item/vehicle_assembly/proc/set_build_visuals(stage as num, new_name as text) as null
 	if(new_name)
 		name = new_name
 	if(isnum(stage))
 		set_icon_state("[initial(icon_state)][stage]")
 
 /// A stage was built: its picture and name, and what the actor is told.
-/obj/item/vehicle_assembly/proc/step_done(datum/act/op/A, stage, new_name, message)
+/obj/item/vehicle_assembly/proc/step_done(datum/act/op/A, stage as num, new_name as text, message as text) as num
 	set_build_visuals(stage, new_name)
 	if(message)
 		to_chat(A.actor, span_notice(message))
@@ -93,17 +93,17 @@ CAPABILITIES(/obj/item/vehicle_assembly/quadbike)
 		stage(STAGE_QUADBIKE_FINISHED, tool(TOOL_SCREWDRIVER), wait(2 SECONDS), begins(MSG(vehicle/start_finish)), then(PROC_REF(finished)), from = STAGE_QUADBIKE_REINFORCED, key = "screwdriver", undo = NO_UNDO),
 		stage(STAGE_QUADBIKE_TRAILERED, stack(/obj/item/stack/material/steel, 5), wait(8 SECONDS), then(PROC_REF(to_trailer)), from = STAGE_QUADBIKE_LIT, undo = NO_UNDO))
 
-/obj/item/vehicle_assembly/quadbike/proc/tires_added(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/tires_added(datum/act/op/A) as num
 	return step_done(A, 1, "wheeled [initial(name)]", "You add tires to \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/lights_added(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/lights_added(datum/act/op/A) as num
 	return step_done(A, 2, null, "You add the lights to \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/controls_added(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/controls_added(datum/act/op/A) as num
 	return step_done(A, 3, null, "You add the control system to \the [src].")
 
 /// Five sheets of steel turn a quadbike with its lights on straight into a framed trailer.
-/obj/item/vehicle_assembly/quadbike/proc/to_trailer(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/to_trailer(datum/act/op/A) as num
 	var/obj/item/vehicle_assembly/quadtrailer/trailer = new(src)
 	trailer.forceMove(get_turf(src))
 	graph_place(trailer, STAGE_QUADTRAILER_FRAMED)
@@ -112,23 +112,23 @@ CAPABILITIES(/obj/item/vehicle_assembly/quadbike)
 	consume(src, A.actor)
 	return OP_OK
 
-/obj/item/vehicle_assembly/quadbike/proc/wired_up(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/wired_up(datum/act/op/A) as num
 	return step_done(A, 4, "wired [initial(name)]", "You wire \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/power_added(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/power_added(datum/act/op/A) as num
 	var/obj/item/cell/power = A.held
 	A.actor.drop_from_inventory(power)
 	power.forceMove(src)
 	rel_set(src, nameof(cell), power)
 	return step_done(A, 5, "powered [initial(name)]", "You add the power supply to \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/motor_added(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/motor_added(datum/act/op/A) as num
 	return step_done(A, 6, null, "You add the motor to \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/reinforced(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/reinforced(datum/act/op/A) as num
 	return step_done(A, 7, "reinforced [initial(name)]", "You add reinforcement to \the [src].")
 
-/obj/item/vehicle_assembly/quadbike/proc/finished(datum/act/op/A)
+/obj/item/vehicle_assembly/quadbike/proc/finished(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 30, TRUE)
 	var/obj/vehicle/train/engine/quadbike/built/product = new(src)
 	to_chat(A.actor, span_notice("You finish \the [product]"))
@@ -162,16 +162,16 @@ CAPABILITIES(/obj/item/vehicle_assembly/quadtrailer)
 		stage(STAGE_QUADTRAILER_FINISHED, tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(finished)), undo = NO_UNDO))
 
 /// A spare quadbike frame helps only until its control system is in.
-/obj/item/vehicle_assembly/quadtrailer/proc/spare_frame_fits(datum/act/op/A)
+/obj/item/vehicle_assembly/quadtrailer/proc/spare_frame_fits(datum/act/op/A) /*returns: path*/
 	return !built(A.held, STAGE_QUADBIKE_CONTROLLED) ? null : MSG(quadtrailer/too_advanced)
 
-/obj/item/vehicle_assembly/quadtrailer/proc/framed(datum/act/op/A)
+/obj/item/vehicle_assembly/quadtrailer/proc/framed(datum/act/op/A) as num
 	return step_done(A, 1, "framed [initial(name)]", null)
 
-/obj/item/vehicle_assembly/quadtrailer/proc/wired_up(datum/act/op/A)
+/obj/item/vehicle_assembly/quadtrailer/proc/wired_up(datum/act/op/A) as num
 	return step_done(A, 2, "wired [initial(name)]", "You wire \the [src].")
 
-/obj/item/vehicle_assembly/quadtrailer/proc/finished(datum/act/op/A)
+/obj/item/vehicle_assembly/quadtrailer/proc/finished(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You close up \the [src]."))
 	var/obj/vehicle/train/trolley/trailer/product = new(src)
 	product.forceMove(get_turf(src))
@@ -219,29 +219,29 @@ CAPABILITIES(/obj/item/vehicle_assembly/spacebike)
 		stage(STAGE_SPACEBIKE_FINISHED, tool(TOOL_WRENCH), wait(2 SECONDS), begins(MSG(vehicle/start_finish)), then(PROC_REF(finished)), undo = NO_UNDO),
 		stage(STAGE_SPACEBIKE_FINISHED, tool(TOOL_SCREWDRIVER), wait(2 SECONDS), begins(MSG(vehicle/start_finish)), then(PROC_REF(finished)), from = STAGE_SPACEBIKE_POWERED, key = "screwdriver", undo = NO_UNDO))
 
-/obj/item/vehicle_assembly/spacebike/proc/jetpack_added(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/jetpack_added(datum/act/op/A) as num
 	return step_done(A, 1, null, null)
 
-/obj/item/vehicle_assembly/spacebike/proc/wired_up(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/wired_up(datum/act/op/A) as num
 	return step_done(A, 2, "wired [initial(name)]", "You wire \the [src].")
 
-/obj/item/vehicle_assembly/spacebike/proc/seat_added(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/seat_added(datum/act/op/A) as num
 	return step_done(A, 3, "seated [initial(name)]", "You add a seat to \the [src].")
 
-/obj/item/vehicle_assembly/spacebike/proc/lights_added(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/lights_added(datum/act/op/A) as num
 	return step_done(A, 4, null, "You add the lights to \the [src].")
 
-/obj/item/vehicle_assembly/spacebike/proc/controls_added(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/controls_added(datum/act/op/A) as num
 	return step_done(A, 5, null, "You add the control system to \the [src].")
 
-/obj/item/vehicle_assembly/spacebike/proc/power_added(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/power_added(datum/act/op/A) as num
 	var/obj/item/cell/power = A.held
 	A.actor.drop_from_inventory(power)
 	power.forceMove(src)
 	rel_set(src, nameof(cell), power)
 	return step_done(A, 6, "powered [initial(name)]", "You add the power supply to \the [src].")
 
-/obj/item/vehicle_assembly/spacebike/proc/finished(datum/act/op/A)
+/obj/item/vehicle_assembly/spacebike/proc/finished(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 30, TRUE)
 	var/obj/vehicle/bike/built/product = new(src)
 	to_chat(A.actor, span_notice("You finish \the [product]"))
@@ -294,32 +294,32 @@ CAPABILITIES(/obj/item/vehicle_assembly/snowmobile)
 		stage(STAGE_SNOWMOBILE_FINISHED, tool(TOOL_WRENCH), wait(2 SECONDS), begins(MSG(vehicle/start_finish)), then(PROC_REF(finished)), undo = NO_UNDO),
 		stage(STAGE_SNOWMOBILE_FINISHED, tool(TOOL_SCREWDRIVER), wait(2 SECONDS), begins(MSG(vehicle/start_finish)), then(PROC_REF(finished)), from = STAGE_SNOWMOBILE_REINFORCED, key = "screwdriver", undo = NO_UNDO))
 
-/obj/item/vehicle_assembly/snowmobile/proc/treads_added(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/treads_added(datum/act/op/A) as num
 	return step_done(A, 1, "tracked [initial(name)]", "You add treads to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/lights_added(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/lights_added(datum/act/op/A) as num
 	return step_done(A, 2, null, "You add the lights to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/controls_added(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/controls_added(datum/act/op/A) as num
 	return step_done(A, 3, null, "You add the control system to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/wired_up(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/wired_up(datum/act/op/A) as num
 	return step_done(A, 4, "wired [initial(name)]", "You wire \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/power_added(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/power_added(datum/act/op/A) as num
 	var/obj/item/cell/power = A.held
 	A.actor.drop_from_inventory(power)
 	power.forceMove(src)
 	rel_set(src, nameof(cell), power)
 	return step_done(A, 5, "powered [initial(name)]", "You add the power supply to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/motor_added(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/motor_added(datum/act/op/A) as num
 	return step_done(A, 6, null, "You add the motor to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/reinforced(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/reinforced(datum/act/op/A) as num
 	return step_done(A, 7, "reinforced [initial(name)]", "You add reinforcement to \the [src].")
 
-/obj/item/vehicle_assembly/snowmobile/proc/finished(datum/act/op/A)
+/obj/item/vehicle_assembly/snowmobile/proc/finished(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 30, TRUE)
 	var/obj/vehicle/train/engine/quadbike/snowmobile/built/product = new(src)
 	to_chat(A.actor, span_notice("You finish \the [product]"))

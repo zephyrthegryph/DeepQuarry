@@ -13,7 +13,7 @@ GLOBAL_LIST_EMPTY(batch_probe_log)
 	/// The frame that was active while this probe initialized.
 	var/tmp/datum/materialize_batch/seen_batch
 
-/obj/effect/fixture_batch_probe/Initialize(mapload)
+/obj/effect/fixture_batch_probe/Initialize(mapload as num)
 	. = ..()
 	rel_set(src, nameof(seen_batch), SSatoms.active_batch)
 	GLOB.batch_probe_log.Add(list(list("init", src)))
@@ -22,14 +22,14 @@ CAPABILITIES(/obj/effect/fixture_batch_probe)
 	after_init(0, then(PROC_REF(log_late)))
 	ref_one(nameof(seen_batch))
 
-/obj/effect/fixture_batch_probe/proc/log_late(datum/act/timer/A)
+/obj/effect/fixture_batch_probe/proc/log_late(datum/act/timer/A) as null
 	GLOB.batch_probe_log.Add(list(list("late", src)))
 
 /datum/unit_test/materialize_batch
 	abstract_type = /datum/unit_test/materialize_batch
 
 /// `count` probes created without initializing, as the map loader leaves them.
-/datum/unit_test/materialize_batch/proc/uninitialized_probes(count)
+/datum/unit_test/materialize_batch/proc/uninitialized_probes(count as num) as /list
 	var/list/made = list()
 	SSatoms.map_loader_begin("batch_test")
 	for(var/i in 1 to count)
@@ -41,16 +41,16 @@ CAPABILITIES(/obj/effect/fixture_batch_probe)
 
 /// Drops the test hooks; the probes are own()ed and go with the test. The probe log is read
 /// after this, so it is cleared when the test goes (on_destroy), not here.
-/datum/unit_test/materialize_batch/proc/reset_hooks()
+/datum/unit_test/materialize_batch/proc/reset_hooks() as null
 	SSatoms.set_batch_yield_probe(null, null)
 	SSatoms.batch_trace = null
 
-/datum/unit_test/materialize_batch/on_destroy(force)
+/datum/unit_test/materialize_batch/on_destroy(force as num)
 	GLOB.batch_probe_log.Cut()
 	return ..()
 
 /// Index of the first (or last) log entry of `kind` for any atom in `atoms`.
-/datum/unit_test/materialize_batch/proc/log_index(kind, list/atoms, last = FALSE)
+/datum/unit_test/materialize_batch/proc/log_index(kind as text, list/atoms /*: list(/atom) */, last = FALSE as num) as num
 	var/list/log = GLOB.batch_probe_log
 	var/found = 0
 	for(var/i in 1 to length(log))
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/effect/fixture_batch_probe)
 
 /// At each yield: nothing is active, deferral is refused, the chunk before is done and the
 /// one after untouched, and a frame opened meanwhile owns its work and finishes on its own.
-/datum/unit_test/materialize_batch/chunks_and_yields/proc/on_yield(datum/materialize_batch/batch)
+/datum/unit_test/materialize_batch/chunks_and_yields/proc/on_yield(datum/materialize_batch/batch) as null
 	if(SSatoms.active_batch)
 		LAZYADD(yield_reports, "a frame stayed active across a yield")
 	if(SSatoms.batch_defer(BATCH_WORK_CABLE_BINDS, src))

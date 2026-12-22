@@ -67,7 +67,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/grass)
 	after_init(0, then(PROC_REF(roll_spawns)))
 
 /// Rolls the grass and animal this tile starts with, once made.
-/turf/simulated/floor/outdoors/grass/proc/roll_spawns(datum/act/timer/A)
+/turf/simulated/floor/outdoors/grass/proc/roll_spawns(datum/act/timer/A) as null
 	if(grass && grass_chance && prob(grass_chance) && !check_density())
 		var/grass_type = pickweight(GLOB.grass_grass[grass])
 		if(grass_type) // runtime
@@ -97,7 +97,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/rocks/sif)
 	after_init(0, then(PROC_REF(roll_slug)))
 
 /// Rolls the slug this tile starts with, once made.
-/turf/simulated/floor/outdoors/rocks/sif/proc/roll_slug(datum/act/timer/A)
+/turf/simulated/floor/outdoors/rocks/sif/proc/roll_slug(datum/act/timer/A) as null
 	if(animal_chance && prob(animal_chance) && !check_density())
 		new /mob/living/simple_mob/vore/slug(src)
 // end
@@ -108,7 +108,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/grass/sif)
 	op("sif_grass_plate", item(/obj/item), label("Plate"), then(PROC_REF(sif_grass_plate)))
 
 /// Old attackby: floor tiles plate the grass.
-/turf/simulated/floor/outdoors/grass/sif/proc/sif_grass_plate(datum/act/op/A)
+/turf/simulated/floor/outdoors/grass/sif/proc/sif_grass_plate(datum/act/op/A) as num
 	var/obj/item/C = A.held
 	if(istype(C, /obj/item/stack/tile/floor))
 		var/obj/item/stack/tile/floor/S = C
@@ -133,7 +133,7 @@ CAPABILITIES(/turf/simulated/floor/outdoors/grass/sif)
 /turf/simulated/floor/outdoors/grass/sif/forest
 	grass = "sifforest"
 
-GLOBAL_LIST_INIT(grass_animals,list(
+GLOBAL_LIST_INIT(grass_animals,list( //: list(text = list(path = num))
 	"base" = list(
 		/mob/living/simple_mob/animal/passive/tindalos = 1
 		),
@@ -313,7 +313,7 @@ GLOBAL_LIST_INIT(grass_animals,list(
 		)
 ))
 
-GLOBAL_LIST_INIT(grass_grass,list(
+GLOBAL_LIST_INIT(grass_grass,list( //: list(text = list(path /obj/random))
 	"base" = list(
 		/obj/structure/flora/ausbushes/sparsegrass,
 		/obj/structure/flora/ausbushes/fullgrass
@@ -412,7 +412,7 @@ GLOBAL_LIST_INIT(grass_grass,list(
 		)
 ))
 
-GLOBAL_LIST_INIT(grass_trees, list(
+GLOBAL_LIST_INIT(grass_trees, list( //: list(text = list(path))
 	"seasonalspring" = list(
 		/obj/structure/flora/tree/bigtree,
 		/obj/structure/flora/tree/jungle_small,

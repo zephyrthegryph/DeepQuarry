@@ -54,7 +54,7 @@
 	)
 
 /// The Life steps of this mob type: seq_step()s (life_steps.dm). Built once per type, body plan and contributors.
-/mob/living/proc/life_steps() as /list
+/mob/living/proc/life_steps() as /list /*returns: list(/datum/seq_step|null)*/
 	SHOULD_CALL_PARENT(TRUE)
 	return list()
 
@@ -63,7 +63,7 @@
 	return body_type
 
 /// Rebuilds this mob's Life table after something seq_plan_key() covers changed (a body plan swap).
-/mob/living/proc/recompose_life()
+/mob/living/proc/recompose_life() as null
 	seq_replan(src, /datum/sequence/life)
 
 /// A Life frame. Typed fields replace the facts: environment() is the air the mob sits in (read once per frame),
@@ -94,7 +94,7 @@
 	env_known = FALSE
 
 /// The air the mob sits in: its turf's, its belly's, or null. Read once per frame.
-/datum/seq_frame/life/proc/environment()
+/datum/seq_frame/life/proc/environment() as /datum/gas_mixture
 	if(env_known)
 		return env
 	env_known = TRUE
@@ -106,16 +106,16 @@
 	return env
 
 /// Not transforming and somewhere: the old `if(transforming) return` / `if(!loc) return`.
-/datum/seq_frame/life/proc/placed()
+/datum/seq_frame/life/proc/placed() as num
 	var/mob/living/L = entity
 	return L.loc && !L.transforming
 
-/datum/seq_frame/life/proc/alive()
+/datum/seq_frame/life/proc/alive() as num
 	var/mob/living/L = entity
 	return L.stat != DEAD
 
-/datum/seq_frame/life/proc/status_passed()
+/datum/seq_frame/life/proc/status_passed() as num
 	return isnull(status_ok) ? alive() : status_ok
 
-/datum/seq_frame/life/proc/in_stasis()
+/datum/seq_frame/life/proc/in_stasis() as num
 	return stasis

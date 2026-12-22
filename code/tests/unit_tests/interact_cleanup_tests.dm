@@ -61,10 +61,10 @@ GLOBAL_LIST_EMPTY(interact_cleanup_calls)
 /obj/structure/medical_stand/fixture_cleanup_probe/tgui_interact(mob/user, datum/tgui/ui, datum/tgui/parent_ui, datum/tgui_state/custom_state)
 	GLOB.interact_cleanup_calls += "tgui_interact"
 
-/datum/unit_test/proc/cleanup_calls_reset()
+/datum/unit_test/proc/cleanup_calls_reset() as null
 	GLOB.interact_cleanup_calls.Cut()
 
-/datum/unit_test/proc/cleanup_calls()
+/datum/unit_test/proc/cleanup_calls() as text
 	return jointext(GLOB.interact_cleanup_calls, ",")
 
 // ---- Actor adapters ----

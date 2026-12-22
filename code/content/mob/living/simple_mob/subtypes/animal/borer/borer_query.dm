@@ -33,12 +33,12 @@ CAPABILITIES(/mob/living/simple_mob/animal/borer)
 
 /// The borer infesting this human, or null.
 /mob/living/carbon/human/proc/borer_of() as /mob/living/simple_mob/animal/borer
-	var/list/borers = rel_sources_via(src, BORER_HOST_VAR)
+	var/list/borers /*: list(/datum) */ = rel_sources_via(src, BORER_HOST_VAR)
 	return length(borers) ? borers[1] : null
 
 /// The borer infests `new_host`: linked, and listed in the head organ's implants so every teardown path agrees (detatch(), leave_host(), the organ
 /// being removed, either end deleted).
-/mob/living/simple_mob/animal/borer/proc/take_host(mob/living/carbon/human/new_host)
+/mob/living/simple_mob/animal/borer/proc/take_host(mob/living/carbon/human/new_host) as num
 	rel_set(src, nameof(borer_host_mob), new_host)
 	if(borer_host_mob != new_host)
 		return FALSE
@@ -48,17 +48,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/borer)
 	return TRUE
 
 /// The host link went (the borer left, or the host was deleted): the borer leaves the head's implants.
-/mob/living/simple_mob/animal/borer/proc/host_lost(mob/living/carbon/human/old_host)
+/mob/living/simple_mob/animal/borer/proc/host_lost(mob/living/carbon/human/old_host) as null
 	var/obj/item/organ/external/head = old_host.get_organ(BP_HEAD)
 	if(head)
 		rel_remove(head, nameof(head.implants), src)
 
-/mob/living/simple_mob/animal/borer/proc/request_player()
+/mob/living/simple_mob/animal/borer/proc/request_player() as null
 	rel_set(src, nameof(ghost_check), new /datum/ghost_query/borer())
 	global.observe(ghost_check, /datum/notice/ghost_query_complete, src, then(PROC_REF(get_winner)))
 	ghost_check.query() // This will sleep the proc for awhile.
 
-/mob/living/simple_mob/animal/borer/proc/get_winner(datum/act/notice/A)
+/mob/living/simple_mob/animal/borer/proc/get_winner(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(ghost_check && ghost_check.candidates.len) //ghost_check should NEVER get deleted but...whatever, sanity.
 		var/mob/observer/dead/D = ghost_check.candidates[1]

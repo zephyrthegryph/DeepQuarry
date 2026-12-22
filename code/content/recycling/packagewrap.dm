@@ -9,7 +9,7 @@
 CAPABILITIES(/obj/item/packageWrap)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WRAPPER))
 
-/obj/item/packageWrap/afterattack(obj/target, mob/user, proximity)
+/obj/item/packageWrap/afterattack(obj/target, mob/user, proximity as num)
 	if(!proximity) return
 	if(!istype(target))	//this really shouldn't be necessary (but it is).	-Pete
 		return
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/packageWrap)
 
 /obj/item/packageWrap/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 0)
+	if(exterior_dist(user, src) <= 0)
 		. += span_blue("There are [amount] units of package wrap left!")
 
 // Borg version that refills over time
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/packageWrap/borg)
 	every(2 SECONDS, then(PROC_REF(refill_step)), when = nameof(refilling))
 
 /// Refills one sheet per 12 s while short.
-/obj/item/packageWrap/borg/proc/refill_step(datum/act/A)
+/obj/item/packageWrap/borg/proc/refill_step(datum/act/A) as null
 	if(amount >= initial(amount))
 		recharge_ticker = 0
 		set_refilling(FALSE)
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/packageWrap/borg)
 		amount++
 
 /// Called when wrap is used up. A borg dispenser refills over time from here.
-/obj/item/packageWrap/proc/wrap_used()
+/obj/item/packageWrap/proc/wrap_used() as null
 	return
 
 /obj/item/packageWrap/borg/wrap_used()

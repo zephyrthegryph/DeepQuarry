@@ -21,31 +21,31 @@
 	var/tmp/mob/living/carbon/human/owner
 	/// A body the designer builds for itself (owned); the owner view then names it.
 	var/mob/living/carbon/human/mannequin
-	var/list/valid_species
-	var/list/valid_hairstyles
-	var/list/valid_facial_hairstyles
+	var/list/valid_species //: list(text)
+	var/list/valid_hairstyles //: list(text)
+	var/list/valid_facial_hairstyles //: list(text)
 
-	var/check_whitelist
-	var/list/whitelist
-	var/list/blacklist
+	var/check_whitelist //: num|null
+	var/list/whitelist //: list(text)
+	var/list/blacklist //: list(text)
 
 	var/customize_usr = FALSE as num
 
 	// Stuff needed to render the map
 	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
-	var/list/cam_plane_masters
+	var/list/cam_plane_masters //: list(/atom/movable/screen)
 	var/atom/movable/screen/background/cam_background
 	var/atom/movable/screen/skybox/local_skybox
 	// Stuff for moving cameras
 	var/tmp/turf/last_camera_turf
 
-	var/list/valid_earstyles
-	var/list/valid_tailstyles
-	var/list/valid_wingstyles
-	var/list/valid_gradstyles
-	var/list/markings = null
-	var/cooldown //Anti-spam. If spammed, this can be REALLY laggy.
+	var/list/valid_earstyles //: list(list(text = /icon|null|num|text))
+	var/list/valid_tailstyles //: list(list(text = /icon|null|num|text))
+	var/list/valid_wingstyles //: list(list(text = /icon|null|num|text))
+	var/list/valid_gradstyles //: list(text)
+	var/list/markings = null //: list(text = list(text = text|record(on = num, color = text)))
+	var/cooldown as num|null //Anti-spam. If spammed, this can be REALLY laggy.
 
 CAPABILITIES(/datum/tgui_module/appearance_changer)
 	owns_one(nameof(cam_background), /atom/movable/screen/background)
@@ -121,9 +121,9 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 /datum/tgui_module/appearance_changer/New(
 		host,
 		mob/living/carbon/human/H,
-		check_species_whitelist = 1,
-		list/species_whitelist = list(),
-		list/species_blacklist = list())
+		check_species_whitelist /*: num */ = 1,
+		list/species_whitelist /*: list(text) */ = list(),
+		list/species_blacklist /*: list(text) */ = list())
 	. = ..()
 
 	map_name = "appearance_changer_[REF(src)]_map"
@@ -156,11 +156,11 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 	whitelist = species_whitelist
 	blacklist = species_blacklist
 
-/datum/tgui_module/appearance_changer/proc/jiggle_map()
+/datum/tgui_module/appearance_changer/proc/jiggle_map() as null
 	// Fix for weird byond bug, jiggles the map around a little
 	after(src, 0.1 SECONDS, PROC_REF(jiggle_map_step), with = list(1))
 
-/datum/tgui_module/appearance_changer/proc/jiggle_map_step(step)
+/datum/tgui_module/appearance_changer/proc/jiggle_map_step(step) as null
 	if(step == 1)
 		cam_screen.screen_loc = "[map_name]:1,1"
 		after(src, 0.1 SECONDS, PROC_REF(jiggle_map_step), with = list(2))
@@ -178,7 +178,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 		cut_data()
 
 /// Buttons are answered at most twice a second, and not while the actor's earlier button of this window still waits on a question: spamming them is laggy.
-/datum/tgui_module/appearance_changer/proc/ui_cooled(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_cooled(datum/act/op/A) /*returns: path*/
 	if(!COOLDOWN_FINISHED(src, cooldown))
 		return MSG(appearance_changer/too_fast)
 	for(var/datum/pending_op/earlier as anything in op_pendings_of(A.actor))
@@ -188,36 +188,36 @@ CAPABILITIES(/datum/tgui_module/appearance_changer)
 
 MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!")
 
-/datum/tgui_module/appearance_changer/proc/ui_start_cooldown(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_start_cooldown(datum/act/op/A) as num
 	COOLDOWN_START(src, cooldown, 0.5 SECONDS)
 	return OP_OK
 
-/datum/tgui_module/appearance_changer/proc/can_misc(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/can_misc(datum/act/op/A) /*returns: path*/
 	return (can_change(owner(), APPEARANCE_MISC)) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/appearance_changer/proc/can_race_silent(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/can_race_silent(datum/act/op/A) /*returns: path*/
 	return (can_change(owner(), APPEARANCE_RACE)) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/appearance_changer/proc/can_cosmetic_silent(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/can_cosmetic_silent(datum/act/op/A) /*returns: path*/
 	return (can_change(owner(), APPEARANCE_ALL_COSMETIC)) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/appearance_changer/proc/has_owner(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/has_owner(datum/act/op/A) /*returns: path*/
 	return (!!owner()) ? null : /datum/msg/req_failed
 
 /// The body designer's console, when the changer is the designer's.
-/datum/tgui_module/appearance_changer/proc/designer_console()
+/datum/tgui_module/appearance_changer/proc/designer_console() as /obj/machinery/computer/transhuman/designer
 	var/datum/tgui_module/appearance_changer/body_designer/BD = src
 	return istype(BD) ? BD.linked_body_design_console : null
 
-/datum/tgui_module/appearance_changer/proc/has_designer_console(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/has_designer_console(datum/act/op/A) /*returns: path*/
 	return (!!designer_console()) ? null : /datum/msg/req_failed
 
 
 /// A custom species is named before the change.
-/datum/tgui_module/appearance_changer/proc/asks_custom_species(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/asks_custom_species(datum/act/op/A) as num
 	return A.args["race"] == "Custom Species" && can_change(owner(), APPEARANCE_RACE) && ("Custom Species" in valid_species)
 
-/datum/tgui_module/appearance_changer/proc/ui_act_race(datum/act/op/A, race)
+/datum/tgui_module/appearance_changer/proc/ui_act_race(datum/act/op/A, race as text) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_RACE) && (race in valid_species))
 		if(race == "Custom Species")
@@ -228,7 +228,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return change_race(user, race, null)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/change_race(mob/user, race, custom_name)
+/datum/tgui_module/appearance_changer/proc/change_race(mob/user, race as text, custom_name) as num
 	if(owner().change_species(race))
 		if(race == "Custom Species")
 			owner().bio.custom_species = custom_name
@@ -238,7 +238,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_gender(datum/act/op/A, gender)
+/datum/tgui_module/appearance_changer/proc/ui_act_gender(datum/act/op/A, gender) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_GENDER) && (gender in get_genders(owner())))
 		if(owner().change_gender(gender))
@@ -248,7 +248,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_gender_id(datum/act/op/A, gender_id)
+/datum/tgui_module/appearance_changer/proc/ui_act_gender_id(datum/act/op/A, gender_id as text) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_GENDER) && (gender_id in all_genders_define_list))
 		owner().set_identifying_gender(gender_id)
@@ -256,13 +256,13 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_skin_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_skin_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change_skin_color(owner()))
 		ask_color(user, "skin_color", "Skin Color", "Choose your character's skin colour: ", owner().looks.skin_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_hair(datum/act/op/A, name)
+/datum/tgui_module/appearance_changer/proc/ui_act_hair(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR) && (name in valid_hairstyles))
 		if(owner().change_hair(name))
@@ -271,29 +271,29 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_hair_grad(datum/act/op/A, picked_arg)
+/datum/tgui_module/appearance_changer/proc/ui_act_hair_grad(datum/act/op/A, picked_arg) as num
 	var/mob/user = A.actor
 	var/picked = picked_arg
 	if(picked && can_change(owner(), APPEARANCE_HAIR_COLOR))
-		owner().looks.set_grad_style(picked[1])// returned as a list
+		owner().looks.set_grad_style(text_or_null(picked[1]))// returned as a list
 		update_dna(owner())
 		changed_hook(APPEARANCECHANGER_CHANGED_HAIRSTYLE, user)
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_hair_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_hair_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "hair_color", "Hair Color", "Please select hair color.", owner().looks.hair_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_hair_color_grad(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_hair_color_grad(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "hair_color_grad", "Hair Color", "Please select hair gradiant color.", owner().looks.grad_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_facial_hair(datum/act/op/A, name)
+/datum/tgui_module/appearance_changer/proc/ui_act_facial_hair(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_FACIAL_HAIR) && (name in valid_facial_hairstyles))
 		if(owner().change_facial_hair(name))
@@ -302,19 +302,19 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_facial_hair_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_facial_hair_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_FACIAL_HAIR_COLOR))
 		ask_color(user, "facial_hair_color", "Facial Hair Color", "Please select facial hair color.", owner().looks.facial_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_eye_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_eye_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_EYE_COLOR))
 		ask_color(user, "eye_color", "Eye Color", "Please select eye color.", owner().looks.eyes_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ear(datum/act/op/A, clear, ref)
+/datum/tgui_module/appearance_changer/proc/ui_act_ear(datum/act/op/A, clear, ref /*: /datum/sprite_accessory/ears */) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_ALL_HAIR))
 		var/datum/sprite_accessory/ears/instance = ref
@@ -328,7 +328,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ear_secondary(datum/act/op/A, clear, ref)
+/datum/tgui_module/appearance_changer/proc/ui_act_ear_secondary(datum/act/op/A, clear, ref /*: /datum/sprite_accessory/ears */) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_ALL_HAIR))
 		var/datum/sprite_accessory/ears/instance = ref
@@ -346,19 +346,19 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ears_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_ears_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "ears_color", "Ear Color", "Please select ear color.", owner().looks.ears_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ears2_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_ears2_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "ears2_color", "2nd Ear Color", "Please select secondary ear color.", owner().looks.ears_color2)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ears_alpha(datum/act/op/A, ears_alpha)
+/datum/tgui_module/appearance_changer/proc/ui_act_ears_alpha(datum/act/op/A, ears_alpha as num) as num
 	var/mob/user = A.actor
 	var/new_alpha = clamp(ears_alpha, 0, 255)
 	if(isnum(new_alpha))
@@ -368,7 +368,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_secondary_ears_alpha(datum/act/op/A, secondary_ears_alpha)
+/datum/tgui_module/appearance_changer/proc/ui_act_secondary_ears_alpha(datum/act/op/A, secondary_ears_alpha as num) as num
 	var/mob/user = A.actor
 	var/new_alpha = clamp(secondary_ears_alpha, 0, 255)
 	if(isnum(new_alpha))
@@ -378,7 +378,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ears_secondary_color(datum/act/op/A, channel_arg)
+/datum/tgui_module/appearance_changer/proc/ui_act_ears_secondary_color(datum/act/op/A, channel_arg as num) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		var/channel = channel_arg
@@ -388,7 +388,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		ask_color(user, "ears_secondary_color", "2nd Ear Color", "Please select ear color.", existing, channel = channel)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_tail(datum/act/op/A, clear, ref)
+/datum/tgui_module/appearance_changer/proc/ui_act_tail(datum/act/op/A, clear, ref /*: /datum/sprite_accessory/tail */) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_ALL_HAIR))
 		var/datum/sprite_accessory/tail/instance = ref
@@ -402,25 +402,25 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_tail_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_tail_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "tail_color", "Tail Color", "Please select tail color.", owner().looks.tail_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_tail2_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_tail2_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "tail2_color", "2nd Tail Color", "Please select secondary tail color.", owner().looks.tail_color2)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_tail3_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_tail3_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "tail3_color", "3rd Tail Color", "Please select tertiary tail color.", owner().looks.tail_color3)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_tail_alpha(datum/act/op/A, tail_alpha)
+/datum/tgui_module/appearance_changer/proc/ui_act_tail_alpha(datum/act/op/A, tail_alpha as num) as num
 	var/mob/user = A.actor
 	var/new_alpha = clamp(tail_alpha, 0, 255)
 	if(isnum(new_alpha))
@@ -430,7 +430,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_wing(datum/act/op/A, clear, ref)
+/datum/tgui_module/appearance_changer/proc/ui_act_wing(datum/act/op/A, clear, ref /*: /datum/sprite_accessory/wing */) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_ALL_HAIR))
 		var/datum/sprite_accessory/wing/instance = ref
@@ -444,25 +444,25 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_wing_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_wing_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "wing_color", "Wing Color", "Please select wing color.", owner().looks.wing_color)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_wing2_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_wing2_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "wing2_color", "2nd Wing Color", "Please select secondary wing color.", owner().looks.wing_color2)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_wing3_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_wing3_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_HAIR_COLOR))
 		ask_color(user, "wing3_color", "3rd Wing Color", "Please select tertiary wing color.", owner().looks.wing_color3)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_wing_alpha(datum/act/op/A, wing_alpha)
+/datum/tgui_module/appearance_changer/proc/ui_act_wing_alpha(datum/act/op/A, wing_alpha as num) as num
 	var/mob/user = A.actor
 	var/new_alpha = clamp(wing_alpha, 0, 255)
 	if(isnum(new_alpha))
@@ -472,7 +472,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return 1
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_marking(datum/act/op/A, name, todo_arg)
+/datum/tgui_module/appearance_changer/proc/ui_act_marking(datum/act/op/A, name as text, todo_arg as num) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_ALL_HAIR))
 		var/todo = todo_arg
@@ -503,13 +503,13 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 				ask_color(user, "marking", "Marking color", "Please select marking color", current, marking_name = name_marking)
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_rotate_view(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_rotate_view(datum/act/op/A) as num
 	owner().set_dir(turn(owner().dir, 90))
 	return TRUE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_rename(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_rename(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/raw_name = P?.value
 	if(owner() && !isnull(raw_name) && can_change(owner(), APPEARANCE_RACE))
 		var/new_name = sanitize_name(raw_name, owner().species, FALSE) // can't edit synths
@@ -523,11 +523,11 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/char_name_default(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/char_name_default(datum/act/op/A) as text
 	return owner().name
 
-/datum/tgui_module/appearance_changer/proc/ui_act_char_name(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/tgui_module/appearance_changer/proc/ui_act_char_name(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/new_name = P?.value
 	if(designer_console() && !isnull(new_name) && can_change(owner(), APPEARANCE_RACE)) // new name can be empty, it uses base species if so
 		owner().name = new_name
@@ -536,32 +536,32 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/race_name_default(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/race_name_default(datum/act/op/A) as text
 	return owner().bio.custom_species
 
-/datum/tgui_module/appearance_changer/proc/ui_act_race_name(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_race_name(datum/act/op/A) as num
 	if(!A.answer)
 		return FALSE
-	var/new_name = A.answer.value
+	var/new_name = text_or_null(A.answer.value)
 	if(can_change(owner(), APPEARANCE_RACE)) // new name can be empty, it uses base species if so
 		owner().bio.custom_species = new_name
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/custom_species_bases(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/custom_species_bases(datum/act/op/A) as /list /*returns: list(text)*/
 	return GLOB.custom_species_bases
 
-/datum/tgui_module/appearance_changer/proc/ui_act_base_icon(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_base_icon(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
-	var/new_species = P?.value
+	var/datum/request/P = A.answer
+	var/new_species = text_or_null(P?.value)
 	if(new_species)
 		// species is PROTO: mutate the mob's private copy, never the shared prototype
 		var/datum/species/own_species = rel_private(owner(), nameof(/datum/dna::species))
-		own_species.set_base_species(new_species)
+		own_species.set_base_species(text_or_null(new_species))
 		own_species.set_icobase(own_species.get_icobase())
 		own_species.deform = own_species.get_icobase(get_deform = TRUE)
-		own_species.vanity_base_fit = text_or_null(new_species)
+		own_species.vanity_base_fit = new_species
 		if(istype(owner().species, /datum/species/shapeshifter)) //TODO: See if this is still needed.
 			owner().set_wrapped_bodytype(new_species)
 		generate_data(user, owner())
@@ -569,31 +569,31 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/valid_blood_reagents(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/valid_blood_reagents(datum/act/op/A) as /list /*returns: list(text)*/
 	return GLOB.valid_bloodreagents
 
-/datum/tgui_module/appearance_changer/proc/ui_act_blood_reagent(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_blood_reagent(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
-	var/new_blood_reagents = P?.value
+	var/datum/request/P = A.answer
+	var/new_blood_reagents = text_or_null(P?.value)
 	if(new_blood_reagents)
 		owner().dna.blood_reagents = new_blood_reagents
 		changed_hook(APPEARANCECHANGER_CHANGED_RACE, user)
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_blood_color(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_blood_color(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/current = owner().species.blood_color ? owner().species.blood_color : "#A10808"
 	ask_color(user, "blood_color", "Blood color", "Please select blood color", current)
 	return FALSE
 
 /// The unit is asked once a weight was given and may be set.
-/datum/tgui_module/appearance_changer/proc/weight_given(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/weight_given(datum/act/op/A) as num|text
 	var/datum/prompt/P = A.step_answer("amount")
 	return P?.value && can_change(owner(), APPEARANCE_MISC)
 
-/datum/tgui_module/appearance_changer/proc/ui_act_weight(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_weight(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/prompt/amount_answer = A.step_answer("amount")
 	var/datum/prompt/unit_answer = A.step_answer("unit")
@@ -609,7 +609,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_size_scale(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_size_scale(datum/act/op/A) as num
 	if(!A.answer)
 		return FALSE
 	var/mob/user = A.actor
@@ -621,7 +621,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_scale_appearance(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_scale_appearance(datum/act/op/A) as num
 	if(can_change(owner(), APPEARANCE_MISC))
 		owner().dna.scale_appearance = !owner().dna.scale_appearance
 		owner().set_fuzzy(owner().dna.scale_appearance)
@@ -629,7 +629,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_offset_override(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_offset_override(datum/act/op/A) as num
 	if(can_change(owner(), APPEARANCE_MISC))
 		owner().dna.offset_override = !owner().dna.offset_override
 		owner().set_offset_override(owner().dna.offset_override)
@@ -637,7 +637,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_digitigrade(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_digitigrade(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_change(owner(), APPEARANCE_MISC))
 		owner().dna.digitigrade = !owner().dna.digitigrade
@@ -647,10 +647,10 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/species_sound_choices(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/species_sound_choices(datum/act/op/A) as /list /*returns: list(text = list(text = list(/file)|null))*/
 	return GLOB.species_sound_map
 
-/datum/tgui_module/appearance_changer/proc/ui_act_species_sound(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_species_sound(datum/act/op/A) as num
 	if(!A.answer)
 		return FALSE
 	var/choice = A.answer.value
@@ -661,22 +661,22 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	return FALSE
 
 /// The flavor text the button names is one of the owner's, and the owner may be edited.
-/datum/tgui_module/appearance_changer/proc/flavor_key_valid(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/flavor_key_valid(datum/act/op/A) /*returns: path*/
 	var/select_key = A.args["target"]
 	if(select_key && can_change(owner(), APPEARANCE_MISC) && (select_key in owner().bio.flavor_texts))
 		return null
 	return /datum/msg/req_silent
 
-/datum/tgui_module/appearance_changer/proc/flavor_question(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/flavor_question(datum/act/op/A) as text
 	var/select_key = A.args["target"]
 	if(select_key == "general")
 		return "Give a general description of the character. This will be shown regardless of clothings. Put in \"!clear\" to make blank."
 	return "Set the flavor text for their [select_key]. Put in \"!clear\" to make blank."
 
-/datum/tgui_module/appearance_changer/proc/flavor_default(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/flavor_default(datum/act/op/A) as text
 	return html_decode(owner().bio.flavor_texts[A.args["target"]])
 
-/datum/tgui_module/appearance_changer/proc/ui_act_flavor_text(datum/act/op/A, target)
+/datum/tgui_module/appearance_changer/proc/ui_act_flavor_text(datum/act/op/A, target as text) as num
 	var/select_key = target
 	if(!A.answer || isnull(A.answer.value) || !select_key || !can_change(owner(), APPEARANCE_MISC))
 		return FALSE
@@ -687,13 +687,13 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	LAZYSET(flavor_owner.bio.flavor_texts, select_key, msg)
 	return TRUE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_load_saveslot(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_load_saveslot(datum/act/op/A) as null
 	if(!A.answer || !A.answer.value || !can_change(owner(), APPEARANCE_ALL_COSMETIC))
 		return
 	if(owner() && owner().client) //sanity
 		owner().client.prefs.vanity_copy_to(owner(), FALSE, TRUE, FALSE, FALSE, FALSE)
 
-/datum/tgui_module/appearance_changer/proc/ui_act_view_brec(datum/act/op/A, view_brec)
+/datum/tgui_module/appearance_changer/proc/ui_act_view_brec(datum/act/op/A, view_brec /*: /datum/transhuman/body_record */) as num
 	var/mob/user = A.actor
 	var/obj/machinery/computer/transhuman/designer/DC = null
 	var/datum/tgui_module/appearance_changer/body_designer/BD = null
@@ -709,7 +709,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			DC.set_selected_record(TRUE)
 	return TRUE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_view_stock_brec(datum/act/op/A, view_stock_brec)
+/datum/tgui_module/appearance_changer/proc/ui_act_view_stock_brec(datum/act/op/A, view_stock_brec as text) as num
 	var/obj/machinery/computer/transhuman/designer/DC = null
 	var/datum/tgui_module/appearance_changer/body_designer/BD = null
 	if(istype(src,/datum/tgui_module/appearance_changer/body_designer))
@@ -724,13 +724,13 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		owner().set_real_name("Stock [S.name] Body")
 		owner().name = owner().real_name
 		owner().dna.set_real_name(owner().real_name)
-		owner().dna.base_species = S.base_species
+		owner().dna.base_species = text_or_null(S.base_species)
 		STATE_SET(owner(), human_misc, resleeve_lock, FALSE)
 		owner().bio.custom_species = "Custom Sleeve" // Custom name
 		DC.set_selected_record(TRUE)
 	return TRUE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_loadfromdisk(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_loadfromdisk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/computer/transhuman/designer/DC = null
 	var/datum/tgui_module/appearance_changer/body_designer/BD = null
@@ -746,13 +746,13 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	return TRUE
 
 /// A record whose owner's preferences forbid body impersonation needs the writer's confirmation first.
-/datum/tgui_module/appearance_changer/proc/asks_record_permission(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/asks_record_permission(datum/act/op/A) as num
 	var/obj/machinery/computer/transhuman/designer/DC = designer_console()
 	if(!DC?.selected_record || !DC.disk || !owner())
 		return FALSE
 	return !STATE_GET(owner(), human_misc, changeling_locked) && STATE_GET(owner(), human_misc, resleeve_lock)
 
-/datum/tgui_module/appearance_changer/proc/ui_act_savetodisk(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_savetodisk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/computer/transhuman/designer/DC = designer_console()
 	var/datum/prompt/P = A.step_answer("permission")
@@ -782,7 +782,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 			STATE_SET(owner(), human_misc, resleeve_lock, FALSE) // unlock it, even though it's only temp, so you don't get the warning every time
 	return write_record(user, DC)
 
-/datum/tgui_module/appearance_changer/proc/write_record(mob/user, obj/machinery/computer/transhuman/designer/DC)
+/datum/tgui_module/appearance_changer/proc/write_record(mob/user, obj/machinery/computer/transhuman/designer/DC) as num
 	if(!STATE_GET(owner(), human_misc, changeling_locked) && (!STATE_GET(owner(), human_misc, resleeve_lock) && can_change(owner(), APPEARANCE_RACE)))
 		// Create it from the mob
 		to_chat(user,span_notice("\The [owner()]'s bodyrecord was saved to the disk."))
@@ -793,7 +793,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		DC.disk.name = "[initial(DC.disk.name)] ([owner().real_name])"
 	return TRUE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_ejectdisk(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_ejectdisk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/computer/transhuman/designer/DC = null
 	var/datum/tgui_module/appearance_changer/body_designer/BD = null
@@ -809,7 +809,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		return TRUE
 	return FALSE
 
-/datum/tgui_module/appearance_changer/proc/ui_act_back_to_library(datum/act/op/A)
+/datum/tgui_module/appearance_changer/proc/ui_act_back_to_library(datum/act/op/A) as num
 	var/obj/machinery/computer/transhuman/designer/DC = null
 	var/datum/tgui_module/appearance_changer/body_designer/BD = null
 	if(istype(src,/datum/tgui_module/appearance_changer/body_designer))
@@ -979,7 +979,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		data["selected_a_record"] = !!DC.selected_record
 		if(!DC.selected_record)
 			// Load all records on station that can be printed
-			var/list/bodyrecords_list_ui = list()
+			var/list/bodyrecords_list_ui /*: list(list(text = null|num|text)) */ = list()
 			for(var/N in DC.our_db().body_scans)
 				var/datum/transhuman/body_record/BR = DC.our_db().body_scans[N]
 				var/datum/species/S = GLOB.all_species[BR.mydna.dna.species]
@@ -987,11 +987,11 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 				bodyrecords_list_ui[++bodyrecords_list_ui.len] = list("name" = N, "recref" = handle_of(BR))
 			data["character_records"] = bodyrecords_list_ui
 			// Load all stock records printable
-			var/list/stock_bodyrecords_list_ui = list()
-			for (var/N in GLOB.all_species)
-				var/datum/species/S = GLOB.all_species[N]
+			var/list/stock_bodyrecords_list_ui /*: list(text) */ = list()
+			for (var/stock_species_name in GLOB.all_species)
+				var/datum/species/S = GLOB.all_species[stock_species_name]
 				if((S.spawn_flags & (SPECIES_IS_WHITELISTED|SPECIES_CAN_JOIN)) != SPECIES_CAN_JOIN) continue
-				stock_bodyrecords_list_ui += N
+				stock_bodyrecords_list_ui += stock_species_name
 			data["stock_records"] = stock_bodyrecords_list_ui
 			data["change_race"] = can_change(owner(), APPEARANCE_RACE)
 			data["change_misc"] = can_change(owner(), APPEARANCE_MISC)
@@ -1097,24 +1097,24 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		data["facial_hair_color"] = owner().looks.facial_color
 	return data
 
-/datum/tgui_module/appearance_changer/proc/update_active_camera_screen(datum/act/notice/N)
+/datum/tgui_module/appearance_changer/proc/update_active_camera_screen(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	vis_set(cam_screen, list(owner())) // Copied from the vore version.
 	cam_background.icon_state = "clear"
 	cam_background.fill_rect(1, 1, 1, 1)
 	local_skybox.set_sky_image(null)
 
-/datum/tgui_module/appearance_changer/proc/update_dna(mob/living/carbon/human/target)
+/datum/tgui_module/appearance_changer/proc/update_dna(mob/living/carbon/human/target) as null
 	if(target)
 		target.update_dna()
 
-/datum/tgui_module/appearance_changer/proc/can_change(mob/living/carbon/human/target, flag)
+/datum/tgui_module/appearance_changer/proc/can_change(mob/living/carbon/human/target, flag as num) as num
 	return target && (flags & flag)
 
-/datum/tgui_module/appearance_changer/proc/can_change_skin_color(mob/living/carbon/human/target)
+/datum/tgui_module/appearance_changer/proc/can_change_skin_color(mob/living/carbon/human/target) as num
 	return target && (flags & APPEARANCE_SKIN) && target.species.appearance_flags & HAS_SKIN_COLOR
 
-/datum/tgui_module/appearance_changer/proc/cut_data()
+/datum/tgui_module/appearance_changer/proc/cut_data() as null
 	// Making the assumption that the available species remain constant
 	clear_valid_hairstyles()
 	clear_valid_facial_hairstyles()
@@ -1123,7 +1123,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	clear_valid_wingstyles()
 	clear_valid_gradstyles()
 
-/datum/tgui_module/appearance_changer/proc/generate_data(mob/user, mob/living/carbon/human/target)
+/datum/tgui_module/appearance_changer/proc/generate_data(mob/user, mob/living/carbon/human/target) as num
 	if(!ishuman(target))
 		return TRUE
 
@@ -1177,7 +1177,7 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 		for(var/key in GLOB.hair_gradients)
 			add_valid_gradstyles(list(key))
 
-/datum/tgui_module/appearance_changer/proc/get_genders(mob/living/carbon/human/target)
+/datum/tgui_module/appearance_changer/proc/get_genders(mob/living/carbon/human/target) as /list /*returns: list(text)*/
 	var/datum/species/S = target.species
 	var/list/possible_genders = S.genders
 	if(!target.organ_in("cell"))
@@ -1187,10 +1187,10 @@ MSG_DEF_SELF(appearance_changer/too_fast, "You are changing appearance too fast!
 	return possible_genders
 
 // Used for subtypes to handle messaging or whatever.
-/datum/tgui_module/appearance_changer/proc/changed_hook(flag, mob/user)
+/datum/tgui_module/appearance_changer/proc/changed_hook(flag as text, mob/user) as null
 	return
 
-/datum/tgui_module/appearance_changer/proc/can_use_sprite(datum/sprite_accessory/X, mob/living/carbon/human/target, mob/user)
+/datum/tgui_module/appearance_changer/proc/can_use_sprite(datum/sprite_accessory/X, mob/living/carbon/human/target, mob/user) as num
 	if(X.name == DEVELOPER_WARNING_NAME)
 		return FALSE
 	if(!isnull(X.species_allowed) && !(target.species.name in X.species_allowed) && (!istype(target.species, /datum/species/custom))) // Letting custom species access wings/ears/tails.
@@ -1241,7 +1241,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	cam_background.fill_rect(1, 1, 1, 1)
 	local_skybox.set_sky_image(null)
 
-/datum/tgui_module/appearance_changer/vore/changed_hook(flag, mob/user)
+/datum/tgui_module/appearance_changer/vore/changed_hook(flag as text, mob/user)
 	var/mob/living/carbon/human/M = owner()
 	var/mob/living/O = user
 
@@ -1335,13 +1335,13 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	return ..()
 
 // its design console drops the record (we leave its designer_gui in phase 2).
-/datum/tgui_module/appearance_changer/body_designer/on_destroy(force)
+/datum/tgui_module/appearance_changer/body_designer/on_destroy(force as num)
 	var/obj/machinery/computer/transhuman/designer/DC = linked_body_design_console
 	if(DC)
 		DC.set_selected_record(FALSE)
 	..()
 
-/datum/tgui_module/appearance_changer/body_designer/proc/make_fake_owner()
+/datum/tgui_module/appearance_changer/body_designer/proc/make_fake_owner() as null
 	// checks for monkey to tell if on the menu
 	if(owner())
 		unobserve(owner(), /datum/notice/movable_attempted_move, src)
@@ -1356,7 +1356,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 	add_recursive_move(owner())
 	observe(owner(), /datum/notice/movable_attempted_move, src, then(PROC_REF(update_active_camera_screen)))
 
-/datum/tgui_module/appearance_changer/body_designer/proc/load_record_to_body(datum/transhuman/body_record/current_project)
+/datum/tgui_module/appearance_changer/body_designer/proc/load_record_to_body(datum/transhuman/body_record/current_project) as null
 	if(owner())
 		unobserve(owner(), /datum/notice/movable_attempted_move, src)
 		rel_clear(src, nameof(mannequin))
@@ -1392,24 +1392,24 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 /// A colour the appearance changer asks for; `field` is the tgui action it answers.
 /datum/prompt/color/appearance
 	/// The tgui action the colour answers.
-	var/field
+	var/field //: text|null
 	/// ears_secondary_color: the colour channel.
-	var/channel
+	var/channel //: text|null
 	/// marking: the marking's name.
-	var/marking_name
+	var/marking_name //: text|null
 
 /// Asks `user` for one of the changer's colours; the answer lands in appearance_color_picked().
-/datum/tgui_module/appearance_changer/proc/ask_color(mob/user, field, title, message, default, channel, marking_name)
+/datum/tgui_module/appearance_changer/proc/ask_color(mob/user, field as text, title as text, message as text, default as text, channel as num, marking_name as text) as null
 	open_request_valid(src, /datum/prompt/color/appearance, PROC_REF(appearance_color_picked), PROC_REF(request_usable), answerer = user, field = field, title = title, question = message, default = default, channel = channel, marking_name = marking_name, timeout = 0)
 
 /// The colour changed something: the changer's windows refresh.
-/datum/tgui_module/appearance_changer/proc/appearance_color_picked(datum/act/request/A)
+/datum/tgui_module/appearance_changer/proc/appearance_color_picked(datum/act/request/A) as num
 	var/datum/prompt/color/appearance/ask = A.request
 	if(!A.answer || !ask.value || !owner())
 		return
 	. = apply_color(ask)
 
-/datum/tgui_module/appearance_changer/proc/apply_color(datum/prompt/color/appearance/ask)
+/datum/tgui_module/appearance_changer/proc/apply_color(datum/prompt/color/appearance/ask) as num
 	var/channel = ask.channel
 	var/name_marking = ask.marking_name
 	switch(ask.field)
@@ -1439,12 +1439,12 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 				changed_hook(APPEARANCECHANGER_CHANGED_EYES, ask.answerer)
 				return TRUE
 		if("ears_color")
-			owner().looks.set_ears_color(ask.value)
+			owner().looks.set_ears_color(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("ears2_color")
-			owner().looks.set_ears_color2(ask.value)
+			owner().looks.set_ears_color2(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
@@ -1456,32 +1456,32 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("tail_color")
-			owner().looks.set_tail_color(ask.value)
+			owner().looks.set_tail_color(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("tail2_color")
-			owner().looks.set_tail_color2(ask.value)
+			owner().looks.set_tail_color2(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("tail3_color")
-			owner().looks.set_tail_color3(ask.value)
+			owner().looks.set_tail_color3(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("wing_color")
-			owner().looks.set_wing_color(ask.value)
+			owner().looks.set_wing_color(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("wing2_color")
-			owner().looks.set_wing_color2(ask.value)
+			owner().looks.set_wing_color2(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
 		if("wing3_color")
-			owner().looks.set_wing_color3(ask.value)
+			owner().looks.set_wing_color3(text_or_null(ask.value))
 			update_dna(owner())
 			changed_hook(APPEARANCECHANGER_CHANGED_HAIRCOLOR, ask.answerer)
 			return TRUE
@@ -1491,7 +1491,7 @@ CAPABILITIES(/datum/tgui_module/appearance_changer/vore)
 				return TRUE
 		if("blood_color")
 			if(can_change(owner(), APPEARANCE_MISC))
-				owner().dna.blood_color = ask.value
+				owner().dna.blood_color = text_or_null(ask.value)
 				changed_hook(APPEARANCECHANGER_CHANGED_RACE, ask.answerer)
 				return TRUE
 

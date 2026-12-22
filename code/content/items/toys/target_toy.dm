@@ -12,6 +12,6 @@ CAPABILITIES(/obj/item/paper/target)
 	rolls(nameof(info), PROC_REF(roll_info))
 
 /// Rolled before init (rolls()): the target's name.
-/obj/item/paper/target/proc/roll_info(datum/roller/R)
+/obj/item/paper/target/proc/roll_info(datum/roller/R) as text
 	return "Your target is " + span_bold("[random_name(R.choose(list(MALE, FEMALE)))]") + ". Make sure they don't get out of there alive."
 

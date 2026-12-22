@@ -1,7 +1,7 @@
-/client/input_topic(hsrc, href, list/href_list)
+/client/input_topic(hsrc /*: /datum */, href as text, list/href_list /*: list(text = text) */)
 	return _Topic(hsrc, href, href_list)
 
-/mob/input_say(message)
+/mob/input_say(message as text)
 	return say(message)
 
 /mob/input_point(atom/target)
@@ -11,14 +11,14 @@
 	return keyLoop()
 
 /// Staff hear of a client flooding its inbox, once per burst.
-/world/input_flood_report(mob/actor, kind, why)
+/world/input_flood_report(mob/actor, kind as text, why as text)
 	var/who = actor ? key_name(actor) : "An unknown client"
 	var/report = "[who] is flooding the input inbox with [kind] inputs: [why]."
 	log_admin(report)
 	message_admins(report)
 
 /// The click limits (a minute's and a second's worth) and the click notice on the client's mob.
-/client/input_click_allowed(atom/object, atom/location, control, params)
+/client/input_click_allowed(atom/object, atom/location, control as text, params as text)
 	var/mcl = CONFIG_GET(number/minute_click_limit)
 	if (!check_rights_for(src, R_HOLDER) && mcl)
 		var/minute = round(world.time, 1 MINUTES)
@@ -63,30 +63,30 @@
 	return TRUE
 
 /// In build mode a drag on the map is the builder's.
-/client/input_map_drop(start_object, end_object, start_location, end_location, start_control, end_control, params)
+/client/input_map_drop(start_object /*: /atom */, end_object /*: /atom */, start_location /*: /atom */, end_location /*: /atom */, start_control as text, end_control as text, params as text)
 	if(buildmode && start_control == SKIN_MAP && start_control == end_control)
 		build_drag(src, buildmode, start_object, end_object, start_location, end_location, start_control, end_control, params)
 		return TRUE
 	return FALSE
 
-/mob/input_double_click(atom/target, params)
+/mob/input_double_click(atom/target, params as text)
 	return DblClickOn(target, params)
 
-/mob/input_wheel(atom/target, delta_x, delta_y, params)
+/mob/input_wheel(atom/target, delta_x as num, delta_y as num, params as text)
 	return MouseWheelOn(target, delta_x, delta_y, params)
 
-/mob/input_hover(atom/target, params)
+/mob/input_hover(atom/target, params as text)
 	client?.note_hover(target)
 
 /// A press closes the tooltip of what declares one ("No reason not to, really").
-/mob/input_pressed(atom/target, params)
+/mob/input_pressed(atom/target, params as text)
 	closeToolTip(src, target)
 
 
-/datum/op_topic_resolve_ref(raw, wanted, source)
+/datum/op_topic_resolve_ref(raw as num|text, wanted /*: path|list(path) */, source /*: num|text */)
 	return topic_resolve_ref(src, raw, wanted, source)
 
-/datum/op_topic_rights_denied(mob/actor, key, wanted)
+/datum/op_topic_rights_denied(mob/actor, key as text, wanted as num)
 	admin_log_denial(actor.client, "topic:[key]", wanted)
 	var/attempt = "[key_name(actor)] tried href action '[key]' on [type] without sufficient rights"
 	log_admin(attempt)
@@ -101,11 +101,11 @@
 	return token_matches(token, op_topic_token_held(actor))
 
 /// The token `actor` holds for admin links: their own holder's, or the world's when they have no holder.
-/datum/proc/op_topic_token_held(mob/actor)
+/datum/proc/op_topic_token_held(mob/actor) as text
 	var/datum/admins/holder = admin_holder_of(actor?.client)
 	return holder ? holder.href_token : GLOB.href_token
 
-/datum/op_topic_refused(mob/actor, key, reason, list/href_list)
+/datum/op_topic_refused(mob/actor, key as text, reason /*: path|text */, list/href_list /*: list(text = text) */)
 	if(reason != /datum/msg/op/topic_token)
 		return
 	var/token = href_list?["admin_token"]

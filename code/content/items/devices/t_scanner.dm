@@ -11,7 +11,7 @@
 
 	var/scan_range = 1 as num
 
-	var/alist/active_scanned //assoc list of handles (handle_of) of the objects being scanned, mapped to their overlay
+	var/alist/active_scanned /* assoc list of handles (handle_of) of the objects being scanned, mapped to their overlay */ //: alist(num = /image)
 	var/client/user_client //since making sure overlays are properly added and removed is pretty important, so we track the current user explicitly
 	var/flicker = 0 as num
 
@@ -30,11 +30,11 @@ CAPABILITIES(/obj/item/t_scanner)
 	op("power", in_hand(), label("Toggle T-ray scanner"), then(PROC_REF(scanner_power_requested)))
 	ref_one(nameof(user_client))
 
-/obj/item/t_scanner/proc/scanner_power_requested(datum/act/op/A)
+/obj/item/t_scanner/proc/scanner_power_requested(datum/act/op/A) as num
 	set_active(!on)
 	return OP_OK
 
-/obj/item/t_scanner/proc/set_active(active)
+/obj/item/t_scanner/proc/set_active(active as num) as null
 	set_on(active)
 	if(on)
 		flicker = 0
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/t_scanner)
 		set_user_client(null)
 
 //If reset is set, then assume the client has none of our overlays, otherwise we only send new overlays.
-/obj/item/t_scanner/proc/t_scanner_step(datum/act/timer/A)
+/obj/item/t_scanner/proc/t_scanner_step(datum/act/timer/A) as null
 	//handle clients changing
 	var/client/loc_client = null
 	if(ismob(src.loc))
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/t_scanner)
 	if(!user_client()) return
 
 	//get all objects in scan range
-	var/list/scanned = get_scanned_objects(scan_range)
+	var/list/scanned /*: list(/obj) */ = get_scanned_objects(scan_range)
 	var/alist/scanned_by_h = alist()
 	for(var/obj/O in scanned)
 		var/object_h = handle_of(O)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/t_scanner)
 	flicker = !flicker
 
 //creates a new overlay for a scanned object
-/obj/item/t_scanner/proc/get_overlay(obj/scanned)
+/obj/item/t_scanner/proc/get_overlay(obj/scanned) as /image
 	//Use a cache so we don't create a whole bunch of new images just because someone's walking back and forth in a room.
 	//Also means that images are reused if multiple people are using t-rays to look at the same objects.
 	// Keyed by the scanned object's handle: a cache entry never keeps a deleted object alive.
@@ -114,20 +114,21 @@ CAPABILITIES(/obj/item/t_scanner)
 		GLOB.overlay_cache[scanned_token] = .
 	var/excess = length(GLOB.overlay_cache) - overlay_cache_LEN
 	if(excess > 0)
-		var/list/stale = list()
+		var/list/stale /*: list(num|text) */ = list()
 		for(var/cached_h in GLOB.overlay_cache)
 			stale += cached_h
 			if(length(stale) >= excess)
 				break
-		GLOB.overlay_cache -= stale
+		if(GLOB.overlay_cache)
+			GLOB.overlay_cache -= stale
 
-/obj/item/t_scanner/proc/get_scanned_objects(scan_dist)
+/obj/item/t_scanner/proc/get_scanned_objects(scan_dist as num) as /list /*returns: list(/obj)*/
 	. = list()
 
 	var/turf/center = get_turf(src.loc)
 	if(!center) return
 
-	for(var/turf/T in range(scan_range, center))
+	for(var/turf/T in exterior_range(scan_range, center))
 		if(!!T.is_plating())
 			continue
 
@@ -138,7 +139,7 @@ CAPABILITIES(/obj/item/t_scanner)
 				continue //if it's already visible don't need an overlay for it
 			. += O
 
-/obj/item/t_scanner/proc/set_user_client(client/new_client)
+/obj/item/t_scanner/proc/set_user_client(client/new_client) as null
 	if(new_client == user_client())
 		return
 	if(user_client())
@@ -152,7 +153,7 @@ CAPABILITIES(/obj/item/t_scanner)
 
 	rel_set(src, nameof(user_client), new_client)
 
-/obj/item/t_scanner/dropped(mob/user, equipping, slot)
+/obj/item/t_scanner/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	set_user_client(null)

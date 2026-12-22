@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/stack/rods)
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
 /// Tape wound round a rod makes a makeshift splint.
-/obj/item/stack/rods/proc/taped_into_splint(datum/act/op/A)
+/obj/item/stack/rods/proc/taped_into_splint(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/medical/splint/ghetto/new_splint = new(get_turf(user))
 	new_splint.add_fingerprint(user)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/stack/rods)
 	src.use(1)
 	return OP_OK
 
-/obj/item/stack/rods/proc/welder_used(datum/act/op/A)
+/obj/item/stack/rods/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(get_amount() < 2)
@@ -68,5 +68,5 @@ CAPABILITIES(/obj/item/stack/rods)
 	return REAGENTS_PER_ROD
 
 /// What rods build (per_type(): the shared recipe list).
-/obj/item/stack/rods/proc/rods_recipes()
+/obj/item/stack/rods/proc/rods_recipes() as /list /*returns: list(/datum/xform|/datum/xform_group)*/
 	return stack_own_recipes(STACK_RECIPES_RODS)

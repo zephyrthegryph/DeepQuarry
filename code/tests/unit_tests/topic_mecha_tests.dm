@@ -239,7 +239,7 @@
 	exercise_maintenance()
 	test_driver_end()
 
-/datum/unit_test/topic_mecha_maintenance_actions/proc/exercise_maintenance()
+/datum/unit_test/topic_mecha_maintenance_actions/proc/exercise_maintenance() as null
 	var/turf/T = test_floor()
 	var/obj/mecha/working/ripley/mech = allocate(/obj/mecha/working/ripley, T)
 	var/mob/living/carbon/human/fixture_tgui_transport/tech = allocate(/mob/living/carbon/human/fixture_tgui_transport, T)

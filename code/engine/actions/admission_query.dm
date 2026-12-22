@@ -1,8 +1,8 @@
 // Synchronous typed admission context: no event dispatch, effects, notices or metrics.
-ACTION(admission_query, mob/wearer, mob/mover, datum/destination, slot_id, requirement_channel, list/query_options, QUERY)
+ACTION(admission_query, mob/wearer, mob/mover, datum/destination, slot_id /*: num|text */, requirement_channel /*: text */, list/query_options /*: list(text = json|/datum|path) */, QUERY)
 
 // Named scalar options only: no world references or aliasable nested containers.
-/proc/op_query_input_copy(value)
+/proc/op_query_input_copy(value) as /list /*returns: list(text = json|path|/datum|/client)*/
 	if(isnull(value))
 		return null
 	if(!islist(value))
@@ -18,15 +18,15 @@ ACTION(admission_query, mob/wearer, mob/mover, datum/destination, slot_id, requi
 // Generated callback rows carry the root and relation hops separately. Resolve them
 // against this invocation, not the declarer: replacement membership is itself watched.
 PROC_SUMMARY(/proc/op_query_read_pairs) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/op_query_read_pairs(datum/act/admission_query/A, proc_name)
+/proc/op_query_read_pairs(datum/act/admission_query/A, proc_name as text) as /list /*returns: list(list(/datum|text))*/
 	. = list()
 	var/path = A.holder.type
-	var/list/row
+	var/list/row /*: list(list(num)|num) */
 	while(ispath(path, /datum))
 		row = GLOB.generated_reads_table["[path]::[proc_name]"]
 		if(row)
 			break
-		var/datum/typed = path
+		var/datum/typed /*: path /datum */ = path
 		path = initial(typed.parent_type)
 	if(!row)
 		if(proc_name in A.holder.vars)
@@ -68,7 +68,7 @@ PROC_SUMMARY(/proc/op_query_read_pairs) // vars[] / call() dispatcher: the walk 
 			var/hop = GLOB.generated_read_names[read[h]]
 			if(copytext(hop, length(hop) - 1) == "\[\]")
 				hop = copytext(hop, 1, length(hop) - 1)
-			var/list/next = list()
+			var/list/next /*: list(/datum) */ = list()
 			for(var/datum/owner as anything in owners)
 				. += list(list(owner, hop))
 				var/value = hop_step(owner, hop)

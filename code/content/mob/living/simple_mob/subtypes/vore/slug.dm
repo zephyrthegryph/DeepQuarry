@@ -82,7 +82,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 	with a slippery coating the slug cannot stick to. While subsisting primarily on Sivian moss, the slug is an opportunistic predator known to eat small fauna which wander into its path. The slime excreted from the slug's foot is particularly sticky and capable of miring small animals. The Sivian slug glows faintly due to colonies bioluminescent bacteria present in its diet."
 	value = CATALOGUER_REWARD_EASY
 
-/mob/living/simple_mob/vore/slug/proc/spread_slime()
+/mob/living/simple_mob/vore/slug/proc/spread_slime() as null
 	if(slime_count >= slime_max)
 		return
 	if(istype(get_turf(src), /turf/simulated/floor/water)) //Important to stop my_slime from filling with null entries in water.
@@ -118,7 +118,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 			return FALSE
 		tryBumpNom(A) //Meant for bump noms but this works as intended here and has sanity checks.
 
-/mob/living/simple_mob/vore/slug/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay)
+/mob/living/simple_mob/vore/slug/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay as num)
 	..()
 	rel_set(src, nameof(last_prey), prey)
 
@@ -137,7 +137,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 	var/base_escape_time = 1 MINUTE as num //How long does it take to struggle free? Affected by the victim's size_multiplier.
 
 /// Aside from not making sense in water, keeping it out prevents drowning (keeps_if()).
-/obj/effect/slug_glue/proc/not_in_water()
+/obj/effect/slug_glue/proc/not_in_water() as num
 	return !istype(get_turf(src), /turf/simulated/floor/water)
 /*	for(var/obj/effect/slug_glue/G in my_turf.contents)
 		if(G == src)
@@ -147,7 +147,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 */ //Not including this due to performance concerns but keeping as comments for reference.
 
 // its slug may lay more glue.
-/obj/effect/slug_glue/on_destroy(force)
+/obj/effect/slug_glue/on_destroy(force as num)
 	var/mob/living/simple_mob/vore/slug/my_slug = owner_slug
 	if(my_slug)
 		my_slug.slime_count--
@@ -187,7 +187,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 			play_sfx(src, SFX_RAKSHASA_DECAY3)
 			alert_slug(L)
 
-/obj/effect/slug_glue/proc/alert_slug(mob/living/victim as mob)
+/obj/effect/slug_glue/proc/alert_slug(mob/living/victim as mob) as null
 	var/mob/living/simple_mob/vore/slug/my_slug = owner_slug
 	if(!my_slug || !has_buckled_mobs() || isbelly(my_slug.loc)) //Otherwise if you eat the slug it will infinitely attempt to eat you if you trip in glue.
 		return
@@ -196,7 +196,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/slug)
 		return
 	my_slug.ai_brain?.give_target(victim, TRUE)
 
-/obj/effect/slug_glue/proc/unalert_slug(mob/living/victim as mob)
+/obj/effect/slug_glue/proc/unalert_slug(mob/living/victim as mob) as null
 	var/mob/living/simple_mob/vore/slug/my_slug = owner_slug
 	if(!my_slug)
 		return
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/effect/slug_glue)
 	// Struggling out of the glue (user_unbuckle_mob()): whoever tugs stays next to it for as long as the size of the stuck one says, stunned or not.
 	op("struggle_free", ai(), takes("buckled", "time"), wait(PROC_REF(struggle_time), keeps = HELD | ADJACENT | TARGET_PRESENT | STAY), then(PROC_REF(user_unbuckle_mob_slug_glue_done)))
 
-/obj/effect/slug_glue/proc/struggle_time(datum/act/op/A)
+/obj/effect/slug_glue/proc/struggle_time(datum/act/op/A) as num
 	return A.arg("time")
 
 /obj/effect/slug_glue/user_unbuckle_mob(mob/living/buckled_mob, mob/user)
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/effect/slug_glue)
 			escape_time = base_escape_time //Admeme size scale
 	perform_op(user, src, "struggle_free", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("buckled" = buckled_mob, "time" = escape_time))
 
-/obj/effect/slug_glue/proc/user_unbuckle_mob_slug_glue_done(datum/act/op/A)
+/obj/effect/slug_glue/proc/user_unbuckle_mob_slug_glue_done(datum/act/op/A) as null
 	var/mob/living/buckled_mob = A.arg("buckled")
 	var/mob/user = A.actor
 	if(!has_buckled_mobs() || QDELETED(buckled_mob))
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/effect/slug_glue)
 	unbuckle_mob(buckled_mob)
 	unalert_slug(buckled_mob)
 
-/obj/effect/slug_glue/wash(clean_types) // Needs proper scrubbing
+/obj/effect/slug_glue/wash(clean_types as num) // Needs proper scrubbing
 	. = ..()
 	if (. || (clean_types & CLEAN_SCRUB))
 		if(consume(src))

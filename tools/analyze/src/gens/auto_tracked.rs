@@ -468,6 +468,20 @@ pub fn inferred(tree: &Tree) -> Arc<Option<AutoSet>> {
 
 struct AutoTracked;
 
+/// A literal fixes the field's write kind even with no explicit type clause.
+/// Never infer an element type from a list initializer or a null default.
+fn scalar_setter_parameter(expr: &Expression) -> Option<&'static str> {
+    match crate::sem::ast::strip_parens(expr).as_term()? {
+        Term::Int(_) | Term::Float(_) => Some("value as num"),
+        Term::String(_) => Some("value as text"),
+        Term::Resource(_) => Some("value /*: /file */"),
+        Term::Prefab(p) if p.vars.is_empty() && !p.path.is_empty() && p.path.iter().all(|(op, name)| {
+            *op == dreammaker::ast::PathOp::Slash && !matches!(name.as_str(), "proc" | "verb")
+        }) => Some("value /*: path */"),
+        _ => None,
+    }
+}
+
 impl Generator for AutoTracked {
     fn name(&self) -> &'static str {
         "auto_tracked"
@@ -527,16 +541,24 @@ impl Generator for AutoTracked {
         let param = |a: &Auto| -> Option<String> {
             let sem = sem.as_ref()?;
             let sig = sem.var_decl(&a.ty, &a.var)?;
-            if !sig.as_kind.is_empty() {
+            let contract = super::declare::field_contract(cx, &sig);
+            if contract.is_none() && sig.declared.is_empty() {
+                let line = cx.tree.get(&sig.file)?.line(sig.line as usize);
+                if crate::sem::field_annotation::annotation_text(line).is_some() { return None; }
+                let field = sem.ty(&a.ty)?.get().vars.get(&a.var)?;
+                return scalar_setter_parameter(field.value.expression.as_ref()?).map(str::to_owned);
+            }
+            if !sig.as_kind.is_empty() && contract.as_deref() == Some(sig.as_kind) {
                 return Some(format!("value as {}", sig.as_kind));
             }
             if sig.declared == "/list" || sig.declared.starts_with("/list/") {
-                return Some(format!("{}/value", sig.declared.trim_start_matches('/')));
+                let annotation = contract.map_or_else(String::new, |ty| format!(" /*: {ty} */"));
+                return Some(format!("{}/value{annotation}", sig.declared.trim_start_matches('/')));
             }
             if sig.is_object() && sem.ty(&sig.declared).is_some() && ["/datum", "/atom"].iter().any(|r| sem.is_subtype(&sig.declared, r)) {
                 return Some(format!("{}/value", sig.declared.trim_start_matches('/')));
             }
-            None
+            contract.map(|ty| format!("value /*: {ty} */"))
         };
         let line = |a: &Auto| -> String {
             match param(a) {
@@ -591,7 +613,7 @@ impl Generator for AutoTracked {
                 if guard {
                     out.line(crate::sem::gen::TEST_GUARD);
                 }
-                out.line(format!("{}/proc/state_set_field(field, value)", l));
+                out.line(format!("{}/proc/state_set_field(field as text, value /*: field(field) */)", l));
                 if !fields.is_empty() {
                     out.line("\tswitch(field)");
                     for f in &fields {
@@ -611,4 +633,28 @@ impl Generator for AutoTracked {
 
 pub fn register(reg: &mut Vec<Box<dyn Generator>>) {
     reg.push(Box::new(AutoTracked));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scalar_setter_requires_a_literal() {
+        let parameter = |source: &[u8]| {
+            let context = Default::default();
+            let lexer = dreammaker::lexer::Lexer::new(&context, Default::default(), source);
+            let expr = dreammaker::parser::parse_expression(&context, Default::default(), lexer).unwrap();
+            scalar_setter_parameter(&expr)
+        };
+        assert_eq!(parameter(b"0"), Some("value as num"));
+        assert_eq!(parameter(b"1.5"), Some("value as num"));
+        assert_eq!(parameter(b"\"\""), Some("value as text"));
+        assert_eq!(parameter(b"'icon.dmi'"), Some("value /*: /file */"));
+        assert_eq!(parameter(b"/datum/example"), Some("value /*: path */"));
+        assert_eq!(parameter(b"/proc/example"), None);
+        assert_eq!(parameter(b"list()"), None);
+        assert_eq!(parameter(b"null"), None);
+        assert_eq!(parameter(b"make_value()"), None);
+    }
 }

@@ -85,7 +85,7 @@
 /obj/machinery/camera/c1_wire_probe
 	var/coverage_checks = 0
 
-/obj/machinery/camera/c1_wire_probe/update_coverage(network_change = 0)
+/obj/machinery/camera/c1_wire_probe/update_coverage(network_change = 0 as num)
 	coverage_checks++
 	return ..()
 

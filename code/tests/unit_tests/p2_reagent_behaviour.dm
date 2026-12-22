@@ -14,27 +14,27 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The container is open: pouring in and out is allowed.
-/proc/rc_open(atom/C)
+/proc/rc_open(atom/C) as num
 	return !!C.is_open_container()
 
 /// The amount one transfer moves now.
-/proc/rc_amount(obj/item/reagent_containers/C)
+/proc/rc_amount(obj/item/reagent_containers/C) as num
 	return reagent_transfer_amount(C)
 
 /// The smallest and largest amount a person can set.
-/proc/rc_amount_range(obj/item/reagent_containers/C)
+/proc/rc_amount_range(obj/item/reagent_containers/C) as /list
 	return list(C.min_transfer_amount, C.max_transfer_amount)
 
 /// The units the container holds at most.
-/proc/rc_capacity(obj/item/reagent_containers/C)
+/proc/rc_capacity(obj/item/reagent_containers/C) as num
 	return C.reagents.maximum_volume
 
 /// The label on the container (empty text: none).
-/proc/rc_label(obj/item/reagent_containers/glass/C)
+/proc/rc_label(obj/item/reagent_containers/glass/C) as text
 	return C.label_text
 
 /// The icon states of the overlays the container draws now (the fill gauge, the lid, the label), as plain text.
-/proc/rc_overlays(obj/item/reagent_containers/glass/C)
+/proc/rc_overlays(obj/item/reagent_containers/glass/C) as /list
 	. = list()
 	var/datum/look/L = new
 	C.draw(L)
@@ -46,12 +46,12 @@
 			. += I.icon_state
 
 /// The person sets the amount from the context menu, giving `value` when asked.
-/proc/rc_set_amount_menu(mob/actor, obj/item/reagent_containers/C, value)
+/proc/rc_set_amount_menu(mob/actor, obj/item/reagent_containers/C, value as num) as null
 	test_menu(actor, C, "reagent_container.set_amount")
 	test_answer(actor, value)
 
 /// The mob's venom was expressed long ago (its cooldown has run out).
-/proc/rc_milk_cooldown_over(mob/living/L)
+/proc/rc_milk_cooldown_over(mob/living/L) as null
 	STATE_SET(L, cooldowns, venom_milking_cd, 0)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -64,7 +64,7 @@
 	w_class = ITEMSIZE_TINY
 	var/wetness = 0
 
-/obj/item/p2_reagent_probe/water_act(amount)
+/obj/item/p2_reagent_probe/water_act(amount as num)
 	wetness += amount
 	return ..()
 
@@ -84,22 +84,22 @@
 	own_turf_contents(run_loc_floor_bottom_left)
 	test_driver_end()
 
-/datum/unit_test/p2_reagents/proc/run_gate()
+/datum/unit_test/p2_reagents/proc/run_gate() as null
 	return
 
 /// Time for any wait a click may start.
-/datum/unit_test/p2_reagents/proc/rc_settle()
+/datum/unit_test/p2_reagents/proc/rc_settle() as null
 	test_time(10 SECONDS)
 
 /// A conscious person with hands.
-/datum/unit_test/p2_reagents/proc/rc_actor(turf/T)
+/datum/unit_test/p2_reagents/proc/rc_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	give_zone_sel(H)
 	return H
 
 /// A container of `type` holding `amount` units of water.
-/datum/unit_test/p2_reagents/proc/rc_filled(type, amount = 0, turf/T)
+/datum/unit_test/p2_reagents/proc/rc_filled(type /*: path */, amount = 0 as num, turf/T) as /obj/item/reagent_containers
 	var/obj/item/reagent_containers/C = allocate(type, T || run_loc_floor_bottom_left)
 	if(amount > 0)
 		C.reagents.add_reagent(REAGENT_ID_WATER, amount)
@@ -111,13 +111,13 @@
 	var/datum/op_result/rc_last_click
 
 /// An alternate (alt) click with an empty hand on `target`.
-/datum/unit_test/p2_reagents/proc/rc_click_alt(mob/living/carbon/human/H, atom/target)
+/datum/unit_test/p2_reagents/proc/rc_click_alt(mob/living/carbon/human/H, atom/target) as null
 	H.drop_item()
 	STATE_SET(H, cooldowns, next_click, 0)
 	rc_last_click = inbox_click(H, target, null, GESTURE_ALT, ORIGIN_CLICK)
 	rc_settle()
 
-/datum/unit_test/p2_reagents/proc/rc_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP, settle = TRUE)
+/datum/unit_test/p2_reagents/proc/rc_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP as text, settle = TRUE as num) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -131,11 +131,11 @@
 	H.set_use_stance(I_HELP)
 
 /// The actor uses `held` in hand (clicks the item itself).
-/datum/unit_test/p2_reagents/proc/rc_use(mob/living/carbon/human/H, obj/item/held)
+/datum/unit_test/p2_reagents/proc/rc_use(mob/living/carbon/human/H, obj/item/held) as null
 	rc_click(H, held, held)
 
 /// The actor alt-clicks `target` with `held` in hand and waits.
-/datum/unit_test/p2_reagents/proc/rc_alt_click(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_reagents/proc/rc_alt_click(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -145,13 +145,13 @@
 	rc_settle()
 
 /// The person labels the container: a pen is used on it and the label is written when it is asked for.
-/datum/unit_test/p2_reagents/proc/rc_label_with_pen(mob/living/carbon/human/H, obj/item/reagent_containers/glass/C, obj/item/pen/pen, text)
+/datum/unit_test/p2_reagents/proc/rc_label_with_pen(mob/living/carbon/human/H, obj/item/reagent_containers/glass/C, obj/item/pen/pen, text as text) as null
 	rc_click(H, C, pen, I_HELP, FALSE)
 	test_answer(H, text)
 	rc_settle()
 
 /// The person alt-clicks `target` with `held` in hand and gives `value` when asked the amount.
-/datum/unit_test/p2_reagents/proc/rc_alt_set_amount(mob/living/carbon/human/H, atom/target, obj/item/held, value)
+/datum/unit_test/p2_reagents/proc/rc_alt_set_amount(mob/living/carbon/human/H, atom/target, obj/item/held, value as num) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -618,7 +618,7 @@
 	rc_label_with_pen(H, C, pen, "")
 	TEST_ASSERT(!length(rc_label(C)), "an empty label clears the label")
 
-/proc/repeat_string_p2(text, n)
+/proc/repeat_string_p2(text as text, n as num) as text
 	. = ""
 	for(var/i in 1 to n)
 		. += text

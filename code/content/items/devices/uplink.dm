@@ -2,7 +2,7 @@
 // You place this in your uplinkable item to check if an uplink is active or not.
 // If it is, it will display the uplink menu and return 1, else it'll return false.
 // If it returns true, I recommend closing the item's normal menu
-/obj/item/proc/active_uplink_check(mob/user as mob)
+/obj/item/proc/active_uplink_check(mob/user as mob) as num
 	// Activates the uplink if it's active
 	if(item_hidden_uplink(src))
 		if(item_hidden_uplink(src).active)
@@ -25,7 +25,7 @@
 CAPABILITIES(/obj/item/uplink)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 
-/obj/item/uplink/get_item_cost(item_type, item_cost)
+/obj/item/uplink/get_item_cost(item_type /*: /datum/uplink_item */, item_cost as num)
 	return (discount_item() && (item_type == discount_item())) ? max(1, round(item_cost*discount_amount)) : item_cost
 
 // HIDDEN UPLINK - Can be stored in anything but the host item has to have a trigger for it.
@@ -44,31 +44,31 @@ CAPABILITIES(/obj/item/uplink)
 	name = "hidden uplink"
 	desc = "There is something wrong if you're examining this."
 	var/active = 0 as num
-	var/exploit_id								// Id of the current exploit record we are viewing
-	var/selected_cat
+	var/exploit_id as text|null								// Id of the current exploit record we are viewing
+	var/selected_cat //: text|null
 
 /// The hidden uplink MUST be inside an obj/item's contents (keeps_if()): a condition. Nullspace passes: a slot's starting uplink is made
 /// there and then moved into its item (slot(SLOT_HIDDEN_UPLINK, starts =)).
-/obj/item/uplink/hidden/proc/inside_an_item()
+/obj/item/uplink/hidden/proc/inside_an_item() as num
 	return !loc || isitem(loc)
 
 /// The deciseconds to the next discount.
-/obj/item/uplink/hidden/proc/offer_delay(datum/act/A)
+/obj/item/uplink/hidden/proc/offer_delay(datum/act/A) as num
 	return offer_time
 
 /// A new discount every offer_time (the every() of CAPABILITIES(/obj/item/uplink/hidden)).
-/obj/item/uplink/hidden/proc/next_offer(datum/act/timer/A)
+/obj/item/uplink/hidden/proc/next_offer(datum/act/timer/A) as null
 	set_discount_item_static(GLOB.default_uplink_selection.get_random_item(INFINITY))
 	set_discount_amount(pick(90;0.9, 80;0.8, 70;0.7, 60;0.6, 50;0.5, 40;0.4, 30;0.3, 20;0.2, 10;0.1))
 	COOLDOWN_START(src, next_offer_time, offer_time)
 	SStgui.update_uis(src)
 
 // Toggles the uplink on and off. Normally this will bypass the item's normal functions and go to the uplink menu, if activated.
-/obj/item/uplink/hidden/proc/toggle()
+/obj/item/uplink/hidden/proc/toggle() as null
 	set_active(!active)
 
 // Directly trigger the uplink. Turn on if it isn't already.
-/obj/item/uplink/hidden/proc/trigger(mob/user as mob)
+/obj/item/uplink/hidden/proc/trigger(mob/user as mob) as null
 	if(!active)
 		toggle()
 	tgui_interact(user)
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/uplink)
 // Checks to see if the value meets the target. Like a frequency being a traitor_frequency, in order to unlock a headset.
 // If true, it accesses trigger() and returns 1. If it fails, it returns false. Use this to see if you need to close the
 // current item's menu.
-/obj/item/uplink/hidden/proc/check_trigger(mob/user as mob, value, target)
+/obj/item/uplink/hidden/proc/check_trigger(mob/user as mob, value, target) as num
 	if(value == target)
 		trigger(user)
 		return TRUE
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/uplink)
 	return data
 
 /// /obj/item/uplink/hidden's window data.
-/obj/item/uplink/hidden/proc/ui_data_obj_item_uplink_hidden(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/uplink/hidden/proc/ui_data_obj_item_uplink_hidden(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	if(!user.mind)
 		return
 
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/uplink)
 		return STATUS_CLOSE
 	return ..()
 
-/obj/item/uplink/hidden/proc/ui_act_buy(datum/act/op/A, ref)
+/obj/item/uplink/hidden/proc/ui_act_buy(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in ui_source_glob_uplink_items()))
 		return FALSE
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/uplink)
 	UI.buy(src, user)
 	return TRUE
 
-/obj/item/uplink/hidden/proc/ui_act_lock(datum/act/op/A)
+/obj/item/uplink/hidden/proc/ui_act_lock(datum/act/op/A) as null
 	toggle()
 	SStgui.close_uis(src)
 
@@ -209,22 +209,22 @@ CAPABILITIES(/obj/item/uplink/hidden)
 	op("buy", ui_act("buy", arg("ref", schema_ref())), then(PROC_REF(ui_act_buy)))
 	op("lock", ui_act("lock"), then(PROC_REF(ui_act_lock)))
 	op("select", ui_act("select", arg("category")), then(PROC_REF(ui_act_select)))
-	op("view_exploits", ui_act("view_exploits", arg("id", num())), then(PROC_REF(ui_act_view_exploits)))
+	op("view_exploits", ui_act("view_exploits", arg("id", schema_text(32))), then(PROC_REF(ui_act_view_exploits)))
 
-/obj/item/uplink/hidden/proc/ui_act_select(datum/act/op/A, category)
+/obj/item/uplink/hidden/proc/ui_act_select(datum/act/op/A, category) as num
 	set_selected_cat(category)
 	return TRUE
 
-/obj/item/uplink/hidden/proc/ui_act_compact_toggle(datum/act/op/A)
+/obj/item/uplink/hidden/proc/ui_act_compact_toggle(datum/act/op/A) as num
 	set_compact_mode(!compact_mode)
 	return OP_OK
 
-/obj/item/uplink/hidden/proc/ui_act_view_exploits(datum/act/op/A, id)
+/obj/item/uplink/hidden/proc/ui_act_view_exploits(datum/act/op/A, id as text) as num
 	set_exploit_id(id)
 	return TRUE
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/obj/item/uplink/hidden/proc/ui_source_glob_uplink_items()
+/obj/item/uplink/hidden/proc/ui_source_glob_uplink_items() as /list /*returns: list(/datum/uplink_item)*/
 	return GLOB.uplink.items
 
 // PRESET UPLINKS

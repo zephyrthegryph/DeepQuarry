@@ -1,4 +1,4 @@
-/obj/item/shield_diffuser/get_mechanics_info(list/additional_information)
+/obj/item/shield_diffuser/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This device disrupts shields on directly adjacent tiles (in a + shaped pattern), like the floor mounted variant. It runs on an internal battery that can be recharged in a regular recharger.") + additional_information)
 
 /obj/item/shield_diffuser
@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/shield_diffuser)
 /obj/item/shield_diffuser/get_cell()
 	return cell
 
-/obj/item/shield_diffuser/proc/shield_diffuser_step(datum/act/timer/A)
+/obj/item/shield_diffuser/proc/shield_diffuser_step(datum/act/timer/A) as null
 	for(var/direction in GLOB.cardinal)
 		var/turf/simulated/shielded_tile = get_step(get_turf(src), direction)
 		for(var/obj/effect/shield/S in turf_contents_of_type(shielded_tile, /obj/effect/shield))
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/shield_diffuser)
 	look.state("hdiffuser_[enabled ? "on" : "off"]")
 
 /// Old attack_self.
-/obj/item/shield_diffuser/proc/interaction_self(datum/act/op/A)
+/obj/item/shield_diffuser/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_enabled(!enabled)
 	to_chat(user, "You turn \the [src] [enabled ? "on" : "off"].")

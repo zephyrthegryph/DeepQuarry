@@ -4,7 +4,7 @@
 	var/instance_value = 1
 	var/static/built = 0
 
-/datum/type_list_fixture/proc/fixture_list()
+/datum/type_list_fixture/proc/fixture_list() as /list
 	built++
 	return list("base")
 

@@ -8,7 +8,7 @@
 // ---- Helpers ----
 
 /// Type -> amount (stack units, or a count) of the items on `T`.
-/proc/materials_on(turf/T)
+/proc/materials_on(turf/T) as /list
 	. = list()
 	for(var/obj/item/thing in turf_contents_of_type(T, /obj/item))
 		var/amount = 1
@@ -20,7 +20,7 @@
 /// Whether two materials_on() snapshots hold the same types and amounts. DM's list == is a
 /// reference comparison (two separately-built lists are never ==, whatever their contents and
 /// insertion order), so this checks the assoc contents directly instead.
-/proc/materials_equal(list/a, list/b)
+/proc/materials_equal(list/a, list/b) as num
 	if(length(a) != length(b))
 		return FALSE
 	for(var/type in a)
@@ -29,27 +29,27 @@
 	return TRUE
 
 /// A zero-speed tool of `path` on `T`.
-/datum/unit_test/proc/fast_tool(path, turf/T)
+/datum/unit_test/proc/fast_tool(path /*: path */, turf/T) as /obj/item
 	var/obj/item/tool = allocate(path, T)
 	tool.set_toolspeed(0)
 	return tool
 
 /// A lit welder with plenty of fuel.
-/datum/unit_test/proc/fueled_welder(turf/T)
+/datum/unit_test/proc/fueled_welder(turf/T) as /obj/item/weldingtool
 	var/obj/item/weldingtool/welder = fast_tool(/obj/item/weldingtool, T)
 	welder.reagents.add_reagent(REAGENT_ID_FUEL, welder.max_fuel)
 	welder.setWelding(TRUE)
 	return welder
 
 /// Clicks `target` with `held` in the actor's hand and lets the longest wait of any step (10 s) run out. The held item is put down after.
-/datum/unit_test/proc/use_item_on(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/proc/use_item_on(mob/living/carbon/human/H, atom/target, obj/item/held) as /datum/op_result
 	H.put_in_active_hand(held)
 	. = test_click(H, target, held)
 	test_time(30 SECONDS)
 	H.drop_from_inventory(held)
 
 /// Turns the turf north (or south) of the test floor into a wall of steel (`reinf` the reinforcement, or null) and returns it.
-/datum/unit_test/proc/build_test_wall(turf/T, datum/material/reinf)
+/datum/unit_test/proc/build_test_wall(turf/T, datum/material/reinf) as /turf/simulated/wall
 	var/turf/wall_turf = get_step(T, NORTH) || get_step(T, SOUTH)
 	wall_turf.ChangeTurf(/turf/simulated/wall)
 	var/turf/simulated/wall/wall = wall_turf

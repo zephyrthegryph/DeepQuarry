@@ -9,7 +9,7 @@
 	description = "N pumps, volume pumps, passive gates, dual-port vents, vents, scrubbers and injectors stepped together: FFI calls and moles moved (counts), time per step"
 
 /// The next floor with room air that has not been used yet.
-/datum/benchmark/pipe_devices/proc/next_floor(list/used)
+/datum/benchmark/pipe_devices/proc/next_floor(list/used) as /turf/simulated/floor
 	for(var/turf/simulated/floor/cand in world)
 		if(cand.turf_air() && !cand.blocks_air && !(cand in used))
 			used += cand
@@ -17,7 +17,7 @@
 	return null
 
 /// A powered device with its ports registered and its air topped up.
-/datum/benchmark/pipe_devices/proc/ready(obj/machinery/atmospherics/D)
+/datum/benchmark/pipe_devices/proc/ready(obj/machinery/atmospherics/D) as /obj/machinery/atmospherics
 	D.set_use_power(USE_POWER_IDLE)
 	D.set_grid_power(TRUE)
 	D.set_broken_condition(FALSE)
@@ -77,7 +77,7 @@
 	refresh_flush()
 
 /// The moles held in the devices' pipe-side air.
-/datum/benchmark/pipe_devices/proc/bench_pipe_moles(list/devices)
+/datum/benchmark/pipe_devices/proc/bench_pipe_moles(list/devices) as num
 	var/total = 0
 	for(var/obj/machinery/atmospherics/D as anything in devices)
 		if(istype(D, /obj/machinery/atmospherics/binary))

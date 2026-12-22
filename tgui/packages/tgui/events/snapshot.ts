@@ -6,6 +6,7 @@ import {
   gameStaticDataAtom,
   sharedAtom,
 } from './store';
+import { materializePublication } from './publication';
 import type { Config } from './types';
 
 type Store = ReturnType<typeof createStore>;
@@ -167,18 +168,53 @@ export const installSnapshotAtom = atom(
       }
       set(configAtom, nextConfig);
     }
-    if (data || changed) set(gameDataAtom, { ...data });
+    if (data || changed)
+      set(
+        gameDataAtom,
+        materializePublication(
+          get(configAtom).interface?.name,
+          changed ? {} : get(gameDataAtom),
+          data ?? {},
+        ),
+      );
     if (static_data || changed) set(gameStaticDataAtom, { ...static_data });
     if (shared || changed)
       set(sharedAtom, { ...(changed ? {} : get(sharedAtom)), ...next });
   },
 );
 
-// Keep only numbers, never a copy of the gameplay payload. A timeout
+// The callback lives only in the browser. A synchronous dispatch that the
+// transport declines to send must roll back just like a server refusal.
+type Settlement = 'published' | 'cancelled' | 'refused' | 'expired';
+export type Settle = (result: Settlement) => void;
+// An enumerable symbol survives a middleware spread but is omitted by JSON.
+const receipt = Symbol('ui receipt');
+type Observed = { [receipt]?: { settle?: Settle } };
+export function dispatchOptimistic(
+  act: (action: string, payload: Record<string, unknown>) => void,
+  action: string,
+  payload: Record<string, unknown>,
+  settle: Settle,
+) {
+  const pending: Observed = { [receipt]: { settle } };
+  try {
+    act(action, { ...payload, ...pending });
+  } finally {
+    pending[receipt]?.settle?.('cancelled');
+  }
+}
+type Deadline = {
+  until: number;
+  started: number;
+  settle?: Settle;
+  after?: number;
+};
+
+// Keep no copy of the gameplay payload. A timeout
 // requests a read-only view, even if the command may already have run.
 type Commands = {
   generation: number;
-  deadlines: Map<number, { until: number; started: number }>;
+  deadlines: Map<number, Deadline>;
   refresh: (generation: number) => void;
   timer?: ReturnType<typeof setTimeout>;
   noticeTimer?: ReturnType<typeof setTimeout>;
@@ -190,6 +226,8 @@ export function releaseCommands(store: Store) {
   const batch = commands.get(store);
   if (!batch) return;
   commands.delete(store);
+  for (const pending of batch.deadlines.values()) pending.settle?.('cancelled');
+  batch.deadlines.clear();
   store.set(latestCommandTimingAtom, null);
   clearTimeout(batch.timer);
   clearTimeout(batch.noticeTimer);
@@ -228,6 +266,7 @@ function scheduleCheck(store: Store, batch: Commands) {
       for (const [request, deadline] of batch.deadlines) {
         if (deadline.until <= now) {
           batch.deadlines.delete(request);
+          deadline.settle?.('expired');
           lost = true;
         }
       }
@@ -250,6 +289,7 @@ export function trackCommand(
   generation: number,
   request: number,
   refresh: (generation: number) => void,
+  payload?: object,
 ) {
   let batch = commands.get(store);
   if (batch?.generation !== generation) {
@@ -260,9 +300,17 @@ export function trackCommand(
   // Bound memory even for sustained held controls during a disconnect.
   if (batch.deadlines.size >= 64) {
     const oldest = batch.deadlines.keys().next().value;
-    if (oldest !== undefined) batch.deadlines.delete(oldest);
+    if (oldest !== undefined) {
+      const old = batch.deadlines.get(oldest);
+      batch.deadlines.delete(oldest);
+      old?.settle?.('expired');
+    }
   }
+  const observer = (payload as Observed | undefined)?.[receipt];
+  const settle = observer?.settle;
+  if (observer) observer.settle = undefined;
   batch.deadlines.set(request, {
+    settle,
     until: Date.now() + 3000,
     started: performance.now(),
   });
@@ -285,6 +333,7 @@ export function commandResult(store: Store, payload: unknown) {
   )
     return;
   const pending = batch.deadlines.get(request)!;
+  if (pending.after !== undefined) return;
   if (state === 'waiting') {
     // The server received this action and is awaiting e.g. a prompt.
     if (pending.until === Infinity) return;
@@ -294,7 +343,21 @@ export function commandResult(store: Store, payload: unknown) {
     state === 'cancelled' ||
     state === 'refused'
   ) {
-    batch.deadlines.delete(request);
+    // DM issues the receipt before the coalesced UI push. Keep the optimistic
+    // edit until that publication arrives, including when several edits share it.
+    if (
+      pending.settle &&
+      state === 'committed' &&
+      typeof revision === 'number' &&
+      revision >= (store.get(cursorAtom)?.revision ?? 0)
+    ) {
+      pending.after = revision;
+      pending.until = Date.now() + 3000;
+      scheduleCheck(store, batch);
+    } else {
+      batch.deadlines.delete(request);
+      pending.settle?.(state === 'committed' ? 'published' : state);
+    }
     if (state === 'refused')
       notice(store, batch, 'Action declined by the server.');
   } else return;
@@ -313,4 +376,23 @@ export function commandResult(store: Store, payload: unknown) {
     revision > (store.get(cursorAtom)?.revision ?? 0)
   )
     recoverView(store, batch);
+}
+
+// Both column and floating windows install through this boundary.
+export function publishSnapshot(store: Store, snapshot: Snapshot) {
+  store.set(installSnapshotAtom, snapshot);
+  const batch = commands.get(store);
+  if (
+    !batch ||
+    batch.generation !== snapshot.generation ||
+    !snapshot.data ||
+    !snapshot.revision
+  )
+    return;
+  for (const [id, pending] of batch.deadlines) {
+    if (pending.after === undefined || snapshot.revision <= pending.after)
+      continue;
+    batch.deadlines.delete(id);
+    pending.settle?.('published');
+  }
 }

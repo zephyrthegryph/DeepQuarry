@@ -64,7 +64,7 @@
 	"ka","aasi","far","wa","baq","ara","qara","zir","saam","mak","hrar","nja","rir","khan","jun","dar","rik","kah",
 	"hal","ket","jurl","mah","tul","cresh","azu","ragh","mro","mra","mrro","mrra")
 
-/datum/language/tajaran/get_random_name(gender)
+/datum/language/tajaran/get_random_name(gender as text)
 	var/new_name = ..(gender,1)
 	if(prob(50))
 		new_name += " [pick(list("Hadii","Kaytam","Nazkiin","Zhan-Khazan","Hharar","Njarir'Akhan","Faaira'Nrezi","Rhezar","Mi'dynh","Rrhazkal","Bayan","Al'Manq","Mi'jri","Chur'eech","Sanu'dra","Ii'rka"))]"
@@ -95,13 +95,13 @@
 	key = "l"
 	flags = WHITELISTED | SIGNLANG | NO_STUTTER //nonverbal define was not needed here, and i need to use it ~Layne
 
-/datum/language/tajsign/broadcast(mob/living/speaker, message, speaker_mask)
+/datum/language/tajsign/broadcast(mob/living/speaker, message as text, speaker_mask as text)
 	speaker.log_talk("(SIGN) [message]", LOG_SAY)
 	var/verb_to_use = pick(signlang_verb)
 	speaker.say_signlang(message, verb_to_use, verb_to_use, src)
 
 /datum/language/tajsign/can_speak_special(mob/speaker)	// TODO: If ever we make external organs assist languages, convert this over to the new format
-	var/static/list/allowed_species = list(SPECIES_TAJARAN, SPECIES_TESHARI)	// Need a tail and ears and such to use this.
+	var/static/list/allowed_species /*: list(text) */ = list(SPECIES_TAJARAN, SPECIES_TESHARI)	// Need a tail and ears and such to use this.
 	if(iscarbon(speaker))
 		var/obj/item/organ/external/hand/hands = locate_in_list(speaker, /obj/item/organ/external/hand) //you can't sign without hands
 		if(!hands)
@@ -126,9 +126,9 @@
 // flags = WHITELISTED ( )
 	syllables = list("qr","qrr","xuq","qil","quum","xuqm","vol","xrim","zaoo","qu-uu","qix","qoo","zix")
 
-/datum/language/skrell/get_random_name(gender)
-	var/list/first_names = world.file2list('strings/names/first_name_skrell.txt')
-	var/list/last_names = world.file2list('strings/names/last_name_skrell.txt')
+/datum/language/skrell/get_random_name(gender as text)
+	var/list/first_names /*: list(text) */ = world.file2list('strings/names/first_name_skrell.txt')
+	var/list/last_names /*: list(text) */ = world.file2list('strings/names/last_name_skrell.txt')
 	return "[pick(first_names)] [pick(last_names)]"
 
 /datum/language/human
@@ -141,7 +141,7 @@
 // flags = WHITELISTED ( )
 	//syllables are at the bottom of the file
 
-/datum/language/human/get_spoken_verb(msg_end)
+/datum/language/human/get_spoken_verb(msg_end as text)
 	switch(msg_end)
 		if("!")
 			return pick("exclaims","shouts","yells") //TODO: make the basic proc handle lists of verbs.
@@ -149,7 +149,7 @@
 			return ask_verb
 	return speech_verb
 
-/datum/language/human/get_random_name(gender)
+/datum/language/human/get_random_name(gender as text)
 	if (prob(80))
 		if(gender==FEMALE)
 			return capitalize(pick(GLOB.first_names_female)) + " " + capitalize(pick(GLOB.last_names))
@@ -192,7 +192,7 @@
 			"ci", "ri", "mi", "si", "ni", "ti", "li", "shi", "schi", "i", "i"
 		)
 
-/datum/language/teshari/get_random_name(gender)
+/datum/language/teshari/get_random_name(gender as text)
 	return ..(gender, 1, 4, 1.5) // Keep "1" as the second argument because tesharii here typically omit the pack name (thus only use 1 name). This is because
 								// there are very few packs and thus most tesharii would have the same first name.
 
@@ -493,7 +493,7 @@
 	flags = INAUDIBLE
 	ignore_adverb = TRUE
 
-/datum/language/echosong/scramble(input, list/known_languages)
+/datum/language/echosong/scramble(input as text, list/known_languages)
 	return stars(input)
 
 /datum/language/lleill
@@ -511,7 +511,7 @@
 	machine_understands = FALSE
 	flags = WHITELISTED
 
-/datum/language/echosong/broadcast(mob/living/speaker, message, speaker_mask)
+/datum/language/echosong/broadcast(mob/living/speaker, message as text, speaker_mask as text)
 	speaker.log_talk("(INAUDIBLE) [message]", LOG_SAY)
 	speaker.say_signlang(format_message(message), pick(signlang_verb), pick(signlang_verb_understood), src, 2)
 

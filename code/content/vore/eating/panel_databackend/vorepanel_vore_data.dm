@@ -7,10 +7,10 @@
 #define CONTENTS_TAB 6
 #define LIQUID_OPTIONS_TAB 7
 
-/datum/vore_look/proc/get_vorebellies(mob/owner, full_data = TRUE)
+/datum/vore_look/proc/get_vorebellies(mob/owner, full_data = TRUE as num) as /list /*returns: list(list(text = json))*/
 	var/list/our_bellies = list()
 	for(var/obj/belly/B as anything in owner.vore_organs)
-		var/list/belly_data = list()
+		var/list/belly_data /*: list(text = null|num|text) */ = list()
 		belly_data += list(
 			"name" = B.name,
 			"display_name" = B.display_name,
@@ -26,7 +26,7 @@
 		UNTYPED_LIST_ADD(our_bellies, belly_data)
 	return our_bellies
 
-/datum/vore_look/proc/get_inside_data(mob/owner)
+/datum/vore_look/proc/get_inside_data(mob/owner) as /list /*returns: list(text = json)*/
 	var/atom/hostloc = owner.loc
 	// Allow VorePanel to show pred belly details even while indirectly inside
 	if(isliving(owner))
@@ -70,7 +70,7 @@
 		else if(isitem(O))
 			our_type = "Item"
 
-		var/list/info = list(
+		var/list/info /*: list(text = null|num|text) */ = list(
 			"name" = "[O]",
 			"absorbed" = FALSE,
 			"stat" = 0,
@@ -93,7 +93,7 @@
 	inside["contents"] = inside_contents
 	return inside
 
-/datum/vore_look/proc/get_prey_abilities(mob/owner, obj/belly/inside_belly)
+/datum/vore_look/proc/get_prey_abilities(mob/owner, obj/belly/inside_belly) as /list /*returns: list(list(text = json))*/
 	if(!istype(inside_belly))
 		return null
 
@@ -102,7 +102,7 @@
 		UNTYPED_LIST_ADD(abilities, list("name" = "devour_as_absorbed", "available" = owner.absorbed))
 	return abilities
 
-/datum/vore_look/proc/get_intent_data(mob/owner, obj/belly/inside_belly)
+/datum/vore_look/proc/get_intent_data(mob/owner, obj/belly/inside_belly) as /list /*returns: list(text = num|text)*/
 	if(!isbelly(inside_belly))
 		return null
 
@@ -115,15 +115,15 @@
 		"harm" = !!inside_belly.escapechance
 	)
 
-/datum/vore_look/proc/get_host_mobtype(mob/owner)
-	var/list/host_mobtype = list("is_cyborg" = FALSE, "is_vore_simple_mob" = FALSE)
+/datum/vore_look/proc/get_host_mobtype(mob/owner) as /list /*returns: list(text = num)*/
+	var/list/host_mobtype /*: list(text = num) */ = list("is_cyborg" = FALSE, "is_vore_simple_mob" = FALSE)
 	if(isrobot(owner))
 		host_mobtype["is_cyborg"] = TRUE
 	else if(istype(owner, /mob/living/simple_mob/vore))	//So far, this does nothing. But, creating this for future belly work
 		host_mobtype["is_vore_simple_mob"] = TRUE
 	return host_mobtype
 
-/datum/vore_look/proc/get_selected_data(mob/owner)
+/datum/vore_look/proc/get_selected_data(mob/owner) as /list /*returns: list(text = json)*/
 	var/list/selected_list = null
 	if(vore_selected_of(owner))
 		var/obj/belly/selected = vore_selected_of(owner)
@@ -142,15 +142,15 @@
 					"addons" = addons,
 					"name_length" = BELLIES_NAME_MAX,
 					"name_min" = BELLIES_NAME_MIN,
-					"mode_options" = selected.digest_modes,
-					"item_mode_options" = selected.item_digest_modes,
+					"mode_options" = selected.digest_modes_table(),
+					"item_mode_options" = selected.item_digest_modes_table(),
 
 				)
 				selected_list["belly_mode_data"] = belly_mode_data
 
 			if(DESCRIPTIONS_TAB)
 				// Compile our displayed options
-				var/list/displayed_options = list(
+				var/list/displayed_options /*: list(num) */ = list(
 					VPANEL_DESCRIPTION_TAB,
 					VPANEL_EXAMINE_TAB,
 					VPANEL_TRASH_EATER_TAB
@@ -225,7 +225,7 @@
 					"absorbedrename_name_max" = BELLIES_NAME_MAX,
 					"absorbedrename_name_min" = BELLIES_NAME_MIN,
 					"drainmode" = selected.drainmode,
-					"drainmode_options" = selected.drainmodes,
+					"drainmode_options" = selected.drainmodes_table(),
 					"spont_sides" = vore_spont_sides(spont_holder(), selected.name),
 				)
 				if(selected.contaminates)
@@ -255,7 +255,7 @@
 				selected_list["belly_sound_data"] = belly_sound_data
 
 			if(VISUALS_TAB)
-				var/list/silicon_control = list(
+				var/list/silicon_control /*: list(text = num|text) */ = list(
 					"silicon_belly_overlay_preference"	= selected.silicon_belly_overlay_preference,
 					"belly_sprite_option_shown" = LAZYLEN(living_rules_of(owner).vore_icon_bellies) >= 1 ? TRUE : FALSE,
 					"belly_sprite_to_affect" = selected.belly_sprite_to_affect
@@ -271,7 +271,7 @@
 					UNTYPED_LIST_ADD(vs_flags, list("label" = flag_name, "selection" = selected.vore_sprite_flags & selected.vore_sprite_flag_list[flag_name]))
 
 				var/datum/category_group/underwear/UWC = GLOB.global_underwear.categories_by_name[vore_selected_of(host()).undergarment_chosen]
-				var/list/undergarments
+				var/list/undergarments /*: list(/datum/category_item) */
 				if(UWC)
 					undergarments = UWC.items
 
@@ -320,7 +320,7 @@
 				selected_list["belly_interaction_data"] = belly_interaction_data
 
 
-		var/list/selected_contents
+		var/list/selected_contents /*: list(list(text = null|num|text)) */
 		var/total_content_count = 0
 		for(var/O in selected)
 
@@ -341,7 +341,7 @@
 
 			total_content_count++
 			if(active_vore_tab == CONTENTS_TAB)
-				var/list/info = list(
+				var/list/info /*: list(text = null|num|text) */ = list(
 					"name" = "[O]",
 					"absorbed" = FALSE,
 					"stat" = 0,

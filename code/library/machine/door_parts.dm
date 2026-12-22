@@ -6,7 +6,7 @@
 //        and `raise` name procs of the holder taking (forced) that move them and answer TRUE when they did. A map says a door starts bolted with the
 //        holder var `starts` names. The look shows them as the layer "bolts".
 //        bolts(wire = WIRE_DOOR_BOLTS) brings the bolt wire: cut, the bolts drop (mending does not raise them); pulsed, they drop or rise.
-//   weld_shut(offered = PROC_REF(can_weld), starts = nameof(welded_at_start), tool = TOOL_WELDER)
+//   weld_shut(offered = proc_value(PROC_REF(can_weld)), starts = nameof(welded_at_start), tool = TOOL_WELDER)
 //        State key WELD_SHUT_WELDED and op weld_shut.toggle: a lit welder welds the closed door shut and frees it again where `offered` (a proc of the
 //        holder, x(datum/act/A)) says welding is on offer. Look layer and examine line. `tool` is the quality that seals it where it is not a welder
 //        (a coffin is screwed shut): no flame is needed and no fuel is burned then.
@@ -21,7 +21,7 @@
 MSG_DEF_SELF(bolts/bolted, "The bolts are down.")
 MSG_DEF_SELF(bolts/not_bolted, "The bolts are up.")
 
-CAPABILITY_TYPE(bolts, CAP_BOLTS, /datum/capability/lib/bolts, key = NONE, drop = null, raise = null, starts = null, wire = null)
+CAPABILITY_TYPE(bolts, CAP_BOLTS, /datum/capability/lib/bolts, key = NONE, drop /*: text|null */ = null, raise /*: text|null */ = null, starts /*: text|null */ = null, wire /*: text|null */ = null)
 
 /// The door's bolts are down, whoever holds them.
 STAT(/obj/machinery/door, bolted, ANY)
@@ -38,11 +38,11 @@ SOURCE_DEF(door_bolts)
 	return wire ? list(wire) : null
 
 /// The bolt wire cut (WIRE_DEF in code/library/machine/wires.dm): the bolts drop, whatever holds them up.
-/datum/capability/lib/bolts/proc/bolt_wire_cut(datum/holder, cut_wire, mob/user)
+/datum/capability/lib/bolts/proc/bolt_wire_cut(datum/holder, cut_wire, mob/user) as null
 	set_bolted(holder, TRUE, TRUE)
 
 /// The bolt wire pulsed: raised bolts drop, dropped ones rise (through the holder's own mechanism, which may refuse).
-/datum/capability/lib/bolts/proc/bolt_wire_pulsed(datum/holder, pulsed_wire, mob/user)
+/datum/capability/lib/bolts/proc/bolt_wire_pulsed(datum/holder, pulsed_wire, mob/user) as null
 	set_bolted(holder, !is_bolted(holder))
 
 /datum/capability/lib/bolts/on_holder_init(datum/act/eval/A)
@@ -53,13 +53,13 @@ SOURCE_DEF(door_bolts)
 		hold(A.holder, STAT_BOLTED, TRUE, SRC_DOOR_BOLTS)
 
 /// Are the bolts of A down? (A holder without bolts says no.)
-/proc/is_bolted(atom/A)
+/proc/is_bolted(atom/A) as num
 	READS_FROM(A)
 	var/obj/machinery/door/D = A
 	return istype(D) && cap_of(D, CAP_BOLTS) && D.bolted
 
 /// Drops (on) or raises the bolts of A through the holder's own mechanism; `forced` skips its refusals. TRUE when they moved.
-/proc/set_bolted(atom/A, on, forced = FALSE as num)
+/proc/set_bolted(atom/A, on as num, forced = FALSE as num) as num
 	var/datum/capability/lib/bolts/def = cap_of(A, CAP_BOLTS)
 	if(!def)
 		return FALSE
@@ -73,7 +73,7 @@ MSG_DEF_SELF(weld/not_welded, "It is not welded shut.")
 MSG_DEF_SELF(weld/needs_lit, "The welding tool needs to be lit.")
 MSG_DEF_SELF(weld/examine, "It has been welded shut.")
 
-CAPABILITY_TYPE(weld_shut, CAP_WELD_SHUT, /datum/capability/lib/weld_shut, key = NONE, offered = null, starts = null, tool = TOOL_WELDER)
+CAPABILITY_TYPE(weld_shut, CAP_WELD_SHUT, /datum/capability/lib/weld_shut, key = NONE, offered /*: list(/datum/entry/part)|null */ = null, starts /*: text|null */ = null, tool /*: text */ = TOOL_WELDER)
 cap_keys(CAP_WELD_SHUT, WELDED = MSG(weld/not_welded))
 
 /datum/capability/lib/weld_shut
@@ -99,23 +99,23 @@ cap_keys(CAP_WELD_SHUT, WELDED = MSG(weld/not_welded))
 		key_set(A.holder, WELD_SHUT_WELDED, TRUE)
 
 /// The welder is lit.
-/datum/capability/lib/weld_shut/proc/welder_lit(datum/act/op/A)
+/datum/capability/lib/weld_shut/proc/welder_lit(datum/act/op/A) /*returns: path*/
 	var/obj/item/weldingtool/welder = A.held?.get_welder()
 	return (!welder || welder.isOn()) ? null : MSG(weld/needs_lit)
 
 /// What weld_shut.toggle just did.
-/datum/capability/lib/weld_shut/proc/toggled_message(datum/act/A)
+/datum/capability/lib/weld_shut/proc/toggled_message(datum/act/A) /*returns: path*/
 	return weld_shut_welded(A.holder, null) ? /datum/msg/weld/welded : /datum/msg/weld/unwelded
 
 /// Is A welded shut?
-/proc/is_welded(atom/A)
+/proc/is_welded(atom/A) as num
 	READS_FROM(A)
 	if(!cap_of(A, CAP_WELD_SHUT))
 		return !!(capability_bits(A) & CAP_WELDED) // the legacy bit of the holders that keep it (a vent)
 	return weld_shut_welded(A, null)
 
 /// Welds A shut or frees it with no welder (a construct's spell, a mech clamp tearing it open).
-/proc/set_welded(atom/A, on)
+/proc/set_welded(atom/A, on as num) as num
 	if(!cap_of(A, CAP_WELD_SHUT))
 		return cap_set(A, CAP_WELDED, on)
 	return key_set(A, WELD_SHUT_WELDED, !!on)
@@ -136,12 +136,12 @@ cap_keys(CAP_DOOR_EMERGENCY, ENGAGED = MSG(emergency/off))
 		examine_line(MSG(emergency/examine), when = DOOR_EMERGENCY_ENGAGED))
 
 /// Does A let anyone through (its emergency access is engaged)?
-/proc/emergency_access_on(atom/A)
+/proc/emergency_access_on(atom/A) as num
 	READS_FROM(A)
 	if(!cap_of(A, CAP_DOOR_EMERGENCY))
 		return FALSE
 	return door_emergency_engaged(A, null)
 
 /// Engages or lifts the emergency access of A.
-/proc/set_emergency_access(atom/A, on)
+/proc/set_emergency_access(atom/A, on) as num
 	return key_set(A, DOOR_EMERGENCY_ENGAGED, !!on)

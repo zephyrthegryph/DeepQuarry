@@ -18,13 +18,13 @@
 /datum/reagent/acid
 	immune_species_blood = SPECIES_TAG_BIT(IS_GREY) // P2-S13
 
-/datum/reagent/acid/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/acid/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_CORROSIVE, removed * power * 2, source = src)
 
 /datum/reagent/acid
 	immune_species_touch = SPECIES_TAG_BIT(IS_GREY) // P2-S13
 
-/datum/reagent/acid/affect_touch(mob/living/carbon/M, alien, removed) // This is the most interesting
+/datum/reagent/acid/affect_touch(mob/living/carbon/M, alien as num, removed as num) // This is the most interesting
 	if(ishuman(M) && !isbelly(M.loc))
 		var/mob/living/carbon/human/H = M
 		if(H.get_equipped_item(SLOT_ID_HEAD))
@@ -92,7 +92,7 @@
 		else
 			M.injure(injury_kind, removed * power * 0.1, source = src) // Balance. The damage is instant, so it's weaker. 10 units -> 5 damage, double for pacid. 120 units beaker could deal 60, but a) it's burn, which is not as dangerous, b) it's a one-use weapon, c) missing with it will splash it over the ground and d) clothes give some protection, so not everything will hit
 
-/datum/reagent/acid/touch_obj(obj/O, amount)
+/datum/reagent/acid/touch_obj(obj/O, amount as num)
 	if(istype(O, /obj/item) && O.loc)
 		if(isbelly(O.loc) || isbelly(O.loc.loc))
 			var/obj/belly/B = (isbelly(O.loc) ? O.loc : O.loc.loc)
@@ -110,7 +110,7 @@
 	if((istype(O, /obj/item) || istype(O, /obj/effect/plant)) && (volume > meltdose))
 		var/obj/effect/decal/cleanable/molten_item/I = new/obj/effect/decal/cleanable/molten_item(O.loc)
 		I.desc = "Looks like this was \an [O] some time ago."
-		for(var/mob/M in viewers(5, O))
+		for(var/mob/M in exterior_viewers(5, O))
 			to_chat(M, span_warning("\The [O] melts."))
 		dissolved(O)
 		remove_self(meltdose) // 10 units of acid will not melt EVERYTHING on the tile

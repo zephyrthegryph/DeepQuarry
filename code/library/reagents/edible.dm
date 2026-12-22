@@ -20,7 +20,7 @@
 // A bite is one RES_REAGENTS transaction (REAGENT_FLOW_INGEST) like a drink's sip. What a bite leaves behind (a finished food's trash, a tiny person who is
 // swallowed, a contract event) is the holder's On_Consume(eater, feeder), called a moment after the bite has gone in (edible_aftermath()).
 
-CAPABILITY_TYPE(edible, CAP_EDIBLE, /datum/capability/lib/edible, key = NONE, bite = 1, taken = null, sound = null, survival = null, shut = null, feed_wait = 3 SECONDS, whole_wait = 5 SECONDS, other_wait = 3 SECONDS, fullness_limit = 6000)
+CAPABILITY_TYPE(edible, CAP_EDIBLE, /datum/capability/lib/edible, key = NONE, bite /*: num|text */ = 1, taken /*: text|null */ = null, sound /*: text|null */ = null, survival /*: text|null */ = null, shut /*: list(/datum/entry/part)|null */ = null, feed_wait /*: num */ = 3 SECONDS, whole_wait /*: num */ = 5 SECONDS, other_wait /*: num */ = 3 SECONDS, fullness_limit /*: num */ = 6000)
 
 MSG_DEF_SELF(edible/wrapped, "The package is in the way!")
 MSG_DEF_SELF(edible/sealed, "The can is closed!")
@@ -68,109 +68,112 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 // ---- settings ----
 
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
-/datum/capability/lib/edible/proc/setting(atom/holder, value, fallback)
+/datum/capability/lib/edible/proc/setting(atom/holder, value as num|text, fallback as num) as num|text
 	if(istext(value))
 		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 // ---- what a click is ----
 
-/datum/capability/lib/edible/proc/targets_self(datum/act/op/A)
+/datum/capability/lib/edible/proc/targets_self(datum/act/op/A) as num
 	return !isnull(A.target) && A.target == A.actor
 
 /// The one clicking feeds things whole to others (a pref of theirs).
-/datum/capability/lib/edible/proc/feeds_whole(datum/act/op/A)
+/datum/capability/lib/edible/proc/feeds_whole(datum/act/op/A) as num
 	var/mob/living/feeder = A.actor
 	return isliving(feeder) && STATE_GET(feeder, vore_fx, stuffing_feeder)
 
-/datum/capability/lib/edible/proc/is_carbon_target(datum/act/op/A)
+/datum/capability/lib/edible/proc/is_carbon_target(datum/act/op/A) as num
 	return iscarbon(A.target)
 
 // ---- requirements (x(datum/act/op/A), pure) ----
 
 /// The name of the first of the holder's `shut` vars that is true, or null.
-/datum/capability/lib/edible/proc/shut_var(atom/holder)
+/datum/capability/lib/edible/proc/shut_var(atom/holder) as /datum/entry/part
 	for(var/var_name in shut)
 		if(holder.get_var_by_name(var_name))
 			return var_name
 	return null
 
-/datum/capability/lib/edible/proc/is_open(datum/act/op/A)
+/datum/capability/lib/edible/proc/is_open(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/var_name = shut_var(A.holder)
 	return isnull(var_name) ? null : req_refusal_value(shut[var_name], /datum/msg/req_failed)
 
-/datum/capability/lib/edible/proc/has_reagents(datum/act/op/A)
+/datum/capability/lib/edible/proc/has_reagents(datum/act/op/A) /*returns: path*/
 	var/atom/holder = A.holder
 	return (!!holder.reagents?.total_volume) ? null : /datum/msg/edible/none_left
 
 /// What is in it may be given to this one: a mob that does not take what a belly made refuses it.
-/datum/capability/lib/edible/proc/belly_free(datum/act/op/A)
+/datum/capability/lib/edible/proc/belly_free(datum/act/op/A) /*returns: path*/
 	return belly_liquid_refused(A.holder, A.target) ? /datum/msg/edible/from_belly : null
 
 /// The one eaten by has a mouth (only a person can lack one).
-/datum/capability/lib/edible/proc/mouth_present(datum/act/op/A)
+/datum/capability/lib/edible/proc/mouth_present(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/target = A.target
 	return (!istype(target) || !!target.check_has_mouth()) ? null : /datum/msg/edible/no_mouth
 
 /// Nothing over the mouth that stops this food (survival food passes what allows survival rations).
-/datum/capability/lib/edible/proc/mouth_clear(datum/act/op/A)
-	var/mob/living/carbon/human/target = A.target
-	if(!istype(target))
+/datum/capability/lib/edible/proc/mouth_clear(datum/act/op/A) /*returns: path*/
+	var/datum/act_target = A.target
+	if(!istype(act_target, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/target = act_target
 	var/atom/holder = A.holder
 	if(setting(holder, survival, FALSE))
 		return (isnull(target.check_mouth_coverage_survival())) ? null : /datum/msg/edible/mouth_covered
 	return (isnull(target.check_mouth_coverage())) ? null : /datum/msg/edible/mouth_covered
 
 /// Survival food is fed to an unconscious person only when nothing at all covers the mouth.
-/datum/capability/lib/edible/proc/awake_or_open_mouthed(datum/act/op/A)
-	var/mob/living/carbon/human/target = A.target
-	if(!istype(target))
+/datum/capability/lib/edible/proc/awake_or_open_mouthed(datum/act/op/A) /*returns: path*/
+	var/datum/act_target = A.target
+	if(!istype(act_target, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/target = act_target
 	var/atom/holder = A.holder
 	if(setting(holder, survival, FALSE) && target.stat && target.check_mouth_coverage())
 		return /datum/msg/edible/unconscious
 	return null
 
 /// How full the stomach is: its nutrition and the nutriment in it, as the old messages counted.
-/datum/capability/lib/edible/proc/fullness_of(mob/living/eater)
+/datum/capability/lib/edible/proc/fullness_of(mob/living/eater) as num
 	return nutrition_of(eater) + (eater.reagents.get_reagent_amount(REAGENT_ID_NUTRIMENT) * 25)
 
-/datum/capability/lib/edible/proc/room_in_stomach(datum/act/op/A)
+/datum/capability/lib/edible/proc/room_in_stomach(datum/act/op/A) /*returns: path*/
 	var/mob/living/eater = A.target
 	return (!istype(eater) || fullness_of(eater) <= fullness_limit) ? null : /datum/msg/edible/too_full
 
 /// The one fed takes whole things: they permit it, and have a belly to take it.
-/datum/capability/lib/edible/proc/takes_whole_feeding(datum/act/op/A)
+/datum/capability/lib/edible/proc/takes_whole_feeding(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.target
 	return target.accepts_whole_feeding(A.actor) ? null : /datum/msg/edible/no_whole_feeding
 
 /// The bellies the one fed has that take food.
-/datum/capability/lib/edible/proc/belly_choices(datum/act/op/A)
+/datum/capability/lib/edible/proc/belly_choices(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	var/mob/living/target = A.target
 	return target.feedable_bellies()
 
 // ---- how long and how much ----
 
-/datum/capability/lib/edible/proc/feed_time(datum/act/op/A)
+/datum/capability/lib/edible/proc/feed_time(datum/act/op/A) as num
 	return feed_wait
 
-/datum/capability/lib/edible/proc/whole_time(datum/act/op/A)
+/datum/capability/lib/edible/proc/whole_time(datum/act/op/A) as num
 	return whole_wait
 
-/datum/capability/lib/edible/proc/other_time(datum/act/op/A)
+/datum/capability/lib/edible/proc/other_time(datum/act/op/A) as num
 	return other_wait
 
 /// (source, sink, mode) of a bite: the food into the one eating.
-/datum/capability/lib/edible/proc/flow_of(datum/act/op/A)
+/datum/capability/lib/edible/flow_of(datum/act/op/A)
 	return list(A.holder, A.target, REAGENT_FLOW_INGEST)
 
 /// One bite: the amount set times what the eater's species takes at once, and no more than there is.
-/datum/capability/lib/edible/proc/bite_amount(datum/act/op/A)
+/datum/capability/lib/edible/proc/bite_amount(datum/act/op/A) as num|text
 	var/atom/holder = A.holder
 	var/size = setting(holder, bite, 1)
-	var/mob/living/carbon/human/eater = A.target
-	if(istype(eater))
+	var/datum/act_target = A.target
+	if(istype(act_target, /mob/living/carbon/human))
+		var/mob/living/carbon/human/eater = act_target
 		size *= eater.species.bite_mod
 	return min(size, reagents_giveable(holder))
 
@@ -184,7 +187,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return OP_OK
 
 /// The lines of what a person says as they eat, by how full they were: the more full, the less they like it.
-/datum/capability/lib/edible/proc/fullness_line(mob/living/eater, atom/holder, fullness)
+/datum/capability/lib/edible/proc/fullness_line(mob/living/eater, atom/holder, fullness as num) as null
 	switch(fullness)
 		if(-INFINITY to 50)
 			to_chat(eater, span_danger("You hungrily chew out a piece of [holder] and gobble it!"), type = MESSAGE_TYPE_INFO)
@@ -206,7 +209,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 			to_chat(eater, span_danger("You glug down the bite of [holder], you are reaching the very limits of what you can eat, but maybe a few more bites could be managed..."), type = MESSAGE_TYPE_WARNING)
 
 /// A bite counted, heard, and (a moment after it has gone in) what it did to the food: the holder's On_Consume.
-/datum/capability/lib/edible/proc/bitten(datum/act/op/A, mob/living/eater, mob/feeder)
+/datum/capability/lib/edible/proc/bitten(datum/act/op/A, mob/living/eater, mob/feeder) as null
 	var/atom/holder = A.holder
 	if(!isnull(taken))
 		holder.set_var_by_name(taken, (holder.get_var_by_name(taken) || 0) + 1)
@@ -225,7 +228,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return OP_OK
 
 /// A bite fed to somebody: the one feeding pays the click's time, the log says who fed whom with what, and the bite goes in.
-/datum/capability/lib/edible/proc/fed(datum/act/op/A)
+/datum/capability/lib/edible/proc/fed(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/mob/user = A.actor
 	var/obj/item/holder = A.holder
@@ -235,13 +238,13 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return OP_OK
 
 /// The belly the question was answered with is gone (or the answer named none).
-/datum/capability/lib/edible/proc/belly_refusal(datum/act/op/A)
+/datum/capability/lib/edible/proc/belly_refusal(datum/act/op/A) /*returns: path*/
 	return A.step_value("belly") ? null : MSG(edible/no_belly)
 
 /// The food goes whole into the belly that was chosen.
 /datum/capability/lib/edible/proc/swallowed_whole(datum/act/op/A) as num
 	var/mob/living/eater = A.target
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/obj/item/holder = A.holder
 	var/obj/belly/belly_target = A.step_value("belly")
 	user.setClickCooldown(user.get_attack_speed(holder))
@@ -252,7 +255,7 @@ MSG_DEF(edible/eat, "You take a bite of %I%.", "%U% takes a bite of %I%.")
 	return OP_OK
 
 /// What a bite leaves behind, a moment after it has gone in: the holder's own On_Consume(eater, feeder), if it has one.
-/proc/edible_aftermath(atom/holder, mob/living/eater, mob/living/feeder)
+/proc/edible_aftermath(atom/holder, mob/living/eater, mob/living/feeder) as null
 	if(QDELETED(holder) || !hascall(holder, "On_Consume"))
 		return
 	call(holder, "On_Consume")(eater, feeder)

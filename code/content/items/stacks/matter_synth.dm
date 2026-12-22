@@ -2,27 +2,27 @@
 	var/name = "Generic Synthesizer" as text
 	var/max_energy = 60000 as num
 	var/recharge_rate = 2000 as num
-	var/energy
+	var/energy //: num|null
 
-/datum/matter_synth/New(store = 0)
+/datum/matter_synth/New(store = 0 as num)
 	if(store)
 		max_energy = store
 	set_energy(max_energy)
 	return
 
-/datum/matter_synth/proc/get_charge()
+/datum/matter_synth/proc/get_charge() as num
 	return energy
 
-/datum/matter_synth/proc/use_charge(amount)
+/datum/matter_synth/proc/use_charge(amount as num) as num
 	if (energy >= amount)
 		set_energy(energy - amount)
 		return 1
 	return 0
 
-/datum/matter_synth/proc/add_charge(amount)
+/datum/matter_synth/proc/add_charge(amount as num) as null
 	set_energy(min(energy + amount, max_energy))
 
-/datum/matter_synth/proc/emp_act(severity, recursive)
+/datum/matter_synth/proc/emp_act(severity as num, recursive) as null
 	use_charge(max_energy * 0.1 / severity)
 
 /datum/matter_synth/medicine
@@ -63,7 +63,7 @@
 /datum/matter_synth/beacon
 	name = "Beacon Synthesizer"
 
-/datum/matter_synth/proc/set_energy(value) as num
+/datum/matter_synth/proc/set_energy(value as num) as num
 	if(energy == value)
 		return FALSE
 	energy = value

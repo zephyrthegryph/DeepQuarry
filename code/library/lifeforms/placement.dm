@@ -18,7 +18,7 @@
 // looks at what the holder is made inside instead (a voice in its communicator).
 
 
-CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many, key = NONE, var_name = null, kind = null, at = null, back = null, each = null, only_if = null)
+CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many, key = NONE, var_name /*: text|null */ = null, kind /*: path|null */ = null, at /*: text|list(text)|null */ = null, back /*: text|null */ = null, each /*: text|null */ = null, only_if /*: text|null */ = null)
 
 /datum/capability/lib/spawns_many
 	holder_hooks = HOLDER_HOOK_INIT
@@ -44,12 +44,12 @@ CAPABILITY_TYPE(spawns_many, CAP_SPAWNS_MANY, /datum/capability/lib/spawns_many,
 			call_named(holder, each, child, offset)
 		rel_add(holder, var_name, child)
 
-CAPABILITY_TYPE(finds, CAP_FINDS, /datum/capability/lib/finds, key = NONE, var_name = null, kind = null, near = NEAR_CARDINAL, back = null)
+CAPABILITY_TYPE(finds, CAP_FINDS, /datum/capability/lib/finds, key = NONE, var_name /*: text|null */ = null, kind /*: path|null */ = null, near /*: num|text */ = NEAR_CARDINAL, back /*: text|null */ = null)
 
 /datum/capability/lib/finds/entries()
 	return list(after_init(0, then(CAP_PROC(look_around))))
 
-/datum/capability/lib/finds/proc/look_around(datum/act/timer/A)
+/datum/capability/lib/finds/proc/look_around(datum/act/timer/A) as null
 	var/atom/holder = A.holder
 	if(near == NEAR_LOC)
 		if(istype(holder.loc, kind))
@@ -60,7 +60,7 @@ CAPABILITY_TYPE(finds, CAP_FINDS, /datum/capability/lib/finds, key = NONE, var_n
 	var/turf/origin = get_turf(holder)
 	if(!origin)
 		return
-	var/list/dirs = near == NEAR_AROUND ? GLOB.alldirs : GLOB.cardinal
+	var/list/dirs /*: list(num) */ = near == NEAR_AROUND ? GLOB.alldirs : GLOB.cardinal
 	for(var/direction in dirs)
 		var/atom/found = locate_within(get_step(origin, direction), kind)
 		if(!found)

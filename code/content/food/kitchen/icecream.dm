@@ -17,19 +17,19 @@
 	use_power = USE_POWER_OFF
 	flags = OPENCONTAINER | NOREACT
 
-	var/list/product_types
+	var/list/product_types //: list(path)
 	var/dispense_flavour = ICECREAM_VANILLA as num
 	var/flavour_name = "vanilla" as text
 
 /// Reagents each flavour / cone uses, indexed by ICECREAM_* / CONE_*. Shared, read-only.
-GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_ICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_COCO), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_BERRYJUICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_SINGULO), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR, REAGENT_ID_COCO), ))
+GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_ICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_COCO), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_BERRYJUICE), 	list(REAGENT_ID_MILK, REAGENT_ID_ICE, REAGENT_ID_SINGULO), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR), 	list(REAGENT_ID_FLOUR, REAGENT_ID_SUGAR, REAGENT_ID_COCO), )) //: list(list(text))
 
-/obj/machinery/icecream_vat/proc/get_ingredient_list(type)
+/obj/machinery/icecream_vat/proc/get_ingredient_list(type as num) as /list /*returns: list(text)*/
 	if(!isnum(type) || type < ICECREAM_VANILLA || type > CONE_CHOC)
 		type = ICECREAM_VANILLA
 	return GLOB.icecream_ingredients[type]
 
-/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type) as text
+/obj/machinery/icecream_vat/proc/get_flavour_name(flavour_type as num) as text
 	switch(flavour_type)
 		if(ICECREAM_CHOCOLATE)
 			return "chocolate"
@@ -44,7 +44,7 @@ GLOBAL_LIST_INIT(icecream_ingredients, list( 	list(REAGENT_ID_MILK, REAGENT_ID_I
 		else
 			return "vanilla"
 
-/obj/machinery/icecream_vat/proc/prepare_product_selections()
+/obj/machinery/icecream_vat/proc/prepare_product_selections() as null
 	while(length(product_types) < 6)
 		add_product_types(5)
 
@@ -62,8 +62,8 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 	op("clear_reagents", ui_act("clear_reagents"), then(PROC_REF(ui_act_clear_reagents)))
 	op("icecream_vat_interaction_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req_bolted()), then(PROC_REF(icecream_vat_interaction_item)))
 
-/obj/machinery/icecream_vat/proc/build_icecream_data(list/ice_types)
-	var/ice_data = list()
+/obj/machinery/icecream_vat/proc/build_icecream_data(list/ice_types /*: list(num) */) as /list /*returns: list(list(text = json))*/
+	var/list/ice_data = list()
 	if(!length(ice_types))
 		return ice_data
 	for(var/entry in ice_types)
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 		"reagent_data" = reagent_data
 	)
 
-/obj/machinery/icecream_vat/proc/ui_act_index_action(datum/act/op/A, iceIndex)
+/obj/machinery/icecream_vat/proc/ui_act_index_action(datum/act/op/A, iceIndex as num) as num
 	var/mob/user = A.actor
 	var/index_action = iceIndex
 	if(index_action <= 0)
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 			to_chat(user, span_warning("There are no [cone_name] cones left!"))
 	return TRUE
 
-/obj/machinery/icecream_vat/proc/ui_act_make_type(datum/act/op/A, amount_arg, index_arg)
+/obj/machinery/icecream_vat/proc/ui_act_make_type(datum/act/op/A, amount_arg as num, index_arg as num) as num
 	var/mob/user = A.actor
 	var/amount = amount_arg
 	if(amount <= 0 || amount > 10)
@@ -118,12 +118,12 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 	return TRUE
 
 /// Empties the whole vat; there is no way to drop one reagent from the mix.
-/obj/machinery/icecream_vat/proc/ui_act_clear_reagents(datum/act/op/A)
+/obj/machinery/icecream_vat/proc/ui_act_clear_reagents(datum/act/op/A) as num
 	reagents.clear_reagents()
 	return TRUE
 
 /// Old attackby.
-/obj/machinery/icecream_vat/proc/icecream_vat_interaction_item(datum/act/op/A)
+/obj/machinery/icecream_vat/proc/icecream_vat_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(default_part_replacement(user, O))
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 		var/obj/item/reagent_containers/food/snacks/icecream/I = O
 		if(!I.ice_creamed)
 			if(LAZYACCESS(product_types, dispense_flavour) > 0)
-				act_message(user, src, others = "[icon2html(src,viewers(src))] " + span_info("%U% scoops delicious [flavour_name] icecream into [I]."))
+				act_message(user, src, others = "[icon2html(src,exterior_viewers(src))] " + span_info("%U% scoops delicious [flavour_name] icecream into [I]."))
 				set_product_types_at(dispense_flavour, product_types[dispense_flavour] - (1))
 				I.add_ice_cream(flavour_name)
 				if(I.reagents.total_volume < 10)
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/machinery/icecream_vat/proc/make(mob/user, make_type, amount)
+/obj/machinery/icecream_vat/proc/make(mob/user, make_type /*: num */, amount as num) as null
 	for(var/R in get_ingredient_list(make_type))
 		if(reagents.has_reagent(R, amount))
 			continue
@@ -171,9 +171,9 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 	bitesize = 3
 
 	var/ice_creamed = 0 as num
-	var/cone_type
+	var/cone_type as text|null
 	/// The flavour of the dollop on the cone (its "icecream_<flavour>" layer), null while the cone is empty.
-	var/scoop_flavour
+	var/scoop_flavour as text|null
 
 /obj/item/reagent_containers/food/snacks/icecream/draw(datum/look/look)
 	..()
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/machinery/icecream_vat)
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/icecream)
 	configure(reagents(volume = 20, add = list(REAGENT_ID_NUTRIMENT = 5)))
 
-/obj/item/reagent_containers/food/snacks/icecream/proc/add_ice_cream(flavour_name)
+/obj/item/reagent_containers/food/snacks/icecream/proc/add_ice_cream(flavour_name as text) as null
 	name = "[flavour_name] icecream"
 	set_scoop_flavour(flavour_name)
 	desc = "Delicious [cone_type] cone with a dollop of [flavour_name] ice cream."

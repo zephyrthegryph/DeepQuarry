@@ -2,7 +2,7 @@
 // appearance), look_flash() of an image (a transient layer that takes itself back) and a limb's shown_layers.
 
 /// How many of A's overlays sit on `plane`, and the icon_states they show.
-/datum/unit_test/proc/look_forms_on_plane(atom/A, plane)
+/datum/unit_test/proc/look_forms_on_plane(atom/A, plane as num) as /list
 	. = list()
 	for(var/layer in A.overlays)
 		var/mutable_appearance/MA = new(layer)

@@ -11,19 +11,13 @@
 // a turf cell, the sync port for a main-owned mixture or a pipe region). It follows the mixture: atmos_air_set() re-arms it when the var is
 // pointed at another mixture (a pipe network joined).
 
-CAPABILITY_TYPE(gas_watch, CAP_GAS_WATCH, /datum/capability/lib/gas_watch, key = NONE, air = null, mask = GAS_DEPENDENCY_ALL, changed = null)
-
-/datum/capability/lib/gas_watch
-	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
-
-/datum/capability/lib/gas_watch/cap_data_type()
-	return /datum/cap_data/gas_watch
+CAPABILITY_TYPE(gas_watch, CAP_GAS_WATCH, /datum/capability/lib/gas_watch, key = NONE, state_type = /datum/cap_data/gas_watch, air /*: text|null */ = null, mask /*: num */ = GAS_DEPENDENCY_ALL, changed /*: text|null */ = null)
 
 /// The holder's watch and the mixture it is on.
 /datum/cap_data/gas_watch
 	var/tmp/datum/native_watch/world/watch
 	/// Arena id of the mixture `watch` is on.
-	var/armed_id
+	var/armed_id //: num|null
 	/// Wakes delivered to the holder (a trace for tests and the profiler).
 	var/wakes = 0 as num
 	/// The holder (the watch's callback reaches it through its record).
@@ -47,26 +41,26 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 /// The watch record of `holder`, or null.
 /proc/gas_watch_data(datum/holder) as /datum/cap_data/gas_watch
 	var/datum/activation/act = cap_activation_make(holder, CAP_GAS_WATCH, null)
-	return act ? activation_data(act) : null
+	return gas_watch_state(act)
 
 /// The mixture the holder's watch is on now.
 /// The watched mixture changed: the holder's `changed` runs.
-/datum/capability/lib/gas_watch/proc/heard(atom/holder)
+/datum/capability/lib/gas_watch/proc/heard(atom/holder) as null
 	if(changed)
 		holder_call(holder, changed) // `changed`: a callback field
 
-/datum/capability/lib/gas_watch/proc/mixture_of(atom/holder)
+/datum/capability/lib/gas_watch/proc/mixture_of(atom/holder) as /datum/gas_mixture
 	return gas_air_of(holder, air)
 
 /// The mixture a gas watch or level on `holder` follows: the one in its var `air_var`, or (no var) the air of the turf it stands on.
-/proc/gas_air_of(atom/holder, air_var) as /datum/gas_mixture
+/proc/gas_air_of(atom/holder, air_var as text) as /datum/gas_mixture
 	if(air_var)
 		return holder.get_var_by_name(air_var)
 	var/turf/T = get_turf(holder)
 	return T?.return_air()
 
 /// Points the holder's watch at its mixture now: nothing changes when it is the one already watched; a holder with no mixture has no watch.
-/proc/gas_watch_arm(atom/holder)
+/proc/gas_watch_arm(atom/holder) as null
 	var/datum/capability/lib/gas_watch/def = cap_of(holder, CAP_GAS_WATCH)
 	var/datum/cap_data/gas_watch/data = gas_watch_data(holder)
 	if(!def || !data)
@@ -83,7 +77,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	rel_set(data, nameof(data.watch), gas_world_watch(data, mixture, def.mask, TYPE_PROC_REF(/datum/cap_data/gas_watch, heard)))
 
 /// Rust reported a change of the watched mixture: the holder's handler runs.
-/datum/cap_data/gas_watch/proc/heard(datum/native_watch/world/W, reason, source, source_kind)
+/datum/cap_data/gas_watch/proc/heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	wakes++
 	var/atom/target = watcher
 	if(!target || QDELETED(target))
@@ -92,7 +86,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 	def?.heard(target)
 
 /// The CH_BIT() mask of the gas channels a GAS_DEPENDENCY_* mask names.
-/proc/gas_dependency_channels(mask)
+/proc/gas_dependency_channels(mask as num) as num
 	. = 0
 	if(mask & GAS_DEPENDENCY_PRESSURE)
 		. |= CH_BIT(CH_GAS_PRESSURE)
@@ -104,7 +98,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 /// A world watch on `mixture`: `callback` runs on `owner` as (watch, reason, source, source_kind) when a channel of `mask` (GAS_DEPENDENCY_*) changes. The
 /// watch is on the mixture's gas handle: a turf's cell, a pipe region or a main-owned slot. A watch armed before the turfs register waits for them
 /// (a turf's air moves into its cell then, so the handle is read once they have): the watch object exists at once, Rust learns of it at registration.
-/proc/gas_world_watch(datum/owner, datum/gas_mixture/mixture, mask, callback, lane = LANE_SIMULATION) as /datum/native_watch/world
+/proc/gas_world_watch(datum/owner, datum/gas_mixture/mixture, mask as num, callback /*: /proc|text */, lane = LANE_SIMULATION as num) as /datum/native_watch/world
 	PROC_SLOT(callback)
 	var/channels = gas_dependency_channels(mask)
 	if(!mixture || !channels)
@@ -124,10 +118,10 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 // mixture), gas_watch_many_clear() drops them. The handler is x(datum/native_watch/world/W, reason, source, source_kind): it reads what it needs.
 
 /// Arms `holder`'s watches (its list var `watches_var`) on each of `mixtures`, replacing the ones it had.
-/proc/gas_watch_many(datum/holder, watches_var, list/mixtures, mask, callback)
+/proc/gas_watch_many(datum/holder, watches_var as text, list/mixtures /*: list(/datum/gas_mixture) */, mask as num, callback as text) as null
 	PROC_SLOT(callback)
 	gas_watch_many_clear(holder, watches_var)
-	var/list/seen = list()
+	var/list/seen /*: list(null|num) */ = list()
 	for(var/datum/gas_mixture/air as anything in mixtures)
 		var/id = air?.arena_id()
 		if(isnull(id) || (id in seen))
@@ -138,7 +132,7 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 			rel_add(holder, watches_var, W)
 
 /// gas_watch_many() over arena ids (a holder that keeps the ids it watches, not the mixtures).
-/proc/gas_watch_ids(datum/holder, watches_var, list/ids, mask, callback)
+/proc/gas_watch_ids(datum/holder, watches_var as text, list/ids /*: list(null|num) */, mask as num, callback as text) as null
 	PROC_SLOT(callback)
 	gas_watch_many_clear(holder, watches_var)
 	var/channels = gas_dependency_channels(mask)
@@ -150,5 +144,5 @@ CAPABILITIES(/datum/cap_data/gas_watch)
 			rel_add(holder, watches_var, W)
 
 /// Drops `holder`'s watches in its list var `watches_var`.
-/proc/gas_watch_many_clear(datum/holder, watches_var)
+/proc/gas_watch_many_clear(datum/holder, watches_var as text) as null
 	rel_clear(holder, watches_var)

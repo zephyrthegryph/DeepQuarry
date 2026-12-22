@@ -4,10 +4,10 @@ CAPABILITY_TYPE(tourettes_disability, CAP_DISABILITY_TOURETTES, /datum/capabilit
 	required_type = /mob/living/carbon/human
 
 
-/datum/capability/disability/tourettes/proc/pick_tics(mob/living/carbon/human/owner)
+/datum/capability/disability/tourettes/proc/pick_tics(mob/living/carbon/human/owner) as null
 	if(!istype(owner) || LAZYLEN(STATE_GET(owner, human_misc, disability_motor_tics)))
 		return
-	var/static/list/possible_tics = list(
+	var/static/list/possible_tics /*: list(text) */ = list(
 		"nod",
 		"shake",
 		"shiver",
@@ -36,7 +36,7 @@ CAPABILITY_TYPE(tourettes_disability, CAP_DISABILITY_TOURETTES, /datum/capabilit
 		"crack",
 		"rshoulder"
 	)
-	var/list/tics = list()
+	var/list/tics /*: list(text) */ = list()
 	for(var/i = 0, i < rand(4, 6), i++)
 		tics += pick(possible_tics)
 	STATE_SET(owner, human_misc, disability_motor_tics, tics)

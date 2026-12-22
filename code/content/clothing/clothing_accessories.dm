@@ -3,7 +3,7 @@ MSG_DEF_SELF(accessory/wrong_slot, "It doesn't go on that.")
 MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 
 /// Why accessory A can't go on this clothing, or null (a pure check, admission.md D6: the accessory slot's accepts over the bitmasks).
-/obj/item/clothing/proc/accessory_refusal(obj/item/clothing/accessory/A)
+/obj/item/clothing/proc/accessory_refusal(obj/item/clothing/accessory/A) /*returns: path*/
 	//Just no, okay
 	if(!istype(A) || !A.slot)
 		return /datum/msg/accessory/not_an_accessory
@@ -27,7 +27,7 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 	return null
 
 /// Old attackby: attach an accessory, or forward the item to the attached accessories.
-/obj/item/clothing/proc/clothing_accessory_item(datum/act/op/A)
+/obj/item/clothing/proc/clothing_accessory_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/clothing/accessory))
@@ -43,7 +43,7 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 	return OP_DECLINE
 
 /// Old attack_hand: forward to the attached accessories while worn.
-/obj/item/clothing/proc/clothing_accessory_hand(datum/act/op/A)
+/obj/item/clothing/proc/clothing_accessory_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	//only forward to the attached accessory if the clothing is equipped (not in a storage)
 	if(LAZYLEN(accessories) && src.loc == user)
@@ -57,10 +57,10 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 	return OP_DECLINE
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/clothing/proc/mousedrop_input(datum/act/input/A)
+/obj/item/clothing/proc/mousedrop_input(datum/act/input/A) as null
 	return drop_with_actor(A.actor, A.over)
 
-/obj/item/clothing/proc/drop_with_actor(mob/user, obj/over_object)
+/obj/item/clothing/proc/drop_with_actor(mob/user, obj/over_object) as null
 	if (over_object && (ishuman(user) || issmall(user)))
 		//makes sure that the clothing is equipped so that we can't drag it into our hand from miles away.
 		if (!(src.loc == user))
@@ -90,7 +90,7 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
  *  user is the user doing the attaching. Can be null, such as when attaching
  *  items on spawn
  */
-/obj/item/clothing/proc/attempt_attach_accessory(obj/item/clothing/accessory/A, mob/user)
+/obj/item/clothing/proc/attempt_attach_accessory(obj/item/clothing/accessory/A, mob/user) as num
 	if(!valid_accessory_slots)
 		if(user)
 			to_chat(user, span_warning("You cannot attach accessories of any kind to \the [src]."))
@@ -108,13 +108,13 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 		return FALSE
 
 
-/obj/item/clothing/proc/attach_accessory(mob/user, obj/item/clothing/accessory/A)
+/obj/item/clothing/proc/attach_accessory(mob/user, obj/item/clothing/accessory/A) as null
 	rel_add(src, nameof(accessories), A)
 	A.on_attached(src, user)
 	update_accessory_slowdown()
 	worn_protection_changed()
 
-/obj/item/clothing/proc/remove_accessory(mob/user, obj/item/clothing/accessory/A)
+/obj/item/clothing/proc/remove_accessory(mob/user, obj/item/clothing/accessory/A) as null
 	if(!LAZYLEN(accessories) || !(A in accessories))
 		return
 
@@ -123,16 +123,16 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 	update_accessory_slowdown()
 	worn_protection_changed()
 
-/obj/item/clothing/proc/update_accessory_slowdown()
+/obj/item/clothing/proc/update_accessory_slowdown() as null
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, default_worn_factor(STAT_ITEM_ENCUMBRANCE))
 	for(var/obj/item/clothing/accessory/A in accessories)
 		set_worn_factor(STAT_ITEM_ENCUMBRANCE, worn_factor(STAT_ITEM_ENCUMBRANCE) + (A.worn_factor(STAT_ITEM_ENCUMBRANCE)))
 
 
-/obj/item/clothing/proc/removetie_proc(mob/living/user)
+/obj/item/clothing/proc/removetie_proc(mob/living/user) as null
 	return accessory_remove_stage(user)
 
-/obj/item/clothing/proc/accessory_remove_stage(mob/living/user, obj/item/clothing/accessory/selected_accessory, prompted = FALSE)
+/obj/item/clothing/proc/accessory_remove_stage(mob/living/user, obj/item/clothing/accessory/selected_accessory, prompted = FALSE as num) as null
 
 	if(!isliving(user))
 		return
@@ -171,16 +171,17 @@ MSG_DEF_SELF(accessory/slot_taken, "Something is already attached there.")
 	if(!LAZYLEN(accessories))
 		rel_take_all(src, nameof(accessories))
 
-/obj/item/clothing/proc/accessory_remove_answered(datum/act/request/context)
+/obj/item/clothing/proc/accessory_remove_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	. = accessory_remove_apply(context)
 	SStgui.update_uis(src)
 
-/obj/item/clothing/proc/accessory_remove_apply(datum/act/request/context)
+/obj/item/clothing/proc/accessory_remove_apply(datum/act/request/context) as null
 	return accessory_remove_stage(context.request.answerer, context.answer.value, TRUE)
 
 /datum/prompt/choice/accessory_remove_review
+	value = null //: /obj/item/clothing/accessory|null
 	timeout = 0
 
 /datum/prompt/choice/accessory_remove_review/recheck_extra()

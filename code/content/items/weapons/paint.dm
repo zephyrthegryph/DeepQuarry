@@ -24,13 +24,13 @@ CAPABILITIES(/obj/item/reagent_containers/glass/paint)
 		label("Paint"), then(PROC_REF(painted)))
 	configure(reagents(contents_proc = PROC_REF(paint_contents), data = list(REAGENT_ID_PAINT = nameof(paint_type))))
 
-/obj/item/reagent_containers/glass/paint/proc/painted(datum/act/op/A)
+/obj/item/reagent_containers/glass/paint/proc/painted(datum/act/op/A) as num
 	act_message(A.actor, A.target, others = span_warning("%T% has been splashed with something by %U%!"))
 	reagents.trans_to_turf(A.target, 5)
 	return OP_OK
 
 /// A coloured bucket starts full of its paint (reagents(contents_from =); the paint type is the reagent's data).
-/obj/item/reagent_containers/glass/paint/proc/paint_contents()
+/obj/item/reagent_containers/glass/paint/proc/paint_contents() as /list /*returns: list(text = num)*/
 	return paint_type ? list(REAGENT_ID_PAINT = volume) : null
 
 /obj/item/reagent_containers/glass/paint/red

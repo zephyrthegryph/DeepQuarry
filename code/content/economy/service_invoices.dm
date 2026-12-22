@@ -3,7 +3,7 @@
 
 /// Recompute rather than incrementally trusting a checkout's displayed total.
 /// A malformed ticket has no payable total.
-/proc/service_ticket_total(list/items, list/prices)
+/proc/service_ticket_total(list/items /*: list(text = num) */, list/prices /*: list(text = num) */) as num
 	if(!islist(items) || !islist(prices))
 		return null
 	var/total = 0
@@ -17,8 +17,8 @@
 
 /// Canonical human-readable form of the exact item rows used to compute a
 /// service charge. Item labels are encoded before entering browser/log HTML.
-/proc/service_ticket_description(list/items, list/prices)
-	var/list/rows = list()
+/proc/service_ticket_description(list/items /*: list(text = num) */, list/prices /*: list(text = num) */) as text
+	var/list/rows /*: list(text) */ = list()
 	for(var/item_name in items)
 		var/amount = items[item_name]
 		var/price = prices[item_name]
@@ -30,7 +30,7 @@
 /// Validate the complete financial split supplied by a checkout backend. The
 /// invoice ledger never trusts a caller-provided total without also proving
 /// that every subsidy, personal-payment, and gratuity component reconciles.
-/proc/service_checkout_result_valid(list/result, canonical_total)
+/proc/service_checkout_result_valid(list/result /*: list(text = num) */, canonical_total as num) as num
 	if(!islist(result) || !isnum(canonical_total) || canonical_total < 0)
 		return FALSE
 	for(var/field in list("total", "subsidy", "personal"))
@@ -50,7 +50,7 @@
 
 /// Refunds are provider-side financial operations. Ordinary department staff
 /// may correct their own sales; Command finance access can intervene station-wide.
-/proc/service_refund_authorized(mob/living/user, datum/money_account/provider)
+/proc/service_refund_authorized(mob/living/user, datum/money_account/provider) as num
 	if(!ishuman(user) || !provider?.is_department_budget())
 		return FALSE
 	if(department_for_mob(user) == provider.department_id)
@@ -62,38 +62,38 @@
 	var/id = 0 as num
 	var/state = SERVICE_INVOICE_PAID as text
 	var/customer_account_number = 0 as num
-	var/customer_name
+	var/customer_name as text|null
 	var/provider_department = DEPARTMENT_CIVILIAN as text
 	var/provider_account_number = 0 as num
-	var/terminal_id
+	var/terminal_id as text|null
 	var/payment_method = "ID account" as text
 	var/staff_account_number = 0 as num
-	var/staff_name
-	var/list/items
-	var/list/prices
+	var/staff_name as text|null
+	var/list/items //: list(text = num)
+	var/list/prices //: list(text = num)
 	var/amount = 0 as num
 	var/subsidy = 0 as num
 	var/personal = 0 as num
 	var/tip = 0 as num
 	var/staff_tip = 0 as num
 	var/service_tip = 0 as num
-	var/created_date
-	var/created_time
+	var/created_date as text|null
+	var/created_time as text|null
 	var/accounting_period = 0 as num
-	var/refund_time
-	var/refund_by
+	var/refund_time as text|null
+	var/refund_by //: text|null
 	var/refund_accounting_period = 0 as num
 	var/contract_revision = 1 as num
 	/// Physical, scanner-verified merchandise attached to this checkout.
 	var/verified_amount = 0 as num
 	var/verified_item_count = 0 as num
-	var/list/verified_item_types
+	var/list/verified_item_types //: list(text = num)
 	/// Handles of the scanned items; a deleted item stops resolving.
-	var/list/verified_items
+	var/list/verified_items //: list(num|text)
 	/// Closed accounting periods are final evidence and cannot be refunded.
 	var/settled = FALSE as num
 
-/datum/service_invoice/proc/as_row()
+/datum/service_invoice/proc/as_row() as /list /*returns: list(text = list(text = num)|num|text)*/
 	return list(
 		"invoice_id" = id,
 		"log_id" = id,
@@ -120,7 +120,7 @@
 		"verified_item_count" = verified_item_count,
 	)
 
-/datum/system/supply/proc/create_service_invoice(datum/money_account/customer, datum/money_account/provider, terminal_id, list/items, list/prices, list/result, staff_account_number, staff_name, customer_name_override, payment_method = "ID account", list/verified_sale_items) as /datum/service_invoice
+/datum/system/supply/proc/create_service_invoice(datum/money_account/customer, datum/money_account/provider, terminal_id as text, list/items /*: list(text = num) */, list/prices /*: list(text = num) */, list/result /*: list(text = num) */, staff_account_number as num, staff_name as text, customer_name_override as text, payment_method = "ID account" as text, list/verified_sale_items /*: list(text = num) */) as /datum/service_invoice
 	if(!provider || !result || (!customer && !customer_name_override))
 		return
 	var/canonical_total = service_ticket_total(items, prices)
@@ -138,12 +138,12 @@
 	invoice.staff_name = staff_name || "Unassigned Service staff"
 	invoice.set_items(items?.Copy() || list())
 	invoice.prices = prices?.Copy() || list()
-	invoice.amount = result["total"] + (result["tip"] || 0)
-	invoice.subsidy = result["subsidy"] || 0
-	invoice.personal = result["personal"] || 0
-	invoice.tip = result["tip"] || 0
-	invoice.staff_tip = result["staff_tip"] || 0
-	invoice.service_tip = result["service_tip"] || 0
+	invoice.amount = (num_or_null(result["total"]) || 0) + (num_or_null(result["tip"]) || 0)
+	invoice.subsidy = num_or_null(result["subsidy"]) || 0
+	invoice.personal = num_or_null(result["personal"]) || 0
+	invoice.tip = num_or_null(result["tip"]) || 0
+	invoice.staff_tip = num_or_null(result["staff_tip"]) || 0
+	invoice.service_tip = num_or_null(result["service_tip"]) || 0
 	invoice.created_date = GLOB.current_date_string
 	invoice.created_time = stationtime2text()
 	invoice.accounting_period = service_accounting_period
@@ -151,7 +151,7 @@
 	invoice.verified_items = list()
 	// Research credit requires Research provenance. Cargo credit represents its
 	// ordinary retail/stock-handling role, so any real scanned item is eligible.
-	var/list/remaining_by_name = items?.Copy() || list()
+	var/list/remaining_by_name /*: list(text = num) */ = items?.Copy() || list()
 	var/remaining_personal_payment = max(0, invoice.personal)
 	for(var/sale_handle in verified_sale_items)
 		var/obj/sale_item = handle_get(sale_handle)
@@ -166,7 +166,8 @@
 		if(credited_value <= 0)
 			continue
 		STATE_SET(sale_item, economy, economic_sale_invoice_id, invoice.id)
-		invoice.verified_items += handle_of(sale_item)
+		LAZYINITLIST(invoice.verified_items)
+		invoice.verified_items.Add(handle_of(sale_item))
 		invoice.verified_item_types["[sale_item.type]"] = TRUE
 		invoice.verified_amount += credited_value
 		invoice.verified_item_count++
@@ -206,8 +207,8 @@
 		notify_service_invoice(invoice, "Service invoice #[invoice.id] was charged to your account.")
 	return invoice
 
-/datum/system/supply/proc/create_service_external_invoice(datum/money_account/provider, terminal_id, list/items, list/prices, customer_name, amount, payment_method, list/verified_sale_items)
-	var/list/result = list(
+/datum/system/supply/proc/create_service_external_invoice(datum/money_account/provider, terminal_id as text, list/items /*: list(text = num) */, list/prices /*: list(text = num) */, customer_name as text, amount as num, payment_method as text, list/verified_sale_items /*: list(text = null|num) */) as /datum/service_invoice
+	var/list/result /*: list(text = num) */ = list(
 		"total" = amount,
 		"subsidy" = 0,
 		"personal" = amount,
@@ -217,7 +218,7 @@
 	)
 	return create_service_invoice(null, provider, terminal_id, items, prices, result, 0, null, customer_name, payment_method, verified_sale_items)
 
-/datum/system/supply/proc/service_invoice_rows(account_number = 0, provider_department)
+/datum/system/supply/proc/service_invoice_rows(account_number = 0 as num, provider_department as text) as /list /*returns: list(list(text = list(text = num)|num|text))*/
 	var/list/rows = list()
 	for(var/index = length(service_invoices), index >= 1, index--)
 		var/datum/service_invoice/invoice = service_invoices[index]
@@ -228,19 +229,19 @@
 		rows.Add(list(invoice.as_row()))
 	return rows
 
-/datum/system/supply/proc/get_service_invoice(invoice_id)
+/datum/system/supply/proc/get_service_invoice(invoice_id as num) as /datum/service_invoice
 	for(var/datum/service_invoice/invoice in service_invoices)
 		if(invoice.id == invoice_id)
 			return invoice
 
-/datum/system/supply/proc/notify_service_invoice(datum/service_invoice/invoice, message)
+/datum/system/supply/proc/notify_service_invoice(datum/service_invoice/invoice, message as text) as null
 	for(var/obj/item/pda/device in REGISTRY_MEMBERS(REGISTRY_PDAS))
 		if(device.id?.associated_account_number != invoice.customer_account_number)
 			continue
 		var/datum/data/pda/app/service_receipts/app = device.find_program(/datum/data/pda/app/service_receipts)
 		app?.notify(message)
 
-/datum/system/supply/proc/refund_service_invoice(datum/service_invoice/invoice, datum/money_account/provider, machine_id, mob/user)
+/datum/system/supply/proc/refund_service_invoice(datum/service_invoice/invoice, datum/money_account/provider, machine_id as text, mob/user) as num
 	if(!invoice || invoice.state != SERVICE_INVOICE_PAID || invoice.settled || invoice.accounting_period != service_accounting_period || !provider || invoice.provider_account_number != provider.account_number || !service_refund_authorized(user, provider))
 		return FALSE
 	var/datum/money_account/customer = invoice.customer_account_number ? get_account(invoice.customer_account_number) : null
@@ -316,17 +317,17 @@
 /datum/economic_adoption
 	/// The purchased item.
 	var/obj/item/parent
-	var/invoice_id
-	var/customer_account
-	var/customer_department
-	var/provider_department
-	var/value
+	var/invoice_id //: num|text|null
+	var/customer_account //: num|text|null
+	var/customer_department //: text|null
+	var/provider_department //: text|null
+	var/value //: num|null
 	var/adopted = FALSE as num
 
 CAPABILITIES(/datum/economic_adoption)
 	ref_one(nameof(parent), /obj/item)
 
-/datum/economic_adoption/New(obj/item/new_parent, _invoice_id, _customer_account, _customer_department, _provider_department, _value)
+/datum/economic_adoption/New(obj/item/new_parent, _invoice_id as num|text, _customer_account as num|text, _customer_department as text, _provider_department as text, _value as num)
 	. = ..()
 	if(!istype(new_parent) || !_invoice_id || !_customer_account || !_customer_department || !_provider_department || _value <= 0)
 		spent(src)
@@ -345,17 +346,16 @@ CAPABILITIES(/datum/economic_adoption)
 	observe(parent, /datum/notice/self_attacked, src, then(PROC_REF(on_attack_self)))
 	observe(parent, /datum/notice/item_attack, src, then(PROC_REF(on_attack)))
 
-/datum/economic_adoption/proc/on_attack_self(datum/act/notice/N)
+/datum/economic_adoption/proc/on_attack_self(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/self_attacked/event = N
 	record_use(event.user)
 
-/datum/economic_adoption/proc/on_attack(datum/act/notice/A)
+/datum/economic_adoption/proc/on_attack(datum/notice/item_attack/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/item_attack/event = A
-	record_use(event.user)
+	record_use(A.user)
 
-/datum/economic_adoption/proc/record_use(mob/user)
+/datum/economic_adoption/proc/record_use(mob/user) as num
 	if(adopted || !user)
 		return FALSE
 	var/datum/money_account/account = contract_account_for_mob(user)
@@ -365,7 +365,7 @@ CAPABILITIES(/datum/economic_adoption)
 	publish_adoption(user, TRUE)
 	return TRUE
 
-/datum/economic_adoption/proc/publish_adoption(mob/user, active)
+/datum/economic_adoption/proc/publish_adoption(mob/user, active as num) as num|text
 	var/obj/item/item = parent
 	return emit_contract_event(CONTRACT_EVENT_EQUIPMENT_ADOPTED, list(
 		"actor_account" = customer_account,
@@ -383,7 +383,7 @@ CAPABILITIES(/datum/economic_adoption)
 		"detail" = active ? "[item.name] entered operational use in [customer_department]." : "[item.name]'s sale was reversed before settlement.",
 	), "equipment-adoption:[handle_text(handle_of(item))]:[active ? 1 : 2]", item, user)
 
-/datum/system/supply/proc/service_invoice_summary(department, accounting_period = 0)
+/datum/system/supply/proc/service_invoice_summary(department as text, accounting_period = 0 as num) as /list /*returns: list(text = json)*/
 	var/list/summary = list(
 		"invoice_count" = 0,
 		"refund_count" = 0,
@@ -426,10 +426,10 @@ CAPABILITIES(/datum/economic_adoption)
 /// accounting period. Cash/E-wallet sales lack stable customer identity and do
 /// not count. Each invoice and customer is capped so a single fabricated price
 /// cannot satisfy a market-participation contract.
-/datum/system/supply/proc/service_contract_period_metrics(department, accounting_period, staff_account_number = 0)
+/datum/system/supply/proc/service_contract_period_metrics(department as text, accounting_period as num, staff_account_number = 0 as num) as /list /*returns: list(text = num)*/
 	var/list/customer_sales = list()
 	var/list/customer_tips = list()
-	var/list/verified_types = list()
+	var/list/verified_types /*: list(text = num) */ = list()
 	var/verified_item_count = 0
 	for(var/datum/service_invoice/invoice in service_invoices)
 		if(invoice.accounting_period != accounting_period || invoice.provider_department != department || invoice.state != SERVICE_INVOICE_PAID)
@@ -467,8 +467,8 @@ CAPABILITIES(/datum/economic_adoption)
 		"verified_type_count" = length(verified_types),
 	)
 
-/datum/system/supply/proc/settle_service_contract_period(accounting_period)
-	var/list/departments = list()
+/datum/system/supply/proc/settle_service_contract_period(accounting_period as num) as null
+	var/list/departments /*: list(text = num) */ = list()
 	var/list/staff_by_department = list()
 	for(var/datum/service_invoice/invoice in service_invoices)
 		if(invoice.accounting_period != accounting_period)
@@ -485,7 +485,7 @@ CAPABILITIES(/datum/economic_adoption)
 		var/list/staff_rollups = list()
 		for(var/staff_key in staff_accounts)
 			var/staff_account = text2num(staff_key)
-			var/list/staff_metrics = service_contract_period_metrics(department, accounting_period, staff_account)
+			var/list/staff_metrics /*: list(text = num) */ = service_contract_period_metrics(department, accounting_period, staff_account)
 			staff_rollups[staff_key] = staff_metrics
 			var/contribution_value = (staff_metrics["amount"] || 0) + (staff_metrics["tip"] || 0)
 			if(contribution_value > 0)
@@ -520,11 +520,11 @@ CAPABILITIES(/datum/economic_adoption)
 /// Asks the customer to confirm a service purchase and pick a tip through the payment replay.
 /// The accepted callback resumes its original scan arguments. Returns the tip, or null while waiting or
 /// when declined.
-/proc/service_tip_choice(mob/user, datum/money_account/customer, list/quote, description, datum/asker, proc_name, list/answers, obj/item/card/id/payer_card, obj/item/card_holder, key = "tip")
+/proc/service_tip_choice(mob/user, datum/money_account/customer, list/quote /*: list(text = num) */, description as text, datum/asker, proc_name as text, list/answers, obj/item/card/id/payer_card, obj/item/card_holder, key = "tip" as text) as num
 	var/ten_percent = round(quote["total"] * 0.1)
 	var/twenty_percent = round(quote["total"] * 0.2)
 	var/available = max(0, customer.money - quote["personal"])
-	var/list/options = list("Decline", "Confirm - no tip")
+	var/list/options /*: list(text) */ = list("Decline", "Confirm - no tip")
 	if(ten_percent > 0 && ten_percent <= available)
 		options += "Confirm + [ten_percent] Th tip"
 	if(twenty_percent > 0 && twenty_percent <= available && twenty_percent != ten_percent)
@@ -541,24 +541,24 @@ CAPABILITIES(/datum/economic_adoption)
 		return twenty_percent
 	return null
 
-/proc/service_quote_text(list/quote, description, ten_percent_tip = 0, twenty_percent_tip = 0)
+/proc/service_quote_text(list/quote /*: list(text = num) */, description as text, ten_percent_tip = 0 as num, twenty_percent_tip = 0 as num) as text
 	var/itemization = strip_html_simple(replacetext(description || "Service purchase", "<br>", "\n"), 500)
 	return "[itemization]\n\nTotal: [quote["total"]] Thalers\nPersonal account: [quote["personal"]] Thalers\nStation subsidy: [quote["subsidy"]] Thalers\nOptional tips: [ten_percent_tip] Th (10%) / [twenty_percent_tip] Th (20%)\n\nConfirm this itemized Service purchase?"
 
-/proc/service_checkout_confirmation_valid(atom/terminal, mob/user, snapshot_revision, current_revision, snapshot_amount, current_amount, expected_account, presented_account, datum/money_account/expected_provider, datum/money_account/current_provider, expected_staff_account = 0, current_staff_account = 0)
+/proc/service_checkout_confirmation_valid(atom/terminal, mob/user, snapshot_revision /*: num */, current_revision /*: num */, snapshot_amount /*: num */, current_amount /*: num */, expected_account /*: num */, presented_account /*: num */, datum/money_account/expected_provider, datum/money_account/current_provider, expected_staff_account = 0 as num, current_staff_account = 0 as num) as num
 	return !QDELETED(terminal) && user && snapshot_revision == current_revision && snapshot_amount == current_amount && expected_account == presented_account && expected_provider == current_provider && expected_staff_account == current_staff_account && (terminal.loc == user || terminal.Adjacent(user))
 
-/proc/complete_service_checkout(datum/money_account/customer, datum/money_account/provider, amount, purpose, terminal_id, list/items, list/prices, staff_account_number, staff_name, tip, list/verified_sale_items)
+/proc/complete_service_checkout(datum/money_account/customer, datum/money_account/provider, amount as num, purpose as text, terminal_id as text, list/items /*: list(text = num) */, list/prices /*: list(text = num) */, staff_account_number as num, staff_name as text, tip as num, list/verified_sale_items /*: list(text = num|null) */) as /datum/service_invoice
 	var/canonical_total = service_ticket_total(items, prices)
 	if(isnull(canonical_total) || canonical_total != amount)
 		return
 	var/provider_department = provider?.department_id
 	if(!provider_department)
 		return
-	var/list/quote = department_service_quote(customer, provider_department, amount)
+	var/list/quote /*: list(text = num) */ = department_service_quote(customer, provider_department, amount)
 	if(!quote || !isnum(tip) || tip < 0 || customer.money - quote["personal"] < tip)
 		return
-	var/list/result = list()
+	var/list/result /*: list(text = num) */ = list()
 	if(!charge_department_service(customer, provider_department, amount, purpose, terminal_id, result))
 		return
 	var/datum/money_account/staff_account = get_account(staff_account_number)
@@ -590,8 +590,8 @@ CAPABILITIES(/datum/economic_adoption)
 	var/payer_card_expected = FALSE as num
 	var/card_holder_expected = FALSE as num
 	var/operator_expected = FALSE as num
-	var/list/answers
-	var/answer_key
+	var/list/answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/answer_key //: text|null
 
 CAPABILITIES(/datum/prompt/number/service_checkout_pin)
 	ref_one(nameof(payer_card), /obj/item/card/id)
@@ -629,8 +629,8 @@ CAPABILITIES(/datum/prompt/number/service_checkout_pin)
 	var/payer_card_expected = FALSE as num
 	var/card_holder_expected = FALSE as num
 	var/operator_expected = FALSE as num
-	var/list/answers
-	var/answer_key
+	var/list/answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/answer_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/service_checkout_tip)
 	ref_one(nameof(payer_card), /obj/item/card/id)

@@ -37,7 +37,7 @@
 	else
 		return 1
 
-/datum/random_map/noise/ore/apply_to_turf(x,y)
+/datum/random_map/noise/ore/apply_to_turf(x as num,y as num)
 
 	var/tx = ((origin_x-1)+x)*chunk_size
 	var/ty = ((origin_y-1)+y)*chunk_size
@@ -111,7 +111,7 @@
 				T.resources[ORE_PAINITE] = rand(RESOURCE_LOW_MIN, RESOURCE_LOW_MAX)
 	return
 
-/datum/random_map/noise/ore/get_map_char(value)
+/datum/random_map/noise/ore/get_map_char(value /*: num */)
 	if(value < rare_val)
 		return "S"
 	else if(value < deep_val)

@@ -37,7 +37,7 @@
 // follows it). Look: the lid layer while closed, and "fill0".."fill4" by how full it is. Examine: what it holds, and a closed lid, to `examine_range`
 // tiles. The reagent holder is made at init with `volume`, and `starts` is put into it.
 
-CAPABILITY_TYPE(reagent_container, CAP_REAGENT_CONTAINER, /datum/capability/lib/reagent_container, key = NONE, volume = 30, transfer = list(5, 10, 15, 30), lid = FALSE, needle = FALSE, injects = FALSE, spray = FALSE, starts_open = FALSE, transfer_default = null, transfer_min = null, transfer_max = null, starts = null, taps = null, rests_on = null, feed = FALSE, feed_wait = 3 SECONDS, examine_range = null, settable = TRUE, spray_cooldown = 0.4 SECONDS, shows_contents = TRUE, sealed = FALSE, lid_visible = TRUE, splash = TRUE, ingest_hostile = FALSE)
+CAPABILITY_TYPE(reagent_container, CAP_REAGENT_CONTAINER, /datum/capability/lib/reagent_container, key = NONE, volume /*: num|text */ = 30, transfer /*: list(num) */ = list(5, 10, 15, 30), lid /*: num */ = FALSE, needle /*: num */ = FALSE, injects /*: num */ = FALSE, spray /*: num */ = FALSE, starts_open /*: num|text */ = FALSE, transfer_default /*: text|null */ = null, transfer_min /*: text|null */ = null, transfer_max /*: text|null */ = null, starts /*: text|list(text|path = num)|null */ = null, taps /*: list(path)|null */ = null, rests_on /*: text|list(path)|null */ = null, feed /*: num */ = FALSE, feed_wait /*: num */ = 3 SECONDS, examine_range /*: num|null */ = null, settable /*: num */ = TRUE, spray_cooldown /*: num */ = 0.4 SECONDS, shows_contents /*: num */ = TRUE, sealed /*: num */ = FALSE, lid_visible /*: num */ = TRUE, splash /*: num */ = TRUE, ingest_hostile /*: num */ = FALSE)
 cap_keys(CAP_REAGENT_CONTAINER, LID_OPEN = MSG(reagent_container/lid_closed))
 
 MSG_DEF_SELF(reagent_container/lid_closed, "The lid is closed.")
@@ -62,7 +62,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 
 /// Per-activation state: the transfer amount the user chose (null: the type's default).
 /datum/cap_data/reagent_container
-	var/transfer_amount
+	var/transfer_amount as num|null
 
 /datum/capability/lib/reagent_container
 	holder_hooks = HOLDER_HOOK_INIT
@@ -115,7 +115,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 
 /datum/capability/lib/reagent_container/on_holder_init(datum/act/eval/A)
 	var/atom/holder = A.holder
-	var/max_volume = setting(holder, volume, 30)
+	var/max_volume = num_or_null(setting(holder, volume, 30))
 	if(!holder.reagents)
 		holder.create_reagents(max_volume)
 	else if(holder.reagents.maximum_volume != max_volume)
@@ -129,13 +129,13 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- settings ----
 
 /// A setting: the value written in the declaration, or what the holder's var of that name says now; `fallback` when neither is a value.
-/datum/capability/lib/reagent_container/proc/setting(atom/holder, value, fallback)
+/datum/capability/lib/reagent_container/proc/setting(atom/holder, value, fallback as num) as num
 	if(istext(value))
 		value = holder.get_var_by_name(value)
 	return isnull(value) ? fallback : value
 
 /// The amount one transfer moves as the user chose it (the type's own default until they choose).
-/datum/capability/lib/reagent_container/proc/chosen_amount(atom/holder)
+/datum/capability/lib/reagent_container/proc/chosen_amount(atom/holder) as num
 	var/datum/activation/act_state = cap_activation(holder, CAP_REAGENT_CONTAINER, null) // a read never makes the activation (it may run inside a condition)
 	var/datum/cap_data/reagent_container/D = act_state?.data
 	if(D?.transfer_amount)
@@ -146,12 +146,12 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return length(transfer) ? transfer[1] : 5
 
 /// The holder says how much a person may choose: its max var, if the capability names one, is a number (a golden cup has none: its amount is fixed).
-/datum/capability/lib/reagent_container/proc/range_known(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/range_known(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	return !istext(transfer_max) || isnum(holder.get_var_by_name(transfer_max))
 
 /// Whether `value` is an amount a person may choose: one of `transfer`, or (with a range declared) a whole number inside it.
-/datum/capability/lib/reagent_container/proc/amount_allowed(atom/holder, value)
+/datum/capability/lib/reagent_container/proc/amount_allowed(atom/holder, value as num) as num
 	if(!isnum(value))
 		return FALSE
 	var/high = setting(holder, transfer_max, null)
@@ -161,13 +161,13 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return value in transfer
 
 /// The amount set_amount was answered with, as a whole number (null: no number).
-/datum/capability/lib/reagent_container/proc/answered_amount(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/answered_amount(datum/act/op/A) as num
 	var/asked = A.step_value("amount")
 	var/value = isnull(asked) ? null : text2num("[asked]")
 	return isnum(value) ? round(value) : value
 
 /// An amount this container does not allow is refused.
-/datum/capability/lib/reagent_container/proc/amount_refusal(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/amount_refusal(datum/act/op/A) /*returns: path*/
 	return amount_allowed(A.holder, answered_amount(A)) ? null : MSG(reagent_container/bad_amount)
 
 /// What set_amount answered.
@@ -181,12 +181,12 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- the flow of each op ----
 
 /// The short name of the op an act runs ("pour" for "reagent_container.pour").
-/datum/capability/lib/reagent_container/proc/op_name(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/op_name(datum/act/op/A) /*returns: text|path*/
 	var/at = findlasttext(A.key, ".")
 	return at ? copytext(A.key, at + 1) : A.key
 
 /// (source, sink, mode) of the act's op, for RES_REAGENTS.
-/datum/capability/lib/reagent_container/proc/flow_of(datum/act/op/A)
+/datum/capability/lib/reagent_container/flow_of(datum/act/op/A)
 	switch(op_name(A))
 		if("fill")
 			return list(A.target, A.holder, REAGENT_FLOW_TRANSFER)
@@ -200,8 +200,8 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 
 /// How much this op moves: the chosen amount clamped to what the source holds and the sink takes (a tap's own amount for a fill, half of it for a
 /// small mob drinking). A splash throws everything. 0 when it cannot move any.
-/datum/capability/lib/reagent_container/proc/transfer_amount(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/transfer_amount(datum/act/op/A) as num
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	var/atom/source = flow[1]
 	var/atom/sink = flow[2]
 	var/name = op_name(A)
@@ -223,7 +223,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- what a click is: conditions (x(datum/act/A), pure) ----
 
 /// The clicked thing is somewhere to pour: an open holder of liquid that this container is not put on, and not a tap with its top shut.
-/datum/capability/lib/reagent_container/proc/target_pourable(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/target_pourable(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !isnull(target?.reagents) && target.is_open_container() && !rests_on_target(target)
 
@@ -238,11 +238,11 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return FALSE
 
 /// The clicked thing is sprayed at: not what the container rests on, and not a tap with its top shut (which fills it).
-/datum/capability/lib/reagent_container/proc/target_sprayable(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/target_sprayable(datum/act/op/A) as num
 	return !rests_on_target(A.target) && !target_is_tap(A)
 
 /// The clicked thing can be splashed: it is not poured into, not drawn from, and not something this container is put on.
-/datum/capability/lib/reagent_container/proc/target_splashable(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/target_splashable(datum/act/op/A) as num
 	return !target_pourable(A) && !target_is_tap(A) && !rests_on_target(A.target)
 
 /// The container is put on or in the clicked thing (a table, a machine that takes it): it is never poured or splashed over it.
@@ -255,12 +255,12 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 			return TRUE
 	return FALSE
 
-/datum/capability/lib/reagent_container/proc/targets_self(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/targets_self(datum/act/op/A) as num
 	return !isnull(A.target) && A.target == A.actor
 
 /// A hostile click with something that hits (force, not a no-bludgeon item) is a blow, not a drink or a feeding (`ingest_hostile` containers: a carton feeds in
 /// any stance, a golden cup hits).
-/datum/capability/lib/reagent_container/proc/blow_free(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/blow_free(datum/act/op/A) as num
 	if(!ingest_hostile)
 		return TRUE
 	var/obj/item/holder = A.holder
@@ -270,36 +270,36 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 // ---- requirements (x(datum/act/A), pure) ----
 
 // Named requirements the transfer ops repeat. Each is the requirement of the like-named proc below, with its refusal.
-/datum/capability/lib/reagent_container/proc/req_source_open()
+/datum/capability/lib/reagent_container/proc/req_source_open() as /datum/entry/part
 	return req(CAP_PROC(source_open))
 
-/datum/capability/lib/reagent_container/proc/req_source_has_reagents()
+/datum/capability/lib/reagent_container/proc/req_source_has_reagents() as /datum/entry/part
 	return req(CAP_PROC(source_has_reagents))
 
-/datum/capability/lib/reagent_container/proc/req_sink_has_room()
+/datum/capability/lib/reagent_container/proc/req_sink_has_room() as /datum/entry/part
 	return req(CAP_PROC(sink_has_room))
 
-/datum/capability/lib/reagent_container/proc/req_belly_free()
+/datum/capability/lib/reagent_container/proc/req_belly_free() as /datum/entry/part
 	return req(CAP_PROC(belly_free))
 
-/datum/capability/lib/reagent_container/proc/req_mouth_free()
+/datum/capability/lib/reagent_container/proc/req_mouth_free() as /datum/entry/part
 	return req(CAP_PROC(mouth_free))
 
-/datum/capability/lib/reagent_container/proc/source_open(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/source_open(datum/act/op/A) /*returns: path*/
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	return (reagent_holder_open(flow[1])) ? null : /datum/msg/reagent_container/lid_closed
 
-/datum/capability/lib/reagent_container/proc/sink_open(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/sink_open(datum/act/op/A) /*returns: path*/
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	return (reagent_holder_open(flow[2])) ? null : /datum/msg/reagent_container/lid_closed
 
-/datum/capability/lib/reagent_container/proc/source_has_reagents(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/source_has_reagents(datum/act/op/A) /*returns: path*/
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	return (reagents_giveable(flow[1]) > 0) ? null : /datum/msg/reagent_container/empty
 
 /// A whole amount is left to spray: a sprayer with less than one amount sprays nothing.
-/datum/capability/lib/reagent_container/proc/source_has_amount(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/source_has_amount(datum/act/op/A) /*returns: path*/
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	return (reagents_giveable(flow[1]) >= chosen_amount(A.holder)) ? null : /datum/msg/reagent_container/empty
 
 /// The spray: the click costs time, and the holder's type makes of the amount what it does (a puff of it, a splash over a dense thing).
@@ -308,27 +308,27 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	user?.setClickCooldown(spray_cooldown)
 	return OP_OK
 
-/datum/capability/lib/reagent_container/proc/sink_has_room(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/reagent_container/proc/sink_has_room(datum/act/op/A) /*returns: path*/
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	if(flow[3] != REAGENT_FLOW_TRANSFER)
 		return null
 	return (reagents_takeable(flow[2]) > 0) ? null : /datum/msg/reagent_container/full
 
 /// The one who is fed can be fed at all.
-/datum/capability/lib/reagent_container/proc/can_be_fed(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/can_be_fed(datum/act/op/A) /*returns: path*/
 	var/mob/target = A.target
 	return (istype(target) && target.can_feed()) ? null : /datum/msg/reagent_container/cannot_feed
 
 /// What is in the container may be given to this one: a mob that does not take what a belly made refuses it.
-/datum/capability/lib/reagent_container/proc/belly_free(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/belly_free(datum/act/op/A) /*returns: path*/
 	return belly_liquid_refused(A.holder, A.target) ? /datum/msg/reagent_container/from_belly : null
 
 /// Nothing is over the mouth.
-/datum/capability/lib/reagent_container/proc/mouth_free(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/mouth_free(datum/act/op/A) /*returns: path*/
 	return (isnull(mouth_blocked_reason(A.actor, A.target))) ? null : /datum/msg/reagent_container/mouth_blocked
 
 /// A drink or a feeding: the one acting pays the click's time, and an attack log says who fed whom with what.
-/datum/capability/lib/reagent_container/proc/fed(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/fed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/holder = A.holder
 	user.setClickCooldown(user.get_attack_speed(holder))
@@ -338,7 +338,7 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return OP_OK
 
 /// TRUE when `thing` can be poured from or into: anything with a holder that is open (a lid taken off, or the atom's own open-container flag).
-/proc/reagent_holder_open(atom/thing)
+/proc/reagent_holder_open(atom/thing) as num
 	if(!thing?.reagents)
 		return FALSE
 	return thing.is_open_container()
@@ -354,12 +354,12 @@ MSG_DEF_SELF(reagent_container/lid_examine, "Its lid is closed.")
 	return "[LOOK_FILL_PREFIX][clamp(round(R.total_volume / R.maximum_volume * REAGENT_FILL_LEVELS), 0, REAGENT_FILL_LEVELS)]"
 
 /// Is the viewer near enough to read the container?
-/datum/capability/lib/reagent_container/proc/near_enough(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/near_enough(datum/act/op/A) as num
 	if(isnull(examine_range) || isnull(A.actor))
 		return TRUE
-	return get_dist(A.actor, A.holder) <= examine_range
+	return exterior_dist(A.actor, A.holder) <= examine_range
 
-/datum/capability/lib/reagent_container/proc/volume_text(datum/act/op/A)
+/datum/capability/lib/reagent_container/proc/volume_text(datum/act/op/A) as text
 	var/atom/holder = A.holder
 	var/datum/reagents/R = holder.reagents
 	if(!R || !shows_contents || !near_enough(A))

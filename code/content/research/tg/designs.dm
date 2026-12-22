@@ -30,9 +30,9 @@ other types of metals and chemistry for reagents).
 	/// Bitflags indicating what machines this design is compatable with. ([IMPRINTER]|[AWAY_IMPRINTER]|[PROTOLATHE]|[AWAY_LATHE]|[AUTOLATHE]|[MECHFAB]|[BIOGENERATOR]|[LIMBGROWER]|[SMELTER])
 	var/build_type = null as num|null
 	/// List of materials required to create one unit of the product. Format is (typepath or caregory) -> amount
-	var/list/materials = list() // ALLOW(instance_list): the design's material cost table: always filled with its materials, so a lazy list saves nothing
+	var/list/materials = list() /* ALLOW(instance_list): the design's material cost table: always filled with its materials, so a lazy list saves nothing */ //: list(text = num)
 	/// Optional application bridge for ordinary items that do not implement set_material.
-	var/material_application = null
+	var/material_application = null //: text|null
 	/// Blueprint (a /datum/material_template path) for this design's configurable
 	/// parts. When omitted, it comes from the product type's declared template or
 	/// from the design's application profile.
@@ -41,7 +41,7 @@ other types of metals and chemistry for reagents).
 	var/material_total = 0 as num
 	/// Original canonical material costs retained for coverage tests, UI
 	/// comparison, and exact standard-configuration accounting.
-	var/list/standard_material_costs
+	var/list/standard_material_costs //: list(text = num)
 	/// Total physical feedstock used by the original recipe. Family blueprints
 	/// must conserve this even when they replace abstract ingredients.
 	var/original_material_total = 0 as num
@@ -50,19 +50,19 @@ other types of metals and chemistry for reagents).
 	/// The typepath of the object produced by this design
 	var/build_path = null //: path|text|null
 	/// Reagent produced by this design. Currently only supported by the biogenerator.
-	var/make_reagent
+	var/make_reagent //: path|null
 	/// What categories this design falls under. Used for sorting in production machines.
-	var/list/category = list() // ALLOW(instance_list): d: every design is in a category (singletons)
+	var/list/category = list() /* ALLOW(instance_list): d: every design is in a category (singletons) */ //: list(text)
 	/// List of reagents required to create one unit of the product. Currently only supported by the limb grower.
-	var/list/reagents_list // Lazy
+	var/list/reagents_list /* Lazy */ //: list(text = num)
 	/// How many times faster than normal is this to build on the protolathe
 	var/lathe_time_factor = 1 as num
 	/// Bitflags indicating what departmental lathes should be allowed to process this design.
 	var/departmental_flags = ALL as num
 	/// What techwebs nodes unlock this design. Constructed by SSresearch
-	var/list/unlocked_by // Lazy list of node ids; built by SSresearch
+	var/list/unlocked_by /* Lazy list of node ids; built by SSresearch */ //: list(text)
 	/// Override for the automatic icon generation used for the research console.
-	var/research_icon
+	var/research_icon //: /icon|null
 	/// Override for the automatic icon state generation used for the research console.
 	var/research_icon_state as text|null
 
@@ -76,17 +76,17 @@ other types of metals and chemistry for reagents).
 // Designs are immutable global datums registered at startup via SSresearch.
 // Destroying one at runtime would corrupt every techweb that holds a reference to its ID,
 // so qdel() refuses (the error_design base instance may still be deleted).
-/datum/design_techweb/lifecycle_keep(force)
+/datum/design_techweb/lifecycle_keep(force as num)
 	if(id == DESIGN_ID_IGNORE)
 		return FALSE
 	stack_trace("Attempted to destroy techweb design '[id]' ([type]) at runtime; designs are immutable global datums")
 	return TRUE
 
 /datum/design_techweb/lifecycle_dematerialize()
-	SSresearch.techweb_designs -= id
+	SSresearch.techweb_designs?.Remove(id)
 	..()
 
-/datum/design_techweb/proc/InitializeMaterials()
+/datum/design_techweb/proc/InitializeMaterials() as null
 	var/list/temp_list = list()
 	for(var/i in materials) //Go through all of our materials, get the subsystem instance, and then replace the list.
 		var/amount = materials[i]
@@ -98,7 +98,7 @@ other types of metals and chemistry for reagents).
 	set_materials(temp_list)
 	initialize_material_slots_from_costs()
 
-/proc/material_application_for_product(build_path, explicit_application = null)
+/proc/material_application_for_product(build_path /*: path|text */, explicit_application = null as text) as text
 	build_path = saved_type_path(build_path) // a design product may be a VARIANT() reference
 	if(ispath(build_path, /obj/item/material/knife) || ispath(build_path, /obj/item/material/kitchen/utensil) || ispath(build_path, /obj/item/stock_parts/spring) || ispath(build_path, /obj/item/stock_parts/gear) || ispath(build_path, /obj/item/stock_parts/console_screen))
 		return MATERIAL_APPLICATION_MONOLITHIC
@@ -154,9 +154,9 @@ other types of metals and chemistry for reagents).
 
 /// The blueprint for a product: its type's own functional template when it declares
 /// one (cells, tanks, special tools), else the application's generic template.
-/proc/material_template_for_product(build_path, application)
+/proc/material_template_for_product(build_path /*: path */, application as text) /*returns: path*/
 	build_path = saved_type_path(build_path) // a design product may be a VARIANT() reference
-	var/obj/product = build_path
+	var/obj/product /*: path /obj */ = build_path
 	var/declared = ispath(build_path, /obj) ? initial(product.material_template) : null
 	if(declared && !ispath(declared, /datum/material_template/bulk) && !ispath(declared, /datum/material_template/mix))
 		return declared
@@ -165,13 +165,13 @@ other types of metals and chemistry for reagents).
 	var/datum/material_template/template = material_template_for_application(application)
 	return template?.type
 
-/datum/design_techweb/proc/inferred_material_application()
+/datum/design_techweb/proc/inferred_material_application() as text
 	return material_application_for_product(build_path, material_application)
 
 /// Converts ordinary fixed material costs into configurable construction
 /// parts. The total material quantity is preserved; role-appropriate defaults
 /// make an immediately usable product. Non-material categories remain fixed.
-/datum/design_techweb/proc/initialize_material_slots_from_costs()
+/datum/design_techweb/proc/initialize_material_slots_from_costs() as null
 	if(!ispath(build_path, /obj))
 		return
 	var/list/fixed_costs = list()
@@ -188,7 +188,7 @@ other types of metals and chemistry for reagents).
 	if(!length(fixed_costs))
 		return
 	for(var/datum/material/material in fixed_costs)
-		original_material_total += fixed_costs[material]
+		original_material_total += num_or_null(fixed_costs[material])
 	var/application = inferred_material_application()
 	if(!material_template)
 		// A fixed recipe is preferable to fictional placeholder parts. Every
@@ -213,22 +213,22 @@ other types of metals and chemistry for reagents).
 	set_material_application(application)
 	standard_material_costs = list()
 	var/datum/material_template/template = material_template_singleton(material_template)
-	var/list/defaults = template.resolve()
-	var/list/amounts = template.role_amounts(material_total)
+	var/list/defaults /*: list(text = text) */ = template.resolve()
+	var/list/amounts /*: list(text = num) */ = template.role_amounts(material_total)
 	for(var/role in defaults)
 		var/default_material = defaults[role]
 		standard_material_costs[default_material] = (standard_material_costs[default_material] || 0) + amounts[role]
 
 /// Returns the description of the design
-/datum/design_techweb/proc/get_description()
+/datum/design_techweb/proc/get_description() as text
 	if(!isnull(desc))
 		return desc
-	var/obj/object_build_item_path = saved_type_path(build_path)
+	var/obj/object_build_item_path /*: path /obj */ = saved_type_path(build_path)
 	// A variant row may give the product its own description.
 	var/list/row = istext(build_path) ? variant_vars(object_build_item_path, variant_key(build_path)) : null
 	return row?["desc"] || initial(object_build_item_path.desc)
 
-/datum/design_techweb/proc/create_item(target, list/material_choices)
+/datum/design_techweb/proc/create_item(target /*: /atom */, list/material_choices /*: list(text = text) */) as /obj
 	// Material items (and material clothing) take a material key as their second
 	// Initialize arg, so passing the chosen material makes the product be made of it.
 	var/obj/product = variant_new(build_path, target)
@@ -245,15 +245,15 @@ other types of metals and chemistry for reagents).
 	return product
 
 // Effective per-unit cost given the user's chosen construction materials.
-/datum/design_techweb/proc/effective_materials(list/material_choices)
+/datum/design_techweb/proc/effective_materials(list/material_choices) as /list /*returns: list(text = num)*/
 	if(!material_template)
 		return materials
 	var/list/out = materials.Copy()
 	var/datum/material_template/template = material_template_singleton(material_template)
-	var/list/resolved = template.resolve(material_choices)
+	var/list/resolved /*: list(text = text) */ = template.resolve(material_choices)
 	if(!resolved)
 		return null
-	var/list/amounts = template.role_amounts(material_total)
+	var/list/amounts /*: list(text = num) */ = template.role_amounts(material_total)
 	for(var/role in resolved)
 		var/datum/material/chosen = get_material_by_name(resolved[role])
 		var/amount = amounts[role]
@@ -262,7 +262,7 @@ other types of metals and chemistry for reagents).
 	return out
 
 // Is the chosen material a valid pick for this design (exists, and matches the class filter)?
-/datum/design_techweb/proc/material_choice_valid(list/material_choices)
+/datum/design_techweb/proc/material_choice_valid(list/material_choices /*: list(text = text) */) as num
 	if(!material_template)
 		return TRUE
 	var/datum/material_template/template = material_template_singleton(material_template)
@@ -274,12 +274,12 @@ other types of metals and chemistry for reagents).
 REGISTRY_TYPE(/datum/design_techweb, registry_design_techweb)
 
 /// The registered design D stands for (D itself when it is the table's entry for its id).
-/proc/registry_design_techweb(datum/design_techweb/D)
+/proc/registry_design_techweb(datum/design_techweb/D) as /datum/design_techweb
 	var/datum/design_techweb/entry = SSresearch?.techweb_designs[D.id]
 	return entry == D ? D : null
 
 /// A circuit board named by a VARIANT() reference shows as the machine its row builds, as a board named by a path does.
-/datum/asset/spritesheet_batched/research_designs/product_of(build_path)
+/datum/asset/spritesheet_batched/research_designs/product_of(build_path /*: path|text */)
 	if(istext(build_path) && ispath(saved_type_path(build_path), /obj/item/circuitboard))
 		return variant_initial(build_path, "build_path")
 	return build_path
@@ -302,13 +302,13 @@ REGISTRY_TYPE(/datum/design_techweb, registry_design_techweb)
 		icon_state = path::research_icon_state
 	else
 		// construct the icon and slap it into the resource cache
-		var/atom/item = product_of(initial(path.build_path))
+		var/atom/item /*: path /atom */ = product_of(initial(path.build_path))
 		if (!ispath(item, /atom))
 			return  // shouldn't happen, but just in case
 
 		// circuit boards become their resulting machines or computers
 		if (ispath(item, /obj/item/circuitboard))
-			var/obj/item/circuitboard/C = item
+			var/obj/item/circuitboard/C /*: path /obj/item/circuitboard */ = item
 			var/machine = initial(C.build_path)
 			if (machine)
 				item = machine
@@ -328,7 +328,7 @@ REGISTRY_TYPE(/datum/design_techweb, registry_design_techweb)
 		if (ispath(item, /obj/machinery/computer) || ispath(item, /obj/machinery/power/solar_control))
 			if(!transform)
 				transform = new()
-			var/obj/machinery/computer/C = item
+			var/obj/machinery/computer/C /*: path /obj/machinery/computer */ = item
 			var/screen = initial(C.icon_screen)
 			var/keyboard = initial(C.icon_keyboard)
 			var/all_states = icon_states_fast(icon_file)

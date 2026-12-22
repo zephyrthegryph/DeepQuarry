@@ -146,7 +146,7 @@ ColorTone(rgb, tone)
  * reads RGB or RGBA values to list
  * @return list(r, g, b) or list(r, g, b, a), values 0 to 255.
  */
-/proc/ReadHSV(hsv)
+/proc/ReadHSV(hsv as text) as /list /*returns: list(num)*/
 	if(!hsv)
 		return
 
@@ -200,10 +200,10 @@ ColorTone(rgb, tone)
 	if(usealpha)
 		. += alpha
 
-/proc/HSVtoRGB(hsv)
+/proc/HSVtoRGB(hsv as text) as text
 	if(!hsv)
 		return "#000000"
-	var/list/HSV = ReadHSV(hsv)
+	var/list/HSV /*: list(num) */ = ReadHSV(hsv)
 	if(!HSV)
 		return "#000000"
 
@@ -231,10 +231,10 @@ ColorTone(rgb, tone)
 
 	return (HSV.len > 3) ? rgb(r,g,b,HSV[4]) : rgb(r,g,b)
 
-/proc/RGBtoHSV(rgb)
+/proc/RGBtoHSV(rgb) as text
 	if(!rgb)
 		return "#0000000"
-	var/list/RGB = ReadRGB(rgb)
+	var/list/RGB /*: list(num) */ = ReadRGB(rgb)
 	if(!RGB)
 		return "#0000000"
 
@@ -264,7 +264,7 @@ ColorTone(rgb, tone)
 
 	return hsv(hue, sat, val, (RGB.len>3 ? RGB[4] : null))
 
-/proc/hsv(hue, sat, val, alpha)
+/proc/hsv(hue as num, sat as num, val as num, alpha as num) as text
 	if(hue < 0 || hue >= 1536)
 		hue %= 1536
 	if(hue < 0)
@@ -297,7 +297,7 @@ ColorTone(rgb, tone)
 		. += TO_HEX_DIGIT(alpha >> 4)
 		. += TO_HEX_DIGIT(alpha)
 
-/proc/BlendHSV(hsv1, hsv2, amount)
+/proc/BlendHSV(hsv1 as text, hsv2 as text, amount as num) as text
 	var/list/HSV1 = ReadHSV(hsv1)
 	var/list/HSV2 = ReadHSV(hsv2)
 
@@ -356,10 +356,10 @@ ColorTone(rgb, tone)
 
 	return hsv(hue, sat, val, alpha)
 
-/proc/BlendRGBasHSV(rgb1, rgb2, amount)
+/proc/BlendRGBasHSV(rgb1, rgb2, amount as num) as text
 	return HSVtoRGB(RGBtoHSV(rgb1), RGBtoHSV(rgb2), amount)
 
-/proc/HueToAngle(hue)
+/proc/HueToAngle(hue as num) as num
 	// normalize hsv in case anything is screwy
 	if(hue < 0 || hue >= 1536)
 		hue %= 1536
@@ -369,7 +369,7 @@ ColorTone(rgb, tone)
 	hue -= hue >> 8
 	return hue / (1530/360)
 
-/proc/AngleToHue(angle)
+/proc/AngleToHue(angle as num) as num
 	// normalize hsv in case anything is screwy
 	if(angle < 0 || angle >= 360)
 		angle -= 360 * round(angle / 360)
@@ -379,7 +379,7 @@ ColorTone(rgb, tone)
 	return hue
 
 // positive angle rotates forward through red->green->blue
-/proc/RotateHue(hsv, angle)
+/proc/RotateHue(hsv as text, angle as num) as text
 	var/list/HSV = ReadHSV(hsv)
 
 	// normalize hsv in case anything is screwy
@@ -406,15 +406,15 @@ ColorTone(rgb, tone)
 	return hsv(HSV[1], HSV[2], HSV[3], (HSV.len > 3 ? HSV[4] : null))
 
 // Convert an rgb color to grayscale
-/proc/GrayScale(rgb)
-	var/list/RGB = ReadRGB(rgb)
+/proc/GrayScale(rgb) as text
+	var/list/RGB /*: list(num) */ = ReadRGB(rgb)
 	var/gray = RGB[1]*0.3 + RGB[2]*0.59 + RGB[3]*0.11
 	return (RGB.len > 3) ? rgb(gray, gray, gray, RGB[4]) : rgb(gray, gray, gray)
 
 // Change grayscale color to black->tone->white range
-/proc/ColorTone(rgb, tone)
-	var/list/RGB = ReadRGB(rgb)
-	var/list/TONE = ReadRGB(tone)
+/proc/ColorTone(rgb, tone as text) as text
+	var/list/RGB /*: list(num) */ = ReadRGB(rgb)
+	var/list/TONE /*: list(num) */ = ReadRGB(tone)
 
 	var/gray = RGB[1]*0.3 + RGB[2]*0.59 + RGB[3]*0.11
 	var/tone_gray = TONE[1]*0.3 + TONE[2]*0.59 + TONE[3]*0.11
@@ -425,7 +425,7 @@ ColorTone(rgb, tone)
 		return BlendRGB(tone, "#ffffff", (gray-tone_gray)/((255-tone_gray) || 1))
 
 //Used in the OLD chem colour mixing algorithm
-/proc/GetColors(hex)
+/proc/GetColors(hex as text) as /list /*returns: list(num)*/
 	hex = uppertext(hex)
 	// No alpha set? Default to full alpha.
 	if(length(hex) == 7)
@@ -445,7 +445,7 @@ ColorTone(rgb, tone)
 
 //Interface for using DrawBox() to draw 1 pixel on a coordinate.
 //Returns the same icon specifed in the argument, but with the pixel drawn
-/proc/DrawPixel(icon/I,colour,drawX,drawY)
+/proc/DrawPixel(icon/I,colour as text,drawX as num,drawY as num) /*returns: num|/icon*/
 	if(!I)
 		return 0
 
@@ -461,7 +461,7 @@ ColorTone(rgb, tone)
 	return I
 
 //Interface for easy drawing of one pixel on an atom.
-/proc/DrawPixelOn(atom/target, colour, drawX, drawY)
+/proc/DrawPixelOn(atom/target, colour as text, drawX as num, drawY as num) /*returns: num|/icon*/
 	var/icon/I = new(target.icon)
 	var/icon/J = DrawPixel(I, colour, drawX, drawY)
 	if(J) //Only set the icon if it succeeded, the icon without the pixel is 1000x better than a black square.
@@ -472,7 +472,7 @@ ColorTone(rgb, tone)
 //Hook, override to run code on- wait this is images
 //Images have dir without being an atom, so they get their own definition.
 //Lame.
-/image/proc/setDir(newdir)
+/image/proc/setDir(newdir as num) as null
 	dir = newdir
 
 /* Gives the result RGB of a RGB string after a matrix transformation. No alpha.
@@ -482,7 +482,7 @@ ColorTone(rgb, tone)
  * Reads the input channels before writing any (each output is a mix of all three) and leaves the
  * caller's lists alone.
  */
-/proc/RGBMatrixTransform(list/color, list/cm)
+/proc/RGBMatrixTransform(color /*: text|list(num) */, list/cm /*: list(num) */) as text
 	ASSERT(cm.len >= 9)
 	var/list/rgb_in = islist(color) ? color : ReadRGB(color)
 	var/r = rgb_in[1]

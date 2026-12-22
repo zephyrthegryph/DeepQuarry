@@ -23,7 +23,7 @@
 	..()
 	return FALSE
 
-/datum/preference/numeric/map_split/apply_to_client(client/client, value)
+/datum/preference/numeric/map_split/apply_to_client(client/client, value as num)
 	client.map_split_apply()
 
 /client
@@ -32,10 +32,10 @@
 	COOLDOWN_DECLARE(map_split_fit_quiet)
 
 /// Puts the main splitter where the player left it, once the chat page is up (login applies preferences before the skin has loaded).
-/client/proc/map_split_apply()
+/client/proc/map_split_apply() as null
 	if(!prefs || !tgui_panel?.is_ready())
 		return
-	var/split = prefs.read_preference(/datum/preference/numeric/map_split)
+	var/split = num_or_null(prefs.read_preference(/datum/preference/numeric/map_split))
 	if(!split || split == map_split_applied)
 		return
 	split = clamp(round(split), MAP_SPLIT_MIN, MAP_SPLIT_MAX)
@@ -44,7 +44,7 @@
 	log_tgui(src, "Map split restored to [split]%.", context = "chat_float")
 
 /// The chat page measured the main splitter after a resize: remember it when the player moved it.
-/client/proc/map_split_report(split)
+/client/proc/map_split_report(split as num) as null
 	if(!isnum(split) || !prefs)
 		return
 	split = clamp(round(split), MAP_SPLIT_MIN, MAP_SPLIT_MAX)
@@ -58,7 +58,7 @@
 	prefs.update_preference_by_type(/datum/preference/numeric/map_split, split)
 
 /// A viewport fit is about to move the splitter itself: forget the saved width and ignore the reports its steps cause.
-/client/proc/map_split_forget()
+/client/proc/map_split_forget() as null
 	COOLDOWN_START(src, map_split_fit_quiet, MAP_SPLIT_FIT_QUIET)
 	map_split_applied = 0
 	if(prefs?.read_preference(/datum/preference/numeric/map_split))

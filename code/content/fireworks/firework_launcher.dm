@@ -10,7 +10,7 @@
 	var/last_launch = 0 as num
 	var/launch_cooldown = 5 MINUTES as num
 
-/obj/machinery/firework_launcher/proc/stamp_launch_cooldown()
+/obj/machinery/firework_launcher/proc/stamp_launch_cooldown() as null
 	STAMP(src, last_launch, CLOCK_WORLD)	// Prevents cheesing cooldown by deconstructing and reconstructing
 
 /obj/machinery/firework_launcher/RefreshParts()
@@ -37,21 +37,21 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	op("launch", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Launch"), needs(req(PROC_REF(can_launch_holds))), then(PROC_REF(interaction_launch)))
 
 /// Requirement: the launcher is empty.
-/obj/machinery/firework_launcher/proc/can_load_star(mob/user, atom/target, obj/item/held)
+/obj/machinery/firework_launcher/proc/can_load_star(mob/user, atom/target, obj/item/held) as num|text
 	var/obj/item/star = loaded_star()
 	if(star)
 		return "\The [src] already has \a [star] inside, unload it first"
 	return TRUE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/firework_launcher/proc/can_load_star_holds(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/can_load_star_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_load_star(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_load_star_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/firework_launcher/proc/interaction_load_star(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/interaction_load_star(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/firework_star/O = A.held
 	if(user.unEquip(O, 0, src))
@@ -62,14 +62,14 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	return TRUE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/firework_launcher/proc/actor_can_act_holds(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/actor_can_act_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = actor_may_act(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, "you can't do that right now")
 
 /// Why actor_can_act_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/firework_launcher/proc/interaction_eject(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/interaction_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!loaded_star())
 		to_chat(user, span_notice("There is no firework star loaded in \the [src]."))
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	return TRUE
 
 /// Requirement: TRUE, or why the loaded firework can't be launched.
-/obj/machinery/firework_launcher/proc/can_launch(mob/user, atom/target, obj/item/held)
+/obj/machinery/firework_launcher/proc/can_launch(mob/user, atom/target, obj/item/held) as num|text
 	if(panel_open)
 		return "close the panel first"
 	if(!loaded_star())
@@ -99,14 +99,14 @@ CAPABILITIES(/obj/machinery/firework_launcher)
 	return TRUE
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/firework_launcher/proc/can_launch_holds(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/can_launch_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_launch(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_launch_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/firework_launcher/proc/interaction_launch(datum/act/op/A)
+/obj/machinery/firework_launcher/proc/interaction_launch(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/planet/P = get_planet()
 	var/datum/weather_holder/WH = P.weather_holder

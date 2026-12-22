@@ -14,7 +14,7 @@
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/cube)
 	configure(item_handling(center_x = 16, center_y = 14))
 
-/obj/item/reagent_containers/food/snacks/cube/proc/Expand()
+/obj/item/reagent_containers/food/snacks/cube/proc/Expand() as null
 	src.visible_message(span_infoplain(span_bold("\The [src]") + " expands!"))
 	replace_with(src, food_type)
 

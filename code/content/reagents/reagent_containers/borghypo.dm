@@ -21,20 +21,20 @@
 	/// Affects whether the TGUI will display itself as a chem or drink dispenser.
 	var/is_dispensing_drinks = FALSE as num
 	/// String contents in the TGUI search bar.
-	var/ui_chemical_search
+	var/ui_chemical_search //: text|null
 	/// Whether or not we're dispensing just a single reagent or are dispensing multiple reagents via a recipe
 	var/is_dispensing_recipe = FALSE as num
 	/// The recipe we will dispense if `is_dispensing_recipe` is `TRUE`
-	var/selected_recipe_id
+	var/selected_recipe_id //: text|null
 	var/hypo_sound = SFX_EFFECTS_HYPOSPRAY as text	// What sound do we play on use?
 
-	var/list/reagent_volumes = list() // ALLOW(instance_list): d: filled in Initialize() with every reagent the hypo carries
+	var/list/reagent_volumes = list() /* ALLOW(instance_list): d: filled in Initialize() with every reagent the hypo carries */ //: list(text = num)
 	/// Associated list of the names of each of our reagents. Indexed via `mode`.
-	var/list/reagent_names
+	var/list/reagent_names //: list(text)
 	/// If we're currently recording a recipe, this will be set to a list containing the recipe's steps.
-	var/list/recording_recipe
+	var/list/recording_recipe //: list(list(text = num|text))
 	/// Associated list of the recipes we have saved. Indexed via the string ID of the recipe.
-	var/list/saved_recipes
+	var/list/saved_recipes //: list(text = list(list(text = text|num)))
 	/// In the hypo's TGUI, this determines the amount buttons that will be available to change this hypo's transfer amount.
 
 TYPE_TABLE_DECLARE(/obj/item/reagent_containers/borghypo, borghypo_transfer_amounts, list(5, 10))
@@ -63,7 +63,7 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/lost, borghypo_reagent_ids, lis
 TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, list(REAGENT_ID_HEALINGNANITES, REAGENT_ID_HYPERZINE, REAGENT_ID_TRAMADOL, REAGENT_ID_OXYCODONE, REAGENT_ID_SPACEACILLIN, REAGENT_ID_PERIDAXON, REAGENT_ID_OSTEODAXON, REAGENT_ID_MYELAMINE, REAGENT_ID_SYNTHBLOOD))
 
 /// Performs a single reagent addition. Returns its success (or error) status at doing so.
-/obj/item/reagent_containers/borghypo/proc/try_add_reagent(datum/reagents/target_reagents, mob/user, reagent_id, amount)
+/obj/item/reagent_containers/borghypo/proc/try_add_reagent(datum/reagents/target_reagents, mob/user, reagent_id as text, amount as num) as text
 	var/reagent_volume = reagent_volumes[reagent_id]
 	if(!reagent_volume || reagent_volume < amount)
 		return BORGHYPO_STATUS_NOCHARGE
@@ -81,7 +81,7 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 	return BORGHYPO_STATUS_SUCCESS
 
 /// Attempts to add one reagent or multiple reagents, depending on if this hypo is currently set to dispense a recipe, (see `is_dispensing_recipe`.) Returns its success (or error) status at doing so.
-/obj/item/reagent_containers/borghypo/proc/try_injection(datum/reagents/target_reagents, mob/user)
+/obj/item/reagent_containers/borghypo/proc/try_injection(datum/reagents/target_reagents, mob/user) as text
 	if(is_dispensing_recipe && selected_recipe_id)
 		// Add reagents with our selected ID
 		var/foundRecipe = LAZYACCESS(saved_recipes, selected_recipe_id)
@@ -106,7 +106,7 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 		// Just add reagents
 		return try_add_reagent(target_reagents, user, TYPE_TABLE_GET(src, borghypo_reagent_ids)[mode], amount_per_transfer_from_this)
 
-/obj/item/reagent_containers/borghypo/proc/prepare_hypo_catalog()
+/obj/item/reagent_containers/borghypo/proc/prepare_hypo_catalog() as null
 
 	for(var/T in TYPE_TABLE_GET(src, borghypo_reagent_ids))
 		set_reagent_volumes_at(T, volume)
@@ -117,7 +117,7 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 /obj/item/reagent_containers/borghypo/var/tmp/refilling = FALSE as num
 
 /// Every [recharge_time] steps, recharges some reagents from its cyborg while any is short.
-/obj/item/reagent_containers/borghypo/proc/refill_step(datum/act/A)
+/obj/item/reagent_containers/borghypo/proc/refill_step(datum/act/A) as null
 	var/short = FALSE
 	for(var/T in TYPE_TABLE_GET(src, borghypo_reagent_ids))
 		if(reagent_volumes[T] < volume)
@@ -131,8 +131,9 @@ TYPE_TABLE(/obj/item/reagent_containers/borghypo/merc, borghypo_reagent_ids, lis
 		return
 	charge_tick = 0
 
-	var/mob/living/silicon/robot/robot_user = loc
-	if(istype(robot_user))
+	var/atom/current_location = loc
+	if(istype(current_location, /mob/living/silicon/robot))
+		var/mob/living/silicon/robot/robot_user = current_location
 		if(robot_user.cell)
 			for(var/T in TYPE_TABLE_GET(src, borghypo_reagent_ids))
 				if(reagent_volumes[T] < volume)
@@ -170,17 +171,17 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	op("set_chemical_search", ui_act("set_chemical_search", arg("uiChemicalSearch", schema_text(4096))), then(PROC_REF(ui_act_set_chemical_search)))
 
 /// The click on a person (the old attack handler).
-/obj/item/reagent_containers/borghypo/proc/injected(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/injected(datum/act/op/A) as num
 	var/mob/living/M = A.target
 	var/mob/living/user = A.actor
 	return injection_result(M, user)
 
-/obj/item/reagent_containers/borghypo/proc/injection_result(mob/living/M, mob/living/user)
+/obj/item/reagent_containers/borghypo/proc/injection_result(mob/living/M, mob/living/user) as num
 	if(!istype(M))
 		return OP_REFUSED
 
-	var/mob/living/carbon/human/H = M
-	if(istype(H))
+	if(istype(M, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = M
 		var/obj/item/organ/external/affected = H.get_organ(hud_of(user)?.zone_sel?.selecting)
 		if(!affected)
 			balloon_alert(user, "\the [H] is missing that limb!")
@@ -223,7 +224,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	return OP_REFUSED
 
 /// Old attack_self.
-/obj/item/reagent_containers/borghypo/proc/interaction_self(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -236,7 +237,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	return "Integrated [is_dispensing_drinks ? "Drink Dispenser" : "Chemical Hypo"]"
 
 /obj/item/reagent_containers/borghypo/ui_static_data(datum/act/eval/A)
-	var/list/static_data = list()
+	var/list/static_data /*: list(text = num) */ = list()
 	static_data["isDispensingDrinks"] = is_dispensing_drinks ? TRUE : FALSE
 	static_data["minTransferAmount"] = min_transfer_amount
 	static_data["maxTransferAmount"] = max_transfer_amount
@@ -256,7 +257,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	return data
 
 /// /obj/item/reagent_containers/borghypo's window data.
-/obj/item/reagent_containers/borghypo/proc/ui_data_obj_item_reagent_containers_borghypo(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/reagent_containers/borghypo/proc/ui_data_obj_item_reagent_containers_borghypo(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["theme"] = ""
 	data["transferAmounts"] = list()
@@ -281,26 +282,26 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 
 	return data
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_select_reagent(datum/act/op/A, selectedReagentId)
+/obj/item/reagent_containers/borghypo/proc/ui_act_select_reagent(datum/act/op/A, selectedReagentId as text) as num
 	var/mob/user = A.actor
-	var/list/ids = TYPE_TABLE_GET(src, borghypo_reagent_ids)
+	var/list/ids /*: list(text) */ = TYPE_TABLE_GET(src, borghypo_reagent_ids)
 	var/new_mode = ids.Find(selectedReagentId)
 	if(new_mode)
 		var/datum/reagent/selected_reagent = SSchemistry.ready().chemical_reagents[TYPE_TABLE_GET(src, borghypo_reagent_ids)[new_mode]]
 		play_sfx(src, SFX_EFFECTS_POP)
 		if(recording_recipe)
-			UNTYPED_LIST_ADD(recording_recipe, list("id" = selected_reagent.id, "amount" = amount_per_transfer_from_this))
+			add_recording_recipe(list(list("id" = selected_reagent.id, "amount" = amount_per_transfer_from_this)))
 		else
 			set_mode(new_mode)
 			balloon_alert(user, "synthesizer is now producing '[selected_reagent.name]'")
 			set_is_dispensing_recipe(FALSE)
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_set_amount(datum/act/op/A, amount)
+/obj/item/reagent_containers/borghypo/proc/ui_act_set_amount(datum/act/op/A, amount as num) as num
 	set_amount_per_transfer_from_this(clamp(round(amount, 1), min_transfer_amount, max_transfer_amount)) // Round to nearest 1, clamp between min and max transfer amount
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_import_config(datum/act/op/A, config)
+/obj/item/reagent_containers/borghypo/proc/ui_act_import_config(datum/act/op/A, config) as num
 	if(!isnull(config) && !islist(config))
 		return FALSE
 	var/list/our_data = config
@@ -316,19 +317,19 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 		set_saved_recipes(new_recipes)
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_record_recipe(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/ui_act_record_recipe(datum/act/op/A) as num
 	set_recording_recipe(list())
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_cancel_recording(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/ui_act_cancel_recording(datum/act/op/A) as num
 	set_recording_recipe(null)
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_clear_recipes(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/ui_act_clear_recipes(datum/act/op/A) as num
 	set_saved_recipes(list())
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_save_recording(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/ui_act_save_recording(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/name = A.step_value("a1")
 	if(isnull(name))
@@ -336,7 +337,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	if(LAZYACCESS(saved_recipes, name) && A.step_value("a2") != "Yes")
 		return
 	if(name && recording_recipe)
-		for(var/list/L in recording_recipe)
+		for(var/list/L /*: list(text = num|text) */ in recording_recipe)
 			var/label = L["id"]
 			// Verify this hypo can dispense every chemical
 			if(!(label in TYPE_TABLE_GET(src, borghypo_reagent_ids)))
@@ -347,13 +348,13 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 		. = TRUE
 
 /// The overwrite question opens only for a name already saved.
-/obj/item/reagent_containers/borghypo/proc/recipe_name_taken(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/recipe_name_taken(datum/act/op/A) as num
 	return !isnull(LAZYACCESS(saved_recipes, A.step_value("a1")))
 
-/obj/item/reagent_containers/borghypo/proc/recipe_overwrite_question(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/recipe_overwrite_question(datum/act/op/A) as text
 	return "\"[A.step_value("a1")]\" already exists, do you want to overwrite it?"
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_remove_recipe(datum/act/op/A, recipe)
+/obj/item/reagent_containers/borghypo/proc/ui_act_remove_recipe(datum/act/op/A, recipe as text) as num
 	var/recipe_name = recipe
 	// If we've selected the recipe we're deleting, un-select it!
 	if(selected_recipe_id == recipe_name)
@@ -362,7 +363,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	remove_saved_recipes(recipe_name)
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_select_recipe(datum/act/op/A, recipe)
+/obj/item/reagent_containers/borghypo/proc/ui_act_select_recipe(datum/act/op/A, recipe as text) as num
 	var/mob/user = A.actor
 	// Make sure we actually have a recipe saved with the given name before setting it!
 	var/recipe_name = recipe
@@ -376,13 +377,13 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo)
 	set_selected_recipe_id(recipe_name)
 	. = TRUE
 
-/obj/item/reagent_containers/borghypo/proc/ui_act_set_chemical_search(datum/act/op/A, uiChemicalSearch)
+/obj/item/reagent_containers/borghypo/proc/ui_act_set_chemical_search(datum/act/op/A, uiChemicalSearch as text) as num
 	set_ui_chemical_search(uiChemicalSearch)
 	. = TRUE
 
 /obj/item/reagent_containers/borghypo/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		var/datum/reagent/current_reagent = SSchemistry.ready().chemical_reagents[TYPE_TABLE_GET(src, borghypo_reagent_ids)[mode]]
 		. += span_notice("It is currently producing [current_reagent.name] and has [reagent_volumes[TYPE_TABLE_GET(src, borghypo_reagent_ids)[mode]]] out of [volume] units left.")
 
@@ -456,7 +457,7 @@ CAPABILITIES(/obj/item/reagent_containers/borghypo/service)
 /obj/item/reagent_containers/borghypo/service/injection_result(mob/living/M, mob/living/user)
 	return OP_REFUSED
 
-/obj/item/reagent_containers/borghypo/proc/dispensed(datum/act/op/A)
+/obj/item/reagent_containers/borghypo/proc/dispensed(datum/act/op/A) as num
 	var/atom/target = A.target
 	var/mob/user = A.actor
 	var/result = try_injection(target.reagents, user)

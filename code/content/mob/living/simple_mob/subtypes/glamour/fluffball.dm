@@ -109,7 +109,7 @@
 	though it is known to act more calm around those carrying food, which it is quick to steal from people's hands if offered. However, they have been observed to use their tails as weapons when panicked and unable to flee."
 	value = CATALOGUER_REWARD_HARD
 
-/mob/living/simple_mob/vore/fluffball/PounceTarget(mob/living/M, successrate = 100)
+/mob/living/simple_mob/vore/fluffball/PounceTarget(mob/living/M, successrate = 100 as num)
 	COOLDOWN_START(src, vore_pounce_cooldown, 20 SECONDS) // don't attempt another pounce for a while
 	if(prob(successrate)) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)
@@ -130,7 +130,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fluffball)
 	op("fluffball_item", item(/obj/item), then(PROC_REF(fluffball_interaction_item)))
 
 /// Old attackby: the normal attack, then it steals food into its fluff.
-/mob/living/simple_mob/vore/fluffball/proc/fluffball_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/fluffball/proc/fluffball_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_OK

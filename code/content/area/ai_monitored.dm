@@ -3,7 +3,7 @@
 	var/obj/machinery/camera/motioncamera
 
 
-/area/ai_monitored/proc/link_motion_camera()
+/area/ai_monitored/proc/link_motion_camera() as null
 	// locate and store the motioncamera
 	for (var/obj/machinery/camera/M in area_contents_of_type(src, /obj/machinery/camera))
 		if(M.isMotion())

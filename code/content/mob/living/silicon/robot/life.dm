@@ -10,35 +10,35 @@
 /mob/living/silicon/robot
 
 /// `if(transforming) return` and the per-cycle power counter reset.
-/mob/living/silicon/robot/proc/life_robot_cycle(datum/seq_frame/life/F)
+/mob/living/silicon/robot/proc/life_robot_cycle(datum/seq_frame/life/F) as text
 	if(src.transforming)
 		return F.abort()
 	src.used_power_this_tick = 0
 
 /// One ledger draw of the cached demand; brownout on shortfall; heat debt.
-/mob/living/silicon/robot/proc/life_robot_power(datum/seq_frame/life/F)
+/mob/living/silicon/robot/proc/life_robot_power(datum/seq_frame/life/F) as null
 	if(src.stat != DEAD)
 		src.process_power()
 
 /// Vitals, part breakage, consciousness and death: the machine plan decides.
-/mob/living/silicon/robot/proc/life_robot_body(datum/seq_frame/life/F)
+/mob/living/silicon/robot/proc/life_robot_body(datum/seq_frame/life/F) as null
 	src.body?.life_tick()
 
 /// Queued alarms reach the robot.
-/mob/living/silicon/robot/proc/life_robot_alarms(datum/seq_frame/life/F)
+/mob/living/silicon/robot/proc/life_robot_alarms(datum/seq_frame/life/F) as null
 	if(src.stat != DEAD)
 		src.process_queued_alarms()
 
 
 /// Ear damage heals; a deafness disability keeps deafness up. Temporary blindness, deafness and
 /// blur are timed statuses that end on their own (update_senses() follows blindness ending).
-/mob/living/silicon/robot/proc/life_robot_senses(datum/seq_frame/life/F)
+/mob/living/silicon/robot/proc/life_robot_senses(datum/seq_frame/life/F) as null
 	if(src.ear_damage < 25)
 		src.set_ear_damage(max(src.ear_damage - 0.05, 0))
 	if(src.sdisabilities & DEAF)
 		src.status_at_least(STAT_DEAFENED, 1)
 
-/mob/living/silicon/robot/proc/life_robot_senses_due()
+/mob/living/silicon/robot/proc/life_robot_senses_due() as num
 	return (src.sdisabilities & DEAF) || !(src.ear_damage <= 0 || src.ear_damage >= 25)
 
 /// Blindness ending: the robot's sensors come back.
@@ -48,7 +48,7 @@
 // --- Power system ------------------------------------------------------------------------------
 
 /// Spend the cached demand through the ledger. A shortfall is a brownout.
-/mob/living/silicon/robot/proc/process_power()
+/mob/living/silicon/robot/proc/process_power() as null
 	if(cell && nutrition_of(src) >= ROBOT_NUTRITION_BURN && cell.charge < cell.maxcharge)
 		adjust_nutrition(-ROBOT_NUTRITION_BURN)
 		add_power(ROBOT_NUTRITION_JOULES, src)
@@ -58,7 +58,7 @@
 
 /// Machine physiology: a cooling loop that can't circulate builds heat debt;
 /// enough debt tips it into thermal runaway.
-/mob/living/silicon/robot/proc/process_heat()
+/mob/living/silicon/robot/proc/process_heat() as null
 	var/datum/robot_component/cooling/loop = get_component(ROBOT_SLOT_COOLING)
 	if(!istype(loop))
 		return
@@ -191,7 +191,7 @@
 
 	hud_used?.healths?.icon_state = vitality_health_band(src)
 
-/mob/living/silicon/robot/proc/update_cell()
+/mob/living/silicon/robot/proc/update_cell() as null
 	if(cell)
 		var/cellcharge = cell.charge/cell.maxcharge
 		switch(cellcharge)
@@ -209,7 +209,7 @@
 		throw_alert("charge", /atom/movable/screen/alert/nocell)
 
 
-/mob/living/silicon/robot/proc/update_items()
+/mob/living/silicon/robot/proc/update_items() as null
 	if(client)
 		client_screen_remove(client, contents)
 		for(var/obj/I in contents)

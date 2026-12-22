@@ -28,9 +28,9 @@
 // on this datum is used by player verbs to gate which intents can trigger the
 // move; AI ignores it.
 
-GLOBAL_LIST_EMPTY(behaviors)
+GLOBAL_LIST_EMPTY(behaviors) //: list(path = /datum/ai_behavior)
 
-/proc/get_behavior(type) as /datum/ai_behavior
+/proc/get_behavior(type /*: path */) as /datum/ai_behavior
 	. = GLOB.behaviors[type]
 	if(!.)
 		. = new type()
@@ -40,7 +40,7 @@ GLOBAL_LIST_EMPTY(behaviors)
 	/// Human-readable; used in radial menus + logs.
 	var/name = "abstract behavior" as text
 	var/desc = "" as text
-	var/icon_state = null         // optional radial icon
+	var/icon_state = null         /* optional radial icon */ //: text|null
 
 	/// Bitmask of INTENT_* flags the behavior is valid under. Used only by
 	/// player-controlled mobs; AI ignores. Default: hurt-only.
@@ -68,7 +68,7 @@ GLOBAL_LIST_EMPTY(behaviors)
 	/// Signal types the brain should subscribe this behavior's owner to so the
 	/// brain re-evaluates only when something relevant changes. Empty = re-eval
 	/// every slow tick.
-	var/list/eval_triggers = null
+	var/list/eval_triggers = null //: list(text)
 
 	/// If TRUE, the brain marks itself busy() during start/tick, blocking new
 	/// behavior selection. For long windup attacks like charge_slam.
@@ -88,7 +88,7 @@ GLOBAL_LIST_EMPTY(behaviors)
 
 	/// Deciseconds between ticks of this behaviour while it is the active one: null is ACTION_TICK (today's rate for every behaviour).
 	/// IDLE and BACKGROUND behaviours stretch x3 while their mob is below RELEVANCE_VISIBLE (interval_for()); NORMAL and above never do.
-	var/tick_interval = null
+	var/tick_interval = null //: num|null
 
 // ---------------------------------------------------------------------------
 // Lifecycle hooks. Override in subtypes.
@@ -97,12 +97,12 @@ GLOBAL_LIST_EMPTY(behaviors)
 /// Score this behavior's current desirability.
 /// Returns null/0 if ineligible, or AI_RESULT(score, target) where score is
 /// a positive number and target is the atom the behavior wants to act on.
-/datum/ai_behavior/proc/evaluate(datum/ai_brain/brain, atom/source)
+/datum/ai_behavior/proc/evaluate(datum/ai_brain/brain, atom/source) as /list /*returns: list(text = /mob|/obj/item|/obj/machinery|/turf|null|num)*/
 	return null
 
 /// Called once when the brain commits to running this behavior.
 /// Default sets click cooldown if applicable and faces the target.
-/datum/ai_behavior/proc/start(datum/ai_brain/brain, atom/target, atom/source)
+/datum/ai_behavior/proc/start(datum/ai_brain/brain, atom/target, atom/source) as num|null
 	var/mob/living/owner = brain.get_owner()
 	if(!owner)
 		return BEHAVIOR_FAILED
@@ -114,13 +114,13 @@ GLOBAL_LIST_EMPTY(behaviors)
 
 /// Called every fast tick while this behavior is active. Default returns DONE
 /// — a behavior with no tick body runs once on start() and finishes.
-/datum/ai_behavior/proc/tick(datum/ai_brain/brain, atom/target, atom/source)
+/datum/ai_behavior/proc/tick(datum/ai_brain/brain, atom/target, atom/source) as num
 	return BEHAVIOR_DONE
 
 /// Called when the behavior ends (DONE/INTERRUPTED/FAILED/QDEL). Subtypes
 /// should clean up timers, overlays, telegraphs etc here. Always call ..()
 /// — the base ends the busy hold.
-/datum/ai_behavior/proc/stop(datum/ai_brain/brain, atom/target, atom/source, reason)
+/datum/ai_behavior/proc/stop(datum/ai_brain/brain, atom/target, atom/source, reason as num) as null
 	if(blocks_reselection)
 		brain.get_owner()?.ai_busy_end()
 	if(reason == BEHAVIOR_STOP_COMPLETED && cooldown)
@@ -132,7 +132,7 @@ GLOBAL_LIST_EMPTY(behaviors)
 /// Called when one of the behavior's eval_triggers fires. Default re-runs
 /// brain.invalidate_selection() so the active behavior gets re-considered.
 /// Additional positional args appear in the implicit `args` list.
-/datum/ai_behavior/proc/on_signal(datum/ai_brain/brain, sig_type)
+/datum/ai_behavior/proc/on_signal(datum/ai_brain/brain, sig_type) as null
 	brain.invalidate_selection()
 	return
 
@@ -141,17 +141,17 @@ GLOBAL_LIST_EMPTY(behaviors)
 // ---------------------------------------------------------------------------
 
 /// True if the behavior's cooldown (per-source if item-granted) has expired.
-/datum/ai_behavior/proc/is_off_cooldown(datum/ai_brain/brain, atom/source)
+/datum/ai_behavior/proc/is_off_cooldown(datum/ai_brain/brain, atom/source) as num
 	return !brain.cooldown_active(type, source)
 
 /// Override to limit a behavior to a specific mob shape. Cheaper than checking
 /// in evaluate() because the brain caches eligibility once per slow tick.
-/datum/ai_behavior/proc/applicable_to(mob/living/owner)
+/datum/ai_behavior/proc/applicable_to(mob/living/owner) as num
 	return TRUE
 
 /// Deciseconds until this behaviour's next tick for `brain`'s mob: its tick_interval, stretched x3 for an IDLE or BACKGROUND
 /// behaviour whose mob no player can see (below RELEVANCE_VISIBLE). NORMAL and higher never stretch.
-/datum/ai_behavior/proc/interval_for(datum/ai_brain/brain)
+/datum/ai_behavior/proc/interval_for(datum/ai_brain/brain) as num
 	var/t = isnull(tick_interval) ? ACTION_TICK : tick_interval
 	if(priority_class <= BEHAVIOR_PRIORITY_IDLE && brain?.holder && stat_value(brain.holder, STAT_RELEVANCE) < RELEVANCE_VISIBLE)
 		t *= IDLE_STRETCH

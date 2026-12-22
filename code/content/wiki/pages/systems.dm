@@ -6,7 +6,7 @@
 /datum/wiki_page/guide/cargo_ore_processing
 	id = "guide/cargo/ore_processing"
 	title = "Processing ore"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "From an ore box to sheets: the unloader, the material processor and the stacking machine."
 	body = {"Ore comes back to the station in ore boxes and loose. The ore line turns it into sheets for the lathes and the market.
 1. The \[\[cat/machinery/mineral/unloading_machine|unloading machine]] empties an ore box standing on its input side and moves loose items onto its output side.
@@ -19,7 +19,7 @@ Every ore processed adds to the console's unclaimed points, rarer ores more; ins
 /datum/wiki_page/guide/civilian_botany
 	id = "guide/civilian/botany"
 	title = "Growing plants"
-	path = "Civilian/Guides"
+	path = "Departments/Civilian/Guides"
 	summary = "Trays, water, nutrients, pests and weeds, harvesting and mutation."
 	body = {"Plants grow in a \[\[cat/machinery/portable_atmospherics/hydroponics|hydroponics tray]] (or a soil plot) from a seed packet. Every plant has a page under Civilian/Botany/Plants with its growth time, yield, ideal light, temperature and pressure, and what it can mutate into.
 ## Keeping it alive
@@ -38,7 +38,7 @@ Mutagenic chemicals (\[\[chem/mutagen]], \[\[chem/radium]]) raise the tray's mut
 /datum/wiki_page/guide/civilian_kitchen
 	id = "guide/civilian/kitchen"
 	title = "Cooking"
-	path = "Civilian/Guides"
+	path = "Departments/Civilian/Guides"
 	summary = "The appliances, how recipes are matched, and where each dish's recipe is."
 	body = {"A dish is made by putting its ingredients in the right appliance and running it. Every dish has a catalogue page under Civilian/Catalogue/Food and drink; its How it is made section lists the appliance, the ingredients, the reagents and the time.
 ## The appliances
@@ -48,14 +48,14 @@ Mutagenic chemicals (\[\[chem/mutagen]], \[\[chem/radium]]) raise the tray's mut
 - The \[\[cat/machinery/processor|food processor]], the \[\[cat/machinery/reagentgrinder|grinder]] and the \[\[cat/machinery/gibber|gibber]] prepare ingredients.
 ## Matching
 Of the appliance's recipes whose items and fruit are all inside it and whose reagents are exactly what it holds, the one with the most ingredients wins. Put in what a recipe asks for and no other reagents; a microwave with nothing that matches turns what it holds into a burned mess.
-Drinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Chemistry/Reagents."}
+Drinks are mixed, not cooked: each drink is a reagent with its own page and recipe under Medical/Chemistry/Reagents."}
 
 // ---- Engineering: materials ----
 
 /datum/wiki_page/guide/engineering_materials
 	id = "guide/engineering/materials"
 	title = "Materials"
-	path = "Engineering/Guides"
+	path = "Departments/Engineering/Guides"
 	summary = "The material card: six numbers that decide how anything made of a material behaves."
 	body = {"Every material has a card of six numbers, and every other property is worked out from them. Each material has a page under Engineering/Materials with its card and its traits.
 - Strength: how well it resists denting and cutting, and its armour value.
@@ -74,7 +74,7 @@ Use a stack of sheets in hand to see what it builds. Lathes take sheets as their
 /datum/wiki_page/guide/security_basics
 	id = "guide/security/basics"
 	title = "Security equipment"
-	path = "Security/Guides"
+	path = "Departments/Security/Guides"
 	summary = "Records, cameras, the brig, restraints and where Security keeps its gear."
 	body = {"Security keeps the station's order with its consoles, its brig and its equipment. Every item below has its own catalogue page under Security.
 ## Consoles
@@ -95,12 +95,14 @@ The station's alert level is set by Command; see \[\[ops/alert_levels|alert leve
 /datum/wiki_page/guide/exploration_expeditions
 	id = "guide/exploration/expeditions"
 	title = "Going on an expedition"
-	path = "Exploration/Guides"
+	path = "Departments/Exploration/Guides"
 	summary = "Taking a contract, flying to the site, finishing the objectives and getting paid."
 	body = {"Expeditions send a crewed vessel to a site generated for the job: a cave, a derelict, a hostile outpost. Every contract and what it pays is in \[\[ops/expedition_contracts|expedition contracts]].
-1. At a vessel's flight console, plot an expedition: choose a contract, then a threat band. Higher bands pay more and fight back harder. A vessel holds one assignment at a time, and only a vessel built for surface expeditions can take one.
+1. At a vessel's flight console, plot an expedition: choose a contract, then a threat band. Higher bands pay more and fight back harder. A vessel holds one assignment at a time, including a player-built cutter. Register each crewmember from Flight Operations before departure.
 2. The site is generated for the contract. The Flight Operations window shows the destination, the plan and its progress.
 3. Engage the flight plan to fly there; abort to call it off. Abandon the expedition to give the assignment up.
 4. On the site, finish the required objectives. Bonus objectives pay extra. Some contracts have a time limit.
-5. When the required objectives are done the contract completes: its survey points are logged for the exploration program and its pay is split between the surviving crew on the site and the exploration budget.
+5. Submit tagged goods directly to field dispatch at arrivals. For evacuation, pull the patient alongside and use an empty hand. A medic should treat the injured surveyor before transfer.
+6. The program pays surviving registered crew and the exploration department as soon as the required work is done. Finish bonus objectives before leaving to collect separate payments.
+7. Return home and close the assignment after everyone has left. For a custom ship, build an isolated deck in space with a local pilot console, a galaxy navigation console and vector thrusters. Turn each nozzle to aim its exhaust opposite the desired motion. Launch from the local helm. Brake before changing decks.
 > Your share is paid to the account on your ID card. Carry it."}

@@ -4,7 +4,7 @@
 
 /datum/plane_holder
 	var/mob/my_mob
-	var/list/plane_masters[VIS_COUNT] // ALLOW(instance_list): d: fixed-size list/x[VIS_COUNT] indexed by plane slot; every plane holder fills it
+	var/list/atom/movable/screen/plane_master/plane_masters = new /list(VIS_COUNT) // ALLOW(instance_list): d: fixed-size list/x[VIS_COUNT] indexed by plane slot; every plane holder fills it
 
 CAPABILITIES(/datum/plane_holder)
 	ref_one(nameof(my_mob), /mob)
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/plane_holder)
 	..()
 
 
-/datum/plane_holder/proc/set_vis(which = null, state = FALSE)
+/datum/plane_holder/proc/set_vis(which = null as num, state = FALSE as num) as null
 	ASSERT(which)
 	var/atom/movable/screen/plane_master/PM = plane_masters[which]
 	if(!PM)
@@ -87,14 +87,14 @@ CAPABILITIES(/datum/plane_holder)
 	else if(!state && (plane in hud.planes_visible))
 		LAZYREMOVE(hud.planes_visible, plane)
 
-/datum/plane_holder/proc/set_desired_alpha(which = null, new_alpha)
+/datum/plane_holder/proc/set_desired_alpha(which = null as num, new_alpha as num) as null
 	ASSERT(which)
 	var/atom/movable/screen/plane_master/PM = plane_masters[which]
 	if(!PM)
 		stack_trace("Tried to alter [which] in plane_holder on [my_mob]!")
 	PM.set_desired_alpha(new_alpha)
 
-/datum/plane_holder/proc/alter_values(which = null, list/values = null)
+/datum/plane_holder/proc/alter_values(which = null, list/values = null) as null
 	ASSERT(which)
 	var/atom/movable/screen/plane_master/PM = plane_masters[which]
 	if(!PM)
@@ -114,14 +114,14 @@ CAPABILITIES(/datum/plane_holder)
 	var/desired_alpha = 255 as num	//What we go to when we're enabled
 	var/invis_toggle = FALSE as num
 
-/atom/movable/screen/plane_master/proc/set_desired_alpha(new_alpha)
+/atom/movable/screen/plane_master/proc/set_desired_alpha(new_alpha as num) as null
 	if(new_alpha != alpha && new_alpha > 0 && new_alpha <= 255)
 		desired_alpha = new_alpha
 		tracked_changed(src, nameof(desired_alpha))
 		if(alpha) //If we're already visible, update it now.
 			set_alpha(new_alpha)
 
-/atom/movable/screen/plane_master/proc/set_visibility(want = FALSE)
+/atom/movable/screen/plane_master/proc/set_visibility(want = FALSE as num) as null
 	if(plane == PLANE_LIGHTING)
 		log_world("lighting plane master: visibility [want], alpha [alpha]") // the darkness blinking for a frame would show here
 	//Invisibility-managed
@@ -139,12 +139,12 @@ CAPABILITIES(/datum/plane_holder)
 			set_alpha(0)
 			mouse_opacity = 0
 
-/atom/movable/screen/plane_master/set_alpha(new_alpha = 255)
+/atom/movable/screen/plane_master/set_alpha(new_alpha = 255 as num)
 	if(new_alpha != alpha)
 		new_alpha = sanitize_integer(new_alpha, 0, 255, 255)
 		return ..(new_alpha)
 
-/atom/movable/screen/plane_master/proc/alter_plane_values()
+/atom/movable/screen/plane_master/proc/alter_plane_values() as null
 	return //Stub
 
 ////////////////////
@@ -178,7 +178,7 @@ CAPABILITIES(/datum/plane_holder)
  */
 
 /// Declared setup: prepare lighting filters, after the complete parent chain.
-/atom/movable/screen/plane_master/lighting/proc/prepare_lighting_filters()
+/atom/movable/screen/plane_master/lighting/proc/prepare_lighting_filters() as null
 	add_filter("emissives", 1, alpha_mask_filter(render_source = EMISSIVE_RENDER_TARGET, flags = MASK_INVERSE))
 	add_filter("object_lighting", 2, alpha_mask_filter(render_source = O_LIGHTING_VISUAL_RENDER_TARGET, flags = MASK_INVERSE))
 
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/plane_holder)
 	alpha = 255
 
 /// Declared setup: prepare emissive filter, after the complete parent chain.
-/atom/movable/screen/plane_master/emissive/proc/prepare_emissive_filter()
+/atom/movable/screen/plane_master/emissive/proc/prepare_emissive_filter() as null
 	add_filter("em_block_masking", 1, color_matrix_filter(GLOB.em_mask_matrix))
 
 /////////////////
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/plane_holder)
 	alpha = 255
 
 /// Declared setup: prepare openspace filters, after the complete parent chain.
-/atom/movable/screen/plane_master/openspace/proc/prepare_openspace_filters()
+/atom/movable/screen/plane_master/openspace/proc/prepare_openspace_filters() as null
 	//add_filter("multiz_lighting_mask", 1, alpha_mask_filter(render_source = O_LIGHTING_VISUAL_RENDER_TARGET, flags = MASK_INVERSE)) // Makes fake planet lights not work right
 	add_filter("first_stage_openspace", 2, drop_shadow_filter(color = "#04080FAA", size = -10))
 	add_filter("second_stage_openspace", 3, drop_shadow_filter(color = "#04080FAA", size = -15))
@@ -247,12 +247,12 @@ CAPABILITIES(/atom/movable/screen/plane_master/augmented)
 	. = ..()
 	registry_leave(REGISTRY_ENTOPIC_USERS, my_mob)
 
-/atom/movable/screen/plane_master/augmented/set_visibility(want = FALSE)
+/atom/movable/screen/plane_master/augmented/set_visibility(want = FALSE as num)
 	. = ..()
 	state = want
 	apply()
 
-/atom/movable/screen/plane_master/augmented/proc/apply()
+/atom/movable/screen/plane_master/augmented/proc/apply() as null
 	if(!my_mob.client)
 		return
 

@@ -4,7 +4,7 @@
 /datum/unit_test/requirement_boundary_pin
 
 /// Whether the op's compiled selectors show it for this actor (true) or hide it (false).
-/datum/unit_test/requirement_boundary_pin/proc/check_when(datum/holder, mob/actor, key, expected)
+/datum/unit_test/requirement_boundary_pin/proc/check_when(datum/holder, mob/actor, key as text, expected as num) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "The real [holder.type] [key] op exists")
 	TEST_ASSERT(length(P.conds), "The actual op carries a selector")
@@ -21,7 +21,7 @@
 	A.release()
 	TEST_ASSERT_EQUAL(actual, expected, "[key] preserves actual compiled selector visibility")
 
-/datum/unit_test/requirement_boundary_pin/proc/check(datum/holder, mob/actor, key, callback, expected)
+/datum/unit_test/requirement_boundary_pin/proc/check(datum/holder, mob/actor, key as text, callback as text, expected /*: path */) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "the real [holder.type] [key] plan exists")
 	var/datum/entry/part/req/selected
@@ -98,14 +98,14 @@
 	set_var(SSticker, "mode", null)
 	check(admin, H, "c_mode", "round_not_started", null)
 
-/datum/unit_test/requirement_boundary_pin/proc/unregister_holder(datum/admins/holder)
+/datum/unit_test/requirement_boundary_pin/proc/unregister_holder(datum/admins/holder) as null
 	if(holder)
 		GLOB.admin_datums -= holder.target
 		GLOB.deadmins -= holder.target
 
 // Old/new behavior pins at actual compiled native needs boundary.
 // Host-window auth/effects also covered by existing hc_tgui communications tests.
-/datum/unit_test/hc_tgui/proc/cbp(datum/host, mob/actor, key, callback, expected, list/values, authority = 0)
+/datum/unit_test/hc_tgui/proc/cbp(datum/host, mob/actor, key as text, callback as text, expected /*: path */, list/values /*: list(text = num) */, authority = 0 as num) as null
 	var/datum/op_plan/P = op_plan_for(host, key)
 	TEST_ASSERT_NOTNULL(P, "real [key] op exists")
 	var/datum/entry/part/req/R
@@ -197,7 +197,7 @@
 /datum/unit_test/requirement_fourth_boundary
 	abstract_type = /datum/unit_test/requirement_fourth_boundary
 
-/datum/unit_test/requirement_fourth_boundary/proc/check(datum/holder, mob/actor, key, callback, expected, obj/held = null, atom/target = null)
+/datum/unit_test/requirement_fourth_boundary/proc/check(datum/holder, mob/actor, key as text, callback as text, expected /*: path|text */, obj/held = null, atom/target = null) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "The real [holder.type] [key] op exists")
 	var/datum/entry/part/req/selected
@@ -666,13 +666,13 @@
 	abstract_type = /datum/unit_test/requirement_sixth_boundary
 	parent_type = /datum/unit_test/requirement_fourth_boundary
 
-/datum/unit_test/requirement_sixth_boundary/proc/check_when(datum/holder, mob/actor, key, expected, obj/held = null, atom/target = null)
+/datum/unit_test/requirement_sixth_boundary/proc/check_when(datum/holder, mob/actor, key as text, expected as num, obj/held = null, atom/target = null) as null
 // Self-contained OLD proof draft for fresh origin/master; no F helper dependency.
 /datum/unit_test/requirement_eighth_boundary
 	abstract_type = /datum/unit_test/requirement_eighth_boundary
 	parent_type = /datum/unit_test
 
-/datum/unit_test/requirement_eighth_boundary/proc/check(datum/holder, mob/actor, key, callback, expected, obj/held = null, atom/target = null)
+/datum/unit_test/requirement_eighth_boundary/proc/check(datum/holder, mob/actor, key as text, callback as text, expected /*: path */, obj/held = null, atom/target = null) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "The real [holder.type] [key] op exists")
 	var/datum/entry/part/req/selected
@@ -699,7 +699,7 @@
 		expected = initial(expected_msg.self)
 	TEST_ASSERT_EQUAL(actual, expected, "[key]/[callback] preserves exact allow/refusal")
 
-/datum/unit_test/requirement_eighth_boundary/proc/check_when(datum/holder, mob/actor, key, expected, obj/held = null, atom/target = null)
+/datum/unit_test/requirement_eighth_boundary/proc/check_when(datum/holder, mob/actor, key as text, expected as num, obj/held = null, atom/target = null) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "The real [holder.type] [key] op exists")
 	TEST_ASSERT(length(P.conds), "The actual op carries a selector")
@@ -1046,7 +1046,7 @@
 	check(panel, H, "item_tf", "item_tf_ready", /datum/msg/req_silent)
 // Evaluate the selected real compiled requirement with actual topic arguments.
 // This isolates target eligibility and does not claim administrator authorization.
-/datum/unit_test/requirement_eighth_boundary/proc/check_args(datum/holder, mob/actor, key, callback, expected, list/args)
+/datum/unit_test/requirement_eighth_boundary/proc/check_args(datum/holder, mob/actor, key as text, callback as text, expected /*: path */, list/args /*: list(text = json|path|/datum|/client) */) as null
 	var/datum/op_plan/P = op_plan_for(holder, key)
 	TEST_ASSERT_NOTNULL(P, "The real topic op exists")
 	var/datum/entry/part/req/selected

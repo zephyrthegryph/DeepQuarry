@@ -12,7 +12,7 @@
 	return M.vore_prefs
 
 /// The record's setting for a mechanic: PREF_YES, PREF_NO or PREF_ASK.
-/proc/pref_setting_of(datum/record/vore_prefs/R, datum/pref_mechanic/M)
+/proc/pref_setting_of(datum/record/vore_prefs/R, datum/pref_mechanic/M) as num
 	var/value = R.get_var_by_name(M.field)
 	if(M.flag)
 		return (value & M.flag) ? PREF_YES : PREF_NO
@@ -21,25 +21,25 @@
 	return value ? PREF_YES : PREF_NO
 
 /// A mob's own setting for a mechanic (what its owner chose, not what an actor is allowed: that is pref_allows()).
-/proc/pref_setting(mob/owner, mechanic)
+/proc/pref_setting(mob/owner, mechanic as text) as num
 	var/datum/record/vore_prefs/R = istype(owner) ? pref_record_of(owner) : null
 	if(!R)
 		return PREF_NO
 	return pref_setting_of(R, pref_mechanic_of(mechanic))
 
 /// Writes a mob's setting for a mechanic.
-/proc/pref_set(mob/owner, mechanic, setting)
+/proc/pref_set(mob/owner, mechanic as text, setting as num) as null
 	var/datum/record/vore_prefs/R = istype(owner) ? pref_record_of(owner) : null
 	if(R)
 		pref_record_set(R, pref_mechanic_of(mechanic), setting)
 
 /// Flips a mechanic's setting between yes and no; returns the new setting.
-/proc/pref_toggle(mob/owner, mechanic)
+/proc/pref_toggle(mob/owner, mechanic as text) as num
 	var/setting = pref_setting(owner, mechanic) == PREF_YES ? PREF_NO : PREF_YES
 	pref_set(owner, mechanic, setting)
 	return setting
 
-/proc/pref_record_set(datum/record/vore_prefs/R, datum/pref_mechanic/M, setting)
+/proc/pref_record_set(datum/record/vore_prefs/R, datum/pref_mechanic/M, setting as num) as null
 	var/value = setting
 	if(M.flag)
 		value = R.get_var_by_name(M.field)
@@ -52,8 +52,8 @@
 	record_write(R, M.field, value)
 
 /// The saved-file keys of a record: every field but the ones the character settings own now (taste and smell).
-/proc/pref_saved_fields(datum/record/vore_prefs/R)
-	var/static/list/not_saved = list("vore_taste", "vore_smell", "pref_grants")
+/proc/pref_saved_fields(datum/record/vore_prefs/R) as /list /*returns: list(text)*/
+	var/static/list/not_saved /*: list(text) */ = list("vore_taste", "vore_smell", "pref_grants")
 	var/list/fields = list()
 	for(var/field in record_fields(R))
 		if(!(field in not_saved))
@@ -61,7 +61,7 @@
 	return fields
 
 /// The record as the saved JSON's settings (lists copied).
-/proc/pref_encode(datum/record/vore_prefs/R)
+/proc/pref_encode(datum/record/vore_prefs/R) as /list /*returns: list(text = json)*/
 	var/list/out = list()
 	for(var/field in pref_saved_fields(R))
 		var/value = R.get_var_by_name(field)
@@ -73,7 +73,7 @@
 
 /// Fills a record from saved JSON: a key that is missing or of the wrong type keeps the record's own default, text and numbers are
 /// bounded, so a hand-edited or old file cannot load something the panel could not set.
-/proc/pref_decode(datum/record/vore_prefs/R, list/json)
+/proc/pref_decode(datum/record/vore_prefs/R, list/json /*: list(text = list(num|text)|num|text) */) as null
 	for(var/field in pref_saved_fields(R))
 		if(!(field in json))
 			continue
@@ -113,7 +113,7 @@
 		R.no_latejoin_prey_warning_time = initial(R.no_latejoin_prey_warning_time)
 
 /// Bounds a freshly loaded record: settings 0..2, the examine message lists exactly 10 texts, the overlay alpha 0..255.
-/proc/pref_sanitize(datum/record/vore_prefs/R)
+/proc/pref_sanitize(datum/record/vore_prefs/R) as null
 	for(var/id in GLOB.pref_mechanics)
 		var/datum/pref_mechanic/M = GLOB.pref_mechanics[id]
 		if(M.flag)
@@ -127,8 +127,8 @@
 	R.weight_messages = pref_message_list(R.weight_messages)
 
 /// Exactly ten texts, each within the examine limit; a missing one is empty.
-/proc/pref_message_list(list/messages)
-	var/list/fixed = list()
+/proc/pref_message_list(list/messages /*: list(text) */) as /list /*returns: list(text)*/
+	var/list/fixed /*: list(text) */ = list()
 	for(var/i in 1 to 10)
 		var/entry = i <= length(messages) ? messages[i] : ""
 		fixed += copytext(istext(entry) ? entry : "", 1, BELLIES_EXAMINE_MAX + 1)
@@ -136,11 +136,11 @@
 
 /// Puts a saved record's settings on a body's record: everything but what a body keeps of its own (what it tastes and smells like, its
 /// nutrition and weight examine texts: a player in an animal's body does not take their character's).
-/proc/pref_apply_saved(datum/record/vore_prefs/into, datum/record/vore_prefs/from)
+/proc/pref_apply_saved(datum/record/vore_prefs/into, datum/record/vore_prefs/from) as null
 	var/taste = into.vore_taste
 	var/smell = into.vore_smell
-	var/list/nutrition = into.nutrition_messages
-	var/list/weight = into.weight_messages
+	var/list/nutrition /*: list(text) */ = into.nutrition_messages
+	var/list/weight /*: list(text) */ = into.weight_messages
 	var/nutrition_visible = into.nutrition_message_visible
 	var/weight_visible = into.weight_message_visible
 	record_copy(into, from)

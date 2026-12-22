@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/deck/egy)
 
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/deck/egy/proc/starting_cards()
+/obj/item/deck/egy/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/P
 	//Universal cards
 	. = list()

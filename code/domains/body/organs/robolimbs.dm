@@ -1,14 +1,13 @@
-GLOBAL_LIST_EMPTY(all_robolimbs)
-GLOBAL_LIST_EMPTY(robolimb_data)
-GLOBAL_LIST_EMPTY(chargen_robolimbs)
+GLOBAL_LIST_EMPTY(all_robolimbs) //: list(text = /datum/robolimb)
+GLOBAL_LIST_EMPTY(chargen_robolimbs) //: list(text = /datum/robolimb)
 GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 
 // Robolimb models are registry singletons (REGISTRY_TYPE in code/datums/ownership/registry_types.dm):
 // a /datum/robolimb var is implicitly shared.
 
-/proc/populate_robolimb_list()
+/proc/populate_robolimb_list() as null
 	GLOB.basic_robolimb = new()
-	for(var/limb_type in typesof(/datum/robolimb))
+	for(var/limb_type /*: path /datum/robolimb */ in typesof(/datum/robolimb))
 		var/datum/robolimb/R = new limb_type()
 		GLOB.all_robolimbs[R.company] = R
 		if(!R.unavailable_at_chargen)
@@ -26,7 +25,7 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	var/company = "Unbranded" as text                            // Shown when selecting the limb.
 	var/desc = "A generic unbranded robotic prosthesis." as text // Seen when examining a limb.
 	var/icon = 'icons/mob/human_races/robotic.dmi'       // Icon base to draw from.
-	var/monitor_icon = 'icons/mob/monitor_icons.dmi'     // Where it draws the monitor icon from.
+	var/monitor_icon = 'icons/mob/monitor_icons.dmi' /* Where it draws the monitor icon from. */ //: /file|null
 	var/unavailable_at_chargen as num|null                           // If set, not available at chargen.
 	var/unavailable_to_build as num|null                             // If set, can't be constructed.
 	var/lifelike as num|null                                         // If set, appears organic.
@@ -34,7 +33,7 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	var/blood_color = SYNTH_BLOOD_COLOUR as text                 // Colour for blood splatters.
 	var/blood_name = "oil" as text                               // Descriptor for blood splatters.
 	var/monitor_styles = null as text // The monitor states (a params string, name=state;...) the model offers a monitor head; empty: none.
-	var/parts = BP_ALL                                   // Defines what parts said brand can replace on a body.
+	var/parts = BP_ALL /* Defines what parts said brand can replace on a body. */ //: list(text)
 	var/health_hud_intensity = 1 as num                         // Intensity modifier for the health GUI indicator.
 	var/suggested_species = "Human" as text                      // If it should make the torso a species
 	var/speech_bubble_appearance = "synthetic" as text           // What icon_state to use for speech bubbles when talking.  Check talk.dmi for all the icons.
@@ -43,17 +42,17 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 	var/robo_burn_mod = 1 as num                                // As above for burn.
 	// Species in this list cannot take these prosthetics. Null means the shared
 	// default (see New()); a subtype that edits it assigns its own list first.
-	var/list/species_cannot_use
+	var/list/species_cannot_use //: list(/datum/species|text)
 	// "Species Name" = "Robolimb Company", List, when initialized, will become "Species Name" = RobolimbDatum, used for alternate species sprites.
 	// Null means the shared default (see New()).
-	var/list/species_alternates
+	var/list/species_alternates //: list(text = text)
 
 /// Brands that don't declare their own tables share these. populate_robolimb_list()
 /// resolves the alternates' company names to datums in place, which gives the same
 /// result for every brand sharing the table.
 /datum/robolimb/New()
-	var/static/list/default_cannot_use = list(SPECIES_TESHARI, SPECIES_PROMETHEAN, SPECIES_DIONA, SPECIES_XENOCHIMERA)
-	var/static/list/default_alternates = list(SPECIES_TAJARAN = "Unbranded - Tajaran", SPECIES_UNATHI = "Unbranded - Unathi")
+	var/static/list/default_cannot_use /*: list(text) */ = list(SPECIES_TESHARI, SPECIES_PROMETHEAN, SPECIES_DIONA, SPECIES_XENOCHIMERA)
+	var/static/list/default_alternates /*: list(text = text) */ = list(SPECIES_TAJARAN = "Unbranded - Tajaran", SPECIES_UNATHI = "Unbranded - Unathi")
 	if(isnull(species_cannot_use))
 		species_cannot_use = default_cannot_use
 	if(isnull(species_alternates))
@@ -505,7 +504,7 @@ GLOBAL_DATUM(basic_robolimb, /datum/robolimb)
 CAPABILITIES(/obj/item/disk/limb)
 	after_init(0, then(PROC_REF(limb_disk_named)))
 
-/obj/item/disk/limb/proc/limb_disk_named(datum/act/timer/A)
+/obj/item/disk/limb/proc/limb_disk_named(datum/act/timer/A) as null
 	if(company)
 		name = "[company] [initial(name)]"
 
@@ -569,7 +568,7 @@ CAPABILITIES(/obj/item/disk/limb/zenghu)
 CAPABILITIES(/obj/item/disk/species)
 	after_init(0, then(PROC_REF(species_disk_named)))
 
-/obj/item/disk/species/proc/species_disk_named(datum/act/timer/A)
+/obj/item/disk/species/proc/species_disk_named(datum/act/timer/A) as null
 	if(species)
 		name = "[species] [initial(name)]"
 
@@ -691,7 +690,7 @@ CAPABILITIES(/obj/item/disk/species)
 	modular_bodyparts = MODULAR_BODYPART_PROSTHETIC
 	parts = list(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT)
 
-GLOBAL_LIST_INIT(dsi_to_species, list(SPECIES_TAJARAN = "DSI - Tajaran", SPECIES_UNATHI = "DSI - Lizard", SPECIES_SERGAL = "DSI - Sergal", SPECIES_NEVREAN = "DSI - Nevrean", \
+GLOBAL_LIST_INIT(dsi_to_species, list(SPECIES_TAJARAN = "DSI - Tajaran", SPECIES_UNATHI = "DSI - Lizard", SPECIES_SERGAL = "DSI - Sergal", SPECIES_NEVREAN = "DSI - Nevrean", //: list(text = text)
 									SPECIES_VULPKANIN = "DSI - Vulpkanin", SPECIES_AKULA = "DSI - Akula", SPECIES_VASILISSAN = "DSI - Vasilissan", SPECIES_ZORREN = "DSI - Zorren",\
 									SPECIES_TESHARI = "DSI - Teshari", SPECIES_FENNEC = "DSI - Fennec"))
 

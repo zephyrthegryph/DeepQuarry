@@ -15,15 +15,15 @@
 // Also on contact: the dry agent drinks water, the scavenger resin takes a contaminant and leaves inert filler.
 
 /// The calcium and iron sources a phosphate drops out against.
-GLOBAL_LIST_INIT(chem_phosphate_precipitants, list(REAGENT_ID_CALCIUM, REAGENT_ID_IRON, REAGENT_ID_CALCIUMCARBONATE, REAGENT_ID_IRONSALINE))
+GLOBAL_LIST_INIT(chem_phosphate_precipitants, list(REAGENT_ID_CALCIUM, REAGENT_ID_IRON, REAGENT_ID_CALCIUMCARBONATE, REAGENT_ID_IRONSALINE)) //: list(text)
 
 /// What reduces a nitro compound (the reducers that run it hot).
-GLOBAL_LIST_INIT(chem_nitro_reducers, list(REAGENT_ID_HYDROGEN, REAGENT_ID_HYDRIDE, REAGENT_ID_LITHIUM, REAGENT_ID_SODIUM, REAGENT_ID_POTASSIUM))
+GLOBAL_LIST_INIT(chem_nitro_reducers, list(REAGENT_ID_HYDROGEN, REAGENT_ID_HYDRIDE, REAGENT_ID_LITHIUM, REAGENT_ID_SODIUM, REAGENT_ID_POTASSIUM)) //: list(text)
 
 /// Every clash the declarations make, for the generator: the ids of the finished chemicals are those with a structure that is not a building block.
-/proc/chem_clash_rows(datum/chem_gen/G)
+/proc/chem_clash_rows(datum/chem_gen/G) as /list /*returns: list(/datum/chem_clash|null)*/
 	. = list()
-	var/list/members = list()
+	var/list/members /*: list(text) */ = list()
 	for(var/id in G.ids)
 		if(chem_is_contaminant_id(G, id) || (id in GLOB.chem_building_blocks))
 			continue
@@ -59,12 +59,12 @@ GLOBAL_LIST_INIT(chem_nitro_reducers, list(REAGENT_ID_HYDROGEN, REAGENT_ID_HYDRI
 		. += chem_clash(REAGENT_ID_SCAVENGERRESIN, contaminant_id, list(REAGENT_ID_CONTAMINANT_INERT_FILLER = 1), null, "the resin takes the contaminant")
 
 /// Do these two condense into a chemical that exists (an amide of the acid group and the amine)? Then they are a recipe, not a clash.
-/proc/chem_clash_is_join(datum/chem_structure/acid, datum/chem_structure/amine)
-	var/list/groups = acid.groups.Copy()
+/proc/chem_clash_is_join(datum/chem_structure/acid, datum/chem_structure/amine) as num
+	var/list/groups /*: list(text) */ = acid.groups.Copy()
 	groups -= CHEM_GROUP_CARBOXYL
-	var/list/partner_groups = amine.groups.Copy()
+	var/list/partner_groups /*: list(text) */ = amine.groups.Copy()
 	partner_groups -= CHEM_GROUP_AMINE
 	groups += partner_groups
-	var/list/joined_links = acid.links + amine.links
+	var/list/joined_links /*: list(text) */ = acid.links + amine.links
 	joined_links += CHEM_LINK_AMIDE
 	return !!chem_structure_match(chem_structure_make(acid.cores + amine.cores, groups, joined_links, amine.cation, null))

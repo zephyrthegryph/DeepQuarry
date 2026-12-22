@@ -32,18 +32,19 @@ CAPABILITIES(/obj/item/universal_translator)
 		choices = asking.actor?.languages
 
 /// Before opening a choice there is no answer; the final requirement checks the chosen shared language definition.
-/obj/item/universal_translator/proc/language_supported(datum/act/op/A)
+/obj/item/universal_translator/proc/language_supported(datum/act/op/A) as text
 	if(!A.answer)
 		return null
-	var/datum/prompt/choice/picked = A.answer
+	var/datum/request/picked = A.answer
 	var/datum/language/language = picked.value // ALLOW(reads): the closed request stores its accepted answer once before this final requirement runs
 	if(!istype(language))
 		return span_warning("\The [src] cannot output that language.")
 	return (!(language.flags & (NONVERBAL | HIVEMIND)) && language.machine_understands) ? null : span_warning("\The [src] cannot output that language.")
 
-/obj/item/universal_translator/proc/language_picked(datum/act/op/A)
-	var/datum/prompt/choice/picked = A.answer
-	set_langset_static(picked.value)
+/obj/item/universal_translator/proc/language_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
+	var/datum/language/selected_language = picked.value
+	set_langset_static(selected_language)
 	set_translation_enabled(TRUE)
 	registry_join(REGISTRY_LISTENING_OBJECTS, src)
 	if(mult_icons)
@@ -51,7 +52,7 @@ CAPABILITIES(/obj/item/universal_translator)
 	to_chat(A.actor, span_notice("You enable \the [src], translating into [langset().name]."))
 	return OP_OK
 
-/obj/item/universal_translator/proc/disabled(datum/act/op/A)
+/obj/item/universal_translator/proc/disabled(datum/act/op/A) as num
 	set_translation_enabled(FALSE)
 	registry_leave(REGISTRY_LISTENING_OBJECTS, src)
 	set_langset_static(null)
@@ -59,7 +60,7 @@ CAPABILITIES(/obj/item/universal_translator)
 	to_chat(A.actor, span_notice("You disable \the [src]."))
 	return OP_OK
 
-/obj/item/universal_translator/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/universal_translator/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(!translation_enabled || !istype(M))
 		return
 
@@ -99,7 +100,7 @@ CAPABILITIES(/obj/item/universal_translator)
 
 	to_chat(L, span_filter_say(span_italics(span_bold("[src]") + " translates, ") + " \"<span class='[langset().colour]'>[new_message]</span>\""))
 
-/obj/item/universal_translator/proc/user_understands(mob/M, mob/living/L, list/message_pieces)
+/obj/item/universal_translator/proc/user_understands(mob/M, mob/living/L, list/message_pieces /*: list(/datum/multilingual_say_piece) */) as num
 	for(var/datum/multilingual_say_piece/S in message_pieces)
 		if(S.speaking && !L.say_understands(M, S.speaking))
 			return FALSE
@@ -127,7 +128,7 @@ CAPABILITIES(/obj/item/universal_translator/ear)
 
 TYPE_TABLE_DECLARE(/obj/item/universal_translator/limited, translator_languages, list(LANGUAGE_GALCOM))
 
-/obj/item/universal_translator/limited/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/universal_translator/limited/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(!translation_enabled || !istype(M))
 		return
 

@@ -36,7 +36,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/cap)
 
 	..()
 
-/obj/machinery/atmospherics/pipe/cap/change_color(new_color)
+/obj/machinery/atmospherics/pipe/cap/change_color(new_color as text)
 	..()
 	//for updating connected atmos device pipes (i.e. vents, manifolds, etc)
 	if(node)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/cap)
 	look.overlay(GLOB.icon_manager.get_atmos_icon("pipe", , pipe_color, "cap[icon_connect_type]"))
 
 /obj/machinery/atmospherics/pipe/cap/atmos_init()
-	for(var/obj/machinery/atmospherics/target in get_step(src, dir))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, dir))
 		if (can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break

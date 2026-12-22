@@ -25,7 +25,7 @@
 	var/watercolor = null as text|null
 
 
-/turf/simulated/floor/water/proc/start_fish()
+/turf/simulated/floor/water/proc/start_fish() as null
 	handle_fish()
 	// soundloop = new(list(src), FALSE) // Removing soundloop for now.
 	// soundloop.start() // Removing soundloop for now.
@@ -36,7 +36,7 @@
 	look_water(look)
 
 /// The bed shows its state (it is not set at compile time in order for the turf to show as water in the map editor) and the water sprite lies over it.
-/turf/simulated/floor/water/proc/look_water(datum/look/look)
+/turf/simulated/floor/water/proc/look_water(datum/look/look) as null
 	look.state(under_state)
 	look.overlay(look_overlay_image(water_icon, water_state, layer = WATER_LAYER))
 
@@ -53,7 +53,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(explosive_fishing)))
 
 /// Old attackby: fill an open container or wet a mop.
-/turf/simulated/floor/water/proc/water_fill(datum/act/op/A)
+/turf/simulated/floor/water/proc/water_fill(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/obj/item/reagent_containers/RG = O
@@ -167,7 +167,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 	nitrogen = MOLES_N2STANDARD
 	initial_temperature = T20C
 
-/mob/living/proc/can_breathe_water()
+/mob/living/proc/can_breathe_water() as num
 	return FALSE
 
 /mob/living/carbon/human/can_breathe_water()
@@ -175,7 +175,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 		return species.can_breathe_water()
 	return ..()
 
-/mob/living/proc/is_bad_swimmer()
+/mob/living/proc/is_bad_swimmer() as num
 	return FALSE
 
 /mob/living/carbon/human/is_bad_swimmer()
@@ -183,7 +183,7 @@ CAPABILITIES(/turf/simulated/floor/water)
 		return species.is_bad_swimmer()
 	return ..()
 
-/mob/living/proc/check_submerged()
+/mob/living/proc/check_submerged() as num
 	if(src?.buckled_to())
 		return 0
 	if(get_hovering(src) || src.flying || is_incorporeal())
@@ -192,16 +192,17 @@ CAPABILITIES(/turf/simulated/floor/water)
 		return 0
 	if(locate_within(loc, /obj/structure/catwalk))
 		return 0
-	var/turf/simulated/floor/water/T = loc
-	if(istype(T))
+	var/atom/current_location = loc
+	if(istype(current_location, /turf/simulated/floor/water))
+		var/turf/simulated/floor/water/T = current_location
 		return T.depth
 	return 0
 
 // Use this to have things react to having water applied to them.
-/atom/movable/proc/water_act(amount)
+/atom/movable/proc/water_act(amount as num) as null
 	return
 
-/mob/living/water_act(amount)
+/mob/living/water_act(amount as num)
 	adjust_wet_stacks(amount * 5)
 	for(var/atom/movable/AM in contents)
 		AM.water_act(amount)

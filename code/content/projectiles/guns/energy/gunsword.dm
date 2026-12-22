@@ -48,7 +48,7 @@
 	var/lcolor = "#800080" as text
 
 
-/obj/item/cell/device/weapon/gunsword/proc/activate(mob/living/user)
+/obj/item/cell/device/weapon/gunsword/proc/activate(mob/living/user) as null
 	if(active)
 		return
 	set_icon_state("gsaber")
@@ -67,7 +67,7 @@
 
 
 
-/obj/item/cell/device/weapon/gunsword/proc/deactivate(mob/living/user)
+/obj/item/cell/device/weapon/gunsword/proc/deactivate(mob/living/user) as null
 	if(!active)
 		return
 	play_sfx(src, SFX_WEAPONS_SABEROFF)
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/cell/device/weapon/gunsword)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/cell/device/weapon/gunsword/proc/interaction_self(datum/act/op/A)
+/obj/item/cell/device/weapon/gunsword/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if (active)
 		if (CLUMSY_HARM_CHANCE(user))

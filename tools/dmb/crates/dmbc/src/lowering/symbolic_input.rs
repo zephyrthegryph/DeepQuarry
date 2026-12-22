@@ -266,6 +266,10 @@ impl CompletedInput {
         external: &crate::symbolic::ReferenceBindings,
         detail: bool,
     ) -> Result<crate::symbolic::PreparedContribution, crate::cold::ColdError> {
+        static FREEZE: dm_profile::Accumulator = dm_profile::Accumulator::new("completion.freeze");
+        static DISK: dm_profile::Accumulator = dm_profile::Accumulator::new("completion.disk");
+        static STORE: dm_profile::Accumulator = dm_profile::Accumulator::new("completion.store");
+        let freeze_timer = FREEZE.time();
         let mut value = match self.inner {
             Input::Selections(_, _, _, _) => {
                 unreachable!("query-only facts cannot become executable contribution")
@@ -287,8 +291,10 @@ impl CompletedInput {
                 store.share_current_code(&mut value);
             }
         }
+        drop(freeze_timer);
         if let Some(admission) = self.admission {
             let written = admission.disk.as_ref().and_then(|writer| {
+                let _disk = DISK.time();
                 writer.queue_compact(
                     &admission.key,
                     &admission.reads,
@@ -301,6 +307,7 @@ impl CompletedInput {
             // digest from it, so a restored link session takes the unit as clean (`UnitLinkSource::stored_digest`).
             value.set_record_id(written.or(admission.disk_id));
             if let Some(store) = admission.store {
+                let _store = STORE.time();
                 if value.is_reusable() {
                     let record = Record {
                         local: admission.local,

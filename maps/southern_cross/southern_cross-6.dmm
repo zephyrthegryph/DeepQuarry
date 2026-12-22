@@ -19339,6 +19339,9 @@
 /turf/simulated/shuttle/plating,
 /area/shuttle/cryo/centcom)
 "aRI" = (
+/obj/structure/cable{
+	icon_state = "0-1"
+	},
 /obj/machinery/embedded_controller/radio/simple_docking_controller{
 	frequency = 1381;
 	id_tag = "trade_shuttle";
@@ -26115,6 +26118,75 @@
 /obj/structure/closet/secure_closet/personal/cabinet,
 /turf/simulated/floor/carpet,
 /area/shadekin)
+
+"bjp" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 8
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/merchant/home)
+"bjq" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 1
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/merchant/home)
+"bjr" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 2
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/merchant/home)
+"bjs" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 4
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/administration/centcom)
+"bjt" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 1
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/administration/centcom)
+"bju" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 2
+	},
+/turf/simulated/shuttle/wall/dark,
+/area/shuttle/administration/centcom)
+"bjv" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 4
+	},
+/turf/simulated/shuttle/wall,
+/area/shuttle/transport1/centcom)
+"bjw" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 1
+	},
+/turf/simulated/shuttle/wall,
+/area/shuttle/transport1/centcom)
+"bjx" = (
+/obj/structure/shuttle/engine/propulsion{
+	dir = 2
+	},
+/turf/simulated/shuttle/wall,
+/area/shuttle/transport1/centcom)
+"bjz" = (
+/obj/machinery/atmospherics/pipe/cap/hidden{
+	dir = 1
+	},
+/obj/machinery/door/airlock/external{
+	bolted_at_start = 1;
+	frequency = 1381;
+	icon_state = "door_locked";
+	id_tag = "trade_shuttle_hatch";
+	name = "Shuttle Hatch";
+	req_access = list(13)
+	},
+/turf/simulated/shuttle/floor/black,
+/area/shuttle/merchant/home)
 
 (1,1,1) = {"
 aaa
@@ -51657,11 +51729,11 @@ aoZ
 ajd
 aoD
 alg
-als
+bjw
 alM
 amk
 amB
-als
+bjx
 aiW
 aiV
 aiV
@@ -51926,7 +51998,7 @@ anY
 aiW
 alu
 alu
-aoR
+bjt
 aoW
 apn
 apu
@@ -51940,7 +52012,7 @@ apn
 ask
 apn
 asJ
-aoR
+bju
 alu
 alu
 aiW
@@ -53713,11 +53785,11 @@ aaa
 aaa
 aaa
 alg
-als
+bjw
 alR
 amm
 amG
-als
+bjx
 aiW
 aiV
 aiV
@@ -54228,9 +54300,9 @@ aaa
 aaa
 alg
 alu
-als
+bjv
 alt
-als
+bjv
 alu
 aiW
 aiV
@@ -54239,7 +54311,7 @@ aiV
 aiW
 alu
 alu
-aoR
+bjt
 aoR
 app
 apn
@@ -54253,7 +54325,7 @@ aoR
 apy
 aoR
 aoR
-aoR
+bju
 alu
 alu
 aiW
@@ -55270,7 +55342,7 @@ alu
 alu
 alu
 aoR
-aoR
+bjs
 aoR
 aoR
 alu
@@ -55278,7 +55350,7 @@ alu
 alu
 aoR
 aoR
-aoR
+bjs
 aoR
 alu
 alu
@@ -78668,10 +78740,10 @@ aaa
 aaa
 aaa
 aaa
-auZ
+bjp
 axV
 ayy
-auZ
+bjp
 aaa
 aaa
 aaa
@@ -80717,7 +80789,7 @@ aaa
 aaa
 aaa
 aaa
-auZ
+bjq
 avE
 awf
 awx
@@ -80734,7 +80806,7 @@ auZ
 azM
 awf
 aAD
-auZ
+bjr
 aaa
 aaa
 aaa
@@ -84828,7 +84900,7 @@ asq
 aqM
 aqM
 auQ
-auY
+bjz
 aRI
 auY
 awf
@@ -86884,7 +86956,7 @@ aqB
 aaa
 aaa
 aaa
-auZ
+bjq
 auZ
 avM
 awp
@@ -86903,7 +86975,7 @@ awf
 awp
 aAM
 auZ
-auZ
+bjr
 aaa
 aaa
 aaa

@@ -13,13 +13,13 @@
 	var/datum/op_result/result
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_gear_pack_actor_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_gear_pack_actor_click/proc/probe_clicked(datum/act/input/A) as num
 	result = op_topic_href(actor, dispenser, list("admin_add" = "1"), namespace = VV_TOPIC)
 	return TRUE
 
 /// Public VV dispatch refuses a clientless actor before its effect and rejects a missing actor at the transport boundary.
 /datum/unit_test/engine/interim_gear_pack_actor_refusal
-/datum/unit_test/engine/interim_gear_pack_actor_refusal/run_engine(list/made)
+/datum/unit_test/engine/interim_gear_pack_actor_refusal/run_engine(list/made /*: list(/datum) */)
 	set_global(nameof(GLOB.test_prompts), list())
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)

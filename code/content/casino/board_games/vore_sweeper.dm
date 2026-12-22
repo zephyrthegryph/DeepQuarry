@@ -15,9 +15,9 @@
 	var/grid_size = 8 as num
 	var/mine_count = 10 as num
 	var/mob/dealer
-	var/list/placed_mines
-	var/list/revealed_fields
-	var/list/placed_flags
+	var/list/placed_mines //: list(text = num)
+	var/list/revealed_fields //: list(text = null|num|text)
+	var/list/placed_flags //: list(text = num)
 
 /datum/board_game/vore_sweeper/New(atom/holder)
 	. = ..()
@@ -52,14 +52,14 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 		"is_dealer" = dealer_mob == user
 	)
 
-/datum/board_game/vore_sweeper/proc/ui_act_be_dealer(datum/act/op/A)
+/datum/board_game/vore_sweeper/proc/ui_act_be_dealer(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state == GAME_PLAYING)
 		return FALSE
 	rel_set(src, nameof(dealer), user)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/ui_act_clear_dealer(datum/act/op/A)
+/datum/board_game/vore_sweeper/proc/ui_act_clear_dealer(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/dealer_mob = dealer
 	if(!dealer_mob)
@@ -68,13 +68,13 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 		parent().atom_say("[user] stopped dealing.")
 		rel_clear(src, nameof(dealer))
 		return TRUE
-	if(get_dist(user, dealer_mob) > 3)
+	if(exterior_dist(user, dealer_mob) > 3)
 		parent().atom_say("Dealer has been cleared by [user].")
 		rel_clear(src, nameof(dealer))
 		return TRUE
 	return FALSE
 
-/datum/board_game/vore_sweeper/proc/ui_act_restart_game(datum/act/op/A)
+/datum/board_game/vore_sweeper/proc/ui_act_restart_game(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/dealer_mob = dealer
 	if(game_state < GAME_PLAYING)
@@ -88,7 +88,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	set_game_state(GAME_SETUP)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/vore_sweeper/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -96,7 +96,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 		return TRUE
 	return FALSE
 
-/datum/board_game/vore_sweeper/proc/ui_act_setup_action(datum/act/op/A, action_arg, data)
+/datum/board_game/vore_sweeper/proc/ui_act_setup_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -105,14 +105,14 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	return FALSE
 
 /// Whether `user` may make a move now (players, not the dealer, during play).
-/datum/board_game/vore_sweeper/proc/can_play(mob/user)
+/datum/board_game/vore_sweeper/proc/can_play(mob/user) as num
 	if(user == dealer)
 		return FALSE
 	if(game_state != GAME_PLAYING)
 		return FALSE
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/game_open_field(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/game_open_field(mob/user, list/params /*: list(text = null|num) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return FALSE
@@ -132,7 +132,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	validate_victory()
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/game_toggle_flag(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/game_toggle_flag(mob/user, list/params /*: list(text = null|num) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return FALSE
@@ -146,13 +146,13 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	validate_flag_victory()
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/validate_victory()
+/datum/board_game/vore_sweeper/proc/validate_victory() as null
 	var/total_tiles = grid_size * grid_size
 	var/safe_tiles = total_tiles - length(placed_mines)
 	if(length(revealed_fields) >= safe_tiles)
 		set_game_state(GAME_WON)
 
-/datum/board_game/vore_sweeper/proc/validate_flag_victory()
+/datum/board_game/vore_sweeper/proc/validate_flag_victory() as null
 	var/all_flagged = TRUE
 
 	for(var/mine_key in placed_mines)
@@ -180,15 +180,15 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	set_game_state(GAME_WON)
 
 /// Whether `user` may set the board up (the dealer, before play).
-/datum/board_game/vore_sweeper/proc/can_setup(mob/user)
+/datum/board_game/vore_sweeper/proc/can_setup(mob/user) as num
 	if(user != dealer)
 		return FALSE
 	if(game_state != GAME_SETUP)
 		return FALSE
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_change_grid_size(mob/user, list/params, extra)
-	var/new_grid_size = params["new_grid"]
+/datum/board_game/vore_sweeper/proc/setup_change_grid_size(mob/user, list/params /*: list(text = null|num) */, extra /*: json */) as num
+	var/new_grid_size = num_or_null(params["new_grid"])
 	if(!new_grid_size)
 		return FALSE
 	if(new_grid_size < 4 || new_grid_size > 16)
@@ -197,14 +197,14 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	set_grid_size(new_grid_size)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_change_mine_count(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_change_mine_count(mob/user, list/params /*: list(text = null|num) */, extra /*: json */) as num
 	var/new_mine_count = params["new_mines"]
 	if(!new_mine_count)
 		return FALSE
 	validate_mine_count(new_mine_count, grid_size)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_place_mine(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_place_mine(mob/user, list/params /*: list(text = null|num) */, extra /*: json */) as num
 	if(length(placed_mines) >= mine_count)
 		return FALSE
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
@@ -216,7 +216,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	set_placed_mines_at(key, TRUE)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_remove_mine(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_remove_mine(mob/user, list/params /*: list(text = null|num) */, extra /*: json */) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(length(placed_mines) <= 0)
@@ -228,23 +228,23 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	remove_placed_mines(key)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_auto_place_mines(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_auto_place_mines(mob/user, list/params /*: list(text = json) */, extra /*: json */) as num
 	return auto_place_mines(user)
 
-/datum/board_game/vore_sweeper/proc/setup_auto_place_mines_self(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_auto_place_mines_self(mob/user, list/params /*: list(text = json) */, extra /*: json */) as num
 	return auto_place_mines(user, TRUE)
 
-/datum/board_game/vore_sweeper/proc/setup_clear_all_mines(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_clear_all_mines(mob/user, list/params /*: list(text = json) */, extra /*: json */) as num
 	clear_placed_mines()
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/setup_start_game(mob/user, list/params, extra)
+/datum/board_game/vore_sweeper/proc/setup_start_game(mob/user, list/params /*: list(text = json) */, extra /*: json */) as num
 	set_game_state(GAME_PLAYING)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/reveal_empty_area(x, y)
+/datum/board_game/vore_sweeper/proc/reveal_empty_area(x /*: num */, y /*: num */) as null
 	var/list/to_check = list(list(x, y))
-	var/list/checked = list()
+	var/list/checked /*: list(text = num) */ = list()
 	var/i = 1
 
 	while(i <= length(to_check))
@@ -274,7 +274,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 					if(field_check(nx, ny))
 						to_check += list(list(nx, ny))
 
-/datum/board_game/vore_sweeper/proc/auto_place_mines(mob/user, play)
+/datum/board_game/vore_sweeper/proc/auto_place_mines(mob/user, play as num) as num
 	var/placed = length(placed_mines)
 	if(placed && play)
 		to_chat(user, span_warning("You can't do this while there are mines placed."))
@@ -290,14 +290,14 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 		set_game_state(GAME_PLAYING)
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/field_check(new_x_location, new_y_location)
+/datum/board_game/vore_sweeper/proc/field_check(new_x_location /*: num */, new_y_location /*: num */) as num
 	if(new_x_location < 1 || new_x_location > grid_size)
 		return FALSE
 	if(new_y_location < 1 || new_y_location > grid_size)
 		return FALSE
 	return TRUE
 
-/datum/board_game/vore_sweeper/proc/count_surrounding_mines(x, y)
+/datum/board_game/vore_sweeper/proc/count_surrounding_mines(x as num, y as num) as num
 	var/count = 0
 
 	for(var/dx = -1 to 1)
@@ -313,7 +313,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 
 	return count
 
-/datum/board_game/vore_sweeper/proc/validate_mine_count(mines, size)
+/datum/board_game/vore_sweeper/proc/validate_mine_count(mines as num, size as num) as null
 	var/total_tiles = size * size
 	var/max_mines = round(total_tiles * MAX_MINE_RATE)
 	// Reject non-numeric/sub-1 counts: a negative or zero count would otherwise slip
@@ -328,7 +328,7 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 	parent().atom_say("The grid with [total_tiles] tiles only supports a maximum of [max_mines] mines.")
 	set_mine_count(max_mines)
 
-/datum/board_game/vore_sweeper/proc/validate_coords(x_loc, y_loc)
+/datum/board_game/vore_sweeper/proc/validate_coords(x_loc /*: json */, y_loc /*: json */) as /list /*returns: list(json|text)*/
 
 	if(!isnum(x_loc) || !isnum(y_loc))
 		return null
@@ -345,30 +345,30 @@ CAPABILITIES(/datum/board_game/vore_sweeper)
 #undef MAX_MINE_RATE
 
 /// /datum/board_game/vore_sweeper's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/vore_sweeper/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/vore_sweeper/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("open_field")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_open_field(user, typed, extra) : FALSE
 		if("toggle_flag")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_toggle_flag(user, typed, extra) : FALSE
 	return ..()
 
 /// /datum/board_game/vore_sweeper's "setup" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/vore_sweeper/setup_subaction(action, list/data, mob/user, extra)
+/datum/board_game/vore_sweeper/setup_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra /*: json */)
 	switch(action)
 		if("change_grid_size")
-			var/list/typed = payload_args(src, data, list("new_grid" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("new_grid" = num()))
 			return typed ? setup_change_grid_size(user, typed, extra) : FALSE
 		if("change_mine_count")
-			var/list/typed = payload_args(src, data, list("new_mines" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("new_mines" = num()))
 			return typed ? setup_change_mine_count(user, typed, extra) : FALSE
 		if("place_mine")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? setup_place_mine(user, typed, extra) : FALSE
 		if("remove_mine")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? setup_remove_mine(user, typed, extra) : FALSE
 		if("auto_place_mines")
 			return setup_auto_place_mines(user, list(), extra)

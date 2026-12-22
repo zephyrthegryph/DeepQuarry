@@ -7,21 +7,21 @@
 /datum/unit_test/p2_apc/frame
 	abstract_type = /datum/unit_test/p2_apc/frame
 	var/turf/frame_wall
-	var/frame_wall_was
+	var/frame_wall_was //: path|null
 
-/datum/unit_test/p2_apc/frame/proc/wall_beside(turf/T)
+/datum/unit_test/p2_apc/frame/proc/wall_beside(turf/T) as /turf
 	frame_wall = get_step(T, SOUTH)
 	frame_wall_was = frame_wall.type
 	if(!istype(frame_wall, /turf/simulated/wall))
 		frame_wall.ChangeTurf(/turf/simulated/wall)
 	return frame_wall
 
-/datum/unit_test/p2_apc/frame/proc/restore_wall()
+/datum/unit_test/p2_apc/frame/proc/restore_wall() as null
 	if(frame_wall && frame_wall.type != frame_wall_was)
 		frame_wall.ChangeTurf(frame_wall_was)
 
 /// The APCs of the test area, besides the ones the test made.
-/datum/unit_test/p2_apc/frame/proc/area_apc_count()
+/datum/unit_test/p2_apc/frame/proc/area_apc_count() as num
 	. = 0
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(get_area(A) == p2_area)

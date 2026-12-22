@@ -80,6 +80,22 @@ describe('chat input row', () => {
     expect(model.isOpen).toBe(false);
   });
 
+  it('returns to Say only after a successful send and respects lobby channels', () => {
+    const { model } = setup();
+    for (const channel of ['Radio', 'Me', 'OOC', 'LOOC'] as const) {
+      model.setChannel(channel);
+      expect(model.submit()).toBe(false);
+      expect(model.channel).toBe(channel);
+      model.type('hello');
+      expect(model.submit()).toBe(true);
+      expect(model.channel).toBe('Say');
+    }
+    model.setChannel('OOC');
+    model.type('lobby');
+    expect(model.submit(['OOC'])).toBe(true);
+    expect(model.channel).toBe('OOC');
+  });
+
   it('sends nothing for an empty entry', () => {
     const { model, sent } = setup();
     expect(model.submit()).toBe(false);

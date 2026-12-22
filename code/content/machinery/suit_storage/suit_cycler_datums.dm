@@ -1,6 +1,6 @@
-GLOBAL_LIST_EMPTY(suit_cycler_departments)
-GLOBAL_LIST_EMPTY(suit_cycler_species)
-GLOBAL_LIST_EMPTY(suit_cycler_emagged)
+GLOBAL_LIST_EMPTY(suit_cycler_departments) //: list(/datum/suit_cycler_choice)
+GLOBAL_LIST_EMPTY(suit_cycler_species) //: list(/datum/suit_cycler_choice)
+GLOBAL_LIST_EMPTY(suit_cycler_emagged) //: list(/datum/suit_cycler_choice)
 
 /datum/suit_cycler_choice
 	var/name = null as text|null
@@ -13,10 +13,10 @@ GLOBAL_LIST_EMPTY(suit_cycler_emagged)
 	/// Type path of the helmet to produce
 	var/helmet_becomes //: path|null
 
-/datum/suit_cycler_choice/department/proc/can_refit_helmet(obj/item/clothing/head/helmet/helmet)
+/datum/suit_cycler_choice/department/proc/can_refit_helmet(obj/item/clothing/head/helmet/helmet) as num
 	return helmet && !!helmet_becomes
 
-/datum/suit_cycler_choice/department/proc/do_refit_helmet(obj/item/clothing/head/helmet/helmet)
+/datum/suit_cycler_choice/department/proc/do_refit_helmet(obj/item/clothing/head/helmet/helmet) as null
 	var/obj/item/clothing/tmp = new helmet_becomes()
 	helmet.name = "refitted [tmp.name]"
 	helmet.desc = tmp.desc
@@ -28,10 +28,10 @@ GLOBAL_LIST_EMPTY(suit_cycler_emagged)
 	helmet.set_sprite_sheets_obj(item_rules_of(tmp).sprite_sheets_obj?.Copy())
 	helmet.set_default_worn_icon(worn_of(tmp).worn_icon)
 
-/datum/suit_cycler_choice/department/proc/can_refit_suit(obj/item/clothing/suit/space/suit)
+/datum/suit_cycler_choice/department/proc/can_refit_suit(obj/item/clothing/suit/space/suit) as num
 	return suit && !!suit_becomes
 
-/datum/suit_cycler_choice/department/proc/do_refit_suit(obj/item/clothing/suit/space/suit)
+/datum/suit_cycler_choice/department/proc/do_refit_suit(obj/item/clothing/suit/space/suit) as null
 	var/obj/item/clothing/tmp = new suit_becomes()
 	suit.name = "refitted [tmp.name]"
 	suit.desc = tmp.desc
@@ -311,7 +311,7 @@ GLOBAL_LIST_EMPTY(suit_cycler_emagged)
 
 // Uses same logic as it used to, which is that it bases an assumption of 'we should have custom sprites' on
 // the presence of the species in the sprite_sheets_obj list on the helmet and suit
-/datum/suit_cycler_choice/species/proc/can_refit_to(...)
+/datum/suit_cycler_choice/species/proc/can_refit_to(...) as num
 	for(var/obj/item/clothing/C in args)
 		if(LAZYACCESS(item_rules_of(C).sprite_sheets_obj, name))
 			if(!icon_exists(item_rules_of(C).sprite_sheets_obj[name], C.icon_state))
@@ -319,7 +319,7 @@ GLOBAL_LIST_EMPTY(suit_cycler_emagged)
 
 	return TRUE
 
-/datum/suit_cycler_choice/species/proc/do_refit_to(...)
+/datum/suit_cycler_choice/species/proc/do_refit_to(...) as null
 	for(var/obj/item/clothing/C in args)
 		C.refit_for_species(name)
 

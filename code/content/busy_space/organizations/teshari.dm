@@ -29,7 +29,7 @@
 /datum/lore/organization/gov/teshari/New()
 	..()
 	var/i = 20 //give us twenty random names
-	var/list/first_names = list(
+	var/list/first_names /*: list(text) */ = list(
 			"Leniri's",
 			"Tatani's",
 			"Ninai's",
@@ -48,7 +48,7 @@
 			"Simascha's",
 			"Lisascheca's"
 			)
-	var/list/words = list(
+	var/list/words /*: list(text) */ = list(
 			"Hope",
 			"Venture",
 			"Voyage",

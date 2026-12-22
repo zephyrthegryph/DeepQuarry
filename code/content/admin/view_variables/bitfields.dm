@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(bitfields, generate_bitfields())
+GLOBAL_LIST_INIT(bitfields, generate_bitfields()) //: list(text = list(text = num))
 
 /// Specifies a bitfield for smarter debugging
 /datum/bitfield
@@ -6,22 +6,22 @@ GLOBAL_LIST_INIT(bitfields, generate_bitfields())
 	var/variable as text|null
 
 	/// An associative list of the readable flag and its true value
-	var/list/flags
+	var/list/flags //: list(text = num)
 
 /// Turns /datum/bitfield subtypes into a list for use in debugging
-/proc/generate_bitfields()
-	var/list/bitfields = list()
-	for (var/_bitfield in subtypesof(/datum/bitfield))
+/proc/generate_bitfields() /*returns: list(text = list(text = num))*/
+	var/list/bitfields /*: list(text = list(text = num)) */ = list()
+	for (var/_bitfield /*: path /datum/bitfield */ in subtypesof(/datum/bitfield))
 		var/datum/bitfield/bitfield = new _bitfield
 		bitfields[bitfield.variable] = bitfield.flags
 	return bitfields
 
 /// Returns an associative list of bitflag name -> number for all valid bitflags in the passed in field
-/proc/get_valid_bitflags(var_name)
+/proc/get_valid_bitflags(var_name as text) as /list /*returns: list(text = num)*/
 	return GLOB.bitfields[var_name] || list()
 
-/proc/get_random_bitflag(var_name)
-	var/list/flags = get_valid_bitflags(var_name)
+/proc/get_random_bitflag(var_name as text) as num
+	var/list/flags /*: list(text = num) */ = get_valid_bitflags(var_name)
 	if(!length(flags))
 		return
 	var/name = pick(flags)

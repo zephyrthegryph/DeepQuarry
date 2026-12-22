@@ -11,7 +11,7 @@
 /datum/robot_component
 	var/name as text|null
 	/// ROBOT_SLOT_* this component occupies.
-	var/slot
+	var/slot //: text|null
 	/// ROBOT_PART_INSTALLED / _MISSING / _DESTROYED.
 	var/installed = ROBOT_PART_MISSING as num
 	/// Set by the robot's power ledger: TRUE while the bus delivers power.
@@ -29,7 +29,7 @@
 	var/internal = FALSE as num
 	var/mob/living/silicon/robot/owner
 	/// The item type that installs into this slot.
-	var/external_type = null //: path|null
+	var/external_type = null //: path /obj/item/robot_parts/robot_component|null
 	/// The installed item (part, cell, or fried remains). Null for internal parts.
 	var/obj/item/wrapped = null
 
@@ -37,13 +37,13 @@ CAPABILITIES(/datum/robot_component)
 	ref_one(nameof(owner), /mob/living/silicon/robot)
 	owns_one(nameof(wrapped), /obj/item)
 
-/datum/robot_component/New(mob/living/silicon/robot/R, new_slot)
+/datum/robot_component/New(mob/living/silicon/robot/R, new_slot as text)
 	rel_set(src, nameof(owner), R)
 	slot = new_slot
 
 
 /// Put `part` into this slot. Afflictions the part carried rejoin the body here.
-/datum/robot_component/proc/install(obj/item/part)
+/datum/robot_component/proc/install(obj/item/part) as null
 	if(part)
 		own_move(part, src, nameof(wrapped))
 	set_installed(ROBOT_PART_INSTALLED)
@@ -60,7 +60,7 @@ CAPABILITIES(/datum/robot_component)
 
 /// Take the part out of this slot. Its afflictions leave with it.
 /// Returns the removed item.
-/datum/robot_component/proc/uninstall()
+/datum/robot_component/proc/uninstall() as /obj/item
 	SHOULD_CALL_PARENT(TRUE)
 	. = wrapped
 	carry_afflictions_out()
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/robot_component)
 
 /// Threshold event: the part is fried. The remains stay installed (and keep
 /// the load located here) until they are pried out.
-/datum/robot_component/proc/destroy()
+/datum/robot_component/proc/destroy() as null
 	SHOULD_CALL_PARENT(TRUE)
 	var/brokenstate = "broken"
 	if(istype(wrapped, /obj/item/robot_parts/robot_component))
@@ -95,32 +95,32 @@ CAPABILITIES(/datum/robot_component)
 // --- Located damage -------------------------------------------------------------
 // Physical load = dents and breaches; thermal load = burnt wiring.
 
-/datum/robot_component/proc/get_robot_body()
+/datum/robot_component/proc/get_robot_body() as /datum/body/simple/machine/robot
 	var/datum/body/simple/machine/robot/B = owner?.body
 	return istype(B) ? B : null
 
 /// Structural damage (dents, breaches) located on this part.
-/datum/robot_component/proc/get_structural_damage()
+/datum/robot_component/proc/get_structural_damage() as num
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	return B ? B.component_load(src, INJURY_CATEGORY_PHYSICAL) : 0
 
 /// Wiring damage located on this part.
-/datum/robot_component/proc/get_wiring_damage()
+/datum/robot_component/proc/get_wiring_damage() as num
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	return B ? B.component_load(src, INJURY_CATEGORY_THERMAL) : 0
 
 /// Every point of load located on this part.
-/datum/robot_component/proc/get_total_damage()
+/datum/robot_component/proc/get_total_damage() as num
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	return B ? B.component_load(src) : 0
 
 /// Every affliction located on this part (load and synthetic faults).
-/datum/robot_component/proc/get_afflictions()
+/datum/robot_component/proc/get_afflictions() as /list /*returns: list(/datum/affliction)*/
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	return B ? B.afflictions_at(src) : list()
 
 /// Admin tool: cure everything located on this part.
-/datum/robot_component/proc/clear_located_damage()
+/datum/robot_component/proc/clear_located_damage() as null
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	if(!B)
 		return
@@ -131,7 +131,7 @@ CAPABILITIES(/datum/robot_component)
 
 /// Admin tool: replace the located load with exact amounts. Bypasses
 /// mitigation: the damage already happened.
-/datum/robot_component/proc/set_located_damage(structural, wiring)
+/datum/robot_component/proc/set_located_damage(structural as num, wiring as num) as null
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	if(!B)
 		return
@@ -149,18 +149,18 @@ CAPABILITIES(/datum/robot_component)
 /// Called by the robot body whenever load located here changes. An installed
 /// part whose load reaches max_damage is destroyed; otherwise its graded
 /// function may have changed.
-/datum/robot_component/proc/on_integrity_changed()
+/datum/robot_component/proc/on_integrity_changed() as null
 	if(installed == ROBOT_PART_INSTALLED && get_total_damage() >= max_damage)
 		destroy()
 		return
 	owner?.on_part_changed(src)
 
 /// Move this slot's afflictions onto the part leaving it.
-/datum/robot_component/proc/carry_afflictions_out()
+/datum/robot_component/proc/carry_afflictions_out() as null
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	if(!B)
 		return
-	var/list/leaving = B.afflictions_at(src)
+	var/list/leaving /*: list(/datum/affliction) */ = B.afflictions_at(src)
 	if(!length(leaving))
 		return
 	for(var/datum/affliction/A as anything in leaving)
@@ -175,7 +175,7 @@ CAPABILITIES(/datum/robot_component)
 	B.on_status_changed()
 
 /// Afflictions the installed part carried rejoin the body at this slot.
-/datum/robot_component/proc/restore_carried_afflictions()
+/datum/robot_component/proc/restore_carried_afflictions() as null
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	if(!B || !wrapped)
 		return
@@ -189,28 +189,28 @@ CAPABILITIES(/datum/robot_component)
 
 // --- Function -------------------------------------------------------------------
 
-/datum/robot_component/proc/is_intact()
+/datum/robot_component/proc/is_intact() as num
 	return installed == ROBOT_PART_INSTALLED && get_total_damage() < max_damage
 
-/datum/robot_component/proc/is_powered()
+/datum/robot_component/proc/is_powered() as num
 	return is_intact() && (!idle_usage || powered)
 
-/datum/robot_component/proc/is_functioning()
+/datum/robot_component/proc/is_functioning() as num
 	return toggled && is_powered()
 
 /// Graded function 0..1: 1 - load/max for a working part, 0 for a missing,
 /// destroyed, unpowered or disabled one.
-/datum/robot_component/proc/function()
+/datum/robot_component/proc/function() as num
 	if(!is_functioning())
 		return 0
 	return clamp(1 - get_total_damage() / max_damage, 0, 1)
 
 /// Joules this part draws every Life cycle while switched on.
-/datum/robot_component/proc/idle_draw()
+/datum/robot_component/proc/idle_draw() as num
 	return (toggled && is_intact()) ? idle_usage : 0
 
 /// Ledger state change. Only the robot's power system calls this.
-/datum/robot_component/proc/set_powered(new_state)
+/datum/robot_component/proc/set_powered(new_state as num) as num
 	if(powered == new_state)
 		return FALSE
 	powered = new_state
@@ -284,7 +284,7 @@ CAPABILITIES(/datum/robot_component)
 	max_damage = 60
 
 /// Circulation 0..1: loop integrity reduced by an open coolant leak.
-/datum/robot_component/cooling/proc/circulation()
+/datum/robot_component/cooling/proc/circulation() as num
 	. = function()
 	var/datum/body/simple/machine/robot/B = get_robot_body()
 	var/datum/affliction/leak = B?.find_affliction(/datum/affliction/synthetic/coolant_leak, src)
@@ -321,7 +321,7 @@ TYPE_TABLE_DECLARE(/mob/living/silicon/robot, robot_component_types, list( \
 
 /// Build the slot list. External parts are created installed; internal parts
 /// are always present; the power slot waits for set_cell().
-/mob/living/silicon/robot/proc/initialize_components()
+/mob/living/silicon/robot/proc/initialize_components() as null
 	var/list/types = TYPE_TABLE_GET(src, robot_component_types)
 	components = new /list(ROBOT_SLOT_COUNT) // ALLOW(ownership): a fresh positional slot table (nulls only); each part is adopted by own_put() below
 	for(var/slot in 1 to ROBOT_SLOT_COUNT)
@@ -335,21 +335,21 @@ TYPE_TABLE_DECLARE(/mob/living/silicon/robot, robot_component_types, list( \
 		else if(C.external_type)
 			C.install(new C.external_type)
 
-/mob/living/silicon/robot/proc/get_component(slot)
+/mob/living/silicon/robot/proc/get_component(slot as num) as /datum/robot_component
 	return LAZYACCESS(components, slot)
 
-/mob/living/silicon/robot/proc/is_component_functioning(slot)
+/mob/living/silicon/robot/proc/is_component_functioning(slot as num) as num
 	var/datum/robot_component/C = LAZYACCESS(components, slot)
 	return C?.is_functioning()
 
 /// Graded function of a slot, 0..1.
-/mob/living/silicon/robot/proc/component_function(slot)
+/mob/living/silicon/robot/proc/component_function(slot as num) as num
 	var/datum/robot_component/C = LAZYACCESS(components, slot)
 	return C ? C.function() : 0
 
 /// Spend a part's per-action power (a transmission, a step). FALSE if the
 /// part isn't working or the bus can't pay.
-/mob/living/silicon/robot/proc/use_component(slot)
+/mob/living/silicon/robot/proc/use_component(slot as num) as num
 	var/datum/robot_component/C = LAZYACCESS(components, slot)
 	if(!C?.is_functioning())
 		return FALSE
@@ -363,7 +363,7 @@ TYPE_TABLE_DECLARE(/mob/living/silicon/robot, robot_component_types, list( \
 /datum/carried_afflictions
 	/// The removed part carrying them.
 	var/obj/item/holder
-	var/list/afflictions
+	var/list/afflictions //: list(/datum/affliction)
 
 CAPABILITIES(/datum/carried_afflictions)
 	ref_one(nameof(holder), /obj/item)
@@ -376,7 +376,7 @@ CAPABILITIES(/datum/carried_afflictions)
 /obj/item/var/datum/carried_afflictions/carried_afflictions
 
 /// Other silicons preserve the module action's successful no-op.
-/mob/living/silicon/proc/equip_item_from_module(obj/item/I)
+/mob/living/silicon/proc/equip_item_from_module(obj/item/I) as num
 	return OP_OK
 
 /// A robot activates the selected module item, then updates its module display.
@@ -387,17 +387,17 @@ CAPABILITIES(/datum/carried_afflictions)
 
 /// Pinned in the saved state (code/datums/state/codecs.dm, /datum/state_codec/pinned).
 
-/datum/carried_afflictions/proc/take(list/incoming)
+/datum/carried_afflictions/proc/take(list/incoming /*: list(/datum/affliction) */) as null
 	for(var/datum/affliction/A as anything in incoming)
 		rel_add(src, nameof(afflictions), A)
 
 /// Hand the afflictions back and forget them.
-/datum/carried_afflictions/proc/release()
+/datum/carried_afflictions/proc/release() as /list /*returns: list(/datum/affliction)*/
 	// rel_take_all() empties `afflictions` in place: hand back the detached members it returns.
 	return rel_take_all(src, nameof(afflictions))
 
 /// Structural load the part carries (examine, installing checks).
-/datum/carried_afflictions/proc/carried_load()
+/datum/carried_afflictions/proc/carried_load() as num
 	. = 0
 	for(var/datum/affliction/A as anything in afflictions)
 		if(istype(A, /datum/affliction/load))
@@ -413,7 +413,7 @@ CAPABILITIES(/datum/carried_afflictions)
 	MATERIAL_BULK(MAT_STEEL, 1000)
 
 /obj/item/broken_device/random
-	var/static/list/possible_icons = list("binradio_broken",
+	var/static/list/possible_icons = list("binradio_broken", //: list(text)
 									"motor_broken",
 									"armor_broken",
 									"camera_broken",
@@ -424,7 +424,7 @@ CAPABILITIES(/obj/item/broken_device/random)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/broken_device/random/proc/roll_icon_state(datum/roller/R)
+/obj/item/broken_device/random/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(possible_icons)
 
 /obj/item/robot_parts/robot_component

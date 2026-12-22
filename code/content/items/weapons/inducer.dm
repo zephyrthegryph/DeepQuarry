@@ -10,7 +10,7 @@
 	)
 
 	var/powertransfer = 1000 as num //Transfer per time when charging something
-	var/cell_type = /obj/item/cell/high //Type of cell to spawn in it
+	var/cell_type = /obj/item/cell/high /* Type of cell to spawn in it */ //: path /obj/item/cell|null
 	var/charge_guns = FALSE as num //Can it charge guns?
 
 	var/obj/item/cell/cell
@@ -23,7 +23,7 @@
 	opened = TRUE
 
 
-/obj/item/inducer/proc/induce(obj/item/cell/target, coefficient)
+/obj/item/inducer/proc/induce(obj/item/cell/target, coefficient) as null
 	var/totransfer = min(cell.charge,(powertransfer * coefficient))
 	var/transferred = target.give(totransfer)
 	cell.use(transferred)
@@ -31,13 +31,13 @@
 /obj/item/inducer/get_cell()
 	return cell
 
-/obj/item/inducer/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/inducer/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(stance == I_HURT)
 		return ..()
 	else
 		return ITEM_INTERACT_FAILURE //No accidental bludgeons!
 
-/obj/item/inducer/afterattack(atom/A, mob/living/carbon/user, proximity, click_parameters, stance = I_HURT)
+/obj/item/inducer/afterattack(atom/A, mob/living/carbon/user, proximity as num, click_parameters as text, stance = I_HURT as text)
 	if(stance == I_HURT)
 		return ..()
 
@@ -49,7 +49,7 @@
 
 	return ..()
 
-/obj/item/inducer/proc/cantbeused(mob/user)
+/obj/item/inducer/proc/cantbeused(mob/user) as num
 	if(!user.IsAdvancedToolUser())
 		to_chat(user, span_warning("You don't have the dexterity to use [src]!"))
 		return TRUE
@@ -65,7 +65,7 @@
 
 
 /// Old attackby.
-/obj/item/inducer/proc/interaction_item(datum/act/op/A)
+/obj/item/inducer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/inducer)
 	op("induce", ai(), takes("charged", "charging", "coefficient", "beam", "filter", "progress"), wait(2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY, repeats = proc_value(PROC_REF(recharge_more)), after_step = PROC_REF(recharge_pulse)), on_interrupt(PROC_REF(recharge_end)), then(PROC_REF(recharge_end)))
 	owns_one(nameof(cell), starts = nameof(cell_type), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/inducer/proc/screwdriver_used(datum/act/op/A)
+/obj/item/inducer/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, 1)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/inducer)
 	to_chat(user, span_notice("You [opened ? "open" : "close"] the battery compartment."))
 	return OP_OK
 
-/obj/item/inducer/proc/recharge(atom/movable/A, mob/user)
+/obj/item/inducer/proc/recharge(atom/movable/A, mob/user) as num
 	if(!isturf(A) && user.loc == A)
 		return FALSE
 	if(recharging)
@@ -162,12 +162,12 @@ CAPABILITIES(/obj/item/inducer)
 	recharging = FALSE
 
 /// Another pulse follows while the cell being charged is not full and the inducer still has charge.
-/obj/item/inducer/proc/recharge_more(datum/act/op/A)
+/obj/item/inducer/proc/recharge_more(datum/act/op/A) as num
 	var/obj/item/cell/C = A.arg("charging")
 	return !QDELETED(C) && cell?.charge && C.charge < C.maxcharge
 
 /// One pulse: charge moves from the inducer's cell to the one being charged.
-/obj/item/inducer/proc/recharge_pulse(datum/act/op/A)
+/obj/item/inducer/proc/recharge_pulse(datum/act/op/A) as null
 	if(!cell?.charge)
 		return
 	var/obj/item/cell/C = A.arg("charging")
@@ -180,13 +180,13 @@ CAPABILITIES(/obj/item/inducer)
 	var/list/progress = A.arg("progress")
 	progress["done_any"] = TRUE
 
-/obj/item/inducer/proc/recharge_end(datum/act/op/A)
+/obj/item/inducer/proc/recharge_end(datum/act/op/A) as num
 	var/list/progress = A.arg("progress")
 	recharge_finish(A.actor, A.arg("charged"), A.arg("beam"), A.arg("filter"), progress?["done_any"])
 	return OP_OK
 
 /// The charging is over (done, stopped or never started): the beam and the outline go, and the user hears of a charge that happened.
-/obj/item/inducer/proc/recharge_finish(mob/user, atom/A, datum/beam/charge_beam, filter, done_any)
+/obj/item/inducer/proc/recharge_finish(mob/user, atom/A, datum/beam/charge_beam, filter /*: /dm_filter */, done_any as num) as null
 	spent(charge_beam)
 	if(A)
 		A.filters -= filter
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/inducer)
 	recharging = FALSE
 
 /// Old attack_self.
-/obj/item/inducer/proc/interaction_self(datum/act/op/A)
+/obj/item/inducer/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(opened && cell)
 		act_message(user, src, MSG_SELF(span_notice("You remove [cell].")), MSG_OTHERS(span_notice("%U% removes [cell] from %T%!")))
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/inducer)
 	if(opened)
 		. += span_notice("Its battery compartment is open.")
 
-/obj/item/inducer/proc/appearance_compartment()
+/obj/item/inducer/proc/appearance_compartment() as text
 	if(!opened)
 		return ""
 	return cell ? "bat" : "nobat"
@@ -265,16 +265,16 @@ CAPABILITIES(/obj/item/cell/standin)
 	ref_one(nameof(hume), /mob/living/carbon/human)
 
 /// The stand-in can only exist for its actual human constructor source.
-/obj/item/cell/standin/proc/has_human_source()
+/obj/item/cell/standin/proc/has_human_source() as num
 	return istype(hume, /mob/living/carbon/human)
 
 
 /// Setup: the stand-in holds what its human has eaten, up to what a new body starts with.
-/obj/item/cell/standin/proc/charge_from_hume()
+/obj/item/cell/standin/proc/charge_from_hume() as null
 	set_charge(nutrition_of(hume))
 	set_maxcharge(hume.starting_nutrition())
 
-/obj/item/cell/standin/give(amount)
+/obj/item/cell/standin/give(amount as num)
 	. = ..(amount * NUTRITION_COEFF) //Shrink amount to store
 	hume().adjust_nutrition(.) //Add the amount we really stored
 	. /= NUTRITION_COEFF //Inflate amount to take from the giver

@@ -16,8 +16,8 @@ CAPABILITIES(/obj/item/reagent_containers/glass/bottle/precursor)
 	setup(PROC_REF(roll_stock_traces))
 
 /// The bottle's contents are re-poured as stock with its source's traces: the stock a little under the bottle's volume, the traces beside it.
-/obj/item/reagent_containers/glass/bottle/precursor/proc/roll_stock_traces()
-	var/list/stock = list()
+/obj/item/reagent_containers/glass/bottle/precursor/proc/roll_stock_traces() as null
+	var/list/stock /*: list(text = num) */ = list()
 	for(var/datum/reagent/R as anything in reagents.reagent_list)
 		stock[R.id] = R.volume
 	reagents.clear_reagents()

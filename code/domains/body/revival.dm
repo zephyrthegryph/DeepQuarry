@@ -6,7 +6,7 @@
 /// Can this mob come back? Returns null when it can, or the reason it can't (a short string).
 /// REVIVE_IGNORE_WINDOW skips the revival window (brain decay, brain stem, husk, vital organs);
 /// lethal injuries always refuse.
-/mob/living/proc/can_return_from_death(flags = NONE as num)
+/mob/living/proc/can_return_from_death(flags = NONE as num) as text
 	if(QDELETED(src))
 		return "deleted"
 	if(stat != DEAD)
@@ -21,7 +21,7 @@
 
 /// Why the revival window is closed for this mob, or null if it is open. Subtypes with a brain
 /// or other time-limited organs override.
-/mob/living/proc/revival_window_refusal()
+/mob/living/proc/revival_window_refusal() as text
 	return null
 
 /mob/living/carbon/human/revival_window_refusal()
@@ -44,7 +44,7 @@
 	return null
 
 /// Deciseconds of biological time left to revive this dead mob, or null when nothing limits it.
-/mob/living/proc/revival_window_left()
+/mob/living/proc/revival_window_left() as num
 	return null
 
 /mob/living/carbon/human/revival_window_left()
@@ -52,14 +52,15 @@
 	return istype(brain) ? brain.defib_window_left() : null
 
 /// The defib window stops running down (and starts recovering) at revival (audit D10).
-/mob/living/carbon/human/on_revived(reason, datum/source)
+/mob/living/carbon/human/on_revived(reason as text, datum/source)
 	. = ..()
-	var/obj/item/organ/internal/brain/brain = organ_in(O_BRAIN)
-	if(istype(brain))
+	var/obj/item/organ/selected_organ = organ_in(O_BRAIN)
+	if(istype(selected_organ, /obj/item/organ/internal/brain))
+		var/obj/item/organ/internal/brain/brain = selected_organ
 		brain.sync_defib_window()
 
 /// REVIVE_RESTORE: rebuild what would refuse a revival. The base mob has nothing to rebuild.
-/mob/living/proc/restore_for_revival()
+/mob/living/proc/restore_for_revival() as null
 	log_game("REVIVE RESTORE: [key_name(src)] ([type]) rebuilt for revival.")
 
 /// Humans: replace missing vital organs, clear brain death, decay, husking and brain-stem damage.
@@ -67,7 +68,7 @@
 	..()
 	for(var/organ_tag in species.has_organ)
 		var/organ_type = species.has_organ[organ_tag]
-		var/obj/item/organ/prototype = organ_type
+		var/obj/item/organ/prototype /*: path /obj/item/organ */ = organ_type
 		if(!initial(prototype.vital) || organ_in(organ_tag))
 			continue
 		// Born inside us, the organ places itself (ledger attach hook); set_organ_tag() rekeys
@@ -79,8 +80,9 @@
 	restore_all_organs()
 	for(var/obj/item/organ/internal/I in internal_organ_list())
 		I.rejuvenate()
-	var/obj/item/organ/internal/brain/brain = organ_in(O_BRAIN)
-	if(istype(brain))
+	var/obj/item/organ/selected_organ = organ_in(O_BRAIN)
+	if(istype(selected_organ, /obj/item/organ/internal/brain))
+		var/obj/item/organ/internal/brain/brain = selected_organ
 		brain.set_status(brain.status & ~ORGAN_DEAD)
 		brain.set_damage(0)
 		brain.reset_defib_window()
@@ -90,7 +92,7 @@
 
 /// Vore reform: the stored body comes back fully restored, never refused. Rebuild what would
 /// refuse (REVIVE_RESTORE), revive through the one path, then heal to rejuvenate level.
-/mob/living/carbon/human/proc/reform_restore(reason, datum/source)
+/mob/living/carbon/human/proc/reform_restore(reason as text, datum/source) as null
 	if(stat == DEAD)
 		var/revived = return_from_death(reason, source, REVIVE_RESTORE | REVIVE_IGNORE_WINDOW | REVIVE_HEAL)
 		if(revived != TRUE)
@@ -100,7 +102,7 @@
 /// The only way a dead mob becomes alive. Returns TRUE on success, or the refusal reason (a
 /// string) from can_return_from_death(). `reason` is logged; `source` is what did it (defib,
 /// spell, admin, reagent). `flags` are REVIVE_* (code/defines/content/vital_state.dm).
-/mob/living/proc/return_from_death(reason, datum/source, flags = NONE as num)
+/mob/living/proc/return_from_death(reason as text, datum/source, flags = NONE as num) as num|text
 	// 0. A refusal has no side effects: what no healing could change is refused before any is done.
 	var/early_refusal = QDELETED(src) ? "deleted" : (stat != DEAD ? "not dead" : null)
 	if(early_refusal)
@@ -155,6 +157,6 @@
 
 /// Subtype contributions to coming back: undo what on_death() did (verbs, density, glow, camera
 /// and cult vision). The mob is already alive and listed as living.
-/mob/living/proc/on_revived(reason, datum/source)
+/mob/living/proc/on_revived(reason as text, datum/source) as null
 	SHOULD_CALL_PARENT(TRUE)
 	GLOB.cultnet.updateVisibility(src, 0)

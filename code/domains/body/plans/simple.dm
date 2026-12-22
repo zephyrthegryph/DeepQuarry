@@ -9,7 +9,7 @@
 /// A hit always lands as immediate load. A named affliction additionally
 /// takes hold (if it can exist on this plan) and harms over time through its
 /// simple_load_rate — a spider bite hurts now AND the venom keeps working.
-/datum/body/simple/receive_injury(kind, amount, target, atom/source, affliction_type, flags)
+/datum/body/simple/receive_injury(kind as num, amount as num, target /*: text|/obj/item/organ|/datum/robot_component|null */, datum/source, affliction_type /*: path */, flags as num)
 	if(affliction_type)
 		afflict(affliction_type)?.receive_injury(amount, kind, source)
 	var/load_type = simple_load_type_for(kind, owner.biology)
@@ -39,7 +39,7 @@
 	evaluate_status()
 
 /// Load afflictions carry the injury; other afflictions only describe it.
-/datum/body/simple/injury_load(category)
+/datum/body/simple/injury_load(category as num)
 	. = 0
 	for(var/datum/affliction/load/L in afflictions)
 		if(L.injury_category == category)
@@ -47,7 +47,7 @@
 
 
 /// Load affliction for an injury category (for afflictions harming over time).
-/proc/simple_load_type_for_category(category, biology)
+/proc/simple_load_type_for_category(category as num|text, biology as num) /*returns: path*/
 	switch(category)
 		if(INJURY_CATEGORY_PHYSICAL, INJURY_CATEGORY_NEURAL)
 			return simple_load_type_for(INJURY_BLUNT, biology)
@@ -61,7 +61,7 @@
 
 /// Which load affliction an injury kind feeds, or null if this biology is
 /// immune to it.
-/proc/simple_load_type_for(kind, biology)
+/proc/simple_load_type_for(kind as num, biology as num) /*returns: path*/
 	var/synthetic = (biology & (BIOLOGY_SYNTHETIC | BIOLOGY_NANOFORM)) && !(biology & BIOLOGY_ORGANIC)
 	switch(kind)
 		if(INJURY_BLUNT, INJURY_CUT, INJURY_PIERCE, INJURY_NEURAL, INJURY_DIGESTION)
@@ -94,7 +94,7 @@
 	return
 
 /// Simple bodies have nothing to restore beyond clearing afflictions.
-/datum/body/proc/restore()
+/datum/body/proc/restore() as null
 	return
 
 
@@ -118,12 +118,12 @@
 /datum/affliction/load/load_value()
 	return load
 
-/datum/affliction/load/receive_injury(amount as num, kind, atom/source)
+/datum/affliction/load/receive_injury(amount as num, kind as num, datum/source)
 	set_load(load + amount)
 	sync_severity()
 	return amount
 
-/datum/affliction/load/receive_treatment(amount)
+/datum/affliction/load/receive_treatment(amount as num)
 	var/treated = min(amount, load)
 	set_load(load - treated)
 	if(load <= 0)
@@ -133,7 +133,7 @@
 	return treated
 
 /// Severity is a display-only percentage of the owner's endurance.
-/datum/affliction/load/proc/sync_severity()
+/datum/affliction/load/proc/sync_severity() as null
 	var/max_load = owner?.get_endurance()
 	set_severity(max_load ? load / max_load * 100 : 0)
 	if(body)
@@ -141,7 +141,7 @@
 
 /// Load is the state: every treatment, continuous (reagents in a creature's
 /// holder) or instant (mend), comes straight off it.
-/datum/affliction/load/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/load/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	return receive_treatment(amount)
 
 /// Load afflictions don't progress on their own.
@@ -174,7 +174,7 @@
 // Simple creatures have no respiration model (their physiology queries return
 // null): unsuitable air and suffocation arrive as explicit debt, carried as load.
 
-/datum/body/simple/add_oxygen_debt(amount, source)
+/datum/body/simple/add_oxygen_debt(amount as num, source /*: /atom|text */)
 	if(amount <= 0 || !(owner.biology & BIOLOGY_ORGANIC))
 		return 0
 	var/datum/affliction/load/L = afflict(/datum/affliction/load/hypoxia)
@@ -186,6 +186,6 @@
 	var/datum/affliction/load/L = find_affliction(/datum/affliction/load/hypoxia)
 	return L ? L.load : 0
 
-/datum/body/simple/pay_oxygen_debt(amount)
+/datum/body/simple/pay_oxygen_debt(amount as num)
 	var/datum/affliction/load/L = find_affliction(/datum/affliction/load/hypoxia)
 	return L ? L.receive_treatment(amount) : 0

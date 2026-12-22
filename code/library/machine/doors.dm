@@ -16,12 +16,12 @@
 MSG_DEF_SELF(door/denied, "Access denied.")
 MSG_DEF_SELF(door/unpowered, "It has no power.")
 
-CAPABILITY_TYPE(doors, CAP_DOORS, /datum/capability/lib/doors, key = NONE, open = "open", close = "close")
+CAPABILITY_TYPE(doors, CAP_DOORS, /datum/capability/lib/doors, key = NONE, open /*: text */ = "open", close /*: text */ = "close")
 
 /datum/capability/lib/doors
 
 /datum/capability/lib/doors/entries()
-	var/list/by_touch = list(inputs(hand(), item(/obj/item)), \
+	var/list/by_touch /*: list(/datum/entry|/datum/entry/part|null) */ = list(inputs(hand(), item(/obj/item)), \
 		when(not(nameof(/obj/machinery/door::operating))), \
 		when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), \
 		needs(req_access(), req_is(STAT_OPERABLE, because = MSG(door/unpowered))), \
@@ -32,20 +32,20 @@ CAPABILITY_TYPE(doors, CAP_DOORS, /datum/capability/lib/doors, key = NONE, open 
 		on_op("doors.open", then(CAP_PROC(denied)), outcome = ACT_REFUSED))
 
 /// The touch worked: the door's own mechanism opens it.
-/datum/capability/lib/doors/proc/open_door(datum/act/op/A)
+/datum/capability/lib/doors/proc/open_door(datum/act/op/A) as num
 	var/obj/machinery/door/D = A.holder
 	D.add_fingerprint(A.actor)
 	call_named(D, open, FALSE)
 	return OP_OK
 
-/datum/capability/lib/doors/proc/close_door(datum/act/op/A)
+/datum/capability/lib/doors/proc/close_door(datum/act/op/A) as num
 	var/obj/machinery/door/D = A.holder
 	D.add_fingerprint(A.actor)
 	call_named(D, close, FALSE)
 	return OP_OK
 
 /// The touch was refused (no access, no power): a closed door flashes its denial.
-/datum/capability/lib/doors/proc/denied(datum/act/A)
+/datum/capability/lib/doors/proc/denied(datum/act/A) as null
 	var/obj/machinery/door/D = A.holder
 	if(istype(D) && D.density)
 		D.do_animate("deny")

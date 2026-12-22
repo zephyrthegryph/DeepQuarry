@@ -44,11 +44,11 @@
 // --- The trigger: a shock on a body prone to seizures --------------------------------------------------------------
 
 /// The shock (an injury's applied amount) a body needs to take to seize: lower the more prone it is.
-/mob/living/proc/seizure_threshold()
+/mob/living/proc/seizure_threshold() as num
 	return max(0, SEIZURE_BASE_THRESHOLD - seizure_proneness * SEIZURE_PRONENESS_SCALE)
 
 /// A shock of `amount` landed. Seizes the patient when they are prone and it reaches the threshold; returns TRUE when it did.
-/mob/living/proc/seizure_from_shock(amount)
+/mob/living/proc/seizure_from_shock(amount as num) as num
 	if(!body || stat == DEAD || seizure_proneness <= 0 || amount < SEIZURE_MIN_SHOCK)
 		return FALSE
 	var/threshold = seizure_threshold()
@@ -66,14 +66,14 @@ CAPABILITIES_PART(/mob/living/carbon, seizure)
 	on_notice(/datum/notice/living_status_stun, then(PROC_REF(seizure_notice_stunned)))
 
 /// An injury landed: a shock may seize a prone body.
-/mob/living/carbon/proc/seizure_notice_injured(datum/act/notice/A)
+/mob/living/carbon/proc/seizure_notice_injured(datum/notice/living_injured/A) as null
 	var/datum/notice/living_injured/event = A
 	if(event.kind != INJURY_ELECTRIC || event.applied <= 0)
 		return
 	seizure_from_shock(event.applied)
 
 /// A stun is about to land (its notice is announced before it applies): a stun is a shock too, and may seize a prone body.
-/mob/living/carbon/proc/seizure_notice_stunned(datum/act/notice/A)
+/mob/living/carbon/proc/seizure_notice_stunned(datum/notice/living_status_stun/A) as null
 	var/datum/notice/living_status_stun/event = A
 	if(event.amount <= 0)
 		return

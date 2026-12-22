@@ -10,7 +10,7 @@
 	verbpath = /mob/living/carbon/human/proc/changeling_bioelectrogenesis
 
 //Recharge whatever's in our hand, or shock people.
-/mob/living/carbon/human/proc/changeling_bioelectrogenesis()
+/mob/living/carbon/human/proc/changeling_bioelectrogenesis() as num
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 
@@ -60,7 +60,7 @@
 		else
 			//This checks both the active hand, and the contents of the active hand's held item.
 			var/success = FALSE
-			var/list/L = new() //We make a new list to avoid copypasta.
+			var/list/L /*: list(/obj/item/cell) */ = new() //We make a new list to avoid copypasta.
 
 			//Check our hand.
 			if(istype(held_item,/obj/item/cell))
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/electric_hand)
 	agony_amount = 80
 	electrocute_amount = 20
 
-/obj/item/electric_hand/proc/charge_initial_hand()
+/obj/item/electric_hand/proc/charge_initial_hand() as null
 	if(ismob(loc))
 		visible_message(span_warning("Electrical arcs form around [loc.name]\'s hand!"),
 		span_warning("We store a charge of electricity in our hand."),
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/item/electric_hand)
 		var/T = get_turf(src)
 		new /obj/effect/effect/sparks(T)
 
-/obj/item/electric_hand/afterattack(atom/target, mob/living/carbon/human/user, proximity)
+/obj/item/electric_hand/afterattack(atom/target, mob/living/carbon/human/user, proximity as num)
 	if(!target)
 		return
 	if(!proximity)

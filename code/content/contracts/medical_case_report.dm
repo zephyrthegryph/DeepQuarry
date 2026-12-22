@@ -11,7 +11,7 @@
 	max_simultaneous = 32
 	contract_type = /datum/contract/medical_case_report
 
-/datum/contract_definition/medical_rare_case/is_available(list/context)
+/datum/contract_definition/medical_rare_case/is_available(list/context /*: list(text = json|path|/datum) */)
 	var/mob/living/carbon/human/subject = SScontracts.resolve_subject(context?["target_ref"])
 	if(!istype(subject) || subject.stat == DEAD || !subject.mind?.assigned_role)
 		return FALSE
@@ -27,7 +27,7 @@
 	var/datum/contract/medical_case_report/report = contract
 	return istype(report) && (report.consent_time || is_available(report.offer_context))
 
-/datum/contract_definition/medical_rare_case/configure_contract(datum/contract/contract, list/context)
+/datum/contract_definition/medical_rare_case/configure_contract(datum/contract/contract, list/context /*: list(text = json|path|/datum) */)
 	var/datum/contract/medical_case_report/report = contract
 	report.department = DEPARTMENT_MEDICAL
 	report.station_share = 0.2
@@ -39,24 +39,24 @@
 	report.initialize_case(context)
 
 /datum/contract/medical_case_report
-	var/target_ref
-	var/target_name
-	var/target_condition_type
-	var/target_condition_name
+	var/target_ref //: text|null
+	var/target_name //: text|null
+	var/target_condition_type //: path|null
+	var/target_condition_name //: text|null
 	var/consent_time = 0 as num
 	var/tmp/obj/item/paper/consent_record
-	var/consent_evidence_id
+	var/consent_evidence_id //: text|null
 	var/datum/contract_requirement/event_count/evidence_requirement
 
 CAPABILITIES(/datum/contract/medical_case_report)
 	ref_one(nameof(consent_record), /obj/item/paper)
 	ref_one(nameof(evidence_requirement), /datum/contract_requirement/event_count)
 
-/datum/contract/medical_case_report/proc/initialize_case(list/context)
-	target_ref = context?["target_ref"]
-	target_name = context?["target_name"]
+/datum/contract/medical_case_report/proc/initialize_case(list/context /*: record(condition_type = path|null, target_ref = text|null, target_name = text|null, condition_name = text|null) */) as null
+	target_ref = text_or_null(context?["target_ref"])
+	target_name = text_or_null(context?["target_name"])
 	target_condition_type = context?["condition_type"]
-	target_condition_name = context?["condition_name"]
+	target_condition_name = text_or_null(context?["condition_name"])
 	deadline_duration = 35 MINUTES
 	title = "Rare Case: [target_condition_name]"
 	description = "The registry has identified a clinically uncommon presentation of [target_condition_name]. With [target_name]'s consent, submit a baseline body scan, treat the condition, wait at least one minute, submit a follow-up scan demonstrating at least 50% improvement, and include the completed case narrative."
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/contract/medical_case_report)
 		if(condition.type == target_condition_type)
 			return condition
 
-/datum/contract/medical_case_report/proc/print_case_forms(turf/location, issuer_account)
+/datum/contract/medical_case_report/proc/print_case_forms(turf/location, issuer_account as num) as num
 	if(state != CONTRACT_ACTIVE || !location)
 		return FALSE
 	var/consent_info = consent_time ? "<h2>VeyMed Certified Replacement Consent</h2><b>Patient:</b> [target_name]<br><b>Observed condition:</b> [target_condition_name]<br><b>Status:</b> Consent previously registered with the case registry." : "<h2>VeyMed Clinical Case Registry Consent</h2><b>Patient:</b> [target_name]<br><b>Observed condition:</b> [target_condition_name]<br><br>The signatory authorizes transmission of relevant conditions, treatment history, body-scanner findings, and outcome observations for this case report.<br><br><b>Patient signature:</b> <span class=\"paper_field\"></span>"
@@ -88,14 +88,14 @@ CAPABILITIES(/datum/contract/medical_case_report)
 	create_contract_document(location, "case narrative - [target_condition_name]", report_info, id, CONTRACT_DOCUMENT_RARE_CASE_REPORT, CONTRACT_FAX_CASE_REGISTRY, list("initial_info" = report_info, "subject_id" = target_ref))
 	return TRUE
 
-/datum/contract/medical_case_report/proc/register_consent(obj/item/paper/paper, mob/living/carbon/human/subject)
+/datum/contract/medical_case_report/proc/register_consent(obj/item/paper/paper, mob/living/carbon/human/subject) as num
 	if(state != CONTRACT_ACTIVE || consent_time || SScontracts.subject_identity(subject)?.id != target_ref || !target_condition())
 		return FALSE
 	STAMP(src, consent_time, CLOCK_WORLD)
 	rel_set(src, nameof(consent_record), paper)
 	return TRUE
 
-/datum/contract/medical_case_report/proc/print_consent_revocation(turf/location, issuer_account)
+/datum/contract/medical_case_report/proc/print_consent_revocation(turf/location, issuer_account as num) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || !location || !consent_time)
 		return FALSE
 	var/document_info = "<h2>Withdrawal from Clinical Case Registry</h2><b>Patient:</b> [target_name]<br><b>Case:</b> [target_condition_name]<br><br>The signatory withdraws authorization for further collection and transmission of this case. Information already received by the registry cannot be recalled.<br><br><b>Patient signature:</b> <span class=\"paper_field\"></span>"
@@ -106,14 +106,14 @@ CAPABILITIES(/datum/contract/medical_case_report)
 	))
 	return TRUE
 
-/datum/contract/medical_case_report/proc/revoke_consent(subject_id)
+/datum/contract/medical_case_report/proc/revoke_consent(subject_id as num|text) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || subject_id != target_ref || !consent_time)
 		return FALSE
 	SScontracts.void_evidence(consent_evidence_id, "The patient withdrew from the case registry before submission.")
 	audit(CONTRACT_AUDIT_PROGRESS, "[target_name] withdrew consent; the unsubmitted case report was cancelled without penalty.")
 	return cancel("The patient withdrew consent before the clinical record was submitted.")
 
-/datum/contract_document/proc/register_rare_case_signature(obj/item/paper/paper, mob/living/carbon/human/subject)
+/datum/contract_document/proc/register_rare_case_signature(obj/item/paper/paper, mob/living/carbon/human/subject) as num
 	var/datum/contract/medical_case_report/report = contracts_contracts_by_id()[contract_id]
 	if(payload["signed"] || !istype(subject) || !istype(report) || !report.register_consent(paper, subject))
 		return FALSE
@@ -135,14 +135,14 @@ CAPABILITIES(/datum/contract/medical_case_report)
 	), "document-signed:[evidence_id]", paper, subject, subject)
 	return TRUE
 
-/datum/contract_document/proc/register_rare_case_narrative_field(field_id)
+/datum/contract_document/proc/register_rare_case_narrative_field(field_id as num) as num
 	if(!isnum(field_id) || field_id < 1)
 		return FALSE
 	LAZYINITLIST(payload["completed_fields"])
 	payload["completed_fields"] |= "[field_id]"
 	return TRUE
 
-/datum/contract/medical_case_report/proc/submit_case(list/baseline, list/followup, contributor_account)
+/datum/contract/medical_case_report/proc/submit_case(list/baseline, list/followup, contributor_account as num) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || evidence_requirement.state != CONTRACT_REQUIREMENT_PENDING || !consent_time)
 		return FALSE
 	var/baseline_severity = medical_snapshot_condition_severity(baseline?["snapshot"], target_condition_type)
@@ -175,7 +175,7 @@ CAPABILITIES(/datum/contract/medical_case_report)
 		"consented" = !!consent_time,
 	)
 
-GLOBAL_LIST_INIT(medical_rare_case_types, list(
+GLOBAL_LIST_INIT(medical_rare_case_types, list( //: list(path)
 		/datum/affliction/subdural_hematoma,
 		/datum/affliction/pneumothorax,
 		/datum/affliction/compartment_syndrome,
@@ -185,16 +185,16 @@ GLOBAL_LIST_INIT(medical_rare_case_types, list(
 		/datum/affliction/genetic_damage,
 	))
 
-/proc/medical_rare_case_condition(datum/affliction/condition)
+/proc/medical_rare_case_condition(datum/affliction/condition) as num
 	return condition && (condition.type in GLOB.medical_rare_case_types) && condition.severity >= MEDICAL_RARE_CASE_MINIMUM_SEVERITY
 
-/proc/medical_snapshot_condition_severity(list/snapshot, condition_type)
-	for(var/list/entry as anything in snapshot?["conditions"])
+/proc/medical_snapshot_condition_severity(list/snapshot /*: record(conditions = list(record(type = path, severity = num, * = json|path)), * = json) */, condition_type /*: path */) as num
+	for(var/list/entry /*: record(type = path, severity = num, * = json|path) */ as anything in snapshot?["conditions"])
 		if(entry["type"] == condition_type)
 			return entry["severity"]
 	return null
 
-/proc/process_rare_case_evidence_packet(obj/item/paper_bundle/packet, sender_account, mob/living/sender)
+/proc/process_rare_case_evidence_packet(obj/item/paper_bundle/packet, sender_account as num, mob/living/sender) as num
 	var/datum/contract_document/consent_document
 	var/obj/item/paper/narrative
 	var/datum/contract_document/narrative_document

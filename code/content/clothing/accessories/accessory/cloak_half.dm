@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/half)
 	op("half_cloak_flip_self", in_hand(), label("Flip cloak"), then(PROC_REF(half_cloak_flip_self)))
 
 /// Old attack_self.
-/obj/item/clothing/accessory/poncho/roles/cloak/half/proc/half_cloak_flip_self(datum/act/op/A)
+/obj/item/clothing/accessory/poncho/roles/cloak/half/proc/half_cloak_flip_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]_open")

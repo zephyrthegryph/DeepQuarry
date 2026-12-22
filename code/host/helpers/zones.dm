@@ -1,4 +1,4 @@
-/proc/parse_zone(zone)
+/proc/parse_zone(zone as text) as text
 	if(zone == BP_R_HAND) return "right hand"
 	else if (zone == BP_L_HAND) return "left hand"
 	else if (zone == BP_L_ARM) return "left arm"

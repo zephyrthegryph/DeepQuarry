@@ -30,7 +30,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/passive/armadillo, get_ai_behaviors, li
 // Torta — voice-triggered growth. Hearing "grande" grows it a hair.
 // ---------------------------------------------------------------------------
 
-/mob/living/simple_mob/animal/passive/armadillo/torta/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/animal/passive/armadillo/torta/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(!speaker || speaker == src)
 		return
@@ -39,7 +39,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/passive/armadillo, get_ai_behaviors, li
 		return
 	after(src, 1 SECOND, PROC_REF(torta_grande), with = list(message))
 
-/mob/living/simple_mob/animal/passive/armadillo/torta/proc/torta_grande(message)
+/mob/living/simple_mob/animal/passive/armadillo/torta/proc/torta_grande(message as text) as null
 	if(client || stat == DEAD)
 		return
 	message = lowertext(message)

@@ -1,6 +1,6 @@
 /datum/reagent/blood
 	species_factors = alist(IS_SLIME = alist(STAT_BLOOD_REGEN = 0.8))
-	data = new/list("donor" = null, "viruses" = null, "species" = SPECIES_HUMAN, "blood_DNA" = null, "blood_type" = null, "blood_colour" = "#A10808", "resistances" = null, "trace_chem" = null, REAGENT_ID_ANTIBODIES = list(), "changeling" = FALSE)
+	data = new/list("donor" = null, "viruses" = null, "species" = SPECIES_HUMAN, "blood_DNA" = null, "blood_type" = null, "blood_colour" = "#A10808", "resistances" = null, "trace_chem" = null, "lab_findings" = null, REAGENT_ID_ANTIBODIES = list(), "changeling" = FALSE)
 	name = REAGENT_BLOOD
 	id = REAGENT_ID_BLOOD
 	description = "Blood."
@@ -24,12 +24,13 @@
 /datum/reagent/blood/initialize_data(newdata)
 	..()
 	if(data && data["blood_colour"])
-		set_color(data["blood_colour"])
+		var/blood_color = text_or_null(data["blood_colour"])
+		set_color(blood_color)
 
 	return
 
 /// Documents the keys that blood data must always carry. Used by validate_data().
-TYPE_TABLE(/datum/reagent/blood, get_data_schema, list("donor", "viruses", "species", "blood_DNA", "blood_type", "blood_colour", "resistances", "trace_chem", REAGENT_ID_ANTIBODIES, "changeling"))
+TYPE_TABLE(/datum/reagent/blood, get_data_schema, list("donor", "viruses", "species", "blood_DNA", "blood_type", "blood_colour", "resistances", "trace_chem", "lab_findings", REAGENT_ID_ANTIBODIES, "changeling"))
 
 /// Blood owns the contagions it carries: a transfer copies them.
 TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
@@ -59,7 +60,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 		var/obj/effect/decal/cleanable/blood/B = blood_splatter(T, src, 1)
 		B.add_blooddna(null,null)
 
-/datum/reagent/blood/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/blood/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 
 	var/effective_dose = felt_dose()
 
@@ -98,7 +99,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 					continue
 				M.force_contagion(D)
 
-/datum/reagent/blood/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/blood/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(HAS_SYNTHETIC_BIOLOGY(H))
@@ -117,7 +118,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	if(data && data["resistances"])
 		M.add_contagion_immunities(data["resistances"])
 
-/datum/reagent/blood/mix_data(newdata, newamount)
+/datum/reagent/blood/mix_data(newdata, newamount as num)
 	if(!data || !newdata)
 		return
 
@@ -128,8 +129,8 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 		var/list/mix1 = islist(data["viruses"]) ? data["viruses"] : list()
 		var/list/mix2 = islist(newdata["viruses"]) ? newdata["viruses"] : list()
 
-		var/list/to_mix = list()
-		var/list/preserve = list()
+		var/list/to_mix /*: list(/datum/affliction/contagion/engineered) */ = list()
+		var/list/preserve /*: list(/datum/affliction/contagion|/datum/affliction/contagion/engineered) */ = list()
 
 		for(var/datum/affliction/contagion/engineered/AD in mix1)
 			to_mix += AD
@@ -163,7 +164,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 
 		data["viruses"] = preserve
 
-/datum/reagent/blood/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/blood/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(alien == IS_SLIME)	//They don't have blood, so it seems weird that they would instantly 'process' the chemical like another species does.
 		affect_ingest(M, alien, removed)
 		return
@@ -186,7 +187,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	M.inject_blood(src, volume * volume_mod)
 	remove_self(volume)
 
-/datum/reagent/blood/proc/changling_blood_test(datum/reagents/holder)
+/datum/reagent/blood/proc/changling_blood_test(datum/reagents/holder) as num
 	if(data["changeling"])
 		var/location = get_turf(holder.my_atom)
 		holder.my_atom.visible_message(span_danger("The blood in \the [holder.my_atom] screams and leaps out!"), chat_type = MESSAGE_TYPE_WARNING)
@@ -198,7 +199,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 		return TRUE
 	return FALSE
 
-/datum/reagent/blood/proc/get_diseases()
+/datum/reagent/blood/proc/get_diseases() as /list /*returns: list(/datum/affliction/contagion)*/
 	. = list()
 	if(data && data["viruses"])
 		for(var/thing in data["viruses"])
@@ -276,7 +277,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 
 	T.apply_fire_protection() // Apply fire protection so fires can actually be put out.
 
-/datum/reagent/water/touch_obj(obj/O, amount)
+/datum/reagent/water/touch_obj(obj/O, amount as num)
 	..()
 	if(istype(O, /obj/item/reagent_containers/food/snacks/monkeycube))
 		var/obj/item/reagent_containers/food/snacks/monkeycube/cube = O
@@ -288,7 +289,7 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	else
 		O.water_act(amount / 5)
 
-/datum/reagent/water/touch_mob(mob/living/L, amount)
+/datum/reagent/water/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		// First, kill slimes.
@@ -320,12 +321,12 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_TOXIN = 6))
 	species_injuries_ingest = alist(IS_SLIME = alist(INJURY_TOXIN = 6))
 
-/datum/reagent/water/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/water/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	..()
 
-/datum/reagent/water/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/water/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	// Kept: a flavour message only.
 	if(alien == IS_SLIME && prob(10))
 		act_message(M, null, MSG_SELF(span_danger("Your flesh burns in the water!")), \
@@ -350,16 +351,16 @@ TYPE_TABLE(/datum/reagent/blood, reagent_data_codec_keys, list("viruses"))
 	industrial_use = REFINERYEXPORT_REASON_RAW
 	coolant_modifier = 0.15
 
-/datum/reagent/fuel/touch_turf(turf/T, amount)
+/datum/reagent/fuel/touch_turf(turf/T, amount as num)
 	..()
 	new /obj/effect/decal/cleanable/liquid_fuel(T, amount, FALSE)
 	remove_self(amount)
 	return
 
-/datum/reagent/fuel/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/fuel/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_TOXIN, 4 * removed, source = src)
 
-/datum/reagent/fuel/touch_mob(mob/living/L, amount)
+/datum/reagent/fuel/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		L.adjust_fire_stacks(amount / 10) // Splashing people with welding fuel to make them easy to ignite!

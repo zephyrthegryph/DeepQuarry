@@ -208,7 +208,7 @@ ADMIN_VERB(sdql2_query, R_DEBUG, "SDQL2 Query", "Run a SDQL2 query.", ADMIN_CATE
 		for(var/I in 1 to 3)
 			to_chat(user, span_admin(results[I]), confidential = TRUE)
 
-/world/proc/SDQL2_query(query_text, log_entry1, log_entry2, mob/user = null)
+/world/proc/SDQL2_query(query_text as text, log_entry1 as text, log_entry2 as text, mob/user = null) as /list /*returns: list(text)*/
 	var/query_log = "executed SDQL query(s): \"[query_text]\"."
 	message_admins("[log_entry1] [query_log]")
 	query_log = "[log_entry2] [query_log]"
@@ -218,7 +218,7 @@ ADMIN_VERB(sdql2_query, R_DEBUG, "SDQL2 Query", "Run a SDQL2 query.", ADMIN_CATE
 
 	if(!length(query_text))
 		return
-	var/list/query_list = SDQL2_tokenize(query_text, user)
+	var/list/query_list /*: list(text) */ = SDQL2_tokenize(query_text, user)
 	if(!length(query_list))
 		return
 	var/list/querys = SDQL_parse(query_list, user)
@@ -272,7 +272,7 @@ ADMIN_VERB(sdql2_query, R_DEBUG, "SDQL2 Query", "Run a SDQL2 query.", ADMIN_CATE
 	while(!finished)
 
 	var/end_time_total = REALTIMEOFDAY - start_time_total
-	var/list/combined = list(span_admin("SDQL query combined results: [query_text]"),\
+	var/list/combined /*: list(text) */ = list(span_admin("SDQL query combined results: [query_text]"),\
 		span_admin("SDQL query completed: [objs_all] objects selected by path, and [selectors_used ? objs_eligible : objs_all] objects executed on after WHERE filtering/MAPping if applicable."),\
 		span_admin("SDQL combined querys took [DisplayTimeText(end_time_total)] to complete."))
 	for(var/select_key in combined_refs)
@@ -284,7 +284,7 @@ REGISTRY_MEMBERSHIP(/datum/SDQL2_query, REGISTRY_SDQL2_QUERIES)
 /// while the globals are still being made.
 GLOBAL_DATUM(sdql2_vv_statobj, /obj/effect/statclick/SDQL2_VV_all)
 
-/proc/sdql2_vv_statobj()
+/proc/sdql2_vv_statobj() as /obj/effect/statclick/SDQL2_VV_all
 	if(!GLOB.sdql2_vv_statobj)
 		rel_set(GLOB, nameof(GLOB.sdql2_vv_statobj), new /obj/effect/statclick/SDQL2_VV_all(null, "VIEW VARIABLES (all)", null))
 	return GLOB.sdql2_vv_statobj
@@ -295,7 +295,7 @@ SERIAL_DEF(sdql_query, 1, FALSE)
 /datum/SDQL2_query
 	/// The actor whose usr/marked values and diagnostics this query uses; a relation view.
 	var/mob/requester
-	var/list/query_tree
+	var/list/query_tree //: list(json|path)
 	var/state = SDQL2_STATE_IDLE as num
 	var/options = SDQL2_OPTIONS_DEFAULT as num
 	var/superuser = FALSE as num		//Run things like proccalls without using admin protections
@@ -307,19 +307,19 @@ SERIAL_DEF(sdql_query, 1, FALSE)
 	//Last run
 		//General
 	var/finished = FALSE as num
-	var/start_time
-	var/end_time
+	var/start_time as num|null
+	var/end_time as num|null
 	var/where_switched = FALSE as num
-	var/show_next_to_key
+	var/show_next_to_key as text|null
 		//Select query only
-	var/alist/select_refs
-	var/list/select_text
+	var/alist/select_refs //: alist(num|text = num)
+	var/list/select_text //: list(text)
 		//Runtime tracked
 			//These three are weird. For best performance, they are only a number when they're not being changed by the SDQL searching/execution code. They only become numbers when they finish changing.
 	/// The counts of objects the query ran over (a number, or the list of them while a step builds it).
-	var/obj_count_all = 0 //: num|list
-	var/obj_count_eligible = 0 //: num|list
-	var/obj_count_finished = 0 //: num|list
+	var/obj_count_all = 0 //: num|list(/datum)
+	var/obj_count_eligible = 0 //: num|list(/datum)
+	var/obj_count_finished = 0 //: num|alist(num|text = num)
 
 	//Statclick
 	var/obj/effect/statclick/SDQL2_delete/delete_click
@@ -330,7 +330,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	owns_one(nameof(action_click), /obj/effect/statclick/SDQL2_action)
 	owns_one(nameof(delete_click), /obj/effect/statclick/SDQL2_delete)
 
-/datum/SDQL2_query/New(list/tree, SU = FALSE, admin_interact = TRUE, _options = SDQL2_OPTIONS_DEFAULT, finished_qdel = FALSE, mob/user = null)
+/datum/SDQL2_query/New(list/tree /*: list(json|path) */, SU = FALSE as num, admin_interact = TRUE as num, _options = SDQL2_OPTIONS_DEFAULT as num, finished_qdel = FALSE as num, mob/user = null)
 	rel_set(src, nameof(requester), user)
 	join_registries()
 	superuser = SU
@@ -342,16 +342,16 @@ CAPABILITIES(/datum/SDQL2_query)
 	..()
 
 // a running query halts.
-/datum/SDQL2_query/on_destroy(force)
+/datum/SDQL2_query/on_destroy(force as num)
 	state = SDQL2_STATE_HALTING
 	..()
 
-/datum/SDQL2_query/proc/get_query_text()
+/datum/SDQL2_query/proc/get_query_text() as text
 	var/list/out = list()
 	recursive_list_print(out, query_tree)
 	return out.Join()
 
-/proc/recursive_list_print(list/output = list(), list/input, datum/callback/datum_handler, datum/callback/atom_handler)
+/proc/recursive_list_print(list/output = list(), list/input, datum/callback/datum_handler, datum/callback/atom_handler) as null
 	output += "\[ "
 	for(var/i in 1 to input.len)
 		var/final = i == input.len
@@ -387,7 +387,7 @@ CAPABILITIES(/datum/SDQL2_query)
 
 	output += " \]"
 
-/datum/SDQL2_query/proc/text_state()
+/datum/SDQL2_query/proc/text_state() as text
 	switch(state)
 		if(SDQL2_STATE_ERROR)
 			return "###ERROR"
@@ -404,14 +404,14 @@ CAPABILITIES(/datum/SDQL2_query)
 		if(SDQL2_STATE_HALTING)
 			return "##HALTING"
 
-/datum/SDQL2_query/proc/generate_stat()
+/datum/SDQL2_query/proc/generate_stat() as /list /*returns: list(list(null|text))*/
 	if(!allow_admin_interact)
 		return
 	if(!delete_click)
 		rel_set(src, nameof(delete_click), make(/obj/effect/statclick/SDQL2_delete, at = null, name = "INITIALIZING", target = src))
 	if(!action_click)
 		rel_set(src, nameof(action_click), make(/obj/effect/statclick/SDQL2_action, at = null, name = "INITIALIZNG", target = src))
-	var/list/L = list()
+	var/list/L /*: list(list(null|text)) */ = list()
 	L[++L.len] = list("[id] ", "[delete_click.update("DELETE QUERY | STATE : [text_state()] | ALL/ELIG/FIN \
 	[islist(obj_count_all)? length(obj_count_all) : (isnull(obj_count_all)? "0" : obj_count_all)]/\
 	[islist(obj_count_eligible)? length(obj_count_eligible) : (isnull(obj_count_eligible)? "0" : obj_count_eligible)]/\
@@ -419,16 +419,16 @@ CAPABILITIES(/datum/SDQL2_query)
 	L[++L.len] = list(" ", "[action_click.update("[SDQL2_IS_RUNNING? "HALT" : "RUN"]")]", REF(action_click))
 	return L
 
-/datum/SDQL2_query/proc/delete_click(mob/user)
+/datum/SDQL2_query/proc/delete_click(mob/user) as null
 	admin_del(user)
 
-/datum/SDQL2_query/proc/action_click(mob/user)
+/datum/SDQL2_query/proc/action_click(mob/user) as null
 	if(SDQL2_IS_RUNNING)
 		admin_halt(user)
 	else
 		admin_run(user)
 
-/datum/SDQL2_query/proc/admin_halt(mob/user)
+/datum/SDQL2_query/proc/admin_halt(mob/user) as null
 	if(!SDQL2_IS_RUNNING)
 		return
 	var/msg = "[key_name(user)] has halted query #[id]"
@@ -436,7 +436,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	log_admin(msg)
 	state = SDQL2_STATE_HALTING
 
-/datum/SDQL2_query/proc/admin_run(mob/user)
+/datum/SDQL2_query/proc/admin_run(mob/user) as null
 	if(SDQL2_IS_RUNNING)
 		return
 	var/msg = "[key_name(user)] has (re)started query #[id]"
@@ -446,13 +446,13 @@ CAPABILITIES(/datum/SDQL2_query)
 	show_next_to_key = user.ckey
 	ARun()
 
-/datum/SDQL2_query/proc/admin_del(mob/user)
+/datum/SDQL2_query/proc/admin_del(mob/user) as null
 	var/msg = "[key_name(user)] has stopped + deleted query #[id]"
 	message_admins(msg)
 	log_admin(msg)
 	spent(src, user)
 
-/datum/SDQL2_query/proc/set_option(name, value)
+/datum/SDQL2_query/proc/set_option(name as text, value) as null
 	switch(name)
 		if("select")
 			switch(value)
@@ -471,10 +471,10 @@ CAPABILITIES(/datum/SDQL2_query)
 				if("keep_alive")
 					ENABLE_BITFIELD(options, SDQL2_OPTION_DO_NOT_AUTOGC)
 
-/datum/SDQL2_query/proc/ARun()
+/datum/SDQL2_query/proc/ARun() as null
 	INVOKE_ASYNC(src, PROC_REF(Run)) // ALLOW(scheduler): SDQL Run is a long yielding query
 
-/datum/SDQL2_query/proc/Run()
+/datum/SDQL2_query/proc/Run() as num
 	if(SDQL2_IS_RUNNING)
 		return FALSE
 	if(query_tree["options"])
@@ -520,7 +520,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	if(qdel_on_finish)
 		spent(src)
 
-/datum/SDQL2_query/proc/PreSearch()
+/datum/SDQL2_query/proc/PreSearch() /*returns: json|path*/
 	SDQL2_HALT_CHECK
 	switch(query_tree[1])
 		if("explain")
@@ -533,7 +533,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			. = query_tree[query_tree[1]]
 	state = SDQL2_STATE_SWITCHING
 
-/datum/SDQL2_query/proc/Search(list/tree)
+/datum/SDQL2_query/proc/Search(list/tree) /*returns: num|list(/datum)*/
 	SDQL2_HALT_CHECK
 	var/type = tree[1]
 	var/list/from = tree[2]
@@ -574,13 +574,13 @@ CAPABILITIES(/datum/SDQL2_query)
 	. = objs
 	state = SDQL2_STATE_SWITCHING
 
-/datum/SDQL2_query/proc/SDQL_from_objs(list/tree)
+/datum/SDQL2_query/proc/SDQL_from_objs(list/tree) /*returns: json|path|/datum|/world|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	if("world" in tree)
 		return world
 	return SDQL_expression(world, tree)
 
-/datum/SDQL2_query/proc/SDQL_get_all(type, location)
-	var/list/out = list()
+/datum/SDQL2_query/proc/SDQL_get_all(type, location) /*returns: num|list(/datum)*/
+	var/list/out /*: list(/datum) */ = list()
 	obj_count_all = out
 
 // If only a single object got returned, wrap it into a list so the for loops run on it.
@@ -649,7 +649,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	obj_count_all = out.len
 	return out
 
-/datum/SDQL2_query/proc/Execute(list/found)
+/datum/SDQL2_query/proc/Execute(list/found /*: list(/datum) */) as num
 	SDQL2_HALT_CHECK
 	select_refs = alist()
 	select_text = list()
@@ -684,10 +684,10 @@ CAPABILITIES(/datum/SDQL2_query)
 		if("update")
 			if("set" in query_tree)
 				var/list/set_list = query_tree["set"]
-				for(var/d in found)
-					if(!is_proper_datum(d))
+				for(var/matched_datum in found)
+					if(!is_proper_datum(matched_datum))
 						continue
-					SDQL_internal_vv(d, set_list)
+					SDQL_internal_vv(matched_datum, set_list)
 					obj_count_finished += 1
 					SDQL2_TICK_CHECK
 					SDQL2_HALT_CHECK
@@ -695,7 +695,7 @@ CAPABILITIES(/datum/SDQL2_query)
 		obj_count_finished = obj_count_finished.len
 	state = SDQL2_STATE_SWITCHING
 
-/datum/SDQL2_query/proc/SDQL_print(object, list/text_list, print_nulls = TRUE)
+/datum/SDQL2_query/proc/SDQL_print(object, list/text_list, print_nulls = TRUE as num) as null
 	if(is_proper_datum(object))
 		text_list += "<A href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[REF(object)]'>[REF(object)]</A> : [object]"
 		if(istype(object, /atom))
@@ -742,14 +742,14 @@ CAPABILITIES(/datum/SDQL2_query)
 		return FALSE
 	return ..()
 
-/datum/SDQL2_query/vv_edit_var(var_name, var_value)
+/datum/SDQL2_query/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(!allow_admin_interact)
 		return FALSE
 	if(var_name == NAMEOF(src, superuser) || var_name == NAMEOF(src, allow_admin_interact) || var_name == NAMEOF(src, query_tree))
 		return FALSE
 	return ..()
 
-/datum/SDQL2_query/proc/SDQL_internal_vv(d, list/set_list)
+/datum/SDQL2_query/proc/SDQL_internal_vv(d /*: /datum */, list/set_list) as null
 	for(var/list/sets in set_list)
 		var/datum/temp = d
 		var/i = 0
@@ -770,7 +770,7 @@ CAPABILITIES(/datum/SDQL2_query)
 			else
 				break
 
-/datum/SDQL2_query/proc/SDQL_function_blocking(datum/object, procname, list/arguments, source)
+/datum/SDQL2_query/proc/SDQL_function_blocking(datum/object, procname as text, list/arguments, source /*: /datum */) /*returns: json|path|/datum|/world|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	var/list/new_args = list()
 	for(var/arg in arguments)
 		new_args[++new_args.len] = SDQL_expression(source, arg)
@@ -788,7 +788,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	return WrapAdminProcCall(object, procname, new_args, requester)
 
 /// The guard of a call named at run time, for a superuser's CALL: shows and logs a refusal (`named_call_admin_refusal()`).
-/datum/SDQL2_query/proc/sdql_call_refused(datum/object, procname, list/arguments, global_proc = FALSE)
+/datum/SDQL2_query/proc/sdql_call_refused(datum/object, procname as text, list/arguments, global_proc = FALSE as num) as num
 	var/refusal = global_proc ? admin_global_call_refusal(procname, arguments) : named_call_admin_refusal(object, procname, arguments)
 	if(!refusal)
 		return FALSE
@@ -797,8 +797,8 @@ CAPABILITIES(/datum/SDQL2_query)
 	return TRUE
 
 /// The range wrappers (_range, _view, ...) centre on the query's requester when the query names no centre.
-/datum/SDQL2_query/proc/sdql_center_default(procname, list/new_args)
-	var/static/list/center_slot = list("_hearers" = 2, "_ohearers" = 2, "_orange" = 2, "_oview" = 2, "_oviewers" = 2, "_range" = 2)
+/datum/SDQL2_query/proc/sdql_center_default(procname as text, list/new_args) as null
+	var/static/list/center_slot /*: list(text = num) */ = list("_hearers" = 2, "_ohearers" = 2, "_orange" = 2, "_oview" = 2, "_oviewers" = 2, "_range" = 2)
 	var/slot = center_slot[procname]
 	if(!slot || length(new_args) >= slot)
 		return
@@ -808,11 +808,11 @@ CAPABILITIES(/datum/SDQL2_query)
 		new_args += null
 	new_args += requester
 
-/datum/SDQL2_query/proc/SDQL_function_async(datum/object, procname, list/arguments, source)
+/datum/SDQL2_query/proc/SDQL_function_async(datum/object, procname as text, list/arguments, source /*: /datum */) /*returns: json|path|/datum|/world|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	set waitfor = FALSE // ALLOW(scheduler): SDQL async() runs an arbitrary admin-chosen proc
 	return SDQL_function_blocking(object, procname, arguments, source)
 
-/datum/SDQL2_query/proc/SDQL_expression(datum/object, list/expression, start = 1)
+/datum/SDQL2_query/proc/SDQL_expression(datum/object, list/expression, start = 1 as num) /*returns: json|path|/datum|/world|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	var/result = 0
 	var/val
 
@@ -869,7 +869,7 @@ CAPABILITIES(/datum/SDQL2_query)
 
 	return result
 
-/datum/SDQL2_query/proc/SDQL_value(datum/object, list/expression, start = 1)
+/datum/SDQL2_query/proc/SDQL_value(datum/object, list/expression, start = 1 as num) as /list /*returns: record(val = json|path|/datum|null, i = num)*/
 	var/i = start
 	var/val = null
 
@@ -932,7 +932,7 @@ CAPABILITIES(/datum/SDQL2_query)
 
 	return list("val" = val, "i" = i)
 
-/proc/SDQL_parse(list/query_list, mob/user = null)
+/proc/SDQL_parse(list/query_list, mob/user = null) as /list /*returns: list(list(json|path))*/
 	var/datum/SDQL_parser/parser = new()
 	var/list/querys = list()
 	var/list/query_tree = list()
@@ -967,7 +967,7 @@ CAPABILITIES(/datum/SDQL2_query)
 	spent(parser, user)
 	return querys
 
-/proc/SDQL_testout(list/query_tree, indent = 0, mob/user = null)
+/proc/SDQL_testout(list/query_tree, indent = 0 as num, mob/user = null) as null
 	var/static/whitespace = "&nbsp;&nbsp;&nbsp; "
 	var/spaces = ""
 	for(var/s = 0, s < indent, s++)
@@ -993,10 +993,10 @@ CAPABILITIES(/datum/SDQL2_query)
 				to_chat(user, "[spaces][whitespace][query_tree[item]]")
 
 //Staying as a world proc as this is called too often for changes to offset the potential IsAdminAdvancedProcCall checking overhead.
-/world/proc/SDQL_var(object, list/expression, start = 1, source, superuser, datum/SDQL2_query/query)
+/world/proc/SDQL_var(object /*: /datum|/world */, list/expression /*: list(text) */, start = 1 as num, source /*: /datum */, superuser as num, datum/SDQL2_query/query) /*returns: json|path|/datum|/world|/client|/file|/icon|/proc|/image|/mutable_appearance*/
 	var/v
 	var/mob/user = query?.requester
-	var/static/list/exclude = list("usr", "src", "marked", "global")
+	var/static/list/exclude /*: list(text) */ = list("usr", "src", "marked", "global")
 	var/long = start < expression.len
 	var/datum/D
 	if(is_proper_datum(object))
@@ -1066,18 +1066,18 @@ CAPABILITIES(/datum/SDQL2_query)
 			return L[index]
 	return v
 
-/proc/SDQL2_tokenize(query_text, mob/user = null)
+/proc/SDQL2_tokenize(query_text as text, mob/user = null) as /list /*returns: list(text)*/
 
-	var/list/whitespace = list(" ", "\n", "\t")
-	var/list/single = list("(", ")", ",", "+", "-", ".", "\[", "]", "{", "}", ";", ":")
-	var/static/list/multi = list(
+	var/list/whitespace /*: list(text) */ = list(" ", "\n", "\t")
+	var/list/single /*: list(text) */ = list("(", ")", ",", "+", "-", ".", "\[", "]", "{", "}", ";", ":")
+	var/static/list/multi /*: list(text = list(text)) */ = list(
 					"=" = list("", "="),
 					"<" = list("", "=", ">"),
 					">" = list("", "="),
 					"!" = list("", "="))
 
 	var/word = ""
-	var/list/query_list = list()
+	var/list/query_list /*: list(text) */ = list()
 	var/len = length(query_text)
 
 	for(var/i = 1, i <= len, i++)
@@ -1172,14 +1172,14 @@ CAPABILITIES(/datum/SDQL2_query)
 		query_list += word
 	return query_list
 
-/proc/is_proper_datum(thing)
+/proc/is_proper_datum(thing /*: /datum|/world */) as num
 	return istype(thing, /datum) || istype(thing, /client)
 
 CAPABILITIES(/obj/effect/statclick/SDQL2_delete)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/statclick/SDQL2_delete/proc/click_input(datum/act/input/A)
+/obj/effect/statclick/SDQL2_delete/proc/click_input(datum/act/input/A) as num
 	var/datum/SDQL2_query/Q = target
 	Q.delete_click(A.actor)
 	return TRUE
@@ -1188,7 +1188,7 @@ CAPABILITIES(/obj/effect/statclick/SDQL2_action)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/statclick/SDQL2_action/proc/click_input(datum/act/input/A)
+/obj/effect/statclick/SDQL2_action/proc/click_input(datum/act/input/A) as num
 	var/datum/SDQL2_query/Q = target
 	Q.action_click(A.actor)
 	return TRUE
@@ -1197,7 +1197,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/obj/effect/statclick/SDQL2_VV_all)
 /obj/effect/statclick/SDQL2_VV_all
 	name = "VIEW VARIABLES"
 
-/obj/effect/statclick/SDQL2_VV_all/proc/queries_clicked(datum/act/input/A)
+/obj/effect/statclick/SDQL2_VV_all/proc/queries_clicked(datum/act/input/A) as null
 	A.actor.client.debug_variables(REGISTRY_MEMBERS(REGISTRY_SDQL2_QUERIES))
 
 
@@ -1236,13 +1236,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/obj/effect/statclick/SDQL2_VV_all)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_sdql_replay/normalize(given)
+/datum/prompt/choice/admin_sdql_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_sdql_replay/refusal(given)
+/datum/prompt/choice/admin_sdql_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/sdql2_query/proc/sdql2_query_replay_answered(datum/act/request/A)
+/datum/admin_verb/sdql2_query/proc/sdql2_query_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

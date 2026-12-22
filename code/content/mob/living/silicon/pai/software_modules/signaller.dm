@@ -14,7 +14,7 @@ CAPABILITIES(/datum/pai_software/signaller)
 
 /datum/pai_software/signaller/ui_data(datum/act/eval/A)
 	var/mob/living/silicon/pai/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	var/obj/item/radio/integrated/signal/R = user.sradio
 
@@ -25,41 +25,41 @@ CAPABILITIES(/datum/pai_software/signaller)
 
 	return data
 
-/datum/pai_software/signaller/proc/ui_act_signal(datum/act/op/A)
+/datum/pai_software/signaller/proc/ui_act_signal(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/silicon/pai/pai = user
-	if(!istype(pai))
+	if(!istype(user, /mob/living/silicon/pai))
 		return
+	var/mob/living/silicon/pai/pai = user
 	var/obj/item/radio/integrated/signal/R = pai.sradio
 	R.send_signal("ACTIVATE")
-	for(var/mob/O in hearers(1, R.loc))
+	for(var/mob/O in exterior_hearers(1, R.loc))
 		O.show_message("[icon2html(R,O.client)] *beep* *beep*", 3, "*beep* *beep*", 2)
 
-/datum/pai_software/signaller/proc/ui_act_freq(datum/act/op/A, freq)
+/datum/pai_software/signaller/proc/ui_act_freq(datum/act/op/A, freq as num) as num
 	var/mob/user = A.actor
-	var/mob/living/silicon/pai/pai = user
-	if(!istype(pai))
+	if(!istype(user, /mob/living/silicon/pai))
 		return
+	var/mob/living/silicon/pai/pai = user
 	var/obj/item/radio/integrated/signal/R = pai.sradio
 	var/frequency = unformat_frequency(freq)
 	frequency = sanitize_frequency(frequency, RADIO_LOW_FREQ, RADIO_HIGH_FREQ)
 	R.set_frequency(frequency)
 	. = TRUE
 
-/datum/pai_software/signaller/proc/ui_act_code(datum/act/op/A, code)
+/datum/pai_software/signaller/proc/ui_act_code(datum/act/op/A, code as num) as num
 	var/mob/user = A.actor
-	var/mob/living/silicon/pai/pai = user
-	if(!istype(pai))
+	if(!istype(user, /mob/living/silicon/pai))
 		return
+	var/mob/living/silicon/pai/pai = user
 	var/obj/item/radio/integrated/signal/R = pai.sradio
 	R.set_code(round(code))
 	. = TRUE
 
-/datum/pai_software/signaller/proc/ui_act_reset(datum/act/op/A, reset)
+/datum/pai_software/signaller/proc/ui_act_reset(datum/act/op/A, reset as text) as num
 	var/mob/user = A.actor
-	var/mob/living/silicon/pai/pai = user
-	if(!istype(pai))
+	if(!istype(user, /mob/living/silicon/pai))
 		return
+	var/mob/living/silicon/pai/pai = user
 	var/obj/item/radio/integrated/signal/R = pai.sradio
 	if(reset == "freq")
 		R.set_frequency(initial(R.frequency))

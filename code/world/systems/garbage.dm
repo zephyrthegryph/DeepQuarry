@@ -29,7 +29,7 @@ SYSTEM_DEF(garbage)
 	periodic_runlevels = RUNLEVELS_DEFAULT | RUNLEVEL_LOBBY
 	init_stage = INITSTAGE_FIRST
 
-	var/list/collection_timeout = list(GC_FILTER_QUEUE, GC_CHECK_QUEUE, GC_DEL_QUEUE) // deciseconds to wait before moving something up in the queue to the next level
+	var/list/collection_timeout = list(GC_FILTER_QUEUE, GC_CHECK_QUEUE, GC_DEL_QUEUE) /* deciseconds to wait before moving something up in the queue to the next level */ //: list(num)
 
 	//Stat tracking
 	var/delslasttick = 0 as num // number of del()'s we've done this tick
@@ -42,13 +42,13 @@ SYSTEM_DEF(garbage)
 	var/highest_del_ms = 0 as num
 	var/highest_del_type_string = "" as text
 
-	var/list/pass_counts
-	var/list/fail_counts
+	var/list/pass_counts //: list(num)
+	var/list/fail_counts //: list(num)
 
-	var/list/items = list() // Holds our qdel_item statistics datums
+	var/list/items = list() /* Holds our qdel_item statistics datums */ //: list(path = /datum/qdel_item)
 
 	//Queue
-	var/list/queues
+	var/list/queues //: list(list(/datum/qdel_item))
 	#ifdef REFERENCE_TRACKING
 	var/list/reference_find_on_fail = list()
 	var/find_reference_on_fail_global_toggle = FALSE
@@ -65,9 +65,9 @@ SYSTEM_DEF(garbage)
 /datum/system/garbage/preinit()
 	InitQueues()
 
-/datum/system/garbage/stat_entry(msg)
-	var/list/counts = list()
-	for (var/list/L in queues)
+/datum/system/garbage/stat_entry(msg as text)
+	var/list/counts /*: list(num) */ = list()
+	for (var/list/L /*: list(/datum/qdel_item) */ in queues)
 		counts += length(L)
 	msg += "Q:[counts.Join(",")]|D:[delslasttick]|G:[gcedlasttick]|"
 	msg += "GR:"
@@ -88,8 +88,8 @@ SYSTEM_DEF(garbage)
 /// Bounded snapshot for the lightweight performance logger. The qdel type table
 /// is normally small; only the ten worst failure and hard-delete entries are
 /// serialized so diagnostics cannot become the workload they measure.
-/datum/system/garbage/proc/performance_diagnostics()
-	var/list/queue_counts = list()
+/datum/system/garbage/proc/performance_diagnostics() as /list /*returns: list(text = json)*/
+	var/list/queue_counts /*: list(num) */ = list()
 	for(var/list/queue as anything in queues)
 		queue_counts += length(queue)
 	var/list/failure_scores = list()
@@ -140,13 +140,13 @@ SYSTEM_DEF(garbage)
 
 /datum/system/garbage/on_shutdown()
 	//Adds the del() log to the qdel log file
-	var/list/del_log = list()
+	var/list/del_log /*: list(path = list(text = list(text|num)|num)) */ = list()
 
 	//sort by how long it's wasted hard deleting
 	sortTim(items, cmp=/proc/cmp_qdel_item_time, associative = TRUE)
 	for(var/path in items)
 		var/datum/qdel_item/I = items[path]
-		var/list/entry = list()
+		var/list/entry /*: list(text = list(text|num)|num) */ = list()
 		del_log[path] = entry
 
 		if (I.qdel_flags & QDEL_ITEM_SUSPENDED_FOR_LAG)
@@ -181,7 +181,7 @@ SYSTEM_DEF(garbage)
 	. = ..()
 	. += work_every(2 SECONDS, PROC_REF(collect), phase = KERNEL_PHASE_G, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
 
-/datum/system/garbage/proc/collect(dt)
+/datum/system/garbage/proc/collect(dt as num) as null
 	HandleQueue(GC_QUEUE_FILTER)
 	if(KERNEL_OVER_BUDGET)
 		return
@@ -190,7 +190,7 @@ SYSTEM_DEF(garbage)
 		return
 	HandleQueue(GC_QUEUE_HARDDELETE)
 
-/datum/system/garbage/proc/InitQueues()
+/datum/system/garbage/proc/InitQueues() as null
 	if (isnull(queues)) // Only init the queues if they don't already exist, prevents overriding of recovered lists
 		queues = new /list(GC_QUEUE_COUNT)
 		pass_counts = new /list(GC_QUEUE_COUNT)
@@ -201,18 +201,18 @@ SYSTEM_DEF(garbage)
 			fail_counts[i] = 0
 
 
-/datum/system/garbage/proc/HandleQueue(level = GC_QUEUE_FILTER)
+/datum/system/garbage/proc/HandleQueue(level = GC_QUEUE_FILTER as num) as null
 	if (level == GC_QUEUE_FILTER)
 		delslasttick = 0
 		gcedlasttick = 0
 	var/cut_off_time = world.time - collection_timeout[level] //ignore entries newer then this
-	var/list/queue = queues[level]
+	var/list/queue /*: list(/datum/qdel_item) */ = queues[level]
 	var/static/lastlevel
 	var/static/count = 0
 	if (count) //runtime last run before we could do this.
 		var/c = count
 		count = 0 //so if we runtime on the Cut, we don't try again.
-		var/list/lastqueue = queues[lastlevel]
+		var/list/lastqueue /*: list(/datum/qdel_item) */ = queues[lastlevel]
 		lastqueue.Cut(1, c+1)
 
 	lastlevel = level
@@ -237,8 +237,9 @@ SYSTEM_DEF(garbage)
 
 		var/datum/D = L[GC_QUEUE_ITEM_REF]
 
-		// If that's all we've got, send er off
-		if (refcount(D) == REFS_WE_EXPECT)
+		// Bulk retirement can clear the entry after enqueue. There is
+		// nothing left to count or promote to the next garbage queue.
+		if (isnull(D) || refcount(D) == REFS_WE_EXPECT)
 			++gcedlasttick
 			++totalgcs
 			pass_counts[level]++
@@ -326,7 +327,7 @@ SYSTEM_DEF(garbage)
 
 #undef REFS_WE_EXPECT
 
-/datum/system/garbage/proc/Queue(datum/D, level = GC_QUEUE_FILTER)
+/datum/system/garbage/proc/Queue(datum/D, level = GC_QUEUE_FILTER as num) as null
 	if (isnull(D))
 		return
 	if (level > GC_QUEUE_COUNT)
@@ -337,13 +338,13 @@ SYSTEM_DEF(garbage)
 	if (D.gc_destroyed <= 0)
 		D.gc_destroyed = queue_time
 
-	var/list/queue = queues[level]
+	var/list/queue /*: list(/datum/qdel_item|list(/datum|num)) */ = queues[level]
 	queue[++queue.len] = list(queue_time, D, D.gc_destroyed) // not += for byond reasons
 
 /// A deleted object something still references after the check pass: a leak. Counted by type and logged (its holders are found with the
 /// reference finder or the destroy postcondition lines the check pass already logged); the object is NOT hard-deleted, so a stale holder is
 /// a counted bug and not a full-world reference walk. Whatever BYOND frees on its own when the last holder lets go is freed.
-/datum/system/garbage/proc/note_leak(datum/D)
+/datum/system/garbage/proc/note_leak(datum/D) as null
 	var/type = D.type
 	var/datum/qdel_item/I = items[type]
 	if(!I)
@@ -353,7 +354,7 @@ SYSTEM_DEF(garbage)
 	log_world("GC LEAK: [type] [ref(D)] is still referenced [round((world.time - D.gc_destroyed) / (1 SECONDS))] s after qdel() (ref count [refcount(D)]); leaks of this type so far: [I.leaks]")
 
 //this is mainly to separate things profile wise.
-/datum/system/garbage/proc/HardDelete(datum/D)
+/datum/system/garbage/proc/HardDelete(datum/D) as null
 	++delslasttick
 	++totaldels
 	var/type = D.type
@@ -408,11 +409,13 @@ SYSTEM_DEF(garbage)
 	var/no_hint = 0 as num //!Number of times it's not even bother to give a qdel hint
 	var/slept_destroy = 0 as num //!Number of times it's slept in its destroy
 	var/qdel_flags = 0 as num //!Flags related to this type's trip thru qdel.
-	var/list/extra_details //!Lazylist of string metadata about the deleted objects
+	var/list/extra_details /* !Lazylist of string metadata about the deleted objects */ //: list(text|num)
 	/// L1 (doc/rewrite/lifecycle.md §2, §8): total milliseconds spent in
 	/// each LIFECYCLE_PHASE_*, indexed by phase id. Lazy -- a type that
 	/// never qdels pays nothing.
-	var/list/phase_ms
+	var/list/phase_ms //: list(num)
+	/// Immutable step-to-phase table shared by all transactions, including nested teardowns.
+	var/static/list/step_phases = DESTROY_STEP_PHASES //: list(num)
 
 /datum/qdel_item/New(mytype)
 	name = "[mytype]"
@@ -420,7 +423,7 @@ SYSTEM_DEF(garbage)
 /// Should be treated as a replacement for the 'del' keyword.
 ///
 /// Datums passed to this will be given a chance to clean up references to allow the GC to collect them.
-/proc/qdel(datum/to_delete, force = FALSE as num)
+/proc/qdel(datum/to_delete, force = FALSE as num) as null
 	if(!istype(to_delete))
 		if(isnull(to_delete))
 			return
@@ -452,7 +455,7 @@ SYSTEM_DEF(garbage)
 /// qdel()'s body once `to_delete` is known to need destroying: the destroy
 /// transaction plus the GC hint. qdel_batch() calls it directly for each
 /// doomed datum (their gc_destroyed is already set, so qdel() would skip them).
-/proc/qdel_run(datum/to_delete, force)
+/proc/qdel_run(datum/to_delete, force as num) as null
 	var/datum/qdel_item/trash = SSgarbage.items[to_delete.type]
 	if (isnull(trash))
 		trash = SSgarbage.items[to_delete.type] = new /datum/qdel_item(to_delete.type)

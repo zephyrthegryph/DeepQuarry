@@ -7,18 +7,18 @@
 /datum/published_listener
 	var/list/heard = list()
 
-/datum/published_listener/proc/heard_moved(datum/act/notice/A)
+/datum/published_listener/proc/heard_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/moved/event = A
 	heard += "[event.old_loc]/[event.forced]"
 
-/datum/published_listener/proc/heard_statchange(datum/act/notice/A)
+/datum/published_listener/proc/heard_statchange(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/mob_statchange/event = A
 	heard += "[event.old_stat]>[event.new_stat]"
 
 /// Appends a row to the turf change's callbacks, as the loot panel and the material service do.
-/datum/published_listener/proc/heard_turf_change(datum/act/notice/A)
+/datum/published_listener/proc/heard_turf_change(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/turf_change/event = A
 	turf_change_then(event.post_change_callbacks, src, TYPE_PROC_REF(/datum/published_listener, heard_turf_change))

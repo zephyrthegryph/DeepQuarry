@@ -59,7 +59,7 @@
 	var/random_color = FALSE as num
 	var/rarechance = 1 as num
 
-	var/static/list/carp_colors = list(\
+	var/static/list/carp_colors = list( //: list(text = text)
 	"lightpurple" = "#c3b9f1", \
 	"lightpink" = "#da77a8", \
 	"green" = "#70ff25", \
@@ -75,7 +75,7 @@
 	"blue" = "#09bae1", \
 	"palegreen" = "#7ef099", \
 	)
-	var/static/list/carp_colors_rare = list(\
+	var/static/list/carp_colors_rare = list( //: list(text = text)
 	"silver" = "#fdfbf3", \
 	)
 
@@ -91,7 +91,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp)
 
 // Its initial color is fixed atom color, applied by the declared setup job.
 /// Declared setup: prepare carp colour, after the complete parent chain.
-/mob/living/simple_mob/animal/space/carp/proc/prepare_carp_colour()
+/mob/living/simple_mob/animal/space/carp/proc/prepare_carp_colour() as null
 	carp_randomify(rarechance)
 
 // This is so carps can swarm
@@ -100,7 +100,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp)
 		return FALSE
 	return ..()
 
-/mob/living/simple_mob/animal/space/carp/proc/carp_randomify(rarechance)
+/mob/living/simple_mob/animal/space/carp/proc/carp_randomify(rarechance as num) as null
 	if(random_color)
 		var/our_color
 		if(prob(rarechance))
@@ -273,20 +273,20 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holographic)
 
 // Presumably the holodeck emag code requires this.
 // Pass TRUE to make safe. Pass FALSE to make unsafe.
-/mob/living/simple_mob/animal/space/carp/holographic/proc/set_safety(safe)
+/mob/living/simple_mob/animal/space/carp/holographic/proc/set_safety(safe) as null
 	if(ai_brain)
 		ai_brain.set_attack_on_sight(!safe) // safe=TRUE means hostility=FALSE.
 		ai_brain.forget_everything()
 
 // Called on death.
-/mob/living/simple_mob/animal/space/carp/holographic/proc/derez()
+/mob/living/simple_mob/animal/space/carp/holographic/proc/derez() as null
 	act_message(src, null, null, MSG_OTHERS(span_notice("%U% fades away!")))
 	spent(src)
 
 /mob/living/simple_mob/animal/space/carp/holographic/gib()
 	derez() // Holograms can't gib.
 
-/mob/living/simple_mob/animal/space/carp/holographic/on_death(gibbed)
+/mob/living/simple_mob/animal/space/carp/holographic/on_death(gibbed as num)
 	..()
 	derez()
 
@@ -323,7 +323,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holographic)
 	the normal scale of an adult carp. "
 	value = CATALOGUER_REWARD_HARD //if you can hang around close enough to this thing without setting it off, you deserve it
 
-/mob/living/simple_mob/animal/space/carp/puffer/proc/kaboom()
+/mob/living/simple_mob/animal/space/carp/puffer/proc/kaboom() as null
 	if(ready_to_blow)
 		ready_to_blow = FALSE
 		gib()
@@ -334,7 +334,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holographic)
 /mob/living/simple_mob/animal/space/carp/puffer/apply_melee_effects() //it gets close enough to attack? EXPLODE
 	kaboom()
 
-/mob/living/simple_mob/animal/space/carp/puffer/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0, affliction = null, flags = NONE) //you make it hot? EXPLODE
+/mob/living/simple_mob/animal/space/carp/puffer/injure(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null, datum/source = null, armor_pen = 0 as num, affliction /*: path */ = null, flags = NONE as num) //you make it hot? EXPLODE
 	if(kind == INJURY_BURN && amount > 0)
 		kaboom()
 	return ..()
@@ -343,7 +343,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/puffer)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/carp, /datum/category_item/catalogue/fauna/carp/puffer)))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_kaboom)), order = ORDER_EARLY)) // explode? YOU BETTER BELIEVE THAT'S AN EXPLODE
 
-/mob/living/simple_mob/animal/space/carp/puffer/proc/blast_kaboom(datum/act/A)
+/mob/living/simple_mob/animal/space/carp/puffer/proc/blast_kaboom(datum/act/A) as num
 	kaboom()
 	return TRUE
 
@@ -358,7 +358,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/puffer)
 	endurance = 50
 
 
-	var/body_color
+	var/body_color //: text|null
 
 CAPABILITIES(/mob/living/simple_mob/animal/space/carp/station)
 	configure(mob_rules(faction = "station"))
@@ -366,5 +366,5 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/station)
 	rolls(nameof(color), PROC_REF(roll_station_colour), from = list(nameof(body_color)))
 
 /// Its colour follows its body colour (rolls()).
-/mob/living/simple_mob/animal/space/carp/station/proc/roll_station_colour(datum/roller/R)
+/mob/living/simple_mob/animal/space/carp/station/proc/roll_station_colour(datum/roller/R) as text
 	return list("green" = "#660066", "red" = "#FF0000", "orange" = "#FF6600", "yellow" = "#FFFF00", "blue" = "#0099CC")[body_color]

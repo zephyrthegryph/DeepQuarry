@@ -20,4 +20,7 @@ GLOBAL_DATUM_INIT(apc_event, /datum/decl/observ/area_power_change, new)
 
 /area/power_change()
 	. = ..()
+	notify_power_change()
+
+/area/proc/notify_power_change() as null
 	PUBLISH(src, observer_apc)

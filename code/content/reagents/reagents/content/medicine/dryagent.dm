@@ -14,7 +14,7 @@
 	// Why are you giving this to Prometheans or Dionas. You're going to DRY them. (2 burn x 1.25)
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_BURN = 2.5))
 
-/datum/reagent/dryagent/touch_obj(obj/O, amount)
+/datum/reagent/dryagent/touch_obj(obj/O, amount as num)
 	if(istype(O, /obj/item/clothing/shoes/galoshes) && O.loc)
 		replace_with(O, /obj/item/clothing/shoes/dry_galoshes)
 		remove_self(10)

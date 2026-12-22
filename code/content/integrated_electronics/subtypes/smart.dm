@@ -23,7 +23,7 @@
 	var/atom/A = ic_ref_resolve(I.data)
 	if(!A)
 		return
-	if(!(A in view(get_turf(src))))
+	if(!(A in exterior_seen(get_turf(src))))
 		push_data()
 		return // Can't see the target.
 	var/desired_dir = get_dir(get_turf(src), get_turf(A))
@@ -57,14 +57,14 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 	var/turf/a_loc = get_turf(assembly())
 
 	var/turf/target_turf = locate(get_pin_data(IC_INPUT, 1), get_pin_data(IC_INPUT, 2), a_loc.z)
-	var/list/P = path_for_circuit(src, target_turf, 0, 200)
+	var/list/P /*: list(/turf) */ = path_for_circuit(src, target_turf, 0, 200)
 
 	if(!P)
 		activate_pin(3)
 		return
 	else
-		var/list/Xn =  new/list(P.len)
-		var/list/Yn =  new/list(P.len)
+		var/list/Xn /*: list(num) */ =  new/list(P.len)
+		var/list/Yn /*: list(num) */ =  new/list(P.len)
 		var/turf/T
 		for(var/i =1 to P.len)
 			T=P[i]
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 
 /obj/item/integrated_circuit/smart/targeted_pathfinder
 	var/tmp/turf/last_known_position
-	var/last_target = null
+	var/last_target = null //: json|path|/datum|/icon|/file|null
 
 /obj/item/integrated_circuit/smart/targeted_pathfinder/do_work()
 	var/datum/integrated_io/I = inputs[1]
@@ -124,11 +124,11 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 		activate_pin(2)
 		return
 
-	if(A in view(start))
+	if(A in exterior_seen(start))
 		rel_set(src, nameof(last_known_position), goal)
 
 	// If target not visible but we have last known position, use that instead
-	if(!(A in view(start)))
+	if(!(A in exterior_seen(start)))
 		if(!last_known_position())
 			push_data()
 			activate_pin(2)
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 /obj/item/integrated_circuit/smart/pathfinding_locomotion
 	// Add these two variables
 	var/tmp/turf/last_known_position
-	var/last_target = null
+	var/last_target = null //: json|path|/datum|/icon|/file|null
 
 /obj/item/integrated_circuit/smart/pathfinding_locomotion/do_work()
 	var/datum/integrated_io/I = inputs[1]
@@ -198,11 +198,11 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 		return
 
 	// Update last known position when target is visible
-	if(A in view(start))
+	if(A in exterior_seen(start))
 		rel_set(src, nameof(last_known_position), goal)
 
 	// If target not visible but we have last known position, use that instead
-	if(!(A in view(start)))
+	if(!(A in exterior_seen(start)))
 		if(!last_known_position())
 			// No idea where target is
 			set_pin_data(IC_OUTPUT, 1, null)
@@ -220,10 +220,10 @@ CAPABILITIES(/obj/item/integrated_circuit/smart/advanced_pathfinder)
 		var/turf/next = path[2]
 		desired_dir = get_dir(start, next)
 	else
-		desired_dir = get_dir(start, goal)
+		desired_dir = exterior_get_dir(start, goal)
 
 	set_pin_data(IC_OUTPUT, 1, desired_dir)
-	set_pin_data(IC_OUTPUT, 2, get_dist(start, goal))
+	set_pin_data(IC_OUTPUT, 2, exterior_dist(start, goal))
 	push_data()
 
 	// Move the assembly

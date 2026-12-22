@@ -31,6 +31,7 @@ const BATCH_TRANSFER_STRIDE: usize = 5;
 /// Binds a gas mixture datum to a pipe region's gas (the handle from
 /// `vg_pipe_upsert`/`vg_pipe_commit`, `verdigris/ffi/src/pipes.rs`). The
 /// datum's own slot is freed.
+/// @dm-signature (src_ref: /datum/gas_mixture, handle: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/__bind_handle")]
 fn bind_handle(mut src: HostValue, handle: HostValue) -> Result<HostValue> {
     let Some(target) = MixRef::from_f32(handle.get_number()?) else {
@@ -47,6 +48,7 @@ fn bind_handle(mut src: HostValue, handle: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (ms). Runs callbacks until time limit is reached. If time limit is omitted, runs all callbacks.
+/// @dm-signature (remaining: num) -> num
 #[auxmacros::bind("/proc/process_atmos_callbacks")]
 fn atmos_callback_handle(remaining: HostValue) -> Result<HostValue> {
     auxcallback::callback_processing_hook(remaining)
@@ -54,6 +56,7 @@ fn atmos_callback_handle(remaining: HostValue) -> Result<HostValue> {
 
 /// Gives a new `/datum/gas_mixture` a main-owned slot sized from its
 /// `initial_volume`, and writes the handle into it.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/__gasmixture_register")]
 fn register_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
     let volume = src.read_number_id(byond_string!("initial_volume"))?;
@@ -65,6 +68,7 @@ fn register_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
 /// Frees every main-owned slot whose datum is not in `mixtures` (a list of
 /// every live `/datum/gas_mixture`); `/world/New()` calls it once. Returns
 /// the number of slots freed. See [`mix::retain`].
+/// @dm-signature (mixtures: list(/datum/gas_mixture)) -> num
 #[auxmacros::bind("/proc/gas_retain_mixtures")]
 fn gas_retain_mixtures(mixtures: HostValue) -> Result<HostValue> {
     let keep: std::collections::HashSet<u32> = mixtures
@@ -81,6 +85,7 @@ fn gas_retain_mixtures(mixtures: HostValue) -> Result<HostValue> {
 
 /// Frees a mixture's main-owned slot. Turf and pipe gas outlive their datums
 /// (the cell and the region own it).
+/// @dm-signature (src_ref: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/__gasmixture_unregister")]
 fn unregister_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
     // A stale handle frees nothing: its slot belongs to whoever reuses it.
@@ -94,6 +99,7 @@ fn unregister_gasmixture_hook(mut src: HostValue) -> Result<HostValue> {
 
 /// The id other binds take for this mixture (watches, pipe ports, pump
 /// transfers). Null for a datum with no handle; a stale handle is refused.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/__arena_id")]
 fn checked_arena_id(src: HostValue) -> Result<HostValue> {
     let Ok((r, held)) = MixRef::of_unchecked(&src) else {
@@ -107,6 +113,7 @@ fn checked_arena_id(src: HostValue) -> Result<HostValue> {
 /// The generation this mixture's handle is valid for, to queue next to
 /// [`checked_arena_id`]'s id (a queued batch keeps no datum). Null for a datum
 /// with no handle; a stale handle is refused.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/__arena_generation")]
 fn checked_arena_generation(src: HostValue) -> Result<HostValue> {
     let Ok((r, held)) = MixRef::of_unchecked(&src) else {
@@ -118,6 +125,7 @@ fn checked_arena_generation(src: HostValue) -> Result<HostValue> {
 }
 
 /// The mixture's gas revision (bumped whenever its gas changes).
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/revision")]
 fn hook_mix_revision(src: HostValue) -> Result<HostValue> {
     let r = MixRef::of(&src)?;
@@ -126,12 +134,14 @@ fn hook_mix_revision(src: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: Heat capacity, in J/K (probably).
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/heat_capacity")]
 fn heat_cap_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.heat_capacity().into()))
 }
 
 /// Args: (min_heat_cap). Sets the mix's minimum heat capacity.
+/// @dm-signature (src_ref: /datum/gas_mixture, arg_min: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/set_min_heat_capacity")]
 fn min_heat_cap_hook(src: HostValue, arg_min: HostValue) -> Result<HostValue> {
     let min = arg_min.get_number()?;
@@ -142,45 +152,52 @@ fn min_heat_cap_hook(src: HostValue, arg_min: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: Amount of substance, in moles.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/total_moles")]
 fn total_moles_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.total_moles().into()))
 }
 
 /// Returns: the mix's pressure, in kilopascals.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/return_pressure")]
 fn return_pressure_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.return_pressure().into()))
 }
 
 /// Returns: the mix's temperature, in kelvins.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/return_temperature")]
 fn return_temperature_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.get_temperature().into()))
 }
 
 /// Returns: the mix's volume, in liters.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/return_volume")]
 fn return_volume_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.volume.into()))
 }
 
 /// Returns: the mix's thermal energy, the product of the mixture's heat capacity and its temperature.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/thermal_energy")]
 fn thermal_energy_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| Ok(mix.thermal_energy().into()))
 }
 
 /// Args: (mixture). Merges the gas from the giver into src, without modifying the giver mix.
+/// @dm-signature (src_ref: /datum/gas_mixture, giver: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/merge")]
 fn merge_hook(src: HostValue, giver: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &giver, |src_mix, giver_mix| {
         src_mix.merge(giver_mix);
-        Ok(HostValue::null())
+        Ok((!src_mix.is_immutable()).into())
     })
 }
 
 /// Args: (mixture, ratio). Takes the given ratio of gas from src and puts it into the argument mixture. Ratio is a number between 0 and 1.
+/// @dm-signature (src_ref: /datum/gas_mixture, into: /datum/gas_mixture, ratio_arg: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove_ratio")]
 fn remove_ratio_hook(
     src: HostValue,
@@ -195,6 +212,7 @@ fn remove_ratio_hook(
 }
 
 /// Args: (mixture, amount). Takes the given amount of gas from src and puts it into the argument mixture. Amount is amount of substance in moles.
+/// @dm-signature (src_ref: /datum/gas_mixture, into: /datum/gas_mixture, amount_arg: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove")]
 fn remove_hook(src: HostValue, into: HostValue, amount_arg: HostValue) -> Result<HostValue> {
     let amount = amount_arg.get_number().unwrap_or_default();
@@ -205,6 +223,7 @@ fn remove_hook(src: HostValue, into: HostValue, amount_arg: HostValue) -> Result
 }
 
 /// Arg: (mixture). Makes src into a copy of the argument mixture.
+/// @dm-signature (src_ref: /datum/gas_mixture, giver: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/copy_from")]
 fn copy_from_hook(src: HostValue, giver: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &giver, |src_mix, giver_mix| {
@@ -216,6 +235,7 @@ fn copy_from_hook(src: HostValue, giver: HostValue) -> Result<HostValue> {
 /// Returns: a flat list `id, moles, id, moles, ...` of every gas present in the
 /// mixture, with numeric `GAS_ID_*` IDs. One call replaces a get_gases() plus a
 /// get_moles() per gas.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> list
 #[auxmacros::bind("/datum/gas_mixture/proc/get_gases")]
 fn get_gases_hook(src: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
@@ -252,11 +272,42 @@ fn mixture_refs(mixtures: &HostValue) -> Result<Vec<Option<MixRef>>> {
         .collect()
 }
 
+/// One coherent sample. The legacy header is followed by present (id, moles)
+/// pairs, independent of the number of substances registered in the world.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> list
+#[auxmacros::bind("/proc/read_gas_sample")]
+fn read_gas_sample(src: HostValue) -> Result<HostValue> {
+    let values = with_mix(&src, |mix| {
+        let mut values = Vec::with_capacity(GAS_READ_HEADER + 6);
+        values.extend([
+            mix.return_pressure(),
+            mix.get_temperature(),
+            mix.volume,
+            mix.total_moles(),
+            mix.heat_capacity(),
+        ]);
+        for (id, amount) in mix.iter_moles() {
+            values.extend([id as f32, amount]);
+        }
+        Ok(values)
+    })?;
+    crate::arg::number_list(&values)
+}
+
+fn gas_selector(value: &HostValue) -> Result<u32> {
+    let n = value.get_number()?;
+    if !(0.0..33_554_432.0).contains(&n) || n.fract() != 0.0 {
+        eyre::bail!("Invalid gas selector {n}");
+    }
+    Ok(n as u32)
+}
+
 /// Batched read. Args: (list of gas mixtures). Returns one flat list with, for
 /// each mixture in order, `GAS_READ_HEADER` floats (pressure, temperature,
 /// volume, total moles, heat capacity) followed by `GAS_ID_COUNT` mole counts.
 /// A null or unregistered entry reads as all zeroes. Used by DM loops that used
 /// to call several getters per mixture.
+/// @dm-signature (mixtures: list(/datum/gas_mixture)) -> list
 #[auxmacros::bind("/proc/read_mixtures")]
 fn read_mixtures(mixtures: HostValue) -> Result<HostValue> {
     let refs = mixture_refs(&mixtures)?;
@@ -300,6 +351,7 @@ fn levels_row(mix: &Mixture, gases: &[usize], out: &mut Vec<f32>) {
 /// for each mixture in order, `GAS_LEVELS_HEADER` floats (pressure, temperature, total moles) followed by the moles of each requested gas, in the order
 /// asked. A null or unregistered entry reads as all zeroes; a stale handle is refused. Lighter than `read_mixtures` (no volume, heat capacity or all
 /// the gases) for a loop over many mixtures.
+/// @dm-signature (mixtures: list(/datum/gas_mixture), gas_ids: list(num)) -> list
 #[auxmacros::bind("/proc/read_mixture_levels")]
 fn read_mixture_levels(mixtures: HostValue, gas_ids: HostValue) -> Result<HostValue> {
     let refs = mixture_refs(&mixtures)?;
@@ -308,7 +360,7 @@ fn read_mixture_levels(mixtures: HostValue, gas_ids: HostValue) -> Result<HostVa
         .iter()
         .map(|g| {
             let id = crate::arg::index(g, "gas id")?;
-            if id >= gas::GAS_COUNT {
+            if id >= vg_gas::gate::gas_count() {
                 eyre::bail!("read_mixture_levels: no gas {id}");
             }
             Ok(id)
@@ -328,6 +380,7 @@ fn read_mixture_levels(mixtures: HostValue, gas_ids: HostValue) -> Result<HostVa
 /// Batched change counters. Args: (list of gas mixtures). One float per mixture, in order: the mixture's revision (the counter that moves whenever its gas
 /// changes, low 24 bits), 0 for a null or unregistered entry. A stale handle is refused with an error, as in `read_mixtures`, never read as zero. The unit-test
 /// guards compare two of these reads to find the mixtures a test touched, instead of reading every mixture whole.
+/// @dm-signature (mixtures: list(/datum/gas_mixture)) -> list
 #[auxmacros::bind("/proc/read_mixture_revisions")]
 fn read_mixture_revisions(mixtures: HostValue) -> Result<HostValue> {
     let values = mixtures
@@ -354,11 +407,17 @@ thread_local! {
     static AIR_WATCHES: std::cell::RefCell<AirWatches> = std::cell::RefCell::new(AirWatches::default());
 }
 
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    AIR_WATCHES: AirWatches,
+}
+
 /// How many air watches stay resident. The unit-test guard keeps one for its session and the air-guard tests a few throwaway ones; the oldest is dropped past this,
 /// and a caller whose watch was dropped is told (`air_watch_changed` returns null) and makes a new one.
 const AIR_WATCH_CAP: usize = 16;
 
 #[derive(Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct AirWatches {
     next: u32,
     entries: std::collections::BTreeMap<u32, Vec<Option<(MixRef, u32)>>>,
@@ -380,6 +439,7 @@ fn index_value(i: usize) -> HostValue {
 }
 
 /// Args: (list of gas mixtures). Starts a watch over them, in order, and returns its id. A stale handle is refused with an error, as in `read_mixtures`.
+/// @dm-signature (mixtures: list(/datum/gas_mixture)) -> num
 #[auxmacros::bind("/proc/air_watch_new")]
 fn air_watch_new(mixtures: HostValue) -> Result<HostValue> {
     let entries = mixtures
@@ -402,6 +462,7 @@ fn air_watch_new(mixtures: HostValue) -> Result<HostValue> {
 /// Args: (watch id, list of the revisions the caller last took, one per watched mixture). The 1-based indices of the watched mixtures that changed since: their
 /// revision is not the one given, or their handle's owner was replaced or freed since the watch resolved it (the caller then looks the mixture up again and
 /// rebinds it with `air_watch_rebind`). Null when the watch is gone (dropped past the cap), so the caller starts a new one.
+/// @dm-signature (watch: num, revisions: list(num)) -> list
 #[auxmacros::bind("/proc/air_watch_changed")]
 fn air_watch_changed(watch: HostValue, revisions: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -443,6 +504,7 @@ fn air_watch_changed(watch: HostValue, revisions: HostValue) -> Result<HostValue
 
 /// Args: (watch id, list of 1-based indices, list of the mixtures now at those indices). Points the watch's entries at the given mixtures (a turf given a new air
 /// datum). A stale handle is refused with an error.
+/// @dm-signature (watch: num, indices: list(num), mixtures: list(/datum/gas_mixture)) -> null
 #[auxmacros::bind("/proc/air_watch_rebind")]
 fn air_watch_rebind(
     watch: HostValue,
@@ -474,6 +536,7 @@ fn air_watch_rebind(
 }
 
 /// Args: (temperature). Sets the temperature of the mixture. Will be set to 2.7 if it's too low.
+/// @dm-signature (src_ref: /datum/gas_mixture, arg_temp: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/set_temperature")]
 fn set_temperature_hook(src: HostValue, arg_temp: HostValue) -> Result<HostValue> {
     let v = arg_temp.get_number()?;
@@ -490,6 +553,7 @@ fn set_temperature_hook(src: HostValue, arg_temp: HostValue) -> Result<HostValue
 }
 
 /// Args: (gas_id). Returns the heat capacity from the given gas, in J/K (probably).
+/// @dm-signature (src_ref: /datum/gas_mixture, gas_id: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/partial_heat_capacity")]
 fn partial_heat_capacity(src: HostValue, gas_id: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
@@ -510,6 +574,7 @@ fn finite_arg(v: &HostValue, what: &str) -> Result<f32> {
 }
 
 /// Args: (volume). Sets the volume of the gas.
+/// @dm-signature (src_ref: /datum/gas_mixture, vol_arg: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/set_volume")]
 fn set_volume_hook(src: HostValue, vol_arg: HostValue) -> Result<HostValue> {
     let volume = finite_arg(&vol_arg, "gas mixture volume")?;
@@ -523,6 +588,7 @@ fn set_volume_hook(src: HostValue, vol_arg: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (gas_id). Returns: the amount of substance of the given gas, in moles.
+/// @dm-signature (src_ref: /datum/gas_mixture, gas_id: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/get_moles")]
 fn get_moles_hook(src: HostValue, gas_id: HostValue) -> Result<HostValue> {
     with_mix(&src, |mix| {
@@ -531,6 +597,7 @@ fn get_moles_hook(src: HostValue, gas_id: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (gas_id, moles). Sets the amount of substance of the given gas, in moles.
+/// @dm-signature (src_ref: /datum/gas_mixture, gas_id: num, amt_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/set_moles")]
 fn set_moles_hook(src: HostValue, gas_id: HostValue, amt_val: HostValue) -> Result<HostValue> {
     let vf = amt_val.get_number()?;
@@ -546,6 +613,7 @@ fn set_moles_hook(src: HostValue, gas_id: HostValue, amt_val: HostValue) -> Resu
     })
 }
 /// Args: (gas_id, moles). Adjusts the given gas's amount by the given amount, e.g. (GAS_O2, -0.1) will remove 0.1 moles of oxygen from the mixture.
+/// @dm-signature (src_ref: /datum/gas_mixture, id_val: num, num_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_moles")]
 fn adjust_moles_hook(
     src: HostValue,
@@ -560,6 +628,7 @@ fn adjust_moles_hook(
 }
 
 /// Args: (gas_id, moles, temp). Adjusts the given gas's amount by the given amount, with that gas being treated as if it is at the given temperature.
+/// @dm-signature (src_ref: /datum/gas_mixture, id_val: num, num_val: num, temp_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_moles_temp")]
 fn adjust_moles_temp_hook(
     src: HostValue,
@@ -587,6 +656,7 @@ fn adjust_moles_temp_hook(
 }
 
 /// Args: (gas_id_1, amount_1, gas_id_2, amount_2, ...). As adjust_moles, but with variadic arguments.
+/// @dm-signature (...: /datum/gas_mixture|num) -> null
 #[auxmacros::bind_raw_args("/datum/gas_mixture/proc/adjust_multi")]
 fn adjust_multi_hook() -> Result<HostValue> {
     if args.len() % 2 == 0 {
@@ -616,6 +686,7 @@ fn adjust_multi_hook() -> Result<HostValue> {
 }
 
 /// Args: (amount). Adds the given amount to each gas.
+/// @dm-signature (src_ref: /datum/gas_mixture, num_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/add")]
 fn add_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "add amount")?;
@@ -626,6 +697,7 @@ fn add_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (amount). Subtracts the given amount from each gas.
+/// @dm-signature (src_ref: /datum/gas_mixture, num_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/subtract")]
 fn subtract_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "subtract amount")?;
@@ -636,6 +708,7 @@ fn subtract_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (coefficient). Multiplies all gases by this amount.
+/// @dm-signature (src_ref: /datum/gas_mixture, num_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/multiply")]
 fn multiply_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let vf = finite_arg(&num_val, "multiply coefficient")?;
@@ -649,6 +722,7 @@ fn multiply_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (coefficient). Divides all gases by this amount.
+/// @dm-signature (src_ref: /datum/gas_mixture, num_val: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/divide")]
 fn divide_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
     let divisor = finite_arg(&num_val, "divide coefficient")?;
@@ -663,6 +737,7 @@ fn divide_hook(src: HostValue, num_val: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (mixture, flag, amount). Takes `amount` from src that have the given `flag` and puts them into the given `mixture`. Returns: 0 if gas didn't have any with that flag, 1 if it did.
+/// @dm-signature (src_ref: /datum/gas_mixture, into: /datum/gas_mixture, flag_val: num, amount_val: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/__remove_by_flag")]
 fn remove_by_flag_hook(
     src: HostValue,
@@ -672,35 +747,36 @@ fn remove_by_flag_hook(
 ) -> Result<HostValue> {
     let flag = flag_val.get_number().map_or(0, |n: f32| n as u32);
     let amount = finite_arg(&amount_val, "remove_by_flag amount")?;
-    let pertinent_gases = gases_with_flag(flag);
-    if pertinent_gases.is_empty() {
-        return Ok(false.into());
-    }
-    with_mixes_mut(&src, &into, |src_gas, dest_gas| {
-        let tot = src_gas.total_moles();
-        if tot > 0.0 {
-            src_gas.transfer_gases_to(amount / tot, &pertinent_gases, dest_gas);
+    with_mixes_mut(&src, &into, |source, sink| {
+        let ids = vg_gas::gate::with(|gate| source.iter_moles()
+            .filter_map(|(id, _)| gas_has_flag(gate, id, flag).then_some(id))
+            .collect::<Vec<_>>());
+        let total: f32 = ids.iter().map(|&id| source.get_moles(id)).sum();
+        if total <= 0.0 || amount <= 0.0 {
+            return Ok(false.into());
         }
+        source.transfer_gases_to(amount / total, &ids, sink);
         Ok(true.into())
     })
 }
-/// Args: (flag). As get_gases(), but only returns gases with the given flag.
+
+/// Sum the present species matching a flag. The custom-only option keeps
+/// species-specific builtin physiology separate from synthetic contaminants.
+/// @dm-signature (src_ref: /datum/gas_mixture, flag_val: num, custom_only: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/get_by_flag")]
-fn get_by_flag_hook(src: HostValue, flag_val: HostValue) -> Result<HostValue> {
-    let flag = flag_val.get_number().map_or(0, |n: f32| n as u32);
-    let pertinent_gases = gases_with_flag(flag);
-    if pertinent_gases.is_empty() {
-        return Ok(0.0.into());
-    }
+fn get_by_flag_hook(src: HostValue, flag_val: HostValue, custom_only: HostValue) -> Result<HostValue> {
+    let flag = crate::arg::whole(&flag_val, "gas flags")?;
+    let start = if custom_only.get_number().unwrap_or_default() != 0.0 {gas::GAS_COUNT} else {0};
     with_mix(&src, |mix| {
-        Ok(pertinent_gases
-            .iter()
-            .fold(0.0, |acc, idx| acc + mix.get_moles(*idx))
-            .into())
+        let total: f32 = vg_gas::gate::with(|gate| mix.iter_moles()
+            .filter(|&(id, _)| id >= start && gas_has_flag(gate, id, flag))
+            .map(|(_, amount)| amount).sum());
+        Ok(total.into())
     })
 }
 
 /// Args: (mixture, ratio, gas_list). Takes gases given by `gas_list` and moves `ratio` amount of those gases from `src` into `mixture`.
+/// @dm-signature (src_ref: /datum/gas_mixture, into: /datum/gas_mixture, ratio_v: num, gas_list: list(num)) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/scrub_into")]
 fn scrub_into_hook(
     src: HostValue,
@@ -727,6 +803,7 @@ fn scrub_into_hook(
 }
 
 /// Marks the mix as immutable, meaning it will never change. This cannot be undone.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/mark_immutable")]
 fn mark_immutable_hook(src: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
@@ -736,6 +813,7 @@ fn mark_immutable_hook(src: HostValue) -> Result<HostValue> {
 }
 
 /// Clears the gas mixture my removing all of its gases.
+/// @dm-signature (src_ref: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/clear")]
 fn clear_hook(src: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
@@ -745,6 +823,7 @@ fn clear_hook(src: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: true if the two mixtures are different enough for processing, false otherwise.
+/// @dm-signature (src_ref: /datum/gas_mixture, other: /datum/gas_mixture) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/compare")]
 fn compare_hook(src: HostValue, other: HostValue) -> Result<HostValue> {
     with_mixes2(&src, &other, |gas_one, gas_two| {
@@ -755,6 +834,7 @@ fn compare_hook(src: HostValue, other: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (heat). Adds a given amount of heat to the mixture, i.e. in joules taking into account capacity.
+/// @dm-signature (src_ref: /datum/gas_mixture, temp: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/adjust_heat")]
 fn adjust_heat_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix_mut(&src, |mix| {
@@ -764,11 +844,17 @@ fn adjust_heat_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (mixture, amount). Takes the `amount` given and transfers it from `src` to `mixture`.
+/// @dm-signature (src_ref: /datum/gas_mixture, other: /datum/gas_mixture, moles: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/transfer_to")]
 fn transfer_hook(src: HostValue, other: HostValue, moles: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &other, |our_mix, other_mix| {
-        other_mix.merge(&our_mix.remove(moles.get_number()?));
-        Ok(HostValue::null())
+        let amount = finite_arg(&moles, "transfer amount")?;
+        if amount <= 0.0 || other_mix.is_immutable() || our_mix.total_moles() <= 0.0 {
+            return Ok(false.into());
+        }
+        let parcel = our_mix.remove(amount);
+        other_mix.merge(&parcel);
+        Ok((parcel.total_moles() > 0.0).into())
     })
 }
 
@@ -777,6 +863,7 @@ fn transfer_hook(src: HostValue, other: HostValue, moles: HostValue) -> Result<H
 /// mixing temperature), never more than `max_moles` (`null` or <= 0: no cap)
 /// and only the gases in `gases_mask` (a `1 << gas_id` bitset, 0: all).
 /// Returns the moles moved. Replaces the DM `gas_pressure_calculate` solvers.
+/// @dm-signature (src_ref: /datum/gas_mixture, sink: /datum/gas_mixture, target_kpa: num, max_moles: num, gases_mask: num) -> num
 #[auxmacros::bind("/proc/vg_transfer_to_pressure")]
 fn transfer_to_pressure(
     src: HostValue,
@@ -793,7 +880,7 @@ fn transfer_to_pressure(
         if m > 0.0 { m } else { f32::INFINITY }
     };
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let mask = gases_mask.get_number().unwrap_or(0.0) as u32;
+    let mask = if gases_mask.is_null() { 0 } else { gas_selector(&gases_mask)? };
     with_mixes_mut(&src, &sink, |from, to| {
         let needed = from.moles_to_pressure(to, target, mask, 0.0).min(cap);
         Ok(HostValue::from(
@@ -805,6 +892,7 @@ fn transfer_to_pressure(
 /// Args: (src, sink, target_kpa, gases_mask, sink_volume_mod). Read-only: the moles
 /// of `gases_mask` that would bring `sink` (its volume enlarged by
 /// `sink_volume_mod` litres, for a networked sink) to `target_kpa`.
+/// @dm-signature (src_ref: /datum/gas_mixture, sink: /datum/gas_mixture, target_kpa: num, gases_mask: num, sink_volume_mod: num) -> num
 #[auxmacros::bind("/proc/vg_moles_to_pressure")]
 fn moles_to_pressure(
     src: HostValue,
@@ -815,7 +903,7 @@ fn moles_to_pressure(
 ) -> Result<HostValue> {
     let target = target_kpa.get_number()?;
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let mask = gases_mask.get_number().unwrap_or(0.0) as u32;
+    let mask = if gases_mask.is_null() { 0 } else { gas_selector(&gases_mask)? };
     let vol_mod = sink_volume_mod.get_number().unwrap_or(0.0);
     let (a, b) = (MixRef::of(&src)?, MixRef::of(&sink)?);
     let (from, to) = (mix::load_or_err(a)?, mix::load_or_err(b)?);
@@ -828,6 +916,7 @@ fn moles_to_pressure(
 /// source generation, sink handle, sink generation, requested moles. Returns one
 /// actual mole count per operation after shared-source clamping; `-1` for an
 /// operation naming a handle that is invalid or stale (nothing moved).
+/// @dm-signature (operations: list(num)) -> list
 #[auxmacros::bind("/proc/auxmos_batch_transfer")]
 fn batch_transfer_hook(operations: HostValue) -> Result<HostValue> {
     // `values()` walks the numbered positions directly (handle 0 is valid).
@@ -846,34 +935,36 @@ fn batch_transfer_hook(operations: HostValue) -> Result<HostValue> {
     let results = {
         parsed
             .into_iter()
-            .map(|(pair, requested)| {
+            .map(|(pair, requested)| -> Result<f32> {
                 let Some((source, sink)) = pair else {
-                    return -1.0;
+                    return Ok(-1.0);
                 };
                 if source == sink || requested <= 0.0 {
-                    return 0.0;
+                    return Ok(0.0);
                 }
                 let (Some(src_before), Some(sink_before)) = (mix::load(source), mix::load(sink))
                 else {
-                    return 0.0;
+                    return Ok(0.0);
                 };
                 let actual = requested.min(src_before.total_moles()).max(0.0);
                 if actual > 0.0 {
                     let (mut a, mut b) = (src_before.clone(), sink_before.clone());
                     b.merge(&a.remove(actual));
-                    mix::store(source, &src_before, &a);
-                    mix::store(sink, &sink_before, &b);
+                    if !mix::store_batch(&[(source, &src_before, &a), (sink, &sink_before, &b)])? {
+                        return Ok(0.0);
+                    }
                 }
-                actual
+                Ok(actual)
             })
-            .map(HostValue::from)
-            .collect::<Vec<_>>()
+            .map(|x| x.map(HostValue::from))
+            .collect::<Result<Vec<_>>>()?
     };
     Ok(crate::held::hand_list(&results)?)
 }
 
 /// Flat operation list: pipe mixture, environment mixture, exposed pipe
 /// volume. Returns one boolean residual per exposed face.
+/// @dm-signature (operations: list(/datum/gas_mixture|num)) -> list(num)
 #[auxmacros::bind("/proc/auxmos_batch_mingle")]
 fn batch_mingle_hook(operations: HostValue) -> Result<HostValue> {
     let values = operations
@@ -894,17 +985,17 @@ fn batch_mingle_hook(operations: HostValue) -> Result<HostValue> {
     let results = {
         parsed
             .into_iter()
-            .map(|(pipe_ref, env_ref, share_volume)| {
+            .map(|(pipe_ref, env_ref, share_volume)| -> Result<bool> {
                 let (Some(pipe_ref), Some(env_ref)) = (pipe_ref, env_ref) else {
-                    return false;
+                    return Ok(false);
                 };
                 if pipe_ref == env_ref || share_volume <= 0.0 {
-                    return false;
+                    return Ok(false);
                 }
                 let (Some(pipe_before), Some(env_before)) =
                     (mix::load(pipe_ref), mix::load(env_ref))
                 else {
-                    return false;
+                    return Ok(false);
                 };
                 let (mut pipe, mut environment) = (pipe_before.clone(), env_before.clone());
                 let pipe_volume = pipe.volume.max(1.0);
@@ -923,23 +1014,25 @@ fn batch_mingle_hook(operations: HostValue) -> Result<HostValue> {
                     (pipe.get_temperature() - environment.get_temperature()).abs() > 0.1;
                 let composition_residual = pipe_moles > GAS_MIN_MOLES
                     && environment_moles > GAS_MIN_MOLES
-                    && (0..gas::GAS_COUNT).any(|gas| {
+                    && pipe.iter_moles().chain(environment.iter_moles()).any(|(gas, _)| {
                         (pipe.get_moles(gas) / pipe_moles
                             - environment.get_moles(gas) / environment_moles)
                             .abs()
                             > 0.001
                     });
-                mix::store(pipe_ref, &pipe_before, &pipe);
-                mix::store(env_ref, &env_before, &environment);
-                pressure_residual || temperature_residual || composition_residual
+                if !mix::store_batch(&[(pipe_ref, &pipe_before, &pipe), (env_ref, &env_before, &environment)])? {
+                    return Ok(true); // keep the exposed face active for a retry
+                }
+                Ok(pressure_residual || temperature_residual || composition_residual)
             })
-            .map(|residual| HostValue::from(f32::from(u8::from(residual))))
-            .collect::<Vec<_>>()
+            .map(|x| x.map(|residual| HostValue::from(f32::from(u8::from(residual)))))
+            .collect::<Result<Vec<_>>>()?
     };
     Ok(crate::held::hand_list(&results)?)
 }
 
 /// Args: (mixture, ratio). Transfers `ratio` of `src` to `mixture`.
+/// @dm-signature (src_ref: /datum/gas_mixture, other: /datum/gas_mixture, ratio: num) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/transfer_ratio_to")]
 fn transfer_ratio_hook(
     src: HostValue,
@@ -953,6 +1046,7 @@ fn transfer_ratio_hook(
 }
 
 /// Args: (mixture). Makes `src` a copy of `mixture`, with volumes taken into account.
+/// @dm-signature (src_ref: /datum/gas_mixture, total: /datum/gas_mixture) -> null
 #[auxmacros::bind("/datum/gas_mixture/proc/equalize_with")]
 fn equalize_with_hook(src: HostValue, total: HostValue) -> Result<HostValue> {
     with_mixes_mut(&src, &total, |src_gas, total_gas| {
@@ -964,6 +1058,7 @@ fn equalize_with_hook(src: HostValue, total: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (temperature). Returns: how much fuel for fire is in the mixture at the given temperature. If temperature is omitted, just uses current temperature instead.
+/// @dm-signature (src_ref: /datum/gas_mixture, temp: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/get_fuel_amount")]
 fn fuel_amount_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix(&src, |air| {
@@ -983,6 +1078,7 @@ fn fuel_amount_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (temperature). Returns: how much oxidizer for fire is in the mixture at the given temperature. If temperature is omitted, just uses current temperature instead.
+/// @dm-signature (src_ref: /datum/gas_mixture, temp: num) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/get_oxidation_power")]
 fn oxidation_power_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
     with_mix(&src, |air| {
@@ -1002,6 +1098,7 @@ fn oxidation_power_hook(src: HostValue, temp: HostValue) -> Result<HostValue> {
 }
 
 /// Args: (list). Takes every gas in the list and makes them all identical, scaled to their respective volumes. The total heat and amount of substance in all of the combined gases is conserved.
+/// @dm-signature (gas_list: list(/datum/gas_mixture)) -> null
 #[auxmacros::bind("/proc/equalize_all_gases_in_list")]
 fn equalize_all_hook(gas_list: HostValue) -> Result<HostValue> {
     let mut refs = gas_list
@@ -1025,11 +1122,16 @@ fn equalize_all_hook(gas_list: HostValue) -> Result<HostValue> {
         if tot_vol <= 0.0 {
             return Ok(HostValue::null());
         }
-        for (r, before) in loaded {
+        let adjusted: Vec<_> = loaded.iter().map(|(_, before)| {
             let mut after = before.clone();
             after.copy_from_mutable(&tot);
             after.multiply((f64::from(before.volume) / tot_vol) as f32);
-            mix::store(r, &before, &after);
+            after
+        }).collect();
+        let changes: Vec<_> = loaded.iter().zip(&adjusted)
+            .map(|((owner, before), after)| (*owner, before, after)).collect();
+        if !mix::store_batch(&changes)? {
+            return Ok(false.into());
         }
     }
 
@@ -1037,17 +1139,20 @@ fn equalize_all_hook(gas_list: HostValue) -> Result<HostValue> {
 }
 
 /// Returns: the amount of gas mixtures that are attached to a byond gas mixture.
+/// @dm-signature () -> num
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/get_amt_gas_mixes")]
 fn hook_amt_gas_mixes() -> Result<HostValue> {
     Ok((mix::counts().0 as f32).into())
 }
 
 /// Returns: the total amount of gas mixtures in the arena, including "free" ones.
+/// @dm-signature () -> num
 #[auxmacros::bind("/datum/controller/subsystem/air/proc/get_max_gas_mixes")]
 fn hook_max_gas_mixes() -> Result<HostValue> {
     Ok((mix::counts().1 as f32).into())
 }
 /// Returns: true. Parses gas strings like "o2=2500;plasma=5000;TEMP=370" and turns src mixes into the parsed gas mixture, invalid patterns will be ignored
+/// @dm-signature (src_ref: /datum/gas_mixture, string: text) -> num
 #[auxmacros::bind("/datum/gas_mixture/proc/__auxtools_parse_gas_string")]
 fn parse_gas_string(src: HostValue, string: HostValue) -> Result<HostValue> {
     let actual_string = string.get_string()?;
@@ -1088,6 +1193,7 @@ fn parse_gas_string(src: HostValue, string: HostValue) -> Result<HostValue> {
 /// gas movement (a caller-owned pair of `DeviceFlow` rows does that).
 /// Returns `list(total_transfer_moles, filterable_moles,
 /// unfilterable_moles, power_draw)`, or `null` when nothing should move.
+/// @dm-signature (source: /datum/gas_mixture, sink_filtered: /datum/gas_mixture, sink_clean: /datum/gas_mixture, filtering: num, requested: num, available_power: num, efficiency: num) -> list
 #[auxmacros::bind("/proc/vg_filter_transfer")]
 fn filter_transfer(
     source: HostValue,
@@ -1104,7 +1210,7 @@ fn filter_transfer(
         MixRef::of(&sink_clean)?,
     );
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let filtering = crate::arg::whole(&filtering, "filter mask")?;
+    let filtering = gas_selector(&filtering)?;
     let requested = (!requested.is_null())
         .then(|| requested.get_number())
         .transpose()?;
@@ -1146,6 +1252,7 @@ fn filter_transfer(
 /// [`filter_transfer`]. Returns `list(total_transfer_moles,
 /// power_draw, source_1_moles, source_2_moles, ...)` in `sources`' own
 /// iteration order, or `null` when nothing should move.
+/// @dm-signature (sources: list(/datum/gas_mixture=num), sink: /datum/gas_mixture, requested: num, available_power: num, efficiency: num) -> list
 #[auxmacros::bind("/proc/vg_mix_transfer")]
 fn mix_transfer(
     sources: HostValue,
@@ -1207,6 +1314,7 @@ fn mix_transfer(
 /// output's mask matches. Returns `list(total_transfer_moles, power_draw,
 /// clean_moles, output_1_moles, output_2_moles, ...)` in `outputs`' own
 /// iteration order, or `null` when nothing should move.
+/// @dm-signature (source: /datum/gas_mixture, outputs: list(/datum/gas_mixture=num), sink_clean: /datum/gas_mixture, requested: num, available_power: num, efficiency: num) -> list
 #[auxmacros::bind("/proc/vg_filter_transfer_multi")]
 fn filter_transfer_multi(
     source: HostValue,
@@ -1229,7 +1337,7 @@ fn filter_transfer_multi(
     let refs = outputs
         .held_pairs()?
         .iter()
-        .map(|(mix, mask)| Ok((MixRef::of(mix)?, crate::arg::whole(&mask, "gas mask")?)))
+        .map(|(mix, mask)| Ok((MixRef::of(mix)?, gas_selector(&mask)?)))
         .collect::<Result<Vec<(MixRef, u32)>>>()?;
     let result = (|| {
         let source_mix = mix::load_or_err(rs)?;
@@ -1293,6 +1401,7 @@ pub const PUMP_PLAN: i32 = 2;
 /// active pump that only plans (the caller queues the move).
 /// Returns `list(moles, power_draw, flow_volume)`, or `null` when nothing
 /// should move (`pump_gas()`'s `-1`).
+/// @dm-signature (source: /datum/gas_mixture, sink: /datum/gas_mixture, requested: num, available_power: num, efficiency: num, mode: num) -> list(num)
 #[auxmacros::bind("/proc/vg_pump")]
 fn pump(
     source: HostValue,
@@ -1340,6 +1449,7 @@ fn pump(
 /// Args: (source, sink, mask, requested, available_power, efficiency).
 /// Returns `list(moles, power_draw, flow_volume)`, or `null` when the budget
 /// allows nothing (the trace of a nearly-clean mix still moves).
+/// @dm-signature (source: /datum/gas_mixture, sink: /datum/gas_mixture, mask: num, requested: num, available_power: num, efficiency: num) -> list(num)
 #[auxmacros::bind("/proc/vg_scrub")]
 fn scrub(
     source: HostValue,
@@ -1353,7 +1463,7 @@ fn scrub(
     let available_power = opt_number(&available_power)?;
     let efficiency = efficiency.get_number()?;
     #[allow(clippy::cast_sign_loss, clippy::cast_possible_truncation)]
-    let mask = crate::arg::whole(&mask, "gas mask")?;
+    let mask = gas_selector(&mask)?;
     let plan = with_mixes_mut(&source, &sink, |from, to| {
         let (plan, trace) = power_budget::scrub_plan(
             from,
@@ -1365,11 +1475,11 @@ fn scrub(
             constants::MINIMUM_MOLES_TO_FILTER,
         );
         for (g, n) in trace {
-            from.transfer_masked_into(to, 1 << g, n);
+            from.transfer_gases_to(n / from.get_moles(g), &[g], to);
         }
         if let Some(p) = &plan {
             for &(g, n) in &p.gases {
-                from.transfer_masked_into(to, 1 << g, n);
+                from.transfer_gases_to(n / from.get_moles(g), &[g], to);
             }
         }
         Ok(plan)
@@ -1386,6 +1496,7 @@ fn scrub(
 
 /// `calculate_specific_power()`: the power (W/mol) to move one mole of
 /// `source`'s mixture into `sink`.
+/// @dm-signature (source: /datum/gas_mixture, sink: /datum/gas_mixture) -> num
 #[auxmacros::bind("/proc/vg_specific_power")]
 fn specific_power(source: HostValue, sink: HostValue) -> Result<HostValue> {
     let (a, b) = (MixRef::of(&source)?, MixRef::of(&sink)?);
@@ -1443,6 +1554,7 @@ fn pipe_contact(
 /// last two are ignored) and it gains what `air` loses; otherwise the last
 /// two describe the other body (a wall's solid). Returns the joules that
 /// left `air` (the caller credits a wall's heat cell).
+/// @dm-signature (air: /datum/gas_mixture, other_air: /datum/gas_mixture, share_volume: num, conductivity: num, other_temperature: num, other_capacity: num) -> num
 #[auxmacros::bind("/proc/vg_thermal_exchange")]
 fn thermal_exchange(
     air: HostValue,
@@ -1473,16 +1585,8 @@ fn thermal_exchange(
     Ok(HostValue::from(heat))
 }
 
-/// The gases whose registry `flags` include `flag`.
-fn gases_with_flag(flag: u32) -> Vec<usize> {
-    vg_gas::gate::with(|g| {
-        g.gases
-            .iter()
-            .enumerate()
-            .filter(|(_, gas)| gas.flags & flag != 0)
-            .map(|(i, _)| i)
-            .collect()
-    })
+fn gas_has_flag(gate: &vg_gas::gate::Gate, id: usize, flag: u32) -> bool {
+    gate.gases.get(id).is_some_and(|gas| gas.flags & flag != 0)
 }
 
 #[cfg(test)]

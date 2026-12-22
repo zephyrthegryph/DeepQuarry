@@ -44,7 +44,7 @@
 	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "preview_loadout" = 0))
 	TEST_ASSERT(!P.read_preference(/datum/preference/toggle/human/preview_loadout), "a saved off loadout toggle loads")
 	TEST_ASSERT(P.read_preference(/datum/preference/toggle/human/preview_job), "the job toggle defaults on")
-	for(var/type in list(/datum/preference/toggle/human/preview_loadout, /datum/preference/toggle/human/preview_job))
+	for(var/type in list(/datum/preference/toggle/human/preview_loadout, /datum/preference/toggle/human/preview_job, /datum/preference/body_markings, /datum/preference/ear_secondary_colors))
 		var/datum/preference/preference = GLOB.preference_entries[type]
 		TEST_ASSERT(P.preference_affects_preview(preference), "[type] redraws the preview")
 	TEST_ASSERT(!("preview_loadout" in GLOB.retired_character_pref_keys) && !("preview_job" in GLOB.retired_character_pref_keys), "the toggles are not retired keys")
@@ -81,7 +81,7 @@
 
 /// A list of the character settings the second audit cut and put back (the background, records, speech verbs, speech bubble, footstep,
 /// species sound, directory tags, nickname, pAI texts, Shadekin flicker and the second-look group), each with a saved value that differs from its default and is valid.
-/proc/restored_character_settings()
+/proc/restored_character_settings() as /list
 	return list(
 		/datum/preference/text/human/home_system = "Sol",
 		/datum/preference/text/human/birthplace = "Mars, Sol",

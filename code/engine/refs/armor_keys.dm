@@ -1,4 +1,4 @@
-/proc/injury_armor_key(kind)
+/proc/injury_armor_key(kind as num) as text
 	switch(kind)
 		if(INJURY_BLUNT, INJURY_CUT)
 			return "melee"

@@ -21,7 +21,7 @@
 	var/material_id as text|null
 
 
-/obj/item/stock_parts/proc/material_of_part()
+/obj/item/stock_parts/proc/material_of_part() as /datum/material
 	if(!material_id)
 		return null
 	return GLOB.name_to_material[material_id]
@@ -46,7 +46,7 @@
 /// Every named part of a multipart stock component participates in its rating.
 /// This deliberately uses role-specific physics rather than averaging the
 /// recipe into one decorative "core" material.
-/proc/composite_part_rating(obj/item/stock_parts/part)
+/proc/composite_part_rating(obj/item/stock_parts/part) as num
 	var/raw = 0
 	if(istype(part, /obj/item/stock_parts/capacitor))
 		var/datum/material/electrode = part.material_for_role(MATERIAL_ROLE_ELECTRODE)
@@ -89,7 +89,7 @@
 /// the 1-5 range from the material's property profile. The bucketed
 /// type checks keep things simple — extending with a new part type
 /// just means adding another `istype` branch here.
-/proc/part_rating_for(obj/item/stock_parts/P, datum/material/M)
+/proc/part_rating_for(obj/item/stock_parts/P, datum/material/M) as num
 	if(istype(P, /obj/item/stock_parts/capacitor))
 		// Capacitor stores charge — driven by conductivity.
 		return _part_rating_value(M.conductivity / 25)
@@ -111,7 +111,7 @@
 /// Clamp the raw formula output to a 1-5 envelope matching the old
 /// tier scale. Below 1 still works at rating 1; above 5 caps without
 /// explicit synergy effects.
-/proc/_part_rating_value(raw)
+/proc/_part_rating_value(raw as num) as num
 	if(raw <= 0)
 		return 1
 	return clamp(round(raw, 0.1), 1, 5)
@@ -123,7 +123,7 @@
 // color, and re-derives its rating. The part creates its own required geometry.
 
 /// Old attackby.
-/obj/item/stock_parts/proc/interaction_item(datum/act/op/A)
+/obj/item/stock_parts/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/stack/material))

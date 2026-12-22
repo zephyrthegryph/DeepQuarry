@@ -12,7 +12,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED // bonus
 	industrial_use = REFINERYEXPORT_REASON_ILLDRUG
 
-/datum/reagent/drugs/psilocybin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/psilocybin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	var/threshold = 1

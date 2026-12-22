@@ -1,0 +1,63 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Ambulance"})
+"ad" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Ambulance"})
+"ae" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Ambulance"})
+"af" = (/obj/machinery/door/airlock{dir = 1},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"ag" = (/obj/structure/closet/secure_closet/medical1{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Triage"})
+"ah" = (/turf/simulated/floor/tiled/white,/area/generated_station{name = "Triage"})
+"ai" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Triage"})
+"aj" = (/turf/simulated/wall/glass,/area/generated_station)
+"ak" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Triage"})
+"al" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Triage"})
+"am" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Triage"})
+"an" = (/obj/structure/bed/chair/office{dir = 4},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Triage"})
+"ao" = (/obj/machinery/computer/operating{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Triage"})
+"ap" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Surgery"})
+"aq" = (/obj/machinery/computer/operating{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Surgery"})
+"ar" = (/turf/simulated/floor/tiled/white,/area/generated_station{name = "Surgery"})
+"as" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Surgery"})
+"at" = (/turf/simulated/floor/tiled/steel,/area/generated_station{name = "Recovery"})
+"au" = (/obj/machinery/computer/operating{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Recovery"})
+"av" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Recovery"})
+"aw" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Pharmacy"})
+"ax" = (/obj/machinery/chem_master{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Pharmacy"})
+"ay" = (/obj/machinery/iv_drip{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Surgery"})
+"az" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Surgery"})
+"ba" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Recovery"})
+"bb" = (/obj/machinery/door/airlock{dir = 4},/turf/simulated/floor/tiled/steel_grid,/area/generated_station{name = "Pressure gate"})
+"bc" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Pharmacy"})
+"bd" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Recovery"})
+"be" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Pharmacy"})
+"bf" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Pharmacy"})
+"bg" = (/obj/structure/closet/secure_closet/medical1{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Surgery"})
+"bh" = (/obj/machinery/iv_drip{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Recovery"})
+"bi" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Recovery"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaababababababababaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabacacacacacadabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabacacacacacacabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabacacacacacacabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabaeacacacacacabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabaeacacacacacabaaaaaaaaaaaa
+aaaaaaaaaaaaabababababafababababababaaaaaaaa
+aaaaaaaaabababagagahaiahahahahahahabaaaaaaaa
+aaaaaaaaajakahahahahaiahahalalalahabaaaaaaaa
+aaaaaaaaajamahahahahaiahahalanaoahabaaaaaaaa
+aaaaaaaaajamahahahahaiahahahahahahabaaaaaaaa
+aaaaaaaaajakahahahahaiahahahahahahabaaaaaaaa
+ababababababafahahahaiahahahahahahabaaaaaaaa
+abapaqarasarararababajajajajababafababababab
+abarararasarararabatauavatatatabawawawawaxab
+ajararayazarararabatbaavatatatabawawawawaxab
+ajarararasarararabatatavatatatbbawawawawbcab
+ajararayazarararbbatatavatatatabawawawawbcab
+ajarararasarararabbdatavatatbdabbebfbfawawab
+abbgbgarasarararabbhatavatatbhababababababab
+abababababababababatatavatatatabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabbdatavatatbdabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaabbhatavatatbhabaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaababatbibiatababaaaaaaaaaaaa
+aaaaaaaaaaaaaaaaaaabajajajajabaaaaaaaaaaaaaa
+"}

@@ -2,7 +2,7 @@
 /datum/unit_test/review_leftovers
 	abstract_type = /datum/unit_test/review_leftovers
 
-/datum/unit_test/review_leftovers/proc/card(turf/T)
+/datum/unit_test/review_leftovers/proc/card(turf/T) as /obj/item/card/emag
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, T)
 	E.set_uses(5)
 	return E

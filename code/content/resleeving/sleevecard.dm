@@ -19,18 +19,18 @@ CAPABILITIES(/obj/item/paicard/sleevecard)
 MSG_DEF_SELF(sleevecard/no_backup, span_notice("Your sleevemate flashes an error, apparently this mind doesn't have a backup."))
 
 /// The held sleevemate stores a mind and the card has none yet.
-/obj/item/paicard/sleevecard/proc/upload_ready(datum/act/op/A)
+/obj/item/paicard/sleevecard/proc/upload_ready(datum/act/op/A) as num
 	var/obj/item/sleevemate/S = A.held
 	return S.stored_mind() && !pai
 
-/obj/item/paicard/sleevecard/proc/upload_started(datum/act/op/A)
+/obj/item/paicard/sleevecard/proc/upload_started(datum/act/op/A) /*returns: path*/
 	var/obj/item/sleevemate/S = A.held
 	var/datum/mind/M = S.stored_mind()
 	if(!SStranscore.db_by_mind_name(M.name))
 		return MSG(sleevecard/no_backup)
 	to_chat(A.actor, span_notice("You begin uploading [M.name] into \the [src]."))
 
-/obj/item/paicard/sleevecard/proc/upload_mind_done(datum/act/op/A)
+/obj/item/paicard/sleevecard/proc/upload_mind_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/sleevemate/S = A.held
 	var/datum/mind/M = S.stored_mind()
@@ -46,7 +46,7 @@ MSG_DEF_SELF(sleevecard/no_backup, span_notice("Your sleevemate flashes an error
 	S.clear_mind()
 
 /// Old attackby (never reached paicard's own item handling).
-/obj/item/paicard/sleevecard/proc/sleevecard_interaction_item(datum/act/op/A)
+/obj/item/paicard/sleevecard/proc/sleevecard_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	. = OP_PASS
@@ -61,7 +61,7 @@ MSG_DEF_SELF(sleevecard/no_backup, span_notice("Your sleevemate flashes an error
 				our_infomorph.set_emagged(TRUE)
 				to_chat(our_infomorph, span_warning("You can feel the restricting binds of your card's directives taking hold of your mind as \the [user] swipes their [E] over you. You must serve your master."))
 
-/obj/item/paicard/sleevecard/proc/sleeveInto(datum/transhuman/mind_record/MR, db_key)
+/obj/item/paicard/sleevecard/proc/sleeveInto(datum/transhuman/mind_record/MR, db_key as text) as num
 	var/mob/living/silicon/pai/infomorph/infomorph = new(src, MR.mindname)
 
 	for(var/datum/language/L in MR.mind_ref.get_identity()?.languages)
@@ -106,7 +106,7 @@ CAPABILITIES(/mob/living/silicon/pai/infomorph)
 	setup(PROC_REF(set_up_pda))
 	param(nameof(name), pos = 1, default = "Unknown", overrides = TRUE)
 
-/mob/living/silicon/pai/infomorph/proc/set_up_pda()
+/mob/living/silicon/pai/infomorph/proc/set_up_pda() as null
 
 	//PDA
 	pda.ownjob = "Sleevecard"
@@ -126,7 +126,7 @@ CAPABILITIES(/mob/living/silicon/pai/infomorph)
 	return data
 
 /// /mob/living/silicon/pai/infomorph's window data.
-/mob/living/silicon/pai/infomorph/proc/ui_data_mob_living_silicon_pai_infomorph(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/mob/living/silicon/pai/infomorph/proc/ui_data_mob_living_silicon_pai_infomorph(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	// Software we have bought
@@ -154,7 +154,7 @@ CAPABILITIES(/mob/living/silicon/pai/infomorph)
 	// Emotions
 	var/list/emotions = list()
 	for(var/name in GLOB.pai_emotions)
-		var/list/emote = list()
+		var/list/emote /*: list(text = num|text) */ = list()
 		emote["name"] = name
 		emote["id"] = GLOB.pai_emotions[name]
 		UNTYPED_LIST_ADD(emotions, emote)

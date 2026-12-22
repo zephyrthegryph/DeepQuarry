@@ -6,7 +6,7 @@
 	genomecost = 0
 	verbpath = /mob/proc/changeling_darksight
 
-/mob/proc/changeling_darksight()
+/mob/proc/changeling_darksight() as num
 
 	var/datum/changeling/changeling = changeling_power(0,0,100,UNCONSCIOUS)
 	if(!changeling)

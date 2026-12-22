@@ -27,9 +27,9 @@
 
 // Lets the AI use headsets.
 // Player-controlled parrots will need to do it manually.
-/mob/living/simple_mob/animal/passive/bird/parrot/ISay(message)
+/mob/living/simple_mob/animal/passive/bird/parrot/ISay(message as text)
 	if(my_headset && prob(50))
-		var/list/keys = list()
+		var/list/keys /*: list(null|text) */ = list()
 		for(var/channel in my_headset.channels)
 			var/key = get_radio_key_from_channel(channel)
 			if(key)
@@ -40,7 +40,7 @@
 	return say(message)
 
 // Ugly saycode so parrots can use their headsets.
-/mob/living/simple_mob/animal/passive/bird/parrot/handle_message_mode(message_mode, message, verb, used_radios, whispering)
+/mob/living/simple_mob/animal/passive/bird/parrot/handle_message_mode(message_mode as text, message as text, verb as text, used_radios /*: list(/obj/item/radio) */, whispering as num)
 	..()
 	if(message_mode)
 		if(my_headset && istype(my_headset, /obj/item/radio))
@@ -54,11 +54,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 	owns_one(nameof(my_headset), starts = nameof(my_headset_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /// The grab-stance input of parrot_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_hand_grab(datum/act/op/A) as num
 	return parrot_interaction_hand(A, I_GRAB)
 
 /// Old attackby: give a headset.
-/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	. = OP_OK
@@ -69,7 +69,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 
 // Clicked on by empty hand.
 /// Old attack_hand: grab the headset off.
-/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/animal/passive/bird/parrot/proc/parrot_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/L = A.actor
 	. = OP_OK
 	if(stance == I_GRAB && my_headset)
@@ -78,7 +78,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 		return OP_DECLINE
 
 
-/mob/living/simple_mob/animal/passive/bird/parrot/proc/give_headset(obj/item/radio/headset/new_headset, mob/living/user)
+/mob/living/simple_mob/animal/passive/bird/parrot/proc/give_headset(obj/item/radio/headset/new_headset, mob/living/user) as null
 	if(!istype(new_headset))
 		to_chat(user, span_warning("\The [new_headset] isn't a headset."))
 		return
@@ -92,7 +92,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot)
 		to_chat(src, span_notice("\The [user] gives you \a [new_headset]. You should put it to good use immediately."))
 		return
 
-/mob/living/simple_mob/animal/passive/bird/parrot/proc/remove_headset(mob/living/user)
+/mob/living/simple_mob/animal/passive/bird/parrot/proc/remove_headset(mob/living/user) as null
 	if(!my_headset)
 		to_chat(user, span_warning("\The [src] doesn't have a headset to remove, thankfully."))
 	else
@@ -154,13 +154,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/bird/parrot/eclectus)
 	rolls(nameof(icon_dead), PROC_REF(roll_gendered_dead), from = list(nameof(gender)))
 
 /// Rolled before init (rolls()): a female eclectus has her own sprites.
-/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_look(datum/roller/R)
+/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_look(datum/roller/R) as text
 	return gender == FEMALE ? "eclectusf" : icon_state
 
-/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_rest(datum/roller/R)
+/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_rest(datum/roller/R) as text
 	return gender == FEMALE ? "eclectusf-held" : icon_rest
 
-/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_dead(datum/roller/R)
+/mob/living/simple_mob/animal/passive/bird/parrot/eclectus/proc/roll_gendered_dead(datum/roller/R) as text
 	return gender == FEMALE ? "eclectusf-dead" : icon_dead
 
 /mob/living/simple_mob/animal/passive/bird/parrot/grey_parrot

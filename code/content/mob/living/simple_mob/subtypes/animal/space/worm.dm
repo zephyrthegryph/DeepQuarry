@@ -35,8 +35,8 @@
 
 	var/severed = FALSE as num	// Is this a severed segment?
 
-	var/severed_head_type = /mob/living/simple_mob/animal/space/space_worm/head/severed	// What type of head do we spawn when detaching?
-	var/segment_type = /mob/living/simple_mob/animal/space/space_worm	// What type of segment do our heads make?
+	var/severed_head_type = /mob/living/simple_mob/animal/space/space_worm/head/severed /* What type of head do we spawn when detaching? */ //: path|null
+	var/segment_type = /mob/living/simple_mob/animal/space/space_worm /* What type of segment do our heads make? */ //: path|null
 
 	var/stomachProcessProbability = 50 as num
 	var/digestionProbability = 20 as num
@@ -111,7 +111,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	set_segment_dir(previous ? get_dir(previous, src) : 0)
 
 /// Declared setup: grow initial segments, after the complete parent chain.
-/mob/living/simple_mob/animal/space/space_worm/head/proc/grow_initial_segments()
+/mob/living/simple_mob/animal/space/space_worm/head/proc/grow_initial_segments() as null
 	var/mob/living/simple_mob/animal/space/space_worm/current = src
 
 	if(segment_count && !severed)
@@ -121,7 +121,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 			current = newSegment
 			current.set_faction(mob_rules_of(src).faction)
 
-/mob/living/simple_mob/animal/space/space_worm/head/proc/toggle_devour()
+/mob/living/simple_mob/animal/space/space_worm/head/proc/toggle_devour() as null
 	if(!COOLDOWN_FINISHED(src, maw_cooldown_until))
 		if(open_maw)
 			to_chat(src, span_notice("You retract your teeth."))
@@ -132,10 +132,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	else
 		set_maw(!open_maw)
 
-/mob/living/simple_mob/animal/space/space_worm/head/proc/toggle_devour_op(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/head/proc/toggle_devour_op(datum/act/op/A) as null
 	toggle_devour()
 
-/mob/living/simple_mob/animal/space/space_worm/proc/set_maw(state = FALSE)
+/mob/living/simple_mob/animal/space/space_worm/proc/set_maw(state = FALSE as num) as null
 	set_open_maw(state)
 	if(open_maw)
 		COOLDOWN_START(src, maw_cooldown_until, maw_cooldown)
@@ -143,7 +143,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	else
 		movement_cooldown = initial(movement_cooldown)
 
-/mob/living/simple_mob/animal/space/space_worm/on_death(gibbed)
+/mob/living/simple_mob/animal/space/space_worm/on_death(gibbed as num)
 	..()
 
 	DumpStomach()
@@ -159,7 +159,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 			to_chat(src, span_notice("Your jaws cannot remain open.."))
 			src.set_maw(FALSE)
 
-	if(src.next && !(src.next in view(src,1)) && !src.z_transitioning)
+	if(src.next && !(src.next in exterior_seen(src,1)) && !src.z_transitioning)
 		src.Detach(1)
 
 	if(src.stat == DEAD && src.sever_chunks) // Dead chunks fall off and die immediately if we sever_chunks
@@ -188,7 +188,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	return ..()
 
 // a destroyed chunk empties its stomach and kills the back half.
-/mob/living/simple_mob/animal/space/space_worm/on_destroy(force) // If a chunk is destroyed, kill the back half.
+/mob/living/simple_mob/animal/space/space_worm/on_destroy(force as num) // If a chunk is destroyed, kill the back half.
 	DumpStomach()
 	if(previous)
 		if(loc && next && !QDELETED(next)) // only a chunk cut out of a live worm leaves a severed head; a worm deleted from the front, or out of the world, takes its back half with it
@@ -197,7 +197,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 			consume(previous)
 	..()
 
-/mob/living/simple_mob/animal/space/space_worm/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/simple_mob/animal/space/space_worm/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(previous)
 		if(previous.z != z)
@@ -233,21 +233,21 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 		look.set_color(next.color)
 
 /// Recomputes the link direction from where the neighbours stand (they move; this segment's sprite follows).
-/mob/living/simple_mob/animal/space/space_worm/proc/refresh_links()
+/mob/living/simple_mob/animal/space/space_worm/proc/refresh_links() as null
 	if(previous)
 		set_segment_dir(get_dir(src, previous) | get_dir(src, next))
 	else
 		set_segment_dir(next ? get_dir(src, next) : 0)
 
 /// Bump()'s deferred half: starts eating what the maw ran into.
-/mob/living/simple_mob/animal/space/space_worm/proc/bump_eat(atom/obstacle)
+/mob/living/simple_mob/animal/space/space_worm/proc/bump_eat(atom/obstacle) as null
 	if(currentlyEating != obstacle)
 		rel_set(src, nameof(currentlyEating), obstacle)
 	ai_busy_begin()
 	AttemptToEat(obstacle)
 
 /// Starts eating `target`; eat_finished() reports the outcome.
-/mob/living/simple_mob/animal/space/space_worm/proc/AttemptToEat(atom/target)
+/mob/living/simple_mob/animal/space/space_worm/proc/AttemptToEat(atom/target) as null
 	if(istype(target,/turf/simulated/wall))
 		var/turf/simulated/wall/W = target
 		// 10 seconds for an R-wall, 5 seconds for a normal one.
@@ -262,23 +262,23 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	eat_finished(FALSE)
 
 /// Starts one of the worm's eating jobs (the ops of its CAPABILITIES); a job that cannot start frees the worm for its next thought.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_work(key, list/with)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_work(key as text, list/with) as null
 	var/datum/op_result/started = perform_op(src, src, key, null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = with)
 	if(started?.outcome == ACT_REFUSED)
 		log_game("space worm [key]: refused ([started.reason])")
 		eat_finished(FALSE)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_finished(success)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_finished(success as num) as null
 	if(success)
 		rel_clear(src, nameof(currentlyEating))
 	ai_busy_end()
 
 /// Ten seconds for an R-wall, five for a normal one.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_wall_time(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_wall_time(datum/act/op/A) as num
 	var/turf/simulated/wall/W = A.arg("wall")
 	return !QDELETED(W) && W.reinf_material ? 10 SECONDS : 5 SECONDS
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_wall_done(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_wall_done(datum/act/op/A) as null
 	var/turf/simulated/wall/W = A.arg("wall")
 	if(QDELETED(W))
 		eat_finished(FALSE)
@@ -287,18 +287,18 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	eat_finished(TRUE)
 
 /// The job ended before it was done (the worm was moved, killed, or what it worked on went): it is free again.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_interrupted(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_interrupted(datum/act/op/A) as null
 	eat_finished(FALSE)
 
 /// Half a second to eat stuff like tables.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_object_done(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_object_done(datum/act/op/A) as null
 	var/atom/movable/object = A.arg("object")
 	if(QDELETED(object))
 		eat_finished(FALSE)
 		return
 	eat_movable(object)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_movable(atom/movable/objectOrMob)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_movable(atom/movable/objectOrMob) as null
 	if(istype(objectOrMob, /obj/machinery/door))	// Doors and airlocks take time based on their durability and our damageo.
 		var/obj/machinery/door/D = objectOrMob
 		eat_door_hit(D, 1, max(2, round(D.max_integrity / (2 * melee_damage_upper))))
@@ -314,11 +314,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 		return
 	eat_consume(objectOrMob)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_hit(obj/machinery/door/D, hit, total_hits)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_hit(obj/machinery/door/D, hit as num, total_hits as num) as null
 	eat_work("batter_door", list("door" = D, "hits_left" = total_hits - hit + 1, "again" = TRUE))
 
 /// Battering a door a hit every half second until it breaks or the hits run out, then swallowing it: a lap per hit.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_struck(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_struck(datum/act/op/A) as null
 	var/obj/machinery/door/D = A.arg("door")
 	if(QDELETED(D))
 		LAZYSET(A.args, "again", FALSE)
@@ -342,15 +342,15 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	LAZYSET(A.args, "again", FALSE)
 
 /// Another hit follows until the door is gone, swallowed or the hits run out.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_more(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_door_more(datum/act/op/A) as num
 	return !!A.arg("again")
 
 /// Force through an energy field: as long as its strength says.
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_time(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_time(datum/act/op/A) as num
 	var/obj/effect/energy_field/EF = A.arg("field")
 	return QDELETED(EF) ? 1 TICK : EF.get_strength() * 5
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_done(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_done(datum/act/op/A) as null
 	var/obj/effect/energy_field/EF = A.arg("field")
 	if(QDELETED(EF))
 		eat_finished(FALSE)
@@ -359,18 +359,18 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 	EF.visible_message(span_danger("\The [src] crashes through \the [EF]!"))
 	eat_finished(FALSE)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_failed(datum/act/op/A)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_field_failed(datum/act/op/A) as null
 	var/obj/effect/energy_field/EF = A.arg("field")
 	if(!QDELETED(EF))
 		EF.visible_message(span_danger("\The [EF] reverberates as it returns to normal."))
 	eat_finished(FALSE)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/eat_consume(atom/movable/objectOrMob)
+/mob/living/simple_mob/animal/space/space_worm/proc/eat_consume(atom/movable/objectOrMob) as null
 	objectOrMob.update_nearby_tiles(need_rebuild=1)
 	objectOrMob.forceMove(src)
 	eat_finished(TRUE)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/Attach(mob/living/simple_mob/animal/space/space_worm/attachement)
+/mob/living/simple_mob/animal/space/space_worm/proc/Attach(mob/living/simple_mob/animal/space/space_worm/attachement) as null
 	if(!attachement)
 		return
 
@@ -381,7 +381,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 
 	return
 
-/mob/living/simple_mob/animal/space/space_worm/proc/Detach(die = 0)
+/mob/living/simple_mob/animal/space/space_worm/proc/Detach(die = 0 as num) as null
 	if(loc?.release_refusal(src))
 		return
 	var/mob/living/simple_mob/animal/space/space_worm/head/newHead = new severed_head_type(loc,0)
@@ -396,7 +396,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 
 	consume(src)
 
-/mob/living/simple_mob/animal/space/space_worm/proc/ProcessStomach()
+/mob/living/simple_mob/animal/space/space_worm/proc/ProcessStomach() as null
 	for(var/atom/movable/stomachContent in contents)
 		if(stomach_special(stomachContent))
 			continue
@@ -433,7 +433,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 
 	return
 
-/mob/living/simple_mob/animal/space/space_worm/proc/DumpStomach()
+/mob/living/simple_mob/animal/space/space_worm/proc/DumpStomach() as null
 	if(previous && previous.stat != DEAD)
 		for(var/atom/movable/stomachContent in contents) //transfer it along the digestive tract
 			stomachContent.forceMove(previous)
@@ -442,13 +442,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/space_worm/head)
 			stomachContent.forceMove(get_turf(src))
 	return
 
-/mob/living/simple_mob/animal/space/space_worm/proc/stomach_special(atom/A)	// Futureproof. Anything that interacts with contents without relying on digestion probability. Return TRUE if it should skip digest.
+/mob/living/simple_mob/animal/space/space_worm/proc/stomach_special(atom/A) as num	// Futureproof. Anything that interacts with contents without relying on digestion probability. Return TRUE if it should skip digest.
 	return FALSE
 
-/mob/living/simple_mob/animal/space/space_worm/proc/stomach_special_digest(atom/A)	// Futureproof. Any special checks that interact with digested atoms. I.E., ore processing. Return TRUE if it should skip future digest checks.
+/mob/living/simple_mob/animal/space/space_worm/proc/stomach_special_digest(atom/A) as num	// Futureproof. Any special checks that interact with digested atoms. I.E., ore processing. Return TRUE if it should skip future digest checks.
 	return FALSE
 
-/mob/living/simple_mob/animal/space/space_worm/proc/update_body_faction()
+/mob/living/simple_mob/animal/space/space_worm/proc/update_body_faction() as num
 	if(next)	// Keep us on the same page, here.
 		set_faction(mob_rules_of(next).faction)
 	if(previous)

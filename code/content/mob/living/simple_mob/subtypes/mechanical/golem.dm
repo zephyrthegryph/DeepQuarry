@@ -33,7 +33,7 @@
 	var/mob/living/master = null
 	var/casting = FALSE as num // Used to ensure the correct animation is played. Testing if a spell exists won't always work as some spells delete themselves upon use.
 
-	var/static/list/known_spells = list(
+	var/static/list/known_spells = list( //: list(text = path)
 		"beam"				= /obj/item/spell/projectile/beam,
 		"chain lightning"	= /obj/item/spell/projectile/chain_lightning,
 		"force missile"		= /obj/item/spell/projectile/force_missile,
@@ -64,23 +64,23 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
 
 /mob/living/simple_mob/mechanical/technomancer_golem
 
-/mob/living/simple_mob/mechanical/technomancer_golem/on_death(gibbed)
+/mob/living/simple_mob/mechanical/technomancer_golem/on_death(gibbed as num)
 	..()
 	act_message(src, null, null, MSG_OTHERS("%U% disintegrates!"))
 	new /obj/effect/decal/cleanable/blood/gibs/robot(src.loc)
 	fx_sparks(src, 3)
 
-/mob/living/simple_mob/mechanical/technomancer_golem/place_spell_in_hand(path)
+/mob/living/simple_mob/mechanical/technomancer_golem/place_spell_in_hand(path /*: path */)
 	if(!path || !ispath(path))
 		return FALSE
 	rel_clear(src, nameof(active_spell), OWN_DELETE)
 
 	rel_set(src, nameof(active_spell), new path(src))
 
-/mob/living/simple_mob/mechanical/technomancer_golem/proc/test_giving_spells_choices(datum/act/op/A)
+/mob/living/simple_mob/mechanical/technomancer_golem/proc/test_giving_spells_choices(datum/act/op/A) as /list /*returns: list(text = path)*/
 	return known_spells
 
-/mob/living/simple_mob/mechanical/technomancer_golem/proc/test_giving_spells_op(datum/act/op/A)
+/mob/living/simple_mob/mechanical/technomancer_golem/proc/test_giving_spells_op(datum/act/op/A) as null
 	place_spell_in_hand(known_spells[A.step_value("spell")])
 
 /mob/living/simple_mob/mechanical/technomancer_golem/get_technomancer_core()
@@ -94,7 +94,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/technomancer_golem)
 /mob/living/simple_mob/mechanical/technomancer_golem/should_special_attack(atom/A)
 	return instability < 50 // Don't kill ourselves by casting everything.
 
-/mob/living/simple_mob/mechanical/technomancer_golem/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/technomancer_golem/do_special_attack(atom/A, stance as num|text)
 	var/proximity = Adjacent(A)
 	if(active_spell)
 		if(proximity && active_spell.cast_methods & CAST_MELEE) // Use melee method if available and close enough.

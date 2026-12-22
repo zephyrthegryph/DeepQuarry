@@ -70,6 +70,8 @@ impl DiskWriter {
         let _profile = dm_profile::stage("lowering.population_flush");
         let count = records.len();
         let start = std::time::Instant::now();
+        static FLUSH: dm_profile::Accumulator = dm_profile::Accumulator::new("completion.flush");
+        let _timer = FLUSH.time();
         let outcome = match &self.publisher {
             Some(publisher) => publisher(records),
             None => self
@@ -126,7 +128,9 @@ impl DiskWriter {
                         symbols: Vec::new(),
                         payload: bytes.into(),
                     },
-                    self.limits.pending_bytes.clamp(1, 8 * 1024 * 1024) as u64,
+                    // Flush below the spool's producer-side packing limit so
+                    // one worker never compresses a multi-MiB batch under lock.
+                    self.limits.pending_bytes.clamp(1, 256 * 1024) as u64,
                 )
         };
         match ready {

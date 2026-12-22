@@ -58,6 +58,7 @@
 		/mob/living/proc/toggle_thorns)
 
 	color_mult = 1
+	picker_icon = 'html/images/species_alraune.png'
 	icobase = 'icons/mob/human_races/r_human_vr.dmi'
 	deform = 'icons/mob/human_races/r_def_human_vr.dmi'
 	flesh_color = "#9ee02c"
@@ -133,20 +134,20 @@
 	name = "fruit gland"
 	desc = "A bulbous gourd-like structure."
 	organ_tag = A_FRUIT
-	var/generated_reagents = list(REAGENT_ID_SUGAR = 2) //This actually allows them. This could be anything, but sugar seems most fitting.
+	var/generated_reagents = list(REAGENT_ID_SUGAR = 2) /* This actually allows them. This could be anything, but sugar seems most fitting. */ //: list(text = num)
 	var/usable_volume = 250 as num //Five fruit.
 	var/transfer_amount = 50 as num
-	var/empty_message = list("Your have no fruit on you.", "You have a distinct lack of fruit..")
-	var/full_message = list("You have a multitude of fruit that is ready for harvest!", "You have fruit that is ready to be picked!")
-	var/emote_descriptor = list("fruit right off of the Alraune!", "a fruit from the Alraune!")
-	var/verb_descriptor = list("grabs", "snatches", "picks")
-	var/self_verb_descriptor = list("grab", "snatch", "pick")
-	var/short_emote_descriptor = list("picks", "grabs")
-	var/self_emote_descriptor = list("grab", "pick", "snatch")
+	var/empty_message = list("Your have no fruit on you.", "You have a distinct lack of fruit..") //: list(text)
+	var/full_message = list("You have a multitude of fruit that is ready for harvest!", "You have fruit that is ready to be picked!") //: list(text)
+	var/emote_descriptor = list("fruit right off of the Alraune!", "a fruit from the Alraune!") //: list(text)
+	var/verb_descriptor = list("grabs", "snatches", "picks") //: list(text)
+	var/self_verb_descriptor = list("grab", "snatch", "pick") //: list(text)
+	var/short_emote_descriptor = list("picks", "grabs") //: list(text)
+	var/self_emote_descriptor = list("grab", "pick", "snatch") //: list(text)
 	var/fruit_type = PLANT_APPLE as text
 	var/mob/living/organ_owner = null
 	var/gen_cost = 0.5 as num
-	var/poison_reagent
+	var/poison_reagent //: text|null
 
 /// Reagents the gland can lace its fruit with (constant).
 TYPE_TABLE_DECLARE(/obj/item/organ/internal/fruitgland, poison_options, list( \
@@ -168,7 +169,7 @@ CAPABILITIES(/obj/item/organ/internal/fruitgland)
 	configure(reagents(volume = nameof(usable_volume)))
 
 
-/obj/item/organ/internal/fruitgland/organ_tick(cycles)
+/obj/item/organ/internal/fruitgland/organ_tick(cycles as num)
 	if(!owner) return
 	var/obj/item/organ/external/parent = owner.get_organ(parent_organ)
 	var/before_gen
@@ -184,13 +185,13 @@ CAPABILITIES(/obj/item/organ/internal/fruitgland)
 		else if(reagents.total_volume >= reagents.maximum_volume && before_gen < reagents.maximum_volume)
 			to_chat(organ_owner, span_warning("[pick(full_message)]"))
 
-/obj/item/organ/internal/fruitgland/proc/do_generation()
+/obj/item/organ/internal/fruitgland/proc/do_generation() as null
 	organ_owner.adjust_nutrition(-gen_cost)
 	for(var/reagent in generated_reagents)
 		reagents.add_reagent(reagent, generated_reagents[reagent])
 
 
-/mob/living/carbon/human/proc/alraune_fruit_select() //So if someone doesn't want fruit/vegetables, they don't have to select one.
+/mob/living/carbon/human/proc/alraune_fruit_select() as null //So if someone doesn't want fruit/vegetables, they don't have to select one.
 	set name = "Select fruit"
 	set desc = "Select what fruit/vegetable you wish to grow."
 	var/obj/item/organ/internal/fruitgland/fruit_gland
@@ -224,35 +225,35 @@ CAPABILITIES(/datum/prompt/choice/fruit_gland)
 		return
 	return !QDELETED(gland) && gland.loc == answerer ? null : "gland gone"
 
-/mob/living/carbon/human/proc/alraune_fruit_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/alraune_fruit_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/fruit_gland/ask = A.request
 	var/obj/item/organ/internal/fruitgland/fruit_gland = ask.gland
-	fruit_gland.fruit_type = ask.value
+	fruit_gland.fruit_type = text_or_null(ask.value)
 	grant(src, granted_verb(/mob/living/carbon/human/proc/alraune_fruit_reagent), src)
 	rel_set(fruit_gland, nameof(fruit_gland.organ_owner), src)
 	fruit_gland.emote_descriptor = list("fruit right off of [fruit_gland.organ_owner]!", "a fruit from [fruit_gland.organ_owner]!")
 
 /// The fruit gland this human carries, or null.
-/mob/living/carbon/human/proc/fruit_gland_of()
+/mob/living/carbon/human/proc/fruit_gland_of() as /obj/item/organ/internal/fruitgland
 	for(var/obj/item/organ/internal/fruitgland/G in internal_organ_list())
 		return G
 	return null
 
 /// The Pick Fruit menu entry shows on a human with a fruit gland, to an actor beside them who has one too.
-/mob/living/carbon/human/proc/fruit_pick_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/fruit_pick_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/user = A.actor
 	if(!istype(user) || !user.fruit_gland_of() || !fruit_gland_of())
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/human/proc/fruit_pick_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/fruit_pick_chosen(datum/act/op/A) as num
 	alraune_fruit_pick(A.actor)
 	return OP_OK
 
 /// Pick fruit off of the fruit gland.
-/mob/living/carbon/human/proc/alraune_fruit_pick(mob/living/user)
+/mob/living/carbon/human/proc/alraune_fruit_pick(mob/living/user) as null
 	if(!isliving(user) || !user.checkClickCooldown())
 		return
 
@@ -286,7 +287,7 @@ CAPABILITIES(/datum/prompt/choice/fruit_gland)
 
 		fruit_gland.reagents.remove_any(fruit_gland.transfer_amount)
 
-/mob/living/carbon/human/proc/alraune_fruit_reagent()
+/mob/living/carbon/human/proc/alraune_fruit_reagent() as null
 	set name = "Poison Fruit"
 	set desc = "Select a reagent to be placed in your fruit."
 
@@ -306,14 +307,14 @@ CAPABILITIES(/datum/prompt/choice/fruit_gland)
 		// A cancel answers "" and clears the poison.
 		open_request(src, /datum/prompt/choice/fruit_gland, PROC_REF(alraune_poison_chosen), answerer = src, question = "Choose which reagent to poison your fruit with! Be aware, this option is intended for use in scenes and ERP. This is not for use as pranks or to change the gender of unsuspecting crew, and you must be aware of the preferences of the people who eat it. Do not just leave it out unattended.", title = "Select reagent", choices = TYPE_TABLE_GET(fruit_gland, poison_options), ask_flags = ASK_CONSCIOUS, gland = fruit_gland)
 
-/mob/living/carbon/human/proc/alraune_poison_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/alraune_poison_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/fruit_gland/ask = A.request
 	if(!A.answer && !(ask.outcome == REQ_CANCELLED && isnull(ask.value)))
 		return
 	var/obj/item/organ/internal/fruitgland/fruit_gland = ask.gland
 	if(QDELETED(fruit_gland))
 		return
-	var/poison_choice = A.answer ? ask.value : ""
+	var/poison_choice = A.answer ? text_or_null(ask.value) : ""
 	if(!poison_choice)
 		to_chat(src, span_notice("You have chosen no poison to add, any previously chosen poisons have been cleared and no poison will be added to produced fruits."))
 		fruit_gland.poison_reagent = null

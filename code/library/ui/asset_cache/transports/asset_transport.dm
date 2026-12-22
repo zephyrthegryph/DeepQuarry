@@ -1,20 +1,20 @@
 /// Base browse_rsc asset transport
 /datum/asset_transport
 	var/name = "Simple browse_rsc asset transport" as text
-	var/static/list/preload
+	var/static/list/preload //: list(/datum/asset_cache_item)
 	/// Don't mutate the filename of assets when sending via browse_rsc.
 	/// This is to make it easier to debug issues with assets, and allow server operators to bypass issues that make it to production.
 	/// If turning this on fixes asset issues, something isn't using get_asset_url and the asset isn't marked legacy, fix one of those.
 	var/dont_mutate_filenames = FALSE as num
 
 /// Called when the transport is loaded by the config controller, not called on the default transport unless it gets loaded by a config change.
-/datum/asset_transport/proc/Load()
+/datum/asset_transport/proc/Load() as null
 	if (CONFIG_GET(flag/asset_simple_preload))
 		for(var/client/C in GLOB.clients)
 			after(src, 1 SECONDS, PROC_REF(send_assets_slow), with = list(C, preload))
 
 /// Called when SSassets initializes: keeps the preload list and sends it to the clients already connected.
-/datum/asset_transport/proc/start(list/assets)
+/datum/asset_transport/proc/start(list/assets /*: list(/datum/asset_cache_item) */) as null
 	preload = assets.Copy()
 	if (!CONFIG_GET(flag/asset_simple_preload))
 		return
@@ -33,7 +33,7 @@
  * * file_hash - optional, a hash of the contents of the asset files contents. used so asset_cache_item doesnt have to hash it again
  * * dmi_file_path - optional, means that the given asset is from the rsc and thus we dont need to do some expensive operations
  */
-/datum/asset_transport/proc/register_asset(asset_name, asset, file_hash, dmi_file_path)
+/datum/asset_transport/proc/register_asset(asset_name as text, asset, file_hash as text, dmi_file_path as num|text) as /datum/asset_cache_item
 	var/datum/asset_cache_item/ACI = asset
 	if (!istype(ACI))
 		ACI = new(asset_name, asset, file_hash, dmi_file_path)
@@ -57,13 +57,13 @@
 	return ACI
 
 /// Immediately removes an asset from the asset cache.
-/datum/asset_transport/proc/unregister_asset(asset_name)
+/datum/asset_transport/proc/unregister_asset(asset_name as text) as null
 	SSassets.forget_asset(asset_name)
 
 /// Returns a url for a given asset.
 /// asset_name - Name of the asset.
 /// asset_cache_item - asset cache item datum for the asset, optional, overrides asset_name
-/datum/asset_transport/proc/get_asset_url(asset_name, datum/asset_cache_item/asset_cache_item)
+/datum/asset_transport/proc/get_asset_url(asset_name as text, datum/asset_cache_item/asset_cache_item) as text
 	if (!istype(asset_cache_item))
 		asset_cache_item = SSassets.cached_asset(asset_name)
 	if (!istype(asset_cache_item))
@@ -83,7 +83,7 @@
 /// client - a client or mob
 /// asset_list - A list of asset filenames to be sent to the client. Can optionally be assoicated with the asset's asset_cache_item datum.
 /// Returns TRUE if any assets were sent.
-/datum/asset_transport/proc/send_assets(client/client, list/asset_list)
+/datum/asset_transport/proc/send_assets(client/client, list/asset_list) /*returns: num|list(text|list(text))*/
 #if defined(UNIT_TESTS)
 	return
 #endif
@@ -152,7 +152,7 @@
 /// Precache files without clogging up the browse() queue, used for passively sending files on connection start.
 /// Sends `filerate` files, then waits for the client's ack (event-driven, no polling) before
 /// sending the next batch from `start`.
-/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE, start = 1 as num)
+/datum/asset_transport/proc/send_assets_slow(client/client, list/files, filerate = SLOW_ASSET_SEND_RATE as num, start = 1 as num) as num
 	if(!client || QDELETED(client) || !client.session)
 		return
 	var/sent = 0
@@ -164,7 +164,7 @@
 
 /// Check the config is valid to load this transport
 /// Returns TRUE or FALSE
-/datum/asset_transport/proc/validate_config(log = TRUE as num)
+/datum/asset_transport/proc/validate_config(log = TRUE as num) as num
 	return TRUE
 
 #undef ASSET_CACHE_TELL_CLIENT_AMOUNT

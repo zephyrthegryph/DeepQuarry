@@ -400,7 +400,7 @@
 
 /datum/affliction_trigger/metric/cold_exposure/setup()
 	..()
-	declare(/datum/affliction/hypothermia, threshold = COLD_EXPOSURE_KELVIN)  // ~17°C below 37°C
+	declare(/datum/affliction/hypothermia, threshold = 0)
 
 
 /datum/affliction_trigger/metric/heat_exposure
@@ -412,4 +412,4 @@
 
 /datum/affliction_trigger/metric/heat_exposure/setup()
 	..()
-	declare(/datum/affliction/heatstroke, threshold = HEAT_EXPOSURE_KELVIN)  // ~5°C above 37°C
+	declare(/datum/affliction/heatstroke, threshold = 0)

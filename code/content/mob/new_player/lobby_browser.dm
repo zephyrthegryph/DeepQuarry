@@ -1,4 +1,4 @@
-/mob/new_player/proc/initialize_lobby_screen()
+/mob/new_player/proc/initialize_lobby_screen() as null
 	if(!client)
 		return
 
@@ -45,7 +45,7 @@
 	return data
 
 /// /mob/new_player's window data.
-/mob/new_player/proc/ui_data_mob_new_player(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/mob/new_player/proc/ui_data_mob_new_player(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	var/displayed_name = world.name
@@ -72,24 +72,24 @@
 
 	return data
 
-/mob/new_player/proc/ui_act_character_setup(datum/act/op/A)
+/mob/new_player/proc/ui_act_character_setup(datum/act/op/A) as num
 	client.prefs.ShowChoices(src)
 	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
 	shell?.decline_lobby_shell()
 	return TRUE
 
 /// The Game Options window (the character setup window no longer carries a button for it).
-/mob/new_player/proc/ui_act_game_options(datum/act/op/A)
+/mob/new_player/proc/ui_act_game_options(datum/act/op/A) as num
 	client?.game_options()
 	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_PREFERENCES))
 	shell?.decline_lobby_shell()
 	return TRUE
 
-/mob/new_player/proc/ui_act_wiki(datum/act/op/A)
-	wiki_open(A.actor, WIKI_ID_HOME)
+/mob/new_player/proc/ui_act_wiki(datum/act/op/A) as num
+	wiki_open(A.actor)
 	return TRUE
 
-/mob/new_player/proc/ui_act_ready(datum/act/op/A)
+/mob/new_player/proc/ui_act_ready(datum/act/op/A) as num
 	if(!ready && client?.login_hold_refuses()) // the login gate is still checking them
 		return TRUE
 	if(!SSticker || ticker_current_state() <= GAME_STATE_PREGAME)
@@ -98,11 +98,11 @@
 		set_ready(0)
 	return TRUE
 
-/mob/new_player/proc/ui_act_manifest(datum/act/op/A)
+/mob/new_player/proc/ui_act_manifest(datum/act/op/A) as num
 	ViewManifest()
 	return TRUE
 
-/mob/new_player/proc/ui_act_late_join(datum/act/op/A)
+/mob/new_player/proc/ui_act_late_join(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/tgui_window/shell = client?.tgui_window_of(TGUI_WINDOW_ID(TGUI_LOBBY_JOBS))
 	if(client?.login_hold_refuses())
@@ -126,7 +126,7 @@
 	shell?.decline_lobby_shell()
 	return TRUE
 
-/mob/new_player/proc/ui_act_observe(datum/act/op/A)
+/mob/new_player/proc/ui_act_observe(datum/act/op/A) as num
 	if(QDELETED(src))
 		return FALSE
 	if(client?.login_hold_refuses())
@@ -141,7 +141,7 @@
 		return TRUE
 	return observe_apply()
 
-/mob/new_player/proc/ui_act_give_feedback(datum/act/op/A)
+/mob/new_player/proc/ui_act_give_feedback(datum/act/op/A) as num
 	if(!SSsqlite.can_submit_feedback(persistent_client.client()))
 		return
 
@@ -151,21 +151,21 @@
 		rel_set(client, nameof(/client::feedback_form), new /datum/managed_browser/feedback_form(client)) // the client owns its form
 	return TRUE
 
-/mob/new_player/proc/ui_act_open_station_news(datum/act/op/A)
+/mob/new_player/proc/ui_act_open_station_news(datum/act/op/A) as num
 	show_latest_news(GLOB.news_data.station_newspaper())
 	return TRUE
 
-/mob/new_player/proc/ui_act_open_changelog(datum/act/op/A)
+/mob/new_player/proc/ui_act_open_changelog(datum/act/op/A) as num
 	write_preference_directly(/datum/preference/text/lastchangelog, GLOB.changelog_hash)
 	client.changes()
 	return TRUE
 
-/mob/new_player/proc/ui_act_keyboard(datum/act/op/A)
+/mob/new_player/proc/ui_act_keyboard(datum/act/op/A) as num
 	var/mob/user = A.actor
 	playsound_local(user, get_sfx(SFX_KEYBOARD), vol = 20)
 	return TRUE
 
-/mob/new_player/proc/ui_act_start_immediately(datum/act/op/A)
+/mob/new_player/proc/ui_act_start_immediately(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ticker_current_state() > GAME_STATE_PREGAME || !user.client.is_localhost() || !check_rights_for(user.client, R_SERVER))
 		return FALSE
@@ -180,10 +180,10 @@
 	timeout = 0
 
 /// The observe question opens once the round is set up (the handler says why not otherwise).
-/mob/new_player/proc/round_observable(datum/act/op/A)
+/mob/new_player/proc/round_observable(datum/act/op/A) as num
 	return SSticker && ticker_current_state() != GAME_STATE_STARTUP
 
-/mob/new_player/proc/observe_apply()
+/mob/new_player/proc/observe_apply() as num
 	if(!spawning)
 		if(QDELETED(src) || !client)
 			return TRUE

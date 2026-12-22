@@ -31,38 +31,38 @@ CAPABILITIES(/datum/filter_editor)
 	data["target_filter_data"] = target().filter_data
 	return data
 
-/datum/filter_editor/proc/ui_act_add_filter(datum/act/op/A, name, priority, type)
+/datum/filter_editor/proc/ui_act_add_filter(datum/act/op/A, name as text, priority as num, type as text) as num
 	var/target_name = name
 	while(target().filter_data && target().filter_data[target_name])
 		target_name = "[target_name]-dupe"
 	target().add_filter(target_name, priority, list("type" = type))
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_remove_filter(datum/act/op/A, name)
+/datum/filter_editor/proc/ui_act_remove_filter(datum/act/op/A, name as text) as num
 	target().remove_filter(name)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_rename_filter(datum/act/op/A, name, new_name)
+/datum/filter_editor/proc/ui_act_rename_filter(datum/act/op/A, name as text, new_name as text) as num
 	var/list/filter_data = target().filter_data[name]
 	target().remove_filter(name)
 	target().add_filter(new_name, filter_data["priority"], filter_data)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_edit_filter(datum/act/op/A, name, new_filter, priority)
+/datum/filter_editor/proc/ui_act_edit_filter(datum/act/op/A, name as text, new_filter, priority) as num
 	target().remove_filter(name)
 	target().add_filter(name, priority, new_filter)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_change_priority(datum/act/op/A, name, new_priority_arg)
+/datum/filter_editor/proc/ui_act_change_priority(datum/act/op/A, name as text, new_priority_arg as num) as num
 	var/new_priority = new_priority_arg
 	target().change_filter_priority(name, new_priority)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_transition_filter_value(datum/act/op/A, name, new_data)
+/datum/filter_editor/proc/ui_act_transition_filter_value(datum/act/op/A, name as text, new_data) as num
 	target().transition_filter(name, new_data, 4)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_modify_filter_value(datum/act/op/A, name, new_data)
+/datum/filter_editor/proc/ui_act_modify_filter_value(datum/act/op/A, name as text, new_data) as num
 	if(!isnull(new_data) && !islist(new_data))
 		return FALSE
 	var/list/old_filter_data = target().filter_data[name]
@@ -76,22 +76,22 @@ CAPABILITIES(/datum/filter_editor)
 	target().add_filter(name, old_filter_data["priority"], new_filter_data)
 	. = TRUE
 
-/datum/filter_editor/proc/ui_act_modify_color_value(datum/act/op/A, name)
+/datum/filter_editor/proc/ui_act_modify_color_value(datum/act/op/A, name as text) as num
 	return apply_filter_colour(name, A.step_value("color"))
 
-/datum/filter_editor/proc/ui_act_modify_icon_value(datum/act/op/A, name)
+/datum/filter_editor/proc/ui_act_modify_icon_value(datum/act/op/A, name as text) as num
 	// the icon questions are a sequence of their own (the filter is changed when they are answered)
 	ask_sequence_begin(src, /datum/ask_sequence/picker/icon_pick, A.actor, null, null, PROC_REF(icon_value_picked), null, null, list("kept" = list("name" = name)))
 	return TRUE
 
-/datum/filter_editor/proc/icon_value_picked(datum/ask_sequence/picker/icon_pick/asked)
+/datum/filter_editor/proc/icon_value_picked(datum/ask_sequence/picker/icon_pick/asked) as null
 	var/icon/new_icon = asked.get("result")
 	if(new_icon && target())
 		target().filter_data[asked.kept["name"]]["icon"] = new_icon
 		target().update_filters()
 		SStgui.update_uis(src)
 
-/datum/filter_editor/proc/ui_act_mass_apply(datum/act/op/A, path)
+/datum/filter_editor/proc/ui_act_mass_apply(datum/act/op/A, path /*: path /datum */) as null
 	var/mob/user = A.actor
 	if(!check_rights_for(user?.client, R_FUN))
 		to_chat(user, span_userdanger("Stay in your lane, jannie."))
@@ -116,7 +116,7 @@ CAPABILITIES(/datum/filter_editor)
 /datum/filter_editor/proc/target() as /atom
 	return target
 
-/datum/filter_editor/proc/apply_filter_colour(filter_name, value)
+/datum/filter_editor/proc/apply_filter_colour(filter_name as text, value as text) as num
 	if(value)
 		target().transition_filter(filter_name, list("color" = value), 0.4 SECONDS)
 		return TRUE
@@ -126,10 +126,10 @@ CAPABILITIES(/datum/filter_editor)
 	title = "Filteriffic Colors!"
 	timeout = 0
 
-/datum/prompt/color/filter_editor_colour/normalize(given)
+/datum/prompt/color/filter_editor_colour/normalize(given as text)
 	return given
 
-/datum/prompt/color/filter_editor_colour/refusal(given)
+/datum/prompt/color/filter_editor_colour/refusal(given as text)
 	return null
 
 /datum/prompt/color/filter_editor_colour/present(mob/user)

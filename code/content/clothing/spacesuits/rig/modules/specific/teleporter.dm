@@ -13,7 +13,7 @@
 	interface_name = "VOID-shift phase projector"
 	interface_desc = "An advanced teleportation system. It is capable of pinpoint precision or random leaps forward."
 
-/obj/item/rig_module/teleporter/proc/phase_in(mob/M,turf/T)
+/obj/item/rig_module/teleporter/proc/phase_in(mob/M,turf/T) as null
 
 	if(!M || !T)
 		return
@@ -23,7 +23,7 @@
 	play_sfx(T, SFX_EFFECTS_SPARKS2)
 	anim(T,M,'icons/mob/mob.dmi',,"phasein",,M.dir)
 
-/obj/item/rig_module/teleporter/proc/phase_out(mob/M,turf/T)
+/obj/item/rig_module/teleporter/proc/phase_out(mob/M,turf/T) as null
 
 	if(!M || !T)
 		return
@@ -31,7 +31,7 @@
 	play_sfx(T, SFX_SPARKS)
 	anim(T,M,'icons/mob/mob.dmi',,"phaseout",,M.dir)
 
-/obj/item/rig_module/teleporter/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/teleporter/engage(atom/target, notify_ai as num, mob/user)
 
 	var/mob/living/carbon/human/H = holder.wearer()
 
@@ -61,7 +61,7 @@
 		to_chat(H, span_warning("You cannot teleport to a location with solid objects."))
 		return 0
 
-	if(T.z != H.z || get_dist(T, get_turf(H)) > world.view)
+	if(!exterior_deck_within(T, H, world.view)) // one deck, across an exterior page seam too
 		to_chat(H, span_warning("You cannot teleport to such a distant object."))
 		return 0
 

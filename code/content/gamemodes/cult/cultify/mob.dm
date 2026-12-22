@@ -1,7 +1,7 @@
 /mob
 	//thou shall always be able to see the Geometer of Blood
 
-/mob/proc/cultify()
+/mob/proc/cultify() as null
 	return
 
 /mob/observer/dead/cultify()
@@ -31,7 +31,7 @@
 	else
 		dust()
 
-/mob/proc/see_narsie(obj/singularity/narsie/large/N, dir)
+/mob/proc/see_narsie(obj/singularity/narsie/large/N, dir as num) as null
 	var/image/narsimage = STATE_GET(src, mob_misc, narsimage)
 	var/image/narglow = STATE_GET(src, mob_misc, narglow)
 	if(N.chained)
@@ -39,7 +39,7 @@
 			spent(narsimage)
 			spent(narglow)
 		return
-	if((N.z == z)&&(get_dist(N,src) <= (N.consume_range+10)) && !(N in view(src)))
+	if((N.z == z)&&(get_dist(N,src) <= (N.consume_range+10)) && !(N in exterior_seen(src)))
 		if(!narsimage) //Create narsimage
 			narsimage = image('icons/obj/narsie.dmi',loc,"narsie",9,1)
 			STATE_SET(src, mob_misc, narsimage, narsimage)

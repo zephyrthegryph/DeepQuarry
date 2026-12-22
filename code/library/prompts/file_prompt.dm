@@ -15,20 +15,20 @@
 	question = "Choose a file to upload."
 	timeout = 5 MINUTES
 	/// The extensions accepted, lower case without the dot (null: any).
-	var/list/extensions
+	var/list/extensions //: list(text)
 	/// The largest file accepted, in bytes (0: no limit).
 	var/max_bytes = 0 as num
 
-/datum/prompt/file/normalize(given)
+/datum/prompt/file/normalize(given /*: /file */)
 	return isfile(given) ? given : null
 
-/datum/prompt/file/refusal(given)
+/datum/prompt/file/refusal(given /*: /file */)
 	if(!isfile(given))
 		return "that is not a file"
 	if(max_bytes && length(given) > max_bytes)
 		return "that file is larger than [max_bytes] bytes"
 	if(length(extensions))
-		var/list/parts = splittext("[given]", ".")
+		var/list/parts /*: list(text) */ = splittext("[given]", ".")
 		var/extension = length(parts) > 1 ? lowertext(parts[length(parts)]) : ""
 		if(!(extension in extensions))
 			return "that file must be one of: [english_list(extensions)]"
@@ -48,12 +48,12 @@
 		return
 	begin()
 
-/datum/prompt/file/presentation_refused(mob/user, reason)
+/datum/prompt/file/presentation_refused(mob/user, reason as text)
 	to_chat(user, span_warning("[capitalize(reason)]."))
 
 /// The one place the file dialog runs: input() waits for the client, so this proc is not waited on. It ends with the file as the prompt's answer, or with the
 /// prompt cancelled when the dialog was dismissed.
-/proc/prompt_file_dialog(datum/prompt/file/P, mob/user)
+/proc/prompt_file_dialog(datum/prompt/file/P, mob/user) as null
 	set waitfor = FALSE // ALLOW(scheduler): the one proc that runs BYOND's input() as file dialog, the only way to receive a client file; the request returns at once and the answer re-enters through prompt_window_answer()
 	var/title = P.title || "Upload file"
 	var/question = P.question

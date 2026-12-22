@@ -9,7 +9,7 @@
 	projectiletype = /obj/item/projectile/energy/eclipse_boss/chillingwind
 	pilot_type = /mob/living/simple_mob/humanoid/astral_collective/purity
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/battle_top/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/battle_top/do_special_attack(atom/A, stance as num|text)
 	rng_cycle = rand(1,3)
 	switch(stance)
 		if(I_HURT) //phase1
@@ -58,8 +58,8 @@
 		src.frozen_aura()
 	..()
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/battle_top/proc/frozen_aura()
-	for(var/mob/living/L in view(src, 14))
+/mob/living/simple_mob/mechanical/mecha/eclipse/battle_top/proc/frozen_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 14))
 		if(!IIsAlly(L))
 			L.apply_body_effect(/datum/body_effect/chilled, 3, src)
 
@@ -78,7 +78,7 @@
 CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/ufo)
 	configure(mob_rules(faction = FACTION_ECLIPSE))
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/ufo/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/ufo/do_special_attack(atom/A, stance as num|text)
 	switch(stance)
 		if(I_HURT) //phase1
 			switch(attackcycle)
@@ -141,7 +141,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_b
 	wreckage = /obj/item/prop/deconstructable/gigacell
 	pilot_type = /mob/living/simple_mob/humanoid/astral_collective/purity
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/janus/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/janus/do_special_attack(atom/A, stance as num|text)
 	rng_cycle = rand(1,3)
 	switch(stance)
 		if(I_HURT) //phase1

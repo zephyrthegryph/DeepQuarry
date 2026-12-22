@@ -45,7 +45,7 @@
 	TEST_ASSERT(openspace.get_filter("first_stage_openspace"), "Openspace plane has its first shadow stage")
 	TEST_ASSERT(openspace.get_filter("second_stage_openspace"), "Openspace plane has its second shadow stage")
 
-/datum/unit_test/a5_mob_init/worm_chain/proc/unlink_fixture_worms(list/worms)
+/datum/unit_test/a5_mob_init/worm_chain/proc/unlink_fixture_worms(list/worms) as null
 	for(var/mob/living/simple_mob/animal/space/space_worm/W as anything in worms)
 		if(!QDELETED(W))
 			rel_clear(W, nameof(W.previous))

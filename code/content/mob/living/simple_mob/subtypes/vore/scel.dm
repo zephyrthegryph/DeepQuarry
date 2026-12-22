@@ -39,7 +39,7 @@
 	var/leap_sound = SFX_WEAPONS_SPIDERLUNGE as text
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 
 /mob/living/simple_mob/vore/scel
@@ -130,7 +130,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 		"The Scel looks quite content right now, with multiple black tendrils rubbing over the sloshing, groaning mass of its gut.",
 		"A soft belch escapes the jaws of the alien creature as its soft and lumpy belly works to digest its latest meal."))
 
-/mob/living/simple_mob/vore/scel/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/scel/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	if(ckey)
 		return
@@ -139,7 +139,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	else
 		tongue(A)
 
-/mob/living/simple_mob/vore/scel/proc/lunge(atom/A)	//Mostly copied from hunter.dm
+/mob/living/simple_mob/vore/scel/proc/lunge(atom/A) as num	//Mostly copied from hunter.dm
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -154,7 +154,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	after(src, leap_warmup, PROC_REF(lunge_1), with = list(L), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/scel/proc/lunge_1(mob/living/L)
+/mob/living/simple_mob/vore/scel/proc/lunge_1(mob/living/L) as num
 
 	if(!L || L.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		ai_busy_end()
@@ -168,7 +168,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 
 	after(src, 0.5 SECONDS, PROC_REF(lunge_2), with = list(L), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/vore/scel/proc/lunge_2(mob/living/L)
+/mob/living/simple_mob/vore/scel/proc/lunge_2(mob/living/L) as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
@@ -177,7 +177,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	if(L && Adjacent(L))	//We leapt at them but we didn't manage to hit them, let's see if we're next to them
 		L.status_at_least(STAT_WEAKENED, 2)	//get knocked down, idiot
 
-/mob/living/simple_mob/vore/scel/proc/tongue(atom/A)
+/mob/living/simple_mob/vore/scel/proc/tongue(atom/A) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/beam/appendage(get_turf(src))
 	act_message(src, A, null, MSG_OTHERS(span_danger("%U% launches a black appendage at %T%!")))
 	playsound(src, "sound/effects/slime_squish.ogg", 50, 1)
@@ -235,7 +235,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/scel)
 	icon_rest = "scel_red-rest"
 	random_skin = 0
 
-/mob/living/simple_mob/vore/scel/proc/build_skins()
+/mob/living/simple_mob/vore/scel/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"scel_orange",
 			"scel_blue",

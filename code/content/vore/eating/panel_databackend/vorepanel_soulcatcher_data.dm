@@ -6,13 +6,13 @@
 #define DELETE_MESSAGE "Delete Message"
 
 
-/datum/vore_look/proc/get_soulcatcher_data(mob/owner)
+/datum/vore_look/proc/get_soulcatcher_data(mob/owner) as /list /*returns: list(text = /mob|/obj/belly|list(list(text = null|num|text))|list(text = list(text)|num|text)|null|num|text)*/
 	if(!owner.soulgem)
 		return null
 
-	var/list/stored_souls = list()
+	var/list/stored_souls /*: list(list(text = null|num|text)) */ = list()
 	for(var/soul in owner.soulgem.brainmobs)
-		var/list/info = list("displayText" = "[soul]", "value" = handle_of(soul))
+		var/list/info /*: list(text = null|num|text) */ = list("displayText" = "[soul]", "value" = handle_of(soul))
 		stored_souls.Add(list(info))
 	var/list/soulcatcher_data = list(
 		"active" = owner.soulgem.flag_check(SOULGEM_ACTIVE),
@@ -35,10 +35,10 @@
 	)
 	return soulcatcher_data
 
-/datum/vore_look/proc/compile_soulcatcher_message_data(obj/soulgem/gem)
+/datum/vore_look/proc/compile_soulcatcher_message_data(obj/soulgem/gem) as /list /*returns: list(text = list(text)|num|text)*/
 	if(!sc_message_subtab)
 		set_sc_message_subtab(INTERIOR_DESIGN)
-	var/list/tab_data = list(
+	var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 		"possible_messages" = list(INTERIOR_DESIGN, CAPTURE_MESSAGE, TRANSIT_MESSAGE, TRANSFER_MESSAGE, RELEASE_MESSAGE, DELETE_MESSAGE),
 		"sc_subtab" = sc_message_subtab
 		)
@@ -75,8 +75,8 @@
 			tab_data["tooltip"] = "Change what the prey sees when they are deleted."
 	return tab_data
 
-/datum/vore_look/proc/get_ability_data(mob/owner)
-	var/list/abilities = list()
+/datum/vore_look/proc/get_ability_data(mob/owner) as /list /*returns: list(text = list(text = num)|null|num)*/
+	var/list/abilities /*: list(text = list(text = num)|null|num) */ = list()
 
 	var/nutri_value = 0
 	if(isliving(owner))

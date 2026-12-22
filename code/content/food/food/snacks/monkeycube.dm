@@ -16,14 +16,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 10)))
 	op("unwrap_cube", in_hand(), priority(OP_PRIORITY_PART), when_proc(PROC_REF(cube_is_wrapped)), label("Unwrap it"), then(PROC_REF(cube_unwrapped)))
 
-/obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_is_wrapped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_is_wrapped(datum/act/op/A) as num
 	return !!wrapped
 
-/obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_unwrapped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/monkeycube/proc/cube_unwrapped(datum/act/op/A) as num
 	Unwrap(A.actor)
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/monkeycube/proc/Expand()
+/obj/item/reagent_containers/food/snacks/monkeycube/proc/Expand() /*returns: num|/mob/living/carbon/human*/
 	src.visible_message(span_infoplain(span_bold("\The [src]") + " expands!"))
 	var/mob/living/carbon/human/H = new(get_turf(src))
 	H.set_species(monkey_type)
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeycube)
 	replace_with(src, H)
 	return H
 
-/obj/item/reagent_containers/food/snacks/monkeycube/proc/Unwrap(mob/user as mob)
+/obj/item/reagent_containers/food/snacks/monkeycube/proc/Unwrap(mob/user as mob) as null
 	set_icon_state("monkeycube")
 	desc = "Just add water!"
 	to_chat(user, "You unwrap the cube.")

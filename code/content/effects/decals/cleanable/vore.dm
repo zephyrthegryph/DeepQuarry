@@ -4,8 +4,8 @@
 	desc = "It's a liquid, how boring and bland."
 	drydesc = "It's dry and crusty and boring and bland."
 	basecolor = "#FFFFFF"
-	var/ckey_source = null		//The person the liquid came from
-	var/ckey_spawner = null		//The person who extracted the reagent
+	var/ckey_source = null		/* The person the liquid came from */ //: text|null
+	var/ckey_spawner = null		/* The person who extracted the reagent */ //: text|null
 
 	var/custombasename = null as text|null
 	var/custombasedesc = null as text|null
@@ -20,12 +20,12 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood/reagent)
 	param(nameof(ckey_source), pos = 6)
 
 /// The reagent spilled, its colour and id (its constructor params).
-/obj/effect/decal/cleanable/blood/reagent/var/spill_name
-/obj/effect/decal/cleanable/blood/reagent/var/spill_color
-/obj/effect/decal/cleanable/blood/reagent/var/spill_reagentid
+/obj/effect/decal/cleanable/blood/reagent/var/spill_name //: text|null
+/obj/effect/decal/cleanable/blood/reagent/var/spill_color //: text|null
+/obj/effect/decal/cleanable/blood/reagent/var/spill_reagentid //: text|null
 
 /// A spilled reagent's puddle takes the reagent's name and colour; blood and water keep their own (param(apply =), at init, with every param given).
-/obj/effect/decal/cleanable/blood/reagent/proc/take_spill(given)
+/obj/effect/decal/cleanable/blood/reagent/proc/take_spill(given) as null
 	switch(spill_reagentid)	//To ensure that if people spill some liquids, it wont cause issues with spawning, like spilling blood. Also allow for spilling of certain things to
 		if("blood")
 			return

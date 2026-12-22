@@ -362,8 +362,10 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
   const start = procStart(process.pid);
   const identity = `kind=node\npid=${process.pid}\n${start ? `start=${start}\n` : ''}winpid=${process.pid}\nworktree=${top}\nlabel=${label}\n${process.env.CARGO_TARGET_DIR ? `target=${process.env.CARGO_TARGET_DIR}\n` : ''}`;
   fs.writeFileSync(queueFile, `${identity}queued=${queued}\n${want > 1 ? `group=${want}\n` : ''}`);
-  let waited = 0;
-  let last = 0;
+  // Polling also spends time checking the queue and process liveness.
+  // Measure elapsed time even when a busy machine delays the timer.
+  const waitStart = performance.now();
+  let last = -30;
   const taken: HeldSlot[] = [];
   const endWait = markWaiting();
   try {
@@ -377,6 +379,7 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
     }
     // Small requests are not starved (machine_slots.sh _slots_single_may_go): a single slot may pass groups still within their
     // patience; a group takes slots only when it can take them all at once, or, past its patience, whatever is free.
+    const waited = Math.floor((performance.now() - waitStart) / 1000);
     const patience = Number(process.env.SLOTS_GROUP_PATIENCE_SEC ?? 120);
     const nowS = Math.floor(Date.now() / 1000);
     let mayGo = order[0] === name;
@@ -457,7 +460,7 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
         return taken;
       }
     }
-    if (waited === 0 || waited - last >= 30) {
+    if (waited - last >= 30) {
       last = waited;
       let pos = '?';
       let total = 0;
@@ -478,7 +481,6 @@ export async function acquireSlotGroup(cls: SlotClass, want: number, label: stri
       fs.writeFileSync(queueFile, `${identity}queued=${queued}\n`);
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-    waited += Math.round(POLL_MS / 1000);
   }
   } finally {
     endWait();

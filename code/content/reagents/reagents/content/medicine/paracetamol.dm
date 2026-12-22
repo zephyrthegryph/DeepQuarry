@@ -19,6 +19,6 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
-/datum/reagent/paracetamol/overdose(mob/living/carbon/M, alien)
+/datum/reagent/paracetamol/overdose(mob/living/carbon/M, alien as num)
 	..()
 	M.status_at_least(STAT_HALLUCINATING, 2)

@@ -13,14 +13,14 @@
 /// Variable dictating if we are in the process of restoring the occupier AI
 /obj/machinery/computer/aifixer/var/restoring = FALSE as num
 
-/obj/machinery/computer/aifixer/proc/can_use_card(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/can_use_card(datum/act/op/A) as text
 	if(!operable())
 		return "this terminal isn't functioning right now"
 	if(restoring)
 		return "terminal is busy restoring [occupier()] right now"
 	return null
 
-/obj/machinery/computer/aifixer/proc/interaction_use_card(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/interaction_use_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/aicard/card = A.held
 	if(occupier())
@@ -44,10 +44,10 @@ MSG_DEF_SELF(aifixer/screws_stuck, "The screws on the screen won't budge.")
 MSG_DEF_SELF(aifixer/screws_stuck_beep, "The screws on the screen won't budge and it emits a warning beep.")
 
 /// needs: no AI is loaded (its screws won't budge while one is).
-/obj/machinery/computer/aifixer/proc/no_ai_loaded(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/no_ai_loaded(datum/act/op/A) /*returns: path*/
 	return !occupier() ? null : (operable() ? /datum/msg/aifixer/screws_stuck_beep : /datum/msg/aifixer/screws_stuck)
 
-/obj/machinery/computer/aifixer/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 		data["restoring"] = restoring
 		data["health"] = occupier().hardware_integrity()
 		data["isDead"] = occupier().stat == DEAD
-		var/list/laws = list()
+		var/list/laws /*: list(text) */ = list()
 		for(var/datum/ai_law/law in occupier().laws.all_laws())
 			laws += "[law.get_index()]: [law.law]"
 		data["laws"] = laws
@@ -95,13 +95,13 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 	return data
 
 /// Every button clicks, and restoring stops when nobody is in the terminal (the old window guard's side effects).
-/obj/machinery/computer/aifixer/proc/ui_typed(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/ui_typed(datum/act/op/A) as num
 	if(!occupier())
 		set_restoring(FALSE)
 	play_sfx(src, SFX_TERMINAL_TYPE)
 	return OP_OK
 
-/obj/machinery/computer/aifixer/proc/ui_act_prg_beginreconstruction(datum/act/op/A)
+/obj/machinery/computer/aifixer/proc/ui_act_prg_beginreconstruction(datum/act/op/A) as num
 	if(occupier() && (occupier().vitality() < 1 || occupier().backup_capacitor() < 100))
 		to_chat(A.actor, span_notice("Reconstruction in progress. This will take several minutes."))
 		play_sfx(src, SFX_MACHINES_TERMINAL_PROMPT_CONFIRM)
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 			ghost.notify_revive("Your core files are being restored!", source = src)
 		. = TRUE
 
-/obj/machinery/computer/aifixer/proc/Fix()
+/obj/machinery/computer/aifixer/proc/Fix() as num
 	use_power(power_of(src).active)
 	occupier().adjust_backup_charge(5)
 	occupier().mend(TREAT_SYSTEM_RESTORE, 5)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/machinery/computer/aifixer)
 
 	return occupier().vitality() < 1 || occupier().backup_capacitor() < 100
 
-/obj/machinery/computer/aifixer/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/aifixer/proc/work_step(datum/act/timer/A) as null
 	if(!occupier())
 		set_restoring(FALSE)
 		return

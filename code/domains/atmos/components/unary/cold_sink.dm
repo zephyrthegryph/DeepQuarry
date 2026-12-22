@@ -58,7 +58,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 
 	var/node_connect = dir
 
-	for(var/obj/machinery/atmospherics/target in get_step(src, node_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, node_connect))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break
@@ -82,16 +82,16 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	var/list/data = list()
 	data["powerSetting"] = power_setting
 	data["reagentPower"] = reagent_cooling
-	var/list/merged_1 = ui_data_obj_machinery_atmospherics_unary_freezer(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_obj_machinery_atmospherics_unary_freezer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/atmospherics/unary/freezer's window data.
-/obj/machinery/atmospherics/unary/freezer/proc/ui_data_obj_machinery_atmospherics_unary_freezer(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/atmospherics/unary/freezer/proc/ui_data_obj_machinery_atmospherics_unary_freezer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
 	// this is the data which will be sent to the ui
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	var/air_temperature = air_contents.return_temperature()
 	data["on"] = use_power ? TRUE : FALSE
 	data["gasPressure"] = round(air_contents.return_pressure())
@@ -112,11 +112,11 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 
 	return data
 
-/obj/machinery/atmospherics/unary/freezer/proc/ui_act_togglestatus(datum/act/op/A)
+/obj/machinery/atmospherics/unary/freezer/proc/ui_act_togglestatus(datum/act/op/A) as num
 	set_use_power(!use_power)
 	return OP_OK
 
-/obj/machinery/atmospherics/unary/freezer/proc/ui_act_setgastemperature(datum/act/op/A, temp)
+/obj/machinery/atmospherics/unary/freezer/proc/ui_act_setgastemperature(datum/act/op/A, temp as num) as num
 	. = TRUE
 	var/amount = temp
 	if(amount > 0)
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	heat_entries_refresh(src)
 	reconsider()
 
-/obj/machinery/atmospherics/unary/freezer/proc/ui_act_setpower(datum/act/op/A, value)
+/obj/machinery/atmospherics/unary/freezer/proc/ui_act_setpower(datum/act/op/A, value as num) as num
 	. = TRUE
 	var/new_setting = between(0, value, 100)
 	set_power_level(new_setting)
@@ -135,18 +135,18 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 // ---- its work: woken by its gas, its switch and its thermostat; nothing polls ----
 
 /// Its pipe's gas changed (its gas watch): it looks again whether it has work.
-/obj/machinery/atmospherics/unary/freezer/proc/gas_changed(list/observation, index)
+/obj/machinery/atmospherics/unary/freezer/proc/gas_changed(list/observation /*: list(num) */, index /*: num */) as null
 	reconsider()
 
 /// What it does now: the heat pump (its CAPABILITIES entry) exists while it is switched on and works; it cools while its loop's gas is above the
 /// thermostat.
-/obj/machinery/atmospherics/unary/freezer/proc/reconsider(datum/act/A)
+/obj/machinery/atmospherics/unary/freezer/proc/reconsider(datum/act/A) as null
 	var/on = !!(operable() && use_power)
 	set_pumping(on)
 	set_cooling(!!(on && network && air_contents.total_moles() && air_contents.return_temperature() > set_temperature))
 
 /// One interval of cooling: coolant and parts set the pump's share of Carnot, it pays its work and uses up coolant (the heat moves in Rust).
-/obj/machinery/atmospherics/unary/freezer/proc/service(datum/act/A)
+/obj/machinery/atmospherics/unary/freezer/proc/service(datum/act/A) as null
 	set_reagent_cooling(1 + (reagents.machine_cooling_power(reagents) / reagents.maximum_volume))
 	var/coolant_fraction = clamp(FREEZER_CARNOT_FRACTION * get_part_bonus() * CLAMP(reagent_cooling, REAGENT_COOLING_MINMOD, REAGENT_COOLING_MAXMOD), 0.05, 1)
 	if(abs(coolant_fraction - carnot_fraction) > 0.01)
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/freezer)
 	air_contents.set_volume(max(initial(internal_volume) - 200, 0) + 200 * bin_rating)
 	set_power_level(power_setting)
 
-/obj/machinery/atmospherics/unary/freezer/proc/set_power_level(new_power_setting as num)
+/obj/machinery/atmospherics/unary/freezer/proc/set_power_level(new_power_setting as num) as null
 	set_power_setting(new_power_setting)
 	power_rating = max_power_rating * (power_setting/100)
 	heat_entries_refresh(src)

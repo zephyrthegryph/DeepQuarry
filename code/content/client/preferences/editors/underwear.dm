@@ -28,9 +28,9 @@ UI_SCHEMA(pref_editor_underwear_static, row(categories = map_of(schema_text(), l
 
 /datum/preference_editor/underwear/build_ui_static_data(datum/preferences/preferences)
 	// emit per-item icon refs so the React side can render thumbnails.
-	var/list/categories = list()
+	var/list/categories /*: list(text = list(list(text = null|text))) */ = list()
 	for(var/datum/category_group/underwear/UWC in GLOB.global_underwear.categories)
-		var/list/items = list()
+		var/list/items /*: list(list(text = null|text)) */ = list()
 		for(var/datum/category_item/underwear/UWI in UWC.items)
 			items += list(list(
 				"name" = UWI.name,
@@ -40,7 +40,7 @@ UI_SCHEMA(pref_editor_underwear_static, row(categories = map_of(schema_text(), l
 		categories[UWC.name] = items
 	return list("categories" = categories)
 
-/datum/preference_editor/underwear/proc/ui_act_pick(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/underwear/proc/ui_act_pick(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/list/all_underwear = preferences.read_preference(/datum/preference/all_underwear) || list()
 	var/datum/category_group/underwear/UWC = LAZYACCESS(GLOB.global_underwear.categories_by_name, params["category"])
 	if(!UWC)
@@ -52,14 +52,14 @@ UI_SCHEMA(pref_editor_underwear_static, row(categories = map_of(schema_text(), l
 	preferences.update_preference_by_type(/datum/preference/all_underwear, all_underwear)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/underwear/proc/ui_act_clear(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/underwear/proc/ui_act_clear(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/list/all_underwear = preferences.read_preference(/datum/preference/all_underwear) || list()
 	all_underwear -= params["category"]
 	preferences.update_preference_by_type(/datum/preference/all_underwear, all_underwear)
 	return PREF_UPDATE_ACCEPTED
 
 /// /datum/preference_editor/underwear's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/underwear/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/underwear/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("pick")

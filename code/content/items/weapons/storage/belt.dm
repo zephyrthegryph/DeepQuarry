@@ -23,18 +23,18 @@ CAPABILITIES(/obj/item/storage/belt)
 	op("layer", menu(button = "Switch Belt Layer"), label("Switch Belt Layer"), needs(carried(), req(PROC_REF(can_switch_layer))), then(PROC_REF(toggle_layer_effect)))
 
 /// Some belts are only ever worn under the suit.
-/obj/item/storage/belt/proc/can_switch_layer(datum/act/op/A)
+/obj/item/storage/belt/proc/can_switch_layer(datum/act/op/A) /*returns: path*/
 	return (show_above_suit != -1) ? null : MSG(belt/under_suit)
 
-/obj/item/storage/belt/proc/toggle_layer_effect(datum/act/op/A)
+/obj/item/storage/belt/proc/toggle_layer_effect(datum/act/op/A) as num
 	set_show_above_suit(!show_above_suit)
 	return OP_OK
 
 //Some belts have sprites to show icons
-/obj/item/storage/belt/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer = 0,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
+/obj/item/storage/belt/make_worn_icon(body_type as text,slot_name as text,inhands as num,default_icon /*: /file */,default_layer = 0 as num,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
 	var/image/standing = ..()
 	if(!inhands && length(slot_contents(CONTAINER_SLOT_STORAGE)))
-		var/list/stored_icons = list()
+		var/list/stored_icons /*: list(/image) */ = list()
 		for(var/obj/item/i in slot_contents(CONTAINER_SLOT_STORAGE))
 			var/i_state = i.item_state
 			if(!i_state) i_state = i.icon_state

@@ -4,7 +4,8 @@
  * @license MIT
  */
 
-import { storage } from 'common/storage';
+import { WindowGeometryStore } from './geometryStore';
+export { usableStoredGeometry } from './geometryStore';
 import type { BooleanLike } from 'tgui-core/react';
 import { vecAdd, vecMultiply, vecScale, vecSubtract } from 'tgui-core/vector';
 import { mainBounds, measureColumn } from 'tgui-panel/layout/geometry';
@@ -34,8 +35,9 @@ const ratioNow = () => window.devicePixelRatio || 1;
 let windowKey = Byond.windowId;
 let dragging = false;
 let resizing = false;
-/** Screen x lines the dragged window's right edge sticks to (the right-hand panel's left edge), set while a drag runs. */
-let columnStops: number[] = [];
+let dragSequence = 0;
+let dragOrigin: Point;
+let moved = false;
 /** The column's screen rect, measured as the drag began, and whether the page is showing its drop hint now. */
 let columnRect: Rect | null = null;
 let hintShown = false;
@@ -45,6 +47,8 @@ let screenOffsetKnown = false;
 let dragPointOffset: Point;
 let resizeMatrix: Point;
 let initialSize: Point;
+let resizeOrigin: Point;
+let resizeMoved = false;
 /** The size the window had when the drag began (the page's measure), and the native size winget gave for it: a drag keeps both. */
 let heldSize: Point = [0, 0];
 let heldNative: string | undefined;
@@ -60,47 +64,6 @@ export type ResolvedWindowGeometry = Partial<{
   size: Point;
 }>;
 
-type StoredWindowGeometry = {
-  pos: Point;
-  size?: Point;
-  /** The player resized this window: its size is theirs, and auto-fit (layouts/fitWindow.ts) leaves it alone. */
-  sized?: boolean;
-  /** The pixel density the geometry was saved at: physical px of another density mean something else now. */
-  dpr?: number;
-};
-
-/**
- * What a saved geometry is allowed to restore (physical px, `dpr` now). A size is the player's only when they resized the window
- * (`sized`): an automatic fit's size is never kept, so a size measured before the content arrived, at another scale or squeezed
- * by a transient state cannot come back. A kept size under the window floor (RESTORE_FLOOR) is discarded, as is everything saved
- * at another pixel density. Null when nothing is left to restore.
- */
-export function usableStoredGeometry(
-  stored: StoredWindowGeometry | null | undefined,
-  dpr: number,
-): StoredWindowGeometry | null {
-  if (!stored || !Array.isArray(stored.pos) || !Array.isArray(stored.size)) {
-    return null;
-  }
-  if (stored.dpr !== undefined && Math.abs(stored.dpr - dpr) > 0.01) {
-    return null;
-  }
-  const finite = (v: Point) => v.every((n) => Number.isFinite(n));
-  if (!finite(stored.pos)) return null;
-  const sizeOk =
-    !!stored.sized &&
-    finite(stored.size) &&
-    stored.size[0] >= RESTORE_FLOOR[0] * dpr &&
-    stored.size[1] >= RESTORE_FLOOR[1] * dpr;
-  // Without a size of the player's own the window opens at its fitted or declared size; only where it sat is kept.
-  return {
-    pos: stored.pos,
-    size: sizeOk ? stored.size : undefined,
-    sized: sizeOk,
-    dpr: stored.dpr,
-  };
-}
-
 /** The player resized this window in this session (a resize drag), or a saved size says they did. */
 let userSized = false;
 // A prompt's position belongs to the interface, its size only to this invocation.
@@ -108,60 +71,39 @@ let sizeGeneration: number | undefined;
 export function windowUserSized(): boolean {
   return (
     userSized ||
-    (sizeGeneration === undefined && !!geometryCache.get(windowKey)?.sized)
+    (sizeGeneration === undefined &&
+      !!geometries.current(windowKey, ratioNow())?.sized)
   );
 }
 
-const geometryCache = new Map<string, StoredWindowGeometry | null>();
-const geometryRequestCache = new Map<
-  string,
-  Promise<StoredWindowGeometry | null>
->();
+const geometries = new WindowGeometryStore(
+  typeof window.BroadcastChannel === 'function'
+    ? new window.BroadcastChannel('tgui-window-geometry')
+    : undefined,
+);
+let opening = 0;
+let activeGeneration: number | undefined;
+let requestedPosition: Point | undefined;
 
-async function readStoredGeometry(
-  key: string,
-): Promise<StoredWindowGeometry | null> {
-  // Geometry is optional. Allow a fast local read during route loading, but
-  // never strand a hidden window on rejected or unavailable browser storage.
-  const query = storage
-    .get(key)
-    .then((value) => {
-      const geometry = usableStoredGeometry(
-        value as StoredWindowGeometry | undefined,
-        ratioNow(),
-      );
-      // A drag while this read was outstanding wins over the old position.
-      if (!geometryCache.get(key)) geometryCache.set(key, geometry);
-      return geometryCache.get(key) ?? null;
-    })
-    .catch((error) => {
-      logger.warn('Failed to read saved window geometry', error);
-      return null;
-    });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), 50);
-  });
-  return Promise.race([query, timeout]).finally(() => clearTimeout(timer));
+// One route can be ahead of its layout, including when storage replies
+// before the JS module arrives. Only consume that read for the same opening.
+let prepared:
+  | {
+      key: string;
+      generation?: number;
+      result: ReturnType<WindowGeometryStore['prepare']>;
+    }
+  | undefined;
+export function prepareWindowGeometry(key?: string, generation?: number) {
+  if (!key) return;
+  const result = geometries.prepare(key);
+  prepared = { key, generation, result };
+  return result;
 }
 
-/** Begin the asynchronous storage lookup before the interface route mounts. */
-export function prepareWindowGeometry(
-  key: string | undefined,
-): Promise<StoredWindowGeometry | null> | undefined {
-  if (!key || geometryCache.has(key)) {
-    return undefined;
-  }
-  let request = geometryRequestCache.get(key);
-  if (!request) {
-    request = readStoredGeometry(key).finally(() => {
-      geometryRequestCache.delete(key);
-    });
-    geometryRequestCache.set(key, request);
-  }
-  return request;
+export function windowPositionSaved() {
+  return !!geometries.current(windowKey, ratioNow())?.pos;
 }
-
 let winsetRaf: number | undefined;
 let pendingWinset: GeometryPayload = {};
 let lastSentWinset: GeometryPayload = {};
@@ -202,8 +144,27 @@ function flushWinsetNow(): void {
 }
 
 // Set the window key
-export function setWindowKey(key: string, fitGeneration?: number): void {
-  if (key !== windowKey || fitGeneration !== sizeGeneration) {
+export function setWindowKey(
+  key: string,
+  fitGeneration?: number,
+  generation?: number,
+): void {
+  if (
+    key !== windowKey ||
+    fitGeneration !== sizeGeneration ||
+    generation !== activeGeneration
+  ) {
+    activeGeneration = generation;
+    opening++;
+    lastSentWinset = {};
+    if (resizing || dragging) {
+      document.removeEventListener('mousemove', resizeMoveHandler);
+      document.removeEventListener('mouseup', resizeEndHandler);
+      document.removeEventListener('mousemove', dragMoveHandler);
+      document.removeEventListener('mouseup', dragEndHandler);
+      resizing = dragging = false;
+      pendingWinset = {};
+    }
     // A pooled window page serves one interface after another: that the player sized the last one says nothing of this one.
     userSized = false;
   }
@@ -268,12 +229,13 @@ export function setWindowPosition(vec: Point): void {
 }
 
 function setWindowPositionBatched(vec: Point): void {
+  requestedPosition = vec;
   const byondPos = vecAdd(vec, screenOffset);
   pendingWinset.pos = `${byondPos[0]},${byondPos[1]}`;
   scheduleWinset();
 }
 
-function setWindowSizeBatched(vec: Point): void {
+function setWindowSizeBatched(vec: Point): Point {
   const frame = fitWorkArea(getWindowPosition(), vec);
   if (frame.moved) {
     setWindowPositionBatched(frame.pos);
@@ -281,6 +243,7 @@ function setWindowSizeBatched(vec: Point): void {
   vec = frame.size;
   pendingWinset.size = `${vec[0]}x${vec[1]}`;
   scheduleWinset();
+  return vec;
 }
 
 /** The largest side a recalled window keeps (physical px), whatever monitor it was sized on. */
@@ -306,61 +269,28 @@ function getScreenSize(): Point {
   ];
 }
 
-/**
- * Moves an item to the top of the recents array, and keeps its length
- * limited to the number in `limit` argument.
- *
- * Uses a strict equality check for comparisons.
- *
- * Returns new recents and an item which was trimmed.
- */
-export function touchRecents(
-  recents: string[],
-  touchedItem: string,
-  limit = 50,
-): [string[], string | undefined] {
-  const nextRecents: string[] = [touchedItem];
-  let trimmedItem: string | undefined;
-  for (let i = 0; i < recents.length; i++) {
-    const item = recents[i];
-    if (item === touchedItem) {
-      continue;
-    }
-    if (nextRecents.length < limit) {
-      nextRecents.push(item);
-    } else {
-      trimmedItem = item;
-    }
-  }
-  return [nextRecents, trimmedItem];
-}
-
-// Store window geometry in local storage
-export async function storeWindowGeometry(): Promise<void> {
-  logger.log('storing geometry');
+// Moving a window never replaces a manual size with an auto-fit or monitor clamp.
+export async function storeWindowGeometry(
+  position = getWindowPosition(),
+  requestedSize?: Point,
+): Promise<void> {
+  const key = windowKey;
+  const dpr = ratioNow();
+  const previous = geometries.current(key, dpr);
+  const manual = requestedSize ?? (previous?.sized ? previous.size : undefined);
   const geometry = {
-    pos: getWindowPosition(),
-    size: getWindowSize(),
-    sized: windowUserSized(),
-    dpr: ratioNow(),
+    pos: position,
+    size: manual ?? getWindowSize(),
+    sized: !!manual,
+    dpr,
   };
-  geometryCache.set(windowKey, geometry);
-  storage.set(windowKey, geometry);
-  // A popped-out window's size is kept by the column page too (saved with its layout), so the next pop out opens at it.
+  const writing = geometries.save(key, geometry);
   Byond.sendMessage('wm/geometry', {
     generation: store.get(configAtom).window?.generation,
     size: geometry.size.map(Math.round),
     pos: geometry.pos.map(Math.round),
   });
-  // Update the list of stored geometries
-  const [geometries, trimmedKey] = touchRecents(
-    (await storage.get('geometries')) || [],
-    windowKey,
-  );
-  if (trimmedKey) {
-    storage.remove(trimmedKey);
-  }
-  storage.set('geometries', geometries);
+  await writing;
 }
 
 type RecallOptions = Partial<{
@@ -368,6 +298,7 @@ type RecallOptions = Partial<{
   size: Point;
   locked: BooleanLike;
   scale: BooleanLike;
+  sizing: 'content' | 'persistent' | 'prompt' | 'fixed';
 }>;
 
 // Recall window geometry from local storage and apply it
@@ -375,20 +306,38 @@ export async function recallWindowGeometry(
   options: RecallOptions = {},
 ): Promise<ResolvedWindowGeometry> {
   const key = windowKey;
-  let geometry = geometryCache.get(key);
-  if (geometry === undefined) {
-    geometry =
-      (await prepareWindowGeometry(key)) ?? geometryCache.get(key) ?? null;
-    geometryCache.set(key, geometry);
+  const token = opening;
+  const pending = prepared;
+  prepared = undefined;
+  const read =
+    pending?.key === key && pending.generation === activeGeneration
+      ? pending.result
+      : geometries.prepare(key);
+  // Keep a slow read alive for the next opening without blocking first paint.
+  if (!geometries.synchronized(key)) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([
+      read,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, 48);
+      }),
+    ]);
+    clearTimeout(timer);
   }
-  if (windowKey !== key) return {};
+  if (windowKey !== key || token !== opening) return {};
+  const geometry = geometries.current(key, ratioNow());
   if (geometry) {
     logger.log('recalled geometry:', geometry);
   }
   // options.pos is assumed to already be in display-pixels
   let pos = geometry?.pos || options.pos;
   const savedSize =
-    sizeGeneration === undefined || userSized ? geometry?.size : undefined;
+    options.sizing === 'fixed' ||
+    (options.sizing === 'persistent' && !geometry?.sized)
+      ? undefined
+      : sizeGeneration === undefined || userSized
+        ? geometry?.size
+        : undefined;
   let size = savedSize || options.size;
   // Convert size from css-pixels to display-pixels
   if (!savedSize && options.scale && size) {
@@ -539,16 +488,17 @@ export function dragStartHandler(event): void {
       }
     })
     .catch(() => undefined);
+  requestedPosition = undefined;
   dragging = true;
-  // The right-hand panel's left edge is a place to rest against; measured once as the drag begins.
-  columnStops = [];
+  moved = false;
+  dragOrigin = [event.screenX, event.screenY];
+  const sequence = ++dragSequence;
   columnRect = null;
   hintShown = false;
   mainBounds()
-    .then((main) => measureColumn(main))
+    .then(measureColumn)
     .then((column) => {
-      if (dragging && column) {
-        columnStops = [column.x];
+      if (dragging && sequence === dragSequence && column) {
         columnRect = column;
       }
     })
@@ -577,49 +527,37 @@ function dragEndHandler(event): void {
   document.removeEventListener('mouseup', dragEndHandler);
   dragging = false;
   sendDropHint(null);
-  storeWindowGeometry();
+  if (!moved) return;
+  void storeWindowGeometry(requestedPosition);
   dockIfOverPanel([event.screenX * ratioNow(), event.screenY * ratioNow()]);
 }
 
-/** Half the width of the seam's hit zone, in CSS px: the pointer must be within this of the column's left edge. */
-export const SEAM_ZONE_CSS = 8;
+/** Only the seam between the map and the column accepts a dock. */
+const SEAM_ZONE_CSS = 24;
 
-/**
- * Whether the pointer (screen pixels) is right over the seam: the column's
- * left edge, the boundary between the map and the side panes. The zone is
- * SEAM_ZONE_CSS either side of the line at the current scale (`ratio`), and
- * as tall as the column. Where the window lies does not count, so passing
- * over or near the column never docks; only a drop on the seam does.
- */
-export function pointerOnSeam(
+export function pointerOverDock(
   column: Rect | null,
   pointer: [number, number],
   ratio: number,
 ): boolean {
-  if (!column) return false;
+  if (!column || column.w <= 0 || column.h <= 0) return false;
   const zone = SEAM_ZONE_CSS * ratio;
   return (
-    Math.abs(pointer[0] - column.x) <= zone &&
+    pointer[0] >= column.x - zone &&
+    pointer[0] <= column.x + Math.min(zone, column.w) &&
     pointer[1] >= column.y &&
     pointer[1] <= column.y + column.h
   );
 }
 
-/**
- * A floating window's titlebar drag ended: when the pointer is right over
- * the seam (pointerOnSeam), the server asks the column's page where in its
- * window list the point falls, and docks the window there
- * (doc/rewrite/proposals/window_system.md section 12). A drop anywhere else
- * sends nothing, and a window that may not dock (config.window.dockable
- * false: character setup, the lobby, admin tools) never asks.
- */
+/** The column page chooses the insertion index from the same screen point as the hint. */
 async function dockIfOverPanel(pointer: [number, number]): Promise<void> {
   const shell = store.get(configAtom)?.window;
   if (!shell?.dockable) return;
-  const column = await measureColumn(await mainBounds());
+  const column = columnRect ?? (await measureColumn(await mainBounds()));
   if (shell.generation !== store.get(configAtom)?.window?.generation) return;
-  if (!pointerOnSeam(column, pointer, ratioNow())) {
-    logger.log('drop off the seam', pointer);
+  if (!pointerOverDock(column, pointer, ratioNow())) {
+    logger.log('drop outside the panel', pointer);
     return;
   }
   Byond.sendMessage('wm/dropped', {
@@ -657,11 +595,11 @@ function sendDropHint(point: { x: number; y: number } | null): void {
   });
 }
 
-/** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is on the seam, else takes it down. */
+/** While a drag runs: shows the page's drop hint only while the window may dock and the pointer is over the panel, else takes it down. */
 function updateDropHint(pointer: [number, number]): void {
   if (
     !store.get(configAtom)?.window?.dockable ||
-    !pointerOnSeam(columnRect, pointer, ratioNow())
+    !pointerOverDock(columnRect, pointer, ratioNow())
   ) {
     sendDropHint(null);
     return;
@@ -675,6 +613,12 @@ function dragMoveHandler(event: MouseEvent): void {
     return;
   }
   event.preventDefault();
+  if (!moved) {
+    const dx = event.screenX - dragOrigin[0];
+    const dy = event.screenY - dragOrigin[1];
+    if (Math.hypot(dx, dy) < 4) return;
+    moved = true;
+  }
   const pos = snapToScreen(
     vecSubtract(
       [event.screenX * ratioNow(), event.screenY * ratioNow()],
@@ -684,7 +628,6 @@ function dragMoveHandler(event: MouseEvent): void {
     getScreenSize(),
     undefined,
     getScreenOrigin(),
-    columnStops,
   );
   // Only the place moves. When the window no longer has the size the drag began with (the system rescaled it on a monitor of another
   // density), its size is put back in the same transaction.
@@ -715,7 +658,8 @@ function resizeMinimum(current: Point): Point {
   const ratio = ratioNow();
   let min: { width: number; height: number } | null = null;
   try {
-    min = measureMinSize(document, window.innerWidth);
+    if (document.documentElement.dataset.tguiAutofit !== 'off')
+      min = measureMinSize(document, window.innerWidth);
   } catch (error) {
     logger.error('failed to measure the window minimum', error);
   }
@@ -737,15 +681,24 @@ function resizeMinimum(current: Point): Point {
  * Where (native pixels) a window of `size` (physical px) sits centred over the play area: the main window's client area left of the
  * right-hand column, kept on the screen. Null when the main window cannot be measured (the caller keeps its own placement).
  */
-export async function centerOverMap(size: Point): Promise<Point | null> {
+export async function measureMapArea(): Promise<Rect | null> {
   const main = await mainBounds();
-  if (!main) {
-    return null;
-  }
-  const column = await measureColumn(main);
+  if (!main) return null;
+  return mapRect(main.client, await measureColumn(main));
+}
+
+export async function centerOverMap(
+  size: Point,
+  measurement = measureMapArea(),
+): Promise<Point | null> {
+  // A missing winget response must not strand a keyboard-opened menu.
+  const area = await Promise.race([
+    measurement,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), 100)),
+  ]);
+  if (!area) return null;
   await setupDrag();
   const origin = getScreenOrigin();
-  const area = mapRect(main.client, column);
   const [x, y] = centeredIn(area, size, {
     x: origin[0],
     y: origin[1],
@@ -764,11 +717,10 @@ export const resizeStartHandler =
     logger.log('resize start', resizeMatrix);
     sizedBeforeResize = userSized;
     userSized = true;
+    requestedPosition = undefined;
     resizing = true;
-    dragPointOffset = vecSubtract(
-      [event.screenX * ratioNow(), event.screenY * ratioNow()],
-      getWindowPosition(),
-    ) as Point;
+    resizeOrigin = [event.screenX, event.screenY];
+    resizeMoved = false;
     initialSize = getWindowSize();
     resizeMin = resizeMinimum(initialSize);
     // Focus click target
@@ -787,14 +739,11 @@ function resizeEndHandler(event: MouseEvent): void {
   document.removeEventListener('mouseup', resizeEndHandler);
   resizing = false;
   // A grip pressed and released without moving is not a size the player chose: the fit keeps following the content.
-  if (
-    size &&
-    Math.abs(size[0] - initialSize[0]) <= 3 &&
-    Math.abs(size[1] - initialSize[1]) <= 3
-  ) {
+  if (!resizeMoved) {
     userSized = sizedBeforeResize;
+    return;
   }
-  storeWindowGeometry();
+  void storeWindowGeometry(requestedPosition, size);
 }
 
 // Move the window while resizing
@@ -803,18 +752,21 @@ function resizeMoveHandler(event: MouseEvent): void {
     return;
   }
   event.preventDefault();
-  const currentOffset = vecSubtract(
-    [event.screenX * ratioNow(), event.screenY * ratioNow()],
-    getWindowPosition(),
+  // Use pointer travel, independent of the native frame lagging or being
+  // repositioned by the work-area clamp. Leave the other axis unchanged.
+  const delta = vecMultiply(
+    resizeMatrix,
+    vecScale(
+      vecSubtract([event.screenX, event.screenY], resizeOrigin),
+      ratioNow(),
+    ),
   );
-  const delta = vecSubtract(currentOffset, dragPointOffset);
-  // Extra 1x1 area is added to ensure the browser can see the cursor
-  size = vecAdd(initialSize, vecMultiply(resizeMatrix, delta), [1, 1]) as [
-    number,
-    number,
-  ];
+  if (!resizeMoved && Math.abs(delta[0]) <= 3 && Math.abs(delta[1]) <= 3)
+    return;
+  resizeMoved = true;
+  size = vecAdd(initialSize, delta) as Point;
   // Sane window size values
   size[0] = Math.max(size[0], resizeMin[0]);
   size[1] = Math.max(size[1], resizeMin[1]);
-  setWindowSizeBatched(size);
+  size = setWindowSizeBatched(size);
 }

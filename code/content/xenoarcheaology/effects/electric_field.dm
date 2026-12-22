@@ -20,14 +20,14 @@
 		battery.set_stored_charge(0) //You only get ONE use of this. This is WAY too strong.
 		holder = utilizer
 		user = utilizer.last_user_touched()
-	var/list/nearby_mobs = list()
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	var/list/nearby_mobs /*: list(/mob/living) */ = list()
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(user && L == user)	// You're "grounded" when you contact the artifact...
 			continue
 		if(!L.stat)
 			nearby_mobs |= L
 
-	for(var/obj/machinery/light/light in range(effectrange, get_turf(holder)))
+	for(var/obj/machinery/light/light in exterior_range(effectrange, get_turf(holder)))
 		light.flicker()
 
 	for(var/mob/living/L in nearby_mobs)
@@ -64,14 +64,14 @@
 		battery.set_stored_charge(max(0, battery.stored_charge-100)) //This one isn't TOO terrible. It doesn't stun, so lets just have it do extra drain.
 		holder = utilizer
 		user = utilizer.last_user_touched()
-	var/list/nearby_mobs = list()
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	var/list/nearby_mobs /*: list(/mob/living) */ = list()
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L == user)	// You're "grounded" when you contact the artifact...
 			continue
 		if(!L.stat)
 			nearby_mobs |= L
 
-	for(var/obj/machinery/light/light in range(effectrange, get_turf(holder)))
+	for(var/obj/machinery/light/light in exterior_range(effectrange, get_turf(holder)))
 		light.flicker()
 
 	for(var/mob/living/L in nearby_mobs)
@@ -108,14 +108,14 @@
 		return
 	else
 		COOLDOWN_START(src, use_cooldown, use_delay)
-	var/list/nearby_mobs = list()
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	var/list/nearby_mobs /*: list(/mob/living) */ = list()
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(user && L == user)	// You're "grounded" when you contact the artifact...
 			continue
 		if(!L.stat)
 			nearby_mobs |= L
 
-	for(var/obj/machinery/light/light in range(effectrange, get_turf(holder)))
+	for(var/obj/machinery/light/light in exterior_range(effectrange, get_turf(holder)))
 		light.flicker()
 
 	for(var/mob/living/L in nearby_mobs)

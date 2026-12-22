@@ -1,5 +1,5 @@
 //Quick type checks for some tools
-GLOBAL_LIST_INIT(common_tools, list(
+GLOBAL_LIST_INIT(common_tools, list( //: list(path)
 /obj/item/stack/cable_coil,
 /obj/item/tool/wrench,
 /obj/item/weldingtool,
@@ -9,7 +9,7 @@ GLOBAL_LIST_INIT(common_tools, list(
 /obj/item/tool/crowbar,
 /obj/item/tool/transforming))
 
-/proc/is_hot(obj/item/W as obj)
+/proc/is_hot(obj/item/W as obj) as num
 	switch(W.type)
 		if(/obj/item/weldingtool)
 			var/obj/item/weldingtool/WT = W
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(common_tools, list(
 			return 0
 
 //Whether or not the given item counts as sharp in terms of dealing damage
-/proc/is_sharp(obj/item/O)
+/proc/is_sharp(obj/item/O) as num
 	READS_FROM(O)
 	if(!isitem(O))
 		return FALSE
@@ -57,7 +57,7 @@ GLOBAL_LIST_INIT(common_tools, list(
 	return FALSE
 
 //Whether or not the given item counts as cutting with an edge in terms of removing limbs
-/proc/has_edge(obj/item/O)
+/proc/has_edge(obj/item/O) as num
 	READS_FROM(O)
 	if(!isitem(O))
 		return FALSE
@@ -66,7 +66,7 @@ GLOBAL_LIST_INIT(common_tools, list(
 	return FALSE
 
 //Returns 1 if the given item is capable of popping things like balloons, inflatable barriers, or cutting police tape.
-/proc/can_puncture(obj/item/W as obj)		// For the record, WHAT THE HELL IS THIS METHOD OF DOING IT?
+/proc/can_puncture(obj/item/W as obj) as num		// For the record, WHAT THE HELL IS THIS METHOD OF DOING IT?
 	READS_FROM(W)
 	if(!W)
 		return FALSE

@@ -129,5 +129,13 @@ describe('native window reveal', () => {
         ([type]) => type !== 'wm/log',
       ),
     ).toHaveLength(1);
+    // A content swap preserves the position. An explicit reset replaces both axes.
+    await revealWindow(4, { pos: [30, 40], size: [500, 400] });
+    expect(winset).toHaveBeenLastCalledWith('test-window', { size: '500x400' });
+    await revealWindow(4, { pos: [70, 80], size: [400, 600] }, true);
+    expect(winset).toHaveBeenLastCalledWith('test-window', {
+      pos: '70,80',
+      size: '400x600',
+    });
   });
 });

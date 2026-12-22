@@ -9,9 +9,9 @@ MSG_DEF_SELF(ar/too_many, "That is too many.")
 	anchored = TRUE
 	var/limit = 5
 	var/ran = 0
-	var/counted_value
-	var/picked_value
-	var/asked_value
+	var/counted_value //: num|null
+	var/picked_value //: num|text|null
+	var/asked_value //: num|text|null
 
 CAPABILITIES(/obj/ar_machine)
 	op("ask_carrier", ui_act("ask_carrier"), asks(/datum/prompt/yes_no, fields = list("question" = "Allow?", "timeout" = 0), step = "ok", answerer = PROC_REF(carrier_of)), then(PROC_REF(asked)))
@@ -21,31 +21,31 @@ CAPABILITIES(/obj/ar_machine)
 	op("pick_computed", ui_act("pick_computed"), asks(/datum/prompt/choice, fields = list("choices" = list("a", "b"), "timeout" = 0), step = "pick", optional = TRUE, default = computed(PROC_REF(computed_pick))), then(PROC_REF(picked)))
 	op("pick_required", ui_act("pick_required"), asks(/datum/prompt/choice, fields = list("choices" = list("a", "b"), "timeout" = 0), step = "pick"), then(PROC_REF(picked)))
 
-/obj/ar_machine/proc/n_refusal(datum/act/op/A)
+/obj/ar_machine/proc/n_refusal(datum/act/op/A) /*returns: path*/
 	var/n = A.step_value("n")
 	return (isnum(n) && n > limit) ? MSG(ar/too_many) : null
 
 /// The mob that carries the actor: the actor's container sits in its hands.
-/obj/ar_machine/proc/carrier_of(datum/act/op/A)
+/obj/ar_machine/proc/carrier_of(datum/act/op/A) as /atom
 	var/atom/where = A.actor?.loc
 	while(where && !ismob(where))
 		where = where.loc
 	return where
 
-/obj/ar_machine/proc/asked(datum/act/op/A)
+/obj/ar_machine/proc/asked(datum/act/op/A) as num
 	ran++
 	asked_value = A.step_value("ok")
 	return OP_OK
 
-/obj/ar_machine/proc/computed_pick(datum/act/op/A)
+/obj/ar_machine/proc/computed_pick(datum/act/op/A) as text
 	return "computed"
 
-/obj/ar_machine/proc/counted(datum/act/op/A)
+/obj/ar_machine/proc/counted(datum/act/op/A) as num
 	ran++
 	counted_value = A.step_value("n")
 	return OP_OK
 
-/obj/ar_machine/proc/picked(datum/act/op/A)
+/obj/ar_machine/proc/picked(datum/act/op/A) as num
 	ran++
 	picked_value = A.step_value("pick")
 	return OP_OK
@@ -60,14 +60,14 @@ CAPABILITIES(/obj/ar_machine)
 	GLOB.test_prompts = null
 	test_driver_end()
 
-/datum/unit_test/ar/proc/run_ar()
+/datum/unit_test/ar/proc/run_ar() as null
 	return
 
-/datum/unit_test/ar/proc/actor()
+/datum/unit_test/ar/proc/actor() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
 /// `held` in the active hand of `user`, and a click on `target` with it.
-/datum/unit_test/ar/proc/click_with(mob/living/user, atom/target, obj/item/held)
+/datum/unit_test/ar/proc/click_with(mob/living/user, atom/target, obj/item/held) as /datum/op_result
 	if(user.get_active_hand() != held)
 		if(user.get_active_hand())
 			user.drop_item()

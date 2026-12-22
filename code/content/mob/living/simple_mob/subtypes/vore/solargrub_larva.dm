@@ -1,4 +1,4 @@
-GLOBAL_LIST_EMPTY(grub_machine_overlays)
+GLOBAL_LIST_EMPTY(grub_machine_overlays) //: list(path = /icon)
 
 /mob/living/simple_mob/animal/solargrub_larva
 	name = "solargrub larva"
@@ -25,7 +25,7 @@ GLOBAL_LIST_EMPTY(grub_machine_overlays)
 	density = FALSE
 
 
-	var/static/list/ignored_machine_types = list(
+	var/static/list/ignored_machine_types = list( //: list(path)
 		/obj/machinery/atmospherics/unary/vent_scrubber,
 		/obj/machinery/door/firedoor,
 		/obj/machinery/button/windowtint
@@ -40,7 +40,7 @@ GLOBAL_LIST_EMPTY(grub_machine_overlays)
 
 	glow_override = TRUE
 
-/mob/living/simple_mob/animal/solargrub_larva/on_death(gibbed)
+/mob/living/simple_mob/animal/solargrub_larva/on_death(gibbed as num)
 	powermachine.set_draining(0)
 	set_glow(src, GLOW(0, null, null))
 	return ..()
@@ -93,7 +93,7 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 
 	return FALSE
 
-/mob/living/simple_mob/animal/solargrub_larva/proc/enter_machine(obj/machinery/M)
+/mob/living/simple_mob/animal/solargrub_larva/proc/enter_machine(obj/machinery/M) as null
 	if(!istype(M))
 		return
 	ai_busy_begin()
@@ -106,13 +106,13 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 	for(var/mob/L in REGISTRY_MEMBERS(REGISTRY_PLAYERS))				//because nearly every machine updates its icon by removing all overlays first
 		L << machine_effect
 
-/mob/living/simple_mob/animal/solargrub_larva/proc/generate_machine_effect(obj/machinery/M)
+/mob/living/simple_mob/animal/solargrub_larva/proc/generate_machine_effect(obj/machinery/M) as null
 	var/icon/I = new /icon(M.icon, M.icon_state)
 	I.Blend(new /icon('icons/effects/blood.dmi', rgb(255,255,255)),ICON_ADD)
 	I.Blend(new /icon('icons/effects/alert.dmi', "_red"),ICON_MULTIPLY)
 	GLOB.grub_machine_overlays[M.type] = I
 
-/mob/living/simple_mob/animal/solargrub_larva/proc/eject_from_machine(obj/machinery/M)
+/mob/living/simple_mob/animal/solargrub_larva/proc/eject_from_machine(obj/machinery/M) as null
 	if(!M)
 		if(istype(loc, /obj/machinery))
 			M = loc
@@ -125,7 +125,7 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 	ai_brain?.lose_target()
 	powermachine.set_draining(1)
 	after(src, 3 SECONDS, PROC_REF(ai_brain_resume))
-/mob/living/simple_mob/animal/solargrub_larva/proc/do_ventcrawl(obj/machinery/atmospherics/unary/vent_pump/vent)
+/mob/living/simple_mob/animal/solargrub_larva/proc/do_ventcrawl(obj/machinery/atmospherics/unary/vent_pump/vent) as null
 	if(!vent)
 		return
 	var/obj/machinery/atmospherics/unary/vent_pump/end_vent = get_safe_ventcrawl_target(vent)
@@ -137,11 +137,11 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 	ventcrawl_travel(vent, end_vent, 3)
 
 /// Travel time through the ducts; welded exits redirect up to `redirect_attempts` times.
-/mob/living/simple_mob/animal/solargrub_larva/proc/ventcrawl_travel(obj/machinery/atmospherics/unary/vent_pump/vent, obj/machinery/atmospherics/unary/vent_pump/end_vent, redirect_attempts)
-	var/travel_time = round(get_dist(get_turf(src), get_turf(end_vent)) / 2)
+/mob/living/simple_mob/animal/solargrub_larva/proc/ventcrawl_travel(obj/machinery/atmospherics/unary/vent_pump/vent, obj/machinery/atmospherics/unary/vent_pump/end_vent, redirect_attempts as num) as null
+	var/travel_time = round(exterior_dist(get_turf(src), get_turf(end_vent)) / 2)
 	after(src, travel_time, PROC_REF(ventcrawl_arrive), with = list(vent, end_vent, redirect_attempts), keeps_dead = TRUE)
 
-/mob/living/simple_mob/animal/solargrub_larva/proc/ventcrawl_arrive(obj/machinery/atmospherics/unary/vent_pump/vent, obj/machinery/atmospherics/unary/vent_pump/end_vent, redirect_attempts)
+/mob/living/simple_mob/animal/solargrub_larva/proc/ventcrawl_arrive(obj/machinery/atmospherics/unary/vent_pump/vent, obj/machinery/atmospherics/unary/vent_pump/end_vent, redirect_attempts) as null
 	if(!end_vent)
 		forceMove(get_turf(vent) || get_turf(src))
 		return
@@ -158,7 +158,7 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 	play_sfx(end_vent, SFX_MACHINES_VENTCRAWL)
 	forceMove(get_turf(end_vent))
 
-/mob/living/simple_mob/animal/solargrub_larva/proc/expand_grub()
+/mob/living/simple_mob/animal/solargrub_larva/proc/expand_grub() as null
 	eject_from_machine()
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% suddenly balloons in size!")))
 	log_game("A larva has matured into a grub in area [src.loc.name] ([src.x],[src.y],[src.z]")
@@ -180,9 +180,9 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 
 /obj/machinery/abstract_grub_machine
 	var/total_active_power_usage = 45 KILOWATTS as num
-	var/list/active_power_usages
+	var/list/active_power_usages //: list(num)
 	var/total_idle_power_usage = 3 KILOWATTS as num
-	var/list/idle_power_usages
+	var/list/idle_power_usages //: list(num)
 	var/mob/living/simple_mob/animal/solargrub_larva/grub
 
 /// 0 stopped, 1 idle drain, 2 active drain.
@@ -192,11 +192,11 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/solargrub_larva, REGISTRY_SOLA
 	return nameof(grub)
 
 /// It only exists inside a grub (keeps_if()).
-/obj/machinery/abstract_grub_machine/proc/inside_a_grub()
+/obj/machinery/abstract_grub_machine/proc/inside_a_grub() as num
 	return istype(loc, /mob/living/simple_mob/animal/solargrub_larva)
 
 /// Its draw, rolled as it is made (rolls(); shuffle_power_usages() rerolls it now and then): a total, split over the three channels.
-/obj/machinery/abstract_grub_machine/proc/roll_power(datum/roller/R, target)
+/obj/machinery/abstract_grub_machine/proc/roll_power(datum/roller/R, target) /*returns: num|list(num)*/
 	switch(target)
 		if("total_active_power_usage")
 			return R.number(30 KILOWATTS, 60 KILOWATTS)
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/machinery/abstract_grub_machine)
 	rolls(nameof(idle_power_usages), PROC_REF(roll_power), from = list(nameof(total_idle_power_usage)))
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(draining), wakes_on = list(nameof(draining)))
 
-/obj/machinery/abstract_grub_machine/proc/work_step(datum/act/timer/timer)
+/obj/machinery/abstract_grub_machine/proc/work_step(datum/act/timer/timer) as null
 	var/area/A = get_area(src)
 	if(!A)
 		return
@@ -233,17 +233,17 @@ CAPABILITIES(/obj/machinery/abstract_grub_machine)
 	for(var/i = 1 to power_list.len)
 		if(A.powered(i))
 			use_power(power_list[i], i)
-			grub.power_drained += power_list[i]
+			grub.power_drained += num_or_null(power_list[i])
 	if(prob(5))
 		shuffle_power_usages()
 
-/obj/machinery/abstract_grub_machine/proc/shuffle_power_usages()
+/obj/machinery/abstract_grub_machine/proc/shuffle_power_usages() as null
 	set_total_active_power_usage(rand(30 KILOWATTS, 60 KILOWATTS))
 	set_total_idle_power_usage(rand(1 KILOWATTS, 5 KILOWATTS))
 	set_active_power_usages(split_into_3(total_active_power_usage))
 	set_idle_power_usages(split_into_3(total_idle_power_usage))
 
-/obj/item/multitool/afterattack(obj/O, mob/user, proximity)
+/obj/item/multitool/afterattack(obj/O, mob/user, proximity as num)
 	if(proximity)
 		if(istype(O, /obj/machinery))
 			var/mob/living/simple_mob/animal/solargrub_larva/grub = locate_in_list(O, /mob/living/simple_mob/animal/solargrub_larva)
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/machinery/abstract_grub_machine)
 				return
 	return ..()
 
-/obj/item/melee/baton/afterattack(obj/O, mob/user, proximity)
+/obj/item/melee/baton/afterattack(obj/O, mob/user, proximity as num)
 	if(proximity)
 		if(istype(O, /obj/machinery))
 			var/mob/living/simple_mob/animal/solargrub_larva/grub = locate_in_list(O, /mob/living/simple_mob/animal/solargrub_larva)
@@ -273,8 +273,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/solargrub_larva)
 	verb_entry(/mob/living/proc/ventcrawl)
 	ref_many(nameof(ignored_machines))
 
-/obj/machinery/abstract_grub_machine/proc/build_idle_power_usages()
+/obj/machinery/abstract_grub_machine/proc/build_idle_power_usages() as /list /*returns: list(num)*/
 	return list(1 KILOWATTS, 1 KILOWATTS, 1 KILOWATTS)
 
-/obj/machinery/abstract_grub_machine/proc/build_active_power_usages()
+/obj/machinery/abstract_grub_machine/proc/build_active_power_usages() as /list /*returns: list(num)*/
 	return list(15 KILOWATTS, 15 KILOWATTS, 15 KILOWATTS)

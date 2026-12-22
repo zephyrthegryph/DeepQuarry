@@ -23,21 +23,21 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	derives(nameof(coordinates), PROC_REF(placed_at))
 
 /// Where it was placed (derives(), at init); nowhere yet when it is made outside the map (a prototype, a test sample).
-/obj/effect/landmark/event_trigger/proc/placed_at()
+/obj/effect/landmark/event_trigger/proc/placed_at() as text
 	var/turf/T = get_turf(src)
 	if(!T)
 		return ""
 	return "(X:[T.x];Y:[T.y];Z:[T.z])"
 
 /// The original creator and scalar answers remain attached to each native question.
-/obj/effect/landmark/event_trigger/proc/set_vars(mob/M)
+/obj/effect/landmark/event_trigger/proc/set_vars(mob/M) as null
 	if(setup_refusal(M))
 		return
-	var/list/state = list("stage" = "name", "narrate" = ispath(setup_flow, /datum/prompt/text/event_trigger_setup/narrate_name), "trigger_name" = null, "team" = FALSE, "loud" = FALSE, "repeat" = FALSE, "cooldown_seconds" = 0, "narration" = null, "to_player" = FALSE, "scary" = FALSE, "audible" = FALSE, "range" = 11)
+	var/list/state /*: list(text = null|num|text) */ = list("stage" = "name", "narrate" = ispath(setup_flow, /datum/prompt/text/event_trigger_setup/narrate_name), "trigger_name" = null, "team" = FALSE, "loud" = FALSE, "repeat" = FALSE, "cooldown_seconds" = 0, "narration" = null, "to_player" = FALSE, "scary" = FALSE, "audible" = FALSE, "range" = 11)
 	setup_step_checked(M, state, null, TRUE)
 
 /// The flow checked the same rights before starting and before every later step.
-/obj/effect/landmark/event_trigger/proc/setup_refusal(mob/M)
+/obj/effect/landmark/event_trigger/proc/setup_refusal(mob/M) as text
 	if(QDELETED(M) || QDELETED(src))
 		return "gone"
 	if(!admin_can(M.client, 0) || !check_rights_for(M.client, R_FUN))
@@ -45,11 +45,11 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	return null
 
 /// Keep the original unfinished-landmark cleanup, including a fault in any full step.
-/obj/effect/landmark/event_trigger/proc/discard_setup()
+/obj/effect/landmark/event_trigger/proc/discard_setup() as null
 	var/obj/effect/landmark/event_trigger/target = src
 	spent(target)
 
-/obj/effect/landmark/event_trigger/proc/setup_step_checked(mob/M, list/state, answer, opening = FALSE)
+/obj/effect/landmark/event_trigger/proc/setup_step_checked(mob/M, list/state, answer, opening = FALSE as num) as null
 	try
 		if(!opening)
 			state = state.Copy()
@@ -61,13 +61,13 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 			report_caught_exception(cleanup_fault, "Event trigger setup cleanup")
 		throw fault
 
-/obj/effect/landmark/event_trigger/proc/setup_answered(datum/act/request/A)
+/obj/effect/landmark/event_trigger/proc/setup_answered(datum/act/request/A) as null
 	if(!A.answer)
 		discard_setup()
 		return
 	setup_step_checked(A.request.answerer, A.request.captured, A.answer.value)
 
-/obj/effect/landmark/event_trigger/proc/setup_step(mob/M, list/state, answer, opening)
+/obj/effect/landmark/event_trigger/proc/setup_step(mob/M, list/state, answer, opening as num) as null
 	if(opening)
 		setup_question(M, state)
 		return
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 			return
 	setup_question(M, state)
 
-/obj/effect/landmark/event_trigger/proc/setup_question(mob/M, list/state)
+/obj/effect/landmark/event_trigger/proc/setup_question(mob/M, list/state) as null
 	switch(state["stage"])
 		if("name")
 			open_request(src, setup_flow, PROC_REF(setup_answered), answerer = M, captured = state)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	recheck_on_open = TRUE
 	max_len = MAX_MESSAGE_LEN
 
-/datum/prompt/text/event_trigger_setup/normalize(given)
+/datum/prompt/text/event_trigger_setup/normalize(given as text)
 	return given
 
 /datum/prompt/text/event_trigger_setup/recheck_extra()
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	recheck_on_open = TRUE
 	buttons = TRUE
 
-/datum/prompt/choice/event_trigger_setup/refusal(given)
+/datum/prompt/choice/event_trigger_setup/refusal(given as text)
 	return null
 
 /datum/prompt/choice/event_trigger_setup/recheck_extra()
@@ -181,24 +181,24 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	rights = R_FUN
 	recheck_on_open = TRUE
 
-/datum/prompt/number/event_trigger_setup/normalize(given)
+/datum/prompt/number/event_trigger_setup/normalize(given as num)
 	return isnum(given) ? given : null
 
 /datum/prompt/number/event_trigger_setup/recheck_extra()
 	var/obj/effect/landmark/event_trigger/trigger = owner
 	return trigger.setup_refusal(answerer)
 
-/obj/effect/landmark/event_trigger/proc/apply_vars(mob/M, list/setup)
+/obj/effect/landmark/event_trigger/proc/apply_vars(mob/M, list/setup) as null
 	name = setup["trigger_name"]
 	creator_ckey = M.ckey
 	if(!GLOB.event_triggers[creator_ckey])
 		GLOB.event_triggers[creator_ckey] = list()
 	GLOB.event_triggers[creator_ckey] |= SLOT(src)
-	isTeamwork = setup["team"]
-	isLoud = !isTeamwork && setup["loud"]
-	isRepeating = setup["repeat"]
+	isTeamwork = !!setup["team"]
+	isLoud = !isTeamwork && !!setup["loud"]
+	isRepeating = !!setup["repeat"]
 	if(isRepeating)
-		cooldown = setup["cooldown_seconds"] SECONDS
+		cooldown = num_or_null(setup["cooldown_seconds"]) SECONDS
 	else
 		delete_me = TRUE
 	log_admin("[M.ckey] has created a [isNarrate ? "Narrtion" : "Notification"] landmark trigger at [coordinates]")
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 	if(!creator_ckey)	//For some reason, the user didn't have a ckey. Let's clean up
 		consume(src)
 		return FALSE
-	var/mob/creator_reference = GLOB.directory[creator_ckey]
+	var/client/creator_reference = GLOB.directory[creator_ckey]
 	if(!creator_reference || isTeamwork)	//If logged/crashed, we default to teamwork mode
 		message_admins("Player [L.name] ([L.ckey]) has triggered event narrate landmark [name] of type \
 			[isNarrate ? "Narration" : "Notification"]. \n \
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger)
 /obj/effect/landmark/event_trigger/auto_narrate
 	var/message //: text
 	var/isPersonal_orVis_orAud = 0 as num	//0 for personal, 1 for vis, 2 for aud
-	var/message_range	//Leave at 0 for world.view
+	var/message_range	/* Leave at 0 for world.view */ //: num|null
 	var/isWarning = FALSE as num 	//For personal messages
 	isNarrate = TRUE
 	setup_flow = /datum/prompt/text/event_trigger_setup/narrate_name
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger/auto_narrate)
 	derives(nameof(message_range), PROC_REF(view_range))
 
 /// It narrates as far as a player sees (derives(), at init).
-/obj/effect/landmark/event_trigger/auto_narrate/proc/view_range()
+/obj/effect/landmark/event_trigger/auto_narrate/proc/view_range() as num|text
 	return world.view
 
 /obj/effect/landmark/event_trigger/auto_narrate/apply_vars(mob/M, list/setup)
@@ -268,7 +268,7 @@ CAPABILITIES(/obj/effect/landmark/event_trigger/auto_narrate)
 	message = encode_html_emphasis(setup["narration"])
 	if(setup["to_player"])
 		isPersonal_orVis_orAud = 0
-		isWarning = setup["scary"]
+		isWarning = !!setup["scary"]
 	else
 		isPersonal_orVis_orAud = setup["audible"] ? 2 : 1
 		if(setup["range"] <= 10)

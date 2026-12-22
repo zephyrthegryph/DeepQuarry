@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 	display_disconnect_op()
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/holopad)))
 
-/obj/machinery/hologram/holopad/proc/ai_request_answered(datum/act/op/A)
+/obj/machinery/hologram/holopad/proc/ai_request_answered(datum/act/op/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/carbon/human/user = A.actor
@@ -70,10 +70,11 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 		to_chat(user, span_notice("A request for AI presence was already sent recently."))
 
 /// Old attack_ai: the AI moves its eye here, then makes or clears its hologram. Nothing for cyborgs.
-/obj/machinery/hologram/holopad/proc/holopad_silicon_use(datum/act/op/A)
-	var/mob/living/silicon/ai/user = A.actor
-	if(!istype(user))
+/obj/machinery/hologram/holopad/proc/holopad_silicon_use(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/silicon/ai))
 		return OP_OK
+	var/mob/living/silicon/ai/user = acting_mob
 	/*There are pretty much only three ways to interact here.
 	I don't need to check for client since they're clicking on an object.
 	This may change in the future but for now will suffice.*/
@@ -96,7 +97,7 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 			return H
 	return null
 
-/obj/machinery/hologram/holopad/proc/activate_holo(mob/living/silicon/ai/user)
+/obj/machinery/hologram/holopad/proc/activate_holo(mob/living/silicon/ai/user) as null
 	var/mob/observer/eye/eyeobj = user?.active_eye()
 	if(!power_lost() && eyeobj?.loc == src.loc)//If the projector has power and client eye is on it
 		if(user.holo)
@@ -110,13 +111,13 @@ CAPABILITIES(/obj/machinery/hologram/holopad)
 
 /*This is the proc for special two-way communication between AI and holopad/people talking near holopad.
 For the other part of the code, check silicon say.dm. Particularly robot talk.*/
-/obj/machinery/hologram/holopad/hear_talk(mob/M, list/message_pieces, verb)
+/obj/machinery/hologram/holopad/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(M && LAZYLEN(masters))
 		for(var/mob/living/silicon/ai/master in masters)
 			if(hologram_of(master) && M != master)
 				master.relay_speech(M, message_pieces, verb)
 
-/obj/machinery/hologram/holopad/see_emote(mob/living/M, text)
+/obj/machinery/hologram/holopad/see_emote(mob/living/M, text as text)
 	if(M)
 		for(var/mob/living/silicon/ai/master in masters)
 			var/rendered = span_game(span_say(span_italics("Holopad received, " + span_message("[text]"))))
@@ -124,14 +125,14 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 			master.show_message(rendered, 2)
 	return
 
-/obj/machinery/hologram/holopad/show_message(msg, type, alt, alt_type, chat_type)
+/obj/machinery/hologram/holopad/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	for(var/mob/living/silicon/ai/master in masters)
 		var/rendered = span_game(span_say(span_italics("Holopad received, " + span_message("[msg]"))))
 		master.show_message(rendered, type, chat_type = chat_type)
 	return
 
 
-/obj/machinery/hologram/holopad/proc/create_holo(mob/living/silicon/ai/A, turf/T = loc)
+/obj/machinery/hologram/holopad/proc/create_holo(mob/living/silicon/ai/A, turf/T = loc) as num
 	var/obj/effect/overlay/aiholo/hologram = new(T) // Spawn a blank effect at the location. // to specific type for adding vars
 	rel_set(hologram, nameof(hologram.master), A) // So you can reference the master AI from in the hologram procs
 	hologram.set_icon(A.holo_icon)
@@ -168,7 +169,7 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 	ar?.play_ambience(A, initial = TRUE)
 	return 1
 
-/obj/machinery/hologram/holopad/proc/clear_holo(mob/living/silicon/ai/user)
+/obj/machinery/hologram/holopad/proc/clear_holo(mob/living/silicon/ai/user) as num
 	if(user.holo == src)
 		rel_clear(user, nameof(user.holo))
 	var/obj/effect/overlay/aiholo/old_holo = hologram_of(user)
@@ -180,7 +181,7 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 		set_icon_state("holopad0")
 	return 1
 
-/obj/machinery/hologram/holopad/proc/work_step(datum/act/timer/A)
+/obj/machinery/hologram/holopad/proc/work_step(datum/act/timer/A) as num
 	for (var/mob/living/silicon/ai/master in masters)
 		var/active_ai = (master && !master.stat && master.client && master?.active_eye())//If there is an AI attached, it's not incapacitated, it has a client, and the client eye is centered on the projector.
 		if((power_lost()) || !active_ai)
@@ -191,16 +192,16 @@ For the other part of the code, check silicon say.dm. Particularly robot talk.*/
 	if(!LAZYLEN(masters))
 		return PROCESS_KILL
 
-/obj/machinery/hologram/holopad/proc/move_hologram(mob/living/silicon/ai/user)
+/obj/machinery/hologram/holopad/proc/move_hologram(mob/living/silicon/ai/user) as num
 	if(hologram_of(user))
 		var/obj/effect/overlay/aiholo/H = hologram_of(user)
 		var/mob/observer/eye/eyeobj = user?.active_eye()
 		walk_towards(H, eyeobj)
 		//Hologram left the screen (got stuck on a wall or something)
-		if(get_dist(H, eyeobj) > world.view)
+		if(exterior_dist(H, eyeobj) > world.view)
 			clear_holo(user)
 		#ifdef IS_RANGE_BASED
-		if((get_dist(H, src) > holo_range))
+		if((exterior_dist(H, src) > holo_range))
 			clear_holo(user)
 		#else
 		var/area/holopad_area = get_area(src)
@@ -226,7 +227,7 @@ CAPABILITIES(/obj/machinery/hologram)
 
 //Destruction procs.
 // its AI masters' holograms are cleared.
-/obj/machinery/hologram/holopad/on_destroy(force)
+/obj/machinery/hologram/holopad/on_destroy(force as num)
 	for (var/mob/living/silicon/ai/master in masters)
 		clear_holo(master)
 	..()
@@ -247,5 +248,5 @@ CAPABILITIES(/obj/machinery/hologram)
 #undef IS_RANGE_BASED
 
 
-/obj/machinery/hologram/holopad/proc/holopad_human_actor(datum/act/op/A)
+/obj/machinery/hologram/holopad/proc/holopad_human_actor(datum/act/op/A) as num
 	return istype(A.actor, /mob/living/carbon/human)

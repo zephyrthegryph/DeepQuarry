@@ -28,15 +28,15 @@
 // wiring, system restore, panel closure); a step's `part_biology` defaults to
 // the biologies its treatment tags work on.
 
-GLOBAL_LIST_EMPTY(surgical_steps)
+GLOBAL_LIST_EMPTY(surgical_steps) //: list(/datum/surgical_step)
 GLOBAL_PROTECT(surgical_steps)
 
 /// Every step prototype, highest priority first. Built on first use.
-/proc/surgical_steps()
+/proc/surgical_steps() as /list /*returns: list(/datum/surgical_step)*/
 	if(length(GLOB.surgical_steps))
 		return GLOB.surgical_steps
-	var/list/steps = list()
-	for(var/step_type in subtypesof(/datum/surgical_step))
+	var/list/steps /*: list(/datum/surgical_step) */ = list()
+	for(var/step_type /*: path /datum/surgical_step */ in subtypesof(/datum/surgical_step))
 		if(is_abstract(step_type))
 			continue
 		steps += new step_type()
@@ -44,11 +44,11 @@ GLOBAL_PROTECT(surgical_steps)
 	GLOB.surgical_steps = steps
 	return steps
 
-/proc/cmp_surgical_step_priority(datum/surgical_step/a, datum/surgical_step/b)
+/proc/cmp_surgical_step_priority(datum/surgical_step/a, datum/surgical_step/b) as num
 	return b.priority - a.priority
 
 /// The registered prototype of `step_type`.
-/proc/surgical_step(step_type)
+/proc/surgical_step(step_type /*: path */) as /datum/surgical_step
 	for(var/datum/surgical_step/S as anything in surgical_steps())
 		if(S.type == step_type)
 			return S
@@ -71,20 +71,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	/// The medical book's group for the step.
 	var/book_category = "Special" as text
 	/// Afflictions the step answers to beyond those that list one of its treatment tags (a step with no tag of its own).
-	var/list/extra_treats
+	var/list/extra_treats //: list(path)
 
 	/// typepath -> quality (0-100).
-	var/list/allowed_tools
+	var/list/allowed_tools //: list(path = num)
 	/// TOOL_* quality -> quality (0-100), for improvised tools.
-	var/list/allowed_tool_qualities
+	var/list/allowed_tool_qualities //: list(text = num)
 	/// Typepaths that match allowed_tools but have their own, better step.
-	var/list/excluded_tools
+	var/list/excluded_tools //: list(path)
 
 	/// Biologies of the limb this step works on. Null: the biologies every
 	/// treatment tag in `treatments` works on (set in New()).
-	var/part_biology
+	var/part_biology //: num|null
 	/// Zones this step applies to (null = any limb).
-	var/list/zones
+	var/list/zones //: list(text)
 	/// Access depth window the limb must be in.
 	var/min_depth = SURGERY_DEPTH_CLOSED as num
 	var/max_depth = BONE_RETRACTED as num
@@ -95,7 +95,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	var/needs_missing_part = FALSE as num
 
 	/// Treatment mechanisms delivered on success: TREAT_* -> amount.
-	var/list/treatments
+	var/list/treatments //: list(text = num)
 	/// Where the treatments land (SURGERY_SCOPE_*).
 	var/scope = SURGERY_SCOPE_PART as num
 
@@ -133,7 +133,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 // --- Tools -------------------------------------------------------------------------
 
 /// How well `tool` suits this step (0 = not at all).
-/datum/surgical_step/proc/tool_quality(obj/item/tool)
+/datum/surgical_step/proc/tool_quality(obj/item/tool) as num
 	if(!tool)
 		return 0
 	for(var/tool_type in excluded_tools)
@@ -150,7 +150,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 // --- Validity -------------------------------------------------------------------------
 
 /// Can this step run? TRUE, FALSE, or SURGERY_REFUSED (it told the user why).
-/datum/surgical_step/proc/can_use(mob/living/user, mob/living/carbon/human/target, zone, obj/item/tool)
+/datum/surgical_step/proc/can_use(mob/living/user, mob/living/carbon/human/target, zone as text, obj/item/tool) as num
 	if(!ishuman(target) || !target.body)
 		return FALSE
 	if(zones && !(zone in zones))
@@ -173,7 +173,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// Is there something for this step to do here? Treatment steps are needed
 /// when an affliction in scope is treated by one of their mechanisms.
-/datum/surgical_step/proc/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
+/datum/surgical_step/proc/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool) as num
 	if(!length(treatments))
 		return TRUE
 	for(var/location in treatment_locations(target, part))
@@ -182,7 +182,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	return FALSE
 
 /// Does anything at `location` respond to this step's treatments?
-/datum/surgical_step/proc/location_needs_treatment(mob/living/carbon/human/target, location)
+/datum/surgical_step/proc/location_needs_treatment(mob/living/carbon/human/target, location /*: /obj/item/organ/internal */) as num
 	var/location_biology = target.body.biology_of(location)
 	for(var/datum/affliction/A as anything in target.body.afflictions_at(location))
 		// The open site answers to its own steps (clamp, set, close), which
@@ -195,7 +195,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	return FALSE
 
 /// The locations this step's treatments can reach on `part`.
-/datum/surgical_step/proc/treatment_locations(mob/living/carbon/human/target, obj/item/organ/external/part)
+/datum/surgical_step/proc/treatment_locations(mob/living/carbon/human/target, obj/item/organ/external/part) as /list /*returns: list(/obj/item/organ/external|/obj/item/organ/internal)*/
 	. = list()
 	if(scope != SURGERY_SCOPE_ORGAN)
 		. += part
@@ -205,7 +205,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 				. += I
 
 /// Covered by a spacesuit or helmet?
-/datum/surgical_step/proc/coverage_check(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part)
+/datum/surgical_step/proc/coverage_check(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part) as num
 	if(part.organ_tag == BP_HEAD)
 		return istype(target.get_equipped_item(SLOT_ID_HEAD), /obj/item/clothing/head/helmet/space)
 	return istype(target.get_equipped_item(SLOT_ID_SUIT), /obj/item/clothing/suit/space)
@@ -214,7 +214,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// What the step can work on in `part`, as name -> organ: null when it works on the part itself (one entry: no question).
 /// Organ-scope steps list the organs that need them.
-/datum/surgical_step/proc/target_choices(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
+/datum/surgical_step/proc/target_choices(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool) as /list /*returns: list(text = /obj/item/organ/internal)*/
 	if(scope != SURGERY_SCOPE_ORGAN)
 		return null
 	. = list()
@@ -223,7 +223,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 			.[I.name] = I
 
 /// How urgent `location` is for this step: the worst severity of the afflictions there that its treatments answer to.
-/datum/surgical_step/proc/target_urgency(mob/living/carbon/human/target, atom/location)
+/datum/surgical_step/proc/target_urgency(mob/living/carbon/human/target, atom/location) as num
 	. = 0
 	for(var/datum/affliction/A as anything in target.body.afflictions_at(location))
 		if(istype(A, /datum/affliction/surgical_incision))
@@ -234,7 +234,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 				break
 
 /// Is this location one of the step's findings (what the limb lists as the problem, rather than just a place the step can work)?
-/datum/surgical_step/proc/target_is_finding(mob/living/carbon/human/target, obj/item/organ/external/part, atom/location)
+/datum/surgical_step/proc/target_is_finding(mob/living/carbon/human/target, obj/item/organ/external/part, atom/location) as num
 	for(var/list/row as anything in findings(target, part, TRUE))
 		if(row["where"] == location)
 			return TRUE
@@ -242,8 +242,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// `target_choices()` in the order the step works through them: finding organs first, then by severity, then by name. The
 /// first is what a tool use lands on; nobody is asked.
-/datum/surgical_step/proc/ordered_target_choices(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
-	var/list/choices = target_choices(user, target, part, tool)
+/datum/surgical_step/proc/ordered_target_choices(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool) as /list /*returns: list(text = /obj/item/organ/internal)*/
+	var/list/choices /*: list(text = /obj/item/organ/internal) */ = target_choices(user, target, part, tool)
 	if(length(choices) < 2)
 		return choices
 	var/list/names = list()
@@ -262,7 +262,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 		.[name] = choices[name]
 
 /// Is the chosen target still valid after the step's delay?
-/datum/surgical_step/proc/target_still_valid(mob/living/carbon/human/target, obj/item/organ/external/part, atom/work_target)
+/datum/surgical_step/proc/target_still_valid(mob/living/carbon/human/target, obj/item/organ/external/part, atom/work_target) as num
 	if(QDELETED(part) || part.owner != target)
 		return FALSE
 	if(istype(work_target, /obj/item/organ) && work_target != part)
@@ -273,7 +273,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 // --- Outcome --------------------------------------------------------------------------
 
 /// Skill multiplier for `user` on this step: training, steadiness, self-surgery.
-/datum/surgical_step/proc/surgeon_skill(mob/living/user, mob/living/carbon/human/target)
+/datum/surgical_step/proc/surgeon_skill(mob/living/user, mob/living/carbon/human/target) as num
 	. = 1
 	if(department_for_mob(user) != DEPARTMENT_MEDICAL)
 		. *= SURGERY_UNTRAINED_MULT
@@ -283,13 +283,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// Surface multiplier from the surface's cleanliness (operating table 100,
 /// roller bed / table 50-75, floor up to 25).
-/proc/surgery_surface_mult(cleanliness)
+/proc/surgery_surface_mult(cleanliness as num) as num
 	return SURGERY_FLOOR_SURFACE_MULT + (1 - SURGERY_FLOOR_SURFACE_MULT) * clamp(cleanliness, 0, 100) / 100
 
 /// How much of the step the patient feels (0 = nothing). A patient who is awake feels the step's pain less what pain relief
 /// (STAT_ANALGESIA) and sedation (STAT_SEDATION) take off it; unconscious or pain-immune patients feel nothing, and neither
 /// does a prosthetic part: a panel doesn't hurt to open. Anaesthesia, sleep and painkillers all just have to bring this to 0.
-/datum/surgical_step/proc/felt_pain(mob/living/carbon/human/target, obj/item/organ/external/part)
+/datum/surgical_step/proc/felt_pain(mob/living/carbon/human/target, obj/item/organ/external/part) as num
 	if(!pain || target.stat != CONSCIOUS)
 		return 0
 	if(!part || !(target.body.biology_of(part) & BIOLOGY_ORGANIC) || !target.feels_pain())
@@ -300,14 +300,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// Chance (0-100) this step succeeds: the tool, the surface and the surgeon. The patient is not part of it; a patient who feels
 /// the step makes it flinch (flinch()).
-/datum/surgical_step/proc/success_chance(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, cleanliness)
+/datum/surgical_step/proc/success_chance(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, cleanliness as num) as num
 	. = tool_quality(tool)
 	. *= surgery_surface_mult(cleanliness)
 	. *= surgeon_skill(user, target)
 	. = clamp(round(., 1), 0, 100)
 
 /// A patient who feels the step moves under the blade: the step goes wrong the way a slip would, with the same complication.
-/datum/surgical_step/proc/flinch(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target, felt)
+/datum/surgical_step/proc/flinch(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target, felt as num) as null
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_danger("%T% flinches as you work on [what] with %I%!")), \
 		MSG_OTHERS(span_danger("%T% flinches as %U% works on [what] with %I%!")), \
@@ -319,7 +319,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	complicate(user, target, part, tool, work_target)
 
 /// The afflictions this step answers to, as typepaths: those that list one of its treatment tags, and the extras it names.
-/datum/surgical_step/proc/treated_afflictions()
+/datum/surgical_step/proc/treated_afflictions() as /list /*returns: list(path)*/
 	. = list()
 	for(var/affliction_type in extra_treats)
 		. |= affliction_type
@@ -334,7 +334,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// What this step answers to in `part`, for the findings list: one row per finding (surgical_finding_row()). `full` is true
 /// when the limb is open far enough to reach its organs. Base: every affliction in scope that responds to a treatment tag.
-/datum/surgical_step/proc/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/proc/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num) as /list /*returns: list(list(text = json|path|/datum|list(/datum)))*/
 	. = list()
 	if(!finds || !length(treatments))
 		return
@@ -353,11 +353,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 // --- Effects --------------------------------------------------------------------------
 
 /// The question a drastic step asks before it starts (a "no" ends it), or null for none.
-/datum/surgical_step/proc/confirm_text(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
+/datum/surgical_step/proc/confirm_text(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool) as text
 	return null
 
 /// Starting messages, pain and germs.
-/datum/surgical_step/proc/begin(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
+/datum/surgical_step/proc/begin(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target) as null
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_filter_notice("You start [begin_text] %T%'s [what] with %I%.")), \
 		MSG_OTHERS(span_filter_notice("%U% starts [begin_text] %T%'s [what] with %I%.")), \
@@ -376,15 +376,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 
 /// The step's effect. Base: deliver `treatments` to the work target (or every
 /// location in scope for region steps) through mend().
-/datum/surgical_step/proc/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
-	var/list/locations = (scope == SURGERY_SCOPE_REGION) ? treatment_locations(target, part) : list(work_target)
+/datum/surgical_step/proc/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target) as null
+	var/list/locations /*: list(/atom|/obj/item/organ/external|/obj/item/organ/internal) */ = (scope == SURGERY_SCOPE_REGION) ? treatment_locations(target, part) : list(work_target)
 	for(var/location in locations)
 		for(var/tag in treatments)
 			var/treated = target.mend(tag, treatments[tag], location)
 			log_game("SURGERY: [key_name(user)] [name] on [key_name(target)] ([location]): [tag] x[treatments[tag]] treated [treated]")
 
 /// Completion messages.
-/datum/surgical_step/proc/finish_message(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
+/datum/surgical_step/proc/finish_message(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target) as null
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_notice("You finish [begin_text] %T%'s [what] with %I%.")), \
 		MSG_OTHERS(span_notice("%U% [end_text] %T%'s [what] with %I%.")), \
@@ -392,7 +392,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 	user.balloon_alert_visible("[end_text] [target]'s [what]", "finished [begin_text] \the [what]")
 
 /// A failed step: a specific complication, created as an injury.
-/datum/surgical_step/proc/complicate(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
+/datum/surgical_step/proc/complicate(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target) as null
 	var/what = work_target ? "[work_target]" : "body"
 	act_message(user, target, MSG_SELF(span_danger("Your hand [fail_text] %T%'s [what] with %I%!")), \
 		MSG_OTHERS(span_danger("%U%'s hand [fail_text] %T%'s [what] with %I%!")), \
@@ -409,7 +409,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 // --- Running a step -------------------------------------------------------------------
 
 /// Steps any tool could do next at `zone` (the operating computer).
-/proc/next_surgical_steps(mob/living/user, mob/living/carbon/human/target, zone)
+/proc/next_surgical_steps(mob/living/user, mob/living/carbon/human/target, zone as text) as /list /*returns: list(/datum/surgical_step)*/
 	. = list()
 	for(var/datum/surgical_step/S as anything in surgical_steps())
 		if(!length(S.allowed_tools))
@@ -418,18 +418,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/surgical_step)
 		if(result && result != SURGERY_REFUSED)
 			. += S
 
-/obj/item/proc/can_do_surgery(mob/living/carbon/M, mob/living/user)
+/obj/item/proc/can_do_surgery(mob/living/carbon/M, mob/living/user) as num
 	return TRUE
 
 /// A tool used on a patient who can be operated on, before surgery and the attack: scanners and stethoscopes do their own thing
 /// here. TRUE when it took the use.
-/obj/item/proc/use_on_patient(mob/living/carbon/M, mob/living/user, stance = I_HELP)
+/obj/item/proc/use_on_patient(mob/living/carbon/M, mob/living/user, stance = I_HELP as text) as num
 	return FALSE
 
 /// A surgical step with this tool finished on the patient's zone: whether it succeeded.
-ACTION(material_surgery, mob/living/carbon/human/patient, zone, success, FIXED, notice = /datum/notice/material_surgery)
+ACTION(material_surgery, mob/living/carbon/human/patient, zone /*: text */, success as num, FIXED, notice = /datum/notice/material_surgery)
 
-/mob/living/carbon/human/proc/surgical_step_ended(success, obj/item/tool, datum/surgical_step/step, mob/living/user, zone, cleanliness, obj/item/organ/external/part, atom/work_target, chance, felt = 0)
+/mob/living/carbon/human/proc/surgical_step_ended(success as num, obj/item/tool, datum/surgical_step/step, mob/living/user, zone as text, cleanliness as num, obj/item/organ/external/part, atom/work_target, chance as num, felt = 0 as num) as null
 	if(felt > 0)
 		success = FALSE // the patient felt it and flinched
 	if(success)
@@ -456,7 +456,7 @@ ACTION(material_surgery, mob/living/carbon/human/patient, zone, success, FIXED, 
 /// How sterile a site is when it is cut (0-100): the surface it is cut on, less what an unprepared surgeon (bare hands) and unscrubbed
 /// skin (the limb's germs) cost it. It is the sterility the open incision gathers germs by until it is closed, so a patient who
 /// was not prepped is the one who comes out of surgery with an infection.
-/mob/living/carbon/human/proc/surgical_site_sterility(mob/living/user, obj/item/organ/external/part, cleanliness)
+/mob/living/carbon/human/proc/surgical_site_sterility(mob/living/user, obj/item/organ/external/part, cleanliness as num) as num
 	. = isnull(cleanliness) ? 0 : cleanliness
 	if(ishuman(user))
 		var/mob/living/carbon/human/surgeon = user
@@ -466,7 +466,7 @@ ACTION(material_surgery, mob/living/carbon/human/patient, zone, success, FIXED, 
 		. -= SURGERY_UNPREPPED_SKIN_STERILITY * clamp(part.germ_level / INFECTION_LEVEL_ONE, 0, 1)
 	return clamp(., 0, 100)
 
-/proc/spread_germs_to_organ(obj/item/organ/external/E, mob/living/carbon/human/user)
+/proc/spread_germs_to_organ(obj/item/organ/external/E, mob/living/carbon/human/user) as null
 	if(!istype(user) || !istype(E))
 		return
 	var/germ_level = user.germs()

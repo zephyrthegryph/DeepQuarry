@@ -12,7 +12,7 @@ import { type ControllerData, SortType, type SubsystemData } from './types';
 
 export function ControllerOverview(props) {
   return (
-    <Window title="Controller Overview" height={600} width={500}>
+    <Window hideStatus title="Controller Overview" height={600} width={500}>
       <Window.Content>
         <ControllerContent />
       </Window.Content>

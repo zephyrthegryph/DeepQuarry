@@ -9,12 +9,12 @@ SYSTEM_DEF(lighting)
 	wait = 1
 	periodic_runlevels = RUNLEVELS_DEFAULT | RUNLEVEL_LOBBY // Do some work during lobby waiting period. May as well.
 	var/sun_mult = 1.0 as num
-	var/static/list/sources_queue = list() // List of lighting sources queued for update.
-	var/static/list/sources_queue_near = list() // Handles (handle_of()) of the queued sources standing in a chunk some viewer holds: drained before sources_queue (queue_source()).
-	var/list/planet_shandlers = list() // Each planet's sun as the turfs' sunlight handlers read it (planet_sunlight.dm)
-	var/list/z_to_pshandler = list()
+	var/static/list/sources_queue = list() /* List of lighting sources queued for update. */ //: list(/datum/light_source)
+	var/static/list/sources_queue_near = list() /* Handles (handle_of()) of the queued sources standing in a chunk some viewer holds: drained before sources_queue (queue_source()). */ //: list(null|num|text)
+	var/list/planet_shandlers = list() /* Each planet's sun as the turfs' sunlight handlers read it (planet_sunlight.dm) */ //: list(/datum/planet = /datum/planet_sunlight_handler)
+	var/list/z_to_pshandler = list() //: list(/datum/planet_sunlight_handler)
 
-/datum/system/lighting/stat_entry(msg)
+/datum/system/lighting/stat_entry(msg as text)
 	msg = "L:[length(sources_queue_near)]+[length(sources_queue)]|S:[length(GLOB.lighting_smooth_dirty)]"
 	return ..()
 
@@ -51,7 +51,7 @@ SYSTEM_DEF(lighting)
 	. += work_every(WORK_EVERY_TICK, PROC_REF(light_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_PRESENTATION)
 
 // Lighting folds in wave F5, after phase 4f makes it a Rust field
-/datum/system/lighting/proc/light_step(dt, init_tick_checks)
+/datum/system/lighting/proc/light_step(dt as num, init_tick_checks as num) as null
 	KERNEL_SPLIT_TICK_INIT(4)
 	if(!init_tick_checks)
 		KERNEL_SPLIT_TICK
@@ -82,7 +82,7 @@ SYSTEM_DEF(lighting)
 
 /// Drains the light sources in `queue` (one of the two source queues) in order until it is empty or the tick's budget is spent. TRUE when the budget stopped it
 /// with sources left. `handles`: the queue holds handles (the near queue), not the sources.
-/datum/system/lighting/proc/drain_sources(list/queue, init_tick_checks, handles = FALSE as num)
+/datum/system/lighting/proc/drain_sources(list/queue /*: list(/datum/light_source) */, init_tick_checks as num, handles = FALSE as num) as num
 	var/i = 0
 	while(i < length(queue)) //we don't use for loop here because i cannot be changed during an iteration
 		i += 1
@@ -117,7 +117,7 @@ SYSTEM_DEF(lighting)
 	return FALSE
 
 /// A sun changed (`pshandler`'s, or every planet's): it works out its light again, and its sunlit turfs are sampled again (update_sun()).
-/datum/system/lighting/proc/update_sunlight(datum/planet_sunlight_handler/pshandler)
+/datum/system/lighting/proc/update_sunlight(datum/planet_sunlight_handler/pshandler) as null
 	if(istype(pshandler))
 		pshandler.update_sun()
 		return
@@ -125,14 +125,14 @@ SYSTEM_DEF(lighting)
 		var/datum/planet_sunlight_handler/planet_shandler = planet_shandlers[planet]
 		planet_shandler.update_sun()
 
-/datum/system/lighting/proc/get_pshandler_planet(datum/planet/planet)
+/datum/system/lighting/proc/get_pshandler_planet(datum/planet/planet) as /datum/planet_sunlight_handler
 	if(!planet_shandlers[planet])
 		planet_shandlers[planet] = new /datum/planet_sunlight_handler(planet)
 	return planet_shandlers[planet]
 
 //Wrapper for the list, because these type of lists are just awful to work with
 //Also takes care of initialization order issues
-/datum/system/lighting/proc/get_pshandler_z(z) as /datum/planet_sunlight_handler
+/datum/system/lighting/proc/get_pshandler_z(z as num) as /datum/planet_sunlight_handler
 	if(z > length(z_to_pshandler))
 		z_to_pshandler.len = z
 	var/datum/planet_sunlight_handler/pshandler = z_to_pshandler[z]

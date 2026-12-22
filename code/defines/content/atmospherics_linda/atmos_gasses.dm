@@ -29,6 +29,13 @@
 /// Chemistry gases: a boiled-off chlorine or ammonia reagent enters the air as these (code/domains/world_model/reagents/vapour.dm).
 #define GAS_CHLORINE "chlorine"
 #define GAS_AMMONIA "ammonia"
+#define GAS_CLEANER_VAPOUR "cleaner.vapour"
+#define GAS_CLEANER_MIST "cleaner.mist"
+// Stable event tags shared with vg_gas::phase::Outcome.
+#define GAS_PHASE_REACTION 1
+#define GAS_PHASE_CONDENSATION 2
+#define GAS_PHASE_EVAPORATION 3
+#define GAS_PHASE_DEPOSITION 4
 
 /// Numeric Rust gas ID (GAS_ID_*) for a gas given as a GAS_ID_* number, a /datum/gas
 /// path, its path text or its short id ("o2"). Gas binds take only numbers.

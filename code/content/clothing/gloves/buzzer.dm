@@ -16,12 +16,12 @@ CAPABILITIES(/obj/item/clothing/gloves/ring/buzzer)
 	normal damage limits for survival, however, so care must be taken."))
 	owns_one(nameof(battery), starts = nameof(battery_type))
 
-/obj/item/clothing/gloves/ring/buzzer/Touch(atom/A, proximity, stance = I_HURT, mob/user)
+/obj/item/clothing/gloves/ring/buzzer/Touch(atom/A, proximity as num, stance = I_HURT as text, mob/user)
 	if(proximity && istype(user, /mob/living/carbon/human))
 		return zap(user, A, proximity, stance)
 	return 0
 
-/obj/item/clothing/gloves/ring/buzzer/proc/zap(mob/living/carbon/human/user, atom/movable/target, proximity, stance = I_HURT)
+/obj/item/clothing/gloves/ring/buzzer/proc/zap(mob/living/carbon/human/user, atom/movable/target, proximity as num, stance = I_HURT as text) as num
 	. = FALSE
 	if(stance == I_HURT && battery.percent() >= 50)
 		if(isliving(target))
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/clothing/gloves/ring/buzzer)
 
 	return 0
 
-/obj/item/clothing/gloves/ring/buzzer/proc/do_defib(mob/living/carbon/human/H = null)
+/obj/item/clothing/gloves/ring/buzzer/proc/do_defib(mob/living/carbon/human/H = null) as num
 	if(!istype(H))
 		return 0
 

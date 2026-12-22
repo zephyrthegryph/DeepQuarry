@@ -20,7 +20,7 @@ If d1 = 0 and d2 = dir, it's a O-X cable, getting from the center of the tile to
 If d1 = dir1 and d2 = dir2, it's a full X-X cable, getting from dir1 to dir2
 By design, d1 is the smallest direction and d2 is the highest
 */
-GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
+GLOBAL_LIST_INIT(possible_cable_coil_colours, list( //: list(text = text)
 		"White" = COLOR_WHITE,
 		"Silver" = COLOR_SILVER,
 		"Gray" = COLOR_GRAY,
@@ -65,7 +65,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	color = COLOR_RED
 	var/tmp/obj/machinery/power/breakerbox/breaker_box
 	/// Optional registered composite. Ordinary mapped cable retains baseline behavior.
-	var/engineered_material_id
+	var/engineered_material_id as text|null
 	var/material_current = 0 as num
 
 /obj/structure/cable/proc/engineered_material() as /datum/material
@@ -74,7 +74,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 /obj/structure/cable/proc/insulation_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_INSULATION)
 
-/obj/structure/cable/proc/set_engineered_material(material_id)
+/obj/structure/cable/proc/set_engineered_material(material_id as text) as null
 	engineered_material_id = material_id
 	if(material_id && !material_build_view(src).overrides)
 		apply_material_construction(list(MATERIAL_ROLE_CONDUCTOR = material_id), /datum/material_template/cable, SHEET_MATERIAL_AMOUNT)
@@ -88,7 +88,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	power_material_changed()
 
 /// Engineered conductors put their region on the material overlay.
-/obj/structure/cable/proc/power_material_changed()
+/obj/structure/cable/proc/power_material_changed() as null
 	if(!engineered_material_id && !material_assembly_view(src).custom)
 		return
 	SSmachines.track_material_cable(src)
@@ -96,12 +96,12 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 		var/datum/material_power_overlay/overlay = machines_power_material_overlays()[get_power_region()]
 		overlay?.invalidate_material_cache()
 
-/obj/structure/cable/proc/recover_coil(turf/location, length) as /obj/item/stack/cable_coil
+/obj/structure/cable/proc/recover_coil(turf/location, length as num) as /obj/item/stack/cable_coil
 	var/obj/item/stack/cable_coil/coil = new(location, length, color, engineered_material_id)
 	coil.copy_material_construction_from(src)
 	return coil
 
-/obj/structure/cable/drain_power(drain_check, surge, amount = 0)
+/obj/structure/cable/drain_power(drain_check as num, surge as num, amount = 0 as num)
 	if(drain_check)
 		return 1
 
@@ -112,12 +112,12 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	return power_draw(region, amount, src)
 
 /// The power region this cable is on (asks Rust), or 0.
-/obj/structure/cable/proc/get_power_region()
+/obj/structure/cable/proc/get_power_region() as num
 	return power_entity ? (vg_power_region_of(power_entity) || 0) : 0
 
 /// Sends this piece (its turf and directions) to the Rust network. Placing,
 /// rotating and moving a cable all call this; Rust works out what it joins.
-/obj/structure/cable/proc/power_register()
+/obj/structure/cable/proc/power_register() as null
 	var/turf/T = loc
 	if(!istype(T))
 		power_unregister()
@@ -130,42 +130,63 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	power_topology_edited(src)
 	SSvg.track_entity(src, power_entity)
 
-/// This piece as `vg_power_bind_cable` takes it: `x, y, z, d1, d2, up, down, link`.
-/obj/structure/cable/proc/power_shape(turf/T)
+/// This piece as `vg_power_bind_cable` takes it: `x, y, z, d1, d2, up, down, link`, followed by `up dx, up dy, down dx, down dy` when the turf
+/// above or below is not at the same x, y (a shifted deck link, SSmapping.link_decks(), or a page of the exterior route).
+/obj/structure/cable/proc/power_shape(turf/T) as /list /*returns: list(null|num)*/
 	var/above = 0
 	var/below = 0
+	var/list/shifts /*: list(num) */ = list(0, 0, 0, 0)
 	if((d1 | d2) & UP)
 		var/turf/U = GetAbove(T)
 		above = U?.z || 0
+		if(U)
+			shifts[1] = U.x - T.x
+			shifts[2] = U.y - T.y
 	if((d1 | d2) & DOWN)
 		var/turf/D = GetBelow(T)
 		below = D?.z || 0
-	return list(T.x, T.y, T.z, d1, d2, above, below, power_link_id())
+		if(D)
+			shifts[3] = D.x - T.x
+			shifts[4] = D.y - T.y
+	. = list(T.x, T.y, T.z, d1, d2, above, below, power_link_id())
+	if(shifts[1] || shifts[2] || shifts[3] || shifts[4])
+		var/list/shape /*: list(null|num) */ = .
+		shape += shifts
 
 /// Binds `cables` (a list, or cable -> TRUE) in one Rust call: a map-load
 /// batch's cables (init_and_turfs.md sec 3.3 step 4). Deleted and unplaced
 /// pieces are skipped.
-/proc/power_bind_cables(list/cables)
-	var/list/bound = list()
-	var/list/entities = list()
-	var/list/shapes = list()
+/proc/power_bind_cables(list/cables /*: list(/obj/structure/cable) */) as null
+	var/list/bound /*: list(/obj/structure/cable) */ = list()
+	var/list/entities /*: list(num) */ = list()
+	var/list/each /*: list(list(null|num)) */ = list()
+	var/shifted = FALSE
 	for(var/obj/structure/cable/C as anything in cables)
 		if(QDELETED(C) || !isturf(C.loc))
 			continue
 		bound += C
 		entities += C.power_entity
-		shapes += C.power_shape(C.loc)
+		var/list/one /*: list(null|num) */ = C.power_shape(C.loc)
+		each += list(one)
+		if(length(one) > 8)
+			shifted = TRUE
 	if(!length(bound))
 		return
+	// One stride for the whole batch: 8 values a piece, or 12 when any piece reaches a shifted cell (vg_power_bind_cable_list()).
+	var/list/shapes = list()
+	for(var/list/one /*: list(null|num) */ as anything in each)
+		shapes += one
+		if(shifted && length(one) == 8)
+			shapes += list(0, 0, 0, 0)
 	var/list/handles = vg_power_bind_cable_list(entities, shapes)
 	power_topology_edited(/obj/structure/cable)
 	for(var/i in 1 to length(bound))
 		var/obj/structure/cable/C = bound[i]
 		SSvg.untrack_entity(C, C.power_entity)
-		C.power_entity = handles[i]
+		C.power_entity = num_or_null(handles[i])
 		SSvg.track_entity(C, C.power_entity)
 
-/obj/structure/cable/proc/power_unregister()
+/obj/structure/cable/proc/power_unregister() as null
 	SSatoms?.batch_undefer(BATCH_WORK_CABLE_BINDS, src)
 	if(!power_entity)
 		return
@@ -175,7 +196,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 	power_entity = 0
 
 /// Cables with the same non-zero link id connect wherever they are (enders).
-/obj/structure/cable/proc/power_link_id()
+/obj/structure/cable/proc/power_link_id() as num
 	return 0
 
 /obj/structure/cable/yellow
@@ -202,7 +223,7 @@ GLOBAL_LIST_INIT(possible_cable_coil_colours, list(
 REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 
 /// Takes its ends from its icon state, hides under a floor, and joins its power region.
-/obj/structure/cable/proc/take_ends_from_icon()
+/obj/structure/cable/proc/take_ends_from_icon() as null
 	// ensure d1 & d2 reflect the icon_state for entering and exiting cable
 
 	var/dash = findtext(icon_state, "-")
@@ -234,7 +255,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 			. += span_notice("Superconducting envelope: below [round(material.critical_temperature(), 0.1)] K and [round(material.critical_current_density())] relative current density.")
 
 // Rotating cables requires d1 and d2 to be rotated
-/obj/structure/cable/set_dir(new_dir)
+/obj/structure/cable/set_dir(new_dir /*: num */)
 	. = ..()
 
 	// If d1 is 0, then it's a not, and doesn't rotate
@@ -255,7 +276,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 	if(flags & ATOM_INITIALIZED)
 		power_register()
 
-/obj/structure/cable/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/cable/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(flags & ATOM_INITIALIZED)
 		power_register()
@@ -265,7 +286,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/cable, REGISTRY_CABLES)
 ///////////////////////////////////
 
 //If underfloor, hide the cable
-/obj/structure/cable/hide(i)
+/obj/structure/cable/hide(i as num)
 	if(istype(loc, /turf))
 		hide_under_floor(src, i)
 
@@ -296,7 +317,7 @@ CAPABILITIES(/obj/structure/cable)
 	setup(PROC_REF(take_ends_from_icon))
 
 /// Old attackby.
-/obj/structure/cable/proc/interaction_item(datum/act/op/A)
+/obj/structure/cable/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/turf/T = src.loc
@@ -313,7 +334,7 @@ CAPABILITIES(/obj/structure/cable)
 	add_fingerprint(user)
 	return OP_PASS
 
-/obj/structure/cable/proc/wirecutter_used(datum/act/op/A)
+/obj/structure/cable/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = src.loc
 	if(!T.is_plating())
@@ -339,7 +360,7 @@ CAPABILITIES(/obj/structure/cable)
 	src.add_fingerprint(user)
 	src.transfer_fingerprints_to(CC)
 
-	for(var/mob/O in viewers(src, null))
+	for(var/mob/O in exterior_viewers(src, null))
 		O.show_message(span_warning("[user] cuts the cable."), 1)
 
 	if(d1 == DOWN || d2 == DOWN)
@@ -354,7 +375,7 @@ CAPABILITIES(/obj/structure/cable)
 	destroyed(src, user)
 	return OP_OK
 
-/obj/structure/cable/proc/multitool_used(datum/act/op/A)
+/obj/structure/cable/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = src.loc
 	if(!T.is_plating())
@@ -369,7 +390,7 @@ CAPABILITIES(/obj/structure/cable)
 	return OP_OK
 
 // shock the user with probability prb
-/obj/structure/cable/proc/shock(mob/user, prb, siemens_coeff = 1.0 as num)
+/obj/structure/cable/proc/shock(mob/user, prb as num, siemens_coeff = 1.0 as num) as num
 	if(!prob(prb))
 		return 0
 	if (electrocute_mob(user, src, src, siemens_coeff))
@@ -380,12 +401,12 @@ CAPABILITIES(/obj/structure/cable)
 
 //explosion handling
 /// Blasted cables leave a length of coil behind.
-/obj/structure/cable/atom_destruction(damage_flag)
+/obj/structure/cable/atom_destruction(damage_flag as num|text)
 	if(damage_flag == BOMB)
 		recover_coil(loc, d1 ? 2 : 1)
 	return ..()
 
-/obj/structure/cable/proc/cableColor(colorC)
+/obj/structure/cable/proc/cableColor(colorC as text) as null
 	var/color_n = "#DD0000"
 	if(colorC)
 		color_n = colorC
@@ -396,7 +417,7 @@ CAPABILITIES(/obj/structure/cable)
 //////////////////////////////////////////////
 
 //if powernetless_only = 1, will only get connections without powernet
-/obj/structure/cable/proc/get_connections(powernetless_only = 0 as num)
+/obj/structure/cable/proc/get_connections(powernetless_only = 0 as num) as /list /*returns: list(/obj)*/
 	. = list()	// this will be a list of all connected power objects
 	var/turf/T
 
@@ -464,14 +485,14 @@ CAPABILITIES(/obj/structure/cable)
 	singular_name = "cable"
 
 /// The engineered material a coil is made of (its constructor param).
-/obj/item/stack/cable_coil/var/material_id
+/obj/item/stack/cable_coil/var/material_id //: text|null
 
 /// A coil is made full unless its first argument (the stack's amount param) says otherwise.
 /obj/item/stack/cable_coil
 	amount_at_make = MAXCOIL
 
 /// A coil takes its blueprint's effects and its engineered material's name.
-/obj/item/stack/cable_coil/proc/take_blueprint_and_material()
+/obj/item/stack/cable_coil/proc/take_blueprint_and_material() as null
 	apply_blueprint_effects()
 	material_engineered_id_set(src, material_id)
 	update_wclass()
@@ -492,7 +513,7 @@ CAPABILITIES(/obj/structure/cable)
 ///////////////////////////////////
 
 //you can use wires to heal robotics
-/obj/item/stack/cable_coil/attack(mob/living/A, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/stack/cable_coil/attack(mob/living/A, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(ishuman(A) && stance == I_HELP)
 		var/mob/living/carbon/human/H = A
 		var/obj/item/organ/external/S = H.organs_by_name[hud_of(user)?.zone_sel?.selecting]
@@ -523,7 +544,7 @@ CAPABILITIES(/obj/structure/cable)
 		return ..()
 
 /// A robotic limb repair with this coil finished.
-/obj/item/stack/cable_coil/proc/robo_repair_used(mob/living/user, use_amt)
+/obj/item/stack/cable_coil/proc/robo_repair_used(mob/living/user, use_amt) as null
 	use(use_amt)
 
 /// One or two lengths show as a piece, more as a coil.
@@ -535,18 +556,18 @@ CAPABILITIES(/obj/structure/cable)
 	return "coil"
 
 /// A piece of cable is named so, a coil keeps its own name.
-/obj/item/stack/cable_coil/proc/update_coil_name()
+/obj/item/stack/cable_coil/proc/update_coil_name() as null
 	if(amount == 1 || amount == 2)
 		name = "cable piece"
 	else
 		name = initial(name)
 
-/obj/item/stack/cable_coil/set_amount(new_amount, no_limits = FALSE)
+/obj/item/stack/cable_coil/set_amount(new_amount as num, no_limits = FALSE as num)
 	. = ..()
 	if(!QDELETED(src))
 		update_coil_name()
 
-/obj/item/stack/cable_coil/proc/set_cable_color(selected_color, user)
+/obj/item/stack/cable_coil/proc/set_cable_color(selected_color as text, user /*: /mob */) as null
 	if(!selected_color)
 		return
 
@@ -557,21 +578,21 @@ CAPABILITIES(/obj/structure/cable)
 	set_color(final_color)
 	to_chat(user, span_notice("You change \the [src]'s color to [lowertext(selected_color)]."))
 
-/obj/item/stack/cable_coil/proc/update_wclass()
+/obj/item/stack/cable_coil/proc/update_wclass() as num
 	if(amount == 1)
 		set_w_class(ITEMSIZE_TINY)
 	else
 		set_w_class(ITEMSIZE_SMALL)
 
 /// A multitool recolours the coil to the picked colour.
-/obj/item/stack/cable_coil/proc/multitool_used(datum/act/op/A)
+/obj/item/stack/cable_coil/proc/multitool_used(datum/act/op/A) as num
 	var/selected_type = A.step_value("colour")
 	if(isnull(selected_type))
 		return OP_OK
 	set_cable_color(selected_type, A.actor)
 	return OP_OK
 
-/obj/item/stack/cable_coil/proc/colour_choices(datum/act/op/A)
+/obj/item/stack/cable_coil/proc/colour_choices(datum/act/op/A) as /list /*returns: list(text = text)*/
 	return GLOB.possible_cable_coil_colours
 
 CAPABILITIES(/obj/item/stack/cable_coil)
@@ -589,7 +610,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(2))
 
 /// Old verb "Make Cable Restraints" (an obj verb with no `set src`, so src in usr).
-/obj/item/stack/cable_coil/proc/cable_coil_make_restraint(datum/act/op/A)
+/obj/item/stack/cable_coil/proc/cable_coil_make_restraint(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/mob/M = user
 
@@ -629,7 +650,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 //////////////////////////////////////////////
 
 // called when cable_coil is clicked on a turf/simulated/floor
-/obj/item/stack/cable_coil/proc/turf_place(turf/simulated/F, mob/user)
+/obj/item/stack/cable_coil/proc/turf_place(turf/simulated/F, mob/user) as null
 	if(!isturf(user.loc))
 		return
 
@@ -637,7 +658,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 		to_chat(user, "There is no cable left.")
 		return
 
-	if(get_dist(F,user) > 1) // Too far
+	if(exterior_dist(F,user) > 1) // Too far
 		to_chat(user, "You can't lay cable at a place that far away.")
 		return
 
@@ -668,7 +689,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 		put_cable(GetBelow(F), user, UP, 0)
 		to_chat(user, "You slide some cable downward.")
 
-/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1 as num, d2 as num)
+/obj/item/stack/cable_coil/proc/put_cable(turf/simulated/F, mob/user, d1 as num, d2 as num) as null
 	if(!istype(F))
 		return
 
@@ -693,7 +714,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 
 // called when cable_coil is click on an installed obj/cable
 // or click on a turf that already contains a "node" cable
-/obj/item/stack/cable_coil/proc/cable_join(obj/structure/cable/C, mob/user)
+/obj/item/stack/cable_coil/proc/cable_join(obj/structure/cable/C, mob/user) as null
 	if(C.engineered_material_id && C.engineered_material_id != material_engineered_id(src))
 		to_chat(user, span_warning("The two conductor constructions cannot be spliced without a transition terminal."))
 		return
@@ -706,7 +727,7 @@ CAPABILITIES(/obj/item/stack/cable_coil)
 	if(!isturf(T) || !T.is_plating())		// sanity checks, also stop use interacting with T-scanner revealed cable
 		return
 
-	if(get_dist(C, user) > 1)		// make sure it's close enough
+	if(exterior_dist(C, user) > 1)		// make sure it's close enough
 		to_chat(user, "You can't lay cable at a place that far away.")
 		return
 
@@ -895,7 +916,7 @@ CAPABILITIES(/obj/item/stack/cable_coil/random_belt)
 	stacktype = null
 
 /// An alien coil works out its embed chance from its own force (from /obj/item, it does not do what the normal coil does).
-/obj/item/stack/cable_coil/alien/proc/work_out_embed_chance()
+/obj/item/stack/cable_coil/alien/proc/work_out_embed_chance() as null
 	if(combat_of(src).embed_chance == -1)		//From /obj/item, don't want to do what the normal cable_coil does
 		if(combat_of(src).sharp)
 			set_embed_chance(combat_of(src).force/w_class)
@@ -906,7 +927,7 @@ CAPABILITIES(/obj/item/stack/cable_coil/random_belt)
 /obj/item/stack/cable_coil/alien/look_state()
 	return initial(icon_state)
 
-/obj/item/stack/cable_coil/alien/can_use(used)
+/obj/item/stack/cable_coil/alien/can_use(used as num)
 	return 1
 
 /obj/item/stack/cable_coil/alien/use()	//It's endless
@@ -937,17 +958,17 @@ CAPABILITIES(/obj/item/stack/cable_coil/alien)
 		asks(/datum/prompt/number, step = "wire", fields = list("title" = "Split stacks", "question" = computed(PROC_REF(alien_wire_question)), "default" = 1, "max_value" = computed(PROC_REF(alien_wire_maximum)), "min_value" = 1, "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0)), then(PROC_REF(alien_wire_taken)))
 
 /// Only the actual inactive-hand spool supplies the split operation; a floor spool falls through to pickup.
-/obj/item/stack/cable_coil/alien/proc/alien_coil_inactive(datum/act/op/A)
+/obj/item/stack/cable_coil/alien/proc/alien_coil_inactive(datum/act/op/A) /*returns: path*/
 	return (A.actor?.get_inactive_hand() == src) ? null : MSG(req_failed)
 
 /obj/item/stack/cable_coil/alien/proc/alien_wire_question(datum/act/op/A) as text
 	return "How many units of wire do you want to take from [src]? You can only take up to [amount] at a time."
 
-/obj/item/stack/cable_coil/alien/proc/alien_wire_maximum(datum/act/op/A)
+/obj/item/stack/cable_coil/alien/proc/alien_wire_maximum(datum/act/op/A) as num
 	return amount
 
 /// The answered length of wire comes off into the hand.
-/obj/item/stack/cable_coil/alien/proc/alien_wire_taken(datum/act/op/A)
+/obj/item/stack/cable_coil/alien/proc/alien_wire_taken(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/N = A.step_value("wire")
 	if(N)

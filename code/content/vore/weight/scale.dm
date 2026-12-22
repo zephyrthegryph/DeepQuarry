@@ -14,7 +14,7 @@ CAPABILITIES(/obj/machinery/scale)
 	op("scale_weigh_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Weigh"), then(PROC_REF(scale_weigh_hand)))
 
 /// Old attack_hand: read out the weight of whoever stands on it.
-/obj/machinery/scale/proc/scale_weigh_hand(datum/act/op/A)
+/obj/machinery/scale/proc/scale_weigh_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(user.loc != loc)
 		to_chat(user, span_notice("You need to be standing on top of the scale for it to work!"))

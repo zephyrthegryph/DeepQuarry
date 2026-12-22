@@ -43,18 +43,18 @@ MSG_DEF(condiment/season, "You add some of the condiment to %T%.", "%U% adds som
 MSG_DEF(condiment/swallow, "You swallow some of the contents of %I%.", "%U% swallows some of %I%.")
 
 /// How much of the bottle goes on a food: the amount set, no more than it holds and the food takes.
-/obj/item/reagent_containers/food/condiment/proc/season_amount(datum/act/op/A)
+/obj/item/reagent_containers/food/condiment/proc/season_amount(datum/act/op/A) as num
 	var/atom/food = A.target
 	return min(reagent_transfer_amount(src), reagents_giveable(src), reagents_takeable(food))
 
 /// A sip, or a feeding: the sound of it.
-/obj/item/reagent_containers/food/condiment/proc/swallowed(datum/act/op/A)
+/obj/item/reagent_containers/food/condiment/proc/swallowed(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_DRINK, volume = rand(10, 50))
 	return OP_OK
 
 /// What a bottle looks like for the reagent that is most of it: list(name, description, icon state, centre of mass x, centre of mass y).
-/obj/item/reagent_containers/food/condiment/proc/looks_for(reagent_id)
-	var/static/list/looks = list(
+/obj/item/reagent_containers/food/condiment/proc/looks_for(reagent_id as text) as /list /*returns: list(null|num|text)*/
+	var/static/list/looks /*: list(text = list(null|num|text)|list(num|text)) */ = list(
 		REAGENT_ID_KETCHUP = list(REAGENT_KETCHUP, "You feel more American already.", "ketchup", 16, 6),
 		REAGENT_ID_MUSTARD = list(REAGENT_MUSTARD, "A somewhat bitter topping.", "mustard", 16, 6),
 		REAGENT_ID_CAPSAICIN = list("Hotsauce", "You can almost TASTE the stomach ulcers now!", "hotsauce", 16, 6),

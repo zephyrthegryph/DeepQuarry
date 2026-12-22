@@ -67,6 +67,8 @@ struct RequestKey {
     engine: Option<EngineIdentity>,
     bootstrap: bool,
     destination: PathBuf,
+    image: Option<PathBuf>,
+    native_bundle: bool,
     output_store: Option<PathBuf>,
     replay: Option<PathBuf>,
     record_inputs: Option<PathBuf>,
@@ -78,6 +80,8 @@ impl RequestKey {
             defines: request.defines.clone(),
             engine: request.engine_template.as_deref().map(EngineIdentity::of),
             bootstrap: request.bootstrap_catalog,
+            image: request.emit_image.clone(),
+            native_bundle: request.native_bundle,
             destination: request.artifact_directory.as_ref().map_or_else(
                 || manifest.to_path_buf(),
                 |directory| {
@@ -185,7 +189,9 @@ fn take_eviction(key: &SessionKey) -> Option<String> {
 fn store_and_drop(key: &SessionKey, slot: Arc<Slot>) {
     let started = Instant::now();
     if let Ok(host) = slot.host.try_lock() {
-        host.spill_patch_bases();
+        let emergency = soft_memory::adaptive_pressure(transport::private_bytes().unwrap_or(0))
+            .is_some_and(|pressure| pressure.emergency);
+        host.spill_for_admission(emergency);
     }
     let seconds = started.elapsed().as_secs_f64();
     if seconds >= 0.05 {
@@ -202,7 +208,107 @@ fn lock_in_flight() -> std::sync::MutexGuard<'static, soft_memory::InFlight> {
     IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner())
 }
 /// A build's place in `IN_FLIGHT`, released when the build ends (or its request fails before it starts).
-struct MemoryClaim(u64);
+pub(super) struct MemoryClaim(u64, Option<MachineClaim>);
+
+// The existing InFlight accounts for growth within one process. Other
+// versions subtract measured growth once per process (old markers reserve in full). The kernel
+// releases a crashed owner's file lock even if its marker still exists.
+struct MachineClaim { _lease: std::fs::File }
+struct AdmissionGate {
+    _serial: std::fs::File,
+    dir: PathBuf,
+    peers: usize,
+    reserved: u64,
+}
+fn claim_baseline(id: &str) -> Option<(u32, u64, u64)> {
+    let mut fields = id.split('-');
+    let pid = fields.next()?.parse().ok()?;
+    fields.next()?.parse::<u64>().ok()?;
+    let private = fields.next()?.parse().ok()?;
+    let resident = fields.next()?.parse().ok()?;
+    fields.next().is_none().then_some((pid, private, resident))
+}
+
+fn outstanding_peer(total: u64, start: (u64, u64), now: Option<(u64, u64)>) -> u64 {
+    // The admission budget uses the smaller of physical and commit headroom.
+    // Only growth already charged to both may reduce the outstanding amount.
+    let Some((p, r)) = now else { return total };
+    total.saturating_sub(p.saturating_sub(start.0).min(r.saturating_sub(start.1)))
+}
+
+#[test]
+fn peer_claims_deduct_growth_once_and_keep_unknown_or_paged_out_reserves() {
+    assert_eq!(claim_baseline("12-1"), None);
+    assert_eq!(claim_baseline("12-1-20-10"), Some((12, 20, 10)));
+    assert_eq!(outstanding_peer(24, (20, 10), Some((34, 22))), 12);
+    assert_eq!(outstanding_peer(24, (20, 10), Some((34, 9))), 24);
+    assert_eq!(outstanding_peer(24, (20, 10), None), 24);
+    assert_eq!(outstanding_peer(24, (20, 10), Some((50, 60))), 0);
+}
+
+impl AdmissionGate {
+    fn open(dir: PathBuf) -> io::Result<Self> {
+        std::fs::create_dir_all(&dir)?;
+        let serial = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(dir.join("admission.lock"))?;
+        serial.lock()?;
+        let mut gate = Self { _serial: serial, dir, peers: 0, reserved: 0 };
+        let mut peers = BTreeMap::<u32, (u64, u64, u64)>::new();
+        for row in std::fs::read_dir(&gate.dir)? {
+            let path = row?.path();
+            let Some(name) = path.file_name().and_then(|n| n.to_str()) else { continue };
+            let Some((id, size)) = name.split_once(".claim-") else { continue };
+            let Ok(bytes) = size.parse::<u64>() else { continue };
+            let file = std::fs::OpenOptions::new().write(true).open(&path)?;
+            match file.try_lock() {
+                Ok(()) => { drop(file); let _ = std::fs::remove_file(path); }
+                Err(std::fs::TryLockError::WouldBlock) => {
+                    if !id.starts_with(&format!("{}-", std::process::id())) {
+                        gate.peers += 1;
+                        // The suffix remains compatible with old readers. A legacy
+                        // or malformed claim carries no credit for observed growth.
+                        if let Some((pid, private, resident)) = claim_baseline(id) {
+                            let row = peers.entry(pid).or_insert((0, private, resident));
+                            row.0 = row.0.saturating_add(bytes);
+                            row.1 = row.1.min(private);
+                            row.2 = row.2.min(resident);
+                        } else {
+                            gate.reserved = gate.reserved.saturating_add(bytes);
+                        }
+                    }
+                }
+                Err(std::fs::TryLockError::Error(e)) => return Err(e),
+            }
+        }
+        for (pid, (total, private, resident)) in peers {
+            let left = outstanding_peer(total, (private, resident), transport::peer_memory(pid));
+            gate.reserved = gate.reserved.saturating_add(left);
+        }
+        Ok(gate)
+    }
+    fn reserve(&self, id: u64, bytes: u64) -> io::Result<MachineClaim> {
+        let pid = std::process::id();
+        let baseline = transport::peer_memory(pid)
+            .map(|(p, r)| format!("-{p}-{r}")).unwrap_or_default();
+        let f = std::fs::File::create(self.dir.join(format!("{pid}-{id}{baseline}.claim-{bytes}")))?;
+        f.lock()?;
+        Ok(MachineClaim { _lease: f })
+    }
+}
+
+#[test]
+fn machine_reservation_survives_admission_unlock_and_releases_on_drop() {
+    let dir = std::env::temp_dir().join(format!("dmb-reservation-{}", std::process::id()));
+    let gate = AdmissionGate::open(dir.clone()).unwrap();
+    let claim = gate.reserve(1, 123).unwrap();
+    let foreign = std::fs::File::create(dir.join("0-1.claim-678")).unwrap();
+    foreign.lock().unwrap();
+    drop(gate);
+    assert_eq!(AdmissionGate::open(dir.clone()).unwrap().reserved, 678);
+    drop((foreign, claim));
+    assert_eq!(AdmissionGate::open(dir.clone()).unwrap().reserved, 0);
+    std::fs::remove_file(dir.join("admission.lock")).unwrap();
+    std::fs::remove_dir(dir).unwrap();
+}
 impl Drop for MemoryClaim {
     fn drop(&mut self) {
         lock_in_flight().remove(self.0);
@@ -210,15 +316,127 @@ impl Drop for MemoryClaim {
 }
 const HOT_GROWTH_DEFAULT: u64 = 2_000_000_000;
 const COLD_GROWTH_DEFAULT: u64 = 12_000_000_000;
-/// What the last build of each (project, hot or cold) grew the process by, so admission asks for what a build really needs.
-static GROWTH: Mutex<BTreeMap<(PathBuf, bool), u64>> = Mutex::new(BTreeMap::new());
-fn expected_growth(key: &SessionKey, hot: bool) -> u64 {
-    let learned = GROWTH.lock().unwrap_or_else(|e| e.into_inner()).get(&(key.manifest.clone(), hot)).copied();
-    // 15% over the last observation: growth varies a little build to build.
-    learned.map_or(if hot { HOT_GROWTH_DEFAULT } else { COLD_GROWTH_DEFAULT }, |bytes| bytes + bytes / 7)
+/// A scheduling hint only. Walk a bounded set of literal siblings, including
+/// inactive branches. Never discount unknown inputs, assets, macro expansion,
+/// maps or a small manifest whose reachable source is large.
+fn standalone_probe(path: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut left = 64 * 1024usize;
+    let mut pending = vec![path.to_owned()];
+    for _ in 0..8 {
+        let Some(current) = pending.pop() else { return true };
+        if !std::fs::symlink_metadata(&current)
+            .is_ok_and(|m| m.is_file() && m.len() <= left as u64)
+        {
+            return false;
+        }
+        let Ok(file) = std::fs::File::open(&current) else { return false };
+        let mut src = String::new();
+        if file.take(left as u64 + 1).read_to_string(&mut src).is_err()
+            || src.len() > left || src.contains(['\'', '\\'])
+        {
+            return false;
+        }
+        left -= src.len();
+        for line in src.lines().map(str::trim) {
+            if !line.contains('#') { continue; }
+            let mut words = line.split_ascii_whitespace();
+            match (words.next(), words.next(), words.next(), words.next()) {
+                (Some("#include"), Some(arg), None, None) => {
+                    let Some(name) = arg.strip_prefix('"').and_then(|x| x.strip_suffix('"')) else {
+                        return false;
+                    };
+                    if pending.len() >= 8 || !name.ends_with(".dm")
+                        || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+                    {
+                        return false;
+                    }
+                    pending.push(current.with_file_name(name));
+                }
+                (Some("#ifdef" | "#ifndef" | "#undef"), Some(_), None, None)
+                | (Some("#endif" | "#else"), None, None, None) => {}
+                (Some("#define"), Some(name), Some(value), None)
+                    if !name.contains('(') && value.parse::<i32>().is_ok() => {}
+                _ => return false,
+            }
+        }
+    }
+    pending.is_empty()
 }
-fn note_growth(key: &SessionKey, hot: bool, growth: u64) {
-    GROWTH.lock().unwrap_or_else(|e| e.into_inner()).insert((key.manifest.clone(), hot), growth);
+/// Memory predictions include the actual entry point, macro view and output
+/// pipeline. Revision-specific destination paths must never fragment training.
+#[derive(Clone, Debug, Eq, PartialEq, Ord, PartialOrd)]
+struct GrowthKey {
+    session: SessionKey,
+    manifest: PathBuf,
+    variant: u64,
+    native: bool,
+    hot: bool,
+    frontend_only: bool,
+}
+impl GrowthKey {
+    fn new(session: &SessionKey, manifest: &std::path::Path, hot: bool, request: Option<&crate::request::BuildRequest>) -> Self {
+        use std::hash::{Hash, Hasher};
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        if let Some(req) = request {
+            (&req.defines, req.emit_image.is_some(), req.native_bundle, req.exact_inputs, req.no_cache).hash(&mut hash);
+        }
+        Self { session: session.clone(), manifest: manifest.to_owned(), variant: hash.finish(), native: request.is_some_and(|r| r.native_bundle), hot, frontend_only: false }
+    }
+}
+static GROWTH: Mutex<BTreeMap<GrowthKey, u64>> = Mutex::new(BTreeMap::new());
+// The adaptive retained budget measures *idle* state. A second checkout
+// finishing just before its sibling must not be torn down to cover a
+// transient publication peak. Bound the grace by one ordinary edit and
+// the existing executor idle deadline. Pressure and explicit caps win.
+fn defer_idle_trim(
+    pressure: Option<soft_memory::Pressure>,
+    excess: u64,
+    running: usize,
+    idle: Duration,
+) -> bool {
+    pressure.is_some_and(|p| !p.soft && !p.hard && !p.emergency)
+        && excess <= HOT_GROWTH_DEFAULT
+        && (running > 0 || idle < housekeeping::EXECUTOR_IDLE)
+}
+
+fn expected_growth(key: &GrowthKey) -> u64 {
+    let learned = GROWTH.lock().unwrap_or_else(|e| e.into_inner()).get(key).copied();
+    // A matching native frontend avoids the cold graph, but native
+    // publication still needs substantially more room than a DMB patch.
+    let initial = match (key.hot, key.native) {
+        // The direct native compiler omits the legacy DMB graph. The
+        // measured first station image peaks near 5.6 GB, with two
+        // identical hosts sharing a peak under 7 GB. Reserve 8 GB per
+        // independent request until a project-specific sample exists.
+        #[cfg(feature = "rd-native-compiler")]
+        (false, true) => 8_000_000_000,
+        (false, _) => COLD_GROWTH_DEFAULT,
+        #[cfg(feature = "rd-native-compiler")]
+        (true, true) if !key.frontend_only => HOT_GROWTH_DEFAULT,
+        (true, true) => 6_000_000_000,
+        (true, false) => HOT_GROWTH_DEFAULT,
+    };
+    if key.native && key.hot {
+        // A reclaimed downstream owner cannot use the resident edit estimate.
+        // Even a near-zero sample can be allocator reuse rather than a tiny
+        // working set. Keep a floor and additional headroom for new pages.
+        let floor = if key.frontend_only { initial } else { HOT_GROWTH_DEFAULT };
+        return learned.map_or(initial, |bytes| bytes.saturating_add(bytes / 3).max(floor));
+    }
+    learned.map_or(initial, |bytes| bytes.saturating_add(bytes / 7))
+}
+fn note_growth(key: GrowthKey, growth: u64) {
+    let mut samples = GROWTH.lock().unwrap_or_else(|e| e.into_inner());
+    if samples.len() >= 512 && !samples.contains_key(&key) {
+        samples.pop_first();
+    }
+    if key.native && key.hot {
+        let high = samples.entry(key).or_default();
+        *high = (*high).max(growth);
+    } else {
+        samples.insert(key, growth);
+    }
 }
 /// Samples the process's private bytes every 100 ms while a request runs and keeps the maximum.
 struct PeakSampler {
@@ -238,19 +456,26 @@ impl PeakSampler {
                     if let Some(bytes) = transport::private_bytes() {
                         peak_in.fetch_max(bytes, Ordering::AcqRel);
                     }
-                    std::thread::sleep(Duration::from_millis(100));
+                    std::thread::park_timeout(Duration::from_millis(100));
                 }
             })
             .ok();
         Self { peak, stop, thread }
     }
-    fn finish(mut self) -> Option<u64> {
+    fn stop_sampling(&mut self) {
         self.stop.store(true, Ordering::Release);
         if let Some(thread) = self.thread.take() {
+            thread.thread().unpark();
             let _ = thread.join();
         }
+    }
+    fn finish(mut self) -> Option<u64> {
+        self.stop_sampling();
         Some(self.peak.load(Ordering::Acquire)).filter(|bytes| *bytes > 0)
     }
+}
+impl Drop for PeakSampler {
+    fn drop(&mut self) { self.stop_sampling(); }
 }
 impl Slot {
     fn lock_request_until(
@@ -313,6 +538,7 @@ struct Shared {
     max_workers: usize,
     soft_private_bytes: u64,
     capacity: Condvar,
+    waiters: Mutex<WorkerQueue>,
     connections: AtomicUsize,
     /// Requests that were sent `Accepted` and have not finished (queued on a project lock, memory or workers, building, or an
     /// analysis): a retiring daemon drains every one before it exits (`generation_admission::AcceptedRequest`).
@@ -339,24 +565,51 @@ impl Shared {
     /// instead of pushing the machine into paging. Progress guarantee: with no build running and nothing left to release, the build
     /// is admitted anyway and the shortfall is logged, so a machine that is simply too small slows down instead of refusing every
     /// build. The claim returned is held until the build ends.
-    fn await_memory(&self, key: &SessionKey, hot: bool) -> io::Result<MemoryClaim> {
+    fn await_memory(&self, prediction: &GrowthKey,
+        deadline: &admission_deadline::AdmissionDeadline, mut before_release: impl FnMut()) -> io::Result<MemoryClaim> {
+        deadline.remaining(Instant::now())?;
         // The daemon-wide budget applies to every mode: a build is admitted against what it is expected to add.
-        self.enforce_retained_budget(Some(key), expected_growth(key, hot).min(soft_memory::effective_retained_budget(transport::private_bytes().unwrap_or(0)) / 2));
-        let need = expected_growth(key, hot);
-        let claim = |inflight: &mut soft_memory::InFlight, private: u64| MemoryClaim(inflight.insert(need, private));
+        let GrowthKey { session: key, manifest, .. } = prediction;
+        let hot = prediction.hot;
+        let mut need = expected_growth(prediction);
+        // A small closed include tree has bounded source and no resource inputs.
+        // A small *manifest* alone says nothing about the size of its tree.
+        if !hot && need == COLD_GROWTH_DEFAULT && standalone_probe(manifest) {
+            need = HOT_GROWTH_DEFAULT;
+        }
+        before_release();
+        // Retention limits parked state. The admission gate accounts for
+        // transient peak growth separately, including simultaneous requests.
+        // Charging both here ejects siblings even when the build fits.
+        let extra = if soft_memory::adaptive_reserve().is_none() {
+            need.min(soft_memory::effective_retained_budget(transport::private_bytes().unwrap_or(0)) / 2)
+        } else { 0 };
+        self.enforce_retained_budget(Some(key), extra);
+        let claim = |inflight: &mut soft_memory::InFlight, private: u64| MemoryClaim(inflight.insert(need, private), None);
         let Some(reserve) = soft_memory::adaptive_reserve() else {
             let private = transport::private_bytes().unwrap_or(0);
             return Ok(claim(&mut lock_in_flight(), private));
         };
         let started = Instant::now();
         let mut reported = Duration::ZERO;
+        let mut tried_shedding = false;
         loop {
+            deadline.remaining(Instant::now())?;
+            let gate = AdmissionGate::open(super::resident::state_dir().join("reservations"))?;
             let private = transport::private_bytes().unwrap_or(0);
             let Some(available) = soft_memory::available() else { return Ok(claim(&mut lock_in_flight(), private)) };
             // The check and the claim happen under one lock: two requests arriving together cannot both count the same free memory.
             let mut inflight = lock_in_flight();
-            let outstanding = inflight.outstanding(private);
-            if soft_memory::admits(available, outstanding, need, reserve) {
+            let outstanding = inflight.outstanding(private).saturating_add(gate.reserved);
+            let running = inflight.len() + gate.peers;
+            let fits = soft_memory::admits(available, outstanding, need, reserve);
+            if fits || (gate.peers == 0 && inflight.len() == 0 && tried_shedding) {
+                let mut admitted = claim(&mut inflight, private);
+                drop(inflight);
+                admitted.1 = Some(gate.reserve(admitted.0, need)?);
+                if !fits {
+                    super::emit_stderr(format_args!("dmbd memory admission: sole build after shedding, available={available} need={need} reserve={reserve}"));
+                }
                 if started.elapsed() >= Duration::from_secs(1) {
                     super::emit_stderr(format_args!(
                         "dmbd memory admission: admitted {} {} build after {:.1}s ({:.1} GB available, {:.1} GB still expected by {} running, needs {:.1} GB above a {:.1} GB reserve)",
@@ -365,32 +618,33 @@ impl Shared {
                         started.elapsed().as_secs_f64(),
                         available as f64 / 1e9,
                         outstanding as f64 / 1e9,
-                        inflight.len(),
+                        running,
                         need as f64 / 1e9,
                         reserve as f64 / 1e9
                     ));
                 }
-                return Ok(claim(&mut inflight, private));
+                return Ok(admitted);
             }
-            let running = inflight.len();
             drop(inflight);
+            drop(gate);
             control::checkpoint()?;
-            if soft_memory::admission_may_shed(available.saturating_sub(outstanding), need, reserve, private, soft_memory::effective_retained_budget(private))
-                && self.shed_one_idle(key, available, need, reserve)
+            // A queued request has no reservation yet. While other builds
+            // are live, shed for their commitments only. Reconsider our own
+            // peak once their temporary allocations have been released.
+            let committed_free = available.saturating_sub(outstanding);
+            if (running == 0 || committed_free < reserve)
+                && soft_memory::admission_may_shed(committed_free, need, reserve, private, soft_memory::effective_retained_budget(private))
             {
-                continue;
+                // A sibling can finish its first build while this admission
+                // waits. Its graph did not exist when the request was queued.
+                before_release();
+                if self.shed_one_idle(key, available, need, reserve) {
+                    continue;
+                }
             }
             if running == 0 {
-                super::emit_stderr(format_args!(
-                    "dmbd memory admission: admitting {} {} build with {:.1} GB available, needs {:.1} GB above a {:.1} GB reserve (nothing left to release, no build running, waited {:.0}s)",
-                    key.manifest.display(),
-                    if hot { "hot" } else { "cold" },
-                    available as f64 / 1e9,
-                    need as f64 / 1e9,
-                    reserve as f64 / 1e9,
-                    started.elapsed().as_secs_f64()
-                ));
-                return Ok(claim(&mut lock_in_flight(), private));
+                tried_shedding = true;
+                continue;
             }
             if started.elapsed() >= reported {
                 reported += Duration::from_secs(30);
@@ -405,11 +659,79 @@ impl Shared {
                     started.elapsed().as_secs_f64()
                 ));
             }
-            std::thread::sleep(Duration::from_millis(200));
+            std::thread::sleep(Duration::from_millis(200).min(deadline.remaining(Instant::now())?));
         }
     }
-    /// Release the least recently used idle session of another project. False when there is none to release.
+    /// Release one parked configuration before sacrificing a checkout's
+    /// active frontend and journal. Never hold the directory lock during I/O.
+    fn trim_idle_variant(&self, keep: Option<&SessionKey>) -> bool {
+        let victim = {
+            let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+            slots.iter()
+                .filter(|(key, slot)| Some(*key) != keep && Arc::strong_count(slot) == 1
+                    && slot.host.try_lock().is_ok_and(|host| host.stashed_variants() != 0))
+                .min_by_key(|(_, slot)| *slot.last.lock().unwrap_or_else(|e| e.into_inner()))
+                .map(|(key, slot)| (key.clone(), Arc::clone(slot)))
+        };
+        let Some((key, slot)) = victim else { return false };
+        let Ok(mut host) = slot.host.try_lock() else { return false };
+        if Arc::strong_count(&slot) != 2 || !host.release_cold_variant() { return false; }
+        drop(host);
+        let after = self.reclaim_allocator(transport::private_bytes());
+        super::emit_stderr(format_args!(
+            "dmbd admission: released parked variant project={} private-after={after:?}",
+            key.manifest.display()
+        ));
+        true
+    }
+
+    /// Once admission would otherwise evict a whole checkout, release its
+    /// downstream compiler state first. Never run tier 2 by itself here. It
+    /// drops prepared files without returning significant private memory.
+    fn trim_idle_compiler(&self, keep: &SessionKey) -> bool {
+        let victim = {
+            let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+            slots.iter().filter(|(key, slot)| *key != keep
+                && Arc::strong_count(slot) == 1
+                && slot.idle_tier.load(Ordering::Acquire) < 3
+                && slot.host.try_lock().is_ok_and(|h| {
+                    #[cfg(feature = "rd-native-compiler")]
+                    if h.native_revision.as_ref().is_some_and(|n| n.image.current().is_some()) {
+                        return true;
+                    }
+                    h.semantic_state().is_some()
+                }))
+                .min_by_key(|(_, slot)| *slot.last.lock().unwrap_or_else(|e| e.into_inner()))
+                .map(|(key, slot)| (key.clone(), Arc::clone(slot)))
+        };
+        let Some((key, slot)) = victim else { return false };
+        let Ok(mut host) = slot.host.try_lock() else { return false };
+        if Arc::strong_count(&slot) != 2 || slot.idle_tier.load(Ordering::Acquire) >= 3 {
+            return false;
+        }
+        let before = transport::private_bytes();
+        host.release_idle_compiler_artifacts();
+        #[cfg(feature = "rd-native-compiler")]
+        if let Some(native) = host.native_revision.as_mut() {
+            native.image.release_bound_image();
+        }
+        slot.idle_tier.store(3, Ordering::Release);
+        drop(host);
+        // A second admission decision follows immediately. Return the pages
+        // from the released image before that decision can evict its sources.
+        let after = self.reclaim_allocator(transport::private_bytes());
+        super::emit_stderr(format_args!(
+            "dmbd admission: preserved frontend project={} private-before={before:?} private-after={after:?}",
+            key.manifest.display()
+        ));
+        true
+    }
+
     fn shed_one_idle(&self, keep: &SessionKey, available: u64, need: u64, reserve: u64) -> bool {
+        if !soft_memory::adaptive_pressure(transport::private_bytes().unwrap_or(0))
+            .is_some_and(|pressure| pressure.emergency) && (self.trim_idle_variant(Some(keep)) || self.trim_idle_compiler(keep)) {
+            return true;
+        }
         let victim = {
             let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
             let key = slots
@@ -446,6 +768,23 @@ impl Shared {
             let budget = soft_memory::effective_retained_budget(private);
             if private.saturating_add(reserve) <= budget {
                 return released;
+            }
+            let pressure = soft_memory::adaptive_pressure(private);
+            let excess = private.saturating_add(reserve).saturating_sub(budget);
+            if pressure.is_some_and(|p| !p.soft) && excess <= HOT_GROWTH_DEFAULT {
+                let running = lock_in_flight().len();
+                let oldest = self.slots.lock().unwrap_or_else(|e| e.into_inner()).iter()
+                    .filter(|(key, slot)| Some(*key) != keep && Arc::strong_count(slot) == 1)
+                    .map(|(_, slot)| slot.last.lock().unwrap_or_else(|e| e.into_inner()).elapsed())
+                    .max().unwrap_or(Duration::ZERO);
+                if defer_idle_trim(pressure, excess, running, oldest) {
+                    return released;
+                }
+            }
+            if !pressure.is_some_and(|pressure| pressure.emergency)
+                && (self.trim_idle_variant(keep) || keep.is_some_and(|key| self.trim_idle_compiler(key))) {
+                released = true;
+                continue;
             }
             let victim = {
                 let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
@@ -583,7 +922,9 @@ impl Shared {
                 })
             })
             .clone();
-        slot.idle_tier.store(0, Ordering::Release);
+        // A queued request pins the slot but has rebuilt nothing. Preserve
+        // the tier for admission and cancellation. Only an admitted owner
+        // holding the host lock can reset it.
         slot
     }
     #[cfg(test)]
@@ -622,6 +963,14 @@ impl Shared {
                 "request needs {workers} workers but daemon DMB_DAEMON_MAX_WORKERS limit is {}; use --no-daemon for a larger pool", self.max_workers)));
         }
         let mut active = self.running.lock().unwrap_or_else(|e| e.into_inner());
+        let ticket = self.waiters.lock().unwrap_or_else(|e| e.into_inner())
+            .enqueue(workers, Instant::now());
+        let _waiting = Waiting(self, ticket);
+        let my_turn = || {
+            let busy = *self.workers.lock().unwrap_or_else(|e| e.into_inner());
+            self.waiters.lock().unwrap_or_else(|e| e.into_inner())
+                .chosen(self.max_workers.saturating_sub(busy), Instant::now()) == Some(ticket)
+        };
         let initial_private = private_bytes();
         if initial_private.is_none() {
             super::emit_stderr(format_args!(
@@ -631,7 +980,7 @@ impl Shared {
         // Soft throttle, not a hard private-memory ceiling: one admitted build
         // can grow past the limit. Preserve a single-build progress lane.
         while (*active >= 3
-            || *self.workers.lock().unwrap_or_else(|e| e.into_inner()) + workers > self.max_workers
+            || !my_turn()
             || *active > 0
                 && private_bytes().is_some_and(|bytes| self.under_memory_pressure(bytes)))
             && (accepted_before_retirement || !self.retiring.load(Ordering::Acquire))
@@ -713,6 +1062,52 @@ static PRESSURE_RECLAIMED: Mutex<Option<Instant>> = Mutex::new(None);
 static DIAG_RELEASED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static BUILDS_FINISHED: AtomicU64 = AtomicU64::new(0);
 static BUILDS_RECLAIMED: AtomicU64 = AtomicU64::new(0);
+// The checkout lock has serialized competing requests for one root before
+// they reach this queue. Short requests may fill gaps, but after one second
+// the oldest request reserves the next available capacity even if it is large.
+#[derive(Default)]
+struct WorkerQueue {
+    next: u64,
+    pending: std::collections::VecDeque<(u64, usize, Instant)>,
+}
+impl WorkerQueue {
+    fn enqueue(&mut self, workers: usize, now: Instant) -> u64 {
+        self.next += 1;
+        self.pending.push_back((self.next, workers, now));
+        self.next
+    }
+    fn chosen(&self, free: usize, now: Instant) -> Option<u64> {
+        let &(first, needed, since) = self.pending.front()?;
+        if now.saturating_duration_since(since) >= Duration::from_secs(1) {
+            return (needed <= free).then_some(first);
+        }
+        self.pending.iter().filter(|(_, n, _)| *n <= free)
+            .min_by_key(|(id, n, _)| (*n > 2, *id)).map(|entry| entry.0)
+    }
+}
+struct Waiting<'a>(&'a Shared, u64);
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        self.0.waiters.lock().unwrap_or_else(|e| e.into_inner())
+            .pending.retain(|(id, _, _)| *id != self.1);
+        self.0.capacity.notify_all();
+    }
+}
+
+#[test]
+fn capacity_fills_gaps_then_protects_an_aging_checkout() {
+    let mut q = WorkerQueue::default();
+    let now = Instant::now();
+    let first = q.enqueue(8, now);
+    let short = q.enqueue(2, now);
+    q.enqueue(1, now);
+    assert_eq!(q.chosen(8, now), Some(short));
+    assert_eq!(q.chosen(2, now), Some(short));
+    let later = now + Duration::from_secs(1);
+    assert_eq!(q.chosen(7, later), None);
+    assert_eq!(q.chosen(8, later), Some(first));
+}
+
 struct Permit(Arc<Shared>, usize);
 impl Drop for Permit {
     fn drop(&mut self) {
@@ -750,6 +1145,14 @@ impl Drop for SpillOnExit {
                 started.elapsed().as_secs_f64()
             ));
         }
+    }
+}
+/// Synchronize the last completion with the exit check. The connection
+/// count must not reach zero while the listener sees the old idle time.
+struct CompletionClock(Arc<Mutex<Instant>>);
+impl Drop for CompletionClock {
+    fn drop(&mut self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
     }
 }
 struct Connection(Arc<Shared>);
@@ -799,6 +1202,7 @@ pub(super) fn serve() -> io::Result<()> {
         max_workers,
         soft_private_bytes,
         capacity: Condvar::new(),
+        waiters: Mutex::default(),
         connections: AtomicUsize::new(0),
         accepted: AtomicUsize::new(0),
     });
@@ -806,7 +1210,7 @@ pub(super) fn serve() -> io::Result<()> {
     // daemon that replaces it patches from the stored patch base instead of compiling the whole program.
     let _spill_on_exit = SpillOnExit(Arc::clone(&shared));
     let _ = HOSTED.set(Arc::clone(&shared));
-    let mut activity = Instant::now();
+    let activity = Arc::new(Mutex::new(Instant::now()));
     // Housekeeping (allocator reclaim, tier releases that can take tens of
     // seconds) runs on its own thread so it can never stall request acceptance.
     {
@@ -889,20 +1293,22 @@ pub(super) fn serve() -> io::Result<()> {
             ));
             return Ok(());
         }
-        if shared.exit_ready(incoming.is_some(), activity.elapsed()) {
+        let clock = activity.lock().unwrap_or_else(|e| e.into_inner());
+        if shared.exit_ready(incoming.is_some(), clock.elapsed()) {
             super::emit_stderr(format_args!(
                 "dmbd exiting pid={} retiring={} idle-seconds={}",
                 std::process::id(),
                 shared.retiring.load(Ordering::Acquire),
-                activity.elapsed().as_secs()
+                clock.elapsed().as_secs()
             ));
             return Ok(());
         }
+        drop(clock);
         match incoming {
             Some(incoming) => {
                 let stream = incoming.stream;
                 let discovery = incoming.discovery;
-                activity = Instant::now();
+                *activity.lock().unwrap_or_else(|e| e.into_inner()) = Instant::now();
                 super::resident::touch();
                 if shared.connections.fetch_add(1, Ordering::AcqRel) >= 16 {
                     shared.connections.fetch_sub(1, Ordering::AcqRel);
@@ -916,8 +1322,11 @@ pub(super) fn serve() -> io::Result<()> {
                     continue;
                 }
                 let shared = Arc::clone(&shared);
+                let last_activity = Arc::clone(&activity);
                 request_threads::run(move || {
                     let _connection = Connection(Arc::clone(&shared));
+                    // Reverse drop order also covers failed requests and unwinding.
+                    let _completion = CompletionClock(last_activity);
                     if let Err(error) = handle(stream, &shared, discovery) {
                         super::emit_stderr(format_args!("daemon request: {error}"));
                     }
@@ -926,6 +1335,26 @@ pub(super) fn serve() -> io::Result<()> {
             None => std::thread::sleep(Duration::from_millis(5)),
         }
     }
+}
+/// Analyze may launch another analyze command. Never wait for a permit
+/// held by a caller on that chain. Reject before acknowledging the request.
+pub(super) fn admit_analysis(need: u64) -> io::Result<Option<MemoryClaim>> {
+    let gate = AdmissionGate::open(super::resident::state_dir().join("reservations"))?;
+    let Some(available) = available_memory() else { return Ok(None) };
+    let private = transport::private_bytes().unwrap_or(0);
+    let mut inflight = lock_in_flight();
+    let promised = inflight.outstanding(private).saturating_add(gate.reserved);
+    let free = available.saturating_sub(promised);
+    if free < need {
+        return Err(io::Error::other(format!(
+            "{:.1} GiB available after {:.1} GiB reserved; analysis needs {:.1} GiB",
+            free as f64 / 1073741824., promised as f64 / 1073741824., need as f64 / 1073741824.
+        )));
+    }
+    let mut claim = MemoryClaim(inflight.insert(need, private), None);
+    drop(inflight);
+    claim.1 = Some(gate.reserve(claim.0, need)?);
+    Ok(Some(claim))
 }
 /// RAM free on the machine now (`super::analysis` admission), when the platform reports it.
 pub(super) fn available_memory() -> Option<u64> {
@@ -1032,7 +1461,9 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             let session_key = SessionKey::of(path.clone(), Some(&request));
             let session_state = shared.probe(&session_key);
             early.push(("daemon.session_probed", received.elapsed().as_secs_f64()));
-            let session_state_hot = session_state.hot;
+            // Recording must actually read every input. A retained parse can
+            // bypass the recording provider and leave a hole in the journal.
+            let isolated = request.record_inputs.is_some() || request.replay_inputs.is_some();
             let stats_context = (
                 request.command == crate::request::BuildCommand::Compile,
                 path.clone(),
@@ -1068,7 +1499,67 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
                 }
             };
             dm_profile::request_mark("daemon.request_serial");
-            let _memory = match shared.await_memory(&session_key, session_state_hot) {
+            // The previous request may have finished or been evicted during the wait.
+            // The source host may be evicted before this build gets its memory.
+            // Hold one matching sibling's graph lease and immutable engine through this request.
+            // No host lock, checkout data, worker pool or session slot is retained.
+            let mut effective = request.defines.clone();
+            let native_reuse = request.native_bundle && !request.no_cache && !isolated
+                && crate::pinned_target::admit_defines(&mut effective).is_ok();
+            // An idle release may already own the mutex. Contention is
+            // not evidence of a cold frontend. Finish the probe before
+            // reserving memory or workers, never holding the host across
+            // the global admission lock.
+            let native_retained = if native_reuse {
+                let host = match slot.lock_host_until(&admission, &|host| shared.reset_host(host)) {
+                    Ok(host) => host,
+                    Err(error) => return protocol::send(
+                        &mut *stream.lock().unwrap_or_else(|e| e.into_inner()),
+                        &Reply::Rejected(crate::request_failure::RequestFailure::from_error(&error)),
+                    ),
+                };
+                #[cfg(feature = "rd-native-compiler")]
+                let resident = host.native_revision.as_ref().is_some_and(|old|
+                    old.project == stats_context.1 && old.defines == effective);
+                #[cfg(not(feature = "rd-native-compiler"))]
+                let resident = host.semantic_state().is_some_and(|state| {
+                    state.previous_frontend(&stats_context.1, &effective).is_some()
+                });
+                resident
+            } else { false };
+            dm_profile::request_mark("daemon.retention_probed");
+            let mut handoff = None;
+            let protect_graph = || {
+                if !native_reuse || native_retained || handoff.is_some() || shared.memory_emergency() {
+                    return;
+                }
+                let slots = shared.slots.lock().unwrap_or_else(|e| e.into_inner());
+                handoff = slots.iter().filter_map(|(other, sibling)| {
+                    if other == &session_key || other.engine != session_key.engine
+                        || other.bootstrap != session_key.bootstrap { return None; }
+                    let project = other.manifest.join(stats_context.1.file_name()?);
+                    let host = sibling.host.try_lock().ok()?;
+                    let state = host.semantic_state()?;
+                    state.previous_frontend(&project, &effective)?;
+                    Some((*sibling.last.lock().unwrap_or_else(|e| e.into_inner()), host.graph_handoff()?))
+                }).max_by_key(|(when, _)| *when);
+                drop(slots);
+                if handoff.is_some() && request.progress_enabled {
+                    super::emit_stderr(format_args!("dmbd memory admission: sibling declaration lease"));
+                }
+            };
+            let session_state_hot = native_retained || (!isolated && request.emit_image.is_none()
+                && shared.probe(&session_key).hot);
+            if native_retained && request.progress_enabled {
+                super::emit_stderr(format_args!("dmbd memory admission: retained native frontend"));
+            }
+            let mut prediction = GrowthKey::new(&session_key, &stats_context.1, session_state_hot, Some(&request));
+            prediction.frontend_only = native_retained && slot.idle_tier.load(Ordering::Acquire) >= 3;
+            if native_retained && request.progress_enabled {
+                super::emit_stderr(format_args!("dmbd native prediction: frontend_only={} bytes={}",
+                    prediction.frontend_only, expected_growth(&prediction)));
+            }
+            let _memory = match shared.await_memory(&prediction, &admission, protect_graph) {
                 Ok(claim) => claim,
                 Err(error) => {
                     return protocol::send(
@@ -1104,12 +1595,17 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             slot.idle_tier.store(0, Ordering::Release);
             dm_profile::request_mark("daemon.admitted");
             crate::compile_stats::begin();
+            let sample_epoch = lock_in_flight().exclusive_epoch(_memory.0);
             let private_before = transport::private_bytes();
             let build_started = Instant::now();
             let sampler = PeakSampler::start();
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
                 || -> Result<crate::request::BuildOutcome, Box<dyn std::error::Error>> {
                     control::checkpoint()?;
+                    if isolated {
+                        let mut clean = crate::runner_host::BuildHost::one_shot();
+                        return crate::request_runner::run_build_with_host(request, &mut clean);
+                    }
                     crate::request_runner::run_build_with_host(request, &mut host)
                 },
             ));
@@ -1119,8 +1615,22 @@ fn handle(mut stream: transport::Stream, shared: &Arc<Shared>, discovery: bool) 
             let taken = crate::compile_stats::taken_path();
             let private_after = transport::private_bytes();
             let peak = sampler.finish().max(private_before).max(private_after);
-            if let (Some(before), Some(peak)) = (private_before, peak) {
-                note_growth(&session_key, session_state_hot, peak.saturating_sub(before));
+            // A macro switch can perform a full compile inside a warm host.
+            // Never use it (or a cache hit) to train the cost of a body edit.
+            if let (Some(epoch), Some(before), Some(peak)) = (sample_epoch, private_before, peak) {
+                use crate::compile_stats::PathTaken;
+                let representative = if native_retained {
+                    // Native page publication reports Full even for a one-page edit.
+                    matches!(taken, Some(PathTaken::Full))
+                } else {
+                    matches!((session_state_hot, taken),
+                        (true, Some(PathTaken::Patch)) | (false, Some(PathTaken::Full)))
+                };
+                if representative && matches!(&outcome, Ok(Ok(_)))
+                    && lock_in_flight().exclusive_epoch(_memory.0) == Some(epoch)
+                {
+                    note_growth(prediction, peak.saturating_sub(before));
+                }
             }
             if stats_context.0 {
                 let error = match &outcome {
@@ -1190,6 +1700,24 @@ mod tests {
     mod pressure;
     #[path = "six_session_contract_tests.rs"]
     mod six_session_contract;
+    #[test]
+    fn small_closed_include_tree_has_a_bounded_growth_hint() {
+        let dir = std::env::temp_dir().join(format!("dmbc-small-tree-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let project = dir.join("app.dme");
+        let child = dir.join("child.dm");
+        std::fs::write(&project, "#include \"child.dm\"\n").unwrap();
+        assert!(!standalone_probe(&project));
+        std::fs::write(&child, "#ifdef TEST\n#define N 7\n#endif\n/proc/p()\n    return N\n").unwrap();
+        assert!(standalone_probe(&project));
+        for unsupported in ["#include \"child.dm\"", "#include \"map.dmm\"", "var/a='a.dmi'", "#define MULT(x) x*x"] {
+            std::fs::write(&child, unsupported).unwrap();
+            assert!(!standalone_probe(&project));
+        }
+        std::fs::write(&child, vec![b' '; 65536]).unwrap();
+        assert!(!standalone_probe(&project));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
     fn shared() -> Arc<Shared> {
         Arc::new(Shared {
             engines: Arc::new(Default::default()),
@@ -1204,6 +1732,7 @@ mod tests {
             max_workers: 8,
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
+            waiters: Mutex::default(),
             connections: AtomicUsize::new(0),
             accepted: AtomicUsize::new(0),
         })
@@ -1278,6 +1807,115 @@ mod tests {
         assert_eq!(*shared.running.lock().unwrap(), 0);
     }
     #[test]
+    fn growth_is_scoped_to_variant_and_export_mode() {
+        let args = ["compile","sample.dme"].map(String::from);
+        let crate::request::Command::Build(mut request) = crate::cli::parse(&args).unwrap() else { panic!() };
+        let path = PathBuf::from("E:/fixture/sample.dme");
+        let key = SessionKey::of(path.clone(), Some(&request));
+        let prediction = |req: &crate::request::BuildRequest| GrowthKey::new(&key, &path, false, Some(req));
+        let ordinary = prediction(&request);
+        request.defines.insert("CITESTING".into(), "1".into());
+        let tests = prediction(&request);
+        assert_ne!(ordinary, tests);
+        request.native_bundle = true;
+        request.emit_image = Some("first".into());
+        let native = prediction(&request);
+        assert_ne!(tests, native);
+        request.emit_image = Some("second".into());
+        assert_eq!(native, prediction(&request));
+    }
+    #[test]
+    fn registration_preserves_frontend_only_tier_until_admission() {
+        let server = shared();
+        let path = PathBuf::from("E:/fixture/trimmed.dme");
+        let slot = server.slot(path.clone(), None);
+        slot.idle_tier.store(3, Ordering::Release);
+        drop(slot);
+        let queued = server.slot(path, None);
+        assert_eq!(queued.idle_tier.load(Ordering::Acquire), 3);
+    }
+    #[test]
+    fn native_growth_idle_grace_preserves_pressure_and_limits() {
+        let healthy = Some(soft_memory::classify(32_000_000_000, 17_000_000_000, 12_000_000_000));
+        let pressure = Some(soft_memory::classify(13_000_000_000, 17_000_000_000, 12_000_000_000));
+        assert!(defer_idle_trim(healthy, 1, 0, Duration::ZERO));
+        assert!(!defer_idle_trim(healthy, 1, 0, housekeeping::EXECUTOR_IDLE));
+        assert!(defer_idle_trim(healthy, 1, 1, housekeeping::EXECUTOR_IDLE));
+        assert!(!defer_idle_trim(healthy, HOT_GROWTH_DEFAULT + 1, 1, Duration::ZERO));
+        assert!(!defer_idle_trim(None, 1, 1, Duration::ZERO));
+        assert!(!defer_idle_trim(pressure, 1, 1, Duration::ZERO));
+    }
+
+    #[test]
+    fn native_growth_is_bounded_and_isolated_from_shed_hosts() {
+        let path = PathBuf::from("E:/fixture/growth-resident.dme");
+        let key = SessionKey::of(path.clone(), None);
+        let mut prediction = GrowthKey::new(&key, &path, true, None);
+        prediction.native = true;
+        note_growth(prediction.clone(), 0);
+        assert_eq!(expected_growth(&prediction), HOT_GROWTH_DEFAULT);
+        note_growth(prediction.clone(), 3_000_000_000);
+        note_growth(prediction.clone(), 100);
+        assert_eq!(expected_growth(&prediction), 4_000_000_000);
+        prediction.frontend_only = true;
+        assert_eq!(expected_growth(&prediction), 6_000_000_000);
+    }
+    #[test]
+    fn request_time_is_not_idle_time() {
+        let activity = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(257)));
+        let finished = Instant::now();
+        drop(CompletionClock(activity.clone()));
+        assert!(*activity.lock().unwrap() >= finished);
+    }
+    #[test]
+    fn expired_request_cannot_reserve_memory() {
+        let path = PathBuf::from("E:/fixture/expired.dme");
+        let key = SessionKey::of(path.clone(), None);
+        let deadline = admission_deadline::AdmissionDeadline::at(Instant::now());
+        let err = shared().await_memory(&GrowthKey::new(&key, &path, false, None), &deadline, || {}).err().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+    }
+    #[test]
+    fn admission_reclaims_parked_variants_before_active_checkouts() {
+        let shared = shared();
+        let path = PathBuf::from("E:/fixture/parked.dme");
+        let slot = shared.slot(path.clone(), None);
+        let engine = include_bytes!("../../../../fixtures/native_template.bin");
+        let mut host = slot.host.lock().unwrap();
+        host.engine(path.clone(), BTreeMap::new(), true, engine.to_vec()).unwrap();
+        let defines = BTreeMap::from([("CITESTING".to_owned(), "1".to_owned())]);
+        let current = host.engine(path.clone(), defines.clone(), true, engine.to_vec()).unwrap();
+        assert_eq!(host.stashed_variants(), 1);
+        drop(host);
+        assert!(!shared.trim_idle_variant(None));
+        drop(slot);
+        assert!(shared.trim_idle_variant(None));
+        assert!(!shared.trim_idle_variant(None));
+        let slot = shared.slot(path.clone(), None);
+        let retained = slot.host.lock().unwrap().engine(path, defines, true, engine.to_vec()).unwrap();
+        assert!(Arc::ptr_eq(&current, &retained));
+    }
+    #[test]
+    fn admission_compacts_an_idle_frontend_once_and_skips_claimed_hosts() {
+        let shared = shared();
+        let path = PathBuf::from("E:/fixture/idle.dme");
+        let key = SessionKey::of(path.clone(), None);
+        let keep = SessionKey::of(PathBuf::from("E:/other/idle.dme"), None);
+        let slot = shared.slot(path.clone(), None);
+        let engine = include_bytes!("../../../../fixtures/native_template.bin");
+        let original = slot.host.lock().unwrap()
+            .engine(path.clone(), BTreeMap::new(), true, engine.to_vec()).unwrap();
+        assert!(!shared.trim_idle_compiler(&keep));
+        drop(slot);
+        assert!(!shared.trim_idle_compiler(&key));
+        assert!(shared.trim_idle_compiler(&keep));
+        assert!(!shared.trim_idle_compiler(&keep));
+        let slot = shared.slot(path.clone(), None);
+        let retained = slot.host.lock().unwrap()
+            .engine(path, BTreeMap::new(), true, engine.to_vec()).unwrap();
+        assert!(Arc::ptr_eq(&original, &retained));
+    }
+    #[test]
     fn each_manifest_retains_one_host_and_idle_owner_can_be_evicted() {
         let shared = shared();
         let path = PathBuf::from("E:/fixture/one.dme");
@@ -1350,6 +1988,8 @@ mod tests {
             defines: BTreeMap::new(),
             engine: None,
             bootstrap: true,
+            image: None,
+            native_bundle: false,
             destination: PathBuf::from("E:/fixture/project.dme"),
             output_store: None,
             replay: None,

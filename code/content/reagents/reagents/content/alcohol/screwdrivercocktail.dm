@@ -11,7 +11,7 @@
 
 	allergen_type = ALLERGEN_FRUIT|ALLERGEN_GRAINS //Made from vodka(grains) and orange juice(fruit)
 
-/datum/reagent/ethanol/screwdrivercocktail/on_mob_life(mob/living/carbon/drinker, seconds_per_tick, metabolization_ratio)
+/datum/reagent/ethanol/screwdrivercocktail/on_mob_life(mob/living/carbon/drinker, seconds_per_tick, metabolization_ratio as num)
 	. = ..()
 	add_trait(drinker, TRAIT_HALT_RADIATION_EFFECTS, "[type]")
 	if (has_trait(drinker, TRAIT_IRRADIATED))

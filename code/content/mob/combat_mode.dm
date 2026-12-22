@@ -23,7 +23,7 @@
 /// Whether combat mode is on. Write it with set_combat_mode().
 /mob/var/combat_mode = FALSE as num
 /// ATTACK_VARIANT_* the current Use is running as, or null. Write it with use_attack_variant() or set_use_stance().
-/mob/var/attack_variant = null
+/mob/var/attack_variant = null as text|null
 
 /**
  * The stance of the input this mob is making now: I_HELP, I_DISARM, I_GRAB or I_HURT.
@@ -33,7 +33,7 @@
  * downstream gets the stance from the interaction that ran or as an argument.
  * tools/ci/stance_examine_lint.py enforces the allowlist.
  */
-/mob/proc/input_stance()
+/mob/proc/input_stance() as text
 	switch(attack_variant)
 		if(ATTACK_VARIANT_DISARM)
 			return I_DISARM
@@ -42,7 +42,7 @@
 	return combat_mode ? I_HURT : I_HELP
 
 /// Turns combat mode on or off and updates the HUD button.
-/mob/proc/set_combat_mode(new_mode)
+/mob/proc/set_combat_mode(new_mode as num) as null
 	new_mode = !!new_mode
 	if(combat_mode == new_mode)
 		return
@@ -52,7 +52,7 @@
 SETTER(/mob, combat_mode)
 
 /// Sets the attack variant (an ATTACK_VARIANT_* or null).
-/mob/proc/set_attack_variant(variant)
+/mob/proc/set_attack_variant(variant as text) as null
 	attack_variant = variant
 	tracked_changed(src, nameof(attack_variant))
 SETTER(/mob, attack_variant)
@@ -61,7 +61,7 @@ SETTER(/mob, attack_variant)
  * Sets combat mode and the variant from one of the four outcomes. For AI brains,
  * admin tools and mob transformations, which pick a behaviour as data.
  */
-/mob/proc/set_use_stance(stance)
+/mob/proc/set_use_stance(stance as text) as null
 	switch(stance)
 		if(I_HURT)
 			set_attack_variant(null)
@@ -78,7 +78,7 @@ SETTER(/mob, attack_variant)
  * Runs one Use on `target` as `variant` (the Disarm or Grab interaction), then
  * puts the previous variant back. Returns what the Use returned.
  */
-/mob/proc/use_attack_variant(atom/target, variant)
+/mob/proc/use_attack_variant(atom/target, variant as text) as num
 	var/previous = attack_variant
 	set_attack_variant(variant)
 	var/datum/input_adapter/adapter = input_adapter()
@@ -90,7 +90,7 @@ SETTER(/mob, attack_variant)
 // Controls
 
 /// The combat mode key. `mode` is "toggle", "on" or "off".
-/mob/verb/combat_mode_key(mode as text)
+/mob/verb/combat_mode_key(mode as text) as null
 	set name = ".combat-mode"
 	set hidden = TRUE
 	set instant = FALSE
@@ -104,7 +104,7 @@ SETTER(/mob, attack_variant)
 			set_combat_mode(!combat_mode)
 
 /// The Disarm and Grab keys, pressed: the variant holds until the key is released.
-/mob/verb/attack_variant_key(variant as text)
+/mob/verb/attack_variant_key(variant as text) as null
 	set name = ".attack-variant"
 	set hidden = TRUE
 	set instant = TRUE
@@ -114,7 +114,7 @@ SETTER(/mob, attack_variant)
 	set_attack_variant(variant)
 
 /// The Disarm and Grab keys, released.
-/mob/verb/attack_variant_key_release(variant as text)
+/mob/verb/attack_variant_key_release(variant as text) as null
 	set name = ".attack-variant-release"
 	set hidden = TRUE
 	set instant = TRUE
@@ -130,7 +130,7 @@ SETTER(/mob, attack_variant)
 		set_attack_variant(null)
 
 /// Redraws the combat mode HUD button, if the mob has one.
-/mob/proc/update_combat_mode_hud()
+/mob/proc/update_combat_mode_hud() as null
 	var/atom/movable/screen/combat_mode/button = hud_used?.combat_mode_button
 	button?.update_for(src)
 
@@ -148,19 +148,19 @@ CAPABILITIES(/atom/movable/screen/combat_mode)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/combat_mode/proc/click_input(datum/act/input/A)
+/atom/movable/screen/combat_mode/proc/click_input(datum/act/input/A) as num
 	return toggle_combat_mode_with_actor(A.actor)
 
-/atom/movable/screen/combat_mode/proc/toggle_combat_mode_with_actor(mob/user)
+/atom/movable/screen/combat_mode/proc/toggle_combat_mode_with_actor(mob/user) as num
 	if(user)
 		user.set_combat_mode(!user.combat_mode)
 	return TRUE
 
-/atom/movable/screen/combat_mode/proc/update_for(mob/owner)
+/atom/movable/screen/combat_mode/proc/update_for(mob/owner) as null
 	set_icon_state(owner.combat_mode ? on_state : off_state)
 
 /// Builds the combat mode button for a HUD. Callers set icon, colour, alpha and layer.
-/datum/hud/proc/make_combat_mode_button(mob/owner, off_state = "intent_help", on_state = "intent_harm") as /atom/movable/screen/combat_mode
+/datum/hud/proc/make_combat_mode_button(mob/owner, off_state = "intent_help" as text, on_state = "intent_harm" as text) as /atom/movable/screen/combat_mode
 	var/atom/movable/screen/combat_mode/button = new
 	button.off_state = off_state
 	button.on_state = on_state
@@ -189,13 +189,13 @@ CAPABILITY_DEF(attack_variants, CAP_ATTACK_VARIANTS, key = NONE)
 			then(TYPE_PROC_REF(/mob/living, attack_variant_grab))))
 
 /// The actor is somebody else.
-/mob/living/proc/attack_variant_not_self(datum/act/op/A)
+/mob/living/proc/attack_variant_not_self(datum/act/op/A) /*returns: path*/
 	return (A.actor != src) ? null : /datum/msg/req_failed
 
-/mob/living/proc/attack_variant_disarm(datum/act/op/A)
+/mob/living/proc/attack_variant_disarm(datum/act/op/A) as num
 	A.actor.use_attack_variant(src, ATTACK_VARIANT_DISARM)
 	return OP_OK
 
-/mob/living/proc/attack_variant_grab(datum/act/op/A)
+/mob/living/proc/attack_variant_grab(datum/act/op/A) as num
 	A.actor.use_attack_variant(src, ATTACK_VARIANT_GRAB)
 	return OP_OK

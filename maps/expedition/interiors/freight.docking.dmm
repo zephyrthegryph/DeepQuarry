@@ -1,0 +1,9 @@
+"a" = (/turf/simulated/floor,/area/space)
+"b" = (/obj/structure/filingcabinet/generated_station_compact,/turf/simulated/floor,/area/space)
+"c" = (/obj/structure/closet/crate,/turf/simulated/floor,/area/space)
+"d" = (/obj/structure/closet/crate/plastic,/turf/simulated/floor,/area/space)
+
+(1,1,1) = {"
+cbd
+aaa
+"}

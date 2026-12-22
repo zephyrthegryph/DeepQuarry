@@ -131,7 +131,7 @@ CAPABILITIES(/obj/item/cell/device/weapon/recharge/alien)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/cell/device/weapon/recharge/alien/proc/interaction_self(datum/act/op/A)
+/obj/item/cell/device/weapon/recharge/alien/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!swaps_to)
 		return TRUE

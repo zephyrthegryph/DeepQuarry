@@ -9,7 +9,7 @@
 	var/datum/tgui_module/rcon/robot/rcon
 
 /mob/living/silicon
-	var/list/silicon_subsystems = list( // ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
+	var/list/silicon_subsystems = list( /* ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list */ //: list(/proc)
 		/mob/living/silicon/proc/subsystem_alarm_monitor,
 		/mob/living/silicon/proc/subsystem_crew_manifest,
 		/mob/living/silicon/proc/subsystem_law_manager
@@ -36,53 +36,53 @@
 /********************
 *	Alarm Monitor	*
 ********************/
-/mob/living/silicon/proc/subsystem_alarm_monitor()
+/mob/living/silicon/proc/subsystem_alarm_monitor() as null
 
 	alarm_monitor.tgui_interact(src)
 
 /// The "show alerts" link of a silicon's own chat (the op is declared on /mob, code/modules/mob/mob_defines.dm).
-/mob/living/silicon/proc/topic_showalerts(datum/act/op/A)
+/mob/living/silicon/proc/topic_showalerts(datum/act/op/A) as null
 	subsystem_alarm_monitor()
 
 /********************
 *	Atmos Control	*
 ********************/
-/mob/living/silicon/proc/subsystem_atmos_control()
+/mob/living/silicon/proc/subsystem_atmos_control() as null
 
 	atmos_control.tgui_interact(src)
 
 /********************
 *	Crew Manifest	*
 ********************/
-/mob/living/silicon/proc/subsystem_crew_manifest()
+/mob/living/silicon/proc/subsystem_crew_manifest() as null
 
 	crew_manifest.tgui_interact(src)
 
 /********************
 *	Crew Monitor	*
 ********************/
-/mob/living/silicon/proc/subsystem_crew_monitor()
+/mob/living/silicon/proc/subsystem_crew_monitor() as null
 
 	crew_monitor.tgui_interact(src)
 
 /****************
 *	Law Manager	*
 ****************/
-/mob/living/silicon/proc/subsystem_law_manager()
+/mob/living/silicon/proc/subsystem_law_manager() as null
 
 	law_manager.tgui_interact(src)
 
 /********************
 *	Power Monitor	*
 ********************/
-/mob/living/silicon/proc/subsystem_power_monitor()
+/mob/living/silicon/proc/subsystem_power_monitor() as null
 
 	power_monitor.tgui_interact(src)
 
 /************
 *	RCON	*
 ************/
-/mob/living/silicon/proc/subsystem_rcon()
+/mob/living/silicon/proc/subsystem_rcon() as null
 
 	rcon.tgui_interact(src)
 

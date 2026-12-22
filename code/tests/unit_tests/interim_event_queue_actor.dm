@@ -4,7 +4,7 @@
 	check_queue()
 	test_driver_end()
 
-/datum/unit_test/interim_event_queue_actor/proc/check_queue()
+/datum/unit_test/interim_event_queue_actor/proc/check_queue() as null
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/event_container/container = allocate(/datum/event_container)
 	container.set_severity(EVENT_LEVEL_MUNDANE)
@@ -44,7 +44,7 @@
 	check_queue()
 	test_driver_end()
 
-/datum/unit_test/interim_event_queue_stale_choice/proc/check_queue()
+/datum/unit_test/interim_event_queue_stale_choice/proc/check_queue() as null
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/event_container/container = allocate(/datum/event_container)
 	container.set_severity(EVENT_LEVEL_MUNDANE)

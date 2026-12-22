@@ -1,13 +1,13 @@
 /datum/preferences
 
-/datum/preferences/proc/randomise_appearance_prefs_update(randomize_flags = ALL, datum/species/current_species)
+/datum/preferences/proc/randomise_appearance_prefs_update(randomize_flags = ALL, datum/species/current_species) as null
 	randomise_appearance_prefs(randomize_flags, current_species)
 
-/datum/preferences/proc/randomise_appearance_prefs_write(randomize_flags = ALL, datum/species/current_species)
+/datum/preferences/proc/randomise_appearance_prefs_write(randomize_flags = ALL, datum/species/current_species) as null
 	randomise_appearance_prefs(randomize_flags, current_species, TRUE)
 
 /// Fully randomizes everything in the character.
-/datum/preferences/proc/randomise_appearance_prefs(randomize_flags = ALL, datum/species/current_species, write = FALSE)
+/datum/preferences/proc/randomise_appearance_prefs(randomize_flags = ALL, datum/species/current_species, write = FALSE as num) as null
 	for (var/datum/preference/preference as anything in get_preferences_in_priority_order())
 		if (!preference.included_in_randomization_flags(randomize_flags))
 			continue
@@ -17,7 +17,7 @@
 			else
 				update_preference(preference, preference.create_random_value(src, current_species))
 
-/datum/preferences/proc/randomize_hair_color(target = "hair")
+/datum/preferences/proc/randomize_hair_color(target = "hair" as text) as null
 	if(prob (75) && target == "facial") // Chance to inherit hair color
 		update_preference_by_type(/datum/preference/color/human/facial_color, read_preference(/datum/preference/color/human/hair_color))
 		return
@@ -71,7 +71,7 @@
 		if("facial")
 			update_preference_by_type(/datum/preference/color/human/facial_color, rgb(red, green, blue))
 
-/datum/preferences/proc/randomize_eyes_color()
+/datum/preferences/proc/randomize_eyes_color() as null
 	var/red
 	var/green
 	var/blue
@@ -117,7 +117,7 @@
 
 	update_preference_by_type(/datum/preference/color/human/eyes_color, rgb(red, green, blue))
 
-/datum/preferences/proc/randomize_skin_color()
+/datum/preferences/proc/randomize_skin_color() as null
 	var/red
 	var/green
 	var/blue
@@ -164,7 +164,7 @@
 	update_preference_by_type(/datum/preference/color/human/skin_color, rgb(red, green, blue))
 
 /// show_outfit: job outfit and loadout whatever the preview toggles say, and the job whose loadout is being edited comes first (the loadout tab).
-/datum/preferences/proc/dress_preview_mob(mob/living/carbon/human/mannequin, show_outfit = FALSE)
+/datum/preferences/proc/dress_preview_mob(mob/living/carbon/human/mannequin, show_outfit = FALSE as num) as null
 	if(!mannequin.dna) // Special handling for preview icons before SSAtoms has initailized.
 		rel_set(mannequin, nameof(mannequin.dna), new /datum/dna(null))
 	copy_to(mannequin, TRUE)
@@ -201,20 +201,21 @@
 	// equip job FIRST, then loadout. Previously the order was loadout-then-job,
 	// but `mob_can_equip` rejects equipping into an occupied slot AND `equip_to_slot_or_del`
 	// silently qdels the rejected item, so a job whose outfit overlapped a loadout slot was
-	// trying to (correctly) refuse to equip â€” but in practice some items still bled through
+	// trying to (correctly) refuse to equip — but in practice some items still bled through
 	// due to subtle equip ordering bugs. Equipping the job first and then the loadout means
 	// the loadout layer is unambiguously "on top" and the player's customisations always win.
 	if(_preview_job && previewJob)
 		mannequin.set_job(previewJob.title)
-		var/list/alt_titles = read_preference(/datum/preference/player_alt_titles)
+		var/list/alt_titles /*: list(text = text) */ = read_preference(/datum/preference/player_alt_titles)
 		previewJob.equip_preview(mannequin, islist(alt_titles) ? alt_titles[previewJob.title] : null)
 
 	if(_preview_loadout && !(previewJob && _preview_job && (previewJob.type == /datum/job/ai || previewJob.type == /datum/job/cyborg)))
 		// migrated gear_list/gear_slot
-		var/list/equipped_slots = list()
+		var/list/equipped_slots /*: list(text) */ = list()
 		// per-job loadout. Use the preview job's title to pick the right loadout
 		// list, falling back to "_default". Was: gear_list[gear_slot] (single shared list).
-		var/list/active_gear_list = get_loadout_for_job(previewJob ? previewJob.title : null)
+		var/preview_slot = show_outfit ? read_preference(/datum/preference/text/human/gear_slot) : previewJob?.title
+		var/list/active_gear_list = get_loadout_for_job(preview_slot == "_default" ? null : preview_slot)
 		for(var/thing in active_gear_list)
 			var/datum/gear/G = GLOB.gear_datums[thing]
 			if(G)
@@ -241,7 +242,7 @@
 						var/obj/item/existing = mannequin.get_equipped_item(G.slot)
 						if(existing)
 							consume(existing, mannequin)
-					var/metadata = active_gear_list[G.display_name]
+					var/metadata = active_gear_list[thing]
 					if(mannequin.equip_to_slot_or_del(G.spawn_item(mannequin, metadata, src), G.slot))
 						if(G.slot != SLOT_ID_TIE)
 							equipped_slots += G.slot
@@ -252,7 +253,7 @@
 //   1. update_preview_icon() dresses the mannequin and queues an async iconforge render of the four directions (preview_async.dm).
 //   2. Its end schedules the data push that carries the frames to the open windows (schedule_data_push()).
 
-/datum/preferences/proc/update_preview_icon_lazy()
+/datum/preferences/proc/update_preview_icon_lazy() as null
 	preview_requests++
 	// Keep the first request's place in the queue during a slow login. The callback reads
 	// the current preferences and assigns its generation when it starts. The timer clears
@@ -272,34 +273,35 @@
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, render_requested_preview), key = "preferences_preview_render")
 
 /// The deferred render of the preview requests of the last tick.
-/datum/preferences/proc/render_requested_preview()
+/datum/preferences/proc/render_requested_preview() as null
 	update_preview_icon()
 
-/datum/preferences/proc/preference_affects_preview(datum/preference/preference)
-	if(!preference || preference.savefile_identifier != PREFERENCE_CHARACTER)
+/datum/preferences/proc/preference_affects_preview(datum/preference/preference) as num
+	if(!preference || preference.savefile_identifier != PREFERENCE_CHARACTER || preference.savefile_key == "bgstate")
 		return FALSE
-	var/static/list/preview_categories = list("appearance" = TRUE, "traits" = TRUE)
+	var/static/list/preview_categories /*: list(text = num) */ = list("appearance" = TRUE, "traits" = TRUE)
 	if(preview_categories[preference.get_category(src)])
 		return TRUE
-	var/static/list/preview_keys = list(
+	var/static/list/preview_keys /*: list(text = num) */ = list(
 		"species" = TRUE,
 		"custom_species" = TRUE,
 		"custom_base" = TRUE,
 		"play_mode" = TRUE,
 		"gender" = TRUE,
 		"size_multiplier" = TRUE,
-		"bgstate" = TRUE,
 		"preview_loadout" = TRUE,
 		"preview_job" = TRUE,
 		"animations_toggle" = TRUE,
 		// The limbs and organs settings carry no tab of their own (the Organs editor writes them), yet the mannequin wears them:
 		// an amputated, robotic or restored limb must redraw the preview.
+		"body_markings" = TRUE,
+		"ear_secondary_colors" = TRUE,
 		"organ_data" = TRUE,
 		"rlimb_data" = TRUE,
 	)
 	return preview_keys[preference.savefile_key]
 
-/datum/preferences/proc/update_preview_icon(south_only = FALSE)
+/datum/preferences/proc/update_preview_icon(south_only = FALSE as num) as null
 	if(updating_preview_icon)
 		return
 	var/profile_started = TICK_USAGE_REAL
@@ -314,7 +316,7 @@
 	set_last_preview_render_ms(TICK_DELTA_TO_MS(TICK_USAGE_REAL - profile_started))
 	schedule_data_push()
 
-/datum/preferences/proc/schedule_data_push()
+/datum/preferences/proc/schedule_data_push() as null
 	if(data_push_pending)
 		return
 	data_push_pending = TRUE
@@ -324,14 +326,14 @@
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_data_push), key = "preferences_data_push")
 
 /// Pushes every open window; new preview frames ride along in each, and are marked sent once all of them had the push.
-/datum/preferences/proc/flush_data_push()
+/datum/preferences/proc/flush_data_push() as null
 	data_push_pending = FALSE
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
 	if(preview_unsent && length(open_tguis))
 		set_preview_unsent(FALSE)
 
-/datum/preferences/proc/schedule_static_push()
+/datum/preferences/proc/schedule_static_push() as null
 	// Coalesce editor-catalog invalidations into one update. The next payload
 	// includes only active catalogs whose per-window version is stale.
 	if(preview_pending)
@@ -339,18 +341,15 @@
 	preview_pending = TRUE
 	after(src, 0, TYPE_PROC_REF(/datum/preferences, flush_static_push), key = "preferences_static_push")
 
-/datum/preferences/proc/flush_static_push()
+/datum/preferences/proc/flush_static_push() as null
 	preview_pending = FALSE
 	for(var/datum/tgui/window as anything in open_tguis)
 		window.send_update()
 
-/datum/preferences/proc/render_preview(south_only = FALSE, prepare_only = FALSE)
+/datum/preferences/proc/render_preview(south_only = FALSE as num, prepare_only = FALSE as num) as null
 	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
 	if(prepare_only && play_mode != "human")
 		return
-	if(play_mode != "human")
-		// Robot/pAI previews are written synchronously; don't let a pending human render overwrite them.
-		preview_generation++
 	if(play_mode == "robot")
 		update_robot_preview(south_only)
 		return
@@ -386,8 +385,8 @@
 // reads from /datum/preference/job_priorities (one sparse assoc) and respects
 // prefer_visitor_role, replacing the bucket-by-department_flag switch that lived here.
 
-/datum/preferences/proc/get_valid_hairstyles(mob/user)
-	var/list/valid_hairstyles = list()
+/datum/preferences/proc/get_valid_hairstyles(mob/user) as /list /*returns: list(text = text)*/
+	var/list/valid_hairstyles /*: list(text = text) */ = list()
 	var/pref_species = read_preference(/datum/preference/choiced/species)
 	for(var/hairstyle in GLOB.hair_styles_list)
 		var/datum/sprite_accessory/S = GLOB.hair_styles_list[hairstyle]
@@ -402,8 +401,8 @@
 
 	return valid_hairstyles
 
-/datum/preferences/proc/get_valid_facialhairstyles()
-	var/list/valid_facialhairstyles = list()
+/datum/preferences/proc/get_valid_facialhairstyles() as /list /*returns: list(text = /datum/sprite_accessory/facial_hair)*/
+	var/list/valid_facialhairstyles /*: list(text = /datum/sprite_accessory/facial_hair) */ = list()
 	var/bio_gender = read_preference(/datum/preference/choiced/gender/biological)
 	var/pref_species = read_preference(/datum/preference/choiced/species)
 	for(var/facialhairstyle in GLOB.facial_hair_styles_list)

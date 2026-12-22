@@ -5,7 +5,7 @@
  * Etc variables on the NIF to keep this self contained
  */
 /obj/item/nif
-	var/static/list/valid_ui_themes = list(
+	var/static/list/valid_ui_themes = list( //: list(text)
 		"abductor",
 		"cardtable",
 		"hackerman",
@@ -15,7 +15,7 @@
 		"retro",
 		"syndicate"
 	)
-	var/tmp/last_notification
+	var/tmp/last_notification as text|null
 	var/datum/nif_menu/menu_ref
 
 CAPABILITIES(/obj/item/nif)
@@ -71,24 +71,25 @@ CAPABILITIES(/obj/item/nif)
 
 // The NIF verb is granted with this menu as source, so its deletion takes the verb back.
 // Deletes its button from the hud that owns it. Hooks and the owner ref are core work.
-/datum/nif_menu/on_destroy(force)
+/datum/nif_menu/on_destroy(force as num)
 	if(screen_icon)
 		client_screen_remove(owner.client, screen_icon)
-		var/datum/hud/button_hud = owner_of(screen_icon)
-		if(istype(button_hud))
+		var/datum/holder = owner_of(screen_icon)
+		if(istype(holder, /datum/hud))
+			var/datum/hud/button_hud = holder
 			own_remove(button_hud, nameof(button_hud.other_important), screen_icon)
 	..()
 
-/datum/nif_menu/proc/on_owner_qdeleting(datum/act/notice/A)
+/datum/nif_menu/proc/on_owner_qdeleting(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	ended_with(src)
 
-/datum/nif_menu/proc/on_client_login(datum/act/notice/A)
+/datum/nif_menu/proc/on_client_login(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	create_mob_button(source)
 
-/datum/nif_menu/proc/create_mob_button(mob/user)
+/datum/nif_menu/proc/create_mob_button(mob/user) as null
 	var/datum/hud/HUD = user.hud_used
 	// The hud owns the button (other_important); a new hud's button is made afresh
 	// (the old hud deleted its own, which cleared this relation).
@@ -104,10 +105,9 @@ CAPABILITIES(/obj/item/nif)
 
 	grant(user, granted_verb(/mob/living/carbon/human/proc/nif_menu), src)
 
-/datum/nif_menu/proc/nif_menu_click(datum/act/notice/A)
+/datum/nif_menu/proc/nif_menu_click(datum/notice/click/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/click/event = A
-	var/mob/living/carbon/human/H = event.user
+	var/mob/living/carbon/human/H = A.user
 	if(istype(H) && H.nif)
 		H.nif.tgui_interact(H)
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/nif)
 /**
  * Verb to open the interface
  */
-/mob/living/carbon/human/proc/nif_menu()
+/mob/living/carbon/human/proc/nif_menu() as null
 	set name = "NIF Menu"
 	set category = VERB_CAT_IC_NIF
 	set desc = "Open the NIF user interface."
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/nif)
 	return data
 
 /// /obj/item/nif's window data.
-/obj/item/nif/proc/ui_data_obj_item_nif(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/nif/proc/ui_data_obj_item_nif(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|null|num|text)*/
 	var/list/data = list()
 
 	data["theme"] = save_data["ui_theme"]
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/item/nif)
 
 	data["nif_percent"] = round((durability/initial(durability))*100)
 
-	var/list/modules = list()
+	var/list/modules /*: list(list(text = null|num|text)) */ = list()
 	if(stat == NIF_WORKING)
 		for(var/nifsoft in nifsofts)
 			if(!nifsoft)
@@ -198,12 +198,12 @@ CAPABILITIES(/obj/item/nif)
 /**
  * tgui_act handles all user input in the UI.
  */
-/obj/item/nif/proc/ui_act_settheme(datum/act/op/A, theme)
+/obj/item/nif/proc/ui_act_settheme(datum/act/op/A, theme) as num
 	if((theme in valid_ui_themes) || theme == null)
 		set_save_data_at("ui_theme", theme)
 	return TRUE
 
-/obj/item/nif/proc/ui_act_toggle_module(datum/act/op/A, module)
+/obj/item/nif/proc/ui_act_toggle_module(datum/act/op/A, module /*: /datum/nifsoft */) as num
 	if(!isnull(module) && !(module in src.nifsofts))
 		return FALSE
 	var/datum/nifsoft/NS = module
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/item/nif)
 			NS.activate()
 	return TRUE
 
-/obj/item/nif/proc/ui_act_uninstall(datum/act/op/A, module)
+/obj/item/nif/proc/ui_act_uninstall(datum/act/op/A, module /*: /datum/nifsoft */) as num
 	if(!isnull(module) && !(module in src.nifsofts))
 		return FALSE
 	var/datum/nifsoft/NS = module
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/nif)
 	NS.uninstall()
 	return TRUE
 
-/obj/item/nif/proc/ui_act_dismissnotification(datum/act/op/A)
+/obj/item/nif/proc/ui_act_dismissnotification(datum/act/op/A) as num
 	set_last_notification(null)
 	return TRUE
 
@@ -234,15 +234,15 @@ CAPABILITIES(/obj/item/nif)
 	return QDELETED(menu_ref) ? null : menu_ref
 
 /// The NIF's case is neither sealed nor sealed-and-repaired: the screwdriver has nothing to do (and does nothing else).
-/obj/item/nif/proc/screwdriver_blocked(datum/act/op/A)
+/obj/item/nif/proc/screwdriver_blocked(datum/act/op/A) as num
 	return open != 0 && open != 3
 
 /// The circuits are not open for a reset: the multitool has nothing to do.
-/obj/item/nif/proc/multitool_blocked(datum/act/op/A)
+/obj/item/nif/proc/multitool_blocked(datum/act/op/A) as num
 	return open != 2
 
 /// A requirement that never holds: the blocked click is refused without a word, as the legacy tool act ended it.
-/obj/item/nif/proc/never(datum/act/op/A)
+/obj/item/nif/proc/never(datum/act/op/A) /*returns: path*/
 	return /datum/msg/req_silent
 
 CAPABILITIES(/datum/nif_menu)

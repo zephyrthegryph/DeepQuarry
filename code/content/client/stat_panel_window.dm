@@ -44,7 +44,7 @@ CAPABILITIES(/datum/stat_panel_ui)
 	log_tgui(player, "Stat panel opened in [ui.window().id] ([ui.docked ? "docked" : "floating"]).", context = "stat_panel")
 
 /// The page's stat panel messages (Set-Tab, Update-Verbs, Inspect-Act, ...).
-/datum/stat_panel_ui/ui_raw_message(mob/user, type, list/payload)
+/datum/stat_panel_ui/ui_raw_message(mob/user, type as text, list/payload)
 	var/client/player = owner()
 	if(!player || user?.client != player)
 		return FALSE
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/stat_panel_ui)
 	return TRUE
 
 /// Opens (or re-opens) the client's stat panel window: docked unless the player floated it.
-/proc/stat_panel_open(client/player)
+/proc/stat_panel_open(client/player) /*returns: num|/datum/tgui*/
 	if(!player?.mob)
 		return null
 	if(!player.stat_panel_ui)

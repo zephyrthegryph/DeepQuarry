@@ -11,7 +11,7 @@
 // tools/ci/ownership_lint.py reads FLYWEIGHT_TYPES (keep the two lists in step).
 
 /// The flyweight roots: every subtype is a flyweight too.
-GLOBAL_LIST_INIT(flyweight_types, typecacheof(list(
+GLOBAL_LIST_INIT(flyweight_types, typecacheof(list( //: list(path = num)
 	/datum/capability,
 	/datum/reaction,
 	/datum/xform_group,

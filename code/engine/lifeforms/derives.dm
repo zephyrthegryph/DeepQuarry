@@ -17,10 +17,10 @@
 // or an on_change can read it. x() is pure: it reads the holder and answers the value. It is called x(target), so one proc may serve several
 // targets. With no `from`, it is computed once, at init, after the declared children exist: a starting value that depends on one.
 
-/proc/starts_as(state)
+/proc/starts_as(state as text) as /datum/entry
 	return entry_make(ENTRY_STARTS_AS, "starts_as:[state]", list("state" = state))
 
-/proc/derives(target, proc_ref, from = null)
+/proc/derives(target as text, proc_ref as text, from /*: text|list(text) */ = null) as /datum/entry
 	if(!istext(target) || !istext(proc_ref))
 		declare_report("derives(): needs nameof(target) and PROC_REF(x)")
 		return null
@@ -29,11 +29,11 @@
 	return entry_make(ENTRY_DERIVES, "derives:[target]", list("target" = target, "proc" = proc_ref, "from" = from))
 
 /// TRUE while a starts_as() runs an op's effects: handlers send no messages and start no player-facing work.
-GLOBAL_VAR_INIT(starts_as_running, FALSE)
+GLOBAL_VAR_INIT(starts_as_running, FALSE) //: num|null
 /// holder -> TRUE while one of its derives() computes (a derives that writes what it reads stops after one round).
-GLOBAL_LIST_EMPTY(derives_running)
+GLOBAL_LIST_EMPTY(derives_running) //: list(/datum = num)
 
-/proc/starts_as_init(datum/holder, datum/lifeform_plan/P)
+/proc/starts_as_init(datum/holder, datum/lifeform_plan/P) as null
 	for(var/datum/centry/C as anything in P.starts_as)
 		var/datum/entry/E = C.item
 		if(C.whens && !op_whens_hold(holder, C.whens))
@@ -41,7 +41,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 		starts_as_apply(holder, E.args["state"], C.origin)
 
 /// Puts `holder` in `state`: an op key runs that op's effects; a capability state key runs the op that sets it, or sets the key.
-/proc/starts_as_apply(datum/holder, state, origin = null)
+/proc/starts_as_apply(datum/holder, state, origin = null as text) as num
 	var/datum/op_plan/plan = null
 	if(istext(state))
 		plan = op_plan_for(holder, state, list())
@@ -74,7 +74,7 @@ GLOBAL_LIST_EMPTY(derives_running)
 	A.release()
 
 /// The op of `holder`'s table whose effects set state key `key_id` to TRUE (toggles() or sets(key, TRUE)), or null.
-/proc/starts_as_plan_setting(datum/holder, key_id)
+/proc/starts_as_plan_setting(datum/holder, key_id as num) as /datum/op_plan
 	var/datum/type_table/T = table_of(holder)
 	for(var/op_key in op_index_of_table(T).by_key)
 		var/datum/op_plan/plan = op_index_of_table(T).by_key[op_key]
@@ -85,12 +85,12 @@ GLOBAL_LIST_EMPTY(derives_running)
 				return plan
 	return null
 
-/proc/derives_init(datum/holder, datum/lifeform_plan/P)
+/proc/derives_init(datum/holder, datum/lifeform_plan/P) as null
 	for(var/datum/centry/C as anything in P.derives)
 		derives_compute(holder, C, TRUE)
 
 /// Recomputes one derives() target; publishes it when it state_changed (not during init, when nothing reads it yet).
-/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE as num)
+/proc/derives_compute(datum/holder, datum/centry/C, init = FALSE as num) as null
 	var/datum/entry/E = C.item
 	var/target = E.args["target"]
 	if(!(target in holder.vars))

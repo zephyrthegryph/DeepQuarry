@@ -19,7 +19,7 @@
 // What goes is one RES_REAGENTS transaction (reagent_flow.dm: REAGENT_FLOW_INGEST, REAGENT_FLOW_TOUCH, REAGENT_FLOW_TRANSFER), and the thing is used up by
 // the op's consumes() when it commits.
 
-CAPABILITY_TYPE(dose, CAP_DOSE, /datum/capability/lib/dose, key = NONE, route = CHEM_INGEST, dose_wait = 3 SECONDS, pierces = null, cuts_into = null)
+CAPABILITY_TYPE(dose, CAP_DOSE, /datum/capability/lib/dose, key = NONE, route /*: num */ = CHEM_INGEST, dose_wait /*: num */ = 3 SECONDS, pierces /*: text|null */ = null, cuts_into /*: path|null */ = null)
 
 MSG_DEF_SELF(dose/limb_missing, "The limb is missing!")
 MSG_DEF_SELF(dose/limb_robotic, "It won't work on a robotic limb!")
@@ -58,7 +58,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 			costs(RES_REAGENTS, CAP_PROC(whole)), consumes(), then(CAP_PROC(dose_dissolved)), says(MSG(dose/dissolved))))
 
 /// (source, sink, mode) of the act's op: the thing into the one it is taken by, put on, or dissolved in.
-/datum/capability/lib/dose/proc/flow_of(datum/act/op/A)
+/datum/capability/lib/dose/flow_of(datum/act/op/A)
 	switch(route)
 		if(CHEM_TOUCH)
 			if(op_name(A) != "dissolve")
@@ -68,73 +68,73 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 				return list(A.holder, A.target, REAGENT_FLOW_INGEST)
 	return list(A.holder, A.target, REAGENT_FLOW_TRANSFER)
 
-/datum/capability/lib/dose/proc/op_name(datum/act/op/A)
+/datum/capability/lib/dose/proc/op_name(datum/act/op/A) /*returns: text|path*/
 	var/at = findlasttext(A.key, ".")
 	return at ? copytext(A.key, at + 1) : A.key
 
 /// All of it, or all that fits when it is dissolved.
-/datum/capability/lib/dose/proc/whole(datum/act/op/A)
-	var/list/flow = flow_of(A)
+/datum/capability/lib/dose/proc/whole(datum/act/op/A) as num
+	var/list/flow /*: list(/datum|/obj/item|num) */ = flow_of(A)
 	var/amount = reagents_giveable(flow[1])
 	if(flow[3] == REAGENT_FLOW_TRANSFER)
 		amount = min(amount, reagents_takeable(flow[2]))
 	return amount
 
-/datum/capability/lib/dose/proc/wait_time(datum/act/op/A)
+/datum/capability/lib/dose/proc/wait_time(datum/act/op/A) as num
 	return dose_wait
 
 // ---- conditions and requirements (x(datum/act/op/A), pure) ----
 
-/datum/capability/lib/dose/proc/targets_self(datum/act/op/A)
+/datum/capability/lib/dose/proc/targets_self(datum/act/op/A) as num
 	return !isnull(A.target) && A.target == A.actor
 
 /// The clicked thing is an open holder (a beaker with its lid off, an open can): it is dissolved in.
-/datum/capability/lib/dose/proc/target_is_open_holder(datum/act/op/A)
+/datum/capability/lib/dose/proc/target_is_open_holder(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !isnull(target?.reagents) && target.is_open_container()
 
 /// The held thing has an edge (or is a card to scrape it with).
-/datum/capability/lib/dose/proc/held_cuts(datum/act/op/A)
+/datum/capability/lib/dose/proc/held_cuts(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return !isnull(held) && (combat_of(held).sharp || combat_of(held).edge || istype(held, /obj/item/card/id))
 
-/datum/capability/lib/dose/proc/target_has_reagents(datum/act/op/A)
+/datum/capability/lib/dose/proc/target_has_reagents(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	return (!!target?.reagents?.total_volume) ? null : /datum/msg/dose/target_empty
 
-/datum/capability/lib/dose/proc/target_has_room(datum/act/op/A)
+/datum/capability/lib/dose/proc/target_has_room(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	return (reagents_takeable(target) > 0) ? null : /datum/msg/reagent_container/full
 
-/datum/capability/lib/dose/proc/req_belly_free()
+/datum/capability/lib/dose/proc/req_belly_free() as /datum/entry/part
 	return req(CAP_PROC(belly_free))
 
-/datum/capability/lib/dose/proc/req_mouth_free()
+/datum/capability/lib/dose/proc/req_mouth_free() as /datum/entry/part
 	return req(CAP_PROC(mouth_free))
 
-/datum/capability/lib/dose/proc/belly_free(datum/act/op/A)
+/datum/capability/lib/dose/proc/belly_free(datum/act/op/A) /*returns: path*/
 	return belly_liquid_refused(A.holder, A.target) ? /datum/msg/reagent_container/from_belly : null
 
-/datum/capability/lib/dose/proc/mouth_free(datum/act/op/A)
+/datum/capability/lib/dose/proc/mouth_free(datum/act/op/A) /*returns: path*/
 	return (isnull(mouth_blocked_reason(A.actor, A.target))) ? null : /datum/msg/reagent_container/mouth_blocked
 
 /// The limb the one who acts aims at, on the person it goes on.
-/datum/capability/lib/dose/proc/limb_aimed(datum/act/op/A)
+/datum/capability/lib/dose/proc/limb_aimed(datum/act/op/A) as /obj/item/organ/external
 	var/mob/living/carbon/human/target = A.target
 	var/mob/user = A.actor
 	if(!ishuman(target) || !hud_of(user)?.zone_sel)
 		return null
 	return target.get_organ(check_zone(hud_of(user)?.zone_sel?.selecting))
 
-/datum/capability/lib/dose/proc/limb_there(datum/act/op/A)
+/datum/capability/lib/dose/proc/limb_there(datum/act/op/A) /*returns: path*/
 	return (!isnull(limb_aimed(A))) ? null : /datum/msg/dose/limb_missing
 
-/datum/capability/lib/dose/proc/limb_not_robotic(datum/act/op/A)
+/datum/capability/lib/dose/proc/limb_not_robotic(datum/act/op/A) /*returns: path*/
 	var/obj/item/organ/external/affecting = limb_aimed(A)
 	return (isnull(affecting) || affecting.robotic != ORGAN_ROBOT) ? null : /datum/msg/dose/limb_robotic
 
 /// Whatever covers the limb aimed at (inject_refusal() reads the actor's zone) lets it through (a patch may pierce material, if it says so). The thick hide of some species is a roll made when it goes on.
-/datum/capability/lib/dose/proc/limb_open(datum/act/op/A)
+/datum/capability/lib/dose/proc/limb_open(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.target
 	var/mob/user = A.actor
 	var/atom/holder = A.holder
@@ -185,7 +185,7 @@ MSG_DEF(dose/dissolved, "You put %I% in %T%; it dissolves.", "%U% puts something
 	return OP_OK
 
 /// It is cut up into a powder that holds what it held.
-/datum/capability/lib/dose/proc/cut_up(datum/act/op/A)
+/datum/capability/lib/dose/proc/cut_up(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
 	var/atom/holder = A.holder

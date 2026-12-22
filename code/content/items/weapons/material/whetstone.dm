@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/whetstone)
 	configure(item_combat(force = 3))
 	op("refine", stack(/obj/item/stack/material, 5), label("Refine"), begins(MSG(whetstone/refining)), wait(7 SECONDS), then(PROC_REF(refined)))
 
-/obj/item/whetstone/proc/refined(datum/act/op/A)
+/obj/item/whetstone/proc/refined(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/stack/material/M = A.held
 	var/obj/item/SK
@@ -37,11 +37,11 @@ CAPABILITIES(/obj/item/whetstone)
 	var/sharpen_time = 100 as num
 	var/uses = 0 as num
 
-/obj/item/material/sharpeningkit/examine(mob/user, distance)
+/obj/item/material/sharpeningkit/examine(mob/user, distance as num)
 	. = ..()
 	. += "There [uses == 1 ? "is" : "are"] [uses] [material] [uses == 1 ? src.material.sheet_singular_name : src.material.sheet_plural_name] left for use."
 
-/obj/item/material/sharpeningkit/proc/setrepair()
+/obj/item/material/sharpeningkit/proc/setrepair() as null
 	repair_amount = material.strength * 0.1
 	repair_time = material.weight * 0.5
 	sharpen_time = material.weight * 3
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/material/sharpeningkit)
 	op("sharpen", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(sharpeningkit_interaction_item)))
 
 /// Old attackby. It never called ..(): any item stops here, but afterattack still follows.
-/obj/item/material/sharpeningkit/proc/sharpeningkit_interaction_item(datum/act/op/A)
+/obj/item/material/sharpeningkit/proc/sharpeningkit_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_PASS

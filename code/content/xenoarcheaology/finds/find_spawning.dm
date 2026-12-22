@@ -4,16 +4,22 @@
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "ano01"
 	var/find_type = 0 as num
+	/// Immutable projectile pools shared by all antique weapons. Keep the same selection order as the find rolls.
+	var/static/list/possible_laser_paths = antique_laser_projectiles() //: list(path /obj/item/projectile)
+	var/static/list/possible_bullet_paths = subtypesof(/obj/item/projectile/bullet) //: list(path /obj/item/projectile/bullet)
+
+/proc/antique_laser_projectiles() as /list /*returns: list(path /obj/item/projectile)*/
+	return subtypesof(/obj/item/projectile/beam) + /obj/item/projectile/ion + subtypesof(/obj/item/projectile/energy/floramut)
 
 /// Find spawning debug tool. Can be called on any /mob to spawn it at their location.
-/proc/artifact_spawn_debug_tool(mob/target, mob/user)
+/proc/artifact_spawn_debug_tool(mob/target, mob/user) as null
 	if(!target?.loc)
 		to_chat(user, "You need to select a mob with a proper LOC to spawn a minor artifact!")
 		return
 
 	open_request(user.client, /datum/prompt/number, TYPE_PROC_REF(/client, artifact_spawn_debug_chosen), answerer = user, subject = target, title = "Spawn Artifact", question = "Desired type to spawn. Consult xenoarcheaology.dm for the spawn list", timeout = 0)
 
-/client/proc/artifact_spawn_debug_chosen(datum/act/request/A)
+/client/proc/artifact_spawn_debug_chosen(datum/act/request/A) as null
 	var/mob/target = A.request.subject
 	if(!A.answer || isnull(A.answer.value) || !target?.loc)
 		return
@@ -28,7 +34,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 /// Materialize and decorate the excavated find after the proxy is initialized.
 /// Draws remain interleaved with child construction in their original order;
 /// a replacement spends the proxy just as INITIALIZE_HINT_QDEL did in InitAtom.
-/obj/item/archaeological_find/proc/excavate_find()
+/obj/item/archaeological_find/proc/excavate_find() as null
 	var/item_type = "object"
 	var/secondary_item_type = "object"
 	set_icon_state("unknown[rand(1,4)]")
@@ -45,7 +51,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 	var/become_anomalous = FALSE //This, simply put, gives the item either precursor or an arcane tech level, along with setting a random tech level to 4-7.
 
 	/// Used for the below material type generation code.
-	var/static/list/banned_materials = list(
+	var/static/list/banned_materials /*: list(path) */ = list(
 		/datum/material/flesh,
 		/datum/material/fluff,
 		/datum/material/darkglass,
@@ -134,7 +140,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_COIN)
 			//assuming there are 12 types of coins
 			var/chance = 8
-			for(var/type in typesof(/obj/item/coin))
+			for(var/type /*: path /obj/item/coin */ in typesof(/obj/item/coin))
 				if(prob(chance))
 					new_item = new type(src.loc)
 					break
@@ -155,7 +161,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_BEARTRAP)
 			item_type = "[pick("wicked","evil","byzantine","dangerous")] looking [pick("device","contraption","thing","trap")]"
 			apply_prefix = FALSE
-			var/list/possible_trap = list(/obj/item/beartrap,
+			var/list/possible_trap /*: list(path) */ = list(/obj/item/beartrap,
 			/obj/item/beartrap/hunting)
 
 			var/new_trap = pick(possible_trap)
@@ -217,15 +223,15 @@ CAPABILITIES(/obj/item/archaeological_find)
 			var/list/banned_sheet_materials = list(
 				// Include if you enable in the .dme /obj/item/stack/material/debug
 				)
-			var/obj/item/stack/new_metal = /obj/item/stack/material/supermatter
+			var/metal_type = /obj/item/stack/material/supermatter
 			for(var/x=1;x<=10;x++) //You got 10 chances to hit a metal that is NOT banned.
-				var/picked_metal = pick(possible_object_paths) //We select
-				if(picked_metal in banned_sheet_materials)
+				var/candidate_metal = pick(possible_object_paths) //We select
+				if(candidate_metal in banned_sheet_materials)
 					continue
 				else
-					new_metal = picked_metal
+					metal_type = candidate_metal
 					break
-			new_metal = new new_metal(src.loc)
+			var/obj/item/stack/new_metal = new metal_type(src.loc)
 			new_metal.set_amount(rand(5,45))
 			new_item = new_metal
 
@@ -303,7 +309,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			//arcane clothing
 			//Funnily enough, this was just helmets before I edited it, with no robes.
 			apply_prefix = FALSE
-			var/list/possible_headwear = list(/obj/item/clothing/head/culthood,
+			var/list/possible_headwear /*: list(path) */ = list(/obj/item/clothing/head/culthood,
 			/obj/item/clothing/head/culthood/magus,
 			/obj/item/clothing/head/culthood/alt,
 			/obj/item/clothing/head/helmet/space/cult)
@@ -332,7 +338,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_STOCKPARTS)
 			if(prob(30))
 				become_anomalous = TRUE
-			var/list/possible_spawns = typesof(/obj/item/stock_parts)
+			var/list/possible_spawns /*: list(path) */ = typesof(/obj/item/stock_parts)
 			possible_spawns -= /obj/item/stock_parts
 			possible_spawns -= /obj/item/stock_parts/subspace
 
@@ -349,13 +355,6 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(ARCHAEO_LASER)
 			//energy gun
 			var/obj/item/gun/energy/new_gun = new /obj/item/gun/energy/laser/xenoarch(src.loc)
-			var/possible_laser_paths = list()
-			possible_laser_paths += subtypesof(/obj/item/projectile/beam)
-			// possible_laser_paths += /obj/item/projectile/animate //Funny 'turns object into mimic' beam. Currently unticked in the .dme, but here in case it gets toggled!
-			possible_laser_paths += /obj/item/projectile/ion
-			possible_laser_paths += subtypesof(/obj/item/projectile/energy/floramut)
-			// THE BLACKLIST
-			// possible_laser_paths -= list(/obj/item/projectile/beam/pulse, /obj/item/projectile/beam/pulse/heavy, /obj/item/projectile/beam/final_option) //These are very very rare...Disabling the blacklist for now because the chance of finding them is so low that it feels like a nice treat when you DO find them. If it ends up being problemmatic, just reenable this line.
 			var/new_laser = pick(possible_laser_paths)
 			new_gun.projectile_type = new_laser
 			new_item = new_gun
@@ -383,11 +382,6 @@ CAPABILITIES(/obj/item/archaeological_find)
 			new_gun.set_caliber("[pick(".357", "12g", ".38", "7.62mm", ".38", "9mm", "10mm", ".45", "5.45mm", "7.62mm")]") //A list of gun calibers that are obtainable.
 			additional_desc = "[pick("A dusty engraving on the side says" + span_bold("[new_gun.caliber]") + " The ammo slot seems like it'd only fit single shells at a time.",\
 			"The gun's barrel has " + span_bold("[new_gun.caliber]") + " barely visible on it. The ammo slot seems like it'd only fit single shells at a time.")]"
-			var/possible_bullet_paths = list()
-			possible_bullet_paths += subtypesof(/obj/item/projectile/bullet) //As funny as it would be to have your pistol shoot pulse rifle rounds, sorry.
-			//You COULD add a bullet blacklist here. Look at the material code below if you want an example of how to do so.
-			//During testing I found nothing EXTRAORDINARILY gamebreaking (although supermatter fuel rod gun rounds were VERY comical, but still obtainable in game)
-			//But maybe someone will add in a projectile/bullet/admin_instakills_you that needs to be blacklisted!
 			var/new_bullet = pick(possible_bullet_paths)
 			new_gun.projectile_type = new_bullet //Instead, you can get anything from chem darts to rifle rounds to everything in between.
 
@@ -408,7 +402,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			//new_item = new /obj/item/fossil/base(src.loc)
 
 			//the replacement item propogation isn't working, and it's messy code anyway so just do it here
-			var/list/candidates = list(/obj/item/fossil/bone = 9,/obj/item/fossil/skull = 3,
+			var/list/candidates /*: list(path = num) */ = list(/obj/item/fossil/bone = 9,/obj/item/fossil/skull = 3,
 			/obj/item/fossil/skull/horned = 2)
 			var/spawn_type = pickweight(candidates)
 			new_item = new spawn_type(src.loc)
@@ -487,11 +481,11 @@ CAPABILITIES(/obj/item/archaeological_find)
 			"It doesn't look human.")
 			apply_image_decorations = FALSE
 			apply_material_decorations = FALSE
-			var/list/possible_plasma_vessel = list(/obj/item/organ/internal/xenos/plasmavessel,
+			var/list/possible_plasma_vessel /*: list(path) */ = list(/obj/item/organ/internal/xenos/plasmavessel,
 			/obj/item/organ/internal/xenos/plasmavessel/queen,
 			/obj/item/organ/internal/xenos/plasmavessel/sentinel,
 			/obj/item/organ/internal/xenos/plasmavessel/hunter)
-			var/list/possible_organ = list(/obj/item/organ/internal/xenos/acidgland,
+			var/list/possible_organ /*: list(path) */ = list(/obj/item/organ/internal/xenos/acidgland,
 			/obj/item/organ/internal/xenos/hivenode,
 			/obj/item/organ/internal/xenos/resinspinner)
 
@@ -519,7 +513,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			apply_prefix = FALSE
 			apply_material_decorations = FALSE
 
-			var/list/alien_tool = list(
+			var/list/alien_tool /*: list(path) */ = list(
 				/obj/item/multitool/alien,
 				/obj/item/stack/cable_coil/alien,
 				/obj/item/tool/crowbar/alien,
@@ -537,7 +531,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 				/obj/item/surgical/surgicaldrill/alien,
 				/obj/item/cell/device/weapon/recharge/alien,
 			)
-			var/list/alien_clothes = list(
+			var/list/alien_clothes /*: list(path) */ = list(
 				/obj/item/clothing/suit/armor/alien,
 				/obj/item/clothing/head/helmet/alien,
 				/obj/item/clothing/head/psy_crown/wrath,
@@ -554,7 +548,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 
 		if(ARCHAEO_ALIEN_BOAT)
 			// Alien boats.
-			var/list/boat_types = list(
+			var/list/boat_types /*: list(path) */ = list(
 				/obj/vehicle/boat,
 				/obj/vehicle/boat/dragon
 				)
@@ -578,7 +572,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 			// Imperion circuit.
 			apply_prefix = FALSE
 			apply_image_decorations = FALSE
-			var/list/possible_circuits = subtypesof(/obj/item/circuitboard/mecha/imperion)
+			var/list/possible_circuits /*: list(path) */ = subtypesof(/obj/item/circuitboard/mecha/imperion)
 			var/new_type = pick(possible_circuits)
 			new_item = new new_type(src.loc)
 			name = new_item.name
@@ -598,7 +592,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 
 		if(ARCHAEO_BATTERY)
 			// Battery!
-			var/list/possible_paths = subtypesof(/obj/item/cell)
+			var/list/possible_paths /*: list(path) */ = subtypesof(/obj/item/cell)
 			possible_paths -= /obj/item/cell/standin
 			var/new_path = pick(possible_paths)
 			new_item = new new_path(src.loc)
@@ -783,7 +777,7 @@ CAPABILITIES(/obj/item/archaeological_find)
 		if(secondary_item)
 			secondary_item.desc = "A [material_descriptor ? "[material_descriptor] " : ""][secondary_item_type] made of [source_material], all craftsmanship is of [pick("the lowest","low","average","high","the highest")] quality."
 
-		var/list/descriptors = list()
+		var/list/descriptors /*: list(text) */ = list()
 		if(prob(30))
 			descriptors.Add("is encrusted with [pick("","synthetic ","multi-faceted ","uncut ","sparkling ") + pick("rubies","emeralds","diamonds","opals","lapiz lazuli")]")
 		if(prob(30))
@@ -858,8 +852,9 @@ CAPABILITIES(/obj/item/archaeological_find)
 		//Add the component that allows for deconstruction for points.
 		new_item.make_deconstructable_research(techweb_points = rand(20,60), techweb_point_type = TECHWEB_POINT_TYPE_GENERIC)
 
-		var/turf/simulated/mineral/T = get_turf(new_item)
-		if(istype(T))
+		var/turf/base_turf = get_turf(new_item)
+		if(istype(base_turf, /turf/simulated/mineral))
+			var/turf/simulated/mineral/T = base_turf
 			T.last_find_name = new_item.name
 		if(secondary_item) //Is this part of a set?
 			if(talkative)

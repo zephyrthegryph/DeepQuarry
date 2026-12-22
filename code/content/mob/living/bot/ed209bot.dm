@@ -99,7 +99,7 @@ MSG_DEF_SELF(stage/ed209/swapped, "It has been made into an SL-ED-209 assembly."
 MSG_DEF_SELF(ed209/start_attach_gun, "Now attaching the gun to the frame...")
 
 /// The ED-209 ladder from its armor to its wiring, which the SL-ED-209 assembly shares.
-/proc/ed209_body()
+/proc/ed209_body() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		stage(STAGE_ED209_ARMOURED, item(/obj/item/clothing/suit/storage/vest), consumes(), wait(0), then(TYPE_PROC_REF(/obj/item/secbot_assembly/ed209_assembly, vest_added)), undo = NO_UNDO),
 		stage(STAGE_ED209_SHIELDED, tool(TOOL_WELDER), wait(0), then(TYPE_PROC_REF(/obj/item/secbot_assembly/ed209_assembly, vest_welded)), undo = NO_UNDO),
@@ -108,7 +108,7 @@ MSG_DEF_SELF(ed209/start_attach_gun, "Now attaching the gun to the frame...")
 		stage(STAGE_ED209_WIRED, stack(/obj/item/stack/cable_coil, 1), wait(4 SECONDS), begins(MSG(bot_frame/start_wire)), then(TYPE_PROC_REF(/obj/item/secbot_assembly/ed209_assembly, wired_up)), undo = NO_UNDO))
 
 /// Fixing the gun to the frame, which the SL-ED-209 assembly shares.
-/proc/ed209_gun_attached()
+/proc/ed209_gun_attached() as /datum/entry
 	return stage(STAGE_ED209_ARMED, tool(TOOL_SCREWDRIVER), wait(4 SECONDS), begins(MSG(ed209/start_attach_gun)), then(TYPE_PROC_REF(/obj/item/secbot_assembly/ed209_assembly, gun_attached)), undo = NO_UNDO)
 
 CAPABILITIES(/obj/item/secbot_assembly/ed209_assembly)
@@ -119,19 +119,19 @@ CAPABILITIES(/obj/item/secbot_assembly/ed209_assembly)
 		stage(STAGE_ED209_FINISHED, item(/obj/item/cell), consumes(), wait(0), then(PROC_REF(finished)), undo = NO_UNDO),
 		stage(STAGE_ED209_SWAPPED, item(/obj/item/gun/energy/taser/xeno), consumes(), wait(0), then(PROC_REF(swapped_to_slime)), from = STAGE_ED209_WIRED, undo = NO_UNDO))
 
-/obj/item/secbot_assembly/ed209_assembly/proc/vest_added(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/vest_added(datum/act/op/A) as num
 	name = "vest/legs/frame assembly"
 	set_item_state("ed209_shell")
 	set_icon_state("ed209_shell")
 	to_chat(A.actor, span_notice("You add the armor to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/ed209_assembly/proc/vest_welded(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/vest_welded(datum/act/op/A) as num
 	name = "shielded frame assembly"
 	to_chat(A.actor, span_notice("You welded the vest to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/ed209_assembly/proc/helmet_added(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/helmet_added(datum/act/op/A) as num
 	name = "covered and shielded frame assembly"
 	set_item_state("ed209_hat")
 	set_icon_state("ed209_hat")
@@ -145,29 +145,29 @@ CAPABILITIES(/obj/item/secbot_assembly/ed209_assembly)
 	to_chat(A.actor, span_notice("You add the prox sensor to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/ed209_assembly/proc/wired_up(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/wired_up(datum/act/op/A) as num
 	name = "wired ED-209 assembly"
 	to_chat(A.actor, span_notice("You wire the ED-209 assembly."))
 	return OP_OK
 
 /// A xenotaser belongs to the SL-ED-209 assembly: the plain taser step does not take one.
-/obj/item/secbot_assembly/ed209_assembly/proc/plain_taser_held(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/plain_taser_held(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, /obj/item/gun/energy/taser) && !istype(A.held, /obj/item/gun/energy/taser/xeno)) ? null : /datum/msg/req_failed
 
-/obj/item/secbot_assembly/ed209_assembly/proc/taser_added(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/taser_added(datum/act/op/A) as num
 	name = "taser ED-209 assembly"
 	set_item_state("ed209_taser")
 	set_icon_state("ed209_taser")
 	to_chat(A.actor, span_notice("You add [A.held] to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/ed209_assembly/proc/gun_attached(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/gun_attached(datum/act/op/A) as num
 	name = "armed [name]"
 	to_chat(A.actor, span_notice("Taser gun attached."))
 	return OP_OK
 
 /// A xenotaser at the wired stage swaps the assembly for the SL-ED-209 kind, which picks up at its gun stage.
-/obj/item/secbot_assembly/ed209_assembly/proc/swapped_to_slime(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/proc/swapped_to_slime(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You add [A.held] to [src]."))
 	var/turf/where = get_turf(src)
 	var/obj/item/secbot_assembly/ed209_assembly/slime/slime_assembly = new(where)

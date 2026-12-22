@@ -71,8 +71,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/shantak/leader)
 	op("rally_pack", menu(button = "Rally Pack", bind = "ability_rally_pack", desc = "Commands your fellow packmembers to follow you, the leader."), label("Rally Pack"), needs(req_self()), then(PROC_REF(rally_pack_op)))
 
 /// Commands the packmembers within earshot to follow the leader.
-/mob/living/simple_mob/animal/sif/shantak/leader/proc/rally_pack()
-	for(var/mob/living/simple_mob/animal/sif/shantak/S in hearers(7, src))
+/mob/living/simple_mob/animal/sif/shantak/leader/proc/rally_pack() as null
+	for(var/mob/living/simple_mob/animal/sif/shantak/S in exterior_hearers(7, src))
 		if(istype(S, /mob/living/simple_mob/animal/sif/shantak/leader)) // Leaders won't follow other leaders. Also avoids trying to follow ourselves.
 			continue
 		if(!S.ai_brain)
@@ -82,7 +82,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/shantak/leader)
 		var/datum/ai_brain/AI = S.ai_brain
 		AI.set_follow(src)
 
-/mob/living/simple_mob/animal/sif/shantak/leader/proc/rally_pack_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/shantak/leader/proc/rally_pack_op(datum/act/op/A) as null
 	rally_pack()
 
 // Variant that automatically commands nearby allies to follow it when created.
@@ -90,7 +90,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/shantak/leader)
 CAPABILITIES(/mob/living/simple_mob/animal/sif/shantak/leader/autofollow)
 	after_init(0, then(PROC_REF(rally_on_arrival))) // once the map around it has loaded: its pack is there
 
-/mob/living/simple_mob/animal/sif/shantak/leader/autofollow/proc/rally_on_arrival(datum/act/timer/A)
+/mob/living/simple_mob/animal/sif/shantak/leader/autofollow/proc/rally_on_arrival(datum/act/timer/A) as null
 	rally_pack()
 
 // These ones only retaliate. Used for PoIs.

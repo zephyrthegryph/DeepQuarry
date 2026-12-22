@@ -8,7 +8,7 @@
 
 STATIC_ENTRY(movable_motion)
 
-/proc/movable_motion(throw_speed = null, icon_height = null, does_spin = null, unacidable = null, cone_x = null, cone_y = null, blocks_emissive = null, throw_range = null, lifecycle_lifetime = null) as /datum/entry
+/proc/movable_motion(throw_speed = null as num, icon_height = null as num, does_spin = null as num, unacidable = null as num, cone_x = null, cone_y = null as num, blocks_emissive = null as num, throw_range = null as num, lifecycle_lifetime = null as num) as /datum/entry
 	return entry_make(ENTRY_MOVABLE_MOTION, null, list("throw_speed" = throw_speed, "icon_height" = icon_height, "does_spin" = does_spin, "unacidable" = unacidable, "cone_x" = cone_x, "cone_y" = cone_y, "blocks_emissive" = blocks_emissive, "throw_range" = throw_range, "lifecycle_lifetime" = lifecycle_lifetime))
 
 /datum/type_trait/movable_motion
@@ -16,8 +16,8 @@ STATIC_ENTRY(movable_motion)
 	var/icon_height = 32 as num
 	var/does_spin = TRUE as num
 	var/unacidable = TRUE as num
-	var/cone_x = null
-	var/cone_y = null
+	var/cone_x = null //: num|null
+	var/cone_y = null //: num|null
 	var/blocks_emissive = EMISSIVE_BLOCK_NONE as num
 	var/throw_range = 7 as num
 	var/lifecycle_lifetime = 0 as num
@@ -51,29 +51,29 @@ READS_AS(/proc/motion_of, MOVABLE_MOTION_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_MOVABLE_MOTION)
 
-/atom/movable/proc/set_throw_speed(value)
+/atom/movable/proc/set_throw_speed(value as num) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "throw_speed", value)
 
-/atom/movable/proc/set_icon_expected_height(value)
+/atom/movable/proc/set_icon_expected_height(value /*: num */) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "icon_height", value)
 
-/atom/movable/proc/set_does_spin(value)
+/atom/movable/proc/set_does_spin(value /*: num */) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "does_spin", value)
 
-/atom/movable/proc/set_unacidable(value)
+/atom/movable/proc/set_unacidable(value as num) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "unacidable", value)
 
-/atom/movable/proc/set_light_cone_x_offset(value)
+/atom/movable/proc/set_light_cone_x_offset(value) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "cone_x", value)
 
-/atom/movable/proc/set_light_cone_y_offset(value)
+/atom/movable/proc/set_light_cone_y_offset(value /*: num */) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "cone_y", value)
 
-/atom/movable/proc/set_blocks_emissive(value)
+/atom/movable/proc/set_blocks_emissive(value /*: num */) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "blocks_emissive", value)
 
-/atom/movable/proc/set_throw_range(value)
+/atom/movable/proc/set_throw_range(value as num) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "throw_range", value)
 
-/atom/movable/proc/set_lifecycle_lifetime(value)
+/atom/movable/proc/set_lifecycle_lifetime(value /*: num */) as num
 	return set_trait(src, ENTRY_MOVABLE_MOTION, "lifecycle_lifetime", value)

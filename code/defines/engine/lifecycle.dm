@@ -49,7 +49,8 @@
 #define DESTROY_STEP_POSTCONDITION 15
 #define DESTROY_STEP_COUNT 15
 /// The LIFECYCLE_PHASE_* each step belongs to (timing and destroy_phase).
-#define DESTROY_STEP_PHASE(step) (list(LIFECYCLE_PHASE_GUARD, LIFECYCLE_PHASE_GUARD, LIFECYCLE_PHASE_MIND, LIFECYCLE_PHASE_UNBIND, LIFECYCLE_PHASE_DEMATERIALIZE, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_LINKS, LIFECYCLE_PHASE_TEARDOWN, LIFECYCLE_PHASE_EFFECTS, LIFECYCLE_PHASE_DESTROY, LIFECYCLE_PHASE_EFFECTS, LIFECYCLE_PHASE_SCRUB, LIFECYCLE_PHASE_SCRUB)[step])
+#define DESTROY_STEP_PHASES list(LIFECYCLE_PHASE_GUARD, LIFECYCLE_PHASE_GUARD, LIFECYCLE_PHASE_MIND, LIFECYCLE_PHASE_UNBIND, LIFECYCLE_PHASE_DEMATERIALIZE, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_CONTENTS, LIFECYCLE_PHASE_LINKS, LIFECYCLE_PHASE_TEARDOWN, LIFECYCLE_PHASE_EFFECTS, LIFECYCLE_PHASE_DESTROY, LIFECYCLE_PHASE_EFFECTS, LIFECYCLE_PHASE_SCRUB, LIFECYCLE_PHASE_SCRUB)
+#define DESTROY_STEP_PHASE(step) (DESTROY_STEP_PHASES[step])
 #define DESTROY_STEP_NAME(step) (list("guard", "leave registries", "mind", "unbind", "dematerialize", "contents: resolve slots", "contents: spill owned", "contents: check released", "links", "teardown", "effects", "destroy", "effects after", "scrub", "postcondition")[step])
 
 // ---- Declared references ----
@@ -83,13 +84,13 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 // A test build treats an unforced qdel() of a kept type as a bug: a kept type is "never deleted", so something that deletes one means the mark is
 // wrong (and its holders keep an object they believe is gone). A test that checks the refusal itself sets GLOB.lifecycle_keep_expected first.
-GLOBAL_VAR_INIT(lifecycle_keep_expected, FALSE)
-#define LIFECYCLE_KEEP_UNLESS_FORCED(PATH) ##PATH/lifecycle_keep(force) { if(!force && !GLOB.lifecycle_keep_expected) { stack_trace("unforced qdel() of [type], which is marked LIFECYCLE_KEEP_UNLESS_FORCED: nothing may delete it, or the mark is wrong"); } return !force; }
+GLOBAL_VAR_INIT(lifecycle_keep_expected, FALSE) //: num|null
+#define LIFECYCLE_KEEP_UNLESS_FORCED(PATH) ##PATH/lifecycle_keep(force as num) { if(!force && !GLOB.lifecycle_keep_expected) { stack_trace("unforced qdel() of [type], which is marked LIFECYCLE_KEEP_UNLESS_FORCED: nothing may delete it, or the mark is wrong"); } return !force; }
 #else
-#define LIFECYCLE_KEEP_UNLESS_FORCED(PATH) ##PATH/lifecycle_keep(force) { return !force; }
+#define LIFECYCLE_KEEP_UNLESS_FORCED(PATH) ##PATH/lifecycle_keep(force as num) { return !force; }
 #endif
 /// PATH refuses every qdel(), forced or not.
-#define LIFECYCLE_KEEP_ALWAYS(PATH) ##PATH/lifecycle_keep(force) { return TRUE; }
+#define LIFECYCLE_KEEP_ALWAYS(PATH) ##PATH/lifecycle_keep(force as num) { return TRUE; }
 
 /// datum_flags bit (bits 0 to 3 are code/defines/base/flags.dm's): the atom's own init frame past Initialize() is open (its setup() hooks, or a map-loaded
 /// atom's after_init() entries waiting for the load frame): init_open_begin()/init_open_end(), code/engine/change/refresh.dm.
@@ -102,3 +103,7 @@ GLOBAL_VAR_INIT(lifecycle_keep_expected, FALSE)
 /// datum_flags bit: a fresh atom of the boot map load is held out of every queue until its type's look verdict is known (boot_created_hold(), code/engine/change/look_stamp.dm).
 /// A mark of a held atom does nothing; the boot settle marks it once, or drops it when its type's default look is empty.
 #define DF_BOOT_HELD (1<<7)
+/// A private builder owns the end of this child init frame until the complete tree is checked.
+#define DF_TREE_BIRTH (1<<8)
+/// Factory requested private initialization. Consumed before building any children.
+#define DF_PRIVATE_ROOT (1<<9)

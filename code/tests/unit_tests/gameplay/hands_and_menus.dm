@@ -53,7 +53,7 @@
 	TEST_ASSERT(!length(dead), "menu lines that did nothing when picked: [jointext(dead, ", ")] (menu: [json_encode(names)])")
 
 /// Picks `op_key` on `target` and returns what observably happened, or null for nothing.
-/datum/unit_test/gameplay/wall_menu/proc/did_something(mob/living/carbon/human/H, turf/target, op_key)
+/datum/unit_test/gameplay/wall_menu/proc/did_something(mob/living/carbon/human/H, turf/target, op_key) as text
 	var/chat_before = length(chat(H))
 	var/prompts_before = length(GLOB.test_prompts)
 	var/look_before = target.appearance

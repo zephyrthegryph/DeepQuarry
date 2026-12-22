@@ -2,24 +2,28 @@ import { useBackend } from 'tgui/backend';
 import { Box, LabeledList, Section } from 'tgui-core/components';
 import type { PdaActions } from '../../generated/Pda';
 
+// A coordinate is a number, or a far exterior page's "page:cell" text.
+type Coord = number | string;
+
 type Data = {
   janitor: {
-    user_loc: { x: number; y: number };
-    mops: { x: number; y: number; dir: string; status: string }[] | null;
+    // null: the PDA has no position.
+    user_loc: { x: Coord; y: Coord } | null;
+    mops: { x: Coord; y: Coord; dir: string; status: string }[] | null;
     buckets:
       | {
-          x: number;
-          y: number;
+          x: Coord;
+          y: Coord;
           dir: string;
           volume: number;
           max_volume: number;
         }[]
       | null;
-    cleanbots: { x: number; y: number; dir: string; status: string }[] | null;
+    cleanbots: { x: Coord; y: Coord; dir: string; status: string }[] | null;
     carts:
       | {
-          x: number;
-          y: number;
+          x: Coord;
+          y: Coord;
           dir: string;
           volume: number;
           max_volume: number;
@@ -37,11 +41,11 @@ export const pda_janitor = (props) => {
     <Box>
       <LabeledList>
         <LabeledList.Item label="Current Location">
-          {(janitor.user_loc.x === 0 && <Box color="bad">Unknown</Box>) || (
+          {(janitor.user_loc && (
             <Box>
               {janitor.user_loc.x} / {janitor.user_loc.y}
             </Box>
-          )}
+          )) || <Box color="bad">Unknown</Box>}
         </LabeledList.Item>
       </LabeledList>
       <Section title="Mop Locations">

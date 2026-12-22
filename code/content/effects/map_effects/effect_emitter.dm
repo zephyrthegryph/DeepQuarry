@@ -1,22 +1,22 @@
 // Creates effects like smoke clouds every so often.
 /obj/effect/map_effect/interval/effect_emitter
 	var/datum/effect/effect/system/effect_system = null
-	var/effect_system_type = null // Which effect system to attach.
+	var/effect_system_type = null /* Which effect system to attach. */ //: path|null
 
 	var/effect_amount = 10 as num				// How many effect objects to create on each interval.  Note that there's a hard cap on certain effect_systems.
 	var/effect_cardinals_only = FALSE as num	// If true, effects only move in GLOB.cardinal directions.
-	var/effect_forced_dir = null		// If set, effects emitted will always move in this direction.
+	var/effect_forced_dir = null		/* If set, effects emitted will always move in this direction. */ //: num|null
 
 CAPABILITIES(/obj/effect/map_effect/interval/effect_emitter)
 	setup(PROC_REF(attach_emitter_system))
 	owns_one(nameof(effect_system), /datum/effect/effect/system, starts = nameof(effect_system_type), starts_args = NO_LOC)
 
-/obj/effect/map_effect/interval/effect_emitter/proc/attach_emitter_system()
+/obj/effect/map_effect/interval/effect_emitter/proc/attach_emitter_system() as null
 	if(effect_system)
 		effect_system.attach(src)
 		configure_effects()
 
-/obj/effect/map_effect/interval/effect_emitter/proc/configure_effects()
+/obj/effect/map_effect/interval/effect_emitter/proc/configure_effects() as null
 	effect_system.set_up(effect_amount, effect_cardinals_only, src.loc, effect_forced_dir)
 
 /obj/effect/map_effect/interval/effect_emitter/trigger()

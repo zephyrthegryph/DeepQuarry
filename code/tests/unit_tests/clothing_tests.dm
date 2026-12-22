@@ -2,7 +2,7 @@
 /// MIGHT REQUIRE BIGGER REWORK
 
 /// get_worn_icon_state() reports the worn-icon data it built for a human (under UNIT_TESTS only): the test above reads it.
-ACTION(unittest_data, data_, FIXED, notice = /datum/notice/unittest_data)
+ACTION(unittest_data, data_ /*: json */, FIXED, notice = /datum/notice/unittest_data)
 
 /// Test that checks if all clothing is valid
 /datum/unit_test/all_clothing_shall_be_valid
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 	if(failed)
 		TEST_NOTICE(src, "[failed] /obj/item/clothing item(s) have data-quality notices (missing sprites or protection-flag style). Non-blocking content backlog; see notices above.")
 
-/datum/unit_test/all_clothing_shall_be_valid/proc/test_clothing(obj/item/clothing/C,obj/storage)
+/datum/unit_test/all_clothing_shall_be_valid/proc/test_clothing(obj/item/clothing/C,obj/storage) as num
 	var/failed = FALSE
 
 	// Constraint parity (moved here from constraint_parity/suit_storage so
@@ -180,7 +180,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 					failed = TRUE
 	return failed
 
-/datum/unit_test/all_clothing_shall_be_valid/proc/get_signal_data(datum/act/notice/N)
+/datum/unit_test/all_clothing_shall_be_valid/proc/get_signal_data(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/unittest_data/event = N
 	var/list/data = event.data_ || list()
@@ -251,7 +251,7 @@ CAPABILITIES(/datum/unit_test/all_clothing_shall_be_valid)
 		covered_slots |= slots
 	return selected
 /// Both tiers use the same candidate set and hood/material exclusions.
-/datum/unit_test/all_clothing_shall_be_valid/proc/clothing_candidates()
+/datum/unit_test/all_clothing_shall_be_valid/proc/clothing_candidates() as /list
 	var/list/scan = subtypesof(/obj/item/clothing)
 	scan -= typesof(/obj/item/clothing/head/hood)
 	scan -= /obj/item/clothing/suit/armor/material

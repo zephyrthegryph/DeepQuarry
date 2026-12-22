@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/projectile/bullet/gyro)
 	configure(item_combat(injury_kind = INJURY_CUT))
 	configure(item_combat(sharp = TRUE, edge = TRUE))
 
-/obj/item/projectile/bullet/gyro/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/bullet/gyro/on_hit(atom/target, blocked = 0 as num)
 	explosion(target, -1, 0, 2, 0, 0) // Don't spam admins
 	..()
 
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/projectile/temp)
 	configure(item_combat(injury_kind = INJURY_BURN))
 	configure(light_glow(range = 2, power = 0.5, color = "#55AAFF"))
 
-/obj/item/projectile/temp/on_hit(atom/target, blocked = FALSE)
+/obj/item/projectile/temp/on_hit(atom/target, blocked = FALSE as num)
 	..()
 	if(isliving(target))
 		var/mob/living/L = target
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/item/projectile/temp)
 			A.ex_act(2)
 			play_sfx(src, SFX_EFFECTS_METEORIMPACT)
 
-			for(var/mob/M in range(10, src))
+			for(var/mob/M in exterior_range(10, src))
 				if(!M.stat && !isAI(M))
 					shake_camera(M, 3, 1)
 			spent(src)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/projectile/energy/floramut)
 	configure(item_combat(injury_kind = INJURY_TOXIN))
 	configure(light_glow(range = 2, power = 0.5, color = "#33CC00"))
 
-/obj/item/projectile/energy/floramut/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/energy/floramut/on_hit(atom/target, blocked = 0 as num)
 	var/mob/living/M = target
 	if(ishuman(target))
 		var/mob/living/carbon/human/H = M
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/item/projectile/energy/floramut)
 			if(prob(15))
 				M.apply_effect((rand(30,80)),IRRADIATE)
 				M.status_at_least(STAT_WEAKENED, 5)
-				for (var/mob/V in viewers(src))
+				for (var/mob/V in exterior_viewers(src))
 					V.show_message(span_red("[M] writhes in pain as [M.p_their()] vacuoles boil."), 3, span_red("You hear the crunching of leaves."), 2)
 			if(prob(35))
 				if(prob(80))
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/item/projectile/energy/florayield)
 	configure(item_combat(injury_kind = INJURY_TOXIN))
 	configure(light_glow(range = 2, power = 0.5, color = "#FFFFFF"))
 
-/obj/item/projectile/energy/florayield/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/energy/florayield/on_hit(atom/target, blocked = 0 as num)
 	var/mob/living/M = target
 	if(ishuman(target)) //These rays make plantmen fat.
 		var/mob/living/carbon/human/H = M
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/projectile/energy/floraprune)
 	configure(item_combat(injury_kind = INJURY_TOXIN))
 	configure(light_glow(range = 2, power = 0.5, color = "#FFFFFF"))
 
-/obj/item/projectile/energy/floraprune/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/energy/floraprune/on_hit(atom/target, blocked = 0 as num)
 	var/mob/living/M = target
 	if(ishuman(target)) //Make plantpeople thin, seeing as we're removing reagents from actual plants
 		var/mob/living/carbon/human/H = M
@@ -243,7 +243,7 @@ CAPABILITIES(/obj/item/projectile/energy/floraprune)
 	combustion = FALSE
 	hud_state = "electrothermal"
 
-/obj/item/projectile/beam/mindflayer/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/mindflayer/on_hit(atom/target, blocked = 0 as num)
 	if(ishuman(target))
 		var/mob/living/carbon/human/M = target
 		M.status_at_least(STAT_CONFUSED, rand(5,8))
@@ -272,7 +272,7 @@ CAPABILITIES(/obj/item/projectile/chameleon)
 CAPABILITIES(/obj/item/projectile/bola)
 	configure(item_combat(embed_chance = 0, injury_kind = INJURY_PAIN))
 
-/obj/item/projectile/bola/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/bola/on_hit(atom/target, blocked = 0 as num)
 	if(ishuman(target))
 		var/mob/living/carbon/human/human_target = target
 		for(var/obj/item/clothing/cloth in list(human_target.get_equipped_item(SLOT_ID_SUIT), human_target.get_equipped_item(SLOT_ID_UNIFORM), human_target.get_equipped_item(SLOT_ID_SHOES))) //Check if we have a thick material covering our feet.
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/item/projectile/bola)
 CAPABILITIES(/obj/item/projectile/webball)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/webball/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/webball/on_hit(atom/target, blocked = 0 as num)
 	if(isturf(target.loc))
 		var/obj/effect/spider/stickyweb/W = locate_within(get_turf(target), /obj/effect/spider/stickyweb)
 		if(!W && prob(75))
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/projectile/webball)
 CAPABILITIES(/obj/item/projectile/beam/tungsten)
 	configure(light_glow(range = 4, power = 3, color = "#3300ff"))
 
-/obj/item/projectile/beam/tungsten/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/tungsten/on_hit(atom/target, blocked = 0 as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		L.apply_body_effect(/datum/body_effect/grievous_wounds, 30 SECONDS)
@@ -378,7 +378,7 @@ CAPABILITIES(/obj/item/projectile/beam/tungsten)
 		after(A, 2 SECONDS, GLOBAL_PROC_REF(delayed_blast_beyond), with = list(A, blast_dir))
 	..()
 
-/obj/item/projectile/beam/tungsten/Bump(atom/A, forced=0)
+/obj/item/projectile/beam/tungsten/Bump(atom/A, forced=0 as num)
 	if(istype(A, /obj/structure/window)) //It does not pass through windows. It pulverizes them.
 		var/obj/structure/window/W = A
 		W.shatter()
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/item/projectile/beam/tungsten)
 	..()
 
 /// A tungsten beam's delayed blast, one step past the wall it struck.
-/proc/delayed_blast_beyond(atom/A, blast_dir)
+/proc/delayed_blast_beyond(atom/A, blast_dir) as null
 	var/blastloc = get_step(A, blast_dir)
 	if(blastloc)
 		explosion(blastloc, -1, -1, 2, 3)

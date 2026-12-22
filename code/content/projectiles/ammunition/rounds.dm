@@ -283,7 +283,7 @@ CAPABILITIES(/obj/item/ammo_casing/a12g/stunshell)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(stunshell_emp_fry)))
 
 /// A pulse can fry the shell's payload.
-/obj/item/ammo_casing/a12g/stunshell/proc/stunshell_emp_fry(datum/act/A)
+/obj/item/ammo_casing/a12g/stunshell/proc/stunshell_emp_fry(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(prob(100/packet.severity))

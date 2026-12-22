@@ -3,7 +3,7 @@
 	return link_get(M, LK_POSSESSING)
 
 /// Possesses object O, or releases it with null.
-/proc/set_possessed_obj(mob/M, obj/O)
+/proc/set_possessed_obj(mob/M, obj/O) as /datum
 	return link_set_one(M, LK_POSSESSING, O)
 
 ADMIN_VERB_AND_CONTEXT_MENU(possess, R_POSSESS, "Possess Obj", "Possess an object.", ADMIN_CATEGORY_GAME, obj/O as obj in world)

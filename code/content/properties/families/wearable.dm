@@ -8,7 +8,7 @@
 	/// SLOT_* bit.
 	var/flag = 0 as num
 
-/datum/property_provider/type_var/tag/slot_flag/read_initial(path)
+/datum/property_provider/type_var/tag/slot_flag/read_initial(path /*: path */)
 	var/obj/item/I = path
 	var/datum/type_trait/item_worn/worn = worn_of_type(I.type)
 	return worn.slots & flag
@@ -172,7 +172,7 @@
 	property = TAG_WEAR_OVER
 	applies_to = /obj/item
 
-/datum/property_provider/type_var/tag/wear_over/read_initial(path)
+/datum/property_provider/type_var/tag/wear_over/read_initial(path /*: path */)
 	return ispath(path, /obj/item/clothing/gloves) || ispath(path, /obj/item/clothing/shoes/magboots) || ispath(path, /obj/item/clothing/shoes/leg_guard)
 
 /datum/property_provider/type_var/tag/slot_flag/read_keys(datum/D)

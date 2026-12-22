@@ -11,7 +11,7 @@
 	TEST_ASSERT(glow_of(light).range > 0, "a floodlight that is on with a charged cell casts light")
 	check()
 
-/datum/unit_test/floodlight_light/proc/check()
+/datum/unit_test/floodlight_light/proc/check() as null
 	return
 
 /datum/unit_test/floodlight_light/switched_off

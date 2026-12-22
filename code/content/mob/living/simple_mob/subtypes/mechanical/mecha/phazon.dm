@@ -37,7 +37,7 @@
 
 	projectiletype = /obj/item/projectile/bullet/rifle/a545/ap
 
-/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -47,7 +47,7 @@
 		if(I_GRAB) // Micro-singulo
 			launch_microsingularity(A)
 
-/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/electric_defense(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -64,7 +64,7 @@
 	new /obj/effect/explosion(T) // Weak explosions don't produce this on their own, apparently.
 	explosion(T, 1, 1, 1, adminlog = FALSE)
 
-/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/launch_rockets(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -81,7 +81,7 @@
 	new /obj/effect/explosion(T) // Weak explosions don't produce this on their own, apparently.
 	empulse(T, 1, 2, 3, 4)
 
-/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/combat/phazon/advanced/proc/launch_microsingularity(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)

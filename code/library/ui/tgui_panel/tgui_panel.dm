@@ -14,7 +14,7 @@
 	var/initialized_at = 0 as num
 	var/oldchat = FALSE as num
 	/// A long entry's packets received so far (speech.dm handle_packets()).
-	var/tmp/list/partial_packets
+	var/tmp/list/partial_packets //: list(text = list(text))
 	/// Each client notifies on protected playback, so this prevents spamming admins.
 	var/static/admins_warned = 0 as num // COOLDOWN, shared by every panel
 	/// This client's budget for tgui.log (allow_client_log()): the minute's window, what it let through, what it turned away.
@@ -30,7 +30,7 @@ CAPABILITIES(/datum/tgui_panel)
 /datum/tgui_window/panel
 	var/instance as text|null
 	var/subscribed_document as text|null
-	var/list/previous_instances
+	var/list/previous_instances //: list(text)
 
 /// Startup errors and telemetry may precede the column bundle's subscription.
 /// Keep the queue and the silent-page watch intact until that document is ready.
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/tgui_panel)
 	if(document_id && subscribed_document == document_id)
 		return ..()
 
-/datum/tgui_window/panel/on_message(type, payload, href_list)
+/datum/tgui_window/panel/on_message(type as text, payload, href_list)
 	if(type != "ready" || status == TGUI_WINDOW_CLOSED || (href_list?["document_id"] && href_list["document_id"] != document_id))
 		return ..()
 	var/token = islist(payload) ? payload["instance"] : null
@@ -56,12 +56,12 @@ CAPABILITIES(/datum/tgui_panel)
 		LAZYADD(previous_instances, instance)
 		if(length(previous_instances) > 16)
 			previous_instances.Cut(1, 2)
-	instance = token
+	instance = "[token]"
 	subscribed_document = document_id
 	send_message("panel/ack", list("instance" = token))
 	return ..()
 
-/datum/tgui_panel/New(client/client, id)
+/datum/tgui_panel/New(client/client, id as text)
 	rel_set(src, nameof(client), client)
 	rel_set(src, nameof(window), new /datum/tgui_window/panel(client, id))
 	window.subscribe_messages(src, PROC_REF(on_message))
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * TRUE if panel is initialized and ready to receive messages.
  */
-/datum/tgui_panel/proc/is_ready()
+/datum/tgui_panel/proc/is_ready() as num
 	return !broken && window.is_ready()
 
 /**
@@ -84,13 +84,13 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Initializes tgui panel.
  */
-/datum/tgui_panel/proc/initialize(force = FALSE as num)
+/datum/tgui_panel/proc/initialize(force = FALSE as num) as null
 	initialize_window()
 
 /// The page, its bundle (CSS and JS) and fonts go out now, at connect, like the stat panel's: a timer here waited for the whole
 /// server init (timers start with the kernel), so the chat pane sat white and showed unstyled text until then. Only the chat
 /// spritesheet waits for a timer: building it can sleep (ensure_ready), and the constructor never waits.
-/datum/tgui_panel/proc/initialize_window()
+/datum/tgui_panel/proc/initialize_window() as null
 	STAMP(src, initialized_at, CLOCK_WORLD)
 	// Perform a clean initialization
 	window.initialize(
@@ -106,7 +106,7 @@ CAPABILITIES(/datum/tgui_panel)
 	request_telemetry()
 	after(src, 5 SECONDS, PROC_REF(on_initialize_timed_out))
 
-/datum/tgui_panel/proc/send_chat_spritesheet()
+/datum/tgui_panel/proc/send_chat_spritesheet() as null
 	window.send_asset(get_asset_datum(/datum/asset/spritesheet_batched/chat))
 
 /**
@@ -114,7 +114,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Called when initialization has timed out.
  */
-/datum/tgui_panel/proc/on_initialize_timed_out()
+/datum/tgui_panel/proc/on_initialize_timed_out() as null
 	// Currently does nothing but sending a message to old chat.
 	// SEND_TEXT(client, span_userdanger("Failed to load fancy chat, click <a href='byond://?src=[REF(src)];reload_tguipanel=1'>HERE</a> to attempt to reload it."))
 
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Callback for handling incoming tgui messages.
  */
-/datum/tgui_panel/proc/on_message(type, payload, href_list)
+/datum/tgui_panel/proc/on_message(type as text, payload /*: json */, href_list /*: list(text = text) */) as num
 	if(type == "col/page")
 		// The column page's own messages (window_dock.dm).
 		var/page_ok = column_page_message(payload)
@@ -157,7 +157,7 @@ CAPABILITIES(/datum/tgui_panel)
 		client()?.map_split_report(payload?["split"])
 		return TRUE
 	if(type == "audio/setAdminMusicVolume")
-		client().admin_music_volume = payload["volume"]
+		client().admin_music_volume = num_or_null(payload["volume"])
 		return TRUE
 
 	if(type == "audio/protected")
@@ -172,9 +172,10 @@ CAPABILITIES(/datum/tgui_panel)
 
 /// The chat's connect messages to `window`: the round and chatlog settings ("connected") and the client's config (`update_type`: the
 /// column page's "update"; a floating chat window's "chat/config", since a tgui window's own update is its data).
-/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update" as text)
+/datum/tgui_panel/proc/send_chat_config(datum/tgui_window/window, update_type = "update" as text) as null
 	var/list/stored_rounds = CONFIG_GET(flag/chatlog_database_backend) ? vchatlog_get_recent_roundids(client().ckey) : null
 	window.send_message("connected", list(
+		"staff_filters" = !!client().holder,
 		"round_id" = GLOB.round_id, // Sends the round ID to the chat, requires round IDs
 		"chatlog_db_backend" = CONFIG_GET(flag/chatlog_database_backend),
 		"chatlog_api_endpoint" = CONFIG_GET(string/chatlog_database_api_endpoint),
@@ -203,7 +204,7 @@ CAPABILITIES(/datum/tgui_panel)
  *
  * Sends a round restart notification.
  */
-/datum/tgui_panel/proc/send_roundrestart()
+/datum/tgui_panel/proc/send_roundrestart() as null
 	window.send_message("roundrestart")
 
 

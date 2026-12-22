@@ -3,7 +3,7 @@
 //
 
 /datum/shuttle
-	var/list/crash_locations = null
+	var/list/crash_locations = null //: list(/turf)
 	var/crash_message = "Oops. The shuttle blew up." as text	// Announcement made when shuttle crashes
 
 /datum/shuttle/New()
@@ -18,17 +18,17 @@
 
 // Return 0 to let the jump continue, 1 to abort the jump.
 // Default implementation checks if the shuttle should crash and if so crashes it.
-/datum/shuttle/proc/process_longjump(obj/effect/shuttle_landmark/intended_destination)
+/datum/shuttle/proc/process_longjump(obj/effect/shuttle_landmark/intended_destination) as num
 	if(should_crash(intended_destination))
 		do_crash(intended_destination)
 		return 1
 
 // Decide if this is the time we crash.  Return true for yes
-/datum/shuttle/proc/should_crash(obj/effect/shuttle_landmark/intended_destination)
+/datum/shuttle/proc/should_crash(obj/effect/shuttle_landmark/intended_destination) as num
 	return FALSE
 
 // Actually crash the shuttle
-/datum/shuttle/proc/do_crash(obj/effect/shuttle_landmark/intended_destination)
+/datum/shuttle/proc/do_crash(obj/effect/shuttle_landmark/intended_destination) as null
 	// Choose the target
 	var/obj/effect/shuttle_landmark/target = pick(LAZYCOPY(crash_locations))
 	ASSERT(istype(target))
@@ -37,7 +37,7 @@
 	//command_announcement.Announce(departure_message,(announcer ? announcer : "[using_map.boss_name]"))
 
 	//What people are we dealing with here
-	var/list/victims = list()
+	var/list/victims /*: list(/mob/living) */ = list()
 	for(var/area/A in shuttle_area)
 		for(var/mob/living/L in contents_of(A))
 			victims += L
@@ -46,7 +46,7 @@
 	//SHAKA SHAKA SHAKA
 	after(src, 2 SECONDS, PROC_REF(after_crash), with = list(victims, target), keeps_dead = TRUE)
 
-/datum/shuttle/proc/after_crash(list/victims, obj/effect/shuttle_landmark/target)
+/datum/shuttle/proc/after_crash(list/victims /*: list(/mob/living) */, obj/effect/shuttle_landmark/target) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 
@@ -64,7 +64,7 @@
 		L.moveToNullspace()
 
 	// Blow up the shuttle
-	var/list/shuttle_turfs = list()
+	var/list/shuttle_turfs /*: list(/turf) */ = list()
 	for(var/area/A in shuttle_area)
 		shuttle_turfs += get_area_turfs(A)
 	var/turf/epicenter = pick(shuttle_turfs)

@@ -17,10 +17,10 @@
 	/// SPECIES_TAG_BIT mask of species whose exposed flesh the spray burns (gel bodies).
 	var/skin_burned_species = SPECIES_TAG_BIT(IS_SLIME) as num
 
-/datum/reagent/condensedcapsaicin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/condensedcapsaicin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_TOXIN, 0.5 * removed, source = src)
 
-/datum/reagent/condensedcapsaicin/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/condensedcapsaicin/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	var/eyes_covered = 0
 	var/mouth_covered = 0
 
@@ -135,7 +135,7 @@
 				to_chat(M, span_warning("The exposed flesh on your feet burns!"))
 			M.apply_effect(effective_strength / 2, AGONY, 0)
 
-/datum/reagent/condensedcapsaicin/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/condensedcapsaicin/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(!H.can_feel_pain())

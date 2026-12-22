@@ -12,7 +12,7 @@
 
 	var/allow_appearance_change = TRUE as num
 	var/special_role = MODE_SURVIVOR as text //Set this to NULL as GM if you don't want the "survivor" stuff to fire.
-	var/list/clothing_possibilities
+	var/list/clothing_possibilities //: list(path|list(path))
 
 	var/start_injured = FALSE as num //failsafe to prevent accidentally making a pod that deals damage when not intended
 
@@ -37,7 +37,7 @@
 CAPABILITIES(/obj/structure/ghost_pod/manual/survivor)
 	after_init(0, then(PROC_REF(init_clothing_setup)))
 
-/obj/structure/ghost_pod/manual/survivor/proc/init_clothing_setup(datum/act/timer/A)
+/obj/structure/ghost_pod/manual/survivor/proc/init_clothing_setup(datum/act/timer/A) as null
 	handle_clothing_setup()
 
 
@@ -50,13 +50,14 @@ CAPABILITIES(/obj/structure/ghost_pod/manual/survivor)
 	runemessage = "HISS")
 
 
-/obj/structure/ghost_pod/manual/survivor/proc/handle_clothing_setup()
-	clothing_possibilities = list()
+/obj/structure/ghost_pod/manual/survivor/proc/handle_clothing_setup() as null
+	var/list/outfit_options /*: list(path) */ = list()
 
-	clothing_possibilities |= subtypesof(/obj/item/clothing/under/utility)
-	clothing_possibilities |= subtypesof(/obj/item/clothing/head/beret)
-	clothing_possibilities |= /obj/item/clothing/shoes/black
-	clothing_possibilities |= /obj/item/radio/headset
+	outfit_options |= subtypesof(/obj/item/clothing/under/utility)
+	outfit_options |= subtypesof(/obj/item/clothing/head/beret)
+	outfit_options |= /obj/item/clothing/shoes/black
+	outfit_options |= /obj/item/radio/headset
+	clothing_possibilities = outfit_options
 
 /obj/structure/ghost_pod/manual/survivor/create_occupant(mob/M)
 	..()
@@ -69,10 +70,10 @@ CAPABILITIES(/obj/structure/ghost_pod/manual/survivor)
 	visible_message(span_warning("As \the [src] opens, the pipes on \the [src] surge, before it grows dark."))
 	log_and_message_admins("successfully opened \a [src] and got a [occupant_type].", opening_actor)
 
-	var/list/uniform_options
-	var/list/shoe_options
-	var/list/head_options
-	var/list/headset_options
+	var/list/uniform_options /*: list(path /obj/item/clothing/under) */
+	var/list/shoe_options /*: list(path /obj/item/clothing/shoes) */
+	var/list/head_options /*: list(path /obj/item/clothing/head) */
+	var/list/headset_options /*: list(path /obj/item/radio/headset) */
 
 	if(clothing_possibilities && clothing_possibilities.len)
 		for(var/path in clothing_possibilities)
@@ -94,23 +95,23 @@ CAPABILITIES(/obj/structure/ghost_pod/manual/survivor)
 				headset_options |= path
 
 	if(uniform_options && uniform_options.len)
-		var/newpath = pick(uniform_options)
-		var/obj/item/clothing/C = new newpath(H)
+		var/uniform_type = pick(uniform_options)
+		var/obj/item/clothing/C = new uniform_type(H)
 		H.equip_to_appropriate_slot(C)
 
 	if(shoe_options && shoe_options.len)
-		var/newpath = pick(shoe_options)
-		var/obj/item/clothing/C = new newpath(H)
+		var/shoe_type = pick(shoe_options)
+		var/obj/item/clothing/C = new shoe_type(H)
 		H.equip_to_appropriate_slot(C)
 
 	if(head_options && head_options.len)
-		var/newpath = pick(head_options)
-		var/obj/item/clothing/C = new newpath(H)
+		var/head_type = pick(head_options)
+		var/obj/item/clothing/C = new head_type(H)
 		H.equip_to_appropriate_slot(C)
 
 	if(headset_options && headset_options.len)
-		var/newpath = pick(headset_options)
-		var/obj/item/C = new newpath(H)
+		var/headset_type = pick(headset_options)
+		var/obj/item/C = new headset_type(H)
 		H.equip_to_appropriate_slot(C)
 
 	H.offer_spawn_rename()

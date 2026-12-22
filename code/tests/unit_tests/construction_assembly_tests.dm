@@ -5,32 +5,32 @@
 // ladder (graph_current(), built()) and from what stands on the floor afterwards.
 
 /// A person next to the test floor, kept awake by a controller.
-/datum/unit_test/proc/asm_person(turf/T)
+/datum/unit_test/proc/asm_person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, T)
 	STATE_REF_SET(H, mob_misc, teleop, controller)
 	return H
 
 /// A zero-speed tool of `path` on `T`.
-/datum/unit_test/proc/asm_tool(path, turf/T)
+/datum/unit_test/proc/asm_tool(path /*: path */, turf/T) as /obj/item
 	var/obj/item/tool = allocate(path, T)
 	tool.set_toolspeed(0)
 	return tool
 
 /// A lit welder with plenty of fuel.
-/datum/unit_test/proc/asm_welder(turf/T)
+/datum/unit_test/proc/asm_welder(turf/T) as /obj/item/weldingtool
 	var/obj/item/weldingtool/welder = asm_tool(/obj/item/weldingtool, T)
 	welder.reagents.add_reagent(REAGENT_ID_FUEL, welder.max_fuel)
 	welder.setWelding(TRUE)
 	return welder
 
 /// `H` uses `held` on `target`, time passes.
-/datum/unit_test/proc/asm_click(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/proc/asm_click(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	p2_door_click(H, target, held)
 	p2_door_settle()
 
 /// `H` uses `held` on `target` and the ladder of `target` is at `stage` afterwards.
-/datum/unit_test/proc/asm_step(mob/living/carbon/human/H, atom/target, obj/item/held, stage, what)
+/datum/unit_test/proc/asm_step(mob/living/carbon/human/H, atom/target, obj/item/held, stage as num, what as text) as null
 	asm_click(H, target, held)
 	TEST_ASSERT_EQUAL(graph_current(target), stage, "[what]: the ladder is at [stage_key(stage)] (it is at [stage_key(graph_current(target))])")
 

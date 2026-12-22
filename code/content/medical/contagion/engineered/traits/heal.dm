@@ -33,13 +33,13 @@
 				Heal(M, A, effectiveness)
 	return
 
-/datum/viral_trait/heal/proc/CanHeal(datum/affliction/contagion/engineered/A)
+/datum/viral_trait/heal/proc/CanHeal(datum/affliction/contagion/engineered/A) as num
 	return power
 
-/datum/viral_trait/heal/proc/Heal(mob/living/M, datum/affliction/contagion/engineered/A, actual_power = 1)
+/datum/viral_trait/heal/proc/Heal(mob/living/M, datum/affliction/contagion/engineered/A, actual_power = 1 as num) as num
 	return TRUE
 
-/datum/viral_trait/heal/proc/passive_message_condition(mob/living/M)
+/datum/viral_trait/heal/proc/passive_message_condition(mob/living/M) as num
 	return TRUE
 
 /datum/viral_trait/heal/chem
@@ -68,13 +68,11 @@
 	if(A.resistance >= 7)
 		power = 4
 
-/datum/viral_trait/heal/chem/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power)
+/datum/viral_trait/heal/chem/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power as num)
 	for(var/datum/reagent/R in H.bloodstr.reagent_list)
 		H.reagents.remove_reagent(R.type, actual_power)
 		if(food_conversion)
 			H.adjust_nutrition(2)
-		if(prob(2) && H.stat != DEAD)
-			to_chat(H, span_notice("You feel a mild warmth as your blood purifies itself."))
 
 
 /datum/viral_trait/growth
@@ -127,7 +125,7 @@
 					H.do_vomit(lost_nutrition = 0, blood = TRUE, stun = FALSE)
 					// Spitting tumors go here! IF they get up-ported.
 				if(tetsuo)
-					var/list/missing = H.get_missing_limbs()
+					var/list/missing /*: list(text) */ = H.get_missing_limbs()
 					if(prob(35) && H.mind && ishuman(H) && H.stat != DEAD)
 						new /obj/effect/decal/cleanable/blood/gibs(H.loc)
 					if(missing.len)
@@ -136,7 +134,6 @@
 								play_sfx(H, SFX_EFFECTS_BLOBATTACK, volume = 50)
 								act_message(H, null, MSG_SELF(span_userdanger("You limbs regrow, making a loud, crunchy sound and giving you great pain!")), \
 									MSG_OTHERS(span_warning("%U%'s missing limbs reform, making a loud, grotesque sound!")))
-								H.emote("scream")
 								if(Z == BP_HEAD)
 									if(isliving(ownermind().current))
 										var/mob/living/owner = ownermind().current
@@ -150,9 +147,6 @@
 				H.mend(TREAT_TISSUE_REPAIR, 2 * power)
 				if(prob(33) && tetsuo)
 					H.injure(INJURY_CELLULAR, 1)
-		else
-			if(prob(base_message_chance) && H.stat != DEAD)
-				to_chat(H, span_notice(pick("You feel bloated.", "The station seems small.", "You are the strongest.")))
 	return
 
 /datum/viral_trait/heal/metabolism
@@ -182,7 +176,7 @@
 	if(A.stealth >= 3)
 		reduced_hunger = TRUE
 
-/datum/viral_trait/heal/metabolism/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power)
+/datum/viral_trait/heal/metabolism/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power as num)
 	if(!istype(H))
 		return
 	if(H.ingested)
@@ -191,8 +185,6 @@
 		H.ingested.metabolize()
 	var/lost_nutrition = 9 - (reduced_hunger * 5)
 	H.adjust_nutrition(-lost_nutrition * 0.1)
-	if(prob(2) && H.stat != DEAD)
-		to_chat(H, span_notice("You feel an odd gurgle in your stomach, as if it was working much faster than normal."))
 	return TRUE
 
 /datum/viral_trait/heal/oxygen
@@ -218,7 +210,7 @@
 	if(A.resistance >= 8)
 		regenerate_blood = TRUE
 
-/datum/viral_trait/heal/oxygen/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power)
+/datum/viral_trait/heal/oxygen/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power as num)
 	if(!istype(H))
 		return
 	H.mend(TREAT_OXYGENATION, 3 * power)
@@ -266,19 +258,17 @@
 		H.ingested.remove_reagent(REAGENT_ID_WATER, 0.5 * absorption_coeff)
 		. += power * 0.75
 
-/datum/viral_trait/heal/water/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power)
+/datum/viral_trait/heal/water/Heal(mob/living/carbon/human/H, datum/affliction/contagion/engineered/A, actual_power as num)
 	if(!istype(H))
 		return
 
 	var/heal_amt = 2 * actual_power
 
-	var/list/zone_list = BP_ALL
+	var/list/zone_list /*: list(text) */ = BP_ALL
 
 	if(!zone_list.len)
 		return
 
-	if(prob(5))
-		to_chat(H, span_notice("You feel yourself absorbing the water around you to soothe your damaged skin."))
 
 	for(var/bodypart in zone_list)
 		H.mend(TREAT_BURN_CARE, heal_amt / zone_list.len, bodypart) // organic tag: robotic limbs are unaffected

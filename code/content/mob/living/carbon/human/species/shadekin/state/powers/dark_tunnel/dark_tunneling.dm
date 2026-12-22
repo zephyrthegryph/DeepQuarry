@@ -4,7 +4,7 @@
 // shadekin_dark capability (dark_maw.dm).
 
 /// The channel begins: the smoke and the announcement the legacy pay step made.
-/mob/living/proc/ability_dark_tunnel_begins(datum/act/op/A)
+/mob/living/proc/ability_dark_tunnel_begins(datum/act/op/A) /*returns: path*/
 	var/turf/T = get_turf(src)
 	if(!T)
 		return /datum/msg/shadekin_ability/no_turf
@@ -14,12 +14,12 @@
 	smoke.start()
 	act_message(src, null, others = span_notice("%U% begins pulling dark energies around themselves."))
 
-/mob/living/proc/ability_no_dark_tunnel_yet(datum/act/op/A)
+/mob/living/proc/ability_no_dark_tunnel_yet(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && !SK.created_dark_tunnel) ? null : /datum/msg/req_failed
 
 /// Checks the deploy site (dark_tunnel_template()'s check_deploy()) without side effects.
-/mob/living/proc/ability_dark_tunnel_site_ready(datum/act/op/A)
+/mob/living/proc/ability_dark_tunnel_site_ready(datum/act/op/A) /*returns: path*/
 	var/turf/T = get_turf(src)
 	if(!T)
 		return /datum/msg/req_failed
@@ -27,7 +27,7 @@
 	return (template.check_deploy(T) == SHELTER_DEPLOY_ALLOWED) ? null : /datum/msg/req_failed
 
 /// Why the site is not ready: it varies by what's wrong with it.
-/mob/living/proc/ability_dark_tunnel_site_text(datum/act/op/A)
+/mob/living/proc/ability_dark_tunnel_site_text(datum/act/op/A) as text
 	var/turf/T = get_turf(src)
 	if(!T)
 		return "you can't use that here"
@@ -39,12 +39,12 @@
 			return "there is not enough open area for a tunnel to the Dark to form (needs [template.width]x[template.height])"
 	return "you can't do that here"
 
-/mob/living/proc/ability_can_afford_dark_tunnel(datum/act/op/A)
+/mob/living/proc/ability_can_afford_dark_tunnel(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && SK.shadekin_get_energy() >= DARK_TUNNEL_COST) ? null : /datum/msg/req_failed
 
 /// The dark_portal shelter template, loaded once and cached.
-/proc/dark_tunnel_template()
+/proc/dark_tunnel_template() as /datum/map_template/shelter
 	var/static/datum/map_template/shelter/template
 	if(!template)
 		template = mapping_shelter_templates()["dark_portal"]
@@ -52,7 +52,7 @@
 			throw EXCEPTION("Shelter template (dark_portal) not found!")
 	return template
 
-/mob/living/proc/ability_dark_tunneling(datum/act/op/A)
+/mob/living/proc/ability_dark_tunneling(datum/act/op/A) as num
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return OP_FAILED

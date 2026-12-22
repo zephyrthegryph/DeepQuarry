@@ -21,18 +21,18 @@ SYSTEM_DEF(ui_push)
 	name = "UI Push"
 	wait = 1
 	/// Windows waiting for their push this tick (handle_of(window) -> UI_PUSH_* bits), or null when none is. Handles, so a queued window that is deleted is dropped, never kept alive.
-	var/alist/pending
+	var/alist/pending //: alist(num|text = num)
 
 /datum/system/ui_push/reactions()
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(push_step), when = nameof(pending), phase = KERNEL_PHASE_R, lane = LANE_PRESENTATION)
 
 /// The phase R step: one push per pending window.
-/datum/system/ui_push/proc/push_step(dt)
+/datum/system/ui_push/proc/push_step(dt as num) as null
 	ui_push_flush()
 
 /// Queues `ui` for the `owed` (UI_PUSH_* bits) work in phase R. Returns TRUE when the window was not queued yet.
-/proc/ui_push_queue(datum/tgui/ui, owed = UI_PUSH_DATA)
+/proc/ui_push_queue(datum/tgui/ui, owed = UI_PUSH_DATA as num) as num
 	var/datum/system/ui_push/S = SSui_push
 	if(!S)
 		return FALSE
@@ -42,8 +42,22 @@ SYSTEM_DEF(ui_push)
 	. = !(ui_h in S.pending)
 	ALAZYSET(S.pending, ui_h, (S.pending?[ui_h] || 0) | owed)
 
+/// Consume prior invalidations before the acting window's synchronous reply.
+/// Changes raised during delivery are queued for the following pass.
+/datum/tgui/proc/push_reply() as null
+	var/datum/system/ui_push/S = SSui_push
+	var/alist/queued = S?.pending
+	var/rebind = queued?[handle_of(src)] & UI_PUSH_REBIND
+	if(queued)
+		queued -= handle_of(src)
+		if(!length(queued))
+			S.pending = null
+	if(rebind && !closing && !QDELETED(src))
+		status_watch()
+	process(TRUE)
+
 /// The datum whose windows an answer to a question this datum asked can change: itself, and for a window its host (a handler on /datum/tgui).
-/datum/proc/ui_push_host()
+/datum/proc/ui_push_host() as /datum
 	return src
 
 /// An answered question can change what the asker's windows show: they are pushed once, in phase R.
@@ -54,7 +68,7 @@ SYSTEM_DEF(ui_push)
 	return src_object()
 
 /// Queues a coalesced push of every open window of `host` (delivered in phase R). Returns how many were queued.
-/proc/ui_push_mark(datum/host)
+/proc/ui_push_mark(datum/host) as num
 	. = 0
 	if(!LAZYLEN(host?.open_tguis))
 		return
@@ -68,7 +82,7 @@ SYSTEM_DEF(ui_push)
 #define UI_PUSH_SLOW_MS 10
 
 /// Delivers every queued push now (the phase R step; refresh_flush() for tests and admin tools).
-/proc/ui_push_flush()
+/proc/ui_push_flush() as num
 	var/datum/system/ui_push/S = SSui_push
 	var/alist/batch = S?.pending
 	if(!batch)
@@ -82,8 +96,13 @@ SYSTEM_DEF(ui_push)
 		var/push_started = TICK_USAGE_REAL
 		var/owed = batch[ui_h]
 		var/was_status = ui.status
-		if(ui.push_coalesced(owed))
-			.++
+		try
+			if(ui.push_coalesced(owed))
+				.++
+		catch(var/exception/fault)
+			// A detached batch has no other owner. Continue other windows.
+			report_caught_exception(fault, "UI push failed for [ui?.interface] (owed [owed])")
+			continue
 		var/push_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - push_started)
 		// One push that costs a tenth of a tick is named with what it was (a live round had one phase R of 790 ms with no span under it).
 		if(push_ms >= UI_PUSH_SLOW_MS)
@@ -91,7 +110,7 @@ SYSTEM_DEF(ui_push)
 
 /// One coalesced delivery: the status is re-checked (a window whose host or user went away closes), then what the window is owed goes out.
 /// A data push runs ui_data() inside it, as an output: it must not write state. TRUE when data went out (or the interact re-ran).
-/datum/tgui/proc/push_coalesced(owed = UI_PUSH_DATA)
+/datum/tgui/proc/push_coalesced(owed = UI_PUSH_DATA as num) as num
 	if(closing || QDELETED(src))
 		return FALSE
 	if((owed & UI_PUSH_STATUS) && !ui_participants_alive())
@@ -99,6 +118,8 @@ SYSTEM_DEF(ui_push)
 	var/datum/host = src_object()
 	if(QDELETED(host) || QDELETED(user))
 		return FALSE
+	if(owed & UI_PUSH_REBIND)
+		status_watch()
 	if(view_hidden && (owed & (UI_PUSH_DATA|UI_PUSH_INTERACT)))
 		view_stale = TRUE // docked off screen: no ui_data() until shown (window_dock.dm)
 		if(process_status() && status <= STATUS_CLOSE && !keeps_open("status check while hidden"))
@@ -131,4 +152,4 @@ SYSTEM_DEF(ui_push)
 	return FALSE
 
 /// Coalesced pushes delivered since boot (tests read it).
-GLOBAL_VAR_INIT(ui_push_count, 0)
+GLOBAL_VAR_INIT(ui_push_count, 0) //: num|null

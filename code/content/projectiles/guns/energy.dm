@@ -8,7 +8,7 @@
 	var/charge_cost = 240 as num //How much energy is needed to fire.
 
 	var/accept_cell_type = /obj/item/cell/device //: path
-	var/cell_type = /obj/item/cell/device/weapon
+	var/cell_type = /obj/item/cell/device/weapon //: path /obj/item/cell|null
 	projectile_type = /obj/item/projectile/beam/practice
 
 	var/modifystate as text|null
@@ -34,20 +34,20 @@
 /// TRUE while a self-recharging gun may be below full: firing raises it, a step that finds the cell full drops it.
 /obj/item/gun/energy/var/tmp/recharge_due = TRUE as num
 
-/obj/item/gun/energy/proc/gun_energy_setup()
+/obj/item/gun/energy/proc/gun_energy_setup() as null
 	//random starting power! gives us a random number of shots in the battery between 0 and the max possible
 	if(random_start_ammo && cell_type)
 		power_supply.set_charge(charge_cost*rand(0,power_supply.maxcharge/charge_cost))
 
 /// The gun starts with its own spatial cell; this view never owns a borrowed generator cell.
-/obj/item/gun/energy/proc/start_power_supply(current, mapload)
+/obj/item/gun/energy/proc/start_power_supply(current /*: /datum|path|null */, mapload as num) /*returns: path*/
 	return self_recharge ? /obj/item/cell/device/weapon : cell_type
 
 /obj/item/gun/energy/get_cell()
 	return power_supply
 
 /// Self-recharge: full, it parks; firing wakes it after a discharge.
-/obj/item/gun/energy/proc/energy_gun_recharge_step(datum/act/timer/A)
+/obj/item/gun/energy/proc/energy_gun_recharge_step(datum/act/timer/A) as null
 	if(self_recharge) //Every [recharge_time] ticks, recharge a shot for the battery
 		if(COOLDOWN_FINISHED(src, recharge_cooldown))	//Doesn't work if you've fired recently
 			if(!power_supply || power_supply.charge >= power_supply.maxcharge)
@@ -124,11 +124,11 @@ MSG_DEF(energy_gun/cell_loading, span_notice("You start to insert %I% into %T%."
 MSG_DEF(energy_gun/cell_loaded, span_notice("You insert %I% into %T%."), "%U% inserts %I% into %T%.")
 
 /// Whether the cell is the kind this gun takes.
-/obj/item/gun/energy/proc/cell_fits(obj/item/cell/P)
+/obj/item/gun/energy/proc/cell_fits(obj/item/cell/P) as num
 	return istype(P, accept_cell_type)
 
 /// Refuses a cell the gun cannot take (no port, wrong kind, one already fitted) before the wait begins.
-/obj/item/gun/energy/proc/cell_load_started(datum/act/op/A)
+/obj/item/gun/energy/proc/cell_load_started(datum/act/op/A) /*returns: path*/
 	var/obj/item/cell/P = A.held
 	if(self_recharge || battery_lock)
 		return MSG(energy_gun/no_port)
@@ -137,11 +137,11 @@ MSG_DEF(energy_gun/cell_loaded, span_notice("You insert %I% into %T%."), "%U% in
 	if(power_supply)
 		return MSG(energy_gun/has_cell)
 
-/obj/item/gun/energy/proc/cell_load_time(datum/act/op/A)
+/obj/item/gun/energy/proc/cell_load_time(datum/act/op/A) as num
 	var/obj/item/cell/P = A.held
 	return reload_time * P.w_class
 
-/obj/item/gun/energy/proc/cell_load_done(datum/act/op/A)
+/obj/item/gun/energy/proc/cell_load_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/cell/P = A.held
 	if(power_supply)
@@ -153,7 +153,7 @@ MSG_DEF(energy_gun/cell_loaded, span_notice("You insert %I% into %T%."), "%U% in
 	play_sfx(src, SFX_WEAPONS_FLIPBLADE)
 	user.hud_used?.update_ammo_hud(user, src) // TGMC Ammo HUD
 
-/obj/item/gun/energy/proc/unload_ammo(mob/user)
+/obj/item/gun/energy/proc/unload_ammo(mob/user) as null
 	if(self_recharge || battery_lock)
 		to_chat(user, span_notice("[src] does not have a battery port."))
 		return
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/gun/energy)
 	op("load_cell", item(/obj/item/cell), priority(OP_PRIORITY_PART), label("Insert cell"), starts(PROC_REF(cell_load_started)), begins(MSG(energy_gun/cell_loading)), wait(PROC_REF(cell_load_time)), then(PROC_REF(cell_load_done)))
 
 /// Old attack_hand.
-/obj/item/gun/energy/proc/interaction_hand(datum/act/op/A)
+/obj/item/gun/energy/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		unload_ammo(user)
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/gun/energy)
 		return OP_DECLINE
 	return TRUE
 
-/obj/item/gun/energy/proc/get_external_power_supply()
+/obj/item/gun/energy/proc/get_external_power_supply() as /obj/item/cell
 	if(isrobot(src.loc))
 		var/mob/living/silicon/robot/R = src.loc
 		return R.cell
@@ -217,12 +217,12 @@ CAPABILITIES(/obj/item/gun/energy)
 	draw_charge_state(look)
 
 /// The base name of the gun's charge states ("laser" for laser100): the fire mode's state, else the icon's own.
-/obj/item/gun/energy/proc/charge_state_name()
+/obj/item/gun/energy/proc/charge_state_name() /*returns: text|list(text)*/
 	return modifystate ? modifystate : initial(icon_state)
 
 /// The charge meter state (a quarter step of the cell, at least a quarter while a shot is left), or the open state without a cell.
 /// A gun that draws its charge as overlays instead overrides this.
-/obj/item/gun/energy/proc/draw_charge_state(datum/look/look)
+/obj/item/gun/energy/proc/draw_charge_state(datum/look/look) as null
 	var/base = charge_state_name()
 	if(!power_supply)
 		look.state("[base]_open")
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/gun/energy)
 	else
 		look.state(base)
 
-/obj/item/gun/energy/proc/start_recharge()
+/obj/item/gun/energy/proc/start_recharge() as null
 	if(power_supply == null)
 		rel_set(src, nameof(power_supply), new /obj/item/cell/device/weapon(src))
 	set_self_recharge(1)
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/item/gun/energy)
 	if(!projectile_type)
 		return list("unknown", "unknown")
 	else
-		var/obj/item/projectile/P = projectile_type
+		var/obj/item/projectile/P /*: path /obj/item/projectile */ = projectile_type
 		return list(initial(P.hud_state), initial(P.hud_state_empty))
 
 /obj/item/gun/energy/get_ammo_count()

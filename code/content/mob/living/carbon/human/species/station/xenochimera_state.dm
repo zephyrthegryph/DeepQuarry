@@ -36,12 +36,12 @@ CAPABILITIES(/datum/xenochimera)
 	if(owner)
 		revoke(owner, granted_verb(/mob/living/carbon/human/proc/reconstitute_form), src)
 
-/datum/xenochimera/proc/on_dna_finalized(datum/act/notice/A)
+/datum/xenochimera/proc/on_dna_finalized(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	handle_record()
 
 /// Discount Lazarus mashes the regenerate button: a dead chimera with nutriment starts reviving, or hatches when it is ready.
-/datum/xenochimera/proc/lazarus_reacted(datum/act/notice/A)
+/datum/xenochimera/proc/lazarus_reacted(datum/act/notice/A) as null
 	var/mob/living/carbon/human/H = owner
 	if(QDELETED(H))
 		return
@@ -61,19 +61,19 @@ CAPABILITIES(/datum/xenochimera)
 		else
 			act_message(H, null, others = span_info("%U% twitches for a moment, but remains still.")) // no nutriment
 
-/datum/xenochimera/proc/handle_record()
+/datum/xenochimera/proc/handle_record() as null
 	if(QDELETED(owner))
 		return
 	rel_set(src, nameof(revival_record), new /datum/transhuman/body_record(owner))
 
 /// Ticked from the human species_components life stage.
-/datum/xenochimera/proc/handle_comp()
+/datum/xenochimera/proc/handle_comp() as null
 	if(QDELETED(owner))
 		return
 	handle_feralness()
 	handle_regeneration()
 
-/datum/xenochimera/proc/handle_regeneration()
+/datum/xenochimera/proc/handle_regeneration() as null
 	if(revive_ready == REVIVING_NOW || revive_ready == REVIVING_DONE)
 		owner.status_set(STAT_STUNNED, 5)
 		owner.canmove = 0
@@ -84,11 +84,11 @@ CAPABILITIES(/datum/xenochimera)
 		if(!owner.lying)
 			owner.lay_down()
 
-/datum/xenochimera/proc/set_revival_delay(time)
+/datum/xenochimera/proc/set_revival_delay(time as num) as null
 	revive_ready = REVIVING_NOW
 	COOLDOWN_START(src, revive_finished, time SECONDS) // When do we finish reviving? Allows us to find out when we're done, called by the alert currently.
 
-/datum/xenochimera/proc/trigger_revival(from_save_slot)
+/datum/xenochimera/proc/trigger_revival(from_save_slot /*: /client|num */) as null
 	ASSERT(revival_record)
 	if(HAS_SYNTHETIC_BIOLOGY(owner))
 		revival_record.revive_xenochimera(owner,TRUE,from_save_slot)
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/xenochimera)
 	if(from_save_slot)
 		handle_record() // Update record
 
-/datum/xenochimera/proc/handle_feralness()
+/datum/xenochimera/proc/handle_feralness() as null
 	//first, calculate how stressed the chimera is
 
 	//Low-ish nutrition has messages and can eventually cause feralness
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/xenochimera)
 		if(!prob(1))
 
 			//This is basically the 'lite' version of the below block.
-			var/list/nearby = owner.living_mobs(world.view)
+			var/list/nearby /*: list(/mob/living) */ = owner.living_mobs(world.view)
 
 			//Not in the dark, or a belly, and out in the open.
 			if(!darkish && isturf(owner.loc) && !isbelly(owner.loc)) // Added specific check for if in belly
@@ -225,7 +225,7 @@ CAPABILITIES(/datum/xenochimera)
 			if(!owner.stat)
 				owner.emote("twitch")
 
-			var/list/nearby = owner.living_mobs(world.view)
+			var/list/nearby /*: list(/mob/living) */ = owner.living_mobs(world.view)
 
 			// Someone/something nearby
 			if(nearby.len)
@@ -247,7 +247,7 @@ CAPABILITIES(/datum/xenochimera)
 	// HUD update time
 	update_xenochimera_hud(danger, feral_state)
 
-/datum/xenochimera/proc/update_xenochimera_hud(danger, feral)
+/datum/xenochimera/proc/update_xenochimera_hud(danger as num, feral as num) as null
 	if(hud_of(owner)?.xenochimera_danger_display)
 		hud_of(owner)?.xenochimera_danger_display?.invisibility = INVISIBILITY_NONE
 		if(danger && feral)
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/xenochimera)
 
 	return
 
-/datum/xenochimera/proc/go_feral(stress, cause)
+/datum/xenochimera/proc/go_feral(stress as num, cause as text) as null
 	// Going feral due to hunger
 	if(cause == "hunger")
 		to_chat(owner,span_danger(span_large("Something in your mind flips, your instincts taking over, no longer able to fully comprehend your surroundings as survival becomes your primary concern - you must feed, survive, there is nothing else. Hunt. Eat. Hide. Repeat.")), type = MESSAGE_TYPE_WARNING)
@@ -292,7 +292,7 @@ CAPABILITIES(/datum/xenochimera)
 	if(!owner.stat)
 		owner.emote("twitch")
 
-/datum/xenochimera/proc/handle_feral()
+/datum/xenochimera/proc/handle_feral() as null
 	if(QDELETED(owner) || owner.get_hallucination_state() || !owner.client || feral < XENOCHIFERAL_THRESHOLD)
 		return
 	owner.start_hallucinations(/datum/hallucinations/xenochimera)
@@ -306,11 +306,11 @@ CAPABILITIES(/datum/xenochimera)
 	icon_state = "danger00"		//first number is bool of whether or not we're in danger, second is whether or not we're feral
 	alpha = 200
 
-/mob/living/carbon/human/proc/reconstitute_form() //Scree's race ability.in exchange for: No cloning.
+/mob/living/carbon/human/proc/reconstitute_form() as null //Scree's race ability.in exchange for: No cloning.
 	set name = "Reconstitute Form"
 	return reconstitute_form_stage(list())
 
-/mob/living/carbon/human/proc/reconstitute_form_stage(list/answers)
+/mob/living/carbon/human/proc/reconstitute_form_stage(list/answers) as null
 	var/datum/xenochimera/xc = get_xenochimera_state()
 	if(!xc)
 		return
@@ -346,7 +346,7 @@ CAPABILITIES(/datum/xenochimera)
 		if(confirm == "Yes")
 			xc.chimera_regenerate()
 
-/datum/xenochimera/proc/chimera_regenerate()
+/datum/xenochimera/proc/chimera_regenerate() as null
 	if(!owner)
 		return
 	//If they're already regenerating
@@ -389,7 +389,7 @@ CAPABILITIES(/datum/xenochimera)
 		after(src, time SECONDS, PROC_REF(chimera_regenerate_nutrition))
 	owner.set_lying(TRUE)
 
-/datum/xenochimera/proc/chimera_regenerate_nutrition()
+/datum/xenochimera/proc/chimera_regenerate_nutrition() as null
 	if(!owner)
 		return
 	//Slightly different flavour messages
@@ -403,7 +403,7 @@ CAPABILITIES(/datum/xenochimera)
 	owner.clear_alert("regen")
 	owner.throw_alert("hatch", /atom/movable/screen/alert/xenochimera/readytohatch)
 
-/datum/xenochimera/proc/chimera_regenerate_ready()
+/datum/xenochimera/proc/chimera_regenerate_ready() as null
 	if(!owner)
 		return
 	// check to see if they've been fixed by outside forces in the meantime such as defibbing
@@ -423,11 +423,11 @@ CAPABILITIES(/datum/xenochimera)
 		owner.clear_alert("regen")
 		owner.throw_alert("hatch", /atom/movable/screen/alert/xenochimera/readytohatch)
 
-/mob/living/carbon/human/proc/hatch()
+/mob/living/carbon/human/proc/hatch() as null
 	set name = "Hatch"
 	return hatch_stage(list())
 
-/mob/living/carbon/human/proc/hatch_stage(list/answers)
+/mob/living/carbon/human/proc/hatch_stage(list/answers) as null
 	var/datum/xenochimera/xc = get_xenochimera_state()
 	if(!xc)
 		return
@@ -449,7 +449,7 @@ CAPABILITIES(/datum/xenochimera)
 		if(client.prefs.read_preference(/datum/preference/choiced/species) == SPECIES_PROTEAN) // Exploit protection
 			to_chat(src,span_warning("You cannot copy nanoform prosthetic limbs from this species. Please try another character."))
 			return
-		var/list/organ_data = client.prefs.read_preference(/datum/preference/organ_data)
+		var/list/organ_data /*: list(text = text) */ = client.prefs.read_preference(/datum/preference/organ_data)
 		var/slot_is_synth = (organ_data && (O_BRAIN in organ_data) && organ_data[O_BRAIN])
 		if(slot_is_synth && !HAS_SYNTHETIC_BIOLOGY(src)) // Prevents some pretty weird situations
 			to_chat(src,span_warning("Cannot apply character appearance. [slot_is_synth ? "The slot's character is synthetic." : "The slot's character is organic."] Slot must match the current body's synthetic state. Please try another character."))
@@ -495,7 +495,7 @@ CAPABILITIES(/datum/xenochimera)
 			// apply_body_effect(/datum/body_effect/resleeving_sickness/chimera, sickness_duration) //
 			injure(INJURY_NEURAL, 5) // if they're reviving from dead, they come back with 5 brain damage on top of whatever's unhealed.
 
-/datum/xenochimera/proc/chimera_hatch(from_save_slot)
+/datum/xenochimera/proc/chimera_hatch(from_save_slot /*: /client|num */) as null
 	if(!owner)
 		return
 
@@ -547,7 +547,7 @@ CAPABILITIES(/datum/xenochimera)
 	bloodcolor = "#14AD8B"
 
 ///This is bad and should not be done this way, but xenochimera was hardcoded in SO many places that it's going to be a hassle to completely undo.
-/mob/proc/get_feralness()
+/mob/proc/get_feralness() as num
 	var/datum/xenochimera/xc = get_xenochimera_state()
 	if(xc)
 		return xc.feral
@@ -566,37 +566,37 @@ CAPABILITIES(/datum/xenochimera)
 	return xenochimera
 
 /// Removes the xenochimera state datum, if any.
-/mob/living/carbon/human/proc/remove_xenochimera()
+/mob/living/carbon/human/proc/remove_xenochimera() as null
 	rel_clear(src, nameof(xenochimera))
 
 /// A current-state replay answer; closing the source question keeps the old Current Form default.
 /datum/prompt/choice/xenochimera_review
 	timeout = 0
 	buttons = TRUE
-	var/list/answers
-	var/answer_key
-	var/cancel_default
+	var/list/answers //: list(text = json|path|/datum|/client|/file|/icon)
+	var/answer_key //: text|null
+	var/cancel_default //: text|null
 
-/mob/living/carbon/human/proc/reconstitute_form_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/reconstitute_form_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/xenochimera_review/ask = A.request
 	if(!A.answer && !(ask.outcome == REQ_CANCELLED && isnull(ask.value) && !isnull(ask.cancel_default)))
 		return
 	. = reconstitute_form_answer_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/reconstitute_form_answer_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/reconstitute_form_answer_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/xenochimera_review/ask = A.request
 	ask.answers[ask.answer_key] = A.answer ? ask.value : ask.cancel_default
 	return reconstitute_form_stage(ask.answers)
 
-/mob/living/carbon/human/proc/hatch_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/hatch_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/xenochimera_review/ask = A.request
 	if(!A.answer && !(ask.outcome == REQ_CANCELLED && isnull(ask.value) && !isnull(ask.cancel_default)))
 		return
 	. = hatch_answer_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/hatch_answer_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/hatch_answer_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/xenochimera_review/ask = A.request
 	ask.answers[ask.answer_key] = A.answer ? ask.value : ask.cancel_default
 	return hatch_stage(ask.answers)

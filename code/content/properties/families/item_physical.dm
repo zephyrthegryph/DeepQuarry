@@ -22,8 +22,8 @@
 	state_var = "w_class"
 	variant_var = "w_class"
 
-/datum/property_provider/type_var/size_class/read_initial(path)
-	var/obj/O = path
+/datum/property_provider/type_var/size_class/read_initial(path /*: path */)
+	var/obj/O /*: path /obj */ = path
 	return initial(O.w_class)
 
 /datum/property_def/mass
@@ -40,7 +40,7 @@
 	property = PROP_MASS
 	unit = PROP_UNIT_KILOGRAMS
 
-/datum/property_provider/material/mass/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/mass/fold(datum/material/M, amount as num, acc as num)
 	return (acc || 0) + amount * MATTER_UNIT_KG
 
 /datum/property_provider/equipment/mass
@@ -59,7 +59,7 @@
 	applies_to = /obj/item
 	variant_var = "sharp"
 
-/datum/property_provider/type_var/tag/sharp/read_initial(path)
+/datum/property_provider/type_var/tag/sharp/read_initial(path /*: path */)
 	return combat_of_type(path).sharp
 
 /// An instance reads its item_combat() trait (its own copy once set_sharp() wrote one), not a saved var.
@@ -78,7 +78,7 @@
 /datum/property_provider/material/conductive
 	property = TAG_CONDUCTIVE
 
-/datum/property_provider/material/conductive/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/conductive/fold(datum/material/M, amount as num, acc as num)
 	return (acc || M.conductive()) ? TRUE : FALSE
 
 /datum/property_def/heat_capacity
@@ -94,7 +94,7 @@
 	unit = PROP_UNIT_HEAT_CAPACITY
 
 /// Specific heat is J/(kg K), so each material adds kg x specific heat.
-/datum/property_provider/material/heat_capacity/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/heat_capacity/fold(datum/material/M, amount as num, acc as num)
 	return (acc || 0) + amount * MATTER_UNIT_KG * M.specific_heat()
 
 /datum/property_def/tag/paperwork
@@ -106,7 +106,7 @@
 	property = TAG_PAPERWORK
 	applies_to = /obj/item
 
-/datum/property_provider/type_var/tag/paperwork/read_initial(path)
+/datum/property_provider/type_var/tag/paperwork/read_initial(path /*: path */)
 	return ispath(path, /obj/item/paper) || ispath(path, /obj/item/photo) || ispath(path, /obj/item/paper_bundle)
 
 /datum/property_provider/type_var/size_class/read_keys(datum/D)

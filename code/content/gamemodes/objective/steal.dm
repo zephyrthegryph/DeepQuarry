@@ -1,8 +1,8 @@
 /datum/objective/steal
-	var/steal_target
-	var/target_name
+	var/steal_target //: path|text|null
+	var/target_name //: text|null
 
-	var/global/possible_items[] = list(
+	var/global/possible_items[] = list( //: list(text = path)
 		"the Site Manager's antique laser gun" = /obj/item/gun/energy/captain,
 		"a hand teleporter" = /obj/item/hand_tele,
 		"an RCD" = /obj/item/rcd,
@@ -25,7 +25,7 @@
 		"an ablative armor vest" = /obj/item/clothing/suit/armor/laserproof,
 	)
 
-	var/global/possible_items_special[] = list(
+	var/global/possible_items_special[] = list( //: list(text = path /obj/item)
 		/*"nuclear authentication disk" = /obj/item/disk/nuclear,*///Broken with the change to nuke disk making it respawn on z level change.
 		"nuclear gun" = /obj/item/gun/energy/gun/nuclear,
 		"diamond drill" = /obj/item/pickaxe/diamonddrill,
@@ -36,7 +36,7 @@
 		"25 refined uranium bars" = /obj/item/stack/material/uranium,
 	)
 
-/datum/objective/steal/proc/set_target(item_name)
+/datum/objective/steal/proc/set_target(item_name as text) /*returns: text|path*/
 	target_name = item_name
 	steal_target = possible_items[target_name]
 	if (!steal_target )
@@ -48,7 +48,7 @@
 	return set_target(pick(possible_items))
 
 /// The admin objective editor's steal answers (a possible item name, or "custom" with an item type and a name).
-/datum/objective/steal/proc/apply_steal_choice(new_target, custom_target, custom_name) // custom_target: an item type path
+/datum/objective/steal/proc/apply_steal_choice(new_target as text, custom_target /*: path|text */, custom_name as text) /*returns: text|path*/ // custom_target: an item type path
 	if (!new_target) return
 	if (new_target == "custom")
 		if (!custom_target || !custom_name) return

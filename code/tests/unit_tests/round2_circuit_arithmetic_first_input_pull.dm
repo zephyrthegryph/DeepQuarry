@@ -8,7 +8,7 @@
 	run_case(/obj/item/integrated_circuit/arithmetic/division, 6, 10)
 	test_driver_end()
 
-/datum/unit_test/round2_circuit_arithmetic_first_input_pull/proc/run_case(circuit_type, expected_first, expected_second)
+/datum/unit_test/round2_circuit_arithmetic_first_input_pull/proc/run_case(circuit_type /*: path */, expected_first as num, expected_second as num) as null
 	var/turf/floor = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, floor)
 	var/obj/item/electronic_assembly/assembly = allocate(/obj/item/electronic_assembly, floor)

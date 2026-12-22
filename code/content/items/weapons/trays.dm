@@ -8,7 +8,7 @@
 	desc = "A metal tray to lay food on."
 	w_class = ITEMSIZE_NORMAL
 	MATERIAL_BULK(MAT_STEEL, 3000)
-	var/list/carrying // List of things on the tray. - Doohl
+	var/list/carrying /* List of things on the tray. - Doohl */ //: list(/obj/item)
 	var/max_carry = 10 as num
 	var/min_bonus_damage = 3 as num
 	var/max_bonus_damage = 5 as num
@@ -20,7 +20,7 @@
 	for(var/obj/item/I in carrying)
 		look.show_copy_of(I, layer + 0.01) // the carried item's own picture, just above the tray
 
-/obj/item/tray/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/tray/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	var/tray_sound = SFX_ITEMS_TRAYHIT_MIX
 	user.setClickCooldown(user.get_attack_speed(src))
 	// Drop all the things. All of them.
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/tray)
 	ref_many(nameof(carrying))
 
 /// Old attackby.
-/obj/item/tray/proc/interaction_item(datum/act/op/A)
+/obj/item/tray/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/material/kitchen/rollingpin))
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/item/tray)
 =																			=
 ===============~~~~~================================~~~~~====================
 */
-/obj/item/tray/proc/calc_carry()
+/obj/item/tray/proc/calc_carry() as num
 	// calculate the weight of the items on the tray
 	var/val = 0 // value to return
 
@@ -158,13 +158,13 @@ CAPABILITIES(/obj/item/tray)
 			I.forceMove(src)
 			rel_add(src, nameof(carrying), I)
 
-/obj/item/tray/dropped(mob/user, equipping, slot)
+/obj/item/tray/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..() //Don't bother searching if we're just being put in a pocket/in hands.
 	..()
 	after(src, 0, PROC_REF(spill_where_dropped)) //Allows the tray to update location, rather than just checking against mob's location
 
-/obj/item/tray/proc/spill_where_dropped()
+/obj/item/tray/proc/spill_where_dropped() as null
 	var/noTable = null
 	if(isturf(loc) && !(locate_within(loc, /obj/structure/table)))
 		noTable = 1

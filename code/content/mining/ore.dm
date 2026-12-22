@@ -19,12 +19,12 @@ CAPABILITIES(/obj/item/ore)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// The vein this ore came out of, named by where it lies: a lot of its own for the traces.
-/obj/item/ore/proc/assign_lot()
+/obj/item/ore/proc/assign_lot() as null
 	var/turf/here = get_turf(src)
 	lot_key = here ? "vein [here.z]:[round(here.x / 8)]:[round(here.y / 8)] [material]" : "loose [material]"
 
 /// The source this ore's traces are rolled as: the material it smelts to, else the reagent it grinds to, else its own name.
-/obj/item/ore/proc/trace_source_id()
+/obj/item/ore/proc/trace_source_id() as text
 	var/datum/ore/data = GLOB.ore_data[material]
 	return data?.smelts_to || data?.reagent || material
 
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/ore/glass)
 	material = null
 
 /// Old attackby.
-/obj/item/ore/proc/interaction_item(datum/act/op/A)
+/obj/item/ore/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/core_sampler))
@@ -193,12 +193,12 @@ CAPABILITIES(/obj/item/ore/glass)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/ore/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/ore/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(M.handle_eat_minerals(src, user))
 		return ITEM_INTERACT_SUCCESS
 	..()
 
-/obj/item/ore/proc/smashed_by(datum/act/hit/generic/A)
+/obj/item/ore/proc/smashed_by(datum/act/hit/generic/A) as num|text
 	var/mob/living/user = A.attacker
 	if(user.handle_eat_minerals(src))
 		return OP_OK // Allow adminbussed mobs to eat ore if they click it while NOT on help intent.
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/ore/glass)
 	icon = 'icons/obj/mining_ore.dmi'
 	icon_state = "ore2"
 	w_class = ITEMSIZE_LARGE
-	var/list/stored_ore
+	var/list/stored_ore //: list(text = num)
 
 CAPABILITIES(/obj/item/ore_chunk)
 	per_type(nameof(stored_ore), PROC_REF(build_stored_ore), copy_on_write = TRUE)
@@ -234,11 +234,11 @@ CAPABILITIES(/obj/item/ore_chunk)
 		. += "Nothing. You should contact a developer."
 
 /// Sand thrown in someone's eyes is gone once it lands.
-/obj/item/ore/proc/scatter_if_dropped()
+/obj/item/ore/proc/scatter_if_dropped() as null
 	if(isturf(loc))
 		consume(src)
 
-/obj/item/ore_chunk/proc/build_stored_ore()
+/obj/item/ore_chunk/proc/build_stored_ore() as /list /*returns: list(text = num)*/
 	return list(
 			ORE_SAND = 0,
 			ORE_HEMATITE = 0,

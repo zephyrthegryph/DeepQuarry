@@ -8,8 +8,8 @@
 	var/mob/living/prey_body		//The body of the person who dominated the brain
 	/// The prey's mind. It carries the prey's identity wherever it goes.
 	var/datum/mind/prey_mind
-	var/prey_name					//In case the body is missing. ;3c
-	var/list/prey_langs = list() // ALLOW(instance_list): d: per-mob prey_langs, filled at runtime; mobs are few
+	var/prey_name					/* In case the body is missing. ;3c */ //: text|null
+	var/list/prey_langs = list() /* ALLOW(instance_list): d: per-mob prey_langs, filled at runtime; mobs are few */ //: list(/datum/language)
 	var/mob/living/pred_body		//The body of the person who was dominated
 	/// The predator's mind (null when the predator was an unplayed mob).
 	var/datum/mind/pred_mind
@@ -30,7 +30,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 	param(nameof(prey_body), pos = 3, apply = PROC_REF(take_seat))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A dominated brain exists only inside a living body.
-/mob/living/dominated_brain/proc/take_seat(prey)
+/mob/living/dominated_brain/proc/take_seat(prey) as null
 	if(!isliving(loc))
 		spent(src)
 		return
@@ -52,24 +52,24 @@ CAPABILITIES(/mob/living/dominated_brain)
 		return TRUE
 	else return FALSE
 
-/mob/living/dominated_brain/proc/lets_register_our_signals()
+/mob/living/dominated_brain/proc/lets_register_our_signals() as null
 	if(prey_body)
 		global.observe(prey_body, /datum/notice/qdeleting, src, then(PROC_REF(prey_was_deleted)))
 	global.observe(pred_body, /datum/notice/qdeleting, src, then(PROC_REF(pred_was_deleted)))
 
-/mob/living/dominated_brain/proc/lets_unregister_our_signals()
+/mob/living/dominated_brain/proc/lets_unregister_our_signals() as null
 	prey_was_deleted()
 	pred_was_deleted()
 
 /// Also called directly with no args (lets_unregister_our_signals).
-/mob/living/dominated_brain/proc/prey_was_deleted(datum/act/notice/N)
+/mob/living/dominated_brain/proc/prey_was_deleted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(prey_body)
 		unobserve(prey_body, /datum/notice/qdeleting, src)
 		rel_clear(src, nameof(prey_body))
 
 /// Also called directly with no args (lets_unregister_our_signals).
-/mob/living/dominated_brain/proc/pred_was_deleted(datum/act/notice/N)
+/mob/living/dominated_brain/proc/pred_was_deleted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(pred_body)
 		unobserve(pred_body, /datum/notice/qdeleting, src)
@@ -82,7 +82,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 
 /datum/prompt/choice/dominated_brain_confirm/prepare(datum/act/A)
 	..()
-	var/static/list/confirmation_buttons = list("No", "Yes")
+	var/static/list/confirmation_buttons /*: list(text) */ = list("No", "Yes")
 	choices = confirmation_buttons
 
 /mob/living/dominated_brain/process_resist()
@@ -96,46 +96,46 @@ CAPABILITIES(/mob/living/dominated_brain)
 		to_chat(src, span_warning("\The [pred_body] is already dominated, and cannot be controlled at this time."))
 		..()
 
-/mob/living/dominated_brain/proc/resist_domination_confirmed(datum/act/request/A)
+/mob/living/dominated_brain/proc/resist_domination_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	perform_op(src, src, "resist_control", null, ORIGIN_VERB, AUTH_PHYSICAL)
 
 /// The "resist_control" op is offered while a predator's mind holds this brain's body and this brain wields it.
-/mob/living/dominated_brain/proc/resisting_control(datum/act/op/A)
+/mob/living/dominated_brain/proc/resisting_control(datum/act/op/A) as num
 	return read_once(!(pred_mind && pred_body.mind == pred_mind) && mind == pred_mind && STATE_GET(pred_body, vore_fx, prey_controlled))
 
 /// The "resist_control_dominate" op is offered while the predator's mind is in its own body (resisting means dominating it back).
-/mob/living/dominated_brain/proc/dominating_predator(datum/act/op/A)
+/mob/living/dominated_brain/proc/dominating_predator(datum/act/op/A) as num
 	return read_once(pred_mind && pred_body.mind == pred_mind)
 
-/mob/living/dominated_brain/proc/resist_control_dominate(datum/act/op/A)
+/mob/living/dominated_brain/proc/resist_control_dominate(datum/act/op/A) as null
 	dominate_predator()
 
-/mob/living/dominated_brain/proc/resist_control_started(datum/act/op/A)
+/mob/living/dominated_brain/proc/resist_control_started(datum/act/op/A) as null
 	to_chat(src, span_danger("You begin to resist \the [prey_name]'s control!!!"), type = MESSAGE_TYPE_WARNING)
 	to_chat(pred_body, span_danger("You feel the captive mind of [src] begin to resist your control."), type = MESSAGE_TYPE_WARNING)
 
-/mob/living/dominated_brain/proc/resist_control_done(datum/act/op/A)
+/mob/living/dominated_brain/proc/resist_control_done(datum/act/op/A) as null
 	restore_control()
 
-/mob/living/dominated_brain/proc/resist_control_interrupted(datum/act/op/A)
+/mob/living/dominated_brain/proc/resist_control_interrupted(datum/act/op/A) as null
 	to_chat(src, span_notice("Your attempt to regain control has been interrupted..."))
 	to_chat(pred_body, span_notice("The dominant sensation fades away..."))
 
-/mob/living/dominated_brain/proc/restore_control(ask = TRUE)
+/mob/living/dominated_brain/proc/restore_control(ask = TRUE as num) as null
 
 	if(ask && STATE_GET(src, connection, disconnect_time) || client && ((client.inactivity / 10) / 60 > 10))
 		open_request(src, /datum/prompt/choice/dominated_brain_confirm, PROC_REF(restore_control_confirmed), answerer = src, title = "Release Control", question = "Your predator's mind does not seem to be active presently. Releasing control in this state may leave you stuck in whatever state you find yourself in. Are you sure?")
 		return
 	restore_control_now()
 
-/mob/living/dominated_brain/proc/restore_control_confirmed(datum/act/request/A)
+/mob/living/dominated_brain/proc/restore_control_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	restore_control_now()
 
-/mob/living/dominated_brain/proc/restore_control_now()
+/mob/living/dominated_brain/proc/restore_control_now() as null
 	if(!pred_body)
 		return
 	var/mob/living/prey_goes_here
@@ -183,8 +183,8 @@ CAPABILITIES(/mob/living/dominated_brain)
 	STATE_SET(pred_body, vore_fx, prey_controlled, FALSE)
 	dissolved(src)
 
-/mob/living/proc/absorb_langs()		//This should be called on the predator in the exchange
-	var/list/langlist = list()
+/mob/living/proc/absorb_langs() as null		//This should be called on the predator in the exchange
+	var/list/langlist /*: list(/datum/language) */ = list()
 
 	remove_languages(STATE_GET(src, living_misc, temp_languages))
 	STATE_SET(src, living_misc, temp_languages, null)
@@ -210,7 +210,7 @@ CAPABILITIES(/mob/living/dominated_brain)
 		include_languages(langlist)
 
 //Welcome to the adapted borer code.
-/mob/proc/dominate_predator()
+/mob/proc/dominate_predator() as num
 	set name = "Dominate Predator"
 	set desc = "Connect to and dominate the brain of your predator."
 
@@ -265,11 +265,11 @@ CAPABILITIES(/datum/control_transfer_review)
 /datum/prompt/choice/control_transfer_review
 	timeout = 0
 	buttons = TRUE
-	var/decline_text
+	var/decline_text //: text|null
 
 /datum/prompt/choice/control_transfer_review/prepare(datum/act/A)
 	..()
-	var/static/list/confirmation_buttons = list("No", "Yes")
+	var/static/list/confirmation_buttons /*: list(text) */ = list("No", "Yes")
 	choices = confirmation_buttons
 
 /datum/prompt/choice/control_transfer_review/recheck_extra()
@@ -280,19 +280,19 @@ CAPABILITIES(/datum/control_transfer_review)
 	// A No ended the old prompt before the flow unparked its other captured participants.
 	return value == "No" ? null : review.why_not()
 
-/datum/control_transfer_review/proc/why_not()
+/datum/control_transfer_review/proc/why_not() as text
 	return QDELETED(actor) ? "gone" : null
 
-/datum/control_transfer_review/proc/start()
+/datum/control_transfer_review/proc/start() as null
 	if(why_not())
 		retire()
 		return
 	run_review_step(PROC_REF(start_step))
 
-/datum/control_transfer_review/proc/start_step(datum/act/request/A)
+/datum/control_transfer_review/proc/start_step(datum/act/request/A) as null
 	return
 
-/datum/control_transfer_review/proc/run_review_step(step, datum/act/request/A)
+/datum/control_transfer_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	if(why_not())
 		retire()
@@ -302,10 +302,10 @@ CAPABILITIES(/datum/control_transfer_review)
 		stack_trace("Control transfer step [step]: [result.error]")
 		retire()
 
-/datum/control_transfer_review/proc/ask(step, title, question, mob/user, decline_text)
+/datum/control_transfer_review/proc/ask(step as text, title as text, question as text, mob/user, decline_text as text) as null
 	open_request(src, /datum/prompt/choice/control_transfer_review, step, answerer = user || actor, asker = actor, title = title, question = question, decline_text = decline_text)
 
-/datum/control_transfer_review/proc/review_confirmed(datum/act/request/A, step)
+/datum/control_transfer_review/proc/review_confirmed(datum/act/request/A, step as text) as null
 	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
@@ -334,10 +334,10 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 /datum/control_transfer_review/dominate_predator/start_step(datum/act/request/A)
 	ask(PROC_REF(sure_entered), "Take Over Predator", "You are attempting to take over [pred], are you sure? Ensure that their preferences align with this kind of play.")
 
-/datum/control_transfer_review/dominate_predator/proc/sure_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/sure_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(offer_step))
 
-/datum/control_transfer_review/dominate_predator/proc/offer_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/offer_step(datum/act/request/A) as null
 	to_chat(actor, span_notice("You attempt to exert your control over \the [pred]..."))
 	log_admin("[key_name_admin(actor)] attempted to take over [pred].")
 	if(!pred.ckey)
@@ -345,23 +345,23 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 		return
 	ask(PROC_REF(offer_entered), "Allow Prey Domination", "\The [actor] has elected to attempt to take control of you. Is this something you will allow to happen?", pred, "declined your request for control.")
 
-/datum/control_transfer_review/dominate_predator/proc/offer_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/offer_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(final_offer_step))
 
-/datum/control_transfer_review/dominate_predator/proc/final_offer_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/final_offer_step(datum/act/request/A) as null
 	if(!ask_final)
 		finish_step()
 		return
 	ask(PROC_REF(final_entered), "Allow Prey Domination", "Are you sure? If you should decide to revoke this, you will have the ability to do so in your 'Abilities' tab.", pred)
 
-/datum/control_transfer_review/dominate_predator/proc/final_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/final_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(finish_step))
 
-/datum/control_transfer_review/dominate_predator/proc/finish_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_predator/proc/finish_step(datum/act/request/A) as null
 	actor.dominate_predator_agreed(src)
 	retire()
 
-/mob/proc/dominate_predator_agreed(datum/control_transfer_review/dominate_predator/seq)
+/mob/proc/dominate_predator_agreed(datum/control_transfer_review/dominate_predator/seq) as num
 	var/mob/living/prey = src
 	var/mob/living/pred = seq.pred
 	if(prey.stat == DEAD || STATE_GET(prey, vore_fx, prey_controlled) || STATE_GET(pred, vore_fx, prey_controlled) || !pref_allowed(pred, prey, PREF_MIND_TRANSFER))
@@ -374,7 +374,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	perform_op(prey, prey, "dominate_predator", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("pred" = pred, "from" = pred.loc))
 	return TRUE
 
-/mob/proc/dominate_predator_mob_done(datum/act/op/A)
+/mob/proc/dominate_predator_mob_done(datum/act/op/A) as null
 	var/mob/living/pred = A.arg("pred")
 	var/mob/living/prey = src
 	if(QDELETED(pred) || pred.loc != A.arg("from"))
@@ -385,14 +385,14 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	to_chat(pred, span_danger("You feel your body move on its own, as you are pushed to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "prey domination")
 
-/mob/proc/dominate_predator_mob_failed(datum/act/op/A)
+/mob/proc/dominate_predator_mob_failed(datum/act/op/A) as null
 	var/mob/living/pred = A.arg("pred")
 	var/mob/living/prey = src
 	to_chat(prey, span_notice("Your attempt to regain control has been interrupted..."))
 	if(!QDELETED(pred))
 		to_chat(pred, span_notice("The dominant sensation fades away..."))
 
-/mob/proc/release_predator()
+/mob/proc/release_predator() as null
 	set name = "Restore Control"
 	set desc = "Release control of your predator's body."
 
@@ -409,11 +409,11 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	to_chat(src, span_danger("You haven't been taken over, and shouldn't have this verb. I'll clean that up for you. Report this on the github, it is a bug."), type = MESSAGE_TYPE_WARNING)
 	revoke(src, granted_verb(/mob/proc/release_predator), src)
 
-/mob/living/proc/dominate_prey()
+/mob/living/proc/dominate_prey() as null
 	set name = "Dominate Prey"
 	set desc = "Connect to and dominate the brain of your prey."
 
-	var/list/possible_mobs = list()
+	var/list/possible_mobs /*: list(/mob/living|text) */ = list()
 	for(var/obj/belly/B in src.vore_organs)
 		for(var/mob/living/L in B)
 			if(isliving(L) && L.ckey && pref_allowed(L, src, PREF_MIND_TRANSFER))
@@ -443,7 +443,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_predator)
 	var/prey_selected = FALSE as num
 	var/obj/item/grab/grab
 	var/grab_selected = FALSE as num
-	var/list/choices
+	var/list/choices //: list(/mob/living|text)
 
 CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	ref_one(nameof(prey), /mob/living)
@@ -474,13 +474,13 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 /datum/control_transfer_review/dominate_prey/start_step(datum/act/request/A)
 	open_request(src, /datum/prompt/choice/control_transfer_target, PROC_REF(target_entered), answerer = actor, asker = actor, choices = choices)
 
-/datum/control_transfer_review/dominate_prey/proc/target_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/target_entered(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
 	run_review_step(PROC_REF(target_step), A)
 
-/datum/control_transfer_review/dominate_prey/proc/target_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/target_step(datum/act/request/A) as null
 	var/mob/living/selected = A.answer.value
 	if(!istype(selected))
 		to_chat(actor, span_warning("You must have a tighter grip to dominate this creature."))
@@ -497,29 +497,29 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 		return
 	ask(PROC_REF(sure_entered), "Dominate Prey", "You selected [prey] to attempt to dominate. Are you sure?")
 
-/datum/control_transfer_review/dominate_prey/proc/sure_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/sure_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(offer_step))
 
-/datum/control_transfer_review/dominate_prey/proc/offer_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/offer_step(datum/act/request/A) as null
 	log_admin("[key_name_admin(actor)] offered to use dominate prey on [prey] ([prey.ckey]).")
 	to_chat(actor, span_warning("Attempting to dominate and gather \the [prey]'s mind..."))
 	ask(PROC_REF(offer_entered), "Allow Dominate Prey", "\The [actor] has elected collect your mind into their own. Is this something you will allow to happen?", prey, "has declined your Dominate Prey attempt.")
 
-/datum/control_transfer_review/dominate_prey/proc/offer_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/offer_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(final_offer_step))
 
-/datum/control_transfer_review/dominate_prey/proc/final_offer_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/final_offer_step(datum/act/request/A) as null
 	ask(PROC_REF(final_entered), "Allow Dominate Prey", "Are you sure? You can only undo this while your body is inside of [actor]. (You can resist, or use the resist verb in the abilities tab)", prey, "has declined your Dominate Prey attempt.")
 
-/datum/control_transfer_review/dominate_prey/proc/final_entered(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/final_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(finish_step))
 
-/datum/control_transfer_review/dominate_prey/proc/finish_step(datum/act/request/A)
+/datum/control_transfer_review/dominate_prey/proc/finish_step(datum/act/request/A) as null
 	var/mob/living/operator = actor
 	operator.dominate_prey_agreed(src)
 	retire()
 
-/mob/living/proc/dominate_prey_agreed(datum/control_transfer_review/dominate_prey/seq)
+/mob/living/proc/dominate_prey_agreed(datum/control_transfer_review/dominate_prey/seq) as num
 	var/mob/living/M = seq.prey
 	var/obj/item/grab/G = seq.grab
 	if(!pref_allowed(M, src, PREF_MIND_TRANSFER))
@@ -532,7 +532,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	perform_op(src, src, "dominate_prey", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("prey" = M, "grab" = G))
 	return TRUE
 
-/mob/living/proc/dominate_prey_living_done(datum/act/op/A)
+/mob/living/proc/dominate_prey_living_done(datum/act/op/A) as null
 	var/obj/item/grab/G = A.arg("grab")
 	var/mob/living/M = A.arg("prey")
 	if(QDELETED(M))
@@ -548,7 +548,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	if(istype(G) && M == G?.grab_target())
 		act_message(src, M, null, MSG_OTHERS(span_danger("%U% seems to finish whatever they were doing to %T%.")))
 
-/mob/living/proc/dominate_prey_living_failed(datum/act/op/A)
+/mob/living/proc/dominate_prey_living_failed(datum/act/op/A) as null
 	var/mob/living/M = A.arg("prey")
 	if(QDELETED(M))
 		return
@@ -557,27 +557,27 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	return
 
 /// The "return_to_body" op is offered while this brain's body is inside the predator still.
-/mob/living/dominated_brain/proc/body_is_here(datum/act/op/A)
+/mob/living/dominated_brain/proc/body_is_here(datum/act/op/A) as num
 	return read_once(prey_body && prey_body.loc.loc == pred_body)
 
-/mob/living/dominated_brain/proc/return_to_body_started(datum/act/op/A)
+/mob/living/dominated_brain/proc/return_to_body_started(datum/act/op/A) as null
 	to_chat(src, span_notice("You exert your will and attempt to return to your body!!!"))
 	to_chat(pred_body, span_warning("\The [src] resists your hold and attempts to return to their body!"))
 
-/mob/living/dominated_brain/proc/return_to_body_done(datum/act/op/A)
+/mob/living/dominated_brain/proc/return_to_body_done(datum/act/op/A) as null
 	if(prey_body && prey_body.loc.loc == pred_body)
 		return_to_body()
 	else
 		to_chat(src, span_warning("Your attempt to regain your body has been interrupted..."))
 
-/mob/living/dominated_brain/proc/return_to_body_interrupted(datum/act/op/A)
+/mob/living/dominated_brain/proc/return_to_body_interrupted(datum/act/op/A) as null
 	to_chat(src, span_warning("Your attempt to regain your body has been interrupted..."))
 
-/mob/living/proc/lend_prey_control()
+/mob/living/proc/lend_prey_control() as null
 	set name = "Give Prey Control"
 	set desc = "Allow prey control of your body."
 
-	var/list/possible_mobs = list()
+	var/list/possible_mobs /*: list(/mob/living) */ = list()
 	for(var/obj/belly/B in src.vore_organs)
 		for(var/mob/living/L in B)
 			if(isliving(L) && L.ckey)
@@ -590,7 +590,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 	open_request(src, /datum/prompt/choice, PROC_REF(lend_prey_control_chosen), answerer = src, title = "Give Prey Control", question = "Select a mob to give control:", choices = possible_mobs, timeout = 0)
 
 /// Why we cannot hand our body to `prey` right now, or null when we can. Never prints: the two steps of the player's choice show it.
-/mob/living/proc/lend_prey_control_refusal(mob/living/prey)
+/mob/living/proc/lend_prey_control_refusal(mob/living/prey) as text
 	if(prey.stat == DEAD)
 		return span_warning("You cannot do that to this prey.")
 	if(!prey.ckey)
@@ -603,7 +603,7 @@ CAPABILITIES(/datum/control_transfer_review/dominate_prey)
 		return span_warning("You are already controlling someone's body.")
 	return null
 
-/mob/living/proc/lend_prey_control_chosen(datum/act/request/A)
+/mob/living/proc/lend_prey_control_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/prey = A.answer.value
@@ -631,29 +631,29 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 /datum/control_transfer_review/lend_prey_control/start_step(datum/act/request/A)
 	ask(PROC_REF(sure_entered), "Give Prey Control", "You are attempting to give [prey] control over you, are you sure? Ensure that their preferences align with this kind of play.")
 
-/datum/control_transfer_review/lend_prey_control/proc/sure_entered(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/sure_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(offer_step))
 
-/datum/control_transfer_review/lend_prey_control/proc/offer_step(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/offer_step(datum/act/request/A) as null
 	to_chat(actor, span_notice("You attempt to give your control over to \the [prey]..."))
 	log_admin("[key_name_admin(actor)] attempted to give control to [prey].")
 	ask(PROC_REF(offer_entered), "Allow Prey Domination", "\The [actor] has elected to attempt to give you control of them. Is this something you will allow to happen?", prey, "declined your request for control.")
 
-/datum/control_transfer_review/lend_prey_control/proc/offer_entered(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/offer_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(final_offer_step))
 
-/datum/control_transfer_review/lend_prey_control/proc/final_offer_step(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/final_offer_step(datum/act/request/A) as null
 	ask(PROC_REF(final_entered), "Allow Prey Domination", "Are you sure? If you should decide to revoke this, you will have the ability to do so in your 'Abilities' tab.", prey)
 
-/datum/control_transfer_review/lend_prey_control/proc/final_entered(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/final_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(finish_step))
 
-/datum/control_transfer_review/lend_prey_control/proc/finish_step(datum/act/request/A)
+/datum/control_transfer_review/lend_prey_control/proc/finish_step(datum/act/request/A) as null
 	var/mob/living/operator = actor
 	operator.lend_prey_control_agreed(src)
 	retire()
 
-/mob/living/proc/lend_prey_control_agreed(datum/control_transfer_review/lend_prey_control/seq)
+/mob/living/proc/lend_prey_control_agreed(datum/control_transfer_review/lend_prey_control/seq) as null
 	var/mob/living/prey = seq.prey
 	var/mob/living/pred = src
 	var/lend_refusal = lend_prey_control_refusal(prey)
@@ -664,7 +664,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	to_chat(prey, span_warning("You can feel the will of your host diminishing as you are given control over them!"))
 	perform_op(pred, pred, "lend_prey_control", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("prey" = prey, "from" = prey.loc))
 
-/mob/living/proc/lend_prey_control_living_done(datum/act/op/A)
+/mob/living/proc/lend_prey_control_living_done(datum/act/op/A) as null
 	var/mob/living/prey = A.arg("prey")
 	var/mob/living/pred = src
 	if(QDELETED(prey) || prey.loc != A.arg("from"))
@@ -675,7 +675,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	to_chat(pred, span_danger("You feel your body move on its own, as you move to the background, and an alien consciousness displaces yours."), type = MESSAGE_TYPE_WARNING)
 	take_over_predator(prey, pred, "pred submission")
 
-/mob/living/proc/lend_prey_control_living_failed(datum/act/op/A)
+/mob/living/proc/lend_prey_control_living_failed(datum/act/op/A) as null
 	var/mob/living/prey = A.arg("prey")
 	var/mob/living/pred = src
 	to_chat(pred, span_notice("Your attempt to share control has been interrupted..."))
@@ -686,7 +686,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 /// takes `pred`'s body and the predator's mind (if any) moves into a back seat.
 /// Both minds keep their own identity (shared, not bound) while in the other's
 /// seat. Returns the back seat.
-/proc/take_over_predator(mob/living/prey, mob/living/pred, method)
+/proc/take_over_predator(mob/living/prey, mob/living/pred, method as text) as /mob/living/dominated_brain
 	var/mob/living/dominated_brain/pred_brain
 	var/mob/living/dominated_brain/punished_prey = istype(prey, /mob/living/dominated_brain) ? prey : null
 	if(punished_prey)
@@ -700,7 +700,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 	pred_brain.was_mob = isnull(pred_brain.pred_mind)
 	pred_brain.name = pred.name
 	pred_brain.set_real_name(pred.real_name)
-	var/list/preylangs = list()
+	var/list/preylangs /*: list(/datum/language) */ = list()
 	preylangs |= prey.languages
 	preylangs -= STATE_GET(prey, living_misc, temp_languages)
 	pred_brain.prey_langs |= preylangs
@@ -718,7 +718,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 
 /// The mind-move half of dominate prey: `M`'s mind is gathered into a back
 /// seat inside this predator, keeping its own identity. Returns the back seat.
-/mob/living/proc/gather_prey_mind(mob/living/M)
+/mob/living/proc/gather_prey_mind(mob/living/M) as /mob/living/dominated_brain
 	var/mob/living/dominated_brain/db = new /mob/living/dominated_brain(src, src, M.name, M)
 	db.name = M.name
 	db.set_real_name(M.real_name)
@@ -736,7 +736,7 @@ CAPABILITIES(/datum/control_transfer_review/lend_prey_control)
 
 /// The prey's mind leaves this back seat for its own body, binding its
 /// identity there again.
-/mob/living/dominated_brain/proc/return_to_body()
+/mob/living/dominated_brain/proc/return_to_body() as null
 	move_player_mind(mind, prey_body, "returned to own body from [pred_body]")
 	pred_body.absorb_langs()
 	to_chat(prey_body, span_warning("Your connection to [pred_body] fades, and you awaken back in your own body!"))

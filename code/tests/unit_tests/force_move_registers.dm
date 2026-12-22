@@ -18,7 +18,7 @@
 	force_move_check(holder, critter, CONTAINER_SLOT_JAR)
 
 /// Moves `critter` into `holder` with forceMove() (the holder's ledger was never asked for), out again, in through move_into(), and checks the ledger each time.
-/datum/unit_test/proc/force_move_check(atom/holder, atom/movable/critter, slot_id)
+/datum/unit_test/proc/force_move_check(atom/holder, atom/movable/critter, slot_id as text) as null
 	TEST_ASSERT_NULL(holder.containment_ledger(), "the holder starts without a ledger (nothing asked what it holds)")
 	TEST_ASSERT(critter.forceMove(holder), "forceMove puts the creature in")
 	var/datum/ledger/L = holder.containment_ledger()

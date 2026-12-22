@@ -7,19 +7,19 @@
 
 GLOBAL_DATUM_INIT(tgui_camera_view, /datum/tgui_state/camera_view, new)
 
-/datum/tgui_state/camera_view/can_use_topic(src_object, mob/user)
+/datum/tgui_state/camera_view/can_use_topic(src_object /*: /datum */, mob/user)
 	. = user.shared_tgui_interaction(src_object)
 	if(. > STATUS_CLOSE)
 		return min(., user.camera_view_can_use_topic(src_object))
 
-/mob/proc/camera_view_can_use_topic(src_object)
+/mob/proc/camera_view_can_use_topic(src_object /*: /datum */) as num
 	return STATUS_CLOSE
 
-/mob/living/camera_view_can_use_topic(src_object)
+/mob/living/camera_view_can_use_topic(src_object /*: /datum */)
 	return shared_living_tgui_distance(src_object, viewcheck = TRUE)
 
-/mob/living/silicon/camera_view_can_use_topic(src_object)
+/mob/living/silicon/camera_view_can_use_topic(src_object /*: /datum */)
 	return shared_living_tgui_distance(src_object, viewcheck = TRUE)
 
-/mob/living/silicon/ai/camera_view_can_use_topic(src_object)
+/mob/living/silicon/ai/camera_view_can_use_topic(src_object /*: /datum */)
 	return STATUS_INTERACTIVE

@@ -24,7 +24,7 @@
 		return null
 	// Look for unconscious living mobs in melee reach. Prefer faction-enemies but
 	// don't strictly require the disposition check — pack predators don't care.
-	for(var/mob/living/L in view(1, owner))
+	for(var/mob/living/L in exterior_seen(1, owner))
 		if(L == owner || L.stat == CONSCIOUS || L.stat >= DEAD)
 			continue
 		if(brain.disposition_to(L) >= DISPOSITION_FRIENDLY)
@@ -66,7 +66,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !owner.say_list)
 		return BEHAVIOR_FAILED
-	var/list/speech = owner.say_list.speak
+	var/list/speech /*: list(null|text) */ = owner.say_list.speak
 	if(length(speech))
 		owner.say(pick(speech))
 	return BEHAVIOR_DONE

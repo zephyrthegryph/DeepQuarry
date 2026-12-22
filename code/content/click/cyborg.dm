@@ -7,7 +7,7 @@
 */
 
 /// Can this cyborg act on a click at all right now?
-/mob/living/silicon/robot/proc/can_click_act()
+/mob/living/silicon/robot/proc/can_click_act() as num
 	return !(stat || lockdown || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || has_status(STAT_PARALYZED))
 
 // Cyborg clicks route through the input router with the robot adapter (adapters.dm) when no op of the target answered them first. A machine's

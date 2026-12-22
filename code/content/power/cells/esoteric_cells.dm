@@ -11,12 +11,12 @@
 CAPABILITIES(/obj/item/cell/spike)
 	every(2 SECONDS, then(PROC_REF(spike_step)))
 
-/obj/item/cell/spike/proc/spike_step(datum/act/timer/A)
+/obj/item/cell/spike/proc/spike_step(datum/act/timer/A) as null
 
 	var/turf/Center = get_turf(src)
 
 	var/shock_count = 0
-	for(var/turf/T in range(Center, 1))
+	for(var/turf/T in exterior_range(Center, 1))
 
 		if(prob(round(charge / 250)) && charge >= (maxcharge / 4))
 
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/cell/spike)
 /obj/effect/temporary_effect/pulse/staticshock/on_pulse()
 	..()
 
-	for(var/mob/living/L in view(1, src))
+	for(var/mob/living/L in exterior_seen(1, src))
 		if(!issilicon(L) && prob(MOB_EFFECTIVE_CLASS(L)))
 			var/obj/item/projectile/beam/shock/weak/P = new (get_turf(src))
 			P.launch_projectile_from_turf(L, BP_TORSO)

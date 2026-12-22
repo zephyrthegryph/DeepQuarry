@@ -252,14 +252,14 @@
 	added_component_path = /datum/trait_state/weaver
 	excludes = list(/datum/trait/positive/cocoon_tf)
 
-/datum/trait/positive/weaver/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/positive/weaver/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	var/datum/trait_state/weaver/W = H.get_trait_state(added_component_path)
 	if(S.get_bodytype() == SPECIES_VASILISSAN)
 		W.set_silk_reserve(500)
 		W.set_silk_max_reserve(1000)
 	if(trait_prefs)
-		W.set_silk_production(trait_prefs["silk_production"])
+		W.set_silk_production(num_or_null(trait_prefs["silk_production"]))
 		W.set_silk_color(lowertext(trait_prefs["silk_color"]))
 
 /datum/trait/positive/aquatic
@@ -406,7 +406,7 @@
 
 	has_preferences = list("pass_table" = list(TRAIT_PREF_TYPE_BOOLEAN, "On spawn", TRAIT_NO_VAREDIT_TARGET, TRUE))
 
-/datum/trait/positive/table_passer/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/positive/table_passer/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	if(trait_prefs?["pass_table"] || !trait_prefs)
 		H.pass_flags |= PASSTABLE
@@ -468,12 +468,12 @@
 
 	activation_message="Your ears ring, and hear everything..."
 
-/datum/trait/positive/vibration_sense/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/positive/vibration_sense/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	. = ..()
 	H.motiontracker_subscribe()
 	grant(H, granted_verb(/mob/living/carbon/human/proc/sonar_ping), src)
 
-/datum/trait/positive/vibration_sense/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/positive/vibration_sense/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	. = ..()
 	H.motiontracker_unsubscribe()
 	revoke(H, granted_verb(/mob/living/carbon/human/proc/sonar_ping), src)
@@ -500,6 +500,7 @@
 	sort = TRAIT_SORT_SPECIES
 	allowed_species = list(SPECIES_XENOCHIMERA)
 	name = "Xenochimera: Hard Feet"
+	var_changes = list("flags" = NO_MINOR_CUT)
 	desc = "Your body has adapted to make your feet immune to glass shards, whether by developing hooves, chitin, or just horrible callous."
 	cost = 0
 	category = 0
@@ -537,7 +538,7 @@
 /datum/trait/positive/winged_flight/xenochimera
 	sort = TRAIT_SORT_SPECIES
 	allowed_species = list(SPECIES_XENOCHIMERA)
-	name = "Xenochhimera: Winged Flight"
+	name = "Xenochimera: Winged Flight"
 	desc = "Allows you to fly by using your wings. Don't forget to bring them!"
 	cost = 0
 	excludes = list(/datum/trait/positive/aquatic/xenochimera)
@@ -719,7 +720,7 @@
 
 /datum/body_effect/adrenaline/on_start(mob/living/L)
 	var/original_length = L.body_effect_remaining(type)
-	var/list/original_values = list("stun" = L.current_pain()*1.5, "weaken" = L.status_units(STAT_WEAKENED)*1.5, "paralyze" = L.status_units(STAT_PARALYZED)*1.5, "stutter" = L.status_units(STAT_STUTTERING)*1.5, "eye_blur" = L.status_units(STAT_BLURRY)*1.5, "drowsy" = L.status_units(STAT_DROWSY)*1.5, "agony" = L.current_pain()*1.5, "confuse" = L.status_units(STAT_CONFUSED)*1.5)
+	var/list/original_values /*: list(text = num) */ = list("stun" = L.current_pain()*1.5, "weaken" = L.status_units(STAT_WEAKENED)*1.5, "paralyze" = L.status_units(STAT_PARALYZED)*1.5, "stutter" = L.status_units(STAT_STUTTERING)*1.5, "eye_blur" = L.status_units(STAT_BLURRY)*1.5, "drowsy" = L.status_units(STAT_DROWSY)*1.5, "agony" = L.current_pain()*1.5, "confuse" = L.status_units(STAT_CONFUSED)*1.5)
 	L.set_body_effect_state(type, list(original_length, original_values))
 
 /datum/body_effect/adrenaline/on_tick(mob/living/L)
@@ -732,7 +733,7 @@
 	L.status_set(STAT_CONFUSED, 0)
 	L.status_set(STAT_STUNNED, 0)
 
-/datum/body_effect/adrenaline/on_end(mob/living/L, expired)	//Your time is up, time to suffer the consequences.
+/datum/body_effect/adrenaline/on_end(mob/living/L, expired as num)	//Your time is up, time to suffer the consequences.
 	var/list/state = L.body_effect_state(type)
 	var/original_length = state?[1] || 0
 	var/list/original_values = state?[2] || list()
@@ -930,16 +931,16 @@
 	added_component_path = /datum/trait_state/radiation_effects
 	excludes = list(/datum/trait/neutral/glowing_radiation, /datum/trait/positive/rad_resistance, /datum/trait/positive/rad_resistance_extreme, /datum/trait/positive/rad_immune, /datum/trait/negative/rad_weakness)
 
-/datum/trait/positive/radioactive_heal/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/positive/radioactive_heal/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	var/datum/trait_state/radiation_effects/G = H.get_trait_state(added_component_path)
 	if(trait_prefs)
-		G.set_radiation_color(trait_prefs["glow_color"])
-		G.set_glows(trait_prefs["glow_enabled"])
+		G.set_radiation_color(text_or_null(trait_prefs["glow_color"]))
+		G.set_glows(num_or_null(trait_prefs["glow_enabled"]))
 	G.radiation_healing = TRUE
 	G.set_radiation_nutrition(TRUE)
 
-/datum/trait/positive/radioactive_heal/unapply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/positive/radioactive_heal/unapply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..() //Does all the removal stuff
 	//We then check to see if we still have the radiation component (such as we have a species componennt of it)
 	//If so, we remove the healing effect.

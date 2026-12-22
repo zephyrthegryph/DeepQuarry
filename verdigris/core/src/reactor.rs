@@ -37,12 +37,14 @@ use crate::watch::Cmp;
 // --- Wake lanes ------------------------------------------------------------
 
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Pending {
     reason: u32,
     source: u32,
 }
 
 #[derive(Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct LaneQueue {
     pending: CellMap<Pending>,
     order: VecDeque<Subscriber>,
@@ -113,6 +115,7 @@ impl LaneQueue {
 /// (`reactor.md` §1). A wake for a subscriber already delivered this tick
 /// waits for the next tick, merged with anything else that arrives.
 #[derive(Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WakeLanes {
     lanes: [LaneQueue; 3],
     /// Wakes received and merged into an already-pending entry.
@@ -197,12 +200,14 @@ impl WakeLanes {
 
 /// A rate model, as index plus generation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ModelId {
     pub index: u32,
     pub generation: u32,
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct RateWatch {
     token: u32,
     subscriber: Subscriber,
@@ -225,6 +230,7 @@ impl RateWatch {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct ModelSlot {
     model: RateModel,
     generation: u32,
@@ -234,6 +240,7 @@ struct ModelSlot {
 
 /// Something the wheel holds: a rate model's predicted crossing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Due {
     /// A rate model's predicted crossing.
     Crossing { model: ModelId, token: u32 },
@@ -243,6 +250,7 @@ pub enum Due {
 
 /// Reactor counters (`reactor.md` §7). Bounded: no per-type tables here.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ReactorMetrics {
     pub crossings_fired: u64,
     pub timers_pending: usize,
@@ -251,11 +259,13 @@ pub struct ReactorMetrics {
 
 /// A handle DM keeps to cancel one subscription.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Token {
     Rate { model: ModelId, token: u32 },
 }
 
 /// The main-thread reactor.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Reactor {
     wheel: TimerWheel<Due>,
     lanes: WakeLanes,

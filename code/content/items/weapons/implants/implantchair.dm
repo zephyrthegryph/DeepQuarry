@@ -46,8 +46,8 @@ CAPABILITIES(/obj/machinery/implantchair)
 // structured TGUI ImplantChair (see
 // code/modules/admin/implant_chair_panel.dm).
 
-/obj/machinery/implantchair/proc/start_implant(mob/user)
-	if(get_dist(src, user) > 1 && !isAI(user))
+/obj/machinery/implantchair/proc/start_implant(mob/user) as null
+	if(exterior_dist(src, user) > 1 && !isAI(user))
 		return
 	if(src?.slot_item(OCCUPANT_SLOT_IMPLANT_CHAIR))
 		set_injecting(1)
@@ -56,8 +56,8 @@ CAPABILITIES(/obj/machinery/implantchair)
 		after(src, injection_cooldown, PROC_REF(mark_ready))
 	add_fingerprint(user)
 
-/obj/machinery/implantchair/proc/start_replenish(mob/user)
-	if(get_dist(src, user) > 1 && !isAI(user))
+/obj/machinery/implantchair/proc/start_replenish(mob/user) as null
+	if(exterior_dist(src, user) > 1 && !isAI(user))
 		return
 	set_ready(0)
 	after(src, replenish_cooldown, PROC_REF(replenished))
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 
 
 /// Old attackby: a grabbed mob goes in.
-/obj/machinery/implantchair/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/implantchair/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/grab/grab = A.held
 	var/mob/M = grab?.grab_target()
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 	return OP_OK
 
 
-/obj/machinery/implantchair/proc/go_out(mob/M)
+/obj/machinery/implantchair/proc/go_out(mob/M) as null
 	var/mob/living/carbon/occupant = src?.slot_item(OCCUPANT_SLOT_IMPLANT_CHAIR)
 	if(!occupant)
 		return
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/implantchair)
 	return
 
 
-/obj/machinery/implantchair/proc/put_mob(mob/living/carbon/M, mob/user)
+/obj/machinery/implantchair/proc/put_mob(mob/living/carbon/M, mob/user) as num
 	if(!iscarbon(M))
 		to_chat(user, span_warning("\The [src] cannot hold this!"))
 		return
@@ -113,14 +113,14 @@ CAPABILITIES(/obj/machinery/implantchair)
 	return 1
 
 
-/obj/machinery/implantchair/proc/implant(mob/M)
+/obj/machinery/implantchair/proc/implant(mob/M) as null
 	if (!istype(M, /mob/living/carbon))
 		return
 	if(!length(implant_list))	return
 	for(var/obj/item/implant/loyalty/imp in implant_list)
 		if(!imp)	continue
 		if(istype(imp, /obj/item/implant/loyalty))
-			for (var/mob/O in viewers(M, null))
+			for (var/mob/O in exterior_viewers(M, null))
 				O.show_message(span_warning("\The [M] has been implanted by \the [src]."), 1)
 
 			if(imp.handle_implant(M, BP_TORSO))
@@ -131,33 +131,33 @@ CAPABILITIES(/obj/machinery/implantchair)
 	return
 
 
-/obj/machinery/implantchair/proc/add_implants()
+/obj/machinery/implantchair/proc/add_implants() as null
 	for(var/i=0, i<src.max_implants, i++)
 		var/obj/item/implant/loyalty/I = new /obj/item/implant/loyalty(src)
 		rel_add(src, nameof(implant_list), I)
 	return
 
-/obj/machinery/implantchair/proc/interaction_get_out(datum/act/op/A)
+/obj/machinery/implantchair/proc/interaction_get_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	src.go_out(user)
 	add_fingerprint(user)
 	return OP_OK
 
 /// The mob dragged onto the chair is the one dragging: climbing in.
-/obj/machinery/implantchair/proc/self_dragged(datum/act/op/A)
+/obj/machinery/implantchair/proc/self_dragged(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged == A.actor
 
-/obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A)
+/obj/machinery/implantchair/proc/interaction_move_inside(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
 	put_mob(user, user)
 	return OP_OK
 
-/obj/machinery/implantchair/proc/replenished()
+/obj/machinery/implantchair/proc/replenished() as null
 	add_implants()
 	set_ready(1)
 
-/obj/machinery/implantchair/proc/mark_ready()
+/obj/machinery/implantchair/proc/mark_ready() as null
 	set_ready(1)
 

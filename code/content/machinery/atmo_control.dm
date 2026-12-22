@@ -20,7 +20,7 @@
 
 	anchored = TRUE
 
-	var/id_tag
+	var/id_tag //: text|null
 	var/frequency = PUMPS_FREQ as num
 
 	on = 1
@@ -43,8 +43,8 @@
 
 
 /// What the sensor reports from `air_sample`, at the resolution it broadcasts.
-/obj/machinery/air_sensor/proc/sensor_readings(datum/gas_mixture/air_sample)
-	var/list/readings = list()
+/obj/machinery/air_sensor/proc/sensor_readings(datum/gas_mixture/air_sample) as /list /*returns: list(text = num|text)*/
+	var/list/readings /*: list(text = num|text) */ = list()
 	if(!air_sample)
 		return readings
 	if(output&1)
@@ -73,7 +73,7 @@
 	return readings
 
 /// The broadcast, flattened: the sensor's gas watch wakes it only when this changes.
-/obj/machinery/air_sensor/proc/current_reading_signature()
+/obj/machinery/air_sensor/proc/current_reading_signature() as text
 	return list2params(sensor_readings(return_air()))
 
 // The sensor broadcasts what it reads when it is placed and again whenever the rounded readings it sends change: a gas watch on the air it
@@ -91,10 +91,10 @@ CAPABILITIES(/obj/machinery/air_sensor)
 
 /obj/machinery/air_sensor
 	/// The readings of the last broadcast (list2params), so an unchanged reading is not sent again.
-	var/tmp/last_broadcast
+	var/tmp/last_broadcast as text|null
 
 /// Broadcasts the readings now, whether or not they changed.
-/obj/machinery/air_sensor/proc/broadcast_readings()
+/obj/machinery/air_sensor/proc/broadcast_readings() as null
 	last_broadcast = current_reading_signature()
 	if(!on || !radio_connection())
 		return
@@ -102,32 +102,32 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
 	signal.data["tag"] = id_tag
 	signal.data["timestamp"] = TIME_NOW(CLOCK_WORLD)
-	var/list/readings = sensor_readings(return_air())
+	var/list/readings /*: list(text = num|text) */ = sensor_readings(return_air())
 	for(var/key in readings)
 		signal.data[key] = readings[key]
 	signal.data["sigtype"]="status"
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_ATMOSIA)
 
-/obj/machinery/air_sensor/proc/broadcast_after_init(datum/act/timer/A)
+/obj/machinery/air_sensor/proc/broadcast_after_init(datum/act/timer/A) as null
 	broadcast_readings()
 
 /// The air changed: a broadcast when what the sensor reports changed.
-/obj/machinery/air_sensor/proc/air_changed(list/observation, index)
+/obj/machinery/air_sensor/proc/air_changed(list/observation, index) as null
 	if(current_reading_signature() != last_broadcast)
 		broadcast_readings()
 
-/obj/machinery/air_sensor/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/air_sensor/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	gas_watch_arm(src)
 	broadcast_readings()
 
-/obj/machinery/air_sensor/proc/set_frequency(new_frequency)
+/obj/machinery/air_sensor/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_ATMOSIA))
 	last_broadcast = null
 
-/obj/machinery/air_sensor/proc/unfastened(datum/act/op/A)
+/obj/machinery/air_sensor/proc/unfastened(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	playsound(src, sounds_of(W).use, 50, 1)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/air_sensor)
 
 #define ONOFF_TOGGLE(flag) "\[[(output & flag) ? "YES" : "NO"]]"
 /// The multitool menu: each reading with whether it is sent, and saving the sensor to the multitool's buffer.
-/obj/machinery/air_sensor/proc/sensor_options()
+/obj/machinery/air_sensor/proc/sensor_options() as /list /*returns: list(text = num|text)*/
 	return list(
 		"Pressure: [ONOFF_TOGGLE(SENSOR_PRESSURE)]" 		= SENSOR_PRESSURE,
 		"Temperature: [ONOFF_TOGGLE(SENSOR_TEMPERATURE)]" 	= SENSOR_TEMPERATURE,
@@ -154,25 +154,25 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	)
 #undef ONOFF_TOGGLE
 
-/obj/machinery/air_sensor/proc/option_names(datum/act/op/A)
+/obj/machinery/air_sensor/proc/option_names(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	for(var/name in sensor_options())
 		. += name
 
-/obj/machinery/air_sensor/proc/options_question(datum/act/op/A)
+/obj/machinery/air_sensor/proc/options_question(datum/act/op/A) as text
 	return "[src] has an ID of \"[id_tag]\" and a frequency of [frequency]. What would you like to change?"
 
-/obj/machinery/air_sensor/proc/tag_question(datum/act/op/A)
+/obj/machinery/air_sensor/proc/tag_question(datum/act/op/A) as text
 	return "Please insert an ID tag for [src], example 'burn_chamber'."
 
-/obj/machinery/air_sensor/proc/tag_default(datum/act/op/A)
+/obj/machinery/air_sensor/proc/tag_default(datum/act/op/A) as text
 	return id_tag
 
 /// The second question (the tag) is asked only when the first answer saves the sensor to the buffer.
-/obj/machinery/air_sensor/proc/saving_to_buffer(datum/act/op/A)
+/obj/machinery/air_sensor/proc/saving_to_buffer(datum/act/op/A) as num
 	return sensor_options()[A.step_value("option")] == "multitool"
 
-/obj/machinery/air_sensor/proc/option_chosen(datum/act/op/A)
+/obj/machinery/air_sensor/proc/option_chosen(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/choice = sensor_options()[A.step_value("option")]
 	if(isnull(choice))
@@ -182,10 +182,12 @@ CAPABILITIES(/obj/machinery/air_sensor)
 		if(!new_tag)
 			return
 		id_tag = text_or_null(new_tag)
-		var/obj/item/multitool/M = A.held
-		if(istype(M) && M.loc == user)
-			rel_set(M, nameof(M.connectable), src)
-			to_chat(user, span_notice("You save [src] into [M]'s buffer."))
+		var/obj/held_item = A.held
+		if(istype(held_item, /obj/item/multitool))
+			var/obj/item/multitool/M = held_item
+			if(M.loc == user)
+				rel_set(M, nameof(M.connectable), src)
+				to_chat(user, span_notice("You save [src] into [M]'s buffer."))
 		return
 	set_output(output ^ choice)
 	broadcast_readings()
@@ -198,11 +200,11 @@ CAPABILITIES(/obj/machinery/air_sensor)
 	name = "Computer"
 	desc = "Control atmospheric systems, remotely."
 	var/frequency = PUMPS_FREQ as num
-	var/list/sensors
-	var/list/sensor_information
+	var/list/sensors //: list(text = text)
+	var/list/sensor_information //: list(text = list(text = json))
 	var/datum/radio_frequency/radio_connection
 
-/obj/machinery/computer/general_air_control/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/computer/general_air_control/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/computer/general_air_control/receive_signal(datum/signal/signal)
@@ -244,13 +246,13 @@ CAPABILITIES(/obj/machinery/computer/general_air_control)
 
 	return data
 
-/obj/machinery/computer/general_air_control/proc/set_frequency(new_frequency)
+/obj/machinery/computer/general_air_control/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_ATMOSIA))
 
 /// The multitool menu of a console (a console with ports adds Inlet and Outlet).
-/obj/machinery/computer/general_air_control/proc/control_options(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/control_options(datum/act/op/A) as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, air_control_menu)
 
 /// The multitool menu's choices (constant per type).
@@ -258,63 +260,63 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/general_air_control, air_control_menu
 TYPE_TABLE(/obj/machinery/computer/general_air_control/large_tank_control, air_control_menu, list("Inlet", "Outlet", "Sensors", "Frequency", "Cancel"))
 TYPE_TABLE(/obj/machinery/computer/general_air_control/supermatter_core, air_control_menu, list("Inlet", "Outlet", "Sensors", "Frequency"))
 
-/obj/machinery/computer/general_air_control/proc/control_question(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/control_question(datum/act/op/A) as text
 	return "[src] has a frequency of [frequency]. What would you like to change?"
 
-/obj/machinery/computer/general_air_control/proc/port_requested(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/port_requested(datum/act/op/A) as num
 	return A.step_value("option") in list("Inlet", "Outlet")
 
-/obj/machinery/computer/general_air_control/proc/sensors_requested(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensors_requested(datum/act/op/A) as num
 	return A.step_value("option") == "Sensors"
 
-/obj/machinery/computer/general_air_control/proc/sensor_add_requested(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensor_add_requested(datum/act/op/A) as num
 	return A.step_value("sensor_action") == "Add"
 
-/obj/machinery/computer/general_air_control/proc/sensor_remove_requested(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensor_remove_requested(datum/act/op/A) as num
 	return A.step_value("sensor_action") == "Remove"
 
-/obj/machinery/computer/general_air_control/proc/frequency_requested(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/frequency_requested(datum/act/op/A) as num
 	return A.step_value("option") == "Frequency"
 
-/obj/machinery/computer/general_air_control/proc/control_holder(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/control_holder(datum/act/op/A) as /obj/machinery/computer/general_air_control
 	return src
 
-/obj/machinery/computer/general_air_control/proc/control_tool(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/control_tool(datum/act/op/A) as /obj/item
 	return A.held
 
-/obj/machinery/computer/general_air_control/proc/port_question(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/port_question(datum/act/op/A) as text
 	var/port_name = lowertext(A.step_value("option"))
 	return "Would you like to set an [port_name] or clear it?"
 
 /// Captured when naming opens, not when the last answer arrives.
-/obj/machinery/computer/general_air_control/proc/sensor_device(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensor_device(datum/act/op/A) as /obj/machinery
 	var/obj/item/multitool/tool = A.held
 	return tool?.connectable()
 
-/obj/machinery/computer/general_air_control/proc/sensor_names(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensor_names(datum/act/op/A) as /list /*returns: list(text)*/
 	var/list/names = list()
 	for(var/tag in sensors)
 		names[LAZYACCESS(sensors, tag)] = tag
 	return names
 
-/obj/machinery/computer/general_air_control/proc/selected_sensor_names(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/selected_sensor_names(datum/act/op/A) as /list /*returns: list(text)*/
 	var/datum/prompt/choice/R = A.step_answer("sensor_remove")
 	return R.choices
 
-/obj/machinery/computer/general_air_control/proc/selected_sensor_name(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/selected_sensor_name(datum/act/op/A) as text
 	return A.step_value("sensor_remove")
 
-/obj/machinery/computer/general_air_control/proc/sensor_remove_question(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/sensor_remove_question(datum/act/op/A) as text
 	var/chosen = A.step_value("sensor_remove")
 	return "Are you sure you want to remove the sensor/meter '[chosen]'?"
 
-/obj/machinery/computer/general_air_control/proc/frequency_default(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/frequency_default(datum/act/op/A) as num
 	return frequency
 
-/obj/machinery/computer/general_air_control/proc/frequency_title(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/frequency_title(datum/act/op/A) as text
 	return "[src] frequency"
 
-/obj/machinery/computer/general_air_control/proc/frequency_question(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/frequency_question(datum/act/op/A) as text
 	return "[src] has a frequency of [frequency]. What would you like it to be?"
 
 /datum/prompt/choice/air_control_port
@@ -344,16 +346,16 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	return null
 
 /datum/prompt/yes_no/air_control_sensor_remove
-	var/list/sensor_names
-	var/to_remove
+	var/list/sensor_names //: list(text)
+	var/to_remove //: num|null
 
-/obj/machinery/computer/general_air_control/proc/inlet_choice_made(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/inlet_choice_made(datum/act/op/A) as num
 	return OP_OK
 
-/obj/machinery/computer/general_air_control/proc/outlet_choice_made(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/outlet_choice_made(datum/act/op/A) as num
 	return OP_OK
 
-/obj/machinery/computer/general_air_control/proc/control_option_op(datum/act/op/A)
+/obj/machinery/computer/general_air_control/proc/control_option_op(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(A.step_value("option"))
 		if("Inlet")
@@ -392,8 +394,8 @@ CAPABILITIES(/datum/prompt/text/air_control_sensor_name)
 	desc = "Controls various devices for managing a gas tank."
 	var/input_tag as text|null
 	var/output_tag as text|null
-	var/list/input_info
-	var/list/output_info
+	var/list/input_info //: list(text = json)
+	var/list/output_info //: list(text = json)
 	var/input_flow_setting = 200 as num
 	var/pressure_setting = ONE_ATMOSPHERE * 45 as num
 
@@ -442,20 +444,20 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	else
 		..(signal)
 
-/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure)
+/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure as num) as num
 	if(isnull(adj_pressure))
 		return FALSE
 	set_pressure_setting(adj_pressure)
 	return TRUE
 
-/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate)
+/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate as num) as num
 	if(isnull(adj_input_flow_rate))
 		return FALSE
 	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
 	return TRUE
 
 /// The injector / vent commands: one radio signal each (the op's key says which).
-/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_tank_command(datum/act/op/A)
+/obj/machinery/computer/general_air_control/large_tank_control/proc/ui_act_tank_command(datum/act/op/A) as num
 	if(!radio_connection())
 		return FALSE
 	var/datum/signal/signal = new
@@ -487,7 +489,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 
 /obj/machinery/computer/general_air_control/large_tank_control/outlet_choice_made(datum/act/op/A)
 	var/datum/prompt/choice/air_control_port/R = A.step_answer("port")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/obj/item/multitool/tool = R.tool
 	switch(R.value)
 		if ("Set")
@@ -510,7 +512,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 
 /obj/machinery/computer/general_air_control/large_tank_control/inlet_choice_made(datum/act/op/A)
 	var/datum/prompt/choice/air_control_port/R = A.step_answer("port")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/obj/item/multitool/tool = R.tool
 	switch(R.value)
 		if ("Set")
@@ -533,8 +535,8 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/large_tank_control)
 	frequency = ENGINE_FREQ
 	var/input_tag as text|null
 	var/output_tag as text|null
-	var/list/input_info
-	var/list/output_info
+	var/list/input_info //: list(text = json)
+	var/list/output_info //: list(text = json)
 	var/input_flow_setting = 700 as num
 	var/pressure_setting = 100 as num
 
@@ -585,20 +587,20 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 	else
 		..(signal)
 
-/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure)
+/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_pressure(datum/act/op/A, adj_pressure as num) as num
 	if(isnull(adj_pressure))
 		return FALSE
 	set_pressure_setting(adj_pressure)
 	return TRUE
 
-/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate)
+/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_adj_input_flow_rate(datum/act/op/A, adj_input_flow_rate as num) as num
 	if(isnull(adj_input_flow_rate))
 		return FALSE
 	set_input_flow_setting(adj_input_flow_rate) //default flow rate limit for air injectors
 	return TRUE
 
 /// The injector / vent commands: one radio signal each (the op's key says which).
-/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_tank_command(datum/act/op/A)
+/obj/machinery/computer/general_air_control/supermatter_core/proc/ui_act_tank_command(datum/act/op/A) as num
 	if(!radio_connection())
 		return FALSE
 	var/datum/signal/signal = new
@@ -630,7 +632,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 
 /obj/machinery/computer/general_air_control/supermatter_core/outlet_choice_made(datum/act/op/A)
 	var/datum/prompt/choice/air_control_port/R = A.step_answer("port")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/obj/item/multitool/tool = R.tool
 	switch(R.value)
 		if ("Set")
@@ -652,7 +654,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 
 /obj/machinery/computer/general_air_control/supermatter_core/inlet_choice_made(datum/act/op/A)
 	var/datum/prompt/choice/air_control_port/R = A.step_answer("port")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/obj/item/multitool/tool = R.tool
 	switch(R.value)
 		if ("Set")
@@ -674,8 +676,8 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 /obj/machinery/computer/general_air_control/fuel_injection
 	icon = 'icons/obj/computer.dmi'
 	icon_screen = "alert:0"
-	var/device_tag
-	var/list/device_info
+	var/device_tag //: text|null
+	var/list/device_info //: list(text = json)
 	var/cutoff_temperature = 2000 as num
 	var/on_temperature = 1200 as num
 
@@ -683,7 +685,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/supermatter_core)
 /obj/machinery/computer/general_air_control/fuel_injection/var/automation = 0 as num
 
 /// While its automation is on, every machine service interval; without a radio the work stops until automation is switched again.
-/obj/machinery/computer/general_air_control/fuel_injection/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/general_air_control/fuel_injection/proc/work_step(datum/act/timer/A) as num
 	if(!radio_connection())
 		return PROCESS_KILL
 	if(automation)
@@ -740,7 +742,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	else
 		..(signal)
 
-/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_refresh_status(datum/act/op/A)
+/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_refresh_status(datum/act/op/A) as num
 	set_device_info(null)
 	if(!radio_connection())
 		return FALSE
@@ -756,11 +758,11 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_ATMOSIA)
 	. = TRUE
 
-/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_toggle_automation(datum/act/op/A)
+/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_toggle_automation(datum/act/op/A) as num
 	set_automation(!automation)
 	return OP_OK
 
-/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_toggle_injector(datum/act/op/A)
+/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_toggle_injector(datum/act/op/A) as num
 	set_device_info(null)
 	if(!radio_connection())
 		return FALSE
@@ -777,7 +779,7 @@ CAPABILITIES(/obj/machinery/computer/general_air_control/fuel_injection)
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_ATMOSIA)
 	. = TRUE
 
-/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_injection(datum/act/op/A)
+/obj/machinery/computer/general_air_control/fuel_injection/proc/ui_act_injection(datum/act/op/A) as num
 	if(!radio_connection())
 		return FALSE
 

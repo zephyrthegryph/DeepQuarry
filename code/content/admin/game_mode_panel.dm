@@ -27,7 +27,7 @@ CAPABILITIES(/datum/game_mode_panel)
 /datum/game_mode_panel/ui_opening(mob/user, datum/tgui/ui)
 	recompute_antag_caps()
 
-/datum/game_mode_panel/proc/recompute_antag_caps()
+/datum/game_mode_panel/proc/recompute_antag_caps() as null
 	if(!target_mode?.antag_templates)
 		return
 	for(var/datum/antagonist/antag in target_mode.antag_templates)
@@ -41,7 +41,7 @@ CAPABILITIES(/datum/game_mode_panel)
 /datum/game_mode_panel/ui_data(datum/act/eval/A)
 	if(!target_mode)
 		return list("alive" = FALSE)
-	var/list/data = list("alive" = TRUE)
+	var/list/data /*: list(text = list(list(text = null|num|text))|list(text)|num|text) */ = list("alive" = TRUE)
 	data["mode_name"] = target_mode.name
 	data["config_tag"] = target_mode.config_tag
 	data["ert_enabled"] = !target_mode.ert_disabled
@@ -53,13 +53,13 @@ CAPABILITIES(/datum/game_mode_panel)
 	data["autotraitor"] = !!target_mode.round_autoantag
 	data["antag_scaling_coeff"] = target_mode.antag_scaling_coeff
 
-	var/list/core_tags = list()
+	var/list/core_tags /*: list(text) */ = list()
 	if(target_mode.antag_tags)
 		for(var/tag in target_mode.antag_tags)
 			core_tags += tag
 	data["core_antag_tags"] = core_tags
 
-	var/list/antag_templates = list()
+	var/list/antag_templates /*: list(list(text = null|num|text)) */ = list()
 	if(target_mode.antag_templates)
 		for(var/datum/antagonist/antag in target_mode.antag_templates)
 			antag_templates += list(list(
@@ -70,31 +70,29 @@ CAPABILITIES(/datum/game_mode_panel)
 	data["antag_templates"] = antag_templates
 	return data
 
-/datum/game_mode_panel/proc/ui_gate(datum/act/op/A)
+/datum/game_mode_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!target_mode || !admin_can(A.actor?.client, R_ADMIN|R_EVENT))
 		return FALSE
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_toggle(datum/act/op/A, key_arg)
+/datum/game_mode_panel/proc/ui_act_toggle(datum/act/op/A, key_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	// Forward to the existing /game_mode Topic handler.
 	var/key = "[key_arg]"
 	topic_dispatch(target_mode, user, list("toggle" = key))
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_set(datum/act/op/A, key_arg)
+/datum/game_mode_panel/proc/ui_act_set(datum/act/op/A, key_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/key = "[key_arg]"
 	topic_dispatch(target_mode, user, list("set" = key))
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_debug_antag(datum/act/op/A, id_arg)
+/datum/game_mode_panel/proc/ui_act_debug_antag(datum/act/op/A, id_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -102,29 +100,26 @@ CAPABILITIES(/datum/game_mode_panel)
 	topic_dispatch(target_mode, user, list("debug_antag" = id))
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_remove_antag_type(datum/act/op/A, id_arg)
+/datum/game_mode_panel/proc/ui_act_remove_antag_type(datum/act/op/A, id_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/id = "[id_arg]"
 	topic_dispatch(target_mode, user, list("remove_antag_type" = id))
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_add_antag_type(datum/act/op/A)
+/datum/game_mode_panel/proc/ui_act_add_antag_type(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	topic_dispatch(target_mode, user, list("add_antag_type" = "1"))
 	recompute_antag_caps()
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/game_mode_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/game_mode_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	recompute_antag_caps()
-	SStgui.update_uis(src)
 	return TRUE
 
 /datum/game_mode
@@ -141,7 +136,7 @@ CAPABILITIES(/datum/game_mode)
 	ref_many(nameof(antag_templates))
 	ref_many(nameof(latejoin_templates))
 
-/proc/open_game_mode_panel(mob/user)
+/proc/open_game_mode_panel(mob/user) as null
 	if(!SSticker || !ticker_mode())
 		tgui_alert_async(user, "Not before roundstart!", "Alert")
 		return

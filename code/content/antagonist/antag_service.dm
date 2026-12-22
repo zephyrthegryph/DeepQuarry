@@ -4,12 +4,12 @@ SYSTEM_DEF(antag)
 	name = "Antag Job"
 	needs = list(/datum/system/atoms)
 
-	var/list/syndicate_code_phrase
-	var/list/syndicate_code_response
+	var/syndicate_code_phrase as text|null
+	var/syndicate_code_response as text|null
 
-	var/list/all_antag_types = list()
-	var/list/all_antag_spawnpoints = list()
-	VAR_PRIVATE/list/antag_names_to_ids = list()
+	var/list/all_antag_types = list() //: record(borer = /datum/antagonist/borer|null, commando = /datum/antagonist/deathsquad/mercenary|null, cultist = /datum/antagonist/cultist|null, deathsquad = /datum/antagonist/deathsquad|null, ert = /datum/antagonist/ert|null, highlander = /datum/antagonist/highlander|null, loyalist = /datum/antagonist/loyalists|null, malf = /datum/antagonist/rogue_ai|null, mercenary = /datum/antagonist/mercenary|null, raider = /datum/antagonist/raider|null, renegade = /datum/antagonist/renegade|null, revolutionary = /datum/antagonist/revolutionary|null, technomancer = /datum/antagonist/technomancer|null, trader = /datum/antagonist/trader|null, traitor = /datum/antagonist/traitor|null, wizard = /datum/antagonist/wizard|null, xeno = /datum/antagonist/xenos|null, * = /datum/antagonist)
+	var/list/all_antag_spawnpoints = list() //: list(text = list(/turf|/obj))
+	VAR_PRIVATE/list/antag_names_to_ids = list() //: list(text = text)
 
 /// The service owns its antagonist templates (keyed by id).
 
@@ -38,7 +38,7 @@ SYSTEM_DEF(antag)
 	-N
 	*/
 
-/datum/system/antag/proc/generate_code_phrase()//Proc is used for phrase and response in master_controller.dm
+/datum/system/antag/proc/generate_code_phrase() as text //Proc is used for phrase and response in master_controller.dm
 
 	var/code_phrase = ""//What is returned when the proc finishes.
 	var/words = pick(//How many words there will be. Minimum of two. 2, 4 and 5 have a lesser chance of being selected. 3 is the most likely.
@@ -48,12 +48,12 @@ SYSTEM_DEF(antag)
 		25; 5
 	)
 
-	var/list/safety = list(1,2,3)//Tells the proc which options to remove later on.
-	var/list/nouns = list("love","hate","anger","peace","pride","sympathy","bravery","loyalty","honesty","integrity","compassion","charity","success","courage","deceit","skill","beauty","brilliance","pain","misery","beliefs","dreams","justice","truth","faith","liberty","knowledge","thought","information","culture","trust","dedication","progress","education","hospitality","leisure","trouble","friendships", "relaxation")
-	var/list/drinks = list("vodka and tonic","gin fizz","bahama mama","manhattan","black Russian","whiskey soda","long island tea","margarita","Irish coffee"," manly dwarf","Irish cream","doctor's delight","Beepksy Smash","tequila sunrise","brave bull","gargle blaster","bloody mary","whiskey cola","white Russian","vodka martini","martini","Cuba libre","kahlua","vodka","redwine","moonshine")
+	var/list/safety /*: list(num) */ = list(1,2,3)//Tells the proc which options to remove later on.
+	var/list/nouns /*: list(text) */ = list("love","hate","anger","peace","pride","sympathy","bravery","loyalty","honesty","integrity","compassion","charity","success","courage","deceit","skill","beauty","brilliance","pain","misery","beliefs","dreams","justice","truth","faith","liberty","knowledge","thought","information","culture","trust","dedication","progress","education","hospitality","leisure","trouble","friendships", "relaxation")
+	var/list/drinks /*: list(text) */ = list("vodka and tonic","gin fizz","bahama mama","manhattan","black Russian","whiskey soda","long island tea","margarita","Irish coffee"," manly dwarf","Irish cream","doctor's delight","Beepksy Smash","tequila sunrise","brave bull","gargle blaster","bloody mary","whiskey cola","white Russian","vodka martini","martini","Cuba libre","kahlua","vodka","redwine","moonshine")
 	var/list/locations = GLOB.teleportlocs.len ? GLOB.teleportlocs : drinks//if null, defaults to drinks instead.
 
-	var/list/names = list()
+	var/list/names /*: list(null|text) */ = list()
 	for(var/datum/data/record/t in GLOB.data_core.general)//Picks from crew manifest.
 		names += t.fields["name"]
 
@@ -116,8 +116,8 @@ SYSTEM_DEF(antag)
 		- To skip equipping with appropriate gear, supply a positive third argument.
 */
 
-/datum/system/antag/proc/populate_antag_type_list()
-	for(var/antag_type in subtypesof(/datum/antagonist))
+/datum/system/antag/proc/populate_antag_type_list() as null
+	for(var/antag_type /*: path /datum/antagonist */ in subtypesof(/datum/antagonist))
 		var/datum/antagonist/antag_daturn = new antag_type
 		rel_add(src, nameof(all_antag_types), antag_daturn, antag_daturn.id)
 		all_antag_spawnpoints[antag_daturn.landmark_id] = list()

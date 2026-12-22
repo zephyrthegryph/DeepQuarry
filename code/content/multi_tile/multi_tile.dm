@@ -2,13 +2,13 @@
  * This is the home of multi-tile movement checks, and thus here be dragons. You are warned.
  */
 
-/atom/movable/proc/check_multi_tile_move_density_dir(stepdir)
+/atom/movable/proc/check_multi_tile_move_density_dir(stepdir) as num
 	if(!locs || !locs.len)
 		return TRUE
 
 	if(bound_height > 32 || bound_width > 32)
 		var/safe_move = TRUE
-		var/list/checked_turfs = list()
+		var/list/checked_turfs /*: list(/turf) */ = list()
 		for(var/turf/T in locs)
 			var/turf/Tcheck = get_step(T, stepdir)
 			if(!Tcheck) //Map edge

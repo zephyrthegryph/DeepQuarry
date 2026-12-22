@@ -2,7 +2,7 @@
 // Belly Export Panel
 //
 
-/datum/vore_look/export_panel/proc/open_export_panel(mob/user)
+/datum/vore_look/export_panel/proc/open_export_panel(mob/user) as null
 	tgui_interact(user)
 
 UI_SCHEMA(vore_belly_export, row(name = schema_text(), desc = schema_text(), display_name = schema_text(), absorbed_desc = nullable(schema_text()), vore_verb = schema_text(), release_verb = schema_text(), prevent_saving = bool(), mode = schema_text(), addons = list_of(schema_text()), item_mode = schema_text(), message_mode = bool(), struggle_messages_outside = list_of(schema_text()), struggle_messages_inside = list_of(schema_text()), absorbed_struggle_messages_outside = list_of(schema_text()), absorbed_struggle_messages_inside = list_of(schema_text()), escape_attempt_messages_owner = list_of(schema_text()), escape_attempt_messages_prey = list_of(schema_text()), escape_messages_owner = list_of(schema_text()), escape_messages_prey = list_of(schema_text()), escape_messages_outside = list_of(schema_text()), escape_item_messages_owner = list_of(schema_text()), escape_item_messages_prey = list_of(schema_text()), escape_item_messages_outside = list_of(schema_text()), escape_fail_messages_owner = list_of(schema_text()), escape_fail_messages_prey = list_of(schema_text()), escape_attempt_absorbed_messages_owner = list_of(schema_text()), escape_attempt_absorbed_messages_prey = list_of(schema_text()), escape_absorbed_messages_owner = list_of(schema_text()), escape_absorbed_messages_prey = list_of(schema_text()), escape_absorbed_messages_outside = list_of(schema_text()), escape_fail_absorbed_messages_owner = list_of(schema_text()), escape_fail_absorbed_messages_prey = list_of(schema_text()), primary_transfer_messages_owner = list_of(schema_text()), primary_transfer_messages_prey = list_of(schema_text()), secondary_transfer_messages_owner = list_of(schema_text()), secondary_transfer_messages_prey = list_of(schema_text()), primary_autotransfer_messages_owner = list_of(schema_text()), primary_autotransfer_messages_prey = list_of(schema_text()), secondary_autotransfer_messages_owner = list_of(schema_text()), secondary_autotransfer_messages_prey = list_of(schema_text()), digest_chance_messages_owner = list_of(schema_text()), digest_chance_messages_prey = list_of(schema_text()), absorb_chance_messages_owner = list_of(schema_text()), absorb_chance_messages_prey = list_of(schema_text()), digest_messages_owner = list_of(schema_text()), digest_messages_prey = list_of(schema_text()), absorb_messages_owner = list_of(schema_text()), absorb_messages_prey = list_of(schema_text()), unabsorb_messages_owner = list_of(schema_text()), unabsorb_messages_prey = list_of(schema_text()), examine_messages = list_of(schema_text()), examine_messages_absorbed = list_of(schema_text()), trash_eater_in = list_of(schema_text()), trash_eater_out = list_of(schema_text()), emotes_digest = list_of(schema_text()), emotes_hold = list_of(schema_text()), emotes_holdabsorbed = list_of(schema_text()), emotes_absorb = list_of(schema_text()), emotes_heal = list_of(schema_text()), emotes_drain = list_of(schema_text()), emotes_steal = list_of(schema_text()), emotes_egg = list_of(schema_text()), emotes_shrink = list_of(schema_text()), emotes_grow = list_of(schema_text()), emotes_unabsorb = list_of(schema_text()), displayed_message_flags = num(), digest_brute = num(), digest_burn = num(), digest_oxy = num(), digest_tox = num(), digest_clone = num(), bellytemperature = num(), temperature_damage = bool(), can_taste = bool(), is_feedable = bool(), contaminates = bool(), contamination_flavor = schema_text(), contamination_color = schema_text(), nutrition_percent = num(), bulge_size = num(), display_absorbed_examine = bool(), save_digest_mode = bool(), emote_active = bool(), emote_time = num(), shrink_grow_size = num(), vorespawn_blacklist = bool(), vorespawn_whitelist = list_of(schema_text()), vorespawn_absorbed = num(), egg_type = schema_text(), egg_name = nullable(schema_text()), egg_size = num(), selective_preference = schema_text(), recycling = bool(), storing_nutrition = bool(), entrance_logs = bool(), item_digest_logs = bool(), eating_privacy_local = schema_text(), private_struggle = bool(), absorbedrename_enabled = bool(), absorbedrename_name = schema_text(), is_wet = bool(), wet_loop = bool(), fancy_vore = bool(), vore_sound = schema_text(), release_sound = schema_text(), sound_volume = num(), noise_freq = num(), affects_vore_sprites = bool(), vore_sprite_flags = list_of(schema_text()), count_absorbed_prey_for_sprite = bool(), absorbed_multiplier = num(), count_liquid_for_sprite = bool(), liquid_multiplier = num(), count_items_for_sprite = bool(), item_multiplier = num(), health_impacts_size = bool(), resist_triggers_animation = bool(), size_factor_for_sprite = num(), belly_sprite_to_affect = schema_text(), undergarment_chosen = schema_text(), undergarment_if_none = nullable(schema_text()), undergarment_color = schema_text(), belly_fullscreen_color = schema_text(), belly_fullscreen_color2 = schema_text(), belly_fullscreen_color3 = schema_text(), belly_fullscreen_color4 = schema_text(), belly_fullscreen_alpha = num(), colorization_enabled = bool(), disable_hud = bool(), belly_fullscreen = schema_text(), escapable = num(), escapechance = num(), escapechance_absorbed = num(), escapetime = num(), belchchance = num(), transferchance = num(), transferlocation = nullable(schema_text()), transferchance_secondary = num(), transferlocation_secondary = nullable(schema_text()), absorbchance = num(), digestchance = num(), autotransferchance = num(), autotransferwait = num(), autotransferlocation = nullable(schema_text()), autotransferextralocation = list_of(schema_text()), autotransfer_enabled = bool(), autotransferchance_secondary = num(), autotransferlocation_secondary = nullable(schema_text()), autotransferextralocation_secondary = list_of(schema_text()), autotransfer_min_amount = num(), autotransfer_max_amount = num(), autotransfer_whitelist = list_of(schema_text()), autotransfer_blacklist = list_of(schema_text()), autotransfer_whitelist_items = list_of(schema_text()), autotransfer_blacklist_items = list_of(schema_text()), autotransfer_secondary_whitelist = list_of(schema_text()), autotransfer_secondary_blacklist = list_of(schema_text()), autotransfer_secondary_whitelist_items = list_of(schema_text()), autotransfer_secondary_blacklist_items = list_of(schema_text()), show_liquids = bool(), reagentbellymode = bool(), reagent_gen_cost_limit = num(), reagent_chosen = schema_text(), reagent_name = schema_text(), reagent_transfer_verb = schema_text(), gen_time_display = schema_text(), custom_max_volume = num(), vorefootsteps_sounds = bool(), liquid_overlay = bool(), max_liquid_level = num(), reagent_touches = bool(), mush_overlay = bool(), mush_color = schema_text(), mush_alpha = num(), max_mush = num(), min_mush = num(), item_mush_val = num(), custom_reagentcolor = nullable(schema_text()), custom_reagentalpha = num(), metabolism_overlay = bool(), metabolism_mush_ratio = num(), max_ingested = num(), custom_ingested_color = nullable(schema_text()), custom_ingested_alpha = num(), reagent_mode_flag_list = list_of(schema_text()), show_fullness_messages = bool(), liquid_fullness1_messages = bool(), liquid_fullness2_messages = bool(), liquid_fullness3_messages = bool(), liquid_fullness4_messages = bool(), liquid_fullness5_messages = bool(), fullness1_messages = list_of(schema_text()), fullness2_messages = list_of(schema_text()), fullness3_messages = list_of(schema_text()), fullness4_messages = list_of(schema_text()), fullness5_messages = list_of(schema_text())))
@@ -31,7 +31,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 	for(var/belly in host.vore_organs)
 		if(isbelly(belly))
 			var/obj/belly/B = belly
-			var/belly_data = list()
+			var/list/belly_data = list()
 
 			// General Information
 			belly_data["name"] = B.name
@@ -44,7 +44,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 
 			// Controls
 			belly_data["mode"] = B.digest_mode
-			var/list/addons = list()
+			var/list/addons /*: list(text) */ = list()
 			for(var/flag_name in B.mode_flag_list)
 				if(B.mode_flags & B.mode_flag_list[flag_name])
 					addons.Add(flag_name)
@@ -321,7 +321,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 
 			// Visuals
 			belly_data["affects_vore_sprites"] = B.affects_vore_sprites
-			var/list/sprite_flags = list()
+			var/list/sprite_flags /*: list(text) */ = list()
 			for(var/flag_name in B.vore_sprite_flag_list)
 				if(B.vore_sprite_flags & B.vore_sprite_flag_list[flag_name])
 					sprite_flags.Add(flag_name)
@@ -381,42 +381,42 @@ CAPABILITIES(/datum/vore_look/export_panel)
 			belly_data["autotransferextralocation_secondary"] = (B.autotransferextralocation_secondary || list())
 			belly_data["autotransfer_min_amount"] = B.autotransfer_min_amount
 			belly_data["autotransfer_max_amount"] = B.autotransfer_max_amount
-			var/list/at_whitelist = list()
+			var/list/at_whitelist /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list)
 				if(B.autotransfer_whitelist & B.autotransfer_flags_list[flag_name])
 					at_whitelist.Add(flag_name)
 			belly_data["autotransfer_whitelist"] = at_whitelist
-			var/list/at_blacklist = list()
+			var/list/at_blacklist /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list)
 				if(B.autotransfer_blacklist & B.autotransfer_flags_list[flag_name])
 					at_blacklist.Add(flag_name)
 			belly_data["autotransfer_blacklist"] = at_blacklist
-			var/list/at_whitelist_items = list()
+			var/list/at_whitelist_items /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list_items)
 				if(B.autotransfer_whitelist_items & B.autotransfer_flags_list_items[flag_name])
 					at_whitelist_items.Add(flag_name)
 			belly_data["autotransfer_whitelist_items"] = at_whitelist_items
-			var/list/at_blacklist_items = list()
+			var/list/at_blacklist_items /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list_items)
 				if(B.autotransfer_blacklist_items & B.autotransfer_flags_list_items[flag_name])
 					at_blacklist_items.Add(flag_name)
 			belly_data["autotransfer_blacklist_items"] = at_blacklist_items
-			var/list/at_secondary_whitelist = list()
+			var/list/at_secondary_whitelist /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list)
 				if(B.autotransfer_secondary_whitelist & B.autotransfer_flags_list[flag_name])
 					at_secondary_whitelist.Add(flag_name)
 			belly_data["autotransfer_secondary_whitelist"] = at_secondary_whitelist
-			var/list/at_secondary_blacklist = list()
+			var/list/at_secondary_blacklist /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list)
 				if(B.autotransfer_secondary_blacklist & B.autotransfer_flags_list[flag_name])
 					at_secondary_blacklist.Add(flag_name)
 			belly_data["autotransfer_secondary_blacklist"] = at_secondary_blacklist
-			var/list/at_secondary_whitelist_items = list()
+			var/list/at_secondary_whitelist_items /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list_items)
 				if(B.autotransfer_secondary_whitelist_items & B.autotransfer_flags_list_items[flag_name])
 					at_secondary_whitelist_items.Add(flag_name)
 			belly_data["autotransfer_secondary_whitelist_items"] = at_secondary_whitelist_items
-			var/list/at_secondary_blacklist_items = list()
+			var/list/at_secondary_blacklist_items /*: list(text) */ = list()
 			for(var/flag_name in B.autotransfer_flags_list_items)
 				if(B.autotransfer_secondary_blacklist_items & B.autotransfer_flags_list_items[flag_name])
 					at_secondary_blacklist_items.Add(flag_name)
@@ -449,7 +449,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 			belly_data["custom_ingested_color"] = B.custom_ingested_color
 			belly_data["custom_ingested_alpha"] = B.custom_ingested_alpha
 
-			var/list/reagent_flags = list()
+			var/list/reagent_flags /*: list(text) */ = list()
 			for(var/flag_name in B.reagent_mode_flag_list)
 				if(B.reagent_mode_flags & B.reagent_mode_flag_list[flag_name])
 					reagent_flags.Add(flag_name)
@@ -488,7 +488,7 @@ CAPABILITIES(/datum/vore_look/export_panel)
 	// Soulcatcher export
 	if(host.soulgem)
 		var/obj/soulgem/gem = host.soulgem
-		var/list/soulcatcher_data = list()
+		var/list/soulcatcher_data /*: list(text = /obj/belly|null|num|text) */ = list()
 		soulcatcher_data["name"] = gem.name
 		soulcatcher_data["setting_flags"] = gem.setting_flags
 		soulcatcher_data["inside_flavor"] = gem.inside_flavor

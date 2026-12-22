@@ -14,7 +14,7 @@
 	..()
 	look.overlay("tradebeacon_sending_panel", when = panel_shown)
 
-/obj/structure/prop/machine/tradebeacon2/change_state(state)
+/obj/structure/prop/machine/tradebeacon2/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("idle")

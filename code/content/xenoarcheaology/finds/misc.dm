@@ -42,7 +42,7 @@ CAPABILITIES(/obj/machinery/crystal)
 	setup(PROC_REF(randomize_color))
 
 /// A crystal is violet 3 times in 10, else green.
-/obj/machinery/crystal/proc/randomize_color()
+/obj/machinery/crystal/proc/randomize_color() as null
 	if(prob(30))
 		set_icon_state("crystal2")
 		set_glow(src, GLOW(3, 3, "#CC00CC"))

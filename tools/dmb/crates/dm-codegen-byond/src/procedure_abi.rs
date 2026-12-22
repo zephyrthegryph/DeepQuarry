@@ -108,23 +108,7 @@ fn compact(text: &str) -> Result<String, AbiError> {
         .map(|t| t.text)
         .collect())
 }
-fn restriction(name: &str) -> Option<u32> {
-    Some(match name {
-        "anything" => 0x1000,
-        "mob" => 1,
-        "obj" => 2,
-        "text" => 4,
-        "num" => 8,
-        "file" => 0x10,
-        "turf" => 0x20,
-        "null" => 0x80,
-        "area" => 0x100,
-        "icon" => 0x200,
-        "sound" => 0x400,
-        "message" => 0x800,
-        _ => return None,
-    })
-}
+use dm_syntax::input_restriction as restriction;
 /// Pinned native return annotations carry source type information without a
 /// procedure-header field or return-value coercion. Keep their source metadata
 /// intact and admit only the observed atomic/path union grammar.
@@ -166,18 +150,9 @@ fn validate_return_annotation(
     Ok(())
 }
 fn type_flags(path: Option<&str>) -> Result<u32, AbiError> {
-    let path = path.unwrap_or("").trim_start_matches('/');
-    Ok(match path.split('/').next().unwrap_or("") {
-        "" | "datum" | "client" | "list" | "image" | "matrix" | "regex" | "savefile"
-        | "mutable_appearance" | "appearance" | "generator" | "alist" | "database"
-        | "exception" | "icon" | "sound" | "callee" => 0,
-        "atom" if path == "atom/movable" || path.starts_with("atom/movable/") => 3,
-        "atom" => 0x123,
-        "mob" => 1,
-        "obj" => 2,
-        "turf" => 0x20,
-        "area" => 0x100,
-        _ => return Err(fail(format!("unsupported parameter type: /{path}"))),
+    dm_syntax::parameter_flags(path).ok_or_else(|| {
+        let path = path.unwrap_or("").trim_start_matches('/');
+        fail(format!("unsupported parameter type: /{path}"))
     })
 }
 fn radius(text: &str, name: &str, default: Option<u8>) -> Option<Result<u8, AbiError>> {

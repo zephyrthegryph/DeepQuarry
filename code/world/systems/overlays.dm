@@ -1,13 +1,13 @@
 SYSTEM_DEF(overlays)
 	name = "Overlay"
 	init_stage = INITSTAGE_MAIN
-	var/list/stats
+	var/list/stats //: list(path = list(num))
 
 /datum/system/overlays/preinit()
 	stats = list()
 
 /// Adds one timed call of an overlay proc to the per-type table the shutdown log renders.
-/datum/system/overlays/proc/log_stat(entryname, ms)
+/datum/system/overlays/proc/log_stat(entryname /*: path */, ms as num) as null
 	var/list/entry = stats[entryname] || (stats[entryname] = new /list(STAT_ENTRY_LENGTH))
 	entry[STAT_ENTRY_TIME] += ms
 	var/incr_amount = min(1, 2**round((entry[STAT_ENTRY_COUNT] || 0)/SHORT_REAL_LIMIT))
@@ -21,40 +21,40 @@ SYSTEM_DEF(overlays)
 /// Converts an overlay list into text for debug printing
 /// Of note: overlays aren't actually mutable appearances, they're just appearances
 /// Don't have access to that type tho, so this is the best you're gonna get
-/proc/overlays2text(list/overlays)
+/proc/overlays2text(list/overlays /*: list(/mutable_appearance) */) as text
 	READS_FROM() // debug text of the appearances it is handed, sampled when printed
 	var/list/unique_overlays = list()
 	// As anything because we're basically doing type coerrsion, rather then actually filtering for mutable apperances
 	for(var/mutable_appearance/overlay as anything in overlays)
 		var/key = "[overlay.icon]-[overlay.icon_state]-[overlay.dir]"
 		unique_overlays[key] += 1
-	var/list/output_text = list()
+	var/list/output_text /*: list(text) */ = list()
 	for(var/key in unique_overlays)
 		output_text += "([key]) = [unique_overlays[key]]"
 	return output_text.Join("\n")
 
-/proc/iconstate2appearance(icon, iconstate)
+/proc/iconstate2appearance(icon /*: /icon */, iconstate as text) as /appearance
 	var/static/image/stringbro = new()
 	stringbro.icon = icon
 	stringbro.icon_state = iconstate
 	return stringbro.appearance
 
-/proc/icon2appearance(icon)
+/proc/icon2appearance(icon /*: /icon */) as /appearance
 	var/static/image/iconbro = new()
 	iconbro.icon = icon
 	return iconbro.appearance
 
 /// `merge_priority` puts the atom's priority overlays (the generic emissive blocker) in the list: an add does it only when the atom has no
 /// overlays left (a wipe took the blocker), so the blocker is drawn once, not once more after every redraw.
-/atom/proc/build_appearance_list(list/build_overlays, merge_priority = TRUE as num)
+/atom/proc/build_appearance_list(list/build_overlays /*: list(/image|/mutable_appearance|list(/image|/mutable_appearance)|null) */, merge_priority = TRUE as num) as /list /*returns: list(/image|/mutable_appearance|list(/image|/mutable_appearance)|null)*/
 	if (!islist(build_overlays))
 		build_overlays = list(build_overlays)
 	if(priority_overlays && merge_priority)
-		var/list/prio_overlay_temp
+		var/list/prio_overlay_temp /*: list(/image|/mutable_appearance|list(/image|/mutable_appearance)|null) */
 		if(!islist(priority_overlays))
 			prio_overlay_temp = list(priority_overlays)
 		else
-			var/list/prio = priority_overlays
+			var/list/prio /*: list(/image|/mutable_appearance) */ = priority_overlays
 			prio_overlay_temp = prio.Copy()
 		prio_overlay_temp |= build_overlays
 		build_overlays = prio_overlay_temp
@@ -72,18 +72,18 @@ SYSTEM_DEF(overlays)
 			build_overlays[index] = icon2appearance(overlay)
 	return build_overlays
 
-/atom/proc/cut_overlays(priority)
+/atom/proc/cut_overlays(priority) as null
 	STAT_START_STOPWATCH
 	if(priority)
 		set_priority_overlays(null)
 	overlays = null
 	if(!priority && priority_overlays) // a wipe keeps the generic blocker: it is drawn once, here, and adds no longer bring it back
-		var/list/kept = islist(priority_overlays) ? priority_overlays : list(priority_overlays)
+		var/list/kept /*: list(/image|/mutable_appearance|list(/image|/mutable_appearance)|null) */ = islist(priority_overlays) ? priority_overlays : list(priority_overlays)
 		overlays += build_appearance_list(kept.Copy(), FALSE)
 	STAT_STOP_STOPWATCH
 	SSoverlays.log_stat(type, STAT_TIME)
 
-/atom/proc/cut_overlay(list/remove_overlays, priority)
+/atom/proc/cut_overlay(list/remove_overlays, priority as num) as null
 	if(!overlays)
 		return
 	STAT_START_STOPWATCH
@@ -98,7 +98,7 @@ SYSTEM_DEF(overlays)
 	STAT_STOP_STOPWATCH
 	SSoverlays.log_stat(type, STAT_TIME)
 
-/atom/proc/add_overlay(list/add_overlays, priority)
+/atom/proc/add_overlay(list/add_overlays, priority as num) as null
 	if(!overlays)
 		return
 	STAT_START_STOPWATCH
@@ -119,7 +119,7 @@ SYSTEM_DEF(overlays)
 	STAT_STOP_STOPWATCH
 	SSoverlays.log_stat(type, STAT_TIME)
 
-/atom/proc/copy_overlays(atom/other, cut_old) //copies overlays from another atom
+/atom/proc/copy_overlays(atom/other, cut_old as num) as null //copies overlays from another atom
 	if(!other)
 		if(cut_old)
 			cut_overlays()
@@ -142,21 +142,21 @@ SYSTEM_DEF(overlays)
 		SSoverlays.log_stat(type, STAT_TIME)
 
 /// Replaces our overlays with a list another atom's overlays were copied into (`copy_overlays()` for an atom that no longer exists).
-/atom/proc/restore_overlays(list/snapshot)
+/atom/proc/restore_overlays(list/snapshot) as null
 	overlays = snapshot ? snapshot.Copy() : null
 	VALIDATE_OVERLAY_LIMIT(src)
 
 //TODO: Better solution for these?
-/image/proc/add_overlay(x)
+/image/proc/add_overlay(x) as null
 	overlays |= x
 
-/image/proc/cut_overlay(x)
+/image/proc/cut_overlay(x) as null
 	overlays -= x
 
-/image/proc/cut_overlays(x)
+/image/proc/cut_overlays(x) as null
 	overlays.Cut()
 
-/image/proc/copy_overlays(atom/other, cut_old)
+/image/proc/copy_overlays(atom/other, cut_old) as null
 	if(!other)
 		if(cut_old)
 			cut_overlays()
@@ -176,19 +176,19 @@ SYSTEM_DEF(overlays)
 /image
 	/// List of overlay "keys" (info about the appearance) -> mutable versions of static appearances
 	/// Drawn from the overlays list
-	var/list/realized_overlays
+	var/list/realized_overlays //: list(text = /mutable_appearance)
 	/// List of underlay "keys" (info about the appearance) -> mutable versions of static appearances
 	/// Drawn from the underlays list
-	var/list/realized_underlays
+	var/list/realized_underlays //: list(text = /mutable_appearance)
 
 /// Takes the image's existing overlays, and makes them mutable so they can be properly vv'd in the realized_overlays list
-/image/proc/realize_overlays()
+/image/proc/realize_overlays() as null
 	realized_overlays = realize_appearance_queue(overlays)
 	realized_underlays = realize_appearance_queue(underlays)
 
 /// Takes a list of appearnces, makes them mutable so they can be properly vv'd and inspected
-/proc/realize_appearance_queue(list/appearances)
-	var/list/real_appearances = list()
+/proc/realize_appearance_queue(list/appearances) as /list /*returns: list(text = /mutable_appearance)*/
+	var/list/real_appearances /*: list(text = /mutable_appearance) */ = list()
 	var/list/queue = appearances.Copy()
 	var/queue_index = 0
 	while(queue_index < length(queue))
@@ -220,8 +220,8 @@ SYSTEM_DEF(overlays)
 
 /// Takes two appearances as args, prints out, logs, and returns a text representation of their differences
 /// Including suboverlays
-/proc/diff_appearances(mutable_appearance/first, mutable_appearance/second, iter = 0 as num)
-	var/list/diffs = list()
+/proc/diff_appearances(mutable_appearance/first, mutable_appearance/second, iter = 0 as num) as num
+	var/list/diffs /*: list(text) */ = list()
 	var/diff_found = FALSE
 	for(var/name in first.vars)
 		var/firstv = first.get_var_by_name(name)
@@ -253,7 +253,7 @@ SYSTEM_DEF(overlays)
 	return diff_found
 
 //Legacy, does basically nothing
-/atom/proc/ImmediateOverlayUpdate()
+/atom/proc/ImmediateOverlayUpdate() as null
 	if (gc_destroyed)
 		if (length(overlays))
 			overlays.Cut()

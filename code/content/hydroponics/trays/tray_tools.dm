@@ -16,7 +16,7 @@
 CAPABILITIES(/obj/item/tool/wirecutters/clippers/trimmers)
 	configure(item_combat(force = 7))
 
-/obj/item/tool/wirecutters/clippers/trimmers/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/tool/wirecutters/clippers/trimmers/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	if(A && istype(A,/obj/effect/plant))
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 	op("view", in_hand(), then(PROC_REF(plant_analyzer_viewed)))
 
 /// Old attack_self: open the analyzer's window.
-/obj/item/analyzer/plant_analyzer/proc/plant_analyzer_viewed(datum/act/op/A)
+/obj/item/analyzer/plant_analyzer/proc/plant_analyzer_viewed(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 	icon_state = "hydro"
 	item_state = "analyzer"
 	var/datum/seed/last_seed
-	var/list/last_reagents
+	var/list/last_reagents //: list(list(text = null|num|text))
 	special_handling = TRUE
 
 
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 	return data
 
 /// /obj/item/analyzer/plant_analyzer's window data.
-/obj/item/analyzer/plant_analyzer/proc/ui_data_obj_item_analyzer_plant_analyzer(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/analyzer/plant_analyzer/proc/ui_data_obj_item_analyzer_plant_analyzer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	var/datum/seed/grown_seed = last_seed
@@ -71,16 +71,16 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 
 	return data
 
-/obj/item/analyzer/plant_analyzer/proc/ui_act_print(datum/act/op/A)
+/obj/item/analyzer/plant_analyzer/proc/ui_act_print(datum/act/op/A) as num
 	print_report(A.actor)
 	return OP_OK
 
-/obj/item/analyzer/plant_analyzer/proc/ui_act_close(datum/act/op/A)
+/obj/item/analyzer/plant_analyzer/proc/ui_act_close(datum/act/op/A) as num
 	proto_set(src, nameof(/obj/item/analyzer/plant_analyzer::last_seed), null)
 	set_last_reagents(null)
 	return OP_OK
 
-/obj/item/analyzer/plant_analyzer/afterattack(obj/target, mob/user, flag)
+/obj/item/analyzer/plant_analyzer/afterattack(obj/target, mob/user, flag as num)
 	if(!flag)
 		return
 
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 
 	tgui_interact(user)
 
-/obj/item/analyzer/plant_analyzer/proc/print_report(mob/living/user)
+/obj/item/analyzer/plant_analyzer/proc/print_report(mob/living/user) as null
 	var/datum/seed/grown_seed = last_seed
 	if(!istype(grown_seed))
 		to_chat(user, span_warning("There is no scan data to print."))
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/item/analyzer/plant_analyzer)
 	user.visible_message("\The [src] spits out a piece of paper.")
 	return
 
-/datum/seed/proc/get_tgui_analyzer_data(mob/user)
+/datum/seed/proc/get_tgui_analyzer_data(mob/user) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["name"] = seed_name

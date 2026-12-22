@@ -7,25 +7,25 @@
 	var/primary_wrench_calls = 0
 	var/secondary_wrench_calls = 0
 	var/attackby_calls = 0
-	var/crowbar_result = NONE
-	var/wrench_result = ITEM_INTERACT_SUCCESS
+	var/crowbar_result = NONE as num
+	var/wrench_result = ITEM_INTERACT_SUCCESS as num
 
 /// The fixture's tool ops answer as their *_result says: SUCCESS commits, BLOCKING refuses (the handler never runs), anything else declines.
-/atom/movable/unit_test_interaction_target/proc/crowbar_refusal(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/crowbar_refusal(datum/act/op/A) as text
 	return read_once(crowbar_result) == ITEM_INTERACT_BLOCKING ? "blocked" : null
 
 /// A declining hook (NONE, SKIP_TO_ATTACK) is no candidate: the tool goes on to its next quality, then to attackby.
-/atom/movable/unit_test_interaction_target/proc/crowbar_answers(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/crowbar_answers(datum/act/op/A) as num
 	return read_once(crowbar_result) & (ITEM_INTERACT_SUCCESS | ITEM_INTERACT_BLOCKING)
 
-/atom/movable/unit_test_interaction_target/proc/wrench_answers(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/wrench_answers(datum/act/op/A) as num
 	return read_once(wrench_result) & (ITEM_INTERACT_SUCCESS | ITEM_INTERACT_BLOCKING)
 
-/atom/movable/unit_test_interaction_target/proc/crowbar_used(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/crowbar_used(datum/act/op/A) as num
 	primary_crowbar_calls++
 	return crowbar_result == ITEM_INTERACT_SUCCESS ? OP_OK : OP_DECLINE
 
-/atom/movable/unit_test_interaction_target/proc/wrench_used(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/wrench_used(datum/act/op/A) as num
 	primary_wrench_calls++
 	return wrench_result == ITEM_INTERACT_SUCCESS ? OP_OK : OP_DECLINE
 
@@ -35,26 +35,26 @@ CAPABILITIES(/atom/movable/unit_test_interaction_target)
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), when_proc(PROC_REF(wrench_answers)), then(PROC_REF(wrench_used)))
 	op("unit_test_secondary_wrench", tool(TOOL_WRENCH), gesture(GESTURE_RIGHT), wait(0), label("Test secondary wrench"), then(PROC_REF(note_secondary_wrench)))
 
-/atom/movable/unit_test_interaction_target/proc/note_secondary_wrench(datum/act/op/A)
+/atom/movable/unit_test_interaction_target/proc/note_secondary_wrench(datum/act/op/A) as num
 	secondary_wrench_calls++
 	return OP_OK
 
-/atom/movable/unit_test_interaction_target/attackby(obj/item/tool, mob/user, attack_modifier, click_parameters)
+/atom/movable/unit_test_interaction_target/attackby(obj/item/tool, mob/user, attack_modifier as num, click_parameters as num|text)
 	attackby_calls++
 	return ..()
 
 /datum/unit_test/modern_tool_interaction_dispatch
 	var/tool_acted_calls = 0
 	var/quality_acted_calls = 0
-	var/last_acted_quality
+	var/last_acted_quality //: text|null
 
-/datum/unit_test/modern_tool_interaction_dispatch/proc/on_tool_acted(datum/act/notice/N)
+/datum/unit_test/modern_tool_interaction_dispatch/proc/on_tool_acted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/item_tool_acted/event = N
 	tool_acted_calls++
 	last_acted_quality = event.tool_quality
 
-/datum/unit_test/modern_tool_interaction_dispatch/proc/on_quality_acted(datum/act/notice/N)
+/datum/unit_test/modern_tool_interaction_dispatch/proc/on_quality_acted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/tool_atom_acted/event = N
 	if(event.tool_quality == TOOL_WRENCH && !event.secondary)
@@ -120,7 +120,7 @@ CAPABILITIES(/atom/movable/unit_test_interaction_target)
 	var/break_calls = 0
 	var/fix_calls = 0
 
-/obj/machinery/unit_test_integrity_lifecycle/proc/count_break(datum/act/A)
+/obj/machinery/unit_test_integrity_lifecycle/proc/count_break(datum/act/A) as null
 	break_calls++
 
 CAPABILITIES(/obj/machinery/unit_test_integrity_lifecycle)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/machinery/unit_test_integrity_lifecycle)
 	var/destroy_saw_component_parts = FALSE
 	var/destroy_saw_circuit = FALSE
 
-/obj/machinery/unit_test_destruction_salvage/on_destroy(force)
+/obj/machinery/unit_test_destruction_salvage/on_destroy(force as num)
 	destroy_saw_component_parts = !isnull(component_parts)
 	destroy_saw_circuit = !isnull(circuit)
 	..()

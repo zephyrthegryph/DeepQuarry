@@ -20,37 +20,37 @@
 */
 
 /datum/mind
-	var/key
-	var/name				//replaces mob/var/original_name
+	var/key //: text|null
+	var/name				/* replaces mob/var/original_name */ //: text|null
 	var/mob/living/current
 	var/mob/living/original_character //replaces /mob/living/original (a relation view)
 	var/active = 0 as num
 
-	var/memory
+	var/memory //: text|null
 
-	var/assigned_role
-	var/special_role
+	var/assigned_role //: text|null
+	var/special_role as text|null
 
 	var/datum/antag_holder/antag_holder
 
-	var/role_alt_title
+	var/role_alt_title as text|null
 
 
 	/// Objectives this mind owns (created for it; deleted with it).
 	var/list/datum/objective/objectives = list() // ALLOW(instance_list): d: mind objectives; many call sites index it
 	/// An antagonist's global objectives this mind shares (owned by the antagonist; a relation view).
 	var/list/datum/objective/shared_objectives
-	var/list/special_verbs // verb paths
+	var/list/special_verbs /* verb paths */ //: list(/proc)
 
 	var/has_been_rev = 0 as num//Tracks if this mind has been a rev or not
 
 
 	var/rev_cooldown = 0 as num
 	var/tcrystals = 0 as num
-	var/list/purchase_log
+	var/list/purchase_log //: list(/datum/uplink_item = num)
 	var/used_TC = 0 as num
 
-	var/list/learned_recipes //List of learned recipe TYPES.
+	var/list/learned_recipes /* List of learned recipe TYPES. */ //: list(path)
 
 	// the world.time since the mob has been brigged, or -1 if not at all
 	var/brigged_since = 0 as num
@@ -63,7 +63,7 @@
 	var/accept_tcrystals = 0 as num
 
 	//used for optional self-objectives that antagonists can give themselves, which are displayed at the end of the round.
-	var/ambitions
+	var/ambitions as text|null
 
 	var/datum/religion/my_religion
 
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/mind)
 	op("common_crystals", topic("common=crystals"), needs(req_rights(R_FUN)), asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(crystals_question)), "default" = computed(PROC_REF(crystals_default)), "rights" = R_FUN, "timeout" = 0), step = "amount"), then(PROC_REF(topic_set_crystals)))
 	ref_many(nameof(learned_spells))
 
-/datum/mind/New(key)
+/datum/mind/New(key /*: text|null */)
 	src.key = key
 	purchase_log = list()
 	rel_set(src, nameof(antag_holder), new /datum/antag_holder)
@@ -95,7 +95,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 /// Low level: link this mind to `new_character`. Use transfer_mind() (or
 /// move_player_mind()), which logs. `share_identity` has the body wear the
 /// mind's identity without syncing its vars from it (temporary control).
-/datum/mind/proc/transfer_to(mob/living/new_character, force = FALSE, share_identity = FALSE)
+/datum/mind/proc/transfer_to(mob/living/new_character, force = FALSE as num, share_identity = FALSE as num) as null
 	if(!istype(new_character))
 		log_world("## DEBUG: transfer_to(): Some idiot has tried to transfer_to() a non mob/living mob. Please inform Carn")
 	// The identity follows the mind: adopt the old body's if the mind has none
@@ -142,14 +142,14 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 
 	SSantag.update_antag_icons(src)
 
-/datum/mind/proc/store_memory(new_text)
+/datum/mind/proc/store_memory(new_text as text) as null
 	set_memory(memory + ("[new_text]<BR>"))
 
 // show_memory body relocated to code/modules/admin/misc_admin_panels.dm (structured TGUI). Stub here keeps the proc declaration parseable.
-/datum/mind/proc/show_memory(mob/recipient)
+/datum/mind/proc/show_memory(mob/recipient) as null
 	return  // body provided by modular override
 
-/datum/mind/proc/edit_memory(mob/user)
+/datum/mind/proc/edit_memory(mob/user) as null
 	if(!SSticker || !ticker_mode())
 		tgui_alert_async(user, "Not before round-start!", "Alert")
 		return
@@ -161,20 +161,20 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 
 // The traitor antag panel's "set crystals" link (/datum/antagonist/traitor/get_extra_panel_options()).
 
-/datum/mind/proc/crystals_question(datum/act/op/A)
+/datum/mind/proc/crystals_question(datum/act/op/A) as text
 	return "Amount of telecrystals for [key]"
 
-/datum/mind/proc/crystals_default(datum/act/op/A)
+/datum/mind/proc/crystals_default(datum/act/op/A) as num
 	return tcrystals
 
-/datum/mind/proc/topic_set_crystals(datum/act/op/A)
+/datum/mind/proc/topic_set_crystals(datum/act/op/A) as null
 	var/mob/user = A.actor
-	set_tcrystals(A.step_value("amount"))
+	set_tcrystals(num_or_null(A.step_value("amount")))
 	edit_memory(user)
 
 /// Starts the admin add-objective questions for this mind.
-/datum/mind/proc/begin_objective_add(mob/user)
-	var/list/choices = list("assassinate", "debrain", "protect", "prevent", "harm", "brig", "hijack", "escape", "survive", "steal", "mercenary", "capture", "absorb", "custom")
+/datum/mind/proc/begin_objective_add(mob/user) as null
+	var/list/choices /*: list(text) */ = list("assassinate", "debrain", "protect", "prevent", "harm", "brig", "hijack", "escape", "survive", "steal", "mercenary", "capture", "absorb", "custom")
 	if(QDELETED(user))
 		return
 	open_request(src, /datum/prompt/choice/mind_objective_edit, PROC_REF(objective_type_chosen), answerer = user, title = "Objective type", question = "Select objective type:", choices = choices)
@@ -182,13 +182,13 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 /datum/prompt/choice/mind_objective_edit
 	rights = R_ADMIN
 	timeout = 0
-	var/obj_type
+	var/obj_type //: path|null
 	recheck_on_open = TRUE
 
 /datum/prompt/number/mind_objective_edit
 	rights = R_ADMIN
 	timeout = 0
-	var/obj_type
+	var/obj_type //: path|null
 	min_value = 0
 	max_value = INFINITY
 	step = 1
@@ -197,19 +197,19 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 /datum/prompt/text/mind_objective_edit
 	rights = R_ADMIN
 	timeout = 0
-	var/obj_type
-	var/steal_type
+	var/obj_type //: path|null
+	var/steal_type //: path|null
 	recheck_on_open = TRUE
 
 /// The second question depends on the chosen objective type.
-/datum/mind/proc/objective_type_chosen(datum/act/request/A)
+/datum/mind/proc/objective_type_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
 	var/obj_type = A.answer.value
 	switch(obj_type)
 		if("assassinate","protect","debrain", "harm", "brig")
-			var/list/possible_targets = list("Free objective")
+			var/list/possible_targets /*: list(/mob/living|text) */ = list("Free objective")
 			for(var/datum/mind/possible_target in ticker_minds())
 				if ((possible_target != src) && ishuman(possible_target.current))
 					possible_targets += possible_target.current
@@ -226,7 +226,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 		else
 			objective_edit_finished(user, obj_type)
 
-/datum/mind/proc/objective_detail_chosen(datum/act/request/A)
+/datum/mind/proc/objective_detail_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/mind_objective_edit/ask = A.answer
@@ -240,19 +240,19 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 		return
 	objective_edit_finished(ask.answerer, ask.obj_type, detail)
 
-/datum/mind/proc/objective_detail_entered(datum/act/request/A)
+/datum/mind/proc/objective_detail_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/mind_objective_edit/ask = A.answer
 	objective_edit_finished(ask.answerer, ask.obj_type, ask.value)
 
-/datum/mind/proc/objective_detail_written(datum/act/request/A)
+/datum/mind/proc/objective_detail_written(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/mind_objective_edit/ask = A.answer
 	objective_edit_finished(ask.answerer, ask.obj_type, ask.value)
 
-/datum/mind/proc/objective_steal_type_chosen(datum/act/request/A)
+/datum/mind/proc/objective_steal_type_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/mind_objective_edit/ask = A.answer
@@ -263,17 +263,17 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 		return
 	open_request(src, /datum/prompt/text/mind_objective_edit, PROC_REF(objective_steal_name_entered), answerer = ask.answerer, title = "Objective target", question = "Enter target name:", default = initial(custom_target.name), obj_type = ask.obj_type, steal_type = steal_type)
 
-/datum/mind/proc/objective_steal_name_entered(datum/act/request/A)
+/datum/mind/proc/objective_steal_name_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/mind_objective_edit/ask = A.answer
 	objective_edit_finished(ask.answerer, ask.obj_type, "custom", ask.steal_type, ask.value)
 
-/datum/mind/proc/objective_edit_finished(mob/user, obj_type, detail = null, steal_type = null, steal_name = null)
+/datum/mind/proc/objective_edit_finished(mob/user, obj_type /*: path */, detail = null as text, steal_type /*: path */ = null, steal_name = null) as null
 	objective_edit_apply(user, obj_type, detail, steal_type, steal_name)
 	edit_memory(user)
 
-/datum/mind/proc/objective_edit_apply(mob/user, new_obj_type, detail = null, steal_type = null, steal_name = null, datum/objective/objective = null)
+/datum/mind/proc/objective_edit_apply(mob/user, new_obj_type /*: path */, detail = null as text, steal_type /*: path */ = null, steal_name = null, datum/objective/objective = null) as null
 	var/datum/objective/new_objective = null
 
 	switch (new_obj_type)
@@ -330,7 +330,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 				return
 
 		if("capture","absorb", "vore")
-			var/target_number = detail
+			var/target_number = num_or_null(detail)
 			if (isnull(target_number))//Ordinarily, you wouldn't need isnull. In this case, the value may already exist.
 				return
 
@@ -348,7 +348,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 			new_objective.target_amount = target_number
 
 		if ("custom")
-			var/expl = detail
+			var/expl = text_or_null(detail)
 			if (!expl) return
 			new_objective = new /datum/objective
 			rel_set(new_objective, nameof(new_objective.owner), src)
@@ -361,21 +361,21 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 		rel_remove(src, nameof(objectives), objective)
 	rel_add(src, nameof(objectives), new_objective)
 
-/datum/mind/proc/find_syndicate_uplink()
+/datum/mind/proc/find_syndicate_uplink() as /obj/item/uplink/hidden
 	var/list/L = current.get_contents()
 	for (var/obj/item/I in L)
 		if (item_hidden_uplink(I))
 			return item_hidden_uplink(I)
 	return null
 
-/datum/mind/proc/take_uplink()
+/datum/mind/proc/take_uplink() as null
 	var/obj/item/uplink/hidden/H = find_syndicate_uplink()
 	if(H)
 		spent(H)
 
 // check whether this mind's mob has been brigged for the given duration
 // have to call this periodically for the duration to work properly
-/datum/mind/proc/is_brigged(duration)
+/datum/mind/proc/is_brigged(duration as num) as num
 	var/turf/T = current.loc
 	if(!istype(T))
 		brigged_since = -1
@@ -400,7 +400,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 
 	return (duration <= ELAPSED(src, brigged_since, CLOCK_WORLD))
 
-/datum/mind/proc/reset()
+/datum/mind/proc/reset() as null
 	set_assigned_role(null)
 	set_special_role(null)
 	role_alt_title =  null
@@ -414,7 +414,7 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 	brigged_since =   -1
 
 //Antagonist role check
-/mob/living/proc/check_special_role(role)
+/mob/living/proc/check_special_role(role) as num|text
 	if(mind)
 		if(!role)
 			return mind.special_role
@@ -423,31 +423,30 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 	else
 		return 0
 
-/datum/mind/proc/get_ghost(even_if_they_cant_reenter)
+/datum/mind/proc/get_ghost(even_if_they_cant_reenter as num) as /mob/observer/dead
 	for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(G.mind == src)
 			if(G.can_reenter_corpse || even_if_they_cant_reenter)
 				return G
 			break
 
-/datum/mind/proc/grab_ghost(force)
+/datum/mind/proc/grab_ghost(force as num) as /mob/observer/dead
 	var/mob/observer/dead/G = get_ghost(even_if_they_cant_reenter = force)
 	. = G
 	if(G)
 		G.reenter_corpse()
 
 /// The directory settings a mind starts the round with: the saved character's settings, editable per round from the character directory afterwards.
-/datum/mind/proc/seed_directory_from(datum/preferences/prefs)
+/datum/mind/proc/seed_directory_from(datum/preferences/prefs) as null
 	set_show_in_directory(num_or_null(prefs.read_preference(/datum/preference/toggle/human/show_in_directory)))
 	set_directory_tag(text_or_null(prefs.read_preference(/datum/preference/choiced/human/directory_tag)))
 	set_directory_erptag(text_or_null(prefs.read_preference(/datum/preference/choiced/human/directory_erptag)))
-	directory_ad = text_or_null(prefs.read_preference(/datum/preference/text/human/directory_ad))
 	set_vantag_preference(text_or_null(prefs.read_preference(/datum/preference/choiced/human/vantag_preference)))
 	set_directory_gendertag(text_or_null(prefs.read_preference(/datum/preference/choiced/human/directory_gendertag)))
 	set_directory_sexualitytag(text_or_null(prefs.read_preference(/datum/preference/choiced/human/directory_sexualitytag)))
 
 //Initialisation procs
-/mob/living/proc/mind_initialize()
+/mob/living/proc/mind_initialize() as null
 	if(mind)
 		mind.key = key
 	else
@@ -530,14 +529,13 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 
 /datum/mind
 	var/vore_death = FALSE as num	// Was our last gasp a gurgle?
-	var/show_in_directory
-	var/directory_tag
-	var/directory_erptag
-	var/directory_ad
+	var/show_in_directory //: num|null
+	var/directory_tag as text|null
+	var/directory_erptag as text|null
 	var/vore_prey_eaten = 0 as num
 	var/vantag_preference = VANTAG_NONE as text
-	var/directory_gendertag
-	var/directory_sexualitytag
+	var/directory_gendertag as text|null
+	var/directory_sexualitytag as text|null
 
 
 /// The character's bank account (a relation view).
@@ -545,12 +543,12 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 	return initial_account
 
 /// Adopts `O` as one of this mind's objectives and points its owner view back here.
-/datum/mind/proc/add_objective(datum/objective/O)
+/datum/mind/proc/add_objective(datum/objective/O) as /datum
 	rel_set(O, nameof(O.owner), src)
 	return rel_add(src, nameof(objectives), O)
 
 /// Every objective this mind pursues: its own, then the antagonist-wide ones it shares.
-/datum/mind/proc/all_objectives()
+/datum/mind/proc/all_objectives() as /list /*returns: list(/datum/objective)*/
 	. = list()
 	if(objectives)
 		. += objectives
@@ -559,35 +557,35 @@ ACTION(mob_mind_transferred_out_of, mob/new_character, FIXED, notice = /datum/no
 
 // MIND GENDER (a mind answers for its body; with no body, as an object would)
 
-/datum/mind/proc/p_they(temp_gender)
+/datum/mind/proc/p_they(temp_gender as text) as text
 	return current?.p_they(temp_gender) || "it"
 
-/datum/mind/proc/p_their(temp_gender)
+/datum/mind/proc/p_their(temp_gender as text) as text
 	return current?.p_their(temp_gender) || "its"
 
-/datum/mind/proc/p_theirs(temp_gender)
+/datum/mind/proc/p_theirs(temp_gender as text) as text
 	return current?.p_theirs(temp_gender) || "its"
 
-/datum/mind/proc/p_them(capitalized, temp_gender)
+/datum/mind/proc/p_them(capitalized as text, temp_gender as text) as text
 	return current?.p_them(capitalized, temp_gender) || "it"
 
-/datum/mind/proc/p_have(temp_gender)
+/datum/mind/proc/p_have(temp_gender as text) as text
 	return current?.p_have(temp_gender) || "has"
 
-/datum/mind/proc/p_are(temp_gender)
+/datum/mind/proc/p_are(temp_gender as text) as text
 	return current?.p_are(temp_gender) || "is"
 
-/datum/mind/proc/p_were(temp_gender)
+/datum/mind/proc/p_were(temp_gender as text) as text
 	return current?.p_were(temp_gender) || "was"
 
-/datum/mind/proc/p_do(temp_gender)
+/datum/mind/proc/p_do(temp_gender as text) as text
 	return current?.p_do(temp_gender) || "does"
 
-/datum/mind/proc/p_s(temp_gender)
+/datum/mind/proc/p_s(temp_gender as text) as text
 	return current?.p_s(temp_gender) || "s"
 
-/datum/mind/proc/p_es(temp_gender)
+/datum/mind/proc/p_es(temp_gender as text) as text
 	return current?.p_es(temp_gender) || "es"
 
-/datum/mind/proc/p_themselves(temp_gender)
+/datum/mind/proc/p_themselves(temp_gender as text) as text
 	return current?.p_themselves(temp_gender) || "itself"

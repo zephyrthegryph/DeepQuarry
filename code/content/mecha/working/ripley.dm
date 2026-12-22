@@ -31,17 +31,17 @@ TYPE_TABLE(/obj/mecha/working/ripley, mecha_starting_components, list( \
 		/obj/item/mecha_parts/component/electrical \
 		))
 
-/obj/mecha/working/ripley/Move(atom/newloc, direct = 0, movetime)
+/obj/mecha/working/ripley/Move(atom/newloc, direct = 0 as num, movetime as num)
 	. = ..()
 	if(.)
 		collect_ore()
 
-/obj/mecha/working/ripley/proc/collect_ore()
+/obj/mecha/working/ripley/proc/collect_ore() as null
 	if(locate_in_list(equipment, /obj/item/mecha_parts/mecha_equipment/tool/hydraulic_clamp))
 		var/obj/structure/ore_box/ore_box = locate_in_list(cargo, /obj/structure/ore_box)
 		if(ore_box)
-			for(var/obj/item/ore/ore in range(1, src))
-				if(ore.Adjacent(src) && ((get_dir(src, ore) & dir) || ore.loc == loc)) //we can reach it and it's in front of us? grab it!
+			for(var/obj/item/ore/ore in exterior_range(1, src))
+				if(ore.Adjacent(src) && ((exterior_get_dir(src, ore) & dir) || ore.loc == loc)) //we can reach it and it's in front of us? grab it!
 					ore_box.stored_ore[ore.material]++
 					consumed(ore, src)
 
@@ -90,7 +90,7 @@ TYPE_TABLE(/obj/mecha/working/ripley/mining, mecha_starting_equipment, list(/obj
 CAPABILITIES(/obj/mecha/working/ripley/mining)
 	setup(PROC_REF(fit_drill))
 
-/obj/mecha/working/ripley/mining/proc/fit_drill()
+/obj/mecha/working/ripley/mining/proc/fit_drill() as null
 	//Attach drill
 	if(prob(25)) //Possible diamond drill... Feeling lucky?
 		var/obj/item/mecha_parts/mecha_equipment/tool/drill/diamonddrill/D = new /obj/item/mecha_parts/mecha_equipment/tool/drill/diamonddrill
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/mecha/working/ripley/mining)
 	icon_scale_y = 1
 
 /// Old verb "Detect Ores".
-/obj/mecha/working/ripley/proc/ripley_detect_ore(datum/act/op/A)
+/obj/mecha/working/ripley/proc/ripley_detect_ore(datum/act/op/A) as num
 	orescanner.attack_self(A.actor)
 	return OP_OK
 
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/mecha/working/ripley/mining)
 CAPABILITIES(/obj/mecha/working/ripley/mining/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/working/ripley/mining/old/proc/wear_out()
+/obj/mecha/working/ripley/mining/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, cell.charge))
 

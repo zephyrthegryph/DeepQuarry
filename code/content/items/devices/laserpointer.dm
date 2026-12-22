@@ -26,13 +26,13 @@ MATERIAL_MIX(/obj/item/laser_pointer, list(MAT_GLASS = 75, MAT_STEEL = 75))
 /obj/item/laser_pointer/purple
 	pointer_icon_state = "purple_laser"
 
-TYPE_TABLE_DECLARE(/obj/item/laser_pointer, pointer_forced_diode, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/laser_pointer, pointer_forced_diode, , null) /*returns: path*/
 
 /// The diode type a pointer is made with (its constructor param), or the type's forced one.
-/obj/item/laser_pointer/var/diode_path
+/obj/item/laser_pointer/var/diode_path //: path|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/laser_pointer/proc/fit_diode(laser_path)
+/obj/item/laser_pointer/proc/fit_diode(laser_path) as null
 	var/forced_diode = TYPE_TABLE_GET(src, pointer_forced_diode)
 	if(forced_diode)
 		laser_path = forced_diode
@@ -45,7 +45,7 @@ TYPE_TABLE(/obj/item/laser_pointer/upgraded, pointer_forced_diode, /obj/item/sto
 
 TYPE_TABLE(/obj/item/laser_pointer/ultimate, pointer_forced_diode, /obj/item/stock_parts/micro_laser)
 
-/obj/item/laser_pointer/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/laser_pointer/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	laser_act(M, user)
 	return ITEM_INTERACT_SUCCESS
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 	rolls(nameof(pointer_icon_state), pick_one(list("red_laser", "green_laser", "blue_laser", "purple_laser")), when = not(nameof(pointer_icon_state)))
 	owns_one(nameof(diode), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/laser_pointer/proc/interaction_item(datum/act/op/A)
+/obj/item/laser_pointer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!diode)
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 		to_chat(user, span_notice("[src] already has a diode."))
 	return TRUE
 
-/obj/item/laser_pointer/proc/screwdriver_used(datum/act/op/A)
+/obj/item/laser_pointer/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!diode)
 		return OP_OK
@@ -80,15 +80,15 @@ CAPABILITIES(/obj/item/laser_pointer)
 	rel_take(src, nameof(diode))
 	return OP_OK
 
-/obj/item/laser_pointer/afterattack(atom/target, mob/living/user, flag, params)
+/obj/item/laser_pointer/afterattack(atom/target, mob/living/user, flag as num, params as text)
 	if(flag)	//we're placing the object on a table or in backpack
 		return
 	laser_act(target, user)
 
-/obj/item/laser_pointer/proc/laser_act(atom/target, mob/living/user)
-	if(!(user in (viewers(world.view,target))))
+/obj/item/laser_pointer/proc/laser_act(atom/target, mob/living/user) as null
+	if(!(user in (exterior_viewers(world.view,target))))
 		return
-	if(!(target in view(user, world.view)))
+	if(!(target in exterior_seen(user, world.view)))
 		return
 	if(!(ELAPSED(src, last_used_time, CLOCK_WORLD) >= cooldown))
 		return
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/item/laser_pointer)
 			add_attack_logs(user,C,"Tried disabling using [src]")
 
 	//cats!
-	for(var/mob/living/simple_mob/animal/passive/cat/C in viewers(1,targloc))
+	for(var/mob/living/simple_mob/animal/passive/cat/C in exterior_viewers(1,targloc))
 		if (!(C.stat || C?.buckled_to()))
 			if(prob(50) && !(C.client))
 				act_message(C, null, MSG_SELF(span_warning("You pounce on the light!")), MSG_OTHERS(span_warning("%U% pounces on the light!")))
@@ -195,14 +195,14 @@ CAPABILITIES(/obj/item/laser_pointer)
 				C.lay_down()
 				after(C, 1 SECOND, TYPE_VERB_REF(/mob/living, lay_down))
 			else
-				C.set_dir(get_dir(C,targloc))
+				C.set_dir(exterior_get_dir(C,targloc))
 				act_message(C, null, MSG_SELF(span_notice("Your attention is drawn to the mysterious glowing dot.")), MSG_OTHERS(span_notice("%U% watches the light.")))
 
 
 	//laser pointer image
 	set_icon_state("[initial(icon_state)]_[pointer_icon_state]")
-	var/list/showto = list()
-	for(var/mob/M in viewers(world.view,targloc))
+	var/list/showto /*: list(/client) */ = list()
+	for(var/mob/M in exterior_viewers(world.view,targloc))
 		if(M.client)
 			showto.Add(M.client)
 	var/image/I = image('icons/obj/projectiles.dmi',targloc,pointer_icon_state,cooldown)
@@ -226,10 +226,10 @@ CAPABILITIES(/obj/item/laser_pointer)
 	flick_overlay(I, showto, cooldown)
 	after(src, cooldown, PROC_REF(reset_laser_icon))
 
-/obj/item/laser_pointer/proc/reset_laser_icon()
+/obj/item/laser_pointer/proc/reset_laser_icon() as null
 	set_icon_state(initial(icon_state))
 
-/obj/item/laser_pointer/proc/laser_pointer_step(datum/act/timer/A)
+/obj/item/laser_pointer/proc/laser_pointer_step(datum/act/timer/A) as null
 	if(prob(20 - recharge_locked*5))
 		energy++
 		if(energy >= max_energy)

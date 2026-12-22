@@ -68,30 +68,30 @@ MSG_DEF_SELF(stage/mecha/step_22, "It is partly built.")
 
 /// The stages of a chassis ladder in order: the shell, then each step. The index of the stage a chassis is at is the number of the step it is
 /// about to take.
-GLOBAL_LIST_INIT(mecha_stage_ids, list(STAGE_MECHA_SHELL, STAGE_MECHA_STEP_1, STAGE_MECHA_STEP_2, STAGE_MECHA_STEP_3, STAGE_MECHA_STEP_4, STAGE_MECHA_STEP_5, STAGE_MECHA_STEP_6, STAGE_MECHA_STEP_7, STAGE_MECHA_STEP_8, STAGE_MECHA_STEP_9, STAGE_MECHA_STEP_10, STAGE_MECHA_STEP_11, STAGE_MECHA_STEP_12, STAGE_MECHA_STEP_13, STAGE_MECHA_STEP_14, STAGE_MECHA_STEP_15, STAGE_MECHA_STEP_16, STAGE_MECHA_STEP_17, STAGE_MECHA_STEP_18, STAGE_MECHA_STEP_19, STAGE_MECHA_STEP_20, STAGE_MECHA_STEP_21, STAGE_MECHA_STEP_22))
+GLOBAL_LIST_INIT(mecha_stage_ids, list(STAGE_MECHA_SHELL, STAGE_MECHA_STEP_1, STAGE_MECHA_STEP_2, STAGE_MECHA_STEP_3, STAGE_MECHA_STEP_4, STAGE_MECHA_STEP_5, STAGE_MECHA_STEP_6, STAGE_MECHA_STEP_7, STAGE_MECHA_STEP_8, STAGE_MECHA_STEP_9, STAGE_MECHA_STEP_10, STAGE_MECHA_STEP_11, STAGE_MECHA_STEP_12, STAGE_MECHA_STEP_13, STAGE_MECHA_STEP_14, STAGE_MECHA_STEP_15, STAGE_MECHA_STEP_16, STAGE_MECHA_STEP_17, STAGE_MECHA_STEP_18, STAGE_MECHA_STEP_19, STAGE_MECHA_STEP_20, STAGE_MECHA_STEP_21, STAGE_MECHA_STEP_22)) //: list(num)
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 /// What a chassis becomes, as data: one type per chassis.
 /datum/mecha_blueprint
 	var/id as text|null
 	/// The item types needed in the parts phase, any order.
-	var/list/mecha_parts
+	var/list/mecha_parts //: list(path)
 	/// The ladder, last step first: list(list("key", "backkey", "desc", "fwd_self", "fwd_others", "fwd_icon", "fwd_span",
 	///           "back_self", "back_others", "back_icon", "back_span", "refund_type", "refund_amt"), ...). The refund columns are
 	///           kept for the record; the graph's ledger refunds what each step took in.
-	var/list/ladder
+	var/list/ladder //: list(list(text = json|path))
 	/// The finished mecha spawned when the ladder reaches its last step.
 	var/result //: path|null
 	/// Icon file set on the chassis once the parts phase finishes.
-	var/icon_finished
+	var/icon_finished //: /icon|null
 	/// Icon state prefix: "ripley" -> "ripley0" .. "ripley<n>".
 	var/icon_prefix as text|null
 	/// feedback_inc() key logged once the mecha finishes, or null.
 	var/feedback_key as text|null
 
 /// The one blueprint of a type.
-/proc/mecha_blueprint_of(blueprint_type) as /datum/mecha_blueprint
-	var/static/list/known = list()
+/proc/mecha_blueprint_of(blueprint_type /*: /datum/mecha_blueprint|path */) as /datum/mecha_blueprint
+	var/static/list/known /*: list(path = /datum/mecha_blueprint) */ = list()
 	var/datum/mecha_blueprint/found = known[blueprint_type]
 	if(!found && ispath(blueprint_type, /datum/mecha_blueprint))
 		found = new blueprint_type
@@ -99,31 +99,31 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	return found
 
 /// The entries of a chassis type: the attach op of its parts phase and the construction ladder.
-/proc/mecha_chassis(blueprint_type)
+/proc/mecha_chassis(blueprint_type /*: path */) as /list /*returns: list(/datum/capability|/datum/entry|null)*/
 	return list(mecha_chassis_parts(blueprint_type), mecha_chassis_construction(blueprint_type))
 
 /// The parts phase: one op that takes any part of the blueprint the chassis does not have yet.
-/proc/mecha_chassis_parts(blueprint_type)
+/proc/mecha_chassis_parts(blueprint_type /*: path */) as /datum/entry
 	var/datum/mecha_blueprint/blueprint = mecha_blueprint_of(blueprint_type)
-	var/list/bindings = list()
+	var/list/bindings /*: list(/datum/entry/part|null) */ = list()
 	for(var/part_type in blueprint.mecha_parts)
 		bindings += item(part_type)
 	return op("attach", inputs(bindings), label("Attach part"), when_proc(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_wanted)), consumes(), then(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_part_attached)))
 
 /// The ladder: each row of the blueprint is a stage, built by its key and undone by its backkey. The steps run no wait of their own (the old
 /// steps took none); the sound of a step and its lines are the handlers'.
-/proc/mecha_chassis_construction(blueprint_type)
+/proc/mecha_chassis_construction(blueprint_type /*: path */) as /datum/capability
 	var/datum/mecha_blueprint/blueprint = mecha_blueprint_of(blueprint_type)
 	var/list/rows = blueprint.ladder
 	var/steps = length(rows)
-	var/list/stage_ids = GLOB.mecha_stage_ids
+	var/list/stage_ids /*: list(num) */ = GLOB.mecha_stage_ids
 	if(steps + 1 > length(stage_ids))
 		stack_trace("[blueprint_type]: its ladder of [steps] steps is longer than the [length(stage_ids) - 1] stages declared for it")
 		steps = length(stage_ids) - 1
-	var/list/entries = list(start(STAGE_MECHA_SHELL))
+	var/list/entries /*: list(/datum/entry|null) */ = list(start(STAGE_MECHA_SHELL))
 	for(var/step in 1 to steps)
 		var/list/row = rows[steps - step + 1]
-		var/list/parts = list()
+		var/list/parts /*: list(/datum/entry|/datum/entry/part|null) */ = list()
 		var/key = row["key"]
 		if(istext(key))
 			parts += tool(key)
@@ -145,7 +145,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 				parts += priority(OP_PRIORITY_PART + 1)
 		if(step < steps)
 			parts += undone(TYPE_PROC_REF(/obj/item/mecha_parts, mecha_step_undone))
-			var/list/undo_parts = list(tool(row["backkey"]), wait(0))
+			var/list/undo_parts /*: list(/datum/entry/part|null) */ = list(tool(row["backkey"]), wait(0))
 			if(row["backkey"] == TOOL_WELDER)
 				undo_parts += costs(RES_FUEL, 0)
 			entries += stage(stage_ids[step + 1], parts, undo = undo_parts)
@@ -157,11 +157,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 // What the chassis does at each step. Shared by every chassis type: the blueprint is the chassis's `blueprint`.
 
 /// The blueprint of this chassis.
-/obj/item/mecha_parts/proc/mecha_blueprint()
+/obj/item/mecha_parts/proc/mecha_blueprint() as /datum/mecha_blueprint
 	return mecha_blueprint_of(blueprint)
 
 /// The bit of the first part of the blueprint `part` is that is not on yet, or 0.
-/obj/item/mecha_parts/proc/mecha_part_bit(obj/item/part)
+/obj/item/mecha_parts/proc/mecha_part_bit(obj/item/part) as num
 	var/datum/mecha_blueprint/plan = mecha_blueprint()
 	for(var/i in 1 to length(plan.mecha_parts))
 		var/bit = 1 << (i - 1)
@@ -170,15 +170,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	return 0
 
 /// The held item is a part this chassis still needs.
-/obj/item/mecha_parts/proc/mecha_part_wanted(datum/act/op/A)
+/obj/item/mecha_parts/proc/mecha_part_wanted(datum/act/op/A) as num
 	return !!mecha_part_bit(A.held)
 
 /// Every part of the blueprint is on the chassis.
-/obj/item/mecha_parts/proc/mecha_parts_done(datum/act/A)
+/obj/item/mecha_parts/proc/mecha_parts_done(datum/act/A) as num
 	var/datum/mecha_blueprint/plan = mecha_blueprint()
 	return parts_mask == (1 << length(plan.mecha_parts)) - 1
 
-/obj/item/mecha_parts/proc/mecha_part_attached(datum/act/op/A)
+/obj/item/mecha_parts/proc/mecha_part_attached(datum/act/op/A) as num
 	var/obj/item/part = A.held
 	var/bit = mecha_part_bit(part)
 	if(!bit)
@@ -200,7 +200,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		look.overlay(state)
 
 /// The "+o" overlay of each part of `blueprint_type` that is on (`mask`), none once every part is (the finished shell has them built in).
-/proc/mecha_part_overlays(blueprint_type, mask)
+/proc/mecha_part_overlays(blueprint_type /*: path */, mask as num) as /list /*returns: list(text)*/
 	READS_FROM()
 	. = list()
 	if(!blueprint_type || !mask)
@@ -210,16 +210,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		return
 	for(var/i in 1 to length(plan.mecha_parts))
 		if(mask & (1 << (i - 1)))
-			var/obj/item/part_type = plan.mecha_parts[i]
+			var/obj/item/part_type /*: path /obj/item */ = plan.mecha_parts[i]
 			. += "[initial(part_type.icon_state)]+o"
 
 /// The row of the step a chassis at its current stage is about to take (building) or has just taken back (undone): the ladder is listed last step first.
-/obj/item/mecha_parts/proc/mecha_step_row(datum/mecha_blueprint/plan)
+/obj/item/mecha_parts/proc/mecha_step_row(datum/mecha_blueprint/plan) as /list /*returns: list(text = json|path)*/
 	var/step = GLOB.mecha_stage_ids.Find(graph_current(src))
 	return plan.ladder[length(plan.ladder) - step + 1]
 
 /// A step's tool sound: the same sounds the old ladder played; a crowbar makes none.
-/obj/item/mecha_parts/proc/mecha_step_sound(key)
+/obj/item/mecha_parts/proc/mecha_step_sound(key) as null
 	switch(key)
 		if(TOOL_WELDER)
 			play_sfx(src, SFX_ITEMS_WELDER2)
@@ -233,7 +233,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 
 /// The {USER}/{HOLDER}/{ITEM} tokens the ladder data uses in place of "[user]"/"[holder]", which can't appear literally in a static list initializer.
-/obj/item/mecha_parts/proc/mecha_token_text(text, mob/actor, obj/item/held)
+/obj/item/mecha_parts/proc/mecha_token_text(text as text, mob/actor, obj/item/held) as text
 	if(!text)
 		return text
 	text = replacetext(text, "{USER}", "[actor]")
@@ -241,7 +241,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	return replacetext(text, "{ITEM}", held ? "[held]" : "")
 
 /// What a step says to the actor and to onlookers.
-/obj/item/mecha_parts/proc/mecha_step_say(mob/actor, obj/item/held, self_raw, others_raw, spanned)
+/obj/item/mecha_parts/proc/mecha_step_say(mob/actor, obj/item/held, self_raw as text, others_raw as text, spanned) as null
 	var/self_text = mecha_token_text(self_raw, actor, held)
 	var/others_text = mecha_token_text(others_raw, actor, held)
 	if(spanned)
@@ -253,7 +253,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 		to_chat(actor, self_text)
 
 /// A forward step is taken: its sound, its lines, its picture; the last one makes the mecha in the chassis's place.
-/obj/item/mecha_parts/proc/mecha_step_built(datum/act/op/A)
+/obj/item/mecha_parts/proc/mecha_step_built(datum/act/op/A) as num
 	var/datum/mecha_blueprint/plan = mecha_blueprint()
 	var/list/row = mecha_step_row(plan)
 	mecha_step_sound(row["key"])
@@ -271,7 +271,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/mecha_blueprint)
 	return OP_OK
 
 /// A step is taken back (what it took in is handed back by the graph): its sound, its lines, its picture.
-/obj/item/mecha_parts/proc/mecha_step_undone(datum/act/op/A)
+/obj/item/mecha_parts/proc/mecha_step_undone(datum/act/op/A) as num
 	var/datum/mecha_blueprint/plan = mecha_blueprint()
 	var/list/row = mecha_step_row(plan)
 	mecha_step_sound(row["backkey"])

@@ -38,13 +38,13 @@ SYSTEM_DEF(db)
 	/// Fire-and-forget writes handed to the I/O lane.
 	var/writes = 0 as num
 	/// TRUE/FALSE overrides the connection answer (test builds); null asks SSdbcore.
-	var/connected_override
+	var/connected_override //: num|null
 
-/datum/system/db/proc/count_started()
+/datum/system/db/proc/count_started() as null
 	started++
 
 /// TRUE when the database connection is up.
-/datum/system/db/proc/connected()
+/datum/system/db/proc/connected() as num
 	if(!isnull(connected_override))
 		return connected_override
 	return !!SSdbcore?.IsConnected()
@@ -60,7 +60,7 @@ SYSTEM_DEF(db)
 /// A fire-and-forget write (an insert or update nobody reads back), parameterized only: `query` uses :name placeholders filled
 /// from `params`, and table names go through format_table_name(). Returns 0 when there is no connection (nothing is queued);
 /// a failed write is logged to the SQL log with its query.
-/proc/sql_write(query, list/params)
+/proc/sql_write(query as text, list/params /*: list(text = num|text|null) */) as num
 	if(!SSdb.connected())
 		return 0
 	SSdb.writes++
@@ -70,7 +70,7 @@ SYSTEM_DEF(db)
 /// gone. `query` is parameterized only (`:name` placeholders filled from `params`, format_table_name() for tables). `on_done` is a
 /// PROC_REF on `owner` (a GLOBAL_PROC_REF when `owner` is null) and runs as on_done(result, error, context...) with the `context` args
 /// passed after it: a datum among them is held weakly and its death drops the answer. Read the rows with sql_answer_rows().
-/proc/sql_ask(owner, query, list/params, on_done, ...)
+/proc/sql_ask(datum/owner, query as text, list/params /*: list(text = num|text|null) */, on_done /*: text|/proc */, ... /*: num|text|path|/datum|list(json) */) as num
 	var/list/call_args = list(owner, /datum/io_backend/sql, query, params, on_done)
 	if(length(args) > 4)
 		call_args += args.Copy(5)
@@ -78,7 +78,7 @@ SYSTEM_DEF(db)
 
 /// The rows of a sql_ask() answer (a list of positional row lists, empty for none), or null when the query failed: the failure is
 /// logged to the SQL log with `what` (a short name of the query).
-/proc/sql_answer_rows(list/result, error, what)
+/proc/sql_answer_rows(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, what as text) /*returns: list(list(num|text|list(num)|null))*/
 	if(error || !result)
 		log_sql("[error || "no result"] | [what]")
 		return null
@@ -86,7 +86,7 @@ SYSTEM_DEF(db)
 
 /// Starts an HTTP GET on the I/O lane and returns at once: the job id, or 0 if `owner` is already gone. `on_done` runs as
 /// on_done(/datum/http_response, error, context...) like sql_ask()'s, and the response is null when the request failed.
-/proc/http_ask(owner, url, on_done, ...)
+/proc/http_ask(datum/owner, url as text, on_done /*: text|/proc */, ... /*: num|text|path|/datum|list(json) */) as num
 	var/list/call_args = list(owner, /datum/io_backend/http, RUSTG_HTTP_METHOD_GET, url, "", null, on_done)
 	if(length(args) > 3)
 		call_args += args.Copy(4)
@@ -100,14 +100,14 @@ SYSTEM_DEF(db)
 // sql_view_rows() turns that into the rows. The job is owned by the panel: a closed (deleted) panel drops the answer.
 
 /// Starts a read for a panel; on_rows(result, error, key) runs on `owner` with the answer.
-/proc/sql_view(owner, key, sql, list/arguments, on_rows)
+/proc/sql_view(datum/owner, key as text, sql as text, list/arguments /*: list(text = num|text|null) */, on_rows as text) as num
 	if(!isnull(arguments) && !islist(arguments))
 		stack_trace("sql_view: the arguments of [key] must be a list or null, got [arguments] (is the arguments argument missing from the call?)")
 		return 0
 	return sql_ask(owner, sql, arguments, on_rows, key)
 
 /// The rows of an sql_view() answer (positional lists), or null (logged) on an error.
-/proc/sql_view_rows(list/result, error, key, owner)
+/proc/sql_view_rows(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, datum/owner) /*returns: list(list(num|text|list(num)|null))*/
 	if(error)
 		log_sql("[error] | view [owner] [key]")
 		return null
@@ -116,15 +116,15 @@ SYSTEM_DEF(db)
 /// Runs `query` and waits for it: a blocking call, for the places BYOND itself waits (world/IsBanned, the boot schema check and the
 /// boot-only loads), and for the shutdown flush once the I/O lane has stopped. The lint allows it nowhere else and accepts no ALLOW.
 /// Returns the row lists, an empty list for no rows, or null when there is no connection or the query failed.
-/proc/db_query_now(query, list/params)
-	var/list/result = db_exec_now(query, params)
+/proc/db_query_now(query as text, list/params /*: list(text = num|text|null) */) /*returns: list(list(num|text|list(num)|null))*/
+	var/list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */ = db_exec_now(query, params)
 	if(!result)
 		return null
 	return result["rows"] || list()
 
 /// db_query_now()'s full answer: list("rows", "affected", "last_insert_id"), or null (logged) when there is no connection or the
 /// query failed.
-/proc/db_exec_now(query, list/params)
+/proc/db_exec_now(query as text, list/params /*: list(text = num|text|null) */) /*returns: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null)*/
 	if(!SSdbcore?.IsConnected())
 		return null
 	var/raw = SSdbcore.query_blocking(query, params)
@@ -152,18 +152,18 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 /datum/io/sql
 	abstract_type = /datum/io/sql
 	/// The parameterized query. Each :field binds this request's var of that name.
-	var/query
+	var/query //: text|null
 	/// The type of one answer row.
-	var/row_type = /datum/io/sql/row
+	var/row_type = /datum/io/sql/row //: path /datum/io/sql/row
 	/// TRUE for a read: a query that matches nothing ends REQ_NO_RESULT. A write sets FALSE.
 	var/expects_rows = TRUE as num
 	/// The answer: one row_type datum per result row, and the counts a write reports.
-	var/list/rows
+	var/list/rows //: list(/datum/io/sql/row)
 	var/affected = 0 as num
-	var/last_insert_id
+	var/last_insert_id //: num|null
 
 /// The :field names a query binds, in order of appearance, each once.
-/datum/io/sql/proc/bound_fields()
+/datum/io/sql/proc/bound_fields() as /list /*returns: list(text)*/
 	. = list()
 	var/query_length = length(query)
 	var/at = 1
@@ -184,7 +184,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 
 /// The names of the columns a result row carries, in order: the row type's sql_columns table, or its one own var (the database returns
 /// a row's columns by position, so the query selects them in that order).
-/datum/io/sql/proc/row_columns()
+/datum/io/sql/proc/row_columns() as /list /*returns: list(text)*/
 	var/static/list/base_vars
 	if(!base_vars)
 		var/datum/io/sql/row/plain = new
@@ -192,7 +192,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 		for(var/name in plain.vars)
 			base_vars += name
 	var/datum/io/sql/row/sample = new row_type
-	var/list/named = TYPE_TABLE_GET(sample, sql_columns)
+	var/list/named /*: list(text) */ = TYPE_TABLE_GET(sample, sql_columns)
 	if(named)
 		return named
 	. = list()
@@ -201,7 +201,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 			. += name
 
 /// The arguments the query binds: the request's own vars, by :field name.
-/datum/io/sql/proc/arguments()
+/datum/io/sql/proc/arguments() as /list /*returns: list(text = json|path|/datum|/file|/icon|/proc)*/
 	. = list()
 	for(var/name in bound_fields())
 		if(!(name in vars))
@@ -218,11 +218,11 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 	run_backend()
 
 /// Hands the query to the I/O lane. A test kind overrides this to answer without a database.
-/datum/io/sql/proc/run_backend()
+/datum/io/sql/proc/run_backend() as null
 	io_job(src, /datum/io_backend/sql, query, arguments(), TYPE_PROC_REF(/datum/io/sql, sql_done))
 
 /// The I/O lane's answer: `result` is list("rows", "affected", "last_insert_id"), or null with `error`.
-/datum/io/sql/proc/sql_done(list/result, error)
+/datum/io/sql/proc/sql_done(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text) as null
 	if(!is_open())
 		return
 	if(isnull(result))
@@ -230,9 +230,9 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 		last_error = error
 		request_end(src, REQ_TRANSPORT_FAILED, null)
 		return
-	affected = result["affected"] || 0
+	affected = num_or_null(result["affected"]) || 0
 	last_insert_id = result["last_insert_id"]
-	var/list/raw_rows = result["rows"]
+	var/list/raw_rows /*: list(list(num|text|list(num)|null)) */ = result["rows"]
 	if(expects_rows && !length(raw_rows))
 		SSdb.no_result++
 		request_end(src, REQ_NO_RESULT, null)
@@ -243,7 +243,7 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 		var/datum/io/sql/row/row = new row_type
 		for(var/index in 1 to min(length(columns), length(names)))
 			row.set_var_by_name(names[index], columns[index])
-		rows += row // ALLOW(ownership): the answer rows are plain datums owned by this request until it ends
+		LAZYADD(rows, row) // ALLOW(ownership): the answer rows are plain datums owned by this request until it ends
 	SSdb.answered++
 	request_end(src, REQ_ANSWERED, rows)
 
@@ -252,22 +252,22 @@ TYPE_TABLE_DECLARE(/datum/io/sql/row, sql_columns, null)
 /// An HTTP request as a request kind: a webhook or a fetch. The answer is the response's status and body.
 /datum/io/http
 	abstract_type = /datum/io/http
-	var/url
+	var/url //: text|null
 	/// RUSTG_HTTP_METHOD_*.
 	var/method = RUSTG_HTTP_METHOD_GET as text
 	var/body = "" as text
-	var/list/headers
+	var/list/headers //: list(text = text)
 	/// The answer.
-	var/status_code
-	var/response_body
-	var/list/response_headers
+	var/status_code //: num|null
+	var/response_body //: text|null
+	var/list/response_headers //: list(text = text)
 
 /datum/io/http/begin()
 	if(!length(url))
 		CRASH("[type] has no url")
 	io_job(src, /datum/io_backend/http, method, url, body, headers, TYPE_PROC_REF(/datum/io/http, http_done))
 
-/datum/io/http/proc/http_done(datum/http_response/response, error)
+/datum/io/http/proc/http_done(datum/http_response/response, error as text) as null
 	if(!is_open())
 		return
 	if(!response)

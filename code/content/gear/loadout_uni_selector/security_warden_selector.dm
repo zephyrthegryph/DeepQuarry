@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/security_warden_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/warden/skirt,
 		"corporate"=/obj/item/clothing/under/rank/warden/corp,
 		"formal, navy"=/obj/item/clothing/under/rank/warden/navyblue,

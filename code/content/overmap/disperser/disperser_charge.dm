@@ -11,7 +11,7 @@
 	var/static/move_sounds = SFX_EFFECTS_METALSCRAPE as text
 
 // make a screeching noise to drive people mad
-/obj/structure/ship_munition/disperser_charge/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/ship_munition/disperser_charge/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(prob(50))
 		var/turf/T = get_turf(src)

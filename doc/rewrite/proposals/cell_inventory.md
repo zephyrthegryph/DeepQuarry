@@ -16,7 +16,7 @@ shows the grid with each thing drawn at its place: on the HUD for a holder the v
 | Grid size | a number in the declaration, or the name of a holder var (`/obj/item/storage::grid_w`, `grid_h`) | plain vars, tracked setters (`set_grid_w()`) |
 | Where a thing sits | on the thing: `grid_cell` (one number, `CELL_MAKE(x, y, rotated)`) and `grid_holder` (weak ref) in the `movable_misc` lazy state | `STATE_PEEK` / `STATE_SET`, `STATE_REF` / `STATE_REF_SET` |
 | What is free | worked out from the placements of what the holder holds now (`occupancy()`) | no stored occupancy table (no shadow state) |
-| Open windows | `/datum/cap_data/cell_grid` (the capability's activation data) owns one `/datum/cell_grid_view` per viewer; `mob.s_active` names the holder | `owns_many`, `ref_one` |
+| Open windows | `/datum/cap_data/cell_grid` (the capability's activation data) owns one `/datum/cell_grid_view` per viewer. The viewer's `mob_misc.open_grids` lists open views in opening order. Escape closes the newest one. | `owns_many`, `ref_many` |
 
 What a holder keeps is either a containment-ledger slot (`slot = CONTAINER_SLOT_STORAGE`: storage items) or declared relation vars
 (`holds = nameof(held_container)` or a list of names: machines). For a slot holder, room is a requirement of the slot
@@ -105,8 +105,7 @@ The interior slot's capacity units are gone: `/obj/structure/closet` has `grid_w
 had more units got more rows, body bags 8x5, the mass body bag 12x10) and the interior admits what has a free rectangle
 (`req_loose()` plus the cells requirement). Footprints of what goes in a closet: items by w_class, creatures by `mob_size`
 (`/mob/living/grid_footprint()`, `code/content/inventory/footprints.dm`: miniscule 1x1, tiny 2x2, small 2x4, medium 4x5, large 5x6, bigger 8x5), a
-closet by its `storage_cost` in cells (8 wide), other structures 2x2. Closing takes in what fits and leaves the rest on the turf, as before; a mapped
-closet grows rows to take in its turf (`rows_short(extra =)`).
+closet by its `storage_cost` in cells (8 wide), other structures 2x2. Lockers keep item placements across door cycles. Right-click an open locker to view its grid. Shutting it closes every view, takes in occupants that fit and leaves loose items on the turf. Opening releases occupants. Crates retain floor collection and unloading. A mapped closet grows rows for its starting contents (`rows_short(extra =)`).
 
 ## Player saves
 

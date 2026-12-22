@@ -22,13 +22,13 @@ CAPABILITIES(/obj/machinery/reagent_refinery/splitter)
 
 	splitter_transfer()
 
-/obj/machinery/reagent_refinery/proc/splitter_transfer()
+/obj/machinery/reagent_refinery/proc/splitter_transfer() as num
 	if(amount_per_transfer_from_this <= 0 || reagents.total_volume <= 0)
 		return 0
 
-	var/list/target_list = list()
-	var/list/dir_list = list()
-	var/list/possible_dirs =  list(turn(dir, 90), turn(dir, -90))
+	var/list/target_list /*: list(/obj/machinery/reagent_refinery) */ = list()
+	var/list/dir_list /*: list(num) */ = list()
+	var/list/possible_dirs /*: list(num) */ =  list(turn(dir, 90), turn(dir, -90))
 	if(prob(50)) // So neither side has priority
 		possible_dirs =  list(turn(dir, -90), turn(dir, 90))
 	for(var/dir_check in possible_dirs)
@@ -53,17 +53,17 @@ CAPABILITIES(/obj/machinery/reagent_refinery/splitter)
 			total_transfered += transfer_tank(reagents, scan_targ, scan_dir)
 	return total_transfered
 
-/obj/machinery/reagent_refinery/splitter/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/splitter/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// pumps, furnaces, splitters and filters can only be FED in a straight line
 	if(source_forward_dir != dir)
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
-/obj/machinery/reagent_refinery/splitter/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/splitter/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u."
 	tutorial(REFINERY_TUTORIAL_SPLITTEROUTPUT|REFINERY_TUTORIAL_INPUT, .)
 
 /// A splitter feeds a hub from either side.
-/obj/machinery/reagent_refinery/splitter/hub_intake(back)
+/obj/machinery/reagent_refinery/splitter/hub_intake(back as num)
 	return back in list(turn(dir, 90), turn(dir, -90))

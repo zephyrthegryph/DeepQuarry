@@ -16,11 +16,11 @@
 	desc = "Now you can command your own army!"
 	cast_methods = CAST_RANGED|CAST_USE
 	aspect = ASPECT_BIOMED //Not sure if this should be something else.
-	var/list/controlled_mobs
+	var/list/controlled_mobs //: list(/mob/living)
 	var/allowed_mob_classes = MOB_CLASS_ANIMAL|MOB_CLASS_SYNTHETIC as num
 
 //This unfortunately is gonna be rather messy due to the various mobtypes involved.
-/obj/item/spell/control/proc/select(mob/living/L)
+/obj/item/spell/control/proc/select(mob/living/L) as num
 	if(!(kind_of(L).mob_class & allowed_mob_classes))
 		return FALSE
 
@@ -40,7 +40,7 @@
 	L.add_attached_overlays(look_image('icons/obj/spells.dmi', "controlled"))
 	rel_add(src, nameof(controlled_mobs), L)
 
-/obj/item/spell/control/proc/deselect(mob/living/L)
+/obj/item/spell/control/proc/deselect(mob/living/L) as num
 	if(!(L in controlled_mobs))
 		return FALSE
 
@@ -59,14 +59,14 @@
 	L.remove_attached_overlays(look_image('icons/obj/spells.dmi', "controlled"))
 	rel_remove(src, nameof(controlled_mobs), L)
 
-/obj/item/spell/control/proc/move_all(turf/T)
+/obj/item/spell/control/proc/move_all(turf/T) as null
 	for(var/mob/living/L in controlled_mobs)
 		if(!L.ai_brain || L.stat)
 			deselect(L)
 			continue
 		L.ai_brain.give_destination(T)
 
-/obj/item/spell/control/proc/attack_all(mob/target)
+/obj/item/spell/control/proc/attack_all(mob/target) as null
 	for(var/mob/living/L in controlled_mobs)
 		if(!L.ai_brain || L.stat)
 			deselect(L)
@@ -74,7 +74,7 @@
 		L.ai_brain.give_target(target, TRUE)
 
 // controlled mobs are released.
-/obj/item/spell/control/on_destroy(force)
+/obj/item/spell/control/on_destroy(force as num)
 	for(var/mob/living/L in controlled_mobs)
 		deselect(L)
 	..()
@@ -83,13 +83,13 @@
 	if(length(controlled_mobs) != 0)
 		open_request(src, /datum/prompt/choice/technomancer_carried, PROC_REF(release_control_answered), answerer = user, subject = src, title = "Release Control?", question = "Would you like to release control of the entities you are controlling? They won't be friendly to you anymore if you do this, so be careful.", choices = list("No", "Yes"), buttons = TRUE)
 
-/obj/item/spell/control/proc/release_control_answered(datum/act/request/A)
+/obj/item/spell/control/proc/release_control_answered(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	return release_control_answered_apply(A)
 
-/obj/item/spell/control/proc/release_control_answered_apply(datum/act/request/A)
-	var/datum/prompt/choice/technomancer_carried/ask = A.answer
+/obj/item/spell/control/proc/release_control_answered_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	for(var/mob/living/L in controlled_mobs)
 		deselect(L)
 	to_chat(ask.answerer, span_notice("You've released control of all entities you had in control."))
@@ -144,5 +144,5 @@
 CAPABILITIES(/obj/item/spell/control)
 	ref_many(nameof(controlled_mobs))
 
-/mob/living/carbon/human/proc/technomancer_control()
+/mob/living/carbon/human/proc/technomancer_control() as null
 	place_spell_in_hand(/obj/item/spell/control)

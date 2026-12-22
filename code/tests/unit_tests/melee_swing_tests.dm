@@ -5,7 +5,7 @@
 // The FluffStation test map doesn't place the unit_test landmarks, so run_loc_floor_*
 // are null. Carve a small open floor arena on z=1 and return its centre — that
 // guarantees passable, adjacent neighbours in every direction for the tests.
-/datum/unit_test/proc/_swing_arena()
+/datum/unit_test/proc/_swing_arena() as /turf
 	var/turf/anchor
 	for(var/turf/simulated/T in block(locate(1, 1, 1), locate(world.maxx, world.maxy, 1)))
 		if(T.x >= 3 && T.y >= 3 && T.x <= world.maxx - 3 && T.y <= world.maxy - 3)
@@ -71,7 +71,7 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/melee_swing_hits_occupied_tile/proc/exercise()
+/datum/unit_test/melee_swing_hits_occupied_tile/proc/exercise() as null
 	var/turf/base = _swing_arena()
 	var/turf/north = get_step(base, NORTH)
 	var/mob/living/carbon/human/attacker = allocate(/mob/living/carbon/human, base)
@@ -98,7 +98,7 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/melee_swing_kitchen_knife/proc/exercise()
+/datum/unit_test/melee_swing_kitchen_knife/proc/exercise() as null
 	var/turf/base = _swing_arena()
 	var/turf/north = get_step(base, NORTH)
 	var/mob/living/carbon/human/attacker = allocate(/mob/living/carbon/human, base)
@@ -124,7 +124,7 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/melee_swing_dodge_by_moving/proc/exercise()
+/datum/unit_test/melee_swing_dodge_by_moving/proc/exercise() as null
 	var/turf/base = _swing_arena()
 	var/turf/north = get_step(base, NORTH)
 	var/turf/far = get_step(north, NORTH)
@@ -156,7 +156,7 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/melee_swing_sets_recovery_cooldown/proc/exercise()
+/datum/unit_test/melee_swing_sets_recovery_cooldown/proc/exercise() as null
 	var/turf/base = _swing_arena()
 	var/turf/north = get_step(base, NORTH)
 	var/mob/living/carbon/human/attacker = allocate(/mob/living/carbon/human, base)

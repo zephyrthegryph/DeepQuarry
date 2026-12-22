@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donut/chaos)
 
 /obj/item/reagent_containers/food/snacks/donut/chaos
 	/// The filling this donut rolled (rolls()): 3 units of it.
-	var/chaos_filling
+	var/chaos_filling //: text|null
 
-/obj/item/reagent_containers/food/snacks/donut/chaos/proc/chaos_filling_contents()
+/obj/item/reagent_containers/food/snacks/donut/chaos/proc/chaos_filling_contents() as /list /*returns: list(text = num)*/
 	return chaos_filling ? list("[chaos_filling]" = 3) : null

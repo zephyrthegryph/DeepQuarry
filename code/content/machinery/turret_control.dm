@@ -9,7 +9,7 @@
 
 /area
 	/// The turret control panels of this area (a link: each panel's control_area names it). A turret in the area with one obeys it.
-	var/list/turret_controls
+	var/list/turret_controls //: list(/obj/machinery/turretid)
 
 MSG_DEF_SELF(turretid/firewall, "There seems to be a firewall preventing you from accessing this device.")
 MSG_DEF(turretid/shorted, "You short out the turret controls' access analysis module.", "")
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/machinery/turretid)
 	extend("remote_power", needs(req_silicon_or_admin(), req_unlocked_for_actor(), req_window_usable(remote = PROC_REF(firewall_open), remote_because = MSG(turretid/firewall))), then(PROC_REF(push_settings)))
 	extend("remote_lethal", needs(req_silicon_or_admin(), req_unlocked_for_actor(), req_window_usable(remote = PROC_REF(firewall_open), remote_because = MSG(turretid/firewall))), then(PROC_REF(push_settings)))
 
-/obj/machinery/turretid/proc/resolve_control_area()
+/obj/machinery/turretid/proc/resolve_control_area() as null
 	var/area/target = get_area(src)
 	if(ispath(control_area))
 		target = locate(control_area)
@@ -95,8 +95,8 @@ CAPABILITIES(/obj/machinery/turretid)
 	rel_set(src, nameof(control_area), istype(target) ? target : null)
 
 /// The area of that name, or null: areas are made with the map and keep their names, so the index is built once, on the first ask.
-/proc/area_named(name)
-	var/static/list/by_name
+/proc/area_named(name as text) as /area
+	var/static/list/by_name /*: list(text = /area) */
 	if(!by_name)
 		by_name = list()
 		for(var/area/A in world) // the one walk of the map's areas, once, to index them by name
@@ -105,11 +105,11 @@ CAPABILITIES(/obj/machinery/turretid)
 	return by_name[name]
 
 /// The firewall (ailock) is down: a silicon over its link may work the window (req_window_usable() asks this only of a remote user).
-/obj/machinery/turretid/proc/firewall_open(datum/act/op/A)
+/obj/machinery/turretid/proc/firewall_open(datum/act/op/A) as num
 	return !ailock
 
 /// The emag: the ID lock and the firewall are gone (and the lock cannot be engaged again: the panel is subverted).
-/obj/machinery/turretid/proc/on_emag(datum/act/op/A)
+/obj/machinery/turretid/proc/on_emag(datum/act/op/A) as num
 	cap_key_set(src, LOCK_LOCKED, FALSE, null)
 	set_ailock(FALSE)
 	return OP_OK
@@ -132,11 +132,11 @@ CAPABILITIES(/obj/machinery/turretid)
 	)
 
 /// Hands the turrets of its area the panel's settings: on, lethal and every target check (a panel a pulse knocked out tells them to stand down).
-/obj/machinery/turretid/proc/push_settings(datum/act/A)
+/obj/machinery/turretid/proc/push_settings(datum/act/A) as num
 	if(!istype(control_area))
 		return OP_OK
 	var/datum/turret_checks/TC = new
-	TC.enabled = enabled && stat_value(src, STAT_OPERABLE) // a panel knocked out (a pulse) or unpowered tells its turrets to stand down
+	TC.enabled = enabled && !!stat_value(src, STAT_OPERABLE) // a panel knocked out (a pulse) or unpowered tells its turrets to stand down
 	TC.lethal = lethal
 	TC.check_synth = check_synth
 	TC.check_access = check_access
@@ -164,6 +164,6 @@ CAPABILITIES(/obj/machinery/turretid)
 		look.glow(1.5, 0.3, "#003300")
 
 /// A pulse on an active panel scrambles its targets (the outage is emp_disable()'s, and push_settings() tells the turrets).
-/obj/machinery/turretid/proc/scramble_settings(datum/act/A)
+/obj/machinery/turretid/proc/scramble_settings(datum/act/A) as null
 	if(enabled)
 		turret_targets_scramble(src)

@@ -175,11 +175,11 @@ SYSTEM_ACCESSOR(media_tracks, media_tracks_casino_tracks, nameof(casino_tracks))
 // ---- Readers of registries that replaced a system's list of the same name ----
 
 /// The live overmap ships (the registry's own list: read only, copy before deleting members).
-/proc/shuttles_ships() as /list
+/proc/shuttles_ships() as /list /*returns: list(/datum)*/
 	return REGISTRY_MEMBERS(REGISTRY_OVERMAP_SHIPS)
 
 /// The painting frames that persist their canvas (a persistence_id): a copy.
-/proc/persistence_painting_frames()
+/proc/persistence_painting_frames() as /list /*returns: list(/obj/structure/sign/painting)*/
 	. = list()
 	for(var/obj/structure/sign/painting/P as anything in REGISTRY_MEMBERS(REGISTRY_PAINTING_FRAMES))
 		if(P.persistence_id)

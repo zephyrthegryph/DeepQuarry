@@ -8,7 +8,7 @@
 	after(src, intro_time, PROC_REF(play_malf_blast))
 
 /// The second half of the doomsday cinematic, after the intro animation.
-/datum/cinematic/malf/proc/play_malf_blast()
+/datum/cinematic/malf/proc/play_malf_blast() as null
 	flick("station_explode_fade_red", screen)
 	play_cinematic_sound(sound('sound/effects/explosionfar.ogg'))
 	special_callback?.Invoke()

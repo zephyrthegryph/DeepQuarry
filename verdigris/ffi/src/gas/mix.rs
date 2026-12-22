@@ -29,7 +29,7 @@ use vg_core::outbox::{Lane, Outbox, Subscriber, Wake, WatchId};
 use vg_core::watch::revision::Counter;
 use vg_core::watch::{Cond, WatchPort, WatchState};
 use vg_core::world::ThresholdCrossing;
-use vg_gas::cell::{GasCell, GasCmd, N, Q, TurfGas, gas_ch, heat_capacity};
+use vg_gas::cell::{GasCell, GasCmd, GasFlux, TurfGas, gas_ch, heat_capacity};
 use vg_gas::gas::Mixture;
 use vg_gas::gas::constants::{CELL_VOLUME, MINIMUM_HEAT_CAPACITY, TCMB};
 use vg_gas::pipes::{PipeGas, Pipes};
@@ -66,6 +66,7 @@ pub fn check_turf_cells(max_x: u32, max_y: u32, max_z: u32) -> eyre::Result<()> 
 
 /// What a gas handle names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub enum MixRef {
     /// A main-owned mixture slot.
     Main(u32),
@@ -201,8 +202,16 @@ thread_local! {
     static TURF_GENERATIONS: RefCell<HashMap<u32, u32>> = RefCell::new(HashMap::new());
 }
 
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    TURF_GENERATIONS: HashMap<u32, u32>,
+    HELD: Vec<Wake>,
+    MIRROR_CROSSINGS: Vec<ThresholdCrossing>,
+}
+
 /// Starts a new owner of turf `cell`: every datum stamped before is stale.
 pub fn bump_turf_generation(cell: u32) -> u32 {
+    assert!(!crate::section_view::tripwire(), "verdigris turf generations written while a section view is open");
     TURF_GENERATIONS.with_borrow_mut(|g| {
         let e = g.entry(cell).or_insert(0);
         *e = next_generation(*e);
@@ -311,16 +320,11 @@ fn energy_of(mix: &Mixture) -> f64 {
     f64::from(heat_capacity(&mix.moles_array())) * f64::from(mix.get_temperature())
 }
 
-/// Moles and energy of a mixture (every gas, then energy).
+/// Sparse gas amounts and thermal energy transferred together.
 #[must_use]
-pub fn amounts_of(mix: &Mixture) -> [f32; Q] {
-    let mut out = [0.0; Q];
-    out[..N].copy_from_slice(&mix.moles_array());
-    #[allow(clippy::cast_possible_truncation)]
-    {
-        out[N] = energy_of(mix) as f32;
-    }
-    out
+#[allow(clippy::cast_possible_truncation)]
+pub fn amounts_of(mix: &Mixture) -> GasFlux {
+    GasFlux::from_parts(mix.moles_array(), energy_of(mix) as f32)
 }
 
 /// A mixture from a turf cell.
@@ -348,6 +352,110 @@ fn mixture_of_pipe(gas: &PipeGas, volume: f64) -> Mixture {
 }
 
 // --- The slab and its watches --------------------------------------------------
+
+#[cfg(feature = "inproc")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct MixtureCheckpoint {
+    slots: Vec<(Mixture, u32, bool, u32)>,
+    free: Vec<u32>,
+}
+
+#[cfg(feature = "inproc")]
+pub fn mixture_checkpoint() -> MixtureCheckpoint {
+    with_mixes(|m| MixtureCheckpoint {
+        slots: m.slots.iter().map(|s| (s.mix.clone(), s.revision.0, s.live, s.generation)).collect(),
+        free: m.free.clone(),
+    })
+}
+
+/// The mirror ports belong to the running world. Keep their subscriptions,
+/// refresh changed probes, and preserve the exact free stack and generations.
+#[cfg(feature = "inproc")]
+pub fn restore_mixtures(data: MixtureCheckpoint) -> Result<(), &'static str> {
+    if data.slots.len() > PIPE_BASE as usize {
+        return Err("oversized mixture slab");
+    }
+    let mut vacant = vec![false; data.slots.len()];
+    for &id in &data.free {
+        let bit = vacant.get_mut(id as usize).ok_or("invalid free mixture index")?;
+        if std::mem::replace(bit, true) {
+            return Err("duplicate free mixture index");
+        }
+    }
+    if data.slots.iter().zip(vacant).any(|(row, free)| row.2 == free) {
+        return Err("inconsistent mixture occupancy");
+    }
+    with_mixes(|m| {
+        let mut update = Vec::new();
+        for id in m.watched.keys().copied().filter(|i| *i < PIPE_BASE) {
+            let row = data.slots.get(id as usize).ok_or("missing watched mixture")?;
+            let old = m.slots.get(id as usize).ok_or("missing mirror source")?;
+            if old.generation != row.3 || old.live != row.2 {
+                return Err("watched mixture identity diverged");
+            }
+            if !old.mix.same_state(&row.0) {
+                update.push((id, cell_of_mixture(&row.0)));
+            }
+        }
+        m.live = data.slots.len() - data.free.len();
+        m.free = data.free;
+        m.slots = data.slots.into_iter().map(|(mix, revision, live, generation)| Slot {
+            mix, revision: Counter(revision), live, generation,
+        }).collect();
+        for (id, cell) in update {
+            set_probe(m, id, cell);
+        }
+        Ok(())
+    })
+}
+
+// Only the three main slab lifecycle binds request a delta. Other binds
+// (in particular transfers into a turf) have coupled field effects.
+#[cfg(feature = "inproc")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub enum MixtureEdit {
+    Insert(u32, Mixture),
+    Remove(u32),
+}
+
+#[cfg(feature = "inproc")]
+thread_local! {
+    static EDITS: RefCell<Option<Vec<MixtureEdit>>> = const { RefCell::new(None) };
+}
+
+#[cfg(feature = "inproc")]
+pub fn capture_mixture_edits<T>(f: impl FnOnce() -> T) -> (T, Vec<MixtureEdit>) {
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            EDITS.set(None);
+        }
+    }
+    EDITS.with_borrow_mut(|e| {
+        assert!(e.is_none());
+        *e = Some(Vec::new());
+    });
+    let _reset = Reset;
+    (f(), EDITS.take().unwrap())
+}
+
+#[cfg(feature = "inproc")]
+pub fn restore_mixture_edit(change: MixtureEdit) -> Result<(), &'static str> {
+    match change {
+        MixtureEdit::Insert(expected, mix) => {
+            if alloc(mix).map_err(|_| "mixture allocation failed")? != expected {
+                return Err("mixture allocation order diverged");
+            }
+        }
+        MixtureEdit::Remove(id) => {
+            if !with_mixes(|m| m.slots.get(id as usize).is_some_and(|s| s.live)) {
+                return Err("unknown mixture slot");
+            }
+            free(id);
+        }
+    }
+    Ok(())
+}
 
 struct Slot {
     mix: Mixture,
@@ -417,6 +525,7 @@ pub fn remove_entry(port: u8, id: WatchId, payload: u32) {
 }
 
 /// A watch port over the mixture mirrors.
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Mirror {
     state: WatchState<TurfGas>,
     port: WatchPort<TurfGas>,
@@ -469,7 +578,7 @@ impl Mirror {
     }
 }
 
-struct Mixes {
+pub(crate) struct Mixes {
     slots: Vec<Slot>,
     free: Vec<u32>,
     live: usize,
@@ -490,6 +599,47 @@ struct Mixes {
     /// watched pipe handle whose region moved (`refresh_pipe_mirrors`): the network's own change tracking, not the
     /// writer, keeps the mirror current.
     pipe_seen: HashMap<u32, u64>,
+}
+
+#[cfg(feature = "inproc")]
+pub(crate) struct MirrorSave;
+
+#[cfg(feature = "inproc")]
+impl serde::Serialize for MirrorSave {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
+        MIXES.with_borrow(|m| {
+            (&m.probes, &m.reactor, &m.watched, &m.cells, &m.written, &m.written_mark, &m.pipe_seen)
+                .serialize(serializer)
+        })
+    }
+}
+
+#[cfg(feature = "inproc")]
+#[derive(serde::Deserialize)]
+pub(crate) struct MirrorState {
+    probes: CowStore<GasCell>,
+    reactor: Mirror,
+    watched: HashMap<u32, u32>,
+    cells: HashMap<(u8, WatchId), Vec<u32>>,
+    written: Vec<usize>,
+    written_mark: Vec<bool>,
+    pipe_seen: HashMap<u32, u64>,
+}
+
+#[cfg(feature = "inproc")]
+impl MirrorState {
+    pub(crate) fn install(self) {
+        assert!(!crate::section_view::tripwire(), "verdigris mixture slab written while a section view is open");
+        MIXES.with_borrow_mut(|m| {
+            m.probes = self.probes;
+            m.reactor = self.reactor;
+            m.watched = self.watched;
+            m.cells = self.cells;
+            m.written = self.written;
+            m.written_mark = self.written_mark;
+            m.pipe_seen = self.pipe_seen;
+        });
+    }
 }
 
 impl Default for Mixes {
@@ -515,7 +665,49 @@ thread_local! {
 }
 
 fn with_mixes<T>(f: impl FnOnce(&mut Mixes) -> T) -> T {
+    // A section view (`crate::section_view`) holds a shared pointer to the slab: no `&mut` to it may exist while one is
+    // open. This accessor returns no `Result` to refuse with, so the refusal is a panic in every build.
+    assert!(!crate::section_view::tripwire(), "verdigris mixture slab borrowed mutably while a section view is open");
     MIXES.with_borrow_mut(f)
+}
+
+/// The parts of this module's state a section view reads (`crate::section_view`): the mixture slab and the turf
+/// generations, as pointers to the thread-locals' contents (no borrow is taken).
+pub(crate) fn view_parts() -> Option<(*const Mixes, *const HashMap<u32, u32>)> {
+    let mixes = MIXES.with(|m| m.try_borrow_mut().is_ok().then(|| m.as_ptr().cast_const()))?;
+    let gens = TURF_GENERATIONS.with(|g| g.try_borrow_mut().is_ok().then(|| g.as_ptr().cast_const()))?;
+    Some((mixes, gens))
+}
+
+/// [`MixRef::of`] then [`load`] (or [`revision`]) against a section view's parts: a main or turf mixture whose generation
+/// is the one the datum holds. `None` for a pipe mixture, a stale or invalid handle, or a missing cell: the caller then
+/// serves the read the ordinary way, which reports what is wrong.
+pub(crate) fn view_mixture(
+    mixes: &Mixes,
+    gens: &HashMap<u32, u32>,
+    world: Option<&vg_core::world::World>,
+    turf: Option<vg_core::field::FieldKey<TurfGas>>,
+    id: f32,
+    held: Option<f32>,
+) -> Option<(Mixture, u32)> {
+    let r = MixRef::from_f32(id)?;
+    let held = held.map(generation_from_f32);
+    match r {
+        MixRef::Main(i) => {
+            let s = mixes.slots.get(i as usize).filter(|s| s.live)?;
+            (held == Some(s.generation)).then(|| (s.mix.clone(), s.revision.get()))
+        }
+        MixRef::Turf(c) => {
+            if held != Some(gens.get(&c).copied().unwrap_or(0)) {
+                return None;
+            }
+            let (cell, geom) = super::turf_read(world?, turf?, c)?;
+            let volume = if geom.capacity > 0.0 { geom.capacity } else { CELL_VOLUME };
+            let revision = cell.revision();
+            Some((mixture_of_cell(&cell, volume, cell.immutable_in(&geom)), revision))
+        }
+        MixRef::Pipe(_) => None,
+    }
 }
 
 /// Drops every watch but keeps the main-owned slots (`crate::world::build`).
@@ -530,6 +722,7 @@ fn with_mixes<T>(f: impl FnOnce(&mut Mixes) -> T) -> T {
 /// Slots of datums that no longer exist (a previous round in the same
 /// process) are freed by [`retain`].
 pub(crate) fn reset_watches() {
+    assert!(!crate::section_view::tripwire(), "verdigris mixture slab written while a section view is open");
     MIXES.with_borrow_mut(|m| {
         let fresh = Mixes::default();
         m.probes = fresh.probes;
@@ -586,6 +779,12 @@ pub fn alloc(mix: Mixture) -> Result<u32> {
             i
         };
         let slot = &mut m.slots[i as usize];
+        #[cfg(feature = "inproc")]
+        EDITS.with_borrow_mut(|edits| {
+            if let Some(rows) = edits {
+                rows.push(MixtureEdit::Insert(i, mix.clone()));
+            }
+        });
         slot.mix = mix;
         slot.revision.bump();
         slot.live = true;
@@ -608,6 +807,12 @@ pub fn free_into_turf(i: u32) {
 fn release_slot(i: u32) {
     with_mixes(|m| {
         if let Some(slot) = m.slots.get_mut(i as usize).filter(|s| s.live) {
+            #[cfg(feature = "inproc")]
+            EDITS.with_borrow_mut(|edits| {
+                if let Some(rows) = edits {
+                    rows.push(MixtureEdit::Remove(i));
+                }
+            });
             slot.live = false;
             slot.mix = Mixture::new();
             slot.revision.bump();
@@ -642,7 +847,7 @@ fn pipe_probe(slot: u32) -> Option<(PipeGas, f64)> {
     with_world(|w| {
         let host = w.network::<Pipes>().map_err(|e| eyre!("{e}"))?;
         let r = host.network().region(region).map_err(|e| eyre!("{e}"))?;
-        Ok((*r.payload(), *r.summary()))
+        Ok((r.payload().clone(), *r.summary()))
     })
     .ok()
 }
@@ -653,7 +858,7 @@ fn pipe_apply(slot: u32, gas: PipeGas) {
     };
     let _ = crate::world::with_world_reported(|w| {
         w.edit_network::<Pipes>(move |host| {
-            let _ = host.set_payload(region, gas);
+            let _ = host.set_payload(region, crate::pipes::published_gas(gas));
         })
         .map_err(|e| eyre!("{e}"))
     });
@@ -688,6 +893,15 @@ pub fn load(r: MixRef) -> Option<Mixture> {
     }
 }
 
+/// Include removed species as negative deltas, even if the final mix is empty.
+fn mole_delta(before: &Mixture, after: &Mixture) -> vg_gas::gas::Moles<f32> {
+    let mut delta = after.moles_array();
+    for (id, moles) in before.iter_moles() {
+        delta[id] -= moles;
+    }
+    delta
+}
+
 /// Stores `after` into `r`, which held `before` (as loaded). Pipe and turf
 /// writes apply the difference, so a concurrent change is kept; a turf
 /// write is one command with absolute amounts (`rust_core.md` §3.2).
@@ -695,7 +909,6 @@ pub fn store(r: MixRef, before: &Mixture, after: &Mixture) {
     if before.same_state(after) {
         return;
     }
-    let (b, a) = (before.moles_array(), after.moles_array());
     match r {
         MixRef::Main(i) => with_mixes(|m| {
             if let Some(s) = m.slots.get_mut(i as usize).filter(|s| s.live) {
@@ -707,10 +920,8 @@ pub fn store(r: MixRef, before: &Mixture, after: &Mixture) {
             let Some((mut gas, _)) = pipe_probe(s) else {
                 return;
             };
-            for i in 0..N {
-                if a[i] != b[i] {
-                    gas.moles[i] = (gas.moles[i] + f64::from(a[i] - b[i])).max(0.0);
-                }
+            for (id, delta) in mole_delta(before, after).entries() {
+                gas.moles[id] = (gas.moles[id] + f64::from(delta)).max(0.0);
             }
             gas.energy = (gas.energy + energy_of(after) - energy_of(before)).max(0.0);
             gas.temperature = after.get_temperature();
@@ -723,23 +934,15 @@ pub fn store(r: MixRef, before: &Mixture, after: &Mixture) {
             if cell.immutable_in(&geom) {
                 return;
             }
-            let mut d = [0.0f32; Q];
-            for i in 0..N {
-                d[i] = a[i] - b[i];
-            }
-            // Energy relative to the cell's own (exact) energy, so a
-            // read-modify-write never adds rounding noise.
-            let e_after = if after.get_temperature() == before.get_temperature() && a == b {
-                f64::from(cell.energy)
-            } else {
-                energy_of(after)
-            };
-            #[allow(clippy::cast_possible_truncation)]
-            {
-                d[N] = (e_after - f64::from(cell.energy)) as f32;
-            }
-            if d.iter().any(|v| *v != 0.0) {
-                turf_submit(c, GasCmd::Delta(d));
+            let delta = mole_delta(before, after);
+            let changed = delta.entries().next().is_some();
+            // A temperature-preserving no-op must not add rounding noise.
+            if changed || after.get_temperature() != before.get_temperature() {
+                #[allow(clippy::cast_possible_truncation)]
+                let joules = (energy_of(after) - f64::from(cell.energy)) as f32;
+                if changed || joules != 0.0 {
+                    turf_submit(c, GasCmd::Delta(GasFlux::from_parts(delta, joules)));
+                }
             }
             return;
         }
@@ -752,7 +955,7 @@ pub fn store(r: MixRef, before: &Mixture, after: &Mixture) {
 /// even for an equal value, and a changed chunk also makes every watch in it
 /// re-evaluate at the next drain.
 fn set_probe(m: &mut Mixes, h: u32, cell: GasCell) {
-    if m.probes.get(h) != Some(cell) {
+    if m.probes.get(h).as_ref() != Some(&cell) {
         m.probes.set(h, cell);
         if let Some((chunk, _)) = m.probes.layout().locate(h)
             && !m.written_mark[chunk]
@@ -774,9 +977,9 @@ fn mirror(r: MixRef, mix: &Mixture) {
 
 /// Adds amounts to a mixture (released pipe gas, reconciliations).
 /// Negative amounts clamp at zero.
-pub fn add_amounts(r: MixRef, amounts: &[f32; Q], temperature_hint: f32) {
+pub fn add_amounts(r: MixRef, amounts: &GasFlux, temperature_hint: f32) {
     if let MixRef::Turf(c) = r {
-        turf_submit(c, GasCmd::Delta(*amounts));
+        turf_submit(c, GasCmd::Delta(amounts.clone()));
         return;
     }
     let Some(before) = load(r) else { return };
@@ -784,10 +987,10 @@ pub fn add_amounts(r: MixRef, amounts: &[f32; Q], temperature_hint: f32) {
         return;
     }
     let mut moles = before.moles_array();
-    for (m, a) in moles.iter_mut().zip(amounts) {
-        *m = (*m + a).max(0.0);
+    for (id, delta) in amounts.moles.entries() {
+        moles[id] = (moles[id] + delta).max(0.0);
     }
-    let energy = (energy_of(&before) + f64::from(amounts[N])).max(0.0);
+    let energy = (energy_of(&before) + f64::from(amounts.energy)).max(0.0);
     let c = f64::from(heat_capacity(&moles));
     #[allow(clippy::cast_possible_truncation)]
     let t = if c > f64::from(MINIMUM_HEAT_CAPACITY) {
@@ -861,12 +1064,78 @@ pub fn with_mixes2<T>(
     )
 }
 
-/// As [`with_mix_mut`], with two mixtures. When both datums name the same
-/// mixture, only the first argument's changes are kept.
+type Change<'a> = (MixRef, &'a Mixture, &'a Mixture);
+
+/// A removal that pays another holder must be covered by the authoritative
+/// worker before we credit the recipient. Pure deposits remain asynchronous.
+fn turf_debit((owner, before, after): Change<'_>) -> Option<(u32, GasCmd)> {
+    let MixRef::Turf(cell) = owner else { return None };
+    if before.is_immutable() || before.same_state(after) {
+        return None;
+    }
+    let delta = mole_delta(before, after);
+    // A complete withdrawal must remove the cell's stored joules exactly.
+    // Reconstructing them from (temperature * capacity) can round up by one
+    // unit in the last place and incorrectly fail the reservation.
+    let initial_energy = turf_read(cell).map_or_else(|| energy_of(before), |(c, _)| f64::from(c.energy));
+    let joules = (energy_of(after) - initial_energy) as f32;
+    if joules >= 0.0 && !delta.entries().any(|(_, n)| n < 0.0) {
+        return None;
+    }
+    Some((cell, GasCmd::Delta(GasFlux::from_parts(delta, joules))))
+}
+
+/// Every entry names a distinct owner. Reserve all withdrawals in one call,
+/// before crediting any recipient. Pure additions still go through the
+/// regular asynchronous submit path. The common pair has at most one turf.
+pub(super) fn store_batch(changes: &[Change<'_>]) -> Result<bool> {
+    let mut first = None;
+    let mut others = Vec::new();
+    for (index, &change) in changes.iter().enumerate() {
+        if let Some(command) = turf_debit(change) {
+            if first.is_none() {
+                first = Some((index, command));
+            } else {
+                others.push((index, command));
+            }
+        }
+    }
+    let mut reserved = Vec::new();
+    let mut single = None;
+    if let Some((index, (cell, cmd))) = first {
+        let key = super::turf_key()?;
+        let covered = with_world(|world| {
+            if others.is_empty() {
+                single = Some(index);
+                return world.reserve_cell(key, cell, cmd).map_err(|e| eyre!("{e}"));
+            }
+            let mut commands = vec![(cell, cmd)];
+            reserved.push(index);
+            for (other, command) in others {
+                reserved.push(other);
+                commands.push(command);
+            }
+            world.reserve_cells(key, commands).map_err(|e| eyre!("{e}"))
+        })?;
+        if !covered {
+            crate::metrics::registry().counter("gas.reservation_refused").add(1);
+            return Ok(false);
+        }
+    }
+    for (index, &(owner, before, after)) in changes.iter().enumerate() {
+        if single != Some(index) && reserved.binary_search(&index).is_err() {
+            store(owner, before, after);
+        }
+    }
+    Ok(true)
+}
+
+/// As [`with_mix_mut`], with two distinct mixtures. Aliases and refused
+/// withdrawals return an empty result and do not mutate either owner.
 ///
 /// # Errors
 /// If a datum has no live handle, or `f` fails.
-pub fn with_mixes_mut<T>(
+pub fn with_mixes_mut<T: Default>(
     src: &HostValue,
     arg: &HostValue,
     f: impl FnOnce(&mut Mixture, &mut Mixture) -> Result<T>,
@@ -876,11 +1145,11 @@ pub fn with_mixes_mut<T>(
     let before_b = load(b).ok_or_else(|| missing(b))?;
     let (mut ma, mut mb) = (before_a.clone(), before_b.clone());
     let out = f(&mut ma, &mut mb)?;
-    store(a, &before_a, &ma);
-    if a != b {
-        store(b, &before_b, &mb);
+    if a != b && store_batch(&[(a, &before_a, &ma), (b, &before_b, &mb)])? {
+        Ok(out)
+    } else {
+        Ok(T::default())
     }
-    Ok(out)
 }
 
 /// The loaded mixture or the "no gas" error.
@@ -1105,6 +1374,29 @@ mod tests {
     }
 
     #[test]
+    fn stale_turf_withdrawal_never_credits_the_tank() {
+        crate::world::reset().unwrap();
+        crate::world::configure_for_test(8, 8, 2).unwrap();
+        let air = tank(10.0);
+        with_world(|world| {
+            crate::gas::register_cell(world, crate::gas::turf_key()?, 3,
+                cell_of_mixture(&air), air.volume, false, Some(0));
+            Ok(())
+        }).unwrap();
+        let cell = MixRef::Turf(3);
+        let stale = load(cell).unwrap();
+        let slot = alloc(tank(0.0)).unwrap();
+        let receiver = MixRef::Main(slot);
+        let empty = tank(0.0);
+        assert!(store_batch(&[(receiver, &empty, &air), (cell, &stale, &empty)]).unwrap());
+        assert_eq!(load(receiver).unwrap().total_moles(), 10.0);
+        assert_eq!(load(cell).unwrap().total_moles(), 0.0);
+        assert!(!store_batch(&[(receiver, &air, &tank(20.0)), (cell, &stale, &empty)]).unwrap());
+        assert_eq!(load(receiver).unwrap().total_moles(), 10.0);
+        free(slot);
+    }
+
+    #[test]
     fn a_world_rebuild_keeps_main_mixtures_and_their_gas() {
         with_world(|_| Ok(())).unwrap();
         let slot = alloc(tank(42.0)).unwrap();
@@ -1204,7 +1496,7 @@ mod tests {
             w.edit_network::<Pipes>(move |host| {
                 let _ = host.bind_node(node, 0, 0, 100.0);
                 let region = host.region_of(node).expect("bound");
-                let _ = host.set_payload(region, gas);
+                let _ = host.set_payload(region, crate::pipes::published_gas(gas));
             })
             .map_err(|e| eyre!("{e}"))?;
             w.commit_network::<Pipes>();

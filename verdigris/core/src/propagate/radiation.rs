@@ -5,11 +5,15 @@
 //! `rad_insulation` times every movable's on it) whenever that changes, so
 //! a pulse reads the layer and never walks turf contents.
 
+use std::collections::HashMap;
+
 use super::Ray;
+use super::window::SeamWindow;
 use crate::grid::{ChunkedLayer, GridDims};
 
 /// Per-cell radiation transmission, 1.0 (transparent) by default.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RadiationField {
     /// `1 - transmission`, so an untouched chunk (all zero) is transparent.
     absorbed: ChunkedLayer<f32>,
@@ -132,10 +136,118 @@ impl RadiationField {
     }
 }
 
+impl RadiationField {
+    /// [`RadiationField::pulse_packed`] across a seam: `window` is the source's [`SeamWindow`] (radius at least `range`) and `offsets` its
+    /// [`SeamWindow::offsets`]. A target is placed by its cell's offset in the window (a target the window does not reach is
+    /// [`OUT_OF_RANGE`]), the range is the Chebyshev length of that offset, and the ray is the same symmetric line drawn over the window's
+    /// offsets, each cell's transmission read from the real cell the offset stands for (an unresolved offset stops the pulse: transmission 0).
+    /// Within one level this is exactly [`RadiationField::pulse_packed`] (the same cells in the same order: the window keeps the row-major
+    /// order the plain ray's canonical start depends on).
+    ///
+    /// # Panics
+    /// If there is not one output per complete triple.
+    pub fn pulse_window(
+        &self,
+        window: &SeamWindow,
+        offsets: &HashMap<u32, (i64, i64)>,
+        range: u32,
+        cutoff: f32,
+        targets: &[f32],
+        output: &mut [f32],
+    ) {
+        let triples = targets.chunks_exact(3);
+        assert_eq!(output.len(), triples.len());
+        let dims = self.dims();
+        let r = window.radius();
+        let side = (2 * r + 1) as u32;
+        let local_dims = GridDims::new(side, side, 1).expect("a window is a small square");
+        let local = |dx: i64, dy: i64| ((dx + r) + (dy + r) * i64::from(side)) as u32;
+        let coord = |n: f32| (n as u32).wrapping_sub(1);
+        for (xyz, slot) in triples.zip(output) {
+            let target = dims.index(coord(xyz[0]), coord(xyz[1]), coord(xyz[2]));
+            let Some(&(dx, dy)) = target.and_then(|t| offsets.get(&t)) else {
+                *slot = OUT_OF_RANGE;
+                continue;
+            };
+            if dx.unsigned_abs().max(dy.unsigned_abs()) > u64::from(range) {
+                *slot = OUT_OF_RANGE;
+                continue;
+            }
+            if (dx, dy) == (0, 0) {
+                *slot = 1.0;
+                continue;
+            }
+            let Some(ray) = Ray::new(local_dims, local(0, 0), local(dx, dy)) else {
+                *slot = OUT_OF_RANGE;
+                continue;
+            };
+            let transmission = |lc: u32| {
+                let (lx, ly) = (i64::from(lc % side) - r, i64::from(lc / side) - r);
+                window.at(lx, ly).map_or(0.0, |c| self.transmission(c))
+            };
+            let hit = ray.attenuate(1.0, cutoff, transmission);
+            *slot = if hit.stopped_at.is_some() {
+                hit.remaining
+            } else {
+                hit.remaining * self.transmission(target.expect("placed targets are cells"))
+            };
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::pool::Pool;
+
+    /// The same shielded scene on one level and split across a seam onto another level: every target gets the same transmission, bit for
+    /// bit; with no seam the window pulse is the plain pulse.
+    #[test]
+    fn a_pulse_across_a_seam_is_the_pulse_on_one_level_translated() {
+        use crate::grid::{Endpoint, Face, FaceLink, Grid};
+        let dims = GridDims::new(32, 32, 2).unwrap();
+        let mut plain = RadiationField::new(dims);
+        let mut split = RadiationField::new(dims);
+        // Scene: x 0..12, y 0..12. On one level at (x + 10, y + 10, 0); split: x >= 6 there, x < 6 at (x + 20, y + 3, 1).
+        let one = |x: u32, y: u32| dims.index(x + 10, y + 10, 0).unwrap();
+        let two = |x: u32, y: u32| if x >= 6 { one(x, y) } else { dims.index(x + 20, y + 3, 1).unwrap() };
+        for (x, y, t) in [(7, 5, 0.5), (4, 6, 0.3), (3, 3, 0.8), (8, 8, 0.0), (5, 9, 0.6)] {
+            plain.set_transmission(one(x, y), t);
+            split.set_transmission(two(x, y), t);
+        }
+        let mut grid = Grid::new(dims);
+        let links: Vec<FaceLink> = (0..12)
+            .map(|y| FaceLink {
+                near: Endpoint { cell: two(6, y), face: Face::West, generation: 0 },
+                far: Some(Endpoint { cell: two(5, y), face: Face::East, generation: 0 }),
+            })
+            .collect();
+        grid.set_connection(1, &links, false).unwrap();
+        let triple = |c: u32| {
+            let (x, y, z) = dims.coords(c).unwrap();
+            [(x + 1) as f32, (y + 1) as f32, (z + 1) as f32]
+        };
+        let mut window = SeamWindow::new();
+        for (sx, sy) in [(9u32, 6u32), (6, 2), (11, 11)] {
+            let targets: Vec<(u32, u32)> = (0..12).flat_map(|y| (0..12).map(move |x| (x, y))).collect();
+            let plain_flat: Vec<f32> = targets.iter().flat_map(|&(x, y)| triple(one(x, y))).collect();
+            let split_flat: Vec<f32> = targets.iter().flat_map(|&(x, y)| triple(two(x, y))).collect();
+            let (px, py, pz) = dims.coords(one(sx, sy)).unwrap();
+            let mut expected = vec![0.0; targets.len()];
+            plain.pulse_packed((px, py, pz), 8, 0.05, &plain_flat, &mut expected);
+            let mut got = vec![0.0; targets.len()];
+            assert!(grid.has_ports_near(two(sx, sy), 8));
+            window.build(&grid, two(sx, sy), 8);
+            split.pulse_window(&window, &window.offsets(), 8, 0.05, &split_flat, &mut got);
+            assert!(expected.iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()), "source ({sx},{sy}): {expected:?} against {got:?}");
+            // No seam near: the window pulse is the plain one.
+            let lone = Grid::new(dims);
+            window.build(&lone, one(sx, sy), 8);
+            let mut same = vec![0.0; targets.len()];
+            plain.pulse_window(&window, &window.offsets(), 8, 0.05, &plain_flat, &mut same);
+            assert!(expected.iter().zip(&same).all(|(a, b)| a.to_bits() == b.to_bits()));
+        }
+    }
 
     #[test]
     fn radiation_batch_matches_scalar_bits_and_order() {

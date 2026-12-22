@@ -3,13 +3,13 @@
 	w_class = ITEMSIZE_NO_CONTAINER
 
 	var/breakable as num|null
-	var/parts
+	var/parts //: path|list(path = num)|null
 	var/block_turf_edges = FALSE as num // If true, turf edge icons will not be made on the turf this occupies.
 
-	var/list/connections
-	var/list/other_connections
-	var/list/blend_objects = null // Objects which to blend with // default null
-	var/list/noblend_objects = null // Objects to avoid blending with (such as children of listed blend objects. // default null
+	var/list/connections //: list(num)
+	var/list/other_connections //: list(num)
+	var/list/blend_objects = null /* Objects which to blend with // default null */ //: list(path)
+	var/list/noblend_objects = null /* Objects to avoid blending with (such as children of listed blend objects. // default null */ //: list(path)
 	// Structures shrug off a plain telekinetic grab or poke; ones that react declare an INTERACT_TK.
 
 CAPABILITIES(/obj/structure)
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/structure)
 /// The smoothing code writes these through their setters (interned lists, so an unchanged shape publishes nothing); a draw reads them.
 
 // the base structure: leaves its parts behind.
-/obj/structure/on_destroy(force)
+/obj/structure/on_destroy(force as num)
 	if(parts)
 		new parts(loc)
 	..()
@@ -40,12 +40,12 @@ CAPABILITIES(/obj/structure)
 
 // Default destruction for integrity-using structures: drop any parts (via Destroy) and delete.
 // Subtypes that shatter into shards / drop rods override this and call ..() or qdel themselves.
-/obj/structure/atom_destruction(damage_flag)
+/obj/structure/atom_destruction(damage_flag as num|text)
 	. = ..()
 	if(!QDELETED(src))
 		destroyed(src)
 
-/obj/structure/proc/smashed_by(datum/act/hit/generic/A)
+/obj/structure/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	var/attack_verb = A.attack_verb
@@ -56,34 +56,34 @@ CAPABILITIES(/obj/structure)
 	expire(1)
 	return OP_OK
 
-/obj/structure/proc/can_visually_connect()
+/obj/structure/proc/can_visually_connect() as num
 	return anchored
 
-/obj/structure/proc/can_visually_connect_to(obj/structure/S)
+/obj/structure/proc/can_visually_connect_to(obj/structure/S) as num
 	return istype(S, src)
 
 /// The neighbours a smoothing structure joins (its adjacency() mask, code/engine/lifeforms/adjacency.dm): faces and corners.
 /obj/structure/var/smooth_mask = 0 as num // ALLOW(base_vars): the smoothing structures' join mask, written by the adjacency index through smooth_changed()
 
 /// The smoothing entry every structure that joins its neighbours' look declares: one shared kind with walls, each deciding what it joins.
-/proc/smoothing()
+/proc/smoothing() as /datum/entry
 	return adjacency(ADJ_KIND_SMOOTH, dirs = ADJ_ALL_AROUND, connects = TYPE_PROC_REF(/obj/structure, smooth_joins), when = "anchored", changed = TYPE_PROC_REF(/obj/structure, smooth_changed))
 
 /// adjacency() connects: a structure joins the anchored structures it can visually connect to.
-/obj/structure/proc/smooth_joins(atom/other, bit)
+/obj/structure/proc/smooth_joins(atom/other, bit) as num
 	var/obj/structure/S = other
 	return istype(S) && can_visually_connect_to(S) && S.can_visually_connect()
 
 /// adjacency() changed: the neighbours around it changed; it redraws against them.
-/obj/structure/proc/smooth_changed(mask as num)
+/obj/structure/proc/smooth_changed(mask as num) as null
 	smooth_mask = mask
 	update_connections()
 
-/obj/structure/proc/update_connections(propagate = 0 as num)
+/obj/structure/proc/update_connections(propagate = 0 as num) as num
 	if(propagate)
 		adjacency_refresh(src, TRUE) // a change the index cannot see (a flip, a material): this structure and its neighbours look again
-	var/list/dirs = adjacency_mask_dirs(smooth_mask)
-	var/list/other_dirs = list()
+	var/list/dirs /*: list(num) */ = adjacency_mask_dirs(smooth_mask)
+	var/list/other_dirs /*: list(num) */ = list()
 
 	if(!can_visually_connect())
 		set_connections(string_list(list("0", "0", "0", "0")))

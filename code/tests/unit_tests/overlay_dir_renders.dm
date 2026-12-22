@@ -8,7 +8,7 @@
 	icon_state = null
 	dir = SOUTH
 
-/datum/unit_test/overlay_dir_renders/proc/flat_counts(atom/A)
+/datum/unit_test/overlay_dir_renders/proc/flat_counts(atom/A) as num
 	var/icon/F = getFlatIcon(A)
 	var/pink = 0
 	for(var/x in 1 to 32)

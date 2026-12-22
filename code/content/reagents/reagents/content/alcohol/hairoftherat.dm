@@ -12,7 +12,7 @@
 	glass_name = REAGENT_HAIROFTHERAT
 	glass_desc = "The alcoholic equivalent of saying your burger isn't cooked rare enough."
 
-/datum/reagent/ethanol/hairoftherat/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/hairoftherat/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))
@@ -40,7 +40,7 @@
 					to_chat(H, span_info("Your mind starts to clear, soothed into a state of clarity as your senses return."))
 					log_and_message_admins("is no longer feral.", H)
 
-/datum/reagent/ethanol/hairoftherat/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/hairoftherat/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(M.species.organic_food_coeff)
 		if(species_in(M, REAGENT_BLOOD_FED_SPECIES)) //slimes and chimera can get nutrition from injected nutriment and protein

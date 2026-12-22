@@ -9,7 +9,7 @@
 	/// What holds it and answers its pulses (process_activation()): an assembly_holder, or a transfer valve it is attached to.
 	var/tmp/obj/item/holder
 	var/cooldown = FALSE as num //To prevent spam
-	var/wires_type = WIRE_RECEIVE | WIRE_PULSE
+	var/wires_type = WIRE_RECEIVE | WIRE_PULSE as num|null
 
 	var/const/WIRE_RECEIVE = 1			//Allows Pulsed(0) to call Activate()
 	var/const/WIRE_PULSE = 2				//Allows Pulse(0) to act on the holder
@@ -27,11 +27,11 @@
 /obj/item/assembly/var/secured = TRUE as num
 
 /// The overlay states this part adds to itself and, as "<state>_l" / "<state>_r", to the holder it sits in.
-/obj/item/assembly/proc/holder_layers()
+/obj/item/assembly/proc/holder_layers() as /list /*returns: list(text)*/
 	return null
 
 /// The sprite state the holder shows for this part.
-/obj/item/assembly/proc/holder_state()
+/obj/item/assembly/proc/holder_state() as text
 	return initial(icon_state)
 
 /obj/item/assembly/draw(datum/look/look)
@@ -39,34 +39,34 @@
 	for(var/layer in holder_layers())
 		look.overlay(layer)
 
-/obj/item/assembly/proc/holder_movement()
+/obj/item/assembly/proc/holder_movement() as num
 	return
 
-/obj/item/assembly/proc/pulsed(radio = 0)
+/obj/item/assembly/proc/pulsed(radio = 0 as num) as num
 	if(holder() && (wires_type & WIRE_RECEIVE))
 		activate()
 	if(radio && (wires_type & WIRE_RADIO_RECEIVE))
 		activate()
 	return 1
 
-/obj/item/assembly/proc/pulse(radio = 0)
+/obj/item/assembly/proc/pulse(radio = 0 as num) as num
 	if(holder() && (wires_type & WIRE_PULSE))
 		holder().process_activation(src, 1, 0)
 	if(holder() && (wires_type & WIRE_PULSE_SPECIAL))
 		holder().process_activation(src, 0, 1)
 	return 1
 
-/obj/item/assembly/proc/activate()
+/obj/item/assembly/proc/activate() as num
 	if(QDELETED(src) || !secured || !COOLDOWN_FINISHED(src, next_activate))
 		return FALSE
 	COOLDOWN_START(src, next_activate, activation_cooldown)
 	return TRUE
 
-/obj/item/assembly/proc/toggle_secure()
+/obj/item/assembly/proc/toggle_secure() as num
 	set_secured(!secured)
 	return secured
 
-/obj/item/assembly/proc/attach_assembly(obj/item/assembly/A, mob/user)
+/obj/item/assembly/proc/attach_assembly(obj/item/assembly/A, mob/user) as num
 	var/obj/item/assembly_holder/made = new(get_turf(src))
 	rel_set(src, nameof(holder), made)
 	if(made.attach(A,src,user))
@@ -75,7 +75,7 @@
 
 /// An item that holds assemblies answers the pulse of one it holds (`D`): an assembly_holder passes it on, a transfer valve opens. Any other item
 /// holds none, so nothing.
-/obj/item/proc/process_activation(obj/item/assembly/D, normal = 1)
+/obj/item/proc/process_activation(obj/item/assembly/D, normal = 1 as num) as num
 	return 0
 
 CAPABILITIES(/obj/item/assembly)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/assembly)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 
 /// Old attackby: attach another unsecured assembly.
-/obj/item/assembly/proc/interaction_item(datum/act/op/A)
+/obj/item/assembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(isassembly(W))
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/assembly)
 			return OP_OK
 	return OP_DECLINE
 
-/obj/item/assembly/proc/screwdriver_used(datum/act/op/A)
+/obj/item/assembly/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(toggle_secure())
 		to_chat(user, span_notice("\The [src] is ready!"))
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/assembly)
 
 /// Old attack_self: the base opens the UI. A subtype with special_handling overrides this (without ..()) and
 /// does its own thing; the op is virtual by proc name, so every override is reached through the one "use" op.
-/obj/item/assembly/proc/interaction_self(datum/act/op/A)
+/obj/item/assembly/proc/interaction_self(datum/act/op/A) as num
 	if(special_handling)
 		return OP_DECLINE
 	tgui_interact(A.actor)

@@ -141,6 +141,22 @@ struct Patch {
     errors: Vec<String>,
 }
 
+// A file parsed alone may override a var declared in a different file. Resolve
+// that specific diagnostic again after every patch has been spliced. Keep
+// unknown diagnostics and genuine missing declarations, including typos.
+fn resolved_override(tree: &ObjectTree, diagnostic: &str) -> bool {
+    // A standalone file can also refer to an explicit parent defined
+    // elsewhere. Require the actual direct edge in the merged hierarchy.
+    if let Some((_, rest)) = diagnostic.rsplit_once(": error: bad parent type for ") {
+        let Some((child, parent)) = rest.split_once(": ") else { return false };
+        return tree.find(child).and_then(|t| t.parent_type())
+            .is_some_and(|resolved| resolved.path == parent);
+    }
+    let Some((_, rest)) = diagnostic.rsplit_once(": error: undefined var '") else { return false };
+    let Some((name, owner)) = rest.strip_suffix('\'').and_then(|s| s.split_once("' on type '")) else { return false };
+    tree.find(owner).and_then(|ty| ty.get_var_declaration(name)).is_some()
+}
+
 /// The errors of `errors` raised in `path` (each is prefixed with its file, as `parse_source` writes them).
 fn errors_in(errors: &[String], path: &Path) -> Vec<String> {
     let prefix = format!("{}:", path.display());
@@ -243,7 +259,7 @@ fn enabled() -> bool {
 }
 
 fn engine() -> String {
-    format!("{}|model-v5", crate::cache::ENGINE_HASH)
+    format!("{}|model-v6", crate::cache::ENGINE_HASH)
 }
 
 fn h128(bytes: &[u8]) -> Hash {
@@ -410,9 +426,13 @@ fn table(tree: &Tree, root: &Path, paths: &[PathBuf]) -> (Vec<Hash>, Vec<bool>, 
 }
 
 fn base_id(s: &Base) -> Hash {
+    base_key(s.dme, &s.keys)
+}
+
+fn base_key(dme: Hash, keys: &[Hash]) -> Hash {
     let mut h = blake3::Hasher::new();
-    h.update(&s.dme.to_le_bytes());
-    for k in &s.keys {
+    h.update(&dme.to_le_bytes());
+    for k in keys {
         h.update(&k.to_le_bytes());
     }
     u128::from_le_bytes(h.finalize().as_bytes()[..16].try_into().unwrap())
@@ -484,7 +504,9 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
     // The last run's model, kept in this process: brought up to date by the files that changed since that run.
     let resident = RESIDENT.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|r| r.store == store && r.base.engine == engine() && r.base.dme == dme_hash);
     let mut resident_refused: Option<String> = None;
+    let mut identical_base = false;
     if let Some(r) = resident {
+        identical_base = r.base.keys == r.disk_keys && r.tail.is_none() && r.disk_patches.is_empty();
         let disk = Disk { id: r.disk_id, keys: r.disk_keys, known: r.disk_patches, tail: r.disk_tail };
         match update(root, tree, dme_path, r.base, disk, r.tail) {
             Ok(u) => {
@@ -497,7 +519,7 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
             }
             Err(why) => {
                 if trace() {
-                    eprintln!("analyze: model store: the model kept in memory cannot be updated ({}); reading the store", why);
+                    eprintln!("analyze: model store: the model kept in memory cannot be updated ({})", why);
                 }
                 resident_refused = Some(why);
             }
@@ -505,6 +527,7 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
     }
     let prewarmed = PREWARMED.lock().unwrap().take().filter(|(p, _, _)| *p == store);
     let (loaded, delta) = match prewarmed {
+        None if identical_base => (None, None),
         Some((_, l, d)) => (l, d),
         None => std::thread::scope(|s| {
             let d = s.spawn(|| std::fs::read(dir.join(DELTA)).ok().and_then(|b| bincode::deserialize::<Delta>(&b).ok()));
@@ -526,7 +549,7 @@ pub fn obtain(root: &Path, tree: &Tree, dme_path: &Path) -> Result<Parsed, Strin
             update(root, tree, dme_path, s, disk, None)
         }
         Some(_) => Err("the analyzer or the .dme changed".to_string()),
-        None => Err("no stored model".to_string()),
+        None => Err(resident_refused.clone().unwrap_or_else(|| "no stored model".to_string())),
     };
     match reused {
         Ok(u) => {
@@ -605,7 +628,7 @@ fn load(path: &Path) -> Option<Base> {
     let bytes = std::fs::read(path).ok()?;
     let s: Stored = bincode::deserialize(&bytes).ok()?;
     let names: Vec<PathBuf> = (0..s.slices).map(|i| slice_path(path, s.generation, i)).collect();
-    let slices: Vec<Option<Vec<dreammaker::objtree::Type>>> = super::par_map(&names, |p| {
+    let slices: Vec<Option<Vec<dreammaker::objtree::Type>>> = super::map_partitions(&names, |p| {
         let b = std::fs::read(p).ok()?;
         let v = bincode::deserialize(&b).ok();
         hostio::discard(b);
@@ -849,12 +872,18 @@ fn update(root: &Path, tree: &Tree, dme_path: &Path, mut s: Base, disk: Disk, s_
         }
     }
     let mut structural = false;
+    let mut refold = false;
     for (i, _, p) in patches.iter().chain(tail_patches.iter()) {
         let target = &s.paths[*i as usize];
         let fid = files.get_id(target).ok_or("no file id")?;
         let done = s.objtree.splice_patch_ex(fid, &p.tree).map_err(|e| format!("{}: {}", crate::util::rel_slash(&abs_in(root, target), root), e))?;
         structural |= done.structural;
+        refold |= done.fields_changed;
     }
+    if refold {
+        s.objtree.refold_fields()?;
+    }
+    s.errors.retain(|error| !resolved_override(&s.objtree, error));
     let note = {
         let mut parts: Vec<String> = Vec::new();
         if !to_parse.is_empty() {
@@ -991,6 +1020,7 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
         *RUN_MODEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle.clone());
     }
     let Some(meta) = PENDING_META.lock().unwrap().take() else { return };
+    let hosted = crate::incr::hosted();
     let t = std::thread::Builder::new().name("model-store".into()).spawn(move || {
         let Some(sem) = handle.sem.as_ref() else { return };
         let t0 = std::time::Instant::now();
@@ -999,17 +1029,18 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
         // slices fails to decode or names a different engine and is a full parse).
         let generation = h128(format!("{}|{:?}", std::process::id(), std::time::SystemTime::now()).as_bytes());
         let idx: Vec<usize> = (0..slices.len()).collect();
-        let ok: Vec<bool> = super::par_map(&idx, |&i| {
-            let Ok(b) = bincode::serialize(slices[i]) else { return false };
+        let sizes: Vec<Option<usize>> = super::map_partitions(&idx, |&i| {
+            // serialize() walks every node twice to size the output first.
+            let mut b = Vec::with_capacity(1 << 20);
+            bincode::serialize_into(&mut b, slices[i]).ok()?;
             let p = slice_path(&meta.path, generation, i);
             let tmp = p.with_extension(format!("tmp{}", std::process::id()));
             let done = std::fs::write(&tmp, &b).is_ok() && std::fs::rename(&tmp, &p).is_ok();
+            let size = b.len();
             hostio::discard(b);
-            done
+            done.then_some(size)
         });
-        if ok.iter().any(|o| !o) {
-            return;
-        }
+        let Some(slice_bytes) = sizes.into_iter().sum::<Option<usize>>() else { return };
         if let Some(d) = &meta.defines {
             let p = defines_path(&meta.path, generation);
             let tmp = p.with_extension(format!("tmp{}", std::process::id()));
@@ -1021,8 +1052,20 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
         let r = StoredRef { engine: &engine(), dme: meta.dme, paths: &meta.paths, keys: &meta.keys, directive: &meta.directive, dlines: &meta.dlines, env: meta.env, structure: sem.structure_digest(), errors: &meta.errors, slices: slices.len(), generation, types };
         let Ok(bytes) = bincode::serialize(&r) else { return };
         let tmp = meta.path.with_extension(format!("tmp{}", std::process::id()));
-        if std::fs::write(&tmp, &bytes).is_ok() && std::fs::rename(&tmp, &meta.path).is_err() {
+        if std::fs::write(&tmp, &bytes).is_err() || std::fs::rename(&tmp, &meta.path).is_err() {
             let _ = std::fs::remove_file(&tmp);
+            return;
+        }
+        // A new or rebased model can serve the next generation pass too.
+        // Publish only after the on-disk header commits the same generation.
+        if hosted {
+            *PENDING_RESIDENT.lock().unwrap_or_else(|e| e.into_inner()) = Some(ResidentMeta {
+                store: meta.path.clone(), engine: engine(), dme: meta.dme, paths: meta.paths,
+                disk_id: base_key(meta.dme, &meta.keys), disk_keys: meta.keys.clone(),
+                keys: meta.keys, directive: meta.directive, dlines: meta.dlines, env: meta.env,
+                errors: meta.errors, generation, disk_patches: HashMap::new(), disk_tail: None, tail: None,
+            });
+            *RUN_MODEL.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle.clone());
         }
         // The slices of older generations (a reader still holding an older header already read them, or reads them as a miss).
         let keep = format!("{:032x}", generation);
@@ -1037,7 +1080,7 @@ pub fn save_later(handle: std::sync::Arc<super::SemBox>) {
             }
         }
         if trace() {
-            eprintln!("analyze: model store: wrote {} MB in {:.1?}", bytes.len() >> 20, t0.elapsed());
+            eprintln!("analyze: model store: wrote {} MB in {:.1?}", (bytes.len() + slice_bytes) >> 20, t0.elapsed());
         }
         hostio::discard(bytes);
     });
@@ -1112,6 +1155,25 @@ pub(crate) fn reset() {
 #[cfg(test)]
 mod directive_tests {
     use super::directive_digest;
+
+    #[test]
+    fn override_errors_are_checked_against_the_complete_hierarchy() {
+        use crate::tree::{SourceFile, Tree};
+        let root = tempfile::tempdir().unwrap();
+        let text = "/datum/base\n\tvar/points = 1\n/datum/base/child\n\tpoints = 2\n";
+        let file = "code/fixture.dm";
+        std::fs::create_dir(root.path().join("code")).unwrap();
+        std::fs::write(root.path().join(file), text).unwrap();
+        let sem = crate::sem::Sem::build(root.path(), &Tree::from_files(vec![SourceFile::from_text(file, text)])).unwrap();
+        let check = |error| super::resolved_override(&sem.objtree, error);
+        assert!(check("file.dm:3:1: error: bad parent type for /datum/base/child: /datum/base"));
+        assert!(!check("file.dm:3:1: error: bad parent type for /datum/base/child: /datum"));
+        assert!(!check("file.dm:3:1: error: bad parent type for /datum/base/child: /datum/typo"));
+        assert!(check("file.dm:4:1: error: undefined var 'points' on type '/datum/base/child'"));
+        assert!(!check("file.dm:4:1: error: undefined var 'point' on type '/datum/base/child'"));
+        assert!(!check("file.dm:4:1: error: undefined var 'points' on type '/datum/other'"));
+        assert!(!check("file.dm:4:1: error: missing expression"));
+    }
 
     const BASE: &str = "#define FOO \"a\"\n/proc/p()\n\treturn FOO\n#ifdef FOO\n/proc/q()\n\treturn 1\n#endif\n#undef FOO\n";
 

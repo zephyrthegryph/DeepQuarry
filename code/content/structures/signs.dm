@@ -18,10 +18,10 @@ CAPABILITIES(/obj/structure/sign)
 	var/variant as text|null
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm): the table of the nearest family at or above this type.
-/obj/structure/sign/proc/variant_table()
+/obj/structure/sign/proc/variant_table() as /list /*returns: list(text = list(text = json|path|/datum))*/
 	return variant_table_for(type)
 
-/obj/structure/sign/proc/screwdriver_used(datum/act/op/A)
+/obj/structure/sign/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(istype(src, /obj/structure/sign/scenery) || istype(src, /obj/structure/sign/double))
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/structure/sign)
 	unfasten(user)
 	return OP_OK
 
-/obj/structure/sign/proc/unfasten(mob/user)
+/obj/structure/sign/proc/unfasten(mob/user) as null
 	act_message(user, src, MSG_SELF(span_notice("You unfasten %T%.")), MSG_OTHERS(span_notice("%U% unfastens %T%.")))
 	var/obj/item/sign/S = new(src.loc)
 	S.name = name
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/structure/sign)
 	icon = 'icons/obj/decals.dmi'
 	w_class = ITEMSIZE_NORMAL		//big
 	var/sign_state = "" as text
-	var/original_type
+	var/original_type //: path|null
 
 CAPABILITIES(/obj/item/sign)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Fasten"), wait(0),
@@ -54,10 +54,10 @@ CAPABILITIES(/obj/item/sign)
 		then(PROC_REF(direction_chosen)))
 
 /// Fastening the sign to the wall the answer names: the fastener stands on a turf, the sign leaves the hand (the screwdriver stays in the other).
-/obj/item/sign/proc/direction_chosen(datum/act/op/A)
+/obj/item/sign/proc/direction_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/offset_x = 0
 	var/offset_y = 0
 	switch(R?.value)
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/structure/sign/warning)
 	derives(nameof(desc), PROC_REF(warning_desc))
 
 /// A warning sign reads its name (derives(), at init).
-/obj/structure/sign/warning/proc/warning_desc()
+/obj/structure/sign/warning/proc/warning_desc() as text
 	return "A warning sign which reads '[name]'."
 
 /obj/structure/sign/warning/lethal_turrets
@@ -1069,7 +1069,7 @@ CAPABILITIES(/obj/structure/sign/warning)
 	icon = 'icons/obj/flags.dmi'
 	icon_state = "flag"
 	var/obj/structure/sign/flag/linked_flag //For double flags
-	var/flagtype //For returning your flag
+	var/flagtype /* For returning your flag */ //: path|null
 	var/ripped = FALSE as num //If we've been torn down
 
 /obj/structure/sign/flag/blank
@@ -1078,7 +1078,7 @@ CAPABILITIES(/obj/structure/sign/warning)
 	icon_state = "flag"
 	flagtype = /obj/item/flag
 
-/obj/item/flag/afterattack(atom/A, mob/user, adjacent, clickparams)
+/obj/item/flag/afterattack(atom/A, mob/user, adjacent as num, clickparams as text)
 	if (!adjacent)
 		return
 
@@ -1148,7 +1148,7 @@ CAPABILITIES(/obj/structure/sign/flag)
 		says(MSG(flag/burnt)), then(PROC_REF(burnt_down)))
 
 /// A flag that survives a blast is torn.
-/obj/structure/sign/flag/proc/flag_blast(datum/act/A)
+/obj/structure/sign/flag/proc/flag_blast(datum/act/A) as null
 	rip()
 
 /obj/structure/sign/flag/unfasten(mob/user)
@@ -1165,12 +1165,12 @@ CAPABILITIES(/obj/structure/sign/flag)
 	consume(src, user)
 
 /// The rip's question names the flag.
-/obj/structure/sign/flag/proc/rip_question(datum/act/A)
+/obj/structure/sign/flag/proc/rip_question(datum/act/A) as text
 	return "Do you want to rip \the [src] from its place?"
 
 /// A hand rips the flag from its place, once the actor says yes.
-/obj/structure/sign/flag/proc/rip_answered(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/sign/flag/proc/rip_answered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R?.value)
 		return OP_OK
 	var/mob/user = A.actor
@@ -1180,7 +1180,7 @@ CAPABILITIES(/obj/structure/sign/flag)
 	rip()
 	return OP_OK
 
-/obj/structure/sign/flag/proc/rip(rip_linked = TRUE)
+/obj/structure/sign/flag/proc/rip(rip_linked = TRUE as num) as null
 	var/icon/I = new('icons/obj/flags.dmi', icon_state)
 	var/icon/mask = new('icons/obj/flags.dmi', "ripped")
 	I.AddAlphaMask(mask)
@@ -1192,7 +1192,7 @@ CAPABILITIES(/obj/structure/sign/flag)
 		linked_flag.rip(FALSE) //Prevents an infinite ripping loop
 
 /// A lighter or a welder's wait ran out: the flag (and its other half) burns to ash.
-/obj/structure/sign/flag/proc/burnt_down(datum/act/op/A)
+/obj/structure/sign/flag/proc/burnt_down(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src.loc, SFX_ITEMS_CIGS_LIGHTERS_CIG_LIGHT, volume = 100, extrarange = 0)
 	new /obj/effect/decal/cleanable/ash(src.loc)

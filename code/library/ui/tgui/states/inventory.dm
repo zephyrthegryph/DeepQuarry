@@ -19,7 +19,7 @@ GLOBAL_DATUM_INIT(tgui_inventory_state, /datum/tgui_state/inventory_state, new)
 
 
 GLOBAL_DATUM_INIT(tgui_glasses_state, /datum/tgui_state/glasses_state, new)
-/datum/tgui_state/glasses_state/can_use_topic(src_object, mob/user)
+/datum/tgui_state/glasses_state/can_use_topic(src_object /*: /datum */, mob/user)
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		if(H.get_equipped_item(SLOT_ID_EYES) == src_object)

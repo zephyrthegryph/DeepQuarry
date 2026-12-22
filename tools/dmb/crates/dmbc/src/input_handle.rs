@@ -3,7 +3,10 @@ use super::{invalid, FileSystemInputs, SnapshotProvider, Stamp};
 use std::io;
 #[cfg(not(windows))]
 pub(crate) fn stamp_handle(file: &std::fs::File) -> io::Result<Stamp> {
-    let metadata = file.metadata()?;
+    stamp_metadata(&file.metadata()?)
+}
+#[cfg(not(windows))]
+pub(crate) fn stamp_metadata(metadata: &std::fs::Metadata) -> io::Result<Stamp> {
     if !metadata.is_file() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -18,13 +21,12 @@ pub(crate) fn stamp_handle(file: &std::fs::File) -> io::Result<Stamp> {
     Ok(Stamp {
         size: metadata.len(),
         modified_ns,
-        file_id: platform_file_id(file)?,
+        file_id: platform_file_id(metadata)?,
     })
 }
 #[cfg(unix)]
-fn platform_file_id(file: &std::fs::File) -> io::Result<Option<u128>> {
+fn platform_file_id(metadata: &std::fs::Metadata) -> io::Result<Option<u128>> {
     use std::os::unix::fs::MetadataExt;
-    let metadata = file.metadata()?;
     Ok(Some(
         (u128::from(metadata.dev()) << 64) | u128::from(metadata.ino()),
     ))
@@ -82,7 +84,7 @@ fn stamp_handle_details(file: &std::fs::File) -> io::Result<(Stamp, u64)> {
     ))
 }
 #[cfg(not(any(unix, windows)))]
-fn platform_file_id(_: &std::fs::File) -> io::Result<Option<u128>> {
+fn platform_file_id(_: &std::fs::Metadata) -> io::Result<Option<u128>> {
     Ok(None)
 }
 

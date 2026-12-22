@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/computer/station_alert/all)
 /obj/machinery/computer/station_alert/all
 	monitor_type = /datum/tgui_module/alarm_monitor/all
 
-/obj/machinery/computer/station_alert/proc/subscribe_alarm_monitor()
+/obj/machinery/computer/station_alert/proc/subscribe_alarm_monitor() as null
 	alarm_monitor.register_alarm(src, PROC_REF(update_console_icon))
 
 /// Phase 2: leaves its alarm monitor's listeners.
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/computer/station_alert/all)
 	. = ..()
 	alarm_monitor?.unregister_alarm(src)
 
-/obj/machinery/computer/station_alert/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/station_alert/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -46,17 +46,17 @@ CAPABILITIES(/obj/machinery/computer/station_alert/all)
 	tgui_interact(user)
 	return OP_OK
 
-/obj/machinery/computer/station_alert/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/computer/station_alert/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/computer/station_alert/ui_redirect(mob/user)
 	return alarm_monitor
 
 /// An alarm it watches was raised or cleared: its screen follows through its tracked `alerting` (the look reads it), with the alarm's chime.
-/obj/machinery/computer/station_alert/proc/update_console_icon()
+/obj/machinery/computer/station_alert/proc/update_console_icon() as null
 	if(!operable())
 		return
-	var/list/alarms = alarm_monitor ? alarm_monitor.major_alarms() : list()
+	var/list/alarms /*: list(/datum/alarm) */ = alarm_monitor ? alarm_monitor.major_alarms() : list()
 	set_alerting(!!length(alarms))
 	play_sfx(src, alerting ? SFX_EFFECTS_COMP_ALERT_MAJOR : SFX_EFFECTS_COMP_ALERT_CLEAR) // Alarm notifications
 

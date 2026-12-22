@@ -29,7 +29,17 @@
 	TEST_ASSERT(!QDELETED(pen), "actual direct impact preserves the original unrelated pen")
 	TEST_ASSERT_EQUAL(pen.loc, T, "actual direct impact preserves the original unrelated pen floor")
 
-/// Data-only base projectile: the diagnostic /projectile/test override records hits after its parent returns.
+/// The diagnostic result must survive its temporary owner's teardown.
+/datum/unit_test/interim_projectile_fire_cleanup/detached_result/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
+	var/obj/item/projectile/test/probe = allocate(/obj/item/projectile/test, T)
+	var/list/result = probe.fire(null, actor)
+	TEST_ASSERT(QDELETED(probe), "the temporary trace was consumed")
+	TEST_ASSERT_EQUAL(length(result), 1, "the detached result has one reference")
+	TEST_ASSERT_EQUAL(result[1], actor, "the result survives trace cleanup")
+
+/// Data-only base projectile without the diagnostic override.
 /obj/item/projectile/interim_nonbump_direct
 	bump_targets = FALSE
 	nodamage = TRUE

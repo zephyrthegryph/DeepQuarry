@@ -3,7 +3,7 @@
 
 /datum/passtable_state
 	var/passtable_crawl_checked = FALSE as num
-	var/passtable_reset
+	var/passtable_reset //: num|null
 
 /mob/living
 	var/datum/passtable_state/passtable

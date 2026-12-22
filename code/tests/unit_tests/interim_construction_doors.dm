@@ -1,5 +1,5 @@
 /// Drive the effect of a completed construction step directly (the handler an op's then() names): no tool delay or clock is involved.
-/datum/unit_test/proc/interim_construction_step(atom/target, mob/actor, handler, obj/item/held)
+/datum/unit_test/proc/interim_construction_step(atom/target, mob/actor, handler as text, obj/item/held) as num
 	return test_op_handler(target, handler, actor, held) == OP_OK
 
 /datum/unit_test/interim_airlock_mechanical_gates/Run()
@@ -207,7 +207,7 @@
 	emag_reaction()
 	test_driver_end()
 
-/datum/unit_test/interim_door_emag_reaction/proc/emag_reaction()
+/datum/unit_test/interim_door_emag_reaction/proc/emag_reaction() as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/obj/machinery/door/door = allocate(/obj/machinery/door, locate(T.x + 2, T.y + 2, T.z))
 	door.set_autoclose(FALSE)

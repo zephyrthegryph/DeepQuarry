@@ -14,7 +14,7 @@
 	open_request(src, /datum/prompt/choice, PROC_REF(caste_chosen), answerer = src, title = "Alien Choice", question = "Please choose which alien caste you shall belong to.", choices = list("Hunter","Sentinel","Drone"), buttons = TRUE, ask_flags = ASK_CONSCIOUS, timeout = 0)
 	return null
 
-/mob/living/carbon/alien/larva/proc/caste_chosen(datum/act/request/A)
+/mob/living/carbon/alien/larva/proc/caste_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	evolve_into("Genaprawn [A.answer.value]")

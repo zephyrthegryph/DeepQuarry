@@ -22,7 +22,7 @@
 	low_priority = TRUE
 
 // a brain with a player dies and ghosts; its host forgets the view.
-/mob/living/carbon/brain/on_destroy(force)
+/mob/living/carbon/brain/on_destroy(force as num)
 	if(key)				//If there is a mob connected to this thing. Have to check key twice to avoid false death reporting.
 		if(stat != DEAD)	//If not dead.
 			death(1)	//Brains can die again. AND THEY SHOULD AHA HA HA HA HA HA
@@ -46,13 +46,13 @@
 	sync_language_state()
 
 /// The brain tissue this view shows, if any.
-/mob/living/carbon/brain/proc/host_tissue()
+/mob/living/carbon/brain/proc/host_tissue() as /obj/item/organ/internal/brain
 	return host?.tissue()
 
 /// Sync stat with the host: the view is dead exactly when its brain tissue is
 /// brain dead (/obj/item/organ/internal/brain/proc/is_brain_dead()), or when a
 /// view that had tissue has lost it. Only digital hosts stay up without tissue.
-/mob/living/carbon/brain/proc/refresh_host_status()
+/mob/living/carbon/brain/proc/refresh_host_status() as null
 	if(!host)
 		return
 	var/obj/item/organ/internal/brain/tissue = host.tissue()
@@ -67,7 +67,7 @@
 		set_blinded(0)
 	update_canmove()
 
-/mob/living/carbon/brain/say_understands(other)//Goddamn is this hackish, but this say code is so odd
+/mob/living/carbon/brain/say_understands(other /*: /mob */)//Goddamn is this hackish, but this say code is so odd
 	if(istype(container, /obj/item/mmi))
 		if(issilicon(other))
 			return TRUE
@@ -98,15 +98,15 @@
 
 // start
 
-/mob/living/carbon/brain/proc/backup_ping()
+/mob/living/carbon/brain/proc/backup_ping() as null
 	backup_ping_resolve()
 
-/mob/living/carbon/brain/proc/backup_ping_op(datum/act/op/A)
+/mob/living/carbon/brain/proc/backup_ping_op(datum/act/op/A) as null
 	backup_ping()
 
 /// The Notify Transcore verb's work. A brain with no mind or no backup record gets the no-backup
 /// answer instead of a runtime (audit A7). Returns TRUE when a notification was sent.
-/mob/living/carbon/brain/proc/backup_ping_resolve()
+/mob/living/carbon/brain/proc/backup_ping_resolve() as num
 	var/datum/transcore_db/db = mind ? SStranscore.db_by_mind_name(mind.name) : null
 	var/datum/transhuman/mind_record/record = db?.backed_up[mind.name]
 	if(!record)

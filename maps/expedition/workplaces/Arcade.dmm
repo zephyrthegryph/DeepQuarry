@@ -1,0 +1,19 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/wall/glass,/area/generated_station)
+"ad" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"ae" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"af" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"ag" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"ah" = (/obj/structure/bed/chair/comfy{dir = 8},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"ai" = (/obj/structure/reagent_dispensers/water_cooler/full{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+"aj" = (/obj/structure/bed/chair/comfy{dir = 1},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Concourse"})
+
+(1,1,1) = {"
+aaaaaaababacacacacababaaaaaaaaaaaa
+ababababadaeafagahaeababababababab
+abaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeab
+abaeaeaeaeaeaeaeaeaeaeaeaeaeaeaeab
+ababababaiaeaeajajaeabababaeaeadab
+aaaaaaabababacacabababaaababababab
+"}

@@ -2,50 +2,52 @@
 //This is for procs to replace all the goddamn 'in world's that are chilling around the code
 
 
-GLOBAL_LIST_EMPTY(event_triggers)					//Associative list of creator_ckey:list(landmark slots) for event triggers
+GLOBAL_LIST_EMPTY(event_triggers) /* Associative list of creator_ckey:list(landmark slots) for event triggers */ //: list(text = list(num))
 
 
 // Those networks can only be accessed by pre-existing terminals. AIs and new terminals can't use them.
-GLOBAL_LIST_INIT(restricted_camera_networks, list(NETWORK_ERT,NETWORK_MERCENARY,"Secret", NETWORK_COMMUNICATORS))
+GLOBAL_LIST_INIT(restricted_camera_networks, list(NETWORK_ERT,NETWORK_MERCENARY,"Secret", NETWORK_COMMUNICATORS)) //: list(text)
 
 // Holomaps
-GLOBAL_LIST_EMPTY(holomap_markers)
+GLOBAL_LIST_EMPTY(holomap_markers) //: list(text = /datum/holomap_marker)
 
 //Preferences stuff
 	//Hairstyles
-GLOBAL_LIST_EMPTY(hair_styles_list)			//stores /datum/sprite_accessory/hair indexed by name
-GLOBAL_LIST_EMPTY(hair_styles_male_list)
-GLOBAL_LIST_EMPTY(hair_styles_female_list)
-GLOBAL_LIST_EMPTY(facial_hair_styles_list)	//stores /datum/sprite_accessory/facial_hair indexed by name
-GLOBAL_LIST_EMPTY(facial_hair_styles_male_list)
-GLOBAL_LIST_EMPTY(facial_hair_styles_female_list)
-GLOBAL_LIST_EMPTY(body_marking_styles_list)		//stores /datum/sprite_accessory/marking indexed by name
-GLOBAL_LIST_EMPTY(body_marking_nopersist_list)	// Body marking styles, minus non-genetic markings and augments
-GLOBAL_LIST_EMPTY(ear_styles_list)	// Stores /datum/sprite_accessory/ears indexed by type
-GLOBAL_LIST_EMPTY(tail_styles_list)	// Stores /datum/sprite_accessory/tail indexed by type
-GLOBAL_LIST_EMPTY(wing_styles_list)	// Stores /datum/sprite_accessory/wing indexed by type
+// stores /datum/sprite_accessory/hair indexed by name
+GLOBAL_LIST_EMPTY(hair_styles_list) //: list(text=/datum/sprite_accessory/hair)
+GLOBAL_LIST_EMPTY(hair_styles_male_list) //: list(text)
+GLOBAL_LIST_EMPTY(hair_styles_female_list) //: list(text)
+// stores /datum/sprite_accessory/facial_hair indexed by name
+GLOBAL_LIST_EMPTY(facial_hair_styles_list) //: list(text=/datum/sprite_accessory/facial_hair)
+GLOBAL_LIST_EMPTY(facial_hair_styles_male_list) //: list(text)
+GLOBAL_LIST_EMPTY(facial_hair_styles_female_list) //: list(text)
+GLOBAL_LIST_EMPTY(body_marking_styles_list) /* stores /datum/sprite_accessory/marking indexed by name */ //: list(text = /datum/sprite_accessory/marking)
+GLOBAL_LIST_EMPTY(body_marking_nopersist_list) /* Body marking styles, minus non-genetic markings and augments */ //: list(text = /datum/sprite_accessory/marking)
+GLOBAL_LIST_EMPTY(ear_styles_list) /* Stores /datum/sprite_accessory/ears indexed by type */ //: list(path = /datum/sprite_accessory/ears)
+GLOBAL_LIST_EMPTY(tail_styles_list) /* Stores /datum/sprite_accessory/tail indexed by type */ //: list(path = /datum/sprite_accessory/ears)
+GLOBAL_LIST_EMPTY(wing_styles_list) /* Stores /datum/sprite_accessory/wing indexed by type */ //: list(path = /datum/sprite_accessory/ears)
 
-GLOBAL_LIST_EMPTY(custom_species_bases) // Species that can be used for a Custom Species icon base
+GLOBAL_LIST_EMPTY(custom_species_bases) /* Species that can be used for a Custom Species icon base */ //: list(text)
 
 	//Customizables
-GLOBAL_LIST_INIT(headsetlist, list("Standard","Bowman","Earbud"))
-GLOBAL_LIST_INIT(backbaglist, list("Nothing", "Backpack", "Satchel", "Satchel Alt", "Messenger Bag", "Sports Bag", "Strapless Satchel"))
-GLOBAL_LIST_INIT(pdachoicelist, list("Default", "Slim", "Old", "Rugged", "Holographic", "Wrist-Bound","Slider", "Vintage"))
-GLOBAL_LIST_INIT(exclude_jobs, list(/datum/job/ai,/datum/job/cyborg))
+GLOBAL_LIST_INIT(headsetlist, list("Standard","Bowman","Earbud")) //: list(text)
+GLOBAL_LIST_INIT(backbaglist, list("Nothing", "Backpack", "Satchel", "Satchel Alt", "Messenger Bag", "Sports Bag", "Strapless Satchel")) //: list(text)
+GLOBAL_LIST_INIT(pdachoicelist, list("Default", "Slim", "Old", "Rugged", "Holographic", "Wrist-Bound","Slider", "Vintage")) //: list(text)
+GLOBAL_LIST_INIT(exclude_jobs, list(/datum/job/ai,/datum/job/cyborg)) //: list(path)
 
 GLOBAL_LIST_INIT_TYPED(supply_drop, /datum/supply_drop_loot, dd_sortedObjectList(init_subtypes(/datum/supply_drop_loot)))
 // Runes
-GLOBAL_LIST_EMPTY(escape_list)
-GLOBAL_LIST_EMPTY(endgame_exits)
-GLOBAL_LIST_EMPTY(endgame_safespawns)
+GLOBAL_LIST_EMPTY(escape_list) //: list(/turf)
+GLOBAL_LIST_EMPTY(endgame_exits) //: list(/turf)
+GLOBAL_LIST_EMPTY(endgame_safespawns) //: list(/turf)
 
-GLOBAL_LIST_INIT(syndicate_access, list(ACCESS_MAINT_TUNNELS, ACCESS_SYNDICATE, ACCESS_EXTERNAL_AIRLOCKS))
+GLOBAL_LIST_INIT(syndicate_access, list(ACCESS_MAINT_TUNNELS, ACCESS_SYNDICATE, ACCESS_EXTERNAL_AIRLOCKS)) //: list(num)
 
 // Ores (for mining)
-GLOBAL_LIST_EMPTY(ore_data)
+GLOBAL_LIST_EMPTY(ore_data) //: list(text = /datum/ore)
 
 // Strings which corraspond to bodypart covering flags, useful for outputting what something covers.
-GLOBAL_LIST_INIT(string_part_flags, list(
+GLOBAL_LIST_INIT(string_part_flags, list( //: list(text = num)
 	"head" = HEAD,
 	"face" = FACE,
 	"eyes" = EYES,
@@ -58,7 +60,7 @@ GLOBAL_LIST_INIT(string_part_flags, list(
 ))
 
 // Strings which corraspond to slot flags, useful for outputting what slot something is.
-GLOBAL_LIST_INIT(string_slot_flags, list(
+GLOBAL_LIST_INIT(string_slot_flags, list( //: list(text = num)
 	"back" = SLOT_BACK,
 	"face" = SLOT_MASK,
 	"waist" = SLOT_BELT,
@@ -74,9 +76,9 @@ GLOBAL_LIST_INIT(string_slot_flags, list(
 	"holster" = SLOT_HOLSTER
 ))
 
-GLOBAL_ALIST_EMPTY(mannequins)
+GLOBAL_ALIST_EMPTY(mannequins) //: alist(text = /mob/living/carbon/human/dummy/mannequin)
 /// A clientless mob has a null ckey: it shares the "NULL" mannequin (the default key), as a null key did in the old list.
-/proc/get_mannequin(ckey = "NULL")
+/proc/get_mannequin(ckey = "NULL" as text) as /mob/living/carbon/human/dummy/mannequin
 	if(isnull(ckey))
 		ckey = "NULL"
 	var/mob/living/carbon/human/dummy/mannequin/M = GLOB.mannequins[ckey]
@@ -85,7 +87,7 @@ GLOBAL_ALIST_EMPTY(mannequins)
 		M = GLOB.mannequins[ckey]
 	return M
 
-/proc/del_mannequin(ckey = "NULL")
+/proc/del_mannequin(ckey = "NULL" as text) as null
 	if(isnull(ckey))
 		ckey = "NULL"
 	rel_add(GLOB, nameof(GLOB.mannequins), null, ckey)
@@ -93,19 +95,19 @@ GLOBAL_ALIST_EMPTY(mannequins)
 /// TRUE when a sprite accessory is a real choice: not an abstract base, whose name is
 /// DEVELOPER_WARNING_NAME (or empty). Every offered accessory list is built through
 /// offerable_accessories(), so a placeholder is never offered, and never saved.
-/proc/is_offerable_accessory(datum/sprite_accessory/S)
+/proc/is_offerable_accessory(datum/sprite_accessory/S) as num|text
 	return istype(S) && S.name && !is_placeholder_choice(S)
 
 /// TRUE for a value no picker may offer or save: the placeholder name itself, or a type
 /// or datum whose name is the placeholder (an abstract base type).
-/proc/is_placeholder_choice(value)
+/proc/is_placeholder_choice(value) as num
 	if(istext(value))
 		return value == DEVELOPER_WARNING_NAME
 	if(ispath(value, /datum/sprite_accessory))
-		var/datum/sprite_accessory/A = value
+		var/datum/sprite_accessory/A /*: path /datum/sprite_accessory */ = value
 		return initial(A.name) == DEVELOPER_WARNING_NAME
 	if(ispath(value, /atom))
-		var/atom/T = value
+		var/atom/T /*: path /atom */ = value
 		return initial(T.name) == DEVELOPER_WARNING_NAME
 	if(isdatum(value))
 		var/datum/D = value
@@ -113,7 +115,7 @@ GLOBAL_ALIST_EMPTY(mannequins)
 	return FALSE
 
 /// One instance of every offerable subtype of `base` (the abstract bases are dropped).
-/proc/offerable_accessories(base)
+/proc/offerable_accessories(base /*: path */) as /list /*returns: list(/datum/sprite_accessory)*/
 	. = list()
 	for(var/path in subtypesof(base))
 		var/datum/sprite_accessory/S = new path()
@@ -124,8 +126,8 @@ GLOBAL_ALIST_EMPTY(mannequins)
 /////Initial Building/////
 //////////////////////////
 
-/proc/make_datum_reference_lists()
-	var/list/paths
+/proc/make_datum_reference_lists() as null
+	var/list/paths /*: list(path) */
 
 	chameleon_choices_build()
 
@@ -133,21 +135,21 @@ GLOBAL_ALIST_EMPTY(mannequins)
 	for(var/datum/sprite_accessory/hair/H as anything in offerable_accessories(/datum/sprite_accessory/hair))
 		GLOB.hair_styles_list[H.name] = H
 		switch(H.gender)
-			if(MALE)	GLOB.hair_styles_male_list += H.name
-			if(FEMALE)	GLOB.hair_styles_female_list += H.name
+			if(MALE)	LAZYADD(GLOB.hair_styles_male_list, H.name)
+			if(FEMALE)	LAZYADD(GLOB.hair_styles_female_list, H.name)
 			else
-				GLOB.hair_styles_male_list += H.name
-				GLOB.hair_styles_female_list += H.name
+				LAZYADD(GLOB.hair_styles_male_list, H.name)
+				LAZYADD(GLOB.hair_styles_female_list, H.name)
 
 	//Facial Hair - Initialise all /datum/sprite_accessory/facial_hair into an list indexed by facialhair-style name
 	for(var/datum/sprite_accessory/facial_hair/H as anything in offerable_accessories(/datum/sprite_accessory/facial_hair))
 		GLOB.facial_hair_styles_list[H.name] = H
 		switch(H.gender)
-			if(MALE)	GLOB.facial_hair_styles_male_list += H.name
-			if(FEMALE)	GLOB.facial_hair_styles_female_list += H.name
+			if(MALE)	LAZYADD(GLOB.facial_hair_styles_male_list, H.name)
+			if(FEMALE)	LAZYADD(GLOB.facial_hair_styles_female_list, H.name)
 			else
-				GLOB.facial_hair_styles_male_list += H.name
-				GLOB.facial_hair_styles_female_list += H.name
+				LAZYADD(GLOB.facial_hair_styles_male_list, H.name)
+				LAZYADD(GLOB.facial_hair_styles_female_list, H.name)
 
 	//Body markings - Initialise all /datum/sprite_accessory/marking into an list indexed by marking name
 	for(var/datum/sprite_accessory/marking/M as anything in offerable_accessories(/datum/sprite_accessory/marking))
@@ -199,26 +201,29 @@ GLOBAL_ALIST_EMPTY(mannequins)
 	for(var/speciesname in GLOB.all_species)
 		var/datum/species/S = GLOB.all_species[speciesname]
 		if(!(S.spawn_flags & SPECIES_IS_RESTRICTED))
-			GLOB.playable_species += S.name
+			LAZYADD(GLOB.playable_species, S.name)
 		if(S.spawn_flags & SPECIES_IS_WHITELISTED)
-			GLOB.whitelisted_species += S.name
+			LAZYADD(GLOB.whitelisted_species, S.name)
 
 	// Suit cyclers
 	paths = subtypesof(/datum/suit_cycler_choice/department)
 	for(var/datum/suit_cycler_choice/SCC as anything in paths)
 		if(!initial(SCC.name))
 			continue
-		GLOB.suit_cycler_departments += new SCC()
+		var/datum/suit_cycler_choice/department_choice = new SCC()
+		LAZYADD(GLOB.suit_cycler_departments, department_choice)
 	paths = subtypesof(/datum/suit_cycler_choice/species)
 	for(var/datum/suit_cycler_choice/SCC as anything in paths)
 		if(!initial(SCC.name))
 			continue
-		GLOB.suit_cycler_species += new SCC()
+		var/datum/suit_cycler_choice/species_choice = new SCC()
+		LAZYADD(GLOB.suit_cycler_species, species_choice)
 	paths = subtypesof(/datum/suit_cycler_choice/department/emag)
 	for(var/datum/suit_cycler_choice/SCC as anything in paths)
 		if(!initial(SCC.name))
 			continue
-		GLOB.suit_cycler_emagged += new SCC()
+		var/datum/suit_cycler_choice/emag_choice = new SCC()
+		LAZYADD(GLOB.suit_cycler_emagged, emag_choice)
 
 	//Ores
 	paths = subtypesof(/datum/ore)
@@ -272,18 +277,18 @@ GLOBAL_ALIST_EMPTY(mannequins)
 
 	// Custom species icon bases
 	///These are icons that you DO NOT want to be selectable!
-	var/static/list/blacklisted_icons = list(SPECIES_CUSTOM,SPECIES_PROMETHEAN)
+	var/static/list/blacklisted_icons /*: list(text) */ = list(SPECIES_CUSTOM,SPECIES_PROMETHEAN)
 	///These are icons that you WANT to be selectable, even if they're a whitelist species!
-	var/static/list/whitelisted_icons = list(SPECIES_FENNEC,SPECIES_XENOHYBRID,SPECIES_VOX,SPECIES_ZORREN_DARK,SPECIES_SHADEKIN)
+	var/static/list/whitelisted_icons /*: list(text) */ = list(SPECIES_FENNEC,SPECIES_XENOHYBRID,SPECIES_VOX,SPECIES_ZORREN_DARK,SPECIES_SHADEKIN)
 	for(var/species_name in GLOB.playable_species)
 		if(species_name in blacklisted_icons)
 			continue
 		var/datum/species/S = GLOB.all_species[species_name]
 		if(S.spawn_flags & SPECIES_IS_WHITELISTED)
 			continue
-		GLOB.custom_species_bases += species_name
+		LAZYADD(GLOB.custom_species_bases, species_name)
 	for(var/species_name in whitelisted_icons)
-		GLOB.custom_species_bases += species_name
+		LAZYADD(GLOB.custom_species_bases, species_name)
 
 	// Create frame types.
 	populate_frame_types()
@@ -305,9 +310,9 @@ GLOBAL_ALIST_EMPTY(mannequins)
 	to_world(.)
 */
 //Hexidecimal numbers
-GLOBAL_LIST_INIT(hexNums, list("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"))
+GLOBAL_LIST_INIT(hexNums, list("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F")) //: list(text)
 
-GLOBAL_LIST_INIT(selectable_footstep, list(
+GLOBAL_LIST_INIT(selectable_footstep, list( //: list(text = text)
 	"Default" = FOOTSTEP_MOB_HUMAN,
 	"Claw" = FOOTSTEP_MOB_CLAW,
 	"Light Claw" = FOOTSTEP_MOB_TESHARI,
@@ -317,7 +322,7 @@ GLOBAL_LIST_INIT(selectable_footstep, list(
 ))
 
 // Put any artifact effects that are duplicates, unique, or otherwise unwated in here! This prevents them from spawning via RNG.
-GLOBAL_LIST_INIT(blacklisted_artifact_effects, list(
+GLOBAL_LIST_INIT(blacklisted_artifact_effects, list( //: list(path)
 	/datum/artifact_effect/gas/sleeping,
 	/datum/artifact_effect/gas/oxy,
 	/datum/artifact_effect/gas/carbondiox,
@@ -328,14 +333,14 @@ GLOBAL_LIST_INIT(blacklisted_artifact_effects, list(
 ))
 
 //stuff that only synths can eat
-GLOBAL_LIST_INIT(edible_tech, list(/obj/item/cell,
+GLOBAL_LIST_INIT(edible_tech, list(/obj/item/cell, //: list(path)
 				/obj/item/circuitboard,
 				/obj/item/integrated_circuit,
 				/obj/item/broken_device,
 				/obj/item/brokenbug,
 				))
 
-GLOBAL_LIST_INIT(item_digestion_blacklist, list(
+GLOBAL_LIST_INIT(item_digestion_blacklist, list( //: list(path)
 		/obj/item/hand_tele,
 		/obj/item/card/id,
 		/obj/item/gun,
@@ -350,7 +355,7 @@ GLOBAL_LIST_INIT(item_digestion_blacklist, list(
 		/obj/item/rig/protean))
 
 ///A list of stuff we do NOT want being deconstructed. Either due to how critical it is (ID/nuke disk) or buggy (holders and paicards)
-GLOBAL_LIST_INIT(item_deconstruction_blacklist, list(
+GLOBAL_LIST_INIT(item_deconstruction_blacklist, list( //: list(path)
 		/obj/item/card/id,
 		/obj/item/areaeditor/blueprints,
 		/obj/item/disk/nuclear,
@@ -364,7 +369,7 @@ GLOBAL_LIST_INIT(item_deconstruction_blacklist, list(
 		/obj/item/storage))
 
 ///A list of chemicals that are banned from being obtainable through means that generate chemicals. These chemicals are either lame, annoying, pref-breaking, or OP (This list does NOT include reactions)
-GLOBAL_LIST_INIT(obtainable_chemical_blacklist, list(
+GLOBAL_LIST_INIT(obtainable_chemical_blacklist, list( //: list(text)
 	REAGENT_ID_ADMINORDRAZINE,
 	REAGENT_ID_NUTRIMENT,
 	REAGENT_ID_MACROCILLIN,
@@ -384,7 +389,7 @@ GLOBAL_LIST_INIT(obtainable_chemical_blacklist, list(
 	REAGENT_ID_CONTAMINANT_REACTIVE
 	))
 
-GLOBAL_LIST_INIT(reagent_containers_can_be_placed_into, list(
+GLOBAL_LIST_INIT(reagent_containers_can_be_placed_into, list( //: list(text = list(path /atom/movable))
 	REAGENT_CONTAINER_CAN_BE_PLACED_INTO_DEFAULT = list(
 		/obj/machinery/chem_master,
 		/obj/machinery/chemical_dispenser,
@@ -427,7 +432,7 @@ GLOBAL_LIST_INIT(reagent_containers_can_be_placed_into, list(
 
 
 // Options for transforming into a different mob in virtual reality.
-GLOBAL_LIST_INIT(vr_mob_tf_options, list(
+GLOBAL_LIST_INIT(vr_mob_tf_options, list( //: list(text = path)
 	"Borg" = /mob/living/silicon/robot,
 	"Cortical borer" = /mob/living/simple_mob/animal/borer/non_antag,
 	"Hyena" = /mob/living/simple_mob/animal/hyena,
@@ -487,7 +492,7 @@ GLOBAL_LIST_INIT(vr_mob_tf_options, list(
 	"Gryphon" = /mob/living/simple_mob/vore/gryphon
 	))
 
-GLOBAL_LIST_INIT(vr_mob_spawner_options, list(
+GLOBAL_LIST_INIT(vr_mob_spawner_options, list( //: list(text = path)
 	"Parrot" = /mob/living/simple_mob/animal/passive/bird/parrot,
 	"Rabbit" = /mob/living/simple_mob/vore/rabbit,
 	"Cat" = /mob/living/simple_mob/animal/passive/cat,
@@ -587,14 +592,13 @@ GLOBAL_LIST_INIT(vr_mob_spawner_options, list(
 	))
 
 //global lists I found in various files and moved here for housekeeping
-GLOBAL_LIST_EMPTY(emotes_by_key)
-GLOBAL_LIST_EMPTY(random_maps)
-GLOBAL_LIST_EMPTY(map_count)
-GLOBAL_LIST_EMPTY(id_card_states)
+GLOBAL_LIST_EMPTY(emotes_by_key) //: list(text = /datum/decl/emote)
+GLOBAL_LIST_EMPTY(map_count) //: list(text = num)
+GLOBAL_LIST_EMPTY(id_card_states) //: list(/datum/card_state)
 /// Gamma loot paths handed out (their items are in SSpois.gamma_items()).
-GLOBAL_LIST_EMPTY(allocated_gamma_loot)
+GLOBAL_LIST_EMPTY(allocated_gamma_loot) //: list(path)
 
-GLOBAL_LIST_INIT(unique_gamma_loot, list(
+GLOBAL_LIST_INIT(unique_gamma_loot, list( //: list(path)
 	/obj/item/perfect_tele,
 	/obj/item/bluespace_harpoon,
 	/obj/item/clothing/glasses/thermal/syndi,
@@ -605,9 +609,9 @@ GLOBAL_LIST_INIT(unique_gamma_loot, list(
 	/obj/item/gun/energy/mouseray/metamorphosis
 	))
 
-GLOBAL_LIST_INIT(newscaster_standard_feeds, list(/datum/news_announcement/bluespace_research, /datum/news_announcement/lotus_tree, /datum/news_announcement/random_junk,  /datum/news_announcement/food_riots))
+GLOBAL_LIST_INIT(newscaster_standard_feeds, list(/datum/news_announcement/bluespace_research, /datum/news_announcement/lotus_tree, /datum/news_announcement/random_junk,  /datum/news_announcement/food_riots)) //: list(path)
 
-GLOBAL_LIST_INIT(changeling_fabricated_clothing, list(
+GLOBAL_LIST_INIT(changeling_fabricated_clothing, list( //: list(text = path)
 	"w_uniform" = /obj/item/clothing/under/chameleon/changeling,
 	"head" = /obj/item/clothing/head/chameleon/changeling,
 	"wear_suit" = /obj/item/clothing/suit/chameleon/changeling,
@@ -624,16 +628,16 @@ GLOBAL_LIST_INIT(changeling_fabricated_clothing, list(
 //  This is to make some of the more OP superpowers a larger PITA to activate,
 //  and to tell our new DNA datum which values to set in order to turn something
 //  on or off.
-GLOBAL_ALIST_EMPTY(dna_activity_bounds)
+GLOBAL_ALIST_EMPTY(dna_activity_bounds) //: alist(num = list(num))
 
 // Used to determine what each block means (admin hax and species stuff on /vg/, mostly)
-GLOBAL_ALIST_EMPTY(assigned_blocks)
+GLOBAL_ALIST_EMPTY(assigned_blocks) //: alist(num = text)
 
-GLOBAL_LIST_EMPTY(gear_distributed_to)
+GLOBAL_LIST_EMPTY(gear_distributed_to) //: list(text = list(text))
 /// Recent t_scanner overlays, handle_of(scanned object) -> image.
-GLOBAL_ALIST_EMPTY(overlay_cache)
+GLOBAL_ALIST_EMPTY(overlay_cache) //: alist(num|text = /image)
 
-GLOBAL_LIST_INIT(all_technomancer_gambit_spells, typesof(/obj/item/spell) - list(
+GLOBAL_LIST_INIT(all_technomancer_gambit_spells, typesof(/obj/item/spell) - list( //: list(path)
 	/obj/item/spell,
 	/obj/item/spell/gambit,
 	/obj/item/spell/projectile,
@@ -648,7 +652,7 @@ GLOBAL_LIST_INIT(all_technomancer_gambit_spells, typesof(/obj/item/spell) - list
 GLOBAL_LIST_EMPTY_TYPED(fluidtrack_cache, /image) // ALLOW(cache): a pool of fluid-track overlays reused on every step, too hot to rebuild each time
 
 // The sandbag, wax and rod stack recipes are /transformation/stack rules (code/game/objects/items/stacks/own_recipes.dm).
-GLOBAL_LIST_INIT(possible_plants, list(
+GLOBAL_LIST_INIT(possible_plants, list( //: list(text)
 	"plant-1",
 	"plant-10",
 	"plant-09",
@@ -656,7 +660,7 @@ GLOBAL_LIST_INIT(possible_plants, list(
 	"plant-13"
 ))
 
-GLOBAL_LIST_INIT(radio_channels_by_freq, list(
+GLOBAL_LIST_INIT(radio_channels_by_freq, list( //: list(text = text)
 	num2text(PUB_FREQ) = CHANNEL_COMMON,
 	num2text(AI_FREQ)  = CHANNEL_AI_PRIVATE,
 	num2text(ENT_FREQ) = CHANNEL_ENTERTAINMENT,
@@ -677,7 +681,7 @@ GLOBAL_LIST_INIT(radio_channels_by_freq, list(
 REGISTRY_MEMBERSHIP(/obj/item/paicard, REGISTRY_PAI_CARDS)
 
 // Access check is of the type requires one. These have been carefully selected to avoid allowing the janitor to see channels he shouldn't
-GLOBAL_LIST_INIT(default_internal_channels, list(
+GLOBAL_LIST_INIT(default_internal_channels, list( //: list(text = list(num))
 	num2text(PUB_FREQ) = list(),
 	num2text(AI_FREQ)  = list(ACCESS_SYNTH),
 	num2text(ENT_FREQ) = list(),
@@ -695,13 +699,13 @@ GLOBAL_LIST_INIT(default_internal_channels, list(
 	num2text(EXP_FREQ) = list(ACCESS_EXPLORER, ACCESS_PILOT)
 ))
 
-GLOBAL_LIST_INIT(default_medbay_channels, list(
+GLOBAL_LIST_INIT(default_medbay_channels, list( //: list(text = list(num))
 	num2text(PUB_FREQ) = list(),
 	num2text(MED_FREQ) = list(),
 	num2text(MED_I_FREQ) = list()
 ))
 
-GLOBAL_LIST_INIT(device_ringtones, list("beep" = SFX_MACHINES_TWOBEEP,
+GLOBAL_LIST_INIT(device_ringtones, list("beep" = SFX_MACHINES_TWOBEEP, //: list(text = text)
 										"boom" = SFX_EFFECTS_EXPLOSIONFAR,
 										"slip" = SFX_MISC_SLIP,
 										"honk" = SFX_ITEMS_BIKEHORN,
@@ -739,12 +743,12 @@ GLOBAL_LIST_INIT(device_ringtones, list("beep" = SFX_MACHINES_TWOBEEP,
 										"tether" = SFX_ITEMS_TINYTETHER
 										))
 
-GLOBAL_LIST_EMPTY(seen_citizenships)
-GLOBAL_LIST_EMPTY(seen_systems)
-GLOBAL_LIST_EMPTY(seen_factions)
-GLOBAL_LIST_EMPTY(seen_religions)
+GLOBAL_LIST_EMPTY(seen_citizenships) //: list(text)
+GLOBAL_LIST_EMPTY(seen_systems) //: list(text)
+GLOBAL_LIST_EMPTY(seen_factions) //: list(text)
+GLOBAL_LIST_EMPTY(seen_religions) //: list(text)
 
-GLOBAL_LIST_INIT(citizenship_choices, list(
+GLOBAL_LIST_INIT(citizenship_choices, list( //: list(text)
 	"Earth",
 	"Mars",
 	"Sif",
@@ -754,7 +758,7 @@ GLOBAL_LIST_INIT(citizenship_choices, list(
 	"Qerr'balak"
 	))
 
-GLOBAL_LIST_INIT(home_system_choices, list(
+GLOBAL_LIST_INIT(home_system_choices, list( //: list(text)
 	"Virgo-Erigone",
 	"Sol",
 	"Earth, Sol",
@@ -794,7 +798,7 @@ GLOBAL_LIST_INIT(home_system_choices, list(
 	"Altevian Colony Ship"
 	))
 
-GLOBAL_LIST_INIT(faction_choices, list(
+GLOBAL_LIST_INIT(faction_choices, list( //: list(text)
 	"Sol Central",
 	"NanoTrasen Incorporated",
 	"Hephaestus Industries",
@@ -829,15 +833,13 @@ GLOBAL_LIST_INIT(faction_choices, list(
 	"Teshari Union"
 	))
 
-GLOBAL_LIST_EMPTY(antag_faction_choices)	//Should be populated after brainstorming. Leaving as blank in case brainstorming does not occur.
-
-GLOBAL_LIST_INIT(antag_visiblity_choices, list(
+GLOBAL_LIST_INIT(antag_visiblity_choices, list( //: list(text)
 	"Hidden",
 	"Shared",
 	"Known"
 	))
 
-GLOBAL_LIST_INIT(religion_choices, list(
+GLOBAL_LIST_INIT(religion_choices, list( //: list(text)
 	"Unitarianism",
 	"Neopaganism",
 	"Islam",
@@ -860,7 +862,7 @@ GLOBAL_LIST_INIT(religion_choices, list(
 	"Orthodox Moreauism"
 	))
 
-GLOBAL_LIST_INIT(xenoChemList, list(REAGENT_ID_MUTATIONTOXIN,
+GLOBAL_LIST_INIT(xenoChemList, list(REAGENT_ID_MUTATIONTOXIN, //: list(text)
 						REAGENT_ID_PSILOCYBIN,
 						REAGENT_ID_MINDBREAKER,
 						REAGENT_ID_IMPEDREZENE,
@@ -890,7 +892,7 @@ GLOBAL_LIST_INIT(xenoChemList, list(REAGENT_ID_MUTATIONTOXIN,
 						REAGENT_ID_REZADONE))
 
 //Chemlist of what was banned in xenobio2. Kept for legacy purposes.
-GLOBAL_LIST_INIT(xeno2ChemList, list(REAGENT_ID_INAPROVALINE,
+GLOBAL_LIST_INIT(xeno2ChemList, list(REAGENT_ID_INAPROVALINE, //: list(text)
 						REAGENT_ID_BICARIDINE,
 						REAGENT_ID_DEXALINP,
 						REAGENT_ID_TRICORDRAZINE,
@@ -955,7 +957,7 @@ GLOBAL_LIST_INIT(xeno2ChemList, list(REAGENT_ID_INAPROVALINE,
 //keep synced with the defines BE_* in setup.dm --rastaf
 //some autodetection here.
 //Change these to 0 if the equivalent mode is disabled for whatever reason!
-GLOBAL_LIST_INIT(special_roles, list(
+GLOBAL_LIST_INIT(special_roles, list( //: list(text = num)
 	"traitor" = 0,										// 0
 	"operative" = 0,									// 1
 	"changeling" = 0,									// 2
@@ -978,7 +980,7 @@ GLOBAL_LIST_INIT(special_roles, list(
 	"ship survivor" = 1,								// 19
 ))
 
-GLOBAL_LIST_INIT(maint_mob_pred_options, list(
+GLOBAL_LIST_INIT(maint_mob_pred_options, list( //: list(text = path)
 	"Rabbit" = /mob/living/simple_mob/vore/rabbit,
 	"Red Panda" = /mob/living/simple_mob/vore/redpanda,
 	"Fennec" = /mob/living/simple_mob/vore/fennec,
@@ -1077,7 +1079,7 @@ GLOBAL_LIST_INIT(maint_mob_pred_options, list(
 //  the specific order matters to get a usable icon_state, it is
 //  copied here so that, in the unlikely case that GLOB.alldirs is changed, transit_tube.dm
 //  continues to work.
-GLOBAL_LIST_INIT(tube_dir_list, list(
+GLOBAL_LIST_INIT(tube_dir_list, list( //: list(num)
 	NORTH,
 	SOUTH,
 	EAST,
@@ -1087,18 +1089,16 @@ GLOBAL_LIST_INIT(tube_dir_list, list(
 	SOUTHEAST,
 	SOUTHWEST))
 
-GLOBAL_LIST_EMPTY(direction_table)
+GLOBAL_LIST_EMPTY(direction_table) //: list(text = list(null|num))
 
-GLOBAL_LIST_INIT(valid_bloodreagents, list("default",REAGENT_ID_IRON,REAGENT_ID_COPPER,REAGENT_ID_PHORON,REAGENT_ID_SILVER,REAGENT_ID_GOLD,REAGENT_ID_SLIMEJELLY))	//allowlist-based so people don't make their blood restored by alcohol or something really silly. use reagent IDs!
+GLOBAL_LIST_INIT(valid_bloodreagents, list("default",REAGENT_ID_IRON,REAGENT_ID_COPPER,REAGENT_ID_PHORON,REAGENT_ID_SILVER,REAGENT_ID_GOLD,REAGENT_ID_SLIMEJELLY)) /* allowlist-based so people don't make their blood restored by alcohol or something really silly. use reagent IDs! */ //: list(text)
 
-GLOBAL_LIST_EMPTY(monitor_states)
-
-GLOBAL_LIST_EMPTY(random_junk)
-GLOBAL_LIST_INIT(valid_bloodtypes, list("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"))
+GLOBAL_LIST_EMPTY(random_junk) //: list(path)
+GLOBAL_LIST_INIT(valid_bloodtypes, list("A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")) //: list(text)
 
 //Some simple descriptors for breaches. Global because lazy, TODO: work out a better way to do this.
 
-GLOBAL_LIST_INIT(breach_brute_descriptors, list(
+GLOBAL_LIST_INIT(breach_brute_descriptors, list( //: list(text)
 	"tiny puncture",
 	"ragged tear",
 	"large split",
@@ -1106,7 +1106,7 @@ GLOBAL_LIST_INIT(breach_brute_descriptors, list(
 	"gaping wound"
 	))
 
-GLOBAL_LIST_INIT(breach_burn_descriptors, list(
+GLOBAL_LIST_INIT(breach_burn_descriptors, list( //: list(text)
 	"small burn",
 	"melted patch",
 	"sizable burn",
@@ -1114,11 +1114,11 @@ GLOBAL_LIST_INIT(breach_burn_descriptors, list(
 	"huge scorched area"
 	))
 
-GLOBAL_LIST_EMPTY(paikeys)
+GLOBAL_LIST_EMPTY(paikeys) //: list(text)
 
-GLOBAL_LIST_EMPTY(pai_software_by_key)
-GLOBAL_LIST_EMPTY(default_pai_software)
-GLOBAL_LIST_INIT(pai_emotions, list(
+GLOBAL_LIST_EMPTY(pai_software_by_key) //: list(text = /datum/pai_software)
+GLOBAL_LIST_EMPTY(default_pai_software) //: list(text = /datum/pai_software)
+GLOBAL_LIST_INIT(pai_emotions, list( //: list(text = num)
 		"Neutral" = 1,
 		"What" = 2,
 		"Happy" = 3,
@@ -1142,7 +1142,7 @@ GLOBAL_LIST_INIT(pai_emotions, list(
 //the birds especially! Just naw. If someone else wants to mess with 12x4 frames of animation where
 //most of the pixels are different kinds of green and tastefully translate that to whitescale
 //they can have fun with that! I not doing it!
-GLOBAL_LIST_INIT(allows_eye_color, list(
+GLOBAL_LIST_INIT(allows_eye_color, list( //: list(text)
 	"pai-repairbot",
 	"pai-typezero",
 	"pai-bat",
@@ -1170,32 +1170,20 @@ GLOBAL_LIST_INIT(allows_eye_color, list(
 	))
 
 
-GLOBAL_LIST_EMPTY(entopic_images)
+GLOBAL_LIST_EMPTY(entopic_images) //: list(/image)
 
 
 
 
-GLOBAL_LIST_INIT(all_ui_styles, list(
-	"Midnight"     = 'icons/mob/screen/midnight.dmi',
-	"Orange"       = 'icons/mob/screen/orange.dmi',
-	"old"          = 'icons/mob/screen/old.dmi',
-	"White"        = 'icons/mob/screen/white.dmi',
-	"old-noborder" = 'icons/mob/screen/old-noborder.dmi',
-	"minimalist"   = 'icons/mob/screen/minimalist.dmi',
-	"Hologram"     = 'icons/mob/screen/holo.dmi'
+GLOBAL_LIST_INIT(all_ui_styles, list( //: list(text = /file)
+	"Midnight"     = 'icons/mob/screen/midnight.dmi'
 	))
 
-GLOBAL_LIST_INIT(all_ui_styles_robot, list(
-	"Midnight"     = 'icons/mob/screen1_robot.dmi',
-	"Orange"       = 'icons/mob/screen1_robot.dmi',
-	"old"          = 'icons/mob/screen1_robot.dmi',
-	"White"        = 'icons/mob/screen1_robot.dmi',
-	"old-noborder" = 'icons/mob/screen1_robot.dmi',
-	"minimalist"   = 'icons/mob/screen1_robot_minimalist.dmi',
-	"Hologram"     = 'icons/mob/screen1_robot_minimalist.dmi'
+GLOBAL_LIST_INIT(all_ui_styles_robot, list( //: list(text = /file)
+	"Midnight"     = 'icons/mob/screen1_robot.dmi'
 	))
 
-GLOBAL_LIST_INIT(all_tooltip_styles, list(
+GLOBAL_LIST_INIT(all_tooltip_styles, list( //: list(text)
 	"Midnight",		//Default for everyone is the first one,
 	"Plasmafire",
 	"Retro",
@@ -1204,16 +1192,16 @@ GLOBAL_LIST_INIT(all_tooltip_styles, list(
 	"Clockwork"
 	))
 
-GLOBAL_LIST_EMPTY(gun_choices)
+GLOBAL_LIST_EMPTY(gun_choices) //: list(text = path)
 
-GLOBAL_ALIST_INIT(severity_to_string, list(
+GLOBAL_LIST_INIT(severity_to_string, list( //: list(text)
 	/* EVENT_LEVEL_MUNDANE = */ "Mundane",
 	/* EVENT_LEVEL_MODERATE = */ "Moderate",
 	/* EVENT_LEVEL_MAJOR = */ "Major"
 	))
 
 //Some global icons for the examine tab to use to display some item properties.
-GLOBAL_LIST_INIT(description_icons, list(
+GLOBAL_LIST_INIT(description_icons, list( //: list(text = /image)
 	"melee_armor" = image(icon='icons/mob/screen1_stats.dmi',icon_state="melee_protection"),
 	"bullet_armor" = image(icon='icons/mob/screen1_stats.dmi',icon_state="bullet_protection"),
 	"laser_armor" = image(icon='icons/mob/screen1_stats.dmi',icon_state="laser_protection"),
@@ -1249,7 +1237,7 @@ GLOBAL_LIST_INIT(description_icons, list(
 	))
 
 // TODO - Optimize this into numerics if this ends up working out
-GLOBAL_LIST_INIT(MOVE_KEY_MAPPINGS, list(
+GLOBAL_LIST_INIT(MOVE_KEY_MAPPINGS, list( //: list(text=num)
 	"North" = NORTH_KEY,
 	"South" = SOUTH_KEY,
 	"East" = EAST_KEY,
@@ -1264,7 +1252,7 @@ GLOBAL_LIST_INIT(MOVE_KEY_MAPPINGS, list(
 ))
 
 
-GLOBAL_LIST_INIT(possible_ghost_sprites, list(
+GLOBAL_LIST_INIT(possible_ghost_sprites, list( //: list(text = text)
 	"Clear" = "blank",
 	"Green Blob" = "otherthing",
 	"Bland" = "ghost",
@@ -1316,11 +1304,11 @@ GLOBAL_LIST_INIT(possible_ghost_sprites, list(
 	"Beepsky" = "secbot"
 	))
 
-GLOBAL_LIST_EMPTY(sparring_attack_cache) // ALLOW(cache): singleton instance registry; reader out of scope
+GLOBAL_LIST_EMPTY(sparring_attack_cache) /* ALLOW(cache): singleton instance registry; reader out of scope */ //: list(path = /datum/unarmed_attack)
 
 
 //PAI stuff
-GLOBAL_LIST_INIT(possible_say_verbs, list(
+GLOBAL_LIST_INIT(possible_say_verbs, list( //: list(text = list(text))
 	"Robotic" = list("states","declares","queries"),
 	"Natural" = list("says","yells","asks"),
 	"Beep" = list("beeps","beeps loudly","boops"),
@@ -1331,7 +1319,7 @@ GLOBAL_LIST_INIT(possible_say_verbs, list(
 	))
 
 //Borg modules
-GLOBAL_LIST_INIT(robot_modules, list(
+GLOBAL_LIST_INIT(robot_modules, list( //: list(text = path)
 	"Standard"		= /obj/item/robot_module/robot/standard,
 	"Service" 		= /obj/item/robot_module/robot/clerical/butler,
 	"Clerical" 		= /obj/item/robot_module/robot/clerical/general,
@@ -1359,7 +1347,7 @@ GLOBAL_LIST_INIT(robot_modules, list(
 /// <summary>
 /// This is a list of what the depth_scanner can show, depending on what get_responsive_reagent returns below.
 /// </summary>
-GLOBAL_LIST_INIT(responsive_carriers, list(
+GLOBAL_LIST_INIT(responsive_carriers, list( //: list(text)
 	REAGENT_ID_CARBON,
 	REAGENT_ID_POTASSIUM,
 	REAGENT_ID_HYDROGEN,
@@ -1376,7 +1364,7 @@ GLOBAL_LIST_INIT(responsive_carriers, list(
 /// If the get_responsive_reagent returns 'REAGENT_ID_CARBON' it will show up to the user as "Trace organic cells"
 /// If the get_responsive_reagent returns "REAGENT_ID_CHLORINE" it will show up to the user as "Metamorphic/igneous rock composite"
 /// </example>
-GLOBAL_LIST_INIT(finds_as_strings, list(
+GLOBAL_LIST_INIT(finds_as_strings, list( //: list(text)
 	"Trace organic cells", 							//Carbon
 	"Long exposure particles", 						//Potassium
 	"Trace water particles", 						//Hydrogen
@@ -1392,13 +1380,13 @@ GLOBAL_LIST_EMPTY_TYPED(admin_laws, /datum/ai_laws)
 GLOBAL_LIST_EMPTY_TYPED(player_laws, /datum/ai_laws)
 
 //shield_gen/external
-GLOBAL_LIST_INIT(external_shield_gen_blockedturfs,  list(
+GLOBAL_LIST_INIT(external_shield_gen_blockedturfs,  list( //: list(path)
 	/turf/space,
 	/turf/simulated/floor/outdoors,
 ))
 
 //machinery/shieldgen
-GLOBAL_LIST_INIT(shieldgen_blockedturfs,  list(
+GLOBAL_LIST_INIT(shieldgen_blockedturfs,  list( //: list(path)
 	/turf/space,
 	/turf/simulated/floor/outdoors,
 ))
@@ -1406,7 +1394,7 @@ GLOBAL_LIST_INIT(shieldgen_blockedturfs,  list(
 // The sheets and ores a reagent grinder breaks down are /transformation/grinding rules (code/_helpers/refinery.dm).
 
 // Don't need a new list for every grinder in the game
-GLOBAL_LIST_INIT(reagent_sheets,list( // Recompressing reagents back into sheets
+GLOBAL_LIST_INIT(reagent_sheets,list( /* Recompressing reagents back into sheets */ //: list(text = text)
 	REAGENT_ID_COPPER 			= MAT_COPPER,
 	REAGENT_ID_TIN 				= MAT_TIN,
 	REAGENT_ID_WOODPULP 		= MAT_CARDBOARD,
@@ -1435,7 +1423,7 @@ GLOBAL_LIST_INIT(reagent_sheets,list( // Recompressing reagents back into sheets
 	REAGENT_ID_SPIDEREGG 		= REFINERY_SINTERING_SPIDERS,
 	))
 
-GLOBAL_LIST_INIT(deepore_fracking_reagents,list( // Fracking results for fluid pump
+GLOBAL_LIST_INIT(deepore_fracking_reagents,list( /* Fracking results for fluid pump */ //: list(text = list(text))
 	ORE_HEMATITE = list(REAGENT_ID_SILICATE,REAGENT_ID_IRON,REAGENT_ID_CARBON),
 	ORE_URANIUM = list(REAGENT_ID_RADIUM,REAGENT_ID_RADIUM,REAGENT_ID_CALCIUM,REAGENT_ID_PHOSPHORUS), // Doesn't produce uranium due to low use in reagents, and emp reaction
 	ORE_COPPER = list(REAGENT_ID_GOLD,REAGENT_ID_COPPER,REAGENT_ID_LEAD), // Commonly
@@ -1453,7 +1441,7 @@ GLOBAL_LIST_INIT(deepore_fracking_reagents,list( // Fracking results for fluid p
 	))
 
 //List of the ammo types that can be used in game.
-GLOBAL_LIST_INIT(global_ammo_types, list(
+GLOBAL_LIST_INIT(global_ammo_types, list( //: list(path = text)
 	/obj/item/ammo_casing/a357              = ".357",
 	/obj/item/ammo_casing/a9mm		        = "9mm",
 	/obj/item/ammo_casing/a45				= ".45",
@@ -1474,18 +1462,18 @@ GLOBAL_LIST_INIT(global_ammo_types, list(
 // ZAS but the stack subtype is still referenced.
 
 //NIF
-GLOBAL_LIST_INIT(nif_look_messages, list(
+GLOBAL_LIST_INIT(nif_look_messages, list( //: list(text)
 			"flicks their eyes around",
 			"looks at something unseen",
 			"reads some invisible text",
 			"seems to be daydreaming",
 			"focuses elsewhere for a moment"))
 
-GLOBAL_LIST(starting_legal_nifsoft)
-GLOBAL_LIST(starting_illegal_nifsoft)
+GLOBAL_LIST(starting_legal_nifsoft) //: list(path /datum/nifsoft)
+GLOBAL_LIST(starting_illegal_nifsoft) //: list(path /datum/nifsoft)
 
 // By default they can be in any water turf.  Subtypes might restrict to deep/shallow etc
-GLOBAL_LIST_INIT(suitable_fish_turf_types,  list(
+GLOBAL_LIST_INIT(suitable_fish_turf_types,  list( //: list(path)
 	/turf/simulated/floor/beach/water,
 	/turf/simulated/floor/beach/coastline,
 	/turf/simulated/floor/holofloor/beach/water,
@@ -1493,7 +1481,7 @@ GLOBAL_LIST_INIT(suitable_fish_turf_types,  list(
 	/turf/simulated/floor/water
 ))
 
-GLOBAL_LIST_INIT(ventcrawl_machinery, list(
+GLOBAL_LIST_INIT(ventcrawl_machinery, list( //: list(path)
 	/obj/machinery/atmospherics/unary/vent_pump,
 	/obj/machinery/atmospherics/unary/vent_scrubber
 	))
@@ -1502,23 +1490,23 @@ REGISTRY_MEMBERSHIP(/obj/item/paper/dockingcodes, REGISTRY_DOCKING_CODE_PAPERS)
 
 //Chamelion clothing was all stupid so it's done here instead.
 //Jumpsuit
-GLOBAL_LIST(chamelion_jumpsuit_choices)
+GLOBAL_LIST(chamelion_jumpsuit_choices) //: list(text = path /obj/item)
 //Hat
-GLOBAL_LIST(chamelion_head_choices)
+GLOBAL_LIST(chamelion_head_choices) //: list(text = path /obj/item)
 //Suit
-GLOBAL_LIST(chamelion_suit_choices)
+GLOBAL_LIST(chamelion_suit_choices) //: list(text = path /obj/item)
 //Shoes
-GLOBAL_LIST(chamelion_shoe_choices)
+GLOBAL_LIST(chamelion_shoe_choices) //: list(text = path /obj/item)
 //Backpack
-GLOBAL_LIST(chamelion_back_choices)
+GLOBAL_LIST(chamelion_back_choices) //: list(text = path /obj/item)
 //Gloves
-GLOBAL_LIST(chamelion_glove_choices)
+GLOBAL_LIST(chamelion_glove_choices) //: list(text = path /obj/item)
 //Mask
-GLOBAL_LIST(chamelion_mask_choices)
+GLOBAL_LIST(chamelion_mask_choices) //: list(text = path /obj/item)
 //Belt
-GLOBAL_LIST(chamelion_belt_choices)
+GLOBAL_LIST(chamelion_belt_choices) //: list(text = path /obj/item)
 //Accessory
-GLOBAL_LIST(chamelion_accessory_choices)
+GLOBAL_LIST(chamelion_accessory_choices) //: list(text = path /obj/item)
 
 //Spritesheet stuff. Used by /obj/item/clothing/proc/refit_for_species(var/target_species)
 
@@ -1527,33 +1515,33 @@ GLOBAL_LIST(chamelion_accessory_choices)
  * VOREStation global lists
 */
 
-GLOBAL_LIST_EMPTY(hair_accesories_list) // Stores /datum/sprite_accessory/hair_accessory indexed by type
-GLOBAL_LIST_EMPTY(negative_traits)	// Negative custom species traits, indexed by path
-GLOBAL_LIST_EMPTY(neutral_traits)		// Neutral custom species traits, indexed by path
-GLOBAL_LIST_EMPTY(positive_traits)	// Positive custom species traits, indexed by path
-GLOBAL_LIST_EMPTY(everyone_traits_positive)	// Neutral traits available to all species, indexed by path
-GLOBAL_LIST_EMPTY(everyone_traits_neutral)	// Neutral traits available to all species, indexed by path
-GLOBAL_LIST_EMPTY(everyone_traits_negative)	// Neutral traits available to all species, indexed by path
-GLOBAL_LIST_EMPTY(traits_costs)		// Just path = cost list, saves time in char setup
-GLOBAL_LIST_EMPTY(all_traits)			// All of 'em at once (same instances)
+GLOBAL_LIST_EMPTY(hair_accesories_list) /* Stores /datum/sprite_accessory/hair_accessory indexed by type */ //: list(path = /datum/sprite_accessory/hair_accessory)
+GLOBAL_LIST_EMPTY(negative_traits) /* Negative custom species traits, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(neutral_traits) /* Neutral custom species traits, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(positive_traits) /* Positive custom species traits, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(everyone_traits_positive) /* Neutral traits available to all species, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(everyone_traits_neutral) /* Neutral traits available to all species, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(everyone_traits_negative) /* Neutral traits available to all species, indexed by path */ //: list(path /datum/trait = /datum/trait)
+GLOBAL_LIST_EMPTY(traits_costs) /* Just path = cost list, saves time in char setup */ //: list(path /datum/trait = num)
+GLOBAL_LIST_EMPTY(all_traits) /* All of 'em at once (same instances) */ //: list(path /datum/trait = /datum/trait)
 
-GLOBAL_LIST_EMPTY(latejoin_gatewaystation) //NYI - Used downstream
-GLOBAL_LIST_EMPTY(latejoin_plainspath) //NYI - Used downstream
-GLOBAL_LIST_EMPTY(latejoin_fueldepot) //NYI - Used downstream
-GLOBAL_LIST_EMPTY(latejoin_tyrvillage) //NYI - Used downstream
-GLOBAL_LIST_EMPTY(latejoin_thedark) //NYI - Used downstream
+GLOBAL_LIST_EMPTY(latejoin_gatewaystation) /* NYI - Used downstream */ //: list(/turf)
+GLOBAL_LIST_EMPTY(latejoin_plainspath) /* NYI - Used downstream */ //: list(/turf)
+GLOBAL_LIST_EMPTY(latejoin_fueldepot) /* NYI - Used downstream */ //: list(/turf)
+GLOBAL_LIST_EMPTY(latejoin_tyrvillage) /* NYI - Used downstream */ //: list(/turf)
+GLOBAL_LIST_EMPTY(latejoin_thedark) /* NYI - Used downstream */ //: list(/turf)
 // Every visitable overmap object; Flight Operations uses it to list destinations.
 
-GLOBAL_LIST_INIT(sensorpreflist, list("Off", "Binary", "Vitals", "Tracking", SENSORPREF_RANDOM))
+GLOBAL_LIST_INIT(sensorpreflist, list("Off", "Binary", "Vitals", "Tracking", SENSORPREF_RANDOM)) //: list(text)
 
 // Used by the ban panel to determine what departments are offmap departments. All these share an 'offmap roles' ban.
-GLOBAL_LIST_INIT(offmap_departments, list(DEPARTMENT_TALON))
+GLOBAL_LIST_INIT(offmap_departments, list(DEPARTMENT_TALON)) //: list(text)
 
 // Closets have magic appearances
-GLOBAL_LIST_EMPTY(closet_appearances)
+GLOBAL_LIST_EMPTY(closet_appearances) //: list(path /datum/decl/closet_appearance = /datum/decl/closet_appearance)
 
 //stores numeric player size options indexed by name
-GLOBAL_LIST_INIT(player_sizes_list, list(
+GLOBAL_LIST_INIT(player_sizes_list, list( //: list(text = num)
 		"Macro" 	= RESIZE_HUGE,
 		"Big" 		= RESIZE_BIG,
 		"Normal" 	= RESIZE_NORMAL,
@@ -1562,7 +1550,7 @@ GLOBAL_LIST_INIT(player_sizes_list, list(
 
 //stores vantag settings indexed by name
 // start - expanding the vore hud list
-GLOBAL_LIST_INIT(vantag_choices_list, list(
+GLOBAL_LIST_INIT(vantag_choices_list, list( //: list(text = text)
 		VANTAG_NONE		=	"No Involvement",
 		VANTAG_VORE		=	"Be Prey (Any)",
 		VANTAG_VORE_YE	=	"Be Prey (Endo)",
@@ -1577,7 +1565,7 @@ GLOBAL_LIST_INIT(vantag_choices_list, list(
 // end
 
 //Blacklist to exclude items from object ingestion. Digestion blacklist located in digest_act_vr.dm
-GLOBAL_LIST_INIT(item_vore_blacklist, list(
+GLOBAL_LIST_INIT(item_vore_blacklist, list( //: list(path)
 		/obj/item/hand_tele,
 		/obj/item/card/id/gold/captain/spare,
 		/obj/item/gun,
@@ -1588,7 +1576,7 @@ GLOBAL_LIST_INIT(item_vore_blacklist, list(
 		/obj/item/disk/nuclear))
 
 //Classic Vore sounds
-GLOBAL_LIST_INIT(classic_vore_sounds, list(
+GLOBAL_LIST_INIT(classic_vore_sounds, list( //: list(text = null|/file)
 		"Gulp" = 'sound/vore/gulp.ogg',
 		"Insert" = 'sound/vore/insert.ogg',
 		"Insertion1" = 'sound/vore/insertion1.ogg',
@@ -1608,7 +1596,7 @@ GLOBAL_LIST_INIT(classic_vore_sounds, list(
 		"None" = null
 		))
 
-GLOBAL_LIST_INIT(classic_release_sounds, list(
+GLOBAL_LIST_INIT(classic_release_sounds, list( //: list(text = null|/file)
 		"Rustle (cloth)" = 'sound/effects/rustle1.ogg',
 		"Rustle 2 (cloth)" = 'sound/effects/rustle2.ogg',
 		"Rustle 3 (cloth)" = 'sound/effects/rustle3.ogg',
@@ -1620,7 +1608,7 @@ GLOBAL_LIST_INIT(classic_release_sounds, list(
 		))
 
 //Poojy's Fancy Sounds
-GLOBAL_LIST_INIT(fancy_vore_sounds, list(
+GLOBAL_LIST_INIT(fancy_vore_sounds, list( //: list(text = null|/file)
 		"Gulp" = 'sound/vore/sunesound/pred/swallow_01.ogg',
 		"Swallow" = 'sound/vore/sunesound/pred/swallow_02.ogg',
 		"Insertion1" = 'sound/vore/sunesound/pred/insertion_01.ogg',
@@ -1641,7 +1629,7 @@ GLOBAL_LIST_INIT(fancy_vore_sounds, list(
 		"None" = null
 		))
 
-GLOBAL_LIST_INIT(fancy_release_sounds, list(
+GLOBAL_LIST_INIT(fancy_release_sounds, list( //: list(text = null|/file)
 		"Rustle (cloth)" = 'sound/effects/rustle1.ogg',
 		"Rustle 2 (cloth)" = 'sound/effects/rustle2.ogg',
 		"Rustle 3 (cloth)" = 'sound/effects/rustle3.ogg',
@@ -1654,7 +1642,7 @@ GLOBAL_LIST_INIT(fancy_release_sounds, list(
 		"None" = null
 		))
 
-GLOBAL_LIST_INIT(global_vore_egg_types, list(
+GLOBAL_LIST_INIT(global_vore_egg_types, list( //: list(text)
 	"Unathi",
 	"Tajara",
 	"Akula",
@@ -1691,7 +1679,7 @@ GLOBAL_LIST_INIT(global_vore_egg_types, list(
 	))
 
 // Global associated list of common items people might prefer to be item TF'd into
-GLOBAL_LIST_INIT(item_tf_options, list(
+GLOBAL_LIST_INIT(item_tf_options, list( //: list(text = path|text)
 	// Accessories
 	"Accessory - Ring"							= /obj/item/clothing/accessory/ring,
 	"Accessory - Sweater"						= /obj/item/clothing/accessory/sweater,
@@ -1777,7 +1765,7 @@ GLOBAL_LIST_INIT(item_tf_options, list(
 	"Item - Towel"								= /obj/item/towel
 	))
 
-GLOBAL_LIST_INIT(tf_vore_egg_types, list(
+GLOBAL_LIST_INIT(tf_vore_egg_types, list( //: list(text = path)
 	"Unathi" 		= /obj/item/storage/vore_egg/unathi,
 	"Tajara" 		= /obj/item/storage/vore_egg/tajaran,
 	"Akula" 		= /obj/item/storage/vore_egg/shark,
@@ -1812,7 +1800,7 @@ GLOBAL_LIST_INIT(tf_vore_egg_types, list(
 	"Rainbow"		= /obj/item/storage/vore_egg/rainbow,
 	"Spotted Pink"	= /obj/item/storage/vore_egg/pinkspots))
 
-GLOBAL_LIST_INIT(edible_trash, list(/obj/item/broken_device,
+GLOBAL_LIST_INIT(edible_trash, list(/obj/item/broken_device, //: list(path)
 				/obj/item/clothing/accessory/collar,
 				/obj/item/communicator,
 				/obj/item/clothing/mask,
@@ -1894,7 +1882,7 @@ GLOBAL_LIST_INIT(edible_trash, list(/obj/item/broken_device,
 				/obj/item/card/id
 				))
 
-GLOBAL_LIST_INIT(contamination_flavors, list(
+GLOBAL_LIST_INIT(contamination_flavors, list( //: list(text = list(text))
 				"Generic" = GLOB.contamination_flavors_generic,
 				"Acrid" = GLOB.contamination_flavors_acrid,
 				"Dirty" = GLOB.contamination_flavors_dirty,
@@ -1903,7 +1891,7 @@ GLOBAL_LIST_INIT(contamination_flavors, list(
 				"Slimy" = GLOB.contamination_flavors_slimy,
 				"Wet" = GLOB.contamination_flavors_wet))
 
-GLOBAL_LIST_INIT(contamination_flavors_generic, list("acrid",
+GLOBAL_LIST_INIT(contamination_flavors_generic, list("acrid", //: list(text)
 				"bedraggled",
 				"begrimed",
 				"churned",
@@ -1961,7 +1949,7 @@ GLOBAL_LIST_INIT(contamination_flavors_generic, list("acrid",
 				"unsavory",
 				"yucky"))
 
-GLOBAL_LIST_INIT(contamination_flavors_wet, list("damp",
+GLOBAL_LIST_INIT(contamination_flavors_wet, list("damp", //: list(text)
 				"drenched",
 				"drippy",
 				"gloppy",
@@ -1982,7 +1970,7 @@ GLOBAL_LIST_INIT(contamination_flavors_wet, list("damp",
 				"squishy",
 				"sticky"))
 
-GLOBAL_LIST_INIT(contamination_flavors_smelly, list("disgusting",
+GLOBAL_LIST_INIT(contamination_flavors_smelly, list("disgusting", //: list(text)
 				"filthy",
 				"foul",
 				"funky",
@@ -2005,7 +1993,7 @@ GLOBAL_LIST_INIT(contamination_flavors_smelly, list("disgusting",
 				"whiffy",
 				"yucky"))
 
-GLOBAL_LIST_INIT(contamination_flavors_acrid, list("acrid",
+GLOBAL_LIST_INIT(contamination_flavors_acrid, list("acrid", //: list(text)
 				"caustic",
 				"churned",
 				"chymous",
@@ -2046,7 +2034,7 @@ GLOBAL_LIST_INIT(contamination_flavors_acrid, list("acrid",
 				"unsavory",
 				"yucky"))
 
-GLOBAL_LIST_INIT(contamination_flavors_dirty, list("bedraggled",
+GLOBAL_LIST_INIT(contamination_flavors_dirty, list("bedraggled", //: list(text)
 				"begrimed",
 				"besmirched",
 				"blemished",
@@ -2082,7 +2070,7 @@ GLOBAL_LIST_INIT(contamination_flavors_dirty, list("bedraggled",
 				"unsanitary",
 				"unsavory"))
 
-GLOBAL_LIST_INIT(contamination_flavors_musky, list("drenched",
+GLOBAL_LIST_INIT(contamination_flavors_musky, list("drenched", //: list(text)
 				"drippy",
 				"funky",
 				"gooey",
@@ -2104,7 +2092,7 @@ GLOBAL_LIST_INIT(contamination_flavors_musky, list("drenched",
 				"sticky",
 				"tainted"))
 
-GLOBAL_LIST_INIT(contamination_flavors_slimy, list("slimy",
+GLOBAL_LIST_INIT(contamination_flavors_slimy, list("slimy", //: list(text)
 				"sloppy",
 				"drippy",
 				"glistening",
@@ -2120,7 +2108,7 @@ GLOBAL_LIST_INIT(contamination_flavors_slimy, list("slimy",
 				"gelatinous"
 				))
 
-GLOBAL_LIST_INIT(contamination_colors, list("green",
+GLOBAL_LIST_INIT(contamination_colors, list("green", //: list(text)
 				"white",
 				"black",
 				"grey",
@@ -2138,7 +2126,7 @@ GLOBAL_LIST_INIT(contamination_colors, list("green",
 				))
 
 //For the mechanic of leaving remains. Ones listed below are basically ones that got no bones or leave no trace after death.
-GLOBAL_LIST_INIT(remainless_species, list(SPECIES_PROMETHEAN,
+GLOBAL_LIST_INIT(remainless_species, list(SPECIES_PROMETHEAN, //: list(text)
 				SPECIES_DIONA,
 				SPECIES_ALRAUNE,
 				SPECIES_PROTEAN,
@@ -2161,7 +2149,7 @@ GLOBAL_LIST_INIT(remainless_species, list(SPECIES_PROMETHEAN,
 				SPECIES_GOLEM,					//Some special species that may or may not be ever used in event too,
 				SPECIES_SHADEKIN))			//Shadefluffers just poof away
 
-GLOBAL_LIST_INIT(alt_titles_with_icons, list(
+GLOBAL_LIST_INIT(alt_titles_with_icons, list( //: list(text)
 				JOB_ALT_VIROLOGIST,
 				JOB_ALT_APPRENTICE_ENGINEER,
 				JOB_ALT_MEDICAL_INTERN,
@@ -2175,7 +2163,7 @@ GLOBAL_LIST_INIT(alt_titles_with_icons, list(
 				JOB_ALT_BARISTA))
 
 
-/hook/startup/proc/init_vore_datum_ref_lists()
+/hook/startup/proc/init_vore_datum_ref_lists() as num
 	var/paths
 
 	// Custom Hair Accessories
@@ -2242,12 +2230,12 @@ GLOBAL_LIST_INIT(alt_titles_with_icons, list(
 
 	return 1 // Hooks must return 1
 
-GLOBAL_LIST_EMPTY(weavable_structures)
-GLOBAL_LIST_EMPTY(weavable_items)
-GLOBAL_LIST_EMPTY(all_weavable)
+GLOBAL_LIST_EMPTY(weavable_structures) //: list(text = /datum/weaver_recipe)
+GLOBAL_LIST_EMPTY(weavable_items) //: list(text = /datum/weaver_recipe)
+GLOBAL_LIST_EMPTY(all_weavable) //: list(text = /datum/weaver_recipe)
 
 
-GLOBAL_LIST_INIT(xenobio_metal_materials_normal, list(
+GLOBAL_LIST_INIT(xenobio_metal_materials_normal, list( //: list(path = num)
 										/obj/item/stack/material/steel = 20,
 										/obj/item/stack/material/glass = 15,
 										/obj/item/stack/material/plastic = 12,
@@ -2263,7 +2251,7 @@ GLOBAL_LIST_INIT(xenobio_metal_materials_normal, list(
 										/obj/item/stack/material/bronze = 4,
 										/obj/item/stack/material/aluminium = 4))
 
-GLOBAL_LIST_INIT(xenobio_metal_materials_adv, list(
+GLOBAL_LIST_INIT(xenobio_metal_materials_adv, list( //: list(path = num)
 										/obj/item/stack/material/glass/reinforced = 15,
 										/obj/item/stack/material/marble = 10,
 										/obj/item/stack/material/plasteel = 10,
@@ -2280,7 +2268,7 @@ GLOBAL_LIST_INIT(xenobio_metal_materials_adv, list(
 										/obj/item/stack/material/void_opal = 1,
 										/obj/item/stack/material/quartz = 1))
 
-GLOBAL_LIST_INIT(xenobio_metal_materials_weird, list(
+GLOBAL_LIST_INIT(xenobio_metal_materials_weird, list( //: list(path = num)
 										/obj/item/stack/material/cloth = 10,
 										/obj/item/stack/material/leather = 5,
 										/obj/item/stack/material/fiber = 5,
@@ -2291,14 +2279,14 @@ GLOBAL_LIST_INIT(xenobio_metal_materials_weird, list(
 										/obj/item/stack/material/stick = 3,
 										/obj/item/stack/material/chitin = 1))
 
-GLOBAL_LIST_INIT(xenobio_silver_materials_basic, list(
+GLOBAL_LIST_INIT(xenobio_silver_materials_basic, list( //: list(path = num)
 										/obj/item/stack/material/silver = 10,
 										/obj/item/stack/material/uranium = 8,
 										/obj/item/stack/material/gold = 6,
 										/obj/item/stack/material/titanium = 4,
 										/obj/item/stack/material/phoron = 1))
 
-GLOBAL_LIST_INIT(xenobio_silver_materials_adv, list(
+GLOBAL_LIST_INIT(xenobio_silver_materials_adv, list( //: list(path = num)
 										/obj/item/stack/material/deuterium = 5,
 										/obj/item/stack/material/tritium = 5,
 										/obj/item/stack/material/osmium = 5,
@@ -2306,12 +2294,12 @@ GLOBAL_LIST_INIT(xenobio_silver_materials_adv, list(
 										/obj/item/stack/material/diamond = 2,
 										/obj/item/stack/material/verdantium = 1))
 
-GLOBAL_LIST_INIT(xenobio_silver_materials_special, list(
+GLOBAL_LIST_INIT(xenobio_silver_materials_special, list( //: list(path = num)
 										/obj/item/stack/material/valhollide = 1,
 										/obj/item/stack/material/morphium = 1,
 										/obj/item/stack/material/supermatter = 1))
 
-GLOBAL_LIST_INIT(xenobio_gold_mobs_hostile, list(
+GLOBAL_LIST_INIT(xenobio_gold_mobs_hostile, list( //: list(path)
 										/mob/living/simple_mob/vore/alienanimals/space_jellyfish,
 										/mob/living/simple_mob/vore/alienanimals/skeleton,
 										/mob/living/simple_mob/vore/alienanimals/space_ghost,
@@ -2375,7 +2363,7 @@ GLOBAL_LIST_INIT(xenobio_gold_mobs_hostile, list(
 										/mob/living/simple_mob/vore/wolf,
 										/mob/living/simple_mob/vore/xeno_defanged))
 
-GLOBAL_LIST_INIT(xenobio_gold_mobs_bosses, list(
+GLOBAL_LIST_INIT(xenobio_gold_mobs_bosses, list( //: list(path)
 										/mob/living/simple_mob/animal/giant_spider/broodmother,
 										/mob/living/simple_mob/vore/leopardmander,
 										/mob/living/simple_mob/vore/leopardmander/blue,
@@ -2385,7 +2373,7 @@ GLOBAL_LIST_INIT(xenobio_gold_mobs_bosses, list(
 										/mob/living/simple_mob/vore/greatwolf/grey,
 										/mob/living/simple_mob/vore/bigdragon))
 
-GLOBAL_LIST_INIT(xenobio_gold_mobs_safe, list(
+GLOBAL_LIST_INIT(xenobio_gold_mobs_safe, list( //: list(path)
 										/mob/living/simple_mob/vore/alienanimals/dustjumper,
 										/mob/living/simple_mob/vore/alienanimals/teppi,
 										/mob/living/simple_mob/animal/passive/chicken,
@@ -2429,7 +2417,7 @@ GLOBAL_LIST_INIT(xenobio_gold_mobs_safe, list(
 										/mob/living/simple_mob/vore/squirrel,
 										/mob/living/simple_mob/vore/solargrub))
 
-GLOBAL_LIST_INIT(xenobio_gold_mobs_birds, list(/mob/living/simple_mob/animal/passive/bird/black_bird,
+GLOBAL_LIST_INIT(xenobio_gold_mobs_birds, list(/mob/living/simple_mob/animal/passive/bird/black_bird, //: list(path)
 										/mob/living/simple_mob/animal/passive/bird/azure_tit,
 										/mob/living/simple_mob/animal/passive/bird/european_robin,
 										/mob/living/simple_mob/animal/passive/bird/goldcrest,
@@ -2451,7 +2439,7 @@ GLOBAL_LIST_INIT(xenobio_gold_mobs_birds, list(/mob/living/simple_mob/animal/pas
 										/mob/living/simple_mob/animal/passive/bird/parrot/white_cockatoo,
 										/mob/living/simple_mob/animal/passive/bird/parrot/pink_cockatoo))			//There's too dang many
 
-GLOBAL_LIST_INIT(xenobio_cerulean_potions, list(
+GLOBAL_LIST_INIT(xenobio_cerulean_potions, list( //: list(path)
 										/obj/item/slimepotion/enhancer,
 										/obj/item/slimepotion/stabilizer,
 										/obj/item/slimepotion/mutator,
@@ -2471,7 +2459,7 @@ GLOBAL_LIST_INIT(xenobio_cerulean_potions, list(
 										/obj/item/slimepotion/sapience,
 										/obj/item/slimepotion/obedience))
 
-GLOBAL_LIST_INIT(xenobio_rainbow_extracts, list(
+GLOBAL_LIST_INIT(xenobio_rainbow_extracts, list( //: list(path = num)
 										/obj/item/slime_extract/grey = 2,
 										/obj/item/slime_extract/metal = 3,
 										/obj/item/slime_extract/blue = 3,
@@ -2499,7 +2487,7 @@ GLOBAL_LIST_INIT(xenobio_rainbow_extracts, list(
 //// Wildlife lists
 //Listed by-type. Under each type are lists of lists that contain 'groupings' of wildlife. Sorted from 1 to 5 by threat level.
 
-GLOBAL_LIST_INIT(event_wildlife_aquatic, list(
+GLOBAL_LIST_INIT(event_wildlife_aquatic, list( //: list(list(list(path = num)))
 										list(
 												list(/mob/living/simple_mob/animal/passive/fish/koi = 1,
 														/mob/living/simple_mob/animal/passive/fish/pike = 2,
@@ -2530,7 +2518,7 @@ GLOBAL_LIST_INIT(event_wildlife_aquatic, list(
 											)
 										))
 
-GLOBAL_LIST_INIT(event_wildlife_roaming, list(
+GLOBAL_LIST_INIT(event_wildlife_roaming, list( //: list(list(list(path = num)))
 										list(
 												list(/mob/living/simple_mob/animal/passive/mouse/jerboa = 1,
 														/mob/living/simple_mob/animal/passive/mouse/black = 2,
@@ -2588,7 +2576,7 @@ GLOBAL_LIST_INIT(event_wildlife_roaming, list(
 										))
 
 
-GLOBAL_LIST_INIT(selectable_speech_bubbles, list(
+GLOBAL_LIST_INIT(selectable_speech_bubbles, list( //: list(text)
 	"default",
 	"normal",
 	"slime",
@@ -2646,7 +2634,7 @@ GLOBAL_LIST_INIT(selectable_speech_bubbles, list(
 // Then add it to GLOB.SPECIALS and GLOB.area_or_turf_fail_types
 
 // If you want someone to
-GLOBAL_LIST_INIT(BUILDABLE_AREA_TYPES, list(
+GLOBAL_LIST_INIT(BUILDABLE_AREA_TYPES, list( //: list(path)
 	/area/space,
 	/area/mine
 //	/area/surface/cave,		//SC
@@ -2660,7 +2648,7 @@ GLOBAL_LIST_INIT(BUILDABLE_AREA_TYPES, list(
 //	/area/tether_away/cave,
 ))
 
-GLOBAL_LIST_INIT(blacklisted_areas, typecacheof(list(
+GLOBAL_LIST_INIT(blacklisted_areas, typecacheof(list( //: list(path = num)
 	/area/space,
 	/area/mine
 //	/area/surface/cave,		//SC
@@ -2676,7 +2664,7 @@ GLOBAL_LIST_INIT(blacklisted_areas, typecacheof(list(
 //	/area/tether_away/cave
 	)))
 
-GLOBAL_LIST_INIT(SPECIALS, list(
+GLOBAL_LIST_INIT(SPECIALS, list( //: list(path)
 	/turf/space,
 	/area/shuttle,
 	/area/admin,
@@ -2697,7 +2685,7 @@ GLOBAL_LIST_INIT(SPECIALS, list(
 	// /area/derelict //commented out, all hail derelict-rebuilders!
 ))
 
-GLOBAL_LIST_INIT(area_or_turf_fail_types, typecacheof(list(
+GLOBAL_LIST_INIT(area_or_turf_fail_types, typecacheof(list( //: list(path = num)
 	/turf/space,
 	/area/shuttle,
 	/area/admin,
@@ -2868,7 +2856,7 @@ GLOBAL_LIST_INIT(area_or_turf_fail_types, typecacheof(list(
 	/obj/item/stack/material, \
 	/obj/item/stack/rods
 
-GLOBAL_LIST_INIT(all_borg_multitool_options, list(
+GLOBAL_LIST_INIT(all_borg_multitool_options, list( //: list(path)
 	/obj/item/tool/screwdriver/cyborg,
 	/obj/item/tool/wrench/cyborg,
 	/obj/item/tool/crowbar/cyborg,
@@ -2895,7 +2883,7 @@ GLOBAL_LIST_INIT(all_borg_multitool_options, list(
 	/obj/item/reagent_containers/spray,
 ))
 
-GLOBAL_LIST_INIT(material_synth_list, list(
+GLOBAL_LIST_INIT(material_synth_list, list( //: list(text = path)
 								METAL_SYNTH = /datum/matter_synth/metal,
 								PLASTEEL_SYNTH = /datum/matter_synth/plasteel,
 								GLASS_SYNTH = /datum/matter_synth/glass,
@@ -2905,10 +2893,10 @@ GLOBAL_LIST_INIT(material_synth_list, list(
 								CLOTH_SYNTH = /datum/matter_synth/cloth
 							))
 
-GLOBAL_LIST_EMPTY(virusDB) // Stores discovered viruses
+GLOBAL_LIST_EMPTY(virusDB) /* Stores discovered viruses */ //: list(text = /datum/data/record)
 
 ///Medications that speed up your heartrate
-GLOBAL_LIST_INIT(tachycardics, list(
+GLOBAL_LIST_INIT(tachycardics, list( //: list(text)
 									REAGENT_ID_COFFEE,
 									REAGENT_ID_INAPROVALINE,
 									REAGENT_ID_HYPERZINE,
@@ -2918,7 +2906,7 @@ GLOBAL_LIST_INIT(tachycardics, list(
 									))
 
 ///Medications that slow down your heartrate
-GLOBAL_LIST_INIT(bradycardics, list(
+GLOBAL_LIST_INIT(bradycardics, list( //: list(text)
 									REAGENT_ID_NEUROTOXIN,
 									REAGENT_ID_CRYOXADONE,
 									REAGENT_ID_CLONEXADONE,

@@ -9,7 +9,7 @@
 	color = "#d169b2"
 	coolant_modifier = 3 // HOOH!
 
-/datum/reagent/nutriment/magicdust/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/magicdust/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	play_sfx(M, SFX_ITEMS_HOOH, extrarange = -1)
 	if(prob(5))

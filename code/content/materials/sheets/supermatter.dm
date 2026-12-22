@@ -15,12 +15,12 @@ CAPABILITIES(/obj/item/stack/material/supermatter)
 	op("pick_up", hand(), priority(OP_PRIORITY_DEFAULT), label("Pick up"), then(PROC_REF(supermatter_pick_up)))
 
 /// Radiates only while a mob is close enough to be affected.
-/obj/item/stack/material/supermatter/proc/supermatter_step(datum/act/timer/A)
+/obj/item/stack/material/supermatter/proc/supermatter_step(datum/act/timer/A) as null
 	if(!mob_near(world.view))
 		return
 	radiate()
 
-/obj/item/stack/material/supermatter/proc/radiate()
+/obj/item/stack/material/supermatter/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -37,12 +37,12 @@ CAPABILITIES(/obj/item/stack/material/supermatter)
 	COOLDOWN_START(src, event_cooldown, 1.5 SECONDS)
 	active = FALSE
 
-/obj/item/stack/material/supermatter/proc/update_mass()	// Due to how dangerous they can be, the item will get heavier and larger the more are in the stack.
+/obj/item/stack/material/supermatter/proc/update_mass() as null	// Due to how dangerous they can be, the item will get heavier and larger the more are in the stack.
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, amount / 10)
 	set_w_class(min(5, round(amount / 10) + 1))
 	set_throw_range(round(amount / 7) + 1)
 
-/obj/item/stack/material/supermatter/use(used)
+/obj/item/stack/material/supermatter/use(used as num)
 	. = ..()
 	update_mass()
 	return
@@ -55,23 +55,23 @@ CAPABILITIES(/obj/item/stack/material/supermatter)
 	supermatter_touched(A.actor)
 
 /// Picking supermatter up: it re-weighs itself and may scorch the holder.
-/obj/item/stack/material/supermatter/proc/supermatter_pick_up(datum/act/op/A)
+/obj/item/stack/material/supermatter/proc/supermatter_pick_up(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	pick_up_by_hand(user)
 	supermatter_touched(user)
 	return OP_OK
 
 /// Old attack_hand's tail: after a touch, the stack re-weighs itself and may scorch the toucher.
-/obj/item/stack/material/supermatter/proc/supermatter_touched(mob/user)
+/obj/item/stack/material/supermatter/proc/supermatter_touched(mob/user) as null
 	update_mass()
-	var/mob/living/M = user
-	if(!istype(M))
+	if(!istype(user, /mob/living))
 		return
+	var/mob/living/M = user
 
 	M.receive_supermatter_contact(src)
 
 /// An incredibly hard to manufacture material, SM chunks are unstable by their 'stabilized' nature: a blast can set the stack off.
-/obj/item/stack/material/supermatter/proc/supermatter_blast_detonate(datum/act/hit/explosion/A)
+/obj/item/stack/material/supermatter/proc/supermatter_blast_detonate(datum/act/hit/explosion/A) as num|text
 	var/datum/damage_packet/packet = A.packet
 	if(prob((4 / packet.severity) * 20))
 		radiation_pulse(

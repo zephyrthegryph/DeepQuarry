@@ -106,7 +106,7 @@
 
 GLOBAL_LIST_EMPTY(life_test_bio_hits)
 
-/proc/life_test_bio_hit(tag)
+/proc/life_test_bio_hit(tag) as null
 	GLOB.life_test_bio_hits += tag
 
 /// CLOCK_BIO runs at the clock_rate_bio stat: a hold at 0 freezes it and the mob's own timers, 0.5 halves it, and releasing the
@@ -143,9 +143,9 @@ GLOBAL_LIST_EMPTY(life_test_bio_hits)
 /// Hears a status announcement (remote view's use of it).
 /datum/life_test_status_listener
 	var/heard = 0
-	var/last_amount
+	var/last_amount //: num|null
 
-/datum/life_test_status_listener/proc/on_stun(datum/act/notice/N)
+/datum/life_test_status_listener/proc/on_stun(datum/act/notice/N) as null
 	var/datum/notice/living_status_stun/stun = N
 	heard++
 	last_amount = stun.amount

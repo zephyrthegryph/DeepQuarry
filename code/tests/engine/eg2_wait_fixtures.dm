@@ -14,15 +14,15 @@ CAPABILITIES(/obj/eg2_waiter)
 
 /// How often a broken wait called back, and why the last one broke.
 /obj/eg2_waiter/var/broke = 0
-/obj/eg2_waiter/var/broke_reason
-/obj/eg2_waiter/var/broke_actor_name
+/obj/eg2_waiter/var/broke_reason //: path|text|null
+/obj/eg2_waiter/var/broke_actor_name //: text|null
 
-/obj/eg2_waiter/proc/broken(datum/act/op/A)
+/obj/eg2_waiter/proc/broken(datum/act/op/A) as null
 	broke++
 	broke_reason = A.reason
 	broke_actor_name = "[A.actor]"
 
-/obj/eg2_waiter/proc/finished(datum/act/op/A)
+/obj/eg2_waiter/proc/finished(datum/act/op/A) as num
 	done++
 	return OP_OK
 

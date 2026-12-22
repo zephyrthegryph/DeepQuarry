@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/bedsheet/pillow/exercise)
 	op("use_item", item(/obj/item), passes(), then(PROC_REF(exercise_item_passes)))
 
 /// An item used on an exercise mat does nothing to it: the click goes on (the old interaction_pass).
-/obj/item/bedsheet/pillow/exercise/proc/exercise_item_passes(datum/act/op/A)
+/obj/item/bedsheet/pillow/exercise/proc/exercise_item_passes(datum/act/op/A) as num
 	return OP_PASS
 
 // Spirit Healer stuff
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/entrepreneur/crystal)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/entrepreneur/crystal/proc/roll_look(datum/roller/R)
+/obj/item/entrepreneur/crystal/proc/roll_look(datum/roller/R) as text
 	return R.choose(list("crystal_pink","crystal_blue","crystal_green","crystal_orange","crystal_dblue","crystal_purple"))
 
 /obj/item/reagent_containers/glass/bottle/essential_oil

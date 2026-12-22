@@ -1,9 +1,9 @@
 /// Observe the actor arriving at the holder's object exposure path, then run real chemistry.
 /datum/reagents/interim_ethanol_actor_probe
-	var/last_actor_ref
+	var/last_actor_ref //: text|null
 	var/touch_count = 0
 
-/datum/reagents/interim_ethanol_actor_probe/touch_obj(obj/target, amount, mob/user = null)
+/datum/reagents/interim_ethanol_actor_probe/touch_obj(obj/target, amount as num, mob/user = null)
 	last_actor_ref = user ? REF(user) : null
 	touch_count++
 	return ..()

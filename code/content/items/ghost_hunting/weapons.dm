@@ -21,7 +21,7 @@
 	// Make ghosts/phased entities slow when grabbed
 	// Make it so it searches in an AOE and grabs thing.
 
-/obj/item/ghost_catcher/proc/appearance_busy()
+/obj/item/ghost_catcher/proc/appearance_busy() as num
 	return op_claimed(src) ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).
@@ -37,7 +37,7 @@
 		wielded = FALSE
 	..()
 
-/obj/item/ghost_catcher/afterattack(atom/target, mob/user, proximity_flag)
+/obj/item/ghost_catcher/afterattack(atom/target, mob/user, proximity_flag as num)
 	update_held_icon()
 	if(!wielded)
 		to_chat(user, span_warning("You need to hold \the [src] in two hands to use it!"))
@@ -53,7 +53,7 @@
 	if(isturf(target) && (!target.incorporeal_grab()))
 		var/turf/T = target
 		if(!op_claimed(src))
-			for(var/mob/entity in range(1, T)) //We'll let you grab things ON the tile or AROUND the tile you click on.
+			for(var/mob/entity in exterior_range(1, T)) //We'll let you grab things ON the tile or AROUND the tile you click on.
 				if(entity.incorporeal_grab())
 					target = entity
 					break
@@ -64,7 +64,7 @@
 		else
 			if(grabbed_entity)
 				var/atom/movable/entity = grabbed_entity
-				if(get_dist(T, entity) > max_move_distance)
+				if(exterior_dist(T, entity) > max_move_distance)
 					to_chat(user, span_warning("\The [src] is unable to pull the entity that far!"))
 					return
 				entity.forceMove(T)
@@ -80,7 +80,7 @@
 		if(!entity)
 			to_chat(user, span_warning("No valid target!"))
 			return
-		if(get_dist(trap, entity) > max_move_distance)
+		if(exterior_dist(trap, entity) > max_move_distance)
 			to_chat(user, span_warning("\The [src] is unable to pull the entity that far!"))
 			return
 		entity.forceMove(get_turf(trap))
@@ -95,7 +95,7 @@
 	if(!target.incorporeal_grab(user)) // This will tell the user what is wrong.
 		return
 
-	if(get_dist(target, user) > grab_range)
+	if(exterior_dist(target, user) > grab_range)
 		to_chat(user, span_warning("You are too far away from \the [target] to catalogue it. Get closer."))
 		return
 
@@ -103,7 +103,7 @@
 	var/datum/beam/scan_beam = user.Beam(target, icon_state = "curse1", time = 60 SECONDS)
 	var/filter = filter(type = "outline", size = 1, color = "#330099")
 	target.filters += filter
-	var/list/box_segments = list()
+	var/list/box_segments /*: list(/image|null) */ = list()
 	if(user.client)
 		box_segments = draw_box(target, grab_range, user.client)
 		color_box(box_segments, "#330099", 60 SECONDS)
@@ -126,11 +126,11 @@
 		return
 
 /// The grab was cut short (the catcher put down, the user down): the effects end.
-/obj/item/ghost_catcher/proc/grab_broken(datum/act/op/A)
+/obj/item/ghost_catcher/proc/grab_broken(datum/act/op/A) as null
 	grab_ended(A.arg("subject"), A.actor, A.arg("effects"))
 
 /// The grab is over (broken or done): clean up the effects and start the cooldown.
-/obj/item/ghost_catcher/proc/grab_ended(atom/target, mob/user, list/effects)
+/obj/item/ghost_catcher/proc/grab_ended(atom/target, mob/user, list/effects) as null
 	var/datum/beam/scan_beam = effects[1]
 	if(!QDELETED(scan_beam))
 		scan_beam.End()
@@ -141,7 +141,7 @@
 	rel_clear(src, nameof(grabbed_entity))
 	COOLDOWN_START(src, ghost_cooldown, 10 SECONDS) // Arbitrary cooldown to prevent spam. Adjust as needed.
 
-/obj/item/ghost_catcher/proc/grab_timed_out(datum/act/op/A)
+/obj/item/ghost_catcher/proc/grab_timed_out(datum/act/op/A) as num
 	var/atom/target = A.arg("subject")
 	var/mob/user = A.actor
 	var/list/effects = A.arg("effects")
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/ghost_catcher)
 	op("grab", ai(), takes("subject", "effects"), claims(CLAIM_TARGET), wait(60 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE), on_interrupt(PROC_REF(grab_broken)), then(PROC_REF(grab_timed_out)))
 	ref_one(nameof(grabbed_entity), /atom/movable)
 
-/atom/proc/incorporeal_grab(mob/user)
+/atom/proc/incorporeal_grab(mob/user) as num
 	if(is_incorporeal())
 		return TRUE
 	return FALSE
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/item/ghost_catcher)
 	var/who_ya_gunna_call = /obj/item/ghost_catcher //: path
 
 /// Its setup hook: the pack makes its ghost catcher.
-/obj/item/proton_pack/proc/tether_catcher()
+/obj/item/proton_pack/proc/tether_catcher() as null
 	make_tethered(who_ya_gunna_call)
 
 CAPABILITIES(/obj/item/proton_pack)
@@ -192,19 +192,19 @@ CAPABILITIES(/obj/item/proton_pack)
 	drag_onto(PROC_REF(drop_input))
 
 /// Old attack_hand.
-/obj/item/proton_pack/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/proton_pack/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	// See important note in code/datums/behaviours/tethered_item.dm
 	if(tether_swap(user))
 		return TRUE
 	return OP_DECLINE
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). The worn pack is dragged into its wearer's hands.
-/obj/item/proton_pack/proc/drop_input(datum/act/input/A)
+/obj/item/proton_pack/proc/drop_input(datum/act/input/A) as num
 	drag_backpack_with_actor(A.actor)
 	return TRUE
 
-/obj/item/proton_pack/proc/drag_backpack_with_actor(mob/user)
+/obj/item/proton_pack/proc/drag_backpack_with_actor(mob/user) as null
 	if(ismob(src.loc))
 		if(!CanMouseDrop(src, user))
 			return

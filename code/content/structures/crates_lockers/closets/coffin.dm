@@ -76,7 +76,7 @@ CAPABILITIES(/obj/structure/closet/grave)
 				return TRUE
 	return TRUE	//Everything else can move over the graves
 
-/obj/structure/closet/grave/proc/fall_in(mob/living/L)	//Only called on humans for now, but still
+/obj/structure/closet/grave/proc/fall_in(mob/living/L) as null	//Only called on humans for now, but still
 	L.status_at_least(STAT_WEAKENED, 5)
 	if(ishuman(L))
 		var/mob/living/carbon/human/H = L
@@ -84,38 +84,38 @@ CAPABILITIES(/obj/structure/closet/grave)
 		H.injure(INJURY_BLUNT, limb_damage, null, src)
 
 /// The climber is let down into the grave.
-/obj/structure/closet/grave/proc/climbed_in(datum/act/op/A)
+/obj/structure/closet/grave/proc/climbed_in(datum/act/op/A) as num
 	A.actor.forceMove(src.loc)
 	return OP_OK
 
-/obj/structure/closet/grave/proc/climb_interrupted(datum/act/op/A)
+/obj/structure/closet/grave/proc/climb_interrupted(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You stop climbing into %T%.")), MSG_OTHERS(span_notice("%U% decides not to climb into %T%.")))
 
 /// The grave is closed over what is in it.
-/obj/structure/closet/grave/proc/filled_in(datum/act/op/A)
+/obj/structure/closet/grave/proc/filled_in(datum/act/op/A) as num
 	close()
 	return OP_OK
 
-/obj/structure/closet/grave/proc/fill_interrupted(datum/act/op/A)
+/obj/structure/closet/grave/proc/fill_interrupted(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You change your mind and stop filling in %T%.")), MSG_OTHERS(span_notice("%U% stops filling in %T%.")))
 
 /// A grave with something in it is only hidden a little; an empty one goes away.
-/obj/structure/closet/grave/proc/smoothed_over(datum/act/op/A)
+/obj/structure/closet/grave/proc/smoothed_over(datum/act/op/A) as num
 	if(LAZYLEN(contents))
 		set_alpha(40)	// If we've got stuff inside, like maybe a person, just make it hard to see us
 	else
 		consume(src, A.actor)	// Else, go away
 	return OP_OK
 
-/obj/structure/closet/grave/proc/smooth_interrupted(datum/act/op/A)
+/obj/structure/closet/grave/proc/smooth_interrupted(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You stop concealing %T%.")), MSG_OTHERS(span_notice("%U% stops concealing %T%.")))
 
 /// The grave is dug out to the bottom: what lies in it is let out.
-/obj/structure/closet/grave/proc/dug_out(datum/act/op/A)
+/obj/structure/closet/grave/proc/dug_out(datum/act/op/A) as num
 	break_open()
 	return OP_OK
 
-/obj/structure/closet/grave/proc/dig_interrupted(datum/act/op/A)
+/obj/structure/closet/grave/proc/dig_interrupted(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You stop digging out %T%.")), MSG_OTHERS(span_notice("%U% stops digging out %T%.")))
 
 /obj/structure/closet/grave/close()

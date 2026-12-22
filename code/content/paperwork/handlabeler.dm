@@ -3,14 +3,14 @@
 	desc = "Label everything like you've always wanted to! Stuck to the side is a label reading \'Labeler\'. Seems you're too late for that one."
 	icon = 'icons/obj/bureaucracy.dmi'
 	icon_state = "labeler0"
-	var/label = null
+	var/label as text|null
 	var/labels_left = 30 as num
 	var/mode = 0 as num	//off or on.
 
-/obj/item/hand_labeler/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/hand_labeler/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
-/obj/item/hand_labeler/afterattack(atom/A, mob/user, proximity)
+/obj/item/hand_labeler/afterattack(atom/A, mob/user, proximity as num)
 	if(!proximity)
 		return
 	if(!mode)	//if it's off, give up.
@@ -66,11 +66,11 @@ CAPABILITIES(/obj/item/hand_labeler)
 	op("labeler_self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/hand_labeler/proc/interaction_self(datum/act/op/A)
+/obj/item/hand_labeler/proc/interaction_self(datum/act/op/A) as num
 	label_configuration_begin(A.actor, A.held)
 	return OP_OK
 
-/obj/item/hand_labeler/proc/label_configuration_begin(mob/user, obj/item/held)
+/obj/item/hand_labeler/proc/label_configuration_begin(mob/user, obj/item/held) as num
 	mode = !mode
 	set_icon_state("labeler[mode]")
 	if(mode)
@@ -81,13 +81,13 @@ CAPABILITIES(/obj/item/hand_labeler)
 		to_chat(user, span_notice("You turn off \the [src]."))
 	return TRUE
 
-/obj/item/hand_labeler/proc/label_configuration_answered(datum/act/request/A)
+/obj/item/hand_labeler/proc/label_configuration_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = label_configuration_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/hand_labeler/proc/label_configuration_apply(datum/act/request/A)
+/obj/item/hand_labeler/proc/label_configuration_apply(datum/act/request/A) as num
 	var/datum/prompt/text/hand_labeler_label/ask = A.answer
 	var/str = sanitizeSafe(ask.value, MAX_NAME_LEN)
 	if(!str || !length(str))

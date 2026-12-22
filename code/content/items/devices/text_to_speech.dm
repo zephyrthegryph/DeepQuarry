@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/text_to_speech)
 		needs(carried(), req_capable()),
 		asks(/datum/prompt/text/tts_message, keeps = 0, fields = list("timeout" = 0, "question" = "Choose a message to relay to those around you.", "default" = "")), then(PROC_REF(speech_started), early = TRUE), then(PROC_REF(message_spoken)))
 
-/obj/item/text_to_speech/proc/speech_started(datum/act/op/A)
+/obj/item/text_to_speech/proc/speech_started(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!named)
 		to_chat(user, "You input your name into the device.")
@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/text_to_speech)
 	user.client?.start_typing()
 	return OP_OK
 
-/datum/prompt/text/tts_message/refusal(given)
+/datum/prompt/text/tts_message/refusal(given as text)
 	if(!istext(given))
 		return "That is not text."
 	return ..()
@@ -34,9 +34,9 @@ CAPABILITIES(/obj/item/text_to_speech)
 	user?.client?.stop_thinking()
 	return ..()
 
-/obj/item/text_to_speech/proc/message_spoken(datum/act/op/A)
+/obj/item/text_to_speech/proc/message_spoken(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/text/ask = A.answer
+	var/datum/request/ask = A.answer
 	var/message = ask.value
 	if(message)
 		audible_message("[icon2html(src, user.client)] \The [src.name] states, \"[message]\"", runemessage = "synthesized speech")

@@ -34,7 +34,7 @@
 	return
 
 /// The end of a struggle out of the resin.
-/obj/structure/bed/nest/proc/struggle_free(mob/user, mob/living/buckled_mob)
+/obj/structure/bed/nest/proc/struggle_free(mob/user, mob/living/buckled_mob) as null
 	if(user?.buckled_to() == src)
 		STATE_SET(buckled_mob, cooldowns, last_special, world.time + (NEST_RESIST_TIME))
 		buckled_mob.set_pixel_y(0)
@@ -44,7 +44,7 @@
 #undef NEST_RESIST_TIME
 
 /obj/structure/bed/nest/user_buckle_mob(mob/M as mob, mob/user as mob)
-	if ( !ismob(M) || (get_dist(src, user) > 1) || (M.loc != src.loc) || user.restrained() || user.stat || M?.buckled_to() || ispAI(user) )
+	if ( !ismob(M) || (exterior_dist(src, user) > 1) || (M.loc != src.loc) || user.restrained() || user.stat || M?.buckled_to() || ispAI(user) )
 		return
 
 	unbuckle_mob()
@@ -81,29 +81,29 @@ CAPABILITIES(/obj/structure/bed/nest)
 	op("melt", hand(), stance(I_HURT), label("Melt"), then(PROC_REF(interaction_melt)))
 	op("hand", hand(), stance(I_HELP, I_DISARM, I_GRAB), label("Use"), then(PROC_REF(interaction_hand)))
 
-/obj/structure/bed/nest/proc/interaction_nest_item(datum/act/op/A)
+/obj/structure/bed/nest/proc/interaction_nest_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	play_sfx(src, SFX_EFFECTS_ATTACKBLOB, 2)
-	for(var/mob/M in viewers(src, 7))
+	for(var/mob/M in exterior_viewers(src, 7))
 		M.show_message(span_warning("[user] hits [src] with [W]!"), 1)
 	receive_weapon_hit(W, user)
 	return OP_OK
 
-/obj/structure/bed/nest/atom_destruction(damage_flag)
+/obj/structure/bed/nest/atom_destruction(damage_flag as num|text)
 	set_density(FALSE)
 	return ..()
 
 // start - Allows xenos to clean nests.
 /// Old attack_hand: a Hulk destroys it.
-/obj/structure/bed/nest/proc/interaction_hand(datum/act/op/A)
+/obj/structure/bed/nest/proc/interaction_hand(datum/act/op/A) as num
 	return nest_hand_used(A, FALSE)
 
 /// Combat mode: hivenode carriers melt the nest away.
-/obj/structure/bed/nest/proc/interaction_melt(datum/act/op/A)
+/obj/structure/bed/nest/proc/interaction_melt(datum/act/op/A) as num
 	return nest_hand_used(A, TRUE)
 
-/obj/structure/bed/nest/proc/nest_hand_used(datum/act/op/A, harm)
+/obj/structure/bed/nest/proc/nest_hand_used(datum/act/op/A, harm as num) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if (HULK in user.mutations)

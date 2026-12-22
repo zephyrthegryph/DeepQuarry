@@ -22,14 +22,14 @@
 	var/drops_debris = 1 as num
 	var/named_from_material = 1 as num // Does it prepend the material's name to it's name?
 
-TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/material, weapon_forced_material, as text, null)
 
 /// The material it is made of (derives(), at init, before its Initialize() reads it): the type's forced one, else its default.
-/obj/item/material/proc/forced_material()
+/obj/item/material/proc/forced_material() as text
 	return TYPE_TABLE_GET(src, weapon_forced_material) || default_material
 
 /// A material weapon is made of its material (or the type's forced one), scaled by its force divisor; with none it is deleted (setup hook).
-/obj/item/material/proc/make_from_material(mapload)
+/obj/item/material/proc/make_from_material(mapload as num) as num
 	set_material(default_material)
 	if(!material)
 		return INITIALIZE_HINT_QDEL
@@ -50,7 +50,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 /obj/item/material/get_material()
 	return material
 
-/obj/item/material/proc/update_force()
+/obj/item/material/proc/update_force() as null
 	if(combat_of(src).edge || combat_of(src).sharp)
 		set_force(material.edge_damage())
 	else
@@ -60,7 +60,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 		set_force(round(combat_of(src).force*dulled_divisor))
 	set_throwforce(round(material.blunt_damage()*thrown_force_divisor))
 
-/obj/item/material/proc/set_material(new_material)
+/obj/item/material/proc/set_material(new_material as text) as null
 	material = get_material_by_name(new_material)
 	if(!material)
 		spent(src)
@@ -74,7 +74,7 @@ TYPE_TABLE_DECLARE(/obj/item/material, weapon_forced_material, null)
 		material.apply_material_behaviors(src) // light + a self-processing rad/tox component.
 		update_force()
 
-/obj/item/material/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier)
+/obj/item/material/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num)
 	. = ..()
 	// A melee strike is an impact + contact form trigger; a substance-infused
 	// weapon discharges here (the infusion ignores it unless its trigger matches).
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/material)
 	derives(nameof(default_material), PROC_REF(forced_material))
 
 /// Old attackby: repairs with a whetstone or sharpening kit, then falls through as its ..() did.
-/obj/item/material/proc/material_interaction_item(datum/act/op/A)
+/obj/item/material/proc/material_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/whetstone))
@@ -115,13 +115,13 @@ CAPABILITIES(/obj/item/material)
 	return OP_DECLINE
 
 /// Wear from use. Wear is not a blow from outside, so armour doesn't apply.
-/obj/item/material/proc/material_wear(amount)
+/obj/item/material/proc/material_wear(amount as num) as null
 	if(amount > 0)
 		take_damage(amount, BRUTE, null, FALSE)
 
 /// Worn out: fragile things shatter, things that can dull go dull, the rest
 /// stay worn out until repaired. Fire and acid destroy it outright.
-/obj/item/material/atom_destruction(damage_flag)
+/obj/item/material/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	if(fragile)
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/material)
 	else if(!dulled && can_dull)
 		dull()
 
-/obj/item/material/proc/shatter(consumed)
+/obj/item/material/proc/shatter(consumed as num) as null
 	if(loc?.release_refusal(src))
 		return
 	var/turf/T = get_turf(src)
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/material)
 	if(!consumed && drops_debris) material.place_shard(T)
 	consume(src)
 
-/obj/item/material/proc/dull()
+/obj/item/material/proc/dull() as null
 	var/turf/T = get_turf(src)
 	T.visible_message(span_danger("\The [src] goes dull!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SHATTER)
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/material)
 		set_sharp(FALSE)
 		set_edge(FALSE)
 
-/obj/item/material/proc/repair(repair_amount, repair_time, mob/living/user)
+/obj/item/material/proc/repair(repair_amount as num, repair_time as num, mob/living/user) as null
 	if(!fragile)
 		if(get_integrity() < max_integrity)
 			act_message(user, src, MSG_SELF("You begin repairing %T%."), MSG_OTHERS("%U% begins repairing %T%."))
@@ -161,10 +161,10 @@ CAPABILITIES(/obj/item/material)
 		to_chat(user, span_warning("You can't repair \the [src]."))
 		return
 
-/obj/item/material/proc/repair_wait(datum/act/op/A)
+/obj/item/material/proc/repair_wait(datum/act/op/A) as num
 	return A.arg("repair_time")
 
-/obj/item/material/proc/repair_timed_done(datum/act/op/A)
+/obj/item/material/proc/repair_timed_done(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You finish repairing %T%."), MSG_OTHERS("%U% has finished repairing %T%"))
 	repair_damage(A.arg("repair_amount") * MATERIAL_WEAR_UNIT)
 	dulled = 0
@@ -172,7 +172,7 @@ CAPABILITIES(/obj/item/material)
 	set_edge(combat_of_type(type).edge)
 	return OP_OK
 
-/obj/item/material/proc/sharpen(material, sharpen_time, kit, mob/living/M)
+/obj/item/material/proc/sharpen(material as text, sharpen_time as num, kit /*: /obj/item/material/sharpeningkit */, mob/living/M) as num
 	if(!fragile && src.material.can_sharpen)
 		if(get_integrity() < max_integrity)
 			to_chat(M, "You should repair [src] first. Try using [kit] on it.")
@@ -184,10 +184,10 @@ CAPABILITIES(/obj/item/material)
 		to_chat(M, span_warning("You can't sharpen and re-edge [src]."))
 		return FALSE
 
-/obj/item/material/proc/sharpen_wait(datum/act/op/A)
+/obj/item/material/proc/sharpen_wait(datum/act/op/A) as num
 	return A.arg("sharpen_time")
 
-/obj/item/material/proc/sharpen_timed_done(datum/act/op/A)
+/obj/item/material/proc/sharpen_timed_done(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You finish replacing parts of %T%."), MSG_OTHERS("%U% has finished replacing parts of %T%."))
 	src.set_material(A.arg("material"))
 	return OP_OK

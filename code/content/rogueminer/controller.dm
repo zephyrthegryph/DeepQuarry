@@ -11,7 +11,7 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 	var/list/datum/rogue/zonemaster/ready_zones
 
 	//So I don't have to do absurd list[list[thing]] over and over.
-	var/static/list/diffstep_nums = list(
+	var/static/list/diffstep_nums = list( //: list(num)
 		100,
 		350,
 		600,
@@ -19,7 +19,7 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 		1250,
 		1700)
 
-	var/static/list/diffstep_chances = list(
+	var/static/list/diffstep_chances = list( //: list(num)
 		10,
 		20,
 		30,
@@ -27,7 +27,7 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 		60,
 		80)
 
-	var/static/list/diffstep_strs = list(
+	var/static/list/diffstep_strs = list( //: list(text)
 		"Low",
 		"Moderate",
 		"High",
@@ -55,7 +55,7 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 	var/debugging = 0 as num
 
 	///// Prefab Asteroids /////
-	var/prefabs = list(
+	var/prefabs = list( //: list(text = list(path /datum/rogue/asteroid/predef))
 		"tier1" = list(/datum/rogue/asteroid/predef/cargo),
 		"tier2" = list(/datum/rogue/asteroid/predef/cargo,/datum/rogue/asteroid/predef/cargo/angry),
 		"tier3" = list(/datum/rogue/asteroid/predef/cargo,/datum/rogue/asteroid/predef/cargo/angry),
@@ -65,7 +65,7 @@ GLOBAL_DATUM(rm_controller, /datum/controller/rogue)
 	)
 
 	///// Monster Lists /////
-	var/mobs = list(
+	var/mobs = list( //: list(text = list(path = num))
 		"tier1" = list(
 						/mob/living/simple_mob/animal/space/bats/roguemines = 3,
 						/mob/living/simple_mob/animal/space/carp/roguemines = 2,
@@ -121,19 +121,19 @@ CAPABILITIES(/datum/controller/rogue)
 	//set_decaying(TRUE) //Decay removed for now, since people aren't getting high scores as it is.
 
 /// One difficulty decay (the every() while decaying; may also be called by hand).
-/datum/controller/rogue/proc/decay(datum/act/timer/tick)
+/datum/controller/rogue/proc/decay(datum/act/timer/tick) as null
 	log_world("RM(stats): DECAY on controller from [difficulty] to [difficulty+(RM_DIFF_DECAY_AMT)] min 100.") //DEBUG code for playtest stats gathering.
 	adjust_difficulty(RM_DIFF_DECAY_AMT)
 
-/datum/controller/rogue/proc/dbg(message)
+/datum/controller/rogue/proc/dbg(message as text) as null
 	ASSERT(message) //I want a stack trace if there's no message
 	if(debugging)
 		log_world("[message]")
 
-/datum/controller/rogue/proc/adjust_difficulty(amt)
+/datum/controller/rogue/proc/adjust_difficulty(amt as num) as null
 	ASSERT(amt)
 
-	difficulty = max(difficulty+amt, diffstep_nums[1]) //Can't drop below the lowest level.
+	difficulty = max(difficulty+amt, num_or_null(diffstep_nums[1])) //Can't drop below the lowest level.
 
 	if(difficulty < diffstep_nums[diffstep])
 		set_diffstep(diffstep - 1)
@@ -141,7 +141,7 @@ CAPABILITIES(/datum/controller/rogue)
 		if(difficulty >= diffstep_nums[diffstep+1])
 			set_diffstep(diffstep + 1)
 
-/datum/controller/rogue/proc/get_oldest_zone()
+/datum/controller/rogue/proc/get_oldest_zone() as /datum/rogue/zonemaster
 	var/oldest_time = world.time
 	var/oldest_zone
 
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/controller/rogue)
 
 	return oldest_zone
 
-/datum/controller/rogue/proc/mark_clean(datum/rogue/zonemaster/ZM)
+/datum/controller/rogue/proc/mark_clean(datum/rogue/zonemaster/ZM) as null
 	if(!(ZM in all_zones)) //What? Who?
 		GLOB.rm_controller.dbg("RMC(mc): Some unknown zone asked to be listed.")
 
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/controller/rogue)
 
 	rel_add(src, nameof(clean_zones), ZM)
 
-/datum/controller/rogue/proc/mark_ready(datum/rogue/zonemaster/ZM)
+/datum/controller/rogue/proc/mark_ready(datum/rogue/zonemaster/ZM) as null
 	if(!(ZM in all_zones)) //What? Who?
 		GLOB.rm_controller.dbg("RMC(mr): Some unknown zone asked to be listed.")
 
@@ -170,7 +170,7 @@ CAPABILITIES(/datum/controller/rogue)
 
 	rel_add(src, nameof(ready_zones), ZM)
 
-/datum/controller/rogue/proc/unmark_clean(datum/rogue/zonemaster/ZM)
+/datum/controller/rogue/proc/unmark_clean(datum/rogue/zonemaster/ZM) as null
 	if(!(ZM in all_zones)) //What? Who?
 		GLOB.rm_controller.dbg("RMC(umc): Some unknown zone asked to be listed.")
 
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/controller/rogue)
 
 	own_take_member(src, nameof(clean_zones), ZM)
 
-/datum/controller/rogue/proc/unmark_ready(datum/rogue/zonemaster/ZM)
+/datum/controller/rogue/proc/unmark_ready(datum/rogue/zonemaster/ZM) as null
 	if(!(ZM in all_zones)) //What? Who?
 		GLOB.rm_controller.dbg("RMC(umr): Some unknown zone asked to be listed.")
 
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/controller/rogue)
 	return ZM_target
 
 /// Cleans the oldest zone (its objects one per timer step, zonemaster.dm clean_atom()).
-/datum/controller/rogue/proc/clean_oldest_zone()
+/datum/controller/rogue/proc/clean_oldest_zone() as null
 	var/datum/rogue/zonemaster/ZM_oldest = get_oldest_zone()
 	if(ZM_oldest)
 		ZM_oldest.clean_zone()

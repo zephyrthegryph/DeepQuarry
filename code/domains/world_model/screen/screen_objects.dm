@@ -27,7 +27,7 @@
 		if(src in C.screen)
 			C.screen -= src
 
-/atom/movable/screen/proc/component_click(atom/movable/screen/component_button/component, params, mob/user)
+/atom/movable/screen/proc/component_click(atom/movable/screen/component_button/component, params as text, mob/user) as null
 	return
 
 /atom/movable/screen/text
@@ -39,7 +39,7 @@
 	maptext_width = 480
 
 /atom/movable/screen/inventory
-	var/slot_id	//The indentifier for the slot. It has nothing to do with ID cards.
+	var/slot_id	/* The indentifier for the slot. It has nothing to do with ID cards. */ //: text|null
 	/// The held item ghosted over the slot while the mouse is over it (green if it fits, red if not), else null.
 	var/image/hover_overlay
 
@@ -49,7 +49,7 @@
 	look.overlay(hover_overlay)
 
 /// The slot shows the ghost of the active item while the mouse is over it.
-/atom/movable/screen/inventory/proc/slot_hovered(datum/act/input/A)
+/atom/movable/screen/inventory/proc/slot_hovered(datum/act/input/A) as null
 	if(A.entered)
 		add_overlays()
 	else
@@ -77,10 +77,10 @@ CAPABILITIES(/atom/movable/screen/item_action)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/item_action/proc/click_input(datum/act/input/A)
+/atom/movable/screen/item_action/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor, A.native["location"], A.native["control"], A.params)
 
-/atom/movable/screen/item_action/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/item_action/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user || !owner())
 		return 1
 	if(!user.checkClickCooldown())
@@ -114,7 +114,7 @@ CAPABILITIES(/atom/movable/screen/grab)
 /// The hit areas of the zone-select doll, the one source for the HUD's click and for every window that draws the same doll
 /// (the flavor text picker sends it as data). Each row is list(zone, x1, y1, x2, y2), pixels of the 32x32 art counted from the
 /// bottom left. The first row containing the pixel wins, so the eyes and mouth come before the head they sit on.
-GLOBAL_LIST_INIT(zone_sel_regions, list(
+GLOBAL_LIST_INIT(zone_sel_regions, list( //: list(tuple(text, num, num, num, num))
 	list(O_MOUTH, 15, 23, 17, 24),
 	list(O_EYES, 14, 26, 18, 26),
 	list(O_EYES, 15, 25, 17, 27),
@@ -131,7 +131,7 @@ GLOBAL_LIST_INIT(zone_sel_regions, list(
 	list(BP_L_FOOT, 17, 1, 22, 3),
 ))
 
-/proc/zone_sel_zone_at(icon_x, icon_y)
+/proc/zone_sel_zone_at(icon_x as num, icon_y as num) as text
 	for(var/list/region as anything in GLOB.zone_sel_regions)
 		if(icon_x >= region[2] && icon_y >= region[3] && icon_x <= region[4] && icon_y <= region[5])
 			return region[1]
@@ -142,7 +142,7 @@ GLOBAL_LIST_INIT(zone_sel_regions, list(
 	icon_state = "zone_sel"
 	screen_loc = ui_zonesel
 	var/selecting = BP_TORSO as text
-	var/static/list/hover_overlays_cache = list() // ALLOW(cache): overlay objects placed in vis_contents (pooled objects)
+	var/static/list/hover_overlays_cache = list() /* ALLOW(cache): overlay objects placed in vis_contents (pooled objects) */ //: list(text = /obj/effect/overlay/zone_sel)
 	var/hovering_choice //: text
 
 
@@ -152,14 +152,14 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/zone_sel/proc/click_input(datum/act/input/A)
+/atom/movable/screen/zone_sel/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor, A.native["location"], A.native["control"], A.params)
 
-/atom/movable/screen/zone_sel/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/zone_sel/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(isobserver(user))
 		return
 
-	var/list/PL = params2list(params)
+	var/list/PL /*: list(text = text) */ = params2list(params)
 	var/icon_x = text2num(PL["icon-x"])
 	var/icon_y = text2num(PL["icon-y"])
 	var/choice = get_zone_at(icon_x, icon_y)
@@ -168,15 +168,15 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 
 	return set_selected_zone(choice, user)
 
-/atom/movable/screen/zone_sel/MouseMove(location, control, params)
+/atom/movable/screen/zone_sel/MouseMove(location /*: /atom|text */, control as text, params as text)
 	var/datum/hud/owner = src.hud
 	if(isobserver(owner?.mymob()))
 		return
 
 	return update_hover_position(params)
 
-/atom/movable/screen/zone_sel/proc/update_hover_position(params)
-	var/list/PL = params2list(params)
+/atom/movable/screen/zone_sel/proc/update_hover_position(params) as null
+	var/list/PL /*: list(text = text) */ = params2list(params)
 	var/icon_x = text2num(PL["icon-x"])
 	var/icon_y = text2num(PL["icon-y"])
 	var/choice = get_zone_at(icon_x, icon_y)
@@ -204,7 +204,7 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 	layer = LAYER_HUD_ABOVE
 	plane = PLANE_PLAYER_HUD_ABOVE
 
-/atom/movable/screen/zone_sel/proc/zone_hovered(datum/act/input/A)
+/atom/movable/screen/zone_sel/proc/zone_hovered(datum/act/input/A) as null
 	if(isobserver(A.actor))
 		return
 	if(A.entered)
@@ -214,14 +214,16 @@ CAPABILITIES(/atom/movable/screen/zone_sel)
 		hovering_choice = null
 
 /// The zone under a pixel of the doll (1-based, from the bottom left), or null.
-/atom/movable/screen/zone_sel/proc/get_zone_at(icon_x, icon_y)
+/atom/movable/screen/zone_sel/proc/get_zone_at(icon_x as num, icon_y as num) as text
 	return zone_sel_zone_at(icon_x, icon_y)
 
-/atom/movable/screen/zone_sel/proc/set_selected_zone(choice as text, mob/user)
+/atom/movable/screen/zone_sel/proc/set_selected_zone(choice as text, mob/user) as null
 	if(isobserver(user))
 		return
 	if(choice != selecting)
 		set_selecting(choice)
+		if(ishuman(user?.client?.inspect_panel?.target()))
+			user.client.inspect_panel.push()
 
 
 /// The selected zone is drawn over the doll.
@@ -236,13 +238,13 @@ CAPABILITIES(/atom/movable/screen)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). The click takes the default handling any
 /// atom's does (the click router, input_resolve_click()), then the named HUD controls act on it.
-/atom/movable/screen/proc/screen_click_input(datum/act/input/A)
+/atom/movable/screen/proc/screen_click_input(datum/act/input/A) as num
 	input_resolve_click(new /datum/input_event/click(A.actor, src, A.native["location"], A.native["control"], A.params))
 	click_with_actor(A.actor, A.native["location"], A.native["control"], A.params)
 	return TRUE
 
 /// The named HUD controls act on the mob supplied by their native click boundary.
-/atom/movable/screen/proc/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/proc/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text) as num
 	if(!user)	return 1
 	if(user.operate_hud_control(src, location, control, params))
 		return 1
@@ -329,10 +331,10 @@ CAPABILITIES(/atom/movable/screen)
 							to_chat(C, span_notice("You are not wearing a suitable mask or helmet."))
 							return 1
 						else
-							var/list/nicename = null
-							var/list/tankcheck = null
+							var/list/nicename /*: list(text) */ = null
+							var/list/tankcheck /*: list(/obj/item|/obj/item/tank|null) */ = null
 							var/breathes = GAS_O2    //default, we'll check later
-							var/list/tank_moles = list()
+							var/list/tank_moles /*: list(null|num) */ = list()
 							var/from = "on"
 
 							if(ishuman(C))
@@ -464,9 +466,9 @@ CAPABILITIES(/atom/movable/screen)
 			var/atom/movable/screen/useself/s = src
 			if(ishuman(user))
 				var/mob/living/carbon/human/u = user
-				var/obj/item/i = u.get_active_hand()
-				if(i)
-					s.can_use(u,i)
+				var/obj/item/active_item = u.get_active_hand()
+				if(active_item)
+					s.can_use(u,active_item)
 				else
 					to_chat(user, span_notice("You're not holding anything to use. You need to have something in your active hand to use it."))
 
@@ -546,11 +548,11 @@ CAPABILITIES(/atom/movable/screen/inventory)
 	double_click_on(PROC_REF(slot_double_clicked), via = PROC_REF(slot_item_for))
 
 /// The item in this slot for `user` (what a double click on the slot stands for), or null.
-/atom/movable/screen/inventory/proc/slot_item_for(mob/user)
+/atom/movable/screen/inventory/proc/slot_item_for(mob/user) as /obj/item
 	return (user && slot_id) ? user.get_equipped_item(slot_id) : null
 
 /// A double click on the slot is the double click of the item in it: its own double_click_on() entry answers (the click held for it is then dropped).
-/atom/movable/screen/inventory/proc/slot_double_clicked(datum/act/input/A)
+/atom/movable/screen/inventory/proc/slot_double_clicked(datum/act/input/A) as num|text
 	var/obj/item/I = slot_item_for(A.actor)
 	if(!I)
 		return INPUT_FALLTHROUGH
@@ -560,7 +562,7 @@ CAPABILITIES(/atom/movable/screen/inventory)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm). A plain right click on a slot whose item
 /// is a container is the item's own right click (it toggles its grid).
-/atom/movable/screen/inventory/proc/click_input(datum/act/input/A)
+/atom/movable/screen/inventory/proc/click_input(datum/act/input/A) as num
 	if(input_click_right_plain(A.params))
 		var/obj/item/in_slot = slot_item_for(A.actor)
 		if(in_slot && in_slot.input_right_click(A.actor, A.params))
@@ -568,7 +570,7 @@ CAPABILITIES(/atom/movable/screen/inventory)
 			return TRUE
 	return click_with_actor(A.actor, A.native["location"], A.native["control"], A.params)
 
-/atom/movable/screen/inventory/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/inventory/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user)
 		return 1
 	// At this point in client Click() code we have passed the 1/10 sec check and little else
@@ -601,7 +603,7 @@ CAPABILITIES(/atom/movable/screen/inventory/hand)
 	tooltip(PROC_REF(hand_tooltip))
 
 /// Why the owner's hand in this slot cannot be used: a missing, dead or injured limb (kept on the human, tracked) or handcuffs; null while it works.
-/atom/movable/screen/inventory/hand/proc/unusable_reason()
+/atom/movable/screen/inventory/hand/proc/unusable_reason() as text
 	var/datum/hud/owner_hud_now = src.hud
 	var/mob/M = owner_hud_now?.mymob()
 	if(!iscarbon(M))
@@ -615,7 +617,7 @@ CAPABILITIES(/atom/movable/screen/inventory/hand)
 	return (owner_hud_now.l_hand_hud_object == src) ? H.hand_off_l : H.hand_off_r
 
 /// The tooltip the hovering mob sees (tooltip(), code/engine/lifeforms/input.dm): the reason the hand is greyed, nothing while it works.
-/atom/movable/screen/inventory/hand/proc/hand_tooltip(mob/user)
+/atom/movable/screen/inventory/hand/proc/hand_tooltip(mob/user) as /list /*returns: list(null|text)*/
 	var/reason = unusable_reason()
 	return isnull(reason) ? null : list(name, reason)
 
@@ -646,7 +648,7 @@ CAPABILITIES(/atom/movable/screen/component_button)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/component_button/proc/click_input(datum/act/input/A)
+/atom/movable/screen/component_button/proc/click_input(datum/act/input/A) as num
 	if(parent())
 		parent().component_click(src, A.native["location"], A.actor)
 	return TRUE
@@ -678,7 +680,7 @@ CAPABILITIES(/atom/movable/screen/setup_preview/bg)
 		// Cast through the typed local rather than reaching the subtype member with `:`;
 		// the `:` operator skips compile-time validation (CLAUDE.md §6b).
 		var/datum/preference/text/human/bgstate/bg_pref = GLOB.preference_entries[/datum/preference/text/human/bgstate]
-		var/list/options = bg_pref?.bgstate_choices
+		var/list/options /*: list(text) */ = bg_pref?.bgstate_choices
 		pref().update_preference_by_type(/datum/preference/text/human/bgstate, next_in_list(pref().read_preference(/datum/preference/text/human/bgstate), options))
 		pref().update_preview_icon_lazy()
 	return TRUE
@@ -729,19 +731,19 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	owns_one(nameof(mapbutton), starts = /atom/movable/screen/mapper/mapbutton)
 	param(nameof(owner), pos = 1)
 
-/atom/movable/screen/movable/mapper_holder/proc/prepare_mapper_frame()
+/atom/movable/screen/movable/mapper_holder/proc/prepare_mapper_frame() as null
 
 	frame.set_icon_state(initial(frame.icon_state)+owner().hud_frame_hint)
 
 
 /// The vis_contents layout is: this(frame, extras_holder(), mask(bg(map))); bg is set to BLEND_MULTIPLY against the mask to crop it.
-/atom/movable/screen/movable/mapper_holder/proc/lay_out_layers(datum/act/timer/A)
+/atom/movable/screen/movable/mapper_holder/proc/lay_out_layers(datum/act/timer/A) as null
 	vis_add(mask_full, bg)
 	vis_add(mask_ping, bg)
 	vis_add(frame, list(powbutton, mapbutton))
 	vis_add(src, frame)
 
-/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE as num)
+/atom/movable/screen/movable/mapper_holder/proc/update(atom/movable/screen/mapper/map, atom/movable/screen/mapper/extras_holder/extras, ping = FALSE as num) as null
 	if(!running)
 		set_running(TRUE)
 		if(ping)
@@ -759,20 +761,20 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 		vis_remove(src, extras_holder())
 		rel_clear(src, nameof(extras_holder))
 
-/atom/movable/screen/movable/mapper_holder/proc/powerClick()
+/atom/movable/screen/movable/mapper_holder/proc/powerClick() as null
 	if(running)
 		off()
 	else
 		on()
 
-/atom/movable/screen/movable/mapper_holder/proc/mapClick()
+/atom/movable/screen/movable/mapper_holder/proc/mapClick() as null
 	if(owner())
 		if(running)
 			off()
 		owner().pinging = !owner().pinging
 		on()
 
-/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE as num)
+/atom/movable/screen/movable/mapper_holder/proc/off(inform = TRUE as num) as null
 	frame.powered = FALSE
 	vis_clear(bg)
 	vis_remove(src, list(mask_ping, mask_full, extras_holder()))
@@ -781,7 +783,7 @@ CAPABILITIES(/atom/movable/screen/movable/mapper_holder)
 	if(inform)
 		owner().stop_updates()
 
-/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE as num)
+/atom/movable/screen/movable/mapper_holder/proc/on(inform = TRUE as num) as null
 	frame.powered = TRUE
 	if(inform)
 		owner().start_updates()
@@ -796,7 +798,7 @@ CAPABILITIES(/atom/movable/screen/mapper)
 	setup(PROC_REF(link_parent))
 	ref_one(nameof(parent))
 
-/atom/movable/screen/mapper/proc/link_parent()
+/atom/movable/screen/mapper/proc/link_parent() as null
 	rel_set(src, nameof(parent), loc)
 
 // Holds the actual map image
@@ -849,10 +851,10 @@ CAPABILITIES(/atom/movable/screen/mapper/powbutton)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/mapper/powbutton/proc/click_input(datum/act/input/A)
+/atom/movable/screen/mapper/powbutton/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/mapper/powbutton/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/mapper/powbutton/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user.checkClickCooldown())
 		return TRUE
 	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_STUNNED) || user.has_status(STAT_WEAKENED))
@@ -874,10 +876,10 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/atom/movable/screen/mapper/mapbutton/proc/click_input(datum/act/input/A)
+/atom/movable/screen/mapper/mapbutton/proc/click_input(datum/act/input/A) as num
 	return click_with_actor(A.actor)
 
-/atom/movable/screen/mapper/mapbutton/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/mapper/mapbutton/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	if(!user.checkClickCooldown())
 		return TRUE
 	if(user.stat || user.has_status(STAT_PARALYZED) || user.has_status(STAT_STUNNED) || user.has_status(STAT_WEAKENED))
@@ -912,12 +914,12 @@ CAPABILITIES(/atom/movable/screen/mapper/mapbutton)
 	screen_loc = ui_ammo_hud1
 	var/warned = FALSE as num
 	/// The icon_state of the loaded-rounds light (null while the magazine is empty).
-	var/ammo_state
+	var/ammo_state //: text|null
 	/// The icon_state of the empty-magazine light (null until the empty flash has played).
-	var/empty_state
+	var/empty_state //: text|null
 	/// The round count shown as digits.
 	var/rounds_text as text|null
-	var/static/list/ammo_screen_loc_list = list(ui_ammo_hud1, ui_ammo_hud2, ui_ammo_hud3 ,ui_ammo_hud4)
+	var/static/list/ammo_screen_loc_list = list(ui_ammo_hud1, ui_ammo_hud2, ui_ammo_hud3 ,ui_ammo_hud4) //: list(text)
 	/// The gun this hud reports (a relation view)
 	var/obj/item/gun/our_gun
 
@@ -939,7 +941,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 	gun.switch_firemodes(user)
 	return TRUE
 
-/atom/movable/screen/ammo/proc/add_hud(mob/living/user, obj/item/gun/G)
+/atom/movable/screen/ammo/proc/add_hud(mob/living/user, obj/item/gun/G) as null
 
 	if(!user?.client)
 		return
@@ -956,10 +958,10 @@ CAPABILITIES(/atom/movable/screen/ammo)
 
 	client_screen_add(user.client, src)
 
-/atom/movable/screen/ammo/proc/remove_hud(mob/living/user)
+/atom/movable/screen/ammo/proc/remove_hud(mob/user) as null
 	client_screen_remove(user.client, src)
 
-/atom/movable/screen/ammo/proc/update_hud(mob/living/user, obj/item/gun/G)
+/atom/movable/screen/ammo/proc/update_hud(mob/user, obj/item/gun/G) as null
 	if(!user?.client?.screen.Find(src))
 		return
 
@@ -1020,7 +1022,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 //So yeah this is why we now check if it is type of mob first...
 //Is this pretty? Fuck no, but its how i know to fix it -shark
 //Oh also the swap button on simple mob hands has hud set to null so we also need to catch that.
-/atom/movable/screen/inventory/proc/add_overlays()
+/atom/movable/screen/inventory/proc/add_overlays() as null
 	if(!owner_hud()) //Simplemob swap hands button has this set to null :)
 		return
 	var/mob/user
@@ -1045,7 +1047,7 @@ CAPABILITIES(/atom/movable/screen/ammo)
 
 		set_hover_overlay(item_overlay)
 
-/atom/movable/screen/ammo/proc/end_empty_flash(mob/user, atom/movable/screen/ammo/F, empty_light_state)
+/atom/movable/screen/ammo/proc/end_empty_flash(mob/user, atom/movable/screen/ammo/F, empty_light_state) as null
 	if(user?.client)
 		client_screen_remove(user.client, F)
 	spent(F, user)

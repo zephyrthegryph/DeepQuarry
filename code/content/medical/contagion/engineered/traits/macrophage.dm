@@ -58,9 +58,6 @@ BONUS
 		return
 	var/mob/living/M = A.host
 	switch(A.stage)
-		if(1, 2, 3)
-			if(prob(base_message_chance) && M.stat != DEAD)
-				to_chat(M, span_notice("Your skin crawls."))
 		if(4)
 			if(prob(base_message_chance))
 				act_message(M, null, MSG_SELF(span_userdanger("You cringe in pain as lumps form and move around on your skin!")), \
@@ -74,7 +71,7 @@ BONUS
 				phagecounter += 5
 				Burst(A, M)
 
-/datum/viral_trait/macrophage/proc/Burst(datum/affliction/contagion/engineered/A, mob/living/M, gigagerms = FALSE)
+/datum/viral_trait/macrophage/proc/Burst(datum/affliction/contagion/engineered/A, mob/living/M, gigagerms = FALSE as num) as null
 	var/mob/living/simple_mob/vore/aggressive/macrophage/phage
 
 	if(gigagerms)
@@ -82,7 +79,6 @@ BONUS
 		phage.set_melee_damage_lower(rand(5, 10))
 		phage.set_melee_damage_upper(rand(10, 15))
 		M.injure(INJURY_CUT, rand(10, 20))
-		M.emote("scream")
 	else
 		phage = new(get_turf((M.loc)))
 		M.injure(INJURY_CUT, rand(1, 5))

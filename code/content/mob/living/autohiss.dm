@@ -2,17 +2,17 @@
 
 
 
-/mob/proc/handle_autohiss(message, datum/language/L)
+/mob/proc/handle_autohiss(message as text, datum/language/L) /*returns: text|list(text)*/
 	return message // no autohiss at this level
 
-/mob/living/carbon/human/handle_autohiss(message, datum/language/L)
+/mob/living/carbon/human/handle_autohiss(message as text, datum/language/L)
 	if(!client?.prefs)
 		return message
 	return autohiss_by_choice(message, L, client.prefs.read_preference(/datum/preference/text/human/autohiss))
 
 /// `message` as this body says it under an autohiss choice: Off changes nothing, Default is whatever the species (with its traits) does, a named type applies on any species.
-/mob/living/carbon/human/proc/autohiss_by_choice(message, datum/language/L, choice)
-	var/list/picked = GLOB.autohiss_choices[choice]
+/mob/living/carbon/human/proc/autohiss_by_choice(message as text, datum/language/L, choice as text) /*returns: text|list(text)*/
+	var/list/picked /*: list(text) */ = GLOB.autohiss_choices[choice]
 	if(!picked || picked["mode"] == AUTOHISS_OFF)
 		return message
 	if(picked["species"])
@@ -20,14 +20,14 @@
 	return apply_autohiss(message, L, picked["mode"], picked["basic"], picked["extra"], picked["exempt"])
 
 /// "s becomes ss, sss or ssss; x becomes ks": the map, in words.
-/proc/autohiss_map_words(list/map)
-	var/list/rules = list()
+/proc/autohiss_map_words(list/map) as text
+	var/list/rules /*: list(text) */ = list()
 	for(var/from in map)
 		rules += "[from] becomes [english_list(map[from], and_text = " or ", final_comma_text = "")]"
 	return jointext(rules, "; ")
 
 /// What a hiss does at a level, generated from its maps.
-/proc/autohiss_type_words(list/basic, list/extra, list/exempt, mode)
+/proc/autohiss_type_words(list/basic, list/extra, list/exempt, mode as num) as text
 	. = autohiss_map_words(basic)
 	if(mode == AUTOHISS_FULL && length(extra))
 		. += "; " + autohiss_map_words(extra)
@@ -35,7 +35,7 @@
 		. += ". Not in " + english_list(exempt, and_text = " or ", final_comma_text = "")
 
 /// One named hiss at one level; its maps are the trait's, and each species hiss has the same ones, so nothing is repeated.
-/proc/autohiss_choice_entry(list/changes, mode)
+/proc/autohiss_choice_entry(list/changes, mode as num) as /list /*returns: list(text = json)*/
 	return list(
 		"mode" = mode,
 		"basic" = changes["autohiss_basic_map"],
@@ -45,7 +45,7 @@
 	)
 
 /// The hisses anyone may choose, each read from the trait that carries it.
-GLOBAL_LIST_INIT(autohiss_trait_types, list(
+GLOBAL_LIST_INIT(autohiss_trait_types, list( //: list(text = path)
 	"Unathi hiss" = /datum/trait/neutral/autohiss_unathi,
 	"Tajaran r-roll" = /datum/trait/neutral/autohiss_tajaran,
 	"Zaddat buzz" = /datum/trait/neutral/autohiss_zaddat,
@@ -53,7 +53,7 @@ GLOBAL_LIST_INIT(autohiss_trait_types, list(
 	"Yingish lisp" = /datum/trait/neutral/autohiss_yingish,
 ))
 
-/proc/build_autohiss_choices()
+/proc/build_autohiss_choices() as /list /*returns: list(text = list(text = json))*/
 	. = list(
 		"Default (Basic)" = list("mode" = AUTOHISS_BASIC, "species" = TRUE, "words" = "Whatever your species does, basic level. Nothing, if it has no hiss."),
 		AUTOHISS_DEFAULT_CHOICE = list("mode" = AUTOHISS_FULL, "species" = TRUE, "words" = "Whatever your species does, full level. Nothing, if it has no hiss."),
@@ -70,18 +70,18 @@ GLOBAL_LIST_INIT(autohiss_trait_types, list(
 			.[name] = autohiss_choice_entry(changes, AUTOHISS_BASIC)
 
 /// Choice text -> list(mode, then species = TRUE for the species' own, or its maps; words = what it does).
-GLOBAL_LIST_INIT(autohiss_choices, build_autohiss_choices())
+GLOBAL_LIST_INIT(autohiss_choices, build_autohiss_choices()) //: list(text = list(text))
 
 /// Choice text -> what it does, for the option tooltips.
-/proc/autohiss_choice_tooltips()
+/proc/autohiss_choice_tooltips() as /list /*returns: list(text = text)*/
 	. = list()
 	for(var/choice in GLOB.autohiss_choices)
 		.[choice] = GLOB.autohiss_choices[choice]["words"]
 
 /datum/species
-	var/list/autohiss_basic_map = null
-	var/list/autohiss_extra_map = null
-	var/list/autohiss_exempt = null
+	var/list/autohiss_basic_map = null //: list(text = list(text))
+	var/list/autohiss_extra_map = null //: list(text = list(text))
+	var/list/autohiss_exempt = null //: list(text)
 
 /datum/species/unathi
 	autohiss_basic_map = list(
@@ -136,11 +136,11 @@ GLOBAL_LIST_INIT(autohiss_choices, build_autohiss_choices())
 		)
 //over.
 
-/datum/species/proc/handle_autohiss(message, datum/language/lang, mode)
+/datum/species/proc/handle_autohiss(message as text, datum/language/lang, mode as num) /*returns: text|list(text)*/
 	return apply_autohiss(message, lang, mode, autohiss_basic_map, autohiss_extra_map, autohiss_exempt)
 
 /// The replacements of a hiss on `message`, unless the language is exempt from it or no spoken language at all.
-/proc/apply_autohiss(message, datum/language/lang, mode, list/basic, list/extra, list/exempt)
+/proc/apply_autohiss(message as text, datum/language/lang, mode as num, list/basic /*: list(text = list(text)) */, list/extra, list/exempt /*: list(text) */) /*returns: text|list(text)*/
 	if(!basic)
 		return message
 	if(lang && (lang.flags & NO_STUTTER))		// Currently prevents EAL, Sign language, and emotes from autohissing

@@ -21,17 +21,17 @@
 // or the activation attaches, silently.
 
 
-GLOBAL_LIST_EMPTY(change_index_by_type) // instance type -> (key -> list of /datum/hook), or FALSE for a type with no on_change
-GLOBAL_ALIST(hook_change_pending) // holder's handle (handle_of) -> list(hook -> TRUE), in the order first marked. Null while nothing is marked: test the var, never length() (an alist's length counts its keys)
-GLOBAL_LIST_EMPTY(change_hop_keys) // far var name -> (hop path text -> number of hooks reading it): the keys whose writes on any entity may matter
+GLOBAL_LIST_EMPTY(change_index_by_type) /* instance type -> (key -> list of /datum/hook), or FALSE for a type with no on_change */ //: list(path = list(text = list(/datum/hook))|num)
+GLOBAL_ALIST(hook_change_pending) /* holder's handle (handle_of) -> list(hook -> TRUE), in the order first marked. Null while nothing is marked: test the var, never length() (an alist's length counts its keys) */ //: alist(num|text = list(/datum/hook = num))
+GLOBAL_LIST_EMPTY(change_hop_keys) /* far var name -> (hop path text -> number of hooks reading it): the keys whose writes on any entity may matter */ //: list(text = list(text))
 
 /datum/rx_state
 	/// hook serial -> the value its last evaluation saw (a boolean for an edge, the raw value for ANY).
-	var/list/change_last
+	var/list/change_last //: list(text = json|path|/datum)
 
 /// on_change(cond, ENTER | EXIT | ANY, parts...). It takes an edge and parts only: a system's reaction to a list of reads, handler(list/keys) once
 /// per drain, is reaction_on_change(reads, PROC_REF(x)) in its reactions() (reactions.dm), a different engine.
-/proc/on_change(cond, edge, ENTRY_SLOTS, at_most = 0 as num, when = null)
+/proc/on_change(cond /*: num|text|/proc|list(text|num|/proc) */, edge as num, ENTRY_SLOTS /*: /datum/entry|list(/datum/entry) */, at_most = 0 as num, when = null) as /datum/entry
 	if(!isnum(edge))
 		declare_report("on_change([cond]): the second argument is the edge (ENTER, EXIT or ANY), got [isnull(edge) ? "null" : "[edge]"]; a reaction with a handler is reaction_on_change(reads, PROC_REF(x))")
 		return null
@@ -45,12 +45,12 @@ GLOBAL_LIST_EMPTY(change_hop_keys) // far var name -> (hop path text -> number o
 	return entry_make(ENTRY_ON_CHANGE, null, list("cond" = cond, "edge" = edge), parts)
 
 /// TRUE for a cond_published() condition: the hook runs when one of its keys is published, with no value to compare.
-/proc/change_is_published(cond)
+/proc/change_is_published(cond /*: num|text|/proc|list(text|num|/proc) */) as num
 	return islist(cond) && length(cond) && cond[1] == COND_PUBLISHED
 
 /// The keys whose publication means `cond` may have changed, for holder E.
 PROC_SUMMARY(/proc/change_read_keys) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/change_read_keys(datum/E, cond, datum/act/A = null, datum/lookup_read_scope/scope = null)
+/proc/change_read_keys(datum/E, cond /*: num|text|/proc|list(text|num|/proc) */, datum/act/A = null, datum/lookup_read_scope/scope = null) as /list /*returns: list(text)*/
 	. = list()
 	if(change_is_published(cond))
 		var/list/keys = cond
@@ -85,12 +85,12 @@ PROC_SUMMARY(/proc/change_read_keys) // vars[] / call() dispatcher: the walk can
 			. |= read
 
 /// The type half of change_read_keys() for a text condition: list(it is a var of the type, the keys its setter and its generated reads give).
-DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_read_keys), SC_NEVER)
+DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_read_keys), SC_NEVER) //: list(text = list(text))
 
-/proc/build_change_text_read_keys(datum/E, cond)
+/proc/build_change_text_read_keys(datum/E, cond as text) as /list /*returns: tuple(num, list(text))*/
 	if(cond in E.vars)
 		return list(TRUE, list())
-	var/list/keys = list()
+	var/list/keys /*: list(text) */ = list()
 	if(hascall(E, "__setter_[cond]"))
 		keys |= list(cond)
 	for(var/read in stat_generated_table_reads(E.type, cond))
@@ -99,11 +99,11 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 	return list(FALSE, keys)
 
 /// Whether a generated read is a key of the holder itself (not a hop through another entity, not a namespaced key other than a capability key).
-/proc/change_read_key_kept(read)
+/proc/change_read_key_kept(read as text) as num
 	return !findtext(read, ".") && (!findtext(read, ":") || findtext(read, "capkey:") == 1)
 
 /// The value the hook's condition or key has on E now: a boolean for an edge hook, the raw value for ANY.
-/proc/change_value(datum/E, datum/hook/H, datum/act/eval/shared = null)
+/proc/change_value(datum/E, datum/hook/H, datum/act/eval/shared = null) /*returns: json|path|/datum*/
 	var/cond = H.entry.args["cond"]
 	var/edge = H.entry.args["edge"]
 	if(change_is_published(cond))
@@ -130,7 +130,7 @@ DECLARE_SHARED_CACHE(change_text_read_keys, GLOBAL_PROC_REF(build_change_text_re
 
 /// A condition (a var, an id, a tree, a proc of the holder) evaluated now. A proc gets a pooled eval context.
 PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/change_condition(datum/E, cond, datum/act/eval/shared = null)
+/proc/change_condition(datum/E, cond /*: num|text|/proc|list(text|num|/proc) */, datum/act/eval/shared = null) /*returns: json|path|/datum*/
 	if(islist(cond) && length(cond) && cond[1] == COND_PROC) // proc_value() / when_proc =: the holder's proc
 		cond = cond[2]
 		if(shared) // the caller's context for this holder (a baseline of every hook it has): one take and release for the run
@@ -146,8 +146,8 @@ PROC_SUMMARY(/proc/change_condition) // vars[] / call() dispatcher: the walk can
 /// "terminal.charge": the value at the end of a path of hops (relation vars, `loc`, the turf and area hops: hop_step(), refs/hops.dm); null where
 /// the far end lacks the var.
 PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/change_walk(datum/E, path)
-	var/list/segments = splittext(path, ".")
+/proc/change_walk(datum/E, path as text) /*returns: json|path|/datum*/
+	var/list/segments /*: list(text) */ = splittext(path, ".")
 	var/walk = E
 	for(var/segment in segments)
 		if(!isdatum(walk))
@@ -158,8 +158,8 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 // ---- registration ----
 
 /// The static change index of E's type: key -> hooks. FALSE when the type declares no on_change.
-/proc/change_index_of(datum/E)
-	if(!GLOB.change_index_by_type)
+/proc/change_index_of(datum/E) /*returns: num|list(text = list(/datum/hook))*/
+	if(!GLOB?.change_index_by_type)
 		return FALSE // the globals are still being built
 	var/known = GLOB.change_index_by_type[E.type]
 	if(!isnull(known))
@@ -184,7 +184,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	return GLOB.change_index_by_type[E.type]
 
 /// The reads the generator recorded for the handler of published hook H on E's type (reaction_reads() entries of generated_reads()): keys.
-/proc/change_generated_reads(datum/E, datum/hook/H)
+/proc/change_generated_reads(datum/E, datum/hook/H) as /list /*returns: list(text)*/
 	. = list()
 	var/list/handlers = list()
 	for(var/datum/entry/part in H.entry.children)
@@ -201,7 +201,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 
 /// TRUE when a published on_change hook of E's type has `handler` as its then() (the reads the generator found for it feed that hook, not the legacy
 /// reaction table).
-/proc/change_handler_declared(datum/E, handler)
+/proc/change_handler_declared(datum/E, handler /*: /proc|text */) as num
 	var/datum/type_table/T = table_of(E)
 	if(T == table_empty())
 		return TRUE // the declarations are still being built: nothing can be said yet
@@ -214,7 +214,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	return FALSE
 
 /// A hook reads `cond`: when it is a hop path ("terminal.charge"), its last segment becomes a key whose writes are published everywhere.
-/proc/change_hop_register(cond, delta = 1 as num)
+/proc/change_hop_register(cond as text, delta = 1 as num) as null
 	if(!istext(cond))
 		return
 	var/dot = findtext(cond, ".")
@@ -234,10 +234,11 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	else
 		paths -= cond
 		if(!length(paths))
-			GLOB.change_hop_keys -= last
+			if(GLOB.change_hop_keys)
+				GLOB.change_hop_keys -= last
 
 /// TRUE when a type-level on_change of E's type reads `key` (rx_readers() asks, so state_changed() publishes it).
-/proc/hooks_watching(datum/E, key)
+/proc/hooks_watching(datum/E, key as text) as num
 	if(!islist(GLOB?.change_index_by_type))
 		return FALSE
 	if(GLOB.change_hop_keys[key])
@@ -248,7 +249,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	return index ? !!index[key] : FALSE
 
 /// `key` of E was published: the on_change hooks that read it are marked for the next drain point.
-/proc/hooks_change_published(datum/E, key)
+/proc/hooks_change_published(datum/E, key as text) as null
 	var/index = GLOB.change_index_by_type[E.type]
 	if(isnull(index))
 		index = change_index_of(E)
@@ -263,14 +264,14 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 
 /// `key` of E, the far end of a hop path some hook reads, was published: the entities that reach E along such a path are found by walking the
 /// relations back (rel_sources), and each one's hooks that read that path are marked for the next drain point.
-/proc/hooks_change_hop_published(datum/E, key)
+/proc/hooks_change_hop_published(datum/E, key as text) as null
 	for(var/path_text in GLOB.change_hop_keys[key])
-		var/list/path = splittext(path_text, ".")
+		var/list/path /*: list(text) */ = splittext(path_text, ".")
 		path.len-- // the far var itself
 		var/list/frontier = list(E)
 		for(var/i in length(path) to 1 step -1)
 			var/segment = path[i]
-			var/list/next_frontier = list()
+			var/list/next_frontier /*: list(/datum) */ = list()
 			for(var/datum/at as anything in frontier)
 				// What reaches `at` through the segment: the sources of a relation, what is inside it for `loc`, what stands on it or is in it for
 				// the turf and area hops (hop_sources(), refs/hops.dm).
@@ -290,7 +291,7 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 				if(H.kind == HOOK_CHANGE && H.entry.args["cond"] == path_text && H.activation && !H.activation.dead && H.activation.runs)
 					hook_change_pend(reader, H)
 
-/proc/hook_change_pend(datum/E, datum/hook/H)
+/proc/hook_change_pend(datum/E, datum/hook/H) as null
 	var/handle = handle_of(E)
 	var/list/per = ALAZYACCESS(GLOB.hook_change_pending, handle)
 	if(!per)
@@ -299,18 +300,18 @@ PROC_SUMMARY(/proc/change_walk) // vars[] / call() dispatcher: the walk cannot e
 	per[H] = TRUE
 
 /// Type-level on_change baselines hooks_change_baseline() did not take (ANY on a plain var): a boot-cost counter for tests and profiling.
-GLOBAL_VAR_INIT(change_baselines_skipped, 0)
+GLOBAL_VAR_INIT(change_baselines_skipped, 0) //: num|null
 
 /// Whether hook H on E needs the value at init to compare later: every edge hook, published conditions aside, and an ANY hook whose condition is
 /// not a plain var holding a non-list (a proc, a path, a stat, a list var whose ops publish without the list changing identity).
-/proc/change_needs_baseline(datum/E, datum/hook/H)
+/proc/change_needs_baseline(datum/E, datum/hook/H) as num
 	var/cond = H.entry.args["cond"]
 	if(H.entry.args["edge"] != ANY || !istext(cond) || findtext(cond, ".") || !(cond in E.vars))
 		return TRUE
 	return islist(E.get_var_by_name(cond))
 
 /// Takes the baseline of E's type-level on_change hooks (called when the holder initializes), silently.
-/proc/hooks_change_baseline(datum/E)
+/proc/hooks_change_baseline(datum/E) as null
 	var/index = change_index_of(E)
 	if(!index)
 		return
@@ -337,17 +338,28 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 		throw fault
 	shared?.release()
 	// What the init's own writes marked is moot: the baseline is the value now, so nothing is owed a first run.
-	if(GLOB.hook_change_pending)
-		GLOB.hook_change_pending -= handle_of(E)
+	GLOB.hook_change_pending?.Remove(handle_of(E))
 
 /// The drain: each marked (holder, hook) is evaluated once; an edge or a changed value runs the hook's parts. The drain shares the simulation lane's
 /// budget with the stat drain (GLOB.stat_tick_spent): when the next hook does not fit, the hooks not yet run are carried, in their order and ahead of
 /// whatever was marked meanwhile, to the next drain point, so a cascade of power changes spreads over ticks instead of stalling one. Every marked
 /// (holder, hook) is still evaluated exactly once per marking. `fresh` starts the budget whole (a direct call); the kernel's drain point passes FALSE.
-/proc/hooks_drain_changes(fresh = TRUE as num)
+/proc/hooks_drain_changes(fresh = TRUE as num) as null
+	var/charge_started = stat_charge_begin()
 	if(fresh)
 		GLOB.stat_tick_spent = 0
 	var/budget = stat_lane_budget(LANE_SIMULATION)
+	// Share a busy kernel pass with marked stats. Unused time is available
+	// to reactions again once the stat queue empties.
+	if(!fresh && length(GLOB.stat_marked))
+		budget = max(STAT_EVAL_CHARGE, budget * 0.5)
+	// Later drain points share this pass's charge even after stats empty.
+	// Leave the pending batch in place until at least one evaluation fits.
+	if(GLOB.stat_tick_spent && GLOB.stat_tick_spent + STAT_EVAL_CHARGE > budget)
+		if(GLOB.hook_change_pending)
+			GLOB.stat_spills++
+			TEST_REC_SPILL("on_change: no remaining share")
+		return
 	var/depth = GLOB.act_depth
 	var/chain_len = length(GLOB.act_chain)
 	var/passes = 0
@@ -355,9 +367,11 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 		passes++
 		var/alist/batch = GLOB.hook_change_pending
 		GLOB.hook_change_pending = null
-		var/handle_index = 0
+		// RustyDream snapshots all keys on loop entry. Remember this prefix
+		// while draining so a spill never enumerates the backlog again.
+		var/list/visited = list()
 		for(var/handle in batch)
-			handle_index++
+			visited += handle
 			var/datum/E = handle_get(handle)
 			if(QDELETED(E))
 				continue
@@ -371,13 +385,12 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 				var/spent = GLOB.stat_tick_spent
 				// The first evaluation of a drain always runs (a budget smaller than one evaluation still makes progress).
 				if(spent && spent + STAT_EVAL_CHARGE > budget)
-					hooks_carry_rest(batch, handle_index, hook_index)
+					hooks_carry_rest(batch, visited, handle, hook_index)
 					GLOB.stat_spills++
-					TEST_REC_SPILL("on_change: [length(GLOB.hook_change_pending)] holder(s) carried at pass [passes]")
+					TEST_REC_SPILL("on_change: carried at pass [passes] after [length(visited)] completed holder(s)")
 					if(drain_spill_log_due("on_change")) // the holder count is an O(n) alist length: counted only for a line that is written
 						drain_spill_log("on_change", "ACT: the on_change drain spent its budget of [budget]us; [length(GLOB.hook_change_pending)] holder(s) resume at the next drain point (first: [E.type] [H.entry ? copytext(H.entry.sig, 1, 100) : H.type])")
 					return
-				var/charge_started = stat_charge_begin()
 				var/hook_started = TICK_USAGE
 				var/hook_ledger = km_ledger_enter(KM_CAT_ON_CHANGE, E.type, H.entry || H.type)
 				try
@@ -390,15 +403,16 @@ GLOBAL_VAR_INIT(change_baselines_skipped, 0)
 				km_ledger_leave(hook_ledger)
 				KM_SLOW_INNER(hook_started, "on_change [E.type] [H.entry ? copytext(H.entry.sig, 1, 100) : H.type]")
 				GLOB.stat_tick_spent = spent + stat_charge_end(charge_started)
+				charge_started = stat_charge_begin()
 	if(GLOB.hook_change_pending)
 		log_world("ACT: the on_change drain stopped after [DRAIN_MAX_PASSES] passes with [length(GLOB.hook_change_pending)] holder(s) still marked (a hook keeps writing what another hook watches); they wait for the next drain point")
 
 /// Source -> list(time of the next line, spills not yet in a line). A busy station spills the budget on most ticks of a brownout, and a line per spill
 /// (7000 in 50 minutes) cost more than it told: one line per source per DRAIN_SPILL_LOG_INTERVAL says how many spills it stands for.
-GLOBAL_LIST_EMPTY(drain_spill_state)
+GLOBAL_LIST_EMPTY(drain_spill_state) //: list(text = list(num))
 
 /// Whether drain_spill_log() for `source` writes a line now; when it does not, the spill is counted for the next line.
-/proc/drain_spill_log_due(source)
+/proc/drain_spill_log_due(source as text) as num
 	var/list/state = GLOB.drain_spill_state[source]
 	if(!state || state[1] <= TIME_NOW(CLOCK_WORLD))
 		return TRUE
@@ -406,7 +420,7 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	return FALSE
 
 /// Logs `line` for a spilled budget of `source` at most once per DRAIN_SPILL_LOG_INTERVAL; the line says how many spills happened since the last one.
-/proc/drain_spill_log(source, line)
+/proc/drain_spill_log(source as text, line as text) as null
 	var/list/state = GLOB.drain_spill_state[source]
 	if(!state)
 		state = list(0, 0)
@@ -419,28 +433,15 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	log_world("[line] ([state[2]] spill\s of the [source] budget since the last line)")
 	state[2] = 0
 
-/// The budget ran out at hook `hook_index` of holder `handle_index` of `batch`: that hook and everything after it go back to the pending marks, ahead of
-/// what was marked while the drain ran (a hook already pending for the same holder is one mark, not two).
-/// The batch itself becomes the rest: the holders already drained leave it and the stopped holder keeps its hooks from `hook_index` on, so a spill
-/// costs what the drain ran plus what was marked meanwhile, not the whole backlog (rebuilding a 35 k holder batch on each of ~560 boot spills was 30 s).
-/proc/hooks_carry_rest(alist/batch, handle_index, hook_index)
-	var/list/done = list()
-	var/at = 0
-	var/stopped
-	for(var/handle in batch)
-		if(++at < handle_index)
-			done += handle
-			continue
-		stopped = handle
-		break
-	for(var/handle in done)
-		batch -= handle
-	if(!isnull(stopped) && hook_index > 1)
+/// The last visited holder still has at least the hook that blocked.
+/// Keep it ahead of new marks and drop completed holders in one subtraction.
+/proc/hooks_carry_rest(alist/batch, list/visited, stopped, hook_index as num) as null
+	visited.len--
+	if(length(visited))
+		batch -= visited
+	if(hook_index > 1)
 		var/list/hooks = batch[stopped]
-		if(length(hooks) >= hook_index)
-			batch[stopped] = hooks.Copy(hook_index)
-		else
-			batch -= stopped
+		batch[stopped] = hooks.Copy(hook_index)
 	var/alist/newer = GLOB.hook_change_pending
 	if(newer)
 		for(var/handle in newer)
@@ -450,15 +451,30 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 					held[H] = TRUE
 			else
 				batch[handle] = newer[handle]
-	var/any = FALSE
-	for(var/handle in batch) // not length(): an alist's length walks every key
-		any = TRUE
-		break
-	GLOB.hook_change_pending = any ? batch : null
+	GLOB.hook_change_pending = batch
+
+/// For a drift report: each type-level on_change hook of E with the value it last acted on, the value now and whether it is marked for the next
+/// drain. A look drawn from a value its hook never acted on shows here as last == now with the look still on the old value.
+/proc/change_hooks_debug(datum/E) as text
+	var/index = change_index_of(E)
+	if(!index)
+		return ""
+	var/list/seen = list()
+	var/list/parts = list()
+	var/list/pending = GLOB.hook_change_pending ? ALAZYACCESS(GLOB.hook_change_pending, handle_of(E)) : null
+	for(var/key in index)
+		for(var/datum/hook/H as anything in index[key])
+			if(H in seen)
+				continue
+			seen += H
+			var/id = "[H.serial]"
+			var/had = E.rx?.change_last && (id in E.rx.change_last)
+			parts += "[H.entry.args["cond"]]: last [had ? E.rx.change_last[id] : "none"], now [change_value(E, H)][pending?[H] ? ", marked" : ""]"
+	return length(parts) ? " on_change hooks: [jointext(parts, "; ")]" : ""
 
 /// Whether the hook marked against E is E's own. A turf that was replaced (ChangeTurf) since the mark is another object of another type behind the
 /// same reference, and a hook of the old type is not its own; a hook an activation brought belongs to its holder.
-/proc/change_hook_applies(datum/E, datum/hook/H)
+/proc/change_hook_applies(datum/E, datum/hook/H) as num
 	if(H.activation)
 		return TRUE
 	var/index = change_index_of(E)
@@ -469,7 +485,7 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 			return TRUE
 	return FALSE
 
-/proc/hook_change_eval(datum/E, datum/hook/H)
+/proc/hook_change_eval(datum/E, datum/hook/H) as null
 	var/datum/rx_state/rx = rx_of(E)
 	var/id = "[H.serial]"
 	var/now = change_value(E, H)
@@ -496,7 +512,7 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	A.outcome = ACT_COMMITTED
 	hook_context(A, H)
 	var/depth = GLOB.act_depth
-	GLOB.act_chain += "on_change:[E.type]"
+	LAZYADD(GLOB.act_chain, "on_change:[E.type]")
 	try
 		hook_run_parts(H, A, H.entry.children)
 	catch(var/exception/e)
@@ -529,7 +545,8 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	for(var/datum/hook/H as anything in holder.rx.hooks.Copy())
 		if(H.activation != A || H.source_entry != E)
 			continue
-		holder.rx.hooks -= H
+		if(holder.rx.hooks)
+			holder.rx.hooks -= H
 		holder.rx.set_hooks_generation(holder.rx.hooks_generation + 1)
 		for(var/key in H.reads)
 			rx_watch_adjust(holder, key, -1)
@@ -540,10 +557,10 @@ GLOBAL_LIST_EMPTY(drain_spill_state)
 	if(!length(holder.rx.hooks))
 		holder.rx.hooks = null
 
-/proc/hook_change_make(datum/activation/A, datum/entry/E, datum/centry/C)
+/proc/hook_change_make(datum/activation/A, datum/entry/E, datum/centry/C) as /datum/hook
 	var/datum/hook/H = hook_make(HOOK_CHANGE, null, E, E, C, A, 1000000 + A.serial * 1000 + ++GLOB.hook_serial % 1000)
 	return H
 
 /datum/hook
 	/// on_change: the keys whose publication re-evaluates it.
-	var/list/reads
+	var/list/reads //: list(list(text|path)|text)

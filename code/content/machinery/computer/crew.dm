@@ -14,7 +14,7 @@ CAPABILITIES(/obj/machinery/computer/crew)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/crew)))
 
 
-/obj/machinery/computer/crew/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/crew/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/machinery/computer/crew)
 	tgui_interact(user)
 	return TRUE
 
-/obj/machinery/computer/crew/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/computer/crew/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/computer/crew/ui_redirect(mob/user)

@@ -4,9 +4,9 @@
 // map time through resolve_loot() (its map_resolver entry) and never becomes a live atom. loot_search_roll() is the tiered roll of a search of a pile (code/library/loot/loot_search.dm).
 
 /// The round's loot seed: every map-time roll is seeded from it and the roll's position and type.
-GLOBAL_VAR_INIT(loot_seed, rand(0, LOOT_HASH_MOD - 1))
+GLOBAL_VAR_INIT(loot_seed, rand(0, LOOT_HASH_MOD - 1)) //: num|null
 /// Runtime rolls mix this serial in, so two runtime rolls on one tile differ.
-GLOBAL_VAR_INIT(loot_roll_serial, 0)
+GLOBAL_VAR_INIT(loot_roll_serial, 0) //: num|null
 
 // ---- declarations ----
 
@@ -19,11 +19,11 @@ GLOBAL_VAR_INIT(loot_roll_serial, 0)
 	/// Percent chance that anything spawns.
 	var/chance = 100 as num
 	/// Entries that always spawn.
-	var/list/all
-	var/hook
+	var/list/all //: list(path|text|/datum/loot_entry)
+	var/hook //: text|/proc|null
 	/// The table roll is fixed per round (LOOT_PER_ROUND): rolling path -> its pick, once made.
 	var/per_round = FALSE as num
-	var/list/round_picks
+	var/list/round_picks //: list(path = path|text|/datum/loot_entry)
 
 	// Search tiers (loot_search()).
 	var/datum/loot_entry/sub/unlucky
@@ -39,7 +39,7 @@ GLOBAL_VAR_INIT(loot_roll_serial, 0)
 	var/self_checked = FALSE as num
 	/// The path of this table whose roll leads back to it, or null: a roll of the table would repeat at the spawn without end, so loot_spawn() spawns
 	/// nothing for it.
-	var/self_roll
+	var/self_roll //: path|null
 
 CAPABILITIES(/datum/loot_decl)
 	owns_one(nameof(main_table), /datum/loot_entry/sub)
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/loot_decl)
 
 
 /// Builds the declaration from its loot() entry (loot_entries.dm): the rows the entry names.
-/datum/loot_decl/proc/build_entry(datum/entry/E)
+/datum/loot_decl/proc/build_entry(datum/entry/E) as num
 	built = TRUE
 	var/list/rows = E.args
 	var/any = FALSE
@@ -62,39 +62,40 @@ CAPABILITIES(/datum/loot_decl)
 	if(rows["table"])
 		rel_set(src, nameof(main_table), new /datum/loot_entry/sub(1, rows["table"]))
 	if(!isnull(rows["count"]))
-		set_count(rows["count"])
+		set_count(num_or_null(rows["count"]))
 	if(!isnull(rows["chance"]))
-		chance = rows["chance"]
-	all = rows["all"]
+		chance = num_or_null(rows["chance"])
+	var/list/all_entries = rows["all"]
+	all = all_entries
 	hook = rows["hook"]
 	per_round = !!rows["per_round"]
 	if(rows["unlucky"])
 		rel_set(src, nameof(unlucky), new /datum/loot_entry/sub(1, rows["unlucky"]))
 	var/list/tier = rows["uncommon"]
 	if(tier)
-		uncommon_chance = tier[1] || 0
+		uncommon_chance = num_or_null(tier[1]) || 0
 		rel_set(src, nameof(uncommon), new /datum/loot_entry/sub(1, tier[2]))
 	tier = rows["rare"]
 	if(tier)
-		rare_chance = tier[1] || 0
+		rare_chance = num_or_null(tier[1]) || 0
 		rel_set(src, nameof(rare), new /datum/loot_entry/sub(1, tier[2]))
-	gamma_chance = rows["gamma_chance"] || 0
+	gamma_chance = num_or_null(rows["gamma_chance"]) || 0
 	var/list/depletion = rows["depletion"]
 	if(depletion)
-		loot_left = depletion[1] || 0
+		loot_left = num_or_null(depletion[1]) || 0
 		delete_on_depletion = !!depletion[2]
 	repeat_search = !!rows["repeat_search"]
 	return TRUE
 
 /// Every path this declaration can create (its tables, tiers and `all` rows, nested entries included).
-/datum/loot_decl/proc/spawned_paths()
+/datum/loot_decl/proc/spawned_paths() as /list /*returns: list(path)*/
 	. = list()
 	for(var/datum/loot_entry/sub/table in list(main_table, unlucky, uncommon, rare))
 		loot_entry_paths(table, .)
 	loot_entry_paths(all, .)
 
 /// Adds to `into` the paths `entry` (a path, an entry datum or a list of them) can create.
-/proc/loot_entry_paths(entry, list/into)
+/proc/loot_entry_paths(entry /*: path|text|/datum/loot_entry|list(path|text|/datum/loot_entry) */, list/into /*: list(path) */) as null
 	if(isnull(entry))
 		return
 	if(ispath(entry))
@@ -119,7 +120,7 @@ CAPABILITIES(/datum/loot_decl)
 
 /// The loot declaration for `path`: a type with a loot() entry or under one that has it. Null when there is none. Built the first time a type of
 /// its table is asked for, and checked then for a roll that comes round to itself (loot_self_check()).
-/proc/loot_decl_for(path) as /datum/loot_decl
+/proc/loot_decl_for(path /*: path|text */) as /datum/loot_decl
 	if(isnull(path))
 		return null
 	var/datum/loot_decl/decl = static_built_of(static_table_of(path), ENTRY_LOOT)
@@ -133,32 +134,32 @@ CAPABILITIES(/datum/loot_decl)
 /datum/loot_entry
 	var/weight = 1 as num
 
-/datum/loot_entry/New(weight)
+/datum/loot_entry/New(weight as num)
 	src.weight = weight
 
 /// Creates this entry's atoms (see loot_emit()).
-/datum/loot_entry/proc/emit(atom/loc, datum/loot_rng/rng, list/direct, list/nested)
+/datum/loot_entry/proc/emit(atom/loc, datum/loot_rng/rng, list/direct /*: list(/atom) */, list/nested /*: list(/atom) */) as null
 	return
 
 /// Every entry spawns.
 /datum/loot_entry/group
-	var/list/entries
+	var/list/entries //: list(path|text|/datum/loot_entry)
 
-/datum/loot_entry/group/New(weight, list/entries)
+/datum/loot_entry/group/New(weight as num, list/entries /*: list(path|text|/datum/loot_entry) */)
 	..()
 	src.entries = entries
 
-/datum/loot_entry/group/emit(atom/loc, datum/loot_rng/rng, list/direct, list/nested)
+/datum/loot_entry/group/emit(atom/loc, datum/loot_rng/rng, list/direct /*: list(/atom) */, list/nested /*: list(/atom) */)
 	for(var/entry in entries)
 		loot_emit(entry, loc, rng, direct, nested)
 
 /// A weighted pick among entries (paths weighted by their assoc value, default 1, or entry datums).
 /datum/loot_entry/sub
-	var/list/entries
-	var/list/weights
+	var/list/entries //: list(path|text|/datum/loot_entry)
+	var/list/weights //: list(num)
 	var/total = 0 as num
 
-/datum/loot_entry/sub/New(weight, list/source)
+/datum/loot_entry/sub/New(weight as num, list/source /*: list(path|text|/datum/loot_entry = num|null) */)
 	..()
 	entries = list()
 	weights = list()
@@ -173,12 +174,12 @@ CAPABILITIES(/datum/loot_decl)
 				entry_weight = 1
 		if(entry_weight <= 0)
 			continue
-		entries += entry
-		weights += entry_weight
-		total += entry_weight
+		LAZYADD(entries, entry)
+		LAZYADD(weights, entry_weight)
+		total += num_or_null(entry_weight)
 
 /// One entry, rolled with rng.
-/datum/loot_entry/sub/proc/pick_entry(datum/loot_rng/rng)
+/datum/loot_entry/sub/proc/pick_entry(datum/loot_rng/rng) /*returns: /datum/loot_entry|path|text|null*/
 	if(!total)
 		return null
 	var/roll = rng.next() * total
@@ -188,27 +189,27 @@ CAPABILITIES(/datum/loot_decl)
 			return entries[i]
 	return entries[length(entries)]
 
-/datum/loot_entry/sub/emit(atom/loc, datum/loot_rng/rng, list/direct, list/nested)
+/datum/loot_entry/sub/emit(atom/loc, datum/loot_rng/rng, list/direct /*: list(/atom) */, list/nested /*: list(/atom) */)
 	loot_emit(pick_entry(rng), loc, rng, direct, nested)
 
 /// A computed list of paths, each weighing the entry's weight.
 /datum/loot_entry/sub/types
 
-/datum/loot_entry/sub/types/New(weight, list/source)
+/datum/loot_entry/sub/types/New(weight as num, list/source /*: list(path) */)
 	..(weight, source)
 	src.weight = weight * length(entries)
 
 /// A stack with an amount.
 /datum/loot_entry/stack
-	var/path
-	var/amount
+	var/path //: path|null
+	var/amount as num|null
 
-/datum/loot_entry/stack/New(weight, path, amount)
+/datum/loot_entry/stack/New(weight as num, path /*: path|null */, amount as num)
 	..()
 	src.path = path
 	src.amount = amount
 
-/datum/loot_entry/stack/emit(atom/loc, datum/loot_rng/rng, list/direct, list/nested)
+/datum/loot_entry/stack/emit(atom/loc, datum/loot_rng/rng, list/direct /*: list(/atom) */, list/nested /*: list(/atom) */)
 	direct += new path(loc, amount)
 
 // ---- seeded rng ----
@@ -219,7 +220,7 @@ CAPABILITIES(/datum/loot_decl)
 	var/s2 = 1 as num
 	var/s3 = 1 as num
 
-/datum/loot_rng/New(seed)
+/datum/loot_rng/New(seed as num)
 	seed = abs(round(seed))
 	s1 = (seed % 30268) + 1
 	s2 = (round(seed / 7) % 30306) + 1
@@ -228,7 +229,7 @@ CAPABILITIES(/datum/loot_decl)
 	next()
 
 /// A float in [0, 1).
-/datum/loot_rng/proc/next()
+/datum/loot_rng/proc/next() as num
 	s1 = (171 * s1) % 30269
 	s2 = (172 * s2) % 30307
 	s3 = (170 * s3) % 30323
@@ -236,18 +237,18 @@ CAPABILITIES(/datum/loot_decl)
 	return sum - round(sum)
 
 /// TRUE with `percent` percent probability.
-/datum/loot_rng/proc/chance(percent)
+/datum/loot_rng/proc/chance(percent /*: num */) as num
 	return next() * 100 < percent
 
 /// A stable hash of a type path (djb2-style, kept under LOOT_HASH_MOD so it stays exact).
-/proc/loot_type_hash(path)
+/proc/loot_type_hash(path /*: path|text */) as num
 	return CACHED(loot_type_hashes, path)
 
-DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC_NEVER)
+DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC_NEVER) //: list(path = num)
 
 /// Computes loot_type_hash()'s value for `path` (its cache builder). A pure table (/loot/...) keeps the text its declaration type had before the tables
 /// became types of their own (/datum/loot_decl/loot/...), so the rolls a round's seed gives are the same as they were.
-/proc/build_loot_type_hash(path)
+/proc/build_loot_type_hash(path /*: path|text */) as num
 	var/text = "[path]"
 	if(ispath(path, /loot))
 		text = "/datum/loot_decl[text]"
@@ -258,7 +259,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 
 /// The rng for a roll of `path` at `loc`: seeded from the round seed, the position and the type,
 /// plus a serial when the roll happens after map load.
-/proc/loot_rng_at(atom/loc, path)
+/proc/loot_rng_at(atom/loc, path /*: path|text */) as /datum/loot_rng
 	var/turf/T = get_turf(loc)
 	var/h = GLOB.loot_seed % LOOT_HASH_MOD
 	h = (h * 31 + (T ? T.x : 0)) % LOOT_HASH_MOD
@@ -276,7 +277,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 /// spawner (read by hooks). Returns every atom created (nested tables included), or null; the
 /// ones this declaration created itself (not nested tables) are also added to `direct_out`.
 /// A path with no declaration is simply created.
-/proc/loot_spawn(path, atom/loc, list/varedits, datum/loot_rng/rng, list/direct_out)
+/proc/loot_spawn(path /*: path|text */, atom/loc, list/varedits /*: list(text = json|path|/file|/icon|/datum) */, datum/loot_rng/rng, list/direct_out /*: list(/atom) */) as /list /*returns: list(/atom/movable)*/
 	var/datum/loot_decl/decl = loot_decl_for(path)
 	if(decl?.self_roll)
 		return null // its roll can make itself again: refused (and warned of) when the declaration was built
@@ -314,7 +315,7 @@ DECLARE_SHARED_CACHE(loot_type_hashes, GLOBAL_PROC_REF(build_loot_type_hash), SC
 
 /// Creates one table entry at `loc`: what it creates itself goes to `direct`; entries with a loot
 /// declaration or a map resolver of their own roll through it, and what they create goes to `nested`.
-/proc/loot_emit(entry, atom/loc, datum/loot_rng/rng, list/direct, list/nested)
+/proc/loot_emit(entry /*: /datum/loot_entry|path|text */, atom/loc, datum/loot_rng/rng, list/direct /*: list(/atom) */, list/nested /*: list(/atom) */) as null
 	if(isnull(entry))
 		return
 	if(istype(entry, /datum/loot_entry))
@@ -352,10 +353,10 @@ CAPABILITIES(/obj/random)
 /// The map resolver of /obj/random: rolls its declaration where the spawner stands and applies the
 /// spawner's mapped offset and direction to what it made. Returns what it created (TRUE-ish for
 /// the map loader even when the roll made nothing: the spawner is resolved either way).
-/proc/resolve_loot(atom/loc, path, list/varedits, datum/loot_rng/rng)
+/proc/resolve_loot(atom/loc, path /*: path */, list/varedits /*: record(drop_get_turf = num|null) */, datum/loot_rng/rng) as /list /*returns: list(/atom/movable)*/
 	var/atom/where = loc
 	if(ispath(path, /obj/random))
-		var/obj/random/P = path
+		var/obj/random/P /*: path /obj/random */ = path
 		if(where && MAP_VAR(P, varedits, drop_get_turf))
 			where = get_turf(where)
 	var/list/direct = list()
@@ -380,7 +381,7 @@ CAPABILITIES(/obj/random)
 /// The tiered roll of a search of `source` (a pile with a loot_search() entry) by `L`, when the search is allowed (loot_rolls(), after the requirements
 /// of loot_search.dm): the chance the table gives, then the searcher is marked, the tier is drawn (unlucky, uncommon, rare, the gamma pool, else the main
 /// table), and what it made is put on the pile's turf. The table and the percent chance a raccoon jumps out are the pile's loot_search() entry.
-/proc/loot_search_roll(obj/structure/source, mob/living/L)
+/proc/loot_search_roll(obj/structure/source, mob/living/L) as null
 	var/table = loot_search_table(source.type)
 	var/wake_chance = loot_search_wake_chance(source.type)
 	var/datum/loot_decl/decl = loot_decl_for(table)
@@ -451,7 +452,7 @@ CAPABILITIES(/obj/random)
 
 /// A unique item from GLOB.unique_gamma_loot (reclaiming one whose holder is gone when the pool
 /// is empty), or a rare-tier item when none is left.
-/proc/loot_produce_gamma(obj/structure/source, datum/loot_decl/decl, datum/loot_rng/rng)
+/proc/loot_produce_gamma(obj/structure/source, datum/loot_decl/decl, datum/loot_rng/rng) as /obj/item
 	var/path = pick_n_take(GLOB.unique_gamma_loot)
 	if(!path)
 		for(var/P in GLOB.allocated_gamma_loot)
@@ -462,7 +463,7 @@ CAPABILITIES(/obj/random)
 				break
 	if(path)
 		var/obj/item/I = new path(source)
-		GLOB.allocated_gamma_loot |= path
+		LAZYOR(GLOB.allocated_gamma_loot, path)
 		SSpois.allocate_gamma_item(I)
 		return I
 	if(decl.rare)
@@ -472,15 +473,16 @@ CAPABILITIES(/obj/random)
 	return null
 
 /// Restores a removed gamma loot item back to the pool.
-/proc/restore_gamma_loot(w_type)
-	GLOB.allocated_gamma_loot -= w_type
+/proc/restore_gamma_loot(w_type /*: path */) as null
+	if(GLOB.allocated_gamma_loot)
+		GLOB.allocated_gamma_loot -= w_type
 	var/obj/item/I = allocated_gamma_item(w_type)
 	if(I)
 		SSpois.release_gamma_item(I)
-	GLOB.unique_gamma_loot += w_type
+	LAZYADD(GLOB.unique_gamma_loot, w_type)
 
 /// The live item spawned for gamma loot path `w_type`, or null (it was deleted, or never spawned).
-/proc/allocated_gamma_item(w_type)
+/proc/allocated_gamma_item(w_type /*: path */) as /obj/item
 	for(var/obj/item/I as anything in SSpois.gamma_items())
 		if(I.type == w_type)
 			return I
@@ -489,7 +491,7 @@ CAPABILITIES(/obj/random)
 /// Looks for a roll of `decl` (asked for as `path`) that comes round to its own table (loot_self_spawners() over every declaration its rows can
 /// reach): warns once and makes loot_spawn() spawn nothing for any type of the table. The reached declarations are built without their own check,
 /// which each gets the first time it is asked for.
-/proc/loot_self_check(datum/loot_decl/decl, path)
+/proc/loot_self_check(datum/loot_decl/decl, path /*: path|text */) as null
 	decl.self_checked = TRUE
 	var/list/decls = list()
 	decls[path] = decl
@@ -514,7 +516,7 @@ CAPABILITIES(/obj/random)
 /// type => the first path in its table whose roll leads back to the type's own table, for each type in `decls` (type => /datum/loot_decl) whose roll can
 /// come round to itself: a spawner that rolls itself again at the spawn repeats without end. A path is followed through its own declaration in `decls`
 /// (a type that inherits a table shares it; a spawner may roll another spawner's different table without a fault).
-/proc/loot_self_spawners(list/decls)
+/proc/loot_self_spawners(list/decls /*: list(path|text = /datum/loot_decl) */) as /list /*returns: list(path = path)*/
 	. = list()
 	var/list/paths_of = list()
 	var/list/on_cycle = list()
@@ -523,7 +525,7 @@ CAPABILITIES(/obj/random)
 		if(decl in on_cycle)
 			continue
 		// every table reachable from this one's rows; this table is on a cycle when it is among them
-		var/list/seen = list()
+		var/list/seen /*: list(/datum/loot_decl) */ = list()
 		var/list/queue = list()
 		queue += loot_decl_paths(decl, paths_of)
 		var/head = 1
@@ -545,7 +547,7 @@ CAPABILITIES(/obj/random)
 			.[type] = on_cycle[decl]
 
 /// The paths `decl` can create, kept in `cache` (decl => paths).
-/proc/loot_decl_paths(datum/loot_decl/decl, list/cache)
+/proc/loot_decl_paths(datum/loot_decl/decl, list/cache /*: list(/datum/loot_decl = list(path)) */) as /list /*returns: list(path)*/
 	var/list/paths = cache[decl]
 	if(isnull(paths))
 		paths = decl.spawned_paths()

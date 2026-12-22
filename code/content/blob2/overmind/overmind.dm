@@ -15,8 +15,8 @@
 	var/last_attack = 0 as num
 	var/datum/blob_type/blob_type = null
 	/// Relation list (REL_LIST): spores and other blob mobs this overmind spawned.
-	var/list/blob_mobs
-	var/list/resource_blobs = list() // ALLOW(instance_list): d: per-mob resource_blobs, filled at runtime; mobs are few
+	var/list/blob_mobs //: list(/mob/living/simple_mob/blob/spore)
+	var/list/resource_blobs = list() /* ALLOW(instance_list): d: per-mob resource_blobs, filled at runtime; mobs are few */ //: list(/obj/structure/blob/resource)
 	var/placed = 0 as num
 	var/ai_controlled = TRUE as num
 	var/auto_pilot = FALSE as num // If true, and if a client is attached, the AI routine will continue running.
@@ -51,35 +51,35 @@ CAPABILITIES(/mob/observer/blob)
 	return default_language()
 
 /// The blob type an overmind is made as (its constructor param), or null for a random one.
-/mob/observer/blob/var/desired_blob_type
+/mob/observer/blob/var/desired_blob_type //: path|null
 
 /// An overmind is numbered (rolls(), before any init code reads its name): "Blob Overmind (417)".
-/mob/observer/blob/proc/roll_overmind_name(datum/roller/R, target)
+/mob/observer/blob/proc/roll_overmind_name(datum/roller/R, target) as text
 	return "[initial(name)] ([R.number(1, 999)])"
 
 /// Its real name is the numbered name it rolled.
-/mob/observer/blob/proc/roll_overmind_real_name(datum/roller/R, target)
+/mob/observer/blob/proc/roll_overmind_real_name(datum/roller/R, target) as text
 	return name
 
 /// The language an overmind speaks when it names none is the one it learned first (knows(default = TRUE)).
-/mob/observer/blob/lifeform_default_language(language)
+/mob/observer/blob/lifeform_default_language(language as text)
 	default_language_static = GLOB.all_languages[language]
 
 /// It takes its blob type's colour, and its core draws the same (a setup() hook, once its blob type exists).
-/mob/observer/blob/proc/tint_overmind()
+/mob/observer/blob/proc/tint_overmind() as null
 	color = blob_type.complementary_color
 	if(blob_core())
 		blob_core().sync_overmind_look() // the core draws the new type's colour
 
 /// The starting blob type (owns_one(starts =)): the one asked for, else any.
-/mob/observer/blob/proc/make_blob_type(current)
-	var/datum/blob_type/BT = desired_blob_type || pick(subtypesof(/datum/blob_type))
+/mob/observer/blob/proc/make_blob_type(current /*: /datum|path|null */) as /datum/blob_type
+	var/datum/blob_type/BT /*: path /datum/blob_type */ = desired_blob_type || pick(subtypesof(/datum/blob_type))
 	return new BT()
 
 REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 
 // its blobs and spores lose their overmind and recolour.
-/mob/observer/blob/on_destroy(force)
+/mob/observer/blob/on_destroy(force as num)
 	for(var/obj/structure/blob/B as anything in REGISTRY_MEMBERS(REGISTRY_BLOBS))
 		if(B && B.overmind == src)
 			rel_clear(B, nameof(B.overmind))
@@ -100,9 +100,9 @@ REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 	. += "Power Stored: [blob_points]/[max_blob_points]"
 	. += "Total Blobs: [REGISTRY_COUNT(REGISTRY_BLOBS)]"
 
-/mob/observer/blob/Move(atom/NewLoc, direct = 0, movetime)
+/mob/observer/blob/Move(atom/NewLoc, direct = 0 as num, movetime as num)
 	if(placed)
-		var/obj/structure/blob/B = (locate_in_list(view("5x5", NewLoc), /obj/structure/blob))
+		var/obj/structure/blob/B = (locate_in_list(exterior_seen("5x5", NewLoc), /obj/structure/blob))
 		if(B)
 			forceMove(NewLoc)
 			return TRUE
@@ -115,7 +115,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 		forceMove(NewLoc)
 		return TRUE
 
-/mob/observer/blob/proc/add_points(points)
+/mob/observer/blob/proc/add_points(points as num) as null
 	set_blob_points(between(0, blob_points + points, max_blob_points))
 
 /mob/observer/blob/upkeep()
@@ -128,7 +128,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 			if(!auto_factory() && !auto_resource())
 				auto_node()
 
-/mob/observer/blob/say(message, datum/language/speaking = null, whispering = 0)
+/mob/observer/blob/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	message = sanitize(message)
 
 	if(!message)
@@ -171,12 +171,12 @@ REGISTRY_MEMBERSHIP(/mob/observer/blob, REGISTRY_OVERMINDS)
 			custom_emote(VISIBLE_MESSAGE, "[pick(S.speaking.signlang_verb)].")
 
 	for(var/mob/M in listening)
-		if(get_dist(M, src) <= world.view || (M.stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat)))
+		if(exterior_dist(M, src) <= world.view || (M.stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat)))
 			M.hear_say(message_pieces, "conveys", (mob_rules_of(M).faction == blob_type.faction), src)
 
 	//Object message delivery
 	for(var/obj/O in listening_obj)
-		var/dst = get_dist(get_turf(O),get_turf(src))
+		var/dst = exterior_dist(get_turf(O),get_turf(src))
 		if(dst <= world.view)
 			O.hear_talk(src, message_pieces, "conveys")
 

@@ -1,31 +1,35 @@
 /// Multiz support override for CanZPass
-/turf/proc/CanZPass(atom/A, direction, recursive = FALSE)
+/turf/proc/CanZPass(atom/A, direction as num, recursive = FALSE as num) as num
 	if(recursive)
 		return FALSE
-	if(z == A.z) //moving FROM this turf
+	var/from_here = z == A.z
+	if(length(GLOB.exterior_route_levels))
+		from_here = A.z && !deck_dz_of(src, A) // two decks' pages may share a backing level: the canonical deck says which is which
+	if(from_here) //moving FROM this turf
 		return direction == UP //can't go below
 	else
 		if(direction == UP) //on a turf below, trying to enter
 			return FALSE
 		if(direction == DOWN) //on a turf above, trying to enter
-			var/turf/above = GetAbove(src)
+			// With a route live, edge_target(): on an exterior page the canonical cell of the deck above (GetAbove() reads only the deck links).
+			var/turf/above = length(GLOB.exterior_route_levels) ? SSmapping.edge_target(src, UP)[2] : GetAbove(src)
 			return !density && above?.CanZPass(A, direction, TRUE) // do not call the function again, only accept overrides that return TRUE for a direction
 
 /// Multiz support override for CanZPass
-/turf/simulated/open/CanZPass(atom, direction)
+/turf/simulated/open/CanZPass(atom /*: /atom */, direction as num)
 	return TRUE
 
 /// Multiz support override for CanZPass
-/turf/space/CanZPass(atom, direction)
+/turf/space/CanZPass(atom /*: /atom */, direction as num)
 	return TRUE
 
 /// The turf `T` in direction `dir` from this one is being deleted.
-/turf/proc/multiz_turf_del(turf/T, dir)
+/turf/proc/multiz_turf_del(turf/T, dir as num) as null
 	if(z_transparency && dir == DOWN)
 		z_transparency_update()
 
 /// A new turf `T` appeared in direction `dir` from this one.
-/turf/proc/multiz_turf_new(turf/T, dir)
+/turf/proc/multiz_turf_new(turf/T, dir as num) as null
 	if(z_transparency && dir == DOWN)
 		z_transparency_update()
 
@@ -62,8 +66,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/openspace_backdrop)
 	can_start_dirty = FALSE
 
 
-/turf/simulated/open/proc/assert_has_below()
-	ASSERT(HasBelow(z))
+/// A level below it: a deck link (HasBelow()), or on a page of the live route the deck below (resident or not yet).
+/turf/simulated/open/proc/assert_has_below() as null
+	ASSERT(HasBelow(z) || exterior_below(src) || exterior_below_waits(src))
 
 /turf/simulated/open/runtime_after_init()
 	return TRUE
@@ -77,7 +82,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/openspace_backdrop)
 	..()
 	mover.fall()
 
-/turf/simulated/open/proc/update()
+/turf/simulated/open/proc/update() as null
 	for(var/atom/movable/A in turf_contents_of_type(src, /atom/movable))
 		A.fall()
 
@@ -86,7 +91,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/openspace_backdrop)
 	. = ..()
 	source.fall()
 
-/turf/simulated/open/examine(mob/user, distance, infix, suffix)
+/turf/simulated/open/examine(mob/user, distance as num, infix as text, suffix as text)
 	. = ..()
 	if(Adjacent(user))
 		var/depth = 1
@@ -101,9 +106,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/atom/movable/openspace_backdrop)
 		look.overlay(spill_image)
 	look.overlay(GLOB.openspace_backdrop_one_for_all) //Special grey square for projecting backdrop darkness filter on it.
 
-/turf/simulated/open/edges_changed(mask)
+/turf/simulated/open/edges_changed(mask /*: num */)
 	..()
-	var/list/spill = edge_spill_overlays()
+	var/list/spill /*: list(/image|null) */ = edge_spill_overlays()
 	if(!same_images(edge_spill, spill))
 		set_edge_spill(spill)
 
@@ -113,7 +118,7 @@ CAPABILITIES(/turf/simulated/open)
 	op("open_space_build", item(/obj/item), label("Build"), then(PROC_REF(open_space_build)))
 
 /// Old attackby, a straight copy from space: rods build a lattice, tiles plate it, cable is laid.
-/turf/simulated/open/proc/open_space_build(datum/act/op/A)
+/turf/simulated/open/proc/open_space_build(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	if (istype(C, /obj/item/stack/rods))
@@ -193,7 +198,7 @@ CAPABILITIES(/turf/simulated/open)
 // TG's icon blending method because I don't want to redo all the icon states AAA
 
 //Redefinitions of the diagonal directions so they can be stored in one var without conflicts
-/turf/simulated/floor/glass/proc/blend_icons()
+/turf/simulated/floor/glass/proc/blend_icons() as null
 	var/new_junction = NONE
 
 	for(var/direction in GLOB.cardinal) //GLOB.cardinal case first.

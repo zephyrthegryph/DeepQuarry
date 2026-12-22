@@ -111,7 +111,7 @@ CAPABILITIES(/obj/item/integrated_circuit/reagent/injector)
 
 
 /// The injection, 3 seconds after do_work() announced it.
-/obj/item/integrated_circuit/reagent/injector/proc/inject_mob(mob/living/L)
+/obj/item/integrated_circuit/reagent/injector/proc/inject_mob(mob/living/L) as null
 	if(!L || L.inject_refusal(null)) // No error message on second check
 		activate_pin(3)
 		return

@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/spell/track)
 	var/list/object_choices = REGISTRY_COPY(REGISTRY_TECHNOMANCER_BELONGINGS)
 	if(check_for_scepter())
 		can_track_non_allies = 1
-	var/list/mob_choices = list()
+	var/list/mob_choices /*: list(/mob/living) */ = list()
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(!is_ally(L) && !can_track_non_allies)
 			continue
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/spell/track)
 		mob_choices += L
 	open_request(src, /datum/prompt/choice/technomancer_track_target, PROC_REF(track_target_chosen), answerer = user, title = "Tracking", question = "Decide what or who to track.", choices = (object_choices + mob_choices))
 
-/obj/item/spell/track/proc/track_target_chosen(datum/act/request/context)
+/obj/item/spell/track/proc/track_target_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	if(context.answer.value)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/spell/track)
 		track()
 
 /// every() while tracking: point towards the tracked thing.
-/obj/item/spell/track/proc/track(datum/act/timer/A)
+/obj/item/spell/track/proc/track(datum/act/timer/A) as null
 	if(!tracked())
 		set_icon_state("track_unknown")
 
@@ -65,9 +65,9 @@ CAPABILITIES(/obj/item/spell/track)
 		set_icon_state("track_unknown")
 
 	else
-		set_dir(get_dir(src,get_turf(tracked())))
+		set_dir(exterior_get_dir(src,get_turf(tracked())))
 
-		switch(get_dist(src,get_turf(tracked())))
+		switch(exterior_dist(src,get_turf(tracked())))
 			if(0)
 				set_icon_state("track_direct")
 			if(1 to 8)
@@ -82,6 +82,7 @@ CAPABILITIES(/obj/item/spell/track)
 	return tracked
 
 /datum/prompt/choice/technomancer_track_target
+	value = null //: /atom/movable|null
 	timeout = 0
 	recheck_on_open = TRUE
 	ask_flags = ASK_CARRIED | ASK_CAPABLE

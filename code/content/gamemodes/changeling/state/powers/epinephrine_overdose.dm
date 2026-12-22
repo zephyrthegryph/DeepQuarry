@@ -18,7 +18,7 @@
 	factors = alist(STAT_DISABLE_DURATION = 0)
 
 //Recover from stuns.
-/mob/proc/changeling_epinephrine_overdose()
+/mob/proc/changeling_epinephrine_overdose() as num
 
 	var/datum/changeling/changeling = changeling_power(30,0,100,UNCONSCIOUS)
 	if(!changeling)

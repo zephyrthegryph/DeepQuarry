@@ -14,7 +14,7 @@
 	var/proj_trail_lifespan = 0 as num //deciseconds
 	var/proj_trail_icon = 'icons/obj/wizard.dmi'
 	var/proj_trail_icon_state = "trail" as text
-	var/list/trails
+	var/list/trails //: list(/obj/effect)
 
 CAPABILITIES(/obj/item/projectile/spell_projectile)
 	owns_many(nameof(trails))
@@ -30,10 +30,10 @@ CAPABILITIES(/obj/item/projectile/spell_projectile)
 		trail.set_density(FALSE)
 		after(src, proj_trail_lifespan, PROC_REF(expire_trail), with = list(trail)) // our Destroy() takes the trails with us
 
-/obj/item/projectile/spell_projectile/proc/expire_trail(obj/effect/trail)
+/obj/item/projectile/spell_projectile/proc/expire_trail(obj/effect/trail) as null
 	rel_remove(src, nameof(trails), trail) // disposes of it
 
-/obj/item/projectile/spell_projectile/proc/prox_cast(list/targets)
+/obj/item/projectile/spell_projectile/proc/prox_cast(list/targets) as null
 	if(loc)
 		carried().prox_cast(targets, src)
 		spent(src)

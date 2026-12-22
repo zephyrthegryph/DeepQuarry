@@ -25,12 +25,12 @@
 /// Also, strength is how much radiation the target will get if they fail their RNG check / linger for too long.
 /proc/radiation_pulse(
 	atom/source,
-	max_range,
-	threshold,
-	chance = DEFAULT_RADIATION_CHANCE,
-	minimum_exposure_time = 0,
-	strength = 100
-)
+	max_range /*: num */,
+	threshold /*: num */,
+	chance /*: num */ = DEFAULT_RADIATION_CHANCE,
+	minimum_exposure_time /*: num */ = 0,
+	strength /*: num */ = 100
+) as num
 	if(!SSradiation.is_enabled())
 		return
 
@@ -50,27 +50,27 @@
 /datum/radiation_pulse_information
 	/// The pulse source: a relation view (named source_ref for radiation_service.dm, which reads it).
 	var/atom/source_ref
-	var/max_range
-	var/threshold
-	var/chance
-	var/minimum_exposure_time
-	var/strength
+	var/max_range //: num|null
+	var/threshold //: num|null
+	var/chance //: num|null
+	var/minimum_exposure_time //: num|null
+	var/strength //: num|null
 	/// Targets on the source's z-level, set when the pulse is traced.
-	var/list/targets
+	var/list/targets //: list(/atom)
 	/// Path transmission to each of `targets` (-1 = out of range); null until traced.
-	var/list/transmissions
+	var/list/transmissions //: list(text)
 	/// Index into `targets` of the next one to apply.
 	var/next_target = 1 as num
 
 /// How many targets this pulse still has to visit.
-/datum/radiation_pulse_information/proc/remaining_targets()
+/datum/radiation_pulse_information/proc/remaining_targets() as num
 	return max(length(targets) - next_target + 1, 0)
 
 /// Sets rad_insulation and marks the shielding layer dirty if the value changed. The registered setter of
 /// rad_insulation (admin var edits and tracked_lint go through it); the batch flush to Rust stays in the radiation
 /// world service (flush_shielding), one FFI call for every dirty turf.
 SETTER(/atom, rad_insulation)
-/atom/proc/set_rad_insulation(new_insulation as num)
+/atom/proc/set_rad_insulation(new_insulation as num) as null
 	if(rad_insulation == new_insulation)
 		return
 	rad_insulation = new_insulation
@@ -79,18 +79,18 @@ SETTER(/atom, rad_insulation)
 
 /// Radiation transmission of `material_id` (a MAT_* name) at `thickness_mm`,
 /// or `fallback` when the material is unknown.
-/proc/material_rad_insulation(material_id, thickness_mm, fallback = RAD_NO_INSULATION)
+/proc/material_rad_insulation(material_id as text, thickness_mm as num, fallback = RAD_NO_INSULATION as num) as num
 	var/datum/material/M = material_id ? get_material_by_name(material_id) : null
 	return M ? M.radiation_transmission(thickness_mm) : fallback
 
 /// Declared shielding: an atom whose `rad_shield_material` is set derives its
 /// insulation from that material at `rad_shield_thickness_mm`.
-/atom/proc/apply_rad_shield_material()
+/atom/proc/apply_rad_shield_material() as null
 	if(shielding_of(src).rad_material)
 		set_rad_insulation(material_rad_insulation(shielding_of(src).rad_material, shielding_of(src).rad_thickness_mm, rad_insulation))
 
 /// A simulated turf that stops radiation tells the pulses so once it is made.
-/turf/simulated/proc/rad_shielding_start()
+/turf/simulated/proc/rad_shielding_start() as null
 	if(rad_insulation != RAD_NO_INSULATION)
 		RAD_SHIELDING_CHANGED(src)
 
@@ -99,7 +99,7 @@ SETTER(/atom, rad_insulation)
 
 /// Gets the perceived "danger" of radiation pulse, given the threshold to the target.
 /// Returns a RADIATION_DANGER_* define, see [code/__DEFINES/radiation.dm]
-/proc/get_perceived_radiation_danger(datum/radiation_pulse_information/pulse_information, insulation_to_target)
+/proc/get_perceived_radiation_danger(datum/radiation_pulse_information/pulse_information, insulation_to_target as num) as num
 	if (insulation_to_target > pulse_information.threshold)
 		// We could get irradiated! The only thing stopping us now is chance, so scale based on that.
 		if (pulse_information.chance >= EXTREME_RADIATION_CHANCE)
@@ -115,8 +115,8 @@ SETTER(/atom, rad_insulation)
 
 /// A common proc used to emit /datum/notice/atom_propagate_rad_pulse on adjacent atoms
 /// Only used for uranium (false/tram)walls to spread their radiation pulses
-/atom/proc/propagate_radiation_pulse()
-	for(var/atom/atom in orange(1,src))
+/atom/proc/propagate_radiation_pulse() as null
+	for(var/atom/atom in exterior_orange(1,src))
 		PUBLISH(atom, atom_propagate_rad_pulse, pulse_source = src)
 
 #undef MEDIUM_RADIATION_THRESHOLD_RANGE

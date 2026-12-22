@@ -32,15 +32,15 @@ log transactions
 	var/view_screen = NO_SCREEN as num
 
 
-/obj/machinery/atm/proc/assign_machine_id(datum/act/timer/A)
+/obj/machinery/atm/proc/assign_machine_id(datum/act/timer/A) as null
 	set_machine_id("[station_name()] RT #[GLOB.num_financial_terminals++]")
 
 
 /// Has mains power (NOPOWER clear); the timers and cash dispensing only run while it does.
-/obj/machinery/atm/proc/has_mains_power()
+/obj/machinery/atm/proc/has_mains_power() as num
 	return !power_lost()
 
-/obj/machinery/atm/proc/work_step(datum/act/timer/A)
+/obj/machinery/atm/proc/work_step(datum/act/timer/A) as num
 	if(ticks_left_timeout > 0)
 		ticks_left_timeout--
 		if(ticks_left_timeout <= 0)
@@ -60,7 +60,7 @@ log transactions
 	if(ticks_left_timeout <= 0 && ticks_left_locked_down <= 0 && !(locate_within(src, /obj/item/spacecash)))
 		return PROCESS_KILL
 
-/obj/machinery/atm/proc/on_emag(datum/act/op/A)
+/obj/machinery/atm/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	//short out the machine, shoot sparks, spew money!
 	set_emagged(1)
@@ -77,13 +77,13 @@ log transactions
 MSG_DEF_SELF(atm/firewalled, "A firewall prevents you from interfacing with this device.")
 
 /// The old attackby's card branch: emag error, resolve an emag card, or slot an ID.
-/obj/machinery/atm/proc/atm_insert_card(datum/act/op/A)
+/obj/machinery/atm/proc/atm_insert_card(datum/act/op/A) as num
 	var/obj/item/card/held = A.held
 	atm_take_card(A.actor, held)
 	return OP_OK
 
 /// Takes the card the user holds: emag error, resolve an emag card, or slot an ID.
-/obj/machinery/atm/proc/atm_take_card(mob/user, obj/item/card/held)
+/obj/machinery/atm/proc/atm_take_card(mob/user, obj/item/card/held) as num
 	if(emagged() > 0)
 		//prevent inserting id into an emagged ATM
 		to_chat(user, span_boldwarning("[icon2html(src, user.client)] CARD READER ERROR. This system has been compromised!"))
@@ -104,7 +104,7 @@ MSG_DEF_SELF(atm/firewalled, "A firewall prevents you from interfacing with this
 	return TRUE
 
 /// The old attackby's spacecash branch: deposit cash into the authenticated account.
-/obj/machinery/atm/proc/atm_deposit_cash(datum/act/op/A)
+/obj/machinery/atm/proc/atm_deposit_cash(datum/act/op/A) as num
 	var/obj/item/spacecash/held = A.held
 	if(!authenticated_account()) // only offered while an account is logged in
 		return OP_DECLINE
@@ -112,7 +112,7 @@ MSG_DEF_SELF(atm/firewalled, "A firewall prevents you from interfacing with this
 	return OP_OK
 
 /// Deposits the cash the user holds into the authenticated account.
-/obj/machinery/atm/proc/atm_take_cash(mob/user, obj/item/spacecash/held)
+/obj/machinery/atm/proc/atm_take_cash(mob/user, obj/item/spacecash/held) as num
 	// Convert physical cash into an audited account deposit.
 	var/datum/money_account/account = authenticated_account()
 	var/deposit_value = held.worth
@@ -149,7 +149,7 @@ MSG_DEF_SELF(atm/firewalled, "A firewall prevents you from interfacing with this
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/atm/proc/ui_data_part_atm(datum/act/eval/A)
+/obj/machinery/atm/proc/ui_data_part_atm(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["held_card"] = null
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/machinery/atm)
 	op("atm_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req(PROC_REF(not_silicon_user))), then(PROC_REF(atm_use)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/atm)))
 
-/obj/machinery/atm/proc/ui_act_insert_card(datum/act/op/A)
+/obj/machinery/atm/proc/ui_act_insert_card(datum/act/op/A) as num
 	if(held_card())
 		release_held_id(A.actor)
 	else
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_logout(datum/act/op/A)
+/obj/machinery/atm/proc/ui_act_logout(datum/act/op/A) as num
 	if(held_card())
 		release_held_id(A.actor)
 	rel_clear(src, nameof(/obj/machinery/atm::authenticated_account))
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_balance_statement(datum/act/op/A)
+/obj/machinery/atm/proc/ui_act_balance_statement(datum/act/op/A) as num
 	if(!authenticated_account())
 		return
 
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_print_transaction(datum/act/op/A)
+/obj/machinery/atm/proc/ui_act_print_transaction(datum/act/op/A) as num
 	if(!authenticated_account())
 		return
 
@@ -323,14 +323,14 @@ CAPABILITIES(/obj/machinery/atm)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
 /// The PIN is asked when the level goes down and the account's own card is not in the machine.
-/obj/machinery/atm/proc/lowering_needs_pin(datum/act/op/A)
+/obj/machinery/atm/proc/lowering_needs_pin(datum/act/op/A) as num
 	var/datum/money_account/account = authenticated_account
 	if(!account || !isnum(A.args["new_security_level"]) || A.args["new_security_level"] >= account.security_level)
 		return FALSE
 	var/obj/item/card/card = held_card
 	return !(card && card.associated_account_number == account.account_number)
 
-/obj/machinery/atm/proc/ui_act_change_security_level(datum/act/op/A, new_security_level)
+/obj/machinery/atm/proc/ui_act_change_security_level(datum/act/op/A, new_security_level as num) as num
 	var/mob/user = A.actor
 	if(authenticated_account())
 		var/new_sec_level = new_security_level
@@ -361,7 +361,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_attempt_auth(datum/act/op/A, account_num, account_pin)
+/obj/machinery/atm/proc/ui_act_attempt_auth(datum/act/op/A, account_num as num, account_pin as num) as num
 	var/mob/user = A.actor
 	if(ticks_left_locked_down)
 		return
@@ -422,7 +422,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_transfer(datum/act/op/A, funds_amount, purpose, target_acc_number)
+/obj/machinery/atm/proc/ui_act_transfer(datum/act/op/A, funds_amount as num, purpose, target_acc_number as num) as num
 	var/mob/user = A.actor
 	if(!authenticated_account())
 		return
@@ -441,7 +441,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_e_withdrawal(datum/act/op/A, funds_amount)
+/obj/machinery/atm/proc/ui_act_e_withdrawal(datum/act/op/A, funds_amount as num) as num
 	var/mob/user = A.actor
 	var/amount = max(funds_amount,0)
 	amount = round(amount, 0.01)
@@ -460,7 +460,7 @@ CAPABILITIES(/obj/machinery/atm)
 			work_start(src)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
-/obj/machinery/atm/proc/ui_act_withdrawal(datum/act/op/A, funds_amount)
+/obj/machinery/atm/proc/ui_act_withdrawal(datum/act/op/A, funds_amount as num) as num
 	var/mob/user = A.actor
 	var/amount = max(funds_amount,0)
 	amount = round(amount, 0.01)
@@ -480,12 +480,12 @@ CAPABILITIES(/obj/machinery/atm)
 		play_sfx(src, SFX_KEYBOARD, 1.25, vary = TRUE)
 
 /// Requirement: the amount asked for is a positive sum.
-/obj/machinery/atm/proc/req_atm_amount_valid(datum/act/op/A)
+/obj/machinery/atm/proc/req_atm_amount_valid(datum/act/op/A) as text
 	var/amount = round(max(A.args["funds_amount"], 0), 0.01)
 	return (amount > 0) ? null : "That is not a valid amount."
 
 /// Requirement: the authenticated account holds the amount asked for (no account is left to the handler's silent return).
-/obj/machinery/atm/proc/req_atm_has_funds(datum/act/op/A)
+/obj/machinery/atm/proc/req_atm_has_funds(datum/act/op/A) as text
 	var/datum/money_account/account = authenticated_account()
 	if(!account)
 		return null
@@ -493,17 +493,17 @@ CAPABILITIES(/obj/machinery/atm)
 	return (amount <= account.money) ? null : "You don't have enough funds to do that!"
 
 /// Requirement: silicons are firewalled out.
-/obj/machinery/atm/proc/not_silicon_user(datum/act/op/A)
+/obj/machinery/atm/proc/not_silicon_user(datum/act/op/A) /*returns: path*/
 	return (!istype(A.actor, /mob/living/silicon)) ? null : MSG(atm/firewalled)
 
-/obj/machinery/atm/proc/atm_use(datum/act/op/A)
+/obj/machinery/atm/proc/atm_use(datum/act/op/A) as num
 	var/mob/user = A.actor
-	if(get_dist(src,user) <= 1)
+	if(exterior_dist(src,user) <= 1)
 		tgui_interact(user)
 	return OP_OK
 
 //stolen wholesale and then edited a bit from newscasters, which are awesome and by Agouri
-/obj/machinery/atm/proc/scan_user(mob/living/carbon/human/human_user as mob)
+/obj/machinery/atm/proc/scan_user(mob/living/carbon/human/human_user as mob) as null
 	if(!authenticated_account())
 		if(human_user.get_equipped_item(SLOT_ID_ID))
 			var/obj/item/card/id/I
@@ -516,7 +516,7 @@ CAPABILITIES(/obj/machinery/atm)
 				rel_set(src, nameof(authenticated_account), attempt_account_access(I.associated_account_number))
 
 // put the currently held id on the ground or in the hand of the user
-/obj/machinery/atm/proc/release_held_id(mob/living/carbon/human/human_user as mob)
+/obj/machinery/atm/proc/release_held_id(mob/living/carbon/human/human_user as mob) as null
 	if(!held_card())
 		return
 
@@ -527,7 +527,7 @@ CAPABILITIES(/obj/machinery/atm)
 		human_user.put_in_hands(held_card())
 	rel_clear(src, nameof(held_card))
 
-/obj/machinery/atm/proc/spawn_ewallet(sum, loc, mob/living/carbon/human/human_user as mob)
+/obj/machinery/atm/proc/spawn_ewallet(sum as num, loc /*: /atom */, mob/living/carbon/human/human_user as mob) as null
 	var/obj/item/spacecash/ewallet/E = new /obj/item/spacecash/ewallet(loc)
 	if(ishuman(human_user) && !human_user.get_active_hand())
 		human_user.put_in_hands(E)

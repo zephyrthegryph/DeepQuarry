@@ -10,7 +10,7 @@
  *
  * Otherwise it simply forceMoves the atom into this atom
  */
-/atom/proc/CheckParts(list/parts_list, datum/xform/R)
+/atom/proc/CheckParts(list/parts_list, datum/xform/R) as null
 	if(LAZYLEN(parts_list))
 		if(istype(parts_list["reagents"], /datum/reagents))
 			var/datum/reagents/RG = parts_list["reagents"]
@@ -29,12 +29,12 @@
 				M.forceMove(src)
 			PUBLISH(M, atom_used_in_craft, result_ = src)
 
-		var/list/L = parts_list["reagents"]
-		if(LAZYLEN(L))
-			L.Cut()
-		L = parts_list["items"]
-		if(LAZYLEN(L))
-			L.Cut()
+		var/list/stored_parts = parts_list["reagents"]
+		if(LAZYLEN(stored_parts))
+			stored_parts.Cut()
+		stored_parts = parts_list["items"]
+		if(LAZYLEN(stored_parts))
+			stored_parts.Cut()
 		parts_list.Cut()
 
 /obj/machinery/CheckParts(list/parts_list)

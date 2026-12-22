@@ -6,7 +6,7 @@
 	has_preferences = list("bubble_toggle" = list(TRAIT_PREF_TYPE_BOOLEAN, "Dodge physical contact on spawn", TRAIT_NO_VAREDIT_TARGET, TRUE),
 						"pickup_dodge_toggle" = list(TRAIT_PREF_TYPE_BOOLEAN, "Dodge pickup attempts on spawn", TRAIT_NO_VAREDIT_TARGET, TRUE))
 
-/datum/trait/neutral/personal_space/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/personal_space/apply(datum/species/S, mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	if(trait_prefs && trait_prefs["bubble_toggle"])
 		STATE_SET(H, living_misc, touch_reaction_flags, STATE_GET(H, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PERSONAL_BUBBLE))

@@ -1,7 +1,7 @@
 // Mostly a jukebox copy-paste, given the vastly different paths though it seemed worth it.
 // Would rather not have a bunch of /machinery baggage on our portable music player.
 
-/obj/item/walkpod/get_mechanics_info(list/additional_information)
+/obj/item/walkpod/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Wearing the headphones is not necessary to listen to music.") + additional_information)
 
 /obj/item/walkpod
@@ -49,12 +49,12 @@ CAPABILITIES(/obj/item/walkpod)
 MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 
 // stops listening.
-/obj/item/walkpod/on_destroy(force)
+/obj/item/walkpod/on_destroy(force as num)
 	remove_listener()
 	..()
 
 // Icon
-/obj/item/walkpod/proc/appearance_base()
+/obj/item/walkpod/proc/appearance_base() as text
 	return deployed_headpods ? "zuman" : initial(icon_state)
 
 /// The look (the draw sweep: from its template).
@@ -63,12 +63,12 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	look.state("[appearance_base()][listener() ? "_on" : ""]")
 
 // Listener handling
-/obj/item/walkpod/proc/check_listener()
+/obj/item/walkpod/proc/check_listener() as num
 	if(loc == listener())
 		return TRUE
 	return FALSE
 
-/obj/item/walkpod/proc/remove_listener()
+/obj/item/walkpod/proc/remove_listener() as null
 	if(playing)
 		StopPlaying()
 	if(deployed_headpods)
@@ -76,17 +76,17 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	to_chat(listener(), span_notice("You are no longer wearing the [src]'s headphones."))
 	rel_clear(src, nameof(listener))
 
-/obj/item/walkpod/proc/set_listener(mob/living/L)
+/obj/item/walkpod/proc/set_listener(mob/living/L) as null
 	if(listener())
 		remove_listener()
 	rel_set(src, nameof(listener), L)
 	to_chat(L, span_notice("You put the [src]'s headphones on and power it up, preparing to listen to some <b>sick tunes</b>."))
 
-/obj/item/walkpod/proc/update_music()
+/obj/item/walkpod/proc/update_music() as null
 	listener()?.force_music(media_url, media_start_time, volume) // Calling this with "" url (when we aren't playing) helpfully disables forced music
 
 /// Old click_alt.
-/obj/item/walkpod/proc/interaction_alt(datum/act/op/A)
+/obj/item/walkpod/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	if(L == listener() && check_listener())
 		tgui_interact(L)
@@ -95,7 +95,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/walkpod/proc/interaction_self(datum/act/op/A)
+/obj/item/walkpod/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(!istype(user) || loc != user)
 		return OP_OK
@@ -105,7 +105,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	return OP_OK
 
 // Process ticks to ensure our listener remains valid and we do music-ing
-/obj/item/walkpod/proc/walkpod_step(datum/act/timer/A)
+/obj/item/walkpod/proc/walkpod_step(datum/act/timer/A) as null
 	if(!check_headpods())
 		restore_headpods()
 	if(!check_listener())
@@ -136,7 +136,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	start_stop_song()
 
 // Track/music internals
-/obj/item/walkpod/proc/start_stop_song()
+/obj/item/walkpod/proc/start_stop_song() as null
 	if(current_track() && playing)
 		media_url = current_track().url
 		STAMP(src, media_start_time, CLOCK_WORLD)
@@ -146,18 +146,18 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		set_media_start_time(0)
 	update_music()
 
-/obj/item/walkpod/proc/StopPlaying()
+/obj/item/walkpod/proc/StopPlaying() as null
 	set_playing(0)
 	start_stop_song()
 
-/obj/item/walkpod/proc/StartPlaying()
+/obj/item/walkpod/proc/StartPlaying() as null
 	if(!current_track())
 		return
 	set_playing(1)
 	start_stop_song()
 
 // Advance to the next track - Don't start playing it unless we were already playing
-/obj/item/walkpod/proc/NextTrack()
+/obj/item/walkpod/proc/NextTrack() as null
 	var/list/tracks = getTracksList()
 	if(!tracks.len) return
 	var/curTrackIndex = max(1, tracks.Find(current_track()))
@@ -167,7 +167,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		start_stop_song()
 
 // Unadvance to the notnext track - Don't start playing it unless we were already playing
-/obj/item/walkpod/proc/PrevTrack()
+/obj/item/walkpod/proc/PrevTrack() as null
 	var/list/tracks = getTracksList()
 	if(!tracks.len) return
 	var/curTrackIndex = max(1, tracks.Find(current_track()))
@@ -177,7 +177,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		start_stop_song()
 
 // UI
-/obj/item/walkpod/proc/getTracksList()
+/obj/item/walkpod/proc/getTracksList() as /list /*returns: list(/datum/track)*/
 	return media_tracks_jukebox_tracks()
 
 /obj/item/walkpod/ui_data(datum/act/eval/A)
@@ -192,7 +192,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 	return data
 
 /// /obj/item/walkpod's window data.
-/obj/item/walkpod/proc/ui_data_obj_item_walkpod(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/walkpod/proc/ui_data_obj_item_walkpod(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|list(text = null|num|text)|null|num|text)*/
 	var/list/data = list()
 
 	data["current_track_ref"] = null
@@ -204,7 +204,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		data["current_genre"] = current_track().genre
 	data["percent"] = (playing && current_track()) ? min(1, (world.time - media_start_time) / current_track().duration) : 0
 
-	var/list/tgui_tracks = list()
+	var/list/tgui_tracks /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/track/T in getTracksList())
 		tgui_tracks.Add(list(T.toTguiList()))
 	data["tracks"] = tgui_tracks
@@ -212,7 +212,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 
 	return data
 
-/obj/item/walkpod/proc/ui_act_change_track(datum/act/op/A, change_track)
+/obj/item/walkpod/proc/ui_act_change_track(datum/act/op/A, change_track /*: /datum/track */) as num
 	if(!isnull(change_track) && !(change_track in getTracksList()))
 		return FALSE
 	var/datum/track/T = change_track
@@ -221,37 +221,38 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		StartPlaying()
 	return TRUE
 
-/obj/item/walkpod/proc/ui_act_loopmode(datum/act/op/A, loopmode)
+/obj/item/walkpod/proc/ui_act_loopmode(datum/act/op/A, loopmode as num) as num
 	var/newval = loopmode
-	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
+	set_loop_mode(num_or_null(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode)))
 	return TRUE
 
-/obj/item/walkpod/proc/ui_act_volume(datum/act/op/A, val)
+/obj/item/walkpod/proc/ui_act_volume(datum/act/op/A, val as num) as num
 	var/newval = val
 	set_volume(clamp(newval, 0, 1))
 	update_music() // To broadcast volume change without restarting song
 	return TRUE
 
-/obj/item/walkpod/proc/ui_act_stop(datum/act/op/A)
+/obj/item/walkpod/proc/ui_act_stop(datum/act/op/A) as num
 	StopPlaying()
 	return OP_OK
 
-/obj/item/walkpod/proc/ui_act_play(datum/act/op/A)
+/obj/item/walkpod/proc/ui_act_play(datum/act/op/A) as num
 	if(current_track())
 		StartPlaying()
 	return OP_OK
 
 // Silly verb
 /// Old Take HeadPods verb: Grab the pair of HeadPods.
-/obj/item/walkpod/proc/walkpod_verb_take_headpods(datum/act/op/A)
-	var/mob/living/L = A.actor
-	if(!istype(L))
+/obj/item/walkpod/proc/walkpod_verb_take_headpods(datum/act/op/A) as null
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return
+	var/mob/living/L = acting_mob
 	rel_set(src, nameof(deployed_headpods), new /obj/item/headpods ())
 	L.put_in_any_hand_if_possible(deployed_headpods)
 
 /// Old attackby.
-/obj/item/walkpod/proc/interaction_item(datum/act/op/A)
+/obj/item/walkpod/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W == deployed_headpods)
@@ -259,7 +260,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/item/walkpod/proc/restore_headpods(mob/living/potential_holder)
+/obj/item/walkpod/proc/restore_headpods(mob/living/potential_holder) as null
 	if(!deployed_headpods)
 		return
 
@@ -270,7 +271,7 @@ MSG_DEF_SELF(walkpod/headpods_deployed, "the HeadPods are already deployed")
 		potential_holder.unEquip(deployed_headpods, force = TRUE)
 	rel_clear(src, nameof(deployed_headpods))
 
-/obj/item/walkpod/proc/check_headpods()
+/obj/item/walkpod/proc/check_headpods() as num
 	if(deployed_headpods && deployed_headpods.loc != loc)
 		return FALSE
 	return TRUE

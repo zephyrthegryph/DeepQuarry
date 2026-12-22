@@ -32,23 +32,23 @@ CAPABILITIES(/obj/item/gun/energy/clockwork)
 /obj/item/gun/energy/clockwork/unload_ammo(mob/user)
 	perform_op(user, src, "recharge", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/obj/item/gun/energy/clockwork/proc/recharge_started(datum/act/op/A)
+/obj/item/gun/energy/clockwork/proc/recharge_started(datum/act/op/A) as null
 	play_sfx(src, SFX_WEAPONS_CLOCKWORK_CLOCKWORK_COCK)
 	act_message(A.actor, src, MSG_SELF(span_notice("You pull the charging handle on %T% and begin the reloading sequence.")), \
 		MSG_OTHERS(span_notice("%U% pulls the charging handle on %T% and it whirrs to life!")))
 	play_sfx(src, SFX_WEAPONS_CLOCKWORK_CWC_RIFLE_FABRICATE)
 
 /// Another cycle follows while the cell has room.
-/obj/item/gun/energy/clockwork/proc/recharge_more(datum/act/op/A)
+/obj/item/gun/energy/clockwork/proc/recharge_more(datum/act/op/A) as num
 	return power_supply && power_supply.charge < power_supply.maxcharge
 
 /// One charging cycle done.
-/obj/item/gun/energy/clockwork/proc/recharge_cycle(datum/act/op/A)
+/obj/item/gun/energy/clockwork/proc/recharge_cycle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user.hud_used.update_ammo_hud(user, src)
 	power_supply?.give(phase_power)
 
-/obj/item/gun/energy/clockwork/proc/recharge_end(datum/act/op/A)
+/obj/item/gun/energy/clockwork/proc/recharge_end(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user?.hud_used?.update_ammo_hud(user, src) // Update one last time once we're finished!
 

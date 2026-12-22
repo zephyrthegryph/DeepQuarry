@@ -684,6 +684,9 @@ struct Captured<'a, P> {
 }
 
 impl<P: SourceProvider> SourceProvider for Captured<'_, P> {
+    fn prefetch_sources(&self, paths: &[PathBuf]) {
+        self.provider.prefetch_sources(paths);
+    }
     fn prepared_source(
         &self,
         path: &Path,
@@ -727,6 +730,7 @@ mod semantic_state;
 pub(crate) mod symbol_catalog;
 pub use crate::owner_normalization::NormalizationStorageView;
 pub use semantic_state::{RetainedSemanticTree, StoredTrees};
+pub(crate) use semantic_state::GraphStore;
 /// The format version of a stored front-end tree (part of its cache key).
 pub const STORED_TREE_VERSION: u32 = crate::tree_codec::VERSION;
 #[path = "frontend_grammar_roster.rs"]
@@ -1533,6 +1537,7 @@ mod worker_facts_tests {
 }
 
 pub(crate) use declaration_state::shared::SharedContributionStore;
+pub(crate) use declaration_state::wave::ParseWaves;
 
 #[cfg(test)]
 #[path = "frontend_settings_receipt_tests.rs"]

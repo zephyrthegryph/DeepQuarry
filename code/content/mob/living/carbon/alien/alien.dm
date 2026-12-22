@@ -9,22 +9,22 @@
 
 
 	var/adult_form //: path|null
-	var/dead_icon
+	var/dead_icon //: /icon|text|null
 	var/amount_grown = 0 as num
 	var/max_grown = 200 as num
 	var/time_of_birth = 0 as num
 	var/language as text|null
 	var/can_namepick_as_adult = 0 as num
 	var/adult_name as text|null
-	var/instance_num
+	var/instance_num //: num|null
 	gender = NEUTER
 
 // Each is numbered and named for it, knows its kind's language and is stamped with its birth (its CAPABILITIES, alien_damage.dm).
-/mob/living/carbon/alien/proc/numbered_name(datum/roller/R)
+/mob/living/carbon/alien/proc/numbered_name(datum/roller/R) as text
 	return "[initial(name)] ([instance_num])"
 
 /// Its age counts from now (setup()).
-/mob/living/carbon/alien/proc/stamp_birth()
+/mob/living/carbon/alien/proc/stamp_birth() as null
 	STAMP(src, time_of_birth, CLOCK_WORLD)
 
 /mob/living/carbon/alien/restrained()
@@ -38,7 +38,7 @@
 		return default_language
 	return GLOB.all_languages[LANGUAGE_XENOLINGUA]
 
-/mob/living/carbon/alien/say_quote(message, datum/language/speaking = null)
+/mob/living/carbon/alien/say_quote(message as text, datum/language/speaking = null)
 	var/verb = "hisses"
 	var/ending = copytext(message, length(message))
 

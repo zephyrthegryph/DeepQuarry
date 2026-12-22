@@ -6,8 +6,8 @@
 	cast_delay = 0
 	range = 0
 	amt_stunned = 2 SECONDS
-	var/selection_actor_ref
-	var/invocation_actor_ref
+	var/selection_actor_ref //: text|null
+	var/invocation_actor_ref //: text|null
 
 /datum/spell/targeted/interim_explicit_caster/choose_targets(mob/user)
 	selection_actor_ref = user ? REF(user) : null

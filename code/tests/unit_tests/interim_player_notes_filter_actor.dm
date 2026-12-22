@@ -1,11 +1,11 @@
 /// Execute actual legacy filter prompting; observe its report boundary without reading real saved notes.
 /datum/admins/interim_player_notes_filter_actor
 	var/page_calls = 0
-	var/page_actor_ref
-	var/page_number
-	var/page_filter
+	var/page_actor_ref //: text|null
+	var/page_number //: num|null
+	var/page_filter //: text|null
 
-/datum/admins/interim_player_notes_filter_actor/PlayerNotesPageLegacy(page, filter, mob/user)
+/datum/admins/interim_player_notes_filter_actor/PlayerNotesPageLegacy(page as num, filter as text, mob/user)
 	page_calls++
 	page_actor_ref = user ? REF(user) : null
 	page_number = page
@@ -21,7 +21,7 @@
 /// This exercises the links as the admin authority (the op, its prompt and its report boundary), not native privileged topic dispatch or report delivery.
 /datum/unit_test/engine/interim_player_notes_filter_actor
 
-/datum/unit_test/engine/interim_player_notes_filter_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_player_notes_filter_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)

@@ -21,7 +21,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_decals)
 	return data
 
 /datum/tgui_module/robot_ui_decals/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|null|text) */ = list()
 
 	var/mob/living/silicon/robot/R = host()
 	data["active_decals"] = (R.robotdecal_on || list())
@@ -31,18 +31,18 @@ CAPABILITIES(/datum/tgui_module/robot_ui_decals)
 	return data
 
 /// A robot with no sprite has no decals to work (silently).
-/datum/tgui_module/robot_ui_decals/proc/ui_gate(datum/act/op/A)
+/datum/tgui_module/robot_ui_decals/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/R = host()
 	return (!!R?.sprite_datum) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/robot_ui_decals/proc/ui_act_toggle_decal(datum/act/op/A, value)
+/datum/tgui_module/robot_ui_decals/proc/ui_act_toggle_decal(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	if(!LAZYLEN(R.sprite_datum?.sprite_decals))
 		return FALSE
 	var/decal_to_toggle = lowertext(value)
 	if(!(decal_to_toggle in R.sprite_datum.sprite_decals))
 		return FALSE
-	var/list/decals = R.robotdecal_on?.Copy()
+	var/list/decals /*: list(text) */ = R.robotdecal_on?.Copy()
 	if(decal_to_toggle in decals)
 		decals -= decal_to_toggle
 	else
@@ -50,7 +50,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_decals)
 	R.set_robotdecal_on(decals)
 	. = TRUE
 
-/datum/tgui_module/robot_ui_decals/proc/ui_act_flick_animation(datum/act/op/A, value)
+/datum/tgui_module/robot_ui_decals/proc/ui_act_flick_animation(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	if(!LAZYLEN(R.sprite_datum?.sprite_animations))
 		return FALSE

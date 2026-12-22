@@ -13,10 +13,10 @@
 	. += on_cross(nameof(level), list(10, 20), PROC_REF(on_level))
 	. += reaction_on_change(list(nameof(calm)), PROC_REF(on_calm))
 
-/datum/rx_fx_cross_throw/proc/on_level(band, previous)
+/datum/rx_fx_cross_throw/proc/on_level(band as num, previous) as null
 	CRASH("rx_fx_cross_throw: expected runtime in an on_cross handler")
 
-/datum/rx_fx_cross_throw/proc/on_calm(list/keys)
+/datum/rx_fx_cross_throw/proc/on_calm(list/keys /*: list(text) */) as null
 	calm_runs++
 
 /datum/unit_test/review2_rx_drain_survives_a_throwing_crossing/Run()

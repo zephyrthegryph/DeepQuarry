@@ -1,33 +1,33 @@
 /datum/tgs_api/v5
-	var/server_port
-	var/access_identifier
+	var/server_port //: num|null
+	var/access_identifier //: text|null
 
-	var/instance_name
-	var/security_level
-	var/visibility
+	var/instance_name //: text|null
+	var/security_level //: num|null
+	var/visibility //: num|text|null
 
 	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
 
 	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
-	var/list/intercepted_message_queue
+	var/list/intercepted_message_queue //: list(list(text = json))
 
 	/// List of chat messages list()s that attempted to be sent during a topic call. To be bundled in the result of the call
-	var/list/offline_message_queue
+	var/list/offline_message_queue //: list(list(text = json))
 
-	var/list/custom_commands
+	var/list/custom_commands //: list(text = /datum/tgs_chat_command)
 
-	var/list/test_merges
+	var/list/test_merges //: list(/datum/tgs_revision_information/test_merge)
 	var/datum/tgs_revision_information/revision
-	var/list/chat_channels
+	var/list/chat_channels //: list(/datum/tgs_chat_channel)
 
 	var/initialized = FALSE as num
 	var/initial_bridge_request_received = FALSE as num
 	var/datum/tgs_version/interop_version
 
 	var/chunked_requests = 0 as num
-	var/list/chunked_topics
+	var/list/chunked_topics //: list(text = json)
 
-	var/list/pending_events
+	var/list/pending_events //: list(list(text = json))
 
 	var/detached = FALSE as num
 
@@ -130,14 +130,14 @@ CAPABILITIES(/datum/tgs_api/v5)
 	initialized = TRUE
 	return TRUE
 
-/datum/tgs_api/v5/proc/GetTopicPort()
+/datum/tgs_api/v5/proc/GetTopicPort() as text|null
 #if defined(OPENDREAM) && defined(OPENDREAM_TOPIC_PORT_EXISTS)
 	return "[world.opendream_topic_port]"
 #else
 	return null
 #endif
 
-/datum/tgs_api/v5/proc/RequireInitialBridgeResponse()
+/datum/tgs_api/v5/proc/RequireInitialBridgeResponse() as null
 	TGS_DEBUG_LOG("RequireInitialBridgeResponse()")
 	var/logged = FALSE
 	while(!initial_bridge_request_received)
@@ -156,7 +156,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	TGS_DEBUG_LOG("OnTopic()")
 	RequireInitialBridgeResponse()
 	TGS_DEBUG_LOG("OnTopic passed bridge request gate")
-	var/list/params = params2list(T)
+	var/list/params /*: list(text = text) */ = params2list(T)
 	var/json = params[DMAPI5_TOPIC_DATA]
 	if(!json)
 		TGS_DEBUG_LOG("No \"[DMAPI5_TOPIC_DATA]\" entry found, ignoring...")
@@ -202,7 +202,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	return revision
 
 // Common proc b/c it's used by the V3/V4 APIs
-/datum/tgs_api/proc/UpgradeDeprecatedChatMessage(datum/tgs_message_content/message)
+/datum/tgs_api/proc/UpgradeDeprecatedChatMessage(datum/tgs_message_content/message) as /datum/tgs_message_content
 	if(!istext(message))
 		return message
 
@@ -213,15 +213,15 @@ CAPABILITIES(/datum/tgs_api/v5)
 	if(!length(channels))
 		channels = ChatChannelInfo()
 
-	var/list/ids = list()
+	var/list/ids /*: list(num|text) */ = list()
 	for(var/I in channels)
 		var/datum/tgs_chat_channel/channel = I
 		ids += channel.id
 
 	SendChatMessageRaw(message2, ids)
 
-/datum/tgs_api/v5/ChatTargetedBroadcast(datum/tgs_message_content/message2, admin_only)
-	var/list/channels = list()
+/datum/tgs_api/v5/ChatTargetedBroadcast(datum/tgs_message_content/message2, admin_only as num)
+	var/list/channels /*: list(num|text) */ = list()
 	for(var/I in ChatChannelInfo())
 		var/datum/tgs_chat_channel/channel = I
 		if (!channel.is_private_channel && ((channel.is_admin_channel && admin_only) || (!channel.is_admin_channel && !admin_only)))
@@ -232,7 +232,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 /datum/tgs_api/v5/ChatPrivateMessage(datum/tgs_message_content/message2, datum/tgs_chat_user/user)
 	SendChatMessageRaw(message2, list(user.channel.id))
 
-/datum/tgs_api/v5/proc/SendChatMessageRaw(datum/tgs_message_content/message2, list/channel_ids)
+/datum/tgs_api/v5/proc/SendChatMessageRaw(datum/tgs_message_content/message2, list/channel_ids /*: list(num|text) */) as null
 	message2 = UpgradeDeprecatedChatMessage(message2)
 
 	if (!length(channel_ids))
@@ -241,11 +241,11 @@ CAPABILITIES(/datum/tgs_api/v5)
 	var/list/data = message2._interop_serialize()
 	data[DMAPI5_CHAT_MESSAGE_CHANNEL_IDS] = channel_ids
 	if(intercepted_message_queue)
-		intercepted_message_queue += list(data)
+		LAZYADD(intercepted_message_queue, list(data))
 		return
 
 	if(offline_message_queue)
-		offline_message_queue += list(data)
+		LAZYADD(offline_message_queue, list(data))
 		return
 
 	if(detached)
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	else
 		SendChatDataRaw(data)
 
-/datum/tgs_api/v5/proc/SendChatDataRaw(list/data)
+/datum/tgs_api/v5/proc/SendChatDataRaw(list/data) as null
 	Bridge(DMAPI5_BRIDGE_COMMAND_CHAT_SEND, list(DMAPI5_BRIDGE_PARAMETER_CHAT_MESSAGE = data))
 
 /datum/tgs_api/v5/ChatChannelInfo()
@@ -269,7 +269,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	WaitForReattach(TRUE)
 	return chat_channels.Copy()
 
-/datum/tgs_api/v5/TriggerEvent(event_name, list/parameters, wait_for_completion)
+/datum/tgs_api/v5/TriggerEvent(event_name as text, list/parameters, wait_for_completion as num)
 	RequireInitialBridgeResponse()
 	WaitForReattach(TRUE)
 
@@ -277,7 +277,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 		TGS_WARNING_LOG("Interop version too low for custom events!")
 		return FALSE
 
-	var/str_parameters = list()
+	var/list/str_parameters = list()
 	for(var/i in parameters)
 		str_parameters += "[i]"
 
@@ -316,7 +316,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 		return FALSE
 	return TRUE
 
-/datum/tgs_api/v5/proc/DecodeChannels(chat_update_json)
+/datum/tgs_api/v5/proc/DecodeChannels(chat_update_json /*: text */) as null
 	TGS_DEBUG_LOG("DecodeChannels()")
 	var/list/chat_channels_json = chat_update_json[DMAPI5_CHAT_UPDATE_CHANNELS]
 	if(istype(chat_channels_json))
@@ -328,7 +328,7 @@ CAPABILITIES(/datum/tgs_api/v5)
 	else
 		TGS_WARNING_LOG("Failed to decode [DMAPI5_CHAT_UPDATE_CHANNELS] from channel update!")
 
-/datum/tgs_api/v5/proc/DecodeChannel(channel_json)
+/datum/tgs_api/v5/proc/DecodeChannel(channel_json /*: text */) as /datum/tgs_chat_channel
 	var/datum/tgs_chat_channel/channel = new
 	channel.id = channel_json[DMAPI5_CHAT_CHANNEL_ID]
 	channel.friendly_name = channel_json[DMAPI5_CHAT_CHANNEL_FRIENDLY_NAME]

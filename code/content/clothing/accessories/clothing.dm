@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/clothing/accessory/hawaiian_random)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/clothing/accessory/hawaiian_random/proc/roll_look(datum/roller/R)
+/obj/item/clothing/accessory/hawaiian_random/proc/roll_look(datum/roller/R) as text
 	var/random_color = R.choose(list("blue", "pink", "red", "yellow", "cyan"))
 	name = "[random_color] hawaiian shirt"
 	return "hawaiian_[random_color]"
@@ -111,10 +111,10 @@ CAPABILITIES(/obj/item/clothing/accessory/hawaiian/random_flower)
 	rolls(nameof(color), PROC_REF(roll_color))
 
 /// Rolled before init (rolls()): half are red, every one a little hue-shifted.
-/obj/item/clothing/accessory/hawaiian/random_flower/proc/roll_icon_state(datum/roller/R)
+/obj/item/clothing/accessory/hawaiian/random_flower/proc/roll_icon_state(datum/roller/R) as text
 	return R.chance(50) ? "hawaiian_red" : icon_state
 
-/obj/item/clothing/accessory/hawaiian/random_flower/proc/roll_color(datum/roller/R)
+/obj/item/clothing/accessory/hawaiian/random_flower/proc/roll_color(datum/roller/R) as /list /*returns: list(num)*/
 	return color_rotation(R.number(-11, 12) * 15)
 
 /*
@@ -152,8 +152,8 @@ CAPABILITIES(/obj/item/clothing/accessory/tropical_random)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/clothing/accessory/tropical_random/proc/roll_look(datum/roller/R)
-	var/obj/item/clothing/accessory/new_item = R.choose(list(/obj/item/clothing/accessory/tropical, /obj/item/clothing/accessory/tropical/green, /obj/item/clothing/accessory/tropical/pink, /obj/item/clothing/accessory/tropical/blue))
+/obj/item/clothing/accessory/tropical_random/proc/roll_look(datum/roller/R) as text
+	var/obj/item/clothing/accessory/new_item /*: path /obj/item/clothing/accessory */ = R.choose(list(/obj/item/clothing/accessory/tropical, /obj/item/clothing/accessory/tropical/green, /obj/item/clothing/accessory/tropical/pink, /obj/item/clothing/accessory/tropical/blue))
 	name = initial(new_item.name)
 	desc = initial(new_item.desc)
 	return initial(new_item.icon_state)
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho)
 		else
 			set_icon_override('icons/inventory/accessory/mob.dmi')
 
-/obj/item/clothing/accessory/poncho/dropped(mob/user, equipping, slot) //Resets the override to prevent the wrong .dmi from being used because equipped only triggers when wearing ponchos as suits.
+/obj/item/clothing/accessory/poncho/dropped(mob/user, equipping as num, slot as text) //Resets the override to prevent the wrong .dmi from being used because equipped only triggers when wearing ponchos as suits.
 	..()
 	set_icon_override(null)
 

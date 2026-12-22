@@ -6,7 +6,7 @@
 /datum/preferences/preview_test_stub/New()
 	return
 
-/datum/preferences/preview_test_stub/update_preview_icon(south_only = FALSE)
+/datum/preferences/preview_test_stub/update_preview_icon(south_only = FALSE as num)
 	return
 
 /// Queuing a render doesn't sleep, keeps the old preview until the job lands,
@@ -90,7 +90,7 @@
 		fdel(out_path)
 
 /// Largest per-channel difference between two GetPixel results. Colour is ignored where both are transparent.
-/proc/test_pixel_difference(expected, actual)
+/proc/test_pixel_difference(expected, actual) as num
 	var/list/a = expected ? rgb2num(expected) : list(0, 0, 0, 0)
 	var/list/b = actual ? rgb2num(actual) : list(0, 0, 0, 0)
 	var/alpha_a = length(a) >= 4 ? a[4] : 255
@@ -102,16 +102,24 @@
 		diff = max(diff, abs(a[channel] - b[channel]))
 	return diff
 
-/// The real preview proc draws the mannequin itself: a freshly made mannequin has nothing drawn until the refresh queue runs,
-/// and update_character_previews() must not flatten that blank look.
+/// A mannequin can already have HUD overlays at allocation. Dirty a specific
+/// visible layer so an old or partial draw cannot satisfy the assertion.
+/proc/preview_test_has_aura(mob/living/carbon/human/H) as num
+	for(var/mutable_appearance/layer as anything in H.overlays)
+		if(layer.icon_state == "lightning")
+			return TRUE
+	return FALSE
+
+/// The preview must draw pending appearance changes before flattening.
 /datum/unit_test/preview_draws_mannequin_before_flatten
 
 /datum/unit_test/preview_draws_mannequin_before_flatten/Run()
 	var/datum/preferences/preview_test_stub/prefs = new()
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = allocate(/mob/living/carbon/human/dummy/mannequin)
-	TEST_ASSERT(!length(mannequin.overlays), "the mannequin already had overlays before the preview ran")
+	TEST_ASSERT(!preview_test_has_aura(mannequin), "unexpected starting aura")
+	mannequin.set_shock_aura(TRUE)
 	prefs.update_character_previews(mannequin, TRUE)
-	var/drawn = length(mannequin.overlays)
+	var/drawn = preview_test_has_aura(mannequin)
 	qdel(prefs, TRUE) // preferences refuse an unforced delete: this test owns its fixture, and a failed assert must not leak it
 	TEST_ASSERT(drawn, "update_character_previews flattened a mannequin that was never drawn")
 
@@ -120,9 +128,15 @@
 
 /datum/unit_test/draw_now_draws_fresh_human/Run()
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = allocate(/mob/living/carbon/human/dummy/mannequin)
-	TEST_ASSERT(!length(mannequin.overlays), "a fresh mannequin already had overlays")
+	TEST_ASSERT(!preview_test_has_aura(mannequin), "unexpected starting aura")
+	mannequin.set_shock_aura(TRUE)
+	mannequin.set_dir(EAST)
 	draw_now(mannequin)
-	TEST_ASSERT(length(mannequin.overlays), "draw_now left the mannequin undrawn")
+	TEST_ASSERT(preview_test_has_aura(mannequin), "draw_now missed a pending overlay")
+	mannequin.set_shock_aura(FALSE)
+	mannequin.set_dir(SOUTH)
+	draw_now(mannequin)
+	TEST_ASSERT(!preview_test_has_aura(mannequin), "draw_now retained a stale overlay")
 	var/icon/flat = getFlatIcon(mannequin, defdir = SOUTH, no_anim = TRUE)
 	TEST_ASSERT_NOTNULL(flat, "the drawn mannequin did not flatten")
 

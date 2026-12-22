@@ -8,7 +8,7 @@
 	issuer_faction = REPUTATION_FACTION_VEYMED
 	reward = 2600
 
-/datum/contract_definition/social/program/blood_reserve/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/blood_reserve/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/donor_target = contract_scaled_participant_target(4, 2, 3)
 	add_social_role(contract, "clinician", "Transfusion coordinator", "Screens donors and manages safe blood collection.", list(DEPARTMENT_MEDICAL), 1, 3)

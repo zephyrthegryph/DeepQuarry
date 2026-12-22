@@ -4,14 +4,14 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A dispenser cartridge holding `amount` units of stock of `reagent_id` with its source's traces, as the dispenser's own recharge adds it.
-/datum/unit_test/proc/bic_cartridge(reagent_id, amount)
+/datum/unit_test/proc/bic_cartridge(reagent_id as text, amount as num) as /obj/item/reagent_containers/chem_disp_cartridge
 	var/obj/item/reagent_containers/chem_disp_cartridge/C = allocate(/obj/item/reagent_containers/chem_disp_cartridge, test_floor())
 	C.reagents.clear_reagents()
 	C.add_stock(reagent_id, amount)
 	return C
 
 /// Runs the bicaridine chain for a round seed. Returns the beaker after step 2 and logs the amounts after each step.
-/datum/unit_test/proc/bic_run_chain(seed, boil_leftover = TRUE)
+/datum/unit_test/proc/bic_run_chain(seed as num, boil_leftover = TRUE as num) as /obj/item/reagent_containers/glass/beaker
 	rolls_fix_seed(seed)
 	var/obj/item/reagent_containers/glass/bottle/precursor/salicylic_acid/sal = allocate(/obj/item/reagent_containers/glass/bottle/precursor/salicylic_acid, test_floor())
 	var/obj/item/reagent_containers/glass/bottle/precursor/nitric_acid/nitric = allocate(/obj/item/reagent_containers/glass/bottle/precursor/nitric_acid, test_floor())

@@ -13,6 +13,7 @@
 // "(synthetic)" tag so they stand out from real species.
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
 import { Box, Button, Input, Stack } from 'tgui-core/components';
@@ -33,7 +34,7 @@ export const SpeciesPicker = ({
   staticData: s,
 }: EditorProps<'species_picker'>) => {
   const { act } = useBackend();
-  const [open, setOpen] = useState(false);
+  const [host, setHost] = useState<Element | null>(null);
   const [customSpecies, setCustomSpecies] = useState(d.custom_species);
 
   // Resync the local draft of the display-name override when the server
@@ -67,12 +68,19 @@ export const SpeciesPicker = ({
           )}
         </Stack.Item>
         <Stack.Item>
-          <Button icon="pen" onClick={() => setOpen(true)}>
+          <Button
+            icon="pen"
+            onClick={(event) =>
+              setHost(
+                event.currentTarget.closest('.Window__rest') ?? document.body,
+              )
+            }
+          >
             Change
           </Button>
         </Stack.Item>
       </Stack>
-      <Box mt={0.5}>
+      <Box mt={1.25}>
         <Label fontSize="0.78em" mb={0.25}>
           Display name (optional — shown to others in place of the species name)
         </Label>
@@ -88,17 +96,19 @@ export const SpeciesPicker = ({
           }}
         />
       </Box>
-      {open && (
-        <SpeciesPickerModal
-          allSpecies={allSpecies}
-          currentKey={d.current_species}
-          onPick={(key) => {
-            send(act, 'set_species', { value: key });
-            setOpen(false);
-          }}
-          onClose={() => setOpen(false)}
-        />
-      )}
+      {host &&
+        createPortal(
+          <SpeciesPickerModal
+            allSpecies={allSpecies}
+            currentKey={d.current_species}
+            onPick={(key) => {
+              send(act, 'set_species', { value: key });
+              setHost(null);
+            }}
+            onClose={() => setHost(null)}
+          />,
+          host,
+        )}
     </>
   );
 };
@@ -141,8 +151,10 @@ const SpeciesPickerModal = ({
   return (
     <Box
       style={{
-        position: 'fixed',
+        position: 'absolute',
         inset: 0,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         zIndex: 1000,
         background: 'rgba(0,0,0,0.88)',
         display: 'flex',
@@ -156,6 +168,8 @@ const SpeciesPickerModal = ({
           alignItems: 'center',
           gap: '0.667em',
           marginBottom: '0.667em',
+          flexWrap: 'wrap',
+          flexShrink: 0,
         }}
       >
         <Box bold fontSize="1.1em" style={{ marginRight: 'auto' }}>
@@ -166,9 +180,14 @@ const SpeciesPickerModal = ({
           placeholder="Search…"
           value={search}
           onChange={(v) => setSearch(v)}
-          width="20em"
+          width="min(20em, 48vw)"
         />
-        <Button icon="xmark" color="bad" onClick={onClose}>
+        <Button
+          style={{ flexShrink: 0 }}
+          icon="xmark"
+          color="bad"
+          onClick={onClose}
+        >
           Close
         </Button>
       </Box>
@@ -177,6 +196,7 @@ const SpeciesPickerModal = ({
           flex: 1,
           minHeight: 0,
           overflowY: 'auto',
+          overscrollBehavior: 'contain',
           display: 'grid',
           gridTemplateColumns:
             'repeat(auto-fit, minmax(min(100%, 23.333em), 1fr))',

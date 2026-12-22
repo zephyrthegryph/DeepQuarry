@@ -56,8 +56,8 @@ TYPE_TABLE(/obj/item/grenade/shooter/energy/flash, shooter_grenade_projectiles, 
 // This is just fragmentate, but less specific. Don't know how to make either of them less awful, at the moment
 
 TYPE_TABLE(/obj/item/grenade/shooter/energy/tesla, shooter_grenade_projectiles, list(/obj/item/projectile/beam/chain_lightning/lesser))
-/obj/proc/launch_many_projectiles(turf/T=get_turf(src), spreading_range = 5, list/projectiletypes=list(/obj/item/projectile/bullet/pistol/rubber))
-	var/list/target_turfs = getcircle(T, spreading_range)
+/obj/proc/launch_many_projectiles(turf/T=get_turf(src), spreading_range = 5 as num, list/projectiletypes=list(/obj/item/projectile/bullet/pistol/rubber)) as null
+	var/list/target_turfs /*: list(/turf|null) */ = getcircle(T, spreading_range)
 
 	for(var/turf/O in target_turfs)
 		var/shot_type = pick(projectiletypes)

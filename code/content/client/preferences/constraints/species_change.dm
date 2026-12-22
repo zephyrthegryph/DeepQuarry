@@ -8,8 +8,8 @@
 	triggers = list("species")
 	affects = list("hair_style_name")
 
-/datum/preference_constraint/species_resets_hair/apply(datum/preferences/preferences, changed_key, old_value, new_value)
-	var/list/valid = preferences.get_valid_hairstyles()
+/datum/preference_constraint/species_resets_hair/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
+	var/list/valid /*: list(text = text) */ = preferences.get_valid_hairstyles()
 	var/current = preferences.read_preference(/datum/preference/text/human/h_style)
 	if(current && (current in valid))
 		return
@@ -23,8 +23,8 @@
 	triggers = list("species")
 	affects = list("facial_style_name")
 
-/datum/preference_constraint/species_resets_facial_hair/apply(datum/preferences/preferences, changed_key, old_value, new_value)
-	var/list/valid = preferences.get_valid_facialhairstyles()
+/datum/preference_constraint/species_resets_facial_hair/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
+	var/list/valid /*: list(text = /datum/sprite_accessory/facial_hair) */ = preferences.get_valid_facialhairstyles()
 	var/current = preferences.read_preference(/datum/preference/text/human/f_style)
 	if(current && (current in valid))
 		return
@@ -38,7 +38,7 @@
 	triggers = list("species")
 	affects = list("age")
 
-/datum/preference_constraint/species_clamps_age/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/species_clamps_age/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	var/datum/species/S = GLOB.all_species[new_value]
 	if(!S)
 		return
@@ -58,7 +58,7 @@
 	triggers = list("species")
 	affects = list("custom_base")
 
-/datum/preference_constraint/species_resets_custom_base/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/species_resets_custom_base/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	var/datum/species/S = GLOB.all_species[new_value]
 	if(!S)
 		return
@@ -74,7 +74,7 @@
 	triggers = list("species")
 	affects = list("body_markings")
 
-/datum/preference_constraint/species_clears_markings/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/species_clears_markings/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	// When species changes, body markings tied to the old species become invalid. Strip any
 	// that aren't on the global markings list (legacy data) plus any whose `allowed_species`
 	// or marker presence depends on species — handled by the marking_species_filter constraint
@@ -91,7 +91,7 @@
 	triggers = list("species", "play_mode")
 	affects = list("spawnpoint")
 
-/datum/preference_constraint/species_refits_spawnpoint/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/species_refits_spawnpoint/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value as text)
 	var/datum/preference/spawnpoint = GLOB.preference_entries[/datum/preference/choiced/living/spawnpoint]
 	var/current = preferences.read_preference(/datum/preference/choiced/living/spawnpoint)
 	var/fitted = spawnpoint.sanitize(current, preferences)

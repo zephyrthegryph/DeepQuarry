@@ -6,7 +6,7 @@
 	almost anything into a trash can.
 */
 
-/atom/proc/CanMouseDrop(atom/over, mob/user)
+/atom/proc/CanMouseDrop(atom/over, mob/user) as num
 	if(!user || !over)
 		return FALSE
 	if(user.incapacitated())

@@ -18,7 +18,7 @@
 
 /// One transition of a stages() machine: from the stage `from` to the stage `to`, through an op made of `parts`. `key` names the op ("<var>_<from>_<to>"
 /// by default).
-/proc/stage_step(from_stage, to_stage, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10, p11, p12, key = null)
+/proc/stage_step(from_stage as num, to_stage as num, p1 /*: /datum/entry|list(/datum/entry) */, p2 /*: /datum/entry|list(/datum/entry) */, p3 /*: /datum/entry|list(/datum/entry) */, p4 /*: /datum/entry|list(/datum/entry) */, p5 /*: /datum/entry|list(/datum/entry) */, p6 /*: /datum/entry|list(/datum/entry) */, p7 /*: /datum/entry|list(/datum/entry) */, p8 /*: /datum/entry|list(/datum/entry) */, p9 /*: /datum/entry|list(/datum/entry) */, p10 /*: /datum/entry|list(/datum/entry) */, p11 /*: /datum/entry|list(/datum/entry) */, p12 /*: /datum/entry|list(/datum/entry) */, key = null as text) as /datum/stage_step
 	var/datum/stage_step/S = new
 	S.from_stage = from_stage
 	S.to_stage = to_stage
@@ -28,13 +28,13 @@
 
 /// A declared step, read by stages() and then discarded.
 /datum/stage_step
-	var/from_stage
-	var/to_stage
-	var/key
-	var/list/parts
+	var/from_stage as num|null
+	var/to_stage as num|null
+	var/key as text|null
+	var/list/parts //: list(/datum/entry)
 
 /// stages(nameof(var), stage_step(...), ...): the ops of a state machine over the holder's tracked `var` (above).
-/proc/stages(var_key, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16)
+/proc/stages(var_key as text, s1 /*: /datum/stage_step */, s2 /*: /datum/stage_step */, s3 /*: /datum/stage_step */, s4 /*: /datum/stage_step */, s5 /*: /datum/stage_step */, s6 /*: /datum/stage_step */, s7 /*: /datum/stage_step */, s8 /*: /datum/stage_step */, s9 /*: /datum/stage_step */, s10 /*: /datum/stage_step */, s11 /*: /datum/stage_step */, s12 /*: /datum/stage_step */, s13 /*: /datum/stage_step */, s14 /*: /datum/stage_step */, s15 /*: /datum/stage_step */, s16 /*: /datum/stage_step */) as /list /*returns: list(/datum/entry|null)*/
 	if(!istext(var_key) || !length(var_key))
 		declare_report("stages(): the first argument is the state var (nameof(v)), got [isnull(var_key) ? "null" : "[var_key]"]")
 		return null

@@ -159,7 +159,7 @@
 	rel_add(src, nameof(modules), new /obj/item/dogborg/sleeper/syndie(src))
 	rel_add(src, nameof(modules), new /obj/item/dogborg/pounce(src))
 
-/obj/item/robot_module/robot/syndicate/combat_medic/respawn_consumable(mob/living/silicon/robot/R, amount)
+/obj/item/robot_module/robot/syndicate/combat_medic/respawn_consumable(mob/living/silicon/robot/R, amount as num)
 
 	var/obj/item/reagent_containers/syringe/S = locate_in_list(src.modules, /obj/item/reagent_containers/syringe)
 	if(S && S.mode == 2)

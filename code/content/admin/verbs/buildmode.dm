@@ -11,7 +11,7 @@
 
 #define LAST_BUILDMODE		10
 
-/proc/togglebuildmode(mob/M as mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
+/proc/togglebuildmode(mob/M as mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS)) as null
 	set name = "Toggle Build Mode"
 	set category = VERB_CAT_SPECIAL_VERBS
 	if(M.client)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/effect/bmode/builddir)
 	click_on(PROC_REF(dir_clicked))
 
 /// A click turns the build direction one step.
-/obj/effect/bmode/builddir/proc/dir_clicked(datum/act/input/A)
+/obj/effect/bmode/builddir/proc/dir_clicked(datum/act/input/A) as num
 	switch(dir)
 		if(NORTH)
 			set_dir(EAST)
@@ -95,10 +95,10 @@ CAPABILITIES(/obj/effect/bmode/buildhelp)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/bmode/buildhelp/proc/click_input(datum/act/input/A)
+/obj/effect/bmode/buildhelp/proc/click_input(datum/act/input/A) as num
 	return show_help_with_actor(A.actor)
 
-/obj/effect/bmode/buildhelp/proc/show_help_with_actor(mob/user)
+/obj/effect/bmode/buildhelp/proc/show_help_with_actor(mob/user) as num
 	switch(master().cl().buildmode)
 
 		if(BUILDMODE_BASIC)
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/effect/bmode/buildquit)
 	click_on(PROC_REF(quit_clicked))
 
 /// A click leaves build mode.
-/obj/effect/bmode/buildquit/proc/quit_clicked(datum/act/input/A)
+/obj/effect/bmode/buildquit/proc/quit_clicked(datum/act/input/A) as num
 	togglebuildmode(master().cl().mob)
 	return TRUE
 
@@ -213,14 +213,14 @@ CAPABILITIES(/obj/effect/bmode/buildquit)
 	density = FALSE
 	anchored = TRUE
 	/// The builder's ckey (a client is not a datum, so it is held by key); read with cl().
-	var/tmp/cl_ckey
+	var/tmp/cl_ckey as text|null
 	var/obj/effect/bmode/builddir/builddir = null
 	var/obj/effect/bmode/buildhelp/buildhelp = null
 	var/obj/effect/bmode/buildmode/buildmode = null
 	var/obj/effect/bmode/buildquit/buildquit = null
 	var/tmp/atom/movable/throw_atom
 	/// Mobs selected for AI orders (a relation list)
-	var/list/selected_mobs
+	var/list/selected_mobs //: list(/mob/living)
 	var/copied_faction = null as text|null
 	var/warned = 0 as num
 
@@ -236,13 +236,13 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 
 
 // AI mobs it selected are deselected.
-/obj/effect/bmode/buildholder/on_destroy(force)
+/obj/effect/bmode/buildholder/on_destroy(force as num)
 	for(var/mob/living/unit in selected_mobs?.Copy())
 		deselect_AI_mob(cl(), unit)
 	..()
 
 /// The first base-turf deletion asks once; the answer does that deletion.
-/obj/effect/bmode/buildholder/proc/ask_base_turf(mob/user, turf/T)
+/obj/effect/bmode/buildholder/proc/ask_base_turf(mob/user, turf/T) as null
 	open_request(src, /datum/prompt/choice/buildmode_base_turf, PROC_REF(base_turf_acknowledged), answerer = user, subject = T)
 
 /datum/prompt/choice/buildmode_base_turf
@@ -262,7 +262,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 		return "gone"
 	return null
 
-/obj/effect/bmode/buildholder/proc/base_turf_acknowledged(datum/act/request/context)
+/obj/effect/bmode/buildholder/proc/base_turf_acknowledged(datum/act/request/context) as null
 	if(!context.answer || context.answer.value != "Yes")
 		return
 	var/mob/user = context.answer.answerer
@@ -273,7 +273,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 	T.flags |= ADMIN_SPAWNED
 
 
-/obj/effect/bmode/buildholder/proc/select_AI_mob(client/C, mob/living/unit)
+/obj/effect/bmode/buildholder/proc/select_AI_mob(client/C, mob/living/unit) as null
 	rel_add(src, nameof(selected_mobs), unit)
 	var/image/selected = STATE_GET(unit, living_misc, buildmode_selected_image)
 	if(!selected)
@@ -281,7 +281,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 		STATE_SET(unit, living_misc, buildmode_selected_image, selected)
 	C.images += selected
 
-/obj/effect/bmode/buildholder/proc/deselect_AI_mob(client/C, mob/living/unit)
+/obj/effect/bmode/buildholder/proc/deselect_AI_mob(client/C, mob/living/unit) as null
 	rel_remove(src, nameof(selected_mobs), unit)
 	C.images -= STATE_GET(unit, living_misc, buildmode_selected_image)
 
@@ -290,7 +290,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/bmode/buildholder, REGISTRY_BUILDMODE_HOLDERS)
 	screen_loc = "NORTH,WEST+2"
 	var/varholder = "name" as text
 	var/valueholder = "derp" as text
-	var/objholder = null
+	var/objholder = null //: path|null
 	var/objsay = 1 as num
 
 	var/wall_holder = /turf/simulated/wall //: path
@@ -310,11 +310,11 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	ref_one(nameof(coordB))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/bmode/buildmode/proc/click_input(datum/act/input/A)
+/obj/effect/bmode/buildmode/proc/click_input(datum/act/input/A) as num
 	return configure_with_actor(A.actor, A.params)
 
-/obj/effect/bmode/buildmode/proc/configure_with_actor(mob/user, params)
-	var/list/pa = params2list(params)
+/obj/effect/bmode/buildmode/proc/configure_with_actor(mob/user, params) as num
+	var/list/pa /*: list(text = text) */ = params2list(params)
 
 	if(pa.Find("middle"))
 		switch(master().cl().buildmode)
@@ -348,7 +348,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 				ask_path(user, "objholder")
 	return 1
 
-/proc/build_click(mob/user, buildmode, params, obj/object)
+/proc/build_click(mob/user, buildmode as num, params as text, obj/object) as null
 	if(!user?.client)
 		return
 	var/obj/effect/bmode/buildholder/holder = null
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			holder = H
 			break
 	if(!holder) return
-	var/list/pa = params2list(params)
+	var/list/pa /*: list(text = text) */ = params2list(params)
 
 	switch(buildmode)
 		if(BUILDMODE_BASIC)
@@ -730,7 +730,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 				if(holder.buildmode.objsay)
 					to_chat(user, "[object.type]")
 
-/proc/build_drag(client/user, buildmode, atom/fromatom, atom/toatom, atom/fromloc, atom/toloc, fromcontrol, tocontrol, params)
+/proc/build_drag(client/user, buildmode as num, atom/fromatom, atom/toatom, atom/fromloc, atom/toloc, fromcontrol as text, tocontrol as text, params as text) as null
 	if(!user)
 		return
 	var/obj/effect/bmode/buildholder/holder = null
@@ -739,7 +739,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			holder = H
 			break
 	if(!holder) return
-	var/list/pa = params2list(params)
+	var/list/pa /*: list(text = text) */ = params2list(params)
 
 	switch(buildmode)
 		if(BUILDMODE_AI)
@@ -772,12 +772,12 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 			log_admin("[key_name(user)] selected [i] mobs. x:[low_x] y:[low_y]- x:[hi_x] y:[hi_y] z:[z].")
 			return
 
-/obj/effect/bmode/buildmode/proc/ask_edit_type(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/ask_edit_type(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	open_request(src, /datum/prompt/choice/buildmode_edit, PROC_REF(ask_edit_value), answerer = context.answer.answerer, title = "Type", question = "Select variable type:", choices = list("text","number","mob-reference","obj-reference","turf-reference"), step = context.answer.value)
 
-/obj/effect/bmode/buildmode/proc/ask_edit_value(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/ask_edit_value(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/buildmode_edit/ask = context.answer
@@ -788,77 +788,77 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 		if("number")
 			open_request(src, /datum/prompt/number/buildmode_edit, PROC_REF(edit_number_entered), answerer = user, title = "Value", question = "Enter variable value:", default = 123, edit_var = ask.step)
 		if("mob-reference")
-			var/list/mob_choices = REGISTRY_MEMBERS(REGISTRY_MOBS)
+			var/list/mob_choices /*: list(/datum) */ = REGISTRY_MEMBERS(REGISTRY_MOBS)
 			open_request(src, /datum/prompt/choice/buildmode_mob_reference, PROC_REF(edit_mob_ref_picked), answerer = user, choices = mob_choices?.Copy(), step = ask.step)
 		if("obj-reference", "turf-reference")
 			open_request(src, /datum/prompt/choice/buildmode_edit, PROC_REF(edit_ref_picked), answerer = user, title = "Value", question = "Enter variable value:", choices = world, step = ask.step)
 
-/obj/effect/bmode/buildmode/proc/edit_text_entered(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/edit_text_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/text/buildmode_edit/ask = context.answer
 	edit_answered(ask.answerer, ask.step, ask.value)
 
-/obj/effect/bmode/buildmode/proc/edit_number_entered(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/edit_number_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/buildmode_edit/ask = context.answer
 	edit_answered(ask.answerer, ask.edit_var, ask.value)
 
-/obj/effect/bmode/buildmode/proc/edit_mob_ref_picked(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/edit_mob_ref_picked(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/buildmode_mob_reference/ask = context.answer
 	edit_answered(ask.answerer, ask.step, ask.value)
 
-/obj/effect/bmode/buildmode/proc/edit_ref_picked(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/edit_ref_picked(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/buildmode_edit/ask = context.answer
 	edit_answered(ask.answerer, ask.step, ask.value)
 
-/obj/effect/bmode/buildmode/proc/edit_answered(mob/user, var_name, value)
+/obj/effect/bmode/buildmode/proc/edit_answered(mob/user, var_name as text, value as text) as null
 	master().buildmode.varholder = var_name
 	master().buildmode.valueholder = value
 	log_admin("BUILDMODE: [key_name(user)] set var-edit: [valueholder].")
 
-/obj/effect/bmode/buildmode/proc/ask_area_name(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/ask_area_name(datum/act/request/context) as null
 	if(!context.answer)
 		return
-	var/datum/prompt/choice/buildmode_room_setting/ask = context.answer
+	var/datum/request/ask = context.answer
 	if(ask.value == "Yes")
 		open_request(src, /datum/prompt/text/buildmode_room_name, PROC_REF(area_name_entered), answerer = ask.answerer, title = "Room Buildmode", question = "New area name")
 		return
 	area_enabled = 0
 	ask_room_holder(ask.answerer)
 
-/obj/effect/bmode/buildmode/proc/area_name_entered(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/area_name_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
-	var/datum/prompt/text/buildmode_room_name/ask = context.answer
+	var/datum/request/ask = context.answer
 	area_enabled = 1
 	area_name = sanitize(ask.value, MAX_NAME_LEN)
 	log_admin("BUILDMODE ROOM: [key_name(ask.answerer)] area: [area_name].")
 	ask_room_holder(ask.answerer)
 
 /// Optional: a cancel keeps the holders.
-/obj/effect/bmode/buildmode/proc/ask_room_holder(mob/user)
+/obj/effect/bmode/buildmode/proc/ask_room_holder(mob/user) as null
 	open_request(src, /datum/prompt/choice/buildmode_room_setting, PROC_REF(room_answered), answerer = user, title = "Room Builder", question = "Would you like to change the floor or wall holders?", choices = list("Floor", "Wall"), buttons = TRUE)
 
-/obj/effect/bmode/buildmode/proc/room_answered(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/room_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
-	var/datum/prompt/choice/buildmode_room_setting/ask = context.answer
+	var/datum/request/ask = context.answer
 	switch(ask.value)
 		if("Floor")
 			ask_path(ask.answerer, "floor_holder", /turf/simulated/floor/plating)
 		if("Wall")
 			ask_path(ask.answerer, "wall_holder", /turf/simulated/wall)
 
-/obj/effect/bmode/buildmode/proc/ask_light_value(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/ask_light_value(datum/act/request/context) as null
 	if(!context.answer)
 		return
-	var/datum/prompt/choice/buildmode_light/ask = context.answer
+	var/datum/request/ask = context.answer
 	switch(ask.value)
 		if("Range")
 			open_request(src, /datum/prompt/number/buildmode_light, PROC_REF(light_number_entered), answerer = ask.answerer, title = "Light Maker", question = "New light range.", default = 3, light_setting = ask.value)
@@ -867,50 +867,50 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 		if("Color")
 			open_request(src, /datum/prompt/color/buildmode_light, PROC_REF(light_color_picked), answerer = ask.answerer, title = "Light Maker", question = "New light color.", default = new_light_color, light_setting = ask.value)
 
-/obj/effect/bmode/buildmode/proc/light_number_entered(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/light_number_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/buildmode_light/ask = context.answer
 	lights_answered(ask.answerer, ask.light_setting, ask.value)
 
-/obj/effect/bmode/buildmode/proc/light_color_picked(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/light_color_picked(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/color/buildmode_light/ask = context.answer
 	lights_answered(ask.answerer, ask.light_setting, ask.value)
 
-/obj/effect/bmode/buildmode/proc/lights_answered(mob/user, what, input)
+/obj/effect/bmode/buildmode/proc/lights_answered(mob/user, what as num, input) as null
 	if(!input)
 		return
 	switch(what)
 		if("Range")
-			new_light_range = input
+			new_light_range = num_or_null(input)
 			log_admin("BUILDMODE: [key_name(user)] set light r to [new_light_range].")
 		if("Power")
-			new_light_intensity = input
+			new_light_intensity = num_or_null(input)
 			log_admin("BUILDMODE: [key_name(user)] set light i to [new_light_intensity].")
 		if("Color")
-			new_light_color = input
+			new_light_color = text_or_null(input)
 			log_admin("BUILDMODE: [key_name(user)] set light c to [new_light_color].")
 
 /// The atom paths containing `text`.
-/obj/effect/bmode/buildmode/proc/paths_matching(text)
-	var/list/matches = list()
-	for(var/path in typesof(/atom))
+/obj/effect/bmode/buildmode/proc/paths_matching(text as text) as /list /*returns: list(path)*/
+	var/list/matches /*: list(path) */ = list()
+	for(var/path /*: path /atom */ in typesof(/atom))
 		if(findtext("[path]", text))
 			matches += path
 	return matches
 
 /// Asks for a typepath (typed in part, then picked from the matches) and stores it in `var_name`.
-/obj/effect/bmode/buildmode/proc/ask_path(mob/user, var_name, default_path)
+/obj/effect/bmode/buildmode/proc/ask_path(mob/user, var_name as text, default_path /*: path */) as null
 	open_request(src, /datum/prompt/text/buildmode_path, PROC_REF(ask_path_match), answerer = user, title = "Typepath", question = "Enter full or partial typepath.", default = "[default_path]", path_var = var_name)
 
-/obj/effect/bmode/buildmode/proc/ask_path_match(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/ask_path_match(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/text/buildmode_path/ask = context.answer
 	var/mob/user = ask.answerer
-	var/list/matches = paths_matching(ask.value)
+	var/list/matches /*: list(path) */ = paths_matching(ask.value)
 	if(!matches.len)
 		tgui_alert_async(user, "No results found.  Sorry.")
 		return
@@ -919,17 +919,17 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 		return
 	open_request(src, /datum/prompt/choice/buildmode_path, PROC_REF(path_picked), answerer = user, title = "Spawn Atom", question = "Select an atom type", choices = matches, path_var = ask.path_var)
 
-/obj/effect/bmode/buildmode/proc/path_picked(datum/act/request/context)
+/obj/effect/bmode/buildmode/proc/path_picked(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/buildmode_path/ask = context.answer
 	path_answered(ask.answerer, ask.path_var, ask.value)
 
-/obj/effect/bmode/buildmode/proc/path_answered(mob/user, var_name, result)
+/obj/effect/bmode/buildmode/proc/path_answered(mob/user, var_name as text, result) as null
 	log_admin("BUILDMODE/ITEM GENERATION: [key_name(user)] selected [result] to be spawned.")
 	set_var_by_name(var_name, result)
 
-/obj/effect/bmode/buildmode/proc/make_rectangle(turf/A, turf/B, turf/wall_type, turf/floor_type, area_enabled, area_name)
+/obj/effect/bmode/buildmode/proc/make_rectangle(turf/A, turf/B, turf/wall_type, turf/floor_type, area_enabled as num, area_name as text) as null
 	if(!A || !B) // No coords
 		return
 	if(A.z != B.z) // Not same z-level
@@ -991,7 +991,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	if(area_enabled) //Let's try not to make a new area unless you got walls and a floor.
 		create_buildmode_area(area_name, origin) //Generates a new area.
 
-/proc/create_buildmode_area(area_name, turf/origin)
+/proc/create_buildmode_area(area_name as text, turf/origin) as num
 	var/turfs = detect_room_buildmode(origin)
 
 	var/area/newA
@@ -1015,7 +1015,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	oldA.power_check() //Simply makes the area turn the power off if you nicked an APC from it.
 	return TRUE
 
-/proc/detect_room_buildmode(turf/first, allowedAreas = AREA_SPACE)
+/proc/detect_room_buildmode(turf/first, allowedAreas = AREA_SPACE as num) as /list /*returns: list(/turf)*/
 	if(!istype(first))
 		return
 	var/list/turf/found = list()
@@ -1049,7 +1049,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	// end while
 	return found
 
-/proc/get_area_type_buildmode(area/A)
+/proc/get_area_type_buildmode(area/A) as num
 	if(A.outdoors)
 		return AREA_SPACE
 
@@ -1102,19 +1102,19 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_BUILDMODE
-	var/path_var
+	var/path_var //: text|null
 
 /datum/prompt/text/buildmode_path/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/buildmode_path/normalize(given)
+/datum/prompt/text/buildmode_path/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/buildmode_path
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_BUILDMODE
-	var/path_var
+	var/path_var //: text|null
 
 /datum/prompt/choice/buildmode_path/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
@@ -1137,7 +1137,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 /datum/prompt/text/buildmode_room_name/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/buildmode_room_name/normalize(given)
+/datum/prompt/text/buildmode_room_name/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 
@@ -1146,9 +1146,9 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/step
+	var/step //: num|null
 
-/datum/prompt/text/buildmode_edit/normalize(given)
+/datum/prompt/text/buildmode_edit/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/buildmode_edit/recheck_extra()
@@ -1162,14 +1162,14 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/step
+	var/step //: num|null
 
 /datum/prompt/choice/buildmode_edit/recheck_extra()
 	var/obj/effect/bmode/buildmode/editor = owner
 	var/mob/user = answerer
 	if(!istype(editor) || QDELETED(editor) || !istype(user) || QDELETED(user))
 		return "gone"
-	var/static/list/locked = list("vars", "key", "ckey", "client", "firemut", "ishulk", "telekinesis", "xray", "virus", "viruses", "cuffed", "ka", "last_eaten", "urine")
+	var/static/list/locked /*: list(text) */ = list("vars", "key", "ckey", "client", "firemut", "ishulk", "telekinesis", "xray", "virus", "viruses", "cuffed", "ka", "last_eaten", "urine")
 	if(!isnull(value) && (step in locked) && !check_rights_for(user.client, R_DEBUG))
 		return "locked variable"
 	return null
@@ -1178,7 +1178,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/edit_var
+	var/edit_var //: text|null
 
 /datum/prompt/number/buildmode_edit/recheck_extra()
 	var/obj/effect/bmode/buildmode/editor = owner
@@ -1195,12 +1195,13 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 
 
 /datum/prompt/choice/buildmode_mob_reference
+	value = null //: /mob|null
 	title = "Value"
 	question = "Enter variable value:"
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/step
+	var/step //: num|null
 
 /datum/prompt/choice/buildmode_mob_reference/recheck_extra()
 	var/obj/effect/bmode/buildmode/editor = owner
@@ -1229,7 +1230,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/light_setting
+	var/light_setting //: num|null
 
 /datum/prompt/number/buildmode_light/recheck_extra()
 	var/obj/effect/bmode/buildmode/editor = owner
@@ -1242,7 +1243,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	timeout = 0
 	rights = R_BUILDMODE
 	recheck_on_open = TRUE
-	var/light_setting
+	var/light_setting //: num|null
 
 /datum/prompt/color/buildmode_light/recheck_extra()
 	var/obj/effect/bmode/buildmode/editor = owner
@@ -1257,7 +1258,7 @@ CAPABILITIES(/obj/effect/bmode/buildmode)
 	box.tgui_interact(user)
 	return box
 
-/datum/prompt/color/buildmode_light/normalize(given)
+/datum/prompt/color/buildmode_light/normalize(given as text)
 	return given
 
 /datum/prompt/color/buildmode_light/present(mob/user)

@@ -6,7 +6,7 @@
 	issuer_faction = REPUTATION_FACTION_WORKERS_UNION
 	reward = 750
 
-/datum/contract_definition/personal_outcome/cargo_local_priority/configure_contract(datum/contract/personal_outcome/contract, list/context)
+/datum/contract_definition/personal_outcome/cargo_local_priority/configure_contract(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_personal_outcome(contract, context)
 	contract.personal_reputation_reward = 13
 	var/datum/contract_requirement/event_count/settlement = new(CONTRACT_EVENT_SERVICE_PERIOD_SETTLED, 1, list("department" = DEPARTMENT_CARGO, "rollup" = "staff"), null, TRUE, CONTRACT_EVIDENCE_SCOPE_OWNER)

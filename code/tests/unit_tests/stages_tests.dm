@@ -45,14 +45,14 @@
 	test_driver_end()
 
 /// Whether the actor's menu on `target` (with what they hold) lists the op `key`.
-/datum/unit_test/proc/stages_menu_has(mob/actor, atom/target, key)
+/datum/unit_test/proc/stages_menu_has(mob/actor, atom/target, key as text) as num
 	for(var/list/row in op_menu(actor, target, actor.get_active_hand()))
 		if(row["key"] == key)
 			return TRUE
 	return FALSE
 
 /// Clicks `target` with `held` in hand and lets a short wait run out (the tools here are instant: fast_tool()).
-/datum/unit_test/proc/stages_use(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/proc/stages_use(mob/living/carbon/human/H, atom/target, obj/item/held) as /datum/op_result
 	H.put_in_active_hand(held)
 	. = test_click(H, target, held)
 	test_time(10 SECONDS)

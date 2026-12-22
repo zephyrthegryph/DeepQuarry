@@ -46,7 +46,7 @@
 		return FALSE
 	// Vocal nag, throttled to one line per 30s.
 	if(healbelly_vocal && (COOLDOWN_FINISHED(src, healbelly_speak_cooldown)))
-		var/list/message_options = list(
+		var/list/message_options /*: list(text) */ = list(
 			"Hey, [P.name]! You are injured, hold still.",
 			"[P.name]! Come here, let me help.",
 			"[P.name], you need help.",
@@ -65,7 +65,7 @@
 	set_use_stance(I_HELP)
 	PounceTarget(L)
 	if(ishuman(L) && L.reagents)
-		var/static/list/to_inject = list(
+		var/static/list/to_inject /*: list(text) */ = list(
 			REAGENT_ID_MYELAMINE,
 			REAGENT_ID_OSTEODAXON,
 			REAGENT_ID_SPACEACILLIN,
@@ -107,8 +107,11 @@
 	return istype(owner, /mob/living/simple_mob)
 
 /datum/ai_behavior/healbelly_heal_ally/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/SM = brain.get_owner()
-	if(!istype(SM) || SM.client)
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob))
+		return null
+	var/mob/living/simple_mob/SM = controlled_mob
+	if(SM.client)
 		return null
 	if(!brain.perceives())
 		return null
@@ -163,7 +166,7 @@ TYPE_TABLE(/datum/ai_behavior/healbelly_heal_ally, get_player_verb_info, list( \
 /// Point a healbelly mob's vore_selected at its dedicated heal gut, if it has
 /// one. Bigdragon tracks it as `gut2`; other healbelly mobs (leopardmander)
 /// already default their stomach to DM_HEAL so this is a no-op for them.
-/proc/healbelly_select_heal_gut(mob/living/simple_mob/SM)
+/proc/healbelly_select_heal_gut(mob/living/simple_mob/SM) as null
 	if(istype(SM, /mob/living/simple_mob/vore/bigdragon))
 		var/mob/living/simple_mob/vore/bigdragon/BG = SM
 		if(BG.gut2)
@@ -235,8 +238,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon/friendly, get_ai_behaviors, lis
 	return istype(owner, /mob/living/simple_mob/vore/bigdragon)
 
 /datum/ai_behavior/dragon_friendly_warn/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/vore/bigdragon/D = brain.get_owner()
-	if(!istype(D) || D.stat || D.noenrage || D.enraged)
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/bigdragon))
+		return null
+	var/mob/living/simple_mob/vore/bigdragon/D = controlled_mob
+	if(D.stat || D.noenrage || D.enraged)
 		return null
 	var/atom/attacker = brain.last_attacker()
 	if(!ismob(attacker))

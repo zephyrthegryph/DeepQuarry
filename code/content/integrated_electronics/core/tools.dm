@@ -22,7 +22,7 @@
 	..()
 	look.state("wirer-[mode]")
 
-/obj/item/integrated_electronics/wirer/proc/wire(datum/integrated_io/io, mob/user)
+/obj/item/integrated_electronics/wirer/proc/wire(datum/integrated_io/io, mob/user) as null
 	if(!io.holder().assembly())
 		to_chat(user, span_warning("\The [io.holder()] needs to be secured inside an assembly first."))
 		return
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/integrated_electronics/wirer)
 	ref_one(nameof(selected_io), /datum/integrated_io)
 	op("mode", in_hand(), label("Switch wiring mode"), then(PROC_REF(wiring_mode_changed)))
 
-/obj/item/integrated_electronics/wirer/proc/wiring_mode_changed(datum/act/op/A)
+/obj/item/integrated_electronics/wirer/proc/wiring_mode_changed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(mode)
 		if(WIRE)
@@ -114,19 +114,19 @@ CAPABILITIES(/obj/item/integrated_electronics/wirer)
 	icon = 'icons/obj/integrated_electronics/electronic_tools.dmi'
 	icon_state = "debugger"
 	w_class = ITEMSIZE_SMALL
-	var/data_to_write = null
+	var/data_to_write = null //: num|text|null
 	var/accepting_refs = 0 as num
 
 CAPABILITIES(/obj/item/integrated_electronics/debugger)
 	op("debugger_self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/integrated_electronics/debugger/proc/interaction_self(datum/act/op/A)
+/obj/item/integrated_electronics/debugger/proc/interaction_self(datum/act/op/A) as num
 	var/datum/circuit_memory_review/review = new
 	review.start(A.actor, src, A.held, FALSE)
 	return OP_OK
 
-/obj/item/integrated_electronics/debugger/proc/memory_type_selected(datum/circuit_memory_review/review)
+/obj/item/integrated_electronics/debugger/proc/memory_type_selected(datum/circuit_memory_review/review) as null
 	var/mob/user = review.user_value()
 	switch(review.type_name)
 		if("string", "number")
@@ -142,10 +142,10 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 			to_chat(user, span_notice("You set \the [src]'s memory to absolutely nothing."))
 	review.retire()
 
-/obj/item/integrated_electronics/debugger/proc/stop_memory_ref_scan()
+/obj/item/integrated_electronics/debugger/proc/stop_memory_ref_scan() as null
 	accepting_refs = 0
 
-/obj/item/integrated_electronics/debugger/proc/memory_value_selected(datum/circuit_memory_review/review, new_data)
+/obj/item/integrated_electronics/debugger/proc/memory_value_selected(datum/circuit_memory_review/review, new_data as num|text) as null
 	var/mob/user = review.user_value()
 	stop_memory_ref_scan()
 	switch(review.type_name)
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 				data_to_write = new_data
 				to_chat(user, span_notice("You set \the [src]'s memory to [new_data]."))
 
-/obj/item/integrated_electronics/debugger/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/integrated_electronics/debugger/afterattack(atom/target, mob/living/user, proximity as num)
 	if(accepting_refs && proximity)
 		data_to_write = ic_ref(target)
 		act_message(user, src, others = span_notice("%U% slides %T% over \the [target]."))
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 		now off."))
 		accepting_refs = 0
 
-/obj/item/integrated_electronics/debugger/proc/write_data(datum/integrated_io/io, mob/user)
+/obj/item/integrated_electronics/debugger/proc/write_data(datum/integrated_io/io, mob/user) as null
 	if(io.io_type == DATA_CHANNEL)
 		io.write_data_to_pin(data_to_write)
 		var/data_to_show = data_to_write
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/multitool/proc/look_parts(datum/look/look)
+/obj/item/multitool/proc/look_parts(datum/look/look) as null
 	if(selected_io())
 		if(buffer() || connecting() || connectable())
 			look.state("multitool_tracking")
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 		else
 			look.state(initial(icon_state)) // idle: the type's own sprite (a hacktool keeps its disguise)
 
-/obj/item/multitool/proc/wire(datum/integrated_io/io, mob/user)
+/obj/item/multitool/proc/wire(datum/integrated_io/io, mob/user) as null
 	if(!io.holder().assembly())
 		to_chat(user, span_warning("\The [io.holder()] needs to be secured inside an assembly first."))
 		return
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 
 
 
-/obj/item/multitool/proc/unwire(datum/integrated_io/io1, datum/integrated_io/io2, mob/user)
+/obj/item/multitool/proc/unwire(datum/integrated_io/io1, datum/integrated_io/io2, mob/user) as null
 	if(!LAZYLEN(io1.linked) || !LAZYLEN(io2.linked))
 		to_chat(user, span_warning("There is nothing connected to the data channel."))
 		return
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/item/integrated_electronics/debugger)
 		[io1.name] and the [io2.holder().displayed_name]'s [io2.name]."))
 		io1.holder().interact(user) // This is to update the UI.
 
-/obj/item/multitool/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/multitool/afterattack(atom/target, mob/living/user, proximity as num)
 	if(proximity && engineering_reading && istype(target, /obj/machinery/photocopier))
 		var/obj/machinery/photocopier/copier = target
 		copier.print_engineering_reading(src, user)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/storage/bag/circuits)
 CAPABILITIES(/obj/item/storage/bag/circuits/basic)
 	after_init(0, then(PROC_REF(stock_kit)))
 
-/obj/item/storage/bag/circuits/basic/proc/stock_kit(datum/act/timer/A)
+/obj/item/storage/bag/circuits/basic/proc/stock_kit(datum/act/timer/A) as null
 	set_emp_protection_flags(atom_rules_of(src).emp_protection | (EMP_PROTECT_SELF))
 	new /obj/item/storage/bag/circuits/mini/arithmetic(src)
 	new /obj/item/storage/bag/circuits/mini/trig(src)
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/item/storage/bag/circuits/basic)
 CAPABILITIES(/obj/item/storage/bag/circuits/all)
 	after_init(0, then(PROC_REF(stock_kit)))
 
-/obj/item/storage/bag/circuits/all/proc/stock_kit(datum/act/timer/A)
+/obj/item/storage/bag/circuits/all/proc/stock_kit(datum/act/timer/A) as null
 	new /obj/item/storage/bag/circuits/mini/arithmetic/all(src)
 	new /obj/item/storage/bag/circuits/mini/trig/all(src)
 	new /obj/item/storage/bag/circuits/mini/input/all(src)
@@ -352,13 +352,13 @@ CAPABILITIES(/obj/item/storage/bag/circuits/all)
 	w_class = ITEMSIZE_SMALL
 	var/spawn_flags_to_use = IC_SPAWN_DEFAULT as num
 	/// The circuit types this box stocks, four of each spawnable one (a shared constant list).
-	var/list/circuit_kinds
+	var/list/circuit_kinds //: list(path)
 
 CAPABILITIES(/obj/item/storage/bag/circuits/mini)
 	configure(storage(accepts = list(/obj/item/integrated_circuit)))
 	after_init(0, then(PROC_REF(fill_circuits)))
 
-/obj/item/storage/bag/circuits/mini/proc/fill_circuits(datum/act/timer/A)
+/obj/item/storage/bag/circuits/mini/proc/fill_circuits(datum/act/timer/A) as null
 	// The plain box stocks nothing and keeps its ordinary capacity (fitting it to no contents would refuse every circuit).
 	if(!length(circuit_kinds))
 		return
@@ -524,9 +524,9 @@ CAPABILITIES(/obj/item/storage/bag/circuits/mini)
 	var/obj/item/source_item
 	var/obj/item/original_held
 	var/held_expected = FALSE as num
-	var/original_client_ckey
+	var/original_client_ckey as text|null
 	var/constant_chip = FALSE as num
-	var/type_name
+	var/type_name //: text|null
 
 CAPABILITIES(/datum/circuit_memory_review)
 	ref_one(nameof(actor), /mob)
@@ -569,13 +569,13 @@ CAPABILITIES(/datum/circuit_memory_review)
 	var/datum/circuit_memory_review/review = owner
 	return review.prompt_refusal()
 
-/datum/circuit_memory_review/proc/retire()
+/datum/circuit_memory_review/proc/retire() as null
 	spent(src)
 
-/datum/circuit_memory_review/proc/user_value()
+/datum/circuit_memory_review/proc/user_value() as /datum
 	return original_client_ckey ? GLOB.directory[original_client_ckey] : actor
 
-/datum/circuit_memory_review/proc/why_not()
+/datum/circuit_memory_review/proc/why_not() as text
 	if(QDELETED(actor) || QDELETED(source_item))
 		return "gone"
 	if(constant_chip ? !istype(source_item, /obj/item/integrated_circuit/memory/constant) : !istype(source_item, /obj/item/integrated_electronics/debugger))
@@ -586,7 +586,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 		return "gone"
 
 /// The read-only branches of CanUseTopic; its access-denied message is delivered after refusal.
-/datum/circuit_memory_review/proc/prompt_refusal()
+/datum/circuit_memory_review/proc/prompt_refusal() as text
 	. = why_not()
 	if(.)
 		return
@@ -598,7 +598,7 @@ CAPABILITIES(/datum/circuit_memory_review)
 	if(source_item.tgui_status(user, GLOB.tgui_physical_state) != STATUS_INTERACTIVE)
 		return "can't use it"
 
-/datum/circuit_memory_review/proc/start(mob/user, obj/item/source_item, obj/item/held, constant_chip)
+/datum/circuit_memory_review/proc/start(mob/user, obj/item/source_item, obj/item/held, constant_chip as num) as null
 	if(istype(user, /client))
 		var/client/C = user
 		original_client_ckey = C.ckey
@@ -619,10 +619,10 @@ CAPABILITIES(/datum/circuit_memory_review)
 		stack_trace("[type] start_step: [result.error]")
 		retire()
 
-/datum/circuit_memory_review/proc/start_step()
+/datum/circuit_memory_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/circuit_memory_type, PROC_REF(type_entered), answerer = actor, question = "Please choose a type to use.", title = "[source_item] type setting", choices = list("string", "number", "ref", "null"))
 
-/datum/circuit_memory_review/proc/run_review_step(step, datum/act/request/A)
+/datum/circuit_memory_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	var/obj/item/refreshed_item = source_item
 	var/refresh = !why_not() && (A.answer || (A.request.outcome == REQ_CANCELLED && !isnull(A.request.value)))
@@ -644,11 +644,11 @@ CAPABILITIES(/datum/circuit_memory_review)
 	if(refresh && !QDELETED(refreshed_item))
 		SStgui.update_uis(refreshed_item)
 
-/datum/circuit_memory_review/proc/type_entered(datum/act/request/A)
+/datum/circuit_memory_review/proc/type_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(type_step), A)
 
-/datum/circuit_memory_review/proc/type_step(datum/act/request/A)
-	type_name = A.answer.value
+/datum/circuit_memory_review/proc/type_step(datum/act/request/A) as null
+	type_name = text_or_null(A.answer.value)
 	if(istype(source_item, /obj/item/integrated_circuit/memory/constant))
 		var/obj/item/integrated_circuit/memory/constant/chip = source_item
 		chip.memory_type_selected(src)
@@ -656,16 +656,16 @@ CAPABILITIES(/datum/circuit_memory_review)
 		var/obj/item/integrated_electronics/debugger/debugger = source_item
 		debugger.memory_type_selected(src)
 
-/datum/circuit_memory_review/proc/open_value()
+/datum/circuit_memory_review/proc/open_value() as null
 	if(type_name == "string")
 		open_request(src, /datum/prompt/text/circuit_memory_text, PROC_REF(value_entered), answerer = actor, question = "Now type in a string.", title = "[source_item] string writing", max_len = constant_chip ? MAX_NAME_LEN : MAX_MESSAGE_LEN, name_text = constant_chip, encode = FALSE, multiline = FALSE)
 	else
 		open_request(src, /datum/prompt/number/circuit_memory_number, PROC_REF(value_entered), answerer = actor, question = "Now type in a number.", title = "[source_item] number writing", default = 0, min_value = constant_chip ? 0 : -INFINITY, max_value = INFINITY, step = constant_chip ? 1 : null)
 
-/datum/circuit_memory_review/proc/value_entered(datum/act/request/A)
+/datum/circuit_memory_review/proc/value_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(value_step), A)
 
-/datum/circuit_memory_review/proc/value_step(datum/act/request/A)
+/datum/circuit_memory_review/proc/value_step(datum/act/request/A) as null
 	if(istype(source_item, /obj/item/integrated_circuit/memory/constant))
 		var/obj/item/integrated_circuit/memory/constant/chip = source_item
 		chip.memory_value_selected(src, A.answer.value)

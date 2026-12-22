@@ -1,7 +1,7 @@
 // The reading of a gas mixture on a CH_GAS_* channel, in DM (sensed() reads the band it starts from with it; Rust compares the same channels).
 
 /// The reading of `mixture` on `channel`.
-/proc/gas_reading(datum/gas_mixture/mixture, channel)
+/proc/gas_reading(datum/gas_mixture/mixture, channel as num) as num
 	switch(channel)
 		if(CH_GAS_PRESSURE)
 			return mixture.return_pressure()
@@ -24,7 +24,7 @@
 	CRASH("gas_reading: unknown channel [channel]")
 
 /// The partial pressure channels (kPa) of `mixture`, from one sample of it (Rust's channels sum the same gases).
-/proc/gas_reading_kpa(datum/gas_mixture/mixture, channel)
+/proc/gas_reading_kpa(datum/gas_mixture/mixture, channel as num) as num
 	var/datum/gas_sample/S = gas_sample(mixture)
 	switch(channel)
 		if(CH_GAS_O2_KPA)
@@ -44,7 +44,7 @@
 		if(CH_GAS_O2_CO2_KPA)
 			return S.partial_pressure(GAS_O2) + S.partial_pressure(GAS_CO2)
 		if(CH_GAS_TRACE_KPA)
-			return S.partial_pressure(GAS_N2O) + S.partial_pressure(GAS_VOLATILE_FUEL)
+			return S.partial_pressure(GAS_N2O) + S.partial_pressure(GAS_VOLATILE_FUEL) + S.custom_contaminant_pressure()
 		if(CH_GAS_CL2_KPA)
 			return S.partial_pressure(GAS_CHLORINE)
 		if(CH_GAS_NH3_KPA)

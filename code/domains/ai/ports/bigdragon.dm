@@ -49,7 +49,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/bigdragon, get_ai_target_selectors, list(
 	var/yeet_threshold = 2
 	var/tally = 0
 	for(var/mob/living/M as anything in brain.known_hostiles())
-		if(get_dist(D, M) <= 2)
+		if(exterior_dist(D, M) <= 2)
 			tally++
 	if(tally < yeet_threshold)
 		return null
@@ -92,7 +92,7 @@ TYPE_TABLE(/datum/ai_behavior/dragon_tail_sweep, get_player_verb_info, list( \
 	var/mob/threat = brain.primary_target()
 	if(!threat)
 		return null
-	var/dist = get_dist(D, threat)
+	var/dist = exterior_dist(D, threat)
 	if(dist <= 5 || dist > 10)
 		return null
 	// Need line of sight. Use check_trajectory's default pass_flags
@@ -139,7 +139,7 @@ TYPE_TABLE(/datum/ai_behavior/dragon_charge, get_player_verb_info, list( \
 	var/mob/threat = brain.primary_target()
 	if(!threat)
 		return null
-	var/dist = get_dist(D, threat)
+	var/dist = exterior_dist(D, threat)
 	if(dist < 1 || dist > 8)
 		return null
 	return AI_RESULT(60, threat)

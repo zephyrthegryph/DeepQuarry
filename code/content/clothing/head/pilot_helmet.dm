@@ -13,9 +13,9 @@
 
 	var/tmp/obj/machinery/computer/shuttle_control/web/shuttle_comp
 	var/atom/movable/screen/pilot_hud
-	var/list/images
-	var/list/raw_images
-	var/last_status
+	var/list/images //: list(/image)
+	var/list/raw_images //: list(/image)
+	var/last_status //: num|text|null
 	resistance_flags = FIRE_PROOF
 
 CAPABILITIES(/obj/item/clothing/head/pilot)
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 		then(PROC_REF(pilot_hud_colors_verb)))
 
 /// The helmet's HUD layers over its screen, by name: the bars and boxes stay hidden until the shuttle flies (update_hud()).
-/obj/item/clothing/head/pilot/proc/build_hud_images()
+/obj/item/clothing/head/pilot/proc/build_hud_images() as /list /*returns: list(text = /image|null)*/
 	. = list()
 	.["top_bar"] = pilot_hud_image("top_bar", 145)
 	.["topdots"] = pilot_hud_image("top_dots", 200)
@@ -42,14 +42,14 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 	.["flyboxes"] = pilot_hud_image("flyboxes", 0)
 	.["horizon"] = pilot_hud_image("horizon", 0)
 
-/obj/item/clothing/head/pilot/proc/pilot_hud_image(state, alpha)
+/obj/item/clothing/head/pilot/proc/pilot_hud_image(state as text, alpha as num) as /image
 	var/image/I = image(pilot_hud.icon, pilot_hud, state, layer = SCREEN_LAYER + 1)
 	I.appearance_flags = RESET_ALPHA
 	I.alpha = alpha
 	return I
 
 /// The same layers as a plain list, in order (the wearer's client shows them).
-/obj/item/clothing/head/pilot/proc/build_raw_images()
+/obj/item/clothing/head/pilot/proc/build_raw_images() as /list /*returns: list(/image)*/
 	. = list()
 	for(var/key in images)
 		. += images[key]
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 	mouse_opacity = 0
 	alpha = 0
 
-/obj/item/clothing/head/pilot/proc/update_hud(status)
+/obj/item/clothing/head/pilot/proc/update_hud(status as num|text) as null
 	if(last_status == status)
 		return
 
@@ -131,8 +131,8 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 		animate(pilot_hud,alpha=0,time=3 SECONDS)
 
 /// Old verb "Alter HUD color".
-/obj/item/clothing/head/pilot/proc/pilot_hud_colors_verb(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/item/clothing/head/pilot/proc/pilot_hud_colors_verb(datum/act/op/A) as null
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return
 	for(var/img in list("top_words","left_bar","right_bar","flyboxes"))
@@ -141,18 +141,18 @@ CAPABILITIES(/obj/item/clothing/head/pilot)
 
 
 // its HUD images are detached.
-/obj/item/clothing/head/pilot/on_destroy(force)
+/obj/item/clothing/head/pilot/on_destroy(force as num)
 	for(var/image/I as anything in raw_images)
 		image_anchor(I, null)
 	..()
 
-/obj/item/clothing/head/pilot/equipped(mob/user,slot)
+/obj/item/clothing/head/pilot/equipped(mob/user,slot as text)
 	. = ..()
 	if(slot == SLOT_ID_HEAD && user.client)
 		client_screen_include(user.client, pilot_hud)
 		client_images_include(user.client, raw_images)
 
-/obj/item/clothing/head/pilot/dropped(mob/user, equipping, slot)
+/obj/item/clothing/head/pilot/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(user.client)
 		client_screen_remove(user.client, pilot_hud)
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/clothing/head/pilot/alt)
 	op("pilot_alt_visor_self", in_hand(), label("Toggle visor"), then(PROC_REF(pilot_alt_visor_self)))
 
 /// Old attack_self.
-/obj/item/clothing/head/pilot/alt/proc/pilot_alt_visor_self(datum/act/op/A)
+/obj/item/clothing/head/pilot/alt/proc/pilot_alt_visor_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]up")
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/clothing/head/pilot_vr)
 	op("pilot_vr_visor_self", in_hand(), label("Toggle visor"), then(PROC_REF(pilot_vr_visor_self)))
 
 /// Old attack_self.
-/obj/item/clothing/head/pilot_vr/proc/pilot_vr_visor_self(datum/act/op/A)
+/obj/item/clothing/head/pilot_vr/proc/pilot_vr_visor_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]up")

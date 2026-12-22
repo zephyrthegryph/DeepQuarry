@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_electric_lockpick
 
 //Emag-lite
-/mob/proc/changeling_electric_lockpick()
+/mob/proc/changeling_electric_lockpick() as num
 
 	var/datum/changeling/changeling = changeling_power(5,0,100,CONSCIOUS)
 
@@ -34,18 +34,18 @@ CAPABILITIES(/obj/item/finger_lockpick)
 	setup(PROC_REF(shape_initial_lockpick))
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 
-/obj/item/finger_lockpick/proc/shape_initial_lockpick()
+/obj/item/finger_lockpick/proc/shape_initial_lockpick() as null
 	if(ismob(loc))
 		to_chat(loc, span_notice("We shape our finger to fit inside electronics, and are ready to force them open."))
 
-/obj/item/finger_lockpick/dropped(mob/user, equipping, slot)
+/obj/item/finger_lockpick/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	..()
 	to_chat(user, span_notice("We discreetly shape our finger back to a less suspicious form."))
 
 /// The pulse lands, 0.6 s after the spark.
-/obj/item/finger_lockpick/proc/pulse_door(obj/machinery/door/door, mob/living/user)
+/obj/item/finger_lockpick/proc/pulse_door(obj/machinery/door/door, mob/living/user) as null
 	if(QDELETED(door))
 		return
 	//More typechecks, because windoors can't be locked.  Fun.
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/finger_lockpick)
 		door.open() //If we're a windoor, open the windoor.
 		to_chat(user, span_notice("We've opened \the [door]."))
 
-/obj/item/finger_lockpick/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/finger_lockpick/afterattack(atom/target, mob/living/user, proximity as num)
 	if(!target)
 		return
 	if(!proximity)

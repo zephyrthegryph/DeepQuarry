@@ -4,7 +4,7 @@
 
 // # define EMPDEBUG 10
 
-/proc/empulse(turf/epicenter, first_range, second_range, third_range, fourth_range, log=0)
+/proc/empulse(turf/epicenter, first_range as num, second_range as num, third_range as num, fourth_range as num, log=0 as num) as num
 	if(!epicenter)
 		return
 
@@ -26,7 +26,7 @@
 		fourth_range = third_range
 
 	// One sound for the pulse; playsound already reaches every listener in range (Q6).
-	if(locate_in_list(range(first_range, epicenter), /mob))
+	if(locate_in_list(exterior_range(first_range, epicenter), /mob))
 		play_sfx(epicenter, SFX_EFFECTS_EMPULSE)
 
 	for(var/list/hit as anything in emp_falloff_turfs(epicenter, first_range, second_range, third_range, fourth_range))
@@ -43,21 +43,19 @@
 
 /// The turfs an EMP reaches and the severity each gets, as list(list(turf, severity), ...).
 /// Rust computes the falloff bands (rays from the epicentre, so Chebyshev distance,
-/// clipped at the map edge); the coin flip on each band's edge ring happens here.
+/// clipped at the map edge; beside a page seam the square continues onto the cells past it,
+/// each at the band of its offset, as across ordinary floor); the coin flip on each band's edge ring happens here.
 /// Ranges must be non-decreasing.
-/proc/emp_falloff_turfs(turf/epicenter, first_range, second_range, third_range, fourth_range)
+/proc/emp_falloff_turfs(turf/epicenter, first_range as num, second_range as num, third_range as num, fourth_range as num) as /list /*returns: list(tuple(/turf, num))*/
 	. = list()
-	var/list/falloff = native_emp_falloff(epicenter.x, epicenter.y, epicenter.z, world.maxx, world.maxy, world.maxz, list(first_range, second_range, third_range, fourth_range))
-	if(!islist(falloff) || length(falloff) < 5)
-		return
-	var/list/turfs = block(locate(falloff[1], falloff[2], epicenter.z), locate(falloff[3], falloff[4], epicenter.z))
-	if(length(turfs) != length(falloff) - 4)
-		CRASH("emp_falloff returned [length(falloff) - 4] severities for [length(turfs)] turfs")
-	for(var/i in 1 to length(turfs))
-		var/severity = falloff[i + 4]
+	var/list/falloff /*: list(/turf|num) */ = native_emp_falloff_cells(epicenter, list(first_range, second_range, third_range, fourth_range))
+	if(!islist(falloff) || length(falloff) % 2)
+		CRASH("emp_falloff_cells returned [length(falloff)] values for an EMP at [log_info_line(epicenter)]")
+	for(var/i in 1 to length(falloff) step 2)
+		var/severity = falloff[i + 1]
 		if(severity <= 0)
 			continue
 		var/band = round(severity)
 		if(severity != band)
 			severity = prob(50) ? band : band + 1
-		. += list(list(turfs[i], severity))
+		. += list(list(falloff[i], severity))

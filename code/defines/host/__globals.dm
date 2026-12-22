@@ -2,7 +2,7 @@
 
 /// Creates a global initializer with a given InitValue expression, do not use
 #define GLOBAL_MANAGED(X, InitValue)\
-/datum/controller/global_vars/proc/InitGlobal##X(){\
+/datum/controller/global_vars/proc/InitGlobal##X() as null {\
 	##X = ##InitValue;\
 	gvars_datum_init_order += #X;\
 }
@@ -15,7 +15,7 @@
 #endif
 
 /// Creates an empty global initializer, do not use
-#define GLOBAL_UNMANAGED(X) /datum/controller/global_vars/proc/InitGlobal##X() { return; }
+#define GLOBAL_UNMANAGED(X) /datum/controller/global_vars/proc/InitGlobal##X() as null { return; }
 
 /// Prevents a given global from being VV'd
 #ifndef TESTING

@@ -5,7 +5,7 @@
 #define RMS_STONE 5
 #define RMS_RAND 6
 
-GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
+GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell, //: list(path|text)
 									VARIANT(/obj/item/trash/rkibble),
 									/obj/item/clothing/gloves/bluespace/deluxe,
 									/obj/item/flame/lighter/supermatter/syndismzippo,
@@ -37,7 +37,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 	MATERIAL_BULK(DEFAULT_WALL_MATERIAL, 5000)
 
 	var/mode_index = RMS_STEEL as num //start at steel creation
-	var/static/list/modes = list(RMS_STEEL, RMS_GLASS, RMS_CLOTH, RMS_PLASTIC, RMS_STONE, RMS_RAND)
+	var/static/list/modes = list(RMS_STEEL, RMS_GLASS, RMS_CLOTH, RMS_PLASTIC, RMS_STONE, RMS_RAND) //: list(num)
 	var/stored_charge = 0 as num
 	var/max_charge = 1000000 as num //large storage, equivalent to a little over 33 GIGA batteries.
 	var/charge_cost = 1000 as num
@@ -64,10 +64,10 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 	. = ..()
 	. += display_resources()
 
-/obj/item/rms/proc/display_resources()
+/obj/item/rms/proc/display_resources() as text
 	return "It currently holds [round(stored_charge/1000)]/[max_charge/1000] kW charge."
 
-/obj/item/rms/proc/drain_battery(user, battery)
+/obj/item/rms/proc/drain_battery(user /*: /mob */, battery /*: /obj/item/cell */) as null
 	var/obj/item/cell/C = battery
 	var/charge_needed = max_charge - stored_charge
 	if(stored_charge == max_charge)
@@ -79,7 +79,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 		perform_op(user, src, "drain", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("cell" = C, "charge_needed" = charge_needed))
 	set_stored_charge(CLAMP(stored_charge, 0, max_charge))
 
-/obj/item/rms/proc/drain_battery_timed_done(datum/act/op/A)
+/obj/item/rms/proc/drain_battery_timed_done(datum/act/op/A) as num
 	var/user = A.actor
 	var/obj/item/cell/C = A.arg("cell")
 	var/charge_needed = A.arg("charge_needed")
@@ -93,17 +93,17 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 	to_chat(user, span_notice("You drain [C]."))
 	return OP_OK
 
-/obj/item/rms/proc/consume_resources(amount)
+/obj/item/rms/proc/consume_resources(amount as num) as null
 	set_stored_charge(stored_charge - amount)
 	return
 
-/obj/item/rms/proc/can_afford(amount)
+/obj/item/rms/proc/can_afford(amount as num) as num
 	if(stored_charge < amount)
 		return FALSE
 	else
 		return TRUE
 
-/obj/item/rms/proc/use_rms(atom/A, mob/living/user)
+/obj/item/rms/proc/use_rms(atom/A, mob/living/user) as null
 	if(!overcharge)
 		if(!can_afford(charge_cost))
 			to_chat(user, span_notice("There is not enough charge to use this mode."))
@@ -115,7 +115,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 	play_sfx(src.loc, SFX_MACHINES_CLICK)
 	perform_op(user, src, "synthesize", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("target" = A))
 
-/obj/item/rms/proc/use_rms_timed_done(datum/act/op/op_act)
+/obj/item/rms/proc/use_rms_timed_done(datum/act/op/op_act) as num
 	var/atom/A = op_act.arg("target")
 	var/mob/living/user = op_act.actor
 	var/obj/product
@@ -139,7 +139,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 	product.forceMove(get_turf(A))
 	return OP_OK
 
-/obj/item/rms/proc/choose_overcharge(mob/living/user)
+/obj/item/rms/proc/choose_overcharge(mob/living/user) as /obj/item/stack
 	var/final_product
 	switch(mode_index)
 		if(RMS_STEEL)
@@ -156,7 +156,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 			final_product = randomize(user)
 	return final_product
 
-/obj/item/rms/proc/choose_normal(mob/living/user)
+/obj/item/rms/proc/choose_normal(mob/living/user) as /obj/item/stack
 	var/final_product
 	switch(mode_index)
 		if(RMS_STEEL)
@@ -173,13 +173,13 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 			final_product = randomize(user)
 	return final_product
 
-/obj/item/rms/proc/randomize(mob/living/user)
+/obj/item/rms/proc/randomize(mob/living/user) as /obj/item/stack
 	var/obj/item/stack/final_product
-	var/possible_object_paths = list()
+	var/list/possible_object_paths = list()
 	possible_object_paths += subtypesof(/obj/item/stack/material)
 	possible_object_paths -= typesof(/obj/item/stack/material/cyborg)
 	//I looked through the code for any materials that should be banned...Most of the "DO NOT EVER GIVE THESE TO ANYONE EVER" materials are only in their /datum form and the ones that have sheets spawn in as normal sheets (ex: hull datums) so...This is here in case it's needed in the future.
-	var/list/banned_sheet_materials = list(
+	var/list/banned_sheet_materials /*: list(path) */ = list(
 		/obj/item/stack/material/supermatter,
 		/obj/item/stack/material/glamour,
 		/obj/item/stack/material/morphium,
@@ -192,27 +192,27 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 		// Include if you enable in the .dme /obj/item/stack/material/debug
 		)
 	possible_object_paths -= banned_sheet_materials
-	var/obj/item/stack/new_metal = /obj/item/stack/material/supermatter
+	var/metal_type = /obj/item/stack/material/supermatter
 	for(var/x=1;x<=10;x++) //You got 10 chances to hit a metal that is NOT banned.
-		var/obj/item/stack/material/picked_metal = pick(possible_object_paths) //We select
+		var/obj/item/stack/material/picked_metal /*: path /obj/item/stack/material */ = pick(possible_object_paths) //We select
 		if(picked_metal in banned_sheet_materials)
 			continue
 		var/datum/material/M = get_material_by_name(initial(picked_metal.default_type))
 		if(!M || (M.flags & MATERIAL_NO_SYNTH))
 			continue
 		else
-			new_metal = picked_metal
+			metal_type = picked_metal
 			break
 	if(prob(1) && prob(1) && prob(1)) //1 in a million...Feeling lucky?
 		if(prob(50))
-			new_metal = /obj/item/stack/material/morphium
+			metal_type = /obj/item/stack/material/morphium
 		else
-			new_metal = /obj/item/stack/material/supermatter
+			metal_type = /obj/item/stack/material/supermatter
 		visible_message(span_giganteus(span_boldwarning("The [src] glows blazing hot for a moment before spitting out a glowing material!")))
 		if(overcharge) //uh oh...
 			to_chat(user, span_extramassive(span_boldwarning("The [src] heats up to the point that you are immediately vaporized!")))
 			user.dust()
-	final_product = new new_metal
+	final_product = new metal_type
 	if(overcharge && (charge_cost_random > 0)) //We use ALL our energy in one go while overcharged! Also has a charge_cost_random sanity check in case of badmins.
 		final_product.set_amount(max(1, 1+round(stored_charge/charge_cost_random)), TRUE)
 		consume_resources(stored_charge)
@@ -220,7 +220,7 @@ GLOBAL_LIST_INIT(RMS_random_malfunction, list(/obj/item/fbp_backup_cell,
 
 //Start of attack functions
 
-/obj/item/rms/afterattack(atom/target, mob/user, proximity)
+/obj/item/rms/afterattack(atom/target, mob/user, proximity as num)
 	if(!proximity)
 		return
 	if(istype(target, /obj/item/cell)) //Check for a battery on-click
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/item/rms)
 	op("drain", ai(), takes("cell", "charge_needed"), wait(0.2 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(drain_battery_timed_done)))
 	op("synthesize", ai(), takes("target"), wait(0.5 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(use_rms_timed_done)))
 
-/obj/item/rms/proc/operator_living(datum/act/op/A)
+/obj/item/rms/proc/operator_living(datum/act/op/A) /*returns: path*/
 	return (isliving(A.actor)) ? null : MSG(op/not_available)
 
 /datum/prompt/choice/rms_material
@@ -258,8 +258,9 @@ CAPABILITIES(/obj/item/rms)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/rms/synthesizer = asking.target
-		if(istype(synthesizer))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/rms))
+			var/obj/item/rms/synthesizer = act_target
 			rel_set(src, nameof(anchor), synthesizer)
 			choices = list(
 				"Steel" = synthesizer.radial_image_steel,
@@ -270,8 +271,8 @@ CAPABILITIES(/obj/item/rms)
 				"Random" = synthesizer.radial_image_random
 			)
 
-/obj/item/rms/proc/material_chosen(datum/act/op/A)
-	var/datum/prompt/choice/chosen = A.answer
+/obj/item/rms/proc/material_chosen(datum/act/op/A) as num
+	var/datum/request/chosen = A.answer
 	var/choice = chosen.value
 	switch(choice)
 		if("Steel")
@@ -299,7 +300,7 @@ CAPABILITIES(/obj/item/rms)
 	play_sfx(src.loc, SFX_EFFECTS_POP)
 	return OP_OK
 
-/obj/item/rms/proc/multitool_used(datum/act/op/A)
+/obj/item/rms/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	overcharge = !overcharge
 	if(overcharge)

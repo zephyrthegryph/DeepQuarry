@@ -16,7 +16,7 @@ import {
 } from './layout';
 import { McHealthPanel } from './McHealth';
 import { MenuPage } from './MenuPage';
-import { MENU_SECTIONS } from './menu';
+import { menuSections } from './menu';
 import {
   type State,
   type StatStore,
@@ -180,7 +180,11 @@ function Debug({ state, store }: { state: State; store: StatStore }) {
 export function StatSearch({ store }: { store: StatStore }) {
   useSyncExternalStore(store.subscribe, store.getVersion);
   const { query } = store.state;
-  const found = searchAll(store.state, query, MENU_SECTIONS);
+  const found = searchAll(
+    store.state,
+    query,
+    menuSections(store.state.menuCommands),
+  );
   return (
     <Input
       className="stat-search"
@@ -404,10 +408,11 @@ function ViewContent({ state, store }: { state: State; store: StatStore }) {
       return <ActionsView state={state} store={store} />;
     case 'Game':
       return (
-        <>
-          <MenuPage />
-          <VerbGroups store={store} view="Game" />
-        </>
+        <MenuPage menuCommands={state.menuCommands}>
+          {verbGroupsOf(state, 'Game').map(({ group, verbs }) => (
+            <VerbGrid key={group} store={store} verbs={verbs} />
+          ))}
+        </MenuPage>
       );
     case 'Staff':
       return <StaffView state={state} store={store} />;
@@ -427,15 +432,12 @@ function ViewContent({ state, store }: { state: State; store: StatStore }) {
  * sends the data of the current one), so a view shown alongside another,
  * split out of the stack, offers to switch to it.
  */
-export function StatWindow(props: {
-  store: StatStore;
-  view: PanelView;
-}) {
+export function StatWindow(props: { store: StatStore; view: PanelView }) {
   const { store, view } = props;
   useSyncExternalStore(store.subscribe, store.getVersion);
   const { state } = store;
   const { query } = state;
-  const found = searchAll(state, query, MENU_SECTIONS);
+  const found = searchAll(state, query, menuSections(state.menuCommands));
   const overlay = overlayOf(state, store);
   if (state.view !== view) {
     return (

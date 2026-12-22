@@ -14,7 +14,7 @@
 
 
 // it lets go of its victim.
-/mob/living/simple_mob/metroid/juvenile/on_destroy(force)
+/mob/living/simple_mob/metroid/juvenile/on_destroy(force as num)
 	if(victim)
 		stop_consumption() // Unbuckle us from our victim.
 	..()
@@ -35,12 +35,12 @@
 	else if(harmless)
 		. += "It appears to have been pacified."
 
-/mob/living/simple_mob/metroid/juvenile/proc/evolve_ready(datum/act/op/A)
+/mob/living/simple_mob/metroid/juvenile/proc/evolve_ready(datum/act/op/A) as text
 	if(stat)
 		return span_warning("I must be conscious to do this...")
 	return null
 
-/mob/living/simple_mob/metroid/juvenile/proc/evolve()
+/mob/living/simple_mob/metroid/juvenile/proc/evolve() as null
 	if(is_queen)
 		status_set(STAT_PARALYZED, 7998)
 		play_sfx(src, SFX_METROID_METROIDGROW)
@@ -64,10 +64,10 @@
 	else
 		to_chat(src, span_warning("I am not ready to evolve yet..."))
 
-/mob/living/simple_mob/metroid/juvenile/proc/evolve_op(datum/act/op/A)
+/mob/living/simple_mob/metroid/juvenile/proc/evolve_op(datum/act/op/A) as null
 	evolve()
 
-/mob/living/simple_mob/metroid/juvenile/proc/expand_troid()
+/mob/living/simple_mob/metroid/juvenile/proc/expand_troid() as null
 	if(loc?.release_refusal(src))
 		return
 	var/mob/living/L
@@ -79,7 +79,7 @@
 
 // Code for metroids attacking other things.
 // metroid attacks change based on intent.
-/mob/living/simple_mob/metroid/juvenile/apply_attack(mob/living/L, damage_to_do, stance = I_HURT)
+/mob/living/simple_mob/metroid/juvenile/apply_attack(mob/living/L, damage_to_do as num, stance = I_HURT as text)
 	if(istype(L))
 		switch(stance)
 			if(I_HELP) // This shouldn't happen but just in case.
@@ -135,7 +135,7 @@
 	else
 		return ..() // Do the regular stuff if we're hitting a window/mech/etc.
 
-/mob/living/simple_mob/metroid/juvenile/apply_melee_effects(mob/living/L, stance = I_HURT)
+/mob/living/simple_mob/metroid/juvenile/apply_melee_effects(mob/living/L, stance = I_HURT as text)
 	if(istype(L) && stance == I_HURT)
 		// Feed off of their flesh, if able.
 		consume(L, 5)
@@ -148,7 +148,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile)
 	op("metroid_juvenile_hand", hand(), ungated(), then(PROC_REF(metroid_juvenile_interaction_hand)))
 
 /// Old attack_hand: wrestle it off its victim.
-/mob/living/simple_mob/metroid/juvenile/proc/metroid_juvenile_interaction_hand(datum/act/op/A)
+/mob/living/simple_mob/metroid/juvenile/proc/metroid_juvenile_interaction_hand(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	. = OP_OK
 	if(victim) // Are we eating someone?
@@ -169,7 +169,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile)
 	else
 		return OP_DECLINE
 
-/mob/living/simple_mob/metroid/juvenile/proc/lay_egg()
+/mob/living/simple_mob/metroid/juvenile/proc/lay_egg() as null
 	new /obj/effect/metroid/egg(loc, src)
 	adjust_nutrition(-500)
 	status_set(STAT_PARALYZED, 0)

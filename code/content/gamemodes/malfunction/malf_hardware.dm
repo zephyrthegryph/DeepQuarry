@@ -1,18 +1,18 @@
 /datum/malf_hardware
 	var/name = "" as text								// Hardware name
 	var/desc = "" as text
-	var/driver = null							// Driver - if not null this verb is given to the AI to control hardware
+	var/driver = null							/* Driver - if not null this verb is given to the AI to control hardware */ //: /proc|null
 	var/mob/living/silicon/ai/owner		// AI which owns this.
 
 CAPABILITIES(/datum/malf_hardware)
 	ref_one(nameof(owner))
 
-/datum/malf_hardware/proc/install()
+/datum/malf_hardware/proc/install() as null
 	if(owner_ref() && istype(owner_ref(), /mob/living/silicon/ai))
 		var/mob/living/silicon/ai/AI = owner_ref()
 		rel_set(AI, nameof(AI.hardware), src)
 
-/datum/malf_hardware/proc/get_examine_desc()
+/datum/malf_hardware/proc/get_examine_desc() as text
 	return "It has some sort of hardware attached to its core"
 
 

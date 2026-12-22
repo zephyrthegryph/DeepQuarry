@@ -19,20 +19,20 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 // optionally pulls trash items into consideration as targets.
 /datum/target_selector/swoopie_filter
 
-/datum/target_selector/swoopie_filter/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/swoopie_filter/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	var/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/SW = brain.holder
 	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	if(!istype(SW))
 		return closest_selector.select(brain, candidates)
-	var/list/filtered = list()
+	var/list/filtered /*: list(/mob/living|/obj/item/trash) */ = list()
 	for(var/mob/living/M as anything in candidates)
 		if(!SW.swoop_pests)
 			continue
 		filtered += M
 	if(SW.swoop_trash)
-		for(var/obj/item/trash/T in view(brain.vision_range, SW))
+		for(var/obj/item/trash/T in exterior_seen(brain.vision_range, SW))
 			filtered += T
 	if(!length(filtered))
 		return null
@@ -42,11 +42,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie, get_ai_t
 // swoopie picks its own targets.
 
 /// Whether the swoopie offers its settings to `A.actor`: someone else, and no player is in it.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_offered(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_offered(datum/act/op/A) as num
 	return A.actor != src && !ckey
 
 /// Requirement: it listens only to an ally, and only while its brain runs it.
-/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/settings_ready(datum/act/op/A) as text
 	return (ai_brain && IIsAlly(A.actor)) ? null : span_warning("\The [src] does not respond to your input.")
 
 /mob/living/simple_mob/vore/aggressive/corrupthound/swoopie/proc/change_settings_op(datum/act/op/A) as num

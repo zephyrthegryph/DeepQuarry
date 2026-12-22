@@ -70,7 +70,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/stalker)
 	Typically they will follow their prey from a distance, and when they are not paying attention, will rush in to tackle their meal. However, they're stealth hunters and are easily startled if spotted. They will not attack their prey head on unless physically provoked to defend themselves."
 	value = CATALOGUER_REWARD_HARD
 
-/mob/living/simple_mob/vore/stalker/PounceTarget(mob/living/M, successrate = 100)
+/mob/living/simple_mob/vore/stalker/PounceTarget(mob/living/M, successrate = 100 as num)
 	COOLDOWN_START(src, vore_pounce_cooldown, 1 SECONDS) // don't attempt another pounce for a while
 	if(prob(successrate)) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)

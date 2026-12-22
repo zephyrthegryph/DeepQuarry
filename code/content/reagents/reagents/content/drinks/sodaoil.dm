@@ -13,7 +13,7 @@
 	glass_special = list(DRINK_FIZZ)
 	allergen_type = ALLERGEN_VEGETABLE //Made from corn oil
 
-/datum/reagent/drink/sodaoil/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/sodaoil/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(M.bloodstr) // If, for some reason, they are injected, dilute them as well.
 		for(var/datum/reagent/R in M.ingested.reagent_list)
@@ -23,7 +23,7 @@
 					// Conditional on other drinks being present: mends directly.
 					M.mend(TREAT_ANTITOXIN, removed * 3)
 
-/datum/reagent/drink/sodaoil/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/sodaoil/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(M.ingested) // Find how many drinks are causing tox, and negate them.
 		for(var/datum/reagent/R in M.ingested.reagent_list)

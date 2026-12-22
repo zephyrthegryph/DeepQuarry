@@ -3,8 +3,8 @@
 	name = "bump-teleporter"
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "x2"
-	var/id = null			//id of this bump_teleporter.
-	var/id_target = null	//id of bump_teleporter which this moves you to.
+	var/id = null			/* id of this bump_teleporter. */ //: num|text|null
+	var/id_target = null	/* id of bump_teleporter which this moves you to. */ //: text|null
 	invisibility = INVISIBILITY_ABSTRACT 		//nope, can't see this
 	anchored = TRUE
 	density = TRUE
@@ -16,7 +16,7 @@ CAPABILITIES(/obj/effect/bump_teleporter)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
 
 /// Something walked into it (the bump action's notice).
-/obj/effect/bump_teleporter/proc/bumped_into(datum/act/A)
+/obj/effect/bump_teleporter/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/user = N.bumper
 	if(!ismob(user))

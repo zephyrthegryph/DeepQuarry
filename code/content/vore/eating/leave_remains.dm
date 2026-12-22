@@ -41,14 +41,14 @@
 /datum/species/monkey/sergal
 	skull_type = /obj/item/digestion_remains/skull/sergal
 
-/obj/belly/proc/handle_remains_leaving(mob/living/M)
+/obj/belly/proc/handle_remains_leaving(mob/living/M) as null
 	if(!isliving(M))	//Are we even a living thing? (Sorry ghosts)
 		return
 	//Moving some vars here for both borgs and carbons to use
 	var/bones_amount = rand(2,4) //some random variety in amount of bones left
 	if(isrobot(M)) //If borg, handle differently
 
-		var/list/borg_bones = list( //Borg bones are the same at this point. might change in the future if borgs or synths get
+		var/list/borg_bones /*: list(path) */ = list( //Borg bones are the same at this point. might change in the future if borgs or synths get
 			/obj/item/digestion_remains/synth, // different remains in the future.
 			/obj/item/digestion_remains/synth/variant1,
 			/obj/item/digestion_remains/synth/variant2,
@@ -62,7 +62,7 @@
 	if(ismouse(M)) //Mice dont have massive bones to leave behind
 		return
 	if(isanimal(M)) //If they are a simplemob
-		var/list/organic_bones = list( //Generic bone variation system
+		var/list/organic_bones /*: list(path) */ = list( //Generic bone variation system
 			/obj/item/digestion_remains,
 			/obj/item/digestion_remains/variant1,
 			/obj/item/digestion_remains/variant2,
@@ -83,13 +83,13 @@
 		new /obj/item/digestion_remains/ribcage(src,owner)
 		bones_amount--
 
-	var/list/organic_bones = list( //Generic bone variation system
+	var/list/organic_bones /*: list(path) */ = list( //Generic bone variation system
 		/obj/item/digestion_remains,
 		/obj/item/digestion_remains/variant1,
 		/obj/item/digestion_remains/variant2,
 		/obj/item/digestion_remains/variant3
 	)
-	var/list/synthetic_bones = list(
+	var/list/synthetic_bones /*: list(path) */ = list(
 		/obj/item/digestion_remains/synth,
 		/obj/item/digestion_remains/synth/variant1,
 		/obj/item/digestion_remains/synth/variant2,
@@ -124,8 +124,8 @@
 	icon_state = "generic-1"
 	item_state = "bone"
 	w_class = ITEMSIZE_SMALL
-	var/pred_ckey
-	var/pred_name
+	var/pred_ckey as text|null
+	var/pred_name as text|null
 
 /obj/item/digestion_remains/synth
 	name = "ruined component"
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/digestion_remains/synth)
 /obj/item/digestion_remains/var/tmp/mob/living/prey_at_make
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The remains note their predator and keep the prey's size.
-/obj/item/digestion_remains/proc/note_meal(mob/living/prey)
+/obj/item/digestion_remains/proc/note_meal(mob/living/prey) as null
 	var/mob/living/pred = pred_at_make
 	if(!pred && !prey)
 		return
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/digestion_remains)
 	param(nameof(prey_at_make), pos = 2, apply = PROC_REF(note_meal), keep = FALSE)
 
 /// Old attack_self: squeezed in combat mode, the remains crumble away.
-/obj/item/digestion_remains/proc/remains_crumble_self(datum/act/op/A)
+/obj/item/digestion_remains/proc/remains_crumble_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user,span_warning("As you squeeze the [name], it crumbles into dust and falls apart into nothing!"))
 	consume(src, user)

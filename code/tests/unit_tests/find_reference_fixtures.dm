@@ -13,7 +13,7 @@ CAPABILITIES(/atom/movable/ref_holder)
 	ref_one(nameof(static_test))
 	ref_many(nameof(test_list))
 
-/atom/movable/ref_holder/on_destroy(force)
+/atom/movable/ref_holder/on_destroy(force as num)
 	// A static var outlives the instance: clear it by hand.
 	rel_clear(src, nameof(static_test))
 	..()

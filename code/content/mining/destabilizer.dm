@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/projectile/destabilizer)
 		M.GetDrilled(firer)
 	. = ..()
 
-/obj/item/projectile/destabilizer/on_hit(atom/target, blocked = FALSE)
+/obj/item/projectile/destabilizer/on_hit(atom/target, blocked = FALSE as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		if(hammer_synced()?.can_mark(L))

@@ -4,7 +4,7 @@
 	exercise_sensor_state()
 	test_driver_end()
 
-/datum/unit_test/round2_suit_sensor_effect/proc/exercise_sensor_state()
+/datum/unit_test/round2_suit_sensor_effect/proc/exercise_sensor_state() as null
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human)
 	user.enable_godmode()
 	var/obj/item/clothing/under/color/grey/suit = allocate(/obj/item/clothing/under/color/grey)

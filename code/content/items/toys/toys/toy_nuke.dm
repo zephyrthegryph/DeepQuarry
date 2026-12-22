@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/toy/nuke)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_self.
-/obj/item/toy/nuke/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/nuke/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
 		COOLDOWN_START(src, cooldown, 180 SECONDS) //3 minutes
@@ -26,14 +26,14 @@ CAPABILITIES(/obj/item/toy/nuke)
 	return TRUE
 
 /// Old attackby.
-/obj/item/toy/nuke/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/toy/nuke/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/disk/nuclear))
 		to_chat(user, span_warning("Nice try. Put that disk back where it belongs."))
 	return OP_PASS
 
-/obj/item/toy/nuke/proc/alarm_sequence()
+/obj/item/toy/nuke/proc/alarm_sequence() as null
 	set_icon_state("nuketoy")
 	play_sfx(src, SFX_MACHINES_ALARM)
 	after(src, 13.5 SECONDS, TYPE_PROC_REF(/atom, set_icon_state), with = list("nuketoycool"))

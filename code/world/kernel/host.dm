@@ -16,18 +16,18 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	/// How many times have we ran
 	var/iteration = 0 as num
 	/// world.time of last fire, for tracking lag outside of the mc
-	var/last_run
+	var/last_run as num|null
 
 	///Most recent init stage to complete init.
 	var/static/init_stage_completed as num|null
 
 	// Vars for keeping track of tick drift.
-	var/init_timeofday
-	var/init_time
+	var/init_timeofday as num|null
+	var/init_time as num|null
 	/// Wall-clock seconds the last full system initialization took.
 	var/initializations_seconds = 0 as num
 	/// Deciseconds each step after the last system took at boot (members ready, settle, boot drain, ambient), for the bench.
-	var/list/boot_tail_ds
+	var/list/boot_tail_ds //: list(text = num)
 	var/tickdrift = 0 as num
 	/// Tickdrift as of last tick, w no averaging going on
 	var/olddrift = 0 as num
@@ -46,7 +46,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	/// Map loads placing right now (a sync load can run while a job load is between chunks).
 	var/map_loading_depth = 0 as num
 
-	var/current_runlevel //!for scheduling different systems for different stages of the round
+	var/current_runlevel /* !for scheduling different systems for different stages of the round */ //: num|null
 	var/sleep_offline_after_initializations = TRUE as num
 
 	/// During initialization, the system that is currently initializing. Outside of initialization, null.
@@ -70,22 +70,22 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	var/rolling_usage_length = 5 SECONDS as num
 
 	/// Bounded per-MC-tick history used by the admin performance dashboard.
-	var/list/perf_tick_usage = list() // MC singleton, filled every tick
-	var/list/perf_tick_realtime = list() // MC singleton, filled every tick
-	var/list/perf_outliers = list() // MC singleton, filled every tick
+	var/list/perf_tick_usage = list() //: list(num)
+	var/list/perf_tick_realtime = list() /* MC singleton, filled every tick */ //: list(num)
+	var/list/perf_outliers = list() /* MC singleton, filled every tick */ //: list(list(text = json))
 	/// Breakdown for the highest-usage tick since the last explicit reset.
-	var/list/perf_worst_tick
+	var/list/perf_worst_tick //: list(text = json)
 	var/perf_history_limit = 12000 as num
 	/// Names of one system dependency cycle found at boot, or null (boot_dependencies.dm).
 	var/boot_dependency_cycle as text|null
 	/// Boot DAG errors (a system's need that names no node), or null before boot (kernel/boot.dm).
-	var/list/boot_errors
+	var/list/boot_errors //: list(text)
 	/// Every sample ever recorded, so callers can hold a position that survives trimming.
 	var/perf_samples_total = 0 as num
 	var/perf_tick_top_name = "None" as text
 	var/perf_tick_top_usage = 0 as num|null
 	var/perf_tick_peak_usage = 0 as num
-	var/list/perf_tick_breakdown
+	var/list/perf_tick_breakdown //: list(text = num)
 	/// TICK_USAGE when this tick's MC iteration began: everything before it this tick ran outside the MC
 	/// (resumed sleeping procs, verbs run on the spot, Topic, clicks).
 	var/perf_tick_start_usage = 0 as num
@@ -96,7 +96,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 
 /// The boot step before the globals exist (world/New): the config, the random seed, every system created (so the SS<X>
 /// globals exist before anything reads them: some globals read SSmapping and friends), and the globals themselves.
-/datum/controller/kernel/proc/preboot()
+/datum/controller/kernel/proc/preboot() as null
 	// Ensure usr is null, to prevent any potential weirdness resulting from the kernel having a usr.
 	usr = null // ALLOW(sys_usr_outside_verb): the boot step clears usr: it runs no verb and no player's input
 
@@ -116,7 +116,7 @@ GLOBAL_REAL(Kernel, /datum/controller/kernel)
 	if(!GLOB)
 		new /datum/controller/global_vars
 
-/datum/controller/kernel/proc/shutdown_kernel()
+/datum/controller/kernel/proc/shutdown_kernel() as null
 	processing = FALSE
 	kernel_shutdown_systems()
 	log_world("Shutdown complete")
@@ -146,17 +146,17 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	var/list/data = list()
 	data["fast_update"] = overview_fast_update ? TRUE : FALSE
 	data["rolling_length"] = rolling_usage_length
-	var/list/merged_1 = ui_data_datum_controller_kernel(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = null|num|text))|num) */ = ui_data_datum_controller_kernel(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/controller/kernel's window data.
-/datum/controller/kernel/proc/ui_data_datum_controller_kernel(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/controller/kernel/proc/ui_data_datum_controller_kernel(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|num)*/
+	var/list/data /*: list(text = list(list(text = null|num|text))|num) */ = list()
 
-	var/list/system_data = list()
+	var/list/system_data /*: list(list(text = null|num|text)) */ = list()
 	// Every system with its work items' cost (the kernel runs them).
 	for(var/datum/system/system as anything in kernel_pure_systems())
 		system_data += list(list(
@@ -190,14 +190,14 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	set_overview_fast_update(!overview_fast_update)
 	return TRUE
 
-/datum/controller/kernel/proc/ui_act_set_rolling_length(datum/act/op/A, rolling_length)
+/datum/controller/kernel/proc/ui_act_set_rolling_length(datum/act/op/A, rolling_length as num) as num
 	var/length = rolling_length
 	if(!length || length < 0)
 		return
 	set_rolling_usage_length(length SECONDS)
 	return TRUE
 
-/datum/controller/kernel/proc/ui_act_view_variables(datum/act/op/A, ref)
+/datum/controller/kernel/proc/ui_act_view_variables(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!check_rights_for(user.client, R_DEBUG))
 		message_admins(
@@ -213,7 +213,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/debug_variables, system)
 	return TRUE
 
-/datum/controller/kernel/proc/check_and_perform_fast_update()
+/datum/controller/kernel/proc/check_and_perform_fast_update() as null
 	set waitfor = FALSE // ALLOW(scheduler): the master controller's own loop (its startup detaches on purpose), not gameplay code
 
 	if(!overview_fast_update)
@@ -229,7 +229,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 /// Boots the systems (world/New, once): the boot DAG over every system, one init stage at a time, then the members' first
 /// evaluation. The host loop starts when the first stage is done, so the later stages' work items run while they initialize.
 /// Please don't stuff random work here: make a system and do it in its initialize().
-/datum/controller/kernel/proc/boot_systems(delay, tgs_prime)
+/datum/controller/kernel/proc/boot_systems(delay as num, tgs_prime as num) as null
 	set waitfor = 0 // ALLOW(scheduler): the kernel's own boot (its startup detaches on purpose), not gameplay code
 
 	if(delay)
@@ -245,22 +245,22 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 		stage_sorted_systems[i] = list()
 
 	// One graph, one validator (kernel/graph.dm): a system's `needs` name other systems.
-	var/list/boot_systems = kernel_boot_systems()
-	var/list/type_to_node = list()
+	var/list/boot_systems /*: list(/datum/system) */ = kernel_boot_systems()
+	var/list/type_to_node /*: list(path = /datum/system) */ = list()
 	for(var/datum/system/boot_system as anything in boot_systems)
 		type_to_node[boot_system.type] = boot_system
 	boot_errors = list()
-	var/list/deps_by_node = kernel_system_deps(boot_systems, type_to_node, boot_errors)
+	var/list/deps_by_node /*: list(/datum/system = list(/datum/system)) */ = kernel_system_deps(boot_systems, type_to_node, boot_errors)
 	for(var/boot_error in boot_errors)
 		stack_trace("ERROR: kernel: boot: [boot_error]")
 		log_world("ERROR: kernel: boot: [boot_error]")
 
 	var/datum/graph_check/boot_graph = graph_validate(boot_systems, deps_by_node)
-	var/list/cycle = boot_graph.cycle
-	var/list/sorted_nodes = boot_graph.order
+	var/list/cycle /*: list(text) */ = boot_graph.cycle
+	var/list/sorted_nodes /*: list(/datum) */ = boot_graph.order
 
 	if(length(boot_systems) != length(sorted_nodes))
-		var/list/usr_msg = list()
+		var/list/usr_msg /*: list(text) */ = list()
 		for(var/datum/D as anything in boot_systems - sorted_nodes)
 			usr_msg += "[D.type]"
 		boot_dependency_cycle = jointext(cycle, " -> ")
@@ -326,6 +326,8 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	to_chat(world, span_boldannounce("[msg]"), MESSAGE_TYPE_DEBUG)
 	log_world(msg)
 	km_meter().attr.init_complete()
+	// The per-type tables a first init would otherwise build, warmed by a job now that the boot is done (adds nothing to it).
+	SSatoms.table_warm_start()
 
 	// Opt-in only: under DreamDaemon -safe, shelleo() raises a modal "Safe Mode" permission dialog that
 	// blocks the VM thread until someone answers it (invisible with -invisible = silent hang after init).
@@ -355,12 +357,12 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 /// TRUE when the world should sleep offline once initialization completes (kept separate so a test can pin it).
 /// RESUME_AFTER_INITIALIZATIONS must win here, before the post-init sleep: an empty world with
 /// sleep_offline set stops advancing world.time, so nothing after that sleep would run.
-/datum/controller/kernel/proc/post_init_sleep_offline(current, resume)
+/datum/controller/kernel/proc/post_init_sleep_offline(current as num, resume as num) as num
 	if(!sleep_offline_after_initializations)
 		return current
 	return !resume
 
-/datum/controller/kernel/proc/SetRunLevel(new_runlevel)
+/datum/controller/kernel/proc/SetRunLevel(new_runlevel as num) as null
 	var/old_runlevel = current_runlevel
 
 	testing("MC: Runlevel changed from [isnull(old_runlevel) ? "NULL" : old_runlevel] to [new_runlevel]")
@@ -370,10 +372,10 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 		CRASH("Attempted to set invalid runlevel: [new_runlevel]")
 
 /// Starts the kernel's host loop (kernel/loop.dm start_loop()): the kernel owns the loop, this is the name it had.
-/datum/controller/kernel/proc/StartProcessing(delay)
+/datum/controller/kernel/proc/StartProcessing(delay as num) as null
 	kernel().start_loop(delay)
 
-/datum/controller/kernel/proc/record_performance_tick(usage)
+/datum/controller/kernel/proc/record_performance_tick(usage as num) as null
 	usage = max(usage, 0)
 	perf_tick_end_usage = TICK_USAGE
 	// ALLOW(sys_world_time_write): the kernel clock: the tick record's own timestamp, not an entity expiry
@@ -383,6 +385,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	// end_tick() clears them.
 	var/datum/tick_meter/meter = km_meter()
 	var/charged_ms = meter.tick_charged
+	var/traces_before = meter.slow.traces
 	slow_tick_prepare(meter, usage)
 	GLOB.km_ledger.finish(perf_tick_end_usage, usage)
 	meter.end_tick(usage, MAPTICK_LAST_INTERNAL_TICK_USAGE, clamp(perf_tick_start_usage, 0, usage))
@@ -397,7 +400,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 		perf_tick_realtime.Cut(1, trim_count + 1)
 	var/previous_worst_usage = LAZYACCESS(perf_worst_tick, "usage") || 0
 	if(usage > previous_worst_usage || usage > 100)
-		var/list/top_systems = meter.latest_top_systems()
+		var/list/top_systems /*: list(list(text = num|text)) */ = meter.latest_top_systems()
 		var/list/breakdown = performance_tick_breakdown(usage, charged_ms)
 		var/list/tick_record = list(
 			// ALLOW(sys_world_time_write): the tick record's own timestamp, not an entity expiry
@@ -414,7 +417,10 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 			"top_systems" = top_systems,
 			"streak" = meter.streak,
 		)
-		var/list/slow_step = GLOB.live_scheduler?.slow_step
+		// The debug sink can be rate limited even when the meter ranked this tick.
+		if(meter.slow.traces != traces_before)
+			tick_record["slow_trace"] = meter.slow.last_trace
+		var/list/slow_step /*: list(text = num|text) */ = GLOB.live_scheduler?.slow_step
 		if(slow_step && slow_step["world_time"] == world.time)
 			tick_record["slow_step"] = slow_step
 		if(usage > previous_worst_usage)
@@ -429,8 +435,8 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 /// Where the tick's `usage` went, as list(list("name", "usage"), ...) in percent of a tick: each hosted
 /// system, the engine's charged work (`charged_ms`, from the tick meter), the rest of the MC's
 /// own iteration, and what ran before the kernel this tick (perf_tick_start_usage).
-/datum/controller/kernel/proc/performance_tick_breakdown(usage, charged_ms = 0 as num)
-	var/list/breakdown = list()
+/datum/controller/kernel/proc/performance_tick_breakdown(usage as num, charged_ms = 0 as num) as /list /*returns: list(list(text = null|num|text)|list(text = num|text))*/
+	var/list/breakdown /*: list(list(text = null|num|text)|list(text = num|text)) */ = list()
 	var/attributed_usage = 0
 	for(var/subsystem_name in perf_tick_breakdown)
 		var/subsystem_usage = LAZYACCESS(perf_tick_breakdown, subsystem_name)
@@ -450,7 +456,7 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 
 /// What a tick's time mostly went to: PERF_OUTSIDE_MC when the time before the MC is the largest part of
 /// `breakdown`, else the costliest system the tick meter saw (`top_systems`) or the costliest subsystem.
-/datum/controller/kernel/proc/performance_tick_cause(list/breakdown, list/top_systems)
+/datum/controller/kernel/proc/performance_tick_cause(list/breakdown, list/top_systems /*: list(list(text = num|text)) */) as text
 	var/best_name = "None"
 	var/best_usage = 0
 	for(var/list/part as anything in breakdown)
@@ -460,21 +466,21 @@ ADMIN_VERB(cmd_controller_view_ui, R_SERVER|R_DEBUG, "Controller Overview", "Vie
 	if(best_name != PERF_OBJECT_MODEL)
 		return best_name
 	// Name the engine system that took most of it.
-	var/list/top = length(top_systems) ? top_systems[1] : null
+	var/list/top /*: list(text = num|text) */ = length(top_systems) ? top_systems[1] : null
 	return top ? "[top["key"]]" : best_name
 
 /// Converts a perf_samples_total position into a current perf_tick_usage index.
 /// Positions that have been trimmed away clamp to the oldest retained sample.
-/datum/controller/kernel/proc/perf_index_of(position)
+/datum/controller/kernel/proc/perf_index_of(position as num) as num
 	return max(position - (perf_samples_total - perf_tick_usage.len), 1)
 
 /// Tick usage above this percentage shares the top percentile bin.
 #define PERF_HISTOGRAM_BINS 1000
 
 /// performance_window() with no samples (shared; callers only read it).
-GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" = 0, "p95" = 0, "p99" = 0, "max" = 0, "overruns" = 0, "tps" = 0))
+GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" = 0, "p95" = 0, "p99" = 0, "max" = 0, "overruns" = 0, "tps" = 0)) //: list(text = num)
 
-/datum/controller/kernel/proc/performance_window(seconds, start_index_override)
+/datum/controller/kernel/proc/performance_window(seconds as num, start_index_override as num) as /list /*returns: list(text = num)*/
 	if(start_index_override)
 		var/start_index = clamp(start_index_override, 1, perf_tick_usage.len + 1)
 		var/count = perf_tick_usage.len - start_index + 1
@@ -499,16 +505,16 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	var/last_pos = 0 as num
 	var/next_pos = 0 as num
 	var/samples = 0 as num
-	var/list/histogram
+	var/list/histogram //: list(num)
 	var/sum = 0 as num
 	var/overruns = 0 as num
 	var/window_max = 0 as num
 	/// REALTIMEOFDAY of the first and last sample read.
-	var/real_first
-	var/real_last
+	var/real_first as num|null
+	var/real_last as num|null
 
 /// The walk of the last `seconds` of samples (or the last `count` samples), or null when there are none.
-/datum/controller/kernel/proc/performance_walk_begin(seconds, count) as /datum/perf_window_walk
+/datum/controller/kernel/proc/performance_walk_begin(seconds as num, count as num) as /datum/perf_window_walk
 	var/sample_count = count || min(perf_tick_usage.len, max(round(world.fps * seconds), 1))
 	sample_count = min(sample_count, perf_tick_usage.len)
 	if(!sample_count)
@@ -521,12 +527,12 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	return W
 
 /// Reads samples for `budget_ms` (at least a few). TRUE when the window has been read to its end.
-/datum/controller/kernel/proc/performance_walk_step(datum/perf_window_walk/W, budget_ms) as num
+/datum/controller/kernel/proc/performance_walk_step(datum/perf_window_walk/W, budget_ms as num) as num
 	var/started = TICK_USAGE_REAL
 	var/oldest = perf_samples_total - perf_tick_usage.len + 1
 	if(W.next_pos < oldest)
 		W.next_pos = oldest // trimmed away meanwhile: the window starts at the oldest kept
-	var/list/histogram = W.histogram
+	var/list/histogram /*: list(num) */ = W.histogram
 	var/n = 0
 	while(W.next_pos <= W.last_pos)
 		var/idx = perf_index_of(W.next_pos)
@@ -547,17 +553,17 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	return TRUE
 
 /// The finished walk, as performance_window() returns it.
-/datum/controller/kernel/proc/performance_walk_result(datum/perf_window_walk/W)
+/datum/controller/kernel/proc/performance_walk_result(datum/perf_window_walk/W) as /list /*returns: list(text = num)*/
 	var/sample_count = W.samples
 	if(!sample_count)
 		return GLOB.empty_performance_window
-	var/list/histogram = W.histogram
-	var/list/percentile_ranks = list(
+	var/list/histogram /*: list(num) */ = W.histogram
+	var/list/percentile_ranks /*: list(num) */ = list(
 		max(CEILING(sample_count * 0.50, 1), 1),
 		max(CEILING(sample_count * 0.95, 1), 1),
 		max(CEILING(sample_count * 0.99, 1), 1),
 	)
-	var/list/percentiles = list(0, 0, 0)
+	var/list/percentiles /*: list(num) */ = list(0, 0, 0)
 	var/rank_index = 1
 	var/cumulative = 0
 	for(var/bin in 1 to PERF_HISTOGRAM_BINS + 1)
@@ -584,7 +590,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 
 #undef PERF_HISTOGRAM_BINS
 
-/datum/controller/kernel/stat_entry(msg)
+/datum/controller/kernel/stat_entry(msg as text)
 	msg = "(TickRate:[Kernel.processing]) (Iteration:[Kernel.iteration]) (TickLimit: [round(Kernel.current_ticklimit, 0.1)])"
 	return msg
 
@@ -606,22 +612,22 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	for(var/datum/system/system as anything in kernel_pure_systems())
 		system.StopLoadingMap()
 
-/datum/controller/kernel/proc/UpdateTickRate()
+/datum/controller/kernel/proc/UpdateTickRate() as null
 	if (!processing)
 		return
 	var/client_count = length(GLOB.clients)
 	if (client_count < CONFIG_GET(number/mc_tick_rate/disable_high_pop_mc_mode_amount))
-		processing = CONFIG_GET(number/mc_tick_rate/base_mc_tick_rate)
+		processing = CONFIG_GET_NUMBER(mc_tick_rate/base_mc_tick_rate)
 	else if (client_count > CONFIG_GET(number/mc_tick_rate/high_pop_mc_mode_amount))
-		processing = CONFIG_GET(number/mc_tick_rate/high_pop_mc_tick_rate)
+		processing = CONFIG_GET_NUMBER(mc_tick_rate/high_pop_mc_tick_rate)
 
-/datum/controller/kernel/proc/OnConfigLoad()
+/datum/controller/kernel/proc/OnConfigLoad() as null
 	for(var/datum/system/system as anything in kernel_pure_systems())
 		system.OnConfigLoad()
 
 /// Attempts to dump our current profile info into a file, triggered if the MC thinks shit is going down
 /// Accepts a delay in deciseconds of how long ago our last dump can be, this saves causing performance problems ourselves
-/datum/controller/kernel/proc/AttemptProfileDump(delay) as num
+/datum/controller/kernel/proc/AttemptProfileDump(delay as num) as num
 	// Drift snapshots serialize BYOND's full proc profile synchronously. If the
 	// full profiler is not explicitly enabled, PROFILE_REFRESH can still return
 	// retained startup data and perform the expensive serialization anyway.
@@ -635,7 +641,7 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 	SSprofiler.DumpFile(allow_yield = FALSE)
 
 /// Whether boot leaves the map's first draws to the presentation lane (servers) instead of drawing them all before init completes (tests).
-/proc/boot_drain_deferred()
+/proc/boot_drain_deferred() as num
 #ifdef UNIT_TESTS
 	return !!text2num(world.params?["bench_defer_boot_drain"])
 #else
@@ -643,16 +649,16 @@ GLOBAL_LIST_INIT(empty_performance_window, list("samples" = 0, "avg" = 0, "p50" 
 #endif
 
 /// The map's first draws were left to the presentation lane at boot and the presentation lane still owes initial appearances.
-GLOBAL_VAR_INIT(boot_draws_outstanding, FALSE)
+GLOBAL_VAR_INIT(boot_draws_outstanding, FALSE) //: num|null
 /// REALTIMEOFDAY when the first draws were deferred (for the log line when they finish).
-GLOBAL_VAR_INIT(boot_draws_deferred_at, 0)
+GLOBAL_VAR_INIT(boot_draws_deferred_at, 0) //: num|null
 /// TRUE from the deferred boot until both draw queues have been empty: the presentation lane takes most of each tick meanwhile (scheduler.dm SCHED_BOOT_DRAW_SHARE).
-GLOBAL_VAR_INIT(boot_drain_boost, FALSE)
+GLOBAL_VAR_INIT(boot_drain_boost, FALSE) //: num|null
 /// Draws made (look_cost_all_draws) when the deferred boot began, for the log line when the boost ends.
-GLOBAL_VAR_INIT(boot_drain_boost_draws, 0)
+GLOBAL_VAR_INIT(boot_drain_boost_draws, 0) //: num|null
 
 /// The deferred boot's draws are all made (nothing in the refresh queue and nothing filed): the lane goes back to its own share. Logs how long it took.
-/proc/boot_drain_boost_end()
+/proc/boot_drain_boost_end() as null
 	if(length(GLOB.refresh_queue) || length(GLOB.draw_buckets))
 		return
 	// Latch readiness here. Recurring changes can refill the queues before
@@ -663,7 +669,7 @@ GLOBAL_VAR_INIT(boot_drain_boost_draws, 0)
 
 /// Whether the map's deferred first draws are still being made: until then no player enters the map (round start, observing, an
 /// admin ghost), so nobody ever sees an atom that has not been drawn. Clears once both queues have drained together.
-/proc/boot_draws_pending()
+/proc/boot_draws_pending() as num
 	if(!GLOB.boot_draws_outstanding)
 		return FALSE
 	if(length(GLOB.refresh_queue) || GLOB.draw_working || length(GLOB.draw_buckets))

@@ -4,7 +4,7 @@
 /datum/dream_seq_state
 	var/datum/dream/current_dream
 	var/dream_wait = 0 as num
-	var/list/dream_fragments
+	var/list/dream_fragments //: list(text)
 
 /mob/living/carbon
 	var/datum/dream_seq_state/dream_seq

@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/station_map)
 
 /// The mob looking at the map (startWatching()/stopWatching()); it checks on them while set.
 /obj/machinery/station_map/var/mob/watching_mob
-/obj/machinery/station_map/proc/prepare_initial_holomap()
+/obj/machinery/station_map/proc/prepare_initial_holomap() as null
 	set_original_zLevel(loc.z)
 	if(holomaps_holomaps_initialized())
 		setup_holomap()
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/station_map)
 	. = ..()
 	stopWatching()
 
-/obj/machinery/station_map/proc/setup_holomap()
+/obj/machinery/station_map/proc/setup_holomap() as null
 	var/turf/T = get_turf(src)
 	set_original_zLevel(T.z)
 	if(!("[HOLOMAP_EXTRA_STATIONMAP]_[original_zLevel]" in holomaps_extraMiniMaps()))
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/machinery/station_map)
 	after(src, 0.1 SECONDS, PROC_REF(offsets_settled)) //When built from frames, need to allow time for it to set pixel_x and pixel_y
 
 /// The pixel offset of a machine built from a frame is set a moment after init: the floor markings (which cancel it) draw once it has settled.
-/obj/machinery/station_map/proc/offsets_settled()
+/obj/machinery/station_map/proc/offsets_settled() as null
 	set_decal_offset_x(pixel_x)
 	set_decal_offset_y(pixel_y)
 	set_offsets_settled_flag(TRUE)
@@ -77,7 +77,7 @@ MSG_DEF_SELF(station_map/watched, "someone else is currently watching the holoma
 MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 
 
-/obj/machinery/station_map/proc/interaction_watch(datum/act/op/A)
+/obj/machinery/station_map/proc/interaction_watch(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(watching_mob())
 		return OP_OK
@@ -86,7 +86,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 
 // Let people bump up against it to watch
 /// Something walked into it (the bump action's notice).
-/obj/machinery/station_map/proc/bumped_into(datum/act/A)
+/obj/machinery/station_map/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	if(!watching_mob() && isliving(AM) && AM.loc == loc)
@@ -97,7 +97,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 		return FALSE
 	return TRUE
 /// A machine whose setup ran before the holomaps were built (or that never got one) has no image yet: makes it now. FALSE when it has none.
-/obj/machinery/station_map/proc/ensure_map_image(mob/user)
+/obj/machinery/station_map/proc/ensure_map_image(mob/user) as num
 	if(!holomap_datum.station_map)
 		if(holomaps_holomaps_initialized())
 			setup_holomap()
@@ -107,7 +107,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 		log_game("Holomap [src] had no map image when [user ? key_name(user) : "someone"] looked; built it ([bogus ? "bogus" : "station"])")
 	return !!holomap_datum.station_map
 
-/obj/machinery/station_map/proc/startWatching(mob/user)
+/obj/machinery/station_map/proc/startWatching(mob/user) as null
 	// Okay, does this belong on a screen thing or what?
 	// One argument is that this is an "in game" object becuase its in the world.
 	// But I think it actually isn't.  The map isn't holo projected into the whole room, (maybe strat one is!)
@@ -148,16 +148,16 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 // TODO - Implement for AI ~Leshana
 // user.station_holomap.toggleHolomap(user, isAI(user))
 
-/obj/machinery/station_map/proc/work_step(datum/act/timer/A)
+/obj/machinery/station_map/proc/work_step(datum/act/timer/A) as null
 	if((!operable()) || !anchored || !watching_mob())
 		stopWatching()
 
-/obj/machinery/station_map/proc/checkPosition(datum/act/notice/N)
+/obj/machinery/station_map/proc/checkPosition(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!watching_mob() || (watching_mob().loc != loc) || (dir != watching_mob().dir))
 		stopWatching()
 
-/obj/machinery/station_map/proc/on_watcher_deleted(datum/act/notice/A)
+/obj/machinery/station_map/proc/on_watcher_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	// watching_mob() already reads null for a watcher mid-delete: hand it over.
@@ -165,7 +165,7 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 		stopWatching(source)
 
 /// `watcher` defaults to watching_mob(); pass it for a watcher that is being deleted.
-/obj/machinery/station_map/proc/stopWatching(mob/watcher = watching_mob())
+/obj/machinery/station_map/proc/stopWatching(mob/watcher = watching_mob()) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(watcher)
 		if(watcher.client)
@@ -219,27 +219,27 @@ MSG_DEF_SELF(station_map/stand_in_front, "you need to stand in front of %T%")
 	circuit = VARIANT(/obj/item/circuitboard/station_map)
 	icon_override = 'icons/obj/machines/stationmap.dmi'
 
-/datum/frame/frame_types/station_map/get_icon_state(state)
+/datum/frame/frame_types/station_map/get_icon_state(state as num)
 	return "station_map_frame_[state]"
 
 /obj/structure/frame
 	layer = ABOVE_WINDOW_LAYER
 
 /datum/holomap_marker
-	var/x
-	var/y
-	var/z
+	var/x //: num|null
+	var/y //: num|null
+	var/z //: num|null
 	var/offset_x = -8 as num
 	var/offset_y = -8 as num
-	var/filter
-	var/id // used for icon_state of the marker on maps
+	var/filter //: /proc|text|null
+	var/id /* used for icon_state of the marker on maps */ //: num|text|null
 	var/icon = 'icons/holomap_markers.dmi'
-	var/color //used by path rune markers
+	var/color /* used by path rune markers */ //: list(num)|text|null
 
 /// The watching_mob this refers to (a relation view: null once that is deleted).
 /obj/machinery/station_map/proc/watching_mob() as /mob
 	return watching_mob
 
 /// after() target: takes an image off a mob's client screen (after a fade-out).
-/proc/remove_client_image(mob/M, image/I)
+/proc/remove_client_image(mob/M, image/I) as null
 	client_images_remove(M.client, I)

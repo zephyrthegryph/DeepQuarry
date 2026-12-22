@@ -11,7 +11,7 @@
 
 	allergen_type = ALLERGEN_GRAINS //Made from vodka(grains)
 
-/datum/reagent/ethanol/slimeshot/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/slimeshot/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return

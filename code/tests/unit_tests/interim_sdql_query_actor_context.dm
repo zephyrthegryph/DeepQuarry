@@ -1,10 +1,10 @@
 /// The probe supplies a different native ambient mob while invoking the actual evaluator.
 /obj/interim_sdql_actor_probe
 	var/datum/SDQL2_query/query
-	var/resolved_actor
+	var/resolved_actor //: /mob|null
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_sdql_actor_probe/proc/probe_clicked(datum/act/input/A)
+/obj/interim_sdql_actor_probe/proc/probe_clicked(datum/act/input/A) as num
 	resolved_actor = world.SDQL_var(null, list("usr"), 1, src, FALSE, query)
 	return TRUE
 

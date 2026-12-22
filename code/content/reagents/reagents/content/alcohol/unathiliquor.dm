@@ -12,7 +12,7 @@
 /datum/reagent/ethanol/unathiliquor
 	species_strength = alist(IS_SLIME = 0.15) // ~1/6
 
-/datum/reagent/ethanol/unathiliquor/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/unathiliquor/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(M.species.robo_ethanol_drunk || !(HAS_SYNTHETIC_BIOLOGY(M)))

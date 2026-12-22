@@ -6,7 +6,7 @@
 	issuer_faction = REPUTATION_FACTION_WORKERS_UNION
 	reward = 750
 
-/datum/contract_definition/personal_outcome/engineering_safety_watch/configure_contract(datum/contract/personal_outcome/contract, list/context)
+/datum/contract_definition/personal_outcome/engineering_safety_watch/configure_contract(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_personal_outcome(contract, context)
 	var/safety_ceiling = max(250, (context?["primary_target"] || 500) - 175)
 	var/safety_floor = max(100, round(safety_ceiling * 0.35))

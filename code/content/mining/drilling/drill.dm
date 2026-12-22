@@ -15,29 +15,29 @@
 	var/list/obj/machinery/mining/brace/supports
 	var/supported = 0 as num
 	active = 0
-	var/list/resource_field
-	var/list/gas_field
+	var/list/resource_field //: list(/turf/simulated)
+	var/list/gas_field //: list(num|text)
 	var/obj/item/radio/intercom/faultreporter
 	var/drill_range = 5 as num
 	var/offset = 2 as num
 	var/current_capacity = 0 as num
 	var/drill_moles_per_tick = 0 as num
 
-	var/list/stored_ore
+	var/list/stored_ore //: list(text = num)
 
-	var/list/ore_types
+	var/list/ore_types //: list(text = path)
 
 	//Upgrades
-	var/harvest_speed
+	var/harvest_speed as num|null
 	var/capacity as num|null
 	var/charge_use as num|null
-	var/exotic_drilling
+	var/exotic_drilling as num|null
 	var/obj/item/cell/cell = null
 	/// The type cell starts as (owns_one(starts = nameof(cell_type))).
 	var/cell_type = null //: path /obj/item/cell|null
 
 	// Found with an advanced laser. exotic_drilling >= 1
-	var/static/list/ore_types_uncommon = list(
+	var/static/list/ore_types_uncommon = list( //: list(text = path)
 		ORE_MARBLE = /obj/item/ore/marble,
 		ORE_PAINITE = /obj/item/ore/painite,
 		ORE_QUARTZ = /obj/item/ore/quartz,
@@ -48,7 +48,7 @@
 		)
 
 	// Found with an ultra laser. exotic_drilling >= 2
-	var/static/list/ore_types_rare = list(
+	var/static/list/ore_types_rare = list( //: list(text = path)
 		ORE_VOPAL = /obj/item/ore/void_opal,
 		ORE_VERDANTIUM = /obj/item/ore/verdantium,
 		ORE_WOLFRAMITE = /obj/item/ore/wolframite
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 			. += "The drill currently has [current_capacity] capacity taken up and can fit [capacity - current_capacity] more ore."
 
 /// The fault reporter (owns_one(starts =)): a Supply intercom in nullspace.
-/obj/machinery/mining/drill/proc/make_faultreporter(current)
+/obj/machinery/mining/drill/proc/make_faultreporter(current /*: /datum|path|null */) as /obj/item/radio/intercom
 	return new /obj/item/radio/intercom{channels=list("Supply")}(null)
 
 /obj/machinery/mining/drill/dismantle()
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 
 /// Drills every machine frame while active (declared; a fault clears active, and need_player_check
 /// is only ever set together with that, so the drill sleeps until a player switches it back on).
-/obj/machinery/mining/drill/proc/work_step(datum/act/timer/A)
+/obj/machinery/mining/drill/proc/work_step(datum/act/timer/A) as null
 
 	check_supports()
 	if(!active) // check_supports() just lost the bracing and stopped the drill
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 		set_need_player_check(1)
 		system_error("Resources depleted.")
 
-/obj/machinery/mining/drill/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/mining/drill/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!active)
@@ -229,14 +229,14 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	return OP_DECLINE
 
 /// Requirement for the cell grid: the cell is reached through the open panel of a drill that is not running (interaction_use, interaction_attackby).
-/obj/machinery/mining/drill/proc/cell_reachable(datum/act/op/A)
+/obj/machinery/mining/drill/proc/cell_reachable(datum/act/op/A) /*returns: path*/
 	return (panel_open && !active) ? null : MSG(mining_drill/cell_shut)
 
-/obj/machinery/mining/drill/proc/label_available(datum/act/op/A)
+/obj/machinery/mining/drill/proc/label_available(datum/act/op/A) /*returns: path*/
 	return (!active) ? null : MSG(op/not_available)
 
 /// The multitool's answer: the drill's new id number, or no number at all (an active drill keeps its name).
-/obj/machinery/mining/drill/proc/label_entered(datum/act/op/A)
+/obj/machinery/mining/drill/proc/label_entered(datum/act/op/A) as num
 	if(active || isnull(A.answer))
 		SStgui.update_uis(src)
 		return OP_OK
@@ -268,17 +268,17 @@ CAPABILITIES(/obj/machinery/mining/drill)
 		return "the drill is active"
 	return null
 
-/obj/machinery/mining/drill/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/mining/drill/proc/screwdriver_used(datum/act/op/A) as num
 	if(active)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/mining/drill/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/mining/drill/proc/crowbar_used(datum/act/op/A) as num
 	if(active)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/mining/drill/proc/interaction_use(datum/act/op/A)
+/obj/machinery/mining/drill/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	check_supports()
 	RefreshParts()
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 
 	return TRUE
 
-/obj/machinery/mining/drill/proc/appearance_state()
+/obj/machinery/mining/drill/proc/appearance_state() as text
 	if(need_player_check)
 		return "mining_drill_error"
 	if(active)
@@ -361,12 +361,12 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	// `cell` is set only by inserting one (it is not a board part, so not in component_parts);
 	// re-adopting "whatever cell is inside" here could claim a cell another var already owns.
 
-/obj/machinery/mining/drill/proc/check_supports()
+/obj/machinery/mining/drill/proc/check_supports() as null
 
 	set_supported(0)
 	total_brace_tier = 0
 
-	var/list/braces = supports
+	var/list/braces /*: list(/obj/machinery/mining/brace) */ = supports
 	if(!length(braces) && initial(anchored) == 0)
 		set_icon_state("mining_drill")
 		set_anchored(FALSE)
@@ -383,7 +383,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 		for(var/obj/machinery/mining/brace/check in braces)
 			total_brace_tier += check.brace_tier
 
-/obj/machinery/mining/drill/proc/system_error(error)
+/obj/machinery/mining/drill/proc/system_error(error as text) as null
 
 	if(error)
 		src.visible_message(span_infoplain(span_bold("\The [src]") + " flashes a '[error]' warning."))
@@ -391,7 +391,7 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	set_need_player_check(1)
 	set_active(0)
 
-/obj/machinery/mining/drill/proc/get_resource_field()
+/obj/machinery/mining/drill/proc/get_resource_field() as null
 
 	rel_clear(src, nameof(resource_field))
 	gas_field = list()
@@ -421,18 +421,18 @@ CAPABILITIES(/obj/machinery/mining/drill)
 	if(!length(resource_field) && !length(gas_field))
 		system_error("Resources depleted.")
 
-/obj/machinery/mining/drill/proc/use_cell_power()
+/obj/machinery/mining/drill/proc/use_cell_power() as num
 	if(!cell) return 0
 	return cell.checked_use(charge_use)
 
 /// Requirement: actor_may_act returns null to allow, or a refusal reason.
-/obj/machinery/mining/drill/proc/actor_can_act_holds(datum/act/op/A)
+/obj/machinery/mining/drill/proc/actor_can_act_holds(datum/act/op/A) as text
 	READS_FROM(A.actor)
 	return (isliving(A.actor) && !A.actor.incapacitated()) ? null : "you can't do that right now"
 
-/obj/machinery/mining/drill/proc/interaction_unload(datum/act/op/A)
+/obj/machinery/mining/drill/proc/interaction_unload(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/obj/structure/ore_box/B = locate_in_list(orange(1), /obj/structure/ore_box)
+	var/obj/structure/ore_box/B = locate_in_list(exterior_orange(1), /obj/structure/ore_box)
 	if(B)
 		for(var/ore in stored_ore)
 			if(stored_ore[ore] > 0)
@@ -473,33 +473,33 @@ CAPABILITIES(/obj/machinery/mining/brace)
 	brace_tier = get_part_rating(/obj/item/stock_parts/manipulator)
 
 /// Requirement: the brace of a running drill can't be worked on.
-/obj/machinery/mining/brace/proc/can_work_on(mob/user, atom/target, obj/item/held)
+/obj/machinery/mining/brace/proc/can_work_on(mob/user, atom/target, obj/item/held) as text
 	if(connected() && connected().active)
 		return "you can't work with the brace of a running drill"
 	return null
 
 /// Requirement: can_work_on returns null to allow, or a refusal reason.
-/obj/machinery/mining/brace/proc/can_work_on_holds(datum/act/op/A)
+/obj/machinery/mining/brace/proc/can_work_on_holds(datum/act/op/A) as text
 	return can_work_on(A.actor, src, A.held)
 
-/obj/machinery/mining/brace/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/mining/brace/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(default_part_replacement(user,W))
 		return TRUE
 	return OP_DECLINE
 
-/obj/machinery/mining/brace/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/mining/brace/proc/screwdriver_used(datum/act/op/A) as num
 	if(connected()?.active)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/mining/brace/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/mining/brace/proc/crowbar_used(datum/act/op/A) as num
 	if(connected()?.active)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/mining/brace/proc/wrench_used(datum/act/op/A)
+/obj/machinery/mining/brace/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(connected()?.active)
@@ -517,7 +517,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 		disconnect()
 	return OP_OK
 
-/obj/machinery/mining/brace/proc/connect()
+/obj/machinery/mining/brace/proc/connect() as null
 
 	var/turf/T = get_step(get_turf(src), src.dir)
 
@@ -534,7 +534,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 	// rel_set() above already listed us in the drill's supports (the pair).
 	connected().check_supports()
 
-/obj/machinery/mining/brace/proc/disconnect()
+/obj/machinery/mining/brace/proc/disconnect() as null
 
 	if(!connected()) return
 
@@ -548,7 +548,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 /obj/machinery/mining/brace/proc/connected() as /obj/machinery/mining/drill
 	return connected
 
-/obj/machinery/mining/drill/proc/build_ore_types()
+/obj/machinery/mining/drill/proc/build_ore_types() as /list /*returns: list(text = path /obj/item/ore)*/
 	return list(
 			ORE_HEMATITE = /obj/item/ore/iron,
 			ORE_URANIUM = /obj/item/ore/uranium,
@@ -566,7 +566,7 @@ CAPABILITIES(/obj/machinery/mining/brace)
 			ORE_RUTILE = /obj/item/ore/rutile
 			)
 
-/obj/machinery/mining/drill/proc/build_stored_ore()
+/obj/machinery/mining/drill/proc/build_stored_ore() as /list /*returns: list(text = num)*/
 	return list(
 			ORE_SAND = 0,
 			ORE_HEMATITE = 0,

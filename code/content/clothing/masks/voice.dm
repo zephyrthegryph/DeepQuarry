@@ -1,7 +1,7 @@
 /obj/item/voice_changer
 	name = "voice changer"
 	desc = "A voice scrambling module. If you can see this, report it as a bug on the tracker."
-	var/voice = null //If set and item is present in mask/suit, this name will be used for the wearer's speech.
+	var/voice = null /* If set and item is present in mask/suit, this name will be used for the wearer's speech. */ //: text|null
 	var/active = TRUE as num
 
 /obj/item/clothing/mask/gas/voice
@@ -10,13 +10,13 @@
 	var/obj/item/voice_changer/changer // owned: the voice changer module, kept in the mask's contents
 
 /// Old verb "Toggle Voice Changer".
-/obj/item/clothing/mask/gas/voice/proc/voice_toggle_voice_changer_verb(datum/act/op/A)
+/obj/item/clothing/mask/gas/voice/proc/voice_toggle_voice_changer_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	changer.active = !changer.active
 	to_chat(user, span_notice("You [changer.active ? "enable" : "disable"] the voice-changing module in \the [src]."))
 
 /// Old verb "Set Voice".
-/obj/item/clothing/mask/gas/voice/proc/voice_set_voice_verb(datum/act/op/A)
+/obj/item/clothing/mask/gas/voice/proc/voice_set_voice_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_name = A.step_value("a1")
 	if(get(src, /mob) != user)
@@ -27,7 +27,7 @@
 	to_chat(user, span_notice("You are now mimicking <B>[changer.voice]</B>."))
 
 /// Old verb "Reset Voice".
-/obj/item/clothing/mask/gas/voice/proc/voice_reset_voice_verb(datum/act/op/A)
+/obj/item/clothing/mask/gas/voice/proc/voice_reset_voice_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	changer.voice = null
 	to_chat(user, span_notice("You have reset your voice changer's mimicry feature."))

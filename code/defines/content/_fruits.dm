@@ -113,7 +113,7 @@
 #define PLANT_NUCLEARORANGE "nuclearorange"
 #define PLANT_LIVEWIREORANGE "livewireorange"
 
-GLOBAL_LIST_INIT(acceptable_fruit_types, list(
+GLOBAL_LIST_INIT(acceptable_fruit_types, list( //: list(text)
 											PLANT_AMBROSIA,
 											PLANT_APPLE,
 											PLANT_BANANA,

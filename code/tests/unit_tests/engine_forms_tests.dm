@@ -6,8 +6,8 @@
 ACTION(forms_ping, FIXED)
 
 /// Runs of every handler below, across entities: a deleted holder cannot count its own, so a "no run" claim reads this.
-GLOBAL_VAR_INIT(forms_runs, 0)
-GLOBAL_VAR_INIT(forms_ticks, 0)
+GLOBAL_VAR_INIT(forms_runs, 0) //: num|null
+GLOBAL_VAR_INIT(forms_ticks, 0) //: num|null
 
 /// A holder of coalesced hooks (type-level, and through a granted capability).
 /obj/forms_listener
@@ -33,17 +33,17 @@ CAPABILITIES(/obj/forms_listener)
 CAPABILITIES(/obj/forms_leader)
 	on_notice(/datum/notice/forms_pinged, coalesce(2 SECONDS, leading = TRUE), then(PROC_REF(led_ping)))
 
-/obj/forms_leader/proc/led_ping(datum/act/A)
+/obj/forms_leader/proc/led_ping(datum/act/A) as null
 	runs++
 
-/obj/forms_listener/proc/coalesced_ping(datum/act/A)
+/obj/forms_listener/proc/coalesced_ping(datum/act/A) as null
 	runs++
 	GLOB.forms_runs++
 
-/obj/forms_listener/proc/charge_window(datum/act/timer/A)
+/obj/forms_listener/proc/charge_window(datum/act/timer/A) as num
 	return 3 SECONDS
 
-/obj/forms_listener/proc/coalesced_charge(datum/act/A)
+/obj/forms_listener/proc/coalesced_charge(datum/act/A) as null
 	charge_runs++
 	charge_seen = charge
 
@@ -51,7 +51,7 @@ CAPABILITY_TYPE(forms_listening, CAP_FORMS_LISTENING, /datum/capability/forms_li
 /datum/capability/forms_listening/entries()
 	return list(on_notice(/datum/notice/forms_pinged, coalesce(2 SECONDS), then(CAP_PROC(cap_ran))))
 
-/datum/capability/forms_listening/proc/cap_ran(datum/act/A)
+/datum/capability/forms_listening/proc/cap_ran(datum/act/A) as null
 	var/obj/forms_listener/L = A.holder
 	L.cap_runs++
 	GLOB.forms_runs++
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/forms_machine)
 	modes(nameof(mode))
 	on_notice(/datum/notice/mode_changed, then(PROC_REF(heard_mode)))
 
-/obj/forms_machine/proc/heard_mode(datum/act/A)
+/obj/forms_machine/proc/heard_mode(datum/act/A) as null
 	var/datum/notice/mode_changed/N = A
 	LAZYADD(heard, "[N.old_mode]>[N.new_mode]@[N.mode_var]")
 
@@ -83,7 +83,7 @@ CAPABILITY_TYPE(forms_idle, CAP_FORMS_IDLE, /datum/capability/forms_idle, key = 
 /datum/capability/forms_idle/entries()
 	return list(every(1 SECOND, then(CAP_PROC(tick))))
 
-/datum/capability/forms_idle/proc/tick(datum/act/timer/A)
+/datum/capability/forms_idle/proc/tick(datum/act/timer/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.idle_ticks++
 	GLOB.forms_ticks++
@@ -96,20 +96,20 @@ CAPABILITY_TYPE(forms_working, CAP_FORMS_WORKING, /datum/capability/forms_workin
 		on_change("charge", ANY, coalesce(1 SECOND), then(CAP_PROC(charge_run))),
 		after_in_state(10 SECONDS, go(/datum/capability/forms_jammed)))
 
-/datum/capability/forms_working/proc/tick(datum/act/timer/A)
+/datum/capability/forms_working/proc/tick(datum/act/timer/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.work_ticks++
 	GLOB.forms_ticks++
 
-/datum/capability/forms_working/proc/before_go(datum/act/A)
+/datum/capability/forms_working/proc/before_go(datum/act/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.before_go_runs++
 
-/datum/capability/forms_working/proc/after_go(datum/act/A)
+/datum/capability/forms_working/proc/after_go(datum/act/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.after_go_runs++
 
-/datum/capability/forms_working/proc/charge_run(datum/act/A)
+/datum/capability/forms_working/proc/charge_run(datum/act/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.charge_runs++
 
@@ -117,7 +117,7 @@ CAPABILITY_TYPE(forms_jammed, CAP_FORMS_JAMMED, /datum/capability/forms_jammed, 
 /datum/capability/forms_jammed/entries()
 	return list(every(1 SECOND, then(CAP_PROC(tick))))
 
-/datum/capability/forms_jammed/proc/tick(datum/act/timer/A)
+/datum/capability/forms_jammed/proc/tick(datum/act/timer/A) as null
 	var/obj/forms_machine/M = A.holder
 	M.jam_ticks++
 	GLOB.forms_ticks++
@@ -154,14 +154,14 @@ CAPABILITIES(/datum/forms_plain_machine)
 CAPABILITIES(/obj/forms_holder)
 	on_notice(/datum/notice/standing_changed, then(PROC_REF(heard_change)))
 
-/obj/forms_holder/proc/heard_change(datum/act/A)
+/obj/forms_holder/proc/heard_change(datum/act/A) as null
 	changes++
 
 /obj/forms_subject
 	name = "forms subject"
 	anchored = TRUE
 	var/faction = "wolves"
-	var/is_player = FALSE
+	var/is_player = FALSE as num
 
 /obj/forms_subject/standing_player()
 	return is_player
@@ -180,7 +180,7 @@ CAPABILITIES(/obj/forms_holder)
 	GLOB.declare_report_capture = null
 	test_driver_end()
 
-/datum/unit_test/forms/proc/run_forms()
+/datum/unit_test/forms/proc/run_forms() as null
 	return
 
 /datum/unit_test/forms/coalesce_burst_runs_once

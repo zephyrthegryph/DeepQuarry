@@ -83,7 +83,7 @@
 	return FALSE
 
 /mob/living/simple_mob/vore/alienanimals/succlet/action_alternate(atom/A)
-	if(get_dist(get_turf(src),get_turf(A)) > 1)
+	if(exterior_dist(get_turf(src),get_turf(A)) > 1)
 		succlet_move(A)
 	else
 		. = ..()
@@ -100,8 +100,8 @@
 	if(isbelly(src.loc))	//No teleporting out of bellies
 		return
 	if(prob(src.succlet_move_chance) || src.vitality() < src.succlet_last_health)	//This chance can be adjusted, but moving is probably pretty resource expensive on the server, so the chance should stay low
-		var/list/mylist = list()	//Look I'm just saying, you can make it higher if you want but don't cry to me if the server lags, I made this as a joke
-		for(var/mob/M in view(world.view, get_turf(src)))	//Is there anyone nearby to target?
+		var/list/mylist /*: list(/mob|/turf) */ = list()	//Look I'm just saying, you can make it higher if you want but don't cry to me if the server lags, I made this as a joke
+		for(var/mob/M in exterior_seen(world.view, get_turf(src)))	//Is there anyone nearby to target?
 			if(istype(M, /mob/living/simple_mob/vore/alienanimals/succlet))
 				continue
 			if(isobserver(M))
@@ -113,7 +113,7 @@
 		if(mylist.len > 0)
 			src.succlet_move(pick(mylist))
 		else
-			for(var/turf/T in view(world.view, get_turf(src)))	//No, so let's pick a turf to travel to
+			for(var/turf/T in exterior_seen(world.view, get_turf(src)))	//No, so let's pick a turf to travel to
 				if(isturf(T))
 					mylist |= T
 			if(mylist.len)
@@ -122,7 +122,7 @@
 
 /mob/living/simple_mob/vore/alienanimals/succlet
 
-/mob/living/simple_mob/vore/alienanimals/succlet/on_death(gibbed)
+/mob/living/simple_mob/vore/alienanimals/succlet/on_death(gibbed as num)
 	. = ..()
 	if(isbelly(loc))
 		return
@@ -137,7 +137,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet)
 	op("succlet_item", item(/obj/item), then(PROC_REF(succlet_interaction_item)))
 
 /// Old attackby: newspaper swat.
-/mob/living/simple_mob/vore/alienanimals/succlet/proc/succlet_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/succlet/proc/succlet_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -147,7 +147,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet)
 	else
 		return OP_DECLINE
 
-/mob/living/simple_mob/vore/alienanimals/succlet/proc/succlet_move(target)
+/mob/living/simple_mob/vore/alienanimals/succlet/proc/succlet_move(target /*: /atom */) as null
 	if(!target)
 		return
 	if(isbelly(loc))	//No teleporting out of bellies
@@ -179,7 +179,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet)
 		return
 
 	var/my_turf = get_turf(src)
-	for(var/atom/M in view(world.view, my_turf))	//Is anyone who is not us or our target around where we are?
+	for(var/atom/M in exterior_seen(world.view, my_turf))	//Is anyone who is not us or our target around where we are?
 		if(isliving(M) && M != src && M != target && !istype(M, /mob/observer) && !M.invisibility && !istype(M,/mob/living/simple_mob/vore/alienanimals/succlet))
 			var/mob/living/check = M
 			if(check.stat == CONSCIOUS)
@@ -188,7 +188,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet)
 			else if (!check.has_status(STAT_BLINDED))
 				to_chat(src, span_warning("You can't move, [check] is watching..."))
 				return
-	for(var/atom/T in view(world.view, target_turf))	//Is anyone at our target?
+	for(var/atom/T in exterior_seen(world.view, target_turf))	//Is anyone at our target?
 		if(isliving(T) && T != src && T != target && !istype(T, /mob/observer) && !T.invisibility && !istype(T,/mob/living/simple_mob/vore/alienanimals/succlet))
 			var/mob/living/check = T
 			if(check.stat == CONSCIOUS)
@@ -230,23 +230,23 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/succlet/poison)
 	op("succlet_poison_hand_grab", hand(), stance(I_GRAB), label("Grab"), then(PROC_REF(succlet_poison_interaction_hand_grab)))
 
 /// The help-stance input of succlet_poison_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_help(datum/act/op/A) as num
 	return succlet_poison_interaction_hand(A, I_HELP)
 
 /// The hurt-stance input of succlet_poison_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_hurt(datum/act/op/A) as num
 	return succlet_poison_interaction_hand(A, I_HURT)
 
 /// The disarm-stance input of succlet_poison_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_disarm(datum/act/op/A) as num
 	return succlet_poison_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of succlet_poison_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand_grab(datum/act/op/A) as num
 	return succlet_poison_interaction_hand(A, I_GRAB)
 
 /// Old attack_hand: the normal touch, then a sting unless helping.
-/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/alienanimals/succlet/poison/proc/succlet_poison_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	unarmed_touch(user, stance)
 	. = OP_OK

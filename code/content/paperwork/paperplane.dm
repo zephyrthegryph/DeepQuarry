@@ -8,7 +8,7 @@
 
 	var/obj/item/paper/internalPaper
 	/// The stamps its paper carries, as the plane's overlay states (kept here so the look reads only the plane's own state).
-	var/list/stamp_marks
+	var/list/stamp_marks //: list(text)
 
 CAPABILITIES(/obj/item/paperplane)
 	configure(movable_motion(throw_range = 7, throw_speed = 1))
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/paperplane)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A plane folded from a paper takes it in; one made bare folds a blank sheet.
-/obj/item/paperplane/proc/fold_from(obj/item/paper/newPaper)
+/obj/item/paperplane/proc/fold_from(obj/item/paper/newPaper) as null
 	if(newPaper)
 		flags = newPaper.flags
 		set_color(newPaper.color)
@@ -37,8 +37,8 @@ CAPABILITIES(/obj/item/paperplane)
 
 
 /// Copies the stamps of the plane's paper into stamp_marks. Called when the paper is folded in and after a stamp lands on it.
-/obj/item/paperplane/proc/sync_stamps()
-	var/list/marks = list()
+/obj/item/paperplane/proc/sync_stamps() as null
+	var/list/marks /*: list(text) */ = list()
 	for(var/obj/item/stamp/stamp as anything in internalPaper?.stamped)
 		marks += initial(stamp.icon_state)
 	set_stamp_marks(marks)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/paperplane)
 		look.overlay("paperplane_[mark]")
 
 /// Old attack_self.
-/obj/item/paperplane/proc/interaction_self(datum/act/op/A)
+/obj/item/paperplane/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You unfold [src]."))
 	var/atom/movable/internal_paper_tmp = internalPaper
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/paperplane)
 	return TRUE
 
 /// Old attackby.
-/obj/item/paperplane/proc/interaction_item(datum/act/op/A)
+/obj/item/paperplane/proc/interaction_item(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	var/obj/item/P = A.held
 	if(istype(P, /obj/item/pen))
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/item/paperplane)
 		H.emote("scream")
 
 /// Old click_alt: fold the paper into a plane.
-/obj/item/paper/proc/interaction_fold_plane(datum/act/op/A)
+/obj/item/paper/proc/interaction_fold_plane(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	if(!plane_foldable)
 		return OP_OK

@@ -9,7 +9,7 @@
 	w_class = ITEMSIZE_SMALL
 	no_variants = FALSE
 
-/obj/item/stack/nanopaste/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/nanopaste/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M) || !istype(user))
 		return ITEM_INTERACT_FAILURE
 	if(istype(M,/mob/living/silicon/robot) && can_use(1))	//Repairing cyborgs; the repair itself is the robot_repair op when there is damage to mend
@@ -54,17 +54,17 @@ CAPABILITIES(/obj/item/stack/nanopaste)
 	op("repair_limb", ai(), takes("patient", "limb", "restoration"), wait(PROC_REF(limb_repair_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(repair_limb_done)))
 
 /// There is plating or wiring to mend on the cyborg and a unit to spend.
-/obj/item/stack/nanopaste/proc/robot_needs_repair(datum/act/op/A)
+/obj/item/stack/nanopaste/proc/robot_needs_repair(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/R = A.target
 	if(!read_once(can_use(1)))
 		return MSG(req_failed)
 	var/list/demand = read_once(R.treatment_demand(/datum/diagnostic_profile/robot_analyzer))
 	return (!!(demand?[TREAT_PLATING_REPAIR] || demand?[TREAT_WIRING_REPAIR])) ? null : MSG(req_failed)
 
-/obj/item/stack/nanopaste/proc/robot_repair_time(datum/act/op/A)
+/obj/item/stack/nanopaste/proc/robot_repair_time(datum/act/op/A) as num
 	return 7 * tooling_of(src).speed
 
-/obj/item/stack/nanopaste/proc/robot_repaired(datum/act/op/A)
+/obj/item/stack/nanopaste/proc/robot_repaired(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = A.target
 	var/mob/living/user = A.actor
 	R.mend(TREAT_PLATING_REPAIR, 15)
@@ -74,10 +74,10 @@ CAPABILITIES(/obj/item/stack/nanopaste)
 	"you apply some [src] at [R]'s damaged areas.")
 	return OP_OK
 
-/obj/item/stack/nanopaste/proc/limb_repair_time(datum/act/op/A)
+/obj/item/stack/nanopaste/proc/limb_repair_time(datum/act/op/A) as num
 	return 5 * tooling_of(src).speed
 
-/obj/item/stack/nanopaste/proc/repair_limb_done(datum/act/op/A)
+/obj/item/stack/nanopaste/proc/repair_limb_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/obj/item/organ/external/S = A.arg("limb")

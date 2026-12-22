@@ -1,6 +1,7 @@
 import type { BooleanLike } from 'tgui-core/react';
 
 export type GameConnectedPayload = {
+  staff_filters?: BooleanLike;
   round_id: number | null;
   chatlog_db_backend: boolean;
   chatlog_api_endpoint: string;

@@ -40,20 +40,13 @@ pub(crate) fn weight(
     receipt: &Arc<dm_tree::frontend::RelativeStaticPlan>,
     key: &[u8],
 ) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_startup_admission");
+    let mut census = HeapCensus::for_admission();
     census.arc_object("resident_startup.receipt", receipt);
     census.arc_text("resident_startup.source", receipt.source());
     let private_indexes = census.static_plan(receipt.plan());
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
     Some(
-        usize::try_from(report.unique_known_capacity_bytes)
-            .ok()?
+        census.admission_capacity(true)?
             .saturating_add(private_indexes)
             .saturating_add(encounters.saturating_mul(64))
             .saturating_add(key.len())

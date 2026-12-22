@@ -33,9 +33,9 @@ GLOBAL_LIST_INIT(variants_property_test, list(
 
 CAPABILITY_TYPE(fixture_property_test, CAP_PROPERTY_TEST, /datum/capability/fixture_property_test, key = NONE)
 /datum/capability/fixture_property_test
-	var/extra_mass = 2
+	var/extra_mass = 2 as num
 
-/datum/capability/fixture_property_test/property_value(datum/E, id)
+/datum/capability/fixture_property_test/property_value(datum/E, id as text)
 	if(id == PROP_MASS)
 		return extra_mass
 
@@ -118,7 +118,7 @@ CAPABILITY_TYPE(fixture_property_test, CAP_PROPERTY_TEST, /datum/capability/fixt
 	applies_to = /obj
 	test_only = TRUE
 
-/datum/unit_test/proc/errors_mention(list/errors, text)
+/datum/unit_test/proc/errors_mention(list/errors /*: list(text) */, text as text) as num
 	for(var/error in errors)
 		if(findtext(error, text))
 			return TRUE

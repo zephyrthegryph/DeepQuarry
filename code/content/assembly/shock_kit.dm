@@ -15,13 +15,13 @@ CAPABILITIES(/obj/item/assembly/shock_kit)
 
 
 /// A secured kit is not taken apart, nor one its holder will not let go of.
-/obj/item/assembly/shock_kit/proc/disassembly_refusal(datum/act/op/A)
+/obj/item/assembly/shock_kit/proc/disassembly_refusal(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	if(read_once(status))
 		return "it is secured"
 	return read_once(loc?.release_refusal(src, A.actor))
 
 /// The kit comes apart into its two parts.
-/obj/item/assembly/shock_kit/proc/wrench_used(datum/act/op/A)
+/obj/item/assembly/shock_kit/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = loc
 	if(ismob(T))

@@ -8,7 +8,7 @@
 	var/paint_dir =    "precise" as text
 	var/paint_colour = "#FFFFFF" as text
 
-	var/static/list/decals = list(
+	var/static/list/decals = list( //: list(text = list(text = num|path|text))
 		"quarter-turf" =      list("path" = /obj/effect/floor_decal/corner, "precise" = 1, "coloured" = 1),
 		"hazard stripes" =    list("path" = /obj/effect/floor_decal/industrial/warning),
 		"corner, hazard" =    list("path" = /obj/effect/floor_decal/industrial/warning/corner),
@@ -28,7 +28,7 @@
 		"Psy" =               list("path" = /obj/effect/floor_decal/sign/p),
 		"remove all decals" = list("path" = /obj/effect/floor_decal/reset)
 		)
-	var/static/list/paint_dirs = list(
+	var/static/list/paint_dirs = list( //: list(text = num)
 		"north" =       NORTH,
 		"northwest" =   NORTHWEST,
 		"west" =        WEST,
@@ -40,7 +40,7 @@
 		"precise" = 0
 		)
 
-/obj/item/floor_painter/afterattack(atom/A, mob/user, proximity, params)
+/obj/item/floor_painter/afterattack(atom/A, mob/user, proximity as num, params as text)
 	if(!proximity)
 		return
 
@@ -57,7 +57,7 @@
 		to_chat(user, span_warning("\The [src] cannot paint broken or missing tiles."))
 		return
 
-	var/list/decal_data = decals[decal]
+	var/list/decal_data /*: list(text = num|path|text) */ = decals[decal]
 	var/config_error
 	if(!islist(decal_data))
 		config_error = 1
@@ -80,7 +80,7 @@
 		if(!decal_data["precise"])
 			painting_dir = user.dir
 		else
-			var/list/mouse_control = params2list(params)
+			var/list/mouse_control /*: list(text = text) */ = params2list(params)
 			var/mouse_x = text2num(mouse_control["icon-x"])
 			var/mouse_y = text2num(mouse_control["icon-y"])
 			if(isnum(mouse_x) && isnum(mouse_y))
@@ -117,19 +117,19 @@ CAPABILITIES(/obj/item/floor_painter)
 	op("direction", menu(button = "Choose Direction"), label("Choose Direction"), needs(carried(), req_capable()), asks(/datum/prompt/choice/floor_painter_direction, fields = list("timeout" = 0), keeps = 0, step = "direction"), then(PROC_REF(direction_chosen)))
 	op("colour", menu(button = "Choose Colour"), label("Choose Colour"), needs(carried(), req_capable()), asks(/datum/prompt/color/floor_painter, fields = list("timeout" = 0), keeps = 0, step = "colour"), then(PROC_REF(colour_chosen)))
 
-/obj/item/floor_painter/proc/changing_decal(datum/act/op/A)
+/obj/item/floor_painter/proc/changing_decal(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("setting")
 	return R?.value == "Decal"
 
-/obj/item/floor_painter/proc/changing_direction(datum/act/op/A)
+/obj/item/floor_painter/proc/changing_direction(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("setting")
 	return R?.value == "Direction"
 
-/obj/item/floor_painter/proc/changing_colour(datum/act/op/A)
+/obj/item/floor_painter/proc/changing_colour(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("setting")
 	return R?.value == "Colour"
 
-/obj/item/floor_painter/proc/setting_chosen(datum/act/op/A)
+/obj/item/floor_painter/proc/setting_chosen(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("setting")
 	switch(R.value)
 		if("Decal")
@@ -140,22 +140,22 @@ CAPABILITIES(/obj/item/floor_painter)
 			return colour_chosen(A)
 	return OP_OK
 
-/obj/item/floor_painter/proc/decal_chosen(datum/act/op/A)
+/obj/item/floor_painter/proc/decal_chosen(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("decal")
-	set_decal(R.value)
+	set_decal(text_or_null(R.value))
 	to_chat(A.actor, span_notice("You set \the [src] decal to '[decal]'."))
 	return OP_OK
 
-/obj/item/floor_painter/proc/direction_chosen(datum/act/op/A)
+/obj/item/floor_painter/proc/direction_chosen(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("direction")
-	set_paint_dir(R.value)
+	set_paint_dir(text_or_null(R.value))
 	to_chat(A.actor, span_notice("You set \the [src] direction to '[paint_dir]'."))
 	return OP_OK
 
-/obj/item/floor_painter/proc/colour_chosen(datum/act/op/A)
+/obj/item/floor_painter/proc/colour_chosen(datum/act/op/A) as num
 	var/datum/prompt/color/R = A.step_answer("colour")
 	if(R.value && R.value != paint_colour)
-		set_paint_colour(R.value)
+		set_paint_colour(text_or_null(R.value))
 		to_chat(A.actor, span_notice("You set \the [src] to paint with <font color='[paint_colour]'>a new colour</font>."))
 	return OP_OK
 
@@ -168,8 +168,9 @@ CAPABILITIES(/obj/item/floor_painter)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/floor_painter/painter = asking.target
-		if(istype(painter))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/floor_painter))
+			var/obj/item/floor_painter/painter = act_target
 			choices = painter.decals
 
 /datum/prompt/choice/floor_painter_direction
@@ -181,8 +182,9 @@ CAPABILITIES(/obj/item/floor_painter)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/floor_painter/painter = asking.target
-		if(istype(painter))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/floor_painter))
+			var/obj/item/floor_painter/painter = act_target
 			choices = painter.paint_dirs
 
 /datum/prompt/color/floor_painter
@@ -193,8 +195,9 @@ CAPABILITIES(/obj/item/floor_painter)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/floor_painter/painter = asking.target
-		if(istype(painter))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/floor_painter))
+			var/obj/item/floor_painter/painter = act_target
 			title = painter.name
 			default = painter.paint_colour
 

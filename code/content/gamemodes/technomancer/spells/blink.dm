@@ -17,17 +17,17 @@
 	cast_methods = CAST_RANGED | CAST_MELEE | CAST_USE
 	aspect = ASPECT_TELE
 
-/proc/safe_blink(atom/movable/AM, range = 3)
+/proc/safe_blink(atom/movable/AM, range = 3 as num) as null
 	if(AM.anchored || !AM.loc)
 		return
 	var/turf/starting = get_turf(AM)
-	var/list/targets = list()
+	var/list/targets /*: list(/turf/simulated) */ = list()
 
 	if(starting.block_tele)
 		return
 
 	valid_turfs:
-		for(var/turf/simulated/T in range(AM, range))
+		for(var/turf/simulated/T in exterior_range(AM, range))
 			if(T.density || T.block_tele || ismineralturf(T)) //Don't blink to vacuum or a wall
 				continue
 			for(var/atom/movable/stuff in contents_of(T))
@@ -87,7 +87,7 @@
 	else
 		to_chat(user, span_warning("You need more energy to blink yourself away!"))
 
-/obj/item/spell/blink/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/blink/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(istype(hit_atom, /atom/movable))
 		var/atom/movable/AM = hit_atom
 		if(!allowed_to_teleport())

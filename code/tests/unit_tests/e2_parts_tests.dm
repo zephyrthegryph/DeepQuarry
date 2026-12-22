@@ -11,11 +11,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/e2/proc/run_gate()
+/datum/unit_test/e2/proc/run_gate() as null
 	return
 
 /// A fixture actor with hands.
-/datum/unit_test/e2/proc/actor()
+/datum/unit_test/e2/proc/actor() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
 // ---------------------------------------------------------------------------------------------------------------------

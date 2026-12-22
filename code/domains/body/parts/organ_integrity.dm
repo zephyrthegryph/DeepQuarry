@@ -16,7 +16,7 @@
 
 /// Base hook; internal organs rebuild `damage` from their lesions, limbs from
 /// their wounds.
-/obj/item/organ/proc/recalc_integrity()
+/obj/item/organ/proc/recalc_integrity() as null
 	return
 
 /// Hollow organs can be perforated; solid organs are lacerated instead.
@@ -27,7 +27,7 @@
 	return FALSE
 
 /// The treatment mechanism that repairs this organ's tissue.
-/obj/item/organ/internal/proc/lesion_repair_tag()
+/obj/item/organ/internal/proc/lesion_repair_tag() as text
 	switch(organ_tag)
 		if(O_LIVER, O_KIDNEYS, O_ACID, O_HIVE)
 			return TREAT_HEPATORENAL
@@ -44,17 +44,17 @@
 	return TREAT_TISSUE_REPAIR
 
 /// Lesion kind for untyped damage.
-/obj/item/organ/internal/proc/default_lesion_type()
+/obj/item/organ/internal/proc/default_lesion_type() /*returns: path*/
 	return /datum/affliction/lesion/contusion
 
 /// Damage below which natural regeneration (TREAT_REGENERATION) still
 /// repairs this organ. Above it the organ needs treatment.
-/obj/item/organ/internal/proc/natural_heal_ceiling()
+/obj/item/organ/internal/proc/natural_heal_ceiling() as num
 	return min_bruised_damage
 
 /// Is this organ past any repair (surgery, drugs, mend(), regeneration)? A
 /// dead brain is: brain death needs a resleeve, not a repair.
-/obj/item/organ/proc/is_beyond_repair()
+/obj/item/organ/proc/is_beyond_repair() as num
 	return FALSE
 
 /// Clear ORGAN_DEAD (and the organ's other status flags) on a successful
@@ -66,16 +66,16 @@
 	return TRUE
 
 /// Lesion afflictions on this organ, attached or detached.
-/obj/item/organ/internal/proc/get_lesions()
+/obj/item/organ/internal/proc/get_lesions() as /list /*returns: list(/datum/affliction/lesion)*/
 	. = list()
-	var/list/source = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
+	var/list/source /*: list(/datum/affliction) */ = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
 	for(var/datum/affliction/lesion/L in source)
 		if(L.location == src)
 			. += L
 
 /// First lesion of exactly `lesion_type` on this organ.
-/obj/item/organ/internal/proc/find_lesion(lesion_type)
-	var/list/source = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
+/obj/item/organ/internal/proc/find_lesion(lesion_type /*: path */) as /datum/affliction/lesion
+	var/list/source /*: list(/datum/affliction) */ = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
 	for(var/datum/affliction/lesion/L in source)
 		if(L.type == lesion_type && L.location == src)
 			return L
@@ -84,7 +84,7 @@
 /// Rebuild `damage` from the lesions on this organ.
 /obj/item/organ/internal/recalc_integrity()
 	var/total = 0
-	var/list/source = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
+	var/list/source /*: list(/datum/affliction) */ = owner?.body ? owner.body.afflictions_at(src) : detached_afflictions
 	for(var/datum/affliction/lesion/L in source)
 		if(L.location == src)
 			total += L.damage
@@ -93,7 +93,7 @@
 
 /// Put `amount` of `lesion_type` on this organ, merging into an existing
 /// lesion of the same kind. Returns the lesion.
-/obj/item/organ/internal/proc/add_lesion(lesion_type, amount) as /datum/affliction/lesion
+/obj/item/organ/internal/proc/add_lesion(lesion_type /*: path */, amount as num) as /datum/affliction/lesion
 	var/datum/affliction/lesion/L = find_lesion(lesion_type)
 	if(L)
 		L.add_damage(amount)
@@ -107,7 +107,7 @@
 	return L
 
 /// Take a lesion off this organ and delete it. One integrity recompute.
-/obj/item/organ/internal/proc/remove_lesion(datum/affliction/lesion/L)
+/obj/item/organ/internal/proc/remove_lesion(datum/affliction/lesion/L) as null
 	if(L.body)
 		L.body.remove_affliction(L) // on_removed() recomputes integrity
 	else
@@ -116,7 +116,7 @@
 	spent(L)
 
 /// Remove every lesion (rejuvenate / full heal).
-/obj/item/organ/internal/proc/clear_lesions()
+/obj/item/organ/internal/proc/clear_lesions() as null
 	for(var/datum/affliction/lesion/L as anything in get_lesions())
 		remove_lesion(L)
 	recalc_integrity()
@@ -126,7 +126,7 @@
 /// PROSTHETIC_ORGAN_DAMAGE_MULT. Reached from injure() through the humanoid
 /// plan. Returns the damage applied. Healing is mend(): a negative amount is
 /// a bug.
-/obj/item/organ/internal/proc/apply_lesion_damage(amount, lesion_type = null, silent = FALSE as num)
+/obj/item/organ/internal/proc/apply_lesion_damage(amount as num, lesion_type /*: path */ = null, silent = FALSE as num) as num
 	if(amount < 0)
 		CRASH("apply_lesion_damage() called with a negative amount ([amount]) on [src]; heal through mend().")
 	if(!amount || in_godmode(owner))
@@ -151,7 +151,7 @@
 
 /// Harm to a loose organ outside any body (dropped, mishandled on the
 /// surgical tray). An organ in a body is harmed through injure().
-/obj/item/organ/internal/proc/bench_damage(amount, lesion_type = null)
+/obj/item/organ/internal/proc/bench_damage(amount as num, lesion_type /*: path */ = null) as num
 	if(owner)
 		return owner.injure(INJURY_BLUNT, amount, src, affliction = lesion_type, flags = INJURE_IGNORE_RESISTANCE)
 	return apply_lesion_damage(amount, lesion_type, TRUE)
@@ -159,11 +159,11 @@
 /// Body-internal: repair up to `amount` of lesion damage on an organ that is
 /// NOT in a body (an organ in a tray / hand), worst lesion first. Organs in a
 /// body heal through mend(). Returns the amount repaired.
-/obj/item/organ/internal/proc/restore_lesions(amount) as num
+/obj/item/organ/internal/proc/restore_lesions(amount as num) as num
 	. = 0
 	if(amount <= 0)
 		return
-	var/list/lesions = get_lesions()
+	var/list/lesions /*: list(/datum/affliction/lesion) */ = get_lesions()
 	sortTim(lesions, GLOBAL_PROC_REF(cmp_lesion_damage_dsc))
 	for(var/datum/affliction/lesion/L as anything in lesions)
 		if(amount <= 0)
@@ -172,11 +172,11 @@
 		amount -= healed
 		. += healed
 
-/proc/cmp_lesion_damage_dsc(datum/affliction/lesion/a, datum/affliction/lesion/b)
+/proc/cmp_lesion_damage_dsc(datum/affliction/lesion/a, datum/affliction/lesion/b) as num
 	return b.damage - a.damage
 
 /// Raise damage to at least `target` (bruise/break helpers, death).
-/obj/item/organ/internal/proc/damage_to_at_least(target, lesion_type = null)
+/obj/item/organ/internal/proc/damage_to_at_least(target as num, lesion_type /*: path */ = null) as null
 	if(damage >= target)
 		return
 	var/deficit = target - damage
@@ -195,7 +195,7 @@
 /obj/item/organ/internal/saturate_damage()
 	damage_to_at_least(max_damage, /datum/affliction/lesion/necrosis)
 
-/obj/item/organ/internal/rejuvenate(ignore_prosthetic_prefs)
+/obj/item/organ/internal/rejuvenate(ignore_prosthetic_prefs as num)
 	clear_lesions()
 	return ..()
 
@@ -205,7 +205,7 @@
 /// necrotic tissue with whatever budget is left; synthetic organs get a
 /// system restore. At most `amount` points in total. Returns the amount
 /// repaired.
-/mob/living/carbon/human/proc/surgically_repair_organ(obj/item/organ/internal/I, amount = null)
+/mob/living/carbon/human/proc/surgically_repair_organ(obj/item/organ/internal/I, amount = null as num) as num
 	if(!I || I.owner != src)
 		return 0
 	if(isnull(amount))

@@ -14,7 +14,6 @@
 	layer = ABOVE_WINDOW_LAYER
 	vis_flags = VIS_HIDE
 	var/obj/item/reagent_containers/beaker = null
-	var/list/beaker_reagents_list
 
 
 	var/count_large_injector = 0 as num
@@ -73,7 +72,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 
 
 /// The old attackby: a beaker, a drinking glass or a shaker goes in.
-/obj/machinery/injector_maker/proc/beaker_added(datum/act/op/A)
+/obj/machinery/injector_maker/proc/beaker_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if (beaker)
@@ -83,19 +82,19 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	return TRUE
 
 /// The small injector rack has room.
-/obj/machinery/injector_maker/proc/small_rack_free(datum/act/op/A)
+/obj/machinery/injector_maker/proc/small_rack_free(datum/act/op/A) /*returns: path*/
 	return (count_small_injector < capacity_small_injector) ? null : MSG(injector_maker/rack_full)
 
 /// The large injector rack has room.
-/obj/machinery/injector_maker/proc/large_rack_free(datum/act/op/A)
+/obj/machinery/injector_maker/proc/large_rack_free(datum/act/op/A) /*returns: path*/
 	return (count_large_injector < capacity_large_injector) ? null : MSG(injector_maker/rack_full)
 
 /// The held injector is empty.
-/obj/machinery/injector_maker/proc/injector_empty(datum/act/op/A)
+/obj/machinery/injector_maker/proc/injector_empty(datum/act/op/A) /*returns: path*/
 	return (!(A.held?.reagents?.total_volume > 0)) ? null : MSG(injector_maker/filled)
 
 /// An empty small injector goes on its rack.
-/obj/machinery/injector_maker/proc/small_injector_added(datum/act/op/A)
+/obj/machinery/injector_maker/proc/small_injector_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/E = A.held
 	set_count_small_injector(count_small_injector + 1)
@@ -103,7 +102,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	return TRUE
 
 /// An empty large injector goes on its rack.
-/obj/machinery/injector_maker/proc/large_injector_added(datum/act/op/A)
+/obj/machinery/injector_maker/proc/large_injector_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/E = A.held
 	set_count_large_injector(count_large_injector + 1)
@@ -111,17 +110,17 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	return TRUE
 
 /// Plastic sheets in hand: asks how many go in. Any other material is not taken: the click goes on (to the swallow below), as before.
-/obj/machinery/injector_maker/proc/plastic_added(datum/act/op/A)
+/obj/machinery/injector_maker/proc/plastic_added(datum/act/op/A) as num
 	var/obj/item/stack/S = A.held
 	if(S.get_material_name() != MAT_PLASTIC)
 		return OP_DECLINE
 	return maker_plastic_stage(A.actor, S, list())
 
-/obj/machinery/injector_maker/proc/maker_plastic_stage(mob/user, obj/item/stack/S, list/maker_answers)
+/obj/machinery/injector_maker/proc/maker_plastic_stage(mob/user, obj/item/stack/S, list/maker_answers) as num
 	if(!("a1" in maker_answers))
 		open_request(src, /datum/prompt/number/injector_maker_review, PROC_REF(maker_request_answered), answerer = user, maker_operator = user, maker_answers = maker_answers, maker_key = "a1", maker_route = MAKER_REQUEST_PLASTIC, maker_stack = S, question = "How many sheets would you like to add?", title = "Add plastic", default = 0, maker_max = S.get_amount())
 		return TRUE
-	var/input_amount = maker_answers["a1"]
+	var/input_amount = num_or_null(maker_answers["a1"])
 	if(isnull(input_amount))
 		return TRUE
 	if(input_amount == 0)
@@ -136,16 +135,16 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	return TRUE
 
 /// The old adjacency/consciousness checks were silent (no message), so they stay in the effect.
-/obj/machinery/injector_maker/proc/plastic_dragged(datum/act/op/A)
+/obj/machinery/injector_maker/proc/plastic_dragged(datum/act/op/A) as num
 	return maker_drag_stage(A.actor, A.dragged, list())
 
-/obj/machinery/injector_maker/proc/maker_drag_stage(mob/user, obj/item/stack/material/plastic/plastic_stack, list/maker_answers)
+/obj/machinery/injector_maker/proc/maker_drag_stage(mob/user, obj/item/stack/material/plastic/plastic_stack, list/maker_answers) as num
 	if(!isliving(user) || user.stat || !Adjacent(user) || !Adjacent(plastic_stack))
 		return TRUE
 	if(!("a2" in maker_answers))
 		open_request(src, /datum/prompt/number/injector_maker_review, PROC_REF(maker_request_answered), answerer = user, maker_operator = user, maker_answers = maker_answers, maker_key = "a2", maker_route = MAKER_REQUEST_DRAG, maker_stack = plastic_stack, question = "How many sheets would you like to add?", title = "Add plastic", default = 0, maker_max = plastic_stack.get_amount())
 		return TRUE
-	var/input_amount = maker_answers["a2"]
+	var/input_amount = num_or_null(maker_answers["a2"])
 	if(isnull(input_amount))
 		return TRUE
 	if(input_amount == 0)
@@ -162,11 +161,11 @@ CAPABILITIES(/obj/machinery/injector_maker)
 	return TRUE
 
 /// A beaker is in.
-/obj/machinery/injector_maker/proc/has_beaker(datum/act/op/A)
+/obj/machinery/injector_maker/proc/has_beaker(datum/act/op/A) as num
 	return !!beaker
 
 /// The old click_alt ran the base first, then ejected the beaker: the alt-click goes on after this (OP_PASS).
-/obj/machinery/injector_maker/proc/beaker_ejected(datum/act/op/A)
+/obj/machinery/injector_maker/proc/beaker_ejected(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.incapacitated() && Adjacent(user))
 		user.put_in_hands(beaker)
@@ -197,14 +196,14 @@ CAPABILITIES(/obj/machinery/injector_maker)
 				. += span_notice("- [R.volume] units of [R.name].")
 
 /// The old attack_hand (it had no gate at all): the menu.
-/obj/machinery/injector_maker/proc/touched(datum/act/op/A)
+/obj/machinery/injector_maker/proc/touched(datum/act/op/A) as num
 	interact(A.actor)
 	return OP_OK
 
 /obj/machinery/injector_maker/interact(mob/user)
 	return maker_menu_stage(user, list())
 
-/obj/machinery/injector_maker/proc/maker_menu_stage(mob/user, list/maker_answers)
+/obj/machinery/injector_maker/proc/maker_menu_stage(mob/user, list/maker_answers) as null
 	if(user.incapacitated() || !beaker)
 		return
 
@@ -316,10 +315,10 @@ CAPABILITIES(/obj/machinery/injector_maker)
 				make_injector("large injector", injector_amount, name, material,user)
 
 
-/obj/machinery/injector_maker/proc/make_injector(size, amount, new_name, material, mob/user)
+/obj/machinery/injector_maker/proc/make_injector(size as text, amount as num, new_name as text, material as num|text, mob/user) as null
 	return maker_create_stage(size, amount, new_name, material, user, list())
 
-/obj/machinery/injector_maker/proc/maker_create_stage(size, amount, new_name, material, mob/user, list/maker_answers)
+/obj/machinery/injector_maker/proc/maker_create_stage(size as text, amount as num, new_name as text, material as num|text, mob/user, list/maker_answers) as null
 	if(!beaker)
 		return
 	var/amount_per_injector = null
@@ -339,7 +338,7 @@ CAPABILITIES(/obj/machinery/injector_maker)
 		proceed = _answer_a10
 	if(!proceed || proceed == "No" || !amount_per_injector)
 		return
-	for(var/i, i < amount, i++)
+	for(var/i /*: num */, i < amount, i++)
 		switch(size)
 			if("small injector")
 				switch(material)
@@ -376,13 +375,13 @@ CAPABILITIES(/obj/machinery/injector_maker)
 				if(new_name)
 					P.name = new_name
 
-/obj/machinery/injector_maker/proc/maker_request_answered(datum/act/request/context)
+/obj/machinery/injector_maker/proc/maker_request_answered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	. = maker_request_apply(context)
 	SStgui.update_uis(src)
 
-/obj/machinery/injector_maker/proc/maker_request_apply(datum/act/request/context)
+/obj/machinery/injector_maker/proc/maker_request_apply(datum/act/request/context) as num
 	var/list/maker_answers
 	var/maker_key
 	var/maker_route
@@ -439,17 +438,17 @@ CAPABILITIES(/obj/machinery/injector_maker)
 
 /datum/prompt/text/injector_maker_review
 	timeout = 0
-	var/list/maker_answers
-	var/maker_key
-	var/maker_route
+	var/list/maker_answers //: list(text = json|path|/datum)
+	var/maker_key //: text|null
+	var/maker_route //: num|text|null
 	var/mob/maker_operator
 	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
 	var/maker_stack_expected = FALSE as num
-	var/maker_size
-	var/maker_amount
-	var/maker_name
-	var/maker_material
+	var/maker_size //: num|null
+	var/maker_amount //: num|null
+	var/maker_name //: text|null
+	var/maker_material //: num|text|null
 
 CAPABILITIES(/datum/prompt/text/injector_maker_review)
 	ref_one(nameof(maker_operator), /mob)
@@ -474,17 +473,17 @@ CAPABILITIES(/datum/prompt/text/injector_maker_review)
 
 /datum/prompt/choice/injector_maker_review
 	timeout = 0
-	var/list/maker_answers
-	var/maker_key
-	var/maker_route
+	var/list/maker_answers //: list(text = json|path|/datum)
+	var/maker_key //: text|null
+	var/maker_route //: num|text|null
 	var/mob/maker_operator
 	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
 	var/maker_stack_expected = FALSE as num
-	var/maker_size
-	var/maker_amount
-	var/maker_name
-	var/maker_material
+	var/maker_size //: num|null
+	var/maker_amount //: num|null
+	var/maker_name //: text|null
+	var/maker_material //: num|text|null
 
 CAPABILITIES(/datum/prompt/choice/injector_maker_review)
 	ref_one(nameof(maker_operator), /mob)
@@ -509,17 +508,17 @@ CAPABILITIES(/datum/prompt/choice/injector_maker_review)
 
 /datum/prompt/number/injector_maker_review
 	timeout = 0
-	var/list/maker_answers
-	var/maker_key
-	var/maker_route
+	var/list/maker_answers //: list(text = json|path|/datum)
+	var/maker_key //: text|null
+	var/maker_route //: num|text|null
 	var/mob/maker_operator
 	var/maker_operator_expected = FALSE as num
 	var/obj/item/stack/maker_stack
 	var/maker_stack_expected = FALSE as num
-	var/maker_size
-	var/maker_amount
-	var/maker_name
-	var/maker_material
+	var/maker_size //: num|null
+	var/maker_amount //: num|null
+	var/maker_name //: text|null
+	var/maker_material //: num|text|null
 	var/maker_min = 0 as num
 	var/maker_max = INFINITY as num
 

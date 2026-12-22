@@ -19,7 +19,7 @@
 /datum/reagent/alkysine
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/alkysine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/alkysine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(alien == IS_SLIME)
 		if(M.injury_load(INJURY_CATEGORY_NEURAL) >= 10)
 			M.status_at_least(STAT_WEAKENED, 5)

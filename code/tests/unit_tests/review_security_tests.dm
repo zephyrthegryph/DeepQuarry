@@ -128,7 +128,7 @@
 
 /datum/sql_view_probe
 
-/datum/sql_view_probe/proc/arrived(list/result, error, key)
+/datum/sql_view_probe/proc/arrived(list/result, error as text, key) as null
 	return
 
 /// A read with no callback, or one whose arguments went missing (so the callback landed in their place), is refused where it is made.
@@ -154,7 +154,7 @@
 /datum/among_probe
 	var/list/resolved
 
-/datum/among_probe/op_topic_resolve_ref(raw, wanted, source)
+/datum/among_probe/op_topic_resolve_ref(raw, wanted /*: path */, source)
 	LAZYADD(resolved, "[raw]")
 	return null
 

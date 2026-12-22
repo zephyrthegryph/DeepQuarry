@@ -3,16 +3,16 @@
 /datum/spell/targeted/equip_item
 	name = "equipment spell"
 
-	var/list/equipped_summons //assoc list of text ids and paths to spawn
+	var/list/equipped_summons /* assoc list of text ids and paths to spawn */ //: list(text = path)
 
-	var/list/summoned_items //list of items we summoned and will dispose when the spell runs out
+	var/list/summoned_items /* list of items we summoned and will dispose when the spell runs out */ //: list(/obj/item)
 
 	var/delete_old = 1 as num //if the item previously in the slot is deleted - otherwise, it's dropped
 
 CAPABILITIES(/datum/spell/targeted/equip_item)
 	owns_many(nameof(summoned_items))
 
-/datum/spell/targeted/equip_item/cast(list/targets, mob/user)
+/datum/spell/targeted/equip_item/cast(list/targets /*: list(/atom) */, mob/user)
 	..()
 	for(var/mob/living/L in targets)
 		for(var/slot_id in equipped_summons)
@@ -33,11 +33,11 @@ CAPABILITIES(/datum/spell/targeted/equip_item)
 	if(duration)
 		after(src, duration, PROC_REF(unsummon_items))
 
-/datum/spell/targeted/equip_item/proc/unsummon_items()
+/datum/spell/targeted/equip_item/proc/unsummon_items() as null
 	for(var/obj/item/to_remove in summoned_items)
 		if(istype(to_remove.loc, /mob))
 			var/mob/M = to_remove.loc
 			consume(to_remove, M)
 
-/datum/spell/targeted/equip_item/proc/summon_item(newtype)
+/datum/spell/targeted/equip_item/proc/summon_item(newtype /*: path /obj/item */) as /obj/item
 	return new newtype

@@ -11,7 +11,7 @@
 	var/has_sockets = TRUE as num
 
 	var/amount_per_transfer_from_this = 10 as num
-	var/possible_transfer_amounts = list(10,25,50,100)
+	var/possible_transfer_amounts = list(10,25,50,100) //: list(num)
 
 	var/open_top = FALSE as num
 
@@ -20,23 +20,23 @@
 	return amount_per_transfer_from_this
 
 /// Requirement: the dispenser offers transfer amounts (the old Initialize dropped the set_APTFT verb without them).
-/obj/structure/reagent_dispensers/proc/has_transfer_amounts(datum/act/op/A)
+/obj/structure/reagent_dispensers/proc/has_transfer_amounts(datum/act/op/A) as num
 	return !!possible_transfer_amounts
 
 /// Old attackby: an item is not used on the tank itself; the click goes on (a container fills from the tank in its own afterattack).
-/obj/structure/reagent_dispensers/proc/interaction_item(datum/act/op/A)
+/obj/structure/reagent_dispensers/proc/interaction_item(datum/act/op/A) as num
 	return OP_PASS
 
 /// The tank's reagents: 5000 units (reagents() in its CAPABILITIES block); each kind of tank adds to or replaces the contents with configure(reagents(add = | starts =)).
 
-/obj/structure/reagent_dispensers/proc/prepare_tank_sockets()
+/obj/structure/reagent_dispensers/proc/prepare_tank_sockets() as null
 	if(has_sockets)
 		add_hose_connector(/datum/hose_connector/input)
 		add_hose_connector(/datum/hose_connector/output)
 
 /obj/structure/reagent_dispensers/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += span_notice("It contains:")
 		if(reagents && reagents.reagent_list.len)
 			for(var/datum/reagent/R in reagents.reagent_list)
@@ -45,12 +45,12 @@
 			. += span_notice("Nothing.")
 
 /// Old verb "Set transfer amount": set amount_per_transfer_from_this.
-/obj/structure/reagent_dispensers/proc/reagent_dispenser_set_aptft(datum/act/op/A)
+/obj/structure/reagent_dispensers/proc/reagent_dispenser_set_aptft(datum/act/op/A) as null
 	var/N = A.step_value("a1")
 	if (N)
 		amount_per_transfer_from_this = num_or_null(N)
 
-/obj/structure/reagent_dispensers/proc/reagent_dispenser_set_aptft_a1_title(datum/act/op/A)
+/obj/structure/reagent_dispensers/proc/reagent_dispenser_set_aptft_a1_title(datum/act/op/A) as text
 	return "[src]"
 
 CAPABILITIES(/obj/structure/reagent_dispensers)
@@ -63,12 +63,12 @@ CAPABILITIES(/obj/structure/reagent_dispensers)
 	extend(/datum/act/hit/blob, instead(then(PROC_REF(dispenser_blob_burst))))
 
 /// A blob bursts the tank outright.
-/obj/structure/reagent_dispensers/proc/dispenser_blob_burst(datum/act/hit/blob/A)
+/obj/structure/reagent_dispensers/proc/dispenser_blob_burst(datum/act/hit/blob/A) as num
 	destroyed(src, null, "explosion")
 	return TRUE
 
 /// Old click_alt.
-/obj/structure/reagent_dispensers/proc/interaction_alt(datum/act/op/A)
+/obj/structure/reagent_dispensers/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return TRUE
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/he3)
 
 /obj/structure/reagent_dispensers/fueltank/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		if(modded)
 			. += span_warning("Fuel faucet is wrenched open, leaking the fuel!")
 		if(rig)
@@ -203,14 +203,14 @@ MSG_DEF(fueltank/rigging, "You begin rigging %I% to %T%.", "%U% begins rigging %
 MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the way."))
 
 /// Something is rigged to the tank.
-/obj/structure/reagent_dispensers/fueltank/proc/has_rig(datum/act/op/A)
+/obj/structure/reagent_dispensers/fueltank/proc/has_rig(datum/act/op/A) as num
 	return !!rig
 
 /// Requirement: nothing is rigged to the tank yet.
-/obj/structure/reagent_dispensers/fueltank/proc/no_rig(datum/act/op/A)
+/obj/structure/reagent_dispensers/fueltank/proc/no_rig(datum/act/op/A) /*returns: path*/
 	return (!rig) ? null : MSG(fueltank/in_the_way)
 
-/obj/structure/reagent_dispensers/fueltank/proc/detach_rig_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/fueltank/proc/detach_rig_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!rig)
 		return
@@ -226,7 +226,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 	..()
 	look.overlay(rig_look, when = !!rig_look)
 
-/obj/structure/reagent_dispensers/fueltank/proc/rig_assembly_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/fueltank/proc/rig_assembly_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/assembly_holder/H = A.held
 	add_fingerprint(user)
@@ -246,7 +246,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 	test.Shift(EAST,6)
 	set_rig_look(test)
 
-/obj/structure/reagent_dispensers/fueltank/proc/wrench_used(datum/act/op/A)
+/obj/structure/reagent_dispensers/fueltank/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	add_fingerprint(user)
@@ -270,7 +270,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 			explode()
 
 /// A blast sets the fuel off.
-/obj/structure/reagent_dispensers/fueltank/proc/tank_blast_explode(datum/act/hit/explosion/A)
+/obj/structure/reagent_dispensers/fueltank/proc/tank_blast_explode(datum/act/hit/explosion/A) as num
 	explode()
 	return TRUE
 
@@ -279,7 +279,7 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 	explode()
 	return TRUE
 
-/obj/structure/reagent_dispensers/fueltank/proc/explode()
+/obj/structure/reagent_dispensers/fueltank/proc/explode() as null
 	if (reagents.total_volume > 500)
 		explosion(src.loc,1,2,4)
 	else if (reagents.total_volume > 100)
@@ -290,19 +290,19 @@ MSG_DEF_SELF(fueltank/in_the_way, span_warning("There is another device in the w
 		destroyed(src, null, "explosion")
 
 /// Heat behaviour rule: a fuel tank explodes above 500 C.
-/obj/structure/reagent_dispensers/fueltank/proc/rule_explode(datum/rule/rule)
+/obj/structure/reagent_dispensers/fueltank/proc/rule_explode(datum/rule/rule) as null
 	explode()
 
 /// Heat behaviour rule: a leaking (modded) tank explodes in any fire.
-/obj/structure/reagent_dispensers/fueltank/proc/rule_modded_explode(datum/rule/rule)
+/obj/structure/reagent_dispensers/fueltank/proc/rule_modded_explode(datum/rule/rule) as null
 	if(modded)
 		explode()
 
-/obj/structure/reagent_dispensers/fueltank/Move(atom/newloc, direct, movetime)
+/obj/structure/reagent_dispensers/fueltank/Move(atom/newloc, direct as num, movetime as num)
 	if (..() && modded)
 		leak_fuel(amount_per_transfer_from_this/10.0)
 
-/obj/structure/reagent_dispensers/fueltank/proc/leak_fuel(amount)
+/obj/structure/reagent_dispensers/fueltank/proc/leak_fuel(amount as num) as null
 	if (reagents.total_volume == 0)
 		return
 	amount = min(amount, reagents.total_volume)
@@ -378,7 +378,7 @@ CAPABILITIES(/obj/structure/reagent_dispensers/water_cooler)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Take apart"), when(not(nameof(cupholder))), needs(req(PROC_REF(bottle_refusal), silent = TRUE)), starts(PROC_REF(dismantle_started)), begins(PROC_REF(dismantle_begins)), wait(2 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 
 /// A cooler with its bottle starts full (reagents()).
-/obj/structure/reagent_dispensers/water_cooler/proc/bottle_water()
+/obj/structure/reagent_dispensers/water_cooler/proc/bottle_water() as num
 	return bottle ? 2000 : 0
 
 /obj/structure/reagent_dispensers/water_cooler/examine(mob/user)
@@ -393,18 +393,18 @@ MSG_DEF_SELF(water_cooler/has_bottle, span_warning("There is already a bottle th
 MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup dispenser there!"))
 
 /// Requirement: the cooler is bolted down.
-/obj/structure/reagent_dispensers/water_cooler/proc/cooler_bolted(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/cooler_bolted(datum/act/op/A) /*returns: path*/
 	return (anchored) ? null : MSG(water_cooler/unbolted)
 
 /// Requirement: no bottle is on it yet.
-/obj/structure/reagent_dispensers/water_cooler/proc/cooler_no_bottle(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/cooler_no_bottle(datum/act/op/A) /*returns: path*/
 	return (!bottle) ? null : MSG(water_cooler/has_bottle)
 
 /// Requirement: no cup dispenser is on it yet.
-/obj/structure/reagent_dispensers/water_cooler/proc/cooler_no_cupholder(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/cooler_no_cupholder(datum/act/op/A) /*returns: path*/
 	return (!cupholder) ? null : MSG(water_cooler/has_cupholder)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/bottle_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/bottle_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/cooler_bottle/G = A.held
 	add_fingerprint(user)
@@ -417,7 +417,7 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 		reagents.add_reagent(R.id, total_reagent)
 	consume(G, user)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/cupholder_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/cupholder_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(cupholder || !anchored)
 		return
@@ -426,11 +426,11 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 	set_cupholder(1)
 
 /// The wrench is at the jug: the cooler takes a print and the tool its sound, as the wait starts.
-/obj/structure/reagent_dispensers/water_cooler/proc/jug_started(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/jug_started(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/unfasten_jug_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/unfasten_jug_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!bottle)
 		return
@@ -441,10 +441,10 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 	reagents.clear_reagents()
 	set_bottle(FALSE)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/fingerprinted(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/fingerprinted(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/wrench_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	to_chat(user, span_notice("You [anchored ? "un" : ""]secure \the [src]."))
@@ -453,7 +453,7 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 	return OP_OK
 
 /// The screwdriver takes the cup dispenser off first.
-/obj/structure/reagent_dispensers/water_cooler/proc/cupholder_removed(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/cupholder_removed(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 	to_chat(A.actor, span_notice("You take the cup dispenser off."))
 	new /obj/item/stack/material/plastic(loc)
@@ -464,16 +464,16 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 	return OP_OK
 
 /// A cooler with its bottle on is not taken apart (the click is used up, nothing is said).
-/obj/structure/reagent_dispensers/water_cooler/proc/bottle_refusal(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/bottle_refusal(datum/act/op/A) as text
 	return read_once(bottle) ? "it has a bottle on" : null
 
-/obj/structure/reagent_dispensers/water_cooler/proc/dismantle_started(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/dismantle_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/reagent_dispensers/water_cooler/proc/dismantle_begins(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/dismantle_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start taking the water-cooler apart.")
 
-/obj/structure/reagent_dispensers/water_cooler/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(bottle || cupholder)
 		return
@@ -482,7 +482,7 @@ MSG_DEF_SELF(water_cooler/has_cupholder, span_warning("There is already a cup di
 	return ITEM_INTERACT_SUCCESS
 
 /// Old attack_hand.
-/obj/structure/reagent_dispensers/water_cooler/proc/interaction_hand(datum/act/op/A)
+/obj/structure/reagent_dispensers/water_cooler/proc/interaction_hand(datum/act/op/A) as num
 	if(cups)
 		new /obj/item/reagent_containers/food/drinks/sillycup(src.loc)
 		cups--
@@ -548,11 +548,11 @@ CAPABILITIES(/obj/structure/reagent_dispensers/cookingoil)
 		explode()
 
 /// A blast bursts the barrel.
-/obj/structure/reagent_dispensers/cookingoil/proc/tank_blast_explode(datum/act/hit/explosion/A)
+/obj/structure/reagent_dispensers/cookingoil/proc/tank_blast_explode(datum/act/hit/explosion/A) as num
 	explode()
 	return TRUE
 
-/obj/structure/reagent_dispensers/cookingoil/proc/explode()
+/obj/structure/reagent_dispensers/cookingoil/proc/explode() as null
 	reagents.splash_area(get_turf(src), 3)
 	visible_message(span_danger("The [src] bursts open, spreading oil all over the area."), chat_type = MESSAGE_TYPE_WARNING)
 	destroyed(src, null, BRUTE)
@@ -571,8 +571,8 @@ CAPABILITIES(/obj/structure/reagent_dispensers/bloodbarrel)
 TYPE_TABLE_DECLARE(/obj/structure/reagent_dispensers/bloodbarrel, bloodbarrel_stock_data, list("donor"=null,"viruses"=null,"blood_DNA"=null,"blood_type"="O-","resistances"=null,"trace_chem"=null,"changeling"=FALSE))
 
 /// The barrel's O- stock blood data: a copy, since the reagent keeps and edits it.
-/obj/structure/reagent_dispensers/bloodbarrel/proc/stock_blood_data()
-	var/list/stock = TYPE_TABLE_GET(src, bloodbarrel_stock_data)
+/obj/structure/reagent_dispensers/bloodbarrel/proc/stock_blood_data() as /list /*returns: list(text = null|num|text)*/
+	var/list/stock /*: list(text = null|num|text) */ = TYPE_TABLE_GET(src, bloodbarrel_stock_data)
 	return stock.Copy()
 
 /obj/structure/reagent_dispensers/space_cleaner

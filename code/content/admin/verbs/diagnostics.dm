@@ -73,12 +73,12 @@ ADMIN_VERB(print_jobban_old_filter, R_ADMIN|R_MOD, "Search Jobban Log", "This se
 		return
 	open_request(src, /datum/prompt/text/admin_jobban_filter, PROC_REF(filter_answered), answerer = answerer)
 
-/datum/admin_verb/print_jobban_old_filter/proc/filter_answered(datum/act/request/A)
+/datum/admin_verb/print_jobban_old_filter/proc/filter_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	show_filtered_jobbans(A)
 
-/datum/admin_verb/print_jobban_old_filter/proc/show_filtered_jobbans(datum/act/request/A)
+/datum/admin_verb/print_jobban_old_filter/proc/show_filtered_jobbans(datum/act/request/A) as null
 	var/client/user = A.request.answerer.client
 	var/job_filter = A.request.value
 	if(!job_filter)

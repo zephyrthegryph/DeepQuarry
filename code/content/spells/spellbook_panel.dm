@@ -9,7 +9,7 @@ CAPABILITIES(/obj/item/spellbook)
 
 // Wizard spellbook — structured TGUI panel that replaces the legacy attack_self HTML.
 
-/obj/item/spellbook/proc/open_spellbook(mob/user)
+/obj/item/spellbook/proc/open_spellbook(mob/user) as null
 	user.set_machine(src)
 	tgui_interact(user)
 
@@ -18,8 +18,8 @@ CAPABILITIES(/obj/item/spellbook)
 		return FALSE
 	return TRUE
 
-/proc/build_spellbook_catalog()
-	var/list/catalog = list(
+/proc/build_spellbook_catalog() as /list /*returns: list(text = list(list(text = num|text))|list(list(text = text))|list(text = text))*/
+	var/list/catalog /*: list(text = list(list(text = num|text))|list(list(text = text))|list(text = text)) */ = list(
 		"spells" = list(
 			list("id" = "magicmissile", "name" = "Magic Missile", "cooldown" = 10, "desc" = "Fires several slow magic projectiles at nearby targets. Hits paralyze the target and deal minor damage."),
 			list("id" = "fireball", "name" = "Fireball", "cooldown" = 10, "desc" = "Fires a fireball in the direction you're facing; does not require wizard garb. Beware close-range casting."),
@@ -53,7 +53,7 @@ GLOBAL_TABLE(spellbook_catalog, GLOBAL_PROC_REF(build_spellbook_catalog))
 
 /// /obj/item/spellbook's window data.
 /obj/item/spellbook/ui_data(datum/act/eval/A)
-	var/list/catalog = GLOBAL_TABLE_GET(spellbook_catalog)
+	var/list/catalog /*: list(text = list(list(text = num|text))|list(list(text = text))|list(text = text)) */ = GLOBAL_TABLE_GET(spellbook_catalog)
 	var/list/data = list()
 	data["temp"] = temp || ""
 	data["uses"] = uses
@@ -64,34 +64,33 @@ GLOBAL_TABLE(spellbook_catalog, GLOBAL_PROC_REF(build_spellbook_catalog))
 	data["noclothes"] = catalog["noclothes"]
 	return data
 
-/obj/item/spellbook/proc/ui_act_clear_temp(datum/act/op/A)
+/obj/item/spellbook/proc/ui_act_clear_temp(datum/act/op/A) as num
 	set_temp(null)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/item/spellbook/proc/ui_act_choose(datum/act/op/A, id)
+/obj/item/spellbook/proc/ui_act_choose(datum/act/op/A, id as text) as num
 	if(!id)
 		return TRUE
 	choose_spell(A.actor, "[id]")
-	SStgui.update_uis(src)
 	return TRUE
 
 // spellbook now opens via TGUI panel rather than admin_log_show.
 
 /// Requirement: only wizards (or the mindless) make sense of the markings; special books handle this themselves.
-/obj/item/spellbook/proc/can_read_markings(mob/user, atom/target, obj/item/held)
+/obj/item/spellbook/proc/can_read_markings(mob/user, atom/target, obj/item/held) as num|text
 	if(special_handling)
 		return TRUE
 	return actor_is_wizard_or_mindless(user) ? TRUE : "you stare at the book but cannot make sense of the markings"
 
 /// Requirement: the actor is a wizard, or has no mind to judge (the old `user.mind && !is_antagonist` gate).
-/proc/actor_is_wizard_or_mindless(mob/actor, atom/target, obj/item/held)
+/proc/actor_is_wizard_or_mindless(mob/actor, atom/target, obj/item/held) as num
 	READS_FROM(actor)
 	return !actor?.mind || antag_wizards().is_antagonist(actor.mind) ? TRUE : FALSE
 
 /// Old attack_self: the spellbook panel opens via TGUI. Specially handled books leave it to their own self-use.
 
-/obj/item/spellbook/proc/interaction_read_spellbook(datum/act/op/A)
+/obj/item/spellbook/proc/interaction_read_spellbook(datum/act/op/A) as num
 	var/refusal = can_read_markings(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))

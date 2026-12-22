@@ -48,7 +48,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 	owns_one(nameof(key), starts = nameof(key_type), on_destroy = ON_DESTROY_CONTAINED)
 	ref_one(nameof(mybag))
 
-/obj/vehicle/train/engine/janicart/proc/stop_initial_janicart()
+/obj/vehicle/train/engine/janicart/proc/stop_initial_janicart() as null
 	turn_off()	//so engine verbs are correctly set
 
 // Nothing to unlatch (old verbs -= unlatch_v on Initialize).
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 	return FALSE
 
 /// Old attackby: wet a mop, or hook on a trash bag.
-/obj/vehicle/train/engine/janicart/proc/interaction_janicart_item(datum/act/op/A)
+/obj/vehicle/train/engine/janicart/proc/interaction_janicart_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/mop))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 	return OP_DECLINE
 
 /// Old attack_hand: take the trash bag off first; otherwise the train's climb/unload.
-/obj/vehicle/train/engine/janicart/proc/interaction_janicart_hand(datum/act/op/A)
+/obj/vehicle/train/engine/janicart/proc/interaction_janicart_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!mybag())
 		return OP_DECLINE
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 			. += "\A [mybag()] is hanging on the [callme]."
 
 /// Old verb "Toggle brushes".
-/obj/vehicle/train/engine/janicart/proc/janicart_toggle_brush(datum/act/op/A)
+/obj/vehicle/train/engine/janicart/proc/janicart_toggle_brush(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 	if(!open)
 		look.overlay(look_overlay_image('icons/obj/vehicles.dmi', "pussywagon_overlay", layer = FLY_LAYER, plane = MOB_PLANE, dir = dir))
 
-/obj/vehicle/train/engine/janicart/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/vehicle/train/engine/janicart/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	var/turf/tile = get_turf(src)
 	if(scrubbing)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/vehicle/train/engine/janicart)
 	return mybag
 
 /// What people call it: usually "janitor cart", now and then a nickname.
-/obj/vehicle/train/engine/janicart/proc/roll_callme(datum/roller/R)
+/obj/vehicle/train/engine/janicart/proc/roll_callme(datum/roller/R) as text
 	if(!R.chance(20))
 		return callme
 	return R.choose(list("pimpin' ride","thang","pussy wagon","janihound deflector","raunchy love mobile","sanitation stallion","magic carpet","crime mobile","get away car"))

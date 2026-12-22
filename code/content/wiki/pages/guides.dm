@@ -9,7 +9,7 @@
 /datum/wiki_page/guide/chem_lab
 	id = "guide/chemistry/lab"
 	title = "Working the chemistry lab"
-	path = "Research/Guides"
+	path = "Departments/Research/Guides"
 	summary = "From the dispenser to a clean, labelled product: temperature, baths, boiling, filters and the chem master."
 	body = {"Chemistry is mixing, at the right temperature, and then cleaning up what the mixing left behind. Every reagent has a page with its recipes; this guide is the workflow.
 ## 1. Get your stock
@@ -34,7 +34,7 @@
 /datum/wiki_page/guide/med_triage
 	id = "guide/medical/triage"
 	title = "Treating a patient"
-	path = "Medical/Guides"
+	path = "Departments/Medical/Guides"
 	summary = "Scan, find the cause, treat by mechanism, watch for what it leads to."
 	body = {"## Scan
 1. Scan the patient. The basic analyzer reads signs (shock, bleeding, a fracture) rather than names; the improved and advanced analyzers name more, and the advanced analyzer's guidance names a treatment for each finding.
@@ -50,7 +50,7 @@
 /datum/wiki_page/guide/med_surgery
 	id = "guide/medical/surgery"
 	title = "Operating"
-	path = "Medical/Guides"
+	path = "Departments/Medical/Guides"
 	summary = "Open, answer the findings, close. Pain relief first."
 	body = {"Surgery is not a list of fixed procedures. You open a site, answer what you find, and close it. The steps are in \[\[med/surgery/surgery_access|opening and closing a site]].
 1. Give pain relief or anaesthesia first (\[\[med/mech/analgesic]]): a patient who feels the step flinches and it goes wrong.
@@ -65,7 +65,7 @@ Every finding step has its own page under Medical/Surgery, with the tools it tak
 /datum/wiki_page/guide/eng_power
 	id = "guide/engineering/power"
 	title = "Keeping the power on"
-	path = "Engineering/Guides"
+	path = "Departments/Engineering/Guides"
 	summary = "Where the station's power comes from, how it gets to the rooms, and what to check when it fails."
 	body = {"Power is made by the engines and generators, stored, carried by cable and handed to each room by its area power controller (APC).
 ## Making power
@@ -84,7 +84,7 @@ Engineering's tools and parts are in its catalogue, under Engineering in the ind
 /datum/wiki_page/guide/eng_atmos
 	id = "guide/engineering/atmos"
 	title = "Atmospherics basics"
-	path = "Engineering/Guides"
+	path = "Departments/Engineering/Guides"
 	summary = "Air, pressure, canisters, pumps and the pipe network."
 	body = {"Every tile holds a mixture of gases with a pressure and a temperature, and gas flows from high pressure to low. A hull breach vents a room to space; a fire heats it and burns its oxygen.
 ## The tools
@@ -99,7 +99,7 @@ The pipe dispenser and the pipes themselves are explained in \[\[manual/pipesand
 /datum/wiki_page/guide/research_basics
 	id = "guide/research/basics"
 	title = "Research and fabrication"
-	path = "Research/Guides"
+	path = "Departments/Research/Guides"
 	summary = "Research nodes unlock designs; lathes and fabricators print them from materials."
 	body = {"Research is a tree of nodes. Each node costs research points, needs the nodes before it, and unlocks designs. Every node has a page under Research/Research nodes, and every design's product has a catalogue page saying where it is printed and from what.
 ## Printing
@@ -116,7 +116,7 @@ See \[\[manual/researchanddevelopment101|Research and Development 101]] for the 
 /datum/wiki_page/guide/cargo_ordering
 	id = "guide/cargo/ordering"
 	title = "Ordering supplies"
-	path = "Cargo/Guides"
+	path = "Departments/Cargo/Guides"
 	summary = "Supply packs, Thalers and the shuttle."
 	body = {"Cargo buys what the station needs in supply packs. Every pack has a page under Cargo/Supply packs listing its cost, whether it is locked to an access, and what is inside, each item linked to its catalogue page.
 1. A department asks for what it needs at a supply console.

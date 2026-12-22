@@ -1,10 +1,10 @@
-/mob/living/proc/convert_to_rev(mob/M)
+/mob/living/proc/convert_to_rev(mob/M) as null
 	set name = "Convert Bourgeoise"
 	if(!M.mind)
 		return
 	convert_to_faction(M.mind, antag_revs())
 
-/mob/living/proc/convert_to_faction(datum/mind/player, datum/antagonist/faction)
+/mob/living/proc/convert_to_faction(datum/mind/player, datum/antagonist/faction) as null
 
 	if(!player || !faction || !player.current)
 		return
@@ -55,12 +55,12 @@ CAPABILITIES(/datum/prompt/choice/faction_join)
 	rel_clear(src, nameof(faction))
 	rel_set(src, nameof(player), captured_player)
 	rel_set(src, nameof(faction), captured_faction)
-	var/static/list/join_buttons = list("No!", "Yes!")
+	var/static/list/join_buttons /*: list(text) */ = list("No!", "Yes!")
 	choices = join_buttons
 	title = "Join the [faction.faction_descriptor]?"
 	question = "Asked by [asker]: Do you want to join the [faction.faction_descriptor]?"
 
-/mob/living/proc/faction_join_answered(datum/act/request/A)
+/mob/living/proc/faction_join_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/faction_join/ask = A.request
 	if(!A.answer && ask.outcome != REQ_CANCELLED)
 		return
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/prompt/choice/faction_join)
 		to_chat(player, span_danger("You reject this traitorous cause!"), type = MESSAGE_TYPE_WARNING)
 	to_chat(src, span_danger("\The [player.current] does not support the [faction.faction_descriptor]!"), type = MESSAGE_TYPE_WARNING)
 
-/mob/living/proc/convert_to_loyalist(mob/M)
+/mob/living/proc/convert_to_loyalist(mob/M) as null
 	set name = "Convert Recidivist"
 	if(!M.mind)
 		return

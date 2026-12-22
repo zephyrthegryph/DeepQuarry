@@ -1,12 +1,12 @@
-/mob/proc/say(message, datum/language/speaking = null, whispering = 0)
+/mob/proc/say(message as text, datum/language/speaking = null, whispering = 0 as num) as num
 	return
 
 // MUST BE NON-BLOCKING, signals can call this
-/mob/proc/direct_say(message, datum/language/speaking = null, whispering = 0)
+/mob/proc/direct_say(message as text, datum/language/speaking = null, whispering = 0 as num) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
-/mob/verb/whisper(message as text)
+/mob/verb/whisper(message as text) as num
 	set name = "Whisper"
 	set hidden = 1
 	if(mob_rules_of(src).forced_psay)
@@ -15,7 +15,7 @@
 
 	say(message,whispering=1)
 
-/mob/verb/say_verb(message as text)
+/mob/verb/say_verb(message as text) as null
 	set name = "Say"
 	set hidden = 1
 	set instant = TRUE
@@ -30,7 +30,7 @@
 	if(message)
 		input_submit(new /datum/input_event/say(src, message))
 
-/mob/verb/me_verb(message as message)
+/mob/verb/me_verb(message as message) as num
 	set name = "Me"
 	set desc = "Emote to nearby people (and your pred/prey)"
 	set hidden = 1
@@ -51,7 +51,7 @@
 	else
 		emote(message, typed = TRUE)
 
-/mob/proc/say_dead(message)
+/mob/proc/say_dead(message as text) as null
 	if(!client)
 		return // Clientless mobs shouldn't be trying to talk in deadchat.
 
@@ -64,7 +64,7 @@
 
 	say_dead_direct("[pick("complains","moans","whines","laments","blubbers")], " + span_message("\"[message]\""), src)
 
-/mob/proc/say_understands(mob/other, datum/language/speaking = null)
+/mob/proc/say_understands(mob/other, datum/language/speaking = null) as num
 	if(stat == DEAD)
 		return TRUE
 
@@ -103,14 +103,14 @@
 		// Fixes seeing non-verbal languages while being held
 		if(istype(other.loc, /obj/item/holder))
 			if(istype(src.loc, /obj/item/holder))
-				if(!(other.loc in view(src.loc.loc)))
+				if(!(other.loc in exterior_seen(src.loc.loc)))
 					return FALSE
-			else if(!(other.loc in view(src)))
+			else if(!(other.loc in exterior_seen(src)))
 				return FALSE
 		else if(istype(src.loc, /obj/item/holder))
-			if((!other) in view(src.loc.loc))
+			if((!other) in exterior_seen(src.loc.loc))
 				return FALSE
-		else if((!other) in view(src))
+		else if((!other) in exterior_seen(src))
 			return FALSE
 
 	//Language check.
@@ -120,7 +120,7 @@
 
 	return FALSE
 
-/mob/proc/say_quote(message, datum/language/speaking = null)
+/mob/proc/say_quote(message as text, datum/language/speaking = null) as text
 	var/verb = "says"
 	var/ending = copytext(message, length(message))
 
@@ -133,7 +133,7 @@
 			verb = "asks"
 	return verb
 
-/mob/proc/get_ear()
+/mob/proc/get_ear() as /turf
 	// returns an atom representing a location on the map from which this
 	// mob can hear things
 
@@ -141,7 +141,7 @@
 
 	return get_turf(src)
 
-/proc/say_test(text)
+/proc/say_test(text as text) as text
 	var/ending = copytext(text, length(text))
 	if(ending == "?")
 		return "1"
@@ -152,7 +152,7 @@
 //parses the message mode code (e.g. :h, :w) from text, such as that supplied to say.
 //returns the message mode string or null for no message mode.
 //standard mode is the mode returned for the special ';' radio code.
-/mob/proc/parse_message_mode(message, standard_mode = "headset")
+/mob/proc/parse_message_mode(message as text, standard_mode = "headset" as text) as text
 	if(length(message) >= 1 && copytext(message, 1, 2) == ";")
 		return standard_mode
 
@@ -166,14 +166,14 @@
 	var/datum/language/speaking = null
 	var/message = "" as text
 
-/datum/multilingual_say_piece/New(datum/language/new_speaking, new_message)
+/datum/multilingual_say_piece/New(datum/language/new_speaking, new_message as text)
 	. = ..()
 	speaking = new_speaking
 	if(new_message)
 		message = new_message
 
 /// The language a typed prefix names for this mob, or null if it names none. Every prefix lookup of the say path goes through here.
-/mob/proc/language_for_prefix(prefix)
+/mob/proc/language_for_prefix(prefix as text) as /datum/language
 	if(language_keys[prefix])
 		return language_keys[prefix]
 	var/datum/language/L = GLOB.language_keys[prefix]
@@ -184,7 +184,7 @@
 	return L
 
 /// The longest language prefix at byte position i of a message: list(prefix, language), or null. Prefixes are 2 to 4 characters.
-/mob/proc/language_prefix_at(message, i)
+/mob/proc/language_prefix_at(message as text, i as num) as /list /*returns: tuple(text, /datum/language)*/
 	var/chunk = copytext(message, i, i + 16)
 	for(var/size in 4 to 2 step -1)
 		if(length_char(chunk) < size)
@@ -202,8 +202,8 @@
 /// - A string that is no language's prefix is literal text.
 /// - Past the message start, so is the prefix of a language the mob can't speak or one that replaces the whole line (noise):
 ///   a stray ",q" mid-sentence must not garble the rest of it. At the start such a prefix speaks gibberish.
-/mob/proc/find_valid_prefixes(message)
-	var/list/prefixes = list()
+/mob/proc/find_valid_prefixes(message as text) as /list /*returns: list(tuple(/datum/language|null, num, num)|null)*/
+	var/list/prefixes /*: list(tuple(/datum/language|null, num, num)|null) */ = list()
 	var/multilingual_mode = MULTILINGUAL_DEFAULT
 	for(var/i in 1 to length(message))
 		if(i > 1)
@@ -211,7 +211,7 @@
 				break
 			if(text2ascii(message, i - 1) != 32)
 				continue
-		var/list/found = language_prefix_at(message, i)
+		var/list/found /*: tuple(text, /datum/language) */ = language_prefix_at(message, i)
 		if(!found)
 			continue
 		var/prefix = found[1]
@@ -241,9 +241,9 @@
 	return prefixes
 
 /// The message with its language switches taken out: only what find_valid_prefixes counts as one, so ordinary text is never touched.
-/mob/proc/strip_prefixes(message)
-	var/list/kept = list()
-	var/list/prefix_locations = find_valid_prefixes(message)
+/mob/proc/strip_prefixes(message as text) as text
+	var/list/kept /*: list(null|text) */ = list()
+	var/list/prefix_locations /*: list(tuple(/datum/language|null, num, num)|null) */ = find_valid_prefixes(message)
 	for(var/i in 1 to length(prefix_locations))
 		var/list/current = prefix_locations[i]
 		var/slice = trim(copytext(message, current[3], prefix_end(prefix_locations, i)))
@@ -252,16 +252,16 @@
 	return jointext(kept, " ")
 
 /// Where the text of switch i ends: the start of the next switch, or 0 (copytext's end of string).
-/mob/proc/prefix_end(list/prefix_locations, i)
+/mob/proc/prefix_end(list/prefix_locations /*: list(tuple(/datum/language|null, num, num)|null) */, i as num) as num
 	if(i >= length(prefix_locations))
 		return 0
-	var/list/next = prefix_locations[i + 1]
+	var/list/next /*: tuple(/datum/language|null, num, num) */ = prefix_locations[i + 1]
 	return next[2]
 
 // this returns a structured message with language sections
 // list(/datum/multilingual_say_piece(common, "hi"), /datum/multilingual_say_piece(farwa, "squik"), /datum/multilingual_say_piece(common, "meow!"))
 // A raw /datum/multilingual_say_piece instead means a language that takes the whole message (hivemind, sign, inaudible): every caller checks for it.
-/mob/proc/parse_languages(message)
+/mob/proc/parse_languages(message as text) /*returns: list(/datum/multilingual_say_piece)|/datum/multilingual_say_piece*/
 	. = list()
 
 	// Noise language is a snowflake.
@@ -272,7 +272,7 @@
 		return list(new /datum/multilingual_say_piece(GLOB.all_languages["Noise"], trim(sanitize(strip_prefixes(copytext(message, 2))))))
 
 	// Scan the message for prefixes
-	var/list/prefix_locations = find_valid_prefixes(message)
+	var/list/prefix_locations /*: list(tuple(/datum/language|null, num, num)|null) */ = find_valid_prefixes(message)
 
 	// There are a few things that will make us want to ignore all other languages in - namely, HIVEMIND languages.
 	// The whole message goes there, so text meant for a hivemind is never spoken aloud.
@@ -294,10 +294,10 @@
 		. += new /datum/multilingual_say_piece(first[1], "")
 
 /* These are here purely because it would be hell to try to convert everything over to using the multi-lingual system at once */
-/proc/message_to_multilingual(message, datum/language/speaking = null)
+/proc/message_to_multilingual(message as text, datum/language/speaking = null) as /list /*returns: list(/datum/multilingual_say_piece)*/
 	. = list(new /datum/multilingual_say_piece(speaking, message))
 
-/proc/multilingual_to_message(list/message_pieces, requires_machine_understands = FALSE, with_capitalization = FALSE)
+/proc/multilingual_to_message(list/message_pieces /*: list(/datum/multilingual_say_piece) */, requires_machine_understands = FALSE as num, with_capitalization = FALSE as num) as text
 	. = ""
 	for(var/datum/multilingual_say_piece/S in message_pieces)
 		var/message_to_append = S.message
@@ -314,7 +314,7 @@
 ////////////////////SUBTLE COMMAND////////////////////
 //////////////////////////////////////////////////////
 
-/mob/verb/me_verb_subtle(message as message) // This would normally go in say.dm //
+/mob/verb/me_verb_subtle(message as message) as num // This would normally go in say.dm //
 	set name = "Subtle"
 	set desc = "Emote to nearby people (and your pred/prey)"
 	set hidden = TRUE
@@ -333,7 +333,7 @@
 	else
 		emote_vr(message, typed = TRUE)
 
-/mob/verb/me_verb_subtle_custom(message as message) // Literally same as above but with mode_selection set to true //
+/mob/verb/me_verb_subtle_custom(message as message) as null // Literally same as above but with mode_selection set to true //
 	set name = "Subtle (Custom)"
 	set hidden = TRUE
 	set desc = "Emote to nearby people, with ability to choose which specific portion of people you wish to target."
@@ -353,7 +353,7 @@
 		emote_vr(message, typed = TRUE)
 
 /// `picked_mode` and `picked` carry the answers of earlier questions (the mode, the belly or person picked) when a prompt re-enters this.
-/mob/proc/custom_emote_vr(m_type = 1, message = null, mode_selection = FALSE, picked_mode, datum/picked, typed = FALSE) //This would normally go in emote.dm
+/mob/proc/custom_emote_vr(m_type = 1 as num, message = null as text, mode_selection = FALSE as num, picked_mode as num, datum/picked, typed = FALSE as num) as null //This would normally go in emote.dm
 	if(stat || !kind_of(src).use_me && typed)
 		to_chat(src, "You are unable to emote.")
 		return
@@ -428,9 +428,9 @@
 				vis_mobs = vis["mobs"]
 				vis_objs = vis["objs"]
 				var/list/tablelist = list()
-				var/list/newmoblist = list()
-				var/list/newobjlist = list()
-				for(var/obj/structure/table/T in range(src, 1))
+				var/list/newmoblist /*: list(/mob) */ = list()
+				var/list/newobjlist /*: list(/obj) */ = list()
+				for(var/obj/structure/table/T in exterior_range(src, 1))
 					if(istype(T) && !(T in tablelist) && !istype(T, /obj/structure/table/rack) && !istype(T, /obj/structure/table/bench))
 						tablelist |= T.get_all_connected_tables()
 				if(!(tablelist.len))
@@ -438,11 +438,11 @@
 					return
 				for(var/obj/structure/table/T in tablelist)
 					for(var/mob/M in vis_mobs)
-						var/dist = get_dist(T, M)
+						var/dist = exterior_dist(T, M)
 						if(dist >= 0 && dist <= 1)
 							newmoblist |= M
 					for(var/obj/O in vis_objs)
-						var/dist = get_dist(T, O)
+						var/dist = exterior_dist(T, O)
 						if(dist >= 0 && dist <= 1)
 							newobjlist |= O
 				vis_mobs = newmoblist
@@ -541,11 +541,11 @@
 		for(var/obj/O as anything in vis_objs)
 			O.see_emote(src, message, 2)
 
-/mob/proc/emote_vr(act, type, message, mode_selection, typed = FALSE) //This would normally go in say.dm
+/mob/proc/emote_vr(act as text, type as num, message as text, mode_selection as num, typed = FALSE as num) as null //This would normally go in say.dm
 	if(act == "me")
 		return custom_emote_vr(type, message, mode_selection, typed = typed)
 
-/proc/sanitize_or_reflect(message,user)
+/proc/sanitize_or_reflect(message as text,user /*: /mob */) as text
 	//Way too long to send
 	if(length(message) > MAX_HUGE_MESSAGE_LEN)
 		fail_chat_message(user)
@@ -561,13 +561,13 @@
 		return message
 
 // returns true if it failed
-/proc/reflect_if_needed(message, user)
+/proc/reflect_if_needed(message as text, user /*: /mob/living */) as num
 	if(length(message) > MAX_HUGE_MESSAGE_LEN)
 		fail_chat_message(user)
 		return TRUE
 	return FALSE
 
-/proc/fail_chat_message(user,message)
+/proc/fail_chat_message(user /*: /mob */,message as text) as null
 	if(!message)
 		to_chat(user, span_danger("Your message was NOT SENT, either because it was FAR too long, or sanitized to nothing at all."), type = MESSAGE_TYPE_WARNING)
 		return
@@ -583,10 +583,10 @@
 /// person for that mode. The answer re-enters custom_emote_vr().
 /datum/prompt/choice/custom_subtle
 	timeout = 0
-	var/m_type
+	var/m_type //: num|text|null
 	/// The emote typed so far (null: asked after the pick).
-	var/emote_text
-	var/subtle_mode
+	var/emote_text //: text|null
+	var/subtle_mode //: num|null
 
 /datum/prompt/choice/custom_subtle/recheck_extra()
 	. = ..()
@@ -601,10 +601,10 @@
 	question = "Choose an emote to display."
 	timeout = 0
 	encode = FALSE
-	var/m_type
-	var/subtle_mode
+	var/m_type //: num|text|null
+	var/subtle_mode //: num|null
 
-/mob/proc/custom_subtle_picked(datum/act/request/A)
+/mob/proc/custom_subtle_picked(datum/act/request/A) as null
 	var/datum/prompt/choice/custom_subtle/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && isnull(ask.value) && ask.emote_text && !QDELETED(ask.answerer))
@@ -612,25 +612,25 @@
 		return
 	return custom_subtle_pick_apply(A)
 
-/mob/proc/custom_subtle_pick_apply(datum/act/request/A)
+/mob/proc/custom_subtle_pick_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/custom_subtle/ask = A.answer
 	if(ask.subtle_mode)
 		custom_emote_vr(ask.m_type, ask.emote_text, FALSE, ask.subtle_mode, ask.value, typed = TRUE)
 	else
 		custom_emote_vr(ask.m_type, ask.emote_text, FALSE, ask.value, typed = TRUE)
 
-/mob/proc/custom_subtle_text_entered(datum/act/request/A)
+/mob/proc/custom_subtle_text_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return custom_subtle_text_apply(A)
 
-/mob/proc/custom_subtle_text_apply(datum/act/request/A)
+/mob/proc/custom_subtle_text_apply(datum/act/request/A) as null
 	var/datum/prompt/text/custom_subtle/ask = A.answer
 	var/text = sanitize_or_reflect(ask.value, src)
 	if(text)
 		custom_emote_vr(ask.m_type, text, FALSE, ask.subtle_mode, typed = TRUE)
 
-/mob/verb/psay(message as text)
+/mob/verb/psay(message as text) as num
 	set name = "Psay"
 	set hidden = TRUE
 	set desc = "Talk to people affected by complete absorbed or dominate predator/prey."
@@ -691,8 +691,8 @@
 				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
 					db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
-		for(var/B in pb.vore_organs)
-			for(var/mob/living/L in B)
+		for(var/belly in pb.vore_organs)
+			for(var/mob/living/L in belly)
 				if(L.absorbed && L != M && L.ckey)
 					to_chat(L, span_psay("[formatted_name] thinks, \"[message]\""))	//To any absorbed people in the pred
 					if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
@@ -707,8 +707,8 @@
 			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
 				db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
-	for(var/B in M.vore_organs)
-		for(var/mob/living/L in B)
+	for(var/belly in M.vore_organs)
+		for(var/mob/living/L in belly)
 			if(L.absorbed)
 				to_chat(L, span_psay(span_bold("[formatted_name] thinks, \"[message]\"")))	//To any absorbed people inside us
 				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
@@ -737,7 +737,7 @@
 
 ///// PME /////
 
-/mob/verb/pme(message as message)
+/mob/verb/pme(message as message) as num
 	set name = "Pme"
 	set hidden = TRUE
 	set desc = "Emote to people affected by complete absorbed or dominate predator/prey."
@@ -798,8 +798,8 @@
 				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
 					pb << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 				f = TRUE
-		for(var/B in pb.vore_organs)
-			for(var/mob/living/L in B)
+		for(var/belly in pb.vore_organs)
+			for(var/mob/living/L in belly)
 				if(L.absorbed && L != M && L.ckey)
 					to_chat(L, span_pemote("[formatted_name] [message]"))	//To any absorbed people in the pred
 					if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
@@ -814,8 +814,8 @@
 			if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
 				db << sound(pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume = 25)
 			f = TRUE
-	for(var/B in M.vore_organs)
-		for(var/mob/living/L in B)
+	for(var/belly in M.vore_organs)
+		for(var/mob/living/L in belly)
 			if(L.absorbed)
 				to_chat(L, span_pemote(span_bold("[formatted_name] [message]")))	//To any absorbed people inside us
 				if(STATE_GET(src, mob_misc, voice_sounds_list)) // changes subtle emote sound to use mob voice instead
@@ -842,7 +842,7 @@
 		M.set_forced_psay(FALSE)
 		M.me_verb(message)
 
-/mob/living/verb/player_narrate(message as message)
+/mob/living/verb/player_narrate(message as message) as null
 	set name = "Narrate (Player)"
 	set hidden = TRUE
 	set desc = "Narrate an action or event! An alternative to emoting, for when your emote shouldn't start with your name!"

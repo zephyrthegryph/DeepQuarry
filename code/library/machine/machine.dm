@@ -19,12 +19,12 @@ MSG_DEF(machine/slash, "You slash at %T%!", "%U% slashes at %T%!")
 // type that says its own (the APC, the SMES, the self-powered turret) drops them with without().
 
 /// The machine works (STAT_OPERABLE), else "It isn't working." The requirement of every control a dead machine refuses.
-/proc/req_operable()
+/proc/req_operable() as /datum/entry/part
 	return req_is(STAT_OPERABLE, because = MSG(machine/inoperable))
 
 /// The actor stands on the holder's turf (a machine worked from inside its own tile: a holomap, a pad). Followed through both
 /// movements, so a cached menu updates when either moves.
-/proc/req_on_holder_turf(because = null, fails = null)
+/proc/req_on_holder_turf(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/on_holder_turf, list("because" = because)), fails)
 
 /datum/entry/part/req/on_holder_turf
@@ -45,7 +45,7 @@ MSG_DEF(machine/slash, "You slash at %T%!", "%U% slashes at %T%!")
 
 /// The held item can leave what holds it (nothing keeps it there: a sticky trait, a ledger slot that refuses): the item() op that puts
 /// it somewhere says why it can't before it is tried. The reason is the release refusal itself.
-/proc/req_held_releasable(fails = null)
+/proc/req_held_releasable(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/held_releasable), fails)
 
 /datum/entry/part/req/held_releasable
@@ -62,37 +62,37 @@ MSG_DEF(machine/slash, "You slash at %T%!", "%U% slashes at %T%!")
 	return held_release_reason(A) || ..()
 
 /// Why A.held can't leave what holds it (the actor's hand, a bag, a slot), or null.
-/proc/held_release_reason(datum/act/op/A)
+/proc/held_release_reason(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	READS_FROM(A)
 	if(!A.held)
 		return null
 	return A.held.loc?.release_refusal(A.held, A.actor)
 
 /// The machine is broken (the BROKEN bit atom_break() sets): what breakable() draws and says.
-/obj/machinery/proc/stat_is_broken(datum/act/A)
+/obj/machinery/proc/stat_is_broken(datum/act/A) as num
 	return broken_now()
 
 // ---- breakable ----
 
-CAPABILITY_TYPE(breakable, CAP_BREAKABLE, /datum/capability/lib/breakable, key = NONE, repair = TOOL_WELDER)
+CAPABILITY_TYPE(breakable, CAP_BREAKABLE, /datum/capability/lib/breakable, key = NONE, repair /*: num|text */ = TOOL_WELDER)
 
 /datum/capability/lib/breakable
 
 /datum/capability/lib/breakable/entries()
-	var/list/entries = list(
+	var/list/entries /*: list(/datum/entry|null) */ = list(
 		look_layer(LOOK_BROKEN, when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")),
 		examine_line(MSG(breakable/examine), when_proc = TYPE_PROC_REF(/obj/machinery, stat_is_broken), reads = list("stat")))
 	if(repair && repair != NONE)
 		entries += op("repair", tool(repair), needs(req(CAP_PROC(is_broken))), fixes(), says(MSG(breakable/repaired)))
 	return entries
 
-/datum/capability/lib/breakable/proc/is_broken(datum/act/A)
+/datum/capability/lib/breakable/proc/is_broken(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return (istype(M) && M.broken_now()) ? null : MSG(breakable/not_broken)
 
 // ---- the wall mount ----
 
-CAPABILITY_TYPE(wall_mount, CAP_WALL_MOUNT, /datum/capability/lib/wall_mount, key = NONE, offset = 26, offset_ns = null)
+CAPABILITY_TYPE(wall_mount, CAP_WALL_MOUNT, /datum/capability/lib/wall_mount, key = NONE, offset /*: num */ = 26, offset_ns /*: num|null */ = null)
 
 /// A wall-mounted holder faces away from its wall and sits `offset` pixels onto it (`offset_ns` when it faces north or south, for a sprite that
 /// sits closer on that side). A mapped dir is kept (maps place wall machines facing the room); a holder built at runtime with no dir set looks
@@ -114,13 +114,13 @@ CAPABILITY_TYPE(wall_mount, CAP_WALL_MOUNT, /datum/capability/lib/wall_mount, ke
 		orient(holder)
 
 /// Sits the holder onto the wall behind it (toward its dir).
-/datum/capability/lib/wall_mount/proc/orient(atom/holder)
+/datum/capability/lib/wall_mount/proc/orient(atom/holder) as null
 	var/along = (holder.dir & (NORTH|SOUTH)) ? (isnull(offset_ns) ? offset : offset_ns) : offset
 	holder.set_pixel_x((holder.dir & (NORTH|SOUTH)) ? 0 : (holder.dir == EAST ? along : -along))
 	holder.set_pixel_y((holder.dir & (NORTH|SOUTH)) ? (holder.dir == NORTH ? along : -along) : 0)
 
 /// Re-sits A onto its wall after its dir changed (nothing without a wall mount).
-/proc/wall_mount_orient(atom/A)
+/proc/wall_mount_orient(atom/A) as null
 	var/datum/capability/lib/wall_mount/C = cap_of(A, CAP_WALL_MOUNT)
 	C?.orient(A)
 
@@ -128,7 +128,7 @@ CAPABILITY_TYPE(wall_mount, CAP_WALL_MOUNT, /datum/capability/lib/wall_mount, ke
 
 /// The entries that take a machine off its area's channel: no has_power reading (so nothing marks or re-evaluates it when an APC flips) and no
 /// STAT_OPERABLE contribution from it.
-/proc/machine_without_area_power()
+/proc/machine_without_area_power() as /list /*returns: list(text = json)*/
 	return list(
 		without("area_power_equip"), // ALLOW(keys): without() drops an inherited contributes() entry by its key, not an op
 		without("area_power_light"), // ALLOW(keys): without() drops an inherited contributes() entry by its key, not an op
@@ -142,7 +142,7 @@ CAPABILITY_DEF(unpowered_machine, CAP_UNPOWERED_MACHINE, key = NONE)
 /datum/capability/def/unpowered_machine/entries()
 	return machine_without_area_power() + list(without(MACHINE_DEMAND_EQUIP_KEY), without(MACHINE_DEMAND_LIGHT_KEY), without(MACHINE_DEMAND_ENVIRON_KEY))
 
-CAPABILITY_DEF(machine_basics, CAP_MACHINE_BASICS, key = NONE, board = null, repair = TOOL_WELDER, frame = null, powered = TRUE, area_power = TRUE)
+CAPABILITY_DEF(machine_basics, CAP_MACHINE_BASICS, key = NONE, board /*: path|null */ = null, repair /*: num|text */ = TOOL_WELDER, frame /*: /datum/capability|num|null */ = null, powered /*: num */ = TRUE, area_power /*: num */ = TRUE)
 
 /// The machine core's own: breakable with welder repair (`repair` = NONE: none), powered (`powered` = FALSE: a machine whose look says its own),
 /// the build ladder `frame` (a construction(...) capability, NONE for none), the claws' slash, STAT_OPERABLE's bridge, and the rule that every
@@ -163,14 +163,14 @@ CAPABILITY_DEF(machine_basics, CAP_MACHINE_BASICS, key = NONE, board = null, rep
 		entries += frame
 	return entries
 
-CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair = TOOL_WELDER, frame = null, powered = TRUE, area_power = TRUE, offset = 26, offset_ns = null)
+CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board /*: path|null */ = null, repair /*: num|text */ = TOOL_WELDER, frame /*: num|/datum/capability|null */ = null, powered /*: num */ = TRUE, area_power /*: num */ = TRUE, offset /*: num */ = 26, offset_ns /*: num|null */ = null)
 
 /// machine_basics() without anchoring (it hangs on the wall), plus the wall mount.
 /datum/capability/def/wall_machine/entries()
 	return list(machine_basics(board, repair, frame, powered, area_power), wall_mount(offset, offset_ns))
 
 /// The actor has claws that tear machines open (a species that can_shred() at `force`: a windoor asks 15).
-/proc/req_can_shred(force = 14 as num, fails = null)
+/proc/req_can_shred(force = 14 as num, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/can_shred, list("force" = force)), fails)
 
 /datum/entry/part/req/can_shred
@@ -182,7 +182,7 @@ CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair 
 	return istype(H) && H.species?.can_shred(H, FALSE, src.args?["force"] || 14)
 
 /// The slash is offered to a bare hand with claws, on a holder something hears the slash of (anything else the touch means is left alone).
-/atom/proc/claw_slash_offered(datum/act/op/A)
+/atom/proc/claw_slash_offered(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	return isnull(A.held) && istype(H) && H.species?.can_shred(H, FALSE, 14) && op_notice_wanted(A.target, /datum/notice/slashed)
 
@@ -197,7 +197,7 @@ CAPABILITY_DEF(wall_machine, CAP_WALL_MACHINE, key = NONE, board = null, repair 
 
 // ---- the maintenance hatch ----
 
-CAPABILITY_TYPE(maintenance_hatch, CAP_MAINTENANCE_HATCH, /datum/capability/lib/maintenance_hatch, key = NONE, cover = null, wires = null, emag = null, lock = TRUE, panel_needs_cover_closed = FALSE, starts_locked = FALSE, emag_say = null, lock_wire = null)
+CAPABILITY_TYPE(maintenance_hatch, CAP_MAINTENANCE_HATCH, /datum/capability/lib/maintenance_hatch, key = NONE, cover /*: /datum/capability/lib/cover|null */ = null, wires /*: /datum/capability/lib/wires|null */ = null, emag /*: list(/datum/entry|/datum/entry/part)|null */ = null, lock /*: num */ = TRUE, panel_needs_cover_closed /*: num */ = FALSE, starts_locked /*: num|text */ = FALSE, emag_say /*: text|path|null */ = null, lock_wire /*: text|null */ = null)
 
 /// space(SPACE_HATCH, door = CAP_COVER), the cover you pass (a crowbar's by default), the panel (and its space SPACE_PANEL), the wires when given (a whole wires(...) entry),
 /// the ID lock (`lock_wire`: the wire it brings and needs intact) and the emag when given, and the rules between them: the ID lock and the emag work only
@@ -213,7 +213,7 @@ CAPABILITY_TYPE(maintenance_hatch, CAP_MAINTENANCE_HATCH, /datum/capability/lib/
 	output_hooks = OUTPUT_HOOK_DRAW
 
 /datum/capability/lib/maintenance_hatch/entries()
-	var/list/closed_up = list(req_closed(SPACE_HATCH), req_closed(SPACE_PANEL))
+	var/list/closed_up /*: list(/datum/entry/part|null) */ = list(req_closed(SPACE_HATCH), req_closed(SPACE_PANEL))
 	var/list/entries = list(
 		space(SPACE_HATCH, door = CAP_COVER),
 		cover || cover(),
@@ -246,7 +246,7 @@ CAPABILITY_TYPE(maintenance_hatch, CAP_MAINTENANCE_HATCH, /datum/capability/lib/
 	if(emag)
 		look.part(LOOK_EMAGGED, emag_emagged(holder))
 
-GLOBAL_LIST_INIT(hatch_output_reads, list("stat"))
+GLOBAL_LIST_INIT(hatch_output_reads, list("stat")) //: list(text)
 
 /datum/capability/lib/maintenance_hatch/output_reads(hook)
 	return GLOB.hatch_output_reads

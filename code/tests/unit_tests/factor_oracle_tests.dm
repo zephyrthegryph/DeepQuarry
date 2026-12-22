@@ -3,7 +3,7 @@
 
 /datum/unit_test/factor_oracle_parity
 
-/datum/unit_test/factor_oracle_parity/proc/check(mob/living/L, what)
+/datum/unit_test/factor_oracle_parity/proc/check(mob/living/L, what as text) as null
 	var/list/diff = factor_oracle_diff(L)
 	TEST_ASSERT(!length(diff), "[what]: [jointext(diff, "; ")]")
 

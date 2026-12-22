@@ -11,7 +11,7 @@
 	glass_name = REAGENT_GALACTICPANIC
 	glass_desc = "Looking into this is like staring at the stars."
 
-/datum/reagent/ethanol/galacticpanic/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/galacticpanic/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.status_at_least(STAT_STUNNED, 2)
 

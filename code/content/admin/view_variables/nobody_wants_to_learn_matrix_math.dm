@@ -32,7 +32,7 @@ CAPABILITIES(/datum/nobody_wants_to_learn_matrix_math)
 
 /// /datum/nobody_wants_to_learn_matrix_math's window data.
 /datum/nobody_wants_to_learn_matrix_math/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["matrix_a"] = testing_matrix.a
 	data["matrix_b"] = testing_matrix.b
 	data["matrix_c"] = testing_matrix.c
@@ -42,7 +42,7 @@ CAPABILITIES(/datum/nobody_wants_to_learn_matrix_math)
 	data["pixelated"] = !!(target().appearance_flags & PIXEL_SCALE)
 	return data
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_change_var(datum/act/op/A, var_name, var_value)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_change_var(datum/act/op/A, var_name as text, var_value as num) as null
 	var/matrix_var_name = var_name
 	var/matrix_var_value = var_value
 	if(testing_matrix.vv_edit_var(matrix_var_name, matrix_var_value) == FALSE)
@@ -50,31 +50,31 @@ CAPABILITIES(/datum/nobody_wants_to_learn_matrix_math)
 		return
 	set_transform()
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_scale(datum/act/op/A, x, y)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_scale(datum/act/op/A, x as num, y as num) as null
 	testing_matrix.Scale(x, y)
 	set_transform()
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_translate(datum/act/op/A, x, y)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_translate(datum/act/op/A, x as num, y as num) as null
 	testing_matrix.Translate(x, y)
 	set_transform()
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_shear(datum/act/op/A, x, y)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_shear(datum/act/op/A, x as num, y as num) as null
 	testing_matrix.Shear(x, y)
 	set_transform()
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_turn(datum/act/op/A, angle)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_turn(datum/act/op/A, angle as num) as null
 	testing_matrix.Turn(angle)
 	set_transform()
 
-/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_toggle_pixel(datum/act/op/A)
+/datum/nobody_wants_to_learn_matrix_math/proc/ui_act_toggle_pixel(datum/act/op/A) as null
 	var/atom/T = target()
 	T.set_appearance_flags(T.appearance_flags ^ PIXEL_SCALE)
 
-/datum/nobody_wants_to_learn_matrix_math/proc/set_transform()
+/datum/nobody_wants_to_learn_matrix_math/proc/set_transform() as null
 	animate(target(), transform = testing_matrix, time = 0.5 SECONDS)
 	set_testing_matrix(matrix(target().transform))
 
-/client/proc/open_matrix_tester(atom/in_atom)
+/client/proc/open_matrix_tester(atom/in_atom) as null
 	if(holder)
 		var/datum/nobody_wants_to_learn_matrix_math/matrix_tester = new(in_atom)
 		matrix_tester.tgui_interact(mob)

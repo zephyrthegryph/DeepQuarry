@@ -5,8 +5,8 @@
 /datum/scope
 	var/tmp/datum/scope/parent_ref
 	var/tmp/datum/node/BlockDefinition/block_ref
-	var/list/functions
-	var/list/variables
+	var/list/functions //: list(text = /datum/node/statement/FunctionDefinition)
+	var/list/variables //: list(text = /datum/node/expression)
 
 CAPABILITIES(/datum/scope)
 	owns_many(nameof(functions))
@@ -25,14 +25,14 @@ CAPABILITIES(/datum/scope)
 	.=..()
 
 /// The function (a FunctionDefinition node, or a bound proc path) named `name`, or null.
-/datum/scope/proc/find_function(name)
+/datum/scope/proc/find_function(name as text) as /datum/node/statement/FunctionDefinition
 	if(!isnull(LAZYACCESS(functions, name)))
 		return functions[name]
 	var/datum/node/BlockDefinition/B = block_ref
 	return LAZYACCESS(B?.functions, name)
 
 /// Whether a function named `name` is visible in this scope.
-/datum/scope/proc/has_function(name)
+/datum/scope/proc/has_function(name as text) as num
 	if(name in functions)
 		return TRUE
 	var/datum/node/BlockDefinition/B = block_ref
@@ -40,7 +40,7 @@ CAPABILITIES(/datum/scope)
 
 /// Wraps a raw script value in an expression node (a literal, or a reference to an object)
 /// so an owned variable table holds nodes it made, never the objects themselves.
-/proc/script_value_node(value)
+/proc/script_value_node(value /*: json|/datum */) as /datum/node/expression/value
 	if(istype(value, /datum))
 		return new /datum/node/expression/value/reference(value)
 	return new /datum/node/expression/value/literal(value)

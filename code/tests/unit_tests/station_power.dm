@@ -16,11 +16,11 @@
 	return ..()
 
 /// One line of what the unit is now, for the failure messages and the log.
-/datum/unit_test/p2_smes/proc/sp_describe(obj/machinery/power/smes/S)
+/datum/unit_test/p2_smes/proc/sp_describe(obj/machinery/power/smes/S) as text
 	return "[S.type] unwired=[S.unwired] working=[S.working] broken=[S.broken_now()] region=[S.power_region] entity=[!!S.vg_entity] charge=[S.stored_charge()]/[S.capacity] in=[S.input_attempt]@[S.input_level] out=[S.output_attempt]@[S.output_level] inputting=[S.inputting] outputting=[S.outputting] terminals=[LAZYLEN(S.terminals)]"
 
 /// A click through the inbox, as a player's, and the window it opened.
-/datum/unit_test/p2_smes/proc/sp_click(mob/living/carbon/human/H, obj/machinery/power/smes/buildable/fixture_sp_probe/S)
+/datum/unit_test/p2_smes/proc/sp_click(mob/living/carbon/human/H, obj/machinery/power/smes/buildable/fixture_sp_probe/S) as num
 	hci_click(H, S, null)
 	p2_settle()
 	return (H in S.sp_opened)

@@ -15,7 +15,7 @@
 	var/atom/movable/AM = subject || owner
 	return (istype(AM) && (value in AM.buckled_mob_list())) ? null : "not buckled"
 
-/atom/movable/proc/unbuckle_chosen(datum/act/request/A)
+/atom/movable/proc/unbuckle_chosen(datum/act/request/A) as null
 	if(A.answer)
 		user_unbuckle_mob(A.answer.value, A.request.answerer)
 
@@ -31,7 +31,7 @@
 			if(user_unbuckle_mob(mobs[1], user))
 				return TRUE
 
-/obj/proc/attack_alien(mob/user as mob) //For calling in the event of Xenomorph or other alien checks.
+/obj/proc/attack_alien(mob/user as mob) as null //For calling in the event of Xenomorph or other alien checks.
 	return
 
 
@@ -43,20 +43,20 @@
 
 /// Every movable's default drag (op "drag_buckle", in CAPABILITIES(/atom/movable), code/modules/lighting/lighting_atom.dm): a mob dragged onto it is
 /// buckled to it, while something can be buckled to it (climbing is the climb capability's own drag; a buckle() seat answers first, at its own tier).
-/atom/movable/proc/interaction_drag_buckle(datum/act/op/A)
+/atom/movable/proc/interaction_drag_buckle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/M = A.dragged
 	if(istype(M) && user_buckle_mob(M, user))
 		return OP_OK
 	return OP_DECLINE
 
-/atom/movable/proc/has_buckled_mobs()
+/atom/movable/proc/has_buckled_mobs() as num
 	return link_count(src, LK_BUCKLED_MOBS) // a count: buckled_mob_list() builds a list, and every Moved() asks
 
 
 
 
-/atom/movable/proc/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+/atom/movable/proc/buckle_mob(mob/living/M, authority /*: num|/datum/authority_grant */ = null, check_loc = TRUE as num) as num
 	if(check_loc && M.loc != loc)
 		return FALSE
 
@@ -74,7 +74,7 @@
 /// Writes the buckle link (the sparse pair LK_BUCKLED_TO / LK_BUCKLED_MOBS) and does what buckling someone does to them and to the seat. The link itself
 /// frees the rider when the seat or the rider goes or the rider ends up off the seat's tile (holds_while), and buckle_released() / buckle_vacated() do the
 /// cleanup. FALSE when the link was refused.
-/atom/movable/proc/buckle_link(mob/living/M)
+/atom/movable/proc/buckle_link(mob/living/M) as num
 	if(!link_make(M, LK_BUCKLED_TO, src))
 		return FALSE
 	STATE_SET(M, mob_misc, facing_dir, null)
@@ -95,11 +95,11 @@
 STAT(/mob/living, buckled, ANY, virtual = TRUE)
 
 /// links(holds_while) of the buckle pair: a rider stays buckled while it is on the seat's tile.
-/atom/movable/proc/link_stays_seated(atom/movable/seat)
+/atom/movable/proc/link_stays_seated(atom/movable/seat) as num
 	return link_in_range(seat, 0)
 
 /// The buckle link broke: the rider is no longer held where it was.
-/mob/living/proc/buckle_released(atom/movable/seat)
+/mob/living/proc/buckle_released(atom/movable/seat) as null
 	set_anchored(initial(anchored))
 	update_canmove()
 	update_floating(Check_Dense_Object())
@@ -111,14 +111,14 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 		op_abilities_source_changed(seat, leaving = TRUE)
 
 /// The seat's side of it: its riding offsets are restored and it hears who left.
-/atom/movable/proc/buckle_vacated(mob/living/rider)
+/atom/movable/proc/buckle_vacated(mob/living/rider) as null
 	if(riding_datum)
 		if(istype(rider))
 			riding_datum.restore_position(rider)
 		riding_datum.handle_vehicle_offsets()
 	post_buckle_mob(istype(rider) ? rider : null)
 
-/atom/movable/proc/unbuckle_mob(mob/living/buckled_mob, force = FALSE)
+/atom/movable/proc/unbuckle_mob(mob/living/buckled_mob, force = FALSE as num) as /mob/living
 	if(!buckled_mob) // If we didn't get told which mob needs to get unbuckled, just assume its the first one on the list.
 		if(has_buckled_mobs())
 			buckled_mob = src?.buckled_mob_list()[1]
@@ -130,7 +130,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 		// buckle_released() / buckle_vacated() do the actual unbuckling.
 		link_break(buckled_mob, LK_BUCKLED_TO, src)
 
-/atom/movable/proc/unbuckle_all_mobs(force = FALSE)
+/atom/movable/proc/unbuckle_all_mobs(force = FALSE as num) as null
 	if(!has_buckled_mobs())
 		return
 	for(var/m in src?.buckled_mob_list())
@@ -138,18 +138,18 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 
 //Handle any extras after buckling/unbuckling
 //Called on buckle_mob() and unbuckle_mob()
-/atom/movable/proc/post_buckle_mob(mob/living/M)
+/atom/movable/proc/post_buckle_mob(mob/living/M) as null
 	return
 
 //Wrapper procs that handle sanity and user feedback
-/atom/movable/proc/user_buckle_mob(mob/living/M, mob/user, authority = null, silent = FALSE)
+/atom/movable/proc/user_buckle_mob(mob/living/M, mob/user, authority = null, silent = FALSE as num) as num
 	if(!SSticker)
 		to_chat(user, span_warning("You can't buckle anyone in before the game starts."))
 		return FALSE // Is this really needed?
 	return user.secure_buckle_mob(src, M, authority, silent)
 
 /// The actor's physical buckle transaction has admitted this attempt.
-/atom/movable/proc/finish_user_buckle(mob/living/M, mob/user, authority = null, silent = FALSE)
+/atom/movable/proc/finish_user_buckle(mob/living/M, mob/user, authority /*: /datum/authority_grant|num */ = null, silent = FALSE as num) as num
 	if(M in src?.buckled_mob_list())
 		to_chat(user, span_warning("\The [M] is already buckled to \the [src]."))
 		return FALSE
@@ -179,7 +179,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 	. = buckle_mob(M, authority)
 	play_sfx(src.loc, SFX_EFFECTS_SEATBELT)
 	if(.)
-		var/reveal_message = list("buckled_mob" = null, "buckled_to" = null)
+		var/list/reveal_message = list("buckled_mob" = null, "buckled_to" = null)
 		if(!silent)
 			if(M == user)
 				reveal_message["buckled_mob"] = span_notice("You come out of hiding and buckle yourself to [src].")
@@ -199,7 +199,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 		if(istype(L))
 			L.reveal(silent, reveal_message["buckled_to"])
 
-/atom/movable/proc/user_unbuckle_mob(mob/living/buckled_mob, mob/user)
+/atom/movable/proc/user_unbuckle_mob(mob/living/buckled_mob, mob/user) as /mob/living
 	var/mob/living/M = unbuckle_mob(buckled_mob)
 	play_sfx(src.loc, SFX_EFFECTS_SEATBELT)
 	if(M)
@@ -214,7 +214,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 		add_fingerprint(user)
 	return M
 
-/atom/movable/proc/handle_buckled_mob_movement(atom/old_loc, direct, movetime)
+/atom/movable/proc/handle_buckled_mob_movement(atom/old_loc, direct as num, movetime as num) as null
 	for(var/mob/living/L as anything in src?.buckled_mob_list())
 		if(!L.Move(loc, direct, movetime))
 			L.forceMove(loc, direct, movetime)
@@ -229,7 +229,7 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 
 /// Why M can't be buckled here now, or null: a pure check (admission.md D6: buckling's gate is a reason, its message the caller's). A refusal
 /// that says nothing is /datum/msg/req_silent. An authority with SKIP_REQUIREMENTS (GLOB.authority_forced) skips the holder's own consent and the grab rule.
-/atom/movable/proc/buckle_refusal(mob/living/M, authority = null, can_do_spont_vore = FALSE)
+/atom/movable/proc/buckle_refusal(mob/living/M, authority /*: num|/datum/authority_grant */ = null, can_do_spont_vore = FALSE as num) /*returns: path|/datum/msg/instance*/
 	if(!istype(M))
 		return /datum/msg/req_silent
 	if((!can_buckle && !authority_skips(authority, SKIP_REQUIREMENTS)) || M?.buckled_to() || LAZYLEN(M.pinned) || (buckle_of(src).max_mobs == 0) || (buckle_of(src).require_restraints && !M.restrained()))
@@ -246,6 +246,6 @@ STAT(/mob/living, buckled, ANY, virtual = TRUE)
 	return null
 
 /// Tells M why it can't be buckled (a refusal buckle_refusal() answered), unless the refusal is silent.
-/atom/movable/proc/buckle_feedback(mob/living/M, reason)
+/atom/movable/proc/buckle_feedback(mob/living/M, reason /*: /datum/msg/instance|path */) as null
 	if(M && reason && reason != /datum/msg/req_silent)
 		to_chat(M, reason_text(reason))

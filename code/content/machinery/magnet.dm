@@ -28,7 +28,7 @@
 /// Pulls things toward its center every magnet_delay() while switched on.
 
 
-/obj/machinery/magnetic_module/proc/place_magnetic_module()
+/obj/machinery/magnetic_module/proc/place_magnetic_module() as null
 	var/turf/T = loc
 	hide(!T.is_plating())
 	rel_set(src, nameof(center), T)
@@ -37,7 +37,7 @@
 		SSradio.add_object(src, freq, RADIO_MAGNETS)
 
 // update the invisibility and icon
-/obj/machinery/magnetic_module/hide(intact)
+/obj/machinery/magnetic_module/hide(intact as num)
 	hide_under_floor(src, intact)
 
 // update the icon_state
@@ -54,7 +54,7 @@
 
 		Cmd(command, modifier)
 
-/obj/machinery/magnetic_module/proc/Cmd(command, modifier)
+/obj/machinery/magnetic_module/proc/Cmd(command as text, modifier as num) as null
 	if(command)
 		switch(command)
 			if("set-electriclevel")
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition), wakes_on = list(STAT_OPERABLE), unpowered = TRUE)
 	ref_one(nameof(center))
 
-/obj/machinery/magnetic_module/proc/work_step(datum/act/timer/A)
+/obj/machinery/magnetic_module/proc/work_step(datum/act/timer/A) as num
 	if(power_lost())
 		set_on(0)
 
@@ -145,16 +145,16 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	return PROCESS_KILL
 
 /// The pull's period: stronger fields pull faster.
-/obj/machinery/magnetic_module/proc/magnet_delay(datum/act/timer/A)
+/obj/machinery/magnetic_module/proc/magnet_delay(datum/act/timer/A) as num
 	return (13 - electricity_level) DECISECONDS
 
-/obj/machinery/magnetic_module/proc/magnetic_process(datum/act/timer/A) // proc that actually does the pulling
+/obj/machinery/magnetic_module/proc/magnetic_process(datum/act/timer/A) as null // proc that actually does the pulling
 	rel_set(src, nameof(center), locate(x+center_x, y+center_y, z))
 	if(get_center())
-		for(var/obj/M in orange(magnetic_field, get_center()))
+		for(var/obj/M in exterior_orange(magnetic_field, get_center()))
 			if(!M.anchored && !(M.flags & NOCONDUCT))
 				step_towards(M, get_center())
-		for(var/mob/living/silicon/S in orange(magnetic_field, get_center()))
+		for(var/mob/living/silicon/S in exterior_orange(magnetic_field, get_center()))
 			if(isAI(S)) continue
 			step_towards(S, get_center())
 
@@ -170,14 +170,14 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	use_power = USE_POWER_IDLE
 	var/frequency = AMAG_ELE_FREQ as num
 	var/code = 0 as num
-	var/list/magnets
+	var/list/magnets //: list(/obj/machinery/magnetic_module)
 	var/title = "Magnetic Control Console" as text
 	var/autolink = 0 as num // if set to 1, can't probe for other magnets!
 
 	var/pathpos = 1 as num // position in the path
 	var/path = "NULL" as text // text path of the magnet
 	var/speed = 1 as num // lowest = 1, highest = 10
-	var/list/rpath // real path of the magnet, used in iterator
+	var/list/rpath /* real path of the magnet, used in iterator */ //: list(text)
 
 	var/datum/radio_frequency/radio_connection
 
@@ -185,10 +185,10 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 /obj/machinery/magnetic_controller/var/path_moving = FALSE as num
 /obj/machinery/magnetic_controller/var/path_stopped = FALSE as num
 /// Walks the magnets one path step every magnet_delay() while moving.
-/obj/machinery/magnetic_controller/proc/reset_path_repeat(datum/act/A)
+/obj/machinery/magnetic_controller/proc/reset_path_repeat(datum/act/A) as null
 	set_path_stopped(FALSE)
 
-/obj/machinery/magnetic_controller/proc/link_magnets()
+/obj/machinery/magnetic_controller/proc/link_magnets() as null
 	if(autolink)
 		for(var/obj/machinery/magnetic_module/M in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 			if(M.freq == frequency && M.code == code)
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 		filter_path() // renders rpath
 
 /// Autolinks once at Initialize (its one frame) if Initialize found no magnets yet.
-/obj/machinery/magnetic_controller/proc/work_step(datum/act/timer/A)
+/obj/machinery/magnetic_controller/proc/work_step(datum/act/timer/A) as num
 	if(length(magnets) == 0 && autolink)
 		for(var/obj/machinery/magnetic_module/M in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 			if(M.freq == frequency && M.code == code)
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 
 // structured TGUI MagneticConsole (see
 // code/modules/admin/magnetic_console_panel.dm).
-/obj/machinery/magnetic_controller/proc/interaction_open(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/interaction_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	return TRUE
 
 /// Sends a radio command (`op`) to the magnets on this controller's frequency.
-/obj/machinery/magnetic_controller/proc/magnet_radio_op(mob/user, op)
+/obj/machinery/magnetic_controller/proc/magnet_radio_op(mob/user, op as text) as null
 	if(!operable())
 		return
 	// Prepare signal beforehand, because this is a radio operation
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	refresh_ui(src)
 
 /// A local controller operation (`op`): speed, path and movement.
-/obj/machinery/magnetic_controller/proc/magnet_operation(mob/user, op)
+/obj/machinery/magnetic_controller/proc/magnet_operation(mob/user, op as text) as null
 	if(!operable())
 		return
 	switch(op)
@@ -267,8 +267,8 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 
 	refresh_ui(src)
 
-/obj/machinery/magnetic_controller/proc/magnet_path_entered(datum/act/op/A)
-	var/newpath = A.step_value("path")
+/obj/machinery/magnetic_controller/proc/magnet_path_entered(datum/act/op/A) as null
+	var/newpath = text_or_null(A.step_value("path"))
 	refresh_ui(src)
 	if(newpath && newpath != "")
 		set_path_moving(FALSE) // stop moving
@@ -277,11 +277,11 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 		filter_path() // renders rpath
 
 /// The wait between path steps, by `speed`.
-/obj/machinery/magnetic_controller/proc/magnet_delay(datum/act/timer/A)
+/obj/machinery/magnetic_controller/proc/magnet_delay(datum/act/timer/A) as num
 	return (speed == 10 ? 1 : 12 - speed) DECISECONDS
 
 /// One step of the magnet path: signal the next move.
-/obj/machinery/magnetic_controller/proc/magnet_move_step(datum/act/timer/A)
+/obj/machinery/magnetic_controller/proc/magnet_move_step(datum/act/timer/A) as null
 	if(length(rpath) < 1 || (!operable()))
 		set_path_stopped(TRUE)
 		return
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 	// Broadcast the signal
 	radio_connection().post_signal(src, signal, radio_filter = RADIO_MAGNETS)
 
-/obj/machinery/magnetic_controller/proc/filter_path()
+/obj/machinery/magnetic_controller/proc/filter_path() as null
 	// Generates the rpath variable using the path string, think of this as "string2list"
 	// Doesn't use params2list() because of the akward way it stacks entities
 	rpath = list() //  clear rpath
@@ -340,8 +340,8 @@ CAPABILITIES(/obj/machinery/magnetic_module)
 
 MSG_DEF_SELF(magnet/path_unavailable, "The magnetic controller is not working.")
 
-/obj/machinery/magnetic_controller/proc/path_prompt_ready(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/path_prompt_ready(datum/act/op/A) /*returns: path*/
 	return (A.actor && operable()) ? null : MSG(magnet/path_unavailable)
 
-/obj/machinery/magnetic_controller/proc/path_prompt_default(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/path_prompt_default(datum/act/op/A) as text
 	return path

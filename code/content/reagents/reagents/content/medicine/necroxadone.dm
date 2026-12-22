@@ -16,7 +16,7 @@
 	industrial_use = REFINERYEXPORT_REASON_CLONEDRUG
 	species_strength = alist(IS_SLIME = 0.5)
 
-/datum/reagent/necroxadone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/necroxadone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 	if(M.body_temperature() < 170 || (M.stat == DEAD && M.has_body_effect(/datum/body_effect/bloodpump_corpse)))
 		// Kept: cold-gated status side effects.

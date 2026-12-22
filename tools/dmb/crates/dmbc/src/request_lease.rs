@@ -19,12 +19,24 @@ pub(crate) fn acquire_before(file: &File, deadline: Instant) -> io::Result<()> {
 fn acquire_until(
     file: &File,
     deadline: Instant,
+    checkpoint: impl FnMut() -> io::Result<()>,
+) -> io::Result<()> {
+    wait_for(deadline, checkpoint, || file.try_lock_exclusive())
+}
+
+pub(crate) fn acquire_shared(file: &File) -> io::Result<()> {
+    wait_for(Instant::now() + MAX_WAIT, crate::daemon::control::checkpoint, || FileExt::try_lock_shared(file))
+}
+
+fn wait_for(
+    deadline: Instant,
     mut checkpoint: impl FnMut() -> io::Result<()>,
+    acquire: impl Fn() -> io::Result<()>,
 ) -> io::Result<()> {
     let deadline = deadline.min(Instant::now() + MAX_WAIT);
     loop {
         checkpoint()?;
-        match file.try_lock_exclusive() {
+        match acquire() {
             Ok(()) => return Ok(()),
             Err(error)
                 if error.kind() == io::ErrorKind::WouldBlock

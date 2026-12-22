@@ -26,7 +26,7 @@
 // mapped console is only a debugging/control surface and has no step work.
 
 // This proc checks if anyone is on the shuttle.
-/datum/shuttle/autodock/ferry/arrivals/proc/check_for_passengers()
+/datum/shuttle/autodock/ferry/arrivals/proc/check_for_passengers() as num
 	for(var/area/A in shuttle_area)
 		for(var/mob/living/L in contents_of(A))
 			return TRUE
@@ -47,7 +47,7 @@
 				await_passengers()
 			else // No point arriving with an empty shuttle.
 				// Keep the same thirty-second countdown, including the moving leg.
-				var/approach_seconds = approach_y && world.params[SHUTTLE_GRID_PARAMETER] == "1" ? SHUTTLE_APPROACH_TIME / (1 SECOND) : 0
+				var/approach_seconds = approach_y && SHUTTLE_GRIDS_ENABLED ? SHUTTLE_APPROACH_TIME / (1 SECOND) : 0
 				set_warmup_time(max(0, initial(warmup_time) - approach_seconds))
 				log_world("Arrivals [src]: passengers aboard at the offsite landmark; launching to the station.")
 				launch()
@@ -70,14 +70,14 @@
 
 /// Waiting off-station: its step stops (shuttle_working()) and its areas wake it when a mob comes aboard. It used to search its areas for
 /// passengers every 2 s for the whole round (2.3 ms a look on Southern Cross, with no players at all).
-/datum/shuttle/autodock/ferry/arrivals/proc/await_passengers()
+/datum/shuttle/autodock/ferry/arrivals/proc/await_passengers() as null
 	awaiting_passengers = TRUE
 	log_world("Arrivals [src] has nobody aboard (at [location ? "the offsite landmark" : "the station"]): waiting for a passenger to enter.")
 	SSshuttles.watch_for_passengers(src, TRUE)
 	refresh_working()
 
 /// A mob (or something carrying one) entered one of its areas: it steps again and looks for passengers.
-/datum/shuttle/autodock/ferry/arrivals/proc/passenger_entered()
+/datum/shuttle/autodock/ferry/arrivals/proc/passenger_entered() as null
 	if(!awaiting_passengers)
 		return
 	awaiting_passengers = FALSE

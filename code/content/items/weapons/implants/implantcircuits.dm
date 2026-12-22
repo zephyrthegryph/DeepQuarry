@@ -9,7 +9,7 @@
 	return TRUE
 
 /// Declared setup: link initial assembly, after its parents initialize.
-/obj/item/implant/integrated_circuit/proc/link_initial_assembly()
+/obj/item/implant/integrated_circuit/proc/link_initial_assembly() as null
 	rel_set(IC, nameof(IC.implant), src)
 
 CAPABILITIES(/obj/item/implant/integrated_circuit)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/implant/integrated_circuit)
 	return dat
 
 /// The pulse reaches the assembly inside.
-/obj/item/implant/integrated_circuit/proc/circuit_implant_emp(datum/act/hit/emp/A)
+/obj/item/implant/integrated_circuit/proc/circuit_implant_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	IC.emp_act(packet.severity)
 	return HOOK_DECLINE
@@ -47,16 +47,16 @@ CAPABILITIES(/obj/item/implant/integrated_circuit)
 	. += IC.examine(user)
 
 /// A circuit, an assembly part or a device cell is offered to the assembly inside; the click goes on.
-/obj/item/implant/integrated_circuit/proc/circuit_attacked(datum/act/op/A)
+/obj/item/implant/integrated_circuit/proc/circuit_attacked(datum/act/op/A) as num
 	IC.attackby(A.held, A.actor)
 	return OP_OK
 
 /// A crowbar or a screwdriver on the implant works its assembly, as the assembly's own tool use does.
-/obj/item/implant/integrated_circuit/proc/assembly_tool_used(datum/act/op/A)
+/obj/item/implant/integrated_circuit/proc/assembly_tool_used(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	return tool.has_tool_quality(TOOL_CROWBAR) ? IC.crowbar_used(A) : IC.screwdriver_used(A)
 
 /// Using the implant uses the assembly.
-/obj/item/implant/integrated_circuit/proc/circuit_use(datum/act/op/A)
+/obj/item/implant/integrated_circuit/proc/circuit_use(datum/act/op/A) as num
 	IC.attack_self(A.actor)
 	return OP_OK

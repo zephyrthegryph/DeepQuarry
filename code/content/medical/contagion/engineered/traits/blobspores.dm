@@ -63,18 +63,14 @@ BONUS
 
 	switch(A.stage)
 		if(1)
-			to_chat(M, span_notice("You feel bloated."))
 
 			if(!M.has_status(STAT_JITTERY))
-				to_chat(M, span_notice("You feel a bit jittery."))
 				M.status_adjust(STAT_JITTERY, 100 + rand(12,16))
 
 		if(2)
 			if(ishuman(M))
 				var/mob/living/carbon/human/H = M
 				H.vomit(TRUE, FALSE)
-		if(3, 4)
-			to_chat(M, span_notice("You feel blobby?"))
 
 		if(5)
 			M.audible_emote("coughs up a small amount of blood!")
@@ -98,10 +94,10 @@ BONUS
 	act_message(M, null, others = span_danger("%U% starts swelling grotesquely!"), chat_type = MESSAGE_TYPE_WARNING)
 	after(src, 10 SECONDS, PROC_REF(pop), with = list(A, M))
 
-/datum/viral_trait/blobspores/proc/pop(datum/affliction/contagion/engineered/A, mob/living/M)
+/datum/viral_trait/blobspores/proc/pop(datum/affliction/contagion/engineered/A, mob/living/M) as null
 	if(!A || !M)
 		return
-	var/list/blob_options = list(/obj/structure/blob/normal)
+	var/list/blob_options /*: list(path) */ = list(/obj/structure/blob/normal)
 	if(factory_blob)
 		blob_options += /obj/structure/blob/factory
 	if(strong_blob)

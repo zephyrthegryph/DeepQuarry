@@ -35,7 +35,7 @@ CAPABILITIES(/obj/structure/disposalholder)
 /// TRUE while the holder is moving through pipes: move() runs every decisecond.
 /obj/structure/disposalholder/var/active = FALSE as num
 
-/obj/structure/disposalholder/proc/init(list/flush_list, datum/gas_mixture/flush_gas)
+/obj/structure/disposalholder/proc/init(list/flush_list /*: list(/atom/movable) */, datum/gas_mixture/flush_gas) as null
 	own_move(flush_gas, src, nameof(gas)) // transfer gas resv. into holder object (from whoever owns it now) -- let's be explicit about the data this proc consumes, please.
 
 	//Check for any living mobs trigger hasmob.
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/structure/disposalholder)
 			src.destinationTag = drone.mail_destination
 
 // movement process, persists while holder is moving through pipes (declared: while active)
-/obj/structure/disposalholder/proc/move(datum/act/timer/A)
+/obj/structure/disposalholder/proc/move(datum/act/timer/A) as null
 	/* // Clonk n' bonk // Non-damaging Disposals Edit Start
 	if(hasmob && prob(3))
 		for(var/mob/living/H in src)
@@ -99,11 +99,11 @@ CAPABILITIES(/obj/structure/disposalholder)
 		return
 
 // find the turf which should contain the next pipe
-/obj/structure/disposalholder/proc/nextloc()
+/obj/structure/disposalholder/proc/nextloc() as /turf
 	return get_step(loc,dir)
 
 // find a matching pipe on a turf
-/obj/structure/disposalholder/proc/findpipe(turf/T)
+/obj/structure/disposalholder/proc/findpipe(turf/T) as /obj/structure/disposalpipe
 	if(!T)
 		return null
 	var/fdir = turn(dir, 180)	// flip the movement direction
@@ -115,15 +115,15 @@ CAPABILITIES(/obj/structure/disposalholder)
 
 // merge two holder objects
 // used when a a holder meets a stuck holder
-/obj/structure/disposalholder/proc/merge(obj/structure/disposalholder/other)
+/obj/structure/disposalholder/proc/merge(obj/structure/disposalholder/other) as null
 	for(var/atom/movable/AM in other)
 		AM.forceMove(src)		// move everything in other holder to this one
 	consumed(other, src)
 
-/obj/structure/disposalholder/proc/settag(new_tag)
+/obj/structure/disposalholder/proc/settag(new_tag as text) as null
 	destinationTag = new_tag
 
-/obj/structure/disposalholder/proc/setpartialtag(new_tag)
+/obj/structure/disposalholder/proc/setpartialtag(new_tag as text) as null
 	if(partialTag == new_tag)
 		destinationTag = new_tag
 		partialTag = ""
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/structure/disposalholder)
 
 	perform_op(escapee, src, "burst_pipe", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("pipe" = transport_cylinder))
 
-/obj/structure/disposalholder/proc/burst_pipe(datum/act/op/A)
+/obj/structure/disposalholder/proc/burst_pipe(datum/act/op/A) as null
 	var/obj/structure/disposalpipe/transport_cylinder = A.arg("pipe")
 	if(loc != transport_cylinder || active)
 		return
@@ -163,11 +163,11 @@ CAPABILITIES(/obj/structure/disposalholder)
 	if(QDELETED(src))
 		return
 
-	for(var/mob/M in hearers(get_turf(src)))
+	for(var/mob/M in exterior_hearers(get_turf(src)))
 		M.show_message("<FONT size=[max(0, 5 - get_dist(src, M))]>CLONG, clong!</FONT>", AUDIBLE_MESSAGE)
 	play_sfx(src, SFX_EFFECTS_CLANG, 2, vary = FALSE, extrarange = 0)
 
 // called to vent all gas in holder to a location
-/obj/structure/disposalholder/proc/vent_gas(atom/location)
+/obj/structure/disposalholder/proc/vent_gas(atom/location) as null
 	location.assume_air(gas)  // vent all gas to turf
 	return

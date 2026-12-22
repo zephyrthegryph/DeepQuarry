@@ -7,18 +7,18 @@
 
 /// REGISTRY_TYPE(PATH, GETTER): the registered instance this datum stands for (its registry's getter, called directly), or null for a
 /// type that is no registry's.
-/datum/proc/registry_instance()
+/datum/proc/registry_instance() as /datum
 	return null
 
 /// TRUE when `D` is the registered instance of its registry: shared, immortal, never tracked.
-/proc/is_registered(datum/D)
+/proc/is_registered(datum/D) as num
 	if(!isdatum(D))
 		return FALSE
 	var/datum/registered = D.registry_instance()
 	return !isnull(registered) && registered == D
 
 /// Points holder.var_name at a registered instance (or null). Asserts registration.
-/proc/shared_set(datum/holder, var_name, datum/value)
+/proc/shared_set(datum/holder, var_name as text, datum/value) as /datum
 	if(!isnull(value) && !own_guard(holder, value, "shared_set([var_name])")) // the one teardown guard (guard.dm)
 		return null
 	if(!isnull(value) && !is_registered(value))
@@ -31,7 +31,7 @@
 // ---------------------------------------------------------------- DEF freeze (test builds)
 
 /// D's vars as name -> stable text digest (lists by content, datums by type and ref).
-/proc/def_freeze_digest(datum/D)
+/proc/def_freeze_digest(datum/D) as /list /*returns: list(text = text)*/
 	. = list()
 	for(var/name in D.vars)
 		if(name in list("vars", "gc_destroyed", "sched_rec", "change_listen", "handle_slot", "refs_in", "datum_flags", "tag", "own_holder_ref", "own_slot", "cached_ref"))
@@ -41,12 +41,12 @@
 			continue
 		.[name] = md5(def_freeze_value(value, 2))
 
-/proc/def_freeze_value(value, depth)
+/proc/def_freeze_value(value, depth as num) as text
 	if(islist(value))
 		if(depth <= 0)
 			return "list([length(value)])"
 		var/list/L = value
-		var/list/out = list()
+		var/list/out /*: list(null|text) */ = list()
 		for(var/key in L)
 			out += isnum(key) ? def_freeze_value(key, depth - 1) : "[def_freeze_value(key, depth - 1)]:[def_freeze_value(L[key], depth - 1)]"
 		return "([jointext(out, ",")])"
@@ -57,11 +57,11 @@
 
 /// The enumerable registries' instance lists, for the DEF freeze: each a list (or assoc) of registered instances whose vars must not change
 /// after boot. The engine knows none; the library's registries answer (code/library/ownership/registry_types.dm).
-/datum/controller/global_vars/proc/registry_enumerations()
+/datum/controller/global_vars/proc/registry_enumerations() as /list /*returns: list(list(/datum))*/
 	return list()
 
 /// Every registered instance of every enumerable registry (GLOB.registry_enumerations()).
-/proc/def_freeze_instances()
+/proc/def_freeze_instances() as /list /*returns: list(/datum)*/
 	. = list()
 	for(var/list/instances as anything in GLOB.registry_enumerations())
 		for(var/key in instances)

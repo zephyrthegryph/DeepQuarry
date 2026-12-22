@@ -17,7 +17,7 @@
 // alone. `when =` gates one preset on a condition (section 5), read after the presets before it. `from =` names other presets whose targets must be
 // set first; the engine orders them and a cycle is a declaration error (reported, the presets on the cycle are not run).
 
-/proc/preset(target, generator, from = null, when = null, overrides = FALSE as num, default = null, when_proc = null)
+/proc/preset(target as text, generator as text, from /*: text|list(text) */ = null, when /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */ = null, overrides = FALSE as num, default /*: num|path|text */ = null, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(!istext(target))
 		declare_report("preset(): the target is nameof(var), got [target]")
@@ -30,8 +30,8 @@
 	return entry_make(ENTRY_PRESET, "preset:[target]", list("target" = target, "gen" = generator, "when" = cond_with_proc(when, when_proc), "from" = from, "overrides" = overrides, "default" = default))
 
 /// Sets every preset() of the type on `holder`, in dependency order.
-/proc/presets_run(datum/holder, datum/lifeform_plan/P, mapload)
-	var/list/pending = P.presets.Copy()
+/proc/presets_run(datum/holder, datum/lifeform_plan/P, mapload as num) as null
+	var/list/pending /*: list(/datum/centry) */ = P.presets.Copy()
 	var/list/done = list()
 	var/guard = length(pending) + 1
 	while(length(pending) && guard-- > 0)
@@ -51,14 +51,14 @@
 		var/datum/entry/E = C.item
 		declare_report("[C.origin]: preset([E.args["target"]]) on [holder.type]: its from = makes a cycle; it was not set")
 
-/proc/presets_target_declared(datum/lifeform_plan/P, target)
+/proc/presets_target_declared(datum/lifeform_plan/P, target) as num
 	for(var/datum/centry/C as anything in P.presets)
 		var/datum/entry/E = C.item
 		if(E.args["target"] == target)
 			return TRUE
 	return FALSE
 
-/proc/preset_one(datum/holder, datum/centry/C)
+/proc/preset_one(datum/holder, datum/centry/C) as null
 	var/datum/entry/E = C.item
 	var/target = E.args["target"]
 	if(!(target in holder.vars))

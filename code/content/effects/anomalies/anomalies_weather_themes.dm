@@ -2,7 +2,7 @@
 	var/name = "Unnamed Weather" as text
 	var/icon = 'icons/effects/weather.dmi'
 	var/icon_state = null as text|null
-	var/reagent_id
+	var/reagent_id as text|null
 	var/weather_colour //: text
 
 	var/datum/reagents/reagent_holder
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/anomalous_weather)
 	if(weather_colour)
 		visuals.color = weather_colour
 
-/datum/anomalous_weather/proc/update_reagent(reagent)
+/datum/anomalous_weather/proc/update_reagent(reagent as text) as num
 	if(!reagent)
 		return FALSE
 
@@ -49,19 +49,19 @@ CAPABILITIES(/datum/anomalous_weather)
 	reagent_holder.add_reagent(reagent_id, 10000)
 	visuals.color = reagent_holder.get_color()
 
-/datum/anomalous_weather/proc/apply_to_turf(turf/T)
+/datum/anomalous_weather/proc/apply_to_turf(turf/T) as null
 	if(visuals in T.vis_contents)
 		WARNING("Was asked to add weather to [T.x], [T.y], [T.z] despite already having us in it's vis contents")
 		return
 	vis_add(T, visuals)
 
-/datum/anomalous_weather/proc/remove_from_turf(turf/T)
+/datum/anomalous_weather/proc/remove_from_turf(turf/T) as null
 	if(!(visuals in T.vis_contents))
 		WARNING("Was asked to remove weather from [T.x], [T.y], [T.z] despite it not having us in it's vis contents")
 		return
 	vis_remove(T, visuals)
 
-/datum/anomalous_weather/proc/affect_turf(turf/to_affect)
+/datum/anomalous_weather/proc/affect_turf(turf/to_affect) as null
 	if(iswall(to_affect) || isopenturf(to_affect))
 		return
 
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/anomalous_weather)
 
 	return
 
-/datum/anomalous_weather/proc/affect_mob(mob/living/affected_mob)
+/datum/anomalous_weather/proc/affect_mob(mob/living/affected_mob) as null
 	var/obj/item/melee/umbrella/U = affected_mob.get_active_hand()
 
 	if(!istype(U) || !U.open)
@@ -114,10 +114,10 @@ CAPABILITIES(/datum/anomalous_weather)
 		affected_mob.wash(CLEAN_ALL)
 		affected_mob.water_act(2)
 
-/datum/anomalous_weather/proc/do_special(turf/simulated/T)
+/datum/anomalous_weather/proc/do_special(turf/simulated/T) as null
 	return
 
-/datum/anomalous_weather/proc/hear_sounds(mob/M, adding)
+/datum/anomalous_weather/proc/hear_sounds(mob/M, adding as num) as null
 	if(!sounds)
 		return
 	if(adding)

@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------- weak arguments
 
 /// A value held while a question is open: a client as its ckey, a datum as a handle, anything else as it is.
-/proc/rerun_wrap(value)
+/proc/rerun_wrap(value /*: /datum */) /*returns: param(value)|text|record(rerun_h = num|text)*/
 	if(istype(value, /client))
 		var/client/C = value
 		return "ckey:[C.ckey]"
@@ -13,7 +13,7 @@
 		return list("rerun_h" = handle_of(value))
 	return value
 
-/proc/rerun_unwrap(value)
+/proc/rerun_unwrap(value) /*returns: param(value)|/datum|/client*/
 	if(istext(value) && copytext(value, 1, 6) == "ckey:")
 		return GLOB.directory[copytext(value, 6)]
 	if(islist(value) && length(value) == 1 && value["rerun_h"])
@@ -29,13 +29,13 @@
 	ask_flags = ASK_ADJACENT | ASK_CAPABLE
 	max_len = MAX_NAME_LEN
 	/// The var of the asking atom the name goes into.
-	var/var_name
+	var/var_name //: text|null
 
 /// Asks for a new name and stores it in `var_name`.
-/atom/proc/ask_name_var(mob/user, var_name = "created_name", message = "Enter new robot name", max_length = MAX_NAME_LEN)
+/atom/proc/ask_name_var(mob/user, var_name = "created_name" as text, message = "Enter new robot name" as text, max_length = MAX_NAME_LEN as num) as null
 	open_request(src, /datum/prompt/text/name_var, PROC_REF(name_var_entered), answerer = user, question = message, title = name, default = get_var_by_name(var_name), max_len = max_length, var_name = var_name)
 
-/atom/proc/name_var_entered(datum/act/request/A)
+/atom/proc/name_var_entered(datum/act/request/A) as null
 	var/datum/prompt/text/name_var/asked = A.answer
 	if(!asked)
 		return
@@ -44,7 +44,7 @@
 		set_var_by_name(asked.var_name, value)
 
 /// The types under `root` whose path contains `text` (a type picker's matches).
-/proc/typepaths_matching(text, root)
+/proc/typepaths_matching(text as text, root /*: path */) as /list /*returns: list(path)*/
 	READS_FROM() // reads the type tree, which no state changes at run time
 	var/list/matches = list()
 	for(var/path in typesof(root))

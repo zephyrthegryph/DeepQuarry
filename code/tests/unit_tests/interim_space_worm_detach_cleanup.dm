@@ -6,7 +6,7 @@
 	kill_back_half = TRUE
 
 /// A fixture's normal teardown must not itself create additional heads by recursively detaching still-linked bodies.
-/datum/unit_test/interim_space_worm_detach_cleanup/proc/cleanup_fixture_worms(turf/T)
+/datum/unit_test/interim_space_worm_detach_cleanup/proc/cleanup_fixture_worms(turf/T) as null
 	var/list/worms = contents_of(T, /mob/living/simple_mob/animal/space/space_worm)
 	for(var/mob/living/simple_mob/animal/space/space_worm/W as anything in worms)
 		rel_clear(W, nameof(W.previous))

@@ -328,83 +328,83 @@ TYPE_TABLE(/datum/generated_room_feature_group/freight_line, build_group_feature
 /// Adds the authored activity program for roles which do not use a dedicated
 /// room-definition subtype. Every program has a role-defining machine or
 /// arrangement plus supporting furniture.
-/proc/generated_room_apply_authored_role_program(datum/generated_room_definition/definition, department_id, role)
+/proc/generated_room_apply_authored_role_program(datum/generated_room_definition/definition, department_id as text, role as text) as null
 	if(!definition)
 		return
 	switch("[department_id]/[role]")
 		if("command/reception", "security/reception", "medical/reception", "logistics/reception", "docking/reception", "ai/foyer", "engineering/foyer")
-			definition.required_features |= list(/datum/generated_room_feature/reception_desk, /datum/generated_room_feature/reception_chair, /datum/generated_room_feature/filing_cabinet)
-			definition.required_groups |= list(/datum/generated_room_feature_group/waiting_area)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/reception_desk, /datum/generated_room_feature/reception_chair, /datum/generated_room_feature/filing_cabinet))
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/waiting_area))
 		if("command/meeting", "command/briefing")
-			definition.required_groups |= list(/datum/generated_room_feature_group/command_desk, /datum/generated_room_feature_group/command_monitoring)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/command_desk, /datum/generated_room_feature_group/command_monitoring))
 		if("command/records")
-			definition.required_groups |= list(/datum/generated_room_feature_group/records_office)
-			definition.required_features |= list(/datum/generated_room_feature/id_console)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/records_office))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/id_console))
 		if("command/liaison", "command/archive")
-			definition.required_groups |= list(/datum/generated_room_feature_group/records_office, /datum/generated_room_feature_group/communications_bank)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/records_office, /datum/generated_room_feature_group/communications_bank))
 		if("ai/foyer")
-			definition.required_features |= list(/datum/generated_room_feature/crew_monitor)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/crew_monitor))
 		if("ai/satellite", "ai/monitoring")
-			definition.required_groups |= list(/datum/generated_room_feature_group/command_monitoring)
-			definition.required_features |= list(/datum/generated_room_feature/ai_upload)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/command_monitoring))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/ai_upload))
 		if("ai/robotics", "ai/server-closet")
-			definition.required_groups |= list(/datum/generated_room_feature_group/robotics_workcell)
-			definition.required_features |= list(/datum/generated_room_feature/robotics_console, /datum/generated_room_feature/autolathe)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/robotics_workcell))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/robotics_console, /datum/generated_room_feature/autolathe))
 		if("ai/secure-storage")
-			definition.required_features |= list(/datum/generated_room_feature/ai_upload, /datum/generated_room_feature/electrical_locker, /datum/generated_room_feature/recharger)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/ai_upload, /datum/generated_room_feature/electrical_locker, /datum/generated_room_feature/recharger))
 		if("security/armory")
-			definition.required_features |= list(/datum/generated_room_feature/armory_autolathe, /datum/generated_room_feature/security_locker, /datum/generated_room_feature/recharger)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/armory_autolathe, /datum/generated_room_feature/security_locker, /datum/generated_room_feature/recharger))
 		if("security/evidence")
-			definition.required_groups |= list(/datum/generated_room_feature_group/records_office)
-			definition.required_features |= list(/datum/generated_room_feature/security_records, /datum/generated_room_feature/security_locker)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/records_office))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/security_records, /datum/generated_room_feature/security_locker))
 		if("security/locker-room")
-			definition.required_groups |= list(/datum/generated_room_feature_group/security_storage_bank)
-			definition.required_features |= list(/datum/generated_room_feature/recharger, /datum/generated_room_feature/work_table)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/security_storage_bank))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/recharger, /datum/generated_room_feature/work_table))
 		if("security/interrogation", "security/checkpoint")
-			definition.required_groups |= list(/datum/generated_room_feature_group/interrogation_suite)
-			definition.required_features |= list(/datum/generated_room_feature/reinforced_table, /datum/generated_room_feature/security_records)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/interrogation_suite))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/reinforced_table, /datum/generated_room_feature/security_records))
 		if("medical/pharmacy")
-			definition.required_groups |= list(/datum/generated_room_feature_group/pharmacy_line)
-			definition.required_features |= list(/datum/generated_room_feature/chem_master, /datum/generated_room_feature/reagent_grinder)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/pharmacy_line))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/chem_master, /datum/generated_room_feature/reagent_grinder))
 		if("medical/recovery")
-			definition.required_groups |= list(/datum/generated_room_feature_group/clinical_bay)
-			definition.required_features |= list(/datum/generated_room_feature/sleeper, /datum/generated_room_feature/iv_drip)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/clinical_bay))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/sleeper, /datum/generated_room_feature/iv_drip))
 		if("medical/storage")
-			definition.required_groups |= list(/datum/generated_room_feature_group/medical_storage_bank)
-			definition.required_features |= list(/datum/generated_room_feature/oxygen_canister, /datum/generated_room_feature/medical_vendor)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/medical_storage_bank))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/oxygen_canister, /datum/generated_room_feature/medical_vendor))
 		if("medical/exam")
-			definition.required_groups |= list(/datum/generated_room_feature_group/clinical_bay)
-			definition.required_features |= list(/datum/generated_room_feature/sink, /datum/generated_room_feature/medical_vendor)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/clinical_bay))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/sink, /datum/generated_room_feature/medical_vendor))
 		if("engineering/workshop", "engineering/equipment", "engineering/tool-room")
-			definition.required_groups |= list(/datum/generated_room_feature_group/fabrication_bay)
-			definition.required_features |= list(/datum/generated_room_feature/autolathe, /datum/generated_room_feature/electrical_locker)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/fabrication_bay))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/autolathe, /datum/generated_room_feature/electrical_locker))
 		if("engineering/maintenance")
-			definition.required_groups |= list(/datum/generated_room_feature_group/fabrication_bay, /datum/generated_room_feature_group/atmos_service_bay)
-			definition.required_features |= list(/datum/generated_room_feature/autolathe, /datum/generated_room_feature/air_sensor)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/fabrication_bay, /datum/generated_room_feature_group/atmos_service_bay))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/autolathe, /datum/generated_room_feature/air_sensor))
 		if("engineering/storage")
-			definition.required_features |= list(/datum/generated_room_feature/air_canister, /datum/generated_room_feature/electrical_locker, /datum/generated_room_feature/internals_crate)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/air_canister, /datum/generated_room_feature/electrical_locker, /datum/generated_room_feature/internals_crate))
 		if("logistics/warehouse", "logistics/sorting", "logistics/inventory")
-			definition.required_groups |= list(/datum/generated_room_feature_group/freight_line, /datum/generated_room_feature_group/cargo_workstation)
-			definition.required_features |= list(/datum/generated_room_feature/disposal_unit, /datum/generated_room_feature/cargo_crate)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/freight_line, /datum/generated_room_feature_group/cargo_workstation))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/disposal_unit, /datum/generated_room_feature/cargo_crate))
 		if("logistics/storage")
-			definition.required_groups |= list(/datum/generated_room_feature_group/cargo_stack)
-			definition.required_features |= list(/datum/generated_room_feature/disposal_unit, /datum/generated_room_feature/cargo_locker)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/cargo_stack))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/disposal_unit, /datum/generated_room_feature/cargo_locker))
 		if("logistics/dispatch")
-			definition.required_features |= list(/datum/generated_room_feature/supply_console, /datum/generated_room_feature/communications_console)
-			definition.required_groups |= list(/datum/generated_room_feature_group/freight_line)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/supply_console, /datum/generated_room_feature/communications_console))
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/freight_line))
 		if("docking/security")
-			definition.required_features |= list(/datum/generated_room_feature/security_console, /datum/generated_room_feature/security_records, /datum/generated_room_feature/recharger)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/security_console, /datum/generated_room_feature/security_records, /datum/generated_room_feature/recharger))
 		if("docking/customs")
-			definition.required_features |= list(/datum/generated_room_feature/id_console, /datum/generated_room_feature/security_records)
-			definition.required_groups |= list(/datum/generated_room_feature_group/records_office)
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/id_console, /datum/generated_room_feature/security_records))
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/records_office))
 		if("docking/lounge")
-			definition.required_groups |= list(/datum/generated_room_feature_group/berth_seating, /datum/generated_room_feature_group/waiting_area)
-			definition.required_features |= list(/datum/generated_room_feature/reception_desk)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/berth_seating, /datum/generated_room_feature_group/waiting_area))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/reception_desk))
 		if("docking/equipment", "docking/supply")
-			definition.required_groups |= list(/datum/generated_room_feature_group/freight_line)
-			definition.required_features |= list(/datum/generated_room_feature/oxygen_canister, /datum/generated_room_feature/internals_crate)
+			LAZYOR(definition.required_groups, list(/datum/generated_room_feature_group/freight_line))
+			LAZYOR(definition.required_features, list(/datum/generated_room_feature/oxygen_canister, /datum/generated_room_feature/internals_crate))
 
-GLOBAL_LIST_INIT(generated_room_compact_signatures, list(
+GLOBAL_LIST_INIT(generated_room_compact_signatures, list( //: list(text = list(path))
 	"command" = list(/obj/machinery/computer/crew, /obj/structure/filingcabinet),
 	"ai" = list(/obj/machinery/computer/aiupload, /obj/structure/filingcabinet),
 	"security" = list(/obj/machinery/recharger, /obj/structure/closet/secure_closet/security),
@@ -413,7 +413,7 @@ GLOBAL_LIST_INIT(generated_room_compact_signatures, list(
 	"logistics" = list(/obj/machinery/computer/supplycomp, /obj/structure/closet/crate),
 	"docking" = list(/obj/machinery/computer/communications, /obj/structure/closet/secure_closet/security),
 ))
-GLOBAL_LIST_INIT(generated_room_role_signatures, list(
+GLOBAL_LIST_INIT(generated_room_role_signatures, list( //: list(text = list(path))
 	"command/records" = list(/obj/structure/filingcabinet, /obj/machinery/computer/card),
 	"ai/robotics" = list(/obj/machinery/computer/robotics, /obj/machinery/autolathe),
 	"ai/server-closet" = list(/obj/machinery/computer/robotics, /obj/machinery/autolathe),
@@ -441,12 +441,12 @@ GLOBAL_LIST_INIT(generated_room_role_signatures, list(
 /// A stable set of atom types whose presence makes a role recognizable in a
 /// materialized room. Tests and runtime diagnostics consume the same contract.
 /// Shared list; never write into it.
-/proc/generated_room_required_signature(department_id, role, compact = FALSE)
+/proc/generated_room_required_signature(department_id as text, role as text, compact = FALSE as num) as /list /*returns: list(path)*/
 	if(compact && GLOB.generated_room_compact_signatures[department_id])
 		return GLOB.generated_room_compact_signatures[department_id]
 	return GLOB.generated_room_role_signatures["[department_id]/[role]"] || GLOB.generated_room_empty_list
 
-GLOBAL_LIST_INIT(generated_room_compact_authored_feature_table, list(
+GLOBAL_LIST_INIT(generated_room_compact_authored_feature_table, list( //: list(text = list(path))
 	"command" = list(/datum/generated_room_feature/compact_command_machine, /datum/generated_room_feature/compact_filing_cabinet),
 	"ai" = list(/datum/generated_room_feature/compact_ai_machine, /datum/generated_room_feature/compact_filing_cabinet),
 	"security" = list(/datum/generated_room_feature/compact_security_machine, /datum/generated_room_feature/compact_security_locker),
@@ -459,8 +459,8 @@ GLOBAL_LIST_INIT(generated_room_compact_authored_feature_table, list(
 /// Minimal two-fixture compositions for pockets too small to host a complete
 /// activity cluster. These are authored reductions, not generic substitutes.
 /// Shared list; never write into it.
-/proc/generated_room_compact_authored_features(department_id, role)
+/proc/generated_room_compact_authored_features(department_id as text, role as text) as /list /*returns: list(path)*/
 	return GLOB.generated_room_compact_authored_feature_table[department_id] || GLOB.generated_room_empty_list
 
 /// Shared empty result for the lookups above; never write into it.
-GLOBAL_LIST_INIT(generated_room_empty_list, list())
+GLOBAL_LIST_INIT(generated_room_empty_list, list()) //: list(path)

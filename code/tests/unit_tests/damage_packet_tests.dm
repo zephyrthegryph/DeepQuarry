@@ -6,10 +6,10 @@
 /// What a probe saw of the last packet it received.
 /datum/packet_record
 	var/list/amounts
-	var/penetration
-	var/zone
-	var/flags
-	var/armor_flag
+	var/penetration //: num|null
+	var/zone //: text|null
+	var/flags //: num|null
+	var/armor_flag //: text|null
 	var/atom/source
 	var/atom/attacker
 	var/atom/weapon
@@ -26,13 +26,13 @@
 
 
 /// Only `kind` carries damage, and exactly `amount` of it.
-/datum/packet_record/proc/only(kind, amount)
+/datum/packet_record/proc/only(kind as num, amount as num) as num
 	for(var/i in 1 to DAMAGE_KIND_COUNT)
 		if(i == kind ? abs(amounts[i] - amount) > 0.01 : amounts[i] != 0)
 			return FALSE
 	return TRUE
 
-/datum/packet_record/proc/describe()
+/datum/packet_record/proc/describe() as text
 	var/list/parts = list()
 	for(var/i in 1 to DAMAGE_KIND_COUNT)
 		if(amounts[i])
@@ -81,11 +81,11 @@ CAPABILITIES(/mob/living/simple_mob/fixture_damage_probe)
 	var/obj/machinery/fixture_damage_probe/probe
 	var/mob/living/simple_mob/fixture_damage_probe/mob_probe
 
-/datum/unit_test/damage_packet/proc/make_probes()
+/datum/unit_test/damage_packet/proc/make_probes() as null
 	rel_set(src, nameof(probe), allocate(/obj/machinery/fixture_damage_probe))
 	rel_set(src, nameof(mob_probe), allocate(/mob/living/simple_mob/fixture_damage_probe))
 
-/datum/unit_test/damage_packet/proc/make_projectile(kind, damage, pen = 0)
+/datum/unit_test/damage_packet/proc/make_projectile(kind as num, damage as num, pen = 0 as num) as /obj/item/projectile
 	var/obj/item/projectile/P = allocate(/obj/item/projectile)
 	P.set_injury_kind(kind)
 	P.set_injury_kinds(null)
@@ -95,7 +95,7 @@ CAPABILITIES(/mob/living/simple_mob/fixture_damage_probe)
 	P.emp_on_hit = FALSE
 	return P
 
-/datum/unit_test/damage_packet/proc/make_item(kind, force, throwforce = 0)
+/datum/unit_test/damage_packet/proc/make_item(kind as num, force as num, throwforce = 0 as num) as /obj/item
 	var/obj/item/I = allocate(/obj/item)
 	I.set_injury_kind(kind)
 	I.set_injury_kinds(null)
@@ -132,7 +132,7 @@ CAPABILITIES(/mob/living/simple_mob/fixture_damage_probe)
 /datum/unit_test/damage_packet/injure_mapping
 	var/list/seen
 
-/datum/unit_test/damage_packet/injure_mapping/proc/on_injure(datum/act/injure/hit)
+/datum/unit_test/damage_packet/injure_mapping/proc/on_injure(datum/act/injure/hit) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	seen += list(list(hit.kind, hit.flags))
 

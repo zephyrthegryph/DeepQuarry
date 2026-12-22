@@ -13,42 +13,42 @@ SYSTEM_DEF(server_metrics)
 	/// TRUE while a sample or flush that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
 	/// REALTIMEOFDAY when the world booted; sample and event times are seconds since then.
-	var/boot_realtime
+	var/boot_realtime as num|null
 	/// Whether samples are being recorded (config flag, a round id and the database); refreshed
 	/// every sample. Events are buffered whenever metrics are enabled (wants_recording()), so
 	/// one that comes before the first sample (the round start) isn't lost.
 	var/recording = FALSE as num
 	/// REALTIMEOFDAY of the previous sample, for each source's dt.
-	var/last_sample_realtime
+	var/last_sample_realtime as num|null
 	/// Seconds since boot of the sample being collected.
 	var/sample_t = 0 as num
 	/// Every metric name seen this process, so a name's metric_key row is only sent once.
-	var/list/known_keys
+	var/list/known_keys //: list(text = num)
 	/// metric_key rows to create on the next flush: list(name, category, subcategory, unit).
-	var/list/new_keys
+	var/list/new_keys //: list(list(text))
 	/// Buffered samples, flat: name, t, value, name, t, value, ...
-	var/list/pending_samples
+	var/list/pending_samples //: list(text|num)
 	/// Buffered events: list(t, kind, category, signature, ckey, message, payload_json).
-	var/list/pending_events
+	var/list/pending_events //: list(list(null|num|text))
 	/// Runtimes since the last flush, by signature: list(count, where, error name, first t, proc, stack).
-	var/list/runtime_buffer
+	var/list/runtime_buffer //: list(text = tuple(num, text|null, text|null, num, text|null, list(text)))
 	/// The worst overrun ticks since the last flush (Master's tick records), worst first.
-	var/list/overrun_buffer
+	var/list/overrun_buffer //: list(list(text = json))
 	/// Overrun ticks since the last sample (every one, not just the recorded few).
 	var/overruns_since_sample = 0 as num
 	/// Events not recorded since the last sample because the buffer was full.
 	var/events_dropped = 0 as num
 	var/samples_since_flush = 0 as num
 	/// The sources, one instance of each concrete /datum/metrics_source subtype.
-	var/list/sources
+	var/list/sources //: list(/datum/metrics_source)
 	/// The source the sample being collected goes on with (continue_sample()), or 0 between samples.
 	var/sample_index = 0 as num
 	/// Seconds since the previous sample, for the sample being collected.
 	var/sample_dt = 0 as num
 	/// The flush being built (begin_flush()): the buffers it took and the statements built so far, or null.
-	var/list/flush_plan
+	var/list/flush_plan //: record(round_id = num|null, flush_t = num, samples = list(text|num), next = num, sample_statements = list(tuple(text, list(text = text|num|null))), events = list(list(null|num|text))|null, keys = list(list(text))|null, ms = num)
 	/// What the last flush cost to build and send, ms; reported with the next sample.
-	var/last_flush_ms
+	var/last_flush_ms //: num|null
 
 CAPABILITIES(/datum/system/server_metrics)
 	owns_many(nameof(sources))
@@ -63,8 +63,8 @@ CAPABILITIES(/datum/system/server_metrics)
 
 /datum/system/server_metrics/initialize()
 	initialized = TRUE
-	for(var/source_type in subtypesof(/datum/metrics_source))
-		var/datum/metrics_source/source_proto = source_type
+	for(var/source_type /*: path /datum/metrics_source */ in subtypesof(/datum/metrics_source))
+		var/datum/metrics_source/source_proto /*: path /datum/metrics_source */ = source_type
 		if(initial(source_proto.abstract_type) == source_type)
 			continue
 		rel_add(src, nameof(sources), new source_type)
@@ -73,11 +73,11 @@ CAPABILITIES(/datum/system/server_metrics)
 /// One sample every METRICS_SAMPLE_INTERVAL and, every METRICS_SAMPLES_PER_FLUSH samples, a flush. Both are
 /// spread: the step yields between sources and between built statements when the tick is used up, so
 /// measuring the server never makes a tick of its own run over.
-/datum/system/server_metrics/proc/sample_step(dt)
+/datum/system/server_metrics/proc/sample_step(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	if(!resumed)
-		recording = CONFIG_GET(flag/metrics_enabled) && !isnull(GLOB.round_id) && SSdbcore?.IsConnected()
+		recording = !!(CONFIG_GET(flag/metrics_enabled) && !isnull(GLOB.round_id) && SSdbcore?.IsConnected())
 		if(!recording)
 			return STEP_DONE
 		begin_sample()
@@ -96,12 +96,12 @@ CAPABILITIES(/datum/system/server_metrics)
 		send_flush()
 	return STEP_DONE
 
-/datum/system/server_metrics/stat_entry(msg)
+/datum/system/server_metrics/stat_entry(msg as text)
 	return "[msg][recording ? "recording" : "idle"], [length(known_keys)] metrics, [length(pending_samples) / 3] samples / [length(pending_events)] events buffered"
 
 /// Whether events should be buffered: recording, or enabled in config and waiting for the first sample.
 /// Cheap when recording; otherwise a config read (events are rare while metrics are off).
-/datum/system/server_metrics/proc/wants_recording()
+/datum/system/server_metrics/proc/wants_recording() /*returns: json|path*/
 	if(recording)
 		return TRUE
 	return config?.entries && CONFIG_GET(flag/metrics_enabled)
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/system/server_metrics)
 // ---------------------------------------------------------------- recording API
 
 /// Records one value of metric `name` in the sample being collected. Called by sources.
-/datum/system/server_metrics/proc/gauge(name, value, category, subcategory = "", unit = "")
+/datum/system/server_metrics/proc/gauge(name as text, value as num, category as text, subcategory = "" as text, unit = "" as text) as null
 	if(!LAZYACCESS(known_keys, name))
 		LAZYSET(known_keys, name, TRUE)
 		LAZYADD(new_keys, list(list(name, category, subcategory, unit)))
@@ -123,12 +123,12 @@ CAPABILITIES(/datum/system/server_metrics)
 // ---------------------------------------------------------------- sampling
 
 /// Takes a whole sample at once (tests; the lane spreads it with begin/continue/finish_sample()).
-/datum/system/server_metrics/proc/sample()
+/datum/system/server_metrics/proc/sample() as null
 	begin_sample()
 	continue_sample(FALSE)
 	finish_sample()
 
-/datum/system/server_metrics/proc/begin_sample()
+/datum/system/server_metrics/proc/begin_sample() as null
 	var/now = REALTIMEOFDAY
 	sample_dt = last_sample_realtime ? max((now - last_sample_realtime) / (1 SECONDS), 0.1) : METRICS_SAMPLE_INTERVAL / (1 SECONDS)
 	last_sample_realtime = now
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/system/server_metrics)
 
 /// Runs the sources from sample_index on, timing each (finish_sample() reports what each cost). `budgeted`
 /// stops at the tick limit and returns FALSE; the next call carries on with the next source.
-/datum/system/server_metrics/proc/continue_sample(budgeted)
+/datum/system/server_metrics/proc/continue_sample(budgeted as num) as num
 	while(sample_index <= length(sources))
 		var/datum/metrics_source/source = sources[sample_index++]
 		var/started = TICK_USAGE
@@ -149,7 +149,7 @@ CAPABILITIES(/datum/system/server_metrics)
 
 /// The service's own figures, after the sources: overruns, dropped events and what each source and the last
 /// flush cost (the metrics' own overhead, so it can be kept small).
-/datum/system/server_metrics/proc/finish_sample()
+/datum/system/server_metrics/proc/finish_sample() as null
 	sample_index = 0
 	gauge("server/overruns", overruns_since_sample, METRICS_CAT_SERVER, "tick", "ticks")
 	gauge("metrics/events_dropped", events_dropped, METRICS_CAT_IO, "metrics", "events")
@@ -174,14 +174,14 @@ CAPABILITIES(/datum/system/server_metrics)
 /// then events. Fire-and-forget through io_job (failures go to the SQL log), or, with `blocking`
 /// (server shutdown only), right away in order. All at once; the lane spreads it instead
 /// (begin_flush(), continue_flush(), send_flush()).
-/datum/system/server_metrics/proc/flush(blocking = FALSE)
+/datum/system/server_metrics/proc/flush(blocking = FALSE as num) as null
 	if(!begin_flush())
 		return
 	continue_flush(FALSE)
 	send_flush(blocking)
 
 /// Takes the buffers into a flush plan (flush_plan). FALSE when there is nowhere to write them.
-/datum/system/server_metrics/proc/begin_flush()
+/datum/system/server_metrics/proc/begin_flush() as num
 	samples_since_flush = 0
 	var/round_id = text2num(GLOB.round_id)
 	if(!round_id || !SSdbcore?.IsConnected())
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/system/server_metrics)
 
 /// Builds the plan's sample statements, METRICS_ROWS_PER_STATEMENT rows each. `budgeted` stops at the tick
 /// limit between statements and returns FALSE; the next call carries on.
-/datum/system/server_metrics/proc/continue_flush(budgeted)
+/datum/system/server_metrics/proc/continue_flush(budgeted as num) as num
 	var/list/plan = flush_plan
 	var/started = TICK_USAGE
 	var/list/samples = plan["samples"]
@@ -223,7 +223,7 @@ CAPABILITIES(/datum/system/server_metrics)
 	return TRUE
 
 /// Sends the built plan: the keys first (the samples join against them), then the samples and events.
-/datum/system/server_metrics/proc/send_flush(blocking = FALSE)
+/datum/system/server_metrics/proc/send_flush(blocking = FALSE as num) as null
 	var/list/plan = flush_plan
 	flush_plan = null
 	if(!plan)
@@ -253,20 +253,22 @@ CAPABILITIES(/datum/system/server_metrics)
 	last_flush_ms = plan["ms"] + TICK_USAGE_TO_MS(started)
 
 /// Turns the runtime and overrun buffers into events.
-/datum/system/server_metrics/proc/collect_buffered_events()
+/datum/system/server_metrics/proc/collect_buffered_events() as null
 	for(var/signature in runtime_buffer)
 		var/list/entry = runtime_buffer[signature]
 		var/list/payload = list("count" = entry[1], "where" = entry[2], "proc" = entry[5])
 		if(length(entry[6]))
 			payload["stack"] = entry[6]
-		LAZYADD(pending_events, list(list(entry[4], METRICS_EVENT_RUNTIME, "", signature, "", copytext("[entry[3]]", 1, 512), json_encode(payload))))
+		var/list/queued_row = list(entry[4], METRICS_EVENT_RUNTIME, "", signature, "", copytext("[entry[3]]", 1, 512), json_encode(payload))
+		LAZYADD(pending_events, list(queued_row))
 	runtime_buffer = null
 	for(var/list/record as anything in overrun_buffer)
-		LAZYADD(pending_events, list(list(record["t"], METRICS_EVENT_OVERRUN, "[record["cause"] || record["top_subsystem"]]", "", "", "[round(record["usage"], 0.1)]% tick", json_encode(record))))
+		var/list/queued_row = list(record["t"], METRICS_EVENT_OVERRUN, "[record["cause"] || record["top_subsystem"]]", "", "", "[round(record["usage"], 0.1)]% tick", json_encode(record))
+		LAZYADD(pending_events, list(queued_row))
 	overrun_buffer = null
 
-/datum/system/server_metrics/proc/key_statement(list/keys)
-	var/list/rows = list()
+/datum/system/server_metrics/proc/key_statement(list/keys /*: list(text) */) as /list /*returns: tuple(text, list(text = num|text|null))*/
+	var/list/rows /*: list(text) */ = list()
 	var/list/arguments = list()
 	var/i = 0
 	for(var/list/key as anything in keys)
@@ -280,8 +282,8 @@ CAPABILITIES(/datum/system/server_metrics)
 
 /// One INSERT of samples[first..last] (flat triples). Names resolve to key ids by a join,
 /// and each row's timestamp is the flush time less its age.
-/datum/system/server_metrics/proc/sample_statement(list/samples, first, last, round_id, flush_t)
-	var/list/rows = list()
+/datum/system/server_metrics/proc/sample_statement(list/samples, first as num, last as num, round_id as num, flush_t as num) as /list /*returns: tuple(text, list(text = num|text|null))*/
+	var/list/rows /*: list(text) */ = list()
 	var/list/arguments = list("round" = round_id, "now_t" = flush_t)
 	var/i = 0
 	for(var/index in first to last step 3)
@@ -296,8 +298,8 @@ CAPABILITIES(/datum/system/server_metrics)
 		ON DUPLICATE KEY UPDATE value = VALUES(value)"}
 	return list(sql, arguments)
 
-/datum/system/server_metrics/proc/event_statement(list/events, round_id, flush_t)
-	var/list/rows = list()
+/datum/system/server_metrics/proc/event_statement(list/events, round_id as num, flush_t as num) as /list /*returns: tuple(text, list(text = num|text|null))*/
+	var/list/rows /*: list(text) */ = list()
 	var/list/arguments = list("round" = round_id, "now_t" = flush_t)
 	var/i = 0
 	for(var/list/event as anything in events)
@@ -315,18 +317,18 @@ CAPABILITIES(/datum/system/server_metrics)
 #undef METRICS_ROWS_PER_STATEMENT
 
 /// io_job callback: the new metric keys exist, so the samples that use them can go.
-/proc/metrics_keys_written(list/result, error, list/sample_statements)
+/proc/metrics_keys_written(list/result, error as text, list/sample_statements) as null
 	if(error)
 		log_sql("metrics: writing metric keys failed: [error]")
 	metrics_write_statements(sample_statements)
 
-/proc/metrics_write_statements(list/statements)
+/proc/metrics_write_statements(list/statements) as null
 	for(var/list/statement as anything in statements)
 		sql_write(statement[1], statement[2])
 
 /// Runs the statements now, in order, waiting for each: the shutdown flush only, when the I/O
 /// lane has stopped.
-/proc/metrics_write_statements_now(list/statements)
+/proc/metrics_write_statements_now(list/statements) as null
 	for(var/list/statement as anything in statements)
 		if(isnull(db_query_now(statement[1], statement[2])))
 			log_sql("metrics: shutdown flush failed: [SSdbcore.ErrorMsg()]")

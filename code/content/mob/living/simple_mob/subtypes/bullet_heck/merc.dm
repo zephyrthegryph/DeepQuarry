@@ -44,7 +44,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/bomb_mauler)
 CAPABILITIES(/obj/item/projectile/energy/merc_boss)
 	configure(item_combat(armor_penetration = 0))
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/bomb_mauler/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/bomb_mauler/do_special_attack(atom/A, stance as num|text)
 	rng_cycle = rand(1,2)
 	switch(attackcycle)
 		if(1)

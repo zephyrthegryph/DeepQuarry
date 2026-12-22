@@ -9,7 +9,7 @@
 /datum/unit_test/item_cost_one
 	abstract_type = /datum/unit_test/item_cost_one
 	/// The type made.
-	var/item_path
+	var/item_path //: path|null
 	/// The atoms one item of the type initializes: itself, its cell, its contents. 0: not asserted, only logged (a container with a rolled or long fill).
 	var/atoms_per_item = 1
 

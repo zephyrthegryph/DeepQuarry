@@ -2,10 +2,11 @@
  * Inflation subtype, Big and round!
  */
 /datum/hose_connector/inflation
+	carrier = null //: /mob/living/carbon/human|null
 	flow_direction = HOSE_NEUTRAL
 	var/connection_mode = CHEM_INGEST as num
 
-/datum/hose_connector/inflation/attach(atom/movable/new_carrier, set_unique_name = null)
+/datum/hose_connector/inflation/attach(atom/movable/new_carrier, set_unique_name = null as text)
 	if(!ishuman(new_carrier))
 		return FALSE
 	. = ..()
@@ -13,7 +14,7 @@
 /datum/hose_connector/inflation/on_examine(datum/act/notice/N)
 	return
 
-/datum/hose_connector/inflation/proc/get_destination_name()
+/datum/hose_connector/inflation/proc/get_destination_name() as text
 	switch(connection_mode)
 		if(CHEM_INGEST)
 			return "mouth"
@@ -29,7 +30,7 @@
 // Succ command center
 /// Chooses where the hose goes into the owner, then (a timed action) connects it and calls
 /// origin.setup_hoses_finish(target, distancetonode, user, tubing).
-/datum/hose_connector/inflation/proc/inflation_setup(mob/user,datum/hose_connector/other, datum/hose_connector/origin, datum/hose_connector/target, distancetonode, obj/item/stack/tubing)
+/datum/hose_connector/inflation/proc/inflation_setup(mob/user,datum/hose_connector/other, datum/hose_connector/origin, datum/hose_connector/target, distancetonode as num, obj/item/stack/tubing) as num
 	if(!other || QDELETED(other))
 		to_chat(user,span_danger("You couldn't connect the hose, as the connection stopped existing! Ohno!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
@@ -39,8 +40,8 @@
 	return asked.outcome != ACT_REFUSED
 
 /// The places the hose can connect into the owner.
-/datum/hose_connector/inflation/proc/inflation_options(datum/act/op/A)
-	var/list/options = list("Mouth")
+/datum/hose_connector/inflation/proc/inflation_options(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/options /*: list(text) */ = list("Mouth")
 	if(vore_selected_of(human_owner()))
 		options.Add("Belly ([sanitize(vore_selected_of(human_owner()).name)])")
 	if(!HAS_SYNTHETIC_BIOLOGY(human_owner())) // Results in a lot of bad behaviors...
@@ -48,7 +49,7 @@
 	return options
 
 /// The destination was chosen (what inflation_setup did after its question): the connection is set up and the timed connecting starts.
-/datum/hose_connector/inflation/proc/inflation_chosen(datum/act/op/A)
+/datum/hose_connector/inflation/proc/inflation_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/hose_connector/other = A.arg("other")
 	var/datum/hose_connector/origin = A.arg("origin")
@@ -87,11 +88,11 @@ CAPABILITIES(/datum/hose_connector/inflation)
 		then(PROC_REF(inflation_chosen)))
 	op("inflation_connect", ai(), takes("other", "origin", "target", "distancetonode", "tubing", "feedback"), wait(7 SECONDS), on_interrupt(PROC_REF(inflation_failed)), then(PROC_REF(inflation_connected)))
 
-/datum/hose_connector/inflation/proc/inflation_failed(datum/act/op/A)
+/datum/hose_connector/inflation/proc/inflation_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("You couldn't connect the hose!"))
 
 
-/datum/hose_connector/inflation/proc/inflation_connected(datum/act/op/A)
+/datum/hose_connector/inflation/proc/inflation_connected(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/hose_connector/other = A.arg("other")
 	var/datum/hose_connector/origin = A.arg("origin")
@@ -182,8 +183,9 @@ CAPABILITIES(/datum/hose_connector/inflation)
 
 /// Pumps reagents out of carrier
 /datum/hose_connector/input/borg
+	carrier = null //: /mob/living/silicon/robot|null
 
-/datum/hose_connector/input/borg/attach(atom/movable/new_carrier, set_unique_name = null)
+/datum/hose_connector/input/borg/attach(atom/movable/new_carrier, set_unique_name = null as text)
 	if(!isrobot(new_carrier))
 		return FALSE
 	return ..()
@@ -200,8 +202,9 @@ CAPABILITIES(/datum/hose_connector/inflation)
 
 /// Pumps reagents into carrier
 /datum/hose_connector/output/borg
+	carrier = null //: /mob/living/silicon/robot|null
 
-/datum/hose_connector/output/borg/attach(atom/movable/new_carrier, set_unique_name = null)
+/datum/hose_connector/output/borg/attach(atom/movable/new_carrier, set_unique_name = null as text)
 	if(!isrobot(new_carrier))
 		return FALSE
 	return ..()

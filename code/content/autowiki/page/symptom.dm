@@ -4,9 +4,9 @@
 /datum/autowiki/symptom/generate()
 	var/output = ""
 
-	var/list/template_list = list()
+	var/list/template_list /*: list(text = null|num|text) */ = list()
 
-	for(var/the_symptom in subtypesof(/datum/viral_trait))
+	for(var/the_symptom /*: path /datum/viral_trait */ in subtypesof(/datum/viral_trait))
 		var/datum/viral_trait/symptom = new the_symptom
 
 		if(symptom.level < 0) // Skip base/admin symptoms
@@ -25,7 +25,7 @@
 
 	return include_template("Autowiki/SymptomTableTemplate", list("content" = output))
 
-/datum/autowiki/symptom/proc/generate_thresholds(list/thresholds)
+/datum/autowiki/symptom/proc/generate_thresholds(list/thresholds /*: list(text = text) */) as text
 	var/compiled_thresholds = ""
 
 	for(var/threshold in thresholds)

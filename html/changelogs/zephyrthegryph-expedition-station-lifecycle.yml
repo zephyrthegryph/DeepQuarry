@@ -1,0 +1,7 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - bugfix: "A player inside a locker, vehicle or carried item is now evacuated when an expedition site is abandoned, and a disconnected player's body is no longer deleted with the site."
+  - bugfix: "An expedition site is not released while a player aboard has nowhere safe to go, or while a flight is inbound."
+  - bugfix: "A multi-deck expedition station that fails part way through its build or publication is removed as a whole, and its levels return to the pool together."
+  - code_imp: "Expedition stations have one lifecycle owner with traced states from reservation to reclamation."

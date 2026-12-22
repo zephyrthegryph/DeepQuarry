@@ -11,7 +11,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/chemcoating)
 	setup(PROC_REF(merge_existing_coatings))
 	reagents(100)
 
-/obj/effect/decal/cleanable/chemcoating/proc/merge_existing_coatings()
+/obj/effect/decal/cleanable/chemcoating/proc/merge_existing_coatings() as null
 	var/turf/T = get_turf(src)
 	if(T)
 		for(var/obj/O in get_turf(src))
@@ -24,12 +24,12 @@ CAPABILITIES(/obj/effect/decal/cleanable/chemcoating)
 				spent(O)
 
 /// Something walked into or over the coating: it is touched by what the coating holds.
-/obj/effect/decal/cleanable/chemcoating/proc/touched_by(atom/movable/A)
+/obj/effect/decal/cleanable/chemcoating/proc/touched_by(atom/movable/A) as null
 	if(reagents)
 		reagents.touch(A)
 
 /// The bump notice (was Bumped()).
-/obj/effect/decal/cleanable/chemcoating/proc/bumped_by(datum/act/bump_act)
+/obj/effect/decal/cleanable/chemcoating/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	touched_by(N.bumper)
 

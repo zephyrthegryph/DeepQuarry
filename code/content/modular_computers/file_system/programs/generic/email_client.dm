@@ -37,7 +37,7 @@
 		TME.set_error("")
 		TME.check_for_new_messages(1)
 
-/datum/computer_file/program/email_client/proc/new_mail_notify()
+/datum/computer_file/program/email_client/proc/new_mail_notify() as null
 	var/turf/T = get_turf(computer()) // Because visible_message is being a butt
 	if(T)
 		T.visible_message(span_notice("[computer()] beeps softly, indicating a new email has been received."))
@@ -45,9 +45,9 @@
 
 /datum/computer_file/program/email_client/process_tick()
 	..()
-	var/datum/tgui_module/email_client/TME = TM
-	if(!istype(TME))
+	if(!istype(TM, /datum/tgui_module/email_client))
 		return
+	var/datum/tgui_module/email_client/TME = TM
 	TME.relayed_process(ntnet_speed)
 
 	var/check_count = TME.check_for_new_messages()

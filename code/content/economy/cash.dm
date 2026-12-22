@@ -17,7 +17,7 @@
 	///Var for attack_self chain
 	var/special_handling = FALSE as num
 
-/obj/item/spacecash/proc/register_sellable(datum/act/timer/A)
+/obj/item/spacecash/proc/register_sellable(datum/act/timer/A) as null
 	make_sellable(/datum/sellable/spacecash)
 
 /obj/item/spacecash
@@ -26,9 +26,9 @@
 	var/note_seed = 0 as num
 
 /// The scattered note transforms, rolled once for the whole round and shared by every pile.
-GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
+GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts()) //: list(/matrix)
 
-/proc/build_spacecash_note_layouts()
+/proc/build_spacecash_note_layouts() as /list /*returns: list(/matrix)*/
 	. = list()
 	for(var/i in 1 to SPACECASH_NOTE_LAYOUTS)
 		var/matrix/M = matrix()
@@ -37,12 +37,12 @@ GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
 		. += M
 
 /// The banknote image for the `index`th note of this pile.
-/obj/item/spacecash/proc/banknote_image(denomination, index)
+/obj/item/spacecash/proc/banknote_image(denomination as num, index as num) as /image
 	var/list/layouts = GLOB.spacecash_note_layouts
 	return look_overlay_image('icons/obj/economy.dmi', "spacecash[denomination]", transform = layouts[((note_seed + index) % SPACECASH_NOTE_LAYOUTS) + 1])
 
 /// Old attackby.
-/obj/item/spacecash/proc/cash_combine(datum/act/op/A)
+/obj/item/spacecash/proc/cash_combine(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/spacecash))
@@ -67,7 +67,7 @@ GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
 	look_parts(look)
 
 /// The pile's name, state or scattered notes (a charge card draws none of it).
-/obj/item/spacecash/proc/look_parts(datum/look/look)
+/obj/item/spacecash/proc/look_parts(datum/look/look) as null
 	look.identity(name = "[worth] [initial_name]\s")
 	if(worth in list(1000,500,200,100,50,20,10,5,1))
 		look.state("spacecash[worth]")
@@ -84,7 +84,7 @@ GLOBAL_LIST_INIT(spacecash_note_layouts, build_spacecash_note_layouts())
 		look.overlay(banknote_image(1, 0))
 	look.identity(desc = "They are worth [worth] [initial_name]s.")
 
-/obj/item/spacecash/proc/adjust_worth(adjust_worth = 0)
+/obj/item/spacecash/proc/adjust_worth(adjust_worth = 0 as num) as num
 	set_worth(worth + adjust_worth)
 	if(worth > 0)
 		return worth
@@ -104,13 +104,13 @@ CAPABILITIES(/obj/item/spacecash)
 		then(PROC_REF(cash_take)))
 	op("cash_combine", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(cash_combine)))
 
-/obj/item/spacecash/proc/cash_take_question(datum/act/op/A)
+/obj/item/spacecash/proc/cash_take_question(datum/act/op/A) as text
 	return "How many [initial_name]s do you want to take? (0 to [src.worth])"
 
 /// Old attack_self.
-/obj/item/spacecash/proc/cash_take(datum/act/op/A)
+/obj/item/spacecash/proc/cash_take(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/amount = A.step_value("k92")
+	var/amount = num_or_null(A.step_value("k92"))
 	if(!src || QDELETED(src))
 		return OP_OK
 	amount = round(CLAMP(amount, 0, src.worth))
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/item/spacecash)
 	desc = "It's worth 1000 Thalers."
 	worth = 1000
 
-/proc/spawn_money(sum, spawnloc, mob/living/carbon/human/human_user as mob)
+/proc/spawn_money(sum as num, spawnloc /*: /atom */, mob/living/carbon/human/human_user as mob) as null
 	var/obj/item/spacecash/SC = new (spawnloc)
 
 	SC.set_worth(sum)

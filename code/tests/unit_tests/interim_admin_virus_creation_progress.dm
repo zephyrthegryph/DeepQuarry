@@ -1,7 +1,7 @@
 /// The actual creation model progresses once per accepted unique trait, without UI/admin fabrication.
 /datum/unit_test/interim_admin_virus_creation_progress
 
-/datum/unit_test/interim_admin_virus_creation_progress/proc/clear_fixture_archive(list/archive)
+/datum/unit_test/interim_admin_virus_creation_progress/proc/clear_fixture_archive(list/archive) as null
 	for(var/key in archive)
 		var/datum/affliction/contagion/engineered/D = archive[key]
 		if(!QDELETED(D))

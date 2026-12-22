@@ -1,19 +1,19 @@
 /datum/industry
 	var/name = "Industry" as text
-	var/list/tokens = list() // ALLOW(instance_list): d: stock market singleton state
+	var/list/tokens = list() /* ALLOW(instance_list): d: stock market singleton state */ //: list(text = list(text))
 
 
-	var/static/list/title_templates_neutral = list("%product_name%: as if nothing happened", \
+	var/static/list/title_templates_neutral = list("%product_name%: as if nothing happened", //: list(text)
 											"Nothing new but the name: %product_name% not quite exciting %jobs%", \
 											"Same old %company_name%, same old product", \
 											"%product_name% underwhelms, but sells")
 
-	var/static/list/title_templates_bad = list("%product_name% shaping up to be the disappointment of the century", \
+	var/static/list/title_templates_bad = list("%product_name% shaping up to be the disappointment of the century", //: list(text)
 										"Recipe for disaster: %company_name% releases %product_name%", \
 										"Atrocious quality - %jobs% boycott %product_name%", \
 										"%product_name%: Inside the worst product launch in recent history")
 
-	var/static/list/subtitle_templates = list(	"%author% investigates whether or not you should invest!", \
+	var/static/list/subtitle_templates = list(	"%author% investigates whether or not you should invest!", //: list(text)
 										"%outlet%'s very own %author% takes it to the magnifying glass", \
 										"%outlet% lets you know if you should use it", \
 										"Read our top tips for investors", \
@@ -27,12 +27,12 @@ TYPE_TABLE_DECLARE(/datum/industry, industry_title_templates, list("The brand ne
 TYPE_TABLE_DECLARE(/datum/industry, industry_title_templates_ooc, list("%company_name% is looking to enter the %industry% playing field with %product_name%", \
 "%company_name% broadens spectrum, %product_name% is their latest and greatest"))
 
-/datum/industry/proc/generateProductName(company_name)
+/datum/industry/proc/generateProductName(company_name as text) as text
 	return
 
-/datum/industry/proc/generateInCharacterProductArticle(product_name, datum/stock/S) as /datum/article
+/datum/industry/proc/generateInCharacterProductArticle(product_name as text, datum/stock/S) as /datum/article
 	var/datum/article/A = new
-	var/list/add_tokens = list("company_name" = S.name, "product_name" = product_name, "outlet" = A.outlet, "author" = A.author)
+	var/list/add_tokens /*: list(text = text) */ = list("company_name" = S.name, "product_name" = product_name, "outlet" = A.outlet, "author" = A.author)
 	rel_set(A, nameof(A.about), S)
 	A.opinion = rand(-1, 1)
 
@@ -50,7 +50,7 @@ TYPE_TABLE_DECLARE(/datum/industry, industry_title_templates_ooc, list("%company
 	A.article = A.detokenize(article, tokens, add_tokens)
 	return A
 
-/datum/industry/proc/detokenize(str)
+/datum/industry/proc/detokenize(str as text) as text
 	for (var/T in tokens)
 		str = replacetext(str, "%[T]%", pick(tokens[T]))
 	return str
@@ -81,10 +81,10 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 "%company_name% looking to reap profits off the %industrial% sector with %product_name%"))
 
 
-/datum/industry/agriculture/generateProductName(company_name)
-	var/list/products = list("water tank", "cattle prod", "scythe", "plough", "sickle", "cultivator", "loy", "spade", "hoe", "daisy grubber", "cotton gin")
-	var/list/prefix = list("[company_name]'s ", "The [company_name] ", "The fully automatic ", "The full-duplex ", "The semi-automatic ", "The drone-mounted ", "The industry-leading ", "The world-class ")
-	var/list/suffix = list(" of farming", " multiplex", " +[rand(1,15)]", " [consonant()][rand(1000, 9999)]", " hybrid", " maximus", " extreme")
+/datum/industry/agriculture/generateProductName(company_name as text)
+	var/list/products /*: list(text) */ = list("water tank", "cattle prod", "scythe", "plough", "sickle", "cultivator", "loy", "spade", "hoe", "daisy grubber", "cotton gin")
+	var/list/prefix /*: list(text) */ = list("[company_name]'s ", "The [company_name] ", "The fully automatic ", "The full-duplex ", "The semi-automatic ", "The drone-mounted ", "The industry-leading ", "The world-class ")
+	var/list/suffix /*: list(text) */ = list(" of farming", " multiplex", " +[rand(1,15)]", " [consonant()][rand(1000, 9999)]", " hybrid", " maximus", " extreme")
 	return "[pick(prefix)][pick(products)][pick(suffix)]. "
 
 
@@ -97,7 +97,7 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 			"jobs" = list("coders", "electricians", "engineers", "programmers", "devops experts", "developers")
 		)
 
-/datum/industry/it/proc/latin_number(n)
+/datum/industry/it/proc/latin_number(n as num) as text
 	if (n < 20 || !(n % 10))
 		switch(n)
 			if (0)
@@ -159,9 +159,9 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 	else
 		return "[latin_number(n - (n % 10))] [lowertext(latin_number(n % 10))]"
 
-/datum/industry/it/generateProductName(company_name)
-	var/list/products = list("generator", "laptop", "keyboard", "memory card", "display", "operating system", "processor", "graphics card", "nanobots", "power supply", "pAI", "mech", "capacitor", "cell")
-	var/list/prefix = list("The [company_name] ", "The high performance ", "The mobile ", "The portable ", "The professional ", "The extreme ", "The incredible ", "The blazing fast ", "The bleeding edge ", "The bluespace-powered ", null)
+/datum/industry/it/generateProductName(company_name as text)
+	var/list/products /*: list(text) */ = list("generator", "laptop", "keyboard", "memory card", "display", "operating system", "processor", "graphics card", "nanobots", "power supply", "pAI", "mech", "capacitor", "cell")
+	var/list/prefix /*: list(null|text) */ = list("The [company_name] ", "The high performance ", "The mobile ", "The portable ", "The professional ", "The extreme ", "The incredible ", "The blazing fast ", "The bleeding edge ", "The bluespace-powered ", null)
 	var/L = pick(consonant(), "Seed ", "Radiant ", "Robust ", "Pentathon ", "Athlete ", "Phantom ", "Semper Fi ")
 	var/N = rand(1, 99)
 	var/prefix2 = "[L][N][prob(5) ? " " + latin_number(N) : null]"
@@ -175,9 +175,9 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 		"jobs" = list("electrical engineers", "microengineers", "developers")
 	)
 
-/datum/industry/communications/generateProductName(company_name)
-	var/list/products = list("mobile phone", "PDA", "tablet computer", "newscaster", "social network")
-	var/list/prefix = list("The [company_name] ", "The high performance ", "The mobile ", "The portable ", "The professional ", "The extreme ", "The incredible ", "The blazing fast ", "The bleeding edge ", null)
+/datum/industry/communications/generateProductName(company_name as text)
+	var/list/products /*: list(text) */ = list("mobile phone", "PDA", "tablet computer", "newscaster", "social network")
+	var/list/prefix /*: list(null|text) */ = list("The [company_name] ", "The high performance ", "The mobile ", "The portable ", "The professional ", "The extreme ", "The incredible ", "The blazing fast ", "The bleeding edge ", null)
 	var/L = pick("[lowertext(consonant())]Phone ", "Universe ", "Xperience ", "Next ", "Engin-Y ", "Cyborg ", "[consonant()]")
 	var/N = rand(1,99)
 	var/prefix2 = "[L][N][prob(25) ? pick(" Tiny", " Mini", " Micro", " Slim", " Water", " Air", " Fire", " Earth", " Nano", " Pico", " Femto", " Planck") : null]"
@@ -191,10 +191,10 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 		"jobs" = list("medical doctors", "nurses", "paramedics", "psychologists", "psychiatrists", "chemists")
 	)
 
-/datum/industry/health/generateProductName(company_name)
-	var/list/prefix = list("amino", "nucleo", "nitro", "panto", "meth", "eth", "as", "algo", "coca", "hero", "lotsu", "opiod", "morph", "trinitro", "prop", "but", "acet", "acyclo", "lansop", "dyclo", "hydro", "oxycod", "vicod", "cannabi", "cryo", "dex", "chloro")
-	var/list/suffix = list("phen", "pirin", "pyrine", "ane", "amphetamine", "prazoline", "ine", "yl", "amine", "aminophen", "one", "ide", "phenate", "anol", "toulene", "glycerine", "vir", "tol", "trinic", "oxide")
-	var/list/uses = list("antidepressant", "analgesic", "anesthetic", "antiretroviral", "antiviral", "antibiotic", "cough drop", "depressant", "hangover cure", "homeopathic", "fertility drug", "hypnotic", "narcotic", "laxative", "multivitamin", "patch", "purgative", "relaxant", "steroid", "sleeping pill", "suppository", "tranquilizer")
+/datum/industry/health/generateProductName(company_name as text)
+	var/list/prefix /*: list(text) */ = list("amino", "nucleo", "nitro", "panto", "meth", "eth", "as", "algo", "coca", "hero", "lotsu", "opiod", "morph", "trinitro", "prop", "but", "acet", "acyclo", "lansop", "dyclo", "hydro", "oxycod", "vicod", "cannabi", "cryo", "dex", "chloro")
+	var/list/suffix /*: list(text) */ = list("phen", "pirin", "pyrine", "ane", "amphetamine", "prazoline", "ine", "yl", "amine", "aminophen", "one", "ide", "phenate", "anol", "toulene", "glycerine", "vir", "tol", "trinic", "oxide")
+	var/list/uses /*: list(text) */ = list("antidepressant", "analgesic", "anesthetic", "antiretroviral", "antiviral", "antibiotic", "cough drop", "depressant", "hangover cure", "homeopathic", "fertility drug", "hypnotic", "narcotic", "laxative", "multivitamin", "patch", "purgative", "relaxant", "steroid", "sleeping pill", "suppository", "tranquilizer")
 	return "[pick(prefix)][pick(suffix)], the [pick(uses)]. "
 
 /datum/industry/consumer
@@ -205,9 +205,9 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 		"jobs" = list("shopkeepers", "assistants", "manual daytime hygiene engineers", "janitors", "chefs", "cooks")
 	)
 
-/datum/industry/consumer/generateProductName(company)
-	var/list/meat = list("chicken", "lizard", "corgi", "monkey", "goat", "fly", "xenomorph", "human", "walrus", "wendigo", "bear", "clown", "turkey", "pork", "carp", "crab", "mimic", "mystery")
-	var/list/qualifier = list("synthetic", "organic", "bio", "diet", "sugar-free", "paleolithic", "homeopathic", "recycled", "reclaimed", "vat-grown")
+/datum/industry/consumer/generateProductName(company as text)
+	var/list/meat /*: list(text) */ = list("chicken", "lizard", "corgi", "monkey", "goat", "fly", "xenomorph", "human", "walrus", "wendigo", "bear", "clown", "turkey", "pork", "carp", "crab", "mimic", "mystery")
+	var/list/qualifier /*: list(text) */ = list("synthetic", "organic", "bio", "diet", "sugar-free", "paleolithic", "homeopathic", "recycled", "reclaimed", "vat-grown")
 	return "The [pick(qualifier)] [pick(meat)] meat product line. "
 
 /datum/industry/mining
@@ -218,9 +218,9 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 		"jobs" = list("shaft miners", "drill operators", "mining foremen")
 	)
 
-/datum/industry/mining/generateProductName(company)
-	var/list/equipment = list("drill", "pickaxe", "shovel", "jackhammer", "mini-pickaxe", "power hammer", "power gloves", "power armor", "hardsuit", "kinetic accelerator", "resonator", "oxygen tank", "emergency bike horn")
-	var/list/material = list("mauxite", "pharosium", "molitz", "adamantium", "mithril", "cobryl", "bohrum", "claretine", "viscerite", "syreline", "cerenkite", "plasmastone", "gold", "koshmarite", "phoron", "carbon dioxide", "powered")
+/datum/industry/mining/generateProductName(company as text)
+	var/list/equipment /*: list(text) */ = list("drill", "pickaxe", "shovel", "jackhammer", "mini-pickaxe", "power hammer", "power gloves", "power armor", "hardsuit", "kinetic accelerator", "resonator", "oxygen tank", "emergency bike horn")
+	var/list/material /*: list(text) */ = list("mauxite", "pharosium", "molitz", "adamantium", "mithril", "cobryl", "bohrum", "claretine", "viscerite", "syreline", "cerenkite", "plasmastone", "gold", "koshmarite", "phoron", "carbon dioxide", "powered")
 	return "The [pick(material)] [pick(equipment)]. "
 
 /datum/industry/defense
@@ -231,7 +231,7 @@ TYPE_TABLE(/datum/industry/agriculture, industry_title_templates_ooc, list(	"%co
 		"jobs" = list("security officers", "government officials", "soldiers", "weapons engineers")
 	)
 
-/datum/industry/defense/generateProductName(company)
-	var/list/equipment = list("energy gun", "laser gun", "machine gun", "grenade", "stun baton", "artillery", "bomb", "attack drone", "missile", "chem sprayer")
-	var/list/material = list("bluespace", "stealth", "heat-seeking", "crime-seeking", "wide-range", "bioterror", "auto-reloading", "smart", "sentient", "rapid-fire", "species-targeting", "mass-market", "perpetual-motion", "nuclear", "fission", "fusion")
+/datum/industry/defense/generateProductName(company as text)
+	var/list/equipment /*: list(text) */ = list("energy gun", "laser gun", "machine gun", "grenade", "stun baton", "artillery", "bomb", "attack drone", "missile", "chem sprayer")
+	var/list/material /*: list(text) */ = list("bluespace", "stealth", "heat-seeking", "crime-seeking", "wide-range", "bioterror", "auto-reloading", "smart", "sentient", "rapid-fire", "species-targeting", "mass-market", "perpetual-motion", "nuclear", "fission", "fusion")
 	return "The [pick(material)] [pick(equipment)]. "

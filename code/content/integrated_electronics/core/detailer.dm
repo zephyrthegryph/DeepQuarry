@@ -5,7 +5,7 @@
 	icon_state = "detailer"
 	w_class = ITEMSIZE_SMALL
 	var/detail_color = COLOR_ASSEMBLY_WHITE as text
-	var/static/list/color_list = list(
+	var/static/list/color_list = list( //: list(text = text)
 		"dark gray" = COLOR_ASSEMBLY_BLACK,
 		"machine gray" = COLOR_ASSEMBLY_BGRAY,
 		"white" = COLOR_ASSEMBLY_WHITE,
@@ -29,15 +29,15 @@
 	look.overlay(look_appearance('icons/obj/integrated_electronics/electronic_tools.dmi', "detailer-color", color = detail_color))
 
 /obj/item/integrated_electronics/detailer/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text = text)|text) */ = list()
 	data["detail_color"] = detail_color
 	data["color_list"] = color_list
 	return data
 
-/obj/item/integrated_electronics/detailer/proc/ui_act_change_color(datum/act/op/A, color)
+/obj/item/integrated_electronics/detailer/proc/ui_act_change_color(datum/act/op/A, color as text) as num
 	if(!(color in color_list))
 		return // to prevent href exploits causing runtimes
-	set_detail_color(color_list[color])
+	set_detail_color(text_or_null(color_list[color]))
 	return TRUE
 
 CAPABILITIES(/obj/item/integrated_electronics/detailer)
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/integrated_electronics/detailer)
 	without("ui_open")
 	op("change_color", ui_act("change_color", arg("color", schema_text(4096))), then(PROC_REF(ui_act_change_color)))
 
-/obj/item/integrated_electronics/detailer/proc/detailer_controls_requested(datum/act/op/A)
+/obj/item/integrated_electronics/detailer/proc/detailer_controls_requested(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 

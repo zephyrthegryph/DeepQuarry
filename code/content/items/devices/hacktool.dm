@@ -5,8 +5,8 @@
 	var/full_override = FALSE as num	//can we override door bolts too? defaults to false for event/safety reasons
 
 	var/in_hack_mode = 0 as num
-	var/list/known_targets
-	var/static/list/supported_types = list(/obj/machinery/door/airlock,/obj/structure/closet/crate/secure,/obj/structure/closet/secure_closet)
+	var/list/known_targets //: list(text = num)
+	var/static/list/supported_types = list(/obj/machinery/door/airlock,/obj/structure/closet/crate/secure,/obj/structure/closet/secure_closet) //: list(path)
 	var/datum/tgui_state/default/must_hack/hack_state
 
 /obj/item/multitool/hacktool/override
@@ -15,7 +15,7 @@
 	full_override = TRUE
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/multitool/hacktool/proc/roll_max_known_targets(datum/roller/R)
+/obj/item/multitool/hacktool/proc/roll_max_known_targets(datum/roller/R) as num
 	return 5 + R.number(1, 3)
 
 CAPABILITIES(/obj/item/multitool/hacktool)
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 
 // known_targets is a relation list (newest last): the framework drops a target when it dies.
 
-/obj/item/multitool/hacktool/proc/screwdriver_used(datum/act/op/A)
+/obj/item/multitool/hacktool/proc/screwdriver_used(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	in_hack_mode = !in_hack_mode
 	playsound(src, sounds_of(tool).use, 50, 1)
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 			D.close()
 	return 1
 
-/obj/item/multitool/hacktool/proc/attempt_hack(mob/user, atom/target)
+/obj/item/multitool/hacktool/proc/attempt_hack(mob/user, atom/target) as num
 	if(op_claimed(src))
 		to_chat(user, span_warning("You are already hacking!"))
 		return 0
@@ -106,15 +106,15 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 		return 0 // the hack is under way; the door is handled when it lands
 
 /// How long the hack takes, rolled when it was started.
-/obj/item/multitool/hacktool/proc/hack_wait(datum/act/op/A)
+/obj/item/multitool/hacktool/proc/hack_wait(datum/act/op/A) as num
 	return A.arg("time")
 
 /// The hack was cut short.
-/obj/item/multitool/hacktool/proc/hack_airlock_failed(datum/act/op/A)
+/obj/item/multitool/hacktool/proc/hack_airlock_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("Your hacking attempt failed!"))
 
 /// The airlock hack landed: remember the door and act on it as a hacked target.
-/obj/item/multitool/hacktool/proc/hack_airlock_done(datum/act/op/A)
+/obj/item/multitool/hacktool/proc/hack_airlock_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/door/airlock/D = A.arg("door")
 	if(QDELETED(D))
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 	afterattack(D, user)
 	return OP_OK
 
-/obj/item/multitool/hacktool/proc/attempt_hack_timed_done(datum/act/op/A)
+/obj/item/multitool/hacktool/proc/attempt_hack_timed_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/structure/closet/locker = A.arg("locker")
 	if(QDELETED(locker))
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 	play_sfx(locker, SFX_MACHINES_CLICK, 0.3, extrarange = -3)
 	return OP_OK
 
-/obj/item/multitool/hacktool/proc/sanity_check()
+/obj/item/multitool/hacktool/proc/sanity_check() as null
 	if(max_known_targets < 1) set_max_known_targets(1)
 	// Cut away the oldest items if the capacity has been reached
 	while(length(known_targets) > max_known_targets)
@@ -150,11 +150,11 @@ CAPABILITIES(/obj/item/multitool/hacktool)
 CAPABILITIES(/datum/tgui_state/default/must_hack)
 	ref_one(nameof(hacktool), /obj/item/multitool/hacktool)
 
-/datum/tgui_state/default/must_hack/New(hacktool)
+/datum/tgui_state/default/must_hack/New(hacktool /*: /datum */)
 	rel_set(src, nameof(hacktool), hacktool)
 	..()
 
-/datum/tgui_state/default/must_hack/can_use_topic(src_object, mob/user)
+/datum/tgui_state/default/must_hack/can_use_topic(src_object /*: /datum */, mob/user)
 	if(!hacktool() || !hacktool().in_hack_mode || !(src_object in hacktool().known_targets))
 		return STATUS_CLOSE
 	return ..()

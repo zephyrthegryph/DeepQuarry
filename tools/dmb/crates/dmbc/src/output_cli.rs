@@ -78,7 +78,9 @@ pub fn write_compile(path: &Path, outcome: &BuildOutcome) -> io::Result<()> {
         output_project,
         store,
         ..
-    } = outcome;
+    } = outcome else {
+        return Err(io::Error::other("live reload did not publish a canonical pair"));
+    };
     check_lengths(pair)?;
     write_unique(
         path,

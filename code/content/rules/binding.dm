@@ -17,7 +17,7 @@ CAPABILITIES_PART(/datum, rules)
 /// ---- Lifecycle (L2) ----
 /// Subscribes `A`'s rules. /atom/on_materialize() calls it. Types whose rules
 /// all watch the heat node wait for their first heat body (`force` skips that).
-/proc/rules_on_materialize(atom/A, force = FALSE as num)
+/proc/rules_on_materialize(atom/A, force = FALSE as num) as /datum/rule_binding
 	var/list/rules = rules_for_type(A.type)
 	if(!rules || (!force && rules_heat_deferred(A.type)))
 		return
@@ -31,7 +31,7 @@ CAPABILITIES_PART(/datum, rules)
 
 /// `A` just got a heat body (/atom/create_heat_body()): subscribe its deferred
 /// rules, or move its existing heat watches onto the body.
-/proc/rules_heat_body_created(atom/A)
+/proc/rules_heat_body_created(atom/A) as null
 	if(QDELETED(A) || !(A.flags & ATOM_MATERIALIZED))
 		return
 	// Existing bindings' node watches follow the body themselves.
@@ -44,18 +44,18 @@ CAPABILITIES_PART(/datum, rules)
 		binding.fire_holding()
 
 /// Drops `A`'s subscriptions. /atom/on_dematerialize() calls it.
-/proc/rules_on_dematerialize(atom/A)
+/proc/rules_on_dematerialize(atom/A) as null
 	if(rule_binding_of(A))
 		own_clear(A, nameof(/datum::rule_binding), OWN_DELETE)
 
 /// A DM-owned property of `thing` changed: publish its key if anything subscribed.
-/proc/rules_publish(datum/thing, key_kind)
+/proc/rules_publish(datum/thing, key_kind as num) as null
 	var/datum/rule_binding/binding = rule_binding_of(thing)
 	if(binding?.key_subs && (key_kind in binding.table.key_kinds))
 		rx_publish(binding, key_kind)
 
 /// The node handle for (thing, property), created by `provider` when given.
-/proc/rule_node(datum/thing, property, datum/property_provider/domain/provider)
+/proc/rule_node(datum/thing, property as text, datum/property_provider/domain/provider) as /datum/rx_node
 	var/datum/rule_binding/binding = rule_binding_of(thing)
 	if(!binding)
 		return null
@@ -71,7 +71,7 @@ CAPABILITIES_PART(/datum, rules)
 
 /// The shared binding table for a rule list. rules_for_type() returns one
 /// cached list per type, so every object of a type shares one table.
-/proc/rule_table_for(list/rules)
+/proc/rule_table_for(list/rules) as /datum/rule_type_table
 	var/static/list/cache = list() // ALLOW(cache): keyed by rule list identity; lists are not valid CACHED keys
 	var/datum/rule_type_table/table = cache[rules]
 	if(!table)
@@ -83,13 +83,13 @@ CAPABILITIES_PART(/datum, rules)
 /// their triggers can subscribe. Immutable after New(); never deleted.
 /datum/rule_type_table
 	/// Shared rule list (rules_for_type()).
-	var/list/rules
+	var/list/rules //: list(path = /datum/rule)
 	var/count = 0 as num
 	/// Every key kind a trigger of these rules watches. Publishing a kind no
 	/// live watch reads is a cheap no-op.
-	var/list/key_kinds
+	var/list/key_kinds //: list(num)
 
-/datum/rule_type_table/New(list/rules)
+/datum/rule_type_table/New(list/rules /*: list(path = /datum/rule) */)
 	..()
 	src.rules = rules
 	count = length(rules)
@@ -118,20 +118,20 @@ CAPABILITIES_PART(/datum, rules)
 	/// Bit per rule: fired at least once.
 	var/fired = 0 as num
 	/// Flat [rule index, token, rule index, token, ...] for every live subscription.
-	var/list/tokens
+	var/list/tokens //: list(/datum/sense_sub/heat|num|text)
 	/// Per rule, for a hold_for rule: the deciseconds of holding still to go while its count is paused (null before it first holds), or RULE_HOLD_SPENT once it
 	/// fired this spell. While the condition holds the wake at the hold time is the binding's keyed kernel timer "hold:N" (N the rule index) and this stays as it was.
-	var/list/hold_left
+	var/list/hold_left //: list(num)
 	/// property -> heat node handle (the owner's heat body, while it has one).
-	var/list/nodes
+	var/list/nodes //: list(text = /datum/rx_node)
 	/// DM-owned key kind (text) -> live subscriptions of this binding's rules to it, or null: rx_on_key() and rx_cancel() keep it.
-	var/list/key_subs
+	var/list/key_subs //: list(text = num)
 	/// TRUE while a merged key wake is waiting for its tick.
 	var/key_wake_pending = FALSE as num
 	/// Every world watch made for this binding (rx_*), deleted with it.
 	/// Deleted by Destroy() (rx_clear()), not by the lifecycle's owned-var pass: it is a
 	/// plain list, and qdel() refuses lists.
-	var/list/world_watches
+	var/list/world_watches //: list(/datum|text|num)
 
 CAPABILITIES(/datum/rule_binding)
 	ref_one(nameof(owner))
@@ -169,10 +169,10 @@ CAPABILITIES(/datum/rule_binding)
 	rx_clear(src)
 
 /// Shared rule list (tests and diagnostics).
-/datum/rule_binding/proc/rule_list()
+/datum/rule_binding/proc/rule_list() as /list /*returns: list(path = /datum/rule)*/
 	return table.rules
 
-/datum/rule_binding/proc/active_count()
+/datum/rule_binding/proc/active_count() as num
 	. = 0
 	for(var/i in 1 to table.count)
 		if(live & RULE_BIT(i))
@@ -181,8 +181,8 @@ CAPABILITIES(/datum/rule_binding)
 /// Subscribe rule i's triggers, adding its tokens to `tokens`. Returns FALSE,
 /// subscribing nothing, if the owner can't have this rule (a threshold level
 /// it doesn't have).
-/datum/rule_binding/proc/subscribe(i, datum/rule/rule)
-	var/list/out = list()
+/datum/rule_binding/proc/subscribe(i as num, datum/rule/rule) as num
+	var/list/out /*: list(/datum/sense_sub/heat|null|text) */ = list()
 	for(var/datum/rule_trigger/trigger as anything in rule.triggers)
 		switch(trigger.kind)
 			if(RULE_TRIGGER_THRESHOLD)
@@ -218,16 +218,16 @@ CAPABILITIES(/datum/rule_binding)
 		if(!tokens)
 			tokens = list()
 		tokens += i
-		tokens += token
+		LAZYADD(tokens, token)
 	return TRUE
 
-/datum/rule_binding/proc/cancel_all(list/out)
+/datum/rule_binding/proc/cancel_all(list/out /*: list(/datum/sense_sub/heat|null|text) */) as null
 	for(var/token in out)
 		rx_cancel(src, token)
 	return null
 
 /// Drop rule i's subscriptions and hold model.
-/datum/rule_binding/proc/drop(i)
+/datum/rule_binding/proc/drop(i as num) as null
 	if(live & RULE_BIT(i))
 		live &= ~RULE_BIT(i)
 		for(var/pos = length(tokens) - 1, pos >= 1, pos -= 2)
@@ -241,45 +241,45 @@ CAPABILITIES(/datum/rule_binding)
 		cancel_after(src, "hold:[i]")
 		hold_left[i] = null
 
-/datum/rule_binding/proc/check(datum/rule/rule)
+/datum/rule_binding/proc/check(datum/rule/rule) as num
 	return rule.compiled_condition.holds(owner) ? TRUE : FALSE
 
 /// Whether the owner is still here; a binding whose owner is gone deletes itself.
-/datum/rule_binding/proc/resolve()
+/datum/rule_binding/proc/resolve() as num
 	if(!owner || QDELETED(owner))
 		spent(src)
 		return FALSE
 	return TRUE
 
 /// A DM-owned key of this binding was published: one merged re-evaluation on the next tick.
-/datum/rule_binding/proc/key_published(kind)
+/datum/rule_binding/proc/key_published(kind as num) as null
 	if(key_wake_pending || !key_subs?["[kind]"])
 		return
 	key_wake_pending = TRUE
 	after(src, 1 TICK, TYPE_PROC_REF(/datum/rule_binding, key_wake))
 
-/datum/rule_binding/proc/key_wake()
+/datum/rule_binding/proc/key_wake() as null
 	key_wake_pending = FALSE
 	rule_wake(RX_REASON_KEY, null)
 
-/datum/rule_binding/rule_wake(reason, source)
+/datum/rule_binding/rule_wake(reason as num, source)
 	if(!resolve())
 		return
 	evaluate()
 
 /// Forget the baseline and evaluate: every rule whose condition holds fires.
-/datum/rule_binding/proc/fire_holding()
+/datum/rule_binding/proc/fire_holding() as null
 	holding = 0
 	evaluate()
 
 /// Look at every live rule: fire on false -> true edges, run exits on true -> false.
-/datum/rule_binding/proc/evaluate()
+/datum/rule_binding/proc/evaluate() as null
 	if(!resolve())
 		return
 	evaluate_rules()
 
-/datum/rule_binding/proc/evaluate_rules()
-	var/list/rules = table.rules
+/datum/rule_binding/proc/evaluate_rules() as null
+	var/list/rules /*: list(path = /datum/rule) */ = table.rules
 	for(var/i in 1 to table.count)
 		if(QDELETED(owner) || QDELETED(src))
 			return
@@ -303,7 +303,7 @@ CAPABILITIES(/datum/rule_binding)
 
 /// hold_for: the condition has to hold for hold_for deciseconds before the rule fires. The time held is counted while the condition holds and
 /// kept while it does not (it pauses): a keyed kernel timer wakes the binding when the rest of the hold time has run, and pausing keeps what is left of it.
-/datum/rule_binding/proc/update_hold(i, datum/rule/rule, now)
+/datum/rule_binding/proc/update_hold(i as num, datum/rule/rule, now as num) as null
 	if(!hold_left)
 		hold_left = new /list(table.count)
 	var/key = "hold:[i]"
@@ -330,14 +330,14 @@ CAPABILITIES(/datum/rule_binding)
 	after(src, left, PROC_REF(hold_done), key = key, with = list(i))
 
 /// The hold time of rule i has run with its condition holding: it fires.
-/datum/rule_binding/proc/hold_done(i)
+/datum/rule_binding/proc/hold_done(i as num) as null
 	if(!resolve())
 		return
 	hold_left[i] = RULE_HOLD_SPENT
 	fire(i)
 
-/datum/rule_binding/proc/fire(i)
-	var/list/rules = table.rules
+/datum/rule_binding/proc/fire(i as num) as null
+	var/list/rules /*: list(path = /datum/rule) */ = table.rules
 	var/datum/rule/rule = rules[i]
 	fired |= RULE_BIT(i)
 	if(rule.once)
@@ -350,12 +350,12 @@ CAPABILITIES(/datum/rule_binding)
 #undef RULE_BINDING_MAX_RULES
 
 /// A small step past `level`, for strict comparisons and test inputs.
-/proc/rule_epsilon(level)
+/proc/rule_epsilon(level as num) as num
 	return max(abs(level) * 0.0001, 0.0001)
 
 // ---- Data transforms ----
 
-/proc/rule_apply_transform(atom/thing, list/ops)
+/proc/rule_apply_transform(atom/thing, list/ops) as null
 	for(var/list/op in ops)
 		if(QDELETED(thing))
 			return
@@ -366,7 +366,8 @@ CAPABILITIES(/datum/rule_binding)
 					stack_trace("rule transform sets [var_name] on [thing.type], which is not saved state")
 					continue
 				if(var_name == OP_KEY_CAP_STATE)
-					capability_runtime(thing).bits = op[3]
+					var/datum/capability_runtime/runtime = capability_runtime(thing)
+					runtime.set_var_by_name(nameof(/datum/capability_runtime::bits), op[3])
 				else
 					thing.set_var_by_name(var_name, op[3])
 			if(RULE_OP_SWAP)

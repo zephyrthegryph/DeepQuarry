@@ -129,7 +129,7 @@
 
 /// The old armour stage's average share kept of a hit: armour less
 /// penetration, then every outcome of rand(-spread, spread) equally likely.
-/datum/unit_test/proc/old_armor_kept(points, penetration)
+/datum/unit_test/proc/old_armor_kept(points as num, penetration as num) as num
 	var/armor = penetration >= 100 ? 0 : clamp(points - penetration, 0, 100)
 	if(armor <= 0)
 		return 1
@@ -142,9 +142,9 @@
 
 /// The one sharp-to-blunt rule, and injure()'s armour stage using it.
 /datum/unit_test/armor_sharp_to_blunt
-	var/landed_kind
+	var/landed_kind //: num|text|null
 
-/datum/unit_test/armor_sharp_to_blunt/proc/on_explained(datum/act/notice/N)
+/datum/unit_test/armor_sharp_to_blunt/proc/on_explained(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injury_explained/event = N
 	landed_kind = event.landed_kind

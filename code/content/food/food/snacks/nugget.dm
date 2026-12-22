@@ -8,7 +8,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/nugget)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 4)))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/food/snacks/nugget/proc/roll_look(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/nugget/proc/roll_look(datum/roller/R) as text
 	var/shape = R.choose(list("lump", "star", "lizard", "corgi"))
 	desc = "A chicken nugget vaguely shaped like a [shape]."
 	return "nugget_[shape]"

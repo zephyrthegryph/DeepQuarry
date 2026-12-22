@@ -1,7 +1,7 @@
 
 /mob
 	var/track_blood = 0 as num
-	var/list/feet_blood_DNA
+	var/list/feet_blood_DNA //: list(text = text)
 	var/feet_blood_color as text|null
 
 /obj/item/clothing/gloves
@@ -55,21 +55,21 @@ MSG_DEF_SELF(rag/cant_smother, "You can't smother this creature.")
 MSG_DEF_SELF(rag/dry, "The rag is dry!")
 
 /// What the rag is called follows what it holds and whether it burns.
-/obj/item/reagent_containers/glass/rag/proc/name_refreshed(datum/act/A)
+/obj/item/reagent_containers/glass/rag/proc/name_refreshed(datum/act/A) as num
 	update_name()
 	return OP_OK
 
 /// What a person reads when they look from two tiles: what is in it (a glass container says it through its capability; a rag is not one).
 /obj/item/reagent_containers/glass/rag/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		if(reagents && reagents.reagent_list.len)
 			. += span_notice("It contains [reagents.total_volume] units of liquid.")
 		else
 			. += span_notice("It is empty.")
 
 /// Used in hand while it burns: it is stamped out.
-/obj/item/reagent_containers/glass/rag/proc/stamped_out(datum/act/op/A)
+/obj/item/reagent_containers/glass/rag/proc/stamped_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_warning("You stamp out %T%.")), MSG_OTHERS(span_warning("%U% stamps out %T%.")))
 	user.unEquip(src)
@@ -77,12 +77,12 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	return OP_OK
 
 /// A lit flame held to it: it catches if it is soaked in something that burns.
-/obj/item/reagent_containers/glass/rag/proc/lit_by_flame(datum/act/op/A)
+/obj/item/reagent_containers/glass/rag/proc/lit_by_flame(datum/act/op/A) as num
 	light_with(A.held, A.actor)
 	return OP_OK
 
 /// A flame held to it (by a hand, or by the bottle it is stuffed in).
-/obj/item/reagent_containers/glass/rag/proc/light_with(obj/item/flame/F, mob/user)
+/obj/item/reagent_containers/glass/rag/proc/light_with(obj/item/flame/F, mob/user) as null
 	if(!rag_lit && F.lit)
 		ignite()
 		if(rag_lit)
@@ -92,7 +92,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	update_name()
 	return
 
-/obj/item/reagent_containers/glass/rag/proc/update_name()
+/obj/item/reagent_containers/glass/rag/proc/update_name() as null
 	if(rag_lit)
 		name = "burning [initial(name)]"
 	else if(reagents.total_volume)
@@ -106,11 +106,11 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	look.state(rag_lit ? "raglit" : "rag")
 
 /// How long it takes to wring it out over the floor: five deciseconds a unit.
-/obj/item/reagent_containers/glass/rag/proc/wring_floor_time(datum/act/A)
+/obj/item/reagent_containers/glass/rag/proc/wring_floor_time(datum/act/A) as num
 	return reagents.total_volume * 5
 
 /// Wrung out over the floor under the one wringing.
-/obj/item/reagent_containers/glass/rag/proc/wrung_out(datum/act/op/A)
+/obj/item/reagent_containers/glass/rag/proc/wrung_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.loc || !reagents.total_volume)
 		return OP_REFUSED
@@ -120,15 +120,15 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	return OP_OK
 
 /// Used on a person: it will wipe them (a wait) unless it burns or the mouth is aimed at.
-/obj/item/reagent_containers/glass/rag/proc/rub_wipes(mob/user)
+/obj/item/reagent_containers/glass/rag/proc/rub_wipes(mob/user) as num
 	return !rag_lit && hud_of(user)?.zone_sel?.selecting != O_MOUTH && !!reagents.total_volume
 
-/obj/item/reagent_containers/glass/rag/proc/rub_wait(datum/act/A)
+/obj/item/reagent_containers/glass/rag/proc/rub_wait(datum/act/A) as num
 	var/datum/act/op/O = A
 	return rub_wipes(O.actor) ? 3 SECONDS : 0
 
 /// The one who begins to wipe somebody is seen to.
-/obj/item/reagent_containers/glass/rag/proc/rub_begins(datum/act/A)
+/obj/item/reagent_containers/glass/rag/proc/rub_begins(datum/act/A) as null
 	var/datum/act/op/O = A
 	if(rub_wipes(O.actor))
 		act_message(O.actor, O.target, others = "%U% starts to wipe %T% with [src].")
@@ -136,11 +136,11 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	return null
 
 /// needs: a rag that does not burn can wipe them, or smother them when the mouth is aimed at (a human with a clear face, and the rag wet).
-/obj/item/reagent_containers/glass/rag/proc/rub_possible(datum/act/op/A)
+/obj/item/reagent_containers/glass/rag/proc/rub_possible(datum/act/op/A) /*returns: text|path*/
 	if(rag_lit)
 		return null
 	var/mob/living/target = A.target
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(hud_of(user)?.zone_sel?.selecting == O_MOUTH)
 		if(!ishuman(target)) //Added this since player species process reagents in majority of cases.
 			return MSG(rag/cant_smother)
@@ -155,7 +155,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	return null
 
 /// Used on a person: it sets them alight if it burns, smothers them if the mouth is aimed at, else wipes them.
-/obj/item/reagent_containers/glass/rag/proc/rubbed(datum/act/op/A)
+/obj/item/reagent_containers/glass/rag/proc/rubbed(datum/act/op/A) as num
 	var/mob/living/target = A.target
 	var/mob/living/user = A.actor
 	if(rag_lit) //Check if rag is on fire, if so igniting them and stopping.
@@ -183,18 +183,18 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 	return OP_OK
 
 /// Heat behaviour rule: a soaked rag lights at 50 C.
-/obj/item/reagent_containers/glass/rag/proc/rule_ignite_rag(datum/rule/rule)
+/obj/item/reagent_containers/glass/rag/proc/rule_ignite_rag(datum/rule/rule) as null
 	ignite()
 
 /// Heat behaviour rule: at 900 C the rag burns to ash and feeds the fire.
-/obj/item/reagent_containers/glass/rag/proc/rule_ash(datum/rule/rule)
+/obj/item/reagent_containers/glass/rag/proc/rule_ash(datum/rule/rule) as null
 	var/turf/T = get_turf(src)
 	T?.feed_lingering_fire(0.1)
 	new /obj/effect/decal/cleanable/ash(T)
 	destroyed(src, null, BURN)
 
 //rag must have a minimum of 2 units welder fuel or ehtanol based reagents and at least 80% of the reagents must so.
-/obj/item/reagent_containers/glass/rag/proc/can_ignite()
+/obj/item/reagent_containers/glass/rag/proc/can_ignite() as num
 	var/fuel
 	if(reagents.get_reagent_amount(REAGENT_ID_FUEL))
 		fuel += reagents.get_reagent_amount(REAGENT_ID_FUEL)
@@ -205,7 +205,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 
 	return (fuel >= 2 && fuel >= reagents.total_volume*0.8)
 
-/obj/item/reagent_containers/glass/rag/proc/ignite()
+/obj/item/reagent_containers/glass/rag/proc/ignite() as null
 	if(rag_lit)
 		return
 	if(!can_ignite())
@@ -236,7 +236,7 @@ MSG_DEF_SELF(rag/dry, "The rag is dry!")
 		replace_with(src, /obj/effect/decal/cleanable/ash)
 	update_name()
 
-/obj/item/reagent_containers/glass/rag/proc/rag_step(datum/act/timer/A)
+/obj/item/reagent_containers/glass/rag/proc/rag_step(datum/act/timer/A) as null
 	if(!can_ignite())
 		visible_message(span_warning("\The [src] burns out."))
 		extinguish()

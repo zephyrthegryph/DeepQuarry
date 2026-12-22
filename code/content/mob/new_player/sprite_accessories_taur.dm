@@ -69,13 +69,13 @@
 	ridden().visible_message(span_notice("[M] stops riding [ridden()]!"))
 
 //Hoooo boy.
-/datum/riding/taur/get_offsets(pass_index) // list(dir = x, y, layer)
+/datum/riding/taur/get_offsets(pass_index as num) // list(dir = x, y, layer)
 	var/mob/living/L = ridden()
 	var/scale_x = L.icon_scale_x * L.size_multiplier
 	var/scale_y = L.icon_scale_y * L.size_multiplier
 	var/scale_difference = (L.size_multiplier - rider_size) * 10
 
-	var/list/values = list(
+	var/list/values /*: list(text = list(num)) */ = list(
 		"[NORTH]" = list(0, 8*scale_y + scale_difference, ABOVE_MOB_LAYER),
 		"[SOUTH]" = list(0, 8*scale_y + scale_difference, BELOW_MOB_LAYER),
 		"[EAST]" = list(-10*scale_x, 8*scale_y + scale_difference, ABOVE_MOB_LAYER),
@@ -88,7 +88,7 @@
 	drag_buckle = FALSE
 	can_buckle = TRUE
 
-/mob/living/carbon/human/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+/mob/living/carbon/human/buckle_mob(mob/living/M, authority /*: num|/datum/authority_grant */ = null, check_loc = TRUE as num)
 	if(authority_skips(authority, SKIP_REQUIREMENTS))
 		return ..() // Skip our checks
 	if(is_incorporeal(src) || is_incorporeal(M))
@@ -120,7 +120,7 @@
 		riding_datum.rider_size = M.size_multiplier
 		src?.buckled_mob_list()[M] = "riding"
 
-/mob/living/carbon/human/proc/taur_mount(mob/living/M)
+/mob/living/carbon/human/proc/taur_mount(mob/living/M) as null
 	set name = "Taur Mount/Dismount"
 	set desc = "Let people ride on you."
 
@@ -136,7 +136,7 @@
 	if(buckle_mob(M))
 		visible_message(span_notice("[M] starts riding [name]!"))
 
-/mob/living/carbon/human/unarmed_touch(mob/living/user, stance = I_HELP)
+/mob/living/carbon/human/unarmed_touch(mob/living/user, stance = I_HELP as text)
 	if(LAZYLEN(src?.buckled_mob_list()) && riding_datum)
 		//We're getting off!
 		if(user in src?.buckled_mob_list())

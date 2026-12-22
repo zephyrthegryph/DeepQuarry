@@ -4,8 +4,8 @@
 //
 /datum/event/supply_demand
 	var/my_department = "Supply Division" as text
-	var/list/required_items
-	var/end_time
+	var/list/required_items //: list(/datum/supply_demand_order)
+	var/end_time as num|null
 	announceWhen = 1
 	startWhen = 2
 	endWhen = 1800 // Aproximately 1 hour in master controller ticks, refined by end_time
@@ -21,7 +21,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 	registry_join(REGISTRY_DEMAND_EVENTS, src)
 	// Decide what items are requried!
 	// We base this on what departmets are most active, excluding departments we don't have
-	var/list/notHaveDeptList = GLOB.metric.departments.Copy()
+	var/list/notHaveDeptList /*: list(text) */ = GLOB.metric.departments.Copy()
 	notHaveDeptList.Remove(list(DEPARTMENT_ENGINEERING, DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN))
 	var/deptActivity = GLOB.metric.assess_all_departments(severity * 2, notHaveDeptList)
 	for(var/dept in deptActivity)
@@ -75,7 +75,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 
 /datum/event/supply_demand/tick()
 	if(length(required_items) == 0)
-		endWhen = activeFor  // End early becuase we're done already!
+		set_endWhen(activeFor)  // End early becuase we're done already!
 
 /datum/event/supply_demand/end()
 	registry_leave(REGISTRY_DEMAND_EVENTS, src)
@@ -100,7 +100,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 /**
  * Event handler for when the shuttle emits /datum/notice/world_supply_shuttle_depart
  */
-/datum/event/supply_demand/proc/handle_supply_demand_sell_shuttle(datum/act/notice/A)
+/datum/event/supply_demand/proc/handle_supply_demand_sell_shuttle(datum/notice/world_supply_shuttle_depart/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/world_supply_shuttle_depart/event = A
 	var/list/area/supply_shuttle_areas = event.supply_shuttle_areas
@@ -111,7 +111,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 /**
  * Event Handler for responding to the supply shuttle arriving at centcom.
  */
-/datum/event/supply_demand/proc/handle_sold_shuttle(area/area_shuttle)
+/datum/event/supply_demand/proc/handle_sold_shuttle(area/area_shuttle) as null
 	var/match_found = 0;
 
 	for(var/atom/movable/MA in area_contents_of_type(area_shuttle, /atom/movable))
@@ -139,7 +139,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 /**
  * Helper method to check an item against the list of required_items.
  */
-/datum/event/supply_demand/proc/match_item(atom/I)
+/datum/event/supply_demand/proc/match_item(atom/I) as num
 	for(var/datum/supply_demand_order/meta in required_items)
 		var/quantity_before = meta.qty_need
 		if(meta.match_item(I))
@@ -163,7 +163,7 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
  * @param to_department - Name of department to deliver to, or null to send to all departments.
  * @return 1 if successful, 0 if couldn't send.
  */
-/datum/event/supply_demand/proc/send_console_message(message, to_department)
+/datum/event/supply_demand/proc/send_console_message(message as text, to_department as text) as null
 	for(var/obj/machinery/message_server/MS in world)
 		if(!MS.active) continue
 		MS.send_rc_message(to_department ? to_department : "All Departments", my_department, message, "", "", 2)
@@ -173,29 +173,29 @@ REGISTRY_MEMBERSHIP(/datum/event/supply_demand, REGISTRY_DEMAND_EVENTS)
 //
 
 /datum/supply_demand_order
-	var/name		// Name of the item
-	var/qty_orig // How much was requested
-	var/qty_need // How much we still need
+	var/name as text|null		// Name of the item
+	var/qty_orig /* How much was requested */ //: num|null
+	var/qty_need /* How much we still need */ //: num|null
 
-/datum/supply_demand_order/New(qty)
+/datum/supply_demand_order/New(qty as num)
 	if(qty) qty_orig = qty
 	qty_need = qty_orig
 
-/datum/supply_demand_order/proc/describe()
+/datum/supply_demand_order/proc/describe() as text
 	return "[name] - (Qty: [qty_need])"
 
-/datum/supply_demand_order/proc/match_item(atom/I)
+/datum/supply_demand_order/proc/match_item(atom/I) as num
 	return 0
 
 //
 // Request is for a physical thing
 //
 /datum/supply_demand_order/thing
-	var/type_path	// Type path of the item required
+	var/type_path	/* Type path of the item required */ //: path|null
 
-/datum/supply_demand_order/thing/New(qty, type_path) // type_path: the item's type path
+/datum/supply_demand_order/thing/New(qty, type_path /*: path */) // type_path: the item's type path
 	..()
-	var/atom/proto = type_path
+	var/atom/proto /*: path /atom */ = type_path
 	src.type_path = type_path
 	src.name = initial(proto.name)
 	if(!name)
@@ -286,8 +286,8 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 // Item choosing procs - Decide what supplies will be demanded!
 //
 
-/datum/event/supply_demand/proc/choose_food_items(differentTypes)
-	var/list/types = xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING).Copy()
+/datum/event/supply_demand/proc/choose_food_items(differentTypes as num) as null
+	var/list/types /*: list(/datum/xform) */ = xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING).Copy()
 	for(var/i in 1 to differentTypes)
 		var/datum/xform/R = pick(types)
 		types -= R // Don't pick the same thing twice
@@ -296,9 +296,9 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/thing(chosen_qty, chosen_path))
 	return
 
-/datum/event/supply_demand/proc/choose_chemistry_items(differentTypes)
+/datum/event/supply_demand/proc/choose_chemistry_items(differentTypes as num) as null
 	// Checking if they show up in health analyzer is good huristic for it being a drug
-	var/list/medicineReagents = list()
+	var/list/medicineReagents /*: list(/datum/reagent) */ = list()
 	for(var/datum/xform/CR as anything in xform_rules_in(MEDIUM_REAGENTS, REGIME_INSTANT))
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[CR.result]
 		if(R && R.scannable)
@@ -310,8 +310,8 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/reagent(chosen_qty, R))
 	return
 
-/datum/event/supply_demand/proc/choose_bar_items(differentTypes)
-	var/list/drinkReagents = list()
+/datum/event/supply_demand/proc/choose_bar_items(differentTypes as num) as null
+	var/list/drinkReagents /*: list(/datum/reagent) */ = list()
 	for(var/datum/xform/CR as anything in xform_rules_in(MEDIUM_REAGENTS, REGIME_INSTANT))
 		if(!ispath(CR.rule_type, /transformation/chem/instant/drinks))
 			continue
@@ -325,9 +325,9 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/reagent(chosen_qty, R))
 	return
 
-/datum/event/supply_demand/proc/choose_robotics_items(differentTypes)
+/datum/event/supply_demand/proc/choose_robotics_items(differentTypes as num) as null
 	// Do not make mechs dynamic, its too silly
-	var/list/types = list(
+	var/list/types /*: list(path) */ = list(
 		/obj/mecha/combat/durand,
 		/obj/mecha/combat/gygax,
 		/obj/mecha/medical/odysseus,
@@ -338,7 +338,7 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 		rel_add(src, nameof(required_items), new /datum/supply_demand_order/thing(rand(1, 2), T))
 	return
 
-/datum/event/supply_demand/proc/choose_atmos_items(differentTypes)
+/datum/event/supply_demand/proc/choose_atmos_items(differentTypes as num) as null
 	var/datum/gas_mixture/mixture = new
 	heat_set(mixture, T20C)
 	var/unpickedTypes = GLOB.gas_data.gases.Copy()
@@ -355,8 +355,8 @@ CAPABILITIES(/datum/supply_demand_order/gas)
 	rel_add(src, nameof(required_items), O)
 	return
 
-/datum/event/supply_demand/proc/choose_alloy_items(differentTypes)
-	var/list/types = xform_rules_in(MEDIUM_ORE_STOCK, REGIME_SMELTING).Copy()
+/datum/event/supply_demand/proc/choose_alloy_items(differentTypes as num) as null
+	var/list/types /*: list(/datum/xform) */ = xform_rules_in(MEDIUM_ORE_STOCK, REGIME_SMELTING).Copy()
 	for(var/i in 1 to differentTypes)
 		var/datum/xform/A = pick(types)
 		types -= A // Don't pick the same thing twice

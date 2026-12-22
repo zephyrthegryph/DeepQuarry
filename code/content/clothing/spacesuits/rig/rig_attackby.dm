@@ -1,6 +1,6 @@
 /// Four seconds with the module in the hand (rig_item() starts it once the suit has passed its checks).
-/obj/item/rig/proc/install_module_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/rig/proc/install_module_done(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/rig_module/mod = A.held
 	if(QDELETED(mod))
 		return OP_REFUSED
@@ -11,7 +11,7 @@
 	return OP_OK
 
 /// Old attackby: lock, install a tank, module or cell, or hand the item to a module.
-/obj/item/rig/proc/rig_item(datum/act/op/A)
+/obj/item/rig/proc/rig_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(user))
@@ -95,13 +95,13 @@
 	return OP_DECLINE
 
 /// A welder on the rig patches its chest piece.
-/obj/item/rig/proc/welder_used(datum/act/op/A)
-	var/obj/item/clothing/suit/space/space_chest = chest
-	if(!istype(space_chest))
+/obj/item/rig/proc/welder_used(datum/act/op/A) as num
+	if(!istype(chest, /obj/item/clothing/suit/space))
 		return OP_OK
+	var/obj/item/clothing/suit/space/space_chest = chest
 	return space_chest.welder_used(A)
 
-/obj/item/rig/proc/crowbar_used(datum/act/op/A)
+/obj/item/rig/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!open && locked)
 		to_chat(user, "The access panel is locked shut.")
@@ -111,7 +111,7 @@
 	return OP_OK
 
 /// A wirecutter or a multitool on the open rig opens its wires.
-/obj/item/rig/proc/wiring_used(datum/act/op/A)
+/obj/item/rig/proc/wiring_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!open)
 		to_chat(user, "You can't reach the wiring.")
@@ -119,7 +119,7 @@
 	wires_open(src, user)
 	return OP_OK
 
-/obj/item/rig/proc/wrench_used(datum/act/op/A)
+/obj/item/rig/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!open || !air_supply)
 		to_chat(user, open ? "There is no tank to remove." : "You can't reach the tank mount.")
@@ -131,15 +131,15 @@
 	return OP_OK
 
 /// A screwdriver on the open rig asks which mount to work, then which module to remove (maintenance_step()).
-/obj/item/rig/proc/screwdriver_used(datum/act/op/A)
+/obj/item/rig/proc/screwdriver_used(datum/act/op/A) as num
 	maintenance_step(A.actor, A.held)
 	return OP_OK
 
 /// One step of the screwdriver's maintenance: asks for the mount, then the module, and removes it once both are answered.
-/obj/item/rig/proc/maintenance_step(mob/user, obj/item/tool, answered_mount = null, answered_module = null)
+/obj/item/rig/proc/maintenance_step(mob/user, obj/item/tool, answered_mount = null, answered_module = null) as num
 	if(!open)
 		return ITEM_INTERACT_BLOCKING
-	var/list/current_mounts = list()
+	var/list/current_mounts /*: list(text) */ = list()
 	if(cell)
 		current_mounts += "cell"
 	if(length(installed_modules))
@@ -164,7 +164,7 @@
 		user.put_in_hands(cell)
 		rel_take(src, nameof(cell))
 		return ITEM_INTERACT_SUCCESS
-	var/list/possible_removals = list()
+	var/list/possible_removals /*: list(text = /obj/item/rig_module) */ = list()
 	for(var/obj/item/rig_module/module in installed_modules)
 		if(!module.permanent)
 			possible_removals[module.name] = module
@@ -188,14 +188,14 @@
 
 
 /// Old attack_hand: an electrified suit shocks whoever grabs it.
-/obj/item/rig/proc/rig_shock_hand(datum/act/op/A)
+/obj/item/rig/proc/rig_shock_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(electrified != 0)
 		if(shock(user)) //Handles removing charge from the cell, as well. No need to do that here.
 			return OP_OK
 	return OP_DECLINE
 
-/obj/item/rig/proc/on_emag(datum/act/op/A)
+/obj/item/rig/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!subverted)
 		set_req_access(null)
@@ -206,7 +206,7 @@
 		return OP_OK
 	return OP_DECLINE
 
-/obj/item/rig/proc/open_maintenance_request(mob/user, obj/item/tool, question, list/choices, mount_choice = null)
+/obj/item/rig/proc/open_maintenance_request(mob/user, obj/item/tool, question as text, list/choices, mount_choice = null) as null
 	var/original_client_ckey
 	if(istype(user, /client))
 		var/client/C = user
@@ -216,17 +216,18 @@
 		return
 	open_request(src, /datum/prompt/choice/rig_maintenance, PROC_REF(maintenance_chosen), answerer = user, captured_tool = tool, tool_expected = !isnull(tool), question = question, choices = choices, mount_choice = mount_choice, original_client_ckey = original_client_ckey)
 
-/obj/item/rig/proc/maintenance_chosen(datum/act/request/A)
+/obj/item/rig/proc/maintenance_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_maintenance_answer(A)
 	SStgui.update_uis(src)
 
-/obj/item/rig/proc/apply_maintenance_answer(datum/act/request/A)
+/obj/item/rig/proc/apply_maintenance_answer(datum/act/request/A) as num
 	var/datum/prompt/choice/rig_maintenance/request = A.request
 	if(request.captures_gone())
 		return
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	if(isnull(request.mount_choice))
 		return maintenance_step(user, request.captured_tool, A.answer.value)
 	return maintenance_step(user, request.captured_tool, request.mount_choice, A.answer.value)
@@ -236,8 +237,8 @@
 	timeout = 0
 	var/obj/item/captured_tool
 	var/tool_expected = FALSE as num
-	var/mount_choice
-	var/original_client_ckey
+	var/mount_choice //: num|text|null
+	var/original_client_ckey //: text|null
 
 CAPABILITIES(/datum/prompt/choice/rig_maintenance)
 	ref_one(nameof(captured_tool), /obj/item)
@@ -248,7 +249,7 @@ CAPABILITIES(/datum/prompt/choice/rig_maintenance)
 	rel_clear(src, nameof(captured_tool))
 	rel_set(src, nameof(captured_tool), tool)
 
-/datum/prompt/choice/rig_maintenance/proc/captures_gone()
+/datum/prompt/choice/rig_maintenance/proc/captures_gone() as num|text
 	return QDELETED(answerer) || (tool_expected && QDELETED(captured_tool)) || (original_client_ckey && !GLOB.directory[original_client_ckey])
 
 /datum/prompt/choice/rig_maintenance/recheck_extra()

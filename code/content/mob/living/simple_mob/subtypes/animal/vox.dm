@@ -31,29 +31,29 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 	status_flags = 0
 	max_oxy = 0
 
-	var/armour = null
-	var/amp = null
+	var/armour = null //: /obj/item|null
+	var/amp = null //: /obj/item|null
 	var/quills = 3 as num
 
 /mob/living/simple_mob/vox/armalis
 
-/mob/living/simple_mob/vox/armalis/on_death(gibbed)
+/mob/living/simple_mob/vox/armalis/on_death(gibbed as num)
 	. = ..()
 	var/turf/gloc = get_turf(loc)
 	act_message(src, null, MSG_SELF(span_warning("You feel your body rupture!")), MSG_OTHERS(span_bolddanger("%U% shudders violently and explodes!")))
 	gib()
 	explosion(gloc, -1, -1, 3, 5)
 
-/mob/living/simple_mob/vox/armalis/proc/fire_quill_ready(datum/act/op/A)
+/mob/living/simple_mob/vox/armalis/proc/fire_quill_ready(datum/act/op/A) /*returns: path*/
 	return quills > 0 ? null : MSG(req_silent)
 
-/mob/living/simple_mob/vox/armalis/proc/fire_quill_targets(datum/act/op/A)
-	var/list/targets = list()
-	for(var/mob/candidate in oview(world.view, src))
+/mob/living/simple_mob/vox/armalis/proc/fire_quill_targets(datum/act/op/A) as /list /*returns: list(text = /mob)*/
+	var/list/targets /*: list(text = /mob) */ = list()
+	for(var/mob/candidate in exterior_oview(world.view, src))
 		targets[candidate.name] = candidate
 	return targets
 
-/mob/living/simple_mob/vox/armalis/proc/fire_quill_op(datum/act/op/A)
+/mob/living/simple_mob/vox/armalis/proc/fire_quill_op(datum/act/op/A) as null
 	var/mob/target = fire_quill_targets(A)[A.step_value("target")]
 	if(!target)
 		return
@@ -69,19 +69,19 @@ CAPABILITIES(/mob/living/simple_mob/vox)
 
 	after(src, 10 SECONDS, PROC_REF(regrow_quill))
 
-/mob/living/simple_mob/vox/armalis/proc/message_mob()
+/mob/living/simple_mob/vox/armalis/proc/message_mob() as null
 	var/datum/armalis_commune_review/review = new
 	rel_set(review, nameof(review.actor), src)
 	review.start()
 
-/mob/living/simple_mob/vox/armalis/proc/message_mob_op(datum/act/op/A)
+/mob/living/simple_mob/vox/armalis/proc/message_mob_op(datum/act/op/A) as null
 	message_mob()
 
 /datum/armalis_commune_review
 	parent_type = /datum/prompt_workflow
 	var/mob/living/simple_mob/vox/armalis/actor
 	/// The chosen mob's getmobs() name, resolved again after the text is entered.
-	var/recipient
+	var/recipient //: json|path|/datum|/client|/file|list(/turf)|null
 
 CAPABILITIES(/datum/armalis_commune_review)
 	ref_one(nameof(actor), /mob/living/simple_mob/vox/armalis)
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/armalis_commune_review)
 	title = "Speak to creature"
 	question = "What would you like to say?"
 
-/datum/armalis_commune_review/proc/start()
+/datum/armalis_commune_review/proc/start() as null
 	if(QDELETED(actor))
 		retire()
 		return
@@ -109,10 +109,10 @@ CAPABILITIES(/datum/armalis_commune_review)
 		stack_trace("[type] start_step: [result.error]")
 		retire()
 
-/datum/armalis_commune_review/proc/start_step()
+/datum/armalis_commune_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/armalis_commune_target, PROC_REF(recipient_entered), answerer = actor, asker = actor)
 
-/datum/armalis_commune_review/proc/run_review_step(step, datum/act/request/A)
+/datum/armalis_commune_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	if(!A.answer || QDELETED(actor))
 		retire()
@@ -122,22 +122,22 @@ CAPABILITIES(/datum/armalis_commune_review)
 		stack_trace("Armalis commune step [step]: [result.error]")
 		retire()
 
-/datum/armalis_commune_review/proc/recipient_entered(datum/act/request/A)
+/datum/armalis_commune_review/proc/recipient_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(recipient_step), A)
 
-/datum/armalis_commune_review/proc/recipient_step(datum/act/request/A)
+/datum/armalis_commune_review/proc/recipient_step(datum/act/request/A) as null
 	recipient = A.answer.value
 	open_request(src, /datum/prompt/text/armalis_commune_text, PROC_REF(text_entered), answerer = actor, asker = actor)
 
-/datum/armalis_commune_review/proc/text_entered(datum/act/request/A)
+/datum/armalis_commune_review/proc/text_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(text_step), A)
 
-/datum/armalis_commune_review/proc/text_step(datum/act/request/A)
+/datum/armalis_commune_review/proc/text_step(datum/act/request/A) as null
 	actor.message_mob_answered(recipient, A.answer.value)
 	retire()
 
-/mob/living/simple_mob/vox/armalis/proc/message_mob_answered(recipient, text)
-	var/list/targets = getmobs()
+/mob/living/simple_mob/vox/armalis/proc/message_mob_answered(recipient, text as text) as null
+	var/list/targets /*: list(text = /atom) */ = getmobs()
 	var/mob/M = targets[recipient]
 	if(!M)
 		return
@@ -163,7 +163,7 @@ CAPABILITIES(/mob/living/simple_mob/vox/armalis)
 	immune_to_incapacitation()
 
 /// Old attackby: armour/amp fitting, and its own weapon resistance (never reaches the normal attack).
-/mob/living/simple_mob/vox/armalis/proc/armalis_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vox/armalis/proc/armalis_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -187,16 +187,16 @@ CAPABILITIES(/mob/living/simple_mob/vox/armalis)
 			if (combat_of(O).injury_kind == INJURY_PAIN)
 				damage = 0
 			injure(combat_of(O).injury_kind, damage, null, O)
-			for(var/mob/M in viewers(src, null))
+			for(var/mob/M in exterior_viewers(src, null))
 				if ((M.client && !( M.blinded )))
 					M.show_message(span_danger("[src] has been attacked with the [O] by [user]. "))
 		else
-			for(var/mob/M in viewers(src, null))
+			for(var/mob/M in exterior_viewers(src, null))
 				if ((M.client && !( M.blinded )))
 					M.show_message(span_danger("The [O] bounces harmlessly off of [src]. "))
 	else
 		to_chat(user, span_warning("This weapon is ineffective, it does no damage."))
-		for(var/mob/M in viewers(src, null))
+		for(var/mob/M in exterior_viewers(src, null))
 			if ((M.client && !( M.blinded )))
 				M.show_message(span_warning("[user] gently taps [src] with the [O]. "))
 
@@ -222,7 +222,7 @@ CAPABILITIES(/mob/living/simple_mob/vox/armalis)
 	icon_state = "amp"
 	item_state = "amp"
 
-/mob/living/simple_mob/vox/armalis/proc/regrow_quill()
+/mob/living/simple_mob/vox/armalis/proc/regrow_quill() as null
 	to_chat(src, span_warning("You feel a fresh quill slide into place."))
 	set_quills(quills + 1)
 

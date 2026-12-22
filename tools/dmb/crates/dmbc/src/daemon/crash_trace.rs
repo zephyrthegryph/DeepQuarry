@@ -11,7 +11,7 @@
 //! - `last_request.txt`: the project and variant of the request in flight, overwritten at each request start.
 use std::{
     fs,
-    io::Write,
+    io::{Seek, Write},
     path::{Path, PathBuf},
     sync::{Mutex, OnceLock},
     time::{Duration, SystemTime},
@@ -22,6 +22,28 @@ const NAMESPACE_MAX_AGE: Duration = Duration::from_secs(14 * 24 * 3600);
 
 static DIR: OnceLock<PathBuf> = OnceLock::new();
 static WRITE: Mutex<()> = Mutex::new(());
+static REQUEST: OnceLock<Mutex<RequestLog>> = OnceLock::new();
+
+struct RequestLog {
+    file: fs::File,
+    width: usize,
+}
+impl RequestLog {
+    fn open(path: &Path) -> std::io::Result<Self> {
+        let mut file = fs::File::create(path)?;
+        file.write_all(&[b' '; 4096])?;
+        Ok(Self { file, width: 4096 })
+    }
+    fn update(&mut self, description: &str) -> std::io::Result<()> {
+        // Keep one allocated extent. A truncate before each request can
+        // wait on journal/writeback pressure from a large bundle publish.
+        self.width = self.width.max(description.len());
+        let mut row = description.as_bytes().to_vec();
+        row.resize(self.width, b' ');
+        self.file.rewind()?;
+        self.file.write_all(&row)
+    }
+}
 
 fn namespace_label() -> String {
     std::env::var("DMB_DAEMON_NAMESPACE")
@@ -136,6 +158,9 @@ pub(super) fn install() -> Guard {
     let dir = state.join(&label);
     prune_old_namespaces(&state, &label, &|pid| super::resident::process_gone(pid), SystemTime::now());
     start_in(&dir, &|pid| super::resident::process_gone(pid));
+    if let Ok(file) = RequestLog::open(&dir.join("last_request.txt")) {
+        let _ = REQUEST.set(Mutex::new(file));
+    }
     let _ = DIR.set(dir.clone());
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
@@ -151,7 +176,13 @@ pub(super) fn install() -> Guard {
 /// The request now in flight, for the next start to quote if this daemon dies during it.
 pub(super) fn note_request(description: &str) {
     if let Some(dir) = DIR.get() {
-        let _ = fs::write(dir.join("last_request.txt"), format!("{} {description}", stamp()));
+        let line = format!("{} {description}", stamp());
+        if let Some(file) = REQUEST.get() {
+            if file.lock().unwrap_or_else(|e| e.into_inner()).update(&line).is_ok() {
+                return;
+            }
+        }
+        let _ = fs::write(dir.join("last_request.txt"), line);
     }
 }
 
@@ -207,6 +238,19 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+    #[test]
+    fn request_record_has_no_old_suffix() {
+        let dir = scratch("last-request");
+        let path = dir.join("last_request.txt");
+        let mut log = RequestLog::open(&path).unwrap();
+        for line in ["very long".repeat(2048), "short".to_string()] {
+            log.update(&line).unwrap();
+            assert_eq!(fs::read_to_string(&path).unwrap().trim_end(), line);
+        }
+        drop(log);
+        fs::remove_file(path).unwrap();
+        fs::remove_dir(dir).unwrap();
     }
     #[test]
     fn a_predecessor_marker_without_a_live_process_is_reported_once_with_its_last_request() {

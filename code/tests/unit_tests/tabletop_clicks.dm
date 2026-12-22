@@ -1,7 +1,7 @@
 // Clicks on table-top machines through the real input path: a wrench bolts and unbolts every kind, the hot plate and condenser answer an empty hand and a beaker.
 
 /// A machine made the way a map makes it (mapload TRUE), so it starts bolted.
-/datum/unit_test/p2_reagents/proc/tt_map_made(path)
+/datum/unit_test/p2_reagents/proc/tt_map_made(path /*: path */)
 	var/list/made = list()
 	SSatoms.map_loader_begin("tabletop_clicks")
 	made += new path(run_loc_floor_bottom_left)

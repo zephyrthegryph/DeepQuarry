@@ -1,0 +1,52 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Expedition station review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1219;color:#cedce9;font:14px system-ui;display:flex;flex-direction:column;height:100dvh}header,footer{padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{border-bottom:1px solid #344451}strong{letter-spacing:.05em}button,select,a{background:#1c2a38;border:1px solid #35495d;color:#dceaf8;padding:6px 11px;border-radius:5px;font:inherit;text-decoration:none;cursor:pointer}a{margin-left:auto}button:hover,a:hover{background:#34506a}main{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;background:#070b10}main:active{cursor:grabbing}#map{position:absolute;transform-origin:0 0;image-rendering:pixelated;pointer-events:none;user-select:none}#inspect{color:#9de8df;flex:1;min-width:240px}footer{background:#131e2b;font:13px monospace;min-height:54px}#stats{color:#9bb0c5}#cursor{position:absolute;outline:2px solid #53fff7;pointer-events:none}#zoom{min-width:48px;text-align:center}
+</style><header><strong>EXPEDITION &nbsp; / &nbsp; 041</strong><select id="purpose" aria-label="Station purpose"></select><span id="stats"></span><a id="full" target="_blank">PNG ↗</a><button id="hall">Wide hall</button><button id="fit">Fit</button><button id="minus">−</button><span id="zoom"></span><button id="plus">+</button><button id="one">1:1</button></header>
+<main id="stage"><img id="map" alt="Station plan"><div id="cursor" hidden></div></main>
+<footer><div id="inspect">Hover a tile to inspect its room and fixtures</div><span>Drag to pan · Wheel to zoom · Double-click to fit</span></footer>
+<script>
+const plans=DATAHERE
+const el=id=>document.getElementById(id),stage=el('stage'),pic=el('map'),menu=el('purpose'),cursor=el('cursor')
+let p,x=0,y=0,z=1,drag=null
+for(const name in plans)menu.add(new Option(name[0].toUpperCase()+name.slice(1),name))
+function draw(){
+pic.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
+el('zoom').textContent=Math.round(z*100)+'%'
+cursor.hidden=true
+}
+function fit(){
+z=Math.min(stage.clientWidth/(64*p.cols),stage.clientHeight/(64*p.rows))
+x=(stage.clientWidth-p.cols*64*z)/2;y=(stage.clientHeight-p.rows*64*z)/2;draw()
+}
+function scale(value,a=stage.clientWidth/2,b=stage.clientHeight/2){
+const v=Math.max(.035,Math.min(4,value))
+x=a-(a-x)*v/z;y=b-(b-y)*v/z;z=v;draw()
+}
+function load(){
+p=plans[menu.value];pic.src=el('full').href=menu.value+'.textures.png'
+el('stats').textContent=p.rooms+' rooms · '+p.doors+' doors · '+p.fixtures+' fixtures'
+el('inspect').textContent='Hover a tile to inspect its room and fixtures'
+fit()
+}
+el('hall').onclick=()=>{
+const [i,j,w,h]=p.hall
+z=Math.min(stage.clientWidth/((w+6)*64),stage.clientHeight/((h+10)*64))
+x=stage.clientWidth/2-(i+w/2)*64*z;y=stage.clientHeight/2-(j+h/2)*64*z;draw()
+el('inspect').textContent=w+' × '+h+' open department hallway tiles'
+}
+menu.onchange=load;stage.ondblclick=el('fit').onclick=fit
+el('minus').onclick=()=>scale(z/1.5);el('plus').onclick=()=>scale(z*1.5);el('one').onclick=()=>scale(1)
+stage.onwheel=e=>{e.preventDefault();scale(z*Math.exp(-e.deltaY*.0018),e.offsetX,e.offsetY)}
+stage.onpointerdown=e=>{stage.setPointerCapture(e.pointerId);drag=[e.clientX-x,e.clientY-y]}
+stage.onlostpointercapture=()=>drag=null
+stage.onpointerleave=()=>cursor.hidden=true
+stage.onpointermove=e=>{
+if(drag){x=e.clientX-drag[0];y=e.clientY-drag[1];draw();return}
+const s=z*64,i=Math.floor((e.offsetX-x)/s),j=Math.floor((e.offsetY-y)/s),key=j*p.cols+i
+if(i<0||j<0||i>=p.cols||j>=p.rows){cursor.hidden=true;return}
+cursor.hidden=false;Object.assign(cursor.style,{left:x+i*s+'px',top:y+j*s+'px',width:s+'px',height:s+'px'})
+el('inspect').textContent=[(p.left+i)+', '+(p.top-j),p.labels[key]||'Space',...(p.details[key]||[])].join('   /   ')
+}
+window.onresize=fit;load()
+</script>

@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/inflatable_dispenser)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/inflatable_dispenser/proc/interaction_self(datum/act/op/A)
+/obj/item/inflatable_dispenser/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	mode = !mode
 	to_chat(user, span_filter_notice("You set \the [src] to deploy [mode ? "doors" : "walls"]."))
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/inflatable_dispenser)
 	if(istype(A, /obj/item/inflatable) || istype(A, /obj/structure/inflatable))
 		pick_up(A, user)
 
-/obj/item/inflatable_dispenser/proc/try_deploy_inflatable(turf/T, mob/living/user)
+/obj/item/inflatable_dispenser/proc/try_deploy_inflatable(turf/T, mob/living/user) as null
 	if(mode) // Door deployment
 		if(!stored_doors)
 			to_chat(user, span_filter_notice("\The [src] is out of doors!"))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/inflatable_dispenser)
 	play_sfx(T, SFX_ITEMS_ZIP)
 	to_chat(user, span_filter_notice("You deploy the inflatable [mode ? "door" : "wall"]!"))
 
-/obj/item/inflatable_dispenser/proc/pick_up(obj/A, mob/living/user)
+/obj/item/inflatable_dispenser/proc/pick_up(obj/A, mob/living/user) as null
 	if(istype(A, /obj/structure/inflatable))
 		if(!istype(A, /obj/structure/inflatable/door))
 			if(stored_walls >= max_walls)

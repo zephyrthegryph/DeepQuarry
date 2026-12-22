@@ -51,12 +51,12 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 // Mirrors the legacy tallies that walked list_targets() with can_attack().
 // ---------------------------------------------------------------------------
 
-/proc/alchemistbee_count_near(datum/ai_brain/brain, atom/center, radius)
+/proc/alchemistbee_count_near(datum/ai_brain/brain, atom/center, radius as num) as num
 	. = 0
 	if(!center)
 		return 0
 	for(var/mob/living/M as anything in brain.known_hostiles())
-		if(get_dist(center, M) > radius)
+		if(exterior_dist(center, M) > radius)
 			continue
 		. += 1
 
@@ -86,7 +86,7 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 	if(!B.can_special_attack(threat))
 		return null
 	var/surrounded = alchemistbee_count_near(brain, B, ALCHEMISTBEE_CHEMBLAST_RADIUS) >= ALCHEMISTBEE_CHEMBLAST_THRESHOLD
-	var/target_in_blast = get_dist(B, threat) <= ALCHEMISTBEE_CHEMBLAST_RADIUS
+	var/target_in_blast = exterior_dist(B, threat) <= ALCHEMISTBEE_CHEMBLAST_RADIUS
 	if(!surrounded && !target_in_blast)
 		return null
 	// Surrounded is the strongest case (legacy preferred DISARM first).
@@ -131,7 +131,7 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 	var/tally = 0
 	if(brain.perceives())
 		for(var/mob/living/M as anything in brain.known_hostiles())
-			if(get_dist(threat, M) > ALCHEMISTBEE_DANGERBOLT_RADIUS)
+			if(exterior_dist(threat, M) > ALCHEMISTBEE_DANGERBOLT_RADIUS)
 				continue
 			if(M.anchored)
 				tally--
@@ -210,7 +210,7 @@ TYPE_TABLE(/mob/living/simple_mob/vr/alchemistbee, get_ai_target_selectors, list
 	var/mob/threat = brain.primary_target()
 	if(!istype(B) || !threat)
 		return null
-	var/dist = get_dist(B, threat)
+	var/dist = exterior_dist(B, threat)
 	// Danger range from the legacy switch: blast radius + 3 for either AoE.
 	var/danger_range = max(ALCHEMISTBEE_HOMINGCLUSTER_RADIUS, ALCHEMISTBEE_DANGERBOLT_RADIUS) + 3
 	if(dist > danger_range)

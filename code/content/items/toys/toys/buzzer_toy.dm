@@ -9,13 +9,13 @@
 CAPABILITIES(/obj/item/clothing/gloves/ring/buzzer/toy)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_RING))
 
-/obj/item/clothing/gloves/ring/buzzer/toy/Touch(atom/A, proximity, stance = I_HURT, mob/user)
+/obj/item/clothing/gloves/ring/buzzer/toy/Touch(atom/A, proximity as num, stance = I_HURT as text, mob/user)
 	if(proximity && istype(user, /mob/living/carbon/human))
 
 		return zap(user, A, proximity, stance)
 	return 0
 
-/obj/item/clothing/gloves/ring/buzzer/toy/zap(mob/living/carbon/human/user, atom/movable/target, proximity, stance = I_HURT)
+/obj/item/clothing/gloves/ring/buzzer/toy/zap(mob/living/carbon/human/user, atom/movable/target, proximity as num, stance = I_HURT as text)
 	. = FALSE
 	if(stance == I_HELP && battery.percent() >= 50)
 		if(isliving(target))

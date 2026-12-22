@@ -5,7 +5,7 @@
 	organ_tag = O_LUNGS
 	parent_organ = BP_TORSO
 
-/obj/item/organ/internal/lungs/organ_tick(cycles)
+/obj/item/organ/internal/lungs/organ_tick(cycles as num)
 	..()
 
 	if(!owner)
@@ -13,44 +13,44 @@
 
 	if(is_broken())
 		if(prob(4))
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "coughs up a large amount of blood!", check_stat = TRUE)
+			owner.medical_emote("heavy_bloody_cough", "coughs up a large amount of blood!", TRUE)
 			var/bleeding_rng = rand(3,5)
 			owner.drip(owner.blood_share(bleeding_rng))
 		if(prob(8)) //This is a medical emergency. Will kill within minutes unless exceedingly lucky.
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
+			owner.medical_emote("gasp", "gasps for air!")
 			owner.AdjustLosebreath(15)
 
 	else if(is_bruised()) //Only bruised? That's an annoyance and can cause some more damage (via brain damage from hypoxia)
 		if(prob(2)) //But let's not kill people too quickly.
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "coughs up a small amount of blood!", check_stat = TRUE)
+			owner.medical_emote("bloody_cough", "coughs up a small amount of blood!", TRUE)
 			var/bleeding_rng = rand(1,2)
 			owner.drip(owner.blood_share(bleeding_rng))
 		if(prob(4)) //Get to medical quickly. but shouldn't kill without exceedingly bad RNG.
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
+			owner.medical_emote("gasp", "gasps for air!")
 			owner.AdjustLosebreath(10) //Losebreath is a DoT that does 1:1 damage and prevents hypoxia recovery via breathing.
 
 	if(owner.organ_in(O_BRAIN)) // As the brain starts having Trouble, the lungs start malfunctioning.
 		var/obj/item/organ/internal/Brain = owner.organ_in(O_BRAIN) // any brain-slot occupant
 		if(Brain.get_control_efficiency() <= 0.8)
 			if(prob(4 / max(0.1,Brain.get_control_efficiency())))
-				owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
+				owner.medical_emote("gasp", "gasps for air!")
 				owner.AdjustLosebreath(round(3 / max(0.1,Brain.get_control_efficiency())))
 
-/obj/item/organ/internal/lungs/proc/rupture()
+/obj/item/organ/internal/lungs/proc/rupture() as null
 	if(owner && damage < min_bruised_damage) //Anti spam prevention.
 		var/obj/item/organ/external/parent = owner.get_organ(parent_organ)
 		if(istype(parent))
 			owner.custom_pain("You feel a stabbing pain in your [parent.name]!", 50)
 	damage_to_at_least(min_bruised_damage, /datum/affliction/lesion/perforation) // a ruptured lung is a perforated one
 
-/obj/item/organ/internal/lungs/handle_germ_effects(cycles)
+/obj/item/organ/internal/lungs/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!. || !owner) return
 
 	//Bacterial pneumonia
 	if (. >= 1)
 		if(prob(5))
-			owner.emote("cough")
+			owner.medical_emote("cough")
 	if (. >= 2)
 		if(prob(1))
 			owner.custom_pain("You suddenly feel short of breath and take a sharp, painful breath!",1)

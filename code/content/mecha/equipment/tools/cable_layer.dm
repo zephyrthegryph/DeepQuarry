@@ -36,27 +36,27 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 	op("cut", ai(), needs(req(PROC_REF(reel_has_cable))), asks(/datum/prompt/number/mecha_cable_cut, fields = list("default" = computed(PROC_REF(cable_cut_default)), "subject" = computed(PROC_REF(cable_cut_subject))), step = "length"), then(PROC_REF(cut_cable)))
 	owns_one(nameof(cable), starts = PROC_REF(make_cable), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/toggle_layer()
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/toggle_layer() as null
 	set_ready_state(!equip_ready)
 	occupant_message("[src] [equip_ready?"dea":"a"]ctivated.")
 	src.mecha_log_message("[equip_ready?"Dea":"A"]ctivated.")
 
 /// Requirement: there is cable on the reel to cut.
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/reel_has_cable(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/reel_has_cable(datum/act/op/A) /*returns: path*/
 	return (cable_length > 0) ? null : MSG(mecha_cable/no_cable)
 
 /// Brings the tracked cable_length in line with the stack on the reel (call after any change to it).
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/sync_cable_length()
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/sync_cable_length() as null
 	set_cable_length(cable ? cable.get_amount() : 0)
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cable_cut_default(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cable_cut_default(datum/act/op/A) as num
 	return cable ? min(cable.get_amount(), 30) : 0
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cable_cut_subject(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cable_cut_subject(datum/act/op/A) as /obj/mecha
 	return chassis
 
 /// The pilot's answer: that much cable comes off the reel.
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cut_cable(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/cut_cable(datum/act/op/A) as null
 	if(!cable || !cable.get_amount())
 		return
 	var/m = min(A.step_value("length"), cable.get_amount())
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 		return list()
 	return list(list("key" = "toggle", "label" = "[!equip_ready ? "Deactivate" : "Activate"]"), list("key" = "cut", "label" = "Cut"))
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/equip_press(mob/user, control as text, value as num|text)
 	switch(control)
 		if("toggle")
 			toggle_layer()
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 			return TRUE
 	return FALSE
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/load_cable(obj/item/stack/cable_coil/CC)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/load_cable(obj/item/stack/cable_coil/CC) as num
 	if(istype(CC) && CC.get_amount())
 		var/cur_amount = cable? cable.get_amount() : 0
 		var/to_load = max(max_cable - cur_amount,0)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 			return 0
 	return
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/use_cable(amount)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/use_cable(amount as num) as num
 	if(!cable || cable.get_amount() < 1)
 		set_ready_state(TRUE)
 		occupant_message("Cable depleted, [src] deactivated.")
@@ -113,10 +113,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 	update_equip_info()
 	return 1
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/reset()
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/reset() as null
 	rel_clear(src, nameof(last_piece))
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/dismantleFloor(turf/new_turf)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/dismantleFloor(turf/new_turf) as num
 	new_turf = get_turf(chassis)
 	if(istype(new_turf, /turf/simulated/floor))
 		var/turf/simulated/floor/T = new_turf
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 			T.make_plating(!(T.broken || T.burnt))
 	return new_turf.is_plating()
 
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/layCable(turf/new_turf)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/layCable(turf/new_turf) as num
 	new_turf = get_turf(chassis)
 	if(equip_ready || !istype(new_turf, /turf/simulated/floor) || !dismantleFloor(new_turf))
 		return reset()
@@ -178,5 +178,5 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/cable_layer)
 	return null
 
 /// The starting coil (owns(starts =)): empty until loaded.
-/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/make_cable(current)
+/obj/item/mecha_parts/mecha_equipment/tool/cable_layer/proc/make_cable(current /*: /datum|path|null */) as /obj/item/stack/cable_coil
 	return new /obj/item/stack/cable_coil(src, 0)

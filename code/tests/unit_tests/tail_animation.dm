@@ -3,7 +3,7 @@
 
 /// The frames `state` of `file` has, from the icon's source (the .dmi.toml beside its png): 1 for a still state. A DMI does not tell
 /// DM how many frames a state holds, so the source is the oracle.
-/datum/unit_test/proc/ta_source_frames(file, state)
+/datum/unit_test/proc/ta_source_frames(file /*: /icon|text */, state as text) as num
 	var/path = "[file]"
 	var/at = findtext(path, "icons/")
 	if(!at)
@@ -26,7 +26,7 @@
 	return found ? 1 : 0
 
 /// How many different pictures the first `count` frames of `state` of `file` hold.
-/datum/unit_test/proc/ta_distinct(file, state, count)
+/datum/unit_test/proc/ta_distinct(file /*: /icon|text */, state as text, count as num) as num
 	var/list/seen = list()
 	for(var/frame in 1 to count)
 		var/icon/I = icon(file, state, SOUTH, frame)
@@ -38,7 +38,7 @@
 	return length(seen)
 
 /// The sprite of a tail layer: the first picture the layer is made of (its parts after it are the extra overlays and the emissive blockers).
-/datum/unit_test/proc/ta_sprite(image/layer_image)
+/datum/unit_test/proc/ta_sprite(image/layer_image) as /mutable_appearance
 	if(!layer_image)
 		return null
 	for(var/part in layer_image.overlays)
@@ -48,14 +48,14 @@
 
 /// The tail the human shows facing south (its lower layer). A species tail keeps only the facings of its layer, and that picture is baked off the main
 /// thread (human_bake.dm): the tail is left out until the bake lands, so wait for it (a baked picture is one state, HUMAN_BAKE_STATE).
-/datum/unit_test/proc/ta_south_tail(mob/living/carbon/human/H)
+/datum/unit_test/proc/ta_south_tail(mob/living/carbon/human/H) as /mutable_appearance
 	refresh_flush()
 	hb_settle()
 	return ta_sprite(H.look_layers()[TAIL_LOWER_LAYER])
 
 /// Asserts the drawn `layer` plays `state` of `file` (a multi-frame state) with every frame the source has. `drawn_state` is the state
 /// the image names: a species tail names its state in the whole sheet, a coloured custom tail is a composed icon of that one state ("").
-/datum/unit_test/proc/ta_assert_animated(mutable_appearance/drawn, file, state, label, drawn_state = state)
+/datum/unit_test/proc/ta_assert_animated(mutable_appearance/drawn, file /*: /icon|text */, state as text, label as text, drawn_state = state as text) as null
 	if(!drawn)
 		return Fail("[label]: nothing was drawn", __FILE__, __LINE__)
 	if((drawn.icon_state || "") != drawn_state)
@@ -69,7 +69,7 @@
 		return Fail("[label]: the drawn '[state]' keeps [got] of the source's [source] distinct frames", __FILE__, __LINE__)
 
 /// Asserts the drawn `layer` is the still `state` (one frame in its source).
-/datum/unit_test/proc/ta_assert_still(mutable_appearance/drawn, file, state, label, drawn_state = state)
+/datum/unit_test/proc/ta_assert_still(mutable_appearance/drawn, file /*: /icon|text */, state as text, label as text, drawn_state = state as text) as null
 	if(!drawn)
 		return Fail("[label]: nothing was drawn", __FILE__, __LINE__)
 	if((drawn.icon_state || "") != drawn_state)

@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/cell/infinite)
 /obj/item/cell/infinite/check_charge()
 	return 1
 
-/obj/item/cell/infinite/use(amount, seconds = 0)
+/obj/item/cell/infinite/use(amount as num, seconds = 0 as num)
 	return max(amount, 0)
 
 /*
@@ -183,9 +183,9 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	setup(PROC_REF(drain_if_area_depowered))
 
 /// A cell in a naturally depowered area starts with no power.
-/obj/item/cell/emergency_light/proc/drain_if_area_depowered()
+/obj/item/cell/emergency_light/proc/drain_if_area_depowered() as null
 	var/area/A = get_area(src)
-	if(!A.lightswitch || !glow_of(A).power)
+	if(A && (!A.lightswitch || !glow_of(A).power))
 		set_charge(0) //For naturally depowered areas, we start with no power
 
 /*
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 	var/amount = 150 as num
 	var/used = FALSE as num
 
-/obj/item/fbp_backup_cell/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/fbp_backup_cell/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!used && ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(HAS_SYNTHETIC_BIOLOGY(H))
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/item/cell/emergency_light)
 
 	. = ..()
 
-/obj/item/fbp_backup_cell/proc/use(mob/living/user, mob/living/target)
+/obj/item/fbp_backup_cell/proc/use(mob/living/user, mob/living/target) as null
 	if(used)
 		return
 	set_used(TRUE)
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/item/cell/void)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/cell/void/proc/interaction_self(datum/act/op/A)
+/obj/item/cell/void/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/cell_name = "[src]"
 	var/percentage = charge/maxcharge

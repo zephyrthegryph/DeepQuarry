@@ -7,13 +7,13 @@ This is useful for things such as the power monitor, which needs to exist on a p
 Code is pretty much ripped verbatim from nano modules, but with un-needed stuff removed
 */
 /datum/tgui_module
-	var/name
+	var/name //: text|null
 	var/tmp/datum/host
-	var/list/using_access
+	var/list/using_access //: list(num|text)
 
 	var/ntos = FALSE as num
 
-/datum/tgui_module/New(host)
+/datum/tgui_module/New(host /*: /datum */)
 	rel_set(src, nameof(host), host)
 
 /// A module's window is its type's interface(); on a modular computer the window is the NTOS skin of it.
@@ -26,9 +26,10 @@ Code is pretty much ripped verbatim from nano modules, but with un-needed stuff 
 	return host() ? host().tgui_host() : src
 
 /datum/tgui_module/ui_assets(mob/user)
-	var/list/data = list()
-	var/obj/item/modular_computer/host = tgui_host()
-	if(istype(host))
+	var/list/data /*: list(/datum/asset|null) */ = list()
+	var/datum/ui_host = tgui_host()
+	if(istype(ui_host, /obj/item/modular_computer))
+		var/obj/item/modular_computer/host = ui_host
 		data += get_asset_datum(/datum/asset/simple/headers)
 	return data
 
@@ -36,7 +37,7 @@ Code is pretty much ripped verbatim from nano modules, but with un-needed stuff 
 	if(host())
 		host().tgui_close(user)
 
-/datum/tgui_module/proc/check_access(mob/user, access)
+/datum/tgui_module/proc/check_access(mob/user, access as num) as num
 	if(!access)
 		return 1
 
@@ -61,8 +62,9 @@ Code is pretty much ripped verbatim from nano modules, but with un-needed stuff 
 /datum/tgui_module/ui_static_data(datum/act/eval/A)
 	. = ..()
 
-	var/obj/item/modular_computer/host = tgui_host()
-	if(istype(host))
+	var/datum/ui_host = tgui_host()
+	if(istype(ui_host, /obj/item/modular_computer))
+		var/obj/item/modular_computer/host = ui_host
 		. += host.get_header_data()
 
 CAPABILITIES(/datum/tgui_module)
@@ -77,7 +79,7 @@ CAPABILITIES(/datum/tgui_module)
 
 /// The window the viewer works this module through is still interactive. A button press arrives from that window; the answer to a question it
 /// asked needs the window to be still open (a question is dropped once the window is gone, as the re-run of the old handler was).
-/datum/tgui_module/proc/ui_usable(datum/act/op/A)
+/datum/tgui_module/proc/ui_usable(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(QDELETED(src) || !istype(user))
 		return /datum/msg/req_silent
@@ -87,34 +89,37 @@ CAPABILITIES(/datum/tgui_module)
 	return (ui.status == STATUS_INTERACTIVE) ? null : /datum/msg/req_silent
 
 /// The answer to a question a button asked still counts: its window is still open and interactive for the one who answers.
-/datum/tgui_module/proc/request_usable(datum/request/R)
+/datum/tgui_module/proc/request_usable(datum/request/R) as num
 	return window_request_usable(src, R)
 
-/datum/tgui_module/proc/ui_act_pc_exit(datum/act/op/A)
-	var/obj/item/modular_computer/host = tgui_host()
-	if(!istype(host))
+/datum/tgui_module/proc/ui_act_pc_exit(datum/act/op/A) as num
+	var/datum/ui_host = tgui_host()
+	if(!istype(ui_host, /obj/item/modular_computer))
 		return FALSE
+	var/obj/item/modular_computer/host = ui_host
 	host.kill_program(FALSE, A.actor)
 	return TRUE
 
-/datum/tgui_module/proc/ui_act_pc_shutdown(datum/act/op/A)
-	var/obj/item/modular_computer/host = tgui_host()
-	if(!istype(host))
+/datum/tgui_module/proc/ui_act_pc_shutdown(datum/act/op/A) as num
+	var/datum/ui_host = tgui_host()
+	if(!istype(ui_host, /obj/item/modular_computer))
 		return FALSE
+	var/obj/item/modular_computer/host = ui_host
 	host.shutdown_computer()
 	return TRUE
 
-/datum/tgui_module/proc/ui_act_pc_minimize(datum/act/op/A)
-	var/obj/item/modular_computer/host = tgui_host()
-	if(!istype(host))
+/datum/tgui_module/proc/ui_act_pc_minimize(datum/act/op/A) as num
+	var/datum/ui_host = tgui_host()
+	if(!istype(ui_host, /obj/item/modular_computer))
 		return FALSE
+	var/obj/item/modular_computer/host = ui_host
 	host.minimize_program(A.actor)
 	return TRUE
 
-/datum/tgui_module/proc/relaymove(mob/user, direction)
+/datum/tgui_module/proc/relaymove(mob/user, direction as num) as num
 	return FALSE
 
-/datum/tgui_module/proc/close_ui()
+/datum/tgui_module/proc/close_ui() as null
 	SStgui.close_uis(src)
 
 /// The host this refers to (a relation view: null once that is deleted).

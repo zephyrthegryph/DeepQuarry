@@ -12,5 +12,5 @@
 
 /datum/unit_test/host_clickcross_is_content/Run()
 	var/turf/T = run_loc_floor_bottom_left
-	var/obj/structure/window/W = allocate(/obj/structure/window/reinforced/full, T)
+	allocate(/obj/structure/window/reinforced/full, T)
 	TEST_ASSERT(!T.ClickCross(NORTH, FALSE), "A dense full window on the turf blocks reach: content's ClickCross runs, not the host's stub")

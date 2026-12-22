@@ -42,13 +42,13 @@
 	/// list of /datum/affliction_trigger_outcome describing each condition this
 	/// cause can spawn. Authored by subtype New().
 	// dm-health: type list</datum/affliction_trigger_outcome>?
-	var/list/produces
+	var/list/produces //: list(/datum/affliction_trigger_outcome)
 
 CAPABILITIES(/datum/affliction_trigger)
 	owns_many(nameof(produces))
 
 
-/datum/affliction_trigger/proc/setup()
+/datum/affliction_trigger/proc/setup() as null
 	rel_clear(src, nameof(produces))
 
 
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/affliction_trigger)
 // dm-health: param requires_absent typepath</datum/affliction>?
 // dm-health: param threshold num?
 // dm-health: param tier text?
-/datum/affliction_trigger/proc/declare(condition_type, chance = 100, requires_present = null, requires_absent = null, threshold = null, tier = null)
+/datum/affliction_trigger/proc/declare(condition_type /*: path */, chance = 100 as num, requires_present /*: path */ = null, requires_absent /*: path */ = null, threshold = null as num, tier = null as text) as null
 	rel_add(src, nameof(produces), new /datum/affliction_trigger_outcome(condition_type, chance, requires_present, requires_absent, threshold, tier))
 
 
@@ -76,24 +76,24 @@ CAPABILITIES(/datum/affliction_trigger)
 
 /datum/affliction_trigger_outcome
 	// dm-health: type typepath</datum/affliction>
-	var/condition_type
+	var/condition_type //: path|null
 	/// % chance per qualifying event (damage_event causes) or unused for
 	/// gate-style causes where the condition is either present or not.
 	var/chance = 100 as num
-	var/requires_present
-	var/requires_absent
+	var/requires_present //: path|null
+	var/requires_absent //: path|null
 	/// Per-outcome organ-damage threshold (overrides the cause's
 	/// threshold_pct, which is now just a default). Used by
 	/// /datum/affliction_trigger/organ_integrity to declare multiple severity tiers
 	/// in a single cause: Moderate / Severe / Critical, each producing
 	/// a different downstream condition.
-	var/threshold
+	var/threshold //: num|null
 	/// Book-side label for which tier this outcome belongs to
 	/// ("Moderate", "Severe", "Critical", ...). Null for non-tiered
 	/// outcomes.
-	var/tier
+	var/tier //: num|null
 
-/datum/affliction_trigger_outcome/New(condition_type, chance, requires_present, requires_absent, threshold, tier)
+/datum/affliction_trigger_outcome/New(condition_type /*: path */, chance as num, requires_present /*: path */, requires_absent /*: path */, threshold as num, tier as num)
 	src.condition_type = condition_type
 	src.chance = chance
 	src.requires_present = requires_present
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	src.tier = tier
 
 /// Do this outcome's present/absent requirements hold at `location` on `target_body`?
-/datum/affliction_trigger_outcome/proc/preconditions_met(datum/body/target_body, location)
+/datum/affliction_trigger_outcome/proc/preconditions_met(datum/body/target_body, location /*: /obj/item/organ|/datum/robot_component|null */) as num
 	if(requires_present || requires_absent)
 		if(!target_body)
 			return FALSE
@@ -136,7 +136,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	/// (BP_TORSO, BP_HEAD, BP_L_ARM, ...) or one of the named groups
 	/// "limb" / "any_torso" handled by matches().
 	// dm-health: type list<text>?
-	var/list/body_regions
+	var/list/body_regions //: list(text)
 	/// Minimum single-event damage to qualify.
 	var/min_damage = 1 as num
 	/// Minimum cumulative damage on the organ post-event to qualify.
@@ -145,7 +145,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	var/min_cumulative_damage = 0 as num
 
 
-/datum/affliction_trigger/injury/proc/matches(wound_type, organ_tag, single_damage, cumulative_damage)
+/datum/affliction_trigger/injury/proc/matches(wound_type, organ_tag, single_damage as num, cumulative_damage as num) as num
 	if(wound_class && wound_type != wound_class)
 		return FALSE
 	if(single_damage < min_damage)
@@ -157,7 +157,7 @@ CAPABILITIES(/datum/affliction_trigger)
 			return FALSE
 	return TRUE
 
-/datum/affliction_trigger/injury/proc/_region_matches(organ_tag)
+/datum/affliction_trigger/injury/proc/_region_matches(organ_tag) as num
 	for(var/region in body_regions)
 		if(region == organ_tag)
 			return TRUE
@@ -174,7 +174,7 @@ CAPABILITIES(/datum/affliction_trigger)
 	var/organ as text|null
 	/// Percent of max_damage that triggers the condition. The same
 	/// number drives auto-cure on drop-below.
-	var/threshold_pct
+	var/threshold_pct //: num|null
 
 
 // --- Subtype: severity_gate ---------------------------------------------
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/affliction_trigger)
 
 /datum/affliction_trigger/infection
 	category = "Infection"
-	var/organ
+	var/organ //: text|null
 	var/threshold_level as num|null
 
 
@@ -239,8 +239,8 @@ CAPABILITIES(/datum/affliction_trigger)
 	///   "radiation"        — acute rad value
 	///   "accumulated_rads" — chronic accumulated dose
 	///   "radiation_load"   — the live dose, or half the accumulated dose when that is higher
-	///   "temp_above"       — bodytemperature above normal (kelvin)
-	///   "temp_below"       — drop below normal (positive number)
+	///   "temp_above"  - kelvin above the species heatstroke limit
+	///   "temp_below"  - kelvin below the species hypothermia limit
 	/// (Oxy/tox/clone are not metrics any more — they ARE the severity of
 	/// tissue_hypoxia / toxic_poisoning / genetic_damage; see body/plans/humanoid.dm.)
 	var/metric as text|null
@@ -252,15 +252,15 @@ CAPABILITIES(/datum/affliction_trigger)
 
 // --- Registry -----------------------------------------------------------
 
-GLOBAL_LIST_EMPTY(affliction_triggers_all)
-GLOBAL_LIST_EMPTY(affliction_triggers_by_kind)
+GLOBAL_LIST_EMPTY(affliction_triggers_all) //: list(/datum/affliction_trigger)
+GLOBAL_LIST_EMPTY(affliction_triggers_by_kind) //: list(text = /datum/affliction_trigger)
 GLOBAL_PROTECT(affliction_triggers_all)
 GLOBAL_PROTECT(affliction_triggers_by_kind)
 
-/proc/affliction_triggers_registry()
+/proc/affliction_triggers_registry() as /list /*returns: list(/datum/affliction_trigger)*/
 	if(length(GLOB.affliction_triggers_all))
 		return GLOB.affliction_triggers_all
-	for(var/T in subtypesof(/datum/affliction_trigger))
+	for(var/T /*: path /datum/affliction_trigger */ in subtypesof(/datum/affliction_trigger))
 		// Abstract intermediate types (the five "kind" parent types)
 		// have no authored produces; skip those naturally.
 		var/datum/affliction_trigger/c = new T()
@@ -279,8 +279,8 @@ GLOBAL_PROTECT(affliction_triggers_by_kind)
 /// Walk the type tree until we hit one of the named cause "kinds"
 /// (damage_event, organ_damage, severity_gate, blood_loss, germ_level).
 /// Falls back to /datum/affliction_trigger if none matched.
-/proc/parent_type_of(T)
-	var/static/list/kinds = list(
+/proc/parent_type_of(T /*: path */) /*returns: path*/
+	var/static/list/kinds /*: list(path) */ = list(
 		/datum/affliction_trigger/injury,
 		/datum/affliction_trigger/organ_integrity,
 		/datum/affliction_trigger/progression,
@@ -293,14 +293,14 @@ GLOBAL_PROTECT(affliction_triggers_by_kind)
 			return K
 	return /datum/affliction_trigger
 
-/proc/affliction_triggers_of_kind(typepath_str)
+/proc/affliction_triggers_of_kind(typepath_str as text) /*returns: list(/datum/affliction_trigger)|/datum/affliction_trigger*/
 	affliction_triggers_registry()
 	return GLOB.affliction_triggers_by_kind[typepath_str] || list()
 
 /// All causes whose produces table mentions `condition_type`. Used by
 /// the book's "Caused by" lookup.
-/proc/affliction_triggers_producing(condition_type)
-	var/list/out = list()
+/proc/affliction_triggers_producing(condition_type /*: path */) as /list /*returns: list(/datum/affliction_trigger)*/
+	var/list/out /*: list(/datum/affliction_trigger) */ = list()
 	for(var/datum/affliction_trigger/c as anything in affliction_triggers_registry())
 		for(var/datum/affliction_trigger_outcome/o as anything in c.produces)
 			if(o.condition_type == condition_type)
@@ -313,8 +313,8 @@ GLOBAL_PROTECT(affliction_triggers_by_kind)
 /// causes (organ_damage gates aren't owned by a condition, even when a
 /// condition is what damages the organ). The book combines this with
 /// organ-damage targets to give a complete forward-link picture.
-/proc/affliction_progression_gates_from(condition_type)
-	var/list/out = list()
+/proc/affliction_progression_gates_from(condition_type /*: path */) as /list /*returns: list(/datum/affliction_trigger/progression)*/
+	var/list/out /*: list(/datum/affliction_trigger/progression) */ = list()
 	for(var/datum/affliction_trigger/progression/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/progression"))
 		if(c.source_condition == condition_type)
 			out += c

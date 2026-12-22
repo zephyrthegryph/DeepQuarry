@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_TINY
 
 // This is actually applied to an extract, so no attack() overriding needed.
-/obj/item/slimepotion/enhancer/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/enhancer/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This will even work on inert slime extracts, if it wasn't enhanced before. Extracts enhanced cannot be enhanced again.") + additional_information)
 
 /obj/item/slimepotion/enhancer
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/slimepotion)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/slimepotion/proc/interaction_item(datum/act/op/A)
+/obj/item/slimepotion/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/slimepotion/mimic))
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/slimepotion)
 		new newtype(get_turf(src))
 	return OP_DECLINE
 
-/obj/item/slimepotion/reinvigoration/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/reinvigoration/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This will even work on inert extracts. The extract is destroyed in the process.") + additional_information)
 
 /obj/item/slimepotion/reinvigoration

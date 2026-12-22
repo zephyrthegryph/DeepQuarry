@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(queen_amount, 0) //We only gonna want 1 queen in the world.
+GLOBAL_VAR_INIT(queen_amount, 0) /* We only gonna want 1 queen in the world. */ //: num|null
 
 /*
 //All the REAL types of metroids!
@@ -51,7 +51,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/jellybrig)
 	B.set_digest_brute(0)
 
 
-/mob/living/simple_mob/metroid/mine/on_death(gibbed)
+/mob/living/simple_mob/metroid/mine/on_death(gibbed as num)
 	..()
 	if(prob(20))
 		act_message(src, null, null, MSG_OTHERS(span_notice("%U% dropped some toy!")))
@@ -171,7 +171,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/super)
 /mob/living/simple_mob/metroid/juvenile/super
 	arrival_sound = SFX_METROID_METROIDSEE
 
-/mob/living/simple_mob/metroid/juvenile/super/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/super/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/metroid/juvenile/alpha
@@ -213,7 +213,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/alpha)
 /mob/living/simple_mob/metroid/juvenile/alpha
 	arrival_sound = SFX_METROID_METROIDSEE
 
-/mob/living/simple_mob/metroid/juvenile/alpha/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/alpha/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/metroid/juvenile/alpha //active noms
@@ -277,7 +277,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/gamma)
 /mob/living/simple_mob/metroid/juvenile/gamma
 	arrival_sound = SFX_METROID_METROIDGAMMA
 
-/mob/living/simple_mob/metroid/juvenile/gamma/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/gamma/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/metroid/juvenile/gamma //active noms
@@ -362,7 +362,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/zeta)
 /mob/living/simple_mob/metroid/juvenile/zeta
 	arrival_sound = SFX_METROID_METROIDZETA
 
-/mob/living/simple_mob/metroid/juvenile/zeta/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/zeta/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/metroid/juvenile/zeta //active noms
@@ -445,7 +445,7 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/omega)
 /mob/living/simple_mob/metroid/juvenile/omega
 	arrival_sound = SFX_METROID_METROIDOMEGA
 
-/mob/living/simple_mob/metroid/juvenile/omega/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/omega/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/metroid/juvenile/omega //active noms
@@ -532,21 +532,21 @@ CAPABILITIES(/mob/living/simple_mob/metroid/juvenile/queen)
 	/// Holds a place in GLOB.queen_amount.
 	var/queen_counted = FALSE as num
 
-/mob/living/simple_mob/metroid/juvenile/queen/proc/queen_metroid_ready(datum/act/timer/A)
+/mob/living/simple_mob/metroid/juvenile/queen/proc/queen_metroid_ready(datum/act/timer/A) as null
 	play_sfx(src, SFX_METROID_METROIDQUEEN)
 	queen_counted = TRUE
 	GLOB.queen_amount++
 
-/mob/living/simple_mob/metroid/juvenile/queen/proc/queen_uncount()
+/mob/living/simple_mob/metroid/juvenile/queen/proc/queen_uncount() as null
 	if(queen_counted)
 		queen_counted = FALSE
 		GLOB.queen_amount--
 
-/mob/living/simple_mob/metroid/juvenile/queen/on_death(gibbed)
+/mob/living/simple_mob/metroid/juvenile/queen/on_death(gibbed as num)
 	queen_uncount()
 	..()
 
-/mob/living/simple_mob/metroid/juvenile/queen/on_destroy(force)
+/mob/living/simple_mob/metroid/juvenile/queen/on_destroy(force as num)
 	queen_uncount() // a queen deleted alive (admin, despawn) must not hold the one-queen slot for the rest of the round
 	return ..()
 

@@ -21,7 +21,7 @@
 
 // The random spawn proc on the antag datum will handle announcing the spawn and whatnot, in theory.
 /datum/event2/event/random_antagonist/start()
-	var/list/valid_types = list()
+	var/list/valid_types /*: list(/datum/antagonist) */ = list()
 	for(var/antag_type in antag_all_antag_types())
 		var/datum/antagonist/antag = antag_all_antag_types()[antag_type]
 		if(antag.flags & ANTAG_RANDSPAWN)

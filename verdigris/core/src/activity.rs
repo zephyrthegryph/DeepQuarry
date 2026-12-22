@@ -12,6 +12,7 @@ use crate::bitset::DenseBitSet;
 
 /// Which rows/regions/cells of one law's domain are due to run.
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Activity {
     awake: DenseBitSet,
 }

@@ -21,15 +21,15 @@
 #define SNAPSHOT_ROOT "code/tests/unit_tests/snapshots/"
 
 /// The file that holds `type`'s rows under `dir` (a directory path ending in /).
-/proc/snapshot_type_file(dir, type)
+/proc/snapshot_type_file(dir as text, type) as text
 	return "[dir][replacetext(copytext("[type]", 2), "/", ".")].txt"
 
 /// Whether this run writes snapshots instead of checking them (`--bless`).
-/proc/snapshot_blessing()
+/proc/snapshot_blessing() as num
 	return world.params?["snapshot-bless"] == "1"
 
 /// The lines of one snapshot file as written (blank lines dropped, CRLF tolerated).
-/proc/snapshot_plain_rows(file_name)
+/proc/snapshot_plain_rows(file_name as text) as /list
 	. = list()
 	var/text = file2text(file_name)
 	if(!text)
@@ -40,14 +40,14 @@
 			. += line
 
 /// The rows of one snapshot file.
-/proc/snapshot_file_rows(file_name)
+/proc/snapshot_file_rows(file_name as text) as /list
 	return snapshot_plain_rows(file_name)
 
 /**
  * Every type recorded under `dir`: an assoc list type => its rows, in type order. A file whose name is
  * not a type (renamed or deleted since) is listed in `bad` and left out.
  */
-/proc/snapshot_read_dir(dir, list/bad)
+/proc/snapshot_read_dir(dir as text, list/bad) as /list
 	. = list()
 	var/list/names = flist(dir)
 	sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
@@ -61,7 +61,7 @@
 		.[path] = snapshot_file_rows("[dir][name]")
 
 /// Writes `type`'s rows over its file under `dir`.
-/proc/snapshot_write(dir, type, list/rows)
+/proc/snapshot_write(dir as text, type, list/rows) as null
 	var/file_name = snapshot_type_file(dir, type)
 	fdel(file_name)
 	text2file(length(rows) ? "[jointext(rows, "\n")]\n" : "", file_name)
@@ -71,7 +71,7 @@
  * blesses, after writing them), else the failure text listing every differing row. `dir` is the snapshot
  * directory, `name` its short name (for data/test-snapshots/<name>/).
  */
-/proc/snapshot_compare(dir, name, list/actual_by_type, list/expected_by_type, list/bad_files)
+/proc/snapshot_compare(dir as text, name as text, list/actual_by_type, list/expected_by_type, list/bad_files) as text
 	if(snapshot_blessing())
 		for(var/type in actual_by_type)
 			snapshot_write(dir, type, actual_by_type[type])
@@ -121,7 +121,7 @@
 	return report
 
 /// Records that `row` differs for `type` (each distinct row is reported once, with its types).
-/proc/snapshot_note_mismatch(list/mismatches, row, type)
+/proc/snapshot_note_mismatch(list/mismatches, row as text, type) as null
 	var/list/types = mismatches[row]
 	if(!types)
 		types = list()

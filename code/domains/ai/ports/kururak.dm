@@ -54,16 +54,18 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/kururak, get_ai_behaviors, list( \
 	return istype(owner, /mob/living/simple_mob/animal/sif/kururak)
 
 /datum/ai_behavior/kururak_pack_instinct/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/animal/sif/kururak/K = brain.holder
-	if(!istype(K))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/animal/sif/kururak))
 		return null
+	var/mob/living/simple_mob/animal/sif/kururak/K = controlled_mob
 	// Always worth a tiny score so it cycles in when nothing else is running.
 	return AI_RESULT(1, K)
 
 /datum/ai_behavior/kururak_pack_instinct/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/animal/sif/kururak/K = brain.holder
-	if(!istype(K))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/animal/sif/kururak))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/animal/sif/kururak/K = controlled_mob
 	// Recompute the ace buff (highest instinct in range gets it).
 	var/mob/living/simple_mob/animal/sif/kururak/highest = K.detect_instinct()
 	if(highest == K)

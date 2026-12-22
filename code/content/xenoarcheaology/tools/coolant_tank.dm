@@ -15,11 +15,11 @@ CAPABILITIES(/obj/structure/reagent_dispensers/coolanttank)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(tank_blast_explode))))
 
 /// A blast bursts the tank.
-/obj/structure/reagent_dispensers/coolanttank/proc/tank_blast_explode(datum/act/hit/explosion/A)
+/obj/structure/reagent_dispensers/coolanttank/proc/tank_blast_explode(datum/act/hit/explosion/A) as num
 	explode()
 	return OP_OK
 
-/obj/structure/reagent_dispensers/coolanttank/proc/explode()
+/obj/structure/reagent_dispensers/coolanttank/proc/explode() as null
 	var/datum/effect/effect/system/smoke_spread/S = new /datum/effect/effect/system/smoke_spread
 	S.set_up(5, 0, src.loc)
 

@@ -12,7 +12,7 @@
 	use_power = USE_POWER_IDLE
 	var/max_paper = 10 as num
 	var/paperamount = 0 as num
-	var/static/list/shred_amounts = list(
+	var/static/list/shred_amounts = list( //: list(path = num)
 		/obj/item/photo = 1,
 		/obj/item/shreddedp = 1,
 		/obj/item/paper = 1,
@@ -34,19 +34,19 @@ CAPABILITIES(/obj/machinery/papershredder)
 
 MSG_DEF_SELF(papershredder/empty, "it is empty")
 
-/obj/machinery/papershredder/proc/interaction_empty_into(datum/act/op/A)
+/obj/machinery/papershredder/proc/interaction_empty_into(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/storage/W = A.held
 	empty_bin(user, W)
 	return OP_OK
 
-/obj/machinery/papershredder/proc/interaction_shred(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/papershredder/proc/interaction_shred(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/paper_result
 	for(var/shred_type in shred_amounts)
 		if(istype(W, shred_type))
-			paper_result = shred_amounts[shred_type]
+			paper_result = num_or_null(shred_amounts[shred_type])
 	if(paper_result)
 		if(!operable())
 			return OP_OK // Need powah!
@@ -68,12 +68,12 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/papershredder/proc/interaction_empty(datum/act/op/A)
+/obj/machinery/papershredder/proc/interaction_empty(datum/act/op/A) as num
 	var/mob/user = A.actor
 	empty_bin(user)
 	return TRUE
 
-/obj/machinery/papershredder/proc/empty_bin(mob/living/user, obj/item/storage/empty_into)
+/obj/machinery/papershredder/proc/empty_bin(mob/living/user, obj/item/storage/empty_into) as null
 
 	// Sanity.
 	if(empty_into && !istype(empty_into))
@@ -127,7 +127,7 @@ MSG_DEF_SELF(papershredder/empty, "it is empty")
 		look.overlay("panel_open")
 
 /// Fullness, 0..5.
-/obj/machinery/papershredder/proc/appearance_fill()
+/obj/machinery/papershredder/proc/appearance_fill() as num
 	if(max_paper <= 0)
 		return 0
 	return max(0, min(5, FLOOR(paperamount / max_paper * 5, 1)))
@@ -154,30 +154,31 @@ MSG_DEF(shreddedp/burning, span_warning("You hold %I% up to %T%, burning it slow
 MSG_DEF_SELF(shreddedp/not_lit, span_warning("%I% is not lit."))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/shreddedp/proc/roll_color(datum/roller/R)
+/obj/item/shreddedp/proc/roll_color(datum/roller/R) /*returns: text|list(text)*/
 	return R.chance(65) ? R.choose(list("#BABABA", "#7F7F7F")) : color
 
 /// Requirement: the burner's hands are free (a restrained one is silently refused).
-/obj/item/shreddedp/proc/can_burn(datum/act/op/A)
+/obj/item/shreddedp/proc/can_burn(datum/act/op/A) /*returns: path*/
 	return (!A.actor.restrained()) ? null : /datum/msg/req_failed
 
 /// Requirement: the lighter is lit.
-/obj/item/shreddedp/proc/lighter_lit(datum/act/op/A)
+/obj/item/shreddedp/proc/lighter_lit(datum/act/op/A) /*returns: path*/
 	var/obj/item/flame/lighter/P = A.held
 	return (!!P?.lit) ? null : MSG(shreddedp/not_lit)
 
 /// The lighter wavered or the burner left.
-/obj/item/shreddedp/proc/burn_interrupted(datum/act/op/A)
+/obj/item/shreddedp/proc/burn_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("You must hold [A.held] steady to burn the [src]."))
 
-/obj/item/shreddedp/proc/burnpaper_done(datum/act/op/A)
+/obj/item/shreddedp/proc/burnpaper_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You burn right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), \
 		MSG_OTHERS(span_danger("%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.")), chat_type = MESSAGE_TYPE_WARNING)
 	FireBurn()
 
-/obj/item/shreddedp/proc/FireBurn()
-	var/mob/living/M = loc
-	if(istype(M))
+/obj/item/shreddedp/proc/FireBurn() as null
+	var/atom/current_location = loc
+	if(istype(current_location, /mob/living))
+		var/mob/living/M = current_location
 		M.drop_from_inventory(src)
 	replace_with(src, /obj/effect/decal/cleanable/ash)

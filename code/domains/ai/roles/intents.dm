@@ -34,10 +34,10 @@ CAPABILITIES(/datum/ai_intent)
 
 /datum/ai_pack
 	/// The orders in force (live ones are read through active_intents()).
-	var/list/intents = null
+	var/list/intents = null //: list(/datum/ai_intent)
 
 /// Gives `pack` an order. One per (kind, source, subject): a repeat renews it. Returns the intent.
-/proc/intend(datum/ai_pack/pack, intent_type, atom/subject = null, datum/source = null, lasts = 0 as num)
+/proc/intend(datum/ai_pack/pack, intent_type /*: path */, atom/subject = null, datum/source = null, lasts = 0 as num) as /datum/ai_intent
 	if(!pack || QDELETED(pack))
 		return null
 	var/datum/ai_intent/found = null
@@ -58,7 +58,7 @@ CAPABILITIES(/datum/ai_intent)
 	return found
 
 /// The orders still in force: expired ones and those whose issuer is gone or dead are released first.
-/datum/ai_pack/proc/active_intents()
+/datum/ai_pack/proc/active_intents() as /list /*returns: list(/datum/ai_intent)*/
 	. = list()
 	for(var/datum/ai_intent/I as anything in intents?.Copy())
 		var/mob/living/issuer = istype(I.source, /mob/living) ? I.source : null
@@ -70,18 +70,18 @@ CAPABILITIES(/datum/ai_intent)
 		. += I
 
 /// The orders in force on this brain's pack.
-/datum/ai_brain/proc/active_intents()
+/datum/ai_brain/proc/active_intents() as /list /*returns: list(/datum/ai_intent)*/
 	return pack ? pack.active_intents() : list()
 
 /// An order of `intent_type` in force that somebody else (not this brain's own mob) gave.
-/datum/ai_brain/proc/intent_from_others(intent_type)
+/datum/ai_brain/proc/intent_from_others(intent_type /*: path */) as /datum/ai_intent
 	for(var/datum/ai_intent/I as anything in active_intents())
 		if(I.type == intent_type && I.source != holder)
 			return I
 	return null
 
 /// The pack rallies against `target`: every other member holds a grudge against them, and the order is on record.
-/datum/ai_pack/proc/rally(atom/target, datum/source, lasts = 60 SECONDS)
+/datum/ai_pack/proc/rally(atom/target, datum/source, lasts = 60 SECONDS as num) as null
 	intend(src, /datum/ai_intent/assist, target, source, lasts)
 	if(!ismob(target))
 		return

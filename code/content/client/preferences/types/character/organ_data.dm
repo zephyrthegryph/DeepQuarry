@@ -11,28 +11,31 @@
 /datum/preference/organ_data/create_default_value()
 	return list()
 
-/datum/preference/organ_data/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/organ_data/pref_deserialize(input /*: list(text = text) */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
-	// Return the list directly (same reference) so in-place mutations update the cache.
+	// Older slots could save a missing head or torso. Preserve other limb choices.
+	for(var/limb in list(BP_HEAD, BP_TORSO))
+		if(input[limb] == "amputated")
+			input -= limb
 	return input
 
-/datum/preference/organ_data/pref_serialize(input)
+/datum/preference/organ_data/pref_serialize(input /*: list(text = text) */)
 	if(!islist(input))
 		return list()
 	return check_list_copy(input)
 
-/datum/preference/organ_data/is_valid(value)
-	return islist(value)
+/datum/preference/organ_data/is_valid(value /*: list(text = text) */)
+	return islist(value) && value[BP_HEAD] != "amputated" && value[BP_TORSO] != "amputated"
 
-/datum/preference/organ_data/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/organ_data/apply_to_human(mob/living/carbon/human/target, value /*: list(text = text) */)
 	return // handled by /datum/preference_apply_hook/organs (apply_hooks/organs.dm)
 
-/datum/preference/organ_data/apply_to_living(mob/living/target, value)
+/datum/preference/organ_data/apply_to_living(mob/living/target, value /*: list(text = text) */)
 	return
 
-/datum/preference/organ_data/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/organ_data/apply_to_silicon(mob/living/silicon/target, value /*: list(text = text) */)
 	return
 
-/datum/preference/organ_data/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/organ_data/apply_to_animal(mob/living/simple_mob/target, value /*: list(text = text) */)
 	return

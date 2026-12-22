@@ -3,7 +3,7 @@
 // every one and fail on any declaration report, and log the slowest single first use.
 
 /// type => its static table, for every type under a declaring type (every static table built: a test's sweep, not the game's).
-/proc/static_every_type()
+/proc/static_every_type() as /list
 	RETURN_TYPE(/list)
 	. = list()
 	for(var/declarer in declared_static_block_procs())
@@ -12,7 +12,7 @@
 				.[type] = static_table_of(type)
 
 /// type => its loot declaration, for every type that has one (each built and checked as it is asked for).
-/proc/static_every_loot_decl()
+/proc/static_every_loot_decl() as /list
 	RETURN_TYPE(/list)
 	. = list()
 	var/list/by_type = static_every_type()

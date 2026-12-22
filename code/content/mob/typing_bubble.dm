@@ -11,7 +11,7 @@
 	look.overlay(active_typing_indicator)
 
 /** Creates a thinking indicator over the mob. Note: Prefs are checked in /client/proc/start_thinking() */
-/mob/proc/create_thinking_indicator()
+/mob/proc/create_thinking_indicator() as num
 	if(active_thinking_indicator || active_typing_indicator || stat != CONSCIOUS || !has_trait(src, TRAIT_THINKING_IN_CHARACTER))
 		return FALSE
 	var/cur_bubble_appearance = bio.custom_speech_bubble
@@ -22,13 +22,13 @@
 	active_thinking_indicator.pixel_y = get_oversized_icon_offsets()["y"]
 
 /** Removes the thinking indicator over the mob. */
-/mob/proc/remove_thinking_indicator()
+/mob/proc/remove_thinking_indicator() as num
 	if(!active_thinking_indicator)
 		return FALSE
 	set_active_thinking_indicator(null)
 
 /** Creates a typing indicator over the mob. Note: Prefs are checked in /client/proc/start_typing() */
-/mob/proc/create_typing_indicator()
+/mob/proc/create_typing_indicator() as num
 	if(active_typing_indicator || active_thinking_indicator || stat != CONSCIOUS || !has_trait(src, TRAIT_THINKING_IN_CHARACTER))
 		return FALSE
 	var/cur_bubble_appearance = bio.custom_speech_bubble
@@ -39,13 +39,13 @@
 	active_typing_indicator.pixel_y = get_oversized_icon_offsets()["y"]
 
 /** Removes the typing indicator over the mob. */
-/mob/proc/remove_typing_indicator()
+/mob/proc/remove_typing_indicator() as num
 	if(!active_typing_indicator)
 		return FALSE
 	set_active_typing_indicator(null)
 
 /** Removes any indicators and marks the mob as not speaking IC. */
-/mob/proc/remove_all_indicators()
+/mob/proc/remove_all_indicators() as null
 	remove_trait(src, TRAIT_THINKING_IN_CHARACTER, CURRENTLY_TYPING_TRAIT)
 	remove_thinking_indicator()
 	remove_typing_indicator()

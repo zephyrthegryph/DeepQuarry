@@ -14,25 +14,25 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/rcd)
 
 
 /obj/item/mecha_parts/mecha_equipment/tool/rcd/action(atom/target)
-	if(!action_checks(target) || get_dist(chassis, target) > 3)
+	if(!action_checks(target) || exterior_dist(chassis, target) > 3)
 		return FALSE
 
 	my_rcd.use_rcd(target, chassis?.slot_item(MECHA_SLOT_PILOT))
 
 
-/obj/item/mecha_parts/mecha_equipment/tool/rcd/proc/set_rcd_mode(new_mode)
+/obj/item/mecha_parts/mecha_equipment/tool/rcd/proc/set_rcd_mode(new_mode as num) as null
 	my_rcd.mode_index = new_mode
 	occupant_message("RCD reconfigured to '[LAZYACCESS(TYPE_TABLE_GET(my_rcd, rcd_modes), my_rcd.mode_index)]'.")
 
 /obj/item/mecha_parts/mecha_equipment/tool/rcd/equip_controls()
-	var/list/controls = list()
+	var/list/controls /*: list(list(text = num|text)) */ = list()
 	var/i = 1
 	for(var/mode in TYPE_TABLE_GET(my_rcd, rcd_modes))
 		controls += list(list("key" = "mode", "label" = "[mode]", "value" = i))
 		i++
 	return controls
 
-/obj/item/mecha_parts/mecha_equipment/tool/rcd/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/rcd/equip_press(mob/user, control as text, value as num|text)
 	if(control != "mode" || !isnum(value))
 		return FALSE
 	set_rcd_mode(value)

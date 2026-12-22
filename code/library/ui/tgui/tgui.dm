@@ -13,23 +13,17 @@
 	/// The object which owns the UI.
 	var/tmp/datum/src_object
 	/// The title of the UI.
-	var/title
+	var/title as text|null
 	/// The window_id for browse() and onclose().
 	var/tmp/datum/tgui_window/window
 	/// Key that is used for remembering the window geometry.
-	var/window_key
+	var/window_key //: text|null
 	/// Deprecated: Window size.
-	var/window_size
+	var/window_size //: list(num)|null
 	/// The interface (template) to be used for this UI.
-	var/interface
+	var/interface //: text|null
 	/// A bundled application-specific loading view (job search or the full editor size).
 	var/early_shell = FALSE as num
-	/// Whether this interface explicitly opts into periodic server refreshes.
-	/// Normal interfaces are event-driven through SStgui.update_uis(); continuous
-	/// monitors must opt in with set_autoupdate(TRUE).
-	var/autoupdate = FALSE as num
-	/// Only for live instruments. Ordinary monitors keep the slower cadence.
-	var/fast_autoupdate = FALSE as num
 	/// If the UI has been initialized yet.
 	var/initialized = FALSE as num
 	/// Ready confirms a document, not delivery of the interface assets.
@@ -53,15 +47,15 @@
 	/// Rate limit client refreshes to prevent DoS.
 	COOLDOWN_DECLARE(refresh_cooldown)
 	/// The id of any ByondUi elements that we have opened
-	var/list/open_byondui_elements
+	var/list/open_byondui_elements //: list(null|num|text)
 	/// The map z-level to display.
 	var/map_z_level = 1 as num
 	/// The Parent UI
 	var/tmp/datum/tgui/parent_ui
 	/// Children of this UI
-	var/list/children = list() // ALLOW(instance_list): d: tgui window tree; many call sites
+	var/list/children = list() /* ALLOW(instance_list): d: tgui window tree; many call sites */ //: list(/datum/tgui)
 	/// Any partial packets that we have received from TGUI, waiting to be sent
-	var/partial_packets
+	var/partial_packets //: list(text = text)|null
 	/// If the window should be closed with other windows when requested
 	var/closeable = TRUE as num
 
@@ -81,7 +75,7 @@
  *
  * return datum/tgui The requested UI.
  */
-/datum/tgui/New(mob/user, datum/src_object, interface, title, datum/tgui/parent_ui, ui_x, ui_y, datum/tgui_window/window)
+/datum/tgui/New(mob/user, datum/src_object, interface as text, title as text, datum/tgui/parent_ui, ui_x as num, ui_y as num, datum/tgui_window/window)
 	rel_set(src, nameof(user), user)
 	rel_set(src, nameof(src_object), src_object)
 	src.interface = interface
@@ -113,7 +107,7 @@
  *
  * return bool - TRUE if a new pooled window is opened, FALSE in all other situations including if a new pooled window didn't open because one already exists.
  */
-/datum/tgui/proc/open(preinitialized = FALSE as num, datum/tgui_window/destination, placement)
+/datum/tgui/proc/open(preinitialized = FALSE as num, datum/tgui_window/destination, placement as text) as num
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	var/startup_timer = "tgui-open-[REF(src)]"
 	var/list/startup_profile = list()
@@ -185,12 +179,11 @@
 	// The assets must have arrived before the first payload, or the page asks for chunks
 	// that aren't there yet. The client's ack (not a poll) releases the payload; a client
 	// that never answers gets it after ASSET_FLUSH_TIMEOUT.
-	var/datum/client_session/session = user.client.session
-	if(needs_flush && session)
+	if(needs_flush && user.client.session)
 		#ifdef TGUI_DEV_DIAGNOSTICS
-		session.flush_assets(src, PROC_REF(send_open_payload), surface_version, startup_profile, startup_timer)
+		user.client.session.flush_assets(src, PROC_REF(send_open_payload), surface_version, startup_profile, startup_timer)
 		#else
-		session.flush_assets(src, PROC_REF(send_open_payload), surface_version)
+		user.client.session.flush_assets(src, PROC_REF(send_open_payload), surface_version)
 		#endif
 	else
 		#ifdef TGUI_DEV_DIAGNOSTICS
@@ -207,7 +200,7 @@
 	return TRUE
 
 /// The first payload: config, data and static data together. Sent once assets have arrived.
-/datum/tgui/proc/send_open_payload(for_surface, list/startup_profile, startup_timer)
+/datum/tgui/proc/send_open_payload(for_surface as num, list/startup_profile /*: list(text = json) */, startup_timer) as null
 	if(for_surface != surface_version || closing || QDELETED(src) || !window() || !user?.client || window().locked_by() != src)
 		return
 	opening_assets = FALSE
@@ -248,7 +241,7 @@
 
 
 /// Queues this UI's assets. Returns TRUE when the caller must wait for the client's ack.
-/datum/tgui/proc/send_assets(list/startup_profile, startup_timer)
+/datum/tgui/proc/send_assets(list/startup_profile /*: list(text = json) */, startup_timer) as num
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	var/assets_started_ms = startup_profile ? rustg_time_milliseconds(startup_timer) : 0
 	#endif
@@ -278,7 +271,7 @@
 	// Chromium can request a file before BYOND has registered its browse_rsc name,
 	// producing an intermittent ChunkLoadError. The asset transport deduplicates
 	// files already sent to this client, so always use the reliable publication path.
-	if(interface_chunks)
+	if(interface_chunks && !asset_generation.station_url)
 		flush_queue |= SSassets.send_assets(user.client, asset_generation.get_chunk_assets(interface_chunks))
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	if(startup_profile)
@@ -298,7 +291,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui/proc/close(can_be_suspended = TRUE as num, logout = FALSE as num)
+/datum/tgui/proc/close(can_be_suspended = TRUE as num, logout = FALSE as num) as null
 	if(lookup_scope)
 		rel_clear(src, nameof(lookup_scope))
 	if(closing)
@@ -322,7 +315,7 @@
 			terminate_byondui_elements()
 	// Whatever happened to the window (a deleted tgui_window clears this UI's
 	// relation to it, so window() is null here), the UI must leave every list
-	// that registered it: all_uis, autoupdating, the user's tgui_open_uis and
+	// that registered it: all_uis, the user's tgui_open_uis and
 	// the src_object's open_tguis. Skipping this with the window gone left the
 	// spent UI in those lists and it hard-deleted (ref count 3).
 	SStgui.on_close(src)
@@ -334,8 +327,9 @@
 		user.unset_machine()
 
 	state_static = null
-	if(parent_ui())
-		parent_ui().children -= src
+	var/datum/tgui/parent = parent_ui()
+	if(parent)
+		rel_remove(parent, nameof(parent.children), src)
 	rel_clear(src, nameof(parent_ui))
 	spent(src)
 
@@ -346,22 +340,11 @@
  * such as via Alt+F4, closing in non-fancy mode, or terminating the process
  *
  */
-/datum/tgui/proc/terminate_byondui_elements()
+/datum/tgui/proc/terminate_byondui_elements() as null
 
 	for(var/byondui_element in open_byondui_elements)
 		winset(user.client, byondui_element, list("parent" = ""))
 
-/**
- * public
- *
- * Enable/disable auto-updating of the UI.
- *
- * required value bool Enable/disable auto-updating.
- */
-/datum/tgui/proc/set_autoupdate(autoupdate as num, fast = FALSE as num)
-	src.autoupdate = autoupdate
-	fast_autoupdate = autoupdate && fast
-	SStgui.sync_autoupdate(src)
 
 /**
  * public
@@ -370,7 +353,7 @@
  *
  * required state datum/ui_state/state Next state
  */
-/datum/tgui/proc/set_state(datum/tgui_state/state)
+/datum/tgui/proc/set_state(datum/tgui_state/state) as null
 	src.state_static = state
 
 /**
@@ -382,7 +365,7 @@
  *
  * return bool - true if an asset was actually sent
  */
-/datum/tgui/proc/send_asset(datum/asset/asset)
+/datum/tgui/proc/send_asset(datum/asset/asset) /*returns: num|list(text|list(text))*/
 	if(!window())
 		CRASH("send_asset() was called either without calling open() first or when open() did not return TRUE.")
 	return window().send_asset(asset)
@@ -395,7 +378,7 @@
  * optional custom_data list Custom data to send instead of ui_data.
  * optional force bool Send an update even if UI is not interactive.
  */
-/datum/tgui/proc/send_full_update(custom_data, force)
+/datum/tgui/proc/send_full_update(custom_data, force as num) as null
 	if(closing)
 		return
 	if(!initialized || opening_assets || view_hidden)
@@ -417,7 +400,7 @@
  * optional custom_data list Custom data to send instead of ui_data.
  * optional force bool Send an update even if UI is not interactive.
  */
-/datum/tgui/proc/send_update(custom_data, force)
+/datum/tgui/proc/send_update(custom_data, force as num) as null
 	if(closing)
 		return
 	if(!initialized || opening_assets || view_hidden)
@@ -436,7 +419,7 @@
  *
  * The per-push config: only what can change between pushes.
  */
-/datum/tgui/proc/slim_config()
+/datum/tgui/proc/slim_config() as /list /*returns: list(text = num|text)*/
 	return list(
 		"title" = title,
 		"status" = status,
@@ -449,7 +432,7 @@
  *
  * The complete config block, sent once on open, ready and full updates.
  */
-/datum/tgui/proc/full_config(opening = FALSE as num)
+/datum/tgui/proc/full_config(opening = FALSE as num) as /list /*returns: list(text = json)*/
 	var/datum/tgui_asset_generation/asset_generation = window()?.asset_generation() || SStgui.get_current_asset_generation()
 	var/list/default_geometry = asset_generation.get_default_geometry(interface)
 	return list(
@@ -460,7 +443,7 @@
 		"status" = status,
 		"interface" = list(
 			"name" = interface,
-			"layout" = user.read_preference(/datum/preference/choiced/tgui_layout),
+			"layout" = user.client?.session?.window_layout(),
 		),
 		"refreshing" = FALSE,
 		"mapZLevel" = map_z_level,
@@ -473,13 +456,15 @@
 			"size" = window_size,
 			"fancy" = TRUE,
 			"locked" = FALSE,
-			"scale" = user.read_preference(/datum/preference/toggle/ui_scale),
+			"scale" = FALSE,
 			"prewarmed" = window()?.prewarmed ? TRUE : FALSE,
 			"generation" = window()?.generation || 0,
 			"native_shell" = window()?.native_shell ? TRUE : FALSE,
 			"default_geometry" = default_geometry,
 			"docked" = docked ? TRUE : FALSE,
 			"float_at" = float_at,
+			// These states only allow use or close the window. No range or incapacitation indicator applies.
+			"hide_status" = (istype(state_static, /datum/tgui_state/always_state) || istype(state_static, /datum/tgui_state/admin_state) || istype(state_static, /datum/tgui_state/mentor_state) || istype(state_static, /datum/tgui_state/ticket_state) || istype(state_static, /datum/tgui_state/observer_state)) ? TRUE : FALSE,
 			"dockable" = dockable() ? TRUE : FALSE,
 			// Docked: whether the column offers float for it (never for an always-docked interface such as the stat panel).
 			"floatable" = GLOB.window_dock_always_docked[interface] ? FALSE : TRUE,
@@ -511,7 +496,7 @@
  *
  * return list
  */
-/datum/tgui/proc/get_payload(custom_data, with_data, with_static_data, list/startup_profile, startup_timer)
+/datum/tgui/proc/get_payload(custom_data, with_data as num, with_static_data as num, list/startup_profile /*: list(text = json) */, startup_timer) as /list /*returns: list(text = json)*/
 	var/list/json_data = list()
 	// The full config block (window, client, preferences, geometry) only goes out with
 	// static data: open, ready and full updates. A data push carries the slim block --
@@ -519,7 +504,7 @@
 	json_data["config"] = with_static_data ? full_config() : slim_config()
 	if(with_data)
 		prepare_lookup_reads()
-	var/data = custom_data || with_data && src_object().tgui_data(user, src, state())
+	var/data = custom_data || with_data && src_object().tgui_data(user, src, state(), !!with_static_data)
 	#ifdef TGUI_DEV_DIAGNOSTICS
 	if(startup_profile)
 		startup_profile["dynamic_data_ms"] = rustg_time_milliseconds(startup_timer)
@@ -546,7 +531,7 @@
  * optional reinteract bool Re-run tgui_interact on the push (update_uis semantics),
  * rather than only re-sending data.
  */
-/datum/tgui/proc/request_push(reinteract = TRUE as num)
+/datum/tgui/proc/request_push(reinteract = TRUE as num) as null
 	if(closing || QDELETED(src))
 		return
 	ui_push_queue(src, reinteract ? UI_PUSH_INTERACT : UI_PUSH_DATA)
@@ -557,13 +542,13 @@
  * Run an update cycle for this UI. Called internally by SStgui
  * every second or so.
  */
-/datum/tgui/process(force = FALSE)
+/datum/tgui/process(force = FALSE as num)
 	if(closing)
 		return
 	if(!ui_participants_alive())
 		return
 	// Update through the declared UI's refresh (its ui_prepare() hook, then the push)
-	if(status != STATUS_DISABLED && (autoupdate || force))
+	if(status != STATUS_DISABLED && force)
 		ui_refresh(src_object(), user, src)
 		return
 	// Update status only
@@ -580,7 +565,7 @@
  * TRUE while the window's object, window and user are all still there. Closes the window (or, for a persistent
  * UI on a dedicated window, follows the client to its current mob) and returns FALSE otherwise.
  */
-/datum/tgui/proc/ui_participants_alive()
+/datum/tgui/proc/ui_participants_alive() as num
 	if(QDELETED(src_object()) || QDELETED(window()))
 		close(can_be_suspended = FALSE)
 		return FALSE
@@ -601,7 +586,7 @@
 
 /// Arms the one zombie-window timer (cancelled when the window reports ready, or closes). It times the document the window holds now:
 /// a column window gets longer than a native one, its page may still be starting, and a core column window backs off each round.
-/datum/tgui/proc/arm_ping_timeout()
+/datum/tgui/proc/arm_ping_timeout() as null
 	ping_document = window()?.document_id
 	var/delay = TGUI_PING_TIMEOUT
 	if(istype(window(), /datum/tgui_window/column_part))
@@ -612,7 +597,7 @@
 
 /// The window holds a new document (the column page reloaded and the window was opened in it again): the old document's timer is
 /// void, the new one starts now, when the page that must answer is up.
-/datum/tgui/proc/ping_new_document()
+/datum/tgui/proc/ping_new_document() as null
 	if(closing || initialized || QDELETED(src))
 		return
 	log_tgui_lifecycle(user, "Ping timer restarted for [interface]: window [window()?.id] now holds document [window()?.document_id] (was [ping_document || "none"]).", window = window(), context = "tgui/ping_timeout")
@@ -620,29 +605,29 @@
 	arm_ping_timeout()
 
 /// Whether this UI is one of the two columns the player must always have (the stat panel and the chat): nothing closes them.
-/datum/tgui/proc/core_column()
+/datum/tgui/proc/core_column() as num
 	return !!(GLOB.window_dock_always_docked[interface] || GLOB.window_dock_always_open[interface])
 
 /// A close that comes from a check (status, a stale timer) is refused for a core column: logged, and the caller carries on.
-/datum/tgui/proc/keeps_open(why) as num
+/datum/tgui/proc/keeps_open(why as text) as num
 	if(!core_column())
 		return FALSE
 	log_tgui_lifecycle(user, "Core column [interface] kept open: [why] (window [window()?.id], status [status]).", window = window(), context = "tgui/keeps_open")
 	return TRUE
 
 /// Sends the window its current status and data.
-/datum/tgui/proc/send_status_update()
+/datum/tgui/proc/send_status_update() as null
 	window().send_message("update", get_payload())
 
 /// The user, the host or the window stopped being referenced (deleted, or cleared): the status check decides what
 /// that means for the window. Deferred to the presentation lane: this runs inside the other end's destruction.
-/datum/tgui/proc/participant_gone(datum/other)
+/datum/tgui/proc/participant_gone(datum/other) as null
 	if(closing || QDELETED(src))
 		return
 	ui_push_queue(src, UI_PUSH_STATUS)
 
 /// The ping timer fired: a window that never reported ready is a zombie.
-/datum/tgui/proc/ping_timeout()
+/datum/tgui/proc/ping_timeout() as null
 	if(closing || initialized || QDELETED(src))
 		return
 	// A column window answers through the column page (the chat's browser): while that page is still loading the window cannot have
@@ -679,7 +664,7 @@
  *
  * Updates the status, and returns TRUE if status has changed.
  */
-/datum/tgui/proc/process_status()
+/datum/tgui/proc/process_status() as num
 	var/prev_status = status
 	if(src_object())
 		status = src_object().tgui_status(user, state())
@@ -687,7 +672,7 @@
 		status = min(status, parent_ui().status)
 	return prev_status != status
 
-/datum/tgui/proc/set_map_z_level(nz as num)
+/datum/tgui/proc/set_map_z_level(nz as num) as null
 	map_z_level = nz
 
 /**
@@ -695,7 +680,7 @@
  *
  * Callback for handling incoming tgui messages.
  */
-/datum/tgui/proc/on_message(type, list/payload, list/href_list, list/receipt)
+/datum/tgui/proc/on_message(type as text, list/payload /*: list(text = json) */, list/href_list /*: list(text = text) */, list/receipt /*: list(text = json) */) as num
 	// Pass act type messages to tgui_act
 	if(type && copytext(type, 1, 5) == "act/")
 		var/act_type = copytext(type, 5)
@@ -709,14 +694,14 @@
 		#endif
 		var/datum/input_event/ui_act/event = new(user, src, act_type, payload, state())
 		if(receipt)
-			receipt["actor"] = REF(user)
+			receipt["actor"] = handle_of(user)
 		event.window_receipt = receipt
 		input_submit(event)
 		return FALSE
 	switch(type)
 		if("snapshot/resync")
 			if(!closing && window()?.locked_by() == src && payload?["generation"] == window().generation && COOLDOWN_FINISHED(src, refresh_cooldown))
-				COOLDOWN_START(src, refresh_cooldown, 1 SECOND)
+				COOLDOWN_EXTEND(src, refresh_cooldown, 1 SECOND)
 				process_status()
 				if(status == STATUS_CLOSE)
 					close()
@@ -783,7 +768,7 @@
  * TGUI_SHARED_STATE_MAX_KEY_LEN and the value at most TGUI_SHARED_STATE_MAX_VALUE_LEN characters, and a new key is refused once the host
  * holds TGUI_SHARED_STATE_MAX_KEYS. Every refusal is logged. Returns TRUE when the value was stored.
  */
-/datum/tgui/proc/set_shared_state(key, value)
+/datum/tgui/proc/set_shared_state(key as text, value as text) as num
 	var/datum/shared_state_owner = src_object()
 	var/reason = shared_state_refusal(shared_state_owner, key, value)
 	if(reason)
@@ -794,7 +779,7 @@
 	return TRUE
 
 /// Why a client's shared state may not be stored on `owner`, or null when it may.
-/datum/tgui/proc/shared_state_refusal(datum/owner, key, value) as text
+/datum/tgui/proc/shared_state_refusal(datum/owner, key as text, value as text) as text
 	if(!owner)
 		return "no host"
 	if(!istext(key) || !length(key))
@@ -810,11 +795,11 @@
 	return null
 
 /// Wrapper for behavior to potentially wait until the next tick if the server is overloaded
-/datum/tgui/proc/on_act_message(act_type, payload, state)
+/datum/tgui/proc/on_act_message(act_type as text, payload /*: list(text = json) */, state /*: /datum */) as null
 	if(closing || QDELETED(src) || QDELETED(src_object()) || (window() && window().locked_by() != src))
 		return
 	var/datum/input_event/ui_act/event = input_resolving()
-	var/list/receipt
+	var/list/receipt /*: list(text = json) */
 	if(istype(event) && event.ui == src)
 		receipt = event.window_receipt
 		if(event.actor != user || (receipt && !current_command(receipt)))
@@ -853,7 +838,7 @@ CAPABILITIES(/datum/tgui)
 
 /// Bind contextual window reads before its pure output runs. The real window
 /// owns these bindings; participant teardown and closing dispose of them.
-/datum/tgui/proc/prepare_lookup_reads()
+/datum/tgui/proc/prepare_lookup_reads() as null
 	var/datum/host = src_object()
 	if(!host || QDELETED(host))
 		return
@@ -875,19 +860,19 @@ CAPABILITIES(/datum/tgui)
 #define TGUI_OPEN_COUNTS_FLUSH_EVERY 20
 
 /// Interface name -> how many times players opened it, over every round so far (read once from TGUI_OPEN_COUNTS_FILE).
-/proc/tgui_open_counts()
+/proc/tgui_open_counts() as /list /*returns: list(text = num)*/
 	var/static/alist/counts
 	if(!counts)
 		counts = alist()
 		var/raw = rustg_file_exists(TGUI_OPEN_COUNTS_FILE) ? rustg_file_read(TGUI_OPEN_COUNTS_FILE) : null
-		var/list/saved = raw ? json_decode(raw) : null
+		var/list/saved /*: json */ = raw ? json_decode(raw) : null
 		for(var/interface in saved)
 			if(isnum(saved[interface]))
 				counts[interface] = saved[interface]
 	return counts
 
 /// Counts a window open of `interface` (kept across rounds) and logs it with this round's running count (the tgui log, "TGUI OPEN <interface> <n>").
-/proc/tgui_count_open(interface)
+/proc/tgui_count_open(interface as text) as num
 	var/static/alist/round_counts = alist()
 	var/static/unsaved = 0
 	var/count = (round_counts[interface] || 0) + 1
@@ -905,9 +890,9 @@ CAPABILITIES(/datum/tgui)
 
 /// The chunk files of `generation` in prefetch order: the TGUI_PREFETCH_TOP most opened interfaces' chunks first (most opened first), then every
 /// other chunk in manifest order. list(files, how many of them are the top interfaces').
-/proc/tgui_ranked_chunk_files(datum/tgui_asset_generation/generation)
+/proc/tgui_ranked_chunk_files(datum/tgui_asset_generation/generation) as /list /*returns: tuple(list(text), num)*/
 	var/list/manifest = generation?.chunk_manifest
-	var/list/all_files = generation?.chunk_files || list()
+	var/list/all_files /*: list(text = text) */ = generation?.chunk_files || list()
 	if(!islist(manifest))
 		return list(all_files, 0)
 	var/alist/counts = tgui_open_counts()

@@ -1,5 +1,5 @@
 
-/obj/item/healthanalyzer/proc/guidance_toggled(datum/act/op/A)
+/obj/item/healthanalyzer/proc/guidance_toggled(datum/act/op/A) as num
 	set_guide(!guide)
 	to_chat(A.actor, span_notice("You toggle \the [src]'s guidance system [guide ? "on" : "off"]."))
 	return OP_OK
@@ -8,10 +8,10 @@
 /// respond to (the analyzer's own treatment_demand()). Every TREAT_* tag has a line
 /// that names a treatment a medic can get: the dispenser and chemistry lab, a medical
 /// locker or kit (code/content/medical/stabilisation, instruments) or a surgery step.
-/proc/analyzer_guidance_line(tag)
+/proc/analyzer_guidance_line(tag as text) as text
 	return GLOB.analyzer_guidance[tag]
 
-GLOBAL_LIST_INIT(analyzer_guidance, list( \
+GLOBAL_LIST_INIT(analyzer_guidance, list( //: list(text = text)
 	TREAT_HEMOSTATIC = "Bleeding - Apply bandages or administer Bicaridine. Internal bleeds need coagulants such as Myelamine or vein repair surgery.", \
 	TREAT_TISSUE_REPAIR = "Physical trauma - Bandage the wounded body part. Administer Bicaridine.", \
 	TREAT_BURN_CARE = "Burns - Salve the wound in ointment. Administer Kelotane or Dermaline. Check for infections.", \
@@ -65,9 +65,9 @@ GLOBAL_LIST_INIT(analyzer_guidance, list( \
 	TREAT_FEEDSTOCK = "Nanoform starved of material - Feed it steel to rebuild.", \
 ))
 
-/obj/item/healthanalyzer/proc/guide(mob/living/M, mob/living/user)
-	var/list/demand = M.body?.treatment_demand(active_profile())
-	var/list/lines = list()
+/obj/item/healthanalyzer/proc/guide(mob/living/M, mob/living/user) as null
+	var/list/demand /*: list(text = null|text) */ = M.body?.treatment_demand(active_profile())
+	var/list/lines /*: list(null|text) */ = list()
 	for(var/tag in demand)
 		var/line = analyzer_guidance_line(tag)
 		if(line)

@@ -1,13 +1,13 @@
 /// A playsound() that takes this long (ms) is traced (PLAYSOUND_SLOW), at most once every PLAYSOUND_SLOW_LOG_EVERY.
 #define PLAYSOUND_SLOW_MS 6
 #define PLAYSOUND_SLOW_LOG_EVERY (2 SECONDS)
-GLOBAL_VAR_INIT(playsound_slow_log_next, 0)
+GLOBAL_VAR_INIT(playsound_slow_log_next, 0) //: num|null
 /// Milliseconds the sends (`src << S`) of the playsound() in progress have taken, and how many sounds playsound() has played and how many hearers it reached (counters for the trace and tests).
-GLOBAL_VAR_INIT(playsound_send_ms, 0)
-GLOBAL_VAR_INIT(playsounds_played, 0)
-GLOBAL_VAR_INIT(playsound_hearers, 0)
+GLOBAL_VAR_INIT(playsound_send_ms, 0) //: num|null
+GLOBAL_VAR_INIT(playsounds_played, 0) //: num|null
+GLOBAL_VAR_INIT(playsound_hearers, 0) //: num|null
 
-/proc/playsound(atom/source, soundin, vol as num, vary, extrarange as num, falloff, is_global, frequency = null, channel = 0, pressure_affected = TRUE, ignore_walls = TRUE, preference = null, volume_channel = null)
+/proc/playsound(atom/source, soundin, vol as num, vary as num, extrarange as num, falloff as num, is_global as num, frequency = null as num, channel = 0 as num, pressure_affected = TRUE as num, ignore_walls = TRUE as num, preference = null as num, volume_channel = null as text) as null
 	if(Kernel.current_runlevel < RUNLEVEL_LOBBY)
 		return
 
@@ -30,13 +30,18 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 	// The pressure at the source, read once for every hearer (each read crosses into the atmos backend: two a hearer, a footstep was 1.5-3 ms of them and the rest).
 	var/source_pressure = null
 	var/heard = FALSE
+	// On an exterior route (code/world/systems/mapping_exterior.dm) the range is measured on the canonical cells: a hearer across a page seam
+	// hears it as one mid-page would, and a page stored beside another on one backing level hears nothing from it. Occlusion (ignore_walls off)
+	// is traced across a seam too (can_see() steps through the route), and playsound_local() measures falloff and panning on the canonical
+	// cells. Null off a route: the rule below is the old one.
+	var/datum/exterior_route/route_here = length(GLOB.exterior_route_levels) ? exterior_route_on(source_z) : null
 
 	// Looping through the player list has the added bonus of working for mobs inside containers.
 	// Iterated in place: nothing below can add or remove players.
 	for(var/mob/hearer as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!hearer.client)
 			continue
-		var/list/hear_turfs = list(get_turf(hearer))
+		var/list/hear_turfs /*: list(/turf) */ = list(get_turf(hearer))
 		// AIs also hear through an active hologram.
 		if(isAI(hearer))
 			var/mob/living/silicon/ai/ai_hearer = hearer
@@ -44,14 +49,17 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 			if(istype(holo))
 				hear_turfs += get_turf(holo)
 		for(var/turf/T as anything in hear_turfs)
-			if(!T || T.z != source_z)
+			if(!T)
+				continue
+			var/through = route_here ? exterior_frame_dist(T, turf_source) : null
+			if(isnull(through) && T.z != source_z)
 				continue
 			var/area/A = T.loc
 			if(A != area_source && (source_soundproof || A.flag_check(AREA_SOUNDPROOF)))
 				continue
-			if(get_dist(T, turf_source) > maxdistance)
+			if((isnull(through) ? get_dist(T, turf_source) : through) > maxdistance)
 				continue
-			if(!ignore_walls && !can_see(turf_source, T, length = maxdistance * 2))
+			if(!ignore_walls && ((isnull(through) && T.z != source_z) || !can_see(turf_source, T, length = maxdistance * 2)))
 				continue
 			if(!S)
 				S = sound(get_sfx(soundin))
@@ -74,24 +82,23 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 
 /// TRUE if any player could hear a playsound() from `turf_source` within `max_distance`.
 /// Mirrors playsound()'s listener rules, minus soundproofing and walls.
-/proc/playsound_has_listener(turf/turf_source, max_distance)
-	var/source_z = turf_source.z
+/proc/playsound_has_listener(turf/turf_source, max_distance) as num
 	for(var/mob/hearer as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!hearer.client)
 			continue
 		var/turf/T = get_turf(hearer)
-		if(T && T.z == source_z && get_dist(T, turf_source) <= max_distance)
+		if(T && exterior_deck_within(T, turf_source, max_distance)) // one deck, across an exterior page seam too
 			return TRUE
 		if(isAI(hearer))
 			var/mob/living/silicon/ai/ai_hearer = hearer
 			var/obj/effect/overlay/aiholo/holo = ai_hearer.holo ? LAZYACCESS(ai_hearer.holo.masters, ai_hearer) : null
 			if(istype(holo))
 				T = get_turf(holo)
-				if(T && T.z == source_z && get_dist(T, turf_source) <= max_distance)
+				if(T && exterior_deck_within(T, turf_source, max_distance))
 					return TRUE
 	return FALSE
 
-/mob/proc/check_sound_preference(list/preference)
+/mob/proc/check_sound_preference(list/preference) as num
 	if(!islist(preference))
 		preference = list(preference)
 
@@ -104,7 +111,7 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 	return TRUE
 
 /// `heard_at` (the hearer's turf) is playsound()'s own read of it; `source_pressure` is the source turf's pressure (SOUND_NO_AIR in space) when playsound() already read it.
-/mob/proc/playsound_local(turf/turf_source, soundin, vol as num, vary, frequency, falloff, is_global, channel = 0, pressure_affected = TRUE, sound/S, preference, volume_channel = null, turf/heard_at = null, source_pressure = null)
+/mob/proc/playsound_local(turf/turf_source, soundin, vol as num, vary as num, frequency as num, falloff as num, is_global as num, channel /*: /sound|num */ = 0, pressure_affected = TRUE as num, sound/S, preference as num, volume_channel = null as text, turf/heard_at = null, source_pressure = null as num) as null
 	if(!client || has_status(STAT_DEAFENED))
 		return
 
@@ -138,8 +145,9 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 			listener_position = LAZYACCESS(A.holo.masters, A)
 
 	if(isturf(turf_source))
-		//sound volume falloff with distance
-		var/distance = get_dist(T, turf_source)
+		//sound volume falloff with distance: on an exterior route the canonical cells' (a hearer across a page seam), else get_dist()
+		var/list/apart /*: list(num)|null */ = length(GLOB.exterior_route_levels) ? exterior_frame_delta(T, turf_source) : null
+		var/distance = apart ? max(abs(apart[1]), abs(apart[2])) : get_dist(T, turf_source)
 
 		S.volume -= max(distance - world.view, 0) * 2 //multiplicative falloff to add on top of natural audio falloff.
 
@@ -174,9 +182,9 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 		if(!is_global)
 			S.environment = get_sound_env(listener_position,pressure_factor)
 
-		var/dx = turf_source.x - T.x // Hearing from the right/left
+		var/dx = apart ? apart[1] : turf_source.x - T.x // Hearing from the right/left
 		S.x = dx
-		var/dz = turf_source.y - T.y // Hearing from infront/behind
+		var/dz = apart ? apart[2] : turf_source.y - T.y // Hearing from infront/behind
 		S.z = dz
 		// The y value is for above your head, but there is no ceiling in 2d spessmens.
 		S.y = 1
@@ -186,32 +194,32 @@ GLOBAL_VAR_INIT(playsound_hearers, 0)
 	src << S
 	GLOB.playsound_send_ms += TICK_DELTA_TO_MS(TICK_USAGE_REAL - send_started)
 
-/mob/proc/stop_sound_channel(chan)
+/mob/proc/stop_sound_channel(chan as num) as null
 	src << sound(null, repeat = 0, wait = 0, channel = chan)
 
-/mob/proc/set_sound_channel_volume(channel, volume)
+/mob/proc/set_sound_channel_volume(channel as num, volume as num) as null
 	var/sound/S = sound(null, FALSE, FALSE, channel, volume)
 	S.status = SOUND_UPDATE
 	src << S
 
-/proc/get_rand_frequency()
+/proc/get_rand_frequency() as num
 	return rand(32000, 55000) //Frequency stuff only works with 45kbps oggs.
 
-/client/proc/playtitlemusic()
+/client/proc/playtitlemusic() as null
 	if(!SSticker || !length(media_tracks_lobby_tracks()) || !media)	return
-	if(prefs?.read_preference(/datum/preference/toggle/play_lobby_music))
+	if(prefs?.read_preference(/datum/preference/numeric/volume/music_gain/lobby))
 		var/datum/track/T = pick(media_tracks_lobby_tracks())
 		media.push_music(T.url, world.time, 0.35)
 		to_chat(src,span_notice("Lobby music: " + span_bold("[T.title]") + " by " + span_bold("[T.artist]") + "."))
 
 //Are these even used?	//Yes
-GLOBAL_LIST_INIT(keyboard_sound, list('sound/effects/keyboard/keyboard1.ogg','sound/effects/keyboard/keyboard2.ogg','sound/effects/keyboard/keyboard3.ogg', 'sound/effects/keyboard/keyboard4.ogg'))
-GLOBAL_LIST_INIT(talk_sound, list('sound/talksounds/a.ogg','sound/talksounds/b.ogg','sound/talksounds/c.ogg','sound/talksounds/d.ogg','sound/talksounds/e.ogg','sound/talksounds/f.ogg','sound/talksounds/g.ogg','sound/talksounds/h.ogg'))
+GLOBAL_LIST_INIT(keyboard_sound, list('sound/effects/keyboard/keyboard1.ogg','sound/effects/keyboard/keyboard2.ogg','sound/effects/keyboard/keyboard3.ogg', 'sound/effects/keyboard/keyboard4.ogg')) //: list(/file)
+GLOBAL_LIST_INIT(talk_sound, list('sound/talksounds/a.ogg','sound/talksounds/b.ogg','sound/talksounds/c.ogg','sound/talksounds/d.ogg','sound/talksounds/e.ogg','sound/talksounds/f.ogg','sound/talksounds/g.ogg','sound/talksounds/h.ogg')) //: list(/file)
 
-GLOBAL_LIST_INIT(wf_speak_lure_sound, list ('sound/talksounds/wf/lure_1.ogg', 'sound/talksounds/wf/lure_2.ogg', 'sound/talksounds/wf/lure_3.ogg', 'sound/talksounds/wf/lure_4.ogg', 'sound/talksounds/wf/lure_5.ogg'))
-GLOBAL_LIST_INIT(wf_speak_lyst_sound, list ('sound/talksounds/wf/lyst_1.ogg', 'sound/talksounds/wf/lyst_2.ogg', 'sound/talksounds/wf/lyst_3.ogg', 'sound/talksounds/wf/lyst_4.ogg', 'sound/talksounds/wf/lyst_5.ogg', 'sound/talksounds/wf/lyst_6.ogg'))
-GLOBAL_LIST_INIT(wf_speak_void_sound, list ('sound/talksounds/wf/void_1.ogg', 'sound/talksounds/wf/void_2.ogg', 'sound/talksounds/wf/void_3.ogg'))
-GLOBAL_LIST_INIT(wf_speak_vomva_sound, list ('sound/talksounds/wf/vomva_1.ogg', 'sound/talksounds/wf/vomva_2.ogg', 'sound/talksounds/wf/vomva_3.ogg', 'sound/talksounds/wf/vomva_4.ogg'))
+GLOBAL_LIST_INIT(wf_speak_lure_sound, list ('sound/talksounds/wf/lure_1.ogg', 'sound/talksounds/wf/lure_2.ogg', 'sound/talksounds/wf/lure_3.ogg', 'sound/talksounds/wf/lure_4.ogg', 'sound/talksounds/wf/lure_5.ogg')) //: list(/file)
+GLOBAL_LIST_INIT(wf_speak_lyst_sound, list ('sound/talksounds/wf/lyst_1.ogg', 'sound/talksounds/wf/lyst_2.ogg', 'sound/talksounds/wf/lyst_3.ogg', 'sound/talksounds/wf/lyst_4.ogg', 'sound/talksounds/wf/lyst_5.ogg', 'sound/talksounds/wf/lyst_6.ogg')) //: list(/file)
+GLOBAL_LIST_INIT(wf_speak_void_sound, list ('sound/talksounds/wf/void_1.ogg', 'sound/talksounds/wf/void_2.ogg', 'sound/talksounds/wf/void_3.ogg')) //: list(/file)
+GLOBAL_LIST_INIT(wf_speak_vomva_sound, list ('sound/talksounds/wf/vomva_1.ogg', 'sound/talksounds/wf/vomva_2.ogg', 'sound/talksounds/wf/vomva_3.ogg', 'sound/talksounds/wf/vomva_4.ogg')) //: list(/file)
 
 #define canine_sounds list("cough" = null, "sneeze" = null, "scream" = list('sound/voice/scream/canine/wolf_scream.ogg', 'sound/voice/scream/canine/wolf_scream2.ogg', 'sound/voice/scream/canine/wolf_scream3.ogg', 'sound/voice/scream/canine/wolf_scream4.ogg', 'sound/voice/scream/canine/wolf_scream5.ogg', 'sound/voice/scream/canine/wolf_scream6.ogg'), "pain" = list('sound/voice/pain/canine/wolf_pain.ogg', 'sound/voice/pain/canine/wolf_pain2.ogg', 'sound/voice/pain/canine/wolf_pain3.ogg', 'sound/voice/pain/canine/wolf_pain4.ogg'), "gasp" = list('sound/voice/gasp/canine/wolf_gasp.ogg'), "death" = list('sound/voice/death/canine/wolf_death1.ogg', 'sound/voice/death/canine/wolf_death2.ogg', 'sound/voice/death/canine/wolf_death3.ogg', 'sound/voice/death/canine/wolf_death4.ogg', 'sound/voice/death/canine/wolf_death5.ogg'))
 #define feline_sounds list("cough" = null, "sneeze" = null, "scream" = list('sound/voice/scream/feline/feline_scream.ogg'), "pain" = list('sound/voice/pain/feline/feline_pain.ogg'), "gasp" = list('sound/voice/gasp/feline/feline_gasp.ogg'), "death" = list('sound/voice/death/feline/feline_death.ogg'))
@@ -239,7 +247,7 @@ GLOBAL_LIST_INIT(wf_speak_vomva_sound, list ('sound/talksounds/wf/vomva_1.ogg', 
 // var/list/species_sounds = list()
 
 // Global list containing all of our sound options.
-GLOBAL_LIST_INIT(species_sound_map, list(
+GLOBAL_LIST_INIT(species_sound_map, list( //: list(text = list(text = list(/file)|null))
 	"Canine" = canine_sounds,
 	"Cervine" = cervine_sounds,
 	"Feline" = feline_sounds,
@@ -271,7 +279,7 @@ GLOBAL_LIST_INIT(species_sound_map, list(
  * If your species has a gendered sound, DON'T PANIC. Simply set the gender_specific_species_sounds var on the species to true, and when you call this, do it like so:
  * get_species_sound(H.species.species_sounds_male)["emote"] // If we're male, and want an emote sound gendered correctly.
 */
-/proc/get_species_sound(sounds)
+/proc/get_species_sound(sounds as text) as /list /*returns: list(text = list(/file)|null)*/
 	if(!islist(GLOB.species_sound_map[sounds])) // We check here if this list actually has anything in it, or if we're about to return a null index
 		return null // Shitty failsafe but better than rewriting an entire litany of procs rn when I'm low on time - Rykka // list('sound/voice/silence.ogg')
 	return GLOB.species_sound_map[sounds] // Otherwise, successfully return our sound
@@ -280,7 +288,7 @@ GLOBAL_LIST_INIT(species_sound_map, list(
  * The following helper proc will select a species' default sounds - useful for if we're set to "Unset"
  * This is ONLY called by Unset, meaning we haven't chosen a species sound.
 */
-/proc/select_default_species_sound(datum/preferences/pref) // Called in character setup. This is similar to check_gendered_sounds, except here we pull from the prefs.
+/proc/select_default_species_sound(datum/preferences/pref) as text // Called in character setup. This is similar to check_gendered_sounds, except here we pull from the prefs.
 	// First, we determine if we're custom-choosing a body or if we're a base game species.
 	var/pref_species = pref.read_preference(/datum/preference/choiced/species)
 	var/datum/species/valid = GLOB.all_species[pref_species]
@@ -298,7 +306,7 @@ GLOBAL_LIST_INIT(species_sound_map, list(
 	else
 		return valid.species_sounds
 
-/proc/get_gendered_sound(mob/living/user) // Called anywhere we need gender-specific species sounds. Gets the gender-specific sound if one exists, but otherwise, will return the species-generic sound list.
+/proc/get_gendered_sound(mob/living/user) as text // Called anywhere we need gender-specific species sounds. Gets the gender-specific sound if one exists, but otherwise, will return the species-generic sound list.
 	var/mob/living/carbon/human/H = user
 	if(ishuman(H))
 		if(H.species.gender_specific_species_sounds) // Do we have gender-specific sounds?

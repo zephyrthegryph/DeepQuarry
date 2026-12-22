@@ -10,10 +10,10 @@
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	run_cleanup()
 
-/datum/unit_test/machinery_keeps_dead/proc/run_cleanup()
+/datum/unit_test/machinery_keeps_dead/proc/run_cleanup() as null
 	return
 
-/datum/unit_test/machinery_keeps_dead/proc/person()
+/datum/unit_test/machinery_keeps_dead/proc/person() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.enable_godmode()
 	return H

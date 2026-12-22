@@ -1,7 +1,7 @@
 // The ticker reports the collected round-stat counters.
 
-/datum/system/ticker/proc/RoundTrivia()//bazinga
-	var/list/valid_stats_list = list() //This is to be populated with the good shit
+/datum/system/ticker/proc/RoundTrivia() as null//bazinga
+	var/list/valid_stats_list /*: list(text) */ = list() //This is to be populated with the good shit
 
 	if(GLOB.lost_limbs_shift_roundstat > 1)
 		valid_stats_list.Add("[GLOB.lost_limbs_shift_roundstat] limbs left their owners bodies this shift, oh no!")
@@ -36,7 +36,7 @@
 			ourticket = null
 			if(GLOB.security_printer_tickets.len)
 				ourticket = pick(GLOB.security_printer_tickets)
-				GLOB.security_printer_tickets -= ourticket
+				GLOB.security_printer_tickets?.Remove(ourticket)
 				if(ourticket)
 					valid_stats_list.Add(span_bold("-")+"\"[ourticket]\"")
 				good_num--
@@ -73,7 +73,7 @@
 	if(SSnerdle)
 		var/word_export = "This shift's nerdle Was: [nerdle_round_word()]! <br>"
 		word_export += "There were [nerdle_player_count()] players this shift!<br>"
-		var/static/list/splashes = list("We know what you are!", "That's how we do!", "Basically free!", "Hear them roar!", "The streak is alive!","Don't fall for them tricks!")
+		var/static/list/splashes /*: list(text) */ = list("We know what you are!", "That's how we do!", "Basically free!", "Hear them roar!", "The streak is alive!","Don't fall for them tricks!")
 		for(var/i in 1 to SSnerdle.player_attempts.len)
 			if(nerdle_player_attempts()[i] > 0)
 				if(i < 7)

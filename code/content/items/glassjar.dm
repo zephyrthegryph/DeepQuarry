@@ -16,7 +16,7 @@
 
 TYPE_TABLE_DECLARE(/obj/item/glass_jar, glass_jar_mobs, list(/mob/living/simple_mob/animal/passive/lizard, /mob/living/simple_mob/animal/passive/mouse, /mob/living/simple_mob/animal/sif/leech, /mob/living/simple_mob/animal/sif/frostfly, /mob/living/simple_mob/animal/sif/glitterfly))
 
-/obj/item/glass_jar/afterattack(atom/A, mob/user, proximity, click_parameters, stance = I_HURT)
+/obj/item/glass_jar/afterattack(atom/A, mob/user, proximity as num, click_parameters as text, stance = I_HURT as text)
 	if(!proximity || contains)
 		return
 	if(can_fill && !filled)
@@ -57,14 +57,14 @@ CAPABILITIES(/obj/item/glass_jar)
 	// the old attackby: money goes in, a held micro is stuffed in
 	op("put_in", inputs(item(/obj/item/spacecash), item(/obj/item/holder/micro)), label("Put in"), then(PROC_REF(interaction_item)))
 
-/obj/item/glass_jar/proc/emptied_gently(datum/act/op/A)
+/obj/item/glass_jar/proc/emptied_gently(datum/act/op/A) as num
 	return jar_emptied(A.actor, TRUE)
 
-/obj/item/glass_jar/proc/interaction_self(datum/act/op/A)
+/obj/item/glass_jar/proc/interaction_self(datum/act/op/A) as num
 	return jar_emptied(A.actor, FALSE)
 
 /// Old attack_self: let out what is inside (or the water); `gently` (help) leaves a fish its water.
-/obj/item/glass_jar/proc/jar_emptied(mob/user, gently = FALSE)
+/obj/item/glass_jar/proc/jar_emptied(mob/user, gently = FALSE as num) as num
 
 	//For the fish jars
 	if(can_fill && filled)
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/glass_jar)
 		to_chat(user, span_notice("You shake [M] out of \the [src]!"))
 	return OP_OK
 /// Old attackby.
-/obj/item/glass_jar/proc/interaction_item(datum/act/op/A)
+/obj/item/glass_jar/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/spacecash))

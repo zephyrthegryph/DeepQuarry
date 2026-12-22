@@ -9,7 +9,7 @@
 // DreamSeeker doesn't fall back to its built-in toggle. The verb does
 // nothing.
 
-/client/verb/tab_noop()
+/client/verb/tab_noop() as null
 	set hidden = TRUE
 	set name = ".tab-noop"
 	return

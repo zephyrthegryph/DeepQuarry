@@ -1,23 +1,23 @@
-/proc/consonant()
+/proc/consonant() as text
 	return pick("B","C","D","F","G","H","J","K","L","M","N","P","Q","R","S","T","V","W","X","Y","Z")
 
-/proc/vowel()
+/proc/vowel() as text
 	return pick("A", "E", "I", "O", "U")
 
-/proc/ucfirst(S)
+/proc/ucfirst(S as text) as text
 	return "[uppertext(ascii2text(text2ascii(S, 1)))][copytext(S, 2)]"
 
-/proc/ucfirsts(S)
-	var/list/L = splittext(S, " ")
-	var/list/M = list()
+/proc/ucfirsts(S as text) as text
+	var/list/L /*: list(text) */ = splittext(S, " ")
+	var/list/M /*: list(null|text) */ = list()
 	for (var/P in L)
 		M += ucfirst(P)
 	return jointext(M, " ")
 
 /// Borrower -> list of the entity handles of their open borrows (handles: a borrow that goes away stops resolving).
-GLOBAL_LIST_EMPTY(FrozenAccounts)
+GLOBAL_LIST_EMPTY(FrozenAccounts) //: list(text = list(null|num|text)|null|num|text)
 
-/proc/list_frozen(mob/user)
+/proc/list_frozen(mob/user) as null
 	for (var/A in GLOB.FrozenAccounts)
 		to_chat(user, "[A]: [length(GLOB.FrozenAccounts[A])] borrows")
 
@@ -31,8 +31,8 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 	var/ticks = 0 as num
 	var/tmp/datum/stock/about
 	var/outlet = "" as text
-	var/static/list/outlets = list()
-	var/static/list/default_tokens = list( \
+	var/static/list/outlets = list() //: list(text = list(text)|text)
+	var/static/list/default_tokens = list( //: list(text = list(text))
 		"buy" = list("buy!", "buy, buy, buy!", "get in now!", "ride the share value to the stars!"), \
 		"company" = list("company", "corporation", "conglomerate", "enterprise", "venture"), \
 		"complete" = list("complete", "total", "absolute", "incredible"), \
@@ -69,7 +69,8 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 			outlets[ON] = list()
 		outlet = ON
 	else
-		outlet = pick(outlets)
+		var/chosen_outlet = text_or_null(pick(outlets))
+		outlet = chosen_outlet
 
 	var/list/authors = outlets[outlet]
 	if ((authors.len && !prob(100 / (authors.len + 1))) || !authors.len)
@@ -77,14 +78,15 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		outlets[outlet] += AN
 		author = AN
 	else
-		author = pick(authors)
+		var/chosen_author = text_or_null(pick(authors))
+		author = chosen_author
 
 	STAMP(src, ticks, CLOCK_WORLD)
 
-/datum/article/proc/generateOutletName()
-	var/list/locations = list("Earth", "Luna", "Mars", "Saturn", "Jupiter", "Uranus", "Pluto", "Europa", "Io", "Phobos", "Deimos", "Space", "Venus", "Neptune", "Mercury", "Kalliope", "Ganymede", "Callisto", "Amalthea", "Himalia", "Orion", "Sybil", "Basil", "Badger", "Terry", "Artyom")
-	var/list/nouns = list("Post", "Herald", "Sun", "Tribune", "Mail", "Times", "Journal", "Report")
-	var/list/timely = list("Daily", "Hourly", "Weekly", "Biweekly", "Monthly", "Yearly")
+/datum/article/proc/generateOutletName() as text
+	var/list/locations /*: list(text) */ = list("Earth", "Luna", "Mars", "Saturn", "Jupiter", "Uranus", "Pluto", "Europa", "Io", "Phobos", "Deimos", "Space", "Venus", "Neptune", "Mercury", "Kalliope", "Ganymede", "Callisto", "Amalthea", "Himalia", "Orion", "Sybil", "Basil", "Badger", "Terry", "Artyom")
+	var/list/nouns /*: list(text) */ = list("Post", "Herald", "Sun", "Tribune", "Mail", "Times", "Journal", "Report")
+	var/list/timely /*: list(text) */ = list("Daily", "Hourly", "Weekly", "Biweekly", "Monthly", "Yearly")
 
 	switch(rand(1,2))
 		if (1)
@@ -92,7 +94,7 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		if (2)
 			return "The [pick(timely)] [pick(nouns)]"
 
-/datum/article/proc/generateAuthorName()
+/datum/article/proc/generateAuthorName() as text
 	switch(rand(1,3))
 		if (1)
 			return "[consonant()]. [pick(GLOB.last_names)]"
@@ -101,7 +103,7 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		if (3)
 			return "[prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female)] \"[prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female)]\" [pick(GLOB.last_names)]"
 
-/datum/article/proc/formatSpacetime()
+/datum/article/proc/formatSpacetime() as null
 	var/ticksc = round(ticks/100)
 	ticksc = ticksc % 100000
 	var/ticksp = "[ticksc]"
@@ -109,7 +111,7 @@ GLOBAL_LIST_EMPTY(FrozenAccounts)
 		ticksp = "0[ticksp]"
 	spacetime = "[ticksp][time2text(world.realtime, "MM")][time2text(world.realtime, "DD")][text2num(time2text(world.realtime, "YYYY"))+540]"
 
-/datum/article/proc/detokenize(token_string, list/industry_tokens, list/product_tokens = list())
+/datum/article/proc/detokenize(token_string as text, list/industry_tokens /*: list(text = list(text)) */, list/product_tokens /*: list(text = text) */ = list()) as text
 	var/list/T_list = default_tokens.Copy()
 	for (var/I in industry_tokens)
 		T_list[I] = industry_tokens[I]

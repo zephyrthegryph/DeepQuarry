@@ -46,15 +46,15 @@
 	/// Fire-stack amount for the above incendiary level.
 	var/flammability = 0 as num
 	/// If set, apply this modifier type to struck living mobs.
-	var/modifier_type_to_apply = null
+	var/modifier_type_to_apply = null //: path|null
 	/// Duration for modifier_type_to_apply (null = permanent).
-	var/modifier_duration = null
+	var/modifier_duration = null //: num|null
 
 /datum/projectile_effects/New(
-	stun = 0, weaken = 0, paralyze = 0, irradiate = 0,
-	stutter = 0, eyeblur = 0, drowsy = 0, agony = 0,
-	incendiary = 0, flammability = 0,
-	modifier_type_to_apply = null, modifier_duration = null
+	stun = 0 as num, weaken = 0 as num, paralyze = 0 as num, irradiate = 0 as num,
+	stutter = 0 as num, eyeblur = 0 as num, drowsy = 0 as num, agony = 0 as num,
+	incendiary = 0 as num, flammability = 0 as num,
+	modifier_type_to_apply /*: path */ = null, modifier_duration /*: num */ = null
 )
 	..()
 	src.stun                  = stun
@@ -73,7 +73,7 @@
 
 /// Apply mob-targeted effects.  Returns TRUE if any effect was applied.
 /// blocked: armor absorption percentage; >= 100 suppresses all effects.
-/datum/projectile_effects/proc/apply_to_mob(mob/living/target, def_zone, blocked = 0)
+/datum/projectile_effects/proc/apply_to_mob(mob/living/target, def_zone as text, blocked = 0 as num) as num
 	if(!isliving(target))
 		return FALSE
 	if(blocked >= 100)
@@ -87,7 +87,7 @@
 /// Apply turf-targeted effects (incendiary hotspot, etc.).
 /// This is separate from the mob path so arc/mortar projectiles can affect
 /// the landing tile without requiring a living target.
-/datum/projectile_effects/proc/apply_to_turf(turf/T, obj/item/projectile/source)
+/datum/projectile_effects/proc/apply_to_turf(turf/T, obj/item/projectile/source) as null
 	if(!isturf(T))
 		return
 	if(incendiary && source && source.obj_damage_type() == BURN)

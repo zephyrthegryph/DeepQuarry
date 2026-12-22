@@ -73,7 +73,7 @@
 /datum/preference_constraint/test_cycle_a
 	triggers = list("__cycle_a")
 	affects = list("__cycle_b")
-/datum/preference_constraint/test_cycle_a/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/test_cycle_a/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value as num)
 	preferences.constraint_cascade_depth += 1
 	if(preferences.constraint_cascade_depth < PREF_CONSTRAINT_MAX_DEPTH)
 		var/datum/preference_constraint/test_cycle_b/b = new
@@ -83,7 +83,7 @@
 /datum/preference_constraint/test_cycle_b
 	triggers = list("__cycle_b")
 	affects = list("__cycle_a")
-/datum/preference_constraint/test_cycle_b/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/test_cycle_b/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value as num)
 	preferences.constraint_cascade_depth += 1
 	if(preferences.constraint_cascade_depth < PREF_CONSTRAINT_MAX_DEPTH)
 		var/datum/preference_constraint/test_cycle_a/a = new
@@ -163,7 +163,7 @@
 
 
 /// A scratch copy of the fixture save, with `character_overrides` written into character 1, loaded.
-/proc/palette_test_prefs(list/character_overrides)
+/proc/palette_test_prefs(list/character_overrides) as /datum/preferences/test_stub
 	var/path = "data/palette_saves/[world.realtime]_[rand(1, 99999)]/preferences.json"
 	if(!fcopy("code/tests/unit_tests/data/profile_saves/headless_preferences.json", path))
 		CRASH("the fixture save did not copy")
@@ -182,6 +182,19 @@
 	// with a scheduler record is reported by the ownership audit.
 	GLOB.current_test?.own(P)
 	return P
+
+/datum/unit_test/pref_slot_object
+
+/datum/unit_test/pref_slot_object/Run()
+	var/datum/json_savefile/store = new(null)
+	TEST_ASSERT(isnull(store.get_object("character1")) && !store.load_failed, "An absent slot can be created")
+	var/list/slot = list("name" = "Test")
+	store.set_entry("character1", slot)
+	TEST_ASSERT(store.get_object("character1") == slot, "Slot edits must reach the original object")
+	store.set_entry("character2", "damaged")
+	TEST_ASSERT(isnull(store.get_object("character2")) && store.load_failed, "A malformed slot must block saves")
+	TEST_ASSERT_EQUAL(store.get_entry("character2"), "damaged", "Reading a malformed slot preserves its data")
+	qdel(store)
 
 /// A field saves a slot's name or its own hex, across a real save and load, and reads as hex either way.
 /datum/unit_test/pref_palette_link_roundtrip
@@ -299,20 +312,20 @@
 	P.update_preference_by_type(/datum/preference/body_markings, list())
 	TEST_ASSERT_EQUAL(editor.handle_action(P, "add", list("marking" = marking), null), PREF_UPDATE_ACCEPTED, "the marking is added")
 	var/list/raw = P.read_preference_raw(/datum/preference/body_markings)
-	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "primary", "a new marking starts on Primary")
-	P.update_preference_by_type(/datum/preference/color/human/hair_color, "primary")
-	var/slot_pref = GLOB.preference_entries[/datum/preference/color/human/color_slot/primary]
+	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "secondary", "a new marking starts on Secondary")
+	P.update_preference_by_type(/datum/preference/color/human/hair_color, "secondary")
+	var/slot_pref = GLOB.preference_entries[/datum/preference/color/human/color_slot/secondary]
 	TEST_ASSERT(P.preference_affects_preview(slot_pref), "a slot change rebuilds the preview")
-	P.update_preference_by_type(/datum/preference/color/human/color_slot/primary, "#223344")
+	P.update_preference_by_type(/datum/preference/color/human/color_slot/secondary, "#223344")
 
 	var/list/ui = editor.build_ui_data(P)
 	TEST_ASSERT_EQUAL(lowertext(ui["markings"][marking][zone]["color"]), "#223344", "the window's marking shows the slot's new colour")
-	TEST_ASSERT_EQUAL(ui["links"][marking][zone], "primary", "and knows it is linked")
+	TEST_ASSERT_EQUAL(ui["links"][marking][zone], "secondary", "and knows it is linked")
 	raw = P.read_preference_raw(/datum/preference/body_markings)
-	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "primary", "resolving does not write hex into the stored markings")
+	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "secondary", "resolving does not write hex into the stored markings")
 	TEST_ASSERT_EQUAL(editor.handle_action(P, "toggle_zone", list("marking" = marking, "zone" = zone), null), PREF_UPDATE_ACCEPTED, "an edit")
 	raw = P.read_preference_raw(/datum/preference/body_markings)
-	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "primary", "keeps the link")
+	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "secondary", "keeps the link")
 	editor.handle_action(P, "toggle_zone", list("marking" = marking, "zone" = zone), null)
 
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
@@ -322,17 +335,17 @@
 	TEST_ASSERT_NOTNULL(torso, "the mob has the marking's organ")
 	TEST_ASSERT_EQUAL(lowertext(torso.markings[marking]["color"]), "#223344", "the spawned marking is the resolved hex")
 
-	P.update_preference_by_type(/datum/preference/color/human/color_slot/primary, "#556677")
+	P.update_preference_by_type(/datum/preference/color/human/color_slot/secondary, "#556677")
 	P.copy_to(H)
 	torso = H.organs_by_name[zone]
 	TEST_ASSERT_EQUAL(lowertext(H.looks.hair_color), "#556677", "a second slot change reaches the hair")
 	TEST_ASSERT_EQUAL(lowertext(torso.markings[marking]["color"]), "#556677", "and the marking")
 
 	TEST_ASSERT(P.persist_color(/datum/preference/color/human/hair_color, "#556677"), "persisting the same colour")
-	TEST_ASSERT_EQUAL(P.read_preference_raw(/datum/preference/color/human/hair_color), "primary", "keeps the link")
+	TEST_ASSERT_EQUAL(P.read_preference_raw(/datum/preference/color/human/hair_color), "secondary", "keeps the link")
 	TEST_ASSERT(P.persist_markings(H.get_prioritised_markings()), "persisting the mob's markings")
 	raw = P.read_preference_raw(/datum/preference/body_markings)
-	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "primary", "keeps the marking's link")
+	TEST_ASSERT_EQUAL(raw[marking][zone]["color"], "secondary", "keeps the marking's link")
 	TEST_ASSERT(P.persist_color(/datum/preference/color/human/hair_color, "#700000"), "a colour changed in the round")
 	TEST_ASSERT_EQUAL(lowertext(P.read_preference_raw(/datum/preference/color/human/hair_color)), "#700000", "becomes the field's own")
 	fdel(P.path)
@@ -344,10 +357,14 @@
 	var/datum/preferences/test_stub/P = palette_test_prefs()
 	var/datum/preference/text/human/tail_style/tail_pref = GLOB.preference_entries[/datum/preference/text/human/tail_style]
 	var/list/offered = tail_pref.get_pref_choices(P)
+	var/legacy = initial(/datum/sprite_accessory/tail/invisible::name)
+	TEST_ASSERT(!(legacy in offered), "the legacy hide option is not offered beside None")
+	TEST_ASSERT_EQUAL(tail_pref.pref_deserialize(legacy, P), "", "old hidden tails read as None")
 	var/style = offered[1] // what the window offers is what it sends back
 	var/other = offered[2]
 	TEST_ASSERT(istext(style), "the choices are text, as a client sends them")
 	P.update_preference_by_type(/datum/preference/text/human/tail_style, "")
+	TEST_ASSERT(istype(P.selected_tail_style(), /datum/sprite_accessory/tail/invisible), "None blocks the species tail fallback")
 	TEST_ASSERT(P.update_preference_by_type(/datum/preference/text/human/tail_style, style), "the part is added")
 	TEST_ASSERT_EQUAL(P.read_preference_raw(/datum/preference/color/human/tail_color1), "primary", "channel 1")
 	TEST_ASSERT_EQUAL(P.read_preference_raw(/datum/preference/color/human/tail_color2), "secondary", "channel 2")

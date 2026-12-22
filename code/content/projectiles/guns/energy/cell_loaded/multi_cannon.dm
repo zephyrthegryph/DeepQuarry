@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/gun/projectile/multi_cannon)
 	.=..()
 	consume_next_projectile()
 
-/obj/item/gun/projectile/multi_cannon/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/multi_cannon/unload_ammo(mob/user, allow_dump=1 as num)
 	.=..()
 	rel_clear(src, nameof(chambered))
 

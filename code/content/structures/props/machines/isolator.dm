@@ -8,7 +8,7 @@
 CAPABILITIES(/obj/structure/prop/machine/isolator)
 	op("toggle", hand(), label("Toggle"), then(PROC_REF(interaction_toggle)))
 
-/obj/structure/prop/machine/isolator/proc/interaction_toggle(datum/act/op/A)
+/obj/structure/prop/machine/isolator/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!on)
 		on = TRUE

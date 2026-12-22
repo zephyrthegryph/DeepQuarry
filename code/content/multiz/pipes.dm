@@ -47,11 +47,11 @@
 		if(SOUTHWEST)
 			initialize_directions = SOUTH
 
-/obj/machinery/atmospherics/pipe/zpipe/hide(i)
+/obj/machinery/atmospherics/pipe/zpipe/hide(i as num)
 	if(istype(loc, /turf/simulated))
 		hide_under_floor(src, i)
 
-/obj/machinery/atmospherics/pipe/zpipe/check_pressure(pressure)
+/obj/machinery/atmospherics/pipe/zpipe/check_pressure(pressure as num)
 	var/datum/gas_mixture/environment = loc.return_air()
 
 	var/pressure_difference = pressure - environment.return_pressure()
@@ -66,7 +66,7 @@
 
 	else return 1
 
-/obj/machinery/atmospherics/pipe/zpipe/proc/burst()
+/obj/machinery/atmospherics/pipe/zpipe/proc/burst() as null
 	src.visible_message(span_warning("\The [src] bursts!"));
 	play_sfx(src, SFX_EFFECTS_BANG, 0.5)
 	var/datum/effect/effect/system/smoke_spread/smoke = new
@@ -74,7 +74,7 @@
 	smoke.start()
 	destroyed(src, null, "explosion") // NOT qdel.
 
-/obj/machinery/atmospherics/pipe/zpipe/proc/normalize_dir()
+/obj/machinery/atmospherics/pipe/zpipe/proc/normalize_dir() as null
 	if(dir == (NORTH|SOUTH))
 		set_dir(NORTH)
 	else if(dir == (EAST|WEST))
@@ -109,6 +109,11 @@
 
 		name = "upwards pipe"
 		desc = "A pipe segment to connect upwards."
+
+/// The upward pipe's one port also opens UP: across a vertical seam link (a page over its page one deck up on one backing level, where
+/// GetAbove() finds nothing) the dock transaction pairs it with the downward pipe over it (verdigris dock.rs, Socket).
+/obj/machinery/atmospherics/pipe/zpipe/up/rust_pipe_port_dirs(index as num)
+	return ..() | UP
 
 /obj/machinery/atmospherics/pipe/zpipe/up/atmos_init()
 	normalize_dir()
@@ -145,6 +150,10 @@
 
 		name = "downwards pipe"
 		desc = "A pipe segment to connect downwards."
+
+/// The downward pipe's one port also opens DOWN (see the upward pipe's).
+/obj/machinery/atmospherics/pipe/zpipe/down/rust_pipe_port_dirs(index as num)
+	return ..() | DOWN
 
 /obj/machinery/atmospherics/pipe/zpipe/down/atmos_init()
 	normalize_dir()

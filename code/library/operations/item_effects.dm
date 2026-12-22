@@ -1,19 +1,23 @@
 /datum/entry/part/effect/fixes/run_effect(datum/act/op/A)
-	var/obj/O = A.holder
-	if(istype(O) && O.max_integrity)
-		O.repair_damage(O.max_integrity)
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /obj))
+		var/obj/O = act_holder
+		if(O.max_integrity)
+			O.repair_damage(O.max_integrity)
 	return OP_OK
 
 /datum/entry/part/effect/becomes/run_effect(datum/act/op/A)
-	var/atom/movable/AM = A.holder
-	if(!istype(AM))
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /atom/movable))
 		return OP_FAILED
+	var/atom/movable/AM = act_holder
 	return replace_with(AM, src.args["type"]) ? OP_OK : OP_FAILED
 
 /datum/entry/part/effect/spawns/run_effect(datum/act/op/A)
-	var/atom/where = A.holder
-	if(!istype(where))
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /atom))
 		return OP_FAILED
+	var/atom/where = act_holder
 	var/spawn_path = src.args["type"]
 	if(ispath(spawn_path, /obj/item/stack)) // a stack spawns as one pile of n
 		new spawn_path(get_turf(where), src.args["n"])
@@ -45,7 +49,7 @@
 
 /// Guarded slot transport after put_in/precheck() has run. Hooks or the insertion itself may still refuse or replace the world action;
 /// preserve their result and return any split units when the transport fails.
-/proc/op_transport_insert(datum/act/action/A, slot_id, list/reservations)
+/proc/op_transport_insert(datum/act/action/A, slot_id as text, list/reservations /*: list(/datum/reservation) */) as num
 	var/atom/holder = A.target
 	var/obj/item/thing = A.held_provider()
 	if(!thing || !istype(holder))
@@ -100,9 +104,10 @@
 	return null
 
 /datum/entry/part/effect/take_out/run_effect(datum/act/op/A)
-	var/atom/holder = A.target
-	if(!istype(holder))
+	var/datum/act_target = A.target
+	if(!istype(act_target, /atom))
 		return OP_FAILED
+	var/atom/holder = act_target
 	var/slot_id = src.args["slot"]
 	var/obj/item/carrier = op_carrier(A)
 	if(op_var_slot(holder, slot_id))
@@ -132,7 +137,7 @@
 	return OP_OK
 
 /// The provider of an op that carries what it takes (a cyborg's gripper, not the actor's own hand), or null.
-/proc/op_carrier(datum/act/op/A)
+/proc/op_carrier(datum/act/op/A) as /obj/item
 	var/obj/item/carrier = A.provider
 	if(!istype(carrier) || carrier == A.held_provider())
 		return null
@@ -140,7 +145,7 @@
 
 /// Where something an op took out goes: into the provider that carries it (a gripper), else the actor's hands, else the actor's floor. TRUE
 /// when it reached the carrier or a hand.
-/proc/op_deliver(datum/act/op/A, obj/item/thing)
+/proc/op_deliver(datum/act/op/A, obj/item/thing) as num
 	var/obj/item/carrier = op_carrier(A)
 	if(carrier && carrier.can_carry(thing, A.actor) && carrier.carry(thing, A.actor))
 		return TRUE
@@ -150,7 +155,7 @@
 	return FALSE
 
 /// Splits `n` units off a stack item into a new item (the original keeps the rest).
-/proc/op_split_units(obj/item/I, n) as /obj/item
+/proc/op_split_units(obj/item/I, n as num) as /obj/item
 	if(istype(I, /obj/item/stack))
 		var/obj/item/stack/S = I
 		return S.split(n)
@@ -165,7 +170,7 @@
 	return clone
 
 /// Puts a split's units back (an insert that was refused after the split).
-/proc/op_merge_units(obj/item/original, obj/item/split)
+/proc/op_merge_units(obj/item/original, obj/item/split) as null
 	if(original == split)
 		return
 	if(istype(original, /obj/item/stack) && istype(split, /obj/item/stack))

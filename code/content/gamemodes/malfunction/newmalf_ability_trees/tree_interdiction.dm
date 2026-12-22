@@ -44,7 +44,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 // END RESEARCH DATUMS
 // BEGIN ABILITY VERBS
 
-/mob/living/silicon/ai/proc/malf_recall_shuttle()
+/mob/living/silicon/ai/proc/malf_recall_shuttle() as null
 	var/price = 25
 	var/mob/living/silicon/ai/user = src
 	if(!ability_prechecks(user, price))
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 
 	open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_recall_shuttle_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Recall Shuttle: ", question = "Really recall the shuttle?", costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/silicon/ai/proc/malf_recall_shuttle_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_recall_shuttle_confirmed(datum/act/request/A) as num
 	if(!A.answer || !A.answer.value)
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -60,15 +60,15 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	cancel_call_proc(user)
 
 
-/mob/living/silicon/ai/proc/malf_unlock_cyborg()
+/mob/living/silicon/ai/proc/malf_unlock_cyborg() as null
 	var/price = 125
 	var/mob/living/silicon/ai/user = src
 
 	if(!ability_prechecks(user, price))
 		return
 
-	var/list/robots = list()
-	var/list/robot_names = list()
+	var/list/robots /*: list(/mob/living/silicon/robot) */ = list()
+	var/list/robot_names /*: list(text) */ = list()
 	for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_SILICONS))
 		if(istype(R, /mob/living/silicon/robot/drone))	// No drones.
 			continue
@@ -84,7 +84,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	open_request_valid(user, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_target_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Unlock Target", question = "Select unlock target:", choices = robot_names, ask_flags = ASK_CONSCIOUS, timeout = 0)
 	return
 
-/mob/living/silicon/ai/proc/malf_unlock_target_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_unlock_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_SILICONS))
@@ -92,11 +92,11 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 			malf_unlock_confirm(src, R)
 			return
 
-/proc/malf_unlock_confirm(mob/living/silicon/ai/user, mob/living/silicon/robot/target)
+/proc/malf_unlock_confirm(mob/living/silicon/ai/user, mob/living/silicon/robot/target) as null
 	if(target)
 		open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_unlock_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Unlock Cyborg", question = "Really try to unlock cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 125), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/silicon/ai/proc/malf_unlock_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_unlock_confirmed(datum/act/request/A) as num
 	if(!A.answer || !A.answer.value)
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	to_chat(user, "Attempting to unlock cyborg. This will take approximately 30 seconds.")
 	after(user, 30 SECONDS, GLOBAL_PROC_REF(malf_unlock_cyborg_done), with = list(user, target), keeps_dead = TRUE)
 
-/proc/malf_unlock_cyborg_done(mob/living/silicon/ai/user, mob/living/silicon/robot/target)
+/proc/malf_unlock_cyborg_done(mob/living/silicon/ai/user, mob/living/silicon/robot/target) as null
 	if(target && target.lockcharge)
 		to_chat(user, "Successfully sent unlock signal to cyborg..")
 		to_chat(target, "Unlock signal received..")
@@ -123,11 +123,11 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	user.hacking = 0
 
 
-/mob/living/silicon/ai/proc/malf_hack_cyborg()
+/mob/living/silicon/ai/proc/malf_hack_cyborg() as null
 	var/price = 350
 	var/mob/living/silicon/ai/user = src
 
-	var/list/L = get_unlinked_cyborgs(user)
+	var/list/L /*: list(/mob/living/silicon/robot) */ = get_unlinked_cyborgs(user)
 	if(!L.len)
 		to_chat(user, span_notice("ERROR: No unlinked cyborgs detected!"))
 		return
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 
 	user.malf_pick_target(L, "Hack Cyborg", "Select cyborg to hack:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_cyborg_picked))
 
-/mob/living/silicon/ai/proc/malf_hack_cyborg_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_hack_cyborg_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/silicon/robot/target = malf_picked(get_unlinked_cyborgs(src), A.answer.value)
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		return
 	open_request_valid(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_cyborg_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack Cyborg", question = "Really try to hack cyborg [target.name]?", subject = target, costs = list("[RES_CPU]" = 350))
 
-/mob/living/silicon/ai/proc/malf_hack_cyborg_confirmed(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_hack_cyborg_confirmed(datum/act/request/context) as num
 	if(!context.answer || context.answer.value != "Yes")
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -165,11 +165,11 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		list(10 SECONDS, "SYSTEM LOG: User Admin disconnected. Changes reverted.", "SYSTEM LOG: Operation keycodes reset. New master AI: [user.name].", "Hack completed.")))
 
 
-/mob/living/silicon/ai/proc/malf_hack_ai()
+/mob/living/silicon/ai/proc/malf_hack_ai() as null
 	var/price = 600
 	var/mob/living/silicon/ai/user = src
 
-	var/list/L = get_other_ais(user)
+	var/list/L /*: list(/mob/living/silicon/ai) */ = get_other_ais(user)
 	if(!L.len)
 		to_chat(user, span_notice("ERROR: No other AIs detected!"))
 		return
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 
 	user.malf_pick_target(L, "Hack AI", "Select AI to hack:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_ai_picked))
 
-/mob/living/silicon/ai/proc/malf_hack_ai_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_hack_ai_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/silicon/ai/target = malf_picked(get_other_ais(src), A.answer.value)
@@ -189,7 +189,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		return
 	open_request_valid(src, /datum/prompt/choice/malf_hack_target, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_ai_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack AI", question = "Really try to hack AI [target.name]?", subject = target, costs = list("[RES_CPU]" = 600))
 
-/mob/living/silicon/ai/proc/malf_hack_ai_confirmed(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_hack_ai_confirmed(datum/act/request/context) as num
 	if(!context.answer || context.answer.value != "Yes")
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -217,7 +217,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 
 /// A script is a list of stages list(wait, message to the target if the AI died meanwhile, message(s) to the target, message to the AI). Each
 /// stage waits, then speaks; a stage with no wait speaks with the one before it, so a lap is a wait and the stages that follow it.
-/mob/living/silicon/ai/proc/malf_hack_laps(list/script)
+/mob/living/silicon/ai/proc/malf_hack_laps(list/script /*: list(list(null|num|text)|list(num|text)) */) as /list /*returns: list(list(list(num|text|null)))*/
 	var/list/laps = list()
 	for(var/list/stage in script)
 		if(stage[1] > 0 || !length(laps))
@@ -228,7 +228,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	return laps
 
 /// Starts the hack `key` ("malf_hack_cyborg" or "malf_hack_ai") of the script on the target. A first stage without a wait speaks at once.
-/mob/living/silicon/ai/proc/malf_hack_begin(key, mob/living/silicon/target, list/script)
+/mob/living/silicon/ai/proc/malf_hack_begin(key as text, mob/living/silicon/target, list/script /*: list(list(null|num|text)|list(num|text)) */) as null
 	var/list/laps = malf_hack_laps(script)
 	var/list/first = laps[1]
 	if(first[1][1] <= 0)
@@ -240,7 +240,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	perform_op(src, src, key, null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = target, "laps" = laps))
 
 /// What a lap says: to the target, and to the AI.
-/mob/living/silicon/ai/proc/malf_hack_speak(list/lap, mob/living/silicon/target)
+/mob/living/silicon/ai/proc/malf_hack_speak(list/lap, mob/living/silicon/target) as null
 	for(var/list/stage in lap)
 		if(length(stage) >= 3)
 			for(var/message in islist(stage[3]) ? stage[3] : list(stage[3]))
@@ -248,7 +248,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 		if(length(stage) >= 4)
 			to_chat(src, stage[4])
 
-/mob/living/silicon/ai/proc/malf_hack_lap_time(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_lap_time(datum/act/op/A) as num
 	var/list/laps = A.arg("laps")
 	var/lap_no = A.laps() + 1
 	if(lap_no > length(laps))
@@ -256,17 +256,17 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	var/list/lap = laps[lap_no]
 	return lap[1][1]
 
-/mob/living/silicon/ai/proc/malf_hack_more(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_more(datum/act/op/A) as num
 	return A.laps() < length(A.arg("laps"))
 
-/mob/living/silicon/ai/proc/malf_hack_lap_done(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_lap_done(datum/act/op/A) as null
 	var/list/laps = A.arg("laps")
 	if(A.laps() > length(laps))
 		return
 	malf_hack_speak(laps[A.laps()], A.arg("victim"))
 
 /// The AI died (or was lost) before the script ran out: the victim is told what the stage it never reached says.
-/mob/living/silicon/ai/proc/malf_hack_stopped(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_stopped(datum/act/op/A) as null
 	var/list/laps = A.arg("laps")
 	var/mob/living/silicon/target = A.arg("victim")
 	if(is_dead() && A.laps() < length(laps) && !QDELETED(target))
@@ -275,7 +275,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 			to_chat(target, stage[2])
 	hacking = 0
 
-/mob/living/silicon/ai/proc/malf_hack_cyborg_done(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_cyborg_done(datum/act/op/A) as num
 	var/mob/living/silicon/robot/target = A.arg("victim")
 	hacking = 0
 	if(QDELETED(target))
@@ -287,7 +287,7 @@ CAPABILITIES(/datum/malf_research_ability/interdiction/hack_cyborg)
 	target.show_laws()
 	return OP_OK
 
-/mob/living/silicon/ai/proc/malf_hack_ai_done(datum/act/op/A)
+/mob/living/silicon/ai/proc/malf_hack_ai_done(datum/act/op/A) as num
 	var/mob/living/silicon/ai/target = A.arg("victim")
 	hacking = 0
 	if(QDELETED(target))

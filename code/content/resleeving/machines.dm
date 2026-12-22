@@ -19,7 +19,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	owns_many(nameof(containers), on_destroy = ON_DESTROY_SPILL, starts = PROC_REF(make_biomass))
 
 /// A full pod starts with every biomass bottle it holds (owns_many(starts =)).
-/obj/machinery/clonepod/transhuman/full/proc/make_biomass(current)
+/obj/machinery/clonepod/transhuman/full/proc/make_biomass(current /*: list(/datum|path)|null */) as /list /*returns: list(path = num)*/
 	. = list()
 	.[/obj/item/reagent_containers/glass/bottle/biomass] = container_limit
 
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 /obj/machinery/clonepod/transhuman/clone_release_load()
 	return 0
 
-/obj/machinery/clonepod/transhuman/examine(mob/user, infix, suffix)
+/obj/machinery/clonepod/transhuman/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(get_occupant())
 		var/completion = get_completion()
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	density = TRUE
 	anchored = TRUE
 
-	var/list/stored_material
+	var/list/stored_material //: list(text = num)
 	var/obj/machinery/computer/transhuman/resleeving/connected      //What console it's done up with (relation)
 	var/body_cost = 15000 as num  //Cost of a cloned body (metal and glass ea.)
 	var/max_res_amount = 30000 as num //Max the thing can hold
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 /// Print progress (percent); 0 while idle.
 /obj/machinery/transhuman/synthprinter/var/busy = 0 as num
 /obj/machinery/transhuman/synthprinter/default_parts(obj/item/circuitboard/board)
-	var/list/gen = list(
+	var/list/gen /*: list(path = num) */ = list(
 		/obj/item/stock_parts/matter_bin = 1,
 		/obj/item/stock_parts/scanning_module = 1,
 		/obj/item/stock_parts/manipulator = 2,
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/machinery/clonepod/transhuman/full)
 	)
 	return gen
 
-/obj/machinery/transhuman/synthprinter/proc/prepare_empty_parts()
+/obj/machinery/transhuman/synthprinter/proc/prepare_empty_parts() as null
 	rel_clear(src, nameof(component_parts)) // this machine runs without stock parts
 	RefreshParts()
 
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	op("synthprinter_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(synthprinter_interaction_item)))
 	ref_one(nameof(current_br))
 
-/obj/machinery/transhuman/synthprinter/proc/work_step(datum/act/timer/A)
+/obj/machinery/transhuman/synthprinter/proc/work_step(datum/act/timer/A) as null
 	if(power_lost())
 		set_busy(0)
 		rel_clear(src, nameof(current_br))
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	if(busy >= 100)
 		make_body()
 
-/obj/machinery/transhuman/synthprinter/proc/print(datum/transhuman/body_record/BR)
+/obj/machinery/transhuman/synthprinter/proc/print(datum/transhuman/body_record/BR) as num
 	if(!istype(BR) || QDELETED(BR) || busy)
 		return 0
 
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 	return 1
 
-/obj/machinery/transhuman/synthprinter/proc/make_body()
+/obj/machinery/transhuman/synthprinter/proc/make_body() as num
 	//Manage machine-specific stuff
 
 	var/datum/transhuman/body_record/current_project = current_br
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	return 1
 
 /// Old attack_hand.
-/obj/machinery/transhuman/synthprinter/proc/synthprinter_interaction_hand(datum/act/op/A)
+/obj/machinery/transhuman/synthprinter/proc/synthprinter_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if((busy == 0) || (power_lost()))
 		return OP_OK
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	return OP_OK
 
 /// Old attackby.
-/obj/machinery/transhuman/synthprinter/proc/synthprinter_interaction_item(datum/act/op/A)
+/obj/machinery/transhuman/synthprinter/proc/synthprinter_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_PASS
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	..()
 	look.state("pod_[appearance_mode()]")
 
-/obj/machinery/transhuman/synthprinter/proc/appearance_mode()
+/obj/machinery/transhuman/synthprinter/proc/appearance_mode() as text
 	if(busy && !power_lost())
 		return "1"
 	return broken ? "g" : "0"
@@ -315,7 +315,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/transhuman/resleever/default_parts(obj/item/circuitboard/board)
-	var/list/gen = list(
+	var/list/gen /*: list(path = num) */ = list(
 		/obj/item/stock_parts/scanning_module = 2,
 		/obj/item/stock_parts/manipulator = 2,
 		/obj/item/stock_parts/console_screen = 1,
@@ -323,7 +323,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	)
 	return gen
 
-/obj/machinery/transhuman/resleever/proc/prepare_empty_parts()
+/obj/machinery/transhuman/resleever/proc/prepare_empty_parts() as null
 	rel_clear(src, nameof(component_parts)) // this machine runs without stock parts
 	RefreshParts()
 
@@ -334,7 +334,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	slot_id = OCCUPANT_SLOT_RESLEEVER
 	name = "resleever"
 
-/obj/machinery/transhuman/resleever/proc/set_occupant(mob/living/carbon/human/H)
+/obj/machinery/transhuman/resleever/proc/set_occupant(mob/living/carbon/human/H) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	rel_set(src, nameof(sleever_occupant), H) // null clears it
 
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/machinery/transhuman/synthprinter)
 	blur_amount = (48 - manip_rating * 8)
 
 /// Requirement: an attached mob refuses with the legacy text; a free passenger is allowed.
-/obj/machinery/transhuman/resleever/proc/can_take_dragged_refusal(datum/act/op/A)
+/obj/machinery/transhuman/resleever/proc/can_take_dragged_refusal(datum/act/op/A) /*returns: num|text|path*/
 	var/answer = can_take_dragged(A.actor, src, A.dragged)
 	return istext(answer) ? answer : (answer ? null : /datum/msg/req_failed)
 
@@ -375,7 +375,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 
 /// /obj/machinery/transhuman/resleever's window data.
 /obj/machinery/transhuman/resleever/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 	var/mob/living/carbon/human/H = get_occupant()
 	data["occupied"] = !!H
@@ -391,7 +391,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return data
 
 /// Old attackby.
-/obj/machinery/transhuman/resleever/proc/resleever_interaction_item(datum/act/op/A)
+/obj/machinery/transhuman/resleever/proc/resleever_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	src.add_fingerprint(user)
@@ -417,7 +417,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return OP_DECLINE
 
 /// Requirement: a mob carrying others can't be put inside. Anything that isn't a mob is turned away silently by the effect.
-/obj/machinery/transhuman/resleever/proc/can_take_dragged(mob/user, atom/target, atom/movable/held)
+/obj/machinery/transhuman/resleever/proc/can_take_dragged(mob/user, atom/target, atom/movable/held) as num|text
 	if(ismob(held))
 		var/mob/M = held
 		if(M.has_buckled_mobs())
@@ -425,7 +425,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return TRUE
 
 /// Old MouseDrop_T.
-/obj/machinery/transhuman/resleever/proc/resleever_interaction_drag(datum/act/op/A)
+/obj/machinery/transhuman/resleever/proc/resleever_interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/O = A.dragged
 	if(!istype(O))
@@ -434,7 +434,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 		return OP_DECLINE //user shouldn't be doing things
 	if(O.anchored)
 		return OP_DECLINE //mob is anchored???
-	if(get_dist(user, src) > 1 || get_dist(user, O) > 1)
+	if(exterior_dist(user, src) > 1 || exterior_dist(user, O) > 1)
 		return OP_DECLINE //doesn't use adjacent() to allow for non-GLOB.cardinal (fuck my life)
 	if(O?.buckled_to())
 		return OP_DECLINE
@@ -448,7 +448,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/machinery/transhuman/resleever/proc/putmind(datum/transhuman/mind_record/MR, mode = 1, mob/living/carbon/human/override = null, db_key)
+/obj/machinery/transhuman/resleever/proc/putmind(datum/transhuman/mind_record/MR, mode = 1 as num, mob/living/carbon/human/override = null, db_key as text) as num
 	var/mob/living/carbon/human/occupant = get_occupant()
 	if((!occupant || !istype(occupant) || occupant.stat >= DEAD) && mode == 1)
 		return 0
@@ -528,7 +528,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	play_sfx(src, SFX_MACHINES_MEDBAYSCANNER1, 2) // Play our sound at the end of the mind injection!
 	return 1
 
-/obj/machinery/transhuman/resleever/proc/go_out()
+/obj/machinery/transhuman/resleever/proc/go_out() as null
 	var/mob/living/carbon/human/occupant = get_occupant()
 	if(!occupant)
 		return
@@ -537,7 +537,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	set_icon_state("implantchair")
 	return
 
-/obj/machinery/transhuman/resleever/proc/put_mob(mob/living/carbon/human/M, mob/user)
+/obj/machinery/transhuman/resleever/proc/put_mob(mob/living/carbon/human/M, mob/user) as num
 	if(!ishuman(M))
 		to_chat(user, span_warning("\The [src] cannot hold this!"))
 		return
@@ -554,14 +554,14 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return 1
 
 /// The occupant pressing a direction climbs out.
-/obj/machinery/transhuman/resleever/relaymove(mob/user, direction)
+/obj/machinery/transhuman/resleever/relaymove(mob/user, direction as num)
 	if(user.stat || user != get_occupant())
 		return
 	log_game("RESLEEVER: [key_name(user)] climbed out of [src] ([x],[y],[z]) by moving")
 	go_out()
 
 /// Old EJECT Occupant verb.
-/obj/machinery/transhuman/resleever/proc/resleever_verb_eject(datum/act/op/A)
+/obj/machinery/transhuman/resleever/proc/resleever_verb_eject(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat != CONSCIOUS)
 		return
@@ -570,7 +570,7 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return
 
 /// Old Move INSIDE verb.
-/obj/machinery/transhuman/resleever/proc/resleever_verb_move_inside(datum/act/op/A)
+/obj/machinery/transhuman/resleever/proc/resleever_verb_move_inside(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat != CONSCIOUS || !operable())
 		return
@@ -578,8 +578,8 @@ CAPABILITIES(/obj/machinery/transhuman/resleever)
 	return
 
 /// The fresh clone may be ejected now.
-/obj/machinery/clonepod/transhuman/proc/allow_eject()
+/obj/machinery/clonepod/transhuman/proc/allow_eject() as null
 	eject_wait = 0
 
-/obj/machinery/transhuman/synthprinter/proc/build_stored_material()
+/obj/machinery/transhuman/synthprinter/proc/build_stored_material() as /list /*returns: list(text = num)*/
 	return list(MAT_STEEL = 30000, MAT_GLASS = 30000)

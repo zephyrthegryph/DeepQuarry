@@ -32,7 +32,7 @@
 	return data
 
 /// /obj/item/modular_computer's window data.
-/obj/item/modular_computer/proc/ui_data_obj_item_modular_computer(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/modular_computer/proc/ui_data_obj_item_modular_computer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = get_header_data()
 
 	data["login"] = list(IDName = null, IDJob = null)
@@ -71,20 +71,20 @@
 	return data
 
 // Handles user's GUI input
-/obj/item/modular_computer/proc/ui_act_pc_exit(datum/act/op/A)
+/obj/item/modular_computer/proc/ui_act_pc_exit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	kill_program(FALSE, user)
 	return TRUE
 
-/obj/item/modular_computer/proc/ui_act_pc_shutdown(datum/act/op/A)
+/obj/item/modular_computer/proc/ui_act_pc_shutdown(datum/act/op/A) as num
 	shutdown_computer()
 	return TRUE
 
-/obj/item/modular_computer/proc/ui_act_pc_minimize(datum/act/op/A)
+/obj/item/modular_computer/proc/ui_act_pc_minimize(datum/act/op/A) as null
 	var/mob/user = A.actor
 	minimize_program(user)
 
-/obj/item/modular_computer/proc/ui_act_pc_killprogram(datum/act/op/A, name)
+/obj/item/modular_computer/proc/ui_act_pc_killprogram(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	var/prog = name
 	var/datum/computer_file/program/P = null
@@ -98,17 +98,17 @@
 	to_chat(user, span_notice("Program [P.filename].[P.filetype] with PID [rand(100,999)] has been killed."))
 	return TRUE
 
-/obj/item/modular_computer/proc/ui_act_pc_runprogram(datum/act/op/A, name)
+/obj/item/modular_computer/proc/ui_act_pc_runprogram(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	return run_program(name, user)
 
-/obj/item/modular_computer/proc/ui_act_pc_setautorun(datum/act/op/A, name)
+/obj/item/modular_computer/proc/ui_act_pc_setautorun(datum/act/op/A, name as text) as num
 	if(!hard_drive)
 		return
 	set_autorun(name)
 	return TRUE
 
-/obj/item/modular_computer/proc/ui_act_pc_eject_disk(datum/act/op/A, name)
+/obj/item/modular_computer/proc/ui_act_pc_eject_disk(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	var/param = name
 	switch(param)
@@ -117,8 +117,8 @@
 			return TRUE
 
 // Function used by TGUI's to obtain data for header. All relevant entries begin with "PC_"
-/obj/item/modular_computer/proc/get_header_data()
-	var/list/data = list()
+/obj/item/modular_computer/proc/get_header_data() as /list /*returns: list(text = list(list(text = text))|null|num|text)*/
+	var/list/data /*: list(text = list(list(text = text))|null|num|text) */ = list()
 	data["PC_device_theme"] = device_theme // every NtosWindow and program window themes itself from this
 
 	if(battery_module)
@@ -158,7 +158,7 @@
 			if(3)
 				data["PC_ntneticon"] = "sig_lan.gif"
 
-	var/list/program_headers = list()
+	var/list/program_headers /*: list(list(text = text)) */ = list()
 	for(var/datum/computer_file/program/P in idle_threads)
 		if(!P.ui_header)
 			continue

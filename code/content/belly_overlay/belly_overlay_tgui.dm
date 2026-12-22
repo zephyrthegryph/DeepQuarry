@@ -10,11 +10,11 @@
 /datum/belly_overlay_tgui
 	var/tmp/mob/owner
 	var/datum/tgui/active_ui
-	var/list/overlay_state = list() // ALLOW(instance_list): the window payload, replaced whole on every show or hide
+	var/list/overlay_state = list() /* ALLOW(instance_list): the window payload, replaced whole on every show or hide */ //: list(text = json)
 	/// Signature of the last computed overlay state. show() recomputes it cheaply
 	/// each tick and skips the (expensive) layer rebuild + send_update() when it
 	/// hasn't changed, so liquid bellies don't repaint the tgui every single tick.
-	var/last_show_sig
+	var/last_show_sig //: text|null
 
 CAPABILITIES(/datum/belly_overlay_tgui)
 	ref_one(nameof(owner), /mob)
@@ -26,7 +26,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	rel_set(src, nameof(owner), M)
 
 // hides the owner's belly overlay window.
-/datum/belly_overlay_tgui/on_destroy(force)
+/datum/belly_overlay_tgui/on_destroy(force as num)
 	if(owner()?.client)
 		winset(owner().client, SKIN_BELLY_OVERLAY, "is-visible=false")
 	..()
@@ -50,7 +50,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 /datum/belly_overlay_tgui/tgui_close(mob/user)
 	hide()
 
-/datum/belly_overlay_tgui/proc/open_window()
+/datum/belly_overlay_tgui/proc/open_window() as null
 	if(!owner()?.client)
 		return
 	var/client/C = owner().client
@@ -58,7 +58,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	if(!active_ui)
 		tgui_interact(owner())
 
-/datum/belly_overlay_tgui/proc/build_show_signature(obj/belly/B, mob/prey)
+/datum/belly_overlay_tgui/proc/build_show_signature(obj/belly/B, mob/prey) as text
 	// Cheap signature of everything that affects the rendered layer set. Continuous
 	// values (reagent volume / nutrition driven pixel offsets) are bucketed to whole
 	// pixels so sub-pixel jitter every tick doesn't force a repaint.
@@ -78,7 +78,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 		. += "|m[B.mush_overlay]:[round(mush_content)]:[B.mush_color]:[B.mush_alpha]:[B.max_mush]:[B.min_mush]"
 		. += "|l[B.liquid_overlay]:[round(B.reagents?.total_volume)]:[B.custom_reagentcolor || B.reagentcolor]:[B.custom_reagentalpha]:[B.max_liquid_level]:[B.custom_max_volume]"
 
-/datum/belly_overlay_tgui/proc/show(obj/belly/B, mob/prey, force = FALSE)
+/datum/belly_overlay_tgui/proc/show(obj/belly/B, mob/prey, force = FALSE as num) as null
 	if(!owner()?.client)
 		return
 	// Dirty-flag: skip the full layer rebuild + send_update() when nothing visible
@@ -89,22 +89,22 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 		open_window()
 		return
 	last_show_sig = new_sig
-	var/list/layers = list()
+	var/list/layers /*: list(list(text = null|num|text)) */ = list()
 	if(B && B.belly_fullscreen)
 		var/lookup_slug = lowertext(B.belly_fullscreen)
-		var/datum/belly_overlays/lookup_path = text2type("/datum/belly_overlays/[lookup_slug]")
+		var/datum/belly_overlays/lookup_path /*: path /datum/belly_overlays */ = text2type("/datum/belly_overlays/[lookup_slug]")
 		var/icon/dmi = lookup_path ? initial(lookup_path.belly_icon) : null
 		if(dmi)
 			var/alpha = B.belly_fullscreen_alpha
 			if(prey)
 				alpha = min(alpha, prey.vore_prefs.max_voreoverlay_alpha)
-			var/list/states = list(
+			var/list/states /*: list(list(text)) */ = list(
 				list(B.belly_fullscreen,            B.belly_fullscreen_color),
 				list("[B.belly_fullscreen]-2",      B.belly_fullscreen_color2),
 				list("[B.belly_fullscreen]-3",      B.belly_fullscreen_color3),
 				list("[B.belly_fullscreen]-4",      B.belly_fullscreen_color4),
 			)
-			for(var/list/pair in states)
+			for(var/list/pair /*: list(text) */ in states)
 				var/icon_state = pair[1]
 				var/color = pair[2]
 				var/url = get_belly_overlay_url(dmi, icon_state)
@@ -154,7 +154,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 			// Ship only the URLs we actually built into this layer set.
 			// The transport's per-client dedupe makes repeated calls free.
 			var/list/urls_to_send = list()
-			for(var/list/L in layers)
+			for(var/list/L /*: list(text = null|num|text) */ in layers)
 				urls_to_send += L["url"]
 			send_belly_overlay_urls(owner().client, urls_to_send)
 	set_overlay_state(list(
@@ -165,7 +165,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	if(active_ui)
 		active_ui.send_update()
 
-/datum/belly_overlay_tgui/proc/hide()
+/datum/belly_overlay_tgui/proc/hide() as null
 	// Don't tear down active_ui here — closing the tgui window means the
 	// BROWSER reloads the entire bundle the next time we re-show, which
 	// blanks for hundreds of ms. Just push an empty layer set so the React
@@ -180,7 +180,7 @@ CAPABILITIES(/datum/belly_overlay_tgui)
 	if(owner()?.client)
 		winset(owner().client, SKIN_BELLY_OVERLAY, "is-visible=false")
 
-/proc/get_belly_overlay_tgui(mob/M)
+/proc/get_belly_overlay_tgui(mob/M) as /datum/belly_overlay_tgui
 	if(!M)
 		return null
 	var/datum/belly_overlay_tgui/window = M.belly_overlay_window()

@@ -15,25 +15,25 @@
 /// `shown` is an optional proc of the owner called with the command id: the command is listed only while it returns true.
 /// `targets` is an optional proc of the owner returning the list of things the command can be used on (the old `M as mob in oview()` argument): pressing
 /// the command asks the owner to pick one and calls the command's proc with it.
-/proc/panel_command(id, label, desc, group, command_proc, shown = null, targets = null)
+/proc/panel_command(id as text, label as text, desc as text, group as text, command_proc as text, shown = null as text, targets = null as text) as /list /*returns: list(text = text)*/
 	return list("id" = id, "label" = label, "desc" = desc, "group" = group, "proc" = command_proc, "shown" = shown, "targets" = targets)
 
 /// Open panels: "<owner handle>/<key>" -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(command_panels)
+GLOBAL_ALIST_EMPTY(command_panels) //: alist(text = null|num|text)
 
 /datum/command_panel
 	/// The mob the commands belong to; only they can press the buttons.
 	var/mob/owner
 	/// The window title.
-	var/title
+	var/title //: text|null
 	/// The panel_command() rows.
-	var/list/commands
+	var/list/commands //: list(list(text = json))
 	/// The key under which the owner's panel of this kind is remembered.
-	var/panel_key
+	var/panel_key //: text|null
 	/// A proc of the owner returning null while the commands may be used, else the reason they cannot (a dead AI), or null for no gate.
-	var/gate_proc
+	var/gate_proc //: text|null
 
-/datum/command_panel/New(mob/owner_mob, panel_key_text, panel_title, list/panel_commands, gate)
+/datum/command_panel/New(mob/owner_mob, panel_key_text as text, panel_title as text, list/panel_commands /*: list(list(text = json)) */, gate as text)
 	rel_set(src, nameof(owner), owner_mob)
 	panel_key = panel_key_text
 	title = panel_title
@@ -44,7 +44,9 @@ GLOBAL_ALIST_EMPTY(command_panels)
 /datum/command_panel/lifecycle_dematerialize()
 	. = ..()
 	if(owner)
-		GLOB.command_panels -= "[handle_text(handle_of(owner))]/[panel_key]"
+		var/panel_key_id = "[handle_text(handle_of(owner))]/[panel_key]"
+		if(GLOB.command_panels)
+			GLOB.command_panels -= panel_key_id
 
 CAPABILITIES(/datum/command_panel)
 	ref_one(nameof(owner), /mob)
@@ -58,7 +60,7 @@ CAPABILITIES(/datum/command_panel)
 	return TRUE
 
 /// Why the commands cannot be used now, or null.
-/datum/command_panel/proc/blocked_reason()
+/datum/command_panel/proc/blocked_reason() as text
 	if(!owner || !gate_proc)
 		return null
 	return call_named(owner, gate_proc)
@@ -83,7 +85,7 @@ CAPABILITIES(/datum/command_panel)
 	return data
 
 /// Is this command listed for the owner now?
-/datum/command_panel/proc/entry_shown(list/entry)
+/datum/command_panel/proc/entry_shown(list/entry) as num
 	if(!entry["shown"])
 		return TRUE
 	if(entry["shown"] == PANEL_IF_GRANTED)
@@ -100,15 +102,15 @@ CAPABILITIES(/datum/command_panel)
 	return FALSE
 
 /// The name of the proc a PANEL_IF_GRANTED command calls: the last part of its id.
-/datum/command_panel/proc/granted_command_proc_name(list/entry)
-	var/list/parts = splittext(entry["id"], ".")
+/datum/command_panel/proc/granted_command_proc_name(list/entry) as text
+	var/list/parts /*: list(text) */ = splittext(entry["id"], ".")
 	return parts[length(parts)]
 
-/datum/command_panel/proc/ui_act_run_command(datum/act/op/A, id)
+/datum/command_panel/proc/ui_act_run_command(datum/act/op/A, id as text) as num
 	return run_command(A.actor, id)
 
 /// Runs the command with this id for the owner; FALSE when the presser is not the owner, the commands are blocked or there is no such command.
-/datum/command_panel/proc/run_command(mob/user, id)
+/datum/command_panel/proc/run_command(mob/user, id as text) as num
 	if(!owner || user != owner || blocked_reason())
 		return FALSE
 	for(var/list/entry as anything in commands)
@@ -122,7 +124,7 @@ CAPABILITIES(/datum/command_panel)
 	return FALSE
 
 /// Calls the command's proc on the owner, with the target a picker chose (none for a command without a picker).
-/datum/command_panel/proc/invoke_command(list/entry, atom/target = null)
+/datum/command_panel/proc/invoke_command(list/entry, atom/target = null) as null
 	var/proc_ref = entry["shown"] == PANEL_IF_GRANTED ? granted_command_proc_name(entry) : entry["proc"]
 	if(target)
 		call_named(owner, proc_ref, target)
@@ -130,8 +132,8 @@ CAPABILITIES(/datum/command_panel)
 		call_named(owner, proc_ref)
 
 /// The things the command can be used on, by the names the picker lists them under (a second one of the same name gets a number).
-/datum/command_panel/proc/target_choices(list/entry)
-	var/list/choices = list()
+/datum/command_panel/proc/target_choices(list/entry) as /list /*returns: list(text = /atom)*/
+	var/list/choices /*: list(text = /atom) */ = list()
 	for(var/atom/candidate as anything in call_named(owner, entry["targets"]))
 		if(QDELETED(candidate))
 			continue
@@ -144,15 +146,15 @@ CAPABILITIES(/datum/command_panel)
 	return choices
 
 /// Asks the owner what to use the command on.
-/datum/command_panel/proc/ask_target(list/entry)
-	var/list/choices = target_choices(entry)
+/datum/command_panel/proc/ask_target(list/entry) as null
+	var/list/choices /*: list(text = /atom) */ = target_choices(entry)
 	if(!length(choices))
 		to_chat(owner, span_warning("There is nothing in reach to use that on."))
 		return
 	open_request(src, /datum/prompt/choice/panel_target, PROC_REF(target_chosen), answerer = owner, title = entry["label"], question = entry["desc"], choices = assoc_to_keys(choices), command_id = entry["id"])
 
 /// The picker's answer: the command runs on the thing picked, if it is still there.
-/datum/command_panel/proc/target_chosen(datum/act/request/A)
+/datum/command_panel/proc/target_chosen(datum/act/request/A) as null
 	if(!A.answer || !owner || blocked_reason())
 		return
 	var/datum/prompt/choice/panel_target/ask = A.request
@@ -170,11 +172,11 @@ CAPABILITIES(/datum/command_panel)
 /// Which thing to use a panel command on; carries the command it was asked for.
 /datum/prompt/choice/panel_target
 	timeout = 0
-	var/command_id
+	var/command_id //: text|null
 
 /// Opens (making it on the first call) the panel of `user` kept under `key`: `commands` are its panel_command() rows and `gate` the
 /// optional proc of the user that says why they cannot be used.
-/proc/command_panel_open(mob/user, key, title, list/commands, gate = null)
+/proc/command_panel_open(mob/user, key as text, title as text, list/commands, gate = null as text) as null
 	if(!istype(user))
 		return
 	var/index = "[handle_text(handle_of(user))]/[key]"

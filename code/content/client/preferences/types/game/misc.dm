@@ -13,7 +13,7 @@
 		return
 	return check_rights_for(preferences.client(), R_DEBUG)
 
-/datum/preference/toggle/browser_dev_tools/apply_to_client(client/client, value)
+/datum/preference/toggle/browser_dev_tools/apply_to_client(client/client, value as num)
 	if(value)
 		winset(client, null, "browser-options=[DEFAULT_CLIENT_BROWSER_OPTIONS],devtools")
 	else

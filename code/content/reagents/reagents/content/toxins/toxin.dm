@@ -21,7 +21,7 @@
 	// Prometheans take a quarter dose, which halves the standard tox since they are 'Small' for flaps.
 	species_strength = alist(IS_SLIME = 0.25)
 
-/datum/reagent/toxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/poison_strength = strength * M.species.chem_strength_tox
 	if(strength && !inert_for(M))
 		removed *= species_mult(M)

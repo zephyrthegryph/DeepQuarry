@@ -18,8 +18,8 @@ CAPABILITIES(/obj/item/circuitboard/tesla_coil)
 		asks(/datum/prompt/choice, fields = list("title" = "Multitool-Circuitboard interface", "question" = "What do you want to reconfigure the board to?", "choices" = list("Standard", "Relay", "Prism", "Amplifier", "Recaster", "Collector"))),
 		then(PROC_REF(reconfigured)))
 
-/obj/item/circuitboard/tesla_coil/proc/reconfigured(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/circuitboard/tesla_coil/proc/reconfigured(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	switch(R?.value)
 		if("Standard")
 			name = T_BOARD("tesla coil")

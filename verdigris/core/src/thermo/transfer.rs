@@ -93,6 +93,7 @@ pub trait Reservoirs<R: Copy> {
 
 /// What one frame booked: every internal transfer and every external flow.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Books {
     /// J moved between two finite reservoirs (absolute sum; informative).
     pub transferred: f64,
@@ -233,6 +234,7 @@ pub fn external<R: Copy>(res: &mut impl Reservoirs<R>, books: &mut Books, r: R, 
 
 /// A persistent edge's behaviour.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EdgeKind {
     /// Conduction at `conductance` W/K, plus radiation `εσA(T⁴_a − T⁴_b)`
     /// when `emissivity * area > 0` (`area` m²).
@@ -252,6 +254,7 @@ pub enum EdgeKind {
 
 /// A persistent edge between two reservoirs.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Edge<R> {
     pub a: R,
     pub b: R,
@@ -260,6 +263,7 @@ pub struct Edge<R> {
 
 /// One edge's flows over one step, J.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Flow {
     /// Heat that left `a` (negative: `a` gained).
     pub from_a: f64,

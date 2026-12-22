@@ -12,7 +12,7 @@
 
 	//Main variables
 	var/pdachoice = 1 as num
-	var/owner = null
+	var/owner = null //: text|null
 	/// The cartridge the PDA starts with (access level defined by cartridge).
 	var/default_cartridge = null //: path /obj/item/cartridge|null
 	var/obj/item/cartridge/cartridge = null //current cartridge
@@ -30,8 +30,8 @@
 	var/touch_silent = 0 as num //If 1, no beeps on interacting.
 
 	var/obj/item/card/id/id = null //Making it possible to slot an ID card into the PDA so it can function as both.
-	var/ownjob = null //related to above - this is assignment (potentially alt title)
-	var/ownrank = null // this one is rank, never alt title
+	var/ownjob = null as text|null //related to above - this is assignment (potentially alt title)
+	var/ownrank = null /* this one is rank, never alt title */ //: text|null
 
 	var/obj/item/paicard/pai = null	// A slot for a personal AI device
 
@@ -39,10 +39,10 @@
 
 	var/tmp/datum/data/pda/app/current_app
 	var/tmp/datum/data/pda/app/lastapp
-	var/list/programs
-	var/list/shortcut_cache
-	var/list/shortcut_cat_order
-	var/list/notifying_programs
+	var/list/programs //: list(/datum/data/pda)
+	var/list/shortcut_cache //: list(text = list(json))
+	var/list/shortcut_cat_order //: list(text)
+	var/list/notifying_programs //: list(/datum/data/pda)
 	/// A pen is in its slot (drawn as the pen on the edge); a new PDA holds one (Initialize makes it).
 	var/pen_slotted = TRUE as num
 	/// The flashlight app has the light on (drawn as the lit lamp).
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/pda)
 	..()
 
 /// Old click_alt.
-/obj/item/pda/proc/interaction_alt(datum/act/op/A)
+/obj/item/pda/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if ( can_use(user) )
 		if(id)
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/pda)
 			to_chat(user, span_notice("This PDA does not have an ID in it."))
 	return OP_OK
 
-/obj/item/pda/proc/play_ringtone()
+/obj/item/pda/proc/play_ringtone() as null
 	var/S
 
 	if(ttone in GLOB.device_ringtones)
@@ -125,10 +125,10 @@ CAPABILITIES(/obj/item/pda)
 	else
 		S = SFX_MACHINES_TWOBEEP
 	playsound(loc, S, 50, 1)
-	for(var/mob/O in hearers(3, loc))
+	for(var/mob/O in exterior_hearers(3, loc))
 		O.show_message(text("[icon2html(src, O.client)] *[ttone]*"))
 
-/obj/item/pda/proc/set_ringtone(mob/user)
+/obj/item/pda/proc/set_ringtone(mob/user) as null
 	open_request(src, /datum/prompt/text/pda_ringtone, PROC_REF(ringtone_answered), answerer = user, title = name, default = ttone)
 
 /datum/prompt/text/pda_ringtone
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/pda)
 	if(!isnull(value) && (!in_range(device, answerer) || device.loc != answerer))
 		return "The PDA is not held by the user."
 
-/obj/item/pda/proc/ringtone_answered(datum/act/request/A)
+/obj/item/pda/proc/ringtone_answered(datum/act/request/A) as null
 	var/mob/user = A.request.answerer
 	if(!A.answer)
 		if(!isnull(A.request.value) && !QDELETED(user))
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/pda)
 	apply_ringtone(user, A.answer.value)
 	SStgui.update_uis(src)
 
-/obj/item/pda/proc/apply_ringtone(mob/user, t)
+/obj/item/pda/proc/apply_ringtone(mob/user, t as text) as num
 	if(t)
 		if(item_hidden_uplink(src) && item_hidden_uplink(src).check_trigger(user, lowertext(t), lowertext(lock_code)))
 			to_chat(user, "The PDA softly beeps.")
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/item/pda)
 
 REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 
-/obj/item/pda/proc/starting_programs()
+/obj/item/pda/proc/starting_programs() as /list /*returns: list(/datum/data/pda)*/
 	return list(
 		new/datum/data/pda/app/main_menu,
 		new/datum/data/pda/app/notekeeper,
@@ -188,7 +188,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		new/datum/data/pda/utility/scanmode/notes,
 		new/datum/data/pda/utility/flashlight)
 
-/obj/item/pda/proc/item_pda_setup()
+/obj/item/pda/proc/item_pda_setup() as null
 	update_programs()
 	cartridge?.update_programs(src) // declared child from default_cartridge
 	new /obj/item/pen(src)
@@ -237,7 +237,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 			log_runtime("Invalid switch for PDA, defaulting to old PDA icons. [pdachoice] chosen.")
 	start_program(find_program(/datum/data/pda/app/main_menu))
 
-/obj/item/pda/proc/can_use(mob/user)
+/obj/item/pda/proc/can_use(mob/user) as num
 	return (tgui_status(user, GLOB.tgui_inventory_state) == STATUS_INTERACTIVE)
 
 /obj/item/pda/GetAccess()
@@ -250,19 +250,19 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 	return id
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/pda/proc/mousedrop_input(datum/act/input/A)
+/obj/item/pda/proc/mousedrop_input(datum/act/input/A) as num
 	return drop_with_actor(A.actor, A.over)
 
-/obj/item/pda/proc/drop_with_actor(mob/user, obj/over_object)
+/obj/item/pda/proc/drop_with_actor(mob/user, obj/over_object) as num
 	if((!istype(over_object, /atom/movable/screen)) && can_use(user))
 		return attack_self(user)
 	return
 
-/obj/item/pda/proc/close(mob/user)
+/obj/item/pda/proc/close(mob/user) as null
 	SStgui.close_uis(src)
 
 /// Old attack_self: open the PDA (or its uplink). Subtypes with special_handling fall through.
-/obj/item/pda/proc/pda_self(datum/act/op/A)
+/obj/item/pda/proc/pda_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -272,12 +272,12 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 	tgui_interact(user)
 	return OP_OK
 
-/obj/item/pda/proc/start_program(datum/data/pda/P)
+/obj/item/pda/proc/start_program(datum/data/pda/P) as num
 	if(P && ((P in programs) || (cartridge && (P in cartridge.programs))))
 		return P.start()
 	return 0
 
-/obj/item/pda/proc/find_program(type) as /datum/data/pda
+/obj/item/pda/proc/find_program(type /*: path */) as /datum/data/pda
 	var/datum/data/pda/A = locate_in_list(programs, type)
 	if(A)
 		return A
@@ -288,14 +288,14 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 	return null
 
 // force the cache to rebuild on update_ui
-/obj/item/pda/proc/update_shortcuts()
+/obj/item/pda/proc/update_shortcuts() as null
 	clear_shortcut_cache()
 
-/obj/item/pda/proc/update_programs()
+/obj/item/pda/proc/update_programs() as null
 	for(var/datum/data/pda/P as anything in programs)
 		rel_set(P, nameof(P.pda), src)
 
-/obj/item/pda/proc/detonate_act(obj/item/pda/P)
+/obj/item/pda/proc/detonate_act(obj/item/pda/P) as null
 	//TODO: sometimes these attacks show up on the message server
 	var/i = rand(1,100)
 	var/j = rand(0,1) //Possibility of losing the PDA after the detonation
@@ -317,16 +317,16 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		empulse(P.loc, 1, 2, 4, 6, 1)
 		message += "Your [P] emits a wave of electromagnetic energy!"
 	if(i>=25 && i<=40) //Smoke
-		var/datum/effect/effect/system/smoke_spread/chem/S = new /datum/effect/effect/system/smoke_spread/chem
+		var/datum/effect/effect/system/smoke_spread/S = new
 		S.attach(P.loc)
-		S.set_up(P, 10, 0, P.loc)
+		S.set_up(10, 0, P.loc)
 		play_sfx(P, SFX_EFFECTS_SMOKE)
 		S.start()
 		message += "Large clouds of smoke billow forth from your [P]!"
 	if(i>=40 && i<=45) //Bad smoke
 		var/datum/effect/effect/system/smoke_spread/bad/B = new /datum/effect/effect/system/smoke_spread/bad
 		B.attach(P.loc)
-		B.set_up(P, 10, 0, P.loc)
+		B.set_up(10, 0, P.loc)
 		play_sfx(P, SFX_EFFECTS_SMOKE)
 		B.start()
 		message += "Large clouds of noxious smoke billow forth from your [P]!"
@@ -356,7 +356,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		message = span_warning("[message]")
 		M.show_message(message, 1)
 
-/obj/item/pda/proc/remove_id(mob/user)
+/obj/item/pda/proc/remove_id(mob/user) as null
 	if (id)
 		if (ismob(loc))
 			var/mob/M = loc
@@ -367,7 +367,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 			id.forceMove(get_turf(src))
 		rel_take(src, nameof(id))
 
-/obj/item/pda/proc/remove_pen(mob/user)
+/obj/item/pda/proc/remove_pen(mob/user) as null
 	var/obj/item/pen/O = locate_within(src, /obj/item/pen)
 	if(O)
 		if(istype(loc, /mob))
@@ -383,18 +383,18 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 		to_chat(user, span_notice("This PDA does not have a pen in it."))
 
 /// The window's Reset button: back to the home screen, every notification cleared.
-/obj/item/pda/proc/ui_act_reset_pda(datum/act/op/A)
+/obj/item/pda/proc/ui_act_reset_pda(datum/act/op/A) as num
 	. = TRUE
 	start_program(find_program(/datum/data/pda/app/main_menu))
 	rel_clear(src, nameof(notifying_programs))
 	to_chat(A.actor, span_notice("You press the reset button on \the [src]."))
 
 /// The window's pen button: the slotted pen comes out, into a free hand when there is one.
-/obj/item/pda/proc/ui_act_remove_pen(datum/act/op/A)
+/obj/item/pda/proc/ui_act_remove_pen(datum/act/op/A) as num
 	. = TRUE
 	remove_pen(A.actor)
 
-/obj/item/pda/proc/id_check(mob/user, choice)//To check for IDs; 1 for in-pda use, 2 for out of pda use.
+/obj/item/pda/proc/id_check(mob/user, choice as num) as num//To check for IDs; 1 for in-pda use, 2 for out of pda use.
 	if(choice == 1)
 		if (id)
 			remove_id(user)
@@ -414,7 +414,7 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 // access to status display signals
 
 /// Old attackby.
-/obj/item/pda/proc/interaction_item(datum/act/op/A)
+/obj/item/pda/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	if(istype(C, /obj/item/cartridge) && !cartridge)
@@ -461,16 +461,16 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 			set_pen_slotted(TRUE)
 	return OP_PASS
 
-/obj/item/pda/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pda/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(istype(M, /mob/living/carbon) && scanmode())
 		scanmode().scan_mob(M, user)
 		return ITEM_INTERACT_SUCCESS
 
-/obj/item/pda/afterattack(atom/A, mob/user, proximity)
+/obj/item/pda/afterattack(atom/A, mob/user, proximity as num)
 	if(proximity && scanmode())
 		scanmode().scan_atom(A, user)
 
-/obj/item/pda/proc/explode() //This needs tuning. //Sure did.
+/obj/item/pda/proc/explode() as null //This needs tuning. //Sure did.
 	if(!src.detonate) return
 	var/turf/T = get_turf(src.loc)
 	if(T)
@@ -486,8 +486,8 @@ REGISTRY_MEMBERSHIP(/obj/item/pda, REGISTRY_PDAS)
 	grid_h = 3
 
 /// Two department cartridges, each rolled on its own.
-/obj/item/storage/box/PDAs/proc/roll_department_cartridges(datum/roller/R)
-	var/static/list/carts = list(/obj/item/cartridge/engineering, /obj/item/cartridge/security, /obj/item/cartridge/medical, /obj/item/cartridge/signal/science, /obj/item/cartridge/quartermaster)
+/obj/item/storage/box/PDAs/proc/roll_department_cartridges(datum/roller/R) as /list /*returns: list(null|path)*/
+	var/static/list/carts /*: list(path) */ = list(/obj/item/cartridge/engineering, /obj/item/cartridge/security, /obj/item/cartridge/medical, /obj/item/cartridge/signal/science, /obj/item/cartridge/quartermaster)
 	return list(R.choose(carts), R.choose(carts))
 
 CAPABILITIES(/obj/item/storage/box/PDAs)
@@ -539,7 +539,7 @@ CAPABILITIES(/obj/item/storage/box/PDAs)
 /obj/item/pda/proc/lastapp() as /datum/data/pda/app
 	return lastapp
 
-/obj/item/pda/proc/configure_wrist_slots()
+/obj/item/pda/proc/configure_wrist_slots() as null
 	if(pdachoice != 6)
 		return
 	set_slot_flags(SLOT_ID | SLOT_BELT | SLOT_GLOVES)
@@ -549,7 +549,7 @@ CAPABILITIES(/obj/item/storage/box/PDAs)
 	))
 
 /// The PDA's owner name: a wearer's visible name reads it (MOB_KEY_IDENTITY on whoever carries the PDA).
-/obj/item/pda/proc/set_owner(value)
+/obj/item/pda/proc/set_owner(value as text) as num
 	if(TRACKED_UNCHANGED(owner, value))
 		return FALSE
 	owner = value

@@ -8,10 +8,10 @@
 CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	after_init(0, then(PROC_REF(horror_appendix_scale)))
 
-/obj/item/organ/internal/appendix/horror/proc/horror_appendix_scale(datum/act/timer/A)
+/obj/item/organ/internal/appendix/horror/proc/horror_appendix_scale(datum/act/timer/A) as null
 	adjust_scale(1.5,1.5)
 
-/obj/item/organ/internal/appendix/horror/organ_tick(cycles)
+/obj/item/organ/internal/appendix/horror/organ_tick(cycles as num)
 	..()
 	if(!owner) return
 	if(is_bruised()) //They heal theirselves.
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 
-/obj/item/organ/internal/eyes/horror/organ_tick(cycles)
+/obj/item/organ/internal/eyes/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 
-/obj/item/organ/internal/heart/horror/organ_tick(cycles)
+/obj/item/organ/internal/heart/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -77,13 +77,13 @@ CAPABILITIES(/obj/item/organ/internal/appendix/horror)
 CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	ref_one(nameof(entry_vent), /obj/machinery/atmospherics/unary/vent_pump)
 
-/obj/item/organ/internal/intestine/horror/organ_tick(cycles)
+/obj/item/organ/internal/intestine/horror/organ_tick(cycles as num)
 	..()
 	if(!owner && !escaping) return
 	if(is_bruised()) //They heal theirselves.
 		owner?.mend(TREAT_RESTORATION, 1, src)
 	if(escaping && entry_vent)
-		if(get_dist(src, entry_vent) <= 1 && !entering_vent)
+		if(exterior_dist(src, entry_vent) <= 1 && !entering_vent)
 			audible_message("[src] slithers into the [entry_vent.name]!", "You hear a wet, squelching sound.")
 			entering_vent = TRUE
 			mouse_opacity = 0 //No clicky
@@ -97,10 +97,10 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 				escaping_attempts = 0
 				audible_message("[src] stops squirming around.")
 
-/obj/item/organ/internal/intestine/horror/handle_organ_mod_special(removed = FALSE)
+/obj/item/organ/internal/intestine/horror/handle_organ_mod_special(removed = FALSE as num)
 	..()
 	if(removed)
-		for(var/obj/machinery/atmospherics/unary/vent_pump/v in view(7,src))
+		for(var/obj/machinery/atmospherics/unary/vent_pump/v in exterior_seen(7,src))
 			if(!is_welded(v))
 				rel_set(src, nameof(entry_vent), v)
 				audible_message("[src] tries to slither away!")
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 
-/obj/item/organ/internal/kidneys/horror/organ_tick(cycles)
+/obj/item/organ/internal/kidneys/horror/organ_tick(cycles as num)
 	..()
 	if(!owner) return
 	if(is_bruised()) //They heal theirselves.
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 
-/obj/item/organ/internal/liver/horror/organ_tick(cycles)
+/obj/item/organ/internal/liver/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	can_reject = FALSE
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 
-/obj/item/organ/internal/lungs/horror/organ_tick(cycles)
+/obj/item/organ/internal/lungs/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	if(prob((10) * cycles / 60))
 		to_chat(owner, span_cult("You feel something quivering in your chest, making breathing impossible!"))
 		owner.AdjustLosebreath(10)
-		owner.automatic_custom_emote(VISIBLE_MESSAGE, "gasps for air!", check_stat = TRUE)
+		owner.medical_emote("gasp", "gasps for air!")
 
 /obj/item/organ/internal/spleen/horror
 	name = "mass"
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 	spleen_efficiency = 5
 
-/obj/item/organ/internal/spleen/horror/organ_tick(cycles)
+/obj/item/organ/internal/spleen/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	meat_type = /obj/item/reagent_containers/food/snacks/meat/worm
 	var/spider_chance = 10 as num //for admemes
 
-/obj/item/organ/internal/stomach/horror/organ_tick(cycles)
+/obj/item/organ/internal/stomach/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	var/datum/language/redspace
 	mute = TRUE //You can only speak the hivemind language~
 
-/obj/item/organ/internal/voicebox/horror/proc/prepare_redspace_language()
+/obj/item/organ/internal/voicebox/horror/proc/prepare_redspace_language() as null
 	redspace = GLOB.all_languages[LANGUAGE_REDSPACE]
 
 /obj/item/organ/internal/voicebox/horror/replaced(mob/living/carbon/human/target,obj/item/organ/external/affected)
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/organ/internal/intestine/horror)
 	target.add_language(LANGUAGE_REDSPACE)
 	rel_set(target, nameof(target.default_language), redspace)
 
-/obj/item/organ/internal/voicebox/horror/organ_tick(cycles)
+/obj/item/organ/internal/voicebox/horror/organ_tick(cycles as num)
 	..()
 	if(!owner)
 		return

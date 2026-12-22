@@ -33,8 +33,7 @@
 	// Optimization, no need to call update_music() if both are null (or same instance, strange as that would be)
 	if(M.lastarea?.media_source() == src.media_source())
 		return ..()
-	if(M.client?.media && !M.client.media.forced)
-		M.update_music()
+	M.update_music()
 	return ..()
 
 //
@@ -49,20 +48,20 @@
 // But their presense and null checks make other coder's life much easier.
 //
 
-/mob/proc/update_music()
-	if (client?.media && !client.media.forced)
-		client.media.update_music()
+/mob/proc/update_music() as null
+	// The manager owns forced playback and checks it for every caller.
+	client?.media?.update_music()
 
-/mob/proc/stop_all_music()
+/mob/proc/stop_all_music() as null
 	client?.media?.stop_music()
 
-/mob/proc/force_music(url, start, volume=1)
+/mob/proc/force_music(url as text, start as num, volume=1 as num) as null
 	if (client?.media)
 		if(url == "")
-			client.media.forced = 0
+			client.media.set_forced(FALSE)
 			client.media.update_music()
 		else
-			client.media.forced = 1
+			client.media.set_forced(TRUE)
 			client.media.push_music(url, start, volume)
 	return
 
@@ -108,7 +107,7 @@ CAPABILITIES(/datum/media_manager)
 	rel_set(src, nameof(owner), C)
 
 /// Owned-child release: the media window is closed as it leaves us (replaced, or disposed at teardown).
-/datum/media_manager/on_owned_release(var_name, datum/child)
+/datum/media_manager/on_owned_release(var_name as text, datum/child)
 	if(var_name == "media_window")
 		var/datum/tgui_window/window = child
 		window.close()
@@ -116,13 +115,13 @@ CAPABILITIES(/datum/media_manager)
 
 /// /datum/media_manager's window data.
 /datum/media_manager/ui_data(datum/act/eval/A)
-	var/should_play = TRUE
-	if(owner()?.prefs)
-		should_play = TRUE || url == ""
+	var/gain = volume
+	if(istype(owner()?.mob, /mob/new_player) && owner()?.prefs && !forced)
+		gain = owner().prefs.read_preference(/datum/preference/numeric/volume/music_gain/lobby)
 	return list(
-		"url" = should_play ? url : "",
+		"url" = url,
 		"start_time" = (world.time - start_time) / 10,
-		"volume" = volume * source_volume,
+		"volume" = gain * source_volume,
 	)
 
 // Actually pop open the player in the background.
@@ -131,11 +130,12 @@ CAPABILITIES(/datum/media_manager)
 /datum/media_manager/ui_window(mob/user)
 	return media_window
 
-/datum/media_manager/proc/open()
+/datum/media_manager/proc/open() as null
 	if(!owner())
 		return
-	if(owner().prefs && isnum(owner().prefs.read_preference(/datum/preference/numeric/living/jukebox_volume)))
-		set_volume(owner().prefs.read_preference(/datum/preference/numeric/living/jukebox_volume) / 100)
+	var/jukebox_volume = owner().prefs?.read_preference(/datum/preference/numeric/living/jukebox_volume)
+	if(isnum(jukebox_volume))
+		set_volume(jukebox_volume / 100)
 
 	// Enable the hidden skin element so its BROWSER actually loads our
 	// assets — the 1x1 size keeps it invisible regardless of is-visible.
@@ -149,35 +149,35 @@ CAPABILITIES(/datum/media_manager)
 
 /// The server is shutting down: the page starts its own automatic reconnect (MediaPlayer.tsx), so a client whose chat column page never
 /// loaded still comes back. Logged per client, since the column page's own reconnect leaves no server-side trace either.
-/datum/media_manager/proc/send_roundrestart()
+/datum/media_manager/proc/send_roundrestart() as null
 	if(!owner() || !media_window)
 		return
 	log_tgui_lifecycle(owner(), "Round restart sent to the media panel page ([media_window.document_id], status [media_window.status]): it reconnects by itself.", window = media_window)
 	media_window.send_message("roundrestart")
 
 // Push a fresh state to the React side; it'll re-sync audio src/volume/time.
-/datum/media_manager/proc/send_update()
+/datum/media_manager/proc/send_update() as null
 	if(!owner())
 		return
 	MP_DEBUG(span_green("Sending update to mediapanel ([url], [(world.time - start_time) / 10], [volume * source_volume])..."))
 	SStgui.update_uis(src)
 
-/datum/media_manager/proc/push_music(targetURL, targetStartTime, targetVolume)
+/datum/media_manager/proc/push_music(targetURL as text, targetStartTime as num, targetVolume as num) as null
 	if (url != targetURL || abs(targetStartTime - start_time) > 1 || abs(targetVolume - source_volume) > 0.1 /* 10% */)
 		set_url(targetURL)
 		set_start_time(targetStartTime)
 		set_source_volume(CLAMP(targetVolume, 0, 1))
 		send_update()
 
-/datum/media_manager/proc/stop_music()
+/datum/media_manager/proc/stop_music() as null
 	push_music("", 0, 1)
 
-/datum/media_manager/proc/update_volume(value)
+/datum/media_manager/proc/update_volume(value as num) as null
 	set_volume(value)
 	send_update()
 
 // Scan for media sources and use them.
-/datum/media_manager/proc/update_music()
+/datum/media_manager/proc/update_music() as null
 	var/targetURL = ""
 	var/targetStartTime = 0
 	var/targetVolume = 0
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/media_manager)
 /datum/media_manager/proc/owner() as /client
 	return owner
 
-/hook/roundend/proc/stop_all_media()
+/hook/roundend/proc/stop_all_media() as num
 	log_world("Stopping all playing media...")
 	// Stop all music.
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))

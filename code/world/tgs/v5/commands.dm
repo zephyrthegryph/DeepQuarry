@@ -1,5 +1,5 @@
-/datum/tgs_api/v5/proc/ListCustomCommands()
-	var/results = list()
+/datum/tgs_api/v5/proc/ListCustomCommands() as /list /*returns: list(list(text = json))*/
+	var/list/results = list()
 	rel_take_all(src, nameof(custom_commands))
 	for(var/I in typesof(/datum/tgs_chat_command) - /datum/tgs_chat_command)
 		var/datum/tgs_chat_command/stc = new I
@@ -20,7 +20,7 @@
 
 	return results
 
-/datum/tgs_api/v5/proc/HandleCustomCommand(list/command_json)
+/datum/tgs_api/v5/proc/HandleCustomCommand(list/command_json) as /list /*returns: list(text = json)*/
 	var/command = command_json[DMAPI5_CHAT_COMMAND_NAME]
 	var/user = command_json[DMAPI5_CHAT_COMMAND_USER]
 	var/params = command_json[DMAPI5_CHAT_COMMAND_PARAMS]
@@ -43,7 +43,7 @@
 	return TopicResponse("Unknown custom chat command: [command]!")
 
 // Common proc b/c it's used by the V3/V4 APIs
-/datum/tgs_api/proc/UpgradeDeprecatedCommandResponse(datum/tgs_message_content/response, command)
+/datum/tgs_api/proc/UpgradeDeprecatedCommandResponse(datum/tgs_message_content/response, command as text) as /datum/tgs_message_content
 	// Backwards compatibility, used to return a string
 	if(istext(response))
 		warned_deprecated_command_runs = warned_deprecated_command_runs || list()

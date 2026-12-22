@@ -104,6 +104,7 @@
 #define UI_PUSH_DATA (1<<0)
 #define UI_PUSH_INTERACT (1<<1)
 #define UI_PUSH_STATUS (1<<2)
+#define UI_PUSH_REBIND (1<<3)
 
 /// What a column part (code/library/ui/tgui/column_part.dm) is in the right-hand column's page.
 #define COLUMN_PART_TGUI "tgui"

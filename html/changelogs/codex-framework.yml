@@ -1,0 +1,5 @@
+author: "Codex"
+delete-after: true
+changes:
+  - admin: "Explain Type now lists live capabilities, ownership and output dependencies."
+  - server: "Late joins yield between preparation stages. Map appearances are built as cameras reach each region."

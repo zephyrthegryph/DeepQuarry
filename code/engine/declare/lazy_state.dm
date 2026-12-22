@@ -33,15 +33,15 @@
 //	STATE_PEEK(A, burn, fuel)      read: the field, or the state type's default while the holder has no row
 //	STATE_SET(A, burn, fuel, 5)    write, as above
 //
-// engine_forget() drops a destroyed holder's rows (lazy_state_forget), so these states need no collection either. A table-form read is not subscribed by a
+// engine_forget() drops a destroyed holder's rows (lazy_state_forget_slot), so these states need no collection either. A table-form read is not subscribed by a
 // draw (there is no var to hop through); a look that must follow such a state reads it as a hop.
 
 /// The value kind of a weak reference field in View Variables.
 #define LAZY_KIND_WEAK "weak"
 
-GLOBAL_VAR_INIT(lazy_states_made, 0)
-GLOBAL_VAR_INIT(lazy_states_cleared, 0)
-GLOBAL_VAR_INIT(lazy_state_published, 0)
+GLOBAL_VAR_INIT(lazy_states_made, 0) //: num|null
+GLOBAL_VAR_INIT(lazy_states_cleared, 0) //: num|null
+GLOBAL_VAR_INIT(lazy_state_published, 0) //: num|null
 
 /// The base of the state datums of table-form holders.
 /datum/lazy_state
@@ -51,7 +51,7 @@ GLOBAL_VAR_INIT(lazy_state_published, 0)
 	var/tmp/lazy_feature //: text
 
 /// Makes the lazy state datum `var_name` of `holder` (a `state_type`), owned by it. Called by the generated `x_of()` when the var is still null.
-/proc/lazy_state_make(datum/holder, var_name, state_type)
+/proc/lazy_state_make(datum/holder, var_name as text, state_type /*: path */) as /datum
 	if(!holder)
 		stack_trace("lazy_state_make(): no holder for [var_name]")
 		return null
@@ -67,14 +67,14 @@ GLOBAL_VAR_INIT(lazy_state_published, 0)
 	return state
 
 /// Ends a feature's state on `holder` (x_clear(A), generated): the datum is deleted and the var reads null again, so the next read gives the type's defaults.
-/proc/lazy_state_clear(datum/holder, var_name)
+/proc/lazy_state_clear(datum/holder, var_name as text) as null
 	if(holder && !isnull(holder.get_var_by_name(var_name)))
 		rel_set(holder, var_name, null)
 		GLOB.lazy_states_cleared++
 
 /// A tracked var of lazy state S changed (TRACKED_STATE): published on S (an owned state), and on the holder as a change of the key that names S (the owned var, or the
 /// feature of a table row), so whatever reads through it (a draw, a stat, an on_change) follows the write.
-/proc/lazy_state_changed(datum/S, field)
+/proc/lazy_state_changed(datum/S, field as text) as null
 	var/datum/holder
 	var/slot_name
 	var/datum/lazy_state/row = S
@@ -94,23 +94,23 @@ GLOBAL_VAR_INIT(lazy_state_published, 0)
 // ---- Table form ---------------------------------------------------------------------------------------------------------------------------
 
 /// feature -> (slot -> state): one alist per feature, made with its first state.
-GLOBAL_LIST_EMPTY(lazy_state_tables)
+GLOBAL_LIST_EMPTY(lazy_state_tables) //: list(text = alist(num = /datum/lazy_state))
 
 /// The state of `feature` that `H` holds, or null. Never gives the holder a slot.
-/proc/lazy_state_peek(datum/H, feature)
+/proc/lazy_state_peek(datum/H, feature as text) as /datum/lazy_state
 	var/slot = slot_known(H)
 	if(!slot)
 		return null
-	var/alist/rows = GLOB.lazy_state_tables[feature]
+	var/alist/rows /*: alist(num = /datum/lazy_state) */ = GLOB.lazy_state_tables[feature]
 	return rows?[slot]
 
 /// Field `field` of the holder's `feature` state, or `default` while it has none.
-/proc/lazy_state_get(datum/H, feature, field, default)
+/proc/lazy_state_get(datum/H, feature as text, field as text, default /*: json|path|/datum|/file|/icon|/proc */) /*returns: json|path|/datum|/client|/file|/icon|/proc*/
 	var/datum/S = lazy_state_peek(H, feature)
 	return S ? S.get_var_by_name(field) : default
 
 /// Makes the holder's `feature` state (a `state_type`), in the table.
-/proc/lazy_table_make(datum/holder, feature, state_type)
+/proc/lazy_table_make(datum/holder, feature as text, state_type /*: path */) as /datum/lazy_state
 	if(!holder)
 		stack_trace("lazy_table_make(): no holder for [feature]")
 		return null
@@ -123,7 +123,7 @@ GLOBAL_LIST_EMPTY(lazy_state_tables)
 		// Slot 0 would be one row shared by every holder that has no slot: the state is discarded, as for a deleted holder.
 		log_world("LAZY STATE: [holder.type].[feature] has no slot to file under; the state is discarded")
 		return S
-	var/alist/rows = GLOB.lazy_state_tables[feature]
+	var/alist/rows /*: alist(num = /datum/lazy_state) */ = GLOB.lazy_state_tables[feature]
 	if(!rows)
 		rows = alist()
 		GLOB.lazy_state_tables[feature] = rows
@@ -135,48 +135,47 @@ GLOBAL_LIST_EMPTY(lazy_state_tables)
 	return S
 
 /// Ends the holder's `feature` state (x_clear): the row goes and the state is deleted.
-/proc/lazy_table_clear(datum/holder, feature)
+/proc/lazy_table_clear(datum/holder, feature as text) as null
 	var/datum/S = lazy_state_peek(holder, feature)
 	if(!S)
 		return
-	var/alist/rows = GLOB.lazy_state_tables[feature]
+	var/alist/rows /*: alist(num = /datum/lazy_state) */ = GLOB.lazy_state_tables[feature]
 	rows -= slot_known(holder) // the row was the state's only reference and it names no slot of its own: BYOND frees it
 	GLOB.lazy_states_cleared++
 
-/// engine_forget(): a destroyed holder leaves every table.
-/proc/lazy_state_forget(datum/D)
-	var/slot = slot_known(D)
+/// engine_forget_keys(): the holder of slot `slot` left (destroyed, or retired in bulk): its row leaves every table.
+/proc/lazy_state_forget_slot(slot as num) as null
 	if(!slot || !length(GLOB.lazy_state_tables))
 		return
 	for(var/feature in GLOB.lazy_state_tables)
-		var/alist/rows = GLOB.lazy_state_tables[feature]
+		var/alist/rows /*: alist(num = /datum/lazy_state) */ = GLOB.lazy_state_tables[feature]
 		var/datum/S = rows[slot]
 		if(S)
 			rows -= slot
 
 // ---- Writes --------------------------------------------------------------------------------------------------------------------------------
 
-GLOBAL_LIST_EMPTY(lazy_state_default_rows)
+GLOBAL_LIST_EMPTY(lazy_state_default_rows) //: list(text = null|num|text)
 
 /// The shared read-only row of `feature` at its type's defaults: what x_view() answers while a holder has no state. Never written.
-/proc/lazy_state_default_row(feature, state_type)
+/proc/lazy_state_default_row(feature as text, state_type /*: path */) as /datum
 	var/datum/row = handle_get(GLOB.lazy_state_default_rows[feature]) // kept by its slot; the table names it by handle
 	if(!row)
 		row = new state_type
 		GLOB.lazy_state_default_rows[feature] = handle_of(row)
 	return row
 
-GLOBAL_LIST_EMPTY(lazy_state_base_name_set)
-GLOBAL_LIST_EMPTY(lazy_state_defaults_by_type)
-GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
+GLOBAL_LIST_EMPTY(lazy_state_base_name_set) //: list(text = num)
+GLOBAL_LIST_EMPTY(lazy_state_defaults_by_type) //: list(text = list(text = json|path|/datum|/file|/icon))
+GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type) //: list(text = list(text))
 
 /// Whether field `field` of state type `state_type` is a weak reference (ref_one(weak = TRUE): the field has an accessor of its own name).
-/proc/lazy_field_is_weak(state_type, field)
+/proc/lazy_field_is_weak(state_type /*: path */, field as text) as num
 	lazy_state_defaults(state_type)
 	return field in GLOB.lazy_state_weak_fields_by_type["[state_type]"]
 
 /// The var names every state datum has apart from its own fields.
-/proc/lazy_state_base_names()
+/proc/lazy_state_base_names() as /list /*returns: list(text = num)*/
 	if(!length(GLOB.lazy_state_base_name_set))
 		GLOB.lazy_state_base_name_set["lazy_holder_slot"] = TRUE
 		GLOB.lazy_state_base_name_set["lazy_feature"] = TRUE
@@ -186,12 +185,12 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 	return GLOB.lazy_state_base_name_set
 
 /// The fields of the state type `state_type` and what each is when unset: list(field = default, ...). Cached.
-/proc/lazy_state_defaults(state_type)
+/proc/lazy_state_defaults(state_type /*: path */) as /list /*returns: list(text = json|path|/datum|/file|/icon|/proc)*/
 	var/list/defaults = GLOB.lazy_state_defaults_by_type["[state_type]"]
 	if(defaults)
 		return defaults
 	defaults = list()
-	var/list/base_names = lazy_state_base_names()
+	var/list/base_names /*: list(text = num) */ = lazy_state_base_names()
 	var/datum/proto = new state_type // read for its defaults and let go: nothing holds it
 	var/list/weak = list()
 	for(var/name in proto.vars)
@@ -205,7 +204,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 
 /// Whether every field of state `S` is at its type's default (the state can go). Walks the type's own fields (lazy_state_defaults(), cached),
 /// never the datum vars every state shares.
-/proc/lazy_state_all_default(datum/S)
+/proc/lazy_state_all_default(datum/S) as num
 	for(var/name in lazy_state_defaults(S.type))
 		var/value = S.get_var_by_name(name)
 		var/default = S.initial_var_by_name(name)
@@ -216,7 +215,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 // ---- By name (View Variables, SDQL, the state serializer) ---------------------------------------------------------------------------------
 
 /// The lazy features `D` can hold: list(list(holder type, feature, state type, "table" or "var"), ...).
-/proc/lazy_rows_of(datum/D)
+/proc/lazy_rows_of(datum/D) as /list /*returns: list(tuple(path, text, path, text))*/
 	var/list/out = list()
 	if(!isdatum(D))
 		return out
@@ -226,27 +225,27 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 	return out
 
 /// The feature row of `D` that has a field `field`, or null.
-/proc/lazy_row_of_field(datum/D, field)
+/proc/lazy_row_of_field(datum/D, field as text) as /list /*returns: tuple(path, text, path, text)*/
 	for(var/list/row as anything in lazy_rows_of(D))
 		if(field in lazy_state_defaults(row[3]))
 			return row
 	return null
 
 /// The state `row` names on `D`, or null while it has none.
-/proc/lazy_row_peek(datum/D, list/row)
+/proc/lazy_row_peek(datum/D, list/row /*: tuple(path, text, path, text) */) as /datum
 	if(row[4] == "table")
 		return lazy_state_peek(D, row[2])
 	return D.get_var_by_name(row[2])
 
 /// Field `field` of the state `row` names on `D`: its value, or the type's default while there is no state.
-/proc/lazy_field_read(datum/D, list/row, field)
+/proc/lazy_field_read(datum/D, list/row /*: tuple(path, text, path, text) */, field as text) /*returns: json|path|/datum|/client|/file|/icon|/proc*/
 	var/datum/S = lazy_row_peek(D, row)
 	if(S && hascall(S, field))
 		return weak_get(S.get_var_by_name(field)) // a weak reference field holds a handle: the datum it names (its accessor reads the same)
 	return S ? S.get_var_by_name(field) : lazy_state_defaults(row[3])[field]
 
 /// Writes field `field` of the state `row` names on `D` (null is the default), through the feature's write proc: no state is made for a default value.
-/proc/lazy_field_write(datum/D, list/row, field, value)
+/proc/lazy_field_write(datum/D, list/row /*: tuple(path, text, path, text) */, field as text, value /*: json|path|/datum|/file|/icon|/proc|/client */) as null
 	var/default = lazy_state_defaults(row[3])[field]
 	if(lazy_field_is_weak(row[3], field))
 		lazy_state_write_named(row[2], D, field, value, null, TRUE) // a weak reference field
@@ -256,11 +255,11 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 	lazy_state_write_named(row[2], D, field, value, default, FALSE)
 
 /// Whether a lazy field's value is plain data the state serializer can keep (a number, text, path or list): not a datum, image or particle set.
-/proc/lazy_value_saveable(value)
+/proc/lazy_value_saveable(value /*: json|path|/datum|/file|/icon|/proc|/client */) as num
 	return isnull(value) || isnum(value) || istext(value) || ispath(value) || islist(value)
 
 /// Every non-default plain field of `D`'s lazy states, for the state serializer: list("feature.field" = value, ...).
-/proc/lazy_state_saved(datum/D)
+/proc/lazy_state_saved(datum/D) as /list /*returns: list(text = json|path|/datum|/file|/icon|/proc)*/
 	var/list/out
 	for(var/list/row as anything in lazy_rows_of(D))
 		var/datum/S = lazy_row_peek(D, row)
@@ -278,7 +277,7 @@ GLOBAL_LIST_EMPTY(lazy_state_weak_fields_by_type)
 	return out
 
 /// Restores what lazy_state_saved() wrote: every plain field is reset to its default (runtime-only fields, an image or a particle set, are left), then the saved fields are written back.
-/proc/lazy_state_restore(datum/D, list/saved)
+/proc/lazy_state_restore(datum/D, list/saved /*: list(text = json|path|/datum|/file|/icon|/proc) */) as null
 	for(var/list/row as anything in lazy_rows_of(D))
 		var/datum/S = lazy_row_peek(D, row)
 		if(!S)

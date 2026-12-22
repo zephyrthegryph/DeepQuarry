@@ -11,7 +11,7 @@
 	var/datum/dna2/record/buf=null
 	w_class = ITEMSIZE_TINY
 	var/uses = 1 as num
-	var/nofail
+	var/nofail //: num|null
 
 	// USE ONLY IN PREMADE SYRINGES.  WILL NOT WORK OTHERWISE.
 	var/datatype=0 as num
@@ -40,8 +40,8 @@ CAPABILITIES(/obj/item/dnainjector)
 /obj/item/dnainjector/var/disabling = FALSE as num
 
 /// Rolled before init (rolls()): a gene from the type's pools, or none for an injector that is not random.
-/obj/item/dnainjector/proc/roll_gene(datum/roller/R)
-	var/list/pool = list()
+/obj/item/dnainjector/proc/roll_gene(datum/roller/R) as /datum/gene/trait
+	var/list/pool /*: list(/datum/gene/trait) */ = list()
 	if(random_pools & DNA_POOL_GOOD)
 		pool += GLOB.dna_genes_good
 	if(random_pools & DNA_POOL_NEUTRAL)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/dnainjector)
 	return R.choose(pool)
 
 /// Its own setup (setup()): the rolled gene sets the block it writes, and a premade injector builds the DNA buffer that carries it.
-/obj/item/dnainjector/proc/load_gene()
+/obj/item/dnainjector/proc/load_gene() as null
 	if(rolled_gene)
 		pick_block(rolled_gene, random_labeled, random_disable, disabling)
 	if(datatype && block)
@@ -61,41 +61,41 @@ CAPABILITIES(/obj/item/dnainjector)
 		buf.dna.ResetSE()
 		SetValue(src.value)
 
-/obj/item/dnainjector/proc/GetRealBlock(selblock)
+/obj/item/dnainjector/proc/GetRealBlock(selblock as num) as num
 	if(selblock==0)
 		return block
 	else
 		return selblock
 
-/obj/item/dnainjector/proc/GetState(selblock=0)
+/obj/item/dnainjector/proc/GetState(selblock=0 as num) as num
 	var/real_block=GetRealBlock(selblock)
 	if(buf.types&DNA2_BUF_SE)
 		return buf.dna.GetSEState(real_block)
 	else
 		return buf.dna.GetUIState(real_block)
 
-/obj/item/dnainjector/proc/SetState(on, selblock=0)
+/obj/item/dnainjector/proc/SetState(on as num, selblock=0 as num) as null
 	var/real_block=GetRealBlock(selblock)
 	if(buf.types&DNA2_BUF_SE)
 		return buf.dna.SetSEState(real_block,on)
 	else
 		return buf.dna.SetUIState(real_block,on)
 
-/obj/item/dnainjector/proc/GetValue(selblock=0)
+/obj/item/dnainjector/proc/GetValue(selblock=0 as num) /*returns: num|list(num)*/
 	var/real_block=GetRealBlock(selblock)
 	if(buf.types&DNA2_BUF_SE)
 		return buf.dna.GetSEValue(real_block)
 	else
 		return buf.dna.GetUIValue(real_block)
 
-/obj/item/dnainjector/proc/SetValue(val,selblock=0)
+/obj/item/dnainjector/proc/SetValue(val as num,selblock=0 as num) as null
 	var/real_block=GetRealBlock(selblock)
 	if(buf.types&DNA2_BUF_SE)
 		return buf.dna.SetSEValue(real_block,val)
 	else
 		return buf.dna.SetUIValue(real_block,val)
 
-/obj/item/dnainjector/proc/inject(mob/M as mob, mob/user as mob)
+/obj/item/dnainjector/proc/inject(mob/M as mob, mob/user as mob) as num
 	if(isliving(M) && has_radiation)
 		var/mob/living/L = M
 		L.apply_effect(rand(5,20), IRRADIATE, check_protection = 0)
@@ -144,10 +144,10 @@ CAPABILITIES(/obj/item/dnainjector)
 	spent(src, M)
 	return uses
 
-/obj/item/dnainjector/proc/advanced_user(datum/act/op/A)
+/obj/item/dnainjector/proc/advanced_user(datum/act/op/A) /*returns: path*/
 	return (read_once(A.actor.IsAdvancedToolUser())) ? null : /datum/msg/req_silent
 
-/obj/item/dnainjector/proc/injected(datum/act/op/A)
+/obj/item/dnainjector/proc/injected(datum/act/op/A) as num
 	var/mob/living/M = A.target
 	var/mob/living/user = A.actor
 	user.setClickCooldown(DEFAULT_QUICK_COOLDOWN)
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/item/dnainjector)
 
 // Traitgenes Injectors are randomized now due to no hardcoded genes. Split into good or bad, and then versions that specify what they do on the label.
 // Otherwise scroll down further for how to make unique injectors
-/obj/item/dnainjector/proc/pick_block(datum/gene/trait/G, labeled, allow_disable, force_disable = FALSE)
+/obj/item/dnainjector/proc/pick_block(datum/gene/trait/G, labeled as num, allow_disable as num, force_disable = FALSE as num) as null
 	if(G)
 		block = G.block
 		datatype = DNA2_BUF_SE
@@ -222,11 +222,11 @@ CAPABILITIES(/obj/item/dnainjector/set_trait)
 	return trait_path ? get_gene_from_trait(trait_path) : null
 
 /// An injector whose trait has no gene is discarded (keeps_if()).
-/obj/item/dnainjector/set_trait/proc/has_gene()
+/obj/item/dnainjector/set_trait/proc/has_gene() as num
 	return !!rolled_gene
 
 /// Once loaded (setup(), after the base's), a used set injector removes its trait.
-/obj/item/dnainjector/set_trait/proc/loaded()
+/obj/item/dnainjector/set_trait/proc/loaded() as null
 	disabling = TRUE
 
 // Injectors for all original genes and some new ones

@@ -12,7 +12,7 @@
 	use_power = USE_POWER_OFF
 	var/tmp/obj/machinery/field_generator/FG1
 	var/tmp/obj/machinery/field_generator/FG2
-	var/list/shockdirs
+	var/list/shockdirs //: list(num)
 	COOLDOWN_DECLARE(hasShocked) //Used to add a delay between shocks. In some cases this used to crash servers by spawning hundreds of sparks every second.
 
 // The containment field (doc/rewrite/final_api.html section 16): an energy field between two field generators (FG1, FG2). It shocks and throws
@@ -27,17 +27,17 @@ CAPABILITIES(/obj/machinery/containment_field)
 	op("touch", hand(), when(req_empty_hand()), label("Touch"), ungated(), wait(0), then(PROC_REF(touched)))
 
 /// Declared setup: prepare field proximity, after the complete parent chain.
-/obj/machinery/containment_field/proc/prepare_field_proximity()
+/obj/machinery/containment_field/proc/prepare_field_proximity() as null
 	shockdirs = list(turn(dir,90),turn(dir,-90))
 	sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 
-/obj/machinery/containment_field/set_dir(new_dir)
+/obj/machinery/containment_field/set_dir(new_dir as num)
 	. = ..()
 	if(.)
 		shockdirs = list(turn(dir,90),turn(dir,-90))
 
 // its generators clean up the rest of the field.
-/obj/machinery/containment_field/on_destroy(force)
+/obj/machinery/containment_field/on_destroy(force as num)
 	unsense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 	if(FG1() && !FG1().clean_up)
 		FG1().cleanup()
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/containment_field)
 	..()
 
 /// Whoever touches it is shocked.
-/obj/machinery/containment_field/proc/touched(datum/act/op/A)
+/obj/machinery/containment_field/proc/touched(datum/act/op/A) as num
 	shock(A.actor)
 	return OP_OK
 
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/containment_field)
 		else
 			destroyed(A)
 
-/obj/machinery/containment_field/HasProximity(turf/T, WF, old_loc)
+/obj/machinery/containment_field/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/containment_field)
 		user.throw_at(target, 200, 4)
 
 
-/obj/machinery/containment_field/proc/set_master(master1,master2)
+/obj/machinery/containment_field/proc/set_master(master1 /*: /datum */,master2 /*: /datum */) as num
 	if(!master1 || !master2)
 		return 0
 	rel_set(src, nameof(FG1), master1)

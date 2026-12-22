@@ -50,7 +50,7 @@
 /datum/ai_laws/foreign_tsc_aggressive/New()
 	var/company = "*ERROR*"
 	// First, get a list of TSCs in our lore.
-	var/list/candidates = list()
+	var/list/candidates /*: list(text) */ = list()
 	for(var/path in GLOB.loremaster.organizations)
 		var/datum/lore/organization/O = LAZYACCESS(GLOB.loremaster.organizations, path)
 		if(!istype(O, /datum/lore/organization/tsc))

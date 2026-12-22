@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/toy/plushie/dragon)
 	rolls(nameof(pokephrase), pick_one(list("ROAR!", "RAWR!", "GAWR!", "GRR!", "GROAR!", "GRAH!", "Weh!", "Merp!")))
 
 /// Old attack_self: the dragon noise. The plushie's squeeze does nothing for it (special_handling).
-/obj/item/toy/plushie/dragon/proc/interaction_dragon_squeeze(datum/act/op/A)
+/obj/item/toy/plushie/dragon/proc/interaction_dragon_squeeze(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
 		switch(pokephrase)

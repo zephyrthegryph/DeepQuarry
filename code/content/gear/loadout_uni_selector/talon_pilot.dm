@@ -8,7 +8,7 @@
 
 /datum/gear/uniform/talon_pilot/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Refreshed Talon Pilot Uniform"=/obj/item/clothing/under/rank/talon/pilot/refreshed,
 		"Old Talon Pilot Uniform"=/obj/item/clothing/under/rank/talon/pilot,
 	)

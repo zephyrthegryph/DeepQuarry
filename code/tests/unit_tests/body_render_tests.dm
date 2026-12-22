@@ -2,7 +2,7 @@
 // the tests ask what the draw is made of (overlays, blends, layers) and whether a layer cuts what is under it.
 
 /// A human with wings, a tail, a missing left arm and a robotic right arm, built the way a saved character is applied.
-/datum/unit_test/proc/br_body(missing = "rejuv", robotic = TRUE)
+/datum/unit_test/proc/br_body(missing = "rejuv" as text, robotic = TRUE as num) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.set_species(SPECIES_HUMAN)
 	H.set_dir(SOUTH)
@@ -19,7 +19,7 @@
 	return H
 
 /// Every appearance under `I` (its overlays, recursively) as text: icon, state, colour, blend, plane.
-/datum/unit_test/proc/br_describe(I, depth = 0, list/into)
+/datum/unit_test/proc/br_describe(I /*: /image */, depth = 0 as num, list/into) as /list
 	if(isnull(into))
 		into = list()
 	for(var/part in I:overlays)
@@ -29,7 +29,7 @@
 	return into
 
 /// The opaque pixels of `flat` as "x,y" keys.
-/datum/unit_test/proc/br_opaque(icon/flat)
+/datum/unit_test/proc/br_opaque(icon/flat) as /list
 	. = list()
 	for(var/x in 1 to flat.Width())
 		for(var/y in 1 to flat.Height())

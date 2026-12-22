@@ -45,7 +45,7 @@ TYPE_TABLE(/obj/item/dogborg/sleeper/compactor, sleeper_injection_chems, null)
 	medsensor = FALSE
 TYPE_TABLE(/obj/item/dogborg/sleeper/compactor/supply, sleeper_injection_chems, list(REAGENT_ID_GLUCOSE,REAGENT_ID_INAPROVALINE,REAGENT_ID_TRICORDRAZINE))
 
-/obj/item/dogborg/sleeper/compactor/supply/afterattack(atom/movable/target, mob/living/silicon/user, proximity_flag, click_parameters)
+/obj/item/dogborg/sleeper/compactor/supply/afterattack(atom/movable/target, mob/living/silicon/user, proximity_flag as num, click_parameters as text)
 	if(!proximity_flag)
 		return
 
@@ -83,7 +83,7 @@ TYPE_TABLE(/obj/item/dogborg/sleeper/compactor/brewer, sleeper_injection_chems, 
 	max_item_count = 10
 	recycles = FALSE
 
-/obj/item/dogborg/sleeper/compactor/brewer/inject_chem(mob/user, chem)
+/obj/item/dogborg/sleeper/compactor/brewer/inject_chem(mob/user, chem as text)
 	if(patient && patient.reagents)
 		if(chem in (TYPE_TABLE_GET(src, sleeper_injection_chems) + REAGENT_ID_INAPROVALINE))
 			if(!hound.cell || hound.cell.charge < 200) //This is so borgs don't kill themselves with it.

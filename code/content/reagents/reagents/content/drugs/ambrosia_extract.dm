@@ -2,6 +2,7 @@
 	treatment_tags = list(TREAT_TISSUE_REPAIR = 0.8, TREAT_ANTITOXIN = 0.3, TREAT_OXYGENATION = 0.2)
 	name = REAGENT_AMBROSIAEXTRACT
 	id = REAGENT_ID_AMBROSIAEXTRACT
+	pupil_threshold = 5
 	description = "The extract from the plant family ambrosia, responsible for the more \"recreational\" effects."
 	taste_description = "a strong-tasting plant"
 	color = "#358f49"
@@ -21,7 +22,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED // bonus
 	industrial_use = REFINERYEXPORT_REASON_ILLDRUG
 
-/datum/reagent/drugs/ambrosia_extract/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/ambrosia_extract/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/drug_strength = 3
 	if(M.species.chem_strength_tox > 0) //Closer to 0 means they're more resistant to toxins. Higher than 1 means they're weaker to toxins.

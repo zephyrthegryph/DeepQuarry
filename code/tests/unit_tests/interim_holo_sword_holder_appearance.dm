@@ -11,7 +11,7 @@
 /mob/living/carbon/human/interim_holo_sword_holder/proc/redraws()
 	return draw_log[REF(src)] || 0
 
-/mob/living/carbon/human/interim_holo_sword_holder/proc/clear_redraws()
+/mob/living/carbon/human/interim_holo_sword_holder/proc/clear_redraws() as null
 	draw_log -= REF(src)
 
 /// A synthetic native click supplies ambient usr while observing the real appearance output.
@@ -19,7 +19,7 @@
 	var/list/observed_overlays
 
 /// Runs the queued draws (the presentation lane) and records the overlays the sword shows now.
-/obj/item/holo/esword/interim_holder_appearance/proc/observe_look()
+/obj/item/holo/esword/interim_holder_appearance/proc/observe_look() as null
 	refresh_flush()
 	observed_overlays = overlays.Copy()
 

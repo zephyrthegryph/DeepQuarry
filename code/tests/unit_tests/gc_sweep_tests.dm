@@ -16,7 +16,7 @@
 /// One collector pass over queue `level` that ignores the tick budget, the way a test needs it: the kernel's own pass stops once the tick is
 /// over its limit, so a backlog left by an earlier test (the lifecycle sandbox queues tens of thousands of deleted objects) is reached a few
 /// thousand entries per second and a judge that waits seconds never gets to its own subjects.
-/proc/test_gc_pass(level = GC_QUEUE_FILTER)
+/proc/test_gc_pass(level = GC_QUEUE_FILTER as num) as null
 	var/saved_limit = Kernel.current_ticklimit
 	Kernel.current_ticklimit = 1000000
 	SSgarbage.HandleQueue(level)
@@ -69,7 +69,7 @@
 
 /// Force-deletes the items the deleted subjects spilled onto `T` (anything not there before the sweep). Forced, so a spilled box takes its own
 /// contents with it.
-/datum/unit_test/gc_sweep/proc/gc_sweep_clean_litter(turf/T, list/floor_before)
+/datum/unit_test/gc_sweep/proc/gc_sweep_clean_litter(turf/T, list/floor_before) as null
 	for(var/obj/item/litter in T)
 		if(!QDELETED(litter) && !(litter in floor_before))
 			qdel(litter, TRUE)
@@ -78,7 +78,7 @@
 /// a subject of `deleted` (or its datum was freed and the ref reused). The count is taken before anything reads a var of the datum: once a
 /// frame has read `D.gc_destroyed` it holds one more reference to D until it returns (BYOND), which is how every subject once read one too
 /// many.
-/datum/unit_test/gc_sweep/proc/gc_sweep_extra(list/entry, list/deleted)
+/datum/unit_test/gc_sweep/proc/gc_sweep_extra(list/entry, list/deleted) as num
 	var/datum/D = entry[GC_QUEUE_ITEM_REF]
 	if(!D)
 		return null
@@ -88,7 +88,7 @@
 	return extra
 
 /// Proves gc_sweep_extra() reads zero for a datum only its entry names and one more for each variable that holds it.
-/datum/unit_test/gc_sweep/proc/gc_sweep_controls()
+/datum/unit_test/gc_sweep/proc/gc_sweep_controls() as num
 	var/datum/gc_sweep_ui_host/control = new
 	var/list/entry = list(world.time, control, null) // not deleted: its gc_destroyed is null; reading it here would hold control in this frame
 	control = null
@@ -108,7 +108,7 @@
 
 /// Fails the test for every subject in the check queue that something besides the queue still references (and starts the reference finder
 /// on it). Returns how many.
-/datum/unit_test/gc_sweep/proc/gc_sweep_judge(list/deleted)
+/datum/unit_test/gc_sweep/proc/gc_sweep_judge(list/deleted) as num
 	var/failed = 0
 	for(var/list/entry as anything in SSgarbage.queues[GC_QUEUE_CHECK])
 		var/extra = gc_sweep_extra(entry, deleted)
@@ -124,7 +124,7 @@
 	return failed
 
 /// How many subjects wait in the check queue with a reference besides the queue's own and this proc's var.
-/datum/unit_test/gc_sweep/proc/gc_sweep_held(list/deleted)
+/datum/unit_test/gc_sweep/proc/gc_sweep_held(list/deleted) as num
 	var/held = 0
 	for(var/list/entry as anything in SSgarbage.queues[GC_QUEUE_CHECK])
 		var/datum/D = entry[GC_QUEUE_ITEM_REF]
@@ -133,7 +133,7 @@
 	return held
 
 /// TRUE while a subject still waits in the collector's queue `level`.
-/datum/unit_test/gc_sweep/proc/gc_sweep_pending(list/deleted, level)
+/datum/unit_test/gc_sweep/proc/gc_sweep_pending(list/deleted, level as num) as num
 	for(var/list/entry as anything in SSgarbage.queues[level])
 		var/datum/D = entry[GC_QUEUE_ITEM_REF]
 		if(D && deleted[ref(D)])
@@ -141,7 +141,7 @@
 	return FALSE
 
 /// Deletes every subject and returns ref text -> label. The subjects list is emptied, so nothing here outlives the call.
-/datum/unit_test/gc_sweep/proc/gc_sweep_delete(list/subjects)
+/datum/unit_test/gc_sweep/proc/gc_sweep_delete(list/subjects) as /list
 	var/list/deleted = list()
 	var/list/labels = subjects[subjects[1]]
 	subjects.Cut(1, 2)
@@ -159,7 +159,7 @@
 	return deleted
 
 /// The subjects: list("labels" = their labels, subject, subject, ...).
-/datum/unit_test/gc_sweep/proc/gc_sweep_build(turf/T)
+/datum/unit_test/gc_sweep/proc/gc_sweep_build(turf/T) as /list
 	var/list/subjects = list("labels" = list())
 	// Plain bases (which layer a leak comes from).
 	for(var/path in list(/obj/machinery, /obj/structure/table, /obj/item/storage, /obj/effect, /mob/living/simple_mob, /mob/living/carbon/human))
@@ -211,7 +211,7 @@
 	return subjects
 
 /// Records `D` with its label.
-/datum/unit_test/gc_sweep/proc/gc_sweep_add(list/subjects, datum/D, label)
+/datum/unit_test/gc_sweep/proc/gc_sweep_add(list/subjects, datum/D, label as text) as null
 	if(isnull(D) || QDELETED(D) || (D in subjects))
 		return
 	subjects += D

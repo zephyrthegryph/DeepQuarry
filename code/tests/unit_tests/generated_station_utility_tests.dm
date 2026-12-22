@@ -2,13 +2,20 @@
 
 /datum/unit_test/generated_station_physical_utilities/Run()
 	var/datum/generated_station_planner/planner = new
-	var/datum/generated_station_spec/spec = planner.plan(7717)
+	// 96x96, not the planner's 160x160 default: the same utilities, a blocking build that fits the run cap.
+	var/datum/generated_station_spec/spec = planner.plan(7717, 96, 96)
+	TEST_ASSERT_NOTNULL(spec, "Physical utility test station was not planned: [planner.error_message]")
 	var/datum/generated_station_materializer/materializer = new
 	var/datum/generated_station_materialization/materialized = materializer.materialize(spec, world.maxz, world.maxx - spec.grid_width + 1, world.maxy - spec.grid_height + 1)
 	TEST_ASSERT_NOTNULL(materialized, "Physical utility test station did not materialize: [materializer.last_failure_details]")
 	var/datum/generated_station_utility_builder/builder = new
 	var/datum/generated_station_utility_topology/topology = builder.build(spec, materialized)
 	TEST_ASSERT_NOTNULL(topology, "Physical utility topology builder failed")
+	// Power regions are assigned by the native power step after placement: up to 10 s of real ticks.
+	var/waited = 0
+	while(!topology.power_available() && waited < 100)
+		sleep(1)
+		waited++
 	var/room_count = length(materialized.modules)
 	TEST_ASSERT_EQUAL(length(topology.apcs), room_count, "Generated station did not receive one real APC per room")
 	TEST_ASSERT_EQUAL(length(topology.supply_vents), room_count, "Generated station did not receive one real supply vent per room")
@@ -82,7 +89,8 @@
 			room_lights++
 			var/light_wall_direction = generated_station_adjacent_wall_direction(get_turf(light))
 			TEST_ASSERT(light_wall_direction, "Generated room [module.id] has a light not attached to a wall")
-			TEST_ASSERT_EQUAL(light.dir, light_wall_direction, "Generated room [module.id] has a light facing away from its supporting wall")
+			// A corner light touches two walls and may face either; generated_station_adjacent_wall_direction() names only the first.
+			TEST_ASSERT(istype(get_step(light, light.dir), /turf/simulated/wall), "Generated room [module.id] has a light facing away from its supporting wall (dir [light.dir], wall at [light_wall_direction])")
 			TEST_ASSERT(light.pixel_x || light.pixel_y, "Generated room [module.id] has an unshifted wall light")
 		TEST_ASSERT(room_lights, "Generated room [module.id] has no wall lights")
 		for(var/turf/open/room_turf in area_contents_of_type(room_area, /turf/open))

@@ -9,9 +9,9 @@
 	timeout = 0
 	var/turf/location
 	var/location_expected = FALSE as num
-	var/new_name
-	var/delete_old_mob
-	var/subspecies
+	var/new_name //: text|null
+	var/delete_old_mob //: num|null
+	var/subspecies //: text|null
 
 CAPABILITIES(/datum/prompt/text/mob_type)
 	ref_one(nameof(location), /turf)
@@ -28,17 +28,17 @@ CAPABILITIES(/datum/prompt/text/mob_type)
 	if(location_expected && QDELETED(location))
 		return "gone"
 
-/mob/proc/mob_type_entered(datum/act/request/A)
+/mob/proc/mob_type_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return mob_type_apply(A)
 
-/mob/proc/mob_type_apply(datum/act/request/A)
+/mob/proc/mob_type_apply(datum/act/request/A) as null
 	var/datum/prompt/text/mob_type/ask = A.answer
 	if(ask.value)
 		change_mob_type(ask.value, ask.location, ask.new_name, ask.delete_old_mob, ask.subspecies)
 
-/mob/proc/change_mob_type(new_type = null, turf/location = null, new_name = null as text, delete_old_mob = 0 as num, subspecies)
+/mob/proc/change_mob_type(new_type /*: path */ = null, turf/location = null, new_name = null as text, delete_old_mob = 0 as num, subspecies as text) as /mob
 
 	if(isnewplayer(src))
 		to_chat(src, span_red("cannot convert players who have not entered yet."))

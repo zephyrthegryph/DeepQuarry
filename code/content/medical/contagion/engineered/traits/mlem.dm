@@ -53,16 +53,12 @@ BONUS
 	var/mob/living/M = A.host
 	if(M.stat == DEAD)
 		return
-	switch(A.stage)
-		if(1, 2, 3)
-			if(prob(base_message_chance))
-				to_chat(M, span_notice("You think about licking your nose..."))
-		else
+	if(A.stage >= 4)
+		M.emote("mlem")
+		if(power >= 1.5)
 			M.emote("mlem")
-			if(power >= 1.5)
+			if(A.resistance >= 5)
 				M.emote("mlem")
-				if(A.resistance >= 5)
-					M.emote("mlem")
-					after(M, 2 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))
-					after(M, 5 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))
-					after(M, 8 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))
+				after(M, 2 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))
+				after(M, 5 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))
+				after(M, 8 SECONDS, TYPE_PROC_REF(/mob, emote), with = list("mlem"))

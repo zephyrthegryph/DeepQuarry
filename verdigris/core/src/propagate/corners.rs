@@ -12,9 +12,15 @@
 //! blocker never counts, and the diagonal only through an open orthogonal), quantises them to the levels text DM keys its shared underlays by,
 //! and answers only for tiles whose underlay must change. Arithmetic is `f32` in DM's order of operations, so a sample is the number DM would
 //! have worked out (to the order the lights are summed in).
+//!
+//! The neighbours a corner reads and a changed sample queues are the floor's neighbours: on the tile's own level, or, beside a published
+//! connection (a continuous exterior page seam, a dock: [`Grid::has_ports_near`]), the cells the connection links them to, resolved as the seam
+//! window resolves them ([`super::window`]), so a gradient blends across a seam exactly as it blends across floor (`continuous_space.md` step 4).
+//! With no connection near a tile its neighbours are the plain coordinates, as before.
 use std::collections::{HashMap, HashSet};
 
-use crate::grid::{BlockKind, Grid, GridDims};
+use super::window::SeamWindow;
+use crate::grid::{BlockKind, Face, Grid, GridDims};
 
 /// The glow sprite's falloff from its centre (`f` = 0) to its rim (`f` = 1) in 20 steps: `CLIENT_FLAT_LIGHT_PROFILE` (client_flat_light.dm).
 pub const PROFILE: [f32; 21] = [
@@ -56,6 +62,10 @@ pub struct CornerLight {
     pub tint: [f32; 3],
     /// The cells its reach covers, as offsets from (x, y).
     pub reach: Vec<(i32, i32)>,
+    /// Across a seam (the sight walk read its square through a seam window, `propagate::window`): the real cell of each `reach` entry, in
+    /// the same order, possibly on other levels. Empty for a light whose reach is plain offsets on its own level (every light with no seam
+    /// near), which is filed and sampled exactly as before.
+    pub cells: Vec<u32>,
 }
 
 /// What a redraw found for one tile.
@@ -122,10 +132,92 @@ pub struct CornerLayer {
     levels: HashMap<u32, ([u16; 4], Box<str>)>,
     redraw: Vec<u32>,
     queued: HashSet<u32>,
+    /// (light, real cell) -> the cell's offset in the light's window, for the lights whose reach crosses a seam (CornerLight::cells): what
+    /// [`CornerLayer::light_at`] measures their falloff by. Derived from the lights (made again on a restore), never saved.
+    seam_offsets: HashMap<(u32, u32), (i32, i32)>,
     pub stats: CornerStats,
 }
 
+type LightRow = (u32, u32, u32, u32, f32, f32, [f32; 3], Vec<(i32, i32)>, Vec<u32>);
+/// A light as checkpoints before seam reaches (runtime snapshot native block versions 2 to 5) wrote it.
+type LegacyLightRow = (u32, u32, u32, u32, f32, f32, [f32; 3], Vec<(i32, i32)>);
+/// Serialized in the runtime checkpoint. Preserve per-cell summation order
+/// and pending redraw order as both affect the next frame.
+pub type CornerCheckpoint = (
+    Option<(u32, u32, u32)>,
+    Vec<LightRow>,
+    Vec<(u32, Vec<u32>)>,
+    Vec<(u32, [f32; 3])>,
+    Vec<(u32, ([u16; 4], Box<str>))>,
+    Vec<u32>,
+);
+
+/// [`CornerCheckpoint`] as it was before a light could reach across a seam (no `cells` per light): what the runtime's snapshots of native
+/// block versions 2 to 5 hold. [`legacy_checkpoint`] reads it as a checkpoint of planar lights.
+pub type LegacyCornerCheckpoint = (
+    Option<(u32, u32, u32)>,
+    Vec<LegacyLightRow>,
+    Vec<(u32, Vec<u32>)>,
+    Vec<(u32, [f32; 3])>,
+    Vec<(u32, ([u16; 4], Box<str>))>,
+    Vec<u32>,
+);
+
+/// A legacy checkpoint as a current one: every light planar (no seam cells), everything else as it was.
+#[must_use]
+pub fn legacy_checkpoint(data: LegacyCornerCheckpoint) -> CornerCheckpoint {
+    let (dims, lights, cells, samples, levels, redraw) = data;
+    let lights = lights
+        .into_iter()
+        .map(|(id, x, y, z, half_width, alpha, tint, reach)| (id, x, y, z, half_width, alpha, tint, reach, Vec::new()))
+        .collect();
+    (dims, lights, cells, samples, levels, redraw)
+}
+
 impl CornerLayer {
+    #[must_use]
+    pub fn checkpoint(&self) -> CornerCheckpoint {
+        let dims = self.dims.map(|d| (d.max_x(), d.max_y(), d.max_z()));
+        let mut lights: Vec<_> = self.lights.iter().map(|(&id, light)| (
+            id, light.x, light.y, light.z, light.half_width, light.alpha, light.tint, light.reach.clone(), light.cells.clone(),
+        )).collect();
+        lights.sort_unstable_by_key(|v| v.0);
+        let mut cells: Vec<_> = self.by_cell.iter().map(|(&k, v)| (k, v.clone())).collect();
+        let mut samples: Vec<_> = self.samples.iter().map(|(&k, &v)| (k, v)).collect();
+        let mut levels: Vec<_> = self.levels.iter().map(|(&k, v)| (k, v.clone())).collect();
+        cells.sort_unstable_by_key(|v| v.0);
+        samples.sort_unstable_by_key(|v| v.0);
+        levels.sort_unstable_by_key(|v| v.0);
+        (dims, lights, cells, samples, levels, self.redraw.clone())
+    }
+
+    pub fn from_checkpoint(data: CornerCheckpoint) -> Result<Self, &'static str> {
+        let (dims, lights, cells, samples, levels, redraw) = data;
+        let dims = dims.map(|(x,y,z)| GridDims::new(x,y,z).ok_or("bad lighting dimensions")).transpose()?;
+        let mut layer = Self { dims, ..Self::default() };
+        for (id, x, y, z, half_width, alpha, tint, reach, cells) in lights {
+            if !cells.is_empty() && cells.len() != reach.len() {
+                return Err("seam cells do not match the reach");
+            }
+            let light = CornerLight { x, y, z, half_width, alpha, tint, reach, cells };
+            layer.file_seam_offsets(id, &light, true);
+            if layer.lights.insert(id, light).is_some() {
+                return Err("duplicate light");
+            }
+        }
+        for (cell, ids) in cells {
+            if ids.iter().any(|id| !layer.lights.contains_key(id)) {
+                return Err("missing light for cell");
+            }
+            layer.by_cell.insert(cell, ids);
+        }
+        layer.samples.extend(samples);
+        layer.levels.extend(levels);
+        layer.queued.extend(redraw.iter().copied());
+        layer.redraw = redraw;
+        Ok(layer)
+    }
+
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -149,6 +241,7 @@ impl CornerLayer {
         self.redraw.clear();
         self.queued.clear();
         self.by_cell.clear();
+        self.seam_offsets.clear();
         let ids: Vec<u32> = self.lights.keys().copied().collect();
         for id in ids {
             self.index(id, true);
@@ -164,15 +257,32 @@ impl CornerLayer {
         dims.index(x as u32, y as u32, z)
     }
 
+    /// Files (or forgets) the window offset of every real cell of a light whose reach crosses a seam.
+    fn file_seam_offsets(&mut self, id: u32, light: &CornerLight, on: bool) {
+        for (cell, offset) in light.cells.iter().zip(&light.reach) {
+            if on {
+                self.seam_offsets.insert((id, *cell), *offset);
+            } else {
+                self.seam_offsets.remove(&(id, *cell));
+            }
+        }
+    }
+
     fn index(&mut self, id: u32, on: bool) {
         let Some(light) = self.lights.get(&id) else {
             return;
         };
-        let cells: Vec<u32> = light
-            .reach
-            .iter()
-            .filter_map(|(dx, dy)| self.cell(i64::from(light.x) + i64::from(*dx), i64::from(light.y) + i64::from(*dy), light.z))
-            .collect();
+        let cells: Vec<u32> = if light.cells.is_empty() {
+            light
+                .reach
+                .iter()
+                .filter_map(|(dx, dy)| self.cell(i64::from(light.x) + i64::from(*dx), i64::from(light.y) + i64::from(*dy), light.z))
+                .collect()
+        } else {
+            let light = light.clone();
+            self.file_seam_offsets(id, &light, on);
+            light.cells
+        };
         for cell in cells {
             if on {
                 let ids = self.by_cell.entry(cell).or_default();
@@ -229,11 +339,18 @@ impl CornerLayer {
             let Some(light) = self.lights.get(id) else {
                 continue;
             };
-            if light.z != tz {
-                continue;
-            }
-            let dx = (i64::from(tx) - i64::from(light.x)) as f32;
-            let dy = (i64::from(ty) - i64::from(light.y)) as f32;
+            let (dx, dy) = if light.cells.is_empty() {
+                if light.z != tz {
+                    continue;
+                }
+                ((i64::from(tx) - i64::from(light.x)) as f32, (i64::from(ty) - i64::from(light.y)) as f32)
+            } else {
+                // Across a seam the falloff is by the cell's place in the light's window, wherever its level is.
+                let Some(&(ox, oy)) = self.seam_offsets.get(&(*id, cell)) else {
+                    continue;
+                };
+                (ox as f32, oy as f32)
+            };
             let half_width = light.half_width;
             if (dx * dx + dy * dy) * (TILE * TILE) >= half_width * half_width {
                 continue;
@@ -267,7 +384,7 @@ impl CornerLayer {
 
     /// Takes a fresh sample of `cell` (`input` None: a blocker or a turf outside dynamic lighting, which has none; else its stair scale and the
     /// sunlight on it) and queues the nine tiles it can touch when it changed. TRUE when it changed.
-    pub fn take_sample(&mut self, cell: u32, input: Option<(f32, [f32; 3])>) -> bool {
+    pub fn take_sample(&mut self, grid: &Grid, cell: u32, input: Option<(f32, [f32; 3])>) -> bool {
         self.stats.samples += 1;
         let old = self.samples.get(&cell).copied();
         let new = input.map(|(scale, sun)| self.light_at(cell, scale, sun));
@@ -285,34 +402,65 @@ impl CornerLayer {
                 self.samples.remove(&cell);
             }
         }
-        if old.is_none() && new == Some([0.0; 3]) && !self.lit_near(cell) {
+        if old.is_none() && new == Some([0.0; 3]) && !self.lit_near(grid, cell) {
             // An unlit open turf joining a neighbourhood with no light in it (most of a map at boot): every corner it touches is dark with its
             // sample and without it, so no tile is drawn differently and none is queued.
             self.stats.dark_joined += 1;
             return true;
         }
-        self.queue_around(cell);
+        self.queue_around(grid, cell);
         true
     }
 
-    fn queue_around(&mut self, cell: u32) {
-        let Some((x, y, z)) = self.dims.and_then(|d| d.coords(cell)) else {
-            return;
-        };
-        for dy in -1i64..=1 {
-            for dx in -1i64..=1 {
-                if let Some(n) = self.cell(i64::from(x) + dx, i64::from(y) + dy, z) {
-                    self.queue_redraw(n);
-                }
+    /// The tile `dx`, `dy` (each -1, 0 or 1) from `cell` as the floor meets it. `seamed` is `grid.has_ports_near(cell, 1)`: false, the plain
+    /// coordinate on `cell`'s level; true, each step through [`Grid::link`] (across a seam the linked cell, a displaced backing neighbour never),
+    /// the y step first and then x as the seam window's walk reaches a diagonal, the other order when that one does not resolve; a link that is
+    /// not a translation (a rotated dock) is not followed. `None` off the grid or where nothing is linked.
+    fn around(&self, grid: &Grid, seamed: bool, cell: u32, dx: i64, dy: i64) -> Option<u32> {
+        if !seamed {
+            let (x, y, z) = self.dims?.coords(cell)?;
+            return self.cell(i64::from(x) + dx, i64::from(y) + dy, z);
+        }
+        let step = |from: u32, d: i64, positive: Face, negative: Face| -> Option<u32> {
+            if d == 0 {
+                return Some(from);
             }
+            let face = if d > 0 { positive } else { negative };
+            let (next, back) = grid.link(from, face)?;
+            (back == face.opposite()).then_some(next)
+        };
+        let y_first = step(cell, dy, Face::North, Face::South).and_then(|c| step(c, dx, Face::East, Face::West));
+        if y_first.is_some() || dx == 0 || dy == 0 {
+            return y_first;
+        }
+        step(cell, dx, Face::East, Face::West).and_then(|c| step(c, dy, Face::North, Face::South))
+    }
+
+    fn queue_around(&mut self, grid: &Grid, cell: u32) {
+        if self.dims.and_then(|d| d.coords(cell)).is_none() {
+            return;
+        }
+        let seamed = grid.has_ports_near(cell, 1);
+        let mut found = [None; 9];
+        for (i, (dx, dy)) in (-1i64..=1).flat_map(|dy| (-1i64..=1).map(move |dx| (dx, dy))).enumerate() {
+            found[i] = self.around(grid, seamed, cell, dx, dy);
+        }
+        for n in found.into_iter().flatten() {
+            self.queue_redraw(n);
         }
     }
 
-    /// Whether any turf within two of `cell` has a sample with some light in it.
-    fn lit_near(&self, cell: u32) -> bool {
+    /// Whether any turf within two of `cell` (through a seam beside it: a seam window of radius 2) has a sample with some light in it.
+    fn lit_near(&self, grid: &Grid, cell: u32) -> bool {
         let Some((x, y, z)) = self.dims.and_then(|d| d.coords(cell)) else {
             return false;
         };
+        let lit = |n: u32| self.samples.get(&n).is_some_and(|s| s[0] > 0.0 || s[1] > 0.0 || s[2] > 0.0);
+        if grid.has_ports_near(cell, 2) {
+            let mut window = SeamWindow::new();
+            window.build(grid, cell, 2);
+            return (-2i64..=2).any(|dy| (-2i64..=2).any(|dx| window.at(dx, dy).is_some_and(lit)));
+        }
         for dy in -2i64..=2 {
             for dx in -2i64..=2 {
                 let Some(n) = self.cell(i64::from(x) + dx, i64::from(y) + dy, z) else {
@@ -359,12 +507,13 @@ impl CornerLayer {
     /// The corner of tile `cell` towards (`sx`, `sy`) (each -1 or 1), red green blue: `lighting_smooth_vertex()`. `None` when the tile has no sample.
     pub fn vertex(&mut self, grid: &Grid, cell: u32, sx: i64, sy: i64) -> Option<[f32; 3]> {
         let own = self.samples.get(&cell).copied()?;
-        let (x, y, z) = self.dims?.coords(cell)?;
-        let (x, y) = (i64::from(x), i64::from(y));
+        self.dims?.coords(cell)?;
+        let seamed = grid.has_ports_near(cell, 1);
         let (mut red, mut green, mut blue) = (own[0], own[1], own[2]);
         let mut n = 1.0f32;
-        let side_x = self.cell(x + sx, y, z);
-        let side_y = self.cell(x, y + sy, z);
+        let side_x = self.around(grid, seamed, cell, sx, 0);
+        let side_y = self.around(grid, seamed, cell, 0, sy);
+        let diagonal = self.around(grid, seamed, cell, sx, sy);
         let open_x = side_x.is_some_and(|c| !Self::opaque(grid, c));
         let open_y = side_y.is_some_and(|c| !Self::opaque(grid, c));
         let mut add = |c: Option<u32>| {
@@ -382,7 +531,6 @@ impl CornerLayer {
             add(side_y);
         }
         if open_x || open_y {
-            let diagonal = self.cell(x + sx, y + sy, z);
             if diagonal.is_some_and(|c| !Self::opaque(grid, c)) {
                 add(diagonal);
             }
@@ -417,9 +565,10 @@ impl CornerLayer {
 
     fn batch_corners(&self, grid: &Grid, cell: u32, window: &mut RedrawWindow) -> Option<[[f32; 3]; 4]> {
         let own = window.read(self, grid, cell).sample?;
-        let (x, y, z) = self.dims?.coords(cell)?;
+        self.dims?.coords(cell)?;
+        let seamed = grid.has_ports_near(cell, 1);
         let mut read = |dx, dy| {
-            self.cell(i64::from(x) + dx, i64::from(y) + dy, z)
+            self.around(grid, seamed, cell, dx, dy)
                 .map(|id| window.read(self, grid, id))
                 .unwrap_or_default()
         };
@@ -528,7 +677,117 @@ mod tests {
             alpha: 255.0,
             tint: [255.0, 255.0, 255.0],
             reach,
+            cells: Vec::new(),
         }
+    }
+
+    /// A lamp on level 0 beside a seam lights the cells past it on level 1 by their place in its window, as a lamp on one level lights the same
+    /// offsets; dropping it clears both levels; a checkpoint keeps it; a legacy checkpoint reads as planar lights.
+    #[test]
+    fn a_seam_light_lights_the_linked_level_by_window_offset() {
+        let dims = GridDims::new(16, 16, 2).unwrap();
+        let mut layer = CornerLayer::new();
+        layer.fit(dims);
+        let plain = lamp(8, 8, 3);
+        // The same reach, its west half (dx < -1) standing on level 1 shifted to x + 5, y - 2.
+        let cells: Vec<u32> = plain
+            .reach
+            .iter()
+            .map(|&(dx, dy)| {
+                let (x, y) = (8 + dx, 8 + dy);
+                if dx < -1 { dims.index((x + 5) as u32, (y - 2) as u32, 1).unwrap() } else { dims.index(x as u32, y as u32, 0).unwrap() }
+            })
+            .collect();
+        let far = dims.index(8 - 2 + 5, 8 - 2, 1).unwrap(); // offset (-2, 0)
+        let near_twin = dims.index(8 - 2, 8, 0).unwrap();
+        layer.put_light(1, CornerLight { cells: cells.clone(), ..plain.clone() });
+        let mut reference = CornerLayer::new();
+        reference.fit(dims);
+        reference.put_light(1, plain.clone());
+        let expect = reference.light_at(near_twin, 1.0, NO_SUN);
+        assert!(expect[0] > 0.0);
+        assert_eq!(layer.light_at(far, 1.0, NO_SUN), expect, "the far cell takes the falloff of its offset");
+        assert_eq!(layer.light_at(near_twin, 1.0, NO_SUN), [0.0; 3], "the backing cell the seam displaced is not lit");
+        let copy = CornerLayer::from_checkpoint(layer.checkpoint()).unwrap();
+        assert_eq!(copy.light_at(far, 1.0, NO_SUN), expect, "a checkpoint keeps the seam reach");
+        layer.drop_light(1);
+        assert_eq!(layer.light_at(far, 1.0, NO_SUN), [0.0; 3]);
+        assert!(layer.seam_offsets.is_empty());
+        let (d, lights, by_cell, samples, levels, redraw) = reference.checkpoint();
+        let legacy = (d, lights.into_iter().map(|l| (l.0, l.1, l.2, l.3, l.4, l.5, l.6, l.7)).collect(), by_cell, samples, levels, redraw);
+        let back = CornerLayer::from_checkpoint(legacy_checkpoint(legacy)).unwrap();
+        assert_eq!(back.light_at(near_twin, 1.0, NO_SUN), expect);
+    }
+
+    /// Beside a seam a corner averages the tiles past it exactly as one level averages the same samples, the backing neighbours the seam
+    /// displaced never count (however bright), the batch draws the tiles there as the plain plane does, and a sample changing past the seam
+    /// queues the tiles on this side of it.
+    #[test]
+    fn a_corner_blends_across_a_seam_as_across_floor() {
+        use crate::grid::{Endpoint, FaceLink};
+        let dims = GridDims::new(16, 16, 2).unwrap();
+        let mut g = Grid::new(dims);
+        // Level 0's x 4 meets level 1's x 10 across its west face: the plane's x p is level 0's x 4 + p, or level 1's x 11 + p west of it.
+        let links: Vec<FaceLink> = (0..16)
+            .map(|y| FaceLink {
+                near: Endpoint { cell: dims.index(4, y, 0).unwrap(), face: Face::West, generation: 0 },
+                far: Some(Endpoint { cell: dims.index(10, y, 1).unwrap(), face: Face::East, generation: 0 }),
+            })
+            .collect();
+        g.set_connection(1, &links, false).unwrap();
+        let plane = |p: i64, y: u32| if p < 0 { dims.index((11 + p) as u32, y, 1) } else { dims.index((4 + p) as u32, y, 0) }.unwrap();
+        let flat_dims = GridDims::new(32, 16, 1).unwrap();
+        let flat_g = Grid::new(flat_dims);
+        let flat_at = |p: i64, y: u32| flat_dims.index((16 + p) as u32, y, 0).unwrap();
+        let (mut layer, mut flat) = (CornerLayer::new(), CornerLayer::new());
+        layer.fit(dims);
+        flat.fit(flat_dims);
+        for y in 0..16u32 {
+            for p in -4i64..4 {
+                let v = [(p + 5) as f32 / 9.0, y as f32 / 16.0, 0.25];
+                layer.samples.insert(plane(p, y), v);
+                flat.samples.insert(flat_at(p, y), v);
+            }
+            // The displaced backing neighbours: bright, and never read.
+            layer.samples.insert(dims.index(3, y, 0).unwrap(), [1.0; 3]);
+            layer.samples.insert(dims.index(11, y, 1).unwrap(), [1.0; 3]);
+        }
+        for y in 1..15u32 {
+            for p in -3i64..3 {
+                for (sx, sy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
+                    assert_eq!(
+                        layer.vertex(&g, plane(p, y), sx, sy),
+                        flat.vertex(&flat_g, flat_at(p, y), sx, sy),
+                        "plane x {p}, y {y}, corner {sx},{sy}"
+                    );
+                }
+            }
+        }
+        for p in -3i64..3 {
+            layer.queue_redraw(plane(p, 7));
+            flat.queue_redraw(flat_at(p, 7));
+        }
+        let drawn = |rows: Vec<(u32, Redraw)>| rows.into_iter().map(|(_, r)| r).collect::<Vec<_>>();
+        assert_eq!(drawn(layer.redraw_batch(&g, usize::MAX).1), drawn(flat.redraw_batch(&flat_g, usize::MAX).1), "the batch draws the seam row as the plane");
+        // A sample changing on level 1's x 10 (the plane's x -1) queues level 0's x 4 beside it, not the displaced x 3.
+        assert!(layer.take_sample(&g, plane(-1, 7), Some((1.0, NO_SUN))));
+        for y in 6..=8 {
+            assert!(layer.redraw_queued(plane(0, y)), "the tile past the seam at y {y} is queued");
+        }
+        assert!(!layer.redraw_queued(dims.index(11, 7, 1).unwrap()), "the displaced neighbour is not");
+        // With no connection the same cells are plain neighbours again.
+        g.set_connection(1, &[], false).unwrap();
+        let alone = layer.vertex(&g, plane(0, 7), -1, 1).unwrap();
+        let mut expect = layer.sample(plane(0, 7)).unwrap();
+        let mut n = 1.0;
+        for c in [dims.index(3, 7, 0).unwrap(), dims.index(4, 8, 0).unwrap(), dims.index(3, 8, 0).unwrap()] {
+            let s = layer.sample(c).unwrap();
+            for k in 0..3 {
+                expect[k] += s[k];
+            }
+            n += 1.0;
+        }
+        assert_eq!(alone, expect.map(|v| (v / n).clamp(0.0, 1.0)), "unlinked, the backing neighbours are the corner's again");
     }
 
     #[test]
@@ -570,7 +829,7 @@ mod tests {
 
     #[test]
     fn sunlight_adds_to_the_lights_before_the_clamp_and_a_sun_change_is_a_new_sample() {
-        let (_g, mut layer) = setup(16);
+        let (g, mut layer) = setup(16);
         layer.put_light(1, lamp(8, 8, 3));
         let dims = GridDims::new(16, 16, 1).unwrap();
         let sun = [0.5, 0.25, 0.0];
@@ -584,23 +843,23 @@ mod tests {
         }
         let stair = layer.light_at(dark, 1.3, sun);
         assert!((stair[0] - 0.65).abs() < 1e-6, "a stair scales the sun with the rest: {stair:?}");
-        assert!(layer.take_sample(dark, Some((1.0, sun))), "the sun coming up is a change");
-        assert!(!layer.take_sample(dark, Some((1.0, sun))), "the same sun is none");
-        assert!(layer.take_sample(dark, Some((1.0, NO_SUN))), "the sun going down is a change");
+        assert!(layer.take_sample(&g, dark, Some((1.0, sun))), "the sun coming up is a change");
+        assert!(!layer.take_sample(&g, dark, Some((1.0, sun))), "the same sun is none");
+        assert!(layer.take_sample(&g, dark, Some((1.0, NO_SUN))), "the sun going down is a change");
     }
 
     #[test]
     fn a_dark_join_queues_nothing_and_a_lit_one_queues_nine() {
         let (g, mut layer) = setup(16);
         let cell = at(&g, 3, 3);
-        assert!(layer.take_sample(cell, Some((1.0, NO_SUN))));
+        assert!(layer.take_sample(&g, cell, Some((1.0, NO_SUN))));
         assert_eq!(layer.stats.dark_joined, 1);
         assert_eq!(layer.redraw_len(), 0);
-        assert!(!layer.take_sample(cell, Some((1.0, NO_SUN))), "the same sample again is no change");
+        assert!(!layer.take_sample(&g, cell, Some((1.0, NO_SUN))), "the same sample again is no change");
         layer.put_light(1, lamp(3, 3, 2));
-        assert!(layer.take_sample(cell, Some((1.0, NO_SUN))));
+        assert!(layer.take_sample(&g, cell, Some((1.0, NO_SUN))));
         assert_eq!(layer.redraw_len(), 9);
-        assert!(layer.take_sample(cell, None), "becoming a blocker is a change");
+        assert!(layer.take_sample(&g, cell, None), "becoming a blocker is a change");
         assert_eq!(layer.sample(cell), None);
     }
 
@@ -611,7 +870,7 @@ mod tests {
         for y in 0..16 {
             for x in 0..16 {
                 let c = at(&g, x, y);
-                layer.take_sample(c, Some((1.0, NO_SUN)));
+                layer.take_sample(&g, c, Some((1.0, NO_SUN)));
             }
         }
         let tile = at(&g, 5, 5);
@@ -628,13 +887,31 @@ mod tests {
     }
 
     #[test]
+    fn checkpoint_keeps_light_order_and_redraw_progress() {
+        let (g, mut layer) = setup(16);
+        for id in [3, 1, 2] {
+            layer.put_light(id, lamp(5, 5, 3));
+        }
+        let cell = at(&g, 5, 5);
+        layer.take_sample(&g, cell, Some((1.0, NO_SUN)));
+        layer.redraw_tile(&g, cell);
+        let mut copy = CornerLayer::from_checkpoint(layer.checkpoint()).unwrap();
+        assert_eq!(copy.checkpoint(), layer.checkpoint());
+        assert_eq!(copy.queued, layer.queued);
+        assert_eq!(copy.redraw_tile(&g, cell), Redraw::Kept);
+        copy.drop_light(1);
+        layer.drop_light(1);
+        assert_eq!(copy.checkpoint(), layer.checkpoint());
+    }
+
+    #[test]
     fn redraws_draw_keep_and_undraw() {
         let (mut g, mut layer) = setup(16);
         layer.put_light(1, lamp(5, 5, 3));
         for y in 0..16 {
             for x in 0..16 {
                 let c = at(&g, x, y);
-                layer.take_sample(c, Some((1.0, NO_SUN)));
+                layer.take_sample(&g, c, Some((1.0, NO_SUN)));
             }
         }
         let tile = at(&g, 5, 5);
@@ -675,7 +952,7 @@ mod tests {
                         _ => Some((1.0, [seed as f32 / 31.0, 0.234567, 0.876543])),
                     };
                     for layer in [&mut batch, &mut scalar] {
-                        layer.take_sample(cell, input);
+                        layer.take_sample(&grid, cell, input);
                         layer.queue_redraw(cell);
                         layer.queue_redraw(cell);
                     }
@@ -707,8 +984,8 @@ mod tests {
         let (mut g, mut layer) = setup(5);
         let center = at(&g, 2, 2);
         let diagonal = at(&g, 3, 3);
-        layer.take_sample(center, Some((1.0, NO_SUN)));
-        layer.take_sample(diagonal, Some((1.0, [1.0; 3])));
+        layer.take_sample(&g, center, Some((1.0, NO_SUN)));
+        layer.take_sample(&g, diagonal, Some((1.0, [1.0; 3])));
         let (_, changes) = layer.redraw_batch(&g, usize::MAX);
         assert!(changes.contains(&(center, Redraw::Draw("0,0,0,17968".into(), [
             0., 0., 0., 0., 0., 0., 0., 0., 0., 0.5, 0.5, 0.5,
@@ -718,7 +995,7 @@ mod tests {
         }
         layer.queue_redraw(center);
         assert_eq!(layer.redraw_batch(&g, 1), (1, vec![(center, Redraw::Undraw)]));
-        layer.take_sample(center, Some((1.0, [0.5; 3])));
+        layer.take_sample(&g, center, Some((1.0, [0.5; 3])));
         let (_, changes) = layer.redraw_batch(&g, usize::MAX);
         assert!(changes.iter().any(|(cell, op)| *cell == center && matches!(op, Redraw::Draw(_, _))));
         layer.queue_redraw(center);
@@ -727,9 +1004,9 @@ mod tests {
 
     #[test]
     fn a_new_size_files_the_lights_again() {
-        let (_g, mut layer) = setup(16);
+        let (g, mut layer) = setup(16);
         layer.put_light(1, lamp(5, 5, 2));
-        layer.take_sample(GridDims::new(16, 16, 1).unwrap().index(5, 5, 0).unwrap(), Some((1.0, NO_SUN)));
+        layer.take_sample(&g, GridDims::new(16, 16, 1).unwrap().index(5, 5, 0).unwrap(), Some((1.0, NO_SUN)));
         assert!(!layer.fit(GridDims::new(16, 16, 3).unwrap()), "a level added keeps the samples");
         assert!(layer.sample(GridDims::new(16, 16, 3).unwrap().index(5, 5, 0).unwrap()).is_some());
         let dims = GridDims::new(20, 20, 2).unwrap();

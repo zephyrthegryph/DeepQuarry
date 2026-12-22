@@ -47,7 +47,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/tank)
 /obj/machinery/atmospherics/pipe/tank/atmos_init()
 	var/connect_direction = dir
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,connect_direction))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,connect_direction))
 		if (can_be_node(target, 1))
 			rel_set(src, nameof(node1), target)
 			break

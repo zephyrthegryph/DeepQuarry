@@ -2,7 +2,7 @@
 //Either pass the mob you wish to ban in the 'banned_mob' attribute, or the banckey, banip and bancid variables. If both are passed, the mob takes priority! If a mob is not passed, banckey is the minimum that needs to be passed! banip and bancid are optional.
 /// `unseen_ok`: the admin already confirmed banning a ckey the server hasn't seen.
 /// The player lookup is a read on the I/O lane (sql_ask()); the ban is saved in its callback, which checks the rights again.
-/datum/admins/proc/DB_ban_record(bantype, mob/banned_mob, duration = -1, reason, job = "", rounds = 0, banckey = null, banip = null, bancid = null, unseen_ok = FALSE, mob/actor)
+/datum/admins/proc/DB_ban_record(bantype as num, mob/banned_mob, duration = -1 as num, reason as text, job = "" as text, rounds = 0 as num, banckey = null as text, banip = null as text, bancid = null as text, unseen_ok = FALSE as num, mob/actor) as null
 	// Take the target's identifiers now: the answer arrives later, after the caller may have
 	// kicked them.
 	if(ismob(banned_mob))
@@ -49,7 +49,7 @@
 /// DB_ban_record()'s player lookup answered: a ckey the server has not seen is confirmed first, then the ban is written. The admin comes
 /// as a ckey (a mob would be a weak argument, and a ban must not vanish because the admin's mob was deleted meanwhile): the client is found
 /// again and its rights checked again; an admin who has gone still gets the ban written, attributed to the ckey, and it is logged.
-/datum/admins/proc/ban_record_player_checked(list/result, error, bantype, duration, reason, job, rounds, ckey, ip, computerid, unseen_ok, actor_ckey)
+/datum/admins/proc/ban_record_player_checked(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, bantype as num, duration as num, reason as text, job as text, rounds as num, ckey as text, ip as text, computerid as text, unseen_ok as num, actor_ckey as text) as null
 	var/client/actor_client = GLOB.directory[actor_ckey]
 	var/mob/actor = actor_client?.mob
 	if(actor_client)
@@ -73,7 +73,7 @@
 		if(BANTYPE_JOB_TEMP)
 			bantype_str = "JOB_TEMPBAN"
 
-	var/list/player_rows = sql_answer_rows(result, error, "ban: player lookup for [ckey]")
+	var/list/player_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "ban: player lookup for [ckey]")
 	var/validckey = 0
 	if(length(player_rows))
 		validckey = 1
@@ -121,7 +121,7 @@
 	message_admins("[actor_label] has added a [bantype_str] for [ckey] [(job)?"([job])":""] [(duration > 0)?"([duration] minutes)":""] with the reason: \"[reason]\" to the ban database.")
 
 
-/datum/admins/proc/DB_ban_unban(ckey, bantype, job = "", mob/actor)
+/datum/admins/proc/DB_ban_unban(ckey as text, bantype as num, job = "" as text, mob/actor) as null
 	if(!admin_require(actor?.client, R_BAN, "check_rights in [callee?.proc]"))
 		return
 
@@ -154,7 +154,7 @@
 		bantype_sql = "bantype = :bantype_str"
 
 	var/sql = "SELECT id FROM erro_ban WHERE ckey = :ckey AND [bantype_sql] AND (unbanned is null OR unbanned = false)"
-	var/list/sql_params = list("ckey" = ckey, "bantype_str" = bantype_str)
+	var/list/sql_params /*: list(text = text) */ = list("ckey" = ckey, "bantype_str" = bantype_str)
 	if(job)
 		sql += " AND job = :job"
 		sql_params["job"] = job
@@ -166,7 +166,7 @@
 
 /// DB_ban_unban()'s lookup answered: exactly one matching ban is lifted. The admin is a ckey like in ban_record_player_checked(): a gone
 /// admin does not lose the unban, it is attributed to the ckey and logged.
-/datum/admins/proc/ban_unban_found(list/result, error, actor_ckey)
+/datum/admins/proc/ban_unban_found(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, actor_ckey as text) as null
 	var/client/actor_client = GLOB.directory[actor_ckey]
 	var/mob/actor = actor_client?.mob
 	if(actor_client)
@@ -178,7 +178,7 @@
 	var/ban_id
 	var/ban_number = 0 //failsafe
 
-	var/list/ban_rows = sql_answer_rows(result, error, "ban: unban lookup")
+	var/list/ban_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "ban: unban lookup")
 	for(var/list/ban_row as anything in ban_rows)
 		ban_id = ban_row[1]
 		ban_number++;
@@ -206,12 +206,12 @@
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_MOD|R_BAN
-	var/list/ban_args
+	var/list/ban_args //: list(text = json|path|/datum)
 
 /datum/prompt/choice/unseen_ban/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/admins/proc/unseen_ban_confirmed(datum/act/request/A)
+/datum/admins/proc/unseen_ban_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	var/mob/admin = A.request.answerer
@@ -222,7 +222,7 @@
 		ban_args[2] = banned_mob
 	call(src, PROC_REF(DB_ban_record))(arglist(ban_args + list(TRUE, admin)))
 
-/datum/admins/proc/DB_ban_edit(client/user, banid = null, param = null, value = null)
+/datum/admins/proc/DB_ban_edit(client/user, banid = null as num, param = null as num|text, value = null as text) as null
 	if(!user || owner() != user || user.holder != src || !admin_require(user, R_BAN, "ban.edit")) // ALLOW(check_grep): identity check that the caller holds this very admin datum
 		return
 
@@ -233,12 +233,12 @@
 	sql_ask(src, "SELECT ckey, duration, reason FROM erro_ban WHERE id = :banid", list("banid" = banid), PROC_REF(ban_edit_row_loaded), user.ckey, banid, param, value)
 
 /// DB_ban_edit()'s ban lookup answered: the edit is applied, or the missing value is asked for.
-/datum/admins/proc/ban_edit_row_loaded(list/result, error, user_ckey, banid, param, value)
+/datum/admins/proc/ban_edit_row_loaded(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, user_ckey /*: text */, banid as num, param as num|text, value as text) as null
 	var/client/user = GLOB.directory[user_ckey]
 	if(!user || !admin_require(user, R_BAN, "ban.edit"))
 		return
 
-	var/list/edit_rows = sql_answer_rows(result, error, "ban: edit lookup for ban [banid]")
+	var/list/edit_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "ban: edit lookup for ban [banid]")
 
 	var/eckey = user.ckey	//Editing admin ckey
 	var/pckey				//(banned) Player ckey
@@ -246,7 +246,7 @@
 	var/reason				//Old reason
 
 	if(length(edit_rows))
-		var/list/edit_row = edit_rows[1]
+		var/list/edit_row /*: list(list(num)|null|num|text) */ = edit_rows[1]
 		pckey = edit_row[1]
 		duration = edit_row[2]
 		reason = edit_row[3]
@@ -302,16 +302,16 @@
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_BAN
-	var/banid
-	var/param
+	var/banid //: num|null
+	var/param //: num|text|null
 
 /datum/prompt/number/ban_edit_duration
 	title = "New Duration"
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_BAN
-	var/banid
-	var/param
+	var/banid //: num|null
+	var/param //: num|text|null
 
 /datum/prompt/choice/ban_edit_unban
 	title = "Unban?"
@@ -320,10 +320,10 @@
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_BAN
-	var/banid
-	var/param
+	var/banid //: num|null
+	var/param //: num|text|null
 
-/datum/admins/proc/ban_edit_value_entered(datum/act/request/context)
+/datum/admins/proc/ban_edit_value_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/request/ask = context.request
@@ -350,20 +350,20 @@
 		param = unban_ask.param
 	DB_ban_edit(admin.client, banid, param, value)
 
-/datum/admins/proc/DB_ban_unban_by_id(id, mob/actor)
+/datum/admins/proc/DB_ban_unban_by_id(id as num, mob/actor) as null
 	if(!admin_require(actor?.client, R_BAN, "check_rights in [callee?.proc]"))	return
 
 	ban_unban_by_id_lookup(id, actor.ckey)
 
 /// Reads the ban `id` for the unban; the admin is carried as a ckey.
-/datum/admins/proc/ban_unban_by_id_lookup(id, actor_ckey)
+/datum/admins/proc/ban_unban_by_id_lookup(id as num, actor_ckey as text) as null
 	if(!SSdbcore.IsConnected())
 		return
 
 	sql_ask(src, "SELECT ckey FROM erro_ban WHERE id = :id", list("id" = id), PROC_REF(ban_unban_id_found), id, actor_ckey)
 
 /// DB_ban_unban_by_id()'s lookup answered: the one ban with that id is lifted.
-/datum/admins/proc/ban_unban_id_found(list/result, error, id, actor_ckey)
+/datum/admins/proc/ban_unban_id_found(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, id as num, actor_ckey as text) as null
 	var/client/actor_client = GLOB.directory[actor_ckey]
 	var/mob/actor = actor_client?.mob
 	if(actor_client)
@@ -374,7 +374,7 @@
 	var/ban_number = 0 //failsafe
 
 	var/pckey
-	var/list/unban_rows = sql_answer_rows(result, error, "ban: unban lookup for ban [id]")
+	var/list/unban_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "ban: unban lookup for ban [id]")
 	for(var/list/unban_row as anything in unban_rows)
 		pckey = unban_row[1]
 		ban_number++;
@@ -398,7 +398,7 @@
 	sql_write("UPDATE erro_ban SET unbanned = 1, unbanned_datetime = Now(), unbanned_ckey = :unban_ckey, unbanned_computerid = :unban_computerid, unbanned_ip = :unban_ip WHERE id = :id", list("unban_ckey" = unban_ckey, "unban_computerid" = unban_computerid, "unban_ip" = unban_ip, "id" = id))
 
 
-/client/proc/DB_ban_panel()
+/client/proc/DB_ban_panel() as null
 	set category = VERB_CAT_ADMIN_MODERATION
 	set name = "Banning Panel"
 	set desc = "Edit admin permissions"
@@ -409,7 +409,7 @@
 	holder.DB_ban_panel(src)
 
 
-/datum/admins/proc/DB_ban_panel(client/user, playerckey = null)
+/datum/admins/proc/DB_ban_panel(client/user, playerckey = null as text) as null
 	if(!user)
 		return
 
@@ -432,5 +432,5 @@
 /datum/prompt/choice/ban_edit_unban/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/ban_edit_reason/normalize(given)
+/datum/prompt/text/ban_edit_reason/normalize(given as text)
 	return istext(given) ? given : null

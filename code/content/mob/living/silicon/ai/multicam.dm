@@ -12,14 +12,14 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 	owns_one(nameof(aiEye), /mob/observer/eye/aiEye/pic_in_pic, starts = /mob/observer/eye/aiEye/pic_in_pic, starts_args = NO_LOC)
 
 /// Declared setup: link camera screen, after the complete parent chain.
-/atom/movable/screen/movable/pic_in_pic/ai/proc/link_camera_screen()
+/atom/movable/screen/movable/pic_in_pic/ai/proc/link_camera_screen() as null
 	rel_set(aiEye, nameof(aiEye.screen), src)
 
 // No ownership cycle: a pic_in_pic window is never one of its own eye's hud elements.
 // The AI names its windows through relations (multicam_screens, master_multicam), cleared when a window dies.
 
 // the AI loses this multicam window.
-/atom/movable/screen/movable/pic_in_pic/ai/on_destroy(force)
+/atom/movable/screen/movable/pic_in_pic/ai/on_destroy(force as num)
 	..()
 	set_ai(null)
 
@@ -47,7 +47,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 		scaled_background.transform = M
 		set_background_overlay(scaled_background)
 
-/atom/movable/screen/movable/pic_in_pic/ai/set_view_size(width, height, do_refresh = TRUE)
+/atom/movable/screen/movable/pic_in_pic/ai/set_view_size(width as num, height as num, do_refresh = TRUE as num)
 	if(!aiEye) // Exploit fix
 		spent(src)
 		return
@@ -56,7 +56,7 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 		ai.camera_visibility(aiEye)
 	..()
 
-/atom/movable/screen/movable/pic_in_pic/ai/set_view_center(atom/target, do_refresh = TRUE)
+/atom/movable/screen/movable/pic_in_pic/ai/set_view_center(atom/target, do_refresh = TRUE as num)
 	..()
 	if(!aiEye) // Exploit Fix
 		spent(src)
@@ -70,19 +70,19 @@ CAPABILITIES(/atom/movable/screen/movable/pic_in_pic/ai)
 		return
 	aiEye.setLoc(get_turf(center()))
 
-/atom/movable/screen/movable/pic_in_pic/ai/proc/highlight()
+/atom/movable/screen/movable/pic_in_pic/ai/proc/highlight() as null
 	if(highlighted)
 		return
 	highlighted = TRUE
 	add_background()
 
-/atom/movable/screen/movable/pic_in_pic/ai/proc/unhighlight()
+/atom/movable/screen/movable/pic_in_pic/ai/proc/unhighlight() as null
 	if(!highlighted)
 		return
 	highlighted = FALSE
 	add_background()
 
-/atom/movable/screen/movable/pic_in_pic/ai/proc/set_ai(mob/living/silicon/ai/new_ai)
+/atom/movable/screen/movable/pic_in_pic/ai/proc/set_ai(mob/living/silicon/ai/new_ai) as null
 	if(!aiEye && !QDELETED(src))
 		if(new_ai)
 			to_chat(new_ai, span_danger("<h2>You've run into a unfixable bug with AI eye code. \
@@ -125,7 +125,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 	icon_state = "x"
 
 /// Declared setup: replace camera room, after the complete parent chain.
-/obj/effect/landmark/ai_multicam_room/proc/replace_camera_room()
+/obj/effect/landmark/ai_multicam_room/proc/replace_camera_room() as null
 	spent(GLOB.ai_camera_room_landmark)
 	rel_set(GLOB, nameof(GLOB.ai_camera_room_landmark), src)
 
@@ -141,7 +141,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 	name = "Secondary AI Eye"
 	var/atom/movable/screen/movable/pic_in_pic/ai/screen
 	/// Cameras whose in_use_lights we raised (REL_LIST); disable_camera_telegraphing() lowers them again.
-	var/list/cameras_telegraphed
+	var/list/cameras_telegraphed //: list(/obj/machinery/camera)
 	var/telegraph_cameras = TRUE as num
 	var/telegraph_range = 7 as num
 
@@ -158,7 +158,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 		GLOB.cameranet.visibility(src)
 	update_camera_telegraphing()
 
-/mob/observer/eye/aiEye/pic_in_pic/proc/update_camera_telegraphing()
+/mob/observer/eye/aiEye/pic_in_pic/proc/update_camera_telegraphing() as null
 	if(!telegraph_cameras)
 		return
 	var/list/obj/machinery/camera/add = list()
@@ -166,7 +166,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 	var/list/obj/machinery/camera/visible = list()
 	for(var/datum/chunk/camera/CC as anything in visibleChunks)
 		for(var/obj/machinery/camera/C as anything in CC.cameras)
-			if (!C.can_use() || (get_dist(C, src) > telegraph_range))
+			if (!C.can_use() || (exterior_dist(C, src) > telegraph_range))
 				continue
 			visible |= C
 
@@ -184,7 +184,7 @@ GLOBAL_DATUM(ai_camera_room_landmark, /obj/effect/landmark/ai_multicam_room)
 		rel_add(src, nameof(cameras_telegraphed), C)
 		C.in_use_lights++
 
-/mob/observer/eye/aiEye/pic_in_pic/proc/disable_camera_telegraphing()
+/mob/observer/eye/aiEye/pic_in_pic/proc/disable_camera_telegraphing() as null
 	telegraph_cameras = FALSE
 	for(var/obj/machinery/camera/C as anything in cameras_telegraphed)
 		if(QDELETED(C))
@@ -199,13 +199,13 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 	ref_many(nameof(cameras_telegraphed))
 
 // stops telegraphing to the cameras it watched.
-/mob/observer/eye/aiEye/pic_in_pic/on_destroy(force)
+/mob/observer/eye/aiEye/pic_in_pic/on_destroy(force as num)
 	disable_camera_telegraphing()
 	..()
 
 //AI procs
 
-/mob/living/silicon/ai/proc/drop_new_multicam(silent = FALSE)
+/mob/living/silicon/ai/proc/drop_new_multicam(silent = FALSE as num) as /atom/movable/screen/movable/pic_in_pic/ai
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!multicam_allowed)
 		if(!silent)
@@ -225,7 +225,7 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 		to_chat(src, span_notice("Added new multicamera window."))
 	return C
 
-/mob/living/silicon/ai/proc/toggle_multicam()
+/mob/living/silicon/ai/proc/toggle_multicam() as null
 	if(!multicam_allowed)
 		to_chat(src, span_warning("This action is currently disabled. Contact an administrator to enable this feature."))
 		return
@@ -234,7 +234,7 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 	else
 		start_multicam()
 
-/mob/living/silicon/ai/proc/start_multicam()
+/mob/living/silicon/ai/proc/start_multicam() as null
 	if(multicam_on || aiRestorePowerRoutine || !isturf(loc))
 		return
 	if(!GLOB.ai_camera_room_landmark)
@@ -244,13 +244,13 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 	refresh_multicam()
 	to_chat(src, span_notice("Multiple-camera viewing mode activated."))
 
-/mob/living/silicon/ai/proc/refresh_multicam()
+/mob/living/silicon/ai/proc/refresh_multicam() as null
 	reset_perspective(GLOB.ai_camera_room_landmark)
 	if(client)
 		for(var/atom/movable/screen/movable/pic_in_pic/P as anything in multicam_screens)
 			P.show_to(client)
 
-/mob/living/silicon/ai/proc/end_multicam()
+/mob/living/silicon/ai/proc/end_multicam() as null
 	if(!multicam_on)
 		return
 	multicam_on = FALSE
@@ -261,7 +261,7 @@ CAPABILITIES(/mob/observer/eye/aiEye/pic_in_pic)
 	reset_perspective(src)
 	to_chat(src, span_notice("Multiple-camera viewing mode deactivated."))
 
-/mob/living/silicon/ai/proc/select_main_multicam_window(atom/movable/screen/movable/pic_in_pic/ai/P)
+/mob/living/silicon/ai/proc/select_main_multicam_window(atom/movable/screen/movable/pic_in_pic/ai/P) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(master_multicam == P)
 		return

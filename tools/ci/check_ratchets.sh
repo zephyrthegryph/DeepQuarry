@@ -141,6 +141,15 @@ if [ "${PIPESTATUS[0]}" -ne 0 ]; then
 fi
 step_done analyze_check
 
+# A full run checks all four declaration families in the same census. No
+# historical allowance applies to missing contracts or incompatible values.
+if [ "$#" -eq 0 ]; then
+	if ! "$bin" sem fields --require-contracts --examples 0; then
+		failed+=("type contracts")
+	fi
+	step_done type_contracts
+fi
+
 # The shell self-tests of the lane tooling. The quick ones (each a few seconds) run whenever a tool script changed; the lane pool, land,
 # post-push check, machine slots and run-guard queue tests are hermetic (scratch repositories and slot directories, no network, no DM, no
 # daemon) and run when a tool they exercise changed (lane pool, land and post-push check in the background, started above). A failing one prints its own output.

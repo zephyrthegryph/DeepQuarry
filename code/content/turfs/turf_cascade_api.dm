@@ -3,7 +3,7 @@
 //   SSturf_cascade.start_cascade(start_turf, turf_path, max_per_fire, time_delay, convert_probability)   begin a conversion
 
 /// Starts the turf cascade and wakes the system's work item. If a cascade is already in process, it will not allow another another to start.
-/datum/system/turf_cascade/proc/start_cascade(turf/start_turf, turf_path, max_per_fire = DEFAULT_CONVERSION_RATE, time_delay = DEFAULT_CONVERSION_DELAY, convert_probability = DEFAULT_CONVERSION_PROB)
+/datum/system/turf_cascade/proc/start_cascade(turf/start_turf, turf_path /*: path */, max_per_fire = DEFAULT_CONVERSION_RATE as num, time_delay = DEFAULT_CONVERSION_DELAY, convert_probability = DEFAULT_CONVERSION_PROB as num) as null
 	if(turf_replace_type)
 		return
 	if(!isturf(start_turf) || !max_per_fire)

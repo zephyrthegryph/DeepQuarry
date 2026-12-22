@@ -10,11 +10,11 @@
 CAPABILITIES(/obj/effect/anomaly/pyro)
 	after_init(0, then(PROC_REF(init_wibbly_filters)))
 
-/obj/effect/anomaly/pyro/proc/init_wibbly_filters(datum/act/timer/A)
+/obj/effect/anomaly/pyro/proc/init_wibbly_filters(datum/act/timer/A) as null
 	apply_wibbly_filters(src)
 
 
-/obj/effect/anomaly/pyro/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/pyro/anomalyEffect(seconds_per_tick as num)
 	..()
 	if(stats)
 		return
@@ -26,9 +26,10 @@ CAPABILITIES(/obj/effect/anomaly/pyro)
 	burst()
 	return TRUE
 
-/obj/effect/anomaly/pyro/proc/burst(moles = 10, temperature = 700, volume = 400)
-	var/turf/simulated/floor/tile = get_turf(src)
-	if(istype(tile))
+/obj/effect/anomaly/pyro/proc/burst(moles = 10 as num, temperature = 700 as num, volume = 400 as num) as null
+	var/turf/base_turf = get_turf(src)
+	if(istype(base_turf, /turf/simulated/floor))
+		var/turf/simulated/floor/tile = base_turf
 		tile.assume_gas(GAS_PHORON, moles, T20C)
 		tile.hotspot_expose(temperature, volume)
 

@@ -12,8 +12,8 @@
  * Borrowbook datum
  */
 /datum/borrowbook // Datum used to keep track of who has borrowed what when and for how long.
-	var/bookname
-	var/mobname
+	var/bookname as text|null
+	var/mobname as text|null
 	var/getdate = 0 as num
 	COOLDOWN_DECLARE(duedate)
 
@@ -38,16 +38,16 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	anchored = TRUE
 	density = TRUE
 	var/screenstate = 0 as num
-	var/title
+	var/title as text|null
 	var/category = "Any" as text
-	var/author
-	var/SQLquery
+	var/author as text|null
+	var/SQLquery as text|null
 	// cached search results (list of assoc lists) for TGUI.
-	var/list/last_results = null
+	var/list/last_results = null //: list(record(author = text|null, title = text|null, category = text|null, id = text))
 
 // attack_hand opens LibraryVisitor.tsx.
 
-/obj/machinery/librarypubliccomp/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	tgui_interact(user)
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	return data
 
 /// /obj/machinery/librarypubliccomp's window data.
-/obj/machinery/librarypubliccomp/proc/ui_data_obj_machinery_librarypubliccomp(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/librarypubliccomp/proc/ui_data_obj_machinery_librarypubliccomp(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(record(author = text|null, title = text|null, category = text|null, id = text))|null|num|text)*/
 	var/list/data = list()
 	data["title"] = title || ""
 	data["category"] = category || "Any"
@@ -73,19 +73,19 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	data["results"] = last_results || list()
 	return data
 
-/obj/machinery/librarypubliccomp/proc/ui_act_settitle(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/ui_act_settitle(datum/act/op/A) as num
 	apply_search_answer("settitle", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarypubliccomp/proc/ui_act_setcategory(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/ui_act_setcategory(datum/act/op/A) as num
 	apply_search_answer("setcategory", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarypubliccomp/proc/ui_act_setauthor(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/ui_act_setauthor(datum/act/op/A) as num
 	apply_search_answer("setauthor", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarypubliccomp/proc/ui_act_search(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/ui_act_search(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_last_results(list())
 	if(SSdbcore.IsConnected())
@@ -109,12 +109,12 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/machinery/librarypubliccomp/proc/ui_act_back(datum/act/op/A)
+/obj/machinery/librarypubliccomp/proc/ui_act_back(datum/act/op/A) as num
 	set_screenstate(0)
 	return OP_OK
 
-/obj/machinery/librarypubliccomp/proc/sql_rows_arrived(list/result, error, key)
-	var/list/rows = sql_view_rows(result, error, key, src)
+/obj/machinery/librarypubliccomp/proc/sql_rows_arrived(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text) as null
+	var/list/rows /*: list(list(num|text|list(num)|null)) */ = sql_view_rows(result, error, key, src)
 	set_last_results(list())
 	for(var/list/row as anything in rows)
 		add_last_results(list(list(
@@ -140,26 +140,26 @@ CAPABILITIES(/obj/machinery/librarypubliccomp)
 	var/arcanecheckout = 0 as num
 	var/screenstate = 0 as num // 0 - Main Menu, 1 - Inventory, 2 - Checked Out, 3 - Check Out a Book
 	var/sortby = "author" as text
-	var/buffer_book
-	var/buffer_mob
+	var/buffer_book as text|null
+	var/buffer_mob as text|null
 	var/upload_category = "Fiction" as text
 	/// Check-out records (owned /datum/borrowbook)
-	var/list/checkouts
+	var/list/checkouts //: list(/datum/borrowbook)
 	/// Books in the general inventory (a relation list)
-	var/list/inventory
+	var/list/inventory //: list(/obj/item/book)
 	var/checkoutperiod = 5 as num // In minutes
 	var/tmp/obj/machinery/libraryscanner/scanner	// Book scanner that will be used when uploading books to the Archive
 
 	/// Printing a bible or a book: at most one per few seconds.
 	COOLDOWN_DECLARE(print_cooldown)
 
-	var/list/all_books
+	var/list/all_books //: list(text = list(text = text|null))
 
 	// TGUI: TRUE when the admin ghost view is active. Toggles the
 	// External Archive table to show Delete buttons.
 	var/is_admin_view = FALSE as num
 	/// The External Archive's rows (refresh_external(): they arrive after it is asked).
-	var/list/external_rows
+	var/list/external_rows //: list(list(num|text|list(num)|null))
 
 CAPABILITIES(/obj/machinery/librarycomp)
 	ref_one(nameof(scanner), /obj/machinery/libraryscanner)
@@ -205,24 +205,24 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 
 /// The internal archive (per_type()): plain data rows (name -> row) read from the book types' defaults; no book is instantiated and no library
 /// computer holds book instances.
-/obj/machinery/librarycomp/proc/build_all_books()
+/obj/machinery/librarycomp/proc/build_all_books() as /list /*returns: list(text = list(text = json))*/
 	. = list()
 	var/list/base_genre_books = TYPE_TABLE_GET(src, library_base_genres)
 	for(var/path in subtypesof(/obj/item/book/codex/lore))
-		var/obj/item/book/C = path
+		var/obj/item/book/C /*: path /obj/item/book */ = path
 		.[initial(C.name)] = library_archive_row(path)
-	var/obj/item/book/reference = /obj/item/book/medical_reference
+	var/obj/item/book/reference /*: path /obj/item/book */ = /obj/item/book/medical_reference
 	.[initial(reference.name)] = library_archive_row(/obj/item/book/medical_reference) // printed from the library like any lore codex
 	for(var/path in subtypesof(/obj/item/book/custom_library) - base_genre_books)
-		var/obj/item/book/B = path
+		var/obj/item/book/B /*: path /obj/item/book */ = path
 		.[initial(B.title)] = library_archive_row(path)
 	for(var/path in subtypesof(/obj/item/book/bundle/custom_library) - base_genre_books)
-		var/obj/item/book/M = path
+		var/obj/item/book/M /*: path /obj/item/book */ = path
 		.[initial(M.title)] = library_archive_row(path)
 
 /// One internal-archive row for the UI: plain data from the book type's defaults.
-/obj/machinery/librarycomp/proc/library_archive_row(book_path)
-	var/obj/item/book/template = book_path
+/obj/machinery/librarycomp/proc/library_archive_row(book_path /*: path */) as /list /*returns: list(text = null|text)*/
+	var/obj/item/book/template /*: path /obj/item/book */ = book_path
 	return list(
 		"path" = "[book_path]",
 		"name" = initial(template.name),
@@ -231,16 +231,16 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	)
 
 // attack_hand and attack_ghost open LibraryComp.tsx.
-/obj/machinery/librarycomp/proc/interaction_link_scanner(datum/act/op/A)
+/obj/machinery/librarycomp/proc/interaction_link_scanner(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/barcodescanner/scanner = A.held
 	rel_set(scanner, nameof(scanner.computer), src)
 	to_chat(user, "[scanner]'s associated machine has been set to [src].")
-	for(var/mob/V in hearers(src))
+	for(var/mob/V in exterior_hearers(src))
 		V.show_message("[src] lets out a low, short blip.", 2)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/librarycomp/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	set_is_admin_view(FALSE)
@@ -253,22 +253,22 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	return ..()
 
 /// Fetches the External Archive listing (io_job); ui_data shows it when it arrives.
-/obj/machinery/librarycomp/proc/refresh_external()
+/obj/machinery/librarycomp/proc/refresh_external() as null
 	if(!SSdbcore.IsConnected())
 		return
 	// sortby is mapped to a fixed column literal at the query site, so ORDER BY
 	// can never be injected even if the whitelist in the sort op is ever bypassed.
 	sql_view(src, "external", "SELECT id, author, title, category FROM library ORDER BY [safe_sortby_column()]", null, PROC_REF(sql_rows_arrived))
 
-/obj/machinery/librarycomp/proc/sql_rows_arrived(list/result, error, key)
-	var/list/rows = sql_view_rows(result, error, key, src)
+/obj/machinery/librarycomp/proc/sql_rows_arrived(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text) as null
+	var/list/rows /*: list(list(num|text|list(num)|null)) */ = sql_view_rows(result, error, key, src)
 	set_external_rows(rows)
 	SStgui.update_uis(src)
 
 /// Maps the stored sortby value to a fixed, known-safe SQL column literal.
 /// Defense-in-depth: even if a future writer sets `sortby` without the whitelist
 /// in the "sort" op, ORDER BY can never become injectable.
-/obj/machinery/librarycomp/proc/safe_sortby_column()
+/obj/machinery/librarycomp/proc/safe_sortby_column() as text
 	switch(sortby)
 		if("title")
 			return "title"
@@ -290,7 +290,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	return data
 
 /// /obj/machinery/librarycomp's window data.
-/obj/machinery/librarycomp/proc/ui_data_obj_machinery_librarycomp(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/librarycomp/proc/ui_data_obj_machinery_librarycomp(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = list(num)|null|num|text))|list(list(text = null|num|text))|list(list(text = text|null))|list(text = text)|null|num|text)*/
 	var/list/data = list()
 	data["emagged"] = !!emagged()
 	data["is_admin"] = !!is_admin_view
@@ -300,7 +300,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	data["has_db"] = SSdbcore.IsConnected()
 	// Ensure a connected scanner is auto-discovered like the legacy UI did.
 	if(!scanner())
-		for(var/obj/machinery/libraryscanner/S in range(9))
+		for(var/obj/machinery/libraryscanner/S in exterior_range(9))
 			rel_set(src, nameof(scanner), S)
 			break
 	data["has_scanner"] = !!scanner()
@@ -311,11 +311,11 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		)
 	else
 		data["scanner_cache"] = null
-	var/list/inv = list()
+	var/list/inv /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/item/book/b in inventory)
 		inv += list(list("ref" = handle_of(b), "name" = b.name))
 	data["inventory"] = inv
-	var/list/cos = list()
+	var/list/cos /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/borrowbook/b in checkouts)
 		var/timetaken = round((world.time - b.getdate) / 600)
 		var/raw_due = (b.duedate - world.time) / 600
@@ -329,7 +329,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 			"overdue" = overdue,
 		))
 	data["checkouts"] = cos
-	var/list/internal = list()
+	var/list/internal /*: list(list(text = text|null)) */ = list()
 	if(screenstate == 4 && length(all_books))
 		for(var/name in all_books)
 			internal += list(all_books[name])
@@ -346,22 +346,22 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	data["external_archive"] = external
 	return data
 
-/obj/machinery/librarycomp/proc/ui_act_switchscreen(datum/act/op/A, screen)
+/obj/machinery/librarycomp/proc/ui_act_switchscreen(datum/act/op/A, screen as num) as num
 	set_screenstate(screen)
 	if(screenstate == 8)
 		refresh_external()
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_print_bible(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_print_bible(datum/act/op/A) as num
 	if(COOLDOWN_FINISHED(src, print_cooldown))
 		new /obj/item/storage/bible(src.loc)
 		COOLDOWN_START(src, print_cooldown, 6 SECONDS)
 	else
-		for(var/mob/V in hearers(src))
+		for(var/mob/V in exterior_hearers(src))
 			V.show_message(span_infoplain(span_bold("[src]") + "'s monitor flashes, \"Bible printer currently unavailable, please wait a moment.\""))
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/ui_act_arccheckout(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_arccheckout(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(emagged())
 		arcanecheckout = 1
@@ -374,25 +374,25 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	set_screenstate(0)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/ui_act_increasetime(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_increasetime(datum/act/op/A) as num
 	set_checkoutperiod(checkoutperiod + 1)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/ui_act_decreasetime(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_decreasetime(datum/act/op/A) as num
 	set_checkoutperiod(checkoutperiod - 1)
 	if(checkoutperiod < 1)
 		set_checkoutperiod(1)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/ui_act_editbook(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_editbook(datum/act/op/A) as num
 	apply_catalogue_answer("editbook", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_editmob(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_editmob(datum/act/op/A) as num
 	apply_catalogue_answer("editmob", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_checkout(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_checkout(datum/act/op/A) as num
 	var/datum/borrowbook/b = new
 	b.set_bookname(sanitizeSafe(buffer_book))
 	b.set_mobname(sanitize(buffer_mob))
@@ -401,30 +401,30 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	rel_add(src, nameof(/obj/machinery/librarycomp::checkouts), b)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/ui_act_checkin(datum/act/op/A, ref)
+/obj/machinery/librarycomp/proc/ui_act_checkin(datum/act/op/A, ref /*: /datum/borrowbook */) as num
 	var/datum/borrowbook/b = ref
 	if(b)
 		rel_remove(src, nameof(/obj/machinery/librarycomp::checkouts), b)
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_delbook(datum/act/op/A, ref)
+/obj/machinery/librarycomp/proc/ui_act_delbook(datum/act/op/A, ref /*: /obj/item/book */) as num
 	var/obj/item/book/b = ref
 	if(b)
 		rel_remove(src, nameof(/obj/machinery/librarycomp::inventory), b)
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_setauthor(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_setauthor(datum/act/op/A) as num
 	apply_catalogue_answer("setauthor", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_setcategory(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_setcategory(datum/act/op/A) as num
 	apply_catalogue_answer("setcategory", A.step_value("value"))
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_upload(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_upload(datum/act/op/A) as num
 	return library_upload_stage(A.actor, A.step_value("confirm"))
 
-/obj/machinery/librarycomp/proc/library_upload_stage(mob/user, choice)
+/obj/machinery/librarycomp/proc/library_upload_stage(mob/user, choice) as num
 	if(!scanner()?.cache())
 		return TRUE
 	if(choice != "Confirm")
@@ -442,11 +442,11 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		PROC_REF(upload_done), user.ckey, "[user.name]/[user.key] has uploaded the book titled [scanner().cache().name], [length(scanner().cache().dat)] signs")
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_targetid(datum/act/op/A, id)
+/obj/machinery/librarycomp/proc/ui_act_targetid(datum/act/op/A, id as num) as num
 	var/mob/user = A.actor
 	return order_library_id(user, id)
 
-/obj/machinery/librarycomp/proc/order_library_id(mob/user, numeric_id)
+/obj/machinery/librarycomp/proc/order_library_id(mob/user, numeric_id as num) as num
 	// Validate that the id is a positive integer before querying.
 	if(!isnum(numeric_id) || numeric_id <= 0 || round(numeric_id) != numeric_id)
 		return TRUE
@@ -454,7 +454,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		tgui_alert_async(user, "Connection to Archive has been severed. Aborting.")
 		return TRUE
 	if(!COOLDOWN_FINISHED(src, print_cooldown))
-		for(var/mob/V in hearers(src))
+		for(var/mob/V in exterior_hearers(src))
 			V.show_message(span_infoplain(span_bold("[src]") + "'s monitor flashes, \"Printer unavailable. Please allow a short time before attempting to print.\""))
 		return TRUE
 	COOLDOWN_START(src, print_cooldown, 0.6 SECONDS)
@@ -464,7 +464,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		PROC_REF(print_book_arrived))
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_delid(datum/act/op/A, id)
+/obj/machinery/librarycomp/proc/ui_act_delid(datum/act/op/A, id as num) as num
 	var/mob/user = A.actor
 	if(!admin_require(A.actor?.client, R_ADMIN, "ui_act_delid", TRUE))
 		return TRUE
@@ -480,21 +480,21 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	refresh_external()
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_orderbyid(datum/act/op/A)
+/obj/machinery/librarycomp/proc/ui_act_orderbyid(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/orderid = A.step_value("id")
 	if(isnum(orderid))
 		order_library_id(user, orderid)
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_sort(datum/act/op/A, field_arg)
+/obj/machinery/librarycomp/proc/ui_act_sort(datum/act/op/A, field_arg as text) as num
 	var/field = field_arg
 	if(field in list("author", "title", "category"))
 		set_sortby(field)
 		refresh_external()
 	return TRUE
 
-/obj/machinery/librarycomp/proc/ui_act_hardprint(datum/act/op/A, path)
+/obj/machinery/librarycomp/proc/ui_act_hardprint(datum/act/op/A, path /*: path /datum */) as num
 	var/newpath = path
 	if(!ispath(newpath, /obj/item/book))
 		return TRUE
@@ -503,7 +503,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	return TRUE
 
 /// io_job() callback: tells the uploader how the upload went.
-/obj/machinery/librarycomp/proc/upload_done(list/result, error, uploader_ckey, log_line)
+/obj/machinery/librarycomp/proc/upload_done(list/result, error as text, uploader_ckey, log_line as text) as null
 	var/client/C = GLOB.directory[uploader_ckey]
 	if(error)
 		if(C)
@@ -514,7 +514,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 		tgui_alert_async(C.mob, "Upload Complete.")
 
 /// io_job() callback: prints the ordered book, if the archive had it.
-/obj/machinery/librarycomp/proc/print_book_arrived(list/result, error)
+/obj/machinery/librarycomp/proc/print_book_arrived(list/result, error as text) as null
 	var/list/rows = result?["rows"]
 	if(!length(rows))
 		return
@@ -532,7 +532,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 // admin ghost view routes to LibraryComp.tsx with is_admin_view
 // set; non-admin ghosts fall through to default handling.
 /// Old attack_ghost: admins get the admin view; other ghosts the default.
-/obj/machinery/librarycomp/proc/librarycomp_ghost_admin_view(datum/act/op/A)
+/obj/machinery/librarycomp/proc/librarycomp_ghost_admin_view(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!admin_require(user.client, R_ADMIN, "librarycomp_ghost_admin_view", FALSE))
 		return OP_DECLINE
@@ -543,7 +543,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	tgui_interact(user)
 	return OP_OK
 
-/obj/machinery/librarycomp/proc/on_emag(datum/act/op/A)
+/obj/machinery/librarycomp/proc/on_emag(datum/act/op/A) as num
 	if (src.density && !src.emagged())
 		set_emagged(1)
 		return OP_OK
@@ -561,7 +561,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	density = TRUE
 	var/tmp/obj/item/book/cache	// Last scanned book
 
-/obj/machinery/libraryscanner/proc/interaction_insert_book(datum/act/op/A)
+/obj/machinery/libraryscanner/proc/interaction_insert_book(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	user.drop_item()
@@ -569,7 +569,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/librarycomp, library_base_genres, list(
 	return TRUE
 
 // attack_hand opens LibraryScanner.tsx.
-/obj/machinery/libraryscanner/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/libraryscanner/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	tgui_interact(user)
@@ -591,7 +591,7 @@ CAPABILITIES(/obj/machinery/libraryscanner)
 
 /// /obj/machinery/libraryscanner's window data.
 /obj/machinery/libraryscanner/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["has_cache"] = !!cache()
 	data["cache_name"] = cache() ? cache().name : ""
 	var/has_book = FALSE
@@ -601,7 +601,7 @@ CAPABILITIES(/obj/machinery/libraryscanner)
 	data["has_book"] = has_book
 	return data
 
-/obj/machinery/libraryscanner/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/libraryscanner/proc/ui_act_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	for(var/obj/item/book/B in contents)
 		rel_set(src, nameof(src.cache), B)
@@ -609,11 +609,11 @@ CAPABILITIES(/obj/machinery/libraryscanner)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/libraryscanner/proc/ui_act_clear(datum/act/op/A)
+/obj/machinery/libraryscanner/proc/ui_act_clear(datum/act/op/A) as num
 	rel_clear(src, nameof(src.cache))
 	return TRUE
 
-/obj/machinery/libraryscanner/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/libraryscanner/proc/ui_act_eject(datum/act/op/A) as num
 	for(var/obj/item/book/B in contents)
 		B.forceMove(src.loc)
 	return TRUE
@@ -636,7 +636,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 	climb()
 	op("bind", inputs(item(/obj/item/paper), item(/obj/item/paper_bundle)), priority(OP_PRIORITY_DEFAULT - 1), label("Bind"), then(PROC_REF(interaction_bind)))
 
-/obj/machinery/bookbinder/proc/interaction_bind(datum/act/op/A)
+/obj/machinery/bookbinder/proc/interaction_bind(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/paper))
@@ -653,7 +653,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 		after(src, rand(30 SECONDS, 50 SECONDS), PROC_REF(bind_bundle), with = list(held))
 	return OP_OK
 
-/obj/machinery/bookbinder/proc/bind_paper(obj/item/paper/source_paper)
+/obj/machinery/bookbinder/proc/bind_paper(obj/item/paper/source_paper) as null
 	if(!source_paper)
 		return
 	src.visible_message("[src] whirs as it prints and binds a new book.")
@@ -663,7 +663,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 	b.set_icon_state("book[rand(1,7)]")
 	consumed(source_paper, src)
 
-/obj/machinery/bookbinder/proc/bind_bundle(obj/item/paper_bundle/source_bundle)
+/obj/machinery/bookbinder/proc/bind_bundle(obj/item/paper_bundle/source_bundle) as null
 	if(!source_bundle)
 		return
 	src.visible_message("[src] whirs as it prints and binds a new book.")
@@ -685,7 +685,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 /obj/machinery/libraryscanner/proc/cache() as /obj/item/book
 	return cache
 
-/obj/machinery/librarycomp/proc/apply_catalogue_answer(selected_action, value)
+/obj/machinery/librarycomp/proc/apply_catalogue_answer(selected_action as text, value as text) as null
 	switch(selected_action)
 		if("editbook")
 			set_buffer_book(sanitizeSafe(value))
@@ -701,7 +701,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 /datum/prompt/text/library_catalogue
 	timeout = 0
 
-/datum/prompt/text/library_catalogue/normalize(given)
+/datum/prompt/text/library_catalogue/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/library_catalogue/book
@@ -711,7 +711,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 	max_len = MAX_NAME_LEN
 	name_text = TRUE
 
-/datum/prompt/text/library_catalogue/recipient/normalize(given)
+/datum/prompt/text/library_catalogue/recipient/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/text/library_catalogue/author
@@ -720,7 +720,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 	choices = list("Fiction", "Non-Fiction", "Adult", "Reference", "Religion")
 	timeout = 0
 
-/obj/machinery/librarypubliccomp/proc/apply_search_answer(selected_action, value)
+/obj/machinery/librarypubliccomp/proc/apply_search_answer(selected_action as text, value as text) as null
 	switch(selected_action)
 		if("settitle")
 			if(value)
@@ -734,7 +734,7 @@ CAPABILITIES(/obj/machinery/bookbinder)
 /datum/prompt/text/library_search_text
 	timeout = 0
 
-/datum/prompt/text/library_search_text/normalize(given)
+/datum/prompt/text/library_search_text/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/library_search_category

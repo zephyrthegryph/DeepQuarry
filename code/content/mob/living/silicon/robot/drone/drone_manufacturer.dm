@@ -1,4 +1,4 @@
-/proc/count_drones()
+/proc/count_drones() as num
 	var/drones = 0
 	for(var/mob/living/silicon/robot/drone/D in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		drones++
@@ -18,7 +18,7 @@
 	var/produce_drones = 2 as num
 	var/time_last_drone = 0 as num
 	time_last_drone = 500
-	var/drone_type = /mob/living/silicon/robot/drone
+	var/drone_type = /mob/living/silicon/robot/drone //: path|null
 
 	icon = 'icons/obj/machines/drone_fab.dmi'
 	icon_state = "drone_fab_idle"
@@ -45,14 +45,14 @@ CAPABILITIES(/obj/machinery/drone_fabricator)
 	configure(uses_power(idle = 20, active = 5000))
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 
-/obj/machinery/drone_fabricator/proc/work_step(datum/act/timer/A)
+/obj/machinery/drone_fabricator/proc/work_step(datum/act/timer/A) as num
 	// Readiness is a timestamp, not continuous simulation. The old implementation
 	// polled forever after reaching 100% and was the single most expensive idle
 	// machine in destructive-round profiles.
 	update_drone_progress()
 	return PROCESS_KILL
 
-/obj/machinery/drone_fabricator/proc/update_drone_progress()
+/obj/machinery/drone_fabricator/proc/update_drone_progress() as num
 	if(ticker_current_state() < GAME_STATE_PLAYING || !produce_drones)
 		return drone_progress
 	if(power_lost())
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/drone_fabricator)
 	if(produce_drones && drone_progress >= 100 && isobserver(user) && CONFIG_GET(flag/allow_drone_spawn) && count_drones() < CONFIG_GET(number/max_maint_drones))
 		. += "<br><B>A drone is prepared. Select 'Join As Drone' from the Ghost tab to spawn as a maintenance drone.</B>"
 
-/obj/machinery/drone_fabricator/proc/create_drone(client/player)
+/obj/machinery/drone_fabricator/proc/create_drone(client/player) as /mob/living/silicon/robot/drone
 	update_drone_progress()
 
 	if(power_lost())

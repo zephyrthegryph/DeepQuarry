@@ -26,14 +26,14 @@ CAPABILITIES(/mob/living/simple_mob/clowns/big/c_shift/honkelemental)
 	speak = list("HONK", "Honk!", "Henk!")
 	emote_see = list("honks")
 
-/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg_ready(datum/act/op/A)
+/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg_ready(datum/act/op/A) /*returns: path*/
 	if(is_dead())
 		return MSG(req_silent)
 	return null
 
-/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg()
+/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg() as null
 	new /obj/structure/ghost_pod/manual/clegg(get_turf(src))
 	flick("he_lay",src)
 
-/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg_op(datum/act/op/A)
+/mob/living/simple_mob/clowns/big/c_shift/honkelemental/proc/spawn_egg_op(datum/act/op/A) as null
 	spawn_egg()

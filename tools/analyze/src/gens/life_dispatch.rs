@@ -231,15 +231,15 @@ impl Generator for LifeDispatch {
             }
         };
         out.doc("The Life sequence's typed step dispatch (tools/analyze/src/gens/life_dispatch.rs): every step proc a mob's Life table can name.");
-        out.line("/datum/sequence/life/run_step(mob/living/L, name, datum/seq_frame/life/F)");
+        out.line("/datum/sequence/life/run_step(mob/living/L, name as text, datum/seq_frame/life/F)");
         out.line("\treturn L.life_step(name, F)");
         out.blank();
-        out.line("/datum/sequence/life/ask_step(mob/living/L, name)");
+        out.line("/datum/sequence/life/ask_step(mob/living/L, name as text)");
         out.line("\treturn L.life_step_ask(name)");
         out.blank();
         let heads = [
-            ("Runs Life step `name` with frame `F`.", "/mob/living/proc/life_step(name, datum/seq_frame/life/F)", "F"),
-            ("Asks Life step proc `name` (a should_run or a rewake).", "/mob/living/proc/life_step_ask(name)", ""),
+            ("Runs Life step `name` with frame `F`.", "/mob/living/proc/life_step(name as text, datum/seq_frame/life/F)", "F"),
+            ("Asks Life step proc `name` (a should_run or a rewake).", "/mob/living/proc/life_step_ask(name as text)", ""),
         ];
         for (which, (title, signature, call_args)) in heads.iter().enumerate() {
             out.doc(*title);

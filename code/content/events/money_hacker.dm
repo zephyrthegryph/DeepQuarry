@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(account_hack_attempted, 0)
+GLOBAL_VAR_INIT(account_hack_attempted, 0) //: num|null
 
 /datum/event/money_hacker
 	var/tmp/datum/money_account/affected_account
@@ -23,16 +23,16 @@ CAPABILITIES(/datum/event/money_hacker)
 	Notifications will be sent as updates occur.<br>"
 	var/my_department = "[station_name()] firewall subroutines"
 
-	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(!MS.active) continue
 		MS.send_rc_message(JOB_HEAD_OF_PERSONNEL + "'s Desk", my_department, message, "", "", 2)
 
 
 /datum/event/money_hacker/tick()
 	if(COOLDOWN_LAPSED(src, end_time))
-		endWhen = activeFor
+		set_endWhen(activeFor)
 	else
-		endWhen = activeFor + 10
+		set_endWhen(activeFor + 10)
 
 /datum/event/money_hacker/end()
 	var/message
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/event/money_hacker)
 
 	var/my_department = "[station_name()] firewall subroutines"
 
-	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(!MS.active) continue
 		MS.send_rc_message(JOB_HEAD_OF_PERSONNEL + "'s Desk", my_department, message, "", "", 2)
 

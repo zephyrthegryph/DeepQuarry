@@ -16,7 +16,7 @@
 	resistance_flags = FLAMMABLE
 
 /// Rolled before init (rolls()): a box shape for its size and a random paper colour.
-/obj/item/a_gift/proc/roll_wrapping(datum/roller/R)
+/obj/item/a_gift/proc/roll_wrapping(datum/roller/R) as text
 	var/shape = (w_class > 0 && w_class < ITEMSIZE_LARGE) ? w_class : R.number(1, 3)
 	return "gift[shape]_[R.choose(list("g","r","b","y","p"))]"
 
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/gift)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/gift/proc/interaction_self(datum/act/op/A)
+/obj/item/gift/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!release_wrapper(user))
 		return TRUE
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/gift)
 	return TRUE
 
 /// A turf contains the holder too, so release to it directly after checking the actual source rather than using adoption's ancestor shortcut.
-/obj/item/gift/proc/release_wrapper(mob/user)
+/obj/item/gift/proc/release_wrapper(mob/user) as num
 	var/turf/destination = get_turf(src)
 	if(!destination)
 		return FALSE
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/gift)
 CAPABILITIES(/obj/effect/spresent)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 
-/obj/effect/spresent/proc/wirecutter_used(datum/act/op/A)
+/obj/effect/spresent/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You cut open the present."))
 
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/a_gift)
 	rolls(nameof(icon_state), PROC_REF(roll_wrapping))
 
 /// Old attack_self.
-/obj/item/a_gift/proc/interaction_open_gift(datum/act/op/A)
+/obj/item/a_gift/proc/interaction_open_gift(datum/act/op/A) as num
 	var/mob/M = A.actor
 	var/gift_type = pick(
 		/obj/item/storage/wallet,
@@ -150,8 +150,8 @@ CAPABILITIES(/obj/item/wrapping_paper)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/wrapping_paper/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/wrapping_paper/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (!( locate(/obj/structure/table, src.loc) ))
 		to_chat(user, span_warning("You MUST put the paper on a table!"))
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/item/wrapping_paper)
 	if(Adjacent(user))
 		. += "There is about [src.amount] square units of paper left!"
 
-/obj/item/wrapping_paper/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/wrapping_paper/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!ishuman(target))
 		return ITEM_INTERACT_FAILURE
 	var/mob/living/carbon/human/H = target
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/item/wrapping_paper)
 	icon_state = "fluff_present"
 	item_state = "fluff_present"
 	plane = ABOVE_MOB_PLANE
-	var/chaos
+	var/chaos //: num|null
 
 CAPABILITIES(/obj/item/a_gift/advanced)
 	rolls(nameof(chaos), chance(1))
@@ -229,13 +229,13 @@ CAPABILITIES(/obj/item/a_gift/advanced)
 	rolls(nameof(desc), PROC_REF(roll_chaos_desc), from = list(nameof(chaos)))
 
 /// Rolled before init (rolls()): one present in a hundred is the chaotic one.
-/obj/item/a_gift/advanced/proc/roll_chaos_look(datum/roller/R)
+/obj/item/a_gift/advanced/proc/roll_chaos_look(datum/roller/R) as text
 	return chaos ? "fluff_present_chaos" : icon_state
 
-/obj/item/a_gift/advanced/proc/roll_chaos_name(datum/roller/R)
+/obj/item/a_gift/advanced/proc/roll_chaos_name(datum/roller/R) as text
 	return chaos ? "chaotic present" : name
 
-/obj/item/a_gift/advanced/proc/roll_chaos_desc(datum/roller/R)
+/obj/item/a_gift/advanced/proc/roll_chaos_desc(datum/roller/R) as text
 	return chaos ? "The casino dev messed up and gave you the wrong present! This one pulses with potential for good or evil!" : desc
 
 /// Old attack_self. WIP - ALWAYS add more items to list! - Jack

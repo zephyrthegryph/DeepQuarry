@@ -18,21 +18,21 @@
 	name = "cracked sand"
 	icon_state = "asteroid_cracked"
 	initial_flooring = /datum/decl/flooring/rock
-	var/list/gas_type = null
+	var/list/gas_type = null //: list(num|text)
 	oxygen = 0
 	nitrogen = 0
 
-/turf/simulated/floor/gas_crack/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/floor/gas_crack/pump_reagents(datum/reagents/R, volume as num)
 	// pick random turfs in range, then use their deep ores to get some extra reagents
 	var/i = 0
 	while(i++ < 4) // Do this a few times
-		var/turf/simulated/mineral/M = pick(orange(5,src))
+		var/turf/simulated/mineral/M = pick(exterior_orange(5,src))
 		if(!istype(M) || !M.resources)
 			return
 		for(var/metal in GLOB.deepore_fracking_reagents)
 			if(!(metal in M.resources))
 				continue
-			var/list/ore_list = GLOB.deepore_fracking_reagents[metal]
+			var/list/ore_list /*: list(text) */ = GLOB.deepore_fracking_reagents[metal]
 			if(!ore_list || !ore_list.len)
 				continue
 			if(prob(60))

@@ -43,7 +43,7 @@ CAPABILITIES(/loot/junk/trash)
 */
 /// Multi-point spawn groups: group id -> list(list(turf, item path) = weight). Rows are recorded
 /// at map time (resolve_random_multi()); at round start one row per group spawns its item.
-GLOBAL_LIST_EMPTY(multi_point_spawns)
+GLOBAL_LIST_EMPTY(multi_point_spawns) //: list(text = list(tuple(/turf,path) = num))
 
 /obj/random_multi
 	name = "random object spawn point"
@@ -52,20 +52,20 @@ GLOBAL_LIST_EMPTY(multi_point_spawns)
 	icon_state = "generic_3"
 	invisibility = INVISIBILITY_MAXIMUM
 	var/id as text|null     // Group id
-	var/weight // Probability weight for this spawn point
+	var/weight /* Probability weight for this spawn point */ //: num|null
 
 /obj/random_multi/single_item
-	var/item_path  // Item type to spawn
+	var/item_path /* Item type to spawn */ //: path|null
 
 CAPABILITIES(/obj/random_multi)
 	map_resolver(GLOBAL_PROC_REF(resolve_random_multi), reads = list("id", "item_path", "weight"))
 
 /// The map resolver of multi-point spawn points: a weighted row in the point's group.
-/proc/resolve_random_multi(atom/loc, path, list/varedits)
+/proc/resolve_random_multi(atom/loc, path /*: path */, list/varedits /*: record(id = text|null, item_path = path|null, weight = num|null) */) as num
 	var/turf/T = get_turf(loc)
 	if(!T || !ispath(path, /obj/random_multi/single_item))
 		return TRUE
-	var/obj/random_multi/single_item/P = path
+	var/obj/random_multi/single_item/P /*: path /obj/random_multi/single_item */ = path
 	var/id = MAP_VAR(P, varedits, id)
 	var/list/spawnpoints = GLOB.multi_point_spawns[id]
 	if(!spawnpoints)
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/random_multi)
 	return TRUE
 
 /// Round start: one point per group spawns its item (a loot declaration rolls).
-/proc/spawn_multi_point_items()
+/proc/spawn_multi_point_items() as null
 	for(var/id, value in GLOB.multi_point_spawns)
 		var/list/row = pickweight(value)
 		if(row)

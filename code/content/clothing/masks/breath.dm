@@ -9,7 +9,7 @@
 	resistance_flags = FIRE_PROOF
 
 
-/obj/item/clothing/mask/breath/proc/adjust_mask(mob/user)
+/obj/item/clothing/mask/breath/proc/adjust_mask(mob/user) as null
 	if(user.canmove && !user.stat)
 		src.hanging = !src.hanging
 		if (src.hanging)
@@ -34,12 +34,12 @@ CAPABILITIES(/obj/item/clothing/mask/breath)
 	op("breath_toggle_verb", inputs(hand(), menu(button = "Adjust mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust mask"), when(carried()), then(PROC_REF(breath_toggle_verb)))
 
 /// Old attack_self.
-/obj/item/clothing/mask/breath/proc/breath_mask_adjust_self(datum/act/op/A)
+/obj/item/clothing/mask/breath/proc/breath_mask_adjust_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	adjust_mask(user)
 
 /// Old verb "Adjust mask".
-/obj/item/clothing/mask/breath/proc/breath_toggle_verb(datum/act/op/A)
+/obj/item/clothing/mask/breath/proc/breath_toggle_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	adjust_mask(user)
 

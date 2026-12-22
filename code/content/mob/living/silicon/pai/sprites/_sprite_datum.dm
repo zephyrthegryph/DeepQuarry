@@ -2,7 +2,7 @@
 	var/name = DEVELOPER_WARNING_NAME as text
 	var/hidden = FALSE as num
 
-	var/sprite_icon = null
+	var/sprite_icon = null //: /icon|null
 	var/sprite_icon_state = null as text|null
 	var/has_eye_sprites = TRUE as num
 	var/flying = FALSE as num

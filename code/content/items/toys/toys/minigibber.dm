@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/toy/minigibber)
 	op("feed", item(/obj/item/toy/figure), item(/obj/item/toy/character), label("Feed"), when(req(PROC_REF(can_feed))), claims(), begins(PROC_REF(feed_begins)), wait(1 SECOND), on_interrupt(PROC_REF(feed_stopped)), then(PROC_REF(interaction_feed)))
 
 /// Old attack_self.
-/obj/item/toy/minigibber/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/minigibber/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(stored_minature)
 		to_chat(user, span_danger("\The [src] makes a violent grinding noise as it tears apart the miniature figure inside!"), type = MESSAGE_TYPE_INFO)
@@ -30,15 +30,15 @@ CAPABILITIES(/obj/item/toy/minigibber)
 	return TRUE
 
 /// A figure goes in, a character only from the feeder's own hands.
-/obj/item/toy/minigibber/proc/can_feed(datum/act/op/A)
+/obj/item/toy/minigibber/proc/can_feed(datum/act/op/A) /*returns: path*/
 	var/obj/item/O = A.held
 	return (istype(O, /obj/item/toy/figure) || read_once(O.loc == A.actor)) ? null : /datum/msg/req_failed
 
-/obj/item/toy/minigibber/proc/feed_begins(datum/act/op/A)
+/obj/item/toy/minigibber/proc/feed_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start feeding \the [A.held] [icon2html(A.held, A.actor.client)] into \the [src]'s mini-input."))
 
 /// Old attackby: feed a figure into the gibber.
-/obj/item/toy/minigibber/proc/interaction_feed(datum/act/op/A)
+/obj/item/toy/minigibber/proc/interaction_feed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/O = A.held
 	if(O.loc != user)
@@ -48,5 +48,5 @@ CAPABILITIES(/obj/item/toy/minigibber)
 		move_into(src, nameof(src.stored_minature), O, user)
 	return OP_OK
 
-/obj/item/toy/minigibber/proc/feed_stopped(datum/act/op/A)
+/obj/item/toy/minigibber/proc/feed_stopped(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You stop feeding \the [A.held] into %T%.")), MSG_OTHERS(span_notice("%U% stops feeding \the [A.held] into %T%!")))

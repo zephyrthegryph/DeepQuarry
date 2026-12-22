@@ -29,20 +29,20 @@
 		look.state("gridchecker_on")
 		look.glow(2, 2, "#A8B0F8")
 
-/obj/machinery/power/grid_checker/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/power/grid_checker/proc/crowbar_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/power/grid_checker/proc/multitool_used(datum/act/op/A)
+/obj/machinery/power/grid_checker/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	attack_hand(user)
 	return OP_OK
 
-/obj/machinery/power/grid_checker/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/power/grid_checker/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	attack_hand(user)
 	return OP_OK
 
-/obj/machinery/power/grid_checker/proc/interaction_grid_checker_use(datum/act/op/A)
+/obj/machinery/power/grid_checker/proc/interaction_grid_checker_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user)
 		return TRUE
@@ -59,7 +59,7 @@
 
 	return tgui_interact(user)
 
-/obj/machinery/power/grid_checker/proc/power_failure(announce = TRUE)
+/obj/machinery/power/grid_checker/proc/power_failure(announce = TRUE as num) as null
 	if(announce)
 		GLOB.command_announcement.Announce("Abnormal activity detected in [station_name()]'s powernet. As a precautionary measure, \
 		the station's power will be shut off for an indeterminate duration while the powernet monitor restarts automatically, or \
@@ -82,7 +82,7 @@
 
 	after(src, rand(4 MINUTES, 10 MINUTES), PROC_REF(power_failure_times_out))
 
-/obj/machinery/power/grid_checker/proc/end_power_failure(announce = TRUE)
+/obj/machinery/power/grid_checker/proc/end_power_failure(announce = TRUE as num) as null
 	if(announce)
 		GLOB.command_announcement.Announce("Power has been restored to [station_name()]. We apologize for the inconvenience.",
 		"Power Systems Nominal",
@@ -99,12 +99,12 @@
 	for(var/obj/machinery/power/smes/smes in power_grid_nodes(power_region)) // These are "upstream"
 		smes.set_grid_check(FALSE)
 
-/obj/machinery/power/grid_checker/proc/power_failure_times_out()
+/obj/machinery/power/grid_checker/proc/power_failure_times_out() as null
 	if(power_failing) // Check to see if engineering didn't beat us to it.
 		end_power_failure(TRUE)
 
 /// The lockout a pulsed wire imposed is over.
-/obj/machinery/power/grid_checker/proc/end_wire_lockout()
+/obj/machinery/power/grid_checker/proc/end_wire_lockout() as null
 	wire_locked_out = FALSE
 
 // ---- the wires ----
@@ -128,32 +128,32 @@ CAPABILITIES(/obj/machinery/power/grid_checker)
 	default_parts()
 
 
-/obj/machinery/power/grid_checker/proc/wire_lights()
+/obj/machinery/power/grid_checker/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The green light is [power_failing ? "off." : "on."]",
 		"The red light is [wire_locked_out ? "on." : "off."]",
 		"The blue light is [(wire_allow_manual_1 && wire_allow_manual_2 && wire_allow_manual_3) ? "on." : "off."]")
 
 /// The reboot wire pulsed ends a power failure, when the three manual wires allow it and nothing locks it out.
-/obj/machinery/power/grid_checker/proc/reboot_wire_pulsed(datum/act/A)
+/obj/machinery/power/grid_checker/proc/reboot_wire_pulsed(datum/act/A) as null
 	if(wire_locked_out)
 		return
 	if(power_failing && wire_allow_manual_1 && wire_allow_manual_2 && wire_allow_manual_3)
 		end_power_failure(TRUE)
 
-/obj/machinery/power/grid_checker/proc/lockout_wire_cut(datum/act/A)
+/obj/machinery/power/grid_checker/proc/lockout_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	wire_locked_out = !N.mended
 
 /// The lockout wire pulsed locks the checker out for thirty seconds.
-/obj/machinery/power/grid_checker/proc/lockout_wire_pulsed(datum/act/A)
+/obj/machinery/power/grid_checker/proc/lockout_wire_pulsed(datum/act/A) as null
 	if(wire_locked_out)
 		return
 	wire_locked_out = TRUE
 	after(src, 30 SECONDS, PROC_REF(end_wire_lockout), key = "wire_lockout")
 
 /// A manual wire cut allows a manual reboot; mended, it does not.
-/obj/machinery/power/grid_checker/proc/manual_wire_cut(datum/act/A)
+/obj/machinery/power/grid_checker/proc/manual_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	switch(N.wire)
 		if(WIRE_ALLOW_MANUAL1)
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/power/grid_checker)
 			wire_allow_manual_3 = !N.mended
 
 /// The shock wire, cut, mended or pulsed, may shock the hand on it (unless the checker is locked out).
-/obj/machinery/power/grid_checker/proc/shock_wire_touched(datum/act/A)
+/obj/machinery/power/grid_checker/proc/shock_wire_touched(datum/act/A) as null
 	if(wire_locked_out)
 		return
 	var/datum/notice/wire_pulsed/P = A
@@ -172,5 +172,5 @@ CAPABILITIES(/obj/machinery/power/grid_checker)
 	shock(istype(P) ? P.user : C.user, 70)
 
 /// After the base screwdriver: the checker's own flag follows the panel.
-/obj/machinery/power/grid_checker/proc/panel_synced(datum/act/op/A)
+/obj/machinery/power/grid_checker/proc/panel_synced(datum/act/op/A) as null
 	set_opened(panel_open)

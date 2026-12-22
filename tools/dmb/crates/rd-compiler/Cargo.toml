@@ -1,0 +1,19 @@
+[package]
+name = "rd-compiler"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[dependencies]
+dm-ir = { path = "../dm-ir" }
+dm-tree = { path = "../dm-tree" }
+dm-resources = { path = "../dm-resources" }
+dm-preprocess = { path = "../dm-preprocess" }
+dm-syntax = { path = "../dm-syntax" }
+rustydream-image = { path = "../../../../runtime/crates/image" }
+rayon = "1.12"
+dm-exec = { path = "../dm-exec" }
+
+[dev-dependencies]
+rustydream-bvm = { path = "../../../../runtime/crates/bvm" }
+sha2 = "0.10"

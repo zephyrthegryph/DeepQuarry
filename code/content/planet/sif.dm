@@ -78,12 +78,12 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 	if(weather_holder && weather_holder.current_weather && weather_holder.current_weather.light_color)
 		new_color = weather_holder.current_weather.light_color
 	else
-		var/list/low_color_list = hex2rgb(low_color)
+		var/list/low_color_list /*: list(num) */ = hex2rgb(low_color)
 		var/low_r = low_color_list[1]
 		var/low_g = low_color_list[2]
 		var/low_b = low_color_list[3]
 
-		var/list/high_color_list = hex2rgb(high_color)
+		var/list/high_color_list /*: list(num) */ = hex2rgb(high_color)
 		var/high_r = high_color_list[1]
 		var/high_g = high_color_list[2]
 		var/high_b = high_color_list[3]
@@ -101,7 +101,7 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 	seconds_in_day = 60 * 60 * 32 * 10 // 115,200 seconds.  If we did 32.64 hours/day it would be around 117,504 seconds instead.
 
 // Returns the time datum of Sif.
-/proc/get_sif_time()
+/proc/get_sif_time() as /datum/time
 	if(GLOB.planet_sif)
 		return GLOB.planet_sif.current_time
 
@@ -299,7 +299,7 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 
 // This gets called to do lightning periodically.
 // There is a seperate function to do the actual lightning strike, so that badmins can play with it.
-/datum/weather/sif/storm/proc/handle_lightning()
+/datum/weather/sif/storm/proc/handle_lightning() as null
 	if(!COOLDOWN_FINISHED(src, next_lightning_strike))
 		return // It's too soon to strike again.
 	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
@@ -457,10 +457,10 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 
 // This makes random tiles near people radioactive for awhile.
 // Tiles far away from people are left alone, for performance.
-/datum/weather/sif/fallout/proc/irradiate_nearby_turf(mob/living/L)
+/datum/weather/sif/fallout/proc/irradiate_nearby_turf(mob/living/L) as null
 	if(!istype(L))
 		return
-	var/list/turfs = RANGE_TURFS(world.view, L)
+	var/list/turfs /*: list(/turf) */ = RANGE_TURFS(world.view, L)
 	var/turf/T = pick(turfs) // We get one try per tick.
 	if(!istype(T))
 		return
@@ -788,7 +788,7 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 
 // This gets called to do lightning periodically.
 // There is a seperate function to do the actual lightning strike, so that badmins can play with it.
-/datum/weather/sif/downpour/proc/handle_lightning()
+/datum/weather/sif/downpour/proc/handle_lightning() as null
 	if(!COOLDOWN_FINISHED(src, next_lightning_strike))
 		return // It's too soon to strike again.
 	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))
@@ -831,7 +831,7 @@ GLOBAL_DATUM(planet_sif, /datum/planet/sif)
 
 // This gets called to do lightning periodically.
 // There is a seperate function to do the actual lightning strike, so that badmins can play with it.
-/datum/weather/sif/downpourfatal/proc/handle_lightning()
+/datum/weather/sif/downpourfatal/proc/handle_lightning() as null
 	if(!COOLDOWN_FINISHED(src, next_lightning_strike))
 		return // It's too soon to strike again.
 	COOLDOWN_START(src, next_lightning_strike, rand(min_lightning_cooldown, max_lightning_cooldown))

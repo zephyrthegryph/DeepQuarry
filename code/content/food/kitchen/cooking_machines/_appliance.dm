@@ -22,23 +22,23 @@
 	var/cook_type as text|null					// A string value used to track what kind of food this machine makes.
 	var/can_cook_mobs as num|null				// Whether or not this machine accepts grabbed mobs.
 	var/mob_injury_kind = INJURY_BLUNT as num	// What a mob stuffed inside suffers: burns for cooking appliances, bruising for cereal/candy
-	var/food_color					// Colour of resulting food item.
+	var/food_color as text|null // Colour of resulting food item.
 	var/cooked_sound = SFX_MACHINES_DING as text				// Sound played when cooking completes.
 	var/can_burn_food = FALSE as num		// Can the object burn food that is left inside?
-	var/list/cooking_objs	// List of things being cooked
+	var/list/cooking_objs /* List of things being cooked */ //: list(/datum/cooking_item)
 
 	// If the machine has multiple output modes, define them here.
-	var/selected_option
-	var/list/output_options
+	var/selected_option //: text|null
+	var/list/output_options //: list(text = path)
 
 	var/container_type = null //: path|null
 
 	var/food_safety = FALSE as num	// If true, the appliance automatically ejects food instead of burning it
 
-	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
-	var/static/radial_power = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_power")
-	var/static/radial_safety = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_safety")
-	var/static/radial_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_change_output")
+	var/static/radial_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject") //: /image|null
+	var/static/radial_power = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_power") //: /image|null
+	var/static/radial_safety = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_safety") //: /image|null
+	var/static/radial_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_change_output") //: /image|null
 
 CAPABILITIES(/obj/machinery/appliance)
 	configure(machine_rules(maintenance_flags = MACHINE_MAINT_STANDARD))
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/machinery/appliance)
 /obj/machinery/appliance/var/cooking = FALSE as num
 
 /// The machine's running sound follows what it is doing: a type with a loop of its own syncs it here.
-/obj/machinery/appliance/proc/loop_sync(datum/act/A)
+/obj/machinery/appliance/proc/loop_sync(datum/act/A) as null
 	return
 
 // cooking food and its containers go with the machine.
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/appliance)
 /obj/machinery/appliance/starts_switched_off()
 	return starts_off
 
-/obj/machinery/appliance/on_destroy(force)
+/obj/machinery/appliance/on_destroy(force as num)
 	for(var/datum/cooking_item/CI as anything in cooking_objs?.Copy())
 		destroyed(CI.container(), src)//Food is fragile, it probably doesnt survive the destruction of the machine
 		own_take_member(src, nameof(cooking_objs), CI)
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/machinery/appliance)
 	if(Adjacent(user))
 		. += list_contents(user)
 
-/obj/machinery/appliance/proc/list_contents(mob/user)
+/obj/machinery/appliance/proc/list_contents(mob/user) as text
 	if (length(cooking_objs))
 		var/string = "Contains..."
 		for(var/datum/cooking_item/CI as anything in cooking_objs)
@@ -100,10 +100,10 @@ CAPABILITIES(/obj/machinery/appliance)
 		to_chat(user, span_notice("It is empty."))
 
 /// list(colour, text) per cooking stage for the tgui panel, indexed by report_progress_tgui(). Shared, read-only.
-GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."), 	list("blue", "Cold."), 	list("blue", "It's barely started cooking."), 	list("average", "It's cooking away nicely."), 	list("good", "It's almost ready!"), 	list("good", "It's done!"), 	list("bad", "It looks overcooked, get it out!"), 	list("bad", "It is burning!"), ))
+GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."), 	list("blue", "Cold."), 	list("blue", "It's barely started cooking."), 	list("average", "It's cooking away nicely."), 	list("good", "It's almost ready!"), 	list("good", "It's done!"), 	list("bad", "It looks overcooked, get it out!"), 	list("bad", "It is burning!"), )) //: list(list(text))
 
-/obj/machinery/appliance/proc/report_progress_tgui(datum/cooking_item/CI)
-	var/list/texts = GLOB.appliance_progress_texts
+/obj/machinery/appliance/proc/report_progress_tgui(datum/cooking_item/CI) as /list /*returns: list(text)*/
+	var/list/texts /*: list(list(text)) */ = GLOB.appliance_progress_texts
 	if(!CI || !CI.max_cookwork)
 		return texts[1]
 
@@ -127,7 +127,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	else
 		return texts[8]
 
-/obj/machinery/appliance/proc/report_progress(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/report_progress(datum/cooking_item/CI) as text
 	if (!CI || !CI.max_cookwork)
 		return null
 
@@ -150,12 +150,12 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	else
 		return span_danger("It is burning!")
 
-/obj/machinery/appliance/proc/appliance_toggle_power_effect(datum/act/op/A)
+/obj/machinery/appliance/proc/appliance_toggle_power_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	attempt_toggle_power(user)
 
-/obj/machinery/appliance/proc/attempt_toggle_power(mob/user)
+/obj/machinery/appliance/proc/attempt_toggle_power(mob/user) as null
 	if (!isliving(user))
 		return
 
@@ -183,11 +183,11 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	play_sfx(src, SFX_MACHINES_CLICK, 0.8)
 
-/obj/machinery/appliance/proc/remote_power(datum/act/op/A)
+/obj/machinery/appliance/proc/remote_power(datum/act/op/A) as num
 	attempt_toggle_power(A.actor)
 	return OP_OK
 
-/obj/machinery/appliance/proc/choose_output(mob/user, new_output)
+/obj/machinery/appliance/proc/choose_output(mob/user, new_output) as null
 	if (!user.IsAdvancedToolUser())
 		to_chat(user, span_filter_notice("You lack the dexterity to do that!"))
 		return
@@ -205,12 +205,12 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 /// Why I can't go in to cook now, or null (admission.md D6: a pure reason; the 0/1/2 codes are gone). A grab that passes means
 /// cooking the grabbed mob. Silent refusals let the item's own use (part replacement) run.
-/obj/machinery/appliance/proc/insert_refusal(obj/item/I)
+/obj/machinery/appliance/proc/insert_refusal(obj/item/I) /*returns: path|/datum/msg/instance*/
 	if(istype(I.loc, /mob/living/silicon) || istype(I.loc, /obj/item/rig_module))
 		return /datum/msg/req_silent
 	// We are trying to cook a grabbed mob.
-	var/obj/item/grab/G = I
-	if(istype(G))
+	if(istype(I, /obj/item/grab))
+		var/obj/item/grab/G = I
 		if(!can_cook_mobs)
 			return msg_reason("That's not going to fit.")
 		if(!isliving(G?.grab_target()))
@@ -232,43 +232,43 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return null
 
 /// Tells user why I can't go in (an insert_refusal() answer), unless it is silent.
-/obj/machinery/appliance/proc/insert_feedback(mob/user, reason)
+/obj/machinery/appliance/proc/insert_feedback(mob/user, reason /*: /datum/msg/instance|path */) as null
 	if(user && reason && reason != /datum/msg/req_silent)
 		to_chat(user, span_warning(reason_text(reason)))
 
 //This function is overridden by cookers that do stuff with containers
-/obj/machinery/appliance/proc/has_space(obj/item/I)
+/obj/machinery/appliance/proc/has_space(obj/item/I) /*returns: num|/datum/cooking_item*/
 	if(length(cooking_objs) >= max_contents)
 		return FALSE
 
 	return TRUE
 
 /// Requirement: the appliance accepts the held item, or returns its refusal.
-/obj/machinery/appliance/proc/can_take_item_holds(datum/act/op/A)
+/obj/machinery/appliance/proc/can_take_item_holds(datum/act/op/A) as text
 	return can_take_item(A.actor, src, A.held)
 
 /// Requirement: the appliance power toggle returns null to allow, or a reason.
-/obj/machinery/appliance/proc/can_toggle_power_verb_holds(datum/act/op/A)
+/obj/machinery/appliance/proc/can_toggle_power_verb_holds(datum/act/op/A) as text
 	return can_toggle_power_verb(A.actor, src, A.held)
 
 /// Requirement: the appliance works.
-/obj/machinery/appliance/proc/can_take_item(mob/user, atom/target, obj/item/held)
+/obj/machinery/appliance/proc/can_take_item(mob/user, atom/target, obj/item/held) as text
 	if(!cook_type || broken_now())
 		return "\The [src] is not working"
 	return null
 
 /// Requirement: null, or why the power verb is refused (subtypes add their own conditions).
-/obj/machinery/appliance/proc/can_toggle_power_verb(mob/user, atom/target, obj/item/held)
+/obj/machinery/appliance/proc/can_toggle_power_verb(mob/user, atom/target, obj/item/held) as text
 	return null
 
 /// Old subtype attackby: part replacement first, then the appliance's own item handling.
-/obj/machinery/appliance/proc/appliance_interaction_part_replace(datum/act/op/A)
+/obj/machinery/appliance/proc/appliance_interaction_part_replace(datum/act/op/A) as num
 	if(default_part_replacement(A.actor, A.held))
 		return OP_PASS
 	return OP_DECLINE
 
 /// Old attackby.
-/obj/machinery/appliance/proc/appliance_interaction_item(datum/act/op/A)
+/obj/machinery/appliance/proc/appliance_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/obj/item/ToCook = I
@@ -305,7 +305,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return OP_PASS
 
 //Override for container mechanics
-/obj/machinery/appliance/proc/add_content(obj/item/I, mob/user)
+/obj/machinery/appliance/proc/add_content(obj/item/I, mob/user) /*returns: num|/datum/cooking_item*/
 	if(!user.unEquip(I) && !isturf(I.loc))
 		return
 
@@ -335,7 +335,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	set_cooking(TRUE)
 	return CI
 
-/obj/machinery/appliance/proc/get_cooking_work(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/get_cooking_work(datum/cooking_item/CI) as null
 	for (var/obj/item/J in CI.container())
 		cookwork_by_item(J, CI)
 
@@ -363,7 +363,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	CI.max_cookwork += buffer*multiplier
 
 //Just a helper to save code duplication in the above
-/obj/machinery/appliance/proc/cookwork_by_item(obj/item/I, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/cookwork_by_item(obj/item/I, datum/cooking_item/CI) as null
 	var/obj/item/reagent_containers/food/snacks/S = I
 	var/work = 0
 	if (istype(S))
@@ -388,7 +388,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	CI.max_cookwork += work
 
 //Called every tick while we're cooking something
-/obj/machinery/appliance/proc/do_cooking_tick(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/do_cooking_tick(datum/cooking_item/CI) as num
 	if (!istype(CI) || !CI.max_cookwork)
 		return FALSE
 
@@ -417,10 +417,10 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return TRUE
 
 /// Whether its step has work: an appliance steps while it cooks (a cooker also while it keeps its heat).
-/obj/machinery/appliance/proc/needs_step(datum/act/A)
+/obj/machinery/appliance/proc/needs_step(datum/act/A) as num
 	return cooking
 
-/obj/machinery/appliance/proc/work_step(datum/act/timer/A)
+/obj/machinery/appliance/proc/work_step(datum/act/timer/A) as num
 	if(cooking_power <= 0 || !cooking)
 		return PROCESS_KILL
 	var/all_done_cooking = TRUE
@@ -432,7 +432,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		set_cooking(FALSE)
 		return PROCESS_KILL
 
-/obj/machinery/appliance/proc/predict_cooking(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/predict_cooking(datum/cooking_item/CI) as text
 	var/datum/xform/recipe = null
 	var/atom/C = null
 	if(CI.container())
@@ -441,7 +441,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		C = src
 	recipe = cooking_select(appliancetype, C)
 
-	var/list/results = list()
+	var/list/results /*: list(null|text) */ = list()
 	if(recipe)
 		var/obj/O = recipe.result
 		results += initial(O.name)
@@ -453,7 +453,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	return jointext(results, ", ")
 
-/obj/machinery/appliance/proc/predict_combination(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/predict_combination(datum/cooking_item/CI) as text
 	var/obj/cook_path = LAZYACCESS(output_options, CI.combine_target)
 
 	var/list/words = list()
@@ -478,10 +478,10 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	return name
 
-/obj/machinery/appliance/proc/predict_modification(obj/item/input, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/predict_modification(obj/item/input, datum/cooking_item/CI) as text
 	return "[cook_type] [input.name]"
 
-/obj/machinery/appliance/proc/finish_cooking(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/finish_cooking(datum/cooking_item/CI) /*returns: num|/obj/item/reagent_containers/food/snacks*/
 	src.visible_message(span_infoplain(span_bold("\The [src]") + " pings!"))
 	if(cooked_sound)
 		playsound(get_turf(src), cooked_sound, 50, 1)
@@ -535,7 +535,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 //Combination cooking involves combining the names and reagents of ingredients into a predefined output object
 //The ingredients represent flavours or fillings. EG: donut pizza, cheese bread
-/obj/machinery/appliance/proc/combination_cook(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/combination_cook(datum/cooking_item/CI) as /obj/item/reagent_containers/food/snacks
 	var/cook_path = LAZYACCESS(output_options, CI.combine_target)
 
 	var/list/words = list()
@@ -593,7 +593,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 			words |= text2list(reag.name, " ")
 
 	//Filling overlay
-	result.set_filling_color(totalcolour)
+	result.set_filling_color(text_or_null(totalcolour))
 	result.set_filling_layer("[result.icon_state]_filling")
 
 	//Set the name.
@@ -617,7 +617,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return result
 
 //Helper proc for standard modification cooking
-/obj/machinery/appliance/proc/modify_cook(obj/item/input, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/modify_cook(obj/item/input, datum/cooking_item/CI) as null
 	var/obj/item/reagent_containers/food/snacks/result
 	if (istype(input, /obj/item/holder))
 		result = create_mob_food(input, CI)
@@ -636,7 +636,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	// Update strings.
 	change_product_strings(result, CI)
 
-/obj/machinery/appliance/proc/burn_food(datum/cooking_item/CI)
+/obj/machinery/appliance/proc/burn_food(datum/cooking_item/CI) as null
 	// You dun goofed.
 	CI.burned = 1
 	CI.container().clear()
@@ -663,7 +663,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 			break
 
 /// Old attack_hand.
-/obj/machinery/appliance/proc/appliance_interaction_hand(datum/act/op/A)
+/obj/machinery/appliance/proc/appliance_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(tgui_id)
 		tgui_interact(user)
@@ -681,7 +681,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return data
 
 /// /obj/machinery/appliance's window data.
-/obj/machinery/appliance/proc/ui_data_obj_machinery_appliance(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/appliance/proc/ui_data_obj_machinery_appliance(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["on"] = !switched_off()
@@ -708,22 +708,22 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	return data
 
-/obj/machinery/appliance/proc/ui_act_toggle_power(datum/act/op/A)
+/obj/machinery/appliance/proc/ui_act_toggle_power(datum/act/op/A) as num
 	var/mob/user = A.actor
 	attempt_toggle_power(user)
 	return TRUE
 
-/obj/machinery/appliance/proc/ui_act_toggle_safety(datum/act/op/A)
+/obj/machinery/appliance/proc/ui_act_toggle_safety(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_safety(user)
 	return TRUE
 
-/obj/machinery/appliance/proc/ui_act_change_output(datum/act/op/A, value)
+/obj/machinery/appliance/proc/ui_act_change_output(datum/act/op/A, value) as num
 	var/mob/user = A.actor
 	choose_output(user, value)
 	return TRUE
 
-/obj/machinery/appliance/proc/ui_act_slot(datum/act/op/A, slot_arg)
+/obj/machinery/appliance/proc/ui_act_slot(datum/act/op/A, slot_arg as num) as num
 	var/mob/user = A.actor
 	var/slot = slot_arg
 	var/obj/item/I = user.get_active_hand()
@@ -739,27 +739,27 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		attackby(I, user)
 	return TRUE
 
-/obj/machinery/appliance/proc/ui_act_remove_menu(datum/act/op/A)
+/obj/machinery/appliance/proc/ui_act_remove_menu(datum/act/op/A) as num
 	removal_menu(A)
 	return TRUE
 
 /// The removal question is asked only of someone who can remove items (the warning itself is given by the effect).
-/obj/machinery/appliance/proc/removal_asks(datum/act/op/A)
+/obj/machinery/appliance/proc/removal_asks(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return can_remove_items(user, FALSE)
 
-/obj/machinery/appliance/proc/removal_question(datum/act/op/A)
+/obj/machinery/appliance/proc/removal_question(datum/act/op/A) as text
 	return "Which item would you like to remove?"
 
 /// The removal question's choices: the label of each container's item, to the cooking item.
-/obj/machinery/appliance/proc/removal_options(datum/act/op/A)
+/obj/machinery/appliance/proc/removal_options(datum/act/op/A) as /list /*returns: list(text = /datum/cooking_item)*/
 	var/list/menuoptions = list()
 	for(var/datum/cooking_item/CI as anything in cooking_objs)
 		if (CI.container())
 			menuoptions[CI.container().label(menuoptions.len)] = CI
 	return menuoptions
 
-/obj/machinery/appliance/proc/removal_menu(datum/act/op/A)
+/obj/machinery/appliance/proc/removal_menu(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (can_remove_items(user))
 		var/list/menuoptions = removal_options(A)
@@ -770,7 +770,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		return TRUE
 	return FALSE
 
-/obj/machinery/appliance/proc/can_remove_items(mob/user, show_warning = TRUE)
+/obj/machinery/appliance/proc/can_remove_items(mob/user, show_warning = TRUE as num) as num
 	if (!Adjacent(user))
 		return FALSE
 
@@ -779,7 +779,7 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 
 	return TRUE
 
-/obj/machinery/appliance/proc/eject(datum/cooking_item/CI, mob/user = null)
+/obj/machinery/appliance/proc/eject(datum/cooking_item/CI, mob/user = null) as null
 	var/obj/item/thing
 	var/delete = 1
 	var/status = CI.container().check_contents()
@@ -818,19 +818,19 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 		if(cooked_sound)
 			playsound(get_turf(src), cooked_sound, 50, 1)
 
-/obj/machinery/appliance/proc/cook_mob(mob/living/victim, mob/user)
+/obj/machinery/appliance/proc/cook_mob(mob/living/victim, mob/user) as null
 	return
 
-/obj/machinery/appliance/proc/change_product_strings(obj/item/reagent_containers/food/snacks/product, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/change_product_strings(obj/item/reagent_containers/food/snacks/product, datum/cooking_item/CI) as null
 	product.name = "[cook_type] [product.name]"
 	product.desc = "[product.desc]\nIt has been [cook_type]."
 
-/obj/machinery/appliance/proc/change_product_appearance(obj/item/reagent_containers/food/snacks/product, datum/cooking_item/CI)
+/obj/machinery/appliance/proc/change_product_appearance(obj/item/reagent_containers/food/snacks/product, datum/cooking_item/CI) as null
 	if (!product.coating()) //Coatings change colour through a new sprite
 		product.set_color(food_color)
 	product.set_filling_color(food_color)
 
-/mob/living/proc/calculate_composition() // moved from devour.dm on aurora's side
+/mob/living/proc/calculate_composition() as null // moved from devour.dm on aurora's side
 	if (!living_rules_of(src).composition_reagent)//if no reagent has been set, then we'll set one
 		if (HAS_SYNTHETIC_BIOLOGY(src))
 			src.set_composition_reagent(REAGENT_ID_IRON)
@@ -896,12 +896,12 @@ GLOBAL_LIST_INIT(appliance_progress_texts, list( 	list("average", "Not Cooking."
 	return result
 
 /datum/cooking_item
-	var/max_cookwork
+	var/max_cookwork //: num|null
 	var/cookwork as num|null
 	var/overcook_mult = 6 as num // How long it takes to overcook. This is max_cookwork x overcook mult. If you're changing this, mind that at 3x, a max_cookwork of 30 becomes 90 ticks for the purpose of burning, and a max_cookwork of 4 only has 12 before burning! // doubled to 6
 	var/result_type = 0 as num
 	var/tmp/obj/item/reagent_containers/cooking_container/container
-	var/combine_target = null
+	var/combine_target = null //: text|null
 
 	//Result type is one of the following:
 		//0 unfinished, no result yet
@@ -922,7 +922,7 @@ CAPABILITIES(/datum/cooking_item)
 	rel_set(src, nameof(container), I)
 
 //This is called for containers whose contents are ejected without removing the container
-/datum/cooking_item/proc/reset()
+/datum/cooking_item/proc/reset() as null
 	max_cookwork = 0
 	cookwork = 0
 	result_type = 0
@@ -943,7 +943,7 @@ CAPABILITIES(/datum/cooking_item)
 	set_cooking_power(cooking_coeff * (1 + (scan_rating + cap_rating) / 20)) // 100% eff. becomes 120%, 140%, 160% w/ better parts, thus rewarding upgrading the appliances during your shift.
 	// to_world("RefreshParts returned cooking power of [cooking_power] during this step.") // Debug lines, uncomment if you need to test.
 
-/obj/machinery/appliance/proc/toggle_safety(mob/user)
+/obj/machinery/appliance/proc/toggle_safety(mob/user) as null
 	set_food_safety(!food_safety)
 	to_chat(user, span_notice("You flip \the [src]'s safe mode switch. Safe mode is now [food_safety ? "on" : "off"]."))
 

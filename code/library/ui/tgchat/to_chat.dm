@@ -8,7 +8,7 @@
  * (a bare sentence, so nothing for the panel to sort it by) is plain game information; a message with markup is sorted
  * by the panel from its span classes, and the panel files what it cannot sort under Info and logs where it came from.
  */
-/proc/chat_resolve_type(type, html, text)
+/proc/chat_resolve_type(type as text, html as num|text, text as text) as text
 	if(type)
 		return type
 	if(findtext(html, "<") || findtext(html, "class="))
@@ -23,18 +23,18 @@
  */
 /proc/to_chat_immediate(
 	target,
-	html,
-	type = null,
-	text = null,
-	avoid_highlighting = FALSE,
+	html /*: num|text */,
+	type /*: text */ = null,
+	text /*: text */ = null,
+	avoid_highlighting /*: num */ = FALSE,
 	// FIXME: These flags are now pointless and have no effect
-	handle_whitespace = TRUE,
-	trailing_newline = TRUE,
-	confidential = FALSE
-)
+	handle_whitespace /*: num */ = TRUE,
+	trailing_newline /*: num */ = TRUE,
+	confidential /*: num */ = FALSE
+) as null
 	// Useful where the integer 0 is the entire message. Use case is enabling to_chat(target, some_boolean) while preventing to_chat(target, "")
-	html = "[html]"
-	text = "[text]"
+	html = strip_improper("[html]")
+	text = text ? strip_improper("[text]") : "[text]"
 
 	if(!target)
 		return
@@ -47,7 +47,7 @@
 		return
 
 	// Build a message
-	var/message = list()
+	var/list/message = list()
 	type = chat_resolve_type(type, html, text)
 	if(type) message["type"] = type
 	if(text) message["text"] = text
@@ -81,15 +81,15 @@
  */
 /proc/to_chat(
 	target,
-	html,
-	type = null,
-	text = null,
-	avoid_highlighting = FALSE,
+	html /*: num|text */,
+	type /*: text */ = null,
+	text /*: text */ = null,
+	avoid_highlighting /*: num */ = FALSE,
 	// FIXME: These flags are now pointless and have no effect
-	handle_whitespace = TRUE,
-	trailing_newline = TRUE,
-	confidential = FALSE
-)
+	handle_whitespace /*: num */ = TRUE,
+	trailing_newline /*: num */ = TRUE,
+	confidential /*: num */ = FALSE
+) as null
 	OP_PURE_GUARD("a message was sent to a player")
 #ifdef UNIT_TESTS
 	test_chat_note(target, html || text, type)
@@ -99,8 +99,8 @@
 		return
 
 	// Useful where the integer 0 is the entire message. Use case is enabling to_chat(target, some_boolean) while preventing to_chat(target, "")
-	html = "[html]"
-	text = "[text]"
+	html = strip_improper("[html]")
+	text = text ? strip_improper("[text]") : "[text]"
 
 	if(!target)
 		return
@@ -113,7 +113,7 @@
 		return
 
 	// Build a message
-	var/message = list()
+	var/list/message = list()
 	type = chat_resolve_type(type, html, text)
 	if(type) message["type"] = type
 	if(text) message["text"] = text

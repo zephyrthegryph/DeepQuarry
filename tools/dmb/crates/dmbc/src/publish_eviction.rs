@@ -175,7 +175,7 @@ impl PairStore {
                 continue;
             }
             // Never block while holding the global store lock: active builds
-            // own shared pins, and acquire them only under that same lock.
+            // own shared pins acquired before archive authentication.
             let pin = self.resource_pin_file(identity)?;
             if fs2::FileExt::try_lock_exclusive(&pin).is_err() {
                 result.deferred.push(entry.path());

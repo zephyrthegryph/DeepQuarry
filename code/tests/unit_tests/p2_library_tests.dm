@@ -10,20 +10,20 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/p2_lib/proc/run_gate()
+/datum/unit_test/p2_lib/proc/run_gate() as null
 	return
 
-/datum/unit_test/p2_lib/proc/actor()
+/datum/unit_test/p2_lib/proc/actor() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
 /// Clicks `target` with `held` and lets every tool wait run out.
-/datum/unit_test/p2_lib/proc/touch(mob/actor, atom/target, obj/item/held)
+/datum/unit_test/p2_lib/proc/touch(mob/actor, atom/target, obj/item/held) as /datum/op_result
 	var/datum/op_result/result = test_click(actor, target, held)
 	test_time(10 SECONDS)
 	return result
 
 /// An ID card that opens the p2 box.
-/datum/unit_test/p2_lib/proc/box_id()
+/datum/unit_test/p2_lib/proc/box_id() as /obj/item/card/id
 	var/obj/item/card/id/card = allocate(/obj/item/card/id)
 	card.set_access(list(ACCESS_ENGINE_EQUIP))
 	return card

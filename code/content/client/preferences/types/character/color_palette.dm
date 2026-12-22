@@ -4,20 +4,22 @@
 // read_preference_raw() is the stored form, for code that reads, edits and writes back.
 
 /// The slot pref of a slot name, or null when `name` is not one. Every linkable field stores one of these names or a hex.
-/proc/color_slot_type(name)
-	var/static/list/slots = list(
+/proc/color_slot_type(name /*: json|path */) /*returns: path|null*/
+	var/static/list/slots /*: list(text = path) */ = list(
 		"primary" = /datum/preference/color/human/color_slot/primary,
 		"secondary" = /datum/preference/color/human/color_slot/secondary,
 		"tertiary" = /datum/preference/color/human/color_slot/tertiary,
 		"extra1" = /datum/preference/color/human/color_slot/extra1,
 		"extra2" = /datum/preference/color/human/color_slot/extra2,
 	)
-	return istext(name) ? slots[name] : null
+	if(!istext(name))
+		return null
+	return slots[name]
 
 /// The hex a stored colour (slot name or hex) stands for.
-/datum/preferences/proc/resolve_color_link(stored)
+/datum/preferences/proc/resolve_color_link(stored /*: json|path */) as text
 	var/slot_type = color_slot_type(stored)
-	return slot_type ? read_preference(slot_type) : stored
+	return text_or_null(slot_type ? read_preference(slot_type) : stored)
 
 /datum/preference/color/human/color_slot
 	abstract_type = /datum/preference/color/human/color_slot
@@ -45,10 +47,10 @@
 		return lowertext(sanitize_hexcolor(save_data[seed_key]))
 	return fallback
 
-/datum/preference/color/human/color_slot/proc/is_color_text(value)
+/datum/preference/color/human/color_slot/proc/is_color_text(value as text) as num
 	return istext(value) && findtext(value, GLOB.is_color)
 
-/datum/preference/color/human/color_slot/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/color/human/color_slot/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
 /datum/preference/color/human/color_slot/primary
@@ -120,28 +122,28 @@
 	triggers = list("ear_style", "tail_style", "wing_style")
 	affects = list("ears_color1", "ears_color2", "ears_color3", "tail_color1", "tail_color2", "tail_color3", "wing_color1", "wing_color2", "wing_color3")
 
-/datum/preference_constraint/new_part_links_palette/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/new_part_links_palette/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	if(old_value || !new_value)
 		return
-	var/static/list/channels_by_style = list(
+	var/static/list/channels_by_style /*: list(text = list(path)) */ = list(
 		"ear_style" = list(/datum/preference/color/human/ears_color1, /datum/preference/color/human/ears_color2, /datum/preference/color/human/ears_color3),
 		"tail_style" = list(/datum/preference/color/human/tail_color1, /datum/preference/color/human/tail_color2, /datum/preference/color/human/tail_color3),
 		"wing_style" = list(/datum/preference/color/human/wing_color1, /datum/preference/color/human/wing_color2, /datum/preference/color/human/wing_color3),
 	)
-	var/list/channels = channels_by_style[changed_key]
+	var/list/channels /*: list(path) */ = channels_by_style[changed_key]
 	preferences.update_preference_by_type(channels[1], "primary")
 	preferences.update_preference_by_type(channels[2], "secondary")
 	preferences.update_preference_by_type(channels[3], "tertiary")
 
 /// Write a mob's colour back to its character (round-end persistence). A colour the field already resolves to keeps
 /// the field's link; a colour that changed in the round becomes the field's own.
-/datum/preferences/proc/persist_color(preference_type, hex)
+/datum/preferences/proc/persist_color(preference_type /*: path */, hex as text) as num
 	if(lowertext(read_preference(preference_type)) == lowertext(sanitize_hexcolor(hex)))
 		return TRUE
 	return update_preference_by_type(preference_type, hex)
 
 /// The same for a mob's markings: a zone whose colour is still what its link resolves to stays linked.
-/datum/preferences/proc/persist_markings(list/incoming)
+/datum/preferences/proc/persist_markings(list/incoming) as num
 	var/list/stored = read_preference_raw(/datum/preference/body_markings)
 	for(var/marking in incoming)
 		var/list/zones = incoming[marking]
@@ -162,7 +164,7 @@
 	return update_preference_by_type(/datum/preference/body_markings, incoming)
 
 /// The colour fields a character links, in the order that decides which spare colours become Extra 1 and Extra 2.
-GLOBAL_LIST_INIT(palette_fields_table, list(
+GLOBAL_LIST_INIT(palette_fields_table, list( //: list(path = text)
 		/datum/preference/color/human/skin_color = "primary",
 		/datum/preference/color/human/hair_color = "secondary",
 		/datum/preference/color/human/eyes_color = "tertiary",
@@ -179,33 +181,33 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 		/datum/preference/color/human/wing_color3 = "tertiary",
 ))
 
-/proc/palette_fields()
+/proc/palette_fields() as /list /*returns: list(path = text)*/
 	return GLOB.palette_fields_table
 
 /// The multiply colour closest to an old skin tone (an offset on the shaded sprite): per-channel fit against r_human's
 /// body sprites. A tone above 0 brightened, which a multiply cannot: it becomes white, the unshaded sprite.
-/proc/skin_tone_to_color(tone)
-	var/static/list/tones = list(-185, -150, -115, -75, -40, -20, 0)
-	var/static/list/fits = list(list(56, 2, 0), list(94, 50, 12), list(131, 98, 69), list(174, 152, 134), list(212, 200, 190), list(234, 228, 222), list(255, 255, 255))
+/proc/skin_tone_to_color(tone as num) as text
+	var/static/list/tones /*: list(num) */ = list(-185, -150, -115, -75, -40, -20, 0)
+	var/static/list/fits /*: list(list(num)) */ = list(list(56, 2, 0), list(94, 50, 12), list(131, 98, 69), list(174, 152, 134), list(212, 200, 190), list(234, 228, 222), list(255, 255, 255))
 	tone = clamp(tone, -185, 0)
 	for(var/i in 1 to length(tones) - 1)
 		if(tone > tones[i + 1])
 			continue
 		var/weight = (tone - tones[i]) / (tones[i + 1] - tones[i])
-		var/list/low = fits[i]
-		var/list/high = fits[i + 1]
+		var/list/low /*: list(num) */ = fits[i]
+		var/list/high /*: list(num) */ = fits[i + 1]
 		return lowertext(rgb(round(LERP(low[1], high[1], weight)), round(LERP(low[2], high[2], weight)), round(LERP(low[3], high[3], weight))))
 	return "#ffffff"
 
 /// Run once per character on load (the save's "palette_linked" says it ran). A new character's fields link to the slots.
 /// An existing one keeps its exact look: the slots came from its own colours, and each field or marking zone whose hex
 /// equals a slot links to it; one matching no slot stays its own colour.
-/datum/preferences/proc/link_palette_on_load(new_character)
+/datum/preferences/proc/link_palette_on_load(new_character as num) as null
 	var/list/save_data = get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	if(save_data?["palette_linked"] || (!islist(save_data) && !new_character))
 		return
 	begin_update_batch()
-	var/list/fields = palette_fields()
+	var/list/fields /*: list(path = text) */ = palette_fields()
 	if(new_character)
 		for(var/field in fields)
 			update_preference_by_type(field, fields[field])
@@ -249,46 +251,46 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 /datum/preference/limb_colors/create_default_value()
 	return list()
 
-/datum/preference/limb_colors/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/limb_colors/pref_deserialize(input /*: list(text = text) */, datum/preferences/preferences)
 	return islist(input) ? input : list()
 
-/datum/preference/limb_colors/pref_serialize(input)
+/datum/preference/limb_colors/pref_serialize(input /*: list(text = text) */)
 	return islist(input) ? check_list_copy(input) : list()
 
-/datum/preference/limb_colors/is_valid(value)
+/datum/preference/limb_colors/is_valid(value /*: list(text = text) */)
 	return islist(value)
 
-/datum/preference/limb_colors/resolve_read(list/value, datum/preferences/preferences)
+/datum/preference/limb_colors/resolve_read(list/value /*: list(json|path) */, datum/preferences/preferences)
 	if(!islist(value))
 		return value
 	for(var/limb in value)
 		value[limb] = preferences.resolve_color_link(value[limb])
 	return value
 
-/datum/preference/limb_colors/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/limb_colors/apply_to_human(mob/living/carbon/human/target, value /*: list(text = text) */)
 	return // the organs apply hook, once the limbs are robotic
-/datum/preference/limb_colors/apply_to_living(mob/living/target, value)
+/datum/preference/limb_colors/apply_to_living(mob/living/target, value /*: list(text = text) */)
 	return
-/datum/preference/limb_colors/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/limb_colors/apply_to_silicon(mob/living/silicon/target, value /*: list(text = text) */)
 	return
-/datum/preference/limb_colors/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/limb_colors/apply_to_animal(mob/living/simple_mob/target, value /*: list(text = text) */)
 	return
 
 /// Whether a species' own limbs are robotic: it has no Cybernetic rows, its whole body takes one colour.
-/proc/species_robotic_body(species_name)
+/proc/species_robotic_body(species_name as text) as num
 	var/datum/species/species = GLOB.all_species[species_name]
 	if(!species)
 		return FALSE
 	for(var/tag in species.has_limbs)
 		var/list/limb = species.has_limbs[tag]
-		var/obj/item/organ/external/path = limb["path"]
+		var/obj/item/organ/external/path /*: path /obj/item/organ/external */ = limb["path"]
 		if(initial(path.robotic) >= ORGAN_ROBOT)
 			return TRUE
 	return species_name == SPECIES_PROTEAN // its limbs turn robotic when it forms, not by type
 
 /// Give each robotic limb its tint: its own colour, else its nearest ancestor's (robotize() recurses into children), else
 /// the body's colour for a robotic species, Tertiary until that is set.
-/datum/preferences/proc/apply_limb_colors(mob/living/carbon/human/target)
+/datum/preferences/proc/apply_limb_colors(mob/living/carbon/human/target) as null
 	var/list/colors = read_preference(/datum/preference/limb_colors)
 	var/fallback
 	if(species_robotic_body(read_preference(/datum/preference/choiced/species)))
@@ -306,14 +308,14 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 
 /// Once per character. Every robotic limb (for a robotic species, its body) takes the old single synth colour when the old toggle
 /// was on with a colour, otherwise Tertiary. The old keys stay in the save, unread after this.
-/datum/preferences/proc/migrate_limb_colors()
+/datum/preferences/proc/migrate_limb_colors() as null
 	var/list/save_data = get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	if(save_data?["limb_colors_set"])
 		return
 	var/old_rgb = save_data?["synth_color_rgb"]
 	var/value = (save_data?["synth_color"] && istext(old_rgb) && findtext(old_rgb, GLOB.is_color)) ? lowertext(sanitize_hexcolor(old_rgb)) : "tertiary"
-	var/list/colors = list()
-	var/list/organ_data = read_preference(/datum/preference/organ_data)
+	var/list/colors /*: list(text = text) */ = list()
+	var/list/organ_data /*: list(text = text) */ = read_preference(/datum/preference/organ_data)
 	var/robotic_body = species_robotic_body(read_preference(/datum/preference/choiced/species))
 	if(robotic_body)
 		colors[LIMB_COLOR_BODY] = value
@@ -327,27 +329,27 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 
 /// The two species that drew from skin tone now draw from skin colour. Every other species ignored the tone. The old key
 /// stays in the save, unread after this.
-/datum/preferences/proc/convert_old_skin_tone(list/save_data)
+/datum/preferences/proc/convert_old_skin_tone(list/save_data /*: list(text = json) */) as null
 	var/tone = save_data["skin_tone"]
-	var/static/list/tone_species = list(SPECIES_EVENT1, "Virtual Reality Human")
+	var/static/list/tone_species /*: list(text) */ = list(SPECIES_EVENT1, "Virtual Reality Human")
 	if(isnum(tone) && (read_preference(/datum/preference/choiced/species) in tone_species))
 		update_preference_by_type(/datum/preference/color/human/skin_color, skin_tone_to_color(tone))
 		// Primary was seeded from the old skin colour, which these species never showed.
 		update_preference_by_type(/datum/preference/color/human/color_slot/primary, skin_tone_to_color(tone))
 
 /// Extra 1 and 2, when no old palette set them: the next most used colours among the fields.
-/datum/preferences/proc/seed_spare_slots(list/save_data)
+/datum/preferences/proc/seed_spare_slots(list/save_data /*: list(text = json) */) as null
 	var/list/old_palette = save_data["color_palette"]
-	var/list/taken = list()
+	var/list/taken /*: list(text) */ = list()
 	for(var/slot in list("primary", "secondary", "tertiary"))
 		taken += lowertext(read_preference(color_slot_type(slot)))
 	var/list/counts = list()
-	var/list/fields = palette_fields()
+	var/list/fields /*: list(path = text) */ = palette_fields()
 	for(var/field in fields)
 		var/stored = read_preference_raw(field)
 		if(istext(stored) && !color_slot_type(stored) && !(lowertext(stored) in taken))
 			counts[lowertext(stored)] += 1
-	for(var/datum/preference/color/human/color_slot/slot_type as anything in list(/datum/preference/color/human/color_slot/extra1, /datum/preference/color/human/color_slot/extra2))
+	for(var/datum/preference/color/human/color_slot/slot_type /*: path /datum/preference/color/human/color_slot */ as anything in list(/datum/preference/color/human/color_slot/extra1, /datum/preference/color/human/color_slot/extra2))
 		if(islist(old_palette) && length(old_palette) >= initial(slot_type.old_palette_index))
 			continue
 		var/best
@@ -360,7 +362,7 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 		update_preference_by_type(slot_type, best)
 
 /// Once per character per part: what a robotic body used to draw by itself when no style was set is now that style. Only the torso ever set the model.
-/datum/preferences/proc/migrate_robotic_parts()
+/datum/preferences/proc/migrate_robotic_parts() as null
 	var/list/save_data = get_save_data_for_savefile_identifier(PREFERENCE_CHARACTER)
 	if(!islist(save_data))
 		return
@@ -368,8 +370,8 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 	var/tail_done = save_data["robotic_tail_migrated"]
 	save_data["robotic_ears_migrated"] = TRUE
 	save_data["robotic_tail_migrated"] = TRUE
-	var/list/organ_data = read_preference(/datum/preference/organ_data)
-	var/list/rlimb_data = read_preference(/datum/preference/rlimb_data)
+	var/list/organ_data /*: list(text = text) */ = read_preference(/datum/preference/organ_data)
+	var/list/rlimb_data /*: list(text = text) */ = read_preference(/datum/preference/rlimb_data)
 	if(organ_data?[BP_TORSO] != "cyborg")
 		return
 	var/datum/robolimb/model = GLOB.all_robolimbs[rlimb_data?[BP_TORSO]]
@@ -388,8 +390,8 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 
 /// Skin is always Primary and eyes always Tertiary. A character whose colour differs keeps its look: the slot takes that
 /// colour, and whatever was linked to the slot is pinned to the colour it showed, so no custom colour is lost and nothing else shifts.
-/datum/preferences/proc/link_skin_and_eyes()
-	var/static/list/pairs = list(/datum/preference/color/human/skin_color = "primary", /datum/preference/color/human/eyes_color = "tertiary")
+/datum/preferences/proc/link_skin_and_eyes() as null
+	var/static/list/pairs /*: list(path = text) */ = list(/datum/preference/color/human/skin_color = "primary", /datum/preference/color/human/eyes_color = "tertiary")
 	for(var/field in pairs)
 		var/slot = pairs[field]
 		if(read_preference_raw(field) == slot)
@@ -406,8 +408,8 @@ GLOBAL_LIST_INIT(palette_fields_table, list(
 		end_update_batch()
 
 /// Everything linked to a palette slot takes this colour as its own.
-/datum/preferences/proc/pin_slot_links(slot, hex)
-	var/list/fields = palette_fields()
+/datum/preferences/proc/pin_slot_links(slot as text, hex as text) as null
+	var/list/fields /*: list(path = text) */ = palette_fields()
 	for(var/field in fields)
 		if(read_preference_raw(field) == slot)
 			update_preference_by_type(field, hex)

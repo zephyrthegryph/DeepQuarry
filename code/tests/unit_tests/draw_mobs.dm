@@ -20,7 +20,7 @@ CAPABILITIES(/mob/living/simple_mob/fixture_draw_pred)
 	configure(living_rules(vore_capacity = 2))
 
 /// The overlay states (icon_state of each overlay) the mob shows now.
-/datum/unit_test/proc/overlay_states(atom/A)
+/datum/unit_test/proc/overlay_states(atom/A) as /list
 	. = list()
 	for(var/overlay in A.overlays)
 		var/mutable_appearance/MA = new(overlay)

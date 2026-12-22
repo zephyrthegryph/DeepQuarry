@@ -16,8 +16,8 @@
 /// shift-, ctrl- or middle-click that no op answers (no op pins it, as a silicon's remote controls do) goes on to the legacy click (shift
 /// examines, ctrl pulls, middle points). An alt + right click is GESTURE_ALT_RIGHT (rotatable()'s turn); one no op answers goes on to the
 /// legacy click_alt_secondary(). null: the legacy click alone handles it (a plain right click, a combination of modifiers).
-/proc/op_gesture_of_params(params)
-	var/list/modifiers = params2list(params)
+/proc/op_gesture_of_params(params as text) as text
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	if(modifiers["right"])
 		return (modifiers["alt"] && !modifiers["shift"] && !modifiers["ctrl"] && !modifiers["middle"]) ? GESTURE_ALT_RIGHT : null
 	var/held_down = !!modifiers["shift"] + !!modifiers["ctrl"] + !!modifiers["alt"]
@@ -60,25 +60,27 @@
 	try
 		E.actor.op_compatibility_click(E.target, E.params)
 	catch(var/exception/click_error)
-		GLOB.op_click_resolved -= actor_key // the flag never outlives the click, whatever the handling threw
+		if(GLOB.op_click_resolved)
+			GLOB.op_click_resolved -= actor_key // the flag never outlives the click, whatever the handling threw
 		throw click_error
-	GLOB.op_click_resolved -= actor_key
+	if(GLOB.op_click_resolved)
+		GLOB.op_click_resolved -= actor_key
 	return null
 
 /// Actors whose click the inbox already resolved among the ops (it is in the mob's own click handling now). A click that reaches the router any other
 /// way (the router entry of an AI hotkey, a pAI card, a test) is not resolved among the ops by the router (route_click() only classifies and performs): submit it through input_submit().
-GLOBAL_ALIST_EMPTY(op_click_resolved)
+GLOBAL_ALIST_EMPTY(op_click_resolved) //: alist(text = num)
 
 /// op_resolve_click() with the click's parameters readable by the effects it runs, through interaction_click_params(actor): an item put on a table
 /// aligns to where it was clicked. The previous parameters come back when the resolution is done.
-/proc/op_resolve_click_with_params(mob/actor, atom/target, obj/held, gesture, origin, params, quiet = FALSE as num, defer_legacy = FALSE as num) as /datum/op_result
+/proc/op_resolve_click_with_params(mob/actor, atom/target, obj/held, gesture as text, origin as num, params as text, quiet = FALSE as num, defer_legacy = FALSE as num) as /datum/op_result
 	var/saved_params = actor?.op_click_params(params)
 	. = op_resolve_click(actor, target, held, gesture, origin, quiet, defer_legacy)
 	actor?.op_click_params(saved_params)
 
 /// Does the actor have an op of its own that its clicks reach (a clicks() binding: a natural weapon)? A plain read of the compiled index, so a click of a
 /// mob with none costs two lookups.
-/proc/op_has_click_ops(mob/actor)
+/proc/op_has_click_ops(mob/actor) as num
 	if(!actor || QDELETED(actor))
 		return FALSE
 	var/datum/type_table/T = table_of(actor)
@@ -112,7 +114,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// did before the type declared an op. A player's click takes it; a driver-built one does not.
 /// The winner comes from the compiled click (dispatch.dm) when it takes the input, else from the full resolver; why nothing answered is asked of
 /// the full resolver only when it is to be told.
-/proc/op_resolve_click(mob/actor, atom/target, obj/held, gesture, origin, quiet = FALSE as num, defer_legacy = FALSE as num, quality = null, no_tool = FALSE as num) as /datum/op_result
+/proc/op_resolve_click(mob/actor, atom/target, obj/held, gesture as text, origin as num, quiet = FALSE as num, defer_legacy = FALSE as num, quality = null as text, no_tool = FALSE as num) as /datum/op_result
 	var/authority = actor_authority(actor)
 	var/datum/op_resolution/R = op_click_resolution(actor, target, held, origin, authority, gesture) || op_resolve(actor, target, held, origin, authority, gesture, null)
 	var/datum/op_cand/winner = op_resolution_winner(R)
@@ -152,7 +154,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// passes(): an op that ends committed and passes does not use the input up. The next candidate whose conditions hold runs, then the next, until one
 /// does not pass or commits nothing. When the chain ends on a pass (and a player's click, which has the legacy handling to go on to), the result is
 /// null: the mob's own click handling takes the input from there, as it did before the type declared an op. A driver-built click returns the last result.
-/proc/op_passes_chain(datum/op_cand/winner, datum/op_result/result, datum/op_resolution/R, defer_legacy) as /datum/op_result
+/proc/op_passes_chain(datum/op_cand/winner, datum/op_result/result, datum/op_resolution/R, defer_legacy as num) as /datum/op_result
 	var/datum/op_cand/last = winner
 	while((last.oplan.passes || result?.passed) && result?.outcome == ACT_COMMITTED)
 		// What ran used the input up (a consumed grenade, a cigarette trodden into a butt): nothing is left to hand to the next candidate.
@@ -166,14 +168,14 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return result
 
 /// Whether the held item or the target of a resolved input was deleted by the op that ran.
-/proc/op_input_consumed(datum/op_resolution/R)
+/proc/op_input_consumed(datum/op_resolution/R) as num
 	return (R.held && QDELETED(R.held)) || (R.target && QDELETED(R.target))
 
 /// Shows a gate refusal to an actor, at most once per GATE_FEEDBACK_INTERVAL.
-/proc/op_gate_feedback(mob/actor, reason)
+/proc/op_gate_feedback(mob/actor, reason as text) as null
 	if(!actor || isnull(reason))
 		return
-	var/static/list/last = list()
+	var/static/list/last /*: list(text = null|num) */ = list()
 	var/ref = "[REF(actor)]"
 	if(!isnull(last[ref]) && op_now() - last[ref] < GATE_FEEDBACK_INTERVAL)
 		return
@@ -195,7 +197,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 /// its capability's prefix. Two names are the engine's: `modal_open` (the client opens a modal of its window by id) is the action "modal:<id>", and an
 /// op that says ui_act("*") answers every window action no op of the holder names (the old UI_ACT_FALLBACK). The named one always wins; `exact`
 /// leaves the fallback out.
-/proc/op_plan_by_ui_action(datum/holder, action, list/activation_out, list/payload = null, exact = FALSE as num) as /datum/op_plan
+/proc/op_plan_by_ui_action(datum/holder, action as text, list/activation_out /*: list(/datum/activation) */, list/payload /*: list(text = json) */ = null, exact = FALSE as num) as /datum/op_plan
 	if(action == OP_UI_MODAL_OPEN && istext(payload?["id"]))
 		var/datum/op_plan/modal_plan = op_plan_by_ui_action(holder, "[OP_UI_MODAL_PREFIX][payload["id"]]", activation_out, null, TRUE)
 		if(modal_plan)
@@ -222,7 +224,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return fallback
 
 /// A window button: the op with that ui_act() binding runs with origin ORIGIN_UI, its arguments validated by their schemas first.
-/proc/op_ui_act(mob/actor, datum/holder, action, list/payload, forward_depth = 0 as num, datum/forwarded_by = null, datum/pressed_in = null) as /datum/op_result
+/proc/op_ui_act(mob/actor, datum/holder, action as text, list/payload /*: list(text = json) */, forward_depth = 0 as num, datum/forwarded_by = null, datum/pressed_in = null) as /datum/op_result
 	if(!forward_depth)
 		var/datum/entry/window_decl = present_interface(holder)
 		var/pressed = window_decl?.args["pressed"]
@@ -232,7 +234,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	var/datum/op_plan/P = op_plan_by_ui_action(holder, action, found, payload)
 	if(!P)
 		return op_ui_forward(actor, holder, action, payload, forward_depth, pressed_in)
-	var/list/values = list()
+	var/list/values /*: list(text = json|/datum|/client|path) */ = list()
 	var/why = op_validate_args(P.ui_args, holder, payload, values)
 	if(why)
 		var/datum/op_result/refused = new
@@ -252,7 +254,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// A window action the holder has no op for goes to the datums its interface(forwards = nameof(var)) names (a var holding one datum or a list): the first with
 /// an op for it answers, as if its own window had sent the button (the old UI_ACT_FORWARD). A forward goes at most OP_UI_FORWARD_DEPTH windows deep.
-/proc/op_ui_forward(mob/actor, datum/holder, action, list/payload, forward_depth = 0 as num, datum/pressed_in = null) as /datum/op_result
+/proc/op_ui_forward(mob/actor, datum/holder, action as text, list/payload /*: list(text = json) */, forward_depth = 0 as num, datum/pressed_in = null) as /datum/op_result
 	if(forward_depth >= OP_UI_FORWARD_DEPTH)
 		return null
 	var/datum/entry/declared = present_interface(holder)
@@ -272,7 +274,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// A sub-action's arguments: the nested message an op's handler routes itself (a board game's "game_action" carries a move and its data). `schemas`
 /// is name -> schema (null passes the value as it came). Returns name -> value, or null when one is refused (logged like a refused arg()).
-/proc/payload_args(datum/holder, list/data, list/schemas)
+/proc/payload_args(datum/holder, list/data /*: list(text = json) */, list/schemas /*: list(text = /datum/schema|null) */) as /list /*returns: list(text = json|/datum|/client|path|/proc|/file|/icon)*/
 	var/list/typed = list()
 	for(var/name in schemas)
 		var/datum/schema/S = schemas[name]
@@ -289,7 +291,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// Runs a payload through the declared arg() schemas: fills `values` (name -> value) and returns a reason when one is refused. A number outside
 /// its range is clamped and logged; any other failure refuses the press.
-/proc/op_validate_args(list/declared, datum/holder, list/payload, list/values)
+/proc/op_validate_args(list/declared /*: list(/datum/entry/part/ui_arg) */, datum/holder, list/payload /*: list(text = json) */, list/values /*: list(text = json|/datum|/client|path) */) /*returns: path*/
 	for(var/datum/entry/part/ui_arg/arg_part as anything in declared)
 		var/name = arg_part.args["name"]
 		var/datum/schema/S = arg_part.arg_schema(holder)
@@ -297,7 +299,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 		if(isnull(value) && arg_part.args["optional"])
 			values[name] = null // arg(optional = TRUE): a value the link may leave out reaches the handler as null
 			continue
-		var/among = arg_part.args["among"]
+		var/among /*: num|text|null */ = arg_part.args["among"]
 		if(!isnull(among) && !isnull(value))
 			// arg(among =) holds for every kind of value a client can send (a ref text, a handle number, anything else is refused): the ref is
 			// looked up in its source, never anywhere locate() or a handle reaches
@@ -324,7 +326,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return null
 
 /// The schema an arg() names: its own, or the tracked var's (from = nameof(v)).
-/datum/entry/part/ui_arg/proc/arg_schema(datum/holder)
+/datum/entry/part/ui_arg/proc/arg_schema(datum/holder) as /datum/schema
 	var/datum/schema/own = src.args["schema"]
 	if(own)
 		return own
@@ -334,7 +336,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return null
 
 /// A topic link: the op of `holder` whose topic("key", args...) binding names `key` runs with origin ORIGIN_UI.
-/proc/op_topic(mob/actor, datum/holder, key, list/params) as /datum/op_result
+/proc/op_topic(mob/actor, datum/holder, key as text, list/params /*: list(text = json) */) as /datum/op_result
 	for(var/datum/op_src/S as anything in op_sources_of(holder))
 		var/datum/op_plan/P = S.oplan
 		if(P.topic_key != key)
@@ -343,9 +345,9 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return null
 
 /// Runs the plan a topic link named: its arg() schemas check the href's values, then the op runs as a click would (Match, Require, Wait, Do).
-/proc/op_topic_run(mob/actor, datum/holder, datum/op_plan/P, list/params) as /datum/op_result
+/proc/op_topic_run(mob/actor, datum/holder, datum/op_plan/P, list/params /*: list(text = json) */) as /datum/op_result
 	// Who may use the holder's links at all is a requirement of its ops (needs(req_topic_token()), or extend(TAG_TOPIC, needs(...))), checked with the rest.
-	var/list/values = list()
+	var/list/values /*: list(text = json|/datum|/client|path) */ = list()
 	var/why = op_validate_args(P.topic_args, holder, params, values)
 	if(why)
 		var/datum/op_result/refused = new
@@ -369,7 +371,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 	return result
 
 /// The topic ops of a type, by topic key, in one namespace (null: plain hrefs); a subtype's own op for a key beats its parent's, as everywhere. Built once per type.
-/proc/op_topic_table(datum/holder, namespace = null)
+/proc/op_topic_table(datum/holder, namespace = null as text) as /list /*returns: list(text = /datum/op_plan)*/
 	var/datum/op_index/index = op_index_of_table(table_of(holder))
 	var/slot = isnull(namespace) ? "" : "[namespace]"
 	var/list/made = index.topic_plans?[slot]
@@ -384,7 +386,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// The plan of `holder` whose topic("key") names this href: a key "action=foo" matches href action=foo and is tried before a bare "action" key, as a
 /// retired table row's did, so an op names its href by the same text and no link changes. The args are every other value of the href.
-/proc/op_topic_plan(datum/holder, list/href_list, namespace = null) as /datum/op_plan
+/proc/op_topic_plan(datum/holder, list/href_list /*: list(text = text) */, namespace = null as text) as /datum/op_plan
 	if(!isdatum(holder) || QDELETED(holder) || !length(href_list))
 		return null
 	var/list/by_key = op_topic_table(holder, namespace)
@@ -408,7 +410,7 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 
 /// A Topic href as an op: the holder's topic op that names it (or the holder its topic_forward() hands the href to) runs for `actor`, through the same
 /// path and the same refusals as a click. Returns its /datum/op_result, or null when no op names the href.
-/proc/op_topic_href(mob/actor, datum/holder, list/href_list, forward_depth = 0 as num, namespace = null) as /datum/op_result
+/proc/op_topic_href(mob/actor, datum/holder, list/href_list /*: list(text = text) */, forward_depth = 0 as num, namespace = null as text) as /datum/op_result
 	if(!actor || !isdatum(holder) || QDELETED(holder))
 		return null
 	var/datum/op_plan/P = op_topic_plan(holder, href_list, namespace)
@@ -421,38 +423,38 @@ GLOBAL_ALIST_EMPTY(op_click_resolved)
 		return op_topic_href(actor, forward, href_list, forward_depth + 1)
 	return null
 
-/datum/input_event/click/proc/publish_compatibility_click()
+/datum/input_event/click/proc/publish_compatibility_click() as null
 	return
 
-/mob/proc/op_compatibility_click(atom/target, params)
+/mob/proc/op_compatibility_click(atom/target, params as text) as num
 	return
 
-/mob/proc/op_click_params(params)
+/mob/proc/op_click_params(params as text) as text
 	return null
 
 
 /// Whether `token` is the admin token `actor` currently holds for this datum's links (req_topic_token()). Closed by default: a datum whose links carry a token
 /// says how it is checked.
-/datum/proc/op_topic_token_ok(mob/actor, token)
+/datum/proc/op_topic_token_ok(mob/actor, token /*: text */) as num
 	return FALSE
 
 /// Whether `actor` may use this datum's links at all (req_topic_ok()). Closed by default: a datum that gates its links says how.
-/datum/proc/op_topic_actor_ok(mob/actor)
+/datum/proc/op_topic_actor_ok(mob/actor) as num
 	return FALSE
 
 /// A link refused by its holder's gate (MSG(op/topic_token) or MSG(op/topic_gate)), for the holder to report: a forged token is how exploit attempts show up.
-/datum/proc/op_topic_refused(mob/actor, key, reason, list/href_list)
+/datum/proc/op_topic_refused(mob/actor, key /*: text */, reason /*: path|text */, list/href_list /*: list(text = text) */) as null
 	return
 
 /// A datum whose href actions this one's links also reach (a page forwarding to its book):
 /// hrefs matching none of this type's rows are dispatched to it instead.
-/datum/proc/topic_forward()
+/datum/proc/topic_forward() as /datum
 	return null
 
 /// Resolve a typed href argument through the world-facing topic transport.
-/datum/proc/op_topic_resolve_ref(raw, wanted, source)
+/datum/proc/op_topic_resolve_ref(raw /*: num|text */, wanted /*: path|list(path) */, source /*: num|text */) as /datum
 	return null
 
 /// Report a refused href to the administration transport.
-/datum/proc/op_topic_rights_denied(mob/actor, key, wanted)
+/datum/proc/op_topic_rights_denied(mob/actor, key /*: text */, wanted /*: num */) as null
 	return

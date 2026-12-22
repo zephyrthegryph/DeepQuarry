@@ -31,7 +31,7 @@
 	rel_set(shuttle, nameof(shuttle.next_location), original_destination)
 	test_driver_end()
 
-/datum/unit_test/round2_multi_shuttle_destination_clientless/proc/exercise_request(obj/machinery/computer/shuttle_control/multi/console, datum/shuttle/autodock/multi/shuttle)
+/datum/unit_test/round2_multi_shuttle_destination_clientless/proc/exercise_request(obj/machinery/computer/shuttle_control/multi/console, datum/shuttle/autodock/multi/shuttle) as null
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, get_turf(console))
 	TEST_ASSERT_NULL(user.client, "Actual allocated human is genuinely clientless")
 	var/datum/tgui/editor = allocate(/datum/tgui, user, console, "ShuttleControl")
@@ -61,7 +61,7 @@
 	TEST_ASSERT_NULL(SSrequests.open_for(user), "Actual refusal, cancellation or owner deletion retires the native request")
 	TEST_ASSERT_EQUAL(shuttle.next_location(), original_destination, "Actual registered shuttle destination remains unchanged")
 	if(request_case == "denied")
-		TEST_ASSERT_EQUAL(question.captured["late_refusal"], "the console cannot be used", "Actual connected-client guard really refuses a valid selected destination")
+		TEST_ASSERT_EQUAL(question.late_refusal, "the console cannot be used", "Actual connected-client guard really refuses a valid selected destination")
 
 /datum/unit_test/round2_multi_shuttle_destination_clientless/cancelled
 	request_case = "cancelled"

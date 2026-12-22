@@ -162,7 +162,6 @@ export const CameraConsoleContent = (props) => {
         <Stack>
           <Stack.Item grow>
             <Dropdown
-              searchInput
               autoScroll={false}
               mb={1}
               width="100%"

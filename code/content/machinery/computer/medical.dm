@@ -14,16 +14,16 @@
 	icon_screen = "medcomp"
 	req_one_access = list(ACCESS_MEDICAL, ACCESS_FORENSICS_LOCKERS, ACCESS_ROBOTICS)
 	var/obj/item/card/id/scan = null
-	var/authenticated = null
-	var/rank = null
+	var/authenticated = null as text|null
+	var/rank = null as text|null
 	var/screen = null as num|null
 	var/datum/data/record/active1
 	var/datum/data/record/active2
-	var/list/temp = null
+	var/list/temp = null //: list(text = text)
 	var/printing = null as num|null
 	// The below are used to make modal generation more convenient
-	var/list/field_edit_questions
-	var/list/field_edit_choices
+	var/list/field_edit_questions //: list(text = text)
+	var/list/field_edit_choices //: list(text = list(text))
 
 MSG_DEF_SELF(records/id_required, "needs an identification card")
 MSG_DEF_SELF(records/no_provider, "you have nothing to do that with")
@@ -96,7 +96,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_questions, list(
 ))
 
 /// The field_edit_questions table, one per type (per_type()).
-/obj/machinery/computer/med_data/proc/build_field_edit_questions()
+/obj/machinery/computer/med_data/proc/build_field_edit_questions() as /list /*returns: list(text = text)*/
 	return TYPE_TABLE_GET(src, med_field_questions)
 
 TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
@@ -110,21 +110,21 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 ))
 
 /// The field_edit_choices table, one per type (per_type()).
-/obj/machinery/computer/med_data/proc/build_field_edit_choices()
+/obj/machinery/computer/med_data/proc/build_field_edit_choices() as /list /*returns: list(text = list(text))*/
 	return TYPE_TABLE_GET(src, med_field_choices)
 
 /// Physical slots retain the console's declared silicon reach, independently of window access.
-/obj/machinery/computer/med_data/proc/records_slot_reachable(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/records_slot_reachable(datum/act/op/A) as text
 	var/mob/user = A.actor
 	return user && read_once(user.Adjacent(src)) ? null : "you're too far away"
 
 /// A silicon's interface reaches the physical ID slot: the console takes a silicon's Use as a hand's (every machine's silicon_hand() op),
 /// so the slot is open to it; actor kinds are selected by requirements.
-/obj/machinery/computer/med_data/proc/records_remote_slot_allowed(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/records_remote_slot_allowed(datum/act/op/A) as null
 	return null
 
 /// The named insertion uses the same checked transfer as the old ID-card slot.
-/obj/machinery/computer/med_data/proc/insert_scan(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/insert_scan(datum/act/op/A) as num
 	if(!move_into(src, nameof(scan), A.held, A.actor))
 		return OP_DECLINE
 	act_message_t(A.actor, src, MSG(records/inserted_id), A.held)
@@ -132,12 +132,12 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	return OP_OK
 
 /// The slot's release policy is checked before an eject effect can run.
-/obj/machinery/computer/med_data/proc/scan_removable(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/scan_removable(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/obj/item/card/id/card = read_once(scan)
 	return card ? read_once(release_refusal(card, A.actor)) : null
 
 /// A card is physically removable even when the records window is unusable.
-/obj/machinery/computer/med_data/proc/eject_scan(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/eject_scan(datum/act/op/A) as num
 	var/obj/item/card/id/card = scan
 	rel_take(src, nameof(scan))
 	A.actor.put_in_hands(card)
@@ -145,14 +145,14 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	return OP_OK
 
 /// A physical click needs an empty, admitted hand; refused menu rows remain visible.
-/obj/machinery/computer/med_data/proc/records_plain_hand(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/records_plain_hand(datum/act/op/A) /*returns: text|path*/
 	if(A.held)
 		return MSG(req_hand_full)
 	return records_open_admission(A)
 
 /// The old named hand operation's physical provider and machine checks are requirements,
 /// so a menu can display the same refusal even when the actor has no qualifying hand.
-/obj/machinery/computer/med_data/proc/records_open_admission(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/records_open_admission(datum/act/op/A) /*returns: text|path*/
 	if(A.authority & AUTH_ADMIN)
 		return null
 	var/mob/user = A.actor
@@ -167,7 +167,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	return op_hand_refusal(A)
 
 /// The explicit records menu entry preserves its fingerprint and window effect.
-/obj/machinery/computer/med_data/proc/open_records(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/open_records(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	tgui_interact(A.actor)
 	return OP_OK
@@ -259,18 +259,18 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	return data
 
 /// Every button first drops a record the data core no longer holds (the old window guard's side effects).
-/obj/machinery/computer/med_data/proc/ui_records_fresh(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_records_fresh(datum/act/op/A) as num
 	if(!(active1() in GLOB.data_core.general))
 		rel_clear(src, nameof(active1))
 	if(!(active2() in GLOB.data_core.medical))
 		rel_clear(src, nameof(active2))
 	return OP_OK
 
-/obj/machinery/computer/med_data/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_cleartemp(datum/act/op/A) as num
 	. = TRUE
 	set_temp(null)
 
-/obj/machinery/computer/med_data/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_scan(datum/act/op/A) as num
 	. = TRUE
 	if(scan)
 		scan.forceMove(loc)
@@ -282,7 +282,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		if(istype(I, /obj/item/card/id))
 			move_into(src, nameof(src.scan), I, A.actor)
 
-/obj/machinery/computer/med_data/proc/ui_act_login(datum/act/op/A, login_type_arg)
+/obj/machinery/computer/med_data/proc/ui_act_login(datum/act/op/A, login_type_arg as num) as num
 	. = TRUE
 	var/login_type = login_type_arg
 	if(login_type == LOGIN_TYPE_NORMAL && istype(scan))
@@ -297,7 +297,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		rel_clear(src, nameof(/obj/machinery/computer/med_data::active2))
 		set_screen(MED_DATA_R_LIST)
 
-/obj/machinery/computer/med_data/proc/ui_act_logout(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_logout(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -312,7 +312,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	rel_clear(src, nameof(/obj/machinery/computer/med_data::active1))
 	rel_clear(src, nameof(/obj/machinery/computer/med_data::active2))
 
-/obj/machinery/computer/med_data/proc/ui_act_screen(datum/act/op/A, screen_arg)
+/obj/machinery/computer/med_data/proc/ui_act_screen(datum/act/op/A, screen_arg as num) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -321,12 +321,12 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	rel_clear(src, nameof(/obj/machinery/computer/med_data::active1))
 	rel_clear(src, nameof(/obj/machinery/computer/med_data::active2))
 
-/obj/machinery/computer/med_data/proc/ui_act_vir(datum/act/op/A, vir)
+/obj/machinery/computer/med_data/proc/ui_act_vir(datum/act/op/A, vir as num|text) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
 	. = TRUE
-	var/list/viruses = list()
+	var/list/viruses /*: list(/datum/data/record) */ = list()
 	for(var/virus_id in GLOB.virusDB)
 		viruses += GLOB.virusDB[virus_id]
 	var/datum/data/record/v = ui_member(vir, viruses, /datum/data/record)
@@ -334,7 +334,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		return FALSE
 	tgui_modal_message(src, "virus", "", v.fields["tgui_description"])
 
-/obj/machinery/computer/med_data/proc/ui_act_del_all(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_del_all(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -343,7 +343,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		spent(R)
 	show_temp("All medical records deleted.")
 
-/obj/machinery/computer/med_data/proc/ui_act_del_r(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_del_r(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -352,7 +352,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		show_temp("Medical record deleted.")
 		spent(active2())
 
-/obj/machinery/computer/med_data/proc/ui_act_d_rec(datum/act/op/A, d_rec)
+/obj/machinery/computer/med_data/proc/ui_act_d_rec(datum/act/op/A, d_rec as num|text) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -372,7 +372,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	rel_set(src, nameof(/obj/machinery/computer/med_data::active2), medical_record)
 	set_screen(MED_DATA_RECORD)
 
-/obj/machinery/computer/med_data/proc/ui_act_sync_r(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_sync_r(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -380,7 +380,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	if(active2())
 		show_temp(client_update_record(src,A.actor))
 
-/obj/machinery/computer/med_data/proc/ui_act_edit_notes(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_edit_notes(datum/act/op/A) as num
 	if(!active2())
 		return OP_OK
 	var/new_notes = strip_html_simple(A.step_value("notes"), MAX_RECORD_LENGTH)
@@ -391,20 +391,20 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		set_record_notes(R.record, "")
 	return OP_OK
 
-/obj/machinery/computer/med_data/proc/notes_empty(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/notes_empty(datum/act/op/A) as num
 	return !!active2() && strip_html_simple(A.step_value("notes"), MAX_RECORD_LENGTH) == ""
 
-/obj/machinery/computer/med_data/proc/notes_record(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/notes_record(datum/act/op/A) as /datum/data/record
 	return active2()
 
-/obj/machinery/computer/med_data/proc/notes_default(datum/act/A)
+/obj/machinery/computer/med_data/proc/notes_default(datum/act/A) as text
 	return html_decode(active2()?.fields["notes"])
 
 /// The operator is logged in (the old handlers each refused without it).
-/obj/machinery/computer/med_data/proc/records_authenticated(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/records_authenticated(datum/act/op/A) /*returns: path*/
 	return read_once(authenticated) ? null : MSG(records/not_authenticated)
 
-/obj/machinery/computer/med_data/proc/ui_act_new(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_new(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -431,7 +431,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		set_screen(MED_DATA_RECORD)
 		show_temp("Medical record created.", "success")
 
-/obj/machinery/computer/med_data/proc/ui_act_del_c(datum/act/op/A, del_c)
+/obj/machinery/computer/med_data/proc/ui_act_del_c(datum/act/op/A, del_c as num) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -445,7 +445,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 	if(comments[index])
 		comments.Cut(index, index + 1)
 
-/obj/machinery/computer/med_data/proc/ui_act_search(datum/act/op/A, t1_arg)
+/obj/machinery/computer/med_data/proc/ui_act_search(datum/act/op/A, t1_arg as text) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -469,7 +469,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 			break
 	set_screen(MED_DATA_RECORD)
 
-/obj/machinery/computer/med_data/proc/ui_act_print_p(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/ui_act_print_p(datum/act/op/A) as num
 	. = TRUE
 	if(!(authenticated))
 		return FALSE
@@ -479,7 +479,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/med_data, med_field_choices, list(
 		SStgui.update_uis(src)
 		after(src, 5 SECONDS, PROC_REF(print_finish))
 
-/obj/machinery/computer/med_data/proc/set_record_notes(datum/data/record/R, notes)
+/obj/machinery/computer/med_data/proc/set_record_notes(datum/data/record/R, notes as text) as null
 	if(R == active2())
 		active2().fields["notes"] = notes
 		SStgui.update_uis(src)
@@ -497,25 +497,25 @@ CAPABILITIES(/datum/prompt/yes_no/record_notes_delete)
 MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 
 /// The record field the edit modal names (`arguments["field"]`), when this console can edit it.
-/obj/machinery/computer/med_data/proc/edit_field(list/arguments)
+/obj/machinery/computer/med_data/proc/edit_field(list/arguments /*: list(text = text|null) */) as text
 	var/field = islist(arguments) ? arguments["field"] : null
 	return (length(field) && field_edit_questions[field]) ? field : null
 
 /// Requirement: the edit modal names a field this console edits (silently refused otherwise, as the old modal never opened).
-/obj/machinery/computer/med_data/proc/edit_field_known(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/edit_field_known(datum/act/op/A) /*returns: path*/
 	return isnull(edit_field(A.args["arguments"])) ? MSG(records/unknown_field) : null
 
 /// The field is edited by picking from its choices.
-/obj/machinery/computer/med_data/proc/edit_by_choice(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/edit_by_choice(datum/act/op/A) as num
 	return length(field_edit_choices[edit_field(A.args["arguments"])]) > 0
 
 /// The field is edited by typing.
-/obj/machinery/computer/med_data/proc/edit_by_text(datum/act/op/A)
+/obj/machinery/computer/med_data/proc/edit_by_text(datum/act/op/A) as num
 	return !edit_by_choice(A)
 
 /// Argument-derived fields are prepared on the typed request, after arg_of() supplies the checked modal arguments.
 /datum/prompt/choice/medical_record_edit
-	var/list/arguments
+	var/list/arguments //: list(text = text|null)
 
 /datum/prompt/choice/medical_record_edit/prepare(datum/act/op/A)
 	..()
@@ -526,7 +526,7 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 	default = islist(arguments) ? arguments["value"] : null
 
 /datum/prompt/text/medical_record_edit
-	var/list/arguments
+	var/list/arguments //: list(text = text|null)
 
 /datum/prompt/text/medical_record_edit/prepare(datum/act/op/A)
 	..()
@@ -535,7 +535,7 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 	default = islist(arguments) ? arguments["value"] : null
 
 /// The edit modal's answer goes into the record field.
-/obj/machinery/computer/med_data/proc/modal_edit(datum/act/op/A, list/arguments)
+/obj/machinery/computer/med_data/proc/modal_edit(datum/act/op/A, list/arguments /*: list(text = text|null) */) as num
 	var/answer = A.step_value("edit_choice")
 	if(isnull(answer))
 		answer = A.step_value("edit_text")
@@ -556,7 +556,7 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 		active1().fields[field] = answer
 
 /// The comment modal's answer is added to the record's log.
-/obj/machinery/computer/med_data/proc/modal_add_comment(datum/act/op/A, list/arguments)
+/obj/machinery/computer/med_data/proc/modal_add_comment(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/answer = A.step_value("comment")
 	. = TRUE
 	if(!length(answer) || !istype(active2(), /datum/data/record) || !length(authenticated))
@@ -568,7 +568,7 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
 /**
  * Called when the print timer finishes
  */
-/obj/machinery/computer/med_data/proc/print_finish()
+/obj/machinery/computer/med_data/proc/print_finish() as null
 	var/obj/item/paper/P = new(loc)
 	P.set_info("<center>" + span_bold("Medical Record") + "</center><br>")
 	if(istype(active1(), /datum/data/record) && (active1() in GLOB.data_core.general))
@@ -615,13 +615,13 @@ MSG_DEF_SELF(records/not_authenticated, "You must log in first.")
  * * text - Text to display, null/empty to clear the message from the UI
  * * style - The style of the message: (color name), info, success, warning, danger, virus
  */
-/obj/machinery/computer/med_data/proc/show_temp(text = "", style = "info", update_now = FALSE)
+/obj/machinery/computer/med_data/proc/show_temp(text = "" as text, style = "info" as text, update_now = FALSE as num) as null
 	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
 
 /// An EMP scrambles or wipes some of the records.
-/obj/machinery/computer/med_data/proc/med_data_emp(datum/act/A)
+/obj/machinery/computer/med_data/proc/med_data_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(!operable())
@@ -680,7 +680,7 @@ CAPABILITIES(/obj/machinery/computer/med_data/laptop)
 	return active2
 
 /// The discovered viruses the console lists: GLOB.virusDB is virus id -> its record, so the records are its values.
-/proc/medical_virus_entries()
+/proc/medical_virus_entries() as /list /*returns: list(list(text = null|num|text))*/
 	. = list()
 	for(var/virus_id in GLOB.virusDB)
 		var/datum/data/record/v = GLOB.virusDB[virus_id]

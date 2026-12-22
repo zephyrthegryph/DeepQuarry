@@ -3,7 +3,7 @@
 // (doc/rewrite/proposals/capability_contributions.md).
 
 /// The origin ("file:line") a compiled table gives its entry of `key`, or null.
-/proc/part_test_origin(datum/type_table/T, key)
+/proc/part_test_origin(datum/type_table/T, key as text) as text
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
 		if(istype(E) && E.key == key)

@@ -49,7 +49,7 @@ ADMIN_VERB(set_server_fps, R_DEBUG, "Set Server FPS", "Sets game speed in frames
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/number/admin_fps/normalize(given)
+/datum/prompt/number/admin_fps/normalize(given as num)
 	return isnum(given) ? given : null
 
 /datum/prompt/choice/admin_fps_confirm
@@ -66,13 +66,13 @@ ADMIN_VERB(set_server_fps, R_DEBUG, "Set Server FPS", "Sets game speed in frames
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_fps_confirm/normalize(given)
+/datum/prompt/choice/admin_fps_confirm/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_fps_confirm/refusal(given)
+/datum/prompt/choice/admin_fps_confirm/refusal(given as text)
 	return null
 
-/datum/admin_verb/set_server_fps/proc/fps_answered(datum/act/request/A)
+/datum/admin_verb/set_server_fps/proc/fps_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

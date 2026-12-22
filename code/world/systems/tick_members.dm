@@ -20,10 +20,10 @@ SYSTEM_DEF(projectile_steps)
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/projectile_steps, phase = KERNEL_PHASE_P, lane = LANE_URGENT)
 
-/datum/system/projectile_steps/proc/step_member(datum/member, dt)
-	var/obj/item/projectile/P = member
-	if(!istype(P))
+/datum/system/projectile_steps/proc/step_member(datum/member, dt as num) as null
+	if(!istype(member, /obj/item/projectile))
 		return
+	var/obj/item/projectile/P = member
 	if(P.projectile_step() == PROCESS_KILL)
 		kernel_leave(P)
 
@@ -38,10 +38,10 @@ SYSTEM_DEF(point_steps)
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/point_steps, phase = KERNEL_PHASE_P, lane = LANE_URGENT)
 
-/datum/system/point_steps/proc/step_member(datum/member, dt)
-	var/datum/point/vector/processed/V = member
-	if(!istype(V))
+/datum/system/point_steps/proc/step_member(datum/member, dt as num) as null
+	if(!istype(member, /datum/point/vector/processed))
 		return
+	var/datum/point/vector/processed/V = member
 	if(V.point_step() == PROCESS_KILL)
 		kernel_leave(V)
 
@@ -56,10 +56,10 @@ SYSTEM_DEF(throw_steps)
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/throw_steps, phase = KERNEL_PHASE_P, lane = LANE_URGENT)
 
-/datum/system/throw_steps/proc/step_member(datum/member, dt)
-	var/datum/thrownthing/T = member
-	if(!istype(T))
+/datum/system/throw_steps/proc/step_member(datum/member, dt as num) as null
+	if(!istype(member, /datum/thrownthing))
 		return
+	var/datum/thrownthing/T = member
 	if(T.throw_step() == PROCESS_KILL)
 		kernel_leave(T)
 
@@ -74,9 +74,9 @@ SYSTEM_DEF(status_priority)
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/status_priority, phase = KERNEL_PHASE_P, lane = LANE_URGENT)
 
-/datum/system/status_priority/proc/step_member(datum/member, dt)
-	var/datum/status_effect/E = member
-	if(istype(E))
+/datum/system/status_priority/proc/step_member(datum/member, dt as num) as null
+	if(istype(member, /datum/status_effect))
+		var/datum/status_effect/E = member
 		E.effect_step(STATUS_EFFECT_PRIORITY_STEP)
 
 /// Fast status effects (STATUS_EFFECT_FAST_PROCESS): every 0.2 s.
@@ -89,9 +89,9 @@ SYSTEM_DEF(status_fast)
 	. = ..()
 	. += work_every(STATUS_EFFECT_FAST_STEP, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/status_fast, phase = KERNEL_PHASE_P, lane = LANE_SIMULATION)
 
-/datum/system/status_fast/proc/step_member(datum/member, dt)
-	var/datum/status_effect/E = member
-	if(istype(E))
+/datum/system/status_fast/proc/step_member(datum/member, dt as num) as null
+	if(istype(member, /datum/status_effect))
+		var/datum/status_effect/E = member
 		E.effect_step(STATUS_EFFECT_FAST_STEP)
 
 /// Normal status effects (STATUS_EFFECT_NORMAL_PROCESS): every second.
@@ -104,7 +104,7 @@ SYSTEM_DEF(status_normal)
 	. = ..()
 	. += work_every(STATUS_EFFECT_NORMAL_STEP, PROC_REF(step_member), when_proc = PROC_REF(work_ready), members = /datum/system/status_normal, phase = KERNEL_PHASE_P, lane = LANE_SIMULATION)
 
-/datum/system/status_normal/proc/step_member(datum/member, dt)
+/datum/system/status_normal/proc/step_member(datum/member, dt as num) as null
 	var/datum/status_effect/E = member
 	if(istype(E))
 		E.effect_step(STATUS_EFFECT_NORMAL_STEP)

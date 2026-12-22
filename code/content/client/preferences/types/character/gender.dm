@@ -10,14 +10,14 @@
 	var/default_species = SPECIES_HUMAN as text
 
 /// FBP check
-/datum/preference/choiced/gender/proc/is_fbp(datum/preferences/preferences)
-	var/list/organ_data = preferences?.read_preference(/datum/preference/organ_data)
+/datum/preference/choiced/gender/proc/is_fbp(datum/preferences/preferences) as num
+	var/list/organ_data /*: list(text = text) */ = preferences?.read_preference(/datum/preference/organ_data)
 	if(!organ_data)
 		return FALSE
 	return organ_data[BP_TORSO] == "cyborg"
 
 /// Get the list of valid bio genders for the species
-/datum/preference/choiced/gender/proc/get_valid_biological_genders(datum/preferences/preferences)
+/datum/preference/choiced/gender/proc/get_valid_biological_genders(datum/preferences/preferences) as /list /*returns: list(text)*/
 	var/datum/species/S
 	var/species_name = preferences?.read_preference(/datum/preference/choiced/species)
 	if(species_name)
@@ -31,16 +31,16 @@
 	possible_genders |= NEUTER
 	return possible_genders
 
-/datum/preference/choiced/gender/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/gender/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/gender/apply_to_living(mob/living/target, value)
+/datum/preference/choiced/gender/apply_to_living(mob/living/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/gender/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/choiced/gender/apply_to_silicon(mob/living/silicon/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/gender/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/choiced/gender/apply_to_animal(mob/living/simple_mob/target, value /*: text|num|path */)
 	return
 
 /datum/preference/choiced/gender/biological
@@ -52,7 +52,7 @@ TYPE_TABLE(/datum/preference/choiced/gender/biological, pref_choices, list(MALE,
 /datum/preference/choiced/gender/biological/create_default_value()
 	return MALE
 
-/datum/preference/choiced/gender/biological/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/choiced/gender/biological/pref_deserialize(input /*: text|num|path */, datum/preferences/preferences)
 	var/list/valid_genders = get_valid_biological_genders(preferences)
 	return sanitize_inlist(input, valid_genders, pick(valid_genders))
 
@@ -64,7 +64,7 @@ TYPE_TABLE(/datum/preference/choiced/gender/identifying, pref_choices, list(MALE
 /datum/preference/choiced/gender/identifying/create_default_value()
 	return MALE
 
-/datum/preference/choiced/gender/identifying/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/choiced/gender/identifying/pref_deserialize(input /*: text|num|path */, datum/preferences/preferences)
 	// id_gender is merged into biological gender. We always return the
 	// biological value here so any reader of /datum/preference/choiced/gender/
 	// identifying sees the same value as biological. The savefile slot still

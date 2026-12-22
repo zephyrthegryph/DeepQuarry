@@ -14,25 +14,25 @@ FLOOR SAFES
 	anchored = TRUE
 	density = TRUE
 	var/open = 0 as num		//is the safe open?
-	var/tumbler_1_pos	//the tumbler position- from 0 to 72
-	var/tumbler_1_open	//the tumbler position to open at- 0 to 72
-	var/tumbler_2_pos
-	var/tumbler_2_open
+	var/tumbler_1_pos as num|null	//the tumbler position- from 0 to 72
+	var/tumbler_1_open	/* the tumbler position to open at- 0 to 72 */ //: num|null
+	var/tumbler_2_pos as num|null
+	var/tumbler_2_open //: num|null
 	var/dial = 0 as num		//where is the dial pointing?
 	var/space = 0 as num		//the combined w_class of everything in the safe
 	var/maxspace = 24 as num	//the maximum combined w_class of stuff in the safe
 
 
 /// Takes in the items lying on its turf, as space allows.
-/obj/structure/safe/proc/take_loose_items(datum/act/timer/A)
+/obj/structure/safe/proc/take_loose_items(datum/act/timer/A) as null
 	for(var/obj/item/I in contents_of(loc))
 		if(space >= maxspace)
 			return
 		if(I.w_class + space <= maxspace)
-			space += I.w_class
+			space += num_or_null(I.w_class)
 			I.forceMove(src)
 
-/obj/structure/safe/proc/check_unlocked(mob/user, canhear)
+/obj/structure/safe/proc/check_unlocked(mob/user, canhear as num) as num
 	if(user && canhear)
 		if(tumbler_1_pos == tumbler_1_open)
 			to_chat(user, span_notice("You hear a [pick("tonk", "krunk", "plunk")] from \the [src]."))
@@ -44,14 +44,14 @@ FLOOR SAFES
 	return 0
 
 
-/obj/structure/safe/proc/decrement(num)
+/obj/structure/safe/proc/decrement(num as num) as num
 	num -= 1
 	if(num < 0)
 		num = 71
 	return num
 
 
-/obj/structure/safe/proc/increment(num)
+/obj/structure/safe/proc/increment(num as num) as num
 	num += 1
 	if(num > 71)
 		num = 0
@@ -86,28 +86,28 @@ MSG_DEF_SELF(safe/not_human, "You can't work the dial.")
 MSG_DEF_SELF(safe/locked, "The lock is engaged!")
 
 /// Only a safe whose tumblers line up opens or closes.
-/obj/structure/safe/proc/lock_released(datum/act/op/A)
+/obj/structure/safe/proc/lock_released(datum/act/op/A) /*returns: path*/
 	return (tumbler_1_pos == tumbler_1_open && tumbler_2_pos == tumbler_2_open) ? null : MSG(safe/locked)
 
 /// Only a human works the dial.
-/obj/structure/safe/proc/user_is_human(datum/act/op/A)
+/obj/structure/safe/proc/user_is_human(datum/act/op/A) /*returns: path*/
 	return (ishuman(A.actor)) ? null : MSG(safe/not_human)
 
 /obj/structure/safe/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))|num) */ = list()
 	data["dial"] = dial
 	data["open"] = !!open
-	var/list/c = list()
+	var/list/c /*: list(list(text = null|num|text)) */ = list()
 	FOR_REAL_CONTENTS(var/obj/item/P, src)
 		c += list(list("ref" = handle_of(P), "name" = P.name))
 	data["contents"] = c
 	return data
 
-/obj/structure/safe/proc/ui_act_open(datum/act/op/A)
+/obj/structure/safe/proc/ui_act_open(datum/act/op/A) as num
 	set_open(!open)
 	return TRUE
 
-/obj/structure/safe/proc/ui_act_decrement(datum/act/op/A)
+/obj/structure/safe/proc/ui_act_decrement(datum/act/op/A) as num
 	var/mob/living/carbon/human/human_user = A.actor
 	var/canhear = 0
 	if(human_user.get_type_in_hands(/obj/item/clothing/accessory/stethoscope))
@@ -125,7 +125,7 @@ MSG_DEF_SELF(safe/locked, "The lock is engaged!")
 		check_unlocked(human_user, canhear)
 	return TRUE
 
-/obj/structure/safe/proc/ui_act_increment(datum/act/op/A)
+/obj/structure/safe/proc/ui_act_increment(datum/act/op/A) as num
 	var/mob/living/carbon/human/human_user = A.actor
 	var/canhear = 0
 	if(human_user.get_type_in_hands(/obj/item/clothing/accessory/stethoscope))
@@ -144,7 +144,7 @@ MSG_DEF_SELF(safe/locked, "The lock is engaged!")
 	return TRUE
 
 /// The window hands back one of the things it listed.
-/obj/structure/safe/proc/ui_act_retrieve(datum/act/op/A, ref)
+/obj/structure/safe/proc/ui_act_retrieve(datum/act/op/A, ref as text) as num
 	var/mob/living/carbon/human/human_user = A.actor
 	var/obj/item/P = ui_member(ref, contents_of(src), /obj/item)
 	if(open && P && in_range(src, human_user))
@@ -155,14 +155,14 @@ MSG_DEF_SELF(safe/locked, "The lock is engaged!")
 	return TRUE
 
 
-/obj/structure/safe/proc/interaction_item(datum/act/op/A)
+/obj/structure/safe/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(open)
 		if(I.w_class + space <= maxspace)
 			if(!own_bring_in(src, nameof(contents), I, null, user, TRUE, null, FALSE))
 				return OP_OK
-			space += I.w_class
+			space += num_or_null(I.w_class)
 			to_chat(user, span_notice("You put [I] in \the [src]."))
 			refresh_ui(src)
 		else
@@ -182,10 +182,12 @@ MSG_DEF_SELF(safe/locked, "The lock is engaged!")
 	plane = PLATING_PLANE
 	layer = ABOVE_UTILITY
 
-/obj/structure/safe/floor/proc/hide_under_mapped_floor()
-	var/turf/T = loc
-	if(istype(T) && !T.is_plating())
-		hide(1)
+/obj/structure/safe/floor/proc/hide_under_mapped_floor() as null
+	var/atom/container_atom = loc
+	if(istype(container_atom, /turf))
+		var/turf/T = container_atom
+		if(!T.is_plating())
+			hide(1)
 
 /obj/structure/safe/floor/hides_under_flooring()
 	return 1

@@ -11,13 +11,13 @@
 	offer_cooldown = 8 MINUTES
 	repeat_cooldown = 25 MINUTES
 
-/datum/contract_definition/social/program/opportunity/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/trigger_area = context?["trigger_area"]
 	if(trigger_area)
 		contract.description += " The originating report identifies [trigger_area]."
 
-/proc/opportunity_bound_values(list/context, field)
+/proc/opportunity_bound_values(list/context /*: list(text = json|path|/datum) */, field as text) as /list /*returns: list(text = json)*/
 	var/list/trigger_values = context?["trigger_values"]
 	var/list/values = trigger_values?[field]
 	return values?.Copy()
@@ -32,7 +32,7 @@
 	issuer_faction = REPUTATION_FACTION_NANOTRASEN
 	reward = 3200
 
-/datum/contract_definition/social/program/opportunity/grid_restoration/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/grid_restoration/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "grid_lead", "Grid restoration lead", "Coordinates generation, distribution, and repairs.", list(DEPARTMENT_ENGINEERING), 1, 4)
 	add_social_role(contract, "service_owner", "Affected service owner", "Provides access and confirms restored operation.", null, 1, 8)
@@ -51,7 +51,7 @@
 	issuer_faction = REPUTATION_FACTION_SOLGOV
 	reward = 3300
 
-/datum/contract_definition/social/program/opportunity/atmos_containment/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/atmos_containment/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "atmos_lead", "Containment lead", "Finds breaches and restores safe atmospheric service.", list(DEPARTMENT_ENGINEERING), 1, 4)
 	add_social_role(contract, "occupant", "Habitat representative", "Provides access and confirms the space is usable.", null, 1, 8)
@@ -70,7 +70,7 @@
 	issuer_faction = REPUTATION_FACTION_VEYMED
 	reward = 3100
 
-/datum/contract_definition/social/program/opportunity/clinical_aftercare/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/clinical_aftercare/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/list/subjects = opportunity_bound_values(context, "subject_id")
 	var/target = min(4, max(1, length(subjects)))
@@ -91,7 +91,7 @@
 	issuer_faction = REPUTATION_FACTION_ECLIPSE
 	reward = 3400
 
-/datum/contract_definition/social/program/opportunity/breakthrough_translation/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/breakthrough_translation/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "developer", "Equipment developer", "Builds and prices equipment using newly available technology.", list(DEPARTMENT_RESEARCH), 1, 5)
 	add_social_role(contract, "customer", "Operational customer", "Purchases equipment for a real station use.", null, 2, 8)
@@ -110,7 +110,7 @@
 	issuer_faction = REPUTATION_FACTION_SOLGOV
 	reward = 3000
 
-/datum/contract_definition/social/program/opportunity/case_review/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/case_review/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	var/list/records = opportunity_bound_values(context, "record_id")
 	var/target = min(4, max(1, length(records)))
@@ -131,7 +131,7 @@
 	issuer_faction = REPUTATION_FACTION_NANOTRASEN
 	reward = 3500
 
-/datum/contract_definition/social/program/opportunity/operational_dividend/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/opportunity/operational_dividend/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "executive", "Budget executive", "Sets allocations and accepts accountability for the closed cycle.", list(DEPARTMENT_COMMAND), 1, 2)
 	add_social_role(contract, "delegate", "Department delegate", "Represents workforce and operating requirements.", list(DEPARTMENT_ENGINEERING, DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_SECURITY, DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN, DEPARTMENT_SYNTHETIC), 3, 10)

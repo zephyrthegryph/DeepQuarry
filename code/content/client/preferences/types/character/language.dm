@@ -13,7 +13,7 @@
 /datum/preference/numeric/human/extra_languages/create_default_value()
 	return 0
 
-/datum/preference/numeric/human/extra_languages/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/human/extra_languages/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -25,7 +25,7 @@
 	maximum_value_length = MAX_NAME_LEN
 
 /datum/preference/text/human/preferred_language/create_default_value()
-	return "common"
+	return LANGUAGE_GALCOM
 
 /datum/preference/text/human/preferred_language/get_pref_choices(datum/preferences/preferences)
 	if(!GLOB.all_languages)
@@ -34,8 +34,8 @@
 	// species default plus everything in alternate_languages. The old "every
 	// language ever" list was overwhelming and let the player pick a tongue
 	// their character would never know.
-	var/list/out = list()
-	var/list/picked = preferences?.read_preference(/datum/preference/alternate_languages)
+	var/list/out /*: list(text) */ = list()
+	var/list/picked /*: list(text) */ = preferences?.read_preference(/datum/preference/alternate_languages)
 	if(islist(picked))
 		for(var/name in picked)
 			var/datum/language/L = GLOB.all_languages[name]
@@ -52,16 +52,17 @@
 	// Galactic Common as a universal fallback so the dropdown is never empty
 	// for a freshly-loaded character with no alternate_languages set.
 	if(!length(out))
-		var/datum/language/C = GLOB.all_languages["Galactic Common"]
+		var/datum/language/C = GLOB.all_languages[LANGUAGE_GALCOM]
 		if(istype(C))
 			out += C.name
 	return out
 
-/// A saved language this character does not know (the old "common" default, a removed alternate, a species change) falls back to the species' own.
-/datum/preference/text/human/preferred_language/sanitize(value, datum/preferences/preferences)
-	if(value in preferences.known_language_names())
+/// Preserve valid choices. Prefer Common when known, otherwise use the species language.
+/datum/preference/text/human/preferred_language/sanitize(value as text, datum/preferences/preferences)
+	var/list/known /*: list(text) */ = preferences.known_language_names()
+	if(value in known)
 		return value
-	return preferences.species_language_name()
+	return (LANGUAGE_GALCOM in known) ? LANGUAGE_GALCOM : preferences.species_language_name()
 
-/datum/preference/text/human/preferred_language/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/preferred_language/apply_to_human(mob/living/carbon/human/target, value as text)
 	return

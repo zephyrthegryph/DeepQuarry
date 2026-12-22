@@ -58,14 +58,14 @@
 /datum/unit_test/hc_computers/round3_requests_d/pandemic
 	abstract_type = /datum/unit_test/hc_computers/round3_requests_d/pandemic
 
-/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/clear_strain_archive(list/archive)
+/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/clear_strain_archive(list/archive) as null
 	for(var/key in archive)
 		var/datum/affliction/contagion/engineered/D = archive[key]
 		if(!QDELETED(D))
 			qdel(D)
 	archive.Cut()
 
-/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/loaded_console()
+/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/loaded_console() as /obj/machinery/computer/pandemic
 	var/list/archive = list()
 	set_global(nameof(GLOB.archive_diseases), archive)
 	defer_cleanup(src, PROC_REF(clear_strain_archive), archive)
@@ -81,7 +81,7 @@
 	TEST_ASSERT_EQUAL(C.get_virus_id_by_index(1), D.GetDiseaseID(), "the actual blood catalogue resolves the loaded real strain")
 	return C
 
-/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/request_actor()
+/datum/unit_test/hc_computers/round3_requests_d/pandemic/proc/request_actor() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human/round3_request_actor, hc_side())
 	H.enable_godmode()
 	return H

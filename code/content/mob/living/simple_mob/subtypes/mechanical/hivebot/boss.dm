@@ -37,7 +37,7 @@
 		L.taunt(src, TRUE)
 		L.apply_body_effect(/datum/body_effect/hivebot_weaken, 3 SECONDS)
 
-/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -48,7 +48,7 @@
 			launch_microsingularity(A)
 
 
-/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/launch_microsingularity(atom/target) as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% drops a ticking time bomb!")))
 
 	var/obj/item/grenade/G = new grenade_type(get_turf(src))
@@ -58,7 +58,7 @@
 		G.activate(src)
 
 	ai_busy_end()
-/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/launch_rockets(atom/target) as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% creates weak looking hivebots!")))
 
 	var/obj/item/grenade/G = new grenade_type2(get_turf(src))
@@ -68,7 +68,7 @@
 		G.activate(src)
 
 	ai_busy_end()
-/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/hivebot/precusor/chrono/proc/electric_defense(atom/target) as null
 	var/turf/T = get_turf(target)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% fires an energetic sphere into the air!")))
 	play_sfx(src, SFX_WEAPONS_LASER)
@@ -85,7 +85,7 @@
 	icon_state = "delivery"
 	item_state = "flashbang"
 	var/banglet = 0 as num
-	var/spawner_type = null // must be an object path
+	var/spawner_type = null /* must be an object path */ //: path|null
 	var/deliveryamt = 1 as num // amount of type to deliver
 
 /obj/item/grenade/spawnergrenade/detonate()

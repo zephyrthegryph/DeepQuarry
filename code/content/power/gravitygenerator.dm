@@ -1,6 +1,6 @@
 
 /// z-level (text) -> the slots of the generators serving it.
-GLOBAL_LIST_EMPTY(gravity_generators)
+GLOBAL_LIST_EMPTY(gravity_generators) //: list(text = list(num))
 
 //
 // Gravity Generator
@@ -45,49 +45,49 @@ CAPABILITIES(/obj/machinery/gravity_generator)
 	op("repair_wrench", tool(TOOL_WRENCH), label("Secure the plating"), wait(0), when_proc(PROC_REF(needs_wrench)), says(MSG(gravgen/secured)), then(PROC_REF(repair_finished)))
 
 /// The main part this part answers for (the main part answers for itself).
-/obj/machinery/gravity_generator/proc/grav_main()
+/obj/machinery/gravity_generator/proc/grav_main() as /obj/machinery/gravity_generator/main
 	return null
 
 /// The repair ladder's rung the generator is on, or null while it is whole.
-/obj/machinery/gravity_generator/proc/repair_rung()
+/obj/machinery/gravity_generator/proc/repair_rung() as num
 	var/obj/machinery/gravity_generator/main/M = grav_main()
 	if(!M || !M.broken_now())
 		return null
 	return M.broken_state
 
-/obj/machinery/gravity_generator/proc/needs_screws(datum/act/A)
+/obj/machinery/gravity_generator/proc/needs_screws(datum/act/A) as num
 	return repair_rung() == GRAV_NEEDS_SCREWDRIVER
 
-/obj/machinery/gravity_generator/proc/needs_welding(datum/act/A)
+/obj/machinery/gravity_generator/proc/needs_welding(datum/act/A) as num
 	return repair_rung() == GRAV_NEEDS_WELDING
 
-/obj/machinery/gravity_generator/proc/needs_plasteel(datum/act/A)
+/obj/machinery/gravity_generator/proc/needs_plasteel(datum/act/A) as num
 	return repair_rung() == GRAV_NEEDS_PLASTEEL
 
-/obj/machinery/gravity_generator/proc/needs_wrench(datum/act/A)
+/obj/machinery/gravity_generator/proc/needs_wrench(datum/act/A) as num
 	return repair_rung() == GRAV_NEEDS_WRENCH
 
 /// A rung of the repair done.
-/obj/machinery/gravity_generator/proc/repair_stepped(datum/act/op/A)
+/obj/machinery/gravity_generator/proc/repair_stepped(datum/act/op/A) as num
 	var/obj/machinery/gravity_generator/main/M = grav_main()
 	M.set_broken_condition(M.broken_state + 1)
 	play_sfx(src, SFX_MACHINES_CLICK, 1.5)
 	return OP_OK
 
 /// The last rung: the generator is whole again.
-/obj/machinery/gravity_generator/proc/repair_finished(datum/act/op/A)
+/obj/machinery/gravity_generator/proc/repair_finished(datum/act/op/A) as num
 	var/obj/machinery/gravity_generator/main/M = grav_main()
 	M.atom_fix()
 	return OP_OK
 
 /// Very sturdy: only a devastating blast breaks it, and nothing else of a blast lands.
-/obj/machinery/gravity_generator/proc/gravgen_blast_break(datum/act/hit/explosion/A)
+/obj/machinery/gravity_generator/proc/gravgen_blast_break(datum/act/hit/explosion/A) as num
 	if(A.packet.severity == 1)
 		atom_break()
 	return TRUE
 
 /// A blob sometimes breaks it, and does nothing else to it.
-/obj/machinery/gravity_generator/proc/gravgen_blob_break(datum/act/hit/blob/A)
+/obj/machinery/gravity_generator/proc/gravgen_blob_break(datum/act/hit/blob/A) as num
 	if(prob(20))
 		atom_break()
 	return TRUE
@@ -96,16 +96,16 @@ CAPABILITIES(/obj/machinery/gravity_generator)
 	..()
 	look.state("[get_status()]_[sprite_number]")
 
-/obj/machinery/gravity_generator/proc/get_status()
+/obj/machinery/gravity_generator/proc/get_status() as text
 	return "off"
 
 // You aren't allowed to move.
-/obj/machinery/gravity_generator/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/gravity_generator/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	spent(src)
 
 // a broken part takes the whole generator down.
-/obj/machinery/gravity_generator/part/on_destroy(force)
+/obj/machinery/gravity_generator/part/on_destroy(force as num)
 	if(!QDELETED(main_part))
 		destroyed(main_part)
 	// Deleting a part destroys the live generator; it is not a damage event on
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/gravity_generator)
 
 /obj/machinery/gravity_generator/part
 	/// The charge overlay the main part shows on this, its middle part.
-	var/shown_overlay
+	var/shown_overlay as text|null
 
 
 CAPABILITIES(/obj/machinery/gravity_generator/part)
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	return main_part
 
 /// A hand on a part opens the generator's window.
-/obj/machinery/gravity_generator/part/proc/forward_hand(datum/act/op/A)
+/obj/machinery/gravity_generator/part/proc/forward_hand(datum/act/op/A) as num
 	if(main_part)
 		perform_op(A.actor, main_part, "ui_open")
 	return OP_OK
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	return main_part?.get_status()
 
 /// A broken part breaks the generator it belongs to.
-/obj/machinery/gravity_generator/part/proc/part_broken(datum/act/A)
+/obj/machinery/gravity_generator/part/proc/part_broken(datum/notice/machinery_broken/A) as null
 	var/datum/notice/machinery_broken/N = A
 	if(!QDELETED(main_part) && !main_part.broken_now())
 		main_part.atom_break(N.damage_flag)
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	current_overlay = "activated"
 
 /// Declared setup: prepare station parts, after the complete parent chain.
-/obj/machinery/gravity_generator/main/station/proc/prepare_station_parts()
+/obj/machinery/gravity_generator/main/station/proc/prepare_station_parts() as null
 	setup_parts()
 	var/obj/machinery/gravity_generator/part/M = middle
 	if(istype(M))
@@ -187,10 +187,10 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 	var/list/obj/machinery/gravity_generator/part/parts
 	var/tmp/obj/middle
 	var/charge_count = 100 as num
-	var/current_overlay = null
+	var/current_overlay = null as text|null
 	var/broken_state = 0 as num
-	var/list/levels
-	var/list/areas
+	var/list/levels //: list(num|text)
+	var/list/areas //: list(/area)
 	/// GRAVGEN_IDLE, GRAVGEN_UP or GRAVGEN_DOWN: spinning up or down (spin_step()) or settled.
 	var/charging_state = GRAVGEN_IDLE as num
 
@@ -198,6 +198,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/part)
 // The main part: its window and breaker, its eight parts (owned), and its spin (spin_step(), every machine service interval while it spins
 // and is whole).
 CAPABILITIES(/obj/machinery/gravity_generator/main)
+	registry(REGISTRY_GRAVITY_GENERATORS, by = REG_Z | REG_AREA)
 	on_notice(/datum/notice/machinery_broken, then(PROC_REF(main_broken)))
 	configure(uses_power(idle = 0, active = 30000, channel = ENVIRON))
 	after_init(0, then(PROC_REF(find_levels)))
@@ -213,11 +214,11 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 	return src
 
 /// Spinning up or down, and whole (a broken generator doesn't spin; operable() would also stop the spin-down on power loss).
-/obj/machinery/gravity_generator/main/proc/spinning(datum/act/A)
+/obj/machinery/gravity_generator/main/proc/spinning(datum/act/A) as num
 	return charging_state != GRAVGEN_IDLE && !broken_now()
 
 /// The charge overlay on the middle part.
-/obj/machinery/gravity_generator/main/proc/set_charge_overlay(overlay_state)
+/obj/machinery/gravity_generator/main/proc/set_charge_overlay(overlay_state as text) as null
 	if(overlay_state == current_overlay)
 		return
 	set_current_overlay(overlay_state)
@@ -226,12 +227,12 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		M.set_shown_overlay(overlay_state)
 
 /// Finds its levels and areas, once the overmap sectors exist.
-/obj/machinery/gravity_generator/main/proc/find_levels(datum/act/A) //Needs to happen after overmap sectors are initialized so we can figure out where we are
+/obj/machinery/gravity_generator/main/proc/find_levels(datum/act/A) as null //Needs to happen after overmap sectors are initialized so we can figure out where we are
 	update_list()
 	update_areas()
 
 // gravity goes off on its levels; its owned parts go with it.
-/obj/machinery/gravity_generator/main/on_destroy(force)
+/obj/machinery/gravity_generator/main/on_destroy(force as num)
 	investigate_log("was destroyed!", "gravity")
 	set_on(FALSE)
 	// The level index uses the power mode, so remove this generator before
@@ -242,10 +243,10 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		update_gravity(FALSE)
 	..() // its parts (owned) are destroyed with it
 
-/obj/machinery/gravity_generator/main/proc/setup_parts()
+/obj/machinery/gravity_generator/main/proc/setup_parts() as null
 	var/turf/our_turf = get_turf(src)
 	// 9x9 block obtained from the bottom middle of the block
-	var/list/spawn_turfs = block(locate(our_turf.x - 1, our_turf.y + 2, our_turf.z), locate(our_turf.x + 1, our_turf.y, our_turf.z))
+	var/list/spawn_turfs /*: list(/turf) */ = block(locate(our_turf.x - 1, our_turf.y + 2, our_turf.z), locate(our_turf.x + 1, our_turf.y, our_turf.z))
 	var/count = 10
 	for(var/turf/T in spawn_turfs)
 		count--
@@ -262,11 +263,11 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		rel_set(part, nameof(part.main_part), src)
 		rel_add(src, nameof(parts), part)
 
-/obj/machinery/gravity_generator/main/proc/connected_parts()
+/obj/machinery/gravity_generator/main/proc/connected_parts() as num
 	return length(parts) == 8
 
 /// The generator breaking takes its parts with it and shuts gravity down.
-/obj/machinery/gravity_generator/main/proc/main_broken(datum/act/A)
+/obj/machinery/gravity_generator/main/proc/main_broken(datum/notice/machinery_broken/A) as null
 	var/datum/notice/machinery_broken/N = A
 	for(var/obj/machinery/gravity_generator/M in parts)
 		if(!M.broken_now())
@@ -292,13 +293,13 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 
 // Fixing the gravity generator.
 /obj/machinery/gravity_generator/main/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["breaker"] = breaker
 	data["charge_count"] = charge_count
 	data["charging_state"] = charging_state
 	return data
 
-/obj/machinery/gravity_generator/main/proc/ui_act_gentoggle(datum/act/op/A)
+/obj/machinery/gravity_generator/main/proc/ui_act_gentoggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_breaker(!breaker)
 	investigate_log("was toggled [breaker ? span_green("ON") : span_red("OFF")] by [key_name(user)].", "gravity")
@@ -318,7 +319,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 	return on || charging_state != GRAVGEN_IDLE ? "on" : "off"
 
 // Set the charging state based on power/breaker.
-/obj/machinery/gravity_generator/main/proc/set_power()
+/obj/machinery/gravity_generator/main/proc/set_power() as null
 	var/new_state = FALSE
 	if(!operable() || !breaker)
 		new_state = FALSE
@@ -342,7 +343,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 	investigate_log("is now [charging_state == GRAVGEN_UP ? "charging" : "discharging"].", "gravity")
 
 // Set the state of the gravity.
-/obj/machinery/gravity_generator/main/proc/set_gravity_state(new_state)
+/obj/machinery/gravity_generator/main/proc/set_gravity_state(new_state as num) as null
 	set_charging_state(GRAVGEN_IDLE)
 	set_use_power(new_state ? USE_POWER_ACTIVE : USE_POWER_IDLE)
 
@@ -369,7 +370,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 // Charge/Discharge and turn on/off gravity when you reach 0/100 percent.
 // Also emit radiation and handle the overlays.
 /// Spins up or down while charging (its every(), gated on spinning()).
-/obj/machinery/gravity_generator/main/proc/spin_step(datum/act/timer/A)
+/obj/machinery/gravity_generator/main/proc/spin_step(datum/act/timer/A) as null
 	if(charging_state != GRAVGEN_IDLE)
 		if(charging_state == GRAVGEN_UP && charge_count >= 100)
 			set_gravity_state(1)
@@ -402,7 +403,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 
 			set_charge_overlay(overlay_state)
 
-/obj/machinery/gravity_generator/main/proc/pulse_radiation()
+/obj/machinery/gravity_generator/main/proc/pulse_radiation() as null
 	radiation_pulse(
 		src,
 		max_range = 7,
@@ -412,12 +413,12 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		strength = charge_count * 2
 	)
 
-/obj/machinery/gravity_generator/main/proc/update_gravity(on)
+/obj/machinery/gravity_generator/main/proc/update_gravity(on as num) as null
 	for(var/area/A in src.areas)
 		A.gravitychange(on)
 
 // Shake everyone on the z level to let them know that gravity was enagaged/disenagaged.
-/obj/machinery/gravity_generator/main/proc/shake_everyone()
+/obj/machinery/gravity_generator/main/proc/shake_everyone() as null
 	var/sound/alert_sound = sound('sound/effects/alert.ogg')
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!(M.z in levels))
@@ -426,7 +427,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		shake_camera(M, 15, 1)
 		M.playsound_local(src, null, 50, 1, 0.5, S = alert_sound)
 
-/obj/machinery/gravity_generator/main/proc/gravity_in_level()
+/obj/machinery/gravity_generator/main/proc/gravity_in_level() as num
 	var/my_z = get_z(src)
 	if(!my_z)
 		return FALSE
@@ -434,7 +435,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		return length(GLOB.gravity_generators["[my_z]"])
 	return FALSE
 
-/obj/machinery/gravity_generator/main/proc/update_list()
+/obj/machinery/gravity_generator/main/proc/update_list() as null
 	LAZYCLEARLIST(levels)
 	var/my_z = get_z(src)
 
@@ -456,7 +457,7 @@ CAPABILITIES(/obj/machinery/gravity_generator/main)
 		else
 			GLOB.gravity_generators["[z]"] -= SLOT_KNOWN(src)
 
-/obj/machinery/gravity_generator/main/proc/update_areas()
+/obj/machinery/gravity_generator/main/proc/update_areas() as null
 	LAZYCLEARLIST(areas)
 	for(var/type, area in GLOB.areas_by_type)
 		var/area/A = area

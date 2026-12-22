@@ -36,7 +36,7 @@
 /datum/body_effect/ambush/on_start(mob/living/L)
 	L.set_alpha_source(SRC_ALPHA_AMBUSH, 30/255)
 
-/datum/body_effect/ambush/on_end(mob/living/L, expired)
+/datum/body_effect/ambush/on_end(mob/living/L, expired as num)
 	L.clear_alpha_source(SRC_ALPHA_AMBUSH)
 
 ////////// On-hit
@@ -67,7 +67,7 @@
 	mob_overlay_state = "cult_aura"
 
 /datum/body_effect/repair_aura/on_tick(mob/living/L)
-	for(var/mob/living/simple_mob/construct/T in view(4,L))
+	for(var/mob/living/simple_mob/construct/T in exterior_seen(4,L))
 		T.occult_mend(rand(10,15), rand(10,15))
 
 /datum/body_effect/agonize //This effect is used in an aura spell.
@@ -185,7 +185,7 @@
 /// Supernatural mending knits flesh and metal alike: it applies both the
 /// organic and the synthetic repair mechanism, and the body uses whichever
 /// matches each part.
-/mob/living/proc/occult_mend(physical, thermal)
+/mob/living/proc/occult_mend(physical as num, thermal as num) as null
 	if(physical)
 		mend(TREAT_TISSUE_REPAIR, physical)
 		mend(TREAT_PLATING_REPAIR, physical)

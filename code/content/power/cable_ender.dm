@@ -12,9 +12,9 @@
 	plane = PLATING_PLANE
 	layer = PIPES_LAYER - 0.05 //Just below pipes
 	color = null
-	var/id = null
+	var/id = null as text|null
 
-/obj/structure/cable/ender/get_connections(powernetless_only = 0)
+/obj/structure/cable/ender/get_connections(powernetless_only = 0 as num)
 	. = ..() // Do the normal stuff
 	if(id)
 		for(var/obj/structure/cable/ender/target in REGISTRY_MEMBERS(REGISTRY_CABLES))
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/structure/cable/ender)
 	op("ender_interaction_item", item(/obj/item), then(PROC_REF(ender_interaction_item)))
 
 /// Old attackby.
-/obj/structure/cable/ender/proc/ender_interaction_item(datum/act/op/A)
+/obj/structure/cable/ender/proc/ender_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	src.add_fingerprint(user)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/structure/cable/ender)
 
 // Because they cannot be rebuilt, they are hard to destroy
 
-GLOBAL_LIST_EMPTY(cable_ender_link_ids)
+GLOBAL_LIST_EMPTY(cable_ender_link_ids) //: list(text = num)
 
 /obj/structure/cable/ender/power_link_id()
 	if(!id)
@@ -56,8 +56,10 @@ GLOBAL_LIST_EMPTY(cable_ender_link_ids)
 		GLOB.cable_ender_link_ids["[id]"] = link
 	return link
 
-/// The plug's ordinary cable end faces into its own grid. Only its remote end
-/// changes when the ship docks, so all local nodes retain their native IDs.
+/// The plug's ordinary cable end faces into its own grid. Its contact end is
+/// joined only by the dock: the native dock transaction (`set_ship_links`)
+/// pairs a plug and a socket that meet across a docked face and removes the
+/// pair on undock. Nothing in DM switches the connection.
 /obj/structure/cable/ender/berth
 	name = "shore power socket"
 	desc = "A docking contact. The matching ship plug connects when the berth is occupied."
@@ -67,9 +69,12 @@ GLOBAL_LIST_EMPTY(cable_ender_link_ids)
 	name = "shore power plug"
 	icon_state = "0-2"
 
-/obj/structure/cable/ender/berth/proc/connect_berth(tag)
-	var/connection = tag ? "shore:[tag]" : null
-	if(id == connection)
-		return
-	id = connection
-	power_register()
+/// A shore contact is a link group of its own (nothing joins it remotely),
+/// which marks it as a contact for the dock's pairing.
+/obj/structure/cable/ender/berth/power_link_id()
+	var/key = "shore contact [REF(src)]"
+	var/link = GLOB.cable_ender_link_ids[key]
+	if(!link)
+		link = length(GLOB.cable_ender_link_ids) + 1
+		GLOB.cable_ender_link_ids[key] = link
+	return link

@@ -26,13 +26,13 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 /obj/effect/abstract/particle_holder/var/particle_path = /particles/smoke //: path
 
 /// A holder made with no loc is deleted (the first setup hook).
-/obj/effect/abstract/particle_holder/proc/require_loc(mapload)
+/obj/effect/abstract/particle_holder/proc/require_loc(mapload as num) as num
 	if(!loc)
 		stack_trace("particle holder was created with no loc!")
 		return INITIALIZE_HINT_QDEL
 
 /// The holder leaves the map for its parent's vis_contents and makes its particles (setup hook; not run for a discarded holder).
-/obj/effect/abstract/particle_holder/proc/attach_to_parent()
+/obj/effect/abstract/particle_holder/proc/attach_to_parent() as null
 	if(loc.plane == TURF_PLANE)
 		vis_flags &= ~VIS_INHERIT_PLANE // don't yoink the floor plane. we'll just sit on game plane, it's fine
 
@@ -51,20 +51,19 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 
 
 /// Non movables don't delete contents on destroy, so we gotta do this
-/obj/effect/abstract/particle_holder/proc/parent_deleted(datum/act/notice/A)
+/obj/effect/abstract/particle_holder/proc/parent_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	consume(src)
 
 /// Hooked on the parent's moved event.
-/obj/effect/abstract/particle_holder/proc/on_parent_moved(datum/act/notice/A)
+/obj/effect/abstract/particle_holder/proc/on_parent_moved(datum/notice/moved/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/movable/attached = A.target
-	var/datum/notice/moved/event = A
-	on_move(attached, event.old_loc, event.direction)
+	on_move(attached, A.old_loc, A.direction)
 
 /// called when a parent that's been hooked into this moves
 /// does a variety of checks to ensure overrides work out properly
-/obj/effect/abstract/particle_holder/proc/on_move(atom/movable/attached, atom/oldloc, direction)
+/obj/effect/abstract/particle_holder/proc/on_move(atom/movable/attached, atom/oldloc, direction as num) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	if(!(particle_flags & PARTICLE_ATTACH_MOB))
@@ -81,7 +80,7 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 		vis_add(particle_mob, src)
 
 /// Sets the particles position to the passed coordinates
-/obj/effect/abstract/particle_holder/proc/set_particle_position(x = 0, y = 0, z = 0)
+/obj/effect/abstract/particle_holder/proc/set_particle_position(x = 0 as num, y = 0 as num, z = 0 as num) as null
 	particles.position = list(x, y, z)
 
 /// Relation view: parent (reads null once it is gone).
@@ -89,5 +88,5 @@ CAPABILITIES(/obj/effect/abstract/particle_holder)
 	return parent
 
 /// Shows the particles through the parent (vis_contents lives on /turf and /atom/movable; vis_add() picks the kind).
-/obj/effect/abstract/particle_holder/proc/show_on_parent(datum/act/timer/A)
+/obj/effect/abstract/particle_holder/proc/show_on_parent(datum/act/timer/A) as null
 	vis_add(get_parent(), src)

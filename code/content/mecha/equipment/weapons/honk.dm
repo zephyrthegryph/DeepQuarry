@@ -7,7 +7,7 @@
 
 	equip_type = EQUIP_SPECIAL
 
-/obj/item/mecha_parts/mecha_equipment/weapon/honker/action(target)
+/obj/item/mecha_parts/mecha_equipment/weapon/honker/action(target /*: /atom */)
 	if(!chassis)
 		return 0
 	if(energy_drain && chassis.get_charge() < energy_drain)

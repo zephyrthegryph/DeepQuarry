@@ -1,7 +1,7 @@
 // The ghost panel (code/content/mob/dead/observer/ghost_panel.dm): the Ghost tab's verbs are one window now.
 
 /// The panel for a ghost standing on the test floor.
-/datum/unit_test/proc/ghost_panel_for(mob/observer/dead/ghost)
+/datum/unit_test/proc/ghost_panel_for(mob/observer/dead/ghost) as /datum/ghost_panel
 	return new /datum/ghost_panel(ghost)
 
 /// Every ghost command is a row of the window: all the actions in their groups and all the toggles.
@@ -24,7 +24,7 @@
 		toggle_ids[toggle["id"]] = TRUE
 	TEST_ASSERT(!toggle_ids["toggle_inquisition"], "plain clicks cannot be redirected to Inspect")
 	TEST_ASSERT(!panel.run_action(ghost, "toggle_inquisition"), "stale clients cannot re-enable plain-click Inspect")
-	for(var/id in list(GHOST_SET_MEDHUD, GHOST_SET_SECHUD, GHOST_SET_ANTAGHUD, GHOST_SET_INTERACTIONS, GHOST_SET_VISIBILITY,
+	for(var/id in list(GHOST_SET_SPEED, GHOST_SET_MEDHUD, GHOST_SET_SECHUD, GHOST_SET_ANTAGHUD, GHOST_SET_INTERACTIONS, GHOST_SET_VISIBILITY,
 			GHOST_SET_ANONSAY, GHOST_SET_GHOSTSEE, GHOST_SET_DARKNESS))
 		TEST_ASSERT(toggle_ids[id], "the window offers the setting [id]")
 	var/list/reenter

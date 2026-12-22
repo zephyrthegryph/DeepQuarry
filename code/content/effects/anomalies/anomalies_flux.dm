@@ -7,21 +7,21 @@
 	var/shockdamage = 20 as num
 	var/emp_zap = FLUX_EMP as num
 
-/obj/effect/anomaly/flux/proc/start_flux_filters()
+/obj/effect/anomaly/flux/proc/start_flux_filters() as null
 	apply_wibbly_filters(src)
 
 /obj/effect/anomaly/flux/anomalyEffect()
 	..()
 	canshock = TRUE
-	for(var/mob/living/M in range(0, src))
+	for(var/mob/living/M in exterior_range(0, src))
 		mobShock(M)
 
-/obj/effect/anomaly/flux/Crossed(atom/movable/AM, oldloc)
+/obj/effect/anomaly/flux/Crossed(atom/movable/AM, oldloc /*: /atom */)
 	. = ..()
 	on_entered(loc, AM)
 
 /// Something entered our turf: Crossed().
-/obj/effect/anomaly/flux/proc/on_entered(datum/source, atom/movable/AM)
+/obj/effect/anomaly/flux/proc/on_entered(datum/source, atom/movable/AM) as null
 	mobShock(AM)
 
 /obj/effect/anomaly/flux/Bump(atom/A)
@@ -35,18 +35,18 @@ CAPABILITIES(/obj/effect/anomaly/flux)
 	op("flux_shock_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT), label("Touch"), then(PROC_REF(interaction_flux_shock)))
 
 /// Something walked into it (the bump action's notice).
-/obj/effect/anomaly/flux/proc/bumped_into(datum/act/A)
+/obj/effect/anomaly/flux/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	mobShock(AM)
 
 /// Old attack_hand and attackby: touching the flux anomaly, bare or with an item, shocks you; the touch carries on.
-/obj/effect/anomaly/flux/proc/interaction_flux_shock(datum/act/op/A)
+/obj/effect/anomaly/flux/proc/interaction_flux_shock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	mobShock(user)
 	return OP_DECLINE
 
-/obj/effect/anomaly/flux/proc/mobShock(mob/living/M)
+/obj/effect/anomaly/flux/proc/mobShock(mob/living/M) as null
 	if(canshock && istype(M) && !M.is_incorporeal())
 		canshock = FALSE
 		M.electrocute_act(shockdamage, name)
@@ -80,6 +80,6 @@ CAPABILITIES(/obj/effect/anomaly/flux)
 			tesla_zap(src, 4, 1000, FALSE, TRUE, current_jumps = 1)
 			after(src, 3 SECONDS, PROC_REF(highSevPulse))
 
-/obj/effect/anomaly/flux/proc/highSevPulse(power, explosive, current_jumps)
+/obj/effect/anomaly/flux/proc/highSevPulse(power, explosive, current_jumps as num) as null
 	tesla_zap(src, 4, 1250, FALSE, FALSE, current_jumps = 1)
 	after(src, 3 SECONDS, GLOBAL_PROC_REF(tesla_zap), with = list(src, 4, 1500, FALSE, FALSE))

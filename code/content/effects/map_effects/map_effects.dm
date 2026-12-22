@@ -31,18 +31,18 @@ CAPABILITIES(/obj/effect/map_effect/interval)
 	every(PROC_REF(interval_delay), then(PROC_REF(interval_fire)), when = STAT_RELEVANCE)
 
 // Override this for the specific thing to do.
-/obj/effect/map_effect/interval/proc/trigger()
+/obj/effect/map_effect/interval/proc/trigger() as null
 	return
 
 /// The deciseconds to the next trigger.
-/obj/effect/map_effect/interval/proc/interval_delay(datum/act/A)
+/obj/effect/map_effect/interval/proc/interval_delay(datum/act/A) as num
 	return rand(interval_lower_bound, interval_upper_bound)
 
-/obj/effect/map_effect/interval/proc/interval_fire(datum/act/A)
+/obj/effect/map_effect/interval/proc/interval_fire(datum/act/A) as null
 	trigger()
 
 // Helper proc to optimize the use of effects by making sure they do not run if nobody is around to perceive it.
-/proc/check_for_player_proximity(atom/proximity_to, radius = 12, ignore_ghosts = FALSE, ignore_afk = TRUE)
+/proc/check_for_player_proximity(atom/proximity_to, radius = 12 as num, ignore_ghosts = FALSE as num, ignore_afk = TRUE as num) as num
 	if(!proximity_to)
 		return FALSE
 
@@ -52,6 +52,6 @@ CAPABILITIES(/obj/effect/map_effect/interval)
 			continue
 		if(ignore_afk && M.client && M.client.is_afk(5 MINUTES))
 			continue
-		if(M.z == proximity_to.z && get_dist(M, proximity_to) <= radius)
+		if(exterior_deck_within(M, proximity_to, radius))
 			return TRUE
 	return FALSE

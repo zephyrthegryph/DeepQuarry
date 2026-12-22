@@ -31,7 +31,7 @@
 	parent_type = /datum/capability
 
 /// CAPABILITY_TYPE(mirror_plating, CAP_E0_MIRROR, /datum/capability/mirror, key = NONE, stacks = BEST(reflect_chance), reflect_chance = 30)
-CAPABILITY_TYPE(e0_mirror_plating, CAP_E0_MIRROR, /datum/e0_cap/mirror, key = NONE, stacks = BEST(reflect_chance), reflect_chance = 30)
+CAPABILITY_TYPE(e0_mirror_plating, CAP_E0_MIRROR, /datum/e0_cap/mirror, key = NONE, stacks = BEST(reflect_chance), reflect_chance /*: num */ = 30)
 /datum/e0_cap/mirror
 
 /// The mirror's hooks: a projectile hit is taken over with probability reflect_chance (one roll, drawn by the winning activation only).
@@ -39,7 +39,7 @@ CAPABILITY_TYPE(e0_mirror_plating, CAP_E0_MIRROR, /datum/e0_cap/mirror, key = NO
 	return list(extend(/datum/act/hit/projectile, instead(chance(reflect_chance), then(CAP_PROC(reflect)))))
 
 /// The reflect handler: records the winning activation's source on the wearer (proof 2).
-/datum/e0_cap/mirror/proc/reflect(datum/act/A)
+/datum/e0_cap/mirror/proc/reflect(datum/act/A) as null
 	var/mob/living/simple_mob/e0_fixture/wearer = A.holder
 	wearer.last_reflect_source = A.source
 
@@ -48,7 +48,7 @@ MSG_DEF_SELF(phase/phased, "You are phased out: you can act only through your ab
 /// The CAPABILITY_TYPE(phase_shift, CAP_PHASE_SHIFT, ...) of 16.9: an ability (menu() ops "phase_shift.shift" and "phase_shift.unshift")
 /// that grants the phased capability on its own holder (density, invisibility, acts_via, every(1 SECOND) energy drain). The constructor is
 /// e0_phase_shift (the final name is the shadekin's, phase 2); prefix = keeps the op keys the doc's.
-CAPABILITY_TYPE(e0_phase_shift, CAP_PHASE_SHIFT, /datum/e0_cap/phase_shift, key = NONE, prefix = "phase_shift", cost = 50)
+CAPABILITY_TYPE(e0_phase_shift, CAP_PHASE_SHIFT, /datum/e0_cap/phase_shift, key = NONE, prefix = "phase_shift", cost /*: num */ = 50)
 /datum/e0_cap/phase_shift
 
 /datum/e0_cap/phase_shift/entries()
@@ -56,14 +56,14 @@ CAPABILITY_TYPE(e0_phase_shift, CAP_PHASE_SHIFT, /datum/e0_cap/phase_shift, key 
 		op("shift", label("Phase shift"), menu(button = "phase_shift", bind = "shift+f"), 			when(not(proc_value(CAP_PROC(is_phased)))), 			costs(RES_DARK_ENERGY, cost), 			grants(/datum/e0_cap/phased, on = ON_HOLDER)), // the grant lands on the op's own holder, so its source is this activation: it ends with the ability
 		op("unshift", label("Phase back in"), menu(button = "phase_shift", bind = "shift+f"), 			when_proc(CAP_PROC(is_phased)), 			then(CAP_PROC(shift_back))))
 
-/datum/e0_cap/phase_shift/proc/is_phased(datum/act/A)
+/datum/e0_cap/phase_shift/proc/is_phased(datum/act/A) as num
 	return granted(A.holder, /datum/e0_cap/phased)
 
-/datum/e0_cap/phase_shift/proc/shift_back(datum/act/A)
+/datum/e0_cap/phase_shift/proc/shift_back(datum/act/A) as null
 	revoke(A.holder, /datum/e0_cap/phased, source = A.activation) // the same source grants() used
 
 /// CAPABILITY_TYPE(phased, CAP_PHASED, /datum/capability/phased, key = NONE, drain = 1): density, invisibility, acts_via, every(1 SECOND).
-CAPABILITY_TYPE(e0_phased, CAP_PHASED, /datum/e0_cap/phased, key = NONE, prefix = "phased", drain = 1)
+CAPABILITY_TYPE(e0_phased, CAP_PHASED, /datum/e0_cap/phased, key = NONE, prefix = "phased", drain /*: num */ = 1)
 /datum/e0_cap/phased
 
 /datum/e0_cap/phased/entries()
@@ -75,7 +75,7 @@ CAPABILITY_TYPE(e0_phased, CAP_PHASED, /datum/e0_cap/phased, key = NONE, prefix 
 
 /// A per-second drain that takes its energy in whole steps; when there is none it forces the unshift through the button's own op, whose
 /// revoke ends the activation that owns this handler (the handler finishes first, nothing of it runs again).
-/datum/e0_cap/phased/proc/drain_energy(datum/act/timer/A)
+/datum/e0_cap/phased/proc/drain_energy(datum/act/timer/A) as null
 	var/mob/living/simple_mob/e0_fixture/H = A.holder
 	var/wanted = ceil(drain * A.dt / (1 SECOND))
 	if(res_spend(H, RES_DARK_ENERGY, wanted) < wanted)
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/e0_species/shifter)
 	var/datum/e0_species/species
 	var/dark_energy = 100
 	/// Written by the reflect handler of the test-only mirror capability: the winning activation source.
-	var/last_reflect_source
+	var/last_reflect_source //: /atom|null
 
 CAPABILITIES(/mob/living/simple_mob/e0_fixture)
 	ref_one(nameof(species), /datum/e0_species)
@@ -117,7 +117,7 @@ CAPABILITIES(/mob/living/simple_mob/e0_fixture)
 
 /// Delivers one beam hit to this mob as a world action: ACT_ATTEMPT(src, hit_projectile, packet), act_done(). Returns the act's
 /// outcome (null when the hit was refused or taken over). The mirror's reflect handler runs inside ACT_ATTEMPT.
-/mob/living/simple_mob/e0_fixture/proc/e0_beam_hit()
+/mob/living/simple_mob/e0_fixture/proc/e0_beam_hit() as num
 	var/datum/act/hit/projectile/H = ACT_ATTEMPT(src, hit_projectile, null)
 	if(ACT_REFUSED_BY(H))
 		return null
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/e0_fixture/door)
 	name = "e0 library terminal"
 	var/selected_id = 0 //: int min 0 default 0 checked
 	/// The id the print op's then() read through A.captured(nameof(selected_id)) (written by the handler), and what it logged.
-	var/printed_id
+	var/printed_id //: num|text|null
 
 
 MSG_DEF_SELF(library/nothing_selected, "Nothing is selected.")
@@ -179,11 +179,11 @@ CAPABILITIES(/obj/e0_fixture/library)
 	op("print", ui_act(), needs(req_is(nameof(selected_id), because = MSG(library/nothing_selected))),
 		confirms("Print the selected book?"), captures(nameof(selected_id)), then(PROC_REF(print_book)), logs(LOG_GAME))
 
-/obj/e0_fixture/library/proc/select_row(datum/act/op/A, id)
+/obj/e0_fixture/library/proc/select_row(datum/act/op/A, id) as num
 	set_selected_id(id)
 	return OP_OK
 
-/obj/e0_fixture/library/proc/print_book(datum/act/op/A)
+/obj/e0_fixture/library/proc/print_book(datum/act/op/A) as num
 	var/captured_id = A.captured(nameof(selected_id))
 	var/obj/item/e0_fixture/book/B = new(get_turf(src))
 	B.book_id = captured_id
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/e0_fixture/library/strict)
 /// What the print op produces: carries the id the first actor confirmed.
 /obj/item/e0_fixture/book
 	name = "e0 book"
-	var/book_id
+	var/book_id //: num|text|null
 
 // ---- Proof 5: the hopper ----
 
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/e0_fixture/hopper)
 
 /// Kai's fill, landing inside Rae's wait: fills the hopper to capacity in one step. E1's slot(SLOT_HOPPER) and move_into() replace
 /// the placeholder move; the fixture calls this one proc so the proof text does not change.
-/obj/e0_fixture/hopper/proc/e0_fill_to_capacity(obj/item/e0_fixture/sheets/filler)
+/obj/e0_fixture/hopper/proc/e0_fill_to_capacity(obj/item/e0_fixture/sheets/filler) as null
 	filler.amount = E0_HOPPER_CAPACITY
 	filler.forceMove(src)
 
@@ -264,11 +264,11 @@ CAPABILITIES(/obj/e0_fixture/cabinet)
 	name = "e0 cell"
 
 /// The value of a var an engine has not declared yet (a base stat, a material), or null while the var does not exist.
-/proc/e0_var(datum/entity, var_name)
+/proc/e0_var(datum/entity, var_name as text) /*returns: field(entity,var_name)*/
 	return (var_name in entity.vars) ? entity.get_var_by_name(var_name) : null
 
 /// TRUE when a menu read (action_options()) lists `key`, optionally only when it is enabled.
-/proc/e0_menu_has(list/menu, key, enabled_only = FALSE)
+/proc/e0_menu_has(list/menu, key as text, enabled_only = FALSE as num) as num
 	for(var/list/entry in menu)
 		if(entry["key"] == key && (!enabled_only || entry["enabled"]))
 			return TRUE
@@ -284,13 +284,14 @@ CAPABILITIES(/obj/e0_fixture/cabinet)
 /obj/e0_fixture/lamp
 	name = "e0 lamp"
 
+/obj/e0_fixture/lamp/var/e0_lamp_range = null as num|null
 STAT(/obj/e0_fixture/lamp, e0_lamp_range, MAX)
 
 CAPABILITIES(/obj/e0_fixture/lamp)
 	contributes(STAT_E0_LAMP_RANGE, PROC_REF(lit_range))
 
 /// What the lamp reads: the night range while the night system says night, the day range otherwise.
-/obj/e0_fixture/lamp/proc/lit_range(datum/act/A)
+/obj/e0_fixture/lamp/proc/lit_range(datum/act/A) as num
 	return e0_night_active() ? E0_LAMP_NIGHT_RANGE : E0_LAMP_DAY_RANGE
 
 /// The test-only system of proof 8 and the flag it owns (a lazy system: the kernel does not boot it).
@@ -305,11 +306,11 @@ GLOBAL_DATUM_INIT(e0_night_service, /datum/system/e0_night, new)
 SYSTEM_ACCESSOR(e0_night, e0_night_active, nameof(night))
 
 /// Flips the night flag (set_night(TRUE)): the marked cascade starts.
-/proc/e0_flip_night(night = TRUE)
+/proc/e0_flip_night(night = TRUE as num) as null
 	GLOB.e0_night_service.set_night(night)
 
 /// The notice chain of proof 8: a listener whose on_notice handler publishes the next notice and counts itself. A FIXED action, so PUBLISH sends it.
-ACTION(e0_chain, hop, FIXED, notice = /datum/notice/e0_chain)
+ACTION(e0_chain, hop as num, FIXED, notice = /datum/notice/e0_chain)
 
 /// The listener of the chain: hears each hop and publishes the next until `length`.
 /datum/e0_chain_node
@@ -318,7 +319,7 @@ ACTION(e0_chain, hop, FIXED, notice = /datum/notice/e0_chain)
 CAPABILITIES(/datum/e0_chain_node)
 	on_notice(/datum/notice/e0_chain, then(PROC_REF(hear)))
 
-/datum/e0_chain_node/proc/hear(datum/act/A)
+/datum/e0_chain_node/proc/hear(datum/act/A) as null
 	var/datum/notice/e0_chain/N = A
 	GLOB.e0_chain_handled++
 	if(N.hop < length)
@@ -326,17 +327,17 @@ CAPABILITIES(/datum/e0_chain_node)
 	else
 		GLOB.e0_chain_node = null // the listener is let go with the end of the chain
 
-GLOBAL_VAR(e0_chain_node)
+GLOBAL_VAR(e0_chain_node) //: /datum/e0_chain_node|null
 
 /// Starts a chain of `length` notices: each handler publishes the next, synchronously, so the depth is the chain's own.
-/proc/e0_start_notice_chain(length)
+/proc/e0_start_notice_chain(length as num) as null
 	var/datum/e0_chain_node/node = new
 	node.length = length
 	GLOB.e0_chain_node = node
 	PUBLISH(node, e0_chain, hop = 1)
 
 /// Notices the chain's handler counted: the proof compares it with test_notice_count().
-GLOBAL_VAR_INIT(e0_chain_handled, 0)
+GLOBAL_VAR_INIT(e0_chain_handled, 0) //: num|null
 
 // ---- Proof 9: the door assembly ----
 
@@ -377,7 +378,7 @@ CAPABILITIES(/obj/e0_fixture/pump)
 	ui_shape(target_pressure)
 	op("set_pressure", ui_act(arg("pressure", from = nameof(target_pressure))), then(PROC_REF(set_pressure)))
 
-/obj/e0_fixture/pump/proc/set_pressure(datum/act/op/A, pressure)
+/obj/e0_fixture/pump/proc/set_pressure(datum/act/op/A, pressure) as num
 	set_target_pressure(pressure)
 	return OP_OK
 

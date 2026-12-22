@@ -10,23 +10,23 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The bites taken out of a snack.
-/proc/sn_bites(obj/item/reagent_containers/food/snacks/F)
+/proc/sn_bites(obj/item/reagent_containers/food/snacks/F) as num
 	return F.bitecount
 
 /// The snack is still in its wrapper.
-/proc/sn_wrapped(obj/item/reagent_containers/food/snacks/F)
+/proc/sn_wrapped(obj/item/reagent_containers/food/snacks/F) as num
 	return !!F.package
 
 /// The snack is still sealed in its can.
-/proc/sn_canned(obj/item/reagent_containers/food/snacks/F)
+/proc/sn_canned(obj/item/reagent_containers/food/snacks/F) as num
 	return !!F.canned
 
 /// The coating (batter) on a snack, or null.
-/proc/sn_coating(obj/item/reagent_containers/food/snacks/F)
+/proc/sn_coating(obj/item/reagent_containers/food/snacks/F) as /datum/reagent/nutriment/coating
 	return F.coating()
 
 /// The actor clicks `target` with `held` and gives `answer` to the one question it asks.
-/datum/unit_test/p2_reagents/proc/sn_click_answering(mob/living/carbon/human/H, atom/target, obj/item/held, answer, stance = I_HELP)
+/datum/unit_test/p2_reagents/proc/sn_click_answering(mob/living/carbon/human/H, atom/target, obj/item/held, answer as num|text, stance = I_HELP as text) as null
 	rc_click(H, target, held, stance, FALSE)
 	if(isnull(answer))
 		test_answer(H, null, REQ_CANCELLED)
@@ -35,15 +35,15 @@
 	rc_settle()
 
 /// The actor clicks `food` with `held` and says yes or no to hiding it in the food.
-/datum/unit_test/p2_reagents/proc/sn_click_hiding(mob/living/carbon/human/H, obj/item/reagent_containers/food/snacks/food, obj/item/held, answer)
+/datum/unit_test/p2_reagents/proc/sn_click_hiding(mob/living/carbon/human/H, obj/item/reagent_containers/food/snacks/food, obj/item/held, answer as text) as null
 	sn_click_answering(H, food, held, answer == "Yes" ? TRUE : null)
 
 /// A snack of `type` on the test turf.
-/datum/unit_test/p2_reagents/proc/sn_snack(type = /obj/item/reagent_containers/food/snacks/aesirsalad, turf/T)
+/datum/unit_test/p2_reagents/proc/sn_snack(type /*: path */ = /obj/item/reagent_containers/food/snacks/aesirsalad, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 /// The first thing of `type` in range of the test turf (what a food was turned into).
-/datum/unit_test/p2_reagents/proc/sn_find(type)
+/datum/unit_test/p2_reagents/proc/sn_find(type /*: path */) as /atom
 	for(var/atom/A in range(2, run_loc_floor_bottom_left))
 		if(istype(A, type) && !QDELETED(A))
 			return A
@@ -54,7 +54,7 @@
 	return null
 
 /// The things of `type` in range of the test turf, in hands or on the floor.
-/datum/unit_test/p2_reagents/proc/sn_count(type, mob/holder)
+/datum/unit_test/p2_reagents/proc/sn_count(type /*: path */, mob/holder) as num
 	. = 0
 	for(var/obj/item/I in range(2, run_loc_floor_bottom_left))
 		if(istype(I, type) && !QDELETED(I))
@@ -255,7 +255,7 @@
 
 /datum/unit_test/p2_reagents/sliceable_is_sliced_on_a_table/run_gate()
 	var/mob/living/carbon/human/H = rc_actor()
-	var/obj/structure/table/standard/table = allocate(/obj/structure/table/standard, run_loc_floor_bottom_left)
+	allocate(/obj/structure/table/standard, run_loc_floor_bottom_left)
 	var/obj/item/reagent_containers/food/snacks/sliceable/meatbread/loaf = sn_snack(/obj/item/reagent_containers/food/snacks/sliceable/meatbread)
 	var/total = rc_units(loaf)
 	var/obj/item/material/knife/knife = allocate(/obj/item/material/knife, run_loc_floor_bottom_left)
@@ -634,7 +634,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The person writes on the tag of a closed box with a pen, giving `text` when asked.
-/datum/unit_test/p2_reagents/proc/sn_tag_box(mob/living/carbon/human/H, obj/item/pizzabox/box, obj/item/pen/pen, text)
+/datum/unit_test/p2_reagents/proc/sn_tag_box(mob/living/carbon/human/H, obj/item/pizzabox/box, obj/item/pen/pen, text as text) as null
 	sn_click_answering(H, box, pen, text)
 
 /// Using a box opens and shuts it, and an open box with a pizza is made messy; a stack does not open.

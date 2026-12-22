@@ -14,7 +14,7 @@
 	charge_type = pick(CELL_DRAIN, CELL_CHARGE)
 
 
-/datum/artifact_effect/cell/proc/effect_cells(amount = 25, effect)
+/datum/artifact_effect/cell/proc/effect_cells(amount = 25 as num, effect as num) as null
 	var/atom/holder = get_master_holder()
 	if(!holder)
 		return
@@ -23,7 +23,7 @@
 		return
 
 	var/messaged_robots
-	for(var/atom/movable/AM in range(effectrange, turf))
+	for(var/atom/movable/AM in exterior_range(effectrange, turf))
 		if(isliving(AM))
 			var/mob/living/L = AM
 			var/obj/item/cell/C = L.get_cell()

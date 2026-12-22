@@ -12,7 +12,7 @@
 
 /datum/unit_test/xform_fusion_pin
 
-/datum/unit_test/xform_fusion_pin/proc/row(name, p_react, s_react, consumption, production, radiation, instability, list/products, min_level, min_temperature, special, answer_a, answer_b)
+/datum/unit_test/xform_fusion_pin/proc/row(name /*: /datum/xform */, p_react as text, s_react as text, consumption as num, production as num, radiation as num, instability as num, list/products /*: list(text = num) */, min_level as num, min_temperature as num, special as num, answer_a as text, answer_b as text) as text
 	var/list/made = list()
 	for(var/product in products)
 		made += "[product]=[products[product]]"

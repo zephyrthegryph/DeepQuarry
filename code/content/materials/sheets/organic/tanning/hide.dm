@@ -1,4 +1,4 @@
-/obj/item/stack/animalhide/get_mechanics_info(list/additional_information)
+/obj/item/stack/animalhide/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Scrape the hairs/feathers/etc off with something " + span_bold(span_red("sharp")) + " to prepare it for tanning.") + additional_information)
 
 /obj/item/stack/animalhide
@@ -20,26 +20,26 @@ CAPABILITIES(/obj/item/stack/animalhide)
 MSG_DEF(animalhide/cutting, span_notice("You start cutting the hair off %T%"), span_infoplain(span_bold("%U%") + " starts cutting hair off %T%"))
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/stack/animalhide/proc/held_cuts(datum/act/op/A)
+/obj/item/stack/animalhide/proc/held_cuts(datum/act/op/A) /*returns: path*/
 	return (has_edge(A.held) || is_sharp(A.held)) ? null : MSG(req_failed)
 
 /// Another hide follows while the stack has any left.
-/obj/item/stack/animalhide/proc/scrape_more(datum/act/op/A)
+/obj/item/stack/animalhide/proc/scrape_more(datum/act/op/A) as num
 	return amount > 0
 
-/obj/item/stack/animalhide/proc/scrape_report(datum/act/op/A)
+/obj/item/stack/animalhide/proc/scrape_report(datum/act/op/A) as null
 	var/scraped = A.laps()
 	if(scraped && A.actor)
 		to_chat(A.actor, span_notice("You scrape the hair off [scraped] hide\s."))
 
 /// The series ended on its own: say how many and clean up the stack when the last hide went.
-/obj/item/stack/animalhide/proc/scrape_finished(datum/act/op/A)
+/obj/item/stack/animalhide/proc/scrape_finished(datum/act/op/A) as null
 	scrape_report(A)
 	if(amount <= 0)
 		spent(src)
 
 /// One hide scraped.
-/obj/item/stack/animalhide/proc/scrape_one(datum/act/op/A)
+/obj/item/stack/animalhide/proc/scrape_one(datum/act/op/A) as null
 	var/mob/user = A.actor
 	//Try locating an exisitng stack on the tile and add to there if possible
 	var/obj/item/stack/hairlesshide/H = null

@@ -324,6 +324,7 @@ fn visit(
 /// DLL... the driver owns pacing"). [`crate::world::World`] holds the only
 /// one; no domain paces itself.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pacer {
     dt: Seconds,
     backlog_cap: u32,
@@ -332,8 +333,8 @@ pub struct Pacer {
 
 impl Pacer {
     /// `dt`: the fixed step every due law advances by. `backlog_cap`: the
-    /// most steps [`advance`](Self::advance) grants in one call; owed time
-    /// beyond it is dropped (the sim runs slow instead of spiralling).
+    /// most steps [`advance`](Self::advance) grants in one call. Excess time
+    /// remains in seconds so cadence changes cannot rescale the backlog.
     #[must_use]
     pub const fn new(dt: Seconds, backlog_cap: u32) -> Self {
         Self {
@@ -367,14 +368,24 @@ impl Pacer {
         self.accumulated
     }
 
-    /// Feeds `elapsed` seconds in and returns how many fixed steps are now
-    /// due (`0` is the idle-skip case). Capped at `backlog_cap`; owed time
-    /// beyond the cap is dropped, not carried.
+    /// Accumulate time even while the worker is occupied. Debit only for
+    /// steps actually dispatched, at the cadence in effect at dispatch.
+    pub(crate) fn accrue(&mut self, elapsed: Seconds) {
+        if elapsed.0.is_finite() && elapsed.0 > 0.0 {
+            self.accumulated += elapsed.0;
+        }
+    }
+
+    pub(crate) fn debit_step(&mut self) {
+        self.accumulated = (self.accumulated - self.dt.0).max(0.0);
+    }
+
+    /// Grant a bounded number of steps and keep excess time for later.
     pub fn advance(&mut self, elapsed: Seconds) -> u32 {
         if self.dt.0 <= 0.0 {
             return 0;
         }
-        self.accumulated += elapsed.0.max(0.0);
+        self.accrue(elapsed);
         let due = (self.accumulated / self.dt.0).floor();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let steps = (due as u64).min(u64::from(self.backlog_cap));
@@ -382,10 +393,7 @@ impl Pacer {
         {
             self.accumulated -= steps as f64 * self.dt.0;
         }
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        if due as u64 > u64::from(self.backlog_cap) {
-            self.accumulated = 0.0;
-        }
+
         #[allow(clippy::cast_possible_truncation)]
         {
             steps as u32
@@ -522,7 +530,11 @@ mod tests {
         assert_eq!(p.advance(Seconds(0.3)), 1);
         let mut p = Pacer::new(Seconds(1.0), 3);
         assert_eq!(p.advance(Seconds(10.0)), 3);
-        assert_eq!(p.carry(), 0.0);
+        assert_eq!(p.carry(), 7.0);
+        assert_eq!(p.advance(Seconds(0.0)), 3);
+        assert!(p.set_dt(Seconds(0.5)));
+        assert_eq!(p.advance(Seconds(0.0)), 3);
+        assert_eq!(p.carry(), 2.5);
     }
 
     #[test]

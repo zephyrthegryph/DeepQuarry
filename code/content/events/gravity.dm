@@ -1,22 +1,23 @@
 /datum/event/gravity
 	announceWhen = 5
-	var/list/zLevels
-	var/list/generators
+	var/list/zLevels //: list(num)
+	var/list/generators //: list(/obj/machinery)
 
 /datum/event/gravity/setup()
 	// Setup which levels we will disrupt gravit on.
 	zLevels = using_map.station_levels.Copy()
 	for(var/datum/planet/P in planets_planets())
-		zLevels -= P.expected_z_levels
+		if(zLevels)
+			zLevels -= P.expected_z_levels
 
-	for(var/obj/machinery/gravity_generator/main/GG in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/gravity_generator/main/GG in registry_levels(REGISTRY_GRAVITY_GENERATORS, zLevels))
 		if((GG.z in zLevels) && GG.on)
 			rel_add(src, nameof(generators), GG)
 
 	if(length(generators))
-		endWhen = rand(5 MINUTES, 20 MINUTES)
+		set_endWhen(rand(5 MINUTES, 20 MINUTES))
 	else
-		endWhen = rand(15, 60)
+		set_endWhen(rand(15, 60))
 
 /datum/event/gravity/announce()
 	if(length(generators))

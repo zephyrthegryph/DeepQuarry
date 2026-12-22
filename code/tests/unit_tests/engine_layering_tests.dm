@@ -67,11 +67,11 @@ CAPABILITIES(/obj/engine_layering_bay)
 /datum/engine_layering_actor_probe
 	var/mob/observed
 
-/datum/engine_layering_actor_probe/proc/capture()
+/datum/engine_layering_actor_probe/proc/capture() as /mob
 	observed = input_actor()
 	return observed
 
-/datum/engine_layering_actor_probe/proc/fail_after_capture()
+/datum/engine_layering_actor_probe/proc/fail_after_capture() as null
 	observed = input_actor()
 	throw EXCEPTION("Expected actor shim regression probe")
 
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/engine_layering_bay)
 CAPABILITIES(/obj/engine_layering_unowned_bay)
 	on_change(nameof(payload), ANY, then(PROC_REF(payload_changed)))
 
-/obj/engine_layering_unowned_bay/proc/payload_changed(datum/act/A)
+/obj/engine_layering_unowned_bay/proc/payload_changed(datum/act/A) as null
 	notices++
 
 /datum/unit_test/engine_layering_unowned_slot_setter/Run()
@@ -120,12 +120,12 @@ CAPABILITIES(/obj/engine_layering_unowned_bay)
 	TEST_ASSERT(!QDELETED(cell), "Releasing an unowned slot preserves the extracted item")
 
 /datum/engine_layering_window_probe
-	var/received_action
+	var/received_action //: num|text|null
 	var/list/received_payload
 	var/datum/received_state
 	var/deliveries = 0
 
-/datum/engine_layering_window_probe/input_window_action(action, list/payload, datum/state)
+/datum/engine_layering_window_probe/input_window_action(action as text, list/payload, datum/state)
 	received_action = action
 	received_payload = payload
 	received_state = state

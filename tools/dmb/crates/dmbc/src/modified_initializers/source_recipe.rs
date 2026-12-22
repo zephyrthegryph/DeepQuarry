@@ -98,7 +98,7 @@ mod tests;
 #[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct RecipeWire<'a> {
     reference: SymRef,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     canonical: std::borrow::Cow<'a, [u8]>,
     runtime_type: SymbolId,
     lexical_owner: SymbolId,

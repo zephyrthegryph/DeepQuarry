@@ -12,7 +12,8 @@
 	if(!identity && subject.mind)
 		identity = subject_identities[body_key]
 		if(identity)
-			subject_identities -= body_key
+			if(subject_identities)
+				subject_identities -= body_key
 			subject_identities[key] = identity
 	if(!identity)
 		identity = new("FS-SUB-[next_serial(contract_subject)]", subject)
@@ -22,16 +23,16 @@
 		identity.update(subject)
 	return identity
 
-/datum/system/contracts/proc/resolve_subject(subject_id) as /mob/living
+/datum/system/contracts/proc/resolve_subject(subject_id as text) as /mob/living
 	var/datum/contract_subject_identity/identity = subject_identities[subject_id]
 	return identity?.current_mob()
 
-/datum/system/contracts/proc/find_mob_by_account(account_number) as /mob/living
+/datum/system/contracts/proc/find_mob_by_account(account_number as num) as /mob/living
 	for(var/mob/living/subject in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(subject.mind?.initial_account()?.account_number == account_number)
 			return subject
 
-/datum/system/contracts/proc/register_evidence(kind, subject_id, creator_account, atom/source, list/payload)
+/datum/system/contracts/proc/register_evidence(kind as text, subject_id as text, creator_account as num, atom/source, list/payload) as text
 	if(!kind)
 		return null
 	var/id = "FS-EV-[next_serial(contract_evidence)]"
@@ -46,14 +47,14 @@
 	), "evidence-registered:[id]", source)
 	return id
 
-/datum/system/contracts/proc/retain_evidence(evidence_id) as num
+/datum/system/contracts/proc/retain_evidence(evidence_id as text) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence)
 		return FALSE
 	evidence.reference_count++
 	return TRUE
 
-/datum/system/contracts/proc/release_evidence(evidence_id)
+/datum/system/contracts/proc/release_evidence(evidence_id as text) as null
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence)
 		return
@@ -61,13 +62,13 @@
 	if(!evidence.reference_count && !evidence.consumed_by)
 		unregister_evidence(evidence)
 
-/datum/system/contracts/proc/unregister_evidence(datum/contract_evidence/evidence)
+/datum/system/contracts/proc/unregister_evidence(datum/contract_evidence/evidence) as null
 	if(!evidence || evidence_by_id[evidence.id] != evidence)
 		return
 	rel_take(src, nameof(evidence_by_id), key = evidence.id)
 	spent(evidence)
 
-/datum/system/contracts/proc/void_evidence(evidence_id, reason) as num
+/datum/system/contracts/proc/void_evidence(evidence_id as text, reason as text) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence || evidence.consumed_by)
 		return FALSE
@@ -76,7 +77,7 @@
 		unregister_evidence(evidence)
 	return TRUE
 
-/datum/system/contracts/proc/bind_evidence_subject(evidence_id, subject_id) as num
+/datum/system/contracts/proc/bind_evidence_subject(evidence_id as text, subject_id as text) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence || evidence.consumed_by || (evidence.subject_id && evidence.subject_id != subject_id))
 		return FALSE
@@ -84,7 +85,7 @@
 	return TRUE
 
 /// Atomic consume: either every supplied record is available and bound, or none are consumed.
-/datum/system/contracts/proc/consume_evidence(list/evidence_ids, contract_id) as num
+/datum/system/contracts/proc/consume_evidence(list/evidence_ids /*: list(null|text) */, contract_id as text) as num
 	if(!evidence_available(evidence_ids) || !contract_id)
 		return FALSE
 	var/list/unique_ids = list()
@@ -102,10 +103,10 @@
 	), "evidence-consumed:[contract_id]:[jointext(unique_ids, ",")]" )
 	return TRUE
 
-/datum/system/contracts/proc/evidence_available(list/evidence_ids) as num
+/datum/system/contracts/proc/evidence_available(list/evidence_ids /*: list(null|text) */) as num
 	if(!length(evidence_ids))
 		return FALSE
-	var/list/unique_ids = list()
+	var/list/unique_ids /*: list(text) */ = list()
 	for(var/evidence_id in evidence_ids)
 		if(!evidence_id || (evidence_id in unique_ids))
 			return FALSE
@@ -115,7 +116,7 @@
 		unique_ids += evidence_id
 	return TRUE
 
-/datum/system/contracts/proc/evidence_summary(contract_id)
+/datum/system/contracts/proc/evidence_summary(contract_id as text) as /list /*returns: list(text = num)*/
 	var/registered = 0
 	var/consumed = 0
 	for(var/id in evidence_by_id)
@@ -125,7 +126,7 @@
 			consumed++
 	return list("registered" = registered, "consumed" = consumed)
 
-/datum/system/contracts/proc/authenticated_scan_payload(obj/item/paper/paper)
+/datum/system/contracts/proc/authenticated_scan_payload(obj/item/paper/paper) as /list /*returns: list(text = json)*/
 	var/evidence_id = paper?.medical_scan_evidence?["evidence_id"]
 	var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 	if(!evidence || evidence.kind != CONTRACT_EVIDENCE_MEDICAL_SCAN || evidence.consumed_by || evidence.void_reason)
@@ -135,14 +136,14 @@
 	return result
 
 /// TRUE when an authenticated scan payload claims a time that has not come yet (a scan cannot be from the future).
-/datum/system/contracts/proc/scan_is_from_the_future(list/scan_evidence)
+/datum/system/contracts/proc/scan_is_from_the_future(list/scan_evidence) as num
 	var/datum/contract_evidence/evidence = evidence_by_id[scan_evidence["evidence_id"]]
 	return evidence && ELAPSED(evidence, occurred_at, CLOCK_WORLD) < 0
 
-/datum/system/contracts/proc/schedule_contract_evidence_prune(contract_id)
+/datum/system/contracts/proc/schedule_contract_evidence_prune(contract_id as text) as null
 	after(src, CONTRACT_EVIDENCE_RETENTION, PROC_REF(prune_contract_evidence), with = list(contract_id))
 
-/datum/system/contracts/proc/prune_contract_evidence(contract_id)
+/datum/system/contracts/proc/prune_contract_evidence(contract_id as text) as null
 	for(var/evidence_id in evidence_by_id.Copy())
 		var/datum/contract_evidence/evidence = evidence_by_id[evidence_id]
 		if(evidence.consumed_by == contract_id || evidence.payload?["contract_id"] == contract_id)

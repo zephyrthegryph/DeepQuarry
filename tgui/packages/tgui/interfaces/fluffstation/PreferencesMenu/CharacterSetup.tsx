@@ -17,6 +17,7 @@ import {
 } from 'react';
 import { ActionContext, useBackend, useWindowMessages } from 'tgui/backend';
 import { type EmbeddedBackend, EmbeddedContext } from 'tgui/embedded';
+import { dispatchOptimistic } from 'tgui/events/snapshot';
 import { sendAct } from 'tgui/events/act';
 import { configAtom, gameDataAtom, store } from 'tgui/events/store';
 import { previewImage } from 'tgui/interfaces/common/previewImage';
@@ -51,13 +52,6 @@ const createSession = () => {
   const categoryCache: Record<string, PrefCategory> = {};
   /// Tabs whose cached page predates the latest structure version: shown, but asked for again.
   const staleCategories = new Set<string>();
-  const editorStaticCache: EditorStaticCache = {};
-  const editorStaticVersions: Record<string, number | string> = {};
-  const editorDataCache: EditorDataCache = {};
-  /// Widget values and preview frames persist across updates: the server sends values for
-  /// the categories it is answering for, and the preview only when it changed.
-  const valuesCache: Record<string, unknown> = {};
-  const colorLinksCache: Record<string, string> = {};
   /// The tabs whose prefetch has been requested ("owner|structure version|tab"): one tab per request, so no answer is huge.
   const prefetchRequested = new Set<string>();
   /// Tabs the server said have no page (gone_categories): never shown, selected or asked for again, until the structure changes.
@@ -67,11 +61,6 @@ const createSession = () => {
     cachedStructureVersion,
     categoryCache,
     staleCategories,
-    editorStaticCache,
-    editorStaticVersions,
-    editorDataCache,
-    valuesCache,
-    colorLinksCache,
     prefetchRequested,
     goneCategories,
     preview: createPreviewFrames(),
@@ -108,13 +97,41 @@ export const pageReady = (
 /// (SOUTH top, NORTH, EAST, WEST bottom) in the center column at 1/3 of the
 /// container width. Image-rendering: pixelated keeps the 32-px source crisp
 /// when CSS scales it up.
+// Source order in setup_backgrounds_vr.dmi.toml, four columns by three rows.
+const backgrounds = [
+  '000',
+  'FFF',
+  'midgrey',
+  'steel',
+  'reinforced',
+  'white',
+  'dark',
+  'techmaint',
+  'plating',
+  'desert',
+  'snow',
+  'grass',
+];
 const PreviewPane = ({
+  background,
   assets,
   version,
 }: {
+  background?: string;
   assets: CharacterPreviewAssets;
   version: number;
 }) => {
+  const cell = backgrounds.indexOf(background ?? '');
+  const images = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(assets).map(([key, frame]) => [
+          key,
+          frame && previewImage(frame),
+        ]),
+      ),
+    [assets],
+  );
   const directions: Array<
     keyof Pick<CharacterPreviewAssets, 'south' | 'north' | 'east' | 'west'>
   > = ['south', 'north', 'east', 'west'];
@@ -142,21 +159,43 @@ const PreviewPane = ({
           overflow: 'hidden',
         }}
       >
-        {assets.bg && (
-          // Tiled background (3 cols × 4 rows of the 32-px source icon),
-          // matching the original BYOND screen_loc "1,1 to 3,4" fill_rect.
-          // A stretched single tile was the previous look; this restores the
-          // 12-tile grid the BG was designed for.
-          <Box
+        {cell >= 0 ? (
+          <div
             style={{
               position: 'absolute',
               inset: 0,
-              backgroundImage: `url('data:image/png;base64,${assets.bg}')`,
-              backgroundRepeat: 'repeat',
-              backgroundSize: '33.33% 25%',
-              imageRendering: 'pixelated',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, 1fr)',
+              gridTemplateRows: 'repeat(8, 1fr)',
             }}
-          />
+          >
+            {Array.from({ length: 24 }, (_, index) => (
+              <div
+                key={index}
+                className="CharacterPreview__background"
+                style={{
+                  backgroundPosition: `${((cell % 4) * 100) / 3}% ${Math.floor(cell / 4) * 50}%`,
+                }}
+              />
+            ))}
+          </div>
+        ) : (
+          assets.bg && (
+            // Tiled background (3 cols × 8 rows of the 32-px source icon),
+            // matching the original BYOND screen_loc "1,1 to 3,4" fill_rect.
+            // A stretched single tile was the previous look; this restores the
+            // 12-tile grid the BG was designed for.
+            <Box
+              style={{
+                position: 'absolute',
+                inset: 0,
+                backgroundImage: `url('data:image/png;base64,${assets.bg}')`,
+                backgroundRepeat: 'repeat',
+                backgroundSize: '33.33% 12.5%',
+                imageRendering: 'pixelated',
+              }}
+            />
+          )
         )}
         <Box
           style={{
@@ -186,7 +225,7 @@ const PreviewPane = ({
             >
               {assets[dir] && (
                 <img
-                  src={previewImage(assets[dir] ?? '')}
+                  src={images[dir]}
                   alt=""
                   onError={(e) =>
                     reportPreviewImage(
@@ -300,14 +339,14 @@ const CharacterEditor = ({
   backend: EmbeddedBackend | null;
 }) => {
   const [session] = useState(createSession);
+  const [choosing, setChoosing] = useState(false);
+  const decidePreview = (decision: 'begin' | 'save' | 'discard') => {
+    setChoosing(false);
+    act('preview_slot', { owner, decision });
+  };
   const {
     categoryCache,
     staleCategories,
-    editorStaticCache,
-    editorStaticVersions,
-    editorDataCache,
-    valuesCache,
-    colorLinksCache,
     prefetchRequested,
     goneCategories,
     preview,
@@ -326,9 +365,27 @@ const CharacterEditor = ({
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const edits = useRef(new Map<string, number>());
   const [declined, setDeclined] = useState<string>();
+  const finishEdit = useMemo(
+    () => (key: string, edit: number, declined: boolean) => {
+      if (edits.current.get(key) !== edit) return;
+      edits.current.delete(key);
+      if (declined) setDeclined(key);
+      setDraft((prev) => {
+        if (!Object.hasOwn(prev, key)) return prev;
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+    },
+    [],
+  );
   const controls = useMemo<typeof sendAct>(
     () =>
       (action, payload = {}) => {
+        if (action === 'editor_action' && owner) {
+          act(action, { ...payload, owner });
+          return;
+        }
         if (
           action !== 'update_preference' ||
           typeof payload.key !== 'string' ||
@@ -342,9 +399,15 @@ const CharacterEditor = ({
         edits.current.set(key, edit);
         setDeclined(undefined);
         setDraft((prev) => ({ ...prev, [key]: payload.value }));
-        act(action, owner ? { ...payload, owner, edit } : payload);
+        if (!owner || !source.get(configAtom).window?.generation) {
+          act(action, owner ? { ...payload, owner, edit } : payload);
+          return;
+        }
+        dispatchOptimistic(act, action, { ...payload, owner }, (state) =>
+          finishEdit(key, edit, state !== 'published'),
+        );
       },
-    [act, owner],
+    [act, owner, source, finishEdit],
   );
   useWindowMessages((type, result) => {
     if (
@@ -355,25 +418,18 @@ const CharacterEditor = ({
       edits.current.get(result.key) !== result.edit
     )
       return;
-    edits.current.delete(result.key);
-    if (!result.accepted) {
-      setDeclined(result.key);
-      return;
+    if (!result.accepted || !source.get(configAtom).window?.generation) {
+      finishEdit(result.key, result.edit, !result.accepted);
     }
-    // A successful choice may be canonicalized by DM or linked to a
-    // colour slot. A subsequent authoritative snapshot owns the value.
-    setDraft((prev) => {
-      if (!Object.hasOwn(prev, result.key)) return prev;
-      const next = { ...prev };
-      delete next[result.key];
-      return next;
-    });
   });
   useEffect(() => {
+    // A cached value may agree with a later click while an older command
+    // is still queued. Acquired windows use correlated receipts only.
+    if (source.get(configAtom).window?.generation) return;
     const confirmed = data.current_values;
     if (!confirmed) return;
     setDraft((prev) => reconcileDraft(prev, confirmed, data.color_links));
-  }, [data.current_values, data.color_links]);
+  }, [data.current_values, data.color_links, source]);
   const pending = Object.keys(draft).length;
   const structureVersion = data.structure_version ?? 1;
   if (session.cachedStructureVersion !== structureVersion) {
@@ -403,15 +459,14 @@ const CharacterEditor = ({
     categoryCache[key] = page;
     staleCategories.delete(key);
   }
-  // The server sends null for an editor it did not answer for: the window keeps what it has.
-  const staticPatch = answered(data.editor_static_patch);
-  Object.assign(editorStaticCache, staticPatch);
-  for (const key of Object.keys(staticPatch)) {
-    editorStaticVersions[key] = data.editor_versions?.[key] ?? 1;
-  }
-  Object.assign(editorDataCache, answered(data.editor_data));
-  Object.assign(valuesCache, data.current_values ?? {});
-  Object.assign(colorLinksCache, data.color_links ?? {});
+  // Snapshot installation already resolved sparse maps and invalidated old
+  // versions. A second merge here would resurrect deleted catalog entries.
+  const editorStaticCache: EditorStaticCache = answered(
+    data.editor_static_patch,
+  );
+  const editorDataCache: EditorDataCache = answered(data.editor_data);
+  const valuesCache = data.current_values ?? {};
+  const colorLinksCache = data.color_links ?? {};
   // The frames are kept as each message is stored (below), not only when a render happens to see one: a render
   // that skips a message would lose the only one that carried them. This covers the message being rendered.
   preview.takePreviewFrames(data);
@@ -510,7 +565,7 @@ const CharacterEditor = ({
         (item) =>
           item.type === 'editor' &&
           activeEditorVersions[item.key] !== undefined &&
-          editorStaticVersions[item.key] !== activeEditorVersions[item.key],
+          !Object.hasOwn(editorStaticCache, item.key),
       ),
     );
 
@@ -621,11 +676,11 @@ const CharacterEditor = ({
     <ActionContext.Provider value={controls}>
       <Window
         hideStatus
+        geometryScope="character"
         width={1500}
         height={900}
-        // A fixed size: no fitting to the tab on show, no resize handles, no maximize button.
+        sizing="persistent"
         autoFit={false}
-        scrollbars={false}
       >
         <Window.Content>
           <CharacterSetupColumns
@@ -637,13 +692,22 @@ const CharacterEditor = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.333em',
+                      position: 'relative',
                       padding: '0.167em 0',
                     }}
                   >
-                    <Button icon="folder-open" onClick={() => act('load')}>
+                    <Button
+                      icon="folder-open"
+                      disabled={!!data.preview_mode}
+                      onClick={() => act('load')}
+                    >
                       Load
                     </Button>
-                    <Button icon="copy" onClick={() => act('copy')}>
+                    <Button
+                      icon="copy"
+                      disabled={!!data.preview_mode}
+                      onClick={() => act('copy')}
+                    >
                       Copy
                     </Button>
                     {data.persistence === 'memory' ? (
@@ -653,37 +717,76 @@ const CharacterEditor = ({
                         Save unreadable. Writes blocked to protect your
                         characters.
                       </Box>
-                    ) : (
-                      data.persistence && (
-                        <>
-                          <Button
-                            icon="floppy-disk"
-                            disabled={pending > 0 || !owner}
-                            onClick={() => act('save', { owner })}
-                          >
-                            {data.persistence === 'failed'
-                              ? 'Retry save'
-                              : 'Save'}
-                          </Button>
-                          {data.persistence === 'failed' ? (
+                    ) : data.persistence ? (
+                      <>
+                        <Button
+                          icon="eye"
+                          selected={!!data.preview_mode}
+                          disabled={pending > 0 || !owner}
+                          tooltip="Preview character edits without autosaving. Click again to save or discard."
+                          onClick={() =>
+                            data.preview_mode
+                              ? setChoosing(!choosing)
+                              : decidePreview('begin')
+                          }
+                        >
+                          Preview
+                        </Button>
+                        {!!data.preview_mode && choosing && (
+                          <>
+                            <Button
+                              disabled={pending > 0}
+                              color="good"
+                              onClick={() => decidePreview('save')}
+                            >
+                              Save
+                            </Button>
+                            <Button
+                              disabled={pending > 0}
+                              color="bad"
+                              onClick={() => decidePreview('discard')}
+                            >
+                              Discard
+                            </Button>
+                          </>
+                        )}
+                        {data.persistence === 'failed' ? (
+                          <>
+                            <Button
+                              disabled={pending > 0 || !owner}
+                              onClick={() =>
+                                data.preview_mode
+                                  ? decidePreview('save')
+                                  : act('save', { owner })
+                              }
+                            >
+                              Retry save
+                            </Button>
                             <Box color="bad">
                               Save failed. Changes are in memory only.
                             </Box>
-                          ) : (
-                            data.saved_notification &&
-                            !pending && <Box color="good">Saved</Box>
-                          )}
-                        </>
-                      )
+                          </>
+                        ) : null}
+                      </>
+                    ) : null}
+                    {!!data.active_slot && (
+                      <Box bold style={{ overflowWrap: 'anywhere' }}>
+                        Slot {data.active_slot}
+                        {values.real_name ? ` — ${values.real_name}` : ''}
+                        {values.nickname ? ` (${values.nickname})` : ''}
+                      </Box>
+                    )}
+                    {declined && (
+                      <Box color="bad">
+                        Edit declined or unconfirmed. Showing server values.
+                      </Box>
                     )}
                     {pending > 0 && (
-                      <>
+                      <div className="CharacterSetup__pending">
                         <Box color="label">
-                          {declined && Object.hasOwn(draft, declined)
-                            ? 'Edit declined. Your draft is still shown.'
-                            : pending +
-                              (pending === 1 ? ' edit' : ' edits') +
-                              ' awaiting confirmation'}
+                          {pending +
+                            (pending === 1 ? ' edit' : ' edits') +
+                            ' awaiting confirmation'}
                         </Box>
                         <Button
                           onClick={() => {
@@ -695,7 +798,7 @@ const CharacterEditor = ({
                         >
                           Show server values
                         </Button>
-                      </>
+                      </div>
                     )}
                     {backend && (
                       <Button
@@ -769,6 +872,7 @@ const CharacterEditor = ({
                       </Box>
                     ) : (
                       <PreviewPane
+                        background={data.character_preview_background}
                         assets={previewAssets}
                         version={preview.heldPreviewVersion()}
                       />
@@ -776,14 +880,6 @@ const CharacterEditor = ({
                   </Section>
                 </Stack.Item>
                 <Stack.Item>
-                  {(pending > 0 ||
-                    (data.character_preview_version ?? 0) >
-                      preview.heldPreviewVersion()) &&
-                    !!previewAssets.south && (
-                      <Box textAlign="center" color="label">
-                        Last received preview
-                      </Box>
-                    )}
                   <Button
                     fluid
                     icon="arrows-rotate"

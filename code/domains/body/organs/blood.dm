@@ -19,7 +19,7 @@ BLOOD_VOLUME_SURVIVE = 40
  * class twice). 0 for a species without blood. The one source for every reader on a living body (thresholds, fractions, refills, scanners,
  * the chemical dose); the vessel's maximum_volume follows it (rescale_vessel()). An admin's negative "upside down" scale is the same size.
  */
-/mob/living/carbon/human/proc/blood_capacity()
+/mob/living/carbon/human/proc/blood_capacity() as num
 	if(!species || (species.flags & NO_BLOOD))
 		return 0
 	return (species.blood_volume || 0) * abs(size_multiplier)
@@ -31,14 +31,14 @@ BLOOD_VOLUME_SURVIVE = 40
  * gets `units` back. Never for a real container (a syringe, a bag, a drip, a beaker): those move true units. What a drinker or collector
  * receives follows the units actually taken (remove_blood()'s return), not the authored number.
  */
-/mob/living/carbon/human/proc/blood_share(units)
+/mob/living/carbon/human/proc/blood_share(units as num) as num
 	var/capacity = blood_capacity()
 	if(!capacity)
 		return 0
 	return units * capacity / CHEM_REFERENCE_BLOOD
 
 /// A scale change is a blood capacity change: the vessel is rescaled with it (rescale_vessel()), so the body keeps the share of blood it had.
-/mob/living/carbon/human/set_size_multiplier(value)
+/mob/living/carbon/human/set_size_multiplier(value as num)
 	var/old_capacity = blood_capacity()
 	. = ..()
 	if(.)
@@ -48,7 +48,7 @@ BLOOD_VOLUME_SURVIVE = 40
  * The vessel follows the blood capacity from `old_capacity` to blood_capacity(): its maximum_volume becomes the new capacity and every
  * reagent in it (the blood and anything else carried) is multiplied by new / old, so a body at 80% of its blood stays at 80%.
  */
-/mob/living/carbon/human/proc/rescale_vessel(old_capacity)
+/mob/living/carbon/human/proc/rescale_vessel(old_capacity as num) as null
 	var/new_capacity = blood_capacity()
 	if(!vessel || !old_capacity || !new_capacity || old_capacity == new_capacity)
 		return
@@ -67,7 +67,7 @@ BLOOD_VOLUME_SURVIVE = 40
  * Also called by inject_blood as fallback with amt = injected_amount
  * MUST be followed by calling fixblood() allways.
 ***/
-/mob/living/carbon/human/proc/make_blood(amt = 0 as num)
+/mob/living/carbon/human/proc/make_blood(amt = 0 as num) as null
 
 	if(vessel)
 		return
@@ -89,7 +89,7 @@ BLOOD_VOLUME_SURVIVE = 40
 
 
 //Resets blood data
-/mob/living/carbon/human/proc/fixblood()
+/mob/living/carbon/human/proc/fixblood() as null
 	for(var/datum/reagent/blood/B in vessel.reagent_list)
 		if(B.id == REAGENT_ID_BLOOD)
 			B.data = list(	"donor"=src,"viruses"=null,"species"=species.name,"blood_DNA"=dna.unique_enzymes,"blood_colour"= species.get_blood_colour(src),"blood_type"=dna.b_type,	\
@@ -100,18 +100,20 @@ BLOOD_VOLUME_SURVIVE = 40
 
 			var/changeling_blood = (!isnull(mind) && is_changeling(mind)) || species?.ambulant_blood || has_trait(src, TRAIT_REDSPACE_CORRUPTED)
 			B.data["changeling"] = changeling_blood
-			B.set_color(B.data["blood_colour"])
-			B.set_name(B.data["blood_name"])
+			var/blood_color = text_or_null(B.data["blood_colour"])
+			B.set_color(blood_color)
+			var/blood_name = text_or_null(B.data["blood_name"])
+			B.set_name(blood_name)
 
 //Makes a blood drop, leaking amt units of blood from the mob. Returns the units that left the body (remove_blood()).
-/mob/living/carbon/human/proc/drip(amt)
+/mob/living/carbon/human/proc/drip(amt as num) as num
 	. = remove_blood(amt)
 	if(.)
 		blood_splatter(src,src)
 
 /// Takes `amt` true units of blood out of the vessel (a caller with an authored amount passes blood_share(n)). Returns the units that left
 /// the body, 0 when nothing did; a draw larger than what is left stops two units short of empty.
-/mob/living/carbon/human/proc/remove_blood(amt)
+/mob/living/carbon/human/proc/remove_blood(amt as num) as num
 	if(!should_have_organ(O_HEART)) //TODO: Make drips come from the reagents instead.
 		return 0
 
@@ -138,7 +140,7 @@ BLOOD_VOLUME_SURVIVE = 40
 ****************************************************/
 
 //Gets blood from mob to the container, preserving all data in it.
-/mob/living/carbon/proc/take_blood(obj/item/reagent_containers/container, amount as num)
+/mob/living/carbon/proc/take_blood(obj/item/reagent_containers/container, amount as num) as /datum/reagent
 
 	var/datum/reagent/B = get_blood(container.reagents)
 	// B3: blood already in the container that isn't ours (another donor, a stock pack) is never
@@ -173,7 +175,8 @@ BLOOD_VOLUME_SURVIVE = 40
 		var/mob/living/carbon/human/H = src
 		var/drawn_colour = H.species.get_blood_colour(H)
 		B.data["blood_colour"] = drawn_colour
-		B.set_color(B.data["blood_colour"])
+		var/blood_color = text_or_null(B.data["blood_colour"])
+		B.set_color(blood_color)
 		// B17: drawn blood carries its species, as the vessel's does (fixblood()), so
 		// blood_incompatible() can refuse a cross-species transfusion.
 		var/datum/reagent/blood/own = H.vessel ? get_blood(H.vessel) : null
@@ -184,10 +187,11 @@ BLOOD_VOLUME_SURVIVE = 40
 		temp_chem += R.id
 		temp_chem[R.id] = R.volume
 	B.data["trace_chem"] = list2params(temp_chem)
+	B.data["lab_findings"] = body?.blood_sample_findings()
 	return B
 
 //For humans, blood does not appear from blue, it comes from vessels.
-/mob/living/carbon/human/take_blood(obj/item/reagent_containers/container, amount)
+/mob/living/carbon/human/take_blood(obj/item/reagent_containers/container, amount as num)
 
 	if(!should_have_organ(O_HEART))
 		return null
@@ -200,7 +204,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		remove_blood(amount) // Removes blood if human
 
 //Transfers blood from container ot vessels
-/mob/living/carbon/proc/inject_blood(datum/reagent/blood/injected, amount)
+/mob/living/carbon/proc/inject_blood(datum/reagent/blood/injected, amount as num) as null
 	if (!injected || !istype(injected))
 		return
 	var/list/sniffles = injected.data["viruses"]
@@ -209,7 +213,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		if(D.spread_flags & (DISEASE_SPREAD_SPECIAL | DISEASE_SPREAD_NON_CONTAGIOUS)) // Special/Non-Contagious stay in the blood, but they won't spread
 			continue
 		force_contagion(D)
-	var/list/chems = list()
+	var/list/chems /*: list(text = text) */ = list()
 	chems = params2list(injected.data["trace_chem"])
 	// The share of the donor's chemicals per unit of blood, read against the receiving body's blood capacity; a body without one (a brain,
 	// a carbon that is not a human) takes no trace chemicals.
@@ -222,7 +226,7 @@ BLOOD_VOLUME_SURVIVE = 40
 	reagents.update_total()
 
 //Transfers blood from reagents to vessel, respecting blood types compatability.
-/mob/living/carbon/human/inject_blood(datum/reagent/blood/injected, amount)
+/mob/living/carbon/human/inject_blood(datum/reagent/blood/injected, amount as num)
 
 	if(!should_have_organ(O_HEART))
 		reagents.add_reagent(REAGENT_ID_BLOOD, amount, injected.data)
@@ -262,7 +266,7 @@ BLOOD_VOLUME_SURVIVE = 40
 	..()
 
 //Gets human's own blood.
-/mob/living/carbon/proc/get_blood(datum/reagents/container)
+/mob/living/carbon/proc/get_blood(datum/reagents/container) as /datum/reagent/blood
 	var/datum/reagent/blood/res = locate_in_list(container.reagent_list, /datum/reagent/blood) //Grab some blood
 	if(res) // Make sure there's some blood at all
 		if(res.data["donor"] != src) //If it's not theirs, then we look for theirs
@@ -271,7 +275,7 @@ BLOOD_VOLUME_SURVIVE = 40
 					return D
 	return res
 
-/proc/blood_incompatible(donor,receiver,donor_species,receiver_species)
+/proc/blood_incompatible(donor as text,receiver as text,donor_species,receiver_species as text) as num
 	if(!donor || !receiver) return 0
 
 	if(donor_species && receiver_species)
@@ -294,7 +298,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		//AB is a universal receiver.
 	return 0
 
-/proc/blood_splatter(target,datum/reagent/blood/source,large)
+/proc/blood_splatter(target,datum/reagent/blood/source,large as num) as /obj/effect/decal/cleanable/blood
 
 	// We're not going to splatter at all because we're in something and that's silly.
 	if(istype(source,/atom/movable))
@@ -317,7 +321,7 @@ BLOOD_VOLUME_SURVIVE = 40
 		source = null //Clear the source since it's invalid. Fallback to non-source behavior.
 
 	// Are we dripping or splattering?
-	var/list/drips = list()
+	var/list/drips /*: list(text) */ = list()
 	// Only a certain number of drips (or one large splatter) can be on a given turf.
 	for(var/obj/effect/decal/cleanable/blood/drip/drop in contents_of(T))
 		drips |= drop.drips

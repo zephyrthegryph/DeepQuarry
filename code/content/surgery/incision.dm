@@ -55,21 +55,21 @@
 
 /// Open (or re-open) the site to `new_depth`. `site_sterility` is the
 /// cleanliness of the surface; the site keeps the dirtiest it has seen.
-/datum/affliction/surgical_incision/proc/open_to(new_depth, site_sterility = 100)
+/datum/affliction/surgical_incision/proc/open_to(new_depth as num, site_sterility = 100 as num) as null
 	depth = new_depth
 	sterility = min(sterility, site_sterility)
 	log_game("SURGERY: incision on [key_name(owner)] [location] opened to depth [depth] (sterility [sterility])")
 	sync()
 
 /// Push depth into severity and the limb's cache.
-/datum/affliction/surgical_incision/proc/sync()
+/datum/affliction/surgical_incision/proc/sync() as null
 	set_severity(depth * INCISION_SEVERITY_PER_DEPTH)
 	var/obj/item/organ/external/E = location
 	if(istype(E))
 		E.set_open(depth)
 
 /// Does the open site bleed? Organic parts of bodies with blood, unclamped.
-/datum/affliction/surgical_incision/proc/is_bleeding()
+/datum/affliction/surgical_incision/proc/is_bleeding() as num
 	if(depth <= SURGERY_DEPTH_CLOSED || clamped || !body)
 		return FALSE
 	if(!(body.biology_of(location) & BIOLOGY_ORGANIC))
@@ -79,21 +79,21 @@
 
 /// Blood per Life cycle the open site loses: the patient's clotting decides it. An anticoagulant (STAT_BLEEDING above 1) makes
 /// the site bleed that much harder, a clotting agent (below 1) less; 0 for a site that isn't bleeding.
-/datum/affliction/surgical_incision/proc/bleed_rate()
+/datum/affliction/surgical_incision/proc/bleed_rate() as num
 	if(!is_bleeding())
 		return 0
 	var/mob/living/carbon/human/H = owner
 	return INCISION_BLEED_RATE * H.bleeding
 
 /// Close the site entirely.
-/datum/affliction/surgical_incision/proc/close_site()
+/datum/affliction/surgical_incision/proc/close_site() as null
 	log_game("SURGERY: incision on [key_name(owner)] [location] closed")
 	depth = SURGERY_DEPTH_CLOSED
 	cure()
 
 /// Surgical sites answer only to instant (procedure) treatment: a hemostatic
 /// drug doesn't clamp a vessel and nothing closes a wound by itself.
-/datum/affliction/surgical_incision/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/surgical_incision/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(amount <= 0)
 		return 0
 	if(tag == TREAT_RESTORATION)
@@ -121,15 +121,15 @@
 	return 0
 
 /// Open, unclamped bleeders for a hemostat.
-/datum/affliction/surgical_incision/proc/needs_clamp()
+/datum/affliction/surgical_incision/proc/needs_clamp() as num
 	return !clamped && is_bleeding()
 
 /// A sawn bone layer is open.
-/datum/affliction/surgical_incision/proc/needs_bone_setting()
+/datum/affliction/surgical_incision/proc/needs_bone_setting() as num
 	return depth > FLESH_RETRACTED
 
 /// Nothing but soft tissue (or a panel) left to close.
-/datum/affliction/surgical_incision/proc/can_close()
+/datum/affliction/surgical_incision/proc/can_close() as num
 	return depth > SURGERY_DEPTH_CLOSED && depth <= FLESH_RETRACTED
 
 /// The open site doesn't heal or worsen; it gathers germs until closed.
@@ -139,9 +139,9 @@
 		return
 	if(!(body.biology_of(location) & BIOLOGY_ORGANIC))
 		return
-	var/obj/item/organ/external/E = location
-	if(!istype(E))
+	if(!istype(location, /obj/item/organ/external))
 		return
+	var/obj/item/organ/external/E = location
 	var/germs = INCISION_GERMS_PER_DEPTH * depth * (100 - sterility) / 100
 	if(germs > 0)
 		E.adjust_germ_level(germs)
@@ -160,16 +160,16 @@
 	return null
 
 /// Current access depth (SURGERY_DEPTH_CLOSED .. BONE_RETRACTED).
-/obj/item/organ/external/proc/surgical_depth()
+/obj/item/organ/external/proc/surgical_depth() as num
 	var/datum/affliction/surgical_incision/I = get_incision()
 	return I ? I.depth : SURGERY_DEPTH_CLOSED
 
 /// The depth at which this limb's interior is reachable.
-/obj/item/organ/external/proc/surgical_full_access()
+/obj/item/organ/external/proc/surgical_full_access() as num
 	return (encased && !(is_robotic())) ? BONE_RETRACTED : FLESH_RETRACTED
 
 /// Open the surgical site on this limb to `depth`. Creates the incision.
-/obj/item/organ/external/proc/open_surgical_site(depth, sterility = 100) as /datum/affliction/surgical_incision
+/obj/item/organ/external/proc/open_surgical_site(depth as num, sterility = 100 as num) as /datum/affliction/surgical_incision
 	if(!owner?.body)
 		return null
 	var/datum/affliction/surgical_incision/I = owner.body.afflict(/datum/affliction/surgical_incision, src)
@@ -177,7 +177,7 @@
 	return I
 
 /// Plain-language state of the surgical site (operating computer, examine).
-/obj/item/organ/external/proc/surgery_state_text()
+/obj/item/organ/external/proc/surgery_state_text() as text
 	var/datum/affliction/surgical_incision/I = get_incision()
 	if(!I)
 		return "None."

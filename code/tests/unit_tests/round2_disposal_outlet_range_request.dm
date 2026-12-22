@@ -4,7 +4,7 @@
 	check_outlet()
 	test_driver_end()
 
-/datum/unit_test/round2_disposal_outlet_range_request/proc/check_outlet()
+/datum/unit_test/round2_disposal_outlet_range_request/proc/check_outlet() as null
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/obj/structure/disposaloutlet/outlet = allocate(/obj/structure/disposaloutlet, run_loc_floor_bottom_left)
 	var/obj/item/tool/screwdriver/screwdriver = allocate(/obj/item/tool/screwdriver, run_loc_floor_bottom_left)

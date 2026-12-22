@@ -24,7 +24,7 @@ CAPABILITIES(/datum/ticket_chat)
 
 /// /datum/ticket_chat's window data.
 /datum/ticket_chat/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|num|text) */ = list()
 
 	data["id"] = T().id
 
@@ -35,7 +35,7 @@ CAPABILITIES(/datum/ticket_chat)
 
 	return data
 
-/datum/ticket_chat/proc/ui_act_send_msg(datum/act/op/A, msg)
+/datum/ticket_chat/proc/ui_act_send_msg(datum/act/op/A, msg as text) as num
 	var/mob/user = A.actor
 	if(!msg)
 		return

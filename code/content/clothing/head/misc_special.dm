@@ -21,7 +21,7 @@ MATERIAL_MIX(/obj/item/clothing/head/welding, list(MAT_STEEL = 3000, MAT_GLASS =
 	item_state_slots = list(slot_r_hand_str = "welding", slot_l_hand_str = "welding")
 	var/up = 0 as num
 	w_class = ITEMSIZE_NORMAL
-	var/base_state
+	var/base_state as text|null
 	flash_protection = FLASH_PROTECTION_MAJOR
 	tint = TINT_HEAVY
 	special_handling = TRUE
@@ -37,17 +37,17 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 	op("head_welding_toggle_verb", inputs(hand(), menu(button = "Adjust welding mask")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust welding mask"), when(carried()), then(PROC_REF(head_welding_toggle_verb_op)))
 
 /// The head_welding_toggle_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/head/welding/proc/head_welding_toggle_verb_op(datum/act/op/A)
+/obj/item/clothing/head/welding/proc/head_welding_toggle_verb_op(datum/act/op/A) as num
 	head_welding_toggle_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/clothing/head/welding/proc/welding_mask_flip_self(datum/act/op/A)
+/obj/item/clothing/head/welding/proc/welding_mask_flip_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	head_welding_toggle_verb(user)
 
 /// Old verb "Adjust welding mask".
-/obj/item/clothing/head/welding/proc/head_welding_toggle_verb(mob/user, obj/item/held)
+/obj/item/clothing/head/welding/proc/head_welding_toggle_verb(mob/user, obj/item/held) as null
 	if(!base_state)
 		base_state = icon_state
 
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/clothing/head/welding)
 
 /obj/item/clothing/head/cakehat/var/onfire = FALSE as num
 
-/obj/item/clothing/head/cakehat/proc/cakehat_step(datum/act/timer/A)
+/obj/item/clothing/head/cakehat/proc/cakehat_step(datum/act/timer/A) as null
 	var/turf/location = src.loc
 	if(istype(location, /mob/))
 		var/mob/living/carbon/human/M = location
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/item/clothing/head/cakehat)
 	every(2 SECONDS, then(PROC_REF(cakehat_step)), when = nameof(onfire))
 
 /// Old attack_self.
-/obj/item/clothing/head/cakehat/proc/cakehat_light_self(datum/act/op/A)
+/obj/item/clothing/head/cakehat/proc/cakehat_light_self(datum/act/op/A) as null
 	set_onfire(!onfire)
 	if (onfire)
 		set_force(3)
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/item/clothing/head/ushanka)
 	op("flaps", in_hand(), label("Toggle ear flaps"), then(PROC_REF(ushanka_flaps_self)))
 
 /// Old attack_self.
-/obj/item/clothing/head/ushanka/proc/ushanka_flaps_self(datum/act/op/A)
+/obj/item/clothing/head/ushanka/proc/ushanka_flaps_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]up")
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/item/clothing/head/santa/green)
 	name = DEVELOPER_WARNING_NAME
 	desc = "A crown-of-thorns with a missing gem."
 	var/tension_threshold = 125 as num
-	var/cooldown = null // world.time of when this was last triggered.
+	var/cooldown = null as num|null // world.time of when this was last triggered.
 	var/cooldown_duration = 3 MINUTES as num // How long the cooldown should be.
 	var/flavor_equip = null as text|null // Message displayed to someone who puts this on their head. Drones don't get a message.
 	var/flavor_unequip = null as text|null // Ditto, but for taking it off.
@@ -272,7 +272,7 @@ CAPABILITIES(/obj/item/clothing/head/santa/green)
 CAPABILITIES(/obj/item/clothing/head/psy_crown)
 	every(2 SECONDS, then(PROC_REF(psy_crown_step)), when = nameof(crown_worn))
 
-/obj/item/clothing/head/psy_crown/proc/activate_ability(mob/living/wearer)
+/obj/item/clothing/head/psy_crown/proc/activate_ability(mob/living/wearer) as null
 	COOLDOWN_START(src, cooldown, cooldown_duration)
 	if(flavor_activate)
 		to_chat(wearer, flavor_activate, type = MESSAGE_TYPE_WARNING)
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/clothing/head/psy_crown)
 		if(flavor_equip)
 			to_chat(user, flavor_equip)
 
-/obj/item/clothing/head/psy_crown/dropped(mob/living/carbon/human/user, equipping, slot)
+/obj/item/clothing/head/psy_crown/dropped(mob/living/carbon/human/user, equipping as num, slot as text)
 	if(equipping || loc == user)
 		return ..()
 	..()
@@ -299,13 +299,13 @@ CAPABILITIES(/obj/item/clothing/head/psy_crown)
 		if(flavor_drop)
 			to_chat(user, flavor_drop)
 
-/obj/item/clothing/head/psy_crown/proc/psy_crown_step(datum/act/timer/A)
+/obj/item/clothing/head/psy_crown/proc/psy_crown_step(datum/act/timer/A) as null
 	if(isliving(loc))
 		var/mob/living/L = loc
 		if(COOLDOWN_FINISHED(src, cooldown) && L.is_sentient() && L.get_tension() >= tension_threshold)
 			activate_ability(L)
 
-/obj/item/clothing/head/psy_crown/wrath/get_mechanics_info(list/additional_information)
+/obj/item/clothing/head/psy_crown/wrath/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This has a chance to cause the wearer to become extremely angry when in extreme danger.") + additional_information)
 
 /obj/item/clothing/head/psy_crown/wrath
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/item/clothing/head/psy_crown)
 	..()
 	wearer.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
 
-/obj/item/clothing/head/psy_crown/gluttony/get_mechanics_info(list/additional_information)
+/obj/item/clothing/head/psy_crown/gluttony/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This has a chance to cause the wearer to become extremely durable, but hungry when in extreme danger.") + additional_information)
 
 /obj/item/clothing/head/psy_crown/gluttony

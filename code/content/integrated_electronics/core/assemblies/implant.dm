@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/electronic_assembly/implant)
 	look.effect(PROC_REF(sync_implant_state), look.state_so_far(src))
 
 /// The implant shows the assembly's sprite state.
-/obj/item/electronic_assembly/implant/proc/sync_implant_state(shown)
+/obj/item/electronic_assembly/implant/proc/sync_implant_state(shown) as null
 	if(implant())
 		implant().set_icon_state(shown)
 

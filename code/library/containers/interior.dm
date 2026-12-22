@@ -11,7 +11,7 @@
 // Not wired yet (the slots engine is eng-slots'): the slot has no containment-ledger relation here, so "inside" is the engine's own test (the actor's
 // loc chain reaches the holder, REACH_INSIDE) and the exit is a direct forceMove. When the ledger slot lands, release_actor() becomes the slot's move out.
 
-CAPABILITY_TYPE(interior, CAP_INTERIOR, /datum/capability/lib/interior, key = NONE, escape_wait = 30 SECONDS, escape_chance = 100)
+CAPABILITY_TYPE(interior, CAP_INTERIOR, /datum/capability/lib/interior, key = NONE, escape_wait /*: num */ = 30 SECONDS, escape_chance /*: num|text */ = 100)
 
 MSG_DEF(interior/escape, "You escape from %T%.", "%U% escapes from %T%.")
 MSG_DEF(interior/struggle, "You struggle inside %T% but stay put.", "%U% struggles inside %T%.")

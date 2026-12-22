@@ -8,7 +8,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_event_trigger_initial_denial/proc/exercise_denial()
+/datum/unit_test/round2_event_trigger_initial_denial/proc/exercise_denial() as null
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, test_floor())
 	var/obj/effect/landmark/event_trigger/trigger = allocate(trigger_type, test_floor())
 	TEST_ASSERT_NULL(user.client, "Actual headless human has no admin client; the fixture does not invent one")

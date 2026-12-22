@@ -34,7 +34,7 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_tactics_subject)
 	has_hands = TRUE
 
 /// Scores `btype` against `brain`'s current state: the AI_RESULT list or null.
-/proc/ai_test_eval(datum/ai_brain/brain, btype, atom/source = null)
+/proc/ai_test_eval(datum/ai_brain/brain, btype /*: path */, atom/source = null) as /list
 	var/datum/ai_behavior/B = get_behavior(btype)
 	return B.evaluate(brain, source)
 
@@ -43,14 +43,14 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_tactics_subject)
 	return result ? result["score"] : 0
 
 /// A tactics subject at `subject_loc`, and a human at `target_loc` made its primary threat.
-/datum/unit_test/proc/ai_pair(turf/subject_loc, turf/target_loc, subject_type = /mob/living/simple_mob/combat_ai_tactics_subject)
+/datum/unit_test/proc/ai_pair(turf/subject_loc, turf/target_loc, subject_type /*: path */ = /mob/living/simple_mob/combat_ai_tactics_subject) as /list
 	var/mob/living/simple_mob/S = allocate(subject_type, subject_loc)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, target_loc)
 	STATE_SET(S, cooldowns, next_click, 0)
 	S.ai_brain.give_target(H, TRUE)
 	return list(S, H)
 
-/datum/unit_test/proc/ai_floor(dx, dy = 0)
+/datum/unit_test/proc/ai_floor(dx as num, dy = 0 as num) as /turf
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/T = locate(start.x + dx, start.y + dy, start.z)
 	TEST_ASSERT(T && !T.density, "no open floor at +[dx],+[dy] from the test origin")

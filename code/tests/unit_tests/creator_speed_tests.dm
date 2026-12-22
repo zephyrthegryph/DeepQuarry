@@ -5,13 +5,13 @@
 #define CREATOR_TEST_RENDER_KEY "preferences_preview_render"
 
 /// A clientless character on the fixture save with `overrides`, its window on the character setup.
-/proc/creator_test_prefs(list/overrides)
+/proc/creator_test_prefs(list/overrides /*: list(text = text) */) as /datum/preferences/test_stub
 	var/datum/preferences/test_stub/P = palette_test_prefs(overrides)
 	P.set_current_window(PREFERENCE_TAB_CHARACTER_PREFERENCES)
 	return P
 
 /// The keys of the widgets in `group` of tab `category`, as the page builder lays them out for this character.
-/proc/creator_test_group_keys(datum/preference_middleware/character_setup/setup, category, group)
+/proc/creator_test_group_keys(datum/preference_middleware/character_setup/setup, category as text, group as text) as /list
 	var/list/keys = list()
 	for(var/list/page as anything in setup.build_category_structure(category, FALSE))
 		for(var/list/page_group as anything in page["groups"])
@@ -120,6 +120,31 @@
 		TEST_ASSERT_NULL(character_pref_page_category(shoes, P, P.read_preference(/datum/preference/text/human/play_mode) || "human"), "ignore shoes is on no page")
 		fdel(P.path)
 		qdel(P, TRUE)
+
+/// An answer may reach the window before React paints. Test the server's per-shell contract independently.
+/datum/unit_test/creator_editor_delivery
+
+/datum/unit_test/creator_editor_delivery/Run()
+	var/datum/preferences/test_stub/P = creator_test_prefs(list("species" = SPECIES_HUMAN))
+	var/datum/preference_middleware/character_setup/setup = new(P)
+	P.open_category = "occupation"
+	var/list/first = setup.get_ui_data(null, "first", TRUE)
+	TEST_ASSERT(islist(first["editor_data"]["occupation"]), "first window receives occupation data")
+	var/list/quiet = setup.get_ui_data(null, "first")
+	TEST_ASSERT_NULL(quiet["editor_data"]["occupation"], "unchanged editor omitted")
+	var/list/second = setup.get_ui_data(null, "second")
+	TEST_ASSERT(islist(second["editor_data"]["occupation"]), "second window has independent delivery")
+	P.note_editor_data_changed(/datum/preference/body_markings)
+	var/list/unrelated = setup.get_ui_data(null, "first")
+	TEST_ASSERT_NULL(unrelated["editor_data"]["occupation"], "markings do not rebuild jobs")
+	P.note_editor_data_changed(/datum/preference/player_alt_titles)
+	var/list/updated = setup.get_ui_data(null, "first")
+	TEST_ASSERT(islist(updated["editor_data"]["occupation"]), "a job title change invalidates its reader")
+	var/list/reopened = setup.get_ui_data(null, "first", TRUE)
+	TEST_ASSERT(islist(reopened["editor_data"]["occupation"]), "resync resends the editor in a reused shell")
+	qdel(setup)
+	fdel(P.path)
+	qdel(P, TRUE)
 
 /// A tab the window asks for that has no page (selected, prefetched, or left open across a mode change) is named gone in the answer, once.
 /datum/unit_test/creator_gone_tab_answered

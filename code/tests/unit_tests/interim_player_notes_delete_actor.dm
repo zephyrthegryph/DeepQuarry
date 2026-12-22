@@ -55,5 +55,5 @@
 	TEST_ASSERT_EQUAL(retained.timestamp, "second-time", "actual deletion preserves the other note's exact timestamp")
 	TEST_ASSERT(!fexists(path), "the dedicated fixture file is removed after the real persistence check")
 
-/datum/unit_test/interim_player_notes_delete_actor/proc/cleanup_fixture_file(path)
+/datum/unit_test/interim_player_notes_delete_actor/proc/cleanup_fixture_file(path) as null
 	fdel(path)

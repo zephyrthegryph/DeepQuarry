@@ -1,7 +1,7 @@
 // MED-9 group C regression tests: body scanner parts (D19) and the split procs.
 
 /// Find the diagnosis part entry named `part_name` of `kind`, or null.
-/proc/test_find_part(datum/diagnosis/D, part_name, kind)
+/proc/test_find_part(datum/diagnosis/D, part_name as text, kind as text) as /list
 	for(var/list/entry as anything in D.parts)
 		if(entry["name"] == part_name && entry["kind"] == kind)
 			return entry

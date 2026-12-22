@@ -12,10 +12,10 @@
 
 MSG_DEF_SELF(multitool_settings/nothing, "You leave it as it is.")
 
-CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/lib/multitool_settings, key = NONE, settings = null)
+CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/lib/multitool_settings, key = NONE, settings /*: list(/datum/entry/part)|null */ = null)
 
 /datum/capability/lib/multitool_settings/entries()
-	var/list/out = list(op("configure", tool(TOOL_MULTITOOL), label("Configure"), wait(0), \
+	var/list/out /*: list(/datum/entry|null) */ = list(op("configure", tool(TOOL_MULTITOOL), label("Configure"), wait(0), \
 		asks(/datum/prompt/choice, fields = list("question" = "What would you like to configure?", "choices" = computed(CAP_PROC(choices)), "buttons" = TRUE)), then(CAP_PROC(chosen))))
 	for(var/list/setting in settings)
 		var/kind = setting[3]
@@ -26,7 +26,7 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 	return out
 
 /// The labels of the settings, and the way out.
-/datum/capability/lib/multitool_settings/proc/choices(datum/act/op/A)
+/datum/capability/lib/multitool_settings/proc/choices(datum/act/op/A) as /list /*returns: list(text)*/
 	var/list/labels = list()
 	for(var/list/setting in settings)
 		labels += setting[1]
@@ -34,14 +34,14 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 	return labels
 
 /// The setting an op key names (`multitool_settings.set_<var>`).
-/datum/capability/lib/multitool_settings/proc/setting_of_key(key)
+/datum/capability/lib/multitool_settings/proc/setting_of_key(key /*: path|text */) as /list /*returns: list(text|num|path|list(text))*/
 	for(var/list/setting in settings)
 		if(key == "multitool_settings.set_[setting[2]]")
 			return setting
 	return null
 
-/datum/capability/lib/multitool_settings/proc/chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/datum/capability/lib/multitool_settings/proc/chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	for(var/list/setting in settings)
 		if(R?.value == setting[1])
 			if(setting[3] == "action")
@@ -52,7 +52,7 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 	return OP_OK
 
 /// What a setting asks: its current value, and the hint.
-/datum/capability/lib/multitool_settings/proc/question(datum/act/op/A)
+/datum/capability/lib/multitool_settings/proc/question(datum/act/op/A) as text
 	var/list/setting = setting_of_key(A.key)
 	if(!setting)
 		return "What would you like it to be?"
@@ -60,9 +60,9 @@ CAPABILITY_TYPE(multitool_settings, CAP_MULTITOOL_SETTINGS, /datum/capability/li
 	var/current = holder.get_var_by_name(setting[2])
 	return "[holder] has a [lowertext(setting[1])] of \"[current]\". What would you like it to be?[length(setting) >= 5 && setting[5] ? " [setting[5]]" : ""]"
 
-/datum/capability/lib/multitool_settings/proc/apply(datum/act/op/A)
+/datum/capability/lib/multitool_settings/proc/apply(datum/act/op/A) as num
 	var/list/setting = setting_of_key(A.key)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/atom/holder = A.holder
 	if(!setting || isnull(R?.value))
 		return OP_OK

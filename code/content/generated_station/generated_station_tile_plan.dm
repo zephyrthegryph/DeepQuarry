@@ -16,19 +16,19 @@
 /// Complete, immutable-by-convention description of one generated map coordinate.
 /// Geometry is rejected when two producers disagree instead of resolving by write order.
 /datum/generated_station_tile_intent
-	var/local_x
-	var/local_y
-	var/owner_id
-	var/zone_id
+	var/local_x //: num|null
+	var/local_y //: num|null
+	var/owner_id as text|null
+	var/zone_id //: text|null
 	var/structure_kind = GENERATED_STATION_TILE_EXTERIOR as text
-	var/floor_type
-	var/access_id
-	var/door_type
-	var/door_direction
-	var/list/utility_intents
-	var/list/utility_wall_directions
+	var/floor_type //: path|null
+	var/access_id //: text|null
+	var/door_type //: path|null
+	var/door_direction //: num|null
+	var/list/utility_intents //: list(text)
+	var/list/utility_wall_directions //: list(text = num)
 
-/datum/generated_station_tile_intent/New(new_x, new_y)
+/datum/generated_station_tile_intent/New(new_x as num, new_y as num)
 	..()
 	local_x = new_x
 	local_y = new_y
@@ -36,17 +36,17 @@
 	utility_wall_directions = list()
 
 /// Returns whether this coordinate is authoritative structural support for a wall fixture.
-/datum/generated_station_tile_intent/proc/is_structural_wall()
+/datum/generated_station_tile_intent/proc/is_structural_wall() as num
 	return structure_kind == GENERATED_STATION_TILE_HULL
 
-/datum/generated_station_tile_intent/proc/has_utility_fixture()
+/datum/generated_station_tile_intent/proc/has_utility_fixture() as num
 	for(var/utility_id in utility_intents)
 		switch(utility_id)
 			if(GENERATED_STATION_UTILITY_APC, GENERATED_STATION_UTILITY_AIR_ALARM, GENERATED_STATION_UTILITY_FIRE_ALARM, GENERATED_STATION_UTILITY_LIGHT, GENERATED_STATION_UTILITY_VENT, GENERATED_STATION_UTILITY_SCRUBBER, GENERATED_STATION_UTILITY_SMES, GENERATED_STATION_UTILITY_GENERATOR, GENERATED_STATION_UTILITY_SUPPLY_TANK, GENERATED_STATION_UTILITY_SCRUB_TANK)
 				return TRUE
 	return FALSE
 
-/datum/generated_station_tile_intent/proc/has_wall_utility_fixture()
+/datum/generated_station_tile_intent/proc/has_wall_utility_fixture() as num
 	for(var/utility_id in utility_intents)
 		if(utility_id in list(GENERATED_STATION_UTILITY_APC, GENERATED_STATION_UTILITY_AIR_ALARM, GENERATED_STATION_UTILITY_FIRE_ALARM, GENERATED_STATION_UTILITY_LIGHT))
 			return TRUE
@@ -54,22 +54,22 @@
 
 /// Authoritative geometry between the abstract planner and the BYOND map.
 /datum/generated_station_tile_plan
-	var/grid_width
-	var/grid_height
-	var/list/tiles
-	var/list/errors
+	var/grid_width //: num|null
+	var/grid_height //: num|null
+	var/list/tiles //: list(text = /datum/generated_station_tile_intent)
+	var/list/errors //: list(text)
 	/// Exclusive fixture ownership keyed by structural wall coordinate and room-facing side.
-	var/list/wall_fixture_edges
+	var/list/wall_fixture_edges //: list(text = text)
 	var/tmp/datum/generated_station_materializer/generation_owner
-	var/list/utility_floors_by_owner
-	var/list/utility_floors_by_zone
+	var/list/utility_floors_by_owner //: list(text = list(/datum/generated_station_tile_intent))
+	var/list/utility_floors_by_zone //: list(text = list(/datum/generated_station_tile_intent))
 	/// Working state of derive_hull_step() and validate_seal_step() between slices.
-	var/tmp/list/hull_openings
-	var/tmp/list/hull_coordinates
-	var/tmp/list/hull_corners
-	var/tmp/list/seal_open
-	var/tmp/list/seal_visited
-	var/tmp/list/seal_queued
+	var/tmp/list/hull_openings //: list(text = num)
+	var/tmp/list/hull_coordinates //: list(text = list(num))
+	var/tmp/list/hull_corners //: list(/datum/generated_station_tile_intent)
+	var/tmp/list/seal_open //: list(num)
+	var/tmp/list/seal_visited //: list(num|null)
+	var/tmp/list/seal_queued //: list(num)
 	var/tmp/seal_open_count = 0 as num
 
 CAPABILITIES(/datum/generated_station_tile_plan)
@@ -78,7 +78,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 	ref_many(nameof(hull_corners))
 
 /// `deferred`: the grid is filled a column at a time by fill_column() (the materializer's phases).
-/datum/generated_station_tile_plan/New(new_width, new_height, datum/generated_station_materializer/new_generation_owner, deferred = FALSE)
+/datum/generated_station_tile_plan/New(new_width as num, new_height as num, datum/generated_station_materializer/new_generation_owner, deferred = FALSE as num)
 	..()
 	grid_width = new_width
 	grid_height = new_height
@@ -92,25 +92,29 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 		for(var/x in 1 to grid_width)
 			fill_column(x)
 
-/datum/generated_station_tile_plan/proc/fill_column(x)
+/datum/generated_station_tile_plan/proc/fill_column(x as num) as null
 	for(var/y in 1 to grid_height)
 		rel_add(src, nameof(tiles), new /datum/generated_station_tile_intent(x, y), coordinate_key(x, y))
 
 
-/datum/generated_station_tile_plan/proc/coordinate_key(local_x, local_y)
+/datum/generated_station_tile_plan/proc/coordinate_key(local_x as num, local_y as num) as text
 	return "[local_x],[local_y]"
 
-/datum/generated_station_tile_plan/proc/tile(local_x, local_y) as /datum/generated_station_tile_intent
+/datum/generated_station_tile_plan/proc/tile(local_x as num, local_y as num) as /datum/generated_station_tile_intent
 	if(local_x < 1 || local_y < 1 || local_x > grid_width || local_y > grid_height)
 		return null
 	return tiles?[coordinate_key(local_x, local_y)]
 
 /// Builds the utility candidate index once. Utility planning previously scanned
 /// the complete grid independently for every fixture in every room.
-/datum/generated_station_tile_plan/proc/index_utility_floors()
-	utility_floors_by_owner.Cut()
-	utility_floors_by_zone.Cut()
-	for(var/key in tiles)
+/datum/generated_station_tile_plan/proc/index_utility_floors(cursor as num) as num
+	if(!cursor)
+		utility_floors_by_owner.Cut()
+		utility_floors_by_zone.Cut()
+	for(var/i in (cursor || 1) to length(tiles))
+		if(i % 16 == 0 && i != cursor && generation_owner()?.generation_checkpoint("Indexing utility sockets", 31))
+			return i
+		var/key = tiles[i]
 		var/datum/generated_station_tile_intent/intent = tiles?[key]
 		if(intent.structure_kind != GENERATED_STATION_TILE_FLOOR)
 			continue
@@ -123,21 +127,21 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 				utility_floors_by_zone[intent.zone_id] = list()
 			var/list/zone_floors = utility_floors_by_zone[intent.zone_id]
 			zone_floors += intent
-		generation_owner()?.generation_checkpoint("Indexing utility sockets", 31)
+	return 0
 
-/datum/generated_station_tile_plan/proc/utility_floors(owner_id, zone_id)
+/datum/generated_station_tile_plan/proc/utility_floors(owner_id as text, zone_id as text) as /list /*returns: list(/datum/generated_station_tile_intent)*/
 	return zone_id ? utility_floors_by_zone[zone_id] : utility_floors_by_owner[owner_id]
 
 /// Claims a coordinate. Repeating the exact claim is harmless; conflicting claims fail.
-/datum/generated_station_tile_plan/proc/claim(local_x, local_y, owner_id, zone_id, structure_kind, floor_type, access_id)
+/datum/generated_station_tile_plan/proc/claim(local_x as num, local_y as num, owner_id as text, zone_id as text, structure_kind as text, floor_type /*: path */, access_id as text) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	if(!intent)
-		errors += "Claim outside station bounds at [local_x],[local_y]."
+		LAZYADD(errors, "Claim outside station bounds at [local_x],[local_y].")
 		return FALSE
 	if(intent.structure_kind != GENERATED_STATION_TILE_EXTERIOR)
 		if(intent.owner_id == owner_id && intent.zone_id == zone_id && intent.structure_kind == structure_kind && intent.floor_type == floor_type && intent.access_id == access_id)
 			return TRUE
-		errors += "Tile [local_x],[local_y] is owned by [intent.owner_id]/[intent.zone_id] as [intent.structure_kind], conflicting with [owner_id]/[zone_id] as [structure_kind]."
+		LAZYADD(errors, "Tile [local_x],[local_y] is owned by [intent.owner_id]/[intent.zone_id] as [intent.structure_kind], conflicting with [owner_id]/[zone_id] as [structure_kind].")
 		return FALSE
 	intent.owner_id = owner_id
 	intent.zone_id = zone_id
@@ -147,41 +151,41 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 	return TRUE
 
 /// Refines structure inside an owner's reservation. Only the existing owner may do this.
-/datum/generated_station_tile_plan/proc/refine(local_x, local_y, owner_id, structure_kind, floor_type)
+/datum/generated_station_tile_plan/proc/refine(local_x as num, local_y as num, owner_id as text, structure_kind as text, floor_type /*: path */) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	if(!intent || intent.owner_id != owner_id)
-		errors += "[owner_id] cannot refine tile [local_x],[local_y] owned by [intent?.owner_id]."
+		LAZYADD(errors, "[owner_id] cannot refine tile [local_x],[local_y] owned by [intent?.owner_id].")
 		return FALSE
 	intent.structure_kind = structure_kind
 	intent.floor_type = floor_type
 	return TRUE
 
 /// Adds an atom socket without changing structural ownership.
-/datum/generated_station_tile_plan/proc/claim_door(local_x, local_y, owner_id, new_door_type, new_direction, new_access_id)
+/datum/generated_station_tile_plan/proc/claim_door(local_x as num, local_y as num, owner_id as text, new_door_type /*: path */, new_direction as num, new_access_id as text) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	if(!intent || intent.owner_id != owner_id || intent.structure_kind != GENERATED_STATION_TILE_FLOOR || intent.door_type)
-		errors += "Invalid or conflicting door socket for [owner_id] at [local_x],[local_y]."
+		LAZYADD(errors, "Invalid or conflicting door socket for [owner_id] at [local_x],[local_y].")
 		return FALSE
 	intent.door_type = new_door_type
 	intent.door_direction = new_direction
 	intent.access_id = new_access_id
 	return TRUE
 
-/datum/generated_station_tile_plan/proc/claim_utility(local_x, local_y, owner_id, utility_id)
+/datum/generated_station_tile_plan/proc/claim_utility(local_x as num, local_y as num, owner_id, utility_id) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	if(!intent || intent.owner_id != owner_id || intent.structure_kind == GENERATED_STATION_TILE_EXTERIOR)
-		errors += "Invalid utility socket [utility_id] for [owner_id] at [local_x],[local_y]."
+		LAZYADD(errors, "Invalid utility socket [utility_id] for [owner_id] at [local_x],[local_y].")
 		return FALSE
 	if(utility_id in intent.utility_intents)
 		return TRUE
-	intent.utility_intents += utility_id
+	LAZYADD(intent.utility_intents, utility_id)
 	return TRUE
 
 /// Reserves a fixture socket. Fixtures are exclusive; hidden routes may coexist below them.
-/datum/generated_station_tile_plan/proc/claim_utility_fixture(local_x, local_y, owner_id, utility_id)
+/datum/generated_station_tile_plan/proc/claim_utility_fixture(local_x as num, local_y as num, owner_id, utility_id) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	if(!intent || intent.owner_id != owner_id || intent.structure_kind != GENERATED_STATION_TILE_FLOOR || intent.door_type)
-		errors += "Invalid utility fixture [utility_id] for [owner_id] at [local_x],[local_y]."
+		LAZYADD(errors, "Invalid utility fixture [utility_id] for [owner_id] at [local_x],[local_y].")
 		return FALSE
 	for(var/existing_id in intent.utility_intents)
 		// Routes and the APC terminal are underfloor stubs, not fixtures standing on the tile.
@@ -194,7 +198,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 				continue
 			if(new_is_wall_fixture && existing_is_wall_fixture)
 				continue
-			errors += "Utility fixture [utility_id] conflicts with [existing_id] at [local_x],[local_y]."
+			LAZYADD(errors, "Utility fixture [utility_id] conflicts with [existing_id] at [local_x],[local_y].")
 			return FALSE
 	if(utility_id in list(GENERATED_STATION_UTILITY_APC, GENERATED_STATION_UTILITY_AIR_ALARM, GENERATED_STATION_UTILITY_FIRE_ALARM, GENERATED_STATION_UTILITY_LIGHT))
 		var/wall_direction
@@ -210,26 +214,26 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 			wall_edge_key = candidate_edge_key
 			break
 		if(!wall_direction)
-			errors += "Wall fixture [utility_id] has no unclaimed structural edge at [local_x],[local_y]."
+			LAZYADD(errors, "Wall fixture [utility_id] has no unclaimed structural edge at [local_x],[local_y].")
 			return FALSE
 		wall_fixture_edges[wall_edge_key] = utility_id
 		intent.utility_wall_directions[utility_id] = wall_direction
-	intent.utility_intents += utility_id
+	LAZYADD(intent.utility_intents, utility_id)
 	return TRUE
 
 /// TRUE when a fixture other than a hidden route or the APC terminal is planned on this tile.
-/datum/generated_station_tile_plan/proc/has_visible_utility_fixture(datum/generated_station_tile_intent/intent)
+/datum/generated_station_tile_plan/proc/has_visible_utility_fixture(datum/generated_station_tile_intent/intent) as num
 	for(var/existing_id in intent.utility_intents)
 		if(existing_id != GENERATED_STATION_UTILITY_POWER_ROUTE && existing_id != GENERATED_STATION_UTILITY_SUPPLY_ROUTE && existing_id != GENERATED_STATION_UTILITY_SCRUB_ROUTE && existing_id != GENERATED_STATION_UTILITY_APC_TERMINAL)
 			return TRUE
 	return FALSE
 
-/datum/generated_station_tile_plan/proc/has_utility(local_x, local_y, utility_id)
+/datum/generated_station_tile_plan/proc/has_utility(local_x as num, local_y as num, utility_id) as num
 	var/datum/generated_station_tile_intent/intent = tile(local_x, local_y)
 	return intent && (utility_id in intent.utility_intents)
 
 /// Derives hull from the union of all pressure-bearing floors.
-/datum/generated_station_tile_plan/proc/derive_hull(wall_owner_id = "station-hull")
+/datum/generated_station_tile_plan/proc/derive_hull(wall_owner_id = "station-hull" as text) as num
 	var/cursor = derive_hull_step(null, wall_owner_id)
 	while(!isnull(cursor))
 		cursor = derive_hull_step(cursor, wall_owner_id)
@@ -237,7 +241,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 
 /// derive_hull() a slice at a time: `cursor` is list(stage, index) (null to start); returns the
 /// cursor to resume from, or null when the hull is claimed.
-/datum/generated_station_tile_plan/proc/derive_hull_step(list/cursor, wall_owner_id = "station-hull")
+/datum/generated_station_tile_plan/proc/derive_hull_step(list/cursor /*: list(num) */, wall_owner_id = "station-hull" as text) as /list /*returns: list(num)*/
 	var/stage = cursor ? cursor[1] : 1
 	var/i = cursor ? cursor[2] : 1
 	if(!cursor)
@@ -265,7 +269,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 					if(neighbor && hull_openings[coordinate_key(neighbor.local_x, neighbor.local_y)])
 						continue
 					if(neighbor && neighbor.structure_kind == GENERATED_STATION_TILE_EXTERIOR)
-						var/list/hull_cell = list(neighbor.local_x, neighbor.local_y) // coordinates, not the intent (plain data)
+						var/list/hull_cell /*: list(num) */ = list(neighbor.local_x, neighbor.local_y) // coordinates, not the intent (plain data)
 						hull_coordinates[coordinate_key(neighbor.local_x, neighbor.local_y)] = hull_cell
 			if(n < count && generation_owner()?.generation_checkpoint("Deriving station hull", 29))
 				return list(2, n + 1)
@@ -296,7 +300,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 	return null
 
 /// Floods vacuum from the map edge and proves it cannot reach a pressurized floor.
-/datum/generated_station_tile_plan/proc/validate_exterior_seal()
+/datum/generated_station_tile_plan/proc/validate_exterior_seal() as num
 	var/cursor = validate_seal_step(null)
 	while(!isnull(cursor))
 		cursor = validate_seal_step(cursor)
@@ -304,7 +308,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 
 /// validate_exterior_seal() a slice at a time: the flood's work queue lives on the plan between
 /// slices. Returns TRUE to be called again, or null when the proof is done (errors hold the result).
-/datum/generated_station_tile_plan/proc/validate_seal_step(cursor)
+/datum/generated_station_tile_plan/proc/validate_seal_step(cursor as num) as num
 	if(!cursor)
 		var/cell_count = grid_width * grid_height
 		seal_open = new /list(cell_count)
@@ -319,7 +323,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 			seal_enqueue(tile(grid_width, y))
 		if(generation_owner()?.generation_checkpoint("Seeding pressure-hull work queue", 30, TRUE))
 			return TRUE
-	var/list/open = seal_open
+	var/list/open /*: list(null|num) */ = seal_open
 	var/list/visited = seal_visited
 	while(seal_open_count)
 		var/key = open[seal_open_count]
@@ -331,7 +335,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 			continue
 		visited[key] = TRUE
 		if(current.structure_kind == GENERATED_STATION_TILE_FLOOR)
-			errors += "Exterior vacuum reaches floor at [current.local_x],[current.local_y]."
+			LAZYADD(errors, "Exterior vacuum reaches floor at [current.local_x],[current.local_y].")
 			continue
 		for(var/direction in GLOB.cardinal)
 			var/neighbor_x = current.local_x + (direction == EAST) - (direction == WEST)
@@ -346,7 +350,7 @@ CAPABILITIES(/datum/generated_station_tile_plan)
 	seal_queued = null
 	return null
 
-/datum/generated_station_tile_plan/proc/seal_enqueue(datum/generated_station_tile_intent/intent)
+/datum/generated_station_tile_plan/proc/seal_enqueue(datum/generated_station_tile_intent/intent) as null
 	var/key = (intent.local_y - 1) * grid_width + intent.local_x
 	if(seal_queued[key])
 		return

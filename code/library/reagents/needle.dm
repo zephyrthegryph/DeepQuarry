@@ -23,7 +23,7 @@
 // A refusal is a requirement and says why. What decides WHICH op a click is (the mode, a person or a thing, a full or an empty container) is a condition,
 // so the other clicks fall through to the legacy handlers. The transfers are made by the op's effect, so what the person is told is what moved.
 
-CAPABILITY_TYPE(needle, CAP_NEEDLE, /datum/capability/lib/needle, key = NONE, modes = null, needle_time = 3 SECONDS, draws_from = null, fills = null)
+CAPABILITY_TYPE(needle, CAP_NEEDLE, /datum/capability/lib/needle, key = NONE, modes /*: text|null */ = null, needle_time /*: num|text */ = 3 SECONDS, draws_from /*: list(path)|null */ = null, fills /*: num|list(path)|null */ = null)
 
 MSG_DEF_SELF(needle/broken, "It is broken!")
 MSG_DEF_SELF(needle/target_empty, "It is empty.")
@@ -78,12 +78,12 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 // ---- the mode ----
 
 /// The mode of the holder: its var, or (with none) drawing while it is empty and injecting while it holds something.
-/datum/capability/lib/needle/proc/mode_of(atom/holder)
+/datum/capability/lib/needle/proc/mode_of(atom/holder) as num
 	if(isnull(modes))
 		return holder.reagents?.total_volume ? NEEDLE_INJECT : NEEDLE_DRAW
 	return holder.get_var_by_name(modes)
 
-/datum/capability/lib/needle/proc/mode_set(atom/holder, value)
+/datum/capability/lib/needle/proc/mode_set(atom/holder, value as num) as null
 	if(isnull(modes))
 		return
 	if(holder.get_var_by_name(modes) == value)
@@ -92,7 +92,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	tracked_changed(holder, modes) // what a TRACKED setter does: a look that shows the mode redraws
 
 /// How long one injection or blood draw takes (a number, or the name of a var of the holder).
-/datum/capability/lib/needle/proc/time_of(atom/holder)
+/datum/capability/lib/needle/proc/time_of(atom/holder) as num
 	var/value = needle_time
 	if(istext(value))
 		value = holder.get_var_by_name(value)
@@ -100,18 +100,18 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 
 // ---- conditions: which op a click is (x(datum/act/op/A), pure) ----
 
-/datum/capability/lib/needle/proc/holder_has_room(atom/holder)
+/datum/capability/lib/needle/proc/holder_has_room(atom/holder) as num
 	return !!holder.reagents && holder.reagents.get_free_space() > 0
 
-/datum/capability/lib/needle/proc/holder_holds(atom/holder)
+/datum/capability/lib/needle/proc/holder_holds(atom/holder) as num
 	return !!holder.reagents && holder.reagents.total_volume > 0
 
-/datum/capability/lib/needle/proc/target_is_jammed(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_is_jammed(datum/act/op/A) as num
 	var/atom/target = A.target
 	return mode_of(A.holder) == NEEDLE_BROKEN && !isnull(target?.reagents)
 
 /// A full container that is drawing, or an empty one that is injecting, is clicked on anything with reagents: it switches.
-/datum/capability/lib/needle/proc/target_settles(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_settles(datum/act/op/A) as num
 	var/atom/target = A.target
 	if(isnull(target?.reagents))
 		return FALSE
@@ -122,30 +122,30 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 			return !holder_holds(A.holder)
 	return FALSE
 
-/datum/capability/lib/needle/proc/target_drawable(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_drawable(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !ismob(target) && !isnull(target?.reagents) && mode_of(A.holder) == NEEDLE_DRAW && holder_has_room(A.holder)
 
-/datum/capability/lib/needle/proc/target_fillable(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_fillable(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !ismob(target) && !isnull(target?.reagents) && mode_of(A.holder) == NEEDLE_INJECT && holder_holds(A.holder)
 
-/datum/capability/lib/needle/proc/target_bleeds_at_once(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_bleeds_at_once(datum/act/op/A) as num
 	return target_bleeds(A) && !blood_needs_a_wait(A.target, A.actor)
 
-/datum/capability/lib/needle/proc/target_bleeds_after_a_wait(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_bleeds_after_a_wait(datum/act/op/A) as num
 	return target_bleeds(A) && blood_needs_a_wait(A.target, A.actor)
 
-/datum/capability/lib/needle/proc/target_bleeds(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_bleeds(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !isnull(target?.reagents) && mode_of(A.holder) == NEEDLE_DRAW && holder_has_room(A.holder)
 
-/datum/capability/lib/needle/proc/target_injectable_person(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_injectable_person(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !isnull(target?.reagents) && mode_of(A.holder) == NEEDLE_INJECT && holder_holds(A.holder)
 
 /// A person whose blood is not taken at once: anyone but yourself or a human with no heart to bleed from.
-/datum/capability/lib/needle/proc/blood_needs_a_wait(mob/living/carbon/target, mob/user)
+/datum/capability/lib/needle/proc/blood_needs_a_wait(mob/living/carbon/target, mob/user) as num
 	if(!ishuman(target))
 		return TRUE
 	var/mob/living/carbon/human/H = target
@@ -155,15 +155,15 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 
 // ---- requirements: why not (x(datum/act/op/A), pure) ----
 
-/datum/capability/lib/needle/proc/not_broken(datum/act/op/A)
+/datum/capability/lib/needle/proc/not_broken(datum/act/op/A) /*returns: path*/
 	return (mode_of(A.holder) != NEEDLE_BROKEN) ? null : /datum/msg/needle/broken
 
-/datum/capability/lib/needle/proc/target_has_reagents(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_has_reagents(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	return (!!target?.reagents?.total_volume) ? null : /datum/msg/needle/target_empty
 
 /// What the container may draw from: any open container, a tank or what else it was declared to draw from.
-/datum/capability/lib/needle/proc/target_gives(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_gives(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	if(target.is_open_container())
 		return null
@@ -173,7 +173,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return /datum/msg/needle/cannot_remove
 
 /// What the container may put into: any open container, and what it was declared to fill.
-/datum/capability/lib/needle/proc/target_takes(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_takes(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	if(target.is_open_container())
 		return null
@@ -185,37 +185,37 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 			return null
 	return /datum/msg/needle/cannot_fill
 
-/datum/capability/lib/needle/proc/target_has_room(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_has_room(datum/act/op/A) /*returns: path*/
 	var/atom/target = A.target
 	return (!!target?.reagents && target.reagents.get_free_space() > 0) ? null : /datum/msg/needle/target_full
 
 /// The syringe has room to draw into.
-/datum/capability/lib/needle/proc/room_for_blood(datum/act/op/A)
+/datum/capability/lib/needle/proc/room_for_blood(datum/act/op/A) /*returns: path*/
 	var/atom/holder = A.holder
 	return (holder.reagents.get_free_space() > 0) ? null : /datum/msg/needle/full
 
-/datum/capability/lib/needle/proc/blood_absent(datum/act/op/A)
+/datum/capability/lib/needle/proc/blood_absent(datum/act/op/A) /*returns: path*/
 	var/atom/holder = A.holder
 	return (!holder.reagents.has_reagent(REAGENT_ID_BLOOD)) ? null : /datum/msg/needle/blood_present
 
-/datum/capability/lib/needle/proc/target_has_dna(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_has_dna(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/target = A.target
 	return (!!target.dna) ? null : /datum/msg/needle/no_dna
 
-/datum/capability/lib/needle/proc/target_not_noclone(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_not_noclone(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/target = A.target
 	return (!target.has_mutation(NOCLONE)) ? null : /datum/msg/needle/no_blood
 
-/datum/capability/lib/needle/proc/target_not_synthetic(datum/act/op/A)
+/datum/capability/lib/needle/proc/target_not_synthetic(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/target = A.target
 	return (!HAS_SYNTHETIC_BIOLOGY(target)) ? null : /datum/msg/needle/synthetic
 
 /// Whatever the container holds was not produced from a belly, or the one injected takes such things.
-/datum/capability/lib/needle/proc/belly_free(datum/act/op/A)
+/datum/capability/lib/needle/proc/belly_free(datum/act/op/A) /*returns: path*/
 	return belly_liquid_refused(A.holder, A.target) ? /datum/msg/needle/from_belly : null
 
 /// The limb the injector aims at (a person other than the one injecting): the aimed organ, or null.
-/datum/capability/lib/needle/proc/limb_aimed(datum/act/op/A)
+/datum/capability/lib/needle/proc/limb_aimed(datum/act/op/A) as /obj/item/organ/external
 	var/mob/living/carbon/human/target = A.target
 	var/mob/user = A.actor
 	if(!ishuman(target) || target == user || !hud_of(user)?.zone_sel)
@@ -223,34 +223,34 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return target.get_organ(hud_of(user)?.zone_sel?.selecting)
 
 /// The chance (percent) the needle goes in: a thick hide at the limb aimed at may turn it away (chance(): a failed roll says so and does nothing).
-/datum/capability/lib/needle/proc/needle_gets_through(datum/act/op/A)
+/datum/capability/lib/needle/proc/needle_gets_through(datum/act/op/A) as num
 	if(!aimed_at_a_human(A))
 		return 100
 	var/mob/living/carbon/human/H = A.target
 	return 100 - H.thick_skin_hold_chance(H.get_organ(hud_of(A.actor)?.zone_sel?.selecting))
 
-/datum/capability/lib/needle/proc/aimed_at_a_human(datum/act/op/A)
+/datum/capability/lib/needle/proc/aimed_at_a_human(datum/act/op/A) as num
 	var/mob/living/target = A.target
 	var/mob/user = A.actor
 	return ishuman(target) && target != user && !isnull(hud_of(user)?.zone_sel)
 
-/datum/capability/lib/needle/proc/limb_there(datum/act/op/A)
+/datum/capability/lib/needle/proc/limb_there(datum/act/op/A) /*returns: path*/
 	if(!aimed_at_a_human(A))
 		return null
 	var/mob/living/carbon/human/target = A.target
 	var/mob/user = A.actor
 	return (!!target.get_organ(hud_of(user)?.zone_sel?.selecting)) ? null : /datum/msg/needle/limb_missing
 
-/datum/capability/lib/needle/proc/limb_not_robotic(datum/act/op/A)
+/datum/capability/lib/needle/proc/limb_not_robotic(datum/act/op/A) /*returns: path*/
 	var/obj/item/organ/external/affected = limb_aimed(A)
 	return (isnull(affected) || affected.robotic != ORGAN_ROBOT) ? null : /datum/msg/needle/limb_robotic
 
-/datum/capability/lib/needle/proc/limb_not_lifelike(datum/act/op/A)
+/datum/capability/lib/needle/proc/limb_not_lifelike(datum/act/op/A) /*returns: path*/
 	var/obj/item/organ/external/affected = limb_aimed(A)
 	return (isnull(affected) || affected.robotic < ORGAN_LIFELIKE || affected.robotic == ORGAN_ROBOT) ? null : /datum/msg/needle/limb_lifelike
 
 /// The needle can get into this one: a living thing that is not a person next to the injector says by its own inject_refusal() (armour, an armoured plating).
-/datum/capability/lib/needle/proc/skin_open(datum/act/op/A)
+/datum/capability/lib/needle/proc/skin_open(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.target
 	if(ishuman(target) || target == A.actor)
 		return null
@@ -259,15 +259,15 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 // ---- waits ----
 
 /// The time before somebody else's blood comes.
-/datum/capability/lib/needle/proc/blood_wait(datum/act/op/A)
+/datum/capability/lib/needle/proc/blood_wait(datum/act/op/A) as num
 	return time_of(A.holder)
 
 /// The warmup of an injection: two thirds of the time for somebody else, a third for yourself.
-/datum/capability/lib/needle/proc/inject_wait(datum/act/op/A)
+/datum/capability/lib/needle/proc/inject_wait(datum/act/op/A) as num
 	return time_of(A.holder) * (A.target == A.actor ? 0.33 : 0.66)
 
 /// What the one who begins to inject is seen to do: a suit worn over the target (a space suit) is hunted through for a port.
-/datum/capability/lib/needle/proc/begin_message(datum/act/op/A)
+/datum/capability/lib/needle/proc/begin_message(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.target
 	if(target == A.actor)
 		return null
@@ -332,7 +332,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// Blood is taken: from the person's veins, or (a person with no heart) from what their holder has. A full syringe is set to inject.
-/datum/capability/lib/needle/proc/blood_drawn(datum/act/op/A)
+/datum/capability/lib/needle/proc/blood_drawn(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/mob/living/carbon/target = A.target
 	var/mob/user = A.actor
@@ -352,7 +352,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 
 /datum/capability/lib/needle/proc/blood_taken(atom/holder, mob/living/carbon/target, mob/user) as num
 	to_chat(user, span_notice("You take a blood sample from [target]."))
-	for(var/mob/O in viewers(4, user))
+	for(var/mob/O in exterior_viewers(4, user))
 		O.show_message(span_notice("[user] takes a blood sample from [target]."), 1)
 	if(!holder.reagents.get_free_space())
 		mode_set(holder, NEEDLE_INJECT)
@@ -360,7 +360,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 
 /// The needle went in (the thick-hide roll is the op's chance(), needle_gets_through()): the first transfer
 /// goes into the blood now and the rest follow, one every third of the time, as long as both stand where they stood and the container is in the hand.
-/datum/capability/lib/needle/proc/injected(datum/act/op/A)
+/datum/capability/lib/needle/proc/injected(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	var/mob/living/target = A.target
 	var/mob/user = A.actor
@@ -376,7 +376,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	return OP_OK
 
 /// A later cycle of an injection: one more transfer if the one injecting, the one injected and the container are where they were; the end of it otherwise.
-/proc/needle_inject_cycle(atom/holder, mob/user, mob/living/target, cycle, trans, contained, modes, user_loc, target_loc, held)
+/proc/needle_inject_cycle(atom/holder, mob/user, mob/living/target, cycle as num, trans, contained, modes as text, user_loc, target_loc, held) as null
 	if(QDELETED(holder) || !holder.reagents)
 		return
 	if(QDELETED(user) || QDELETED(target) || user.loc != user_loc || target.loc != target_loc || user.get_active_hand() != held || !holder.reagents.total_volume)
@@ -389,7 +389,7 @@ MSG_DEF(needle/begin_hunt, "You begin hunting for an injection port on %T%'s sui
 	needle_inject_finish(holder, user, target, trans, contained, modes)
 
 /// An injection is over (all of it gone in, or cut short): an emptied syringe is set to draw, and the one injecting is told what went in.
-/proc/needle_inject_finish(atom/holder, mob/user, mob/living/target, trans, contained, modes)
+/proc/needle_inject_finish(atom/holder, mob/user, mob/living/target, trans, contained, modes as text) as null
 	if(QDELETED(holder) || !holder.reagents)
 		return
 	if(!isnull(modes) && holder.reagents.total_volume <= 0 && holder.get_var_by_name(modes) == NEEDLE_INJECT)

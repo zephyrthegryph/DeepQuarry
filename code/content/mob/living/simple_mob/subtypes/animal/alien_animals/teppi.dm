@@ -83,18 +83,18 @@ GLOBAL_VAR_CONST(max_teppi, 50)	// How many teppi CAN we have?
 	unsuitable_atoms_damage = 0.5
 	vis_height = 64
 
-	var/list/affinity
-	var/allergen_preference
-	var/allergen_unpreference
-	var/body_color
-	var/marking_color
-	var/horn_color
-	var/eye_color
-	var/skin_color
+	var/list/affinity //: list(text = num)
+	var/allergen_preference //: num|null
+	var/allergen_unpreference //: num|null
+	var/body_color //: text|null
+	var/marking_color //: text|null
+	var/horn_color //: text|null
+	var/eye_color //: text|null
+	var/skin_color //: text|null
 	var/item_type as text|null
-	var/item_color
-	var/marking_type
-	var/horn_type
+	var/item_color //: text|list(num)|null
+	var/marking_type //: text|null
+	var/horn_type //: text|null
 	var/inherit_allergen = FALSE as num
 	var/inherit_colors = FALSE as num
 	var/teppi_wool = FALSE as num
@@ -320,8 +320,8 @@ TYPE_TABLE(/mob/living/simple_mob/vore/alienanimals/teppi, butchery_organ_types,
 ///////////////////////////////////////Other stuff///////////////////////////////////////////
 
 //Picks colors and allergens for teppi that don't have them set
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_setup()
-	var/static/list/possibleallergens = list(
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_setup() as null
+	var/static/list/possibleallergens /*: list(num) */ = list(
 		ALLERGEN_MEAT,
 		ALLERGEN_FISH,
 		ALLERGEN_FRUIT,
@@ -336,11 +336,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/alienanimals/teppi, butchery_organ_types,
 		ALLERGEN_EGGS
 		)
 
-	var/static/list/possiblebody = list("#fff2d3" = 100, "#ffffc0" = 25, "#c69c85" = 25, "#9b7758" = 25, "#3f4a60" = 10, "#121f24" = 10, "#420824" = 1)
-	var/static/list/possiblemarking = list("#fff2d3" = 100, "#ffffc0" = 50, "#c69c85" = 25, "#9b7758" = 5, "#3f4a60" = 5, "#121f24" = 5, "#6300db" = 1)
-	var/static/list/possiblehorns = list("#454238" = 100, "#a3d5d7" = 10, "#763851" = 10, "#0d0c2f" = 5, "#ffc965" = 1)
-	var/static/list/possibleeyes = list("#4848a7" = 100, "#f346ff" = 25, "#b20005" = 5, "#ff9a06" = 1, "#0cb600" = 50, "#32ffff" = 5, "#272523" = 50, "#ffffff" = 1)
-	var/static/list/possibleskin = list("#584060" = 100, "#272523" = 50, "#ff8a8e" = 25, "#35658d" = 10, "#ffbb00" = 1)
+	var/static/list/possiblebody /*: list(text = num) */ = list("#fff2d3" = 100, "#ffffc0" = 25, "#c69c85" = 25, "#9b7758" = 25, "#3f4a60" = 10, "#121f24" = 10, "#420824" = 1)
+	var/static/list/possiblemarking /*: list(text = num) */ = list("#fff2d3" = 100, "#ffffc0" = 50, "#c69c85" = 25, "#9b7758" = 5, "#3f4a60" = 5, "#121f24" = 5, "#6300db" = 1)
+	var/static/list/possiblehorns /*: list(text = num) */ = list("#454238" = 100, "#a3d5d7" = 10, "#763851" = 10, "#0d0c2f" = 5, "#ffc965" = 1)
+	var/static/list/possibleeyes /*: list(text = num) */ = list("#4848a7" = 100, "#f346ff" = 25, "#b20005" = 5, "#ff9a06" = 1, "#0cb600" = 50, "#32ffff" = 5, "#272523" = 50, "#ffffff" = 1)
+	var/static/list/possibleskin /*: list(text = num) */ = list("#584060" = 100, "#272523" = 50, "#ff8a8e" = 25, "#35658d" = 10, "#ffbb00" = 1)
 
 	if(!inherit_allergen)	//For new teppi
 		allergen_preference = pick(possibleallergens) //the food we like
@@ -358,7 +358,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/alienanimals/teppi, butchery_organ_types,
 		if(!horn_type)
 			set_horn_type("[rand(0,1)]")
 	else if(teppi_mutate)
-		var/list/possiblecolorlists = list(possiblebody, possiblemarking, possiblehorns, possibleeyes, possibleskin)
+		var/list/possiblecolorlists /*: list(list(text = num)) */ = list(possiblebody, possiblemarking, possiblehorns, possibleeyes, possibleskin)
 		var/pick_a = rand(0,5)
 		var/pick_b = pick(possiblecolorlists)
 		switch(pick_a)
@@ -442,39 +442,39 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi)
 MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%."), span_attack("%U% approaches %T%'s neck with %I%."))
 
 /// The help-stance input of teppi_interaction_item: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_help(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_help(datum/act/op/A) as num
 	return teppi_interaction_item(A, I_HELP)
 
 /// The hurt-stance input of teppi_interaction_item: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_hurt(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_hurt(datum/act/op/A) as num
 	return teppi_interaction_item(A, I_HURT)
 
 /// The disarm-stance input of teppi_interaction_item: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_disarm(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_disarm(datum/act/op/A) as num
 	return teppi_interaction_item(A, I_DISARM)
 
 /// The grab-stance input of teppi_interaction_item: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item_grab(datum/act/op/A) as num
 	return teppi_interaction_item(A, I_GRAB)
 
 /// The help-stance input of teppi_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_help(datum/act/op/A) as num
 	return teppi_interaction_hand(A, I_HELP)
 
 /// The grab-stance input of teppi_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_grab(datum/act/op/A) as num
 	return teppi_interaction_hand(A, I_GRAB)
 
 /// The hurt-stance input of teppi_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_hurt(datum/act/op/A) as num
 	return teppi_interaction_hand(A, I_HURT)
 
 /// The disarm-stance input of teppi_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand_disarm(datum/act/op/A) as num
 	return teppi_interaction_hand(A, I_DISARM)
 
 /// Old attackby: shearing, feeding, butchering, collars.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_item(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -562,10 +562,10 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 	return OP_DECLINE
 
 /// A knife on a napping teppi nobody plays.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/can_slaughter(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/can_slaughter(datum/act/op/A) /*returns: path*/
 	return (stat != DEAD && !read_once(client) && resting) ? null : /datum/msg/req_failed
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_slaughter_done(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_slaughter_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(resting)
 		death()
@@ -576,7 +576,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 
 //Wake up the teppi if it is resting, which they like to do sometimes.
 /// Old attack_hand: petting, collar removal, affinity.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/human/M = A.actor
 	. = OP_OK
 	if(stat == DEAD)
@@ -677,7 +677,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 	if(!src.client && prob(0.5))
 		src.teppi_sound()
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/do_breeding()
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/do_breeding() as null
 	if(!breedable || prevent_breeding)
 		return
 	if(client)	//Player controlled teppi get a verb, so just do the countdown
@@ -690,7 +690,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 	else if(REGISTRY_COUNT(REGISTRY_TEPPIS) >= GLOB.max_teppi) //if we can't make more then we shouldn't look for partners, but we can be ready in case a slot opens
 		return
 	if(prob(1))
-		for(var/mob/living/simple_mob/vore/alienanimals/teppi/alltep in oview(1,src))
+		for(var/mob/living/simple_mob/vore/alienanimals/teppi/alltep in exterior_oview(1,src))
 			if(!teppi_adult || !alltep.teppi_adult || alltep.prevent_breeding) //Don't have babies if you or your partner is babies
 				continue
 			if(alltep.client || alltep.stat == DEAD) //Don't have babies if your partner is inhabited by a player, or dead.
@@ -704,7 +704,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 				alltep.handle_affinity(src, 30)
 				return
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_sound()
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_sound() as null
 	if(!teppi_adult || client)
 		return
 	if(resting)
@@ -712,7 +712,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 	playsound(src, SFX_VOICE_TEPPI, 75, 1)
 
 /// How long the held knife or wirecutters take to shear.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_shear_time(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_shear_time(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	var/sheartime = 3 SECONDS
 	if(istype(tool, /obj/item/material/knife))
@@ -730,7 +730,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 	return sheartime
 
 /// The end of the shear ops.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_shear_done(datum/act/op/A)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_shear_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!teppi_wool)
@@ -749,7 +749,7 @@ MSG_DEF(teppi/slaughter_begins, span_attack("You approach %T%'s neck with %I%.")
 /mob/living/simple_mob/vore/alienanimals/teppi/var/tmp/mob/living/simple_mob/vore/alienanimals/teppi/parent_two
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_made(second)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_made(second) as null
 	if(parent_one && !parent_two)
 		inherit_from_baby(parent_one)
 	else if(parent_one && parent_two)
@@ -818,7 +818,7 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/vore/alienanimals/teppi, REGISTRY_TEP
 		ai_busy_end()
 
 ///Retrns the belly we'll be using if we are friends.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_checks(mob/living/user, mob/living/prey, mob/living/pred)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_checks(mob/living/user, mob/living/prey, mob/living/pred) as /obj/belly
 	if(!pred)
 		pred = user
 	var/current_affinity = LAZYACCESS(affinity, prey.real_name)
@@ -830,18 +830,18 @@ REGISTRY_MEMBERSHIP(/mob/living/simple_mob/vore/alienanimals/teppi, REGISTRY_TEP
 		vore_selected_of(src).set_digest_mode(DM_DRAIN)
 
 //Instead of copying this everywhere let's just make a proc
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/lets_eat(person)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/lets_eat(person /*: /mob */) as num
 	if(teppi_adult && will_eat(person))
 		return 1
 	else
 		return 0
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_pounce(mob/living/carbon/human/M as mob)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/teppi_pounce(mob/living/carbon/human/M as mob) as null
 	M.status_at_least(STAT_WEAKENED, 5)
 	animal_nom(M)
 	M.stop_pulling()
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/handle_affinity(mob/living/person, amount)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/handle_affinity(mob/living/person, amount as num) as null
 	LAZYADDASSOC(affinity, person.real_name, amount * affection_factor)
 	var/current_affinity = LAZYACCESS(affinity, person.real_name)
 	if(!teppi_adult)	//Don't want baby getting killed by parents in case of hostile or growing up with P in their AI
@@ -899,10 +899,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 	configure(butchery_rules(meat_amount = 2))
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("devourable" = FALSE, "digestable" = FALSE))
 
-/mob/living/simple_mob/vore/alienanimals/teppi/baby/init_vore(force) //shouldn't need all the vore bidness if they aren't using it as babbies. They get their tummies when they grow up.
+/mob/living/simple_mob/vore/alienanimals/teppi/baby/init_vore(force as num) //shouldn't need all the vore bidness if they aren't using it as babbies. They get their tummies when they grow up.
 	return
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/store_teppi_data(mob/living/simple_mob/vore/alienanimals/teppi/teppi)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/store_teppi_data(mob/living/simple_mob/vore/alienanimals/teppi/teppi) as /list /*returns: list(text = json)*/
 	var/list/teppi_data = list(
 		"dir" = teppi.dir,
 		"name" = teppi.name,
@@ -923,15 +923,16 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 	return teppi_data
 
 //This sets all the things on adult teppi when they grow from a baby
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_from_baby(list/teppi_data)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_from_baby(list/teppi_data) as null
 	inherit_colors = TRUE
 	inherit_allergen = TRUE
 	set_dir(teppi_data["dir"])
 	name = teppi_data["name"]
 	set_real_name(teppi_data["real_name"])
 	set_faction(teppi_data["faction"])
-	affinity = teppi_data["affinity"]
-	affection_factor = teppi_data["affection_factor"]
+	var/list/affinities = teppi_data["affinity"]
+	affinity = affinities
+	affection_factor = num_or_null(teppi_data["affection_factor"])
 	set_nutrition(teppi_data["nutrition"])
 	allergen_preference = teppi_data["allergen_preference"]
 	allergen_unpreference = teppi_data["allergen_unpreference"]
@@ -944,7 +945,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 	registry_join(REGISTRY_GHOST_PODS, src)
 
 //This sets all the things on baby teppi when they are bred from adult teppi
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_from_parents(mob/living/simple_mob/vore/alienanimals/teppi/mom, mob/living/simple_mob/vore/alienanimals/teppi/dad)
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/inherit_from_parents(mob/living/simple_mob/vore/alienanimals/teppi/mom, mob/living/simple_mob/vore/alienanimals/teppi/dad) as null
 	inherit_colors = TRUE
 	set_faction(mob_rules_of(mom).faction)
 	set_color(pick(list(mom.color, dad.color, BlendRGB(mom.color, dad.color, 0.5))))
@@ -968,7 +969,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 //I ran a vote with the headmins, and this option won out considering the restrictions.
 //I don't think this is a GOOD idea, but in pursuit of preserving Teppi's mechanical functionality while player controlled, there is a verb!
 //This gives a strongly worded warning the first time you push the button, and has similar restrictons to AI controlled Teppi for use which will prevent spamming.
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/produce_offspring()
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/produce_offspring() as num
 	set name = "Produce Offspring"
 	set desc = "You can have babies if the conditions are right."
 	if(prevent_breeding)
@@ -994,7 +995,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 		to_chat(src, span_notice("I cannot produce more offspring at the moment, there are too many of us!"))
 		return
 	. = FALSE
-	for(var/mob/living/simple_mob/vore/alienanimals/teppi/alltep in oview(1,src))
+	for(var/mob/living/simple_mob/vore/alienanimals/teppi/alltep in exterior_oview(1,src))
 		if(!alltep.teppi_adult || nutrition_of(alltep) < 250 || alltep.prevent_breeding || alltep.stat == DEAD)
 			continue
 		if(alltep)
@@ -1009,7 +1010,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 	if(. == FALSE)
 		to_chat(src, span_notice("There are no suitable partners nearby."))
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/toggle_producing_offspring()
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/toggle_producing_offspring() as null
 	set name = "Toggle Producing Offspring"
 	set desc = "You can toggle whether or not you can produce offspring."
 	if(!prevent_breeding)
@@ -1071,9 +1072,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/teppi/baby)
 /mob/living/simple_mob/vore/alienanimals/teppi/baby/starting_nutrition() // a baby is born hungry
 	return 0
 
-/mob/living/simple_mob/vore/alienanimals/teppi/proc/do_I_know_you()
+/mob/living/simple_mob/vore/alienanimals/teppi/proc/do_I_know_you() as /list /*returns: list(/mob/living = num)*/
 	// Get list of everyone who can see us (which is everyone we can see, typically)
-	var/list/people_nearby = oviewers(world.view, src)
+	var/list/people_nearby /*: list(/mob) */ = oviewers(world.view, src)
 	// Use the hidden . var to avoid needing to create a new local var (saves CPU)
 	. = list()
 	// Add everyone nearby to the list if they're in affinity, with key of the mob and value of the affinity

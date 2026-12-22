@@ -1,7 +1,6 @@
 // The tgui transport does not poll: a window's status is re-checked when something that decides it changes
 // (the user or the host moves, the user's stat/status/client/conditions change, a participant is deleted), a
-// window that never reports ready is closed by one timer, and the recurring autoupdate work exists only while
-// a window autoupdates.
+// window that never reports ready is closed by one timer, and data changes are published by their producers.
 
 /// A window with no browser: its status is the user's range to the host and consciousness, and it records what
 /// the transport did to it instead of talking to a client.
@@ -10,11 +9,11 @@
 	var/probe_sent = 0
 	var/probe_range = 1
 
-/datum/tgui/status_probe/loading/send_full_update(custom_data, force)
+/datum/tgui/status_probe/loading/send_full_update(custom_data, force as num)
 	probe_sent++
 
 /datum/unit_test/engine/tgui_pending_snapshot
-/datum/unit_test/engine/tgui_pending_snapshot/run_engine(list/made)
+/datum/unit_test/engine/tgui_pending_snapshot/run_engine(list/made /*: list(/datum) */)
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/obj/item/host = allocate(/obj/item, run_loc_floor_bottom_left)
 	for(var/ack in list("ready", "ping/reply"))
@@ -48,19 +47,19 @@
 /datum/tgui/status_probe/send_status_update()
 	probe_sent++
 
-/datum/tgui/status_probe/close(can_be_suspended = TRUE, logout = FALSE)
+/datum/tgui/status_probe/close(can_be_suspended = TRUE as num, logout = FALSE as num)
 	if(closing)
 		return
 	closing = TRUE
 	probe_closed++
 
 /// What the kernel does between a change and the next frame: the observers run at the drain, the queued checks in phase R.
-/proc/status_settle()
+/proc/status_settle() as null
 	rx_drain()
 	ui_push_flush()
 
 /datum/unit_test/engine/tgui_status_user_leaving_range_closes
-/datum/unit_test/engine/tgui_status_user_leaving_range_closes/run_engine(list/made)
+/datum/unit_test/engine/tgui_status_user_leaving_range_closes/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/far = locate(start.x + 4, start.y, start.z)
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
@@ -75,7 +74,7 @@
 	qdel(ui)
 
 /datum/unit_test/engine/tgui_status_host_moving_closes
-/datum/unit_test/engine/tgui_status_host_moving_closes/run_engine(list/made)
+/datum/unit_test/engine/tgui_status_host_moving_closes/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/turf/far = locate(start.x + 4, start.y, start.z)
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
@@ -88,7 +87,7 @@
 	qdel(ui)
 
 /datum/unit_test/engine/tgui_status_unconscious_user_is_told
-/datum/unit_test/engine/tgui_status_unconscious_user_is_told/run_engine(list/made)
+/datum/unit_test/engine/tgui_status_unconscious_user_is_told/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -105,7 +104,7 @@
 	qdel(ui)
 
 /datum/unit_test/engine/tgui_status_deleted_user_closes
-/datum/unit_test/engine/tgui_status_deleted_user_closes/run_engine(list/made)
+/datum/unit_test/engine/tgui_status_deleted_user_closes/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -117,7 +116,7 @@
 	qdel(ui)
 
 /datum/unit_test/engine/tgui_ping_timeout_closes_zombie
-/datum/unit_test/engine/tgui_ping_timeout_closes_zombie/run_engine(list/made)
+/datum/unit_test/engine/tgui_ping_timeout_closes_zombie/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -144,7 +143,7 @@
 
 /// A column window cannot answer before its column page has loaded: its ping timer waits for the page, then counts as any window's does.
 /datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page
-/datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page/run_engine(list/made)
+/datum/unit_test/engine/tgui_ping_timeout_waits_for_column_page/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -168,7 +167,7 @@
 /// The column page reloads and opens the window again with a new document: the timer of the first document must not kill the second,
 /// which has had no time of its own.
 /datum/unit_test/engine/tgui_ping_timeout_times_the_current_document
-/datum/unit_test/engine/tgui_ping_timeout_times_the_current_document/run_engine(list/made)
+/datum/unit_test/engine/tgui_ping_timeout_times_the_current_document/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -194,7 +193,7 @@
 /// What the column page sends for a window (`col/msg {wid, type: ready}`, handed to the window by column_route()) answers the window's
 /// current document: it marks the window answered and ends its timer, while a ready that names a document the window has left changes nothing.
 /datum/unit_test/engine/tgui_column_ready_answers_the_current_document
-/datum/unit_test/engine/tgui_column_ready_answers_the_current_document/run_engine(list/made)
+/datum/unit_test/engine/tgui_column_ready_answers_the_current_document/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -221,7 +220,7 @@
 /// The stat panel and the chat are never closed by the zombie timer, a status check or a page's suspend: the timer opens them in the
 /// page again, each round later than the last, until they answer.
 /datum/unit_test/engine/tgui_core_columns_are_never_closed
-/datum/unit_test/engine/tgui_core_columns_are_never_closed/run_engine(list/made)
+/datum/unit_test/engine/tgui_core_columns_are_never_closed/run_engine(list/made /*: list(/datum) */)
 	var/turf/start = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, start)
 	var/obj/item/host = allocate(/obj/item, start)
@@ -264,49 +263,59 @@
 		qdel(part)
 	qdel(page)
 
-/// An idle server runs no tgui work: with no autoupdating window the work item is parked and the system never fires.
-/datum/unit_test/tgui_idle_has_no_fires
-
+/// No timed data refresh is registered, even for an open instrument.
 /datum/unit_test/tgui_idle_has_no_fires/Run()
-	var/datum/work_item/W = kernel().work_by_key["[/datum/system/tgui]:refresh_autoupdating"]
-	TEST_ASSERT(W, "the autoupdate pass is a registered work item")
-	TEST_ASSERT(!length(SStgui.autoupdating), "no window is autoupdating")
-	sleep(3 SECONDS)
-	TEST_ASSERT(W.parked, "with nothing autoupdating the item parks itself")
-	var/before = SStgui.times_fired
-	sleep(5 SECONDS)
-	TEST_ASSERT_EQUAL(SStgui.times_fired, before, "an idle tgui system does not fire")
+	TEST_ASSERT(!kernel().work_by_key["[/datum/system/tgui]:refresh_autoupdating"], "periodic monitor loop still registered")
+	TEST_ASSERT(!kernel().work_by_key["[/datum/system/tgui]:refresh_instruments"], "periodic helm loop still registered")
 
-/// An autoupdate window still refreshes, and the work parks again once it closes.
-/// A pass-counting window that stays interactive: a test mob has no client, whose real status is CLOSE the moment any event
-/// re-checks it, and this test is about the autoupdate cadence, not the status.
+/datum/tgui/test_probe/interactive
+	var/rebinds = 0 as num
+
+/datum/tgui/test_probe/interactive/ui_participants_alive()
+	return TRUE
+
+/datum/tgui/test_probe/interactive/status_watch()
+	rebinds++
+	return ..()
+
+/datum/tgui/test_probe/interactive/send_update(custom_data, force as num)
+	probe_pushes++
+
 /datum/tgui/test_probe/interactive/process_status()
 	status = STATUS_INTERACTIVE
 	return FALSE
 
-/datum/unit_test/tgui_autoupdate_still_refreshes
-
-/datum/unit_test/tgui_autoupdate_still_refreshes/Run()
-	var/datum/work_item/W = kernel().work_by_key["[/datum/system/tgui]:refresh_autoupdating"]
-	var/mob/user = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+/datum/unit_test/tgui_instrument_publication/Run()
+	test_driver_begin()
+	var/mob/user = allocate(/mob, run_loc_floor_bottom_left)
 	var/obj/item/host = allocate(/obj/item, run_loc_floor_bottom_left)
-	var/datum/tgui/test_probe/interactive/ui = new(user, host, "Probe")
+	var/datum/tgui/test_probe/interactive/ui = new(user, host, "ShuttleControl")
 	SStgui.on_open(ui)
-	ui.set_autoupdate(TRUE)
-	TEST_ASSERT(ui in SStgui.autoupdating, "an open autoupdate window joins the pass")
-	sleep(3 SECONDS)
-	TEST_ASSERT(ui.probe_pushes >= 2, "the autoupdate window was refreshed repeatedly ([ui.probe_pushes])")
+	test_time(1 SECOND)
 	var/before = ui.probe_pushes
-	ui.set_autoupdate(TRUE, fast = TRUE)
-	TEST_ASSERT(!(ui in SStgui.autoupdating) && (ui in SStgui.fast_autoupdating), "instruments switch cadence without duplicate subscriptions")
-	sleep(1 SECOND)
-	TEST_ASSERT(ui.probe_pushes >= before + 2, "instruments refresh during idle input")
+	test_time(1 SECOND)
+	TEST_ASSERT_EQUAL(ui.probe_pushes, before, "an idle chart did work")
+	flight_charts_changed()
+	flight_charts_changed()
+	test_time(1 SECOND)
+	TEST_ASSERT_EQUAL(ui.probe_pushes, before + 1, "a chart change must coalesce and reach the viewer")
+	var/initial_rebinds = ui.rebinds
+	ui.dependencies_changed(host, null)
+	ui.dependencies_changed(host, null)
+	test_time(1 SECOND)
+	TEST_ASSERT_EQUAL(ui.rebinds, initial_rebinds + 1, "a replacement burst must rebind once")
+	ui.dependencies_changed(host, null)
+	ui.push_reply()
+	test_time(1 SECOND)
+	TEST_ASSERT_EQUAL(ui.rebinds, initial_rebinds + 2, "a synchronous reply dropped the pending rebind")
+	var/delivered = ui.probe_pushes
+	ui.status_unwatch()
 	SStgui.on_close(ui)
-	TEST_ASSERT(!length(SStgui.fast_autoupdating), "a closed instrument leaves the fast pass")
-	TEST_ASSERT(!length(SStgui.autoupdating), "a closed window leaves the pass")
-	sleep(3 SECONDS)
-	TEST_ASSERT(W.parked, "the pass parks again once nothing autoupdates")
+	flight_charts_changed()
+	test_time(1 SECOND)
+	TEST_ASSERT_EQUAL(ui.probe_pushes, delivered, "a closed chart received an update")
 	qdel(ui)
+	test_driver_end()
 
 /// A dedicated window with no client that counts how often its page was sent again (each send is a new document).
 /datum/tgui_window/resend_probe
@@ -323,7 +332,7 @@
 /// document's ready arrives while the second is still opening, and the second's ready after a third was sent. A stale ready is the normal
 /// case for a page replaced within moments, not a failed load: it sends nothing. Only the silent-page watch sends the page again, once.
 /datum/unit_test/engine/tgui_stale_ready_never_resends_the_page
-/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page/run_engine(list/made)
+/datum/unit_test/engine/tgui_stale_ready_never_resends_the_page/run_engine(list/made /*: list(/datum) */)
 	var/datum/tgui_window/resend_probe/window = new(null, "resend-probe")
 	window.status = TGUI_WINDOW_LOADING
 	window.document_id = "resend-probe-3"
@@ -350,7 +359,7 @@
 /// The chat column page (browseroutput) is a dedicated window: a page that says nothing after its open is sent again at 3, 6, 12 s and
 /// then every 30 s, with no cap on rounds, on the world clock (the test clock: world.time itself is frozen in the test), until it reports ready.
 /datum/unit_test/engine/tgui_dedicated_window_silence_is_watched
-/datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made)
+/datum/unit_test/engine/tgui_dedicated_window_silence_is_watched/run_engine(list/made /*: list(/datum) */)
 	var/datum/tgui_window/resend_probe/window = new(null, SKIN_CHAT_BROWSER)
 	window.status = TGUI_WINDOW_LOADING
 	window.document_id = "[SKIN_CHAT_BROWSER]-1"
@@ -373,7 +382,7 @@
 
 /// Move the clock without draining the deadline wheel, as on a busy cold start.
 /datum/unit_test/engine/tgui_overdue_watch_recovery
-/datum/unit_test/engine/tgui_overdue_watch_recovery/run_engine(list/made)
+/datum/unit_test/engine/tgui_overdue_watch_recovery/run_engine(list/made /*: list(/datum) */)
 	var/datum/time_scheduler/sched = time_scheduler()
 	var/datum/tgui_window/resend_probe/window = new(null, SKIN_LOBBY_BROWSER)
 	window.status = TGUI_WINDOW_LOADING
@@ -404,7 +413,7 @@
 /datum/tgui_window/open_count_probe/reachable()
 	return TRUE
 
-/datum/tgui_window/open_count_probe/initialize(strict_mode = FALSE, fancy = FALSE, assets = list(), inline_html = "", inline_js = "", inline_css = "")
+/datum/tgui_window/open_count_probe/initialize(strict_mode = FALSE as num, fancy = FALSE as num, assets = list(), inline_html = "" as text, inline_js = "" as text, inline_css = "" as text)
 	opens++
 	initial_assets = assets
 	status = TGUI_WINDOW_LOADING
@@ -412,7 +421,7 @@
 /// One open of the column page per connection: client/New() applies the preferences (the UI scale one refreshes every window of the
 /// session) before the panel's own initialize(). A window that was never given a page is not reopened, so the column page opens once.
 /datum/unit_test/engine/tgui_column_page_opens_once_per_connection
-/datum/unit_test/engine/tgui_column_page_opens_once_per_connection/run_engine(list/made)
+/datum/unit_test/engine/tgui_column_page_opens_once_per_connection/run_engine(list/made /*: list(/datum) */)
 	var/datum/tgui_window/open_count_probe/window = new(null, SKIN_CHAT_BROWSER)
 	window.reinitialize()
 	TEST_ASSERT_EQUAL(window.opens, 0, "a refresh before the panel opened its page opens nothing")
@@ -425,7 +434,7 @@
 /// A delayed button or a chunked command must never be delivered to the next
 /// UI in a reused native slot. Out-of-order completions are accepted once.
 /datum/unit_test/engine/tgui_native_commands
-/datum/unit_test/engine/tgui_native_commands/run_engine(list/made)
+/datum/unit_test/engine/tgui_native_commands/run_engine(list/made /*: list(/datum) */)
 	var/datum/tgui_window/window = new(null, TGUI_WINDOW_ID(TGUI_LOBBY_JOBS), TRUE)
 	TEST_ASSERT_EQUAL(window.pool_index, TGUI_LOBBY_JOBS, "The lobby reservation names the jobs channel")
 	window.generation = 3

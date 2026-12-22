@@ -1,5 +1,5 @@
 // The following procs are used to grab players for mobs produced by a seed (mostly for dionaea).
-/datum/seed/proc/handle_living_product(mob/living/host)
+/datum/seed/proc/handle_living_product(mob/living/host) as null
 
 	if(!host || !istype(host) || ai_mob_product) return
 
@@ -11,7 +11,7 @@
 
 	after(src, 7.5 SECONDS, PROC_REF(living_product_unclaimed), with = list(host))
 
-/datum/seed/proc/living_product_unclaimed(mob/living/host)
+/datum/seed/proc/living_product_unclaimed(mob/living/host) as null
 	if(QDELETED(host))
 		return
 	if(!host.ckey && !host.client)

@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(sent_spiders_to_station, 0)
+GLOBAL_VAR_INIT(sent_spiders_to_station, 0) //: num|null
 
 /datum/event/spider_infestation
 	announceWhen	= 90
@@ -6,7 +6,7 @@ GLOBAL_VAR_INIT(sent_spiders_to_station, 0)
 
 
 /datum/event/spider_infestation/setup()
-	announceWhen = rand(announceWhen, announceWhen + 60)
+	set_announceWhen(rand(announceWhen, announceWhen + 60))
 	spawncount = rand(4 * severity, 10 * severity) // spiderlings only have a 50% chance to grow big and strong // old: 4/6 new: 4/10
 	GLOB.sent_spiders_to_station = 0
 
@@ -15,7 +15,7 @@ GLOBAL_VAR_INIT(sent_spiders_to_station, 0)
 
 
 /datum/event/spider_infestation/start()
-	var/list/vents = list()
+	var/list/vents /*: list(/obj/machinery/atmospherics/unary/vent_pump) */ = list()
 	for(var/obj/machinery/atmospherics/unary/vent_pump/temp_vent in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		// Added a couple areas to the exclusion. Also made this actually work.
 		var/in_area = get_area(temp_vent)

@@ -38,7 +38,7 @@
 		checked++
 	log_world("init_plan_matches_discovery: [checked] plans checked")
 
-/proc/init_plan_same_list(list/a, list/b)
+/proc/init_plan_same_list(list/a, list/b /*: list(/datum/capability) */) as num
 	if(LAZYLEN(a) != LAZYLEN(b))
 		return FALSE
 	for(var/i in 1 to LAZYLEN(a))
@@ -72,7 +72,7 @@
 	TEST_ASSERT(!length(failures), jointext(failures, "\n"))
 
 /// The engine-visible state of a fresh `type` made with the plan on or off: primitive vars, and the engine records it was given.
-/proc/init_plan_snapshot(type, turf/at)
+/proc/init_plan_snapshot(type /*: path */, turf/at) as /list
 	var/list/had = at.contents.Copy()
 	rand_seed(4242) // the same rolls as the recording (a light fixture's broken_chance)
 	var/atom/A = new type(at)
@@ -123,7 +123,7 @@
 		qdel(left)
 
 /// The representative map types the init parity covers.
-/proc/init_plan_type_list()
+/proc/init_plan_type_list() as /list
 	return list(
 		/obj/machinery/door/firedoor,
 		/obj/machinery/light,
@@ -136,7 +136,7 @@
 	)
 
 /// A snapshot value as comparable text: what JSON keeps of it (a path's text; a text without the text-macro characters BYOND writes in names).
-/proc/golden_text(value)
+/proc/golden_text(value) as text
 	if(isnull(value))
 		return ""
 	var/text = "[value]"
@@ -185,7 +185,7 @@
 
 /// The state of a fresh `type` made at `at` through the map-load path (CreateAtoms()), with its plan's CTOR_INERT bit as built (`inert`) or masked.
 /// A movable is deleted after; a turf stays (the caller puts the tile back).
-/proc/init_inert_snapshot(type, turf/at, inert)
+/proc/init_inert_snapshot(type, turf/at, inert as num) as /list
 	var/bits = ctor_plans[type]
 	if(!inert)
 		ctor_plans[type] = bits & ~CTOR_INERT
@@ -233,7 +233,7 @@
 		for(var/atom/movable/left in at.contents - had)
 			qdel(left)
 
-/proc/init_inert_restore(x, y, z, original)
+/proc/init_inert_restore(x as num, y as num, z as num, original /*: path */) as null
 	var/turf/now = locate(x, y, z)
 	if(now.type != original)
 		now.ChangeTurf(original)

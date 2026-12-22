@@ -37,7 +37,7 @@
 
 	rel_add(src, nameof(emag), new /obj/item/dogborg/pounce(src)) //Pounce
 
-/obj/item/robot_module/robot/clerical/butler/respawn_consumable(mob/living/silicon/robot/R, amount)
+/obj/item/robot_module/robot/clerical/butler/respawn_consumable(mob/living/silicon/robot/R, amount as num)
 	..()
 	var/obj/item/reagent_containers/food/drinks/bottle/small/beer/PB = locate_in_list(src.emag, /obj/item/reagent_containers/food/drinks/bottle/small/beer)
 	if(PB)

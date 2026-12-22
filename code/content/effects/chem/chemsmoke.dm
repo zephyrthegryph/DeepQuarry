@@ -11,19 +11,19 @@ CAPABILITIES(/obj/effect/effect/smoke/chem)
 	after_init(0, then(PROC_REF(init_wake_hydroponics)))
 	reagents(500)
 
-/obj/effect/effect/smoke/chem/proc/init_wake_hydroponics(datum/act/timer/A)
+/obj/effect/effect/smoke/chem/proc/init_wake_hydroponics(datum/act/timer/A) as null
 	wake_nearby_hydroponics()
 
 
-/obj/effect/effect/smoke/chem/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/effect/smoke/chem/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	wake_nearby_hydroponics()
 
 /obj/effect/effect/smoke/chem/on_reagent_change()
 	wake_nearby_hydroponics()
 
-/obj/effect/effect/smoke/chem/proc/wake_nearby_hydroponics()
-	for(var/obj/machinery/portable_atmospherics/hydroponics/tray in view(1, src))
+/obj/effect/effect/smoke/chem/proc/wake_nearby_hydroponics() as null
+	for(var/obj/machinery/portable_atmospherics/hydroponics/tray in exterior_seen(1, src)) // through an exterior page seam (view() with no live route)
 		work_start(tray)
 
 /obj/effect/effect/smoke/chem/transparent
@@ -32,12 +32,12 @@ CAPABILITIES(/obj/effect/effect/smoke/chem)
 /datum/effect/effect/system/smoke_spread/chem
 	smoke_type = /obj/effect/effect/smoke/chem
 	var/obj/chemholder
-	var/range
+	var/range as num|null
 	/// Relation list view: turfs the cloud reaches.
-	var/list/targetTurfs
+	var/list/targetTurfs //: list(/turf)
 	/// Relation list view: walls bordering the cloud (wall-affecting reagents touch them).
-	var/list/wallList
-	var/density
+	var/list/wallList //: list(/turf)
+	var/density as num|null
 	var/show_log = 1 as num
 
 CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	show_log = 0
 	var/datum/seed/seed_static
 
-/datum/effect/effect/system/smoke_spread/chem/spores/New(_seed)
+/datum/effect/effect/system/smoke_spread/chem/spores/New(datum/seed/_seed)
 	seed_static = _seed
 	if(!istype(seed(), /datum/seed))
 		CRASH("Invalid seed datum passed! [seed()] ([seed()?.type])")
@@ -69,7 +69,7 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 // Calculates the max range smoke can travel, then gets all turfs in that view range.
 // Culls the selected turfs to a (roughly) circle shape, then calls smokeFlow() to make
 // sure the smoke can actually path to the turfs. This culls any turfs it can't reach.
-/datum/effect/effect/system/smoke_spread/chem/set_up(datum/reagents/carry = null, n = 10, c = 0, loca, direct)
+/datum/effect/effect/system/smoke_spread/chem/set_up(datum/reagents/carry = null, n = 10 as num, c = 0 as num, loca /*: /atom */, direct as num)
 	range = n * 0.3
 	cardinals = c
 	carry.trans_to_obj(chemholder, carry.total_volume, copy = 1)
@@ -84,9 +84,14 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	rel_clear(src, nameof(targetTurfs))
 
 	//build affected area list
-	for(var/turf/T in view(range, get_location()))
+	// Through the continuous exterior's page seams: the canonical view and the canonical offsets (view() and raw offsets with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/turf/T in (seams ? exterior_seen(range, get_location()) : view(range, get_location())))
 		//cull turfs to circle
-		if(sqrt((T.x - get_location().x)**2 + (T.y - get_location().y)**2) <= range)
+		var/list/d /*: list(num) */ = seams ? exterior_frame_delta(get_location(), T) : null
+		var/dx = d ? d[1] : T.x - get_location().x
+		var/dy = d ? d[2] : T.y - get_location().y
+		if(sqrt(dx**2 + dy**2) <= range)
 			rel_add(src, nameof(targetTurfs), T)
 
 	rel_clear(src, nameof(wallList))
@@ -148,6 +153,15 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 
 	var/const/arcLength = 2.3559 //distance between each smoke cloud
 
+	// Across an exterior page seam a ring position is a canonical offset: the target turfs by their offset from the location (none with no live route).
+	var/alist/by_offset = null
+	if(length(GLOB.exterior_route_levels))
+		by_offset = alist()
+		for(var/turf/T as anything in targetTurfs)
+			var/list/d /*: list(num) */ = exterior_frame_delta(get_location(), T)
+			if(d)
+				by_offset[(d[1] + 512) * 1024 + d[2] + 512] = T
+
 	for(var/i = 0, i < range, i++) //calculate positions for smoke coverage - then spawn smoke
 		var/radius = i * 1.5
 		if(!radius)
@@ -165,7 +179,7 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 			var/a = (angle * j) + offset
 			var/x = round(radius * cos(a) + get_location().x, 1)
 			var/y = round(radius * sin(a) + get_location().y, 1)
-			var/turf/T = locate(x,y,get_location().z)
+			var/turf/T = by_offset ? by_offset[(x - get_location().x + 512) * 1024 + y - get_location().y + 512] : locate(x,y,get_location().z)
 			if(!T)
 				continue
 			if(T in targetTurfs)
@@ -175,7 +189,7 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 // Randomizes and spawns the smoke effect.
 // Also handles deleting the smoke once the effect is finished.
 //------------------------------------------
-/datum/effect/effect/system/smoke_spread/chem/proc/spawnSmoke(turf/T, icon/I, dist = 1, obj/effect/effect/smoke/chem/passed_smoke)
+/datum/effect/effect/system/smoke_spread/chem/proc/spawnSmoke(turf/T, icon/I, dist = 1 as num, obj/effect/effect/smoke/chem/passed_smoke) as null
 
 	var/obj/effect/effect/smoke/chem/smoke
 	if(passed_smoke)
@@ -190,19 +204,22 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	smoke.set_dir(pick(GLOB.cardinal))
 	smoke.set_pixel_x(-32 + rand(-8, 8))
 	smoke.set_pixel_y(-32 + rand(-8, 8))
-	walk_to(smoke, T)
+	if(T.z == smoke.z)
+		walk_to(smoke, T)
+	else
+		smoke.forceMove(T) // across an exterior page seam: walk_to() walks one level, so the cloud is placed on its canonical cell
 	if(initial(smoke.opacity))
 		smoke.set_opacity(1)		//switching opacity on after the smoke has spawned, and then
 	var/lifespan = 150 + rand(0, 20)
 	// the smoke fades on its own timer: the system that made it is done once start() returns and is not kept for its clouds
 	after(smoke, lifespan, TYPE_PROC_REF(/obj/effect/effect/smoke/chem, fade_out))
 
-/datum/effect/effect/system/smoke_spread/chem/spores/spawnSmoke(turf/T, icon/I, dist = 1)
+/datum/effect/effect/system/smoke_spread/chem/spores/spawnSmoke(turf/T, icon/I, dist = 1 as num)
 	var/obj/effect/effect/smoke/chem/spores = new /obj/effect/effect/smoke/chem(get_location())
 	spores.name = "cloud of [seed().seed_name] [seed().seed_noun]"
 	..(T, I, dist, spores)
 
-/obj/effect/effect/smoke/chem/proc/fade_out(frames = 16) // Fades out the smoke smoothly using it's alpha variable.
+/obj/effect/effect/smoke/chem/proc/fade_out(frames = 16 as num) as null // Fades out the smoke smoothly using it's alpha variable.
 	set_opacity(0)		// lighting and view range updates
 	if(alpha == 0) //Handle already transparent case
 		spent(src)
@@ -212,17 +229,17 @@ CAPABILITIES(/datum/effect/effect/system/smoke_spread/chem)
 	animate(src, alpha = 0, time = frames)
 	expire(frames)
 
-/datum/effect/effect/system/smoke_spread/chem/proc/smokeFlow() // Smoke pathfinder. Uses a flood fill method based on zones to quickly check what turfs the smoke (airflow) can actually reach.
+/datum/effect/effect/system/smoke_spread/chem/proc/smokeFlow() as null // Smoke pathfinder. Uses a flood fill method based on zones to quickly check what turfs the smoke (airflow) can actually reach.
 
-	var/list/pending = new()
-	var/list/complete = new()
+	var/list/pending /*: list(/turf|null) */ = new()
+	var/list/complete /*: list(/turf) */ = new()
 
 	pending += get_location()
 
 	while(pending.len)
 		for(var/turf/current in pending)
 			for(var/D in GLOB.cardinal)
-				var/turf/target = get_step(current, D)
+				var/turf/target = exterior_get_step(current, D) // through an exterior page seam (get_step() with no live route)
 				if(istype(target, /turf/simulated/wall))
 					rel_add(src, nameof(wallList), target)
 					continue

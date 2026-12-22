@@ -67,12 +67,12 @@
 			mane_state = mane_rest
 	look.overlay(look_overlay_image(icon, mane_state, plane = PLANE_LIGHTING_ABOVE, color = mane_color, appearance_flags = (appearance_flags | RESET_COLOR)))
 
-/mob/living/simple_mob/vore/retaliate/lion/proc/set_sex()
+/mob/living/simple_mob/vore/retaliate/lion/proc/set_sex() as null
 	set name = "Set Sex"
 	set desc = "Set what sprite set you use (male/female)"
 	open_request(src, /datum/prompt/choice, PROC_REF(sex_chosen), answerer = src, title = "Set Sex", question = "Please select a sex:", choices = list(FEMALE, MALE), timeout = 0)
 
-/mob/living/simple_mob/vore/retaliate/lion/proc/sex_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/retaliate/lion/proc/sex_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/newsex = A.answer.value
@@ -87,16 +87,16 @@
 		set_icon_rest("lion_rest")
 		set_has_mane(TRUE)
 
-/mob/living/simple_mob/vore/retaliate/lion/proc/pick_mane_color()
+/mob/living/simple_mob/vore/retaliate/lion/proc/pick_mane_color() as null
 	set name = "Set Mane Color"
 	set desc = "Set the color of your mane"
 	open_request(src, /datum/prompt/color, PROC_REF(mane_color_picked), answerer = src, title = "Mane Color", question = "Please pick a mane color:", default = mane_color, timeout = 0)
 
-/mob/living/simple_mob/vore/retaliate/lion/proc/mane_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/retaliate/lion/proc/mane_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
-		set_mane_color(A.answer.value)
+		set_mane_color(text_or_null(A.answer.value))
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/retaliate/lion)

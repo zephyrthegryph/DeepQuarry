@@ -53,7 +53,7 @@
 // ---- The backup implanter console ----
 
 /// TRUE when a backup implant sits in any of `user`'s limbs.
-/datum/unit_test/timed_pin_w3/proc/has_backup(mob/living/carbon/human/user)
+/datum/unit_test/timed_pin_w3/proc/has_backup(mob/living/carbon/human/user) as num
 	var/obj/item/organ/external/torso = user.get_organ(BP_TORSO)
 	for(var/obj/item/implant/backup/B in torso.contents)
 		return TRUE
@@ -136,7 +136,7 @@
 
 /// A tool used on a NIF. The legacy tool acts (`screwdriver_act`, `multitool_act`) are not reached by the driver's click, so when the click starts nothing the
 /// act is called as the click path would; the converted ops answer the click itself.
-/datum/unit_test/timed_pin_w3/proc/nif_tool_click(mob/user, obj/item/nif/N, obj/item/tool)
+/datum/unit_test/timed_pin_w3/proc/nif_tool_click(mob/user, obj/item/nif/N, obj/item/tool) as null
 	test_click(user, N, tool)
 	if(!isnull(running(user)))
 		return

@@ -256,7 +256,7 @@ fn typed_abi_negative_semantic_reads_replay_and_current_keys_replace_history() {
             }
         )
         .is_none());
-    store.prune(&Mutex::new(Vec::new()));
+    store.prune(&[]);
     let mut entries = 0;
     store.visit_storage(|view| {
         if let dm_session::ObservedArtifactStorageView::Store { entries: n, .. } = view {

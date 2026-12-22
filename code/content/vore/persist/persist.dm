@@ -10,14 +10,14 @@
 // we record that so we can save it back when persisting!
 
 /datum/mind
-	var/loaded_from_ckey = null
-	var/loaded_from_slot = null
+	var/loaded_from_ckey = null as text|null
+	var/loaded_from_slot = null as num|null
 
 // Handle people leaving due to round ending.
 /**
  * Prep for save: returns a preferences object if we're ready and allowed to save this mob.
  */
-/proc/prep_for_persist(mob/persister)
+/proc/prep_for_persist(mob/persister) as /datum/preferences
 	if(!istype(persister))
 		stack_trace("Persist (P4P): Given non-mob [persister].")
 		return
@@ -49,12 +49,12 @@
 /**
  * Called when mob despawns early (via cryopod)!
  */
-/proc/persist_despawned_mob(mob/occupant)
+/proc/persist_despawned_mob(mob/occupant) as num
 	persist_interround_data(occupant)
 	return 1
 
 /// What a character keeps from one round to the next: its NIF (see persist_nif_data()). Nothing else is carried.
-/proc/persist_interround_data(mob/occupant)
+/proc/persist_interround_data(mob/occupant) as null
 	if(!istype(occupant))
 		stack_trace("Persist (PID): Given non-mob [occupant].")
 		return
@@ -68,7 +68,7 @@
 		persist_nif_data(occupant)
 
 // Saves mob's current coloration state to prefs.
-/proc/apply_coloration_to_prefs(mob/living/carbon/human/character, datum/preferences/prefs)
+/proc/apply_coloration_to_prefs(mob/living/carbon/human/character, datum/preferences/prefs) as null
 	if(!istype(character)) return
 	// h_style/f_style/b_type migrated to /datum/preference.
 	prefs.update_preference_by_type(/datum/preference/text/human/h_style, character.looks.hair_style)
@@ -86,7 +86,7 @@
 * towards future shenanigans such as upgradable NIFs or different types or things of that nature,
 * without invoking the need for a bunch of different save file variables.
 */
-/proc/persist_nif_data(mob/living/carbon/human/H)
+/proc/persist_nif_data(mob/living/carbon/human/H) as null
 	if(!istype(H))
 		stack_trace("Persist (NIF): Given a nonhuman: [H]")
 		return
@@ -134,7 +134,7 @@
 		LAZYREMOVE(H.client.prefs.value_cache, /datum/preference/numeric/nif_durability)
 		LAZYREMOVE(H.client.prefs.value_cache, /datum/preference/nif_savedata)
 
-/hook/roundend/proc/persist_locations()
+/hook/roundend/proc/persist_locations() as num
 	for(var/mob/living/carbon/human/Player in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(!Player.mind || isnewplayer(Player))
 			continue // No mind we can do nothing, new players we care not for

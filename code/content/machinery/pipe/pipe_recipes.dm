@@ -2,7 +2,7 @@
 // Recipies for Pipe Dispenser and (someday) the RPD
 //
 
-GLOBAL_LIST_INIT(atmos_pipe_recipes, list(
+GLOBAL_LIST_INIT(atmos_pipe_recipes, list( //: list(text = list(/datum/pipe_recipe))
 	"Pipes" = list(
 		new /datum/pipe_recipe/pipe("Pipe",					/obj/machinery/atmospherics/pipe/simple),
 		new /datum/pipe_recipe/pipe("Manifold",				/obj/machinery/atmospherics/pipe/manifold),
@@ -48,7 +48,7 @@ GLOBAL_LIST_INIT(atmos_pipe_recipes, list(
 	)
 ))
 
-GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
+GLOBAL_LIST_INIT(disposal_pipe_recipes, list( //: list(text = list(/datum/pipe_recipe/disposal))
 	"Disposal Pipes" = list(
 		new /datum/pipe_recipe/disposal("Pipe",						DISPOSAL_PIPE_STRAIGHT, "conpipe-s", PIPE_STRAIGHT),
 		new /datum/pipe_recipe/disposal("Bent Pipe",				DISPOSAL_PIPE_CORNER, "conpipe-c"),
@@ -77,14 +77,14 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 //
 /datum/pipe_recipe
 	var/name = "Abstract Pipe (fixme)" as text	// Recipe name
-	var/icon_state = null				// This tells the RPD what kind of pipe icon to render for the preview.
+	var/icon_state = null				/* This tells the RPD what kind of pipe icon to render for the preview. */ //: text|null
 	var/icon_state_m = null as text|null				// This stores the mirrored version of the regular state (if available).
-	var/dirtype							// If using an RPD, this tells more about what previews to show.
-	var/pipe_type
+	var/dirtype as num|null							// If using an RPD, this tells more about what previews to show.
+	var/pipe_type //: path|null
 
 // Get preview for UIs
-/datum/pipe_recipe/proc/get_preview(selected_dir)
-	var/list/dirs
+/datum/pipe_recipe/proc/get_preview(selected_dir) as /list /*returns: list(list(text = json))*/
+	var/list/dirs /*: list(text = text) */
 	switch(dirtype)
 		if(PIPE_STRAIGHT, PIPE_BENDABLE)
 			dirs = list("[NORTH]" = "Vertical", "[EAST]" = "Horizontal")
@@ -126,16 +126,16 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 // Subtype for actual pipes
 //
 /datum/pipe_recipe/pipe
-	var/construction_type 		// The type PATH to the type of pipe fitting object the recipe makes.
+	var/construction_type /* The type PATH to the type of pipe fitting object the recipe makes. */ //: path|null
 	var/paintable = FALSE as num // If TRUE, allow the RPD to paint this pipe. //
 
-/datum/pipe_recipe/pipe/New(label, path) // path: the pipe's type path
+/datum/pipe_recipe/pipe/New(label as text, path /*: path /obj/machinery/atmospherics */) // path: the pipe's type path
 	var/obj/machinery/atmospherics/proto = path
 	name = label
 	pipe_type = path
 	construction_type = initial(proto.construction_type)
 	icon_state = initial(proto.pipe_state)
-	var/obj/item/pipe/construction_path = construction_type
+	var/obj/item/pipe/construction_path /*: path /obj/item/pipe */ = construction_type
 	dirtype = initial(construction_path.dispenser_class)
 	if (dirtype == PIPE_TRIN_M)
 		icon_state_m = "[icon_state]m"
@@ -149,7 +149,7 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 	icon_state = "meter"
 	pipe_type = /obj/item/pipe_meter
 
-/datum/pipe_recipe/meter/New(label)
+/datum/pipe_recipe/meter/New(label as text)
 	name = label
 
 //
@@ -158,16 +158,16 @@ GLOBAL_LIST_INIT(disposal_pipe_recipes, list(
 /datum/pipe_recipe/air_sensor
 	pipe_type = /obj/item/pipe_gsensor
 
-/datum/pipe_recipe/air_sensor/New(label)
+/datum/pipe_recipe/air_sensor/New(label as text)
 	name = label
 
 //
 // Subtype for disposal pipes
 //
 /datum/pipe_recipe/disposal
-	var/subtype			// subtype is one of the DISPOSAL_SORT_ constants.
+	var/subtype as num|null			// subtype is one of the DISPOSAL_SORT_ constants.
 
-/datum/pipe_recipe/disposal/New(label, ptype, state, dt=PIPE_DIRECTIONAL, sort=0)
+/datum/pipe_recipe/disposal/New(label as text, ptype /*: path */, state as text, dt=PIPE_DIRECTIONAL as num, sort=0 as num)
 	name = label
 	icon_state = state
 	pipe_type = ptype

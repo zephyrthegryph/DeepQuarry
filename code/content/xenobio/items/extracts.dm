@@ -22,11 +22,11 @@ CAPABILITIES(/obj/item/slime_extract)
 /obj/item/slime_extract/var/tmp/emitting = FALSE as num
 
 /// One slow step of an emitting extract; a kind with nothing to emit stops.
-/obj/item/slime_extract/proc/emit_step(datum/act/A)
+/obj/item/slime_extract/proc/emit_step(datum/act/A) as null
 	set_emitting(FALSE)
 
 /// Old attackby.
-/obj/item/slime_extract/proc/interaction_item(datum/act/op/A)
+/obj/item/slime_extract/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/slimepotion/enhancer))
@@ -61,18 +61,18 @@ CAPABILITIES(/transformation/chem/instant/slime)
 	configure(transformation(holds = subject_var_over("uses", 0), spends = "uses"))
 
 /// Every slime reaction spends a use (the rules' `spends`); the extract goes inert when none are left.
-/obj/item/slime_extract/proc/spend_uses(amount)
+/obj/item/slime_extract/proc/spend_uses(amount as num) as null
 	var/was = uses
 	uses = amount
 	if(was > 0 && uses <= 0)
-		visible_message("[icon2html(src, viewers(src))]<b>\The [src]</b> goes inert.")
+		visible_message("[icon2html(src, exterior_viewers(src))]<b>\The [src]</b> goes inert.")
 		name = "inert [initial(name)]"
 
 // ***************
 // * Grey slimes *
 // ***************
 
-/obj/item/slime_extract/grey/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/grey/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a grey slime. When injected with blood, this extract creates some monkey cubes. \
 	When injected with water, this extract creates some slime jelly.") + additional_information)
 
@@ -105,7 +105,7 @@ CAPABILITIES(/transformation/chem/instant/slime/grey_slimejelly)
 // * Metal slimes *
 // ****************
 
-/obj/item/slime_extract/metal/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/metal/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some basic construction materials. When injected with blood, this extract creates some advanced construction materials. \
 	When injected with water, this extract creates some unorthodox materials. When injected with slime jelly, this extract creates some steel.") + additional_information)
 
@@ -145,7 +145,7 @@ CAPABILITIES(/transformation/chem/instant/slime/metal_materials_steel)
 // * Blue slimes *
 // ***************
 
-/obj/item/slime_extract/blue/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/blue/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some frost oil. When injected with blood, this extract creates stability agent that can reduce slime's mutation chance. \
 	When injected with water, this extract creates a calmness wave that calms enraged slimes. When injected with slime jelly, this extract creates some cryotoxin.") + additional_information)
 
@@ -185,7 +185,7 @@ CAPABILITIES(/transformation/chem/instant/slime/blue_cryotoxin)
 // * Purple slimes *
 // *****************
 
-/obj/item/slime_extract/purple/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/purple/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates steroid agent, which can be used to increase amount of extracts in a slime. When injected with blood, this extract creates \
 	infertility agent, which can be used to decrease amount of slime's offspring. When injected with water, this extract creates shrink agent, which can be used to turn an adult slime into a baby. \
 	When injected with slime jelly, this extract creates a fertility agent, which can be used to increase amount of slime's offspring.") + additional_information)
@@ -226,7 +226,7 @@ CAPABILITIES(/transformation/chem/instant/slime/purple_fertility)
 // * Orange slimes *
 // *****************
 
-/obj/item/slime_extract/orange/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/orange/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a phoron fire. When injected with blood, this extract creates a heat wave. When injected with water, this extract creates \
 	some smoke. When injected with slime jelly, this extract creates some pyrotoxin.") + additional_information)
 
@@ -269,7 +269,7 @@ CAPABILITIES(/transformation/chem/instant/slime/orange_pyrotoxin)
 // * Yellow slimes *
 // *****************
 
-/obj/item/slime_extract/yellow/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/yellow/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a lightning strike. When injected with blood, this extract creates a slime flashlight. When injected with water \
 	this extract creates an EMP pulse. When injected with slime jelly, this extract creates a self-charging slime battery.") + additional_information)
 
@@ -311,7 +311,7 @@ CAPABILITIES(/transformation/chem/instant/slime/yellow_battery)
 // * Gold slimes *
 // ***************
 
-/obj/item/slime_extract/gold/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/gold/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a few random creatures. When injected with blood, this extract creates a random hostile creature. \
 	When injected with water, this extract creates a random passive creature. When injected with slime jelly, this extract creates some gold.") + additional_information)
 
@@ -354,7 +354,7 @@ CAPABILITIES(/transformation/chem/instant/slime/gold_materials_gold)
 // * Silver slimes *
 // *****************
 
-/obj/item/slime_extract/silver/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/silver/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some basic science materials. When injected with blood, this extract creates some advanced science materials. When injected \
 	with water, this extract creates some completely random materials. When injected with slime jelly, this extract creates some silver.") + additional_information)
 
@@ -396,7 +396,7 @@ CAPABILITIES(/transformation/chem/instant/slime/silver_materials_silver)
 // * Dark Purple slimes *
 // **********************
 
-/obj/item/slime_extract/dark_purple/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/dark_purple/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with water, this extract creates some phoron. When injected with slime jelly, this extract creates some blood.") + additional_information)
 
 /obj/item/slime_extract/dark_purple
@@ -420,7 +420,7 @@ CAPABILITIES(/transformation/chem/instant/slime/dark_purple_blood)
 // * Dark Blue slimes *
 // ********************
 
-/obj/item/slime_extract/dark_blue/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/dark_blue/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a cold wave. When injected with blood, this extract grants ability to resist temperature for a while. \
 	When injected with water, the water freezes. When injected with slime jelly, this extract creates a death agent, which can be used to instantly kill a slime.") + additional_information)
 
@@ -473,7 +473,7 @@ CAPABILITIES(/transformation/chem/instant/slime/dark_blue_death)
 // * Red slimes *
 // **************
 
-/obj/item/slime_extract/red/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/red/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a mutation agent, that can be used to increase a slime's mutation chance. When injected with blood, this extract causes \
 	nearby slimes to fall into rage. When injected with water, this extract creates some hot sauce. When injected with slime jelly, this extract creates a ferality agent, which makes slimes \
 	unreceptive to discipline.") + additional_information)
@@ -514,7 +514,7 @@ CAPABILITIES(/transformation/chem/instant/slime/red_ferality)
 // * Green slime *
 // ***************
 
-/obj/item/slime_extract/green/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/green/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a single radioactive pulse. When injected with blood, this extract creates a radioactive glob. When injected with water \
 	this extract creates some radium. When injected with slime jelly, this extract creates some uranium.") + additional_information)
 
@@ -529,7 +529,7 @@ CAPABILITIES(/transformation/chem/instant/slime/red_ferality)
 /obj/item/slime_extract/green/emit_step(datum/act/A)
 	radiate()
 
-/obj/item/slime_extract/green/proc/radiate()
+/obj/item/slime_extract/green/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -578,7 +578,7 @@ CAPABILITIES(/transformation/chem/instant/slime/green_uranium)
 // * Pink slimes *
 // ***************
 
-/obj/item/slime_extract/pink/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/pink/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some bone fixing agent. When injected with blood, this extract creates some clotting agent. When injected with water, this \
 	extract creates some organ healing agent. When injected with slime jelly, this extract creates a powerful regenerative wave.") + additional_information)
 
@@ -617,7 +617,7 @@ CAPABILITIES(/transformation/chem/instant/slime/pink_heal_pulse)
 // * Oil slimes *
 // **************
 
-/obj/item/slime_extract/oil/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/oil/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some fuel. When injected with blood, this extract creates some cooking oil. When injected with water, this extract \
 	creates a fake explosion sound. When injected with slime jelly, this extract explodes.") + additional_information)
 
@@ -660,7 +660,7 @@ CAPABILITIES(/transformation/chem/instant/slime/oil_explosion)
 // * Bluespace slimes *
 // ********************
 
-/obj/item/slime_extract/bluespace/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/bluespace/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates some bluespace crystals. When injected with blood, this extract creates a bluespace bag. When injected with water, this \
 	extract causes random teleportation. When injected with slime jelly, this extract creates a disposable precise teleportation tool.") + additional_information)
 
@@ -701,7 +701,7 @@ CAPABILITIES(/transformation/chem/instant/slime/bluespace_teleporter)
 // * Cerulean slimes *
 // *******************
 
-/obj/item/slime_extract/cerulean/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/cerulean/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates an enhancer agent, which can be used to increase amount of uses any extract has once. When injected with blood, this extract \
 	creates an invigoration agent, which can be used to create a slime out of an extract. When injected with water, this extract creates a mimic agent, which can copy properties of other agents. \
 	When injected with slime jelly, this extract creates a random agent.") + additional_information)
@@ -744,7 +744,7 @@ CAPABILITIES(/transformation/chem/instant/slime/cerulean_random_potion)
 // * Amber slimes *
 // ****************
 
-/obj/item/slime_extract/amber/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/amber/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a feeding agent, which can be used to instantly split a slime. When injected with blood, this extract creates some food. \
 	When injected with water, this extract creates some edible slime globs. When injected with slime jelly, this extract creates some super-nutritious slime goop.") + additional_information)
 
@@ -786,7 +786,7 @@ CAPABILITIES(/transformation/chem/instant/slime/amber_goop)
 // * Sapphire slimes *
 // *******************
 
-/obj/item/slime_extract/sapphire/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/sapphire/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a promethean cube, which can be used to create a new promethean. When injected with blood, this extract creates some mutation \
 	toxin. When injected with water, this extract creates some plushies. When injected with slime jelly, this extract creates a sapience agent, which can be used to develop sentience in \
 	various creatures.") + additional_information)
@@ -827,7 +827,7 @@ CAPABILITIES(/transformation/chem/instant/slime/sapphire_sapience)
 // * Ruby slimes *
 // ***************
 
-/obj/item/slime_extract/ruby/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/ruby/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract grants extra strength for a time. When injected with blood, this extract causes a wave of pulling force. When injected with water, \
 	this extract creates some brute juice. When injected with slime jelly, this extract creates a pushing combat_of(src).force.") + additional_information)
 
@@ -880,7 +880,7 @@ CAPABILITIES(/transformation/chem/instant/slime/ruby_push)
 // * Emerald slime *
 // *****************
 
-/obj/item/slime_extract/emerald/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/emerald/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract grants extra agility, making you more evasive and fast-acting for a while. When injected with blood, this extract grants extra speed \
 	for a short time. When injected with water, this extract creates some hyperzine. When injected with slime jelly, this extract causes the area around it to become slippery for a time.") + additional_information)
 
@@ -945,7 +945,7 @@ CAPABILITIES(/transformation/chem/instant/slime/emerald_hell)
 // * Light Pink slimes *
 // *********************
 
-/obj/item/slime_extract/light_pink/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/light_pink/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract creates a friendship agent, which can be used to make a slime or a creature consider you a friend. When injected with blood, \
 	this extract creates a loyalty agent, which can be used to make a slime or a creature think of those like you as their own. When injected with water, this extract creates a docility agent, \
 	which can be used to pacify a slime or a creature permanently. When injected with slime jelly, this extract creates an obedience agent, which can be used to instantly fully discipline a slime.") + additional_information)
@@ -986,7 +986,7 @@ CAPABILITIES(/transformation/chem/instant/slime/light_pink_obedience)
 // * Rainbow slimes *
 // ******************
 
-/obj/item/slime_extract/rainbow/get_mechanics_info(list/additional_information)
+/obj/item/slime_extract/rainbow/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("When injected with phoron, this extract will create a random slime. When injected with blood, this extract will create a random slime extract. When injected with water, \
 	this extract will create pretty colors. When injected with slime jelly, this extract will create unity agent, which can be used to make a slime non-hostile to slimes of other colors.") + additional_information)
 
@@ -1027,12 +1027,12 @@ CAPABILITIES(/transformation/chem/instant/slime/rainbow_unity)
 // Delayed extract reactions, five seconds after the extract starts to vibrate, on the
 // extract's clock (a deleted extract never goes off).
 
-/proc/slime_extract_start_emitting(atom/extract)
-	var/obj/item/slime_extract/X = extract
-	if(istype(X))
+/proc/slime_extract_start_emitting(atom/extract) as null
+	if(istype(extract, /obj/item/slime_extract))
+		var/obj/item/slime_extract/X = extract
 		X.set_emitting(TRUE)
 
-/proc/slime_extract_explode(atom/extract, power = null)
+/proc/slime_extract_explode(atom/extract, power = null) as null
 	if(isnull(power))
 		var/obj/item/slime_extract/X = extract
 		power = istype(X) && X.enhanced ? 2 : 1
@@ -1041,6 +1041,6 @@ CAPABILITIES(/transformation/chem/instant/slime/rainbow_unity)
 		destroyed(extract, null, "explosion")
 
 /// pick_from() filter for the rainbow extract: a slime type whose rainbow_core_candidate is set.
-/proc/xform_rainbow_candidate(path)
+/proc/xform_rainbow_candidate(path) as num
 	var/mob/living/simple_mob/slime/xenobio/S = path
 	return initial(S.rainbow_core_candidate) == TRUE

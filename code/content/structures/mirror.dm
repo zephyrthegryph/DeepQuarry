@@ -31,19 +31,19 @@ CAPABILITIES(/obj/structure/mirror)
 /obj/structure/mirror/var/building = FALSE as num
 
 /// Constructor-built mirrors are empty frames; mapped glass and broken variants keep their defaults.
-/obj/structure/mirror/proc/initial_mirror_glass(target)
+/obj/structure/mirror/proc/initial_mirror_glass(target) as num
 	return building ? FALSE : glass
-/obj/structure/mirror/proc/initial_mirror_state(target)
+/obj/structure/mirror/proc/initial_mirror_state(target) as text
 	return building ? "mirror_frame" : icon_state
 
 /// A hand, or a silicon beside it: the appearance changer, while the glass is whole.
-/obj/structure/mirror/proc/mirror_open_ui(datum/act/op/A)
+/obj/structure/mirror/proc/mirror_open_ui(datum/act/op/A) as num
 	if(!glass || shattered)
 		return OP_OK
 	M.tgui_interact(A.actor)
 	return OP_OK
 
-/obj/structure/mirror/proc/shatter()
+/obj/structure/mirror/proc/shatter() as null
 	if(!glass) return
 	if(shattered)	return
 	shattered = 1
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/structure/mirror)
 			play_sfx(src, SFX_EFFECTS_HIT_ON_SHATTERED_GLASS)
 	..()
 
-/obj/structure/mirror/proc/interaction_item(datum/act/op/A)
+/obj/structure/mirror/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/stack/material/glass) && !glass)
@@ -82,16 +82,16 @@ CAPABILITIES(/obj/structure/mirror)
 MSG_DEF_SELF(mirror/adding_glass, span_notice("You start to add the glass to the frame."))
 
 /// A frame without glass takes it.
-/obj/structure/mirror/proc/frame_empty(datum/act/op/A)
+/obj/structure/mirror/proc/frame_empty(datum/act/op/A) /*returns: path*/
 	return (!glass) ? null : MSG(req_failed)
 
-/obj/structure/mirror/proc/glass_added(datum/act/op/A)
+/obj/structure/mirror/proc/glass_added(datum/act/op/A) as null
 	shattered = 0
 	set_glass(1)
 	set_icon_state("mirror")
 	to_chat(A.actor, span_notice("You add the glass to the frame."))
 
-/obj/structure/mirror/proc/wrench_used(datum/act/op/A)
+/obj/structure/mirror/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(shattered)
@@ -107,10 +107,10 @@ MSG_DEF_SELF(mirror/adding_glass, span_notice("You start to add the glass to the
 	new /obj/item/stack/material/glass(loc, 2)
 	return OP_OK
 
-/obj/structure/mirror/proc/frame_started(datum/act/op/A)
+/obj/structure/mirror/proc/frame_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/mirror/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/structure/mirror/proc/wrench_act_tool_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You unfasten the frame."))
 	replace_with(src, /obj/item/frame/mirror)
 
@@ -145,7 +145,7 @@ MSG_DEF_SELF(mirror/adding_glass, span_notice("You start to add the glass to the
 			open_request(src, /datum/prompt/yes_no, PROC_REF(become_vox_answered), answerer = user, title = "Become Vox?", question = "Do you wish to become a true Vox of the Shoal? This is not reversible.", ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, timeout = 0)
 	return ..()
 
-/obj/structure/mirror/raider/proc/become_vox_answered(datum/act/request/A)
+/obj/structure/mirror/raider/proc/become_vox_answered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/carbon/human/user = A.request.answerer
@@ -158,7 +158,7 @@ MSG_DEF_SELF(mirror/adding_glass, span_notice("You start to add the glass to the
 	spent(user)
 
 /// The new vox is named: a closed window is the blank name, which is the default one.
-/mob/living/carbon/human/proc/raider_vox_named(datum/act/request/A)
+/mob/living/carbon/human/proc/raider_vox_named(datum/act/request/A) as null
 	var/mob/living/carbon/human/vox = src
 	var/newname = sanitizeSafe(A.answer ? A.answer.value : "", MAX_NAME_LEN)
 	if(!newname || newname == "")

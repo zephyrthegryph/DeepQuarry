@@ -59,7 +59,7 @@
 			if(turf_clear(F))
 				turfs += F
 
-	var/list/spawn_types = list()
+	var/list/spawn_types /*: list(path) */ = list()
 	var/max_number
 	vermin = rand(0,1)
 	switch(vermin)

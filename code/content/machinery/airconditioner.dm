@@ -123,35 +123,35 @@ CAPABILITIES(/obj/machinery/power/thermoregulator)
 		then(PROC_REF(target_set)))
 	default_parts()
 
-/obj/machinery/power/thermoregulator/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/power/thermoregulator/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	reconsider()
 
-/obj/machinery/power/thermoregulator/proc/display_text(datum/act/eval/A)
+/obj/machinery/power/thermoregulator/proc/display_text(datum/act/eval/A) as text
 	var/mob/user = A.actor
-	if(user && get_dist(user, src) <= 2)
+	if(user && exterior_dist(user, src) <= 2)
 		return "There is a small display that reads \"[convert_k2c(target_temp)]C\"."
 
 // ---- the controls ----
 
-/obj/machinery/power/thermoregulator/proc/bolted(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/bolted(datum/act/A) /*returns: path*/
 	return (anchored) ? null : MSG(thermoregulator/loose)
 
-/obj/machinery/power/thermoregulator/proc/switch_message(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/switch_message(datum/act/A) /*returns: path*/
 	return on ? /datum/msg/thermoregulator/activated : /datum/msg/thermoregulator/deactivated
 
-/obj/machinery/power/thermoregulator/proc/switched(datum/act/op/A)
+/obj/machinery/power/thermoregulator/proc/switched(datum/act/op/A) as num
 	set_on(!on)
 	if(!on)
 		change_mode(MODE_IDLE)
 		set_pumping(FALSE)
 	return OP_OK
 
-/obj/machinery/power/thermoregulator/proc/anchor_message(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/thermoregulator/bolted : /datum/msg/thermoregulator/unbolted
 
 /// The wrench bolts it onto its wire node, or frees it (switching it off).
-/obj/machinery/power/thermoregulator/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/power/thermoregulator/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	if(anchored)
 		connect_to_network()
@@ -161,15 +161,15 @@ CAPABILITIES(/obj/machinery/power/thermoregulator)
 	reconsider()
 	return OP_OK
 
-/obj/machinery/power/thermoregulator/proc/target_celsius(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/target_celsius(datum/act/A) as num
 	return convert_k2c(target_temp)
 
-/obj/machinery/power/thermoregulator/proc/lowest_celsius(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/lowest_celsius(datum/act/A) as num
 	return convert_k2c(TCMB)
 
 /// The multitool's answer, in degrees C, is its new target.
-/obj/machinery/power/thermoregulator/proc/target_set(datum/act/op/A)
-	var/datum/prompt/number/answer = A.answer
+/obj/machinery/power/thermoregulator/proc/target_set(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	set_target_temp(max(convert_c2k(answer.value), TCMB))
 	heat_entries_refresh(src)
 	return OP_OK
@@ -177,18 +177,18 @@ CAPABILITIES(/obj/machinery/power/thermoregulator)
 // ---- its work: woken by its room's temperature, its switch and its target; nothing polls ----
 
 /// The room's air changed temperature (its gas watch).
-/obj/machinery/power/thermoregulator/proc/room_changed(list/observation, index)
+/obj/machinery/power/thermoregulator/proc/room_changed(list/observation, index) as null
 	reconsider()
 
 /// Whether it has work: on, on the grid, and the room a degree or more off its target. Idle, its pump shows idle.
-/obj/machinery/power/thermoregulator/proc/reconsider(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/reconsider(datum/act/A) as null
 	set_regulating(!!(on && anchored && power_region && gas_wake_condition()))
 	if(on && !regulating)
 		change_mode(MODE_IDLE)
 
 /// One service interval of regulating (its every()): the heat pump (its CAPABILITIES entry) works the air in Rust; this pays its work from the
 /// grid and shows what it does.
-/obj/machinery/power/thermoregulator/proc/regulator_step(datum/act/A)
+/obj/machinery/power/thermoregulator/proc/regulator_step(datum/act/A) as null
 	if(!power_region)
 		turn_off()
 		return
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/machinery/power/thermoregulator)
 	reconsider()
 
 /// Shows whether the room is being heated or cooled. Returns the mode.
-/obj/machinery/power/thermoregulator/proc/update_pump_mode()
+/obj/machinery/power/thermoregulator/proc/update_pump_mode() as num
 	var/datum/gas_mixture/env = loc?.return_air()
 	var/gap = env ? target_temp - env.return_temperature() : 0
 	if(abs(gap) < 1)
@@ -223,23 +223,23 @@ CAPABILITIES(/obj/machinery/power/thermoregulator)
 	look.overlay("lasergen-heat", when = mode == MODE_HEATING)
 	look.overlay("lasergen-cool", when = mode == MODE_COOLING)
 
-/obj/machinery/power/thermoregulator/proc/turn_off()
+/obj/machinery/power/thermoregulator/proc/turn_off() as null
 	set_on(FALSE)
 	set_pumping(FALSE)
 	change_mode(MODE_IDLE)
 
 /// The room is a degree or more off its target.
-/obj/machinery/power/thermoregulator/proc/gas_wake_condition()
+/obj/machinery/power/thermoregulator/proc/gas_wake_condition() as num
 	var/datum/gas_mixture/environment = loc?.return_air()
 	return environment && abs(environment.return_temperature() - target_temp) >= 1
 
-/obj/machinery/power/thermoregulator/proc/change_mode(new_mode = MODE_IDLE)
+/obj/machinery/power/thermoregulator/proc/change_mode(new_mode = MODE_IDLE as num) as null
 	if(mode == new_mode)
 		return
 	set_mode(new_mode)
 
 /// An EMP switches the regulator on and scrambles its target temperature (before the hit lands; the hit goes on).
-/obj/machinery/power/thermoregulator/proc/thermoregulator_emp(datum/act/hit/emp/A)
+/obj/machinery/power/thermoregulator/proc/thermoregulator_emp(datum/act/hit/emp/A) as text
 	if(!on)
 		set_on(TRUE)
 	set_target_temp(target_temp + rand(0, 1000))

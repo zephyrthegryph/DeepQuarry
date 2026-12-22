@@ -8,7 +8,7 @@
 	var/unwrenched = 0 as num
 	COOLDOWN_DECLARE(wait)
 	var/p_layer = PIPING_LAYER_REGULAR as num
-	var/static/list/pipe_layers = list(
+	var/static/list/pipe_layers = list( //: list(text = num)
 		"Regular" = PIPING_LAYER_REGULAR,
 		"Supply" = PIPING_LAYER_SUPPLY,
 		"Scrubber" = PIPING_LAYER_SCRUBBER,
@@ -41,9 +41,9 @@ MSG_DEF(pipedispenser/unfastened, "You have unfastened %T%. Now it can be pulled
 MSG_DEF_SELF(pipedispenser/cannot_use, "You can't work the dispenser.")
 
 /// The dispenser answers someone next to it who can move and act, and only while it is bolted down.
-/obj/machinery/pipedispenser/proc/dispenser_usable(datum/act/op/A)
+/obj/machinery/pipedispenser/proc/dispenser_usable(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
-	return (!unwrenched && user.canmove && !user.stat && !user.restrained() && get_dist(loc, user) <= 1) ? null : MSG(pipedispenser/cannot_use)
+	return (!unwrenched && user.canmove && !user.stat && !user.restrained() && exterior_dist(loc, user) <= 1) ? null : MSG(pipedispenser/cannot_use)
 
 /obj/machinery/pipedispenser/ui_data(datum/act/eval/A)
 	var/list/data = list(
@@ -53,7 +53,7 @@ MSG_DEF_SELF(pipedispenser/cannot_use, "You can't work the dispenser.")
 		"categories" = list(),
 	)
 
-	var/list/recipes
+	var/list/recipes /*: list(text = list(/datum/pipe_recipe)|list(/datum/pipe_recipe/disposal)) */
 	if(disposals)
 		recipes = GLOB.disposal_pipe_recipes
 	else
@@ -61,7 +61,7 @@ MSG_DEF_SELF(pipedispenser/cannot_use, "You can't work the dispenser.")
 
 	for(var/c in recipes)
 		var/list/cat = recipes[c]
-		var/list/r = list()
+		var/list/r /*: list(list(text = null|num|text)) */ = list()
 		for(var/i in 1 to cat.len)
 			var/datum/pipe_recipe/info = cat[i]
 			r += list(list("pipe_name" = info.name, "ref" = handle_of(info), "bent" = FALSE))
@@ -80,18 +80,18 @@ MSG_DEF_SELF(pipedispenser/cannot_use, "You can't work the dispenser.")
 
 
 /// Every recipe the window lists: the atmospherics ones, or the disposal ones for a disposal dispenser.
-/obj/machinery/pipedispenser/proc/listed_recipes()
+/obj/machinery/pipedispenser/proc/listed_recipes() as /list /*returns: list(/datum/pipe_recipe)*/
 	var/list/recipes = disposals ? GLOB.disposal_pipe_recipes : GLOB.atmos_pipe_recipes
 	var/list/listed = list()
 	for(var/c in recipes)
 		listed += recipes[c]
 	return listed
 
-/obj/machinery/pipedispenser/proc/ui_act_p_layer(datum/act/op/A, raw_p_layer)
+/obj/machinery/pipedispenser/proc/ui_act_p_layer(datum/act/op/A, raw_p_layer as num) as num
 	. = TRUE
 	set_p_layer(raw_p_layer)
 
-/obj/machinery/pipedispenser/proc/ui_act_dispense_pipe(datum/act/op/A, bent, raw_ref)
+/obj/machinery/pipedispenser/proc/ui_act_dispense_pipe(datum/act/op/A, bent as num, raw_ref as num|text) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(COOLDOWN_FINISHED(src, wait))
@@ -124,20 +124,20 @@ MSG_DEF_SELF(pipedispenser/cannot_use, "You can't work the dispenser.")
 		COOLDOWN_START(src, wait, 1.5 SECONDS)
 
 
-/obj/machinery/pipedispenser/proc/put_back(datum/act/op/A)
+/obj/machinery/pipedispenser/proc/put_back(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.drop_item()
 	consume(A.held, user)
 	return OP_OK
 
 /// Bolting it down is quicker than unbolting it.
-/obj/machinery/pipedispenser/proc/anchor_wait(datum/act/A)
+/obj/machinery/pipedispenser/proc/anchor_wait(datum/act/A) as num
 	return unwrenched ? 2 SECONDS : 4 SECONDS
 
-/obj/machinery/pipedispenser/proc/anchor_message(datum/act/A)
+/obj/machinery/pipedispenser/proc/anchor_message(datum/act/A) /*returns: path*/
 	return unwrenched ? /datum/msg/pipedispenser/unfastened : /datum/msg/pipedispenser/fastened
 
-/obj/machinery/pipedispenser/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/pipedispenser/proc/anchor_toggled(datum/act/op/A) as num
 	set_unwrenched(!unwrenched)
 	set_anchored(!unwrenched)
 	if(unwrenched)
@@ -165,12 +165,12 @@ CAPABILITIES(/obj/machinery/pipedispenser/disposal)
 		needs(req(PROC_REF(loose_and_near), because = MSG(op/not_available))), says(MSG(pipedispenser/shoved_back)), then(PROC_REF(shoved_back)))
 
 /// The dragger can act, and the loose pipe and the dragger are both beside it.
-/obj/machinery/pipedispenser/disposal/proc/loose_and_near(datum/act/op/A)
+/obj/machinery/pipedispenser/disposal/proc/loose_and_near(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/structure/disposalconstruct/pipe = A.dragged
-	return (istype(pipe) && !pipe.anchored && user.canmove && !user.stat && !user.restrained() && get_dist(user, src) <= 1 && get_dist(src, pipe) <= 1) ? null : MSG(op/not_available)
+	return (istype(pipe) && !pipe.anchored && user.canmove && !user.stat && !user.restrained() && exterior_dist(user, src) <= 1 && exterior_dist(src, pipe) <= 1) ? null : MSG(op/not_available)
 
-/obj/machinery/pipedispenser/disposal/proc/shoved_back(datum/act/op/A)
+/obj/machinery/pipedispenser/disposal/proc/shoved_back(datum/act/op/A) as num
 	consume(A.dragged, A.actor)
 	return OP_OK
 

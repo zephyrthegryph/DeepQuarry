@@ -25,7 +25,7 @@ CAPABILITIES(/obj/structure/closet/wardrobe/red)
 	initial_contents(PROC_REF(roll_backpacks), when = nameof(starts_with))
 
 /// Rolled contents (initial_contents()): three security backpacks or satchels.
-/obj/structure/closet/wardrobe/red/proc/roll_backpacks(datum/roller/R)
+/obj/structure/closet/wardrobe/red/proc/roll_backpacks(datum/roller/R) as /list /*returns: list(null|path)*/
 	. = list()
 	for(var/i in 1 to 3)
 		. += R.choose(list(/obj/item/storage/backpack/security, /obj/item/storage/backpack/satchel/sec))
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/structure/closet/wardrobe/science_white)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/wardrobe/science_white/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/wardrobe/science_white/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/dufflebag/sci
@@ -288,7 +288,7 @@ CAPABILITIES(/obj/structure/closet/wardrobe/robotics_black)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/wardrobe/robotics_black/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/wardrobe/robotics_black/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/dufflebag/sci
@@ -441,7 +441,7 @@ CAPABILITIES(/obj/structure/closet/wardrobe/tactical)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/wardrobe/tactical/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/wardrobe/tactical/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(25))
 		. += /obj/item/storage/belt/security/tactical/bandolier

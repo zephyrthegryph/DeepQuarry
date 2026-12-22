@@ -17,7 +17,7 @@
 	var/minrate = 0 as num
 	var/maxrate = 10 * ONE_ATMOSPHERE as num
 
-	var/list/scrubbing_gas
+	var/list/scrubbing_gas //: list(text)
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 	per_type(nameof(scrubbing_gas), PROC_REF(build_scrubbing_gas), copy_on_write = TRUE)
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 	return skip_cell ? null : /obj/item/cell/apc
 
 /// An EMP may toggle a working scrubber (before the hit lands; the hit goes on).
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/scrubber_emp(datum/act/hit/emp/A)
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/scrubber_emp(datum/act/hit/emp/A) as text
 	if(!operable())
 		return HOOK_DECLINE
 
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 // process() roster. The body below is unchanged, just relocated to
 // /datum/work_stage/machine/power/portable_scrubber/perform(); it never hibernates on its own (it
 // runs every tick while `on`, exactly as process() did), so idle() there is simply `!on`.
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/scrubber_step(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/scrubber_step(datum/act/A) as num
 	react_or_update()
 	if(!on)
 		return PROCESS_KILL
@@ -90,8 +90,9 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 		// scrub_gas pulled from loc.return_air() directly when not
 		// piped to a holding tank. Enroll the turf so SSair re-processes it.
 		if(!holding && isturf(loc))
-			var/turf/open/T = loc
-			if(istype(T))
+			var/atom/current_location = loc
+			if(istype(current_location, /turf/open))
+				var/turf/open/T = current_location
 				T.update_visuals()
 				T.air_update_turf(FALSE, FALSE)
 
@@ -120,17 +121,17 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 
 	return data
 
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_power(datum/act/op/A) as num
 	set_on(!on)
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_eject(datum/act/op/A) as num
 	if(holding)
 		holding.forceMove(loc)
 		rel_take(src, nameof(src.holding))
 	. = TRUE
 
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_volume_adj(datum/act/op/A, vol)
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/ui_act_volume_adj(datum/act/op/A, vol as num) as num
 	set_volume_rate(CLAMP(vol, minrate, maxrate))
 	. = TRUE
 
@@ -153,7 +154,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber)
 
 
 /// Switching it keeps the power draw in step.
-/obj/machinery/portable_atmospherics/powered/scrubber/huge/set_on(value)
+/obj/machinery/portable_atmospherics/powered/scrubber/huge/set_on(value as num)
 	. = ..()
 	if(.)
 		set_use_power(1 + on)
@@ -166,7 +167,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber/huge)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(huge_step)), when = nameof(on))
 
 /// A huge scrubber takes the next number and carries it in its name once it is made.
-/obj/machinery/portable_atmospherics/powered/scrubber/huge/proc/number_huge_scrubber()
+/obj/machinery/portable_atmospherics/powered/scrubber/huge/proc/number_huge_scrubber() as null
 	id = gid
 	gid++
 
@@ -178,7 +179,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber/huge)
 	look.state((on && operable()) ? "scrubber:1" : "scrubber:0")
 
 /// One service interval while it is on: loose or dead, it switches off.
-/obj/machinery/portable_atmospherics/powered/scrubber/huge/proc/huge_step(datum/act/A)
+/obj/machinery/portable_atmospherics/powered/scrubber/huge/proc/huge_step(datum/act/A) as null
 	if(!anchored || (!operable()))
 		set_on(0)
 		set_last_flow_rate(0)
@@ -210,5 +211,5 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber/huge)
 CAPABILITIES(/obj/machinery/portable_atmospherics/powered/scrubber/huge/stationary)
 	extend("anchor", needs(req(TYPE_PROC_REF(/obj/machinery/portable_atmospherics/powered, never), because = MSG(huge_portable/bolted))))
 
-/obj/machinery/portable_atmospherics/powered/scrubber/proc/build_scrubbing_gas()
+/obj/machinery/portable_atmospherics/powered/scrubber/proc/build_scrubbing_gas() as /list /*returns: list(text)*/
 	return list(GAS_PHORON, GAS_CO2, GAS_N2O, GAS_VOLATILE_FUEL, GAS_CH4)

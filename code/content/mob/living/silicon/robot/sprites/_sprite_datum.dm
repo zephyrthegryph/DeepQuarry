@@ -1,11 +1,11 @@
 /datum/robot_sprite
-	var/name
-	var/module_type
+	var/name //: text|null
+	var/module_type //: text|list(text)|null
 	var/default_sprite = FALSE as num
-	var/sprite_flags
+	var/sprite_flags //: num|null
 
-	var/sprite_icon
-	var/sprite_icon_state
+	var/sprite_icon //: /file|/icon|null
+	var/sprite_icon_state //: text|null
 	var/sprite_hud_icon_state as text|null
 
 	var/has_eye_sprites = TRUE as num
@@ -18,7 +18,7 @@
 	var/has_rest_sprites = FALSE as num
 	var/has_rest_eyes_sprites = FALSE as num
 	var/has_rest_lights_sprites = FALSE as num
-	var/list/rest_sprite_options
+	var/list/rest_sprite_options //: list(text)
 	var/has_dead_sprite = FALSE as num
 	var/has_dead_sprite_overlay = FALSE as num
 	var/has_extra_customization = FALSE as num
@@ -31,16 +31,16 @@
 	var/dogborg_sprites = FALSE as num //If we have dogborg sprites or not. Used for puppyjaws.
 
 	var/is_whitelisted = FALSE as num
-	var/whitelist_ckey
+	var/whitelist_ckey as text|null
 	var/whitelist_charname as text|null
 	// ALLOW(instance_list): d: tested for truth (!belly_light_list), so an empty list and null behave differently
-	var/list/belly_light_list = list() // Support multiple sleepers with r/g light "sleeper". Kept: code tests it for truth, so empty and null differ.
+	var/list/belly_light_list = list() /* Support multiple sleepers with r/g light "sleeper". Kept: code tests it for truth, so empty and null differ. */ //: list(text = num)
 	// ALLOW(instance_list): d: tested for truth (!belly_capacity_list), so an empty list and null behave differently
-	var/list/belly_capacity_list = list() //Support multiple bellies with multiple sizes, default: "sleeper" = 1. Kept, as above.
-	var/list/sprite_decals // Allow extra decals
-	var/list/sprite_animations // Allows to flick animations
+	var/list/belly_capacity_list = list() /* Support multiple bellies with multiple sizes, default: "sleeper" = 1. Kept, as above. */ //: list(text = num)
+	var/list/sprite_decals /* Allow extra decals */ //: list(text)
+	var/list/sprite_animations /* Allows to flick animations */ //: list(text)
 
-	var/list/hat_offset = list("north" = list(0, -3), "south" = list(0, -3), "east" = list(4, -3), "west" = list(-4, -3)) // ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only
+	var/list/hat_offset = list("north" = list(0, -3), "south" = list(0, -3), "east" = list(4, -3), "west" = list(-4, -3)) /* ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only */ //: list(text = list(num)|list(text = list(num)))
 
 /// Determines if the borg has the proper flags to show an overlay.
 // Most sprites use one of a few hat offset tables; share identical ones (read-only).
@@ -48,11 +48,11 @@
 	hat_offset = intern_list(hat_offset)
 	return ..()
 
-/datum/robot_sprite/proc/sprite_flag_check(flag_to_check)
+/datum/robot_sprite/proc/sprite_flag_check(flag_to_check as num) as num
 	return (sprite_flags & flag_to_check)
 
 /// The equipment-based parts of the look: the speed, shield, melee and gun sprites of the active modules.
-/datum/robot_sprite/proc/look_extras(datum/look/look, mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/look_extras(datum/look/look, mob/living/silicon/robot/ourborg) as null
 	if(ourborg.resting) //Don't do ANY of the overlay code if we're resting. It just won't look right!
 		return
 	if(sprite_flag_check(ROBOT_HAS_SHIELD_SPEED_SPRITE))
@@ -111,7 +111,7 @@
 					look.overlay("[sprite_icon_state]-melee")
 					continue
 
-/datum/robot_sprite/proc/get_belly_overlay(mob/living/silicon/robot/ourborg, size = 1, b_class)
+/datum/robot_sprite/proc/get_belly_overlay(mob/living/silicon/robot/ourborg, size = 1 as num, b_class as text) as text
 	//Size
 	if(has_sleeper_light_indicator || length(belly_light_list))
 		if(length(belly_light_list))
@@ -134,10 +134,10 @@
 	return "[sprite_icon_state]-[b_class]-[size]"
 
 /// The borg's resting pose, or "Default" when this sprite has no such pose.
-/datum/robot_sprite/proc/valid_rest_style(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/valid_rest_style(mob/living/silicon/robot/ourborg) as text
 	return (ourborg.rest_style in rest_sprite_options) ? ourborg.rest_style : "Default"
 
-/datum/robot_sprite/proc/get_belly_resting_overlay(mob/living/silicon/robot/ourborg, size = 1, b_class)
+/datum/robot_sprite/proc/get_belly_resting_overlay(mob/living/silicon/robot/ourborg, size = 1 as num, b_class as text) as text
 	switch(valid_rest_style(ourborg))
 		if("Sit")
 			return "[get_belly_overlay(ourborg, size, b_class)]-sit"
@@ -151,7 +151,7 @@
 		return "[sprite_icon_state]-glow"
 	return "[get_rest_sprite(ourborg)]-glow"
 
-/datum/robot_sprite/proc/get_eyes_overlay(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_eyes_overlay(mob/living/silicon/robot/ourborg) as text
 	if(!(ourborg.resting && has_rest_sprites))
 		return "[sprite_icon_state]-eyes"
 	else if(ourborg.resting && has_rest_eyes_sprites)
@@ -159,7 +159,7 @@
 	else
 		return
 
-/datum/robot_sprite/proc/get_eye_light_overlay(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_eye_light_overlay(mob/living/silicon/robot/ourborg) as text
 	if(!(ourborg.resting && has_rest_sprites))
 		return "[sprite_icon_state]-lights"
 	else if(ourborg.resting && has_rest_lights_sprites)
@@ -168,7 +168,7 @@
 		return
 
 // This can not use the get_rest_sprite function as it could use belly overlays as decals
-/datum/robot_sprite/proc/get_robotdecal_overlay(mob/living/silicon/robot/ourborg, type)
+/datum/robot_sprite/proc/get_robotdecal_overlay(mob/living/silicon/robot/ourborg, type) as text
 	if(LAZYLEN(sprite_decals))
 		if(!ourborg.resting)
 			return "[sprite_icon_state]-[type]"
@@ -181,7 +181,7 @@
 				return "[sprite_icon_state]-[type]-rest"
 
 
-/datum/robot_sprite/proc/get_rest_sprite(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_rest_sprite(mob/living/silicon/robot/ourborg) as text
 	switch(valid_rest_style(ourborg))
 		if("Sit")
 			return "[sprite_icon_state]-sit"
@@ -190,13 +190,13 @@
 		else
 			return "[sprite_icon_state]-rest"
 
-/datum/robot_sprite/proc/get_dead_sprite(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_dead_sprite(mob/living/silicon/robot/ourborg) as text
 	return "[sprite_icon_state]-wreck"
 
-/datum/robot_sprite/proc/get_dead_sprite_overlay(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_dead_sprite_overlay(mob/living/silicon/robot/ourborg) as text
 	return "wreck-overlay"
 
-/datum/robot_sprite/proc/get_open_sprite(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/get_open_sprite(mob/living/silicon/robot/ourborg) as text
 	if(!ourborg.opened)
 		return
 	if(ourborg.wiresexposed)
@@ -211,10 +211,10 @@
 
 	return
 
-/datum/robot_sprite/proc/handle_extra_customization(mob/living/silicon/robot/ourborg)
+/datum/robot_sprite/proc/handle_extra_customization(mob/living/silicon/robot/ourborg) as num
 	return
 
-/datum/robot_sprite/proc/do_equipment_glamour(obj/item/robot_module/module)
+/datum/robot_sprite/proc/do_equipment_glamour(obj/item/robot_module/module) as null
 	if(!dogborg_sprites)
 		var/obj/item/melee/robotic/jaws/small/small_jaws = locate_in_list(module.modules, /obj/item/melee/robotic/jaws/small)
 		if(small_jaws)

@@ -20,21 +20,20 @@
 // its input turf and wakes when an item or an ore box arrives; with nothing left to do it sleeps.
 
 /// Starts this ore machine's work (started_work()).
-/obj/machinery/mineral/proc/wake_mining()
+/obj/machinery/mineral/proc/wake_mining() as null
 	work_start(src)
 
 /// Starts watching `plate`'s turf for arrivals.
-/obj/machinery/mineral/proc/watch_input(obj/machinery/mineral/plate)
+/obj/machinery/mineral/proc/watch_input(obj/machinery/mineral/plate) as null
 	if(plate?.loc)
 		observe(plate.loc, /datum/notice/atom_entered, src, then(PROC_REF(on_input_entered)))
 
-/obj/machinery/mineral/proc/unwatch_input(obj/machinery/mineral/plate)
+/obj/machinery/mineral/proc/unwatch_input(obj/machinery/mineral/plate) as null
 	if(plate?.loc)
 		unobserve(plate.loc, /datum/notice/atom_entered, src)
 
-/obj/machinery/mineral/proc/on_input_entered(datum/act/notice/A)
+/obj/machinery/mineral/proc/on_input_entered(datum/notice/atom_entered/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_entered/event = A
-	var/atom/movable/arrived = event.arrived
+	var/atom/movable/arrived = A.arrived
 	if(isitem(arrived) || istype(arrived, /obj/structure/ore_box))
 		wake_mining()

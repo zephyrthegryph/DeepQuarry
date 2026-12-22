@@ -180,7 +180,7 @@
 	. = ..()
 	revoke(H, granted_verb(/mob/living/carbon/human/proc/shapeshfit_form), src)
 
-/mob/living/carbon/human/proc/shapeshfit_form()
+/mob/living/carbon/human/proc/shapeshfit_form() as null
 	set name = "Transform Shape"
 	var/datum/tgui_module/appearance_changer/superpower/V = new(src, src)
 	V.tgui_interact(src)

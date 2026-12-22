@@ -8,11 +8,11 @@
 	var/numeric_directions = FALSE as num
 
 	var/image/compass_heading_marker
-	var/list/compass_static_labels
-	var/list/compass_waypoints
-	var/list/compass_waypoint_markers
+	var/list/compass_static_labels //: list(/image)
+	var/list/compass_waypoints //: list(text = /datum/compass_waypoint)
+	var/list/compass_waypoint_markers //: list(/image)
 
-	var/static/list/angle_step_to_dir = list(
+	var/static/list/angle_step_to_dir = list( //: list(text)
 		"N",
 		"NE",
 		"E",
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/compass_holder)
 	setup(PROC_REF(prepare_compass_markers))
 	owns_many(nameof(compass_waypoints))
 
-/obj/compass_holder/proc/prepare_compass_markers()
+/obj/compass_holder/proc/prepare_compass_markers() as null
 	if(show_heading)
 		set_compass_heading_marker(new /image/compass_marker)
 		compass_heading_marker.maptext = "<center>" + span_normal(span_cyan(span_bold("△"))) + "</center>"
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/compass_holder)
 	rebuild_overlay_lists()
 
 
-/obj/compass_holder/proc/get_heading()
+/obj/compass_holder/proc/get_heading() as num
 	var/atom/A = loc?.loc // is there a get_holder_recursive() equivalent on Polaris?
 	if(istype(A))
 		. = dir2angle(A.dir)
@@ -78,11 +78,11 @@ CAPABILITIES(/obj/compass_holder)
 		set_overlays |= compass_heading_marker
 	look.overlay(set_overlays)// ???
 
-/obj/compass_holder/proc/clear_waypoint(id)
+/obj/compass_holder/proc/clear_waypoint(id as text) as null
 	rel_add(src, nameof(compass_waypoints), null, id) // removes and disposes of it
 	rebuild_overlay_lists()
 
-/obj/compass_holder/proc/set_waypoint(id, label, heading_x, heading_y, heading_z, label_color)
+/obj/compass_holder/proc/set_waypoint(id as text, label as text, heading_x as num, heading_y as num, heading_z as num, label_color as text) as null
 	var/datum/compass_waypoint/wp = LAZYACCESS(compass_waypoints, id)
 	if(!wp)
 		wp = new /datum/compass_waypoint()
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/compass_holder)
 
 /// Turns the heading marker to the holder's facing. The marker is a fresh copy each time, so the tracked setter sees a new value and the
 /// look (whose key names the marker's transform and maptext) redraws.
-/obj/compass_holder/proc/recalculate_heading()
+/obj/compass_holder/proc/recalculate_heading() as null
 	if(show_heading)
 		var/matrix/M = matrix()
 		M.Translate(0, round(COMPASS_LABEL_OFFSET - 35))
@@ -101,15 +101,15 @@ CAPABILITIES(/obj/compass_holder)
 		turned.transform = M
 		set_compass_heading_marker(turned)
 
-/obj/compass_holder/proc/show_waypoint(id)
+/obj/compass_holder/proc/show_waypoint(id as text) as null
 	var/datum/compass_waypoint/wp = compass_waypoints[id]
 	wp.set_hidden(FALSE)
 
-/obj/compass_holder/proc/hide_waypoint(id)
+/obj/compass_holder/proc/hide_waypoint(id as text) as null
 	var/datum/compass_waypoint/wp = compass_waypoints[id]
 	wp.set_hidden(TRUE)
 
-/obj/compass_holder/proc/hide_waypoints(rebuild_overlays = FALSE)
+/obj/compass_holder/proc/hide_waypoints(rebuild_overlays = FALSE as num) as null
 	for(var/id in compass_waypoints)
 		hide_waypoint(id)
 	if(rebuild_overlays)
@@ -117,8 +117,8 @@ CAPABILITIES(/obj/compass_holder)
 
 /// Recomputes where every shown waypoint points and the heading, and publishes the new marker list through its tracked setter (a fresh list each
 /// time, so the draw runs); the look key names each marker's transform and maptext, so only a marker that changed is applied again.
-/obj/compass_holder/proc/rebuild_overlay_lists()
-	var/list/markers
+/obj/compass_holder/proc/rebuild_overlay_lists() as null
+	var/list/markers /*: list(/image) */
 	var/turf/T = get_turf(src)
 	if(istype(T))
 		for(var/id in compass_waypoints)

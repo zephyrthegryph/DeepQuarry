@@ -1,4 +1,4 @@
-/obj/item/storage/sample_container/get_mechanics_info(list/additional_information)
+/obj/item/storage/sample_container/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Scooping samples up with the container negates the risk of hurting yourself if you don't have thick enough gloves.") + additional_information)
 
 /obj/item/storage/sample_container

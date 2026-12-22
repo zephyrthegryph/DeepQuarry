@@ -34,15 +34,15 @@
 	var/loaf_offset = 0 as num
 	// Dirs in which the tail renders under the clothing (lower layer); other dirs put it over
 	// the uniform (TAIL_UPPER_LAYER). Facing north the tail hangs over the pants — see get_tail_layer().
-	var/list/lower_layer_dirs
-	var/icon_loaf = null
+	var/list/lower_layer_dirs //: list(num)
+	var/icon_loaf = null //: /icon|null
 
 	// Taur Vore
 	var/vore_tail_sprite_variant = "" as text
 	var/belly_variant_when_loaf = FALSE as num
 	var/fullness_icons = 0 as num
 	var/struggle_anim = FALSE as num
-	var/bellies_icon_path = 'icons/mob/vore/Taur_Bellies.dmi'
+	var/bellies_icon_path = 'icons/mob/vore/Taur_Bellies.dmi' //: /file|/icon
 
 /datum/sprite_accessory/tail/get_color_channel_count()
 	if(!do_colouration)
@@ -1944,5 +1944,5 @@
 CAPABILITIES(/datum/sprite_accessory/tail)
 	per_type(nameof(lower_layer_dirs), PROC_REF(build_lower_layer_dirs), copy_on_write = TRUE)
 
-/datum/sprite_accessory/tail/proc/build_lower_layer_dirs()
+/datum/sprite_accessory/tail/proc/build_lower_layer_dirs() as /list /*returns: list(num)*/
 	return list(SOUTH, WEST, EAST)

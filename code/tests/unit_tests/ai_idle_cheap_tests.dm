@@ -4,7 +4,7 @@
 
 /// These assertions describe a brain admitted to run. Fixture construction can
 /// already have exhausted the live tick. ai_wake_cost separately checks deferral.
-/datum/unit_test/proc/idle_test_tick(datum/ai_brain/B)
+/datum/unit_test/proc/idle_test_tick(datum/ai_brain/B) as null
 	var/previous_limit = Kernel.current_ticklimit
 	Kernel.current_ticklimit = 1e9
 	try

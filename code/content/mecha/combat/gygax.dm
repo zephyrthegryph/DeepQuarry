@@ -125,7 +125,7 @@ CAPABILITIES(/obj/mecha/combat/gygax/serenity)
 CAPABILITIES(/obj/mecha/combat/gygax/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/combat/gygax/old/proc/wear_out()
+/obj/mecha/combat/gygax/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, (cell.charge/2)))
 

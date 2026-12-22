@@ -18,15 +18,15 @@
 	var/visible_name = "a syringe" as text
 	var/time = 30 as num
 	var/dirtiness = 0 as num
-	var/list/targets
+	var/list/targets //: list(text)
 	/// Owned list of /datum/syringe_contamination: the contagion copies picked up from each target. Lazy.
-	var/list/viruses
+	var/list/viruses //: list(/datum/affliction/contagion)
 
 /// Set once it has been injected into someone: from then on it gets dirtier over time, until it is as dirty as it gets.
 /obj/item/reagent_containers/syringe/var/used = FALSE as num
 
 /// Every 2 seconds while used: dirtier by one per person it went into, up to 75, where it stops (as dirty as it gets).
-/obj/item/reagent_containers/syringe/proc/syringe_step(datum/act/timer/A)
+/obj/item/reagent_containers/syringe/proc/syringe_step(datum/act/timer/A) as null
 	dirtiness = min(dirtiness + targets.len, 75)
 	if(dirtiness >= 75)
 		set_used(FALSE)
@@ -34,7 +34,7 @@
 /obj/item/reagent_containers/syringe/pickup(mob/user)
 	..()
 
-/obj/item/reagent_containers/syringe/dropped(mob/user, equipping, slot)
+/obj/item/reagent_containers/syringe/dropped(mob/user, equipping as num, slot as text)
 	..()
 
 // A syringe is a sealed container of its volume that draws from containers and tanks, puts into containers, takes blood, injects people and stabs them
@@ -70,11 +70,11 @@ MSG_DEF_SELF(syringe/too_big, "This syringe is too big to stab someone with it."
 MSG_DEF_SELF(syringe/no_blood, "This needle isn't designed for drawing blood.")
 
 /// The syringe may be used to stab: the giant ones may not.
-/obj/item/reagent_containers/syringe/proc/may_stab(datum/act/op/A)
+/obj/item/reagent_containers/syringe/proc/may_stab(datum/act/op/A) /*returns: path*/
 	return null
 
 /// A hostile click on a person: a stab (a clumsy hand stabs its own).
-/obj/item/reagent_containers/syringe/proc/stabbed(datum/act/op/A)
+/obj/item/reagent_containers/syringe/proc/stabbed(datum/act/op/A) as num
 	var/mob/living/target = A.target
 	var/mob/user = A.actor
 	if(!target.reagents)
@@ -85,22 +85,22 @@ MSG_DEF_SELF(syringe/no_blood, "This needle isn't designed for drawing blood.")
 	return OP_OK
 
 /// Picking the syringe up refreshes its look.
-/obj/item/reagent_containers/syringe/proc/syringe_pick_up(datum/act/op/A)
+/obj/item/reagent_containers/syringe/proc/syringe_pick_up(datum/act/op/A) as num
 	pick_up_by_hand(A.actor)
 	return OP_OK
 
-/obj/item/reagent_containers/syringe/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run)
+/obj/item/reagent_containers/syringe/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run as num)
 	. = ..()
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., carried_contagions())
 
 /// Every contagion copy on the syringe, flattened.
-/obj/item/reagent_containers/syringe/proc/carried_contagions()
+/obj/item/reagent_containers/syringe/proc/carried_contagions() as /list /*returns: list(/datum/affliction/contagion)*/
 	. = list()
 	for(var/datum/syringe_contamination/C as anything in viruses)
 		. += C.contagions
 
 /// Replaces the contamination recorded for `hash` with `contagions` (unowned copies it adopts).
-/obj/item/reagent_containers/syringe/proc/set_contamination(hash, list/contagions)
+/obj/item/reagent_containers/syringe/proc/set_contamination(hash as text, list/contagions /*: list(/datum/affliction/contagion/engineered) */) as null
 	for(var/datum/syringe_contamination/old as anything in viruses?.Copy())
 		if(old.hash == hash)
 			rel_remove(src, nameof(viruses), old)
@@ -112,18 +112,18 @@ MSG_DEF_SELF(syringe/no_blood, "This needle isn't designed for drawing blood.")
 
 /// The contagion copies a syringe carries from one target (keyed by that target's hash).
 /datum/syringe_contamination
-	var/hash
+	var/hash as text|null
 	/// Owned contagion copies.
-	var/list/contagions
+	var/list/contagions //: list(/datum/affliction/contagion)
 
 CAPABILITIES(/datum/syringe_contamination)
 	owns_many(nameof(contagions))
 
 /// Units a harm-intent stab forces in out of `volume`: 5-10 short of the barrel, never below 0.
-/obj/item/reagent_containers/syringe/proc/syringestab_amount(volume)
+/obj/item/reagent_containers/syringe/proc/syringestab_amount(volume as num) as num
 	return rand(max(volume - 10, 0), max(volume - 5, 0))
 
-/obj/item/reagent_containers/syringe/proc/syringestab(mob/living/carbon/target as mob, mob/living/carbon/user as mob)
+/obj/item/reagent_containers/syringe/proc/syringestab(mob/living/carbon/target as mob, mob/living/carbon/user as mob) as null
 	if(ishuman(target))
 
 		var/mob/living/carbon/human/H = target
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/syringe_contamination)
 
 		var/armor_val = H.injury_armor(INJURY_BLUNT, target_zone)
 		if(target != user && armor_val >= 5 && prob(50+armor_val)) // High armor can deflect syringe stabs
-			for(var/mob/O in viewers(world.view, user))
+			for(var/mob/O in exterior_viewers(world.view, user))
 				O.show_message(span_bolddanger("[user] tries to stab [target] in \the [hit_area] with [src.name], but the attack is deflected by armor!"), 1)
 			consume(src, user)
 
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/syringe_contamination)
 	if(!issilicon(user))
 		break_syringe(target, user)
 
-/obj/item/reagent_containers/syringe/proc/break_syringe(mob/living/carbon/target, mob/living/carbon/user)
+/obj/item/reagent_containers/syringe/proc/break_syringe(mob/living/carbon/target, mob/living/carbon/user) as null
 	desc += " It is broken."
 	set_mode(NEEDLE_BROKEN)
 	if(target)
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/ld50_syringe)
 	extend("needle.draw_blood", needs(req(PROC_REF(no_blood_draw))))
 	extend("needle.take_blood", needs(req(PROC_REF(no_blood_draw))))
 
-/obj/item/reagent_containers/syringe/ld50_syringe/proc/no_blood_draw(datum/act/op/A)
+/obj/item/reagent_containers/syringe/ld50_syringe/proc/no_blood_draw(datum/act/op/A) /*returns: path*/
 	return (FALSE) ? null : MSG(syringe/no_blood)
 
 /obj/item/reagent_containers/syringe/ld50_syringe/may_stab(datum/act/op/A)
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/ld50_syringe/choral)
 	setup(PROC_REF(prepare_injection_mode))
 	configure(reagents(add = list(REAGENT_ID_CHLORALHYDRATE = 50)))
 
-/obj/item/reagent_containers/syringe/ld50_syringe/choral/proc/prepare_injection_mode()
+/obj/item/reagent_containers/syringe/ld50_syringe/choral/proc/prepare_injection_mode() as null
 	set_mode(NEEDLE_INJECT)
 
 /obj/item/reagent_containers/syringe/steroid
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/ld50_syringe/choral)
 CAPABILITIES(/obj/item/reagent_containers/syringe/steroid)
 	configure(reagents(add = list(REAGENT_ID_HYPERZINE = 10)))
 
-/obj/item/reagent_containers/syringe/proc/dirty(mob/living/carbon/human/target, obj/item/organ/external/eo)
+/obj/item/reagent_containers/syringe/proc/dirty(mob/living/carbon/human/target, obj/item/organ/external/eo) as null
 	if(!ishuman(loc))
 		return //Avoid borg syringe problems.
 	var/mob/living/carbon/human/user = loc
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/steroid)
 	var/hash = md5(name_to_use + "[handle_text(handle_of(target))]")
 
 	//Just once!
-	targets |= hash
+	LAZYOR(targets, hash)
 
 	//Grab any viruses they have
 	if(iscarbon(target) && target.has_contagions())
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/steroid)
 
 	set_used(TRUE)
 
-/obj/item/reagent_containers/syringe/proc/infect_limb(obj/item/organ/external/eo)
+/obj/item/reagent_containers/syringe/proc/infect_limb(obj/item/organ/external/eo) as null
 	after(eo, rand(5 MINUTES,10 MINUTES), TYPE_PROC_REF(/obj/item/organ/external, syringe_infection))
 
 //Allow for capped syringe mode
@@ -318,13 +318,13 @@ CAPABILITIES(/obj/item/reagent_containers/syringe/steroid)
 	desc = "An old, broken syringe. Are you sure it's a good idea to pick it up without gloves?"
 	mode = NEEDLE_BROKEN
 
-/obj/item/reagent_containers/syringe/old/proc/prepare_old_contamination()
+/obj/item/reagent_containers/syringe/old/proc/prepare_old_contamination() as null
 	if(prob(75))
 		var/datum/affliction/contagion/engineered/new_disease = new /datum/affliction/contagion/engineered/random(rand(1, 3), rand(7, 9), 2, infected = src)
 		set_contamination("old", list(new_disease))
 
 /// A dirty syringe's infection takes hold in the limb.
-/obj/item/organ/external/proc/syringe_infection()
+/obj/item/organ/external/proc/syringe_infection() as null
 	germ_level += INFECTION_LEVEL_ONE+30
 
 CAPABILITIES(/obj/item/reagent_containers/syringe/old)

@@ -1,20 +1,20 @@
 //Augmented reality objects and their associated systems for attaching to things
 /datum/entopic
-	var/name
-	var/suffix
-	var/icon
-	var/icon_state
-	var/plane
-	var/layer
+	var/name //: text|null
+	var/suffix //: text|null
+	var/icon //: /file|/icon|null
+	var/icon_state //: text|null
+	var/plane //: num|null
+	var/layer //: num|null
 	/// Weak handle of the atom it is attached to (read it with holder()); the entopic does not keep its holder alive.
-	var/holder
+	var/holder //: /datum|null
 	var/alpha = 200 as num //Holo-ish
 	var/override = FALSE as num
 
 	var/image/my_image
 	var/registered = FALSE as num // Less expensive to make it a finite state than to use |= on entopic_images or anything like that.
 
-/datum/entopic/New(atom/aholder, icon/aicon, aicon_state, aalpha, aplane, alayer, aoverride, aname, asuffix)
+/datum/entopic/New(atom/aholder, icon/aicon, aicon_state as text, aalpha as num, aplane as num, alayer as num, aoverride as num, aname as text, asuffix as text)
 	ASSERT(aholder && (isicon(aicon) || isicon(icon)))
 
 	//Everything we need to set in the initializer
@@ -66,31 +66,32 @@ CAPABILITIES(/datum/entopic)
 	ref_one(nameof(holder), /atom, weak = TRUE)
 
 // it is unregistered from its viewers.
-/datum/entopic/on_destroy(force)
+/datum/entopic/on_destroy(force as num)
 	unregister_entopic()
 	..()
 
-/datum/entopic/proc/register_entopic()
+/datum/entopic/proc/register_entopic() as null
 	if(registered || !my_image)
 		return
 
 	registered = TRUE
-	GLOB.entopic_images += my_image
+	LAZYADD(GLOB.entopic_images, my_image)
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_ENTOPIC_USERS))
 		if(M.client)
 			client_images_add(M.client, my_image)
 
-/datum/entopic/proc/unregister_entopic()
+/datum/entopic/proc/unregister_entopic() as null
 	if(!registered || !my_image)
 		return
 
 	registered = FALSE
-	GLOB.entopic_images -= my_image
+	if(GLOB.entopic_images)
+		GLOB.entopic_images -= my_image
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_ENTOPIC_USERS))
 		if(M.client)
 			client_images_remove(M.client, my_image)
 
-/datum/entopic/proc/show()
+/datum/entopic/proc/show() as null
 	if(!my_image)
 		return
 
@@ -99,7 +100,7 @@ CAPABILITIES(/datum/entopic)
 	my_image.alpha = alpha
 	my_image.override = override
 
-/datum/entopic/proc/hide()
+/datum/entopic/proc/hide() as null
 	if(!my_image)
 		return
 
@@ -122,5 +123,5 @@ CAPABILITIES(/obj/item/entopic_debug)
 	owns_one(nameof(ent_debug), /datum/entopic, starts = PROC_REF(make_ent_debug))
 
 /// The starting entopic (owns_one(starts =)).
-/obj/item/entopic_debug/proc/make_ent_debug(current)
+/obj/item/entopic_debug/proc/make_ent_debug(current /*: /datum|path|null */) as /datum/entopic
 	return new /datum/entopic(aholder = src, aicon = icon, aicon_state = "holo_Jin")

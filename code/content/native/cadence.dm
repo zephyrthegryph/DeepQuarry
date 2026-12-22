@@ -13,8 +13,8 @@
 // publication drain and SSvg's own wait all follow it.
 
 /// Step length in seconds a cadence id asks for. Unknown ids ask for nothing.
-/proc/cadence_dt_of(id)
-	var/static/list/table = list(
+/proc/cadence_dt_of(id as text) as num
+	var/static/list/table /*: list(text = num) */ = list(
 		CADENCE_GAS_FAST = 0.1,
 		CADENCE_GAS_BRISK = 0.25,
 	)
@@ -26,7 +26,7 @@
 	var/base_dt = CADENCE_BASE_DT as num
 
 /// The shortest step any live grant names, else the base step, in seconds.
-/datum/step_cadence/proc/dt_seconds()
+/datum/step_cadence/proc/dt_seconds() as num
 	. = base_dt
 	var/list/held = stat_value(src, STAT_CADENCE_HOLDS)
 	if(!length(held))
@@ -39,7 +39,7 @@
 			. = dt
 
 /// The step length changed (a hold began or lapsed). Owners override it.
-/datum/step_cadence/proc/cadence_changed()
+/datum/step_cadence/proc/cadence_changed() as null
 	return
 
 /datum/step_cadence/New()
@@ -49,7 +49,7 @@
 CAPABILITIES(/datum/step_cadence)
 	on_change(STAT_CADENCE_HOLDS, ANY, then(PROC_REF(cadence_stat_changed)))
 
-/datum/step_cadence/proc/cadence_stat_changed(datum/act/A)
+/datum/step_cadence/proc/cadence_stat_changed(datum/act/A) as null
 	cadence_changed()
 
 // ---- the native system's step: the system's own procs are in code/datums/native/system.dm ----

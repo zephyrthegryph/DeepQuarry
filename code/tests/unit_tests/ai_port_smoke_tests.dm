@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The generic tactics (code/modules/combat_ai/behaviors/): everything else a creature lists is its own.
-/proc/ai_generic_tactic(btype)
+/proc/ai_generic_tactic(btype) as num
 	var/static/list/generic = list(
 		/datum/ai_behavior/melee_attack, /datum/ai_behavior/ranged_attack, /datum/ai_behavior/approach_threat, /datum/ai_behavior/maul_unconscious,
 		/datum/ai_behavior/idle_wander, /datum/ai_behavior/idle_speak, /datum/ai_behavior/threaten, /datum/ai_behavior/call_for_help,
@@ -35,7 +35,7 @@
 
 
 /// Drives `S`'s brain by hand for up to `rounds` rounds, with `H` as its target when `engage`. Returns the tactics it started (type => times).
-/datum/unit_test/proc/drive_port_creature(mob/living/simple_mob/S, mob/living/H, rounds = 30, engage = TRUE)
+/datum/unit_test/proc/drive_port_creature(mob/living/simple_mob/S, mob/living/H, rounds = 30 as num, engage = TRUE as num) as /list
 	var/datum/ai_brain/B = S.ai_brain
 	if(engage)
 		B.give_target(H, TRUE)
@@ -51,14 +51,14 @@
 	return B.started_counts
 
 /// Takes the test's block back: what a creature shot, spawned or splattered while it was driven is the test's to clean up.
-/datum/unit_test/proc/clean_port_arena()
+/datum/unit_test/proc/clean_port_arena() as null
 	for(var/obj/item/grenade/G in range(14, ai_floor(0)))
 		qdel(G) // a primed grenade would go off after the test and leave its smoke and gibs behind
 	for(var/turf/T in range(14, ai_floor(0)))
 		own_turf_contents(T)
 
 /// The smoke check of one creature type: it has a brain, engages a target, and uses a tactic of its own (a scenario gives the special something to act on).
-/datum/unit_test/proc/smoke_port_creature(mob_type, scenario = null)
+/datum/unit_test/proc/smoke_port_creature(mob_type /*: path */, scenario = null as text) as null
 	var/mob/living/simple_mob/S = allocate(mob_type, ai_floor(0))
 	TEST_ASSERT_NOTNULL(S.ai_brain, "[mob_type] has no brain")
 	var/datum/ai_brain/B = S.ai_brain

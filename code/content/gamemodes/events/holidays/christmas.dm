@@ -1,11 +1,11 @@
-/proc/Christmas_Game_Start()
+/proc/Christmas_Game_Start() as null
 	for(var/obj/structure/flora/tree/pine/xmas in world)
 		if(isNotStationLevel(xmas.z))	continue
-		for(var/turf/simulated/floor/T in orange(1,xmas))
+		for(var/turf/simulated/floor/T in exterior_orange(1,xmas))
 			for(var/i=1,i<=rand(1,5),i++)
 				new /obj/item/a_gift(T)
 
-/proc/ChristmasEvent()
+/proc/ChristmasEvent() as null
 	for(var/obj/structure/flora/tree/pine/xmas in world)
 		var/mob/living/simple_mob/animal/space/tree/evil_tree = new /mob/living/simple_mob/animal/space/tree(xmas.loc)
 		evil_tree.set_icon_state(xmas.icon_state)
@@ -21,7 +21,7 @@
 	desc = "Directions for use: Requires two people, one to pull each end."
 	var/cracked = 0 as num
 
-/obj/item/toy/xmas_cracker/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/toy/xmas_cracker/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if( !cracked && (issilicon(target) || (ishuman(target) && !target.get_active_hand())) && target.stat == CONSCIOUS)
 		act_message(target, user, MSG_SELF(span_notice("You pull \an [src] with %U%! *pop*")), \
 			MSG_OTHERS(span_notice("%T% and %U% pop \an [src]! *pop*")), \

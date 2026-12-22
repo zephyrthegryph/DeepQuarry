@@ -6,7 +6,7 @@
 	organization = "Nanotrasen"
 	should_generate_points = TRUE
 
-/datum/techweb/science/research_node(datum/techweb_node/node, force = FALSE, auto_adjust_cost = TRUE, get_that_dosh = TRUE, atom/research_source)
+/datum/techweb/science/research_node(datum/techweb_node/node, force = FALSE as num, auto_adjust_cost = TRUE as num, get_that_dosh = TRUE as num, atom/research_source)
 	. = ..()
 	if(.)
 		node.on_station_research(research_source)
@@ -34,7 +34,7 @@
 /datum/techweb/disk
 	id = "D1SK"
 
-GLOBAL_LIST_EMPTY(autounlock_techwebs)
+GLOBAL_LIST_EMPTY(autounlock_techwebs) //: list(path = /datum/techweb)
 
 /**
  * Techweb node that automatically unlocks a given buildtype.
@@ -56,7 +56,7 @@ GLOBAL_LIST_EMPTY(autounlock_techwebs)
 		if(RND_CATEGORY_INITIAL in design.category)
 			add_design_by_id(id)
 
-/datum/techweb/autounlocking/add_design(datum/design_techweb/design, custom = FALSE, list/add_to)
+/datum/techweb/autounlocking/add_design(datum/design_techweb/design, custom = FALSE as num, list/add_to)
 	if(!(design.build_type & allowed_buildtypes))
 		return FALSE
 	return ..()

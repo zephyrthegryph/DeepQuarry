@@ -2,9 +2,9 @@
 // the actual mover, retained independently for any transfer requirement.
 /datum/relation_definition/slot/body/admission_read_keys(atom/holder, atom/movable/thing, mob/actor)
 	. = ..()
-	var/mob/living/wearer = holder
-	if(!istype(wearer))
+	if(!istype(holder, /mob/living))
 		return
+	var/mob/living/wearer = holder
 	. += wearer.body_slot_read_keys(src)
 	if(acceptance_declared(GLOB.native_equipment_acceptance, slot_id))
 		. += native_equip_slot_reads(wearer, slot_id, thing, actor)
@@ -16,7 +16,7 @@
 	if(istype(wearer) && istype(I))
 		. += wearer.unequip_read_keys(I)
 
-/mob/living/proc/body_slot_read_keys(datum/relation_definition/slot/body/def)
+/mob/living/proc/body_slot_read_keys(datum/relation_definition/slot/body/def) as /list /*returns: list(tuple(/datum, text))*/
 	return list(list(src, SLOT_OCCUPANCY_KEY), list(src, nameof(body)))
 
 /mob/living/simple_mob/body_slot_read_keys(datum/relation_definition/slot/body/def)
@@ -46,18 +46,18 @@
 // before it has a holder. Type membership and stump behavior are immutable.
 /datum/relation_definition/slot/part/admission_read_keys(atom/holder, atom/movable/thing, mob/actor)
 	. = ..()
-	var/obj/item/organ/O = thing
-	if(istype(O))
+	if(istype(thing, /obj/item/organ))
+		var/obj/item/organ/O = thing
 		. += list(list(O, nameof(O.organ_tag)), list(O, nameof(O.parent_organ)))
 
 /datum/relation_definition/slot/part/child/admission_read_keys(atom/holder, atom/movable/thing, mob/actor)
 	. = ..()
-	var/obj/item/organ/external/parent = holder
-	if(istype(parent))
+	if(istype(holder, /obj/item/organ/external))
+		var/obj/item/organ/external/parent = holder
 		. += list(list(parent, nameof(parent.organ_tag)))
 
 // Downstream inventory provider; no query-time mutation or message output.
-/mob/proc/unequip_read_keys(obj/item/I)
+/mob/proc/unequip_read_keys(obj/item/I) as /list /*returns: list(list(/mob|text)|list(/obj/item|text))*/
 	. = list(list(src, SLOT_OCCUPANCY_KEY))
 	if(!I)
 		return

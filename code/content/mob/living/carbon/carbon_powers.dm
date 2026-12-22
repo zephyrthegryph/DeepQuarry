@@ -1,4 +1,4 @@
-/mob/living/proc/toggle_active_cloaking() // Borrowed from Rogue Star, thanks guys!
+/mob/living/proc/toggle_active_cloaking() as null // Borrowed from Rogue Star, thanks guys!
 	set name = "Toggle Active Cloaking"
 
 	if(invisibility == INVISIBILITY_OBSERVER)

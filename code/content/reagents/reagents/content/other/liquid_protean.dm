@@ -19,7 +19,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_UNWANTED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/liquid_protean/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/liquid_protean/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Its restorative action is the treatment_tags profile.
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

@@ -49,7 +49,7 @@
 	allergen_type = ALLERGEN_FRUIT //Grapes are fruit
 	cup_prefix = "grape"
 
-/datum/reagent/drink/juice/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/juice/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	var/effective_dose = felt_dose()/2

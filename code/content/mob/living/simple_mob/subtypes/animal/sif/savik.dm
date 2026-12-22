@@ -74,10 +74,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/savik)
 		berserk()
 
 // So players can use it too.
-/mob/living/simple_mob/animal/sif/savik/proc/berserk()
+/mob/living/simple_mob/animal/sif/savik/proc/berserk() as null
 	apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
 
-/mob/living/simple_mob/animal/sif/savik/proc/berserk_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/savik/proc/berserk_op(datum/act/op/A) as null
 	berserk()
 
 /datum/decl/mob_organ_names/savik

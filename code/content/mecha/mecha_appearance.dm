@@ -5,7 +5,7 @@
 	var/show_pilot = FALSE as num
 
 	// The state of the 'face', or the thing that overlays on the pilot. If this isn't set, it will probably look really weird.
-	var/face_state = null
+	var/face_state = null //: text|null
 	// How many pixels do we bump the pilot upward?
 	var/pilot_lift = 0 as num
 
@@ -18,11 +18,11 @@
 	return
 
 /// The state of the mech's own sprite: its type's, or the one a paint kit gave it.
-/obj/mecha/proc/mecha_base_state()
+/obj/mecha/proc/mecha_base_state() as text
 	return initial_icon ? initial_icon : initial(icon_state)
 
 /// The pilot as the mech shows it (its four faces, cut by the mech's own cutter mask), or null for a pilot that is not drawn (a brain).
-/obj/mecha/proc/pilot_picture(mob/living/carbon/pilot)
+/obj/mecha/proc/pilot_picture(mob/living/carbon/pilot) as /icon
 	if(istype(pilot, /mob/living/carbon/brain))
 		return null
 	var/icon/picture = getCompoundIcon(pilot)

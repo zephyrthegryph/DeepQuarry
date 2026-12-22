@@ -3,7 +3,7 @@
 	exercise_pressure()
 	test_driver_end()
 
-/datum/unit_test/round2_mecha_native_tank_pressure/proc/exercise_pressure()
+/datum/unit_test/round2_mecha_native_tank_pressure/proc/exercise_pressure() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
 	actor.enable_godmode()

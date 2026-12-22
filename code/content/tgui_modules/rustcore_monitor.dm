@@ -12,14 +12,14 @@ CAPABILITIES(/datum/tgui_module/rustcore_monitor)
 	op("set_fieldstr", ui_act("set_fieldstr", arg("core", schema_text(32)), arg("fieldstr", num())), then(PROC_REF(ui_act_set_fieldstr)))
 
 /// The cores the window lists: those on this console's tag.
-/datum/tgui_module/rustcore_monitor/proc/listed_cores()
-	var/list/listed = list()
+/datum/tgui_module/rustcore_monitor/proc/listed_cores() as /list /*returns: list(/obj/machinery/power/fusion_core)*/
+	var/list/listed /*: list(/obj/machinery/power/fusion_core) */ = list()
 	for(var/obj/machinery/power/fusion_core/C in registry_all(REGISTRY_FUSION_CORES, core_tag))
 		if(C.id_tag == core_tag)
 			listed += C
 	return listed
 
-/datum/tgui_module/rustcore_monitor/proc/ui_act_toggle_active(datum/act/op/A, core)
+/datum/tgui_module/rustcore_monitor/proc/ui_act_toggle_active(datum/act/op/A, core as text) as num
 	var/obj/machinery/power/fusion_core/C = ui_member(core, listed_cores(), /obj/machinery/power/fusion_core)
 	if(!C)
 		return TRUE
@@ -27,13 +27,13 @@ CAPABILITIES(/datum/tgui_module/rustcore_monitor)
 		C.Shutdown()
 	return TRUE
 
-/datum/tgui_module/rustcore_monitor/proc/ui_act_toggle_reactantdump(datum/act/op/A, core)
+/datum/tgui_module/rustcore_monitor/proc/ui_act_toggle_reactantdump(datum/act/op/A, core as text) as num
 	var/obj/machinery/power/fusion_core/C = ui_member(core, listed_cores(), /obj/machinery/power/fusion_core)
 	if(C)
 		C.reactant_dump = !C.reactant_dump
 	return TRUE
 
-/datum/tgui_module/rustcore_monitor/proc/ui_act_set_tag(datum/act/op/A)
+/datum/tgui_module/rustcore_monitor/proc/ui_act_set_tag(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/new_ident = sanitize_text(A.answer.value)
@@ -42,7 +42,7 @@ CAPABILITIES(/datum/tgui_module/rustcore_monitor)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/rustcore_monitor/proc/ui_act_set_fieldstr(datum/act/op/A, core, fieldstr)
+/datum/tgui_module/rustcore_monitor/proc/ui_act_set_fieldstr(datum/act/op/A, core as text, fieldstr as num) as num
 	var/obj/machinery/power/fusion_core/C = ui_member(core, listed_cores(), /obj/machinery/power/fusion_core)
 	var/new_strength = fieldstr
 	if(C)
@@ -50,8 +50,8 @@ CAPABILITIES(/datum/tgui_module/rustcore_monitor)
 	return TRUE
 
 /datum/tgui_module/rustcore_monitor/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/cores = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
+	var/list/cores /*: list(list(text = null|num|text)) */ = list()
 
 	for(var/obj/machinery/power/fusion_core/C in registry_all(REGISTRY_FUSION_CORES, core_tag))
 		if(C.id_tag == core_tag)

@@ -2,7 +2,7 @@
 // use (wires.dm). These check a mapped machine still has its parts, is hacked as before, and gives up a real board when taken apart or wrecked.
 
 /// Makes `type` the way a map load does (mapload TRUE) on the containment floor.
-/proc/board_mapped(type, turf/T)
+/proc/board_mapped(type /*: path */, turf/T) as /atom
 	SSatoms.map_loader_begin("board_on_first_use")
 	var/atom/A = new type(T)
 	SSatoms.map_loader_stop("board_on_first_use")

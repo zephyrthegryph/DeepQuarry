@@ -2,7 +2,7 @@
 	var/tmp/area/target_area
 	var/infected_tiles as num|null
 
-	var/static/list/excluded = list(
+	var/static/list/excluded = list( //: list(path)
 		/area/shuttle,
 		/area/crew_quarters,
 		/area/holodeck,
@@ -18,16 +18,14 @@
 
 /datum/event/disease_outbreak/floor/setup()
 	. = ..()
-	announceWhen = rand(0, 1500)
-	endWhen = announceWhen + 1
+	set_announceWhen(rand(0, 1500))
+	set_endWhen(announceWhen + 1)
 
 /datum/event/disease_outbreak/floor/announce()
 	GLOB.command_announcement.Announce("Confirmed outbreak of level 7 biohazard aboard \the [location_name()]. All personnel must contain the outbreak.", "Infectious Contaminant in [target_area().name]", new_sound = 'sound/AI/outbreak7.ogg')
 
 /datum/event/disease_outbreak/floor/start()
-	// chosen_disease is the event's owned prototype: every victim (and the pending list) gets a
-	// private Copy(), never an alias of it.
-	GLOB.current_pending_diseases += chosen_disease.Copy()
+	// Each victim gets a private copy of the event's owned prototype.
 	var/list/area/affected_area = get_station_areas(excluded)
 	var/decal
 	var/list/turf/simulated/floor/target_turfs = list()
@@ -38,7 +36,7 @@
 			log_game("infectedroom event: Rejected [A] because it is occupied.")
 			continue
 
-		var/list/turfs = list()
+		var/list/turfs /*: list(/turf/simulated/floor) */ = list()
 		for(var/turf/simulated/floor/F in area_contents_of_type(A, /turf/simulated/floor))
 			if(!F.check_density())
 				turfs += F

@@ -19,18 +19,23 @@
 	var/target_distance = 1 as num
 	var/max_path_length = 128 as num
 	/// The search to run: one of the PATH_ALGORITHM_* types.
-	var/algorithm = PATH_ALGORITHM_ASTAR
+	var/algorithm = PATH_ALGORITHM_ASTAR //: path /datum/pathfinding
 	/// The access the mover carries, or null.
-	var/list/access
+	var/list/access //: list(text|num)
 	/// The answer: the turfs of the path, in order.
-	var/list/path
+	var/list/path //: list(/turf)
 
 CAPABILITIES(/datum/io/path)
 	ref_one(nameof(mover), /atom/movable)
 
 /datum/io/path/begin()
-	if(!istype(start) || !istype(goal) || start.z != goal.z)
-		fail_transport("no path between those places")
+	if(!istype(start) || !istype(goal))
+		fail_transport("The starting position or destination is no longer available.")
+		return
+	// Two levels of one exterior route deck are one canonical grid, which the A* searches across its seams (astar.dm); any other pair of levels,
+	// and every pair while no route is live, has no path.
+	if(start.z != goal.z && (algorithm != PATH_ALGORITHM_ASTAR || !exterior_frame_pair(start, goal)))
+		fail_transport("The destination is on another level.")
 		return
 	SSpathing.enqueue(src)
 
@@ -39,12 +44,12 @@ SYSTEM_DEF(pathing)
 	phase = KERNEL_PHASE_P
 	latency_class = LATENCY_L1
 	/// Open path requests, oldest first.
-	var/list/queue
+	var/list/queue //: list(/datum/io/path)
 	/// TRUE while the worker is searching.
 	var/working = FALSE as num
 	var/searched = 0 as num
 	/// Searches run per algorithm (PATH_ALGORITHM_* type text -> count), for the metrics and the tests.
-	var/list/searched_by_algorithm
+	var/list/searched_by_algorithm //: list(text = num)
 	var/found = 0 as num
 	var/dropped = 0 as num
 
@@ -82,13 +87,13 @@ CAPABILITIES(/datum/system/pathing)
 	/// to maximize performance.
 	var/tmp/pathfinding_cycle = 0 as num
 	/// Failed search key -> the /datum/path_failure that records it (Q9).
-	var/list/failed_searches
+	var/list/failed_searches //: list(num)
 	/// Searches answered from failed_searches.
 	var/failure_cache_hits = 0 as num
 
 /// Waits for the search mutex. Returns FALSE if it is still held after `timeout`. pathfinding_blocked
 /// counts the callers waiting here; the only exit from this proc is the bottom, so it is always put back.
-/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT) as num
+/datum/system/pathing/proc/wait_for_mutex(datum/pathfinding/waiter, timeout = PATHFINDER_TIMEOUT as num) as num
 	++pathfinding_blocked
 	// Many waiters back off further, so a pile-up does not turn into a stoplag storm.
 	var/backoff = pathfinding_blocked < 10 ? 1 : 3
@@ -102,17 +107,17 @@ CAPABILITIES(/datum/system/pathing)
 
 /// Takes ownership of one search. Requests need a turf path before the search releases its actor and endpoint relations.
 /// Direct callers such as path_jps() take the original nodes instead.
-/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance, expand_path = FALSE as num)
+/datum/system/pathing/proc/run_pathfinding(datum/pathfinding/instance, expand_path = FALSE as num) as /list /*returns: list(/turf)*/
 	try
 		. = search_nodes(instance)
 		if(expand_path)
 			. = instance.turf_path(.)
 	catch(var/exception/fault)
-		qdel(instance)
+		spent(instance)
 		throw fault
-	qdel(instance)
+	spent(instance)
 
-/datum/system/pathing/proc/search_nodes(datum/pathfinding/instance)
+/datum/system/pathing/proc/search_nodes(datum/pathfinding/instance) as /list /*returns: list(/turf)*/
 	STAMP(instance, started_at, CLOCK_WORLD)
 	if(!wait_for_mutex(instance))
 		stack_trace("pathfinder timeout; check debug logs.")
@@ -147,13 +152,13 @@ CAPABILITIES(/datum/system/pathing)
 		STAMP(failed, failed_at, CLOCK_WORLD)
 		rel_add(src, nameof(failed_searches), failed, key = failure_key)
 
-/datum/system/pathing/proc/enqueue(datum/io/path/R)
+/datum/system/pathing/proc/enqueue(datum/io/path/R) as null
 	rel_add(src, nameof(queue), R)
 	if(!working)
 		work()
 
 /// The worker: searches the queued requests one after another, then rests until the next one.
-/datum/system/pathing/proc/work()
+/datum/system/pathing/proc/work() as null
 	set waitfor = FALSE // ALLOW(scheduler): the path system's worker: a search yields inside CHECK_TICK, off every kernel phase
 	working = TRUE
 	while(length(queue))
@@ -177,7 +182,7 @@ CAPABILITIES(/datum/system/pathing)
 	working = FALSE
 
 /// One request's search through the pathfinder.
-/datum/system/pathing/proc/search(datum/io/path/R)
+/datum/system/pathing/proc/search(datum/io/path/R) as /list /*returns: list(/turf)*/
 	var/datum/pathfinding/instance = new R.algorithm(R.mover || GLOB.generic_pathfinding_actor, R.start, R.goal, R.target_distance, R.max_path_length)
 	if(R.access)
 		instance.ss13_with_access = R.access.Copy()

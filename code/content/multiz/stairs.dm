@@ -9,7 +9,7 @@
 	layer = STAIRS_LAYER
 
 /// What the light of this stair's tile is multiplied by (lighting_smooth_sample_of()): a stair is lit as the floor it stands on, by this much more or less.
-/obj/structure/stairs/proc/light_scale()
+/obj/structure/stairs/proc/light_scale() as num
 	return 1
 
 /obj/structure/stairs/bottom/light_scale()
@@ -28,7 +28,7 @@
 /obj/structure/stairs/proc/check_integrity(obj/structure/stairs/bottom/B = null,
 										   obj/structure/stairs/middle/M = null,
 										   obj/structure/stairs/top/T = null,
-										   turf/simulated/open/O = null)
+										   turf/simulated/open/O = null) as num
 
 	// Base cases: Something is missing!
 	// The parent type doesn't know enough about the positional relations to find neighbors, only evaluate if they're connected
@@ -58,10 +58,10 @@
 	return TRUE
 
 // Used to actually move stuff up/down stairs. Removed from Crossed for special cases
-/obj/structure/stairs/proc/use_stairs(atom/movable/AM, atom/oldloc)
+/obj/structure/stairs/proc/use_stairs(atom/movable/AM, atom/oldloc) as num
 	return
 
-/obj/structure/stairs/proc/use_stairs_instant(atom/movable/AM)
+/obj/structure/stairs/proc/use_stairs_instant(atom/movable/AM) as null
 	return
 
 //////////////////////////////////////////////////////////////////////
@@ -73,11 +73,11 @@
 	var/obj/structure/stairs/middle/middle = null
 
 /// A bottom or middle stair needs a level above it (keeps_if()): a condition.
-/obj/structure/stairs/proc/has_level_above()
+/obj/structure/stairs/proc/has_level_above() as num
 	return !!GetAbove(src)
 
 /// A top stair needs a level below it (keeps_if()): a condition.
-/obj/structure/stairs/proc/has_level_below()
+/obj/structure/stairs/proc/has_level_below() as num
 	return !!GetBelow(src)
 
 CAPABILITIES(/obj/structure/stairs/bottom)
@@ -306,14 +306,14 @@ CAPABILITIES(/obj/structure/stairs/middle)
 	return TRUE
 
 /// Old MouseDrop_T.
-/obj/structure/stairs/middle/proc/interaction_drag(datum/act/op/A)
+/obj/structure/stairs/middle/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(check_integrity())
 		user.forceMove(get_turf(top)) // You can't really drag things when you have to climb up the gap in the stairs yourself
 	return OP_PASS
 
 /// The bump notice: `user` walked into it (was Bumped()).
-/obj/structure/stairs/middle/proc/bumped_by(datum/act/bump_act)
+/obj/structure/stairs/middle/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/mob/user = N.bumper
 	if(check_integrity() && bottom && (bottom in get_turf(user))) // Bottom must be enforced because the middle stairs don't actually need the bottom
@@ -497,13 +497,13 @@ ACTION(moved_down_stairs, atom/old_loc, FIXED, notice = /datum/notice/moved_down
 CAPABILITIES(/obj/structure/stairs/spawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_stairs_spawner))
 
-/proc/resolve_stairs_spawner(atom/loc, path, list/varedits)
+/proc/resolve_stairs_spawner(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(stairs_spawner_build), get_turf(loc), path, varedits)
 	return TRUE
 
 /// Builds the three stair pieces from the bottommost tile `B2` in the spawner's direction.
-/proc/stairs_spawner_build(turf/B2, path, list/varedits)
-	var/obj/structure/stairs/spawner/P = path
+/proc/stairs_spawner_build(turf/B2, path /*: path */, list/varedits /*: record(dir = num|null) */) as null
+	var/obj/structure/stairs/spawner/P /*: path /obj/structure/stairs/spawner */ = path
 	var/dir = MAP_VAR(P, varedits, dir)
 	var/turf/B1 = get_step(B2, turn(dir, 180))
 	var/turf/T1 = GetAbove(B1)

@@ -7,7 +7,7 @@ CAPABILITIES(/obj/interim_micro_passenger_actor_click)
 	click_on(PROC_REF(probe_clicked))
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_micro_passenger_actor_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_micro_passenger_actor_click/proc/probe_clicked(datum/act/input/A) as num
 	test_menu(actor, mech, "mecha_enter_passenger")
 	return TRUE
 

@@ -6,8 +6,8 @@
 	pokephrase = "Squeaky!"
 
 	var/fabric_color = "#FFFFFF" as text
-	var/list/possible_overlays
-	var/list/added_overlays
+	var/list/possible_overlays //: list(text = text)
+	var/list/added_overlays //: list(text = list(text = num|text))
 
 
 /obj/item/toy/plushie/customizable/draw(datum/look/look)
@@ -54,23 +54,23 @@
 	timeout = 0
 
 /// The overlay a colour button names is on the plushie: only then is its colour asked.
-/obj/item/toy/plushie/customizable/proc/overlay_added(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/overlay_added(datum/act/op/A) as num
 	return !!LAZYACCESS(added_overlays, A.args["icon_state"])
 
-/obj/item/toy/plushie/customizable/proc/overlay_color_title(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/overlay_color_title(datum/act/op/A) as text
 	return LAZYACCESS(possible_overlays, A.args["icon_state"])
 
-/obj/item/toy/plushie/customizable/proc/plushie_base_color(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/plushie_base_color(datum/act/op/A) as text
 	return fabric_color
 
-/obj/item/toy/plushie/customizable/proc/ui_gate(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!added_overlays)
 		set_added_overlays(list())
 	return TRUE
 
-/obj/item/toy/plushie/customizable/proc/ui_act_add_overlay(datum/act/op/A, new_overlay_arg)
+/obj/item/toy/plushie/customizable/proc/ui_act_add_overlay(datum/act/op/A, new_overlay_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!possible_overlays)
@@ -81,7 +81,7 @@
 	. = TRUE
 	set_added_overlays_at(new_overlay, list(color = "#FFFFFF", alpha = 255))
 
-/obj/item/toy/plushie/customizable/proc/ui_act_remove_overlay(datum/act/op/A, removed_overlay_arg)
+/obj/item/toy/plushie/customizable/proc/ui_act_remove_overlay(datum/act/op/A, removed_overlay_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!added_overlays)
@@ -92,7 +92,7 @@
 	. = TRUE
 	remove_added_overlays(removed_overlay)
 
-/obj/item/toy/plushie/customizable/proc/ui_act_change_overlay_color(datum/act/op/A, icon_state)
+/obj/item/toy/plushie/customizable/proc/ui_act_change_overlay_color(datum/act/op/A, icon_state as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!possible_overlays)
@@ -107,7 +107,7 @@
 	target["color"] = A.step_value("color")
 	tracked_changed(src, nameof(added_overlays))
 
-/obj/item/toy/plushie/customizable/proc/ui_act_move_overlay_up(datum/act/op/A, icon)
+/obj/item/toy/plushie/customizable/proc/ui_act_move_overlay_up(datum/act/op/A, icon as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/target = icon
@@ -118,7 +118,7 @@
 	if (idx < added_overlays.len)
 		swap_added_overlays(idx, idx + 1)
 
-/obj/item/toy/plushie/customizable/proc/ui_act_move_overlay_down(datum/act/op/A, icon)
+/obj/item/toy/plushie/customizable/proc/ui_act_move_overlay_down(datum/act/op/A, icon as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/target = icon
@@ -129,13 +129,13 @@
 	if (idx > 1)
 		swap_added_overlays(idx, idx - 1)
 
-/obj/item/toy/plushie/customizable/proc/ui_act_change_base_color(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/ui_act_change_base_color(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	. = TRUE
-	set_fabric_color(A.step_value("color"))
+	set_fabric_color(text_or_null(A.step_value("color")))
 
-/obj/item/toy/plushie/customizable/proc/ui_act_set_overlay_alpha(datum/act/op/A, alpha, icon_state)
+/obj/item/toy/plushie/customizable/proc/ui_act_set_overlay_alpha(datum/act/op/A, alpha as num, icon_state as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/target = added_overlays[icon_state]
@@ -146,7 +146,7 @@
 	target["alpha"] = new_alpha
 	tracked_changed(src, nameof(added_overlays))
 
-/obj/item/toy/plushie/customizable/proc/ui_act_import_config(datum/act/op/A, config)
+/obj/item/toy/plushie/customizable/proc/ui_act_import_config(datum/act/op/A, config) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(config) && !islist(config))
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/item/toy/plushie/customizable)
 	op("rename", ui_act("rename", arg("name", schema_text(4096))), then(PROC_REF(ui_act_rename)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
-/obj/item/toy/plushie/customizable/proc/ui_act_clear(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/ui_act_clear(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(!added_overlays)
 		set_added_overlays(list())
@@ -194,12 +194,12 @@ CAPABILITIES(/obj/item/toy/plushie/customizable)
 	set_fabric_color("#FFFFFF")
 	return OP_OK
 
-/obj/item/toy/plushie/customizable/proc/ui_act_rename(datum/act/op/A, name)
+/obj/item/toy/plushie/customizable/proc/ui_act_rename(datum/act/op/A, name as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	return set_new_name(name)
 
-/obj/item/toy/plushie/customizable/proc/set_new_name(new_name)
+/obj/item/toy/plushie/customizable/proc/set_new_name(new_name as text) as num
 	var/sane_name = sanitize_name(new_name)
 	if(!sane_name)
 		return FALSE
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/item/toy/plushie/customizable)
 	return TRUE
 
 /// Old click_alt.
-/obj/item/toy/plushie/customizable/proc/interaction_alt(datum/act/op/A)
+/obj/item/toy/plushie/customizable/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -239,5 +239,5 @@ CAPABILITIES(/obj/item/toy/plushie/customizable)
 	)
 
 /// The plushie's new picture landed: the editor shows it.
-/obj/item/toy/plushie/customizable/proc/preview_landed(datum/portrait/P)
+/obj/item/toy/plushie/customizable/proc/preview_landed(datum/portrait/P) as null
 	SStgui.update_uis(src)

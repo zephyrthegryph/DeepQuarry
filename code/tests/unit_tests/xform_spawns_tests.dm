@@ -16,7 +16,7 @@ GLOBAL_LIST_INIT(spawn_weights, list(/obj/item/fixture_spawn_probe/a = 1, /obj/i
 /obj/item/fixture_spawn_probe
 	desc = "A test object."
 
-/obj/item/fixture_spawn_probe/Initialize(mapload, ...)
+/obj/item/fixture_spawn_probe/Initialize(mapload as num, ...)
 	. = ..()
 	GLOB.spawn_log += type
 
@@ -80,20 +80,20 @@ CAPABILITIES(/transformation/spawn/ranged)
 	configure(transformation(takes = list(reagent(REAGENT_ID_CALCIUM, 1)), made = 1, spawns = spawns(/obj/item/fixture_spawn_probe, list(2, 4))))
 
 /// A made fixture holder inside a beaker, ready to fill.
-/datum/unit_test/proc/spawn_holder(turf/T)
+/datum/unit_test/proc/spawn_holder(turf/T) as /datum/reagents/spawn_fixture
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, T || test_floor())
 	var/datum/reagents/spawn_fixture/H = new(1000, B)
 	own(H)
 	return H
 
 /// The probes lying on `T`.
-/datum/unit_test/proc/spawn_probes_on(turf/T)
+/datum/unit_test/proc/spawn_probes_on(turf/T) as /list
 	. = list()
 	for(var/obj/item/fixture_spawn_probe/P in T)
 		. += P
 
 /// Deletes the products a spawns() test left, and clears the log.
-/datum/unit_test/proc/spawn_cleanup(turf/T)
+/datum/unit_test/proc/spawn_cleanup(turf/T) as null
 	for(var/obj/item/fixture_spawn_probe/P in T)
 		qdel(P)
 	for(var/obj/item/stack/material/steel/S in T)
@@ -289,14 +289,13 @@ GLOBAL_LIST_INIT(pick_c, list(/obj/item/fixture_spawn_probe/c))
 /obj/item/fixture_spawn_probe/family/kid/skipped
 
 /// types_of() predicate for the test: everything but the skipped type.
-/proc/pick_not_skipped(path)
+/proc/pick_not_skipped(path) as num
 	return path != /obj/item/fixture_spawn_probe/family/kid/skipped
 
 /datum/unit_test/xform_spawns_pick_from
 	boot_needs = list()
 
 /datum/unit_test/xform_spawns_pick_from/Run()
-	var/turf/T = test_floor()
 	var/datum/xform/X = xform_of(/transformation/spawn/per_step)
 	// A zero-weight table is never chosen; a "len:" weight is the list's length (3 against 1).
 	var/datum/entry/part/pick_from/zero = pick_from(choices = list(list(1, nameof(GLOB.pick_a)), list(0, nameof(GLOB.pick_b))))

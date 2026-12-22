@@ -180,11 +180,11 @@ fn sub_step(
     skip_near: bool,
     skip_far: bool,
 ) -> Option<u32> {
-    let next = grid.neighbor(cell, face)?;
+    // Across a rotated connection the far cell is met on its own face.
+    let (next, back) = grid.link(cell, face)?;
     let near: Dir = grid.blocked(kind, cell);
     let far: Dir = grid.blocked(kind, next);
-    let blocked =
-        (!skip_near && near.contains(face)) || (!skip_far && far.contains(face.opposite()));
+    let blocked = (!skip_near && near.contains(face)) || (!skip_far && far.contains(back));
     (!blocked).then_some(next)
 }
 
@@ -270,28 +270,38 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
-    /// Reference line: float DDA from the smaller-index endpoint, rounding
+    /// Reference line: rational interpolation from the smaller-index endpoint, rounding
     /// halves up, then reversed if the ray runs the other way.
     fn reference(dims: GridDims, from: u32, to: u32) -> Vec<u32> {
         let (s, e) = if from <= to { (from, to) } else { (to, from) };
         let a = dims.coords(s).unwrap();
         let b = dims.coords(e).unwrap();
-        let a = [f64::from(a.0), f64::from(a.1), f64::from(a.2)];
-        let b = [f64::from(b.0), f64::from(b.1), f64::from(b.2)];
-        let n = (0..3).map(|i| (b[i] - a[i]).abs()).fold(0.0, f64::max);
-        let mut out: Vec<u32> = (0..=n as u32)
+        let n = u64::from(a.0.abs_diff(b.0).max(a.1.abs_diff(b.1)).max(a.2.abs_diff(b.2)));
+        if n == 0 {
+            return vec![s];
+        }
+        let mut out: Vec<u32> = (0..=n)
             .map(|k| {
-                let t = if n == 0.0 { 0.0 } else { f64::from(k) / n };
-                let p: Vec<u32> = (0..3)
-                    .map(|i| (a[i] + (b[i] - a[i]) * t + 0.5).floor() as u32)
-                    .collect();
-                dims.index(p[0], p[1], p[2]).unwrap()
+                let interpolate = |x, y| {
+                    let sum = (n - k) * u64::from(x) + k * u64::from(y);
+                    (sum / n + u64::from(2 * (sum % n) >= n)) as u32
+                };
+                dims.index(interpolate(a.0, b.0), interpolate(a.1, b.1), interpolate(a.2, b.2))
+                    .unwrap()
             })
             .collect();
         if from > to {
             out.reverse();
         }
         out
+    }
+
+    #[test]
+    fn exact_halfway_does_not_round_down_after_division() {
+        // Calculating t = 18 / 28 before interpolating put one axis just below a half.
+        let dims = GridDims::new(54, 37, 3).unwrap();
+        assert_eq!(reference(dims, 1149, 2041)[18], 2463);
+        assert_eq!(Ray::new(dims, 1149, 2041).unwrap().cell_at(18), Some(2463));
     }
 
     fn arb_ray() -> impl Strategy<Value = (GridDims, u32, u32)> {

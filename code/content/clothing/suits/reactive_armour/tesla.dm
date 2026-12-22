@@ -18,13 +18,13 @@ CAPABILITIES(/obj/item/clothing/suit/armor/reactive/tesla)
 	fx_sparks(src, 1)
 	..()
 
-/obj/item/clothing/suit/armor/reactive/tesla/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/tesla/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	owner.visible_message(span_danger("[src] blocks [attack_text], sending out arcs of lightning!"))
 	tesla_zap(owner, zap_range, zap_power, current_jumps = 1)
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
 
-/obj/item/clothing/suit/armor/reactive/tesla/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/tesla/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	act_message(src, owner, others = span_danger("%U% blocks [attack_text], but pulls a massive charge of energy into %T% from the surrounding environment!"))
 	REMOVE_CLOTHING_TRAIT(owner, TRAIT_TESLA_SHOCKIMMUNE)
 	electrocute_mob(owner, get_area(src), src, 1)

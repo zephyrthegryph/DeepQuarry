@@ -8,9 +8,9 @@ GLOBAL_LIST_EMPTY(inbox_probe_log)
 /// A fixture input: resolves by writing its id into the log. `lane` is the client it stands for.
 /datum/input_event/probe
 	driven = TRUE
-	var/id
-	var/lane
-	var/coalesce
+	var/id //: text|null
+	var/lane //: /mob|text|null
+	var/coalesce //: text|null
 	var/datum/thing
 	var/faulty = FALSE
 
@@ -30,7 +30,7 @@ GLOBAL_LIST_EMPTY(inbox_probe_log)
 	return null
 
 /// A probe in `lane`.
-/proc/inbox_probe(id, lane, coalesce = null, datum/thing = null, faulty = FALSE)
+/proc/inbox_probe(id as text, lane /*: /mob|text */, coalesce = null as text, datum/thing = null, faulty = FALSE as num) as /datum/input_event/probe
 	var/datum/input_event/probe/P = new
 	P.id = id
 	P.lane = lane

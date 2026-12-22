@@ -13,8 +13,8 @@
 /// Packs made since boot (tests and the trace read these).
 /// AI pack numbers ("pack #3" in the log).
 SERIAL_DEF(ai_pack, 1, FALSE)
-GLOBAL_VAR_INIT(ai_pack_merges, 0)
-GLOBAL_VAR_INIT(ai_pack_splits, 0)
+GLOBAL_VAR_INIT(ai_pack_merges, 0) //: num|null
+GLOBAL_VAR_INIT(ai_pack_splits, 0) //: num|null
 
 /// Something near a pack moved, a member was hurt or heard: perceive soon (coalesced to one run per window).
 ACTION(ai_pack_stir, FIXED, notice = /datum/notice/ai_pack_stirred)
@@ -23,17 +23,17 @@ ACTION(ai_pack_stir, FIXED, notice = /datum/notice/ai_pack_stirred)
 	/// Which pack this is, for traces and for choosing which of two merging packs survives (the older one).
 	var/serial = 0 as num //: num
 	/// The faction every member shares (a pack never mixes factions).
-	var/faction_key = null
+	var/faction_key = null //: text|null
 	/// The brains in the pack (a link: brain.pack is the other end).
-	var/list/members = null
+	var/list/members = null //: list(/datum/ai_brain)
 	/// The member with the highest authority (elect_leader()); null in an empty pack.
 	var/datum/ai_brain/leader = null
 	/// TRUE while the pack's upkeep runs: its faction forms packs (pack_join_radius > 0). A pack of one in a faction that forms none has no timer at all.
 	var/needs_upkeep = FALSE as num
 	/// Perception state (perception.dm).
-	var/alist/sightings = null     // handle of a mob (handle_of) => list(spotter handle, first seen at, seen, last classified at)
-	var/list/covered_ids = null   // the chunk ids watched now
-	var/list/chunk_tokens = null  // the chunk datums watched now
+	var/alist/sightings = null /* handle of a mob (handle_of) => list(spotter handle, first seen at, seen, last classified at) */ //: alist(num = list(num|text|/datum))
+	var/list/covered_ids = null /* the chunk ids watched now */ //: list(num)
+	var/list/chunk_tokens = null /* the chunk datums watched now */ //: list(num)
 	var/last_perceived_at = 0 as num
 	/// Perception passes this pack made (tests and the trace).
 	var/perceptions = 0 as num
@@ -50,7 +50,7 @@ CAPABILITIES(/datum/ai_pack)
 	on_notice(/datum/notice/ai_pack_stirred, coalesce(PROC_REF(perceive_interval)), then(PROC_REF(perceive_run)))
 	every(PACK_UPKEEP_INTERVAL, then(PROC_REF(upkeep_run)), when = nameof(needs_upkeep))
 
-/datum/ai_pack/New(faction)
+/datum/ai_pack/New(faction as text)
 	. = ..()
 	serial = next_serial(ai_pack)
 	faction_key = faction
@@ -59,16 +59,16 @@ CAPABILITIES(/datum/ai_pack)
 		set_needs_upkeep(TRUE)
 
 /// The pack is going away (empty, or merged into another): the chunk watches are dropped; its timers die with it.
-/datum/ai_pack/on_destroy(force)
+/datum/ai_pack/on_destroy(force as num)
 	. = ..()
 	drop_chunk_watches()
 
 /// The faction data of this pack's faction (the radii, the alert delay and the doctrine).
-/datum/ai_pack/proc/faction_data()
+/datum/ai_pack/proc/faction_data() as /datum/faction_data
 	return faction_data_for(faction_key)
 
 /// Writes one debug line when the pack (any member's brain `traced`) or every brain (GLOB.ai_trace_all) is traced.
-/datum/ai_pack/proc/trace(text)
+/datum/ai_pack/proc/trace(text as text) as null
 	if(!GLOB.ai_trace_all)
 		var/any = FALSE
 		for(var/datum/ai_brain/B as anything in members)
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/ai_pack)
 	log_game("AI pack #[serial] ([faction_key || "no faction"], [length(members)] member[length(members) == 1 ? "" : "s"]): [text]")
 
 /// The members that are alive and driving a mob (the ones that perceive and act).
-/datum/ai_pack/proc/live_members()
+/datum/ai_pack/proc/live_members() as /list /*returns: list(/datum/ai_brain)*/
 	. = list()
 	for(var/datum/ai_brain/B as anything in members)
 		var/mob/living/L = B.get_owner()
@@ -88,12 +88,12 @@ CAPABILITIES(/datum/ai_pack)
 			. += B
 
 /// The pack's relevance: the highest any member holds on it (sync_relevance()), so the pack is as relevant as its most relevant member.
-/datum/ai_pack/proc/pack_relevance()
+/datum/ai_pack/proc/pack_relevance() as num
 	return stat_value(src, STAT_RELEVANCE)
 
 /// `B` holds its mob's relevance on the pack (STAT_RELEVANCE is a MAX stat: the pack takes the highest of its members' holds, and a hold goes with its
 /// source, the brain). Called when the member joins and whenever its mob's relevance changes.
-/datum/ai_pack/proc/sync_relevance(datum/ai_brain/B)
+/datum/ai_pack/proc/sync_relevance(datum/ai_brain/B) as null
 	var/mob/living/owner = B.get_owner()
 	release(src, STAT_RELEVANCE, B)
 	if(!owner || QDELETED(owner) || !(B in members))
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/ai_pack)
 // ---------------------------------------------------------------------------
 
 /// `B` joins this pack (leaving its old one). The first trigger of perception is raised so a new member is known to the pack at once.
-/datum/ai_pack/proc/add_member(datum/ai_brain/B)
+/datum/ai_pack/proc/add_member(datum/ai_brain/B) as null
 	if(!B || QDELETED(B) || (B in members))
 		return
 	var/datum/ai_pack/old = B.pack
@@ -121,7 +121,7 @@ CAPABILITIES(/datum/ai_pack)
 	stir("member joined")
 
 /// `B` leaves; an empty pack deletes itself, otherwise the leader is re-elected.
-/datum/ai_pack/proc/remove_member(datum/ai_brain/B, reason)
+/datum/ai_pack/proc/remove_member(datum/ai_brain/B, reason as text) as null
 	if(!(B in members))
 		return
 	rel_remove(src, nameof(members), B)
@@ -137,7 +137,7 @@ CAPABILITIES(/datum/ai_pack)
 	elect_leader()
 
 /// Re-elects the leader: the member with the highest authority (brain.authority()), the oldest on a tie. The leader is what the pack's radii are measured from.
-/datum/ai_pack/proc/elect_leader()
+/datum/ai_pack/proc/elect_leader() as null
 	var/datum/ai_brain/best = null
 	var/best_score = -INFINITY
 	for(var/datum/ai_brain/B as anything in members)
@@ -155,7 +155,7 @@ CAPABILITIES(/datum/ai_pack)
 	trace("leader [best?.get_owner() || "none"] (was [old?.get_owner() || "none"])")
 
 /// Raises the pack's perception trigger (coalesced: any number of stirs within a window give one pass).
-/datum/ai_pack/proc/stir(why)
+/datum/ai_pack/proc/stir(why as text) as null
 	if(QDELETED(src))
 		return
 	PUBLISH(src, ai_pack_stir)
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/ai_pack)
 	var/born_at = 0 as num
 
 /// Puts this brain in a pack: the pack of the nearest leader within its faction's join radius, else a pack of its own.
-/datum/ai_brain/proc/seek_pack()
+/datum/ai_brain/proc/seek_pack() as null
 	if(QDELETED(src) || !holder || QDELETED(holder) || holder.stat >= DEAD)
 		return
 	var/faction = mob_rules_of(holder).faction
@@ -187,13 +187,13 @@ CAPABILITIES(/datum/ai_pack)
 	solo.add_member(src)
 
 /// The pack of the nearest other brain's leader (same faction, a living non-player mob) within `radius` tiles of this brain, or null.
-/datum/ai_brain/proc/nearest_pack_within(radius) as /datum/ai_pack
+/datum/ai_brain/proc/nearest_pack_within(radius as num) as /datum/ai_pack
 	var/turf/T = get_turf(holder)
 	if(!T)
 		return null
 	var/datum/ai_pack/best = null
 	var/best_dist = INFINITY
-	var/seen = list()
+	var/list/seen = list()
 	for(var/datum/mob_chunk/C as anything in mob_chunks_around(T, radius))
 		for(var/mob/living/L as anything in living_in_chunk(C.id))
 			var/datum/ai_brain/other = L.ai_brain
@@ -206,16 +206,16 @@ CAPABILITIES(/datum/ai_pack)
 				continue
 			seen[P] = TRUE
 			var/mob/living/lead = P.leader?.get_owner()
-			if(!lead || lead.z != holder.z)
+			if(!lead || isnull(exterior_deck_dist(holder, lead))) // one level, or one exterior route deck across a page seam
 				continue
-			var/d = get_dist(holder, lead)
+			var/d = exterior_dist(holder, lead)
 			if(d <= radius && d < best_dist)
 				best_dist = d
 				best = P
 	return best
 
 /// Leaves the pack (dead, deleted, taken over by a player); the pack deletes itself when this was its last member.
-/datum/ai_brain/proc/leave_pack(reason)
+/datum/ai_brain/proc/leave_pack(reason as text) as null
 	var/datum/ai_pack/P = pack
 	if(P && !QDELETED(P))
 		P.remove_member(src, reason)
@@ -223,18 +223,18 @@ CAPABILITIES(/datum/ai_pack)
 		rel_clear(src, nameof(pack))
 
 /// Raises the pack's perception trigger.
-/datum/ai_brain/proc/stir_pack(why)
+/datum/ai_brain/proc/stir_pack(why as text) as null
 	pack?.stir(why)
 
 // ---------------------------------------------------------------------------
 // Upkeep: merges, splits, chunk re-cover
 // ---------------------------------------------------------------------------
 
-/datum/ai_pack/proc/upkeep_run(datum/act/timer/A)
+/datum/ai_pack/proc/upkeep_run(datum/act/timer/A) as null
 	upkeep()
 
 /// One upkeep pass: split off members beyond the leave radius of the leader, merge with packs whose leaders are within the join radius, re-cover chunks.
-/datum/ai_pack/proc/upkeep()
+/datum/ai_pack/proc/upkeep() as null
 	if(QDELETED(src) || !length(members))
 		return
 	var/datum/faction_data/data = faction_data()
@@ -244,9 +244,10 @@ CAPABILITIES(/datum/ai_pack)
 			var/mob/living/L = B.get_owner()
 			if(B == leader || !L || QDELETED(L) || B.is_tethered())
 				continue
-			if(L.z != lead.z || get_dist(L, lead) > data.pack_leave_radius)
+			var/apart = exterior_deck_dist(L, lead) // one deck, across a page seam too (mapping_exterior.dm); null on another level
+			if(isnull(apart) || apart > data.pack_leave_radius)
 				GLOB.ai_pack_splits++
-				trace("split: [L] is [L.z == lead.z ? get_dist(L, lead) : "off-level"] tiles from leader [lead] (leave radius [data.pack_leave_radius])")
+				trace("split: [L] is [isnull(apart) ? "off-level" : apart] tiles from leader [lead] (leave radius [data.pack_leave_radius])")
 				B.leave_pack("beyond the leave radius")
 				var/datum/ai_pack/solo = new /datum/ai_pack(mob_rules_of(B.get_owner()).faction)
 				solo.add_member(B)
@@ -257,14 +258,14 @@ CAPABILITIES(/datum/ai_pack)
 		cover_chunks()
 
 /// Merges with the pack whose leader is within the join radius of this pack's leader: the smaller joins the larger (the older on a tie).
-/datum/ai_pack/proc/merge_nearby(datum/faction_data/data)
+/datum/ai_pack/proc/merge_nearby(datum/faction_data/data) as null
 	var/mob/living/lead = leader?.get_owner()
 	if(!lead || QDELETED(lead))
 		return
 	var/turf/T = get_turf(lead)
 	if(!T)
 		return
-	var/list/checked = list()
+	var/list/checked /*: list(/datum/ai_pack = num) */ = list()
 	for(var/datum/mob_chunk/C as anything in mob_chunks_around(T, data.pack_join_radius))
 		for(var/mob/living/L as anything in living_in_chunk(C.id))
 			var/datum/ai_brain/other = L.ai_brain
@@ -275,7 +276,10 @@ CAPABILITIES(/datum/ai_pack)
 				continue
 			checked[P] = TRUE
 			var/mob/living/their_lead = P.leader?.get_owner()
-			if(!their_lead || QDELETED(their_lead) || their_lead.z != lead.z || get_dist(their_lead, lead) > data.pack_join_radius)
+			if(!their_lead || QDELETED(their_lead))
+				continue
+			var/apart = exterior_deck_dist(their_lead, lead)
+			if(isnull(apart) || apart > data.pack_join_radius)
 				continue
 			var/datum/ai_pack/big = src
 			var/datum/ai_pack/small = P

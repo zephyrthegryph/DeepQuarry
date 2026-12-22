@@ -19,10 +19,10 @@
 	oxygentanks = 0
 
 
-/obj/structure/dispenser/proc/appearance_oxygen()
+/obj/structure/dispenser/proc/appearance_oxygen() as num
 	return oxygentanks >= 1 ? min(oxygentanks, 4) : 0
 
-/obj/structure/dispenser/proc/appearance_phoron()
+/obj/structure/dispenser/proc/appearance_phoron() as num
 	return phorontanks >= 1 ? min(phorontanks, 5) : 0
 
 /// The look (the draw sweep: from its layers).
@@ -68,14 +68,14 @@ CAPABILITIES(/obj/structure/dispenser)
 	return list("oxygen" = oxygentanks, "phoron" = phorontanks)
 
 /// Old attackby: store a tank; anything else does not fit.
-/obj/structure/dispenser/proc/interaction_item(datum/act/op/A)
+/obj/structure/dispenser/proc/interaction_item(datum/act/op/A) as num
 	return tank_offered(A, FALSE)
 
 /// Combat mode: tanks still go in; anything else is refused without a word.
-/obj/structure/dispenser/proc/interaction_item_harm(datum/act/op/A)
+/obj/structure/dispenser/proc/interaction_item_harm(datum/act/op/A) as num
 	return tank_offered(A, TRUE)
 
-/obj/structure/dispenser/proc/tank_offered(datum/act/op/A, harm)
+/obj/structure/dispenser/proc/tank_offered(datum/act/op/A, harm as num) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/full
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/structure/dispenser)
 
 #undef TANK_DISPENSER_CAPACITY
 
-/obj/structure/dispenser/proc/ui_act_phoron(datum/act/op/A)
+/obj/structure/dispenser/proc/ui_act_phoron(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tank/phoron/tank = locate_within(src, /obj/item/tank/phoron)
 	if(tank && Adjacent(user))
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/structure/dispenser)
 	. = TRUE
 	play_sfx(src, SFX_ITEMS_DROP_GASCAN)
 
-/obj/structure/dispenser/proc/ui_act_oxygen(datum/act/op/A)
+/obj/structure/dispenser/proc/ui_act_oxygen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tank/tank = null
 	for(var/obj/item/tank/T in contents_of(src))

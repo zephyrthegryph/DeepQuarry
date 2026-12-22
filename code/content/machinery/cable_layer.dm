@@ -9,10 +9,10 @@
 	on = 0
 
 /// The starting coil (owns(starts =)): a full load.
-/obj/machinery/cablelayer/proc/make_cable(current)
+/obj/machinery/cablelayer/proc/make_cable(current /*: /datum|path|null */) as /obj/item/stack/cable_coil
 	return new /obj/item/stack/cable_coil(src, max_cable)
 
-/obj/machinery/cablelayer/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/cablelayer/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	layCable(loc,direction)
 
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/machinery/cablelayer)
 	ref_one(nameof(last_piece), /obj/structure/cable)
 	owns_one(nameof(cable), starts = PROC_REF(make_cable), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/machinery/cablelayer/proc/interaction_load(datum/act/op/A)
+/obj/machinery/cablelayer/proc/interaction_load(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/cable_coil/O = A.held
 	var/result = load_cable(O)
@@ -38,10 +38,10 @@ CAPABILITIES(/obj/machinery/cablelayer)
 	return OP_OK
 
 /// The reel is a declared owned item, so test its actual value just as the old adapter did.
-/obj/machinery/cablelayer/proc/toggle_ready(datum/act/op/A)
+/obj/machinery/cablelayer/proc/toggle_ready(datum/act/op/A) /*returns: path*/
 	return cable || on ? null : MSG(cablelayer/toggle_no_cable)
 
-/obj/machinery/cablelayer/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/cablelayer/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_on(!on)
 	act_message(user, src, MSG_SELF("You switch %T% [on? "on" : "off"]"), MSG_OTHERS("%U% [!on?"dea":"a"]ctivates %T%."))
@@ -57,11 +57,11 @@ CAPABILITIES(/obj/machinery/cablelayer)
 MSG_DEF_SELF(cablelayer/no_cable, "There's no more cable on the reel.")
 
 /// The question's starting value: up to 30 lengths.
-/obj/machinery/cablelayer/proc/cut_default(datum/act/A)
+/obj/machinery/cablelayer/proc/cut_default(datum/act/A) as num
 	return min(cable?.get_amount(), 30)
 
 /// The wirecutter's answer: that much cable comes off the reel.
-/obj/machinery/cablelayer/proc/cable_length_entered(datum/act/op/A)
+/obj/machinery/cablelayer/proc/cable_length_entered(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	if(!cable || !isnum(A.answer?.value))
 		return OP_OK
@@ -77,7 +77,7 @@ MSG_DEF_SELF(cablelayer/no_cable, "There's no more cable on the reel.")
 	. = ..()
 	. += "[src]'s cable reel has [cable ? cable.get_amount() : 0] length\s left."
 
-/obj/machinery/cablelayer/proc/load_cable(obj/item/stack/cable_coil/CC)
+/obj/machinery/cablelayer/proc/load_cable(obj/item/stack/cable_coil/CC) as num
 	if(istype(CC) && CC.get_amount())
 		var/cur_amount = cable ? cable.get_amount() : 0
 		var/to_load = max(max_cable - cur_amount,0)
@@ -93,7 +93,7 @@ MSG_DEF_SELF(cablelayer/no_cable, "There's no more cable on the reel.")
 			return 0
 	return
 
-/obj/machinery/cablelayer/proc/use_cable(amount)
+/obj/machinery/cablelayer/proc/use_cable(amount as num) as num
 	if(!cable || cable.get_amount() < 1)
 		visible_message("A red light flashes on \the [src].")
 		return
@@ -102,17 +102,17 @@ MSG_DEF_SELF(cablelayer/no_cable, "There's no more cable on the reel.")
 		rel_take(src, nameof(cable))
 	return 1
 
-/obj/machinery/cablelayer/proc/reset()
+/obj/machinery/cablelayer/proc/reset() as null
 	rel_clear(src, nameof(last_piece))
 
-/obj/machinery/cablelayer/proc/dismantleFloor(turf/new_turf)
+/obj/machinery/cablelayer/proc/dismantleFloor(turf/new_turf) as num
 	if(istype(new_turf, /turf/simulated/floor))
 		var/turf/simulated/floor/T = new_turf
 		if(!T.is_plating())
 			T.make_plating(!(T.broken || T.burnt))
 	return new_turf.is_plating()
 
-/obj/machinery/cablelayer/proc/layCable(turf/new_turf,M_Dir)
+/obj/machinery/cablelayer/proc/layCable(turf/new_turf,M_Dir as num) as num
 	if(!on)
 		return reset()
 	else

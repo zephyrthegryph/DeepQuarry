@@ -30,12 +30,12 @@
 	var/position_x = 0 as num					// Pixel coordinates in the world
 	var/position_y = 0 as num					// Pixel coordinates in the world.
 	// ALLOW(instance_list): d: replaced per instance at runtime (13 assignments)
-	var/list/speed = list(0,0)          //speed in x,y direction; replaced (never edited in place) through set_speed()
+	var/list/speed = list(0,0) /* speed in x,y direction; replaced (never edited in place) through set_speed() */ //: list(num)
 	COOLDOWN_DECLARE(burn_cooldown)                   //worldtime when ship last acceleated
 	var/burn_delay = 1 SECOND as num           //how often ship can do burns
-	var/fore_dir = NORTH                //what dir ship flies towards for purpose of moving stars effect procs
+	var/fore_dir = NORTH as num|null                //what dir ship flies towards for purpose of moving stars effect procs
 
-	var/list/engines
+	var/list/engines //: list(/datum/ship_engine)
 	var/engines_state = 0 as num //global on/off toggle for all engines
 	var/thrust_limit = 1 as num  //global thrust limit for all engines, 0..1
 	var/halted = 0 as num        //admin halt or other stop.
@@ -46,18 +46,18 @@
 	/// Vis contents overlay holding the ship's vector when in motion
 	var/tmp/obj/effect/overlay/vis/vector
 	/// Stable registry key used by the unified flight-operations system.
-	var/flight_vessel_id
+	var/flight_vessel_id as text|null
 	render_map = TRUE
 
 DECLARE_REGISTRY(/obj/effect/overmap/visitable/ship, REGISTRY_LISTENING_OBJECTS)
 REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable/ship, REGISTRY_OVERMAP_SHIPS)
 
 /// Rounds its speed limits to the move resolution.
-/obj/effect/overmap/visitable/ship/proc/round_speed_limits()
+/obj/effect/overmap/visitable/ship/proc/round_speed_limits() as null
 	min_speed = round(min_speed, SHIP_MOVE_RESOLUTION)
 	max_speed = round(max_speed, SHIP_MOVE_RESOLUTION)
 
-/obj/effect/overmap/visitable/ship/proc/prepare_ship_vector_and_flight()
+/obj/effect/overmap/visitable/ship/proc/prepare_ship_vector_and_flight() as null
 	rel_set(src, nameof(vector), add_vis_overlay("vector", dir = SOUTH, layer = 10, unique = TRUE))
 	vector_overlay().vis_flags = (VIS_INHERIT_PLANE|VIS_INHERIT_ID)
 	SSflight?.register_vessel(src)
@@ -68,14 +68,14 @@ REGISTRY_MEMBERSHIP(/obj/effect/overmap/visitable/ship, REGISTRY_OVERMAP_SHIPS)
 		SSflight.unregister_vessel(src, flight_vessel_id)
 	return ..()
 
-/obj/effect/overmap/visitable/ship/on_destroy(force)
+/obj/effect/overmap/visitable/ship/on_destroy(force as num)
 	remove_vis_overlay(vector_overlay())
 	..()
 
-/obj/effect/overmap/visitable/ship/relaymove(mob/user, direction, accel_limit)
+/obj/effect/overmap/visitable/ship/relaymove(mob/user, direction as num, accel_limit)
 	return
 
-/obj/effect/overmap/visitable/ship/proc/is_still()
+/obj/effect/overmap/visitable/ship/proc/is_still() as num
 	return !MOVING(speed[1]) && !MOVING(speed[2])
 
 /// Mirror of "not still": adjust_speed() (the only writer of speed) publishes the start/stop transition through this field.
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	ref_many(nameof(engines))
 	ref_one(nameof(vector))
 
-/obj/effect/overmap/visitable/ship/proc/is_moving()
+/obj/effect/overmap/visitable/ship/proc/is_moving() as num
 	return under_way
 
 /obj/effect/overmap/visitable/ship/get_scan_data(mob/user)
@@ -115,23 +115,23 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	. += {"\[i\]Life Signs\[/i\]: [life ? life : "None"]"}
 
 //Projected acceleration based on information from engines
-/obj/effect/overmap/visitable/ship/proc/get_acceleration()
+/obj/effect/overmap/visitable/ship/proc/get_acceleration() as num
 	return round(get_total_thrust()/get_vessel_mass(), SHIP_MOVE_RESOLUTION)
 
 //Does actual burn and returns the resulting acceleration
-/obj/effect/overmap/visitable/ship/proc/get_burn_acceleration()
+/obj/effect/overmap/visitable/ship/proc/get_burn_acceleration() as num
 	return round(thrust_burn() / get_vessel_mass(), SHIP_MOVE_RESOLUTION)
 
-/obj/effect/overmap/visitable/ship/proc/get_vessel_mass()
+/obj/effect/overmap/visitable/ship/proc/get_vessel_mass() as num
 	. = vessel_mass
 	for(var/obj/effect/overmap/visitable/ship/ship in contents_of(src))
 		. += ship.get_vessel_mass()
 
-/obj/effect/overmap/visitable/ship/proc/get_speed()
+/obj/effect/overmap/visitable/ship/proc/get_speed() as num
 	return round(sqrt(speed[1] ** 2 + speed[2] ** 2), SHIP_MOVE_RESOLUTION)
 
 // Get heading in BYOND dir bits
-/obj/effect/overmap/visitable/ship/proc/get_heading()
+/obj/effect/overmap/visitable/ship/proc/get_heading() as num
 	var/res = 0
 	if(MOVING(speed[1]))
 		if(speed[1] > 0)
@@ -146,10 +146,10 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	return res
 
 // Get heading in degrees (like a compass heading)
-/obj/effect/overmap/visitable/ship/proc/get_heading_degrees()
+/obj/effect/overmap/visitable/ship/proc/get_heading_degrees() as num
 	return (ATAN2(speed[2], speed[1]) + 360) % 360 // Yes ATAN2(y, x) is correct to get clockwise degrees
 
-/obj/effect/overmap/visitable/ship/proc/adjust_speed(n_x, n_y)
+/obj/effect/overmap/visitable/ship/proc/adjust_speed(n_x /*: num */, n_y /*: num */) as null
 	var/old_still = is_still()
 	var/new_x = speed[1]
 	var/new_y = speed[2]
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 			if(potential_mob.z in map_z)
 				SEND_SOUND(potential_mob, 'sound/ambience/startup.ogg')
 
-/obj/effect/overmap/visitable/ship/proc/get_brake_path()
+/obj/effect/overmap/visitable/ship/proc/get_brake_path() as num
 	if(!get_acceleration())
 		return INFINITY
 	if(is_still())
@@ -197,17 +197,17 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	var/burns_per_grid = 1/ (burn_delay * get_speed())
 	return round(num_burns/burns_per_grid)
 
-/obj/effect/overmap/visitable/ship/proc/decelerate()
+/obj/effect/overmap/visitable/ship/proc/decelerate() as null
 	adjust_speed(-speed[1], -speed[2])
 
-/obj/effect/overmap/visitable/ship/proc/accelerate(direction, accel_limit)
+/obj/effect/overmap/visitable/ship/proc/accelerate(direction as num, accel_limit) as null
 	return
 
-/obj/effect/overmap/visitable/ship/proc/ship_step(datum/act/timer/A)
+/obj/effect/overmap/visitable/ship/proc/ship_step(datum/act/timer/A) as null
 	adjust_speed(-speed[1], -speed[2])
 
 // If we get moved, update our internal tracking to account for it
-/obj/effect/overmap/visitable/ship/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/overmap/visitable/ship/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	// If moving out of another sector start off centered in the turf.
 	if(!isturf(old_loc))
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 		look.effect(PROC_REF(look_effect_vector), null)
 
 /// The vector overlay points along the heading while under way, and rests (pointing south) when still.
-/obj/effect/overmap/visitable/ship/proc/look_effect_vector(heading)
+/obj/effect/overmap/visitable/ship/proc/look_effect_vector(heading) as null
 	if(isnull(heading))
 		vector_overlay().set_dir(SOUTH)
 		return
@@ -239,21 +239,21 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	vector_overlay().transform = matrix().Turn(heading)
 
 /// The look is the one writer of the heading: set_dir() keeps every other caller facing north.
-/obj/effect/overmap/visitable/ship/look_set_dir(new_dir)
+/obj/effect/overmap/visitable/ship/look_set_dir(new_dir as num)
 	set_dir(new_dir)
 
-/obj/effect/overmap/visitable/ship/set_dir(new_dir)
+/obj/effect/overmap/visitable/ship/set_dir(new_dir /*: num */)
 	return ..(NORTH) // NO! We always face north.
 
-/obj/effect/overmap/visitable/ship/proc/thrust_burn()
+/obj/effect/overmap/visitable/ship/proc/thrust_burn() as num
 	for(var/datum/ship_engine/E in engines)
 		. += E.burn()
 
-/obj/effect/overmap/visitable/ship/proc/get_total_thrust()
+/obj/effect/overmap/visitable/ship/proc/get_total_thrust() as num
 	for(var/datum/ship_engine/E in engines)
 		. += E.get_thrust()
 
-/obj/effect/overmap/visitable/ship/proc/can_burn()
+/obj/effect/overmap/visitable/ship/proc/can_burn() as num
 	if(halted)
 		return 0
 	if (!COOLDOWN_FINISHED(src, burn_cooldown))
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 		. |= E.can_burn()
 
 //deciseconds to next step
-/obj/effect/overmap/visitable/ship/proc/ETA()
+/obj/effect/overmap/visitable/ship/proc/ETA() as num
 	. = INFINITY
 	if(MOVING(speed[1]))
 		var/offset = MODULUS(position_x, WORLD_ICON_SIZE)
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 		. = min(., (dist_to_go / abs(speed[2])) * (1/WORLD_ICON_SIZE))
 	. = max(., 0)
 
-/obj/effect/overmap/visitable/ship/proc/halt()
+/obj/effect/overmap/visitable/ship/proc/halt() as null
 	adjust_speed(-speed[1], -speed[2])
 	halted = 1
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 		if(check_ownership(E.holder()))
 			rel_add(src, nameof(engines), E)
 
-/obj/effect/overmap/visitable/ship/proc/get_landed_info()
+/obj/effect/overmap/visitable/ship/proc/get_landed_info() as text
 	return "This ship cannot land."
 
 /obj/effect/overmap/visitable/ship/get_distress_info()
@@ -300,7 +300,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 #undef ADJUST_SPEED_BY
 
 /// A ship is only offered to a living thing next to both it and the one dragging (a ship-eating mob must be one that eats ships).
-/obj/effect/overmap/visitable/ship/proc/ingestion_possible(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/ingestion_possible(datum/act/op/A) /*returns: path*/
 	var/mob/living/over = A.target
 	if(!isliving(over) || !Adjacent(over) || !Adjacent(A.actor))
 		return MSG(req_silent)
@@ -311,18 +311,18 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 	return null
 
 /// The one the ship is offered to answers the questions.
-/obj/effect/overmap/visitable/ship/proc/ingestion_eater(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/ingestion_eater(datum/act/op/A) as /datum
 	return A.target
 
-/obj/effect/overmap/visitable/ship/proc/ingestion_bellies(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/ingestion_bellies(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	var/mob/living/L = A.target
 	return L.vore_organs
 
-/obj/effect/overmap/visitable/ship/proc/ingestion_accepted(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/ingestion_accepted(datum/act/op/A) as num
 	return A.step_value("k285") == "Eat it!"
 
 /// Both questions are answered: the eater starts putting the ship into the chosen belly.
-/obj/effect/overmap/visitable/ship/proc/offer_ingestion(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/offer_ingestion(datum/act/op/A) as num
 	var/mob/living/L = A.target
 	var/obj/belly/bellychoice = A.step_value("k287")
 	if(A.step_value("k285") == "Eat it!" && bellychoice)
@@ -331,34 +331,34 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship)
 		perform_op(L, src, "eat_ship", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("belly" = bellychoice))
 	return OP_OK
 
-/obj/effect/overmap/visitable/ship/proc/eaten_by(datum/act/op/A)
+/obj/effect/overmap/visitable/ship/proc/eaten_by(datum/act/op/A) as null
 	var/mob/living/L = A.actor
 	var/obj/belly/bellychoice = A.arg("belly")
 	forceMove(bellychoice)
 	SSskybox.ready().rebuild_skyboxes(map_z)
 	act_message(L, null, MSG_SELF("You eat the the spaceship! Yum, metal."), MSG_OTHERS(span_warning("%U% eats a spaceship! This is totally normal.")))
 
-/obj/effect/overmap/visitable/ship/proc/get_people_in_ship()
+/obj/effect/overmap/visitable/ship/proc/get_people_in_ship() as /list /*returns: list(/datum)*/
 	. = list()
 	for(var/mapz in map_z)
-		var/list/thatz = slot_datums(GLOB.players_by_zlevel[mapz])
+		var/list/thatz /*: list(/datum) */ = slot_datums(GLOB.players_by_zlevel[mapz])
 		. += thatz
 
-/obj/effect/overmap/visitable/ship/hear_talk(mob/talker, list/message_pieces, verb)
+/obj/effect/overmap/visitable/ship/hear_talk(mob/talker, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	. = ..()
 
 	var/list/listeners = get_people_in_ship()
 	for(var/mob/M as anything in listeners)
 		M.hear_say(message_pieces, verb, FALSE, talker)
 
-/obj/effect/overmap/visitable/ship/show_message(msg, type, alt, alt_type, chat_type)
+/obj/effect/overmap/visitable/ship/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	. = ..()
 
 	var/list/listeners = get_people_in_ship()
 	for(var/mob/M as anything in listeners)
 		M.show_message(msg, type, alt, alt_type, chat_type)
 
-/obj/effect/overmap/visitable/ship/see_emote(source, message, m_type)
+/obj/effect/overmap/visitable/ship/see_emote(source, message as text, m_type as num|text)
 	. = ..()
 
 	var/list/listeners = get_people_in_ship()

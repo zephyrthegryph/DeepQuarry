@@ -8,5 +8,5 @@
 // included), or a slot id or list of them. The grant is the carrier's: it is a granted_verb(on = ON_SOURCE) (code/engine/present/verbs.dm): the verb is on the item and the verb store holds it
 // with the carrying mob as source, and it ends the moment the item leaves that slot or either end is deleted.
 
-/proc/held_verb(verb_path, slots = SLOT_ANY_HELD)
+/proc/held_verb(verb_path /*: /proc */, slots = SLOT_ANY_HELD as text) as /datum/entry
 	return while_slotted(slots, granted_verb(verb_path, on = ON_SOURCE), on = ON_HOLDER)

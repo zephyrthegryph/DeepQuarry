@@ -1,4 +1,4 @@
-/mob/living/silicon/pai/proc/refresh_software_status()	//This manages the pAI software status buttons icon states based on if you have them and if they are enabled
+/mob/living/silicon/pai/proc/refresh_software_status() as null	//This manages the pAI software status buttons icon states based on if you have them and if they are enabled
 	for(var/thing in software)							//this only gets called when you click one of the relevent buttons, rather than all the time!
 		var/datum/pai_software/soft = GLOB.pai_software_by_key[thing]
 		if(istype(soft,/datum/pai_software/med_records))
@@ -59,14 +59,14 @@
 			else
 				button.set_icon_state("[button.base_state]_o")
 
-/mob/living/silicon/pai/proc/wipe_software()
+/mob/living/silicon/pai/proc/wipe_software() as null
 	// Make sure people don't kill themselves accidentally
 	open_request(src, /datum/prompt/yes_no, PROC_REF(wipe_software_confirmed), answerer = src, title = "Wipe Software", question = "WARNING: This will immediately wipe your software and ghost you, removing your character from the round permanently (similar to cryo and robotic storage). Are you entirely sure you want to do this?", timeout = 0)
 
-/mob/living/silicon/pai/proc/wipe_software_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/wipe_software_op(datum/act/op/A) as null
 	wipe_software()
 
-/mob/living/silicon/pai/proc/wipe_software_confirmed(datum/act/request/A)
+/mob/living/silicon/pai/proc/wipe_software_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	close_up()
@@ -74,7 +74,7 @@
 	card.removePersonality()
 	clear_client()
 
-/mob/living/silicon/pai/proc/touch_window(soft_name)	//This lets us touch TGUI procs and windows that may be nested behind other TGUI procs and windows
+/mob/living/silicon/pai/proc/touch_window(soft_name as text) as null	//This lets us touch TGUI procs and windows that may be nested behind other TGUI procs and windows
 	if(stat != CONSCIOUS)								//so we can access our software without having to open up the software interface TGUI window
 		to_chat(src, span_warning("You can't do that right now."))
 		return
@@ -101,15 +101,15 @@
 /// Downloading a software.
 /datum/prompt/yes_no/pai_download
 	/// The GLOB.pai_software_by_key key.
-	var/software_key
+	var/software_key //: text|null
 
 /// Re-checked on the answer: it exists, isn't installed, and there's RAM for it.
-/mob/living/silicon/pai/proc/download_software_askable(datum/request/R)
+/mob/living/silicon/pai/proc/download_software_askable(datum/request/R) as num
 	var/datum/prompt/yes_no/pai_download/download = R
 	var/datum/pai_software/our_soft = GLOB.pai_software_by_key[download.software_key]
 	return our_soft && ram >= our_soft.ram_cost && !software[our_soft.id]
 
-/mob/living/silicon/pai/proc/download_software_confirmed(datum/act/request/A)
+/mob/living/silicon/pai/proc/download_software_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/datum/prompt/yes_no/pai_download/download = A.request
@@ -120,32 +120,32 @@
 	refresh_software_status()
 
 //Procs for using the various UI buttons for your softwares
-/mob/living/silicon/pai/proc/directives()
+/mob/living/silicon/pai/proc/directives() as null
 	touch_window("Directives")
 
-/mob/living/silicon/pai/proc/crew_manifest()
+/mob/living/silicon/pai/proc/crew_manifest() as null
 	touch_window("Crew Manifest")
 
-/mob/living/silicon/pai/proc/med_records()
+/mob/living/silicon/pai/proc/med_records() as null
 	touch_window("Medical Records")
 
-/mob/living/silicon/pai/proc/sec_records()
+/mob/living/silicon/pai/proc/sec_records() as null
 	touch_window("Security Records")
 
-/mob/living/silicon/pai/proc/remote_signal()
+/mob/living/silicon/pai/proc/remote_signal() as null
 	touch_window("Remote Signaler")
 
-/mob/living/silicon/pai/proc/atmos_sensor()
+/mob/living/silicon/pai/proc/atmos_sensor() as null
 	touch_window("Atmosphere Sensor")
 
-/mob/living/silicon/pai/proc/translator()
+/mob/living/silicon/pai/proc/translator() as null
 	touch_window("Universal Translator")
 
-/mob/living/silicon/pai/proc/door_jack()
+/mob/living/silicon/pai/proc/door_jack() as null
 	touch_window("Door Jack")
 
-/mob/living/silicon/pai/proc/ar_hud()
+/mob/living/silicon/pai/proc/ar_hud() as null
 	touch_window("AR HUD")
 
-/mob/living/silicon/pai/proc/death_alarm()
+/mob/living/silicon/pai/proc/death_alarm() as null
 	touch_window("Death Alarm")

@@ -45,12 +45,8 @@ BONUS
 	if(!..())
 		return
 	var/mob/living/M = A.host
-	switch(A.stage)
-		if(1 to 3)
-			if(prob(base_message_chance))
-				to_chat(M, span_notice("You can't stand still."))
+	if(A.stage >= 4)
+		if(bigspin)
+			M.emote("floorspin")
 		else
-			if(bigspin)
-				M.emote("floorspin")
-			else
-				M.emote("spin")
+			M.emote("spin")

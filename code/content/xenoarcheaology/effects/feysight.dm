@@ -6,7 +6,7 @@
 	effect_state = "pulsing"
 	effect_color = "#00c763"
 
-/datum/artifact_effect/feysight/proc/apply_modifier(mob/living/L)
+/datum/artifact_effect/feysight/proc/apply_modifier(mob/living/L) as num
 	if(!isliving(L))
 		return FALSE
 
@@ -35,7 +35,7 @@
 	var/atom/holder = get_master_holder()
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for(var/mob/living/L in range(src.effectrange,T))
+		for(var/mob/living/L in exterior_range(src.effectrange,T))
 			if(prob(10))
 				apply_modifier(L)
 		return TRUE
@@ -44,6 +44,6 @@
 	var/atom/holder = get_master_holder()
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for(var/mob/living/L in range(src.effectrange,T))
+		for(var/mob/living/L in exterior_range(src.effectrange,T))
 			apply_modifier(L)
 		return TRUE

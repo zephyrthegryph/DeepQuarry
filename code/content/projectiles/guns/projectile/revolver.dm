@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver)
 	op("revolver_verb_spin_cylinder", menu(button = "Spin cylinder"), label("Spin cylinder"), needs(carried()), then(PROC_REF(revolver_verb_spin_cylinder)))
 
 /// Old Spin cylinder verb: Fun when you're bored out of your skull.
-/obj/item/gun/projectile/revolver/proc/revolver_verb_spin_cylinder(datum/act/op/A)
+/obj/item/gun/projectile/revolver/proc/revolver_verb_spin_cylinder(datum/act/op/A) as null
 	var/mob/user = A.actor
 	chamber_offset = 0
 	act_message(user, src, others = span_warning("%U% spins the cylinder of %T%!"), blind = span_notice("You hear something metallic spin and click."))
@@ -62,29 +62,29 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/detective)
 		then(PROC_REF(det_revolver_verb_rename)))
 
 /// Whether the actor may name a gun that only the detective names: the detective, or nobody with a mind (which does nothing).
-/obj/item/gun/proc/detective_naming_ok(mob/actor)
+/obj/item/gun/proc/detective_naming_ok(mob/actor) as num
 	return !actor?.mind || actor.mind.assigned_role == JOB_DETECTIVE
 
 /// Whether the actor may name a security sidearm: a security job, or nobody with a mind (which does nothing).
-/obj/item/gun/proc/security_naming_ok(mob/actor)
+/obj/item/gun/proc/security_naming_ok(mob/actor) as num
 	if(!actor?.mind)
 		return TRUE
 	var/job = actor.mind.assigned_role
 	return job == JOB_DETECTIVE || job == JOB_SECURITY_OFFICER || job == JOB_WARDEN || job == JOB_HEAD_OF_SECURITY
 
 /// The sprites a gun can be re-sprited to: name -> icon state (a type with a Resprite gun verb overrides it).
-/obj/item/gun/proc/reskin_options()
+/obj/item/gun/proc/reskin_options() as /list /*returns: list(text = text)*/
 	return list()
 
 /// The names of reskin_options(), the Resprite gun question's choices.
-/obj/item/gun/proc/reskin_choices(datum/act/op/A)
-	var/list/names = list()
+/obj/item/gun/proc/reskin_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/choice in reskin_options())
 		names += choice
 	return names
 
 /// Old Name Gun verb: Click to rename your gun. If you're the detective.
-/obj/item/gun/projectile/revolver/detective/proc/det_revolver_verb_rename(datum/act/op/A)
+/obj/item/gun/projectile/revolver/detective/proc/det_revolver_verb_rename(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!detective_naming_ok(M))
 		to_chat(M, span_warning("You don't feel cool enough to name this gun, chump."))
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/detective45)
 		then(PROC_REF(det45_revolver_verb_reskin)))
 
 /// Old Name Gun verb: rename your gun, if you are the detective.
-/obj/item/gun/projectile/revolver/detective45/proc/det45_revolver_verb_rename(datum/act/op/A)
+/obj/item/gun/projectile/revolver/detective45/proc/det45_revolver_verb_rename(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!detective_naming_ok(M))
 		to_chat(M, span_warning("You don't feel cool enough to name this gun, chump."))
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/detective45)
 	return OP_DECLINE
 
 /obj/item/gun/projectile/revolver/detective45/reskin_options()
-	var/list/options = list()
+	var/list/options /*: list(text = text) */ = list()
 	options["MarsTech R1 Snubnose"] = "detective"
 	options["MarsTech R1 Snubnose (Blued)"] = "detective_blued"
 	options["MarsTech R1 Snubnose (Stainless)"] = "detective_stainless"
@@ -145,10 +145,10 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/detective45)
 	return options
 
 /// Old Resprite gun verb: Click to choose a sprite for your gun.
-/obj/item/gun/projectile/revolver/detective45/proc/det45_revolver_verb_reskin(datum/act/op/A)
+/obj/item/gun/projectile/revolver/detective45/proc/det45_revolver_verb_reskin(datum/act/op/A) as num
 	var/mob/M = A.actor
 	var/choice = A.step_value("sprite")
-	var/list/options = reskin_options()
+	var/list/options /*: list(text = text) */ = reskin_options()
 	if(src && choice && !M.stat && in_range(M,src))
 		set_icon_state(options[choice])
 		to_chat(M, "Your gun is now sprited as [choice]. Say hello to your new friend.")
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/cappeacekeeper)
 
 
 /// TRUE while any rounds are loaded.
-/obj/item/gun/projectile/revolver/deckard/proc/appearance_loaded()
+/obj/item/gun/projectile/revolver/deckard/proc/appearance_loaded() as num
 	return length(loaded) > 0
 /// The look (the draw sweep: from its template).
 /obj/item/gun/projectile/revolver/deckard/draw(datum/look/look)
@@ -263,9 +263,9 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/judge)
 	var/secondary_ammo_type = /obj/item/ammo_casing/a12g //: path
 	var/flipped_firing = 0 as num
 	/// Owned rounds of the cylinder not being fired (swapped with loaded when the firing mode flips).
-	var/list/secondary_loaded
+	var/list/secondary_loaded //: list(/obj/item/ammo_casing)
 	/// Owned rounds of the primary cylinder while the secondary one is being fired.
-	var/list/tertiary_loaded
+	var/list/tertiary_loaded //: list(/obj/item/ammo_casing)
 
 CAPABILITIES(/obj/item/gun/projectile/revolver/lemat)
 	configure(atom_rules(description_fluff = "The Bishamonten Company operated from roughly 2150-2280 - the height of the first extrasolar colonisation boom - before filing for bankruptcy and selling off its assets to various companies that would go on to become today’s TSCs. \
@@ -278,12 +278,12 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/lemat)
 
 
 /// The starting secondary shells (owns_many(starts =)): a full cylinder.
-/obj/item/gun/projectile/revolver/lemat/proc/make_secondary_loaded(current)
+/obj/item/gun/projectile/revolver/lemat/proc/make_secondary_loaded(current /*: list(/datum|path)|null */) as /list /*returns: list(path = num)*/
 	. = list()
 	.[secondary_ammo_type] = secondary_max_shells
 
 /// Old Swap Firing Mode verb: Click to swap from one method of firing to another.
-/obj/item/gun/projectile/revolver/lemat/proc/lemat_verb_swap_firing_mode(datum/act/op/A)
+/obj/item/gun/projectile/revolver/lemat/proc/lemat_verb_swap_firing_mode(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/M = user
 	if(!M.mind)
@@ -319,7 +319,7 @@ CAPABILITIES(/obj/item/gun/projectile/revolver/lemat)
 		flipped_firing = 0
 
 /// The rounds in `incoming_var` become loaded; the rounds loaded now move to `stash_var`.
-/obj/item/gun/projectile/revolver/lemat/proc/swap_cylinder(incoming_var, stash_var)
+/obj/item/gun/projectile/revolver/lemat/proc/swap_cylinder(incoming_var as text, stash_var as text) as null
 	var/list/current = rel_take_all(src, nameof(loaded))
 	var/list/incoming = rel_take_all(src, incoming_var)
 	for(var/obj/item/ammo_casing/casing as anything in current)

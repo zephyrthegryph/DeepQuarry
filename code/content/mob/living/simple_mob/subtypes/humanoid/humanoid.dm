@@ -29,7 +29,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid)
 
 /mob/living/simple_mob/humanoid
 
-/mob/living/simple_mob/humanoid/on_death(gibbed)
+/mob/living/simple_mob/humanoid/on_death(gibbed as num)
 	..()
 	if(corpse)
 		var/mob/new_corpse = new corpse(src.loc)

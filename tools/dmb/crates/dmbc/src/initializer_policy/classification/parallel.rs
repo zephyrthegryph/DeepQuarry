@@ -6,21 +6,28 @@ use crate::initializer_policy::modifier_facts::{self, ModifierKey, ModifierPart}
 use std::collections::HashMap;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
-    Mutex,
+    OnceLock,
 };
-fn map_buckets<T: Send>(
+fn map_buckets<T: Send + Sync>(
     buckets: &[Bucket],
     evaluator: ParallelEvaluator<'_>,
     executor: &dm_exec::BuildExecutor,
     operation: impl Fn(usize, &Bucket, &dyn CapturedInitializerEvaluator) -> T + Sync,
 ) -> Result<Vec<T>, ClassificationError> {
     let next = AtomicUsize::new(0);
-    let outputs: Vec<Mutex<Option<T>>> = (0..buckets.len()).map(|_| Mutex::new(None)).collect();
+    // Keep a lexical owner intact, but start its long classification
+    // chains early. Results are consumed in the original owner order.
+    let outputs: Vec<OnceLock<T>> = (0..buckets.len()).map(|_| OnceLock::new()).collect();
+    let mut order: Vec<usize> = (0..buckets.len()).collect();
+    if executor.workers() > 1 {
+        order.sort_by_key(|&index| std::cmp::Reverse(buckets[index].ordinals.len()));
+    }
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         executor.scope(|scope| {
             for _ in 0..executor.workers().min(buckets.len()) {
                 let next = &next;
                 let outputs = &outputs;
+                let order = &order;
                 let operation = &operation;
                 scope.spawn(move |_| {
                     let _stage = dm_profile::stage("initializer.classification");
@@ -31,14 +38,11 @@ fn map_buckets<T: Send>(
                             calls += 1;
                             assert_eq!(calls, 1, "initializer factory invoked its operation twice");
                             loop {
-                                let index = next.fetch_add(1, Ordering::Relaxed);
-                                let Some(bucket) = buckets.get(index) else {
+                                let Some(&index) = order.get(next.fetch_add(1, Ordering::Relaxed)) else {
                                     break;
                                 };
-                                *outputs[index]
-                                    .lock()
-                                    .expect("initializer result lock poisoned") =
-                                    Some(operation(index, bucket, worker));
+                                assert!(outputs[index].set(operation(index, &buckets[index], worker)).is_ok(),
+                                    "duplicate initializer bucket");
                             }
                         });
                     assert_eq!(calls, 1, "initializer factory did not invoke its operation");
@@ -58,7 +62,6 @@ fn map_buckets<T: Send>(
         .map(|output| {
             output
                 .into_inner()
-                .expect("initializer result lock poisoned")
                 .expect("initializer evaluator factory must call its operation once")
         })
         .collect())

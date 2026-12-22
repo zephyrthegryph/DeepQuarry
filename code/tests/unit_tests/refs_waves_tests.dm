@@ -60,14 +60,14 @@
 /obj/refs_two_step
 	name = "two step fixture"
 	anchored = TRUE
-	var/seen_value
+	var/seen_value //: num|text|null
 	var/list/seen_choices
-	var/seen_second
+	var/seen_second //: num|text|null
 
 CAPABILITIES(/obj/refs_two_step)
 	op("two", ui_act("two"), asks(/datum/prompt/choice, fields = list("question" = "Which?", "choices" = list("a", "b"), "timeout" = 0), step = "first"), asks(/datum/prompt/text, fields = list("question" = "Why?", "timeout" = 0), step = "second"), then(PROC_REF(finish)))
 
-/obj/refs_two_step/proc/finish(datum/act/op/A)
+/obj/refs_two_step/proc/finish(datum/act/op/A) as num
 	var/datum/prompt/choice/first = A.step_answers?["first"]
 	seen_value = first?.value
 	seen_choices = first?.choices

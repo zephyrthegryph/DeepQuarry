@@ -19,7 +19,8 @@
 	/// EXP_OBJ_* state.
 	var/state = EXP_OBJ_INCOMPLETE as num
 	/// Extra rewards if this (optional) objective is completed.
-	var/bonus_points = 0 as num
+	var/settled = FALSE as num
+	var/dispatch = FALSE as num
 	var/bonus_cash = 0 as num
 	/// Back-reference to the site.
 	var/tmp/datum/expedition_site/site
@@ -29,38 +30,46 @@
 	var/progress = 0 as num
 	var/target = 1 as num
 
-/datum/expedition_objective/New(_required = TRUE)
+/datum/expedition_objective/New(_required = TRUE as num)
 	required = _required
 
 
-/datum/expedition_objective/proc/populate(datum/expedition_site/S)
+/datum/expedition_objective/proc/populate(datum/expedition_site/S) as null
 	rel_set(src, nameof(site), S)
 
-/datum/expedition_objective/proc/check()
+/datum/expedition_objective/proc/check() as num
+	// A dispatched object leaves tracked only after its receipt is recorded.
+	if(dispatch && progress + LAZYLEN(tracked) < target)
+		state = EXP_OBJ_FAILED
 	return state
 
-/datum/expedition_objective/proc/objective_text()
+/datum/expedition_objective/proc/objective_text() as text
 	return name
 
-/datum/expedition_objective/proc/progress_text()
+/datum/expedition_objective/proc/progress_text() as text
 	if(target > 1)
 		return "[clamp(progress, 0, target)] / [target]"
 	return state == EXP_OBJ_COMPLETE ? "Done" : "Pending"
 
 // Shared helpers -------------------------------------------------------------
 
-/datum/expedition_objective/proc/count_returned(typepath)
-	var/datum/shuttle/autodock/overmap/shuttle = site()?.assigned_shuttle()
-	if(!shuttle)
-		return 0
-	var/count = 0
-	for(var/area/A in shuttle.shuttle_area)
-		for(var/atom/movable/AM in contents_of(A))
-			if(istype(AM, typepath))
-				count++
-	return count
+/datum/expedition_objective/proc/viable() as num
+	if(istype(src, /datum/expedition_objective/survive))
+		return TRUE
+	if(dispatch || istype(src, /datum/expedition_objective/survey) || istype(src, /datum/expedition_objective/eliminate_all))
+		return LAZYLEN(tracked) >= target
+	return !!LAZYLEN(tracked)
 
-/datum/expedition_objective/proc/count_alive()
+/datum/expedition_objective/proc/receipt(atom/movable/cargo) as num
+	if(!dispatch || state != EXP_OBJ_INCOMPLETE || !(cargo in tracked))
+		return FALSE
+	rel_remove(src, nameof(tracked), cargo)
+	progress++
+	if(progress >= target)
+		state = EXP_OBJ_COMPLETE
+	return TRUE
+
+/datum/expedition_objective/proc/count_alive() as num
 	var/n = 0
 	for(var/mob/living/L in tracked)
 		if(!QDELETED(L) && L.stat != DEAD)
@@ -118,43 +127,24 @@
 /datum/expedition_objective/eliminate_boss/objective_text()
 	return "Slay the elite creature"
 
-// Build a derelict structure and clear the hostiles holed up inside it.
+// Use the existing deck. Stamping another building over it can destroy the dock.
 /datum/expedition_objective/clear_structure
-	name = "Clear the structure"
+	name = "Clear the derelict"
 
 /datum/expedition_objective/clear_structure/populate(datum/expedition_site/S)
 	..()
-	var/turf/center = S.random_floor()
-	if(!center)
-		state = EXP_OBJ_COMPLETE // nothing to clear
-		return
-	var/datum/expedition_building/B = new()
-	B.loot_difficulty = S.difficulty
-	B.loot_size = S.size
-	var/dim = 14 + S.size * 4
-	if(!B.build(center, rand(dim - 2, dim + 4), rand(dim - 2, dim + 4)))
-		spent(B)
-		state = EXP_OBJ_COMPLETE
-		return
-	for(var/list/c in B.room_centers)
-		var/turf/rt = locate(c[1], c[2], center.z)
-		if(!rt)
+	var/list/occupied = list()
+	for(var/i in 1 to 4 + S.difficulty)
+		var/turf/T = S.random_floor()
+		if(!T || occupied[T] || get_dist(T, S.landing()) < 5 || !expedition_is_walkable(T))
 			continue
-		if(prob(60))
-			var/mob/guard = expedition_spawn_guard(rt, S.faction, S.difficulty)
-			if(guard)
-				rel_add(src, nameof(tracked), guard)
+		occupied[T] = TRUE
+		var/mob/guard = expedition_spawn_guard(T, S.faction, S.difficulty)
+		if(guard)
+			rel_add(src, nameof(tracked), guard)
 		if(prob(50))
-			expedition_spawn_loot(rt, expedition_roll_tier(S.difficulty, S.size))
-	if(!length(tracked) && length(B.room_centers))
-		var/list/c = B.room_centers[1]
-		var/turf/rt = locate(c[1], c[2], center.z)
-		if(rt)
-			var/mob/guard = expedition_spawn_guard(rt, S.faction, S.difficulty)
-			if(guard)
-				rel_add(src, nameof(tracked), guard)
+			expedition_spawn_loot(T, expedition_roll_tier(S.difficulty, S.size))
 	target = max(1, length(tracked))
-	spent(B)
 
 /datum/expedition_objective/clear_structure/check()
 	if(state == EXP_OBJ_COMPLETE)
@@ -174,6 +164,7 @@
 
 // Recover a precursor relic from a guarded vault and bring it to the pad.
 /datum/expedition_objective/retrieve
+	dispatch = TRUE
 	name = "Recover the artifact"
 
 /datum/expedition_objective/retrieve/populate(datum/expedition_site/S)
@@ -187,23 +178,18 @@
 	if(relic)
 		rel_add(src, nameof(tracked), relic)
 
-/datum/expedition_objective/retrieve/check()
-	if(count_returned(/obj/item/expedition_artifact) >= 1)
-		progress = 1
-		state = EXP_OBJ_COMPLETE
-	return state
-
 /datum/expedition_objective/retrieve/objective_text()
-	return "Return the precursor relic to the launch pad"
+	return "Submit the precursor relic at field dispatch"
 
 // Recover a quota of scattered salvage.
 /datum/expedition_objective/collect
+	dispatch = TRUE
 	name = "Recover salvage"
 
 /datum/expedition_objective/collect/populate(datum/expedition_site/S)
 	..()
 	target = 3 + S.difficulty + (S.size - 1)
-	var/list/pool = list(
+	var/list/pool /*: list(path) */ = list(
 		/obj/item/salvage/ruin/pirate,
 		/obj/item/salvage/ruin/russian,
 		/obj/item/salvage/ruin/nanotrasen,
@@ -214,23 +200,20 @@
 		if(!T)
 			continue
 		var/salvage_path = pick(pool)
-		new salvage_path(T)
-
-/datum/expedition_objective/collect/check()
-	progress = count_returned(/obj/item/salvage)
-	if(progress >= target)
-		state = EXP_OBJ_COMPLETE
-	return state
+		var/obj/item/salvage/goods = new salvage_path(T)
+		goods.name = "[goods.name] (dispatch tag)"
+		rel_add(src, nameof(tracked), goods)
 
 /datum/expedition_objective/collect/objective_text()
-	return "Return [target] pieces of salvage to the launch pad"
+	return "Submit [target] tagged salvage pieces at field dispatch"
 
 // ===========================================================================
 // RESCUE
 // ===========================================================================
 
-// Recover a stranded surveyor's stasis capsule.
+// Stabilize the stranded surveyor before medical dispatch.
 /datum/expedition_objective/rescue
+	dispatch = TRUE
 	name = "Rescue the surveyor"
 
 /datum/expedition_objective/rescue/populate(datum/expedition_site/S)
@@ -239,19 +222,15 @@
 	var/turf/T = S.random_floor()
 	if(!T)
 		return
-	var/datum/expedition_poi/camp/C = new()
-	var/obj/structure/expedition_survivor_pod/pod = C.stamp(T, S)
-	if(pod)
-		rel_add(src, nameof(tracked), pod)
+	var/mob/living/carbon/human/expedition_surveyor/patient = new(T)
+	patient.injure(INJURY_CUT, 24, BP_L_ARM)
+	rel_add(src, nameof(tracked), patient)
 
-/datum/expedition_objective/rescue/check()
-	if(count_returned(/obj/structure/expedition_survivor_pod) >= 1)
-		progress = 1
-		state = EXP_OBJ_COMPLETE
-	return state
+/mob/living/carbon/human/expedition_surveyor
+	real_name = "Stranded Surveyor"
 
 /datum/expedition_objective/rescue/objective_text()
-	return "Return the stasis capsule to the launch pad"
+	return "Treat the surveyor’s left arm, stop bleeding and escort them to field dispatch"
 
 // ===========================================================================
 // EXPLORATION
@@ -277,6 +256,8 @@
 		if(!QDELETED(B) && B.scanned)
 			done++
 	progress = done
+	if(length(tracked) < target)
+		state = EXP_OBJ_FAILED
 	if(done >= target)
 		state = EXP_OBJ_COMPLETE
 	return state
@@ -312,11 +293,12 @@ CAPABILITIES(/datum/expedition_objective/reach)
 
 /datum/expedition_objective/reach/check()
 	if(QDELETED(marker) || !site())
+		state = EXP_OBJ_FAILED
 		return state
 	for(var/mob/living/L in site().participants)
 		if(QDELETED(L) || L.stat == DEAD)
 			continue
-		if(get_dist(L, marker) <= 2)
+		if(exterior_deck_within(L, marker, 2) && can_see(L, marker, 2))
 			progress = 1
 			state = EXP_OBJ_COMPLETE
 			break
@@ -329,52 +311,50 @@ CAPABILITIES(/datum/expedition_objective/reach)
 // ENGINEERING
 // ===========================================================================
 
-// Commission a real derelict thermoelectric engine: a full TEG + circulators +
-// burn chamber bay (engine_sme.dmm) is stamped onto the site. The crew must do
-// the genuine engine setup — fuel the burn chamber, ignite, run the cooling
-// loop — until the generator produces power. Completion polls the generator's
-// effective_gen, so it only finishes if the engine is actually running.
+// Use the installed turbine and its native power bus. Never replace arrivals with a map template.
 /datum/expedition_objective/commission_engine
 	name = "Commission the engine"
-	/// Power output (watts) the generator must reach to count as commissioned.
 	var/power_threshold = 50000 as num
-	/// Generators found in the stamped engine bay.
-	/// Relation list: the generators to restore.
-	var/list/obj/machinery/power/generator/generators
 
 /datum/expedition_objective/commission_engine/populate(datum/expedition_site/S)
 	..()
-	target = 1
-
-	var/datum/map_template/expedition_engine/template = new()
-	if(template.width <= 0 || template.height <= 0)
-		return
-	var/turf/anchor = S.landing() || S.random_floor()
-	if(!anchor)
-		return
-	var/cx = clamp(anchor.x - round(template.width / 2), 2, world.maxx - template.width - 1)
-	var/cy = clamp(anchor.y - round(template.height / 2), 2, world.maxy - template.height - 1)
-	var/turf/corner = locate(cx, cy, S.z_level)
-	if(!corner || !template.load(corner))
-		return
-	for(var/turf/T in template.get_affected_turfs(corner))
-		var/obj/machinery/power/generator/G = locate_within(T, /obj/machinery/power/generator)
-		if(G)
-			rel_add(src, nameof(generators), G)
-			// `tracked` is what has_viable_objectives() inspects; leaving it empty
-			// made every restore mission log as published without objectives.
-			rel_add(src, nameof(tracked), G)
+	for(var/obj/machinery/power/generator/generated_station/G in S.station_utilities?.power_objects)
+		if(!G.power_region)
+			continue
+		G.set_generation_rate(0)
+		G.reconsider(null)
+		rel_add(src, nameof(tracked), G)
+		break
 
 /datum/expedition_objective/commission_engine/check()
-	for(var/obj/machinery/power/generator/G in generators)
-		if(!QDELETED(G) && G.effective_gen >= power_threshold)
+	if(!length(tracked))
+		state = EXP_OBJ_FAILED
+	for(var/obj/machinery/power/generator/generated_station/G in tracked)
+		if(G.power_region && !G.broken_now() && G.power_supply_rate >= power_threshold)
 			progress = 1
 			state = EXP_OBJ_COMPLETE
-			break
 	return state
 
 /datum/expedition_objective/commission_engine/objective_text()
-	return "Commission the derelict engine — bring its generator online ([round(power_threshold / 1000)] kW)"
+	return "Rewire the engineering turbine with five lengths of cable and supply [round(power_threshold / 1000)] kW to the bus"
+
+CAPABILITIES_PART(/obj/machinery/power/generator/generated_station, expedition_turbine)
+	op("rewire", item(/obj/item/stack/cable_coil), label("Rewire turbine"), needs(req_adjacent(), req_capable(), req(PROC_REF(rewire_refusal))), wait(5 SECONDS), then(PROC_REF(rewire)))
+
+/obj/machinery/power/generator/generated_station/proc/rewire_refusal(datum/act/op/A) as text
+	if(generation_rate)
+		return "The turbine wiring is intact."
+	var/obj/item/stack/cable_coil/C = A.held
+	if(!istype(C) || C.get_amount() < 5)
+		return "Five lengths of cable are required."
+	return null
+
+/obj/machinery/power/generator/generated_station/proc/rewire(datum/act/op/A) as null
+	var/obj/item/stack/cable_coil/C = A.held
+	if(C.use(5))
+		set_generation_rate(initial(generation_rate))
+		reconsider(null)
+		visible_message(span_notice("[A.actor] replaces the turbine's burnt wiring."))
 
 // ===========================================================================
 // DEMOLITION
@@ -396,7 +376,7 @@ CAPABILITIES(/datum/expedition_objective/destroy)
 		return
 	rel_set(src, nameof(target_obj), new /obj/structure/expedition_demo_target(T))
 	rel_add(src, nameof(tracked), target_obj)
-	for(var/turf/G in range(2, T))
+	for(var/turf/G in exterior_range(2, T))
 		if(G == T || !expedition_is_walkable(G))
 			continue
 		if(prob(25))
@@ -420,7 +400,8 @@ CAPABILITIES(/datum/expedition_objective/destroy)
 /datum/expedition_objective/survive
 	name = "Hold position"
 	var/hold_time = 90 SECONDS as num
-	var/started_at = 0 as num
+	var/last_present = 0 as num
+	var/held_time = 0 as num
 	COOLDOWN_DECLARE(wave_cooldown)
 	var/wave_interval = 12 SECONDS as num
 
@@ -431,36 +412,38 @@ CAPABILITIES(/datum/expedition_objective/destroy)
 
 /datum/expedition_objective/survive/check()
 	if(!site() || !players_present())
+		last_present = 0
 		return state
-	if(!started_at)
-		STAMP(src, started_at, CLOCK_WORLD)
+	if(last_present)
+		held_time += ELAPSED(src, last_present, CLOCK_WORLD)
+	STAMP(src, last_present, CLOCK_WORLD)
 	if(COOLDOWN_FINISHED(src, wave_cooldown))
 		spawn_wave()
 		COOLDOWN_START(src, wave_cooldown, wave_interval)
-	var/elapsed = world.time - started_at
+	var/elapsed = held_time
 	progress = round(elapsed / 10)
 	if(elapsed >= hold_time)
 		state = EXP_OBJ_COMPLETE
 	return state
 
-/datum/expedition_objective/survive/proc/players_present()
-	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.z == site().z_level)
+/datum/expedition_objective/survive/proc/players_present() as num
+	for(var/mob/living/M in site().participants)
+		if(M.client && M.stat != DEAD && site().contains_level(M.z))
 			return TRUE
 	return FALSE
 
-/datum/expedition_objective/survive/proc/spawn_wave()
+/datum/expedition_objective/survive/proc/spawn_wave() as null
 	var/turf/anchor = null
 	for(var/mob/living/L in site().participants)
-		if(!QDELETED(L) && L.z == site().z_level)
+		if(!QDELETED(L) && L.client && L.stat != DEAD && site().contains_level(L.z))
 			anchor = get_turf(L)
 			break
 	if(!anchor)
 		anchor = site().landing()
 	if(!anchor)
 		return
-	var/list/spots = list()
-	for(var/turf/T in range(6, anchor))
+	var/list/spots /*: list(/turf) */ = list()
+	for(var/turf/T in exterior_range(6, anchor))
 		if(expedition_is_walkable(T))
 			spots += T
 	if(!length(spots))
@@ -480,6 +463,3 @@ CAPABILITIES(/datum/expedition_objective/destroy)
 CAPABILITIES(/datum/expedition_objective)
 	ref_many(nameof(tracked))
 	ref_one(nameof(site), /datum/expedition_site)
-
-CAPABILITIES(/datum/expedition_objective/commission_engine)
-	ref_many(nameof(generators))

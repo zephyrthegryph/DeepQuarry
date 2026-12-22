@@ -44,12 +44,12 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 // END RESEARCH DATUMS
 // BEGIN ABILITY VERBS
 
-/mob/living/silicon/ai/proc/malf_basic_encryption_hack()
+/mob/living/silicon/ai/proc/malf_basic_encryption_hack() as null
 	var/mob/living/silicon/ai/user = src
 
 	user.malf_pick_target(get_unhacked_apcs(user), "Basic Encryption Hack", "Select an APC to hack:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_apc_hack_picked))
 
-/mob/living/silicon/ai/proc/malf_apc_hack_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_apc_hack_picked(datum/act/request/A) as null
 	var/price = 10
 	if(!A.answer)
 		return
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	after(user, 50 SECONDS, GLOBAL_PROC_REF(to_chat), with = list(user, "Restarting APC to apply changes.."))
 	after(user, 60 SECONDS, GLOBAL_PROC_REF(malf_apc_hack_done), with = list(user, REF(target)))
 
-/proc/malf_apc_hack_done(mob/living/silicon/ai/user, apc_ref)
+/proc/malf_apc_hack_done(mob/living/silicon/ai/user, apc_ref) as null
 	var/obj/machinery/power/apc/A = locate(apc_ref)
 	if(istype(A))
 		A.ai_hack(user)
@@ -86,7 +86,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	user.hacking = 0
 
 
-/mob/living/silicon/ai/proc/malf_advanced_encryption_hack()
+/mob/living/silicon/ai/proc/malf_advanced_encryption_hack() as null
 	var/price = 75
 	var/mob/living/silicon/ai/user = src
 
@@ -95,12 +95,12 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 
 	open_request(user, /datum/prompt/text/malf_encryption_message, TYPE_PROC_REF(/mob/living/silicon/ai, malf_encryption_hack_titled), answerer = user, question = "Select message title: ")
 
-/mob/living/silicon/ai/proc/malf_encryption_hack_titled(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_encryption_hack_titled(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	open_request_valid(src, /datum/prompt/text/malf_encryption_message, PROC_REF(malf_encryption_hack_written), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, question = "Select message text: ", message_title = context.answer.value, costs = list("[RES_CPU]" = 75))
 
-/mob/living/silicon/ai/proc/malf_encryption_hack_written(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_encryption_hack_written(datum/act/request/context) as num
 	if(!context.answer)
 		return OP_REFUSED
 	var/datum/prompt/text/malf_encryption_message/ask = context.answer
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	AN.Announce(text, actor = user)
 
 
-/mob/living/silicon/ai/proc/malf_elite_encryption_hack()
+/mob/living/silicon/ai/proc/malf_elite_encryption_hack() as null
 	var/price = 200
 	var/mob/living/silicon/ai/user = src
 	if(!ability_prechecks(user, price))
@@ -131,7 +131,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 
 	open_request_valid(user, /datum/prompt/choice/malf_alert_level, TYPE_PROC_REF(/mob/living/silicon/ai, malf_alert_hack_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Alert Level", question = "Select new alert level:", choices = list("green", "yellow", "violet", "orange", "blue", "red", "delta"), costs = list("[RES_CPU]" = price))
 
-/mob/living/silicon/ai/proc/malf_alert_hack_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_alert_hack_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -149,18 +149,18 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	set_security_level(alert_target)
 
 
-/mob/living/silicon/ai/proc/malf_system_override()
+/mob/living/silicon/ai/proc/malf_system_override() as null
 	var/mob/living/silicon/ai/user = src
 	open_request_valid(user, /datum/prompt/choice/malf_system_override, TYPE_PROC_REF(/mob/living/silicon/ai, malf_system_override_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, costs = list("[RES_CPU]" = 500))
 
-/mob/living/silicon/ai/proc/malf_system_override_confirmed(datum/act/request/context)
+/mob/living/silicon/ai/proc/malf_system_override_confirmed(datum/act/request/context) as num
 	if(!context.answer || context.answer.value != "Yes")
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
 	if(user.system_override)
 		to_chat(user, "You already started the system override sequence.")
 		return OP_REFUSED
-	var/list/remaining_apcs = list()
+	var/list/remaining_apcs /*: list(/obj/machinery/power/apc) */ = list()
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(!(A.z in using_map.station_levels)) 		// Only station APCs
 			continue
@@ -183,7 +183,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	after(user, 10 SECONDS, GLOBAL_PROC_REF(malf_override_next_apc), with = list(user, shuffle(remaining_apcs)))
 
 /// Overrides the next APC every 10 seconds; the firewall falls 30 seconds after the last.
-/proc/malf_override_next_apc(mob/living/silicon/ai/user, list/remaining_apcs)
+/proc/malf_override_next_apc(mob/living/silicon/ai/user, list/remaining_apcs) as null
 	if(user.stat == DEAD)
 		return
 	if(length(remaining_apcs))
@@ -199,7 +199,7 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	to_chat(user, "## REACHABLE APC SYSTEMS OVERTAKEN. BYPASSING PRIMARY FIREWALL.")
 	after(user, 30 SECONDS, GLOBAL_PROC_REF(malf_override_finish), with = list(user))
 
-/proc/malf_override_finish(mob/living/silicon/ai/user)
+/proc/malf_override_finish(mob/living/silicon/ai/user) as null
 	// Hack all APCs, including those built during hack sequence.
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if((!A.hacker || A.hacker != user) && !A.aidisabled && (A.z in using_map.station_levels))
@@ -215,10 +215,10 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 // END ABILITY VERBS
 
 /// One of network monitoring's announcements while a malfunctioning AI overrides the station.
-/mob/living/silicon/ai/proc/network_trace_announce(stage)
+/mob/living/silicon/ai/proc/network_trace_announce(stage) as null
 	if(stat == DEAD)
 		return
-	var/list/messages = list(
+	var/list/messages /*: list(text) */ = list(
 		"Caution, [station_name()]. We have detected abnormal behaviour in your network. It seems someone is trying to hack your electronic systems. We will update you when we have more information.",
 		"We started tracing the intruder. Whoever is doing this, they seem to be on the station itself. We suggest checking all network control terminals. We will keep you updated on the situation.",
 		"This is highly abnormal and somewhat concerning. The intruder is too fast, he is evading our traces. No man could be this fast...",
@@ -229,9 +229,9 @@ CAPABILITIES(/datum/malf_research_ability/networking/elite_hack)
 	timeout = 0
 	recheck_on_open = TRUE
 	ask_flags = ASK_CONSCIOUS
-	var/message_title
+	var/message_title as text|null
 
-/datum/prompt/text/malf_encryption_message/normalize(given)
+/datum/prompt/text/malf_encryption_message/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/malf_alert_level

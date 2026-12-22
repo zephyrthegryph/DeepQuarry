@@ -36,11 +36,11 @@
 // Data limits.
 #define IC_MAX_LIST_LENGTH			200
 
-GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list())
+GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list()) //: list(/obj/item/integrated_circuit)
 
-/proc/initialize_integrated_circuits_list()
-	var/list/circuit_list = list()
-	for(var/thing in typesof(/obj/item/integrated_circuit))
+/proc/initialize_integrated_circuits_list() as /list /*returns: list(/obj/item/integrated_circuit)*/
+	var/list/circuit_list /*: list(/obj/item/integrated_circuit) */ = list()
+	for(var/thing /*: path /obj/item/integrated_circuit */ in typesof(/obj/item/integrated_circuit))
 		circuit_list += new thing()
 	return circuit_list
 
@@ -52,18 +52,18 @@ GLOBAL_LIST_INIT(all_integrated_circuits, initialize_integrated_circuits_list())
 	w_class = ITEMSIZE_TINY
 	var/tmp/obj/item/electronic_assembly/assembly	// Reference to the assembly holding this circuit, if any.
 	var/extended_desc = null as text|null
-	var/list/inputs = list() // ALLOW(instance_list): d: every circuit defines its input pins; setup_io() rebuilds it in place
-	var/list/inputs_default			// Assoc list which will fill a pin with data upon creation.  e.g. "2" = 0 will set input pin 2 to equal 0 instead of null.
-	var/list/outputs = list() // ALLOW(instance_list): d: every circuit defines its output pins; setup_io() rebuilds it in place
-	var/list/outputs_default		// Ditto, for output.
-	var/list/activators = list() // ALLOW(instance_list): d: every circuit defines its activator pins; setup_io() rebuilds it in place
+	var/list/inputs = list() /* ALLOW(instance_list): d: every circuit defines its input pins; setup_io() rebuilds it in place */ //: list(/datum/integrated_io)
+	var/list/inputs_default /* Assoc list which will fill a pin with data upon creation.  e.g. "2" = 0 will set input pin 2 to equal 0 instead of null. */ //: list(text = num|text)
+	var/list/outputs = list() /* ALLOW(instance_list): d: every circuit defines its output pins; setup_io() rebuilds it in place */ //: list(/datum/integrated_io)
+	var/list/outputs_default /* Ditto, for output. */ //: list(text = num)
+	var/list/activators = list() /* ALLOW(instance_list): d: every circuit defines its activator pins; setup_io() rebuilds it in place */ //: list(/datum/integrated_io)
 	var/next_use = 0 as num //Uses world.time
 	/// Transient: circuits remaining in the current synchronous pulse propagation
 	/// budget. Set by check_then_do_work() right before do_work(), read by
 	/// activate_pin() to forward downstream. Not meaningful between pulses.
 	var/tmp/ic_work_budget = IC_MAX_PULSE_CIRCUITS as num
 	var/complexity = 1 as num 				//This acts as a limitation on building machines, more resource-intensive components cost more 'space'.
-	var/size = null					//This acts as a limitation on building machines, bigger components cost more 'space'. -1 for size 0
+	var/size = null					/* This acts as a limitation on building machines, bigger components cost more 'space'. -1 for size 0 */ //: num|null
 	var/cooldown_per_use = 1 SECOND as num // Circuits are limited in how many times they can be work()'d by this variable.
 	var/power_draw_per_use = 0 as num 		// How much power is drawn when work()'d.
 	var/power_draw_idle = 0 as num			// How much power is drawn when doing nothing.

@@ -9,7 +9,7 @@ How they spawn stuff is decided by behaviour vars, which are explained below
 
 	school = "conjuration" //funny, that
 
-	var/list/summon_type //determines what exactly will be summoned
+	var/list/summon_type /* determines what exactly will be summoned */ //: list(path)
 	//should be text, like list("/obj/machinery/bot/ed209")
 
 	range = 0		//default values: only spawn on the player tile
@@ -19,12 +19,12 @@ How they spawn stuff is decided by behaviour vars, which are explained below
 	var/summon_amt = 1 as num //amount of objects summoned
 	var/summon_exclusive = 0 as num //spawn one of everything, instead of random things
 
-	var/list/newVars //vars of the summoned objects will be replaced with those where they meet
+	var/list/newVars /* vars of the summoned objects will be replaced with those where they meet */ //: list(text = num|text)
 	//should have format of list("emagged" = 1,"name" = "Wizard's Justicebot"), for example
 
 	cast_sound = SFX_ITEMS_WELDER
 
-/datum/spell/aoe_turf/conjure/cast(list/targets, mob/user)
+/datum/spell/aoe_turf/conjure/cast(list/targets /*: list(/atom) */, mob/user)
 	playsound(user, cast_sound, 50, 1)
 
 	for(var/i=1,i <= summon_amt,i++)
@@ -70,5 +70,5 @@ How they spawn stuff is decided by behaviour vars, which are explained below
 		conjure_animation(animation, spawn_place)
 	return
 
-/datum/spell/aoe_turf/conjure/proc/conjure_animation(atom/movable/overlay/animation, turf/target)
+/datum/spell/aoe_turf/conjure/proc/conjure_animation(atom/movable/overlay/animation, turf/target) as null
 	spent(animation)

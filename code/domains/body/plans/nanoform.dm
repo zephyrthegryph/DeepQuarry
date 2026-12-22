@@ -14,12 +14,12 @@
 
 /datum/body/humanoid/nanoform
 
-/datum/body/humanoid/nanoform/biology_of(location)
+/datum/body/humanoid/nanoform/biology_of(location /*: /obj/item/organ|/datum/robot_component|null */)
 	return BIOLOGY_NANOFORM
 
 /// Regeneration is plating and wiring repair; it never revives dead organs or
 /// closes lesions that need surgery (bug 11).
-/datum/body/humanoid/nanoform/mend(tag, amount, target = null)
+/datum/body/humanoid/nanoform/mend(tag as text, amount as num, target /*: text|/obj/item/organ */ = null)
 	if(tag != TREAT_REGENERATION)
 		return ..()
 	. = mend(TREAT_PLATING_REPAIR, amount / 2, target)
@@ -39,7 +39,7 @@
 	state_triggers()
 	return ..()
 
-/datum/body/humanoid/nanoform/receive_injury(kind, amount, target, atom/source, affliction_type, flags)
+/datum/body/humanoid/nanoform/receive_injury(kind as num, amount as num, target /*: text|/obj/item/organ|/datum/robot_component|null */, datum/source, affliction_type /*: path */, flags as num)
 	. = ..()
 	if(. > 0)
 		injury_triggers(kind, ., target)
@@ -64,10 +64,10 @@
 	ensure_vitals()
 	return consciousness <= CONSCIOUSNESS_THRESHOLD
 
-/datum/body/humanoid/nanoform/proc/is_dormant()
+/datum/body/humanoid/nanoform/proc/is_dormant() as num
 	return has_affliction(/datum/affliction/core_dormancy)
 
-/datum/body/humanoid/nanoform/proc/go_dormant_if_dying()
+/datum/body/humanoid/nanoform/proc/go_dormant_if_dying() as null
 	if(owner.is_dead() || in_godmode(owner) || is_dormant() || !is_lethal())
 		return
 	log_game("NANOFORM: [key_name(owner)] took lethal damage[istype(owner.loc, /obj/item/rig/protean) ? " while folded into their control cluster" : ""]; going dormant.")
@@ -76,7 +76,7 @@
 /// Spend refactory steel on repair at the current form's regeneration rate.
 /// A swarm that needs repair and has no steel starts depleting its
 /// refactory. Returns the points repaired.
-/datum/body/humanoid/nanoform/proc/regenerate()
+/datum/body/humanoid/nanoform/proc/regenerate() as num
 	var/mob/living/carbon/human/H = owner
 	if(H.is_dead() || is_dormant())
 		return 0
@@ -93,7 +93,7 @@
 
 /// Hits that land shake the swarm's cohesion; hits on the orchestrator, and
 /// shocks anywhere, damage its control.
-/datum/body/humanoid/nanoform/proc/injury_triggers(kind, amount, target)
+/datum/body/humanoid/nanoform/proc/injury_triggers(kind as num, amount as num, target /*: /datum/robot_component|/obj/item/organ|text */) as null
 	var/category = injury_category(kind)
 	if((category == INJURY_CATEGORY_PHYSICAL || category == INJURY_CATEGORY_THERMAL) && amount >= NANITE_COHESION_MIN_HIT)
 		afflict(/datum/affliction/nanite/cohesion_loss, null, amount * NANITE_COHESION_PER_POINT)
@@ -110,7 +110,7 @@
 		afflict(/datum/affliction/nanite/orchestrator_damage, O, control_damage)
 
 /// Per-tick state the swarm reacts to: foreign reagents contaminate it.
-/datum/body/humanoid/nanoform/proc/state_triggers()
+/datum/body/humanoid/nanoform/proc/state_triggers() as null
 	if(owner.is_dead())
 		return
 	var/foreign = foreign_reagent_volume()
@@ -121,7 +121,7 @@
 
 /// Units of reagent in the swarm that aren't nanite material.
 /datum/body/humanoid/nanoform/proc/foreign_reagent_volume() as num
-	var/static/list/nanite_reagents = list(REAGENT_ID_LIQUIDPROTEAN = TRUE, REAGENT_ID_HEALINGNANITES = TRUE)
+	var/static/list/nanite_reagents /*: list(text = num) */ = list(REAGENT_ID_LIQUIDPROTEAN = TRUE, REAGENT_ID_HEALINGNANITES = TRUE)
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
 	. = 0
@@ -133,7 +133,7 @@
 /// missing structure regrows, nanopaste has rebuilt the vital parts' plating
 /// and wiring, the reboot programmer has recalibrated the orchestrator, and
 /// the swarm's cohesion is whole again. Everything else stays.
-/datum/body/humanoid/nanoform/proc/rebuild_cohesion()
+/datum/body/humanoid/nanoform/proc/rebuild_cohesion() as null
 	var/mob/living/carbon/human/H = owner
 	regrow_structure()
 	for(var/obj/item/organ/external/E as anything in H.organs)
@@ -141,8 +141,9 @@
 			continue
 		mend(TREAT_PLATING_REPAIR, E.get_trauma() + E.get_burn(), E)
 		mend(TREAT_WIRING_REPAIR, E.get_trauma() + E.get_burn(), E)
-	var/obj/item/organ/internal/nano/orchestrator/O = H.organ_in(O_ORCH)
-	if(istype(O))
+	var/obj/item/organ/selected_organ = H.organ_in(O_ORCH)
+	if(istype(selected_organ, /obj/item/organ/internal/nano/orchestrator))
+		var/obj/item/organ/internal/nano/orchestrator/O = selected_organ
 		mend(TREAT_CALIBRATION, AFFLICTION_SEVERITY_TERMINAL, O)
 	var/datum/affliction/cohesion = find_affliction(/datum/affliction/nanite/cohesion_loss)
 	cohesion?.cure()
@@ -154,13 +155,14 @@
 /// funds plating and wiring repair across the body at NANOFORM_STEEL_PER_POINT.
 /// Like revival from dormancy, afflictions the repair doesn't reach stay.
 /// Returns the points repaired.
-/datum/body/humanoid/nanoform/proc/total_reassembly(steel)
+/datum/body/humanoid/nanoform/proc/total_reassembly(steel as num) as num
 	var/mob/living/carbon/human/H = owner
 	regrow_structure()
 	var/datum/affliction/cohesion = find_affliction(/datum/affliction/nanite/cohesion_loss)
 	cohesion?.cure()
-	var/obj/item/organ/internal/nano/orchestrator/O = H.organ_in(O_ORCH)
-	if(istype(O))
+	var/obj/item/organ/selected_organ = H.organ_in(O_ORCH)
+	if(istype(selected_organ, /obj/item/organ/internal/nano/orchestrator))
+		var/obj/item/organ/internal/nano/orchestrator/O = selected_organ
 		mend(TREAT_CALIBRATION, AFFLICTION_SEVERITY_TERMINAL, O)
 	var/points = max(steel, 0) / NANOFORM_STEEL_PER_POINT
 	. = mend(TREAT_PLATING_REPAIR, points / 2)
@@ -170,7 +172,7 @@
 
 /// Rebuild missing or stumped limbs and missing internal organs from the
 /// species template. Used by a full heal and by revival.
-/datum/body/humanoid/nanoform/proc/regrow_structure()
+/datum/body/humanoid/nanoform/proc/regrow_structure() as num
 	var/mob/living/carbon/human/H = owner
 	if(!H.species)
 		return
@@ -245,11 +247,11 @@
 	return ..()
 
 // a dormant core is released.
-/datum/affliction/core_dormancy/on_destroy(force)
+/datum/affliction/core_dormancy/on_destroy(force as num)
 	release()
 	..()
 
-/datum/affliction/core_dormancy/proc/release()
+/datum/affliction/core_dormancy/proc/release() as null
 	if(after_pending(src, "reboot_timer"))
 		cancel_after(src, "reboot_timer")
 	if(!held_mob)
@@ -266,17 +268,17 @@
 /datum/affliction/core_dormancy/progress()
 	pending_treatment = 0
 
-/datum/affliction/core_dormancy/proc/open_panel()
+/datum/affliction/core_dormancy/proc/open_panel() as null
 	if(revival_step == DORMANCY_SEALED)
 		revival_step = DORMANCY_OPEN
 
 /// True when the core is repaired on the body rather than through the control
 /// cluster: the protean has no cluster, or is not folded into it.
-/datum/affliction/core_dormancy/proc/repaired_on_body()
+/datum/affliction/core_dormancy/proc/repaired_on_body() as num
 	var/datum/forms/protean/F = held_mob?.get_protean_forms()
 	return !F?.in_rig()
 
-/datum/affliction/core_dormancy/proc/on_body_screwdriver(datum/act/tool_act/use)
+/datum/affliction/core_dormancy/proc/on_body_screwdriver(datum/act/tool_act/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	if(use.tool_quality != TOOL_SCREWDRIVER || use.secondary)
 		return HOOK_DECLINE
@@ -287,7 +289,7 @@
 	repair_with(tool, user, use.target)
 	return ITEM_INTERACT_SUCCESS
 
-/datum/affliction/core_dormancy/proc/on_body_attackby(datum/act/attackby/use)
+/datum/affliction/core_dormancy/proc/on_body_attackby(datum/act/attackby/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/item/W = use.item
 	var/mob/living/user = use.user
@@ -297,7 +299,7 @@
 	return TRUE
 
 /// Whether `W` is the tool for the current revival step.
-/datum/affliction/core_dormancy/proc/is_repair_item(obj/item/W)
+/datum/affliction/core_dormancy/proc/is_repair_item(obj/item/W) as num
 	switch(revival_step)
 		if(DORMANCY_SEALED)
 			return W.has_tool_quality(TOOL_SCREWDRIVER)
@@ -311,7 +313,7 @@
 
 /// Advance one revival step with `W`, working on `site` (the control cluster,
 /// or the protean's body when there is no cluster): a timed action, finished by repair_step_done().
-/datum/affliction/core_dormancy/proc/repair_with(obj/item/W, mob/living/user, atom/site)
+/datum/affliction/core_dormancy/proc/repair_with(obj/item/W, mob/living/user, atom/site) as null
 	var/mob/living/patient = held_mob
 	if(!patient || !istype(user) || !is_repair_item(W))
 		return
@@ -337,9 +339,9 @@ CAPABILITIES(/datum/affliction/core_dormancy)
 	op("repair_step", ai(), needs(req_capable()), takes("tool", "step", "site", "time"), wait(PROC_REF(repair_step_time)), then(PROC_REF(repair_step_done)))
 
 /// The paddles charge, then the shock follows a second later.
-/datum/affliction/core_dormancy/proc/paddles_charge(datum/act/op/A)
+/datum/affliction/core_dormancy/proc/paddles_charge(datum/act/op/A) as null
 	var/obj/item/W = A.arg("tool")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/atom/site = A.arg("site")
 	var/step = A.arg("step")
 	if(QDELETED(W) || QDELETED(site) || !user.Adjacent(site))
@@ -347,12 +349,12 @@ CAPABILITIES(/datum/affliction/core_dormancy)
 	play_sfx(site, SFX_MACHINES_DEFIB_CHARGE)
 	perform_op(user, src, "repair_step", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("tool" = W, "step" = step, "site" = site, "time" = 1 SECOND))
 
-/datum/affliction/core_dormancy/proc/repair_step_time(datum/act/op/A)
+/datum/affliction/core_dormancy/proc/repair_step_time(datum/act/op/A) as num
 	return A.arg("time")
 
-/datum/affliction/core_dormancy/proc/repair_step_done(datum/act/op/A)
+/datum/affliction/core_dormancy/proc/repair_step_done(datum/act/op/A) as null
 	var/obj/item/W = A.arg("tool")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/atom/site = A.arg("site")
 	var/step = A.arg("step")
 	var/mob/living/patient = held_mob
@@ -381,7 +383,7 @@ CAPABILITIES(/datum/affliction/core_dormancy)
 	log_game("NANOFORM: [key_name(user)] worked on [key_name(patient)]'s dormant core with [W] via [site]; step [step] -> [revival_step].")
 
 /// Each revival mechanism advances exactly one step, in order.
-/datum/affliction/core_dormancy/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/core_dormancy/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(continuous)
 		return 0
 	var/next_step
@@ -405,7 +407,7 @@ CAPABILITIES(/datum/affliction/core_dormancy)
 
 /// Reassembly finished: rebuild cohesion and what the revival steps repaired,
 /// then leave dormancy. Afflictions the revival didn't touch stay.
-/datum/affliction/core_dormancy/proc/complete_revival()
+/datum/affliction/core_dormancy/proc/complete_revival() as null
 	if(after_pending(src, "reboot_timer"))
 		cancel_after(src, "reboot_timer")
 	var/mob/living/patient = owner

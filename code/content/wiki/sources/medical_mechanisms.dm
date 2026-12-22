@@ -2,7 +2,7 @@
 // A condition names the mechanisms that help it and the providers (drugs, tools, surgery) name the mechanisms they give, so each mechanism has
 // one article (med/mech/<tag>) that links both sides; this table is its explanation. The wiki test asks for a line for every named mechanism.
 
-GLOBAL_LIST_INIT(wiki_treatment_about, list( \
+GLOBAL_LIST_INIT(wiki_treatment_about, list( //: list(text = text)
 	TREAT_HEMOSTATIC       = "Stops bleeding: clotting and vessel constriction slow blood loss from wounds and internal bleeds.", \
 	TREAT_TISSUE_REPAIR    = "Repairs soft tissue: bruises, cuts and torn muscle knit back together.", \
 	TREAT_BONE_REPAIR      = "Knits broken bone. On a fracture that has not been set the bone knits crooked, so set it first.", \
@@ -56,5 +56,5 @@ GLOBAL_LIST_INIT(wiki_treatment_about, list( \
 	TREAT_SOULMEND         = "The only repair for a brain that has died. Every other neural repair stops at brain death.", \
 ))
 
-/proc/wiki_treatment_about(tag)
+/proc/wiki_treatment_about(tag as text) as text
 	return GLOB.wiki_treatment_about[tag]

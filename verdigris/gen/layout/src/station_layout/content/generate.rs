@@ -9,6 +9,7 @@ pub fn generate_station_blueprint(
     let door_tiles: BTreeSet<Point> = layout.doors.iter().map(|door| door.at).collect();
     let mut occupied = BTreeSet::new();
     let mut next_fixture_id = 1u32;
+    let mut installed = BTreeSet::new();
 
     for room in &layout.rooms {
         let assigned_type = mapping.rooms.get(&room.room_type_id).ok_or_else(|| {
@@ -211,15 +212,42 @@ pub fn generate_station_blueprint(
             .chain(protected_approaches.iter())
             .copied()
             .collect::<BTreeSet<_>>();
-        let mut fragment_placements = authored_fragment_composition(
-            &layout,
-            room_type,
-            layout.seed ^ u64::from(room.id).rotate_left(17),
-            &tiles,
-            &fragment_reserved,
-            &door_tiles,
+        let room_placement_ctx = RoomPlacementContext {
+            layout: &layout,
+            tiles: &tiles,
+            reserved: &reserved,
+            doors: &door_tiles,
             center,
-        );
+            protected_approaches: &protected_approaches,
+        };
+        let upgraded = mapping.funding.upgraded(room_type);
+        let mut interior = upgraded
+            .then(|| {
+                fit_interior(
+                    &installed,
+                    mapping.funding.purpose,
+                    &room_type.department_id,
+                    &room_type.role,
+                    &room_placement_ctx,
+                    &fragment_reserved,
+                    &blocking,
+                    layout.seed ^ u64::from(room.id),
+                )
+            })
+            .flatten();
+        let mut fragment_placements = if let Some(area) = &mut interior {
+            std::mem::take(&mut area.placements)
+        } else {
+            authored_fragment_composition(
+                &layout,
+                room_type,
+                layout.seed ^ u64::from(room.id).rotate_left(17),
+                &tiles,
+                &fragment_reserved,
+                &door_tiles,
+                center,
+            )
+        };
         let mut fragment_blocking = blocking.clone();
         let mut fragment_access = required_access.clone();
         let mut fragments_valid = true;
@@ -261,15 +289,8 @@ pub fn generate_station_blueprint(
             .iter()
             .map(|placement| placement.at)
             .chain(occupied.iter().copied())
+            .chain(interior.iter().flat_map(|a| a.footprint.iter().copied()))
             .collect::<BTreeSet<_>>();
-        let room_placement_ctx = RoomPlacementContext {
-            layout: &layout,
-            tiles: &tiles,
-            reserved: &reserved,
-            doors: &door_tiles,
-            center,
-            protected_approaches: &protected_approaches,
-        };
         let program_with_fragments = fragments_valid.then(|| {
             place_room_program(
                 &room_placement_ctx,
@@ -332,7 +353,15 @@ pub fn generate_station_blueprint(
                 }
             }
         };
+        if !use_fragments {
+            interior = None;
+        }
         if use_fragments {
+            if let Some(area) = &interior {
+                installed.insert(area.id.clone());
+                floor_candidates.retain(|point| !area.footprint.contains(point));
+                occupied.extend(area.footprint.iter().copied());
+            }
             let fixture_offset = room_fixture_ids.len();
             for (index, placement) in fragment_placements.into_iter().enumerate() {
                 if let Some(selection) = floor_candidates
@@ -505,6 +534,7 @@ pub fn generate_station_blueprint(
             room_id: room.id,
             department_id: room.department_id,
             semantic_role: room_type.role.clone(),
+            authored_area: interior.map(|a| a.id),
             selected_variant: program.id,
             area_name: format!(
                 "{} {} {}",
@@ -514,7 +544,12 @@ pub fn generate_station_blueprint(
             ),
             aesthetic_id: room_type.aesthetic_id.clone(),
             floor_style: floor_style(&room_type.aesthetic_id, &room_type.role).into(),
-            accent_style: accent_style(&room_type.department_id, &room_type.role).into(),
+            accent_style: if upgraded {
+                mapping.funding.paint
+            } else {
+                accent_style(&room_type.department_id, &room_type.role)
+            }
+            .into(),
             activity_center: center,
             circulation,
             fixture_ids: room_fixture_ids,

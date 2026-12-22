@@ -9,7 +9,7 @@
 // This list needs expansion...  Currently, we have very few proper redspace areas.
 // Tossing /area/redgate in here as well. Entering one of these areas (unless coded to do such) doesn't apply
 // the modifier, but if you're in one of these areas, you'll keep the modifier until you leave.
-GLOBAL_LIST_INIT(redspace_areas, list(
+GLOBAL_LIST_INIT(redspace_areas, list( //: list(path)
 	/area/redspace_abduction,
 	/area/redgate,
 	/area/survivalpod/redspace // Redspace shelters effectively pull a bit of redspace into realspace, so
@@ -27,7 +27,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 
 	//mob_overlay_state = "redspace_aura" //Let's be secretive~
 
-/datum/body_effect/redspace_drain/can_apply(mob/living/L, suppress_output = TRUE)
+/datum/body_effect/redspace_drain/can_apply(mob/living/L, suppress_output = TRUE as num)
 	if(ishuman(L) && !HAS_SYNTHETIC_BIOLOGY(L) && L.lastarea && is_type_in_list(L.lastarea, GLOB.redspace_areas))
 		return TRUE
 	return FALSE
@@ -40,7 +40,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		unfortunate_soul.force_contagion(flesh_disease, BP_TORSO)
 	return
 
-/datum/body_effect/redspace_drain/on_end(mob/living/L, expired)
+/datum/body_effect/redspace_drain/on_end(mob/living/L, expired as num)
 	var/mob/living/carbon/human/unfortunate_soul = L
 	if(unfortunate_soul.stat == DEAD) //Only care if we're dead.
 		handle_corpse(unfortunate_soul)
@@ -52,7 +52,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		else
 			message_admins("Redspace Drain expired, but no drop point was found, leaving [unfortunate_soul] in limbo. This is a bug. Please report it with this info: redspace_drain/on_end")
 
-/datum/body_effect/redspace_drain/proc/handle_corpse(mob/living/carbon/human/unfortunate_soul)
+/datum/body_effect/redspace_drain/proc/handle_corpse(mob/living/carbon/human/unfortunate_soul) as null
 	return //Specialty stuff to do to a corpse other than teleport them.
 
 /datum/body_effect/redspace_drain/on_check(mob/living/L) //We don't call parent. This doesn't wear off without set conditions.
@@ -96,7 +96,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		unfortunate_soul.status_set(STAT_STUTTERING, min(100, unfortunate_soul.status_units(STAT_STUTTERING) + 10)) //Stuttering is increased by 1, but never above 100. You're in a scary place.
 	return
 
-/datum/body_effect/redspace_drain/proc/choose_organs(mob/living/carbon/human/unfortunate_soul, organs_to_replace)
+/datum/body_effect/redspace_drain/proc/choose_organs(mob/living/carbon/human/unfortunate_soul, organs_to_replace as num) as null
 	if(!organs_to_replace)
 		organs_to_replace = rand(2,3)
 	if(organs_to_replace <= 0) //Sanity
@@ -145,7 +145,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 				if(E)
 					replace_intestine(unfortunate_soul, E)
 
-/datum/body_effect/redspace_drain/proc/replace_eyes(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_eyes(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/eyes/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -156,7 +156,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_heart(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_heart(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/heart/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -167,7 +167,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_lungs(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_lungs(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/lungs/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -178,7 +178,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_liver(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_liver(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/liver/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -189,7 +189,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_kidneys(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_kidneys(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/kidneys/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -200,7 +200,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_appendix(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_appendix(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/appendix/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -211,7 +211,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_voicebox(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_voicebox(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/voicebox/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -222,7 +222,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_spleen(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_spleen(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/spleen/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -233,7 +233,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_stomach(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_stomach(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/stomach/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -244,7 +244,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/random_name = pick("pulsating", "quivering", "throbbing", "crawling", "oozing", "melting", "gushing", "dripping", "twitching", "slimy", "gooey")
 	new_organ.name = "[random_name] [initial(new_organ.name)]"
 
-/datum/body_effect/redspace_drain/proc/replace_intestine(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O)
+/datum/body_effect/redspace_drain/proc/replace_intestine(mob/living/carbon/human/unfortunate_soul, obj/item/organ/internal/O) as null
 	if(istype(O, /obj/item/organ/internal/intestine/horror))
 		return
 	var/organ_spot = O.parent_organ
@@ -264,7 +264,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	on_created_text = null
 	on_expired_text = null
 
-/datum/body_effect/redspace_drain/lesser/can_apply(mob/living/L, suppress_output = TRUE)
+/datum/body_effect/redspace_drain/lesser/can_apply(mob/living/L, suppress_output = TRUE as num)
 	if(ishuman(L) && !HAS_SYNTHETIC_BIOLOGY(L))
 		return TRUE
 	return FALSE
@@ -272,7 +272,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 /datum/body_effect/redspace_drain/lesser/on_start(mob/living/L)
 	return
 
-/datum/body_effect/redspace_drain/lesser/on_end(mob/living/L, expired)
+/datum/body_effect/redspace_drain/lesser/on_end(mob/living/L, expired as num)
 	return
 
 /datum/body_effect/redspace_drain/lesser/on_check(mob/living/L)
@@ -281,7 +281,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 /datum/body_effect/redspace_drain/lesser/on_tick(mob/living/L)
 	return
 
-/datum/body_effect/redspace_drain/proc/become_drippy(mob/living/carbon/human/unfortunate_soul)
+/datum/body_effect/redspace_drain/proc/become_drippy(mob/living/carbon/human/unfortunate_soul) as null
 	if(!(unfortunate_soul.species.flags & NO_DNA)) //Doing it as such in case drippy is ever made NOT a trait gene.
 		var/datum/gene/trait/drippy_trait = get_gene_from_trait(/datum/trait/neutral/drippy)
 		unfortunate_soul.dna.SetSEState(drippy_trait.block, TRUE)
@@ -301,13 +301,13 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 /datum/body_effect/redsight/on_start(mob/living/L)
 	L.see_invisible = 60
 	L.set_see_invisible_default(60)
-	hud_of(L)?.vis_enabled += VIS_GHOSTS
+	hud_of(L)?.set_visibility_channel(VIS_GHOSTS, TRUE)
 	L.recalculate_vis()
 
-/datum/body_effect/redsight/on_end(mob/living/L, expired)
+/datum/body_effect/redsight/on_end(mob/living/L, expired as num)
 	L.set_see_invisible_default(initial(L.see_invisible_default))
 	L.see_invisible = L.see_invisible_default
-	hud_of(L)?.vis_enabled -= VIS_GHOSTS
+	hud_of(L)?.set_visibility_channel(VIS_GHOSTS, FALSE)
 	L.recalculate_vis()
 
 /datum/body_effect/redsight/can_apply(mob/living/L)
@@ -374,11 +374,11 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/speech_name = "The Unseen Horror" as text
 
 /// The hivemind name of a corrupted mob, or null when it isn't corrupted.
-/mob/living/proc/redspace_speech_name()
+/mob/living/proc/redspace_speech_name() as text
 	var/datum/redspace_corruption_state/state = body_effect_state(/datum/body_effect/redspace_corruption)
 	return state?.speech_name
 
-/datum/body_effect/redspace_corruption/can_apply(mob/living/L, suppress_output = TRUE)
+/datum/body_effect/redspace_corruption/can_apply(mob/living/L, suppress_output = TRUE as num)
 	if(ishuman(L) && !HAS_SYNTHETIC_BIOLOGY(L))
 		if(L.mind?.assigned_role == JOB_CHAPLAIN)
 			return FALSE
@@ -414,7 +414,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		ex_organ.encased = FALSE
 		ex_organ.cannot_gib = FALSE
 
-/datum/body_effect/redspace_corruption/on_end(mob/living/L, expired)
+/datum/body_effect/redspace_corruption/on_end(mob/living/L, expired as num)
 	remove_trait(L, TRAIT_REDSPACE_CORRUPTED, UNHOLY_TRAIT)
 	remove_trait(L, UNIQUE_MINDSTRUCTURE, UNHOLY_TRAIT)
 
@@ -425,10 +425,12 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	var/bellied = FALSE
 	if(isbelly(unfortunate_soul.loc))
 		bellied = TRUE
-		var/mob/living/carbon/human/predator = unfortunate_soul.loc.loc
-		if(istype(predator) && !predator.has_contagion(/datum/affliction/contagion/fleshy_spread))
-			var/datum/affliction/contagion/fleshy_spread/flesh_disease = new /datum/affliction/contagion/fleshy_spread()
-			predator.force_contagion(flesh_disease, BP_TORSO)
+		var/atom/container_atom = unfortunate_soul.loc.loc
+		if(istype(container_atom, /mob/living/carbon/human))
+			var/mob/living/carbon/human/predator = container_atom
+			if(!predator.has_contagion(/datum/affliction/contagion/fleshy_spread))
+				var/datum/affliction/contagion/fleshy_spread/flesh_disease = new /datum/affliction/contagion/fleshy_spread()
+				predator.force_contagion(flesh_disease, BP_TORSO)
 
 	if(unfortunate_soul.stat == DEAD)
 		handle_death(unfortunate_soul, state)
@@ -465,9 +467,9 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 			if(attempt_armblade(unfortunate_soul))
 				return
 	if(prob(injection_chance))
-		var/list_of_humans = list()
+		var/list/list_of_humans = list()
 		var/prick_message
-		for(var/mob/living/carbon/human/target in oview(1, unfortunate_soul.loc))
+		for(var/mob/living/carbon/human/target in exterior_oview(1, unfortunate_soul.loc))
 			if(target.has_body_effect(/datum/body_effect/redspace_corruption)) //No cyclic injections!
 				if(!prick_message)
 					to_chat(unfortunate_soul, span_warning("Your body stealthily injects [target] but they seem unaffected."))
@@ -494,7 +496,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 
 	return
 
-/datum/body_effect/redspace_corruption/proc/handle_death(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state)
+/datum/body_effect/redspace_corruption/proc/handle_death(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state) as null
 
 	//Cooldown?
 
@@ -573,7 +575,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	revive(unfortunate_soul, state)
 	return
 
-/datum/body_effect/redspace_corruption/proc/revive(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state)
+/datum/body_effect/redspace_corruption/proc/revive(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state) as null
 	//Force us back into the body.
 	unfortunate_soul.grab_ghost(TRUE)
 
@@ -586,9 +588,9 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	COOLDOWN_START(state, revival_cooldown_until, revival_cooldown)
 
 //Returns TRUE If we succeeded. FALSE if we failed.
-/datum/body_effect/redspace_corruption/proc/attempt_armblade(mob/living/carbon/human/unfortunate_soul)
-	var/list_of_humans = list()
-	for(var/mob/living/carbon/human/target in oview(4, unfortunate_soul.loc))
+/datum/body_effect/redspace_corruption/proc/attempt_armblade(mob/living/carbon/human/unfortunate_soul) as num
+	var/list/list_of_humans = list()
+	for(var/mob/living/carbon/human/target in exterior_oview(4, unfortunate_soul.loc))
 		if(target.has_body_effect(/datum/body_effect/redspace_corruption)) //Flesh knows flesh.
 			continue
 		if(is_changeling(target))
@@ -600,20 +602,20 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 			return FALSE
 		deploy_armblade(unfortunate_soul)
 		unfortunate_soul.face_atom(person_to_stare_at_with_our_special_eyes)
-		if(get_dist(unfortunate_soul, person_to_stare_at_with_our_special_eyes.loc) > 1)
+		if(exterior_dist(unfortunate_soul, person_to_stare_at_with_our_special_eyes.loc) > 1)
 			step_towards(unfortunate_soul, person_to_stare_at_with_our_special_eyes)
-		if(get_dist(unfortunate_soul, person_to_stare_at_with_our_special_eyes.loc) > 1)
+		if(exterior_dist(unfortunate_soul, person_to_stare_at_with_our_special_eyes.loc) > 1)
 			step_towards(unfortunate_soul, person_to_stare_at_with_our_special_eyes)
 		return TRUE
 	return FALSE
 
-/datum/body_effect/redspace_corruption/proc/deploy_armblade(mob/living/carbon/human/unfortunate_soul)
+/datum/body_effect/redspace_corruption/proc/deploy_armblade(mob/living/carbon/human/unfortunate_soul) as null
 	var/obj/item/melee/changeling/arm_blade/blade = new /obj/item/melee/changeling/arm_blade(unfortunate_soul)
 	if(!unfortunate_soul.put_in_hands(blade))
 		spent(blade) //failed, sad.
 
 //shamelessly stolen from changeling/armor.dm
-/datum/body_effect/redspace_corruption/proc/equip_flesh_armor(mob/living/carbon/human/unfortunate_soul, armor_type, helmet_type, boot_type, glove_type)
+/datum/body_effect/redspace_corruption/proc/equip_flesh_armor(mob/living/carbon/human/unfortunate_soul, armor_type /*: path */, helmet_type /*: path */, boot_type /*: path */, glove_type /*: path */) as num
 
 	var/mob/living/carbon/human/M = unfortunate_soul
 
@@ -656,7 +658,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 	return TRUE
 
 ///Equips armor and melee weapon. If we succeed, returns TRUE. FALSE if we fail.
-/datum/body_effect/redspace_corruption/proc/assume_battle_stance(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state)
+/datum/body_effect/redspace_corruption/proc/assume_battle_stance(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state) as num
 	if(equip_flesh_armor(unfortunate_soul, /obj/item/clothing/suit/space/changeling/armored,/obj/item/clothing/head/helmet/space/changeling/armored,/obj/item/clothing/shoes/magboots/changeling/armored, /obj/item/clothing/gloves/combat/changeling))
 		to_chat(unfortunate_soul, span_warning("Your flesh shifts and hardens into a protective armor!"))
 		state.armor_deployed = TRUE
@@ -669,7 +671,7 @@ GLOBAL_LIST_INIT(redspace_areas, list(
 		return TRUE
 	return FALSE
 
-/datum/body_effect/redspace_corruption/proc/exit_battle_stance(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state)
+/datum/body_effect/redspace_corruption/proc/exit_battle_stance(mob/living/carbon/human/unfortunate_soul, datum/redspace_corruption_state/state) as null
 	if(state.armor_deployed)
 		equip_flesh_armor(unfortunate_soul, /obj/item/clothing/suit/space/changeling/armored, /obj/item/clothing/head/helmet/space/changeling/armored, /obj/item/clothing/shoes/magboots/changeling/armored, /obj/item/clothing/gloves/combat/changeling)
 		state.armor_deployed = FALSE

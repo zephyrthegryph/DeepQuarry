@@ -40,17 +40,19 @@
 
 /datum/callback
 	parent_type = /datum/actor_callback
-	/// What to call: GLOBAL_PROC, or the datum (a relation view, so a deleted target reads null
+	/// Receiver for non-global callbacks (a relation view, so a deleted target reads null
 	/// and nothing is called). Read with target_object().
-	var/datum/object = GLOBAL_PROC
-	var/delegate
-	var/list/arguments
+	var/datum/object
+	var/global_target = FALSE as num
+	var/delegate //: text|/proc|null
+	var/list/arguments //: list(json|path|/datum|/client|/file|/icon|/proc)
 	/// The mob whose usr the call runs as: a relation view.
 	var/mob/user
 
-/datum/callback/New(thingtocall, proctocall, ...)
+/datum/callback/New(thingtocall /*: /datum */, proctocall /*: /proc|text */, ...)
 	PROC_SLOT(proctocall)
-	if (thingtocall && thingtocall != GLOBAL_PROC) // object starts as GLOBAL_PROC
+	global_target = !thingtocall || thingtocall == GLOBAL_PROC
+	if (!global_target)
 		rel_set(src, nameof(object), thingtocall)
 	delegate = proctocall
 	if (length(args) > 2)
@@ -59,7 +61,7 @@
 	if(actor)
 		rel_set(src, nameof(user), actor)
 
-/world/proc/ImmediateInvokeAsync(thingtocall, proctocall, ...)
+/world/proc/ImmediateInvokeAsync(thingtocall /*: /datum/SDQL2_query|/datum/asset/spritesheet_batched|/datum/material_service */, proctocall as text, ...) as null
 	PROC_SLOT(proctocall)
 	set waitfor = FALSE // ALLOW(scheduler): INVOKE_ASYNC primitive (goes with the last INVOKE_ASYNC caller)
 
@@ -73,7 +75,7 @@
 	else
 		PLANNED_CALL(thingtocall, proctocall)(arglist(calling_arguments))
 
-/datum/callback/proc/Invoke(...)
+/datum/callback/proc/Invoke(...) /*returns: json|path|/datum|/client*/
 	if(!input_actor())
 		var/mob/M = user
 		if(M)
@@ -95,7 +97,7 @@
 	return PLANNED_CALL(object, delegate)(arglist(calling_arguments))
 
 //copy and pasted because fuck proc overhead
-/datum/callback/proc/InvokeAsync(...)
+/datum/callback/proc/InvokeAsync(...) /*returns: json|path|/datum|/client*/
 	set waitfor = FALSE // ALLOW(scheduler): InvokeAsync primitive (goes with the last async caller)
 
 	if(!input_actor())
@@ -120,12 +122,12 @@
 
 // Makes a call in the context of a different usr
 // Use sparingly
-/world/proc/PushUsr(mob/M, datum/callback/CB)
+/world/proc/PushUsr(mob/M, datum/callback/CB) /*returns: json|path|/datum|/client*/
 	return with_actor_callback(M, CB)
 
 /// GLOBAL_PROC, the datum this callback calls, or null once that datum is deleted.
-/datum/callback/proc/target_object()
-	if(object == GLOBAL_PROC)
+/datum/callback/proc/target_object() /*returns: text|/datum*/
+	if(global_target)
 		return GLOBAL_PROC
 	return object
 

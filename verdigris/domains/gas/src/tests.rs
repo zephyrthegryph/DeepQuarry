@@ -234,6 +234,141 @@ fn ship_port_moves_gas_between_remote_chunks_and_seals_on_departure() {
 	close(&before, &r.totals(), 1e-4).unwrap();
 }
 
+/// A ship's local north docked on a station's local west: the pair names
+/// both faces. Sealed on the station's west face there is no exchange (its
+/// south, the face an index-space opposite would read, does not seal it);
+/// open, gas crosses and the displaced backing cells stay out of it; after
+/// the connection is removed (exactly once) no flow remains.
+#[test]
+fn rotated_dock_north_to_west_exchanges_gas_seals_and_leaves_no_residual_flow() {
+	use vg_core::grid::{Endpoint, Face, FaceLink};
+	let mut r = Rig::new(64, 64);
+	let hatch = 5 + 64 * 5;
+	let ship_backing = hatch + 64; // north of the hatch in stored space
+	let dock = 40 + 64 * 44;
+	let station_backing = dock - 1; // west of the dock
+	// Each backing cell matches its neighbour, so nothing flows undocked.
+	r.register(hatch, air(1.0, 300.0), false, 0);
+	r.register(ship_backing, air(1.0, 300.0), false, 0);
+	r.register(dock, air(0.1, 200.0), false, Dir::WEST.0);
+	r.register(station_backing, air(0.1, 200.0), false, 0);
+	let moles = |r: &Rig, i| r.read(i).unwrap().total_moles();
+	r.run(3);
+	let before = r.totals();
+	let (original, ambient) = (moles(&r, hatch), moles(&r, dock));
+	let backing = (moles(&r, ship_backing), moles(&r, station_backing));
+	let end = |cell, face| Endpoint {
+		cell,
+		face,
+		generation: 2,
+	};
+	let link = FaceLink {
+		near: end(hatch, Face::North),
+		far: Some(end(dock, Face::West)),
+	};
+	let revision = r
+		.w
+		.edit_grid(|g| g.set_connection(11, &[link], false))
+		.unwrap()
+		.unwrap();
+	r.run(3);
+	assert_eq!(moles(&r, hatch), original, "sealed on the station's west face");
+	assert_eq!(moles(&r, dock), ambient, "sealed on the station's west face");
+	r.w.edit_grid(|g| g.set_blocked(BlockKind::Air, dock, Dir::SOUTH)).unwrap();
+	r.run(3);
+	assert!(moles(&r, hatch) < original, "open: the hatch gives gas");
+	assert!(moles(&r, dock) > ambient, "open: the dock receives it");
+	assert_eq!(
+		(moles(&r, ship_backing), moles(&r, station_backing)),
+		backing,
+		"displaced backing neighbours stay sealed"
+	);
+	assert!(r.w.edit_grid(|g| g.clear_connection(11, revision)).unwrap());
+	assert!(!r.w.edit_grid(|g| g.clear_connection(11, revision)).unwrap(), "removed once");
+	// Each side is back on its own backing cell: whatever settles there, no
+	// gas crosses between the ship pair and the station pair any more.
+	let pair = |r: &Rig, a, b| f64::from(moles(r, a)) + f64::from(moles(r, b));
+	let ship = pair(&r, hatch, ship_backing);
+	let station = pair(&r, dock, station_backing);
+	r.run(4);
+	assert!((pair(&r, hatch, ship_backing) - ship).abs() < 1e-4 * ship, "no residual flow after departure");
+	assert!(
+		(pair(&r, dock, station_backing) - station).abs() < 1e-4 * station,
+		"no residual flow after departure"
+	);
+	close(&before, &r.totals(), 1e-4).unwrap();
+}
+
+/// A docked pipe line is one explicit edge between the two lines' end ports
+/// (`NetworkHost::pair`), independent of any door: the two regions merge,
+/// and undocking removes the edge exactly once and splits the region back by
+/// volume, so the station line keeps a measured share (its volume over the
+/// whole) and moles and energy are conserved; no flow remains afterwards.
+#[test]
+fn a_docked_pipe_pair_transfers_a_measured_amount_and_splits_back_conserved() {
+	use crate::pipes::{PipeGas, Pipes};
+	use vg_core::component::Ownership;
+	use vg_core::conservation::Tolerance;
+	const DOCK: u32 = 5;
+	let mut b = WorldBuilder::new(WorldConfig {
+		check_conservation: true,
+		..WorldConfig::default()
+	});
+	b.add_network::<Pipes>(Ownership::Main);
+	b.conserve_network::<Pipes>();
+	b.conserve("pipe_moles", Tolerance::default());
+	b.conserve("pipe_energy", Tolerance::default());
+	let mut w = b.build().expect("world builds");
+	let [s1, s2, t1] = [0; 3].map(|_| w.entities_mut().bind().unwrap());
+	let mut full = PipeGas::default();
+	full.moles[GAS_OXYGEN] = 40.0;
+	full.energy = 40.0 * 20.0 * 300.0;
+	let energy = full.energy;
+	w.edit_network::<Pipes>(move |host| {
+		host.bind_node(s1, 0, 0, 70.0).unwrap();
+		host.bind_node(s2, 0, 0, 30.0).unwrap();
+		host.bind_node(t1, 0, 0, 100.0).unwrap();
+		host.connect_entities(s1, s2).unwrap();
+	})
+	.unwrap();
+	w.commit_network::<Pipes>();
+	w.edit_network::<Pipes>(move |host| {
+		let r = host.region_of(s1).unwrap();
+		host.set_payload(r, full).unwrap();
+	})
+	.unwrap();
+	let gas_of = |w: &World, e| {
+		let host = w.network::<Pipes>().unwrap();
+		host.payload(host.region_of(e).unwrap()).cloned().unwrap()
+	};
+	let region = |w: &World, e| w.network::<Pipes>().unwrap().region_of(e);
+	w.edit_network::<Pipes>(move |host| {
+		assert!(host.pair(DOCK, s2, t1).is_some());
+	})
+	.unwrap();
+	w.commit_network::<Pipes>();
+	assert_eq!(region(&w, s1), region(&w, t1), "docked: one line");
+	assert!((gas_of(&w, t1).total() - 40.0).abs() < 1e-9);
+	let removed = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+	for _ in 0..2 {
+		let out = std::sync::Arc::clone(&removed);
+		w.edit_network::<Pipes>(move |host| {
+			out.fetch_add(host.unpair_owner(DOCK), std::sync::atomic::Ordering::Relaxed);
+		})
+		.unwrap();
+	}
+	assert_eq!(removed.load(std::sync::atomic::Ordering::Relaxed), 1, "undocked exactly once");
+	w.commit_network::<Pipes>();
+	assert_ne!(region(&w, s1), region(&w, t1), "undocked: split back");
+	let (ship, station) = (gas_of(&w, s1), gas_of(&w, t1));
+	assert!((station.total() - 20.0).abs() < 1e-9, "the station keeps 100 L of 200 L: {}", station.total());
+	assert!((ship.total() + station.total() - 40.0).abs() < 1e-9);
+	assert!((ship.energy + station.energy - energy).abs() < 1e-6 * energy);
+	w.commit_network::<Pipes>();
+	assert!((gas_of(&w, t1).total() - 20.0).abs() < 1e-9, "no residual flow");
+	assert!(w.violations().is_empty(), "{:?}", w.violations());
+}
+
 #[test]
 fn the_field_conserves_gas_and_energy_including_space() {
 	let mut r = Rig::new(X, Y);
@@ -308,7 +443,7 @@ fn visual_and_reaction_events_are_typed_events() {
 	let mut d = [0.0; Q];
 	d[GAS_PLASMA] = 100.0;
 	d[N] = 100.0 * 200.0 * 600.0;
-	let _ = r.w.submit_cell(r.key, a, GasCmd::Delta(d));
+	let _ = r.w.submit_cell(r.key, a, GasCmd::Delta(d.into()));
 	r.run(4);
 	let events: Vec<GasEvent> =
 		r.w.drain_events()
@@ -349,7 +484,7 @@ fn nudging_one_cell_wakes_only_its_neighbourhood_and_settles_again() {
 
 	let mut d = [0.0; Q];
 	d[N] = 200.0;
-	let _ = r.w.submit_cell(r.key, idx(2, 2), GasCmd::Delta(d));
+	let _ = r.w.submit_cell(r.key, idx(2, 2), GasCmd::Delta(d.into()));
 	r.run(1);
 	let awake = r.active_chunks();
 	let total = SIZE.div_ceil(16) * SIZE.div_ceil(16);
@@ -371,15 +506,15 @@ fn a_planet_cell_relaxes_back_to_its_atmosphere() {
 	crate::planet::reset_for_test();
 	let mut r = Rig::new(4, 4);
 	let base = air(1.0, 293.15);
-	let id = crate::planet::planet_id("test_planet_rig", base);
-	let mut v = base;
+	let id = crate::planet::planet_id("test_planet_rig", base.clone());
+	let mut v = base.clone();
 	v.planet = id;
 	r.register(5, v, true, 0);
 	r.register(6, air(1.0, 293.15), false, 0);
 	r.run(2);
 	let mut d = [0.0; Q];
 	d[GAS_OXYGEN] = -10.0;
-	let _ = r.w.submit_cell(r.key, 5, GasCmd::Delta(d));
+	let _ = r.w.submit_cell(r.key, 5, GasCmd::Delta(d.into()));
 	r.run(1);
 	assert!(r.read(5).unwrap().moles[GAS_OXYGEN] < base.moles[GAS_OXYGEN] - 1.0);
 	r.run(60);
@@ -411,7 +546,7 @@ fn dm_deltas_conserve() {
 			.read(c)
 			.unwrap_or_default()
 			.is_node()
-			&& r.w.submit_cell(r.key, c, GasCmd::Delta(d)).is_ok()
+			&& r.w.submit_cell(r.key, c, GasCmd::Delta(d.into())).is_ok()
 		{
 			for (e, v) in expected.iter_mut().zip(d) {
 				*e += f64::from(v);
@@ -454,7 +589,7 @@ fn a_slowly_cooled_room_does_not_ring() {
 	for frame in 0..60 {
 		let mut d = [0.0; Q];
 		d[N] = -4000.0; // about 0.04 K per frame out of one cell
-		let _ = r.w.submit_cell(r.key, idx(2, 2), GasCmd::Delta(d));
+		let _ = r.w.submit_cell(r.key, idx(2, 2), GasCmd::Delta(d.into()));
 		r.run(1);
 		for y in 1..SIZE - 1 {
 			for x in 1..SIZE - 1 {
@@ -599,7 +734,7 @@ fn soak_implicit_bulk_memory() {
 		let mut d = [0.0; Q];
 		d[GAS_OXYGEN] = 50.0;
 		let _ =
-			r.w.submit_cell(r.key, idx(SIZE / 2, SIZE / 2), GasCmd::Delta(d));
+			r.w.submit_cell(r.key, idx(SIZE / 2, SIZE / 2), GasCmd::Delta(d.into()));
 		r.run(1);
 		if frame % 500 == 0 {
 			eprintln!("soak frame {frame}");

@@ -16,7 +16,7 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 	ref_one(nameof(station))
 
 /datum/tgui_module/teleport_control/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 
 	data["locked_name"] = locked_name || "No Target"
 	data["station_connected"] = !!station()
@@ -27,9 +27,9 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 	return data
 
 /// The places the teleporter can lock onto, by the name the window shows.
-/datum/tgui_module/teleport_control/proc/teleport_targets()
-	var/list/L = list()
-	var/list/areaindex = list()
+/datum/tgui_module/teleport_control/proc/teleport_targets() as /list /*returns: list(text = /obj/item/implant/tracking|/obj/item/radio/beacon)*/
+	var/list/L /*: list(text = /obj/item/implant/tracking|/obj/item/radio/beacon) */ = list()
+	var/list/areaindex /*: list(text = num) */ = list()
 
 	for(var/obj/item/radio/beacon/R in REGISTRY_MEMBERS(REGISTRY_BEACONS))
 		var/turf/T = get_turf(R)
@@ -65,16 +65,16 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 			L[tmpname] = I
 	return L
 
-/datum/tgui_module/teleport_control/proc/target_choices(datum/act/A)
+/datum/tgui_module/teleport_control/proc/target_choices(datum/act/A) as /list /*returns: list(text = /obj/item/implant/tracking|/obj/item/radio/beacon)*/
 	return teleport_targets()
 
-/datum/tgui_module/teleport_control/proc/ui_act_select_target(datum/act/op/A)
+/datum/tgui_module/teleport_control/proc/ui_act_select_target(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
-	var/desc = A.answer.value
+	var/desc = text_or_null(A.answer.value)
 	if(!desc)
 		return OP_OK
-	var/list/L = teleport_targets()
+	var/list/L /*: list(text = /obj/item/implant/tracking|/obj/item/radio/beacon) */ = teleport_targets()
 	if(!L[desc])
 		return OP_OK
 	rel_set(src, nameof(src.locked), L[desc])
@@ -82,11 +82,11 @@ CAPABILITIES(/datum/tgui_module/teleport_control)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/teleport_control/proc/ui_act_test_fire(datum/act/op/A)
+/datum/tgui_module/teleport_control/proc/ui_act_test_fire(datum/act/op/A) as num
 	station()?.testfire()
 	return OP_OK
 
-/datum/tgui_module/teleport_control/proc/ui_act_toggle_on(datum/act/op/A)
+/datum/tgui_module/teleport_control/proc/ui_act_toggle_on(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!station())
 		return FALSE

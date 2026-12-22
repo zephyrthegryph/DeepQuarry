@@ -5,7 +5,7 @@
 	// Grouped effects adds itself to [var/sources] and destroys itself if one exists already, there are never actually multiple
 	status_type = STATUS_EFFECT_MULTIPLE
 	/// A list of all sources applying this status effect. Sources are a list of keys
-	var/list/sources
+	var/list/sources //: list(/datum)
 
 /datum/status_effect/grouped/on_creation(mob/living/new_owner, source, ...)
 	//Get our supplied arguments, without new_owner
@@ -29,7 +29,7 @@
  * Called after a source is added to the status effect,
  * this includes the first source added after creation.
  */
-/datum/status_effect/grouped/proc/source_added(source, ...)
+/datum/status_effect/grouped/proc/source_added(source, ...) as null
 	return
 
 /**
@@ -37,7 +37,7 @@
  * `removing` will be TRUE if this is the last source, which means
  * the effect will be deleted.
  */
-/datum/status_effect/grouped/proc/source_removed(source, removing)
+/datum/status_effect/grouped/proc/source_removed(source, removing as num) as null
 	return
 
 /datum/status_effect/grouped/before_remove(source)

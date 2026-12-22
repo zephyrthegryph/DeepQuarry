@@ -1,8 +1,8 @@
 // Robot module selection
 /datum/tgui_module/robot_ui_module
 	name = "Robot Module Configurator"
-	var/selected_module
-	var/new_name
+	var/selected_module //: text|null
+	var/new_name as text|null
 	var/datum/robot_sprite/sprite_datum
 
 CAPABILITIES(/datum/tgui_module/robot_ui_module)
@@ -28,7 +28,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 		R.selecting_module = TRUE
 
 /datum/tgui_module/robot_ui_module/ui_assets(mob/user)
-	var/list/our_assets = list()
+	var/list/our_assets /*: list(/datum/asset/spritesheet_batched/robot_icons) */ = list()
 	for(var/entry in GLOB.robot_sprite_sheets)
 		our_assets += GLOB.robot_sprite_sheets[entry]
 	return our_assets
@@ -48,8 +48,8 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 
 	var/mob/living/silicon/robot/R = host()
 
-	var/list/modules = list()
-	var/list/whitelisted = list()
+	var/list/modules /*: list(text) */ = list()
+	var/list/whitelisted /*: list(text) */ = list()
 	if(R.module)
 		modules = list(R.modtype)
 	else
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 			log_world("robot_ui_module: robot sprites are not initialized yet, but [R] has a module selected")
 			return data
 
-		var/list/module_sprites = SSrobot_sprites.get_module_sprites(shown_module, R)
+		var/list/module_sprites /*: list(/datum/robot_sprite) */ = SSrobot_sprites.get_module_sprites(shown_module, R)
 		if(!module_sprites || !module_sprites.len)
 			log_world("robot_ui_module: module [shown_module] has no sprite options for [R]")
 			return data
@@ -120,7 +120,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 
 	return data
 
-/datum/tgui_module/robot_ui_module/proc/ui_act_pick_module(datum/act/op/A, value)
+/datum/tgui_module/robot_ui_module/proc/ui_act_pick_module(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	if(R.module)
 		return FALSE
@@ -133,14 +133,14 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 	if(!SSrobot_sprites)
 		to_chat(R, span_warning("Robot Sprites have not been initialized yet. How are you choosing a sprite? Harass a coder."))
 		return FALSE
-	var/list/pickable_sprites = SSrobot_sprites.get_module_sprites(new_module, R)
+	var/list/pickable_sprites /*: list(/datum/robot_sprite) */ = SSrobot_sprites.get_module_sprites(new_module, R)
 	if(!length(pickable_sprites))
 		to_chat(R, span_warning("Your module appears to have no sprite options. Harass a coder."))
 		return FALSE
 	set_selected_module(new_module)
 	if(sprite_datum)
 		var/new_datum
-		var/list/module_sprites = SSrobot_sprites.get_module_sprites(selected_module, R)
+		var/list/module_sprites /*: list(/datum/robot_sprite) */ = SSrobot_sprites.get_module_sprites(selected_module, R)
 		for(var/datum/robot_sprite/S in module_sprites)
 			if(S.name == sprite_datum.name)
 				new_datum = S
@@ -148,19 +148,19 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 		set_sprite_datum(new_datum)
 	return TRUE
 
-/datum/tgui_module/robot_ui_module/proc/ui_act_pick_icon(datum/act/op/A, value)
+/datum/tgui_module/robot_ui_module/proc/ui_act_pick_icon(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	var/sprite = value
 	if(!sprite)
 		return FALSE
-	var/list/module_sprites = SSrobot_sprites.get_module_sprites(selected_module, R)
+	var/list/module_sprites /*: list(/datum/robot_sprite) */ = SSrobot_sprites.get_module_sprites(selected_module, R)
 	for(var/datum/robot_sprite/S in module_sprites)
 		if(S.name == sprite)
 			set_sprite_datum(S)
 			break
 	return TRUE
 
-/datum/tgui_module/robot_ui_module/proc/ui_act_rename(datum/act/op/A, value)
+/datum/tgui_module/robot_ui_module/proc/ui_act_rename(datum/act/op/A, value as text) as num
 	var/mob/living/silicon/robot/R = host()
 	var/name = value
 	if(name)
@@ -168,7 +168,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 		R.set_sprite_name(new_name)
 	return TRUE
 
-/datum/tgui_module/robot_ui_module/proc/ui_act_confirm(datum/act/op/A)
+/datum/tgui_module/robot_ui_module/proc/ui_act_confirm(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = host()
 	if(!sprite_datum || !selected_module)
 		return TRUE
@@ -179,15 +179,15 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 	close_ui()
 	return TRUE
 
-/mob/living/silicon/robot/proc/apply_name(new_name)
+/mob/living/silicon/robot/proc/apply_name(new_name as text) as null
 	if(!custom_name)
 		if (new_name)
 			set_custom_name(new_name)
 			set_sprite_name(new_name)
 
-/mob/living/silicon/robot/proc/apply_module(datum/robot_sprite/new_datum, new_module)
+/mob/living/silicon/robot/proc/apply_module(datum/robot_sprite/new_datum, new_module as text) as null
 	icon_selected = TRUE
-	var/module_type = GLOB.robot_modules[new_module]
+	var/module_type /*: path /obj/item/robot_module */ = GLOB.robot_modules[new_module]
 	if(modtype != new_module || !module)
 		rel_clear(src, nameof(module))
 		set_modtype(new_module)
@@ -201,7 +201,7 @@ CAPABILITIES(/datum/tgui_module/robot_ui_module)
 	if(!istype(src,/mob/living/silicon/robot/drone))
 		set_sprite_type(sprite_datum.name)
 
-/mob/living/silicon/robot/proc/transform_module()
+/mob/living/silicon/robot/proc/transform_module() as null
 	resize(size_multiplier, animate = FALSE) //Gets the size down to a normal size.
 	transform_with_anim()
 	var/tempheight = vis_height

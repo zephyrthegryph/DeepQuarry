@@ -105,7 +105,8 @@ describe('panel search', () => {
 
   it('finds verbs and Menu items, says where each lives, prefix first', async () => {
     const { searchAll, initialState } = await import('./store');
-    const { MENU_SECTIONS } = await import('./menu');
+    const { menuSections } = await import('./menu');
+    const MENU_SECTIONS = menuSections(['observe']);
     const state = {
       ...initialState(),
       verbs: [

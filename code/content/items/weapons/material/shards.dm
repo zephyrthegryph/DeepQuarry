@@ -13,7 +13,7 @@
 	unbreakable = 1 //It's already broken.
 	drops_debris = 0
 
-/obj/item/material/shard/set_material(new_material)
+/obj/item/material/shard/set_material(new_material as text)
 	..(new_material)
 	if(!istype(material))
 		return
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/material/shard)
 	configure(item_combat(sharp = TRUE, edge = TRUE, attack_verbs = list("stabbed", "slashed", "sliced", "cut")))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
-/obj/item/material/shard/proc/welder_used(datum/act/op/A)
+/obj/item/material/shard/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!material.shard_can_repair)
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/material/shard)
 		product_material.place_sheet(product_location, 1)
 	return OP_OK
 
-/obj/item/material/shard/afterattack(atom/target, mob/living/carbon/human/user as mob, proximity)
+/obj/item/material/shard/afterattack(atom/target, mob/living/carbon/human/user as mob, proximity as num)
 	if(!proximity)
 		return
 	var/active_hand //hand the shard is in
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/material/shard)
 	var/break_damage = 4
 	var/light_glove_d = rand(2, 4)
 	var/no_glove_d = rand(4, 6)
-	var/static/list/forbidden_gloves = list(
+	var/static/list/forbidden_gloves /*: list(path) */ = list(
 			/obj/item/clothing/gloves/sterile
 		)
 
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/item/material/shard)
 
 			to_chat(H, span_danger("You step on \the [src]!"), type = MESSAGE_TYPE_WARNING)
 
-			var/list/check = list(BP_L_FOOT, BP_R_FOOT)
+			var/list/check /*: list(text) */ = list(BP_L_FOOT, BP_R_FOOT)
 			while(check.len)
 				var/picked = pick(check)
 				var/obj/item/organ/external/affecting = H.get_organ(picked)

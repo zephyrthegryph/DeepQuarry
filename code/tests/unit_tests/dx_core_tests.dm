@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------- fixtures
 
 /datum/capability/dx_test
-	var/label
+	var/label //: text|null
 
 /datum/capability/dx_test/examine(atom/holder, mob/user)
 	return list(label)
@@ -17,14 +17,14 @@
 /datum/capability/dx_test/b
 /datum/capability/dx_test/c
 
-/proc/dx_test_cap(path, label)
+/proc/dx_test_cap(path /*: path */, label as text) as /datum/capability/dx_test
 	var/datum/capability/dx_test/C = new path
 	C.label = label
 	C.layer_name = "[label]_layer"
 	return C
 
 /datum/dx_core_child
-	var/level = 0
+	var/level = 0 as num
 
 /// A child with work of its own: a derived value it keeps from its level, so a change to the level gives its refresh something to do.
 /datum/dx_core_child/derives
@@ -38,7 +38,7 @@
 	. = ..()
 	. += derive(nameof(doubled), nameof(level))
 
-/datum/dx_core_child/derives/proc/derive_doubled()
+/datum/dx_core_child/derives/proc/derive_doubled() as num
 	return level * 2
 
 
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 	owns_one(nameof(child))
 
 
-/obj/cap_fixture/dx_core/declared_capabilities(list/into)
+/obj/cap_fixture/dx_core/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += dx_test_cap(/datum/capability/dx_test/a, "alpha")
 	into += dx_test_cap(/datum/capability/dx_test/b, "beta")
@@ -75,20 +75,20 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 	if(!power_level)
 		. += /obj/cap_fixture/dx_core/verb/dx_secret
 
-/obj/cap_fixture/dx_core/on_state_changed(bits)
+/obj/cap_fixture/dx_core/on_state_changed(bits as num)
 	state_changes++
 	last_bits = bits
 
-/obj/cap_fixture/dx_core/verb/dx_secret()
+/obj/cap_fixture/dx_core/verb/dx_secret() as null
 	set name = "DX Secret"
 	set src in view(1)
 
-/obj/cap_fixture/dx_core/proc/dx_sleepy(mob/user)
+/obj/cap_fixture/dx_core/proc/dx_sleepy(mob/user) as num
 	sleep(1)
 	slept_done = TRUE
 	return TRUE
 
-/obj/cap_fixture/dx_core/child/declared_capabilities(list/into)
+/obj/cap_fixture/dx_core/child/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	var/list/kept = without(into, /datum/capability/dx_test/a)
 	into.Cut()
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 /// A capability that draws the holder's child (H2: the owner is marked for that child's changes).
 /datum/capability/dx_test/draws_child
 
-/obj/cap_fixture/dx_core/drawer/declared_capabilities(list/into)
+/obj/cap_fixture/dx_core/drawer/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	var/datum/capability/dx_test/draws_child/C = dx_test_cap(/datum/capability/dx_test/draws_child, "drawer")
 	C.draws_var = nameof(/obj/cap_fixture/dx_core::child)
@@ -341,7 +341,7 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 
 /datum/unit_test/engine/dx_core_timed_set
 
-/datum/unit_test/engine/dx_core_timed_set/run_engine(list/made)
+/datum/unit_test/engine/dx_core_timed_set/run_engine(list/made /*: list(/datum) */)
 	var/obj/cap_fixture/dx_core/F = new
 	made += F
 	refresh_flush()
@@ -433,7 +433,7 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 /// M5: a var written through its setter while a timed revert is pending keeps the newer value.
 /datum/unit_test/engine/dx_core_timed_newer_write_wins
 
-/datum/unit_test/engine/dx_core_timed_newer_write_wins/run_engine(list/made)
+/datum/unit_test/engine/dx_core_timed_newer_write_wins/run_engine(list/made /*: list(/datum) */)
 	var/obj/cap_fixture/dx_core/F = new
 	made += F
 	timed_set(F, nameof(F.power_level), 7, for_time = 1 SECONDS)
@@ -454,7 +454,7 @@ CAPABILITIES(/obj/cap_fixture/dx_core)
 	ask_close(ctx)
 
 /// A tgui window on `host` for a test, interactive, with no client behind it.
-/proc/ui_test_window(datum/host)
+/proc/ui_test_window(datum/host) as /datum/tgui
 	var/datum/tgui/ui = new(null, host, "UiTest")
 	ui.status = STATUS_INTERACTIVE
 	return ui

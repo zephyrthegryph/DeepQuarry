@@ -9,11 +9,11 @@
 	icon_screen = "dna"
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
 	var/obj/machinery/dna_scannernew/scanner //Linked scanner. For scanning.
-	var/list/pods = null //Linked cloning pods.
-	var/list/temp = null
-	var/list/scantemp = null
+	var/list/pods = null /* Linked cloning pods. */ //: list(/obj/machinery/clonepod)
+	var/list/temp = null //: list(text = text)
+	var/list/scantemp = null //: list(text = text)
 	var/menu = MENU_MAIN as num //Which menu screen to display
-	var/list/records = null
+	var/list/records = null //: list(/datum/transhuman/body_record)
 	var/datum/transhuman/body_record/active_BR
 	/// A record loaded from a disk: the console is its only holder, so it owns it (active_BR is a handle).
 	var/datum/transhuman/body_record/loaded_BR
@@ -62,17 +62,17 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 // Linked pods (two-sided with each pod's connected; a pod leaves when either end dies).
 
 
-/obj/machinery/computer/cloning/proc/prepare_scan_modules()
+/obj/machinery/computer/cloning/proc/prepare_scan_modules() as null
 	set_scan_temp("Scanner ready.", "good")
 	updatemodules()
 
 /obj/machinery/computer/cloning/var/autoprocess = 0 as num
 // its linked cloners are released.
-/obj/machinery/computer/cloning/on_destroy(force)
+/obj/machinery/computer/cloning/on_destroy(force as num)
 	releasecloner()
 	..()
 
-/obj/machinery/computer/cloning/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/cloning/proc/work_step(datum/act/timer/A) as null
 	if(!scanner() || !length(pods) || power_lost())
 		return
 
@@ -89,14 +89,14 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 					if(pod.growclone(BR))
 						own_move(BR, pod, nameof(pod.growing_record))
 
-/obj/machinery/computer/cloning/proc/updatemodules()
+/obj/machinery/computer/cloning/proc/updatemodules() as null
 	rel_set(src, nameof(scanner), findscanner())
 	releasecloner()
 	findcloner()
 	if(!selected_pod() && length(pods))
 		rel_set(src, nameof(selected_pod), pods[1])
 
-/obj/machinery/computer/cloning/proc/findscanner()
+/obj/machinery/computer/cloning/proc/findscanner() as /obj/machinery/dna_scannernew
 	var/obj/machinery/dna_scannernew/scannerf = null
 
 	//Try to find scanner on adjacent tiles first
@@ -112,12 +112,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 
 	return null
 
-/obj/machinery/computer/cloning/proc/releasecloner()
+/obj/machinery/computer/cloning/proc/releasecloner() as null
 	for(var/obj/machinery/clonepod/P in pods)
 		P.name = initial(P.name)
 	rel_clear(src, nameof(pods))
 
-/obj/machinery/computer/cloning/proc/findcloner()
+/obj/machinery/computer/cloning/proc/findcloner() as null
 	var/num = 1
 	for(var/obj/machinery/clonepod/P in get_area(src))
 		if(!P.connected())
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 			P.name = "[initial(P.name)] #[num++]"
 
 /// Old attackby.
-/obj/machinery/computer/cloning/proc/cloning_console_interaction_item(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/cloning_console_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W, /obj/item/disk/body_record)) //Traitgenes Storing the entire body record
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		SStgui.update_uis(src)
 	return TRUE
 
-/obj/machinery/computer/cloning/proc/multitool_used(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!istype(tool, /obj/item/multitool))
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	return OP_OK
 
 /// Old attack_hand (it never reached the machinery gate).
-/obj/machinery/computer/cloning/proc/cloning_console_interaction_hand(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/cloning_console_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	data["numberofpods"] = length(pods)
 
 	var/canpodautoprocess = 0
-	var/list/tempods = list()
+	var/list/tempods /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/clonepod/pod in pods)
 		if(pod.efficiency > 5)
 			canpodautoprocess = 1
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	data["occupant"] = !!scanner()?.get_occupant()
 	data["locked"] = !!scanner()?.locked
 	data["selected_pod"] = handle_of(selected_pod())
-	var/list/temprecords = list()
+	var/list/temprecords /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/transhuman/body_record/BR in records)
 		var tempRealName = BR.mydna.dna.real_name
 		temprecords.Add(list(list("record" = handle_of(BR), "realname" = sanitize(tempRealName))))
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 
 	return data
 
-/obj/machinery/computer/cloning/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_scan(datum/act/op/A) as num
 	. = TRUE
 	var/mob/living/carbon/human/scanner_occupant = scanner()?.get_occupant()
 	if(!scanner() || !scanner_occupant || loading)
@@ -241,12 +241,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	after(src, 2 SECONDS, PROC_REF(delayed_scan), with = list(scanner_occupant))
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_autoprocess(datum/act/op/A, on)
+/obj/machinery/computer/cloning/proc/ui_act_autoprocess(datum/act/op/A, on as num) as num
 	. = TRUE
 	set_autoprocess(on > 0)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_lock(datum/act/op/A) as num
 	. = TRUE
 	var/mob/living/carbon/human/scanner_occupant = scanner()?.get_occupant()
 	if(isnull(scanner()) || !scanner_occupant) //No locking an open scanner.
@@ -255,10 +255,10 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	add_fingerprint(A.actor)
 
 /// The record in this console's own list that a handle names.
-/obj/machinery/computer/cloning/proc/record_of(ref)
+/obj/machinery/computer/cloning/proc/record_of(ref as num|text) as /datum
 	return ui_member(ref, records, /datum/transhuman/body_record)
 
-/obj/machinery/computer/cloning/proc/ui_act_view_rec(datum/act/op/A, ref)
+/obj/machinery/computer/cloning/proc/ui_act_view_rec(datum/act/op/A, ref as text) as num
 	. = TRUE
 	var/datum/transhuman/body_record/record = record_of(ref)
 	if(!record)
@@ -285,11 +285,11 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		show_temp("Error: Record missing.", "danger")
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/has_active_record(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/has_active_record(datum/act/op/A) /*returns: path*/
 	return active_BR ? null : MSG(req_failed)
 
 /// The record is deleted when the confirmation is answered with Delete by someone holding an ID with access.
-/obj/machinery/computer/cloning/proc/ui_act_del_rec(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_del_rec(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	add_fingerprint(user)
@@ -310,7 +310,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	else
 		show_temp("Access denied.", "danger")
 
-/obj/machinery/computer/cloning/proc/ui_act_disk(datum/act/op/A, option)
+/obj/machinery/computer/cloning/proc/ui_act_disk(datum/act/op/A, option as text) as num
 	. = TRUE
 	if(!length(option))
 		return
@@ -341,12 +341,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 				rel_take(src, nameof(/obj/machinery/computer/cloning::diskette))
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_refresh(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_refresh(datum/act/op/A) as num
 	. = TRUE
 	SStgui.update_uis(src)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_selectpod(datum/act/op/A, ref)
+/obj/machinery/computer/cloning/proc/ui_act_selectpod(datum/act/op/A, ref as text) as num
 	. = TRUE
 	var/obj/machinery/clonepod/selected = ui_token(ref, null, /obj/machinery/clonepod)
 	if(!selected)
@@ -355,7 +355,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		rel_set(src, nameof(/obj/machinery/computer/cloning::selected_pod), selected)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_clone(datum/act/op/A, ref)
+/obj/machinery/computer/cloning/proc/ui_act_clone(datum/act/op/A, ref as text) as num
 	. = TRUE
 	var/datum/transhuman/body_record/C = record_of(ref)
 	if(!C)
@@ -392,12 +392,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		show_temp("Error: Data corruption.", "danger")
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_menu(datum/act/op/A, num_arg)
+/obj/machinery/computer/cloning/proc/ui_act_menu(datum/act/op/A, num_arg as num) as num
 	. = TRUE
 	set_menu(num_arg)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_toggle_mode(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_toggle_mode(datum/act/op/A) as num
 	. = TRUE
 	if(loading)
 		return
@@ -407,7 +407,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 		set_scan_mode(FALSE)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_eject(datum/act/op/A) as num
 	. = TRUE
 	if(A.actor.incapacitated() || !scanner() || loading)
 		return
@@ -415,12 +415,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	scanner().add_fingerprint(A.actor)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/computer/cloning/proc/ui_act_cleartemp(datum/act/op/A) as num
 	. = TRUE
 	set_temp(null)
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/cloning/proc/scan_mob(mob/living/carbon/human/subject as mob, scan_brain = 0)
+/obj/machinery/computer/cloning/proc/scan_mob(mob/living/carbon/human/subject as mob, scan_brain = 0 as num) as null
 	if(power_lost())
 		return
 	if((scanner().power_lost() || scanner().broken_now()))
@@ -430,12 +430,10 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	if(isnull(subject) || (!(ishuman(subject))) || (!subject.dna))
 		if(isalien(subject))
 			set_scan_temp("Genaprawns are not scannable.", "bad")
-			SStgui.update_uis(src)
 			return
 		// can add more conditions for specific non-human messages here
 		else
 			set_scan_temp("Subject species is not scannable.", "bad")
-			SStgui.update_uis(src)
 			return
 	if(!subject.has_brain())
 		if(ishuman(subject))
@@ -444,30 +442,24 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 				set_scan_temp("No brain detected in subject.", "bad")
 		else
 			set_scan_temp("No brain detected in subject.", "bad")
-		SStgui.update_uis(src)
 		return
 	if(STATE_GET(subject, mob_misc, suiciding))
 		set_scan_temp("Subject has committed suicide and is not scannable.", "bad")
-		SStgui.update_uis(src)
 		return
 	if((!subject.ckey) || (!subject.client))
 		set_scan_temp("Subject's brain is not responding. Further attempts after a short delay may succeed.", "bad")
-		SStgui.update_uis(src)
 		return
 	if((subject.has_mutation(NOCLONE)))
 		set_scan_temp("Subject has incompatible genetic mutations.", "bad")
-		SStgui.update_uis(src)
 		return
 	if(!isnull(find_record(subject.ckey)))
 		set_scan_temp("Subject already in database.")
-		SStgui.update_uis(src)
 		return
 
 	for(var/obj/machinery/clonepod/pod in pods)
 		var/mob/living/occupant = pod.get_occupant()
 		if(occupant && occupant.mind == subject.mind)
 			set_scan_temp("Subject already getting cloned.")
-			SStgui.update_uis(src)
 			return
 
 	subject.dna.check_integrity()
@@ -491,7 +483,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 	SStgui.update_uis(src)
 
 //Find a specific record by key.
-/obj/machinery/computer/cloning/proc/find_record(find_key)
+/obj/machinery/computer/cloning/proc/find_record(find_key as text) as /datum/transhuman/body_record
 	var/selected_record = null
 	for(var/datum/transhuman/body_record/BR in records)
 		if(BR.mydna.ckey == find_key)
@@ -499,10 +491,10 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 			break
 	return selected_record
 
-/obj/machinery/computer/cloning/proc/can_autoprocess()
+/obj/machinery/computer/cloning/proc/can_autoprocess() as num
 	return (scanner() && scanner().scan_level > 2)
 
-/obj/machinery/computer/cloning/proc/can_brainscan()
+/obj/machinery/computer/cloning/proc/can_brainscan() as num
 	return (scanner() && scanner().scan_level > 3)
 
 /**
@@ -512,7 +504,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
  * * text - Text to display, null/empty to clear the message from the UI
  * * style - The style of the message: (color name), info, success, warning, danger
  */
-/obj/machinery/computer/cloning/proc/show_temp(text = "", style = "info", update_now = FALSE)
+/obj/machinery/computer/cloning/proc/show_temp(text = "" as text, style = "info" as text, update_now = FALSE as num) as null
 	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
@@ -524,7 +516,7 @@ CAPABILITIES(/obj/machinery/computer/cloning)
  * * text - Text to display, null/empty to clear the message from the UI
  * * color - The color of the message: (color name)
  */
-/obj/machinery/computer/cloning/proc/set_scan_temp(text = "", color = "", update_now = FALSE)
+/obj/machinery/computer/cloning/proc/set_scan_temp(text = "" as text, color = "" as text, update_now = FALSE as num) as null
 	set_scantemp(list(text = text, color = color))
 	if(update_now)
 		SStgui.update_uis(src)
@@ -532,13 +524,12 @@ CAPABILITIES(/obj/machinery/computer/cloning)
 #undef MENU_MAIN
 #undef MENU_RECORDS
 
-/obj/machinery/computer/cloning/proc/delayed_scan(mob/living/carbon/human/scanner_occupant)
+/obj/machinery/computer/cloning/proc/delayed_scan(mob/living/carbon/human/scanner_occupant) as null
 	if(can_brainscan() && scan_mode)
 		scan_mob(scanner_occupant, scan_brain = TRUE)
 	else
 		scan_mob(scanner_occupant)
 	set_loading(FALSE)
-	SStgui.update_uis(src)
 
 /// Whether its work starts at initialization (started_work(starts =)).
 /obj/machinery/computer/cloning/step_start_condition()

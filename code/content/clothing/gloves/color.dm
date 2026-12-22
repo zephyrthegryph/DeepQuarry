@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/clothing/gloves/fyellow)
 	after_init(0, then(PROC_REF(roll_insulation)))
 
 /// How well these gloves insulate: a value between 0 and 0.75, in 5% steps, rolled once made.
-/obj/item/clothing/gloves/fyellow/proc/roll_insulation(datum/act/timer/A)
+/obj/item/clothing/gloves/fyellow/proc/roll_insulation(datum/act/timer/A) as null
 	set_siemens_coefficient(rand(0, 15) * 0.05)
 
 /obj/item/clothing/gloves/black

@@ -34,15 +34,15 @@
 	var/losses = 0 as num // ...And their loss count in combat
 
 /// The box art's blurb around the toy's own description (derives(), at init).
-/obj/item/toy/mecha/proc/boxed_desc()
+/obj/item/toy/mecha/proc/boxed_desc() as text
 	return "Mini-Mecha action figure! Collect them all! Attack your friends or another mech with one to initiate epic mech combat! [desc]."
 
 /// A toy starts a battle at full health (derives(), at init).
-/obj/item/toy/mecha/proc/full_combat_health()
+/obj/item/toy/mecha/proc/full_combat_health() as num
 	return max_combat_health
 
 /// What examining says its special move does: its kind, or for a special kind the toy's own message.
-/obj/item/toy/mecha/proc/special_attack_description()
+/obj/item/toy/mecha/proc/special_attack_description() as text
 	switch(special_attack_type)
 		if(SPECIAL_ATTACK_DAMAGE)
 			return "an aggressive move, which deals bonus damage."
@@ -54,8 +54,8 @@
 			return "a special move, which [special_attack_type_message]"
 	return "a mystery move, even I don't know."
 
-/obj/item/toy/mecha/proc/in_range(source, user) // Modify our in_range proc specifically for mech battles!
-	if(get_dist(source, user) <= 2)
+/obj/item/toy/mecha/proc/in_range(atom/source, atom/user) as num // Modify our in_range proc specifically for mech battles!
+	if(exterior_dist(source, user) <= 2)
 		return 1
 
 	return 0 //not in range and not telekinetic
@@ -74,7 +74,7 @@
  * * opponent - (optional) the defender controller in the battle, for PvP
  */
 
-/obj/item/toy/mecha/proc/combat_can_continue(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent)
+/obj/item/toy/mecha/proc/combat_can_continue(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent) as num
 	if(!attacker_controller) // If the attacker for whatever reason is null, don't continue.
 		return FALSE
 
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 	derives(nameof(combat_health), PROC_REF(full_combat_health))
 
 /// Old attack_self.
-/obj/item/toy/mecha/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/mecha/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, timer))
 		to_chat(user, span_notice("You play with [src]."))
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 	return OP_OK
 
 /// Picking up a toy mech plays with it once it's in hand.
-/obj/item/toy/mecha/proc/mecha_toy_pick_up(datum/act/op/A)
+/obj/item/toy/mecha/proc/mecha_toy_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	pick_up_by_hand(user)
 	if(loc == user)
@@ -150,8 +150,8 @@ CAPABILITIES(/obj/item/toy/mecha)
  * If you attack a mech with a mech, initiate combat between them
  */
 /// Old attackby.
-/obj/item/toy/mecha/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/toy/mecha/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/toy/mecha/M = A.held
 	if(check_battle_start(user, M))
 		mecha_brawl(M, user)
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 /**
  * Attack is called from the user's toy, aimed at target(another human), checking for target's toy.
  */
-/obj/item/toy/mecha/attack(mob/living/target, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/toy/mecha/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(target == user)
 		to_chat(user, span_notice("Target another toy mech if you want to start a battle with yourself."))
 		return ITEM_INTERACT_FAILURE
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 /**
  * Old attack_tk - Sorry, you have to be face to face to initiate a battle, it's good sportsmanship
  */
-/obj/item/toy/mecha/proc/interaction_tk(datum/act/op/A)
+/obj/item/toy/mecha/proc/interaction_tk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, timer))
 		to_chat(user, span_notice("You telekinetically play with [src]."))
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/toy/mecha)
  * Arguments:
  * * user - the user wanting to do battle
  */
-/obj/item/toy/mecha/proc/withdraw_offer(mob/living/carbon/user)
+/obj/item/toy/mecha/proc/withdraw_offer(mob/living/carbon/user) as null
 	if(wants_to_battle)
 		wants_to_battle = FALSE
 		to_chat(user, span_notice("You get the feeling they don't want to battle."))
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/toy/mecha)
  * * attacker_controller - the user, the one who is holding the toys / controlling the fight
  * * opponent - optional arg used in Mech PvP battles: the other person who is taking part in the fight (controls src)
  */
-/obj/item/toy/mecha/proc/mecha_brawl(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent)
+/obj/item/toy/mecha/proc/mecha_brawl(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent) as null
 	//A GOOD DAY FOR A SWELL BATTLE!
 	act_message(attacker_controller, src, MSG_SELF(span_danger(" You collide [attacker] into %T%, sparking a fierce battle! ")), \
 		MSG_OTHERS(span_danger(" %U% collides [attacker] with %T%! Looks like they're preparing for a brawl! ")), \
@@ -256,14 +256,14 @@ CAPABILITIES(/obj/item/toy/mecha)
 	after(src, 1 SECOND, PROC_REF(brawl_round), with = list(attacker, attacker_controller, opponent, 0), keeps_dead = TRUE)
 
 /// Checks the fighters, then half a second later the next exchange lands.
-/obj/item/toy/mecha/proc/brawl_round(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent, battle_length)
+/obj/item/toy/mecha/proc/brawl_round(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent, battle_length as num) as null
 	//--THE BATTLE BEGINS--
 	if(!QDELETED(attacker) && combat_health > 0 && attacker.combat_health > 0 && battle_length < MAX_BATTLE_LENGTH && combat_can_continue(attacker, attacker_controller, opponent))
 		after(src, 0.5 SECONDS, PROC_REF(brawl_exchange), with = list(attacker, attacker_controller, opponent, battle_length), keeps_dead = TRUE)
 		return
 	brawl_end(attacker, attacker_controller, opponent)
 
-/obj/item/toy/mecha/proc/brawl_exchange(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent, battle_length)
+/obj/item/toy/mecha/proc/brawl_exchange(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent, battle_length) as null
 	if(QDELETED(attacker))
 		brawl_end(attacker, attacker_controller, opponent)
 		return
@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 
 	after(src, 0.5 SECONDS, PROC_REF(brawl_round), with = list(attacker, attacker_controller, opponent, battle_length + 1), keeps_dead = TRUE)
 
-/obj/item/toy/mecha/proc/brawl_end(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent)
+/obj/item/toy/mecha/proc/brawl_end(obj/item/toy/mecha/attacker, mob/living/carbon/attacker_controller, mob/living/carbon/opponent) as null
 	if(QDELETED(attacker))
 		in_combat = FALSE
 		set_combat_health(max_combat_health)
@@ -366,7 +366,7 @@ CAPABILITIES(/obj/item/toy/mecha)
 	var/mob/living/carbon/src_controller = (opponent)? opponent : attacker_controller
 
 	/// Lines chosen for the winning mech
-	var/list/winlines = list("YOU'RE NOTHING BUT SCRAP!", "I'LL YIELD TO NONE!", "GLORY IS MINE!", "AN EASY FIGHT.", "YOU SHOULD HAVE NEVER FACED ME.", "ROCKED AND SOCKED.")
+	var/list/winlines /*: list(text) */ = list("YOU'RE NOTHING BUT SCRAP!", "I'LL YIELD TO NONE!", "GLORY IS MINE!", "AN EASY FIGHT.", "YOU SHOULD HAVE NEVER FACED ME.", "ROCKED AND SOCKED.")
 
 	if(attacker.combat_health <= 0 && combat_health <= 0) //both lose
 		play_sfx(src, SFX_MACHINES_WARNING_BUZZER, 0.4, vary = TRUE)
@@ -414,7 +414,7 @@ CAPABILITIES(/obj/item/toy/mecha)
  * * attacker: optional arg for checking two mechs at once
  * * target: optional arg used in Mech PvP battles (if used, attacker is target's toy)
  */
-/obj/item/toy/mecha/proc/check_battle_start(mob/living/carbon/user, obj/item/toy/mecha/attacker, mob/living/carbon/target)
+/obj/item/toy/mecha/proc/check_battle_start(mob/living/carbon/user, obj/item/toy/mecha/attacker, mob/living/carbon/target) as num
 	if(attacker && attacker.in_combat)
 		to_chat(user, span_notice("[target ? target.p_their() : "Your" ] [attacker.name] is in combat."))
 		if(target)
@@ -445,7 +445,7 @@ CAPABILITIES(/obj/item/toy/mecha)
  * Arguments:
  * * victim - the toy being hit by the special move
  */
-/obj/item/toy/mecha/proc/special_attack_move(obj/item/toy/mecha/victim)
+/obj/item/toy/mecha/proc/special_attack_move(obj/item/toy/mecha/victim) as null
 	visible_message(special_attack_cry + "!!")
 
 	special_attack_charged = FALSE
@@ -474,7 +474,7 @@ CAPABILITIES(/obj/item/toy/mecha)
  * Arguments:
  * * victim - the toy being hit by the super special move (doesn't necessarily need to be used)
  */
-/obj/item/toy/mecha/proc/super_special_attack(obj/item/toy/mecha/victim)
+/obj/item/toy/mecha/proc/super_special_attack(obj/item/toy/mecha/victim) as null
 	visible_message(span_notice(" [src] does a cool flip."))
 
 /obj/random/mech_toy

@@ -66,7 +66,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	projectiletype = /obj/item/projectile/bullet/astral_blade
 	specialattackprojectile = /obj/item/projectile/bullet/astral_blade
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/sec_core/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/sec_core/do_special_attack(atom/A, stance as num|text)
 	switch(attackcycle)
 		if(1)
 			attackcycle = 0
@@ -115,7 +115,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	icon_living = "engi_core"
 	specialattackprojectile = /obj/item/projectile/energy/agate_lighting
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/engi_core/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/engi_core/do_special_attack(atom/A, stance as num|text)
 	switch(attackcycle)
 		if(1)
 			attackcycle = 0
@@ -152,7 +152,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	icon_living = "final_core"
 	endurance = 4200
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/ark_core/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/ai_cores/ark_core/do_special_attack(atom/A, stance as num|text)
 	switch(attackcycle)
 		if(1)
 			specialattackprojectile = /obj/item/projectile/energy/eclipse_boss/tyrjavelin
@@ -222,18 +222,18 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(spawn_antlings)))
 	op("tyrian_slime_item", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(tyrian_slime_interaction_item)))
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/proc/spawn_antlings(datum/act/A)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/proc/spawn_antlings(datum/act/A) as null
 	for(var/i =1 to 4)
 		new /obj/effect/spider/spiderling/antling/created(src.loc)
 
 /// Old attackby: spawns antlings, then the normal handling.
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/proc/tyrian_slime_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/proc/tyrian_slime_interaction_item(datum/act/op/A) as num
 	. = OP_OK
 	for(var/i =1 to 4)
 		new /obj/effect/spider/spiderling/antling/created(src.loc)
 	return OP_DECLINE
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/slime/do_special_attack(atom/A, stance as num|text)
 	for(var/i =1 to 4)
 		new /obj/effect/spider/spiderling/antling/created(src.loc)
 
@@ -265,7 +265,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 			visible_message(span_boldwarning(span_orange("The shield reactivates!!.")))
 			set_icon_state("UPshield_boss")
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/barrier/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirments/barrier/do_special_attack(atom/A, stance as num|text)
 	rng_cycle = rand(1,4)
 	switch(attackcycle)
 		if(1)
@@ -309,8 +309,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/tyrbosses/expirment
 CAPABILITY(/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss, reflects(list(/obj/item/projectile), chance_proc = PROC_REF(current_parry_chance)))
 
 /// reflects()'s chance: the boss parries with its current parry_chance.
-/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/proc/current_parry_chance()
+/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/proc/current_parry_chance() as num
 	return parry_chance
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/tankyboss/crystal_boss/do_special_attack(atom/A, stance as num|text)
 	after(src, 0.5 SECONDS, PROC_REF(bomb_chaos), with = list(A, 4))

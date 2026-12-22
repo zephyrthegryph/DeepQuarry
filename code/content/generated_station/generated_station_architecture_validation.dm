@@ -24,23 +24,23 @@
 	var/repeated_door_interval_ratio = 0 as num
 	var/structural_signature as text|null
 
-/datum/generated_station_architecture_metrics/proc/summary()
+/datum/generated_station_architecture_metrics/proc/summary() as text
 	return "room shapes [unique_room_shapes]/[module_count] unique (largest family [round(identical_room_shape_ratio * 100, 0.1)]%); longest hall [longest_straight_hall]; junctions [circulation_junction_count]; loop rank [circulation_loop_rank]; direct frontage [round(direct_main_hall_room_ratio * 100, 0.1)]%; repeated door interval [round(repeated_door_interval_ratio * 100, 0.1)]%"
 
 /// Computes topology and repetition metrics without deciding their severity.
 /datum/generated_station_materialization/proc/architecture_metrics() as /datum/generated_station_architecture_metrics
 	var/datum/generated_station_architecture_metrics/metrics = new
 	var/list/shape_counts = list()
-	var/list/shape_signature = list()
+	var/list/shape_signature /*: list(text) */ = list()
 	for(var/datum/generated_station_module/module in modules)
 		var/room_width = module.width()
 		var/room_height = module.height()
 		// Bounding dimensions plus area incorrectly called distinct notched and
 		// stepped rooms "identical." Compare the complete normalized footprint so
 		// this gate measures repeated architecture rather than equal floor area.
-		var/list/normalized_footprint = list()
+		var/list/normalized_footprint /*: list(text) */ = list()
 		for(var/key in module.footprint)
-			var/list/parts = splittext(key, ",")
+			var/list/parts /*: list(text) */ = splittext(key, ",")
 			normalized_footprint += "[text2num(parts[1]) - module.x1],[text2num(parts[2]) - module.y1]"
 		sortTim(normalized_footprint, GLOBAL_PROC_REF(cmp_text_asc))
 		var/shape_key = "[room_width]x[room_height]:[jointext(normalized_footprint, ";")]"
@@ -48,11 +48,11 @@
 		metrics.module_count++
 	for(var/shape_key in shape_counts)
 		metrics.unique_room_shapes++
-		metrics.largest_identical_room_shape_count = max(metrics.largest_identical_room_shape_count, shape_counts[shape_key])
+		metrics.largest_identical_room_shape_count = max(metrics.largest_identical_room_shape_count, num_or_null(shape_counts[shape_key]))
 		shape_signature += "[shape_key]=[shape_counts[shape_key]]"
 	metrics.identical_room_shape_ratio = metrics.largest_identical_room_shape_count / max(1, metrics.module_count)
 
-	var/list/transit_floors = list()
+	var/list/transit_floors /*: list(/turf/simulated/floor = num) */ = list()
 	for(var/turf/simulated/floor/T in transit_area())
 		transit_floors[T] = TRUE
 	var/edge_count = 0
@@ -130,7 +130,7 @@
 				aligned_interval_counts["[interval]"] = (aligned_interval_counts["[interval]"] || 0) + 1
 	var/dominant_interval_count = 0
 	for(var/interval_key in aligned_interval_counts)
-		dominant_interval_count = max(dominant_interval_count, aligned_interval_counts[interval_key])
+		dominant_interval_count = max(dominant_interval_count, num_or_null(aligned_interval_counts[interval_key]))
 	metrics.direct_main_hall_room_ratio = direct_room_count / max(1, metrics.module_count)
 	metrics.aligned_door_pair_count = aligned_door_pairs
 	metrics.repeated_door_interval_ratio = dominant_interval_count / max(1, aligned_door_pairs)
@@ -138,7 +138,7 @@
 	return metrics
 
 /// Applies deliberately falsifiable aesthetic limits after metrics are computed.
-/proc/generated_station_validate_aesthetic_metrics(datum/generated_station_architecture_metrics/metrics, datum/generated_station_validation_result/validation, subject_id)
+/proc/generated_station_validate_aesthetic_metrics(datum/generated_station_architecture_metrics/metrics, datum/generated_station_validation_result/validation, subject_id as text) as null
 	if(metrics.module_count >= 8 && metrics.identical_room_shape_ratio > GENERATED_STATION_MAX_IDENTICAL_ROOM_SHAPE_RATIO)
 		validation.add(GENERATED_STATION_ISSUE_ERROR, "repeated-room-shapes", "[round(metrics.identical_room_shape_ratio * 100, 0.1)]% of rooms share one footprint; no more than [GENERATED_STATION_MAX_IDENTICAL_ROOM_SHAPE_RATIO * 100]% may be identical.", subject_id)
 	// A three-tile-wide turn contributes its two side tiles to the continuous
@@ -154,7 +154,7 @@
 		validation.add(GENERATED_STATION_ISSUE_WARNING, "repeated-door-rhythm", "[round(metrics.repeated_door_interval_ratio * 100, 0.1)]% of aligned door pairs repeat one interval.", subject_id)
 
 /// Returns whether a player-sized route can use this turf after doors are opened.
-/proc/generated_station_architectural_passable(turf/T)
+/proc/generated_station_architectural_passable(turf/T) as num
 	if(!T || T.density || !istype(T, /turf/simulated/floor))
 		return FALSE
 	for(var/atom/movable/occupant in turf_contents_of_type(T, /atom/movable))
@@ -164,14 +164,14 @@
 			return FALSE
 	return TRUE
 
-/proc/generated_station_coordinate(atom/A)
+/proc/generated_station_coordinate(atom/A) as text
 	return A ? "[A.x],[A.y],[A.z]" : "unknown"
 
-/proc/generated_station_neighbor_summary(turf/T)
-	var/list/parts = list()
+/proc/generated_station_neighbor_summary(turf/T) as text
+	var/list/parts /*: list(text) */ = list()
 	for(var/direction in GLOB.cardinal)
 		var/turf/neighbor = get_step(T, direction)
-		var/list/occupants = list()
+		var/list/occupants /*: list(text) */ = list()
 		if(neighbor)
 			for(var/atom/movable/occupant in turf_contents_of_type(neighbor, /atom/movable))
 				if(occupant.density || istype(occupant, /obj/machinery/door))
@@ -181,12 +181,12 @@
 
 /// Measures a one-tile dead-end branch until it reaches a junction. Very short
 /// branches are the harmless edge cells of widened corners and entrance aprons.
-/proc/generated_station_dead_end_branch_length(turf/start, list/transit_floors, limit = 3)
+/proc/generated_station_dead_end_branch_length(turf/start, list/transit_floors, limit = 3 as num) as num
 	var/turf/current = start
 	var/turf/previous
 	var/branch_length = 1
 	while(branch_length <= limit)
-		var/list/forward = list()
+		var/list/forward /*: list(/turf) */ = list()
 		for(var/direction in GLOB.cardinal)
 			var/turf/neighbor = get_step(current, direction)
 			if(neighbor != previous && (neighbor in transit_floors) && generated_station_architectural_passable(neighbor))
@@ -202,9 +202,9 @@
 /// error here represents a station that must be discarded before publication.
 /datum/generated_station_materialization/proc/validate_architecture(datum/generated_station_spec/spec) as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/validation = new
-	var/list/station_turfs = list()
-	var/list/transit_floors = list()
-	var/list/circulation_floors = list()
+	var/list/station_turfs /*: list(/turf) */ = list()
+	var/list/transit_floors /*: list(/turf/simulated/floor) */ = list()
+	var/list/circulation_floors /*: list(/turf/simulated/floor) */ = list()
 	var/list/department_frontage = list()
 	var/minimum_x = world.maxx
 	var/minimum_y = world.maxy
@@ -215,7 +215,7 @@
 		// circulation_tiles is the authoritative graph. edge.path may contain a
 		// complete set-valued network snapshot and therefore has no list ordering.
 		for(var/key in spec.circulation_tiles)
-			var/list/parts = splittext(key, ",")
+			var/list/parts /*: list(text) */ = splittext(key, ",")
 			centerline[key] = list(text2num(parts[1]), text2num(parts[2]))
 		var/centerline_edges = 0
 		var/centerline_junctions = 0
@@ -448,7 +448,7 @@
 		if(!north_south && !east_west && !valid_exterior)
 			validation.add(GENERATED_STATION_ISSUE_ERROR, "door-nowhere", "Door lacks two opposite, clear walking sides: [generated_station_neighbor_summary(door_turf)].", generated_station_coordinate(door))
 		else if(!valid_exterior)
-			var/list/door_sides = north_south ? list(north, south) : list(east, west)
+			var/list/door_sides /*: list(/turf) */ = north_south ? list(north, south) : list(east, west)
 			for(var/turf/side_turf in door_sides)
 				for(var/obj/blocker in side_turf)
 					if(blocker.density && !istype(blocker, /obj/machinery/door))
@@ -461,7 +461,7 @@
 		var/terminal_count = 0
 		var/apc_count = 0
 		var/machinery_count = 0
-		var/list/machinery_types = list()
+		var/list/machinery_types /*: list(text) */ = list()
 		for(var/obj/machinery/machine in contents_of(T))
 			// Wall-mounted fixtures occupy distinct structural edges and may
 			// legitimately share a floor coordinate with one floor device.
@@ -495,7 +495,7 @@
 				validation.add(GENERATED_STATION_ISSUE_ERROR, "hallway-open-to-space", "Transit flooring has no enclosing hull.", generated_station_coordinate(hall))
 		var/entrance_apron = FALSE
 		if(open_sides < 2)
-			for(var/obj/machinery/door/nearby_door in range(2, hall))
+			for(var/obj/machinery/door/nearby_door in exterior_range(2, hall))
 				if(istype(get_area(nearby_door), /area/generated_station) && !istype(get_area(nearby_door), /area/generated_station/transit))
 					entrance_apron = TRUE
 					break
@@ -506,13 +506,13 @@
 			validation.add(GENERATED_STATION_ISSUE_ERROR, "hallway-dead-end", "Hallway terminates after [branch_length] tiles without a meaningful connection.", generated_station_coordinate(hall))
 
 	if(length(transit_floors))
-		var/list/reached_transit = list()
-		var/list/largest_transit = list()
+		var/list/reached_transit /*: list(/turf = num) */ = list()
+		var/list/largest_transit /*: list(/turf) */ = list()
 		for(var/turf/transit_start as anything in transit_floors)
 			if(reached_transit[transit_start])
 				continue
-			var/list/component = list()
-			var/list/transit_frontier = list(transit_start)
+			var/list/component /*: list(/turf) */ = list()
+			var/list/transit_frontier /*: list(/turf) */ = list(transit_start)
 			while(length(transit_frontier))
 				var/turf/current_transit = transit_frontier[1]
 				transit_frontier.Cut(1, 2)
@@ -531,7 +531,7 @@
 		if(primary_coverage < GENERATED_STATION_MIN_PRIMARY_TRANSIT_COVERAGE)
 			validation.add(GENERATED_STATION_ISSUE_ERROR, "fragmented-primary-circulation", "The largest continuous circulation structure contains only [round(primary_coverage * 100, 0.1)]% of transit flooring.", station_id)
 
-	var/list/walkable_station = list()
+	var/list/walkable_station /*: list(/turf) */ = list()
 	for(var/turf/T as anything in station_turfs)
 		if(generated_station_architectural_passable(T))
 			walkable_station |= T
@@ -539,8 +539,8 @@
 		var/turf/start = get_turf(entry())
 		if(!(start in walkable_station))
 			start = walkable_station[1]
-		var/list/reached_station = list()
-		var/list/frontier = list(start)
+		var/list/reached_station /*: list(/turf = num) */ = list()
+		var/list/frontier /*: list(/turf) */ = list(start)
 		while(length(frontier))
 			var/turf/current = frontier[1]
 			frontier.Cut(1, 2)
@@ -555,16 +555,16 @@
 			var/disconnected_count = length(walkable_station) - length(reached_station)
 			var/turf/first_unreached
 			var/largest_disconnected_component = 0
-			var/list/largest_disconnected_turfs = list()
-			var/list/disconnected_visited = list()
+			var/list/largest_disconnected_turfs /*: list(/turf) */ = list()
+			var/list/disconnected_visited /*: list(/turf = num) */ = list()
 			for(var/turf/candidate as anything in walkable_station)
 				if(reached_station[candidate] || disconnected_visited[candidate])
 					continue
 				if(!first_unreached)
 					first_unreached = candidate
 				var/component_size = 0
-				var/list/component_turfs = list()
-				var/list/component_frontier = list(candidate)
+				var/list/component_turfs /*: list(/turf) */ = list()
+				var/list/component_frontier /*: list(/turf) */ = list(candidate)
 				while(length(component_frontier))
 					var/turf/component_turf = component_frontier[1]
 					component_frontier.Cut(1, 2)
@@ -580,7 +580,7 @@
 				if(component_size > largest_disconnected_component)
 					largest_disconnected_component = component_size
 					largest_disconnected_turfs = component_turfs
-			var/list/boundary_blockers = list()
+			var/list/boundary_blockers /*: list(text) */ = list()
 			for(var/turf/pocket_turf as anything in largest_disconnected_turfs)
 				for(var/direction in GLOB.cardinal)
 					var/turf/boundary = get_step(pocket_turf, direction)
@@ -620,8 +620,8 @@
 
 /// Produces a self-contained diagnostic map suitable for an admin browser or log artifact.
 /// Renders one machine-checkable diagnostic layer and accumulates its nonblank cells.
-/datum/generated_station_materialization/proc/diagnostic_layer(layer_id, minimum_x, minimum_y, maximum_x, maximum_y, list/counts)
-	var/list/rows = list()
+/datum/generated_station_materialization/proc/diagnostic_layer(layer_id as text, minimum_x as num, minimum_y as num, maximum_x as num, maximum_y as num, list/counts) as text
+	var/list/rows /*: list(text) */ = list()
 	var/nonblank = 0
 	var/mismatches = 0
 	var/fixtures = 0
@@ -662,7 +662,7 @@
 				if("lighting")
 					if(istype(T, /turf/simulated/floor))
 						mark = "!"
-						for(var/obj/machinery/light/light in range(7, T))
+						for(var/obj/machinery/light/light in exterior_range(7, T))
 							if(light.status == LIGHT_OK && light.on && light.powered(LIGHT))
 								mark = "."
 								break
@@ -715,7 +715,7 @@
 		counts["mismatches"] = mismatches
 	return jointext(rows, "\n")
 
-/datum/generated_station_materialization/proc/diagnostic_minimap_html(datum/generated_station_validation_result/validation)
+/datum/generated_station_materialization/proc/diagnostic_minimap_html(datum/generated_station_validation_result/validation) as text
 	var/minimum_x = world.maxx
 	var/minimum_y = world.maxy
 	var/maximum_x = 1
@@ -750,7 +750,7 @@
 	var/bounding_area = max(1, map_width * map_height)
 	var/occupancy_percent = round(100 * station_turf_count / bounding_area, 0.1)
 	var/transit_percent = round(100 * transit_floor_count / max(1, station_floor_count), 0.1)
-	var/list/frontage_parts = list()
+	var/list/frontage_parts /*: list(text) */ = list()
 	for(var/department_id in frontage_by_department)
 		frontage_parts += "[department_id]=[frontage_by_department[department_id]]"
 	var/datum/generated_station_architecture_metrics/metrics = architecture_metrics()
@@ -769,12 +769,12 @@
 	var/content_layer = diagnostic_layer("content", minimum_x, minimum_y, maximum_x, maximum_y, layer_counts)
 	var/structure_layer = diagnostic_layer("structure", minimum_x, minimum_y, maximum_x, maximum_y, layer_counts)
 	var/mismatch_layer = diagnostic_layer("mismatch", minimum_x, minimum_y, maximum_x, maximum_y, layer_counts)
-	var/list/body = list("<html><body style='background:#111;color:#ddd;font-family:monospace'><h2>[station_id]</h2><div id='layer-summary' data-width='[map_width]' data-height='[map_height]' data-intent-cells='[layer_counts["intent-cells"] || 0]' data-actual-cells='[layer_counts["actual-cells"] || 0]' data-light-cells='[layer_counts["lighting-cells"] || 0]' data-content-cells='[layer_counts["content-cells"] || 0]' data-content-fixtures='[layer_counts["content-fixtures"] || 0]' data-maintenance-public-department-cells='[layer_counts["ownership-cells"] || 0]' data-structure-cells='[layer_counts["structure-cells"] || 0]' data-mismatches='[layer_counts["mismatches"] || 0]'>[map_width]x[map_height] bounding box; [station_turf_count] station turfs; [occupancy_percent]% occupied; [layer_counts["content-fixtures"] || 0] furniture/machinery fixtures; transit [transit_percent]% of flooring; [validation?.count_severity(GENERATED_STATION_ISSUE_ERROR) || 0] errors; plan mismatches [layer_counts["mismatches"] || 0].</div><p><b>Architectural metrics:</b> [metrics.summary()].</p><p><b>Structural signature:</b> [metrics.structural_signature]</p><p>Primary-circulation frontage: [jointext(frontage_parts, ", ")].</p><h3>Composite gameplay layer</h3><pre style='font-size:10px;line-height:10px'>")
-	var/list/problem_coordinates = list()
+	var/list/body /*: list(text) */ = list("<html><body style='background:#111;color:#ddd;font-family:monospace'><h2>[station_id]</h2><div id='layer-summary' data-width='[map_width]' data-height='[map_height]' data-intent-cells='[layer_counts["intent-cells"] || 0]' data-actual-cells='[layer_counts["actual-cells"] || 0]' data-light-cells='[layer_counts["lighting-cells"] || 0]' data-content-cells='[layer_counts["content-cells"] || 0]' data-content-fixtures='[layer_counts["content-fixtures"] || 0]' data-maintenance-public-department-cells='[layer_counts["ownership-cells"] || 0]' data-structure-cells='[layer_counts["structure-cells"] || 0]' data-mismatches='[layer_counts["mismatches"] || 0]'>[map_width]x[map_height] bounding box; [station_turf_count] station turfs; [occupancy_percent]% occupied; [layer_counts["content-fixtures"] || 0] furniture/machinery fixtures; transit [transit_percent]% of flooring; [validation?.count_severity(GENERATED_STATION_ISSUE_ERROR) || 0] errors; plan mismatches [layer_counts["mismatches"] || 0].</div><p><b>Architectural metrics:</b> [metrics.summary()].</p><p><b>Structural signature:</b> [metrics.structural_signature]</p><p>Primary-circulation frontage: [jointext(frontage_parts, ", ")].</p><h3>Composite gameplay layer</h3><pre style='font-size:10px;line-height:10px'>")
+	var/list/problem_coordinates /*: list(text = num) */ = list()
 	for(var/datum/generated_station_validation_issue/issue in validation?.issues)
 		problem_coordinates[issue.subject_id] = TRUE
 	for(var/y in maximum_y to minimum_y step -1)
-		var/list/row = list()
+		var/list/row /*: list(text) */ = list()
 		for(var/x in minimum_x to maximum_x)
 			var/turf/T = locate(x, y, z_level)
 			var/area/A = get_area(T)

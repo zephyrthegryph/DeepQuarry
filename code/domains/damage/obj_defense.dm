@@ -3,7 +3,7 @@
 /// damage and every per-type heat behaviour are rules on that node
 /// (code/datums/rules/declarations.dm). Hotspots don't call this: they couple
 /// the objects on their tile to the burning gas (heat_objects.dm).
-/obj/fire_act(exposed_temperature, exposed_volume)
+/obj/fire_act(exposed_temperature as num, exposed_volume as num)
 	if(has_trait(src, TRAIT_UNDERFLOOR) || !isnum(exposed_temperature))
 		return
 	// Heat reaches the holder's contents through its slots' paths (C2).
@@ -23,13 +23,13 @@
 
 /// Explosion adapter: blast from the propagated severity, delivered in type
 /// batches by SSexplosions. Objects are destroyed by integrity.
-/obj/ex_act(severity)
+/obj/ex_act(severity as num)
 	if(..())
 		return
 	receive_explosion(severity)
 
 /// Declarative break look: types set broken_icon_state instead of overriding.
-/obj/atom_break(damage_flag)
+/obj/atom_break(damage_flag as num|text)
 	. = ..()
 	if(rules_of(src).broken_icon)
 		set_icon_state(rules_of(src).broken_icon)
@@ -42,7 +42,7 @@
 /// EMP adapter: an ionic packet from the shared ladder. Only types with an
 /// emp_integrity_factor lose integrity to it; for the rest only the declared DAMAGE_EMP
 /// reactions run.
-/obj/emp_act(severity, recursive)
+/obj/emp_act(severity as num, recursive as num)
 	. = ..()
 	if(. & EMP_PROTECT_SELF)
 		return
@@ -52,15 +52,15 @@
 		react_to_entry(DAMAGE_ENTRY_EMP, severity)
 
 /// Returns a custom fire overlay, if any
-/obj/proc/custom_fire_overlay()
+/obj/proc/custom_fire_overlay() as /mutable_appearance
 	return STATE_PEEK(src, fire_fx, custom_fire_overlay)
 
 ///called when the obj is destroyed by acid.
-/obj/proc/acid_melt()
+/obj/proc/acid_melt() as null
 	deconstruct(FALSE)
 
 /// Should be called when the atom is destroyed by fire, comparable to acid_melt() proc
-/obj/proc/burn()
+/obj/proc/burn() as num
 	deconstruct(FALSE)
 
 /**
@@ -69,7 +69,7 @@
  *
  * * disassembled - TRUE means we cleanly took this atom apart using tools. FALSE means this was destroyed in a violent way
  */
-/obj/proc/atom_deconstruct(disassembled = TRUE as num)
+/obj/proc/atom_deconstruct(disassembled = TRUE as num) as num
 	PROTECTED_PROC(TRUE)
 
 	return
@@ -83,13 +83,13 @@
  *
  * * disassembled - TRUE means we cleanly took this atom apart using tools. FALSE means this was destroyed in a violent way
  */
-/obj/proc/handle_deconstruct(disassembled = TRUE as num)
+/obj/proc/handle_deconstruct(disassembled = TRUE as num) as null
 	SHOULD_CALL_PARENT(FALSE)
 
 	if(!(STATE_PEEK(src, obj_misc, obj_flags) & NO_DEBRIS_AFTER_DECONSTRUCTION))
 		atom_deconstruct(disassembled)
 
-/obj/proc/deconstruct(disassembled = TRUE as num)
+/obj/proc/deconstruct(disassembled = TRUE as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	//allow objects to deconstruct themselves
@@ -116,7 +116,7 @@
 
 ///what happens when the obj's integrity reaches zero.
 /// Destruction (damage.md §6): debris entries first, then each slot's drop policy.
-/obj/atom_destruction(damage_flag)
+/obj/atom_destruction(damage_flag as num|text)
 	. = ..()
 	if(damage_flag == ACID)
 		acid_melt()
@@ -127,18 +127,18 @@
 		deconstruct(FALSE)
 
 /// This type's debris: path -> amount, or null. A shared list; don't modify it.
-/obj/proc/debris_entries()
-	var/list/declared = rules_of(src).debris_entry
+/obj/proc/debris_entries() as /list /*returns: list(path = num)*/
+	var/list/declared /*: list(path = num) */ = rules_of(src).debris_entry
 	if(!length(declared))
 		return null
 	var/amount = STATE_PEEK(src, obj_misc, debris_amount)
-	var/list/entries = list()
+	var/list/entries /*: list(path = num) */ = list()
 	for(var/path in declared)
 		entries[path] = declared[path] * amount
 	return entries
 
 /// Create the debris entries on the turf. Stacks get their amount.
-/obj/proc/spawn_debris()
+/obj/proc/spawn_debris() as null
 	var/turf/T = get_turf(src)
 	var/list/entries = debris_entries()
 	if(!T || !length(entries))

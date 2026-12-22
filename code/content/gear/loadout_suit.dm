@@ -37,7 +37,7 @@
 
 /datum/gear/suit/bomber/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"classic"=/obj/item/clothing/suit/storage/toggle/bomber,
 		"classic alternative"=/obj/item/clothing/suit/storage/bomber,
 		"retro"=/obj/item/clothing/suit/storage/toggle/bomber/retro
@@ -51,7 +51,7 @@
 
 /datum/gear/suit/leather_jacket/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"black jacket"=/obj/item/clothing/suit/storage/toggle/leather_jacket,
 		"black vest"=/obj/item/clothing/suit/storage/toggle/leather_jacket/sleeveless,
 		"black jacket, alternative"=/obj/item/clothing/suit/storage/leather_jacket_alt,
@@ -73,8 +73,8 @@
 /datum/gear/suit/mil/New()
 	..()
 	var/list/mil_jackets = list()
-	for(var/military_style in typesof(/obj/item/clothing/suit/storage/miljacket))
-		var/obj/item/clothing/suit/storage/miljacket/miljacket = military_style
+	for(var/military_style /*: path /obj/item/clothing/suit/storage/miljacket */ in typesof(/obj/item/clothing/suit/storage/miljacket))
+		var/obj/item/clothing/suit/storage/miljacket/miljacket /*: path /obj/item/clothing/suit/storage/miljacket */ = military_style
 		mil_jackets[initial(miljacket.name)] = miljacket
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(mil_jackets)))
 // S
@@ -114,8 +114,8 @@
 /datum/gear/suit/hazard_vest/New()
 	..()
 	var/list/hazards = list()
-	for(var/hazard_style in typesof(/obj/item/clothing/suit/storage/hazardvest))
-		var/obj/item/clothing/suit/storage/hazardvest/hazardvest = hazard_style
+	for(var/hazard_style /*: path /obj/item/clothing/suit/storage/hazardvest */ in typesof(/obj/item/clothing/suit/storage/hazardvest))
+		var/obj/item/clothing/suit/storage/hazardvest/hazardvest /*: path /obj/item/clothing/suit/storage/hazardvest */ = hazard_style
 		hazards[initial(hazardvest.name)] = hazardvest
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(hazards)))
 
@@ -126,8 +126,8 @@
 /datum/gear/suit/hoodie/New()
 	..()
 	var/list/hoodies = list()
-	for(var/hoodie_style in typesof(/obj/item/clothing/suit/storage/toggle/hoodie))
-		var/obj/item/clothing/suit/storage/toggle/hoodie/hoodie = hoodie_style
+	for(var/hoodie_style /*: path /obj/item/clothing/suit/storage/toggle/hoodie */ in typesof(/obj/item/clothing/suit/storage/toggle/hoodie))
+		var/obj/item/clothing/suit/storage/toggle/hoodie/hoodie /*: path /obj/item/clothing/suit/storage/toggle/hoodie */ = hoodie_style
 		hoodies[initial(hoodie.name)] = hoodie
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(hoodies)))
 
@@ -137,7 +137,7 @@
 
 /datum/gear/suit/labcoat/New()
 	..()
-	var/list/labcoats = list(
+	var/list/labcoats /*: list(text = path|text) */ = list(
 	"White labcoat" = /obj/item/clothing/suit/storage/toggle/labcoat,
 	"Blue-edge labcoat" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/blue_edge),
 	"Green labcoat" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/green),
@@ -159,7 +159,7 @@
 
 /datum/gear/suit/labcoat_cmo/New()
 	..()
-	var/list/labcoats = list(
+	var/list/labcoats /*: list(text = path|text) */ = list(
 	"CMO labcoat" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/cmo),
 	"CMO labcoat (alt)" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/cmoalt),
 	"CMO labcoat (modern)" = /obj/item/clothing/suit/storage/toggle/labcoat/modern/cmo
@@ -173,7 +173,7 @@
 
 /datum/gear/suit/labcoat_emt/New()
 	..()
-	var/list/labcoats_emt = list(
+	var/list/labcoats_emt /*: list(text = text) */ = list(
 	"EMT labcoat" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/emt),
 	"Neo Highvis" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_highvis),
 	"Neo Red" = VARIANT(/obj/item/clothing/suit/storage/toggle/labcoat/neo_redemt),
@@ -218,7 +218,7 @@
 
 /datum/gear/suit/puffycoat/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"blue"=/obj/item/clothing/suit/storage/puffyblue,
 		"red"=/obj/item/clothing/suit/storage/puffyred,
 		"purple"=/obj/item/clothing/suit/storage/puffypurple
@@ -234,7 +234,7 @@
 	..()
 	var/list/ponchos = list()
 	for(var/poncho_style in (typesof(/obj/item/clothing/accessory/poncho) - typesof(/obj/item/clothing/accessory/poncho/roles)))
-		var/obj/item/clothing/accessory/poncho/poncho = poncho_style
+		var/obj/item/clothing/accessory/poncho/poncho /*: path /obj/item/clothing/accessory/poncho */ = poncho_style
 		ponchos[initial(poncho.name)] = poncho
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(ponchos)))
 
@@ -245,7 +245,7 @@
 
 /datum/gear/suit/roles/poncho/New()
 	..()
-	var/list/ponchos = list(
+	var/list/ponchos /*: list(text = path) */ = list(
 		"Cargo poncho" = /obj/item/clothing/accessory/poncho/roles/cargo,
 		"Security poncho" = /obj/item/clothing/accessory/poncho/roles/security,
 		"Medical poncho" = /obj/item/clothing/accessory/poncho/roles/medical,
@@ -261,7 +261,7 @@
 
 /datum/gear/suit/roles/cloak/New()
 	..()
-	var/list/cloaks = list(
+	var/list/cloaks /*: list(text = text) */ = list(
 		"Cargo cloak" = VARIANT(/obj/item/clothing/accessory/poncho/roles/cloak/cargo),
 		"Mining cloak" = VARIANT(/obj/item/clothing/accessory/poncho/roles/cloak/mining),
 		"Security cloak" = VARIANT(/obj/item/clothing/accessory/poncho/roles/cloak/security),
@@ -338,7 +338,7 @@
 
 /datum/gear/suit/ranger_poncho/New()
 	..()
-	var/list/ranger_ponchos = list(
+	var/list/ranger_ponchos /*: list(text = path|text) */ = list(
 		"red ranger poncho" = /obj/item/clothing/accessory/poncho/roles/ranger,
 		"tan ranger poncho" = "tan",
 		"gray ranger poncho" = "gray",
@@ -371,7 +371,7 @@
 
 /datum/gear/suit/lawyer_jackets/New()
 	..()
-	var/list/jackets = list(
+	var/list/jackets /*: list(text = path) */ = list(
 		"Black suit jacket" = /obj/item/clothing/suit/storage/toggle/internalaffairs,
 		"Blue suit jacket" = /obj/item/clothing/suit/storage/toggle/lawyer/bluejacket,
 		"Purple suit jacket" = /obj/item/clothing/suit/storage/toggle/lawyer/purpjacket
@@ -389,7 +389,7 @@
 
 /datum/gear/suit/forensics/New()
 	..()
-	var/list/uniforms = list(
+	var/list/uniforms /*: list(text = path) */ = list(
 		"Red, long uniform" = /obj/item/clothing/suit/storage/forensics/red/long,
 		"Blue, long uniform" = /obj/item/clothing/suit/storage/forensics/blue/long,
 		"Red, short uniform" = /obj/item/clothing/suit/storage/forensics/red,
@@ -580,8 +580,8 @@
 /datum/gear/suit/varsity/New()
 	..()
 	var/list/varsities = list()
-	for(var/varsity_style in typesof(/obj/item/clothing/suit/varsity))
-		var/obj/item/clothing/suit/varsity/varsity = varsity_style
+	for(var/varsity_style /*: path /obj/item/clothing/suit/varsity */ in typesof(/obj/item/clothing/suit/varsity))
+		var/obj/item/clothing/suit/varsity/varsity /*: path /obj/item/clothing/suit/varsity */ = varsity_style
 		varsities[initial(varsity.name)] = varsity
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(varsities)))
 
@@ -592,8 +592,8 @@
 /datum/gear/suit/track/New()
 	..()
 	var/list/tracks = list()
-	for(var/track_style in typesof(/obj/item/clothing/suit/storage/toggle/track))
-		var/obj/item/clothing/suit/storage/toggle/track/track = track_style
+	for(var/track_style /*: path /obj/item/clothing/suit/storage/toggle/track */ in typesof(/obj/item/clothing/suit/storage/toggle/track))
+		var/obj/item/clothing/suit/storage/toggle/track/track /*: path /obj/item/clothing/suit/storage/toggle/track */ = track_style
 		tracks[initial(track.name)] = track
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(tracks)))
 
@@ -603,7 +603,7 @@
 
 /datum/gear/suit/flannel/New()
 	..()
-	var/list/flannel = list(
+	var/list/flannel /*: list(text = path) */ = list(
 		"Grey flannel" = /obj/item/clothing/suit/storage/flannel,
 		"Red flannel" = /obj/item/clothing/suit/storage/flannel/red,
 		"Aqua flannel" = /obj/item/clothing/suit/storage/flannel/aqua,
@@ -626,7 +626,7 @@
 
 /datum/gear/suit/denim_jacket/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"denim jacket"=/obj/item/clothing/suit/storage/toggle/denim_jacket,
 		"denim jacket, corporate"=/obj/item/clothing/suit/storage/toggle/denim_jacket/nanotrasen,
 		"denim vest"=/obj/item/clothing/suit/storage/toggle/denim_jacket/sleeveless,
@@ -640,7 +640,7 @@
 
 /datum/gear/suit/miscellaneous/dep_jacket/New()
 	..()
-	var/list/jacket = list(
+	var/list/jacket /*: list(text = path) */ = list(
 		"Security department jacket" = /obj/item/clothing/suit/storage/toggle/sec_dep_jacket,
 		"Engineering department jacket" = /obj/item/clothing/suit/storage/toggle/engi_dep_jacket,
 		"Cargo department jacket" = /obj/item/clothing/suit/storage/toggle/supply_dep_jacket,
@@ -655,7 +655,7 @@
 
 /datum/gear/suit/miscellaneous/light_jacket/New()
 	..()
-	var/list/jacket = list(
+	var/list/jacket /*: list(text = path) */ = list(
 		"grey light jacket" = /obj/item/clothing/suit/storage/toggle/light_jacket,
 		"dark blue light jacket" = /obj/item/clothing/suit/storage/toggle/light_jacket/blue
 	)
@@ -745,7 +745,7 @@
 
 /datum/gear/suit/miscellaneous/kimono_select/New()
 	..()
-	var/list/kimonos = list(
+	var/list/kimonos /*: list(text = path) */ = list(
 	"Red kimono" = /obj/item/clothing/suit/kimono/red,
 	"Orange kimono" = /obj/item/clothing/suit/kimono/orange,
 	"Yellow kimono" = /obj/item/clothing/suit/kimono/yellow,
@@ -765,7 +765,7 @@
 
 /datum/gear/suit/roles/croppedhoodies/New()
 	..()
-	var/list/croppedhoodies = list(
+	var/list/croppedhoodies /*: list(text = path) */ = list(
 		"cropped hoodie"=/obj/item/clothing/suit/storage/croppedhoodie,
 		"high cropped hoodie"=/obj/item/clothing/suit/storage/croppedhoodie/croppier,
 		"very high cropped hoodie"=/obj/item/clothing/suit/storage/croppedhoodie/croppierer,
@@ -797,7 +797,7 @@
 
 /datum/gear/suit/roles/hoodedcloaks/New()
 	..()
-	var/list/hoodedcloaks = list(
+	var/list/hoodedcloaks /*: list(text = path) */ = list(
 		"hooded maroon cloak"=/obj/item/clothing/suit/storage/hooded/cloak,
 		"hooded winter cloak"=/obj/item/clothing/suit/storage/hooded/cloak/winter,
 		"hooded asymmetric cloak"=/obj/item/clothing/suit/storage/hooded/cloak/asymmetric,
@@ -845,7 +845,7 @@
 
 /datum/gear/suit/roles/labcoat_old/New()
 	..()
-	var/list/labcoats = list(
+	var/list/labcoats /*: list(text = path) */ = list(
 	"Oldschool Scientist's Labcoat" = /obj/item/clothing/suit/storage/toggle/labcoat/old/tox,
 	"Oldschool Virologist's Labcoat" = /obj/item/clothing/suit/storage/toggle/labcoat/old/vir,
 	"Oldschool Chemist's Labcoat" = /obj/item/clothing/suit/storage/toggle/labcoat/old/chem
@@ -879,7 +879,7 @@
 
 /datum/gear/suit/detective_alt/New()
 	..()
-	var/list/coats = list(
+	var/list/coats /*: list(text = path) */ = list(
 		"Modern coat (tan)" = /obj/item/clothing/suit/storage/det_trench/alt,
 		"Modern coat (long, tan)" = /obj/item/clothing/suit/storage/det_trench/alt2,
 		"Modern coat (black)" = /obj/item/clothing/suit/storage/det_trench/alt/black,
@@ -895,7 +895,7 @@
 
 /datum/gear/suit/paramedic_coat/New()
 	..()
-	var/list/paramedicCoats = list(
+	var/list/paramedicCoats /*: list(text = path|text) */ = list(
 		"First responder jacket" = /obj/item/clothing/suit/storage/toggle/fr_jacket,
 		"First responder jacket, alt." = /obj/item/clothing/suit/storage/toggle/fr_jacket/ems,
 		"Paramedic vest" = /obj/item/clothing/suit/storage/toggle/paramedic,
@@ -946,8 +946,8 @@ Talon winter coat
 /datum/gear/suit/hoodie_vr/New()
 	..()
 	var/list/hoodies = list()
-	for(var/hoodie_style in typesof(/obj/item/clothing/suit/storage/hooded/hoodie))
-		var/obj/item/clothing/suit/storage/toggle/hoodie/hoodie = hoodie_style
+	for(var/hoodie_style /*: path /obj/item/clothing/suit/storage/hooded/hoodie */ in typesof(/obj/item/clothing/suit/storage/hooded/hoodie))
+		var/obj/item/clothing/suit/storage/toggle/hoodie/hoodie /*: path /obj/item/clothing/suit/storage/toggle/hoodie */ = hoodie_style
 		hoodies[initial(hoodie.name)] = hoodie
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(hoodies)))
 	legacy_colour_index = length(gear_tweaks) + 1
@@ -1029,7 +1029,7 @@ Talon winter coat
 
 /datum/gear/suit/roles/mantles/New()
 	..()
-	var/list/mantles = list(
+	var/list/mantles /*: list(text = text) */ = list(
 		"orange mantle" = "cargo",
 		"black mantle" = "security",
 		"white mantle" = "engineering",
@@ -1069,7 +1069,7 @@ Talon winter coat
 	variant = "security"
 /datum/gear/suit/roles/boatcloaks/New()
 	..()
-	var/list/boatcloaks = list(
+	var/list/boatcloaks /*: list(text = text) */ = list(
 		"security boat cloak" = "security",
 		"engineering boat cloak" = "engineering",
 		"atmospherics boat cloak" = "atmos",
@@ -1110,7 +1110,7 @@ Talon winter coat
 	variant = "security"
 /datum/gear/suit/roles/shrouds/New()
 	..()
-	var/list/shrouds = list(
+	var/list/shrouds /*: list(text = text) */ = list(
 		"security shroud" = "security",
 		"engineering shroud" = "engineering",
 		"atmospherics shroud" = "atmos",
@@ -1128,7 +1128,7 @@ Talon winter coat
 
 /datum/gear/suit/roles/cropjackets/New()
 	..()
-	var/list/shrouds = list(
+	var/list/shrouds /*: list(text = path|text) */ = list(
 		"white crop jacket"=/obj/item/clothing/accessory/poncho/roles/cloak/crop_jacket,
 		"blue crop jacket" = "blue",
 		"red crop jacket" = "red",
@@ -1148,7 +1148,7 @@ Talon winter coat
 
 /datum/gear/suit/roles/choodies/New()
 	..()
-	var/list/choodies = list(
+	var/list/choodies /*: list(text = path) */ = list(
 		"normal hoodie"=/obj/item/clothing/suit/storage/hooded/toggle/colorable,
 		"sleeveless hoodie"=/obj/item/clothing/suit/storage/hooded/toggle/colorable/sleeveless,
 		"cropped hoodie"=/obj/item/clothing/suit/storage/hooded/toggle/colorable/cropped,

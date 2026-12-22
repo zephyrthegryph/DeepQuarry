@@ -14,12 +14,12 @@
 	icon_living = "synx_living"
 	icon_dead = "synx_dead"
 
-	var/list/speak
+	var/list/speak //: list(text)
 	var/speak_chance = 0 as num //MAy have forgotten to readd that.
 	//Synx speech code overrides normal speech code but is still a x in 200 chance of triggereing, as all mobs do.
 	//VAR$ SETUP
 	//annoying for player controlled synxes.
-	var/realname = null
+	var/realname = null //: text|null
 	var/poison_per_bite = 1 as num //Even with 2 this was OP with a 99% injection chance
 	var/poison_chance = 99.666 as num
 	var/poison_type = "synxchem" as text//inaprovalin, but evil
@@ -27,32 +27,32 @@
 	var/stomach_distended_state = "synx_s" as text
 	var/transformed = FALSE as num
 	var/memorysize = 50 as num //Var for how many messages synxes remember if they know speechcode
-	var/list/voices
+	var/list/voices //: list(/client|/datum|null|num|path|text)
 	var/acid_damage_lower = SYNX_LOWER_DAMAGE - 1 as num //Variables for a hacky way to change to burn damage when they vomit up their stomachs. Set to 1 less than melee damage because it takes a minimum of 1 brute damage for this to activate.
 	var/acid_damage_upper = SYNX_UPPER_DAMAGE - 1 as num
 	var/stomach_distended = 0 as num //Check for whether or not the synx has vomitted up its stomach.
 	var/forcefeedchance = 20 as num //This needs to be defined in the parent because code.
 	// Recycling bigdragon code for modular system. Hope this works! -Azel
 		//Sprites are layered ontop of one-another in order of this list
-	var/list/overlay_colors
+	var/list/overlay_colors //: list(text = text)
 	//If you add any more, it's as easy as adding the icons to these lists
-	var/static/list/body_styles = list(
+	var/static/list/body_styles = list( //: list(text)
 		"Normal"
 	)
-	var/body_style
-	var/static/list/horn_styles = list(
+	var/body_style //: text|null
+	var/static/list/horn_styles = list( //: list(text)
 		"None",
 		"Curved",
 		"Straight",
 		"Nub",
 		"Capra",
 	)
-	var/horns
-	var/markings
-	var/static/list/eye_styles = list(
+	var/horns //: text|null
+	var/markings //: text|null
+	var/static/list/eye_styles = list( //: list(text)
 		"Normal"
 	)
-	var/eyes
+	var/eyes //: text|null
 //TODO: Add more customization options, these are pretty scarce
 
 
@@ -76,8 +76,8 @@
 	melee_damage_lower = SYNX_LOWER_DAMAGE //Massive damage reduction, will be balanced with toxin injection/ //LO-  Made up for in skills. Toxin injection does not technically cause damage with these guys. Stomach acid does when they disegage their stomach from their mouths does, but that could be done differently.
 	melee_damage_upper = SYNX_UPPER_DAMAGE
 	attacktext = list("clawed") // "You are [attacktext] by the mob!"
-	var/distend_attacktext = list("smacked")
-	var/initial_attacktext = list("clawed") //I hate needing to do it this way.
+	var/distend_attacktext = list("smacked") //: list(text)
+	var/initial_attacktext = list("clawed") /* I hate needing to do it this way. */ //: list(text)
 	friendly = list("prods") // "The mob [friendly] the person."
 	attack_armor_pen = 0			// How much armor pen this attack has. //Changed from 40. -Lo
 	attack_injury_kind = INJURY_CUT
@@ -226,7 +226,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	overdose = REAGENTS_OVERDOSE * 4 //But takes a lot to OD
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/inaprovaline/synxchem/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(8))
 		M.custom_pain("You [pick("feel numb!","feel dizzy and heavy.","feel strange!")]",60)
 	if(prob(2))
@@ -244,7 +244,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	// Made to simulate combat, also useful as very odd healer. The body applies these each tick.
 	treatment_tags = list(TREAT_TISSUE_REPAIR = 0.1, TREAT_ANTITOXIN = 0.1, TREAT_BURN_CARE = 0.1)
 
-/datum/reagent/inaprovaline/synxchem/holo/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/holo/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(5))
 		M.custom_pain("You feel no pain!",60)
 	if(prob(2))
@@ -262,7 +262,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	treatment_tags = list(TREAT_TISSUE_REPAIR = 0.5)
 	immune_species_blood = 0 // the honk reaches everyone
 
-/datum/reagent/inaprovaline/synxchem/clown/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/clown/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_TOXIN, 0.01, flags = INJURE_SILENT)
 	play_sfx(M.loc, SFX_ITEMS_BIKEHORN)
 	if(prob(1))
@@ -286,7 +286,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 		//Since Halloss is not "real" damage this should not cause death
 */
 
-/datum/reagent/inaprovaline/synxchem/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(!inert_for(M))
 		M.status_adjust(STAT_DIZZY, 10)
@@ -296,10 +296,10 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 			M.status_adjust(STAT_PARALYZED, 1)
 
 
-/datum/reagent/inaprovaline/synxchem/holo/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/holo/overdose(mob/living/carbon/M, alien as num, removed as num)
 	return
 
-/datum/reagent/inaprovaline/synxchem/clown/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/inaprovaline/synxchem/clown/overdose(mob/living/carbon/M, alien as num, removed as num)
 	return
 
 
@@ -342,7 +342,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 
 
 
-/mob/living/simple_mob/animal/synx/hear_say(message,verb,language,fakename,isItalics,mob/living/speaker)
+/mob/living/simple_mob/animal/synx/hear_say(message as text,verb as text,language,fakename,isItalics,mob/living/speaker)
 	. = ..()
 	if(!message || !speaker)    return
 	if (speaker == src) return
@@ -376,7 +376,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	if(src.voices && prob(src.speak_chance/2))
 		src.randomspeech()
 
-/mob/living/simple_mob/animal/synx/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay) //Synx can only eat people if their organs are on the inside.
+/mob/living/simple_mob/animal/synx/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay as num) //Synx can only eat people if their organs are on the inside.
 	if(stomach_distended)
 		to_chat(src,span_notice("You can't eat people without your stomach inside of you!"))
 		return
@@ -387,7 +387,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 ///////////////////////////////////// POWERS!!!! /////////////////////////////////////
 //////////////////////////////////////////////////////////////////////////////////////
 
-/mob/living/simple_mob/proc/contort()
+/mob/living/simple_mob/proc/contort() as null
 	set name = "contort"
 	set desc = "Allows to hide beneath tables or certain items. Toggled on or off."
 
@@ -404,7 +404,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 		set_plane(OBJ_PLANE)
 		to_chat(src,span_notice("You are now hiding."))
 
-/mob/living/simple_mob/animal/synx/proc/disguise()
+/mob/living/simple_mob/animal/synx/proc/disguise() as null
 	set name = "Toggle Form"
 	set desc = "Switch between amorphous and humanoid forms."
 
@@ -427,7 +427,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 
 	set_transformed(!transformed)
 
-/mob/living/simple_mob/animal/synx/proc/randomspeech()
+/mob/living/simple_mob/animal/synx/proc/randomspeech() as null
 	set name = "speak"
 	set desc = "Take a sentence you heard and speak it."
 	if(speak && voices)
@@ -435,7 +435,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	else
 		usr << span_warning("YOU NEED TO HEAR THINGS FIRST, try using Ventcrawl to eevesdrop on nerds.")
 
-/mob/living/simple_mob/animal/synx/proc/handle_mimic()
+/mob/living/simple_mob/animal/synx/proc/handle_mimic() as null
 	name = pick(voices)
 	after(src, 0.2 SECONDS, TYPE_PROC_REF(/mob, say), with = list(pick(speak)))
 	after(src, 0.5 SECONDS, PROC_REF(end_mimic))
@@ -444,7 +444,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 
 /mob/living/simple_mob/animal/synx
 
-/mob/living/simple_mob/animal/synx/proc/sonar_ping()
+/mob/living/simple_mob/animal/synx/proc/sonar_ping() as null
 	set name = "Listen In"
 	set desc = "Allows you to listen in to movement and noises around you."
 
@@ -460,17 +460,17 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	STATE_SET(src, cooldowns, next_sonar_ping, world.time + (10 SECONDS))
 	var/heard_something = FALSE
 	to_chat(src, span_notice("You take a moment to listen in to your environment..."))
-	for(var/mob/living/L in range(client.view, src))
+	for(var/mob/living/L in exterior_range(client.view, src))
 		var/turf/T = get_turf(L)
 		if(!T || L == src || L.stat == DEAD || is_below_sound_pressure(T))
 			continue
 		heard_something = TRUE
-		var/feedback = list()
+		var/list/feedback = list()
 		feedback += "There are noises of movement "
-		var/direction = get_dir(src, L)
+		var/direction = exterior_get_dir(src, L)
 		if(direction)
 			feedback += "towards the [dir2text(direction)], "
-			switch(get_dist(src, L) / client.view)
+			switch(exterior_dist(src, L) / client.view)
 				if(0 to 0.2)
 					feedback += "very close by."
 				if(0.2 to 0.4)
@@ -491,7 +491,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 
 
 
-/mob/living/simple_mob/animal/synx/proc/distend_stomach()
+/mob/living/simple_mob/animal/synx/proc/distend_stomach() as null
 	set name = "Distend Stomach"
 	set desc = "Allows you to throw up your stomach, giving your attacks burn damage at the cost of your stomach contents going everywhere. Yuck."
 
@@ -550,7 +550,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 
 /// Rolls the modular style and colours of a new synx.
 /// Each synx looks its own (rolls()): a style of each part and the colours of its layers.
-/mob/living/simple_mob/animal/synx/proc/roll_look(datum/roller/R, target)
+/mob/living/simple_mob/animal/synx/proc/roll_look(datum/roller/R, target) /*returns: text|list(text)*/
 	switch(target)
 		if("body_style")
 			return R.choose(body_styles)
@@ -561,7 +561,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 		if("eyes")
 			return R.choose(eye_styles)
 		if("overlay_colors")
-			var/list/colors = overlay_colors.Copy()
+			var/list/colors /*: list(text = null|text) */ = overlay_colors.Copy()
 			colors["Body"] = "#FFFFFF"
 			colors["Horns"] = R.choose(list("#FFE100","#A75A35","#1C4DFF","#FF0000","#404C6D","#2F2F2F","#55CE21","#711BFF","#DEDEE0"))
 			colors["Marks"] = "#2F2F2F"
@@ -569,16 +569,16 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 			return colors
 
 /// A wild synx remembers its own name to fall back to after mimicking a voice (rolls(), after its name's).
-/mob/living/simple_mob/animal/synx/proc/roll_realname(datum/roller/R)
+/mob/living/simple_mob/animal/synx/proc/roll_realname(datum/roller/R) as text
 	return name
 
 /// Starting vore organs: a synx has its bellies from the start (setup()).
-/mob/living/simple_mob/animal/synx/proc/load_vore_at_spawn()
+/mob/living/simple_mob/animal/synx/proc/load_vore_at_spawn() as null
 	if(!voremob_loaded)
 		voremob_loaded = TRUE
 		init_vore()
 
-/mob/living/simple_mob/animal/synx/proc/set_style()
+/mob/living/simple_mob/animal/synx/proc/set_style() as null
 	set name = "Set Style"
 	set desc = "Customise your icons."
 
@@ -588,7 +588,7 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	open_request(src, /datum/prompt/choice, PROC_REF(style_part_chosen), answerer = src, choices = options, anchor = src, radius = 60, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// First radial answer: offer the styles of the picked part.
-/mob/living/simple_mob/animal/synx/proc/style_part_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/synx/proc/style_part_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/part = A.answer.value
@@ -621,9 +621,9 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	radial = TRUE
 	autopick_single_option = TRUE
 	timeout = 0
-	var/part
+	var/part //: num|text|null
 
-/mob/living/simple_mob/animal/synx/proc/style_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/synx/proc/style_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/synx_style/ask = A.answer
@@ -645,12 +645,12 @@ TYPE_TABLE_DECLARE(/mob/living/simple_mob/animal/synx, synx_marking_styles, list
 	ask_flags = ASK_CONSCIOUS
 	timeout = 0
 	/// The overlay_colors key.
-	var/part
+	var/part //: num|text|null
 	/// The mob var holding the part's style, and the style picked.
-	var/style_var
-	var/style
+	var/style_var //: text|null
+	var/style //: text|null
 
-/mob/living/simple_mob/animal/synx/proc/synx_part_color_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/synx/proc/synx_part_color_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/synx_part/ask = A.answer
@@ -698,7 +698,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx/ai/pet)
 /mob/living/simple_mob/animal/synx/ai/pet
 	speak_chance = 2.0666
 
-/mob/living/simple_mob/animal/synx/proc/bikehorn()
+/mob/living/simple_mob/animal/synx/proc/bikehorn() as null
 	play_sfx(src.loc, SFX_ITEMS_BIKEHORN)
 
 //HOLOSEEDSPAWNCODE
@@ -709,7 +709,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx/ai/pet/holo)
 	configure(living_rules(vore_capacity = 2, delete_on_death = TRUE))
 	configure(butchery_rules(meat_type = TRAIT_NONE, meat_amount = 0))
 
-/mob/living/simple_mob/animal/synx/ai/pet/holo/on_death(gibbed)
+/mob/living/simple_mob/animal/synx/ai/pet/holo/on_death(gibbed as num)
 	..()
 	act_message(src, null, null, MSG_OTHERS(span_notice("%U% fades away!")))
 	var/location = get_turf(src)
@@ -872,17 +872,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx/ai/pet/clown)
 /mob/living/simple_mob/animal/synx/ai/pet/debug/roll_realname(datum/roller/R)
 	return null
 
-/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/rename()
+/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/rename() as null
 	set name = "rename"
 	set desc = "Renames the synx"
 	open_request(src, /datum/prompt/text/synx_debug_var, PROC_REF(debug_var_entered), answerer = src, title = "Renaming", question = "What would you like to change name to?", var_name = "name")
 
-/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/redesc()
+/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/redesc() as null
 	set name = "redesc"
 	set desc = "Redescribes the synx"
 	open_request(src, /datum/prompt/text/synx_debug_var, PROC_REF(debug_var_entered), answerer = src, title = "Redescribing", question = "What would you like to change desc to?", var_name = "desc")
 
-/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/resprite()
+/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/resprite() as null
 	set name = "resprite"
 	set desc = "Resprite the synx"
 	open_request(src, /datum/prompt/text/synx_debug_var, PROC_REF(debug_var_entered), answerer = src, title = "Respriting", question = "What would you like to change icon_state to?", var_name = "icon_state")
@@ -890,9 +890,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx/ai/pet/clown)
 /// A debug synx var edit. `var_name` is the var set.
 /datum/prompt/text/synx_debug_var
 	timeout = 0
-	var/var_name
+	var/var_name //: text|null
 
-/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/debug_var_entered(datum/act/request/A)
+/mob/living/simple_mob/animal/synx/ai/pet/debug/proc/debug_var_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/synx_debug_var/request = A.request
@@ -959,7 +959,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx/scp)
 #undef SYNX_UPPER_DAMAGE
 
 /// Stops mimicking a voice.
-/mob/living/simple_mob/animal/synx/proc/end_mimic()
+/mob/living/simple_mob/animal/synx/proc/end_mimic() as null
 	name = realname
 
 CAPABILITIES(/mob/living/simple_mob/animal/synx)
@@ -991,7 +991,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx)
 /mob/living/simple_mob/animal/synx/starting_nutrition()
 	return MAX_NUTRITION // spawns fed (its max_nutrition)
 
-/mob/living/simple_mob/animal/synx/proc/build_overlay_colors()
+/mob/living/simple_mob/animal/synx/proc/build_overlay_colors() as /list /*returns: list(text = text)*/
 	return list(
 			"Body" = "#FFFFFF",
 			"Horns" = "#FFFFFF",
@@ -999,8 +999,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/synx)
 			"Eyes" = "#FFFFFF"
 		)
 
-/mob/living/simple_mob/animal/synx/proc/build_voices()
+/mob/living/simple_mob/animal/synx/proc/build_voices() as /list /*returns: list(text)*/
 	return list("Garbled voice", "Unidentifiable Voice")
 
-/mob/living/simple_mob/animal/synx/proc/build_speak()
+/mob/living/simple_mob/animal/synx/proc/build_speak() as /list /*returns: list(text)*/
 	return list("Who is there?", "What is that thing?!")

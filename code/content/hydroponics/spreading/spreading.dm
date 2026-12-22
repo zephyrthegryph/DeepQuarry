@@ -1,7 +1,7 @@
 #define DEFAULT_SEED PLANT_GLOWSHROOM
 #define VINE_GROWTH_STAGES 5
 
-/proc/spacevine_infestation(potency_min=70, potency_max=100, maturation_min=5, maturation_max=15)
+/proc/spacevine_infestation(potency_min=70 as num, potency_max=100 as num, maturation_min=5 as num, maturation_max=15 as num) as null
 	after(null, 0, GLOBAL_PROC_REF(spacevine_infestation_start), with = list(potency_min, potency_max, maturation_min, maturation_max)) //to stop the secrets panel hanging (the global owner: a round event)
 
 /obj/effect/dead_plant
@@ -15,15 +15,15 @@ CAPABILITIES(/obj/effect/dead_plant)
 	op("clear_dead_plant_item", item(/obj/item), label("Clear away"), then(PROC_REF(interaction_clear_dead_plant_item)))
 
 /// Old attack_hand: a touch clears the dead plant away.
-/obj/effect/dead_plant/proc/interaction_clear_dead_plant(datum/act/op/A)
+/obj/effect/dead_plant/proc/interaction_clear_dead_plant(datum/act/op/A) as num
 	var/mob/user = A.actor
 	consume(src, user)
 	return TRUE
 
 /// Old attackby: any item clears it and lets the neighbouring vines regrow (the item's normal handling still follows).
-/obj/effect/dead_plant/proc/interaction_clear_dead_plant_item(datum/act/op/A)
+/obj/effect/dead_plant/proc/interaction_clear_dead_plant_item(datum/act/op/A) as num
 	var/mob/user = A.actor
-	for(var/obj/effect/plant/neighbor in range(1, src))
+	for(var/obj/effect/plant/neighbor in exterior_range(1, src))
 		neighbor.update_neighbors()
 	consume(src, user)
 	return OP_PASS
@@ -47,7 +47,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/plant, REGISTRY_GROWING_PLANTS)
 	var/growth_threshold = 0 as num
 	var/growth_type = 0 as num
 	var/max_growth = 0 as num
-	var/list/neighbors
+	var/list/neighbors //: list(/turf)
 	var/tmp/obj/effect/plant/parent
 	var/tmp/datum/seed/seed_static
 	var/sampled = 0 as num
@@ -83,11 +83,11 @@ CAPABILITIES(/obj/effect/plant)
 	ref_many(nameof(neighbors))
 
 // neighbouring plants resume spreading.
-/obj/effect/plant/on_destroy(force)
+/obj/effect/plant/on_destroy(force as num)
 	if(seed() && seed().get_trait(TRAIT_SPREAD)==2)
 		unsense_proximity(callback = TYPE_PROC_REF(/atom, HasProximity), center = get_turf(src))
 	SSplants.remove_plant(src)
-	for(var/obj/effect/plant/neighbor in range(1,src))
+	for(var/obj/effect/plant/neighbor in exterior_range(1,src))
 		SSplants.add_plant(neighbor)
 	..()
 
@@ -98,14 +98,14 @@ CAPABILITIES(/obj/effect/plant)
 /obj/effect/plant/var/datum/seed/seed_at_make
 
 /// Vines do not grow on open turf.
-/obj/effect/plant/proc/not_on_open_turf()
+/obj/effect/plant/proc/not_on_open_turf() as num
 	return !isopenturf(loc)
 
-/obj/effect/plant/proc/plant_controller_exists()
+/obj/effect/plant/proc/plant_controller_exists() as num
 	return !!SSplants
 
 // A vine grows from the seed it was made with (a constructor param, which keeps_if() cannot read: it is asked before the params apply), else the default seed.
-/obj/effect/plant/proc/take_seed(mapload)
+/obj/effect/plant/proc/take_seed(mapload as num) as num
 	var/datum/seed/newseed = seed_at_make
 	if(!istype(newseed))
 		newseed = SSplants.seeds[DEFAULT_SEED]
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/effect/plant)
 	if(!seed())
 		return INITIALIZE_HINT_QDEL
 
-/obj/effect/plant/proc/effect_plant_setup()
+/obj/effect/plant/proc/effect_plant_setup() as null
 	if(!parent)
 		rel_set(src, nameof(parent), src)
 
@@ -139,12 +139,12 @@ CAPABILITIES(/obj/effect/plant)
 	if(max_growth > 2 && prob(50))
 		set_max_growth(max_growth - 1) //Ensure some variation in final sprite, makes the carpet of crap look less wonky.
 
-	COOLDOWN_START(src, mature_time, seed().get_trait(TRAIT_MATURATION) + 1.5 SECONDS) //prevent vines from maturing until at least a few seconds after they've been created.
-	spread_chance = seed().get_trait(TRAIT_POTENCY)
+	COOLDOWN_START(src, mature_time, num_or_null(seed().get_trait(TRAIT_MATURATION)) + 1.5 SECONDS) //prevent vines from maturing until at least a few seconds after they've been created.
+	spread_chance = num_or_null(seed().get_trait(TRAIT_POTENCY))
 	set_spread_distance(((growth_type>0) ? round(spread_chance*0.6) : round(spread_chance*0.3)))
 
 // Plants will sometimes be spawned in the turf adjacent to the one they need to end up in, for the sake of correct dir/etc being set.
-/obj/effect/plant/proc/finish_spreading()
+/obj/effect/plant/proc/finish_spreading() as null
 	set_dir(calc_dir())
 	SSplants.add_plant(src)
 	//Some plants eat through plating.
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/effect/plant)
 
 
 /// The most stages the plant reaches: its own, held back at the fringe of its spread.
-/obj/effect/plant/proc/plant_growth_cap()
+/obj/effect/plant/proc/plant_growth_cap() as num
 	var/growth_cap = max_growth
 	if(spread_distance > 5)
 		var/at_fringe = get_dist(src, parent())
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/effect/plant)
 		look.glow(GLOW_OFF)
 
 /// A fully grown plant stands tall (and, of woody seeds, blocks the way); a younger one lies flat and open.
-/obj/effect/plant/proc/plant_settle(full_grown)
+/obj/effect/plant/proc/plant_settle(full_grown) as null
 	if(full_grown)
 		set_plane(ABOVE_PLANE)
 		set_opacity(1)
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/effect/plant)
 		reset_plane_and_layer()
 		set_density(FALSE)
 
-/obj/effect/plant/proc/calc_dir()
+/obj/effect/plant/proc/calc_dir() as num
 	var/turf/T = get_turf(src)
 	if(!istype(T)) return
 
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/effect/plant)
 		else
 			direction &= ~shroom.dir
 
-	var/list/dirList = list()
+	var/list/dirList /*: list(num) */ = list()
 
 	for(var/i=1,i<=16,i <<= 1)
 		if(direction & i)
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/effect/plant)
 	return 1
 
 /// Old attackby: a scalpel takes a sample, anything else hacks at the plant. The item's normal handling still follows.
-/obj/effect/plant/proc/interaction_hit_plant(datum/act/op/A)
+/obj/effect/plant/proc/interaction_hit_plant(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	user.setClickCooldown(user.get_attack_speed(held))
@@ -272,12 +272,12 @@ CAPABILITIES(/obj/effect/plant)
 	return OP_PASS
 
 /// Old attack_hand: pull free whoever the plant has entangled.
-/obj/effect/plant/proc/interaction_touch_plant(datum/act/op/A)
+/obj/effect/plant/proc/interaction_touch_plant(datum/act/op/A) as num
 	var/mob/user = A.actor
 	manual_unbuckle(user)
 	return TRUE
 
-/obj/effect/plant/proc/take_plant_sample(mob/user)
+/obj/effect/plant/proc/take_plant_sample(mob/user) as num
 	if(sampled)
 		to_chat(user, span_warning("\The [src] has already been sampled recently."))
 		return FALSE
@@ -296,7 +296,7 @@ CAPABILITIES(/obj/effect/plant)
 	return TRUE
 
 /// Wirecutters take a sample of the plant.
-/obj/effect/plant/proc/wirecutter_used(datum/act/op/A)
+/obj/effect/plant/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(user.get_attack_speed(A.held))
 	SSplants.add_plant(src)
@@ -304,7 +304,7 @@ CAPABILITIES(/obj/effect/plant)
 	return OP_OK
 
 //handles being overrun by vines - note that attacker_parent may be null in some cases
-/obj/effect/plant/proc/vine_overrun(datum/seed/attacker_seed, obj/effect/plant/attacker_parent)
+/obj/effect/plant/proc/vine_overrun(datum/seed/attacker_seed, obj/effect/plant/attacker_parent) as null
 	var/aggression = 0
 	aggression += (attacker_seed.get_trait(TRAIT_CARNIVOROUS) - seed().get_trait(TRAIT_CARNIVOROUS))
 	aggression += (attacker_seed.get_trait(TRAIT_SPREAD) - seed().get_trait(TRAIT_SPREAD))
@@ -331,7 +331,7 @@ CAPABILITIES(/obj/effect/plant)
 
 
 /// A blast kills the plant by its own severity odds (instead of the blast packet).
-/obj/effect/plant/proc/plant_blast_die_off(datum/act/hit/explosion/A)
+/obj/effect/plant/proc/plant_blast_die_off(datum/act/hit/explosion/A) as num
 	var/datum/damage_packet/packet = A.packet
 	switch(packet.severity)
 		if(1.0)
@@ -344,19 +344,19 @@ CAPABILITIES(/obj/effect/plant)
 				die_off()
 	return OP_OK
 
-/obj/effect/plant/proc/check_health()
+/obj/effect/plant/proc/check_health() as null
 	if(health <= 0)
 		die_off()
 
-/obj/effect/plant/proc/is_mature()
+/obj/effect/plant/proc/is_mature() as num
 	return (health >= (max_health/3) && ELAPSED(src, mature_time, CLOCK_WORLD) > 0)
 
 #undef DEFAULT_SEED
 #undef VINE_GROWTH_STAGES
 
-/proc/spacevine_infestation_start(potency_min, potency_max, maturation_min, maturation_max)
+/proc/spacevine_infestation_start(potency_min, potency_max, maturation_min, maturation_max) as null
 	var/list/turf/simulated/floor/turfs = list() // list of all the empty floor turfs in the hallway areas // start: keeping old method over upstream's landmark method
-	for(var/areapath in typesof(/area/hallway))
+	for(var/areapath /*: path /area/hallway */ in typesof(/area/hallway))
 		var/area/A = locate(areapath)
 		for(var/turf/simulated/floor/F in contents_of(A))
 			if(!F.check_density())

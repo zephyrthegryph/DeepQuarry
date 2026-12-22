@@ -2,15 +2,15 @@
 /// Some things are included in here for relevence's sake (like the dogborg blade)
 
 
-/obj/item/gun/energy/robotic/proc/gun_flag_check(flag_to_check) //Checks for the flag of the gun.
+/obj/item/gun/energy/robotic/proc/gun_flag_check(flag_to_check as num) as num //Checks for the flag of the gun.
 	return (borg_flags & flag_to_check)
 
-/obj/item/melee/robotic/proc/weapon_flag_check(flag_to_check) //Checks for the flag of the gun.
+/obj/item/melee/robotic/proc/weapon_flag_check(flag_to_check as num) as num //Checks for the flag of the gun.
 	return (borg_flags & flag_to_check)
 
 // THESE ARE OUTLIERS THAT SHOULD BE INCLUDED IN /MELEE BUT ARE SO HARDCODED THAT DOING SUCH WOULD BE A NIGHTMARE.
 // THIS LIST SHOULD BE SHORT AND ONLY INCLUDE THINGS THAT ARE ABSOLUTELY NECESSARY.
-/obj/item/pickaxe/proc/weapon_flag_check(flag_to_check) //Checks for the flag of the gun.
+/obj/item/pickaxe/proc/weapon_flag_check(flag_to_check as num) as num //Checks for the flag of the gun.
 	return (borg_flags & flag_to_check)
 
 
@@ -54,7 +54,7 @@
 
 
 /// Tasers
-/obj/item/gun/energy/robotic/taser/xeno/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/robotic/taser/xeno/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This gun will stun a slime or other lesser slimy lifeform for about two seconds if hit with the projectile it fires.") + additional_information)
 
 /obj/item/gun/energy/robotic/taser/xeno
@@ -186,10 +186,11 @@ CAPABILITIES(/obj/item/melee/robotic/jaws/small)
 	configure(item_combat(force = 15, attack_verbs = list("nibbled", "bit", "gnawed", "chomped", "nommed")))
 	op("jaw_mode", in_hand(), label("Toggle combat jaws"), then(PROC_REF(jaw_mode_toggled)))
 
-/obj/item/melee/robotic/jaws/small/proc/jaw_mode_toggled(datum/act/op/A)
-	var/mob/living/silicon/robot/R = A.actor
-	if(!istype(R))
+/obj/item/melee/robotic/jaws/small/proc/jaw_mode_toggled(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/silicon/robot))
 		return OP_OK
+	var/mob/living/silicon/robot/R = acting_mob
 	if(R.emagged || R.emag_items)
 		set_emagged(!emagged)
 		if(R.sprite_datum?.dogborg_sprites)
@@ -247,7 +248,7 @@ CAPABILITIES(/obj/item/melee/robotic/borg_combat_shocker)
 	configure(item_combat(force = 15, attack_verbs = list("hit")))
 	configure(item_sounds(hit = SFX_WEAPONS_GENHIT1))
 
-/obj/item/melee/robotic/borg_combat_shocker/proc/deductcharge()
+/obj/item/melee/robotic/borg_combat_shocker/proc/deductcharge() as num
 	var/mob/living/silicon/robot/R = loc
 	var/obj/item/cell/bcell
 	if(istype(R))
@@ -258,11 +259,11 @@ CAPABILITIES(/obj/item/melee/robotic/borg_combat_shocker)
 		return TRUE
 	return null
 
-/obj/item/melee/robotic/borg_combat_shocker/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/robotic/borg_combat_shocker/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	deductcharge(600)
 	return ..()
 
-/obj/item/melee/robotic/borg_combat_shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/robotic/borg_combat_shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(isrobot(target))
 		return ..()
 
@@ -295,7 +296,7 @@ CAPABILITIES(/obj/item/melee/robotic/borg_combat_shocker)
 		var/mob/living/carbon/human/H = target
 		H.forcesay(GLOB.hit_appends)
 
-/obj/item/melee/robotic/proc/refresh_light(clear)
+/obj/item/melee/robotic/proc/refresh_light(clear as num) as null
 	return
 
 /obj/item/melee/robotic/blade //For downstreams that use blade
@@ -321,7 +322,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 		then(PROC_REF(interaction_alt)))
 
 /// Old attack_self.
-/obj/item/melee/robotic/blade/proc/interaction_self(datum/act/op/A)
+/obj/item/melee/robotic/blade/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(active) //turning off
 		play_sfx(src, SFX_WEAPONS_SABEROFF)
@@ -343,7 +344,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/melee/robotic/blade/refresh_light(clear)
+/obj/item/melee/robotic/blade/refresh_light(clear as num)
 	if(active)
 		if(clear)
 			set_glow(src, GLOW(0, null, null))
@@ -352,8 +353,8 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 		set_glow(src, GLOW(0, null, null))
 
 /// Old click_alt.
-/obj/item/melee/robotic/blade/proc/interaction_alt(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/melee/robotic/blade/proc/interaction_alt(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(!in_range(src, user))	//Basic checks to prevent abuse
 		return OP_OK
 
@@ -364,7 +365,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade)
 	return OP_OK
 
 /// The recolor was confirmed: the colour is asked.
-/obj/item/melee/robotic/blade/proc/recolor_confirmed(datum/act/op/A)
+/obj/item/melee/robotic/blade/proc/recolor_confirmed(datum/act/op/A) as num
 	return A.step_value("confirm") == "Yes"
 
 /obj/item/melee/robotic/blade/examine(mob/user)
@@ -389,7 +390,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ninja)
 	desc = "A glowing dagger. It appears to be extremely sharp."
 	borg_flags = COUNTS_AS_ROBOTIC_MELEE | COUNTS_AS_ROBOT_DAGGER
 
-/obj/item/melee/robotic/blade/ionic/get_mechanics_info(list/additional_information)
+/obj/item/melee/robotic/blade/ionic/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Delivers a moderately powerful electromagnetic pulse to whatever it strikes. Striking a lesser robotic entity will compel it to attack you. \
 	It does extra burn damage to robotic entities, but very little damage to purely organic targets.") + additional_information)
 
@@ -397,7 +398,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ninja)
 	name = "ionic rapier"
 	desc = "Designed specifically for disrupting electronics at close range, it is extremely deadly against synthetics, but almost harmless to pure organic targets."
 
-/obj/item/melee/robotic/blade/ionic/afterattack(atom/movable/AM, mob/living/user, proximity)
+/obj/item/melee/robotic/blade/ionic/afterattack(atom/movable/AM, mob/living/user, proximity as num)
 	if(istype(AM, /obj) && proximity)
 		// EMP stuff.
 		var/obj/O = AM
@@ -406,7 +407,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ninja)
 		user.setClickCooldown(user.get_attack_speed(src)) // A lot of objects don't set click delay.
 	return ..()
 
-/obj/item/melee/robotic/blade/ionic/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/melee/robotic/blade/ionic/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	. = ..()
 	if(HAS_SYNTHETIC_BIOLOGY(target))
 		// Do some extra damage.  Not a whole lot more since emp_act() is pretty nasty on FBPs already.
@@ -452,7 +453,7 @@ CAPABILITIES(/obj/item/melee/robotic/blade/ionic/lance)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/melee/robotic/baton/refresh_light(clear)
+/obj/item/melee/robotic/baton/refresh_light(clear as num)
 	if(status)
 		if(clear)
 			set_glow(src, GLOW(0, null, null))
@@ -469,23 +470,23 @@ CAPABILITIES(/obj/item/melee/robotic/baton)
 	op("power", in_hand(), label("Toggle baton"), then(PROC_REF(baton_power_toggled)))
 	op("item_pass", item(/obj/item), when(req(PROC_REF(baton_used_by_other_item))), label("Use item on baton"), then(PROC_REF(baton_item_passed)), passes())
 
-/obj/item/melee/robotic/baton/proc/baton_pickup_blocked(datum/act/op/A)
+/obj/item/melee/robotic/baton/proc/baton_pickup_blocked(datum/act/op/A) as num
 	return OP_OK
 
-/obj/item/melee/robotic/baton/proc/baton_power_toggled(datum/act/op/A)
+/obj/item/melee/robotic/baton/proc/baton_power_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_status(!status)
 	to_chat(user, span_notice("[src] is now [status ? "on" : "off"]."))
 	play_sfx(src, SFX_SPARKS, 1.5, extrarange = -1)
 	return OP_OK
 
-/obj/item/melee/robotic/baton/proc/baton_used_by_other_item(datum/act/op/A)
+/obj/item/melee/robotic/baton/proc/baton_used_by_other_item(datum/act/op/A) /*returns: path*/
 	return (A.held != A.target) ? null : /datum/msg/req_failed
 
-/obj/item/melee/robotic/baton/proc/baton_item_passed(datum/act/op/A)
+/obj/item/melee/robotic/baton/proc/baton_item_passed(datum/act/op/A) as num
 	return OP_OK
 
-/obj/item/melee/robotic/baton/proc/deductcharge()
+/obj/item/melee/robotic/baton/proc/deductcharge() as num
 	var/mob/living/silicon/robot/R = loc
 	var/obj/item/cell/bcell
 	if(istype(R))
@@ -496,12 +497,12 @@ CAPABILITIES(/obj/item/melee/robotic/baton)
 		return TRUE
 	return null
 
-/obj/item/melee/robotic/baton/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/robotic/baton/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(status)
 		deductcharge(hitcost)
 	return ..()
 
-/obj/item/melee/robotic/baton/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/robotic/baton/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(isrobot(target))
 		return ..()
 
@@ -546,7 +547,7 @@ CAPABILITIES(/obj/item/melee/robotic/baton)
 	hitcost = 750
 	agonyforce = 70
 
-/obj/item/melee/robotic/baton/shocker/get_mechanics_info(list/additional_information)
+/obj/item/melee/robotic/baton/shocker/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Hitting a lesser lifeform with this while it is on will compel them to attack you above other nearby targets. \
 	Otherwise it works like a regular stun baton, just less effectively.") + additional_information)
 
@@ -559,7 +560,7 @@ CAPABILITIES(/obj/item/melee/robotic/baton)
 CAPABILITIES(/obj/item/melee/robotic/baton/shocker)
 	configure(item_combat(force = 10, attack_verbs = list("poked")))
 
-/obj/item/melee/robotic/baton/shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/robotic/baton/shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	..(target, user, hit_zone, attack_modifier, stance)
 	if((target.ai_brain != null))
 		target.taunt(user)
@@ -577,7 +578,7 @@ CAPABILITIES(/obj/item/melee/robotic/baton/slime)
 	configure(item_combat(force = 10))
 
 
-/obj/item/melee/robotic/baton/slime/attack(mob/living/L, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/robotic/baton/slime/attack(mob/living/L, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(L))
 		return ..()
 

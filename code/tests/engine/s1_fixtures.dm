@@ -10,7 +10,7 @@ MSG_DEF_SELF(s1/welded, "It is welded in.")
 MSG_DEF_SELF(s1/not_the_steward, "Only the steward may do that.")
 
 /// The amount an e4_strike on `E` ends with (what its hooks made of `amount`): the argument itself when nothing hooks the action.
-/proc/s1_strike(datum/E, amount = 10)
+/proc/s1_strike(datum/E, amount = 10 as num) as num
 	var/datum/act/e4_strike/F = ACT_ATTEMPT(E, e4_strike, amount)
 	if(ACT_REFUSED_BY(F))
 		return null
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/s1_fixture/rack)
 	on_notice(/datum/notice/removed, then(PROC_REF(heard_removed)))
 	on_notice(/datum/notice/inserted, then(PROC_REF(heard_inserted)))
 
-/obj/s1_fixture/rack/proc/set_welded(value)
+/obj/s1_fixture/rack/proc/set_welded(value as num) as num
 	if(TRACKED_UNCHANGED(welded, value))
 		return FALSE
 	welded = value
@@ -52,13 +52,13 @@ CAPABILITIES(/obj/s1_fixture/rack)
 	return TRUE
 SETTER(/obj/s1_fixture/rack, welded)
 
-/obj/s1_fixture/rack/proc/not_welded(datum/act/op/A)
+/obj/s1_fixture/rack/proc/not_welded(datum/act/op/A) /*returns: path*/
 	return welded ? MSG(s1/welded) : null
 
-/obj/s1_fixture/rack/proc/heard_removed(datum/act/A)
+/obj/s1_fixture/rack/proc/heard_removed(datum/act/A) as null
 	removed_heard++
 
-/obj/s1_fixture/rack/proc/heard_inserted(datum/act/A)
+/obj/s1_fixture/rack/proc/heard_inserted(datum/act/A) as null
 	inserted_heard++
 
 /// A rack that takes only gizmos, only from its steward, and has room for one. (An insert needs() is a hook of the holder; the capacity is the slot's.)
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/s1_fixture/picky)
 	on_notice(/datum/notice/removed, then(PROC_REF(heard_removed)))
 	on_notice(/datum/notice/inserted, then(PROC_REF(heard_inserted)))
 
-/obj/s1_fixture/picky/proc/set_welded(value)
+/obj/s1_fixture/picky/proc/set_welded(value as num) as num
 	if(TRACKED_UNCHANGED(welded, value))
 		return FALSE
 	welded = value
@@ -92,19 +92,19 @@ CAPABILITIES(/obj/s1_fixture/picky)
 	return TRUE
 SETTER(/obj/s1_fixture/picky, welded)
 
-/obj/s1_fixture/picky/proc/takes_gizmos_only(datum/act/op/A)
+/obj/s1_fixture/picky/proc/takes_gizmos_only(datum/act/op/A) /*returns: path*/
 	return istype(A.target, /obj/item/s1_fixture/gizmo) ? null : MSG(s1/no_trinkets)
 
-/obj/s1_fixture/picky/proc/actor_is_steward(datum/act/op/A)
+/obj/s1_fixture/picky/proc/actor_is_steward(datum/act/op/A) /*returns: path*/
 	return (isnull(steward) || A.actor == steward) ? null : MSG(s1/not_the_steward)
 
-/obj/s1_fixture/picky/proc/not_welded(datum/act/op/A)
+/obj/s1_fixture/picky/proc/not_welded(datum/act/op/A) /*returns: path*/
 	return welded ? MSG(s1/welded) : null
 
-/obj/s1_fixture/picky/proc/heard_removed(datum/act/A)
+/obj/s1_fixture/picky/proc/heard_removed(datum/act/A) as null
 	removed_heard++
 
-/obj/s1_fixture/picky/proc/heard_inserted(datum/act/A)
+/obj/s1_fixture/picky/proc/heard_inserted(datum/act/A) as null
 	inserted_heard++
 
 // ---- what the holders hold ----
@@ -213,10 +213,10 @@ CAPABILITIES(/obj/s1_fixture/ticker)
 	every(1 SECOND, then(PROC_REF(tick)))
 	every(2 SECONDS, then(PROC_REF(slow_tick)), when = "powered")
 
-/obj/s1_fixture/ticker/proc/tick(datum/act/timer/A)
+/obj/s1_fixture/ticker/proc/tick(datum/act/timer/A) as null
 	ticks++
 
-/obj/s1_fixture/ticker/proc/slow_tick(datum/act/timer/A)
+/obj/s1_fixture/ticker/proc/slow_tick(datum/act/timer/A) as null
 	slow_ticks++
 
 /// A subtype adds its own and keeps the parent's.
@@ -227,7 +227,7 @@ CAPABILITIES(/obj/s1_fixture/ticker)
 CAPABILITIES(/obj/s1_fixture/ticker/fast)
 	every(5, then(PROC_REF(fast_tick)))
 
-/obj/s1_fixture/ticker/fast/proc/fast_tick(datum/act/timer/A)
+/obj/s1_fixture/ticker/fast/proc/fast_tick(datum/act/timer/A) as null
 	fast_ticks++
 
 // ---- on_change across a relation hop ----
@@ -242,14 +242,14 @@ CAPABILITIES(/obj/s1_fixture/ticker/fast)
 /obj/s1_fixture/meter
 	name = "s1 meter"
 	var/obj/s1_fixture/terminal/terminal
-	var/seen_charge
+	var/seen_charge //: num|null
 	var/changes_seen = 0
 
 CAPABILITIES(/obj/s1_fixture/meter)
 	ref_one(nameof(terminal), /obj/s1_fixture/terminal)
 	on_change(nameof(terminal.charge), ANY, then(PROC_REF(charge_changed)))
 
-/obj/s1_fixture/meter/proc/charge_changed(datum/act/A)
+/obj/s1_fixture/meter/proc/charge_changed(datum/act/A) as null
 	changes_seen++
 	seen_charge = terminal?.charge
 
@@ -257,13 +257,13 @@ CAPABILITIES(/obj/s1_fixture/meter)
 /obj/s1_fixture/bare_meter
 	name = "s1 bare meter"
 	var/obj/s1_fixture/terminal/terminal
-	var/seen_charge
+	var/seen_charge //: num|null
 	var/changes_seen = 0
 
 CAPABILITIES(/obj/s1_fixture/bare_meter)
 	ref_one(nameof(terminal), /obj/s1_fixture/terminal)
 
-/obj/s1_fixture/bare_meter/proc/charge_changed(datum/act/A)
+/obj/s1_fixture/bare_meter/proc/charge_changed(datum/act/A) as null
 	changes_seen++
 	seen_charge = terminal?.charge
 

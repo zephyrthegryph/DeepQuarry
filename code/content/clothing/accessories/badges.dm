@@ -10,7 +10,7 @@
 	icon_state = "marshalbadge"
 	slot = ACCESSORY_SLOT_MEDAL
 
-	var/stored_name
+	var/stored_name //: text|null
 	var/badge_string = "Corporate Security" as text|null
 	special_handling = TRUE
 	///var for attack_self chain
@@ -19,11 +19,11 @@
 	var/fluff_badge = FALSE as num
 	var/holo = FALSE as num
 
-/obj/item/clothing/accessory/badge/proc/set_name(new_name)
+/obj/item/clothing/accessory/badge/proc/set_name(new_name as text) as null
 	stored_name = new_name
 	name = "[initial(name)] ([stored_name])"
 
-/obj/item/clothing/accessory/badge/proc/set_desc(mob/living/carbon/human/H)
+/obj/item/clothing/accessory/badge/proc/set_desc(mob/living/carbon/human/H) as null
 
 CAPABILITIES(/obj/item/clothing/accessory/badge)
 	configure(item_worn(slots = SLOT_BELT | SLOT_TIE))
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge)
 
 /// Old attack_self: polish or display the badge. Returns FALSE where the old body returned nothing,
 /// so subtypes' legacy attack_self bodies that ran after ..() still run.
-/obj/item/clothing/accessory/badge/proc/badge_display_self(datum/act/op/A)
+/obj/item/clothing/accessory/badge/proc/badge_display_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(sheriff_badge)
 		return OP_DECLINE
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge)
 				MSG_OTHERS(span_notice("%U% displays their [src.name].\nIt reads: [badge_string].")))
 	return OP_DECLINE
 
-/obj/item/clothing/accessory/badge/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/clothing/accessory/badge/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	act_message(user, M, MSG_SELF(span_danger("You invade %T%'s personal space, thrusting [src] into their face insistently.")), \
 		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face insistently.")))
 	user.do_attack_animation(M)
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/press)
 	desc = "This glowing blue badge marks the holder as THE LAW."
 	icon_state = "holobadge"
 	var/emagged as num|null //Emagging removes Sec check.
-	var/valid_access = list(ACCESS_SECURITY) //Default access is security, to be overriden or expanded as desired
+	var/valid_access = list(ACCESS_SECURITY) /* Default access is security, to be overriden or expanded as desired */ //: list(num)
 	holo = TRUE
 
 
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/press)
 CAPABILITIES(/obj/item/clothing/accessory/badge/holo/cord)
 	configure(item_worn(slots = SLOT_MASK | SLOT_TIE | SLOT_BELT))
 
-/obj/item/clothing/accessory/badge/holo/proc/on_emag(datum/act/op/A)
+/obj/item/clothing/accessory/badge/holo/proc/on_emag(datum/act/op/A) as num
 	set_emagged(TRUE)
 	to_chat(A.actor, span_danger("You crack the holobadge security checks."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 	op("holobadge_imprint_item", item(/obj/item), needs(req(PROC_REF(imprint_credentials_holds))), then(PROC_REF(holobadge_imprint_item)))
 
-/obj/item/clothing/accessory/badge/holo/proc/imprint_credentials_holds(datum/act/op/A)
+/obj/item/clothing/accessory/badge/holo/proc/imprint_credentials_holds(datum/act/op/A) as text
 	var/obj/item/card/id/id_card
 	if(istype(A.held, /obj/item/card/id))
 		id_card = A.held
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo)
 	return "[src] rejects your insufficient access rights."
 
 /// Old attackby: imprint ID details.
-/obj/item/clothing/accessory/badge/holo/proc/holobadge_imprint_item(datum/act/op/A)
+/obj/item/clothing/accessory/badge/holo/proc/holobadge_imprint_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/card/id) || istype(O, /obj/item/pda))
@@ -232,12 +232,12 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/sheriff)
 CAPABILITIES(/obj/item/clothing/accessory/badge/sheriff)
 	op("display", in_hand(), label("Flash sheriff badge"), then(PROC_REF(sheriff_badge_displayed)))
 
-/obj/item/clothing/accessory/badge/sheriff/proc/sheriff_badge_displayed(datum/act/op/A)
+/obj/item/clothing/accessory/badge/sheriff/proc/sheriff_badge_displayed(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You flash the sheriff badge to everyone around you!"), \
 		MSG_OTHERS("%U% shows their sheriff badge. There's a new sheriff in town!"))
 	return OP_OK
 
-/obj/item/clothing/accessory/badge/sheriff/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/clothing/accessory/badge/sheriff/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	act_message(user, M, MSG_SELF(span_danger("You invade %T%'s personal space, thrusting the sheriff badge into their face insistently.")), \
 		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, the sheriff badge into their face!.")))
 	user.do_attack_animation(M)
@@ -328,17 +328,17 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	every(2 SECONDS, then(PROC_REF(dosimeter_step)), when_proc = PROC_REF(film_live))
 
 /// A film that can still darken is loaded: it reads the wearer's radiation.
-/obj/item/clothing/accessory/dosimeter/proc/film_live(datum/act/A)
+/obj/item/clothing/accessory/dosimeter/proc/film_live(datum/act/A) as num
 	return current_film && current_film.state < 2
 
-/obj/item/clothing/accessory/dosimeter/proc/show_initial_film_state()
+/obj/item/clothing/accessory/dosimeter/proc/show_initial_film_state() as null
 	update_state(current_film.state)
 
-/obj/item/clothing/accessory/dosimeter/proc/dosimeter_step(datum/act/timer/A)
+/obj/item/clothing/accessory/dosimeter/proc/dosimeter_step(datum/act/timer/A) as null
 	check_holder()
 
 /// Old attack_hand: pull the film out while holding the dosimeter in the other hand.
-/obj/item/clothing/accessory/dosimeter/proc/dosimeter_remove_film_hand(datum/act/op/A)
+/obj/item/clothing/accessory/dosimeter/proc/dosimeter_remove_film_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(current_film)
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 	return OP_DECLINE
 
 /// Old attackby: insert a film.
-/obj/item/clothing/accessory/dosimeter/proc/dosimeter_insert_film(datum/act/op/A)
+/obj/item/clothing/accessory/dosimeter/proc/dosimeter_insert_film(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!current_film)
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 		to_chat(user, span_notice("\The [src] already has a film inside."))
 	return OP_PASS
 
-/obj/item/clothing/accessory/dosimeter/proc/check_holder()
+/obj/item/clothing/accessory/dosimeter/proc/check_holder() as null
 	var/mob/living/carbon/human/H = ishuman(has_suit()?.loc) ? has_suit().loc : null
 	if(H)
 		if(current_film && (H.radiation >= 25) && (current_film.state == 0))
@@ -376,7 +376,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 			update_state(2)
 			desc = "This seems like a dosimeter, but the film has turned black."
 
-/obj/item/clothing/accessory/dosimeter/proc/update_state(tostate)
+/obj/item/clothing/accessory/dosimeter/proc/update_state(tostate as num) as null
 	var/obj/item/dosimeter_film/film = current_film
 	if(film)
 		film.set_state(tostate)
@@ -396,7 +396,7 @@ CAPABILITIES(/obj/item/clothing/accessory/dosimeter)
 /// reads it as current_film.state.
 /obj/item/dosimeter_film/var/state = 0 as num
 
-/obj/item/dosimeter_film/proc/update_state(tostate)
+/obj/item/dosimeter_film/proc/update_state(tostate as text) as null
 	set_icon_state(tostate)
 
 /obj/item/paper/dosimeter_manual

@@ -12,7 +12,7 @@
 
 	allergen_type = ALLERGEN_GRAINS //Made from grains
 
-/datum/reagent/ethanol/beer/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/beer/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(M.species.robo_ethanol_drunk || !(HAS_SYNTHETIC_BIOLOGY(M)))
 		if(inert_for(M))

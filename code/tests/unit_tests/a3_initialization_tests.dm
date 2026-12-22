@@ -6,7 +6,7 @@
 	. = ..()
 	dview(0, test_floor())
 
-/datum/unit_test/a3_initialization/proc/scope_setup()
+/datum/unit_test/a3_initialization/proc/scope_setup() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 	set_global(nameof(GLOB.roll_serial), GLOB.roll_serial)
 

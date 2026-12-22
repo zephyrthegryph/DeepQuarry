@@ -29,7 +29,7 @@ CAPABILITIES(/obj/machinery/fixture_pod_fixture/south_exit)
 	run_lib()
 	test_driver_end()
 
-/datum/unit_test/medpod_lib/proc/run_lib()
+/datum/unit_test/medpod_lib/proc/run_lib() as null
 	return
 
 /// The scope follows the gate and the value: in, the rate holds and the occupant sleeps; a new rate re-applies; off, both go; out, nothing is left.

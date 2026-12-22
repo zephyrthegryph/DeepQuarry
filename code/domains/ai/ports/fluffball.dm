@@ -54,12 +54,13 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 /// Find the nearest creature the fluffball should flee from. Skips food-carriers
 /// and anyone it's friendly toward (gift-givers, faction-mates).
 /datum/ai_behavior/fluffball_flee_pounce/proc/find_scary(datum/ai_brain/brain) as /mob/living
-	var/mob/living/simple_mob/vore/fluffball/F = brain.holder
-	if(!istype(F))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/fluffball))
 		return null
+	var/mob/living/simple_mob/vore/fluffball/F = controlled_mob
 	var/mob/living/best = null
 	var/best_dist = INFINITY
-	for(var/mob/living/L in view(spook_range, F))
+	for(var/mob/living/L in exterior_seen(spook_range, F))
 		if(L == F || L.stat >= DEAD)
 			continue
 		// Calm around food-bearers — they might feed it.
@@ -70,7 +71,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 		// Friendly toward us (gift-giver / faction-mate)? Not scary.
 		if(brain.disposition_to(L) >= DISPOSITION_FRIENDLY)
 			continue
-		var/d = get_dist(F, L)
+		var/d = exterior_dist(F, L)
 		if(d < best_dist)
 			best_dist = d
 			best = L
@@ -95,11 +96,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/fluffball, get_ai_behaviors, list( \
 		return BEHAVIOR_FAILED
 	var/mob/living/prey = target
 	// Re-check that this creature is still worth fearing; otherwise calm down.
-	if(prey.stat >= DEAD || get_dist(F, prey) > F.ai_brain?.vision_range)
+	if(prey.stat >= DEAD || exterior_dist(F, prey) > F.ai_brain?.vision_range)
 		return BEHAVIOR_DONE
 	// Cornered: whirl and tail-pounce. The mob's PounceTarget override eats
 	// edible prey and applies the weaken; otherwise it just bops them.
-	if(get_dist(F, prey) <= 1)
+	if(exterior_dist(F, prey) <= 1)
 		if(F.will_eat(prey) && F.CanPounceTarget(prey))
 			F.face_atom(prey)
 			F.PounceTarget(prey)

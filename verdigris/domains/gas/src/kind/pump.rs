@@ -4,6 +4,7 @@ use vg_core::vg;
 use crate::device::{Cmp, Direction, Flow, Rate, Side, Target};
 
 #[vg::component(domain = gas, kind = 1, dm = "/obj/machinery/atmospherics/binary/pump")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Pump {
 	#[vg(config, unit = "kPa", range = 0.0..=15000.0, default = 101.325, on_invalid = clamp)]
 	pub target_pressure: f32,

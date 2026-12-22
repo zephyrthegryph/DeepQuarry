@@ -23,7 +23,7 @@
 	body_in_setup_radio = body // a setup() hook of the robot: the chain has returned
 	return ..()
 
-/mob/living/silicon/robot/fixture_body_order_probe/Initialize(mapload)
+/mob/living/silicon/robot/fixture_body_order_probe/Initialize(mapload as num)
 	. = ..()
 	body_after_init_chain = body
 
@@ -31,7 +31,7 @@
 	var/body_before_init_chain = "unset"
 	var/body_after_init_chain = "unset"
 
-/mob/living/simple_mob/animal/passive/mouse/fixture_body_order_probe/Initialize(mapload)
+/mob/living/simple_mob/animal/passive/mouse/fixture_body_order_probe/Initialize(mapload as num)
 	body_before_init_chain = body
 	. = ..()
 	body_after_init_chain = body
@@ -40,12 +40,12 @@
 	var/body_after_set_species = "unset"
 	var/body_after_init_chain = "unset"
 
-/mob/living/carbon/human/fixture_body_order_probe/set_species(new_species, keep_organs = FALSE)
+/mob/living/carbon/human/fixture_body_order_probe/set_species(new_species /*: /datum/species|text */, keep_organs = FALSE as num)
 	. = ..()
 	if(body_after_set_species == "unset")
 		body_after_set_species = body // set_species runs before the human's ..()
 
-/mob/living/carbon/human/fixture_body_order_probe/Initialize(mapload)
+/mob/living/carbon/human/fixture_body_order_probe/Initialize(mapload as num)
 	. = ..()
 	body_after_init_chain = body
 

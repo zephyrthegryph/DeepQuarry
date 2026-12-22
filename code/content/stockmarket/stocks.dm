@@ -15,10 +15,10 @@
 	var/name = "Stock" as text
 	var/short_name = "STK" as text
 	var/desc = "A company that does not exist." as text
-	var/list/values = list() // ALLOW(instance_list): d: stock market singleton state
+	var/list/values = list() /* ALLOW(instance_list): d: stock market singleton state */ //: list(num)
 	var/current_value = 10 as num
 	var/last_value = 10 as num
-	var/list/products = list() // ALLOW(instance_list): d: stock market singleton state
+	var/list/products = list() /* ALLOW(instance_list): d: stock market singleton state */ //: list(null|text)
 
 	var/performance = 0 as num						// The current performance of the company. Tends itself to 0 when no events happen.
 
@@ -37,13 +37,13 @@
 	var/outside_shareholders = 10000 as num		// The amount of offstation people holding shares in this company. The higher it is, the more fluctuation it causes.
 	var/available_shares = 500000 as num
 
-	var/list/borrow_brokers
-	var/list/shareholders
-	var/list/borrows
-	var/list/events = list() // ALLOW(instance_list): d: stock market singleton state
-	var/list/articles
+	var/list/borrow_brokers //: list(/datum/borrow)
+	var/list/shareholders //: list(text = num)
+	var/list/borrows //: list(/datum/borrow)
+	var/list/events = list() /* ALLOW(instance_list): d: stock market singleton state */ //: list(/datum/stockEvent)
+	var/list/articles //: list(/datum/article)
 	/// Account -> world.time that account last read this stock's news (plain data).
-	var/list/last_read
+	var/list/last_read //: list(text = num)
 	var/fluctuation_rate = 15 as num
 	var/fluctuation_counter = 0 as num
 	var/datum/industry/industry = null
@@ -55,30 +55,30 @@ CAPABILITIES(/datum/stock)
 	owns_many(nameof(borrows))
 	owns_many(nameof(events))
 
-/datum/stock/proc/addEvent(datum/stockEvent/E)
+/datum/stock/proc/addEvent(datum/stockEvent/E) as null
 	rel_add(src, nameof(events), E)
 
-/datum/stock/proc/addArticle(datum/article/A)
+/datum/stock/proc/addArticle(datum/article/A) as null
 	if (!(A in articles))
 		rel_add(src, nameof(articles), A) // appended: newest article is last
 	STAMP(A, ticks, CLOCK_WORLD)
 
-/datum/stock/proc/generateEvents()
-	var/list/types = typesof(/datum/stockEvent) - /datum/stockEvent
+/datum/stock/proc/generateEvents() as null
+	var/list/types /*: list(path) */ = typesof(/datum/stockEvent) - /datum/stockEvent
 	for (var/T in types)
 		generateEvent(T)
 
-/datum/stock/proc/generateEvent(T)
+/datum/stock/proc/generateEvent(T) as null
 	var/datum/stockEvent/E = new T(src)
 	addEvent(E)
 
-/datum/stock/proc/affectPublicOpinion(boost)
+/datum/stock/proc/affectPublicOpinion(boost) as null
 	optimism += rand(0, 500) / 500 * boost
 	average_optimism += rand(0, 150) / 5000 * boost
 	speculation += rand(-1, 50) / 10 * boost
 	performance += rand(0, 150) / 100 * boost
 
-/datum/stock/proc/generateIndustry()
+/datum/stock/proc/generateIndustry() as null
 	if (findtext(name, "Farms"))
 		rel_set(src, nameof(industry), new /datum/industry/agriculture)
 	else if (findtext(name, "Software") || findtext(name, "Programming")  || findtext(name, "IT Group") || findtext(name, "Electronics") || findtext(name, "Electric") || findtext(name, "Nanotechnology"))
@@ -90,13 +90,13 @@ CAPABILITIES(/datum/stock)
 	else if (findtext(name, "Wholesale") || findtext(name, "Stores"))
 		rel_set(src, nameof(industry), new /datum/industry/consumer)
 	else
-		var/ts = typesof(/datum/industry) - /datum/industry
+		var/list/ts = typesof(/datum/industry) - /datum/industry
 		var/in_t = pick(ts)
 		rel_set(src, nameof(industry), new in_t)
 	for (var/i = 0, i < rand(2, 5), i++)
 		add_products(industry.generateProductName(name))
 
-/datum/stock/proc/frc(amt)
+/datum/stock/proc/frc(amt as num) as num
 	var/shares = available_shares + outside_shareholders * average_shares
 	var/fr = amt / 100 / shares * fluctuational_coefficient * fluctuation_rate * max(-(current_trend / 100), 1)
 	if ((fr < 0 && speculation < 0) || (fr > 0 && speculation > 0))
@@ -105,17 +105,17 @@ CAPABILITIES(/datum/stock)
 		fr /= max(abs(speculation) / 5, 1)
 	return fr
 
-/datum/stock/proc/supplyGrowth(amt)
+/datum/stock/proc/supplyGrowth(amt as num) as null
 	var/fr = frc(amt)
 	set_available_shares(available_shares + amt)
 	if (abs(fr) < 0.0001)
 		return
 	set_current_value(current_value - (fr * current_value))
 
-/datum/stock/proc/supplyDrop(amt)
+/datum/stock/proc/supplyDrop(amt as num) as null
 	supplyGrowth(-amt)
 
-/datum/stock/proc/fluctuate()
+/datum/stock/proc/fluctuate() as null
 	var/change = rand(-100, 100) / 10 + optimism * rand(200) / 10
 	optimism -= (optimism - average_optimism) * (rand(10,80) / 1000)
 	var/shift_score = change + current_trend
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/stock)
 	last_value = current_value
 	if (values.len >= 50)
 		values.Cut(1,2)
-	values += current_value
+	values.Add(current_value)
 
 	if (current_value < 10)
 		unifyShares()
@@ -169,7 +169,7 @@ CAPABILITIES(/datum/stock)
 	last_trend = current_trend
 	current_trend += rand(-200, 200) / 100 + optimism * rand(200) / 10 + max(50 - abs(speculation), 0) / 50 * rand(0, 200) / 1000 * (-current_trend) + max(speculation - 50, 0) * rand(0, 200) / 1000 * speculation / 400
 
-/datum/stock/proc/unifyShares()
+/datum/stock/proc/unifyShares() as null
 	for (var/I in shareholders)
 		var/shr = LAZYACCESS(shareholders, I)
 		if (shr % 2)
@@ -189,7 +189,7 @@ CAPABILITIES(/datum/stock)
 	set_current_value(current_value * 2)
 	STAMP(src, last_unification, CLOCK_WORLD)
 
-/datum/stock/proc/stock_tick(elapsed_steps = 1)
+/datum/stock/proc/stock_tick(elapsed_steps = 1 as num) as null
 	for (var/B in borrows)
 		var/datum/borrow/borrow = B
 		if (ELAPSED(borrow, grace_expires, CLOCK_WORLD) > 0)
@@ -197,17 +197,17 @@ CAPABILITIES(/datum/stock)
 			if (borrow.borrower in GLOB.FrozenAccounts)
 				GLOB.FrozenAccounts[borrow.borrower] -= entity_handle_of(borrow)
 				if (length(GLOB.FrozenAccounts[borrow.borrower]) == 0)
-					GLOB.FrozenAccounts -= borrow.borrower
+					GLOB.FrozenAccounts?.Remove(borrow.borrower)
 			rel_remove(src, nameof(borrows), borrow)
 		else if (ELAPSED(borrow, lease_expires, CLOCK_WORLD) > 0)
 			if (borrow.borrower in shareholders)
-				var/amt = LAZYACCESS(shareholders, borrow.borrower)
+				var/amt = num_or_null(LAZYACCESS(shareholders, borrow.borrower))
 				if (amt > borrow.share_debt)
 					set_shareholders_at(borrow.borrower, shareholders[borrow.borrower] - borrow.share_debt)
 					if (borrow.borrower in GLOB.FrozenAccounts)
 						GLOB.FrozenAccounts[borrow.borrower] -= entity_handle_of(borrow)
 					if (length(GLOB.FrozenAccounts[borrow.borrower]) == 0)
-						GLOB.FrozenAccounts -= borrow.borrower
+						GLOB.FrozenAccounts?.Remove(borrow.borrower)
 					rel_remove(src, nameof(borrows), borrow)
 				else
 					remove_shareholders(borrow.borrower)
@@ -228,14 +228,15 @@ CAPABILITIES(/datum/stock)
 		fluctuation_counter = 0
 		fluctuate()
 
-/datum/stock/proc/generateBrokers()
+/datum/stock/proc/generateBrokers() as null
 	if (length(borrow_brokers) > 2)
 		return
 	if (!length(GLOB.stockExchange.stockBrokers))
 		GLOB.stockExchange.generateBrokers()
 	var/broker = DEFAULTPICK(GLOB.stockExchange.stockBrokers, null)
 	var/datum/borrow/B = new
-	B.broker = broker
+	var/broker_name = text_or_null(broker)
+	B.broker = broker_name
 	rel_set(B, nameof(B.stock), src)
 	B.lease_time = rand(4, 7) * 600
 	B.grace_time = rand(1, 3) * 600
@@ -245,7 +246,7 @@ CAPABILITIES(/datum/stock)
 	B.offer_expires = rand(5, 10) * 600 + world.time
 	rel_add(src, nameof(borrow_brokers), B)
 
-/datum/stock/proc/modifyAccount(whose, by, force=0)
+/datum/stock/proc/modifyAccount(whose as text, by as num, force=0 as num) as num
 	var/datum/money_account/account = GLOB.department_accounts[DEPARTMENT_CARGO]
 	if(!account || (by < 0 && account.money + by < 0 && !force))
 		return 0
@@ -254,7 +255,7 @@ CAPABILITIES(/datum/stock)
 	GLOB.stockExchange.balanceLog(whose, by)
 	return 1
 
-/datum/stock/proc/borrow(datum/borrow/B, who)
+/datum/stock/proc/borrow(datum/borrow/B, who as text) as num
 	if (B.lease_expires)
 		return 0
 	COOLDOWN_START(B, lease_expires, B.lease_time)
@@ -278,7 +279,7 @@ CAPABILITIES(/datum/stock)
 		GLOB.FrozenAccounts[who] += handle_of(B)
 	return 1
 
-/datum/stock/proc/buyShares(who, howmany)
+/datum/stock/proc/buyShares(who as text, howmany as num) as num
 	if (howmany <= 0)
 		return
 	howmany = round(howmany)
@@ -294,7 +295,7 @@ CAPABILITIES(/datum/stock)
 		return 1
 	return 0
 
-/datum/stock/proc/sellShares(whose, howmany)
+/datum/stock/proc/sellShares(whose as text, howmany as num) as num
 	if (howmany < 0)
 		return
 	howmany = round(howmany)
@@ -310,7 +311,7 @@ CAPABILITIES(/datum/stock)
 	return 0
 
 // displayValues body relocated to code/modules/admin/admin_report_panel.dm (structured StockChart TGUI).
-/datum/stock/proc/displayValues(mob/user)
+/datum/stock/proc/displayValues(mob/user) as null
 	return  // body provided by modular override
 
 

@@ -9,7 +9,7 @@
 	owner_follows_eye = 1
 
 /// Declared setup: join cult visualnet, after the complete parent chain.
-/mob/observer/eye/maskEye/proc/join_cult_visualnet()
+/mob/observer/eye/maskEye/proc/join_cult_visualnet() as null
 	rel_set(src, nameof(visualnet), GLOB.cultnet)
 
 CAPABILITIES(/mob/observer/eye/maskEye)

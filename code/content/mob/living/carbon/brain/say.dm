@@ -1,5 +1,5 @@
 //TODO: Convert this over for languages.
-/mob/living/carbon/brain/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/carbon/brain/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	if(has_status(STAT_MUTED))
 		return
 
@@ -15,7 +15,7 @@
 
 		..()
 
-/mob/living/carbon/brain/handle_message_mode(message_mode, message, verb, speaking, used_radios)
+/mob/living/carbon/brain/handle_message_mode(message_mode as text, message as text, verb as text, speaking /*: /datum/language|list(/obj/item/radio) */, used_radios /*: list(/obj/item/radio) */)
 	..()
 	if(message_mode)
 		var/obj/item/mmi/R = container

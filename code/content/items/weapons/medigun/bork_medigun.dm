@@ -29,8 +29,9 @@
 
 /obj/item/bork_medigun/update_held_icon()
 	if(wielded_item_state)
-		var/mob/living/M = loc
-		if(istype(M))
+		var/atom/current_location = loc
+		if(istype(current_location, /mob/living))
+			var/mob/living/M = current_location
 			if(M.can_wield_item(src) && src.is_held_twohanded(M))
 				set_item_state_slots_at(slot_l_hand_str, wielded_item_state)
 				set_item_state_slots_at(slot_r_hand_str, wielded_item_state)
@@ -41,8 +42,8 @@
 
 // Draws a box showing the limits of movement while scanning something.
 // Only the client supplied will see the box.
-/obj/item/bork_medigun/proc/draw_box(atom/A, box_size, client/C)
-	var/list/our_box = list()
+/obj/item/bork_medigun/proc/draw_box(atom/A, box_size as num, client/C) as /list /*returns: list(/image|null)*/
+	var/list/our_box /*: list(/image|null) */ = list()
 	// Things moved with pixel_[x|y] will move the box, so this is to correct that.
 	var/pixel_x_correction = -A.pixel_x
 	var/pixel_y_correction = -A.pixel_y
@@ -87,7 +88,7 @@
 	return our_box
 
 // Draws an individual segment of the box.
-/obj/item/bork_medigun/proc/draw_line(atom/A, line_dir, line_pixel_x, line_pixel_y, client/C)
+/obj/item/bork_medigun/proc/draw_line(atom/A, line_dir as num, line_pixel_x as num, line_pixel_y as num, client/C) as /image
 	var/image/line = image(icon = 'icons/effects/effects.dmi', loc = A, icon_state = "stripes", dir = line_dir)
 	line.pixel_x = line_pixel_x
 	line.pixel_y = line_pixel_y
@@ -98,12 +99,12 @@
 	return line
 
 // Removes the box that was generated before from the client.
-/obj/item/bork_medigun/proc/delete_box(list/box_segments, client/C)
+/obj/item/bork_medigun/proc/delete_box(list/box_segments /*: list(/image|null) */, client/C) as null
 	for(var/i in box_segments)
 		C.images -= i
 		spent(i)
 
-/obj/item/bork_medigun/proc/color_box(list/box_segments, new_color, new_time)
+/obj/item/bork_medigun/proc/color_box(list/box_segments /*: list(/image|null) */, new_color as text, new_time as num) as null
 	for(var/i in box_segments)
 		animate(i, color = new_color, time = new_time)
 
@@ -113,7 +114,7 @@ CAPABILITIES(/obj/item/bork_medigun)
 	ref_one(nameof(current_target), /mob)
 
 /// Old attack_hand.
-/obj/item/bork_medigun/proc/interaction_hand(datum/act/op/A)
+/obj/item/bork_medigun/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)// && loc != get_turf)
 		return TRUE

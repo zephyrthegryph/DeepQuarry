@@ -28,7 +28,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/clothing_appearance_handler)
  * Applies a `_tie` variant of the icon state when available.
  * The result is not stored: the caller builds it on every draw.
  */
-/datum/clothing_appearance_handler/proc/build_inv_overlay(obj/item/clothing/accessory/acc)
+/datum/clothing_appearance_handler/proc/build_inv_overlay(obj/item/clothing/accessory/acc) as /image
 	var/tmp_icon_state = acc.overlay_state ? "[acc.overlay_state]" : "[acc.icon_state]"
 
 	var/image/result
@@ -57,7 +57,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/clothing_appearance_handler)
  *   - species-specific sprite_sheets lookup
  *   - addblend compositing
  */
-/datum/clothing_appearance_handler/proc/build_mob_overlay(obj/item/clothing/accessory/acc)
+/datum/clothing_appearance_handler/proc/build_mob_overlay(obj/item/clothing/accessory/acc) as /image
 	var/obj/item/clothing/attached_to = acc.has_suit // the garment it is attached to: a relation, so the picture follows its sleeves
 	if(!istype(attached_to))
 		return null
@@ -108,7 +108,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/clothing_appearance_handler)
  * the accessory's sprite_sheets list.  Returns null if no species-specific
  * override is defined.  Used by choker/collar setUniqueSpeciesSprite() logic.
  */
-/datum/clothing_appearance_handler/proc/resolve_species_icon_override(obj/item/clothing/accessory/acc, mob/living/carbon/human/H)
+/datum/clothing_appearance_handler/proc/resolve_species_icon_override(obj/item/clothing/accessory/acc, mob/living/carbon/human/H) /*returns: /file|/icon|null*/
 	if(!istype(H))
 		return null
 	if(!acc.sprite_sheets)
@@ -125,7 +125,7 @@ GLOBAL_DATUM_INIT(clothing_appearance_handler, /datum/clothing_appearance_handle
 
 /// An accessory with chosen channel colours draws the recoloured copy of the state this image shows.
 PROC_SUMMARY(/datum/clothing_appearance_handler/proc/recolour_channels) // the colours are set once, when the item spawns, before anything draws it
-/datum/clothing_appearance_handler/proc/recolour_channels(obj/item/clothing/accessory/acc, image/result)
+/datum/clothing_appearance_handler/proc/recolour_channels(obj/item/clothing/accessory/acc, image/result) as null
 	if(!(!isnull(STATE_PEEK(acc, item_misc, clothing_channel_colors))))
 		return
 	var/recoloured = clothing_channel_icon(acc.channel_type(), result.icon, result.icon_state, STATE_PEEK(acc, item_misc, clothing_channel_colors))

@@ -10,7 +10,7 @@
 	var/grant_extra = FALSE
 	var/hide_extra = FALSE
 
-/obj/cap_fixture/dx_granted/declared_capabilities(list/into)
+/obj/cap_fixture/dx_granted/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += new /datum/capability/dx_verbful
 
@@ -24,11 +24,11 @@
 	if(hide_extra)
 		. += /obj/cap_fixture/dx_granted/proc/dx_var_verb
 
-/obj/cap_fixture/dx_granted/proc/dx_cap_verb()
+/obj/cap_fixture/dx_granted/proc/dx_cap_verb() as null
 	set name = "DX Cap Verb"
 	set src in view(1)
 
-/obj/cap_fixture/dx_granted/proc/dx_var_verb()
+/obj/cap_fixture/dx_granted/proc/dx_var_verb() as null
 	set name = "DX Var Verb"
 	set src in view(1)
 
@@ -40,7 +40,7 @@
 /datum/capability/dx_extra_verbful/verbs()
 	return list(/obj/cap_fixture/dx_plain/proc/dx_extra_verb)
 
-/obj/cap_fixture/dx_plain/proc/dx_extra_verb()
+/obj/cap_fixture/dx_plain/proc/dx_extra_verb() as null
 	set name = "DX Extra Verb"
 	set src in view(1)
 

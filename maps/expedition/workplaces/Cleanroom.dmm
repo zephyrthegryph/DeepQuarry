@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/machinery/chem_master{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+"ad" = (/obj/structure/filingcabinet{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+"ae" = (/turf/simulated/floor/tiled/white,/area/generated_station{name = "Cleanroom"})
+"af" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+"ag" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+"ah" = (/obj/structure/closet/secure_closet/medical1{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+"ai" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Cleanroom"})
+
+(1,1,1) = {"
+aaaaababababaaaa
+aaacacadadaeaeaa
+aaaeaeafaeaeaeaa
+aaaeaeafaeaeaeaa
+aaaeaeagagaeaeaa
+aaaeaeafaeaeaeaa
+aaaeaeafaeaeaeaa
+aaahaeafaeaeaiaa
+aaaaaaaaaaaaaaaa
+"}

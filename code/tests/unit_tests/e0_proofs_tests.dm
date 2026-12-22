@@ -26,11 +26,11 @@
 	test_driver_end()
 
 /// The proof itself: drive, read into locals, E0_GATE, assert.
-/datum/unit_test/e0_proof/proc/run_proof()
+/datum/unit_test/e0_proof/proc/run_proof() as null
 	return Fail("[type]/run_proof() is not implemented", __FILE__, __LINE__)
 
 /// The reason text of a refused op, from the /datum/msg type its result carries.
-/datum/unit_test/e0_proof/proc/reason_text(reason)
+/datum/unit_test/e0_proof/proc/reason_text(reason /*: /datum/msg|path|text */) as text
 	if(isnull(reason))
 		return null
 	var/datum/msg/message_type = reason
@@ -68,7 +68,7 @@
 /datum/unit_test/e0_proof/p02_two_mirrors_one_roll
 
 /// Hits `wearer` with seeds until the mirror reflects, collecting how many rolls each hit drew; returns the source the reflect handler saw.
-/datum/unit_test/e0_proof/p02_two_mirrors_one_roll/proc/hit_until_reflected(mob/living/simple_mob/e0_fixture/wearer, list/rolls_seen)
+/datum/unit_test/e0_proof/p02_two_mirrors_one_roll/proc/hit_until_reflected(mob/living/simple_mob/e0_fixture/wearer, list/rolls_seen) as /atom
 	for(var/seed in 1 to 60)
 		wearer.last_reflect_source = null
 		test_rng(seed)
@@ -255,7 +255,7 @@
 /datum/unit_test/e0_proof/p06_click_ui_ai_identical
 
 /// A log as comparable text, minus the origin field, which differs by design.
-/datum/unit_test/e0_proof/p06_click_ui_ai_identical/proc/log_rows(list/logs)
+/datum/unit_test/e0_proof/p06_click_ui_ai_identical/proc/log_rows(list/logs /*: list(/datum/test_log) */) as /list
 	. = list()
 	for(var/datum/test_log/line in logs)
 		. += "[line.key]|[line.outcome]|[line.text]"
@@ -309,7 +309,7 @@
 /datum/unit_test/e0_proof/p07_caches_follow_the_graph
 
 /// The keys of a menu read, so two reads compare as text.
-/datum/unit_test/e0_proof/p07_caches_follow_the_graph/proc/menu_keys(mob/actor, obj/e0_fixture/cabinet/C, obj/item/held)
+/datum/unit_test/e0_proof/p07_caches_follow_the_graph/proc/menu_keys(mob/actor, obj/e0_fixture/cabinet/C, obj/item/held) as /list
 	var/list/menu = action_options(actor, C, held)
 	var/list/keys = list()
 	for(var/list/entry in menu)
@@ -429,7 +429,7 @@
 /datum/unit_test/e0_proof/p09_two_predecessors_undo_to_the_actual_one
 
 /// A refunded item of `type` on `where`'s turf, tracked for cleanup. `ignore` is an item the test itself put on the floor: it is no refund.
-/datum/unit_test/e0_proof/p09_two_predecessors_undo_to_the_actual_one/proc/find_refund(type, atom/where, obj/item/ignore)
+/datum/unit_test/e0_proof/p09_two_predecessors_undo_to_the_actual_one/proc/find_refund(type /*: path */, atom/where, obj/item/ignore) as /obj/item
 	var/obj/item/found = null
 	for(var/obj/item/candidate in get_turf(where))
 		if(istype(candidate, type) && candidate != ignore)

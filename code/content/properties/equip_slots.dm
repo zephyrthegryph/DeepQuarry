@@ -2,8 +2,8 @@
 
 /// The old slot_flags enumeration, kept for callers that ask "does this slot
 /// suit this item" without a mob (worn checks in equipped()).
-/proc/equipment_wear_tags()
-	var/static/alist/tags_by_slot = alist(
+/proc/equipment_wear_tags() as /list /*returns: list(text = list(text))*/
+	var/static/alist/tags_by_slot /*: alist(text = list(text)) */ = alist(
 		SLOT_ID_MASK = list(TAG_WEAR_MASK),
 		SLOT_ID_BACK = list(TAG_WEAR_BACK),
 		SLOT_ID_SUIT = list(TAG_WEAR_SUIT),
@@ -20,8 +20,8 @@
 	)
 	return tags_by_slot
 
-/proc/item_fits_slot_flags(obj/item/I, slot)
-	var/static/alist/tags_by_slot = equipment_wear_tags()
+/proc/item_fits_slot_flags(obj/item/I, slot as text) as num
+	var/static/alist/tags_by_slot /*: alist(text = list(text)) */ = equipment_wear_tags()
 	for(var/tag in tags_by_slot[slot])
 		if(HAS_TAG(I, tag))
 			return TRUE
@@ -36,7 +36,7 @@
 /// A refusal check: it tells nobody (admission.md wave 4: feedback is the caller's, not a parameter of the check). equip_feedback() shows a reason.
 /// The stated order (admission.md D2h): the wearer has the slot, the slot's holder state and catalog, occupancy, reach, the item's
 /// own fit and equip constraints, then the needs() an item type declares on /datum/act/equip (its holder is the item, its target the wearer).
-/obj/item/proc/equip_refusal(mob/M, slot, go_over_slot = null, mob/actor = null, authority = null)
+/obj/item/proc/equip_refusal(mob/M, slot as text, go_over_slot = null, mob/actor = null, authority /*: /datum/authority_grant */ = null) as text
 	if(!slot || !M)
 		return "there's nowhere to put it"
 	if(!actor)
@@ -72,14 +72,14 @@
 	return wearer_constraint_refusal(M, slot, actor)
 
 /// Describe the attempted slot without changing the ordered admission result.
-/obj/item/proc/equip_message(mob/wearer, slot, reason)
+/obj/item/proc/equip_message(mob/wearer, slot as text, reason as text) as text
 	var/datum/relation_definition/slot/target = ledger_probe(wearer)?.def_by_id(slot)
 	var/label = target?.name || replacetext("[slot]", "_", " ")
 	if(slot == SLOT_ID_TIE)
 		label = "accessory"
 	if(slot == SLOT_ID_IN_BACKPACK)
 		label = "backpack"
-	var/static/alist/tags_by_slot = equipment_wear_tags()
+	var/static/alist/tags_by_slot /*: alist(text = list(text)) */ = equipment_wear_tags()
 	var/wrong = tags_by_slot[slot] && !item_fits_slot_flags(src, slot)
 	// Suit storage accepts different items depending on the worn suit.
 	// A missing suit does not make a wearable require one to be equipped.
@@ -89,8 +89,8 @@
 				wrong = TRUE
 				break
 	if(wrong)
-		var/list/choices = list()
-		var/list/busy = list()
+		var/list/choices /*: list(text) */ = list()
+		var/list/busy /*: list(text) */ = list()
 		for(var/id in tags_by_slot)
 			if(id == slot || !item_fits_slot_flags(src, id))
 				continue
@@ -110,14 +110,14 @@
 		return message
 	return "Cannot equip \the [src] in the [label] slot. [capitalize(reason)]"
 
-/obj/item/proc/equip_feedback(mob/who, reason, slot = null, mob/wearer = null)
+/obj/item/proc/equip_feedback(mob/who, reason as text, slot = null as text, mob/wearer = null) as null
 	if(who && reason)
 		var/message = slot ? equip_message(wearer || who, slot, reason) : "Cannot equip \the [src]. [capitalize(reason)]"
 		to_chat(who, span_warning("[message]."))
 
 /// The item's own constraints on its wearer: fit (except in pockets and suit storage), then the equip action's needs() (what an item type
 /// declares with extend(/datum/act/equip, needs(...)); the old equip channel, admission.md wave 8).
-/obj/item/proc/wearer_constraint_refusal(mob/M, slot, mob/actor = null)
+/obj/item/proc/wearer_constraint_refusal(mob/M, slot as text, mob/actor = null) as text
 	if(slot != SLOT_ID_POCKET_L && slot != SLOT_ID_POCKET_R && slot != SLOT_ID_SUIT_STORAGE)
 		. = constraint_refusal(src, CONSTRAINT_FIT, src, M, actor)
 		if(.)
@@ -125,11 +125,11 @@
 	return equip_act_refusal(M, slot, actor)
 
 /// Why the item's own equip rules (its /datum/act/equip needs()) refuse `M` wearing it, as text, or null. `slot` may be null (any slot).
-/obj/item/proc/equip_act_refusal(mob/M, slot = null, mob/actor = null)
+/obj/item/proc/equip_act_refusal(mob/M, slot = null as text, mob/actor = null) as text
 	return reason_text(op_transfer_precheck(src, /datum/act/equip, M, slot, actor || M))
 
 /// The equip slots a human's species has.
-/proc/equip_slots_of(mob/living/carbon/human/H)
+/proc/equip_slots_of(mob/living/carbon/human/H) as /list /*returns: list(text)*/
 	var/static/list/none = list()
 	return H.species?.hud?.equip_slots || none
 
@@ -160,8 +160,8 @@ CAPABILITIES(/datum/native_equipment_acceptance)
 	acceptance(SLOT_ID_IN_BACKPACK, req_backpack_takes(), mode = ACCEPTANCE_REPLACE)
 
 /// The catalog's answer for `candidate` in `wearer`'s `slot`; the actor is `mover` (who puts it there), the wearer when null (admission.md D2m).
-/proc/native_equip_slot_reason(mob/wearer, slot, atom/movable/candidate, mob/mover)
+/proc/native_equip_slot_reason(mob/wearer, slot as text, atom/movable/candidate, mob/mover) as text
 	return reason_text(acceptance_reason(GLOB.native_equipment_acceptance, slot, wearer, candidate, wearer, mover || wearer, slot))
 
-/proc/native_equip_slot_reads(mob/wearer, slot, atom/movable/candidate, mob/mover)
+/proc/native_equip_slot_reads(mob/wearer, slot as text, atom/movable/candidate, mob/mover) as /list /*returns: list(tuple(/datum, text))*/
 	return acceptance_read_keys(GLOB.native_equipment_acceptance, slot, wearer, candidate, wearer, mover || wearer, slot)

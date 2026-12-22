@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_digitalcamo
 
 //Prevents AIs tracking you but makes you easily detectable to the human-eye.
-/mob/proc/changeling_digitalcamo()
+/mob/proc/changeling_digitalcamo() as num
 
 	var/datum/changeling/changeling = changeling_power()
 	if(!changeling)
@@ -26,7 +26,7 @@
 	return 1
 
 /// Digital camouflage costs a chemical every 4 seconds while it lasts (every() while camo_draining).
-/datum/changeling/proc/camo_drain(datum/act/timer/A)
+/datum/changeling/proc/camo_drain(datum/act/timer/A) as null
 	if(!ishuman(owner) || !STATE_GET(owner, mob_misc, digitalcamo) || !owner.mind)
 		set_camo_draining(FALSE)
 		return

@@ -14,7 +14,7 @@
 /*-------TODOOOOOOOOOO--------*/
 
 //Verbs used by hotkeys.
-/mob/living/silicon/robot/verb/cmd_unequip_module()
+/mob/living/silicon/robot/verb/cmd_unequip_module() as null
 	set name = "unequip-module"
 	set hidden = 1
 	uneq_active()
@@ -25,19 +25,19 @@
 // module holder (src.module); activating one is a ledger move into a free slot,
 // deactivating it a move back out.
 
-/mob/living/silicon/robot/proc/get_module_slot(slot) as /obj/item
+/mob/living/silicon/robot/proc/get_module_slot(slot as num) as /obj/item
 	if(!isnum(slot) || slot < 1 || slot > 3)
 		return null
 	return get_equipped_item(SLOT_ID_MODULE(slot))
 
 /// The module slot number (1-3) `I` is active in, or 0.
-/mob/living/silicon/robot/proc/module_slot_of(obj/item/I)
+/mob/living/silicon/robot/proc/module_slot_of(obj/item/I) as num
 	for(var/slot in 1 to 3)
 		if(I && get_module_slot(slot) == I)
 			return slot
 	return 0
 
-/mob/living/silicon/robot/proc/get_module_slot_screen(slot)
+/mob/living/silicon/robot/proc/get_module_slot_screen(slot as num) as /atom/movable/screen
 	switch(slot)
 		if(1)
 			return inv1
@@ -47,7 +47,7 @@
 			return inv3
 	return null
 
-/mob/living/silicon/robot/proc/get_module_slot_screen_loc(slot)
+/mob/living/silicon/robot/proc/get_module_slot_screen_loc(slot as num) as text
 	switch(slot)
 		if(1)
 			return ui_inv1
@@ -58,7 +58,7 @@
 	return null
 
 /// Return the item in `slot` to the module. No appearance or HUD refresh.
-/mob/living/silicon/robot/proc/clear_module_slot(slot)
+/mob/living/silicon/robot/proc/clear_module_slot(slot as num) as /obj/item
 	var/obj/item/I = get_module_slot(slot)
 	if(!I)
 		return null
@@ -75,7 +75,7 @@
 		I.forceMove(module)
 	return I
 
-/mob/living/silicon/robot/proc/uneq_specific(obj/item/I)
+/mob/living/silicon/robot/proc/uneq_specific(obj/item/I) as null
 	if(!istype(I))
 		return
 	var/slot = get_slot_from_module(I)
@@ -86,14 +86,14 @@
 	if(shown_robot_modules)
 		hud_used.update_robot_modules_display()
 
-/mob/living/silicon/robot/proc/uneq_active()
+/mob/living/silicon/robot/proc/uneq_active() as null
 	if(isnull(module_active))
 		return
 	uneq_specific(module_active)
 
 /// Drop every module. Called on events (stat change, weapon lock, EMP),
 /// never per tick; does nothing (and redraws nothing) when already empty.
-/mob/living/silicon/robot/proc/uneq_all()
+/mob/living/silicon/robot/proc/uneq_all() as null
 	set_module_active(null)
 	var/removed_any_module = FALSE
 	for(var/slot in 1 to 3)
@@ -108,16 +108,16 @@
 		hud_used.update_robot_modules_display()
 
 // Just used for pretty display in TGUI
-/mob/living/silicon/robot/proc/get_slot_from_module(obj/item/I)
+/mob/living/silicon/robot/proc/get_slot_from_module(obj/item/I) as num
 	return module_slot_of(I)
 
-/mob/living/silicon/robot/proc/activated(obj/item/O)
+/mob/living/silicon/robot/proc/activated(obj/item/O) as num
 	var/belt_check = using_multibelt(O)
 	if(belt_check)
 		return belt_check
 	return module_slot_of(O) ? 1 : 0
 
-/mob/living/silicon/robot/proc/using_multibelt(obj/item/O)
+/mob/living/silicon/robot/proc/using_multibelt(obj/item/O) as num
 	for(var/obj/item/robotic_multibelt/materials/material_belt in contents)
 		if(material_belt.selected_item == O)
 			return TRUE
@@ -126,19 +126,19 @@
 			return TRUE
 	return FALSE
 
-/mob/living/silicon/robot/proc/get_active_modules()
+/mob/living/silicon/robot/proc/get_active_modules() as /list /*returns: list(/obj/item|null)*/
 	return list(get_module_slot(1), get_module_slot(2), get_module_slot(3))
 
 // This one takes an object's type instead of an instance, as above.
-/mob/living/silicon/robot/proc/has_active_type(type_to_compare, explicit = FALSE)
-	var/list/active_modules = get_active_modules()
+/mob/living/silicon/robot/proc/has_active_type(type_to_compare /*: path */, explicit = FALSE as num) as num
+	var/list/active_modules /*: list(/obj/item|null) */ = get_active_modules()
 	if(is_type_in_modules(type_to_compare, active_modules, explicit))
 		return TRUE
 	return FALSE
 
 /// Searches through a provided list to see if we have a module that is in that list.
-/mob/living/silicon/robot/proc/has_active_type_list(list/type_to_compare, explicit = FALSE)
-	var/list/active_modules = get_active_modules()
+/mob/living/silicon/robot/proc/has_active_type_list(list/type_to_compare, explicit = FALSE as num) as num
+	var/list/active_modules /*: list(/obj/item|null) */ = get_active_modules()
 	if(islist(type_to_compare))
 		for(var/object_to_compare in type_to_compare)
 			if(is_type_in_modules(object_to_compare, active_modules, explicit))
@@ -146,7 +146,7 @@
 	return FALSE
 
 // Checks if the activated module is of the given type
-/mob/living/silicon/robot/proc/activated_module_type_list(list/type_to_compare, explicit = FALSE)
+/mob/living/silicon/robot/proc/activated_module_type_list(list/type_to_compare, explicit = FALSE as num) as num
 	if(!islist(type_to_compare))
 		return FALSE
 	for(var/type in type_to_compare)
@@ -154,7 +154,7 @@
 			return TRUE
 	return FALSE
 
-/mob/living/silicon/robot/proc/is_type_in_modules(type, list/modules, explicit = FALSE)
+/mob/living/silicon/robot/proc/is_type_in_modules(type /*: path */, list/modules /*: list(/atom) */, explicit = FALSE as num) as num
 	for(var/atom/module in modules)
 		if(explicit && isatom(module))
 			if(module.type == type)
@@ -167,19 +167,19 @@
 //These are hackish but they help clean up code elsewhere.
 
 //module_selected(module) - Checks whether the module slot specified by "module" is currently selected.
-/mob/living/silicon/robot/proc/module_selected(module) //Module is 1-3
+/mob/living/silicon/robot/proc/module_selected(module as num) as num //Module is 1-3
 	return module == get_selected_module()
 
 //module_active(module) - Checks whether there is a module active in the slot specified by "module".
-/mob/living/silicon/robot/proc/module_active(module) //Module is 1-3
+/mob/living/silicon/robot/proc/module_active(module as num) as num //Module is 1-3
 	return get_module_slot(module) ? 1 : 0
 
 //get_selected_module() - Returns the slot number of the currently selected module.  Returns 0 if no modules are selected.
-/mob/living/silicon/robot/proc/get_selected_module()
+/mob/living/silicon/robot/proc/get_selected_module() as num
 	return module_active ? module_slot_of(module_active) : 0
 
 //select_module(module) - Selects the module slot specified by "module"
-/mob/living/silicon/robot/proc/select_module(module) //Module is 1-3
+/mob/living/silicon/robot/proc/select_module(module as num) as null //Module is 1-3
 	if(module < 1 || module > 3)
 		return
 	var/obj/item/I = get_module_slot(module)
@@ -192,7 +192,7 @@
 	set_module_active(I)
 
 //deselect_module(module) - Deselects the module slot specified by "module"
-/mob/living/silicon/robot/proc/deselect_module(module) //Module is 1-3
+/mob/living/silicon/robot/proc/deselect_module(module as num) as null //Module is 1-3
 	if(module < 1 || module > 3)
 		return
 	var/obj/item/I = get_module_slot(module)
@@ -204,7 +204,7 @@
 	set_module_active(null)
 
 //toggle_module(module) - Toggles the selection of the module slot specified by "module".
-/mob/living/silicon/robot/proc/toggle_module(module) //Module is 1-3
+/mob/living/silicon/robot/proc/toggle_module(module as num) as null //Module is 1-3
 	if(module < 1 || module > 3) return
 
 	if(module_selected(module))
@@ -217,7 +217,7 @@
 	return
 
 //cycle_modules() - Cycles through the list of selected modules.
-/mob/living/silicon/robot/proc/cycle_modules()
+/mob/living/silicon/robot/proc/cycle_modules() as null
 	var/slot_start = get_selected_module()
 	if(slot_start) deselect_module(slot_start) //Only deselect if we have a selected slot.
 
@@ -237,7 +237,7 @@
 
 	return
 
-/mob/living/silicon/robot/proc/activate_module(obj/item/O)
+/mob/living/silicon/robot/proc/activate_module(obj/item/O) as null
 	if(!(locate_in_list(src.module.modules, O)) && !(locate_in_list(src.module.emag, O)))
 		return
 	if(after_pending(src, "weapon_lock"))
@@ -268,7 +268,7 @@ ACTION(robot_equipment_changed, obj/item/item, FIXED, notice = /datum/notice/rob
 /// Equipment changed: power demand is recomputed and modules/components react
 /// through /datum/notice/robot_equipment_changed (the belly component handles its ore
 /// bag and pounce there).
-/mob/living/silicon/robot/proc/after_equip(obj/item/O)
+/mob/living/silicon/robot/proc/after_equip(obj/item/O) as null
 	if(istype(O, /obj/item/gps))
 		var/obj/item/gps/tracker = O
 		if(tracker.tracking)
@@ -285,7 +285,7 @@ ACTION(robot_equipment_changed, obj/item/item, FIXED, notice = /datum/notice/rob
 	W.forceMove(get_turf(src))
 	return 1
 
-/mob/living/silicon/robot/is_holding_item_of_type(typepath)
+/mob/living/silicon/robot/is_holding_item_of_type(typepath /*: path */)
 	for(var/obj/item/I as anything in get_all_held_items())
 		if(istype(I, typepath))
 			return I
@@ -300,7 +300,7 @@ ACTION(robot_equipment_changed, obj/item/item, FIXED, notice = /datum/notice/rob
 			. += I
 
 /// A module left its slot, by whatever means: it is no longer active or seen.
-/mob/living/silicon/robot/inventory_slot_changed(slot_id, atom/movable/thing, inserted)
+/mob/living/silicon/robot/inventory_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	..()
 	var/slot = 0
 	for(var/i in 1 to 3)

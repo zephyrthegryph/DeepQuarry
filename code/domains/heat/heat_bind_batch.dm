@@ -26,14 +26,14 @@
 //   - handles left in the pool when the outermost scope ends are released.
 
 /// Open bind scopes; create_heat_body() reserves while > 0.
-GLOBAL_VAR_INIT(heat_bind_depth, 0)
+GLOBAL_VAR_INIT(heat_bind_depth, 0) //: num|null
 /// Atom handle (handle_of) -> its queued configure args (`handle, capacity, temperature, kind, target, conductance, keep`).
-GLOBAL_ALIST_EMPTY(heat_bind_pending)
+GLOBAL_ALIST_EMPTY(heat_bind_pending) //: alist(num|text = tuple(num, num, num, num, num, num, num))
 /// Reserved handles not yet handed out.
-GLOBAL_LIST_EMPTY(heat_body_pool)
+GLOBAL_LIST_EMPTY(heat_body_pool) //: list(num)
 /// Diagnostics: bodies configured by bulk flushes, and flush calls.
-GLOBAL_VAR_INIT(heat_bind_configured, 0)
-GLOBAL_VAR_INIT(heat_bind_flushes, 0)
+GLOBAL_VAR_INIT(heat_bind_configured, 0) //: num|null
+GLOBAL_VAR_INIT(heat_bind_flushes, 0) //: num|null
 
 /// How many handles one reserve call asks for.
 #define HEAT_RESERVE_CHUNK 64
@@ -43,11 +43,11 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 /// Never length(GLOB.heat_bind_pending): an alist's length counts its keys, and a map load queues every body.
 #define HEAT_BODY_RESOLVE(A) if(GLOB.heat_bind_depth && GLOB.heat_bind_pending[entity_handle_of(A)]) { heat_bind_flush(list(A)) }
 
-/proc/heat_bind_begin()
+/proc/heat_bind_begin() as null
 	GLOB.heat_bind_depth++
 
 /// Closes a scope; the outermost one configures everything queued and returns the pool.
-/proc/heat_bind_end()
+/proc/heat_bind_end() as null
 	if(GLOB.heat_bind_depth <= 0)
 		stack_trace("heat_bind_end() without a matching heat_bind_begin(): a scope was closed twice")
 		return
@@ -55,16 +55,16 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 	if(GLOB.heat_bind_depth)
 		return
 	heat_bind_flush()
-	var/list/pool = GLOB.heat_body_pool
+	var/list/pool /*: list(num) */ = GLOB.heat_body_pool
 	if(length(pool))
 		heat_drop_log(vg_heat_body_drop_list(pool.Copy()))
 		pool.Cut()
 
 /// A reserved handle from the pool (refilled in one call), or null if Rust refused.
-/proc/heat_body_take()
-	var/list/pool = GLOB.heat_body_pool
+/proc/heat_body_take() as num
+	var/list/pool /*: list(num) */ = GLOB.heat_body_pool
 	if(!length(pool))
-		var/list/fresh = vg_heat_body_reserve(HEAT_RESERVE_CHUNK)
+		var/list/fresh /*: list(num) */ = vg_heat_body_reserve(HEAT_RESERVE_CHUNK)
 		if(!length(fresh))
 			return null
 		pool += fresh
@@ -72,7 +72,7 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 	pool.len--
 
 /// Queues `A`'s body configuration and returns its reserved handle (null: bind now instead).
-/proc/heat_body_reserve_for(atom/A, capacity, temperature, kind, target, conductance, keep)
+/proc/heat_body_reserve_for(atom/A, capacity, temperature as num, kind, target, conductance as num, keep as num) as num
 	var/handle = heat_body_take()
 	if(isnull(handle))
 		return null
@@ -81,7 +81,7 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 
 /// Configures the pending bodies of `atoms` (default: all) in one Rust call, then runs
 /// each one's heat_body_created() (watch relinks, rule subscriptions).
-/proc/heat_bind_flush(list/atoms)
+/proc/heat_bind_flush(list/atoms /*: list(/atom) */) as null
 	var/alist/pending = GLOB.heat_bind_pending
 	var/list/which
 	if(atoms)
@@ -95,7 +95,7 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 		for(var/queued in pending)
 			which += queued
 	var/list/configure_args = list()
-	var/list/done = list()
+	var/list/done /*: list(/atom) */ = list()
 	for(var/h in which)
 		var/list/spec = pending[h]
 		if(!spec)
@@ -118,6 +118,6 @@ GLOBAL_VAR_INIT(heat_bind_flushes, 0)
 		A.heat_body_created()
 
 /// `A`'s heat body is leaving: it is no longer pending.
-/proc/heat_bind_forget(atom/A)
+/proc/heat_bind_forget(atom/A) as null
 	if(GLOB.heat_bind_depth)
-		GLOB.heat_bind_pending -= entity_handle_of(A)
+		GLOB.heat_bind_pending?.Remove(entity_handle_of(A))

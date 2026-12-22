@@ -17,7 +17,7 @@
 	spawn_flags = IC_SPAWN_RESEARCH
 	power_draw_per_use = 30
 
-	var/static/list/readable_langs = list(
+	var/static/list/readable_langs = list( //: list(text)
 		LANGUAGE_GALCOM,
 		LANGUAGE_SOL_COMMON,
 		LANGUAGE_TRADEBAND,
@@ -26,7 +26,7 @@
 		LANGUAGE_SIGN
 		)
 
-/obj/item/integrated_circuit/input/microphone/sign/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/integrated_circuit/input/microphone/sign/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/msg = multilingual_to_message(message_pieces)
 
 	var/translated = TRUE
@@ -44,7 +44,7 @@
 	else
 		activate_pin(2)
 
-/obj/item/integrated_circuit/input/microphone/sign/hear_signlang(text, verb, datum/language/speaking, mob/M as mob)
+/obj/item/integrated_circuit/input/microphone/sign/hear_signlang(text as text, verb as text, datum/language/speaking, mob/M as mob)
 	var/translated = TRUE
 	if(M && text)
 		if(speaking)

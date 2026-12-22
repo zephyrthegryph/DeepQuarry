@@ -25,7 +25,7 @@
 	var/see_invisible_default = SEE_INVISIBLE_LIVING as num
 
 
-	var/list/hud_list		//Holder for health hud, status hud, wanted hud, etc (not like inventory slots)
+	var/list/hud_list /* Holder for health hud, status hud, wanted hud, etc (not like inventory slots) */ //: list(/image)
 
 
 
@@ -33,7 +33,7 @@
 
 	// The inventory panel window datum is the LK_INVENTORY_PANEL link (inventory_panel()).
 
-	var/static/list/fear_message_self = list(
+	var/static/list/fear_message_self = list( //: list(text)
 									"Your heart is racing, it feels like it's going burst from your chest.",
 									"Your stomach clenches and churns with anxiety.",
 									"It's getting hard to breathe, you're panting heavily.",
@@ -44,7 +44,7 @@
 									"Your legs feel weak, you can barely control them.",
 									"You have difficulty even swallowing."
 									)
-	var/static/list/fear_message_other = list(
+	var/static/list/fear_message_other = list( //: list(text)
 									"'s eyes are darting around the room rapidly.",
 									" looks like they are shivering, literally shaking.",
 									" is breathing rapidly.",
@@ -60,7 +60,7 @@
 
 
 	///a list of all status effects the mob has
-	var/list/status_effects
+	var/list/status_effects //: list(/datum/status_effect)
 
 
 /mob
@@ -81,21 +81,21 @@ PUBLISHED_BY(/mob/living, body, MOB_KEY_HEALTH)
 /proc/tf_form_of(mob/living/L) as /mob/living
 	return link_get(L, LK_TF_FORM)
 
-/proc/set_tf_form(mob/living/L, mob/living/form)
+/proc/set_tf_form(mob/living/L, mob/living/form) as /datum
 	return link_set_one(L, LK_TF_FORM, form)
 
 /// The mind that occupied this shapeshift form before its owner took it, or null.
 /proc/tf_form_mind_of(mob/living/L) as /datum/mind
 	return link_get(L, LK_TF_FORM_MIND)
 
-/proc/set_tf_form_mind(mob/living/L, datum/mind/M)
+/proc/set_tf_form_mind(mob/living/L, datum/mind/M) as /datum
 	return link_set_one(L, LK_TF_FORM_MIND, M)
 
 /// The nest a mob came from (the prop nest, a blob factory or a mob spawner; not specific), or null.
-/proc/nest_of(mob/living/L)
+/proc/nest_of(mob/living/L) as /datum
 	return link_get(L, LK_NEST)
 
-/proc/set_nest(mob/living/L, atom/nest)
+/proc/set_nest(mob/living/L, atom/nest) as /datum
 	return link_set_one(L, LK_NEST, nest)
 
 
@@ -105,7 +105,7 @@ STAT(/mob/living, flying, ANY)
 SOURCE_DEF(flight)
 
 /// Starts (TRUE) or stops (FALSE) the mob's own flight, the SRC_FLIGHT hold on STAT_FLYING.
-/proc/set_flying(mob/living/L, on)
+/proc/set_flying(mob/living/L, on as num) as num
 	if(on)
 		hold(L, STAT_FLYING, TRUE, SRC_FLIGHT)
 	else
@@ -117,14 +117,14 @@ STAT(/mob/living, on_fire, ANY, virtual = TRUE)
 SOURCE_DEF(fire_stacks)
 
 /// The mob's fire stacks: the sum over its fire-handler status effects (wet stacks count negative). Nothing caches it on the mob.
-/proc/fire_stacks_of(mob/living/L)
+/proc/fire_stacks_of(mob/living/L) as num
 	READS_FROM(L)
 	. = 0
 	for(var/datum/status_effect/fire_handler/F in L?.status_effects)
 		. += F.stacks * F.stack_modifier
 
 /// Fire stacks this mob sheds per second while it burns (negative). Silicons shed theirs faster.
-/mob/living/proc/fire_stack_decay_rate()
+/mob/living/proc/fire_stack_decay_rate() as num
 	return -0.05
 
 CAPABILITIES(/mob/living)
@@ -225,9 +225,9 @@ CAPABILITIES(/mob/living)
 /// P2-S9: why `user` cannot inject this mob at `target_zone` by `method` (INJECT_METHOD_*), or null when it can.
 /// Every injector calls this one proc; overrides honour armour and hide. It never prints: the one player action that asked shows the reason.
 /// `roll` = FALSE leaves out a thick hide's chance roll (only a human has one).
-/mob/living/proc/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE, roll = TRUE as num)
+/mob/living/proc/inject_refusal(mob/user, target_zone as text, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE as num, roll = TRUE as num) as text
 	return null
 
 /// Whether this mob permits `feeder` to feed it whole things and has a belly that takes them.
-/mob/living/proc/accepts_whole_feeding(atom/feeder)
+/mob/living/proc/accepts_whole_feeding(atom/feeder) as num
 	return pref_allowed(src, feeder, PREF_FEED) && length(feedable_bellies()) > 0

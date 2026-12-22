@@ -1,6 +1,6 @@
 // Only client/window transport is supplied for this headless test actor. The real
 // consciousness, incapacitation and containment-distance gates still run.
-/mob/living/carbon/human/round3_request_actor/default_can_use_tgui_topic(src_object)
+/mob/living/carbon/human/round3_request_actor/default_can_use_tgui_topic(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	if(incapacitated())
@@ -9,7 +9,7 @@
 		return STATUS_CLOSE
 	return min(STATUS_INTERACTIVE, loc.contents_tgui_distance(src_object, src))
 
-/datum/unit_test/hc_computers/round3_requests_c/proc/request_actor()
+/datum/unit_test/hc_computers/round3_requests_c/proc/request_actor() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human/round3_request_actor, hc_side())
 	H.enable_godmode()
 	return H
@@ -18,7 +18,7 @@
 /datum/unit_test/hc_computers/round3_requests_c
 	abstract_type = /datum/unit_test/hc_computers/round3_requests_c
 
-/datum/unit_test/hc_computers/round3_requests_c/proc/petrification_machine()
+/datum/unit_test/hc_computers/round3_requests_c/proc/petrification_machine() as /obj/machinery/petrification
 	var/obj/machinery/petrification/C = allocate(/obj/machinery/petrification, hc_spot())
 	C.set_grid_power(TRUE)
 	C.set_broken_condition(FALSE)

@@ -18,13 +18,13 @@
 
 
 /// The data, read on first use: a server where nobody recolours anything never parses it.
-GLOBAL_LIST_EMPTY(clothing_channel_data)
+GLOBAL_LIST_EMPTY(clothing_channel_data) //: record(luts = json, types = json, overrides = json)
 
 PROC_SUMMARY(/proc/clothing_channel_data_load) // constant data read once from disk: nothing a look could follow
-/proc/clothing_channel_data_load()
+/proc/clothing_channel_data_load() as /list /*returns: list(text = json)*/
 	if(length(GLOB.clothing_channel_data))
 		return GLOB.clothing_channel_data
-	var/list/generated = json_decode(file2text(CLOTHING_CHANNELS_GENERATED))
+	var/list/generated /*: json */ = json_decode(file2text(CLOTHING_CHANNELS_GENERATED))
 	GLOB.clothing_channel_data = list(
 		"luts" = generated["luts"],
 		"types" = generated["types"],
@@ -34,7 +34,7 @@ PROC_SUMMARY(/proc/clothing_channel_data_load) // constant data read once from d
 
 /// list(key, channels): the channels of a type and the key its work is cached under (types with the same channels share one). Null when it has none.
 PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by type
-/proc/clothing_channels_of(item_type)
+/proc/clothing_channels_of(item_type /*: path|text */) as /list /*returns: tuple(text, list(text))*/
 	var/list/data = clothing_channel_data_load()
 	var/type_key = "[item_type]"
 	var/list/row = data["types"][type_key]
@@ -57,7 +57,7 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 	return list(key, channels)
 
 /// A copy of `channels` with the colours of `moves` (rrggbb -> channel 1-3, 0 locks it) taken out and put at the end of their new channel.
-/proc/clothing_channels_move(list/channels, list/moves)
+/proc/clothing_channels_move(list/channels /*: list(text) */, list/moves /*: list(text = num) */) as /list /*returns: list(text)*/
 	var/list/out = list()
 	for(var/i in 1 to CLOTHING_CHANNELS_MAX)
 		out += ""
@@ -76,19 +76,19 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 	return out
 
 /// The base colour of each channel ("#rrggbb"): what the loadout offers. Empty for a type without channels.
-/proc/clothing_channel_bases(item_type)
+/proc/clothing_channel_bases(item_type /*: path|text */) as /list /*returns: list(text)*/
 	var/list/found = clothing_channels_of(item_type)
-	var/list/bases = list()
+	var/list/bases /*: list(text) */ = list()
 	if(found)
 		for(var/text in found[2])
 			bases += length(text) ? "#[copytext(text, 1, 7)]" : ""
 	return bases
 
 /// A chosen list of colours as one canonical text ("#aabbcc||#112233"), null when nothing is chosen. The cache key and the lazy state field.
-/proc/clothing_channel_colors_key(list/colors)
+/proc/clothing_channel_colors_key(list/colors /*: list(text) */) as text
 	if(!islist(colors))
 		return null
-	var/list/parts = list()
+	var/list/parts /*: list(text) */ = list()
 	var/any = FALSE
 	for(var/i in 1 to min(length(colors), CLOTHING_CHANNELS_MAX))
 		var/normal = clothing_channel_normal_hex(colors[i])
@@ -97,7 +97,7 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 	return any ? jointext(parts, "|") : null
 
 /// "#rrggbb" in lower case, or null when `text` is not a colour.
-/proc/clothing_channel_normal_hex(text)
+/proc/clothing_channel_normal_hex(text as text) as text
 	if(!istext(text) || length(text) != 7 || copytext(text, 1, 2) != "#")
 		return null
 	var/lower = lowertext(text)
@@ -107,19 +107,19 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 
 // ---------------------------------------------------------------- the colour mapping
 
-/proc/clothing_channel_srgb_to_linear(c)
+/proc/clothing_channel_srgb_to_linear(c as num) as num
 	c /= 255
 	return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 
-/proc/clothing_channel_linear_to_srgb(c)
+/proc/clothing_channel_linear_to_srgb(c as num) as num
 	c = clamp(c, 0, 1)
 	return round((c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055) * 255 + 0.5)
 
-/proc/clothing_channel_cbrt(x)
+/proc/clothing_channel_cbrt(x as num) as num
 	return x < 0 ? -((-x) ** (1 / 3)) : x ** (1 / 3)
 
 /// rrggbb -> list(L, a, b) in OKLab.
-/proc/clothing_channel_oklab(hex)
+/proc/clothing_channel_oklab(hex as text) as /list /*returns: list(num)*/
 	var/r = clothing_channel_srgb_to_linear(hex2num(copytext(hex, 1, 3)))
 	var/g = clothing_channel_srgb_to_linear(hex2num(copytext(hex, 3, 5)))
 	var/b = clothing_channel_srgb_to_linear(hex2num(copytext(hex, 5, 7)))
@@ -129,7 +129,7 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 	return list(0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s)
 
 /// OKLab -> "#rrggbb".
-/proc/clothing_channel_from_oklab(L, a, b)
+/proc/clothing_channel_from_oklab(L /*: num */, a /*: num */, b /*: num */) as text
 	var/l1 = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3
 	var/m1 = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3
 	var/s1 = (L - 0.0894841775 * a - 1.291485548 * b) ** 3
@@ -137,19 +137,19 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 
 /// Maps a channel's colours onto a new base: each keeps its offset from the old base, its hue turned and its chroma scaled to the target,
 /// its lightness offset compressed only as far as it would clip. Fills `into` ("#source" -> "#result"). The generator's recolour().
-/proc/clothing_channel_map_channel(text, target, list/into)
+/proc/clothing_channel_map_channel(text as text, target as text, list/into /*: list(text = text) */) as null
 	var/base_hex = copytext(text, 1, 7)
 	if("#[base_hex]" == target)
 		return // the base itself: exactly the original art
-	var/list/base = clothing_channel_oklab(base_hex)
-	var/list/goal = clothing_channel_oklab(copytext(target, 2))
-	var/list/hexes = list()
-	var/list/deltas = list()
+	var/list/base /*: list(num) */ = clothing_channel_oklab(base_hex)
+	var/list/goal /*: list(num) */ = clothing_channel_oklab(copytext(target, 2))
+	var/list/hexes /*: list(text) */ = list()
+	var/list/deltas /*: list(list(num)) */ = list()
 	var/up = 0.000001
 	var/down = 0.000001
 	for(var/at = 1; at < length(text); at += 6)
 		var/hex = copytext(text, at, at + 6)
-		var/list/lab = clothing_channel_oklab(hex)
+		var/list/lab /*: list(num) */ = clothing_channel_oklab(hex)
 		var/delta_l = lab[1] - base[1]
 		up = max(up, delta_l)
 		down = max(down, -delta_l)
@@ -186,7 +186,7 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 
 /// Orders a mapping (source -> result) so that running it as SwapColors, one after another, acts as one simultaneous mapping: a colour is
 /// swapped away before anything is swapped into it, and a cycle goes through a spare colour. Returns a flat list(from, to, from, to...).
-/proc/clothing_channel_order_swaps(list/mapping)
+/proc/clothing_channel_order_swaps(list/mapping /*: list(text = text) */) as /list /*returns: list(text)*/
 	var/list/pending = list()
 	for(var/from in mapping)
 		if(mapping[from] != from)
@@ -219,11 +219,11 @@ PROC_SUMMARY(/proc/clothing_channels_of) // a lookup in that constant data, by t
 
 #undef CLOTHING_CHANNEL_SPARE_BASE
 
-DECLARE_SHARED_CACHE_EX(clothing_channel_swaps, GLOBAL_PROC_REF(build_clothing_channel_swaps), SC_NEVER, 1024, 0)
+DECLARE_SHARED_CACHE_EX(clothing_channel_swaps, GLOBAL_PROC_REF(build_clothing_channel_swaps), SC_NEVER, 1024, 0) //: list(text = list(text = text))
 
 /// The ordered swaps of one set of channels and one choice of colours.
-/proc/build_clothing_channel_swaps(list/channels, colors_key)
-	var/list/targets = splittext(colors_key, "|")
+/proc/build_clothing_channel_swaps(list/channels /*: list(text) */, colors_key as text) as /list /*returns: list(text)*/
+	var/list/targets /*: list(text) */ = splittext(colors_key, "|")
 	var/list/mapping = list()
 	for(var/i in 1 to min(length(channels), length(targets)))
 		if(length(targets[i]) && length(channels[i]))
@@ -231,10 +231,10 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_swaps, GLOBAL_PROC_REF(build_clothing_c
 	return clothing_channel_order_swaps(mapping)
 
 /// Bounded: unlimited colour choices must not grow without end. Measured November 2026 over 600 distinct items: 21 ms for a first sight (mapping, item sheet, worn sprite), 0.33 ms for a cached draw.
-DECLARE_SHARED_CACHE_EX(clothing_channel_icons, GLOBAL_PROC_REF(build_clothing_channel_resource), SC_NEVER, 2048, 0)
+DECLARE_SHARED_CACHE_EX(clothing_channel_icons, GLOBAL_PROC_REF(build_clothing_channel_resource), SC_NEVER, 2048, 0) //: list(text = /icon|/file)
 
 /// One state of one sheet with the swaps applied, as a one-state icon. The whole sheet is never copied.
-/proc/build_clothing_channel_icon(source_icon, state, list/swaps, addblends)
+/proc/build_clothing_channel_icon(source_icon /*: /icon|/file|text */, state /*: text */, list/swaps /*: list(text) */, addblends /*: text */) as /icon
 	var/icon/result = icon(source_icon, state)
 	for(var/i = 1; i < length(swaps); i += 2)
 		result.SwapColor(swaps[i], swaps[i + 1])
@@ -243,11 +243,11 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_icons, GLOBAL_PROC_REF(build_clothing_c
 	return result
 
 /// The cached value: the sprite as a resource. Drawing from it costs what drawing from a sheet costs; an /icon would be hashed into the resource cache on every image().
-/proc/build_clothing_channel_resource(source_icon, state, list/swaps, addblends)
+/proc/build_clothing_channel_resource(source_icon /*: /icon|/file|text */, state /*: text */, list/swaps /*: list(text) */, addblends /*: text */) as file
 	return fcopy_rsc(build_clothing_channel_icon(source_icon, state, swaps, addblends))
 
 /// The recoloured sprite of (sheet, state) for a type and a colour key, shared by everything that asks for the same; null when there is nothing to do.
-/proc/clothing_channel_icon(item_type, source_icon, state, colors_key, addblends)
+/proc/clothing_channel_icon(item_type /*: path|text */, source_icon /*: /icon */, state as text, colors_key /*: text */, addblends as text) as file
 	READS_FROM()
 	if(!colors_key || !source_icon)
 		return null
@@ -263,15 +263,15 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_icons, GLOBAL_PROC_REF(build_clothing_c
 		return null
 	return CACHED_KEY(clothing_channel_icons, "[found[1]]|[colors_key]|[source_icon]|[state]|[addblends]", source_icon, state, swaps, addblends)
 
-DECLARE_SHARED_CACHE_EX(clothing_channel_item_sheets, GLOBAL_PROC_REF(build_clothing_channel_item_sheet), SC_NEVER, 1024, 0)
+DECLARE_SHARED_CACHE_EX(clothing_channel_item_sheets, GLOBAL_PROC_REF(build_clothing_channel_item_sheet), SC_NEVER, 1024, 0) //: list(text = /icon|/file)
 
 /// The item's own sprite as a small sheet that keeps state names, so an item that toggles its state (a coat opening) still finds it. The default ""
 /// state repeats the main sprite: a state the data does not know shows that rather than nothing.
-/proc/build_clothing_channel_item_sheet(source_icon, state, list/family, list/swaps)
+/proc/build_clothing_channel_item_sheet(source_icon /*: /icon|/file|text */, state /*: text */, list/family /*: list(text) */, list/swaps /*: list(text) */) as file
 	var/icon/sheet = new
 	sheet.Insert(build_clothing_channel_icon(source_icon, state, swaps), "")
 	sheet.Insert(build_clothing_channel_icon(source_icon, state, swaps), state)
-	var/list/present = icon_states(source_icon)
+	var/list/present /*: list(text) */ = icon_states(source_icon)
 	for(var/name in family)
 		if(name in present)
 			sheet.Insert(build_clothing_channel_icon(source_icon, name, swaps), name)
@@ -279,21 +279,21 @@ DECLARE_SHARED_CACHE_EX(clothing_channel_item_sheets, GLOBAL_PROC_REF(build_clot
 
 /// What the channel data is keyed by: the type's path, or for a row of a variant family the row's old path (a VARIANT() reference), which is the
 /// text the data was generated under.
-/obj/item/proc/channel_type()
+/obj/item/proc/channel_type() /*returns: text|path*/
 	if(variant && variant_vars(type, variant))
 		return variant_ref(type, variant)
 	return type
 
 PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, when the item spawns, before anything draws it
 /// The recoloured worn sprite of this item, or null: an item with no chosen colours stops at the first check.
-/obj/item/proc/clothing_channel_worn(source_icon, state, addblends)
+/obj/item/proc/clothing_channel_worn(source_icon /*: /icon */, state as text, addblends as text) as file
 	if(!(!isnull(STATE_PEEK(src, item_misc, clothing_channel_colors))))
 		return null
 	return clothing_channel_icon(channel_type(), source_icon, state, STATE_PEEK(src, item_misc, clothing_channel_colors), addblends)
 
 /// Gear metadata with every channel colour linked to a palette slot replaced by the slot's colour now. The saved metadata is never
 /// written to; metadata without channel colours comes back as it is.
-/proc/clothing_channel_resolve_links(datum/gear/G, list/metadata, datum/preferences/prefs)
+/proc/clothing_channel_resolve_links(datum/gear/G, list/metadata /*: list(text = json|path) */, datum/preferences/prefs) as /list /*returns: list(text = json|path)*/
 	if(!prefs || !G || !islist(metadata))
 		return metadata
 	var/index = G.channels_tweak_index()
@@ -308,7 +308,7 @@ PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, 
 	return resolved
 
 /// Puts chosen colours on an item, or with no colour chosen takes them off. The item's own `color` goes: its channels are its colour.
-/obj/item/proc/apply_clothing_channels(list/colors)
+/obj/item/proc/apply_clothing_channels(list/colors /*: list(text) */) as num
 	var/colors_key = clothing_channel_colors_key(colors)
 	var/list/found = clothing_channels_of(channel_type())
 	if(!found)
@@ -343,13 +343,13 @@ PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, 
 // base colour: what the old method did to the pixel the channel is named after. Runs from the gear_list sanitizer on load.
 
 /// `hex` ("#rrggbb") multiplied by a tint, as add_atom_colour() drew it.
-/proc/clothing_channel_tint(hex, tint)
-	var/list/a = rgb2num(hex)
-	var/list/b = rgb2num(tint)
+/proc/clothing_channel_tint(hex /*: text */, tint /*: text */) as text
+	var/list/a /*: list(num) */ = rgb2num(hex)
+	var/list/b /*: list(num) */ = rgb2num(tint)
 	return lowertext(rgb(round(a[1] * b[1] / 255 + 0.5), round(a[2] * b[2] / 255 + 0.5), round(a[3] * b[3] / 255 + 0.5)))
 
 /// `hex` through a BYOND colour matrix (12, 16 or 20 numbers), or null for a list that is not one.
-/proc/clothing_channel_matrix(hex, list/m)
+/proc/clothing_channel_matrix(hex /*: text */, list/m /*: list(num) */) as text
 	var/stride
 	var/offset
 	switch(length(m))
@@ -363,8 +363,8 @@ PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, 
 			offset = 16
 		else
 			return null
-	var/list/c = rgb2num(hex)
-	var/list/out = list()
+	var/list/c /*: list(num) */ = rgb2num(hex)
+	var/list/out /*: list(num) */ = list()
 	for(var/k in 1 to 3)
 		var/v = c[1] / 255 * m[k] + c[2] / 255 * m[stride + k] + c[3] / 255 * m[stride * 2 + k]
 		if(offset)
@@ -373,26 +373,26 @@ PROC_SUMMARY(/obj/item/proc/clothing_channel_worn) // the colours are set once, 
 	return lowertext(rgb(out[1], out[2], out[3]))
 
 /// Multiplies each channel (its choice so far, else its base) by `tint`, as the old tint did. FALSE for a tint that is not a colour.
-/proc/clothing_channel_apply_tint(list/targets, list/bases, tint)
-	tint = clothing_channel_normal_hex(istext(tint) ? lowertext(tint) : null)
-	if(!tint)
+/proc/clothing_channel_apply_tint(list/targets /*: list(text) */, list/bases /*: list(text) */, tint /*: json */) as num
+	var/normalized_tint = clothing_channel_normal_hex(istext(tint) ? lowertext(tint) : null)
+	if(!normalized_tint)
 		return FALSE
-	if(tint == "#ffffff")
+	if(normalized_tint == "#ffffff")
 		return TRUE
 	for(var/i in 1 to length(targets))
 		var/from = clothing_channel_normal_hex(targets[i]) || bases[i]
 		if(from)
-			targets[i] = clothing_channel_tint(from, tint)
+			targets[i] = clothing_channel_tint(from, normalized_tint)
 	return TRUE
 
 /// One gear entry's saved metadata with every old colour method turned into channel colours, in place. Returns `meta`. Running it
 /// again changes nothing: what it reads is gone once converted, and a colour is never saved at the removed tweak's index again.
-/proc/clothing_channel_migrate_meta(datum/gear/G, list/meta)
+/proc/clothing_channel_migrate_meta(datum/gear/G, list/meta /*: list(text = json|path) */) as /list /*returns: list(text = json|path)*/
 	if(!G || !islist(meta))
 		return meta
 	var/index = G.channels_tweak_index()
 	var/key = index ? "[index]" : null
-	var/list/bases = clothing_channel_bases(G.path)
+	var/list/bases /*: list(text) */ = clothing_channel_bases(G.path)
 	var/list/targets = list()
 	for(var/base in bases)
 		targets += ""

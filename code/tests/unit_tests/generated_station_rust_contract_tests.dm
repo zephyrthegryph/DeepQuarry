@@ -73,7 +73,7 @@
 	TEST_ASSERT_NULL(spec, "Rust decoder accepted an unsupported major version")
 	TEST_ASSERT(length(errors), "Version rejection produced no diagnostic")
 
-/proc/generated_station_rust_valid_fixture()
+/proc/generated_station_rust_valid_fixture() as /list
 	var/list/department_ids = list("command", "ai", "security", "medical", "engineering", "logistics", "docking")
 	var/list/role_ids = list("reception", "foyer", "reception", "reception", "foyer", "reception", "reception")
 	var/list/departments = list()
@@ -155,7 +155,11 @@
 
 /datum/unit_test/generated_station_rust_decoder_preserves_hull_tiles/Run()
 	var/list/fixture = generated_station_rust_valid_fixture()
-	var/list/hull_run = fixture["tile_rows"][1]["runs"][1]
+	// The far row: row 1 holds every department's frontage, which must stay inside its territory.
+	var/list/rows = fixture["tile_rows"]
+	var/list/last_row = rows[length(rows)]
+	var/hull_y = last_row["y"]
+	var/list/hull_run = last_row["runs"][1]
 	hull_run["class"] = "hull"
 	hull_run["owner"] = null
 	hull_run["zone"] = null
@@ -164,8 +168,8 @@
 	var/list/errors = list()
 	var/datum/generated_station_spec/spec = generated_station_spec_from_rust_json(json_encode(fixture), "fixture-hash", errors)
 	TEST_ASSERT_NOTNULL(spec, "Valid Rust hull fixture failed reconstruction: [jointext(errors, "; ")]")
-	for(var/x in 1 to 5)
-		TEST_ASSERT(spec.structural_tiles["[x],1"], "Rust hull tile [x],1 was discarded during DM decoding")
+	for(var/x in 1 to hull_run["len"])
+		TEST_ASSERT(spec.structural_tiles["[x],[hull_y]"], "Rust hull tile [x],[hull_y] was discarded during DM decoding")
 	qdel(spec)
 
 /datum/unit_test/generated_station_rust_decoder_accepts_consistent_doors
@@ -193,6 +197,27 @@
 	var/list/overlapping = generated_station_rust_valid_fixture()
 	overlapping["tile_rows"][1]["runs"][2]["x"] = 5
 	cases["overlapping RLE"] = overlapping
+	var/list/bad_fixture_department = generated_station_rust_valid_fixture()
+	bad_fixture_department["fixtures"][1]["department_id"] = -1
+	cases["bad fixture department"] = bad_fixture_department
+	var/list/bad_fixture_network = generated_station_rust_valid_fixture()
+	bad_fixture_network["fixtures"][1]["network_id"] = 42
+	cases["bad fixture network"] = bad_fixture_network
+	var/list/bad_fixture_room = generated_station_rust_valid_fixture()
+	bad_fixture_room["fixtures"][1]["room_id"] = "1"
+	cases["bad fixture room"] = bad_fixture_room
+	var/list/bad_fixture_movement = generated_station_rust_valid_fixture()
+	bad_fixture_movement["fixtures"][1]["blocks_movement"] = 2
+	cases["bad fixture movement"] = bad_fixture_movement
+	var/list/bad_fixture_access = generated_station_rust_valid_fixture()
+	bad_fixture_access["fixtures"][1]["required_access"] = list("invalid")
+	cases["bad fixture access"] = bad_fixture_access
+	var/list/bad_room_center = generated_station_rust_valid_fixture()
+	bad_room_center["content_rooms"][1]["activity_center"]["x"] = -1
+	cases["bad room center"] = bad_room_center
+	var/list/bad_non_object_fixture = generated_station_rust_valid_fixture()
+	bad_non_object_fixture["fixtures"][1] = "invalid"
+	cases["bad non object fixture"] = bad_non_object_fixture
 	var/list/bad_owner = generated_station_rust_valid_fixture()
 	bad_owner["tile_rows"][1]["runs"][1]["owner"] = "missing-node"
 	cases["bad owner"] = bad_owner
@@ -278,3 +303,89 @@
 		var/datum/generated_station_spec/spec = generated_station_spec_from_rust_json(json_encode(cases[case_name]), "fixture-hash", errors)
 		TEST_ASSERT_NULL(spec, "Rust decoder accepted adversarial case '[case_name]'")
 		TEST_ASSERT(length(errors), "Rust decoder rejected '[case_name]' without a diagnostic")
+
+/datum/unit_test/exploration_workplace/Run()
+	check_links()
+	check_site("workplace", world.maxx - 59, world.maxy - 55)
+	check_site("workplace_clinic", world.maxx - 59, world.maxy - 127)
+	check_site("workplace_listening", world.maxx - 127, world.maxy - 55)
+	check_site("workplace_campus", world.maxx - 127, world.maxy - 127)
+	// The synchronous fixture runner has no kernel tick between tear-down
+	// and the world-state guard. Deliver queued changes before returning.
+	var/flush = 0
+	while(GLOB.hook_change_pending && flush++ < 50)
+		hooks_drain_changes()
+	TEST_ASSERT(!GLOB.hook_change_pending, "Workplace changes failed to settle")
+
+/datum/unit_test/exploration_workplace/proc/check_site(fixture_name as text, origin_x as num, origin_y as num) as null
+	var/list/errors = list()
+	var/datum/generated_station_spec/spec = generated_station_spec_from_rust_json(file2text("code/tests/unit_tests/[fixture_name].json"), "review", errors)
+	TEST_ASSERT(spec, "Workplace rejected [json_encode(errors)]")
+	var/datum/generated_station_materializer/builder = new
+	var/datum/generated_station_materialization/site = builder.materialize(spec, world.maxz, origin_x, origin_y)
+	TEST_ASSERT(site, "Workplace failed [builder.last_failure_details]")
+	TEST_ASSERT(site.entry(), "Missing arrival")
+	var/expected = length(spec.workplace_fixtures)
+	for(var/list/fixture in spec.workplace_fixtures)
+		if(length(fixture) > 4)
+			expected += length(fixture[5])
+			var/turf/counter = site.world_turf(fixture[1], fixture[2])
+			var/list/stock /*: list(text) */ = fixture[5]
+			for(var/id in stock)
+				var/item_type = workplace_supply_type(id)
+				TEST_ASSERT(locate_in_list(counter, item_type), "Missing [id] on [fixture[3]]")
+	TEST_ASSERT(expected > length(spec.workplace_fixtures) && length(site.furnishings) >= expected, "Lost furniture or supplies")
+	TEST_ASSERT(site.door_count >= 8, "Lost thresholds")
+	var/datum/generated_station_utility_builder/utility_builder = new
+	var/datum/generated_station_utility_topology/network = utility_builder.build(spec, site)
+	TEST_ASSERT(network, "Failed to install workplace power and air")
+	var/datum/expedition_site/live = new(world.maxz, EXP_DIFF_LOW)
+	rel_set(live, nameof(live.station_spec), spec)
+	rel_set(live, nameof(live.station_materialization), site)
+	TEST_ASSERT(live.initialize_generated_station_runtime(), "Missing director")
+	TEST_ASSERT_EQUAL(length(live.station_controls), length(spec.departments), "Missing department control")
+	TEST_ASSERT(live.initialize_generated_station_infrastructure(), "Missing infrastructure")
+	TEST_ASSERT(site.workplace_route_open(spec), "Machinery blocks the recovery route")
+	TEST_ASSERT_EQUAL(length(network.apcs), length(site.modules), "Missing service area APC")
+	TEST_ASSERT(length(network.supply_tanks), "No air supply")
+	var/datum/generated_station_simulation/simulation = live.station_simulation
+	TEST_ASSERT(simulation.capability_available("logistics"), "Missing standalone logistics")
+	SSmachines.process_power()
+	log_world("Workplace checks power=[network.power_available()] power graph=[network.power_network_is_global()] air=[network.atmosphere_available()] air graph=[network.atmosphere_networks_are_global()] [network.atmosphere_network_break_summary()]")
+	TEST_ASSERT(network.power_available(), "Missing standalone power")
+	TEST_ASSERT(network.power_network_is_global(), "Isolated power branch")
+	TEST_ASSERT(network.atmosphere_networks_are_global(), "Isolated supply or return branch")
+	TEST_ASSERT(network.atmosphere_available(), "Missing standalone air")
+	spent(utility_builder)
+	spent(builder)
+	spent(live)
+
+/datum/unit_test/exploration_workplace/proc/check_links() as null
+	TEST_ASSERT(world.maxz >= 3, "Expected three test levels")
+	var/list/levels = list(world.maxz - 2, world.maxz - 1, world.maxz)
+	var/list/datum/expedition_site/members = list()
+	for(var/z in levels)
+		TEST_ASSERT_NULL(SSexpedition.site_on_level(z), "Test requires an unassigned level")
+		var/datum/expedition_site/member = new(z, EXP_DIFF_HIGH)
+		member.deck_number = levels.Find(z)
+		member.deck_levels = levels
+		var/datum/generated_station_spec/spec = new
+		spec.workplace_anchors = list("freight" = list(1, 1), "ladder" = list(2, 2))
+		var/datum/generated_station_materialization/build = new
+		build.origin_x = 3
+		build.origin_y = 3
+		build.z_level = z
+		rel_set(member, nameof(member.station_spec), spec)
+		rel_set(member, nameof(member.station_materialization), build)
+		rel_add(SSexpedition, nameof(SSexpedition.sites), member, "[z]")
+		members += member
+	SSexpedition.link_decks(members[1])
+	for(var/i = 3, i <= 4, i++)
+		var/obj/structure/ladder/expedition/mid = locate_in_list(locate(i, i, levels[2]), /obj/structure/ladder/expedition)
+		TEST_ASSERT(mid && mid.target_up && mid.target_down, "Incomplete middle transfer")
+		TEST_ASSERT(mid.target_up.z == levels[3] && mid.target_down.z == levels[1], "Ignored logical deck order")
+		TEST_ASSERT(mid.target_down.target_up == mid && mid.target_up.target_down == mid, "Missing return link")
+		TEST_ASSERT(istype(mid, /obj/structure/ladder/expedition/freight) == (i == 3), "Crossed shafts")
+	for(var/z in levels)
+		var/datum/expedition_site/member = own_take_member(SSexpedition, nameof(SSexpedition.sites), "[z]")
+		spent(member)

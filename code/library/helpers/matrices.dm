@@ -1,4 +1,4 @@
-/matrix/proc/TurnTo(old_angle, new_angle)
+/matrix/proc/TurnTo(old_angle as num, new_angle as num) as num
 	. = new_angle - old_angle
 	Turn(.) //BYOND handles cases such as -270, 360, 540 etc. DOES NOT HANDLE 180 TURNS WELL, THEY TWEEN AND LOOK LIKE SHIT
 
@@ -7,10 +7,10 @@
  * * x - X axis shearing
  * * y - Y axis shearing
  */
-/matrix/proc/Shear(x, y)
+/matrix/proc/Shear(x as num, y as num) as /matrix
 	return Multiply(matrix(1, x, 0, y, 1, 0))
 
-/atom/proc/SpinAnimation(speed = 10 as num, loops = -1 as num, clockwise = 1 as num, segments = 3 as num)
+/atom/proc/SpinAnimation(speed = 10 as num, loops = -1 as num, clockwise = 1 as num, segments = 3 as num) as null
 	if(!segments)
 		return
 	// ition Start
@@ -23,7 +23,7 @@
 	var/segment = 360/segments
 	if(!clockwise)
 		segment = -segment
-	var/list/matrices = list()
+	var/list/matrices /*: list(/matrix) */ = list()
 	for(var/i in 1 to segments-1)
 		var/matrix/M = matrix(transform)
 		M.Turn(segment*i)
@@ -40,11 +40,11 @@
 		//3 billion% intentional
 
 //The X pixel offset of this matrix
-/matrix/proc/get_x_shift()
+/matrix/proc/get_x_shift() as num
 	. = c
 
 //The Y pixel offset of this matrix
-/matrix/proc/get_y_shift()
+/matrix/proc/get_y_shift() as num
 	. = f
 // Color matrices:
 
@@ -57,7 +57,7 @@
 
 //Moves all colors angle degrees around the color wheel while maintaining intensity of the color and not affecting whites
 //TODO: Need a version that only affects one color (ie shift red to blue but leave greens and blues alone)
-/proc/color_rotation(angle)
+/proc/color_rotation(angle as num) as /list /*returns: list(num)*/
 	if(angle == 0)
 		return COLOR_MATRIX_IDENTITY_3X3
 	angle = CLAMP(angle, -180, 180)
@@ -74,13 +74,13 @@
 	)
 
 //Makes everything brighter or darker without regard to existing color or brightness
-/proc/color_brightness(power)
+/proc/color_brightness(power) as /list /*returns: list(num)*/
 	power = CLAMP(power, -255, 255)
 	power = power/255
 
 	return list(1,0,0, 0,1,0, 0,0,1, power,power,power)
 
-GLOBAL_LIST_INIT(delta_index, list(
+GLOBAL_LIST_INIT(delta_index, list( //: list(num)
 	0,    0.01, 0.02, 0.04, 0.05, 0.06, 0.07, 0.08, 0.1,  0.11,
 	0.12, 0.14, 0.15, 0.16, 0.17, 0.18, 0.20, 0.21, 0.22, 0.24,
 	0.25, 0.27, 0.28, 0.30, 0.32, 0.34, 0.36, 0.38, 0.40, 0.42,
@@ -94,7 +94,7 @@ GLOBAL_LIST_INIT(delta_index, list(
 	10.0))
 
 //Exxagerates or removes brightness
-/proc/color_contrast(value)
+/proc/color_contrast(value) as /list /*returns: list(num)*/
 	value = CLAMP(value, -100, 100)
 	if(value == 0)
 		return COLOR_MATRIX_IDENTITY_3X3
@@ -115,7 +115,7 @@ GLOBAL_LIST_INIT(delta_index, list(
 	return list(mult,0,0, 0,mult,0, 0,0,mult, add,add,add)
 
 //Exxagerates or removes colors
-/proc/color_saturation(value as num)
+/proc/color_saturation(value as num) as /list /*returns: list(num)*/
 	if(value == 0)
 		return COLOR_MATRIX_IDENTITY_3X3
 	value = CLAMP(value, -100, 100)

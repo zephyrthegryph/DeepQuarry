@@ -1,28 +1,28 @@
 //this file left in for legacy support
-GLOBAL_VAR_INIT(eventchance, 10) // Percent chance per 5 minutes.
-GLOBAL_VAR_INIT(hadevent, 0)
+GLOBAL_VAR_INIT(eventchance, 10) /* Percent chance per 5 minutes. */ //: num|null
+GLOBAL_VAR_INIT(hadevent, 0) //: num|null
 
-/proc/appendicitis()
+/proc/appendicitis() as null
 	for(var/mob/living/carbon/human/H in shuffle(REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS)))
 		if(H.client && H.appendicitis())
 			break
 
-/proc/carp_migration() // -- Darem
+/proc/carp_migration() as null // -- Darem
 	for(var/obj/effect/landmark/C in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(C.name == "carpspawn")
 			new /mob/living/simple_mob/animal/space/carp(C.loc)
 	//Delayed announcements to keep the crew on their toes.
 	after(null, rand(30 SECONDS, 60 SECONDS), GLOBAL_PROC_REF(delayed_command_announcement), with = list("Unknown biological entities have been detected near \the [station_name()], please stand-by.", "Lifesign Alert", ANNOUNCER_MSG_NEW_COMMAND_REPORT))
 
-/proc/lightsout(isEvent = 0, lightsoutAmount = 1,lightsoutRange = 25) //leave lightsoutAmount as 0 to break ALL lights
+/proc/lightsout(isEvent = 0 as num, lightsoutAmount = 1 as num,lightsoutRange = 25 as num) as null //leave lightsoutAmount as 0 to break ALL lights
 	if(isEvent)
 		GLOB.command_announcement.Announce("An Electrical storm has been detected in your area, please repair potential electronic overloads.","Electrical Storm Alert")
 
 	if(lightsoutAmount)
-		var/list/epicentreList = list()
+		var/list/epicentreList /*: list(/obj/effect/landmark) */ = list()
 
 		for(var/i=1,i<=lightsoutAmount,i++)
-			var/list/possibleEpicentres = list()
+			var/list/possibleEpicentres /*: list(/obj/effect/landmark) */ = list()
 			for(var/obj/effect/landmark/newEpicentre in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 				if(newEpicentre.name == "lightsout" && !(newEpicentre in epicentreList))
 					possibleEpicentres += newEpicentre
@@ -35,7 +35,7 @@ GLOBAL_VAR_INIT(hadevent, 0)
 			return
 
 		for(var/obj/effect/landmark/epicentre in epicentreList)
-			for(var/obj/machinery/power/apc/apc in range(epicentre,lightsoutRange))
+			for(var/obj/machinery/power/apc/apc in exterior_range(epicentre,lightsoutRange))
 				apc.overload_lighting()
 
 	else
@@ -44,7 +44,7 @@ GLOBAL_VAR_INIT(hadevent, 0)
 
 	return
 
-/proc/IonStorm(botEmagChance = 10)
+/proc/IonStorm(botEmagChance = 10 as num) as null
 
 /*Deuryn's current project, notes here for those who care.
 Revamping the random laws so they don't suck.
@@ -68,7 +68,7 @@ Would like to add a law like "Law x is _______" where x = a number, and _____ is
 			var/allergy = pick("cotton", "uniforms", "acid", "oxygen", "human contact", "cyborg contact", "medicine", "floors")
 			var/allergysev = pick("deathly", "mildly", "severely", "contagiously")
 			var/crew
-			var/list/pos_crew = list()
+			var/list/pos_crew /*: list(text) */ = list()
 			for(var/mob/living/carbon/human/pos in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 				pos_crew += pos.real_name
 			if(pos_crew.len)
@@ -155,5 +155,5 @@ Would like to add a law like "Law x is _______" where x = a number, and _____ is
 
 /// after() target: a command announcement (for delayed event announcements; use the
 /// global owner, since no entity owns a round event).
-/proc/delayed_command_announcement(message, new_title, new_sound)
+/proc/delayed_command_announcement(message as text, new_title as text, new_sound /*: /file|/sound|text */) as null
 	GLOB.command_announcement.Announce(message, new_title, new_sound = new_sound)

@@ -9,10 +9,10 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/inspect_panel/proc/run_gate()
+/datum/unit_test/inspect_panel/proc/run_gate() as null
 	return
 
-/datum/unit_test/inspect_panel/proc/tile(dx, dy)
+/datum/unit_test/inspect_panel/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// A human's panel data lists the worn item under its slot, with a handle that resolves back to the item.

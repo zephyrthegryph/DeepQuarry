@@ -2,7 +2,7 @@
 /mob/living/carbon/human/proc/default_attack() as /datum/unarmed_attack
 	return link_get(src, LK_DEFAULT_ATTACK)
 
-/mob/living/carbon/human/proc/get_unarmed_attack(mob/living/carbon/human/target, hit_zone)
+/mob/living/carbon/human/proc/get_unarmed_attack(mob/living/carbon/human/target, hit_zone as text) as /datum/unarmed_attack
 	if(nif && nif.flag_check(NIF_C_HARDCLAWS,NIF_FLAGS_COMBAT))
 		return GLOB.unarmed_hardclaws
 	if(src.default_attack() && src.default_attack().is_usable(src, target, hit_zone))
@@ -34,7 +34,7 @@
 			return u_attack
 	return null
 
-/mob/living/carbon/human/unarmed_touch(mob/living/M, stance = I_HELP)
+/mob/living/carbon/human/unarmed_touch(mob/living/M, stance = I_HELP as text)
 	var/mob/living/carbon/human/H = M
 
 	if(is_incorporeal())
@@ -107,13 +107,13 @@
 ///Help Intent
 MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 
-/mob/living/carbon/human/proc/cpr_done(datum/act/op/A)
+/mob/living/carbon/human/proc/cpr_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.actor
 	act_message(H, src, others = span_danger("%U% performs CPR on %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	to_chat(H, span_warning("Repeat at least every 7 seconds."))
 	perform_cpr(H)
 
-/mob/living/carbon/human/proc/attack_hand_help_intent(mob/living/carbon/human/H, mob/living/M, has_hands)
+/mob/living/carbon/human/proc/attack_hand_help_intent(mob/living/carbon/human/H, mob/living/M, has_hands as num) as num
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(M.restrained()) //If we're restrained, we can't help them. If you want to add snowflake stuff that you can do while restrained, add it here.
@@ -157,7 +157,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	return TRUE
 
 //Disarm Intent
-/mob/living/carbon/human/proc/attack_hand_disarm_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands)
+/mob/living/carbon/human/proc/attack_hand_disarm_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands as num) as num
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(M.restrained()) //If we're restrained, we can't disarm them. If you want to add snowflake stuff that you can do while restrained, add it here.
@@ -187,8 +187,8 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	//See if they have any guns that might go off
 	for(var/obj/item/gun/W in holding)
 		if(W && prob(holding[W]))
-			var/list/turfs = list()
-			for(var/turf/T in view())
+			var/list/turfs /*: list(/turf) */ = list()
+			for(var/turf/T in exterior_seen())
 				turfs += T
 			if(turfs.len)
 				var/turf/target = pick(turfs)
@@ -243,7 +243,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	else
 		act_message(src, M, others = span_filter_combat("[span_red(span_bold("%T% attempted to disarm %U%!"))]"))
 //Grab Intent
-/mob/living/carbon/human/proc/attack_hand_grab_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands)
+/mob/living/carbon/human/proc/attack_hand_grab_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(M.restrained()) //If we're restrained, we can't grab them. If you want to add snowflake stuff that you can do while restrained, add it here.
@@ -273,7 +273,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	play_sfx(src, SFX_WEAPONS_THUDSWOOSH)
 	act_message(M, src, others = span_warning("%U% has grabbed %T% [(hud_of(M)?.zone_sel?.selecting == BP_L_HAND || hud_of(M)?.zone_sel?.selecting == BP_R_HAND)? "by [(gender==FEMALE)? "her" : ((gender==MALE)? "his": "their")] hands": "passively"]!"))
 //Harm Intent
-/mob/living/carbon/human/proc/attack_hand_harm_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands)
+/mob/living/carbon/human/proc/attack_hand_harm_intent(mob/living/carbon/human/H, mob/living/M as mob, has_hands as num) as num
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	//As a note: This intentionally doesn't immediately return if has_hands is false. This is because you can attack with kicks/bites!
@@ -425,7 +425,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 /// INTENTS END
 
 
-/mob/living/carbon/human/proc/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, inrange, params)
+/mob/living/carbon/human/proc/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, inrange as num, params as text) as null
 	return
 
 /mob/living/carbon/human/smashed_by(datum/act/hit/generic/A)
@@ -453,7 +453,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	return OP_OK
 
 //Used to attack a joint through grabbing
-/mob/living/carbon/human/proc/grab_joint(mob/living/user, def_zone)
+/mob/living/carbon/human/proc/grab_joint(mob/living/user, def_zone as text) as num
 	var/obj/item/grab/neck_grab = null
 	for(var/obj/item/grab/G in list(user.get_equipped_item(SLOT_ID_HAND_L), user.get_equipped_item(SLOT_ID_HAND_R)))
 		if(G?.grab_target() == src && G.state == GRAB_NECK)
@@ -475,12 +475,12 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	perform_op(user, src, "joint_dislocate", neck_grab, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	return TRUE
 
-/mob/living/carbon/human/proc/joint_dislocate_text(datum/act/op/A)
+/mob/living/carbon/human/proc/joint_dislocate_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/grab/neck_grab = A.held
 	var/obj/item/organ/external/organ = get_organ(neck_grab?.inspect_zone)
 	return msg_text(null, span_warning("%U% begins to dislocate %T%'s [organ?.joint]!"))
 
-/mob/living/carbon/human/proc/grab_joint_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/grab_joint_human_done(datum/act/op/A) as num
 	var/obj/item/grab/neck_grab = A.held
 	var/obj/item/organ/external/organ = get_organ(neck_grab?.inspect_zone)
 	if(!organ)
@@ -490,7 +490,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	return TRUE
 
 //Breaks all grips and pulls that the mob currently has.
-/mob/living/carbon/human/proc/break_all_grabs(mob/living/carbon/user)
+/mob/living/carbon/human/proc/break_all_grabs(mob/living/carbon/user) as num
 	var/success = FALSE
 	var/atom/movable/pulling = src?.pulling_target()
 	if(pulling)
@@ -519,7 +519,7 @@ MSG_DEF(cpr/begin, null, span_danger("%U% is trying to perform CPR on %T%!"))
 	If you are applying pressure to another and attempt to apply pressure to yourself, you'll have to switch to an empty hand which will also stop do_mob()
 	Changing targeted zones should also stop do_mob(), preventing you from applying pressure to more than one body part at once.
 */
-/mob/living/carbon/human/proc/apply_pressure(mob/living/user, target_zone)
+/mob/living/carbon/human/proc/apply_pressure(mob/living/user, target_zone as text) as num
 	// apply pressure as long as they stay still and keep grabbing (the "apply_pressure" op holds); false when it could not start
 	var/datum/op_result/started = perform_op(user, src, "apply_pressure", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("zone" = target_zone, "hand" = user.held_for_ops()))
 	return started.outcome != ACT_REFUSED
@@ -528,7 +528,7 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 
 /// The pressure starts: a limb that cannot be pressed (not bleeding, robotic) says nothing, one that someone is pressing already says so; otherwise the
 /// limb is marked, and everyone sees it begin.
-/mob/living/carbon/human/proc/pressure_started(datum/act/op/A)
+/mob/living/carbon/human/proc/pressure_started(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/item/organ/external/organ = get_organ(A.arg("zone"))
 	if(!organ || !(organ.status & ORGAN_BLEEDING) || organ.is_robotic())
@@ -544,12 +544,12 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 	log_game("apply_pressure: [key_name(user)] holds pressure on [src]'s [organ.name]")
 
 /// Switching what the user holds lets go (the old do_mob() check on the active hand: pressing yourself and then grabbing someone else, or the other way).
-/mob/living/carbon/human/proc/pressure_hand_changed(datum/act/op/A)
+/mob/living/carbon/human/proc/pressure_hand_changed(datum/act/op/A) as num
 	return A.actor?.held_for_ops() != A.arg("hand")
 
 /// The pressure ends: released, the hand changed, or the user moved.
-/mob/living/carbon/human/proc/pressure_released(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/carbon/human/proc/pressure_released(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/obj/item/organ/external/organ = get_organ(A.arg("zone"))
 	if(!organ)
 		return
@@ -566,10 +566,10 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 // check_attacks verb body relocated to code/modules/mob/living/carbon/human/attacks_panel.dm (structured TGUI).
 
 
-/mob/living/carbon/human/proc/set_default_attack(datum/unarmed_attack/u_attack)
+/mob/living/carbon/human/proc/set_default_attack(datum/unarmed_attack/u_attack) as null
 	link_set_one(src, LK_DEFAULT_ATTACK, u_attack) // an attack the species owns
 
-/mob/living/carbon/human/proc/perform_cpr(mob/living/carbon/human/reviver)
+/mob/living/carbon/human/proc/perform_cpr(mob/living/carbon/human/reviver) as null
 	// Check for sanity
 	if(!istype(reviver,/mob/living/carbon/human))
 		return
@@ -653,13 +653,13 @@ MSG_DEF_SELF(human/pressure_taken, span_warning("Someone is already applying pre
 		body?.add_support(reviver, STAT_RESP_DRIVE, SUPPORT_RESCUE_BREATH_DRIVE, CPR_RESCUE_BREATH_SECONDS SECONDS)
 
 /// Abdominal thrusts to dislodge an airway obstruction.
-/mob/living/carbon/human/proc/perform_heimlich(mob/living/carbon/human/rescuer, datum/affliction/airway_obstruction/choke)
+/mob/living/carbon/human/proc/perform_heimlich(mob/living/carbon/human/rescuer, datum/affliction/airway_obstruction/choke) as num
 	perform_op(rescuer, src, "heimlich", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	return TRUE
 
 MSG_DEF(heimlich/begin, null, span_danger("%U% wraps %THEIR% arms around %T% and thrusts hard under the ribs!"))
 
-/mob/living/carbon/human/proc/perform_heimlich_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/perform_heimlich_human_done(datum/act/op/A) as num
 	var/datum/affliction/airway_obstruction/choke = body?.find_affliction(/datum/affliction/airway_obstruction)
 	if(QDELETED(choke))
 		return FALSE

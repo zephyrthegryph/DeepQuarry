@@ -11,14 +11,14 @@
 		var/list/files = definitions[proc_name]
 		TEST_ASSERT_EQUAL(length(files), 1, "/datum/material/proc/[proc_name] is defined in [length(files)] files: [english_list(files)]")
 
-/datum/unit_test/material_proc_single_definition/proc/scan_dir(dir)
+/datum/unit_test/material_proc_single_definition/proc/scan_dir(dir as text) as null
 	for(var/entry in flist(dir))
 		if(copytext(entry, -1) == "/")
 			scan_dir("[dir][entry]")
 		else if(copytext(entry, -3) == ".dm")
 			scan_file("[dir][entry]")
 
-/datum/unit_test/material_proc_single_definition/proc/scan_file(path)
+/datum/unit_test/material_proc_single_definition/proc/scan_file(path as text) as null
 	var/text = file2text(path)
 	if(!text || !findtext(text, "/datum/material/proc/"))
 		return

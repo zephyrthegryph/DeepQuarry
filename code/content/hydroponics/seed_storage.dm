@@ -1,9 +1,9 @@
 /datum/seed_pile
-	var/name
+	var/name as text|null
 	var/amount as num|null
 	var/tmp/datum/seed/seed_type_static	// Keeps track of what our seed is
 	var/list/obj/item/seeds/seeds // Tracks actual objects contained in the pile
-	var/ID
+	var/ID //: num|null
 
 CAPABILITIES(/datum/seed_pile)
 	owns_one(nameof(seed_type_static), on_destroy = ON_DESTROY_PRIVATE_COPY)
@@ -12,7 +12,7 @@ CAPABILITIES(/datum/seed_pile)
 // The seed objects sit in the storage machine's contents; the pile only indexes them.
 
 /// A new pile holding the packet `O`, numbered `ID`.
-/proc/seed_pile_of(obj/item/seeds/O, ID)
+/proc/seed_pile_of(obj/item/seeds/O, ID /*: num */) as /datum/seed_pile
 	var/datum/seed_pile/P = new /datum/seed_pile
 	P.name = O.name
 	P.amount = 1
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/seed_pile)
 	P.ID = ID
 	return P
 
-/datum/seed_pile/proc/matches(obj/item/seeds/O)
+/datum/seed_pile/proc/matches(obj/item/seeds/O) as num
 	if (O.seed() == seed_type())
 		return 1
 	return 0
@@ -40,9 +40,9 @@ CAPABILITIES(/datum/seed_pile)
 	var/seeds_initialized = 0 as num // Map-placed ones break if seeds are loaded right at the start of the round, so we do it on the first interaction
 	var/list/datum/seed_pile/piles // The machine's stock, filled at init
 	var/list/datum/seed_pile/piles_contra //Hacked.
-	var/list/starting_seeds
-	var/list/contraband_seeds //Seeds we only show if we've been hacked.
-	var/list/scanner // What properties we can view
+	var/list/starting_seeds //: list(path = num)
+	var/list/contraband_seeds /* Seeds we only show if we've been hacked. */ //: list(path = num)
+	var/list/scanner /* What properties we can view */ //: list(text)
 	var/smart = 0 as num //Used for hacking. Overrides the scanner.
 	var/hacked = 0 as num
 	var/lockdown = 0 as num
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)), then(PROC_REF(wire_tool_used)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
-/obj/machinery/seed_storage/proc/wire_lights()
+/obj/machinery/seed_storage/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The orange light is [shock_live(src) ? "off." : "on."]",
 		"The red light is [smart ? "off." : "blinking."]",
@@ -83,21 +83,21 @@ CAPABILITIES(/obj/machinery/seed_storage)
 		"The keypad lock light is [lockdown ? "deployed." : "retracted."]")
 
 /// The smart wire cut turns smart mode off (mending does not turn it back on).
-/obj/machinery/seed_storage/proc/smart_wire_cut(datum/act/A)
+/obj/machinery/seed_storage/proc/smart_wire_cut(datum/act/A) as null
 	set_smart(FALSE)
 
-/obj/machinery/seed_storage/proc/smart_wire_pulsed(datum/act/A)
+/obj/machinery/seed_storage/proc/smart_wire_pulsed(datum/act/A) as null
 	set_smart(!smart)
 
-/obj/machinery/seed_storage/proc/contraband_wire_cut(datum/act/A)
+/obj/machinery/seed_storage/proc/contraband_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_hacked(!N.mended)
 
-/obj/machinery/seed_storage/proc/contraband_wire_pulsed(datum/act/A)
+/obj/machinery/seed_storage/proc/contraband_wire_pulsed(datum/act/A) as null
 	set_hacked(!hacked)
 
 /// The lockdown wire mended locks the keypad down and clears the access; cut, the access is back as built.
-/obj/machinery/seed_storage/proc/lockdown_wire_cut(datum/act/A)
+/obj/machinery/seed_storage/proc/lockdown_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(N.mended)
 		set_lockdown(TRUE)
@@ -107,24 +107,24 @@ CAPABILITIES(/obj/machinery/seed_storage)
 		set_req_access(initial(req_access))
 		set_req_one_access(initial(req_one_access))
 
-/obj/machinery/seed_storage/proc/lockdown_wire_pulsed(datum/act/A)
+/obj/machinery/seed_storage/proc/lockdown_wire_pulsed(datum/act/A) as null
 	set_lockdown(!lockdown)
 
 /// The contraband seed batch a hacked storage shows: one of six weighted batches, each with some form of ambrosia.
-/obj/machinery/seed_storage/proc/roll_contraband_seeds(datum/roller/R)
-	var/static/list/batches = list(
+/obj/machinery/seed_storage/proc/roll_contraband_seeds(datum/roller/R) as /list /*returns: list(text = num)*/
+	var/static/list/batches /*: list(text = list(text = num)) */ = list(
 		"produce" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 3, VARIANT(/obj/item/seeds/greengrapeseed) = 3, VARIANT(/obj/item/seeds/icepepperseed) = 2, VARIANT(/obj/item/seeds/kudzuseed) = 1),
 		"mushrooms" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 1, VARIANT(/obj/item/seeds/glowberryseed) = 2, VARIANT(/obj/item/seeds/libertymycelium) = 1, VARIANT(/obj/item/seeds/reishimycelium) = 2, VARIANT(/obj/item/seeds/sporemycelium) = 1),
 		"survivalist" = list(VARIANT(/obj/item/seeds/ambrosiadeusseed) = 2, VARIANT(/obj/item/seeds/redtowermycelium) = 2, VARIANT(/obj/item/seeds/vale) = 2, VARIANT(/obj/item/seeds/siflettuce) = 2),
 		"cold" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 2, VARIANT(/obj/item/seeds/thaadra) = 2, VARIANT(/obj/item/seeds/icepepperseed) = 2, VARIANT(/obj/item/seeds/siflettuce) = 1),
 		"poison" = list(VARIANT(/obj/item/seeds/ambrosiavulgarisseed) = 3, VARIANT(/obj/item/seeds/surik) = 1, VARIANT(/obj/item/seeds/telriis) = 1, VARIANT(/obj/item/seeds/nettleseed) = 2, VARIANT(/obj/item/seeds/poisonberryseed) = 1),
 		"extra_poison" = list(VARIANT(/obj/item/seeds/ambrosiainfernusseed) = 1, VARIANT(/obj/item/seeds/amauri) = 1, VARIANT(/obj/item/seeds/surik) = 1, VARIANT(/obj/item/seeds/deathberryseed) = 1)) // the deathberry: very ow
-	var/static/list/weights = list("produce" = 30, "mushrooms" = 30, "survivalist" = 15, "cold" = 20, "poison" = 10, "extra_poison" = 5)
-	var/list/batch = batches[R.weighted(weights)]
+	var/static/list/weights /*: list(text = num) */ = list("produce" = 30, "mushrooms" = 30, "survivalist" = 15, "cold" = 20, "poison" = 10, "extra_poison" = 5)
+	var/list/batch /*: list(text = num) */ = batches[R.weighted(weights)]
 	return batch.Copy()
 
 /// Seed storage has no timed work of its own (its shock is a timed hold).
-/obj/machinery/seed_storage/proc/work_step(datum/act/timer/A)
+/obj/machinery/seed_storage/proc/work_step(datum/act/timer/A) as num
 	return PROCESS_KILL
 
 /obj/machinery/seed_storage/random // This is mostly for testing, but I guess admins could spawn it
@@ -138,17 +138,17 @@ CAPABILITIES(/obj/machinery/seed_storage)
 
 
 /// The seed bay refuses while it is locked down.
-/obj/machinery/seed_storage/proc/not_locked_down_holds(datum/act/op/A)
+/obj/machinery/seed_storage/proc/not_locked_down_holds(datum/act/op/A) as text
 	return lockdown ? "it's locked down" : null
 
-/obj/machinery/seed_storage/proc/interaction_insert_seeds(datum/act/op/A)
+/obj/machinery/seed_storage/proc/interaction_insert_seeds(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/seeds/O = A.held
 	add(O)
 	act_message(user, src, MSG_SELF(span_filter_notice("You put %I% into %T%.")), MSG_OTHERS(span_filter_notice("%U% puts \the [O.name] into %T%.")), item = O)
 	return TRUE
 
-/obj/machinery/seed_storage/proc/interaction_insert_bag(datum/act/op/A)
+/obj/machinery/seed_storage/proc/interaction_insert_bag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/storage/P = A.held
 	var/loaded = 0
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 		to_chat(user, span_notice("There are no seeds in \the [P.name]."))
 	return TRUE
 
-/obj/machinery/seed_storage/proc/interaction_use(datum/act/op/A)
+/obj/machinery/seed_storage/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	else
 		set_scanner(initial(scanner))
 
-	var/list/piles_to_check = piles
+	var/list/piles_to_check /*: list(/datum/seed_pile) */ = piles
 	if(hacked || emagged())
 		piles_to_check = (piles || list()) + piles_contra
 
@@ -309,8 +309,8 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	return data
 
 /// The pile the UI's id names, among those this storage shows.
-/obj/machinery/seed_storage/proc/pile_by_id(id)
-	var/list/piles_to_check = piles
+/obj/machinery/seed_storage/proc/pile_by_id(id as num) as /datum/seed_pile
+	var/list/piles_to_check /*: list(/datum/seed_pile) */ = piles
 	if(hacked || emagged())
 		piles_to_check = (piles || list()) + piles_contra
 	for(var/datum/seed_pile/N in piles_to_check)
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 			return N
 	return null
 
-/obj/machinery/seed_storage/proc/ui_act_vend(datum/act/op/A, id)
+/obj/machinery/seed_storage/proc/ui_act_vend(datum/act/op/A, id as num) as num
 	var/datum/seed_pile/N = pile_by_id(id)
 	if(!N)
 		return
@@ -337,7 +337,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 		spent(N)
 	return TRUE
 
-/obj/machinery/seed_storage/proc/ui_act_purge(datum/act/op/A, id)
+/obj/machinery/seed_storage/proc/ui_act_purge(datum/act/op/A, id as num) as num
 	var/datum/seed_pile/N = pile_by_id(id)
 	if(!N)
 		return
@@ -348,7 +348,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	spent(N)
 	return TRUE
 
-/obj/machinery/seed_storage/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/seed_storage/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_panel_open(!panel_open)
@@ -361,11 +361,11 @@ CAPABILITIES(/obj/machinery/seed_storage)
 	look.overlay("[initial(icon_state)]-panel", when = panel_open)
 
 /// The wirecutters or a multitool behind the open panel: the wires.
-/obj/machinery/seed_storage/proc/wire_tool_used(datum/act/op/A)
+/obj/machinery/seed_storage/proc/wire_tool_used(datum/act/op/A) as num
 	wires_open(src, A.actor)
 	return OP_OK
 
-/obj/machinery/seed_storage/proc/on_emag(datum/act/op/A)
+/obj/machinery/seed_storage/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_emagged(1)
 	if(lockdown)
@@ -379,7 +379,7 @@ CAPABILITIES(/obj/machinery/seed_storage)
 		visible_message(span_warning("\The [src]'s panel sparks!"))
 	return OP_OK
 
-/obj/machinery/seed_storage/proc/add(obj/item/seeds/O as obj, contraband = 0)
+/obj/machinery/seed_storage/proc/add(obj/item/seeds/O as obj, contraband = 0 as num) as null
 	if (istype(O.loc, /mob))
 		var/mob/user = O.loc
 		user.remove_from_mob(O)

@@ -14,16 +14,16 @@
 	table_icon = "gamble_four"
 	var/mob/player_one
 	var/mob/player_two
-	var/list/placed_chips_pone
-	var/list/placed_chips_ptwo
-	var/list/winning_tiles
+	var/list/placed_chips_pone //: list(text = num)
+	var/list/placed_chips_ptwo //: list(text = num)
+	var/list/winning_tiles //: list(text)
 	var/grid_x_size = 7 as num
 	var/grid_y_size = 6 as num
 	var/win_count = 4 as num
 	var/player_one_color = "yellow" as text
 	var/player_two_color = "red" as text
-	var/winner
-	var/static/list/possible_colors = list("red", "yellow", "green", "orange", "blue", "cyan")
+	var/winner as text|null
+	var/static/list/possible_colors = list("red", "yellow", "green", "orange", "blue", "cyan") //: list(text)
 
 CAPABILITIES(/datum/board_game/four_row)
 	ref_one(nameof(player_one), /mob)
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/board_game/four_row)
 		"winning_tiles" = (winning_tiles || list()),
 	)
 
-/datum/board_game/four_row/proc/ui_act_be_player_one(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_be_player_one(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	rel_set(src, nameof(player_one), user)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_be_player_two(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_be_player_two(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -90,7 +90,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	rel_set(src, nameof(player_two), user)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_swap_players(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_swap_players(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	rel_set(src, nameof(player_one), player_two)
 	rel_set(src, nameof(player_two), temp_player)
 
-/datum/board_game/four_row/proc/ui_act_set_color_one(datum/act/op/A, color)
+/datum/board_game/four_row/proc/ui_act_set_color_one(datum/act/op/A, color as text) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_player_one_color(new_color)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_set_color_two(datum/act/op/A, color)
+/datum/board_game/four_row/proc/ui_act_set_color_two(datum/act/op/A, color as text) as num
 	var/mob/user = A.actor
 	if(game_state != GAME_SETUP)
 		return FALSE
@@ -127,24 +127,24 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_player_two_color(new_color)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_change_size(datum/act/op/A, size)
+/datum/board_game/four_row/proc/ui_act_change_size(datum/act/op/A, size as num) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	var/new_size = size
 	return set_new_size(new_size)
 
-/datum/board_game/four_row/proc/ui_act_change_win(datum/act/op/A, count)
+/datum/board_game/four_row/proc/ui_act_change_win(datum/act/op/A, count as num) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	return change_win_count(count)
 
-/datum/board_game/four_row/proc/ui_act_clear_game(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_clear_game(datum/act/op/A) as num
 	if(game_state == GAME_SETUP)
 		return FALSE
 	reset(TRUE)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_start_game(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_start_game(datum/act/op/A) as num
 	if(game_state != GAME_SETUP)
 		return FALSE
 	if(!player_one || !player_two)
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_game_state(GAME_PLAYER_ONE)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_play_again(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_play_again(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -160,7 +160,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	reset()
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_play_again_swapped(datum/act/op/A)
+/datum/board_game/four_row/proc/ui_act_play_again_swapped(datum/act/op/A) as num
 	if(game_state < GAME_OVER)
 		return FALSE
 	if(!player_one || !player_two)
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	rel_set(src, nameof(player_two), temp_player)
 	return TRUE
 
-/datum/board_game/four_row/proc/ui_act_game_action(datum/act/op/A, action_arg, data)
+/datum/board_game/four_row/proc/ui_act_game_action(datum/act/op/A, action_arg as text, data /*: json */) as num
 	var/mob/user = A.actor
 	if(!isnull(data) && !islist(data))
 		return FALSE
@@ -187,7 +187,7 @@ CAPABILITIES(/datum/board_game/four_row)
 			return TRUE
 	return FALSE
 
-/datum/board_game/four_row/proc/change_win_count(new_count)
+/datum/board_game/four_row/proc/change_win_count(new_count as num) as num
 	if(!isnum(new_count))
 		return FALSE
 	if(new_count < 4 || new_count > 5)
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_win_count(new_count)
 	return TRUE
 
-/datum/board_game/four_row/proc/reset(full)
+/datum/board_game/four_row/proc/reset(full as num) as null
 	clear_placed_chips_pone()
 	clear_placed_chips_ptwo()
 	clear_winning_tiles()
@@ -207,7 +207,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	else
 		set_game_state(GAME_PLAYER_ONE)
 
-/datum/board_game/four_row/proc/game_place_chip(mob/user, list/params, extra)
+/datum/board_game/four_row/proc/game_place_chip(mob/user, list/params /*: list(text = json) */, extra as text) as num
 	var/list/validated_data = validate_coords(params["loc_x"], params["loc_y"])
 	if(!validated_data)
 		return FALSE
@@ -233,11 +233,11 @@ CAPABILITIES(/datum/board_game/four_row)
 	validate_victory(x_loc, target_y, user.name)
 	return TRUE
 
-/datum/board_game/four_row/proc/has_chip(list/player_list, x, y)
+/datum/board_game/four_row/proc/has_chip(list/player_list /*: list(text = num) */, x /*: num */, y as num) as num
 	return player_list["[x],[y]"]
 
-/datum/board_game/four_row/proc/collect_direction(list/player_list, start_x, start_y, dx, dy)
-	var/list/tiles = list()
+/datum/board_game/four_row/proc/collect_direction(list/player_list /*: list(text = num) */, start_x /*: num */, start_y as num, dx as num, dy as num) as /list /*returns: list(text)*/
+	var/list/tiles /*: list(text) */ = list()
 	var/x = start_x
 	var/y = start_y
 
@@ -248,17 +248,17 @@ CAPABILITIES(/datum/board_game/four_row)
 
 	return tiles
 
-/datum/board_game/four_row/proc/validate_victory(x, y, user_name)
-	var/list/current_list
+/datum/board_game/four_row/proc/validate_victory(x /*: num */, y as num, user_name as text) as null
+	var/list/current_list /*: list(text = num) */
 
 	if(game_state == GAME_PLAYER_ONE)
 		current_list = placed_chips_pone || list()
 	else
 		current_list = placed_chips_ptwo || list()
 
-	var/list/h1 = collect_direction(current_list, x, y, 1, 0)
-	var/list/h2 = collect_direction(current_list, x, y, -1, 0)
-	var/list/horizontal = h1 + h2
+	var/list/h1 /*: list(text) */ = collect_direction(current_list, x, y, 1, 0)
+	var/list/h2 /*: list(text) */ = collect_direction(current_list, x, y, -1, 0)
+	var/list/horizontal /*: list(text) */ = h1 + h2
 	horizontal -= "[x],[y]"
 
 	if(length(horizontal) >= win_count)
@@ -267,9 +267,9 @@ CAPABILITIES(/datum/board_game/four_row)
 		set_winner(user_name)
 		return
 
-	var/list/v1 = collect_direction(current_list, x, y, 0, 1)
-	var/list/v2 = collect_direction(current_list, x, y, 0, -1)
-	var/list/vertical = v1 + v2
+	var/list/v1 /*: list(text) */ = collect_direction(current_list, x, y, 0, 1)
+	var/list/v2 /*: list(text) */ = collect_direction(current_list, x, y, 0, -1)
+	var/list/vertical /*: list(text) */ = v1 + v2
 	vertical -= "[x],[y]"
 
 	if(length(vertical) >= win_count)
@@ -278,9 +278,9 @@ CAPABILITIES(/datum/board_game/four_row)
 		set_winner(user_name)
 		return
 
-	var/list/d1 = collect_direction(current_list, x, y, 1, 1)
-	var/list/d2 = collect_direction(current_list, x, y, -1, -1)
-	var/list/diag1 = d1 + d2
+	var/list/d1 /*: list(text) */ = collect_direction(current_list, x, y, 1, 1)
+	var/list/d2 /*: list(text) */ = collect_direction(current_list, x, y, -1, -1)
+	var/list/diag1 /*: list(text) */ = d1 + d2
 	diag1 -= "[x],[y]"
 
 	if(length(diag1) >= win_count)
@@ -289,9 +289,9 @@ CAPABILITIES(/datum/board_game/four_row)
 		set_winner(user_name)
 		return
 
-	var/list/d3 = collect_direction(current_list, x, y, 1, -1)
-	var/list/d4 = collect_direction(current_list, x, y, -1, 1)
-	var/list/diag2 = d3 + d4
+	var/list/d3 /*: list(text) */ = collect_direction(current_list, x, y, 1, -1)
+	var/list/d4 /*: list(text) */ = collect_direction(current_list, x, y, -1, 1)
+	var/list/diag2 /*: list(text) */ = d3 + d4
 	diag2 -= "[x],[y]"
 
 	if(length(diag2) >= win_count)
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/board_game/four_row)
 		return
 	check_draw()
 
-/datum/board_game/four_row/proc/check_draw()
+/datum/board_game/four_row/proc/check_draw() as num
 	for(var/x = 1 to grid_x_size)
 		for(var/y = 1 to grid_y_size)
 			var/key = "[x],[y]"
@@ -312,7 +312,7 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_game_state(GAME_OVER_DRAW)
 	return TRUE
 
-/datum/board_game/four_row/proc/set_new_size(new_size)
+/datum/board_game/four_row/proc/set_new_size(new_size as num) as num
 	if(!isnum(new_size))
 		return FALSE
 	if(new_size < 5 || new_size > 10)
@@ -321,14 +321,14 @@ CAPABILITIES(/datum/board_game/four_row)
 	set_grid_y_size(new_size - 1)
 	return TRUE
 
-/datum/board_game/four_row/proc/field_check(new_x_location, new_y_location)
+/datum/board_game/four_row/proc/field_check(new_x_location /*: num */, new_y_location as num) as num
 	if(new_x_location < 1 || new_x_location > grid_x_size)
 		return FALSE
 	if(new_y_location < 1 || new_y_location > grid_y_size)
 		return FALSE
 	return TRUE
 
-/datum/board_game/four_row/proc/validate_coords(x_loc, y_loc)
+/datum/board_game/four_row/proc/validate_coords(x_loc /*: json */, y_loc /*: json */) as /list /*returns: list(json|text)*/
 
 	if(!isnum(x_loc) || !isnum(y_loc))
 		return null
@@ -345,9 +345,9 @@ CAPABILITIES(/datum/board_game/four_row)
 #undef GAME_OVER_DRAW
 
 /// /datum/board_game/four_row's "game" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/board_game/four_row/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/four_row/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text)
 	switch(action)
 		if("place_chip")
-			var/list/typed = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("loc_x" = num(), "loc_y" = num()))
 			return typed ? game_place_chip(user, typed, extra) : FALSE
 	return ..()

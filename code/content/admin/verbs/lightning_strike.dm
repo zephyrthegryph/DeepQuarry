@@ -4,14 +4,14 @@ ADMIN_VERB(admin_lightning_strike, R_FUN, "Lightning Strike", "Causes lightning 
 		return
 	open_request(src, /datum/prompt/choice/admin_lightning_confirm, PROC_REF(lightning_confirmed), answerer = answerer)
 
-/datum/admin_verb/admin_lightning_strike/proc/lightning_confirmed(datum/act/request/A)
+/datum/admin_verb/admin_lightning_strike/proc/lightning_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/result/call_result = safe_call(PROC_REF(strike_answered), A)
 	if(!call_result.ok)
 		stack_trace("om flow admin_lightning_strike answer lightning_confirmed: [call_result.error]")
 
-/datum/admin_verb/admin_lightning_strike/proc/strike_answered(datum/act/request/A)
+/datum/admin_verb/admin_lightning_strike/proc/strike_answered(datum/act/request/A) as null
 	var/client/user = A.request.answerer.client
 	var/result = A.request.value
 	var/datum/admins/holder = user.admin_datum()
@@ -32,7 +32,7 @@ ADMIN_VERB(admin_lightning_strike, R_FUN, "Lightning Strike", "Causes lightning 
 // The real lightning proc.
 // This is global until I can figure out a better place for it.
 // T is the turf that is being struck. If cosmetic is true, the lightning won't actually hurt anything.
-/proc/lightning_strike(turf/T, cosmetic = FALSE)
+/proc/lightning_strike(turf/T, cosmetic = FALSE as num) as null
 	// First, visuals.
 
 	// Do a lightning flash for the whole planet, if the turf belongs to a planet.
@@ -46,7 +46,7 @@ ADMIN_VERB(admin_lightning_strike, R_FUN, "Lightning Strike", "Causes lightning 
 	var/obj/machinery/power/grounding_rod/ground = null // Most of the bad effects of lightning will get negated if a grounding rod is nearby.
 	var/obj/machinery/power/tesla_coil/coil = null // However a tesla coil has higher priority and the strike will bounce.
 
-	for(var/obj/machinery/power/thing in range(LIGHTNING_REDIRECT_RANGE, T))
+	for(var/obj/machinery/power/thing in exterior_range(LIGHTNING_REDIRECT_RANGE, T))
 		if(istype(thing, /obj/machinery/power/tesla_coil))
 			var/turf/simulated/coil_turf = get_turf(thing)
 			if(istype(coil_turf) && thing.anchored && coil_turf.is_outdoors())
@@ -95,7 +95,7 @@ ADMIN_VERB(admin_lightning_strike, R_FUN, "Lightning Strike", "Causes lightning 
 
 	// Some extra effects.
 	// Some apply to those within zap range, others if they were a bit farther away.
-	for(var/mob/living/L in view(5, T))
+	for(var/mob/living/L in exterior_seen(5, T))
 		if(get_dist(L, T) <= LIGHTNING_ZAP_RANGE) // They probably got zapped.
 			L.lightning_act()
 

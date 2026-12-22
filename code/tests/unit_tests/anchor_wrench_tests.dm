@@ -8,11 +8,11 @@
 	test_driver_begin()
 	run_wrench()
 
-/datum/unit_test/anchor_wrench/proc/run_wrench()
+/datum/unit_test/anchor_wrench/proc/run_wrench() as null
 	return
 
 /// `held` in the active hand of `user`, and a click on `target` with it.
-/datum/unit_test/anchor_wrench/proc/click_with(mob/living/user, atom/target, obj/item/held)
+/datum/unit_test/anchor_wrench/proc/click_with(mob/living/user, atom/target, obj/item/held) as /datum/op_result
 	if(user.get_active_hand() != held)
 		if(user.get_active_hand())
 			user.drop_item()

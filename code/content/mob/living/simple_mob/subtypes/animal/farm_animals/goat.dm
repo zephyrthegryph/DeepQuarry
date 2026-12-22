@@ -48,19 +48,19 @@ CAPABILITIES(/mob/living/simple_mob/animal/goat)
 
 		if(!src?.pulled_by_mob())
 			var/obj/effect/plant/food
-			food = locate_in_list(oview(5,src.loc), /obj/effect/plant)
+			food = locate_in_list(exterior_oview(5,src.loc), /obj/effect/plant)
 			if(food)
 				var/step = get_step_to(src, food, 0)
 				src.Move(step)
 
-/mob/living/simple_mob/animal/goat/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/simple_mob/animal/goat/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(!stat)
 		for(var/obj/effect/plant/SV in contents_of(loc))
 			SV.die_off(1)
 
 /// Old attackby: milking.
-/mob/living/simple_mob/animal/goat/proc/goat_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/goat/proc/goat_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK

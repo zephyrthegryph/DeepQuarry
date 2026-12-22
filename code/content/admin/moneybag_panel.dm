@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/moneybag)
 /obj/item/moneybag/ui_data(datum/act/eval/A)
 	return list("counts" = count_coins())
 
-/obj/item/moneybag/proc/ui_gate(datum/act/op/A)
+/obj/item/moneybag/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user)
 		return FALSE
@@ -25,11 +25,10 @@ CAPABILITIES(/obj/item/moneybag)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/item/moneybag/proc/ui_act_remove(datum/act/op/A, coin)
+/obj/item/moneybag/proc/ui_act_remove(datum/act/op/A, coin as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/coin_type = "[coin]"
 	moneybag_remove_coin(user, coin_type)
-	SStgui.update_uis(src)
 	return TRUE

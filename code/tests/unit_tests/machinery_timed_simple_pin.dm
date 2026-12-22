@@ -1,14 +1,14 @@
 // Pins recorded through real legacy clicks before the machinery wait conversion.
 /datum/unit_test/timed_pin/machinery_dismantle
 	abstract_type = /datum/unit_test/timed_pin/machinery_dismantle
-	var/machine_type
+	var/machine_type //: path|null
 	var/tool_type = /obj/item/tool/screwdriver
 	var/duration = 1.5 SECONDS
 	var/cancel_drop = FALSE
-	var/output_type
+	var/output_type //: path|null
 	var/output_count = 1
-	var/start_text
-	var/end_text
+	var/start_text //: text|null
+	var/end_text //: text|null
 
 /datum/unit_test/timed_pin/machinery_dismantle/run_pin()
 	var/mob/living/carbon/human/user = person()

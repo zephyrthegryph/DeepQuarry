@@ -4,6 +4,7 @@ use eyre::{Result, WrapErr, bail};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 pub struct CatalogMapping {
+    pub(crate) funding: super::purpose::Funding,
     pub catalog_hash: String,
     pub metadata: CatalogMetadataWire,
     pub candidate_count: u16,
@@ -205,10 +206,15 @@ pub fn decode_catalog(json: &str) -> Result<(LayoutRequest, CatalogMapping)> {
             weight: semantic.weight,
             minimum_area: semantic.minimum_area,
             maximum_area: semantic.maximum_area,
-            desired_area: bounded_desired_area(semantic),
+            desired_area: semantic.minimum_area,
             room_types,
         });
     }
+    let funding =
+        super::purpose::allocate(seed, &wire.settings, &mapped_departments, &mut departments)?;
+    let mut metadata = wire.metadata;
+    metadata.name = format!("{} {}", metadata.name, funding.designation);
+    metadata.architecture_style = funding.style.into();
     let request = LayoutRequest {
         settings: StationSettings {
             seed,
@@ -224,8 +230,9 @@ pub fn decode_catalog(json: &str) -> Result<(LayoutRequest, CatalogMapping)> {
     Ok((
         request,
         CatalogMapping {
+            funding,
             catalog_hash: wire.catalog_hash,
-            metadata: wire.metadata,
+            metadata,
             candidate_count: wire.settings.candidate_count,
             architecture_choices,
             departments: mapped_departments,
@@ -274,7 +281,7 @@ pub fn encode_plan(layout: &StationLayout, mapping: &CatalogMapping) -> Result<S
         department.id = ids.clone();
         department.definition_id = definition.clone();
         department.node_id = node.clone();
-        department.desired_area = bounded_desired_area(&mapping.departments[&numeric]);
+        department.desired_area = mapping.funding.area_targets[&numeric];
     }
     for node in &mut wire.nodes {
         let numeric = node
@@ -284,7 +291,7 @@ pub fn encode_plan(layout: &StationLayout, mapping: &CatalogMapping) -> Result<S
         let (ids, _, node_id) = &dep_ids[&numeric];
         node.id = node_id.clone();
         node.department_id = ids.clone();
-        node.desired_area = bounded_desired_area(&mapping.departments[&numeric]);
+        node.desired_area = mapping.funding.area_targets[&numeric];
         if let Some((vertical, coordinate)) = local_spine(layout, numeric) {
             node.frontage_spine_vertical = vertical;
             node.frontage_spine_coordinate = coordinate + 1;
@@ -504,12 +511,9 @@ pub fn encode_plan(layout: &StationLayout, mapping: &CatalogMapping) -> Result<S
             )
         })?;
     }
-    serde_json::to_string(&wire).wrap_err("failed to serialize station plan")
-}
-
-fn bounded_desired_area(department: &CatalogDepartmentWire) -> u32 {
-    let ceiling = department.maximum_area.min(80).max(department.minimum_area);
-    department.minimum_area + (ceiling - department.minimum_area) / 2
+    let mut plan = serde_json::to_value(&wire)?;
+    plan["funding"] = serde_json::to_value(&mapping.funding)?;
+    serde_json::to_string(&plan).wrap_err("failed to serialize station plan")
 }
 
 fn local_spine(layout: &StationLayout, department: u16) -> Option<(bool, u16)> {

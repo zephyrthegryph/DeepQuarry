@@ -3,14 +3,14 @@
 //Shuttle Floors
 /// What a shuttle turf landed on: the type and appearance to put back when it leaves. A record, not an atom: every landed turf makes and ends one per move.
 /datum/landed_holder
-	var/turf_type
+	var/turf_type //: path|null
 	var/turf/simulated/shuttle/my_turf
-	var/saved_dir
-	var/saved_icon
-	var/saved_icon_state
-	var/list/saved_overlays
-	var/list/saved_underlays
-	var/list/decals
+	var/saved_dir as num|null
+	var/saved_icon //: /file|/icon|null
+	var/saved_icon_state as text|null
+	var/list/saved_overlays //: list(/image|/mutable_appearance)
+	var/list/saved_underlays //: list(/image|/mutable_appearance)
+	var/list/decals //: list(/icon|/image)
 
 /datum/landed_holder/New(turf/simulated/shuttle/held)
 	..()
@@ -50,13 +50,13 @@
 
 	//Update underlays if necessary (interior corners won't have changed).
 	if(new_dest.takes_underlays && !new_dest.interior_corner)
-		var/list/lit = new_dest.lighting_underlays()
+		var/list/lit /*: list(/mutable_appearance) */ = new_dest.lighting_underlays()
 		new_dest.underlay_update()
 		new_dest.underlays |= lit // underlay_update() rewrites the underlays
 
 	return new_dest
 
-/datum/landed_holder/proc/leave_turf(turf/base_turf = null)
+/datum/landed_holder/proc/leave_turf(turf/base_turf = null) as /turf
 	var/turf/new_source
 	//Change our source to whatever it was before
 	if(turf_type)
@@ -84,7 +84,7 @@
 	var/datum/landed_holder/landed_holder_ref
 	var/interior_corner = 0 as num
 	var/takes_underlays = 0 as num
-	var/under_turf //Underlay override turf path.
+	var/under_turf /* Underlay override turf path. */ //: path|null
 	var/join_flags = 0 as num //Bitstring to represent adjacency of joining walls
 	var/join_group = "shuttle" as text|null //A tag for what other walls to join with. Null if you don't want them to.
 	/// Whether this joined corner cancels the lighting overlay of the dynamic lighting beside it (update_breaklights()).
@@ -96,13 +96,13 @@ CAPABILITIES(/turf/simulated/shuttle)
 	setup(PROC_REF(finish_shuttle_turf))
 	owns_one(nameof(landed_holder_ref), /datum/landed_holder)
 
-/turf/simulated/shuttle/proc/finish_shuttle_turf()
+/turf/simulated/shuttle/proc/finish_shuttle_turf() as null
 	apply_rad_shield_material()
 	if(takes_underlays)
 		underlay_update()
 
 // For joined corners touching static lighting turfs, add an overlay to cancel out that part of our lighting overlay.
-/turf/simulated/shuttle/proc/update_breaklights()
+/turf/simulated/shuttle/proc/update_breaklights() as null
 	if(!(join_flags in GLOB.cornerdirs)) //We're not joined at an angle
 		set_breaks_light(FALSE)
 		return
@@ -114,12 +114,12 @@ CAPABILITIES(/turf/simulated/shuttle)
 	..()
 	look.overlay(look_overlay_image(LIGHTING_ICON, "diagonals", layer = 10, plane = PLANE_LIGHTING, dir = join_flags), when = breaks_light)
 
-/turf/simulated/shuttle/proc/underlay_update()
+/turf/simulated/shuttle/proc/underlay_update() /*returns: path /turf|/turf*/
 	if(!takes_underlays)
 		//Basically, if it's not forced, and we don't care, don't do it.
 		return
 
-	var/turf/under //May be a path or a turf
+	var/turf/under /*: path /turf|/turf */
 	var/mutable_appearance/us = new(src) //We'll use this for changes later
 	us.underlays.Cut()
 
@@ -200,7 +200,7 @@ CAPABILITIES(/turf/simulated/shuttle)
 		return 0
 	return ..()
 
-/turf/simulated/shuttle/atom_destruction(damage_flag)
+/turf/simulated/shuttle/atom_destruction(damage_flag as num|text)
 	. = ..()
 	// Keep the resident deck cell. A destroyed wall leaves a walkable breach.
 	ChangeTurf(/turf/simulated/floor/plating)
@@ -241,11 +241,11 @@ CAPABILITIES(/turf/simulated/shuttle/floor/alien)
 	configure(light_glow(range = 3, power = 0.6, color = "#66ffff"))
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
-/turf/simulated/shuttle/floor/alien/proc/light_alien_pod()
+/turf/simulated/shuttle/floor/alien/proc/light_alien_pod() as null
 	update_light()
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/turf/simulated/shuttle/floor/alien/proc/roll_look(datum/roller/R)
+/turf/simulated/shuttle/floor/alien/proc/roll_look(datum/roller/R) as text
 	return "alienpod[R.number(1, 9)]"
 
 
@@ -336,7 +336,7 @@ CAPABILITIES(/turf/simulated/shuttle/floor/alien)
 CAPABILITIES(/turf/simulated/floor/tiled/material/uranium)
 	on_notice(/datum/notice/atom_propagate_rad_pulse, then(PROC_REF(radiate)))
 
-/turf/simulated/floor/tiled/material/uranium/proc/radiate(datum/act/notice/N)
+/turf/simulated/floor/tiled/material/uranium/proc/radiate(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(active)
 		return
@@ -426,7 +426,7 @@ CAPABILITIES(/turf/simulated/shuttle/plating/airless/carry)
 	op("carry_plating_item", item(/obj/item), label("Build"), then(PROC_REF(carry_plating_item)))
 
 /// Old attackby: rods build a lattice, floor tiles plate it. This is gross.
-/turf/simulated/shuttle/plating/airless/carry/proc/carry_plating_item(datum/act/op/A)
+/turf/simulated/shuttle/plating/airless/carry/proc/carry_plating_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	if (istype(C, /obj/item/stack/rods))
@@ -470,7 +470,7 @@ CAPABILITIES(/turf/simulated/shuttle/plating/airless/carry)
 	icon_state = "bloodfloor_2"
 	icon = 'icons/goonstation/turf/meatland.dmi'
 
-/turf/simulated/floor/flock/proc/crossing_glow_off()
+/turf/simulated/floor/flock/proc/crossing_glow_off() as null
 	set_icon_state("floor")
 	set_glow(src, GLOW(0, 0, "#ffffff"))
 

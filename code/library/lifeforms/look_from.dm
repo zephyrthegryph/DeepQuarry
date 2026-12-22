@@ -12,7 +12,7 @@
 // code after `..()`. Nothing is written when the key is null, or when `only_if` (a holder var) is false. The old overrides did this with
 // set_icon_living()/set_icon_dead()/set_icon_rest() after `..()`; before init nothing has drawn yet, so the plain write is the whole job.
 
-CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key = NONE, from_var = null, state = null, item = null, living = null, dead = null, rest = null, only_if = null)
+CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key = NONE, from_var /*: text|null */ = null, state /*: text|null */ = null, item /*: text|null */ = null, living /*: text|null */ = null, dead /*: text|null */ = null, rest /*: text|null */ = null, only_if /*: text|null */ = null)
 
 /datum/capability/lib/look_from
 	holder_hooks = HOLDER_HOOK_PREINIT
@@ -26,7 +26,7 @@ CAPABILITY_TYPE(look_from, CAP_LOOK_FROM, /datum/capability/lib/look_from, key =
 	var/value = holder.get_var_by_name(from_var)
 	if(isnull(value))
 		return
-	var/list/formats = list("icon_state" = state, "item_state" = item, "icon_living" = living, "icon_dead" = dead, "icon_rest" = rest)
+	var/list/formats /*: list(text = text) */ = list("icon_state" = state, "item_state" = item, "icon_living" = living, "icon_dead" = dead, "icon_rest" = rest)
 	for(var/var_name in formats)
 		var/format = formats[var_name]
 		if(isnull(format) || !(var_name in holder.vars))

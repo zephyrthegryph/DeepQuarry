@@ -1,5 +1,5 @@
 //handles setting lastKnownIP and computer_id for use by the ban systems as well as checking for multikeying
-/proc/update_Login_details(mob/source)
+/proc/update_Login_details(mob/source) as null
 	//Multikey checks and logging
 	if(CONFIG_GET(flag/log_access))
 		for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -28,7 +28,7 @@
 						log_admin_private("Notice: [key_name(source)] has the same [matches] as [key_name(M)] (no longer logged in).")
 
 /// Sent when a mob/login() finishes: (client)
-ACTION(mob_client_login, client, FIXED, notice = /datum/notice/mob_client_login)
+ACTION(mob_client_login, client/client, FIXED, notice = /datum/notice/mob_client_login)
 
 /// From base of /mob/Login(): ()
 ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
@@ -38,7 +38,7 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 		return FALSE
 
 	// JOIN_TIMING_LOGIN: what each step of a login costs (playtest 2026-11-08: bind_player, which is this, took 6 s of a round-start join).
-	var/list/login_ms = list()
+	var/list/login_ms /*: list(text = num) */ = list()
 	var/login_started = TICK_USAGE_REAL
 	var/login_step = TICK_USAGE_REAL
 	mob_state_set_played(TRUE)
@@ -148,7 +148,7 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 		to_chat(src, span_alert("[GLOB.custom_event_msg]") + "\n")
 
 	// viewing_alternate_appearances is /atom/var/alt_appearances_viewing
-	var/list/viewing = get_viewing_alt_appearances(src)
+	var/list/viewing /*: list(/datum/alternate_appearance) */ = get_viewing_alt_appearances(src)
 	if(viewing && viewing.len)
 		for(var/datum/alternate_appearance/AA in viewing)
 			AA.display_to(list(src))
@@ -156,7 +156,7 @@ ACTION(mob_login, FIXED, notice = /datum/notice/mob_login)
 	var/atom/movable/screen/plane_master/augmented/aug = plane_holder.plane_masters[VIS_AUGMENTED]
 	aug.apply()
 	login_ms["listening, tickets, event, alt appearances, augmented"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_step)
-	var/list/login_steps = list()
+	var/list/login_steps /*: list(text) */ = list()
 	for(var/step_name in login_ms)
 		login_steps += "[step_name] [round(login_ms[step_name], 0.1)] ms"
 	log_world("JOIN_TIMING_LOGIN: [key_name(src)] ([type]): whole [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - login_started), 0.1)] ms, [jointext(login_steps, ", ")]")

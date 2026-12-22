@@ -11,7 +11,7 @@
 	var/got_input = FALSE as num
 
 /// The arm starts pointing the way the mixer faces (derives(), at init).
-/obj/machinery/reagent_refinery/mixer/proc/facing_angle(target)
+/obj/machinery/reagent_refinery/mixer/proc/facing_angle(target) as num
 	return dir2angle(dir)
 
 /obj/machinery/reagent_refinery/mixer/refinery_step()
@@ -66,7 +66,7 @@
 	// Get mixer overlay
 	look.overlay(look_overlay_image(icon, "mixer_arm", dir = angle2dir(mixer_angle)))
 
-/obj/machinery/reagent_refinery/mixer/proc/interaction_set_rotation(datum/act/op/A)
+/obj/machinery/reagent_refinery/mixer/proc/interaction_set_rotation(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(mixer_rotation_rate > 0)
 		mixer_rotation_rate = -45
@@ -76,12 +76,12 @@
 		to_chat(user,span_notice("You set \the [src] to rotate clockwise."))
 	return OP_OK
 
-/obj/machinery/reagent_refinery/mixer/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/mixer/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_SINGLEOUTPUT, .)
 
-/obj/machinery/reagent_refinery/mixer/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/mixer/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// no back/forth, filters don't use just their forward, they send the side too!
 	if(mixer_angle % 90 != 0) // Only handle proper directions
 		return 0

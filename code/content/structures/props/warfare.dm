@@ -66,7 +66,7 @@
 	icon_state = "rocket_pod"
 	bound_height = 64
 
-/obj/structure/prop/war/tgmc_missile_rack/change_state(state)
+/obj/structure/prop/war/tgmc_missile_rack/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("empty")
@@ -105,7 +105,7 @@
 	icon_state = "minirocket_pod"
 	bound_height = 64
 
-/obj/structure/prop/war/tgmc_minirockets/change_state(state)
+/obj/structure/prop/war/tgmc_minirockets/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("empty")
@@ -128,7 +128,7 @@
 	icon_state = "laser_beam"
 	bound_height = 64
 
-/obj/structure/prop/war/tgmc_laser/change_state(state)
+/obj/structure/prop/war/tgmc_laser/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("empty")
@@ -151,7 +151,7 @@
 	icon_state = "30mm_cannon"
 	bound_height = 64
 
-/obj/structure/prop/war/tgmc_30mm/change_state(state)
+/obj/structure/prop/war/tgmc_30mm/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("empty")

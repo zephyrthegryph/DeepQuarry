@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/suit/storage/teshari/cloak/standard: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(variants_teshari_cloak_standard, list(
+GLOBAL_LIST_INIT(variants_teshari_cloak_standard, list( //: list(text = list(text = text))
 	"black_blue" = list("name" = "black and blue cloak", "icon_state" = "tesh_cloak_bbl"),
 	"black_brown" = list("name" = "black and brown cloak", "icon_state" = "tesh_cloak_bbr"),
 	"black_glow" = list("name" = "black and glowing cloak", "icon_state" = "tesh_cloak_bglowing"),
@@ -28,7 +28,7 @@ GLOBAL_LIST_INIT(variants_teshari_cloak_standard, list(
 ))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/suit/storage/teshari/cloak/standard/proc/variant_table()
+/obj/item/clothing/suit/storage/teshari/cloak/standard/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_teshari_cloak_standard
 
 CAPABILITIES(/obj/item/clothing/suit/storage/teshari/cloak/standard)

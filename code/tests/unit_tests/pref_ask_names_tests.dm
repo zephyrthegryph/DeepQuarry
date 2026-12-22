@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/structure/fixture_pref_ask_probe)
 	click_on(PROC_REF(probe_click))
 
-/obj/structure/fixture_pref_ask_probe/proc/probe_click(datum/act/input/A)
+/obj/structure/fixture_pref_ask_probe/proc/probe_click(datum/act/input/A) as num
 	if(pref_allowed(owner_mob, A.actor, PREF_DEVOUR))
 		allowed++
 	else
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/structure/fixture_pref_ask_probe)
 	var/turf/at
 
 /// An owner set to Ask on devour, a player beside them, and a probe that asks the owner's preference when clicked. Both have a player key.
-/datum/unit_test/pref_ask/proc/pref_ask_setup()
+/datum/unit_test/pref_ask/proc/pref_ask_setup() as null
 	test_driver_begin()
 	test_prompts_reset()
 	input_force_room(TRUE)
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/structure/fixture_pref_ask_probe)
 	probe = allocate(/obj/structure/fixture_pref_ask_probe, at)
 	probe.owner_mob = owner
 
-/datum/unit_test/pref_ask/proc/pref_ask_teardown()
+/datum/unit_test/pref_ask/proc/pref_ask_teardown() as null
 	input_force_room(null)
 	bind_player(owner, null, as_ckey = TRUE)
 	bind_player(actor, null, as_ckey = TRUE)
@@ -50,19 +50,19 @@ CAPABILITIES(/obj/structure/fixture_pref_ask_probe)
 	test_driver_end()
 
 /// The actor clicks `target` (the probe) as a player's client would, and the deferred question gets its moment.
-/datum/unit_test/pref_ask/proc/pref_ask_click(atom/target)
+/datum/unit_test/pref_ask/proc/pref_ask_click(atom/target) as null
 	input_submit(new /datum/input_event/click(actor, target, at, "mapwindow.map", "left=1"))
 	test_time(1)
 
 /// Whether a chat line containing `text` reached `M`.
-/datum/unit_test/pref_ask/proc/pref_ask_told(mob/M, text)
+/datum/unit_test/pref_ask/proc/pref_ask_told(mob/M, text as text) as num
 	for(var/line in test_chat_of(M))
 		if(findtext(line, text))
 			return TRUE
 	return FALSE
 
 /// How many chat lines containing `text` reached `M`.
-/datum/unit_test/pref_ask/proc/pref_ask_told_count(mob/M, text)
+/datum/unit_test/pref_ask/proc/pref_ask_told_count(mob/M, text as text) as num
 	. = 0
 	for(var/line in test_chat_of(M))
 		if(findtext(line, text))

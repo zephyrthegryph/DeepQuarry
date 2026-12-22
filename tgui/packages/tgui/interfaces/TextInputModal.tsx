@@ -70,7 +70,14 @@ export const TextInputModal = (props) => {
   const char_length = [...input].length;
 
   return (
-    <Window fitPerOpen focusInput title={title} width={325} height={windowHeight}>
+    <Window
+      hideStatus
+      fitPerOpen
+      focusInput
+      title={title}
+      width={325}
+      height={windowHeight}
+    >
       {!!timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={handleKeyDown}>
         <Section fill>
@@ -81,26 +88,28 @@ export const TextInputModal = (props) => {
             <Stack.Item>
               <FormatButtons
                 value={input}
-                field={() => box.current?.querySelector('textarea, input') ?? null}
+                field={() =>
+                  box.current?.querySelector('textarea, input') ?? null
+                }
                 onEdit={(edit) => onType(edit.value)}
               />
             </Stack.Item>
             <Stack.Item grow minWidth={TEXT_FIELD_MIN_WIDTH}>
               <div ref={box} style={{ height: '100%' }}>
-              <TextArea
-                autoFocus
-                autoSelect
-                fluid
-                spellcheck={!!spellcheck}
-                userMarkup={{ u: '_', i: '|', b: '+' }}
-                height={visualMultiline ? '100%' : '1.8rem'}
-                minHeight={visualMultiline ? MULTILINE_MIN_HEIGHT : undefined}
-                maxLength={max_length ?? undefined}
-                onEscape={() => act('cancel')}
-                onChange={onType}
-                placeholder="Type something..."
-                value={input}
-              />
+                <TextArea
+                  autoFocus
+                  autoSelect
+                  fluid
+                  spellcheck={!!spellcheck}
+                  userMarkup={{ u: '_', i: '|', b: '+' }}
+                  height={visualMultiline ? '100%' : '1.8rem'}
+                  minHeight={visualMultiline ? MULTILINE_MIN_HEIGHT : undefined}
+                  maxLength={max_length ?? undefined}
+                  onEscape={() => act('cancel')}
+                  onChange={onType}
+                  placeholder="Type something..."
+                  value={input}
+                />
               </div>
             </Stack.Item>
             <Stack.Item>

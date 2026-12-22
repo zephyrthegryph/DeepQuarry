@@ -18,17 +18,17 @@ pub(crate) fn plain_instance_licensed(
 #[derive(Serialize, Deserialize)]
 struct StringWire<'a> {
     id: SymbolId,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     bytes: Cow<'a, [u8]>,
 }
 #[derive(Serialize, Deserialize)]
 pub(crate) struct Encoded<'a> {
     source_features: dm_codegen_byond::SourceFeatures,
     warnings: crate::lowering_memo_compact::BoundedVec<dm_codegen_byond::ProcedureWarning>,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     words: Cow<'a, [u8]>,
     relocations: crate::lowering_memo_compact::BoundedVec<(u32, SymRef, Option<u8>)>,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     labels: Cow<'a, [u8]>,
     local_count: u32,
     #[serde(borrow)]
@@ -39,9 +39,9 @@ pub(crate) struct Encoded<'a> {
     #[serde(borrow)]
     strings: crate::lowering_memo_compact::BoundedVec<StringWire<'a>>,
     slots: crate::lowering_memo_compact::BoundedVec<(SymbolId, SymbolId, SymbolId)>,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     prefix: Cow<'a, [u8]>,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     suffix: Cow<'a, [u8]>,
 }
 impl ReusableProcedureArtifact {

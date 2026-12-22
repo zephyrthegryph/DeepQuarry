@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/melee/hammer)
 	configure(item_thrown(force = 10))
 	configure(item_combat(force = 15, attack_verbs = list("smashed", "swung at", "pummelled", "nailed", "crushed", "bonked", "hammered", "cracked")))
 
-/obj/item/melee/hammer/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier)
+/obj/item/melee/hammer/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num)
 	if(ishuman(target))
 		var/mob/living/carbon/human/H = target
 		if(prob(50))
@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/melee/hammer)
 			affecting.fracture()
 	return ..()
 
-/obj/item/melee/hammer/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/melee/hammer/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	if(A)

@@ -15,6 +15,7 @@ use crate::components::Cable;
 /// What one node contributes to its region: a cable's shape, or nothing (a
 /// machine node is topology only; its power data is a component).
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PowerNode {
     Cable(Cable),
     #[default]
@@ -29,6 +30,7 @@ pub enum PowerNode {
 /// (`rust_architecture.md` §4.5) -- no side ledger, no display smoothing
 /// (a DM read-time concern now, not simulated here).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PowerLedger {
     /// Registered supply plus storage offers, planned for this step, W.
     pub avail: f64,

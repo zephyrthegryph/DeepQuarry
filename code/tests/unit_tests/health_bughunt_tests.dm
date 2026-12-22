@@ -42,7 +42,7 @@
 /datum/unit_test/health_bughunt/lightning_shock_zone
 	var/list/zones = list()
 
-/datum/unit_test/health_bughunt/lightning_shock_zone/proc/on_injured(datum/act/notice/A)
+/datum/unit_test/health_bughunt/lightning_shock_zone/proc/on_injured(datum/act/notice/A) as null
 	var/datum/notice/living_injured/event = A
 	zones += event.zone
 

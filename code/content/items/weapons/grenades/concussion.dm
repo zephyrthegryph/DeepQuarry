@@ -14,14 +14,14 @@
 	consume(src)
 	return
 
-/obj/proc/concussion_blast(atom/target, radius = 5)
+/obj/proc/concussion_blast(atom/target, radius = 5 as num) as null
 	var/turf/T = get_turf(target)
 	if(is_below_sound_pressure(T))
 		visible_message(span_notice("Whump."))
 		return
 	play_sfx(src, SFX_EFFECTS_BANG, 1.5, extrarange = -3)
 	if(istype(T))
-		for(var/mob/living/L in orange(T, radius))
+		for(var/mob/living/L in exterior_orange(T, radius)) // through an exterior page seam (orange() with no live route)
 			if(ishuman(L))
 				var/mob/living/carbon/human/H = L
 				to_chat(H, span_critical("WHUMP."))
@@ -30,7 +30,7 @@
 
 				var/bang_effectiveness = H.species.sound_mod
 
-				if((get_dist(H, T) <= round(radius * 0.3 * bang_effectiveness) || loc == H.loc || loc == H))
+				if((exterior_dist(H, T) <= round(radius * 0.3 * bang_effectiveness) || loc == H.loc || loc == H))
 					if(ear_safety > 0)
 						H.status_at_least(STAT_CONFUSED, 2)
 					else
@@ -48,7 +48,7 @@
 						else
 							H.client.spinright()
 
-				else if(get_dist(H, T) <= round(radius * 0.5 * bang_effectiveness))
+				else if(exterior_dist(H, T) <= round(radius * 0.5 * bang_effectiveness))
 					if(!ear_safety)
 						H.status_at_least(STAT_CONFUSED, 6)
 						H.set_ear_damage(H.ear_damage + (rand(0, 3)))
@@ -61,7 +61,7 @@
 						else
 							H.client.spinright()
 
-				else if(!ear_safety && get_dist(H, T) <= (radius * bang_effectiveness))
+				else if(!ear_safety && exterior_dist(H, T) <= (radius * bang_effectiveness))
 					H.status_at_least(STAT_CONFUSED, 4)
 					H.set_ear_damage(H.ear_damage + (rand(0, 1)))
 					H.status_at_least(STAT_DEAFENED, 5)

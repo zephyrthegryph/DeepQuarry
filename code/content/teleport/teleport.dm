@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(bluespace_item_types, list(
+GLOBAL_LIST_INIT(bluespace_item_types, list( //: list(path)
 	/obj/item/storage/backpack/holding,
 	/obj/item/storage/bag/trash/holding,
 	/obj/item/storage/pouch/holding,
@@ -6,7 +6,7 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 	/obj/item/storage/belt/medical/holding
 ))
 
-/proc/do_teleport(atom/movable/teleatom, atom/destination, precision = null, datum/effect/effect/effectin = null, datum/effect/effect/effectout = null, asoundin = null, asoundout = null, no_effects=FALSE, channel=TELEPORT_CHANNEL_BLUESPACE, forced = FALSE)
+/proc/do_teleport(atom/movable/teleatom, atom/destination, precision = null as num, datum/effect/effect/effectin = null, datum/effect/effect/effectout = null, asoundin /*: /file */ = null, asoundout /*: /file */ = null, no_effects=FALSE as num, channel=TELEPORT_CHANNEL_BLUESPACE as text, forced = FALSE as num) as num
 	if(istype(teleatom, /obj/effect) && !istype(teleatom, /obj/effect/dummy/chameleon)) // Earliest check because otherwise sparks will fuck you up
 		spent(teleatom)
 		return FALSE
@@ -34,7 +34,7 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 				default_sparks_in = TRUE
 
 	var/turf/curturf = get_turf(teleatom)
-	var/turf/destturf
+	var/atom/destturf
 
 	destturf = get_teleport_turf(get_turf(destination), precision)
 
@@ -102,7 +102,7 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 
 			teleatom.buckle_mob(rider, GLOB.authority_forced)
 
-/proc/tele_play_specials(atom/movable/teleatom, atom/location, datum/effect/effect/system/effect, sound)
+/proc/tele_play_specials(atom/movable/teleatom, atom/location, datum/effect/effect/system/effect, sound /*: /file */) as null
 	if(!location)
 		return
 
@@ -112,7 +112,7 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 		effect.attach()
 		effect.start()
 
-/proc/is_safe_turf(turf/random_location, dense_atoms = FALSE, no_teleport = FALSE)
+/proc/is_safe_turf(turf/random_location, dense_atoms = FALSE as num, no_teleport = FALSE as num) as num
 	. = FALSE
 	if(!isfloorturf(random_location))
 		return
@@ -131,22 +131,24 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 		if(density_found)
 			return
 
-/proc/get_teleport_turfs(turf/center, precision = 0)
+/// The turfs a teleport aimed at `center` may land on: the square of radius `precision` about it, through a route's seams on its canonical cells
+/// (exterior_turfs_around(): exactly RANGE_TURFS() off a route), less the areas that block phasing.
+/proc/get_teleport_turfs(turf/center, precision = 0 as num) as /list /*returns: list(/turf)*/
 	if(!precision)
 		return list(center)
-	var/list/posturfs = list()
-	for(var/turf/T in RANGE_TURFS(precision, center))
+	var/list/posturfs /*: list(/turf) */ = list()
+	for(var/turf/T in exterior_turfs_around(center, precision))
 		var/area/A = T.loc
 		if(!A.flag_check(AREA_BLOCK_PHASE_SHIFT))
 			posturfs.Add(T)
 	return posturfs
 
-/proc/get_teleport_turf(turf/center, precision = 0)
-	var/list/turfs = get_teleport_turfs(center, precision)
+/proc/get_teleport_turf(turf/center, precision = 0 as num) as /turf
+	var/list/turfs /*: list(/turf) */ = get_teleport_turfs(center, precision)
 	if(length(turfs))
 		return pick(turfs)
 
-/proc/check_teleport_valid(atom/teleported_atom, atom/destination, channel, atom/original_destination = null)
+/proc/check_teleport_valid(atom/teleported_atom, atom/destination, channel, atom/original_destination = null) as num
 	if(isnull(destination))
 		return FALSE
 
@@ -163,7 +165,7 @@ GLOBAL_LIST_INIT(bluespace_item_types, list(
 	return TRUE
 
 // Gets the topmost teleportable container
-/proc/get_teleportable_container(atom/movable/teleportable, container_flags = ALL)
+/proc/get_teleportable_container(atom/movable/teleportable, container_flags = ALL as num) as /atom/movable
 	while(ismovable(teleportable.loc))
 		if(!(container_flags & TELEPORT_CONTAINER_INCLUDE_STORAGE) && isitem(teleportable))
 			var/obj/item/item = teleportable

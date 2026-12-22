@@ -159,7 +159,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 /// It is wearing its winter coat (rolls(): winterize() puts it on once its init is complete).
 /mob/living/simple_mob/vore/squirrel/var/winter_coat = FALSE as num
 
-/mob/living/simple_mob/vore/squirrel/proc/roll_season(datum/roller/R, target)
+/mob/living/simple_mob/vore/squirrel/proc/roll_season(datum/roller/R, target) as num
 	switch(target)
 		if("winter_coat")
 			switch(GLOB.world_time_season)
@@ -173,7 +173,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 		if("vore_bump_chance")
 			return GLOB.world_time_season == "autumn" ? 20 : vore_bump_chance
 
-/mob/living/simple_mob/vore/squirrel/proc/season_coat(datum/act/timer/A)
+/mob/living/simple_mob/vore/squirrel/proc/season_coat(datum/act/timer/A) as null
 	if(!winter_coat)
 		return
 	var/bump = vore_bump_chance
@@ -186,7 +186,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 	..()
 	look.overlay(look_overlay_image(icon, "[look.state_so_far(src)]_eye", appearance_flags = (RESET_COLOR|KEEP_APART|PIXEL_SCALE)))
 
-/mob/living/simple_mob/vore/squirrel/proc/winterize()
+/mob/living/simple_mob/vore/squirrel/proc/winterize() as null
 	desc = desc + " It looks all plumped up for winter! Adorable!"
 
 	set_icon('icons/mob/alienanimals_96x64.dmi')
@@ -205,16 +205,16 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 	set_vore_bump_chance(5)
 	set_mob_size(MOB_LARGE)
 
-/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_ready(datum/act/op/A) as text
 	return picked_color ? span_notice("You have already picked a color! If you picked the wrong color, ask an admin to change your picked_color variable to 0.") : null
 
-/mob/living/simple_mob/vore/squirrel/proc/squirrel_color()
+/mob/living/simple_mob/vore/squirrel/proc/squirrel_color() as null
 	open_request(src, /datum/prompt/color, PROC_REF(squirrel_color_picked), answerer = src, question = "Choose a color.", default = color, timeout = 0)
 
-/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_op(datum/act/op/A)
+/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_op(datum/act/op/A) as null
 	squirrel_color()
 
-/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/squirrel/proc/squirrel_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(picked_color)
@@ -232,5 +232,5 @@ CAPABILITIES(/mob/living/simple_mob/vore/squirrel)
 CAPABILITIES(/mob/living/simple_mob/vore/squirrel/big)
 	after_init(0, then(PROC_REF(big_squirrel_winter)))
 
-/mob/living/simple_mob/vore/squirrel/big/proc/big_squirrel_winter(datum/act/timer/A)
+/mob/living/simple_mob/vore/squirrel/big/proc/big_squirrel_winter(datum/act/timer/A) as null
 	winterize()

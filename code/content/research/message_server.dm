@@ -6,7 +6,7 @@
 	var/sender = "Unspecified" as text //name of the sender
 	var/message = "Blank" as text //transferred message
 
-/datum/data_pda_msg/New(param_rec = "",param_sender = "",param_message = "")
+/datum/data_pda_msg/New(param_rec = "" as text,param_sender = "" as text,param_message = "" as text)
 
 	if(param_rec)
 		recipient = param_rec
@@ -23,7 +23,7 @@
 	var/id_auth = "Unauthenticated" as text
 	var/priority = "Normal" as text
 
-/datum/data_rc_msg/New(param_rec = "",param_sender = "",param_message = "",param_stamp = "",param_id_auth = "",param_priority)
+/datum/data_rc_msg/New(param_rec = "" as text,param_sender = "" as text,param_message = "" as text,param_stamp = "" as text,param_id_auth = "" as text,param_priority)
 	if(param_rec)
 		rec_dpt = param_rec
 	if(param_sender)
@@ -60,7 +60,7 @@
 	var/decryptkey = "password" as text
 
 	//Spam filtering stuff
-	var/list/spamfilter
+	var/list/spamfilter //: list(text)
 			//Messages having theese tokens will be rejected by server. Case sensitive
 	var/spamfilter_limit = MESSAGE_SERVER_DEFAULT_SPAM_LIMIT as num	//Maximal amount of tokens
 
@@ -83,24 +83,24 @@ CAPABILITIES(/obj/machinery/message_server)
 
 REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 
-/obj/machinery/message_server/proc/send_startup_message()
+/obj/machinery/message_server/proc/send_startup_message() as null
 	send_pda_message("System Administrator", "system", "This is an automated message. The messaging system is functioning correctly.")
 
 
-/obj/machinery/message_server/examine(mob/user, distance, infix, suffix)
+/obj/machinery/message_server/examine(mob/user, distance as num, infix as text, suffix as text)
 	. = ..()
 	. += "It appears to be [active ? "online" : "offline"]."
 
-/obj/machinery/message_server/proc/GenerateKey()
+/obj/machinery/message_server/proc/GenerateKey() as text
 	//Feel free to move to Helpers.
-	var/newKey
+	var/newKey as text|null
 	newKey += pick("the", "if", "of", "as", "in", "a", "you", "from", "to", "an", "too", "little", "snow", "dead", "drunk", "rosebud", "duck", "al", "le")
 	newKey += pick("diamond", "beer", "mushroom", "assistant", "clown", "captain", "twinkie", "security", "nuke", "small", "big", "escape", "yellow", "gloves", "monkey", "engine", "nuclear", "ai")
 	newKey += pick("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 	return newKey
 
 /// Settles its hum while it is on (set_active() starts the step; it sleeps again once settled).
-/obj/machinery/message_server/proc/work_step(datum/act/timer/A)
+/obj/machinery/message_server/proc/work_step(datum/act/timer/A) as num
 	if(active && (!operable()))
 		set_active(0)
 		soundloop.stop()
@@ -111,7 +111,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 		noisy = TRUE
 	return PROCESS_KILL
 
-/obj/machinery/message_server/proc/send_pda_message(recipient = "",sender = "",message = "")
+/obj/machinery/message_server/proc/send_pda_message(recipient = "" as text,sender = "" as text,message = "" as text) as text
 	var/result
 	for (var/token in spamfilter)
 		if (findtextEx(message,token))
@@ -120,7 +120,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 	rel_add(src, nameof(pda_msgs), new/datum/data_pda_msg(recipient,sender,message))
 	return result
 
-/obj/machinery/message_server/proc/send_rc_message(recipient = "",sender = "",message = "",stamp = "", id_auth = "", priority = 1)
+/obj/machinery/message_server/proc/send_rc_message(recipient = "" as text,sender = "" as text,message = "" as text,stamp = "" as text, id_auth = "" as text, priority = 1 as num) as null
 	rel_add(src, nameof(rc_msgs), new/datum/data_rc_msg(recipient,sender,message,stamp,id_auth,priority))
 	var/authmsg = "[message]\n"
 	if (id_auth)
@@ -138,33 +138,33 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 				if(2)
 					if(!Console.silent)
 						play_sfx(Console, SFX_MACHINES_TWOBEEP)
-						Console.audible_message(text("[icon2html(Console,hearers(Console))] *The Requests Console beeps: 'PRIORITY Alert in [sender]'"),,5, runemessage = "beep! beep!")
+						Console.audible_message(text("[icon2html(Console,exterior_hearers(Console))] *The Requests Console beeps: 'PRIORITY Alert in [sender]'"),,5, runemessage = "beep! beep!")
 					Console.add_message_log(list(list("High Priority message from [sender]", "[authmsg]")))
 				else
 					if(!Console.silent)
 						play_sfx(Console, SFX_MACHINES_TWOBEEP)
-						Console.audible_message(text("[icon2html(Console,hearers(Console))] *The Requests Console beeps: 'Message from [sender]'"),,4, runemessage = "beep beep")
+						Console.audible_message(text("[icon2html(Console,exterior_hearers(Console))] *The Requests Console beeps: 'Message from [sender]'"),,4, runemessage = "beep beep")
 					Console.add_message_log(list(list("Message from [sender]", "[authmsg]")))
 			set_glow(Console, GLOW(2, null, null))
 
-/obj/machinery/message_server/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/message_server/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_filter_notice("You toggle PDA message passing from [active ? "On" : "Off"] to [active ? "Off" : "On"]."))
 	set_active(!active)
 	return TRUE
 
 /// No side effects: whether this server can currently take the upgrade board.
-/obj/machinery/message_server/proc/can_upgrade(mob/actor, atom/target, obj/item/held)
+/obj/machinery/message_server/proc/can_upgrade(mob/actor, atom/target, obj/item/held) as num
 	return active && operable() && (spamfilter_limit < MESSAGE_SERVER_DEFAULT_SPAM_LIMIT*2)
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/message_server/proc/can_upgrade_holds(datum/act/op/A)
+/obj/machinery/message_server/proc/can_upgrade_holds(datum/act/op/A) /*returns: path*/
 	if(!variant_is(A.held, VARIANT(/obj/item/circuitboard/message_monitor))) // any board is offered; only this one is the upgrade
 		return /datum/msg/req_wrong_item
 	var/answer = can_upgrade(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
 
-/obj/machinery/message_server/proc/interaction_upgrade(datum/act/op/A)
+/obj/machinery/message_server/proc/interaction_upgrade(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!consume(O, user))
@@ -174,7 +174,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 	return TRUE
 
 /// Appearance reader: the icon_state suffix for power/active state.
-/obj/machinery/message_server/proc/appearance_server_state()
+/obj/machinery/message_server/proc/appearance_server_state() as text
 	if(!operable())
 		return "nopower"
 	if(!active)
@@ -187,20 +187,20 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 	look.state("server-[appearance_server_state()]")
 
 /datum/feedback_variable
-	var/variable
-	var/value
+	var/variable //: text|null
+	var/value as num|null
 	var/details as text|null
 
-/datum/feedback_variable/vv_edit_var(var_name, var_value)
+/datum/feedback_variable/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == NAMEOF(src, variable) || var_name == NAMEOF(src, value) || var_name == NAMEOF(src, details))
 		return FALSE
 	return ..()
 
-/datum/feedback_variable/New(param_variable,param_value = 0)
+/datum/feedback_variable/New(param_variable as text,param_value = 0 as num)
 	variable = param_variable
 	value = param_value
 
-/datum/feedback_variable/proc/inc(num = 1)
+/datum/feedback_variable/proc/inc(num = 1 as num) as null
 	if(isnum(value))
 		value += num
 	else
@@ -210,7 +210,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 		else
 			value = num
 
-/datum/feedback_variable/proc/dec(num = 1)
+/datum/feedback_variable/proc/dec(num = 1 as num) as null
 	if(isnum(value))
 		value -= num
 	else
@@ -220,32 +220,32 @@ REGISTRY_MEMBERSHIP(/obj/machinery/message_server, REGISTRY_MESSAGE_SERVERS)
 		else
 			value = -num
 
-/datum/feedback_variable/proc/set_value(num)
+/datum/feedback_variable/proc/set_value(num as num) as null
 	if(isnum(num))
 		value = num
 
-/datum/feedback_variable/proc/get_value()
+/datum/feedback_variable/proc/get_value() as num
 	return value
 
-/datum/feedback_variable/proc/get_variable()
+/datum/feedback_variable/proc/get_variable() as text
 	return variable
 
-/datum/feedback_variable/proc/set_details(text)
+/datum/feedback_variable/proc/set_details(text as text) as null
 	if(istext(text))
 		details = text
 		tracked_changed(src, nameof(details))
 
-/datum/feedback_variable/proc/add_details(text)
+/datum/feedback_variable/proc/add_details(text as text) as null
 	if(istext(text))
 		if(!details)
 			details = text
 		else
 			details += " [text]"
 
-/datum/feedback_variable/proc/get_details()
+/datum/feedback_variable/proc/get_details() as text
 	return details
 
-/datum/feedback_variable/proc/get_parsed()
+/datum/feedback_variable/proc/get_parsed() as /list /*returns: list(num|text)*/
 	return list(variable,value,details)
 
 GLOBAL_DATUM(blackbox, /obj/machinery/blackbox_recorder)
@@ -259,21 +259,21 @@ GLOBAL_DATUM(blackbox, /obj/machinery/blackbox_recorder)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	// ALLOW(instance_list): d: blackbox singleton log
-	var/list/messages = list()		//Stores messages of non-standard frequencies
-	var/list/messages_admin
+	var/list/messages = list() /* Stores messages of non-standard frequencies */ //: list(text)
+	var/list/messages_admin //: list(text)
 
-	var/list/msg_common
-	var/list/msg_science
-	var/list/msg_command
-	var/list/msg_medical
-	var/list/msg_engineering
-	var/list/msg_security
-	var/list/msg_deathsquad
-	var/list/msg_syndicate
-	var/list/msg_raider
-	var/list/msg_cargo
-	var/list/msg_service
-	var/list/msg_explorer
+	var/list/msg_common //: list(text)
+	var/list/msg_science //: list(text)
+	var/list/msg_command //: list(text)
+	var/list/msg_medical //: list(text)
+	var/list/msg_engineering //: list(text)
+	var/list/msg_security //: list(text)
+	var/list/msg_deathsquad //: list(text)
+	var/list/msg_syndicate //: list(text)
+	var/list/msg_raider //: list(text)
+	var/list/msg_cargo //: list(text)
+	var/list/msg_service //: list(text)
+	var/list/msg_explorer //: list(text)
 
 	var/list/datum/feedback_variable/feedback = list() // ALLOW(instance_list): d: blackbox singleton; feedback datums fill it every round
 
@@ -286,10 +286,10 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 	configure(uses_power(idle = 10, active = 100))
 	owns_many(nameof(feedback), /datum/feedback_variable)
 /// Only one can exist in the world.
-/obj/machinery/blackbox_recorder/proc/only_blackbox()
+/obj/machinery/blackbox_recorder/proc/only_blackbox() as num
 	return !istype(GLOB.blackbox, /obj/machinery/blackbox_recorder)
 
-/obj/machinery/blackbox_recorder/proc/machinery_blackbox_recorder_setup()
+/obj/machinery/blackbox_recorder/proc/machinery_blackbox_recorder_setup() as null
 	rel_set(GLOB, nameof(GLOB.blackbox), src)
 
 // The blackbox respawns with its logs. Phase 1, before phase 4 deletes the feedback
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 		BR.messages_admin = messages_admin
 	return ..()
 
-/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable) as /datum/feedback_variable
+/obj/machinery/blackbox_recorder/proc/find_feedback_datum(variable as text) as /datum/feedback_variable
 	for(var/datum/feedback_variable/FV in feedback)
 		if(FV.get_variable() == variable)
 			return FV
@@ -325,10 +325,10 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 	rel_add(src, nameof(feedback), FV)
 	return FV
 
-/obj/machinery/blackbox_recorder/proc/get_round_feedback()
+/obj/machinery/blackbox_recorder/proc/get_round_feedback() as /list /*returns: list(/datum/feedback_variable)*/
 	return feedback
 
-/obj/machinery/blackbox_recorder/proc/round_end_data_gathering()
+/obj/machinery/blackbox_recorder/proc/round_end_data_gathering() as null
 
 	var/pda_msg_amt = 0
 	var/rc_msg_amt = 0
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 
 	feedback_set_details("round_end","[time2text(world.realtime)]") //This one MUST be the last one that gets set.
 
-/obj/machinery/blackbox_recorder/vv_edit_var(var_name, var_value)
+/obj/machinery/blackbox_recorder/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	var/static/list/blocked_vars		//hacky as fuck kill me
 	if(!blocked_vars)
 		var/obj/machinery/M = new
@@ -370,14 +370,14 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 	return ..()
 
 //This proc is only to be called at round end.
-/obj/machinery/blackbox_recorder/proc/save_all_data_to_sql()
+/obj/machinery/blackbox_recorder/proc/save_all_data_to_sql() as null
 	if(!feedback) return
 
 	round_end_data_gathering() //round_end time logging and some other data processing
 	if(!SSdbcore.IsConnected()) return
 	// The feedback is captured now (text and numbers); the rows are written on the I/O lane
 	// once the next round id is known.
-	var/list/rows = list()
+	var/list/rows /*: list(list(null|num|text)) */ = list()
 	for(var/datum/feedback_variable/FV in feedback)
 		rows += list(list(FV.get_variable(), FV.get_value(), FV.get_details()))
 	io_job(null, /datum/io_backend/sql, "SELECT MAX(round_id) AS round_id FROM erro_feedback", null, /proc/blackbox_write_feedback_rows, rows)
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/blackbox_recorder)
 SERIAL_DEF(feedback_round, 1, TRUE)
 
 /// io_job() callback: writes the blackbox's captured feedback rows under the next round id.
-/proc/blackbox_write_feedback_rows(list/result, error, list/rows)
+/proc/blackbox_write_feedback_rows(list/result, error as text, list/rows) as null
 	if(error)
 		log_sql("Blackbox feedback: round id lookup failed: [error]")
 		return
@@ -403,13 +403,13 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 		sql_write("INSERT INTO erro_feedback VALUES (null, Now(), :round_id, :fv_variable, :fv_value, :fv_details)", list("round_id" = round_id, "fv_variable" = row[1], "fv_value" = row[2], "fv_details" = row[3]))
 
 // Sanitize inputs to avoid SQL injection attacks. This is not secure. Basic filters like this are pretty easy to bypass. Use the format for arguments used in the above.
-/proc/sql_sanitize_text(text)
+/proc/sql_sanitize_text(text as text) as text
 	text = replacetext(text, "'", "''")
 	text = replacetext(text, ";", "")
 	text = replacetext(text, "&", "")
 	return text
 
-/proc/feedback_set(variable,value)
+/proc/feedback_set(variable as text,value as num) as null
 	if(!GLOB.blackbox) return
 
 	variable = sql_sanitize_text(variable)
@@ -420,7 +420,7 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 
 	FV.set_value(value)
 
-/proc/feedback_inc(variable,value)
+/proc/feedback_inc(variable as text,value as num) as null
 	if(!GLOB.blackbox) return
 
 	variable = sql_sanitize_text(variable)
@@ -431,7 +431,7 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 
 	FV.inc(value)
 
-/proc/feedback_dec(variable,value)
+/proc/feedback_dec(variable as text,value as num) as null
 	if(!GLOB.blackbox) return
 
 	variable = sql_sanitize_text(variable)
@@ -442,7 +442,7 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 
 	FV.dec(value)
 
-/proc/feedback_set_details(variable,details)
+/proc/feedback_set_details(variable as text,details as text) as null
 	if(!GLOB.blackbox) return
 
 	variable = sql_sanitize_text(variable)
@@ -454,7 +454,7 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 
 	FV.set_details(details)
 
-/proc/feedback_add_details(variable,details)
+/proc/feedback_add_details(variable as text,details as text) as null
 	if(!GLOB.blackbox) return
 
 	variable = sql_sanitize_text(variable)
@@ -469,13 +469,13 @@ SERIAL_DEF(feedback_round, 1, TRUE)
 #undef MESSAGE_SERVER_SPAM_REJECT
 #undef MESSAGE_SERVER_DEFAULT_SPAM_LIMIT
 
-/obj/machinery/message_server/proc/roll_decryptkey(datum/roller/R)
-	var/newKey
+/obj/machinery/message_server/proc/roll_decryptkey(datum/roller/R) as text
+	var/newKey as text|null
 	newKey += R.choose(list("the", "if", "of", "as", "in", "a", "you", "from", "to", "an", "too", "little", "snow", "dead", "drunk", "rosebud", "duck", "al", "le"))
 	newKey += R.choose(list("diamond", "beer", "mushroom", "assistant", "clown", "captain", "twinkie", "security", "nuke", "small", "big", "escape", "yellow", "gloves", "monkey", "engine", "nuclear", "ai"))
 	newKey += R.choose(list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"))
 	return newKey
 
-/obj/machinery/message_server/proc/build_spamfilter()
+/obj/machinery/message_server/proc/build_spamfilter() as /list /*returns: list(text)*/
 	return list("You have won", "your prize", "male enhancement", "shitcurity", \
 				"are happy to inform you", "account number", "enter your PIN")

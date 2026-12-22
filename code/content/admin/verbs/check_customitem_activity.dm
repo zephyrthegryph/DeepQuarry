@@ -1,5 +1,5 @@
-GLOBAL_VAR_INIT(checked_for_inactives, FALSE)
-GLOBAL_VAR_INIT(inactive_keys, "None<br>")
+GLOBAL_VAR_INIT(checked_for_inactives, FALSE) //: num|null
+GLOBAL_VAR_INIT(inactive_keys, "None<br>") //: text|null
 
 ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of players with custom items", "Allows you to investigate custom item activity.", ADMIN_CATEGORY_INVESTIGATE)
 	var/dat = span_bold("Inactive players with custom items") + "<br>"
@@ -22,7 +22,7 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 	// through dispatch_forwarded_topic to the admin holder Topic.
 	admin_report_html(user.mob, "Inactive Custom Items", dat, admin_holder_of(user))
 
-/proc/populate_inactive_customitems_list(client/C)
+/proc/populate_inactive_customitems_list(client/C) as null
 
 	if(GLOB.checked_for_inactives)
 		return
@@ -31,14 +31,14 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 		return
 
 	//grab all ckeys associated with custom items
-	var/list/ckeys_with_customitems = list()
+	var/list/ckeys_with_customitems /*: list(text) */ = list()
 
 	var/file = file2text("config/custom_items.txt")
-	var/lines = splittext(file, "\n")
+	var/list/lines = splittext(file, "\n")
 
 	for(var/line in lines)
 		// split & clean up
-		var/list/Entry = splittext(line, ":")
+		var/list/Entry /*: list(null|text) */ = splittext(line, ":")
 		for(var/i = 1 to Entry.len)
 			Entry[i] = trim(Entry[i])
 
@@ -57,7 +57,7 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 
 /// io_job() callback: the long-inactive players are known; now check which of the rest have any
 /// database entry at all.
-/proc/populate_inactive_customitems_inactive(list/result, error, list/ckeys_with_customitems, asker_ckey)
+/proc/populate_inactive_customitems_inactive(list/result, error as text, list/ckeys_with_customitems, asker_ckey as text) as null
 	var/list/inactive_ckeys = list()
 	for(var/list/row as anything in result?["rows"])
 		var/cur_ckey = row[1]
@@ -69,7 +69,7 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 		populate_inactive_customitems_finish(inactive_ckeys, asker_ckey)
 		return
 	//if there are ckeys left over, check whether they have a database entry at all (one query)
-	var/list/placeholders = list()
+	var/list/placeholders /*: list(text) */ = list()
 	var/list/arguments = list()
 	for(var/i in 1 to length(ckeys_with_customitems))
 		placeholders += ":k[i]"
@@ -77,7 +77,7 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 	io_job(null, /datum/io_backend/sql, "SELECT ckey FROM erro_player WHERE ckey IN ([jointext(placeholders, ",")])", arguments, /proc/populate_inactive_customitems_known, ckeys_with_customitems, inactive_ckeys, asker_ckey)
 
 /// io_job() callback: whoever isn't in the player table has no database entry.
-/proc/populate_inactive_customitems_known(list/result, error, list/ckeys_with_customitems, list/inactive_ckeys, asker_ckey)
+/proc/populate_inactive_customitems_known(list/result, error as text, list/ckeys_with_customitems, list/inactive_ckeys, asker_ckey as text) as null
 	var/list/known = list()
 	for(var/list/row as anything in result?["rows"])
 		known[row[1]] = TRUE
@@ -86,7 +86,7 @@ ADMIN_VERB(check_customitem_activity, R_ADMIN|R_MOD|R_SERVER, "Check activity of
 			inactive_ckeys += cur_ckey
 	populate_inactive_customitems_finish(inactive_ckeys, asker_ckey)
 
-/proc/populate_inactive_customitems_finish(list/inactive_ckeys, asker_ckey)
+/proc/populate_inactive_customitems_finish(list/inactive_ckeys, asker_ckey as text) as null
 	if(inactive_ckeys.len)
 		GLOB.inactive_keys = ""
 		for(var/cur_key in inactive_ckeys)

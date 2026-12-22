@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/spell/modifier)
 	look_glow(PROC_REF(spell_glow))
 
 /// The spell's light while it is held ready.
-/obj/item/spell/modifier/proc/spell_glow(datum/act/A)
+/obj/item/spell/modifier/proc/spell_glow(datum/act/A) as /list /*returns: list(num|text)*/
 	return GLOW(spell_light_range, spell_light_intensity, spell_light_color)
 
 /obj/item/spell/modifier/on_melee_cast(atom/hit_atom, mob/user)
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/spell/modifier)
 	return FALSE
 
 
-/obj/item/spell/modifier/proc/on_add_modifier(mob/living/L)
+/obj/item/spell/modifier/proc/on_add_modifier(mob/living/L) as num
 	var/duration = modifier_duration
 	if(duration)
 		duration = round(duration * calculate_spell_power(1.0), 1)
@@ -42,6 +42,6 @@ CAPABILITIES(/obj/item/spell/modifier)
 	stacks = MODIFIER_STACK_FORBID
 	// Per-application state: the spell power it was cast with (set by on_add_modifier).
 
-/datum/body_effect/technomancer/proc/spell_power_of(mob/living/L)
+/datum/body_effect/technomancer/proc/spell_power_of(mob/living/L) as num
 	var/power = L.body_effect_state(type)
 	return isnum(power) ? power : 1

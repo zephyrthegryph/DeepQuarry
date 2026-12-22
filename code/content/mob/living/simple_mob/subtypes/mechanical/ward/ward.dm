@@ -34,7 +34,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward)
 
 /mob/living/simple_mob/mechanical/ward
 
-/mob/living/simple_mob/mechanical/ward/on_death(gibbed)
+/mob/living/simple_mob/mechanical/ward/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/mechanical/ward/IIsAlly(mob/living/L)

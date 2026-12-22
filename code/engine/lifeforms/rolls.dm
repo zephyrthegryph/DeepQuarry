@@ -29,7 +29,7 @@
 // Behaviour change (doc/rewrite/intended_changes.md): the distributions are the same, the realisation is seeded (a converted rand() no longer
 // draws from the world RNG).
 
-/proc/rolls(target, generator, when = null, from = null, when_proc = null)
+/proc/rolls(target as text, generator /*: /datum/entry|text */, when /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */ = null, from /*: text|list(text) */ = null, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(isnull(target) || isnull(generator))
 		declare_report("rolls(): needs a target and a generator")
@@ -39,15 +39,15 @@
 	return entry_make(ENTRY_ROLLS, "rolls:[target]", list("target" = target, "gen" = generator, "when" = cond_with_proc(when, when_proc), "from" = from))
 
 /// A generator datum entry (PIXEL_JITTER and the named generators below build one).
-/proc/roll_gen(kind, list/gen_args)
+/proc/roll_gen(kind as text, list/gen_args) as /datum/entry
 	return entry_make("roll_gen", null, list("gen" = kind, "args" = gen_args))
 
 /// pick_weighted(list(a = 3, b = 1)): one key, weighted by its value.
-/proc/pick_weighted(list/weighted)
+/proc/pick_weighted(list/weighted /*: list(path = num) */) as /datum/entry
 	return roll_gen("weighted", list(weighted))
 
 /// range_of(lo, hi, step = 1): a number in [lo, hi]. `range` is BYOND's own proc and `between` a clamp macro here: the generator is range_of().
-/proc/range_of(lo, hi, step = 1 as num)
+/proc/range_of(lo as num, hi as num, step = 1 as num) as /datum/entry
 	if(!isnum(lo) || !isnum(hi) || hi < lo)
 		declare_report("range_of([lo], [hi]): needs two numbers, lo <= hi")
 	return roll_gen("range", list(lo, hi, step))
@@ -55,43 +55,43 @@
 // ---- the seed ----
 
 /// The round's seed (a 24-bit number), drawn once from the world RNG. Fixed by a test with rolls_fix_seed().
-GLOBAL_VAR_INIT(round_seed, rand(1, 16777215))
+GLOBAL_VAR_INIT(round_seed, rand(1, 16777215)) //: num|null
 /// A serial for instances rolled with no position and no creator.
-GLOBAL_VAR_INIT(roll_serial, 0)
+GLOBAL_VAR_INIT(roll_serial, 0) //: num|null
 /// The rollers of the instances initializing now, innermost last: an instance created while one initializes rolls from its stream.
-GLOBAL_LIST_EMPTY(roll_creators)
+GLOBAL_LIST_EMPTY(roll_creators) //: list(/datum/roller)
 /// instance -> its roller, while it initializes.
-GLOBAL_LIST_EMPTY(roll_rollers)
+GLOBAL_LIST_EMPTY(roll_rollers) //: list(/datum = /datum/roller)
 
-/proc/round_seed()
+/proc/round_seed() as num
 	if(isnull(GLOB?.round_seed))
 		return 1 // the globals are still being made: a fixed seed for what rolls before them
 	return GLOB.round_seed
 
 /// Fixes the round seed (tests): the same seed and the same creation order give the same rolls. Resets the creation serial.
-/proc/rolls_fix_seed(seed)
+/proc/rolls_fix_seed(seed as num) as null
 	GLOB.round_seed = seed
 	GLOB.roll_serial = 0
 
 /// A deterministic stream of draws. Each draw is md5 of the stream's base and a counter: native, stable across builds and platforms.
 /datum/roller
 	/// The stream's identity: the seed text every draw hashes.
-	var/base
+	var/base //: num|text|null
 	var/draws = 0 as num
 	/// How many instances this stream has created (each child's stream is base/child_n).
 	var/children = 0 as num
 
-/datum/roller/New(base)
+/datum/roller/New(base as num|text)
 	src.base = base
 
 /// A number in [0, 1).
-/datum/roller/proc/unit()
+/datum/roller/proc/unit() as num
 	draws++
 	var/hex = copytext(md5("[base]|[draws]"), 1, 7)
 	return text2num(hex, 16) / 16777216
 
 /// An integer in [lo, hi].
-/datum/roller/proc/number(lo = 0 as num, hi = 1 as num)
+/datum/roller/proc/number(lo = 0 as num, hi = 1 as num) as num
 	if(hi < lo)
 		var/swap = lo
 		lo = hi
@@ -99,17 +99,17 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return lo + min(floor(unit() * (hi - lo + 1)), hi - lo)
 
 /// TRUE with `percent` percent.
-/datum/roller/proc/chance(percent)
+/datum/roller/proc/chance(percent as num) as num
 	return unit() * 100 < percent
 
 /// One element of `L`, uniform.
-/datum/roller/proc/choose(list/L)
+/datum/roller/proc/choose(list/L /*: list(T) */) /*returns: element(L)*/
 	if(!length(L))
 		return null
 	return L[number(1, length(L))]
 
 /// One key of `L`, weighted by its value (a missing or non-number weight counts 1).
-/datum/roller/proc/weighted(list/L)
+/datum/roller/proc/weighted(list/L /*: list(T) */) /*returns: element(L)*/
 	var/total = 0
 	for(var/key in L)
 		var/w = L[key]
@@ -125,14 +125,14 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return L[length(L)]
 
 /// A "#RRGGBB" colour, each channel in [lower, upper] (get_random_colour()'s distribution).
-/datum/roller/proc/hex_colour(lower = 0 as num, upper = 255 as num)
+/datum/roller/proc/hex_colour(lower = 0 as num, upper = 255 as num) as text
 	. = "#"
 	for(var/i in 1 to 3)
 		var/channel = num2hex(number(lower, upper), 2)
 		. += length(channel) < 2 ? "0[channel]" : channel
 
 /// A colour kept away from pure black and pure white, for greyscale sprites (random_color(TRUE)'s distribution).
-/datum/roller/proc/saturated_colour()
+/datum/roller/proc/saturated_colour() as text
 	var/r = number(1, 255)
 	var/g = number(1, 255)
 	var/b = number(1, 255)
@@ -147,7 +147,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return rgb(r, g, b)
 
 /// The seed text of a new instance: its creator's stream, its map position, or the round seed and a serial.
-/proc/roll_base_for(datum/holder)
+/proc/roll_base_for(datum/holder) as text
 	var/datum/roller/creator = length(GLOB?.roll_creators) ? GLOB.roll_creators[length(GLOB.roll_creators)] : null
 	if(creator && creator != GLOB.roll_rollers[holder])
 		creator.children++
@@ -169,7 +169,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return "[round_seed()]#[++GLOB.roll_serial]:[holder.type]"
 
 /// The roller of `holder` while it initializes (made on first use).
-/proc/roller_of(datum/holder)
+/proc/roller_of(datum/holder) as /datum/roller
 	RETURN_TYPE(/datum/roller)
 	if(!islist(GLOB?.roll_rollers))
 		return new /datum/roller("1#[holder.type]") // the globals are still being made
@@ -180,22 +180,23 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return R
 
 /// While `holder` creates its contents, what it creates rolls from its stream. Returns TRUE when it pushed (pop it after).
-/proc/roll_creator_push(datum/holder)
-	GLOB.roll_creators += roller_of(holder)
+/proc/roll_creator_push(datum/holder) as num
+	GLOB.roll_creators.Add(roller_of(holder))
 	return TRUE
 
-/proc/roll_creator_pop(datum/holder)
+/proc/roll_creator_pop(datum/holder) as null
 	var/datum/roller/R = GLOB.roll_rollers[holder]
 	if(length(GLOB.roll_creators) && GLOB.roll_creators[length(GLOB.roll_creators)] == R)
 		GLOB.roll_creators.len--
-	GLOB.roll_rollers -= holder
+	if(GLOB.roll_rollers)
+		GLOB.roll_rollers -= holder
 
 // ---- rolling ----
 
 /// Rolls every rolls() of the type on `holder`, in dependency order.
-/proc/rolls_run(datum/holder, datum/lifeform_plan/P, mapload)
+/proc/rolls_run(datum/holder, datum/lifeform_plan/P, mapload as num) as null
 	var/datum/roller/R = roller_of(holder)
-	var/list/pending = P.rolls.Copy()
+	var/list/pending /*: list(/datum/centry) */ = P.rolls.Copy()
 	var/list/done = list()
 	var/guard = length(pending) + 1
 	while(length(pending) && guard-- > 0)
@@ -216,9 +217,10 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		declare_report("[C.origin]: rolls([E.args["target"]]) on [holder.type]: its from = makes a cycle; it was not rolled")
 	// The roller stays while the instance initializes (its contents roll from it); lifeform_init() drops it.
 	if(!(lifeform_plan_of(holder).init))
-		GLOB.roll_rollers -= holder
+		if(GLOB.roll_rollers)
+			GLOB.roll_rollers -= holder
 
-/proc/rolls_target_declared(datum/lifeform_plan/P, target)
+/proc/rolls_target_declared(datum/lifeform_plan/P, target as text) as num
 	for(var/datum/centry/C as anything in P.rolls)
 		var/datum/entry/E = C.item
 		if(E.args["target"] == target)
@@ -226,7 +228,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return FALSE
 
 /// TRUE when `target` of `holder` holds its compiled default (no map edit, no param): only then does a roll write it.
-/proc/roll_target_untouched(datum/holder, target)
+/proc/roll_target_untouched(datum/holder, target as text) as num
 	if(target == ROLL_PIXEL)
 		var/atom/A = holder
 		return A.pixel_x == initial(A.pixel_x) && A.pixel_y == initial(A.pixel_y)
@@ -240,7 +242,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		return TRUE
 	return current == compiled
 
-/proc/roll_one(datum/holder, datum/roller/R, datum/centry/C)
+/proc/roll_one(datum/holder, datum/roller/R, datum/centry/C) as null
 	var/datum/entry/E = C.item
 	var/target = E.args["target"]
 	if(target != ROLL_PIXEL && !(target in holder.vars))
@@ -262,7 +264,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		declare_report("rolls.dm: [holder.type].[target] refused the engine's value: it does not fit the var's declared type")
 
 /// One value of `gen` for `holder` from stream R.
-/proc/roll_generate(datum/holder, datum/roller/R, gen, datum/centry/C)
+/proc/roll_generate(datum/holder, datum/roller/R, gen, datum/centry/C) /*returns: num|text|path|/datum|list(num)*/
 	if(istext(gen))
 		if(hascall(holder, gen))
 			var/datum/entry/E = C?.item
@@ -273,9 +275,9 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 		return null
 	if(islist(gen))
 		return R.choose(gen)
-	var/datum/entry/G = gen
-	if(!istype(G))
+	if(!istype(gen, /datum/entry))
 		return gen
+	var/datum/entry/G = gen
 	switch(G.kind)
 		if("pick_one")
 			var/list/choices = G.args["weights"]
@@ -309,7 +311,7 @@ GLOBAL_LIST_EMPTY(roll_rollers)
 	return null
 
 /// TRUE when an associative list carries number weights.
-/proc/roll_list_weighted(list/L)
+/proc/roll_list_weighted(list/L) as num
 	for(var/key in L)
 		if(!isnum(key) && isnum(L[key]))
 			return TRUE

@@ -7,6 +7,14 @@
 #define EXP_STATUS_COMPLETE   4 // mission objective satisfied
 #define EXP_STATUS_EXPIRED    5 // released, z returned to the reuse pool
 
+// Lifecycle of one generated station across all of its decks (/datum/expedition_station).
+#define EXP_STATION_RESERVED  1 // levels claimed, nothing built
+#define EXP_STATION_BUILDING  2 // planning, materializing or commissioning; nothing is published
+#define EXP_STATION_ACTIVE    3 // every deck published at one point
+#define EXP_STATION_CLOSING   4 // admission closed; occupants and outside links are being resolved
+#define EXP_STATION_DETACHED  5 // no registry, route or view names it; its levels are being cleared
+#define EXP_STATION_RECLAIMED 6 // its levels are back in the pool
+
 // ---- Mission state ---------------------------------------------------------
 #define EXP_MISSION_ACTIVE   1
 #define EXP_MISSION_COMPLETE 2

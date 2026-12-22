@@ -33,9 +33,9 @@
 #define LIQUID60 "Liquid 60-80%"
 #define LIQUID80 "Liquid 80-100%"
 
-/datum/vore_look/proc/compile_message_data(obj/belly/selected)
+/datum/vore_look/proc/compile_message_data(obj/belly/selected) as /list /*returns: list(text = json)*/
 	if(message_option == VPANEL_DESCRIPTION_TAB)
-		var/list/tab_data = list(
+		var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 			"possible_messages" = list(DEFAULT_MESSAGE, ABSORBED_MESSAGE)
 			)
 		if(!selected_message)
@@ -54,7 +54,7 @@
 		return tab_data
 
 	if(message_option == VPANEL_EXAMINE_TAB)
-		var/list/tab_data = list(
+		var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 			"possible_messages" = list(WITH_PREY, WITH_ABSORBED_PREY)
 			)
 		if(!selected_message)
@@ -77,7 +77,7 @@
 		return tab_data
 
 	if(message_option == VPANEL_TRASH_EATER_TAB)
-		var/list/tab_data = list(
+		var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 			"possible_messages" = list(TRASH_EAT, TRASH_EXPEL)
 			)
 		if(!selected_message)
@@ -96,7 +96,7 @@
 		return tab_data
 
 	if(message_option == VPANEL_STRUGGLE_TAB)
-		var/list/tab_data = list(
+		var/list/tab_data /*: list(text = list(text)|num|text) */ = list(
 			"subtypes" = list(DEFAULT_MESSAGE, ABSORBED_MESSAGE)
 			)
 		if(!message_subtab)
@@ -624,8 +624,8 @@
 		return tab_data
 
 
-/datum/vore_look/proc/compile_interact_data(obj/belly/selected)
-	var/list/interact_data = list()
+/datum/vore_look/proc/compile_interact_data(obj/belly/selected) as /list /*returns: list(text = num|text)*/
+	var/list/interact_data /*: list(text = num|text) */ = list()
 	if(selected.escapable)
 		interact_data += list(
 			"escapechance" = selected.escapechance,
@@ -642,7 +642,7 @@
 
 	return interact_data
 
-/datum/vore_look/proc/compile_autotransfer_data(obj/belly/selected)
+/datum/vore_look/proc/compile_autotransfer_data(obj/belly/selected) as /list /*returns: list(text = json)*/
 	var/list/autotransfer_data = list()
 	if(selected.autotransfer_enabled)
 		//auto-transfer flags
@@ -693,7 +693,7 @@
 		)
 	return autotransfer_data
 
-/datum/vore_look/proc/compile_liquid_interact_data(obj/belly/selected)
+/datum/vore_look/proc/compile_liquid_interact_data(obj/belly/selected) as /list /*returns: list(text = json)*/
 	var/list/liquid_composition = list()
 	for(var/datum/reagent/reagent in selected.reagents.reagent_list)
 		UNTYPED_LIST_ADD(liquid_composition, list("name" = reagent.name, "volume" = reagent.volume))

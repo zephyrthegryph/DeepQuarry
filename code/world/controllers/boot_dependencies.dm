@@ -10,9 +10,9 @@
 /// node to the list of nodes it must follow. Returns the sorted list. Nodes caught in
 /// a cycle are left out of it; when `cycle_out` is given, the names of one cycle's
 /// members (in cycle order) are appended to it.
-/proc/boot_dependency_order(list/nodes, list/deps, list/cycle_out)
+/proc/boot_dependency_order(list/nodes /*: list(/datum/system) */, list/deps, list/cycle_out /*: list(text) */) as /list /*returns: list(/datum/system)*/
 	var/n = length(nodes)
-	var/list/index_of = list()
+	var/list/index_of /*: list(/datum/system = num) */ = list()
 	for(var/i in 1 to n)
 		index_of[nodes[i]] = i
 	var/list/succ = new /list(n)
@@ -44,7 +44,7 @@
 	if(length(.) == n || isnull(cycle_out))
 		return
 	// Walk dependency edges from a stuck node until one repeats: that is a cycle.
-	var/list/stuck = nodes - .
+	var/list/stuck /*: list(/datum/system) */ = nodes - .
 	var/list/path = list()
 	var/node = stuck[1]
 	while(!(node in path))

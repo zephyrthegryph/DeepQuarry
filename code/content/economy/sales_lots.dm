@@ -3,7 +3,7 @@
 /// owns pricing and revenue routing. Item provenance verifies a claim; it never
 /// silently chooses the payee.
 
-/obj/item/paper/proc/void_shipping_ledger(reason)
+/obj/item/paper/proc/void_shipping_ledger(reason as text) as num
 	if(!islist(shipping_ledger_data) || !shipping_ledger_data["valid"])
 		return FALSE
 	shipping_ledger_data["valid"] = FALSE
@@ -12,13 +12,13 @@
 	set_content("VOID FREIGHT LEDGER [shipping_ledger_data["id"]]\n\nReason: [reason]\nVoided: [shipping_ledger_data["void_time"]]\n\nThis document no longer authorizes revenue routing.", "VOID freight ledger [shipping_ledger_data["id"]]")
 	return TRUE
 
-/obj/structure/closet/crate/proc/void_shipping_ledger(reason)
+/obj/structure/closet/crate/proc/void_shipping_ledger(reason as text) as null
 	shipping_ledger?.void_shipping_ledger(reason)
 	rel_take(src, nameof(shipping_ledger))
 	shipping_ledger_snapshot = null
 
-/obj/structure/closet/crate/proc/freight_snapshot()
-	var/list/snapshot = list()
+/obj/structure/closet/crate/proc/freight_snapshot() as /list /*returns: list(text = text)*/
+	var/list/snapshot /*: list(text = text) */ = list()
 	for(var/atom/movable/cargo as anything in contents)
 		if(istype(cargo, /obj/item/paper))
 			var/obj/item/paper/document = cargo
@@ -27,13 +27,13 @@
 		snapshot["[handle_text(handle_of(cargo))]"] = "[cargo.type]"
 	return snapshot
 
-/obj/structure/closet/crate/proc/shipping_ledger_valid()
+/obj/structure/closet/crate/proc/shipping_ledger_valid() as num|text
 	if(!shipping_ledger || shipping_ledger.loc != src || !islist(shipping_ledger.shipping_ledger_data) || !islist(shipping_ledger_snapshot))
 		return FALSE
 	var/list/data = shipping_ledger.shipping_ledger_data
 	if(!data["valid"])
 		return FALSE
-	var/list/current_snapshot = freight_snapshot()
+	var/list/current_snapshot /*: list(text = text) */ = freight_snapshot()
 	if(length(current_snapshot) != length(shipping_ledger_snapshot))
 		return FALSE
 	for(var/cargo_ref in shipping_ledger_snapshot)
@@ -44,7 +44,7 @@
 		producer_total += data["producer_percentages"][account_number]
 	return data["id"] && data["department"] && data["department_percent"] + data["cargo_percent"] + producer_total == 100
 
-/obj/structure/closet/crate/proc/apply_shipping_ledger(datum/exported_crate/export)
+/obj/structure/closet/crate/proc/apply_shipping_ledger(datum/exported_crate/export) as num
 	if(!shipping_ledger_valid())
 		if(shipping_ledger)
 			void_shipping_ledger("certified cargo changed")
@@ -54,19 +54,19 @@
 	export.sales_ledger_valid = TRUE
 	export.sales_department = data["department"]
 	export.sales_destination = data["destination"]
-	export.sales_department_percent = data["department_percent"]
-	export.sales_cargo_percent = data["cargo_percent"]
+	export.sales_department_percent = num_or_null(data["department_percent"])
+	export.sales_cargo_percent = num_or_null(data["cargo_percent"])
 	var/list/producer_percentages = data["producer_percentages"]
 	export.sales_producer_percentages = producer_percentages?.Copy()
 	return TRUE
 
-/obj/item/retail_scanner/proc/freight_item_value(obj/item/item)
+/obj/item/retail_scanner/proc/freight_item_value(obj/item/item) as num
 	if(STATE_PEEK(item, economy, economic_export_value) > 0)
 		return SSsupply.export_revenue(STATE_PEEK(item, economy, economic_export_value))
 	var/value = item.scan_profit()
 	return isnum(value) ? max(0, SSsupply.export_revenue(value)) : 0
 
-/proc/storefront_department_authorized(mob/living/user, department)
+/proc/storefront_department_authorized(mob/living/user, department as text) as num
 	READS_FROM(user) // the actor's job and the access on their card, read when the op is tried
 	if(!user || !department)
 		return FALSE
@@ -75,10 +75,10 @@
 	var/obj/item/card/id/id_card = user.GetIdCard()
 	return id_card && ((ACCESS_CAPTAIN in id_card.access) || (ACCESS_HOP in id_card.access) || (ACCESS_CENT_CAPTAIN in id_card.access))
 
-/obj/item/retail_scanner/proc/certify_freight_crate(obj/structure/closet/crate/crate, mob/living/user)
+/obj/item/retail_scanner/proc/certify_freight_crate(obj/structure/closet/crate/crate, mob/living/user) as num
 	return certify_freight_stage(crate, user, list())
 
-/obj/item/retail_scanner/proc/certify_freight_stage(obj/structure/closet/crate/crate, mob/living/user, list/freight_answers)
+/obj/item/retail_scanner/proc/certify_freight_stage(obj/structure/closet/crate/crate, mob/living/user, list/freight_answers) as num
 	if(!crate || !user || crate.opened)
 		to_chat(user, span_warning("The crate must be closed before certification."))
 		return FALSE
@@ -91,7 +91,7 @@
 	var/department = till.linked_account.department_id
 	var/total_value = 0
 	var/eligible_value = 0
-	var/list/ineligible = list()
+	var/list/ineligible /*: list(text) */ = list()
 	var/list/producer_values = list()
 	for(var/obj/item/cargo as anything in contents_of(crate))
 		if(istype(cargo, /obj/item/paper))
@@ -120,14 +120,14 @@
 	if(isnull(go_on))
 		open_request(src, /datum/prompt/choice/freight_certification, PROC_REF(freight_certification_answered), answerer = user, shipment = crate, freight_answers = freight_answers, answer_key = "value", question = preview, title = "Freight valuation", choices = list("Continue", "Cancel"))
 		return FALSE
-	if(go_on != "Continue" || crate.opened || get_dist(src, crate) > 1)
+	if(go_on != "Continue" || crate.opened || exterior_dist(src, crate) > 1)
 		return FALSE
 	var/destination = freight_answers["destination"]
 	if(isnull(destination))
 		open_request(src, /datum/prompt/text/freight_certification, PROC_REF(freight_certification_answered), answerer = user, shipment = crate, freight_answers = freight_answers, answer_key = "destination", question = "Who is this shipment consigned to?", title = "Freight ledger", default = "External buyer")
 		return FALSE
 	destination = trim(destination, 80)
-	if(!destination || crate.opened || get_dist(src, crate) > 1)
+	if(!destination || crate.opened || exterior_dist(src, crate) > 1)
 		return FALSE
 	var/list/producer_percentages = list()
 	if(length(producer_values))
@@ -154,14 +154,14 @@
 				if(isnull(share))
 					open_request(src, /datum/prompt/number/freight_certification, PROC_REF(freight_certification_answered), answerer = user, shipment = crate, freight_answers = freight_answers, answer_key = "share[account_number]", question = "Percentage for [producer?.owner_name || "account [account_number]"] (maximum remaining: [20 - allocated]%)", title = "Producer allocation", default = 0, max_value = 20 - allocated)
 					return FALSE
-				if(isnull(share) || crate.opened || get_dist(src, crate) > 1)
+				if(isnull(share) || crate.opened || exterior_dist(src, crate) > 1)
 					return FALSE
 				share = round(CLAMP(share, 0, 20 - allocated), 0.1)
 				if(share)
 					producer_percentages[account_number] = share
 					allocated += share
 	var/producer_total = 0
-	var/list/producer_rows = list()
+	var/list/producer_rows /*: list(text) */ = list()
 	for(var/account_number in producer_percentages)
 		var/share = producer_percentages[account_number]
 		producer_total += share
@@ -175,7 +175,7 @@
 	if(isnull(print_answer))
 		open_request(src, /datum/prompt/choice/freight_certification, PROC_REF(freight_certification_answered), answerer = user, shipment = crate, freight_answers = freight_answers, answer_key = "print", question = final_summary, title = "Print freight ledger?", choices = list("Print", "Cancel"))
 		return FALSE
-	if(print_answer != "Print" || crate.opened || get_dist(src, crate) > 1)
+	if(print_answer != "Print" || crate.opened || exterior_dist(src, crate) > 1)
 		return FALSE
 	if(!length(freight_form_paper))
 		return FALSE
@@ -202,16 +202,16 @@
 	var/department_id = DEPARTMENT_CIVILIAN as text
 	var/markup_percent = 25 as num
 	var/machine_id as text|null
-	var/list/stock_prices
-	var/list/stock_suggested_prices
-	var/list/stock_stocker_accounts
+	var/list/stock_prices //: list(text = num)
+	var/list/stock_suggested_prices //: list(text = null|num)
+	var/list/stock_stocker_accounts //: list(text = num)
 	/// The department account the revenue goes to (linked when the economy is set up, as the registers do).
 	var/datum/money_account/linked_account
 
 
 REGISTRY_MEMBERSHIP(/obj/machinery/department_storefront, REGISTRY_TRANSACTION_DEVICES)
 
-/obj/machinery/department_storefront/proc/set_up_storefront(datum/act/timer/A)
+/obj/machinery/department_storefront/proc/set_up_storefront(datum/act/timer/A) as null
 	machine_id = "[station_name()] STOREFRONT #[GLOB.num_financial_terminals++]"
 	set_stock_prices(list())
 	set_stock_suggested_prices(list())
@@ -224,25 +224,25 @@ REGISTRY_MEMBERSHIP(/obj/machinery/department_storefront, REGISTRY_TRANSACTION_D
 	. += "It deposits revenue into the [department_id] budget. Department staff can stock it by using an item on it."
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/department_storefront/proc/can_stock_holds(datum/act/op/A)
+/obj/machinery/department_storefront/proc/can_stock_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_stock(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_stock_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/department_storefront/proc/interaction_id_fallthrough(datum/act/op/A)
+/obj/machinery/department_storefront/proc/interaction_id_fallthrough(datum/act/op/A) as num
 	return OP_DECLINE
 
 /// Requirement: TRUE, or why this item can't be stocked by this user.
-/obj/machinery/department_storefront/proc/can_stock(mob/user, atom/target, obj/item/held)
+/obj/machinery/department_storefront/proc/can_stock(mob/user, atom/target, obj/item/held) as num|text
 	if(!storefront_staff_authorized(user))
 		return "only [department_id] staff may stock this storefront"
 	if(held.anchored || istype(held, /obj/item/paper) || istype(held, /obj/item/card/id))
 		return "[held] cannot be offered through this storefront"
 	return TRUE
 
-/obj/machinery/department_storefront/proc/interaction_stock(datum/act/op/A)
+/obj/machinery/department_storefront/proc/interaction_stock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	var/suggested = storefront_suggested_price(item)
@@ -259,10 +259,10 @@ REGISTRY_MEMBERSHIP(/obj/machinery/department_storefront, REGISTRY_TRANSACTION_D
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/machinery/department_storefront/proc/storefront_staff_authorized(mob/living/user)
+/obj/machinery/department_storefront/proc/storefront_staff_authorized(mob/living/user) as num
 	return storefront_department_authorized(user, department_id)
 
-/obj/machinery/department_storefront/proc/storefront_suggested_price(obj/item/item)
+/obj/machinery/department_storefront/proc/storefront_suggested_price(obj/item/item) as num
 	if(STATE_PEEK(item, economy, economic_export_value) > 0)
 		return max(1, SSsupply.export_revenue(STATE_PEEK(item, economy, economic_export_value)))
 	return max(5, round(item.w_class * 5))
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 
 
 /// The PIN is asked only when the purchase would get as far as charging an account that is PIN-protected.
-/obj/machinery/department_storefront/proc/buy_needs_pin(datum/act/op/A)
+/obj/machinery/department_storefront/proc/buy_needs_pin(datum/act/op/A) as num
 	var/obj/item/item = A.args["ref"]
 	var/mob/living/user = A.actor
 	if(!istype(item) || !istype(user))
@@ -331,20 +331,20 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	return customer.security_level
 
 /// The department account the storefront pays into.
-/obj/machinery/department_storefront/proc/storefront_provider()
+/obj/machinery/department_storefront/proc/storefront_provider() as /datum/money_account
 	return linked_account
 
 /// The price the buyer sees when the PIN is asked, kept with the question.
-/obj/machinery/department_storefront/proc/buy_price(datum/act/op/A)
+/obj/machinery/department_storefront/proc/buy_price(datum/act/op/A) as num
 	var/obj/item/item = A.args["ref"]
 	return istype(item) ? stock_prices["[handle_text(handle_of(item))]"] : null
 
 /// The PIN question of a purchase: the price it was asked at.
 /datum/prompt/number/storefront_pin
 	timeout = 0
-	var/price
+	var/price //: num|null
 
-/obj/machinery/department_storefront/proc/ui_act_buy(datum/act/op/A, ref)
+/obj/machinery/department_storefront/proc/ui_act_buy(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
@@ -354,7 +354,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	var/datum/prompt/number/storefront_pin/asked = A.step_answer("pin")
 	return storefront_purchase(item, user, A.step_value("pin"), asked?.price)
 
-/obj/machinery/department_storefront/proc/ui_act_withdraw(datum/act/op/A, ref)
+/obj/machinery/department_storefront/proc/ui_act_withdraw(datum/act/op/A, ref /*: /obj/item */) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
@@ -366,7 +366,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	user.put_in_hands(item)
 	return TRUE
 
-/obj/machinery/department_storefront/proc/ui_act_set_price(datum/act/op/A, price, ref)
+/obj/machinery/department_storefront/proc/ui_act_set_price(datum/act/op/A, price as num, ref /*: /obj/item */) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
@@ -384,7 +384,7 @@ CAPABILITIES(/obj/machinery/department_storefront)
 			set_stock_prices_at(matching_ref, round(new_price))
 	return TRUE
 
-/obj/machinery/department_storefront/proc/ui_act_set_markup(datum/act/op/A, markup)
+/obj/machinery/department_storefront/proc/ui_act_set_markup(datum/act/op/A, markup as num) as num
 	var/mob/user = A.actor
 	if(!storefront_staff_authorized(user))
 		return FALSE
@@ -398,8 +398,8 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	return TRUE
 
 /// `pin`: the answer of the buy op's PIN question (null when the account is not protected); `agreed_price`: the price shown with it.
-/obj/machinery/department_storefront/proc/storefront_purchase(obj/item/item, mob/living/user, pin, agreed_price)
-	if(!item || !user || get_dist(src, user) > 1 || src.z != user.z)
+/obj/machinery/department_storefront/proc/storefront_purchase(obj/item/item, mob/living/user, pin, agreed_price as num) as num
+	if(!item || !user || exterior_dist(src, user) > 1 || src.z != user.z)
 		return FALSE
 	var/obj/item/card/id/id_card = user.GetIdCard()
 	var/datum/money_account/customer = get_account(id_card?.associated_account_number)
@@ -416,19 +416,19 @@ CAPABILITIES(/obj/machinery/department_storefront)
 		var/attempt_pin = pin
 		if(isnull(attempt_pin))
 			return FALSE
-		if(QDELETED(item) || item.loc != src || stock_prices[item_ref] != price || get_dist(src, user) > 1 || src.z != user.z)
+		if(QDELETED(item) || item.loc != src || stock_prices[item_ref] != price || exterior_dist(src, user) > 1 || src.z != user.z)
 			return FALSE
 		customer = attempt_account_access(id_card.associated_account_number, attempt_pin, 2)
 		if(!customer)
 			to_chat(user, span_warning("The account PIN was rejected."))
 			return FALSE
-	var/list/items = list()
-	var/list/prices = list()
-	var/list/verified = list()
+	var/list/items /*: list(text = num) */ = list()
+	var/list/prices /*: list(text = num) */ = list()
+	var/list/verified /*: list(text = num) */ = list()
 	items[item.name] = 1
 	prices[item.name] = price
 	verified["[handle_text(handle_of(item))]"] = price
-	var/list/quote = department_service_quote(customer, department_id, price)
+	var/list/quote /*: list(text = num) */ = department_service_quote(customer, department_id, price)
 	if(!quote)
 		to_chat(user, span_warning("Your account cannot cover this purchase."))
 		return FALSE
@@ -446,11 +446,12 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	play_sfx(src, SFX_MACHINES_CHIME, 0.5, vary = FALSE)
 	return TRUE
 
-/obj/machinery/department_storefront/proc/storefront_forget_item(obj/item/item)
+/obj/machinery/department_storefront/proc/storefront_forget_item(obj/item/item) as null
 	var/item_ref = "[handle_text(handle_of(item))]"
 	remove_stock_prices(item_ref)
 	remove_stock_suggested_prices(item_ref)
-	stock_stocker_accounts -= item_ref
+	if(stock_stocker_accounts)
+		stock_stocker_accounts -= item_ref
 
 /obj/machinery/department_storefront/research
 	name = "research storefront"
@@ -486,8 +487,8 @@ CAPABILITIES(/obj/machinery/department_storefront)
 	timeout = 0
 	buttons = TRUE
 	var/obj/structure/closet/crate/shipment
-	var/list/freight_answers
-	var/answer_key
+	var/list/freight_answers //: list(text = num|text)
+	var/answer_key //: text|null
 	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/freight_certification)
@@ -512,8 +513,8 @@ CAPABILITIES(/datum/prompt/choice/freight_certification)
 	timeout = 0
 	max_len = 80
 	var/obj/structure/closet/crate/shipment
-	var/list/freight_answers
-	var/answer_key
+	var/list/freight_answers //: list(text = num|text)
+	var/answer_key //: text|null
 	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/freight_certification)
@@ -538,8 +539,8 @@ CAPABILITIES(/datum/prompt/text/freight_certification)
 	timeout = 0
 	min_value = 0
 	var/obj/structure/closet/crate/shipment
-	var/list/freight_answers
-	var/answer_key
+	var/list/freight_answers //: list(text = num|text)
+	var/answer_key //: text|null
 	var/shipment_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/freight_certification)
@@ -566,14 +567,14 @@ CAPABILITIES(/datum/prompt/number/freight_certification)
 	box.tgui_interact(user)
 	return box
 
-/obj/item/retail_scanner/proc/freight_certification_answered(datum/act/request/A)
+/obj/item/retail_scanner/proc/freight_certification_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = freight_certification_apply(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/item/retail_scanner/proc/freight_certification_apply(datum/act/request/A)
+/obj/item/retail_scanner/proc/freight_certification_apply(datum/act/request/A) as num
 	var/obj/structure/closet/crate/shipment
 	var/list/freight_answers
 	var/answer_key

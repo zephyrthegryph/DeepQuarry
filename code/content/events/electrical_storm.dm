@@ -4,7 +4,7 @@
 	endWhen = 60			// Set in setup()
 	has_skybox_image = TRUE
 	var/tmp/lightning_color as text|null
-	var/tmp/list/valid_apcs		// List of valid APCs.
+	var/tmp/list/valid_apcs /* List of valid APCs. */ //: list(/obj/machinery/power/apc)
 
 /datum/event/electrical_storm/get_skybox_image()
 	if(!lightning_color)
@@ -31,13 +31,13 @@
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if(A.z in affecting_z)
 			rel_add(src, nameof(valid_apcs), A)
-	endWhen = (severity * 60) + startWhen
+	set_endWhen((severity * 60) + startWhen)
 
 /datum/event/electrical_storm/tick()
 	..()
 	// See if shields can stop it first
-	var/list/shields = list()
-	for(var/obj/machinery/power/shield_generator/G in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	var/list/shields /*: list(/obj/machinery/power/shield_generator) */ = list()
+	for(var/obj/machinery/power/shield_generator/G in registry_levels(REGISTRY_SHIELD_GENERATORS, affecting_z))
 		if((G.z in affecting_z) && G.running && G.check_flag(MODEFLAG_EM))
 			shields += G
 	if(shields.len)
@@ -47,13 +47,13 @@
 			return
 	if(!length(valid_apcs))
 		return
-	var/list/picked_apcs = list()
+	var/list/picked_apcs /*: list(/obj/machinery/power/apc) */ = list()
 	for(var/i=0, i< severity * 2, i++) // up to 2/4/6 APCs per tick depending on severity
 		picked_apcs |= pick(valid_apcs)
 	for(var/obj/machinery/power/apc/T in picked_apcs)
 		affect_apc(T)
 
-/datum/event/electrical_storm/proc/affect_apc(obj/machinery/power/apc/T)
+/datum/event/electrical_storm/proc/affect_apc(obj/machinery/power/apc/T) as null
 	// Main breaker is turned off. Consider this APC protected.
 	if(!T.operating)
 		return

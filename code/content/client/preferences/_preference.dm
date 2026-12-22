@@ -44,29 +44,29 @@
 
 /// An assoc list list of types to instantiated `/datum/preference` instances.
 /// Keeps the singletons if pref_metadata_table initialized first and already tagged them.
-GLOBAL_LIST_INIT(preference_entries, preference_entries || init_preference_entries())
+GLOBAL_LIST_INIT(preference_entries, preference_entries || init_preference_entries()) //: list(path = /datum/preference)
 
 /// An assoc list of preference entries by their `savefile_key`
-GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
+GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key()) //: list(text = /datum/preference)
 
-/proc/init_preference_entries()
-	var/list/output = list()
-	for(var/datum/preference/preference_type as anything in subtypesof(/datum/preference))
+/proc/init_preference_entries() as /list /*returns: list(path = /datum/preference)*/
+	var/list/output /*: list(path = /datum/preference) */ = list()
+	for(var/datum/preference/preference_type /*: path /datum/preference */ as anything in subtypesof(/datum/preference))
 		if(is_abstract(preference_type))
 			continue
 		output[preference_type] = new preference_type
 	return output
 
-/proc/init_preference_entries_by_key()
+/proc/init_preference_entries_by_key() as /list /*returns: list(text = /datum/preference)*/
 	var/list/output = list()
-	for(var/datum/preference/preference_type as anything in subtypesof(/datum/preference))
+	for(var/datum/preference/preference_type /*: path /datum/preference */ as anything in subtypesof(/datum/preference))
 		if(is_abstract(preference_type))
 			continue
 		output[initial(preference_type.savefile_key)] = GLOB.preference_entries[preference_type]
 	return output
 
 /// Returns a flat list of preferences in order of their priority
-/proc/get_preferences_in_priority_order()
+/proc/get_preferences_in_priority_order() as /list /*returns: list(/datum/preference)*/
 	var/list/preferences[MAX_PREFERENCE_PRIORITY]
 
 	for(var/preference_type in GLOB.preference_entries)
@@ -126,21 +126,21 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// older data.
 /// Must be overridden by subtypes.
 /// Can return null if no value was found.
-/datum/preference/proc/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/proc/pref_deserialize(input /*: json */, datum/preferences/preferences) /*returns: param(input)|num|text|list(json|path)|path*/
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("`pref_deserialize()` was not implemented on [type]!")
 
 /// Called on the input while saving.
 /// Input is the current value, output is what to save in the savefile.
-/datum/preference/proc/pref_serialize(input)
+/datum/preference/proc/pref_serialize(input /*: json|path|list(path) */) /*returns: param(input)|num|text|list(json|path)|path*/
 	SHOULD_NOT_SLEEP(TRUE)
 	return input
 
 /// Produce a default, potentially random value for when no value for this
 /// preference is found in the savefile.
 /// Either this or create_informed_default_value must be overriden by subtypes.
-/datum/preference/proc/create_default_value()
+/datum/preference/proc/create_default_value() /*returns: json|path|list(path)*/
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("`create_default_value()` was not implemented on [type]!")
@@ -150,22 +150,22 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// Unlike create_default_value(), will provide the preferences object if you
 /// need to use it.
 /// If not overriden, will call create_default_value() instead.
-/datum/preference/proc/create_informed_default_value(datum/preferences/preferences)
+/datum/preference/proc/create_informed_default_value(datum/preferences/preferences) /*returns: json|path|list(path)*/
 	return create_default_value()
 
 /// Produce a random value for the purposes of character randomization.
 /// Will just create a default value by default.
-/datum/preference/proc/create_random_value(datum/preferences/preferences, datum/species/current_species)
+/datum/preference/proc/create_random_value(datum/preferences/preferences, datum/species/current_species) /*returns: json|path|list(path)*/
 	return create_informed_default_value(preferences)
 
 /// Returns whether or not a preference can be randomized.
-/datum/preference/proc/is_randomizable()
+/datum/preference/proc/is_randomizable() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return savefile_identifier == PREFERENCE_CHARACTER && can_randomize
 
 /// Given a savefile, return either the saved data or an acceptable default.
 /// This will write to the savefile if a value was not found with the new value.
-/datum/preference/proc/read(list/save_data, datum/preferences/preferences)
+/datum/preference/proc/read(list/save_data /*: list(text = json) */, datum/preferences/preferences) /*returns: json|path|list(path)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	var/value
@@ -181,7 +181,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// Given a savefile, writes the inputted value.
 /// Returns TRUE for a successful application.
 /// Return FALSE if it is invalid.
-/datum/preference/proc/write(list/save_data, value)
+/datum/preference/proc/write(list/save_data /*: list(text = json) */, value /*: json|path|list(path) */) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(!is_valid(value))
@@ -193,25 +193,25 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	return TRUE
 
 /// What a stored value reads as outside the character setup.
-/datum/preference/proc/resolve_read(value, datum/preferences/preferences)
+/datum/preference/proc/resolve_read(value /*: json|path|list(path) */, datum/preferences/preferences) /*returns: param(value)|text|list(json|path)*/
 	return value
 
 /// Apply this preference onto the given client.
 /// Called when the savefile_identifier == PREFERENCE_PLAYER.
-/datum/preference/proc/apply_to_client(client/client, value)
+/datum/preference/proc/apply_to_client(client/client, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_CALL_PARENT(FALSE)
 	return
 
 /// Fired when the preference is updated.
 /// Calls apply_to_client by default, but can be overridden.
-/datum/preference/proc/apply_to_client_updated(client/client, value)
+/datum/preference/proc/apply_to_client_updated(client/client, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	apply_to_client(client, value)
 
 /// Apply this preference onto the given liivng mob.
 /// Calls the according procs depending on type.
-/datum/preference/proc/apply_pref_to(mob/living, value)
+/datum/preference/proc/apply_pref_to(mob/living, value /*: json|path|list(path) */) as null
 	apply_to_living(living, value)
 	if(isanimal(living))
 		apply_to_animal(living, value)
@@ -224,24 +224,24 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 // pref to implement every mob-type apply hook. Our pipeline iterates ALL character prefs at
 // spawn / preview, so prefs that don't target a given mob type (PAI/NIF prefs on a human,
 // human prefs on a PAI) need a no-op default instead of a runtime.
-/datum/preference/proc/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/proc/apply_to_human(mob/living/carbon/human/target, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
-/datum/preference/proc/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/proc/apply_to_silicon(mob/living/silicon/target, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
-/datum/preference/proc/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/proc/apply_to_animal(mob/living/simple_mob/target, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
-/datum/preference/proc/apply_to_living(mob/living/target, value)
+/datum/preference/proc/apply_to_living(mob/living/target, value /*: json|path|list(path) */) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
 /// Returns which savefile to use for a given savefile identifier
-/datum/preferences/proc/get_save_data_for_savefile_identifier(savefile_identifier) as /list
+/datum/preferences/proc/get_save_data_for_savefile_identifier(savefile_identifier as text) as /list /*returns: list(text = json)*/
 
 	// Keyed on the savefile, not on client(): a prefs datum outlives its client (disconnects,
 	// round-end persistence on GLOB.preferences_datums, headless loads), and gating on client()
@@ -256,21 +256,23 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	// This is because storing a savefile will lock it, causing later issues down the line.
 	switch (savefile_identifier)
 		if(PREFERENCE_CHARACTER)
-			return savefile.get_entry("character[default_slot]")
+			return preview_slot_data || savefile.get_object("character[default_slot]")
 		if(PREFERENCE_PLAYER)
-			return savefile.get_entry()
+			return savefile.get_object()
 		else
 			CRASH("Unknown savefile identifier [savefile_identifier]")
 
 /// Read a /datum/preference type and return its value, palette links resolved to plain hex.
 /// This will write to the savefile if a value was not found with the new value.
-/datum/preferences/proc/read_preference(preference_type)
+/datum/preferences/proc/read_preference(preference_type /*: path /datum/preference */) /*returns: json|path|list(path)*/
 	var/value = read_preference_raw(preference_type)
 	var/datum/preference/preference_entry = GLOB.preference_entries[preference_type]
 	return preference_entry.resolve_read(value, src)
 
 /// The stored value: what to read when the value is edited and written back, so palette links survive the write.
-/datum/preferences/proc/read_preference_raw(preference_type)
+/datum/preferences/proc/read_preference_raw(preference_type /*: path /datum/preference */) /*returns: json|path|list(path)*/
+	if(editor_read_keys && !editor_read_keys[preference_type])
+		set_editor_read_keys_at(preference_type, TRUE)
 	var/datum/preference/preference_entry = GLOB.preference_entries[preference_type]
 	if(isnull(preference_entry))
 		var/extra_info = ""
@@ -319,11 +321,11 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 	return value
 
 /// Read a /datum/preference type and return its value.
-/mob/proc/read_preference(preference_type)
+/mob/proc/read_preference(preference_type /*: path /datum/preference */) /*returns: json|path|list(path)*/
 	return client?.prefs?.read_preference(preference_type)
 
 /// The player's value of a preference, or the preference's own default for a mob nobody plays (an NPC reads as a player who never changed it).
-/mob/proc/preference_or_default(preference_type)
+/mob/proc/preference_or_default(preference_type /*: path /datum/preference */) /*returns: json|path|list(path)*/
 	var/value = read_preference(preference_type)
 	if(!isnull(value))
 		return value
@@ -333,7 +335,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// Write a /datum/preference type and return its value directly to the json.
 /// Please use SScharacter_setup.queue_preferences_save(prefs) when you edit multiple at once and set direct_write to WRITE_PREF_MANUAL
 /// Additionally, if you want something to be changed IN ROUND and change a pref for THAT CHARACTER'S SAVESLOT, ensure save_to_played_slot = TRUE!
-/mob/proc/write_preference_directly(preference_type, preference_value, write_mode = WRITE_PREF_INSTANT, save_to_played_slot)
+/mob/proc/write_preference_directly(preference_type /*: path */, preference_value as num|text, write_mode = WRITE_PREF_INSTANT as num, save_to_played_slot as num) as num
 	var/remembered_default
 	if(save_to_played_slot && (mind.loaded_from_slot != client?.prefs?.default_slot))
 		remembered_default = client?.prefs?.default_slot
@@ -347,7 +349,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// Set a /datum/preference entry.
 /// Returns TRUE for a successful preference application.
 /// Returns FALSE if it is invalid.
-/datum/preferences/proc/write_preference(datum/preference/preference, preference_value)
+/datum/preferences/proc/write_preference(datum/preference/preference, preference_value /*: json|path|list(path) */) as num
 	var/save_data = get_save_data_for_savefile_identifier(preference.savefile_identifier)
 	var/new_value = preference.pref_deserialize(preference_value, src)
 	var/changed = LAZYACCESS(value_cache, preference.type) != new_value // (a list compares by identity: always a change)
@@ -356,12 +358,12 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 		set_value_cache_at(preference.type, new_value)
 		// The trait hook rewrites its flags on every preview render: an unchanged value leaves the editors' data alone.
 		if(changed)
-			note_editor_data_changed()
+			note_editor_data_changed(preference.type)
 	return success
 
 /// Writes a value and saves to disk immediately
 /// Used by things that need to directly write to the player savefile things that aren't "really" prefs
-/datum/preferences/proc/write_preference_by_type(preference_type, preference_value, write_mode = WRITE_PREF_NORMAL)
+/datum/preferences/proc/write_preference_by_type(preference_type /*: path */, preference_value /*: json|path|list(path) */, write_mode = WRITE_PREF_NORMAL as num) as num
 	var/datum/preference/preference_entry = GLOB.preference_entries[preference_type]
 	if(isnull(preference_entry))
 		CRASH("Preference type `[preference_type]` is invalid!")
@@ -388,7 +390,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 ///
 /// Wrap multiple unrelated updates in begin_update_batch() / end_update_batch() (or use
 /// the update_many() helper) to coalesce their disk writes into a single flush.
-/datum/preferences/proc/update_preference(datum/preference/preference, preference_value)
+/datum/preferences/proc/update_preference(datum/preference/preference, preference_value /*: json|path|list(path) */) as num
 	if(!preference.is_accessible(src))
 		return FALSE
 
@@ -424,7 +426,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 
 		LAZYOR(recently_updated_keys, preference.type)
 		set_value_cache_at(preference.type, new_value)
-		note_editor_data_changed()
+		note_editor_data_changed(preference.type)
 		save_batch_dirty = TRUE
 
 		// invalidate ONLY the editor static_data cache entries that
@@ -436,7 +438,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 		if(islist(affected_editors))
 			for(var/datum/preference_editor/editor as anything in affected_editors)
 				if(islist(editor_static_cache))
-					editor_static_cache -= editor.key
+					editor_static_cache?.Remove(editor.key)
 				LAZYINITLIST(editor_static_versions)
 				editor_static_versions[editor.key] = (editor_static_versions[editor.key] || 1) + 1
 			// We dropped at least one entry; schedule a static_data push so
@@ -450,7 +452,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 		// vice versa, the cascade would recurse forever. We refuse to recurse past a fixed depth
 		// and stack_trace so the buggy constraint pair is loud, not silent.
 		if(constraint_cascade_depth < PREF_CONSTRAINT_MAX_DEPTH)
-			var/list/constraints = LAZYACCESS(GLOB.preference_constraints_by_trigger, preference.savefile_key)
+			var/list/constraints /*: list(/datum/preference_constraint) */ = LAZYACCESS(GLOB.preference_constraints_by_trigger, preference.savefile_key)
 			if(constraints)
 				constraint_cascade_depth += 1
 				cascade_bumped = TRUE
@@ -462,7 +464,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 			stack_trace("preference constraint cascade exceeded depth [PREF_CONSTRAINT_MAX_DEPTH] starting from [preference.savefile_key]; likely a constraint cycle")
 
 		// The body thumbnails (None ears and wings, Normal and Digitigrade legs) are drawn in the body's gender and skin: rebuild them.
-		var/static/list/body_thumb_keys = list("gender" = TRUE, "skin_color" = TRUE, "palette_primary" = TRUE, "custom_base" = TRUE)
+		var/static/list/body_thumb_keys /*: list(text = num) */ = list("gender" = TRUE, "skin_color" = TRUE, "palette_primary" = TRUE, "custom_base" = TRUE)
 		if(body_thumb_keys[preference.savefile_key])
 			invalidate_category_cache()
 			schedule_static_push()
@@ -501,13 +503,13 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 // atomic multi-pref update. Callers (e.g., editor handle_action procs, random
 // character button) wrap a series of update_preference calls in this so disk writes
 // coalesce. Pass the owner, a PROC_REF on it and its arguments: update_many(src, PROC_REF(my_proc), list(arg1, arg2, ...)).
-/datum/preferences/proc/update_many(datum/owner, handler, list/with = null)
+/datum/preferences/proc/update_many(datum/owner, handler as text, list/with = null) as null
 	PROC_SLOT(handler)
 	begin_update_batch()
 	holder_call(owner, handler, with)
 	end_update_batch()
 
-/datum/preferences/proc/update_preference_by_type(preference_type, preference_value)
+/datum/preferences/proc/update_preference_by_type(preference_type /*: path */, preference_value /*: json|path|list(path) */) as num
 	var/datum/preference/preference_entry = GLOB.preference_entries[preference_type]
 	if(isnull(preference_entry))
 		CRASH("Preference type `[preference_type]` is invalid!")
@@ -523,7 +525,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 ///
 /// For rules that depend on the rest of the prefs state (species-gated allowances,
 /// cross-pref budgets, entity-declared whitelists), override validate() instead.
-/datum/preference/proc/is_valid(value)
+/datum/preference/proc/is_valid(value /*: json|path|list(path) */) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("`is_valid()` was not implemented for [type]!")
@@ -538,27 +540,27 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 // override validate to walk the value and delegate per-entry checks to the entity's own
 // is_*_takeable_by(prefs) method. That keeps the "is this trait legal?" rule on the trait
 // itself rather than scattered across is_valid overrides on every list-shaped pref.
-/datum/preference/proc/validate(datum/preferences/preferences, value)
+/datum/preference/proc/validate(datum/preferences/preferences, value /*: json|path|list(path) */) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	if(is_placeholder_choice(value)) // an abstract base type's placeholder is never a saved value
 		return FALSE
 	return is_valid(value)
 
 /// Returns data to be sent to users in the menu
-/datum/preference/proc/compile_ui_data(mob/user, value)
+/datum/preference/proc/compile_ui_data(mob/user, value /*: json|path|list(path) */) /*returns: json|path|list(path)*/
 	SHOULD_NOT_SLEEP(TRUE)
 
 	return pref_serialize(value)
 
 /// Returns data compiled into the preferences JSON asset
-/datum/preference/proc/compile_constant_data()
+/datum/preference/proc/compile_constant_data() as /list /*returns: list(text = json)*/
 	SHOULD_NOT_SLEEP(TRUE)
 
 	return null
 
 /// Returns whether or not this preference is accessible.
 /// If FALSE, will not show in the UI and will not be editable (by update_preference).
-/datum/preference/proc/is_accessible(datum/preferences/preferences)
+/datum/preference/proc/is_accessible(datum/preferences/preferences) as num
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 
@@ -586,7 +588,7 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 
 	/// If the preference is a main feature (PREFERENCE_CATEGORY_FEATURES or PREFERENCE_CATEGORY_CLOTHING)
 	/// this is the name of the feature that will be presented.
-	var/main_feature_name
+	var/main_feature_name //: text|null
 
 	abstract_type = /datum/preference/choiced
 
@@ -594,23 +596,24 @@ GLOBAL_LIST_INIT(preference_entries_by_key, init_preference_entries_by_key())
 /// The first time this is called, will run `init_values()`.
 /// Return value can be in the form of:
 /// - A flat list of raw values, such as list(MALE, FEMALE, PLURAL).
-/// - An assoc list of raw values to atoms/icons.
-/datum/preference/choiced/proc/get_choices()
+/// - An assoc list of raw values to atoms/icons. The choices iterated by
+///   pick(), membership tests and serialization are its keys, never its images.
+/datum/preference/choiced/proc/get_choices() as /list /*returns: list(text|num|path)*/
 	// Override `init_values()` instead.
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	return CACHED_KEY(preference_choices, type, src)
 
-DECLARE_SHARED_CACHE(preference_choices, GLOBAL_PROC_REF(build_preference_choices), SC_NEVER)
+DECLARE_SHARED_CACHE(preference_choices, GLOBAL_PROC_REF(build_preference_choices), SC_NEVER) //: list(path = list(text|num|path))
 
 /// Shared-cache builder: a choiced preference's possible values, once per type.
-/proc/build_preference_choices(datum/preference/choiced/preference)
+/proc/build_preference_choices(datum/preference/choiced/preference) as /list /*returns: list(text|num|path)*/
 	var/list/values = TYPE_TABLE_GET(preference, pref_choices) || preference.init_possible_values()
 	ASSERT(length(values))
 	return values
 
 /// Returns a list of every possible value, serialized.
-/datum/preference/choiced/proc/get_choices_serialized()
+/datum/preference/choiced/proc/get_choices_serialized() as /list /*returns: list(json|path)*/
 	// Override `init_values()` instead.
 	SHOULD_NOT_OVERRIDE(TRUE)
 
@@ -624,26 +627,26 @@ DECLARE_SHARED_CACHE(preference_choices, GLOBAL_PROC_REF(build_preference_choice
 /// A choice list that is a fixed shared table (e.g. a GLOB list): set with
 /// TYPE_TABLE(/datum/preference/choiced/x, pref_choices, GLOB.y) instead of overriding
 /// `init_possible_values()`. Shared and read-only.
-TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
+TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null) //: list(path = list(text|path))
 
 /// Returns a list of every possible value.
 /// This must be overriden by `/datum/preference/choiced` subtypes.
 /// If `should_generate_icons` is TRUE, then you will also need to implement `icon_for(value)`
 /// for every possible value.
-/datum/preference/choiced/proc/init_possible_values()
+/datum/preference/choiced/proc/init_possible_values() as /list /*returns: list(text)*/
 	CRASH("`init_possible_values()` was not implemented for [type]!")
 
 /// When `should_generate_icons` is TRUE, this proc is called for every value.
 /// It can return either an icon or a typepath to an atom to create.
-/datum/preference/choiced/proc/icon_for(value)
+/datum/preference/choiced/proc/icon_for(value /*: text|num|path */) as null
 	SHOULD_CALL_PARENT(FALSE)
 	SHOULD_NOT_SLEEP(TRUE)
 	CRASH("`icon_for()` was not implemented for [type], even though should_generate_icons = TRUE!")
 
-/datum/preference/choiced/is_valid(value)
+/datum/preference/choiced/is_valid(value /*: text|num|path */)
 	return value in get_choices()
 
-/datum/preference/choiced/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/choiced/pref_deserialize(input /*: text|num|path */, datum/preferences/preferences)
 	return sanitize_inlist(input, get_choices(), create_default_value())
 
 /datum/preference/choiced/create_default_value()
@@ -675,49 +678,49 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /datum/preference/choiced/human
 	abstract_type = /datum/preference/choiced/human
 
-/datum/preference/choiced/human/apply_to_living(mob/living/target, value)
+/datum/preference/choiced/human/apply_to_living(mob/living/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/human/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/choiced/human/apply_to_silicon(mob/living/silicon/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/human/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/choiced/human/apply_to_animal(mob/living/simple_mob, value /*: text|num|path */)
 	return
 
 /datum/preference/choiced/living
 	abstract_type = /datum/preference/choiced/living
 
-/datum/preference/choiced/living/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/living/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/living/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/choiced/living/apply_to_silicon(mob/living/silicon/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/living/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/choiced/living/apply_to_animal(mob/living/simple_mob, value /*: text|num|path */)
 	return
 
 /datum/preference/choiced/silicon
 	abstract_type = /datum/preference/choiced/silicon
 
-/datum/preference/choiced/silicon/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/silicon/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/silicon/apply_to_living(mob/living/target, value)
+/datum/preference/choiced/silicon/apply_to_living(mob/living/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/silicon/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/choiced/silicon/apply_to_animal(mob/living/simple_mob, value /*: text|num|path */)
 	return
 
 /datum/preference/choiced/animal
 	abstract_type = /datum/preference/choiced/animal
 
-/datum/preference/choiced/animal/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/animal/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/animal/apply_to_living(mob/living/target, value)
+/datum/preference/choiced/animal/apply_to_living(mob/living/target, value /*: text|num|path */)
 	return
 
-/datum/preference/choiced/animal/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/choiced/animal/apply_to_silicon(mob/living/silicon/target, value /*: text|num|path */)
 	return
 
 /// A preference that represents an RGB color of something.
@@ -728,73 +731,73 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 	var/linkable = FALSE as num
 
 /// The slot `value` names, when this field can link to one.
-/datum/preference/color/proc/linked_slot(value)
+/datum/preference/color/proc/linked_slot(value as text) as text
 	if(!linkable || !istext(value))
 		return null
 	var/slot = lowertext(value)
 	return color_slot_type(slot) ? slot : null
 
-/datum/preference/color/resolve_read(value, datum/preferences/preferences)
+/datum/preference/color/resolve_read(value as text, datum/preferences/preferences)
 	return linkable ? preferences.resolve_color_link(value) : value
 
-/datum/preference/color/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/color/pref_deserialize(input as text, datum/preferences/preferences)
 	return linked_slot(input) || sanitize_hexcolor(input)
 
 /datum/preference/color/create_default_value()
 	return random_color()
 
-/datum/preference/color/pref_serialize(input)
+/datum/preference/color/pref_serialize(input as text)
 	return linked_slot(input) || sanitize_hexcolor(input)
 
-/datum/preference/color/is_valid(value)
+/datum/preference/color/is_valid(value as text)
 	return linked_slot(value) || findtext(value, GLOB.is_color)
 
 /datum/preference/color/human
 	abstract_type = /datum/preference/color/human
 
-/datum/preference/color/human/apply_to_living(mob/living/target, value)
+/datum/preference/color/human/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/color/human/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/color/human/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
-/datum/preference/color/human/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/color/human/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/color/living
 	abstract_type = /datum/preference/color/living
 
-/datum/preference/color/living/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/color/living/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/color/living/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/color/living/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
-/datum/preference/color/living/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/color/living/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/color/silicon
 	abstract_type = /datum/preference/color/silicon
 
-/datum/preference/color/silicon/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/color/silicon/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/color/silicon/apply_to_living(mob/living/target, value)
+/datum/preference/color/silicon/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/color/silicon/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/color/silicon/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/color/animal
 	abstract_type = /datum/preference/color/animal
 
-/datum/preference/color/animal/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/color/animal/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/color/animal/apply_to_living(mob/living/target, value)
+/datum/preference/color/animal/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/color/animal/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/color/animal/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
 /// A numeric preference with a minimum and maximum value
@@ -810,18 +813,18 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 
 	abstract_type = /datum/preference/numeric
 
-/datum/preference/numeric/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/numeric/pref_deserialize(input as num|text, datum/preferences/preferences)
 	if(istext(input)) // Sometimes TGUI will return a string instead of a number, so we take that into account.
 		input = text2num(input) // Worst case, it's null, it'll just use create_default_value()
 	return sanitize_float(input, minimum, maximum, step, create_default_value())
 
-/datum/preference/numeric/pref_serialize(input)
+/datum/preference/numeric/pref_serialize(input as num)
 	return sanitize_float(input, minimum, maximum, step, create_default_value())
 
 /datum/preference/numeric/create_default_value()
 	return rand(minimum, maximum)
 
-/datum/preference/numeric/is_valid(value)
+/datum/preference/numeric/is_valid(value as num)
 	return isnum(value) && value >= round(minimum, step) && value <= round(maximum, step)
 
 /datum/preference/numeric/compile_constant_data()
@@ -834,49 +837,49 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /datum/preference/numeric/human
 	abstract_type = /datum/preference/numeric/human
 
-/datum/preference/numeric/human/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/human/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/numeric/human/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/numeric/human/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
-/datum/preference/numeric/human/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/numeric/human/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/numeric/living
 	abstract_type = /datum/preference/numeric/living
 
-/datum/preference/numeric/living/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/living/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/numeric/living/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/numeric/living/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
-/datum/preference/numeric/living/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/numeric/living/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/numeric/silicon
 	abstract_type = /datum/preference/numeric/silicon
 
-/datum/preference/numeric/silicon/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/silicon/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/numeric/silicon/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/silicon/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/numeric/silicon/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/numeric/silicon/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/numeric/animal
 	abstract_type = /datum/preference/numeric/animal
 
-/datum/preference/numeric/animal/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/animal/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/numeric/animal/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/animal/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/numeric/animal/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/numeric/animal/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
 /// A preference whose value is always TRUE or FALSE
@@ -889,58 +892,58 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /datum/preference/toggle/create_default_value()
 	return default_value
 
-/datum/preference/toggle/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/toggle/pref_deserialize(input as num|text, datum/preferences/preferences)
 	return !!input
 
-/datum/preference/toggle/is_valid(value)
+/datum/preference/toggle/is_valid(value as num)
 	return value == TRUE || value == FALSE
 
 /datum/preference/toggle/human
 	abstract_type = /datum/preference/toggle/human
 
-/datum/preference/toggle/human/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/human/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/toggle/human/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/toggle/human/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
-/datum/preference/toggle/human/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/toggle/human/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/toggle/living
 	abstract_type = /datum/preference/toggle/living
 
-/datum/preference/toggle/living/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/living/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/toggle/living/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/toggle/living/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
-/datum/preference/toggle/living/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/toggle/living/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/toggle/silicon
 	abstract_type = /datum/preference/toggle/silicon
 
-/datum/preference/toggle/silicon/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/silicon/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/toggle/silicon/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/silicon/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/toggle/silicon/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/toggle/silicon/apply_to_animal(mob/living/simple_mob, value as num)
 	return
 
 /datum/preference/toggle/animal
 	abstract_type = /datum/preference/toggle/animal
 
-/datum/preference/toggle/animal/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/animal/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
-/datum/preference/toggle/animal/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/animal/apply_to_living(mob/living/target, value as num)
 	return
 
-/datum/preference/toggle/animal/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/toggle/animal/apply_to_silicon(mob/living/silicon/target, value as num)
 	return
 
 /// A string-based preference accepting arbitrary string values entered by the user, with a maximum length.
@@ -957,18 +960,18 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /// Strips HTML markup when should_strip_html is set and enforces the character length cap.
 /// Returns the sanitized string; always returns a text value, never null.
 /// Subtypes may override to add domain-specific constraints while still calling ..().
-/datum/preference/text/proc/sanitize_input(input)
+/datum/preference/text/proc/sanitize_input(input as text) as text
 	if(!istext(input))
 		return ""
 	return should_strip_html ? STRIP_HTML_SIMPLE(input, maximum_value_length) : copytext(input, 1, maximum_value_length)
 
-/datum/preference/text/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/pref_deserialize(input as text, datum/preferences/preferences)
 	return sanitize_input(input)
 
 /datum/preference/text/create_default_value()
 	return ""
 
-/datum/preference/text/is_valid(value)
+/datum/preference/text/is_valid(value as text)
 	return istext(value) && length(value) < maximum_value_length
 
 /datum/preference/text/compile_constant_data()
@@ -977,47 +980,47 @@ TYPE_TABLE_DECLARE(/datum/preference/choiced, pref_choices, null)
 /datum/preference/text/human
 	abstract_type = /datum/preference/text/human
 
-/datum/preference/text/human/apply_to_living(mob/living/target, value)
+/datum/preference/text/human/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/text/human/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/text/human/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
-/datum/preference/text/human/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/text/human/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/text/living
 	abstract_type = /datum/preference/text/living
 
-/datum/preference/text/living/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/living/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/text/living/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/text/living/apply_to_silicon(mob/living/silicon/target, value as text)
 	return
 
-/datum/preference/text/living/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/text/living/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/text/silicon
 	abstract_type = /datum/preference/text/silicon
 
-/datum/preference/text/silicon/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/silicon/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/text/silicon/apply_to_living(mob/living/target, value)
+/datum/preference/text/silicon/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/text/silicon/apply_to_animal(mob/living/simple_mob, value)
+/datum/preference/text/silicon/apply_to_animal(mob/living/simple_mob, value as text)
 	return
 
 /datum/preference/text/animal
 	abstract_type = /datum/preference/text/animal
 
-/datum/preference/text/animal/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/animal/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
-/datum/preference/text/animal/apply_to_living(mob/living/target, value)
+/datum/preference/text/animal/apply_to_living(mob/living/target, value as text)
 	return
 
-/datum/preference/text/animal/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/text/animal/apply_to_silicon(mob/living/silicon/target, value as text)
 	return

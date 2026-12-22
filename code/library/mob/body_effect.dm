@@ -10,7 +10,7 @@
 // capability init, with the mob as its origin, when `when` (a condition, section 5) holds then. The key is the effect, so a type can carry
 // several. It replaces the Initialize() overrides that called apply_body_effect(path, null, src) around `..()`.
 
-CAPABILITY_TYPE(body_effect, CAP_BODY_EFFECT, /datum/capability/lib/body_effect, key = effect, effect = null, when = null)
+CAPABILITY_TYPE(body_effect, CAP_BODY_EFFECT, /datum/capability/lib/body_effect, key = effect, effect /*: path|text|null */ = null, when /*: text|/datum/entry/part|null */ = null)
 
 /datum/capability/lib/body_effect
 	holder_hooks = HOLDER_HOOK_INIT

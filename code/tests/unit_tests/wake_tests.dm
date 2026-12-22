@@ -8,7 +8,7 @@
  * The wake test for any sleeper (a sleeper behaviour, after() timers): with its input held steady `D` must stay asleep,
  * and after `change` runs it must wake within `ticks`. Returns null on success or the failure.
  */
-/proc/wake_test(datum/D, datum/callback/change, ticks = 4)
+/proc/wake_test(datum/D, datum/callback/change, ticks = 4 as num) as text
 	pipeline_trace(D)
 	test_ticks(ticks)
 	// Settle first: a wake already queued before the steady window (the test's own setup) lands
@@ -35,7 +35,7 @@
 
 /// TRUE while `D` has a wake queued or pending delivery, or an after() timer already due
 /// (a spawn-time materialize_wakes(), say): work raised before now that hasn't landed yet.
-/proc/wakes_pending(datum/D)
+/proc/wakes_pending(datum/D) as num
 	var/datum/scheduler_record/rec = D.sched_rec
 	if(!rec)
 		return FALSE
@@ -53,7 +53,7 @@
 	return FALSE
 
 /// Waits (a tick at a time, up to `max_ticks`) until nothing raised for `D` is still in flight.
-/proc/settle_ticks(datum/D, max_ticks = 40)
+/proc/settle_ticks(datum/D, max_ticks = 40 as num) as num
 	for(var/i in 1 to max_ticks)
 		if(!wakes_pending(D))
 			return TRUE
@@ -62,7 +62,7 @@
 
 /// Waits (a tick at a time, up to `max_ticks`) until `D` has been woken more than `count` times.
 /// Wakes ride the scheduler's lanes: a busy test world can take a few ticks longer.
-/proc/wait_for_wake(datum/D, count = 0, max_ticks = 40)
+/proc/wait_for_wake(datum/D, count = 0 as num, max_ticks = 40 as num) as num
 	for(var/i in 1 to max_ticks)
 		test_ticks(1)
 		if(pipeline_traced_count(D) > count)
@@ -74,7 +74,7 @@
 	var/list/wakes = list()
 
 /// A mob chunk watch's handler (watch_mob_chunks(watcher, chunks, mask, handler) calls handler(chunk, bits) on the watcher).
-/datum/wake_test_subscriber/proc/chunk_woke(datum/mob_chunk/C, bits)
+/datum/wake_test_subscriber/proc/chunk_woke(datum/mob_chunk/C, bits) as null
 	wakes += bits
 
 /// Deadline wakes: a door's autoclose runs on one after() timer; power and electrification restore through timed_set().
@@ -134,7 +134,7 @@
 	TEST_ASSERT(!(H in C.motionTargets), "a dead target was not dropped")
 	TEST_ASSERT_EQUAL(C.detectTime, 0, "the alarm was not cancelled after losing its last target")
 
-/datum/unit_test/wake_camera_timers/proc/emp_camera_briefly(obj/machinery/camera/C)
+/datum/unit_test/wake_camera_timers/proc/emp_camera_briefly(obj/machinery/camera/C) as null
 	hold(C, STAT_OPERABLE, FALSE, SRC_EMP, 30 SECONDS)
 	C.affected_by_emp_until = world.time + 1
 	C.schedule_camera_timer()

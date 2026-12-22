@@ -1,5 +1,5 @@
 
-/obj/item/material/fishing_rod/get_mechanics_info(list/additional_information)
+/obj/item/material/fishing_rod/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Needs cable to be used. Attached bait (food containing protein, sugar or nutriment) speeds up fishing based on its amount.") + additional_information)
 
 /obj/item/material/fishing_rod
@@ -37,7 +37,7 @@
 	else
 		..()
 
-/obj/item/material/fishing_rod/proc/string_done(datum/act/op/A)
+/obj/item/material/fishing_rod/proc/string_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(strung)
 		return
@@ -45,7 +45,7 @@
 	to_chat(user, span_notice("You string \the [src]!"))
 
 /// How long stringing takes: ten to twenty seconds, rolled when it starts.
-/obj/item/material/fishing_rod/proc/string_time(datum/act/op/A)
+/obj/item/material/fishing_rod/proc/string_time(datum/act/op/A) as num
 	return rand(10 SECONDS, 20 SECONDS)
 
 CAPABILITIES(/obj/item/material/fishing_rod)
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/material/fishing_rod)
 	owns_one(nameof(Bait), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attackby: swap the rod's bait; anything else falls through as its ..() did.
-/obj/item/material/fishing_rod/proc/fishing_rod_item(datum/act/op/A)
+/obj/item/material/fishing_rod/proc/fishing_rod_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, bait_type))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/material/fishing_rod)
 		update_bait()
 	return OP_DECLINE
 
-/obj/item/material/fishing_rod/proc/wirecutter_used(datum/act/op/A)
+/obj/item/material/fishing_rod/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!strung)
 		return OP_OK
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/material/fishing_rod)
 	if(strung)
 		look.overlay("[drawn_state]_string")
 
-/obj/item/material/fishing_rod/proc/update_bait()
+/obj/item/material/fishing_rod/proc/update_bait() as null
 	if(istype(Bait, bait_type))
 		var/foodvolume
 		for(var/datum/reagent/re in Bait.reagents.reagent_list)
@@ -98,13 +98,13 @@ CAPABILITIES(/obj/item/material/fishing_rod)
 	else
 		set_toolspeed(tooling_of_type(type).speed)
 
-/obj/item/material/fishing_rod/proc/consume_bait()
+/obj/item/material/fishing_rod/proc/consume_bait() as num
 	if(Bait)
 		rel_clear(src, nameof(Bait), OWN_DELETE)
 		return TRUE
 	return FALSE
 
-/obj/item/material/fishing_rod/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/material/fishing_rod/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(cast)
 		to_chat(user, span_notice("You cannot cast \the [src] when it is already in use!"))
 		return ITEM_INTERACT_FAILURE

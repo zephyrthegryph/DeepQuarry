@@ -5,7 +5,7 @@
 // melt and a contaminant in a beaker are one thing. A source is named for the material, the ore or the reagent it is the source of.
 
 /// What each rolled contaminant does to a route, in words: what an assay prints beside it.
-GLOBAL_LIST_INIT(trace_route_taxes, list(
+GLOBAL_LIST_INIT(trace_route_taxes, list( //: list(text = text)
 	REAGENT_ID_CONTAMINANT_SULFUR = "poisons a solid metal catalyst; in a melt it makes the metal hot-short",
 	REAGENT_ID_CONTAMINANT_HEAVY_METAL = "poisons enzymes and metal catalysts; tools of the melt poison",
 	REAGENT_ID_CONTAMINANT_REACTIVE = "oxidises the next step; oxide inclusions weaken a melt against corrosion",

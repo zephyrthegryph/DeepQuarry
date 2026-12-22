@@ -118,6 +118,7 @@ const SOURCES: usize = 10;
 
 /// A reservoir.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub enum Res {
     Mix(u32),
     Port(u32),
@@ -178,6 +179,8 @@ impl Res {
     }
 }
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Clone)]
 struct Slot {
     edge: Edge<Res>,
     /// The last step's flows, J, and the step length, s.
@@ -188,6 +191,8 @@ struct Slot {
 }
 
 #[derive(Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
+#[derive(Clone)]
 struct Net {
     slots: Vec<Option<Slot>>,
     free: Vec<usize>,
@@ -350,8 +355,7 @@ fn read_state(r: Res) -> Option<State> {
 #[allow(clippy::cast_possible_truncation)]
 fn write_energy(r: Res, joules: f64) {
     let gas = |m: MixRef| {
-        let mut d = [0.0f32; vg_gas::cell::Q];
-        d[vg_gas::cell::N] = joules as f32;
+        let d = vg_gas::cell::GasFlux::from_parts(Default::default(), joules as f32);
         mix::add_amounts(m, &d, 0.0);
     };
     match r {
@@ -404,6 +408,7 @@ pub(crate) fn step(now: f64, first_dt: f64) {
 }
 
 /// Advances the heat network alone by `seconds` (the unit-test kernel clock, which does not pace the native world). Returns nothing.
+/// @dm-signature (seconds: num) -> null
 #[auxmacros::bind("/proc/heat_net_advance")]
 fn heat_net_advance(seconds: HostValue) -> Result<HostValue> {
     step_dt(f(&seconds)?.max(0.0));
@@ -457,6 +462,78 @@ fn step_dt(dt: f64) {
 }
 
 /// Drops every edge (`verdigris_cleanup`, a fresh round).
+/// The thermal solver owns the entire slot arena, including vacant slots
+/// and unpaid work. Rebuilding edges alone would change handles and bills.
+#[cfg(feature = "inproc")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct HeatCheckpoint(Net);
+
+#[cfg(feature = "inproc")]
+pub fn heat_checkpoint() -> HeatCheckpoint {
+    NET.with_borrow(|net| HeatCheckpoint(net.clone()))
+}
+
+#[cfg(feature = "inproc")]
+pub fn restore_heat(HeatCheckpoint(net): HeatCheckpoint) -> Result<(), &'static str> {
+    let mut free = vec![false; net.slots.len()];
+    for &index in &net.free {
+        if index >= free.len() || std::mem::replace(&mut free[index], true) {
+            return Err("invalid heat free list");
+        }
+    }
+    for (slot, vacant) in net.slots.iter().zip(free) {
+        if slot.is_none() != vacant {
+            return Err("inconsistent heat slot");
+        }
+        if let Some(slot) = slot {
+            for reservoir in [slot.edge.a, slot.edge.b] {
+                if let Res::Body(id) = reservoir {
+                    if vg_core::entity::EntityId::from_bits(id.bits()).is_none() {
+                        return Err("invalid heat body");
+                    }
+                }
+            }
+        }
+    }
+    NET.with_borrow_mut(|n| *n = net);
+    Ok(())
+}
+
+/// A topology change consumed by a later simulation step. Preserve the
+/// resolved reservoirs rather than resolving their historical DM refs.
+#[cfg(feature = "inproc")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct HeatEdit(usize, Option<Slot>);
+
+#[cfg(feature = "inproc")]
+pub fn heat_edit(id: usize) -> Option<HeatEdit> {
+    let index = id.checked_sub(1)?;
+    NET.with_borrow(|net| net.slots.get(index).map(|row| HeatEdit(index, row.clone())))
+}
+
+#[cfg(feature = "inproc")]
+pub fn restore_heat_edit(HeatEdit(index, slot): HeatEdit) -> Result<(), &'static str> {
+    NET.with_borrow_mut(|net| {
+        if index == net.slots.len() && slot.is_some() && net.free.is_empty() {
+            net.slots.push(slot);
+            return Ok(());
+        }
+        let row = net.slots.get_mut(index).ok_or("unknown heat slot")?;
+        match (row.is_some(), slot.is_some()) {
+            (true, false) => net.free.push(index),
+            (false, true) => {
+                if net.free.last() != Some(&index) {
+                    return Err("heat slot reuse order diverged");
+                }
+                net.free.pop();
+            }
+            _ => {}
+        }
+        *row = slot;
+        Ok(())
+    })
+}
+
 pub(crate) fn reset() {
     NET.with_borrow_mut(|n| *n = Net::default());
 }
@@ -500,6 +577,7 @@ fn f(v: &HostValue) -> Result<f64> {
 /// A conduction (and radiation) link between two reservoirs: `conductance`
 /// W/K, plus `εσA(T_a⁴ − T_b⁴)` when `emissivity` and `area` (m²) are
 /// positive. Integrated exactly each world step. Returns the edge id.
+/// @dm-signature (a_kind: num, a_ref: num|/turf|/datum/gas_mixture, b_kind: num, b_ref: num|/turf|/datum/gas_mixture, conductance: num, emissivity: num, area: num) -> num
 #[auxmacros::bind("/proc/heat_link_create")]
 fn heat_link_create(
     a_kind: HostValue,
@@ -535,6 +613,7 @@ fn mode_of(v: &HostValue) -> Result<RegulatorMode> {
 /// of electrical work, rejecting heat to (or drawing it from) `other`
 /// (`HEAT_PUMP_*` mode; `resistive`: heating is resistive, COP 1). Its COP is
 /// Carnot-bounded (`carnot_fraction`, `max_cop`). Returns the edge id.
+/// @dm-signature (controlled_kind: num, controlled_ref: num|/turf|/datum/gas_mixture, other_kind: num, other_ref: num|/turf|/datum/gas_mixture, watts: num, target: num, mode: num, resistive: num, carnot_fraction: num, max_cop: num) -> num
 #[auxmacros::bind("/proc/heat_pump_create")]
 fn heat_pump_create(
     controlled_kind: HostValue,
@@ -578,6 +657,7 @@ fn heat_pump_create(
 /// colder through `conductance` W/K and `efficiency` of it (capped at Carnot)
 /// leaves as electrical work, read back with `heat_edge_power`. Returns the
 /// edge id.
+/// @dm-signature (hot_kind: num, hot_ref: num|/turf|/datum/gas_mixture, cold_kind: num, cold_ref: num|/turf|/datum/gas_mixture, efficiency: num, conductance: num) -> num
 #[auxmacros::bind("/proc/heat_engine_create")]
 fn heat_engine_create(
     hot_kind: HostValue,
@@ -599,6 +679,7 @@ fn heat_engine_create(
 }
 
 /// Removes an edge. Unknown ids are ignored.
+/// @dm-signature (id: num) -> null
 #[auxmacros::bind("/proc/heat_edge_remove")]
 fn heat_edge_remove(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
@@ -634,8 +715,40 @@ pub const HEAT_PARAM_EFFICIENCY: i32 = 6;
 #[allow(dead_code)]
 pub const HEAT_PARAM_AREA: i32 = 7;
 
+/// Whether [`heat_edge_set`] applies `param` to an edge of this kind (the
+/// one table both the bind and [`heat_edge_set_applies`] use).
+fn edge_param_applies(kind: &EdgeKind, param: i32) -> bool {
+    matches!(
+        (kind, param),
+        (EdgeKind::Link { .. } | EdgeKind::Engine { .. }, HEAT_PARAM_CONDUCTANCE)
+            | (EdgeKind::Link { .. }, HEAT_PARAM_EMISSIVITY | HEAT_PARAM_AREA)
+            | (EdgeKind::Engine { .. }, HEAT_PARAM_EFFICIENCY)
+            | (EdgeKind::Pump(_), HEAT_PARAM_WATTS | HEAT_PARAM_TARGET | HEAT_PARAM_MODE)
+    )
+}
+
+/// What [`heat_edge_set`] would return for edge `id` and `param` now, changing
+/// nothing (`None`: the bind would fail on `id`). The runtime's parallel
+/// sections (`runtime/crates/bworld/src/ext.rs`, `SECTION_DEFERRED_NATIVES`)
+/// hold the write for their barrier and give the run this answer: nothing in a
+/// section adds, removes or retypes an edge (those binds stop the run), so the
+/// answer is the one the call gets when the barrier replays it (checked there).
+/// Call on the thread that owns the network (the world thread).
+#[must_use]
+pub fn heat_edge_set_applies(id: f32, param: f32) -> Option<bool> {
+    if !(id >= 1.0 && id.fract() == 0.0) {
+        return None;
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let i = id as usize - 1;
+    #[allow(clippy::cast_possible_truncation)]
+    let param = param as i32;
+    Some(NET.with_borrow(|n| matches!(n.slots.get(i), Some(Some(s)) if edge_param_applies(&s.edge.kind, param))))
+}
+
 /// Changes one parameter of a live edge (a thermostat turned, a part
 /// upgraded) without recreating it. Returns whether it applied.
+/// @dm-signature (id: num, param: num, value: num) -> num
 #[auxmacros::bind("/proc/heat_edge_set")]
 fn heat_edge_set(id: HostValue, param: HostValue, value: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
@@ -647,6 +760,9 @@ fn heat_edge_set(id: HostValue, param: HostValue, value: HostValue) -> Result<Ho
         let Some(Some(s)) = n.slots.get_mut(i) else {
             return false;
         };
+        if !edge_param_applies(&s.edge.kind, param) {
+            return false;
+        }
         match (&mut s.edge.kind, param) {
             (
                 EdgeKind::Link { conductance, .. } | EdgeKind::Engine { conductance, .. },
@@ -677,6 +793,7 @@ fn heat_edge_set(id: HostValue, param: HostValue, value: HostValue) -> Result<Ho
 
 /// The electrical power an edge exchanged in its last step, W: positive for
 /// an engine's output, negative for a pump's draw.
+/// @dm-signature (id: num) -> num
 #[auxmacros::bind("/proc/heat_edge_power")]
 fn heat_edge_power(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
@@ -691,6 +808,7 @@ fn heat_edge_power(id: HostValue) -> Result<HostValue> {
 /// The electrical work an edge exchanged since this was last called, J
 /// (positive: a pump drew it; negative: an engine made it), and resets it:
 /// what a machine pays from its cell or grid, exactly what Rust booked.
+/// @dm-signature (id: num) -> num
 #[auxmacros::bind("/proc/heat_edge_take_work")]
 fn heat_edge_take_work(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
@@ -706,6 +824,7 @@ fn heat_edge_take_work(id: HostValue) -> Result<HostValue> {
 /// p1, p2, p3, heat out of a W, heat into b W, work in W, work out W)`. The
 /// parameters are (conductance, emissivity, area) for a link, (watts,
 /// target, mode) for a pump, (efficiency, conductance, 0) for an engine.
+/// @dm-signature (id: num) -> list
 #[auxmacros::bind("/proc/heat_edge_info")]
 fn heat_edge_info(id: HostValue) -> Result<HostValue> {
     let i = slot_index(&id)?;
@@ -771,6 +890,7 @@ fn edge_row(s: &Slot) -> Vec<f32> {
 }
 
 /// Every edge touching a reservoir, for tooling: a flat list of edge ids.
+/// @dm-signature (kind: num, r: num|/turf|/datum/gas_mixture) -> list
 #[auxmacros::bind("/proc/heat_reservoir_links")]
 fn heat_reservoir_links(kind: HostValue, r: HostValue) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;
@@ -793,6 +913,7 @@ fn heat_reservoir_links(kind: HostValue, r: HostValue) -> Result<HostValue> {
 /// work out, external in, external out (J); since boot: the same five;
 /// unbalanced steps)` then, per `HEAT_SOURCE_*` from 0, `in, out` J since
 /// boot.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/heat_books")]
 fn heat_books() -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
@@ -856,6 +977,7 @@ fn one_off(rs: &[Res], f: impl FnOnce(&mut Cache, &mut Books) -> f64) -> f64 {
 /// simulation (an external source, `source` a `HEAT_SOURCE_*`); with
 /// `to_kind` `HEAT_TARGET_NONE` they leave it (an external sink). Either way
 /// it is booked. Returns the joules actually moved.
+/// @dm-signature (from_kind: num, from_ref: num|/turf|/datum/gas_mixture, to_kind: num, to_ref: num|/turf|/datum/gas_mixture, joules: num, source: num) -> num
 #[auxmacros::bind("/proc/heat_move")]
 fn heat_move(
     from_kind: HostValue,
@@ -900,6 +1022,7 @@ fn heat_move(
 /// reservoirs in one conserved operation (1: both end at the mixed
 /// temperature, as if they were one body). Returns the joules moved from
 /// the first to the second.
+/// @dm-signature (a_kind: num, a_ref: num|/turf|/datum/gas_mixture, b_kind: num, b_ref: num|/turf|/datum/gas_mixture, fraction: num) -> num
 #[auxmacros::bind("/proc/heat_equalize")]
 fn heat_equalize(
     a_kind: HostValue,
@@ -944,6 +1067,7 @@ fn heat_equalize(
 /// conserved operation: the exact pair solution (never past equilibrium),
 /// as a one-off for a sample that covers a stretch of time. Returns the
 /// joules moved from the first to the second.
+/// @dm-signature (a_kind: num, a_ref: num|/turf|/datum/gas_mixture, b_kind: num, b_ref: num|/turf|/datum/gas_mixture, conductance: num, seconds: num) -> num
 #[auxmacros::bind("/proc/heat_conduct")]
 fn heat_conduct(
     a_kind: HostValue,
@@ -978,6 +1102,7 @@ fn heat_conduct(
 /// computed here and settled into the mixture, booked under
 /// `HEAT_SOURCE_REACTION`. Returns the joules released (negative: absorbed),
 /// or null for an unknown kind (nothing applied).
+/// @dm-signature (mixture: /datum/gas_mixture, kind: num, extent: num, aux: num, deltas: list(num)) -> num
 #[auxmacros::bind("/proc/gas_reaction_apply")]
 fn gas_reaction_apply(
     mixture: HostValue,
@@ -1005,21 +1130,26 @@ fn gas_reaction_apply(
     let Some(r) = reacted else {
         return Ok(HostValue::null());
     };
-    book_source(HEAT_SOURCE_REACTION as usize, r.applied);
-    NET.with_borrow_mut(|n| {
-        if r.applied >= 0.0 {
-            n.total.external_in += r.applied;
-        } else {
-            n.total.external_out -= r.applied;
-        }
-    });
+    book_reaction(r.applied);
     #[allow(clippy::cast_possible_truncation)]
     Ok((r.released as f32).into())
+}
+
+pub(crate) fn book_reaction(applied: f64) {
+    book_source(HEAT_SOURCE_REACTION as usize, applied);
+    NET.with_borrow_mut(|n| {
+        if applied >= 0.0 {
+            n.total.external_in += applied;
+        } else {
+            n.total.external_out -= applied;
+        }
+    });
 }
 
 /// Brings a reservoir to `temperature` K by an external, booked source
 /// (`HEAT_SOURCE_*`): an authority write (map load, admin, a spawn-time
 /// temperature) expressed as the joules it takes. Returns the joules added.
+/// @dm-signature (kind: num, r: num|/turf|/datum/gas_mixture, temperature: num, source: num) -> num
 #[auxmacros::bind("/proc/heat_move_to_temperature")]
 fn heat_move_to_temperature(
     kind: HostValue,
@@ -1072,6 +1202,7 @@ fn heat_move_to_temperature(
 /// external, booked source: a reaction that changed a gas's composition and
 /// released or consumed `joules - before` (`HEAT_SOURCE_REACTION`). Returns
 /// the joules added.
+/// @dm-signature (kind: num, r: num|/turf|/datum/gas_mixture, joules: num, source: num) -> num
 #[auxmacros::bind("/proc/heat_set_energy")]
 fn heat_set_energy(
     kind: HostValue,
@@ -1108,6 +1239,7 @@ fn gas_mixture(r: Res) -> Option<MixRef> {
 /// them to a common temperature flows from the hotter to the colder, and
 /// `efficiency` of it (capped at Carnot, `1 - T_cold/T_hot`) leaves as
 /// electrical work, booked out. Returns the work, J.
+/// @dm-signature (a_kind: num, a_ref: num|/turf|/datum/gas_mixture, b_kind: num, b_ref: num|/turf|/datum/gas_mixture, efficiency: num) -> num
 #[auxmacros::bind("/proc/heat_engine_once")]
 fn heat_engine_once(
     a_kind: HostValue,
@@ -1140,6 +1272,7 @@ fn heat_engine_once(
 
 /// Reads a reservoir: `list(temperature K, heat capacity J/K (-1: infinite))`,
 /// or null if it does not exist.
+/// @dm-signature (kind: num, r: num|/turf|/datum/gas_mixture) -> list
 #[auxmacros::bind("/proc/heat_reservoir_state")]
 fn heat_reservoir_state(kind: HostValue, r: HostValue) -> Result<HostValue> {
     let res = Res::from_dm(&kind, &r)?;

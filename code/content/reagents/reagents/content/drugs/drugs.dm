@@ -11,8 +11,8 @@
 	color = "#f2f2f2"
 	scannable = SCANNABLE_ADVANCED
 	var/high_messages = TRUE as num
-	var/list/high_message_list = list("You feel great! For now...", "You feel a wave of happiness!") // ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only
-	var/list/sober_message_list = list("You feel like garbage...", "Your head aches.") // ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only
+	var/list/high_message_list = list("You feel great! For now...", "You feel a wave of happiness!") /* ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only */ //: list(text)
+	var/list/sober_message_list = list("You feel like garbage...", "Your head aches.") /* ALLOW(instance_list): kept: interned by contents in New() (intern_list); read-only */ //: list(text)
 	var/last_message_at = 0 as num // when the last status message was sent (-1: the effect ended)
 
 	var/prob_proc = FALSE as num /// ANY probabilities in specific drugs should check for this to be TRUE + the desired probability AND set this back to false.
@@ -36,7 +36,7 @@
 	sober_message_list = intern_list(sober_message_list)
 	return ..()
 
-/datum/reagent/drugs/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 

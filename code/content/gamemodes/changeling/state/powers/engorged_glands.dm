@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_engorgedglands
 
 //Increases macimum chemical storage
-/mob/proc/changeling_engorgedglands()
+/mob/proc/changeling_engorgedglands() as num
 	var/datum/changeling/comp = is_changeling(src)
 	if(!comp)
 		return

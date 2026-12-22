@@ -10,7 +10,7 @@
 	flags = RESTRICTED | HIVEMIND
 	var/drone_only as num|null
 
-/datum/language/binary/broadcast(mob/living/speaker,message,speaker_mask)
+/datum/language/binary/broadcast(mob/living/speaker,message as text,speaker_mask as text)
 
 	if(!speaker.binarycheck())
 		return
@@ -43,7 +43,7 @@
 			message_to_send = span_large(span_bold("[message_to_send]"))
 		S.show_message(message_to_send, 2)
 
-	var/list/listening = hearers(1, src)
+	var/list/listening /*: list(/atom) */ = exterior_hearers(1, src)
 	listening -= src
 
 	for (var/mob/living/M in listening)

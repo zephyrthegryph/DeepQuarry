@@ -14,10 +14,10 @@ CAPABILITIES(/obj/machinery/door/unpowered)
 	op("block", item(/obj/item), when(req(PROC_REF(item_blocked))), priority(OP_PRIORITY_SUBVERT), then(PROC_REF(item_swallowed)))
 
 /// Energy blades, and anything at all while the door is locked.
-/obj/machinery/door/unpowered/proc/item_blocked(datum/act/op/A)
+/obj/machinery/door/unpowered/proc/item_blocked(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, /obj/item/melee/energy/blade) || locked) ? null : MSG(req_failed)
 
-/obj/machinery/door/unpowered/proc/item_swallowed(datum/act/op/A)
+/obj/machinery/door/unpowered/proc/item_swallowed(datum/act/op/A) as num
 	return OP_OK
 
 /obj/machinery/door/unpowered/shuttle

@@ -23,7 +23,7 @@
 MSG_DEF_SELF(started_work/stopped, "It isn't running.")
 MSG_DEF_SELF(started_work/running, "It is running.")
 
-CAPABILITY_TYPE(started_work, CAP_STARTED_WORK, /datum/capability/lib/started_work, key = NONE, step = null, interval = MACHINE_SERVICE_INTERVAL, starts = FALSE, when = null, wakes_on = null, gate = null, unpowered = FALSE, gate_waits = FALSE)
+CAPABILITY_TYPE(started_work, CAP_STARTED_WORK, /datum/capability/lib/started_work, key = NONE, step /*: text|null */ = null, interval /*: num */ = MACHINE_SERVICE_INTERVAL, starts /*: num|text */ = FALSE, when /*: text|list(/datum/entry/part)|/datum/entry/part|null */ = null, wakes_on /*: list(text)|null */ = null, gate /*: text|null */ = null, unpowered /*: num */ = FALSE, gate_waits /*: num */ = FALSE)
 cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = MSG(started_work/running))
 
 /datum/capability/lib/started_work
@@ -40,7 +40,7 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 		. += on_change(key, ANY, then(CAP_PROC(woken)))
 
 /// A state the work waits on changed: it starts again.
-/datum/capability/lib/started_work/proc/woken(datum/act/A)
+/datum/capability/lib/started_work/proc/woken(datum/act/A) as null
 	key_set(A.holder, STARTED_WORK_WAITING_POWER, FALSE)
 	key_set(A.holder, STARTED_WORK_ACTIVE, TRUE)
 
@@ -52,7 +52,7 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 		key_set(A.holder, STARTED_WORK_ACTIVE, TRUE)
 
 /// One step of the work: the machine's step; PROCESS_KILL ends the work.
-/datum/capability/lib/started_work/proc/run_step(datum/act/timer/A)
+/datum/capability/lib/started_work/proc/run_step(datum/act/timer/A) as null
 	for(var/test in (islist(gate) ? gate : (gate ? list(gate) : null)))
 		if(!call_named(A.holder, test)) // no arguments: a gate may be a proc with optional parameters of its own (operable())
 			if(gate_waits && length(wakes_on))
@@ -62,15 +62,18 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 		key_set(A.holder, STARTED_WORK_ACTIVE, FALSE)
 
 /// Power came back or the machine was mended: work that stopped for want of power starts again.
-/datum/capability/lib/started_work/proc/condition_changed(datum/act/A)
-	var/obj/machinery/M = A.holder
-	if(!istype(M) || !cap_key_get(M, STARTED_WORK_WAITING_POWER) || !M.operable())
+/datum/capability/lib/started_work/proc/condition_changed(datum/act/A) as null
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /obj/machinery))
+		return
+	var/obj/machinery/M = act_holder
+	if(!cap_key_get(M, STARTED_WORK_WAITING_POWER) || !M.operable())
 		return
 	key_set(M, STARTED_WORK_WAITING_POWER, FALSE)
 	key_set(M, STARTED_WORK_ACTIVE, TRUE)
 
 /// Starts `M`'s work (it runs from its next interval).
-/proc/work_start(datum/M)
+/proc/work_start(datum/M) as num
 	if(!M || QDELETED(M) || !cap_of(M, CAP_STARTED_WORK))
 		return FALSE
 	key_set(M, STARTED_WORK_WAITING_POWER, FALSE)
@@ -78,7 +81,7 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 	return TRUE
 
 /// Stops `M`'s work.
-/proc/work_stop(datum/M)
+/proc/work_stop(datum/M) as num
 	if(!M || QDELETED(M) || !cap_of(M, CAP_STARTED_WORK))
 		return FALSE
 	key_set(M, STARTED_WORK_WAITING_POWER, FALSE)
@@ -86,11 +89,11 @@ cap_keys(CAP_STARTED_WORK, ACTIVE = MSG(started_work/stopped), WAITING_POWER = M
 	return TRUE
 
 /// TRUE while `M`'s work is started.
-/proc/work_started(datum/M)
+/proc/work_started(datum/M) as num
 	return !!cap_key_get(M, STARTED_WORK_ACTIVE)
 
 /// For a step: the machine cannot work unpowered or broken; its work stops and starts again by itself once it is powered and whole.
 /// Returns PROCESS_KILL: `return work_wait_for_power(src)`.
-/proc/work_wait_for_power(obj/machinery/M)
+/proc/work_wait_for_power(obj/machinery/M) as num
 	key_set(M, STARTED_WORK_WAITING_POWER, TRUE)
 	return PROCESS_KILL

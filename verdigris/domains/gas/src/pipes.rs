@@ -16,12 +16,15 @@
 
 use vg_core::network::NetworkKind;
 
-use crate::cell::{heat_capacity, N, Q};
+use crate::cell::GasFlux;
+use crate::gas::Moles;
+use crate::gate::{filter_matches, specific_heat};
 
 /// A region's gas: moles of each gas and the thermal energy (J).
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct PipeGas {
-	pub moles: [f64; N],
+	pub moles: Moles<f64>,
 	pub energy: f64,
 	/// The temperature to report when the region holds no gas.
 	pub temperature: f32,
@@ -30,7 +33,7 @@ pub struct PipeGas {
 impl Default for PipeGas {
 	fn default() -> Self {
 		Self {
-			moles: [0.0; N],
+			moles: Moles::new(),
 			energy: 0.0,
 			temperature: crate::gas::constants::TCMB,
 		}
@@ -39,35 +42,37 @@ impl Default for PipeGas {
 
 impl PipeGas {
 	#[must_use]
-	pub fn from_amounts(amounts: &[f32; Q], temperature: f32) -> Self {
+	pub fn from_amounts(amounts: &GasFlux, temperature: f32) -> Self {
 		let mut g = Self {
 			temperature,
 			..Self::default()
 		};
-		for (m, &a) in g.moles.iter_mut().zip(amounts) {
-			*m = f64::from(a);
+		for (id, n) in amounts.moles.entries() {
+			g.moles[id] = f64::from(n);
 		}
-		g.energy = f64::from(amounts[N]);
+		g.energy = f64::from(amounts.energy);
 		g
 	}
 
 	#[must_use]
-	pub fn amounts(&self) -> [f32; Q] {
-		let mut out = [0.0; Q];
-		for (o, &m) in out.iter_mut().zip(&self.moles) {
-			*o = m as f32;
-		}
-		out[N] = self.energy as f32;
-		out
+	pub fn amounts(&self) -> GasFlux {
+		GasFlux::from_parts(self.moles_f32(), self.energy as f32)
 	}
 
 	#[must_use]
-	pub fn moles_f32(&self) -> [f32; N] {
-		let mut out = [0.0; N];
-		for (o, &m) in out.iter_mut().zip(&self.moles) {
-			*o = m as f32;
+	pub fn moles_f32(&self) -> Moles<f32> {
+		let mut out = Moles::new();
+		for (id, n) in self.moles.entries() {
+			out[id] = n as f32;
 		}
 		out
+	}
+
+	fn heat_capacity(&self) -> f64 {
+		self.moles
+			.entries()
+			.map(|(id, n)| n * f64::from(specific_heat(id)))
+			.sum()
 	}
 
 	#[must_use]
@@ -76,10 +81,37 @@ impl PipeGas {
 	}
 
 	pub fn add(&mut self, other: &Self) {
-		for (a, b) in self.moles.iter_mut().zip(&other.moles) {
-			*a += b;
+		for (id, n) in other.moles.entries() {
+			self.moles[id] += n;
 		}
 		self.energy += other.energy;
+	}
+
+	/// Cull at publication only. During a step several tiny flows can
+	/// accumulate into a real sample. Return both quantities for telemetry.
+	pub fn prune_traces(&mut self) -> Option<(f64, f64)> {
+		let floor = f64::from(crate::cell::TRACE_FLOOR);
+		let mut lost = 0.0;
+		let mut lost_capacity = 0.0;
+		for (id, n) in self.moles.entries() {
+			if n > 0.0 && n <= floor {
+				lost += n;
+				lost_capacity += n * f64::from(specific_heat(id));
+			}
+		}
+		if lost == 0.0 {
+			return None;
+		}
+		self.temperature = self.temperature_now();
+		self.moles.retain_positive(floor);
+		let capacity = self.heat_capacity();
+		let heat = if capacity > 0.0 {
+			self.energy * (lost_capacity / (capacity + lost_capacity))
+		} else {
+			self.energy
+		};
+		self.energy -= heat;
+		Some((lost, heat))
 	}
 
 	/// The fraction `f` of this gas, removed.
@@ -94,10 +126,14 @@ impl PipeGas {
 			std::mem::swap(&mut out.energy, &mut self.energy);
 			return out;
 		}
-		for (o, m) in out.moles.iter_mut().zip(self.moles.iter_mut()) {
-			*o = *m * f;
-			*m -= *o;
+		if !f.is_finite() || f <= 0.0 {
+			return out;
 		}
+		self.moles.map_values(|id, n| {
+			let taken = n * f;
+			out.moles[id] = taken;
+			n - taken
+		});
 		out.energy = self.energy * f;
 		self.energy -= out.energy;
 		out
@@ -106,25 +142,21 @@ impl PipeGas {
 	/// The temperature (the stored one when empty).
 	#[must_use]
 	pub fn temperature_now(&self) -> f32 {
-		let c = heat_capacity(&self.moles_f32());
-		if c > crate::gas::constants::MINIMUM_HEAT_CAPACITY {
-			((self.energy / f64::from(c)) as f32).max(crate::gas::constants::TCMB)
+		let c = self.heat_capacity();
+		if c > f64::from(crate::gas::constants::MINIMUM_HEAT_CAPACITY) {
+			((self.energy / c) as f32).max(crate::gas::constants::TCMB)
 		} else {
 			self.temperature
 		}
 	}
 
-	/// Total moles of the gases in `mask` (a `1 << gas_id` bitset; 0 means
-	/// every gas). The ideal-gas helpers below are the single
-	/// implementation `device::Flow` uses.
+	/// A built-in gas bitset or registered filter. Zero selects every gas.
 	#[must_use]
 	pub fn masked_total(&self, mask: u32) -> f64 {
-		if mask == 0 {
-			return self.total();
-		}
-		(0..N)
-			.filter(|i| mask & (1 << i) != 0)
-			.map(|i| self.moles[i])
+		self.moles
+			.entries()
+			.filter(|(id, _)| filter_matches(mask, *id))
+			.map(|(_, n)| n)
 			.sum()
 	}
 
@@ -135,7 +167,7 @@ impl PipeGas {
 			return 0.0;
 		}
 		let t = self.temperature_now();
-		((self.total() * f64::from(crate::gas::constants::R_IDEAL_GAS_EQUATION) * f64::from(t))
+		((self.moles.pressure_moles() * f64::from(crate::gas::constants::R_IDEAL_GAS_EQUATION) * f64::from(t))
 			/ volume) as f32
 	}
 
@@ -163,32 +195,38 @@ impl PipeGas {
 			};
 			return self.carve(f);
 		}
-		let masked_total = self.masked_total(mask);
+		self.carve_matching(moles, |id| filter_matches(mask, id))
+	}
+
+	pub(crate) fn carve_matching(&mut self, moles: f64, selected: impl Fn(usize) -> bool) -> Self {
 		let mut out = Self {
 			temperature: self.temperature_now(),
 			..Self::default()
 		};
-		if masked_total <= 0.0 {
+		if moles <= 0.0 || !moles.is_finite() {
 			return out;
 		}
-		let f = (moles / masked_total).clamp(0.0, 1.0);
-		let mut removed_frac_of_total = 0.0f64;
-		for i in 0..N {
-			if mask & (1 << i) != 0 {
-				let amt = self.moles[i] * f;
-				out.moles[i] = amt;
-				self.moles[i] -= amt;
-				removed_frac_of_total += amt;
+		for (id, n) in self.moles.entries() {
+			if n > 0.0 && selected(id) {
+				out.moles[id] = n;
 			}
 		}
-		let total = self.total() + removed_frac_of_total;
-		let e = if total > 0.0 {
-			self.energy * (removed_frac_of_total / total)
-		} else {
-			0.0
-		};
-		out.energy = e;
-		self.energy -= e;
+		let available = out.total();
+		if available <= 0.0 {
+			return out;
+		}
+		let fraction = (moles / available).min(1.0);
+		let capacity = self.heat_capacity();
+		out.moles.map_values(|id, n| {
+			let amount = n * fraction;
+			self.moles[id] -= amount;
+			amount
+		});
+		self.moles.retain_positive(0.0);
+		if capacity > 0.0 {
+			out.energy = self.energy * (out.heat_capacity() / capacity).clamp(0.0, 1.0);
+			self.energy -= out.energy;
+		}
 		out
 	}
 
@@ -267,6 +305,41 @@ mod tests {
 	// exercises it end to end for pipes specifically.
 	use proptest::prelude::*;
 
+	#[test]
+	fn separation_preserves_temperature_for_unequal_specific_heats() {
+		use crate::gas::ids::GAS_PLASMA;
+		let mut gas = PipeGas::default();
+		gas.moles[GAS_OXYGEN] = 5.0;
+		gas.moles[GAS_PLASMA] = 5.0;
+		gas.energy = 300.0 * gas.heat_capacity();
+		let before = gas.energy;
+		let separated = gas.carve_masked(1 << GAS_PLASMA, 4.0);
+		assert_eq!(gas.temperature_now(), 300.0);
+		assert_eq!(separated.temperature_now(), 300.0);
+		assert_eq!(gas.energy + separated.energy, before);
+		assert_eq!(gas.moles[GAS_PLASMA], 1.0);
+	}
+
+	#[test]
+	fn trace_pruning_returns_the_missing_mass_and_heat() {
+		let mut gas = PipeGas::default();
+		gas.moles[0] = 1.0;
+		gas.moles[3] = 1e-7;
+		gas.energy = 300.0 * gas.heat_capacity();
+		let before = gas.energy;
+		let (lost, joules) = gas.prune_traces().unwrap();
+		assert_eq!(lost, 1e-7);
+		assert_eq!(gas.temperature_now(), 300.0);
+		assert_eq!(gas.energy + joules, before);
+		assert!(gas.prune_traces().is_none());
+		gas.moles[0] = 1e-7;
+		gas.energy = 300.0 * gas.heat_capacity();
+		assert!(gas.prune_traces().is_some());
+		assert_eq!(gas.total(), 0.0);
+		assert_eq!(gas.energy, 0.0);
+		assert!(gas.temperature_now().is_finite());
+	}
+
 	fn arb_gas() -> impl Strategy<Value = PipeGas> {
 		(
 			0.0f64..10_000.0,
@@ -313,13 +386,10 @@ mod tests {
 
 		#[test]
 		fn merge_is_commutative_for_totals(a in arb_gas(), b in arb_gas()) {
-			// PipeGas is Copy, so `a`/`b` are still usable after seeding
-			// `ab`/`ba` - each gets merged with the *other* original value,
-			// not a value already mutated by the first merge.
 			let expected = a.total() + b.total();
 			let expected_energy = a.energy + b.energy;
-			let mut ab = a;
-			Pipes::merge(&mut ab, b);
+			let mut ab = a.clone();
+			Pipes::merge(&mut ab, b.clone());
 			let mut ba = b;
 			Pipes::merge(&mut ba, a);
 			prop_assert!((ab.total() - expected).abs() < 1e-6 * expected.max(1.0));

@@ -41,14 +41,14 @@
 	var/closed_system as num|null          // If set, the tray will attempt to take atmos from a pipe.
 	var/force_update as num|null           // Set this to bypass the cycle time check.
 	var/obj/temp_chem_holder   // Something to hold reagents during process_reagents()
-	var/labelled
+	var/labelled as text|null
 
 	// Seed details/line data.
 	var/datum/seed/seed = null // The currently planted seed
 
 	// Reagent information for process(), consider moving this to a controller along
 	// with cycle information under 'mechanical concerns' at some point.
-	var/static/list/toxic_reagents = list(
+	var/static/list/toxic_reagents = list( //: list(text=num)
 		REAGENT_ID_ANTITOXIN =     -2,
 		REAGENT_ID_TOXIN =           2,
 		REAGENT_ID_FLUORINE =        2.5,
@@ -59,7 +59,7 @@
 		REAGENT_ID_CRYOXADONE =     -3,
 		REAGENT_ID_RADIUM =          2
 		)
-	var/static/list/nutrient_reagents = list(
+	var/static/list/nutrient_reagents = list( //: list(text=num)
 		REAGENT_ID_MILK =            0.1,
 		REAGENT_ID_BEER =            0.25,
 		REAGENT_ID_PHOSPHORUS =      0.1,
@@ -73,7 +73,7 @@
 		REAGENT_ID_ROBUSTHARVEST =   1,
 		REAGENT_ID_LEFT4ZED =        1
 		)
-	var/static/list/weedkiller_reagents = list(
+	var/static/list/weedkiller_reagents = list( //: list(text = num)
 		REAGENT_ID_FLUORINE =       -4,
 		REAGENT_ID_CHLORINE =       -3,
 		REAGENT_ID_PHOSPHORUS =     -2,
@@ -83,12 +83,12 @@
 		REAGENT_ID_PLANTBGONE =     -8,
 		REAGENT_ID_ADMINORDRAZINE = -5
 		)
-	var/static/list/pestkiller_reagents = list(
+	var/static/list/pestkiller_reagents = list( //: list(text=num)
 		REAGENT_ID_SUGAR =           2,
 		REAGENT_ID_DIETHYLAMINE =   -2,
 		REAGENT_ID_ADMINORDRAZINE = -5
 		)
-	var/static/list/water_reagents = list(
+	var/static/list/water_reagents = list( //: list(text=num)
 		REAGENT_ID_ADMINORDRAZINE =  1,
 		REAGENT_ID_MILK =            0.9,
 		REAGENT_ID_BEER =            0.7,
@@ -100,7 +100,7 @@
 		)
 
 	// Beneficial reagents also have values for modifying health, yield_mod and mut_mod (in that order).
-	var/static/list/beneficial_reagents = list(
+	var/static/list/beneficial_reagents = list( //: list(text=list(num))
 		REAGENT_ID_BEER =           list( -0.05, 0,   0  ),
 		REAGENT_ID_FLUORINE =       list( -2,    0,   0  ),
 		REAGENT_ID_CHLORINE =       list( -1,    0,   0  ),
@@ -121,12 +121,12 @@
 
 	// Mutagen list specifies minimum value for the mutation to take place, rather
 	// than a bound as the lists above specify.
-	var/static/list/mutagenic_reagents = list(
+	var/static/list/mutagenic_reagents = list( //: list(text = num)
 		REAGENT_ID_RADIUM =  8,
 		REAGENT_ID_MUTAGEN = 15
 		)
 
-	var/static/list/age_reagents = list(
+	var/static/list/age_reagents = list( //: list(text=num)
 	REAGENT_ID_PITCHERNECTAR =  1
 	)
 
@@ -165,18 +165,18 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 		then(PROC_REF(freezer_toggled)))
 
 /// Only a mechanical tray has a lid (the hand binding brings the reach and the actor's state).
-/obj/machinery/portable_atmospherics/hydroponics/proc/can_toggle_lid(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/can_toggle_lid(datum/act/op/A) as num
 	return mechanical
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_close_lid(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_close_lid(datum/act/op/A) as null
 	close_lid(A.actor)
 
 /// Preserve the old verbs' living-actor and default restraint check.
-/obj/machinery/portable_atmospherics/hydroponics/proc/actor_can_act(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/actor_can_act(datum/act/op/A) /*returns: path*/
 	return (actor_may_act(A.actor, src, A.held)) ? null : /datum/msg/hydroponics/not_by_this
 
 /// A ghost may become the living plant product of a ripe tray (the old attack_ghost). Silent unless the ghost itself may not.
-/obj/machinery/portable_atmospherics/hydroponics/proc/can_ghost_harvest(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/can_ghost_harvest(datum/act/op/A) /*returns: text|path*/
 	READS_FROM() // the ripeness and the candidate's bans are read when the ghost clicks, never cached
 	if(!(harvest && seed && seed.has_mob_product))
 		return /datum/msg/req_silent
@@ -184,18 +184,18 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	return G?.candidate_refusal(A.actor)
 
 /// The question the ghost is asked, naming the planted line.
-/obj/machinery/portable_atmospherics/hydroponics/proc/ghost_harvest_question(datum/act/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/ghost_harvest_question(datum/act/A) as text
 	return "Are you sure you want to harvest this [seed?.display_name]?"
 
 /// The yes: the tray is harvested and the ghost goes into the plant (the ghost trap's candidate checks are asked again with the answer).
-/obj/machinery/portable_atmospherics/hydroponics/proc/ghost_harvested(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/machinery/portable_atmospherics/hydroponics/proc/ghost_harvested(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value)
 		harvest()
 		SStgui.update_uis(src)
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/smashed_by(datum/act/hit/generic/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 
 	// Why did I ever think this was a good idea. TODO: move this onto the nymph mob.
@@ -224,14 +224,14 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 /obj/machinery/portable_atmospherics/hydroponics/var/frozen = 0 as num
 
 /// Everything but cryogenically frozen (frozen == 1) grows.
-/obj/machinery/portable_atmospherics/hydroponics/proc/not_frozen()
+/obj/machinery/portable_atmospherics/hydroponics/proc/not_frozen() as num
 	return frozen != 1
 
 /// A tray with something planted starts its work when it is placed.
-/obj/machinery/portable_atmospherics/hydroponics/proc/has_seed(datum/act/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/has_seed(datum/act/A) as num
 	return !!seed
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/prepare_tray_scratch_and_connection()
+/obj/machinery/portable_atmospherics/hydroponics/proc/prepare_tray_scratch_and_connection() as null
 	temp_chem_holder.create_reagents(10)
 	if(mechanical)
 		connect()
@@ -239,12 +239,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 /obj/machinery/portable_atmospherics/hydroponics/on_reagent_change()
 	work_start(src)
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/schedule_growth_wake()
+/obj/machinery/portable_atmospherics/hydroponics/proc/schedule_growth_wake() as null
 	if(after_pending(src, "growth_timer") || frozen == 1)
 		return
 	after(src, max(0.1 SECONDS, lastcycle + cycledelay - world.time), PROC_REF(wake_for_growth), key = "growth_timer")
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/wake_for_growth()
+/obj/machinery/portable_atmospherics/hydroponics/proc/wake_for_growth() as null
 	work_start(src)
 
 // Give the seeds time to initialize itself
@@ -255,13 +255,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	if(S)
 		plant_seeds(S)
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/plant_seeds(obj/item/seeds/S)
+/obj/machinery/portable_atmospherics/hydroponics/proc/plant_seeds(obj/item/seeds/S) as null
 	lastproduce = 0
 	seed_hand_over(S, "seed_static", src, "seed") //Grab the seed datum (a packet's private copy moves over).
 	set_dead(0)
 	set_age(1)
 	//Snowflakey, maybe move this to the seed datum
-	set_health((istype(S, /obj/item/seeds/cutting) ? round(seed.get_trait(TRAIT_ENDURANCE)/rand(2,5)) : seed.get_trait(TRAIT_ENDURANCE)))
+	set_health((istype(S, /obj/item/seeds/cutting) ? round(num_or_null(seed.get_trait(TRAIT_ENDURANCE))/rand(2,5)) : num_or_null(seed.get_trait(TRAIT_ENDURANCE))))
 	STAMP(src, lastcycle, CLOCK_WORLD)
 	work_start(src)
 
@@ -310,16 +310,17 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 					return
 				proto_set(src, nameof(seed), pruned)
 				T.visible_message(span_infoplain(span_bold("\The [seed.display_name]") + " quivers!"))
-				seed.chems -= c
+				if(seed.chems)
+					seed.chems -= c
 			return
 
 	..()
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/check_health()
+/obj/machinery/portable_atmospherics/hydroponics/proc/check_health() as null
 	if(seed && !dead && health <= 0)
 		die()
 	check_level_sanity()
-/obj/machinery/portable_atmospherics/hydroponics/proc/die()
+/obj/machinery/portable_atmospherics/hydroponics/proc/die() as null
 	set_dead(1)
 	mutation_level = 0
 	set_harvest(0)
@@ -327,7 +328,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	set_pestlevel(0)
 
 //Process reagents being input into the tray.
-/obj/machinery/portable_atmospherics/hydroponics/proc/process_reagents()
+/obj/machinery/portable_atmospherics/hydroponics/proc/process_reagents() as null
 
 	if(!reagents) return
 
@@ -394,7 +395,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	check_health()
 
 //Harvests the product of a plant.
-/obj/machinery/portable_atmospherics/hydroponics/proc/harvest(mob/user)
+/obj/machinery/portable_atmospherics/hydroponics/proc/harvest(mob/user) as null
 
 	//Harvest the product of the plant,
 	if(!seed || !harvest)
@@ -426,7 +427,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	return
 
 //Clears out a dead plant.
-/obj/machinery/portable_atmospherics/hydroponics/proc/remove_dead(mob/user)
+/obj/machinery/portable_atmospherics/hydroponics/proc/remove_dead(mob/user) as null
 	if(!user || !dead) return
 
 	if(closed_system)
@@ -447,7 +448,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	return
 
 // If a weed growth is sufficient, this proc is called.
-/obj/machinery/portable_atmospherics/hydroponics/proc/weed_invasion()
+/obj/machinery/portable_atmospherics/hydroponics/proc/weed_invasion() as null
 	var/previous_plant
 
 	//Remove the seed if something is already planted.
@@ -460,7 +461,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	set_dead(0)
 	set_age(0)
 	age_mod = 0
-	set_health(seed.get_trait(TRAIT_ENDURANCE))
+	set_health(num_or_null(seed.get_trait(TRAIT_ENDURANCE)))
 	STAMP(src, lastcycle, CLOCK_WORLD)
 	set_harvest(0)
 	set_weedlevel(0)
@@ -470,7 +471,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 	return
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/mutate(severity)
+/obj/machinery/portable_atmospherics/hydroponics/proc/mutate(severity as num) as null
 
 	// No seed, no mutations.
 	if(!seed)
@@ -493,7 +494,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 	return
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_remove_label(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_remove_label(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(labelled)
 		to_chat(user, span_filter_notice("You remove the label."))
@@ -501,16 +502,16 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	else
 		to_chat(user, span_filter_notice("There is no label to remove."))
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_set_light(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_set_light(datum/act/op/A) as null
 	var/new_light = A.step_value("light")
 	if(new_light)
 		tray_light = num_or_null(new_light)
 		to_chat(A.actor, span_filter_notice("You set the tray to a light level of [tray_light] lumens."))
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/check_level_sanity()
+/obj/machinery/portable_atmospherics/hydroponics/proc/check_level_sanity() as null
 	//Make sure various values are sane.
 	if(seed)
-		set_health(max(0,min(seed.get_trait(TRAIT_ENDURANCE),health)))
+		set_health(max(0,min(num_or_null(seed.get_trait(TRAIT_ENDURANCE)),health)))
 	else
 		set_health(0)
 		set_dead(0)
@@ -523,7 +524,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	set_toxins(max(0,min(toxins,10)))
 	age_mod =        max(0,min(age_mod,AGE_MOD_MAX)) // age_mod sanity check
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/mutate_species()
+/obj/machinery/portable_atmospherics/hydroponics/proc/mutate_species() as null
 
 	var/previous_plant = seed.display_name
 	var/newseed = seed.get_mutant_variant()
@@ -535,7 +536,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	set_dead(0)
 	mutate(1)
 	set_age(0)
-	set_health(seed.get_trait(TRAIT_ENDURANCE))
+	set_health(num_or_null(seed.get_trait(TRAIT_ENDURANCE)))
 	STAMP(src, lastcycle, CLOCK_WORLD)
 	set_harvest(0)
 	set_weedlevel(0)
@@ -546,7 +547,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 /// An item used on the tray, the old attackby kept as one effect: its guards and branches all sit at the same level, and only the
 /// "syringe, inject mode, seed present" case goes on to what else the click means (OP_DECLINE).
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 
@@ -634,7 +635,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/take_plant_sample(mob/user)
+/obj/machinery/portable_atmospherics/hydroponics/proc/take_plant_sample(mob/user) as num
 	if(!seed)
 		to_chat(user, span_filter_notice("There is nothing to take a sample from in \the [src]."))
 		return FALSE
@@ -653,7 +654,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	work_step(null)
 	return TRUE
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/sample_cut(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/sample_cut(datum/act/op/A) as null
 	take_plant_sample(A.actor)
 
 /// A mechanical tray with no port under it is bolted down by its own wrench, not connected.
@@ -661,32 +662,32 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 	return !mechanical || locate_within(loc, /obj/machinery/atmospherics/portables_connector)
 
 /// A mechanical tray with no port under it is bolted down by its own wrench, not connected.
-/obj/machinery/portable_atmospherics/hydroponics/proc/boltable(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/boltable(datum/act/op/A) /*returns: path*/
 	return (mechanical && !locate_within(loc, /obj/machinery/atmospherics/portables_connector)) ? null : /datum/msg/req_failed
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/bolted(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/bolted(datum/act/op/A) as null
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	set_anchored(!anchored)
 	to_chat(A.actor, span_filter_notice("You [anchored ? "wrench" : "unwrench"] \the [src]."))
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/is_anchored(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/is_anchored(datum/act/op/A) /*returns: path*/
 	return (anchored) ? null : /datum/msg/hydroponics/anchor_first
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/can_freeze(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/can_freeze(datum/act/op/A) /*returns: path*/
 	return (frozen != -1) ? null : /datum/msg/hydroponics/no_freezer
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/freezer_toggled(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/freezer_toggled(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You [frozen ? "disable" : "enable"] the cryogenic freezing."))
 	set_frozen(!frozen)
 /// Old attack_tk: clear a dead plant or harvest a ripe one at range.
-/obj/machinery/portable_atmospherics/hydroponics/proc/hydroponics_tk_harvest(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/hydroponics_tk_harvest(datum/act/op/A) as null
 	if(dead)
 		remove_dead(A.actor)
 	else if(harvest)
 		harvest(A.actor)
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_hand(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_hand(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(frozen == 1)
 		to_chat(user, span_warning("Disable the cryogenic freezing first!"))
@@ -744,10 +745,10 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics)
 
 		. += "The tray's sensor suite is reporting [light_string] and a temperature of [environment.return_temperature()]K at [environment.return_pressure()] kPa in the [environment_type] environment."
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_toggle_lid_verb(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/interaction_toggle_lid_verb(datum/act/op/A) as null
 	close_lid(A.actor)
 
-/obj/machinery/portable_atmospherics/hydroponics/proc/close_lid(mob/living/user)
+/obj/machinery/portable_atmospherics/hydroponics/proc/close_lid(mob/living/user) as null
 	set_closed_system(!closed_system)
 	to_chat(user, span_filter_notice("You [closed_system ? "close" : "open"] the tray's lid."))
 #undef AGE_MOD_MAX

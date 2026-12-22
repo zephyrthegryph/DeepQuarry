@@ -177,6 +177,8 @@
 #define ADMINSWARNED_AT 5
 
 /// The budget a client topic counts against (topic_rate_class() in code/library/ui/tgui/external.dm).
+#define TOPIC_RATE_EDITOR "character editor"
+#define TOPIC_EDITOR_LIMIT_SCALE 4
 #define TOPIC_RATE_NORMAL "normal"
 #define TOPIC_RATE_STAT_PANEL "stat panel"
 #define TOPIC_RATE_CHUNK "payload chunk"

@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/metal/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/metal/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is a lot more durable and tough to damage than the others. It also seems to provoke others to attack it over others.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/metal

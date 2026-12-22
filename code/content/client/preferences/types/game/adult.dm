@@ -4,7 +4,7 @@
 	savefile_identifier = PREFERENCE_PLAYER
 	default_value = TRUE //it IS a vore server
 
-/datum/preference/toggle/tummy_sprites/apply_to_client_updated(client/client, value)
+/datum/preference/toggle/tummy_sprites/apply_to_client_updated(client/client, value as num)
 	client?.mob?.recalculate_vis()
 	. = ..()
 

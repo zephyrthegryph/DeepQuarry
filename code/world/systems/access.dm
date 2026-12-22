@@ -30,7 +30,7 @@ SYSTEM_DEF(access)
 
 
 /// CentCom job title -> its access list (shared; get_centcom_access() hands out copies).
-GLOBAL_LIST_INIT(centcom_job_access, list(
+GLOBAL_LIST_INIT(centcom_job_access, list( //: list(text = list(num))
 	"VIP Guest" = list(ACCESS_CENT_GENERAL),
 	"Custodian" = list(ACCESS_CENT_GENERAL, ACCESS_CENT_LIVING, ACCESS_CENT_STORAGE),
 	"Thunderdome Overseer" = list(ACCESS_CENT_GENERAL, ACCESS_CENT_THUNDER),
@@ -42,50 +42,50 @@ GLOBAL_LIST_INIT(centcom_job_access, list(
 ))
 
 /// A fresh copy of `job`'s CentCom access (callers assign it to a card, which edits it).
-/datum/system/access/proc/get_centcom_access(job)
+/datum/system/access/proc/get_centcom_access(job as text) as /list /*returns: list(/datum/access|num)*/
 	if(job == "Supreme Commander")
 		return get_all_centcom_access()
-	var/list/access = GLOB.centcom_job_access[job]
+	var/list/access /*: list(num) */ = GLOB.centcom_job_access[job]
 	return access?.Copy()
 
-/datum/system/access/proc/get_all_access_datums()
+/datum/system/access/proc/get_all_access_datums() as /list /*returns: list(/datum/access)*/
 	return priv_all_access_datums
 
-/datum/system/access/proc/get_all_access_datums_by_id()
+/datum/system/access/proc/get_all_access_datums_by_id() as /list /*returns: list(/datum/access)*/
 	return priv_all_access_datums_id
 
-/datum/system/access/proc/get_all_access_datums_by_region()
+/datum/system/access/proc/get_all_access_datums_by_region() as /list /*returns: list(/datum/access)*/
 	return priv_all_access_datums_region
 
-/datum/system/access/proc/get_access_ids(access_types = ACCESS_TYPE_ALL)
-	var/list/L = list()
+/datum/system/access/proc/get_access_ids(access_types = ACCESS_TYPE_ALL as num) as /list /*returns: list(num)*/
+	var/list/L /*: list(num) */ = list()
 	for(var/datum/access/A in get_all_access_datums())
 		if(A.access_type & access_types)
 			L += A.id
 	return L
 
-/datum/system/access/proc/get_all_accesses() as /list
+/datum/system/access/proc/get_all_accesses() as /list /*returns: list(/datum/access)*/
 	return priv_all_access
 
-/datum/system/access/proc/get_all_station_access() as /list
+/datum/system/access/proc/get_all_station_access() as /list /*returns: list(/datum/access)*/
 	return priv_station_access
 
-/datum/system/access/proc/get_all_centcom_access() as /list
+/datum/system/access/proc/get_all_centcom_access() as /list /*returns: list(/datum/access)*/
 	return priv_centcom_access
 
-/datum/system/access/proc/get_all_syndicate_access() as /list
+/datum/system/access/proc/get_all_syndicate_access() as /list /*returns: list(/datum/access)*/
 	return priv_syndicate_access
 
-/datum/system/access/proc/get_all_private_access() as /list
+/datum/system/access/proc/get_all_private_access() as /list /*returns: list(/datum/access)*/
 	return priv_private_access
 
-/datum/system/access/proc/get_region_accesses(code)
+/datum/system/access/proc/get_region_accesses(code as num) /*returns: list(num)|/datum/access*/
 	if(code == ACCESS_REGION_ALL)
 		return get_all_station_access()
 
 	return priv_region_access["[code]"]
 
-/datum/system/access/proc/get_region_accesses_name(code) as text
+/datum/system/access/proc/get_region_accesses_name(code as num) as text
 	switch(code)
 		if(ACCESS_REGION_ALL)
 			return "All"
@@ -104,15 +104,15 @@ GLOBAL_LIST_INIT(centcom_job_access, list(
 		if(ACCESS_REGION_SUPPLY) //supply
 			return "Supply"
 
-/datum/system/access/proc/get_access_desc(id)
-	var/list/access_list = get_all_access_datums_by_id()
+/datum/system/access/proc/get_access_desc(id as num) as text
+	var/list/access_list /*: list(/datum/access) */ = get_all_access_datums_by_id()
 	var/datum/access/access_datum = access_list["[id]"]
 
 	return access_datum ? access_datum.desc : ""
 
-/datum/system/access/proc/get_centcom_access_desc(A)
+/datum/system/access/proc/get_centcom_access_desc(A as num) as text
 	return get_access_desc(A)
 
-/datum/system/access/proc/get_access_by_id(id)
-	var/list/access_list = get_all_access_datums_by_id()
+/datum/system/access/proc/get_access_by_id(id as num|text) as /datum/access
+	var/list/access_list /*: list(/datum/access) */ = get_all_access_datums_by_id()
 	return access_list["[id]"]

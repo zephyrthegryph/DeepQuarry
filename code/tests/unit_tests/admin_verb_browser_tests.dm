@@ -9,7 +9,7 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	var/calls = 0
 
 /// The visibility flags that unlock every flag-gated verb.
-/datum/unit_test/proc/avb_all_flags()
+/datum/unit_test/proc/avb_all_flags() as /list
 	return list(ADMIN_VERB_VISIBLITY_FLAG_LOCALHOST, ADMIN_VERB_VISIBLITY_FLAG_MAPPING_DEBUG)
 
 /// The browser lists exactly the verbs the rights allow: never a verb the rights do not cover, never a context-menu-only verb.
@@ -91,6 +91,19 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 /datum/unit_test/admin_verb_browser_pins
 
 /datum/unit_test/admin_verb_browser_pins/Run()
+	TEST_ASSERT_EQUAL(jointext(admin_verb_ids_from_text("player_panel_new,b,player_panel"), ","), "player_panel,b", "Legacy roster pins migrate in place without duplicates")
+	TEST_ASSERT_NULL(SSadmin_verbs.admin_verbs_by_id["player_panel_new"], "Only one roster command should be registered")
+	var/datum/admin_verb/roster = SSadmin_verbs.admin_verbs_by_id["player_panel"]
+	TEST_ASSERT_EQUAL(roster.name, "Player Panel", "The canonical roster remains available")
+	for(var/id in list("tick_report", "restart_controller", "cmd_admin_dress", "forceEvent", "set_tcrystals", "player_effects", "cmd_admin_prison", "debug_antagonist_template"))
+		var/datum/admin_verb/picker = SSadmin_verbs.admin_verbs_by_id[id]
+		TEST_ASSERT_EQUAL(picker?.button_picker(), /datum/prompt/choice, "[id] must use a restricted list")
+	var/datum/admin_verb/report = SSadmin_verbs.admin_verbs_by_id["tick_report"]
+	TEST_ASSERT_EQUAL(jointext(report.command_choices(), ","), "Overruns only,All ticks", "Report choices match the command arguments")
+	var/datum/admin_verb/query = SSadmin_verbs.admin_verbs_by_id["sdql2_query"]
+	TEST_ASSERT_EQUAL(query.button_picker(), /datum/prompt/text, "Queries use a text prompt")
+	var/datum/admin_verb/narrate = SSadmin_verbs.admin_verbs_by_id["narrate_mob_args"]
+	TEST_ASSERT_EQUAL(narrate.button_picker(), /datum/ask_sequence/admin_verb, "Narration asks for each argument")
 	var/list/defaults = admin_verb_default_pins()
 	TEST_ASSERT(length(defaults) >= 20 && length(defaults) <= 30, "the default pin set should be about 25 verbs, found [length(defaults)]")
 	TEST_ASSERT("admin_verb_browser" in defaults, "the Admin Verbs button is always pinned")
@@ -162,14 +175,22 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 	var/datum/admin_verb/unrelated = SSadmin_verbs.verb_by_id("avb_test_verb")
 	TEST_ASSERT(!unrelated.target_picker() && !unrelated.target_picker_accepts(T), "A zero-argument verb must never consume a map target.")
 	TEST_ASSERT(!person.input_map_pick(item, "left=1"), "An ordinary click must pass through without an armed client.")
-	for(var/id in list("cmd_admin_delete", "debug_variables", "jumptoturf", "jumptomob", "Getmob", "cmd_admin_check_contents", "show_player_panel"))
+	for(var/id in list("make_sound", "modify_robot", "machine_access_check", "modify_event_collector"))
+		var/datum/admin_verb/special = SSadmin_verbs.verb_by_id(id)
+		TEST_ASSERT(special?.target_picker() && !special.target_picker_accepts(person) && !special.target_picker_accepts(T), "[id] needs its specific target type.")
+		TEST_ASSERT_EQUAL(special.target_picker_accepts(item), id == "make_sound", "Only sound accepts any placed object.")
+	var/list/context_only = list("show_player_panel", "mark_datum", "tag_datum", "cmd_admin_check_player_logs", "resize", "cmd_admin_pm_context")
+	var/list/atoms = list("cmd_admin_delete", "debug_variables", "mark_datum", "tag_datum", "heat_show_links", "e1_list_activations", "dx_why_redrawn", "e2_explain_type", "e2_explain_interaction")
+	var/list/mobs = list("jumptomob", "show_player_panel", "show_traitor_panel", "cmd_admin_direct_narrate", "cmd_admin_pm_context")
+	var/list/living_only = list("Getmob", "cmd_admin_check_contents", "cmd_admin_check_player_logs", "resize", "admin_give_modifier", "trace_injury_mitigation", "cmd_admin_rejuvenate")
+	for(var/id in atoms + mobs + living_only + list("jumptoturf"))
 		var/datum/admin_verb/V = SSadmin_verbs.verb_by_id(id)
 		TEST_ASSERT(V && V.target_picker(), "[id] must register an explicit map binding.")
 		TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(id, NONE, flags), "[id] requires staff rights.")
 		TEST_ASSERT(!V.target_picker_accepts(null) && !V.target_picker_accepts(catcher) && !V.target_picker_accepts(nested), "[id] must ignore non-world targets.")
 		TEST_ASSERT(V.target_picker_accepts(person), "[id] should work on a living mob.")
-		if(id == "show_player_panel")
-			TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(id, R_EVERYTHING, flags), "Show Player Panel remains context-only.")
+		if(id in context_only)
+			TEST_ASSERT_NULL(SSadmin_verbs.browser_resolve(id, R_EVERYTHING, flags), "[id] remains context-only.")
 		else
 			TEST_ASSERT_EQUAL(SSadmin_verbs.browser_resolve(id, R_EVERYTHING, flags), V, "[id] must resolve to the original singleton.")
 		switch(id)
@@ -177,9 +198,9 @@ ADMIN_VERB(avb_test_verb, R_SERVER, "FluffStation Browser Test Verb", "Unit test
 				TEST_ASSERT_EQUAL(V.name, "Teleport To", "The staff label describes the jump.")
 				TEST_ASSERT_EQUAL(V.target_argument(item), T, "Picking an object must jump to the turf underneath.")
 				TEST_ASSERT_EQUAL(V.target_argument(T), T, "Picking a turf must keep it.")
-			if("cmd_admin_delete", "debug_variables")
+			if("cmd_admin_delete", "debug_variables", "mark_datum", "tag_datum", "heat_show_links", "e1_list_activations", "dx_why_redrawn", "e2_explain_type", "e2_explain_interaction")
 				TEST_ASSERT_EQUAL(V.target_argument(item), item, "[id] must not select the underlying turf instead.")
 				TEST_ASSERT_EQUAL(V.target_argument(T), T, "[id] accepts a turf.")
 			else
 				TEST_ASSERT(!V.target_picker_accepts(item) && !V.target_picker_accepts(T), "[id] only takes mobs.")
-				TEST_ASSERT_EQUAL(V.target_picker_accepts(ghost), id == "jumptomob" || id == "show_player_panel", "[id] must respect living-only bindings.")
+				TEST_ASSERT_EQUAL(V.target_picker_accepts(ghost), (id in mobs), "[id] must respect living-only bindings.")

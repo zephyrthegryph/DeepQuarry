@@ -19,11 +19,11 @@
 	w_class = ITEMSIZE_HUGE
 
 /// The crowbar asks where to mount a loose telescreen; a mounted one comes off at once.
-/obj/item/modular_computer/telescreen/proc/telescreen_loose(datum/act/op/A)
+/obj/item/modular_computer/telescreen/proc/telescreen_loose(datum/act/op/A) as num
 	return !anchored
 
 /// A mounted telescreen is taken down; a loose one is mounted where the answer says.
-/obj/item/modular_computer/telescreen/proc/crowbar_used(datum/act/op/A)
+/obj/item/modular_computer/telescreen/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(anchored)
 		shutdown_computer()

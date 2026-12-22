@@ -13,13 +13,13 @@
 /datum/body_effect/feysight/on_start(mob/living/L)
 	L.see_invisible = 60
 	L.set_see_invisible_default(60)
-	hud_of(L)?.vis_enabled += VIS_GHOSTS
+	hud_of(L)?.set_visibility_channel(VIS_GHOSTS, TRUE)
 	L.recalculate_vis()
 
-/datum/body_effect/feysight/on_end(mob/living/L, expired)
+/datum/body_effect/feysight/on_end(mob/living/L, expired as num)
 	L.set_see_invisible_default(initial(L.see_invisible_default))
 	L.see_invisible = L.see_invisible_default
-	hud_of(L)?.vis_enabled -= VIS_GHOSTS
+	hud_of(L)?.set_visibility_channel(VIS_GHOSTS, FALSE)
 	L.recalculate_vis()
 
 /datum/body_effect/feysight/can_apply(mob/living/L)

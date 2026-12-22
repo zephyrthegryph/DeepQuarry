@@ -34,7 +34,7 @@ CAPABILITIES(/datum/lootpanel)
 	rel_set(src, nameof(owner), owner)
 
 // its searched contents are reset.
-/datum/lootpanel/on_destroy(force)
+/datum/lootpanel/on_destroy(force as num)
 	reset_contents()
 	..()
 
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/lootpanel)
 
 /datum/lootpanel/tgui_status(mob/user, datum/tgui_state/state)
 	// note: different from /tg/, we prohibit non-viewers from trying to update the window and close it automatically for them
-	if(!(user in viewers(source_turf())))
+	if(!(user in exterior_viewers(source_turf())))
 		return STATUS_CLOSE
 
 	if(user.incapacitated())
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/lootpanel)
 
 	return STATUS_INTERACTIVE
 
-/datum/lootpanel/proc/ui_act_refresh(datum/act/op/A)
+/datum/lootpanel/proc/ui_act_refresh(datum/act/op/A) as null
 	return populate_contents()
 
 /// The source_turf this refers to (a relation view: null once that is deleted).

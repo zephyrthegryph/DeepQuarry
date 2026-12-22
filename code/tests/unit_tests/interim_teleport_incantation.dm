@@ -3,7 +3,7 @@
 	run_invocations()
 	test_driver_end()
 
-/datum/unit_test/interim_teleport_incantation/proc/run_invocations()
+/datum/unit_test/interim_teleport_incantation/proc/run_invocations() as null
 	var/turf/floor = test_floor()
 	var/area/destination = get_area(floor)
 	TEST_ASSERT(destination && destination.name, "Real map floor supplies a named teleport destination")

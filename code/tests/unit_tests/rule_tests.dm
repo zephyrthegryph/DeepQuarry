@@ -33,7 +33,7 @@
 	transform = list(RULE_REMOVE)
 
 /// Run a heat frame and deliver its wakes, then let the scheduler step the world and dispatch.
-/proc/rx_flush()
+/proc/rx_flush() as null
 	SSsense.flush(0)
 	vg_world_run_steps(1)
 	native_system().drain()
@@ -41,7 +41,7 @@
 
 /// Flushes until `rule` has fired `count` times on `thing`, for at most
 /// `max_flushes` (a key wake can take a few reactor ticks under load).
-/proc/rx_flush_until(datum/thing, datum/rule/rule, count, max_flushes = 10)
+/proc/rx_flush_until(datum/thing, datum/rule/rule, count as num, max_flushes = 10 as num) as null
 	for(var/i in 1 to max_flushes)
 		rx_flush()
 		if(QDELETED(thing) || rule_fire_count(thing, rule) >= count)
@@ -58,12 +58,12 @@
 /// real sleep: the reactor's clock is world.time, fed by the scheduler's
 /// vg_world_step(tick) (world_watches.dm), and vg_world_run_steps() doesn't
 /// advance it, so rate models (a rule's hold_for) only move with real ticks.
-/proc/rx_test_advance(ds)
+/proc/rx_test_advance(ds as num) as null
 	sleep(ds)
 	rx_flush()
 
 /// Writes `value` into property `id` of `thing` through its base provider.
-/proc/rule_test_write(datum/thing, id, value)
+/proc/rule_test_write(datum/thing, id as text, value) as num
 	var/datum/property_registry/registry = property_registry()
 	var/datum/property_provider/provider = registry.base_provider(thing.type, id)
 	return provider ? provider.test_write(thing, value) : FALSE
@@ -73,7 +73,7 @@
 /// otherwise). QDELETED or unreadable counts as not quiet, so a caller that's
 /// growing its offset keeps trying rather than declaring victory on a
 /// destroyed object.
-/proc/rule_value_is_quiet(datum/thing, id, level, direction)
+/proc/rule_value_is_quiet(datum/thing, id as text, level as num, direction as num) as num
 	if(QDELETED(thing))
 		return FALSE
 	var/value = PROPERTY(thing, id)
@@ -165,7 +165,7 @@
 	TEST_ASSERT(declared > 0, "some thresholds are declared")
 	TEST_ASSERT_EQUAL(passed, declared, "every declared threshold passes its generated test")
 
-/datum/unit_test/rule_thresholds/proc/run_case(datum/rule/rule, root, datum/rule_trigger/trigger)
+/datum/unit_test/rule_thresholds/proc/run_case(datum/rule/rule, root, datum/rule_trigger/trigger) as num
 	// Fresh log per case: a deleted object's ref can be reused by the next one.
 	GLOB.rule_fire_log.Cut()
 	var/atom/thing
@@ -195,7 +195,7 @@
 		// Whatever the case's threshold left behind (salvage, sparks, ash, fire).
 		own_turf_contents(floor)
 
-/datum/unit_test/rule_thresholds/proc/check_case(datum/rule/rule, root, datum/rule_trigger/trigger, atom/thing)
+/datum/unit_test/rule_thresholds/proc/check_case(datum/rule/rule, root, datum/rule_trigger/trigger, atom/thing) as num
 	var/label = "[rule.type] on [root]: [trigger.describe()]"
 	// A rule that deletes its object (melting) leaves handle_of() null for it, so the count is read through the token taken while it lived.
 	var/token = handle_of(thing)
@@ -277,7 +277,7 @@
 /// to root is the same cost every time the same (rule, root) pair recurs --
 /// which rule_thresholds does constantly, since many rules share a root
 /// like /obj or /atom/movable.
-/proc/rule_declaring_types(datum/rule/rule, root)
+/proc/rule_declaring_types(datum/rule/rule, root) /*returns: list(path)*/
 	var/static/list/cache = list()
 	var/list/by_root = cache[rule.type]
 	if(!by_root)
@@ -469,7 +469,7 @@
 	for(var/obj/item/stack/rods/R in turf_contents_of_type(T, /obj/item/stack/rods))
 		qdel(R)
 
-/datum/unit_test/rule_grille_parity/proc/count_rods(turf/T)
+/datum/unit_test/rule_grille_parity/proc/count_rods(turf/T) as num
 	. = 0
 	for(var/obj/item/stack/rods/R in turf_contents_of_type(T, /obj/item/stack/rods))
 		. += R.get_amount()

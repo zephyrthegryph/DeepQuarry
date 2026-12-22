@@ -72,7 +72,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 	pass_flags = PASSTABLE | PASSGRILLE
 
 /// The disease it carries hardens it: its resistance adds to its endurance and its bite (derives(), once its disease exists).
-/mob/living/simple_mob/vore/aggressive/macrophage/proc/hardened_by_disease(target)
+/mob/living/simple_mob/vore/aggressive/macrophage/proc/hardened_by_disease(target) as num
 	var/datum/affliction/contagion/engineered/disease = base_disease
 	var/resistance = istype(disease) ? disease.resistance : 0
 	switch(target)
@@ -83,7 +83,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 		if("melee_damage_upper")
 			return initial(melee_damage_upper) + max(0, resistance)
 
-/mob/living/simple_mob/vore/aggressive/macrophage/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE)
+/mob/living/simple_mob/vore/aggressive/macrophage/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE as num)
 	. = ..()
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., base_disease)
 	// Still no idea why extrapolator == src, but I'll leave this for later if I find out.
@@ -93,8 +93,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 	perform_op(user, src, "extrapolate", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("extrapolator" = extrapolator))
 	EXTRAPOLATOR_ACT_SET(., EXTRAPOLATOR_ACT_PRIORITY_SPECIAL)
 
-/mob/living/simple_mob/vore/aggressive/macrophage/proc/extrapolator_act_macrophage_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/simple_mob/vore/aggressive/macrophage/proc/extrapolator_act_macrophage_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/obj/item/extrapolator/extrapolator = A.arg("extrapolator")
 	if(QDELETED(extrapolator))
 		return
@@ -108,7 +108,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 /mob/living/simple_mob/vore/aggressive/macrophage/var/deathwatch = FALSE as num
 
 /// Every 3 minutes while deathwatch is set (its every() in the type's CAPABILITIES).
-/mob/living/simple_mob/vore/aggressive/macrophage/proc/deathcheck(datum/act/A)
+/mob/living/simple_mob/vore/aggressive/macrophage/proc/deathcheck(datum/act/A) as null
 	if(locate_in_list(vore_selected_of(src), /mob/living/carbon/human))
 		return
 	set_deathwatch(FALSE)
@@ -119,7 +119,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 		var/mob/living/carbon/human/H = A
 		H.expose_contagion(base_disease)
 /*
-/mob/living/simple_mob/vore/aggressive/macrophage/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/aggressive/macrophage/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	ai_busy_begin()
 	do_windup_animation(A, 20)
@@ -150,7 +150,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/macrophage)
 */
 /mob/living/simple_mob/vore/aggressive/macrophage
 
-/mob/living/simple_mob/vore/aggressive/macrophage/on_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/macrophage/on_death(gibbed as num)
 	..()
 	if(isbelly(loc))
 		var/obj/belly/belly = loc

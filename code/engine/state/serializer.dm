@@ -9,19 +9,19 @@
 
 /// Per-type schema, built from the first instance serialized and cached.
 /datum/state_schema
-	var/type_path
+	var/type_path //: path|null
 	/// Saved var names, in the order BYOND lists them.
-	var/list/saved_vars
+	var/list/saved_vars //: list(text)
 	/// var name -> codec path, from state_codecs().
-	var/list/codecs
+	var/list/codecs //: list(text = /proc|/datum)
 
-GLOBAL_LIST_EMPTY(state_schemas)
+GLOBAL_LIST_EMPTY(state_schemas) //: list(path = /datum/state_schema)
 
 /// Built-in vars of every datum; none is saved.
-GLOBAL_LIST_INIT(state_datum_builtin_vars, list("type", "parent_type", "vars", "tag"))
+GLOBAL_LIST_INIT(state_datum_builtin_vars, list("type", "parent_type", "vars", "tag")) //: list(text)
 
 /// Built-in vars of atoms. Only STATE_BUILTIN_SAVED of them are part of a schema.
-GLOBAL_LIST_INIT(state_builtin_vars, list(
+GLOBAL_LIST_INIT(state_builtin_vars, list( //: list(text)
 	"type", "parent_type", "vars", "tag", "loc", "locs", "x", "y", "z", "contents",
 	"verbs", "overlays", "underlays", "vis_contents", "vis_locs", "vis_flags", "appearance",
 	"appearance_flags", "filters", "particles", "transform", "render_source", "render_target",
@@ -36,7 +36,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 ))
 
 /// The names of the vars a datum's per_type() entries bind (engine/lifeforms/per_type.dm): derived from the type, not instance state.
-/proc/state_derived_vars(datum/D)
+/proc/state_derived_vars(datum/D) as /list /*returns: list(text)*/
 	var/datum/lifeform_plan/P = lifeform_plan_of(D)
 	if(!P?.per_types)
 		return null
@@ -45,15 +45,15 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		var/datum/entry/E = C.item
 		. += E.args["var"]
 
-/proc/state_schema_for(datum/D)
+/proc/state_schema_for(datum/D) as /datum/state_schema
 	var/datum/state_schema/schema = GLOB.state_schemas[D.type]
 	if(schema)
 		return schema
 	schema = new
 	schema.type_path = D.type
 	schema.saved_vars = list()
-	var/static/list/builtin_saved = STATE_BUILTIN_SAVED
-	var/list/builtins = isatom(D) ? GLOB.state_builtin_vars : GLOB.state_datum_builtin_vars
+	var/static/list/builtin_saved /*: list(text) */ = STATE_BUILTIN_SAVED
+	var/list/builtins /*: list(text) */ = isatom(D) ? GLOB.state_builtin_vars : GLOB.state_datum_builtin_vars
 	// A per_type() var is derived: preinit binds the type's one shared table into every instance, so it is never saved (its values, like the
 	// radial images of a mask, have no codec and would be overwritten on materialize anyway).
 	var/list/derived = state_derived_vars(D)
@@ -64,10 +64,10 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 			continue
 		if(!D.saved_var_by_name(name))
 			continue
-		schema.saved_vars += name
+		LAZYADD(schema.saved_vars, name)
 	// Capability bits moved out of atom vars; retain the original saved key and blob format.
 	if(isatom(D))
-		schema.saved_vars += OP_KEY_CAP_STATE
+		LAZYADD(schema.saved_vars, OP_KEY_CAP_STATE)
 	schema.codecs = D.state_codecs()
 	GLOB.state_schemas[D.type] = schema
 	return schema
@@ -77,7 +77,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 /// same precision a blob keeps through JSON). Rounding them here first would round twice,
 /// so a value near a digit boundary (1.7266451 -> 1.726645 -> "1.72664") would canonicalize
 /// differently from its own JSON round trip ("1.72665").
-/proc/state_canonicalize(value)
+/proc/state_canonicalize(value /*: json */) /*returns: json*/
 	if(!islist(value))
 		return value
 	var/list/L = value
@@ -86,7 +86,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		for(var/item in L)
 			. += list(state_canonicalize(item))
 		return .
-	var/list/keys = list()
+	var/list/keys /*: list(text) */ = list()
 	for(var/key in L)
 		keys += "[key]"
 	sortTim(keys, GLOBAL_PROC_REF(cmp_text_asc))
@@ -95,7 +95,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		.[key] = state_canonicalize(L[key])
 
 /// TRUE if the list has at least one non-number key with an associated value.
-/proc/state_list_is_assoc(list/L)
+/proc/state_list_is_assoc(list/L /*: nested(num|text|path|/datum|/file|/icon|null) */) as num
 	for(var/key in L)
 		if(isnum(key))
 			continue
@@ -106,26 +106,26 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 /datum/state_context
 	var/flags = NONE as num
 	/// Reasons the call failed; null when it succeeded.
-	var/list/errors
+	var/list/errors //: list(text)
 	/// Serialize: the datum's handle -> child ID for every atom in the subtree.
-	var/alist/ids
+	var/alist/ids //: alist(num|text = text)
 	/// Materialize: child ID -> the atom's handle.
-	var/list/by_id
+	var/list/by_id //: list(text = null|num|text)
 	/// Materialize: list(target, blob) pairs whose vars are applied once the tree exists.
-	var/list/pending
+	var/list/pending //: list(list(json|path|/datum))
 
 /datum/state_context/New(flags as num)
 	..()
 	src.flags = flags
 
-/datum/state_context/proc/refuse(reason)
+/datum/state_context/proc/refuse(reason as text) as null
 	LAZYADD(errors, reason)
 
 // ---------------------------------------------------------------------------
 // Serialize
 // ---------------------------------------------------------------------------
 
-/datum/state_context/proc/serialize_root(datum/D)
+/datum/state_context/proc/serialize_root(datum/D) as /list /*returns: record(vars = list(text = json)|null, * = json)*/
 	if(!istype(D) || QDELETED(D))
 		refuse("[D] is not a live datum")
 		return null
@@ -137,7 +137,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	if(errors)
 		return null
 
-/datum/state_context/proc/assign_ids(atom/A, prefix)
+/datum/state_context/proc/assign_ids(atom/A, prefix as text) as null
 	var/index = 0
 	for(var/atom/movable/child as anything in state_children(A))
 		index++
@@ -146,7 +146,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		assign_ids(child, id)
 
 /// Serializes one datum: type, version, delta, and (per flags) contents.
-/datum/state_context/proc/serialize_datum(datum/D, flags)
+/datum/state_context/proc/serialize_datum(datum/D, flags as num) as /list /*returns: record(vars = list(text = json)|null, * = json)*/
 	if(ismob(D))
 		refuse("[D.type] is a mob; mobs stay real")
 		return null
@@ -187,7 +187,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		blob[STATE_KEY_CONTENTS] = children
 	return errors ? null : blob
 
-/datum/state_context/proc/encode_delta(datum/D, datum/state_schema/schema)
+/datum/state_context/proc/encode_delta(datum/D, datum/state_schema/schema) as /list /*returns: list(text = json)*/
 	var/list/delta = list()
 	var/list/excluded = D.state_exclude()
 	var/list/variant = D.state_variant_baseline()
@@ -224,8 +224,12 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	return delta
 
 /// Encodes one value. `where` names the var for error messages.
-/datum/state_context/proc/encode_value(value, where)
-	if(isnull(value) || isnum(value) || istext(value))
+/datum/state_context/proc/encode_value(value /*: json|path|/datum|/file|/icon */, where as text) /*returns: json*/
+	if(isnull(value))
+		return null
+	if(isnum(value))
+		return value
+	if(istext(value))
 		return value
 	if(ispath(value))
 		return list(STATE_WRAP_PATH = "[value]")
@@ -248,7 +252,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 		var/value_handle = ids && handle_of(value)
 		if(value_handle && (value_handle in ids))
 			return list(STATE_WRAP_CHILD = ids[value_handle])
-		var/list/registry = state_registry_id(value)
+		var/list/registry /*: list(text) */ = state_registry_id(value)
 		if(registry)
 			return list(STATE_WRAP_REGISTRY = registry)
 		var/datum/ref = value
@@ -257,7 +261,7 @@ GLOBAL_LIST_INIT(state_builtin_vars, list(
 	refuse("[where] holds [value], which cannot be encoded")
 	return null
 
-/datum/state_context/proc/encode_list(list/L, where)
+/datum/state_context/proc/encode_list(list/L /*: nested(num|text|path|/datum|/file|/icon|null) */, where as text) as /list /*returns: list(json)|list(text = json)*/
 	if(!state_list_is_assoc(L))
 		. = list()
 		for(var/item in L)
@@ -285,16 +289,16 @@ GLOBAL_DATUM(state_registry_adapter, /datum/state_registry_adapter)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /datum/state_registry_adapter
 
-/datum/state_registry_adapter/proc/identity(datum/D)
+/datum/state_registry_adapter/proc/identity(datum/D) as /list /*returns: list(text)*/
 	return null
 
-/datum/state_registry_adapter/proc/lookup(list/registry)
+/datum/state_registry_adapter/proc/lookup(list/registry) as /datum
 	return null
 
-/proc/state_registry_id(datum/D)
+/proc/state_registry_id(datum/D) as /list /*returns: list(text)*/
 	return state_registry_adapter().identity(D)
 
-/proc/state_registry_lookup(list/registry)
+/proc/state_registry_lookup(list/registry) as /datum
 	return state_registry_adapter().lookup(registry)
 
 // ---------------------------------------------------------------------------
@@ -303,7 +307,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 
 /// Upgrades a blob in place to the current format and its type's current
 /// version. Returns the (possibly new) type path, or null to drop the blob.
-/datum/state_context/proc/migrate_blob(list/blob)
+/datum/state_context/proc/migrate_blob(list/blob /*: list(text = json) */) /*returns: path|null*/
 	if(!islist(blob) || !blob[STATE_KEY_TYPE])
 		refuse("blob has no type")
 		return null
@@ -318,6 +322,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		blob[STATE_KEY_VARS] = flat
 		blob[STATE_KEY_VERSION] = STATE_VERSION_LEGACY
 	var/type_text = blob[STATE_KEY_TYPE]
+	if(!istext(type_text))
+		refuse("blob type must be a text path")
+		return null
 	var/path
 	if(type_text in GLOB.state_type_migrations)
 		path = GLOB.state_type_migrations[type_text]
@@ -331,7 +338,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	return path
 
-/datum/state_context/proc/materialize_root(list/blob, loc) as /datum
+/datum/state_context/proc/materialize_root(list/blob /*: list(text = json) */, loc /*: /atom */) as /datum
 	by_id = list()
 	pending = list()
 	var/datum/D = create_tree(blob, loc, "")
@@ -343,7 +350,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		return null
 	return D
 
-/datum/state_context/proc/apply_root(datum/D, list/blob)
+/datum/state_context/proc/apply_root(datum/D, list/blob /*: list(text = json) */) as num
 	by_id = list()
 	pending = list()
 	var/path = migrate_blob(blob)
@@ -353,33 +360,33 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 		refuse("blob is a [path], target is a [D.type]")
 		return FALSE
 	by_id[""] = handle_of(D)
-	pending += list(list(D, blob))
+	LAZYADD(pending, list(list(D, blob)))
 	if(isatom(D))
 		create_children(D, blob, "")
 	finish_tree()
 	return !errors
 
 /// Creates the object for `blob` and, recursively, its contents. Vars are applied later.
-/datum/state_context/proc/create_tree(list/blob, loc, id) as /datum
+/datum/state_context/proc/create_tree(list/blob /*: list(text = json) */, loc /*: /atom */, id as text) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
 	var/datum/D = ispath(path, /atom) ? new path(loc) : new path
 	by_id[id] = handle_of(D)
-	pending += list(list(D, blob))
+	LAZYADD(pending, list(list(D, blob)))
 	if(isatom(D))
 		create_children(D, blob, id)
 	return D
 
 /// Replaces the atom's current contents (made by Initialize) with the blob's.
-/datum/state_context/proc/create_children(atom/A, list/blob, id)
+/datum/state_context/proc/create_children(atom/A, list/blob /*: list(text = json) */, id as text) as null
 	if(!(flags & STATE_CONTENTS) || !islist(blob[STATE_KEY_CONTENTS]))
 		return
 	// Deleting a removed thing can spill its own contents into A (a uniform's
 	// an owns_many() relation drops its attached tie), so repeat until nothing
 	// Initialize made is left; the blob's children are not created yet.
-	var/list/removed = list()
-	var/list/batch
+	var/list/removed /*: list(/atom/movable) */ = list()
+	var/list/batch /*: list(/atom/movable) */
 	do
 		batch = list()
 		for(var/atom/movable/existing as anything in contents_of(A))
@@ -411,7 +418,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 				refuse("[A.type] has no slot [slot]")
 
 /// Applies vars (and legacy component blobs) everywhere, then runs state_post_apply() children first.
-/datum/state_context/proc/finish_tree()
+/datum/state_context/proc/finish_tree() as null
 	for(var/list/entry as anything in pending)
 		apply_vars(entry[1], entry[2])
 		if(flags & STATE_COMPONENTS)
@@ -423,7 +430,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 
 /// Resets D.name to `default` through the ownership accessors when the var has an ownership kind.
 /// FALSE when it has none (a plain scalar the caller resets itself).
-/proc/state_reset_owned_var(datum/D, name, default)
+/proc/state_reset_owned_var(datum/D, name as text, default) as num
 	var/list/entry = own_table_of(D).entries[name]
 	switch(entry?[OWNE_KIND])
 		if(OWNK_OWN)
@@ -438,7 +445,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			return FALSE
 	return TRUE
 
-/datum/state_context/proc/apply_vars(datum/D, list/blob)
+/datum/state_context/proc/apply_vars(datum/D, list/blob /*: list(text = json) */) as null
 	var/list/saved = blob[STATE_KEY_VARS] || list()
 	var/from_version = blob[STATE_KEY_VERSION]
 	if(isnull(from_version))
@@ -479,7 +486,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 			continue
 		if(isatom(D) && name == OP_KEY_CAP_STATE)
 			var/atom/holder = D
-			capability_runtime(holder).bits = decode_value(saved[name])
+			var/datum/capability_runtime/runtime = capability_runtime(holder)
+			if(!runtime.set_var_by_name(nameof(/datum/capability_runtime::bits), decode_value(saved[name])))
+				refuse("[D.type].[name]: the saved value does not fit the capability flags")
 			continue
 		var/codec_path = schema.codecs[name] || state_ownership_decode_codec(D, name, saved[name])
 		if(codec_path)
@@ -501,7 +510,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /// Blobs written before components went away carried per-instance component
 /// state (STATE_KEY_COMPONENTS). Their saved vars now live on the holder itself
 /// (GLOB.state_legacy_component_vars); anything else is refused.
-/datum/state_context/proc/apply_legacy_components(datum/D, list/blob)
+/datum/state_context/proc/apply_legacy_components(datum/D, list/blob /*: list(text = json) */) as null
 	for(var/list/component_blob as anything in blob[STATE_KEY_COMPONENTS])
 		var/component_type = component_blob[STATE_KEY_TYPE]
 		var/list/var_map = GLOB.state_legacy_component_vars[component_type]
@@ -524,7 +533,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 
 /// The ownership codec for a saved value with no codec of its own: from the var's declaration,
 /// or from the shape the ownership codecs write (state_ownership_codec()).
-/proc/state_ownership_decode_codec(datum/D, var_name, encoded)
+/proc/state_ownership_decode_codec(datum/D, var_name as text, encoded) /*returns: path*/
 	var/list/entry = own_table_of(D).entries[var_name]
 	switch(entry?[OWNE_KIND])
 		if(OWNK_OWN)
@@ -545,14 +554,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	return null
 
 /// Applies a nested blob onto an existing datum (the owned codec reusing a child).
-/datum/state_context/proc/apply_datum(datum/D, list/blob)
+/datum/state_context/proc/apply_datum(datum/D, list/blob /*: list(text = json) */) as null
 	if(!migrate_blob(blob))
 		return
 	apply_vars(D, blob)
 	D.state_post_apply(blob, NONE)
 
 /// A datum from a nested blob (the owned codec): new, then its vars.
-/datum/state_context/proc/materialize_datum(list/blob) as /datum
+/datum/state_context/proc/materialize_datum(list/blob /*: list(text = json) */) as /datum
 	var/path = migrate_blob(blob)
 	if(!path)
 		return null
@@ -561,7 +570,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 	D.state_post_apply(blob, NONE)
 	return D
 
-/datum/state_context/proc/decode_value(value)
+/datum/state_context/proc/decode_value(value /*: json */) /*returns: json|path|/datum|/file|/icon*/
 	if(!islist(value))
 		return value
 	var/list/L = value
@@ -610,7 +619,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_registry_adapter)
 /// Children in child-ID order. A holder with slots numbers them in its
 /// ledger's order (slots in declaration order, each in insertion order), so a
 /// child's ID doesn't depend on unrelated contents order.
-/proc/state_children(atom/A)
+/proc/state_children(atom/A) as /list /*returns: list(/atom|num)*/
 	// Peek only: a holder that was never used still has no ledger, and reading
 	// its children for serialization must not be what creates one.
 	var/datum/ledger/L = ledger_peek(A)

@@ -12,7 +12,7 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 	setup(PROC_REF(spawn_platform))
 
 /// The platform it marks (setup()).
-/obj/effect/landmark/robot_platform/proc/spawn_platform()
+/obj/effect/landmark/robot_platform/proc/spawn_platform() as null
 	if(platform_type)
 		new platform_type(get_turf(src))
 
@@ -44,16 +44,16 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 	var/obj/item/cell/recharging
 
 	/// Cargo in our contents.
-	var/list/stored_atoms
+	var/list/stored_atoms //: list(/atom/movable)
 	var/max_stored_atoms = 1 as num
-	var/static/list/can_store_types = list(
+	var/static/list/can_store_types = list( //: list(path)
 		/mob/living,
 		/obj/item,
 		/obj/structure,
 		/obj/machinery
 	)
 	// Currently set to prevent tonks hauling a deliaminating SM into the middle of the station.
-	var/static/list/cannot_store_types = list(
+	var/static/list/cannot_store_types = list( //: list(path)
 		/obj/machinery/power/supermatter
 	)
 
@@ -61,13 +61,13 @@ CAPABILITIES(/obj/effect/landmark/robot_platform)
 	. = ..()
 	has_had_player = TRUE
 
-/mob/living/silicon/robot/platform/SetName(pickedName)
+/mob/living/silicon/robot/platform/SetName(pickedName as text)
 	. = ..()
 	if(mind)
 		mind.name = real_name
 
 /// A platform waits inactive until someone takes it over (setup()).
-/mob/living/silicon/robot/platform/proc/go_inactive()
+/mob/living/silicon/robot/platform/proc/go_inactive() as null
 	SetName("inactive [initial(name)]")
 
 /// Platforms carry heavier armour plating (the ROBOT_SLOT_ARMOUR entry).
@@ -84,7 +84,7 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 ))
 
 // Stored atoms and the recharging cell drop out.
-/mob/living/silicon/robot/platform/on_destroy(force)
+/mob/living/silicon/robot/platform/on_destroy(force as num)
 	revoke(src, platform_cargo(), src)
 	for(var/atom/movable/drop_atom as anything in stored_atoms?.Copy())
 		if(!QDELETED(drop_atom) && drop_atom.loc == src)
@@ -94,7 +94,7 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 		recharging_atom.dropInto(loc)
 	..()
 
-/mob/living/silicon/robot/platform/examine(mob/user, distance)
+/mob/living/silicon/robot/platform/examine(mob/user, distance as num)
 	. = ..()
 	if(distance <= 3)
 
@@ -109,7 +109,7 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 			. += "Its recharging port is empty."
 
 		if(length(stored_atoms))
-			var/list/atom_names = list()
+			var/list/atom_names /*: list(text) */ = list()
 			for(var/atom/movable/AM as anything in stored_atoms)
 				atom_names += "\a [AM]"
 			if(length(atom_names))
@@ -125,7 +125,7 @@ TYPE_TABLE(/mob/living/silicon/robot/platform, robot_component_types, list( \
 	if(!module && ispath(platform_module_type, /obj/item/robot_module))
 		rel_set(src, nameof(module), new platform_module_type(src))
 
-/mob/living/silicon/robot/platform/module_reset(notify = TRUE)
+/mob/living/silicon/robot/platform/module_reset(notify = TRUE as num)
 	return FALSE
 
 /// Solar top-up and the cargo recharging port, through the power ledger.

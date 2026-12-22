@@ -49,7 +49,7 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 	if(istype(current_account(), /datum/computer_file/data/email_account))
 		data["current_account"] = current_account().login
 		data["cur_suspended"] = current_account().suspended
-		var/list/all_messages = list()
+		var/list/all_messages /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/computer_file/data/email_message/message in (current_account().inbox | current_account().spam | current_account().deleted))
 			all_messages.Add(list(list(
 				"title" = message.title,
@@ -59,7 +59,7 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 			)))
 		data["messages"] = all_messages
 
-	var/list/all_accounts = list()
+	var/list/all_accounts /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/computer_file/data/email_account/account in GLOB.ntnet_global.email_accounts)
 		if(!account.can_login)
 			continue
@@ -72,12 +72,12 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 	return data
 
 /// Requirement on every button: the user's ID has network access (silent, as the old guard was).
-/datum/computer_file/program/email_administration/proc/network_admin_access(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/network_admin_access(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user?.GetIdCard()
 	return (istype(I) && (ACCESS_NETWORK in I.GetAccess())) ? null : /datum/msg/req_silent
 
-/datum/computer_file/program/email_administration/proc/ui_act_back(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/ui_act_back(datum/act/op/A) as num
 	if(error)
 		set_error("")
 	else if(current_message())
@@ -86,7 +86,7 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 		rel_clear(src, nameof(src.current_account))
 	return TRUE
 
-/datum/computer_file/program/email_administration/proc/ui_act_ban(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/ui_act_ban(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user.GetIdCard()
 	if(!current_account())
@@ -97,27 +97,27 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 	set_error("Account [current_account().login] has been [current_account().suspended ? "" : "un" ]suspended.")
 	return TRUE
 
-/datum/computer_file/program/email_administration/proc/has_account(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/has_account(datum/act/op/A) /*returns: path*/
 	return (!!current_account()) ? null : /datum/msg/req_silent
 
-/datum/computer_file/program/email_administration/proc/newpass_question(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/newpass_question(datum/act/op/A) as text
 	return "Enter new password for account [current_account()?.login]"
 
-/datum/computer_file/program/email_administration/proc/ui_act_changepass(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/ui_act_changepass(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user.GetIdCard()
 	if(!current_account())
 		return TRUE
 
-	var/datum/prompt/P = A.answer
-	var/newpass = P?.value
+	var/datum/request/P = A.answer
+	var/newpass = text_or_null(P?.value)
 	if(!newpass)
 		return TRUE
 	current_account().password = newpass
 	GLOB.ntnet_global.add_log_with_ids_check("EMAIL LOG: SA-EDIT Password for account [current_account().login] has been changed by SA [I.registered_name] ([I.assignment]).")
 	return TRUE
 
-/datum/computer_file/program/email_administration/proc/ui_act_viewmail(datum/act/op/A, viewmail)
+/datum/computer_file/program/email_administration/proc/ui_act_viewmail(datum/act/op/A, viewmail as text) as num
 	if(!current_account())
 		return TRUE
 
@@ -127,25 +127,25 @@ CAPABILITIES(/datum/computer_file/program/email_administration)
 			break
 	return TRUE
 
-/datum/computer_file/program/email_administration/proc/ui_act_viewaccount(datum/act/op/A, viewaccount)
+/datum/computer_file/program/email_administration/proc/ui_act_viewaccount(datum/act/op/A, viewaccount as text) as num
 	for(var/datum/computer_file/data/email_account/email_account in GLOB.ntnet_global.email_accounts)
 		if(handle_text(email_account.uid) == handle_text(viewaccount))
 			rel_set(src, nameof(src.current_account), email_account)
 			break
 	return TRUE
 
-/datum/computer_file/program/email_administration/proc/email_domains(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/email_domains(datum/act/op/A) as /list /*returns: list(text)*/
 	return using_map.usable_email_tlds
 
-/datum/computer_file/program/email_administration/proc/domain_chosen(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/domain_chosen(datum/act/op/A) as num
 	var/datum/prompt/P = A.step_answer("domain")
 	return !!P?.value
 
-/datum/computer_file/program/email_administration/proc/account_question(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/account_question(datum/act/op/A) as text
 	var/datum/prompt/P = A.step_answer("domain")
 	return "Pick account name (@[P?.value]):"
 
-/datum/computer_file/program/email_administration/proc/ui_act_newaccount(datum/act/op/A)
+/datum/computer_file/program/email_administration/proc/ui_act_newaccount(datum/act/op/A) as num
 	var/datum/prompt/domain_answer = A.step_answer("domain")
 	var/datum/prompt/login_answer = A.step_answer("login")
 	var/newdomain = domain_answer?.value

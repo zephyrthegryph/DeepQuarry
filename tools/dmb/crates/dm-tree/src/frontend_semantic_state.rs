@@ -7,6 +7,7 @@ use std::sync::Arc;
 pub struct RetainedSemanticTree {
     pub(super) declarations: super::declaration_state::RetainedDeclarations,
     entry: Option<Entry>,
+    shared_tree: Option<Arc<dm_session::ObservedArtifactLease<SharedGraph, (), (), ()>>>,
     callable_roster: Option<Arc<super::CallableRoster>>,
     normalization: crate::owner_normalization::RetainedNormalization,
     hits: u64,
@@ -61,6 +62,22 @@ pub trait StoredTrees: Send + Sync {
 }
 /// Remembered deltas; a consumer that last saw an older revision recomputes.
 const DELTA_LOG: usize = 64;
+/// Only source-neutral data can cross a checkout boundary. The lease is
+/// scoped by the engine owner and follows the current declaration roster.
+/// Each consumer builds occurrences from its own source and origins.
+pub(crate) struct SharedGraph {
+    leaves: crate::skeleton_roster::SkeletonRoster,
+    engine: Option<EngineSeed>,
+    tree: Arc<SemanticTree>,
+    symbols: Arc<dm_ir::SymbolTable>,
+    occurrence_index: Arc<crate::occurrence_index::TargetOccurrenceIndex>,
+}
+pub(crate) type GraphStore = dm_session::ObservedArtifactStore<SharedGraph, (), (), ()>;
+struct GraphInputs;
+impl dm_session::ObservationHost<(), (), ()> for GraphInputs {
+    fn answer(&self, _: &()) {}
+}
+
 struct Entry {
     index: crate::declaration_contributions::KeyedDeclarations,
     /// The authored skeleton leaves `index` was made from (the same rows), compared with the next request's leaf by leaf.
@@ -222,10 +239,37 @@ impl RetainedSemanticTree {
         engine: Option<&EngineSeed>,
         executor: &dm_exec::BuildExecutor,
     ) -> Option<Entry> {
-        let store = self.store.as_ref()?;
+        if self.shared_tree.is_none() && self.store.is_none() { return None; }
         let started = std::time::Instant::now();
         let _timer = dm_profile::detail_timer("tree.restore");
         let key = crate::tree_codec::key(skeletons, engine);
+        if let Some(lease) = &self.shared_tree {
+            // Key equality alone cannot admit a tree. Check rows and engine
+            // here, then run the same ordered symbol comparison as disk
+            // restoration before exposing anything to the current request.
+            if let Some(graph) = lease.visit_explained(
+                &key.to_le_bytes(), &GraphInputs, &mut |candidate| {
+                    candidate.leaves.same_rows(skeletons)
+                        && same_engine(candidate.engine.as_ref(), engine)
+                },
+            ).0 {
+                crate::change_set::record_outcome(format!(
+                    "frontend shared graph: candidate {key:032x}"
+                ));
+                return Some(Entry {
+                    index: Default::default(),
+                    leaves: skeletons.clone(),
+                    symbols: Arc::clone(&graph.symbols),
+                    symbol_catalog: None,
+                    engine: graph.engine.clone(),
+                    occurrence_index: Arc::clone(&graph.occurrence_index),
+                    tree: Arc::clone(&graph.tree),
+                    metadata_dependencies: None,
+                    restored: true,
+                });
+            }
+        }
+        let store = self.store.as_ref()?;
         let mut restored = None;
         let mut outcome = "no stored tree".to_string();
         store.load(key, &mut |bytes| match crate::tree_codec::decode(bytes, skeletons, executor) {
@@ -319,6 +363,30 @@ impl RetainedSemanticTree {
         }
         None
     }
+    /// Keep only the declaration lease alive if admission drops the source host.
+    /// This gives no authority to reuse a revision. Restore still compares the
+    /// engine, every skeleton and every ordered symbol against the new inputs.
+    pub fn graph_handoff(&self) -> Option<impl Send + Sync + use<>> {
+        self.entry.as_ref()?;
+        self.shared_tree.clone()
+    }
+
+    fn share_current(&self) {
+        let Some(lease) = &self.shared_tree else { return };
+        let Some(entry) = self.entry.as_ref() else {
+            lease.retain_current_keys(std::iter::empty());
+            return;
+        };
+        let key = crate::tree_codec::key(&entry.leaves, entry.engine.as_ref()).to_le_bytes();
+        lease.retain_current_keys([key.as_slice()]);
+        lease.insert_with(Arc::from(key.as_slice()), Vec::new(), 0, || SharedGraph {
+            leaves: entry.leaves.clone(),
+            engine: entry.engine.clone(),
+            tree: Arc::clone(&entry.tree),
+            symbols: Arc::clone(&entry.symbols),
+            occurrence_index: Arc::clone(&entry.occurrence_index),
+        });
+    }
     /// Stage the retained entry for the next process (`StoredTrees::store`) unless its declaration set is stored already.
     /// Every entry is staged, whichever path resolved it: a tree derived from a retained or restored predecessor (the update,
     /// splice and rebuild paths) is the tree a session holding those rows holds, and the stored patch base of those rows
@@ -328,6 +396,7 @@ impl RetainedSemanticTree {
     /// Slots of a derived tree may differ from a fresh build's (stable-slot splice); compile output does not depend on slots
     /// (`DMB_MEMBER_SLOT_SHUFFLE` proof), and the stored form keeps them, so a restore is the session's own tree.
     fn store_entry(&mut self, path: &str) {
+        self.share_current();
         let (Some(store), Some(entry)) = (self.store.as_ref(), self.entry.as_ref()) else {
             return;
         };
@@ -662,12 +731,14 @@ impl RetainedSemanticTree {
             declarations: super::declaration_state::RetainedDeclarations::with_shared_authored(
                 Arc::clone(&owner),
             ),
+            shared_tree: Some(Arc::new(owner.graphs.lease())),
             normalization: crate::owner_normalization::RetainedNormalization::with_shared(owner),
             ..Self::default()
         }
     }
     pub fn clear(&mut self) {
         self.entry = None;
+        self.share_current();
         self.callable_roster = None;
         self.normalization = self.normalization.fresh();
         self.declarations.clear();
@@ -804,6 +875,7 @@ impl RetainedSemanticTree {
             self.hits += 1;
             let restored = entry.restored;
             if restored {
+                if built_without_predecessor { self.share_current(); }
                 self.restored += 1;
                 self.stored_identities.insert(entry.tree.identity);
             }
@@ -1176,6 +1248,7 @@ impl RetainedSemanticTree {
             }
         });
         self.entry = next_entry;
+        if self.entry.is_none() { self.share_current(); }
         if self.entry.is_some() {
             self.store_entry(if built_without_predecessor && !hinted_predecessor { "built" } else { "rebuilt from a predecessor" });
         }

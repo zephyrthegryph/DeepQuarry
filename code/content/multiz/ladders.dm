@@ -7,17 +7,17 @@
 	opacity = 0
 	anchored = TRUE
 
-	var/allowed_directions = DOWN
+	var/allowed_directions = DOWN as num|null
 	var/obj/structure/ladder/target_up
 	var/obj/structure/ladder/target_down
 
 	var/climb_time = 2 SECONDS as num
 
-/obj/structure/ladder/proc/init_connect(datum/act/timer/A)
+/obj/structure/ladder/proc/init_connect(datum/act/timer/A) as null
 	attempt_connection()
 
 
-/obj/structure/ladder/proc/attempt_connection()
+/obj/structure/ladder/proc/attempt_connection() as null
 	// The DOWN-allowing ladder links to the UP-allowing one below, wiring BOTH ends:
 	// our own target_down AND, reciprocally, the lower ladder's target_up. The reciprocal
 	// assignment had been dropped in a past refactor (the removed "legacy .target" line),
@@ -25,6 +25,8 @@
 	// game-wide and the ladder map test failed on the first UP ladder it checked.
 	if(allowed_directions & DOWN) //we only want to do the top one, as it will initialize the ones before it.
 		for(var/obj/structure/ladder/L in GetBelow(src))
+			if(istype(L, /obj/structure/ladder/expedition))
+				continue
 			if(L.allowed_directions & UP)
 				rel_set(src, nameof(target_down), L)
 				break
@@ -48,10 +50,10 @@ CAPABILITIES(/obj/structure/ladder)
 	else
 		return ..()
 
-/obj/structure/ladder/proc/deconstruct_begins(datum/act/op/A)
+/obj/structure/ladder/proc/deconstruct_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to deconstruct %T%.", "%U% starts to deconstruct %T%.", "You hear welding")
 
-/obj/structure/ladder/proc/deconstruct_done(datum/act/op/A)
+/obj/structure/ladder/proc/deconstruct_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/structure/ladder_assembly/LA
 	to_chat(user, "You deconstruct \the [src].")
@@ -74,7 +76,7 @@ CAPABILITIES(/obj/structure/ladder)
 	return OP_OK
 
 /// Old attack_hand.
-/obj/structure/ladder/proc/interaction_hand(datum/act/op/A)
+/obj/structure/ladder/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!M.may_climb_ladders(src))
 		return OP_OK
@@ -90,7 +92,7 @@ CAPABILITIES(/obj/structure/ladder)
 	return OP_OK
 
 /// Old attack_ghost: drift up or down the ladder. Never fell through to the default.
-/obj/structure/ladder/proc/ladder_ghost_climb(datum/act/op/A)
+/obj/structure/ladder/proc/ladder_ghost_climb(datum/act/op/A) as num
 	var/mob/M = A.actor
 	var/target_ladder = getTargetLadder(M, A.step_value("direction"))
 	if(target_ladder)
@@ -98,13 +100,13 @@ CAPABILITIES(/obj/structure/ladder)
 	return OP_OK
 
 /// Whether both of the ladder's ends that exist are standing on turfs.
-/obj/structure/ladder/proc/ladder_complete()
+/obj/structure/ladder/proc/ladder_complete() as num
 	if((!target_up && !target_down) || (target_up && !istype(target_up.loc, /turf) || (target_down && !istype(target_down.loc,/turf))))
 		return FALSE
 	return TRUE
 
 /// The ladder to climb to, given the answer to the up-or-down question (null when it was not asked).
-/obj/structure/ladder/proc/getTargetLadder(mob/M, direction)
+/obj/structure/ladder/proc/getTargetLadder(mob/M, direction as text|null) as /obj/structure/ladder
 	if(!ladder_complete())
 		to_chat(M, span_notice("\The [src] is incomplete and can't be climbed."))
 		return
@@ -124,24 +126,24 @@ CAPABILITIES(/obj/structure/ladder)
 		return target_down || target_up
 
 /// Why this mob cannot climb the ladder now, or null.
-/mob/proc/climb_refusal(ladder)
+/mob/proc/climb_refusal(ladder /*: /obj/structure/ladder */) as text
 	if(!Adjacent(ladder))
 		return "You need to be next to \the [ladder] to start climbing."
 	if(incapacitated())
 		return "You are physically unable to climb \the [ladder]."
 	return null
 
-/mob/observer/dead/climb_refusal(ladder)
+/mob/observer/dead/climb_refusal(ladder /*: /obj/structure/ladder */)
 	return null
 
-/mob/proc/may_climb_ladders(ladder)
+/mob/proc/may_climb_ladders(ladder /*: /obj/structure/ladder */) as num
 	var/why = climb_refusal(ladder)
 	if(why)
 		to_chat(src, span_warning(why))
 		return FALSE
 	return TRUE
 
-/obj/structure/ladder/proc/climbLadder(mob/M, obj/target_ladder)
+/obj/structure/ladder/proc/climbLadder(mob/M, obj/target_ladder) as num
 	var/direction = (target_ladder == target_up ? "up" : "down")
 	act_message(M, src, MSG_SELF(span_info("You begin climbing [direction] %T%!")), \
 		MSG_OTHERS(span_infoplain(span_bold("%U%") + " begins climbing [direction] %T%!")), \
@@ -158,10 +160,10 @@ CAPABILITIES(/obj/structure/ladder)
 	return FALSE
 
 /// How long the climb takes: the ladder's time scaled by the climber's species.
-/obj/structure/ladder/proc/ladder_climb_time(datum/act/op/A)
+/obj/structure/ladder/proc/ladder_climb_time(datum/act/op/A) as num
 	return A.arg("time")
 
-/obj/structure/ladder/proc/climb_done(datum/act/op/A)
+/obj/structure/ladder/proc/climb_done(datum/act/op/A) as null
 	var/mob/M = A.actor
 	var/obj/target_ladder = A.arg("target_ladder")
 	if(QDELETED(target_ladder))
@@ -173,15 +175,15 @@ CAPABILITIES(/obj/structure/ladder)
 			return
 	M.forceMove(T) // Fixes adminspawned ladders
 
-/obj/structure/ladder/CanPass(obj/mover, turf/source, height, airflow)
+/obj/structure/ladder/CanPass(obj/mover, turf/source, height as num, airflow)
 	return airflow || !density
 
 /// Appearance reader: 1 when the ladder leads up.
-/obj/structure/ladder/proc/appearance_up()
+/obj/structure/ladder/proc/appearance_up() as num
 	return !!(allowed_directions & UP)
 
 /// Appearance reader: 1 when the ladder leads down.
-/obj/structure/ladder/proc/appearance_down()
+/obj/structure/ladder/proc/appearance_down() as num
 	return !!(allowed_directions & DOWN)
 
 /// The look (the draw sweep: from its template).

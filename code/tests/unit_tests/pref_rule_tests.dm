@@ -1,10 +1,10 @@
 // Rules on top of the settings (code/content/vore/prefs/pref_rule_eval.dm, pref_rule_store.dm).
 
 /// A rule row with the verdict and one condition.
-/proc/test_pref_rule(verdict, kind, arg = null, amount = 0, negate = FALSE)
+/proc/test_pref_rule(verdict as num, kind as text, arg = null, amount = 0 as num, negate = FALSE as num) as /list
 	return list(PRK_VERDICT = verdict, PRK_CONDITIONS = list(list(PRK_KIND = kind, PRK_NEGATE = negate ? 1 : 0, PRK_ARG = arg, PRK_AMOUNT = amount)))
 
-/datum/unit_test/proc/rule_pair(actor_scale = 1.5)
+/datum/unit_test/proc/rule_pair(actor_scale = 1.5 as num) as /list
 	var/list/pair = vore_test_pair()
 	var/mob/living/carbon/human/actor = pair[1]
 	var/mob/living/carbon/human/owner = pair[2]

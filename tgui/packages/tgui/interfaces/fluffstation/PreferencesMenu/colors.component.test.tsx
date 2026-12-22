@@ -79,7 +79,12 @@ describe('ColorField popup', () => {
     open();
     fireEvent.click(screen.getByText('Custom'));
     fireEvent.click(applyButton());
-    expect(picked).toEqual(['#999999']);
+    expect(picked).toEqual([]);
+    fireEvent.input(screen.getByDisplayValue('#999999'), {
+      target: { value: '#123456' },
+    });
+    fireEvent.click(applyButton());
+    expect(picked).toEqual(['#123456']);
   });
 
   it('a palette slot opens the picker alone and its colour is editable', () => {
@@ -92,7 +97,12 @@ describe('ColorField popup', () => {
     open();
     expect(document.querySelectorAll('.slot-choice').length).toBe(0);
     fireEvent.click(applyButton());
-    expect(picked).toEqual(['#111111']);
+    expect(picked).toEqual([]);
+    fireEvent.input(screen.getByDisplayValue('#111111'), {
+      target: { value: '#123456' },
+    });
+    fireEvent.click(applyButton());
+    expect(picked).toEqual(['#123456']);
   });
 
   it('stays open while the pointer leaves the swatch for the popup, and closes on Escape or an outside press', async () => {
@@ -139,7 +149,9 @@ describe('ColorField glow slider', () => {
     expect(document.querySelector('.glow-slider')).toBeNull();
     cleanup();
     render(
-      wrap(<ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />),
+      wrap(
+        <ColorField color="#999999" glowKey="eyes_color" onPick={() => {}} />,
+      ),
     );
     open();
     expect(document.querySelector('.glow-slider')).not.toBeNull();
@@ -197,7 +209,9 @@ describe('ColorField glow of a palette slot', () => {
         />
       </ColorToolsContext.Provider>,
     );
-    expect(document.querySelector('.swatch')!.getAttribute('title') ?? '').not.toMatch(/glow/i);
+    expect(
+      document.querySelector('.swatch')!.getAttribute('title') ?? '',
+    ).not.toMatch(/glow/i);
     open();
     expect(document.querySelector('.glow-slider')).toBeNull();
     expect(screen.queryByText(/Glow \d+%/)).toBeNull();
@@ -235,12 +249,71 @@ describe('SliderBox ends', () => {
 
   it('commits the minimum when a drag that stopped short is released left of the bar', async () => {
     const commits: number[] = [];
-    render(<SliderBox serverValue={50} min={0} max={100} step={1} onCommit={(v) => commits.push(v)} />);
+    render(
+      <SliderBox
+        serverValue={50}
+        min={0}
+        max={100}
+        step={1}
+        onCommit={(v) => commits.push(v)}
+      />,
+    );
     const wrapper = document.querySelector('.Slider')!.parentElement!;
     wrapper.getBoundingClientRect = () =>
-      ({ left: 100, right: 300, width: 200, top: 0, bottom: 10, height: 10, x: 100, y: 0 }) as DOMRect;
+      ({
+        left: 100,
+        right: 300,
+        width: 200,
+        top: 0,
+        bottom: 10,
+        height: 10,
+        x: 100,
+        y: 0,
+      }) as DOMRect;
     fireEvent.mouseDown(document.querySelector('.Slider')!, { screenX: 200 });
     fireEvent.mouseUp(document, { clientX: 20 });
     await waitFor(() => expect(commits).toEqual([0]), { timeout: 1000 });
+  });
+});
+
+describe('exact numeric entry', () => {
+  it('uses keyboard entry for age and clamps to the configured limits', () => {
+    const saved: number[] = [];
+    render(
+      <SliderBox
+        numericOnly
+        serverValue={21}
+        min={18}
+        max={300}
+        step={1}
+        onCommit={(value) => saved.push(value)}
+      />,
+    );
+    const input = screen.getByLabelText('Age');
+    expect(input.classList.contains('RestrictedInput')).toBe(true);
+    fireEvent.input(input, { target: { value: '120' } });
+    fireEvent.blur(input);
+    expect(saved).toEqual([120]);
+    fireEvent.input(input, { target: { value: '301' } });
+    fireEvent.blur(input);
+    expect(saved).toEqual([120, 300]);
+  });
+
+  it('opens an exact entry on right-click and respects decimal steps', () => {
+    const saved: number[] = [];
+    const { container } = render(
+      <SliderBox
+        serverValue={1}
+        min={0}
+        max={2}
+        step={0.1}
+        onCommit={(value) => saved.push(value)}
+      />,
+    );
+    fireEvent.contextMenu(container.firstElementChild!);
+    const input = screen.getByLabelText('Exact value');
+    fireEvent.input(input, { target: { value: '1.72' } });
+    fireEvent.blur(input);
+    expect(saved).toEqual([1.7]);
   });
 });

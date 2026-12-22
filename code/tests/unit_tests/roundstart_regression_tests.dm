@@ -54,7 +54,7 @@
 		TEST_ASSERT(L.invisibility >= INVISIBILITY_ABSTRACT, "landmark [L.type] ([L.name]) at [L.x],[L.y],[L.z] is visible")
 
 /// What a stuck docking handshake looks like: the port's state and, for each of its airlocks, its cycle and doors.
-/proc/docking_diagnostics(datum/docking_port/D)
+/proc/docking_diagnostics(datum/docking_port/D) as text
 	if(!D)
 		return "no controller"
 	var/list/out = list("[D.type] [D.id_tag] state [D.get_docking_status()] mode [D.control_mode] peer [D.peer?.id_tag || "none"] ready [D.ready_reported] override [D.override_enabled]")

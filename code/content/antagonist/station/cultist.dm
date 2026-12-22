@@ -1,5 +1,5 @@
 
-/proc/iscultist(mob/player)
+/proc/iscultist(mob/player) as num
 	if(!antag_cult() || !player.mind)
 		return 0
 	if(player.mind in antag_cult().current_antagonists)
@@ -32,10 +32,10 @@
 
 	var/allow_narsie = 1 as num
 	var/datum/mind/sacrifice_target
-	var/list/startwords
-	var/static/list/allwords = list("travel","self","see","hell","blood","join","tech","destroy", "other", "hide")
-	var/list/sacrificed
-	var/list/harvested
+	var/list/startwords //: list(text)
+	var/static/list/allwords = list("travel","self","see","hell","blood","join","tech","destroy", "other", "hide") //: list(text)
+	var/list/sacrificed //: list(/mob|/datum/mind)
+	var/list/harvested //: list(/datum/mind)
 
 CAPABILITIES(/datum/antagonist/cultist)
 	per_type(nameof(startwords), PROC_REF(build_startwords), copy_on_write = TRUE)
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/antagonist/cultist)
 		return 0
 
 	var/obj/item/paper/talisman/supply/T = new(get_turf(player))
-	var/list/slots = list (
+	var/list/slots /*: list(text = text) */ = list (
 		"backpack" = SLOT_ID_IN_BACKPACK,
 		"left pocket" = SLOT_ID_POCKET_L,
 		"right pocket" = SLOT_ID_POCKET_R,
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/antagonist/cultist)
 		return 0
 	grant_runeword(player.current)
 
-/datum/antagonist/cultist/proc/grant_runeword(mob/living/carbon/human/cult_mob, word)
+/datum/antagonist/cultist/proc/grant_runeword(mob/living/carbon/human/cult_mob, word) as null
 
 	if (!word)
 		if(startwords.len > 0)
@@ -104,7 +104,7 @@ CAPABILITIES(/datum/antagonist/cultist)
 	to_chat(cult_mob, span_warning("You remember one thing from the dark teachings of your master... [wordexp]"))
 	cult_mob.mind.store_memory("You remember that <B>[wordexp]</B>", 0, 0)
 
-/datum/antagonist/cultist/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/cultist/remove_antagonist(datum/mind/player, show_message as num, implanted as num)
 	. = ..()
 	if(!.)
 		return 0
@@ -138,5 +138,5 @@ CAPABILITIES(/datum/antagonist/cultist)
 /proc/antag_cult() as /datum/antagonist/cultist
 	return SSantag?.all_antag_types[MODE_CULTIST]
 
-/datum/antagonist/cultist/proc/build_startwords()
+/datum/antagonist/cultist/proc/build_startwords() as /list /*returns: list(text)*/
 	return list("blood","join","self","hell")

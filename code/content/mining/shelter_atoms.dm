@@ -158,24 +158,26 @@
 	name = "superposed surfluid shelter capsule"
 	desc = "A proprietary hyperstructure of many three-dimensional spaces superposed around a supermatter nano crystal; right-click to reset the pod. There's a license for use printed on the bottom."
 	template_id = null
-	var/list/template_ids
+	var/list/template_ids //: list(null|text)
 	var/pod_initialized = FALSE as num
 
 // Override since the parent proc has a sanity check to delete the capsule if no template is found, which doesn't exactly work with this item considering examining calls this proc.
 /obj/item/survivalcapsule/superpose/get_template()
 	if(template())
 		return
-	template_static = mapping_shelter_templates()[template_id]
+	var/datum/map_template/shelter/selected_template = mapping_shelter_templates()[template_id]
+	template_static = selected_template
 	if(!template())
 		template_static = null
 
 /// Old attack_self (virtual: /obj/item/survivalcapsule/proc/survivalcapsule_self()): pick a template first.
-/obj/item/survivalcapsule/superpose/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null)
+/obj/item/survivalcapsule/superpose/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null as text)
 	if(!pod_initialized) // Populate list after round start as map templates might not exist when this item is created.
-		for(var/datum/map_template/shelter/superpose/shelter_type as anything in subtypesof(/datum/map_template/shelter))
+		for(var/datum/map_template/shelter/superpose/shelter_type /*: path /datum/map_template/shelter/superpose */ as anything in subtypesof(/datum/map_template/shelter))
 			if(!(initial(shelter_type.mappath)) || !(initial(shelter_type.superpose))) // Limits map templates to those marked for the superpose capsule.
 				continue
-			LAZYADD(template_ids, initial(shelter_type.shelter_id))
+			var/shelter_id = initial(shelter_type.shelter_id)
+			LAZYADD(template_ids, shelter_id)
 		pod_initialized = TRUE
 	if(!template_id)
 		if(isnull(selected_template))
@@ -200,7 +202,7 @@ CAPABILITIES(/obj/item/survivalcapsule/superpose)
 	op("superpose_capsule_verb_reset", menu(button = "Reset Active Pod"), label("Reset Active Pod"), needs(carried()), then(PROC_REF(superpose_capsule_verb_reset)))
 
 /// Old Reset Active Pod verb: Resets the pod back to factory settings.
-/obj/item/survivalcapsule/superpose/proc/superpose_capsule_verb_reset(datum/act/op/A)
+/obj/item/survivalcapsule/superpose/proc/superpose_capsule_verb_reset(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!used)
 		template_id = null
@@ -213,12 +215,13 @@ CAPABILITIES(/obj/item/survivalcapsule/superpose)
 	is_ship = TRUE //So you cant just make holes in planets
 
 /// Old attack_self (virtual: /obj/item/survivalcapsule/proc/survivalcapsule_self()): pick a shuttle template first.
-/obj/item/survivalcapsule/superpose/shuttle/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null)
+/obj/item/survivalcapsule/superpose/shuttle/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null as text)
 	if(!pod_initialized)
-		for(var/datum/map_template/shelter/superpose/shelter_type as anything in subtypesof(/datum/map_template/shelter/))
+		for(var/datum/map_template/shelter/superpose/shelter_type /*: path /datum/map_template/shelter/superpose */ as anything in subtypesof(/datum/map_template/shelter/))
 			if(!(initial(shelter_type.mappath)) || !(initial(shelter_type.shuttle)))
 				continue
-			LAZYADD(template_ids, initial(shelter_type.shelter_id))
+			var/shelter_id = initial(shelter_type.shelter_id)
+			LAZYADD(template_ids, shelter_id)
 		pod_initialized = TRUE
 	if(!template_id)
 		if(isnull(selected_template))
@@ -235,7 +238,7 @@ CAPABILITIES(/obj/item/survivalcapsule/superpose)
 			return
 	return ..(user, held)
 
-GLOBAL_LIST_EMPTY(unique_deployable)
+GLOBAL_LIST_EMPTY(unique_deployable) //: list(text)
 /*****************************Survival Pod********************************/
 /area/survivalpod
 	name = "\improper Emergency Shelter"
@@ -277,20 +280,21 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	var/tmp/datum/map_template/shelter/template_static
 	var/used = FALSE as num
 	var/is_ship = FALSE as num
-	var/unique_id = null
+	var/unique_id = null as text|null
 	var/admin_log_verb = "activated a bluespace capsule" as text // Just to make the blue/redspace ones distinct for admin logs
 
-/obj/item/survivalcapsule/proc/get_template()
+/obj/item/survivalcapsule/proc/get_template() as null
 	if(template())
 		return
-	template_static = mapping_shelter_templates()[get_template_id()]
+	var/datum/map_template/shelter/selected_template = mapping_shelter_templates()[get_template_id()]
+	template_static = selected_template
 	if(!template())
 		throw EXCEPTION("Shelter template ([template_id]) not found!")
 
-/obj/item/survivalcapsule/proc/get_template_id()
+/obj/item/survivalcapsule/proc/get_template_id() as text
 	return template_id
 
-/obj/item/survivalcapsule/proc/get_template_info()
+/obj/item/survivalcapsule/proc/get_template_info() as text
 	var/ret = ""
 	if(!template())
 		get_template()
@@ -302,10 +306,10 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	return ret
 
 /// Creates and shows to the user a preview of the pod's shape, like the admin load template verb does. However, this one shows valid deploy turfs in blue, and invalid turfs in red.
-/obj/item/survivalcapsule/proc/preview_template(mob/user, turf/deploy_turf, show_doors = FALSE)
+/obj/item/survivalcapsule/proc/preview_template(mob/user, turf/deploy_turf, show_doors = FALSE as num) as /list /*returns: list(/image)*/
 	if(!deploy_turf)
 		return
-	var/preview_render = list()
+	var/list/preview_render = list()
 	template().preload_size(template().mappath)
 	// Get origin (bottom-left) of shelter template relative to where we are on the map
 	var/turf/origin = locate(user.x - round((template().width)/2) , user.y - round((template().height)/2) , user.z)
@@ -317,7 +321,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 			preview_render += image('icons/misc/debug_group.dmi',S ,"red")
 		else if(show_doors)
 			var/is_door_here = FALSE
-			for(var/list/door_coord in template().door_locations)
+			for(var/list/door_coord /*: list(num) */ in template().door_locations)
 				// If we're at a spot where a door is going to appear, display a green spot!
 				var/dX = origin.x + door_coord[1] - 1
 				var/dY = origin.y + door_coord[2] - 1
@@ -332,7 +336,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	client_images_add(user.client, preview_render)
 	return preview_render
 
-/obj/item/survivalcapsule/proc/remove_preview(mob/user, list/preview_render, fade_time = 1 SECOND)
+/obj/item/survivalcapsule/proc/remove_preview(mob/user, list/preview_render /*: list(/image) */, fade_time = 1 SECOND as num) as null
 	if(fade_time > 0)
 		for(var/image/I in preview_render)
 			animate(I, alpha = 0, fade_time)
@@ -340,12 +344,12 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	else
 		delete_preview_render(user, preview_render)
 
-/obj/item/survivalcapsule/proc/delete_preview_render(mob/user, list/preview_render)
+/obj/item/survivalcapsule/proc/delete_preview_render(mob/user, list/preview_render /*: list(/image) */) as null
 	if(user?.client)
 		client_images_remove(user.client, preview_render)
 
 /// Whether the shelter fits here. A refusal goes to the user checking before deploying (private), or to the room once the capsule is already shaking on the floor (no user).
-/obj/item/survivalcapsule/proc/can_deploy(turf/deploy_location, turf/above_location, mob/user)
+/obj/item/survivalcapsule/proc/can_deploy(turf/deploy_location, turf/above_location, mob/user) as num
 	var/status = template().check_deploy(deploy_location, is_ship)
 	var/refusal
 	switch(status)
@@ -373,7 +377,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	return TRUE
 
 // First step: Warn and cancel deployment if necessary conditions aren't met. Otherwise generate smoke and wait a moment.
-/obj/item/survivalcapsule/proc/deploy_step_one(mob/user)
+/obj/item/survivalcapsule/proc/deploy_step_one(mob/user) as null
 	var/turf/deploy_location = get_turf(src)
 	// We might have moved since the last check, so we check again!
 	if(!can_deploy(deploy_location, GetAbove(deploy_location)))
@@ -388,7 +392,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 	after(src, 4 SECONDS, PROC_REF(deploy_step_two), with = list(user))
 
 // Second step: Load shelter template at location
-/obj/item/survivalcapsule/proc/deploy_step_two(mob/user)
+/obj/item/survivalcapsule/proc/deploy_step_two(mob/user) as null
 	var/turf/deploy_location = get_turf(src)
 	var/turf/above_location = GetAbove(deploy_location)
 	// We might have moved since the last check, so we check again!
@@ -397,7 +401,7 @@ GLOBAL_LIST_EMPTY(unique_deployable)
 		return
 
 	if(unique_id)
-		GLOB.unique_deployable += unique_id
+		LAZYADD(GLOB.unique_deployable, unique_id)
 
 	log_and_message_admins("[admin_log_verb] at [get_area(deploy_location)]!", user)
 
@@ -421,7 +425,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 	op("deploy", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Deploy"), then(PROC_REF(survivalcapsule_deploy)))
 
 /// Old attack_self: deploy the shelter (survivalcapsule_self() asks its questions by re-running itself with the same arguments). It does not work in VR.
-/obj/item/survivalcapsule/proc/survivalcapsule_deploy(datum/act/op/A)
+/obj/item/survivalcapsule/proc/survivalcapsule_deploy(datum/act/op/A) as num
 	if(istype(get_area(A.actor), /area/vr))
 		to_chat(A.actor, span_warning("It doesn't work in VR."))
 		return OP_OK
@@ -429,7 +433,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 	return OP_OK
 
 /// Old attack_self: deploy the shelter. Virtual: the superpose capsules override it with ..() last.
-/obj/item/survivalcapsule/proc/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null)
+/obj/item/survivalcapsule/proc/survivalcapsule_self(mob/user, obj/item/held = null, selected_template = null as text) as num
 	get_template()
 	if(!used)
 		if(unique_id && (unique_id in GLOB.unique_deployable))
@@ -453,7 +457,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 		return TRUE
 
 /// The location was confirmed or not: the capsule goes off on a Yes (checking the place again, it may have moved since), and the preview goes either way.
-/obj/item/survivalcapsule/proc/deploy_confirmed(datum/act/request/A)
+/obj/item/survivalcapsule/proc/deploy_confirmed(datum/act/request/A) as null
 	var/datum/prompt/choice/shelter_confirm/request = A.request
 	var/mob/user = request.answerer
 	var/turf/deploy_location = get_turf(src)
@@ -483,7 +487,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 	question = "Confirm location. (The shelter's exterior doors are highlighted in green!)"
 	title = "Shelter Deploy Confirm"
 	timeout = 0
-	var/list/preview_render
+	var/list/preview_render //: list(/image|/obj)
 
 /obj/item/survivalcapsule/luxury
 	name = "luxury surfluid shelter capsule"
@@ -555,7 +559,7 @@ CAPABILITIES(/obj/item/survivalcapsule)
 	desc = "A strange-looking shelter capsule. Should the surfluid inside it be bubbling like that? There's a license for use printed on the bottom, as well as a warning about the unpredictable nature of redspace."
 	template_id = "placeholder_id_do_not_change"
 	admin_log_verb = "activated a redspace capsule"
-	var/possible_shelter_ids = list(
+	var/possible_shelter_ids = list( //: list(list(text) = num)
 		// "Normal" map table - Most common table.
 		// Meant to be actually inhabitable spots with neat things in them.
 		list(
@@ -639,11 +643,11 @@ CAPABILITIES(/obj/machinery/button/remote/airlock/survival_pod)
 	op("pod_use", hand(), label("Use"), wait(0), needs(req(PROC_REF(hand_refusal))), then(PROC_REF(pod_used)))
 	ref_one(nameof(door))
 
-/obj/machinery/button/remote/airlock/survival_pod/proc/pod_used(datum/act/op/A)
+/obj/machinery/button/remote/airlock/survival_pod/proc/pod_used(datum/act/op/A) as num
 	pod_glass()
 	return OP_OK
 
-/obj/machinery/button/remote/airlock/survival_pod/proc/pod_glass()
+/obj/machinery/button/remote/airlock/survival_pod/proc/pod_glass() as null
 	if(!linked_door())
 		var/turf/dT = get_step(src,dir)
 		rel_set(src, nameof(src.door), locate_within(dT, /obj/machinery/door/airlock/voidcraft/survival_pod))
@@ -680,7 +684,7 @@ CAPABILITIES(/obj/machinery/light_switch/survival_pod)
 	op("toggle_impl", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_toggle_impl)))
 	ref_one(nameof(target_light))
 
-/obj/machinery/light_switch/survival_pod/proc/interaction_toggle_impl(datum/act/op/A)
+/obj/machinery/light_switch/survival_pod/proc/interaction_toggle_impl(datum/act/op/A) as num
 	set_on(!on)
 	play_sfx(src, SFX_MACHINES_BUTTON, volume = 100)
 	if(!target_light())
@@ -775,15 +779,15 @@ CAPABILITIES(/obj/item/gps/computer)
 	op("disassemble", tool(TOOL_WRENCH), label("Disassemble"), begins(PROC_REF(disassemble_begins)), wait(4 SECONDS), then(PROC_REF(disassemble_done)))
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 
-/obj/item/gps/computer/proc/disassemble_begins(datum/act/op/A)
+/obj/item/gps/computer/proc/disassemble_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start to disassemble %T%..."), span_warning("%U% disassembles %T%."), "You hear clanking and banging noises.")
 
-/obj/item/gps/computer/proc/disassemble_done(datum/act/op/A)
+/obj/item/gps/computer/proc/disassemble_done(datum/act/op/A) as num
 	replace_with(src, /obj/item/gps)
 	return OP_OK
 
 /// Old attack_hand.
-/obj/item/gps/computer/proc/interaction_hand(datum/act/op/A)
+/obj/item/gps/computer/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	attack_self(user)
 	return TRUE
@@ -812,7 +816,7 @@ CAPABILITIES(/obj/machinery/smartfridge/survival_pod)
 	setup(PROC_REF(stock_mapped_supplies))
 	configure(light_glow(range = 5, power = 1.2, color = "#DDFFD3"))
 
-/obj/machinery/smartfridge/survival_pod/proc/stock_mapped_supplies()
+/obj/machinery/smartfridge/survival_pod/proc/stock_mapped_supplies() as null
 	for(var/obj/item/O in contents_of(loc))
 		if(accept_check(O))
 			stock(O)
@@ -847,10 +851,10 @@ CAPABILITIES(/obj/structure/fans)
 	setup(TYPE_PROC_REF(/atom/movable, update_nearby_tiles))
 	op("disassemble", tool(TOOL_WRENCH), label("Disassemble"), begins(PROC_REF(disassemble_begins)), wait(4 SECONDS), then(PROC_REF(disassemble_done)))
 
-/obj/structure/fans/proc/disassemble_begins(datum/act/op/A)
+/obj/structure/fans/proc/disassemble_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start to disassemble %T%..."), span_warning("%U% disassembles %T%."), "You hear clanking and banging noises.")
 
-/obj/structure/fans/proc/disassemble_done(datum/act/op/A)
+/obj/structure/fans/proc/disassemble_done(datum/act/op/A) as num
 	atom_deconstruct(TRUE)
 	return OP_OK
 
@@ -921,7 +925,7 @@ CAPABILITIES(/obj/structure/fans/hardlight)
 /obj/machinery/light_switch/survival_pod/proc/target_light() as /obj/machinery/light
 	return target_light
 
-/obj/item/survivalcapsule/superpose/proc/open_template_request(mob/user, obj/item/held)
+/obj/item/survivalcapsule/superpose/proc/open_template_request(mob/user, obj/item/held) as null
 	var/original_client_ckey
 	if(istype(user, /client))
 		var/client/C = user
@@ -931,17 +935,18 @@ CAPABILITIES(/obj/structure/fans/hardlight)
 		return
 	open_request(src, /datum/prompt/choice/shelter_template, PROC_REF(template_chosen), answerer = user, captured_item = held, item_expected = !isnull(held), choices = template_ids, original_client_ckey = original_client_ckey)
 
-/obj/item/survivalcapsule/superpose/proc/template_chosen(datum/act/request/A)
+/obj/item/survivalcapsule/superpose/proc/template_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_template_answer(A)
 	SStgui.update_uis(src)
 
-/obj/item/survivalcapsule/superpose/proc/apply_template_answer(datum/act/request/A)
+/obj/item/survivalcapsule/superpose/proc/apply_template_answer(datum/act/request/A) as num
 	var/datum/prompt/choice/shelter_template/request = A.request
 	if(request.captures_gone())
 		return
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	return survivalcapsule_self(user, request.captured_item, A.answer.value)
 
 /datum/prompt/choice/shelter_template
@@ -950,7 +955,7 @@ CAPABILITIES(/obj/structure/fans/hardlight)
 	timeout = 0
 	var/obj/item/captured_item
 	var/item_expected = FALSE as num
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 
 CAPABILITIES(/datum/prompt/choice/shelter_template)
 	ref_one(nameof(captured_item), /obj/item)
@@ -961,7 +966,7 @@ CAPABILITIES(/datum/prompt/choice/shelter_template)
 	rel_clear(src, nameof(captured_item))
 	rel_set(src, nameof(captured_item), item)
 
-/datum/prompt/choice/shelter_template/proc/captures_gone()
+/datum/prompt/choice/shelter_template/proc/captures_gone() as num|text
 	return QDELETED(answerer) || (item_expected && QDELETED(captured_item)) || (original_client_ckey && !GLOB.directory[original_client_ckey])
 
 /datum/prompt/choice/shelter_template/recheck_extra()

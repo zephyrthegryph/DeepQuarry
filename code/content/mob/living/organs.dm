@@ -1,21 +1,21 @@
 // Lazy: most living mobs (simple mobs, silicons) have no organs. Humans always
 // do and keep them eager (human_defines.dm); butchery animals set theirs per type.
 /mob/living
-	var/list/organs
-	var/list/organs_by_name // map organ names to organs
+	var/list/organs //: list(/obj/item/organ)
+	var/list/organs_by_name /* map organ names to organs */ //: list(text = /obj/item/organ/external)
 
 /// The attached limb whose organ_tag is `tag`, or null: read from the `organs` relation so a look follows a limb attaching or leaving.
-/mob/living/proc/limb_tagged(tag) as /obj/item/organ/external
+/mob/living/proc/limb_tagged(tag as text) as /obj/item/organ/external
 	for(var/obj/item/organ/external/E as anything in organs)
 		if(E.organ_tag == tag)
 			return E
 	return null
 
-/mob/living/proc/get_bodypart_name(zone)
+/mob/living/proc/get_bodypart_name(zone as text) as text
 	var/obj/item/organ/external/E = get_organ(zone)
 	if(E) . = E.name
 
-/mob/living/proc/get_organ(zone) as /obj/item/organ/external
+/mob/living/proc/get_organ(zone /*: /obj/item|text */) as /obj/item/organ/external
 	if(!zone)
 		zone = BP_TORSO
 	else if (zone in list( O_EYES, O_MOUTH ))
@@ -29,7 +29,7 @@ TYPE_TABLE_DECLARE(/mob/living, butchery_organ_types, null)
 /// Create the butchery organs inside the mob, once. Each lands in the mob's
 /// interior slot, where it belongs to the mob (organ_in(), code/modules/body/parts/queries.dm)
 /// (code/modules/body/parts/attach.dm).
-/mob/living/proc/spawn_butchery_organs()
+/mob/living/proc/spawn_butchery_organs() as null
 	if(length(internal_organ_list()))
 		return
 	for(var/path in TYPE_TABLE_GET(src, butchery_organ_types))

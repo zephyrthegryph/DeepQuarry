@@ -63,7 +63,7 @@
  * * was_delayed: boolean: whether the option to do a "delayed" highlander was pressed before this was called, changes up the logging a bit.
 
  */
-/client/proc/only_one(was_delayed = FALSE, mob/user)
+/client/proc/only_one(was_delayed = FALSE as num, mob/user) as null
 	if(!SSticker.HasRoundStarted())
 		tgui_alert_async(user, "The game hasn't started yet!")
 		return
@@ -80,7 +80,7 @@
 		if(is_special_character(H)) continue
 		antag_highlanders().add_antagonist(H.mind)
 
-/client/proc/only_one_delayed(mob/user)
+/client/proc/only_one_delayed(mob/user) as null
 	message_admins(span_adminnotice("[key_name_admin(user)] used (delayed) THERE CAN BE ONLY ONE!"))
 	log_admin("[key_name(user)] used delayed THERE CAN BE ONLY ONE.")
 	after(src, 42 SECONDS, PROC_REF(only_one), with = list(TRUE, user), keeps_dead = TRUE)

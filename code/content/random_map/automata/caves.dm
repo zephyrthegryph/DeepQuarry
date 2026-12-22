@@ -1,18 +1,18 @@
 /datum/random_map/automata/cave_system
 	iterations = 5
 	descriptor = "moon caves"
-	var/list/ore_turfs
-	var/list/turfs_changed
+	var/list/ore_turfs //: list(num)
+	var/list/turfs_changed //: list(/turf/simulated/mineral)
 	var/make_cracked_turfs = TRUE as num
 	places_turfs = FALSE // carves the mineral substrate in place (make_floor/make_wall): it makes no turfs
 
 /datum/random_map/automata/cave_system/no_cracks
 	make_cracked_turfs = FALSE
 
-/datum/random_map/automata/cave_system/get_appropriate_path(value)
+/datum/random_map/automata/cave_system/get_appropriate_path(value /*: num */)
 	return
 
-/datum/random_map/automata/cave_system/get_map_char(value)
+/datum/random_map/automata/cave_system/get_map_char(value /*: num */)
 	switch(value)
 		if(DOOR_CHAR)
 			return "x"
@@ -56,7 +56,7 @@
 	#endif
 	return 1
 
-/datum/random_map/automata/cave_system/apply_to_turf(x,y)
+/datum/random_map/automata/cave_system/apply_to_turf(x as num,y as num)
 	var/current_cell = get_map_cell(x,y)
 	if(!current_cell)
 		return 0

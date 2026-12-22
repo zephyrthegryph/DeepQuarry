@@ -22,7 +22,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_UNWANTED
 	industrial_use = REFINERYEXPORT_REASON_FOOD
 
-/datum/reagent/nutriment/mix_data(list/newdata, newamount)
+/datum/reagent/nutriment/mix_data(list/newdata /*: list(text = num) */, newamount as num)
 
 	if(!islist(newdata) || !newdata.len)
 		return
@@ -44,16 +44,16 @@
 	if(totalFlavor) //Let's not divide by zero for things w/o taste
 		for(var/taste in data)
 			if(data[taste]/totalFlavor < 0.1)
-				data -= taste
+				data?.Remove(taste)
 
-/datum/reagent/nutriment/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!injectable && !species_in(M, REAGENT_BLOOD_FED_SPECIES) && !HAS_SYNTHETIC_BIOLOGY(M))
 		M.injure(INJURY_TOXIN, 0.1 * removed, source = src)
 		return
 	affect_ingest(M, alien, removed) // B18: this already feeds every body; no second add
 	..()
 
-/datum/reagent/nutriment/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	switch(alien)
 		if(IS_DIONA) return
 		if(IS_UNATHI) removed *= 0.5

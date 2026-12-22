@@ -7,7 +7,7 @@
 /obj/item/deck
 	w_class = ITEMSIZE_SMALL
 	icon = 'icons/obj/playing_cards.dmi'
-	var/list/cards = list() // ALLOW(instance_list): d: a deck always holds cards
+	var/list/cards = list() /* ALLOW(instance_list): d: a deck always holds cards */ //: list(/datum/playingcard)
 	COOLDOWN_DECLARE(shuffle_cooldown) // to prevent spam shuffle
 
 CAPABILITIES(/obj/item/deck)
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_PAPER, pickup = SFX_ITEMS_PICKUP_PAPER))
 
 /// The deck it starts with: deck_size standard decks, each with its two jokers (owns_many(starts =)).
-/obj/item/deck/cards/proc/init_cards()
+/obj/item/deck/cards/proc/init_cards() as /list /*returns: list(/datum/playingcard)*/
 	PROTECTED_PROC(TRUE)
 	var/datum/playingcard/pcard
 	. = list()
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		. += init_jokers()
 
 /// Two jokers.
-/obj/item/deck/cards/proc/init_jokers()
+/obj/item/deck/cards/proc/init_jokers() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/pcard
 	. = list()
 	for(var/i = 0, i<2, i++)
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		. += pcard
 
 /// Old attackby.
-/obj/item/deck/proc/interaction_item(datum/act/op/A)
+/obj/item/deck/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/O = A.held
 	if(istype(O,/obj/item/hand))
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/deck/cards)
 
 /// Requirement: TRUE, or why no card can be drawn into the user's hand. The effect's silent guards
 /// (stat, reach, non-carbon) pass here. Also checked by the direct callers (attack_hand).
-/obj/item/deck/proc/can_draw(mob/living/carbon/user, atom/target, obj/item/held)
+/obj/item/deck/proc/can_draw(mob/living/carbon/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !Adjacent(user))
 		return TRUE
 	if(user.hands_are_full()) // Safety check lest the card disappear into oblivion
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	return TRUE
 
 /// Requirement: TRUE, or why no card can be dealt. Also checked by the direct callers (ctrl-clicks).
-/obj/item/deck/proc/can_deal(mob/user, atom/target, obj/item/held)
+/obj/item/deck/proc/can_deal(mob/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !Adjacent(user))
 		return TRUE
 	if(!length(cards))
@@ -121,14 +121,14 @@ CAPABILITIES(/obj/item/deck/cards)
 	return TRUE
 
 /// Direct (non-interaction) callers: tell the user why `why` refuses, and return TRUE if it did.
-/obj/item/proc/card_refused(mob/user, why)
+/obj/item/proc/card_refused(mob/user, why as num|text) as num
 	if(why == TRUE)
 		return FALSE
 	to_chat(user, span_notice("[capitalize(why)]."))
 	return TRUE
 
 /// Old attack_hand.
-/obj/item/deck/proc/interaction_hand(datum/act/op/A)
+/obj/item/deck/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = user
 	if(ishuman(H) && (istype(src.loc, /obj/item/storage) || src == H.get_equipped_item(SLOT_ID_POCKET_R) || src == H.get_equipped_item(SLOT_ID_POCKET_L) || src.loc == user)) // so objects can be removed from storage containers or pockets. also added a catch-all, so if it's in the mob you'll pick it up. Human only, however!
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	return OP_OK
 
 /// Old Draw verb: Draw a card from a deck.
-/obj/item/deck/proc/deck_verb_draw_op(datum/act/op/A)
+/obj/item/deck/proc/deck_verb_draw_op(datum/act/op/A) as num
 	var/refusal = can_draw(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	deck_verb_draw(A.actor)
 	return OP_OK
 
-/obj/item/deck/proc/deck_verb_draw(mob/living/carbon/user)
+/obj/item/deck/proc/deck_verb_draw(mob/living/carbon/user) as null
 	if(user.stat || !Adjacent(user)) return
 
 	if(user.hands_are_full()) // Safety check lest the card disappear into oblivion (the requirement told them)
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	to_chat(user,span_notice("It's the [P]."))
 
 /// Old Deal verb: Deal a card from a deck.
-/obj/item/deck/proc/deck_verb_deal_op(datum/act/op/A)
+/obj/item/deck/proc/deck_verb_deal_op(datum/act/op/A) as num
 	var/refusal = can_deal(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -187,17 +187,17 @@ CAPABILITIES(/obj/item/deck/cards)
 	deck_verb_deal(A.actor, A.held)
 	return OP_OK
 
-/obj/item/deck/proc/deck_verb_deal(mob/user, obj/item/held = null)
+/obj/item/deck/proc/deck_verb_deal(mob/user, obj/item/held = null) as null
 	return deck_verb_deal_stage(user, held, list())
 
-/obj/item/deck/proc/deck_verb_deal_stage(mob/user, obj/item/held, list/card_answers)
+/obj/item/deck/proc/deck_verb_deal_stage(mob/user, obj/item/held, list/card_answers) as null
 	if(user.stat || !Adjacent(user)) return
 
 	if(!length(cards)) // re-checked: the requirement told them, and reruns after a prompt re-enter here
 		return
 
-	var/list/players = list()
-	for(var/mob/living/player in viewers(3, user))
+	var/list/players /*: list(/mob/living) */ = list()
+	for(var/mob/living/player in exterior_viewers(3, user))
 		if(!player.stat)
 			players += player
 
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	deal_at(user, M, 1)
 
 /// Old Deal Multiple Cards verb: Deal multiple cards from a deck.
-/obj/item/deck/proc/deck_verb_deal_multi_op(datum/act/op/A)
+/obj/item/deck/proc/deck_verb_deal_multi_op(datum/act/op/A) as num
 	var/refusal = can_deal(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -221,17 +221,17 @@ CAPABILITIES(/obj/item/deck/cards)
 	deck_verb_deal_multi(A.actor, A.held)
 	return OP_OK
 
-/obj/item/deck/proc/deck_verb_deal_multi(mob/user, obj/item/held = null)
+/obj/item/deck/proc/deck_verb_deal_multi(mob/user, obj/item/held = null) as null
 	return deck_verb_deal_multi_stage(user, held, list())
 
-/obj/item/deck/proc/deck_verb_deal_multi_stage(mob/user, obj/item/held, list/card_answers)
+/obj/item/deck/proc/deck_verb_deal_multi_stage(mob/user, obj/item/held, list/card_answers) as null
 	if(user.stat || !Adjacent(user)) return
 
 	if(!length(cards)) // re-checked: the requirement told them, and reruns after a prompt re-enter here
 		return
 
-	var/list/players = list()
-	for(var/mob/living/player in viewers(3, user))
+	var/list/players /*: list(/mob/living) */ = list()
+	for(var/mob/living/player in exterior_viewers(3, user))
 		if(!player.stat)
 			players += player
 	var/maxcards = max(min(length(cards),10),1)
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	deal_at(user, M, dcard)
 
 /// Old Search for Cards verb: Search for and draw a specific card (or cards) in the deck. This will be an obvious action to all observers.
-/obj/item/deck/proc/deck_verb_search_op(datum/act/op/A)
+/obj/item/deck/proc/deck_verb_search_op(datum/act/op/A) as num
 	var/refusal = can_draw(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -263,10 +263,10 @@ CAPABILITIES(/obj/item/deck/cards)
 	deck_verb_search(A.actor, A.held)
 	return OP_OK
 
-/obj/item/deck/proc/deck_verb_search(mob/living/carbon/user, obj/item/held = null)
+/obj/item/deck/proc/deck_verb_search(mob/living/carbon/user, obj/item/held = null) as null
 	return deck_verb_search_stage(user, held, list())
 
-/obj/item/deck/proc/deck_verb_search_stage(mob/living/carbon/user, obj/item/held, list/card_answers)
+/obj/item/deck/proc/deck_verb_search_stage(mob/living/carbon/user, obj/item/held, list/card_answers) as null
 	if(user.stat || !Adjacent(user)) return
 
 	if(user.hands_are_full()) // Safety check lest the card disappear into oblivion (the requirement told them)
@@ -297,7 +297,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		card_names[name] += name
 
 
-	var/list/cards_to_choose = list()
+	var/list/cards_to_choose /*: list(text) */ = list()
 	for(var/key, value in card_names)
 		var/list/L = value
 		for(var/i = 0, i < length(L), i++)
@@ -344,7 +344,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		return
 	deck_verb_deal_multi(user)
 
-/obj/item/deck/proc/deal_at(mob/user, mob/target, dcard) // Take in the no. of card to be dealt
+/obj/item/deck/proc/deal_at(mob/user, mob/target, dcard as num) as null // Take in the no. of card to be dealt
 	var/obj/item/hand/H = new(get_step(user, user.dir))
 	var/i
 	for(i = 0, i < dcard, i++)
@@ -361,10 +361,10 @@ CAPABILITIES(/obj/item/deck/cards)
 
 
 /// Old attackby.
-/obj/item/hand/proc/interaction_item(datum/act/op/A)
+/obj/item/hand/proc/interaction_item(datum/act/op/A) as num
 	return interaction_item_stage(A.actor, A.held, list())
 
-/obj/item/hand/proc/interaction_item_stage(mob/user, obj/O, list/card_answers)
+/obj/item/hand/proc/interaction_item_stage(mob/user, obj/O, list/card_answers) as num
 	if(length(cards) == 1 && istype(O, /obj/item/pen))
 		var/datum/playingcard/P = cards[1]
 		if(P.name != "Blank Card")
@@ -373,7 +373,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		if(!("k284" in card_answers))
 			open_request(src, /datum/prompt/text/card_game_review, PROC_REF(interaction_item_answered), answerer = user, card_operator = user, card_input = O, card_answers = card_answers, card_key = "k284", question = "What do you wish to write on the card?", title = "Card Editing", max_len = MAX_PAPER_MESSAGE_LEN)
 			return OP_OK
-		var/cardtext = card_answers["k284"]
+		var/cardtext = text_or_null(card_answers["k284"])
 		if(isnull(cardtext))
 			return OP_OK
 		if(!cardtext)
@@ -396,17 +396,17 @@ CAPABILITIES(/obj/item/deck/cards)
 	return OP_DECLINE
 
 /// Old attack_self.
-/obj/item/deck/proc/interaction_self(datum/act/op/A)
+/obj/item/deck/proc/interaction_self(datum/act/op/A) as num
 	shuffle(A.actor)
 	return OP_OK
 
 
 /// Old Shuffle verb: Shuffle the cards in the deck.
-/obj/item/deck/proc/deck_verb_shuffle_op(datum/act/op/A)
+/obj/item/deck/proc/deck_verb_shuffle_op(datum/act/op/A) as num
 	shuffle(A.actor)
 	return OP_OK
 
-/obj/item/deck/proc/shuffle(mob/user)
+/obj/item/deck/proc/shuffle(mob/user) as null
 	if (COOLDOWN_FINISHED(src, shuffle_cooldown))
 		var/list/unshuffled = rel_take_all(src, nameof(cards))
 		while(length(unshuffled))
@@ -420,7 +420,7 @@ CAPABILITIES(/obj/item/deck/cards)
 		return
 
 /// Old click_alt.
-/obj/item/deck/proc/interaction_alt(datum/act/op/A)
+/obj/item/deck/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || !Adjacent(user))
 		return OP_OK
@@ -428,10 +428,10 @@ CAPABILITIES(/obj/item/deck/cards)
 	return OP_OK
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/deck/proc/mousedrop_input(datum/act/input/A)
+/obj/item/deck/proc/mousedrop_input(datum/act/input/A) as null
 	return pickup_with_actor(A.actor, A.over)
 
-/obj/item/deck/proc/pickup_with_actor(mob/user, mob/destination)
+/obj/item/deck/proc/pickup_with_actor(mob/user, mob/destination) as null
 	if((user && user == destination && (!( user.restrained() ) && (!( user.stat ) && (user.contents.Find(src) || in_range(src, user))))))
 		if(ishuman(user))
 			if( !user.get_active_hand() )		//if active hand is empty
@@ -461,7 +461,7 @@ CAPABILITIES(/obj/item/deck/cards)
 	icon_state = "card_pack"
 	icon = 'icons/obj/playing_cards.dmi'
 	w_class = ITEMSIZE_TINY
-	var/list/cards = list() // ALLOW(instance_list): d: a card pack always holds cards
+	var/list/cards = list() /* ALLOW(instance_list): d: a card pack always holds cards */ //: list(/datum/playingcard)
 	var/parentdeck = null as text|null // This variable is added here so that card pack dependent card can be mixed together by defining a "parentdeck" for them
 
 CAPABILITIES(/obj/item/pack)
@@ -471,7 +471,7 @@ CAPABILITIES(/obj/item/pack)
 
 
 /// Old attack_self.
-/obj/item/pack/proc/interaction_self(datum/act/op/A)
+/obj/item/pack/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_danger("%U% rips open %T%!"), chat_type = MESSAGE_TYPE_INFO)
 	var/obj/item/hand/H = new()
@@ -493,19 +493,19 @@ CAPABILITIES(/obj/item/pack)
 	w_class = ITEMSIZE_TINY
 
 	var/concealed = 0 as num
-	var/list/cards = list() // ALLOW(instance_list): d: a hand of cards always holds cards
+	var/list/cards = list() /* ALLOW(instance_list): d: a hand of cards always holds cards */ //: list(/datum/playingcard)
 	/// Which cards it mixes with: the deck's handle (handle_of()) when dealt from a deck, the pack's family name ("cardemon") when opened from one.
-	var/parentdeck = null
+	var/parentdeck = null //: num|text|null
 
 /// Old Discard verb: Place (a) card(s) from your hand in front of you.
-/obj/item/hand/proc/hand_verb_discard_op(datum/act/op/A)
+/obj/item/hand/proc/hand_verb_discard_op(datum/act/op/A) as num
 	hand_verb_discard(A.actor, A.held)
 	return OP_OK
 
-/obj/item/hand/proc/hand_verb_discard(mob/user, obj/item/held = null)
+/obj/item/hand/proc/hand_verb_discard(mob/user, obj/item/held = null) as null
 	return hand_verb_discard_stage(user, held, list())
 
-/obj/item/hand/proc/hand_verb_discard_stage(mob/user, obj/item/held, list/card_answers)
+/obj/item/hand/proc/hand_verb_discard_stage(mob/user, obj/item/held, list/card_answers) as null
 	var/i
 	var/maxcards = min(length(cards),5) // Maximum of 5 cards at once
 	if(!("k432" in card_answers))
@@ -519,7 +519,7 @@ CAPABILITIES(/obj/item/pack)
 	// Every card is picked before any is played: each answer re-runs this verb.
 	var/list/picked = list()
 	for(i = 1, i <= discards, i++)
-		var/list/to_discard = list()
+		var/list/to_discard /*: list(text = /datum/playingcard) */ = list()
 		for(var/datum/playingcard/P in cards)
 			if(!(P in picked))
 				to_discard[P.name] = P
@@ -556,7 +556,7 @@ CAPABILITIES(/obj/item/hand)
 	owns_many(nameof(cards)) // a hand owns its cards, as the deck and the pack it is dealt from do (rel_move() between owners)
 
 /// Requirement: a free hand for the removed card (the effect's silent stat/reach guard passes here).
-/obj/item/hand/proc/can_remove_card(mob/living/carbon/user, atom/target, obj/item/held)
+/obj/item/hand/proc/can_remove_card(mob/living/carbon/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !Adjacent(user))
 		return TRUE
 	if(user.hands_are_full()) // Safety check lest the card disappear into oblivion
@@ -564,7 +564,7 @@ CAPABILITIES(/obj/item/hand)
 	return TRUE
 
 /// Old attack_self.
-/obj/item/hand/proc/interaction_self(datum/act/op/A)
+/obj/item/hand/proc/interaction_self(datum/act/op/A) as num
 	set_concealed(!concealed)
 	act_message(A.actor, null, others = span_notice("%U% [concealed ? "conceals" : "reveals"] their hand."))
 	return OP_OK
@@ -577,7 +577,7 @@ CAPABILITIES(/obj/item/hand)
 			. += "\The [P.name]."
 
 /// Old Remove card verb: Remove a card from the hand.
-/obj/item/hand/proc/hand_verb_remove_card_op(datum/act/op/A)
+/obj/item/hand/proc/hand_verb_remove_card_op(datum/act/op/A) as num
 	var/refusal = can_remove_card(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -586,16 +586,16 @@ CAPABILITIES(/obj/item/hand)
 	hand_verb_remove_card(A.actor, A.held)
 	return OP_OK
 
-/obj/item/hand/proc/hand_verb_remove_card(mob/living/carbon/user, obj/item/held = null)
+/obj/item/hand/proc/hand_verb_remove_card(mob/living/carbon/user, obj/item/held = null) as null
 	return hand_verb_remove_card_stage(user, held, list())
 
-/obj/item/hand/proc/hand_verb_remove_card_stage(mob/living/carbon/user, obj/item/held, list/card_answers)
+/obj/item/hand/proc/hand_verb_remove_card_stage(mob/living/carbon/user, obj/item/held, list/card_answers) as null
 	if(user.stat || !Adjacent(user)) return
 
 	if(user.hands_are_full()) // Safety check lest the card disappear into oblivion (the requirement told them)
 		return
 
-	var/pickablecards = list()
+	var/list/pickablecards = list()
 	for(var/datum/playingcard/P in cards)
 		pickablecards[P.name] = P
 	if(!("k493" in card_answers))
@@ -621,7 +621,7 @@ CAPABILITIES(/obj/item/hand)
 
 /obj/item/hand
 	/// The direction of whoever laid it on a table (the fan follows it), or null.
-	var/tmp/direction
+	var/tmp/direction as num|null
 	/// Where a lone card sits, rolled once so a redraw keeps it.
 	var/jitter_x = 0 as num
 	var/jitter_y = 0 as num
@@ -677,10 +677,10 @@ CAPABILITIES(/obj/item/hand)
 		i++
 
 /// A hand with no cards left is gone.
-/obj/item/hand/proc/hand_empty()
+/obj/item/hand/proc/hand_empty() as null
 	spent(src)
 
-/obj/item/hand/dropped(mob/user, equipping, slot)
+/obj/item/hand/dropped(mob/user, equipping as num, slot as text)
 	..()
 	set_direction(locate(/obj/structure/table, loc) ? user.dir : null)
 
@@ -690,7 +690,7 @@ CAPABILITIES(/obj/item/hand)
 	hand_verb_discard(user)
 
 /// Old click_alt.
-/obj/item/hand/proc/interaction_alt(datum/act/op/A)
+/obj/item/hand/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(card_refused(user, can_remove_card(user, src, null)))
 		return OP_OK
@@ -699,24 +699,24 @@ CAPABILITIES(/obj/item/hand)
 
 // A deck, pack or hand owns the card datums it holds.
 
-/obj/item/deck/proc/deck_verb_deal_answered(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_deal_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = deck_verb_deal_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/deck/proc/deck_verb_deal_answered_apply(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_deal_answered_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/card_game_review/ask = A.answer
 	ask.card_answers[ask.card_key] = ask.value
 	return deck_verb_deal_stage(ask.card_operator, ask.card_input, ask.card_answers)
 
-/obj/item/deck/proc/deck_verb_deal_multi_answered(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_deal_multi_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = deck_verb_deal_multi_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/deck/proc/deck_verb_deal_multi_answered_apply(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_deal_multi_answered_apply(datum/act/request/A) as null
 	if(istype(A.answer, /datum/prompt/number/card_game_review))
 		var/datum/prompt/number/card_game_review/ask = A.answer
 		ask.card_answers[ask.card_key] = ask.value
@@ -725,35 +725,35 @@ CAPABILITIES(/obj/item/hand)
 	ask.card_answers[ask.card_key] = ask.value
 	return deck_verb_deal_multi_stage(ask.card_operator, ask.card_input, ask.card_answers)
 
-/obj/item/deck/proc/deck_verb_search_answered(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_search_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = deck_verb_search_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/deck/proc/deck_verb_search_answered_apply(datum/act/request/A)
+/obj/item/deck/proc/deck_verb_search_answered_apply(datum/act/request/A) as null
 	var/datum/prompt/checklist/card_game_review/ask = A.answer
 	ask.card_answers[ask.card_key] = ask.value
 	return deck_verb_search_stage(ask.card_operator, ask.card_input, ask.card_answers)
 
-/obj/item/hand/proc/interaction_item_answered(datum/act/request/A)
+/obj/item/hand/proc/interaction_item_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = interaction_item_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/hand/proc/interaction_item_answered_apply(datum/act/request/A)
+/obj/item/hand/proc/interaction_item_answered_apply(datum/act/request/A) as num
 	var/datum/prompt/text/card_game_review/ask = A.answer
 	ask.card_answers[ask.card_key] = ask.value
 	return interaction_item_stage(ask.card_operator, ask.card_input, ask.card_answers)
 
-/obj/item/hand/proc/hand_verb_discard_answered(datum/act/request/A)
+/obj/item/hand/proc/hand_verb_discard_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = hand_verb_discard_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/hand/proc/hand_verb_discard_answered_apply(datum/act/request/A)
+/obj/item/hand/proc/hand_verb_discard_answered_apply(datum/act/request/A) as null
 	if(istype(A.answer, /datum/prompt/number/card_game_review))
 		var/datum/prompt/number/card_game_review/ask = A.answer
 		ask.card_answers[ask.card_key] = ask.value
@@ -762,13 +762,13 @@ CAPABILITIES(/obj/item/hand)
 	ask.card_answers[ask.card_key] = ask.value
 	return hand_verb_discard_stage(ask.card_operator, ask.card_input, ask.card_answers)
 
-/obj/item/hand/proc/hand_verb_remove_card_answered(datum/act/request/A)
+/obj/item/hand/proc/hand_verb_remove_card_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = hand_verb_remove_card_answered_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/hand/proc/hand_verb_remove_card_answered_apply(datum/act/request/A)
+/obj/item/hand/proc/hand_verb_remove_card_answered_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/card_game_review/ask = A.answer
 	ask.card_answers[ask.card_key] = ask.value
 	return hand_verb_remove_card_stage(ask.card_operator, ask.card_input, ask.card_answers)
@@ -779,8 +779,8 @@ CAPABILITIES(/obj/item/hand)
 	var/obj/card_input
 	var/card_operator_expected = FALSE as num
 	var/card_input_expected = FALSE as num
-	var/list/card_answers
-	var/card_key
+	var/list/card_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/card_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/card_game_review)
 	ref_one(nameof(card_operator), /mob)
@@ -814,8 +814,8 @@ CAPABILITIES(/datum/prompt/choice/card_game_review)
 	var/obj/card_input
 	var/card_operator_expected = FALSE as num
 	var/card_input_expected = FALSE as num
-	var/list/card_answers
-	var/card_key
+	var/list/card_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/card_key //: text|null
 
 CAPABILITIES(/datum/prompt/number/card_game_review)
 	ref_one(nameof(card_operator), /mob)
@@ -844,8 +844,8 @@ CAPABILITIES(/datum/prompt/number/card_game_review)
 	var/obj/card_input
 	var/card_operator_expected = FALSE as num
 	var/card_input_expected = FALSE as num
-	var/list/card_answers
-	var/card_key
+	var/list/card_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/card_key //: text|null
 
 CAPABILITIES(/datum/prompt/text/card_game_review)
 	ref_one(nameof(card_operator), /mob)
@@ -874,8 +874,8 @@ CAPABILITIES(/datum/prompt/text/card_game_review)
 	var/obj/card_input
 	var/card_operator_expected = FALSE as num
 	var/card_input_expected = FALSE as num
-	var/list/card_answers
-	var/card_key
+	var/list/card_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/card_key //: text|null
 
 CAPABILITIES(/datum/prompt/checklist/card_game_review)
 	ref_one(nameof(card_operator), /mob)
@@ -906,5 +906,5 @@ CAPABILITIES(/datum/prompt/checklist/card_game_review)
 	return box
 
 /// The sprite state of this card face up, or its back when `concealed`.
-/datum/playingcard/proc/face_state(concealed)
+/datum/playingcard/proc/face_state(concealed as num) as text
 	return concealed ? "[back_icon]" : "[card_icon]"

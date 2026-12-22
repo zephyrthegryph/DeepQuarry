@@ -9,12 +9,12 @@ ADMIN_VERB(atmosscan, R_DEBUG, "Check Piping", "Check all pipes in game (Only us
 		return
 	open_request(src, /datum/prompt/choice/admin_atmos_scan, PROC_REF(scan_confirmed), answerer = answerer)
 
-/datum/admin_verb/atmosscan/proc/scan_confirmed(datum/act/request/context)
+/datum/admin_verb/atmosscan/proc/scan_confirmed(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	scan_selected(context)
 
-/datum/admin_verb/atmosscan/proc/scan_selected(datum/act/request/context)
+/datum/admin_verb/atmosscan/proc/scan_selected(datum/act/request/context) as null
 	set background = 1
 	var/client/user = context.request.answerer.client
 	feedback_add_details("admin_verb","CP")

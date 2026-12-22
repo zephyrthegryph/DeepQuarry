@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/nullrod)
 	configure(item_combat(force = 15))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_SWORD, pickup = SFX_ITEMS_PICKUP_SWORD))
 
-/obj/item/nullrod/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/nullrod/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	add_attack_logs(user,M,"Hit with [src] (nullrod)")
 
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/nullrod)
 			act_message(user, M, others = span_danger("%U% waves \the [src] over %T%'s head."))
 		return ITEM_INTERACT_SUCCESS
 
-/obj/item/nullrod/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/nullrod/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!proximity)
 		return
 	if (istype(A, /turf/simulated/floor))
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/effect/energy_net)
 	// Tearing at the net takes escape_time; being stunned does not stop it, and the buckled mob comes from the unbuckle hook.
 	op("tear", ai(), takes("victim"), wait(PROC_REF(tear_time), keeps = HELD | TARGET_PRESENT | STAY), then(PROC_REF(user_unbuckle_mob_timed_done)))
 
-/obj/effect/energy_net/proc/check_empty(datum/act/A)
+/obj/effect/energy_net/proc/check_empty(datum/act/A) as null
 	if(!has_buckled_mobs())
 		consume(src)
 
@@ -139,10 +139,10 @@ CAPABILITIES(/obj/effect/energy_net)
 	act_message(user, src, others = span_danger("%U% begins to tear at %T%!"))
 	perform_op(user, src, "tear", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = buckled_mob))
 
-/obj/effect/energy_net/proc/tear_time(datum/act/op/A)
+/obj/effect/energy_net/proc/tear_time(datum/act/op/A) as num
 	return escape_time
 
-/obj/effect/energy_net/proc/user_unbuckle_mob_timed_done(datum/act/op/A)
+/obj/effect/energy_net/proc/user_unbuckle_mob_timed_done(datum/act/op/A) as num
 	if(!has_buckled_mobs())
 		return OP_FAILED
 	act_message(A.actor, src, others = span_danger("%U% manages to tear %T% apart!"))
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/effect/energy_net)
 CAPABILITIES(/obj/effect/energy_net/shrink)
 	every(2 SECONDS, then(PROC_REF(shrink_step)))
 
-/obj/effect/energy_net/shrink/proc/shrink_step(datum/act/A)
+/obj/effect/energy_net/shrink/proc/shrink_step(datum/act/A) as null
 	for(var/M in src?.buckled_mob_list())
 		if(istype(M, /mob/living))
 			var/mob/living/L = M

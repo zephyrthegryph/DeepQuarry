@@ -7,15 +7,15 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_GLASS, 40)
 	var/build_path = null //: path|null
-	var/board_type = new /datum/frame/frame_types/computer
-	var/list/req_components = null
+	var/board_type = new /datum/frame/frame_types/computer //: /datum/frame|text|null
+	var/list/req_components = null //: list(path = num)
 	var/contain_parts = 1 as num
 
 	/// If true, this board should be ignored during the circuitboard printing unit test, and give an examine hint that the board may be hard to get if so.
 	var/hidden = FALSE as num
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/circuitboard/proc/variant_table()
+/obj/item/circuitboard/proc/variant_table() as /list /*returns: list(text = list(text = path|text|num|list(path = num)))*/
 	return GLOB.variants_circuitboards
 
 CAPABILITIES(/obj/item/circuitboard)
@@ -32,14 +32,14 @@ CAPABILITIES(/obj/item/circuitboard)
 
 
 //Called when the circuitboard is used to contruct a new machine.
-/obj/item/circuitboard/proc/construct(obj/machinery/M, mob/user = null)
+/obj/item/circuitboard/proc/construct(obj/machinery/M, mob/user = null) as num
 	if(istype(M, build_path))
 		return 1
 	return 0
 
 //Called when a computer is deconstructed to produce a circuitboard.
 //Only used by computers, as other machines store their circuitboard instance.
-/obj/item/circuitboard/atom_deconstruct(disassembled = TRUE, obj/machinery/M)
+/obj/item/circuitboard/atom_deconstruct(disassembled = TRUE as num, obj/machinery/M)
 	if(istype(M, build_path))
 		return 1
 	return 0

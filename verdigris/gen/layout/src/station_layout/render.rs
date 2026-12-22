@@ -244,15 +244,13 @@ pub fn render_blueprint_sprites(
                 }
             }
             if fixture.fixture_id == "apc" {
-                // Match a closed, locked, operating APC with automatic
-                // equipment/lighting/environment channels. APC indicator
-                // states are overlays in power.dmi, not alternate bodies.
+                // Match the current APC look parts and POWERCHAN_ON_AUTO.
                 layers.extend([
-                    (icon, "apcox-1"),
-                    (icon, "apco3-0"),
-                    (icon, "apco0-2"),
-                    (icon, "apco1-2"),
-                    (icon, "apco2-2"),
+                    (icon, "locked"),
+                    (icon, "charge-2"),
+                    (icon, "channel-0-3"),
+                    (icon, "channel-1-3"),
+                    (icon, "channel-2-3"),
                 ]);
             }
         }

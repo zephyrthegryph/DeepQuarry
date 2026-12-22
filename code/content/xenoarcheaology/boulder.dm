@@ -30,39 +30,39 @@ MSG_DEF(boulder/multi_begins, span_notice("You extend %I% over %T%, a flurry of 
 MSG_DEF(boulder/dig_pending, null, null)
 
 /// A multi-tool in scanning mode reads the depth at once; extended over the boulder it takes a moment.
-/obj/structure/boulder/proc/multi_time(datum/act/op/A)
+/obj/structure/boulder/proc/multi_time(datum/act/op/A) as num
 	var/obj/item/xenoarch_multi_tool/C = A.held
 	return C.mode ? 0 : 1.5 SECONDS
 
-/obj/structure/boulder/proc/multi_done(datum/act/op/A)
+/obj/structure/boulder/proc/multi_done(datum/act/op/A) as num
 	var/obj/item/xenoarch_multi_tool/C = A.held
 	if(C.mode) //Mode means scanning.
 		C.depth_scanner.scan_atom(A.actor, src)
 		return OP_OK
 	return measure_done(A)
 
-/obj/structure/boulder/proc/dig_begins(datum/act/op/A)
+/obj/structure/boulder/proc/dig_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/pickaxe/P = A.held
 	return msg_text(span_warning("You start [P.drill_verb] [src]."))
 
 /// The start refuses while the previous dig has not run its course. It is not a requirement: those are asked again when the wait ends, and the cooldown
 /// this start begins would refuse the dig it belongs to.
-/obj/structure/boulder/proc/dig_started(datum/act/op/A)
+/obj/structure/boulder/proc/dig_started(datum/act/op/A) /*returns: path*/
 	if(!COOLDOWN_FINISHED(src, dig_cooldown))
 		return /datum/msg/boulder/dig_pending
 	var/obj/item/pickaxe/P = A.held
 	COOLDOWN_START(src, dig_cooldown, P.digspeed)
 
-/obj/structure/boulder/proc/dig_time(datum/act/op/A)
+/obj/structure/boulder/proc/dig_time(datum/act/op/A) as num
 	var/obj/item/pickaxe/P = A.held
 	return P.digspeed
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/boulder/proc/roll_icon_state(datum/roller/R)
+/obj/structure/boulder/proc/roll_icon_state(datum/roller/R) as text
 	return "boulder[R.number(1, 4)]"
 
 /// Old attackby.
-/obj/structure/boulder/proc/interaction_item(datum/act/op/A)
+/obj/structure/boulder/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/core_sampler))
@@ -82,11 +82,11 @@ MSG_DEF(boulder/dig_pending, null, null)
 
 	return OP_PASS
 
-/obj/structure/boulder/proc/measure_done(datum/act/op/A)
+/obj/structure/boulder/proc/measure_done(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("\The [src] has been excavated to a depth of [2 * src.excavation_level]cm."))
 	return OP_OK
 
-/obj/structure/boulder/proc/dig_done(datum/act/op/A)
+/obj/structure/boulder/proc/dig_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/pickaxe/P = A.held
 	if(loc?.release_refusal(src, user))
@@ -112,13 +112,14 @@ MSG_DEF(boulder/dig_pending, null, null)
 	return OP_OK
 
 /// The bump notice: `AM` walked into it (was Bumped()).
-/obj/structure/boulder/proc/bumped_by(datum/act/bump_act)
+/obj/structure/boulder/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/movable/AM = N.bumper
 	if(ishuman(AM))
 		var/mob/living/carbon/human/H = AM
-		var/obj/item/pickaxe/P = H.get_inactive_hand()
-		if(istype(P))
+		var/obj/item/held_item = H.get_inactive_hand()
+		if(istype(held_item, /obj/item/pickaxe))
+			var/obj/item/pickaxe/P = held_item
 			src.attackby(P, H)
 
 	else if(istype(AM,/mob/living/silicon/robot))

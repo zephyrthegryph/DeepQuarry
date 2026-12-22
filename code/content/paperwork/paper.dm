@@ -15,27 +15,27 @@
 	layer = MOB_LAYER
 	pressure_resistance = 1
 
-	var/info		//What's actually written on the paper.
-	var/tmp/info_links	//A different version of the paper which includes html links at fields and EOF
+	var/info as text|null		//What's actually written on the paper.
+	var/tmp/info_links	/* A different version of the paper which includes html links at fields and EOF */ //: text|null
 	var/stamps = "" as text|null		//The (text for the) stamps on the paper.
-	var/fields		//Amount of user created fields
+	var/fields		/* Amount of user created fields */ //: num|null
 	var/free_space = MAX_PAPER_MESSAGE_LEN as num
-	var/list/stamped
+	var/list/stamped //: list(path)
 	/// The stamps pressed on it, as list(icon_state, pixel_x, pixel_y) entries (the photocopier keeps them as grey marks).
-	var/list/stamp_marks
+	var/list/stamp_marks //: list(list(num|text))
 	/// Crumpled into a scrap ball.
 	var/crumpled = FALSE as num
 	var/rigged = 0 as num
 	COOLDOWN_DECLARE(honk_cooldown)
 	var/age = 0 as num
-	var/last_modified_ckey
+	var/last_modified_ckey //: text|null
 	/// Machine-authenticated clinical evidence embedded by a medical scanner.
 	/// This is deliberately separate from visible paper text so fax receivers can
 	/// validate a genuine scan without trusting player-editable markup.
-	var/list/medical_scan_evidence
+	var/list/medical_scan_evidence //: list(text = json)
 	/// The registered evidence id this sheet carries and retains while it exists
 	/// (a scan printout, a signed form). Released when the paper is destroyed.
-	var/carried_evidence_id
+	var/carried_evidence_id as text|null
 	/// The contract paperwork state of a paper (was the contract_document
 	/// component; code/modules/contracts/medical_trial_side_contracts.dm). Owned by the paper.
 	/// Pinned (state_codecs below): a contract paper stays materialised while it carries its contract.
@@ -43,7 +43,7 @@
 	/// Machine-readable freight routing attached by a crate ledger. Visible text
 	/// remains ordinary editable paper; this signed payload is invalidated if the
 	/// paper or sealed cargo changes.
-	var/list/shipping_ledger_data
+	var/list/shipping_ledger_data //: record(id = text, valid = num, department = text, destination = text, department_percent = num, cargo_percent = num, producer_percentages = list(text = num), sealed_by = text|null, scanner = text|null, void_reason = text|null, void_time = text|null, * = json)
 
 	///Occult check. Used for do_after
 	var/occult = FALSE as num
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/paper)
 	rolls(nameof(pixel_y), range_of(-8, 8))
 
 /// info_links is derived from info (it embeds this paper's ref), so rebuild it.
-/obj/item/paper/state_post_apply(list/blob, flags)
+/obj/item/paper/state_post_apply(list/blob, flags as num)
 	..()
 	updateinfolinks()
 
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/paper/card)
 
 
 /// A paper encodes the text it was written with, titles its description and builds its info links.
-/obj/item/paper/proc/encode_text(mapload)
+/obj/item/paper/proc/encode_text(mapload as num) as null
 	if(mapload) // Jank, but we do this to prevent maploaded papers from somehow stacking across rounds if re-added to the board by a player.
 		was_maploaded = TRUE
 
@@ -171,24 +171,24 @@ CAPABILITIES(/obj/item/paper/card)
 /obj/item/paper/draw(datum/look/look)
 	..()
 	look_parts(look)
-	for(var/list/mark in stamp_marks)
+	for(var/list/mark /*: list(num|text) */ in stamp_marks)
 		look.overlay(stamp_image(mark))
 
 /// The sheet's state; a type with another cover (a card, a scrap, a ticket) overrides this.
-/obj/item/paper/proc/look_parts(datum/look/look)
+/obj/item/paper/proc/look_parts(datum/look/look) as null
 	if(initial(icon_state) == "paper_talisman")
 		return
 	look.state(crumpled ? "scrap" : (info ? "paper_words" : "paper"))
 
 /// Presses one more stamp mark on the sheet.
-/obj/item/paper/proc/add_stamp_mark(state, x, y)
+/obj/item/paper/proc/add_stamp_mark(state as text, x as num, y as num) as null
 	set_stamp_marks((stamp_marks || list()) + list(list(state, x, y)))
 
 /// The overlay of one stamp mark.
-/obj/item/paper/proc/stamp_image(list/mark)
+/obj/item/paper/proc/stamp_image(list/mark) as /image
 	return look_overlay_image('icons/obj/bureaucracy.dmi', mark[1], pixel_x = mark[2], pixel_y = mark[3])
 
-/obj/item/paper/proc/update_space(new_text)
+/obj/item/paper/proc/update_space(new_text as text) as null
 	if(!new_text)
 		return
 
@@ -206,8 +206,8 @@ CAPABILITIES(/obj/item/paper/card)
 // info_links HTML (with editable field hrefs) is rendered. The Topic
 // handler is unchanged — byond:// hrefs embedded in info_links still
 // route back to it from inside the TGUI window's HTML container.
-/obj/item/paper/proc/show_content(mob/user, forceshow=0)
-	set_can_read_view((forceshow || ui_viewer_fact(user, "paper_readable") || mob_rules_of(user).universal_understand))
+/obj/item/paper/proc/show_content(mob/user, forceshow=0 as num) as null
+	set_can_read_view(!!(forceshow || ui_viewer_fact(user, "paper_readable") || mob_rules_of(user).universal_understand))
 	set_tgui_view("read")
 	tgui_interact(user)
 
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/item/paper/card)
 	return data
 
 /// /obj/item/paper's window data.
-/obj/item/paper/proc/ui_data_obj_item_paper(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/paper/proc/ui_data_obj_item_paper(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|text)|list(text = num|text))|num|text)*/
 	var/list/data = list()
 	data["segments"] = get_segments()
 	data["stamps"] = stamps || ""
@@ -232,8 +232,8 @@ CAPABILITIES(/obj/item/paper/card)
 // Parse `info` into an ordered list of text/field segments. Field segments
 // preserve their 1-based id (matching the legacy field count and the
 // id used by addtofield/Topic write=N).
-/obj/item/paper/proc/get_segments()
-	var/list/segs = list()
+/obj/item/paper/proc/get_segments() as /list /*returns: list(list(text = null|text)|list(text = num|text))*/
+	var/list/segs /*: list(list(text = null|text)|list(text = num|text)) */ = list()
 	if(!info)
 		return segs
 	var/marker = "<span class=\"paper_field\">"
@@ -262,19 +262,19 @@ CAPABILITIES(/obj/item/paper/card)
 		cursor = iend + close_len
 	return segs
 
-/obj/item/paper/proc/ui_act_write_field(datum/act/op/A, id)
+/obj/item/paper/proc/ui_act_write_field(datum/act/op/A, id as text) as num
 	var/mob/user = A.actor
 	do_write_action("[id]", user)
 	return TRUE
 
-/obj/item/paper/proc/ui_act_write_end(datum/act/op/A)
+/obj/item/paper/proc/ui_act_write_end(datum/act/op/A) as num
 	var/mob/user = A.actor
 	do_write_action("end", user)
 	return TRUE
 
 /// The window's raw editor: the text written in it goes where a write prompt's answer would (a field id, or "end"), through the same
 /// checks, pencode parse and commit (paper_write_stage), so the stored paper is the one the prompt would have made.
-/obj/item/paper/proc/ui_act_write_text(datum/act/op/A, id, text)
+/obj/item/paper/proc/ui_act_write_text(datum/act/op/A, id as text, text as text) as num
 	var/mob/user = A.actor
 	if(!istext(text) || !length(text))
 		return TRUE
@@ -283,16 +283,15 @@ CAPABILITIES(/obj/item/paper/card)
 	// the prompt window html-encodes its answer and cuts it to the paper's length; do the same here
 	var/answer = copytext(html_encode(text), 1, MAX_PAPER_MESSAGE_LEN + 1)
 	paper_write_stage(id, user, answer, TRUE)
-	SStgui.update_uis(src)
 	return TRUE
 
 // Shared write-prompt + pencode-parse + commit. Same checks the legacy
 // Topic write branch had — pen-in-hand, RIG fallback, range/loc, fields
 // cap — and the same writes via addtofield or info-append.
-/obj/item/paper/proc/do_write_action(id, mob/user)
+/obj/item/paper/proc/do_write_action(id as text, mob/user) as null
 	return paper_write_stage(id, user)
 
-/obj/item/paper/proc/paper_write_stage(id, mob/user, paper_answer, paper_answer_ready = FALSE)
+/obj/item/paper/proc/paper_write_stage(id as text, mob/user, paper_answer as text, paper_answer_ready = FALSE as num) as null
 	if(!user || user.stat || user.restrained())
 		return
 	if(free_space <= 0)
@@ -350,22 +349,22 @@ CAPABILITIES(/obj/item/paper/card)
 		on_signature(user, get_signature(i, user))
 	play_sfx(src, SFX_BUREAUCRACY_PEN, 0.5)
 
-/obj/item/paper/proc/on_signature(mob/living/user, signature)
+/obj/item/paper/proc/on_signature(mob/living/user, signature) as null
 	return
 
-/obj/item/paper/proc/on_field_written(mob/living/user, field_id, obj/item/pen/writing_implement)
+/obj/item/paper/proc/on_field_written(mob/living/user, field_id, obj/item/pen/writing_implement) as null
 	return
 
 /// The Rename paper menu entry.
-/obj/item/paper/proc/paper_rename_op(datum/act/op/A)
+/obj/item/paper/proc/paper_rename_op(datum/act/op/A) as num
 	paper_verb_rename(A.actor)
 	return OP_OK
 
 /// Old Rename paper verb.
-/obj/item/paper/proc/paper_verb_rename(mob/user, obj/item/held)
+/obj/item/paper/proc/paper_verb_rename(mob/user, obj/item/held) as null
 	return paper_rename_stage(user, held)
 
-/obj/item/paper/proc/paper_rename_stage(mob/user, obj/item/held, paper_answer, paper_answer_ready = FALSE)
+/obj/item/paper/proc/paper_rename_stage(mob/user, obj/item/held, paper_answer, paper_answer_ready = FALSE as num) as null
 	if(CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_warning("You cut yourself on the paper."))
 		return
@@ -387,16 +386,16 @@ CAPABILITIES(/obj/item/paper/card)
 	return
 
 /// Old attack_self, as an op: read it, or crumple it in combat mode.
-/obj/item/paper/proc/paper_crumple_op(datum/act/op/A)
+/obj/item/paper/proc/paper_crumple_op(datum/act/op/A) as num
 	paper_use(A.actor, I_HURT)
 	return OP_OK
 
-/obj/item/paper/proc/paper_read_op(datum/act/op/A)
+/obj/item/paper/proc/paper_read_op(datum/act/op/A) as num
 	paper_use(A.actor, I_HELP)
 	return OP_OK
 
 /// Old attack_self: read it, or crumple it when `stance` is harm.
-/obj/item/paper/proc/paper_use(mob/living/user, stance)
+/obj/item/paper/proc/paper_use(mob/living/user, stance as text) as null
 	if(occult)
 		return
 	if(stance == I_HURT)
@@ -418,13 +417,13 @@ CAPABILITIES(/obj/item/paper/card)
 
 // AI/cyborg viewer routes through the same TGUI paper window.
 /// Old attack_ai: read the paper; close enough (via the AI's camera) to read it properly.
-/obj/item/paper/proc/paper_silicon_read(datum/act/op/A)
+/obj/item/paper/proc/paper_silicon_read(datum/act/op/A) as num
 	var/mob/living/silicon/ai/user = A.actor
 	var/dist
 	if(istype(user) && user.camera)
-		dist = get_dist(src, user.camera)
+		dist = exterior_dist(src, user.camera)
 	else
-		dist = get_dist(src, user)
+		dist = exterior_dist(src, user)
 	set_can_read_view((dist < 2))
 	set_tgui_view("read")
 	tgui_interact(user)
@@ -433,16 +432,16 @@ CAPABILITIES(/obj/item/paper/card)
 MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span_warning("%U% begins to wipe %T%'s lipstick off with %I%."))
 
 /// The wipe aims at the mouth, and at somebody else (what is aimed at is fixed while the click is decided).
-/obj/item/paper/proc/wipes_other_mouth(datum/act/op/A)
+/obj/item/paper/proc/wipes_other_mouth(datum/act/op/A) /*returns: path*/
 	return (A.target != A.actor && read_once(hud_of(A.actor)?.zone_sel?.selecting) == O_MOUTH) ? null : /datum/msg/req_failed
 
-/obj/item/paper/proc/wipe_lipstick_done(datum/act/op/A)
+/obj/item/paper/proc/wipe_lipstick_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
 	act_message(A.actor, H, MSG_SELF(span_notice("You wipe off %T%'s lipstick.")), MSG_OTHERS(span_notice("%U% wipes %T%'s lipstick off with \the [src].")))
 	H.looks.set_lip_style(null)
 	return OP_OK
 
-/obj/item/paper/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/paper/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(hud_of(user)?.zone_sel?.selecting == O_EYES)
 		act_message(user, M, MSG_SELF(span_notice(" %U% holds up a paper and shows it to %T%. ")), MSG_OTHERS(span_notice("You show the paper to %T%. ")))
 		M.examinate(src)
@@ -455,7 +454,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 				to_chat(user, span_notice("You wipe off the lipstick with [src]."))
 				H.looks.set_lip_style(null)
 
-/obj/item/paper/proc/set_content(text,title)
+/obj/item/paper/proc/set_content(text as text,title as text) as null
 	if(title)
 		name = title
 	set_info(html_encode(text))
@@ -463,7 +462,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 	update_space(info)
 	updateinfolinks()
 
-/obj/item/paper/proc/addtofield(id, text, links = 0)
+/obj/item/paper/proc/addtofield(id as num, text as text, links = 0 as num) as null
 	var/locid = 0
 	var/laststart = 1
 	var/textindex = 1
@@ -499,7 +498,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 		set_info(before + text + after)
 		updateinfolinks()
 
-/obj/item/paper/proc/updateinfolinks()
+/obj/item/paper/proc/updateinfolinks() as null
 	info_links = info
 	var/i = 0
 	for(i=1,i<=fields,i++)
@@ -507,7 +506,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 	info_links = info_links + "<font face=\"[deffont]\"><A href='byond://?src=[REF(src)];write=end'>write</A></font>"
 
 
-/obj/item/paper/proc/clearpaper()
+/obj/item/paper/proc/clearpaper() as null
 	set_info(null)
 	set_stamps(null)
 	free_space = MAX_PAPER_MESSAGE_LEN
@@ -515,10 +514,10 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 	set_stamp_marks(null)
 	updateinfolinks()
 
-/obj/item/paper/proc/get_signature(obj/item/pen/P, mob/user as mob)
+/obj/item/paper/proc/get_signature(obj/item/pen/P, mob/user as mob) as text
 	return pen_signature(P, user)
 
-/obj/item/paper/proc/parsepencode(t, obj/item/pen/P, mob/user as mob, iscrayon = 0)
+/obj/item/paper/proc/parsepencode(t as text, obj/item/pen/P, mob/user as mob, iscrayon = 0 as num) as text|null
 	t = pencode_to_html(t, P, user, iscrayon)
 
 //	t = replacetext(t, "#", "") // Junk converted to nothing!
@@ -534,7 +533,7 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 
 	return t
 
-/obj/item/paper/proc/burnpaper(obj/item/flame/P, mob/user)
+/obj/item/paper/proc/burnpaper(obj/item/flame/P, mob/user) as null
 	var/class = "warning"
 
 	if(P.lit && !user.restrained())
@@ -549,13 +548,13 @@ MSG_DEF(paper/wiping, span_notice("You begin to wipe off %T%'s lipstick."), span
 		after(src, 2 SECONDS, PROC_REF(burn_through), with = list(user, P, class))
 
 
-/obj/item/paper/get_worn_icon_state(slot_name)
+/obj/item/paper/get_worn_icon_state(slot_name as text)
 	if(slot_name == slot_head_str)
 		return "paper" //Gross, but required for now.
 	return ..()
 
 /// Old attackby.
-/obj/item/paper/proc/interaction_item(datum/act/op/A)
+/obj/item/paper/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/P = A.held
 	var/clown = 0
@@ -783,8 +782,8 @@ CAPABILITIES(/obj/item/paper/manifest)
 	info = "To the Magnificent Z.A.P.<BR>A small mining base has been created within our territory by wandless scum. Send them a message from the wizard federation they will not forget. I know your kind is rather fragile, but a group of lightly armed miners should not pose any threat to you at all. Just be warned they have a security cyborg for self defence, you might want to tune your spells to that threat. I look forward to hearing of your success.<BR>Grand Magus Abra the Wonderous"
 	name = "Mission Briefing"
 
-/obj/item/paper/proc/burn_through(mob/user, obj/item/flame/P, class)
-	if(user && P && get_dist(src, user) < 2 && user.get_active_hand() == P && P.lit)
+/obj/item/paper/proc/burn_through(mob/user, obj/item/flame/P, class) as null
+	if(user && P && exterior_dist(src, user) < 2 && user.get_active_hand() == P && P.lit)
 		act_message(user, src, MSG_SELF("<span class='[class]'>You burn right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.</span>"), \
 			MSG_OTHERS("<span class='[class]'>%U% burns right through %T%, turning it to ash. It flutters through the air before settling on the floor in a heap.</span>"))
 
@@ -796,19 +795,19 @@ CAPABILITIES(/obj/item/paper/manifest)
 	else
 		to_chat(user, span_red("You must hold \the [P] steady to burn \the [src]."))
 
-/obj/item/paper/on_destroy(force)
+/obj/item/paper/on_destroy(force as num)
 	release_carried_evidence()
 	..()
 
 /// Drops this sheet's hold on its carried evidence id.
-/obj/item/paper/proc/release_carried_evidence()
+/obj/item/paper/proc/release_carried_evidence() as null
 	if(carried_evidence_id)
 		SScontracts?.release_evidence(carried_evidence_id)
 		carried_evidence_id = null
 
 /// Pencode ([b], [sign], [field], ...) to the paper HTML, in P's colour (crayon rules when iscrayon).
 /// Shared by paper and the writable capability (code/datums/capabilities/library/writable.dm).
-/proc/pencode_to_html(t, obj/item/pen/P, mob/user, iscrayon = FALSE)
+/proc/pencode_to_html(t as text, obj/item/pen/P, mob/user, iscrayon = FALSE as num) as text
 
 	t = replacetext(t, "\[center\]", "<center>")
 	t = replacetext(t, "\[/center\]", "</center>")
@@ -879,14 +878,14 @@ CAPABILITIES(/obj/item/paper/manifest)
 	return t
 
 /// The signature P writes for user ([sign]).
-/proc/pen_signature(obj/item/pen/P, mob/user)
+/proc/pen_signature(obj/item/pen/P, mob/user) as text
 	if(istype(P))
 		return P.get_signature(user)
 	return (user && user.real_name) ? user.real_name : "Anonymous"
 
 /// The line a stamp or seal ring leaves on what it stamps: its own text, or who stamped it.
 /// Shared by paper and the stamp_target capability.
-/proc/stamp_mark_text(obj/item/S, noun = "paper")
+/proc/stamp_mark_text(obj/item/S, noun = "paper" as text) as text
 	var/stamptext
 	if(istype(S, /obj/item/stamp))
 		var/obj/item/stamp/stamp = S
@@ -897,19 +896,19 @@ CAPABILITIES(/obj/item/paper/manifest)
 	return stamptext || "This [noun] has been stamped with the [S.name]."
 
 /// Whether user can use stamp S: the clown's stamp only works for clowns, jesters and fools.
-/proc/stamp_usable_by(obj/item/S, mob/user)
+/proc/stamp_usable_by(obj/item/S, mob/user) as num
 	if(!istype(S, /obj/item/stamp/clown))
 		return TRUE
 	var/title = user?.mind?.role_alt_title
 	return title == JOB_CLOWN || title == JOB_ALT_JESTER || title == JOB_ALT_FOOL
 
-/obj/item/paper/proc/paper_write_answered(datum/act/request/A)
+/obj/item/paper/proc/paper_write_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = paper_write_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/paper/proc/paper_write_apply(datum/act/request/A)
+/obj/item/paper/proc/paper_write_apply(datum/act/request/A) as null
 	var/datum/prompt/text/paper_write_review/ask = A.answer
 	return paper_write_stage(ask.paper_field_id, ask.paper_operator, ask.value, TRUE)
 
@@ -917,7 +916,7 @@ CAPABILITIES(/obj/item/paper/manifest)
 	timeout = 0
 	var/mob/paper_operator
 	var/paper_operator_expected = FALSE as num
-	var/paper_field_id
+	var/paper_field_id //: num|text|null
 
 CAPABILITIES(/datum/prompt/text/paper_write_review)
 	ref_one(nameof(paper_operator), /mob)
@@ -934,13 +933,13 @@ CAPABILITIES(/datum/prompt/text/paper_write_review)
 	if((paper_operator_expected && QDELETED(paper_operator)))
 		return "gone"
 
-/obj/item/paper/proc/paper_rename_answered(datum/act/request/A)
+/obj/item/paper/proc/paper_rename_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = paper_rename_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/paper/proc/paper_rename_apply(datum/act/request/A)
+/obj/item/paper/proc/paper_rename_apply(datum/act/request/A) as null
 	var/datum/prompt/text/paper_rename_review/ask = A.answer
 	return paper_rename_stage(ask.paper_operator, ask.paper_held, ask.value, TRUE)
 

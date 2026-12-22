@@ -5,32 +5,34 @@
 /datum/species
 
 	// Descriptors and strings.
-	var/name												// Species name.
+	var/name												/* Species name. */ //: text|null
 	var/name_plural as text|null											// Pluralized name (since "[name]s" is not always valid)
 	var/blurb = "A completely nondescript species." as text			// A brief lore summary for use in the chargen screen.
-	var/list/catalogue_data = null							// A list of /datum/category_item/catalogue datums, for the cataloguer, or null.
+	var/list/catalogue_data = null /* A list of /datum/category_item/catalogue datums, for the cataloguer, or null. */ //: list(path)
 
 	// Icon/appearance vars.
-	var/icobase = 'icons/mob/human_races/r_human.dmi'		// Normal icon set.
-	var/deform = 'icons/mob/human_races/r_def_human.dmi'	// Mutated icon set.
+	/// Optional picker portrait when the shared body sheet has no species-specific preview.
+	var/picker_icon //: /icon|text|null
+	var/icobase = 'icons/mob/human_races/r_human.dmi' /* Normal icon set. */ //: /file
+	var/deform = 'icons/mob/human_races/r_def_human.dmi' /* Mutated icon set. */ //: /file
 
 	var/speech_bubble_appearance = "normal" as text					// Part of icon_state to use for speech bubbles when talking.	See talk.dmi for available icons.
 	var/fire_icon_state = "humanoid" as text						// The icon_state used inside OnFire.dmi for when on fire.
-	var/suit_storage_icon = 'icons/inventory/suit_store/mob.dmi' // Icons used for worn items in suit storage slot.
+	var/suit_storage_icon = 'icons/inventory/suit_store/mob.dmi' /* Icons used for worn items in suit storage slot. */ //: /file|/icon
 
 	// Damage overlay and masks.
-	var/damage_overlays = 'icons/mob/human_races/masks/dam_human.dmi'
-	var/damage_mask = 'icons/mob/human_races/masks/dam_mask_human.dmi'
-	var/blood_mask = 'icons/mob/human_races/masks/blood_human.dmi'
+	var/damage_overlays = 'icons/mob/human_races/masks/dam_human.dmi' //: /icon|null
+	var/damage_mask = 'icons/mob/human_races/masks/dam_mask_human.dmi' //: /icon|null
+	var/blood_mask = 'icons/mob/human_races/masks/blood_human.dmi' //: /icon|null
 
-	var/prone_icon											// If set, draws this from icobase when mob is prone.
+	var/prone_icon											/* If set, draws this from icobase when mob is prone. */ //: /icon|text|null
 	var/blood_color = "#A10808" as text								// Red.
 	var/flesh_color = "#FFC896" as text								// Pink.
 	var/base_color as text|null											// Used by changelings. Should also be used for icon previews.
 
 	var/tail as text|null												// Name of tail state in species effects icon file.
-	var/tail_animation										// If set, the icon to obtain tail animation states from.
-	var/tail_hair
+	var/tail_animation										/* If set, the icon to obtain tail animation states from. */ //: /icon|null
+	var/tail_hair as text|null
 
 	var/icon_scale_x = DEFAULT_ICON_SCALE_X as num										// Makes the icon wider/thinner.
 	var/icon_scale_y = DEFAULT_ICON_SCALE_Y as num										// Makes the icon taller/shorter.
@@ -40,7 +42,7 @@
 	var/mob_size	= MOB_MEDIUM as num // the body class: with the character's scale it makes get_effective_size() / get_effective_weight(), the one size and weight every interaction reads
 	var/show_ssd = "fast asleep" as text|null
 	var/virus_immune as num|null
-	var/short_sighted										// Permanent weldervision.
+	var/short_sighted										/* Permanent weldervision. */ //: num|null
 	var/blood_name = REAGENT_ID_BLOOD as text								// Name for the species' blood.
 	var/blood_reagents = REAGENT_ID_IRON as text								// Reagent(s) that restore lost blood. goes by reagent IDs.
 	var/blood_volume = 560 as num|null									// Initial blood volume.
@@ -52,8 +54,8 @@
 	var/active_regen_mult = 1 as num								// Multiplier for 'Regenerate' power speed, in human_powers.dm
 
 	var/taste_sensitivity = TASTE_NORMAL as num							// How sensitive the species is to minute tastes.
-	var/allergens = null									// Things that will make this species very sick
-	var/medallergens = null									// Medication that will makes this species very sick
+	var/allergens = null									/* Things that will make this species very sick */ //: num|null
+	var/medallergens = null									/* Medication that will makes this species very sick */ //: num|null
 	var/allergen_reaction = AG_TOX_DMG|AG_OXY_DMG|AG_EMOTE|AG_PAIN|AG_BLURRY|AG_CONFUSE as num	// What type of reactions will you have? These the 'main' options and are intended to approximate anaphylactic shock at high doses.
 	var/allergen_damage_severity = 2.5 as num							// How bad are reactions to the allergen? Touch with extreme caution.
 	var/allergen_disable_severity = 10 as num							// Whilst this determines how long nonlethal effects last and how common emotes are.
@@ -67,8 +69,8 @@
 	var/default_language = LANGUAGE_GALCOM as text					// Default language is used when 'say' is used without modifiers.
 	var/language = LANGUAGE_GALCOM as text|null							// Default racial language, if any.
 	var/species_language = LANGUAGE_GALCOM as text|null		// Used on the Character Setup screen (not read; subtypes set a single language)
-	var/list/secondary_langs												// The names of secondary languages that are available to this species.
-	var/list/speech_sounds													// A list of sounds to potentially play when speaking.
+	var/list/secondary_langs /* The names of secondary languages that are available to this species. */ //: list(text)
+	var/list/speech_sounds /* A list of sounds to potentially play when speaking. */ //: list(/file)
 	var/speech_chance as num|null									// The likelihood (percent) of a speech sound playing.
 	var/num_alternate_languages = 0 as num							// How many secondary languages are available to select at character creation
 	var/name_language = LANGUAGE_GALCOM as text|null						// The language to use when determining names for this species, or null to use the first name/last name generator
@@ -76,13 +78,13 @@
 	// The languages the species can't speak without an assisted organ.
 	// This list is a guess at things that no one other than the parent species should be able to speak
 	// ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
-	var/list/assisted_langs = list(LANGUAGE_EAL, LANGUAGE_SKRELLIAN, LANGUAGE_ROOTLOCAL, LANGUAGE_ROOTGLOBAL, LANGUAGE_VOX, LANGUAGE_PROMETHEAN, LANGUAGE_HIVEMIND) // Added Hivemind.
+	var/list/assisted_langs = list(LANGUAGE_EAL, LANGUAGE_SKRELLIAN, LANGUAGE_ROOTLOCAL, LANGUAGE_ROOTGLOBAL, LANGUAGE_VOX, LANGUAGE_PROMETHEAN, LANGUAGE_HIVEMIND) /* Added Hivemind. */ //: list(text)
 
 	//Soundy emotey things.
 	var/scream_verb_1p = "scream" as text
 	var/scream_verb_3p = "screams" as text
-	var/pain_verb_1p = list("shout", "growl", "grunt", "gasp")
-	var/pain_verb_3p = list("shouts", "growls", "grunts", "gasps")
+	var/pain_verb_1p = list("shout", "growl", "grunt", "gasp") //: list(text)
+	var/pain_verb_3p = list("shouts", "growls", "grunts", "gasps") //: list(text)
 	/* Our base species sounds.
 	 * Note that species_sounds is meant to be used in the place of gendered sound.
 	 * If your species has gendered sounds, set 'gender_specific_species_sounds' to TRUE, and define your gendered sounds below.
@@ -99,18 +101,18 @@
 	var/death_volume = 50 as num // Self-explanatory, define this separately on your species if the sound files are louder.
 
 	var/footstep = FOOTSTEP_MOB_HUMAN as text
-	var/list/special_step_sounds = null
+	var/list/special_step_sounds = null //: list(/file|text)
 
 	// Combat/health/chem/etc. vars.
 	/// Body plan a species' members get (set_species swaps the body when it differs).
 	var/body_plan = /datum/body/humanoid //: path
 	var/total_health = 100 as num								// How much damage the mob can take before entering crit.
 	// ALLOW(instance_list): kept: shared per species type in share_type_tables(); give_numbing_bite() assigns a new list
-	var/list/unarmed_types = list(							// Possible unarmed attacks that the mob will use in combat,
+	var/list/unarmed_types = list( /* Possible unarmed attacks that the mob will use in combat, */ //: list(path /datum/unarmed_attack)
 		/datum/unarmed_attack,
 		/datum/unarmed_attack/bite
 		)
-	var/list/unarmed_attacks = null							// For empty hand harm-intent attack
+	var/list/unarmed_attacks = null /* For empty hand harm-intent attack */ //: list(/datum/unarmed_attack)
 	/// Multiplier on radiation's EFFECTS (mutation, sickness, radiation burns); the
 	/// dose absorbed is not scaled. Injury multipliers are body factors in
 	/// `factor_baseline` (STAT_INCOMING_*).
@@ -136,7 +138,7 @@
 	var/emp_sensitivity =		0 as num			// bitflag. valid flags are: EMP_PAIN, EMP_BLIND, EMP_DEAFEN, EMP_CONFUSE, EMP_STUN, and EMP_(BRUTE/BURN/TOX/OXY)_DMG
 	var/emp_dmg_mod =		1 as num			// Multiplier to all EMP damage sustained by the mob, if it's EMP-sensitive
 	var/emp_stun_mod = 		1 as num			// Multiplier to all EMP disorient/etc. sustained by the mob, if it's EMP-sensitive
-	var/vision_flags = SEE_SELF							// Same flags as glasses.
+	var/vision_flags = SEE_SELF as num|null							// Same flags as glasses.
 	var/has_vibration_sense = FALSE as num 	// Motion tracker subsystem
 
 	// Death vars.
@@ -144,7 +146,7 @@
 	var/remains_type = /obj/effect/decal/remains/xeno //: path
 	var/gibbed_anim = "gibbed-h" as text
 	var/dusted_anim = "dust-h" as text
-	var/death_sound
+	var/death_sound //: /sound|null
 	var/death_message = "seizes up and falls limp, their eyes dead and lifeless..." as text
 	var/knockout_message = "has been knocked unconscious!" as text
 	var/cloning_modifier = /datum/body_effect/cloning_sickness //: path
@@ -171,7 +173,7 @@
 	var/breath_cold_level_3 = 100 as num							// Cold gas damage level 3 below this point.
 
 	var/cold_discomfort_level = 285 as num							// Aesthetic messages about feeling chilly.
-	var/list/cold_discomfort_strings = list( // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
+	var/list/cold_discomfort_strings = list( /* ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list */ //: list(text)
 		"You feel chilly.",
 		"You shiver suddenly.",
 		"Your chilly flesh stands out in goosebumps."
@@ -187,7 +189,7 @@
 	var/breath_heat_level_3 = 1250 as num							// Heat gas damage level 3 below this point.
 
 	var/heat_discomfort_level = 315 as num							// Aesthetic messages about feeling warm.
-	var/list/heat_discomfort_strings = list( // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
+	var/list/heat_discomfort_strings = list( /* ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list */ //: list(text)
 		"You feel sweat drip down your neck.",
 		"You feel uncomfortably warm.",
 		"Your skin prickles in the heat."
@@ -207,10 +209,10 @@
 
 	/// Body factors every member of the species has (stat id -> value), e.g.
 	/// slowdown and metabolism. See code/modules/body/factors.dm.
-	var/alist/factor_baseline
+	var/alist/factor_baseline //: alist(num = num)
 	/// Factor tables granted by traits and perks applied to this species
 	/// instance. Lazy list of alists.
-	var/list/granted_factors
+	var/list/granted_factors //: list(alist(num = num))
 
 	// HUD data vars.
 	var/datum/hud_data/hud
@@ -218,7 +220,7 @@
 	var/health_hud_intensity = 1 as num							// This modifies how intensely the health hud is colored.
 
 	// Body/form vars.
-	var/list/inherent_verbs									// Species-specific verbs.
+	var/list/inherent_verbs /* Species-specific verbs. */ //: list(/proc)
 	var/has_fine_manipulation = 1 as num							// Can use small items.
 	var/siemens_coefficient = 1 as num								// The lower, the thicker the skin and better the insulation.
 	var/darksight = 2 as num										// Native darksight distance.
@@ -226,7 +228,7 @@
 	var/appearance_flags = 0 as num|null								// Appearance/display related features.
 	var/spawn_flags = 0 as num										// Flags that specify who can spawn as this species
 
-	var/move_trail = /obj/effect/decal/cleanable/blood/tracks/footprints // What marks are left when walking
+	var/move_trail = /obj/effect/decal/cleanable/blood/tracks/footprints /* What marks are left when walking */ //: path|null
 	var/has_floating_eyes = 0 as num								// Whether the eyes can be shown above other icons
 	var/water_movement = 0 as num									// How much faster or slower the species is in water
 	var/snow_movement = 0 as num									// How much faster or slower the species is on snow
@@ -240,12 +242,12 @@
 	var/item_slowdown_mod = 1 as num								// How affected by item slowdown the species is.
 	var/primitive_form as text|null										// Lesser form, if any (ie. monkey for humans)
 	var/greater_form as text|null										// Greater form, if any, ie. human for monkeys.
-	var/holder_type = /obj/item/holder/micro 				//This allows you to pick up crew
+	var/holder_type = /obj/item/holder/micro /* This allows you to pick up crew */ //: path|null
 	var/gluttonous as num|null											// Can eat some mobs. 1 for mice, 2 for monkeys, 3 for people.
 	var/soft_landing = FALSE as num								// Can fall down and land safely on small falls.
 
 	var/crit_mod = 1 as num										// Used for when we go unconscious. Used downstream.
-	var/list/env_traits /// Lazy: traits with environment effects (trait/apply adds them).
+	var/list/env_traits /* / Lazy: traits with environment effects (trait/apply adds them). */ //: list(/datum/trait)
 	var/pixel_offset_x = 0 as num									// Used for offsetting 64x64 and up icons.
 	var/pixel_offset_y = 0 as num									// Used for offsetting 64x64 and up icons.
 	var/rad_levels = NORMAL_RADIATION_RESISTANCE as text			//For handle_radiation
@@ -256,17 +258,17 @@
 	var/rarity_value = 1 as num									// Relative rarity/collector value for this species.
 	var/economic_modifier = 2 as num								// How much money this species makes
 
-	var/vanity_base_fit 									//when shapeshifting using vanity_copy_to, this allows you to have add something so they can go back to their original species fit
+	var/vanity_base_fit as text|null 									//when shapeshifting using vanity_copy_to, this allows you to have add something so they can go back to their original species fit
 
 	var/mudking = FALSE as num										// If we dirty up tiles quicker
 
 	var/vore_belly_default_variant = "H" as text
 
-	var/list/default_emotes
+	var/list/default_emotes //: list(path)
 
 	// Determines the organs that the species spawns with and
 	// ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
-	var/list/has_organ = list(								// which required-organ checks are conducted.
+	var/list/has_organ = list( /* which required-organ checks are conducted. */ //: list(text = path)
 		O_HEART =		/obj/item/organ/internal/heart,
 		O_LUNGS =		/obj/item/organ/internal/lungs,
 		O_VOICE = 		/obj/item/organ/internal/voicebox,
@@ -282,7 +284,7 @@
 	var/vision_organ as text|null										// If set, this organ is required for vision. Defaults to "eyes" if the species has them.
 	var/dispersed_eyes as num|null            // If set, the species will be affected by flashbangs regardless if they have eyes or not, as they see in large areas.
 
-	var/list/has_limbs = list( // ALLOW(instance_list): d: nested per-limb data ("descriptor", "has_children") is written per mob copy during organ creation (body/medical code)
+	var/list/has_limbs = list( /* ALLOW(instance_list): d: nested per-limb data ("descriptor", "has_children") is written per mob copy during organ creation (body/medical code) */ //: list(text = record(path = path /obj/item/organ/external, variant = text|null, descriptor = text|null, has_children = num|null, * = json|path))
 		BP_TORSO =	list("path" = /obj/item/organ/external/chest),
 		BP_GROIN =	list("path" = /obj/item/organ/external/groin),
 		BP_HEAD =	 list("path" = /obj/item/organ/external/head),
@@ -296,7 +298,7 @@
 		BP_R_FOOT = list("path" = /obj/item/organ/external/foot/right)
 		)
 
-	var/list/genders = list(MALE, FEMALE) // ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list
+	var/list/genders = list(MALE, FEMALE) /* ALLOW(instance_list): kept: shared per species type in share_type_tables(); writers assign a new list */ //: list(text)
 	var/ambiguous_genders = FALSE as num // If true, people examining a member of this species whom are not also the same species will see them as gender neutral.	Because aliens.
 
 	// Bump vars
@@ -314,9 +316,9 @@
 	//tails only, since tails would wag when dead if you used this
 	var/icobase_tail = 0 as num
 
-	var/wing_hair
-	var/wing
-	var/wing_animation
+	var/wing_hair //: text|null
+	var/wing //: text|null
+	var/wing_animation //: text|null
 	var/wikilink = null as text|null //link to wiki page for species
 	var/icon_height = 32 as num
 	var/agility = 20 as num //prob() to do agile things
@@ -336,7 +338,7 @@
 	var/lightweight = FALSE as num //Oof! Nonhelpful bump stumbles.
 	var/trashcan = FALSE as num //It's always sunny in the wrestling ring.
 	var/eat_minerals = FALSE as num //HEAVY METAL DIET
-	var/base_species = null // Unused outside of a few species
+	var/base_species = null as text|null // Unused outside of a few species
 	var/selects_bodytype = SELECTS_BODYTYPE_FALSE as num // Allows the species to choose from body types like custom species can, affecting suit fitting and etcetera as you would expect.
 
 	var/bloodsucker = FALSE as num // Allows safely getting nutrition from blood.
@@ -353,12 +355,12 @@
 	var/mood_immune = FALSE as num
 	var/bloodsucker_controlmode = "always loud" as text //Allows selecting between bloodsucker control modes. Always Loud corresponds to original implementation.
 
-	var/list/traits = list() // ALLOW(instance_list): d: per-mob trait selection; produceCopy() assigns it and genes Add/Remove in place
+	var/list/traits = list() /* ALLOW(instance_list): d: per-mob trait selection; produceCopy() assigns it and genes Add/Remove in place */ //: list(path /datum/trait = json|path)
 	//Vars that need to be copied when producing a copy of species.
-	var/static/list/copy_vars = list("base_species", "icobase", "deform", "tail", "tail_animation", "icobase_tail", "color_mult", "primitive_form", "appearance_flags", "flesh_color", "base_color", "blood_mask", "damage_mask", "damage_overlays", "move_trail", "has_floating_eyes")
+	var/static/list/copy_vars = list("base_species", "icobase", "deform", "tail", "tail_animation", "icobase_tail", "color_mult", "primitive_form", "appearance_flags", "flesh_color", "base_color", "blood_mask", "damage_mask", "damage_overlays", "move_trail", "has_floating_eyes") //: list(text)
 	var/trait_points = STARTING_SPECIES_POINTS as num // every species gets a base budget; negatives buy more
 
-	var/ideal_air_type = null	// Set to something else if you breathe something else from default composition. Used for inbelly air.
+	var/ideal_air_type = null /* Set to something else if you breathe something else from default composition. Used for inbelly air. */ //: path|null
 
 	var/micro_size_mod = 0 as num		// How different is our size for interactions that involve us being small?
 	var/macro_size_mod = 0 as num		// How different is our size for interactions that involve us being big?
@@ -367,10 +369,10 @@
 	var/can_climb = FALSE as num
 	var/climbing_delay = 1.5 as num	// We climb with a quarter delay
 
-	var/list/food_preference
+	var/list/food_preference //: list(num)
 	var/food_preference_bonus = 0 as num
 
-	var/list/species_component // Per-mob state this species adds: /datum/trait_state, /datum/forms, /datum/shadekin or /datum/xenochimera paths.
+	var/list/species_component /* Per-mob state this species adds: /datum/trait_state, /datum/forms, /datum/shadekin or /datum/xenochimera paths. */ //: list(path)
 	var/component_requires_late_recalc = FALSE as num // If TRUE, the component will do special recalculation stuff at the end of update_icons_body()
 
 	// For Lleill and Hanner
@@ -393,7 +395,7 @@
 /// (proto_private(H, "species")), never on the registered species.
 // What a human's look reads off its species (the species is the human's own copy, changed with these setters).
 
-/datum/species/proc/update_attack_types()
+/datum/species/proc/update_attack_types() as null
 	rel_clear(src, nameof(unarmed_attacks))
 	for(var/u_type in unarmed_types)
 		rel_add(src, nameof(unarmed_attacks), new u_type())
@@ -420,7 +422,7 @@
 /// plus one in GLOB.all_species), so writers must assign a new list, never edit.
 TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "unarmed_types", "cold_discomfort_strings", "heat_discomfort_strings", "has_organ", "genders", "secondary_langs", "inherent_verbs", "default_emotes", "speech_sounds", "species_component"))
 
-/datum/species/proc/share_type_tables()
+/datum/species/proc/share_type_tables() as null
 	var/static/list/tables_by_type = list()
 	var/list/shared = tables_by_type[type]
 	if(shared)
@@ -436,7 +438,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 /// Fills the per-limb data create_organs() used to write into the table on every spawn: a default
 /// "descriptor" and the "has_children" count. Done once, before the table is interned and frozen,
 /// so spawning a mob never writes into a shared (registered) species table.
-/datum/species/proc/resolve_limb_table()
+/datum/species/proc/resolve_limb_table() as null
 	var/list/limbs = list()
 	for(var/limb_type in has_limbs)
 		var/list/organ_data = has_limbs[limb_type]
@@ -455,19 +457,19 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			limbs[parent_tag]["has_children"] = limbs[parent_tag]["has_children"] + 1
 	set_has_limbs(limbs)
 
-/datum/species/proc/get_footsep_sounds()
+/datum/species/proc/get_footsep_sounds() as text
 	return footstep
 
-/datum/species/proc/update_sort_hint()
+/datum/species/proc/update_sort_hint() as null
 	if(spawn_flags & SPECIES_IS_RESTRICTED)
 		sort_hint = SPECIES_SORT_RESTRICTED
 	else if(spawn_flags & SPECIES_IS_WHITELISTED)
 		sort_hint = SPECIES_SORT_WHITELISTED
 
-/datum/species/proc/sanitize_name(name, robot = 0)
+/datum/species/proc/sanitize_name(name as text, robot = 0 as num) as text
 	return sanitizeName(name, MAX_NAME_LEN, robot)
 
-/datum/species/proc/equip_survival_gear(mob/living/carbon/human/H,extendedtank = 0,comprehensive = 0)
+/datum/species/proc/equip_survival_gear(mob/living/carbon/human/H,extendedtank = 0 as num,comprehensive = 0 as num) as null
 	var/boxtype = /obj/item/storage/box/survival //Default survival box
 
 	var/synth = HAS_SYNTHETIC_BIOLOGY(H)
@@ -515,8 +517,98 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 /// it children first; the detach hook clears every cache). The new one is
 /// built parent first: each part is born inside `H` and takes its place in
 /// its parent's slot (code/modules/body/parts/), so no list is written here.
-/datum/species/proc/create_organs(mob/living/carbon/human/H) //Handles creation of mob organs.
+/datum/species/proc/create_organs(mob/living/carbon/human/H) as null //Handles creation of mob organs.
 
+	// Keep attachment, ownership, stats and notices synchronous. During first
+	// construction avoid deriving stance from each incomplete version of the body.
+	var/datum/body/humanoid/B = H.body
+	if(!istype(B) || B.assembling_limbs || length(H.organs) || !(H.datum_flags & DF_CONSTRUCTING))
+		return build_organ_tree(H)
+	// Only the default private graph. Live spawns, body replacements and
+	// species with different initialization rules retain normal placement.
+	var/list/births
+	var/private_root = H.datum_flags & DF_PRIVATE_ROOT
+	H.datum_flags &= ~DF_PRIVATE_ROOT
+	if(private_root && GLOB.direct_human_birth && GLOB.silent_construction && type == /datum/species/human && H.type == /mob/living/carbon/human && !H.loc && !H.client && !H.mind && !H.change_listen && !H.rx?.observed && !H.slot_item(SLOT_ID_PART_ROOT) && standard_birth_parts())
+		births = list()
+	B.assembling_limbs = TRUE
+	try
+		build_organ_tree(H, births)
+		if(births)
+			publish_anatomy(H, births)
+			GLOB.direct_human_birth_count++
+	catch(var/exception/fault)
+		B.assembling_limbs = FALSE
+		if(births)
+			abort_anatomy(H, births)
+			throw fault
+		H.limb_refresh()
+		throw fault
+	B.assembling_limbs = FALSE
+	H.limb_refresh()
+
+GLOBAL_VAR_INIT(direct_human_birth, TRUE) //: num|null
+GLOBAL_VAR_INIT(direct_human_birth_count, 0) //: num|null
+
+/// No gameplay hook runs between the structural checks and the first publication.
+/datum/species/proc/publish_anatomy(mob/living/carbon/human/H, list/births /*: list(num|text) */) as null
+	if(length(births) != length(has_limbs) + length(has_organ))
+		throw EXCEPTION("PARTS: incomplete private anatomy")
+	for(var/key in births)
+		var/obj/item/organ/O = handle_get(key)
+		if(!O || O.owner != H || (O.parent_organ ? O.loc != H.organs_by_name[O.parent_organ] : O.loc != H))
+			throw EXCEPTION("PARTS: lost child before publication")
+	for(var/key in births)
+		var/obj/item/organ/O = handle_get(key)
+		if(!O || O.owner != H)
+			throw EXCEPTION("PARTS: lost child during publication")
+		if(O.datum_flags & DF_TREE_BIRTH)
+			O.datum_flags &= ~DF_TREE_BIRTH
+			construction_birth(O)
+			if(QDELETED(H) || QDELETED(O) || O.owner != H)
+				throw EXCEPTION("PARTS: child removed by publication")
+
+/// Never retry construction after a callback. Drop only this private root.
+/datum/species/proc/abort_anatomy(mob/living/carbon/human/H, list/births /*: list(num|text) */) as null
+	for(var/key in births)
+		var/obj/item/organ/O = handle_get(key)
+		if(O && (O.datum_flags & DF_TREE_BIRTH))
+			O.datum_flags &= ~(DF_TREE_BIRTH | DF_CONSTRUCTING | DF_CONSTRUCT_NOTED)
+	if(!QDELETED(H))
+		spent(H)
+
+/// Private species copies can customize even the stock human part tables.
+/datum/species/proc/standard_birth_parts() as num
+	var/datum/species/base = GLOB.all_species[SPECIES_HUMAN]
+	if(!base || length(has_limbs) != length(base.has_limbs) || length(has_organ) != length(base.has_organ))
+		return FALSE
+	for(var/tag in has_limbs)
+		var/list/part = has_limbs[tag]
+		var/list/original = base.has_limbs[tag]
+		if(!original || part["path"] != original["path"] || part["variant"] != original["variant"])
+			return FALSE
+	for(var/tag in has_organ)
+		if(has_organ[tag] != base.has_organ[tag])
+			return FALSE
+	return TRUE
+
+/// Open before allocation so admission can register the child in its final slot.
+/datum/species/proc/birth_part(mob/living/carbon/human/H, list/births /*: list(num|text) */, obj/item/organ/path, variant as text) as /obj/item/organ
+	var/parent_tag = initial(path.parent_organ)
+	var/atom/destination = parent_tag ? LAZYACCESS(H.organs_by_name, parent_tag) : H
+	if(!destination || !ledger_probe(destination))
+		throw EXCEPTION("PARTS: missing destination [parent_tag] for [path]")
+	var/obj/item/organ/O
+	if(variant)
+		O = make(path, at = destination, assembly_root = handle_of(H), variant = variant)
+	else
+		O = make(path, at = destination, assembly_root = handle_of(H))
+	if(QDELETED(O) || O.owner != H)
+		throw EXCEPTION("PARTS: failed to construct [path]")
+	births += handle_of(O)
+	return O
+
+/datum/species/proc/build_organ_tree(mob/living/carbon/human/H, list/births /*: list(num|text) */) as null
 	var/phase_started = TICK_USAGE_REAL
 	var/old_parts_ms = 0
 	var/limbs_ms = 0
@@ -535,23 +627,31 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	phase_started = TICK_USAGE_REAL
 
 	// Parent first, whatever order the table lists them in.
+	// Keep the snapshot stable across setup callbacks. Only unresolved children
+	// need another pass. Membership alone cannot distinguish a failed parent
+	// placement from one we have not attempted yet.
 	var/list/pending = has_limbs.Copy()
+	var/list/attempted = list()
+	var/registered_species = is_registered(src)
 	while(length(pending))
 		var/placed = 0
-		for(var/limb_type in pending.Copy())
+		var/list/deferred
+		for(var/limb_type in pending)
 			var/list/organ_data = has_limbs[limb_type]
 			var/obj/item/organ/external/limb_path = organ_data["path"]
 			var/parent_tag = initial(limb_path.parent_organ)
-			if(parent_tag && !H.organs_by_name[parent_tag] && (parent_tag in pending))
+			if(parent_tag && !H.organs_by_name[parent_tag] && (parent_tag in pending) && !attempted[parent_tag])
+				LAZYADD(deferred, limb_type)
 				continue
-			pending -= limb_type
+			attempted[limb_type] = TRUE
 			placed++
 			limb_count++
-			var/obj/item/organ/O = species_limb_new(organ_data, H)
+			var/obj/item/organ/O = births ? birth_part(H, births, limb_path, organ_data["variant"]) : species_limb_new(organ_data, H)
 			// "has_children" is precomputed (resolve_limb_table); a private copy may keep the built
 			// limb's own name, a registered species' table stays untouched.
-			if(!is_registered(src))
+			if(!registered_species)
 				organ_data["descriptor"] = O.name
+		pending = deferred
 		if(!placed)
 			log_runtime("PARTS: [name] has_limbs has a parent cycle or a missing parent: [jointext(pending, ", ")]")
 			break
@@ -560,7 +660,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 
 	for(var/organ_tag in has_organ)
 		var/organ_type = has_organ[organ_tag]
-		var/obj/item/organ/O = new organ_type(H, 1)
+		var/obj/item/organ/O = births ? birth_part(H, births, organ_type) : new organ_type(H, 1)
 		if(organ_tag != O.organ_tag)
 			WARNING("[O.type] has a default organ tag \"[O.organ_tag]\" that differs from the species' organ tag \"[organ_tag]\". Updating organ_tag to match.")
 			O.set_organ_tag(organ_tag)
@@ -577,7 +677,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	if(total_ms >= JOIN_BODY_SLOW_MS)
 		log_world("JOIN_TIMING_HUMAN: create_organs for [name]: [round(total_ms, 0.1)] ms (clearing the old parts [round(old_parts_ms, 0.1)] ms, [limb_count] limb(s) with the organs the limbs carry [round(limbs_ms, 0.1)] ms, [length(has_organ)] organ(s) [round(organs_ms, 0.1)] ms, butcher meats [round(total_ms - old_parts_ms - limbs_ms - organs_ms, 0.1)] ms)")
 
-/datum/species/proc/hug(mob/living/carbon/human/H, mob/living/target)
+/datum/species/proc/hug(mob/living/carbon/human/H, mob/living/target) as null
 
 	var/t_him = "them"
 	if(ishuman(target))
@@ -636,54 +736,54 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		act_message(H, target, MSG_SELF(span_notice("You hug %T% to make [t_him] feel better!")), \
 			MSG_OTHERS(span_notice("%U% hugs %T% to make [t_him] feel better!")))
 
-/datum/species/proc/remove_inherent_verbs(mob/living/carbon/human/H)
+/datum/species/proc/remove_inherent_verbs(mob/living/carbon/human/H) as null
 	if(inherent_verbs)
 		for(var/verb_path in inherent_verbs)
 			revoke(H, granted_verb(verb_path), src)
 	return
 
-/datum/species/proc/add_inherent_verbs(mob/living/carbon/human/H)
+/datum/species/proc/add_inherent_verbs(mob/living/carbon/human/H) as null
 	if(inherent_verbs)
 		for(var/verb_path in inherent_verbs)
 			grant(H, granted_verb(verb_path), src)
 	return
 
-/datum/species/proc/handle_post_spawn(mob/living/carbon/human/H) //Handles anything not already covered by basic species assignment.
+/datum/species/proc/handle_post_spawn(mob/living/carbon/human/H) as null //Handles anything not already covered by basic species assignment.
 	add_inherent_verbs(H)
 	H.set_mob_bump_flag(bump_flag)
 	H.set_mob_swap_flags(swap_flags)
 	H.set_mob_push_flags(push_flags)
 	H.pass_flags = pass_flags
 
-/datum/species/proc/handle_death(mob/living/carbon/human/H) //Handles any species-specific death events (such as dionaea nymph spawns).
+/datum/species/proc/handle_death(mob/living/carbon/human/H) as num //Handles any species-specific death events (such as dionaea nymph spawns).
 	return
 
 // Strategy called by the human environment system for species and traits with special
 // environmental effects.
-/datum/species/proc/environment_effects(mob/living/carbon/human/H)
+/datum/species/proc/environment_effects(mob/living/carbon/human/H) as null
 	for(var/datum/trait/env_trait in env_traits)
 		env_trait.environment_effects(H)
 	return
 
 // Used to update alien icons for aliens.
-/datum/species/proc/handle_login_special(mob/living/carbon/human/H)
+/datum/species/proc/handle_login_special(mob/living/carbon/human/H) as null
 	return
 
 // As above.
-/datum/species/proc/handle_logout_special(mob/living/carbon/human/H)
+/datum/species/proc/handle_logout_special(mob/living/carbon/human/H) as null
 	return
 
 // Builds the HUD using species-specific icons and usable slots.
-/datum/species/proc/build_hud(mob/living/carbon/human/H)
+/datum/species/proc/build_hud(mob/living/carbon/human/H) as null
 	return
 
 //Used by xenos understanding larvae and dionaea understanding nymphs.
-/datum/species/proc/can_understand(mob/other)
+/datum/species/proc/can_understand(mob/other) as num
 	return
 
 // Called when using the shredding behavior, returning unarmed damage value
 //CheckHighDamage returns the damage value of the attack if it meets at least the noted value
-/datum/species/proc/can_shred(mob/living/carbon/human/H, ignore_intent, checkhighdamage = 0)
+/datum/species/proc/can_shred(mob/living/carbon/human/H, ignore_intent as num, checkhighdamage = 0 as num) as num
 
 	if(!ignore_intent && !H.combat_mode) // the shredder's posture (state): combat mode on means claws out
 		return 0
@@ -707,10 +807,10 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 // Strategy called by the human NPC system each cycle the mob has no client.
 /// Does npc_behaviour() have anything to do for `H` right now? The life stage idles while it
 /// doesn't (MED-6). Override alongside npc_behaviour().
-/datum/species/proc/npc_behaviour_active(mob/living/carbon/human/H)
+/datum/species/proc/npc_behaviour_active(mob/living/carbon/human/H) as num
 	return H.stat == CONSCIOUS && H.ai_brain && H.resting
 
-/datum/species/proc/npc_behaviour(mob/living/carbon/human/H)
+/datum/species/proc/npc_behaviour(mob/living/carbon/human/H) as null
 	if(H.stat == CONSCIOUS && H.ai_brain)
 		if(H.resting)
 			H.set_resting(FALSE)
@@ -718,52 +818,52 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	return
 
 // Called when lying down on a water tile.
-/datum/species/proc/can_breathe_water()
+/datum/species/proc/can_breathe_water() as num
 	return water_breather
 
 // Called when standing on a water tile.
-/datum/species/proc/is_bad_swimmer()
+/datum/species/proc/is_bad_swimmer() as num
 	return bad_swimmer
 
 // Impliments different trails for species depending on if they're wearing shoes.
-/datum/species/proc/get_move_trail(mob/living/carbon/human/H)
+/datum/species/proc/get_move_trail(mob/living/carbon/human/H) /*returns: path*/
 	if( H.get_equipped_item(SLOT_ID_SHOES) || ( H.get_equipped_item(SLOT_ID_SUIT) && (worn_of(H.get_equipped_item(SLOT_ID_SUIT)).covers & FEET) ) )
 		return /obj/effect/decal/cleanable/blood/tracks/footprints
 	else
 		return move_trail
 
-/datum/species/proc/update_skin(mob/living/carbon/human/H)
+/datum/species/proc/update_skin(mob/living/carbon/human/H) as null
 	return
 
-/datum/species/proc/get_eyes(mob/living/carbon/human/H)
+/datum/species/proc/get_eyes(mob/living/carbon/human/H) as null
 	return
 
-/datum/species/proc/can_overcome_gravity(mob/living/carbon/human/H)
+/datum/species/proc/can_overcome_gravity(mob/living/carbon/human/H) as num
 	return FALSE
 
 // Used for any extra behaviour when falling and to see if a species will fall at all.
-/datum/species/proc/can_fall(mob/living/carbon/human/H)
+/datum/species/proc/can_fall(mob/living/carbon/human/H) as num
 	return TRUE
 
 // Used to find a special target for falling on, such as pouncing on someone from above.
-/datum/species/proc/find_fall_target_special(source, landing) as num
+/datum/species/proc/find_fall_target_special(source /*: /mob/living/carbon/human */, landing /*: /turf */) as num
 	return FALSE
 
 // Used to override normal fall behaviour. Use only when the species does fall down a level.
-/datum/species/proc/fall_impact_special(mob/living/carbon/human/H, atom/A)
+/datum/species/proc/fall_impact_special(mob/living/carbon/human/H, atom/A) as num
 	return FALSE
 
 // Allow species to display interesting information in the human stat panels
-/datum/species/proc/get_status_tab_items(mob/living/carbon/human/H)
+/datum/species/proc/get_status_tab_items(mob/living/carbon/human/H) as text
 	return ""
 
-/datum/species/proc/handle_water_damage(mob/living/carbon/human/H, amount = 0)
+/datum/species/proc/handle_water_damage(mob/living/carbon/human/H, amount = 0 as num) as null
 	amount *= 1 - H.get_water_protection()
 	amount *= water_damage_mod
 	if(amount > 0)
 		H.injure(INJURY_TOXIN, amount)
 
-/datum/species/proc/handle_falling(mob/living/carbon/human/H, atom/hit_atom, damage_min, damage_max, silent, planetary)
+/datum/species/proc/handle_falling(mob/living/carbon/human/H, atom/hit_atom, damage_min, damage_max, silent as num, planetary as num) as num
 	var/turf/landing = get_turf(hit_atom)
 	if(!istype(landing))
 		return FALSE
@@ -812,13 +912,13 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 
 	return FALSE
 
-/datum/species/proc/post_spawn_special(mob/living/carbon/human/H)
+/datum/species/proc/post_spawn_special(mob/living/carbon/human/H) as null
 	return
 
-/datum/species/proc/update_misc_tabs(mob/living/carbon/human/H)
+/datum/species/proc/update_misc_tabs(mob/living/carbon/human/H) as null
 	return
 
-/datum/species/proc/handle_base_eyes(mob/living/carbon/human/H, custom_base)
+/datum/species/proc/handle_base_eyes(mob/living/carbon/human/H, custom_base as text) as null
 	if(selects_bodytype && custom_base) // only bother if our src species datum allows bases and one is assigned
 		var/datum/species/S = GLOB.all_species[custom_base]
 
@@ -836,7 +936,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	return
 
 /// Call it on a mob's private copy (proto_private(H, "species")), never on the registered species.
-/datum/species/proc/give_numbing_bite() //Holy SHIT this is hacky, but it works. Updating a mob's attacks mid game is insane.
+/datum/species/proc/give_numbing_bite() as null //Holy SHIT this is hacky, but it works. Updating a mob's attacks mid game is insane.
 	rel_clear(src, nameof(unarmed_attacks))
 	unarmed_types = unarmed_types + /datum/unarmed_attack/bite/sharp/numbing // copy: the table is shared per type
 	for(var/u_type in unarmed_types)
@@ -844,13 +944,13 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 
 /// Gives `H` this species' per-mob state: /datum/trait_state paths, a /datum/forms type,
 /// /datum/shadekin and /datum/xenochimera.
-/datum/species/proc/apply_components(mob/living/carbon/human/H)
+/datum/species/proc/apply_components(mob/living/carbon/human/H) as null
 	if(LAZYLEN(species_component))
 		for(var/component in species_component)
 			species_state_add(H, component)
 
 /// Remove this species' components that `next` doesn't also use (species change).
-/datum/species/proc/remove_components(mob/living/carbon/human/H, datum/species/next)
+/datum/species/proc/remove_components(mob/living/carbon/human/H, datum/species/next) as null
 	for(var/component in species_component)
 		if(next && (component in next.species_component))
 			continue
@@ -860,7 +960,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 		species_state_remove(H, component)
 
 /// Adds one species_component entry to `H`.
-/proc/species_state_add(mob/living/carbon/human/H, path)
+/proc/species_state_add(mob/living/carbon/human/H, path /*: path */) as /datum
 	if(ispath(path, /datum/trait_state))
 		return H.add_trait_state(path)
 	if(ispath(path, /datum/forms))
@@ -873,7 +973,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	return null
 
 /// TRUE when `H` holds the state for one species_component entry.
-/proc/species_state_has(mob/living/carbon/human/H, path)
+/proc/species_state_has(mob/living/carbon/human/H, path /*: path */) as num
 	if(ispath(path, /datum/trait_state))
 		return !!H.get_trait_state(path)
 	if(ispath(path, /datum/forms))
@@ -885,7 +985,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 	return FALSE
 
 /// Removes the state for one species_component entry from `H`.
-/proc/species_state_remove(mob/living/carbon/human/H, path)
+/proc/species_state_remove(mob/living/carbon/human/H, path /*: path */) as num
 	if(ispath(path, /datum/trait_state))
 		return H.remove_trait_state(path)
 	if(ispath(path, /datum/forms))
@@ -901,7 +1001,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			return TRUE
 	return FALSE
 
-/datum/species/proc/produceCopy(list/traits, mob/living/carbon/human/H, custom_base, reset_dna = TRUE) // Traitgenes reset_dna flag required, or genes get reset on resleeve
+/datum/species/proc/produceCopy(list/traits, mob/living/carbon/human/H, custom_base as text, reset_dna = TRUE as num) as /datum/species // Traitgenes reset_dna flag required, or genes get reset on resleeve
 	ASSERT(src)
 	ASSERT(istype(H))
 	var/datum/species/new_copy = new src.type()
@@ -953,7 +1053,7 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 /// shares a mutable list with the registered prototype. tmp/const/global vars (the ownership
 /// stamps and reverse indexes among them) are left at the new instance's values.
 /// TRUE when `L` holds (as a member or an assoc value) something this species owns.
-/datum/species/proc/species_list_holds_owned(list/L)
+/datum/species/proc/species_list_holds_owned(list/L) as num
 	for(var/key in L)
 		if(isdatum(key) && owner_of(key) == src)
 			return TRUE
@@ -984,16 +1084,17 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			copy.set_name(value)
 			continue
 		if(var_name == nameof(base_species))
-			copy.set_base_species(value)
+			copy.set_base_species(text_or_null(value))
 			continue
-		var/datum/species/event1/event_copy = copy
-		if(istype(event_copy) && var_name == nameof(event_copy.use_bodyshape))
-			event_copy.set_use_bodyshape(value)
-			continue
+		if(istype(copy, /datum/species/event1))
+			var/datum/species/event1/event_copy = copy
+			if(var_name == nameof(event_copy.use_bodyshape))
+				event_copy.set_use_bodyshape(text_or_null(value))
+				continue
 		copy.set_var_by_name(var_name, value)
 	return copy
 
-/datum/species/proc/copy_variables(datum/species/S, list/whitelist)
+/datum/species/proc/copy_variables(datum/species/S, list/whitelist /*: list(text) */) as null
 	//List of variables to ignore, trying to copy type will runtime.
 	//Makes thorough copy of species datum.
 	for(var/i in whitelist)
@@ -1002,18 +1103,19 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 				S.set_name(get_var_by_name(i))
 				continue
 			if(i == nameof(base_species))
-				S.set_base_species(get_var_by_name(i))
+				S.set_base_species(text_or_null(get_var_by_name(i)))
 				continue
-			var/datum/species/event1/event_copy = S
-			if(istype(event_copy) && i == nameof(event_copy.use_bodyshape))
-				event_copy.set_use_bodyshape(get_var_by_name(i))
-				continue
+			if(istype(S, /datum/species/event1))
+				var/datum/species/event1/event_copy = S
+				if(i == nameof(event_copy.use_bodyshape))
+					event_copy.set_use_bodyshape(text_or_null(get_var_by_name(i)))
+					continue
 			S.set_var_by_name(i, get_var_by_name(i))
 
 /datum/species/get_bodytype()
 	return base_species
 
-/datum/species/proc/update_vore_belly_def_variant()
+/datum/species/proc/update_vore_belly_def_variant() as null
 	// Determine the actual vore_belly_default_variant, if the base species in the VORE tab is set
 	switch (base_species)
 		if("Teshari")
@@ -1022,9 +1124,9 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 			set_vore_belly_default_variant("L")
 
 /// Returns a list of names for all allergy types, null if no allergies are present
-/proc/assembly_allergy_list(allergens, med_allergens)
+/proc/assembly_allergy_list(allergens as num, med_allergens as num) as /list /*returns: list(text)*/
 	if(allergens > 0 || med_allergens > 0)
-		var/list/allergies = list()
+		var/list/allergies /*: list(text) */ = list()
 		// foods
 		if(allergens & ALLERGEN_MEAT)
 			allergies.Add("Meat protein")
@@ -1078,16 +1180,17 @@ TYPE_TABLE_DECLARE(/datum/species, shared_table_vars, list("assisted_langs", "un
 
 // Dynamic species copy/trait assignments route only native acceptance fields.
 // TRUE means the key was handled, including an unchanged setter value.
-/datum/species/proc/set_acceptance_shape_field(field, value)
+/datum/species/proc/set_acceptance_shape_field(field, value as text) as num
 	if(field == nameof(name))
 		set_name(value)
 		return TRUE
 	if(field == nameof(base_species))
 		set_base_species(value)
 		return TRUE
-	var/datum/species/event1/E = src
-	if(istype(E) && field == nameof(E.use_bodyshape))
-		E.set_use_bodyshape(value)
-		return TRUE
+	if(istype(src, /datum/species/event1))
+		var/datum/species/event1/E = src
+		if(field == nameof(E.use_bodyshape))
+			E.set_use_bodyshape(value)
+			return TRUE
 	return FALSE
 

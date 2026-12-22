@@ -31,11 +31,11 @@
 /// up, a chokehold squeezing the airway shut.
 /datum/body_support
 	/// stat id this support acts on.
-	var/factor_id
+	var/factor_id as num|null
 	/// value = max(value, floor), applied after the product. Null = none.
-	var/floor
+	var/floor as num|null
 	/// value *= multiplier (a restriction). Null = none.
-	var/multiplier
+	var/multiplier as num|null
 	/// What provides it: a relation view. The support lapses when the source is deleted (the
 	/// view reads null; every support is created with a source).
 	var/datum/source
@@ -44,10 +44,10 @@
 	/// When the support lapses (a cooldown; 0 = until removed).
 	COOLDOWN_DECLARE(expires_at)
 	/// Optional validity check (performer adjacent, machine powered...): a PROC_REF on the source (set_support()'s proc-ref slot), called as source.still_valid() (holder_call()).
-	var/still_valid
+	var/still_valid //: num|null
 
 
-/datum/body_support/proc/is_valid()
+/datum/body_support/proc/is_valid() as num
 	if(COOLDOWN_STARTED(src, expires_at) && COOLDOWN_FINISHED(src, expires_at))
 		return FALSE
 	if(!source)
@@ -57,7 +57,7 @@
 	return TRUE
 
 /// `value` after this support.
-/datum/body_support/proc/apply(value)
+/datum/body_support/proc/apply(value as num) as num
 	if(!isnull(multiplier))
 		value *= multiplier
 	if(!isnull(floor))
@@ -66,7 +66,7 @@
 
 /datum/body
 	/// Active /datum/body_support instances. Lazy.
-	var/list/supports
+	var/list/supports //: list(/datum/body_support)
 	/// Plan-specific physiology type, or null for plans without one.
 	var/physiology_type //: path|null
 	/// The physiology, or null (simple and machine plans).
@@ -86,17 +86,17 @@ CAPABILITIES(/datum/body)
 
 /// A floor on `factor_id` from `source` for `duration` (0 = until removed or
 /// `still_valid` fails). Re-adding from the same source refreshes it.
-/datum/body/proc/add_support(datum/source, factor_id, floor, duration = 0 as num, still_valid)
+/datum/body/proc/add_support(datum/source, factor_id as num, floor as num, duration = 0 as num, still_valid) as /datum/body_support
 	PROC_SLOT(still_valid)
 	return set_support(source, factor_id, floor, null, duration, still_valid)
 
 /// A multiplier below 1 on `factor_id` from `source`: a restriction (a
 /// chokehold on the airway, a crushing grip on the chest).
-/datum/body/proc/add_restriction(datum/source, factor_id, multiplier, duration = 0 as num, still_valid)
+/datum/body/proc/add_restriction(datum/source, factor_id as num, multiplier as num, duration = 0 as num, still_valid) as /datum/body_support
 	PROC_SLOT(still_valid)
 	return set_support(source, factor_id, null, multiplier, duration, still_valid)
 
-/datum/body/proc/set_support(datum/source, factor_id, floor, multiplier, duration, still_valid)
+/datum/body/proc/set_support(datum/source, factor_id as num, floor as num, multiplier as num, duration as num, still_valid) as /datum/body_support
 	PROC_SLOT(still_valid)
 	if(!physiology || !source)
 		return null
@@ -108,12 +108,12 @@ CAPABILITIES(/datum/body)
 	var/fresh = !S
 	if(fresh)
 		S = new
-		S.factor_id = factor_id
+		S.set_factor_id(factor_id)
 		rel_set(S, nameof(S.source), source)
 		S.source_name = "[source]"
 		rel_add(src, nameof(supports), S)
 	var/changed = fresh || S.floor != floor || S.multiplier != multiplier
-	S.floor = floor
+	S.set_floor(floor)
 	S.multiplier = multiplier
 	if(duration)
 		COOLDOWN_START(S, expires_at, duration)
@@ -127,25 +127,25 @@ CAPABILITIES(/datum/body)
 	return S
 
 /// Remove every support `source` provides.
-/datum/body/proc/remove_supports(datum/source)
+/datum/body/proc/remove_supports(datum/source) as null
 	for(var/datum/body_support/S as anything in supports?.Copy())
 		if(S.source == source)
 			drop_support(S, "removed")
 
-/datum/body/proc/drop_support(datum/body_support/S, reason)
+/datum/body/proc/drop_support(datum/body_support/S, reason as text) as null
 	log_runtime("PHYSIOLOGY: [key_name(owner)] lost the [S.source_name] support on factor [S.factor_id] ([reason])")
 	rel_remove(src, nameof(supports), S)
 	invalidate(BODY_DIRTY_PHYSIOLOGY)
 
 /// Drop lapsed supports.
-/datum/body/proc/prune_supports()
+/datum/body/proc/prune_supports() as null
 	for(var/datum/body_support/S as anything in supports?.Copy())
 		if(!S.is_valid())
 			drop_support(S, "lapsed")
 
 /// Factor `id` (or `value`, when a caller folds more into it first) after
 /// every support on it.
-/datum/body/proc/supported_factor(id, value = null)
+/datum/body/proc/supported_factor(id as num, value = null as num) as num
 	if(isnull(value))
 		value = stat_value(owner, id)
 	for(var/datum/body_support/S as anything in supports)
@@ -154,7 +154,7 @@ CAPABILITIES(/datum/body)
 	return value
 
 /// Is a support (not a restriction) holding `id` above what the body manages alone?
-/datum/body/proc/is_supported(id) as num
+/datum/body/proc/is_supported(id as num) as num
 	for(var/datum/body_support/S as anything in supports)
 		if(S.factor_id == id && !isnull(S.floor))
 			return TRUE
@@ -164,64 +164,64 @@ CAPABILITIES(/datum/body)
 // Each returns null when the body plan (or this species) has no such system.
 
 /// Recompute the physiology if something dirtied it.
-/datum/body/proc/ensure_physiology()
+/datum/body/proc/ensure_physiology() as null
 	if(physiology && (dirty & BODY_DIRTY_PHYSIOLOGY))
 		set_dirty(dirty & (~BODY_DIRTY_PHYSIOLOGY))
 		if(!physiology.recompute())
 			set_dirty(dirty | BODY_DIRTY_PHYSIOLOGY) // the owner isn't set up yet
 
 /// Fraction of normal ventilation (0..1): air actually moved.
-/datum/body/proc/ventilation()
+/datum/body/proc/ventilation() as num
 	ensure_physiology()
 	return physiology?.ventilation
 
 /// Oxygen saturation, SpO2 0..100. Carbon monoxide doesn't show here.
-/datum/body/proc/oxygenation()
+/datum/body/proc/oxygenation() as num
 	ensure_physiology()
 	if(isnull(physiology?.oxygenation))
 		return null
 	return clamp(round(physiology.oxygenation * 100 + owner.o2_sat), 0, 100)
 
 /// Fraction of normal tissue perfusion (0..1).
-/datum/body/proc/perfusion()
+/datum/body/proc/perfusion() as num
 	ensure_physiology()
 	return physiology?.perfusion
 
 /// Oxygen debt in points: consciousness fails around 50, the brain dies past
 /// HYPOXIA_BRAIN_DAMAGE. Null for bodies that don't need oxygen.
-/datum/body/proc/oxygen_debt()
+/datum/body/proc/oxygen_debt() as num
 	return physiology?.oxygen_debt
 
 /// Heart rate in bpm (0 = no output).
-/datum/body/proc/heart_rate()
+/datum/body/proc/heart_rate() as num
 	ensure_physiology()
 	return physiology?.heart_rate()
 
 /// The heart's rhythm as an ECG shows it (RHYTHM_*), or null for bodies
 /// without a heart.
-/datum/body/proc/heart_rhythm()
+/datum/body/proc/heart_rhythm() as text
 	ensure_physiology()
 	return physiology?.heart_rhythm()
 
 /// list(systolic, diastolic) in mmHg.
-/datum/body/proc/blood_pressure()
+/datum/body/proc/blood_pressure() as /list /*returns: list(num)*/
 	ensure_physiology()
 	return physiology?.blood_pressure()
 
 /// Breaths per minute (0 = apneic).
-/datum/body/proc/respiratory_rate()
+/datum/body/proc/respiratory_rate() as num
 	ensure_physiology()
 	return physiology?.respiratory_rate()
 
 /// Explicit oxygen debt, for causes with no mechanism (magic, admin, spawn-in
 /// injuries). Returns the debt added.
-/datum/body/proc/add_oxygen_debt(amount, source)
+/datum/body/proc/add_oxygen_debt(amount as num, source /*: /atom|text */) as num
 	if(!physiology || amount <= 0)
 		return 0
 	return physiology.add_debt(amount, source)
 
 /// Pay debt down (TREAT_OXYGENATION). Returns the amount paid.
-/datum/body/proc/pay_oxygen_debt(amount)
+/datum/body/proc/pay_oxygen_debt(amount as num) as num
 	if(!physiology || amount <= 0)
 		return 0
 	return physiology.pay_debt(amount)
@@ -229,7 +229,7 @@ CAPABILITIES(/datum/body)
 /// The Breathing system's report of the last breath (0 = nothing usable,
 /// 1 = normal air). Where the owner is breathing can spoil it further
 /// (/atom/proc/breath_quality_for(): a belly's stale air).
-/datum/body/proc/set_breath_quality(quality as num)
+/datum/body/proc/set_breath_quality(quality as num) as null
 	if(!physiology)
 		return
 	var/atom/where = owner?.loc
@@ -245,7 +245,7 @@ CAPABILITIES(/datum/body)
 	invalidate(BODY_DIRTY_PHYSIOLOGY)
 
 /// The Blood system's report of circulating blood volume (fraction of normal).
-/datum/body/proc/note_blood_fraction(fraction as num)
+/datum/body/proc/note_blood_fraction(fraction as num) as null
 	if(!physiology || abs(fraction - physiology.blood_fraction) < PHYSIOLOGY_BLOOD_EPSILON)
 		return
 	physiology.blood_fraction = fraction
@@ -253,11 +253,11 @@ CAPABILITIES(/datum/body)
 
 /// Circulation was just restored (cardioversion, revival). See
 /// /datum/physiology/proc/begin_revival_grace().
-/datum/body/proc/begin_revival_grace(source)
+/datum/body/proc/begin_revival_grace(source /*: /obj/item/shockpaddles|text */) as null
 	physiology?.begin_revival_grace(source)
 
 /// One physiology step of `seconds` (the Physiology life system).
-/datum/body/proc/physiology_tick(seconds)
+/datum/body/proc/physiology_tick(seconds as num) as null
 	if(!physiology)
 		return
 	if(supports)
@@ -267,13 +267,13 @@ CAPABILITIES(/datum/body)
 
 /// How much of a normal breath the air here offers `L`, 0..1. Most places
 /// don't change it; the air is judged by the Breathing system itself.
-/atom/proc/breath_quality_for(mob/living/L)
+/atom/proc/breath_quality_for(mob/living/L) as num
 	return 1
 
-/mob/living/proc/oxygen_debt()
+/mob/living/proc/oxygen_debt() as num
 	return body?.oxygen_debt() || 0
 
-/mob/living/proc/add_oxygen_debt(amount, source)
+/mob/living/proc/add_oxygen_debt(amount as num, source /*: /atom|text */) as num
 	return body ? body.add_oxygen_debt(amount, source) : 0
 
 // --- Physiology -----------------------------------------------------------------------------
@@ -283,7 +283,7 @@ CAPABILITIES(/datum/body)
 	/// Fraction of normal ventilation, or null when the body doesn't breathe.
 	var/ventilation as num|null
 	/// Haemoglobin saturation 0..1, or null when the body doesn't breathe.
-	var/oxygenation
+	var/oxygenation as num|null
 	/// Fraction of normal cardiac output, or null when there's no heart.
 	var/output as num|null
 	/// Fraction of normal perfusion, or null when there's no circulation.
@@ -315,10 +315,10 @@ CAPABILITIES(/datum/body)
 
 
 /// How many breaths the mob cannot take (the physiology's losebreath): 0 for a mob without one.
-/mob/proc/losebreath()
+/mob/proc/losebreath() as num
 	return 0
 
-/mob/proc/set_losebreath(amount)
+/mob/proc/set_losebreath(amount as num) as num
 	return 0
 
 /mob/living/losebreath()
@@ -337,15 +337,15 @@ CAPABILITIES(/datum/body)
 
 /// Recompute the derived values. Plans override. FALSE if the owner can't be
 /// evaluated yet (still being set up).
-/datum/physiology/proc/recompute()
+/datum/physiology/proc/recompute() as num
 	return TRUE
 
 /// A plateau: mild loss barely moves saturation, severe loss collapses it.
-/datum/physiology/proc/saturate(x)
+/datum/physiology/proc/saturate(x as num) as num
 	x = clamp(x, 0, 1)
 	return x * (2 - x)
 
-/datum/physiology/proc/tick(seconds)
+/datum/physiology/proc/tick(seconds as num) as null
 	if(!shortfall && !oxygen_debt)
 		return
 	if(shortfall)
@@ -368,26 +368,26 @@ CAPABILITIES(/datum/body)
 // time, only by another restoration of circulation.
 
 /// Start (or restart) the post-revival grace.
-/datum/physiology/proc/begin_revival_grace(source)
+/datum/physiology/proc/begin_revival_grace(source /*: /obj/item/shockpaddles|text */) as null
 	COOLDOWN_START(src, revival_grace_until, PHYSIOLOGY_REVIVAL_GRACE)
 	log_runtime("PHYSIOLOGY: [key_name(body?.owner)] circulation restored by [source]; post-revival grace for [PHYSIOLOGY_REVIVAL_GRACE / (1 SECONDS)]s with [round(oxygen_debt)] debt outstanding")
 
-/datum/physiology/proc/in_revival_grace()
+/datum/physiology/proc/in_revival_grace() as num
 	return COOLDOWN_STARTED(src, revival_grace_until) && !COOLDOWN_FINISHED(src, revival_grace_until)
 
-/datum/physiology/proc/add_debt(amount, source)
+/datum/physiology/proc/add_debt(amount as num, source) as num
 	var/before = oxygen_debt
 	set_debt(oxygen_debt + amount * demand)
 	if(source)
 		log_runtime("PHYSIOLOGY: [key_name(body.owner)] took [round(oxygen_debt - before, 0.1)] explicit oxygen debt from [source]")
 	return oxygen_debt - before
 
-/datum/physiology/proc/pay_debt(amount)
+/datum/physiology/proc/pay_debt(amount as num) as num
 	var/before = oxygen_debt
 	set_debt(oxygen_debt - amount)
 	return before - oxygen_debt
 
-/datum/physiology/proc/set_debt(value)
+/datum/physiology/proc/set_debt(value as num) as null
 	set_oxygen_debt(clamp(value, 0, PHYSIOLOGY_DEBT_MAX))
 	var/band = round(oxygen_debt / PHYSIOLOGY_DEBT_LOG_BAND)
 	if(band != debt_band)
@@ -396,23 +396,23 @@ CAPABILITIES(/datum/body)
 	sync_debt()
 
 /// Reflect the debt on the body (plans override).
-/datum/physiology/proc/sync_debt()
+/datum/physiology/proc/sync_debt() as null
 	return
 
 /// Per-tick consequences of the debt (plans override).
-/datum/physiology/proc/debt_consequences(seconds)
+/datum/physiology/proc/debt_consequences(seconds as num) as null
 	return
 
-/datum/physiology/proc/heart_rate()
+/datum/physiology/proc/heart_rate() as num
 	return null
 
-/datum/physiology/proc/blood_pressure()
+/datum/physiology/proc/blood_pressure() as /list /*returns: list(num)*/
 	return null
 
-/datum/physiology/proc/heart_rhythm()
+/datum/physiology/proc/heart_rhythm() as text
 	return null
 
-/datum/physiology/proc/respiratory_rate()
+/datum/physiology/proc/respiratory_rate() as num
 	return null
 
 // --- Humanoid physiology -----------------------------------------------------------------------
@@ -487,7 +487,7 @@ CAPABILITIES(/datum/body)
 
 /// Perfusion left at the current blood volume: full above the species' safe
 /// level, none at three quarters of its fatal level.
-/datum/physiology/humanoid/proc/volume_factor(mob/living/carbon/human/H)
+/datum/physiology/humanoid/proc/volume_factor(mob/living/carbon/human/H) as num
 	if(H.species.flags & NO_BLOOD)
 		return 1
 	var/safe = H.species.blood_level_safe
@@ -511,7 +511,7 @@ CAPABILITIES(/datum/body)
 
 /// Past HYPOXIA_BRAIN_DAMAGE the brain grows ischemic lesions, faster the
 /// deeper the debt; stabilisers halve it.
-/datum/physiology/humanoid/debt_consequences(seconds)
+/datum/physiology/humanoid/debt_consequences(seconds as num)
 	if(oxygen_debt < HYPOXIA_BRAIN_DAMAGE)
 		return
 	if(!shortfall && in_revival_grace())
@@ -530,16 +530,37 @@ CAPABILITIES(/datum/body)
 /datum/physiology/humanoid/heart_rate()
 	if(!circulates)
 		return null
-	if(output <= 0 || body.owner.pump <= 0)
-		return 0
 	var/mob/living/carbon/human/H = body.owner
-	var/rate = 75
-	// Compensation: the heart speeds up as volume and oxygen fall.
-	rate += round((1 - clamp(blood_fraction, 0, 1)) * 80)
-	rate += round(min(oxygen_debt, 60) / 2)
-	rate += body.owner.heart_rate
-	if(H.is_dead())
+	if(H.is_dead() || !H.has_cardiac_output() || output <= 0 || H.pump <= 0)
 		return 0
+	var/obj/item/organ/internal/heart/heart = H.organ_in(O_HEART)
+	if(!heart || (heart.status & ORGAN_DEAD))
+		return 0
+	// Pulse factors are in bands of 30 bpm. A forced band overrides the normal
+	// response to volume and oxygen debt, never an ineffective cardiac rhythm.
+	var/forced = H.pulse_set
+	var/base_band = forced < 0 ? heart.standard_pulse_level : round(forced)
+	if(base_band <= PULSE_NONE)
+		return 0
+	var/rate = 75 + 30 * (base_band - PULSE_NORM)
+	if(forced < 0)
+		rate += round((1 - clamp(blood_fraction, 0, 1)) * 80)
+		rate += round(min(oxygen_debt, 60) / 2)
+		rate += H.heart_rate
+	// A drug present in both holders contributes once. Do not reroll on each read.
+	var/shift = round(H.pulse_shift)
+	for(var/datum/reagent/R as anything in H.reagents?.reagent_list)
+		if(R.id in GLOB.tachycardics)
+			shift++
+		else if(R.id in GLOB.bradycardics)
+			shift--
+	for(var/datum/reagent/R as anything in H.ingested?.reagent_list)
+		if((R.id in GLOB.tachycardics) && !H.reagents?.has_reagent(R.id))
+			shift++
+		else if((R.id in GLOB.bradycardics) && !H.reagents?.has_reagent(R.id))
+			shift--
+	if(shift)
+		rate = max(30, rate + 30 * shift)
 	return max(0, round(rate))
 
 /// From the heart itself and its cardiac_arrhythmia: no heart (or a dead one)
@@ -591,11 +612,11 @@ CAPABILITIES(/datum/body)
 
 /// Oxygen debt and its consequences, before the Body's status pass. Cheap while
 /// the body is settled; bodies without a physiology never get it.
-/mob/living/proc/life_physiology_applies()
-	var/datum/body/proto = src.body_type
+/mob/living/proc/life_physiology_applies() as num
+	var/datum/body/proto /*: path /datum/body */ = src.body_type
 	return !!initial(proto.physiology_type)
 
-/mob/living/proc/life_physiology(datum/seq_frame/life/F)
+/mob/living/proc/life_physiology(datum/seq_frame/life/F) as null
 	src.body?.physiology_tick(F.dt)
 
 /// Settled: no oxygen debt, no shortfall, nothing stale, and no support that lapses by a
@@ -616,7 +637,7 @@ CAPABILITIES(/datum/body)
 	return FALSE
 
 /// The soonest timed support's expiry, so the physiology prunes it on time.
-/mob/living/proc/life_physiology_rewake()
+/mob/living/proc/life_physiology_rewake() as num
 	. = 0
 	for(var/datum/body_support/S as anything in src.body?.supports)
 		if(!COOLDOWN_STARTED(S, expires_at))

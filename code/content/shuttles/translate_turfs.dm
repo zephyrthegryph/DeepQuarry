@@ -1,5 +1,5 @@
-/proc/translate_turfs(list/translation, area/base_area = null, turf/base_turf)
-	var/list/changed_turfs = list()
+/proc/translate_turfs(list/translation, area/base_area = null, turf/base_turf) as null
+	var/list/changed_turfs /*: list(/turf|null) */ = list()
 	var/profile_start = TICK_USAGE_REAL
 	var/translated = 0
 	var/worst_turf_ms = 0
@@ -37,9 +37,7 @@
 	var/flushed = length(GLOB.turf_move_changed)
 	var/flushed_edges = length(GLOB.turf_move_edges)
 	if(!outer_open) // a move inside a move: the outer one flushes
-		GLOB.turf_move_open = FALSE
-		turf_move_flush()
-		GLOB.turf_move_changed.Cut()
+		turf_move_finish()
 	var/flush_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - flush_start)
 
 	// ChangeTurf initially sees each destination before the shuttle's blocking

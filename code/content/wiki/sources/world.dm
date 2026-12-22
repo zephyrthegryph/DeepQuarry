@@ -2,27 +2,27 @@
 // gas types, the material registry and the seed registry. Nothing here is written out: every number is the type's own, so a changed gas,
 // material or seed changes its page.
 
-/proc/wiki_gas_id(gas_type)
-	var/datum/gas/G = gas_type
+/proc/wiki_gas_id(gas_type /*: path */) as text
+	var/datum/gas/G /*: path /datum/gas */ = gas_type
 	return "atmos/gas/[initial(G.id) || ckey(initial(G.name))]"
 
-/proc/wiki_material_id(datum/material/M)
+/proc/wiki_material_id(datum/material/M) as text
 	return "material/[ckey(M.name)]"
 
-/proc/wiki_plant_id(datum/seed/S)
+/proc/wiki_plant_id(datum/seed/S) as text
 	return "botany/plant/[ckey(S.name)]"
 
-/proc/wiki_source_world(list/index)
-	for(var/gas_type in subtypesof(/datum/gas))
-		var/datum/gas/G = gas_type
+/proc/wiki_source_world(list/index /*: list(text = list(text = json|path|/proc|/icon|/file)) */) as null
+	for(var/gas_type /*: path /datum/gas */ in subtypesof(/datum/gas))
+		var/datum/gas/G /*: path /datum/gas */ = gas_type
 		if(!initial(G.name))
 			continue
-		wiki_set_swatch(wiki_add(index, wiki_gas_id(gas_type), initial(G.name), "Engineering/Atmospherics/Gases", null, null, GLOBAL_PROC_REF(wiki_gas_body), gas_type), initial(G.primary_color))
+		wiki_set_swatch(wiki_add(index, wiki_gas_id(gas_type), initial(G.name), "Departments/Engineering/Atmospherics/Gases", null, null, GLOBAL_PROC_REF(wiki_gas_body), gas_type), initial(G.primary_color))
 	for(var/name in GLOB.name_to_material)
 		var/datum/material/M = GLOB.name_to_material[name]
 		if(!M?.name || index[wiki_material_id(M)])
 			continue
-		var/list/article = wiki_add(index, wiki_material_id(M), capitalize(M.display_name || M.name), "Engineering/Materials/[M.stack_type ? "Sheets" : "Other materials"]", null, null, GLOBAL_PROC_REF(wiki_material_body), name)
+		var/list/article = wiki_add(index, wiki_material_id(M), capitalize(M.display_name || M.name), "Departments/Engineering/Materials/[M.stack_type ? "Sheets" : "Other materials"]", null, null, GLOBAL_PROC_REF(wiki_material_body), name)
 		wiki_set_swatch(article, M.icon_colour)
 		if(M.stack_type)
 			wiki_set_sprite(article, M.stack_type)
@@ -31,22 +31,22 @@
 		var/datum/seed/S = seeds[name]
 		if(!S?.name || S.type == /datum/seed || S.mysterious || (S.wiki_flag & WIKI_SPOILER) || index[wiki_plant_id(S)])
 			continue
-		wiki_add(index, wiki_plant_id(S), capitalize(S.display_name || S.seed_name || S.name), "Civilian/Botany/Plants", null, null, GLOBAL_PROC_REF(wiki_plant_body), name)
+		wiki_add(index, wiki_plant_id(S), capitalize(S.display_name || S.seed_name || S.name), "Departments/Civilian/Botany/Plants", null, null, GLOBAL_PROC_REF(wiki_plant_body), name)
 
 // ---- gases ----
 
-/proc/wiki_gas_body(gas_type)
-	var/datum/gas/G = gas_type
+/proc/wiki_gas_body(gas_type /*: path /datum/gas */) as /list /*returns: list(list(text = json))*/
+	var/datum/gas/G /*: path /datum/gas */ = gas_type
 	var/list/blocks = list(wiki_p(initial(G.desc) || "A gas."))
-	var/list/facts = list(list("Specific heat", "[initial(G.specific_heat)] J/(mol K)"))
+	var/list/facts /*: list(list(text)) */ = list(list("Specific heat", "[initial(G.specific_heat)] J/(mol K)"))
 	// The gas type's dangerous, purchaseable, base_value and fusion_power vars are carried from another codebase and nothing here reads
 	// them, so the page does not state them.
 	blocks += list(wiki_kv(facts))
-	var/list/reactions = list()
+	var/list/reactions /*: list(text) */ = list()
 	for(var/datum/xform/X as anything in xform_rules_in(MEDIUM_GAS, REGIME_GAS))
 		if(!(gas_type in X.gas_takes))
 			continue
-		var/list/needs = list()
+		var/list/needs /*: list(text) */ = list()
 		for(var/other in X.gas_takes)
 			var/datum/gas/O = other
 			needs += "[X.gas_takes[other]] mol [initial(O.name)]"
@@ -65,10 +65,10 @@
 
 // ---- materials ----
 
-/proc/wiki_material_body(name)
+/proc/wiki_material_body(name as text) as /list /*returns: list(list(text = json))*/
 	var/datum/material/M = GLOB.name_to_material[name]
 	var/list/blocks = list(wiki_p("[capitalize(M.display_name || M.name)]: a material the station builds with, read from its material card."))
-	var/list/facts = list()
+	var/list/facts /*: list(list(text)) */ = list()
 	facts += list(list("Strength", "[M.strength]"), list("Toughness", "[M.toughness]"), list("Melting point", "[round(M.melting_point())] K"))
 	facts += list(list("Conducts", M.conductive() ? "Yes ([M.conductivity])" : "No"), list("Corrosion resistance", "[M.corrosion_resistance]"), list("Weight", "[M.weight] per sheet"))
 	if(M.radiation_resistance)
@@ -81,12 +81,12 @@
 		facts += list(list("Fusion fuel", "Yes"))
 	blocks += list(wiki_kv(facts))
 	if(length(M.traits))
-		var/list/traits = list()
+		var/list/traits /*: list(text) */ = list()
 		for(var/id in M.traits)
 			traits += "[capitalize("[id]")] ([M.traits[id]])"
 		blocks += list(wiki_h("Traits"), wiki_ul(traits))
 	if(length(M.composite_material))
-		var/list/parts = list()
+		var/list/parts /*: list(text) */ = list()
 		for(var/part in M.composite_material)
 			parts += "[round(M.composite_material[part] / SHEET_MATERIAL_AMOUNT, 0.01)] sheet\s of [part]"
 		blocks += list(wiki_h("Made of"), wiki_p("Each sheet is made of [english_list(parts)]."))
@@ -99,10 +99,10 @@
 
 // ---- plants ----
 
-/proc/wiki_plant_body(name)
+/proc/wiki_plant_body(name as text) as /list /*returns: list(list(text = json))*/
 	var/datum/seed/S = plants_seeds()[name]
 	var/list/blocks = list(wiki_p("[capitalize(S.display_name || S.name)]: a plant grown in a hydroponics tray from [S.seed_name || S.name] [S.seed_noun]."))
-	var/list/facts = list()
+	var/list/facts /*: list(list(null|text)|list(text)) */ = list()
 	var/minutes_per_age = wiki_plant_seconds_per_age() / 60
 	var/maturation = S.get_trait(TRAIT_MATURATION)
 	facts += list(list("Ripens", "Past age [maturation]: about [round((maturation + 1) * minutes_per_age, 0.5)] minutes in a tray"))
@@ -114,7 +114,7 @@
 	facts += list(list("Pressure", "[S.get_trait(TRAIT_LOWKPA_TOLERANCE)] to [S.get_trait(TRAIT_HIGHKPA_TOLERANCE)] kPa"))
 	facts += list(list("Needs", english_list(list(S.get_trait(TRAIT_REQUIRES_WATER) ? "water" : null, S.get_trait(TRAIT_REQUIRES_NUTRIENTS) ? "nutrients" : null) - null, nothing_text = "Nothing")))
 	blocks += list(wiki_kv(facts))
-	var/list/traits = list()
+	var/list/traits /*: list(text) */ = list()
 	if(S.get_trait(TRAIT_SPREAD) == 1)
 		traits += "Creeps beyond its tray."
 	else if(S.get_trait(TRAIT_SPREAD) == 2)
@@ -138,19 +138,19 @@
 	if(length(traits))
 		blocks += list(wiki_h("Traits"), wiki_ul(traits))
 	if(length(S.chems))
-		var/list/chems = list()
+		var/list/chems /*: list(list(text = text)) */ = list()
 		for(var/id in S.chems)
 			chems += list(wiki_chem_link(id))
 		blocks += list(wiki_links("Its produce contains", chems))
 	if(length(S.consume_gasses) || length(S.exude_gasses))
-		var/list/gas_lines = list()
+		var/list/gas_lines /*: list(text) */ = list()
 		for(var/gas in S.consume_gasses)
 			gas_lines += "Takes in [gas]."
 		for(var/gas in S.exude_gasses)
 			gas_lines += "Gives off [gas]."
 		blocks += list(wiki_h("Air"), wiki_ul(gas_lines))
 	if(length(S.mutants))
-		var/list/mutants = list()
+		var/list/mutants /*: list(list(text = text)) */ = list()
 		var/list/seeds = plants_seeds()
 		for(var/mutant in S.mutants)
 			var/datum/seed/other = seeds[mutant]
@@ -163,33 +163,33 @@
 
 // ---- creatures ----
 
-/proc/wiki_fauna_id(path)
+/proc/wiki_fauna_id(path /*: path /mob/living/simple_mob */) as text
 	return "fauna/[replacetext("[path]", "/mob/living/simple_mob/", "")]"
 
 /// A creature the wiki files: every simple mob type with a name and a living sprite (a type without one is a base that never spawns as itself).
-/proc/wiki_fauna_types()
+/proc/wiki_fauna_types() as /list /*returns: list(path)*/
 	. = list()
-	for(var/path in subtypesof(/mob/living/simple_mob))
-		var/mob/living/simple_mob/M = path
+	for(var/path /*: path /mob/living/simple_mob */ in subtypesof(/mob/living/simple_mob))
+		var/mob/living/simple_mob/M /*: path /mob/living/simple_mob */ = path
 		if(initial(M.name) && initial(M.icon_living))
 			. += path
 
-/proc/wiki_source_fauna(list/index)
+/proc/wiki_source_fauna(list/index /*: list(text = list(text = json|path|/proc|/icon|/file)) */) as null
 	for(var/path in wiki_fauna_types())
-		var/mob/living/simple_mob/M = path
-		var/list/parts = splittext(replacetext("[path]", "/mob/living/simple_mob/", ""), "/")
+		var/mob/living/simple_mob/M /*: path /mob/living/simple_mob */ = path
+		var/list/parts /*: list(text) */ = splittext(replacetext("[path]", "/mob/living/simple_mob/", ""), "/")
 		var/group = length(parts) > 1 ? capitalize(replacetext(parts[1], "_", " ")) : "Other"
 		wiki_set_sprite(wiki_add(index, wiki_fauna_id(path), capitalize(initial(M.name)), "Creatures/[group]", null, null, GLOBAL_PROC_REF(wiki_fauna_body), path), path)
 
-/proc/wiki_fauna_body(path)
-	var/mob/living/simple_mob/M = path
+/proc/wiki_fauna_body(path /*: path /mob/living/simple_mob */) as /list /*returns: list(list(text = json))*/
+	var/mob/living/simple_mob/M /*: path /mob/living/simple_mob */ = path
 	var/list/blocks = list(wiki_p(initial(M.desc) || "A creature."))
-	var/list/facts = list()
+	var/list/facts /*: list(list(text)) */ = list()
 	if(initial(M.melee_damage_upper) > 0)
 		facts += list(list("Bites or strikes for", "[initial(M.melee_damage_lower)] to [initial(M.melee_damage_upper)] damage"))
 	var/projectile = initial(M.projectiletype)
 	if(ispath(projectile, /atom))
-		var/atom/P = projectile
+		var/atom/P /*: path /atom */ = projectile
 		facts += list(list("Ranged attack", "Fires [initial(P.name)]"))
 	facts += list(list("Comfortable between", "[initial(M.minbodytemp)] K and [initial(M.maxbodytemp)] K"))
 	facts += list(list("Breathes", initial(M.min_oxy) > 0 ? "Needs oxygen" : "Needs no oxygen"))
@@ -200,6 +200,6 @@
 
 /// How long a tray takes, on average, to age its plant by one: a growth cycle every cycledelay, which ages the plant with a 30% chance
 /// (tray_process.dm: prob(30), by HYDRO_SPEED_MULTIPLIER). Without age reagents.
-/proc/wiki_plant_seconds_per_age()
-	var/obj/machinery/portable_atmospherics/hydroponics/T = /obj/machinery/portable_atmospherics/hydroponics
+/proc/wiki_plant_seconds_per_age() as num
+	var/obj/machinery/portable_atmospherics/hydroponics/T /*: path /obj/machinery/portable_atmospherics/hydroponics */ = /obj/machinery/portable_atmospherics/hydroponics
 	return (initial(T.cycledelay) / 10) / (0.3 * HYDRO_SPEED_MULTIPLIER)

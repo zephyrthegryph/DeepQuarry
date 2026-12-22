@@ -49,7 +49,7 @@
 		if(istype(thearea, /list))
 			var/list/area_list = thearea
 			thearea = area_list[1]
-	var/list/L = list()
+	var/list/L /*: list(/turf) */ = list()
 	for(var/turf/T in get_area_turfs(thearea.type))
 		if(!T.density)
 			var/clear = 1

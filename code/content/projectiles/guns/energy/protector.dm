@@ -1,5 +1,5 @@
 // -------------- Protector -------------
-/obj/item/gun/energy/gun/protector/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/gun/protector/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This gun can only be fired in lethal mode while on higher security alert levels.") + additional_information)
 
 /obj/item/gun/energy/gun/protector
@@ -50,18 +50,18 @@ CAPABILITIES(/obj/item/gun/energy/gun/protector)
 
 	return ..()
 
-/obj/item/gun/energy/gun/protector/ui_action_click(mob/user, actiontype)
+/obj/item/gun/energy/gun/protector/ui_action_click(mob/user, actiontype /*: path */)
 	set_gun_light_on(!gun_light_on)
 	play_sfx(src, SFX_WEAPONS_EMPTY, 0.8)
 	update_brightness(user)
 
-/obj/item/gun/energy/gun/protector/proc/update_brightness(mob/user = null)
+/obj/item/gun/energy/gun/protector/proc/update_brightness(mob/user = null) as null
 	if(gun_light_on)
 		set_glow(src, GLOW(brightness_on, null, null))
 	else
 		set_glow(src, GLOW(0, null, null))
 
-/obj/item/gun/energy/gun/protector/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/item/gun/energy/gun/protector/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	..()
 	if(!emagged)
 		emagged = TRUE
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/gun/energy/gun/protector)
 	look.overlay(light_state, when = can_flashlight && gun_light_on)
 
 /// The charge pips lit: the cell's fill, rounded up to the gun's sections.
-/obj/item/gun/energy/gun/protector/proc/charge_pips()
+/obj/item/gun/energy/gun/protector/proc/charge_pips() as num
 	if(power_supply.maxcharge <= 0)
 		return 0
 	return CEILING(((power_supply.charge / power_supply.maxcharge) * charge_sections), 1)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/gun/energy/gun/protector)
 	name = "small energy gun"
 	desc = "The LAEP95 'Protector' is another firearm from Lawson Arms and "+TSC_HEPH+", unlike the Perun this is designed for issue to non-security staff. It contains a detachable cell. It also features an integrated flashlight!"
 
-/obj/item/gun/energy/gun/protector/pilotgun/locked/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/gun/protector/pilotgun/locked/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("It's incapable of firing within the proximity of Nanotrasen facilities, courtesy of the built-in safety interlock.") + additional_information)
 
 /obj/item/gun/energy/gun/protector/pilotgun/locked
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/gun/energy/gun/protector/pilotgun/locked)
 		return OP_PASS
 	return ..()
 
-/obj/item/gun/energy/gun/protector/pilotgun/locked/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/item/gun/energy/gun/protector/pilotgun/locked/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	return ..()
 
 /obj/item/gun/energy/gun/protector/pilotgun/locked/special_check(mob/user)

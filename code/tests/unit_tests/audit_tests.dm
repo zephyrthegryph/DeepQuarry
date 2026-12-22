@@ -43,7 +43,7 @@
 		TEST_FAIL("conditions are not identifiable to medics: [jointext(failures, "; ")]")
 
 
-/datum/unit_test/proc/_pool_has_observable(list/symptom_pool)
+/datum/unit_test/proc/_pool_has_observable(list/symptom_pool) as num
 	if(!symptom_pool)
 		return FALSE
 	for(var/sym_path in symptom_pool)
@@ -65,7 +65,7 @@
 
 /// Treated by a mechanism some tool/kit/procedure delivers (welder, cable,
 /// multitool, trauma kits…).
-/datum/unit_test/proc/_has_tool_cure(datum/affliction/proto)
+/datum/unit_test/proc/_has_tool_cure(datum/affliction/proto) as num
 	for(var/tag in proto.treated_by)
 		if(treatment_tag_has_tool_source(tag))
 			return TRUE

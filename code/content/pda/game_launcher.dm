@@ -32,10 +32,10 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	op(GAME_NINE_MENS_MORRIS, ui_act(GAME_NINE_MENS_MORRIS, arg("close")), then(PROC_REF(ui_act_game_nine_mens_morris)))
 	op(GAME_TIC_TAC_TOE, ui_act(GAME_TIC_TAC_TOE, arg("close")), then(PROC_REF(ui_act_game_tic_tac_toe)))
 
-/datum/data/pda/app/game_launcher/update_ui(mob/user, list/data)
+/datum/data/pda/app/game_launcher/update_ui(mob/user, list/data /*: list(text = json) */)
 	data["available_games"] = list(GAME_SWEEPER = voresweeper, GAME_FOUR_ROW = fourrow, GAME_SPACE_BATTLE = spacebattle, GAME_RGP_DICE = rpgdice, GAME_CHESS = chess, GAME_CHECKERS = checkers, GAME_NINE_MENS_MORRIS = ninemens, GAME_TIC_TAC_TOE = tictactoe)
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_sweeper(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_sweeper(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!voresweeper)
@@ -47,7 +47,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	voresweeper.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_four_row(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_four_row(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!fourrow)
@@ -59,7 +59,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	fourrow.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_space_battle(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_space_battle(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!spacebattle)
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	spacebattle.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_rgp_dice(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_rgp_dice(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!rpgdice)
@@ -83,7 +83,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	rpgdice.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_chess(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_chess(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!chess)
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	chess.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_checkers(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_checkers(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!checkers)
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	checkers.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_nine_mens_morris(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_nine_mens_morris(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!ninemens)
@@ -119,7 +119,7 @@ CAPABILITIES(/datum/data/pda/app/game_launcher)
 	ninemens.tgui_interact(user)
 	return TRUE
 
-/datum/data/pda/app/game_launcher/proc/ui_act_game_tic_tac_toe(datum/act/op/A, close)
+/datum/data/pda/app/game_launcher/proc/ui_act_game_tic_tac_toe(datum/act/op/A, close) as num
 	var/mob/user = A.actor
 	if(close)
 		if(!tictactoe)

@@ -4,15 +4,15 @@
 
 // Traitgenes Setup genetics using traits as a foundation for each gene. Basically making genetics automagic instead of something that needs to be maintained...
 /// Every SE block a trait gene may take: 1 to DNA_SE_LENGTH. (The old `while(++I < DNA_SE_LENGTH)` left the last block unused.)
-/proc/dna_assignable_blocks()
+/proc/dna_assignable_blocks() as /list /*returns: list(num)*/
 	. = list()
 	for(var/I in 1 to DNA_SE_LENGTH)
 		. += I
 
-/proc/setupgenetics(list/trait_list)
+/proc/setupgenetics(list/trait_list /*: list(path /datum/trait = /datum/trait) */) as null
 	if(!trait_list)
 		return
-	var/list/blocks_remaining = dna_assignable_blocks()
+	var/list/blocks_remaining /*: list(num) */ = dna_assignable_blocks()
 	for(var/I in blocks_remaining)
 		GLOB.assigned_blocks[I] = "" // setup a clean list
 	for(var/TI in trait_list)
@@ -22,7 +22,7 @@
 				CRASH("DNA2: Ran out of usable blocks! DNA_SE_LENGTH limit is [DNA_SE_LENGTH]. Raise it if you need more!")
 			// Init
 			var/datum/gene/trait/G = new /datum/gene/trait()
-			G.block = pick(blocks_remaining)
+			G.block = num_or_null(pick(blocks_remaining))
 			var/tex = uppertext(T.name)
 			G.set_name("[copytext(tex,1,min( 8, length(tex)+1 ))]:[G.block]")
 			rel_set(T, nameof(T.linked_gene), G)

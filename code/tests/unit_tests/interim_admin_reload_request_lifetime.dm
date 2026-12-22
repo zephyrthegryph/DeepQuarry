@@ -2,12 +2,12 @@
 /datum/interim_admin_reload_observer
 	var/completions = 0
 	var/endings = 0
-	var/seen_outcome
+	var/seen_outcome //: num|null
 	var/mob/seen_user
 	var/list/seen_rows
-	var/seen_no_update
+	var/seen_no_update //: num|null
 
-/datum/interim_admin_reload_observer/proc/done(datum/act/request/A)
+/datum/interim_admin_reload_observer/proc/done(datum/act/request/A) as null
 	var/datum/request/admin_reload/request = A.request
 	endings++
 	seen_outcome = request.outcome

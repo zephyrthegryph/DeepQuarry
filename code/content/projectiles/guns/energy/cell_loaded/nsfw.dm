@@ -10,7 +10,7 @@
 CAPABILITIES(/obj/item/gun/projectile/cell_loaded/combat)
 	configure(atom_rules(description_fluff = "The Hephaestus 'Nanotech Selectable Fire Weapon' allows one to customize their loadout in the field, or before deploying, to achieve various results in a weapon they are already familiar with wielding."))
 
-/obj/item/gun/projectile/cell_loaded/combat/prototype/get_mechanics_info(list/additional_information)
+/obj/item/gun/projectile/cell_loaded/combat/prototype/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Uses interchangeable microbatteries in a magazine. Each battery is a different beam type, and up to three can be loaded in the magazine. \
 	Each battery usually provides four discharges of that beam type, and multiple batteries of the same type may be loaded to increase the number of shots for that type.") + additional_information)
 
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded/combat/prototype)
 	configure(atom_rules(description_antag = ""))
 
 // The Magazine //
-/obj/item/ammo_magazine/cell_mag/combat/get_mechanics_info(list/additional_information)
+/obj/item/ammo_magazine/cell_mag/combat/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This magazine holds NSFW microbatteries to power the NSFW handgun. Up to four can be loaded at once, and each provides four shots of their respective energy type. \
 	Loading multiple of the same type will provide additional shots of that type. The batteries can be recharged in a normal recharger.") + additional_information)
 
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/storage/secure/briefcase/nsfw_pack)
 		/obj/item/ammo_casing/microbattery/combat)))
 
 /// One of each combat microbattery.
-/obj/item/storage/secure/briefcase/nsfw_pack/proc/combat_batteries(datum/roller/R)
+/obj/item/storage/secure/briefcase/nsfw_pack/proc/combat_batteries(datum/roller/R) as /list /*returns: list(path)*/
 	return subtypesof(/obj/item/ammo_casing/microbattery/combat)
 
 /obj/item/storage/secure/briefcase/nsfw_pack_hos

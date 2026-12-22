@@ -14,7 +14,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/toxin/stimm/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/stimm/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(alien == IS_TAJARA)
 		removed *= 1.25
 	..()
@@ -24,7 +24,7 @@
 		act_message(M, null, MSG_SELF("You shudder uncontrollably, it hurts."), MSG_OTHERS("%U% shudders violently."))
 		M.injure(INJURY_BLUNT, 6 * removed, source = src)
 
-/datum/reagent/toxin/stimm/overdose(mob/living/carbon/M, alient, removed)
+/datum/reagent/toxin/stimm/overdose(mob/living/carbon/M, alient as num, removed as num)
 	..()
 	if(prob(10)) // 1 in 10. This thing's made with welder fuel and fertilizer, what do you expect?
 		var/obj/item/organ/internal/heart/ht = M.organ_in(O_HEART)

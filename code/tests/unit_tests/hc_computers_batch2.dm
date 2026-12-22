@@ -1,20 +1,20 @@
 // Computers, batch 2: the ID card modification console and the guest pass terminal. See hc_computers_base.dm for the rules.
 
 /// A card that can change IDs (the operator's).
-/datum/unit_test/hc_computers/proc/hc_operator_card()
+/datum/unit_test/hc_computers/proc/hc_operator_card() as /obj/item/card/id
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
 	I.set_access(list(ACCESS_CHANGE_IDS))
 	return I
 
 /// A plain card with a name and one access.
-/datum/unit_test/hc_computers/proc/hc_subject_card()
+/datum/unit_test/hc_computers/proc/hc_subject_card() as /obj/item/card/id
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
 	I.set_registered_name("Test Subject")
 	I.set_access(list(ACCESS_ENGINE))
 	return I
 
 /// Puts the card in the person's active hand.
-/datum/unit_test/hc_computers/proc/hc_hold(mob/living/carbon/human/H, obj/item/I)
+/datum/unit_test/hc_computers/proc/hc_hold(mob/living/carbon/human/H, obj/item/I) as null
 	H.drop_item()
 	if(I)
 		H.put_in_active_hand(I)
@@ -22,7 +22,7 @@
 // ---- ID card modification console ----
 
 /// A console with an operator card scanned and a subject card to modify, and the person who works it.
-/datum/unit_test/hc_computers/proc/hc_card_ready()
+/datum/unit_test/hc_computers/proc/hc_card_ready() as /list
 	var/obj/machinery/computer/card/C = hc_console(/obj/machinery/computer/card)
 	var/mob/living/carbon/human/H = hc_actor()
 	var/obj/item/card/id/op = hc_operator_card()

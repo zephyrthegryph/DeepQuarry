@@ -141,7 +141,7 @@ fn a_cell_with_visible_gas_emits_exactly_one_visual_change_until_it_changes_agai
 		.port(field.geometry)
 		.put(1, geom(2500.0))
 		.unwrap();
-	world.sim_mut().port(field.cells).put(0, cell).unwrap();
+	world.sim_mut().port(field.cells).put(0, cell.clone()).unwrap();
 	world.sim_mut().port(field.cells).put(1, empty).unwrap();
 
 	world.step_blocking();

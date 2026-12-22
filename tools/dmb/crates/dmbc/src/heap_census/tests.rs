@@ -64,3 +64,25 @@ fn inaccessible_slice_capacity_and_unknown_owners_are_explicit() {
     assert_eq!(report.unique_known_capacity_bytes, 0);
     assert_eq!(report.unknown_capacity_payload_bytes, 12);
 }
+
+#[test]
+fn admission_matches_report_across_owners_and_rejects_unknowns() {
+    let shared: Arc<str> = Arc::from("first");
+    let other: Arc<str> = Arc::from("second");
+    let mut full = HeapCensus::new("report");
+    let mut fast = HeapCensus::for_admission();
+    for census in [&mut full, &mut fast] {
+        census.arc_text("source", &shared);
+        census.arc_text("expanded", &shared);
+        census.arc_text("expanded", &other);
+    }
+    assert_eq!(
+        fast.admission_capacity(true),
+        Some(full.finish().unique_known_capacity_bytes as usize)
+    );
+    for strict in [false, true] {
+        let mut census = HeapCensus::for_admission();
+        census.unknown("expanded", "unmeasured");
+        assert_eq!(census.admission_capacity(strict), None);
+    }
+}

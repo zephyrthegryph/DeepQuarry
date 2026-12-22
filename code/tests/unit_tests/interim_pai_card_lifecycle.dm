@@ -22,10 +22,10 @@
 /// Record the real death event before the card's transaction removes its personality.
 /datum/unit_test/interim_pai_card_deletion
 	var/death_events = 0
-	var/death_stat
-	var/death_subject_ref
+	var/death_stat //: num|null
+	var/death_subject_ref //: text|null
 
-/datum/unit_test/interim_pai_card_deletion/proc/personality_died(datum/act/notice/N)
+/datum/unit_test/interim_pai_card_deletion/proc/personality_died(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/silicon/pai/personality = N.target
 	death_events++

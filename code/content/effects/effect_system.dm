@@ -27,7 +27,7 @@ CAPABILITIES(/datum/effect/effect/system)
 	ref_one(nameof(holder))
 	ref_one(nameof(location))
 
-/datum/effect/effect/system/proc/set_up(n = 3, c = 0, turf/loc)
+/datum/effect/effect/system/proc/set_up(n = 3 as num, c = 0 as num, turf/loc) as null
 	if(n > 10)
 		n = 10
 	number = n
@@ -35,10 +35,10 @@ CAPABILITIES(/datum/effect/effect/system)
 	rel_set(src, nameof(location), loc)
 	setup = 1
 
-/datum/effect/effect/system/proc/attach(atom/atom)
+/datum/effect/effect/system/proc/attach(atom/atom) as null
 	rel_set(src, nameof(holder), atom)
 
-/datum/effect/effect/system/proc/start()
+/datum/effect/effect/system/proc/start() as null
 
 /////////////////////////////////////////////
 // GENERIC STEAM SPREAD SYSTEM
@@ -61,14 +61,14 @@ CAPABILITIES(/datum/effect/effect/system)
 	icon_state = "extinguish"
 	density = FALSE
 
-/datum/effect/effect/system/steam_spread/set_up(n = 3, c = 0, turf/loc)
+/datum/effect/effect/system/steam_spread/set_up(n = 3 as num, c = 0 as num, turf/loc)
 	if(n > 10)
 		n = 10
 	number = n
 	cardinals = c
 	rel_set(src, nameof(location), loc)
 
-/datum/effect/effect/system/steam_spread/proc/emit_one_steam()
+/datum/effect/effect/system/steam_spread/proc/emit_one_steam() as null
 	if(holder)
 		rel_set(src, nameof(location), get_turf(holder))
 	var/obj/effect/effect/steam/steam = new /obj/effect/effect/steam(src.get_location())
@@ -97,9 +97,9 @@ CAPABILITIES(/datum/effect/effect/system)
 /// Most sparks alive at once, world-wide; further calls throw nothing until some burn out.
 #define FX_SPARKS_MAX_LIVE 100
 
-GLOBAL_VAR_INIT(fx_live_sparks, 0)
+GLOBAL_VAR_INIT(fx_live_sparks, 0) //: num|null
 
-/proc/fx_sparks(atom/where, amount = 3, cardinals = TRUE)
+/proc/fx_sparks(atom/where, amount = 3 as num, cardinals = TRUE as num) as null
 	var/turf/origin = get_turf(where)
 	if(!origin)
 		return
@@ -126,21 +126,21 @@ CAPABILITIES(/obj/effect/effect/sparks)
 	configure(movable_motion(lifecycle_lifetime = 5 SECONDS))
 	setup(PROC_REF(spark_start))
 
-/obj/effect/effect/sparks/proc/spark_start()
+/obj/effect/effect/sparks/proc/spark_start() as null
 	play_sfx(src, SFX_SPARKS, 2)
 	var/turf/T = src.loc
 	if (istype(T, /turf))
 		T.hotspot_expose(1000,100)
 
 // a dying spark can still light its tile.
-/obj/effect/effect/sparks/on_destroy(force)
+/obj/effect/effect/sparks/on_destroy(force as num)
 	GLOB.fx_live_sparks--
 	var/turf/T = src.loc
 	if (istype(T, /turf))
 		T.hotspot_expose(1000,100)
 	..()
 
-/obj/effect/effect/sparks/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/effect/sparks/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(isturf(loc))
 		var/turf/T = loc
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/effect/effect/smoke)
 	if(istype(M))
 		affect(M)
 
-/obj/effect/effect/smoke/proc/affect(mob/living/carbon/M)
+/obj/effect/effect/smoke/proc/affect(mob/living/carbon/M) as num
 	if (!istype(M))
 		return 0
 	if(M.get_equipped_item(SLOT_ID_MASK) && (worn_of(M.get_equipped_item(SLOT_ID_MASK)).flags & AIRTIGHT))
@@ -209,12 +209,12 @@ CAPABILITIES(/obj/effect/effect/smoke/illumination)
 	param(nameof(glow_color), pos = 4, apply = PROC_REF(glow))
 
 /// The light the smoke gives (its constructor params).
-/obj/effect/effect/smoke/illumination/var/glow_range
-/obj/effect/effect/smoke/illumination/var/glow_power
-/obj/effect/effect/smoke/illumination/var/glow_color
+/obj/effect/effect/smoke/illumination/var/glow_range //: num|null
+/obj/effect/effect/smoke/illumination/var/glow_power //: num|null
+/obj/effect/effect/smoke/illumination/var/glow_color //: text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/effect/smoke/illumination/proc/glow(colour)
+/obj/effect/effect/smoke/illumination/proc/glow(colour as text) as null
 	set_glow(src, GLOW(glow_range, glow_power, glow_color))
 
 /////////////////////////////////////////////
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/effect/effect/smoke/illumination)
 /obj/effect/effect/smoke/bad
 	time_to_live = 600
 
-/obj/effect/effect/smoke/bad/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/effect/smoke/bad/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	for(var/mob/living/L in get_turf(src))
 		affect(L)
@@ -272,7 +272,7 @@ CAPABILITIES(/obj/effect/effect/smoke/illumination)
 CAPABILITIES(/obj/effect/effect/smoke/bad/burntfood)
 	every(2 SECONDS, then(PROC_REF(burntfood_step)))
 
-/obj/effect/effect/smoke/bad/burntfood/proc/burntfood_step(datum/act/A)
+/obj/effect/effect/smoke/bad/burntfood/proc/burntfood_step(datum/act/A) as null
 	for(var/mob/living/L in get_turf(src))
 		affect(L)
 
@@ -295,13 +295,13 @@ CAPABILITIES(/obj/effect/effect/smoke/bad/burntfood)
 CAPABILITIES(/obj/effect/effect/smoke/elemental)
 	every(2 SECONDS, then(PROC_REF(elemental_step)))
 
-/obj/effect/effect/smoke/elemental/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/effect/smoke/elemental/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
-	for(var/mob/living/L in range(1, src))
+	for(var/mob/living/L in exterior_range(1, src)) // through an exterior page seam (range() with no live route)
 		affect(L)
 
-/obj/effect/effect/smoke/elemental/proc/elemental_step(datum/act/timer/A)
-	for(var/mob/living/L in range(1, src))
+/obj/effect/effect/smoke/elemental/proc/elemental_step(datum/act/timer/A) as null
+	for(var/mob/living/L in exterior_range(1, src)) // through an exterior page seam (range() with no live route)
 		affect(L)
 
 /obj/effect/effect/smoke/elemental/fire
@@ -351,10 +351,10 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /datum/effect/effect/system/smoke_spread
 	var/total_smoke = 0 as num // To stop it being spammed and lagging!
-	var/direction
+	var/direction //: num|null
 	var/smoke_type = /obj/effect/effect/smoke //: path
 
-/datum/effect/effect/system/smoke_spread/set_up(n = 5, c = 0, loca, direct)
+/datum/effect/effect/system/smoke_spread/set_up(n = 5 as num, c = 0 as num, loca /*: /atom */, direct as num)
 	if(n > 10)
 		n = 10
 	number = n
@@ -366,7 +366,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	if(direct)
 		direction = direct
 
-/datum/effect/effect/system/smoke_spread/proc/emit_one_smoke(color_override)
+/datum/effect/effect/system/smoke_spread/proc/emit_one_smoke(color_override as num|text) as null
 	if(holder)
 		rel_set(src, nameof(location), get_turf(holder))
 	if(!src.get_location())
@@ -385,15 +385,15 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	smoke.drift(direction, steps, 1 SECOND)
 	after(src, steps * 1 SECOND + smoke.time_to_live*0.75+rand(1 SECOND, 3 SECONDS), PROC_REF(expire_smoke), with = list(smoke), keeps_dead = TRUE)
 
-/datum/effect/effect/system/smoke_spread/proc/expire_smoke(obj/effect/effect/smoke/smoke)
+/datum/effect/effect/system/smoke_spread/proc/expire_smoke(obj/effect/effect/smoke/smoke) as null
 	if(smoke)
 		consume(smoke)
 	src.total_smoke--
 
-/datum/effect/effect/system/smoke_spread/start(I)
+/datum/effect/effect/system/smoke_spread/start(I as num|text)
 	// A fire-and-forget system: it lives as long as the longest expire_smoke() it can still owe (3 s of drift, 75% of the smoke's life, up to
 	// 3 s of jitter, 1 s spare) and then deletes itself. start() again (start_repeatedly) re-arms it.
-	var/obj/effect/effect/smoke/kind = smoke_type
+	var/obj/effect/effect/smoke/kind /*: path /obj/effect/effect/smoke */ = smoke_type
 	expire(3 SECONDS + initial(kind.time_to_live) * 0.75 + 3 SECONDS + 1 SECOND)
 	var/i = 0
 	for(i=0, i<src.number, i++)
@@ -441,7 +441,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 
 /// A starting occupant (owns_one(nameof(ion_trail), ..., starts = /datum/effect/effect/system/ion_trail_follow)) is made as new type(holder): it
 /// follows its holder from the start, and `start_now` (starts_args = list(TRUE)) lights it at once.
-/datum/effect/effect/system/ion_trail_follow/New(atom/attach_to, start_now = FALSE)
+/datum/effect/effect/system/ion_trail_follow/New(atom/attach_to, start_now = FALSE as num)
 	..()
 	if(isatom(attach_to))
 		set_up(attach_to)
@@ -452,7 +452,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	attach(atom)
 	rel_set(src, nameof(oldposition), get_turf(atom))
 
-/datum/effect/effect/system/ion_trail_follow/proc/trail_step()
+/datum/effect/effect/system/ion_trail_follow/proc/trail_step() as null
 	var/turf/T
 	if(istype(holder, /atom/movable))
 		var/atom/movable/AM = holder
@@ -472,7 +472,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 			I.expire(20)
 	after(src, 0.2 SECONDS, PROC_REF(reschedule_trail))
 
-/datum/effect/effect/system/ion_trail_follow/proc/reschedule_trail()
+/datum/effect/effect/system/ion_trail_follow/proc/reschedule_trail() as null
 	if(src.on)
 		src.processing = 1
 		src.start()
@@ -485,7 +485,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 		src.processing = 0
 		trail_step()
 
-/datum/effect/effect/system/ion_trail_follow/proc/stop()
+/datum/effect/effect/system/ion_trail_follow/proc/stop() as null
 		src.processing = 0
 		src.on = 0
 
@@ -503,7 +503,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	attach(atom)
 	rel_set(src, nameof(oldposition), get_turf(atom))
 
-/datum/effect/effect/system/steam_trail_follow/proc/steam_step()
+/datum/effect/effect/system/steam_trail_follow/proc/steam_step() as null
 	if(src.number < 3)
 		var/obj/effect/effect/steam/I = new /obj/effect/effect/steam(src.oldposition())
 		src.number++
@@ -512,11 +512,11 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 		after(src, 1 SECOND, PROC_REF(expire_steam_trail), with = list(I))
 	after(src, 0.2 SECONDS, PROC_REF(reschedule_steam))
 
-/datum/effect/effect/system/steam_trail_follow/proc/expire_steam_trail(obj/effect/effect/steam/I)
+/datum/effect/effect/system/steam_trail_follow/proc/expire_steam_trail(obj/effect/effect/steam/I) as null
 	consume(I)
 	src.number--
 
-/datum/effect/effect/system/steam_trail_follow/proc/reschedule_steam()
+/datum/effect/effect/system/steam_trail_follow/proc/reschedule_steam() as null
 	if(src.on)
 		src.processing = 1
 		src.start()
@@ -529,16 +529,16 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 		src.processing = 0
 		steam_step()
 
-/datum/effect/effect/system/steam_trail_follow/proc/stop()
+/datum/effect/effect/system/steam_trail_follow/proc/stop() as null
 	src.processing = 0
 	src.on = 0
 
 /datum/effect/effect/system/reagents_explosion
-	var/amount 						// TNT equivalent
+	var/amount as num|null 						// TNT equivalent
 	var/flashing = 0 as num			// does explosion creates flash effect?
 	var/flashing_factor = 0 as num		// factor of how powerful the flash effect relatively to the explosion
 
-/datum/effect/effect/system/reagents_explosion/set_up(amt, loc, flash = 0, flash_fact = 0)
+/datum/effect/effect/system/reagents_explosion/set_up(amt as num, loc /*: /atom */, flash = 0 as num, flash_fact = 0 as num)
 	amount = amt
 	if(istype(loc, /turf/))
 		rel_set(src, nameof(location), loc)
@@ -554,9 +554,9 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 	if (amount <= 2)
 		fx_sparks(get_location(), 2)
 
-		for(var/mob/M in viewers(5, get_location()))
+		for(var/mob/M in exterior_viewers(5, get_location()))
 			to_chat(M, span_warning("The solution violently explodes."))
-		for(var/mob/M in viewers(1, get_location()))
+		for(var/mob/M in exterior_viewers(1, get_location()))
 			if (prob (50 * amount))
 				to_chat(M, span_warning("The explosion knocks you down."))
 				M.status_at_least(STAT_WEAKENED, rand(1,5))
@@ -580,7 +580,7 @@ CAPABILITIES(/obj/effect/effect/smoke/elemental/fire)
 		if (flashing && flashing_factor)
 			flash = (amount/4) * flashing_factor
 
-		for(var/mob/M in viewers(8, get_location()))
+		for(var/mob/M in exterior_viewers(8, get_location()))
 			to_chat(M, span_warning("The solution violently explodes."))
 
 		explosion(
@@ -606,7 +606,7 @@ CAPABILITIES(/obj/effect/effect/teleport_greyscale)
 /datum/effect/effect/system/teleport_greyscale
 	var/color = "#FFFFFF" as text
 
-/datum/effect/effect/system/teleport_greyscale/set_up(cl, loca)
+/datum/effect/effect/system/teleport_greyscale/set_up(cl as text, loca /*: /turf */)
 	if(istype(loca, /turf/))
 		rel_set(src, nameof(location), loca)
 	else
@@ -638,10 +638,10 @@ CAPABILITIES(/obj/effect/effect/confetti)
 
 /datum/effect/effect/system/confetti_spread
 	var/total_confetti = 0 as num // To stop it being spammed and lagging!
-	var/direction
+	var/direction //: num|null
 	var/confetti_type = /obj/effect/effect/confetti //: path
 
-/datum/effect/effect/system/confetti_spread/set_up(n = 5, c = 0, loca, direct)
+/datum/effect/effect/system/confetti_spread/set_up(n = 5 as num, c = 0 as num, loca /*: /obj/item/toy */, direct as num)
 	if(n > 10)
 		n = 10
 	number = n
@@ -653,7 +653,7 @@ CAPABILITIES(/obj/effect/effect/confetti)
 	if(direct)
 		direction = direct
 
-/datum/effect/effect/system/confetti_spread/proc/emit_one_confetti(color_override)
+/datum/effect/effect/system/confetti_spread/proc/emit_one_confetti(color_override) as null
 	if(holder)
 		rel_set(src, nameof(location), get_turf(holder))
 	var/obj/effect/effect/confetti/confetti = new confetti_type(src.get_location())
@@ -670,7 +670,7 @@ CAPABILITIES(/obj/effect/effect/confetti)
 	confetti.drift(direction, steps, 1 SECOND)
 	after(src, steps * 1 SECOND + confetti.time_to_live*0.75+rand(1 SECOND, 3 SECONDS), PROC_REF(expire_confetti), with = list(confetti), keeps_dead = TRUE)
 
-/datum/effect/effect/system/confetti_spread/proc/expire_confetti(obj/effect/effect/confetti/confetti)
+/datum/effect/effect/system/confetti_spread/proc/expire_confetti(obj/effect/effect/confetti/confetti) as null
 	if(confetti)
 		consume(confetti)
 	src.total_confetti--
@@ -719,7 +719,7 @@ CAPABILITIES(/obj/effect/effect/confetti)
 
 
 /// Starts the effect `times` times, `interval` deciseconds apart, on the effect's own clock.
-/datum/effect/effect/system/proc/start_repeatedly(times, interval)
+/datum/effect/effect/system/proc/start_repeatedly(times as num, interval as num) as null
 	for(var/i in 0 to times - 1)
 		after(src, i * interval, PROC_REF(start))
 

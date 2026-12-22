@@ -2,10 +2,10 @@
 /obj/item/broken_gun
 	desc = "The remains of an unfortunate firearm."
 
-	var/my_guntype = null	// the gun type this repairs into
+	var/my_guntype = null /* the gun type this repairs into */ //: path|null
 
 	// Materials needed for repair. Associative list, path - number of items
-	var/list/material_needs
+	var/list/material_needs //: list(text = num)
 
 	var/do_rotation = TRUE as num
 
@@ -18,13 +18,13 @@ CAPABILITIES(/obj/item/broken_gun)
 
 MSG_DEF_SELF(broken_gun/short, "You do not have enough %I% to continue repairs.")
 
-TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/broken_gun, broken_gun_forced_type, , null) /*returns: path*/
 
 /// The gun this is the broken form of (its constructor param, or the type's forced one).
-/obj/item/broken_gun/var/gun_path
+/obj/item/broken_gun/var/gun_path //: path|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/broken_gun/proc/break_from(path)
+/obj/item/broken_gun/proc/break_from(path) as null
 	var/forced_type = TYPE_TABLE_GET(src, broken_gun_forced_type)
 	if(forced_type)
 		path = forced_type
@@ -35,24 +35,24 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 		setup_repair_needs()
 
 
-/obj/item/broken_gun/proc/validate_gun_type(datum/act/A)
+/obj/item/broken_gun/proc/validate_gun_type(datum/act/A) as null
 	if(!my_guntype)
 		consume(src)
 
 /obj/item/broken_gun/examine(mob/user)
 	. = ..()
-	if(get_dist(get_turf(user),get_turf(src)) <= 1)
+	if(exterior_dist(get_turf(user),get_turf(src)) <= 1)
 		to_chat(user, span_notice("You begin inspecting \the [src]."))
 		perform_op(user, src, "inspect", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 
-/obj/item/broken_gun/proc/inspect_done(datum/act/op/A)
+/obj/item/broken_gun/proc/inspect_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("\The [src] can possibly be restored with:"))
 	for(var/obj/item/res as anything in material_needs)
 		if(material_needs[res] > 0)
 			var/res_name = ""
 			if(ispath(res,/obj/item/stack/material))
-				var/obj/item/stack/material/mat_stack = res
+				var/obj/item/stack/material/mat_stack /*: path /obj/item/stack/material */ = res
 				var/datum/material/mat = get_material_by_name("[initial(mat_stack.default_type)]")
 				if(material_needs[res]>1)
 					res_name = "[mat.use_name] [mat.sheet_plural_name]"
@@ -62,9 +62,9 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 				res_name = initial(res.name)
 			to_chat(user, span_notice("- x [material_needs[res]] [res_name]"))
 
-/obj/item/broken_gun/proc/setup_gun(path) // path: the gun's type path
+/obj/item/broken_gun/proc/setup_gun(path) as num // path: the gun's type path
 	if(ispath(path))
-		var/obj/item/gun/proto = path
+		var/obj/item/gun/proto /*: path /obj/item/gun */ = path
 		name = "[pick("busted", "broken", "shattered", "scrapped")] [initial(proto.name)]"
 		set_icon(initial(proto.icon))
 		set_icon_state(initial(proto.icon_state))
@@ -80,7 +80,7 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 
 	return FALSE
 
-/obj/item/broken_gun/proc/setup_repair_needs()
+/obj/item/broken_gun/proc/setup_repair_needs() as null
 	if(!LAZYLEN(material_needs))
 		material_needs = list()
 
@@ -107,7 +107,7 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 	material_needs[/obj/item/stack/material/steel] = rand(1,5)
 
 /// The held item is one the wreck still needs.
-/obj/item/broken_gun/proc/repairs_with(datum/act/op/A)
+/obj/item/broken_gun/proc/repairs_with(datum/act/op/A) as num
 	var/obj/item/I = A.held
 	var/list/needs = read_once(material_needs)
 	for(var/path in needs)
@@ -116,7 +116,7 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 	return FALSE
 
 /// A needed stack holds enough for the repair, else the op ends with the refusal before it waits.
-/obj/item/broken_gun/proc/repair_started(datum/act/op/A)
+/obj/item/broken_gun/proc/repair_started(datum/act/op/A) /*returns: path*/
 	var/obj/item/I = A.held
 	for(var/path in material_needs)
 		if(!ispath(path) || !istype(I, path) || material_needs[path] <= 0)
@@ -128,10 +128,10 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 			return
 	return MSG(broken_gun/short)
 
-/obj/item/broken_gun/proc/repair_time(datum/act/op/A)
+/obj/item/broken_gun/proc/repair_time(datum/act/op/A) as num
 	return rand() * 10 SECONDS + 5 SECONDS
 
-/obj/item/broken_gun/proc/repair_with(datum/act/op/A)
+/obj/item/broken_gun/proc/repair_with(datum/act/op/A) as null
 	var/obj/item/I = A.held
 	var/mob/user = A.actor
 	for(var/path in material_needs)
@@ -155,7 +155,7 @@ TYPE_TABLE_DECLARE(/obj/item/broken_gun, broken_gun_forced_type, null)
 
 	return
 
-/obj/item/broken_gun/proc/check_complete_repair(mob/user)
+/obj/item/broken_gun/proc/check_complete_repair(mob/user) as null
 	var/fully_repaired = TRUE
 	for(var/resource in material_needs)
 		if(material_needs[resource] > 0)

@@ -13,23 +13,23 @@
 
 
 /// A stage id and its text key, from the STAGE_DEF lines. The key is "<group>_<name>".
-/datum/stage_def/proc/spec()
+/datum/stage_def/proc/spec() as /list /*returns: list(num|text)*/
 	return null
 
-GLOBAL_LIST_EMPTY(stage_keys) // stage id -> "group_name"
-GLOBAL_LIST_EMPTY(state_graphs) // graph id (or anonymous signature) -> /datum/state_graph
-GLOBAL_VAR_INIT(stage_defs_built, FALSE)
+GLOBAL_LIST_EMPTY(stage_keys) /* stage id -> "group_name" */ //: list(text = text)
+GLOBAL_LIST_EMPTY(state_graphs) /* graph id (or anonymous signature) -> /datum/state_graph */ //: list(text = /datum/state_graph)
+GLOBAL_VAR_INIT(stage_defs_built, FALSE) //: num|null
 
-/proc/stage_defs_build()
+/proc/stage_defs_build() as null
 	GLOB.stage_defs_built = TRUE
-	for(var/def_type in subtypesof(/datum/stage_def))
+	for(var/def_type /*: path /datum/stage_def */ in subtypesof(/datum/stage_def))
 		var/datum/stage_def/D = new def_type
-		var/list/row = D.spec()
+		var/list/row /*: list(num|text) */ = D.spec()
 		if(length(row))
 			GLOB.stage_keys["[row[1]]"] = "[row[2]]_[row[3]]"
 
 /// The text key of a build stage ("door_wired"), or null for an undeclared id.
-/proc/stage_key(stage_id)
+/proc/stage_key(stage_id as num) as text
 	if(!GLOB.stage_defs_built)
 		stage_defs_build()
 	return GLOB.stage_keys["[stage_id]"]
@@ -37,23 +37,23 @@ GLOBAL_VAR_INIT(stage_defs_built, FALSE)
 // ---- the declared forms ----
 
 /// start(STAGE_X): the graph's starting stage.
-/proc/start(stage_id)
+/proc/start(stage_id as num) as /datum/entry
 	return entry_make("graph_start", null, list("stage" = stage_id))
 
 /// at(SPACE_X): the space of the holder an op, or a whole graph, works inside (code/engine/parts/spaces.dm). The path from the actor to that
 /// space must be open: a blocked op is set aside for another candidate, and refused with the blocking door's reason when nothing else answers.
-/proc/at(space_id)
+/proc/at(space_id as text) as /datum/entry
 	return entry_make("graph_at", null, list("space" = space_id))
 
 /// dismantle(parts..., ruined(...)): what taking the whole thing apart does; the op compiler (code/engine/parts/graph_ops.dm) reads its parts.
-/proc/dismantle(...)
+/proc/dismantle(... /*: /datum/entry|list(/datum/entry) */) as /datum/entry
 	return entry_make("graph_dismantle", null, null, entry_flatten(args.Copy()))
 
 /// ruined(condition, parts...): inside dismantle(). When the condition holds at the moment of dismantling (a condition of section 9: nameof(var),
 /// a stat or capability key id, not/all_of/any_of, or a PROC_REF / TYPE_PROC_REF of x(datum/act/A) answering TRUE or FALSE, evaluated
 /// like any op condition with the dismantle op's context), the effects of these parts run INSTEAD of the dismantle's own effects
 /// (becomes(frame) becomes becomes(scrap)). The ledger refund is not touched by it. Only effect parts belong here.
-/proc/ruined(cond, ENTRY_SLOTS)
+/proc/ruined(cond as text, ENTRY_SLOTS /*: /datum/entry|list(/datum/entry) */) as /datum/entry
 	return entry_make("graph_ruined", null, list("cond" = cond), entry_flatten(ENTRY_SLOT_LIST))
 
 /// The default of stage()'s undo =: "derive the way back from the input part". An explicit undo = NO_UNDO means no way back.
@@ -61,7 +61,7 @@ GLOBAL_VAR_INIT(stage_defs_built, FALSE)
 
 /// stage(STAGE_X, parts..., from =, undo =, key =): an edge into a stage. A name (text) first argument is the retired ladder stage() shape:
 /// a declaration error.
-/proc/stage(name, p1, p2, p3, p4, p5, p6, from = null, undo = UNDO_DERIVED, key = null)
+/proc/stage(name as num, p1 /*: /datum/entry|list(/datum/entry)|text|/proc */, p2 /*: /datum/entry|list(/datum/entry)|text|/proc */, p3 /*: /datum/entry|list(/datum/entry)|text|/proc */, p4 /*: /datum/entry|list(/datum/entry)|text|/proc */, p5 /*: /datum/entry|list(/datum/entry)|text|/proc */, p6 /*: /datum/entry|list(/datum/entry)|text|/proc */, from = null, undo = UNDO_DERIVED, key = null as text) as /datum/entry
 	if(!isnum(name))
 		declare_report("stage([name]): a stage is a STAGE_X id (the text-named ladder stage was retired with the legacy construction ladder)")
 		return null
@@ -74,68 +74,68 @@ GLOBAL_VAR_INIT(stage_defs_built, FALSE)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/state_graph)
 /// The stages of one graph. Read-only after build.
 /datum/state_graph
-	var/id
-	var/start
+	var/id as num|text|null // a GRAPH_* number (state_graphs_build()), or the text a caller compiled it under
+	var/start //: num|null
 	/// The space the graph works inside (at(SPACE_X)), or null.
-	var/space
+	var/space //: text|null
 	/// list of /datum/graph_edge, in declaration order.
-	var/list/edges
+	var/list/edges //: list(/datum/graph_edge)
 	/// The dismantle entry, or null.
 	var/datum/entry/dismantle_entry
 	/// The entries the graph was compiled from (a deployment re-compiles them under its own op prefix).
-	var/list/entries_raw
+	var/list/entries_raw //: list(/datum/entry|null)
 
 /// Compiled once from the declarations and never deleted in a round: a reference to one cannot pin a deleted object (relations proposal D8).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/graph_edge)
 /// One edge: a way into a stage.
 /datum/graph_edge
-	var/into
+	var/into //: num|null
 	/// Stages the edge leaves from (a list), or ANY_STAGE.
-	var/list/from
+	var/list/from //: list(text)
 	/// The edge's key suffix ("kit" for door_finished.kit), or null.
-	var/key
+	var/key //: num|text|null
 	/// The build op key ("construction.build:door_finished").
 	var/op_key as text|null
-	var/list/parts
+	var/list/parts //: list(/datum/entry)
 	/// TRUE when the graph names an undo for this edge (undo = list(...) or undo = NO_UNDO).
 	var/has_undo = FALSE as num
-	var/list/undo_parts
+	var/list/undo_parts //: list(/datum/entry)
 	/// protrudes(...) among the stage's parts: list("space", "because"): while the instance is at this stage its space's door can't close.
-	var/list/protrudes
+	var/list/protrudes //: list(text|num)
 
 /// Registration rows of STATE_GRAPH: list(graph_id, entries...).
-/datum/graph_decl/proc/spec()
+/datum/graph_decl/proc/spec() as /list /*returns: list(/datum/entry|null|num)*/
 	return null
 
-GLOBAL_VAR_INIT(state_graphs_built, FALSE)
+GLOBAL_VAR_INIT(state_graphs_built, FALSE) //: num|null
 
-/proc/state_graphs_build()
+/proc/state_graphs_build() as null
 	GLOB.state_graphs_built = TRUE
-	for(var/decl_type in subtypesof(/datum/graph_decl))
+	for(var/decl_type /*: path /datum/graph_decl */ in subtypesof(/datum/graph_decl))
 		var/datum/graph_decl/D = new decl_type
-		var/list/row = D.spec()
+		var/list/row /*: list(/datum/entry|null|num) */ = D.spec()
 		if(!length(row))
 			continue
 		var/id = row[1]
-		var/list/entries = row.Copy(2)
+		var/list/entries /*: list(/datum/entry|null|num) */ = row.Copy(2)
 		var/datum/state_graph/G = graph_compile(id, entries, "[decl_type]", "construction")
 		if(G)
 			GLOB.state_graphs["[id]"] = G
 
 /// The graph a GRAPH_X id names (null when none is declared).
-/proc/state_graph_of(id) as /datum/state_graph
+/proc/state_graph_of(id as num) as /datum/state_graph
 	if(!GLOB.state_graphs_built)
 		state_graphs_build()
 	return GLOB.state_graphs["[id]"]
 
 /// Compiles graph entries into a /datum/state_graph, reporting every error found. `prefix` is the op prefix ("construction" or "deployment").
-/proc/graph_compile(id, list/entries, origin, prefix) as /datum/state_graph
+/proc/graph_compile(id as text, list/entries /*: list(/datum/entry|null) */, origin as text, prefix as text) as /datum/state_graph
 	var/datum/state_graph/G = new
 	G.id = id
 	G.edges = list()
 	G.entries_raw = entries
 	var/previous = null
-	var/list/declared = list()
+	var/list/declared /*: list(text = num) */ = list()
 	for(var/datum/entry/E as anything in entry_flatten(entries))
 		if(!istype(E))
 			declare_report("[origin]: [declare_rule(RULE_GRAPH)] graph [id]: [E] is not a graph entry")
@@ -153,7 +153,8 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 				G.dismantle_entry = E // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 			if("graph_stage")
 				var/datum/graph_edge/edge = new
-				edge.into = E.args["stage"]
+				var/list/edge_args = E.args
+				edge.into = edge_args["stage"]
 				if(isnull(stage_key(edge.into)))
 					declare_report("[origin]: [declare_rule(RULE_GRAPH)] graph [id]: stage [edge.into] is not declared -- declare it with STAGE_DEF")
 				var/from = E.args["from"]
@@ -163,27 +164,28 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 					edge.from = from
 				else
 					edge.from = list(from)
-				edge.key = E.args["key"]
+				edge.key = edge_args["key"]
 				edge.parts = list()
 				for(var/child in entry_flatten(E.children))
 					var/datum/entry/marker = child
 					if(istype(marker) && marker.kind == ENTRY_PROTRUSION)
 						edge.protrudes = marker.args
 					else
-						edge.parts += child
+						LAZYADD(edge.parts, child)
 				edge.has_undo = !!E.args["has_undo"]
-				edge.undo_parts = E.args["undo"]
+				var/list/declared_undo_parts = E.args["undo"]
+				edge.undo_parts = declared_undo_parts
 				edge.op_key = "[prefix].build:[stage_key(edge.into)]" + (edge.key ? ".[edge.key]" : "")
 				for(var/f in edge.from)
 					if(f != ANY_STAGE && !declared["[f]"])
 						declare_report("[origin]: [declare_rule(RULE_GRAPH)] graph [id]: stage [stage_key(edge.into)] leaves from [f ? (stage_key(f) || f) : "null"], a stage the graph does not declare -- a from names a stage that is the start or has its own stage() line above")
 				declared["[edge.into]"] = TRUE
 				previous = edge.into
-				G.edges += edge // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+				LAZYADD(G.edges, edge) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	if(isnull(G.start))
 		declare_report("[origin]: [declare_rule(RULE_GRAPH)] graph [id] has no start(STAGE_X)")
 	// A stage reached by different inputs needs one entry per way in, the second and later with key =.
-	var/list/seen = list()
+	var/list/seen /*: list(text = num) */ = list()
 	for(var/datum/graph_edge/edge as anything in G.edges)
 		var/sig = edge.op_key
 		if(seen[sig])
@@ -192,27 +194,27 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 	return G
 
 /// Every edge of G into `to`.
-/proc/graph_edges_into(datum/state_graph/G, target_stage)
+/proc/graph_edges_into(datum/state_graph/G, target_stage as num) as /list /*returns: list(/datum/graph_edge)*/
 	. = list()
 	for(var/datum/graph_edge/edge as anything in G.edges)
 		if(edge.into == target_stage)
 			. += edge
 
 /// The edge of G named by its stage and optional key, or null.
-/proc/graph_edge_for(datum/state_graph/G, target_stage, key)
+/proc/graph_edge_for(datum/state_graph/G, target_stage as num, key as text) as /datum/graph_edge
 	for(var/datum/graph_edge/edge as anything in G.edges)
 		if(edge.into == target_stage && edge.key == key)
 			return edge
 	return null
 
 /// Every simple path of stages from the graph's start to `to`: each a list of stage ids, start first, `to` last.
-/proc/graph_paths(datum/state_graph/G, target_stage)
+/proc/graph_paths(datum/state_graph/G, target_stage as num) as /list /*returns: list(list(num))*/
 	. = list()
 	if(target_stage == G.start)
 		return list(list(G.start))
 	graph_walk(G, G.start, target_stage, list(G.start), .)
 
-/proc/graph_walk(datum/state_graph/G, at, target_stage, list/trail, list/found)
+/proc/graph_walk(datum/state_graph/G, at as num, target_stage as num, list/trail /*: list(num) */, list/found) as null
 	for(var/datum/graph_edge/edge as anything in G.edges)
 		if(!(at in edge.from) && !(ANY_STAGE in edge.from))
 			continue
@@ -227,8 +229,8 @@ GLOBAL_VAR_INIT(state_graphs_built, FALSE)
 
 // ---- the construction and deployment capabilities ----
 
-CAPABILITY_TYPE(construction_graph, CAP_CONSTRUCTION, /datum/capability/construction, key = NONE, prefix = "construction", start, via)
-CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction/deployment, key = NONE, prefix = "deployment", start, via)
+CAPABILITY_TYPE(construction_graph, CAP_CONSTRUCTION, /datum/capability/construction, key = NONE, prefix = "construction", start /*: num */, via /*: list(/datum/entry/part) */)
+CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction/deployment, key = NONE, prefix = "deployment", start /*: num */, via /*: list(/datum/entry/part) */)
 
 /// A graph capability: the graph its type declares (a GRAPH_X id or inline entries), the stage it starts at and, for a type placed part-built
 /// with several ways to that stage, the stages passed on the way (via).
@@ -236,22 +238,22 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	/// The compiled graph, or null when the declaration was refused.
 	var/datum/state_graph/graph
 	/// The stage an instance starts at (configure(CAP_CONSTRUCTION, start = STAGE_X)); null: the graph's start.
-	var/start
+	var/start //: num|null
 	/// The stages passed in order between the graph's start and `start`, when several paths lead there.
-	var/list/via
+	var/list/via //: list(num)
 
 /datum/capability/construction/deployment
 
 /// construction(GRAPH_X | start(STAGE_X), stage(...), ..., dismantle(...), at(BAY_X)): a build ladder, a graph with a ledger and an
 /// operability contribution (E3 reads req_built_final from the graph's capability).
-/proc/construction(...)
+/proc/construction(... /*: /datum/entry|list(/datum/entry) */) as /datum/capability
 	return graph_capability(CAP_CONSTRUCTION, "construction", args.Copy())
 
 /// deployment(...): the same graph under its own key CAP_DEPLOYMENT and prefix, with no operability contribution.
-/proc/deployment(...)
+/proc/deployment(... /*: /datum/entry|list(/datum/entry) */) as /datum/capability
 	return graph_capability(CAP_DEPLOYMENT, "deployment", args.Copy())
 
-/proc/graph_capability(cap_id, prefix, list/call_args)
+/proc/graph_capability(cap_id as num, prefix as text, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as /datum/capability
 	call_args = entry_flatten(call_args)
 	var/datum/capability_info/info = capability_info(cap_id)
 	var/datum/capability/construction/def = new info.cap_type
@@ -274,10 +276,10 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 /datum/capability/construction/carry_over(datum/capability/construction/copy)
 	copy.graph = graph // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 
-/datum/capability/construction/validate_in(datum/type_table/T, origin)
+/datum/capability/construction/validate_in(datum/type_table/T, origin as text)
 	if(!graph || isnull(start) || start == graph.start)
 		return
-	var/list/paths = graph_paths(graph, start)
+	var/list/paths /*: list(list(num)) */ = graph_paths(graph, start)
 	if(!length(paths))
 		table_error(T, origin, declare_rule(RULE_GRAPH), "configure(CAP [cap_id], start = [stage_key(start) || start]) names a stage no path of the graph reaches", "check the stage against the graph's stage() lines")
 		return
@@ -295,8 +297,8 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	if(length(paths) > 1)
 		table_error(T, origin, declare_rule(RULE_GRAPH), "stage [stage_key(start)] has [length(paths)] paths from the start and the type names none", "write configure(CAP_CONSTRUCTION, start = STAGE_X, via = list(STAGE_A, STAGE_B)): the stages passed in order")
 
-/proc/graph_stages_text(list/stages)
-	var/list/keys = list()
+/proc/graph_stages_text(list/stages /*: list(num) */) as text
+	var/list/keys /*: list(text) */ = list()
 	for(var/s in stages)
 		keys += stage_key(s) || "[s]"
 	return jointext(keys, ", ")
@@ -306,9 +308,9 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 /// One instance's state in a graph: where it is, where it has been, what each transition took in.
 /datum/cap_data/graph_state
 	/// The current stage (a STAGE_* id), or null until the first read (then the capability's start).
-	var/current
+	var/current //: num|null
 	/// The transitions taken, oldest first: each list(edge key, from stage, to stage, ledger entry).
-	var/list/history
+	var/list/history //: list(tuple(num|text|null, num, num, list(text = json|path|/datum|list(list(text = json|path|/datum)))|null))
 	/// TRUE once the history has been seeded along the path to a part-built start.
 	var/seeded = FALSE as num
 
@@ -316,7 +318,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	return /datum/cap_data/graph_state
 
 /// The graph state of E for a graph capability, made on first use. `create` makes the activation if E has none yet.
-/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
+/proc/graph_state(datum/E, cap_id = CAP_CONSTRUCTION as num, create = TRUE as num) as /datum/cap_data/graph_state
 	var/datum/activation/A = create ? cap_activation_make(E, cap_id, null) : cap_activation(E, cap_id, null)
 	if(!A)
 		return null
@@ -327,7 +329,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	return S
 
 /// The stage E is at now, or null when it has no such graph.
-/proc/graph_current(datum/E, cap_id = CAP_CONSTRUCTION)
+/proc/graph_current(datum/E, cap_id = CAP_CONSTRUCTION as num) as num
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, FALSE)
 	if(S)
 		return S.current
@@ -338,7 +340,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 
 /// The history, seeded first when the instance was placed part-built: along the unique path from the graph's start, or the path `via` names.
 /// Seeded entries carry empty ledger entries, so undoing past the seed refunds nothing.
-/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION, create = TRUE as num)
+/proc/graph_history(datum/E, cap_id = CAP_CONSTRUCTION as num, create = TRUE as num) as /list /*returns: list(tuple(num|text|null, num, num, list(text = json|path|/datum|list(list(text = json|path|/datum)))|null))*/
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, create)
 	if(!S)
 		// A read of an instance that has taken no step yet: the seeded path of its placed stage, built without making the activation (a read never grants).
@@ -350,7 +352,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	return S.history || list()
 
 /// The history rows a part-built start stands for (empty for a start at the graph's own start).
-/proc/graph_seed_rows(datum/capability/construction/def)
+/proc/graph_seed_rows(datum/capability/construction/def) as /list /*returns: list(tuple(num|text|null, num, num, list(text = json|path|/datum|list(list(text = json|path|/datum)))|null))*/
 	. = list()
 	if(def?.graph && !isnull(def.start) && def.start != def.graph.start)
 		var/list/path = graph_seed_path(def)
@@ -361,9 +363,9 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 				. += list(list(edge?.key, path[i - 1], path[i], null))
 
 /// The stage path a part-built definition stands for: via, between the start and the placed stage, or the one path there is.
-/proc/graph_seed_path(datum/capability/construction/def)
+/proc/graph_seed_path(datum/capability/construction/def) as /list /*returns: list(num)*/
 	var/datum/state_graph/G = def.graph
-	var/list/paths = graph_paths(G, def.start)
+	var/list/paths /*: list(list(num)) */ = graph_paths(G, def.start)
 	if(length(def.via))
 		for(var/list/path in paths)
 			if(path.Copy(2, length(path)) ~= def.via)
@@ -371,7 +373,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 		return null
 	return length(paths) == 1 ? paths[1] : null
 
-/proc/graph_first_edge(datum/state_graph/G, from, target_stage)
+/proc/graph_first_edge(datum/state_graph/G, from as num, target_stage as num) as /datum/graph_edge
 	for(var/datum/graph_edge/edge as anything in G.edges)
 		if(edge.into == target_stage && ((from in edge.from) || (ANY_STAGE in edge.from)))
 			return edge
@@ -383,7 +385,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
  * "items", ...), written now so the edge's own effects read it; E2 finalizes it at commit with graph_ledger_finalize(). Returns TRUE, or
  * FALSE with the reason logged when no edge from the current stage leads there.
  */
-/proc/graph_advance(datum/E, stage, key = null, list/ledger = null, cap_id = CAP_CONSTRUCTION)
+/proc/graph_advance(datum/E, stage as num, key = null as text, list/ledger = null, cap_id = CAP_CONSTRUCTION as num) as num
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, TRUE)
 	var/datum/capability/construction/def = cap_of(E, cap_id)
 	if(!S || !def?.graph)
@@ -401,14 +403,15 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 		declare_report("graph_advance([E.type]): no edge into [stage_key(stage) || stage][key ? " ([key])" : ""] leaves stage [stage_key(S.current) || S.current]")
 		return FALSE
 	var/was = S.current
-	LAZYADD(S.history, list(list(edge.key, was, stage, ledger || list())))
+	var/list/transition = list(edge.key, was, stage, ledger || list())
+	LAZYADD(S.history, list(transition))
 	S.current = stage
 	TEST_REC_DELTA(E, "stage:[cap_id]", was, stage)
 	engine_key_changed(E, "graph:[cap_id]")
 	return TRUE
 
 /// Merges what the edge finally took into the ledger entry of the transition on top of the history (its costs were reserved when it began).
-/proc/graph_ledger_finalize(datum/E, list/more, cap_id = CAP_CONSTRUCTION)
+/proc/graph_ledger_finalize(datum/E, list/more, cap_id = CAP_CONSTRUCTION as num) as num
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, FALSE)
 	if(!S || !length(S.history))
 		return FALSE
@@ -425,7 +428,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
  * Pops the history: E returns to the stage it actually came from, and the ledger entry of the transition being undone is handed back for
  * the refund. Returns list(stage returned to, ledger entry, edge key), or null at the start.
  */
-/proc/graph_undo(datum/E, cap_id = CAP_CONSTRUCTION)
+/proc/graph_undo(datum/E, cap_id = CAP_CONSTRUCTION as num) as /list /*returns: list(list(text = json|path|/datum|list(list(text = json|path|/datum)))|null|num|text)*/
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, TRUE)
 	if(!S)
 		return null
@@ -445,7 +448,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 	return list(top[2], top[4], top[1])
 
 /// Everything the instance took in, newest first, for dismantle(): the whole ledger.
-/proc/graph_ledger_all(datum/E, cap_id = CAP_CONSTRUCTION)
+/proc/graph_ledger_all(datum/E, cap_id = CAP_CONSTRUCTION as num) as /list /*returns: list(list(text = json|path|/datum|list(list(text = json|path|/datum)))|null)*/
 	. = list()
 	var/list/history = graph_history(E, cap_id)
 	for(var/i in length(history) to 1 step -1)
@@ -458,7 +461,7 @@ CAPABILITY_TYPE(deployment_graph, CAP_DEPLOYMENT, /datum/capability/construction
 READS_AS(/proc/built, CONSTRUCTION_GRAPH_KEY)
 /// TRUE when `stage` is the current stage of E's graph, or appears in its history: "at or past" is reachability through the history, so a
 /// stage never passed (another branch was taken) is not built.
-/proc/built(datum/E, stage)
+/proc/built(datum/E, stage as num) as num
 	READS_FROM(E)
 	for(var/cap_id in list(CAP_CONSTRUCTION, CAP_DEPLOYMENT))
 		var/datum/capability/construction/def = cap_of(E, cap_id)
@@ -475,7 +478,7 @@ READS_AS(/proc/built, CONSTRUCTION_GRAPH_KEY)
 	return FALSE
 
 /// Whether `stage` is a node of the graph (its start or an edge target).
-/proc/graph_declares(datum/state_graph/G, stage)
+/proc/graph_declares(datum/state_graph/G, stage as num) as num
 	if(G.start == stage)
 		return TRUE
 	for(var/datum/graph_edge/edge as anything in G.edges)
@@ -484,7 +487,7 @@ READS_AS(/proc/built, CONSTRUCTION_GRAPH_KEY)
 	return FALSE
 
 /// The material actually used at `stage`, from the ledger entry of the transition into it that is on the path; null if it took none.
-/proc/built_material(datum/E, stage)
+/proc/built_material(datum/E, stage as num) as /datum/material
 	READS_FROM(E)
 	for(var/cap_id in list(CAP_CONSTRUCTION, CAP_DEPLOYMENT))
 		var/datum/capability/construction/def = cap_of(E, cap_id)

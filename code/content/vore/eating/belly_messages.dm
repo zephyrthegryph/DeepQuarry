@@ -1,70 +1,70 @@
 /obj/belly
 	// Message lists are shared per type or default and replaced, never edited in place,
 	// when a player customizes one (belly_shared_lists.dm). Defaults: build_belly_default_lists().
-	var/list/struggle_messages_outside
-	var/list/struggle_messages_inside
-	var/list/absorbed_struggle_messages_outside
-	var/list/absorbed_struggle_messages_inside
-	var/list/escape_attempt_messages_owner
-	var/list/escape_attempt_messages_prey
-	var/list/escape_messages_owner
-	var/list/escape_messages_prey
-	var/list/escape_messages_outside
-	var/list/escape_item_messages_owner
-	var/list/escape_item_messages_prey
-	var/list/escape_item_messages_outside
-	var/list/escape_fail_messages_owner
-	var/list/escape_fail_messages_prey
-	var/list/escape_attempt_absorbed_messages_owner
-	var/list/escape_attempt_absorbed_messages_prey
-	var/list/escape_absorbed_messages_owner
-	var/list/escape_absorbed_messages_prey
-	var/list/escape_absorbed_messages_outside
-	var/list/escape_fail_absorbed_messages_owner
-	var/list/escape_fail_absorbed_messages_prey
-	var/list/primary_transfer_messages_owner
-	var/list/primary_transfer_messages_prey
-	var/list/secondary_transfer_messages_owner
-	var/list/secondary_transfer_messages_prey
-	var/list/primary_autotransfer_messages_owner
-	var/list/primary_autotransfer_messages_prey
-	var/list/secondary_autotransfer_messages_owner
-	var/list/secondary_autotransfer_messages_prey
-	var/list/digest_chance_messages_owner
-	var/list/digest_chance_messages_prey
-	var/list/absorb_chance_messages_owner
-	var/list/absorb_chance_messages_prey
-	var/static/list/select_chance_messages_owner = list(
+	var/list/struggle_messages_outside //: list(text)
+	var/list/struggle_messages_inside //: list(text)
+	var/list/absorbed_struggle_messages_outside //: list(text)
+	var/list/absorbed_struggle_messages_inside //: list(text)
+	var/list/escape_attempt_messages_owner //: list(text)
+	var/list/escape_attempt_messages_prey //: list(text)
+	var/list/escape_messages_owner //: list(text)
+	var/list/escape_messages_prey //: list(text)
+	var/list/escape_messages_outside //: list(text)
+	var/list/escape_item_messages_owner //: list(text)
+	var/list/escape_item_messages_prey //: list(text)
+	var/list/escape_item_messages_outside //: list(text)
+	var/list/escape_fail_messages_owner //: list(text)
+	var/list/escape_fail_messages_prey //: list(text)
+	var/list/escape_attempt_absorbed_messages_owner //: list(text)
+	var/list/escape_attempt_absorbed_messages_prey //: list(text)
+	var/list/escape_absorbed_messages_owner //: list(text)
+	var/list/escape_absorbed_messages_prey //: list(text)
+	var/list/escape_absorbed_messages_outside //: list(text)
+	var/list/escape_fail_absorbed_messages_owner //: list(text)
+	var/list/escape_fail_absorbed_messages_prey //: list(text)
+	var/list/primary_transfer_messages_owner //: list(text)
+	var/list/primary_transfer_messages_prey //: list(text)
+	var/list/secondary_transfer_messages_owner //: list(text)
+	var/list/secondary_transfer_messages_prey //: list(text)
+	var/list/primary_autotransfer_messages_owner //: list(text)
+	var/list/primary_autotransfer_messages_prey //: list(text)
+	var/list/secondary_autotransfer_messages_owner //: list(text)
+	var/list/secondary_autotransfer_messages_prey //: list(text)
+	var/list/digest_chance_messages_owner //: list(text)
+	var/list/digest_chance_messages_prey //: list(text)
+	var/list/absorb_chance_messages_owner //: list(text)
+	var/list/absorb_chance_messages_prey //: list(text)
+	var/static/list/select_chance_messages_owner = list( //: list(text)
 		"You feel your %belly beginning to become active!")
 
-	var/static/list/select_chance_messages_prey = list(
+	var/static/list/select_chance_messages_prey = list( //: list(text)
 		"In response to your struggling, %pred's %belly begins to get more active...")
 
-	var/list/digest_messages_owner
-	var/list/digest_messages_prey
-	var/list/absorb_messages_owner
-	var/list/absorb_messages_prey
-	var/list/unabsorb_messages_owner
-	var/list/unabsorb_messages_prey
-	var/list/examine_messages
-	var/list/examine_messages_absorbed
-	var/list/trash_eater_in
-	var/list/trash_eater_out
+	var/list/digest_messages_owner //: list(text)
+	var/list/digest_messages_prey //: list(text)
+	var/list/absorb_messages_owner //: list(text)
+	var/list/absorb_messages_prey //: list(text)
+	var/list/unabsorb_messages_owner //: list(text)
+	var/list/unabsorb_messages_prey //: list(text)
+	var/list/examine_messages //: list(text)
+	var/list/examine_messages_absorbed //: list(text)
+	var/list/trash_eater_in //: list(text)
+	var/list/trash_eater_out //: list(text)
 
-GLOBAL_LIST_INIT(vore_words_goo, list("muck","goo","sludge","slime","mire","ectoplasm","quagmire","glop","jelly","ooze","slush","mush","quicksand"))//%goo
-GLOBAL_LIST_INIT(vore_words_hbellynoises, list("gurgle","gloorp","squelch","gloosh","squish","groan","grrrrrrn","sloooooOrp","slooosh","grrrbles","worbles"))//%happybelly
-GLOBAL_LIST_INIT(vore_words_fat, list("love handles","fat","pudge","plumpness","squish","chunk","meat","softness","blubber","flab","paunch","hip dip","mass","dough","chub","marshmellowy goodness","girth","fluff","thickness","jello","adipose "))//%fat
-GLOBAL_LIST_INIT(vore_words_grip, list("grip","grasp","clutch","hold"))//%grip
-GLOBAL_LIST_INIT(vore_words_cozyholdingwords, list("soft","cozy","comfortable","gentle","snug","safe","restful","snuggly","intimate","secure"))//%cozy
-GLOBAL_LIST_INIT(vore_words_angry, list("hated","unsafe","angry"))//%angry
-GLOBAL_LIST_INIT(vore_words_acid, list("acid","burbling goo","angry slop","chime","devouring liquid","slop","liquid","goo","mush","boiling liquid","hot oil"))//%acid
-GLOBAL_LIST_INIT(vore_words_snackname, list("snack","lunch","meat","calories","food","meal","dinner","chow","future pudge","fuel"))//%snack
-GLOBAL_LIST_INIT(vore_words_hot, list("sweltering","hot","boiling","sizzling","burning","steaming","firey"))//%hot
-GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","snek","noperope","throattube","armless mouth"))//%snake
+GLOBAL_LIST_INIT(vore_words_goo, list("muck","goo","sludge","slime","mire","ectoplasm","quagmire","glop","jelly","ooze","slush","mush","quicksand")) /* %goo */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_hbellynoises, list("gurgle","gloorp","squelch","gloosh","squish","groan","grrrrrrn","sloooooOrp","slooosh","grrrbles","worbles")) /* %happybelly */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_fat, list("love handles","fat","pudge","plumpness","squish","chunk","meat","softness","blubber","flab","paunch","hip dip","mass","dough","chub","marshmellowy goodness","girth","fluff","thickness","jello","adipose ")) /* %fat */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_grip, list("grip","grasp","clutch","hold")) /* %grip */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_cozyholdingwords, list("soft","cozy","comfortable","gentle","snug","safe","restful","snuggly","intimate","secure")) /* %cozy */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_angry, list("hated","unsafe","angry")) /* %angry */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_acid, list("acid","burbling goo","angry slop","chime","devouring liquid","slop","liquid","goo","mush","boiling liquid","hot oil")) /* %acid */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_snackname, list("snack","lunch","meat","calories","food","meal","dinner","chow","future pudge","fuel")) /* %snack */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_hot, list("sweltering","hot","boiling","sizzling","burning","steaming","firey")) /* %hot */ //: list(text)
+GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","snek","noperope","throattube","armless mouth")) /* %snake */ //: list(text)
 
 /// Replaces a bunch of format strings with relevant messages.
 /// `prey` may be a string or a specific prey ref.
-/obj/belly/proc/belly_format_string(message, prey, use_absorbed_count = FALSE, item = null, dest = null, use_first_only = FALSE)
+/obj/belly/proc/belly_format_string(message, prey, use_absorbed_count = FALSE as num, item /*: /obj/item */ = null, dest = null as text, use_first_only = FALSE as num) as text
 	if(islist(message))
 		if(!LAZYLEN(message))
 			. = ""
@@ -123,14 +123,14 @@ GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","
 // is examined.   By making this a proc, we not only take advantage of polymorphism,
 // but can easily make the message vary based on how many people are inside, etc.
 // Returns a string which shoul be appended to the Examine output.
-/obj/belly/proc/get_examine_msg()
+/obj/belly/proc/get_examine_msg() as text
 	if(!(LAZYLEN(contents)) || !(LAZYLEN(examine_messages)))
 		return ""
 
 	var/raw_message = pick(examine_messages)
 	var/total_bulge = 0
 
-	var/list/vore_contents = list()
+	var/list/vore_contents /*: list(/atom|null) */ = list()
 	for(var/G in contents)
 		if(!isobserver(G))
 			vore_contents += G //Exclude any ghosts from %prey
@@ -144,14 +144,14 @@ GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","
 
 	return(span_red(span_italics("[belly_format_string(raw_message, english_list(vore_contents))]")))
 
-/obj/belly/proc/get_examine_msg_absorbed()
+/obj/belly/proc/get_examine_msg_absorbed() as text
 	if(!(LAZYLEN(contents)) || !(LAZYLEN(examine_messages_absorbed)) || !display_absorbed_examine)
 		return ""
 
 	var/raw_message = pick(examine_messages_absorbed)
 
 	var/absorbed_count = 0
-	var/list/absorbed_victims = list()
+	var/list/absorbed_victims /*: list(/mob/living) */ = list()
 	for(var/mob/living/L in contents)
 		if(L.absorbed)
 			absorbed_victims += L
@@ -165,10 +165,10 @@ GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","
 // The next function gets the messages set on the belly, in human-readable format.
 // This is useful in customization boxes and such. The delimiter right now is \n\n so
 // in message boxes, this looks nice and is easily delimited.
-/obj/belly/proc/get_messages(type, delim = "\n\n")
+/obj/belly/proc/get_messages(type, delim = "\n\n" as text) as text
 	VB_MESSAGE_SANITY(type)
 
-	var/list/raw_messages
+	var/list/raw_messages /*: list(text) */
 	switch(type)
 		if(STRUGGLE_OUTSIDE)
 			raw_messages = struggle_messages_outside
@@ -298,7 +298,7 @@ GLOBAL_LIST_INIT(vore_words_snake, list("snake","serpent","reptilian","noodle","
 // replacement strings and linebreaks as delimiters (two \n\n by default).
 // They also sanitize the messages.
 // Give them a limit for each type...
-/obj/belly/proc/set_messages(raw_text, type, delim = "\n\n", limit)
+/obj/belly/proc/set_messages(raw_text as text, type as text, delim = "\n\n" as text, limit as num) as null
 	if(!limit)
 		CRASH("[src] set message called without limit!")
 	VB_MESSAGE_SANITY(type)

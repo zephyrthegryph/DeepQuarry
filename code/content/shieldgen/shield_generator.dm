@@ -7,8 +7,8 @@
 	icon = 'icons/obj/machines/shielding_vr.dmi'
 	icon_state = "generator0"
 	density = TRUE
-	var/list/field_segments    // List of all shield segments owned by this generator.
-	var/list/damaged_segments  // List of shield segments that have failed and are currently regenerating (a relation view).
+	var/list/field_segments /* List of all shield segments owned by this generator. */ //: list(/obj/effect/shield)
+	var/list/damaged_segments /* List of shield segments that have failed and are currently regenerating (a relation view). */ //: list(/obj/effect/shield)
 	var/shield_modes = 0 as num                // Enabled shield mode flags
 	var/mitigation_em = 0 as num               // Current EM mitigation
 	var/mitigation_physical = 0 as num         // Current Physical mitigation
@@ -28,12 +28,12 @@
 	var/hacked = 0 as num                      // Whether the generator has been hacked by cutting the safety wire.
 	var/offline_for = 0 as num                 // The generator will be inoperable for this duration in ticks.
 	var/mode_changes_locked = 0 as num         // Whether the control wire is cut, locking out changes.
-	var/list/mode_list = null           // A list of shield_mode datums.
+	var/list/mode_list = null /* A list of shield_mode datums. */ //: list(/datum/shield_mode)
 	var/full_shield_strength = 0 as num        // The amount of power shields need to be at full operating strength.
 	var/initial_shield_modes = MODEFLAG_HYPERKINETIC|MODEFLAG_EM|MODEFLAG_ATMOSPHERIC|MODEFLAG_HUMANOIDS as num
 
 	var/idle_multiplier   = 1 as num           // Trades off cost vs. spin-up time from idle to running
-	var/idle_valid_values = list(1, 2, 5, 10)
+	var/idle_valid_values = list(1, 2, 5, 10) //: list(num)
 	var/spinup_delay      = 20 as num
 	var/spinup_counter    = 0 as num
 
@@ -47,6 +47,7 @@ STAT(/obj/machinery/power/shield_generator, ai_control_disabled, ANY)
 
 // Segments currently down and regenerating (they leave the list when they die).
 CAPABILITIES(/obj/machinery/power/shield_generator)
+	registry(REGISTRY_SHIELD_GENERATORS, by = REG_Z | REG_AREA)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/shield_generator), maintenance_flags = MACHINE_MAINT_STANDARD_MOVABLE))
 	configure(machine_usage(wrench_time = 4 SECONDS))
 	setup(PROC_REF(load_shield_modes))
@@ -88,7 +89,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	extend("machine_anchor", needs(req_is(nameof(offline_for), FALSE, because = MSG(shield_generator/cooling)), req_is(nameof(running), FALSE, because = MSG(shield_generator/running))))
 	extend("machine_unanchor", needs(req_is(nameof(offline_for), FALSE, because = MSG(shield_generator/cooling)), req_is(nameof(running), FALSE, because = MSG(shield_generator/running))))
 
-/obj/machinery/power/shield_generator/proc/wire_lights()
+/obj/machinery/power/shield_generator/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The orange light is [mode_changes_locked ? "on." : "off."]",
 		"The blue light is [ai_control_disabled ? "off." : "blinking."]",
@@ -96,7 +97,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 		"The red light is [input_cut ? "off." : "on."]")
 
 /// The contraband wire cut takes the hack off (and the modes it allowed).
-/obj/machinery/power/shield_generator/proc/contraband_wire_cut(datum/act/A)
+/obj/machinery/power/shield_generator/proc/contraband_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(N.mended)
 		return
@@ -106,10 +107,10 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	if(check_flag(MODEFLAG_OVERCHARGE))
 		toggle_flag(MODEFLAG_OVERCHARGE)
 
-/obj/machinery/power/shield_generator/proc/contraband_wire_pulsed(datum/act/A)
+/obj/machinery/power/shield_generator/proc/contraband_wire_pulsed(datum/act/A) as null
 	set_hacked(TRUE)
 
-/obj/machinery/power/shield_generator/proc/control_wire_cut(datum/act/A)
+/obj/machinery/power/shield_generator/proc/control_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_mode_changes_locked(!N.mended)
 
@@ -122,16 +123,16 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 		look.state("generator0")
 		look.glow(GLOW_OFF)
 
-/obj/machinery/power/shield_generator/proc/load_shield_modes()
+/obj/machinery/power/shield_generator/proc/load_shield_modes() as null
 
 	rel_take_all(src, nameof(mode_list))
-	for(var/st in subtypesof(/datum/shield_mode))
+	for(var/st /*: path /datum/shield_mode */ in subtypesof(/datum/shield_mode))
 		var/datum/shield_mode/SM = new st()
 		rel_add(src, nameof(mode_list), SM)
 	toggle_flag(initial_shield_modes)
 
 // its field shuts down.
-/obj/machinery/power/shield_generator/on_destroy(force)
+/obj/machinery/power/shield_generator/on_destroy(force as num)
 	shutdown_field()
 	..()
 
@@ -150,7 +151,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	..()
 
 // Shuts down the shield, removing all shield segments and unlocking generator settings.
-/obj/machinery/power/shield_generator/proc/shutdown_field()
+/obj/machinery/power/shield_generator/proc/shutdown_field() as null
 	rel_clear(src, nameof(field_segments))
 
 	set_running(SHIELD_OFF)
@@ -160,9 +161,9 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 	set_mitigation_heat(0)
 
 // Generates the field objects. Deletes existing field, if applicable.
-/obj/machinery/power/shield_generator/proc/regenerate_field()
+/obj/machinery/power/shield_generator/proc/regenerate_field() as null
 	rel_clear(src, nameof(field_segments))
-	var/list/shielded_turfs
+	var/list/shielded_turfs /*: list(/turf) */
 
 	if(check_flag(MODEFLAG_HULL))
 		shielded_turfs = fieldtype_hull()
@@ -177,10 +178,10 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 
 	//Hull shield chaos icon generation
 	if(check_flag(MODEFLAG_HULL))
-		var/list/midsections = list()
-		var/list/startends = list()
-		var/list/corners = list()
-		var/list/horror = list()
+		var/list/midsections /*: list(/obj/effect/shield = num) */ = list()
+		var/list/startends /*: list(/obj/effect/shield = num) */ = list()
+		var/list/corners /*: list(/obj/effect/shield = num) */ = list()
+		var/list/horror /*: list(/obj/effect/shield) */ = list()
 
 		for(var/obj/effect/shield/SE in field_segments)
 			var/adjacent_fields = 0
@@ -261,7 +262,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 							S.add_edge_arrows(list(list("shield_end", SO.dir)))
 
 					else
-						var/list/touchnonshield = list()
+						var/list/touchnonshield /*: list(/turf) */ = list()
 						for(var/direction in GLOB.cornerdirs)
 							var/turf/T = get_step(S, direction)
 							if(!isspace(T))
@@ -305,7 +306,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 
 	//Phew, update our own icon
 
-/obj/machinery/power/shield_generator/proc/do_corner_shield(obj/effect/shield/S, new_dir, force_outside)
+/obj/machinery/power/shield_generator/proc/do_corner_shield(obj/effect/shield/S, new_dir as num, force_outside as num) as null
 	S.enabled_icon_state = "blank"
 	S.set_dir(new_dir)
 	var/inside = force_outside ? FALSE : isspace(get_step(S, new_dir))
@@ -340,7 +341,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 				S.add_edge_arrows(list(list("shield_start", SOUTH)))
 
 // Recalculates and updates the upkeep multiplier
-/obj/machinery/power/shield_generator/proc/update_upkeep_multiplier()
+/obj/machinery/power/shield_generator/proc/update_upkeep_multiplier() as null
 	var/new_upkeep = 1.0
 	for(var/datum/shield_mode/SM in mode_list)
 		if(check_flag(SM.mode_flag))
@@ -348,7 +349,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 
 	upkeep_multiplier = new_upkeep * power_coefficient
 
-/obj/machinery/power/shield_generator/proc/work_step(datum/act/timer/A)
+/obj/machinery/power/shield_generator/proc/work_step(datum/act/timer/A) as num
 	set_upkeep_power_usage(0)
 	set_power_usage(0)
 
@@ -412,38 +413,38 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 		set_overloaded(0)
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/power/shield_generator/proc/can_replace_parts_holds(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/can_replace_parts_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_replace_parts(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_replace_parts_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/power/shield_generator/proc/can_replace_parts(mob/actor, atom/target, obj/item/held)
+/obj/machinery/power/shield_generator/proc/can_replace_parts(mob/actor, atom/target, obj/item/held) as num|text
 	if(offline_for)
 		return "wait until it cools down from emergency shutdown first"
 	if(running)
 		return "turn it off first"
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/power/shield_generator/proc/multitool_used(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		return OP_OK
 	wires_open(src, user)
 	return OP_OK
 
-/obj/machinery/power/shield_generator/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		return OP_OK
 	wires_open(src, user)
 	return OP_OK
 
-/obj/machinery/power/shield_generator/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(offline_for)
 		to_chat(user, span_warning("Wait until \the [src] cools down from emergency shutdown first!"))
@@ -456,7 +457,7 @@ CAPABILITIES(/obj/machinery/power/shield_generator)
 MSG_DEF_SELF(shield_generator/cooling, "Wait until %T% cools down from emergency shutdown first!")
 MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 
-/obj/machinery/power/shield_generator/proc/energy_failure()
+/obj/machinery/power/shield_generator/proc/energy_failure() as null
 	if(running == SHIELD_DISCHARGING)
 		shutdown_field()
 	else
@@ -465,7 +466,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 		for(var/obj/effect/shield/S in field_segments)
 			S.fail(1)
 
-/obj/machinery/power/shield_generator/proc/set_idle(new_state)
+/obj/machinery/power/shield_generator/proc/set_idle(new_state as num) as null
 	if(new_state)
 		if(running == SHIELD_IDLE)
 			return
@@ -495,7 +496,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/power/shield_generator/proc/ui_data_part_shield_generator(datum/act/eval/A)
+/obj/machinery/power/shield_generator/proc/ui_data_part_shield_generator(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["modes"] = get_flag_descriptions()
@@ -515,7 +516,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 
 	return data
 
-/obj/machinery/power/shield_generator/proc/interaction_use(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(panel_open && Adjacent(user))
 		wires_open(src, user)
@@ -531,26 +532,26 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return ..()
 
 /// The shutdown question is asked only of a running generator.
-/obj/machinery/power/shield_generator/proc/is_running(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/is_running(datum/act/op/A) as num
 	return running >= SHIELD_RUNNING
 
-/obj/machinery/power/shield_generator/proc/is_on(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/is_on(datum/act/op/A) as num
 	return !!running
 
 /// The range and input-cap questions are asked only while the modes are not locked.
-/obj/machinery/power/shield_generator/proc/modes_unlocked(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/modes_unlocked(datum/act/op/A) as num
 	return !mode_changes_locked
 
-/obj/machinery/power/shield_generator/proc/range_question(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/range_question(datum/act/op/A) as text
 	return "Enter new field range (1-[world.maxx]). Leave blank to cancel."
 
-/obj/machinery/power/shield_generator/proc/range_max(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/range_max(datum/act/op/A) as num
 	return world.maxx
 
-/obj/machinery/power/shield_generator/proc/input_cap_kw(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/input_cap_kw(datum/act/op/A) as num
 	return round(input_cap / 1000)
 
-/obj/machinery/power/shield_generator/proc/ui_act_begin_shutdown(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/ui_act_begin_shutdown(datum/act/op/A) as num
 	if(running < SHIELD_RUNNING) // Discharging or off
 		return
 	var/alert = A.step_value("k504")
@@ -561,13 +562,13 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 		set_running(SHIELD_DISCHARGING)
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_start_generator(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/ui_act_start_generator(datum/act/op/A) as num
 	if(offline_for)
 		return
 	set_idle(TRUE)
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_toggle_idle(datum/act/op/A, toggle_idle)
+/obj/machinery/power/shield_generator/proc/ui_act_toggle_idle(datum/act/op/A, toggle_idle as num) as num
 	if(running < SHIELD_RUNNING)
 		return TRUE
 	set_idle(toggle_idle)
@@ -575,7 +576,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 
 // Instantly drops the shield, but causes a cooldown before it may be started again. Also carries a risk of EMP at high charge.
 
-/obj/machinery/power/shield_generator/proc/ui_act_emergency_shutdown(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/ui_act_emergency_shutdown(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!running)
 		return TRUE
@@ -594,7 +595,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_set_range(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/ui_act_set_range(datum/act/op/A) as num
 	if(mode_changes_locked)
 		return TRUE
 	var/new_range = A.step_value("k550")
@@ -603,7 +604,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	set_target_radius(between(1, new_range, world.maxx))
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_set_input_cap(datum/act/op/A)
+/obj/machinery/power/shield_generator/proc/ui_act_set_input_cap(datum/act/op/A) as num
 	if(mode_changes_locked)
 		return TRUE
 	var/_answer_k557 = A.step_value("k557")
@@ -614,7 +615,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	set_input_cap(max(0, new_cap) * 1000)
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_toggle_mode(datum/act/op/A, toggle_mode)
+/obj/machinery/power/shield_generator/proc/ui_act_toggle_mode(datum/act/op/A, toggle_mode as num) as num
 	if(mode_changes_locked)
 		return TRUE
 	// Toggling hacked-only modes requires the hacked var to be set to 1
@@ -624,7 +625,7 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	toggle_flag(toggle_mode)
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/ui_act_switch_idle(datum/act/op/A, switch_idle)
+/obj/machinery/power/shield_generator/proc/ui_act_switch_idle(datum/act/op/A, switch_idle as num) as num
 	if(mode_changes_locked)
 		return TRUE
 	if(running == SHIELD_SPINNING_UP)
@@ -634,13 +635,13 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 		set_idle_multiplier(new_idle)
 	return TRUE
 
-/obj/machinery/power/shield_generator/proc/field_integrity()
+/obj/machinery/power/shield_generator/proc/field_integrity() as num
 	if(full_shield_strength)
 		return round(CLAMP01(current_energy / full_shield_strength) * 100)
 	return 0
 
 // Takes specific amount of damage
-/obj/machinery/power/shield_generator/proc/deal_shield_damage(damage, shield_damtype)
+/obj/machinery/power/shield_generator/proc/deal_shield_damage(damage as num, shield_damtype as num) as num
 	var/energy_to_use = damage * ENERGY_PER_HP
 	if(check_flag(MODEFLAG_MODULATE))
 		set_mitigation_em(mitigation_em - MITIGATION_HIT_LOSS)
@@ -678,10 +679,10 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return SHIELD_ABSORBED
 
 // Checks whether specific flags are enabled
-/obj/machinery/power/shield_generator/proc/check_flag(flag)
+/obj/machinery/power/shield_generator/proc/check_flag(flag as num) as num
 	return (shield_modes & flag)
 
-/obj/machinery/power/shield_generator/proc/toggle_flag(flag)
+/obj/machinery/power/shield_generator/proc/toggle_flag(flag as num) as null
 	set_shield_modes(shield_modes ^ flag)
 	update_upkeep_multiplier()
 	for(var/obj/effect/shield/S in field_segments)
@@ -695,8 +696,8 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 		set_mitigation_physical(0)
 		set_mitigation_heat(0)
 
-/obj/machinery/power/shield_generator/proc/get_flag_descriptions()
-	var/list/all_flags = list()
+/obj/machinery/power/shield_generator/proc/get_flag_descriptions() as /list /*returns: list(list(text = num|text))*/
+	var/list/all_flags /*: list(list(text = num|text)) */ = list()
 	for(var/datum/shield_mode/SM in mode_list)
 		if(SM.hacked_only && !hacked)
 			continue
@@ -712,10 +713,10 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 
 // These two procs determine tiles that should be shielded given the field range. They are quite CPU intensive and may trigger BYOND infinite loop checks, therefore they are set
 // as background procs to prevent locking up the server. They are only called when the field is generated, or when hull mode is toggled on/off.
-/obj/machinery/power/shield_generator/proc/fieldtype_square()
+/obj/machinery/power/shield_generator/proc/fieldtype_square() as /list /*returns: list(/turf)*/
 	set background = 1
-	var/list/out = list()
-	var/list/base_turfs = get_base_turfs()
+	var/list/out /*: list(/turf) */ = list()
+	var/list/base_turfs /*: list(/turf) */ = get_base_turfs()
 
 	for(var/turf/gen_turf in base_turfs)
 		var/turf/T
@@ -736,10 +737,10 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 				out += T
 	return out
 
-/obj/machinery/power/shield_generator/proc/fieldtype_hull()
+/obj/machinery/power/shield_generator/proc/fieldtype_hull() as /list /*returns: list(/turf)*/
 	set background = 1
 	. = list()
-	var/list/base_turfs = get_base_turfs()
+	var/list/base_turfs /*: list(/turf) */ = get_base_turfs()
 
 	// Old code found all space turfs and added them if it had a non-space neighbor.
 	// This one finds all non-space turfs and adds all its non-space neighbors.
@@ -751,15 +752,15 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 				continue
 
 			// Find adjacent space/shuttle tiles and cover them. Shuttles won't be blocked if shield diffuser is mapped in and turned on.
-			for(var/turf/TN in orange(1, T))
+			for(var/turf/TN in exterior_orange(1, T))
 				TA = get_area(TN)
 				if((istype(TN, /turf/space) || (istype(TN, /turf/simulated/open) && (istype(TA, /area/space)))))
 					. |= TN
 					continue
 
 // Returns a list of turfs from which a field will propagate. If multi-Z mode is enabled, this will return a "column" of turfs above and below the generator.
-/obj/machinery/power/shield_generator/proc/get_base_turfs()
-	var/list/turfs = list()
+/obj/machinery/power/shield_generator/proc/get_base_turfs() as /list /*returns: list(/turf)*/
+	var/list/turfs /*: list(/turf) */ = list()
 	var/turf/T = get_turf(src)
 
 	if(!istype(T))
@@ -786,19 +787,19 @@ MSG_DEF_SELF(shield_generator/running, "Turn off %T% first!")
 	return turfs
 
 // Starts fully charged
-/obj/machinery/power/shield_generator/charged/proc/charge_initial_shield()
+/obj/machinery/power/shield_generator/charged/proc/charge_initial_shield() as null
 	set_current_energy(max_energy)
 
 // Best coil and capacitor.
 /obj/machinery/power/shield_generator/upgraded/default_parts(obj/item/circuitboard/board)
-	var/list/gen = list(
+	var/list/gen /*: list(path = num) */ = list(
 		/obj/item/stock_parts/capacitor = 1,
 		/obj/item/smes_coil/super_capacity = 1,
 	)
 	return gen
 
 // Starts with the best SMES coil and capacitor (and fully charged)
-/obj/machinery/power/shield_generator/upgraded/proc/configure_upgraded_shield()
+/obj/machinery/power/shield_generator/upgraded/proc/configure_upgraded_shield() as null
 	RefreshParts()
 	set_current_energy(max_energy)
 

@@ -47,12 +47,12 @@ TYPE_TABLE_DECLARE(/datum/input_router, primary_table, list(list(list(LEFT_CLICK
 
 /// Whether a click (params text or list) produces `action` with `table`. No match is no action.
 /// For screen objects and click intercepts that read one action outside the adapters.
-/datum/input_router/proc/click_is(params, list/table, action)
+/datum/input_router/proc/click_is(params, list/table /*: list(tuple(list(text), text)) */, action as text) as num
 	var/list/modifiers = islist(params) ? params : params2list(params)
 	return classify(modifiers, table, INPUT_ACTION_NONE, INPUT_ACTION_NONE) == action
 
 /// Turns click modifiers into an action with a click table; `fallback` when no row matches.
-/datum/input_router/proc/classify(list/modifiers, list/table, right_click_binding = INPUT_ACTION_NONE, fallback = INPUT_ACTION_USE)
+/datum/input_router/proc/classify(list/modifiers /*: list(text = num|text) */, list/table /*: list(tuple(list(text), text)) */, right_click_binding = INPUT_ACTION_NONE as text, fallback = INPUT_ACTION_USE as text) as text
 	for(var/list/row as anything in table)
 		var/matched = TRUE
 		for(var/modifier in row[1])
@@ -66,34 +66,34 @@ TYPE_TABLE_DECLARE(/datum/input_router, primary_table, list(list(list(LEFT_CLICK
 	return fallback
 
 /// The action a click with these params produces for this mob.
-/datum/input_router/proc/action_for_click(mob/user, params)
+/datum/input_router/proc/action_for_click(mob/user, params as text) as text
 	var/datum/input_adapter/adapter = user.input_adapter()
-	var/list/modifiers = params2list(params)
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	return classify(modifiers, TYPE_TABLE_GET(adapter, adapter_click_table), user.client ? user.client.right_click_binding() : INPUT_ACTION_NONE)
 
 /// Entry point for every map click.
-/datum/input_router/proc/route_click(mob/user, atom/target, params)
+/datum/input_router/proc/route_click(mob/user, atom/target, params as text) as num
 	var/datum/input_adapter/adapter = user.input_adapter()
 	if(!adapter.accept_click(user, target, params))
 		return
-	var/list/modifiers = params2list(params)
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	var/action = classify(modifiers, TYPE_TABLE_GET(adapter, adapter_click_table), user.client ? user.client.right_click_binding() : INPUT_ACTION_NONE)
 	return adapter.perform(user, target, action, modifiers, params)
 
 /// Entry point for drag and drop: the Drag action.
-/datum/input_router/proc/route_drag(mob/user, atom/dragged, atom/over, src_location, over_location, src_control, over_control, params)
+/datum/input_router/proc/route_drag(mob/user, atom/dragged, atom/over, src_location /*: /turf */, over_location /*: /turf */, src_control, over_control, params as text) as null
 	if(!user || !over)
 		return
 	var/datum/input_adapter/adapter = user.input_adapter()
 	return adapter.drag(user, dragged, over, src_location, over_location, src_control, over_control, params)
 
 /// Entry point for interaction-category keys.
-/datum/input_router/proc/route_category(mob/user, atom/target, category)
+/datum/input_router/proc/route_category(mob/user, atom/target, category as text) as num
 	var/datum/input_adapter/adapter = user.input_adapter()
 	log_input("Input: [key_name(user)] pressed the [category] key on [target] ([target.type]).")
 	return adapter.perform_category(user, target, category)
 
 /// A mob's click. Subtypes that must see a click before routing (pAI card
 /// machines, the folded protean) override this and call ..().
-/mob/proc/ClickOn(atom/A, params)
+/mob/proc/ClickOn(atom/A, params as text) as num
 	return GLOB.input_router.route_click(src, A, params)

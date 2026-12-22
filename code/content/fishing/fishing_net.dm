@@ -1,4 +1,4 @@
-/obj/item/material/fishing_net/get_mechanics_info(list/additional_information)
+/obj/item/material/fishing_net/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("It has a reach of two tiles. This version does not keep creatures inside in stasis, and is heavier while it contains a mob.") + additional_information)
 
 /obj/item/material/fishing_net
@@ -23,8 +23,8 @@
 
 TYPE_TABLE_DECLARE(/obj/item/material/fishing_net, fishing_net_accepted_mobs, list(/mob/living/simple_mob/animal/passive/fish))
 
-/obj/item/material/fishing_net/afterattack(atom/A, mob/user, proximity)
-	if(get_dist(get_turf(src), A) > combat_of(src).reach)
+/obj/item/material/fishing_net/afterattack(atom/A, mob/user, proximity as num)
+	if(exterior_dist(get_turf(src), A) > combat_of(src).reach)
 		return
 
 	if(istype(A, /turf))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/item/material/fishing_net)
 	op("fishing_net_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Fishing net item"), then(PROC_REF(fishing_net_item)))
 
 /// Old attack_self: empty the net. Subtypes with special_handling fall through.
-/obj/item/material/fishing_net/proc/fishing_net_self(datum/act/op/A)
+/obj/item/material/fishing_net/proc/fishing_net_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/material/fishing_net)
 	return OP_OK
 
 /// Old attackby: a trapped creature may take the hit; then falls through as its ..() did.
-/obj/item/material/fishing_net/proc/fishing_net_item(datum/act/op/A)
+/obj/item/material/fishing_net/proc/fishing_net_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(contents)
@@ -96,17 +96,17 @@ CAPABILITIES(/obj/item/material/fishing_net)
 	look.state(trapped ? contain_state : empty_state)
 
 /// One creature in the net: seen through the mesh, and the net named for it.
-/obj/item/material/fishing_net/proc/look_trapped(datum/look/look, mob/M)
+/obj/item/material/fishing_net/proc/look_trapped(datum/look/look, mob/M) as null
 	look.underlay(look_overlay_image(M.icon, M.icon_state))
 	look.identity(name = "filled net", desc = "A net with [M] inside.")
 
 /// TRUE while a creature is in the net.
-/obj/item/material/fishing_net/proc/holds_creature()
+/obj/item/material/fishing_net/proc/holds_creature() as num
 	for(var/mob/M in contents_of(src))
 		return TRUE
 	return FALSE
 
-/obj/item/material/fishing_net/proc/update_weight()
+/obj/item/material/fishing_net/proc/update_weight() as null
 	if(holds_creature())
 		set_worn_factor(STAT_ITEM_ENCUMBRANCE, default_worn_factor(STAT_ITEM_ENCUMBRANCE) * 2)
 		set_reach(1)
@@ -134,8 +134,8 @@ CAPABILITIES(/obj/item/material/fishing_net)
 
 TYPE_TABLE(/obj/item/material/fishing_net/butterfly_net, fishing_net_accepted_mobs, list(/mob/living/simple_mob/animal/sif/glitterfly, /mob/living/carbon/human))
 
-/obj/item/material/fishing_net/butterfly_net/afterattack(atom/A, mob/user, proximity)
-	if(get_dist(get_turf(src), A) > combat_of(src).reach)
+/obj/item/material/fishing_net/butterfly_net/afterattack(atom/A, mob/user, proximity as num)
+	if(exterior_dist(get_turf(src), A) > combat_of(src).reach)
 		return
 
 	if(istype(A, /turf))
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/item/material/fishing_net/butterfly_net)
 	op("butterfly_net_self", in_hand(), label("Empty"), then(PROC_REF(butterfly_net_self)))
 
 /// Old attack_self.
-/obj/item/material/fishing_net/butterfly_net/proc/butterfly_net_self(datum/act/op/A)
+/obj/item/material/fishing_net/butterfly_net/proc/butterfly_net_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	for(var/mob/living/M in contents_of(src))
 		if(!user.get_inactive_hand()) //Check if the inactive hand is empty

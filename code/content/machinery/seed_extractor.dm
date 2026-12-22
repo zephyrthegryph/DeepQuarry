@@ -20,7 +20,7 @@ CAPABILITIES(/obj/machinery/seed_extractor)
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	default_parts()
 
-/obj/machinery/seed_extractor/proc/interaction_extract_grown(datum/act/op/A)
+/obj/machinery/seed_extractor/proc/interaction_extract_grown(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/datum/seed/new_seed_type
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/seed_extractor)
 		to_chat(user, "[produce_name] doesn't seem to have any usable seeds inside it.")
 	return OP_OK
 
-/obj/machinery/seed_extractor/proc/interaction_extract_grass(datum/act/op/A)
+/obj/machinery/seed_extractor/proc/interaction_extract_grass(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/obj/item/stack/tile/grass/S = O
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/seed_extractor)
 		variant_new(VARIANT(/obj/item/seeds/grassseed), loc)
 	return OP_OK
 
-/obj/machinery/seed_extractor/proc/interaction_pulverize_fossil(datum/act/op/A)
+/obj/machinery/seed_extractor/proc/interaction_pulverize_fossil(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/fossil_name = "\the [O]"

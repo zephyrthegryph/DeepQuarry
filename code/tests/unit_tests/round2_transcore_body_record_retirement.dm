@@ -4,7 +4,7 @@
 	exercise_records()
 	test_driver_end()
 
-/datum/unit_test/round2_transcore_body_record_retirement/proc/exercise_records()
+/datum/unit_test/round2_transcore_body_record_retirement/proc/exercise_records() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/donor = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/other = allocate(/mob/living/carbon/human, T)

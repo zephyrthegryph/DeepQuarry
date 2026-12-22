@@ -14,12 +14,12 @@ SYSTEM_DEF(chat)
 
 
 	/// Assosciates a ckey with their next sequence number.
-	var/list/client_to_sequence_number = list()
+	var/list/client_to_sequence_number = list() //: list(text=num)
 
 /// The one point every chat message to a client goes through (to_chat, to_chat_immediate and message_admins all end in queue()/send_immediate()):
 /// the HREF_TOKEN_PLACEHOLDER of its links becomes this client's own admin token, or nothing for a player (href_deliver()). The message list is
 /// shared by every target of one call, so a copy is made only when the placeholder is present.
-/datum/system/chat/proc/generate_payload(client/target, list/message_data)
+/datum/system/chat/proc/generate_payload(client/target, list/message_data /*: list(text = text) */) as /datum/chat_payload
 	for(var/field in list("html", "text"))
 		var/original = message_data[field]
 		if(!istext(original) || !findtext(original, HREF_TOKEN_PLACEHOLDER))
@@ -41,7 +41,7 @@ SYSTEM_DEF(chat)
 	history.keep(sequence, payload.encoded)
 	return payload
 
-/datum/system/chat/proc/send_payload_to_client(client/target, datum/chat_payload/payload)
+/datum/system/chat/proc/send_payload_to_client(client/target, datum/chat_payload/payload) as null
 	target.chat_window()?.send_message("chat/message", payload.encoded || payload.into_message())
 	SEND_TEXT(target, payload.get_content_as_html())
 
@@ -50,7 +50,7 @@ SYSTEM_DEF(chat)
 	. += work_every(WORK_EVERY_TICK, PROC_REF(send_queued), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Sends the queued payloads; parks the item when nothing is queued.
-/datum/system/chat/proc/send_queued(dt)
+/datum/system/chat/proc/send_queued(dt as num) as num
 	for(var/ckey in client_to_payloads)
 		var/client/target = GLOB.directory[ckey]
 		if(isnull(target)) // verify client still exists

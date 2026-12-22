@@ -32,7 +32,7 @@
 	consciousness_at_max = 200
 
 /// Oxygenation pays the debt down; the physiology then re-syncs severity.
-/datum/affliction/tissue_hypoxia/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/tissue_hypoxia/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(!body)
 		return 0
 	return body.pay_oxygen_debt(amount)
@@ -45,7 +45,7 @@
 /// PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD the debt raises
 /// STAT_CARDIAC_IRRITABILITY, which speeds every rhythm's deterioration
 /// (cardiac_arrhythmia reads it). No special case in the rhythm itself.
-/datum/affliction/tissue_hypoxia/proc/irritability_table(datum/act/eval/A)
+/datum/affliction/tissue_hypoxia/proc/irritability_table(datum/act/eval/A) as /list /*returns: list(num = num)*/
 	if(severity <= PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD)
 		return null
 	var/depth = clamp((severity - PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD) / (AFFLICTION_SEVERITY_TERMINAL - PHYSIOLOGY_HYPOXIA_ARRHYTHMIA_THRESHOLD), 0, 1)

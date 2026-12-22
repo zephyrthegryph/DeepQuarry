@@ -10,7 +10,7 @@
 	var/id as text|null
 	var/label as text|null
 	/// What each percent of the batch's mass does: card stat or trait id -> change (negative lowers it).
-	var/list/effects
+	var/list/effects //: list(text = num)
 	/// The share, percent, past which more of the substance changes nothing more (it is an alloying ingredient by then).
 	var/limit = 5 as num
 	/// An acid wash (the purify step) strips it from a batch.
@@ -20,9 +20,9 @@
 	/// The contaminant reagent this trace is (the chemistry's name for it), or null for a trace with no contaminant of its own (slag, a gas).
 	var/contaminant as text|null
 	/// Other contaminants that become this trace when they are poured into a melt: contaminant id -> the share of the amount that stays (the rest burns off).
-	var/list/absorbs
+	var/list/absorbs //: list(text = num)
 	/// How far each refining step takes it down: MATERIAL_REFINE_* -> the lowest percent of the batch the step leaves (a step never takes it to nothing).
-	var/list/floors
+	var/list/floors //: list(text = num)
 
 /datum/material_trace/sulfur
 	id = "sulfur"
@@ -105,25 +105,25 @@
 	floors = list(MATERIAL_REFINE_FLUX = 0.1)
 
 /// Substance id -> its /datum/material_trace.
-GLOBAL_LIST_INIT(material_traces, build_material_traces())
+GLOBAL_LIST_INIT(material_traces, build_material_traces()) //: list(text = /datum/material_trace)
 
-/proc/build_material_traces()
-	var/list/table = list()
-	for(var/type in subtypesof(/datum/material_trace))
+/proc/build_material_traces() as /list /*returns: list(text = /datum/material_trace)*/
+	var/list/table /*: list(text = /datum/material_trace) */ = list()
+	for(var/type /*: path /datum/material_trace */ in subtypesof(/datum/material_trace))
 		var/datum/material_trace/trace = new type
 		table[trace.id] = trace
 	return table
 
 /// What a substance's share (percent of the batch) changes, as `stat or trait id -> delta`, or null for a substance with no effect.
-/datum/material_trace/proc/effect_at(percent)
-	var/list/result
+/datum/material_trace/proc/effect_at(percent as num) as /list /*returns: list(text = num)*/
+	var/list/result /*: list(text = num) */
 	for(var/target in effects)
 		LAZYSET(result, target, effects[target] * min(percent, limit))
 	return result
 
 /// The substances a spectrometer reads off a composition: those that are not the batch's bulk materials, plus any bulk
 /// material present in a trace-effect row below its limit. Returns id -> percent of the batch.
-/proc/material_trace_shares(list/composition, bulk_amount)
+/proc/material_trace_shares(list/composition /*: list(text = num) */, bulk_amount as num) as /list /*returns: list(text = num)*/
 	var/list/result
 	if(bulk_amount <= 0)
 		return result
@@ -138,13 +138,13 @@ GLOBAL_LIST_INIT(material_traces, build_material_traces())
 	return result
 
 /// "sulfur 0.8% (toughness -3)" lines for a share list.
-/proc/material_trace_lines(list/shares)
-	var/list/lines = list()
+/proc/material_trace_lines(list/shares /*: list(text = num) */) as /list /*returns: list(text)*/
+	var/list/lines /*: list(text) */ = list()
 	for(var/id in shares)
 		var/datum/material_trace/trace = GLOB.material_traces[id]
 		var/percent = shares[id]
-		var/list/effects = trace?.effect_at(percent)
-		var/list/effect_text = list()
+		var/list/effects /*: list(text = num) */ = trace?.effect_at(percent)
+		var/list/effect_text /*: list(text) */ = list()
 		for(var/target in effects)
 			var/delta = effects[target]
 			if(abs(delta) >= 0.5)
@@ -153,7 +153,7 @@ GLOBAL_LIST_INIT(material_traces, build_material_traces())
 	return lines
 
 /// One audit line for a batch's composition or process change (game log).
-/proc/material_log(text)
+/proc/material_log(text as text) as null
 	log_game("material: [text]")
 
 // ---- the vocabulary: contaminant reagent <-> material trace ----
@@ -162,30 +162,30 @@ GLOBAL_LIST_INIT(material_traces, build_material_traces())
 #define MELT_VAPOUR_POINT 1300
 
 /// Contaminant reagent id -> the trace id that is it.
-/proc/build_material_trace_of_contaminant()
-	var/list/table = list()
+/proc/build_material_trace_of_contaminant() as /list /*returns: list(text = text)*/
+	var/list/table /*: list(text = text) */ = list()
 	for(var/trace_id in GLOB.material_traces)
 		var/datum/material_trace/trace = GLOB.material_traces[trace_id]
 		if(trace.contaminant)
 			table[trace.contaminant] = trace.id
 	return table
 
-GLOBAL_TABLE(material_trace_of_contaminant_table, GLOBAL_PROC_REF(build_material_trace_of_contaminant))
+GLOBAL_TABLE(material_trace_of_contaminant_table, GLOBAL_PROC_REF(build_material_trace_of_contaminant)) //: list(text = list(text = text))
 
 /// The material trace a contaminant reagent is, or null when no trace is it.
-/proc/material_trace_of_contaminant(contaminant_id)
-	var/list/table = GLOBAL_TABLE_GET(material_trace_of_contaminant_table)
+/proc/material_trace_of_contaminant(contaminant_id as text) as text
+	var/list/table /*: list(text = text) */ = GLOBAL_TABLE_GET(material_trace_of_contaminant_table)
 	return table[contaminant_id]
 
 /// The contaminant reagent a material trace is, or null for one with none (slag, a gas).
-/proc/contaminant_of_material_trace(trace_id)
+/proc/contaminant_of_material_trace(trace_id /*: text */) as text
 	var/datum/material_trace/trace = GLOB.material_traces[trace_id]
 	return trace?.contaminant
 
 /// What a reagent poured into a melt becomes, as list(trace id, the share of the amount that stays), or null when it leaves as a vapour. Nothing is an inert residue
 /// any more: a reagent is a trace of its own (sulfur, hydrogen), the trace a contaminant is, a part of one (organics char to carbon, a halide acid takes up as dissolved
 /// hydrogen), a vapour, or slag.
-/proc/melt_trace_of(reagent_id)
+/proc/melt_trace_of(reagent_id as text) as /list /*returns: tuple(text, num)*/
 	if(GLOB.material_traces[reagent_id])
 		return list(reagent_id, 1)
 	var/direct = material_trace_of_contaminant(reagent_id)
@@ -207,7 +207,7 @@ GLOBAL_TABLE(material_trace_of_contaminant_table, GLOBAL_PROC_REF(build_material
 	return list("slag", 1)
 
 /// The refining method each shared chemistry process is, applied to a melt (reduce is smelting, ...).
-GLOBAL_LIST_INIT(material_refine_methods, list(
+GLOBAL_LIST_INIT(material_refine_methods, list( //: list(text = text)
 	CHEM_PROCESS_REDUCE = MATERIAL_REFINE_SMELT,
 	CHEM_PROCESS_OXIDISE = MATERIAL_REFINE_ROAST,
 	CHEM_PROCESS_DISPLACE = MATERIAL_REFINE_FLUX,

@@ -10,9 +10,9 @@
 
 	var/datum/robolimb/synthetic		//If they are a synthetic (aka synthetic torso). Also holds the datum for the type of robolimb.
 
-	var/list/all_underwear	// Lazy.
-	var/list/all_underwear_metadata = list() // ALLOW(instance_list): d: per-mob all_underwear_metadata, filled at runtime; mobs are few
-	var/list/hide_underwear = list() // ALLOW(instance_list): d: per-mob hide_underwear, filled at runtime; mobs are few
+	var/list/all_underwear /* Lazy. */ //: list(text = /datum/category_item/underwear)
+	var/list/all_underwear_metadata = list() /* ALLOW(instance_list): d: per-mob all_underwear_metadata, filled at runtime; mobs are few */ //: list(text = list(text = json))
+	var/list/hide_underwear = list() /* ALLOW(instance_list): d: per-mob hide_underwear, filled at runtime; mobs are few */ //: list(text = num)
 
 	// Age, background, records, flavour text and kit choices: the bio profile record on /mob
 	// (/datum/record/identity, code/modules/mob/profile_records.dm).
@@ -21,11 +21,11 @@
 
 
 
-	var/hand_blood_color
+	var/hand_blood_color //: text|null
 
 
 
-	var/identifying_gender // In case the human identifies as another gender than it's biological
+	var/identifying_gender /* In case the human identifies as another gender than it's biological */ //: text|null
 
 
 
@@ -40,7 +40,7 @@
 	/// secondary ears sprite accessory reference
 	var/datum/sprite_accessory/ears/ear_secondary_style
 	/// secondary ears color channels; can be null, or a list of #aabbcc hexcolors
-	var/list/ear_secondary_colors
+	var/list/ear_secondary_colors //: list(text|null)
 
 	var/datum/sprite_accessory/tail/tail_style = null
 
@@ -55,7 +55,7 @@
 
 	var/block_hud as num|null
 
-	var/phobias		//For holding a list of phobias
+	var/phobias		/* For holding a list of phobias */ //: list(text)|null
 
 	var/redgate_restricted = FALSE as num
 	var/hide_headset = FALSE as num
@@ -128,13 +128,22 @@ CAPABILITIES(/mob/living/carbon/human)
 	// Species and trait abilities (the verbs stay the player's entry; the work is the op).
 	op("regenerate", ai(), needs(req(PROC_REF(regenerate_fed), because = MSG(human/regen_hungry)), req(PROC_REF(regenerate_idle), because = MSG(human/regen_active))), starts(PROC_REF(regenerate_started)), begins(MSG(human/regen_begins)), wait(PROC_REF(regenerate_time)), on_interrupt(PROC_REF(regenerate_human_failed)), then(PROC_REF(regenerate_human_done)))
 	op("enter_cocoon", ai(), needs(req(PROC_REF(cocoon_has_space), because = MSG(human/cocoon_no_space)), req(PROC_REF(cocoon_fit), because = MSG(human/cocoon_state))), wait(2.5 SECONDS), then(PROC_REF(enter_cocoon_human_done)))
-	op("check_pulse", menu(inspect_only = TRUE), label("Check pulse"), needs(req_capable()), starts(PROC_REF(check_pulse_started)), begins(PROC_REF(check_pulse_begins)), wait(6 SECONDS), on_interrupt(PROC_REF(check_pulse_human_failed)), then(PROC_REF(check_pulse_human_done)))
+	op("examine_part", menu(inspect_only = TRUE), label("Examine part"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("palpate_part", menu(inspect_only = TRUE), label("Palpate part"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("check_reflex", menu(inspect_only = TRUE), label("Check reflex"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("listen_part", menu(inspect_only = TRUE), label("Listen to part"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("test_response", menu(inspect_only = TRUE), label("Test response"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("check_forehead", menu(inspect_only = TRUE), label("Feel forehead"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("check_pupils", menu(inspect_only = TRUE), label("Check pupils"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("listen_chest", menu(inspect_only = TRUE), label("Listen to breathing"), when(req_actor_kind(/mob/living)), needs(req_adjacent(fails = FAILS_HIDDEN), req_capable(), req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN)), then(PROC_REF(choose_part_exam)))
+	op("physical_exam", ai(), takes("zone", "method"), needs(req_adjacent(), req_capable(), req(PROC_REF(part_exam_ready))), begins(PROC_REF(physical_exam_text)), wait(2 SECONDS), then(PROC_REF(physical_exam_done)))
+	op("check_pulse", menu(inspect_only = TRUE), label("Check pulse"), needs(req(PROC_REF(part_exam_ready), fails = FAILS_HIDDEN), req_adjacent(fails = FAILS_HIDDEN), req_capable()), starts(PROC_REF(check_pulse_started)), begins(PROC_REF(check_pulse_begins)), wait(6 SECONDS), on_interrupt(PROC_REF(check_pulse_human_failed)), then(PROC_REF(check_pulse_human_done)))
 	// Pressure on a bleeding limb is held until the user lets go (the hand changes or they move): wait_until() with no end of its own.
 	op("apply_pressure", ai(), reach(REACH_ADJACENT), takes("zone", "hand"), starts(PROC_REF(pressure_started)), wait_until(until = proc_value(PROC_REF(pressure_hand_changed))), on_interrupt(PROC_REF(pressure_released)), then(PROC_REF(pressure_released)))
 	// Licking wounds clean: a lap per wound, as long as the wound is bad (lick_wounds.dm); standing still is the only thing it keeps.
 	op("lick_wounds", ai(), takes("patient", "limb"), wait(PROC_REF(lick_time), repeats = proc_value(PROC_REF(lick_more)), after_step = PROC_REF(lick_done)), on_interrupt(PROC_REF(lick_interrupted)))
 	// Loosening a cinched tourniquet (tourniquet.dm): the actor stays next to the wearer for the two seconds it takes.
-	op("loosen_tourniquet_pick", menu(inspect_only = TRUE), label("Loosen Tourniquet"), when(req_actor_kind(/mob/living)), needs(req_capable(), req_adjacent(), req(PROC_REF(loosen_tourniquet_pick_ready))), asks(/datum/prompt/choice, fields = list("question" = "Loosen which tourniquet?", "title" = "Tourniquet", "choices" = computed(PROC_REF(loosen_tourniquet_choices)), "timeout" = 0), step = "limb"), then(PROC_REF(loosen_tourniquet_picked)))
+	op("loosen_tourniquet_pick", menu(inspect_only = TRUE), label("Loosen Tourniquet"), when(req_actor_kind(/mob/living)), needs(req_capable(), req_adjacent(), req(PROC_REF(loosen_tourniquet_pick_ready), fails = FAILS_HIDDEN)), asks(/datum/prompt/choice, fields = list("question" = "Loosen which tourniquet?", "title" = "Tourniquet", "choices" = computed(PROC_REF(loosen_tourniquet_choices)), "timeout" = 0), step = "limb"), then(PROC_REF(loosen_tourniquet_picked)))
 	op("loosen_tourniquet", ai(), reach(REACH_ADJACENT), takes("limb"), begins(PROC_REF(loosen_tourniquet_begins)), wait(TOURNIQUET_REMOVE_TIME), then(PROC_REF(loosen_tourniquet_done)))
 	// Devouring from the water: the victim is picked, then kept for the five seconds it takes to drag them under; if they get away it fails.
 	op("underwater_devour", ai(), asks(/datum/prompt/choice/victim/underwater, fields = list("choices" = computed(PROC_REF(underwater_devour_choices))), step = "victim", keeps_answer = TRUE),

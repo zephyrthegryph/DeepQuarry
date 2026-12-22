@@ -1,4 +1,4 @@
-GLOBAL_LIST_EMPTY(hud_icon_reference)
+GLOBAL_LIST_EMPTY(hud_icon_reference) //: list(text = text)
 
 ///The one click catcher screen every client shows under the map.
 GLOBAL_DATUM(click_catcher, /atom/movable/screen/click_catcher)

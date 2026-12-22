@@ -2,12 +2,12 @@
 
 /datum/capability
 	/// Identity for without(): defaults to the type. Two entries with one key cannot coexist.
-	var/key
+	var/key //: path|text|null
 
-/datum/capability/proc/owned() as /list
+/datum/capability/proc/owned() as /list /*returns: list(/datum/entry)*/
 	return list()
 
-/proc/cap_intern(datum/capability/C)
+/proc/cap_intern(datum/capability/C) as /datum/capability
 	var/signature = datum_signature(C)
 	var/datum/capability/known = GLOB.caps_interned[signature] || declare_tables_interned(signature, "caps")
 	if(known)
@@ -16,7 +16,7 @@
 	return C
 
 /// signature -> the one shared capability with those settings.
-GLOBAL_LIST_EMPTY(caps_interned)
+GLOBAL_LIST_EMPTY(caps_interned) //: list(text = /datum/capability)
 
 
 /datum/capability/New()
@@ -24,7 +24,7 @@ GLOBAL_LIST_EMPTY(caps_interned)
 	if(isnull(key))
 		key = type
 
-/proc/capability_list_without(list/L, key)
+/proc/capability_list_without(list/L, key /*: path|text */) as /list /*returns: list(/datum/capability)*/
 	. = list()
 	for(var/entry in L)
 		var/datum/capability/C = entry
@@ -32,7 +32,7 @@ GLOBAL_LIST_EMPTY(caps_interned)
 			continue
 		. += entry
 
-/proc/capability_instance_data(atom/A, datum/capability/C)
+/proc/capability_instance_data(atom/A, datum/capability/C) as /datum
 	var/datum/D = capability_data(A)?[C.key]
 	if(D || !C.data_type)
 		return D
@@ -42,4 +42,4 @@ GLOBAL_LIST_EMPTY(caps_interned)
 
 /datum/capability
 	/// The datum type cap_data() creates per instance, or null for bit-only state.
-	var/data_type
+	var/data_type //: path|null

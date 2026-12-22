@@ -8,27 +8,27 @@
 	flags = SLANDMARK_FLAG_AUTOSET // We generally want to use current area/turf as base.
 
 	//ID of the landmark
-	var/landmark_tag
+	var/landmark_tag //: text|null
 	//ID of the controller on the dock side (intialize to id_tag, becomes reference)
 	var/tmp/datum/docking_port/docking_controller
 	var/docking_controller_tag as text|null	// the tag it starts as; resolved into docking_controller at init
 	//Map of shuttle names to ID of controller used for this landmark for shuttles with multiple ones.
-	var/list/special_dock_targets
+	var/list/special_dock_targets //: list(text = text)
 
 	//When the shuttle leaves this landmark, it will leave behind the base area
 	//also used to determine if the shuttle can arrive here without obstruction
-	var/base_area	// the area type (or area) configured; Initialize() resolves it into landing_area()
+	var/base_area /* the area type (or area) configured; Initialize() resolves it into landing_area() */ //: path|null
 	/// The resolved area (a plain area var, set at Initialize()).
 	var/tmp/area/landing_area
 	//Will also leave this type of turf behind if set.
-	var/base_turf
+	var/base_turf //: path /turf|null
 	//Name of the shuttle, null for generic waypoint
-	var/shuttle_restricted
+	var/shuttle_restricted as text|null
 	//does it use docking codes?
 	var/use_docking_codes = TRUE as num
 
 /// Works out the area and turf it lands on and registers under its tag.
-/obj/effect/shuttle_landmark/proc/register_landing()
+/obj/effect/shuttle_landmark/proc/register_landing() as null
 	// Even if this flag is set, hardcoded values take precedence.
 	if(flags & SLANDMARK_FLAG_AUTOSET)
 		if(ispath(base_area))
@@ -42,8 +42,19 @@
 		if(T && !base_turf)
 			base_turf = T.type
 	else
-		landing_area = isarea(base_area) ? base_area : locate(base_area || world.area)
+		var/area/configured_area = isarea(base_area) ? base_area : locate(base_area || world.area)
+		landing_area = configured_area
 	SSshuttles.register_landmark(landmark_tag, src)
+
+/// Put back on the map by the exterior route (its page restored, mapping_streaming.dm): the area it lands in is read again from where it is.
+/obj/effect/shuttle_landmark/proc/landed_again() as null
+	if((flags & SLANDMARK_FLAG_AUTOSET) && !ispath(base_area))
+		landing_area = get_area(src)
+	if(!base_turf)
+		var/turf/T = get_turf(src)
+		set_base_turf(T?.type)
+	if(landmark_tag)
+		SSshuttles.reregister_landmark(src) // one made again from a file: its saved tag, written after its setup registered it
 
 CAPABILITIES(/obj/effect/shuttle_landmark)
 	configure(movable_motion(unacidable = TRUE))
@@ -53,12 +64,12 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	ref_one(nameof(docking_controller))
 
 /// Finds the docking controller its tag names, once the map has made it.
-/obj/effect/shuttle_landmark/proc/find_docking_controller(datum/act/timer/A)
+/obj/effect/shuttle_landmark/proc/find_docking_controller(datum/act/timer/A) as null
 	resolve_docking_controller()
 
 /// Resolves docking_controller from its tag. Run after the map loads, and by a shuttle that starts here before that timer fires (the Shuttles
 /// system boots first); it does nothing once the controller is found.
-/obj/effect/shuttle_landmark/proc/resolve_docking_controller()
+/obj/effect/shuttle_landmark/proc/resolve_docking_controller() as null
 	if(!docking_controller_tag || docking_controller())
 		return
 	var/docking_tag = docking_controller_tag
@@ -71,7 +82,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 		if(location && location.docking_codes && use_docking_codes && docking_controller())
 			docking_controller().set_docking_codes(location.docking_codes)
 
-/obj/effect/shuttle_landmark/forceMove(atom/destination, direction, movetime)
+/obj/effect/shuttle_landmark/forceMove(atom/destination, direction as num, movetime as num)
 	var/obj/effect/overmap/visitable/map_origin = get_overmap_sector(z)
 	. = ..()
 	var/obj/effect/overmap/visitable/map_destination = get_overmap_sector(z)
@@ -82,16 +93,24 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 			map_destination.add_landmark(src, shuttle_restricted)
 
 //Called when the landmark is added to an overmap sector.
-/obj/effect/shuttle_landmark/proc/sector_set(obj/effect/overmap/visitable/O, shuttle_name)
+/obj/effect/shuttle_landmark/proc/sector_set(obj/effect/overmap/visitable/O, shuttle_name as text) as null
 	shuttle_restricted = shuttle_name
 
-/obj/effect/shuttle_landmark/proc/is_valid(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/proc/is_valid(datum/shuttle/shuttle) as num
 	if(shuttle.current_location() == src)
 		return FALSE
-	if(world.params[SHUTTLE_GRID_PARAMETER] == "1" && shuttle.interior_origin() == get_turf(src))
+	// On the exterior route the pages under the ship's footprint must be resident (leased by its flight plan) and the footprint must not cross
+	// a seam (mapping_exterior.dm, Ships). A landmark set aside with its page is the route's too: its page is asked for here.
+	var/exterior_refusal = exterior_ship_arrival_refusal(shuttle, src)
+	if(exterior_refusal)
+		log_shuttle("Shuttle [shuttle] cannot arrive at [src] ([landmark_tag]) yet: [exterior_refusal]")
+		return FALSE
+	if(!loc)
+		return FALSE // out of the world (set aside with a page that is not the route's any more): nowhere to land
+	if(SHUTTLE_GRIDS_ENABLED && shuttle.interior_origin() == get_turf(src))
 		return TRUE // Home still holds our cabin. Native reservation verifies ownership.
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
+		var/list/translation /*: list(/turf = /turf) */ = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		if(check_collision(landing_area(), list_values(translation)))
 			return FALSE
 	var/conn = GetConnectedZlevels(z)
@@ -101,26 +120,26 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	return TRUE
 
 // This creates a graphical warning to where the shuttle is about to land in approximately five seconds.
-/obj/effect/shuttle_landmark/proc/create_warning_effect(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/proc/create_warning_effect(datum/shuttle/shuttle) as null
 	if(shuttle.current_location() == src)
 		return // TOO LATE!
 	for(var/area/A in shuttle.shuttle_area)
-		var/list/translation = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
+		var/list/translation /*: list(/turf = /turf) */ = get_turf_translation(shuttle.interior_origin(), get_turf(src), A.contents)
 		for(var/T in list_values(translation))
 			new /obj/effect/temporary_effect/shuttle_landing(T) // It'll delete itself when needed.
 	return
 
 // Should return a readable description of why not if it can't depart.
-/obj/effect/shuttle_landmark/proc/cannot_depart(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/proc/cannot_depart(datum/shuttle/shuttle) as num|text
 	return FALSE
 
-/obj/effect/shuttle_landmark/proc/shuttle_departed(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/proc/shuttle_departed(datum/shuttle/shuttle) as null
 	return
 
-/obj/effect/shuttle_landmark/proc/shuttle_arrived(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/proc/shuttle_arrived(datum/shuttle/shuttle) as null
 	return
 
-/proc/check_collision(area/target_area, list/target_turfs)
+/proc/check_collision(area/target_area, list/target_turfs /*: list(/turf) */) as num
 	for(var/target_turf in target_turfs)
 		var/turf/target = target_turf
 		if(!target)
@@ -138,18 +157,21 @@ CAPABILITIES(/obj/effect/shuttle_landmark)
 	name = "Navpoint"
 	landmark_tag = "navpoint"
 	flags = SLANDMARK_FLAG_AUTOSET
-	var/original_name = null // Save our mapped-in name so we can rebuild our name when moving sectors.
+	var/original_name = null /* Save our mapped-in name so we can rebuild our name when moving sectors. */ //: text|null
 
 CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 	preset(nameof(original_name), PROC_REF(mapped_name))
 
 /// The name the map gave, saved so the name can be rebuilt when the landmark moves sectors.
-/obj/effect/shuttle_landmark/automatic/proc/mapped_name(target)
+/obj/effect/shuttle_landmark/automatic/proc/mapped_name(target) as text
 	return name
 
 /// An automatic landmark tags itself with its coordinates and a random id, then registers under that tag (the setup hook, once the init chain has returned).
+/// One made again from a saved page (mapping_exterior_disk.dm) already carries its tag: it keeps it, so a ship that names it still finds it.
 /obj/effect/shuttle_landmark/automatic/register_landing()
-	landmark_tag += "-[x]-[y]-[z]-[random_id("landmarks",1,9999)]"
+	var/static/regex/tagged = regex(@"-\d+-\d+-\d+-\d+$")
+	if(!tagged.Find(landmark_tag))
+		landmark_tag += "-[x]-[y]-[z]-[random_id("landmarks",1,9999)]"
 	return ..()
 
 /obj/effect/shuttle_landmark/automatic/sector_set(obj/effect/overmap/visitable/O)
@@ -163,8 +185,8 @@ CAPABILITIES(/obj/effect/shuttle_landmark/automatic)
 /// A clearing landmark also clears the dense turfs around it.
 /obj/effect/shuttle_landmark/automatic/clearing/find_docking_controller(datum/act/timer/A)
 	..()
-	var/list/types = list()
-	for(var/turf/T in range(radius, src))
+	var/list/types /*: list(/turf = null|path) */ = list()
+	for(var/turf/T in exterior_range(radius, src))
 		if(T.density)
 			types[T] = get_base_turf_by_area(T)
 	if(length(types))
@@ -185,20 +207,22 @@ CAPABILITIES(/obj/item/spaceflare)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/spaceflare/proc/interaction_self(datum/act/op/A)
+/obj/item/spaceflare/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!active)
 		act_message(user, src, others = span_notice("%U% pulls the cord, activating %T%."))
 		activate()
 	return TRUE
 
-/obj/item/spaceflare/proc/activate()
+/obj/item/spaceflare/proc/activate() as null
 	if(active)
 		return
 	var/turf/T = get_turf(src)
-	var/mob/M = loc
-	if(istype(M) && !M.unEquip(src, T))
-		return
+	var/atom/container_atom = loc
+	if(istype(container_atom, /mob))
+		var/mob/M = container_atom
+		if(!M.unEquip(src, T))
+			return
 
 	set_active(1)
 	set_anchored(TRUE)

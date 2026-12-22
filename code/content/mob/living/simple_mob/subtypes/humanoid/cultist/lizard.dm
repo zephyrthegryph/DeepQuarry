@@ -22,7 +22,7 @@
 
 /mob/living/simple_mob/humanoid/cultist/lizard
 
-/mob/living/simple_mob/humanoid/cultist/lizard/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/lizard/on_death(gibbed as num)
 	new /obj/effect/decal/remains/unathi (src.loc)
 	..()
 	ghostize()

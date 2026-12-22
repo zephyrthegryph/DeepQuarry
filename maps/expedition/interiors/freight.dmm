@@ -1,0 +1,11 @@
+"a" = (/turf/simulated/floor,/area/space)
+"b" = (/obj/structure/closet/crate,/turf/simulated/floor,/area/space)
+"c" = (/obj/structure/closet/crate/plastic,/turf/simulated/floor,/area/space)
+"d" = (/obj/structure/table/rack/shelf/steel,/turf/simulated/floor,/area/space)
+"e" = (/obj/structure/table/standard,/turf/simulated/floor,/area/space)
+
+(1,1,1) = {"
+bcda
+aaae
+caae
+"}

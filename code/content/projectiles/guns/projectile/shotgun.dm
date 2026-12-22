@@ -34,7 +34,7 @@
 	return null
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/shotgun/pump/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/shotgun/pump/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -43,7 +43,7 @@
 		pump(user)
 		COOLDOWN_START(src, pump_cooldown, 1 SECOND)
 
-/obj/item/gun/projectile/shotgun/pump/proc/pump(mob/M as mob)
+/obj/item/gun/projectile/shotgun/pump/proc/pump(mob/M as mob) as null
 	playsound(src, action_sound, 60, 1)
 
 	// We have a shell in the chamber
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/combat/warden)
 	recoil = 5 //Unfold the damn stock you fool!
 	var/stock = FALSE as num
 
-/obj/item/gun/projectile/shotgun/compact/proc/toggle_stock()
+/obj/item/gun/projectile/shotgun/compact/proc/toggle_stock() as null
 	var/mob/living/user = loc
 	stock = !stock
 	if(stock)
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/compact)
 	op("compact_shotgun_verb_toggle_stock", inputs(hand(), menu(button = "Toggle stock")), answers(INTENT_TOGGLE), when(carried()), label("Toggle stock"), needs(req_actor_kind(/mob/living/silicon, not = TRUE, because = /datum/msg/req_silent)), then(PROC_REF(compact_shotgun_verb_toggle_stock)))
 
 /// Old Toggle stock verb.
-/obj/item/gun/projectile/shotgun/compact/proc/compact_shotgun_verb_toggle_stock(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/compact/proc/compact_shotgun_verb_toggle_stock(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if (isliving(user))
 		toggle_stock()

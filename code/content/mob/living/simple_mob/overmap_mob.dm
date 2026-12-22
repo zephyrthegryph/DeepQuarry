@@ -27,7 +27,7 @@
 	unknown_name = "unknown ship"
 	unknown_state = "ship"
 
-	var/parent_mob_type // a type path, never an instance
+	var/parent_mob_type /* a type path, never an instance */ //: path|null
 	var/mob/living/simple_mob/vore/overmap/parent
 
 CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 	param(nameof(parent), pos = 1, apply = PROC_REF(link_parent))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The marker of a mob made with no mob makes its own.
-/obj/effect/overmap/visitable/simplemob/proc/link_parent(parent_mob)
+/obj/effect/overmap/visitable/simplemob/proc/link_parent(parent_mob) as null
 	if(!parent_mob_type && !parent)
 		log_and_message_admins("An improperly configured OM mob event tried to spawn, and was deleted.", null)
 		spent(src)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 		rel_set(src, nameof(parent), P)
 	observe_parent()
 
-/obj/effect/overmap/visitable/simplemob/proc/observe_parent()
+/obj/effect/overmap/visitable/simplemob/proc/observe_parent() as null
 	scanner_desc = parent.scanner_desc
 	observe(parent, /datum/notice/moved, src, then(PROC_REF(on_parent_moved)))
 	skybox_pixel_x = rand(-100,100)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/simplemob)
 
 	return dat
 
-/obj/effect/overmap/visitable/simplemob/proc/on_parent_moved(datum/act/notice/A)
+/obj/effect/overmap/visitable/simplemob/proc/on_parent_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	forceMove(parent.loc)
 	set_dir(parent.dir)
@@ -124,14 +124,14 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap)
 	after_init(0, then(PROC_REF(end_if_unconfigured)))
 
 /// A mob with no marker type ends when its init is complete: ending it from the param's apply would delete it while the init above it still writes owned refs.
-/mob/living/simple_mob/vore/overmap/proc/end_if_unconfigured(datum/act/timer/A)
+/mob/living/simple_mob/vore/overmap/proc/end_if_unconfigured(datum/act/timer/A) as null
 	if(overmap_child_type)
 		return
 	log_and_message_admins("An improperly configured OM mob tried to spawn, and was deleted.", null)
 	spent(src)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A mob made with no marker makes its own.
-/mob/living/simple_mob/vore/overmap/proc/link_marker(marker)
+/mob/living/simple_mob/vore/overmap/proc/link_marker(marker) as null
 	if(!overmap_child_type)
 		return
 	// Maps with no overmap can still spawn overmap mobs (e.g. admin
@@ -146,7 +146,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap)
 
 
 /// A marker destroyed on its own (not by its mob, which owns it) takes the mob with it: the mob is invisible and does nothing without the marker.
-/obj/effect/overmap/visitable/simplemob/on_destroy(force)
+/obj/effect/overmap/visitable/simplemob/on_destroy(force as num)
 	if(parent && !QDELETED(parent))
 		parent.expire(0)
 	..()
@@ -163,7 +163,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap)
 	unknown_name = "unknown ship"
 	unknown_state = "ship"
 
-	var/parent_mob_type // a type path, never an instance
+	var/parent_mob_type /* a type path, never an instance */ //: path|null
 	var/mob/living/simple_mob/vore/overmap/parent
 
 CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 	param(nameof(parent), pos = 1, apply = PROC_REF(link_parent))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The marker of a mob made with no mob makes its own.
-/obj/effect/overmap/visitable/ship/simplemob/proc/link_parent(parent_mob)
+/obj/effect/overmap/visitable/ship/simplemob/proc/link_parent(parent_mob) as null
 	if(!parent_mob_type && !parent)
 		log_and_message_admins("An improperly configured OM mob event tried to spawn, and was deleted.", null)
 		spent(src)
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 		rel_set(src, nameof(parent), P)
 	observe_parent()
 
-/obj/effect/overmap/visitable/ship/simplemob/proc/observe_parent()
+/obj/effect/overmap/visitable/ship/simplemob/proc/observe_parent() as null
 	scanner_desc = parent.scanner_desc
 	observe(parent, /datum/notice/moved, src, then(PROC_REF(on_parent_moved)))
 	skybox_pixel_x = rand(-100,100)
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 // the marker's `parent` is only a relation back, cleared when the mob goes.
 
 /// A marker destroyed on its own (not by its mob, which owns it) takes the mob with it.
-/obj/effect/overmap/visitable/ship/simplemob/on_destroy(force)
+/obj/effect/overmap/visitable/ship/simplemob/on_destroy(force as num)
 	if(parent && !QDELETED(parent))
 		parent.expire(0)
 	..()
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/simplemob)
 
 	return dat
 
-/obj/effect/overmap/visitable/ship/simplemob/proc/on_parent_moved(datum/act/notice/A)
+/obj/effect/overmap/visitable/ship/simplemob/proc/on_parent_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	forceMove(parent.loc)
 	set_dir(parent.dir)

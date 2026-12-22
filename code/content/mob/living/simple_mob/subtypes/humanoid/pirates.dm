@@ -50,7 +50,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/pirate)
 	configure(living_rules(say_list_type = /datum/say_list/pirate))
 
 /// Every pirate's loot table also holds pirate salvage (its per_type() table, built once per type).
-/mob/living/simple_mob/humanoid/pirate/per_type_own(var_name)
+/mob/living/simple_mob/humanoid/pirate/per_type_own(var_name as text)
 	. = ..()
 	if(var_name == nameof(loot_list))
 		var/list/inherited = .
@@ -150,7 +150,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/pirate/shield)
 	op("pirate_shield_item", item(/obj/item), then(PROC_REF(pirate_shield_interaction_item)))
 
 /// Old attackby: shield block.
-/mob/living/simple_mob/humanoid/pirate/shield/proc/pirate_shield_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/pirate/shield/proc/pirate_shield_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -452,7 +452,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/pirate/captain)
 	configure(mob_kind(attack_cooldown = 5))
 	owns_one(nameof(shields), starts = /obj/item/shield_projector/rectangle/automatic/drone)
 
-/mob/living/simple_mob/humanoid/pirate/captain/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/humanoid/pirate/captain/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /obj/item/shield_projector/rectangle/automatic/drone

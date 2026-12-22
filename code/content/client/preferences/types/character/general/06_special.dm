@@ -1,5 +1,5 @@
 /// Whether the character's species (a custom species: its base) has the Shadekin state the flicker settings seed.
-/proc/shadekin_species_chosen(datum/preferences/preferences)
+/proc/shadekin_species_chosen(datum/preferences/preferences) as num
 	var/species_name = preferences?.read_preference(/datum/preference/choiced/species)
 	if(species_name == SPECIES_CUSTOM)
 		species_name = preferences.read_preference(/datum/preference/text/human/custom_base)
@@ -21,7 +21,7 @@
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
-/datum/preference/color/living/flicker_color/apply_to_living(mob/living/target, value)
+/datum/preference/color/living/flicker_color/apply_to_living(mob/living/target, value as text)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_flicker_color(value)
@@ -43,7 +43,7 @@
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
-/datum/preference/numeric/living/flicker_time/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/living/flicker_time/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_flicker_time(value)
@@ -65,7 +65,7 @@
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
-/datum/preference/numeric/living/flicker_break_chance/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/living/flicker_break_chance/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_flicker_break_chance(value)
@@ -87,7 +87,7 @@
 		return PREF_WIDGET_HIDDEN
 	return ..()
 
-/datum/preference/numeric/living/flicker_distance/apply_to_living(mob/living/target, value)
+/datum/preference/numeric/living/flicker_distance/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_flicker_distance(value)
@@ -98,7 +98,7 @@
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/living/dark_retreat_toggle/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/living/dark_retreat_toggle/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_no_retreat(value)
@@ -109,7 +109,7 @@
 	default_value = FALSE
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/living/shadekin_nutrition_conversion/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/living/shadekin_nutrition_conversion/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_nutrition_energy_conversion(value)
@@ -120,7 +120,7 @@
 	default_value = TRUE
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/living/shadekin_hide_voice_in_phase/apply_to_living(mob/living/target, value)
+/datum/preference/toggle/living/shadekin_hide_voice_in_phase/apply_to_living(mob/living/target, value as num)
 	var/datum/shadekin/our_SK = target.get_shadekin_state()
 	if(our_SK)
 		our_SK.set_hide_voice_in_phase(value)

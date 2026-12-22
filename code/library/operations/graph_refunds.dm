@@ -20,9 +20,9 @@
 					var/refunded_type = row["type"]
 					new refunded_type(where)
 			if("slot")
-				var/atom/holder = E
-				if(!istype(holder))
+				if(!istype(E, /atom))
 					continue
+				var/atom/holder = E
 				for(var/atom/movable/thing as anything in holder.slot_contents(row["slot"]))
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 					if(holder.slot_remove(thing, where, actor))

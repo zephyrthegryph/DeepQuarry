@@ -3,12 +3,12 @@
 #define PRISON_STATION_AREATYPE "/area/shuttle/prison/station" //Type of the prison shuttle area for station
 #define PRISON_DOCK_AREATYPE "/area/shuttle/prison/prison"	//Type of the prison shuttle area for dock
 
-GLOBAL_VAR_INIT(prison_shuttle_moving_to_station, 0)
-GLOBAL_VAR_INIT(prison_shuttle_moving_to_prison, 0)
-GLOBAL_VAR_INIT(prison_shuttle_at_station, 0)
-GLOBAL_VAR_INIT(prison_shuttle_can_send, 1)
-GLOBAL_VAR_INIT(prison_shuttle_time, 0)
-GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0)
+GLOBAL_VAR_INIT(prison_shuttle_moving_to_station, 0) //: num|null
+GLOBAL_VAR_INIT(prison_shuttle_moving_to_prison, 0) //: num|null
+GLOBAL_VAR_INIT(prison_shuttle_at_station, 0) //: num|null
+GLOBAL_VAR_INIT(prison_shuttle_can_send, 1) //: num|null
+GLOBAL_VAR_INIT(prison_shuttle_time, 0) //: num|null
+GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0) //: num|null
 
 /obj/machinery/computer/prison_shuttle
 	name = "prison shuttle control console"
@@ -35,7 +35,7 @@ GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0)
  */
 
 /// Requirement: null, or why the console can't be used.
-/obj/machinery/computer/prison_shuttle/proc/can_open_console(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/can_open_console(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(!allowed(user) && !hacked)
 		return "access denied"
@@ -43,7 +43,7 @@ GLOBAL_VAR_INIT(prison_shuttle_timeleft, 0)
 		return "unable to locate shuttle"
 	return null
 
-/obj/machinery/computer/prison_shuttle/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	record_window_open(A)
 	tgui_interact(user)
@@ -62,14 +62,14 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prison_shuttle)))
 
 /obj/machinery/computer/prison_shuttle/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["moving"] = !!(GLOB.prison_shuttle_moving_to_station || GLOB.prison_shuttle_moving_to_prison)
 	data["at_station"] = !!GLOB.prison_shuttle_at_station
 	data["time_left"] = GLOB.prison_shuttle_timeleft
 	data["can_move"] = !!(prison_can_move() && !prison_break)
 	return data
 
-/obj/machinery/computer/prison_shuttle/proc/ui_act_send_to_dock(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/ui_act_send_to_dock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!prison_can_move())
 		to_chat(user, span_warning("The prison shuttle is unable to leave."))
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/computer/prison_shuttle/proc/ui_act_send_to_station(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/ui_act_send_to_station(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!prison_can_move())
 		to_chat(user, span_warning("The prison shuttle is unable to leave."))
@@ -98,12 +98,12 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 	return TRUE
 
 
-/obj/machinery/computer/prison_shuttle/proc/prison_can_move()
+/obj/machinery/computer/prison_shuttle/proc/prison_can_move() as num
 	if(GLOB.prison_shuttle_moving_to_station || GLOB.prison_shuttle_moving_to_prison) return 0
 	else return 1
 
 
-/obj/machinery/computer/prison_shuttle/proc/prison_break()
+/obj/machinery/computer/prison_shuttle/proc/prison_break() as null
 	switch(prison_break)
 		if (0)
 			if(!GLOB.prison_shuttle_at_station || GLOB.prison_shuttle_moving_to_prison) return
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 			set_prison_break(0)
 
 
-/obj/machinery/computer/prison_shuttle/proc/post_signal(command)
+/obj/machinery/computer/prison_shuttle/proc/post_signal(command as text) as null
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(1311)
 	if(!frequency) return
 	var/datum/signal/status_signal = new
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 
 
 /// The prison shuttle in flight: counts down every half second, then arrives.
-/obj/machinery/computer/prison_shuttle/proc/prison_process(datum/act/timer/A)
+/obj/machinery/computer/prison_shuttle/proc/prison_process(datum/act/timer/A) as null
 	if(GLOB.prison_shuttle_time - world.timeofday > 0)
 		var/ticksleft = GLOB.prison_shuttle_time - world.timeofday
 
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 			var/area/start_location = locate(/area/shuttle/prison/prison)
 			var/area/end_location = locate(/area/shuttle/prison/station)
 
-			var/list/dstturfs = list()
+			var/list/dstturfs /*: list(/turf) */ = list()
 			var/throwy = world.maxy
 
 			for(var/turf/T in area_contents_of_type(end_location, /turf))
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 			var/area/start_location = locate(/area/shuttle/prison/station)
 			var/area/end_location = locate(/area/shuttle/prison/prison)
 
-			var/list/dstturfs = list()
+			var/list/dstturfs /*: list(/turf) */ = list()
 			var/throwy = world.maxy
 
 			for(var/turf/T in area_contents_of_type(end_location, /turf))
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 			start_location.move_contents_to(end_location)
 	return
 
-/obj/machinery/computer/prison_shuttle/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!hacked)
 		set_hacked(1)
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/machinery/computer/prison_shuttle)
 #undef PRISON_STATION_AREATYPE
 #undef PRISON_DOCK_AREATYPE
 
-/obj/machinery/computer/prison_shuttle/proc/record_window_open(datum/act/op/A)
+/obj/machinery/computer/prison_shuttle/proc/record_window_open(datum/act/op/A) as num
 	A.actor.set_machine(src)
 	post_signal("prison")
 	return OP_OK

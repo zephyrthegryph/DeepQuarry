@@ -9,6 +9,7 @@ import { createLogger } from 'tgui/logging';
 const logger = createLogger('AudioPlayer');
 
 type AudioOptions = {
+  gain?: number;
   pitch?: number;
   start?: number;
   end?: number;
@@ -26,7 +27,7 @@ function isProtectedError(error: ErrorEvent): boolean {
 export class AudioPlayer {
   element: HTMLAudioElement | null;
   options: AudioOptions;
-  volume: number;
+  volume = 1;
 
   onPlaySubscribers: (() => void)[];
   onStopSubscribers: (() => void)[];
@@ -55,7 +56,7 @@ export class AudioPlayer {
     }
     this.element = audio;
 
-    audio.volume = this.volume;
+    audio.volume = this.volume * (options.gain ?? 1);
     audio.playbackRate = this.options.pitch || 1;
 
     logger.log('playing', url, options);
@@ -113,7 +114,7 @@ export class AudioPlayer {
 
     if (!this.element) return;
 
-    this.element.volume = volume;
+    this.element.volume = volume * (this.options.gain ?? 1);
   }
 
   onPlay(subscriber: () => void): void {

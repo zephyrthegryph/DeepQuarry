@@ -7,13 +7,13 @@
 	var/last_eat = 0 as num
 	var/eat_interval = 100 as num
 	var/charges = 0 as num
-	var/list/nearby_mobs
+	var/list/nearby_mobs //: list(/mob/living)
 	var/harvested = FALSE as num
 
 	effect_state = "gravisphere"
 	effect_color = "#ff0000"
 
-/datum/artifact_effect/vampire/proc/bloodcall(mob/living/carbon/human/M)
+/datum/artifact_effect/vampire/proc/bloodcall(mob/living/carbon/human/M) as null
 	var/atom/holder = get_master_holder()
 	if(istype(holder, /obj/item/anobattery))
 		holder = holder.loc
@@ -56,18 +56,18 @@
 		rel_clear(src, nameof(nearby_mobs))
 	var/turf/T = get_turf(holder)
 
-	for(var/mob/living/L in oview(effectrange, T))
+	for(var/mob/living/L in exterior_oview(effectrange, T))
 		if(!L.stat && L.mind)
 			rel_add(src, nameof(nearby_mobs), L)
 
 	if(ELAPSED(src, last_bloodcall, CLOCK_WORLD) >= bloodcall_interval && LAZYLEN(nearby_mobs))
 		var/mob/living/carbon/human/M = DEFAULTPICK(nearby_mobs, null)
-		if(get_dist(M, T) <= effectrange && M.vitality() > 0.6)
+		if(exterior_dist(M, T) <= effectrange && M.vitality() > 0.6)
 			bloodcall(M)
 			holder.Beam(M, icon_state = "drainbeam", time = 1 SECOND)
 
 	if(ELAPSED(src, last_eat, CLOCK_WORLD) >= eat_interval)
-		var/obj/effect/decal/cleanable/blood/B = locate_in_list(range(2,holder), /obj/effect/decal/cleanable/blood)
+		var/obj/effect/decal/cleanable/blood/B = locate_in_list(exterior_range(2,holder), /obj/effect/decal/cleanable/blood)
 		if(B)
 			STAMP(src, last_eat, CLOCK_WORLD)
 			B.moveToNullspace()
@@ -100,7 +100,7 @@
 
 	if(charges >= 0.1)
 		if(prob(5))
-			holder.visible_message(span_alien("[icon2html(holder,viewers(holder))] \The [holder] gleams a bloody red!"))
+			holder.visible_message(span_alien("[icon2html(holder,exterior_viewers(holder))] \The [holder] gleams a bloody red!"))
 			charges -= 0.1
 
 /datum/artifact_effect/vampire/DoEffectPulse()

@@ -13,7 +13,7 @@
 		src.rat()
 		return
 
-/mob/living/simple_mob/animal/passive/mouse/event/proc/rat()
+/mob/living/simple_mob/animal/passive/mouse/event/proc/rat() as null
 	if(loc?.release_refusal(src))
 		return
 	var/mob/bigger = new /mob/living/simple_mob/vore/aggressive/rat/event(get_turf(src))

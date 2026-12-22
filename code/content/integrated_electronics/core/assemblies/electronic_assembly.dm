@@ -18,12 +18,12 @@ CAPABILITIES(/obj/item/assembly/electronic_assembly)
 	op("device_assembly_verb_toggle", inputs(hand(), menu(button = "Open/Close Device Assembly")), answers(INTENT_OPEN), label("Open/Close Device Assembly"), when(carried()), then(PROC_REF(device_assembly_verb_toggle)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
-/obj/item/assembly/electronic_assembly/proc/bind_electronic_holder()
+/obj/item/assembly/electronic_assembly/proc/bind_electronic_holder() as null
 	rel_set(EA, nameof(EA.holder), src)
 
 
 /// Old attackby.
-/obj/item/assembly/electronic_assembly/proc/electronic_assembly_interaction_item(datum/act/op/A)
+/obj/item/assembly/electronic_assembly/proc/electronic_assembly_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(opened)
@@ -32,12 +32,12 @@ CAPABILITIES(/obj/item/assembly/electronic_assembly)
 		return interaction_item(A)
 	return OP_PASS
 
-/obj/item/assembly/electronic_assembly/proc/crowbar_used(datum/act/op/A)
+/obj/item/assembly/electronic_assembly/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_open(user)
 	return OP_OK
 
-/obj/item/assembly/electronic_assembly/proc/toggle_open(mob/user)
+/obj/item/assembly/electronic_assembly/proc/toggle_open(mob/user) as null
 	play_sfx(src, SFX_ITEMS_CROWBAR)
 	set_opened(!opened)
 	EA.set_opened(opened)
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/assembly/electronic_assembly)
 		EA.attack_self(user)
 	return TRUE
 
-/obj/item/assembly/electronic_assembly/pulsed(radio = 0)						//Called when another assembly acts on this one, var/radio will determine where it came from for wire calcs
+/obj/item/assembly/electronic_assembly/pulsed(radio = 0 as num)						//Called when another assembly acts on this one, var/radio will determine where it came from for wire calcs
 	if(EA)
 		for(var/obj/item/integrated_circuit/built_in/device_input/I in contents_of(EA))
 			I.do_work()
@@ -71,6 +71,6 @@ CAPABILITIES(/obj/item/assembly/electronic_assembly)
 			. += IC.external_examine(user)
 
 /// Old Open/Close Device Assembly verb: Open or close device assembly!
-/obj/item/assembly/electronic_assembly/proc/device_assembly_verb_toggle(datum/act/op/A)
+/obj/item/assembly/electronic_assembly/proc/device_assembly_verb_toggle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	toggle_open(user)

@@ -8,10 +8,10 @@
 	//Server linked to.
 	var/obj/machinery/message_server/linkedServer
 	//Messages - Saves me time if I want to change something.
-	var/noserver = list("text" = "ALERT: No server detected.", "style" = "danger")
-	var/incorrectkey = list("text" = "ALERT: Incorrect decryption key!", "style" = "warning")
-	var/defaultmsg = list("text" = "Welcome. Please select an option.", "style" = "info")
-	var/rebootmsg = list("text" = "%$&(£: Critical %$$@ Error // !RestArting! <lOadiNg backUp iNput ouTput> - ?pLeaSe wAit!", "style" = "warning")
+	var/static/list/noserver = list("text" = "ALERT: No server detected.", "style" = "danger") //: list(text = text)
+	var/static/list/incorrectkey = list("text" = "ALERT: Incorrect decryption key!", "style" = "warning") //: list(text = text)
+	var/defaultmsg = list("text" = "Welcome. Please select an option.", "style" = "info") //: list(text = text)
+	var/static/list/rebootmsg = list("text" = "%$&(£: Critical %$$@ Error // !RestArting! <lOadiNg backUp iNput ouTput> - ?pLeaSe wAit!", "style" = "warning") //: list(text = text)
 	//Computer properties
 	var/hacking = 0 as num		// Is it being hacked into by the AI/Cyborg
 	var/emag = 0 as num		// When it is emagged.
@@ -21,15 +21,15 @@
 	var/obj/item/pda/customrecepient
 	var/customjob		= "Admin" as text
 	var/custommessage 	= "This is a test, please ignore." as text
-	var/list/temp = null
+	var/list/temp = null //: list(text = text)
 
 MSG_DEF_SELF(message_monitor/too_hot, "It is too hot to mess with!")
 
 /// needs: an emagged monitor that still works is too hot to unscrew (so it cannot be reset by putting it back together).
-/obj/machinery/computer/message_monitor/proc/cool_enough(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/cool_enough(datum/act/op/A) /*returns: path*/
 	return (!emag || !operable()) ? null : MSG(message_monitor/too_hot)
 
-/obj/machinery/computer/message_monitor/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Will create sparks and print out the console's password. You will then have to wait a while for the console to be back online.
 	// It'll take more time if there's more characters in the password..
@@ -53,7 +53,7 @@ MSG_DEF_SELF(message_monitor/too_hot, "It is too hot to mess with!")
 	return (emag || hacking) ? hack_icon : icon_screen
 
 /// Links the first message server when the map has one and none is set.
-/obj/machinery/computer/message_monitor/proc/link_default_server(datum/act/timer/A)
+/obj/machinery/computer/message_monitor/proc/link_default_server(datum/act/timer/A) as null
 	//Is the server isn't linked to a server, and there's a server available, default it to the first one in the list.
 	if(!linkedServer())
 		if(REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS) && REGISTRY_COUNT(REGISTRY_MESSAGE_SERVERS) > 0)
@@ -105,11 +105,11 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	data["linkedServer"] = null
 	data["possibleRecipients"] = list()
 	if(linkedServer() && auth)
-		var/list/server_data = list()
+		var/list/server_data /*: list(text = list(list(text = null|num|text))|list(list(text = num|text))|num) */ = list()
 		server_data["active"] = !!linkedServer().active
 		server_data["broke"] = !!(linkedServer().power_lost() || linkedServer().broken_now())
 
-		var/list/pda_msgs = list()
+		var/list/pda_msgs /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/data_pda_msg/pda in linkedServer().pda_msgs)
 			pda_msgs.Add(list(list(
 				"ref" = handle_of(pda),
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 			)))
 		server_data["pda_msgs"] = pda_msgs
 
-		var/list/rc_msgs = list()
+		var/list/rc_msgs /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/data_rc_msg/rc in linkedServer().rc_msgs)
 			rc_msgs.Add(list(list(
 				"ref" = handle_of(rc),
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 		server_data["rc_msgs"] = rc_msgs
 
 		var/spamIndex = 0
-		var/list/spamfilter = list()
+		var/list/spamfilter /*: list(list(text = num|text)) */ = list()
 		for(var/token in linkedServer().spamfilter)
 			spamIndex++
 			spamfilter.Add(list(list(
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 
 	return data
 
-/obj/machinery/computer/message_monitor/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	tgui_interact(user)
 	return TRUE
 
-/obj/machinery/computer/message_monitor/proc/BruteForce(mob/user as mob)
+/obj/machinery/computer/message_monitor/proc/BruteForce(mob/user as mob) as null
 	if(isnull(linkedServer()))
 		to_chat(user, span_warning("Could not complete brute-force: Linked Server Disconnected!"))
 	else
@@ -175,21 +175,21 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 		to_chat(user, span_warning("Brute-force completed! The key is '[currentKey]'."))
 	set_hacking(0)
 
-/obj/machinery/computer/message_monitor/proc/UnmagConsole()
+/obj/machinery/computer/message_monitor/proc/UnmagConsole() as null
 	set_emag(FALSE)
 
-/obj/machinery/computer/message_monitor/proc/ResetMessage()
+/obj/machinery/computer/message_monitor/proc/ResetMessage() as null
 	set_customsender("System Administrator")
 	rel_clear(src, nameof(customrecepient))
 	set_custommessage("This is a test, please ignore.")
 	set_customjob("Admin")
 
-/obj/machinery/computer/message_monitor/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_cleartemp(datum/act/op/A) as num
 	set_temp(null)
 	. = TRUE
 //Authenticate
 
-/obj/machinery/computer/message_monitor/proc/ui_act_auth(datum/act/op/A, key)
+/obj/machinery/computer/message_monitor/proc/ui_act_auth(datum/act/op/A, key as text) as num
 	var/dkey = key
 	if(dkey && dkey != "")
 		if(linkedServer() && linkedServer().decryptkey == dkey)
@@ -198,12 +198,12 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 			set_temp(incorrectkey)
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_deauth(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_deauth(datum/act/op/A) as num
 	set_auth(FALSE)
 	. = TRUE
 //Find a server
 
-/obj/machinery/computer/message_monitor/proc/ui_act_find(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_find(datum/act/op/A) as num
 	if(A.answer)
 		server_selected(A)
 		return OP_OK
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 		set_temp(noserver)
 //Hack the Console to get the password
 
-/obj/machinery/computer/message_monitor/proc/ui_act_hack(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_hack(datum/act/op/A) as null
 	var/mob/living/original = A.actor.mind.original_character
 	if((A.actor.mind.special_role && (original && original == A.actor)))
 		set_hacking(1)
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 
 //Turn the server on/off.
 
-/obj/machinery/computer/message_monitor/proc/ui_act_active(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_active(datum/act/op/A) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -235,7 +235,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 //Clears the logs - KEY REQUIRED
 
-/obj/machinery/computer/message_monitor/proc/ui_act_del_pda(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_del_pda(datum/act/op/A) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 //Clears the request console logs - KEY REQUIRED
 
-/obj/machinery/computer/message_monitor/proc/ui_act_del_rc(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_del_rc(datum/act/op/A) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -257,7 +257,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 //Change the password - KEY REQUIRED
 
-/obj/machinery/computer/message_monitor/proc/ui_act_pass(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_pass(datum/act/op/A) as num
 	if(A.answer)
 		current_key_entered(A)
 		return OP_OK
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 //Delete the log.
 
-/obj/machinery/computer/message_monitor/proc/ui_act_delete(datum/act/op/A, id, kind)
+/obj/machinery/computer/message_monitor/proc/ui_act_delete(datum/act/op/A, id as text, kind) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -288,7 +288,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 //Fake messaging selection - KEY REQUIRED
 
-/obj/machinery/computer/message_monitor/proc/ui_act_set_sender(datum/act/op/A, val)
+/obj/machinery/computer/message_monitor/proc/ui_act_set_sender(datum/act/op/A, val as text) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -297,7 +297,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	set_customsender(sanitize(val))
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_set_sender_job(datum/act/op/A, val)
+/obj/machinery/computer/message_monitor/proc/ui_act_set_sender_job(datum/act/op/A, val as text) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -306,7 +306,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	set_customjob(sanitize(val))
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_set_recipient(datum/act/op/A, val)
+/obj/machinery/computer/message_monitor/proc/ui_act_set_recipient(datum/act/op/A, val as num|text) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -322,7 +322,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	rel_set(src, nameof(/obj/machinery/computer/message_monitor::customrecepient), P)
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_set_message(datum/act/op/A, val)
+/obj/machinery/computer/message_monitor/proc/ui_act_set_message(datum/act/op/A, val as text) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -331,7 +331,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	set_custommessage(sanitize(val))
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_send_message(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_send_message(datum/act/op/A) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -374,7 +374,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	ResetMessage()
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_addtoken(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/ui_act_addtoken(datum/act/op/A) as num
 	if(A.answer)
 		token_entered(A)
 		return OP_OK
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	token_entered(A)
 	. = TRUE
 
-/obj/machinery/computer/message_monitor/proc/ui_act_deltoken(datum/act/op/A, deltoken)
+/obj/machinery/computer/message_monitor/proc/ui_act_deltoken(datum/act/op/A, deltoken as num) as num
 	if(!auth)
 		return
 	if(!linkedServer() || (linkedServer().power_lost() || linkedServer().broken_now()))
@@ -397,8 +397,8 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	. = TRUE
 
 /// The message servers by the name the question lists them under (a repeated name gets its number).
-/obj/machinery/computer/message_monitor/proc/server_choices()
-	var/list/choices = list()
+/obj/machinery/computer/message_monitor/proc/server_choices() as /list /*returns: list(text = /obj/machinery/message_server)*/
+	var/list/choices /*: list(text = /obj/machinery/message_server) */ = list()
 	for(var/obj/machinery/message_server/server in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		var/label = "[server.name]"
 		if(label in choices)
@@ -406,7 +406,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 		choices[label] = server
 	return choices
 
-/obj/machinery/computer/message_monitor/proc/server_selected(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/server_selected(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/obj/machinery/message_server/server = server_choices()[A.answer.value]
@@ -415,7 +415,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	rel_set(src, nameof(linkedServer), server)
 	show_temp("NOTICE: Server selected.", "alert")
 
-/obj/machinery/computer/message_monitor/proc/current_key_entered(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/current_key_entered(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/dkey = trim(A.step_value("current_key"))
@@ -427,7 +427,7 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 	if(!isnull(A.step_value("new_key")))
 		new_key_entered(A)
 
-/obj/machinery/computer/message_monitor/proc/new_key_entered(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/new_key_entered(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/newkey = trim(A.step_value("new_key"))
@@ -441,11 +441,11 @@ CAPABILITIES(/obj/machinery/computer/message_monitor)
 		linkedServer().set_decryptkey(newkey)
 	show_temp("NOTICE: Decryption key set.", "average")
 
-/obj/machinery/computer/message_monitor/proc/token_entered(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/token_entered(datum/act/op/A) as null
 	if(A.answer && linkedServer())
 		linkedServer().add_spamfilter(A.answer.value)
 
-/obj/machinery/computer/message_monitor/proc/show_temp(text = "", style = "info", update_now = FALSE)
+/obj/machinery/computer/message_monitor/proc/show_temp(text = "" as text, style = "info" as text, update_now = FALSE as num) as null
 	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
@@ -458,7 +458,7 @@ CAPABILITIES(/obj/item/paper/monitorkey)
 	after_init(0, then(PROC_REF(write_daily_key)))
 
 /// Writes the message servers' key, once they all exist.
-/obj/item/paper/monitorkey/proc/write_daily_key(datum/act/timer/A)
+/obj/item/paper/monitorkey/proc/write_daily_key(datum/act/timer/A) as null
 	for(var/obj/machinery/message_server/server in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(!isnull(server.decryptkey))
 			set_info("<center><h2>Daily Key Reset</h2></center><br>The new message monitor key is '[server.decryptkey]'.<br>Please keep this a secret and away from the clown.<br>If necessary, change the password to a more secure one.")
@@ -466,7 +466,7 @@ CAPABILITIES(/obj/item/paper/monitorkey)
 			set_icon_state("paper_words")
 			break
 
-/obj/machinery/computer/message_monitor/proc/brute_force_done(mob/user)
+/obj/machinery/computer/message_monitor/proc/brute_force_done(mob/user) as null
 	if(linkedServer() && user)
 		BruteForce(user)
 
@@ -478,17 +478,17 @@ CAPABILITIES(/obj/item/paper/monitorkey)
 /obj/machinery/computer/message_monitor/proc/customrecepient() as /obj/item/pda
 	return customrecepient
 
-/obj/machinery/computer/message_monitor/proc/multiple_servers(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/multiple_servers(datum/act/op/A) as num
 	return read_once(REGISTRY_COUNT(REGISTRY_MESSAGE_SERVERS)) > 1
 
-/obj/machinery/computer/message_monitor/proc/server_prompt_choices(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/server_prompt_choices(datum/act/op/A) as /list /*returns: list(text = /obj/machinery/message_server)*/
 	return read_once(server_choices())
 
-/obj/machinery/computer/message_monitor/proc/key_action_ready(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/key_action_ready(datum/act/op/A) as num
 	var/obj/machinery/message_server/server = linkedServer()
 	return read_once(auth) && server && !server.power_lost() && !server.broken_now()
 
-/obj/machinery/computer/message_monitor/proc/current_key_matches(datum/act/op/A)
+/obj/machinery/computer/message_monitor/proc/current_key_matches(datum/act/op/A) as num|text
 	var/key = trim(A.step_value("current_key"))
 	var/obj/machinery/message_server/server = linkedServer()
 	return key && server && read_once(server.decryptkey) == key

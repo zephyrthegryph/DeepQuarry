@@ -7,7 +7,7 @@
 	anchored = TRUE						//No pulling around.
 	layer = MOB_LAYER					//Icon draw layer
 	infra_luminosity = 15				//Byond implementation is bugged.
-	var/initial_icon = null				//Mech type for resetting icon. Only used for reskinning kits (see custom items)
+	var/initial_icon = null				/* Mech type for resetting icon. Only used for reskinning kits (see custom items) */ //: text|null
 	var/can_move = 1 as num
 
 	var/step_in = 10 as num					//Make a step in step_in/10 sec.
@@ -25,7 +25,7 @@
 	var/state = MECHA_OPERATING as num
 	/// Passengers in the compartments, kept by the compartments' slot changes (mecha_passenger_changed()); the tracked mirror a requirement reads.
 	var/passenger_count = 0 as num
-	var/list/log = list() // ALLOW(instance_list): d: mech log (generic name, too many ambiguous call sites)
+	var/list/log = list() /* ALLOW(instance_list): d: mech log (generic name, too many ambiguous call sites) */ //: list(list(text = num|text))
 	var/last_message = 0 as num
 	var/add_req_access = 1 as num
 	var/maint_access = 1 as num
@@ -55,6 +55,7 @@
 	// ZAS portable machinery was deleted.
 	var/obj/item/tank/internal_tank
 	var/datum/gas_mixture/cabin_air
+	var/list/datum/sense_sub/instrument_sensors
 	var/obj/machinery/atmospherics/portables_connector/connected_port = null
 
 	var/obj/item/radio/radio = null
@@ -63,11 +64,11 @@
 	var/internal_damage_threshold = 33 as num	//Health percentage below which internal damage is possible
 	var/internal_damage_minimum = 15 as num	//At least this much damage to trigger some real bad hurt.
 	/// Active afflictions (/datum/mech_affliction flyweights), managed by mech_body_plan().
-	var/list/afflictions
+	var/list/afflictions //: list(/datum/affliction)
 
 	// ALLOW(instance_list): d: access list passed to check_access(); an empty list and null differ for some checks
-	var/list/operation_req_access = list()								//Required access level for mecha operation
-	var/static/list/internals_req_access = list(ACCESS_ENGINE,ACCESS_ROBOTICS)	//Required access level to open cell compartment
+	var/list/operation_req_access = list() /* Required access level for mecha operation */ //: list(num)
+	var/static/list/internals_req_access = list(ACCESS_ENGINE,ACCESS_ROBOTICS) /* Required access level to open cell compartment */ //: list(num)
 
 	var/wreckage //: path|null
 	/// Set when the mech is destroyed in play (integrity ran out), not merely deleted: only then
@@ -77,7 +78,7 @@
 	var/tmp/obj/effect/decal/mecha_wreckage/wreck
 
 	// ALLOW(instance_list): d: mech equipment list; many call sites index and edit it directly
-	var/list/equipment = list()		//This lists holds what stuff you bolted onto your baby ride
+	var/list/equipment = list() /* This lists holds what stuff you bolted onto your baby ride */ //: list(/obj/item/mecha_parts/mecha_equipment)
 	var/obj/item/mecha_parts/mecha_equipment/selected
 	var/max_equip = 2 as num
 
@@ -87,11 +88,11 @@
 	var/process_ticks = 0 as num
 
 //mechaequipt2 stuffs
-	var/list/hull_equipment
-	var/list/weapon_equipment
-	var/list/utility_equipment
-	var/list/universal_equipment
-	var/list/special_equipment
+	var/list/hull_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
+	var/list/weapon_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
+	var/list/utility_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
+	var/list/universal_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
+	var/list/special_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
 	var/max_hull_equip = 2 as num
 	var/max_weapon_equip = 2 as num
 	var/max_utility_equip = 2 as num
@@ -100,10 +101,10 @@
 
 
 // Mech Components, similar to Cyborg, but Bigger.
-	var/list/internal_components
+	var/list/internal_components //: list(text = /obj/item/mecha_parts/component|null)
 
 //Working exosuit vars
-	var/list/cargo
+	var/list/cargo //: list(/obj)
 	var/cargo_capacity = 3 as num
 
 	var/static/image/radial_image_eject = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject")
@@ -154,8 +155,8 @@
 	var/cabin_regulating = FALSE as num
 	var/max_micro_utility_equip = 0 as num
 	var/max_micro_weapon_equip = 0 as num
-	var/list/micro_utility_equipment
-	var/list/micro_weapon_equipment
+	var/list/micro_utility_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
+	var/list/micro_weapon_equipment //: list(/obj/item/mecha_parts/mecha_equipment)
 
 /// Electrical rating of the cabin's temperature control, W: about 10 K per 2 s on a 200 L cabin, as the old normaliser.
 #define MECHA_CABIN_REGULATOR_WATTS 1000
@@ -197,7 +198,11 @@ CAPABILITIES(/obj/mecha)
 	every(2 SECONDS, then(PROC_REF(mecha_step)), when_proc = PROC_REF(cabin_gate))
 	owns_one(nameof(cycle_action), /datum/action/innate/mecha/mech_cycle_equip, starts = /datum/action/innate/mecha/mech_cycle_equip)
 	owns_one(nameof(smoke_system), /datum/effect/effect/system/smoke_spread, starts = /datum/effect/effect/system/smoke_spread)
-	interface("MechaInterface", autoupdate = TRUE)
+	interface("MechaInterface")
+	owns_many(nameof(instrument_sensors), /datum/sense_sub)
+	on_change(nameof(internal_tank), ANY, then(PROC_REF(instruments_changed)))
+	on_change(nameof(use_internal_tank), ANY, then(PROC_REF(instruments_changed)))
+	on_notice(/datum/notice/movable_attempted_move, then(PROC_REF(instrument_position_changed)))
 	ui_shape(view = enum(list("main", "log", "access", "maint")), title = schema_text(), main = nullable(row(damage_reports = list_of(row(key = schema_text(), label = schema_text(), has_repair = bool())), high_pressure = bool(), has_armor = bool(), armor_percent = num(), has_hull = bool(), hull_percent = num(), integrity_percent = num(), cell_percent = nullable(num()), use_internal_tank = bool(), tank_pressure = nullable(num()), tank_temp_k = nullable(num()), tank_temp_c = nullable(num()), cabin_pressure = num(), cabin_temp_k = num(), cabin_temp_c = num(), lights = bool(), dna_lock = schema_text(), defence_mode_possible = bool(), defence_mode = bool(), overload_possible = bool(), overload = bool(), smoke_possible = bool(), smoke_reserve = num(), thrusters_possible = bool(), thrusters = bool(), cargo = list_of(row(id = num(), name = schema_text())), radio_mic = bool(), radio_spk = bool(), radio_freq = schema_text(), airtank_disconnect = bool(), airtank_connect = bool(), id_upload_locked = bool(), maint_access = bool(), equipment = list_of(row(id = num(), name = schema_text(), kind = schema_text(), ready = bool(), selected = bool(), info_lines = list_of(schema_text()), controls = list_of(row(key = schema_text(), label = schema_text(), value = nullable(num()))))), commands = list_of(row(key = schema_text(), label = schema_text())), slots = list_of(row(label = schema_text(), used = int(), max = int())), can_eject = bool())), log_entries = nullable(list_of(row(time = schema_text(), year = int(), message = schema_text()))), access = nullable(row(current = list_of(row(id = num(), name = nullable(schema_text()))), available = list_of(row(id = num(), name = schema_text())))), maint = nullable(row(can_req_access = bool(), can_maint_access = bool(), can_set_air = bool(), can_remove_passenger = bool())))
 	without("ui_open")
 	op("rfreq", ui_act("rfreq", arg("delta", num())), then(PROC_REF(ui_act_rfreq)))
@@ -244,7 +249,8 @@ CAPABILITIES(/obj/mecha)
 	op("mecha_drag", item(/atom/movable), gesture(GESTURE_DRAG), priority(OP_PRIORITY_DEFAULT - 1), label("Enter exosuit"), then(PROC_REF(interaction_mecha_drag)))
 	op("mecha_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle strafing"), then(PROC_REF(interaction_mecha_alt)))
 	// The pilot's buttons while in the seat (op_ability.dm: a piloted exosuit's button ops are its pilot's abilities; a feature this exosuit lacks,
-	// when(nameof(x_possible)), gives no button). Getting in is a drag of yourself onto it (mecha_drag); a passenger gets in from the Inspect actions.
+	// when(nameof(x_possible)), gives no button). Dragging yourself and Inspect use the same pilot entry checks.
+	op("mecha_enter", menu(inspect_only = TRUE), label("Enter Pilot Seat"), when_proc(PROC_REF(pilot_seat_offered)), needs(req_adjacent(), req_capable()), then(PROC_REF(enter_pilot_seat)))
 	op("mecha_enter_passenger", menu(inspect_only = TRUE), label("Enter Passenger Compartment"), then(PROC_REF(mecha_enter_passenger_op)))
 	op("mecha_sleeper_release", menu(button = "Sleeper eject"), label("Sleeper Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot)), req(PROC_REF(sleeper_occupied), silent = TRUE)), then(PROC_REF(mecha_sleeper_release_op)))
 	op("mecha_eject", menu(button = "Eject"), label("Eject"), needs(req(PROC_REF(pilot_only), because = MSG(mecha/not_pilot))), then(PROC_REF(mecha_eject_op)))
@@ -286,7 +292,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 
 /// Fits the starting components and equipment, the cabin, radio, tank and cell once the mecha's init chain has returned.
-/obj/mecha/proc/assemble_mecha()
+/obj/mecha/proc/assemble_mecha() as null
 	for(var/path in TYPE_TABLE_GET(src, mecha_starting_components))
 		var/obj/item/mecha_parts/component/C = new path(src)
 		C.attach(src)
@@ -312,7 +318,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 	src.mecha_log_message("[src.name] created.")
 	loc.Entered(src)
 
-/obj/mecha/drain_power(drain_check)
+/obj/mecha/drain_power(drain_check as num)
 
 	if(drain_check)
 		return 1
@@ -393,11 +399,11 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 
 // the mech leaves wreckage with salvage, or drops its equipment; pilot slot is holder-resolved.
-/obj/mecha/atom_destruction(damage_flag)
+/obj/mecha/atom_destruction(damage_flag as num|text)
 	wrecked = TRUE
 	return ..()
 
-/obj/mecha/on_destroy(force)
+/obj/mecha/on_destroy(force as num)
 	src.go_out()
 	for(var/mob/M in slot_contents()) //Be Extra Sure
 		M.forceMove(get_turf(src))
@@ -461,13 +467,13 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 /// internal damage. An empty parked mech with neither does not tick. Pilot entry/exit raise the
 /// relation channels (the pilot slot's link).
 /// The every() gate: the cabin simulation has something to advance.
-/obj/mecha/proc/cabin_gate(datum/act/A)
+/obj/mecha/proc/cabin_gate(datum/act/A) /*returns: /mob|num*/
 	return pilot_of() || (current_processes & (MECHA_PROC_MOVEMENT | MECHA_PROC_DAMAGE))
 
 // The main process loop to replace the ancient global iterators.
 // It's a bit hardcoded but I don't see anyone else adding stuff to
 // mechas, and it's easy enough to modify.
-/obj/mecha/proc/mecha_step(datum/act/timer/A)
+/obj/mecha/proc/mecha_step(datum/act/timer/A) as null
 	var/static/max_ticks = 16
 
 	if (current_processes & MECHA_PROC_MOVEMENT)
@@ -487,7 +493,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 // Cabin temperature control: its heat pump (CAPABILITIES) works in Rust while it runs; this pays its work from the cell.
 // Called every fourth process() tick (20 deciseconds).
-/obj/mecha/proc/process_preserve_temp()
+/obj/mecha/proc/process_preserve_temp() as null
 	set_cabin_regulating(TRUE)
 	var/drawn = heat_entries_bill(src)
 	if(drawn > 0)
@@ -495,7 +501,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 // Handles internal air tank action.
 // Called every third process() tick (15 deciseconds).
-/obj/mecha/proc/process_tank_give_air()
+/obj/mecha/proc/process_tank_give_air() as null
 	if(internal_tank)
 		var/datum/gas_mixture/tank_air = internal_tank.return_air()
 
@@ -527,7 +533,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 // Inertial movement in space.
 // Called every process() tick (5 deciseconds).
-/obj/mecha/proc/process_inertial_movement()
+/obj/mecha/proc/process_inertial_movement() as null
 	if(float_direction)
 		if(!step(src, float_direction) || check_for_support())
 			stop_process(MECHA_PROC_MOVEMENT)
@@ -537,21 +543,21 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 // Processes internal damage: each active affliction's tick() (mech_body.dm).
 // Called every other process() tick (10 deciseconds).
-/obj/mecha/proc/process_internal_damage()
+/obj/mecha/proc/process_internal_damage() as null
 	mech_body_plan().tick(src)
 
 ////////////////////////
 ////// Helpers /////////
 ////////////////////////
 
-/obj/mecha/proc/add_airtank()
+/obj/mecha/proc/add_airtank() as /obj/item/tank
 	// the ZAS portable canister type was deleted in the LINDA migration.
 	// Mech internal tank now uses /obj/item/tank/air (regular oxygen tank) which
 	// has return_air() and persists in the mech's contents.
 	rel_set(src, nameof(internal_tank), new /obj/item/tank/air(src))
 	return internal_tank
 
-/obj/mecha/proc/add_cell(obj/item/cell/C=null)
+/obj/mecha/proc/add_cell(obj/item/cell/C=null) as null
 	if(C)
 		move_into(src, nameof(src.cell), C)
 		return
@@ -560,7 +566,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 /obj/mecha/get_cell()
 	return cell
 
-/obj/mecha/proc/add_cabin()
+/obj/mecha/proc/add_cabin() as /datum/gas_mixture
 	proto_set(src, nameof(cabin_air), new /datum/gas_mixture) // a private mixture the mech owns
 	heat_set(cabin_air, T20C)
 	cabin_air.set_volume(200)
@@ -573,14 +579,14 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 	cabin_air.adjust_gas(GAS_N2, moles_n2)
 	return cabin_air
 
-/obj/mecha/proc/add_radio()
+/obj/mecha/proc/add_radio() as null
 	rel_set(src, nameof(radio), new /obj/item/radio(src))
 	radio.name = "[src] radio"
 	radio.set_icon(icon)
 	radio.set_icon_state(icon_state)
 	radio.subspace_transmission = 1
 
-/obj/mecha/proc/recalibration_done(T)
+/obj/mecha/proc/recalibration_done(T) as null
 	if(T == src.loc)
 		mech_body_plan().cure(src, MECHA_INT_CONTROL_LOST)
 		src.occupant_message(span_blue("Recalibration successful."))
@@ -589,8 +595,8 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		src.occupant_message(span_red("Recalibration failed."))
 		src.mecha_log_message("Recalibration of coordination system failed with 1 error.",1)
 
-/obj/mecha/proc/check_for_support()
-	var/list/things = orange(1, src)
+/obj/mecha/proc/check_for_support() as num
+	var/list/things /*: list(/atom) */ = exterior_orange(1, src)
 
 	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/open/fixed))
 		return 1
@@ -635,15 +641,15 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		for(var/obj/item/mecha_parts/mecha_equipment/ME in equipment)
 			. += "[icon2html(ME,user.client)] [ME]"
 
-/obj/mecha/proc/drop_item()//Derpfix, but may be useful in future for engineering exosuits.
+/obj/mecha/proc/drop_item() as null//Derpfix, but may be useful in future for engineering exosuits.
 	return
 
-/obj/mecha/hear_talk(mob/M, list/message_pieces, verb)
+/obj/mecha/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(M == occupant && radio.broadcasting)
 		radio.talk_into(M, message_pieces)
 
-/obj/mecha/proc/check_occupant_radial(mob/user)
+/obj/mecha/proc/check_occupant_radial(mob/user) as num
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!user)
 		return FALSE
@@ -656,8 +662,8 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 	return TRUE
 
-/obj/mecha/proc/show_radial_occupant(mob/user)
-	var/list/choices = list(
+/obj/mecha/proc/show_radial_occupant(mob/user) as null
+	var/list/choices /*: list(text = /image) */ = list(
 		"Toggle Airtank" = radial_image_airtoggle,
 		"Toggle Light" = radial_image_lighttoggle,
 		"View Stats" = radial_image_statpanel
@@ -665,7 +671,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 	open_request(src, /datum/prompt/choice, PROC_REF(occupant_option_chosen), answerer = user, choices = choices, anchor = src, require_near = TRUE, tooltips = TRUE, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
-/obj/mecha/proc/occupant_option_chosen(datum/act/request/A)
+/obj/mecha/proc/occupant_option_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -698,7 +704,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 ///// Action processing ////
 ////////////////////////////
 
-/obj/mecha/proc/click_action(atom/target,mob/user, params)
+/obj/mecha/proc/click_action(atom/target,mob/user, params as text) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!src?.slot_item(MECHA_SLOT_PILOT) || src?.slot_item(MECHA_SLOT_PILOT) != user ) return
 	if(user.stat) return
@@ -719,7 +725,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 	if(dir_to_target && !(dir_to_target & src.dir))//wrong direction
 		return
 	if(mech_body_plan().has_affliction(src, MECHA_INT_CONTROL_LOST))
-		target = safepick(view(3,target))
+		target = safepick(exterior_seen(3,target))
 		if(!target)
 			return
 	if(istype(target, /obj/machinery))
@@ -734,7 +740,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		src.melee_action(target)
 	return
 
-/obj/mecha/proc/interface_action(obj/machinery/target)
+/obj/mecha/proc/interface_action(obj/machinery/target) as num
 	if(istype(target, /obj/machinery/access_button))
 		src.occupant_message(span_notice("Interfacing with [target]."))
 		src.mecha_log_message("Interfaced with [target].")
@@ -745,7 +751,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		return 1
 	return 0
 
-/obj/mecha/contents_tgui_distance(src_object, mob/living/user)
+/obj/mecha/contents_tgui_distance(src_object /*: /datum */, mob/living/user)
 	. = user.shared_living_tgui_distance(src_object) //allow them to interact with anything they can interact with normally.
 	if(. != STATUS_INTERACTIVE)
 		//Allow interaction with the mecha or anything that is part of the mecha
@@ -755,31 +761,31 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 			src.occupant_message(span_notice("Interfacing with [src_object]..."))
 			src.mecha_log_message("Interfaced with [src_object].")
 			return STATUS_INTERACTIVE
-		if(src_object in view(2, src))
+		if(src_object in exterior_seen(2, src))
 			return STATUS_UPDATE //if they're close enough, allow the occupant to see the screen through the viewport or whatever.
 
-/obj/mecha/proc/melee_action(atom/target)
+/obj/mecha/proc/melee_action(atom/target) as null
 	return
 
-/obj/mecha/proc/range_action(atom/target)
+/obj/mecha/proc/range_action(atom/target) as null
 	return
 
 //////////////////////////////////
 ////////  Movement procs  ////////
 //////////////////////////////////
 
-/obj/mecha/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/mecha/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	MoveAction()
 
-/obj/mecha/proc/MoveAction() //Allows mech equipment to do an action once the mech moves
+/obj/mecha/proc/MoveAction() as null //Allows mech equipment to do an action once the mech moves
 	if(!equipment.len)
 		return
 
 	for(var/obj/item/mecha_parts/mecha_equipment/ME in equipment)
 		ME.MoveAction()
 
-/obj/mecha/relaymove(mob/user,direction)
+/obj/mecha/relaymove(mob/user,direction as num)
 	if(user != src?.slot_item(MECHA_SLOT_PILOT)) //While not "realistic", this piece is player friendly.
 		if(istype(user,/mob/living/carbon/brain))
 			if(ELAPSED(src, last_message, CLOCK_WORLD) > 2 SECONDS)
@@ -816,18 +822,18 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 */
 	return domove(direction)
 
-/obj/mecha/proc/can_ztravel()
+/obj/mecha/proc/can_ztravel() as num
 	for(var/obj/item/mecha_parts/mecha_equipment/tool/jetpack/jp in equipment)
 		return jp.equip_ready
 	return FALSE
 
-/obj/mecha/proc/domove(direction)
+/obj/mecha/proc/domove(direction as num) as num
 
 	if(active_jetpack)
 		return active_jetpack.dyndomove(direction)
 	return dyndomove(direction)
 
-/obj/mecha/proc/get_step_delay()
+/obj/mecha/proc/get_step_delay() as num
 	var/tally = 0
 
 	if(LAZYLEN(equipment))
@@ -871,7 +877,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 	return max(1, round(tally, 0.1))	// Round the total to the nearest 10th. Can't go lower than 1 tick. Even humans have a delay longer than that.
 
-/obj/mecha/proc/dyndomove(direction)
+/obj/mecha/proc/dyndomove(direction as num) as num
 	if(!can_move)
 		return 0
 	if(current_processes & MECHA_PROC_MOVEMENT)
@@ -958,19 +964,19 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		return 1
 	return 0
 
-/obj/mecha/proc/handle_equipment_movement()
+/obj/mecha/proc/handle_equipment_movement() as null
 	for(var/obj/item/mecha_parts/mecha_equipment/ME in equipment)
 		if(ME.chassis == src) //Sanity
 			ME.handle_movement_action()
 	return
 
-/obj/mecha/proc/mechturn(direction)
+/obj/mecha/proc/mechturn(direction as num) as num
 	set_dir(direction)
 	if(swivel_sound)
 		playsound(src,swivel_sound,40,1)
 	return 1
 
-/obj/mecha/proc/mechstep(direction)
+/obj/mecha/proc/mechstep(direction as num) /*returns: num|/turf*/
 	var/current_dir = dir	//For strafing
 	var/result = get_step(src,direction)
 	if(result && Move(result))
@@ -982,7 +988,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		set_dir(current_dir)
 	return result
 
-/obj/mecha/proc/mechsteprand()
+/obj/mecha/proc/mechsteprand() /*returns: num|/turf*/
 	var/result = get_step_rand(src)
 	if(result && Move(result))
 		if(stomp_sound)
@@ -1015,7 +1021,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		. = ..(obstacle)
 	return
 
-/obj/mecha/proc/phase()	// Force the mecha to move forward by phasing.
+/obj/mecha/proc/phase() as num	// Force the mecha to move forward by phasing.
 	if(can_phase)
 		can_phase = FALSE
 		flick("[mecha_base_state()]-phase", src)
@@ -1024,7 +1030,7 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 		return TRUE	// In the event this is sequenced
 	return FALSE
 
-/obj/mecha/proc/phase_ready()
+/obj/mecha/proc/phase_ready() as null
 	can_phase = TRUE
 	occupant_message("Phazed.")
 
@@ -1038,17 +1044,17 @@ REGISTRY_MEMBERSHIP(/obj/mecha, REGISTRY_MECHAS)
 
 /// Legacy integrity-style damage call. Everything lands through the machine body plan
 /// (code/modules/body/mech_body.dm): armour plates, hull, then internal parts.
-/obj/mecha/take_damage(amount, type=BRUTE)
+/obj/mecha/take_damage(amount as num, type=BRUTE as text)
 	mech_body_plan().injure(src, amount, type)
 
-/obj/mecha/airlock_crush(crush_damage)
+/obj/mecha/airlock_crush(crush_damage as num)
 	..()
 	take_damage(crush_damage)
 	if(prob(50))	//Try to avoid that.
 		mech_body_plan().roll_affliction(src, list(MECHA_INT_TEMP_CONTROL,MECHA_INT_TANK_BREACH,MECHA_INT_CONTROL_LOST))
 	return 1
 
-/obj/mecha/proc/update_health()
+/obj/mecha/proc/update_health() as null
 	if(get_integrity() > 0)
 		fx_sparks(src, 2, FALSE)
 	else
@@ -1062,22 +1068,22 @@ MSG_DEF_SELF(mecha/not_pilot, "Only the pilot can do that.")
 MSG_DEF_SELF(mecha/not_pilot_recalibrate, "Only the pilot can recalibrate.")
 
 /// The mech's pilot, or null: the pilot ledger slot, which publishes OCCUPANT_KEY when someone gets in or out.
-/obj/mecha/proc/pilot_of()
+/obj/mecha/proc/pilot_of() as /mob
 	return slot_item(MECHA_SLOT_PILOT)
 
 READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 /// Requirement: the actor is this mech's pilot (old `set src = usr.loc` + pilot checks).
-/obj/mecha/proc/pilot_only(datum/act/op/A)
+/obj/mecha/proc/pilot_only(datum/act/op/A) /*returns: path*/
 	return A.actor && A.actor == pilot_of() ? null : MSG(mecha/not_pilot)
 
 /// A paint kit customises the mech (the handler is declared with the kit's code, paintkit.dm).
-/obj/mecha/proc/mecha_paint_kit_op(datum/act/op/A)
+/obj/mecha/proc/mecha_paint_kit_op(datum/act/op/A) as num
 	interaction_mecha_paint_kit(A.actor, A.held)
 	return OP_OK
 
 /// The Enter Passenger Compartment menu entry.
-/obj/mecha/proc/mecha_enter_passenger_op(datum/act/op/A)
+/obj/mecha/proc/mecha_enter_passenger_op(datum/act/op/A) as num
 	if(A.actor.loc == src || !pred_mecha_has_passenger_bay(A.actor, src, null) || can_enter_passenger(A.actor, src, null) != TRUE)
 		return OP_DECLINE
 	move_inside_passenger(A.actor)
@@ -1091,102 +1097,102 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return null
 
 /// Requirement: one of the exosuit's sleepers holds somebody.
-/obj/mecha/proc/sleeper_occupied(datum/act/op/A)
+/obj/mecha/proc/sleeper_occupied(datum/act/op/A) /*returns: path*/
 	return occupied_sleeper() ? null : MSG(req_silent)
 
 /// The Sleeper Eject menu entry (the old tool verb that sourced from the pilot's location, which was never the tool).
-/obj/mecha/proc/mecha_sleeper_release_op(datum/act/op/A)
+/obj/mecha/proc/mecha_sleeper_release_op(datum/act/op/A) as num
 	occupied_sleeper()?.begin_release_sequence(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_eject_op(datum/act/op/A)
+/obj/mecha/proc/mecha_eject_op(datum/act/op/A) as num
 	mecha_verb_eject(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_stats_op(datum/act/op/A)
+/obj/mecha/proc/mecha_stats_op(datum/act/op/A) as num
 	view_stats(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_lights_op(datum/act/op/A)
+/obj/mecha/proc/mecha_lights_op(datum/act/op/A) as num
 	mecha_verb_toggle_lights(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_strafing_op(datum/act/op/A)
+/obj/mecha/proc/mecha_strafing_op(datum/act/op/A) as num
 	mecha_verb_toggle_strafing(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_airtank_op(datum/act/op/A)
+/obj/mecha/proc/mecha_airtank_op(datum/act/op/A) as num
 	if(!pred_mecha_has_airtank(A.actor, src, null))
 		return OP_DECLINE
 	toggle_internal_tank(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_connect_op(datum/act/op/A)
+/obj/mecha/proc/mecha_connect_op(datum/act/op/A) as num
 	if(!pred_mecha_port_connectable(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_connect_to_port(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_disconnect_op(datum/act/op/A)
+/obj/mecha/proc/mecha_disconnect_op(datum/act/op/A) as num
 	if(!pred_mecha_port_connected(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_disconnect_from_port(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_defence_op(datum/act/op/A)
+/obj/mecha/proc/mecha_defence_op(datum/act/op/A) as num
 	if(!pred_mecha_can_defence_mode(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_defence_mode(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_overload_op(datum/act/op/A)
+/obj/mecha/proc/mecha_overload_op(datum/act/op/A) as num
 	if(!pred_mecha_can_overload(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_overload(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_smoke_op(datum/act/op/A)
+/obj/mecha/proc/mecha_smoke_op(datum/act/op/A) as num
 	if(!pred_mecha_can_smoke(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_smoke(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_zoom_op(datum/act/op/A)
+/obj/mecha/proc/mecha_zoom_op(datum/act/op/A) as num
 	if(!pred_mecha_can_zoom(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_zoom(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_thrusters_op(datum/act/op/A)
+/obj/mecha/proc/mecha_thrusters_op(datum/act/op/A) as num
 	if(!pred_mecha_can_thrusters(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_thrusters(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_damtype_op(datum/act/op/A)
+/obj/mecha/proc/mecha_damtype_op(datum/act/op/A) as num
 	if(!pred_mecha_can_switch_damtype(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_switch_damtype(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_phasing_op(datum/act/op/A)
+/obj/mecha/proc/mecha_phasing_op(datum/act/op/A) as num
 	if(!pred_mecha_can_phasing(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_phasing(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_cloak_op(datum/act/op/A)
+/obj/mecha/proc/mecha_cloak_op(datum/act/op/A) as num
 	if(!pred_mecha_can_cloak(A.actor, src, null))
 		return OP_DECLINE
 	mecha_verb_toggle_cloak(A.actor)
 	return OP_OK
 
-/obj/mecha/proc/mecha_weapons_cycle_op(datum/act/op/A)
+/obj/mecha/proc/mecha_weapons_cycle_op(datum/act/op/A) as num
 	mecha_verb_toggle_weapons_only_cycle(A.actor)
 	return OP_OK
 
 /// Old attack_hand.
-/obj/mecha/proc/interaction_mecha_hand(datum/act/op/A)
+/obj/mecha/proc/interaction_mecha_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(user == occupant)
@@ -1239,7 +1245,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /obj/mecha/damage_sink(datum/damage_packet/packet)
 	if(QDELETED(src))
 		return 0
-	var/list/amounts = packet.amounts
+	var/list/amounts /*: list(num) */ = packet.amounts
 	var/datum/mech_body_plan/plan = mech_body_plan()
 	. = 0
 	for(var/kind in 1 to DAMAGE_KIND_COUNT)
@@ -1260,7 +1266,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		. += before - get_integrity()
 
 /// bullet_act() already applied the round through the body plan (receive_projectile).
-/obj/mecha/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/mecha/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return 0
 
 /// hitby() already applied the throw through the body plan (receive_thrown).
@@ -1288,12 +1294,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 /// Chassis-specific chance to negate a round before it reaches the body (phase armour).
 /// Return TRUE when the round is negated.
-/obj/mecha/proc/negate_projectile(obj/item/projectile/Proj)
+/obj/mecha/proc/negate_projectile(obj/item/projectile/Proj) as num
 	return FALSE
 
 //This refer to whenever you are caught in an explosion.
 /// The armour may soften a blast by a severity step: the packet is rescaled to the new severity.
-/obj/mecha/proc/mecha_blast(datum/act/hit/explosion/A)
+/obj/mecha/proc/mecha_blast(datum/act/hit/explosion/A) as text
 	var/datum/damage_packet/packet = A.packet
 	src.mecha_log_message("Affected by explosion of severity: [packet.severity].",1)
 	var/severity = mech_body_plan().blast_severity(src, packet.severity)
@@ -1304,14 +1310,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return HOOK_DECLINE
 
 /// A blast that got through the armour risks internal damage.
-/obj/mecha/proc/mecha_blast_afflictions(datum/act/A)
+/obj/mecha/proc/mecha_blast_afflictions(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(packet.severity <= 3)
 		mech_body_plan().roll_affliction(src, list(MECHA_INT_FIRE,MECHA_INT_TEMP_CONTROL,MECHA_INT_TANK_BREACH,MECHA_INT_CONTROL_LOST,MECHA_INT_SHORT_CIRCUIT),1)
 
 /// An EMP drains the cell, burns the hull and risks internal damage.
-/obj/mecha/proc/mecha_emp(datum/act/A)
+/obj/mecha/proc/mecha_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(get_charge())
@@ -1326,7 +1332,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	mecha_log_message("Exposed to dangerous temperature.", 1)
 	mech_body_plan().roll_affliction(src, list(MECHA_INT_FIRE, MECHA_INT_TEMP_CONTROL))
 
-/obj/mecha/proc/dynattackby(obj/item/W as obj, mob/user as mob)
+/obj/mecha/proc/dynattackby(obj/item/W as obj, mob/user as mob) as null
 	user.setClickCooldown(user.get_attack_speed(W))
 	src.mecha_log_message("Attacked by [W]. Attacker - [user]")
 	mech_body_plan().receive_melee(src, W, user)
@@ -1339,17 +1345,17 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 // Maintenance steps and weld repairs: mecha_maintenance.dm.
 
 /// Outside combat mode a welder never strikes the exosuit (weld repairs are its tool interaction).
-/obj/mecha/proc/interaction_mecha_welder(datum/act/op/A)
+/obj/mecha/proc/interaction_mecha_welder(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	return W.has_tool_quality(TOOL_WELDER) ? OP_OK : OP_DECLINE
 
 /// Old attackby: every item is handled here.
-/obj/mecha/proc/interaction_mecha_item(datum/act/op/A)
+/obj/mecha/proc/interaction_mecha_item(datum/act/op/A) as num
 	mecha_item_use(A.actor, A.held)
 	return OP_OK
 
 /// Maintenance, parts, else dynattackby.
-/obj/mecha/proc/mecha_item_use(mob/user, obj/item/W)
+/obj/mecha/proc/mecha_item_use(mob/user, obj/item/W) as num
 
 	if(istype(W, /obj/item/mmi))
 		if(mmi_move_inside(W,user))
@@ -1442,7 +1448,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 ////////  Brain Stuff  ////////
 ///////////////////////////////
 
-/obj/mecha/proc/mmi_move_inside(obj/item/mmi/mmi_as_oc as obj,mob/user as mob)
+/obj/mecha/proc/mmi_move_inside(obj/item/mmi/mmi_as_oc as obj,mob/user as mob) as num
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	var/mob/living/carbon/brain/mmi_occupant = mmi_as_oc.get_occupant()
 	if(!mmi_occupant?.client)
@@ -1465,10 +1471,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/datum/op_result/started = perform_op(user, src, "mmi_install", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("mmi" = mmi_as_oc))
 	return started?.outcome != ACT_REFUSED
 
-/obj/mecha/proc/mmi_install_interrupted(datum/act/op/A)
+/obj/mecha/proc/mmi_install_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, "You stop attempting to install the brain.")
 
-/obj/mecha/proc/mmi_install_done(datum/act/op/A)
+/obj/mecha/proc/mmi_install_done(datum/act/op/A) as num
 	var/obj/item/mmi/mmi_as_oc = A.arg("mmi")
 	var/mob/user = A.actor
 	if(!src?.slot_item(MECHA_SLOT_PILOT))
@@ -1477,8 +1483,8 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		to_chat(user, "Occupant detected.")
 	return OP_OK
 
-/obj/mecha/proc/mmi_moved_inside(obj/item/mmi/mmi_as_oc as obj,mob/user as mob)
-	if(mmi_as_oc && (user in range(1)))
+/obj/mecha/proc/mmi_moved_inside(obj/item/mmi/mmi_as_oc as obj,mob/user as mob) as num
+	if(mmi_as_oc && (user in exterior_range(1)))
 		var/mob/living/carbon/brain/mmi_occupant = mmi_as_oc.get_occupant()
 		if(!mmi_occupant?.client)
 			to_chat(user, "Consciousness matrix not detected.")
@@ -1509,13 +1515,13 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 ////////  Atmospheric stuff  ////////
 /////////////////////////////////////
 
-/obj/mecha/proc/get_turf_air()
+/obj/mecha/proc/get_turf_air() as /datum/gas_mixture
 	var/turf/T = get_turf(src)
 	if(T)
 		. = T.return_air()
 	return
 
-/obj/mecha/remove_air(amount)
+/obj/mecha/remove_air(amount as num)
 	if(use_internal_tank)
 		return cabin_air.remove(amount)
 	else
@@ -1530,7 +1536,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return cabin_air
 	return get_turf_air()
 
-/obj/mecha/proc/return_pressure()
+/obj/mecha/proc/return_pressure() as num
 	. = 0
 	var/obj/item/mecha_parts/component/gas/GC = internal_components[MECH_GAS]
 	if(use_internal_tank && (GC && prob(GC.get_efficiency() * 100)))
@@ -1561,7 +1567,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	atmos_air_set(src, nameof(cabin_air), new_air) // a network's air is referenced, a private mixture owned
 	return TRUE
 
-/obj/mecha/proc/connect(obj/machinery/atmospherics/portables_connector/new_port)
+/obj/mecha/proc/connect(obj/machinery/atmospherics/portables_connector/new_port) as num
 	// Already connected, or the port is missing/occupied.
 	if(connected_port || !new_port || new_port.connected_device)
 		return 0
@@ -1582,7 +1588,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	mecha_log_message("Connected to gas port.")
 	return 1
 
-/obj/mecha/proc/disconnect()
+/obj/mecha/proc/disconnect() as num
 	if(!connected_port)
 		return 0
 
@@ -1600,22 +1606,22 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /////////////////////////
 
 /// Requirement: the actor is this mech's pilot (old `set src = usr.loc` + pilot checks).
-/obj/mecha/proc/pred_mecha_pilot(mob/actor, atom/target, obj/item/held)
+/obj/mecha/proc/pred_mecha_pilot(mob/actor, atom/target, obj/item/held) as num
 	return actor && actor == slot_item(MECHA_SLOT_PILOT)
 
 /// Requirement: the mech has an internal airtank (old removeVerb on Initialize without one).
-/obj/mecha/proc/pred_mecha_has_airtank(mob/actor, atom/target, obj/item/held)
+/obj/mecha/proc/pred_mecha_has_airtank(mob/actor, atom/target, obj/item/held) as num
 	return !!internal_tank
 
 /// Requirement: port connection state (old connect/disconnect verb toggling).
-/obj/mecha/proc/pred_mecha_port_connectable(mob/actor, atom/target, obj/item/held)
+/obj/mecha/proc/pred_mecha_port_connectable(mob/actor, atom/target, obj/item/held) as num
 	return internal_tank && !connected_port
 
-/obj/mecha/proc/pred_mecha_port_connected(mob/actor, atom/target, obj/item/held)
+/obj/mecha/proc/pred_mecha_port_connected(mob/actor, atom/target, obj/item/held) as num
 	return !!connected_port
 
 /// Old verb "Connect to port".
-/obj/mecha/proc/mecha_verb_connect_to_port(mob/user, obj/item/held)
+/obj/mecha/proc/mecha_verb_connect_to_port(mob/user, obj/item/held) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!occupant)
 		return
@@ -1640,7 +1646,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 			occupant_message("Nothing happens")
 
 /// Old verb "Disconnect from port".
-/obj/mecha/proc/mecha_verb_disconnect_from_port(mob/user, obj/item/held)
+/obj/mecha/proc/mecha_verb_disconnect_from_port(mob/user, obj/item/held) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!occupant)
 		return
@@ -1654,10 +1660,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		occupant_message(span_danger("[name] is not connected to the port at the moment."), chat_type = MESSAGE_TYPE_WARNING)
 
 /// Old verb "Toggle Lights".
-/obj/mecha/proc/mecha_verb_toggle_lights(mob/user, obj/item/held)
+/obj/mecha/proc/mecha_verb_toggle_lights(mob/user, obj/item/held) as null
 	lights(user)
 
-/obj/mecha/proc/lights(mob/user)
+/obj/mecha/proc/lights(mob/user) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(user!=occupant)	return
 	set_lights(!lights)
@@ -1670,10 +1676,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 /// Old verb "Toggle internal airtank usage". The mech minihud calls it with no user after
 /// checking the clicker is the pilot, so a null user means the pilot.
-/obj/mecha/proc/toggle_internal_tank(mob/user, obj/item/held)
+/obj/mecha/proc/toggle_internal_tank(mob/user, obj/item/held) as null
 	internal_tank(user || slot_item(MECHA_SLOT_PILOT))
 
-/obj/mecha/proc/internal_tank(mob/user)
+/obj/mecha/proc/internal_tank(mob/user) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!user || user!=occupant)
 		return
@@ -1694,10 +1700,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return
 
 /// Old verb "Toggle strafing".
-/obj/mecha/proc/mecha_verb_toggle_strafing(mob/user, obj/item/held)
+/obj/mecha/proc/mecha_verb_toggle_strafing(mob/user, obj/item/held) as null
 	strafing(user)
 
-/obj/mecha/proc/strafing(mob/user)
+/obj/mecha/proc/strafing(mob/user) as null
 	if(!user || user!=src?.slot_item(MECHA_SLOT_PILOT))
 		return
 	strafing = !strafing
@@ -1705,8 +1711,15 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	src.mecha_log_message("Toggled strafing mode [strafing?"on":"off"].")
 	return
 
+/obj/mecha/proc/pilot_seat_offered(datum/act/op/A) as num
+	return ishuman(A.actor) && A.actor.loc != src && !A.actor.is_incorporeal() && !slot_item(MECHA_SLOT_PILOT)
+
+/obj/mecha/proc/enter_pilot_seat(datum/act/op/A) as num
+	move_inside(A.actor)
+	return OP_OK
+
 /// Old MouseDrop_T: drag yourself onto the mech to climb in.
-/obj/mecha/proc/interaction_mecha_drag(datum/act/op/A)
+/obj/mecha/proc/interaction_mecha_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/O = A.dragged
 	//Humans can pilot mechs.
@@ -1722,14 +1735,13 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 //returns an equipment object if we have one of that type, useful since is_type_in_list won't return the object
 //since is_type_in_list uses caching, this is a slower operation, so only use it if needed
-/obj/mecha/proc/get_equipment(equip_type)
+/obj/mecha/proc/get_equipment(equip_type /*: path */) as /obj/item/mecha_parts/mecha_equipment
 	for(var/obj/item/mecha_parts/mecha_equipment/ME in equipment)
 		if(istype(ME,equip_type))
 			return ME
 	return null
 
-/obj/mecha/proc/move_inside(mob/user)
-	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
+/obj/mecha/proc/move_inside(mob/user) as null
 	if (user.stat || !ishuman(user) || user.is_incorporeal())
 		return
 
@@ -1771,17 +1783,18 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	if(get_equipment(/obj/item/mecha_parts/mecha_equipment/runningboard))
 		act_message(user, null, others = span_notice("%U% is instantly lifted into [src.name] by the running board!"))
 		moved_inside(user)
-		if(ishuman(occupant))
-			GrantActions(occupant, 1)
+		var/mob/living/pilot = slot_item(MECHA_SLOT_PILOT)
+		if(pilot == user)
+			GrantActions(pilot, 1)
 	else
 		act_message(user, null, others = span_infoplain(span_bold("%U%") + " starts to climb into [src.name]"))
 		perform_op(user, src, "climb_in", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 	return
 
-/obj/mecha/proc/climb_in_interrupted(datum/act/op/A)
+/obj/mecha/proc/climb_in_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, "You stop entering the exosuit.")
 
-/obj/mecha/proc/climb_in_done(datum/act/op/A)
+/obj/mecha/proc/climb_in_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!src?.slot_item(MECHA_SLOT_PILOT))
 		moved_inside(user)
@@ -1791,19 +1804,18 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		to_chat(user, "[src?.slot_item(MECHA_SLOT_PILOT)] was faster. Try better next time, loser.")
 	return OP_OK
 
-/obj/mecha/proc/reset_can_move()
+/obj/mecha/proc/reset_can_move() as null
 	can_move = 1
 
-/obj/mecha/proc/moved_inside(mob/living/carbon/human/H)
-	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
-	if(H && H.client && (H in range(1)))
+/obj/mecha/proc/moved_inside(mob/living/carbon/human/H) as num
+	if(H && H.client && H.Adjacent(src))
 		H.stop_pulling()
 		if(!move_into(src, MECHA_SLOT_PILOT, H))
 			return
 		src.add_fingerprint(H)
 		src.log_append_to_last("[H] moved in as pilot.")
-		if(occupant.hud_used)
-			rel_set(src, nameof(minihud), new /datum/mini_hud/mech (occupant.hud_used, src))
+		if(H.hud_used)
+			rel_set(src, nameof(minihud), new /datum/mini_hud/mech (H.hud_used, src))
 
 		// The *_possible capability vars gate the pilot's Menu entries (pred_mecha_can_* in mecha_actions.dm).
 
@@ -1811,14 +1823,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		update_damage_alerts()
 		set_dir(dir_in)
 		play_sfx(src, SFX_MACHINES_DOOR_WINDOWDOOR, 0.5)
-		if(occupant.client && cloaked_selfimage_of(src))
-			client_images_add(occupant.client, cloaked_selfimage_of(src))
-		play_entered_noise(occupant)
+		if(H.client && cloaked_selfimage_of(src))
+			client_images_add(H.client, cloaked_selfimage_of(src))
+		play_entered_noise(H)
 		return 1
 	else
 		return 0
 
-/obj/mecha/proc/play_entered_noise(mob/who)
+/obj/mecha/proc/play_entered_noise(mob/who) as null
 	if(!mech_body_plan().has_affliction(src)) //Otherwise it's not nominal!
 		switch(mech_faction)
 			if(MECH_FACTION_NT)//The good guys category
@@ -1837,7 +1849,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 				who << sound('sound/mecha/nominal.ogg',volume=50)
 
 /// Old click_alt: the pilot toggles strafing.
-/obj/mecha/proc/interaction_mecha_alt(datum/act/op/A)
+/obj/mecha/proc/interaction_mecha_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(user == occupant)
@@ -1845,7 +1857,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return OP_OK
 
 /// Old verb "View Stats".
-/obj/mecha/proc/view_stats(mob/user, obj/item/held)
+/obj/mecha/proc/view_stats(mob/user, obj/item/held) as null
 	if(!user || user != src?.slot_item(MECHA_SLOT_PILOT))
 		return
 	// The structured TGUI interface replaces the old browser window.
@@ -1855,14 +1867,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 
 /// Old verb "Eject".
-/obj/mecha/proc/mecha_verb_eject(mob/user, obj/item/held)
+/obj/mecha/proc/mecha_verb_eject(mob/user, obj/item/held) as null
 	if(!user || user!=src?.slot_item(MECHA_SLOT_PILOT))
 		return
 	src.go_out()
 	add_fingerprint(user)
 	return
 
-/obj/mecha/proc/go_out() //Eject/Exit the mech. Yes this is for easier searching.
+/obj/mecha/proc/go_out() as null //Eject/Exit the mech. Yes this is for easier searching.
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(!src?.slot_item(MECHA_SLOT_PILOT)) return
 	var/atom/movable/mob_container
@@ -1911,20 +1923,20 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 ////// Access stuff /////
 /////////////////////////
 
-/obj/mecha/proc/operation_allowed(mob/living/carbon/human/H)
+/obj/mecha/proc/operation_allowed(mob/living/carbon/human/H) as num
 	for(var/ID in list(H.get_active_hand(), H.get_equipped_item(SLOT_ID_ID), H.get_equipped_item(SLOT_ID_BELT)))
 		if(src.check_access(ID,src.operation_req_access))
 			return 1
 	return 0
 
-/obj/mecha/proc/internals_access_allowed(mob/H)
+/obj/mecha/proc/internals_access_allowed(mob/H) as num
 	for(var/atom/ID in H?.mecha_internals_credentials())
 		if(src.check_access(ID, src.internals_req_access))
 			return 1
 	return 0
 
 /// A pilot supplies the credentials their cockpit access historically used.
-/mob/proc/mecha_internals_credentials()
+/mob/proc/mecha_internals_credentials() as /list /*returns: list(/obj/item|/obj/item/card/id|null)*/
 	return null
 
 /mob/living/carbon/human/mecha_internals_credentials()
@@ -1933,7 +1945,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /mob/living/silicon/robot/mecha_internals_credentials()
 	return list(idcard)
 
-/obj/mecha/check_access(obj/item/card/id/I, list/access_list)
+/obj/mecha/check_access(obj/item/card/id/I, list/access_list /*: list(num) */)
 	if(!istype(access_list))
 		return 1
 	if(!access_list.len) //no requirements
@@ -1982,7 +1994,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 			ui_data_maint(maint)
 			data["maint"] = maint
 		else
-			var/list/main = list("smoke_reserve" = smoke_reserve)
+			var/list/main /*: list(text = num) */ = list("smoke_reserve" = smoke_reserve)
 			ui_data_status(main)
 			ui_data_cabin(main)
 			ui_data_cargo_and_radio(main)
@@ -1991,7 +2003,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return data
 
 /// The access view: the access the exosuit asks for, and what the open id card could add.
-/obj/mecha/proc/ui_data_access(list/data)
+/obj/mecha/proc/ui_data_access(list/data /*: list(text = json) */) as null
 	var/obj/item/card/id/id_card = active_id_card
 	var/list/cur = list()
 	for(var/a in operation_req_access)
@@ -2009,15 +2021,15 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	data["available"] = avail
 
 /// The maintenance view: what the maintenance panel allows right now.
-/obj/mecha/proc/ui_data_maint(list/data)
+/obj/mecha/proc/ui_data_maint(list/data /*: list(text = json) */) as null
 	data["can_req_access"] = !!add_req_access
 	data["can_maint_access"] = !!maint_access
 	data["can_set_air"] = (state > 0)
 	data["can_remove_passenger"] = (state > 0) && !!locate_within(src, /obj/item/mecha_parts/mecha_equipment/tool/passenger)
 
 /// The main view's status: the damage banner, integrity and the cell.
-/obj/mecha/proc/ui_data_status(list/data)
-	var/list/dam = list()
+/obj/mecha/proc/ui_data_status(list/data /*: list(text = json) */) as null
+	var/list/dam /*: list(list(text = num|text)) */ = list()
 	for(var/datum/mech_affliction/A as anything in mech_body_plan().active_afflictions(src))
 		dam += list(list(
 			"key" = A.cockpit_repair || "damage_[A.flag]",
@@ -2038,8 +2050,43 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	var/cell_charge = get_charge()
 	data["cell_percent"] = isnull(cell_charge) ? null : cell.percent()
 
+/obj/mecha/ui_watch_data(datum/tgui/ui)
+	..()
+	ui.watch_data(src, list(nameof(cell)), rebind = TRUE)
+	if(cell)
+		ui.watch_data(cell, list(nameof(cell.charge)))
+	arm_instruments()
+
+/obj/mecha/tgui_close(mob/user)
+	if(length(open_tguis) <= 1)
+		rel_clear(src, nameof(instrument_sensors))
+	return ..()
+
+/obj/mecha/proc/instrument_position_changed(datum/notice/movable_attempted_move/A) as null
+	if(length(open_tguis))
+		arm_instruments()
+		ui_push_mark(src)
+
+/obj/mecha/proc/instruments_changed(datum/act/A) as null
+	if(length(open_tguis))
+		arm_instruments()
+		ui_push_mark(src)
+
+/obj/mecha/proc/instrument_reading(band as num, was as num) as null
+	if(length(open_tguis))
+		arm_instruments()
+		ui_push_mark(src)
+
+/obj/mecha/proc/arm_instruments() as null
+	rel_clear(src, nameof(instrument_sensors))
+	for(var/datum/gas_mixture/air in list(internal_tank?.air_contents, cabin_air, get_turf_air()))
+		var/pressure = round(air.return_pressure(), 0.01)
+		var/temp = round(air.return_temperature(), 0.1)
+		rel_add(src, nameof(instrument_sensors), sense_gas(src, PROC_REF(instrument_reading), air, CH_GAS_PRESSURE, list(pressure - 0.005, pressure + 0.005), hysteresis = 0))
+		rel_add(src, nameof(instrument_sensors), sense_gas(src, PROC_REF(instrument_reading), air, CH_GAS_TEMPERATURE, list(temp - 0.05, temp + 0.05), hysteresis = 0))
+
 /// The main view's cabin: the tank, the cabin air and the exosuit's switches.
-/obj/mecha/proc/ui_data_cabin(list/data)
+/obj/mecha/proc/ui_data_cabin(list/data /*: list(text = json) */) as null
 	data["use_internal_tank"] = !!use_internal_tank
 	data["tank_pressure"] = internal_tank ? round(internal_tank.return_pressure(), 0.01) : null
 	var/tt = internal_tank?.air_contents?.return_temperature()
@@ -2059,8 +2106,8 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	data["thrusters"] = !!thrusters
 
 /// The main view's cargo compartment, radio, air tank connection and permissions.
-/obj/mecha/proc/ui_data_cargo_and_radio(list/data)
-	var/list/cargo_list = list()
+/obj/mecha/proc/ui_data_cargo_and_radio(list/data /*: list(text = json) */) as null
+	var/list/cargo_list /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/O in cargo)
 		cargo_list += list(list("id" = handle_of(O), "name" = "[O]"))
 	data["cargo"] = cargo_list
@@ -2075,9 +2122,9 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	data["maint_access"] = !!maint_access
 
 /// The main view's mounted equipment, its commands, the slot capacity and the pilot.
-/obj/mecha/proc/ui_data_equipment(list/data)
+/obj/mecha/proc/ui_data_equipment(list/data /*: list(text = json) */) as null
 	var/list/equip = list()
-	var/static/list/equip_kinds = list(
+	var/static/list/equip_kinds /*: list(list(text)) */ = list(
 		list("hull_equipment", "Hull"),
 		list("weapon_equipment", "Weapon"),
 		list("utility_equipment", "Utility"),
@@ -2086,7 +2133,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		list("micro_utility_equipment", "Micro Utility"),
 		list("micro_weapon_equipment", "Micro Weapon"),
 	)
-	for(var/list/k in equip_kinds)
+	for(var/list/k /*: list(text) */ in equip_kinds)
 		var/list/L = get_var_by_name(k[1])
 		for(var/obj/item/mecha_parts/mecha_equipment/W as anything in L)
 			equip += list(list(
@@ -2113,14 +2160,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	data["can_eject"] = !!slot_item_real(MECHA_SLOT_PILOT)
 
 /// The equipment mounted on this exosuit that `id` (the handle_of() the window was sent) names; null for anything else.
-/obj/mecha/proc/equipment_of(id)
+/obj/mecha/proc/equipment_of(id as text) as /datum
 	return ui_token(id, equipment, /obj/item/mecha_parts/mecha_equipment)
 
 /// The item in the cargo compartment that `id` (the handle_of() the window was sent) names; null for anything else.
-/obj/mecha/proc/cargo_of(id)
+/obj/mecha/proc/cargo_of(id as text) as /datum
 	return ui_token(id, cargo, /obj)
 
-/obj/mecha/proc/ui_act_rfreq(datum/act/op/A, delta)
+/obj/mecha/proc/ui_act_rfreq(datum/act/op/A, delta as num) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2131,7 +2178,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		new_frequency = sanitize_frequency(new_frequency)
 	radio.set_frequency(new_frequency)
 
-/obj/mecha/proc/ui_act_drop_from_cargo(datum/act/op/A, id)
+/obj/mecha/proc/ui_act_drop_from_cargo(datum/act/op/A, id as text) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2147,7 +2194,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		T.Entered(O)
 	mecha_log_message("Unloaded [O]. Cargo compartment capacity: [cargo_capacity - length(cargo)]")
 
-/obj/mecha/proc/ui_act_select_equip(datum/act/op/A, id)
+/obj/mecha/proc/ui_act_select_equip(datum/act/op/A, id as text) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2160,7 +2207,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	SStgui.update_uis(src)
 
 /// The window's Detach button: the pilot takes the equipment off the exosuit.
-/obj/mecha/proc/ui_act_detach_equipment(datum/act/op/A, id)
+/obj/mecha/proc/ui_act_detach_equipment(datum/act/op/A, id as text) as num
 	if(!is_pilot(A.actor))
 		return FALSE
 	var/obj/item/mecha_parts/mecha_equipment/W = equipment_of(id)
@@ -2170,7 +2217,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return TRUE
 
 /// One of the buttons an equipment offers (equip_controls()), pressed by the pilot.
-/obj/mecha/proc/ui_act_equip_control(datum/act/op/A, id, control, value)
+/obj/mecha/proc/ui_act_equip_control(datum/act/op/A, id as text, control as text, value as num) as num
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return FALSE
@@ -2186,46 +2233,45 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return FALSE
 	if(!W.equip_press(user, control, value))
 		return FALSE
-	SStgui.update_uis(src)
 	return TRUE
 
 /// The special buttons this kind of exosuit adds to its window: a list of list("key" = the window action, "label" = ...); a type adds its own.
-/obj/mecha/proc/ui_commands()
+/obj/mecha/proc/ui_commands() as /list /*returns: list(text = json)*/
 	return list()
 
-/obj/mecha/proc/ui_act_view_main(datum/act/op/A)
+/obj/mecha/proc/ui_act_view_main(datum/act/op/A) as num
 	set_tgui_subview("main")
 	return TRUE
 // Access sub-view
 
-/obj/mecha/proc/ui_act_access_add(datum/act/op/A, id)
+/obj/mecha/proc/ui_act_access_add(datum/act/op/A, id as num) as num
 	var/a = id
 	var/obj/item/card/id/id_card = active_id_card
 	if(id_card && (a in id_card.GetAccess()) && !(a in operation_req_access))
 		add_operation_req_access(a)
 	return TRUE
 
-/obj/mecha/proc/ui_act_access_del(datum/act/op/A, id)
+/obj/mecha/proc/ui_act_access_del(datum/act/op/A, id as num) as num
 	var/a = id
 	if(a in operation_req_access)
 		remove_operation_req_access(a)
 	return TRUE
 
-/obj/mecha/proc/ui_act_access_finish(datum/act/op/A)
+/obj/mecha/proc/ui_act_access_finish(datum/act/op/A) as num
 	set_add_req_access(0)
 	set_tgui_subview("main")
 	return TRUE
 // Maint sub-view
 
-/obj/mecha/proc/ui_act_maint_req_access(datum/act/op/A)
+/obj/mecha/proc/ui_act_maint_req_access(datum/act/op/A) as num
 	var/obj/item/card/id/id_card = active_id_card
 	if(id_card)
 		set_tgui_subview("access")
 	return TRUE
 
-/obj/mecha/proc/get_log_tgui()
+/obj/mecha/proc/get_log_tgui() as /list /*returns: list(list(text = num|text))*/
 	var/list/data = list()
-	for(var/list/entry in log)
+	for(var/list/entry /*: list(text = num|text) */ in log)
 		data.Add(list(list(
 			"time" = time2text(entry["time"], "DDD MMM DD hh:mm:ss"),
 			"year" = GLOB.game_year,
@@ -2236,7 +2282,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 // fully-structured TGUI access dialog. The id_card is cached
 // as a relation view so tgui_data can rebuild the available-keycode list each
 // refresh.
-/obj/mecha/proc/output_access_dialog(obj/item/card/id/id_card, mob/user)
+/obj/mecha/proc/output_access_dialog(obj/item/card/id/id_card, mob/user) as null
 	if(!id_card || !user)
 		return
 	rel_set(src, nameof(active_id_card), id_card)
@@ -2246,7 +2292,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 // fully-structured TGUI maintenance console. Action availability
 // is computed in tgui_data from current state.
-/obj/mecha/proc/output_maintenance_dialog(obj/item/card/id/id_card, mob/user)
+/obj/mecha/proc/output_maintenance_dialog(obj/item/card/id/id_card, mob/user) as null
 	if(!id_card || !user)
 		return
 	rel_set(src, nameof(active_id_card), id_card)
@@ -2258,7 +2304,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /////// Messages and Log ///////
 ////////////////////////////////
 
-/obj/mecha/proc/occupant_message(message as text, chat_type)
+/obj/mecha/proc/occupant_message(message as text, chat_type as text) as null
 	if(message)
 		var/mob/living/_tmp_occ_8 = src?.slot_item(MECHA_SLOT_PILOT)
 		if(src?.slot_item(MECHA_SLOT_PILOT) && _tmp_occ_8.client)
@@ -2266,14 +2312,14 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 			to_chat(src?.slot_item(MECHA_SLOT_PILOT), "[icon2html(src, _tmp_occ_9.client)] [message]", type = chat_type)
 	return
 
-/obj/mecha/proc/mecha_log_message(message as text,red=null)
+/obj/mecha/proc/mecha_log_message(message as text,red=null as num) as num
 	log.len++
 	if(red)
 		message = span_red(message)
 	set_log_at(log.len, list("time"=world.timeofday,"message"=message))
 	return log.len
 
-/obj/mecha/proc/log_append_to_last(message as text,red=null)
+/obj/mecha/proc/log_append_to_last(message as text,red=null as num) as null
 	var/list/last_entry = src.log[src.log.len]
 	if(red)
 		message = span_red(message)
@@ -2287,12 +2333,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 // The window's buttons (ui_act ops). Pilot-only ones check is_pilot(); the maintenance
 // ones are for someone standing next to the exosuit.
 
-/obj/mecha/proc/is_pilot(mob/user)
+/obj/mecha/proc/is_pilot(mob/user) as num
 	return user && user == slot_item(MECHA_SLOT_PILOT)
 
 /// Requirement for the buttons that need no pilot: the old href gate (topic_usable). A conscious pilot always reaches the controls; anyone
 /// else must pass CanUseObjTopic(), which gives a borg or AI the ID-access check against this exosuit.
-/obj/mecha/proc/actor_reaches(datum/act/op/A)
+/obj/mecha/proc/actor_reaches(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(!user || user.stat)
 		return MSG(op/topic_gate)
@@ -2300,68 +2346,68 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return null
 	return user.CanUseObjTopic(src) ? null : MSG(op/topic_gate)
 
-/obj/mecha/proc/ui_act_eject(datum/act/op/A)
+/obj/mecha/proc/ui_act_eject(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		mecha_verb_eject(user)
 
-/obj/mecha/proc/ui_act_toggle_lights(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_lights(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		lights(user)
 
-/obj/mecha/proc/ui_act_toggle_airtank(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_airtank(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		internal_tank(user)
 
-/obj/mecha/proc/ui_act_toggle_thrusters(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_thrusters(datum/act/op/A) as null
 	var/mob/user = A.actor
 	thrusters(user)
 
-/obj/mecha/proc/ui_act_smoke(datum/act/op/A)
+/obj/mecha/proc/ui_act_smoke(datum/act/op/A) as null
 	var/mob/user = A.actor
 	smoke(user)
 
-/obj/mecha/proc/ui_act_toggle_zoom(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_zoom(datum/act/op/A) as null
 	var/mob/user = A.actor
 	zoom(user)
 
-/obj/mecha/proc/ui_act_toggle_defence_mode(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_defence_mode(datum/act/op/A) as null
 	var/mob/user = A.actor
 	defence_mode(user)
 
-/obj/mecha/proc/ui_act_switch_damtype(datum/act/op/A)
+/obj/mecha/proc/ui_act_switch_damtype(datum/act/op/A) as null
 	var/mob/user = A.actor
 	query_damtype(user)
 
-/obj/mecha/proc/ui_act_phasing(datum/act/op/A)
+/obj/mecha/proc/ui_act_phasing(datum/act/op/A) as null
 	var/mob/user = A.actor
 	phasing(user)
 
-/obj/mecha/proc/ui_act_rmictoggle(datum/act/op/A)
+/obj/mecha/proc/ui_act_rmictoggle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
 	radio.broadcasting = !radio.broadcasting
 
-/obj/mecha/proc/ui_act_rspktoggle(datum/act/op/A)
+/obj/mecha/proc/ui_act_rspktoggle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
 	radio.listening = !radio.listening
 
-/obj/mecha/proc/ui_act_port_disconnect(datum/act/op/A)
+/obj/mecha/proc/ui_act_port_disconnect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		mecha_verb_disconnect_from_port(user)
 
-/obj/mecha/proc/ui_act_port_connect(datum/act/op/A)
+/obj/mecha/proc/ui_act_port_connect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		mecha_verb_connect_to_port(user)
 
-/obj/mecha/proc/ui_act_view_log(datum/act/op/A)
+/obj/mecha/proc/ui_act_view_log(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2369,10 +2415,10 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	set_tgui_subview("log")
 	tgui_interact(user)
 
-/obj/mecha/proc/exosuit_default_name(datum/act/op/A)
+/obj/mecha/proc/exosuit_default_name(datum/act/op/A) as text
 	return initial(name)
 
-/obj/mecha/proc/ui_act_change_name(datum/act/op/A)
+/obj/mecha/proc/ui_act_change_name(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2382,13 +2428,13 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	else
 		tgui_alert_async(user, "nope.avi")
 
-/obj/mecha/proc/ui_act_toggle_id_upload(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_id_upload(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
 	set_add_req_access(!add_req_access)
 
-/obj/mecha/proc/ui_act_toggle_maint_access(datum/act/op/A)
+/obj/mecha/proc/ui_act_toggle_maint_access(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2397,7 +2443,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return
 	set_maint_access(!maint_access)
 
-/obj/mecha/proc/ui_act_maint_access(datum/act/op/A)
+/obj/mecha/proc/ui_act_maint_access(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!maint_access || !in_range(src, user))
 		return
@@ -2410,27 +2456,27 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	output_maintenance_dialog(active_id_card, user)
 
 /// Requirement: the maintenance protocols are on and the securing bolts are exposed.
-/obj/mecha/proc/bolts_exposed(datum/act/op/A)
+/obj/mecha/proc/bolts_exposed(datum/act/op/A) /*returns: path*/
 	return state >= MECHA_BOLTS_SECURED ? null : MSG(req_silent)
 
 /// Requirement: somebody sits in a passenger compartment (the tracked passenger_count).
-/obj/mecha/proc/has_passengers(datum/act/op/A)
+/obj/mecha/proc/has_passengers(datum/act/op/A) /*returns: path*/
 	return passenger_count > 0 ? null : MSG(mecha_passenger/none)
 
 /// A compartment's occupancy changed: recount the passengers into the tracked mirror.
-/obj/mecha/proc/mecha_passenger_changed()
+/obj/mecha/proc/mecha_passenger_changed() as null
 	var/count = 0
 	for(var/obj/item/mecha_parts/mecha_equipment/tool/passenger/P in contents)
 		count += P.slot_occupancy(OCCUPANT_SLOT_MECHA_PASSENGER)
 	set_passenger_count(count)
 
-/obj/mecha/proc/valve_subject(datum/act/op/A)
+/obj/mecha/proc/valve_subject(datum/act/op/A) as /obj/mecha
 	return src
 
-/obj/mecha/proc/valve_default(datum/act/op/A)
+/obj/mecha/proc/valve_default(datum/act/op/A) as num
 	return internal_tank_valve
 
-/obj/mecha/proc/ui_act_set_internal_tank_valve(datum/act/op/A)
+/obj/mecha/proc/ui_act_set_internal_tank_valve(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/pressure = A.step_value("pressure")
 	if(pressure)
@@ -2438,23 +2484,23 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		to_chat(user, "The internal pressure valve has been set to [internal_tank_valve]kPa.")
 
 /// The passengers a maintenance link can pull out: occupant name -> their compartment.
-/obj/mecha/proc/passenger_choices(datum/act/op/A)
-	var/list/passengers = list()
+/obj/mecha/proc/passenger_choices(datum/act/op/A) as /list /*returns: list(text = /obj/item/mecha_parts/mecha_equipment/tool/passenger)*/
+	var/list/passengers /*: list(text = /obj/item/mecha_parts/mecha_equipment/tool/passenger) */ = list()
 	for(var/obj/item/mecha_parts/mecha_equipment/tool/passenger/P in contents)
 		if(P?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER))
 			passengers["[P?.slot_item(OCCUPANT_SLOT_MECHA_PASSENGER)]"] = P
 	return passengers
 
 /// The hatch the maintenance panel's answer names.
-/obj/mecha/proc/chosen_passenger_bay(datum/act/op/A)
-	var/list/passengers = passenger_choices(A)
+/obj/mecha/proc/chosen_passenger_bay(datum/act/op/A) as /obj/item/mecha_parts/mecha_equipment/tool/passenger
+	var/list/passengers /*: list(text = /obj/item/mecha_parts/mecha_equipment/tool/passenger) */ = passenger_choices(A)
 	return passengers[A.step_value("passenger")]
 
-/obj/mecha/proc/remove_passenger_begins(datum/act/op/A)
+/obj/mecha/proc/remove_passenger_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/mecha_parts/mecha_equipment/tool/passenger/P = chosen_passenger_bay(A)
 	return msg_text(span_notice("You begin opening the hatch on [P]..."), span_infoplain(span_bold("[A.actor]") + " begins opening the hatch on [P]..."))
 
-/obj/mecha/proc/ui_act_remove_passenger(datum/act/op/A)
+/obj/mecha/proc/ui_act_remove_passenger(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/mecha_parts/mecha_equipment/tool/passenger/P = chosen_passenger_bay(A)
 	if(!P)
@@ -2464,7 +2510,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	P.forced_out(user, passenger_occupant)
 	return OP_OK
 
-/obj/mecha/proc/ui_act_dna_lock(datum/act/op/A)
+/obj/mecha/proc/ui_act_dna_lock(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!is_pilot(user))
 		return
@@ -2475,7 +2521,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	set_dna(pilot.dna?.unique_enzymes)
 	occupant_message("You feel a prick as the needle takes your DNA sample.")
 
-/obj/mecha/proc/ui_act_reset_dna(datum/act/op/A)
+/obj/mecha/proc/ui_act_reset_dna(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(is_pilot(user))
 		set_dna(null)
@@ -2515,22 +2561,22 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 ///// Power stuff /////
 ///////////////////////
 
-/obj/mecha/proc/has_charge(amount)
+/obj/mecha/proc/has_charge(amount as num) as num
 	return (get_charge()>=amount)
 
-/obj/mecha/proc/get_charge()
+/obj/mecha/proc/get_charge() as num
 	if(energy_relay)
 		return energy_relay.dyngetcharge()
 	return dyngetcharge()
 
-/obj/mecha/proc/dyngetcharge()//returns null if no powercell, else returns cell.charge
+/obj/mecha/proc/dyngetcharge() as num//returns null if no powercell, else returns cell.charge
 	if(!src.cell) return
 	return max(0, src.cell.charge)
 
-/obj/mecha/proc/use_power(amount)
+/obj/mecha/proc/use_power(amount as num) as num
 	return dynusepower(amount)
 
-/obj/mecha/proc/dynusepower(amount)
+/obj/mecha/proc/dynusepower(amount as num) as num
 	update_cell_alerts()
 	var/obj/item/mecha_parts/component/electrical/EC = internal_components[MECH_ELECTRIC]
 
@@ -2544,7 +2590,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		return 1
 	return 0
 
-/obj/mecha/proc/give_power(amount)
+/obj/mecha/proc/give_power(amount as num) as num
 	update_cell_alerts()
 	var/obj/item/mecha_parts/component/electrical/EC = internal_components[MECH_ELECTRIC]
 
@@ -2559,7 +2605,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return 0
 
 //This is for mobs mostly.
-/obj/mecha/proc/smashed_by(datum/act/hit/generic/A)
+/obj/mecha/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	var/attack_message = A.attack_verb
@@ -2597,12 +2643,12 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 /////////////////////////////////////////
 //////// Mecha process() helpers ////////
 /////////////////////////////////////////
-/obj/mecha/proc/stop_process(process)
+/obj/mecha/proc/stop_process(process as num) as null
 	set_current_processes(current_processes & ~process)
 	if(process == MECHA_PROC_INT_TEMP)
 		set_cabin_regulating(FALSE)
 
-/obj/mecha/proc/start_process(process)
+/obj/mecha/proc/start_process(process as num) as null
 	set_current_processes(current_processes | process)
 
 /////////////
@@ -2618,7 +2664,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 		client_images_remove(occupant.client, cloaked_selfimage_of(src))
 	return ..()
 
-/obj/mecha/proc/update_cell_alerts()
+/obj/mecha/proc/update_cell_alerts() as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(occupant && cell)
 		var/cellcharge = cell.charge/cell.maxcharge
@@ -2634,7 +2680,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 			else
 				occupant.throw_alert("charge", /atom/movable/screen/alert/emptycell)
 
-/obj/mecha/proc/update_damage_alerts()
+/obj/mecha/proc/update_damage_alerts() as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	if(occupant)
 		var/integrity = get_integrity()/max_integrity*100
@@ -2666,7 +2712,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 /// The injury kind (INJURY_*) that re-creates affliction `A`, or null when it
 /// is not an injury (a disease, a lesion, a vital-system state).
-/obj/mecha/proc/mirrored_injury_kind(datum/affliction/A)
+/obj/mecha/proc/mirrored_injury_kind(datum/affliction/A) as num
 	if(!A.injury_category)
 		return null
 	if(istype(A, /datum/affliction/wound))
@@ -2694,7 +2740,7 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	return null
 
 /// Icon-state suffix for the melee-mode action button, keyed on the mecha's melee injury kind.
-/obj/mecha/proc/melee_damtype_icon()
+/obj/mecha/proc/melee_damtype_icon() as text
 	switch(melee_injury_kind)
 		if(INJURY_BURN)
 			return "fire"
@@ -2711,8 +2757,8 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 
 /// Detaches the component in `slot` (returned unowned; the caller moves or deletes it) and keeps
 /// the empty slot key, since `internal_components` keys double as the mech's slot layout.
-/obj/mecha/proc/release_component(slot)
-	var/list/slots = internal_components
+/obj/mecha/proc/release_component(slot as text) as /datum
+	var/list/slots /*: list(text = /obj/item/mecha_parts/component|null) */ = internal_components
 	. = own_take_member(src, nameof(internal_components), slot)
 	if(!islist(slots))
 		return
@@ -2721,11 +2767,11 @@ READS_AS(/obj/mecha/proc/pilot_of, OCCUPANT_KEY)
 	internal_components[slot] = null // ALLOW(ownership): re-adds the empty slot marker (a null value, no entity)
 
 /// Pure: the exosuit is on a player level (working and medical exosuits made there carry a tracking beacon).
-/obj/mecha/proc/on_player_level(datum/act/A)
+/obj/mecha/proc/on_player_level(datum/act/A) as num
 	var/turf/T = get_turf(src)
 	return T && isPlayerLevel(T.z)
 
-/obj/mecha/proc/build_internal_components()
+/obj/mecha/proc/build_internal_components() as /list /*returns: list(text|num = /obj/item|null)*/
 	return list(
 			MECH_HULL = null,
 			MECH_ACTUATOR = null,

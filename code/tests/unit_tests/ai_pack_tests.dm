@@ -45,12 +45,12 @@ CAPABILITIES(/mob/living/simple_mob/combat_ai_pack_subject)
 CAPABILITIES(/mob/living/simple_mob/combat_ai_pack_subject/focus)
 	configure(mob_rules(faction = "test_pack_focus"))
 
-/datum/unit_test/proc/pack_mob(dx, type = /mob/living/simple_mob/combat_ai_pack_subject)
+/datum/unit_test/proc/pack_mob(dx as num, type /*: path */ = /mob/living/simple_mob/combat_ai_pack_subject) as /mob/living/simple_mob
 	var/mob/living/simple_mob/S = allocate(type, ai_floor(dx))
 	STATE_SET(S, cooldowns, next_click, 0)
 	return S
 
-/datum/unit_test/proc/pack_human(dx)
+/datum/unit_test/proc/pack_human(dx as num) as /datum
 	return allocate(/mob/living/carbon/human, ai_floor(dx))
 
 /// Every brain starts in a pack of one, led by itself; a faction that forms no packs has no upkeep timer.

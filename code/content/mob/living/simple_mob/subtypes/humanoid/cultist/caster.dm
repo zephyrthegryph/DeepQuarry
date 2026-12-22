@@ -20,7 +20,7 @@
 
 /mob/living/simple_mob/humanoid/cultist/caster
 
-/mob/living/simple_mob/humanoid/cultist/caster/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/caster/on_death(gibbed as num)
 	new /obj/effect/decal/remains/human (src.loc)
 	new /obj/effect/decal/cleanable/blood/gibs (src.loc)
 	..()

@@ -386,3 +386,137 @@ pub(super) fn wall_fixture_candidates(
     result.sort_by_key(|(p, f)| (p.y, p.x, *f as u8));
     result
 }
+
+/// A DMM rectangle includes its empty aisle cells. Only furniture must avoid
+/// circulation. Blank cells can coincide with an aisle but stay unoccupied.
+pub(super) struct Interior {
+    pub id: String,
+    pub footprint: BTreeSet<Point>,
+    pub placements: Vec<AuthoredCompositionPlacement>,
+}
+
+pub(super) fn fit_interior(
+    installed: &BTreeSet<String>,
+    purpose: &str,
+    department: &str,
+    role: &str,
+    ctx: &RoomPlacementContext<'_>,
+    reserved: &BTreeSet<Point>,
+    blocked: &BTreeSet<Point>,
+    seed: u64,
+) -> Option<Interior> {
+    static AREAS: OnceLock<Vec<FragmentWire>> = OnceLock::new();
+    let areas = AREAS.get_or_init(|| {
+        serde_json::from_str(include_str!("../interiors.json"))
+            .expect("compiled station interior catalog")
+    });
+    // A mapper can specialize a whole purpose, a department or a single role.
+    let mut candidates = areas
+        .iter()
+        .filter_map(|area| {
+            if installed.contains(&area.id) {
+                return None;
+            }
+            let mut parts = area.id.split('.');
+            if parts.next()? != purpose {
+                return None;
+            }
+            let mut specificity = 0;
+            for expected in [department, role] {
+                if let Some(value) = parts.next() {
+                    if expected != value {
+                        return None;
+                    }
+                    specificity += 1;
+                }
+            }
+            if parts.next().is_some() {
+                return None;
+            }
+            Some((
+                std::cmp::Reverse(specificity),
+                hash_text(&area.id) ^ seed,
+                area,
+            ))
+        })
+        .collect::<Vec<_>>();
+    candidates.sort_by_key(|(rank, tie, _)| (*rank, *tie));
+    if candidates.is_empty() {
+        return None;
+    }
+    let mut origins: Vec<_> = ctx.tiles.iter().copied().collect();
+    origins.sort_by_key(|p| composition_hash(seed, *p));
+    for (_, _, area) in candidates {
+        for turn in 0..4 {
+            let rotation = (turn + seed % 4) % 4;
+            let (w, h) = if rotation % 2 == 0 {
+                (area.width, area.height)
+            } else {
+                (area.height, area.width)
+            };
+            for &origin in &origins {
+                let at = |x, y| Point {
+                    x: origin.x + x,
+                    y: origin.y + y,
+                };
+                if origin.x.checked_add(w).is_none()
+                    || origin.y.checked_add(h).is_none()
+                    || !ctx.tiles.contains(&at(w - 1, h - 1))
+                {
+                    continue;
+                }
+                let cells = (0..w).flat_map(|x| (0..h).map(move |y| at(x, y)));
+                if cells.clone().any(|p| {
+                    !ctx.tiles.contains(&p) || blocked.contains(&p) || ctx.doors.contains(&p)
+                }) {
+                    continue;
+                }
+                let placements = area
+                    .features
+                    .iter()
+                    .map(|f| {
+                        let (x, y) = (f.dx as u16 - 1, f.dy as u16 - 1);
+                        let p = match rotation {
+                            0 => at(x, y),
+                            1 => at(w - 1 - y, x),
+                            2 => at(w - 1 - x, h - 1 - y),
+                            _ => at(y, h - 1 - x),
+                        };
+                        if reserved.contains(&p) {
+                            return None;
+                        }
+                        Some(AuthoredCompositionPlacement {
+                            at: p,
+                            facing: face_toward(p, ctx.center),
+                            fixture_id: f.id.clone(),
+                            layer: FixtureLayer::Furniture,
+                        })
+                    })
+                    .collect::<Option<Vec<_>>>();
+                if let Some(placements) = placements {
+                    let mut walls = blocked.clone();
+                    walls.extend(
+                        placements
+                            .iter()
+                            .filter(|p| fixture_blocks_on_layer(&p.fixture_id, p.layer))
+                            .map(|p| p.at),
+                    );
+                    if !room_walkable_connected(
+                        ctx.tiles,
+                        &walls,
+                        ctx.layout.width,
+                        ctx.layout.height,
+                    ) {
+                        continue;
+                    }
+                    return Some(Interior {
+                        id: area.id.clone(),
+                        footprint: cells.collect(),
+                        placements,
+                    });
+                }
+            }
+        }
+    }
+    None
+}

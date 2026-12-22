@@ -8,7 +8,7 @@
 	layer = MOB_LAYER
 	plane = MOB_PLANE
 	var/can_pass_lying = TRUE as num
-	var/static/list/mobs_can_pass = list(
+	var/static/list/mobs_can_pass = list( //: list(path)
 		/mob/living/bot,
 		/mob/living/simple_mob/slime/xenobio,
 		/mob/living/simple_mob/animal/passive/mouse,
@@ -19,18 +19,18 @@ CAPABILITIES(/obj/structure/plasticflaps)
 	configure(obj_rules(explosion_resistance = 5))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), starts(PROC_REF(wirecutter_started)), begins(PROC_REF(wirecutter_begins)), wait(1 SECOND), then(PROC_REF(wirecutter_act_tool_done)))
 
-/obj/structure/plasticflaps/proc/wirecutter_started(datum/act/op/A)
+/obj/structure/plasticflaps/proc/wirecutter_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/plasticflaps/proc/wirecutter_begins(datum/act/op/A)
+/obj/structure/plasticflaps/proc/wirecutter_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to cut the plastic flaps.", null)
 
-/obj/structure/plasticflaps/proc/wirecutter_act_tool_done(datum/act/op/A)
+/obj/structure/plasticflaps/proc/wirecutter_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You cut the plastic flaps."))
 	replace_with(src, /obj/item/stack/material/plastic, 4)
 
-/obj/structure/plasticflaps/can_pathfinding_enter(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/structure/plasticflaps/can_pathfinding_enter(atom/movable/actor, dir as num, datum/pathfinding/search)
 	if(isliving(actor))
 		var/mob/living/L = actor
 		if(isbot(L))
@@ -53,8 +53,8 @@ CAPABILITIES(/obj/structure/plasticflaps)
 	if(istype(A, /obj/vehicle) || istype (A, /obj/mecha)) //no vehicles
 		return 0
 
-	var/mob/living/M = A
-	if(istype(M))
+	if(istype(A, /mob/living))
+		var/mob/living/M = A
 		if(M.lying && can_pass_lying)
 			return ..()
 		for(var/mob_type in mobs_can_pass)

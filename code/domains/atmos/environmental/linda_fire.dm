@@ -5,15 +5,15 @@
 #define HOTSPOT_BAND_TEMPERATURE(BAND) (1.02 ** (BAND))
 
 /// Returns reactions which will contribute to a hotspot's size.
-/proc/init_hotspot_reactions()
-	var/list/fire_reactions = list()
+/proc/init_hotspot_reactions() as /list /*returns: list(path)*/
+	var/list/fire_reactions /*: list(path) */ = list()
 	for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_GAS, REGIME_GAS))
 		if(rule.expands_hotspot)
 			fire_reactions += rule.rule_type
 
 	return fire_reactions
 
-/turf/proc/hotspot_expose(exposed_temperature, exposed_volume, soh = 0 as num)
+/turf/proc/hotspot_expose(exposed_temperature as num, exposed_volume as num, soh = 0 as num) as null
 	return
 
 /**
@@ -21,7 +21,7 @@
  * Setting the conditions for the reaction to actually happen for gasmixtures
  * is handled by the hotspot itself, specifically perform_exposure().
  */
-/turf/open/hotspot_expose(exposed_temperature, exposed_volume as num, soh)
+/turf/open/hotspot_expose(exposed_temperature as num, exposed_volume as num, soh as num)
 	if(exposed_temperature < TCMB)
 		exposed_temperature = TCMB
 		CRASH("[src].hotspot_expose() called with exposed_temperature < [TCMB]")
@@ -30,7 +30,7 @@
 	// after apply_fire_protection() was called.
 	if(fire_protection && (ELAPSED(src, fire_protection, CLOCK_WORLD) < FIRE_PROTECTION_DURATION))
 		return
-	// Flammable chem vapour on the tile (code/world/systems/chem_vapour.dm) burns when a flame is hot enough, whatever else the air holds.
+	// Flammable chem vapour on the tile (code/domains/world_model/reagents/vapour.dm) burns when a flame is hot enough, whatever else the air holds.
 	chem_vapour_ignite_at(src, exposed_temperature)
 	//If the air doesn't exist we just return false
 	if(!turf_air())
@@ -114,21 +114,21 @@ CAPABILITIES(/obj/effect/hotspot)
 REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 /// Writes the fire's temperature and moves its draw band when the temperature crosses one.
-/obj/effect/hotspot/proc/fire_temperature_to(value as num)
+/obj/effect/hotspot/proc/fire_temperature_to(value as num) as null
 	temperature = value
 	set_heat_band(HOTSPOT_TEMPERATURE_BAND(value))
 
 /// Applied at init from its constructor param (param(apply =)): the fire starts at this temperature, cold below the freon burn limit.
-/obj/effect/hotspot/proc/start_at(value)
+/obj/effect/hotspot/proc/start_at(value as num) as null
 	fire_temperature_to(value)
 	if(value <= FREON_MAXIMUM_BURN_TEMPERATURE)
 		set_cold_fire(TRUE)
 
-/obj/effect/hotspot/var/starting_volume
-/obj/effect/hotspot/var/starting_temperature
+/obj/effect/hotspot/var/starting_volume as num|null
+/obj/effect/hotspot/var/starting_temperature //: num|null
 
 /// The declared ignition job preserves group merge, exposure and facing as one ordered operation.
-/obj/effect/hotspot/proc/ignite_hotspot()
+/obj/effect/hotspot/proc/ignite_hotspot() as null
 	if(!isnull(starting_volume))
 		volume = starting_volume
 
@@ -213,10 +213,10 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 	if(reference)
 		volume = 0
-		var/list/cached_results = reference.reaction_results
+		var/list/cached_results /*: list(path = num) */ = reference.reaction_results
 		if(cached_results) // Lazy: null until a reaction fires on the mixture.
 			for (var/reaction in SSair.hotspot_reactions)
-				volume += cached_results[reaction] * FIRE_GROWTH_RATE
+				volume += num_or_null(cached_results[reaction]) * FIRE_GROWTH_RATE
 		fire_temperature_to(reference.return_temperature())
 	if(affected)
 		spent(affected) // its gas went back into the turf (assume_air() merges, it does not keep the giver): the sample's arena slot is free again
@@ -230,7 +230,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	return TRUE
 
 /// Mathematics to be used for color calculation.
-/obj/effect/hotspot/proc/gauss_lerp(x, x1, x2)
+/obj/effect/hotspot/proc/gauss_lerp(x as num, x1 as num, x2 as num) as num
 	var/b = (x1 + x2) * 0.5
 	var/c = (x2 - x1) / 6
 	return NUM_E ** -((x - b) ** 2 / (2 * c) ** 2)
@@ -295,7 +295,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
  * Also handles the dying and qdeletion of the hotspot and hotspot creations on adjacent cardinal turfs.
  * And some visual stuffs too! Colors and fainter icons for specific conditions.
  */
-/obj/effect/hotspot/proc/burn_step()
+/obj/effect/hotspot/proc/burn_step() as num
 	if(just_spawned)
 		just_spawned = FALSE
 		return
@@ -354,7 +354,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 
 	return TRUE
 
-/obj/effect/hotspot/proc/set_fire_stage(stage as text)
+/obj/effect/hotspot/proc/set_fire_stage(stage as text) as null
 	if(fire_stage == stage)
 		return
 	fire_stage = stage
@@ -365,21 +365,22 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 /obj/effect/hotspot/lifecycle_dematerialize()
 	..()
 
-/obj/effect/hotspot/on_destroy(force)
-	var/turf/open/cur_turf = loc
-	if(istype(cur_turf))
+/obj/effect/hotspot/on_destroy(force as num)
+	var/atom/current_location = loc
+	if(istype(current_location, /turf/open))
+		var/turf/open/cur_turf = current_location
 		cool_tile(cur_turf)
 	// Leaving the group retires it when we were its last hotspot (remove_from_group()). The
 	// turf's active_hotspot var lets go of us by itself (phase 2).
 	our_hot_group?.remove_from_group(src)
 	..()
 
-/obj/effect/hotspot/Crossed(atom/movable/AM, oldloc)
+/obj/effect/hotspot/Crossed(atom/movable/AM, oldloc /*: /atom */)
 	. = ..()
 	on_entered(loc, AM, oldloc)
 
 /// Something entered our turf: Crossed().
-/obj/effect/hotspot/proc/on_entered(datum/source, atom/movable/arrived, atom/old_loc, list/atom/old_locs)
+/obj/effect/hotspot/proc/on_entered(datum/source, atom/movable/arrived, atom/old_loc, list/atom/old_locs) as null
 	if(cold_fire)
 		return
 	if(isliving(arrived))
@@ -388,7 +389,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	else if(arrived.heats_in_fire())
 		arrived.couple_to_fire(loc)
 
-/obj/effect/hotspot/singularity_pull(atom/singularity, current_size)
+/obj/effect/hotspot/singularity_pull(atom/singularity, current_size as num)
 	return
 
 /datum/looping_sound/fire
@@ -414,7 +415,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/hotspot, REGISTRY_HOTSPOTS)
 	var/average_y as num|null
 	var/average_Z as num|null
 	///the range for the sound to drop off based on the size of the group
-	var/drop_off_dist
+	var/drop_off_dist as num|null
 	COOLDOWN_DECLARE(update_sound_center)
 
 CAPABILITIES(/datum/hot_group)
@@ -422,13 +423,13 @@ CAPABILITIES(/datum/hot_group)
 	owns_one(nameof(sound), /datum/looping_sound/fire)
 
 
-/datum/hot_group/proc/remove_from_group(obj/effect/hotspot/target)
+/datum/hot_group/proc/remove_from_group(obj/effect/hotspot/target) as null
 	rel_remove(src, nameof(spot_list), target)
 	if(!length(spot_list))
 		spent(src)
 		return
 
-/datum/hot_group/proc/add_to_group(obj/effect/hotspot/target)
+/datum/hot_group/proc/add_to_group(obj/effect/hotspot/target) as null
 	if(QDELETED(target))
 		return
 	rel_add(src, nameof(spot_list), target)
@@ -436,7 +437,7 @@ CAPABILITIES(/datum/hot_group)
 		update_sound()
 		COOLDOWN_START(src, update_sound_center, 5 SECONDS)
 
-/datum/hot_group/proc/merge_hot_groups(datum/hot_group/enemy_group)
+/datum/hot_group/proc/merge_hot_groups(datum/hot_group/enemy_group) as null
 	if(length(spot_list) >= tiles_limit || length(enemy_group.spot_list) >= tiles_limit)
 		return
 	var/datum/hot_group/saving_group
@@ -455,7 +456,7 @@ CAPABILITIES(/datum/hot_group)
 		update_sound()
 		COOLDOWN_START(src, update_sound_center, 5 SECONDS)
 
-/datum/hot_group/proc/update_sound()
+/datum/hot_group/proc/update_sound() as null
 	//we can draw a cross around the average middle of any globs of group, curves or hollow groups may cause issues with this
 	var/min_x = INFINITY
 	var/max_x = 0
@@ -498,10 +499,10 @@ CAPABILITIES(/datum/hot_group)
 // ---------------------------------------------------------------- the hotspot pipeline
 
 /// The run levels the burn steps in (the every() gate in CAPABILITIES(/obj/effect/hotspot)): the kernel's run level is a clock, sampled.
-/obj/effect/hotspot/proc/burn_ready(datum/act/A)
+/obj/effect/hotspot/proc/burn_ready(datum/act/A) as num
 	return !!read_once((RUNLEVEL_GAME | RUNLEVEL_POSTGAME) & (1 << (Kernel.current_runlevel - 1)))
 
 /// The every() handler: one burn step.
-/obj/effect/hotspot/proc/burn_tick(datum/act/timer/tick)
+/obj/effect/hotspot/proc/burn_tick(datum/act/timer/tick) as null
 	burn_step()
 

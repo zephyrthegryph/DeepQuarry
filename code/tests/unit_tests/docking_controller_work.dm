@@ -20,15 +20,15 @@
 	run_docking()
 	test_driver_end()
 
-/datum/unit_test/docking_controller_work/proc/run_docking()
+/datum/unit_test/docking_controller_work/proc/run_docking() as null
 	return
 
 /// The docking state of `C`'s program as its text.
-/datum/unit_test/docking_controller_work/proc/status(obj/machinery/embedded_controller/C)
+/datum/unit_test/docking_controller_work/proc/status(obj/machinery/embedded_controller/C) as text
 	return C.port.get_docking_status()
 
 /// Docks the client with the server and lets time pass until both report docked.
-/datum/unit_test/docking_controller_work/proc/dock()
+/datum/unit_test/docking_controller_work/proc/dock() as null
 	client.port.initiate_docking(server.port.id_tag)
 	test_time(30 SECONDS)
 
@@ -119,13 +119,13 @@
 	run_ports()
 	test_driver_end()
 
-/datum/unit_test/airlock_docking_ports/proc/run_ports()
+/datum/unit_test/airlock_docking_ports/proc/run_ports() as null
 	return
 
-/datum/unit_test/airlock_docking_ports/proc/status(obj/machinery/embedded_controller/C)
+/datum/unit_test/airlock_docking_ports/proc/status(obj/machinery/embedded_controller/C) as text
 	return C.port.get_docking_status()
 
-/datum/unit_test/airlock_docking_ports/proc/dock()
+/datum/unit_test/airlock_docking_ports/proc/dock() as null
 	client.port.initiate_docking("air_server")
 	test_time(60 SECONDS)
 

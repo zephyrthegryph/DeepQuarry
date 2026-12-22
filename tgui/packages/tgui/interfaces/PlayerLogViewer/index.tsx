@@ -76,7 +76,6 @@ export const PlayerLogViewer = (props) => {
                   </Stack.Item>
                   <Stack.Item>
                     <Dropdown
-                      searchInput
                       disabled={!!on_cooldown}
                       selected={view_client ? ckey : undefined}
                       options={all_clients}

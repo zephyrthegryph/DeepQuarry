@@ -9,11 +9,11 @@
 
 STATIC_ENTRY(machine_usage)
 
-/proc/machine_usage(interface_sound = null, click_volume = null, interact_offline = null, wrench_time = null, weld_time = null) as /datum/entry
+/proc/machine_usage(interface_sound = null as text, click_volume = null as num, interact_offline = null as num, wrench_time = null as num, weld_time = null as num) as /datum/entry
 	return entry_make(ENTRY_MACHINE_USAGE, null, list("interface_sound" = interface_sound, "click_volume" = click_volume, "interact_offline" = interact_offline, "wrench_time" = wrench_time, "weld_time" = weld_time))
 
 /datum/type_trait/machine_usage
-	var/interface_sound = null
+	var/interface_sound = null //: /sound|text|null
 	var/click_volume = 40 as num
 	var/interact_offline = 0 as num
 	var/wrench_time = 0 as num
@@ -40,21 +40,21 @@ READS_AS(/proc/usage_of, MACHINE_USAGE_KEY)
 	return type_trait_of(holder, ENTRY_MACHINE_USAGE)
 
 /// What a type declares (no instance): the old initial().
-/proc/usage_of_type(type) as /datum/type_trait/machine_usage
+/proc/usage_of_type(type /*: path */) as /datum/type_trait/machine_usage
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_MACHINE_USAGE)
 
-/obj/machinery/proc/set_clicksound(value)
+/obj/machinery/proc/set_clicksound(value /*: text */) as num
 	return set_trait(src, ENTRY_MACHINE_USAGE, "interface_sound", value)
 
-/obj/machinery/proc/set_clickvol(value)
+/obj/machinery/proc/set_clickvol(value as num) as num
 	return set_trait(src, ENTRY_MACHINE_USAGE, "click_volume", value)
 
-/obj/machinery/proc/set_interact_offline(value)
+/obj/machinery/proc/set_interact_offline(value /*: num */) as num
 	return set_trait(src, ENTRY_MACHINE_USAGE, "interact_offline", value)
 
-/obj/machinery/proc/set_maintenance_wrench_time(value)
+/obj/machinery/proc/set_maintenance_wrench_time(value /*: num */) as num
 	return set_trait(src, ENTRY_MACHINE_USAGE, "wrench_time", value)
 
-/obj/machinery/proc/set_maintenance_weld_time(value)
+/obj/machinery/proc/set_maintenance_weld_time(value /*: num */) as num
 	return set_trait(src, ENTRY_MACHINE_USAGE, "weld_time", value)

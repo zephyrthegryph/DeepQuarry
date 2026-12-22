@@ -18,7 +18,7 @@
 // its typed fields are not available: read the state the trigger changed, not the trigger).
 
 /// coalesce(interval): the part. The interval is a positive number of deciseconds or a PROC_REF.
-/proc/coalesce(interval, leading = FALSE as num)
+/proc/coalesce(interval as num|text, leading = FALSE as num) as /datum/entry
 	if(!(istext(interval) && length(interval)) && (!isnum(interval) || interval <= 0))
 		declare_report("coalesce(): the interval must be a positive number of deciseconds or a PROC_REF, got [isnull(interval) ? "null" : "[interval]"]")
 		return null
@@ -29,20 +29,20 @@
 	var/detached = FALSE as num
 
 /// How many coalesce windows opened, and how many triggers one absorbed (what a test and the trace read).
-GLOBAL_VAR_INIT(coalesce_windows, 0)
+GLOBAL_VAR_INIT(coalesce_windows, 0) //: num|null
 GLOBAL_COUNTER(coalesce_absorbed)
-GLOBAL_VAR_INIT(coalesce_runs, 0)
+GLOBAL_VAR_INIT(coalesce_runs, 0) //: num|null
 
 /// Set to TRUE (VV, or a test) to log mode changes, coalesce windows and standing cache invalidations with log_world().
-GLOBAL_VAR_INIT(forms_trace, FALSE)
+GLOBAL_VAR_INIT(forms_trace, FALSE) //: num|null
 
 /// Logs one line of the forms trace (GLOB.forms_trace).
-/proc/forms_trace(channel, message)
+/proc/forms_trace(channel as text, message as text) as null
 	if(GLOB.forms_trace)
 		log_world("FORMS/[channel]: [message]")
 
 /// A trigger reached a coalesce() part of hook H: open the window, or note that one is open. Called from hook_run_parts().
-/proc/coalesce_trigger(datum/hook/H, datum/act/A, datum/entry/part)
+/proc/coalesce_trigger(datum/hook/H, datum/act/A, datum/entry/part) as null
 	if(!H || (H.kind != HOOK_NOTICE && H.kind != HOOK_CHANGE))
 		declare_report("coalesce() belongs in an on_notice() or on_change() entry, not in [H ? H.kind : "an every() or a timer"]")
 		return
@@ -63,18 +63,18 @@ GLOBAL_VAR_INIT(forms_trace, FALSE)
 	forms_trace("coalesce", "window opened on [holder.type] for hook [H.serial]: [interval] ds")
 
 /// TRUE while a window of hook H is open on holder.
-/proc/coalesce_pending(datum/holder, datum/hook/H)
+/proc/coalesce_pending(datum/holder, datum/hook/H) as num
 	return after_unique_pending(holder, TYPE_PROC_REF(/datum, coalesce_window_fire), list(H))
 
 /// The window of hook H on holder is cancelled (its activation ended): the pending run never happens.
-/proc/coalesce_cancel(datum/holder, datum/hook/H)
+/proc/coalesce_cancel(datum/holder, datum/hook/H) as null
 	H.detached = TRUE
 	holder?.rx?.coalesce_held?.Remove("[H.serial]")
 	if(holder && cancel_after_unique(holder, TYPE_PROC_REF(/datum, coalesce_window_fire), list(H)))
 		forms_trace("coalesce", "window of hook [H.serial] on [holder.type] cancelled with its activation")
 
 /// The parts of a hook's entry after its coalesce() part.
-/proc/coalesce_rest(list/parts)
+/proc/coalesce_rest(list/parts /*: list(/datum/entry) */) as /list /*returns: list(/datum/entry)*/
 	. = list()
 	var/seen = FALSE
 	for(var/datum/entry/part in parts)
@@ -84,18 +84,19 @@ GLOBAL_VAR_INIT(forms_trace, FALSE)
 			seen = TRUE
 
 /// The window closed: one run of the parts after coalesce().
-/datum/proc/coalesce_window_fire(datum/hook/H)
+/datum/proc/coalesce_window_fire(datum/hook/H) as null
 	if(coalesce_is_leading(H))
 		// A leading window closes into a trailing run only when something was held inside it.
 		if(!src.rx?.coalesce_held?["[H.serial]"])
 			return
-		src.rx.coalesce_held -= "[H.serial]"
+		if(src.rx.coalesce_held)
+			src.rx.coalesce_held -= "[H.serial]"
 		if(!length(src.rx.coalesce_held))
 			src.rx.coalesce_held = null
 	coalesce_fire(src, H)
 
 /// TRUE when hook H's coalesce() part is the leading-edge form.
-/proc/coalesce_is_leading(datum/hook/H)
+/proc/coalesce_is_leading(datum/hook/H) as num
 	for(var/datum/entry/part in H.entry.children)
 		if(part.kind == ENTRY_COALESCE)
 			return !!part.args["leading"]
@@ -103,14 +104,14 @@ GLOBAL_VAR_INIT(forms_trace, FALSE)
 
 /datum/rx_state
 	/// hook serial -> TRUE: triggers a leading coalesce() window absorbed since its immediate run; its trailing run delivers them.
-	var/list/coalesce_held
+	var/list/coalesce_held //: list(text = num)
 
-/proc/coalesce_fire(datum/holder, datum/hook/H)
+/proc/coalesce_fire(datum/holder, datum/hook/H) as null
 	if(!holder || QDELETED(holder) || !H || H.detached)
 		return
 	if(H.activation && (H.activation.dead || !H.activation.runs))
 		return
-	var/list/rest = coalesce_rest(H.entry.children)
+	var/list/rest /*: list(/datum/entry) */ = coalesce_rest(H.entry.children)
 	if(!length(rest))
 		return
 	var/datum/act/notice/N = take(/datum/act/notice)
@@ -121,7 +122,7 @@ GLOBAL_VAR_INIT(forms_trace, FALSE)
 	GLOB.coalesce_runs++
 	forms_trace("coalesce", "run on [holder.type] for hook [H.serial]")
 	var/depth = GLOB.act_depth
-	GLOB.act_chain += "coalesce:[holder.type]"
+	LAZYADD(GLOB.act_chain, "coalesce:[holder.type]")
 	try
 		hook_run_parts(H, N, rest)
 	catch(var/exception/fault)

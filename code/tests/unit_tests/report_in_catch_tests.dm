@@ -3,7 +3,7 @@
 
 /datum/rx_fx/faulting
 
-/datum/rx_fx/faulting/on_watched(list/keys)
+/datum/rx_fx/faulting/on_watched(list/keys /*: list(text) */)
 	throw EXCEPTION("expected on_change handler fault")
 
 /// A throwing on_change handler does not cost the other holders in the batch, and rx_draining is not left set (which would stop every later drain in the world).

@@ -20,7 +20,7 @@
 	var/presentation as num|null
 
 /// Senses (PRESENT_*) that detect this affliction.
-/datum/affliction/proc/get_presentation()
+/datum/affliction/proc/get_presentation() as num
 	if(!isnull(presentation))
 		return presentation
 	if(!(biology & BIOLOGY_ORGANIC))
@@ -35,35 +35,35 @@
 	return PRESENT_INTERNAL | PRESENT_LAB
 
 /// Can an instrument with profile `P` detect this affliction?
-/datum/affliction/proc/perceived_by(datum/diagnostic_profile/P)
+/datum/affliction/proc/perceived_by(datum/diagnostic_profile/P) as num
 	if(!(get_presentation() & P.senses))
 		return FALSE
 	return (body ? body.biology_of(location) : biology) & P.biology
 
 /// 0..100 how bad this affliction is, for banding and urgency.
-/datum/affliction/proc/diagnostic_severity()
+/datum/affliction/proc/diagnostic_severity() as num
 	return severity
 
 /// Name a report uses for this affliction.
-/datum/affliction/proc/diagnostic_name()
+/datum/affliction/proc/diagnostic_name() as text
 	return name
 
 /// Extra advice line a hint-capable profile shows, or null.
-/datum/affliction/proc/diagnostic_hint(datum/diagnostic_profile/P)
+/datum/affliction/proc/diagnostic_hint(datum/diagnostic_profile/P) as text
 	return null
 
 /// What an instrument that only reads vitals-level signs (profile.signs: the basic health analyzer) says of this affliction when
 /// it can't image it: a coarse phrase ("shock", "suspected fracture", "organ damage (heart)"), never the name, level or lab detail.
 /// Null = no sign beyond the symptoms it presents (signs.dm).
-/datum/affliction/proc/signs_label()
+/datum/affliction/proc/signs_label() as text
 	return null
 
 /// What the naked eye sees of this affliction whatever its symptoms rolled (signs.dm), or null.
-/datum/affliction/proc/visible_sign()
+/datum/affliction/proc/visible_sign() as text
 	return null
 
 /// DIAG_FINDING_* kind of the finding this affliction produces.
-/datum/affliction/proc/finding_kind()
+/datum/affliction/proc/finding_kind() as text
 	return DIAG_FINDING_CONDITION
 
 

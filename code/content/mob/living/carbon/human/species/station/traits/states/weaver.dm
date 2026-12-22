@@ -31,12 +31,12 @@
 		revoke(owner, granted_verb(/mob/living/carbon/human/proc/enter_cocoon), src)
 	..()
 
-/datum/trait_state/weaver/proc/process_weaver_silk()
+/datum/trait_state/weaver/proc/process_weaver_silk() as null
 	if(silk_reserve < silk_max_reserve && silk_production == TRUE && nutrition_of(owner) > 100)
 		set_silk_reserve(min(silk_reserve + silk_generation_amount, silk_max_reserve))
 		owner.adjust_nutrition(-(nutrtion_per_silk*silk_generation_amount))
 
-/datum/trait_state/weaver/proc/silk_color_default(datum/act/op/A)
+/datum/trait_state/weaver/proc/silk_color_default(datum/act/op/A) as text
 	return silk_color
 
 //TGUI Weaver Panel
@@ -53,7 +53,7 @@ CAPABILITIES(/datum/trait_state/weaver)
 	op("weave_nest", ui_act("weave_nest"), needs(req(PROC_REF(weave_silk_nest)), req_conscious(), req(PROC_REF(weave_site_free))), wait(PROC_REF(weave_time)), then(PROC_REF(weave_done)))
 	op("weave_trap", ui_act("weave_trap"), needs(req(PROC_REF(weave_silk_trap)), req_conscious(), req(PROC_REF(weave_site_free))), wait(PROC_REF(weave_time)), then(PROC_REF(weave_done)))
 
-/mob/living/proc/weaver_control_panel()
+/mob/living/proc/weaver_control_panel() as num
 	set name = "Weaver Control Panel"
 	set desc = "Allows you to adjust the settings of various weaver settings!"
 
@@ -69,7 +69,7 @@ CAPABILITIES(/datum/trait_state/weaver)
 
 /// /datum/trait_state/weaver's window data.
 /datum/trait_state/weaver/ui_data(datum/act/eval/A)
-	var/data = list(
+	var/list/data = list(
 		"silk_reserve" = silk_reserve,
 		"silk_max_reserve" = silk_max_reserve,
 		"silk_color" = silk_color,
@@ -83,23 +83,23 @@ CAPABILITIES(/datum/trait_state/weaver)
 	SScharacter_setup.queue_preferences_save(user?.client?.prefs)
 	. = ..()
 
-/datum/trait_state/weaver/proc/correct_savefile_selected()
+/datum/trait_state/weaver/proc/correct_savefile_selected() as num
 	return owner.client?.prefs?.default_slot == owner.mind?.loaded_from_slot
 
 /// The colour the question was answered with becomes the silk's.
-/datum/trait_state/weaver/proc/ui_act_new_silk_color(datum/act/op/A)
-	var/datum/prompt/color/ask = A.answer
+/datum/trait_state/weaver/proc/ui_act_new_silk_color(datum/act/op/A) as num
+	var/datum/request/ask = A.answer
 	if(ask?.value)
-		set_silk_color(ask.value)
+		set_silk_color(text_or_null(ask.value))
 	SStgui.update_uis(src)
 	return FALSE
 
-/datum/trait_state/weaver/proc/ui_act_toggle_silk_production(datum/act/op/A)
+/datum/trait_state/weaver/proc/ui_act_toggle_silk_production(datum/act/op/A) as num
 	set_silk_production(!(silk_production))
 	return FALSE
 
 /// What each weave button costs in silk and makes, by op key.
-TYPE_TABLE_DECLARE(/datum/trait_state/weaver, recipes, list(
+TYPE_TABLE_DECLARE(/datum/trait_state/weaver, recipes, list( //: list(path = list(text = tuple(num, path)))
 	"weave_binding" = list(50, /obj/item/clothing/suit/weaversilk_bindings),
 	"weave_floor" = list(25, /obj/effect/weaversilk/floor),
 	"weave_wall" = list(100, /obj/effect/weaversilk/wall),
@@ -107,39 +107,39 @@ TYPE_TABLE_DECLARE(/datum/trait_state/weaver, recipes, list(
 	"weave_trap" = list(250, /obj/effect/weaversilk/trap)))
 
 /// The silk cost of the button pressed.
-/datum/trait_state/weaver/proc/weave_cost(datum/act/op/A)
-	var/list/recipe = TYPE_TABLE_GET(src, recipes)[A.oplan.key]
+/datum/trait_state/weaver/proc/weave_cost(datum/act/op/A) as num
+	var/list/recipe /*: tuple(num, path) */ = TYPE_TABLE_GET(src, recipes)[A.oplan.key]
 	return recipe[1]
 
 /// The thing the button pressed makes.
-/datum/trait_state/weaver/proc/weave_product(datum/act/op/A)
-	var/list/recipe = TYPE_TABLE_GET(src, recipes)[A.oplan.key]
+/datum/trait_state/weaver/proc/weave_product(datum/act/op/A) /*returns: path|null*/
+	var/list/recipe /*: tuple(num, path) */ = TYPE_TABLE_GET(src, recipes)[A.oplan.key]
 	return recipe[2]
 
 /// Enough silk for a weave of `cost`; one requirement proc per button so each reads a constant cost.
-/datum/trait_state/weaver/proc/weave_silk_for(cost)
+/datum/trait_state/weaver/proc/weave_silk_for(cost as num) /*returns: path*/
 	return cost <= silk_reserve ? null : /datum/msg/weaver/no_silk
 
-/datum/trait_state/weaver/proc/weave_silk_binding(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_silk_binding(datum/act/op/A) /*returns: path*/
 	return weave_silk_for(50)
 
-/datum/trait_state/weaver/proc/weave_silk_floor(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_silk_floor(datum/act/op/A) /*returns: path*/
 	return weave_silk_for(25)
 
-/datum/trait_state/weaver/proc/weave_silk_wall(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_silk_wall(datum/act/op/A) /*returns: path*/
 	return weave_silk_for(100)
 
-/datum/trait_state/weaver/proc/weave_silk_nest(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_silk_nest(datum/act/op/A) /*returns: path*/
 	return weave_silk_for(100)
 
-/datum/trait_state/weaver/proc/weave_silk_trap(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_silk_trap(datum/act/op/A) /*returns: path*/
 	return weave_silk_for(250)
 
 /// The weaver stands on a turf with none of the product on it (where they stand is fixed while a weave is open: moving ends it).
-/datum/trait_state/weaver/proc/weave_site_free(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_site_free(datum/act/op/A) /*returns: path*/
 	return read_once(weave_site_text(A))
 
-/datum/trait_state/weaver/proc/weave_site_text(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_site_text(datum/act/op/A) /*returns: path*/
 	var/mob/M = A.actor
 	if(!isturf(M?.loc))
 		return /datum/msg/weaver/no_room
@@ -152,10 +152,10 @@ MSG_DEF_SELF(weaver/no_room, span_warning("You can't weave here!"))
 MSG_DEF_SELF(weaver/already_there, span_warning("You can't create another one in the same tile here!"))
 
 /// A weave takes one second per 25 silk it costs.
-/datum/trait_state/weaver/proc/weave_time(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_time(datum/act/op/A) as num
 	return (weave_cost(A) / 25) SECONDS
 
-/datum/trait_state/weaver/proc/weave_done(datum/act/op/A)
+/datum/trait_state/weaver/proc/weave_done(datum/act/op/A) as null
 	set_silk_reserve(max(silk_reserve - weave_cost(A), 0))
 	var/product = weave_product(A)
 	var/atom/object = new product(owner.loc)

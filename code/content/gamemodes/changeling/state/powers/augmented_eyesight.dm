@@ -8,7 +8,7 @@
 	genomecost = 2
 	verbpath = /mob/proc/changeling_augmented_eyesight
 
-/mob/proc/changeling_augmented_eyesight()
+/mob/proc/changeling_augmented_eyesight() as num
 	var/datum/changeling/comp = changeling_power(5,0,100,CONSCIOUS)
 	if(!comp)
 		return 0

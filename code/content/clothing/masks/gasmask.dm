@@ -28,6 +28,15 @@ TYPE_TABLE_DECLARE(/obj/item/clothing/mask/gas, gasmask_filtered_gases, list(GAS
 			gas_filtered.adjust_gas(g, transferred)
 			air.adjust_gas(g, -transferred)
 
+	// Filter the sampled parcel once. Return rejected material at source temperature.
+	var/list/present = air.get_gases()
+	for(var/key in present)
+		if(!airborne_formula(key))
+			continue
+		var/removed = present[key] * clamp(gas_filter_strength, 0, 1)
+		gas_filtered.adjust_moles(key, removed)
+		air.adjust_moles(key, -removed)
+	heat_set(gas_filtered, air.return_temperature())
 	return gas_filtered
 
 /obj/item/clothing/mask/gas/clear
@@ -52,7 +61,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/half)
 	op("half_mask_add_hailer_item", item(/obj/item), label("Half mask add hailer item"), then(PROC_REF(half_mask_add_hailer_item)))
 
 /// Both ingredients must be releasable before fitting a hailer changes either one.
-/obj/item/clothing/mask/gas/half/proc/can_fit_hailer(mob/user, atom/target, obj/item/held)
+/obj/item/clothing/mask/gas/half/proc/can_fit_hailer(mob/user, atom/target, obj/item/held) /*returns: num|text|path|/datum/msg*/
 	if(!istype(held, /obj/item/hailer))
 		return TRUE
 	var/reason = loc?.release_refusal(src, user)
@@ -65,7 +74,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/half)
 
 /// Fit a hailer, retaining the original mask's slot and forensic evidence.
 
-/obj/item/clothing/mask/gas/half/proc/half_mask_add_hailer_item(datum/act/op/A)
+/obj/item/clothing/mask/gas/half/proc/half_mask_add_hailer_item(datum/act/op/A) as num
 	var/refusal = can_fit_hailer(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -127,7 +136,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/swat)
 
 TYPE_TABLE(/obj/item/clothing/mask/gas/swat/vox, gasmask_filtered_gases, list(GAS_O2, GAS_N2O))
 
-/obj/item/clothing/mask/gas/swat/vox/proc/feeding_port(mob/user)
+/obj/item/clothing/mask/gas/swat/vox/proc/feeding_port(mob/user) as null
 	if(user.canmove && !user.stat)
 		mask_open = !mask_open
 		if(mask_open)
@@ -145,7 +154,7 @@ CAPABILITIES(/obj/item/clothing/mask/gas/swat/vox)
 	op("vox_mask_port_self", in_hand(), label("Feeding port"), then(PROC_REF(vox_mask_port_self)))
 
 /// Old attack_self.
-/obj/item/clothing/mask/gas/swat/vox/proc/vox_mask_port_self(datum/act/op/A)
+/obj/item/clothing/mask/gas/swat/vox/proc/vox_mask_port_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	feeding_port(user)
 

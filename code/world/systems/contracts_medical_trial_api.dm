@@ -2,7 +2,7 @@
 
 /// affliction_severity_changed event: republish trial eligibility and emit
 /// the measured treatment outcome when a condition improves.
-/datum/system/contracts/proc/on_affliction_severity_changed(datum/act/notice/N)
+/datum/system/contracts/proc/on_affliction_severity_changed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/patient = N.target
 	var/datum/notice/affliction_severity_changed/event = N
@@ -34,7 +34,7 @@
 /// body_afflictions_changed event: an affliction can join or leave a body
 /// without a severity change (an organ carrying afflictions is reattached, an
 /// affliction is cured or cleared outright). Keep eligibility in step.
-/datum/system/contracts/proc/on_body_afflictions_changed(datum/act/notice/N)
+/datum/system/contracts/proc/on_body_afflictions_changed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/patient = N.target
 	var/datum/notice/body_afflictions_changed/event = N

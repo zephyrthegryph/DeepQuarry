@@ -147,8 +147,8 @@ fn a_device_edge_moves_gas_between_regions_and_conserves() {
 				rb,
 				*ra_region.summary(),
 				*rb_region.summary(),
-				*ra_region.payload(),
-				*rb_region.payload(),
+				ra_region.payload().clone(),
+				rb_region.payload().clone(),
 			)
 		};
 		let report = device::step(&flow, &mut pa, vol_a, &mut pb, vol_b, 1.0);
@@ -242,4 +242,40 @@ fn the_pipe_device_law_steps_staged_jobs_when_the_world_steps() {
 		"the pair conserves gas"
 	);
 	assert!(world.violations().is_empty(), "{:?}", world.violations());
+}
+
+#[test]
+fn custom_gases_keep_their_identity_and_energy_through_a_runtime_filter() {
+	use vg_gas::gate::{self, GasType};
+	gate::install_gases(vec![GasType::default(); vg_gas::cell::N]);
+	let contaminants = gate::register_filter_with_flags(Vec::new(), false, 16).unwrap();
+	for i in 0..64 {
+		let gas = GasType {
+			id: format!("sample.{i}").into(),
+			flags: if i == 63 { 16 } else { 0 },
+			molar_mass: 0.05,
+			..GasType::default()
+		};
+		gate::register_substance(gas, 80.0).unwrap();
+	}
+	let last = gate::gas_count() - 1;
+	let mut input = gas(5.0, 300.0);
+	input.moles[last] = 4.0;
+	input.moles[last - 1] = 2.0;
+	input.energy += 6.0 * 80.0 * 300.0;
+	let before = input.energy;
+	assert_eq!(input.masked_total(contaminants), 4.0);
+	let filter = gate::register_filter(vec![last - 1], true).unwrap();
+	assert_eq!(input.masked_total(filter), 9.0);
+	let mut output = PipeGas::default();
+	input.transfer_masked(&mut output, contaminants, 3.0);
+	assert_eq!(input.temperature_now(), 300.0);
+	assert_eq!(output.temperature_now(), 300.0);
+	assert_eq!(input.energy + output.energy, before);
+	assert_eq!(output.moles[last], 3.0);
+	assert_eq!(input.moles[last - 1], 2.0);
+	assert_eq!(
+		PipeGas::from_amounts(&output.amounts(), 300.0).moles[last],
+		3.0
+	);
 }

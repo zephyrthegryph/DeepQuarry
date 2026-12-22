@@ -29,7 +29,7 @@
 
 /datum/balance_scenario
 	/// Scenario name used in results and on the command line. Types without an id are abstract.
-	var/id
+	var/id //: text|null
 	var/description = ""
 	/// Flat results: key -> number, or null for "never within the cap".
 	var/list/results
@@ -42,67 +42,67 @@
 	/// Everything this scenario spawned, deleted by cleanup().
 	var/list/spawned
 
-/datum/balance_scenario/on_destroy(force) // the scenario owns what it spawned; cleanup() removes it.
+/datum/balance_scenario/on_destroy(force as num) // the scenario owns what it spawned; cleanup() removes it.
 	cleanup()
 	..()
 
 /// The scenario body.
-/datum/balance_scenario/proc/Run()
+/datum/balance_scenario/proc/Run() as null
 	return
 
 /// Every key Run() records, built from the scenario's tables.
-/datum/balance_scenario/proc/expected_keys()
+/datum/balance_scenario/proc/expected_keys() as /list
 	return list()
 
 /// expected_keys() of each scenario type, built once. A scenario whose keys are a fixed list
 /// overrides the table directly.
 TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys())
 
-/datum/balance_scenario/proc/record(key, value, unit = "")
+/datum/balance_scenario/proc/record(key as text, value as num, unit = "" as text) as null
 	if(isnum(value))
 		value = round(value, 0.01)
 	LAZYSET(results, key, value)
 	if(unit)
 		LAZYSET(units, key, unit)
 
-/datum/balance_scenario/proc/note(text)
+/datum/balance_scenario/proc/note(text as text) as null
 	LAZYADD(notes, text)
 	log_test("BALANCE [id]: [text]")
 
 /// Spawns `type` at the scenario site and tracks it for cleanup.
-/datum/balance_scenario/proc/spawn_thing(type)
+/datum/balance_scenario/proc/spawn_thing(type /*: path */) as /atom/movable
 	var/atom/movable/thing = new type(site)
 	rel_add(src, nameof(spawned), thing)
 	return thing
 
 /// Deletes everything the scenario spawned (between trials and at the end).
-/datum/balance_scenario/proc/cleanup()
+/datum/balance_scenario/proc/cleanup() as null
 	own_clear(src, nameof(spawned), OWN_DELETE)
 
 /// Starts a trial: fresh RNG seed, nothing left over from the previous trial.
-/datum/balance_scenario/proc/begin_trial()
+/datum/balance_scenario/proc/begin_trial() as null
 	cleanup()
 	rand_seed(BALANCE_SEED)
 
 /// Down: unconscious or worse (or deleted, which some bodies do on death).
-/datum/balance_scenario/proc/is_down(mob/living/L)
+/datum/balance_scenario/proc/is_down(mob/living/L) as num
 	return QDELETED(L) || L.stat != CONSCIOUS
 
-/datum/balance_scenario/proc/is_dead(mob/living/L)
+/datum/balance_scenario/proc/is_dead(mob/living/L) as num
 	return QDELETED(L) || L.stat == DEAD
 
 /// One Life frame (one LIFE_CYCLE of the life pipeline), run now.
-/datum/balance_scenario/proc/live(mob/living/L)
+/datum/balance_scenario/proc/live(mob/living/L) as null
 	if(!QDELETED(L))
 		seq_run_frame_now(L, /datum/sequence/life)
 
 /// A human's blood as a fraction of its blood capacity, or null.
-/datum/balance_scenario/proc/blood_fraction(mob/living/carbon/human/H)
+/datum/balance_scenario/proc/blood_fraction(mob/living/carbon/human/H) as num
 	if(QDELETED(H) || !H.vessel || !H.blood_capacity())
 		return null
 	return H.vessel.get_reagent_amount(REAGENT_ID_BLOOD) / H.blood_capacity()
 
-/datum/balance_scenario/proc/brain_of(mob/living/carbon/human/H)
+/datum/balance_scenario/proc/brain_of(mob/living/carbon/human/H) as /obj/item/organ
 	RETURN_TYPE(/obj/item/organ/internal/brain)
 	if(QDELETED(H))
 		return null
@@ -110,7 +110,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys
 
 /// Everything wrong with a mob, as one number: injury load in every category
 /// plus oxygen debt. Digestion may land as any of them.
-/datum/balance_scenario/proc/total_injury(mob/living/L)
+/datum/balance_scenario/proc/total_injury(mob/living/L) as num
 	. = 0
 	if(QDELETED(L))
 		return
@@ -119,7 +119,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys
 	. += L.oxygen_debt()
 
 /// A floor with breathable air for test mobs, or null.
-/proc/balance_harness_site()
+/proc/balance_harness_site() as /turf/simulated/floor
 	for(var/turf/simulated/floor/T in world)
 		var/datum/gas_mixture/air = T.return_air()
 		if(!air)
@@ -130,14 +130,14 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys
 	return null
 
 /// Every scenario id, in run order.
-/proc/balance_scenario_ids()
+/proc/balance_scenario_ids() as /list
 	var/list/ids = list()
 	for(var/datum/balance_scenario/path as anything in subtypesof(/datum/balance_scenario))
 		if(initial(path.id))
 			ids += initial(path.id)
 	return ids
 
-/proc/balance_scenario_type(scenario_id)
+/proc/balance_scenario_type(scenario_id) as /datum/balance_scenario
 	for(var/datum/balance_scenario/path as anything in subtypesof(/datum/balance_scenario))
 		if(initial(path.id) == scenario_id)
 			return path
@@ -146,7 +146,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario, balance_expected_keys, expected_keys
 /// Runs the scenarios named in `requested` (all of them when empty), writes
 /// BALANCE_RESULTS_FILE and returns the document. Each scenario reports its
 /// status, runtimes, duration, results, units, notes and any missing keys.
-/proc/run_balance_harness(list/requested, turf/site)
+/proc/run_balance_harness(list/requested, turf/site) as /list
 	if(!length(requested))
 		requested = balance_scenario_ids()
 	site ||= balance_harness_site()

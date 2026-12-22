@@ -30,14 +30,14 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	ref_one(nameof(registered_user), /mob)
 
 // the card's registered user is unset.
-/obj/item/card/id/syndicate/on_destroy(force)
+/obj/item/card/id/syndicate/on_destroy(force as num)
 	unset_registered_user(registered_user())
 	..()
 
 /obj/item/card/id/syndicate/prevent_tracking()
 	return electronic_warfare
 
-/obj/item/card/id/syndicate/afterattack(obj/item/O as obj, mob/user as mob, proximity)
+/obj/item/card/id/syndicate/afterattack(obj/item/O as obj, mob/user as mob, proximity as num)
 	if(!proximity) return
 	if(istype(O, /obj/item/card/id))
 		var/obj/item/card/id/I = O
@@ -60,15 +60,15 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	return card.registered_user() == answerer ? null : "not the owner"
 
 /// The card has no registered user yet.
-/obj/item/card/id/syndicate/proc/agent_card_unregistered(datum/act/op/A)
+/obj/item/card/id/syndicate/proc/agent_card_unregistered(datum/act/op/A) as num
 	return !registered_user()
 
 /// The actor is the card's registered user.
-/obj/item/card/id/syndicate/proc/agent_card_owned(datum/act/op/A)
+/obj/item/card/id/syndicate/proc/agent_card_owned(datum/act/op/A) as num
 	return registered_user() == A.actor
 
 /// Old attack_self: the card registers its first user.
-/obj/item/card/id/syndicate/proc/agent_card_register(datum/act/op/A)
+/obj/item/card/id/syndicate/proc/agent_card_register(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// We use the fact that registered_name is not unset should the owner be vaporized, to ensure the id doesn't magically become unlocked.
 	if(!registered_user() && register_user(user))
@@ -76,9 +76,9 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	return OP_OK
 
 /// Old attack_self: the registered user edits or shows the card.
-/obj/item/card/id/syndicate/proc/interaction_agent_card(datum/act/op/A)
+/obj/item/card/id/syndicate/proc/interaction_agent_card(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer || registered_user() != user)
 		return OP_OK
 	switch(answer.value)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 			show_id_card(user)
 	return OP_OK
 
-/obj/item/card/id/syndicate/proc/register_user(mob/user)
+/obj/item/card/id/syndicate/proc/register_user(mob/user) as num
 	if(!istype(user) || user == registered_user())
 		return FALSE
 	unset_registered_user()
@@ -97,23 +97,23 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 	user.register(OBSERVER_EVENT_DESTROY, src, /obj/item/card/id/syndicate/proc/unset_registered_user)
 	return TRUE
 
-/obj/item/card/id/syndicate/proc/unset_registered_user(mob/user)
+/obj/item/card/id/syndicate/proc/unset_registered_user(mob/user) as null
 	if(!registered_user() || (user && user != registered_user()))
 		return
 	registered_user().unregister(OBSERVER_EVENT_DESTROY, src)
 	rel_clear(src, nameof(registered_user))
 
-/proc/id_card_states()
+/proc/id_card_states() as /list /*returns: list(/datum/card_state)*/
 	if(!GLOB.id_card_states)
 		GLOB.id_card_states = list()
-		for(var/path in typesof(/obj/item/card/id))
+		for(var/path /*: path /obj/item/card/id */ in typesof(/obj/item/card/id))
 			var/obj/item/card/id/ID = new path()
 			var/datum/card_state/CS = new()
 			CS.icon_state = initial(ID.icon_state)
 			CS.item_state = initial(ID.item_state)
 			CS.sprite_stack = ID.initial_sprite_stack
 			CS.name = initial(ID.name)
-			GLOB.id_card_states += CS
+			LAZYADD(GLOB.id_card_states, CS)
 		GLOB.id_card_states = dd_sortedObjectList(GLOB.id_card_states)
 
 	return GLOB.id_card_states
@@ -121,10 +121,10 @@ CAPABILITIES(/obj/item/card/id/syndicate)
 /// A prototype made once at world setup and shared, never deleted in a round: a reference to one cannot pin a deleted object (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/card_state)
 /datum/card_state
-	var/name
-	var/icon_state
-	var/item_state
-	var/sprite_stack
+	var/name as text|null
+	var/icon_state as text|null
+	var/item_state //: text|null
+	var/sprite_stack //: list(text)|null
 
 /datum/card_state/dd_SortValue()
 	return name

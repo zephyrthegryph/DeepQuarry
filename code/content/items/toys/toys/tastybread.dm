@@ -1,7 +1,7 @@
 /obj/item/reagent_containers/food/snacks/tastybread
 	var/toasted = FALSE as num
 
-/obj/item/reagent_containers/food/snacks/tastybread/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/reagent_containers/food/snacks/tastybread/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(istype(A, /obj/item/toy/plushie/ipc) && !toasted)
 		toasted = TRUE
 		set_icon('icons/obj/toy.dmi')

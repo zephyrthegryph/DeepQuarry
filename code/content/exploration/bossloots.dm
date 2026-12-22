@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/melee/jellyfishwhip)
 	configure(item_worn(slots = SLOT_BELT))
 	configure(item_combat(sharp = FALSE, edge = FALSE, force = 28, armor_penetration = 50))
 
-/obj/item/melee/jellyfishwhip/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/jellyfishwhip/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(stance == I_HURT) //Healy mode
 		. = ..()
 		target.injure(INJURY_BURN, 10, hit_zone, src)
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/melee/jellyfishwhip)
 		. = ..()
 		target.apply_body_effect(/datum/body_effect/hivebot_weaken, 20)
 
-/obj/item/cell/slime/jellyfish/get_mechanics_info(list/additional_information)
+/obj/item/cell/slime/jellyfish/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This 'cell' holds a max charge of 10k and self recharges over time.") + additional_information)
 
 /obj/item/cell/slime/jellyfish //Less max charge then slime but faster recharge
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/melee/jellyfishwhip)
 //E sword has 30 damage, 50 AP, and 65% projectile block
 //Midnightblade has less AP, and less projectile block chance
 //In exchange it has special charatisics on melee hits, and higher melee block
-/obj/item/melee/energy/tyr_sabre/get_mechanics_info(list/additional_information)
+/obj/item/melee/energy/tyr_sabre/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Grab attacks weaken the target's healing, Disarm attacks weaken the target's melee potential, \
 	and combat-mode attacks have a 2% chance to deal guaranteed massive damage.") + additional_information)
 
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/melee/jellyfishwhip)
 CAPABILITIES(/obj/item/melee/energy/tyr_sabre)
 	configure(item_worn(slots = SLOT_BELT | SLOT_BACK))
 
-/obj/item/melee/energy/tyr_sabre/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/energy/tyr_sabre/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(stance == I_GRAB) //Anti-Heal mode
 		. = ..()
 		if(active)

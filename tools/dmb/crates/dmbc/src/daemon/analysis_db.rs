@@ -77,7 +77,6 @@ struct Params {
 /// One project root's database and what the watcher last proved for it.
 struct Root {
     db: Db,
-    token: Option<crate::fs_watch::WatchToken>,
     /// The `TREE` revision: bumped on every relevant change.
     revision: u64,
     /// Reports by the revision they were made at, newest last (the base of "what changed since revision N").
@@ -304,6 +303,29 @@ fn relevant(root_key: &str, key: &str, subtree: bool) -> bool {
     !rel.split('\\').any(|c| c == "target" || c == "node_modules")
 }
 
+/// One source clock for generation, analysis and compilation. Never hold
+/// the analyzer query database while waiting to sample the compiler clock.
+/// A dropped journal or uncovered checkout forces a new revision.
+pub fn checkout_revision(root: &Path) -> (u64, Option<crate::fs_watch::WatchToken>) {
+    use crate::fs_watch;
+    type Cursor = (u64, Option<fs_watch::WatchToken>);
+    static CLOCKS: std::sync::OnceLock<Mutex<HashMap<String, Cursor>>> = std::sync::OnceLock::new();
+    fs_watch::arm(root);
+    fs_watch::sync(root);
+    let key = fs_watch::watch_key(root);
+    let mut clocks = CLOCKS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let (rev, prior) = clocks.entry(key.clone().unwrap_or_else(|| root.display().to_string())).or_default();
+    let now = fs_watch::token().filter(|_| fs_watch::covered(root));
+    let quiet = match (*prior, now, key) {
+        (Some(a), Some(b), Some(k)) => fs_watch::changed_entries_since(a,b)
+            .is_some_and(|changes| !changes.iter().any(|(name, tree)| relevant(&k, name, *tree))),
+        _ => false,
+    };
+    if !quiet || *rev == 0 { *rev += 1; }
+    *prior = now;
+    (*rev, now)
+}
+
 struct Roots {
     roots: HashMap<PathBuf, Root>,
 }
@@ -332,24 +354,15 @@ pub(super) fn answer(
     let entry = all.roots.entry(root.to_path_buf()).or_insert_with(|| {
         let db = Db::new();
         define(&db, Arc::clone(current()));
-        Root { db, token: None, revision: 0, history: VecDeque::new() }
+        Root { db, revision: 0, history: VecDeque::new() }
     });
-    // Order this request after every write under the root, then ask the watcher what changed since the last request.
-    crate::fs_watch::arm(root);
-    crate::fs_watch::sync(root);
-    let now = crate::fs_watch::token();
+    let (revision, now) = checkout_revision(root);
     let root_key = crate::fs_watch::watch_key(root);
-    let covered = crate::fs_watch::covered(root);
-    let changed: Option<usize> = match (entry.token, now, &root_key) {
-        (Some(since), Some(now), Some(rk)) if covered => crate::fs_watch::changed_entries_since(since, now)
-            .map(|entries| entries.iter().filter(|(k, subtree)| relevant(rk, k, *subtree)).count()),
-        _ => None,
-    };
-    if changed != Some(0) || entry.revision == 0 {
-        entry.revision += 1;
-        entry.db.set_input(Key::new(TREE, 0), entry.revision, entry.revision as Hash);
+    let first_query = entry.revision == 0;
+    if entry.revision != revision {
+        entry.revision = revision;
+        entry.db.set_input(Key::new(TREE, 0), revision, revision as Hash);
     }
-    entry.token = if covered { now } else { None };
     let mut sorted: Vec<(&String, &String)> = env.iter().collect();
     sorted.sort();
     let env_hash = h(format!("{sorted:?}").as_bytes());
@@ -358,7 +371,7 @@ pub(super) fn answer(
     let key = answer_key(&argv, &cwd);
     let before = entry.db.stats(ANSWER).computed;
     let (argv_kept, cwd_kept) = (argv.clone(), cwd.clone());
-    let params: Value = Arc::new(Params { root: root.to_path_buf(), argv, env, cwd, fresh: entry.revision == 1 });
+    let params: Value = Arc::new(Params { root: root.to_path_buf(), argv, env, cwd, fresh: first_query });
     let got = entry.db.get::<Answer>(key, params);
     let computed = entry.db.stats(ANSWER).computed > before;
     let answer = match got {

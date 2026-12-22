@@ -124,3 +124,22 @@
 	TEST_ASSERT_EQUAL(D.GetStrucEnzymes(), first_se, "check_integrity() should be idempotent for SE once ready")
 
 	qdel(D)
+
+/// A full reset must publish complete arrays and leave the previous snapshot intact.
+/datum/unit_test/dna_reset_blocks/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/datum/dna/D = H.dna
+	D.SetUIValue(DNA_UI_HAIR_R, 0)
+	D.SetSEValue(1, 4095)
+	var/list/old_ui = D.UI
+	var/list/old_se = D.SE
+	H.looks.set_hair_color(rgb(200, 40, 90))
+	D.ready_dna(H)
+	TEST_ASSERT_EQUAL(old_ui[DNA_UI_HAIR_R], 0, "UI snapshot survived reset")
+	TEST_ASSERT_EQUAL(old_se[1], 4095, "SE snapshot survived reset")
+	TEST_ASSERT_EQUAL(D.GetUIColour(DNA_UI_HAIR_R), rgb(200, 40, 90), "identity includes the chosen hair colour")
+	TEST_ASSERT_EQUAL(length(D.UI), DNA_UI_LENGTH, "complete identity")
+	TEST_ASSERT_EQUAL(length(D.SE), DNA_SE_LENGTH, "complete structural blocks")
+	for(var/i in 1 to DNA_SE_LENGTH)
+		var/value = D.GetSEValue(i)
+		TEST_ASSERT(value >= 1 && value <= 1024, "initial structural block [i] in range")

@@ -13,7 +13,7 @@
 // Categories not listed here fall to the end in alphabetical order. Names must match the
 // `category` field tag_pref writes onto singletons (see _pref_metadata.dm). The tabs a
 // player opens on every new character come first (Identity, Looks, Loadout, Jobs).
-GLOBAL_LIST_INIT(category_order, list(
+GLOBAL_LIST_INIT(category_order, list( //: list(text)
 	"identity",
 	"appearance",
 	"loadout",
@@ -26,7 +26,7 @@ GLOBAL_LIST_INIT(category_order, list(
 ))
 
 /// Tabs the window does not offer for now. Their prefs, editors and saved data are untouched: removing a name here brings the tab back.
-GLOBAL_LIST_INIT(character_hidden_categories, list(
+GLOBAL_LIST_INIT(character_hidden_categories, list( //: list(text)
 	"mind_body",
 ))
 
@@ -42,7 +42,7 @@ GLOBAL_LIST_INIT(character_hidden_categories, list(
 //            at all. Pref names + a slim flavor block is all that matters.
 //   - human: drop the chassis group (cyborg-only).
 
-GLOBAL_LIST_INIT(robot_mode_hidden_categories, list(
+GLOBAL_LIST_INIT(robot_mode_hidden_categories, list( //: list(text)
 	"mind_body",
 	"loadout",
 	"traits",
@@ -50,7 +50,7 @@ GLOBAL_LIST_INIT(robot_mode_hidden_categories, list(
 	"occupation",  // Cyborg job is auto-set when picking Robot species; no need to surface the job priority editor.
 ))
 
-GLOBAL_LIST_INIT(robot_mode_hidden_groups, list(
+GLOBAL_LIST_INIT(robot_mode_hidden_groups, list( //: list(text)
 	"size",     // was the size_voice tab, hidden for cyborgs; now Identity sections
 	"voice",
 	"hair",
@@ -69,19 +69,19 @@ GLOBAL_LIST_INIT(robot_mode_hidden_groups, list(
 	"demographics",  // Age / bday is meaningless for cyborgs.
 	"background",    // Birthplace, citizenship, religion etc. don't apply to a cyborg in chargen.
 	"records",       // Medical/security records are for organic chars.
-	"directory",     // Vore directory ad / sexuality tags — out-of-character for a chassis pick.
+	"directory",     // Directory tags — out-of-character for a chassis pick.
 	"roleplay",      // Ignore-shoes RP flavor that doesn't apply to a fresh cyborg.
 	// flavor group stays visible — FlavorTextEditor switches to robot flavor inputs in robot mode.
 ))
 
-GLOBAL_LIST_INIT(robot_mode_hidden_pref_keys, list(
+GLOBAL_LIST_INIT(robot_mode_hidden_pref_keys, list( //: list(text = num)
 	"skin_color"     = TRUE,
 	"eyes_color"     = TRUE,
 	"digitigrade"    = TRUE,
 ))
 
 // pAI: holopad with no body. Strip everything physical and most stat configuration.
-GLOBAL_LIST_INIT(pai_mode_hidden_categories, list(
+GLOBAL_LIST_INIT(pai_mode_hidden_categories, list( //: list(text)
 	"appearance",
 	"bellies",  // A pAI card has no body to hold bellies.
 	"mind_body",
@@ -90,7 +90,7 @@ GLOBAL_LIST_INIT(pai_mode_hidden_categories, list(
 	"occupation",
 ))
 
-GLOBAL_LIST_INIT(pai_mode_hidden_groups, list(
+GLOBAL_LIST_INIT(pai_mode_hidden_groups, list( //: list(text)
 	"size",     // was the size_voice tab, hidden for pAIs; now Identity sections
 	"voice",
 	"chassis",
@@ -116,13 +116,13 @@ GLOBAL_LIST_INIT(pai_mode_hidden_groups, list(
 	"roleplay",      // RP flavor tied to physical bodies.
 ))
 
-GLOBAL_LIST_INIT(pai_mode_hidden_pref_keys, list(
+GLOBAL_LIST_INIT(pai_mode_hidden_pref_keys, list( //: list(text = num)
 	"skin_color"     = TRUE,
 	"eyes_color"     = TRUE,
 	"digitigrade"    = TRUE,
 ))
 
-GLOBAL_LIST_INIT(human_mode_hidden_groups, list(
+GLOBAL_LIST_INIT(human_mode_hidden_groups, list( //: list(text)
 	"chassis",  // Cyborg chassis editor — humans don't have one.
 	"borg",     // Borg petting — only a cyborg character has it.
 	"pai",      // pAI card config — humans aren't pAIs.
@@ -130,12 +130,12 @@ GLOBAL_LIST_INIT(human_mode_hidden_groups, list(
 
 // Nothing pref-level is hidden in human mode at the moment — the chassis
 // group filter (above) already takes care of the cyborg-only editor.
-GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
+GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list( //: list(text)
 ))
 
 /// TRUE when the play mode takes this category, group or preference key off the pages ("pai": everything physical; "robot": the
 /// organic body; "human": the chassis and pAI card). One predicate for the pages and the tab index, so they cannot disagree.
-/proc/character_mode_hides(play_mode, category, group, savefile_key)
+/proc/character_mode_hides(play_mode as text, category as text, group as text, savefile_key as text) as num|text
 	switch(play_mode)
 		if("pai")
 			return (category in GLOB.pai_mode_hidden_categories) || (group && (group in GLOB.pai_mode_hidden_groups)) || (savefile_key && GLOB.pai_mode_hidden_pref_keys[savefile_key])
@@ -145,7 +145,7 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 
 /// The page category `pref` shows on for this player, or null when it has no widget on any page: not a character setting, hidden (for
 /// this player: a Shadekin flicker setting without a Shadekin species), managed state, a tab not offered, or gated off by the play mode.
-/proc/character_pref_page_category(datum/preference/pref, datum/preferences/prefs, play_mode)
+/proc/character_pref_page_category(datum/preference/pref, datum/preferences/prefs, play_mode as text) as text
 	if(pref.savefile_identifier != PREFERENCE_CHARACTER)
 		return null
 	if(pref.get_widget(prefs) == PREF_WIDGET_HIDDEN)
@@ -159,7 +159,7 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 	return cat
 
 /// TRUE when `editor` is on a page in this play mode. The species picker always is: it is the way back from robot or pAI mode.
-/proc/character_editor_shown(datum/preference_editor/editor, play_mode)
+/proc/character_editor_shown(datum/preference_editor/editor, play_mode) as num
 	if(editor.hidden || (editor.category in GLOB.character_hidden_categories))
 		return FALSE
 	if(editor.key == "species_picker")
@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 
 /// The tabs of the character setup for this play mode (and this player's settings, when `prefs` is given): exactly the categories the page
 /// builder returns a visible item for, in tab order. Without prefs the answer is cached per mode (the player-free view the tests read).
-/proc/character_category_index(play_mode, datum/preferences/prefs)
+/proc/character_category_index(play_mode as text, datum/preferences/prefs) as /list /*returns: list(null|text)*/
 	var/static/list/index_by_mode = list()
 	if(!prefs && islist(index_by_mode[play_mode]))
 		var/list/cached_index = index_by_mode[play_mode]
@@ -188,9 +188,9 @@ GLOBAL_LIST_INIT(human_mode_hidden_pref_keys, list(
 // cache when a structural pref flips — species changes used to invalidate
 // every catalog (markings + hair + trait + mind_body + loadout, ~2s rebuild
 // total) when only loadout actually depended on species.
-GLOBAL_LIST_INIT(editor_static_invalidators_by_key, build_editor_static_invalidator_index())
+GLOBAL_LIST_INIT(editor_static_invalidators_by_key, build_editor_static_invalidator_index()) //: list(text = list(/datum/preference_editor))
 
-/proc/build_editor_static_invalidator_index()
+/proc/build_editor_static_invalidator_index() as /list /*returns: list(text = list(/datum/preference_editor))*/
 	. = list()
 	// Globals initialise in compile order and this file comes first: the index was built from a null list, so it stayed empty and a change never invalidated an editor.
 	if(!GLOB.preference_editors)
@@ -201,56 +201,56 @@ GLOBAL_LIST_INIT(editor_static_invalidators_by_key, build_editor_static_invalida
 		for(var/k in editor.static_invalidator_keys)
 			LAZYADD(.[k], editor)
 
-/// Groups shown as one section: gating still reads the real group (robots and pAIs lose demographics, not the name), the page shows the merged one.
-GLOBAL_LIST_INIT(group_display_merge, list("gender" = "name", "demographics" = "name"))
+/// Groups sharing one section in the editor: gating still reads the real group (robots and pAIs lose demographics, not the name), the page shows the merged one.
+GLOBAL_LIST_INIT(group_display_merge, list("gender" = "name", "demographics" = "name", "spawn" = "name", "taste_smell" = "speech_verbs")) //: list(text = text)
 
 // Explicit per-category group order. Groups within a category render in
 // this order in the React grid; groups not listed fall to the end alphabetically.
 // Without this, group order followed first-encounter of GLOB.preference_entries
 // which is type-registration order (not file order), so "Name" wasn't reliably
 // first in Identity even though the metadata file lists it first.
-GLOBAL_LIST_INIT(group_order, list(
-	"identity"    = list("name", "species", "chassis", "pai", "spawn", "blood", "language", "background", "speech_verbs", "voice", "size", "flavor", "taste_smell", "directory", "records", "ooc_notes"),
+GLOBAL_LIST_INIT(group_order, list( //: list(text = list(text))
+	"identity"    = list("name", "species", "blood", "chassis", "pai", "language", "background", "speech_verbs", "voice", "size", "flavor", "records", "ooc_notes", "directory"),
 	"appearance"  = list("palette", "body", "hair", "ears", "tail", "wings", "markings", "organs", "shadekin", "preview"),
 	"loadout"     = list("gear", "sensors", "nif"), // the slots (the loadout editor), then the suit sensors, then the NIF
 	"preferences" = list("", "backup"),
 ))
 
-/datum/preference_middleware/character_setup/proc/build_category_structure(category_filter, include_details = TRUE)
+/datum/preference_middleware/character_setup/proc/build_category_structure(category_filter as text, include_details = TRUE as num) as /list /*returns: list(record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))))*/
 	return character_category_structure(preferences(), preferences().read_preference(/datum/preference/text/human/play_mode) || "human", category_filter, include_details)
 
 /// The character setup pages: each category has groups, each group widget items (auto-rendered) and editor items (a registered editor).
 /// What is on a page is decided by character_pref_page_category() and character_editor_shown(), the same predicates the tab index is
 /// built from (character_category_index()), so a listed tab always has a page. `prefs` may be null (the player-free view).
-/proc/character_category_structure(datum/preferences/prefs, play_mode, category_filter, include_details = TRUE)
-	var/list/categories_data = list()
-	var/list/categories_by_name = list() // name -> categories_data entry, for ordering
+/proc/character_category_structure(datum/preferences/prefs, play_mode as text, category_filter as text, include_details = TRUE as num) as /list /*returns: list(record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))))*/
+	var/list/categories_data /*: list(record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null)))) */ = list()
+	var/list/categories_by_name /*: list(text = record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null)))) */ = list() // name -> categories_data entry, for ordering
 
 	for(var/pref_type in GLOB.preference_entries)
 		var/datum/preference/pref = GLOB.preference_entries[pref_type]
-		var/cat = character_pref_page_category(pref, prefs, play_mode)
-		if(!cat)
+		var/category_name = character_pref_page_category(pref, prefs, play_mode)
+		if(!category_name)
 			continue
-		if(category_filter && cat != category_filter)
+		if(category_filter && category_name != category_filter)
 			continue
 		var/widget_hint = pref.get_widget(prefs)
-		var/grp = pref.get_group(prefs) || ""
+		var/group_name = pref.get_group(prefs) || ""
 
-		var/list/category_entry = categories_by_name[cat]
+		var/list/category_entry /*: record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))) */ = categories_by_name[category_name]
 		if(!category_entry)
-			category_entry = list("category" = cat, "groups" = list())
-			categories_by_name[cat] = category_entry
+			category_entry = list("category" = category_name, "groups" = list())
+			categories_by_name[category_name] = category_entry
 			categories_data += list(category_entry)
 
-		grp = GLOB.group_display_merge[grp] || grp
+		group_name = GLOB.group_display_merge[group_name] || group_name
 		var/list/groups = category_entry["groups"]
 		var/list/group_entry
 		for(var/list/g as anything in groups)
-			if(g["group"] == grp)
+			if(g["group"] == group_name)
 				group_entry = g
 				break
 		if(!group_entry)
-			group_entry = list("group" = grp, "items" = list())
+			group_entry = list("group" = group_name, "items" = list())
 			groups += list(group_entry)
 
 		var/list/widget_payload = list(
@@ -276,7 +276,7 @@ GLOBAL_LIST_INIT(group_order, list(
 			continue
 		if(category_filter && editor.category != category_filter)
 			continue
-		var/list/category_entry = categories_by_name[editor.category]
+		var/list/category_entry /*: record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))) */ = categories_by_name[editor.category]
 		if(!category_entry)
 			category_entry = list("category" = editor.category, "groups" = list())
 			categories_by_name[editor.category] = category_entry
@@ -303,10 +303,10 @@ GLOBAL_LIST_INIT(group_order, list(
 	// drop categories whose only contents are empty groups (every pref/editor is
 	// HIDDEN or the category had only hidden composite items). Prevents the top tabs from
 	// rendering "Occupation" / "Persistence" buttons that open to a blank page.
-	var/list/non_empty = list()
-	for(var/list/cat as anything in categories_data)
+	var/list/non_empty /*: list(record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null)))) */ = list()
+	for(var/list/cat /*: record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))) */ as anything in categories_data)
 		var/has_items = FALSE
-		for(var/list/grp as anything in cat["groups"])
+		for(var/list/grp /*: record(group = text, items = list(list(text = json)), sort_priority = num|null) */ as anything in cat["groups"])
 			if(length(grp["items"]))
 				has_items = TRUE
 				break
@@ -325,17 +325,17 @@ GLOBAL_LIST_INIT(group_order, list(
 	// "species" depending on registration order. sortTim's comparator can't
 	// capture state, so we pre-stamp each group with a sort_priority based on
 	// its position in group_order and sort by that.
-	for(var/list/cat as anything in categories_data)
-		var/list/category_order = GLOB.group_order[cat["category"]]
+	for(var/list/cat /*: record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))) */ as anything in categories_data)
+		var/list/category_order /*: list(text) */ = GLOB.group_order[cat["category"]]
 		if(islist(category_order) && length(cat["groups"]) > 1)
-			for(var/list/group as anything in cat["groups"])
+			for(var/list/group /*: record(group = text, items = list(list(text = json)), sort_priority = num|null) */ as anything in cat["groups"])
 				var/idx = category_order.Find(group["group"])
 				group["sort_priority"] = idx ? idx : 999
 			sortTim(cat["groups"], GLOBAL_PROC_REF(cmp_group_by_sort_priority))
 
 	return categories_data
 
-/datum/preference_middleware/character_setup/proc/ensure_category_cache(category_key)
+/datum/preference_middleware/character_setup/proc/ensure_category_cache(category_key as text) as null
 	var/datum/preferences/prefs_datum = preferences()
 	if(!islist(prefs_datum.category_static_cache))
 		prefs_datum.category_static_cache = list()
@@ -347,18 +347,18 @@ GLOBAL_LIST_INIT(group_order, list(
 	prefs_datum.build_tab_page(category_key)
 
 /// Builds and caches one tab's page (its structure without values or editor data; category_values() and the editors fill those per answer).
-/datum/preferences/proc/build_tab_page(category_key)
+/datum/preferences/proc/build_tab_page(category_key as text) as null
 	var/page_started = TICK_USAGE_REAL
 	var/play_mode = read_preference(/datum/preference/text/human/play_mode) || "human"
-	var/list/categories_data = character_category_structure(src, play_mode, category_key, TRUE)
+	var/list/categories_data /*: list(record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null)))) */ = character_category_structure(src, play_mode, category_key, TRUE)
 	if(!catalog_step_running)
 		creator_pages_built_inline++
 		log_world("PREFS_PAGE: [client_ckey]'s [category_key] page built inline (outside the page job) in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - page_started), 0.1)] ms")
 	if(!islist(category_static_cache))
 		category_static_cache = list()
-	for(var/list/category as anything in categories_data)
-		for(var/list/group as anything in category["groups"])
-			for(var/list/item as anything in group["items"])
+	for(var/list/category /*: record(category = text|null, groups = list(record(group = text, items = list(list(text = json)), sort_priority = num|null))) */ as anything in categories_data)
+		for(var/list/group /*: record(group = text, items = list(list(text = json)), sort_priority = num|null) */ as anything in category["groups"])
+			for(var/list/item /*: list(text = json) */ as anything in group["items"])
 				if(item["type"] == "widget")
 					item -= "value"
 				else if(item["type"] == "editor")
@@ -368,7 +368,7 @@ GLOBAL_LIST_INIT(group_order, list(
 
 /// The version of an editor's catalog. A shared catalog's version is its cache key (equal keys = equal payloads, so
 /// a slot load or an unrelated edit resends nothing); a per-player one counts its rebuilds.
-/datum/preference_middleware/character_setup/proc/editor_version(editor_key)
+/datum/preference_middleware/character_setup/proc/editor_version(editor_key as text) as num|text
 	var/datum/preference_editor/editor = GLOB.preference_editors_by_key[editor_key]
 	var/shared_key = editor?.static_cache_key(preferences())
 	if(!isnull(shared_key))
@@ -380,7 +380,7 @@ GLOBAL_LIST_INIT(group_order, list(
 	return prefs_datum.editor_static_versions[editor_key]
 
 /// Widget values of one cached category, added to `into`.
-/datum/preference_middleware/character_setup/proc/category_values(category_key, list/into)
+/datum/preference_middleware/character_setup/proc/category_values(category_key /*: text */, list/into) as null
 	var/list/category = preferences().category_static_cache?[category_key]
 	for(var/list/group as anything in category?["groups"])
 		for(var/list/item as anything in group["items"])
@@ -390,12 +390,12 @@ GLOBAL_LIST_INIT(group_order, list(
 			if(pref)
 				into[pref.savefile_key] = preferences().read_preference(pref.type)
 
-/datum/preferences/proc/invalidate_category_cache()
+/datum/preferences/proc/invalidate_category_cache() as null
 	category_static_cache = null
 	category_index = null
 	category_structure_version++
 
-/datum/preferences/proc/invalidate_all_catalogs()
+/datum/preferences/proc/invalidate_all_catalogs() as null
 	editor_static_cache = null
 	LAZYINITLIST(editor_static_versions)
 	for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
@@ -407,10 +407,23 @@ GLOBAL_LIST_INIT(group_order, list(
 
 /// Something an editor's data may read changed (a setting, an editor action, a slot load): the next answer that carries an editor's tab
 /// builds its data again. Answers in between (preview pushes, catalog pushes) reuse what the window already holds.
-/datum/preferences/proc/note_editor_data_changed()
+/datum/preferences/proc/note_editor_data_changed(preference_type /*: path */ = null, edited_key /*: text */ = null) as null
+	// Drop only answers that read this key, including indirect reads through
+	// a palette link, role lookup or constraint. A slot change drops everything.
+	for(var/window_id in window_editor_data_versions)
+		var/list/sent = window_editor_data_versions[window_id]
+		if(!preference_type && !edited_key)
+			sent.Cut()
+		else if(edited_key)
+			sent -= edited_key
+		else
+			for(var/key in sent.Copy())
+				var/list/reads = sent[key]
+				if(reads?[preference_type])
+					sent -= key
 	set_editor_data_version(editor_data_version + 1)
 
-/datum/preference_middleware/character_setup/get_ui_data(mob/user, datum/tgui/ui)
+/datum/preference_middleware/character_setup/get_ui_data(mob/user, output_window_id as text, full = FALSE as num)
 	var/list/data = ..()
 
 	if(preferences().current_window != PREFERENCE_TAB_CHARACTER_PREFERENCES)
@@ -420,7 +433,15 @@ GLOBAL_LIST_INIT(group_order, list(
 	var/datum/preferences/prefs_datum = preferences()
 	prefs_datum.creator_answers_sent++
 	var/play_mode = prefs_datum.read_preference(/datum/preference/text/human/play_mode) || "human"
-	var/window_id = ui?.window()?.id || "unpooled"
+	var/window_id = output_window_id || "unpooled"
+	// A pooled shell may have an empty document even when its id is unchanged.
+	if(full)
+		if(prefs_datum.window_category_versions)
+			prefs_datum.window_category_versions -= window_id
+		if(prefs_datum.window_editor_versions)
+			prefs_datum.window_editor_versions -= window_id
+		if(prefs_datum.window_editor_data_versions)
+			prefs_datum.remove_window_editor_data_versions(window_id)
 	var/structure_started = TICK_USAGE_REAL
 	ensure_category_cache()
 	// Every tab's page is built in the background job (the open one is built here if the job has not reached it yet).
@@ -428,10 +449,11 @@ GLOBAL_LIST_INIT(group_order, list(
 	// Tabs this window asked for that have no page (a tab gone with a play-mode or species change, or one an old client still lists): the
 	// answer names them, and the window drops them instead of asking again.
 	var/list/gone = list()
-	var/list/asked_gone = prefs_datum.gone_by_window?[window_id]
+	var/list/asked_gone /*: list(json) */ = prefs_datum.gone_by_window?[window_id]
 	if(asked_gone)
 		gone |= asked_gone
-		prefs_datum.gone_by_window -= window_id
+		if(prefs_datum.gone_by_window)
+			prefs_datum.gone_by_window -= window_id
 	if(!(prefs_datum.open_category in prefs_datum.category_index))
 		if(prefs_datum.open_category)
 			gone |= prefs_datum.open_category
@@ -447,12 +469,14 @@ GLOBAL_LIST_INIT(group_order, list(
 	// payload of an open stays small so the window appears at once.
 	var/force_catalogs = !!prefs_datum.force_catalogs_by_window?[window_id]
 	if(force_catalogs)
-		prefs_datum.force_catalogs_by_window -= window_id
+		if(prefs_datum.force_catalogs_by_window)
+			prefs_datum.force_catalogs_by_window -= window_id
 	// The prefetch: one other tab's structure, values, editor data and catalogs per request (the window asks for the
 	// tabs in turn, so no single answer is huge), so later switches render from the client's cache.
-	var/list/prefetch = prefs_datum.prefetch_by_window?[window_id]
+	var/list/prefetch /*: list(json) */ = prefs_datum.prefetch_by_window?[window_id]
 	if(prefetch)
-		prefs_datum.prefetch_by_window -= window_id
+		if(prefs_datum.prefetch_by_window)
+			prefs_datum.prefetch_by_window -= window_id
 		force_catalogs = TRUE
 	var/list/categories_to_send = list(prefs_datum.open_category)
 	for(var/category_key in prefetch)
@@ -503,21 +527,22 @@ GLOBAL_LIST_INIT(group_order, list(
 	var/values_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - values_started)
 
 	var/list/editor_data = list()
-	var/list/editor_versions = list()
+	var/list/editor_versions /*: list(text = null|num|text) */ = list()
 	var/list/editor_static_patch = list()
 	LAZYINITLIST(prefs_datum.window_editor_versions)
 	if(!islist(prefs_datum.window_editor_versions[window_id]))
 		prefs_datum.window_editor_versions[window_id] = list()
 	var/list/window_editor_versions = prefs_datum.window_editor_versions[window_id]
-	LAZYINITLIST(prefs_datum.window_editor_data_versions)
+	if(!islist(prefs_datum.window_editor_data_versions))
+		prefs_datum.set_window_editor_data_versions(list())
 	if(!islist(prefs_datum.window_editor_data_versions[window_id]))
-		prefs_datum.window_editor_data_versions[window_id] = list()
+		prefs_datum.set_window_editor_data_versions_at(window_id, list())
 	var/list/window_data_versions = prefs_datum.window_editor_data_versions[window_id]
 	// Catalogs this window asked for that were still building: sent with the first answer after they are built (the build pushes one).
 	LAZYINITLIST(prefs_datum.catalogs_wanted_by_window)
 	if(!islist(prefs_datum.catalogs_wanted_by_window[window_id]))
 		prefs_datum.catalogs_wanted_by_window[window_id] = list()
-	var/list/catalogs_wanted = prefs_datum.catalogs_wanted_by_window[window_id]
+	var/list/catalogs_wanted /*: list(json|text) */ = prefs_datum.catalogs_wanted_by_window[window_id]
 	// Every shown editor has a key in both payloads (null = not sent this time: the window keeps what it has), so the wire shape has no optional field.
 	for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
 		if(editor.hidden)
@@ -525,20 +550,27 @@ GLOBAL_LIST_INIT(group_order, list(
 		editor_data[editor.key] = null
 		editor_static_patch[editor.key] = null
 	var/static_patch_sent = FALSE
-	var/list/editor_timings = list() // editor key -> "data ms/catalog ms", logged when the answer was slow
-	var/list/catalogs_sent = list()
-	var/list/catalogs_building = list()
+	var/list/editor_timings /*: list(text) */ = list() // editor key -> "data ms/catalog ms", logged when the answer was slow
+	var/list/catalogs_sent /*: list(text) */ = list()
+	var/list/catalogs_building /*: list(text) */ = list()
 	for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
 		if(!(editor.category in categories_to_send) || !character_editor_shown(editor, play_mode))
 			continue
 		// Data: built when something it may read changed since this window last got it (an editor reading state outside the settings, the
 		// vore editors, builds it every time its tab is carried).
 		var/data_ms = 0
-		if(editor.data_reads_outside_prefs || window_data_versions[editor.key] != prefs_datum.editor_data_version)
+		if(editor.data_reads_outside_prefs || !islist(window_data_versions[editor.key]))
 			var/editor_started = TICK_USAGE_REAL
-			editor_data[editor.key] = editor.build_ui_data(prefs_datum)
+			var/list/previous_reads /*: list(path = num) */ = prefs_datum.editor_read_keys
+			prefs_datum.set_editor_read_keys(list())
+			try
+				editor_data[editor.key] = editor.build_ui_data(prefs_datum)
+			catch(var/exception/error)
+				prefs_datum.set_editor_read_keys(previous_reads)
+				throw error
+			window_data_versions[editor.key] = prefs_datum.editor_read_keys
+			prefs_datum.set_editor_read_keys(previous_reads)
 			data_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - editor_started)
-			window_data_versions[editor.key] = prefs_datum.editor_data_version
 		// Catalog: never built here. One that is built ships; one that is not is started in a job, and the window gets it with the push
 		// that job's end sends (until then the editor shows its loading state).
 		var/editor_version = editor_version(editor.key)
@@ -572,7 +604,7 @@ GLOBAL_LIST_INIT(group_order, list(
 
 	return data
 
-/proc/cmp_category_entries(list/a, list/b)
+/proc/cmp_category_entries(list/a /*: list(text = json) */, list/b /*: list(text = json) */) as num
 	var/aidx = GLOB.category_order.Find(a["category"])
 	var/bidx = GLOB.category_order.Find(b["category"])
 	if(aidx && bidx)
@@ -583,12 +615,12 @@ GLOBAL_LIST_INIT(group_order, list(
 		return 1
 	return cmptext(a["category"], b["category"])
 
-/proc/cmp_group_by_sort_priority(list/a, list/b)
+/proc/cmp_group_by_sort_priority(list/a /*: record(sort_priority = num, * = json) */, list/b /*: record(sort_priority = num, * = json) */) as num
 	return a["sort_priority"] - b["sort_priority"]
 
 // Rebuild a single editor catalog on demand when the active browser slot has
 // not received its current version.
-/datum/preferences/proc/rebuild_editor_static_entry(datum/preference_editor/editor)
+/datum/preferences/proc/rebuild_editor_static_entry(datum/preference_editor/editor) as null
 	if(!editor)
 		return
 	if(!islist(editor_static_cache))
@@ -601,7 +633,7 @@ GLOBAL_LIST_INIT(group_order, list(
 
 /// The catalog of `editor` for this player when it is built (the shared one at this player's key, or this player's own), else null after
 /// starting its build in a job: an answer never builds a catalog.
-/datum/preferences/proc/editor_catalog_if_built(datum/preference_editor/editor)
+/datum/preferences/proc/editor_catalog_if_built(datum/preference_editor/editor) as /list /*returns: list(text = json)*/
 	var/shared_key = editor.static_cache_key(src)
 	if(!isnull(shared_key))
 		var/list/by_key = GLOB.editor_static_shared[editor.key]
@@ -613,17 +645,17 @@ GLOBAL_LIST_INIT(group_order, list(
 	return null
 
 /// Queues the build of `editor`'s catalog in this player's catalog job (one job per player, one catalog per step), started if idle.
-/datum/preferences/proc/start_catalog_build(datum/preference_editor/editor)
+/datum/preferences/proc/start_catalog_build(datum/preference_editor/editor) as null
 	queue_creator_build(editor.key)
 
 /// Queues the pages of the tabs this player's window lists that are not built yet ("page:<tab>" in the same job as the catalogs).
-/datum/preferences/proc/start_page_builds()
+/datum/preferences/proc/start_page_builds() as null
 	for(var/category_key in category_index)
 		if(!(category_key in category_static_cache))
 			queue_creator_build("page:[category_key]")
 
 /// Builds one tab's page in the job (skipped when an answer built it first), timed and logged.
-/datum/preferences/proc/build_page_in_job(category_key)
+/datum/preferences/proc/build_page_in_job(category_key as text) as null
 	if(!(category_key in category_index) || (category_key in category_static_cache))
 		return
 	var/started = TICK_USAGE_REAL
@@ -637,11 +669,11 @@ GLOBAL_LIST_INIT(group_order, list(
 	log_world("PREFS_PAGE: built [client_ckey]'s [category_key] page in the job in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started), 0.1)] ms ([length(catalog_build_queue)] left)")
 
 /// Adds `key` (an editor key, or "page:<tab>") to this player's build job, started if idle.
-/datum/preferences/proc/queue_creator_build(key)
+/datum/preferences/proc/queue_creator_build(key as text) as null
 	LAZYINITLIST(catalog_build_queue)
 	if(key in catalog_build_queue)
 		return
-	catalog_build_queue += key
+	LAZYADD(catalog_build_queue, key)
 	if(catalog_build_running)
 		return
 	catalog_build_running = TRUE
@@ -649,7 +681,7 @@ GLOBAL_LIST_INIT(group_order, list(
 	job(src, PROC_REF(catalog_build_step), budget = 20, then = PROC_REF(catalog_builds_done))
 
 /// One catalog per step, timed and logged.
-/datum/preferences/proc/catalog_build_step(datum/act/timer/A)
+/datum/preferences/proc/catalog_build_step(datum/act/timer/A) as num
 	if(!length(catalog_build_queue))
 		return JOB_DONE
 	var/editor_key = catalog_build_queue[1]
@@ -695,7 +727,7 @@ GLOBAL_LIST_INIT(group_order, list(
 	return length(catalog_build_queue) ? JOB_MORE : JOB_DONE
 
 /// The queued catalogs are built: the open windows get them (each answer sends what its window was promised).
-/datum/preferences/proc/catalog_builds_done(datum/act/timer/A)
+/datum/preferences/proc/catalog_builds_done(datum/act/timer/A) as null
 	catalog_build_running = FALSE
 	if(length(open_tguis) || data_push_pending)
 		cancel_after(src, "preferences_data_push")
@@ -717,8 +749,8 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	op("pick_color", ui_act("pick_color", arg("key", schema_text(4096))), asks(/datum/prompt/color/prefs/entry, fields = list("title" = "Color", "question" = "Pick a color", "default" = computed(PROC_REF(pick_color_default)), "preferences" = computed(PROC_REF(prefs_of_setup)), "pref_key" = computed(PROC_REF(pick_color_key))), step = "color", when_proc = PROC_REF(pick_color_writable)), then(PROC_REF(ui_act_pick_color)))
 	op("inspect_flavor", ui_act("inspect_flavor"), then(PROC_REF(ui_act_inspect_flavor)))
 	op("inspect_ooc_notes", ui_act("inspect_ooc_notes"), then(PROC_REF(ui_act_inspect_ooc_notes)))
-	op("editor_action", ui_act("editor_action", arg("action", schema_text(128)), arg("editor", schema_text(128)), arg("params")), then(PROC_REF(ui_act_editor_action)))
-/datum/preference_middleware/character_setup/proc/ui_act_select_category(datum/act/op/A, category, force_catalogs)
+	op("editor_action", ui_act("editor_action", arg("action", schema_text(128)), arg("editor", schema_text(128)), arg("params"), arg("owner", schema_text(128), optional = TRUE)), then(PROC_REF(ui_act_editor_action)))
+/datum/preference_middleware/character_setup/proc/ui_act_select_category(datum/act/op/A, category as text, force_catalogs as num) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	ensure_category_cache()
@@ -736,10 +768,10 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	return TRUE
 
 /// A window asked for a tab that has no page for this player: its next answer names it in gone_categories (logged there).
-/datum/preference_middleware/character_setup/proc/note_category_gone(category_key, window_id, why)
+/datum/preference_middleware/character_setup/proc/note_category_gone(category_key as text, window_id as text, why as text) as null
 	var/datum/preferences/prefs_datum = preferences()
 	LAZYINITLIST(prefs_datum.gone_by_window)
-	var/list/gone = prefs_datum.gone_by_window[window_id]
+	var/list/gone /*: list(json|text) */ = prefs_datum.gone_by_window[window_id]
 	if(!islist(gone))
 		gone = list()
 		prefs_datum.gone_by_window[window_id] = gone
@@ -749,15 +781,18 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 /// A window switched to a category. Its answer carries the category's catalogs the window lacks, so a switch is one
 /// round-trip (it used to answer without them and React asked again). force_catalogs: the client has lost what it was
 /// sent, so forget the versions it holds.
-/datum/preference_middleware/character_setup/proc/note_category_selected(category_key, window_id, force_catalogs)
+/datum/preference_middleware/character_setup/proc/note_category_selected(category_key as text, window_id as text, force_catalogs as num) as null
 	var/datum/preferences/prefs_datum = preferences()
 	LAZYINITLIST(prefs_datum.force_catalogs_by_window)
 	prefs_datum.force_catalogs_by_window[window_id] = TRUE
 	// A switched-to tab gets its editors' data fresh (what they read outside the settings may have moved since the window last had it).
-	if(islist(prefs_datum.window_editor_data_versions?[window_id]))
+	var/list/received = prefs_datum.window_editor_data_versions?[window_id]
+	if(islist(received))
+		var/list/retained = received.Copy()
 		for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
 			if(editor.category == category_key)
-				prefs_datum.window_editor_data_versions[window_id] -= editor.key
+				retained -= editor.key
+		prefs_datum.set_window_editor_data_versions_at(window_id, retained)
 	if(!force_catalogs)
 		return
 	if(islist(prefs_datum.window_category_versions?[window_id]))
@@ -768,7 +803,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 				prefs_datum.window_editor_versions[window_id] -= editor.key
 
 /// Sent by a window, one tab at a time, once its page renders: the next update also carries that tab (see get_ui_data).
-/datum/preference_middleware/character_setup/proc/ui_act_prefetch_categories(datum/act/op/A, category)
+/datum/preference_middleware/character_setup/proc/ui_act_prefetch_categories(datum/act/op/A, category as text) as num
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(A.actor, src)
 	var/datum/preferences/prefs_datum = preferences()
 	LAZYINITLIST(prefs_datum.prefetch_by_window)
@@ -777,7 +812,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	if(!(category in prefs_datum.category_index))
 		note_category_gone(category, window_id, "prefetch")
 		return TRUE
-	var/list/wanted = prefs_datum.prefetch_by_window[window_id]
+	var/list/wanted /*: list(json|text) */ = prefs_datum.prefetch_by_window[window_id]
 	if(!islist(wanted))
 		wanted = list()
 		prefs_datum.prefetch_by_window[window_id] = wanted
@@ -786,7 +821,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 
 // Single-pref update from the auto-renderer.
 
-/datum/preference_middleware/character_setup/proc/ui_act_update_preference(datum/act/op/A, key_arg, value_arg, edit, owner)
+/datum/preference_middleware/character_setup/proc/ui_act_update_preference(datum/act/op/A, key_arg as text, value_arg, edit as num, owner as text) as num
 	var/mob/user = A.actor
 	var/key = key_arg
 	var/datum/preference/pref = GLOB.preference_entries_by_key[key]
@@ -801,19 +836,21 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 			log_world("update_preference: [user?.ckey] attempted to write non-client-writable pref [key]")
 		else
 			accepted = !!prefs.update_preference(pref, value_arg)
+	// Generation-aware windows settle through the command receipt. Only a
+	// legacy document without a command id requests a separate edit answer.
 	if(edit && owner)
 		var/datum/tgui/ui = A.window_ui()
 		var/datum/tgui_window/shell = ui?.window()
 		if(shell && shell.locked_by() == ui && ui.user == user)
 			shell.send_message("preference/result", list("generation" = shell.generation, "owner" = owner, "edit" = edit, "key" = key, "accepted" = accepted))
-	return accepted
+	return accepted ? OP_OK : OP_REFUSED
 
 // Color picker for /datum/preference/color subtypes' widgets. The React side has no
 // reliable native color input, so it asks BYOND to open tgui_color_picker; the
 // chosen value is written through the same update_preference path so constraints
 // and apply-hooks fire identically to a typed write.
 
-/datum/preference_middleware/character_setup/proc/ui_act_pick_color(datum/act/op/A, key)
+/datum/preference_middleware/character_setup/proc/ui_act_pick_color(datum/act/op/A, key as text) as num
 	var/datum/preference/pref = GLOB.preference_entries_by_key[key]
 	if(!pref || !pref.is_client_writable(preferences()))
 		return FALSE
@@ -823,23 +860,27 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	return preferences().update_preference(pref, picked)
 
 /// The picker opens for a known preference (the handler refuses one the client may not write).
-/datum/preference_middleware/character_setup/proc/pick_color_writable(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/pick_color_writable(datum/act/op/A) as num
 	return !isnull(GLOB.preference_entries_by_key[A.args["key"]])
 
-/datum/preference_middleware/character_setup/proc/pick_color_key(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/pick_color_key(datum/act/op/A) as text
 	return A.args["key"]
 
-/datum/preference_middleware/character_setup/proc/prefs_of_setup(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/prefs_of_setup(datum/act/op/A) as /datum/preferences
 	return preferences()
 
-/datum/preference_middleware/character_setup/proc/pick_color_default(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/pick_color_default(datum/act/op/A) /*returns: json|path*/
 	var/datum/preference/pref = GLOB.preference_entries_by_key[A.args["key"]]
 	return (pref && preferences().read_preference(pref.type)) || "#000000"
 
 // Atomic multi-pref operation handled by a registered editor.
 
-/datum/preference_middleware/character_setup/proc/ui_act_editor_action(datum/act/op/A, action_arg, editor_arg, params_arg)
+/datum/preference_middleware/character_setup/proc/ui_act_editor_action(datum/act/op/A, action_arg as text, editor_arg as text, params_arg, owner as text) as num
 	var/mob/user = A.actor
+	var/datum/preferences/prefs = preferences()
+	if(!isnull(owner) && owner != "[REF(prefs)]-[prefs.default_slot]")
+		log_tgui_lifecycle(user, "Ignored editor action for a superseded character slot.")
+		return FALSE
 	if(!isnull(params_arg) && !islist(params_arg))
 		return FALSE
 	var/editor_key = editor_arg
@@ -848,7 +889,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 		return FALSE
 	var/result = editor.handle_action(preferences(), action_arg, params_arg, user, A.window_ui())
 	// An editor action may change state its data reads beyond the settings (the vore editors write the body's vore state).
-	preferences().note_editor_data_changed()
+	preferences().note_editor_data_changed(null, editor.key)
 	// Switching human/robot/pAI mode changes which category groups exist.
 	// Drop the structure cache and bump its version; each pooled browser
 	// receives the new active-category patch on its next update.
@@ -858,7 +899,7 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 
 /// A colour for one /datum/preference/color entry. Re-checked: the entry is still accessible.
 /datum/prompt/color/prefs/entry
-	var/pref_key
+	var/pref_key //: text|null
 
 /datum/prompt/color/prefs/entry/recheck_extra()
 	. = ..()
@@ -881,23 +922,23 @@ CAPABILITIES(/datum/preference_middleware/character_setup)
 	return mannequin
 
 /// What examining this character prints below its gear: flavor text, custom link and the OOC notes links, from the examine's own proc.
-/datum/preferences/proc/examine_profile_text()
+/datum/preferences/proc/examine_profile_text() as text
 	var/mob/living/carbon/human/mannequin = inspection_mannequin()
 	return examine_block(span_infoplain("[jointext(mannequin.examine_profile_lines(), "<br>")]"))
 
 /// The flavor text in the player's chat, as an examining player sees it.
-/datum/preference_middleware/character_setup/proc/ui_act_inspect_flavor(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/ui_act_inspect_flavor(datum/act/op/A) as num
 	to_chat(A.actor, preferences().examine_profile_text())
 	return FALSE
 
 /// The OOC notes window other players open from examine, for this character.
-/datum/preference_middleware/character_setup/proc/ui_act_inspect_ooc_notes(datum/act/op/A)
+/datum/preference_middleware/character_setup/proc/ui_act_inspect_ooc_notes(datum/act/op/A) as num
 	preferences().open_ooc_inspection(A.actor)
 	return FALSE
 
 /// The OOC notes window others open from examine, on this character's preview mannequin, held open for `user` wherever they are (a lobby player
 /// is never near the mannequin, and the default state closed it at once). Returns the panel.
-/datum/preferences/proc/open_ooc_inspection(mob/user)
+/datum/preferences/proc/open_ooc_inspection(mob/user) as /datum
 	var/mob/living/carbon/human/mannequin = inspection_mannequin()
 	mannequin.ooc_notes_window(user, GLOB.tgui_always_state, TRUE)
 	return handle_get(ALAZYACCESS(GLOB.ooc_notes_panels, handle_of(mannequin)))

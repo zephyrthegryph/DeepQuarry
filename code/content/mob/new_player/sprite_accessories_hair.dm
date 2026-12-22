@@ -9,7 +9,7 @@
 /datum/sprite_accessory/hair
 	name = DEVELOPER_WARNING_NAME
 	icon = 'icons/mob/human_face_m.dmi'	  // default icon for all hairs
-	var/icon_add = 'icons/mob/human_face.dmi'
+	var/icon_add = 'icons/mob/human_face.dmi' //: /file|/icon
 	var/flags as num|null
 
 /datum/sprite_accessory/hair/eighties

@@ -13,7 +13,7 @@
 	var/turf/open/room
 
 /// A player on a sealed floor tile of standard air, breathing it long enough for their breathing to settle.
-/datum/unit_test/gameplay/breathing/proc/breather(internals = FALSE)
+/datum/unit_test/gameplay/breathing/proc/breather(internals = FALSE as num) as /mob/living/carbon/human
 	var/list/pair = atmos_test_find_clear_pipe_run(1)
 	if(!pair)
 		Fail("no clear floor to stand on", __FILE__, __LINE__)
@@ -31,21 +31,21 @@
 	return H
 
 /// Phoron into the room, as a canister dumps it.
-/datum/unit_test/gameplay/breathing/proc/release_phoron(moles = 2)
+/datum/unit_test/gameplay/breathing/proc/release_phoron(moles = 2 as num) as null
 	var/datum/gas_mixture/donor = new(1000)
 	donor.adjust_gas(/datum/gas/plasma, moles)
 	heat_set(donor, T20C, HEAT_SOURCE_OTHER)
 	gas_dump(donor, room)
 
 /// Waits up to `limit` seconds for check() on `H`; the seconds it took, or 0.
-/datum/unit_test/gameplay/breathing/proc/within(mob/living/carbon/human/H, check, limit = GAMEPLAY_BREATH_LIMIT)
+/datum/unit_test/gameplay/breathing/proc/within(mob/living/carbon/human/H, check as text, limit = GAMEPLAY_BREATH_LIMIT as num) as num
 	for(var/second in 1 to limit)
 		pass_time(1, gas = TRUE)
 		if(call_named(src, check, H))
 			return second
 	return 0
 
-/datum/unit_test/gameplay/breathing/proc/poisoned(mob/living/carbon/human/H)
+/datum/unit_test/gameplay/breathing/proc/poisoned(mob/living/carbon/human/H) as num
 	return H.reagents.get_reagent_amount(REAGENT_ID_TOXIN) > 0 || H.bloodstr?.get_reagent_amount(REAGENT_ID_TOXIN) > 0
 
 /datum/unit_test/gameplay/breathing/proc/suffocating(mob/living/carbon/human/H)

@@ -1,7 +1,7 @@
 // These should all be procs, you can add them to humans/subspecies by
 // species.dm's inherent_verbs ~ Z
 
-/mob/living/carbon/human/proc/tie_hair()
+/mob/living/carbon/human/proc/tie_hair() as null
 	set name = "Tie Hair"
 	set desc = "Style your hair."
 
@@ -21,17 +21,17 @@
 				valid_hairstyles.Add(hair_string)
 		open_request(src, /datum/prompt/choice, PROC_REF(tie_hair_chosen), answerer = src, title = "Your hairstyle", question = "Select a new hairstyle", choices = valid_hairstyles, ask_flags = ASK_CAPABLE, timeout = 0)
 
-/mob/living/carbon/human/proc/tie_hair_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/tie_hair_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/selected_string = A.answer.value
+	var/selected_string = text_or_null(A.answer.value)
 	if(selected_string && looks.hair_style != selected_string)
 		looks.set_hair_style(selected_string)
 		act_message(src, null, others = span_notice("%U% pauses a moment to style their hair."))
 	else
 		to_chat(src, span_notice("You're already using that style."))
 
-/mob/living/carbon/human/proc/tackle()
+/mob/living/carbon/human/proc/tackle() as null
 	set name = "Tackle"
 	set desc = "Tackle someone down."
 
@@ -42,8 +42,8 @@
 		to_chat(src, span_notice("You cannot tackle someone in your current state."))
 		return
 
-	var/list/choices = list()
-	for(var/mob/living/M in view(1,src))
+	var/list/choices /*: list(/mob/living) */ = list()
+	for(var/mob/living/M in exterior_seen(1,src))
 		if(!istype(M,/mob/living/silicon) && Adjacent(M))
 			choices += M
 	choices -= src
@@ -52,6 +52,7 @@
 
 /// Re-checked on the answer: conscious, next to the target, off cooldown and able to tackle.
 /datum/prompt/choice/tackle
+	value = null //: /mob/living|null
 	title = "Target Choice"
 	question = "Who do you wish to tackle?"
 	timeout = 0
@@ -70,7 +71,7 @@
 		return "not able to"
 	return null
 
-/mob/living/carbon/human/proc/tackle_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/tackle_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		var/datum/request/request = A.request
 		if(request.outcome == REQ_CANCELLED && !isnull(request.value) && request.last_error == "not able to")
@@ -78,7 +79,7 @@
 		return
 	return tackle_target_apply(A)
 
-/mob/living/carbon/human/proc/tackle_target_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/tackle_target_apply(datum/act/request/A) as null
 	var/mob/living/T = A.answer.value
 
 	STATE_SET(src, cooldowns, last_special, world.time + (5 SECONDS))
@@ -93,34 +94,34 @@
 	if(failed)
 		src.status_at_least(STAT_WEAKENED, rand(2,4))
 
-	for(var/mob/O in viewers(src, null))
+	for(var/mob/O in exterior_viewers(src, null))
 		if ((O.client && !( O.blinded )))
 			O.show_message(span_warning(span_red(span_bold("[src] [failed ? "tried to tackle" : "has tackled"] down [T]!"))), 1)
 
-/mob/living/carbon/human/proc/commune()
+/mob/living/carbon/human/proc/commune() as null
 	set name = "Commune with creature"
 	set desc = "Send a telepathic message to an unlucky recipient."
 
 	open_request(src, /datum/prompt/choice, PROC_REF(commune_target_chosen), answerer = src, question = "Select a creature!", title = "Speak to creature", choices = getmobs(), timeout = 0)
 
-/mob/living/carbon/human/proc/commune_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/commune_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_commune_target_chosen(A)
 
-/mob/living/carbon/human/proc/apply_commune_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/apply_commune_target_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/ask = A.request
 	var/mob/M = ask.choices[A.answer.value]
 	if(!M)
 		return
 	open_request(src, /datum/prompt/text/telepathy, PROC_REF(commune_answered), answerer = src, question = "What would you like to say?", title = "Speak to creature", recipient = M, recipient_expected = !isnull(M))
 
-/mob/living/carbon/human/proc/commune_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/commune_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_commune_answered(A)
 
-/mob/living/carbon/human/proc/apply_commune_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/apply_commune_answered(datum/act/request/A) as null
 	var/datum/prompt/text/telepathy/ask = A.request
 	var/text = A.answer.value
 	var/mob/M = ask.recipient
@@ -139,18 +140,18 @@
 		to_chat(H, span_filter_notice("[span_red("Your nose begins to bleed...")]"))
 		H.drip(H.blood_share(1))
 
-/mob/living/carbon/human/proc/psychic_whisper(mob/M)
+/mob/living/carbon/human/proc/psychic_whisper(mob/M) as null
 	set name = "Psychic Whisper"
 	set desc = "Whisper silently to someone over a distance."
 
 	open_request(src, /datum/prompt/text/telepathy, PROC_REF(psychic_whisper_entered), answerer = src, title = "Psychic Whisper", recipient = M, recipient_expected = !isnull(M))
 
-/mob/living/carbon/human/proc/psychic_whisper_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/psychic_whisper_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_psychic_whisper_entered(A)
 
-/mob/living/carbon/human/proc/apply_psychic_whisper_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/apply_psychic_whisper_entered(datum/act/request/A) as null
 	var/datum/prompt/text/telepathy/ask = A.request
 	var/mob/M = ask.recipient
 	var/msg = A.answer.value
@@ -158,12 +159,12 @@
 	to_chat(M, span_filter_say("[span_green("You hear a strange, alien voice in your head... <i>[msg]</i>")]"))
 	to_chat(src, span_filter_say("[span_green("You said: \"[msg]\" to [M]")]"))
 
-/mob/living/carbon/human/proc/diona_split_nymph()
+/mob/living/carbon/human/proc/diona_split_nymph() as null
 	set name = "Split"
 	set desc = "Split your humanoid form into its constituent nymphs."
 	diona_split_into_nymphs(5)	// Separate proc to void argments being supplied when used as a verb
 
-/mob/living/carbon/human/proc/diona_split_into_nymphs(number_of_resulting_nymphs)
+/mob/living/carbon/human/proc/diona_split_into_nymphs(number_of_resulting_nymphs as num) as null
 	var/turf/T = get_turf(src)
 
 	var/mob/living/carbon/alien/diona/S = new(T)
@@ -214,7 +215,7 @@
 		act_message(src, null, others = span_warning("%U% quivers slightly, then splits apart with a wet slithering noise."))
 		replaced_by(src)
 
-/mob/living/carbon/human/proc/self_diagnostics()
+/mob/living/carbon/human/proc/self_diagnostics() as null
 	set name = "Self-Diagnostics"
 	set desc = "Run an internal self-diagnostic to check for damage."
 
@@ -224,7 +225,7 @@
 
 	after(src, 5 SECONDS, PROC_REF(self_diagnostic_report))
 
-/mob/living/carbon/human/proc/self_diagnostic_report()
+/mob/living/carbon/human/proc/self_diagnostic_report() as null
 	var/output = span_filter_notice("Self-Diagnostic Results:\n")
 
 	output += "Internal Temperature: [convert_k2c(body_temperature())] Degrees Celsius\n"
@@ -257,7 +258,7 @@
 
 /mob/living/carbon/human
 
-/mob/living/carbon/human/proc/sonar_ping()
+/mob/living/carbon/human/proc/sonar_ping() as null
 	set name = "Listen In"
 	set desc = "Allows you to listen in to movement and noises around you."
 
@@ -273,17 +274,17 @@
 	STATE_SET(src, cooldowns, next_sonar_ping, STATE_PEEK(src, cooldowns, next_sonar_ping) + (10 SECONDS))
 	var/heard_something = FALSE
 	to_chat(src, span_notice("You take a moment to listen in to your environment..."))
-	for(var/mob/living/L in range(client.view, src))
+	for(var/mob/living/L in exterior_range(client.view, src))
 		var/turf/T = get_turf(L)
 		if(!T || L == src || L.stat == DEAD || is_below_sound_pressure(T) || L.is_incorporeal())
 			continue
 		heard_something = TRUE
-		var/feedback = list()
+		var/list/feedback = list()
 		feedback += "There are noises of movement "
-		var/direction = get_dir(src, L)
+		var/direction = exterior_get_dir(src, L)
 		if(direction)
 			feedback += "towards the [dir2text(direction)], "
-			switch(get_dist(src, L) / client.view)
+			switch(exterior_dist(src, L) / client.view)
 				if(0 to 0.2)
 					feedback += "very close by."
 				if(0.2 to 0.4)
@@ -304,27 +305,27 @@ MSG_DEF_SELF(human/regen_hungry, span_warning("You lack the biomass to begin reg
 MSG_DEF_SELF(human/regen_active, span_warning("You are already regenerating tissue!"))
 MSG_DEF(human/regen_begins, null, span_filter_notice(span_bold("%U%") + "'s flesh begins to mend..."))
 
-/mob/living/carbon/human/proc/regenerate()
+/mob/living/carbon/human/proc/regenerate() as null
 	set name = "Regenerate"
 	set desc = "Allows you to regrow limbs and heal organs after a period of rest."
 
 	perform_op(src, src, "regenerate", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 
 /// Requirement: enough biomass to regrow with.
-/mob/living/carbon/human/proc/regenerate_fed(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_fed(datum/act/op/A) /*returns: path*/
 	return (nutrition_of(src) >= 250) ? null : /datum/msg/req_failed
 
 /// Requirement: no regeneration already runs.
-/mob/living/carbon/human/proc/regenerate_idle(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_idle(datum/act/op/A) /*returns: path*/
 	return (!read_once(STATE_GET(src, regen, active_regen))) ? null : /datum/msg/req_failed
 
-/mob/living/carbon/human/proc/regenerate_started(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_started(datum/act/op/A) as null
 	STATE_SET(src, regen, active_regen, TRUE)
 
-/mob/living/carbon/human/proc/regenerate_time(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_time(datum/act/op/A) as num
 	return round(STATE_GET(src, regen, active_regen_delay) * species.active_regen_mult)
 
-/mob/living/carbon/human/proc/regenerate_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_human_done(datum/act/op/A) as null
 	adjust_nutrition(-200)
 
 	for(var/obj/item/organ/internal/I in internal_organ_list())
@@ -366,12 +367,12 @@ MSG_DEF(human/regen_begins, null, span_filter_notice(span_bold("%U%") + "'s fles
 
 	STATE_SET(src, regen, active_regen, FALSE)
 
-/mob/living/carbon/human/proc/regenerate_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/regenerate_human_failed(datum/act/op/A) as null
 	to_chat(src, span_critical("Your regeneration is interrupted!"))
 	adjust_nutrition(-75)
 	STATE_SET(src, regen, active_regen, FALSE)
 
-/mob/living/carbon/human/proc/setmonitor_state()
+/mob/living/carbon/human/proc/setmonitor_state() as null
 	set name = "Set monitor display"
 	set desc = "Set your monitor display"
 	if(stat)
@@ -385,7 +386,7 @@ MSG_DEF(human/regen_begins, null, span_filter_notice(span_bold("%U%") + "'s fles
 	if(!robohead.monitor_styles || !robohead.monitor_icon)
 		to_chat(src,span_warning("Your head doesn't have a monitor, or it doesn't support being changed!"))
 		return
-	var/list/states
+	var/list/states /*: list(text = text) */
 	if(!states)
 		states = params2list(robohead.monitor_styles)
 	open_request(src, /datum/prompt/choice/monitor_state, PROC_REF(monitor_state_chosen), answerer = src, choices = states, head = E)
@@ -418,12 +419,12 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	var/mob/living/carbon/human/H = answerer
 	return H.organs_by_name[BP_HEAD] == head ? null : "head changed"
 
-/mob/living/carbon/human/proc/monitor_state_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/monitor_state_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return monitor_state_apply(A)
 
-/mob/living/carbon/human/proc/monitor_state_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/monitor_state_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/monitor_state/ask = A.answer
 	var/obj/item/organ/external/head/E = ask.head
 	var/list/states = ask.choices
@@ -431,12 +432,12 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	var/datum/robolimb/robohead = GLOB.all_robolimbs[E.model]
 	if(robohead?.monitor_icon)
 		E.set_eye_icon_location(robohead.monitor_icon)
-		E.set_eye_icon(states[choice])
+		E.set_eye_icon(text_or_null(states[choice]))
 		E.eye_icon_override = TRUE
 		to_chat(src,span_warning("You set your monitor to display [choice]!"))
 
 
-/mob/living/carbon/human/proc/reagent_purge()
+/mob/living/carbon/human/proc/reagent_purge() as num
 	set name = "Purge Reagents"
 	set desc = "Empty yourself of any reagents you may have consumed or come into contact with."
 
@@ -446,13 +447,13 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	after(src, 5 SECONDS, PROC_REF(reagent_purge_done))
 	return TRUE
 
-/mob/living/carbon/human/proc/reagent_purge_done()
+/mob/living/carbon/human/proc/reagent_purge_done() as null
 	src.bloodstr.clear_reagents()
 	src.ingested.clear_reagents()
 	src.touching.clear_reagents()
 	to_chat(src, span_notice("Reagents purged!"))
 
-/mob/living/carbon/human/proc/toggle_eyes_layer()
+/mob/living/carbon/human/proc/toggle_eyes_layer() as num
 	set name = "Switch Eyes/Monitor Layer"
 	set desc = "Toggle rendering of eyes/monitor above markings."
 
@@ -476,26 +477,26 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 //////////// Hand games that can be played by people next to each other, or over a small table.
 
 /// Whether a human has a hand to play with: some hand that is not a stump.
-/mob/living/carbon/human/proc/has_playing_hand()
+/mob/living/carbon/human/proc/has_playing_hand() as num
 	var/obj/item/organ/external/l_hand = get_organ(BP_L_HAND)
 	var/obj/item/organ/external/r_hand = get_organ(BP_R_HAND)
 	return !((!l_hand || l_hand.is_stump()) && (!r_hand || r_hand.is_stump()))
 
 /// Who could play a hand game with this human: standing humans with a hand within one tile, or within one tile of a table next to it.
-/mob/living/carbon/human/proc/hand_game_partners()
-	var/list/nearby = list()
-	for(var/mob/living/carbon/human/H in range(src,1))
+/mob/living/carbon/human/proc/hand_game_partners() as /list /*returns: list(/mob/living/carbon/human)*/
+	var/list/nearby /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/H in exterior_range(src,1))
 		if(H.stat || H == src || !H.has_playing_hand())
 			continue
 		nearby |= H
-	for(var/obj/structure/table/T in range(src, 1))
-		for(var/mob/living/carbon/human/H in range(T,1))
+	for(var/obj/structure/table/T in exterior_range(src, 1))
+		for(var/mob/living/carbon/human/H in exterior_range(T,1))
 			if(H.stat || H == src || !H.has_playing_hand())
 				continue
 			nearby |= H
 	return nearby
 
-/mob/living/carbon/human/proc/hand_games_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/hand_games_ready(datum/act/op/A) /*returns: text|path*/
 	if(stat)
 		return MSG(req_silent)
 	if(!has_playing_hand())
@@ -504,14 +505,14 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 		return span_warning("There is nobody nearby to play games with!")
 	return null
 
-/mob/living/carbon/human/proc/hand_games_partner_choices(datum/act/op/A)
-	var/list/partners = list()
+/mob/living/carbon/human/proc/hand_games_partner_choices(datum/act/op/A) as /list /*returns: list(text = /mob/living/carbon/human)*/
+	var/list/partners /*: list(text = /mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/H in hand_game_partners())
 		partners[H.name] = H
 	return partners
 
 /// The partner and the game are chosen; the partner is then asked whether they want to play.
-/mob/living/carbon/human/proc/hand_games_op(datum/act/op/A)
+/mob/living/carbon/human/proc/hand_games_op(datum/act/op/A) as null
 	var/mob/living/carbon/human/partner = hand_games_partner_choices(A)[A.step_value("partner")]
 	var/game = A.step_value("game")
 	if(!istype(partner) || QDELETED(partner) || game == "Cancel")
@@ -519,25 +520,25 @@ CAPABILITIES(/datum/prompt/choice/monitor_state)
 	hand_game_invite(partner, game)
 
 // Checks to make sure everything is fine to continue playing.
-/mob/living/carbon/human/proc/hand_games_check(mob/living/carbon/human/player1, mob/living/carbon/human/player2)
+/mob/living/carbon/human/proc/hand_games_check(mob/living/carbon/human/player1, mob/living/carbon/human/player2) as num
 	if(!istype(player1) || !istype(player2))
 		return 0
 	if(player1.stat || player2.stat) //Make sure they're still standing
 		return 0
-	if(!(player2 in range(player1,2))) //Just make sure they're within 2 spaces still.
+	if(!(player2 in exterior_range(player1,2))) //Just make sure they're within 2 spaces still.
 		return 0
 	return 1
 
 /// Each answered step rechecks the original pair; cancellation is a decline even after movement.
-/mob/living/carbon/human/proc/hand_game_invite(mob/living/carbon/human/player2, game)
+/mob/living/carbon/human/proc/hand_game_invite(mob/living/carbon/human/player2, game) as null
 	open_request(src, /datum/prompt/choice/hand_game_invite, PROC_REF(hand_game_invitation_answered), answerer = player2, asker = src, partner = player2, game = game)
 
 /datum/prompt/choice/hand_game_move
 	buttons = TRUE
 	timeout = 0
 	var/mob/living/carbon/human/partner
-	var/game
-	var/choice1
+	var/game //: text|null
+	var/choice1 //: text|null
 	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hand_game_move)
@@ -587,8 +588,8 @@ CAPABILITIES(/datum/prompt/choice/hand_game_move)
 	default = 5
 	timeout = 0
 	var/mob/living/carbon/human/partner
-	var/game
-	var/choice1
+	var/game //: text|null
+	var/choice1 //: text|null
 	var/second_move = FALSE as num
 
 CAPABILITIES(/datum/prompt/number/hand_game_move)
@@ -606,7 +607,7 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 		return "gone"
 	return player1.hand_games_check(player1, partner) ? null : "can't play"
 
-/mob/living/carbon/human/proc/hand_game_invitation_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/hand_game_invitation_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/hand_game_invite/ask = A.request
 	if(ask.initial_refusal || QDELETED(ask.partner) || QDELETED(ask.answerer))
 		return
@@ -620,7 +621,7 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 		ask_hand_game_move(ask.partner, ask.game, null, FALSE)
 
 /// Move questions remain integer-valued or literal choices, including the playable "Cancel" choice.
-/mob/living/carbon/human/proc/ask_hand_game_move(mob/living/carbon/human/player2, game, choice1, second_move)
+/mob/living/carbon/human/proc/ask_hand_game_move(mob/living/carbon/human/player2, game as text, choice1, second_move as num) as null
 	var/mob/living/carbon/human/player = second_move ? player2 : src
 	switch(game)
 		if("Rock, Paper, Scissors")
@@ -630,7 +631,7 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 		if("Slap Hands")
 			open_request(src, /datum/prompt/number/hand_game_move, PROC_REF(hand_game_move_answered), answerer = player, asker = src, partner = player2, game = game, choice1 = choice1, second_move = second_move, question = "How fast are your character's reaction times on a scale of 1 to 10 (1 being slow, 10 being very fast).", title = "Speed")
 
-/mob/living/carbon/human/proc/hand_game_move_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/hand_game_move_answered(datum/act/request/A) as null
 	var/datum/request/request = A.request
 	var/mob/living/carbon/human/player2
 	var/game
@@ -663,7 +664,7 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 	to_chat(src, span_warning("[player2] is [game == "Rock, Paper, Scissors" ? "deciding" : "getting ready"]."))
 	ask_hand_game_move(player2, game, choice1, TRUE)
 
-/mob/living/carbon/human/proc/hand_game_invite_answered(mob/living/carbon/human/player2, game)
+/mob/living/carbon/human/proc/hand_game_invite_answered(mob/living/carbon/human/player2, game as text) as null
 	switch(game)
 		if("Rock, Paper, Scissors")
 			act_message(src, player2, others = span_notice("%U% challenges %T% to Rock, Paper, Scissors!"))
@@ -678,7 +679,7 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 			act_message(src, player2, others = span_notice("%U% challenges %T% to a thumb war!"))
 			perform_op(src, src, "game_thumbwars", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("partner" = player2, "from" = player2.loc))
 
-/mob/living/carbon/human/proc/hand_game_second_choice(mob/living/carbon/human/player2, game, choice1, choice2)
+/mob/living/carbon/human/proc/hand_game_second_choice(mob/living/carbon/human/player2, game as text, choice1 as num, choice2 as num) as null
 	if(choice2 == "Cancel")
 		act_message(player2, null, others = span_notice("%U% chickens out!"))
 	switch(game)
@@ -704,13 +705,13 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 /////// Arm wrestling! Each player gets a modifier based on their size and can choose the strength of their character, then a weighted roll is made.
 
 /// The partner is still where they were when the game began, and the pair can still play.
-/mob/living/carbon/human/proc/hand_game_still_on(datum/act/op/A)
+/mob/living/carbon/human/proc/hand_game_still_on(datum/act/op/A) as num
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	if(QDELETED(player2) || player2.loc != A.arg("from"))
 		return FALSE
 	return hand_games_check(src, player2)
 
-/mob/living/carbon/human/proc/game_armwrestle_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/game_armwrestle_human_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/player1 = src
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	var/competition = A.arg("competition")
@@ -721,13 +722,13 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 	else
 		act_message(player2, player1, others = span_notice("%U% manages to overpower %T% and pin their arm down!"))
 
-/mob/living/carbon/human/proc/game_armwrestle_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/game_armwrestle_human_failed(datum/act/op/A) as null
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	player2?.visible_message(span_notice("The players cancelled their competition!"))
 
 /////// Slap Hands! Each player gets a modifier based on their size and can choose the reaction time of their character, then a weighted roll is made. This one gives the advantage to smaller players.
 
-/mob/living/carbon/human/proc/game_slaphands_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/game_slaphands_human_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/player1 = src
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	var/competition = A.arg("competition")
@@ -739,13 +740,13 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 	else
 		act_message(player2, player1, others = span_notice("%U% manages to slap %T%'s hand before they can react!"))
 
-/mob/living/carbon/human/proc/game_slaphands_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/game_slaphands_human_failed(datum/act/op/A) as null
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	player2?.visible_message(span_notice("The players cancelled their competition!"))
 
 ///// Thumb wars! This one is just pure chance to allow people to do just quick RNG.
 
-/mob/living/carbon/human/proc/game_thumbwars_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/game_thumbwars_human_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/player1 = src
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	if(!hand_game_still_on(A))
@@ -755,13 +756,13 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 	else
 		act_message(player2, player1, others = span_notice("After a gruelling battle, %U% eventually manages to subdue the thumb of %T%!"))
 
-/mob/living/carbon/human/proc/game_thumbwars_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/game_thumbwars_human_failed(datum/act/op/A) as null
 	var/mob/living/carbon/human/player2 = A.arg("partner")
 	player2?.visible_message(span_notice("The players cancelled their thumb war!"))
 
 ///Play dead for sparkledog memes
 
-/mob/living/carbon/human/proc/play_dead()
+/mob/living/carbon/human/proc/play_dead() as null
 	set name = "Play Dead"
 	set desc = "Literally just die on the spot. It's okay, you can get better."
 
@@ -789,6 +790,6 @@ CAPABILITIES(/datum/prompt/number/hand_game_move)
 	if(!L.resting)
 		L.end_body_effect(type)
 
-/datum/body_effect/play_dead/on_end(mob/living/L, expired)
+/datum/body_effect/play_dead/on_end(mob/living/L, expired as num)
 	L.remove_status_indicator("dead")
 	act_message(L, null, others = span_warning("%U% literally just dies!"))

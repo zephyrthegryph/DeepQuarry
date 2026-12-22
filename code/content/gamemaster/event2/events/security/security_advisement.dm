@@ -29,7 +29,7 @@
 
 /datum/event2/event/security_screening
 	var/victim = null //: text
-	var/static/list/species_weights = list(
+	var/static/list/species_weights = list( //: list(text = num)
 		SPECIES_SKRELL = 9,
 		SPECIES_UNATHI = 15,
 		SPECIES_HUMAN_VATBORN = 6,
@@ -40,14 +40,14 @@
 		SPECIES_PROMETHEAN = 30
 	)
 
-	var/static/list/synth_weights = list(
+	var/static/list/synth_weights = list( //: list(text = num)
 		FBP_CYBORG = 15,
 		FBP_DRONE = 30,
 		FBP_POSI = 25
 	)
 
 /datum/event2/event/security_screening/set_up()
-	var/list/end_weights = list()
+	var/list/end_weights /*: list(text = num) */ = list()
 
 	// First pass makes popular things more likely to get picked, e.g. 5 prommies vs 1 drone.
 	for(var/species_name in species_weights)

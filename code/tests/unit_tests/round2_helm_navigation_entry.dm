@@ -16,7 +16,7 @@
 	exercise_navigation(mapped_helm)
 	test_driver_end()
 
-/datum/unit_test/round2_helm_navigation_entry/proc/exercise_navigation(obj/machinery/computer/ship/helm/mapped_helm)
+/datum/unit_test/round2_helm_navigation_entry/proc/exercise_navigation(obj/machinery/computer/ship/helm/mapped_helm) as null
 	var/turf/surface = get_turf(mapped_helm)
 	var/obj/machinery/computer/ship/helm/helm = allocate(/obj/machinery/computer/ship/helm, surface)
 	TEST_ASSERT(helm.attempt_hook_up(mapped_helm.linked()), "Actual public hook-up API links the allocated console to the genuine mapped ship")
@@ -62,7 +62,7 @@
 	navigation_case = "deleted_window"
 
 /// How many computer files exist (a file's id is its handle now, so "no file was made" is a count, not a counter).
-/proc/round2_count_computer_files()
+/proc/round2_count_computer_files() as num
 	. = 0
 	for(var/datum/computer_file/F)
 		if(!QDELETED(F))

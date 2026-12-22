@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/pilot_uniform_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"standard pilot's uniform"=/obj/item/clothing/under/rank/pilot1/no_webbing,
 		"navy pilot's uniform"=/obj/item/clothing/under/rank/pilot2,
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_pilot),

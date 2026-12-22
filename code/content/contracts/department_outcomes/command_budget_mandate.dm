@@ -10,10 +10,10 @@
 	issuer_faction = REPUTATION_FACTION_NANOTRASEN
 	reward = 2600
 
-/datum/contract_definition/outcome/command_budget_mandate/configure_contract(datum/contract/outcome/contract, list/context)
-	contract.primary_target = context?["allocation_target"] || pick(14000, 16000, 18000, 20000)
-	contract.secondary_target = context?["department_target"] || pick(4, 5)
-	contract.minimum_allocation = context?["minimum_allocation"] || 2000
+/datum/contract_definition/outcome/command_budget_mandate/configure_contract(datum/contract/outcome/contract, list/context /*: list(text = json|path|/datum) */)
+	contract.primary_target = num_or_null(context?["allocation_target"]) || pick(14000, 16000, 18000, 20000)
+	contract.secondary_target = num_or_null(context?["department_target"]) || pick(4, 5)
+	contract.minimum_allocation = num_or_null(context?["minimum_allocation"]) || 2000
 	contract.description = "Complete one monthly budget and payroll cycle that actually funds at least [contract.primary_target] Thalers among [contract.secondary_target] station departments, with no qualifying department below [contract.minimum_allocation] Thalers and at least 75% of wages paid. Exploration is excluded and Command may retain no more than 3,000 Thalers under the diversified mandate."
 	contract.station_reputation_reward = 14
 	contract.department_reputation_reward = 20

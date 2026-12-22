@@ -1,9 +1,9 @@
 /// The screentip for `target`: what Click, Alt-click and Alt + right click would do to it (the op engine's screentip_for()), under its name.
 /// Null when no op answers any of them: a bare name is not a screentip, so nothing is shown.
-/proc/interaction_screentip_text(mob/user, atom/target, obj/item/held)
+/proc/interaction_screentip_text(mob/user, atom/target, obj/item/held) as text
 	if(!user || !target)
 		return null
-	var/list/parts = list()
+	var/list/parts /*: list(null|text) */ = list()
 	for(var/gesture in list(GESTURE_CLICK, GESTURE_ALT, GESTURE_ALT_RIGHT))
 		var/line = screentip_for(user, target, held, gesture)
 		if(line)
@@ -34,11 +34,11 @@
 /client/var/tmp/screentip_key as text|null
 
 /// Are screentips on for this client?
-/client/proc/screentips_enabled()
+/client/proc/screentips_enabled() as num
 	return prefs?.read_preference(/datum/preference/toggle/screentips) ? TRUE : FALSE
 
 /// Refreshes the screentip for the hovered atom. Cheap when nothing changed.
-/client/proc/update_screentip()
+/client/proc/update_screentip() as null
 	if(!screentips_enabled() || !mob)
 		clear_screentip()
 		return
@@ -55,7 +55,7 @@
 		screen += screentip
 	screentip.maptext = text ? MAPTEXT("<span style='text-align:center'>[replacetext(html_encode(text), "\n", "<br>")]</span>") : null
 
-/client/proc/clear_screentip()
+/client/proc/clear_screentip() as null
 	screentip_key = null
 	if(screentip)
 		screen -= screentip

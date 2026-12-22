@@ -6,7 +6,7 @@
 // through rel_set / rel_add / rel_remove / rel_clear, which dispatch here on OWNK_WEAK.
 
 /// The weak entry of holder.var_name, or null (reported) when the var is not declared weak.
-/proc/weak_entry(datum/holder, var_name, want_list)
+/proc/weak_entry(datum/holder, var_name as text, want_list as num) as /list /*returns: list(text = /datum|/proc|json|path)*/
 	var/list/entry = own_table_of(holder).entries[var_name]
 	if(!entry || entry[OWNE_KIND] != OWNK_WEAK)
 		OWN_REPORT("[holder.type].[var_name] is not declared ref_one/ref_many(weak = TRUE)")
@@ -17,7 +17,7 @@
 	return entry
 
 /// Points a weak one at `value` (a datum) or clears it with null. Returns `value`, or null when refused.
-/proc/weak_set(datum/holder, var_name, datum/value)
+/proc/weak_set(datum/holder, var_name as text, datum/value) as /datum
 	var/list/entry = weak_entry(holder, var_name, FALSE)
 	if(!entry)
 		return null
@@ -34,7 +34,7 @@
 	return value
 
 /// Adds `value` to a weak many (once). Returns `value`, or null when refused.
-/proc/weak_add(datum/holder, var_name, datum/value)
+/proc/weak_add(datum/holder, var_name as text, datum/value) as /datum
 	var/list/entry = weak_entry(holder, var_name, TRUE)
 	if(!entry || isnull(value))
 		return null
@@ -59,7 +59,7 @@
 	return value
 
 /// Drops `value` from a weak many, and any member whose target is gone. TRUE when `value` was a member.
-/proc/weak_remove(datum/holder, var_name, datum/value)
+/proc/weak_remove(datum/holder, var_name as text, datum/value) as num
 	if(!weak_entry(holder, var_name, TRUE) || isnull(value))
 		return FALSE
 	var/list/L = holder.get_var_by_name(var_name)
@@ -73,7 +73,7 @@
 	return TRUE
 
 /// Empties a weak one or many.
-/proc/weak_clear(datum/holder, var_name)
+/proc/weak_clear(datum/holder, var_name as text) as null
 	var/list/entry = own_table_of(holder).entries[var_name]
 	if(!entry || entry[OWNE_KIND] != OWNK_WEAK)
 		OWN_REPORT("[holder.type].[var_name] is not declared ref_one/ref_many(weak = TRUE)")
@@ -86,7 +86,7 @@
 /// What the generated accessor reads, from the var's value (`weak_get(src.v)`, so the read names the declared var): the live target of a weak one
 /// (null once it is gone), or a fresh list of the live targets of a weak many (members whose targets are gone are skipped here and dropped from the
 /// var when the next member is added). Resolve once per proc, not per member per tick.
-/proc/weak_get(value)
+/proc/weak_get(value) /*returns: list(/datum)|/datum*/
 	READS_FROM()
 	if(isnull(value))
 		return null

@@ -80,12 +80,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/sonadile)
 	on_change(nameof(vore_fullness), ANY, then(PROC_REF(fullness_changed)))
 
 /// A new meal unsettles the sprite and starts the ten second wait for it to settle again.
-/mob/living/simple_mob/vore/sonadile/proc/fullness_changed(datum/act/A)
+/mob/living/simple_mob/vore/sonadile/proc/fullness_changed(datum/act/A) as null
 	set_settled(FALSE)
 	if(vore_fullness)
 		after(src, 10 SECONDS, PROC_REF(settle_full_icon), key = "settle_full_icon")
 
 
-/mob/living/simple_mob/vore/sonadile/proc/settle_full_icon()
+/mob/living/simple_mob/vore/sonadile/proc/settle_full_icon() as null
 	if(vore_fullness)
 		set_settled(TRUE)

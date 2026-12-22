@@ -69,12 +69,12 @@
 
 
 /// Renamed or removed types: "/old/path" = /new/path, or "/old/path" = null to drop blobs of it.
-GLOBAL_LIST_INIT(state_type_migrations, list())
+GLOBAL_LIST_INIT(state_type_migrations, list()) //: list(text = path)
 
 /// Component blobs written before components went away (STATE_KEY_COMPONENTS):
 /// component type -> list(component var name = the atom var it now lives in).
 /// A component type not listed is refused.
-GLOBAL_LIST_INIT(state_legacy_component_vars, list(
+GLOBAL_LIST_INIT(state_legacy_component_vars, list( //: list(text = list(text = text))
 	"/datum/component/forensics_state" = list(
 		"was_bloodied" = "forensic_was_bloodied",
 		"blood_color" = "forensic_blood_color",
@@ -91,43 +91,43 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 // ---------------------------------------------------------------------------
 
 /// Per-var codecs: list(var name = /datum/state_codec/... path). Return ..() + yours.
-/datum/proc/state_codecs()
+/datum/proc/state_codecs() as /list /*returns: list(text = path /datum/state_codec)*/
 	return list()
 
 /// Saved var names this instance does not save right now. Return ..() + yours.
-/datum/proc/state_exclude()
+/datum/proc/state_exclude() as /list /*returns: list(text)*/
 	return list()
 
 /// Upgrades `saved` (a decoded delta written at schema version `from_version`)
 /// to the current state_version, in place. Call ..() first.
-/datum/proc/state_migrate(list/saved, from_version)
+/datum/proc/state_migrate(list/saved, from_version as num) as null
 	return
 
 /// Assoc list of var name -> value that this instance's variant sets. Vars equal
 /// to it are left out of the delta, since state_pre_apply() restores them.
-/datum/proc/state_variant_baseline()
+/datum/proc/state_variant_baseline() as /list /*returns: list(text = json|path|/datum)*/
 	return null
 
 /// Called on the target before the delta's vars are written.
-/datum/proc/state_pre_apply(list/saved, flags)
+/datum/proc/state_pre_apply(list/saved, flags as num) as null
 	return
 
 /// Called on the target after vars, contents and components are in place.
-/datum/proc/state_post_apply(list/blob, flags)
+/datum/proc/state_post_apply(list/blob /*: list(text = json) */, flags as num) as null
 	return
 
 /// A reason this object's state cannot be serialized right now, or null. Call ..().
 /// Running behaviour (timers, processing) does not refuse serialization, since
 /// persistence saves running objects.
-/datum/proc/state_refusal()
+/datum/proc/state_refusal() as text
 	return null
 
 /// Per-instance state held outside saved vars (cap_data records), as name = plain value. Return ..() + yours.
-/obj/proc/state_extra()
+/obj/proc/state_extra() as /list /*returns: list(text = json|path|/datum)*/
 	return null
 
 /// Restores what state_extra() wrote. `extra` is null when the blob carried none: reset to the default.
-/obj/proc/state_apply_extra(list/extra)
+/obj/proc/state_apply_extra(list/extra /*: list(text = json|path|/datum) */) as null
 	return
 
 // ---------------------------------------------------------------------------
@@ -136,7 +136,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 
 /// Serializes `D` (and, with STATE_CONTENTS, its contents) into a blob.
 /// Returns null if anything refuses; the reasons are appended to `errors` if given.
-/proc/state_serialize(datum/D, flags = NONE as num, list/errors)
+/proc/state_serialize(datum/D, flags = NONE as num, list/errors /*: list(text) */) as /list /*returns: record(vars = list(text = json)|null, * = json)*/
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.serialize_root(D)
 	if(ctx.errors && errors)
@@ -144,7 +144,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 	spent(ctx)
 
 /// Creates a new object from `blob` at `loc`. Returns null on failure.
-/proc/state_materialize(list/blob, loc, flags = STATE_FULL, list/errors)
+/proc/state_materialize(list/blob /*: list(text = json) */, loc /*: /atom */, flags = STATE_FULL as num, list/errors /*: list(text) */) as /datum
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.materialize_root(blob, loc)
 	if(ctx.errors && errors)
@@ -153,7 +153,7 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 
 /// Writes `blob` onto the existing object `D`. The blob's type must be D's type
 /// (after migration). Returns TRUE on success.
-/proc/state_apply(datum/D, list/blob, flags = STATE_FULL, list/errors)
+/proc/state_apply(datum/D, list/blob /*: list(text = json) */, flags = STATE_FULL as num, list/errors /*: list(text) */) as num
 	var/datum/state_context/ctx = new(flags)
 	. = ctx.apply_root(D, blob)
 	if(ctx.errors && errors)
@@ -161,42 +161,42 @@ GLOBAL_LIST_INIT(state_legacy_component_vars, list(
 	spent(ctx)
 
 /// The encoded delta of `D` alone (no contents or components), or null if refused.
-/proc/state_delta(datum/D, list/errors)
-	var/list/blob = state_serialize(D, NONE, errors)
+/proc/state_delta(datum/D, list/errors /*: list(text) */) as /list /*returns: list(text = json)*/
+	var/list/blob /*: record(vars = list(text = json)|null, * = json) */ = state_serialize(D, NONE, errors)
 	if(!blob)
 		return null
 	return blob[STATE_KEY_VARS] || list()
 
 /// TRUE if state_serialize(D, flags) would succeed.
-/proc/state_can_serialize(datum/D, flags = STATE_FULL)
+/proc/state_can_serialize(datum/D, flags = STATE_FULL as num) as num
 	return !!state_serialize(D, flags)
 
 /// The type's schema: the names of its saved vars, in declaration order.
-/proc/state_saved_vars(datum/D)
+/proc/state_saved_vars(datum/D) as /list /*returns: list(text)*/
 	var/datum/state_schema/schema = state_schema_for(D)
 	return schema.saved_vars.Copy()
 
 /// TRUE if `var_name` is part of `D`'s saved state (its type's schema).
-/proc/state_is_saved(datum/D, var_name)
+/proc/state_is_saved(datum/D, var_name as text) as num
 	var/datum/state_schema/schema = state_schema_for(D)
 	return var_name in schema.saved_vars
 
 /// Canonical text of a blob: keys sorted, numbers normalized. Equal state gives equal text.
-/proc/state_canonical(list/blob)
+/proc/state_canonical(list/blob /*: list(text = json) */) as text
 	return json_encode(state_canonicalize(blob))
 
 /// A hash of the canonical form. The containment ledger merges entries by it.
-/proc/state_hash(list/blob)
+/proc/state_hash(list/blob /*: list(text = json) */) as text
 	return md5(state_canonical(blob))
 
 /// Logs a state-schema event (failed loads, migrations) to the game log.
-/proc/log_state(text)
+/proc/log_state(text as text) as null
 	log_game("STATE: [text]")
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_metadata_registry)
 /// Immutable subtype policy rows, built once without constructing any content prototype.
 /datum/type_metadata_registry
-	var/list/rows
+	var/list/rows //: list(path = list(text = json|path|/datum|/proc))
 
 GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 
@@ -207,13 +207,13 @@ GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 		GLOB.type_metadata_registry.register_test_defaults()
 	return GLOB.type_metadata_registry
 
-/datum/type_metadata_registry/proc/register_defaults()
+/datum/type_metadata_registry/proc/register_defaults() as null
 	return
 
-/datum/type_metadata_registry/proc/register_test_defaults()
+/datum/type_metadata_registry/proc/register_test_defaults() as null
 	return
 
-/datum/type_metadata_registry/proc/register(path, key, value)
+/datum/type_metadata_registry/proc/register(path /*: path */, key as text, value as num) as null
 	if(!ispath(path, /datum))
 		CRASH("type metadata requires a datum type path")
 	if(!rows)
@@ -224,17 +224,17 @@ GLOBAL_DATUM(type_metadata_registry, /datum/type_metadata_registry)
 		rows[path] = policy
 	policy[key] = value
 
-/datum/type_metadata_registry/proc/value(path, key, fallback)
+/datum/type_metadata_registry/proc/value(path /*: path */, key as text, fallback as num) /*returns: json|path|/datum|/proc*/
 	while(ispath(path, /datum))
 		var/list/policy = rows?[path]
 		if(policy && (key in policy))
 			return policy[key] // FALSE is an explicit override, never an absent value.
-		var/datum/typed = path
+		var/datum/typed /*: path /datum */ = path
 		path = initial(typed.parent_type)
 	return fallback
 
-/proc/type_metadata_value(path, key, fallback)
+/proc/type_metadata_value(path /*: path */, key as text, fallback as num) /*returns: json|path|/datum|/proc*/
 	return type_metadata_registry().value(path, key, fallback)
 
-/atom/movable/proc/slot_hooks_enabled()
+/atom/movable/proc/slot_hooks_enabled() as num
 	return type_metadata_value(type, TYPE_META_SLOT_HOOKS, FALSE)

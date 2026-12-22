@@ -15,8 +15,8 @@
 SYSTEM_DEF(xenoarch)
 	name = "Xenoarch"
 	needs = list(/datum/system/atoms)
-	var/list/artifact_spawning_turfs = list()
-	var/list/digsite_spawning_turfs = list()
+	var/list/artifact_spawning_turfs = list() //: list(/turf/simulated/mineral)
+	var/list/digsite_spawning_turfs = list() //: list(/turf/simulated/mineral)
 
 /datum/system/xenoarch/initialize()
 	if(initialized)
@@ -26,10 +26,10 @@ SYSTEM_DEF(xenoarch)
 	SetupXenoarch()
 	log_world("Xenoarch system initialized: [length(digsite_spawning_turfs)] digsites, [length(artifact_spawning_turfs)] large artifacts in [(REALTIMEOFDAY - started) / 10]s.")
 
-/datum/system/xenoarch/stat_entry(msg)
+/datum/system/xenoarch/stat_entry(msg as text)
 	return "[msg]Digsites: [length(digsite_spawning_turfs)] | Artifacts: [length(artifact_spawning_turfs)]"
 
-/datum/system/xenoarch/proc/SetupXenoarch()
+/datum/system/xenoarch/proc/SetupXenoarch() as null
 	for(var/turf/simulated/mineral/M in world) //This selects every mineral turf in the world
 		if(!M.density) //Checks to see if it's a mineral wall
 			continue
@@ -39,7 +39,7 @@ SYSTEM_DEF(xenoarch)
 
 		var/farEnough = 1
 		for(var/turf/T as anything in digsite_spawning_turfs) //Did any other digsites within 5 tiles roll lucky on their chance?
-			if(T in range(5, M))
+			if(T in exterior_range(5, M))
 				farEnough = 0
 				break
 		if(!farEnough) //If they did, let's not crowd the area with digsites. Skip this rock, even if it rolled well.
@@ -50,12 +50,12 @@ SYSTEM_DEF(xenoarch)
 		var/digsite = get_random_digsite_type() //What type of artifact site is this? Dictates what items will spawn.
 		var/target_digsite_size = rand(DIGSITESIZE_LOWER, DIGSITESIZE_UPPER) //What the minimum size our digsite will be.
 
-		var/list/processed_turfs = list()
-		var/list/turfs_to_process = list(M)
+		var/list/processed_turfs /*: list(/turf/simulated/mineral) */ = list()
+		var/list/turfs_to_process /*: list(/turf|/turf/simulated/mineral|null) */ = list(M)
 
-		var/list/viable_adjacent_turfs = list()
+		var/list/viable_adjacent_turfs /*: list(/turf) */ = list()
 		if(target_digsite_size > 1)
-			for(var/turf/simulated/mineral/T in orange(2, M)) //With the rock being the center, check every rock around us within 2 tiles in each direction. So 5x5 square with our rock as the center.
+			for(var/turf/simulated/mineral/T in exterior_orange(2, M)) //With the rock being the center, check every rock around us within 2 tiles in each direction. So 5x5 square with our rock as the center.
 				if(!T.density) //Is it an actual mineral wall?
 					continue
 				if(T.finds) //If the rock being checked has an artifact in it already, skip it.
@@ -105,19 +105,19 @@ SYSTEM_DEF(xenoarch)
 		rel_remove(src, nameof(artifact_spawning_turfs), pick(artifact_spawning_turfs))
 
 	//Actually adds the large artifacts to the areas, now that we have our selected locations.
-	var/list/artifacts_spawnturf_temp = artifact_spawning_turfs ? artifact_spawning_turfs.Copy() : list()
+	var/list/artifacts_spawnturf_temp /*: list(/turf/simulated/mineral) */ = artifact_spawning_turfs ? artifact_spawning_turfs.Copy() : list()
 	while(artifacts_spawnturf_temp.len > 0)
 		var/turf/simulated/mineral/artifact_turf = pop(artifacts_spawnturf_temp)
 		rel_set(artifact_turf, nameof(artifact_turf.artifact_find), new /datum/artifact_find())
 
 /// This is the proc that is used when a Z level runs out of artifacts. This means you have 'completed' your job and now you get bonus goodies to keep you occupied.
-/datum/system/xenoarch/proc/generate_more_artifacts(mob/living/user)
+/datum/system/xenoarch/proc/generate_more_artifacts(mob/living/user) as null
 
 	/// So, to preface this, I had to do a lot of testing with this to ensure it wouldn't cause mass lag and that it properly functioned.
 	/// At first, I tried to make it scan mineral in the user's Z. There's not really any preexisting functionality for this that I could find, so that was a negative.
 	/// Next, I saw what would happen if it did 'in world' and then went 'if M.z != user.z continue' and that caused...A lot of lag. For a long time.
 	/// This range(100) was for me was completely lagless. It gives a good amount of artifacts to keep digging and keep archeo working so they don't 'run out' of things to do.
-	for(var/turf/simulated/mineral/M in range(100, user))
+	for(var/turf/simulated/mineral/M in exterior_range(100, user))
 
 		if(!M.density)
 			continue
@@ -130,7 +130,7 @@ SYSTEM_DEF(xenoarch)
 
 		var/farEnough = 1
 		for(var/turf/T as anything in digsite_spawning_turfs)
-			if(T in range(5, M))
+			if(T in exterior_range(5, M))
 				farEnough = 0
 				break
 		if(!farEnough)
@@ -141,12 +141,12 @@ SYSTEM_DEF(xenoarch)
 		var/digsite = get_random_digsite_type() //What type of artifact site is this? Dictates what items will spawn.
 		var/target_digsite_size = rand(DIGSITESIZE_LOWER, DIGSITESIZE_UPPER) //What the minimum size our digsite will be.
 
-		var/list/processed_turfs = list()
-		var/list/turfs_to_process = list(M)
+		var/list/processed_turfs /*: list(/turf/simulated/mineral) */ = list()
+		var/list/turfs_to_process /*: list(/turf|/turf/simulated/mineral|null) */ = list(M)
 
-		var/list/viable_adjacent_turfs = list()
+		var/list/viable_adjacent_turfs /*: list(/turf) */ = list()
 		if(target_digsite_size > 1)
-			for(var/turf/simulated/mineral/T in orange(2, M)) //With the rock being the center, check every rock around us within 2 tiles in each direction. So 5x5 square with our rock as the center.
+			for(var/turf/simulated/mineral/T in exterior_orange(2, M)) //With the rock being the center, check every rock around us within 2 tiles in each direction. So 5x5 square with our rock as the center.
 				if(!T.density) //Is it an actual mineral wall?
 					continue
 				if(T.finds) //If the rock being checked has an artifact in it already, skip it.
@@ -196,7 +196,7 @@ SYSTEM_DEF(xenoarch)
 		rel_remove(src, nameof(artifact_spawning_turfs), pick(artifact_spawning_turfs))
 
 	//Actually adds the large artifacts to the areas, now that we have our selected locations.
-	var/list/artifacts_spawnturf_temp = artifact_spawning_turfs ? artifact_spawning_turfs.Copy() : list()
+	var/list/artifacts_spawnturf_temp /*: list(/turf/simulated/mineral) */ = artifact_spawning_turfs ? artifact_spawning_turfs.Copy() : list()
 	while(artifacts_spawnturf_temp.len > 0)
 		var/turf/simulated/mineral/artifact_turf = pop(artifacts_spawnturf_temp)
 		rel_set(artifact_turf, nameof(artifact_turf.artifact_find), new /datum/artifact_find())

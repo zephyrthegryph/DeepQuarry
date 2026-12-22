@@ -34,7 +34,7 @@
 	TEST_ASSERT(!QDELETED(round), "the returned original round survives empty-magazine teardown")
 
 /// A bare hand op context of `user`, as the op engine hands a handler (the test drives the handler directly).
-/datum/unit_test/interim_smart_magazine_emag_original_round/proc/hand_act(mob/user)
+/datum/unit_test/interim_smart_magazine_emag_original_round/proc/hand_act(mob/user) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	A.actor = user
 	return A

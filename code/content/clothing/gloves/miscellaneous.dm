@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/clothing/gloves/combat)
 	var/held = STATE_PEEK(src, atom_misc, surface_germs)
 	return isnull(held) ? 0 : held
 
-/obj/item/clothing/gloves/sterile/set_germs(value)
+/obj/item/clothing/gloves/sterile/set_germs(value as num)
 	STATE_SET(src, atom_misc, surface_germs, value == 0 ? null : value)
 
 CAPABILITIES(/obj/item/clothing/gloves/sterile)
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/item/clothing/gloves/vox)
 	icon = 'icons/obj/clothing/ranger.dmi'
 	icon_state = "ranger_gloves"
 
-/obj/item/clothing/gloves/ranger/proc/apply_ranger_glove_name()
+/obj/item/clothing/gloves/ranger/proc/apply_ranger_glove_name() as null
 	if(icon_state == "ranger_gloves")
 		name = "[glovecolor] ranger gloves"
 
@@ -179,9 +179,9 @@ CAPABILITIES(/obj/item/clothing/gloves/weddingring)
 	op("engrave", in_hand(), label("Engrave"),
 		asks(/datum/prompt/text, keeps = 0, fields = list("question" = "Would you like to change the holoengraving on the ring?", "title" = "Name your betrothed", "default" = "Bae", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)), then(PROC_REF(engraving_picked)))
 
-/obj/item/clothing/gloves/weddingring/proc/engraving_picked(datum/act/op/A)
-	var/datum/prompt/text/picked = A.answer
-	set_partnername(picked.value)
+/obj/item/clothing/gloves/weddingring/proc/engraving_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
+	set_partnername(text_or_null(picked.value))
 	name = "[initial(name)] - [partnername]"
 	return OP_OK
 

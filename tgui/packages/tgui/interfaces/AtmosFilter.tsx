@@ -31,7 +31,7 @@ export const AtmosFilter = (props) => {
 
   return (
     <Window width={390} height={187}>
-      <Window.Content>
+      <Window.Content scrollable>
         <Section>
           <LabeledList>
             <LabeledList.Item label="Power">
@@ -81,7 +81,7 @@ export const AtmosFilter = (props) => {
             <LabeledList.Item label="Filter">
               {filter_types.map((filter) => (
                 <Button
-                  key={filter.name}
+                  key={filter.f_type}
                   selected={filter.selected}
                   onClick={() =>
                     act('filter', {

@@ -61,7 +61,7 @@
 	poison_type = null //Not harmed by phoron.
 	water_breather = TRUE
 
-	var/list/valid_transform_species = list( // ALLOW(instance_list): kept: shared per species type in share_type_tables()
+	var/list/valid_transform_species = list( /* ALLOW(instance_list): kept: shared per species type in share_type_tables() */ //: list(text)
 		SPECIES_HUMAN, SPECIES_UNATHI, SPECIES_TAJARAN, SPECIES_SKRELL,
 		SPECIES_DIONA, SPECIES_TESHARI, SPECIES_MONKEY, SPECIES_SERGAL,
 		SPECIES_AKULA, SPECIES_NEVREAN, SPECIES_ZORREN_HIGH,
@@ -117,14 +117,14 @@
 
 	base_species = SPECIES_LLEILL
 
-	var/static/list/lleill_abilities = list(/datum/power/lleill/invisibility,
+	var/static/list/lleill_abilities = list(/datum/power/lleill/invisibility, //: list(path)
 										/datum/power/lleill/transmute,
 										/datum/power/lleill/rings,
 										/datum/power/lleill/contact,
 										/datum/power/lleill/alchemy,
 										/datum/power/lleill/beastform)
 
-	var/list/lleill_ability_datums = list() // ALLOW(instance_list): d: New() fills it with this instance's power datums
+	var/list/lleill_ability_datums = list() /* ALLOW(instance_list): d: New() fills it with this instance's power datums */ //: list(/datum/power/lleill)
 
 CAPABILITIES(/datum/species/lleill)
 	owns_many(nameof(lleill_ability_datums))
@@ -136,7 +136,7 @@ TYPE_TABLE(/datum/species/lleill, shared_table_vars, list("assisted_langs", "una
 /datum/species/lleill/get_valid_shapeshifter_forms(mob/living/carbon/human/H)
 	return valid_transform_species
 
-/datum/species/lleill/get_icobase(mob/living/carbon/human/H, get_deform)
+/datum/species/lleill/get_icobase(mob/living/carbon/human/H, get_deform as num)
 	if(!H) return ..(null, get_deform)
 	var/datum/species/S = GLOB.all_species[H.wrapped_bodytype()]
 	if(!S || S.type == src.type) return ..(H, get_deform)
@@ -199,19 +199,19 @@ TYPE_TABLE(/datum/species/lleill, shared_table_vars, list("assisted_langs", "una
 		var/datum/power/lleill/LP = new power(src)
 		rel_add(src, nameof(lleill_ability_datums), LP)
 
-/datum/species/lleill/proc/add_lleill_abilities(mob/living/carbon/human/H)
+/datum/species/lleill/proc/add_lleill_abilities(mob/living/carbon/human/H) as null
 	for(var/datum/power/lleill/P in lleill_ability_datums)
 		if(!(P.verbpath in H.verbs))
 			grant(H, granted_verb(P.verbpath), src)
 			grant_verb_ability(H, H, P.verbpath, P.name, P.ability_icon_state, arguments = list())
 	after(H, 5 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, show_lleill_display))
 
-/mob/living/carbon/human/proc/show_lleill_display()
+/mob/living/carbon/human/proc/show_lleill_display() as null
 	if(hud_used?.lleill_display)
 		hud_used?.lleill_display?.invisibility = INVISIBILITY_NONE
 		hud_used?.lleill_display?.icon_state = "lleill-4"
 
-/datum/species/proc/update_lleill_hud(mob/living/carbon/human/H)
+/datum/species/proc/update_lleill_hud(mob/living/carbon/human/H) as null
 	var/relative_energy = lleill_energy_max ? ((lleill_energy/lleill_energy_max)*100) : 0
 	if(hud_of(H)?.lleill_display)
 		hud_of(H)?.lleill_display?.invisibility = INVISIBILITY_NONE
@@ -232,13 +232,13 @@ TYPE_TABLE(/datum/species/lleill, shared_table_vars, list("assisted_langs", "una
 	..()
 	add_lleill_abilities(H)
 
-/datum/species/lleill/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen = null)
+/datum/species/lleill/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen /*: list(text|path) */ = null)
 	. = ..()
 	if(!H)
 		return
 	var/datum/cap_data/wrapped_species_form/form = H.wrapped_species_state()
 	. += list(list(form, nameof(form.bodytype)))
-	var/list/visited = seen ? seen.Copy() : list()
+	var/list/visited /*: list(/datum/species/lleill|path|text) */ = seen ? seen.Copy() : list()
 	if(src in visited)
 		return
 	visited += src

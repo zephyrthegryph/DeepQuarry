@@ -76,7 +76,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolf)
 	minbodytemp = 0
 	maxbodytemp = 700
 
-/mob/living/simple_mob/vore/wolf/space/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/vore/wolf/space/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /mob/living/simple_mob/vore/wolf/direwolf

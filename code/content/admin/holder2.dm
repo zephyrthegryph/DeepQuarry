@@ -1,11 +1,11 @@
 MSG_DEF_SELF(admin/rights_required, "administrator rights required")
 
-GLOBAL_LIST_EMPTY(admin_datums)
+GLOBAL_LIST_EMPTY(admin_datums) //: list(text = /datum/admins)
 GLOBAL_PROTECT(admin_datums)
-GLOBAL_LIST_EMPTY(protected_admins)
+GLOBAL_LIST_EMPTY(protected_admins) //: list(text = /datum/admins)
 GLOBAL_PROTECT(protected_admins)
 
-GLOBAL_VAR_INIT(href_token, GenerateToken())
+GLOBAL_VAR_INIT(href_token, GenerateToken()) //: text|null
 GLOBAL_PROTECT(href_token)
 
 /datum/admins
@@ -18,10 +18,10 @@ GLOBAL_PROTECT(href_token)
 	/// A per-admin rank duplicated for this holder (change_admin_flags), owned.
 	var/datum/admin_rank/custom_rank
 
-	var/target
+	var/target as text|null
 	var/name = "nobody's admin datum (no rank)" as text //Makes for better runtimes
 	var/tmp/client/owner
-	var/fakekey = null
+	var/fakekey = null as text|null
 
 	var/tmp/datum/marked_datum
 
@@ -31,16 +31,16 @@ GLOBAL_PROTECT(href_token)
 	/// none is picked its own scratch channel (admincaster_feed_channel() reads either).
 	var/tmp/datum/feed_channel/admincaster_feed_channel
 	var/datum/feed_channel/admincaster_scratch_channel = new /datum/feed_channel
-	var/admincaster_signature	//What you'll sign the newsfeeds as
+	var/admincaster_signature as text|null // What you'll sign the newsfeeds as
 	/// Tracked mirrors of whether the channel and the Wanted draft can be sent (a requirement cannot read the draft or the network); admincaster_resync() sets them after every change.
 	var/admincaster_channel_ready = FALSE as num
 	var/admincaster_wanted_ready = FALSE as num
 
 	/// Code security critcal token used for authorizing href topic calls
-	var/href_token
+	var/href_token as text|null
 
 	/// Link from the database pointing to the admin's feedback forum
-	var/fetched_feedback_link
+	var/fetched_feedback_link //: text|null
 	/// The io_job job fetching fetched_feedback_link, while one is in flight.
 	var/feedback_link_pending = 0 as num //: int
 
@@ -55,7 +55,7 @@ GLOBAL_PROTECT(href_token)
 	var/datum/access_viewer/access_view_menu
 
 	/// A lazylist of tagged datums, for quick reference with the View Tags verb
-	var/list/tagged_datums
+	var/list/tagged_datums //: list(/datum)
 
 	var/given_profiling = FALSE as num
 
@@ -212,7 +212,7 @@ CAPABILITIES(/datum/admins)
 	ref_one(nameof(owner))
 	ref_many(nameof(ranks))
 
-/datum/admins/New(list/datum/admin_rank/ranks, ckey, force_active = FALSE, protected)
+/datum/admins/New(list/datum/admin_rank/ranks, ckey as text, force_active = FALSE as num, protected)
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		if (!target) //only del if this is a true creation (and not just a New() proc call), other wise trialmins/coders could abuse this to deadmin other admins
@@ -235,28 +235,30 @@ CAPABILITIES(/datum/admins)
 	activate()
 
 // Refuses deletion from advanced proc calls (permission elevation).
-/datum/admins/lifecycle_keep(force)
+/datum/admins/lifecycle_keep(force as num)
 	if(!IsAdminAdvancedProcCall())
 		return FALSE
 	alert_to_permissions_elevation_attempt()
 	return TRUE
 
-/datum/admins/proc/activate()
+/datum/admins/proc/activate() as null
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		return
-	GLOB.deadmins -= target
+	if(GLOB.deadmins)
+		GLOB.deadmins -= target
 	GLOB.admin_datums[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
 	set_deadmined(FALSE)
 	if (GLOB.directory[target])
 		associate(GLOB.directory[target]) //find the client for a ckey if they are connected and associate them with us
 
-/datum/admins/proc/deactivate()
+/datum/admins/proc/deactivate() as null
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		return
 	GLOB.deadmins[target] = src // ALLOW(registry): the admin holder tables are keyed by ckey and outlive the client (deadmin, protected admins); clients are not datums, so the ckey is the identity
-	GLOB.admin_datums -= target
+	if(GLOB.admin_datums)
+		GLOB.admin_datums -= target
 	set_deadmined(TRUE)
 
 	var/client/client = owner() || GLOB.directory[target]
@@ -265,7 +267,7 @@ CAPABILITIES(/datum/admins)
 		disassociate()
 		grant(client, granted_verb(/client/proc/readmin), src)
 
-/datum/admins/proc/associate(client/client)
+/datum/admins/proc/associate(client/client) as null
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		return
@@ -287,24 +289,26 @@ CAPABILITIES(/datum/admins)
 	owner().add_admin_verbs()
 	revoke(owner(), granted_verb(/client/proc/readmin), src)
 	owner().init_verbs() //re-initialize the verb list
-	GLOB.admins |= client
+	LAZYOR(GLOB.admins, client)
 
 	try_give_profiling()
 
-/datum/admins/proc/disassociate()
+/datum/admins/proc/disassociate() as null
 	if(IsAdminAdvancedProcCall())
 		alert_to_permissions_elevation_attempt()
 		return
 	if(owner())
 		owner().admin_cancel_target()
-		GLOB.admins -= owner()
+		var/client/previous_owner = owner()
+		if(GLOB.admins)
+			GLOB.admins -= previous_owner
 		owner().remove_admin_verbs()
 		// owner.init_verbs() //re-initialize the verb list
 		owner().holder = null
 		rel_clear(src, nameof(owner))
 
 /// io_job() callback: caches the admin's feedback link (or that there is none).
-/datum/admins/proc/feedback_link_arrived(list/result, error)
+/datum/admins/proc/feedback_link_arrived(list/result, error as text) as null
 	feedback_link_pending = 0
 	if(error)
 		log_sql("Error retrieving feedback link for [src]: [error]")
@@ -316,12 +320,12 @@ CAPABILITIES(/datum/admins)
 	var/list/row = rows[1]
 	fetched_feedback_link = row[1] || NO_FEEDBACK_LINK
 
-/datum/admins/proc/check_for_rights(rights_required)
+/datum/admins/proc/check_for_rights(rights_required as num) as num
 	if(rights_required && !(rights_required & rank_flags()))
 		return FALSE
 	return TRUE
 
-/datum/admins/proc/check_if_greater_rights_than_holder(datum/admins/other)
+/datum/admins/proc/check_if_greater_rights_than_holder(datum/admins/other) as num
 	if(!other)
 		return TRUE //they have no rights
 	if(rank_flags() == R_EVERYTHING)
@@ -334,11 +338,11 @@ CAPABILITIES(/datum/admins)
 	return FALSE
 
 /// Get the rank name of the admin
-/datum/admins/proc/rank_names()
+/datum/admins/proc/rank_names() as text
 	return join_admin_ranks(ranks)
 
 /// Get the rank flags of the admin
-/datum/admins/proc/rank_flags()
+/datum/admins/proc/rank_flags() as num
 	var/combined_flags = NONE
 
 	for (var/datum/admin_rank/rank as anything in ranks)
@@ -347,7 +351,7 @@ CAPABILITIES(/datum/admins)
 	return combined_flags
 
 /// Get the permissions this admin is allowed to edit on other ranks
-/datum/admins/proc/can_edit_rights_flags()
+/datum/admins/proc/can_edit_rights_flags() as num
 	var/combined_flags = NONE
 
 	for (var/datum/admin_rank/rank as anything in ranks)
@@ -355,7 +359,7 @@ CAPABILITIES(/datum/admins)
 
 	return combined_flags
 
-/datum/admins/proc/try_give_profiling()
+/datum/admins/proc/try_give_profiling() as null
 	if (CONFIG_GET(flag/forbid_admin_profiling))
 		return
 
@@ -368,7 +372,7 @@ CAPABILITIES(/datum/admins)
 	given_profiling = TRUE
 	world.SetConfig("APP/admin", owner().ckey, "role=admin")
 
-/datum/admins/vv_edit_var(var_name, var_value)
+/datum/admins/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return FALSE //nice try trialmin
 
 /**
@@ -376,7 +380,7 @@ CAPABILITIES(/datum/admins)
  * It never reads usr and never logs, so it is safe in polling (tgui state), callbacks and prompt flows.
  * Declare rights once at the entry point (ADMIN_VERB, ADMIN_STATE, TOPIC_RIGHTS) instead of re-checking inside.
  */
-/proc/admin_can(client/subject, rights)
+/proc/admin_can(client/subject, rights as num) as num
 	READS_FROM()
 	if(subject?.holder)
 		return subject.holder.check_for_rights(rights)
@@ -391,37 +395,37 @@ CAPABILITIES(/datum/admins)
 // (the admin-rights ratchet). Each answers for a player too: null, or no rights.
 
 /// The stealth key an admin shows instead of their own (null when none, or for a player).
-/proc/admin_fakekey(client/subject)
+/proc/admin_fakekey(client/subject) as text
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder?.fakekey
 
 /// Sets (or clears, with null) an admin's stealth key. Nothing for a player.
-/proc/admin_set_fakekey(client/subject, key)
+/proc/admin_set_fakekey(client/subject, key as text) as null
 	if(subject?.holder)
 		subject.holder.fakekey = key
 
 /// The admin's rank names as text (null for a player).
-/proc/admin_rank_names(client/subject)
+/proc/admin_rank_names(client/subject) as text
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder?.rank_names()
 
 /// The rights the admin may grant or take when editing others' ranks (NONE for a player).
-/proc/admin_editable_rights(client/subject)
+/proc/admin_editable_rights(client/subject) as num
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder ? subject.holder.can_edit_rights_flags() : NONE
 
 /// The rights of the admin's ranks (NONE for a player).
-/proc/admin_rank_flags(client/subject)
+/proc/admin_rank_flags(client/subject) as num
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder ? subject.holder.rank_flags() : NONE
 
 /// The datum the admin marked (View Variables "Mark Object"), or null.
-/proc/admin_marked_datum(client/subject)
+/proc/admin_marked_datum(client/subject) as /datum
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder?.marked_datum()
 
 /// The admin's href token (the topic CSRF guard), or null for a player.
-/proc/admin_href_token(client/subject)
+/proc/admin_href_token(client/subject) as text
 	READS_FROM() // the admin record of a client, not round state
 	return subject?.holder?.href_token
 
@@ -430,20 +434,20 @@ CAPABILITIES(/datum/admins)
  * Use it where an entry point cannot declare the rights itself (per-action rights inside one UI).
  * `show_msg` also tells the client why.
  */
-/proc/admin_require(client/subject, rights, entry, show_msg = TRUE)
+/proc/admin_require(client/subject, rights as num, entry as text, show_msg = TRUE as num) as num
 	if(admin_can(subject, rights))
 		return TRUE
 	admin_log_denial(subject, entry, rights, show_msg)
 	return FALSE
 
 /// The single denial audit line: "ADMIN DENIED: key entry=<entry> requires=<flags>".
-/proc/admin_log_denial(client/subject, entry, rights, show_msg = FALSE)
+/proc/admin_log_denial(client/subject, entry as text, rights as num, show_msg = FALSE as num) as null
 	log_admin_private("ADMIN DENIED: [subject ? key_name(subject) : "(no client)"] entry=[entry] requires=[rights2text(rights, " ")]")
 	if(show_msg && subject)
 		to_chat(subject, span_red("Error: You do not have sufficient rights to do that. You require one of the following flags:[rights2text(rights," ")]."), confidential = TRUE)
 
 /// Alias of admin_can(): whether subject has at least ONE of the rights specified in rights_required.
-/proc/check_rights_for(client/subject, rights_required)
+/proc/check_rights_for(client/subject, rights_required as num) as num
 	READS_FROM()
 	return admin_can(subject, rights_required)
 
@@ -451,9 +455,9 @@ CAPABILITIES(/datum/admins)
 /// random source, so the token does not rest on one PRNG draw: it hashes a run of 32 draws together with the clock, the tick's load, the
 /// server's cpu use and the previous token's hash (a chain), and `salt` (who the token is for). md5 is the hash BYOND has on hand at global init
 /// (before rust-g is promised); what protects the token is the unobservable input, not the hash.
-/proc/GenerateToken(salt = "")
+/proc/GenerateToken(salt = "" as text) as text
 	var/static/last_hash = ""
-	var/list/sources = list(salt, last_hash, world.realtime, world.timeofday, world.time, world.tick_usage, world.cpu, world.map_cpu)
+	var/list/sources /*: list(num|text) */ = list(salt, last_hash, world.realtime, world.timeofday, world.time, world.tick_usage, world.cpu, world.map_cpu)
 	for(var/draw in 1 to 32)
 		sources += rand(0, 16777215)
 	var/joined = sources.Join("|")
@@ -463,7 +467,7 @@ CAPABILITIES(/datum/admins)
 
 /// The admin token a link carries: the `viewer`'s own (a client or a mob), the admin the panel is built for. The viewer is required: a link
 /// with no admin to show it to carries HREF_TOKEN_PLACEHOLDER (check_grep rejects a call with no argument).
-/proc/RawHrefToken(viewer)
+/proc/RawHrefToken(viewer /*: /client|/mob */) as num|text
 	var/client/C = viewer
 	if(ismob(viewer))
 		var/mob/M = viewer
@@ -471,7 +475,7 @@ CAPABILITIES(/datum/admins)
 	return RawHrefTokenFor(C)
 
 /// Resolve the same admin token for an explicitly supplied current client.
-/proc/RawHrefTokenFor(client/C)
+/proc/RawHrefTokenFor(client/C) as num|text
 	if(!C)
 		log_runtime("Attempted to retrieve a HrefToken of an entity with no client.")
 		return 0
@@ -479,21 +483,21 @@ CAPABILITIES(/datum/admins)
 	return holder ? holder.href_token : GLOB.href_token
 
 /// An ordinary synchronous caller supplies its actual actor instead of ambient usr.
-/proc/HrefTokenFor(mob/actor)
+/proc/HrefTokenFor(mob/actor) as text
 	return "admin_token=[RawHrefTokenFor(actor?.client)]"
 
 /// The token query part of a link built for `viewer` (a client or a mob).
-/proc/HrefToken(viewer)
+/proc/HrefToken(viewer /*: /client|/mob */) as text
 	return "admin_token=[RawHrefToken(viewer)]"
 
-/proc/HrefTokenFormField(viewer)
+/proc/HrefTokenFormField(viewer) as text
 	return "<input type='hidden' name='admin_token' value='[RawHrefToken(viewer)]'>"
 
 /// `text` as delivered to `viewer` (a client or a mob): the HREF_TOKEN_PLACEHOLDER of its links becomes the viewer's own admin token when it has a holder,
 /// and is stripped otherwise, so no token ever reaches a player. Every path that sends link text to a client goes through this (the chat system's
 /// generate_payload() for to_chat/message_admins, and /datum/tgui_window/send_message() for every tgui panel; browse() has no admin
 /// page left that carries a link).
-/proc/href_deliver(viewer, text)
+/proc/href_deliver(viewer /*: /client|/mob */, text as text) as text
 	if(!istext(text) || !findtext(text, HREF_TOKEN_PLACEHOLDER))
 		return text
 	var/client/C = viewer
@@ -503,7 +507,7 @@ CAPABILITIES(/datum/admins)
 	return href_fill(C?.holder?.href_token, text)
 
 /// `text` with the HREF_TOKEN_PLACEHOLDER of its links filled with `token` (an admin's own), or stripped when `token` is null (a player).
-/proc/href_fill(token, text)
+/proc/href_fill(token as text, text as text) as text
 	if(!istext(text) || !findtext(text, HREF_TOKEN_PLACEHOLDER))
 		return text
 	if(token)
@@ -528,7 +532,7 @@ CAPABILITIES(/datum/admins)
 	return admincaster_feed_channel || admincaster_scratch_channel
 
 /// Replaces our ranks (a relation list) with `new_ranks`.
-/datum/admins/proc/set_ranks(list/datum/admin_rank/new_ranks)
+/datum/admins/proc/set_ranks(list/datum/admin_rank/new_ranks) as null
 	rel_clear(src, nameof(ranks))
 	for(var/datum/admin_rank/rank as anything in new_ranks)
 		rel_add(src, nameof(ranks), rank)

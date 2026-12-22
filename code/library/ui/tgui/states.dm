@@ -16,7 +16,7 @@
  *
  * return UI_state The state of the UI.
  */
-/datum/proc/tgui_status(mob/user, datum/tgui_state/state)
+/datum/proc/tgui_status(mob/user, datum/tgui_state/state) as num
 	var/src_object = tgui_host(user)
 	. = STATUS_CLOSE
 	if(!state)
@@ -30,7 +30,7 @@
 		// Regular ghosts can always at least view if in range.
 		if(user.client)
 			var/clientviewlist = getviewsize(user.client.view)
-			if(get_dist(src_object, user) < max(clientviewlist[1], clientviewlist[2]))
+			if(exterior_dist(src_object, user) < max(clientviewlist[1], clientviewlist[2])) // through an exterior page seam
 				. = max(., STATUS_UPDATE)
 
 	// Check if the state allows interaction
@@ -48,7 +48,7 @@
  *
  * return UI_state The state of the UI.
  */
-/datum/tgui_state/proc/can_use_topic(src_object, mob/user)
+/datum/tgui_state/proc/can_use_topic(src_object /*: /datum */, mob/user) as num
 	// Don't allow interaction by default.
 	return STATUS_CLOSE
 
@@ -59,7 +59,7 @@
  *
  * return UI_state The state of the UI.
  */
-/mob/proc/shared_tgui_interaction(src_object)
+/mob/proc/shared_tgui_interaction(src_object /*: /datum */) as num
 	// Close UIs if mindless.
 	if(!client)
 		return STATUS_CLOSE
@@ -71,13 +71,13 @@
 		return STATUS_UPDATE
 	return STATUS_INTERACTIVE
 
-/mob/living/silicon/ai/shared_tgui_interaction(src_object)
+/mob/living/silicon/ai/shared_tgui_interaction(src_object /*: /datum */)
 	// Disable UIs if the AI is unpowered.
 	if(lacks_power())
 		return STATUS_DISABLED
 	return ..()
 
-/mob/living/silicon/robot/shared_tgui_interaction(src_object)
+/mob/living/silicon/robot/shared_tgui_interaction(src_object /*: /datum */)
 	// Disable UIs if the Borg is unpowered or locked.
 	if(!cell || cell.charge <= 0 || lockcharge)
 		return STATUS_DISABLED
@@ -95,7 +95,7 @@
  *
  * return UI_state The state of the UI.
  */
-/atom/proc/contents_tgui_distance(src_object, mob/living/user)
+/atom/proc/contents_tgui_distance(src_object /*: /datum */, mob/living/user) as num
 	// Just call this mob's check.
 	return user.shared_living_tgui_distance(src_object)
 
@@ -110,10 +110,11 @@
  */
 /mob/living/proc/shared_living_tgui_distance(atom/movable/src_object, viewcheck = TRUE as num) as num
 	// If the object is obscured, close it.
-	if(viewcheck && !(src_object in view(src)))
+	// Through an exterior page seam: in view and measured on the canonical cells (the builtin view() and get_dist() with no live route).
+	if(viewcheck && !exterior_in_view(src_object, src))
 		return STATUS_CLOSE
 
-	var/dist = get_dist(src_object, src)
+	var/dist = exterior_dist(src_object, src)
 	if(dist <= 1) // Open and interact if 1-0 tiles away.
 		return STATUS_INTERACTIVE
 	else if(dist <= 2) // View only if 2-3 tiles away.
@@ -133,10 +134,11 @@
  */
 /mob/living/proc/shared_living_tgui_distance_bigscreen(atom/movable/src_object, viewcheck = TRUE as num) as num
 	// If the object is obscured, close it.
-	if(viewcheck && !(src_object in view(src)))
+	// Through an exterior page seam: in view and measured on the canonical cells (the builtin view() and get_dist() with no live route).
+	if(viewcheck && !exterior_in_view(src_object, src))
 		return STATUS_CLOSE
 
-	var/dist = get_dist(src_object, src)
+	var/dist = exterior_dist(src_object, src)
 	if(dist <= 1) // Open and interact if 1-0 tiles away.
 		return STATUS_INTERACTIVE
 	else if(dist <= world.view)
@@ -144,5 +146,5 @@
 	return STATUS_CLOSE // Otherwise, we got nothing.
 
 // Topic Extensions for old UIs
-/datum/proc/CanUseTopic(mob/user, datum/tgui_state/state)
+/datum/proc/CanUseTopic(mob/user, datum/tgui_state/state) as num
 	return tgui_status(user, state)

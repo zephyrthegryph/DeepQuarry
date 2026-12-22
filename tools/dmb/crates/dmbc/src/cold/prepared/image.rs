@@ -3,20 +3,10 @@
 //! Design and field-by-field sources: `runtime/docs/image.md`. The `.dmb` producer is
 //! `rustydream_image::from_dmb`; `rustydream image-diff` proves the two agree.
 //!
-//! Two halves, neither of which links a word or writes a `.dmb`:
-//!
-//! * **Tables.** Types, members, headers, mob rows, variables, instances, resources, the map, the world and
-//!   the procedure heads are written by the composer's own record builders (`composition::compose_model`:
-//!   the functions that write the `.dmb`, run without procedure code, so every procedure row is present with an
-//!   empty code list). That model is converted with the `.dmb` reader's table walk
-//!   (`rustydream_image::from_dmb::from_dmb_model_open`), so the two producers agree on every table by construction.
-//! * **Code.** Each frozen unit's symbolic words are numbered with a producer-local reference number
-//!   (`SymbolicCode::link` with a closure of our own: no table position is assigned), decoded by the decoder
-//!   `from_dmb` uses (`rustydream_image::decode`), and every number is resolved back to the symbol it stood for
-//!   and from there to the image id of that symbol's row. The work is three passes so the expensive one runs on
-//!   the build's workers: (1) collect the distinct symbols each body mentions, (2) number and resolve them once
-//!   on one thread (the only pass that creates strings and globals), (3) link and decode every body against the
-//!   read-only resolution table.
+//! The table producer still uses the compatibility composer's model-only mode.
+//! Native bundles use native_program to compile symbolic pages on demand.
+//! The standalone image oracle instead numbers symbols globally and decodes
+//! every body, independently of native page reuse and publication.
 //!
 //! The header flags and the compatibility line the composer derives from the linked code come from each
 //! unit's `BytecodeFeatures` instead.
@@ -107,6 +97,7 @@ struct Mentions {
 }
 
 /// A reference number's meaning, decided once (pass 2).
+#[derive(Clone, serde::Serialize)]
 enum Resolved {
     /// A number nothing refers to (skipped so no word looks like a variable modifier).
     Filler,
@@ -330,6 +321,12 @@ fn over_ranges<T: Send>(
 
 type Decoded = Result<(Vec<Insn>, Option<SourceLoc>), ImageError>;
 
+use rustydream_image::pages::PROCEDURES_PER_PAGE;
+
+#[path = "native_program.rs"]
+mod native_program;
+use native_program::NativeProgram;
+
 impl PreparedCold {
     /// The program image of this compile, from the pre-link units. `engine` is the engine template the
     /// compile used and `stage` the compile's non-text output stage (resources, map, skin); `executor` runs
@@ -342,6 +339,16 @@ impl PreparedCold {
         stage: Option<&dyn NonTextOutputStage>,
         executor: Option<&dm_exec::BuildExecutor>,
     ) -> Result<(ProgramImage, Vec<String>), ImageError> {
+        self.prepare_image(engine,values,stage,executor,false).map(|(image,notes,_)|(image,notes))
+    }
+    pub(crate) fn prepare_image(
+        &self,
+        engine: &[u8],
+        values: &dyn TypeValuePolicy,
+        stage: Option<&dyn NonTextOutputStage>,
+        executor: Option<&dm_exec::BuildExecutor>,
+        paged: bool,
+    ) -> Result<(ProgramImage, Vec<String>, Option<NativeProgram>), ImageError> {
         let batch = &self.frozen;
         let symbols = self.symbols.as_ref();
         let mut notes: Vec<String> = Vec::new();
@@ -407,7 +414,20 @@ impl PreparedCold {
         }
         lap(&mut notes, "header features and resource names");
 
-        let open = from_dmb_model_open(&dmb, names)?;
+        let mut jobs: Vec<Job> = Vec::with_capacity(batch.units.len() + batch.helpers.len() + batch.initializers.len());
+        jobs.extend(batch.units.iter().map(Job::Unit));
+        jobs.extend(batch.helpers.iter().map(Job::Helper));
+        jobs.extend(batch.initializers.iter().map(Job::Initializer));
+        let open = if paged {
+            let strings = jobs.iter().flat_map(|job| job.code().symbolic_imports())
+                .filter_map(|operand| match operand {
+                    SymRef::String(id) => batch.tables.index(Key::String(*id)).map(|n| n as usize),
+                    _ => None,
+                });
+            rustydream_image::from_dmb::open_native_tables(&dmb, names, strings)?
+        } else {
+            from_dmb_model_open(&dmb, names)?
+        };
         for (what, seconds) in open.phases() {
             notes.push(format!("timing   tables: {what}: {seconds:.3}s"));
         }
@@ -418,11 +438,13 @@ impl PreparedCold {
         let mut b = Build { open, proc_at, tables: &batch.tables, symbols };
         lap(&mut notes, "model to image tables");
 
-        let mut jobs: Vec<Job> = Vec::with_capacity(batch.units.len() + batch.helpers.len() + batch.initializers.len());
-        jobs.extend(batch.units.iter().map(Job::Unit));
-        jobs.extend(batch.helpers.iter().map(Job::Helper));
-        jobs.extend(batch.initializers.iter().map(Job::Initializer));
         let strip = batch.tables.strips_debug_ops();
+        if paged {
+            let program = NativeProgram::plan(&mut b, jobs, strip, executor)?;
+            let (image, _) = b.open.finish();
+            lap(&mut notes, "plan symbolic pages (before relocation)");
+            return Ok((image, notes, Some(program)));
+        }
         let weight = |i: usize| jobs[i].code().word_len();
 
         // Pass 1: what each body mentions.
@@ -432,12 +454,21 @@ impl PreparedCold {
             let mut out = Mentions::default();
             for job in &jobs[range] {
                 let origins = job.origins();
-                let mut file_cache: HashMap<u32, Option<SymbolId>> = HashMap::new();
+                // Adjacent source line records commonly share an origin.
+                // Avoid a heap-allocated hash table for every body.
+                let mut file_cache = None;
                 for site in job.code().relocations() {
                     match site.reference {
                         SymRef::LineDelta(_) | SymRef::SourceLine(_) => {}
                         SymRef::SourceFile(origin) => {
-                            let file = *file_cache.entry(origin).or_insert_with(|| origins.file(origin));
+                            let file = match file_cache {
+                                Some((last, value)) if last == origin => value,
+                                _ => {
+                                    let value = origins.file(origin);
+                                    file_cache = Some((origin, value));
+                                    value
+                                }
+                            };
                             if let Some(file) = file {
                                 if files.insert(file) {
                                     out.files.push(file);
@@ -489,19 +520,24 @@ impl PreparedCold {
         let numbering = &numbering;
         let resolved_ref = &resolved[..];
         let decoded: Vec<Vec<Decoded>> = over_ranges(executor, jobs.len(), weight, |range| {
-            jobs[range].iter().map(|job| decode_body(job, numbering, resolved_ref, strip, &label(job))).collect()
+            jobs[range].iter().map(|job| {
+                // The label is only used in diagnostics. Avoid materializing one
+                // per procedure on the success path, including generated helpers.
+                decode_body(job, numbering, resolved_ref, strip, "native body")
+                    .map_err(|e| ImageError(format!("{}: {e}", label(job))))
+            }).collect()
         });
         lap(&mut notes, "pass 3: link and decode bodies");
         for (job, result) in jobs.iter().zip(decoded.into_iter().flatten()) {
             let (code, source) = result?;
             let id = b.proc_row(job.key()).map_err(|e| ImageError(format!("{}: {e}", label(job))))?;
             let def = &mut b.open.image.procs[id.index()];
-            def.code = code;
+            def.code = code.into();
             def.source = if strip { None } else { source };
         }
         let (image, _layout) = b.open.finish();
         lap(&mut notes, "finish");
-        Ok((image, notes))
+        Ok((image, notes, None))
     }
 }
 
@@ -516,9 +552,7 @@ fn unit_label(symbols: &dm_ir::SymbolTable, identity: UnitIdentity) -> String {
 }
 
 /// One body's words, every relocation numbered from the shared numbering, decoded against the resolution table.
-fn decode_body(job: &Job, numbering: &Numbering, resolved: &[Resolved], strip: bool, what: &str) -> Decoded {
-    let code = job.code();
-    let origins = job.origins();
+fn relocate(code: &dm_ir::SymbolicCode, origins: &dyn SourceBindingAccess, numbering: &Numbering, strip: bool, what: &str) -> Result<Vec<u32>,ImageError> {
     let mut failure = None;
     let mut words = code
         .link(|reference| match reference {
@@ -553,6 +587,11 @@ fn decode_body(job: &Job, numbering: &Numbering, resolved: &[Resolved], strip: b
     if strip {
         crate::symbolic::debug_strip::strip_debug_ops(&mut words).map_err(|e| ImageError(format!("{what}: {e}")))?;
     }
+    Ok(words)
+}
+fn decode_body(job: &Job, numbering: &Numbering, resolved: &[Resolved], strip: bool, what: &str) -> Decoded {
+    let words = relocate(job.code(), job.origins(), numbering, strip, what)?;
+    let code = job.code();
     let mut decoder = Decoder { resolved };
     let result = decode::decode_code(&mut decoder, &words, what);
     if result.is_err() {

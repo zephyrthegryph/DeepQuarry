@@ -1,6 +1,6 @@
 #define POINT_TIME (2.5 SECONDS)
 
-/atom/movable/proc/point_at(atom/pointed_atom)
+/atom/movable/proc/point_at(atom/pointed_atom) as null
 	if(!isturf(loc))
 		return
 
@@ -17,7 +17,7 @@
 
 	animate(visual, pixel_x = (tile.x - our_tile.x) * world.icon_size + pointed_atom.pixel_x, pixel_y = (tile.y - our_tile.y) * world.icon_size + pointed_atom.pixel_y, time = 1.7, easing = EASE_OUT)
 
-/atom/movable/proc/create_point_bubble(atom/pointed_atom)
+/atom/movable/proc/create_point_bubble(atom/pointed_atom) as null
 	var/mutable_appearance/pointed_atom_appearance = new(pointed_atom.appearance)
 	pointed_atom_appearance.blend_mode = BLEND_INSET_OVERLAY
 	pointed_atom_appearance.plane = FLOAT_PLANE
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/effect/temp_visual/point)
 	param(nameof(invisibility), pos = 1, apply = PROC_REF(settle_on_turf))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The pointer is drawn on the turf, offset as the thing pointed at.
-/obj/effect/temp_visual/point/proc/settle_on_turf(set_invis)
+/obj/effect/temp_visual/point/proc/settle_on_turf(set_invis) as null
 	var/atom/old_loc = loc
 	abstract_move(get_turf(src))
 	set_pixel_x(old_loc.pixel_x)
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/effect/temp_visual/point)
 
 #undef POINT_TIME
 
-/mob/verb/pointed(atom/A as mob|obj|turf in view())
+/mob/verb/pointed(atom/A as mob|obj|turf in view()) as num
 	set name = "Point To"
 	set hidden = TRUE
 
@@ -69,8 +69,8 @@ CAPABILITIES(/obj/effect/temp_visual/point)
 
 	input_submit(new /datum/input_event/point(src, A))
 
-/mob/proc/_pointed(atom/pointing_at)
-	if(client && !(pointing_at in view(client.view, src)))
+/mob/proc/_pointed(atom/pointing_at) as num
+	if(client && !(pointing_at in exterior_seen(client.view, src)))
 		return FALSE
 
 	point_at(pointing_at)

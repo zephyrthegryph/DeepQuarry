@@ -10,7 +10,7 @@
 	use_power = USE_POWER_IDLE
 
 
-	var/id_tag
+	var/id_tag //: text|null
 	var/rate = 3 as num
 	var/mega_energy = 1 as num
 
@@ -29,15 +29,15 @@ CAPABILITIES(/obj/machinery/power/emitter/gyrotron)
 		asks(/datum/prompt/text, fields = list("title" = "Gyrotron", "question" = "Enter a new ident tag.", "default" = nameof(id_tag), "max_len" = MAX_NAME_LEN)),
 		then(PROC_REF(ident_entered)))
 
-/obj/machinery/power/emitter/gyrotron/proc/ident_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
-	var/new_ident = answer?.value
+/obj/machinery/power/emitter/gyrotron/proc/ident_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
+	var/new_ident = text_or_null(answer?.value)
 	if(!new_ident || !A.actor?.Adjacent(src))
 		return OP_REFUSED
 	set_id_tag(new_ident)
 	return OP_OK
 
-/obj/machinery/power/emitter/gyrotron/proc/set_beam_power(new_power)
+/obj/machinery/power/emitter/gyrotron/proc/set_beam_power(new_power as num) as null
 	mega_energy = new_power
 	update_active_power_usage(mega_energy * power_of_type(type).active)
 

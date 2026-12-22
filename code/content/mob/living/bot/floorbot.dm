@@ -19,8 +19,8 @@
 	var/improvefloors = 0 as num
 	var/eattiles = 0 as num
 	var/maketiles = 0 as num
-	var/targetdirection = null
-	var/floor_build_type = /datum/decl/flooring/tiling // Basic steel floor.
+	var/targetdirection = null as num|null
+	var/floor_build_type = /datum/decl/flooring/tiling /* Basic steel floor. */ //: path|null
 
 /mob/living/bot/floorbot/draw(datum/look/look)
 	..()
@@ -43,7 +43,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 
 /// The window's data: the bot's state, and the settings for whoever may see them (a silicon, or anyone while the panel is unlocked).
 /mob/living/bot/floorbot/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|null|num|text) */ = list()
 	data["on"] = on
 	data["open"] = open
 	data["locked"] = locked
@@ -63,7 +63,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 		data["bmode"] = dir2text(targetdirection)
 	return data
 
-/mob/living/bot/floorbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/floorbot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!emagged)
 		emagged = 1
@@ -72,30 +72,30 @@ CAPABILITIES(/mob/living/bot/floorbot)
 			play_sfx(src, SFX_MACHINES_BUZZBEEP)
 		return 1
 
-/mob/living/bot/floorbot/proc/ui_act_start(datum/act/op/A)
+/mob/living/bot/floorbot/proc/ui_act_start(datum/act/op/A) as num
 	if(on)
 		turn_off()
 	else
 		turn_on()
 	. = TRUE
 
-/mob/living/bot/floorbot/proc/ui_act_vocal(datum/act/op/A)
+/mob/living/bot/floorbot/proc/ui_act_vocal(datum/act/op/A) as num
 	set_vocal(!vocal)
 	. = TRUE
 
-/mob/living/bot/floorbot/proc/ui_act_improve(datum/act/op/A)
+/mob/living/bot/floorbot/proc/ui_act_improve(datum/act/op/A) as num
 	set_improvefloors(!improvefloors)
 	. = TRUE
 
-/mob/living/bot/floorbot/proc/ui_act_tiles(datum/act/op/A)
+/mob/living/bot/floorbot/proc/ui_act_tiles(datum/act/op/A) as num
 	set_eattiles(!eattiles)
 	. = TRUE
 
-/mob/living/bot/floorbot/proc/ui_act_make(datum/act/op/A)
+/mob/living/bot/floorbot/proc/ui_act_make(datum/act/op/A) as num
 	set_maketiles(!maketiles)
 	. = TRUE
 
-/mob/living/bot/floorbot/proc/ui_act_bridgemode(datum/act/op/A, dir)
+/mob/living/bot/floorbot/proc/ui_act_bridgemode(datum/act/op/A, dir as text) as num
 	set_targetdirection(text2dir(dir))
 	. = TRUE
 
@@ -115,7 +115,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 
 /mob/living/bot/floorbot/lookForTargets()
 	if(emagged) // Time to griff
-		for(var/turf/simulated/floor/D in view(src))
+		for(var/turf/simulated/floor/D in exterior_seen(src))
 			if(confirmTarget(D))
 				rel_set(src, nameof(target), D)
 				return
@@ -123,7 +123,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 	else if(amount)
 		if(targetdirection) // Building a bridge
 			var/turf/T = get_step(src, targetdirection)
-			while(T in range(world.view, src))
+			while(T in exterior_range(world.view, src))
 				if(confirmTarget(T))
 					rel_set(src, nameof(target), T)
 					return
@@ -131,24 +131,24 @@ CAPABILITIES(/mob/living/bot/floorbot)
 			return // In bridge mode we don't want to step off that line even to eat plates!
 
 #ifdef FLOORBOT_PATCHES_HOLES
-		for(var/turf/space/T in view(src)) // Breaches are of higher priority
+		for(var/turf/space/T in exterior_seen(src)) // Breaches are of higher priority
 			if(confirmTarget(T))
 				rel_set(src, nameof(target), T)
 				return
 
-		for(var/turf/simulated/mineral/floor/T in view(src)) // Asteroids are of smaller priority
+		for(var/turf/simulated/mineral/floor/T in exterior_seen(src)) // Asteroids are of smaller priority
 			if(confirmTarget(T))
 				rel_set(src, nameof(target), T)
 				return
 #endif
 		// Look for broken floors even if we aren't improvefloors
-		for(var/turf/simulated/floor/T in view(src))
+		for(var/turf/simulated/floor/T in exterior_seen(src))
 			if(confirmTarget(T))
 				rel_set(src, nameof(target), T)
 				return
 
 	if(amount < maxAmount && (eattiles || maketiles))
-		for(var/obj/item/stack/S in view(src))
+		for(var/obj/item/stack/S in exterior_seen(src))
 			if(confirmTarget(S))
 				rel_set(src, nameof(target), S)
 				return
@@ -186,7 +186,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 	var/turf/simulated/floor/T = A
 	return (istype(T) && (T.broken || T.burnt || (improvefloors && !T.flooring)) && (get_turf(T) == loc || prob(40)))
 
-/mob/living/bot/floorbot/UnarmedAttack(atom/A, proximity)
+/mob/living/bot/floorbot/UnarmedAttack(atom/A, proximity as num)
 	if(!..())
 		return
 
@@ -235,15 +235,15 @@ CAPABILITIES(/mob/living/bot/floorbot)
 			act_message(src, null, others = span_infoplain(span_bold("%U%") + " begins to make tiles."))
 			bot_work(5 SECONDS, A, PROC_REF(made_tiles))
 
-/mob/living/bot/floorbot/proc/tore_up_tile(datum/act/op/A)
+/mob/living/bot/floorbot/proc/tore_up_tile(datum/act/op/A) as null
 	var/turf/simulated/floor/F = A.target
 	F.break_tile_to_plating()
 	addTiles(1)
-/mob/living/bot/floorbot/proc/tore_through_floor(datum/act/op/A)
+/mob/living/bot/floorbot/proc/tore_through_floor(datum/act/op/A) as null
 	var/turf/simulated/floor/F = A.target
 	F.ReplaceWithLattice()
 	addTiles(1)
-/mob/living/bot/floorbot/proc/repaired_hole(datum/act/op/A)
+/mob/living/bot/floorbot/proc/repaired_hole(datum/act/op/A) as null
 	var/atom/hole = A.target
 	var/building = work_arg
 	if(hole && (locate(/obj/structure/lattice, hole) && building == 1 || !locate(/obj/structure/lattice, hole) && building == 2)) // Make sure that it still needs repairs
@@ -253,22 +253,22 @@ CAPABILITIES(/mob/living/bot/floorbot)
 		else
 			I = new /obj/item/stack/rods(src)
 		hole.attackby(I, src)
-/mob/living/bot/floorbot/proc/removed_broken_floor(datum/act/op/A)
+/mob/living/bot/floorbot/proc/removed_broken_floor(datum/act/op/A) as null
 	var/turf/simulated/floor/F = A.target
 	if(F.broken || F.burnt)
 		F.make_plating()
-/mob/living/bot/floorbot/proc/improved_floor(datum/act/op/A)
+/mob/living/bot/floorbot/proc/improved_floor(datum/act/op/A) as null
 	var/turf/simulated/floor/F = A.target
 	if(!F.flooring)
 		F.install_flooring(get_flooring_data(floor_build_type))
 		addTiles(-1)
-/mob/living/bot/floorbot/proc/collected_tiles(datum/act/op/A)
+/mob/living/bot/floorbot/proc/collected_tiles(datum/act/op/A) as null
 	var/obj/item/stack/tile/floor/T = A.target
 	if(T)
 		var/eaten = min(maxAmount - amount, T.get_amount())
 		T.use(eaten)
 		addTiles(eaten)
-/mob/living/bot/floorbot/proc/made_tiles(datum/act/op/A)
+/mob/living/bot/floorbot/proc/made_tiles(datum/act/op/A) as null
 	var/obj/item/stack/material/M = A.target
 	if(M)
 		M.use(1)
@@ -289,7 +289,7 @@ CAPABILITIES(/mob/living/bot/floorbot)
 	fx_sparks(src, 3)
 	return ..()
 
-/mob/living/bot/floorbot/proc/addTiles(am)
+/mob/living/bot/floorbot/proc/addTiles(am as num) as null
 	set_amount(amount + am)
 	if(amount < 0)
 		set_amount(0)
@@ -328,11 +328,10 @@ CAPABILITIES(/mob/living/bot/floorbot)
 CAPABILITIES(/obj/item/storage/toolbox/mechanical)
 	op("add_tiles", item(/obj/item/stack/tile/floor), when(req_storage_empty()), label("Add tiles"), then(PROC_REF(add_floorbot_tiles)))
 
-/obj/item/storage/toolbox/mechanical/proc/add_floorbot_tiles(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/storage/toolbox/mechanical/proc/add_floorbot_tiles(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/stack/tile/floor/T = A.held
-	if(user.s_active)
-		cell_grid_close(user.s_active, user)
+	cell_grid_close(src, user)
 	if(T.use(10))
 		var/obj/item/toolbox_tiles/B = new /obj/item/toolbox_tiles
 		user.put_in_hands(B)
@@ -357,7 +356,7 @@ CAPABILITIES(/obj/item/toolbox_tiles)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/toolbox_tiles/proc/interaction_item(datum/act/op/A)
+/obj/item/toolbox_tiles/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(isprox(W))
@@ -386,7 +385,7 @@ CAPABILITIES(/obj/item/toolbox_tiles_sensor)
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/toolbox_tiles_sensor/proc/interaction_item(datum/act/op/A)
+/obj/item/toolbox_tiles_sensor/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/robot_parts/l_arm) || istype(W, /obj/item/robot_parts/r_arm) || (istype(W, /obj/item/organ/external/arm) && ((W.name == "robotic right arm") || (W.name == "robotic left arm"))))

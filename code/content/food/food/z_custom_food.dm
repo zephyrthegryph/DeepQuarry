@@ -6,17 +6,17 @@
 	bitesize = 2
 
 	var/ingMax = 20000 as num
-	var/list/ingredients
+	var/list/ingredients //: list(/obj/item)
 	var/stackIngredients = 0 as num
 	var/fullyCustom = 0 as num
 	var/addTop = 0 as num
 	/// The working filling image (one per type, recoloured per ingredient): its snapshots are what `food_layers` holds.
 	var/image/filling
 	/// The ingredient layers it draws, bottom first: images made when each ingredient went in (a draw never rebuilds them from the ingredients).
-	var/list/food_layers
+	var/list/food_layers //: list(/image)
 
 
-/obj/item/reagent_containers/food/snacks/customizable/proc/build_filling()
+/obj/item/reagent_containers/food/snacks/customizable/proc/build_filling() as null
 	filling = image(icon,,"[initial(icon_state)]_filling")
 	updateName()
 
@@ -33,22 +33,22 @@ MSG_DEF_SELF(custom/slap, "You slap yourself on the back of the head for thinkin
 MSG_DEF_SELF(custom/unique, "As uniquely original as that idea is, you can't figure out how to perform it.")
 MSG_DEF_SELF(custom/recursive, "Sorry, no recursive food.")
 
-/obj/item/reagent_containers/food/snacks/customizable/proc/has_room_for(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/customizable/proc/has_room_for(datum/act/op/A) /*returns: path*/
 	return (contents_count(src) < ingMax && contents_count(src) < INGREDIENT_LIMIT) ? null : /datum/msg/custom/stuffed
 
 
-/obj/item/reagent_containers/food/snacks/customizable/proc/not_custom_itself(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/customizable/proc/not_custom_itself(datum/act/op/A) /*returns: path*/
 	if(!istype(A.held, /obj/item/reagent_containers/food/snacks/customizable))
 		return null
 	var/obj/item/reagent_containers/food/snacks/customizable/SC = A.held
 	return (fullyCustom && SC.fullyCustom) ? /datum/msg/custom/slap : /datum/msg/custom/unique
 
 /// Two plates are a joke; anything else custom cannot be done.
-/obj/item/reagent_containers/food/snacks/customizable/proc/ingredient_added(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/customizable/proc/ingredient_added(datum/act/op/A) as num
 	return add_ingredient(A.actor, A.held) ? OP_OK : OP_REFUSED
 
 /// A food goes into it (when it can be let go of): what it holds mixes in, and the picture and the name follow.
-/obj/item/reagent_containers/food/snacks/customizable/proc/add_ingredient(mob/user, obj/item/reagent_containers/food/snacks/S)
+/obj/item/reagent_containers/food/snacks/customizable/proc/add_ingredient(mob/user, obj/item/reagent_containers/food/snacks/S) as num
 	if(!move_into(src, nameof(ingredients), S, user))
 		return FALSE
 
@@ -70,7 +70,7 @@ MSG_DEF_SELF(custom/recursive, "Sorry, no recursive food.")
 	to_chat(user, span_notice("You add the [S.name] to the [src.name]."))
 	return TRUE
 
-/obj/item/reagent_containers/food/snacks/customizable/proc/generateFilling(obj/item/reagent_containers/food/snacks/S, params)
+/obj/item/reagent_containers/food/snacks/customizable/proc/generateFilling(obj/item/reagent_containers/food/snacks/S, params) as /image
 	var/image/I
 	if(fullyCustom)
 		var/icon/C = getFlatIcon(S, S.dir, 0)
@@ -100,7 +100,7 @@ MSG_DEF_SELF(custom/recursive, "Sorry, no recursive food.")
 			I.pixel_x = 2
 	return fullyCustom ? I : image(I) // a snapshot: the working filling is recoloured for the next ingredient
 
-/obj/item/reagent_containers/food/snacks/customizable/proc/updateName()
+/obj/item/reagent_containers/food/snacks/customizable/proc/updateName() as text
 	var/i = 1
 	var/new_name
 	for(var/obj/item/S in ingredients)
@@ -140,10 +140,10 @@ MSG_DEF_SELF(custom/recursive, "Sorry, no recursive food.")
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/customizable/sandwich)
 	op("top", item(/obj/item/reagent_containers/food/snacks/slice/bread), priority(OP_PRIORITY_PART + 1), when_proc(PROC_REF(open_topped)), label("Close it"), then(PROC_REF(topped)))
 
-/obj/item/reagent_containers/food/snacks/customizable/sandwich/proc/open_topped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/customizable/sandwich/proc/open_topped(datum/act/op/A) as num
 	return !addTop
 
-/obj/item/reagent_containers/food/snacks/customizable/sandwich/proc/topped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/customizable/sandwich/proc/topped(datum/act/op/A) as num
 	var/obj/item/I = A.held
 	I.reagents.trans_to_holder(reagents,I.reagents.total_volume)
 	consume(I, A.actor)
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/customizable/sandwich)
 // Various Snacks //////////////////////////////////////////////
 
 /// A food in the held hand starts a custom dish of `product` with `src` as its base (never one made of a custom food).
-/obj/item/reagent_containers/food/snacks/proc/custom_base_for(datum/act/op/A, product)
+/obj/item/reagent_containers/food/snacks/proc/custom_base_for(datum/act/op/A, product /*: path */) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/customizable/F = new product(get_turf(src), A.held)
 	F.add_ingredient(user, A.held)
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/customizable/sandwich)
 	return OP_OK
 
 /// The held thing is a food that is not itself custom.
-/obj/item/reagent_containers/food/snacks/proc/holds_plain_food(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/holds_plain_food(datum/act/op/A) /*returns: path*/
 	return (!istype(A.held, /obj/item/reagent_containers/food/snacks/customizable)) ? null : /datum/msg/custom/recursive
 
 
@@ -204,10 +204,10 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/slice/bread)
 	op("start_sandwich", item(/obj/item/reagent_containers/food/snacks), priority(OP_PRIORITY_PART), needs(req(PROC_REF(holds_plain_food))), label("Make a sandwich"), then(PROC_REF(sandwich_started)))
 	op("shard_sandwich", item(/obj/item/material/shard), priority(OP_PRIORITY_PART), label("Make a sandwich"), then(PROC_REF(shard_sandwich_made)))
 
-/obj/item/reagent_containers/food/snacks/slice/bread/proc/sandwich_started(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/slice/bread/proc/sandwich_started(datum/act/op/A) as num
 	return custom_base_for(A, /obj/item/reagent_containers/food/snacks/customizable/sandwich)
 
-/obj/item/reagent_containers/food/snacks/slice/bread/proc/shard_sandwich_made(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/slice/bread/proc/shard_sandwich_made(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/csandwich/S = new(get_turf(src))
 	S.shard_hidden(A)
@@ -222,13 +222,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/bun)
 	op("add_sausage", item(/obj/item/reagent_containers/food/snacks/sausage), priority(OP_PRIORITY_PART + 1), label("Make a hot dog"), then(PROC_REF(hotdog_made)))
 	op("start_burger", item(/obj/item/reagent_containers/food/snacks), priority(OP_PRIORITY_PART), needs(req(PROC_REF(holds_plain_food))), label("Make a burger"), then(PROC_REF(burger_started)))
 
-/obj/item/reagent_containers/food/snacks/bun/proc/burger_made(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/bun/proc/burger_made(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/monkeyburger, "You make a burger.", uses_held = TRUE)
 
-/obj/item/reagent_containers/food/snacks/bun/proc/hotdog_made(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/bun/proc/hotdog_made(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/hotdog, "You make a hotdog.", uses_held = TRUE)
 
-/obj/item/reagent_containers/food/snacks/bun/proc/burger_started(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/bun/proc/burger_started(datum/act/op/A) as num
 	return custom_base_for(A, /obj/item/reagent_containers/food/snacks/customizable/burger)
 
 // A flat dough + a food = a pizza.
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/flatdough)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 1)))
 	op("start_pizza", item(/obj/item/reagent_containers/food/snacks), priority(OP_PRIORITY_PART), needs(req(PROC_REF(holds_plain_food))), label("Make a pizza"), then(PROC_REF(pizza_started)))
 
-/obj/item/reagent_containers/food/snacks/sliceable/flatdough/proc/pizza_started(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/sliceable/flatdough/proc/pizza_started(datum/act/op/A) as num
 	return custom_base_for(A, /obj/item/reagent_containers/food/snacks/customizable/pizza)
 
 // A spaghetti + a food = a pasta dish.
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/spagetti)
 	configure(item_handling(center_x = 16, center_y = 16))
 	op("start_pasta", item(/obj/item/reagent_containers/food/snacks), priority(OP_PRIORITY_PART), needs(req(PROC_REF(holds_plain_food))), label("Make a pasta dish"), then(PROC_REF(pasta_started)))
 
-/obj/item/reagent_containers/food/snacks/spagetti/proc/pasta_started(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/spagetti/proc/pasta_started(datum/act/op/A) as num
 	return custom_base_for(A, /obj/item/reagent_containers/food/snacks/customizable/pasta)
 
 // Custom Meals ////////////////////////////////////////////////
@@ -261,11 +261,11 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/spagetti)
 CAPABILITIES(/obj/item/trash/bowl)
 	op("start_soup", item(/obj/item/reagent_containers/food/snacks), priority(OP_PRIORITY_PART), needs(req(PROC_REF(holds_plain_food))), label("Make a soup"), then(PROC_REF(soup_started)))
 
-/obj/item/trash/bowl/proc/holds_plain_food(datum/act/op/A)
+/obj/item/trash/bowl/proc/holds_plain_food(datum/act/op/A) /*returns: path*/
 	return (!istype(A.held, /obj/item/reagent_containers/food/snacks/customizable)) ? null : /datum/msg/custom/recursive
 
 
-/obj/item/trash/bowl/proc/soup_started(datum/act/op/A)
+/obj/item/trash/bowl/proc/soup_started(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/customizable/F = new /obj/item/reagent_containers/food/snacks/customizable/soup(get_turf(src))
 	F.add_ingredient(user, A.held)

@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/solgov/tags)
 	setup(PROC_REF(identify_initial_holder))
 	configure(item_worn(slots = SLOT_MASK | SLOT_TIE))
 
-/obj/item/clothing/accessory/badge/solgov/tags/proc/identify_initial_holder()
+/obj/item/clothing/accessory/badge/solgov/tags/proc/identify_initial_holder() as null
 	var/mob/living/carbon/human/H
 	H = get_holder_of_type(src, /mob/living/carbon/human)
 	if(H)

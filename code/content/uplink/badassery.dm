@@ -25,7 +25,7 @@
 	var/datum/uplink_item/item = GLOB.default_uplink_selection.get_random_item((user ? user.mind.tcrystals : DEFAULT_TELECRYSTAL_AMOUNT), U)
 	return item.buy(U, user)
 
-/datum/uplink_item/item/badassery/random_one/can_buy(obj/item/uplink/U, telecrystals)
+/datum/uplink_item/item/badassery/random_one/can_buy(obj/item/uplink/U, telecrystals as num)
 	return GLOB.default_uplink_selection.get_random_item(telecrystals, U) != null
 
 /datum/uplink_item/item/badassery/random_many
@@ -35,8 +35,8 @@
 /datum/uplink_item/item/badassery/random_many/cost(obj/item/uplink/U, telecrystals)
 	return max(1, telecrystals)
 
-/datum/uplink_item/item/badassery/random_many/get_goods(obj/item/uplink/U, location, mob/M)
-	var/list/bought_items = list()
+/datum/uplink_item/item/badassery/random_many/get_goods(obj/item/uplink/U, location /*: /atom */, mob/M)
+	var/list/bought_items /*: list(/obj/item) */ = list()
 	for(var/datum/uplink_item/UI in get_random_uplink_items(U, M.mind.tcrystals, location))
 		UI.purchase_log(U)
 		var/obj/item/I = UI.get_goods(U, location)
@@ -88,7 +88,7 @@
 
 /datum/uplink_item/item/badassery/surplus/log_icon()
 	if(!icon)
-		var/obj/structure/largecrate/C = /obj/structure/largecrate
+		var/obj/structure/largecrate/C /*: path /obj/structure/largecrate */ = /obj/structure/largecrate
 		icon = image(initial(C.icon), initial(C.icon_state))
 
 	return "[bicon(icon)]"

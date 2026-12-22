@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/meat)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 6, REAGENT_ID_TRIGLYCERIDE = 2)))
 	op("cut_strips", item(/obj/item/material/knife), priority(OP_PRIORITY_PART + 1), label("Cut it into strips"), then(PROC_REF(cut_into_strips)))
 
-/obj/item/reagent_containers/food/snacks/meat/proc/cut_into_strips(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/meat/proc/cut_into_strips(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/rawcutlet, "You cut the meat into thin strips.", copies = 3)
 
 /obj/item/reagent_containers/food/snacks/meat/syntiflesh
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/meat)
 	cooked_icon = "chickensteak"
 	filling_color = "#BBBBAA"
 
-/obj/item/reagent_containers/food/snacks/meat/chicken/proc/remove_chicken_fat()
+/obj/item/reagent_containers/food/snacks/meat/chicken/proc/remove_chicken_fat() as null
 	reagents.remove_reagent(REAGENT_ID_TRIGLYCERIDE, INFINITY)
 	//Chicken is low fat. Less total calories than other meats
 
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/xenomeat/spidermeat)
 	setup(PROC_REF(remove_spider_acid))
 	configure(reagents(add = list(REAGENT_ID_SPIDERTOXIN = 12)))
 
-/obj/item/reagent_containers/food/snacks/xenomeat/spidermeat/proc/remove_spider_acid()
+/obj/item/reagent_containers/food/snacks/xenomeat/spidermeat/proc/remove_spider_acid() as null
 	reagents.remove_reagent(REAGENT_ID_PACID,6)
 
 /obj/item/reagent_containers/food/snacks/rawturkey
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/meat/grubmeat)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 1, REAGENT_ID_SHOCKCHEM = 6)))
 
 
-GLOBAL_LIST_INIT(worm_meat_spawns, list (
+GLOBAL_LIST_INIT(worm_meat_spawns, list ( //: list(path = num)
 		/obj/random/junk = 30,
 		/obj/random/trash = 30,
 		/obj/random/maintenance/clean = 15,
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/meat/worm)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 6, REAGENT_ID_PHORON = 3, REAGENT_ID_MYELAMINE = 3)))
 	op("free_chunks", item(/obj/item/material/knife), priority(OP_PRIORITY_PART + 2), label("Cut the tissue"), then(PROC_REF(chunks_freed)), passes())
 
-/obj/item/reagent_containers/food/snacks/meat/worm/proc/chunks_freed(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/meat/worm/proc/chunks_freed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/to_spawn = pickweight(GLOB.worm_meat_spawns)
 	new to_spawn(get_turf(src))

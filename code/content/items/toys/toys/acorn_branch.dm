@@ -7,14 +7,14 @@
 	icon_state = "acorn_branch"
 	w_class = ITEMSIZE_SMALL
 	COOLDOWN_DECLARE(next_use)
-	var/registered_mob // Weak handle of the one person who may use it; a registrant who is gone frees the branch for the next person.
+	var/registered_mob /* Weak handle of the one person who may use it; a registrant who is gone frees the branch for the next person. */ //: num|text|null
 
 CAPABILITIES(/obj/item/toy/acorn_branch)
 	ref_one(nameof(registered_mob), /mob/living/carbon/human, weak = TRUE)
 	op("pick_acorn", in_hand(), when(req_actor_kind(/mob/living/carbon/human)), needs(req_conscious()), then(PROC_REF(interaction_self)))
 
 /// Old attack_self: a person pulls an acorn out (one at a time, and only its registered owner).
-/obj/item/toy/acorn_branch/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/acorn_branch/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.actor
 	var/mob/user = H
 	if(!COOLDOWN_FINISHED(src, next_use))

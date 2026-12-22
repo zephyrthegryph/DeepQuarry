@@ -1,8 +1,8 @@
-/client/proc/add_admin_verbs()
+/client/proc/add_admin_verbs() as null
 	// NEW ADMIN VERBS SYSTEM
 	SSadmin_verbs.assosciate_admin(src)
 
-/client/proc/remove_admin_verbs()
+/client/proc/remove_admin_verbs() as null
 	// NEW ADMIN VERBS SYSTEM
 	SSadmin_verbs.deassosciate_admin(src)
 
@@ -14,7 +14,7 @@ ADMIN_VERB(hide_verbs, R_HOLDER, "Adminverbs - Hide All", "Hide all admin verbs.
 	feedback_add_details("admin_verb","TAVVH") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 	return
 
-/client/proc/show_verbs()
+/client/proc/show_verbs() as null
 	set name = "Adminverbs - Show"
 	set category = VERB_CAT_ADMIN_MISC
 
@@ -120,12 +120,8 @@ ADMIN_VERB(show_manifest, R_ADMIN, "Show Manifest", "View the shift's Manifest."
 	admin_holder_of(user).show_manifest(user.mob)
 
 ADMIN_VERB(player_panel, R_HOLDER, "Player Panel", "Open the player panel.", ADMIN_CATEGORY_GAME)
-	admin_holder_of(user).player_panel_old(user)
-	feedback_add_details("admin_verb","PP") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
-
-ADMIN_VERB(player_panel_new, R_HOLDER, "Player Panel New", "Open the player panel.", ADMIN_CATEGORY_GAME)
-	admin_holder_of(user).player_panel_new(user)
-	feedback_add_details("admin_verb","PPN") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
+	admin_holder_of(user).open_player_panel_tgui(user)
+	feedback_add_details("admin_verb","PP")
 
 ADMIN_VERB(check_antagonists, R_HOLDER, "Check Antagonists", "Open the antagonist panel.", ADMIN_CATEGORY_INVESTIGATE)
 	admin_holder_of(user).check_antagonists(user)
@@ -152,7 +148,7 @@ ADMIN_VERB(game_panel, R_ADMIN|R_SERVER|R_FUN, "Game Panel", "Look at the state 
 	admin_holder_of(user).Game()
 	feedback_add_details("admin_verb","GP") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-/client/proc/findStealthKey(txt)
+/client/proc/findStealthKey(txt as text) as text
 	if(txt)
 		for(var/P in GLOB.stealthminID)
 			if(GLOB.stealthminID[P] == txt)
@@ -160,7 +156,7 @@ ADMIN_VERB(game_panel, R_ADMIN|R_SERVER|R_FUN, "Game Panel", "Look at the state 
 	txt = GLOB.stealthminID[ckey]
 	return txt
 
-/client/proc/createStealthKey()
+/client/proc/createStealthKey() as null
 	var/num = (rand(0,1000))
 	var/i = 0
 	while(i == 0)
@@ -174,12 +170,12 @@ ADMIN_VERB(game_panel, R_ADMIN|R_SERVER|R_FUN, "Game Panel", "Look at the state 
 ADMIN_VERB(stealth, R_STEALTH, "Stealth Mode", "Toggle stealth.", ADMIN_CATEGORY_GAME)
 	return toggle_stealth(user)
 
-/datum/admin_verb/stealth/proc/stealth_name_answered(datum/act/request/A)
+/datum/admin_verb/stealth/proc/stealth_name_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	toggle_stealth(A.request.answerer.client, A.request.value, TRUE)
 
-/datum/admin_verb/stealth/proc/toggle_stealth(client/user, _answer_a2 = null, answered = FALSE)
+/datum/admin_verb/stealth/proc/toggle_stealth(client/user, _answer_a2 = null, answered = FALSE as num) as null
 	if(admin_fakekey(user))
 		admin_set_fakekey(user, null)
 		if(isnewplayer(user.mob))
@@ -208,7 +204,7 @@ ADMIN_VERB(stealth, R_STEALTH, "Stealth Mode", "Toggle stealth.", ADMIN_CATEGORY
 #define MAX_WARNS 3
 #define AUTOBANTIME 10
 
-/client/proc/warn(warned_ckey)
+/client/proc/warn(warned_ckey) as null
 	if(!admin_require(src, R_ADMIN, "warn"))	return
 
 	if(!warned_ckey || !istext(warned_ckey))	return
@@ -250,12 +246,12 @@ ADMIN_VERB(stealth, R_STEALTH, "Stealth Mode", "Toggle stealth.", ADMIN_CATEGORY
 ADMIN_VERB(drop_bomb, R_FUN, "Drop Bomb", "Cause an explosion of varying strength at your location.", ADMIN_CATEGORY_FUN_DO_NOT) // Some admin dickery that can probably be done better -- TLE
 	advance_bomb(user)
 
-/datum/admin_verb/drop_bomb/proc/advance_bomb(client/user, stage = 0, choice = null, devastation_range = null, heavy_impact_range = null, light_impact_range = null, flash_range = null)
+/datum/admin_verb/drop_bomb/proc/advance_bomb(client/user, stage = 0 as num, choice = null as text, devastation_range = null as num, heavy_impact_range = null as num, light_impact_range = null as num, flash_range = null as num) as num
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
 	var/turf/epicenter = user.mob.loc
-	var/list/choices = list("Small Bomb", "Medium Bomb", "Big Bomb", "Maxcap Bomb", "SM Blast", "Custom Bomb", "Cancel")
+	var/list/choices /*: list(text) */ = list("Small Bomb", "Medium Bomb", "Big Bomb", "Maxcap Bomb", "SM Blast", "Custom Bomb", "Cancel")
 	if(stage <= 0)
 		open_request(src, /datum/prompt/choice/admin_drop_bomb, PROC_REF(bomb_question_answered), answerer = answerer, question = "What size explosion would you like to produce?", title = "Explosion Choice", choices = choices)
 		return
@@ -302,16 +298,16 @@ ADMIN_VERB(drop_bomb, R_FUN, "Drop Bomb", "Cause an explosion of varying strengt
 	min_value = 0
 	max_value = INFINITY
 	step = 1
-	var/stage
-	var/devastation_range
-	var/heavy_impact_range
-	var/light_impact_range
+	var/stage //: num|null
+	var/devastation_range //: num|null
+	var/heavy_impact_range //: num|null
+	var/light_impact_range //: num|null
 	recheck_on_open = TRUE
 
-/datum/admin_verb/drop_bomb/proc/bomb_question_answered(datum/act/request/A)
+/datum/admin_verb/drop_bomb/proc/bomb_question_answered(datum/act/request/A) as null
 	bomb_answer(A)
 
-/datum/admin_verb/drop_bomb/proc/bomb_answer(datum/act/request/A)
+/datum/admin_verb/drop_bomb/proc/bomb_answer(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
@@ -341,17 +337,17 @@ ADMIN_VERB(admin_give_modifier, R_EVENT, "Give Modifier", "Makes a mob weaker or
 		to_chat(user, span_warning("Looks like you didn't select a mob."))
 		return
 
-	var/list/possible_modifiers = subtypesof(/datum/body_effect)
+	var/list/possible_modifiers /*: list(path) */ = subtypesof(/datum/body_effect)
 
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
 	open_request(src, /datum/prompt/choice/admin_body_effect, PROC_REF(modifier_answered), answerer = answerer, question = "What modifier should we add to [living_target]?", title = "Modifier Type", choices = possible_modifiers, living_target = living_target)
 
-/datum/admin_verb/admin_give_modifier/proc/modifier_answered(datum/act/request/A)
+/datum/admin_verb/admin_give_modifier/proc/modifier_answered(datum/act/request/A) as null
 	modifier_chosen(A)
 
-/datum/admin_verb/admin_give_modifier/proc/modifier_chosen(datum/act/request/A)
+/datum/admin_verb/admin_give_modifier/proc/modifier_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_body_effect/ask = A.request
@@ -363,10 +359,10 @@ ADMIN_VERB(admin_give_modifier, R_EVENT, "Give Modifier", "Makes a mob weaker or
 		return
 	open_request(src, /datum/prompt/number/admin_body_effect, PROC_REF(modifier_duration_answered), answerer = answerer, living_target = ask.living_target, modifier_type = ask.value)
 
-/datum/admin_verb/admin_give_modifier/proc/modifier_duration_answered(datum/act/request/A)
+/datum/admin_verb/admin_give_modifier/proc/modifier_duration_answered(datum/act/request/A) as null
 	modifier_duration_chosen(A)
 
-/datum/admin_verb/admin_give_modifier/proc/modifier_duration_chosen(datum/act/request/A)
+/datum/admin_verb/admin_give_modifier/proc/modifier_duration_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/admin_body_effect/ask = A.request
@@ -414,7 +410,7 @@ CAPABILITIES(/datum/prompt/choice/admin_body_effect)
 	min_value = 0
 	max_value = INFINITY
 	step = 1
-	var/modifier_type
+	var/modifier_type //: path|null
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/number/admin_body_effect)
@@ -441,7 +437,7 @@ CAPABILITIES(/datum/prompt/number/admin_body_effect)
 ADMIN_VERB_AND_CONTEXT_MENU(make_sound, R_FUN, "Make Sound", "Display a message to everyone who can hear the target.", ADMIN_CATEGORY_FUN_SOUNDS, obj/target_object in world)
 	return sound_message_stage(user, target_object, list())
 
-/datum/admin_verb/make_sound/proc/sound_message_stage(client/user, obj/target_object, list/sound_answers)
+/datum/admin_verb/make_sound/proc/sound_message_stage(client/user, obj/target_object, list/sound_answers /*: list(text = /client|/datum|/file|json|list(/turf)|null|path) */) as null
 	if(!target_object)
 		return
 
@@ -472,7 +468,7 @@ ADMIN_VERB(object_talk, R_FUN, "oSay", "Display a message to everyone who can he
 
 	if(!msg)
 		return
-	for(var/mob/V in hearers(possessed))
+	for(var/mob/V in exterior_hearers(possessed))
 		V.show_message(span_filter_say(span_bold("[possessed.name]") + " says: \"[msg]\""), 2)
 	feedback_add_details("admin_verb","OT") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
@@ -508,21 +504,21 @@ ADMIN_VERB(rename_silicon, R_ADMIN|R_FUN|R_EVENT, "Rename Silicon", "Rename a si
 		return
 	open_request(src, /datum/prompt/choice/admin_silicon_rename, PROC_REF(silicon_selected), answerer = answerer, choices = REGISTRY_MEMBERS(REGISTRY_SILICONS))
 
-/datum/admin_verb/rename_silicon/proc/silicon_selected(datum/act/request/A)
+/datum/admin_verb/rename_silicon/proc/silicon_selected(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	ask_silicon_name(A)
 
-/datum/admin_verb/rename_silicon/proc/ask_silicon_name(datum/act/request/A)
+/datum/admin_verb/rename_silicon/proc/ask_silicon_name(datum/act/request/A) as null
 	var/mob/living/silicon/silicon_target = A.request.value
 	open_request(src, /datum/prompt/text/admin_silicon_name, PROC_REF(silicon_named), answerer = A.request.answerer, title = "[silicon_target.real_name] - Enter new silicon name", default = silicon_target.real_name, target = silicon_target)
 
-/datum/admin_verb/rename_silicon/proc/silicon_named(datum/act/request/A)
+/datum/admin_verb/rename_silicon/proc/silicon_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	rename_answered(A)
 
-/datum/admin_verb/rename_silicon/proc/rename_answered(datum/act/request/A)
+/datum/admin_verb/rename_silicon/proc/rename_answered(datum/act/request/A) as null
 	var/datum/prompt/text/admin_silicon_name/ask = A.request
 	var/mob/living/silicon/silicon_target = ask.target
 	var/client/user = ask.answerer.client
@@ -539,12 +535,12 @@ ADMIN_VERB(manage_silicon_laws, R_ADMIN|R_EVENT, "Manage Silicon Laws", "Allows 
 		return
 	open_request(src, /datum/prompt/choice/admin_law_target, PROC_REF(law_target_selected), answerer = answerer, choices = REGISTRY_MEMBERS(REGISTRY_SILICONS))
 
-/datum/admin_verb/manage_silicon_laws/proc/law_target_selected(datum/act/request/A)
+/datum/admin_verb/manage_silicon_laws/proc/law_target_selected(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	open_law_manager(A)
 
-/datum/admin_verb/manage_silicon_laws/proc/open_law_manager(datum/act/request/A)
+/datum/admin_verb/manage_silicon_laws/proc/open_law_manager(datum/act/request/A) as null
 	var/mob/living/silicon/selected_silicon = A.request.value
 	var/client/user = A.request.answerer.client
 	var/datum/tgui_module/law_manager/admin/law_interface = new(selected_silicon)
@@ -558,23 +554,23 @@ ADMIN_VERB(change_security_level, R_ADMIN|R_EVENT, "Set security level", "Sets t
 		return
 	open_request(src, /datum/prompt/choice/admin_security_level, PROC_REF(level_selected), answerer = answerer, question = "It's currently code [get_security_level()].", title = "Select Security Level", choices = (list("green", "yellow", "violet", "orange", "blue", "red", "delta") - get_security_level()))
 
-/datum/admin_verb/change_security_level/proc/level_selected(datum/act/request/A)
+/datum/admin_verb/change_security_level/proc/level_selected(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	confirm_level(A)
 
-/datum/admin_verb/change_security_level/proc/confirm_level(datum/act/request/A)
+/datum/admin_verb/change_security_level/proc/confirm_level(datum/act/request/A) as null
 	var/sec_level = A.request.value
 	if(!sec_level)
 		return
 	open_request(src, /datum/prompt/choice/admin_security_level/confirmation, PROC_REF(level_confirmed), answerer = A.request.answerer, question = "Switch from code [get_security_level()] to code [sec_level]?", selected_level = sec_level)
 
-/datum/admin_verb/change_security_level/proc/level_confirmed(datum/act/request/A)
+/datum/admin_verb/change_security_level/proc/level_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_level(A)
 
-/datum/admin_verb/change_security_level/proc/apply_level(datum/act/request/A)
+/datum/admin_verb/change_security_level/proc/apply_level(datum/act/request/A) as null
 	var/datum/prompt/choice/admin_security_level/confirmation/ask = A.request
 	var/client/user = ask.answerer.client
 	var/sec_level = ask.selected_level
@@ -592,9 +588,9 @@ ADMIN_VERB(shuttle_panel, R_ADMIN|R_EVENT, "Shuttle Control Panel", "Access the 
 ADMIN_VERB(free_slot, R_ADMIN|R_FUN|R_EVENT, "Free Job Slot", "Frees another job slot.", ADMIN_CATEGORY_EVENTS)
 	return job_slot_stage(user, list())
 
-/datum/admin_verb/free_slot/proc/job_slot_stage(client/user, list/job_answers)
+/datum/admin_verb/free_slot/proc/job_slot_stage(client/user, list/job_answers /*: list(text = /client|/datum|/file|json|list(/turf)|null|path) */) as null
 	var/mob/actor = user?.mob
-	var/list/jobs = list()
+	var/list/jobs /*: list(text) */ = list()
 	for(var/datum/job/J in job_occupations())
 		if (J.current_positions >= J.total_positions && J.total_positions != -1)
 			jobs += J.title
@@ -632,10 +628,10 @@ ADMIN_VERB(man_up, R_ADMIN|R_FUN, "Man Up", "Tells mob to man up and deal with i
 		return
 	open_request(src, /datum/prompt/choice/admin_man_up, PROC_REF(target_chosen), answerer = answerer, question = "Who to tell to man up and deal with it.", title = "Man up", choices = REGISTRY_MEMBERS(REGISTRY_MOBS))
 
-/datum/admin_verb/man_up/proc/target_chosen(datum/act/request/A)
+/datum/admin_verb/man_up/proc/target_chosen(datum/act/request/A) as null
 	ask_target_confirmation(A)
 
-/datum/admin_verb/man_up/proc/ask_target_confirmation(datum/act/request/A)
+/datum/admin_verb/man_up/proc/ask_target_confirmation(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/living_target = A.request.value
@@ -643,10 +639,10 @@ ADMIN_VERB(man_up, R_ADMIN|R_FUN, "Man Up", "Tells mob to man up and deal with i
 		return
 	open_request(src, /datum/prompt/choice/admin_man_up/confirmation, PROC_REF(target_confirmed), answerer = A.request.answerer, question = "Are you sure you want to tell them to man up?", title = "Confirmation", choices = list("Deal with it", "No"), buttons = TRUE, target = living_target)
 
-/datum/admin_verb/man_up/proc/target_confirmed(datum/act/request/A)
+/datum/admin_verb/man_up/proc/target_confirmed(datum/act/request/A) as null
 	tell_target(A)
 
-/datum/admin_verb/man_up/proc/tell_target(datum/act/request/A)
+/datum/admin_verb/man_up/proc/tell_target(datum/act/request/A) as null
 	if(!A.answer || A.request.value != "Deal with it")
 		return
 	var/datum/prompt/choice/admin_man_up/confirmation/ask = A.request
@@ -663,10 +659,10 @@ ADMIN_VERB(global_man_up, R_ADMIN|R_FUN, "Man Up Global", "Tells everyone to man
 		return
 	open_request(src, /datum/prompt/choice/admin_man_up, PROC_REF(everyone_confirmed), answerer = answerer, question = "Are you sure you want to tell the whole server up?", title = "Confirmation", choices = list("Deal with it", "No"), buttons = TRUE)
 
-/datum/admin_verb/global_man_up/proc/everyone_confirmed(datum/act/request/A)
+/datum/admin_verb/global_man_up/proc/everyone_confirmed(datum/act/request/A) as null
 	tell_everyone(A)
 
-/datum/admin_verb/global_man_up/proc/tell_everyone(datum/act/request/A)
+/datum/admin_verb/global_man_up/proc/tell_everyone(datum/act/request/A) as null
 	if(!A.answer || A.request.value != "Deal with it")
 		return
 	var/client/user = A.request.answerer.client
@@ -682,10 +678,10 @@ ADMIN_VERB(give_spell, R_FUN, "Give Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN_CAT
 		return
 	open_request(src, /datum/prompt/choice/admin_spell, PROC_REF(spell_given), answerer = answerer, question = "Choose the spell to give to that guy", title = "ABRAKADABRA", choices = typesof(/datum/spell), target_mob = spell_recipient)
 
-/datum/admin_verb/give_spell/proc/spell_given(datum/act/request/A)
+/datum/admin_verb/give_spell/proc/spell_given(datum/act/request/A) as null
 	give_spell_answered(A)
 
-/datum/admin_verb/give_spell/proc/give_spell_answered(datum/act/request/A)
+/datum/admin_verb/give_spell/proc/give_spell_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_spell/ask = A.request
@@ -694,13 +690,14 @@ ADMIN_VERB(give_spell, R_FUN, "Give Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN_CAT
 	var/datum/spell/S = ask.value
 	if(!S)
 		return
-	spell_recipient.spell_list += new S
+	LAZYINITLIST(spell_recipient.spell_list)
+	spell_recipient.spell_list.Add(new S)
 	feedback_add_details("admin_verb","GS") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 	log_admin("[key_name(actor)] gave [key_name(spell_recipient)] the spell [S].")
 	message_admins(span_blue("[key_name_admin(actor)] gave [key_name(spell_recipient)] the spell [S]."), 1)
 
 ADMIN_VERB(remove_spell, R_FUN, "Remove Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN_CATEGORY_HIDDEN, mob/removal_target)
-	var/list/target_spell_list = list()
+	var/list/target_spell_list /*: list(text = /datum/spell) */ = list()
 	for(var/datum/spell/spell in removal_target.spell_list)
 		target_spell_list[spell.name] = spell
 
@@ -712,10 +709,10 @@ ADMIN_VERB(remove_spell, R_FUN, "Remove Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN
 		return
 	open_request(src, /datum/prompt/choice/admin_spell, PROC_REF(spell_removed), answerer = answerer, question = "Choose the spell to remove from [removal_target]", title = "ABRAKADABRA", choices = sortList(target_spell_list), target_mob = removal_target)
 
-/datum/admin_verb/remove_spell/proc/spell_removed(datum/act/request/A)
+/datum/admin_verb/remove_spell/proc/spell_removed(datum/act/request/A) as null
 	remove_spell_answered(A)
 
-/datum/admin_verb/remove_spell/proc/remove_spell_answered(datum/act/request/A)
+/datum/admin_verb/remove_spell/proc/remove_spell_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_spell/ask = A.request
@@ -723,7 +720,7 @@ ADMIN_VERB(remove_spell, R_FUN, "Remove Spell", ADMIN_VERB_NO_DESCRIPTION, ADMIN
 	if(!user)
 		return
 	var/mob/removal_target = ask.target_mob
-	var/list/target_spell_list = list()
+	var/list/target_spell_list /*: list(text = /datum/spell) */ = list()
 	for(var/datum/spell/spell in removal_target.spell_list)
 		target_spell_list[spell.name] = spell
 	if(!length(target_spell_list))
@@ -767,7 +764,7 @@ ADMIN_VERB(debug_statpanel, R_DEBUG, "Debug Stat Panel", "Toggles local debug of
 ADMIN_VERB(spawn_reagent, R_DEBUG|R_EVENT, "Spawn Reagent", "Spawn any reagent.", ADMIN_CATEGORY_DEBUG_GAME)
 	return reagent_spawn_stage(user, list())
 
-/datum/admin_verb/spawn_reagent/proc/reagent_spawn_stage(client/user, list/reagent_answers)
+/datum/admin_verb/spawn_reagent/proc/reagent_spawn_stage(client/user, list/reagent_answers /*: list(text = /client|/datum|/file|json|list(/turf)|null|path) */) as null
 	if(!("a22" in reagent_answers))
 		if(!user || !user.mob || QDELETED(user.mob))
 			return
@@ -798,10 +795,10 @@ ADMIN_VERB(add_hidden_area, R_ADMIN|R_FUN, "Add Ghostsight Block Area", "Blocks 
 		return
 	open_request(src, /datum/prompt/choice/admin_ghostsight_area, PROC_REF(area_hidden), answerer = answerer, question = "Pick an area to hide from ghost", title = "Select Area to hide", choices = blocked_areas)
 
-/datum/admin_verb/add_hidden_area/proc/area_hidden(datum/act/request/A)
+/datum/admin_verb/add_hidden_area/proc/area_hidden(datum/act/request/A) as null
 	area_answered(A)
 
-/datum/admin_verb/add_hidden_area/proc/area_answered(datum/act/request/A)
+/datum/admin_verb/add_hidden_area/proc/area_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/selected_area = A.request.value
@@ -831,10 +828,10 @@ ADMIN_VERB(remove_hidden_area, R_ADMIN|R_FUN, "Remove Ghostsight Block Area", "U
 		return
 	open_request(src, /datum/prompt/choice/admin_ghostsight_area, PROC_REF(area_revealed), answerer = answerer, question = "Pick a from ghost hidden area to let them see it again", title = "Select Hidden Area", choices = blocked_areas)
 
-/datum/admin_verb/remove_hidden_area/proc/area_revealed(datum/act/request/A)
+/datum/admin_verb/remove_hidden_area/proc/area_revealed(datum/act/request/A) as null
 	area_answered(A)
 
-/datum/admin_verb/remove_hidden_area/proc/area_answered(datum/act/request/A)
+/datum/admin_verb/remove_hidden_area/proc/area_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/selected_area = A.request.value
@@ -867,8 +864,8 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 		ask_call(PROC_REF(ask_orbit_confirm))), PROC_REF(orbit_chosen))
 
 /// The atoms in view of the admin that can be the center or the orbiter: mobs first, then objects.
-/datum/admin_verb/adminorbit/proc/orbit_candidates(client/user)
-	var/list/possible_things = list()
+/datum/admin_verb/adminorbit/proc/orbit_candidates(client/user) as /list /*returns: list(/mob|/obj)*/
+	var/list/possible_things /*: list(/mob|/obj) */ = list()
 	for(var/T as mob in view(user.view))	//Let's do mobs before objects
 		if(ismob(T))
 			possible_things |= T
@@ -878,12 +875,12 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 	return possible_things
 
 /// The datum the admin has marked, or null.
-/datum/admin_verb/adminorbit/proc/orbit_marked(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/orbit_marked(datum/ask_sequence/admin_verb/asked) as /datum
 	var/client/user = asked.actor()?.client
 	return admin_holder_of(user)?.marked_datum()
 
 /// The center and the orbiter so far: the marked datum in the role the admin gave it, the rest from the answers. list(center, orbiter).
-/datum/admin_verb/adminorbit/proc/orbit_pair(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/orbit_pair(datum/ask_sequence/admin_verb/asked) as /list /*returns: tuple(/atom, /atom)*/
 	var/datum/marked_datum = orbit_marked(asked)
 	var/center
 	var/atom/movable/orbiter
@@ -899,13 +896,13 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 		orbiter = asked.get("orbiter")
 	return list(center, orbiter)
 
-/datum/admin_verb/adminorbit/proc/ask_marked_role(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/ask_marked_role(datum/ask_sequence/admin_verb/asked) as /list /*returns: list(text = json|/datum|path)*/
 	var/datum/marked_datum = orbit_marked(asked)
 	if(!marked_datum)
 		return null
 	return question_step("marked", /datum/prompt/choice, question = "You have \n[marked_datum] marked, should this be the center of the orbit, or the orbiter?", title = "Orbit", choices = list("Center", "Orbiter", "Neither"), buttons = TRUE)
 
-/datum/admin_verb/adminorbit/proc/ask_center(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/ask_center(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/client/user = asked.actor()?.client
 	if(!user)
 		return ASK_STOP
@@ -914,20 +911,20 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 		return null
 	return question_step("center", /datum/prompt/choice, question = "What should act as the center of the orbit?", title = "Center", choices = orbit_candidates(user))
 
-/datum/admin_verb/adminorbit/proc/ask_orbiter(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/ask_orbiter(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/client/user = asked.actor()?.client
 	if(!user)
 		return ASK_STOP
 	var/list/pair = orbit_pair(asked)
 	if(pair[2])
 		return null
-	var/list/possible_things = orbit_candidates(user)
+	var/list/possible_things /*: list(/mob|/obj) */ = orbit_candidates(user)
 	if(asked.get("center"))
 		possible_things -= asked.get("center") // asked, not marked: the old second question only dropped what the first one picked
 	return question_step("orbiter", /datum/prompt/choice, question = "What should act as the orbiter of the orbit?", title = "Orbiter", choices = possible_things)
 
 /// Checks the pair once both are known, then asks the radius.
-/datum/admin_verb/adminorbit/proc/ask_radius(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/ask_radius(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/client/user = asked.actor()?.client
 	if(!user)
 		return ASK_STOP
@@ -945,11 +942,11 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 		return ASK_STOP
 	return question_step("distance", /datum/prompt/number, question = "How large will their orbit radius be? (In pixels. 32 is 'near around a character)", title = "Orbit Radius", default = 32)
 
-/datum/admin_verb/adminorbit/proc/ask_orbit_confirm(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/ask_orbit_confirm(datum/ask_sequence/admin_verb/asked) as /list /*returns: list(text = json|/datum|path)*/
 	var/list/pair = orbit_pair(asked)
 	return question_step("confirm", /datum/prompt/choice, question = "\The [pair[2]] will orbit around [pair[1]]. Is this okay?", title = "Confirm Orbit", choices = list("Yes", "No"), buttons = TRUE)
 
-/datum/admin_verb/adminorbit/proc/orbit_chosen(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/adminorbit/proc/orbit_chosen(datum/ask_sequence/admin_verb/asked) as null
 	var/list/pair = orbit_pair(asked)
 	var/datum/center = pair[1]
 	var/atom/movable/orbiter = pair[2]
@@ -974,7 +971,7 @@ ADMIN_VERB(adminorbit, R_FUN, "Orbit Things", "Makes something orbit around some
 ADMIN_VERB(removetickets, R_ADMIN, "Security Tickets", "Allows one to remove tickets from the global list.", ADMIN_CATEGORY_INVESTIGATE)
 	return security_ticket_stage(user, list())
 
-/datum/admin_verb/removetickets/proc/security_ticket_stage(client/user, list/ticket_answers)
+/datum/admin_verb/removetickets/proc/security_ticket_stage(client/user, list/ticket_answers) as null
 	if(GLOB.security_printer_tickets.len >= 1)
 		if(!("a32" in ticket_answers))
 			if(!user || !user.mob || QDELETED(user.mob))
@@ -995,7 +992,8 @@ ADMIN_VERB(removetickets, R_ADMIN, "Security Tickets", "Allows one to remove tic
 		if(isnull(_answer_a33))
 			return
 		if(_answer_a33 == "Yes")
-			GLOB.security_printer_tickets -= input
+			if(GLOB.security_printer_tickets)
+				GLOB.security_printer_tickets -= input
 			log_and_message_admins("removed a security ticket from the global list: \"[input]\"", user)
 
 	else
@@ -1020,11 +1018,11 @@ ADMIN_VERB(delbook, R_ADMIN, "Delete Book", "Permamently deletes a book from the
 	io_job(our_comp, /datum/io_backend/sql, "SELECT id, author, title, category FROM library ORDER BY [our_comp.safe_sortby_column()]", null, TYPE_PROC_REF(/obj/machinery/librarycomp, delbook_rows_arrived), user.ckey)
 
 /// io_job() callback for Delete Book: opens the panel for the admin, if they still are one.
-/obj/machinery/librarycomp/proc/delbook_rows_arrived(list/result, error, admin_ckey)
+/obj/machinery/librarycomp/proc/delbook_rows_arrived(list/result, error as text, admin_ckey as text) as null
 	var/client/C = GLOB.directory[admin_ckey]
 	if(!C || !check_rights_for(C, R_ADMIN))
 		return
-	var/list/book_rows = list()
+	var/list/book_rows /*: list(list(text = text)) */ = list()
 	for(var/list/row as anything in result?["rows"])
 		book_rows += list(list(
 			"id" = "[row[1]]",
@@ -1041,10 +1039,10 @@ ADMIN_VERB(toggle_spawning_with_recolour, R_ADMIN|R_EVENT|R_FUN, "Toggle Simple/
 		return
 	open_request(src, /datum/prompt/choice/admin_recolour_grant, PROC_REF(recolour_chosen), answerer = answerer)
 
-/datum/admin_verb/toggle_spawning_with_recolour/proc/recolour_chosen(datum/act/request/A)
+/datum/admin_verb/toggle_spawning_with_recolour/proc/recolour_chosen(datum/act/request/A) as null
 	apply_recolour_choice(A)
 
-/datum/admin_verb/toggle_spawning_with_recolour/proc/apply_recolour_choice(datum/act/request/A)
+/datum/admin_verb/toggle_spawning_with_recolour/proc/apply_recolour_choice(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/which = A.request.value
@@ -1113,6 +1111,7 @@ CAPABILITIES(/datum/prompt/choice/admin_man_up/confirmation)
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_silicon_rename
+	value = null //: /mob/living/silicon|null
 	rights = R_ADMIN|R_FUN|R_EVENT
 	timeout = 0
 	question = "Select silicon."
@@ -1151,6 +1150,7 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 	return QDELETED(target) ? "target is gone" : null
 
 /datum/prompt/choice/admin_law_target
+	value = null //: /mob/living/silicon|null
 	rights = R_ADMIN|R_EVENT
 	timeout = 0
 	question = "Select silicon."
@@ -1174,27 +1174,27 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 	title = "Change security level?"
 	buttons = TRUE
 	choices = list("Yes", "No")
-	var/selected_level
+	var/selected_level //: num|null
 
 /datum/prompt/choice/security_ticket_review
 	recheck_on_open = TRUE
 	timeout = 0
 	rights = R_ADMIN
-	var/list/ticket_answers
-	var/ticket_key
+	var/list/ticket_answers //: list(text = json)
+	var/ticket_key //: text|null
 
 /datum/prompt/choice/security_ticket_review/recheck_extra()
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/proc/security_ticket_advanced_call(mob/actor)
+/proc/security_ticket_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/removetickets/proc/security_ticket_answered(datum/act/request/context)
+/datum/admin_verb/removetickets/proc/security_ticket_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1222,14 +1222,14 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/proc/reagent_spawn_advanced_call(mob/actor)
+/proc/reagent_spawn_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/spawn_reagent/proc/reagent_spawn_answered(datum/act/request/context)
+/datum/admin_verb/spawn_reagent/proc/reagent_spawn_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1254,14 +1254,14 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/proc/job_slot_advanced_call(mob/actor)
+/proc/job_slot_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/free_slot/proc/job_slot_answered(datum/act/request/context)
+/datum/admin_verb/free_slot/proc/job_slot_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1289,17 +1289,17 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 	if(!istype(target_object) || QDELETED(target_object))
 		return "gone"
 
-/datum/prompt/text/admin_sound_message/normalize(given)
+/datum/prompt/text/admin_sound_message/normalize(given as text)
 	return istext(given) ? given : null
 
-/proc/sound_message_advanced_call(mob/actor)
+/proc/sound_message_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/make_sound/proc/sound_message_answered(datum/act/request/context)
+/datum/admin_verb/make_sound/proc/sound_message_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -1324,13 +1324,13 @@ CAPABILITIES(/datum/prompt/text/admin_silicon_name)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_ghost_replay/normalize(given)
+/datum/prompt/choice/admin_ghost_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_ghost_replay/refusal(given)
+/datum/prompt/choice/admin_ghost_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/admin_ghost/proc/admin_ghost_replay_answered(datum/act/request/A)
+/datum/admin_verb/admin_ghost/proc/admin_ghost_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

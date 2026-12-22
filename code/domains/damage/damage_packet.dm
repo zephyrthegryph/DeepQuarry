@@ -3,7 +3,7 @@
 /// Apply a damage packet. Returns the amount actually applied after mitigation.
 /// The hit action's hooks run first (extend(/datum/act/hit/x, instead(...)) in the type's CAPABILITIES block): one that
 /// cancels stops the hit. Then the sink applies it. Not overridable: a type changes where damage lands by overriding damage_sink().
-/atom/proc/receive_damage(datum/damage_packet/packet)
+/atom/proc/receive_damage(datum/damage_packet/packet) as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	// The engine's hit action (the hit bridge): hooks of /datum/act/hit and its entry subtypes run first. A holder nothing hooks pays one act_wanted() check.
 	var/hit = ACT_PASS
@@ -16,7 +16,7 @@
 
 /// The hit action type an entry of a packet is, the most specific one (a hook of /datum/act/hit applies to every subtype of it): projectile, melee
 /// (a weapon or a generic attack), explosion, emp, blob, fire (an entry-less packet flagged FIRE), shock; thrown and direct deliveries are the generic hit.
-/proc/hit_act_type(datum/damage_packet/packet)
+/proc/hit_act_type(datum/damage_packet/packet) /*returns: path*/
 	switch(packet.entry)
 		if(DAMAGE_ENTRY_PROJECTILE)
 			return /datum/act/hit/projectile
@@ -36,7 +36,7 @@
 
 /// Starts the hit action for a packet. ACT_PASS (a truthy no-op) when nothing hooks or listens for it (nothing allocated); null when a hook refused the
 /// hit or took it over (the caller lands nothing); else the act, which the caller ends with act_done() or act_cancel().
-/proc/hit_try(atom/holder, datum/damage_packet/packet)
+/proc/hit_try(atom/holder, datum/damage_packet/packet) /*returns: num|/datum/act/hit|null*/
 	var/act_type = hit_act_type(packet)
 	if(!act_wanted(holder, act_type))
 		return ACT_PASS
@@ -66,10 +66,10 @@
 	return hit
 
 /// Where a packet lands. The default sink is object integrity; /mob/living overrides it with injure().
-/atom/proc/damage_sink(datum/damage_packet/packet)
+/atom/proc/damage_sink(datum/damage_packet/packet) as num
 	if(!atom_rules_of(src).uses_integrity || QDELETED(src))
 		return 0
-	var/list/amounts = packet.amounts
+	var/list/amounts /*: list(num) */ = packet.amounts
 	// §4 step 1 (shields): holders with a shield block before the hit lands
 	// (/mob/living/proc/check_shields()); no object holds one. Steps 3 (innate
 	// armour, get_armor()) and 4 (material response, impact_factor()) run in
@@ -103,7 +103,7 @@
 
 /// For hits whose kinds have no packet kind (asphyxia, cellular...): they
 /// stay internal to the body, so only a living target takes them, directly.
-/atom/proc/receive_internal_injury(datum/damage_packet/packet, injury_kind, alist/injury_kinds, amount)
+/atom/proc/receive_internal_injury(datum/damage_packet/packet, injury_kind as num, alist/injury_kinds, amount as num) as num
 	return 0
 
 // --- Adapter helpers --------------------------------------------------------------
@@ -111,7 +111,7 @@
 // releases it. They return the amount applied.
 
 /// One kind of damage, for adapters with nothing more to say.
-/atom/proc/deal_damage(kind, amount, armor_flag = null, atom/source, atom/attacker, atom/weapon, flags = NONE as num, penetration = 0 as num, zone = null, direction = 0 as num)
+/atom/proc/deal_damage(kind as num, amount as num, armor_flag = null as text, atom/source, atom/attacker, atom/weapon, flags = NONE as num, penetration = 0 as num, zone = null as text, direction = 0 as num) as num
 	if(amount <= 0)
 		return 0
 	var/datum/damage_packet/packet = damage_packet(source, attacker, weapon, zone, flags, penetration, direction, armor_flag)
@@ -121,7 +121,7 @@
 
 /// Deliver `amount` of an item's (or blob's) declared kinds in `packet`, then release it.
 /// A packet from an entry that lands nothing still reaches the type's hit hooks (react_to_entry()).
-/atom/proc/receive_split(datum/damage_packet/packet, injury_kind, alist/injury_kinds, amount)
+/atom/proc/receive_split(datum/damage_packet/packet, injury_kind as num, alist/injury_kinds, amount as num) as num
 	if(amount > 0 && packet.add_split(injury_kind, injury_kinds, amount))
 		. = receive_damage(packet)
 	else
@@ -131,7 +131,7 @@
 
 /// Projectile hit. `multiplier` is for types whose shape changes how much of
 /// a round they catch. Ion rounds (emp_on_hit) pulse instead of harming.
-/atom/proc/receive_projectile(obj/item/projectile/P, def_zone, multiplier = 1 as num)
+/atom/proc/receive_projectile(obj/item/projectile/P, def_zone as text, multiplier = 1 as num) as num
 	if(P.nodamage || !P.damage || P.emp_on_hit)
 		react_to_entry(DAMAGE_ENTRY_PROJECTILE, 0, P, P.firer)
 		return 0
@@ -142,7 +142,7 @@
 
 /// Weapon hit. `amount` and `injury_kind` let a type react to the tool (a
 /// welder burns a barricade; a blast door shrugs off most of a blow).
-/atom/proc/receive_weapon_hit(obj/item/W, mob/user, amount = null, injury_kind = null, zone = null, silent = TRUE as num, armored = TRUE as num)
+/atom/proc/receive_weapon_hit(obj/item/W, mob/user, amount = null as num, injury_kind = null as num, zone = null as text, silent = TRUE as num, armored = TRUE as num) as num
 	if(isnull(amount))
 		amount = combat_of(W).force
 	var/flags = silent ? DAMAGE_PACKET_SILENT : NONE
@@ -157,11 +157,11 @@
 
 /// Force of a thrown atom on impact: the one formula (damage.md §3).
 /// Items hit with their throwforce, mobs with their size, other objects with their weight class.
-/atom/movable/proc/thrown_impact_force(datum/thrownthing/throwingdatum)
+/atom/movable/proc/thrown_impact_force(datum/thrownthing/throwingdatum) as num
 	var/speed_factor = (throwingdatum?.speed || THROWFORCE_SPEED_DIVISOR) / THROWFORCE_SPEED_DIVISOR
 	return impact_mass() * speed_factor
 
-/atom/movable/proc/impact_mass()
+/atom/movable/proc/impact_mass() as num
 	return 0
 
 /obj/impact_mass()
@@ -174,7 +174,7 @@
 	return MOB_EFFECTIVE_CLASS(src)
 
 /// Thrown-atom impact.
-/atom/proc/receive_thrown(atom/movable/AM, datum/thrownthing/throwingdatum, multiplier = 1 as num, zone = null)
+/atom/proc/receive_thrown(atom/movable/AM, datum/thrownthing/throwingdatum, multiplier = 1 as num, zone = null as text) as num
 	var/amount = AM.thrown_impact_force(throwingdatum) * multiplier
 	if(amount <= 0)
 		react_to_entry(DAMAGE_ENTRY_THROWN, 0, AM, throwingdatum?.get_thrower())
@@ -194,15 +194,15 @@
 
 /// The kind of wound a generic (usually animal) attack from `user` leaves:
 /// simple mobs declare their melee kind; anything else is a blunt blow.
-/proc/generic_attack_kind(mob/user)
-	var/mob/living/simple_mob/S = user
-	if(istype(S))
+/proc/generic_attack_kind(mob/user) as num
+	if(istype(user, /mob/living/simple_mob))
+		var/mob/living/simple_mob/S = user
 		return S.attack_injury_kind
 	return INJURY_BLUNT
 
 /// Generic (usually animal) attack: kinds from the attacker's profile.
 /// Armour applies only where the target says so (humans armour against animals).
-/atom/proc/receive_generic_attack(mob/user, amount, zone = null, armored = FALSE as num)
+/atom/proc/receive_generic_attack(mob/user, amount as num, zone = null as text, armored = FALSE as num) as num
 	// Objects play their own hit sounds for animal attacks; mobs still flash pain.
 	var/flags = ismob(src) ? NONE : DAMAGE_PACKET_SILENT
 	if(!armored)
@@ -214,7 +214,7 @@
 /// Explosion: blast from the propagated severity. Explosions deliver it in
 /// type batches (SSexplosions.deliver_blast_batches); objects are destroyed by
 /// integrity, never by a severity ladder.
-/atom/proc/receive_explosion(severity)
+/atom/proc/receive_explosion(severity as num) as num
 	if(resistance_flags & BOMB_PROOF)
 		return 0
 	if(!atom_rules_of(src).uses_integrity)
@@ -228,16 +228,16 @@
 /// Severity the explosion delivers to `holder`'s contents, in bulk, in the same batch epoch: what its declared blast_contents() entry
 /// (code/library/structures/blast_contents.dm) lets through, 0 when it declares none. A destroyed container spills whatever it held, so
 /// contents are queued before the container's own packet lands.
-/proc/explosion_contents_severity_of(atom/movable/holder, severity)
+/proc/explosion_contents_severity_of(atom/movable/holder, severity as num) as num
 	var/datum/capability/lib/blast_contents/C = cap_of(holder, CAP_BLAST_CONTENTS)
 	return C ? C.contents_severity(severity) : 0
 
 /// An ionic hit (ion rounds): pulse the target at the ladder's severity.
-/atom/proc/receive_ionic(amount)
+/atom/proc/receive_ionic(amount as num) as null
 	emp_act(emp_severity_for_ionic(amount))
 
 /// EMP: ionic from the severity, through the shared ladder.
-/atom/proc/receive_emp(severity)
+/atom/proc/receive_emp(severity as num) as num
 	var/datum/damage_packet/packet = damage_packet(null, null, null, null, DAMAGE_PACKET_SILENT | DAMAGE_PACKET_UNARMORED, 0, 0, null, DAMAGE_ENTRY_EMP, severity)
 	packet.add(DAMAGE_IONIC, emp_ionic_damage(severity))
 	. = receive_damage(packet)
@@ -245,14 +245,14 @@
 
 /// Electric shock (electrocute_act): `amount` is after insulation (siemens)
 /// scaling, so armour does not apply again.
-/atom/proc/receive_shock(amount, atom/source, zone = null)
+/atom/proc/receive_shock(amount as num, atom/source, zone = null as text) as num
 	var/datum/damage_packet/packet = damage_packet(source, null, null, zone, DAMAGE_PACKET_UNARMORED, 0, 0, null, DAMAGE_ENTRY_SHOCK)
 	packet.add(DAMAGE_SHOCK, amount)
 	. = receive_damage(packet)
 	packet.release()
 
 /// Blob attack: kinds from the blob type's profile.
-/atom/proc/receive_blob(obj/structure/blob/B, zone = null)
+/atom/proc/receive_blob(obj/structure/blob/B, zone = null as text) as num
 	var/datum/blob_type/blob = B?.overmind?.blob_type
 	if(!blob)
 		var/datum/damage_packet/plain = damage_packet(B, null, null, zone, NONE, 0, 0, null, DAMAGE_ENTRY_BLOB)

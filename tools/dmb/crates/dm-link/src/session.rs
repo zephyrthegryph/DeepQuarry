@@ -909,14 +909,17 @@ impl LinkSession {
         keys.sort_unstable_by_key(|(position, _)| *position);
         spelled.sort_unstable_by_key(|(position, _)| *position);
         slotted.sort_unstable_by_key(|(position, _)| *position);
-        for (_, key) in keys {
-            if !self.indexes.contains_key(&key) && pending.fresh_set.insert(key) {
-                pending.fresh.push(key);
-            }
-            if pending.added_set.insert(key) {
-                pending.added_order.push(key);
-            }
-        }
+        // Each shard emits a key only on its first insertion. Bulk loading
+        // starts with no removals and exhausts the additions in this call,
+        // so the incremental dedup sets would duplicate the entire inventory.
+        debug_assert!(pending.added_order.is_empty() && pending.fresh.is_empty());
+        pending.added_order = keys.into_iter().map(|(_, key)| key).collect();
+        pending.fresh = if self.indexes.is_empty() {
+            pending.added_order.clone()
+        } else {
+            pending.added_order.iter().copied()
+                .filter(|key| !self.indexes.contains_key(key)).collect()
+        };
         pending.spellings_added.extend(spelled.into_iter().map(|(_, id)| id));
         pending.slots_added.extend(slotted.into_iter().map(|(_, slot)| slot));
         Ok(())
@@ -1419,11 +1422,13 @@ impl LinkSession {
     fn order_keys(&self, table: Table, pending: &Pending, keep: impl Fn(&Key) -> bool) -> Vec<Key> {
         match self.params.lead_orders.get(&table) {
             Some(lead) => {
-                let lead_set: FxHashSet<Key> = lead.iter().copied().collect();
-                let mut seen = FxHashSet::default();
+                // Both input lists are unique after their first occurrence.
+                // Remember every lead, including excluded ones.
+                let mut lead_set = FxHashSet::default();
+                lead_set.reserve(lead.len());
                 let mut keys: Vec<Key> = lead
                     .iter()
-                    .filter(|key| keep(key) && seen.insert(**key))
+                    .filter(|key| lead_set.insert(**key) && keep(key))
                     .copied()
                     .collect();
                 keys.extend(pending.added_order.iter().copied().filter(|key| {
@@ -1432,7 +1437,6 @@ impl LinkSession {
                         && (table != Table::Procedure
                             || matches!(key, Key::ArgumentSource { .. } | Key::Initializer(_)))
                         && keep(key)
-                        && seen.insert(*key)
                 }));
                 keys
             }
@@ -1601,9 +1605,23 @@ impl LinkSession {
         // Diff against the previous assignment of the table.
         let mut touched = false;
         let mut current: FxHashSet<Key> = FxHashSet::default();
-        current.reserve(assignment.len());
+        // The reverse membership test is only needed for old rows.
+        if !previous.is_empty() {
+            current.reserve(assignment.len());
+        }
         for &(key, index) in &assignment {
-            current.insert(key);
+            if !previous.is_empty() {
+                current.insert(key);
+            } else {
+                let prior = self.indexes.insert(key, index);
+                match prior {
+                    None => delta.added.push((key, index)),
+                    Some(old) if old != index => delta.moved.push((key, old, index)),
+                    Some(_) => continue,
+                }
+                touched = true;
+                continue;
+            }
             match self.indexes.get(&key).copied() {
                 Some(old) if old == index => {}
                 Some(old) => {

@@ -13,6 +13,6 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/neurophage_nanites/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/neurophage_nanites/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_NEURAL, 2 * removed, source = src)	// Their job is to give you a bad time.
 	M.injure(INJURY_BLUNT, 2 * removed, source = src)

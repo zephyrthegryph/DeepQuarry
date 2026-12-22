@@ -42,16 +42,16 @@
 ///		lives_for(nameof(time_to_die))
 ///
 /// A constant lifetime needs no entry: set /atom/movable's lifecycle_lifetime (code/library/lifecycle/verbs.dm).
-/proc/lives_for(delay)
+/proc/lives_for(delay as text) as /datum/entry
 	if(istext(delay))
 		return when(delay, after_init(delay, then(TYPE_PROC_REF(/datum, lives_for_over))))
 	return after_init(delay, then(TYPE_PROC_REF(/datum, lives_for_over)))
 
 /// lives_for(): its time ran out.
-/datum/proc/lives_for_over(datum/act/timer/A)
+/datum/proc/lives_for_over(datum/act/timer/A) as null
 	lapsed(src)
 
-/proc/lives_while(scope, watches = null)
+/proc/lives_while(scope as text, watches = null) as /datum/entry
 	if(isnull(scope))
 		declare_report("lives_while(): needs a scope")
 		return null
@@ -62,35 +62,35 @@
 		from |= read
 	return entry_make(ENTRY_LIVES_WHILE, istext(scope) ? "lives_while:[scope]" : null, list("scope" = scope, "from" = from))
 
-/proc/on_ending(handler)
+/proc/on_ending(handler as text) as /datum/entry
 	return entry_make(ENTRY_ON_ENDING, null, list("handler" = handler))
 
 /// The ended notice: the thing's cause (END_*) and the entity that caused it, if any.
 /datum/notice/ended
-	var/cause
+	var/cause //: num|text|null
 	var/datum/by
 	/// What destroyed() named as the cause (a damage type, "explosion"), or null.
-	var/detail
+	var/detail //: num|text|null
 
-/datum/notice/ended/fill(cause, datum/by, detail = null)
+/datum/notice/ended/fill(cause as num|text, datum/by, detail = null as num|text)
 	src.cause = cause
 	src.by = by // ALLOW(ownership): a pooled notice holds its entities for one delivery and is reset on release
 	src.detail = detail
 
 /// thing -> list(cause, by), set by a caused ending right before it calls qdel(), read once by ending_begin(). A real global: datums end
 /// while the globals are still being made, and ending_begin() runs for every one.
-GLOBAL_REAL_VAR(list/ending_causes)
+GLOBAL_REAL_VAR(list/ending_causes) //: list(/datum = list(/datum|text)|text)
 /// scope datum's slot -> the slots of the holders living while it does (lives_while(nameof(var)) of a var naming it).
-GLOBAL_ALIST_EMPTY(lives_in)
+GLOBAL_ALIST_EMPTY(lives_in) //: alist(num = list(num))
 /// holder's slot -> (var name -> the slot of the scope datum that var names).
-GLOBAL_ALIST_EMPTY(lives_scope_of)
+GLOBAL_ALIST_EMPTY(lives_scope_of) //: alist(num = list(text = num))
 
 /datum/var/tmp/lifeform_scoped = FALSE as num
 
 // ---- the verbs ----
 
 /// Records why `thing` is ending: what its ended notice and on_ending() hooks will say. The engine verbs call it before qdel().
-/proc/ending_cause(datum/thing, cause, datum/by = null)
+/proc/ending_cause(datum/thing, cause as text, datum/by = null) as null
 	if(!thing || QDELETED(thing))
 		return
 	if(!ending_causes)
@@ -101,17 +101,17 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 /// delete that never reaches ending_begin() (refused, already under way, a runtime before the transaction) would leave the entry in
 /// the global list holding the thing and its `by` (a HUD screen object, a mob) until both hard-delete, so it is dropped here. A thing
 /// a collecting scope deferred (GC_BATCH_DOOMED) keeps its entry for the batch, which runs ending_begin().
-/proc/ending_qdel(datum/thing, cause, datum/by = null, force = FALSE as num, detail = null)
+/proc/ending_qdel(datum/thing, cause as text, datum/by = null, force = FALSE as num, detail = null as text) as null
 	ending_cause(thing, cause, by)
 	if(!isnull(detail) && ending_causes?[thing])
 		ending_causes[thing] += detail
 	qdel(thing, force)
 	// A thing with no slot is freed inside qdel() (the argument is then null): its entry went with it.
 	if(ending_causes && thing && thing.gc_destroyed != GC_BATCH_DOOMED)
-		ending_causes -= thing
+		ending_causes?.Remove(thing)
 
 /// Ends `thing` with `cause`. The one place a caused ending deletes: returns TRUE when it ended it.
-/proc/lifeform_end(datum/thing, cause, datum/by = null, force = FALSE as num)
+/proc/lifeform_end(datum/thing, cause as text, datum/by = null, force = FALSE as num) as num
 	if(isnull(thing))
 		return FALSE
 	if(!isdatum(thing)) // an image, an icon: nothing to announce, qdel() hard-deletes it as before
@@ -123,15 +123,15 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	return TRUE
 
 /// Used up: a charge, a single-use tool, a spent cartridge. `force` is qdel()'s: a thing that refuses deletion (a lighting object) ends anyway.
-/proc/spent(datum/thing, datum/by = null, force = FALSE as num)
+/proc/spent(datum/thing, datum/by = null, force = FALSE as num) as num
 	return lifeform_end(thing, END_SPENT, by, force)
 
 /// Eaten, drunk or absorbed by `by`.
-/proc/consumed(datum/thing, datum/by = null)
+/proc/consumed(datum/thing, datum/by = null) as num
 	return lifeform_end(thing, END_CONSUMED, by)
 
 /// Broken, burnt or blown up; `cause` is what did it (a damage type, "explosion", "emp").
-/proc/destroyed(datum/thing, datum/by = null, cause = null)
+/proc/destroyed(datum/thing, datum/by = null, cause = null as text) as num
 	if(isnull(thing))
 		return FALSE
 	if(!isdatum(thing))
@@ -143,30 +143,31 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	return TRUE
 
 /// Melted, dissolved or decayed into nothing.
-/proc/dissolved(datum/thing, datum/by = null)
+/proc/dissolved(datum/thing, datum/by = null) as num
 	return lifeform_end(thing, END_DISSOLVED, by)
 
 /// Its time ran out: a duration, a capped history, a one-shot animation. expire(after) arms the same ending for later.
-/proc/lapsed(datum/thing, datum/by = null)
+/proc/lapsed(datum/thing, datum/by = null) as num
 	return lifeform_end(thing, END_EXPIRED, by)
 
 /// Superseded by `successor`, which the caller already made (a transformed mob, an evolved form, a rebuilt part). Only the cause is recorded:
 /// replace_with() is the verb that also builds the successor and hands it the original's slot.
-/proc/replaced_by(datum/thing, datum/successor = null)
+/proc/replaced_by(datum/thing, datum/successor = null) as num
 	return lifeform_end(thing, END_REPLACED, successor)
 
 /// Ended because `owner` is ending or has gone: the teardown of what an owner held, done by hand where no owns_one/lives_while declares it.
-/proc/ended_with(datum/thing, datum/owner = null)
+/proc/ended_with(datum/thing, datum/owner = null) as num
 	return lifeform_end(thing, END_OWNER, owner)
 
 // ---- the ending ----
 
 /// The destroy transaction's first step (DESTROY_STEP_GUARD, code/library/lifecycle/transaction.dm): the thing's on_ending() hooks run, the
 /// things living in its scope end, and its ended notice is published, with the cause its verb recorded (END_ENGINE when none did).
-/proc/ending_begin(datum/thing)
+/proc/ending_begin(datum/thing) as null
 	var/list/why = ending_causes?[thing]
 	if(why)
-		ending_causes -= thing
+		if(ending_causes)
+			ending_causes -= thing
 	var/cause = why ? why[1] : END_ENGINE
 	var/datum/by = why ? why[2] : null
 	var/datum/type_table/T = type_table_cache()[thing.type]
@@ -187,8 +188,9 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		notice_publish(thing, N)
 
 /// The ended notice was already announced by ending_begin(); lifeform_destroy() calls this for the forms' own teardown only.
-/proc/ending_announce(datum/holder, datum/lifeform_plan/P)
-	GLOB.roll_rollers -= holder
+/proc/ending_announce(datum/holder, datum/lifeform_plan/P) as null
+	if(GLOB.roll_rollers)
+		GLOB.roll_rollers -= holder
 	if(param_given)
 		param_given -= holder
 	if(param_drop_pending)
@@ -200,13 +202,13 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 
 // ---- scopes ----
 
-/proc/lives_while_init(datum/holder, datum/lifeform_plan/P)
+/proc/lives_while_init(datum/holder, datum/lifeform_plan/P) as null
 	for(var/datum/centry/C as anything in P.lives_while)
 		if(!lives_while_check(holder, C))
 			return
 
 /// Re-checks one scope: binds the holder to the scope datum a var names, and ends the holder when the scope is over. FALSE when it ended.
-/proc/lives_while_check(datum/holder, datum/centry/C)
+/proc/lives_while_check(datum/holder, datum/centry/C) as num
 	if(QDELETED(holder))
 		return FALSE
 	var/datum/entry/E = C.item
@@ -229,7 +231,7 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	return FALSE
 
 /// `holder` lives in the scope of `scope_datum`, which its var `var_name` names (null: that var names none now).
-/proc/lives_while_bind(datum/holder, var_name, datum/scope_datum)
+/proc/lives_while_bind(datum/holder, var_name as text, datum/scope_datum) as null
 	var/holder_slot = SLOT(holder)
 	var/list/bound = GLOB.lives_scope_of[holder_slot]
 	var/old = bound?[var_name]
@@ -246,7 +248,8 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		if(!still_bound)
 			lives_in_drop(old, holder_slot)
 		if(!length(bound))
-			GLOB.lives_scope_of -= holder_slot
+			if(GLOB.lives_scope_of)
+				GLOB.lives_scope_of -= holder_slot
 	if(!scope_datum || QDELETED(scope_datum))
 		return
 	if(!bound)
@@ -258,22 +261,23 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 	scope_datum.lifeform_scoped = TRUE
 
 /// `scope_slot` is the scope datum's slot, `holder_slot` the holder's.
-/proc/lives_in_drop(scope_slot, holder_slot)
+/proc/lives_in_drop(scope_slot as num, holder_slot as num) as null
 	var/list/living = GLOB.lives_in[scope_slot]
 	if(!living)
 		return
 	living -= holder_slot
 	if(!length(living))
-		GLOB.lives_in -= scope_slot
+		if(GLOB.lives_in)
+			GLOB.lives_in -= scope_slot
 		var/datum/scope_datum = slot_datum(scope_slot)
 		if(scope_datum)
 			scope_datum.lifeform_scoped = FALSE
 
 /// A scope datum is ending: everything living in its scope ends with it.
-/proc/lives_in_scope_ended(datum/scope_datum)
+/proc/lives_in_scope_ended(datum/scope_datum) as null
 	var/scope_slot = SLOT_KNOWN(scope_datum)
 	var/list/living = GLOB.lives_in[scope_slot]
-	GLOB.lives_in -= scope_slot
+	GLOB.lives_in?.Remove(scope_slot)
 	scope_datum.lifeform_scoped = FALSE
 	for(var/holder_slot in living)
 		lives_while_teardown_slot(holder_slot) // leaves the holder's other scopes too, so they keep no slot of it
@@ -281,11 +285,11 @@ GLOBAL_ALIST_EMPTY(lives_scope_of)
 		if(holder && !QDELETED(holder))
 			lifeform_end(holder, END_OWNER, scope_datum)
 
-/proc/lives_while_teardown(datum/holder)
+/proc/lives_while_teardown(datum/holder) as null
 	lives_while_teardown_slot(SLOT_KNOWN(holder))
 
-/proc/lives_while_teardown_slot(holder_slot)
+/proc/lives_while_teardown_slot(holder_slot as num) as null
 	var/list/bound = GLOB.lives_scope_of[holder_slot]
-	GLOB.lives_scope_of -= holder_slot
+	GLOB.lives_scope_of?.Remove(holder_slot)
 	for(var/var_name in bound)
 		lives_in_drop(bound[var_name], holder_slot)

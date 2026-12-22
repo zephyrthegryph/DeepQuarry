@@ -7,7 +7,7 @@
 
 	var/mob/living/simple_mob/contained
 
-/obj/structure/stasis_cage/proc/contain_mapped_creature()
+/obj/structure/stasis_cage/proc/contain_mapped_creature() as null
 	var/mob/living/simple_mob/A = locate_within(loc, /mob/living/simple_mob)
 	if(A)
 		contain(A)
@@ -24,17 +24,17 @@ CAPABILITIES(/obj/structure/stasis_cage)
 MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the creature to move into the cage without capturing it in a net.")
 
 /// Only a creature caught in an energy net can be stuffed inside; the old drag bumped it first (a bump nom, else the plain bump).
-/obj/structure/stasis_cage/proc/stuffing_started(datum/act/op/A)
+/obj/structure/stasis_cage/proc/stuffing_started(datum/act/op/A) /*returns: path*/
 	var/mob/living/simple_mob/animal = A.dragged
 	if(QDELETED(animal) || !istype(animal.buckled_to(), /obj/effect/energy_net))
 		return /datum/msg/stasis_cage/needs_net
 	if(!animal.tryBumpNom(A.actor))
 		A.actor.bump_into(animal)
 
-/obj/structure/stasis_cage/proc/stuffing_begins(datum/act/op/A)
+/obj/structure/stasis_cage/proc/stuffing_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin stuffing [A.dragged] into \the [src].", "%U% begins stuffing [A.dragged] into \the [src].")
 
-/obj/structure/stasis_cage/proc/stuffed(datum/act/op/A)
+/obj/structure/stasis_cage/proc/stuffed(datum/act/op/A) as num
 	var/mob/living/simple_mob/animal = A.dragged
 	if(QDELETED(animal))
 		return OP_REFUSED
@@ -42,18 +42,18 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 	contain(animal)
 	return OP_OK
 
-/obj/structure/stasis_cage/proc/interaction_release(datum/act/op/A)
+/obj/structure/stasis_cage/proc/interaction_release(datum/act/op/A) as num
 	release()
 	return TRUE
 
 /// Old attack_robot: a cyborg next to it releases the animal.
-/obj/structure/stasis_cage/proc/stasis_cage_robot_release(datum/act/op/A)
+/obj/structure/stasis_cage/proc/stasis_cage_robot_release(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(Adjacent(user))
 		release()
 	return TRUE
 
-/obj/structure/stasis_cage/proc/contain(mob/living/simple_mob/animal)
+/obj/structure/stasis_cage/proc/contain(mob/living/simple_mob/animal) as null
 	if(contained() || !istype(animal))
 		return
 
@@ -66,7 +66,7 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 	set_icon_state("critter")
 	desc = initial(desc) + " \The [contained()] is kept inside."
 
-/obj/structure/stasis_cage/proc/release()
+/obj/structure/stasis_cage/proc/release() as null
 	if(!contained())
 		return
 
@@ -81,7 +81,7 @@ MSG_DEF_SELF(stasis_cage/needs_net, "It's going to be difficult to convince the 
 	desc = initial(desc)
 
 // the caged creature is released.
-/obj/structure/stasis_cage/on_destroy(force)
+/obj/structure/stasis_cage/on_destroy(force as num)
 	release()
 
 	..()

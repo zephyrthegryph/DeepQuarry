@@ -246,12 +246,13 @@ export function browserViewportMatches(
 
 async function waitForBrowserViewport(
   expectedSize?: string,
+  budget = 500,
 ): Promise<{ matched: boolean; observed: string }> {
   const expected = expectedViewportSize(expectedSize);
   if (!expected) {
     return { matched: true, observed: browserViewportSignature() };
   }
-  const deadline = performance.now() + 500;
+  const deadline = performance.now() + budget;
   do {
     // BYOND's native size maps to the browser viewport in this skin. Waiting
     // here prevents showing a correctly-sized OS window whose embedded browser
@@ -323,6 +324,8 @@ export function traceAlpha(alpha: number, source: string): void {
 export async function revealWindow(
   generation?: number,
   geometry?: ResolvedWindowGeometry,
+  resetPosition = false,
+  layoutStarted = performance.now(),
 ): Promise<boolean> {
   const config = store.get(configAtom);
   const currentGeneration = config?.window?.generation;
@@ -330,11 +333,13 @@ export async function revealWindow(
   if (!isCurrentGeneration(generation)) {
     return false;
   }
+  const revealStarted = performance.now();
   const nativeGeometry = buildNativeGeometryPayload(geometry);
   if (nativeShell && hasRevealed(currentGeneration)) {
     // Keep the frame visible and at its current position during a content
     // swap. It may have moved while loading the interface.
-    if (nativeGeometry.size)
+    if (resetPosition) Byond.winset(Byond.windowId, nativeGeometry);
+    else if (nativeGeometry.size)
       Byond.winset(Byond.windowId, { size: nativeGeometry.size });
     return true;
   }
@@ -369,9 +374,18 @@ export async function revealWindow(
     // the values match is telemetry and runs only while profiling.
     const verification = browserObservedGeometry
       ? { matched: true, observed: 'browser-observed' }
-      : isProfiling()
-        ? await waitForNativeGeometry(nativeGeometry)
-        : await confirmNativeGeometry();
+      : !isProfiling()
+        ? await Promise.race([
+            confirmNativeGeometry(),
+            new Promise<{ matched: boolean; observed: string }>((resolve) =>
+              setTimeout(
+                () =>
+                  resolve({ matched: false, observed: 'size-barrier-timeout' }),
+                48,
+              ),
+            ),
+          ])
+        : await waitForNativeGeometry(nativeGeometry);
     profileTransition('native-geometry-verified', {
       matched: verification.matched,
       observed: verification.observed,
@@ -389,7 +403,12 @@ export async function revealWindow(
         observed: verification.observed,
       });
     }
-    const viewport = await waitForBrowserViewport(nativeGeometry.size);
+    // The native size barrier has already run. Avoid holding a keyboard
+    // menu transparent for another half second on stale browser dimensions.
+    const viewport = await waitForBrowserViewport(
+      nativeGeometry.size,
+      isProfiling() ? 500 : 48,
+    );
     profileTransition('browser-viewport-verified', {
       matched: viewport.matched,
       observed: viewport.observed,
@@ -430,6 +449,8 @@ export async function revealWindow(
   Byond.sendMessage('visible', {
     generation: currentGeneration,
     geometry: nativeGeometry,
+    layout_ms: Math.round(revealStarted - layoutStarted),
+    reveal_ms: Math.round(performance.now() - revealStarted),
   });
   void monitorRevealedGeometry(currentGeneration, nativeGeometry);
   return true;

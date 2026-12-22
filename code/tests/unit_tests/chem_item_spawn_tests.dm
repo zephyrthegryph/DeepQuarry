@@ -3,7 +3,7 @@
 // The reagent rules whose product is an item (food, soap, material sheets, carpet): what a real reaction makes is pinned by the amounts below, which
 // are what the old on_reaction() tails made. Each test fills a beaker on the test floor and counts what lies on the floor after.
 
-/datum/unit_test/proc/chem_spawn_react(list/reagents)
+/datum/unit_test/proc/chem_spawn_react(list/reagents /*: list(text = num) */) as /turf
 	var/turf/T = test_floor()
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, T)
 	for(var/id in reagents)
@@ -11,7 +11,7 @@
 	return T
 
 /// Counts the `type` items on `T` (a stack counts its amount) and deletes them.
-/datum/unit_test/proc/chem_spawn_take(turf/T, type)
+/datum/unit_test/proc/chem_spawn_take(turf/T, type /*: path */) as num
 	var/total = 0
 	for(var/obj/item/I in T)
 		if(!istype(I, type))

@@ -3,7 +3,7 @@
 	parent_type = /datum/unit_test/hc_struct
 	abstract_type = /datum/unit_test/round3_frame_construction
 
-/datum/unit_test/round3_frame_construction/proc/frame_click(mob/living/carbon/human/H, obj/structure/frame/F, obj/item/I, delay = 0)
+/datum/unit_test/round3_frame_construction/proc/frame_click(mob/living/carbon/human/H, obj/structure/frame/F, obj/item/I, delay = 0 as num) as /datum/op_result
 	H.drop_item()
 	TEST_ASSERT(H.put_in_active_hand(I), "the builder holds the actual input")
 	var/datum/op_result/R = test_click(H, F, I)
@@ -137,7 +137,7 @@
 		TEST_ASSERT(P in M.component_parts, "each original installed part is transferred into the built machine")
 
 /// Shared fixture adapter: a named public native op with a real held input.
-/datum/unit_test/proc/interim_native_frame_input(obj/structure/frame/F, mob/actor, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_input(obj/structure/frame/F, mob/actor, key as text, obj/item/held) as /obj/item
 	if(!held)
 		var/tool_type
 		if(findtext(key, ".anchor") || findtext(key, ".unanchor"))
@@ -155,20 +155,20 @@
 			return null
 	return held
 
-/datum/unit_test/proc/interim_native_frame_begin(obj/structure/frame/F, mob/actor, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_begin(obj/structure/frame/F, mob/actor, key as text, obj/item/held) as /datum/op_result
 	held = interim_native_frame_input(F, actor, key, held)
 	if(!held)
 		return null
 	return test_menu(actor, F, key)
 
-/datum/unit_test/proc/interim_native_frame_step(obj/structure/frame/F, mob/actor, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_step(obj/structure/frame/F, mob/actor, key as text, obj/item/held) as num
 	var/datum/op_result/R = interim_native_frame_begin(F, actor, key, held)
 	if(R && isnull(R.outcome))
 		test_time(interim_native_frame_delay(F, key, actor.get_active_hand()))
 	return test_op_committed(R)
 
 /// Inspect the same match/require stages used by the public operation, without starting work.
-/datum/unit_test/proc/interim_native_frame_reason(obj/structure/frame/F, mob/actor, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_reason(obj/structure/frame/F, mob/actor, key as text, obj/item/held)
 	held = interim_native_frame_input(F, actor, key, held)
 	if(!held)
 		return "not holding the input"
@@ -178,14 +178,14 @@
 			return op_cand_require_reason(R, C)
 	return "no matching construction input"
 
-/datum/unit_test/proc/interim_native_frame_driver_end()
+/datum/unit_test/proc/interim_native_frame_driver_end() as null
 	test_driver_end()
 
-/datum/unit_test/proc/interim_native_frame_started(obj/structure/frame/F, mob/actor, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_started(obj/structure/frame/F, mob/actor, key as text, obj/item/held) as num
 	var/datum/op_result/R = interim_native_frame_begin(F, actor, key, held)
 	return R && R.key == key && R.outcome != ACT_REFUSED && R.outcome != ACT_DECLINED
 
-/datum/unit_test/proc/interim_native_frame_delay(obj/structure/frame/F, key, obj/item/held)
+/datum/unit_test/proc/interim_native_frame_delay(obj/structure/frame/F, key as text, obj/item/held) as num
 	var/datum/op_plan/P = op_plan_for(F, key)
 	if(!P)
 		return null

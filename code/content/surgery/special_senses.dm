@@ -29,7 +29,7 @@
 /datum/surgical_step/repair_eardrum/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
 	return target.ear_damage >= EAR_DAMAGE_PERMANENT
 
-/datum/surgical_step/repair_eardrum/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/repair_eardrum/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num)
 	. = list()
 	if(part.organ_tag == BP_HEAD && target.ear_damage >= EAR_DAMAGE_PERMANENT)
 		. += list(surgical_finding_row("destroyed eardrum", part, target, src))
@@ -77,7 +77,7 @@
 /datum/surgical_step/remove_cataracts/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
 	return !!cataract_eyes(target)
 
-/datum/surgical_step/remove_cataracts/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/remove_cataracts/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num)
 	. = list()
 	var/obj/item/organ/internal/eyes/E = cataract_eyes(target)
 	if(part.organ_tag == BP_HEAD && E)

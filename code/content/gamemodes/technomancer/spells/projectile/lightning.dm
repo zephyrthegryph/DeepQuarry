@@ -34,7 +34,7 @@
 CAPABILITIES(/obj/item/projectile/beam/lightning)
 	configure(item_combat(injury_kind = INJURY_PAIN))
 
-/obj/item/projectile/beam/lightning/attack_mob(mob/living/target_mob, distance, miss_modifier=0)
+/obj/item/projectile/beam/lightning/attack_mob(mob/living/target_mob, distance as num, miss_modifier=0 as num)
 	if(ishuman(target_mob))
 		var/mob/living/carbon/human/H = target_mob
 		H.electrocute_act(power, src, 1.0, BP_TORSO, 0)

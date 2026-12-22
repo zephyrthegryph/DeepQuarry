@@ -13,11 +13,11 @@ CAPABILITIES(/obj/p2s_chain)
 	op("first", item(/obj/item), priority(OP_PRIORITY_TAKE_OUT), then(PROC_REF(ran_first)), passes())
 	op("second", item(/obj/item), then(PROC_REF(ran_second)))
 
-/obj/p2s_chain/proc/ran_first(datum/act/op/A)
+/obj/p2s_chain/proc/ran_first(datum/act/op/A) as num
 	first++
 	return OP_OK
 
-/obj/p2s_chain/proc/ran_second(datum/act/op/A)
+/obj/p2s_chain/proc/ran_second(datum/act/op/A) as num
 	second++
 	return OP_OK
 
@@ -31,11 +31,11 @@ CAPABILITIES(/obj/p2s_chain_stop)
 	op("first", item(/obj/item), priority(OP_PRIORITY_TAKE_OUT), then(PROC_REF(ran_first)))
 	op("second", item(/obj/item), then(PROC_REF(ran_second)))
 
-/obj/p2s_chain_stop/proc/ran_first(datum/act/op/A)
+/obj/p2s_chain_stop/proc/ran_first(datum/act/op/A) as num
 	first++
 	return OP_OK
 
-/obj/p2s_chain_stop/proc/ran_second(datum/act/op/A)
+/obj/p2s_chain_stop/proc/ran_second(datum/act/op/A) as num
 	second++
 	return OP_OK
 
@@ -51,14 +51,14 @@ CAPABILITIES(/obj/p2s_chain_refused)
 	op("first", item(/obj/item), priority(OP_PRIORITY_TAKE_OUT), needs(req(PROC_REF(never))), then(PROC_REF(ran_first)), passes())
 	op("second", item(/obj/item), then(PROC_REF(ran_second)))
 
-/obj/p2s_chain_refused/proc/never(datum/act/op/A)
+/obj/p2s_chain_refused/proc/never(datum/act/op/A) /*returns: path*/
 	return MSG(p2s/never)
 
-/obj/p2s_chain_refused/proc/ran_first(datum/act/op/A)
+/obj/p2s_chain_refused/proc/ran_first(datum/act/op/A) as num
 	first++
 	return OP_OK
 
-/obj/p2s_chain_refused/proc/ran_second(datum/act/op/A)
+/obj/p2s_chain_refused/proc/ran_second(datum/act/op/A) as num
 	second++
 	return OP_OK
 

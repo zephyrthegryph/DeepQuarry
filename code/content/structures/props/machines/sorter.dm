@@ -8,7 +8,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "sorter"
 
-/obj/structure/prop/machine/sorter/change_state(state)
+/obj/structure/prop/machine/sorter/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

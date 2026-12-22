@@ -15,7 +15,7 @@
 /// Test helper: the first continuity fault on `L`'s body, or null when the
 /// body is consistent. Checks body.owner, every affliction's body/owner, and
 /// that located afflictions sit on live parts the mob still has.
-/proc/test_body_continuity_fault(mob/living/L)
+/proc/test_body_continuity_fault(mob/living/L) as text
 	if(!L.body)
 		return "[L] has no body"
 	if(QDELETED(L.body))
@@ -43,7 +43,7 @@
 
 /// Test helper: give `H` a limb wound, a located organ lesion and a systemic
 /// affliction. Returns them as a list (wound, lesion, systemic).
-/proc/test_injure_everywhere(mob/living/carbon/human/H)
+/proc/test_injure_everywhere(mob/living/carbon/human/H) as /list
 	H.injure(INJURY_CUT, 20, BP_L_ARM, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
 	var/obj/item/organ/internal/liver = H.organ_in(O_LIVER)
 	H.injure(INJURY_BLUNT, 20, liver, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)

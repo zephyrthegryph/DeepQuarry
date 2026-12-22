@@ -68,8 +68,18 @@ thread_local! {
     static COUPLING_LINKS: RefCell<HashMap<vg_core::entity::EntityId, CouplingLink>> = RefCell::new(HashMap::new());
 }
 
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    COUPLINGS: HashMap<(u32, u8), (u8, vg_core::entity::EntityId)>,
+    COUPLING_BODY: HashMap<vg_core::entity::EntityId, vg_core::entity::EntityId>,
+    CELL_COUPLINGS: HashMap<u32, Vec<vg_core::entity::EntityId>>,
+    BODY_AS_OTHER: HashMap<u32, Vec<vg_core::entity::EntityId>>,
+    COUPLING_LINKS: HashMap<vg_core::entity::EntityId, CouplingLink>,
+}
+
 /// Where a coupling entity is registered in the reverse side tables.
 #[derive(Clone, Copy, Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct CouplingLink {
     cell: Option<u32>,
     other: Option<u32>,
@@ -261,6 +271,7 @@ fn clear_turf(w: &mut vg_core::world::World, field: FieldKey<SolidHeat>, cell: u
     wake_cell_couplings(w, cell);
 }
 
+/// @dm-signature (turf: /turf, kind: num, capacity: num, conductivity: num, emissivity: num, temperature: num, air: num) -> num
 #[auxmacros::bind("/turf/proc/heat_set_turf")]
 fn heat_set_turf(
     turf: HostValue,
@@ -329,6 +340,7 @@ pub(crate) fn with_bulk<T>(field: FieldKey<SolidHeat>, f: impl FnOnce() -> Resul
     result
 }
 
+/// @dm-signature (records: list(/turf|num)) -> num
 #[auxmacros::bind("/proc/heat_set_turfs_bulk")]
 fn heat_set_turfs_bulk(records: HostValue) -> Result<HostValue> {
     let values = records.held_list()?;
@@ -358,6 +370,7 @@ fn set_turfs(field: FieldKey<SolidHeat>, values: &[HostValue]) -> Result<u32> {
     Ok(set)
 }
 
+/// @dm-signature (turf: /turf) -> null
 #[auxmacros::bind("/turf/proc/heat_clear_turf")]
 fn heat_clear_turf(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -369,6 +382,7 @@ fn heat_clear_turf(turf: HostValue) -> Result<HostValue> {
     Ok(HostValue::null())
 }
 
+/// @dm-signature (turf: /turf) -> num
 #[auxmacros::bind("/turf/proc/heat_turf_temperature")]
 fn heat_turf_temperature(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -395,6 +409,7 @@ fn heat_turf_temperature(turf: HostValue) -> Result<HostValue> {
 
 /// Batched solid temperatures. Args: (list of turfs). One float per turf, in order: its solid's temperature in K, -1 for a turf with no node in the heat field
 /// or a value that is not finite. The unit-test guards read every watched floor with one call instead of one `heat_turf_temperature` each.
+/// @dm-signature (turfs: list(/turf)) -> list
 #[auxmacros::bind("/proc/heat_turf_temperatures")]
 fn heat_turf_temperatures(turfs: HostValue) -> Result<HostValue> {
     let cells = turfs
@@ -461,6 +476,7 @@ fn solid_kelvin(
 /// Batched solid temperature moves. Args: (list of turfs, list of the temperatures the caller last took, one per turf, epsilon in K). A flat list of
 /// (1-based index, temperature now) pairs for the turfs whose temperature differs from the given one by more than epsilon, in order. The same reading as
 /// `heat_turf_temperatures`, without building the unmoved turfs' values: the unit-test guard asks it twice a test.
+/// @dm-signature (turfs: list(/turf), was: list(num), epsilon: num) -> list
 #[auxmacros::bind("/proc/heat_turf_moves")]
 fn heat_turf_moves(turfs: HostValue, was: HostValue, epsilon: HostValue) -> Result<HostValue> {
     let cells = turfs
@@ -491,6 +507,7 @@ fn heat_turf_moves(turfs: HostValue, was: HostValue, epsilon: HostValue) -> Resu
     Ok(crate::held::hand_list(&moves)?)
 }
 
+/// @dm-signature (turf: /turf, joules: num) -> num
 #[auxmacros::bind("/turf/proc/heat_add_turf")]
 fn heat_add_turf(turf: HostValue, joules: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -514,6 +531,7 @@ fn heat_add_turf(turf: HostValue, joules: HostValue) -> Result<HostValue> {
     Ok(ok.into())
 }
 
+/// @dm-signature (turf: /turf, temperature: num) -> num
 #[auxmacros::bind("/turf/proc/heat_set_turf_temperature")]
 fn heat_set_turf_temperature(turf: HostValue, temperature: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -543,6 +561,7 @@ fn heat_set_turf_temperature(turf: HostValue, temperature: HostValue) -> Result<
     Ok(ok.into())
 }
 
+/// @dm-signature (turf: /turf) -> list
 #[auxmacros::bind("/turf/proc/heat_turf_properties")]
 fn heat_turf_properties(turf: HostValue) -> Result<HostValue> {
     let cell = turf.get_ref()?;
@@ -579,7 +598,7 @@ fn coupling_kind_for(target_kind: i32) -> Result<i32> {
 
 /// Detaches (body, slot)'s current coupling entity, if any.
 fn drop_coupling(w: &mut vg_core::world::World, body: u32, slot: u8) {
-    if let Some((_, e)) = COUPLINGS.with(|c| c.borrow_mut().remove(&(body, slot))) {
+    if let Some((_, e)) = COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().remove(&(body, slot))) {
         COUPLING_BODY.with(|c| c.borrow_mut().remove(&e));
         let link = COUPLING_LINKS
             .with(|c| c.borrow_mut().remove(&e))
@@ -618,7 +637,7 @@ fn track_coupling_owner(coupling: vg_core::entity::EntityId, body: vg_core::enti
 /// Records that `coupling` (a `SolidCoupling`) targets `cell`, for
 /// [`wake_cell_couplings`].
 fn track_cell_coupling(cell: u32, coupling: vg_core::entity::EntityId) {
-    CELL_COUPLINGS.with(|c| c.borrow_mut().entry(cell).or_default().push(coupling));
+    CELL_COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().entry(cell).or_default().push(coupling));
     COUPLING_LINKS.with(|c| c.borrow_mut().entry(coupling).or_default().cell = Some(cell));
 }
 
@@ -798,7 +817,7 @@ fn set_coupling(
                         },
                     )
                     .map_err(|e| eyre!("{e}"))?;
-                COUPLINGS.with(|c| c.borrow_mut().insert((body_i, slot), (0, e)));
+                COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().insert((body_i, slot), (0, e)));
                 track_coupling_owner(e, body_e);
                 track_cell_coupling(cell, e);
             }
@@ -816,7 +835,7 @@ fn set_coupling(
                         },
                     )
                     .map_err(|e| eyre!("{e}"))?;
-                COUPLINGS.with(|c| c.borrow_mut().insert((body_i, slot), (1, e)));
+                COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().insert((body_i, slot), (1, e)));
                 track_coupling_owner(e, body_e);
             }
             HEAT_TARGET_MIXTURE => {
@@ -834,7 +853,7 @@ fn set_coupling(
                         },
                     )
                     .map_err(|e| eyre!("{e}"))?;
-                COUPLINGS.with(|c| c.borrow_mut().insert((body_i, slot), (1, e)));
+                COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().insert((body_i, slot), (1, e)));
                 track_coupling_owner(e, body_e);
             }
             HEAT_TARGET_PIPE_PORT => {
@@ -851,7 +870,7 @@ fn set_coupling(
                         },
                     )
                     .map_err(|e| eyre!("{e}"))?;
-                COUPLINGS.with(|c| c.borrow_mut().insert((body_i, slot), (1, e)));
+                COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().insert((body_i, slot), (1, e)));
                 track_coupling_owner(e, body_e);
             }
             HEAT_TARGET_BODY => {
@@ -867,7 +886,7 @@ fn set_coupling(
                         },
                     )
                     .map_err(|e| eyre!("{e}"))?;
-                COUPLINGS.with(|c| c.borrow_mut().insert((body_i, slot), (2, e)));
+                COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().insert((body_i, slot), (2, e)));
                 track_coupling_owner(e, body_e);
                 track_body_coupling(other.index(), e);
             }
@@ -880,6 +899,7 @@ fn set_coupling(
 /// Creates a heat body: capacity (J/K), temperature (K), coupling slot 0
 /// (`HEAT_TARGET_*`, target, conductance), and whether DM keeps it. Returns
 /// the entity handle, or null on failure.
+/// @dm-signature (capacity: num, temperature: num, target_kind: num, target_ref: num|/turf|/datum/gas_mixture, conductance: num, keep: num) -> num
 #[auxmacros::bind("/proc/heat_body_create")]
 fn heat_body_create(
     capacity: HostValue,
@@ -1024,6 +1044,7 @@ pub(crate) fn configure_bodies(
 /// temperature, environment and keep flag later without undoing those
 /// writes. Reads before the configure see the placeholder: DM configures a
 /// pending body before reading it (`/atom/proc/resolve_heat_body()`).
+/// @dm-signature (n: num) -> list(num)
 #[auxmacros::bind("/proc/heat_body_reserve")]
 fn heat_body_reserve(n: HostValue) -> Result<HostValue> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -1040,6 +1061,7 @@ fn heat_body_reserve(n: HostValue) -> Result<HostValue> {
 /// body: `handle, capacity, temperature, HEAT_TARGET_*, target, conductance,
 /// keep` (as `heat_body_create` takes them). Entries whose handle is not a
 /// reserved body are skipped. Returns how many were configured.
+/// @dm-signature (args_ref: list(/turf|num|/datum/gas_mixture)) -> num
 #[auxmacros::bind("/proc/heat_body_configure_list")]
 fn heat_body_configure_list(args: HostValue) -> Result<HostValue> {
     let args = args.held_list()?;
@@ -1087,6 +1109,7 @@ fn body(h: &HostValue) -> Result<Option<vg_core::entity::EntityId>> {
         .filter(|&e| with_world(|w| Ok(w.read::<HeatBody>(e).is_some())).unwrap_or(false)))
 }
 
+/// @dm-signature (h: num) -> num
 #[auxmacros::bind("/proc/heat_body_temperature")]
 fn heat_body_temperature(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
@@ -1108,11 +1131,20 @@ fn body_temperature_now(
     e: vg_core::entity::EntityId,
     body: &HeatBody,
 ) -> f64 {
+    COUPLINGS.with(|c| body_temperature_with(w, &c.borrow(), e, body))
+}
+
+/// [`body_temperature_now`] with the coupling table given (a section view reads it through a pointer).
+fn body_temperature_with(
+    w: &vg_core::world::World,
+    couplings: &HashMap<(u32, u8), (u8, vg_core::entity::EntityId)>,
+    e: vg_core::entity::EntityId,
+    body: &HeatBody,
+) -> f64 {
     if !body.relax {
         return body.temperature();
     }
-    let Some((kind, coupling_e)) = COUPLINGS.with(|c| c.borrow().get(&(e.index(), 0)).copied())
-    else {
+    let Some((kind, coupling_e)) = couplings.get(&(e.index(), 0)).copied() else {
         return body.temperature();
     };
     let conductance = match kind {
@@ -1127,6 +1159,7 @@ fn body_temperature_now(
     )
 }
 
+/// @dm-signature (h: num, joules: num) -> num
 #[auxmacros::bind("/proc/heat_body_add")]
 fn heat_body_add(h: HostValue, joules: HostValue) -> Result<HostValue> {
     let joules = f64::from(num(&joules)?);
@@ -1148,6 +1181,7 @@ fn heat_body_add(h: HostValue, joules: HostValue) -> Result<HostValue> {
     Ok(ok.into())
 }
 
+/// @dm-signature (h: num, slot: num, target_kind: num, target_ref: num|/turf|/datum/gas_mixture, conductance: num) -> num
 #[auxmacros::bind("/proc/heat_body_couple")]
 fn heat_body_couple(
     h: HostValue,
@@ -1170,6 +1204,7 @@ fn heat_body_couple(
     Ok(true.into())
 }
 
+/// @dm-signature (h: num, watts: num) -> num
 #[auxmacros::bind("/proc/heat_body_power")]
 fn heat_body_power(h: HostValue, watts: HostValue) -> Result<HostValue> {
     let watts = f64::from(num(&watts)?);
@@ -1192,6 +1227,7 @@ fn heat_body_power(h: HostValue, watts: HostValue) -> Result<HostValue> {
     Ok(ok.into())
 }
 
+/// @dm-signature (h: num, capacity: num) -> num
 #[auxmacros::bind("/proc/heat_body_capacity")]
 fn heat_body_capacity(h: HostValue, capacity: HostValue) -> Result<HostValue> {
     let capacity = f64::from(num(&capacity)?);
@@ -1220,6 +1256,7 @@ fn heat_body_capacity(h: HostValue, capacity: HostValue) -> Result<HostValue> {
 /// K, latent heat stored in its phase plateau J, energy J)`. The latent heat
 /// stored is `0` below the plateau and all of it above. Null if the body
 /// does not exist.
+/// @dm-signature (h: num) -> list
 #[auxmacros::bind("/proc/heat_body_state")]
 fn heat_body_state(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
@@ -1243,6 +1280,37 @@ fn heat_body_state(h: HostValue) -> Result<HostValue> {
     }
 }
 
+/// The coupling table a section view reads (`crate::section_view`), as a pointer to the thread-local's contents.
+pub(crate) fn view_couplings() -> Option<*const HashMap<(u32, u8), (u8, vg_core::entity::EntityId)>> {
+    COUPLINGS.with(|c| c.try_borrow_mut().is_ok().then(|| c.as_ptr().cast_const()))
+}
+
+/// [`heat_body_state`] against a section view's parts: `Some(None)` is the bind's null (no handle, or no such body),
+/// `Some(Some(row))` its three numbers; `None` when `h` is not a number (the ordinary call reports it).
+pub(crate) fn view_body_state(
+    w: &vg_core::world::World,
+    couplings: &HashMap<(u32, u8), (u8, vg_core::entity::EntityId)>,
+    h: f32,
+) -> Option<Option<[f32; 3]>> {
+    if !h.is_finite() {
+        return None;
+    }
+    if h == 0.0 {
+        return Some(None);
+    }
+    let Some(e) = entity::decode(h).ok() else { return Some(None) };
+    let Some(b) = w.read::<HeatBody>(e) else { return Some(None) };
+    let t = body_temperature_with(w, couplings, e, &b);
+    let latent = if b.phase_temperature > 0.0 {
+        (b.energy - b.capacity * b.phase_temperature).clamp(0.0, b.phase_latent)
+    } else {
+        0.0
+    };
+    #[allow(clippy::cast_possible_truncation)]
+    Some(Some([t as f32, latent as f32, b.energy as f32]))
+}
+
+/// @dm-signature (h: num, temperature: num, latent: num) -> num
 #[auxmacros::bind("/proc/heat_body_phase")]
 fn heat_body_phase(
     h: HostValue,
@@ -1273,6 +1341,7 @@ fn heat_body_phase(
     Ok(ok.into())
 }
 
+/// @dm-signature (h: num, temperature: num) -> num
 #[auxmacros::bind("/proc/heat_body_set_temperature")]
 fn heat_body_set_temperature(h: HostValue, temperature: HostValue) -> Result<HostValue> {
     let t = f64::from(num(&temperature)?.max(vg_heat::consts::TCMB));
@@ -1300,6 +1369,7 @@ fn heat_body_set_temperature(h: HostValue, temperature: HostValue) -> Result<Hos
     Ok(ok.into())
 }
 
+/// @dm-signature (h: num, keep: num) -> num
 #[auxmacros::bind("/proc/heat_body_keep")]
 fn heat_body_keep(h: HostValue, keep: HostValue) -> Result<HostValue> {
     let keep = keep.is_true();
@@ -1326,6 +1396,7 @@ fn heat_body_keep(h: HostValue, keep: HostValue) -> Result<HostValue> {
 /// Drops a body: settles it (if relaxing), drops its coupling entities and
 /// despawns it at once. What it holds over its environment is discarded, never
 /// deposited (deletion is not a physical event); the returned line says how much.
+/// @dm-signature (h: num) -> text
 #[auxmacros::bind("/proc/heat_body_drop")]
 fn heat_body_drop(h: HostValue) -> Result<HostValue> {
     RELEASE_NOTES.with_borrow_mut(Vec::clear);
@@ -1351,6 +1422,7 @@ fn release_one(h: &HostValue) -> Result<()> {
 /// Batched destroy's one heat drop (`doc/rewrite/init_and_turfs.md`
 /// §4.4 step 4): [`heat_body_drop`] for every handle in `bodies`.
 /// Zero/null and already-released entries are skipped. Returns a log line for each dropped body that held heat over its surroundings, else null.
+/// @dm-signature (bodies: list(num)) -> text
 #[auxmacros::bind("/proc/heat_body_drop_list")]
 fn heat_body_drop_list(bodies: HostValue) -> Result<HostValue> {
     RELEASE_NOTES.with_borrow_mut(Vec::clear);
@@ -1418,6 +1490,7 @@ fn drop_body(w: &mut vg_core::world::World, e: vg_core::entity::EntityId) -> Res
     Ok(())
 }
 
+/// @dm-signature (h: num) -> num
 #[auxmacros::bind("/proc/heat_body_flow")]
 fn heat_body_flow(h: HostValue) -> Result<HostValue> {
     let Some(e) = body(&h)? else {
@@ -1569,6 +1642,7 @@ pub(crate) fn take_crossings(
 /// `list(TCMB, T0C, T20C, space sky temperature, Stefan-Boltzmann constant,
 /// default emissivity, seconds per heat frame, normal body temperature,
 /// human heat capacity, ignition temperature, vacuum heat capacity)`.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/heat_constants")]
 fn heat_constants() -> Result<HostValue> {
     let hc = vg_heat::consts::TCMB;
@@ -1589,11 +1663,12 @@ fn heat_constants() -> Result<HostValue> {
 
 /// Drops heat's coupling side table (`verdigris_cleanup`, a fresh round):
 /// the world itself is rebuilt generically (`crate::entity::reset_all`).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/heat_reset")]
 fn heat_reset() -> Result<HostValue> {
-    COUPLINGS.with(|c| c.borrow_mut().clear());
+    COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().clear());
     COUPLING_BODY.with(|c| c.borrow_mut().clear());
-    CELL_COUPLINGS.with(|c| c.borrow_mut().clear());
+    CELL_COUPLINGS.with(|c| crate::section_view::refuse_write(c).borrow_mut().clear());
     BODY_AS_OTHER.with(|c| c.borrow_mut().clear());
     COUPLING_LINKS.with(|c| c.borrow_mut().clear());
     RESERVED.with_borrow_mut(HashMap::clear);
@@ -1638,11 +1713,8 @@ fn turf_gas_heat(w: &mut vg_core::world::World, cell: u32, joules: f64) {
     let Ok(key) = crate::gas::turf_key() else {
         return;
     };
-    let mut d = [0.0f32; vg_gas::cell::Q];
     #[allow(clippy::cast_possible_truncation)]
-    {
-        d[vg_gas::cell::N] = joules as f32;
-    }
+    let d = vg_gas::cell::GasFlux::from_parts(Default::default(), joules as f32);
     if joules != 0.0 {
         crate::gas::submit_turf(w, key, cell, vg_gas::cell::GasCmd::Delta(d));
     }
@@ -1704,8 +1776,7 @@ pub(crate) fn apply_mixture_heat(events: &vg_core::event::EventSink) {
             vg_heat::laws::HeatEvent::Settled => continue,
         };
         if let Some(r) = with_world(|w| Ok(probe_mixture(w, key))).ok().flatten() {
-            let mut d = [0.0f32; vg_gas::cell::Q];
-            d[vg_gas::cell::N] = joules;
+            let d = vg_gas::cell::GasFlux::from_parts(Default::default(), joules);
             crate::gas::mix::add_amounts(r, &d, 0.0);
         }
     }

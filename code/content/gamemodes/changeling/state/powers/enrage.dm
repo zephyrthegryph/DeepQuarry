@@ -13,7 +13,7 @@
 	verbpath = /mob/living/proc/changeling_berserk
 
 // Makes the ling very upset.
-/mob/living/proc/changeling_berserk()
+/mob/living/proc/changeling_berserk() as num
 
 	var/datum/changeling/changeling = changeling_power(30,0,100)
 	if(!changeling)

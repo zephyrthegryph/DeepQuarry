@@ -22,6 +22,7 @@ struct SecurityAttributes {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> Handle;
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
     fn CloseHandle(handle: Handle) -> i32;
     fn LocalFree(memory: Handle) -> Handle;
     fn CreateNamedPipeW(
@@ -486,7 +487,8 @@ struct MemoryStatusEx {
 unsafe extern "system" {
     fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
 }
-/// Physical memory the machine can hand out right now without paging (free plus reclaimable standby), whole machine.
+/// Bound free + standby by remaining process commit. Windows can refuse even
+/// small allocations while plenty of physical pages are still available.
 pub(in crate::daemon) fn available_physical_bytes() -> Option<u64> {
     unsafe {
         let mut status = MemoryStatusEx {
@@ -500,7 +502,24 @@ pub(in crate::daemon) fn available_physical_bytes() -> Option<u64> {
             avail_virtual: 0,
             avail_extended_virtual: 0,
         };
-        (GlobalMemoryStatusEx(&mut status) != 0).then_some(status.avail_phys)
+        (GlobalMemoryStatusEx(&mut status) != 0).then_some(status.avail_phys.min(status.avail_page_file))
+    }
+}
+/// Query-only peer accounting. No handle or process contents leave this call.
+pub(in crate::daemon) fn peer_memory(pid: u32) -> Option<(u64, u64)> {
+    const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() { return None; }
+        let mut counters = MemoryCounters {
+            size: std::mem::size_of::<MemoryCounters>() as u32,
+            faults: 0,
+            values: [0; 9],
+        };
+        let ok = GetProcessMemoryInfo(handle, &mut counters, counters.size);
+        CloseHandle(handle);
+        // PROCESS_MEMORY_COUNTERS_EX: PrivateUsage and WorkingSetSize.
+        (ok != 0).then_some((counters.values[8] as u64, counters.values[1] as u64))
     }
 }
 pub(in crate::daemon) fn private_bytes() -> Option<u64> {

@@ -34,9 +34,10 @@
 	. = ..()
 	if(. == BEHAVIOR_FAILED)
 		return
-	var/mob/living/simple_mob/SM = brain.get_owner()
-	if(!istype(SM))
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/SM = controlled_mob
 	// The swing is the mob's own "mob_attacks.melee" op: the same requirements and refusals as any other actor's.
 	if(!brain.perform_attack_op(SM, target, "mob_attacks.melee"))
 		return BEHAVIOR_FAILED
@@ -67,7 +68,7 @@
 	var/mob/threat = brain.primary_target()
 	if(!owner || !threat)
 		return null
-	var/dist = get_dist(owner, threat)
+	var/dist = exterior_dist(owner, threat)
 	if(dist < min_range || dist > max_range)
 		return null
 	// Score high — this is the showpiece. Decays slightly with distance.

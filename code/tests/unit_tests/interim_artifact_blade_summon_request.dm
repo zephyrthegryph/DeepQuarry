@@ -3,7 +3,7 @@
 	check_summon_request()
 	test_driver_end()
 
-/datum/unit_test/interim_artifact_blade_summon_request/proc/check_summon_request()
+/datum/unit_test/interim_artifact_blade_summon_request/proc/check_summon_request() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/item/melee/artifact_blade/blade = allocate(/obj/item/melee/artifact_blade, T)

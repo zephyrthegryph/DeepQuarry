@@ -1,6 +1,6 @@
 /// Whether `action` on `A` engaged a hardsuit module instead of its usual effect.
-/mob/living/proc/hardsuit_intercepts(action, atom/A)
-	var/list/actions = HARDSUIT_CLICK_ACTIONS
+/mob/living/proc/hardsuit_intercepts(action as text, atom/A) as num
+	var/list/actions /*: list(text = text) */ = HARDSUIT_CLICK_ACTIONS
 	return client && actions[(HARDSUIT_CLICK_MIDDLE)] == action && HardsuitClickOn(A)
 
 /mob/living/action_swap_hands(atom/A)
@@ -22,7 +22,7 @@
 		return
 	..()
 
-/mob/living/proc/can_use_rig()
+/mob/living/proc/can_use_rig() as num
 	return 0
 
 /mob/living/carbon/human/can_use_rig()
@@ -37,7 +37,7 @@
 /mob/living/silicon/pai/can_use_rig()
 	return loc == card
 
-/mob/living/proc/HardsuitClickOn(atom/A, alert_ai = 0)
+/mob/living/proc/HardsuitClickOn(atom/A, alert_ai = 0 as num) as num
 	if(!can_use_rig())
 		return 0
 	var/obj/item/rig/rig = get_rig()

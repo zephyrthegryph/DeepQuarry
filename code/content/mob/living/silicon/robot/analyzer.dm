@@ -11,7 +11,7 @@ MATERIAL_MIX(/obj/item/robotanalyzer, list(MAT_STEEL = 500, MAT_GLASS = 200))
 	w_class = ITEMSIZE_SMALL
 	var/mode = 1 as num
 
-/obj/item/robotanalyzer/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/robotanalyzer/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	do_scan(M, user)
 	return ITEM_INTERACT_SUCCESS
 
@@ -24,24 +24,30 @@ CAPABILITIES(/obj/item/robotanalyzer)
 	op("mode", hand(), gesture(GESTURE_ALT), then(PROC_REF(mode_toggled)))
 
 /// Alt-click: switch between scanning cyborgs and scanning for upgrades.
-/obj/item/robotanalyzer/proc/mode_toggled(datum/act/op/A)
+/obj/item/robotanalyzer/proc/mode_toggled(datum/act/op/A) as null
 	mode = !mode
 	A.actor.show_message(span_blue("[mode ? "Toggled to cyborg analyzing mode." : "Toggled to cyborg upgrade scan mode."]"), 1)
 
-/obj/item/robotanalyzer/proc/do_scan(mob/living/M, mob/living/user)
+/obj/item/robotanalyzer/proc/do_scan(atom/M, mob/living/user) as null
 	if(CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_red("You try to analyze the floor's vitals!"))
-		for(var/mob/O in viewers(M, null))
+		for(var/mob/O in exterior_viewers(M, null))
 			O.show_message(span_red(text("[user] has analyzed the floor's vitals!")), 1)
 		user.show_message(span_blue("Cyborg analyzer results for the floor: no components detected."), 1)
 		return
 
 	var/scan_type
+	var/mob/living/silicon/robot/R
+	var/mob/living/carbon/human/patient
+	var/obj/mecha/Mecha
 	if(isrobot(M))
+		R = M
 		scan_type = "robot"
 	else if(ishuman(M))
+		patient = M
 		scan_type = "prosthetics"
 	else if(istype(M, /obj/mecha))
+		Mecha = M
 		scan_type = "mecha"
 	else
 		to_chat(user, span_red("You can't analyze non-robotic things!"))
@@ -51,7 +57,6 @@ CAPABILITIES(/obj/item/robotanalyzer)
 	switch(scan_type)
 		if("robot")
 			if(mode)
-				var/mob/living/silicon/robot/R = M
 				render_diagnosis(R, user)
 				var/obj/item/cell/cell = R.get_cell()
 				if(cell)
@@ -71,16 +76,15 @@ CAPABILITIES(/obj/item/robotanalyzer)
 				if(R.emagged && prob(5))
 					user.show_message(span_red("\t ERROR: INTERNAL SYSTEMS COMPROMISED"),1)
 			else
-				var/mob/living/silicon/robot/R = M
 				var/obj/item/cell/cell = R.get_cell()
 				user.show_message(span_blue("Upgrade Analyzing Results for [M]:"))
 				if(cell)
 					user.show_message("\t Power Cell Details: [span_blue("[capitalize(cell.name)]")] with a capacity of [cell.maxcharge] at [round(cell.percent())]% charge")
 				var/show_title = TRUE
 				for(var/datum/design_techweb/prosfab/robot_upgrade/utility/upgrade in research_techweb_designs())
-					var/obj/item/borg/upgrade/utility/upgrade_type = initial(upgrade.build_path)
-					var/needs_module = initial(upgrade_type.require_module)
-					if((!R.module && needs_module) || !initial(upgrade.name) || (R.stat != DEAD && (upgrade_type == /obj/item/borg/upgrade/utility/restart)) || (isshell(R) && (upgrade_type == /obj/item/borg/upgrade/utility/rename)))
+					var/obj/item/borg/upgrade/utility/utility_type /*: path /obj/item/borg/upgrade/utility */ = initial(upgrade.build_path)
+					var/needs_module = initial(utility_type.require_module)
+					if((!R.module && needs_module) || !initial(upgrade.name) || (R.stat != DEAD && (utility_type == /obj/item/borg/upgrade/utility/restart)) || (isshell(R) && (utility_type == /obj/item/borg/upgrade/utility/rename)))
 						continue
 					if(show_title)
 						user.show_message("\t Utility Modules, used for modifying purposes:")
@@ -92,8 +96,8 @@ CAPABILITIES(/obj/item/robotanalyzer)
 						user.show_message(span_blue("\t\t [capitalize(initial(upgrade.name))]: [span_green("Usable")]"))
 				show_title = TRUE
 				for(var/datum/design_techweb/prosfab/robot_upgrade/basic/upgrade in research_techweb_designs())
-					var/obj/item/borg/upgrade/basic/upgrade_type = initial(upgrade.build_path)
-					var/needs_module = initial(upgrade_type.require_module)
+					var/obj/item/borg/upgrade/basic/basic_type /*: path /obj/item/borg/upgrade/basic */ = initial(upgrade.build_path)
+					var/needs_module = initial(basic_type.require_module)
 					if((!R.module && needs_module) || !initial(upgrade.name) || R.stat == DEAD)
 						continue
 					if(show_title)
@@ -102,8 +106,8 @@ CAPABILITIES(/obj/item/robotanalyzer)
 					show_upgrade_line(user, R, initial(upgrade.build_path), initial(upgrade.name))
 				show_title = TRUE
 				for(var/datum/design_techweb/prosfab/robot_upgrade/advanced/upgrade in research_techweb_designs())
-					var/obj/item/borg/upgrade/advanced/upgrade_type = initial(upgrade.build_path)
-					var/needs_module = initial(upgrade_type.require_module)
+					var/obj/item/borg/upgrade/advanced/advanced_type /*: path /obj/item/borg/upgrade/advanced */ = initial(upgrade.build_path)
+					var/needs_module = initial(advanced_type.require_module)
 					if((!R.module && needs_module) || !initial(upgrade.name) || R.stat == DEAD)
 						continue
 					if(show_title)
@@ -112,8 +116,8 @@ CAPABILITIES(/obj/item/robotanalyzer)
 					show_upgrade_line(user, R, initial(upgrade.build_path), initial(upgrade.name))
 				show_title = TRUE
 				for(var/datum/design_techweb/prosfab/robot_upgrade/restricted/upgrade in research_techweb_designs())
-					var/obj/item/borg/upgrade/restricted/upgrade_type = initial(upgrade.build_path)
-					var/needs_module = initial(upgrade_type.require_module)
+					var/obj/item/borg/upgrade/restricted/restricted_type /*: path /obj/item/borg/upgrade/restricted */ = initial(upgrade.build_path)
+					var/needs_module = initial(restricted_type.require_module)
 					if((!R.module && needs_module) || !initial(upgrade.name) || !R.supports_upgrade(initial(upgrade.build_path)) || R.stat == DEAD)
 						continue
 					if(show_title)
@@ -123,11 +127,9 @@ CAPABILITIES(/obj/item/robotanalyzer)
 				show_title = TRUE
 		if("prosthetics")
 
-			render_diagnosis(M, user)
+			render_diagnosis(patient, user)
 
 		if("mecha")
-
-			var/obj/mecha/Mecha = M
 
 			var/integrity = Mecha.get_integrity()/Mecha.max_integrity*100
 			var/cell_charge = Mecha.get_charge()
@@ -162,8 +164,19 @@ CAPABILITIES(/obj/item/robotanalyzer)
 
 /// Diagnose `M` through the synthetic diagnostic bus (nanite telemetry for
 /// nanoform bodies) and print the report.
-/obj/item/robotanalyzer/proc/render_diagnosis(mob/living/M, mob/user)
-	var/profile = istype(M.body, /datum/body/humanoid/nanoform) ? /datum/diagnostic_profile/nanite : /datum/diagnostic_profile/robot_analyzer
+/obj/item/robotanalyzer/proc/exam_profile(mob/living/M) /*returns: path*/
+	if(ishuman(M))
+		var/mob/living/carbon/human/H = M
+		for(var/obj/item/organ/external/E as anything in H.organs)
+			if(H.body.biology_of(E) == BIOLOGY_NANOFORM)
+				return /datum/diagnostic_profile/nanite
+		for(var/obj/item/organ/I as anything in H.internal_organ_list())
+			if(H.body.biology_of(I) == BIOLOGY_NANOFORM)
+				return /datum/diagnostic_profile/nanite
+	return /datum/diagnostic_profile/robot_analyzer
+
+/obj/item/robotanalyzer/proc/render_diagnosis(mob/living/M, mob/user) as null
+	var/profile = exam_profile(M)
 	var/datum/diagnosis/D = M.diagnose(profile)
 	if(!D)
 		return
@@ -172,7 +185,7 @@ CAPABILITIES(/obj/item/robotanalyzer)
 	spent(D, M)
 
 /// One upgrade line of the upgrade scan, from the upgrade's own detection.
-/obj/item/robotanalyzer/proc/show_upgrade_line(mob/user, mob/living/silicon/robot/R, upgrade_type, upgrade_name)
+/obj/item/robotanalyzer/proc/show_upgrade_line(mob/user, mob/living/silicon/robot/R, upgrade_type /*: path|text */, upgrade_name as text) as null
 	var/obj/item/borg/upgrade/proto = robot_upgrade_prototype(upgrade_type)
 	if(!proto)
 		return

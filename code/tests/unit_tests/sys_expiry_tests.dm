@@ -29,7 +29,7 @@
 /// Own-clock expiry follows the datum's timer clock: it stops while suspended.
 /datum/unit_test/engine/sys_expiry_own_clock
 
-/datum/unit_test/engine/sys_expiry_own_clock/run_engine(list/made)
+/datum/unit_test/engine/sys_expiry_own_clock/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/bio/E = entity(made, /datum/engine_test_entity/bio)
 	COOLDOWN_START_OWN(E, test_until, 4 SECONDS)
 	STAMP(E, test_started, CLOCK_OWN)

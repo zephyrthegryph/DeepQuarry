@@ -26,7 +26,7 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/landable)
 	var/datum/shuttle/shuttle_datum = shuttles_shuttles()[shuttle]
 	if(!shuttle_datum)
 		return
-	var/list/areas = shuttle_datum.find_childfree_areas()
+	var/list/areas /*: list(/area) */ = shuttle_datum.find_childfree_areas()
 	if(get_area(object) in areas)
 		return 1
 
@@ -36,12 +36,12 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/landable)
 	rel_set(landmark, nameof(landmark.ship), src)
 	add_landmark(landmark, shuttle)
 
-/obj/effect/overmap/visitable/ship/landable/proc/setup_overmap_location()
+/obj/effect/overmap/visitable/ship/landable/proc/setup_overmap_location() as null
 	if(LAZYLEN(map_z))
 		return // We're already set up!
 	for(var/i = 0 to multiz)
 		world.increment_max_z()
-		map_z += world.maxz
+		map_z.Add(world.maxz)
 
 	var/turf/center_loc = locate(round(world.maxx/2), round(world.maxy/2), world.maxz)
 	landmark.forceMove(center_loc)
@@ -82,14 +82,14 @@ CAPABILITIES(/obj/effect/overmap/visitable/ship/landable)
 	name = "Open Space"
 	landmark_tag = "ship"
 	flags = SLANDMARK_FLAG_ZERO_G // *Not* AUTOSET, these must be world.turf and world.area for lazy loading to work.
-	var/shuttle_name
+	var/shuttle_name //: text|null
 	/// Relation list: the visitor landmarks where a shuttle is stationed now (it grapples us).
 	var/list/obj/effect/shuttle_landmark/visiting_shuttle/visitors
 	/// Relation view: the landable ship that made (and owns) this landmark.
 	var/tmp/obj/effect/overmap/visitable/ship/landable/ship
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The landmark is tagged for its ship's shuttle.
-/obj/effect/shuttle_landmark/ship/proc/tag_for_shuttle(for_shuttle)
+/obj/effect/shuttle_landmark/ship/proc/tag_for_shuttle(for_shuttle) as null
 	landmark_tag += "_[for_shuttle]"
 	set_base_turf(world.turf)
 
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 	ref_one(nameof(core_landmark))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The landmark is tagged for its master's shuttle.
-/obj/effect/shuttle_landmark/visiting_shuttle/proc/tag_for_master(_name)
+/obj/effect/shuttle_landmark/visiting_shuttle/proc/tag_for_master(_name) as null
 	landmark_tag = core_landmark.shuttle_name + name
 
 // core_landmark is a one-sided view; visitors lists only the landmarks with a shuttle stationed
@@ -140,11 +140,10 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 	rel_add(core_landmark, nameof(core_landmark.visitors), src)
 	observe(shuttle, /datum/notice/observer_shuttle_moved, src, then(PROC_REF(shuttle_left)))
 
-/obj/effect/shuttle_landmark/visiting_shuttle/proc/shuttle_left(datum/act/notice/A)
+/obj/effect/shuttle_landmark/visiting_shuttle/proc/shuttle_left(datum/notice/observer_shuttle_moved/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/shuttle/shuttle = A.target
-	var/datum/notice/observer_shuttle_moved/event = A
-	if(event.old_location == src)
+	if(A.old_location == src)
 		unobserve(shuttle, /datum/notice/observer_shuttle_moved, src)
 		if(core_landmark)
 			rel_remove(core_landmark, nameof(core_landmark.visitors), src)
@@ -153,23 +152,21 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 // More ship procs
 //
 
-/obj/effect/overmap/visitable/ship/landable/proc/pre_shuttle_jump(datum/act/notice/A)
+/obj/effect/overmap/visitable/ship/landable/proc/pre_shuttle_jump(datum/notice/observer_shuttle_pre_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/shuttle/given_shuttle = A.target
-	var/datum/notice/observer_shuttle_pre_move/event = A
-	var/obj/effect/shuttle_landmark/into = event.destination
+	var/obj/effect/shuttle_landmark/into = A.destination
 	if(given_shuttle != shuttles_shuttles()[shuttle])
 		return
 	if(into == landmark)
 		setup_overmap_location() // They're coming boys, better actually exist!
 		unobserve(shuttles_shuttles()[shuttle], /datum/notice/observer_shuttle_pre_move, src)
 
-/obj/effect/overmap/visitable/ship/landable/proc/on_shuttle_jump(datum/act/notice/A)
+/obj/effect/overmap/visitable/ship/landable/proc/on_shuttle_jump(datum/notice/observer_shuttle_moved/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/shuttle/given_shuttle = A.target
-	var/datum/notice/observer_shuttle_moved/event = A
-	var/obj/effect/shuttle_landmark/from = event.old_location
-	var/obj/effect/shuttle_landmark/into = event.destination
+	var/obj/effect/shuttle_landmark/from = A.old_location
+	var/obj/effect/shuttle_landmark/into = A.destination
 	if(given_shuttle != shuttles_shuttles()[shuttle])
 		return
 	var/datum/shuttle/autodock/auto = given_shuttle
@@ -184,7 +181,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 	status = SHIP_STATUS_LANDED
 	on_landing(from, into)
 
-/obj/effect/overmap/visitable/ship/landable/proc/on_landing(obj/effect/shuttle_landmark/from, obj/effect/shuttle_landmark/into)
+/obj/effect/overmap/visitable/ship/landable/proc/on_landing(obj/effect/shuttle_landmark/from, obj/effect/shuttle_landmark/into) as null
 	var/obj/effect/overmap/visitable/target = get_overmap_sector(get_z(into))
 	var/datum/shuttle/shuttle_datum = shuttles_shuttles()[shuttle]
 	if(into.landmark_tag == shuttle_datum.motherdock) // If our motherdock is a landable ship, it won't be found properly here so we need to find it manually.
@@ -210,7 +207,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 		var/datum/flight_destination/physical_host = flight_destinations()[port?.host_destination_id]
 		vessel.orbit_parent_id = physical_host?.orbit_parent_id || (destination.kind == FLIGHT_DEST_SURFACE ? destination.id : destination.orbit_parent_id)
 
-/obj/effect/overmap/visitable/ship/landable/proc/on_takeoff(obj/effect/shuttle_landmark/from, obj/effect/shuttle_landmark/into)
+/obj/effect/overmap/visitable/ship/landable/proc/on_takeoff(obj/effect/shuttle_landmark/from, obj/effect/shuttle_landmark/into) as null
 	var/datum/flight_vessel/vessel = SSflight?.vessel_for_ship(src)
 	if(vessel)
 		var/datum/flight_port/port = flight_ports()[vessel.docked_port_id]
@@ -234,7 +231,7 @@ CAPABILITIES(/obj/effect/shuttle_landmark/visiting_shuttle)
 
 
 /// Owned-child release: the ship's open-space landmark leaves our waypoint lists with it.
-/obj/effect/overmap/visitable/ship/landable/on_owned_release(var_name, datum/child)
+/obj/effect/overmap/visitable/ship/landable/on_owned_release(var_name as text, datum/child)
 	if(var_name == "landmark")
 		remove_landmark(child, shuttle)
 	return ..()

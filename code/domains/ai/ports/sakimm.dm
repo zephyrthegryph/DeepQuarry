@@ -54,7 +54,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/sakimm, get_ai_target_selectors, li
 // ---------------------------------------------------------------------------
 
 /// Shared loot table — the item types a sakimm covets.
-GLOBAL_LIST_INIT(sakimm_loot_types, list(
+GLOBAL_LIST_INIT(sakimm_loot_types, list( //: list(path)
 		/obj/item/coin,
 		/obj/item/gun,
 		/obj/item/fossil,
@@ -71,21 +71,21 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 
 /// Find the nearest covetable, unanchored, unowned item outside the sakimm's
 /// hoard radius. Returns null if the sakimm already holds something.
-/proc/sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7 as num)
+/proc/sakimm_find_loot(mob/living/simple_mob/animal/sif/sakimm/S, range = 7 as num) as /obj/item
 	if(!istype(S) || S.get_active_hand())
 		return null
 	var/turf/home = S.ai_brain?.home_turf()
-	var/list/loot_types = GLOB.sakimm_loot_types
+	var/list/loot_types /*: list(path) */ = GLOB.sakimm_loot_types
 	var/obj/item/best = null
 	var/best_dist = INFINITY
-	for(var/obj/item/I in view(range, S))
+	for(var/obj/item/I in exterior_seen(range, S))
 		if(I.anchored || (is_in_holder(I, S)))
 			continue
-		if(home && get_dist(I, home) <= 1)
+		if(home && exterior_dist(I, home) <= 1)
 			continue  // already in the hoard
 		if(!is_type_in_list(I, loot_types))
 			continue
-		var/d = get_dist(S, I)
+		var/d = exterior_dist(S, I)
 		if(d < best_dist)
 			best_dist = d
 			best = I
@@ -93,7 +93,7 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 
 /datum/target_selector/sakimm_loot
 
-/datum/target_selector/sakimm_loot/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/sakimm_loot/select(datum/ai_brain/brain, list/candidates /*: list(/mob) */)
 	// Living threats always take priority — defend yourself first.
 	var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 	var/threat = closest_selector.select(brain, candidates)
@@ -203,7 +203,7 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
 	// post_melee_attack: dance to the side so we're a harder target, then the
 	// generic call_for_help behavior can rally allies next selection.
-	var/turf/sidestep = get_step(S, pick(GLOB.alldirs))
+	var/turf/sidestep = exterior_get_step(S, pick(GLOB.alldirs))
 	if(sidestep && !sidestep.density)
 		S.IMove(sidestep)
 	S.face_atom(L)
@@ -226,15 +226,17 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 	return istype(owner, /mob/living/simple_mob/animal/sif/sakimm)
 
 /datum/ai_behavior/sakimm_hoard_tick/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
-	if(!istype(S))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/animal/sif/sakimm))
 		return null
+	var/mob/living/simple_mob/animal/sif/sakimm/S = controlled_mob
 	return AI_RESULT(1, S)
 
 /datum/ai_behavior/sakimm_hoard_tick/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/animal/sif/sakimm/S = brain.holder
-	if(!istype(S))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/animal/sif/sakimm))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/animal/sif/sakimm/S = controlled_mob
 	var/obj/item/held = S.get_active_hand()
 	// Wear a held hat.
 	if(held && istype(held, /obj/item/clothing/head) && !S.hat)
@@ -247,7 +249,7 @@ GLOBAL_LIST_INIT(sakimm_loot_types, list(
 		brain.max_home_distance = 1
 		brain.returns_home = TRUE
 		// At home: stash the loot.
-		if(brain.home_turf() && get_dist(S, brain.home_turf()) <= 1)
+		if(brain.home_turf() && exterior_dist(S, brain.home_turf()) <= 1)
 			S.drop_from_inventory(held, get_turf(S))
 	else
 		// Empty-handed: loosen leash and let it roam for new loot.

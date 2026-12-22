@@ -1,4 +1,4 @@
-/obj/structure/blob/factory/get_mechanics_info(list/additional_information)
+/obj/structure/blob/factory/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Creates hostile entities to attack enemies of the blob. It requires a 'node' blob nearby, or it will cease functioning.") + additional_information)
 
 /obj/structure/blob/factory
@@ -10,7 +10,7 @@
 	max_integrity = 40
 	health_regen = 1
 	point_return = 25
-	var/list/spores
+	var/list/spores //: list(/mob/living/simple_mob/blob/spore)
 	var/max_spores = 3 as num
 	var/spore_delay = 0 as num
 	var/spore_cooldown = 8 SECONDS as num

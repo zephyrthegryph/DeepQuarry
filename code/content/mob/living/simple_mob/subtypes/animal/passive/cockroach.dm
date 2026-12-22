@@ -40,12 +40,12 @@
 
 	var/squish_chance = 25 as num
 
-/mob/living/simple_mob/animal/passive/cockroach/proc/cockroach_pest_ready(datum/act/timer/A)
+/mob/living/simple_mob/animal/passive/cockroach/proc/cockroach_pest_ready(datum/act/timer/A) as null
 	add_trait(src, TRAIT_AMBIENT_PEST_MOB, ROUNDSTART_TRAIT)
 
 //Deletes the body upon death
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/passive/cockroach/replace_death(gibbed)
+/mob/living/simple_mob/animal/passive/cockroach/replace_death(gibbed as num)
 	if(loc?.release_refusal(src))
 		return TRUE
 	new /obj/effect/decal/cleanable/bug_remains(src.loc)

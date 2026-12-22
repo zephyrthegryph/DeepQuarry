@@ -20,7 +20,7 @@ CAPABILITIES(/datum/nifsoft/crewmonitor)
 		arscreen.tgui_interact(nif().human)
 		return TRUE
 
-/datum/nifsoft/crewmonitor/deactivate(force = FALSE)
+/datum/nifsoft/crewmonitor/deactivate(force = FALSE as num)
 	if((. = ..()))
 		return TRUE
 
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/nifsoft/alarmmonitor)
 		tgarscreen.tgui_interact(nif().human)
 		return TRUE
 
-/datum/nifsoft/alarmmonitor/deactivate(force = FALSE)
+/datum/nifsoft/alarmmonitor/deactivate(force = FALSE as num)
 	if((. = ..()))
 		return TRUE
 

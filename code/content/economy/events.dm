@@ -3,14 +3,15 @@
 	endWhen = 50			//this will be set randomly, later
 	announceWhen = 15
 	var/event_type = 0 as num|null
-	var/list/cheaper_goods
-	var/list/dearer_goods
+	var/list/cheaper_goods //: list(num)
+	var/list/dearer_goods //: list(num)
 	var/tmp/datum/trade_destination/affected_dest_static
 
 /datum/event/economic_event/start()
-	affected_dest_static = pickweight(GLOB.weighted_randomevent_locations)
+	var/datum/trade_destination/destination = pickweight(GLOB.weighted_randomevent_locations)
+	affected_dest_static = destination
 	if(length(affected_dest().viable_random_events))
-		endWhen = rand(60,300)
+		set_endWhen(rand(60,300))
 		event_type = DEFAULTPICK(affected_dest().viable_random_events, null)
 
 		if(!event_type)

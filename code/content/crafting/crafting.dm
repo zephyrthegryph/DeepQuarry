@@ -5,13 +5,12 @@
 	if(ismob(owner))
 		observe(owner, /datum/notice/mob_client_login, src, then(PROC_REF(on_owner_login)))
 
-/datum/personal_crafting/proc/on_owner_login(datum/act/notice/A)
+/datum/personal_crafting/proc/on_owner_login(datum/notice/mob_client_login/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/user = A.target
-	var/datum/notice/mob_client_login/event = A
-	create_mob_button(user, event.client)
+	create_mob_button(user, A.client)
 
-/datum/personal_crafting/proc/create_mob_button(mob/user, client/CL)
+/datum/personal_crafting/proc/create_mob_button(mob/user, client/CL) as null
 	var/datum/hud/H = user.hud_used
 	var/atom/movable/screen/craft/C = new()
 	C.set_icon(H.ui_style)
@@ -23,13 +22,13 @@
 
 /datum/personal_crafting
 	var/mob/owner
-	var/list/categories
+	var/list/categories //: list(text = list(text)|text)
 
 	var/cur_category = CAT_NONE as text
 	var/cur_subcategory = CAT_NONE as text
 	var/display_craftable_only = FALSE as num
 	var/display_compact = TRUE as num
-	var/tgui_category_hint
+	var/tgui_category_hint as text|null
 
 /* This is what procs do:
 	get_environment - gets a list of things accessable for crafting by user
@@ -41,19 +40,19 @@
 */
 
 // Returns a list of objects available
-/datum/personal_crafting/proc/get_environment(atom/a, list/blacklist = null, radius_range = 1)
+/datum/personal_crafting/proc/get_environment(atom/a, list/blacklist /*: list(path|text) */ = null, radius_range = 1 as num) as /list /*returns: list(/atom/movable)*/
 	. = list()
 
 	if(!isturf(a.loc))
 		return
 
-	for(var/atom/movable/AM in range(radius_range, a))
+	for(var/atom/movable/AM in exterior_range(radius_range, a))
 		if(/*(AM.flags_1 & HOLOGRAM_1)  ||*/ (blacklist && (AM.type in blacklist)))
 			continue
 		. += AM
 
 // Returns an associative list containing the types of tools available, and the paths of objects available
-/datum/personal_crafting/proc/get_surroundings(atom/a, list/blacklist=null)
+/datum/personal_crafting/proc/get_surroundings(atom/a, list/blacklist /*: list(path|text) */=null) as /list /*returns: list(text = list(path = num)|list(text = num))*/
 	. = list()
 	.["tool_qualities"] = list() // List of tool types available
 	.["other"] = list()          // List of reagents/material stacks available
@@ -86,7 +85,7 @@
  * R: The /datum/xform crafting recipe being attempted.
  * contents: List of items to search for R's reqs.
  */
-/datum/personal_crafting/proc/check_contents(atom/a, datum/xform/R, list/contents)
+/datum/personal_crafting/proc/check_contents(atom/a, datum/xform/R, list/contents) as num
 	var/list/item_instances = contents["instances"]
 	contents = contents["other"]
 
@@ -94,7 +93,7 @@
 	var/list/requirements_list = list()
 
 	// Process all requirements
-	for(var/list/requirement in R.reqs)
+	for(var/list/requirement /*: list(path = num) */ in R.reqs)
 		var/satisfied = FALSE
 		for(var/requirement_path in requirement)
 			// Check we have the appropriate amount available in the contents list
@@ -127,7 +126,7 @@
 	return hooks.check_requirements(a, requirements_list)
 
 /// Returns a boolean on whether the tool requirements of the input recipe are satisfied by the input source and surroundings.
-/datum/personal_crafting/proc/check_tools(atom/source, datum/xform/R, list/surroundings)
+/datum/personal_crafting/proc/check_tools(atom/source, datum/xform/R, list/surroundings) as num
 	if(!length(R.tool_behaviors) && !length(R.tool_paths))
 		return TRUE
 	var/list/available_tools = list()
@@ -161,21 +160,21 @@
 
 	return TRUE
 
-/datum/personal_crafting/proc/check_reagents(atom/source, datum/xform/R, list/surroundings)
+/datum/personal_crafting/proc/check_reagents(atom/source, datum/xform/R, list/surroundings) as num
 	var/list/reagents = surroundings["other"]
 	for(var/requirement_path in R.chem_catalysts)
 		if(reagents[requirement_path] < LAZYACCESS(R.chem_catalysts, requirement_path))
 			return FALSE
 	return TRUE
 
-/datum/personal_crafting/proc/check_machinery(atom/source, datum/xform/R, list/surroundings)
+/datum/personal_crafting/proc/check_machinery(atom/source, datum/xform/R, list/surroundings) as num
 	var/list/machines = surroundings["machinery"]
 	for(var/machinery_path in R.machinery)
 		if(!machines[machinery_path])//We don't care for volume with machines, just if one is there or not
 			return FALSE
 	return TRUE
 
-/datum/personal_crafting/proc/check_requirements(atom/source, datum/xform/R, list/surroundings)
+/datum/personal_crafting/proc/check_requirements(atom/source, datum/xform/R, list/surroundings) as text
 	if(!check_contents(source, R, surroundings))
 		return ", missing component."
 	if(!check_tools(source, R, surroundings))
@@ -187,13 +186,13 @@
 	return
 
 /// Can `R` be crafted now, before the timed part starts? Returns the text of the failure, or null.
-/datum/personal_crafting/proc/craft_precheck(atom/a, datum/xform/R, list/material_choices)
+/datum/personal_crafting/proc/craft_precheck(atom/a, datum/xform/R, list/material_choices) as text
 	var/list/surroundings = get_surroundings(a,R.blacklist)
 	. = check_requirements(a, R, surroundings)
 	if(.)
 		return
 	var/datum/material_template/blueprint = material_template_singleton(R.material_template)
-	var/list/resolved_materials = blueprint?.resolve(material_choices)
+	var/list/resolved_materials /*: list(text = text) */ = blueprint?.resolve(material_choices)
 	if(blueprint && (!resolved_materials || !crafting_materials_available(surroundings, R, resolved_materials)))
 		return ", missing selected construction material."
 
@@ -203,9 +202,9 @@
 				return ", object already present."
 	return null
 
-/datum/personal_crafting/proc/construct_item_checked(atom/a, datum/xform/R, list/material_choices)
+/datum/personal_crafting/proc/construct_item_checked(atom/a, datum/xform/R, list/material_choices) /*returns: text|/atom/movable*/
 	var/datum/material_template/blueprint = material_template_singleton(R.material_template)
-	var/list/resolved_materials = blueprint?.resolve(material_choices)
+	var/list/resolved_materials /*: list(text = text) */ = blueprint?.resolve(material_choices)
 	var/list/surroundings = get_surroundings(a, R.blacklist)
 	. = check_requirements(a, R, surroundings)
 	if(.)
@@ -224,15 +223,15 @@
 	return I //Send the item back to whatever called this proc so it can handle whatever it wants to do with the new item
 
 /// Sheets of each chosen material a recipe's blueprint needs.
-/datum/personal_crafting/proc/crafting_sheets_needed(datum/xform/R, list/resolved)
+/datum/personal_crafting/proc/crafting_sheets_needed(datum/xform/R, list/resolved) as /list /*returns: list(text = num)*/
 	var/list/needed = list()
 	var/datum/material_template/blueprint = material_template_singleton(R.material_template)
-	var/list/amounts = blueprint.role_amounts(R.material_total)
+	var/list/amounts /*: list(text = num) */ = blueprint.role_amounts(R.material_total)
 	for(var/role in resolved)
 		needed[resolved[role]] = (needed[resolved[role]] || 0) + CEILING(amounts[role] / SHEET_MATERIAL_AMOUNT, 1)
 	return needed
 
-/datum/personal_crafting/proc/crafting_materials_available(list/surroundings, datum/xform/R, list/resolved)
+/datum/personal_crafting/proc/crafting_materials_available(list/surroundings, datum/xform/R, list/resolved /*: list(text = text) */) as num
 	var/list/needed = crafting_sheets_needed(R, resolved)
 	var/list/instances = surroundings["instances"]
 	for(var/instance_path in instances)
@@ -244,7 +243,7 @@
 			return FALSE
 	return TRUE
 
-/datum/personal_crafting/proc/consume_crafting_materials(list/surroundings, datum/xform/R, list/resolved)
+/datum/personal_crafting/proc/consume_crafting_materials(list/surroundings, datum/xform/R, list/resolved /*: list(text = text) */) as null
 	var/list/needed = crafting_sheets_needed(R, resolved)
 	var/list/instances = surroundings["instances"]
 	for(var/instance_path in instances)
@@ -280,14 +279,14 @@
 	del_reqs return the list of parts resulting object will receive as argument of CheckParts proc, on the atom level it will add them all to the contents, on all other levels it calls ..() and does whatever is needed afterwards but from contents list already
 */
 
-/datum/personal_crafting/proc/del_reqs(datum/xform/R, atom/a)
-	var/list/surroundings = get_environment(a)
+/datum/personal_crafting/proc/del_reqs(datum/xform/R, atom/a) as /list /*returns: record(items = list(/obj/item), reagents = /datum/reagents|null)*/
+	var/list/surroundings /*: list(/atom/movable) */ = get_environment(a)
 	var/list/parts = list("items" = list())
 	if(R.get_parts_reagents_volume())
 		parts["reagents"] = new /datum/reagents(R.get_parts_reagents_volume()) // Datums don't have create_reagents()
 	var/list/requirements = list()
 	if(R.reqs)
-		for(var/list/L in R.reqs)
+		for(var/list/L /*: list(path = num) */ in R.reqs)
 			requirements += L
 	if(R.machinery)
 		requirements += R.machinery
@@ -306,7 +305,7 @@
 
 		// Reagent: gotta go sniffing in all the beakers
 		if(ispath(path_key, /datum/reagent))
-			var/datum/reagent/reagent = path_key
+			var/datum/reagent/reagent /*: path /datum/reagent */ = path_key
 			var/id = initial(reagent.id)
 
 			for(var/obj/item/reagent_containers/RC in surroundings)
@@ -382,10 +381,9 @@
 				spent(I)
 	return parts
 
-/datum/personal_crafting/proc/on_button_click(datum/act/notice/A)
+/datum/personal_crafting/proc/on_button_click(datum/notice/click/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/click/event = A
-	var/user = event.user
+	var/user = A.user
 	if(user == owner)
 		tgui_interact(user)
 
@@ -395,7 +393,7 @@
 	set_cur_category(categories[1])
 	if(islist(categories[cur_category]))
 		var/list/subcats = categories[cur_category]
-		set_cur_subcategory(subcats[1])
+		set_cur_subcategory(text_or_null(subcats[1]))
 	else
 		set_cur_subcategory(CAT_NONE)
 
@@ -409,7 +407,7 @@
 	return data
 
 /// /datum/personal_crafting's window data.
-/datum/personal_crafting/proc/ui_data_datum_personal_crafting(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/personal_crafting/proc/ui_data_datum_personal_crafting(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	// ANNOYING. We won't know what category will be on top (and thus first selected) in the UI
 	// until we crunch all the resources in ui_static_data. So it just sets a hint and we
 	// consume it and set the category on the first UI open
@@ -418,7 +416,7 @@
 		set_tgui_category_hint(null)
 		if(islist(categories[cur_category]))
 			var/list/subcats = categories[cur_category]
-			set_cur_subcategory(subcats[1])
+			set_cur_subcategory(text_or_null(subcats[1]))
 		else
 			set_cur_subcategory(CAT_NONE)
 
@@ -442,7 +440,7 @@
 			material_choices += list(choice)
 	data["materialChoices"] = material_choices
 
-	var/list/craftability = list()
+	var/list/craftability /*: list(text = null|num) */ = list()
 	for(var/datum/xform/R as anything in crafting_recipes())
 
 		if(!R.always_available && !(R.rule_type in user?.mind?.learned_recipes)) //User doesn't actually know how to make this.
@@ -454,7 +452,7 @@
 		var/can_craft = check_contents(user, R, surroundings)
 		if(can_craft && R.material_template)
 			var/datum/material_template/recipe_blueprint = material_template_singleton(R.material_template)
-			var/list/defaults = recipe_blueprint.resolve()
+			var/list/defaults /*: list(text = text) */ = recipe_blueprint.resolve()
 			can_craft = defaults && crafting_materials_available(surroundings, R, defaults)
 		craftability["[handle_text(handle_of(R))]"] = can_craft
 
@@ -483,7 +481,7 @@
 			crafting_recipes[R.category][R.subcategory] += list(build_recipe_data(R))
 
 	if(crafting_recipes.len)
-		set_tgui_category_hint(crafting_recipes[1])
+		set_tgui_category_hint(text_or_null(crafting_recipes[1]))
 
 	data["crafting_recipes"] = crafting_recipes
 	return data
@@ -501,15 +499,15 @@ CAPABILITIES(/datum/personal_crafting)
 	op("make", ui_act("make", arg("materialSlots"), arg("recipe", schema_ref())), claims(), starts(PROC_REF(make_started)), wait(PROC_REF(make_time)), on_interrupt(PROC_REF(make_interrupted)), then(PROC_REF(make_done)))
 	op("set_category", ui_act("set_category", arg("category", schema_text(4096)), arg("subcategory", schema_text(4096))), then(PROC_REF(ui_act_set_category)))
 
-/datum/personal_crafting/proc/ui_act_toggle_recipes(datum/act/op/A)
+/datum/personal_crafting/proc/ui_act_toggle_recipes(datum/act/op/A) as num
 	set_display_craftable_only(!display_craftable_only)
 	return OP_OK
 
-/datum/personal_crafting/proc/ui_act_toggle_compact(datum/act/op/A)
+/datum/personal_crafting/proc/ui_act_toggle_compact(datum/act/op/A) as num
 	set_display_compact(!display_compact)
 	return OP_OK
 
-/datum/personal_crafting/proc/ui_act_set_category(datum/act/op/A, category, subcategory)
+/datum/personal_crafting/proc/ui_act_set_category(datum/act/op/A, category as text, subcategory as text) as num
 	set_cur_category(category)
 	set_cur_subcategory(subcategory || "")
 	. = TRUE
@@ -522,12 +520,12 @@ CAPABILITIES(/datum/personal_crafting)
 	return R
 
 /// How long the recipe takes.
-/datum/personal_crafting/proc/make_time(datum/act/op/A)
+/datum/personal_crafting/proc/make_time(datum/act/op/A) as num
 	var/datum/xform/R = make_recipe(A)
 	return R ? R.build_time : 0
 
 /// The craft begins: what is missing now is said at once and nothing starts.
-/datum/personal_crafting/proc/make_started(datum/act/op/A)
+/datum/personal_crafting/proc/make_started(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/datum/xform/R = make_recipe(A)
 	if(!R)
@@ -540,14 +538,14 @@ CAPABILITIES(/datum/personal_crafting)
 	tgui_interact(user)
 
 /// The user moved or lost the craft some other way: a failed construction.
-/datum/personal_crafting/proc/make_interrupted(datum/act/op/A)
+/datum/personal_crafting/proc/make_interrupted(datum/act/op/A) as null
 	var/datum/xform/R = make_recipe(A)
 	if(R)
 		make_finished(A.actor, R, ".")
 	tgui_interact(A.actor)
 
 /// The time is up: the item, or the text of why it failed.
-/datum/personal_crafting/proc/make_done(datum/act/op/A, materialSlots, recipe)
+/datum/personal_crafting/proc/make_done(datum/act/op/A, materialSlots, recipe) as null
 	var/mob/user = A.actor
 	var/datum/xform/R = make_recipe(A)
 	if(!R)
@@ -556,7 +554,7 @@ CAPABILITIES(/datum/personal_crafting)
 	tgui_interact(user)
 
 /// The end of a craft: the item, or the text of why it failed.
-/datum/personal_crafting/proc/make_finished(mob/user, datum/xform/TR, atom/movable/result)
+/datum/personal_crafting/proc/make_finished(mob/user, datum/xform/TR, atom/movable/result) as null
 	if(!istext(result)) //We made an item and didn't get a fail message
 		if(ismob(user) && isitem(result)) //In case the user is actually possessing a non mob like a machine
 			user.put_in_hands(result)
@@ -568,16 +566,16 @@ CAPABILITIES(/datum/personal_crafting)
 	else
 		to_chat(user, span_warning("Construction failed[result]"))
 
-/datum/personal_crafting/proc/build_recipe_data(datum/xform/R)
+/datum/personal_crafting/proc/build_recipe_data(datum/xform/R) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["name"] = R.name
 	data["ref"] = handle_of(R)
-	var/list/req_text = list()
-	var/list/tool_list = list()
-	var/list/catalyst_text = list()
+	var/list/req_text /*: list(text) */ = list()
+	var/list/tool_list /*: list(null|text) */ = list()
+	var/list/catalyst_text /*: list(text) */ = list()
 
-	for(var/list/req in R.reqs)
-		var/list/L = list()
+	for(var/list/req /*: list(path = num) */ in R.reqs)
+		var/list/L /*: list(text) */ = list()
 		for(var/atom/req_atom as anything in req)
 			//We just need the name, so cheat-typecast to /atom for speed (even tho Reagents are /datum they DO have a "name" var)
 			//Also these are typepaths so sadly we can't just do "[a]"
@@ -614,7 +612,7 @@ CAPABILITIES(/datum/personal_crafting)
 
 /mob/living/carbon/human/var/datum/personal_crafting/crafting
 
-/datum/personal_crafting/proc/build_categories()
+/datum/personal_crafting/proc/build_categories() as /list /*returns: list(text = list(text)|text)*/
 	return list(
 					CAT_WEAPONRY = list(
 						CAT_WEAPON,

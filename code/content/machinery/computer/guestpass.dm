@@ -8,7 +8,7 @@
 	icon_state = "guest"
 	initial_sprite_stack = list()
 
-	var/list/temp_access //to prevent agent cards stealing access as permanent
+	var/list/temp_access /* to prevent agent cards stealing access as permanent */ //: list(text|num)
 	COOLDOWN_DECLARE(expiration_time)
 	var/expired = 0 as num
 	var/reason = "NOT SPECIFIED" as text
@@ -58,22 +58,22 @@ CAPABILITIES(/obj/item/card/id/guest)
 		asks(/datum/prompt/yes_no, fields = list("title" = "Confirm Deactivation", "question" = "Do you really want to deactivate this guest pass? (you can't reactivate it)", "timeout" = 0)), then(PROC_REF(interaction_guest_pass_deactivate)))
 
 /// Old attack_self outside combat mode: flash the pass.
-/obj/item/card/id/guest/proc/interaction_guest_pass_show(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/card/id/guest/proc/interaction_guest_pass_show(datum/act/op/A) as null
+	var/mob/user = A.actor
 	act_message(user, null, MSG_SELF("You flash your ID card: [icon2html(src, user.client)] [src.name]. The assignment on the card: [src.assignment]"), \
-		MSG_OTHERS("%U% shows you: [icon2html(src,viewers(src))] [src.name]. The assignment on the card: [src.assignment]"))
+		MSG_OTHERS("%U% shows you: [icon2html(src,exterior_viewers(src))] [src.name]. The assignment on the card: [src.assignment]"))
 
 	src.add_fingerprint(user)
 
 /// Old attack_self in combat mode: deactivate the pass.
-/obj/item/card/id/guest/proc/deactivation_allowed(datum/act/op/A)
+/obj/item/card/id/guest/proc/deactivation_allowed(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	return (istype(user) && (src in contents_of(user)) && !user.incapacitated() && !expired) ? null : MSG(guest_pass/deactivation_unavailable)
 
-/obj/item/card/id/guest/proc/interaction_guest_pass_deactivate(datum/act/op/A)
+/obj/item/card/id/guest/proc/interaction_guest_pass_deactivate(datum/act/op/A) as num
 	if(!A.answer?.value)
 		return OP_OK
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!expired)
 		//rip guest pass </3
 		act_message(user, src, others = span_infoplain(span_bold("%U%") + "deactivates %T%."))
@@ -83,12 +83,12 @@ CAPABILITIES(/obj/item/card/id/guest)
 		set_expired(TRUE)
 
 /// Starts the pass: it runs out `duration` from now and turns red then.
-/obj/item/card/id/guest/proc/begin_expiry(duration)
+/obj/item/card/id/guest/proc/begin_expiry(duration as num) as null
 	COOLDOWN_START(src, expiration_time, duration)
 	after(src, duration, PROC_REF(pass_lapsed), key = "lapse")
 
 /// The pass turns red when its expiry lapses. A pass nobody started (admin spawn, map) has no expiry running, so it lapses as it initializes.
-/obj/item/card/id/guest/proc/pass_lapsed(datum/act/A)
+/obj/item/card/id/guest/proc/pass_lapsed(datum/act/A) as null
 	if(expired || COOLDOWN_RUNNING(src, expiration_time))
 		return
 	visible_message(span_warning("\The [src] flashes a few times before turning red."))
@@ -111,30 +111,30 @@ CAPABILITIES(/obj/item/card/id/guest)
 	flags = WALL_ITEM
 
 	var/obj/item/card/id/giver
-	var/list/accesses
+	var/list/accesses //: list(num)
 	var/giv_name = "NOT SPECIFIED" as text
 	var/reason = "NOT SPECIFIED" as text
 	var/duration = 5 as num
 
-	var/list/internal_log
+	var/list/internal_log //: list(text)
 	mode = 0  // 0 - making pass, 1 - viewing logs
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/machinery/computer/guestpass/proc/roll_uid(datum/roller/R)
+/obj/machinery/computer/guestpass/proc/roll_uid(datum/roller/R) as text
 	return "[R.number(100, 999)]-G[R.number(10, 99)]"
 
-/obj/machinery/computer/guestpass/proc/interaction_reject_guest_card(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/interaction_reject_guest_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("The guest pass terminal denies to accept the guest pass."))
 	return TRUE
 
 /// Requirement: checking for power here so crowbar and screwdriver and stuff still work.
-/obj/machinery/computer/guestpass/proc/can_insert_id(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/can_insert_id(datum/act/op/A) as text
 	if(power_lost())
 		return "the terminal refuses your ID as it is unpowered"
 	return null
 
-/obj/machinery/computer/guestpass/proc/interaction_insert_id(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/interaction_insert_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(!giver && move_into(src, nameof(src.giver), held, user))
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/card/id/guest)
 		to_chat(user, span_warning("There is already ID card inside."))
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/interaction_eject_id(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/interaction_eject_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(giver)
 		to_chat(user, span_notice("You remove \the [giver] from \the [src]."))
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/card/id/guest)
 	return TRUE
 
 /// Retains the old living-only restraint/full-buckle gate; req_capable has different semantics.
-/obj/machinery/computer/guestpass/proc/actor_may_act(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/actor_may_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())
@@ -207,35 +207,35 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 
 	return data
 
-/obj/machinery/computer/guestpass/proc/ui_act_mode(datum/act/op/A, new_mode)
+/obj/machinery/computer/guestpass/proc/ui_act_mode(datum/act/op/A, new_mode as num) as num
 	set_mode(new_mode)
 	add_fingerprint(A.actor)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_giv_name(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_giv_name(datum/act/op/A) as num
 	add_fingerprint(A.actor)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/nam = sanitizeName(R?.value)
 	if(nam)
 		set_giv_name(nam)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_reason(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_reason(datum/act/op/A) as num
 	add_fingerprint(A.actor)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(R?.value)
-		set_reason(R.value)
+		set_reason(text_or_null(R.value))
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_duration(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_duration(datum/act/op/A) as num
 	add_fingerprint(A.actor)
-	var/datum/prompt/R = A.answer
-	var/dur = R?.value
+	var/datum/request/R = A.answer
+	var/dur = num_or_null(R?.value)
 	if(dur > 0 && dur <= 360)
 		set_duration(dur)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_access(datum/act/op/A, access)
+/obj/machinery/computer/guestpass/proc/ui_act_access(datum/act/op/A, access as num) as num
 	var/selected = access
 	if(selected in accesses)
 		remove_accesses(selected)
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	add_fingerprint(A.actor)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_id(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_id(datum/act/op/A) as num
 	if(giver)
 		if(ishuman(A.actor))
 			giver.forceMove(A.actor.loc)
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	add_fingerprint(A.actor)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_print(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_print(datum/act/op/A) as num
 	var/dat = "<h3>Activity log of guest pass terminal #[uid]</h3><br>"
 	for (var/entry in internal_log)
 		dat += "[entry]<br><hr>"
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/machinery/computer/guestpass)
 	add_fingerprint(A.actor)
 	return TRUE
 
-/obj/machinery/computer/guestpass/proc/ui_act_issue(datum/act/op/A)
+/obj/machinery/computer/guestpass/proc/ui_act_issue(datum/act/op/A) as num
 	if(giver)
 		var/number = add_zero("[rand(0,9999)]", 4)
 		var/entry = "\[[stationtime2text()]\] Pass #[number] issued by [giver.registered_name] ([giver.assignment]) to [giv_name]. Reason: [reason]. Grants access to following areas: "

@@ -17,7 +17,7 @@
 	var/power_tick = 25 as num
 	var/disabled_icon = "armor" as text
 	var/active_icon = "armor_broken" as text
-	var/list/target_components
+	var/list/target_components //: list(num)
 	var/repairing = FALSE as num
 	flags = NOBLUDGEON
 
@@ -30,13 +30,13 @@ CAPABILITIES(/obj/item/self_repair_system)
 MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 
 /// Old attack_self.
-/obj/item/self_repair_system/proc/interaction_self(datum/act/op/A)
+/obj/item/self_repair_system/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(repairing)
 		return TRUE
 	var/mob/living/silicon/robot/R = user
 	var/destroyed_components = FALSE
-	var/list/repairable_components = list()
+	var/list/repairable_components /*: list(/datum/robot_component) */ = list()
 	for(var/target_slot in target_components)
 		var/datum/robot_component/C = R.get_component(target_slot)
 		if(!C)
@@ -59,7 +59,7 @@ MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 	return TRUE
 
 /// Whether `C` can go on being mended for another lap: it is still there, the cell holds up, there is damage left and the power was paid. Says why not.
-/obj/item/self_repair_system/proc/self_repair_gate(mob/living/silicon/robot/R, datum/robot_component/C)
+/obj/item/self_repair_system/proc/self_repair_gate(mob/living/silicon/robot/R, datum/robot_component/C) as num
 	if(!C || !R.cell)
 		return FALSE
 	if(C.get_total_damage() <= 0)
@@ -71,7 +71,7 @@ MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 	return TRUE
 
 /// The first lap's power is paid as the repair starts; a component that fails the gate is dropped, and with none left nothing starts.
-/obj/item/self_repair_system/proc/self_repair_started(datum/act/op/A)
+/obj/item/self_repair_system/proc/self_repair_started(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/R = A.actor
 	var/list/components = A.arg("components")
 	for(var/datum/robot_component/C as anything in components.Copy())
@@ -82,11 +82,11 @@ MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 	set_icon_state(active_icon)
 	repairing = TRUE
 
-/obj/item/self_repair_system/proc/self_repair_interval(datum/act/op/A)
+/obj/item/self_repair_system/proc/self_repair_interval(datum/act/op/A) as num
 	return repair_time
 
 /// A lap is over: everything still being mended heals a little, and pays for the next lap.
-/obj/item/self_repair_system/proc/self_repair_lap(datum/act/op/A)
+/obj/item/self_repair_system/proc/self_repair_lap(datum/act/op/A) as null
 	var/mob/living/silicon/robot/R = A.actor
 	var/list/components = A.arg("components")
 	for(var/datum/robot_component/C as anything in components.Copy())
@@ -97,11 +97,11 @@ MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 			components -= C
 
 /// Another lap while any component is still being mended.
-/obj/item/self_repair_system/proc/self_repair_more(datum/act/op/A)
+/obj/item/self_repair_system/proc/self_repair_more(datum/act/op/A) as num
 	return length(A.arg("components")) > 0
 
 /// However it ended, the system is idle again.
-/obj/item/self_repair_system/proc/self_repair_finished(datum/act/op/A)
+/obj/item/self_repair_system/proc/self_repair_finished(datum/act/op/A) as null
 	repairing = FALSE
 	set_icon_state(disabled_icon)
 
@@ -114,5 +114,5 @@ MSG_DEF_SELF(self_repair/nothing, "The repair system has nothing it can mend.")
 	repair_time = 15
 	repair_amount = 3
 
-/obj/item/self_repair_system/proc/build_target_components()
+/obj/item/self_repair_system/proc/build_target_components() as /list /*returns: list(num)*/
 	return list(ROBOT_SLOT_ARMOUR)

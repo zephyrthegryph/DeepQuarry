@@ -5,5 +5,5 @@
 	name = "power"
 
 /// The role `A` holds here, or null.
-/datum/system/power/proc/role_of(atom/A)
+/datum/system/power/proc/role_of(atom/A) as text
 	return member_role(type, A)

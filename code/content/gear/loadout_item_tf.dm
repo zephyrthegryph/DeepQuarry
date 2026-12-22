@@ -7,7 +7,7 @@
 
 /datum/gear_tweak/item_tf_spawn
 
-/datum/gear_tweak/item_tf_spawn/get_contents(metadata)
+/datum/gear_tweak/item_tf_spawn/get_contents(metadata /*: json|path|/datum|null */)
 	if(!islist(metadata) || metadata["state"] == "Not Enabled")
 		return "Item TF spawnpoint: Not Enabled"
 	else if(metadata["state"] == "Anyone")
@@ -20,7 +20,7 @@
 	.["state"] = "Not Enabled"
 	.["valid"] = list()
 
-/datum/gear_tweak/item_tf_spawn/metadata_steps(mob/user, list/metadata, datum/gear/gear, title = "Character Preference")
+/datum/gear_tweak/item_tf_spawn/metadata_steps(mob/user, list/metadata /*: record(state = text, valid = list(text)) */, datum/gear/gear, title = "Character Preference" as text)
 	metadata = islist(metadata) ? metadata : get_default()
 	return list(
 		gear_ask_choice("value", title, "Choose an entry.", list("Not Enabled", "Anyone", "Only Specific Players"), metadata["state"]),
@@ -28,7 +28,7 @@
 	)
 
 /// Step proc (run with the tweak as the sequence owner): only specific players need a ckey list.
-/datum/gear_tweak/item_tf_spawn/proc/ask_valid_ckeys(datum/ask_sequence/gear_tweak/seq)
+/datum/gear_tweak/item_tf_spawn/proc/ask_valid_ckeys(datum/ask_sequence/gear_tweak/seq) as /list /*returns: list(text = json|/datum|path)*/
 	if(seq.value != "Only Specific Players")
 		return null
 	var/list/current = seq.metadata
@@ -46,7 +46,7 @@
 	else
 		.["valid"] = metadata["valid"]
 
-/datum/gear_tweak/item_tf_spawn/tweak_item(obj/item/I, metadata)
+/datum/gear_tweak/item_tf_spawn/tweak_item(obj/item/I, metadata /*: json|path|/datum|null */)
 	if(!islist(metadata))
 		return
 	if(metadata["state"] == "Not Enabled")
@@ -60,28 +60,28 @@
 // React inline-edit accepts a boolean: TRUE -> "Anyone" with empty valid list,
 // FALSE -> "Not Enabled". The per-ckey gating (Only Specific Players) needs the
 // modal flow via get_metadata.
-/datum/gear_tweak/item_tf_spawn/validate_inline_value(value, mob/user)
+/datum/gear_tweak/item_tf_spawn/validate_inline_value(value /*: json */, mob/user)
 	return value \
 		? list("state" = "Anyone",      "valid" = list()) \
 		: list("state" = "Not Enabled", "valid" = list())
 
 /datum/gear_tweak/simplemob_picker
-	var/list/simplemob_list
+	var/list/simplemob_list //: list(path)
 
-/datum/gear_tweak/simplemob_picker/New(list/valid_simplemobs)
+/datum/gear_tweak/simplemob_picker/New(list/valid_simplemobs /*: list(path) */)
 	src.simplemob_list = valid_simplemobs
 	..()
 
-/datum/gear_tweak/simplemob_picker/get_contents(metadata)
+/datum/gear_tweak/simplemob_picker/get_contents(metadata /*: json|path|/datum|null */)
 	return "Type: [metadata]"
 
 /datum/gear_tweak/simplemob_picker/get_default()
 	return simplemob_list[1]
 
-/datum/gear_tweak/simplemob_picker/metadata_steps(mob/user, metadata, datum/gear/gear, title = "Character Preference")
+/datum/gear_tweak/simplemob_picker/metadata_steps(mob/user, metadata /*: json|path|/datum|null */, datum/gear/gear, title = "Character Preference" as text)
 	return list(gear_ask_choice("value", title, "Choose a type.", simplemob_list, metadata))
 
-/datum/gear_tweak/simplemob_picker/tweak_item(obj/item/capture_crystal/I, metadata)
+/datum/gear_tweak/simplemob_picker/tweak_item(obj/item/capture_crystal/I, metadata as text)
 	if(!(metadata in simplemob_list))
 		return
 	if(!istype(I))

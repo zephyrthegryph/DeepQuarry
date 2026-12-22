@@ -111,3 +111,42 @@
 	rx_watch_adjust(SSsupply, "order_history", -1)
 	TEST_ASSERT(after_add >= 1, "adding an order re-checks the waiting requirement (rechecks: [after_add])")
 	TEST_ASSERT(after_remove > after_add, "taking it out re-checks it again (rechecks: [after_remove])")
+
+/obj/machinery/newscaster/menu_global_read_probe
+
+// Test-only code is excluded from global chain inference. Borrow the actual
+// newscaster's generated dependency for the same wanted-issue field.
+/obj/machinery/newscaster/menu_global_read_probe/generated_lookup_reads(proc_name = null as text)
+	if(proc_name != "issue_ready")
+		return ..()
+	. = list()
+	for(var/list/spec as anything in ..("ui_data"))
+		if(spec["field"] == "backup_author")
+			. += list(spec)
+
+CAPABILITIES(/obj/machinery/newscaster/menu_global_read_probe)
+	op("check_issue", menu(button = "Check issue"), when_proc(PROC_REF(issue_ready)), then(PROC_REF(check_issue)))
+
+/obj/machinery/newscaster/menu_global_read_probe/proc/issue_ready(datum/act/A) as num
+	return !!GLOB.news_network.wanted_issue()?.backup_author
+
+/obj/machinery/newscaster/menu_global_read_probe/proc/check_issue(datum/act/A) as num
+	return TRUE
+
+/// A change to the global actually queried by a menu still invalidates its cached result.
+/datum/unit_test/global_read_menu_rebinds/Run()
+	var/datum/feed_network/network = GLOB.news_network
+	var/datum/feed_message/wanted = new
+	wanted.set_backup_author("Test")
+	rel_set(network, nameof(/datum/feed_network::wanted_issue_owned), wanted)
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	var/obj/machinery/newscaster/menu_global_read_probe/P = allocate(/obj/machinery/newscaster/menu_global_read_probe, run_loc_floor_bottom_left)
+	var/list/before = op_menu(H, P, null)
+	var/builds = GLOB.op_menu_builds
+	op_menu(H, P, null)
+	TEST_ASSERT_EQUAL(GLOB.op_menu_builds, builds, "the unchanged menu was reused")
+	wanted.set_backup_author("")
+	var/list/after_change = op_menu(H, P, null)
+	op_menu_cache_clear()
+	own_clear(network, nameof(/datum/feed_network::wanted_issue_owned), OWN_DELETE)
+	TEST_ASSERT_EQUAL(length(after_change), length(before) - 1, "the issue action disappeared after the author changed")

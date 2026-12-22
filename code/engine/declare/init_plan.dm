@@ -9,12 +9,12 @@
 
 /// The engine's init work for one type, in order. Immutable once built.
 /datum/init_plan
-	var/owner_type
+	var/owner_type //: path|null
 	/// Capability definitions with an on_holder_preinit / on_holder_init hook, in compiled order.
-	var/list/preinit_caps
-	var/list/init_caps
+	var/list/preinit_caps //: list(/datum/capability)
+	var/list/init_caps //: list(/datum/capability)
 	/// The rel_grants() var names, in compiled order.
-	var/list/rel_grant_vars
+	var/list/rel_grant_vars //: list(text)
 	/// The type table's ENGINE_HOOK_* bits.
 	var/hook_flags = 0 as num
 	/// The type declares an on_change hook (hooks_change_baseline() has a baseline to take).
@@ -27,13 +27,13 @@
 	var/steps = 0 as num
 
 /// Plans compiled, and the steps they hold in total (the INIT PLAN trace line).
-GLOBAL_VAR_INIT(init_plan_types, 0)
-GLOBAL_VAR_INIT(init_plan_steps, 0)
+GLOBAL_VAR_INIT(init_plan_types, 0) //: num|null
+GLOBAL_VAR_INIT(init_plan_steps, 0) //: num|null
 /// init_plan_types at the last trace line.
-GLOBAL_VAR_INIT(init_plan_traced_types, 0)
+GLOBAL_VAR_INIT(init_plan_traced_types, 0) //: num|null
 
 /// type -> /datum/init_plan. A static: atoms initialize while the globals are still being made.
-/proc/init_plan_cache() as /list
+/proc/init_plan_cache() as /list /*returns: list(path = /datum/init_plan)*/
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): plans are read while the globals are still being made, like the type tables they fold
 	return cache
 
@@ -73,7 +73,7 @@ GLOBAL_VAR_INIT(init_plan_traced_types, 0)
 	return P
 
 /// The trace line: how many types have a plan and how many steps they hold.
-/proc/init_plan_trace(where)
+/proc/init_plan_trace(where as text) as null
 	if(GLOB.init_plan_types == GLOB.init_plan_traced_types)
 		return
 	GLOB.init_plan_traced_types = GLOB.init_plan_types

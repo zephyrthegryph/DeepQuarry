@@ -4,18 +4,18 @@
 	var/sort_tag = "" as text
 	var/partial = 0 as num
 
-/obj/structure/disposalpipe/tagger/proc/updatedesc()
+/obj/structure/disposalpipe/tagger/proc/updatedesc() as null
 	desc = initial(desc)
 	if(sort_tag)
 		desc += "\nIt's tagging objects with the '[sort_tag]' tag."
 
-/obj/structure/disposalpipe/tagger/proc/updatename()
+/obj/structure/disposalpipe/tagger/proc/updatename() as null
 	if(sort_tag)
 		name = "[initial(name)] ([sort_tag])"
 		return
 	name = initial(name)
 
-/obj/structure/disposalpipe/tagger/proc/register_disposal_tagger()
+/obj/structure/disposalpipe/tagger/proc/register_disposal_tagger() as null
 	if(sort_tag)
 		LAZYADD(GLOB.tagger_locations["[sort_tag]"], get_z(src))
 	updatename()
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/structure/disposalpipe/tagger)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/disposalpipe/tagger/proc/interaction_item(datum/act/op/A)
+/obj/structure/disposalpipe/tagger/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 
@@ -66,5 +66,5 @@ CAPABILITIES(/obj/structure/disposalpipe/tagger)
 	partial = 1
 
 /// A tagger is a straight run.
-/obj/structure/disposalpipe/tagger/proc/tagger_ends()
+/obj/structure/disposalpipe/tagger/proc/tagger_ends() as num
 	return dir | turn(dir, 180)

@@ -19,7 +19,7 @@
 /obj/structure/closet/walllocker/emerglocker
 	name = "emergency locker"
 	desc = "A wall mounted locker with emergency supplies."
-	var/static/list/spawnitems = list(/obj/item/tank/emergency/oxygen,/obj/item/clothing/mask/breath,/obj/item/tool/crowbar/red,/obj/item/flashlight/flare,)
+	var/static/list/spawnitems = list(/obj/item/tank/emergency/oxygen,/obj/item/clothing/mask/breath,/obj/item/tool/crowbar/red,/obj/item/flashlight/flare,) //: list(path)
 	var/amount = 2 as num // spawns each items X times.
 	closet_appearance_type = /datum/decl/closet_appearance/wall/emergency
 
@@ -37,15 +37,15 @@ CAPABILITIES(/obj/structure/closet/walllocker/emerglocker)
 		then(PROC_REF(supplies_taken)), says(MSG(emerglocker/taken)))
 
 /// The AI cannot reach in.
-/obj/structure/closet/walllocker/emerglocker/proc/actor_is_no_ai(datum/act/op/A)
+/obj/structure/closet/walllocker/emerglocker/proc/actor_is_no_ai(datum/act/op/A) as num
 	return !istype(A.actor, /mob/living/silicon/ai)
 
-/obj/structure/closet/walllocker/emerglocker/proc/has_supplies(datum/act/A)
+/obj/structure/closet/walllocker/emerglocker/proc/has_supplies(datum/act/A) /*returns: path*/
 	return (amount > 0) ? null : /datum/msg/emerglocker/empty
 
 
 /// A set of supplies comes out onto the tile.
-/obj/structure/closet/walllocker/emerglocker/proc/supplies_taken(datum/act/op/A)
+/obj/structure/closet/walllocker/emerglocker/proc/supplies_taken(datum/act/op/A) as num
 	for(var/path in spawnitems)
 		new path(src.loc)
 	set_amount(amount - 1)

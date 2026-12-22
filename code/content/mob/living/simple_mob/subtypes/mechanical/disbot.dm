@@ -72,7 +72,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/infectionbot)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/mechanical/infectionbot/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/mechanical/infectionbot/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a tiny prick."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)

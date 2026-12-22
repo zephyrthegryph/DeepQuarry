@@ -15,7 +15,7 @@
 	var/tmp/atom/parent
 
 	/// Our song lines
-	var/list/lines
+	var/list/lines //: list(text)
 
 	/// delay between notes in deciseconds
 	var/tempo = 5 as num
@@ -37,7 +37,7 @@
 	var/min_volume = 1 as num
 
 	/// What instruments our built in picker can use. The picker won't show unless this is longer than one.
-	var/list/allowed_instrument_ids
+	var/list/allowed_instrument_ids //: list(text)
 
 	//////////// Cached instrument variables /////////////
 	/// Instrument we are currently using
@@ -53,17 +53,17 @@
 	  * Compilation happens when we start playing and is cleared after we finish playing.
 	  * Format: list of chord lists, with chordlists having (key1, key2, key3, tempodiv)
 	  */
-	var/list/compiled_chords
+	var/list/compiled_chords //: list(list(list(num|text)|num)|list(num))
 	/// Current section of a long chord we're on, so we don't need to make a billion chords, one for every unit ticklag.
 	var/elapsed_delay as num|null
 	/// Amount of delay to wait before playing the next chord
-	var/delay_by
+	var/delay_by as num|null
 	/// Current chord we're on.
 	var/current_chord as num|null
 	/// Channel as text = current volume percentage but it's 0 to 100 instead of 0 to 1.
-	var/list/channels_playing
+	var/list/channels_playing //: list(text = num)
 	/// List of channels that aren't being used, as text. This is to prevent unnecessary freeing and reallocations from the sound and instrument services.
-	var/list/channels_idle
+	var/list/channels_idle //: list(num)
 	/// Who or what's playing us
 	var/tmp/atom/music_player
 	//////////////////////////////////////////////////////
@@ -71,7 +71,7 @@
 	/// Last world.time we checked for who can hear us
 	var/last_hearcheck = 0 as num
 	/// The list of mobs that can hear us
-	var/list/hearing_mobs
+	var/list/hearing_mobs //: list(/mob)
 	/// If this is enabled, some things won't be strictly cleared when they usually are (liked compiled_chords on play stop)
 	var/debug_mode = FALSE as num
 	/// Max sound channels to occupy
@@ -88,8 +88,8 @@
 	var/octave_max = INSTRUMENT_MAX_OCTAVE as num
 	var/key_min = INSTRUMENT_MIN_KEY as num
 	var/key_max = INSTRUMENT_MAX_KEY as num
-	var/static/list/note_offset_lookup = list(9, 11, 0, 2, 4, 5, 7)
-	var/static/list/accent_lookup = list("b" = -1, "s" = 1, "#" = 1, "n" = 0)
+	var/static/list/note_offset_lookup = list(9, 11, 0, 2, 4, 5, 7) //: list(num)
+	var/static/list/accent_lookup = list("b" = -1, "s" = 1, "#" = 1, "n" = 0) //: list(text = num)
 	//////////////////////////////////////////////////////////////
 
 	///////////// !!FUN!! - Only works in synthesized mode! /////////////////
@@ -109,7 +109,7 @@
 /// Are we currently playing? song_step() plays the song while set (its every() in CAPABILITIES(/datum/song)).
 /datum/song/var/playing = FALSE as num
 
-/datum/song/New(atom/parent, list/instrument_ids, new_range)
+/datum/song/New(atom/parent, list/instrument_ids /*: list(text) */, new_range as num)
 	..()
 	lifecycle_decls_init(src) // starts the declaration (a non-atom has no materialize)
 	join_registries() // REGISTRY_SONGS; the destroy transaction leaves it
@@ -126,21 +126,21 @@
 
 // stops playing and leaves its instrument.
 
-/datum/song/on_destroy(force)
+/datum/song/on_destroy(force as num)
 	stop_playing()
 	..()
 
 /**
  * Checks and stores which mobs can hear us. Terminates sounds for mobs that leave our range.
  */
-/datum/song/proc/do_hearcheck()
+/datum/song/proc/do_hearcheck() as null
 	STAMP(src, last_hearcheck, CLOCK_WORLD)
-	var/list/old = hearing_mobs ? hearing_mobs.Copy() : list()
+	var/list/old /*: list(/mob) */ = hearing_mobs ? hearing_mobs.Copy() : list()
 	var/turf/source = get_turf(parent())
 	// FIXME
 	// for(var/mob/M in get_hearers_in_view(instrument_range, source))
 	var/list/in_range = get_mobs_and_objs_in_view_fast(source, instrument_range, remote_ghosts = FALSE)
-	var/list/now = list()
+	var/list/now /*: list(/mob) */ = list()
 	for(var/mob/M in in_range["mobs"])
 		now += M
 	// hearing_mobs is a relation list: a deleted hearer leaves it by itself; stop_playing() still
@@ -154,7 +154,7 @@
 /**
  * Sets our instrument, caching anything necessary for faster accessing. Accepts an ID, typepath, or instantiated instrument datum.
  */
-/datum/song/proc/set_instrument(datum/instrument/I)
+/datum/song/proc/set_instrument(datum/instrument/I) as null
 	terminate_all_sounds()
 	var/old_legacy
 	if(using_instrument())
@@ -179,7 +179,7 @@
 /**
  * Attempts to start playing our song.
  */
-/datum/song/proc/start_playing(atom/user)
+/datum/song/proc/start_playing(atom/user) as null
 	if(playing)
 		return
 	if(!using_instrument()?.ready())
@@ -206,14 +206,14 @@
  */
 REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 
-/datum/song/proc/sync_play()
+/datum/song/proc/sync_play() as null
 	for(var/datum/song/other_instrument as anything in REGISTRY_MEMBERS(REGISTRY_SONGS))
 		if(other_instrument == src || other_instrument.id != id)
 			continue
 		if(other_instrument.playing)
 			continue
 		var/atom/other_player = other_instrument.find_sync_player()
-		if(isnull(other_player) || !(other_player in view(get_turf(parent()))))
+		if(isnull(other_player) || !(other_player in exterior_seen(get_turf(parent()))))
 			continue
 		// copies the main song info to target songs
 		other_instrument.set_lines(lines.Copy())
@@ -224,7 +224,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Finds a player which would reasonably be able to play this song.
  */
-/datum/song/proc/find_sync_player()
+/datum/song/proc/find_sync_player() as /mob/living
 	return null
 
 /**
@@ -233,7 +233,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
  * Arguments:
  * * finished: boolean, whether the song ended via reaching the end.
  */
-/datum/song/proc/stop_playing(finished = FALSE)
+/datum/song/proc/stop_playing(finished = FALSE as num) as null
 	if(!playing)
 		return
 	set_playing(FALSE)
@@ -247,7 +247,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Processes our song.
  */
-/datum/song/proc/process_song(wait)
+/datum/song/proc/process_song(wait as num) as null
 	if(!length(compiled_chords))
 		stop_playing(TRUE)
 		return
@@ -273,7 +273,7 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Converts a tempodiv to ticks to elapse before playing the next chord, taking into account our tempo.
  */
-/datum/song/proc/tempodiv_to_delay(tempodiv)
+/datum/song/proc/tempodiv_to_delay(tempodiv) as num
 	if(!tempodiv)
 		tempodiv = 1 // no division by 0. some song converters tend to use 0 for when it wants to have no div, for whatever reason.
 	return max(1, round((tempo/tempodiv) / world.tick_lag, 1))
@@ -281,13 +281,13 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Compiles chords.
  */
-/datum/song/proc/compile_chords()
+/datum/song/proc/compile_chords() as null
 	legacy ? compile_legacy() : compile_synthesized()
 
 /**
  * Plays a chord.
  */
-/datum/song/proc/play_chord(list/chord)
+/datum/song/proc/play_chord(list/chord) as null
 	// last value is timing information
 	for(var/i in 1 to (length(chord) - 1))
 		legacy ? playkey_legacy(chord[i][1], chord[i][2], chord[i][3], music_player()) : playkey_synth(chord[i], music_player())
@@ -295,13 +295,13 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Checks if we should halt playback.
  */
-/datum/song/proc/should_stop_playing(atom/player)
+/datum/song/proc/should_stop_playing(atom/player) as num
 	if(QDELETED(player) || !using_instrument() || !playing)
 		return STOP_PLAYING
 	return NONE
 
 /// Sets and sanitizes the repeats variable.
-/datum/song/proc/set_repeats(new_repeats_value)
+/datum/song/proc/set_repeats(new_repeats_value as num) as null
 	if(playing)
 		return //So that people cant keep adding to repeat. If the do it intentionally, it could result in the server crashing.
 	set_repeat(round(new_repeats_value))
@@ -313,36 +313,36 @@ REGISTRY_MEMBERSHIP(/datum/song, REGISTRY_SONGS)
 /**
  * Sanitizes tempo to a value that makes sense and fits the current world.tick_lag.
  */
-/datum/song/proc/sanitize_tempo(new_tempo, initializing = FALSE)
+/datum/song/proc/sanitize_tempo(new_tempo as num, initializing = FALSE as num) as num
 	new_tempo = abs(new_tempo)
 	return clamp(round(new_tempo, world.tick_lag), world.tick_lag, 5 SECONDS)
 
 /**
  * Gets our beats per minute based on our tempo.
  */
-/datum/song/proc/get_bpm()
+/datum/song/proc/get_bpm() as num
 	return 600 / tempo
 
 /**
  * Sets our tempo from a beats-per-minute, sanitizing it to a valid number first.
  */
-/datum/song/proc/set_bpm(bpm)
+/datum/song/proc/set_bpm(bpm) as null
 	set_tempo(sanitize_tempo(600 / bpm))
 
-/datum/song/proc/song_step(datum/act/timer/tick)
+/datum/song/proc/song_step(datum/act/timer/tick) as null
 	// it's expected this ticks at every world.tick_lag. if it lags, do not attempt to catch up.
 	process_song(world.tick_lag)
 	process_decay(world.tick_lag)
 
 /// Linear sustain dropoff, in volume per decisecond: a 100-volume note reaches
 /// sustain_dropoff_volume after sustain_linear_duration. Derived from the sustain vars on read.
-/datum/song/proc/linear_dropoff_rate()
+/datum/song/proc/linear_dropoff_rate() as num
 	return max(0, 100 - sustain_dropoff_volume) / sustain_linear_duration
 
 /**
  * Setter for setting output volume.
  */
-/datum/song/proc/set_volume(volume)
+/datum/song/proc/set_volume(volume) as null
 	src.volume = clamp(round(volume, 1), max(0, min_volume), min(100, max_volume))
 	tracked_changed(src, nameof(volume))
 SETTER(/datum/song, volume)
@@ -350,22 +350,22 @@ SETTER(/datum/song, volume)
 /**
  * Setter for setting how low the volume has to get before a note is considered "dead" and dropped
  */
-/datum/song/proc/set_dropoff_volume(volume)
+/datum/song/proc/set_dropoff_volume(volume) as null
 	set_sustain_dropoff_volume(clamp(round(volume, 0.01), INSTRUMENT_MIN_SUSTAIN_DROPOFF, 100))
 
 /**
  * Setter for setting exponential falloff factor.
  */
-/datum/song/proc/set_exponential_drop_rate(drop)
+/datum/song/proc/set_exponential_drop_rate(drop) as null
 	set_sustain_exponential_dropoff(clamp(round(drop, 0.00001), INSTRUMENT_EXP_FALLOFF_MIN, INSTRUMENT_EXP_FALLOFF_MAX))
 
 /**
  * Setter for setting linear falloff duration.
  */
-/datum/song/proc/set_linear_falloff_duration(duration)
+/datum/song/proc/set_linear_falloff_duration(duration) as null
 	set_sustain_linear_duration(clamp(round(duration * 10, world.tick_lag), world.tick_lag, INSTRUMENT_MAX_TOTAL_SUSTAIN))
 
-/datum/song/vv_edit_var(var_name, var_value)
+/datum/song/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	. = ..()
 	if(.)
 		switch(var_name)
@@ -407,7 +407,7 @@ SETTER(/datum/song, volume)
 
 /datum/song/stationary/find_sync_player()
 	var/obj/structure/musician/piano = parent()
-	for(var/mob/living/player in view(parent(), 1))
+	for(var/mob/living/player in exterior_seen(parent(), 1))
 		if(piano.can_play(player))
 			return player
 
@@ -452,5 +452,5 @@ CAPABILITIES(/datum/song)
 	op("set_repeat_amount", ui_act("set_repeat_amount", arg("amount", num())), then(PROC_REF(ui_act_set_repeat_amount)))
 	op("edit_sustain_mode", ui_act("edit_sustain_mode", arg("amount", num())), then(PROC_REF(ui_act_edit_sustain_mode)))
 
-/datum/song/proc/build_allowed_instrument_ids()
+/datum/song/proc/build_allowed_instrument_ids() as /list /*returns: list(text)*/
 	return list("r3grand")

@@ -3,7 +3,7 @@
 	exercise_branch_replay()
 	test_driver_end()
 
-/datum/unit_test/interim_xenochimera_branch_replay/proc/exercise_branch_replay()
+/datum/unit_test/interim_xenochimera_branch_replay/proc/exercise_branch_replay() as null
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.set_species(SPECIES_XENOCHIMERA)
 	var/datum/xenochimera/xc = H.get_xenochimera_state()

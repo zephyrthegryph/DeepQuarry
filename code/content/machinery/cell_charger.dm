@@ -60,17 +60,17 @@ CAPABILITIES(/obj/machinery/cell_charger)
 // device cell, an empty slot, an area with power (it will not let the charger cheat power where no APC serves).
 
 /// A broken casing takes no cell.
-/obj/machinery/cell_charger/proc/casing_refusal(datum/act/op/A)
+/obj/machinery/cell_charger/proc/casing_refusal(datum/act/op/A) /*returns: path*/
 	return broken_now() ? /datum/msg/machine/inoperable : null
 
 /// No equipment power in the area, no cell.
-/obj/machinery/cell_charger/proc/area_power_refusal(datum/act/op/A)
+/obj/machinery/cell_charger/proc/area_power_refusal(datum/act/op/A) /*returns: path*/
 	var/area/a = loc?.loc
 	return (isarea(a) && a.power_equip == 0) ? /datum/msg/charger/no_area_power : null
 
 
 /// The empty hand takes the cell out. A cyborg takes it with its gripper.
-/obj/machinery/cell_charger/proc/take_cell(datum/act/op/A)
+/obj/machinery/cell_charger/proc/take_cell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/cell/cell = charging
 	if(!cell || !user)
@@ -83,11 +83,11 @@ CAPABILITIES(/obj/machinery/cell_charger)
 // ---- the charge loop ----
 
 /// Powered, whole and bolted down.
-/obj/machinery/cell_charger/proc/usable()
+/obj/machinery/cell_charger/proc/usable() as num
 	return operable() && anchored
 
 /// The power mode this charger should be in: off when it cannot work, idle with nothing to charge, active while it charges.
-/obj/machinery/cell_charger/proc/settle_power()
+/obj/machinery/cell_charger/proc/settle_power() as null
 	if(!usable())
 		set_use_power(USE_POWER_OFF)
 	else if(!charging || charging.fully_charged())
@@ -96,18 +96,18 @@ CAPABILITIES(/obj/machinery/cell_charger)
 		set_use_power(USE_POWER_ACTIVE)
 
 /// One machine frame: the cell takes its share of charge.
-/obj/machinery/cell_charger/proc/charge_frame(datum/act/timer/A)
+/obj/machinery/cell_charger/proc/charge_frame(datum/act/timer/A) as null
 	if(usable() && charging && !charging.fully_charged())
 		charging.give(efficiency * CELLRATE)
 		set_chargelevel(level_of(charging))
 	settle_power()
 
 /// It was bolted down or unbolted, or its power or casing changed: the power mode follows.
-/obj/machinery/cell_charger/proc/condition_changed(datum/act/A)
+/obj/machinery/cell_charger/proc/condition_changed(datum/act/A) as null
 	settle_power()
 
 /// A cell went in or out: the power mode and the shown level follow.
-/obj/machinery/cell_charger/proc/charging_changed(datum/act/A)
+/obj/machinery/cell_charger/proc/charging_changed(datum/act/A) as null
 	set_chargelevel(charging ? level_of(charging) : -1)
 	settle_power()
 
@@ -129,12 +129,12 @@ CAPABILITIES(/obj/machinery/cell_charger)
 		look.overlay("ccharger1")
 
 /// Within a few tiles it says what it holds.
-/obj/machinery/cell_charger/proc/examine_contents(datum/act/op/A)
+/obj/machinery/cell_charger/proc/examine_contents(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/user = A.actor
-	if(!user || get_dist(user, src) > 5)
+	if(!user || exterior_dist(user, src) > 5)
 		return null
 	var/obj/item/cell/cell = charging
-	var/list/lines = list("[cell ? "[cell]" : "Nothing"] is in [src].")
+	var/list/lines /*: list(text) */ = list("[cell ? "[cell]" : "Nothing"] is in [src].")
 	if(cell)
 		lines += "Current charge: [cell.charge] / [cell.maxcharge]"
 	return lines

@@ -1,11 +1,11 @@
 // Tool work on floors (removing coverings, welding and cutting plating) is the
 // floor construction graph: floor_construction.dm.
 
-/turf/simulated/floor/proc/lay_flooring_time(datum/act/op/A)
+/turf/simulated/floor/proc/lay_flooring_time(datum/act/op/A) as num
 	var/datum/decl/flooring/use_flooring = A.arg("flooring")
 	return use_flooring?.build_time || 0
 
-/turf/simulated/floor/proc/lay_flooring(datum/act/op/A)
+/turf/simulated/floor/proc/lay_flooring(datum/act/op/A) as num
 	var/obj/item/stack/S = A.held
 	var/datum/decl/flooring/use_flooring = A.arg("flooring")
 	if(!is_plating() || !S || !use_flooring)
@@ -17,20 +17,20 @@
 		play_sfx(src, SFX_ITEMS_DECONSTRUCT, 1.6)
 	return OP_OK
 
-/turf/simulated/floor/proc/floor_item_help(datum/act/op/act)
+/turf/simulated/floor/proc/floor_item_help(datum/act/op/act) as num
 	return floor_item(act, I_HELP)
 
-/turf/simulated/floor/proc/floor_item_disarm(datum/act/op/act)
+/turf/simulated/floor/proc/floor_item_disarm(datum/act/op/act) as num
 	return floor_item(act, I_DISARM)
 
-/turf/simulated/floor/proc/floor_item_grab(datum/act/op/act)
+/turf/simulated/floor/proc/floor_item_grab(datum/act/op/act) as num
 	return floor_item(act, I_GRAB)
 
-/turf/simulated/floor/proc/floor_item_hurt(datum/act/op/act)
+/turf/simulated/floor/proc/floor_item_hurt(datum/act/op/act) as num
 	return floor_item(act, I_HURT)
 
 /// Old attackby: the turf's own handling and signal listeners first, then graffiti, hitting the tile, roofing, and laying or replacing floor.
-/turf/simulated/floor/proc/floor_item(datum/act/op/act, stance)
+/turf/simulated/floor/proc/floor_item(datum/act/op/act, stance as text) as num
 	var/mob/user = act.actor
 	var/obj/item/C = act.held
 
@@ -63,7 +63,7 @@
 		if(T)
 			if(isopenturf(T))
 				// Must be build adjacent to an existing floor/wall, no floating floors
-				var/list/cardinalTurfs = list() // Up a Z level
+				var/list/cardinalTurfs /*: list(/turf) */ = list() // Up a Z level
 				for(var/dir in GLOB.cardinal)
 					var/turf/B = get_step(T, dir)
 					if(B)
@@ -162,7 +162,7 @@
 			return OP_PASS
 	return OP_PASS
 
-/turf/simulated/floor/proc/try_deconstruct_tile(obj/item/W as obj, mob/user as mob)
+/turf/simulated/floor/proc/try_deconstruct_tile(obj/item/W as obj, mob/user as mob) as num
 	if(istype(W, /obj/item/stack/tile) && isliving(user)) //If we're hitting it with a tile, try to check our offhand
 		var/mob/living/deconstructor = user
 		W = deconstructor.get_inactive_hand()
@@ -194,7 +194,7 @@
 		return TRUE
 	return FALSE
 
-/turf/simulated/floor/proc/try_replace_tile(obj/item/stack/tile/T as obj, mob/user as mob)
+/turf/simulated/floor/proc/try_replace_tile(obj/item/stack/tile/T as obj, mob/user as mob) as null
 	if(T.type == flooring.build_type)
 		return
 	var/obj/item/W = user.is_holding_item_of_type(/obj/item)
@@ -207,12 +207,12 @@
 	attackby(T, user)
 
 /// Replaces the plating with what lies under it (floor_construction.dm cuts it).
-/turf/simulated/floor/proc/do_remove_plating(base_type)
+/turf/simulated/floor/proc/do_remove_plating(base_type /*: path */) as null
 	// Keep in mind, turfs can never actually be deleted in byond, after this line
 	// our turf is just 'magically changed' to the new type and src refers to that
 	ChangeTurf(base_type, preserve_outdoors = TRUE)
 
-	var/static/list/floors_that_need_lattice = list(
+	var/static/list/floors_that_need_lattice /*: list(path) */ = list(
 		/turf/space,
 		/turf/simulated/open
 	)

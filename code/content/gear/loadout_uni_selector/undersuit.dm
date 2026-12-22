@@ -8,12 +8,12 @@
 /datum/gear/uniform/undersuit/New()
 	..()
 	var/list/suits = list()
-	var/static/list/blacklisted_types = list(/obj/item/clothing/under/undersuit/sec,
+	var/static/list/blacklisted_types /*: list(path) */ = list(/obj/item/clothing/under/undersuit/sec,
 									  /obj/item/clothing/under/undersuit/sec/hos,
 									  /obj/item/clothing/under/undersuit/hazard,
 									  /obj/item/clothing/under/undersuit/command,
 									  /obj/item/clothing/under/undersuit/centcom)
-	for(var/obj/item/clothing/under/undersuit/undersuit_type as anything in typesof(/obj/item/clothing/under/undersuit))
+	for(var/obj/item/clothing/under/undersuit/undersuit_type /*: path /obj/item/clothing/under/undersuit */ as anything in typesof(/obj/item/clothing/under/undersuit))
 		if(undersuit_type in blacklisted_types)
 			continue
 		suits[initial(undersuit_type.name)] = undersuit_type

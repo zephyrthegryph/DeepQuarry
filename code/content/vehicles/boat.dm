@@ -25,7 +25,7 @@ TYPE_TABLE(/obj/vehicle/boat/sifwood, boat_forced_material, MAT_SIFWOOD)
 CAPABILITIES(/obj/vehicle/boat/dragon)
 	configure(buckle_rules(max_mobs = 5))
 
-/obj/vehicle/boat/dragon/build_of(material_name)
+/obj/vehicle/boat/dragon/build_of(material_name /*: text */)
 	..()
 	var/image/I = image(icon, src, "dragon_boat_underlay", BELOW_MOB_LAYER)
 	underlays += I
@@ -43,17 +43,17 @@ TYPE_TABLE(/obj/vehicle/boat/dragon/sifwood, boat_forced_material, MAT_SIFWOOD)
 
 TYPE_TABLE(/obj/item/oar/sifwood, oar_forced_material, MAT_SIFWOOD)
 
-TYPE_TABLE_DECLARE(/obj/item/oar, oar_forced_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/oar, oar_forced_material, as text, null)
 
 CAPABILITIES(/obj/item/oar)
 	configure(item_combat(force = 12))
 	param(nameof(oar_material), pos = 1, apply = PROC_REF(carve))
 
 /// The material an oar is made of (its constructor param), or the type's forced one, or wood.
-/obj/item/oar/var/oar_material
+/obj/item/oar/var/oar_material //: text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/oar/proc/carve(material_name)
+/obj/item/oar/proc/carve(material_name) as null
 	var/forced_material = TYPE_TABLE_GET(src, oar_forced_material)
 	if(forced_material)
 		material_name = forced_material
@@ -71,13 +71,13 @@ CAPABILITIES(/obj/vehicle/boat)
 	op("boat_board", item(/atom/movable), gesture(GESTURE_DRAG), label("Board"), then(PROC_REF(interaction_boat_board)))
 	param(nameof(boat_material), pos = 1, apply = PROC_REF(build_of))
 
-TYPE_TABLE_DECLARE(/obj/vehicle/boat, boat_forced_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/vehicle/boat, boat_forced_material, as text, null)
 
 /// The material a boat is built of (its constructor param), or the type's forced one, or wood.
-/obj/vehicle/boat/var/boat_material
+/obj/vehicle/boat/var/boat_material //: text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/vehicle/boat/proc/build_of(material_name)
+/obj/vehicle/boat/proc/build_of(material_name /*: text */) as null
 	var/forced_material = TYPE_TABLE_GET(src, boat_forced_material)
 	if(forced_material)
 		material_name = forced_material
@@ -92,7 +92,7 @@ TYPE_TABLE_DECLARE(/obj/vehicle/boat, boat_forced_material, null)
 // Boarding.
 
 /// Old MouseDrop_T: drop a mob on the boat to seat it.
-/obj/vehicle/boat/proc/interaction_boat_board(datum/act/op/A)
+/obj/vehicle/boat/proc/interaction_boat_board(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(!ismob(C))

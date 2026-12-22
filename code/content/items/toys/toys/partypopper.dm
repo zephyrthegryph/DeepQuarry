@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/toy/partypopper)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/partypopper/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/partypopper/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(icon_state == "partypopper")
 		act_message(user, null, MSG_SELF(span_notice("You pull on the string, releasing a burst of confetti!")), MSG_OTHERS(span_notice("%U% pulls on the string, releasing a burst of confetti!")))

@@ -8,16 +8,16 @@
 	var/sortTag = null as text|null
 	flags = NOBLUDGEON
 	mouse_drag_pointer = MOUSE_ACTIVE_POINTER
-	var/examtext = null
+	var/examtext = null //: text|null
 	var/nameset = 0 as num
 
 /// A fixed offset from low to high for this parcel and a purpose: the same every redraw, different between parcels, so a draw never rolls.
-/proc/parcel_offset(atom/parcel, purpose, low, high)
+/proc/parcel_offset(atom/parcel, purpose as text, low as num, high as num) as num
 	return low + (hex2num(copytext(md5("[ref(parcel)][purpose]"), 1, 5)) % (high - low + 1))
 
 
 /// A destination tagger is used on a parcel: tells the user how it went; TRUE when the parcel's tag is to become the tagger's.
-/proc/parcel_tag_accepted(obj/parcel, mob/user, current_tag, parcel_tag)
+/proc/parcel_tag_accepted(obj/parcel, mob/user, current_tag as text, parcel_tag as text) as num
 	if(!current_tag)
 		to_chat(user, span_warning("You need to set a destination first!"))
 		return FALSE
@@ -29,7 +29,7 @@
 	return TRUE
 
 /// A pen titles a parcel: the sanitized title (after the messages and the sound), or null when the text is not usable.
-/proc/parcel_new_title(obj/parcel, mob/user, obj/item/pen, raw_title)
+/proc/parcel_new_title(obj/parcel, mob/user, obj/item/pen, raw_title) as text
 	var/str = sanitizeSafe(raw_title, MAX_NAME_LEN)
 	if(!str || !length(str))
 		to_chat(user, span_warning(" Invalid text."))
@@ -41,7 +41,7 @@
 	return str
 
 /// A pen writes the note on a parcel: the note (after the messages and the sound), or null when it is empty.
-/proc/parcel_new_note(obj/parcel, mob/user, obj/item/pen, str)
+/proc/parcel_new_note(obj/parcel, mob/user, obj/item/pen, str as text) as text
 	if(!str || !length(str))
 		to_chat(user, span_red("Invalid text."))
 		return null
@@ -64,11 +64,11 @@ CAPABILITIES(/obj/structure/bigDelivery)
 	owns_one(nameof(wrapped), on_destroy = ON_DESTROY_SPILL)
 
 /// Old attack_hand.
-/obj/structure/bigDelivery/proc/interaction_hand(datum/act/op/A)
+/obj/structure/bigDelivery/proc/interaction_hand(datum/act/op/A) as num
 	unwrap()
 	return OP_OK
 
-/obj/structure/bigDelivery/proc/unwrap()
+/obj/structure/bigDelivery/proc/unwrap() as null
 	if(loc?.release_refusal(src))
 		return
 	play_sfx(src, SFX_ITEMS_PACKAGE_UNWRAP)
@@ -80,26 +80,26 @@ CAPABILITIES(/obj/structure/bigDelivery)
 	consume(src)
 
 /// Old attackby for any other item: handled, the item not used up.
-/obj/structure/bigDelivery/proc/interaction_item(datum/act/op/A)
+/obj/structure/bigDelivery/proc/interaction_item(datum/act/op/A) as num
 	return OP_PASS
 
 /// A destination tagger sets the sort tag.
-/obj/structure/bigDelivery/proc/parcel_tag(datum/act/op/A)
+/obj/structure/bigDelivery/proc/parcel_tag(datum/act/op/A) as num
 	var/obj/item/destTagger/O = A.held
 	if(parcel_tag_accepted(src, A.actor, O.currTag, sortTag))
 		set_sortTag(O.currTag)
 	return OP_PASS
 
 /// The pen's menu answered Title: the title is asked.
-/obj/structure/bigDelivery/proc/label_asks_title(datum/act/op/A)
+/obj/structure/bigDelivery/proc/label_asks_title(datum/act/op/A) as num
 	return A.step_value("alteration") == "Title"
 
 /// The pen's menu answered Description: the description is asked.
-/obj/structure/bigDelivery/proc/label_asks_description(datum/act/op/A)
+/obj/structure/bigDelivery/proc/label_asks_description(datum/act/op/A) as num
 	return A.step_value("alteration") == "Description"
 
 /// A pen titles the parcel or writes the note on it.
-/obj/structure/bigDelivery/proc/parcel_label(datum/act/op/A)
+/obj/structure/bigDelivery/proc/parcel_label(datum/act/op/A) as num
 	switch(A.step_value("alteration"))
 		if("Title")
 			var/title = parcel_new_title(src, A.actor, A.held, A.step_value("title"))
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/structure/bigDelivery)
 	return OP_PASS
 
 /// Old attack_robot: an adjacent cyborg unwraps it. Never fell through.
-/obj/structure/bigDelivery/proc/big_delivery_robot_unwrap(datum/act/op/A)
+/obj/structure/bigDelivery/proc/big_delivery_robot_unwrap(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(user.stat || !Adjacent(user))
 		return OP_OK
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/structure/bigDelivery)
 
 /obj/structure/bigDelivery/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 4)
+	if(exterior_dist(user, src) <= 4)
 		if(sortTag)
 			. += span_notice("It is labeled \"[sortTag]\"")
 		if(examtext)
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/structure/bigDelivery)
 // the wrapped thing is unwrapped onto the floor.
 DESTROY_EFFECTS(/obj/structure/bigDelivery, new /datum/destroy_effects_data(drop_contents = TRUE))
 
-/obj/structure/bigDelivery/on_destroy(force)
+/obj/structure/bigDelivery/on_destroy(force as num)
 	if(wrapped()) //sometimes items can disappear. For example, bombs. --rastaf0
 		wrapped().forceMove(get_turf(src))
 		if(istype(wrapped(), /obj/structure/closet))
@@ -167,7 +167,7 @@ DESTROY_EFFECTS(/obj/structure/bigDelivery, new /datum/destroy_effects_data(drop
 	icon_state = "deliverycrate3"
 	var/obj/item/wrapped = null
 	var/sortTag = null as text|null
-	var/examtext = null
+	var/examtext = null //: text|null
 	var/nameset = 0 as num
 
 
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/smallDelivery)
 	owns_one(nameof(wrapped), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_self.
-/obj/item/smallDelivery/proc/interaction_self(datum/act/op/A)
+/obj/item/smallDelivery/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (wrapped) //sometimes items can disappear. For example, bombs. --rastaf0
 		wrapped.forceMove(user.loc)
@@ -198,26 +198,26 @@ CAPABILITIES(/obj/item/smallDelivery)
 	return OP_OK
 
 /// Old attackby for any other item: handled, the item not used up.
-/obj/item/smallDelivery/proc/interaction_item(datum/act/op/A)
+/obj/item/smallDelivery/proc/interaction_item(datum/act/op/A) as num
 	return OP_PASS
 
 /// A destination tagger sets the sort tag.
-/obj/item/smallDelivery/proc/parcel_tag(datum/act/op/A)
+/obj/item/smallDelivery/proc/parcel_tag(datum/act/op/A) as num
 	var/obj/item/destTagger/O = A.held
 	if(parcel_tag_accepted(src, A.actor, O.currTag, sortTag))
 		set_sortTag(O.currTag)
 	return OP_PASS
 
 /// The pen's menu answered Title: the title is asked.
-/obj/item/smallDelivery/proc/label_asks_title(datum/act/op/A)
+/obj/item/smallDelivery/proc/label_asks_title(datum/act/op/A) as num
 	return A.step_value("alteration") == "Title"
 
 /// The pen's menu answered Description: the description is asked.
-/obj/item/smallDelivery/proc/label_asks_description(datum/act/op/A)
+/obj/item/smallDelivery/proc/label_asks_description(datum/act/op/A) as num
 	return A.step_value("alteration") == "Description"
 
 /// A pen titles the parcel or writes the note on it.
-/obj/item/smallDelivery/proc/parcel_label(datum/act/op/A)
+/obj/item/smallDelivery/proc/parcel_label(datum/act/op/A) as num
 	switch(A.step_value("alteration"))
 		if("Title")
 			var/title = parcel_new_title(src, A.actor, A.held, A.step_value("title"))
@@ -232,7 +232,7 @@ CAPABILITIES(/obj/item/smallDelivery)
 	return OP_PASS
 
 /// Old attack_robot: an adjacent cyborg unwraps it as in hand. Never fell through.
-/obj/item/smallDelivery/proc/small_delivery_robot_unwrap(datum/act/op/A)
+/obj/item/smallDelivery/proc/small_delivery_robot_unwrap(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(user.stat || !Adjacent(user))
 		return OP_OK
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/item/smallDelivery)
 
 /obj/item/smallDelivery/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 4)
+	if(exterior_dist(user, src) <= 4)
 		if(sortTag)
 			. += span_notice("It is labeled \"[sortTag]\"")
 		if(examtext)

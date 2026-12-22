@@ -24,7 +24,7 @@ CAPABILITIES(/datum/controller/kernel)
 
 /// Starts the loop after `delay`, and sticks around to restart it if it ever ends: it runs once per init stage (a later
 /// stage completing ends a loop with KERNEL_LOOP_RTN_NEWSTAGES and the next one takes up the new stage's hosts).
-/datum/controller/kernel/proc/start_loop(delay)
+/datum/controller/kernel/proc/start_loop(delay as num) as null
 	set waitfor = 0 // ALLOW(scheduler): kernel code (the host loop)
 	if(delay)
 		sleep(delay) // ALLOW(scheduler): the kernel's own loop: it is the scheduler, so it sleeps between ticks
@@ -53,7 +53,7 @@ CAPABILITIES(/datum/controller/kernel)
 /// Restarts the kernel loop: the old loop (if it is still alive) is superseded and a fresh loop starts from the stage
 /// boot reached. Returns 1 when restarted, 0 when one ran too recently, -1 on a runtime.
 /// A restart does not touch the systems: their state carries over, which is why it is cheap.
-/proc/Recreate_kernel()
+/proc/Recreate_kernel() as num
 	. = -1 //so if we runtime, things know we failed
 	var/datum/controller/kernel/K = kernel()
 	if (world.time < K.restart_timeout) // ALLOW(sys_world_time_expiry): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
@@ -71,13 +71,13 @@ CAPABILITIES(/datum/controller/kernel)
 	return 1
 
 /// Supersedes the running loop and starts a new one.
-/datum/controller/kernel/proc/restart_loop()
+/datum/controller/kernel/proc/restart_loop() as null
 	loop_gen++ // the old loop sees a stale generation at its next wake and exits
 	Kernel.processing = max(Kernel.processing, 1)
 	start_loop(1 SECOND)
 
 /// Drops every work item's in-flight run (a yielded sweep, an open cursor), so the next loop starts them clean.
-/datum/controller/kernel/proc/reset_work()
+/datum/controller/kernel/proc/reset_work() as null
 	for(var/datum/work_item/W as anything in work_all)
 		W.cursor = 0
 		W.yielded = FALSE
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/controller/kernel)
 /// One generation of the loop, for init stage `init_stage`. Returns KERNEL_LOOP_RTN_NEWSTAGES when a later stage completed
 /// (so start_loop() takes it up), KERNEL_LOOP_RTN_GRACEFUL_EXIT when superseded, or falls out with a negative number when it
 /// must be restarted. The kernel carries the values the rest of the game reads.
-/datum/controller/kernel/proc/loop(generation, init_stage) as num
+/datum/controller/kernel/proc/loop(generation as num, init_stage as num) as num
 	. = -1
 	Kernel.init_timeofday = REALTIMEOFDAY
 	Kernel.init_time = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry
@@ -139,7 +139,11 @@ CAPABILITIES(/datum/controller/kernel)
 		// The tick ledger's window opens here: everything before the loop resumed this tick is BYOND's (measure/ledger.dm).
 		GLOB.km_ledger.begin(starting_tick_usage)
 		//now do the actual stuff: a laggy map update ahead (skip_ticks) runs only the input phase this tick
-		tick(Kernel.current_ticklimit, init_stage, light = input_only || !!Kernel.skip_ticks)
+		// Let already-yielded work use the gap between the normal 60%
+		// lane limit and the 70% MC ceiling only after other lanes finish.
+		// Keep the measured map cost and at least 20% for the host.
+		var/carry_limit = min(TICK_LIMIT_MC, TICK_LIMIT_RUNNING - TICK_BYOND_RESERVE)
+		tick(Kernel.current_ticklimit, init_stage, light = input_only || !!Kernel.skip_ticks, carry_limit = carry_limit)
 
 		Kernel.iteration++
 		Kernel.last_run = world.time // ALLOW(sys_world_time_write): the kernel loop's own bookkeeping (drift, restart rate limit), not an entity expiry

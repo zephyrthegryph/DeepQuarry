@@ -26,5 +26,5 @@
 	animation.set_dir(target.dir)
 	flick("phase_shift2",animation)
 
-/datum/spell/targeted/ethereal_jaunt/shift/jaunt_steam(mobloc)
+/datum/spell/targeted/ethereal_jaunt/shift/jaunt_steam(mobloc /*: /turf */)
 	return

@@ -13,13 +13,14 @@
 
 	var/opened = 0 as num
 
-	var/list/logs // Gets written to by exonet's send_message() function.
+	var/list/logs /* Gets written to by exonet's send_message() function. */ //: list(text)
 
 
 	var/datum/looping_sound/tcomms/soundloop
 	var/noisy = TRUE as num
 
 CAPABILITIES(/obj/machinery/exonet_node)
+	registry(REGISTRY_EXONET_NODES, by = REG_Z | REG_AREA)
 	configure(atom_rules(description_fluff = "This is one of many nodes that make up the Exonet, which services trillions of devices across space.  This particular node \
 	is referred to as a terminal node, servicing the station.<br>\
 	<br>\
@@ -66,7 +67,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 
 /// A mapped node describes the section of the Exonet it connects (once the map is loaded).
-/obj/machinery/exonet_node/proc/describe_mapped_node(datum/act/timer/A)
+/obj/machinery/exonet_node/proc/describe_mapped_node(datum/act/timer/A) as null
 	if(A.mapload)
 		desc = "This machine is one of many, many nodes inside [using_map.starsys_name]'s section of the Exonet, connecting the [using_map.station_short] to the rest of the system, at least \
 		electronically."
@@ -80,7 +81,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 // Proc: update_power()
 // Parameters: None
 // Description: Sets the device on/off and adjusts power draw based on stat and toggle variables.
-/obj/machinery/exonet_node/proc/update_power()
+/obj/machinery/exonet_node/proc/update_power() as null
 	if(toggle)
 		if(!operable())
 			set_on(0)
@@ -100,14 +101,14 @@ CAPABILITIES(/obj/machinery/exonet_node)
 		noisy = TRUE
 
 /// An EMP shuts off the machine for awhile (emp_disable()); ion anomalies also pulse it to turn it off. It reconciles when that changes.
-/obj/machinery/exonet_node/proc/emp_state_changed(datum/act/A)
+/obj/machinery/exonet_node/proc/emp_state_changed(datum/act/A) as null
 	update_power()
 
 // Proc: process()
 // Parameters: None
 // Description: Calls the procs below every tick.
 /// Reconciles on/off with power and damage: every power or break change runs one step.
-/obj/machinery/exonet_node/proc/work_step(datum/act/timer/A)
+/obj/machinery/exonet_node/proc/work_step(datum/act/timer/A) as num
 	update_power()
 	return PROCESS_KILL
 
@@ -115,7 +116,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 // Parameters: 1 (user - the person clicking on the machine)
 // Description: Opens the TGUI interface with tgui_interact()
 
-/obj/machinery/exonet_node/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/exonet_node/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -130,7 +131,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 
 /obj/machinery/exonet_node/ui_data(datum/act/eval/A)
 	// this is the data which will be sent to the ui
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|num) */ = list()
 
 	data["on"] = toggle ? 1 : 0
 	data["logs"] = (logs || list())
@@ -143,7 +144,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 // Proc: tgui_act()
 // Parameters: 2 (standard tgui_act arguments)
 // Description: Responds to button presses on the TGUI interface.
-/obj/machinery/exonet_node/proc/ui_act_toggle_power(datum/act/op/A)
+/obj/machinery/exonet_node/proc/ui_act_toggle_power(datum/act/op/A) as num
 	set_toggle(!toggle)
 	update_power()
 	if(!toggle)
@@ -153,12 +154,12 @@ CAPABILITIES(/obj/machinery/exonet_node)
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/exonet_node/proc/ui_act_toggle_pda_port(datum/act/op/A)
+/obj/machinery/exonet_node/proc/ui_act_toggle_pda_port(datum/act/op/A) as num
 	set_allow_external_PDAs(!allow_external_PDAs)
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/exonet_node/proc/ui_act_toggle_communicator_port(datum/act/op/A)
+/obj/machinery/exonet_node/proc/ui_act_toggle_communicator_port(datum/act/op/A) as num
 	set_allow_external_communicators(!allow_external_communicators)
 	if(!allow_external_communicators)
 		var/msg = "[A.actor.client.key] ([A.actor]) has turned [src]'s communicator port off, at [x],[y],[z]."
@@ -167,7 +168,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/exonet_node/proc/ui_act_toggle_newscaster_port(datum/act/op/A)
+/obj/machinery/exonet_node/proc/ui_act_toggle_newscaster_port(datum/act/op/A) as num
 	set_allow_external_newscasters(!allow_external_newscasters)
 	if(!allow_external_newscasters)
 		var/msg = "[A.actor.client.key] ([A.actor]) has turned [src]'s newscaster port off, at [x],[y],[z]."
@@ -179,7 +180,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 // Proc: get_exonet_node()
 // Parameters: None
 // Description: Helper proc to get a reference to an Exonet node.
-/proc/get_exonet_node()
+/proc/get_exonet_node() as /obj/machinery/exonet_node
 	for(var/obj/machinery/exonet_node/E in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(E.on)
 			return E
@@ -189,7 +190,7 @@ CAPABILITIES(/obj/machinery/exonet_node)
 // 		content - The actual message.
 // Description: This writes to the logs list, so that people can see what people are doing on the Exonet ingame.  Note that this is not an admin logging function.
 // 		Communicators are already logged seperately.
-/obj/machinery/exonet_node/proc/write_log(origin_address, target_address, data_type, content)
+/obj/machinery/exonet_node/proc/write_log(origin_address as text, target_address as text, data_type as text, content as text) as null
 	var/timestamp = "[stationdate2text()] [stationtime2text()]"
 	var/msg = "[timestamp] | FROM [origin_address] TO [target_address] | TYPE: [data_type] | CONTENT: [content]"
 	add_logs(msg)
@@ -198,5 +199,5 @@ CAPABILITIES(/obj/machinery/exonet_node)
 /obj/machinery/exonet_node/step_start_condition()
 	return TRUE // reconciles on/off with power
 
-/obj/machinery/exonet_node/proc/start_node_audio()
+/obj/machinery/exonet_node/proc/start_node_audio() as null
 	soundloop.start()

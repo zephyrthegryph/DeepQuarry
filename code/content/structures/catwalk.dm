@@ -8,9 +8,9 @@
 	density = FALSE
 	anchored = TRUE
 	var/hatch_open = FALSE as num
-	var/plating_color = null
-	var/plated_tile
-	var/static/plating_colors = list(
+	var/plating_color = null //: text|null
+	var/plated_tile //: path|null
+	var/static/plating_colors = list( //: list(path = text)
 		/obj/item/stack/tile/floor = "#858a8f",
 		/obj/item/stack/tile/floor/dark = "#4f4f4f",
 		/obj/item/stack/tile/floor/white = "#e8e8e8",
@@ -20,7 +20,7 @@
 	var/delete_me = FALSE as num
 
 /// A catwalk marked by a later-initializing twin is deleted; otherwise it absorbs the older catwalks on its tile and connects.
-/obj/structure/catwalk/proc/settle_on_tile(mapload)
+/obj/structure/catwalk/proc/settle_on_tile(mapload as num) as num
 	if(delete_me)
 		return INITIALIZE_HINT_QDEL
 	for(var/obj/structure/catwalk/C in get_turf(src))
@@ -32,11 +32,11 @@
 	update_connections()
 
 // neighbouring catwalks redraw and things on it may fall.
-/obj/structure/catwalk/on_destroy(force)
+/obj/structure/catwalk/on_destroy(force as num)
 	update_falling()
 	..()
 
-/obj/structure/catwalk/proc/update_falling()
+/obj/structure/catwalk/proc/update_falling() as null
 	if(istype(loc, /turf/simulated/open)) after(loc, 0.1 SECONDS, TYPE_PROC_REF(/turf/simulated/open, update)) //We get called in Destroy() and things: the open turf, not us, owns the update.
 
 
@@ -51,7 +51,7 @@
 		look.overlay(look_overlay_image(icon, "plated", color = plating_color))
 
 /// `leave_lattice`: sliced outside combat mode, so over open space the lattice stays.
-/obj/structure/catwalk/atom_deconstruct(disassembled = TRUE, mob/user, leave_lattice = FALSE)
+/obj/structure/catwalk/atom_deconstruct(disassembled = TRUE as num, mob/user, leave_lattice = FALSE as num)
 	play_sfx(src, SFX_ITEMS_WELDER)
 	to_chat(user, span_notice("Slicing \the [src] joints ..."))
 	//Lattice would delete itself, but let's save ourselves a new obj
@@ -65,15 +65,15 @@
 	consume(src, user)
 
 /// Old welder use: slice the catwalk apart with a lit welder. Outside combat mode (help) the lattice over open space stays.
-/obj/structure/catwalk/proc/interaction_slice(datum/act/op/A)
+/obj/structure/catwalk/proc/interaction_slice(datum/act/op/A) as num
 	atom_deconstruct(TRUE, A.actor, FALSE)
 	return OP_OK
 
-/obj/structure/catwalk/proc/interaction_slice_keep(datum/act/op/A)
+/obj/structure/catwalk/proc/interaction_slice_keep(datum/act/op/A) as num
 	atom_deconstruct(TRUE, A.actor, TRUE)
 	return OP_OK
 
-/obj/structure/catwalk/proc/plate_done(datum/act/op/A)
+/obj/structure/catwalk/proc/plate_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/stack/tile/floor/ST = A.held
 	if(plated_tile || !ST.use(1))
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/structure/catwalk)
 	op("plate", item(/obj/item/stack/tile/floor), label("Plate"), when(not(nameof(plated_tile))), begins(MSG(catwalk/plate_begins)), wait(1 SECOND), then(PROC_REF(plate_done)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
-/obj/structure/catwalk/proc/crowbar_used(datum/act/op/A)
+/obj/structure/catwalk/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(plated_tile)
 		set_hatch_open(!hatch_open)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/structure/catwalk)
 			to_chat(user, span_notice("You shut \the [src]'s maintenance hatch."))
 	return OP_OK
 
-/obj/structure/catwalk/atom_destruction(damage_flag)
+/obj/structure/catwalk/atom_destruction(damage_flag as num|text)
 	if(destroy_effects_once(src))
 		visible_message(span_warning("\The [src] breaks down!"))
 		play_sfx(src, SFX_EFFECTS_GRILLEHIT)
@@ -139,11 +139,11 @@ CAPABILITIES(/obj/effect/catwalk_plated)
 
 /// The map resolver of plated catwalk spawners: once the load is in place, a plated catwalk (unless
 /// the tile already has one).
-/proc/resolve_catwalk_plated(atom/loc, path, list/varedits)
+/proc/resolve_catwalk_plated(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(catwalk_plated_build), get_turf(loc), path, varedits)
 	return TRUE
 
-/proc/catwalk_plated_build(turf/T, path, list/varedits)
+/proc/catwalk_plated_build(turf/T, path, list/varedits /*: record(platecolor = text, tile = path) */) as null
 	var/obj/effect/catwalk_plated/P = path
 	if(!T)
 		return

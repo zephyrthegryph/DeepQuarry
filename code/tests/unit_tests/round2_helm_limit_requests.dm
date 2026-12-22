@@ -25,7 +25,7 @@
 		Fail("Public request restoration failed to restore the original actual helm limit")
 	test_driver_end()
 
-/datum/unit_test/round2_helm_limit_requests/proc/exercise_limit(mob/living/carbon/human/user, obj/machinery/computer/ship/helm/helm, datum/tgui/editor, original_limit)
+/datum/unit_test/round2_helm_limit_requests/proc/exercise_limit(mob/living/carbon/human/user, obj/machinery/computer/ship/helm/helm, datum/tgui/editor, original_limit as num) as null
 	TEST_ASSERT(helm.linked() && !QDELETED(helm.linked()), "Actual mapped helm has its live ship relation")
 	TEST_ASSERT_EQUAL(editor.src_object(), helm, "Actual UI constructor binds the real mapped helm")
 	TEST_ASSERT_EQUAL(editor.status, STATUS_INTERACTIVE, "Actual UI starts interactive without a gate mutation")

@@ -19,20 +19,20 @@
 	return OP_OK
 
 /// The cable is cut only where the plating is bare (a welder elsewhere does nothing).
-/obj/structure/cable/heavyduty/proc/on_bare_plating(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/on_bare_plating(datum/act/op/A) as num
 	var/turf/T = read_once(loc)
 	return istype(T) && read_once(T.is_plating())
 
-/obj/structure/cable/heavyduty/proc/plating_refusal(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/plating_refusal(datum/act/op/A) as text
 	return on_bare_plating(A) ? null : "the plating is covered"
 
-/obj/structure/cable/heavyduty/proc/cut_refusal(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/cut_refusal(datum/act/op/A) as text
 	return read_once(allow_cutting) ? null : "something in these cables makes them too strong to cut"
 
-/obj/structure/cable/heavyduty/proc/cut_started(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/cut_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/structure/cable/heavyduty/proc/welder_act_tool_done(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/welder_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/turf/T = loc
 	var/obj/item/stack/cable_coil/heavyduty/CC
@@ -43,7 +43,7 @@
 
 	src.add_fingerprint(user)
 	src.transfer_fingerprints_to(CC)
-	for(var/mob/O in viewers(src, null))
+	for(var/mob/O in exterior_viewers(src, null))
 		O.show_message(span_warning("[user] cuts the cable."), 1)
 
 	replace_with(src, CC)
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/structure/cable/heavyduty)
 	op("use_welder", lit_welder(fuel = 2), label("Cut the cable"), needs(req(PROC_REF(plating_refusal), silent = TRUE), req(PROC_REF(cut_refusal))), starts(PROC_REF(cut_started)), wait(25 SECONDS), then(PROC_REF(welder_act_tool_done)))
 
 /// Old attackby: only heavy-duty coil connects (the requirement); it then falls through to the cable's own coil handling.
-/obj/structure/cable/heavyduty/proc/heavyduty_interaction_item(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/heavyduty_interaction_item(datum/act/op/A) as num
 	return OP_DECLINE
 
 /obj/item/stack/cable_coil/heavyduty/turf_place(turf/simulated/F, mob/user)
@@ -64,8 +64,8 @@ CAPABILITIES(/obj/structure/cable/heavyduty)
 		return
 	. = ..()
 
-/obj/structure/cable/heavyduty/cableColor(colorC)
+/obj/structure/cable/heavyduty/cableColor(colorC as text)
 	return
 
-/obj/structure/cable/heavyduty/proc/heavy_coil_holds(datum/act/op/A)
+/obj/structure/cable/heavyduty/proc/heavy_coil_holds(datum/act/op/A) /*returns: path*/
 	return (istype(A.held, /obj/item/stack/cable_coil/heavyduty)) ? null : MSG(heavy_cable/needs_heavier)

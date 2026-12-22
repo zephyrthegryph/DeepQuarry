@@ -42,7 +42,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	op("spacecritter_interaction_item", item(/obj/item), then(PROC_REF(spacecritter_interaction_item)))
 
 /// Old attackby: the evolve key evolves, the feed item duplicates; anything else is a normal hit.
-/mob/living/simple_mob/vore/spacecritter/proc/spacecritter_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/spacecritter/proc/spacecritter_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, evolvekey))
@@ -55,7 +55,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 		return TRUE
 	return OP_DECLINE
 
-/mob/living/simple_mob/vore/spacecritter/proc/evolve()
+/mob/living/simple_mob/vore/spacecritter/proc/evolve() as null
 	var/mob/living/L
 	L = new evolve(get_turf(src))
 	if(mind)
@@ -63,7 +63,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% suddenly evolves!")))
 	replaced_by(src, L)
 
-/mob/living/simple_mob/vore/spacecritter/proc/duplicate()
+/mob/living/simple_mob/vore/spacecritter/proc/duplicate() as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% splits into two!")))
 	new copy (src.loc)
 
@@ -167,7 +167,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/livingice)
 		src.cold_aura()
 	..()
 
-/mob/living/simple_mob/vore/spacecritter/livingice/proc/cold_aura()
+/mob/living/simple_mob/vore/spacecritter/livingice/proc/cold_aura() as null
 	var/turf/T = get_turf(src)
 	var/datum/gas_mixture/env = T.return_air()
 	if(env)
@@ -210,7 +210,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/spacecritter/radcrab)
 		src.irradiate()
 	..()
 
-/mob/living/simple_mob/vore/spacecritter/radcrab/proc/irradiate()
+/mob/living/simple_mob/vore/spacecritter/radcrab/proc/irradiate() as null
 	radiation_pulse(
 		src,
 		max_range = 3,

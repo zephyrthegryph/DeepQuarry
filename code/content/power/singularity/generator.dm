@@ -31,19 +31,19 @@ CAPABILITIES(/obj/machinery/the_singularitygen)
 		says(MSG(singularitygen/modifying)), then(PROC_REF(install_done)))
 
 /// Bolted down and ready, or not secured.
-/obj/machinery/the_singularitygen/proc/examine_secured(datum/act/A)
+/obj/machinery/the_singularitygen/proc/examine_secured(datum/act/A) as text
 	if(anchored)
 		return span_notice("It has been securely bolted down and is ready for operation.")
 	return span_warning("It is not secured!")
 
 /// A particle charged it: once it holds SINGULARITY_GENERATOR_THRESHOLD it collapses into its creation.
-/obj/machinery/the_singularitygen/proc/collapse_check(datum/act/A)
+/obj/machinery/the_singularitygen/proc/collapse_check(datum/act/A) as null
 	if(energy < SINGULARITY_GENERATOR_THRESHOLD || QDELETED(src))
 		return
 	replace_with(src, creation_type, 50)
 
 /// The coil is in: the generator becomes a particle smasher.
-/obj/machinery/the_singularitygen/proc/install_done(datum/act/op/A)
+/obj/machinery/the_singularitygen/proc/install_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!global.consume(W, user))

@@ -1,12 +1,12 @@
 /// When the current internet sound ends (a COOLDOWN): one at a time, server-wide.
-GLOBAL_VAR_INIT(internet_sound_cooldown, 0)
+GLOBAL_VAR_INIT(internet_sound_cooldown, 0) //: num|null
 
 //world/proc/shelleo
 #define SHELLEO_ERRORLEVEL 1
 #define SHELLEO_STDOUT 2
 #define SHELLEO_STDERR 3
 
-GLOBAL_LIST_EMPTY(sounds_cache) // ALLOW(cache): admin-uploaded sound list, not a keyed cache
+GLOBAL_LIST_EMPTY(sounds_cache) /* ALLOW(cache): admin-uploaded sound list, not a keyed cache */ //: list(/sound)
 
 ADMIN_VERB(play_sound, R_SOUNDS, "Play Global Sound", "Plays a sound to all players.", ADMIN_CATEGORY_FUN_SOUNDS, S as sound)
 	// Replay only the actual ended request, through the public admin dispatcher.
@@ -38,7 +38,7 @@ ADMIN_VERB(play_sound, R_SOUNDS, "Play Global Sound", "Plays a sound to all play
 	admin_sound.status = SOUND_STREAM
 	admin_sound.volume = vol
 
-	GLOB.sounds_cache += S
+	LAZYADD(GLOB.sounds_cache, S)
 
 	if(!("a2" in replay_answers))
 		replay_answers["original_sound"] = args[2]
@@ -59,8 +59,9 @@ ADMIN_VERB(play_sound, R_SOUNDS, "Play Global Sound", "Plays a sound to all play
 	message_admins("[key_name_admin(user)] played sound [S]", 1)
 
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.read_preference(/datum/preference/toggle/play_admin_midis))
-			admin_sound.volume = vol * M.client.admin_music_volume
+		var/gain = M.read_preference(/datum/preference/numeric/volume/music_gain/admin)
+		if(gain)
+			admin_sound.volume = vol * gain * M.client.admin_music_volume
 			SEND_SOUND(M, admin_sound)
 			admin_sound.volume = vol
 
@@ -78,9 +79,9 @@ ADMIN_VERB(play_direct_mob_sound, R_SOUNDS, "Play Direct Mob Sound", "Plays a so
 
 /// The sound an admin plays to one mob, kept while they choose the mob.
 /datum/ask_sequence/admin_verb/direct_sound
-	var/uploaded
+	var/uploaded //: /file|/icon|null
 
-/datum/admin_verb/play_direct_mob_sound/proc/direct_sound_target_chosen(datum/ask_sequence/admin_verb/direct_sound/asked)
+/datum/admin_verb/play_direct_mob_sound/proc/direct_sound_target_chosen(datum/ask_sequence/admin_verb/direct_sound/asked) as null
 	var/client/user = asked.actor()?.client
 	var/mob/target_mob = asked.get("target")
 	if(!user || !target_mob || QDELETED(target_mob))
@@ -103,7 +104,7 @@ ADMIN_VERB(play_z_sound, R_SOUNDS, "Play Z Sound", "Plays a sound to a single z-
 	var/sound/uploaded_sound = sound(S, repeat = 0, wait = 1, channel = 777)
 	uploaded_sound.priority = 250
 
-	GLOB.sounds_cache += S
+	LAZYADD(GLOB.sounds_cache, S)
 
 	if(!("a4" in replay_answers))
 		replay_answers["original_sound"] = args[2]
@@ -118,13 +119,15 @@ ADMIN_VERB(play_z_sound, R_SOUNDS, "Play Z Sound", "Plays a sound to a single z-
 	log_admin("[key_name(user)] played sound [S] on Z[target_z]")
 	message_admins("[key_name_admin(user)] played sound [S] on Z[target_z]", 1)
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.read_preference(/datum/preference/toggle/play_admin_midis) && M.z == target_z)
+		var/gain = M.read_preference(/datum/preference/numeric/volume/music_gain/admin)
+		if(gain && M.z == target_z)
+			uploaded_sound.volume = 100 * gain * M.client.admin_music_volume
 			M << uploaded_sound
 
 	feedback_add_details("admin_verb", "Play Z Sound") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
-ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from the server to play.", ADMIN_CATEGORY_FUN_SOUNDS, S as sound)
-	var/list/sounds = world.file2list("sound/serversound_list.txt");
+ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from the server to play.", ADMIN_CATEGORY_FUN_SOUNDS)
+	var/list/sounds /*: list(/sound|text) */ = world.file2list("sound/serversound_list.txt");
 	sounds += "--CANCEL--"
 	sounds += GLOB.sounds_cache
 
@@ -137,7 +140,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 	question = "Select a sound from the server to play"
 	title = "Server sound list"
 
-/datum/admin_verb/play_server_sound/proc/server_sound_answered(datum/act/request/A)
+/datum/admin_verb/play_server_sound/proc/server_sound_answered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value || A.answer.value == "--CANCEL--")
 		return
 	var/client/user = A.request.answerer.client
@@ -145,7 +148,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 	feedback_add_details("admin_verb", "Play Server Sound") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ///Takes an input from either proc/play_web_sound or the request manager and runs it through youtube-dl and prompts the user before playing it to the server.
-/proc/web_sound(mob/user, input, credit)
+/proc/web_sound(mob/user, input, credit) as null
 	if(!admin_require(user.client, R_SOUNDS, "web_sound", TRUE))
 		return
 	var/ytdl = CONFIG_GET(string/invoke_youtubedl)
@@ -163,7 +166,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 	dx_shelleo(null, "[ytdl] --geo-bypass --format \"bestaudio\[ext=mp3]/best\[ext=mp4]\[height <= 360]/bestaudio\[ext=m4a]/bestaudio\[ext=aac]\" --dump-single-json --no-playlist -- \"[shell_scrubbed_input]\"", GLOBAL_PROC_REF(web_sound_resolved), user, input, credit)
 
 /// dx_shelleo() callback: youtube-dl has answered for web_sound().
-/proc/web_sound_resolved(list/output, mob/user, input, credit)
+/proc/web_sound_resolved(list/output, mob/user, input, credit) as null
 	if(!user?.client || !check_rights_for(user.client, R_SOUNDS))
 		return
 	var/errorlevel = output[SHELLEO_ERRORLEVEL]
@@ -173,7 +176,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 		to_chat(user, span_boldwarning("Youtube-dl URL retrieval FAILED:"), confidential = TRUE)
 		to_chat(user, span_warning("[stderr]"), confidential = TRUE)
 		return
-	var/list/data
+	var/list/data /*: json */
 	try
 		data = json_decode(stdout)
 	catch(var/exception/e) // ALLOW(silent_catch): the parse failure is shown to the admin
@@ -185,7 +188,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 	var/webpage_url = title
 	if (data["webpage_url"])
 		webpage_url = "<a href=\"[data["webpage_url"]]\">[title]</a>"
-	var/list/music_extra_data = list()
+	var/list/music_extra_data /*: list(text = json|null|text) */ = list()
 	music_extra_data["duration"] = DisplayTimeText(data["duration"] * 1 SECONDS)
 	music_extra_data["link"] = data["webpage_url"]
 	music_extra_data["artist"] = data["artist"]
@@ -200,33 +203,33 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 	buttons = TRUE
 	timeout = 0
 	rights = R_SOUNDS
-	var/url
-	var/list/extra
-	var/page
-	var/song_title
-	var/duration
-	var/credit
-	var/input
-	var/show
+	var/url //: text|null
+	var/list/extra //: list(text = json)
+	var/page //: text|null
+	var/song_title //: text|null
+	var/duration //: num|null
+	var/credit //: text|null
+	var/input //: text|null
+	var/show //: text|null
 	recheck_on_open = TRUE
 
-/mob/proc/ask_web_sound(url, list/extra, page, song_title, duration, credit, input)
+/mob/proc/ask_web_sound(url as text, list/extra /*: list(text = json|null|text) */, page as text, song_title as text, duration as num, credit, input) as null
 	if(duration > 10 MINUTES)
 		open_request(src, /datum/prompt/choice/web_sound, PROC_REF(web_sound_length_answered), answerer = src, url = url, extra = extra, page = page, song_title = song_title, duration = duration, credit = credit, input = input, title = "Length Warning!", question = "This song is over 10 minutes long. Are you sure you want to play it?", choices = list("No", "Yes", "Cancel"))
 		return
 	ask_web_sound_show(url, extra, page, song_title, duration, credit, input)
 
-/mob/proc/web_sound_length_answered(datum/act/request/A)
+/mob/proc/web_sound_length_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/web_sound/ask = A.answer
 	if(ask.value == "Yes")
 		ask_web_sound_show(ask.url, ask.extra, ask.page, ask.song_title, ask.duration, ask.credit, ask.input)
 
-/mob/proc/ask_web_sound_show(url, list/extra, page, song_title, duration, credit, input)
+/mob/proc/ask_web_sound_show(url as text, list/extra, page as text, song_title as text, duration as num, credit as text, input as text) as null
 	open_request(src, /datum/prompt/choice/web_sound, PROC_REF(web_sound_show_answered), answerer = src, url = url, extra = extra, page = page, song_title = song_title, duration = duration, credit = credit, input = input, title = "Show Info?", question = "Show the title of and link to this song to the players?\n[song_title]", choices = list("Yes", "No", "Cancel"))
 
-/mob/proc/web_sound_show_answered(datum/act/request/A)
+/mob/proc/web_sound_show_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/web_sound/ask = A.answer
@@ -234,7 +237,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 		return
 	open_request(src, /datum/prompt/choice/web_sound, PROC_REF(web_sound_anon_answered), answerer = src, url = ask.url, extra = ask.extra, page = ask.page, song_title = ask.song_title, duration = ask.duration, credit = ask.credit, input = ask.input, show = ask.value, title = "Credit Yourself?", question = "Display who played the song?", choices = list("Yes", "No", "Cancel"))
 
-/mob/proc/web_sound_anon_answered(datum/act/request/A)
+/mob/proc/web_sound_anon_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/web_sound/ask = A.answer
@@ -274,7 +277,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 		web_sound_play(user, url, music_extra_data, duration)
 
 /// Plays the web sound for everyone with admin music on, or stops it when `web_sound_url` is null.
-/proc/web_sound_play(mob/user, web_sound_url, list/music_extra_data, duration)
+/proc/web_sound_play(mob/user, web_sound_url as text, list/music_extra_data, duration as num) as null
 	var/stop_web_sounds = !web_sound_url
 	if(web_sound_url && !findtext(web_sound_url, GLOB.is_http_protocol))
 		var/mob/notification_actor
@@ -294,7 +297,7 @@ ADMIN_VERB(play_server_sound, R_SOUNDS, "Play Server Sound", "Plays a sound from
 		var/client/C = M.client
 		if(!C)
 			continue
-		if(C.prefs?.read_preference(/datum/preference/toggle/play_admin_midis))
+		if(stop_web_sounds || C.prefs?.read_preference(/datum/preference/numeric/volume/music_gain/admin))
 			if(!stop_web_sounds)
 				C.tgui_panel?.play_music(web_sound_url, music_extra_data)
 			else
@@ -368,10 +371,10 @@ ADMIN_VERB(stop_sounds, R_SOUNDS, "Stop All Playing Sounds", "Stops all playing 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_web_sound_replay/normalize(given)
+/datum/prompt/choice/admin_web_sound_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_web_sound_replay/refusal(given)
+/datum/prompt/choice/admin_web_sound_replay/refusal(given as text)
 	return null
 
 /datum/prompt/text/admin_web_sound_replay
@@ -384,10 +387,10 @@ ADMIN_VERB(stop_sounds, R_SOUNDS, "Stop All Playing Sounds", "Stops all playing 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/admin_web_sound_replay/normalize(given)
+/datum/prompt/text/admin_web_sound_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/admin_verb/play_web_sound/proc/play_web_sound_replay_answered(datum/act/request/A)
+/datum/admin_verb/play_web_sound/proc/play_web_sound_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -407,13 +410,13 @@ ADMIN_VERB(stop_sounds, R_SOUNDS, "Stop All Playing Sounds", "Stops all playing 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_global_sound_replay/normalize(given)
+/datum/prompt/choice/admin_global_sound_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_global_sound_replay/refusal(given)
+/datum/prompt/choice/admin_global_sound_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/play_sound/proc/play_sound_replay_answered(datum/act/request/A)
+/datum/admin_verb/play_sound/proc/play_sound_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -433,13 +436,13 @@ ADMIN_VERB(stop_sounds, R_SOUNDS, "Stop All Playing Sounds", "Stops all playing 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_z_sound_replay/normalize(given)
+/datum/prompt/choice/admin_z_sound_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_z_sound_replay/refusal(given)
+/datum/prompt/choice/admin_z_sound_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/play_z_sound/proc/play_z_sound_replay_answered(datum/act/request/A)
+/datum/admin_verb/play_z_sound/proc/play_z_sound_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -458,10 +461,10 @@ ADMIN_VERB(stop_sounds, R_SOUNDS, "Stop All Playing Sounds", "Stops all playing 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/number/admin_global_sound_replay/normalize(given)
+/datum/prompt/number/admin_global_sound_replay/normalize(given as num)
 	return isnum(given) ? given : null
 
-/datum/prompt/number/admin_global_sound_replay/refusal(given)
+/datum/prompt/number/admin_global_sound_replay/refusal(given as num)
 	return null
 
 /datum/prompt/choice/web_sound_security_notification

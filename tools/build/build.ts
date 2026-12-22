@@ -13,6 +13,8 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { compileNativeBundle } from './lib/compiler_selection';
+import { compilerFlight, compilerRevision } from './lib/compiler_flight';
 import { type DirLock, tryDirLock } from './lib/claim_lock';
 import { publishSourceDir, syncPublishSources } from './lib/dmbc_publish_source';
 import { execLowPriority } from './lib/low_priority';
@@ -28,6 +30,7 @@ import { claimFreePort, shouldRetryBoot } from './lib/free_port';
 import { acquireSlot, acquireSlotGroup, type HeldSlot, slotCapacity, slotRoleSize, withSlot } from './lib/machine_slots';
 import { measuredDurations, neverRan, packShards, parseRunLog, readDurations, recordDurations, type SalvagedRun, suiteStalenessParams } from './lib/suite_runner';
 import { seedFromMainCheckout } from './lib/seed';
+import { withGenerationCheck, withGenerationReader } from './lib/gen_lock';
 import { gitTreeKey, readKeyRecord, runCaptured, writeKeyRecord } from './lib/tree_key';
 import { generateVerdigrisBindings } from './lib/verdigris_bindings';
 import {
@@ -75,7 +78,7 @@ import { suiteBatches, exactSuiteUnion, bindSuitePlan, sameSuiteRuntime, suiteRo
 import { renderReport } from './lib/bench_report';
 import { checkVerdigrisAbi, DreamDaemon, DreamMaker, NamedVersionFile } from './lib/byond';
 import { prependDefines } from './lib/tgs';
-import { compilerMode, nativeDefaultCompiler } from './lib/compiler_selection';
+import { compileLive, compilerMode, nativeDefaultCompiler } from './lib/compiler_selection';
 import { currentCompiledOutput, NativeAcquisitionError, withCompiledOutput, type CompiledOutput } from './lib/native_pair';
 import { beginCompilerReceipt, CompilerProvenanceError, type CompilerProvenance } from './lib/compiler_provenance';
 import { MAP_BOUNDS_FILE, writeMapBounds } from './lib/map_bounds';
@@ -183,6 +186,13 @@ Juke.chdir('../..', import.meta.url);
 {
   const real = (p: string) => fs.realpathSync.native(path.resolve(p)).toLowerCase();
   const scriptRoot = path.resolve(path.dirname(process.argv[1] ?? '.'), '../..');
+  if (process.env.BUILD_TRACE_LAUNCH) {
+    const times = ['BUILD_TRACE_LAUNCH', 'BUILD_SHELL_START', 'BUILD_ROOT_READY', 'BUILD_BUN_START']
+      .map(key => Number(process.env[key]?.replace(',', '.')) * 1000);
+    times.push(Date.now());
+    console.log('Launcher ms (shell, checkout, bootstrap, Bun + imports)', times.slice(1)
+      .map((end, i) => end && times[i] ? Math.round(end - times[i]) : 'unknown').join(' '));
+  }
   const expected = process.env.CHECKOUT_BUILD_ROOT || scriptRoot;
   // build.sh derived CHECKOUT_BUILD_ROOT from git itself (CHECKOUT_BUILD_ROOT_FROM_GIT names the same path): no second git start for it.
   const fromGit = process.env.CHECKOUT_BUILD_ROOT_FROM_GIT && process.env.CHECKOUT_BUILD_ROOT_FROM_GIT === process.env.CHECKOUT_BUILD_ROOT;
@@ -669,6 +679,10 @@ const makeVerdigrisTarget = (chooseProfile: () => VerdigrisProfile) => new Juke.
     'verdigris/domains/**/Cargo.toml',
     'verdigris/domains/**/build.rs',
     'verdigris/domains/**/*.rs',
+    'verdigris/gen/**/Cargo.toml',
+    'verdigris/gen/**/build.rs',
+    'verdigris/gen/**/*.rs',
+    'verdigris/gen/layout/src/station_layout/*.json',
     'verdigris/ffi/**/Cargo.toml',
     'verdigris/ffi/**/build.rs',
     'verdigris/ffi/**/*.rs',
@@ -824,6 +838,9 @@ let analyzePendingKey: string | null = null;
 const analyzeStandalone = (): boolean => process.env.ANALYZE_STANDALONE === '1';
 
 /** Points ANALYZE_BIN at the compiler: a hard link (a copy where links fail) plus `<bin>.target` naming the compiler itself. */
+// Another checkout task can repoint the shared analyze.exe while this
+// build waits. Keep generation, its cache key and the compiler on one image.
+let generationCompiler: string | undefined;
 function linkAnalyzeToCompiler(): void {
   // The compiler this build runs: DMBC_BIN, else NATIVE_COMPILER (named on purpose: the prewarm of a candidate compiler sets it to the
   // candidate, which was built from this very tree), else the published one.
@@ -844,6 +861,7 @@ function linkAnalyzeToCompiler(): void {
     }
   }
   const compiler = path.resolve(chosen || sharedDmbcExe('dmbc'));
+  generationCompiler = compiler;
   if (!fs.existsSync(compiler)) {
     Juke.logger.warn(`analyze: the compiler ${compiler} is missing; the lint engine cannot run`);
     return;
@@ -860,7 +878,26 @@ function linkAnalyzeToCompiler(): void {
     fs.copyFileSync(compiler, tmp);
   }
   try {
-    fs.renameSync(tmp, ANALYZE_BIN);
+    try {
+      fs.renameSync(tmp, ANALYZE_BIN);
+    } catch (error) {
+      // The current file can be another link of a compiler image a daemon still runs. Windows
+      // refuses to replace a running image through any of its links, but lets it be renamed:
+      // move it aside and put the new one in its place. Earlier leftovers go when nothing runs them.
+      const dir = path.dirname(ANALYZE_BIN);
+      for (const name of fs.readdirSync(dir)) {
+        if (/^analyze\.exe\.replaced-\d+-\d+$/.test(name)) {
+          try {
+            fs.rmSync(path.join(dir, name), { force: true });
+          } catch {
+            // still running
+          }
+        }
+      }
+      fs.renameSync(ANALYZE_BIN, `${ANALYZE_BIN}.replaced-${process.pid}-${Date.now()}`);
+      fs.renameSync(tmp, ANALYZE_BIN);
+      Juke.logger.info(`analyze: ${ANALYZE_BIN} was in use; moved it aside`);
+    }
   } catch (error) {
     fs.rmSync(tmp, { force: true });
     throw new Error(`analyze: could not replace ${ANALYZE_BIN} (still running?): ${error instanceof Error ? error.message : error}`);
@@ -887,7 +924,15 @@ export const AnalyzeBuildTarget = new Juke.Target({
     const cached = cache ? `${cache}/${key}/${path.basename(ANALYZE_BIN)}` : null;
     if (cached && fs.existsSync(cached)) {
       fs.mkdirSync(path.dirname(ANALYZE_BIN), { recursive: true });
-      fs.copyFileSync(cached, ANALYZE_BIN);
+      // The existing executable can be a hard link to the running compiler.
+      // Replace the directory entry without writing through that link.
+      const tmp = `${ANALYZE_BIN}.${process.pid}.tmp`;
+      try {
+        fs.copyFileSync(cached, tmp);
+        fs.renameSync(tmp, ANALYZE_BIN);
+      } finally {
+        fs.rmSync(tmp, { force: true });
+      }
       fs.writeFileSync(keyFile, key);
       Juke.logger.info(`analyze cache: hit ${key} (${cache})`);
       return false;
@@ -955,7 +1000,11 @@ export const AnalyzeBuildTarget = new Juke.Target({
 // directory walk and a read of the edited file (about 0.2 s); there is no separate skip key. It runs in two calls, `steps dme`
 // (fluffstation.dme and the test lists) then `steps mapping`, so `analyze gen` can start once the manifest is final (see GenTarget).
 /** The compiler executable that runs the build steps (`dmbc steps ...`). */
-const stepsExe = (): string => path.resolve(dmbcBinOverride() || sharedDmbcExe('dmbc'));
+// Manifest steps and generation must use the same pinned tool as compilation.
+const stepsExe = (): string => {
+  const named = process.env.NATIVE_COMPILER;
+  return path.resolve(dmbcBinOverride() || (named && path.isAbsolute(named) ? named : sharedDmbcExe('dmbc')));
+};
 const runSteps = async (label: string, args: string[], env?: NodeJS.ProcessEnv): Promise<{ status: number | null; out: string }> => {
   const exe = stepsExe();
   if (!fs.existsSync(exe)) {
@@ -979,15 +1028,18 @@ const runSteps = async (label: string, args: string[], env?: NodeJS.ProcessEnv):
  * build (`steps dme` has finished, or the generation was skipped or failed); only that step writes it. `force` runs the generation
  * again (after `analyze gen` rewrote generated files the mapping step reads). */
 let dmeGeneration: Promise<boolean> | null = null;
-let manifestSettled: Promise<void> = Promise.resolve();
+let manifestSettled: Promise<boolean> = Promise.resolve(true);
 const generateDme = (force = false): Promise<boolean> => {
   if (dmeGeneration && !force) return dmeGeneration;
-  let settle = () => {};
-  manifestSettled = new Promise<void>((resolve) => {
+  let settle: (ready: boolean) => void = () => {};
+  manifestSettled = new Promise<boolean>((resolve) => {
     settle = resolve;
   });
   const previous = dmeGeneration ? dmeGeneration.catch(() => false) : Promise.resolve(false);
-  dmeGeneration = previous.then(() => runDmeGeneration(force, settle)).finally(settle);
+  dmeGeneration = previous.then(() => runDmeGeneration(force, () => settle(true))).then(
+    (ran) => { settle(true); return ran; },
+    (error) => { settle(false); throw error; },
+  );
   return dmeGeneration;
 };
 /** Resolves true when the generation ran, false when skipped. Calls `settled` once fluffstation.dme will not change again. */
@@ -1034,6 +1086,14 @@ export const DmeTarget = new Juke.Target({
 //   generation runs again (forced) once gen is done, so the mapping manifest never reads a half-written or older generated file.
 //   gen_dme.py follows no generated file's includes (they are `file` lines) and gen_test_includes.py scans only code/tests.
 const GEN_RECORD = 'data/analyze-gen.json';
+// A different compiler can regenerate this checkout while the current build
+// queues for its manifest slot. Acquire in slot -> generator order everywhere.
+let refreshGeneration: ((drain: () => Promise<void>) => Promise<void>) | undefined;
+async function withCurrentGeneration<T>(compile: () => Promise<T>): Promise<T> {
+  if (!refreshGeneration) return compile();
+  const refresh = refreshGeneration;
+  return withGenerationReader(GEN_RECORD, () => Juke.logger.info('compile: waiting for checkout generation'), refresh, compile);
+}
 const manifestBytes = (): string => {
   try {
     return createHash('sha256').update(fs.readFileSync(`${DME_NAME}.dme`)).digest('hex');
@@ -1051,7 +1111,8 @@ export const GenTarget = new Juke.Target({
       await dme;
       return;
     }
-    if (!fs.existsSync(ANALYZE_BIN)) {
+    const generator = generationCompiler ?? ANALYZE_BIN;
+    if (!fs.existsSync(generator)) {
       // The generated reads and declarations on disk may come from another branch: compiling them would build a world whose
       // generated code disagrees with its source, and that shows up only as odd runtime behaviour. So this is an error unless
       // the caller opts in by name.
@@ -1069,54 +1130,114 @@ export const GenTarget = new Juke.Target({
       throw new Juke.ExitCode(1);
     }
     const started = Date.now();
-    // Skipped when nothing `analyze gen` reads or writes changed since it last passed here (lib/tree_key.ts): the DM trees (the
-    // generated output and _bindings.dm are ignored files there, keyed by stat), the manifest, the lint scopes, the analyzer's
-    // sources and binary, and the TypeScript it writes. FULL_CHECKS / CI always run it.
-    const useCache = !process.env.FULL_CHECKS && !process.env.CI;
-    const genPaths = ['code', 'interface', 'maps', `${DME_NAME}.dme`, 'tools/ci/lint_scopes.toml', 'tools/analyze/src', 'tools/analyze/Cargo.toml', 'tgui/packages/tgui/interfaces/generated'];
-    type GenRun = { skipped: true } | { skipped: false; ok: boolean; lines: string[]; written: string[] };
-    const runOnce = async (): Promise<GenRun> => {
-      if (useCache) {
-        const key = await gitTreeKey(process.cwd(), 'analyze-gen', genPaths, [ANALYZE_BIN]);
-        if (key && readKeyRecord(GEN_RECORD) === key) {
-          Juke.logger.info(`gen: inputs unchanged since the last run (key ${key.slice(0, 12)}, ${Date.now() - started} ms); skipped`);
-          return { skipped: true };
+    if (!(await manifestSettled)) throw new Juke.ExitCode(1);
+    await withGenerationCheck(GEN_RECORD, () => Juke.logger.info('gen: waiting for generation in this checkout before rechecking inputs'), async (drain) => {
+      const waited = Date.now() - started;
+      if (waited >= 500) Juke.logger.info(`gen: manifest and checkout wait ${(waited / 1000).toFixed(1)} s`);
+      // Skipped when nothing `analyze gen` reads or writes changed since it last passed here (lib/tree_key.ts): the DM trees (the
+      // generated output and _bindings.dm are ignored files there, keyed by stat), the manifest, the lint scopes, the analyzer's
+      // sources and binary, and the TypeScript it writes. FULL_CHECKS / CI always run it.
+      const useCache = !process.env.FULL_CHECKS && !process.env.CI;
+      const genPaths = ['code', 'interface', 'maps', `${DME_NAME}.dme`, 'tools/ci/lint_scopes.toml', 'tools/analyze/src', 'tools/analyze/Cargo.toml', 'tgui/packages/tgui/interfaces/generated'];
+      // Generated outputs legitimately change during the run. Keep a separate source key
+      // so a save during generation cannot certify old output under the newer source.
+      const sourcePaths = [...genPaths, ':(exclude)code/engine/_generated', ':(exclude)code/_generated', ':(exclude)tgui/packages/tgui/interfaces/generated'];
+      const sourceKey = () => gitTreeKey(process.cwd(), 'analyze-gen-inputs', sourcePaths, [generator]);
+      const currentKey = () => gitTreeKey(process.cwd(), 'analyze-gen-v2', genPaths, [generator]);
+      let approved: string | null = null;
+      const generate = async () => {
+        const passStart = Date.now();
+        type GenRun = { skipped: true } | { skipped: false; ok: boolean; source: string | null };
+        let attempts = 0;
+        let rewrites = 0;
+        const runOnce = async (): Promise<GenRun> => {
+          if (useCache && !attempts) {
+            const key = await currentKey();
+            if (key && readKeyRecord(GEN_RECORD) === key) {
+              approved = key;
+              Juke.logger.info(`gen: inputs unchanged since the last run (key ${key.slice(0, 12)}, ${Date.now() - passStart} ms); skipped`);
+              return { skipped: true };
+            }
+          }
+          // Awaited, not spawnSync: a synchronous spawn blocked Bun's event loop for the whole run, stalling every target beside it.
+          const command = generationCompiler ? ['analyze', 'gen'] : ['gen'];
+          // The gate blocks new admissions, while existing readers pin the
+          // generated files. Prove those outputs in place before draining.
+          // A stale check cannot authorize a build or write a generation.
+          if (useCache && generationCompiler && fs.existsSync(GEN_RECORD + '.readers')
+              && fs.readdirSync(GEN_RECORD + '.readers').some(name => /^\d+-\d+$/.test(name))) {
+            const source = await sourceKey();
+            if (source) {
+              const checked = await runCaptured(generator, [...command, '--check']);
+              if (checked.status === 0 && !checked.error) {
+                Juke.logger.info('gen: generated outputs verified alongside active readers');
+                return { skipped: false, ok: true, source };
+              }
+            }
+          }
+          const waiting = Date.now();
+          await drain();
+          if (Date.now() - waiting >= 500) Juke.logger.info(`gen: reader drain ${((Date.now() - waiting) / 1000).toFixed(1)} s`);
+          const source = await sourceKey();
+          const attempt = ++attempts;
+          const t0 = Date.now();
+          const result = await runCaptured(generator, command);
+          const lines = result.out.split(/\r?\n/).filter((l) => l && !l.startsWith('fresh '));
+          const written = lines.filter((l) => l.startsWith('wrote '));
+          rewrites += written.length;
+          Juke.logger.info(`gen: attempt ${attempt} exited ${result.status} in ${((Date.now() - t0) / 1000).toFixed(1)} s (${written.length} writes)`);
+          for (const line of lines) if (result.status !== 0 || !line.startsWith('wrote ')) console.log(line);
+          if (result.error) console.error(result.error);
+          return { skipped: false, ok: !result.error && result.status === 0, source };
+        };
+        // A generation that raced an editor save cannot authorize a subsequent
+        // compile. Re-run the complete manifest -> declarations -> mapping chain
+        // under the same checkout lock, including after a failed stale pass.
+        for (let round = 0; ; round++) {
+          if (round === 3) {
+            Juke.logger.error('gen: source or manifest changed on three consecutive passes. No generation published.');
+            throw new Juke.ExitCode(1);
+          }
+          if (round) await generateDme(true);
+          const before = manifestBytes();
+          const priorWrites = rewrites;
+          const run = await runOnce();
+          const dmeRan = await dme;
+          if (manifestBytes() !== before) {
+            Juke.logger.info('gen: manifest changed during generation, retrying');
+            continue;
+          }
+          if (run.skipped) return;
+          if (rewrites !== priorWrites && dmeRan) {
+            await generateDme(true);
+            if (manifestBytes() !== before) continue;
+          }
+          if (run.source) {
+            const after = run.ok ? await currentKey() : null;
+            if (run.source !== await sourceKey()) {
+              Juke.logger.info('gen: source changed during generation, retrying from the new revision');
+              continue;
+            }
+            approved = after;
+            if (after && useCache) writeKeyRecord(GEN_RECORD, after);
+          }
+          if (!run.ok) {
+            Juke.logger.error('gen: `analyze gen` failed (see the diagnostics above)');
+            throw new Juke.ExitCode(1);
+          }
+          break;
         }
-      }
-      // Awaited, not spawnSync: a synchronous spawn blocked Bun's event loop for the whole run, stalling every target beside it.
-      const result = await runCaptured(ANALYZE_BIN, ['gen']);
-      const lines = result.out.split(/\r?\n/).filter((l) => l && !l.startsWith('fresh '));
-      return { skipped: false, ok: !result.error && result.status === 0, lines, written: lines.filter((l) => l.startsWith('wrote ')) };
-    };
-    await manifestSettled;
-    const before = manifestBytes();
-    let run = await runOnce();
-    const dmeRan = await dme; // a manifest failure fails gen too, as when gen ran after it
-    if (manifestBytes() !== before) {
-      Juke.logger.info(`gen: ${DME_NAME}.dme changed while analyze gen ran; running analyze gen again on the new manifest`);
-      run = await runOnce();
-    }
-    if (!run.skipped && run.written.length > 0 && dmeRan) {
-      // The mapping generator read the generated DM while analyze gen was rewriting it: generate again from the finished files.
-      const mid = manifestBytes();
-      await generateDme(true);
-      if (manifestBytes() !== mid) {
-        Juke.logger.info(`gen: ${DME_NAME}.dme changed in the regeneration; running analyze gen again`);
-        run = await runOnce();
-      }
-    }
-    if (run.skipped) return;
-    if (!run.ok) {
-      for (const line of run.lines) console.log(line);
-      Juke.logger.error('gen: `analyze gen` failed (see the diagnostics above)');
-      throw new Juke.ExitCode(1);
-    }
-    for (const line of run.lines.filter((l) => !l.startsWith('wrote '))) console.log(line);
-    if (useCache) {
-      const after = await gitTreeKey(process.cwd(), 'analyze-gen', genPaths, [ANALYZE_BIN]);
-      if (after) writeKeyRecord(GEN_RECORD, after);
-    }
-    Juke.logger.info(`gen: ${run.written.length} generated file(s) rewritten in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+        Juke.logger.info(`gen: ${rewrites} generated file write(s) in ${((Date.now() - passStart) / 1000).toFixed(1)} s`);
+      };
+      await generate();
+      refreshGeneration = async (drainReaders) => {
+        if (approved && approved === await currentKey()) return;
+        await drainReaders();
+        Juke.logger.info('gen: checkout changed before compiler admission, regenerating under lock');
+        await generateDme(true);
+        await generate();
+      };
+    });
   },
 });
 
@@ -1147,11 +1268,6 @@ export const AnalyzeTarget = new Juke.Target({
   },
 });
 
-/** Release build of the native DM compiler (tools/dmb), the default DM_COMPILER=native executable. */
-// Every checkout runs the one shared binary (E:/fluff-cache/dmb-bin, a published copy), never a per-worktree copy: one compiler
-// identity is one resident daemon. DMBC_BIN runs an explicit executable instead and nothing here rebuilds it.
-const DMBC_EXE = sharedDmbcExe('dmbc');
-const DMBD_EXE = sharedDmbcExe('dmbd');
 // A fresh worktree copies the compiler from the shared content-addressed cache (lib/dmbc_cache.ts) instead of
 // running cargo; a build with inputs that differ from HEAD bypasses it and stores nothing.
 let dmbcPendingStore: { cache: string; key: string; commit: string } | null = null;
@@ -1267,8 +1383,15 @@ export const DmbcTarget = new Juke.Target({
     // worktree publishes. The publish lock keeps two publishers from rewriting the mirror under each other's build.
     const privateBuild = privateCompilerBuild();
     const profile = privateBuild ? privateDmbcProfile() : publishedDmbcProfile();
+    const flight = privateBuild
+      ? await compilerFlight(devCompilerDir(), profile, path.join(devCompilerDir(), profile, process.platform === 'win32' ? 'dmbc.exe' : 'dmbc'), () => compilerRevision(process.cwd(), profile))
+      : null;
     const publishLock = privateBuild ? null : await takeDmbcPublishLock();
     try {
+      if (flight?.joined) {
+        Juke.logger.info('dmbc: joined an identical private compiler build');
+        return;
+      }
       let manifest = 'tools/dmb/Cargo.toml';
       if (!privateBuild) {
         const src = publishSourceDir();
@@ -1286,7 +1409,26 @@ export const DmbcTarget = new Juke.Target({
             Juke.exec('bash', [slots, 'run', 'cargo', '--label', 'dmbc', '--', ...args], { env: { ...process.env, CARGO_TARGET_DIR: target, WAIT_CALLER_WINPID: String(process.pid), ...extraEnv }, throw: false })
           : Juke.exec(args[0], args.slice(1), { env: { ...process.env, CARGO_TARGET_DIR: target, ...extraEnv }, throw: false });
       let result = await runCargo(cargo);
-      if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '')) {
+      // A running Windows daemon may permit rename but deny unlink. Only
+      // displace the private target we hold the build lock for, and only on
+      // Cargo's explicit unlink error for that exact file.
+      if (privateBuild && process.platform === 'win32' && result.code !== 0) {
+        const binary = path.resolve(target, profile, 'dmbc.exe');
+        const denied = /failed to remove file `([^`]+)`\s+Caused by:\s+Access is denied\. \(os error 5\)/i.exec(result.combined ?? '');
+        if (denied && path.resolve(denied[1]).toLowerCase() === binary.toLowerCase()) {
+          const old = binary + '.running-' + process.pid + '-' + Date.now();
+          fs.renameSync(binary, old);
+          try {
+            result = await runCargo(cargo);
+          } finally {
+            if (!fs.existsSync(binary)) fs.renameSync(old, binary);
+            else {
+              try { fs.unlinkSync(old); } catch { Juke.logger.info(`Previous daemon image still in use at ${old}`); }
+            }
+          }
+        }
+      }
+      if (result.code !== 0 && staleCargoArtifactSignature(result.combined ?? '', !privateBuild)) {
         // The one shared target is written by builds of different checkouts and revisions. A compile error that says a method or item
         // that exists in the source is missing ("no method named evict_to_budget") is stale incremental or fingerprint state, not a
         // code error: drop the workspace crates' artifacts and the incremental cache and build once more, non-incrementally.
@@ -1305,6 +1447,7 @@ export const DmbcTarget = new Juke.Target({
       if (result.code !== 0) throw new Error(`dmbc: cargo build failed (exit ${result.code})`);
       Juke.logger.info(`dmbc: cargo build (${profile}) took ${((Date.now() - cargoStarted) / 1000).toFixed(0)} s, the wait for the cargo slot included`);
       if (privateBuild) {
+        flight?.publish();
         Juke.logger.info(`dmbc: private compiler build at ${target}/${profile} (profile ${profile}; not published; this checkout runs it)`);
         return;
       }
@@ -1331,6 +1474,7 @@ export const DmbcTarget = new Juke.Target({
       }
       storeDmbcBuild();
     } finally {
+      flight?.release();
       publishLock?.release();
     }
     pruneDmbcVersions();
@@ -1402,13 +1546,13 @@ export const DmTarget = new Juke.Target({
           : `dreamchecker: ${ANALYZE_BIN} is missing — skipping DM lint (build it with tools/build/build.sh analyze-build)`,
       );
     }
-    const compile = () =>
+    const compile = () => withCurrentGeneration(() =>
       DreamMaker(`${DME_NAME}.dme`, {
         defines: ['CBT', ...get(DefineParameter)],
         warningsAsErrors: get(WarningParameter).includes('error'),
         ignoreWarningCodes: get(NoWarningParameter),
         namedDmVersion: get(DmVersionParameter),
-      });
+      }));
     const check = () => (checker ? runDreamChecker().then(() => Juke.logger.info('dream-checker: passed')) : Promise.resolve());
     // DREAMCHECKER_AFTER=1 (the merge gates set it): DreamChecker starts when the compile has finished, not beside it. On a loaded
     // machine the two peaks together (the compiler daemon's 9-25 GB and DreamChecker's whole-tree parse) ended in "memory allocation
@@ -1431,18 +1575,72 @@ export const DmTarget = new Juke.Target({
   },
 });
 
+/** Isolated macro and native image stress benchmark. Requires an explicit external output directory. */
+export const CompilerVariantsTarget = new Juke.Target({
+  dependsOn: process.env.DMBC_STATION_MATRIX === '1'
+    ? [IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget]
+    : [],
+  executes: async () => {
+    await Juke.exec('python', ['-B', 'tools/build/bench_compiler_variants.py']);
+  },
+});
+
 /** `prewarm --prewarm-variant=production|test`: compile one variant and nothing else (lib/dmbc_prewarm.ts runs it with the candidate compiler). */
 export const PrewarmVariantParameter = new Juke.Parameter({ type: 'string' });
+/** RUSTYDREAM_BUNDLE must name a new output directory outside the source tree. */
+export const NativeBundleTarget = new Juke.Target({
+  parameters: [PrewarmVariantParameter, DefineParameter],
+  dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget],
+  executes: async ({ get }) => {
+    const directory = process.env.RUSTYDREAM_BUNDLE;
+    const relative = directory && path.relative(process.cwd(), directory);
+    if (!directory || !path.isAbsolute(directory) || fs.existsSync(directory) || !relative ||
+      (!relative.startsWith('..' + path.sep) && !path.isAbsolute(relative))) {
+      throw new Error('Set RUSTYDREAM_BUNDLE to a new absolute directory outside this checkout');
+    }
+    const variant = get(PrewarmVariantParameter) ?? 'production';
+    if (!['production', 'test', 'full'].includes(variant)) throw new Error('Unknown bundle variant');
+    const defines = variant === 'production' ? ['CBT'] : [...TEST_DEFINES];
+    if (variant === 'full') defines.push('CITESTING_FULL_MAP');
+    await withCurrentGeneration(() => compileNativeBundle(
+      `${DME_NAME}.dme`, { defines: [...defines, ...get(DefineParameter)], warningsAsErrors: false }, directory,
+    ));
+  },
+});
+
 export const PrewarmTarget = new Juke.Target({
   parameters: [PrewarmVariantParameter],
   dependsOn: [IconRepackTarget, ValidateDmeTarget, VerdigrisBindingsCheckTarget, GenTarget, MapBoundsTarget],
   executes: async ({ get }) => {
     const variant = get(PrewarmVariantParameter) === 'test' ? 'test' : 'production';
     Juke.logger.info(`prewarm: compiling the ${variant} variant`);
+    // Keep a benchmark's acknowledged base and chained edits independent
+    // of ordinary dm-test publication in the same checkout.
+    const testManifest = process.env.DMBC_BENCHMARK_OUTPUT === '1'
+      ? `${DME_NAME}.test.bench.dme`
+      : `${DME_NAME}.test.dme`;
+    const liveBase = process.env.DMBC_LIVE_BASE;
+    if (liveBase && variant === 'test') {
+      const dme = testManifest;
+      await withSlot(
+        `native_${createHash('sha1').update(path.resolve(dme).toLowerCase()).digest('hex').slice(0, 12)}`,
+        `live test compile ${dme}`,
+        () => withCurrentGeneration(() => {
+          writeDerivedDme(dme);
+          return compileLive(dme, { defines: [...TEST_DEFINES, ...get(DefineParameter)] }, liveBase);
+        }),
+        (m) => Juke.logger.info(m),
+      );
+      return;
+    }
+    if (liveBase && variant === 'production') {
+      await withCurrentGeneration(() => compileLive(`${DME_NAME}.dme`, { defines: ['CBT'], warningsAsErrors: false }, liveBase));
+      return;
+    }
     if (variant === 'test') {
-      await compileDerived(`${DME_NAME}.test.dme`, get, TEST_DEFINES);
+      await compileDerived(testManifest, get, TEST_DEFINES);
     } else {
-      await DreamMaker(`${DME_NAME}.dme`, { defines: ['CBT'], warningsAsErrors: false });
+      await withCurrentGeneration(() => DreamMaker(`${DME_NAME}.dme`, { defines: ['CBT'], warningsAsErrors: false }));
     }
   },
 });
@@ -1513,7 +1711,7 @@ const WIP_TREE = !!(process.env.WIP_TREE_OK || process.env.ALLOW_UNREACHABLE_DM)
  * (WIP_TREE_OK=1), includes whose file no longer exists are dropped with a
  * warning so half-finished work elsewhere doesn't block verification.
  */
-function writeDerivedDme(target: string): void {
+function writeDerivedDme(target: string): string {
   let text = fs.readFileSync(`${DME_NAME}.dme`, 'utf-8');
   if (WIP_TREE) {
     const dropped: string[] = [];
@@ -1532,26 +1730,38 @@ function writeDerivedDme(target: string): void {
       Juke.logger.warn(`WIP_TREE_OK: dropped ${dropped.length} include(s) of missing files:\n${dropped.map((f) => `  ${f}`).join('\n')}`);
     }
   }
-  fs.writeFileSync(target, text);
+  // Do not manufacture a watcher event for every unchanged request.
+  if (!fs.existsSync(target) || fs.readFileSync(target, 'utf8') !== text) fs.writeFileSync(target, text);
+  return text;
 }
 
 // Per-worktree test-sweep result fingerprints; these do not admit compiled outputs.
 const DMB_CACHE_DIR = 'data/dmb-cache';
 
 async function compileDerived(dme: string, get: any, defines: string[]): Promise<CompiledOutput> {
-  writeDerivedDme(dme);
-  const dmeText = fs.readFileSync(dme, 'utf-8');
+  if (compilerMode() !== 'native') return compileDerivedLocked(dme, get, defines, false);
+  // Manifest writes belong to the same critical section as admission and
+  // publication. Another define set may still be reading the previous bytes.
+  return withSlot(
+    `native_${createHash('sha1').update(path.resolve(dme).toLowerCase()).digest('hex').slice(0, 12)}`,
+    `native compile ${dme}`,
+    () => withCurrentGeneration(() => compileDerivedLocked(dme, get, defines, true)),
+    (m) => Juke.logger.info(m),
+  );
+}
+
+async function compileDerivedLocked(dme: string, get: any, defines: string[], native: boolean): Promise<CompiledOutput> {
+  const dmeText = writeDerivedDme(dme);
   const allDefines = [...defines, ...get(DefineParameter)];
   const dmVersion = get(DmVersionParameter);
   const dmbFile = dme.replace(/\.dme$/, '.dmb');
   const rscFile = dme.replace(/\.dme$/, '.rsc');
   const cacheFile = `${DMB_CACHE_DIR}/${path.basename(dme)}.hash.json`;
-  const native = compilerMode() === 'native';
   // The content-hash reuse below is for DreamMaker only. A DM-source fingerprint cannot prove map/resource bytes, FILE_DIR
   // search or negative lookup inputs, the effective compiler identity or the current output pair, and it cannot tell a
   // DreamMaker output from a native one left in the same files. A native build always invokes the compiler, which keeps
   // its own incremental reuse (a rebuild through the resident daemon).
-  const hash = computeCompileHash(dmeText, allDefines, dmVersion);
+  const hash = native ? undefined : computeCompileHash(dmeText, allDefines, dmVersion);
   if (!native && fs.existsSync(dmbFile) && fs.existsSync(rscFile)) {
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf-8'));
@@ -1578,17 +1788,7 @@ async function compileDerived(dme: string, get: any, defines: string[]): Promise
         ignoreWarningCodes: get(NoWarningParameter),
         namedDmVersion: dmVersion,
       });
-    // Concurrent worlds compile one manifest. The daemon lets a newer request for a project
-    // supersede an older one ("build superseded before publication", exit 75), so overlapping native compiles of the
-    // same manifest cancel each other. Serialize them per manifest; the later one is an unchanged-session hit.
-    output = native
-      ? await withSlot(
-          `native_${createHash('sha1').update(path.resolve(dme).toLowerCase()).digest('hex').slice(0, 12)}`,
-          `native compile ${dme}`,
-          compile,
-          (m) => Juke.logger.info(m),
-        )
-      : await compile();
+    output = await compile();
   } catch (error) {
     // Don't leave a half-built derived dme/rsc lying around after a failed compile.
     // A failed native build leaves the previous published generation and its
@@ -2192,6 +2392,9 @@ function printLogTails(logDir = 'data/logs/ci', lineCount = 80): void {
 
 /** Best-effort removal of build copies; DreamDaemon can hold the .rsc briefly. */
 async function removeDerivedArtifacts(pattern: string): Promise<void> {
+  // A finished world can outlive its compile lock. Never unlink the stable
+  // native manifest from underneath the next compile or its verifier.
+  if (pattern === `${DME_NAME}.test.dme` && compilerMode() === 'native') return;
   for (let attempt = 0; attempt < 20; attempt++) {
     try {
       Juke.rm(pattern);
@@ -3211,11 +3414,8 @@ export const DmTestTarget = new Juke.Target({
       }
     }
     recordTestRun(run, get(LabelParameter), get(DefineParameter));
-    // Keep fluffstation.test.dmb/.rsc (only drop the derived .dme text) so an
-    // unchanged rerun -- a flake recheck, a focused rerun while iterating --
-    // can reuse them via compileDerived()'s content-hash cache instead of
-    // recompiling. removeDerivedArtifacts() in compileDerived()'s catch
-    // already cleans up fully on a failed compile.
+    // Native keeps the manifest and pair. DreamMaker may drop the
+    // manifest while retaining the pair for content-hash reuse.
     // KEEP_DERIVED_DME=1 (tools/focused_test.sh --split-slow): a second dm-test shares this .dmb and re-reads the
     // derived .dme for its compile-hash check; deleting it under that run would fail its cache hit.
     if (!capturedRun && process.env.KEEP_DERIVED_DME !== '1') await removeDerivedArtifacts(`${DME_NAME}.test.dme`);
@@ -3361,6 +3561,15 @@ export const TestBaselineTarget = new Juke.Target({
     }
     compareTestRuns(readJson<TestRun>(copied), readJson<TestRun>(local[local.length - 1]));
     Juke.logger.info(`Remove the worktree when done: git worktree remove --force ${worktree}`);
+  },
+});
+
+/** Compile the same image for RustyDream without entering the DreamDaemon boot or bake path. */
+export const RustydreamBenchImageTarget = new Juke.Target({
+  parameters: [DefineParameter, DmVersionParameter, WarningParameter, NoWarningParameter],
+  dependsOn: () => [nativeDefaultCompiler() && DmbcTarget, IconRepackTarget, ValidateDmeTarget, VerdigrisTarget, MapBoundsTarget],
+  executes: async ({ get }) => {
+    await compileDerived(`${DME_NAME}.bench.dme`, get, [...TEST_DEFINES, 'BENCHMARK']);
   },
 });
 
@@ -4092,6 +4301,11 @@ async function runDreamChecker(): Promise<void> {
   await execLowPriority(dreamChecker, ['-e', `${DME_NAME}.dme`]);
 }
 
+export const TguiStationTarget = new Juke.Target({
+  dependsOn: [BunTarget],
+  executes: () => bun('tgui:station'),
+});
+
 export const TguiDevTarget = new Juke.Target({
   dependsOn: [BunTarget],
   executes: ({ args }) => bun('tgui:dev', ...args),
@@ -4283,7 +4497,8 @@ export const TgsTarget = new Juke.Target({
   },
 });
 
-Juke.setup({ file: import.meta.url }).then((code) => {
+if (process.env.BUILD_TRACE_LAUNCH) console.log('Launcher ms to Juke setup', Date.now() - Number(process.env.BUILD_TRACE_LAUNCH) * 1000);
+Juke.setup({ file: import.meta.url }).then(async (code) => {
   // We're using the currently available quirk in Juke Build, which
   // prevents it from exiting on Windows, to wait on errors.
   // Only a person at a terminal waits: a script or agent running bin/*.cmd gets the exit code.
@@ -4297,6 +4512,11 @@ Juke.setup({ file: import.meta.url }).then((code) => {
     // Once https://github.com/privatenumber/esbuild-loader/pull/354 is merged and updated to, this can be removed
     setTimeout(() => process.exit(code), 10000);
   } else {
+    // A forced exit can truncate compiler diagnostics still queued by
+    // the wrapper on Windows. Wait for prior pipe writes on both streams.
+    await Promise.all([process.stdout, process.stderr].map(stream =>
+      new Promise<void>(resolve => stream.write('', () => resolve())),
+    ));
     process.exit(code);
   }
 });

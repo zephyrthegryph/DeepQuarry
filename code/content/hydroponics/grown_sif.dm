@@ -11,8 +11,8 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown/sif)
 		to_chat(user, span_notice("You can see [seeds] seed\s in \the [src]. You might be able to extract them with a sharp object."))
 
 /// Old attackby. FALSE falls to the grown handling, as the old ..() did.
-/obj/item/reagent_containers/food/snacks/grown/sif/proc/sif_grown_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/reagent_containers/food/snacks/grown/sif/proc/sif_grown_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(seed() && combat_of(W).sharp && seeds > 0)
 		var/take_seeds = min(seeds, rand(1,2))

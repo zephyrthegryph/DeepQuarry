@@ -7,7 +7,7 @@
 /datum/tgui_window/stub/reachable()
 	return TRUE
 
-/datum/tgui_window/stub/deliver(message)
+/datum/tgui_window/stub/deliver(message as text)
 	sent += message
 
 /datum/unit_test/tgui_window_open_does_not_sleep
@@ -62,7 +62,7 @@
 	var/list/outcomes = list()
 	var/list/values = list()
 
-/datum/file_prompt_owner/proc/done(datum/act/request/A)
+/datum/file_prompt_owner/proc/done(datum/act/request/A) as null
 	outcomes += A.request.outcome
 	values += list(A.request.value)
 

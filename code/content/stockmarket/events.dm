@@ -11,16 +11,16 @@
 	var/finished = 0 as num
 	var/last_change = 0 as num
 
-/datum/stockEvent/proc/event_tick()
+/datum/stockEvent/proc/event_tick() as null
 	if (finished)
 		return
 	if (ELAPSED(src, next_phase, CLOCK_WORLD) > 0)
 		transition()
 
-/datum/stockEvent/proc/transition()
+/datum/stockEvent/proc/transition() as null
 	return
 
-/datum/stockEvent/proc/spacetime(ticks) as text
+/datum/stockEvent/proc/spacetime(ticks as num) as text
 	var/seconds = round(ticks / 10)
 	var/minutes = round(seconds / 60)
 	seconds -= minutes * 60
@@ -120,7 +120,7 @@
 
 /datum/stockEvent/bankruptcy/proc/generateBankruptcyArticle() as /datum/article
 	var/datum/article/A = new
-	var/list/bankrupt_reason = list("investor pessimism", "failure of product lines", "economic recession", "overblown inflation", "overblown deflation", "collapsed pyramid schemes", "a Ponzi scheme", "economic terrorism", "extreme hedonism", "unfavourable economic climate", "rampant government corruption", "divine conspiracy", "some total bullshit", "volatile plans")
+	var/list/bankrupt_reason /*: list(text) */ = list("investor pessimism", "failure of product lines", "economic recession", "overblown inflation", "overblown deflation", "collapsed pyramid schemes", "a Ponzi scheme", "economic terrorism", "extreme hedonism", "unfavourable economic climate", "rampant government corruption", "divine conspiracy", "some total bullshit", "volatile plans")
 	rel_set(A, nameof(A.about), company())
 	A.headline = pick(	"[company().name] filing for bankruptcy", \
 						"[company().name] unable to pay, investors run", \
@@ -160,14 +160,14 @@
 	else
 		position = ucfirsts(company().industry.detokenize("Lead %industrial% Engineer"))
 	offenses = ""
-	var/list/O = list("corruption", "murder", "grand theft", "assault", "battery", "drug possession", "burglary", "theft", "grand sabotage", "bribery",
+	var/list/O /*: list(text) */ = list("corruption", "murder", "grand theft", "assault", "battery", "drug possession", "burglary", "theft", "grand sabotage", "bribery",
 						"disorderly conduct", "treason", "sedition", "shoplifting", "tax evasion", "tax fraud", "insurance fraud", "perjury", "kidnapping", "manslaughter", "vandalism", "forgery", "extortion", "embezzlement",
 						"public indecency", "public intoxication", "trespassing", "loitering", "littering", "vigilantism", "squatting", "panhandling", "arson", "spacepodjacking", "shuttlejacking", "carjacking", "singularityjacking",
 						"dereliction of duty", "spacecraft piracy", "music piracy", "tabletop game piracy", "software piracy", "escaping from space prison", "seniornapping", "clownnapping", "corginapping", "catnapping",
 						"sleeping on the job", "terrorism", "counterterrorism", "drug distribution", "insubordination", "jaywalking", "owning a computer", "owning a cellphone", "owning a PDA", "owning a pAI", "adultery",
 						"committing an unnatural act with another person", "corrupting public morals", "skateboarding without a license", "shitcurity", "bestiality", "erotic roleplay", "accidentally strangling a prostitute")
 	while (prob(60) && O.len > 2)
-		var/offense = pick(O)
+		var/offense = text_or_null(pick(O))
 		O -= offense
 		offense = "[prob(20) ? "attempted " : (prob(20) ? "being accessory to " : null)][offense][prob(5) ? " of the [pick("first", "second", "third", "fourth", "fifth", "sixth")] degree" : null]"
 		if (offenses == "")

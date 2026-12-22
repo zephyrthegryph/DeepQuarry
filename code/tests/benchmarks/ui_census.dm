@@ -20,7 +20,7 @@
 	description = "Every window's ui_data and static data: build time and payload size, ranked"
 
 /// Window name -> the type path declaring it, read from the generated window types' headers.
-/datum/benchmark/ui_census/proc/declared_windows()
+/datum/benchmark/ui_census/proc/declared_windows() as /list
 	. = list()
 	for(var/filename in flist(UI_CENSUS_DIR))
 		if(copytext(filename, -5) != ".d.ts")
@@ -36,7 +36,7 @@
 			.[copytext(filename, 1, -5)] = path
 
 /// Every concrete asset, spritesheets generated now (an asset is otherwise made when a window first asks for it).
-/datum/benchmark/ui_census/proc/generate_spritesheets()
+/datum/benchmark/ui_census/proc/generate_spritesheets() as null
 	var/made = 0
 	for(var/sheet_type in subtypesof(/datum/asset))
 		var/datum/asset/sheet = sheet_type
@@ -56,7 +56,7 @@
 	count_metric("assets_made", made, "assets")
 
 /// Every registered image or data asset (the generated ones too: a pod's idle frame, a program icon), copied to UI_CENSUS_ASSETS.
-/datum/benchmark/ui_census/proc/export_assets()
+/datum/benchmark/ui_census/proc/export_assets() as null
 	var/static/list/kept = list("png", "gif", "jpg", "jpeg", "svg", "json", "yml", "css")
 	var/copied = 0
 	for(var/name in SSassets.cached_asset_names())
@@ -119,7 +119,7 @@
 	detail("ui_census", rows)
 
 /// One window's numbers: a row, or null when its data could not be built.
-/datum/benchmark/ui_census/proc/measure(window, datum/holder, mob/user)
+/datum/benchmark/ui_census/proc/measure(window, datum/holder, mob/user) as /list
 	var/list/first
 	var/list/data
 	var/started = TICK_USAGE_REAL
@@ -155,7 +155,7 @@
 		"static_bytes" = length(json_encode(static_data)),
 	)
 
-/proc/cmp_ui_census_rows(list/a, list/b)
+/proc/cmp_ui_census_rows(list/a /*: list(text = json) */, list/b /*: list(text = json) */)
 	return b["data_ms"] - a["data_ms"]
 
 #undef UI_CENSUS_DIR

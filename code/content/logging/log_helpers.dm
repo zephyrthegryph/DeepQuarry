@@ -12,7 +12,7 @@
  * * color - color of the log text
  * * log_globally - boolean checking whether or not we write this log to the log file
  */
-/atom/proc/log_message(message, message_type, color = null, log_globally = TRUE, list/data)
+/atom/proc/log_message(message as text, message_type as num, color = null as text, log_globally = TRUE as num, list/data) as null
 	if(!log_globally)
 		return
 
@@ -45,12 +45,12 @@
 			stack_trace("Invalid individual logging type: [message_type]. Defaulting to [LOG_GAME] (LOG_GAME).")
 			log_game(log_text, data)
 
-/proc/report_progress(progress_message)
+/proc/report_progress(progress_message as text) as null
 	admin_notice(span_boldannounce("[progress_message]"), R_DEBUG)
 	log_world(progress_message)
 
 /* Close open log handles. This should be called as late as possible, and no logging should hapen after. */
-/proc/shutdown_logging()
+/proc/shutdown_logging() as null
 	log_file_flush()
 	rustg_log_close_all()
 	logger.shutdown_logging()

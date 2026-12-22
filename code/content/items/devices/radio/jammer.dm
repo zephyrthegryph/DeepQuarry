@@ -1,5 +1,5 @@
 
-/proc/is_jammed(obj/radio)
+/proc/is_jammed(obj/radio) /*returns: num|list(text = /obj|num)*/
 	var/turf/Tr = get_turf(radio)
 	if(!Tr) return 0 //Nullspace radios don't get jammed.
 
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/radio_jammer)
 /obj/item/radio_jammer/var/on = FALSE as num
 
 // a running jammer stops jamming.
-/obj/item/radio_jammer/on_destroy(force)
+/obj/item/radio_jammer/on_destroy(force as num)
 	if(on)
 		turn_off()
 	..()
@@ -51,19 +51,19 @@ CAPABILITIES(/obj/item/radio_jammer)
 
 REGISTRY_MEMBERSHIP(/obj/item/radio_jammer, REGISTRY_RADIO_JAMMERS)
 
-/obj/item/radio_jammer/proc/turn_off(mob/user)
+/obj/item/radio_jammer/proc/turn_off(mob/user) as null
 	if(user)
 		to_chat(user,span_warning("\The [src] deactivates."))
 	registry_leave(REGISTRY_RADIO_JAMMERS, src)
 	set_on(FALSE)
 
-/obj/item/radio_jammer/proc/turn_on(mob/user)
+/obj/item/radio_jammer/proc/turn_on(mob/user) as null
 	if(user)
 		to_chat(user,span_notice("\The [src] is now active."))
 	registry_join(REGISTRY_RADIO_JAMMERS, src)
 	set_on(TRUE)
 
-/obj/item/radio_jammer/proc/radio_jammer_step(datum/act/timer/A)
+/obj/item/radio_jammer/proc/radio_jammer_step(datum/act/timer/A) as null
 	if(!power_source || !power_source.check_charge(tick_cost))
 		var/mob/living/notify
 		if(isliving(loc))
@@ -73,7 +73,7 @@ REGISTRY_MEMBERSHIP(/obj/item/radio_jammer, REGISTRY_RADIO_JAMMERS)
 		power_source.use(tick_cost)
 
 
-/obj/item/radio_jammer/proc/interaction_hand(datum/act/op/A)
+/obj/item/radio_jammer/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src && power_source)
 		to_chat(user,span_notice("You eject \the [power_source] from \the [src]."))
@@ -83,7 +83,7 @@ REGISTRY_MEMBERSHIP(/obj/item/radio_jammer, REGISTRY_RADIO_JAMMERS)
 		return TRUE
 	return OP_DECLINE
 
-/obj/item/radio_jammer/proc/jammer_power_requested(datum/act/op/A)
+/obj/item/radio_jammer/proc/jammer_power_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(on)
 		turn_off(user)
@@ -94,7 +94,7 @@ REGISTRY_MEMBERSHIP(/obj/item/radio_jammer, REGISTRY_RADIO_JAMMERS)
 			to_chat(user,span_warning("\The [src] has no power source!"))
 	return OP_OK
 
-/obj/item/radio_jammer/proc/interaction_item(datum/act/op/A)
+/obj/item/radio_jammer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!power_source)
@@ -116,7 +116,7 @@ REGISTRY_MEMBERSHIP(/obj/item/radio_jammer, REGISTRY_RADIO_JAMMERS)
 	tick_cost = 0
 
 ///Checks to see if the clothing is in a belly that jams sensors or blocks tracking.
-/proc/is_vore_jammed(atom/current)
+/proc/is_vore_jammed(atom/current) as num
 	while(current.loc)
 		if(isbelly(current.loc))
 			var/obj/belly/B = current.loc

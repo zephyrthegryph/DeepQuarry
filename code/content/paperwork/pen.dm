@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/pen)
 	op("pen_click_alt", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 2), label("Click"), then(PROC_REF(interaction_click_alt)))
 
 /// Old attack_self: click the pen. Specially handled pens leave it to their own self-use.
-/obj/item/pen/proc/interaction_click(datum/act/op/A)
+/obj/item/pen/proc/interaction_click(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -107,11 +107,11 @@ CAPABILITIES(/obj/item/pen)
 /obj/item/pen/multi
 	desc = "It's a pen with multiple colors of ink!"
 	var/selectedColor = 1 as num
-	var/colors = list("black","blue","red")
+	var/colors = list("black","blue","red") //: list(text)
 	special_handling = TRUE
 
 /// Old click_alt.
-/obj/item/pen/proc/interaction_click_alt(datum/act/op/A)
+/obj/item/pen/proc/interaction_click_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return OP_OK
@@ -123,12 +123,13 @@ CAPABILITIES(/obj/item/pen/multi)
 	op("cycle_colour", in_hand(), label("Change colour"), then(PROC_REF(interaction_cycle_colour)))
 
 /// Old attack_self.
-/obj/item/pen/multi/proc/interaction_cycle_colour(datum/act/op/A)
+/obj/item/pen/multi/proc/interaction_cycle_colour(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(++selectedColor > 3)
 		selectedColor = 1
 
-	colour = colors[selectedColor]
+	var/selected_color = text_or_null(colors[selectedColor])
+	colour = selected_color
 
 	if(colour == "black")
 		set_icon_state("pen")
@@ -152,7 +153,7 @@ CAPABILITIES(/obj/item/pen/multi)
 CAPABILITIES(/obj/item/pen/reagent)
 	reagents(30)
 
-/obj/item/pen/reagent/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pen/reagent/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	. = ..()
 
 	var/refusal = M.inject_refusal(user)
@@ -183,7 +184,7 @@ CAPABILITIES(/obj/item/pen/reagent)
 	var/active_throwforce = 30 as num
 	var/active_w_class = ITEMSIZE_NORMAL as num
 	var/active_icon_state as text|null
-	var/default_icon_state
+	var/default_icon_state as text|null
 
 // Its alt-click comes before the pen's own (the old EXTEND listed the child's specs first).
 CAPABILITIES(/obj/item/pen/blade)
@@ -196,12 +197,12 @@ CAPABILITIES(/obj/item/pen/blade)
 	after_init(0, then(PROC_REF(remember_icon_states)))
 	op("pen_toggle_blade", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle blade"), then(PROC_REF(interaction_toggle_blade)))
 
-/obj/item/pen/blade/proc/remember_icon_states(datum/act/timer/A)
+/obj/item/pen/blade/proc/remember_icon_states(datum/act/timer/A) as null
 	active_icon_state = "[icon_state]-x"
 	default_icon_state = icon_state
 
 /// Old click_alt: the pen's click, then the blade toggles.
-/obj/item/pen/blade/proc/interaction_toggle_blade(datum/act/op/A)
+/obj/item/pen/blade/proc/interaction_toggle_blade(datum/act/op/A) as num
 	var/mob/user = A.actor
 	interaction_click_alt(A)
 	if(active)
@@ -212,7 +213,7 @@ CAPABILITIES(/obj/item/pen/blade)
 	to_chat(user, span_notice("You [active ? "de" : ""]activate \the [src]'s blade."))
 	return OP_OK
 
-/obj/item/pen/blade/proc/activate(mob/living/user)
+/obj/item/pen/blade/proc/activate(mob/living/user) as null
 	if(active)
 		return
 	active = 1
@@ -230,7 +231,7 @@ CAPABILITIES(/obj/item/pen/blade)
 
 	set_attack_verb(combat_of(src).attack_verbs | list("slashed", "cut", "shredded", "stabbed"))
 
-/obj/item/pen/blade/proc/deactivate(mob/living/user)
+/obj/item/pen/blade/proc/deactivate(mob/living/user) as null
 	if(!active)
 		return
 	play_sfx(src, SFX_WEAPONS_SABEROFF, 0.3)
@@ -291,16 +292,16 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	op("pen_colour", menu(button = "Change Pen Colour"), label("Change Pen Colour"), needs(carried()), then(PROC_REF(chameleon_pen_colour_op)))
 
 /// Old attack_self.
-/obj/item/pen/chameleon/proc/interaction_signature(datum/act/op/A)
+/obj/item/pen/chameleon/proc/interaction_signature(datum/act/op/A) as num
 	paperwork_signature_stage(A.actor, A.held)
 	return OP_OK
 
 /// The Change Pen Colour menu entry.
-/obj/item/pen/chameleon/proc/chameleon_pen_colour_op(datum/act/op/A)
+/obj/item/pen/chameleon/proc/chameleon_pen_colour_op(datum/act/op/A) as num
 	chameleon_pen_verb_colour(A.actor)
 	return OP_OK
 
-/obj/item/pen/chameleon/proc/paperwork_signature_stage(mob/user, obj/item/held, paperwork_answer, paperwork_answer_ready = FALSE)
+/obj/item/pen/chameleon/proc/paperwork_signature_stage(mob/user, obj/item/held, paperwork_answer as text, paperwork_answer_ready = FALSE as num) as num
 	/*
 	// Limit signatures to official crew members
 	var/personnel_list[] = list()
@@ -315,23 +316,23 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	if(!paperwork_answer_ready)
 		open_request(src, /datum/prompt/text/paperwork_review, PROC_REF(paperwork_signature_answered), answerer = user, paperwork_operator = user, paperwork_held = held, question = "Enter new signature. Leave blank for 'Anonymous'", title = "New Signature", default = signature)
 		return TRUE
-	var/_answer_k301 = paperwork_answer
+	var/_answer_k301 = text_or_null(paperwork_answer)
 	if(isnull(_answer_k301))
 		return TRUE
 	signature = _answer_k301
 
-/obj/item/pen/proc/get_signature(mob/user)
+/obj/item/pen/proc/get_signature(mob/user) as text
 	return (user && user.real_name) ? user.real_name : "Anonymous"
 
 /obj/item/pen/chameleon/get_signature(mob/user)
 	return signature ? signature : "Anonymous"
 
 /// Old Change Pen Colour verb.
-/obj/item/pen/chameleon/proc/chameleon_pen_verb_colour(mob/user, obj/item/held)
+/obj/item/pen/chameleon/proc/chameleon_pen_verb_colour(mob/user, obj/item/held) as null
 	return paperwork_ink_stage(user, held)
 
-/obj/item/pen/chameleon/proc/paperwork_ink_stage(mob/user, obj/item/held, paperwork_answer, paperwork_answer_ready = FALSE)
-	var/list/possible_colours = list ("Yellow", "Green", "Pink", "Blue", "Orange", "Cyan", "Red", "Invisible", "Black")
+/obj/item/pen/chameleon/proc/paperwork_ink_stage(mob/user, obj/item/held, paperwork_answer, paperwork_answer_ready = FALSE as num) as null
+	var/list/possible_colours /*: list(text) */ = list ("Yellow", "Green", "Pink", "Blue", "Orange", "Cyan", "Red", "Invisible", "Black")
 	if(!paperwork_answer_ready)
 		open_request(src, /datum/prompt/choice/paperwork_review, PROC_REF(paperwork_ink_answered), answerer = user, paperwork_operator = user, paperwork_held = held, question = "Pick new colour.", title = "Pen Colour", choices = possible_colours)
 		return
@@ -379,7 +380,7 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	can_click = FALSE
 	special_handling = TRUE
 
-/obj/item/pen/crayon/proc/prefix_colour_name()
+/obj/item/pen/crayon/proc/prefix_colour_name() as null
 	name = "[colourName] [name]"
 
 /obj/item/pen/crayon/marker
@@ -394,7 +395,7 @@ CAPABILITIES(/obj/item/pen/chameleon)
 	icon_state = "blueg_fountain"
 	var/stun_duration = 10 as num
 
-/obj/item/pen/autostun/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pen/autostun/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(!istype(M))
 		return ITEM_INTERACT_FAILURE
@@ -404,7 +405,7 @@ CAPABILITIES(/obj/item/pen/chameleon)
 /obj/item/pen/autostun/paralyse
 	desc = "A well made and expensive fountain pen. This one has gold accents."
 
-/obj/item/pen/autostun/paralyse/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pen/autostun/paralyse/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(!istype(M))
 		return ITEM_INTERACT_FAILURE
@@ -414,30 +415,30 @@ CAPABILITIES(/obj/item/pen/chameleon)
 /obj/item/pen/autostun/weaken
 	desc = "A well made and expensive fountain pen. This one has gold accents."
 
-/obj/item/pen/autostun/weaken/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/pen/autostun/weaken/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(!istype(M))
 		return ITEM_INTERACT_FAILURE
 	M.status_at_least(STAT_WEAKENED, stun_duration)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/pen/chameleon/proc/paperwork_signature_answered(datum/act/request/A)
+/obj/item/pen/chameleon/proc/paperwork_signature_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = paperwork_signature_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/pen/chameleon/proc/paperwork_signature_apply(datum/act/request/A)
+/obj/item/pen/chameleon/proc/paperwork_signature_apply(datum/act/request/A) as num
 	var/datum/prompt/text/paperwork_review/ask = A.answer
 	return paperwork_signature_stage(ask.paperwork_operator, ask.paperwork_held, ask.value, TRUE)
 
-/obj/item/pen/chameleon/proc/paperwork_ink_answered(datum/act/request/A)
+/obj/item/pen/chameleon/proc/paperwork_ink_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = paperwork_ink_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/pen/chameleon/proc/paperwork_ink_apply(datum/act/request/A)
+/obj/item/pen/chameleon/proc/paperwork_ink_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/paperwork_review/ask = A.answer
 	return paperwork_ink_stage(ask.paperwork_operator, ask.paperwork_held, ask.value, TRUE)
 

@@ -10,14 +10,14 @@ MSG_DEF_SELF(p1/unreachable_at_all, "It is out of reach.")
 // ---- every() of a capability ----
 
 /// Counts its runs on the holder: BEST(power) shows that a shadowed activation keeps its clock and skips its handler.
-CAPABILITY_TYPE(p1_ticker, CAP_P1_TICKER, /datum/capability/p1_ticker, key = NONE, stacks = BEST(power), power = 1)
+CAPABILITY_TYPE(p1_ticker, CAP_P1_TICKER, /datum/capability/p1_ticker, key = NONE, stacks = BEST(power), power /*: num */ = 1)
 
 /datum/capability/p1_ticker
 
 /datum/capability/p1_ticker/entries()
 	return list(every(1 SECOND, then(CAP_PROC(tick))))
 
-/datum/capability/p1_ticker/proc/tick(datum/act/timer/A)
+/datum/capability/p1_ticker/proc/tick(datum/act/timer/A) as null
 	var/mob/living/simple_mob/e0_fixture/M = A.holder
 	M.p1_ticks++
 	M.p1_last_dt = A.dt
@@ -25,8 +25,8 @@ CAPABILITY_TYPE(p1_ticker, CAP_P1_TICKER, /datum/capability/p1_ticker, key = NON
 
 /mob/living/simple_mob/e0_fixture
 	var/p1_ticks = 0
-	var/p1_last_dt
-	var/p1_last_source
+	var/p1_last_dt //: num|null
+	var/p1_last_source //: /atom|null
 
 // ---- the purity guard ----
 
@@ -35,7 +35,7 @@ CAPABILITY_TYPE(p1_ticker, CAP_P1_TICKER, /datum/capability/p1_ticker, key = NON
 	name = "p1 impure"
 	var/touched = FALSE
 	var/locked = FALSE
-	var/steady = TRUE
+	var/steady = TRUE as num
 	var/runs = 0
 
 
@@ -44,18 +44,18 @@ CAPABILITIES(/obj/e0_fixture/p1_impure)
 	op("touches", menu(), needs(req(PROC_REF(writes_in_requirement))), then(PROC_REF(ran)))
 	op("clean", item(/obj/item/e2_key), when_proc(PROC_REF(reads_only)), then(PROC_REF(ran)))
 
-/obj/e0_fixture/p1_impure/proc/writes_in_condition(datum/act/A)
+/obj/e0_fixture/p1_impure/proc/writes_in_condition(datum/act/A) as num
 	set_touched(!touched) // ALLOW(handlers): a condition that writes, on purpose: the purity guard must report it
 	return TRUE
 
-/obj/e0_fixture/p1_impure/proc/writes_in_requirement(datum/act/A)
+/obj/e0_fixture/p1_impure/proc/writes_in_requirement(datum/act/A) as null
 	set_locked(!locked) // ALLOW(handlers): a requirement that writes, on purpose: the purity guard must report it
 	return null
 
-/obj/e0_fixture/p1_impure/proc/reads_only(datum/act/A)
+/obj/e0_fixture/p1_impure/proc/reads_only(datum/act/A) as num
 	return steady
 
-/obj/e0_fixture/p1_impure/proc/ran(datum/act/op/A)
+/obj/e0_fixture/p1_impure/proc/ran(datum/act/op/A) as num
 	runs++
 	return OP_OK
 
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/e0_fixture/p1_impure)
 CAPABILITIES(/obj/e0_fixture/p1_waiter)
 	op("press", hand(), needs(req_is(nameof(ready), because = MSG(p1/not_ready))), wait(5 SECONDS), then(PROC_REF(done)))
 
-/obj/e0_fixture/p1_waiter/proc/done(datum/act/op/A)
+/obj/e0_fixture/p1_waiter/proc/done(datum/act/op/A) as num
 	finished++
 	return OP_OK
 
@@ -86,27 +86,27 @@ CAPABILITIES(/obj/item/p1_telecube)
 	op("zap", hand(), cooldown(5 SECONDS), flash("p1"), says(MSG(p1/not_ready)), label("Zap"))
 	op("stash", item(/obj/item/e2_key), put_in("p1_slot"), menu())
 
-/obj/item/p1_telecube/proc/cooldown(...)
+/obj/item/p1_telecube/proc/cooldown(...) as null
 	captured++
 	return null
 
-/obj/item/p1_telecube/proc/flash(...)
+/obj/item/p1_telecube/proc/flash(...) as null
 	captured++
 	return null
 
-/obj/item/p1_telecube/proc/put_in(...)
+/obj/item/p1_telecube/proc/put_in(...) as null
 	captured++
 	return null
 
-/obj/item/p1_telecube/proc/menu(...)
+/obj/item/p1_telecube/proc/menu(...) as null
 	captured++
 	return null
 
-/obj/item/p1_telecube/proc/says(...)
+/obj/item/p1_telecube/proc/says(...) as null
 	captured++
 	return null
 
-/obj/item/p1_telecube/proc/label(...)
+/obj/item/p1_telecube/proc/label(...) as null
 	captured++
 	return null
 

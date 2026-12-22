@@ -1,7 +1,7 @@
 /// The fill overlay of a drip or feeder container: `state` of `icon` with the reagent colour added (the legacy icon add, built once per colour).
-DECLARE_SHARED_CACHE(reagent_fill_overlays, GLOBAL_PROC_REF(build_reagent_fill_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(reagent_fill_overlays, GLOBAL_PROC_REF(build_reagent_fill_overlay), SC_NEVER) //: list(text = /image)
 
-/proc/build_reagent_fill_overlay(icon, state, colour)
+/proc/build_reagent_fill_overlay(icon, state, colour as text) as /image
 	var/icon/filled = icon(icon, state)
 	if(colour)
 		filled += colour
@@ -21,10 +21,10 @@ DECLARE_SHARED_CACHE(reagent_fill_overlays, GLOBAL_PROC_REF(build_reagent_fill_o
 
 /// The fill overlay of the container (a "reagentN" state) and its reagent colour, or null for none: refresh_fill() writes them as the level moves.
 /obj/machinery/iv_drip/var/fill_state as text|null
-/obj/machinery/iv_drip/var/fill_color
+/obj/machinery/iv_drip/var/fill_color as text|null
 
 /// Writes the fill overlay the container's level and colour show.
-/obj/machinery/iv_drip/proc/refresh_fill()
+/obj/machinery/iv_drip/proc/refresh_fill() as null
 	var/datum/reagents/reagents = beaker?.reagents
 	if(!reagents?.total_volume)
 		set_fill_state(null)
@@ -67,11 +67,11 @@ CAPABILITIES(/obj/machinery/iv_drip)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). A drop onto a patient attaches them,
 /// then the native drop goes on.
-/obj/machinery/iv_drip/proc/drop_input(datum/act/input/A)
+/obj/machinery/iv_drip/proc/drop_input(datum/act/input/A) as text
 	drop_patient_with_actor(A.actor, A.over)
 	return INPUT_FALLTHROUGH
 
-/obj/machinery/iv_drip/proc/drop_patient_with_actor(mob/user, atom/over_object)
+/obj/machinery/iv_drip/proc/drop_patient_with_actor(mob/user, atom/over_object) as null
 	if(!isliving(user))
 		return
 
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/iv_drip)
 		refresh_fill()
 		return
 
-	if(in_range(src, user) && ishuman(over_object) && get_dist(over_object, src) <= 1)
+	if(in_range(src, user) && ishuman(over_object) && exterior_dist(over_object, src) <= 1)
 		act_message(user, src, others = "%U% attaches %T% to \the [over_object].")
 		rel_set(src, nameof(attached), over_object)
 		refresh_fill()
@@ -91,7 +91,7 @@ MSG_DEF_SELF(iv_drip/beaker, "there is already a reagent container loaded")
 MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 
 /// Old attackby.
-/obj/machinery/iv_drip/proc/iv_drip_interaction_item(datum/act/op/A)
+/obj/machinery/iv_drip/proc/iv_drip_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W, /obj/item/reagent_containers))
@@ -103,14 +103,14 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 	refresh_fill()
 	return OP_OK
 
-/obj/machinery/iv_drip/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/iv_drip/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	to_chat(user, span_notice("You start to dismantle the IV drip."))
 	return OP_OK
 
-/obj/machinery/iv_drip/proc/screwdriver_act_timed_done(datum/act/op/A)
+/obj/machinery/iv_drip/proc/screwdriver_act_timed_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You dismantle the IV drip."))
 	var/obj/item/stack/rods/rods = new(loc, 6)
@@ -119,11 +119,11 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 		rel_take(src, nameof(beaker))
 	replace_with(src, rods)
 
-/obj/machinery/iv_drip/proc/work_step(datum/act/timer/A)
+/obj/machinery/iv_drip/proc/work_step(datum/act/timer/A) as num
 	set background = 1
 	if(attached())
 
-		if(!(get_dist(src, attached()) <= 1 && isturf(attached().loc)))
+		if(!(exterior_dist(src, attached()) <= 1 && isturf(attached().loc)))
 			visible_message("The needle is ripped out of [attached()], doesn't that hurt?")
 			attached().injure(INJURY_CUT, 3, pick(BP_R_ARM, BP_L_ARM), src)
 			rel_clear(src, nameof(attached))
@@ -186,7 +186,7 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 					), "blood-donation:[handle_text(handle_of(beaker))]:[round(beaker.reagents.total_volume, 0.1)]", src, null, T)
 
 /// Old attack_hand: take the container off before the machinery gate; with none, the touch goes on.
-/obj/machinery/iv_drip/proc/iv_drip_interaction_hand(datum/act/op/A)
+/obj/machinery/iv_drip/proc/iv_drip_interaction_hand(datum/act/op/A) as num
 	if(!beaker)
 		return OP_DECLINE
 	beaker.forceMove(get_turf(src))
@@ -195,7 +195,7 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 	return OP_OK
 
 /// Old verb "Toggle Mode".
-/obj/machinery/iv_drip/proc/iv_drip_toggle_mode(datum/act/op/A)
+/obj/machinery/iv_drip/proc/iv_drip_toggle_mode(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.stat)
 		return
@@ -206,7 +206,7 @@ MSG_DEF_SELF(iv_drip/actor_type, "you can't do that")
 /obj/machinery/iv_drip/examine(mob/user)
 	. = ..()
 
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += "The IV drip is [mode ? "injecting" : "taking blood"]."
 
 		if(beaker)

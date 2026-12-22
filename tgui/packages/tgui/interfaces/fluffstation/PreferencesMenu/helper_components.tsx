@@ -1,23 +1,56 @@
-// Helper components for canvas-backed sprite rendering, ported from the deleted
-// bay_prefs/helper_components.tsx. Lets editors render colorized in-game icons over an
-// off-screen canvas (e.g. marking sprites tinted by user color, with a human silhouette
-// background for context). See BodyMarkingsEditor for a consumer.
-
+// Thumbnail rendering shares decoded sources and bounded work across editors.
 import {
   type PropsWithChildren,
   type ReactNode,
   useCallback,
   useEffect,
   useRef,
+  useMemo,
   useState,
 } from 'react';
+import { composeLayers } from './previewPaint';
 import { Button, ColorBox, ImageButton, Stack } from 'tgui-core/components';
 
 // In-memory cache of fetched HTMLImageElement promises, keyed by URL. Without
 // this, every render of a thumbnail picker re-fires the network fetch — the
 // hair/marking picker re-runs ColorizedImage on every poll. Sharing the promise
 // also de-duplicates concurrent fetches for the same URL.
-const imageCache = new Map<string, Promise<HTMLImageElement>>();
+// Per-document LRU. Include decoded pixel storage and the source key in the
+// charge. Evicting a pending fetch must not let its completion replace a retry.
+export class PreviewCache<T> {
+  private entries = new Map<string, { value: T; bytes: number }>();
+  private used = 0;
+  constructor(private readonly limit: number) {}
+  get(key: string) {
+    const entry = this.entries.get(key);
+    if (!entry) return;
+    this.entries.delete(key);
+    this.entries.set(key, entry);
+    return entry.value;
+  }
+  delete(key: string) {
+    const old = this.entries.get(key);
+    if (old) {
+      this.used -= old.bytes;
+      this.entries.delete(key);
+    }
+  }
+  set(key: string, value: T, weight: number) {
+    this.delete(key);
+    const bytes = 128 + key.length * 2 + weight;
+    if (bytes > this.limit) return;
+    while (this.used + bytes > this.limit) {
+      const first = this.entries.keys().next();
+      if (first.done) break;
+      this.delete(first.value);
+    }
+    this.entries.set(key, { value, bytes });
+    this.used += bytes;
+  }
+}
+const imageCache = new PreviewCache<Promise<HTMLImageElement>>(
+  16 * 1024 * 1024,
+);
 
 export const getImage = (url: string): Promise<HTMLImageElement> => {
   const cached = imageCache.get(url);
@@ -26,12 +59,25 @@ export const getImage = (url: string): Promise<HTMLImageElement> => {
     const image = new Image();
     image.onload = () => resolve(image);
     image.onerror = (event) => {
-      imageCache.delete(url);
+      if (imageCache.get(url) === promise) imageCache.delete(url);
       reject(event);
     };
     image.src = url;
   });
-  imageCache.set(url, promise);
+  imageCache.set(url, promise, 4096);
+  void promise.then(
+    (image) => {
+      if (imageCache.get(url) === promise)
+        imageCache.set(
+          url,
+          promise,
+          4 * image.naturalWidth * image.naturalHeight,
+        );
+    },
+    () => {
+      if (imageCache.get(url) === promise) imageCache.delete(url);
+    },
+  );
   return promise;
 };
 
@@ -43,7 +89,11 @@ export const preloadImage = (url: string): void => {
 /// Cache of finished CanvasBackedImage data: URLs by render key. Lets the
 /// picker re-mount without re-running the OffscreenCanvas pipeline for sprites
 /// we've already drawn this session.
-const bitmapCache = new Map<string, string>();
+const bitmapCache = new PreviewCache<string>(8 * 1024 * 1024);
+const pendingPaints = new Map<
+  string,
+  { listeners: number; result: Promise<string> }
+>();
 
 /// Runs at most `limit` tasks at once, the rest in arrival order: a picker's sprites must not all hit the client's
 /// resource server and the canvas pipeline in the same frame.
@@ -98,7 +148,7 @@ export const CanvasBackedImage = (props: {
   render: (
     canvas: OffscreenCanvas,
     ctx: OffscreenCanvasRenderingContext2D,
-  ) => Promise<void>;
+  ) => Promise<void | boolean>;
   size?: number;
   cacheKey?: string;
 }) => {
@@ -110,55 +160,54 @@ export const CanvasBackedImage = (props: {
 
   useEffect(() => {
     setFailed(false);
-    // Fast path: cached value already populated, no need to re-render.
-    if (props.cacheKey && bitmapCache.has(props.cacheKey)) {
-      setBitmap(bitmapCache.get(props.cacheKey) ?? '');
+    const key = props.cacheKey;
+    const hit = key && bitmapCache.get(key);
+    if (hit) {
+      setBitmap(hit);
       return;
     }
-    // A cached first paint never installed the visibility observer. If a
-    // local color edit changes that cache key, this is already a visible image.
     if (!near && !bitmap) return;
-    if (typeof OffscreenCanvas === 'undefined') {
-      setFailed(true);
-      return;
-    }
-    const offscreenCanvas = new OffscreenCanvas(size, size);
-    const ctx = offscreenCanvas.getContext('2d');
-    if (!ctx) {
-      setFailed(true);
-      return;
-    }
-
     let active = true;
-    let url = '';
-
-    (async () => {
-      // Queued long enough to have scrolled away or closed: skip the work.
-      const blob = await renderLimit(async () => {
-        if (!active) return null;
-        await props.render(offscreenCanvas, ctx);
-        return offscreenCanvas.convertToBlob();
+    let job = key ? pendingPaints.get(key) : undefined;
+    if (!job) {
+      const entry = { listeners: 1, result: Promise.resolve('') };
+      entry.result = renderLimit(async () => {
+        if (!entry.listeners) return '';
+        const canvas = new OffscreenCanvas(size, size);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('Canvas unavailable');
+        const complete = await props.render(canvas, ctx);
+        if (!entry.listeners) return '';
+        const blob = await canvas.convertToBlob();
+        const url = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+        if (key && complete !== false && entry.listeners)
+          bitmapCache.set(key, url, 2 * url.length);
+        return url;
+      }).finally(() => {
+        if (key && pendingPaints.get(key) === entry) pendingPaints.delete(key);
       });
-      if (!active || !blob) return;
-      // Use FileReader to get a data: URL — survives unmount/remount where
-      // ObjectURL would be revoked. Slightly larger but cacheable.
-      const reader = new FileReader();
-      reader.onload = () => {
-        if (!active) return;
-        url = reader.result as string;
-        if (props.cacheKey) bitmapCache.set(props.cacheKey, url);
-        setBitmap(url);
-      };
-      reader.onerror = () => {
+      job = entry;
+      if (key) pendingPaints.set(key, job);
+    } else job.listeners++;
+    const subscribed = job;
+    subscribed.result.then(
+      (url) => {
+        if (active && url) setBitmap(url);
+      },
+      () => {
         if (active) setFailed(true);
-      };
-      reader.readAsDataURL(blob);
-    })().catch(() => {
-      if (active) setFailed(true);
-    });
-
+      },
+    );
     return () => {
       active = false;
+      subscribed.listeners--;
+      if (!subscribed.listeners && key && pendingPaints.get(key) === subscribed)
+        pendingPaints.delete(key);
     };
   }, [props.render, size, props.cacheKey, near]);
 
@@ -245,7 +294,17 @@ export const ColorizedImage = (props: {
 
   // Stable cache key so repeated renders + remounts (e.g. switching tabs back
   // to the hair picker) reuse the previously-drawn data URL.
-  const cacheKey = `${!!preRender}|${!!postRender}|${iconRef}|${iconState}|${color ?? ''}|${dir ?? ''}|${size ?? 64}`;
+  const cacheKey =
+    preRender || postRender
+      ? undefined
+      : JSON.stringify(['icon', iconRef, iconState, color, dir, size ?? 64]);
+  if (!preRender && !postRender && (!dir || dir === '2'))
+    return (
+      <LayeredImage
+        layers={[{ icon: iconRef, icon_state: iconState, color }]}
+        size={size}
+      />
+    );
   return <CanvasBackedImage render={render} size={size} cacheKey={cacheKey} />;
 };
 
@@ -294,7 +353,7 @@ export const HairGradientImage = (props: {
     <CanvasBackedImage
       render={render}
       size={size}
-      cacheKey={`gradient|${hairRef}|${hairState}|${gradientState}|${size ?? 64}`}
+      cacheKey={`gradient|${hairRef}|${hairState}|${gradientRef}|${gradientState}|${size ?? 64}`}
     />
   );
 };
@@ -340,15 +399,14 @@ export const LayeredImage = (props: {
   size?: number;
 }) => {
   const { layers, size } = props;
-  const key = layers
-    .map((l) => `${l.icon}|${l.icon_state}|${l.color ?? ''}|${l.blend ?? ''}`)
-    .join(';');
+  const key = JSON.stringify(layers);
+  const recipe = useMemo<ImageLayer[]>(() => JSON.parse(key), [key]);
   const render = useCallback(
     async (canvas: OffscreenCanvas, ctx: OffscreenCanvasRenderingContext2D) => {
       ctx.imageSmoothingEnabled = false;
       const px = canvas.width;
       const images = await Promise.all(
-        layers.map((l) =>
+        recipe.map((l) =>
           getImage(`${l.icon}?state=${l.icon_state}&dir=2&frame=1`).catch(
             () => null,
           ),
@@ -356,28 +414,11 @@ export const LayeredImage = (props: {
       );
       if (!images.some(Boolean)) throw new Error('No sprite layer loaded');
       const placements = layerPlacements(px, images);
-      images.forEach((image, index) => {
-        const place = placements[index];
-        if (!image || !place) return;
-        const { x, y, w, h } = place;
-        const layer = new OffscreenCanvas(px, px);
-        const lctx = layer.getContext('2d');
-        if (!lctx) return;
-        lctx.imageSmoothingEnabled = false;
-        lctx.drawImage(image, x, y, w, h);
-        const color = layers[index].color;
-        if (color) {
-          lctx.globalCompositeOperation =
-            layers[index].blend === 'add' ? 'lighter' : 'multiply';
-          lctx.fillStyle = color;
-          lctx.fillRect(0, 0, px, px);
-          lctx.globalCompositeOperation = 'destination-in';
-          lctx.drawImage(image, x, y, w, h);
-        }
-        ctx.drawImage(layer, 0, 0);
-      });
+      const complete = images.every(Boolean);
+      await composeLayers(ctx, px, images, placements, recipe);
+      return complete;
     },
-    [layers],
+    [recipe],
   );
   return (
     <CanvasBackedImage

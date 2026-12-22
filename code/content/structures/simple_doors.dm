@@ -27,10 +27,10 @@
 
 
 /// Heat behaviour rule: a flammable material door burns.
-/obj/structure/simple_door/proc/rule_burn(datum/rule/rule)
+/obj/structure/simple_door/proc/rule_burn(datum/rule/rule) as null
 	TemperatureAct(get_temperature())
 
-/obj/structure/simple_door/proc/TemperatureAct(temperature)
+/obj/structure/simple_door/proc/TemperatureAct(temperature as num) as null
 	var/burnt = material.combustion_effect(get_turf(src),temperature, 0.3)
 	if(burnt > 0)
 		take_damage(burnt * 10, BURN, FIRE, FALSE)
@@ -39,12 +39,12 @@
 /obj/structure/simple_door/var/material_name = MAT_STEEL as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A door of no known material is not made.
-/obj/structure/simple_door/proc/make_of(material_key)
+/obj/structure/simple_door/proc/make_of(material_key) as null
 	apply_material(material_key)
 	if(!material)
 		spent(src)
 
-/obj/structure/simple_door/proc/apply_material(material_name)
+/obj/structure/simple_door/proc/apply_material(material_name) as null
 	if(!material_name)
 		set_material_name(MAT_STEEL)
 	set_material(get_material_by_name(material_name))
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/structure/simple_door)
 	param(nameof(material_name), pos = 1, apply = PROC_REF(make_of))
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/simple_door/proc/bumped_into(datum/act/A)
+/obj/structure/simple_door/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/user = N.bumper
 	if(!state)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/structure/simple_door)
 	return
 
 /// A hand (or a cyborg beside it) opens or shuts it.
-/obj/structure/simple_door/proc/interaction_hand(datum/act/op/A)
+/obj/structure/simple_door/proc/interaction_hand(datum/act/op/A) as num
 	TryToSwitchState(A.actor)
 	return OP_OK
 
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/structure/simple_door)
 		return !opacity
 	return !density
 
-/obj/structure/simple_door/proc/TryToSwitchState(atom/user)
+/obj/structure/simple_door/proc/TryToSwitchState(atom/user) as null
 	if(isSwitchingStates) return
 	if(ismob(user))
 		var/mob/M = user
@@ -119,39 +119,39 @@ CAPABILITIES(/obj/structure/simple_door)
 	else if(istype(user, /obj/mecha))
 		SwitchState()
 
-/obj/structure/simple_door/proc/SwitchState()
+/obj/structure/simple_door/proc/SwitchState() as null
 	if(state)
 		Close()
 	else
 		Open()
 
-/obj/structure/simple_door/proc/Open()
+/obj/structure/simple_door/proc/Open() as null
 	isSwitchingStates = 1
 	playsound(src, material.dooropen_noise, 100, 1)
 	flick("[material.door_icon_base]opening",src)
 	after(src, 1 SECOND, PROC_REF(open_finish))
 
-/obj/structure/simple_door/proc/open_finish()
+/obj/structure/simple_door/proc/open_finish() as null
 	set_density(FALSE)
 	set_opacity(0)
 	set_state(1)
 	isSwitchingStates = 0
 	update_nearby_tiles()
 
-/obj/structure/simple_door/proc/Close()
+/obj/structure/simple_door/proc/Close() as null
 	isSwitchingStates = 1
 	playsound(src, material.dooropen_noise, 100, 1)
 	flick("[material.door_icon_base]closing",src)
 	after(src, 1 SECOND, PROC_REF(close_finish))
 
-/obj/structure/simple_door/proc/close_finish()
+/obj/structure/simple_door/proc/close_finish() as null
 	set_density(TRUE)
 	set_opacity(1)
 	set_state(0)
 	isSwitchingStates = 0
 	update_nearby_tiles()
 
-/obj/structure/simple_door/proc/appearance_base()
+/obj/structure/simple_door/proc/appearance_base() as text
 	return material.door_icon_base
 
 /// The look (the draw sweep: from its template).
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/structure/simple_door)
 	..()
 	look.state("[appearance_base()][state ? "open" : ""]")
 
-/obj/structure/simple_door/proc/interaction_item(datum/act/op/A)
+/obj/structure/simple_door/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -193,19 +193,19 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 /datum/msg/simple_door/digging
 	chat_type = MESSAGE_TYPE_WARNING
 
-/obj/structure/simple_door/proc/is_breakable(datum/act/op/A)
+/obj/structure/simple_door/proc/is_breakable(datum/act/op/A) /*returns: path*/
 	return (breakable) ? null : MSG(req_failed)
 
 /// Digging takes as long as the pick is slow and the door is sound.
-/obj/structure/simple_door/proc/dig_time(datum/act/op/A)
+/obj/structure/simple_door/proc/dig_time(datum/act/op/A) as num
 	var/obj/item/pickaxe/digTool = A.held
 	return digTool.digspeed * get_integrity() / 10
 
-/obj/structure/simple_door/proc/dug(datum/act/op/A)
+/obj/structure/simple_door/proc/dug(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_danger("%U% finished digging %T%!"), chat_type = MESSAGE_TYPE_WARNING)
 	Dismantle()
 
-/obj/structure/simple_door/proc/welder_used(datum/act/op/A)
+/obj/structure/simple_door/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!breakable)
@@ -216,7 +216,7 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 	return OP_OK
 
 /// Projectile adapter: a door soaks most of a round.
-/obj/structure/simple_door/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/simple_door/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return receive_projectile(P, def_zone, 0.1)
 
 /obj/structure/simple_door/smashed_by(datum/act/hit/generic/A)
@@ -234,14 +234,14 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 	receive_generic_attack(user, damage)
 	return OP_OK
 
-/obj/structure/simple_door/proc/Dismantle(devastated = 0)
+/obj/structure/simple_door/proc/Dismantle(devastated = 0 as num) as null
 	deconstruct(!devastated)
 
-/obj/structure/simple_door/handle_deconstruct(disassembled = TRUE)
+/obj/structure/simple_door/handle_deconstruct(disassembled = TRUE as num)
 	material.place_dismantled_product(get_turf(src))
 	visible_message(span_danger("The [src] is destroyed!"))
 
-/obj/structure/simple_door/proc/radiate_step(datum/act/A)
+/obj/structure/simple_door/proc/radiate_step(datum/act/A) as null
 	// A material's radioactivity is a trait; query the helper.
 	var/rad = material_radioactivity(material)
 	if(!rad)
@@ -278,10 +278,10 @@ MSG_DEF(simple_door/digging, null, span_danger("%U% starts digging %T%!"))
 CAPABILITIES(/obj/structure/simple_door/uranium)
 	every(2 SECONDS, then(PROC_REF(uranium_door_step)), when = STAT_RELEVANCE)
 
-/obj/structure/simple_door/uranium/proc/uranium_door_step(datum/act/timer/A)
+/obj/structure/simple_door/uranium/proc/uranium_door_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/structure/simple_door/uranium/proc/radiate()
+/obj/structure/simple_door/uranium/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -370,7 +370,7 @@ CAPABILITIES(/obj/structure/simple_door/resin)
 	op("tear", hand(), label("Tear at"), stance(I_HURT), then(PROC_REF(interaction_resin_tear)))
 
 /// A Hulk destroys it, a xenomorph melts through it, or it opens as usual.
-/obj/structure/simple_door/resin/proc/interaction_resin_hand(datum/act/op/A)
+/obj/structure/simple_door/resin/proc/interaction_resin_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if (HULK in user.mutations)
@@ -381,7 +381,7 @@ CAPABILITIES(/obj/structure/simple_door/resin)
 	return OP_OK
 
 /// Combat mode: a carbon tears at the resin, or a xenomorph melts it; a Hulk or anyone else gets the ordinary use.
-/obj/structure/simple_door/resin/proc/interaction_resin_tear(datum/act/op/A)
+/obj/structure/simple_door/resin/proc/interaction_resin_tear(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if((HULK in user.mutations) || !istype(user, /mob/living/carbon))
 		return interaction_resin_hand(A)

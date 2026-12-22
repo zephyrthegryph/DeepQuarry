@@ -26,9 +26,16 @@
 //!
 //! Slopes are exact rationals, so the result depends only on the layer and
 //! the inputs.
+//!
+//! Across a seam (a published connection near the viewer, [`Grid::has_ports_near`]) the square is a
+//! [`SeamWindow`]: each offset is the real cell it stands for through the grid's links, possibly on another
+//! level, its opacity read from that cell, and the cells seen are reported as those real cells (each once).
+//! An offset the window cannot resolve blocks and is never reported. With no connection near, the walk reads
+//! plain coordinates exactly as before.
 #[cfg(test)]
 use crate::grid::Dir;
 use crate::grid::{BlockKind, Grid};
+use super::window::SeamWindow;
 
 /// A slope `num / den` (`den > 0`), compared exactly.
 #[derive(Clone, Copy)]
@@ -46,6 +53,8 @@ impl Slope {
 // The six face bits leave space for visibility in the same byte.
 const SEEN: u8 = 0x80;
 const FULL: u8 = 0b1111;
+/// An offset a seam window could not resolve: it blocks and is never reported.
+const UNKNOWN: u8 = 0x40;
 
 #[derive(Default)]
 struct Window {
@@ -55,6 +64,9 @@ struct Window {
     width: i64,
     height: i64,
     cells: Vec<u8>,
+    /// Set while a walk reads its square through the grid's links.
+    seam: Option<SeamWindow>,
+    seam_on: bool,
 }
 
 impl Window {
@@ -166,7 +178,7 @@ pub fn keyed_view(
     range: u32,
     margin: &str,
 ) -> Option<(String, Vec<u32>)> {
-    ViewScratch::default().keyed_view(grid, kind, center, range, margin, |_, _| {})
+    ViewScratch::default().keyed_view(grid, kind, center, range, margin, |_, _, _| {})
 }
 
 /// The cells `center` sees within `range` on its own z-level, the centre
@@ -182,17 +194,20 @@ pub fn view(grid: &Grid, kind: BlockKind, center: u32, range: u32) -> Vec<u32> {
 pub struct ViewScratch {
     window: Window,
     blocked: String,
+    seam_offsets: String,
 }
 
 impl ViewScratch {
     /// [`view`] with reusable storage.
     #[must_use]
     pub fn view(&mut self, grid: &Grid, kind: BlockKind, center: u32, range: u32) -> Vec<u32> {
-        self.window.walk(grid, kind, center, range, |_, _, _| {})
+        self.window.walk(grid, kind, center, range, |_, _, _, _| {})
     }
 
-    /// [`keyed_view`] with each visible offset also passed to `visit` in output order.
-    /// The corner layer uses those same offsets to index the light's reach.
+    /// [`keyed_view`] with each visible offset and its real cell also passed to `visit` in output order.
+    /// The corner layer uses those same offsets to index the light's reach. Across a seam the key has a fourth
+    /// section, the offset of every cell reported in output order (`"margin|offsets|blocked|dx,dy,..."`), so DM
+    /// can place each real cell in the light's window; a key with no seam near is exactly as before.
     pub fn keyed_view(
         &mut self,
         grid: &Grid,
@@ -200,9 +215,10 @@ impl ViewScratch {
         center: u32,
         range: u32,
         margin: &str,
-        mut visit: impl FnMut(i32, i32),
+        mut visit: impl FnMut(i32, i32, u32),
     ) -> Option<(String, Vec<u32>)> {
         self.blocked.clear();
+        self.seam_offsets.clear();
         // Most light footprints fit single-digit coordinates (four bytes per pair
         // before signs). Limit the reservation for large or heavily occluded views.
         let side = range.min(8) as usize * 2 + 1;
@@ -210,8 +226,15 @@ impl ViewScratch {
         key.push_str(margin);
         key.push('|');
         let prefix = key.len();
-        let cells = self.window.walk(grid, kind, center, range, |dx, dy, wall| {
-            visit(dx as i32, dy as i32);
+        let seam_offsets = &mut self.seam_offsets;
+        let cells = self.window.walk(grid, kind, center, range, |dx, dy, wall, cell| {
+            visit(dx as i32, dy as i32, cell);
+            if !seam_offsets.is_empty() {
+                seam_offsets.push(',');
+            }
+            coordinate(seam_offsets, dx);
+            seam_offsets.push(',');
+            coordinate(seam_offsets, dy);
             let (text, start) = if wall {
                 (&mut self.blocked, 0)
             } else {
@@ -229,7 +252,17 @@ impl ViewScratch {
         }
         key.push('|');
         key.push_str(&self.blocked);
+        if self.window.seam_on {
+            key.push('|');
+            key.push_str(&self.seam_offsets);
+        }
         Some((key, cells))
+    }
+
+    /// Whether the last walk read its square through a seam window.
+    #[must_use]
+    pub const fn crossed_seam(&self) -> bool {
+        self.window.seam_on
     }
 }
 
@@ -253,12 +286,19 @@ impl Window {
         kind: BlockKind,
         center: u32,
         range: u32,
-        mut visit: impl FnMut(i64, i64, bool),
+        visit: impl FnMut(i64, i64, bool, u32),
     ) -> Vec<u32> {
         let dims = grid.dims();
         let Some((cx, cy, _)) = dims.coords(center) else {
+            self.seam_on = false;
             return Vec::new();
         };
+        // A window wider than the map holds nothing a narrower one would not reach through a seam's plane.
+        let seam_range = range.min(dims.max_x().max(dims.max_y()));
+        self.seam_on = grid.has_ports_near(center, seam_range);
+        if self.seam_on {
+            return self.walk_seam(grid, kind, center, seam_range, visit);
+        }
         let (cx, cy, r) = (i64::from(cx), i64::from(cy), i64::from(range));
         let stride = i64::from(dims.max_x());
         self.left = (-cx).max(-r);
@@ -277,6 +317,12 @@ impl Window {
             }
         }
         self.reveal(0, 0);
+        self.collect(center, visit, |dx, dy| (i64::from(center) + dy * stride + dx) as u32)
+    }
+
+    /// Casts the filled window and reports what it saw: the centre first, then window order; `cell_at` names
+    /// the real cell of an offset.
+    fn collect(&mut self, center: u32, mut visit: impl FnMut(i64, i64, bool, u32), cell_at: impl Fn(i64, i64) -> u32) -> Vec<u32> {
         for q in 0..4 {
             cast(
                 self,
@@ -286,16 +332,14 @@ impl Window {
                 Slope { num: 1, den: 1 },
             );
         }
-
         let mut out = Vec::with_capacity(self.cells.len().min(1024));
         out.push(center);
-        visit(0, 0, self.cells[self.idx(0, 0).unwrap()] & !SEEN == FULL);
+        visit(0, 0, self.cells[self.idx(0, 0).unwrap()] & !SEEN == FULL, center);
         for (y, row) in self.cells.chunks_exact(self.width as usize).enumerate() {
             let dy = self.bottom + y as i64;
-            let base = i64::from(center) + dy * stride;
             for (x, &flags) in row.iter().enumerate() {
                 let dx = self.left + x as i64;
-                if flags == 0 || (dx, dy) == (0, 0) {
+                if flags == 0 || flags & UNKNOWN != 0 || (dx, dy) == (0, 0) {
                     continue;
                 }
                 // A wall beside a seen floor shows its face. Do not propagate this
@@ -307,10 +351,35 @@ impl Window {
                 {
                     continue;
                 }
-                out.push((base + dx) as u32);
-                visit(dx, dy, flags & !SEEN == FULL);
+                let cell = cell_at(dx, dy);
+                out.push(cell);
+                visit(dx, dy, flags & !SEEN == FULL, cell);
             }
         }
+        out
+    }
+
+    /// [`Window::walk`] through a seam window: the full square, each offset read from the cell it resolves to,
+    /// an unresolved offset blocking.
+    fn walk_seam(&mut self, grid: &Grid, kind: BlockKind, center: u32, range: u32, visit: impl FnMut(i64, i64, bool, u32)) -> Vec<u32> {
+        let mut seam = self.seam.take().unwrap_or_default();
+        seam.build(grid, center, range);
+        let r = i64::from(range);
+        self.left = -r;
+        self.bottom = -r;
+        self.width = 2 * r + 1;
+        self.height = 2 * r + 1;
+        self.r = r;
+        self.cells.clear();
+        self.cells.reserve((self.width * self.height) as usize);
+        for dy in -r..=r {
+            for dx in -r..=r {
+                self.cells.push(seam.at(dx, dy).map_or(UNKNOWN, |c| grid.blocked(kind, c).0));
+            }
+        }
+        self.reveal(0, 0);
+        let out = self.collect(center, visit, |dx, dy| seam.at(dx, dy).expect("a reported offset is resolved"));
+        self.seam = Some(seam);
         out
     }
 }
@@ -401,14 +470,14 @@ mod tests {
         for mask in [Dir::NONE, Dir(FULL), Dir::EAST, Dir::NONE] {
             g.set_blocked(kind, door, mask);
             let (key, cells) = scratch
-                .keyed_view(&g, kind, c, 4, "3.5", |_, _| {})
+                .keyed_view(&g, kind, c, 4, "3.5", |_, _, _| {})
                 .unwrap();
             assert_eq!(cells.contains(&behind), mask.is_empty());
             assert_eq!(Some(key), key_of(&g, kind, c, &cells, "3.5"));
             assert_eq!(scratch.view(&g, kind, c, 0), vec![c]);
             assert!(
                 scratch
-                    .keyed_view(&g, kind, 90, 12, "", |_, _| panic!())
+                    .keyed_view(&g, kind, 90, 12, "", |_, _, _| panic!())
                     .is_none()
             );
             let other = c + dims.layer_len();
@@ -462,7 +531,7 @@ mod tests {
             for r in [0, 1, 3, 7, 15] {
                 let mut reach = Vec::new();
                 let (key, cells) = scratch
-                    .keyed_view(&g, kind, c, r, "9", |dx, dy| {
+                    .keyed_view(&g, kind, c, r, "9", |dx, dy, _| {
                         reach.push((dx, dy));
                     })
                     .unwrap();
@@ -487,9 +556,20 @@ mod tests {
     fn bench_light_views() {
         use std::hint::black_box;
         use std::time::Instant;
-        let g = scattered(64, 23, 130);
         let kind = BlockKind::Opacity;
         let mut scratch = ViewScratch::default();
+        // A grid with a seam connection on another level (no light's square touches it): the cost of the check alone.
+        let mut far = Grid::new(GridDims::new(64, 64, 2).unwrap());
+        let base = scattered(64, 23, 130);
+        for c in 0..4096 {
+            far.set_blocked(kind, c, base.blocked(kind, c));
+        }
+        let links: Vec<crate::grid::FaceLink> = (0..64)
+            .map(|y| crate::grid::FaceLink::aligned(4096 + y * 64 + 10, crate::grid::Face::East, Some(4096 + y * 64 + 40)))
+            .collect();
+        far.set_connection(1, &links, false).unwrap();
+        for (label, g) in [("none", base), ("elsewhere", far)] {
+        eprintln!("seams {label}:");
         for r in [3, 7, 12] {
             for fused in [false, true] {
                 let start = Instant::now();
@@ -499,7 +579,7 @@ mod tests {
                     let mut reach = Vec::new();
                     let (key, cells) = if fused {
                         scratch
-                            .keyed_view(&g, kind, c, r, "4", |x, y| reach.push((x, y)))
+                            .keyed_view(&g, kind, c, r, "4", |x, y, _| reach.push((x, y)))
                             .unwrap()
                     } else {
                         let cells = view(&g, kind, c, r);
@@ -519,6 +599,37 @@ mod tests {
                     start.elapsed()
                 );
             }
+        }
+        }
+        // A light beside a seam, every query: the seam window's cost.
+        let (g, dims) = {
+            let dims = GridDims::new(64, 64, 2).unwrap();
+            let mut g = Grid::new(dims);
+            let base = scattered(64, 23, 130);
+            for c in 0..4096 {
+                g.set_blocked(kind, c, base.blocked(kind, c));
+                g.set_blocked(kind, c + 4096, base.blocked(kind, c));
+            }
+            let links: Vec<crate::grid::FaceLink> = (0..64)
+                .map(|y| crate::grid::FaceLink {
+                    near: crate::grid::Endpoint { cell: y * 64, face: crate::grid::Face::West, generation: 0 },
+                    far: Some(crate::grid::Endpoint { cell: 4096 + y * 64 + 63, face: crate::grid::Face::East, generation: 0 }),
+                })
+                .collect();
+            g.set_connection(1, &links, false).unwrap();
+            (g, dims)
+        };
+        for r in [3, 7, 12] {
+            let start = Instant::now();
+            let mut count = 0;
+            for i in 0..16384u32 {
+                let c = dims.index(i % 8, (i / 8) % 64, 0).unwrap();
+                let mut reach = Vec::new();
+                let (key, cells) = scratch.keyed_view(&g, kind, c, r, "4", |x, y, _| reach.push((x, y))).unwrap();
+                count += cells.len();
+                black_box((key, cells, reach));
+            }
+            eprintln!("light views beside a seam range={r} cells={count} elapsed={:?}", start.elapsed());
         }
     }
 
@@ -702,5 +813,98 @@ mod tests {
             key.starts_with("64|0,0"),
             "the margin, then the centre first: {key}"
         );
+    }
+
+    /// The same scattered 17x17 scene built once on one level, and cut in two along x = 8 with the west part
+    /// moved onto level 1 at another place and joined back by a seam connection (the continuous exterior's page
+    /// seam): every view from every floor reports the same cells, under the translation.
+    #[test]
+    fn a_view_across_a_seam_is_the_view_on_one_level_translated() {
+        use crate::grid::{Endpoint, Face, FaceLink};
+        let n = 17u32;
+        let plain = scattered(n, 4242, 230);
+        let dims = GridDims::new(40, 30, 2).unwrap();
+        let mut split = Grid::new(dims);
+        // East part (x >= 8) at (x + 20, y + 5) on level 0; west part (x < 8) at (x + 3, y + 9) on level 1.
+        let place = |x: u32, y: u32| if x >= 8 { dims.index(x + 20, y + 5, 0).unwrap() } else { dims.index(x + 3, y + 9, 1).unwrap() };
+        for y in 0..n {
+            for x in 0..n {
+                let mask = plain.blocked(BlockKind::Opacity, at(&plain, x, y));
+                split.set_blocked(BlockKind::Opacity, place(x, y), mask);
+            }
+        }
+        // The cells around each part on its own level are opaque storage junk: the seam must hide them.
+        for y in 0..30 {
+            for x in 0..40 {
+                for z in 0..2 {
+                    let c = dims.index(x, y, z).unwrap();
+                    let inside = (0..n).any(|py| (0..n).any(|px| place(px, py) == c));
+                    if !inside {
+                        split.set_blocked(BlockKind::Opacity, c, Dir::ALL);
+                    }
+                }
+            }
+        }
+        let links: Vec<FaceLink> = (0..n)
+            .map(|y| FaceLink {
+                near: Endpoint { cell: place(8, y), face: Face::West, generation: 0 },
+                far: Some(Endpoint { cell: place(7, y), face: Face::East, generation: 0 }),
+            })
+            .collect();
+        split.set_connection(5, &links, false).unwrap();
+        let back: std::collections::HashMap<u32, u32> =
+            (0..n).flat_map(|y| (0..n).map(move |x| (x, y))).map(|(x, y)| (place(x, y), at(&plain, x, y))).collect();
+        let mut scratch = ViewScratch::default();
+        let mut crossed = 0;
+        for y in 0..n {
+            for x in 0..n {
+                if blocks(&plain, at(&plain, x, y)) {
+                    continue;
+                }
+                for r in [3u32, 6] {
+                    let expected: HashSet<u32> = view(&plain, BlockKind::Opacity, at(&plain, x, y), r).into_iter().collect();
+                    let got = scratch.view(&split, BlockKind::Opacity, place(x, y), r);
+                    crossed += usize::from(scratch.crossed_seam());
+                    let mapped: HashSet<u32> = got.iter().filter_map(|c| back.get(c).copied()).collect();
+                    // Past the scene the plain view has the map's edge and the split one storage walls: only their faces show.
+                    assert!(
+                        got.iter().filter(|c| !back.contains_key(c)).all(|&c| split.blocked(BlockKind::Opacity, c) == Dir::ALL),
+                        "({x},{y}) r {r}: nothing but wall faces outside the scene"
+                    );
+                    assert_eq!(mapped, expected, "({x},{y}) r {r}");
+                    let (key, cells) = scratch.keyed_view(&split, BlockKind::Opacity, place(x, y), r, "1", |_, _, _| {}).unwrap();
+                    assert_eq!(cells, got);
+                    assert_eq!(key.matches('|').count(), if scratch.crossed_seam() { 3 } else { 2 });
+                }
+            }
+        }
+        assert!(crossed > 0, "some views crossed the seam");
+    }
+
+    #[test]
+    fn a_seam_window_reports_each_real_cell_once_with_its_offset() {
+        use crate::grid::{Endpoint, Face, FaceLink};
+        let dims = GridDims::new(10, 10, 2).unwrap();
+        let mut g = Grid::new(dims);
+        let links: Vec<FaceLink> = (0..10)
+            .map(|y| FaceLink {
+                near: Endpoint { cell: dims.index(0, y, 0).unwrap(), face: Face::West, generation: 0 },
+                far: Some(Endpoint { cell: dims.index(9, y, 1).unwrap(), face: Face::East, generation: 0 }),
+            })
+            .collect();
+        g.set_connection(1, &links, false).unwrap();
+        let mut scratch = ViewScratch::default();
+        let mut seen = Vec::new();
+        let (key, cells) = scratch
+            .keyed_view(&g, BlockKind::Opacity, dims.index(1, 5, 0).unwrap(), 2, "0", |dx, dy, c| seen.push((dx, dy, c)))
+            .unwrap();
+        assert_eq!(cells.len(), 25);
+        assert_eq!(cells.iter().collect::<HashSet<_>>().len(), 25);
+        assert!(seen.contains(&(-2, 0, dims.index(9, 5, 1).unwrap())));
+        let section = key.rsplit('|').next().unwrap();
+        let pairs: Vec<i32> = section.split(',').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(pairs.len(), 50);
+        let listed: Vec<(i32, i32)> = pairs.chunks(2).map(|p| (p[0], p[1])).collect();
+        assert_eq!(listed, seen.iter().map(|&(x, y, _)| (x, y)).collect::<Vec<_>>());
     }
 }

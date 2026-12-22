@@ -8,13 +8,13 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The prototype of a reagent id.
-/datum/unit_test/proc/_set_a_reagent(reagent_id)
+/datum/unit_test/proc/_set_a_reagent(reagent_id as text) as /datum/reagent
 	var/datum/reagent/R = SSchemistry.ready().chemical_reagents[reagent_id]
 	TEST_ASSERT_NOTNULL(R, "[reagent_id] is a registered reagent")
 	return R
 
 /// Does the reagent prototype provide the treatment tag?
-/datum/unit_test/proc/_set_a_tags(datum/reagent/R, list/tags)
+/datum/unit_test/proc/_set_a_tags(datum/reagent/R, list/tags /*: list(text) */) as null
 	for(var/tag in tags)
 		TEST_ASSERT(R.treatment_tags?[tag] > 0, "[R.id] provides [tag]")
 

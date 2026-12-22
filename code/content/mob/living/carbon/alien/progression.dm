@@ -1,4 +1,4 @@
-/mob/living/carbon/alien/proc/evolve()
+/mob/living/carbon/alien/proc/evolve() as null
 
 	set name = "Evolve"
 	set desc = "Evolve into your adult form."
@@ -24,7 +24,7 @@
 	if(new_species)
 		evolve_into(new_species)
 
-/mob/living/carbon/alien/proc/evolve_into(new_species)
+/mob/living/carbon/alien/proc/evolve_into(new_species as text) as null
 	if(!new_species || !adult_form || stat != CONSCIOUS)
 		return
 
@@ -53,20 +53,20 @@
 
 	replaced_by(src, adult)
 
-/mob/living/carbon/alien/proc/update_progression()
+/mob/living/carbon/alien/proc/update_progression() as null
 	if(amount_grown < max_grown)
 		set_amount_grown(amount_grown + 1)
 	return
 
-/mob/living/carbon/alien/proc/confirm_evolution()
+/mob/living/carbon/alien/proc/confirm_evolution() as text
 	return
 
-/mob/living/carbon/human/proc/adult_name_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/adult_name_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/new_name = A.answer.value
 	if(new_name)
 		fully_replace_character_name(real_name, new_name)
 
-/mob/living/carbon/alien/proc/show_evolution_blurb()
+/mob/living/carbon/alien/proc/show_evolution_blurb() as null
 	return

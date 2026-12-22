@@ -8,7 +8,7 @@
 
 // External organ procs:
 // Does this bodypart count as a modular limb, and if so, what kind?
-/obj/item/organ/external/proc/get_modular_limb_category()
+/obj/item/organ/external/proc/get_modular_limb_category() as num
 	. = MODULAR_BODYPART_INVALID
 	if(is_robotic() && model)
 		var/datum/robolimb/manufacturer = GLOB.all_robolimbs[model]
@@ -17,7 +17,7 @@
 
 // Checks if a limb could theoretically be removed.
 // Note that this does not currently bother checking if a child or internal organ is vital.
-/obj/item/organ/external/proc/can_remove_modular_limb(mob/living/carbon/human/user)
+/obj/item/organ/external/proc/can_remove_modular_limb(mob/living/carbon/human/user) as num
 	if(vital || cannot_amputate)
 		return FALSE
 	var/bodypart_cat = get_modular_limb_category()
@@ -30,12 +30,12 @@
 	. = (bodypart_cat != MODULAR_BODYPART_INVALID)
 
 // Note that this proc is checking if the organ can be attached -to-, not attached itself.
-/obj/item/organ/external/proc/can_attach_modular_limb_here(mob/living/carbon/human/user)
+/obj/item/organ/external/proc/can_attach_modular_limb_here(mob/living/carbon/human/user) as num
 	var/list/limb_data = user?.species?.has_limbs[organ_tag]
 	if(islist(limb_data) && limb_data["has_children"] > 0)
 		. = (length(children) < limb_data["has_children"])
 
-/obj/item/organ/external/proc/can_be_attached_modular_limb(mob/living/carbon/user)
+/obj/item/organ/external/proc/can_be_attached_modular_limb(mob/living/carbon/user) as num
 	var/bodypart_cat = get_modular_limb_category()
 	if(bodypart_cat == MODULAR_BODYPART_INVALID)
 		return FALSE
@@ -51,13 +51,13 @@
 	return TRUE
 
 // Checks if an organ (or the parent of one) is in a fit state for modular limb stuff to happen.
-/obj/item/organ/external/proc/check_modular_limb_damage(mob/living/carbon/human/user)
+/obj/item/organ/external/proc/check_modular_limb_damage(mob/living/carbon/human/user) as num
 	. =  damage >= min_broken_damage || is_fractured() || is_stump() // can't use is_broken() as the limb has ORGAN_CUT_AWAY
 
 // Human mob procs:
 // Checks the organ list for limbs meeting a predicate. Way overengineered for such a limited use
 // case but I can see it being expanded in the future if meat limbs or doona limbs use it.
-/mob/living/carbon/human/proc/get_modular_limbs(return_first_found = FALSE, validate_proc)
+/mob/living/carbon/human/proc/get_modular_limbs(return_first_found = FALSE as num, validate_proc /*: /proc|text */) as /list /*returns: list(/obj/item/organ/external)*/
 	PROC_SLOT(validate_proc)
 	for(var/obj/item/organ/external/E in organs)
 		if(!validate_proc || PLANNED_CALL(E, validate_proc)(src) > MODULAR_BODYPART_INVALID)
@@ -72,21 +72,21 @@
 			. -= E.children
 
 /// The Attach Limb menu entry shows on yourself while you could attach a modular limb somewhere.
-/mob/living/carbon/human/proc/attach_limb_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/attach_limb_ready(datum/act/op/A) /*returns: path*/
 	for(var/obj/item/organ/external/E in organs)
 		if(E.can_attach_modular_limb_here(src) > MODULAR_BODYPART_INVALID)
 			return null
 	return MSG(req_silent)
 
 /// The Remove Limb menu entry shows on yourself while you have a modular limb that can come off.
-/mob/living/carbon/human/proc/detach_limb_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/detach_limb_ready(datum/act/op/A) /*returns: path*/
 	for(var/obj/item/organ/external/E in organs)
 		if(E.can_remove_modular_limb(src) > MODULAR_BODYPART_INVALID)
 			return null
 	return MSG(req_silent)
 
 // Proc helper for attachment verb.
-/mob/living/carbon/human/proc/check_can_attach_modular_limb(obj/item/organ/external/E)
+/mob/living/carbon/human/proc/check_can_attach_modular_limb(obj/item/organ/external/E) as num
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special) || get_active_hand() != E)
 		return FALSE
 	if(incapacitated() || restrained())
@@ -118,7 +118,7 @@
 	return TRUE
 
 // Proc helper for detachment verb.
-/mob/living/carbon/human/proc/check_can_detach_modular_limb(obj/item/organ/external/E)
+/mob/living/carbon/human/proc/check_can_detach_modular_limb(obj/item/organ/external/E) as num
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return FALSE
 	if(incapacitated() || restrained())
@@ -139,14 +139,14 @@
 
 // Verbs below:
 // Add or remove robotic limbs; the menu entries show by attach_limb_ready() and detach_limb_ready() above.
-/mob/living/carbon/human/proc/attach_limb_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/attach_limb_chosen(datum/act/op/A) as num
 	var/obj/item/organ/external/E = get_active_hand()
 	if(!check_can_attach_modular_limb(E))
 		return OP_FAILED
 	perform_op(src, src, "attach_limb", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("limb" = E))
 	return OP_OK
 
-/mob/living/carbon/human/proc/attach_limb_verb_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/attach_limb_verb_human_done(datum/act/op/A) as num
 	var/obj/item/organ/external/E = A.arg("limb")
 	if(!check_can_attach_modular_limb(E))
 		return FALSE
@@ -164,10 +164,10 @@
 	return TRUE
 
 /// The limbs the Remove Limb question offers.
-/mob/living/carbon/human/proc/detach_limb_choices(datum/act/op/A)
+/mob/living/carbon/human/proc/detach_limb_choices(datum/act/op/A) as /list /*returns: list(/obj/item/organ/external)*/
 	return get_modular_limbs(return_first_found = FALSE, validate_proc = /obj/item/organ/external/proc/can_remove_modular_limb)
 
-/mob/living/carbon/human/proc/detach_limb_menu_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/detach_limb_menu_chosen(datum/act/op/A) as num
 	var/obj/item/organ/external/E = A.step_value("limb")
 	if(!istype(E))
 		return OP_OK
@@ -180,6 +180,7 @@
 
 /// Re-checked on the answer: the limb can still be detached.
 /datum/prompt/choice/detach_limb
+	value = null //: /obj/item/organ/external|null
 	title = "Limb Removal"
 	question = "Which limb do you wish to detach?"
 	timeout = 0
@@ -215,7 +216,7 @@
 #undef DETACH_LIMB_DAMAGE
 #undef DETACH_LIMB_PARENT_DAMAGE
 
-/mob/living/carbon/human/proc/detach_limb_verb_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/detach_limb_verb_human_done(datum/act/op/A) as num
 	var/obj/item/organ/external/E = A.arg("limb")
 	if(!check_can_detach_modular_limb(E))
 		return FALSE

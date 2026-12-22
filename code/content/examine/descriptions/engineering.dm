@@ -3,7 +3,7 @@
 /obj/machinery/power/apc
 
 /obj/machinery/door/get_description_interaction(mob/viewer)
-	var/list/results = list()
+	var/list/results /*: list(text) */ = list()
 	if((get_integrity() < max_integrity) && !broken_now())
 		results += "[desc_panel_image("welder", viewer)]to start repairing damage."
 	return results
@@ -33,7 +33,7 @@
 	return results
 
 /obj/machinery/portable_atmospherics/canister/get_description_interaction(mob/viewer)
-	var/list/results = list()
+	var/list/results /*: list(text) */ = list()
 
 	results += "[desc_panel_image("wrench", viewer)]to connect or disconnect from a connector port below."
 	results += "[desc_panel_image("air tank", viewer)]to fill the air tank from this canister."

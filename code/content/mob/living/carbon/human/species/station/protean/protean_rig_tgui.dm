@@ -23,7 +23,7 @@ So here it sits, snowflake code for a single item.
 	return data
 
 /// /obj/item/rig/protean's window data.
-/obj/item/rig/protean/proc/ui_data_obj_item_rig_protean(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/rig/protean/proc/ui_data_obj_item_rig_protean(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	if(selected_module)

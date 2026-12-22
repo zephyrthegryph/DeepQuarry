@@ -13,7 +13,7 @@
 	pipe_state = "he"
 
 	layer = PIPES_HE_LAYER
-	var/initialize_directions_he
+	var/initialize_directions_he as num|null
 	var/surface = 2 as num	//surface area in m^2
 	var/icon_temperature = T20C as num //stop small changes in temperature causing an icon refresh
 	/// It has work each service interval: a body lies on it, or its glow is behind its gas (reconsider()).
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 
 
 /// Whether the pipe lies on space (its in_space at creation): read from its place, writes nothing.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/lies_on_space(target)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/lies_on_space(target) as num
 	return istype(get_turf(src), /turf/space)
 
 /// The pipe's shell is its heat body: it couples to its turf like any atom's (slot 0) and to its pipeline's gas (slot 1).
@@ -61,13 +61,13 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	return list(HE_PIPE_SHELL_CAPACITY * surface, HE_PIPE_SURFACE_CONDUCTANCE * share, THERMAL_EMISSIVITY_DEFAULT)
 
 /// The shell's conductivity: an engineered material's measured conductance through its wall, else the type's.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/effective_conductivity()
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/effective_conductivity() as num
 	var/datum/material/material = engineered_material()
 	return material ? clamp(material.thermal_conductance(surface, 0.004, T20C) / 10000, 0.001, 1) : thermal_conductivity
 
 /// The pipeline's persistent GasCoupling: slot 1 of the shell's heat body names this pipe's port, not a region, so it heats
 /// the gas of whichever pipeline the port is in through every merge and split (the gas domain resolves it each step).
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/couple_to_pipeline()
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/couple_to_pipeline() as null
 	if(QDELETED(src) || !length(rust_pipe_port_ids) || !rust_pipe_port_ids[1])
 		return
 	if(!create_heat_body(TRUE))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	vg_heat_body_couple(heat_body, 1, HEAT_TARGET_PIPE_PORT, rust_pipe_port_ids[1], HE_PIPE_GAS_CONDUCTANCE * (effective_conductivity() / OPEN_HEAT_TRANSFER_COEFFICIENT))
 
 /// Its port's region exists in Rust from here on: the shell couples to the pipeline.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 1)
 		couple_to_pipeline()
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 // ---- its DM work: a body lying on it, and its glow; the heat itself is Rust's (its shell's heat body, its sky link) ----
 
 /// Its glow is more than ten kelvin behind its gas, above 500 K.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/glow_due()
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/glow_due() as num
 	var/datum/gas_mixture/pipe_air = parent?.air
 	if(!pipe_air)
 		return FALSE
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	return (icon_temperature > 500 || pipe_temperature > 500) && abs(pipe_temperature - icon_temperature) > 10
 
 /// Whether it has work: in a pipeline, with a body on it or its glow behind. Asleep, it watches its pipeline's gas for the glow.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/reconsider(datum/act/A)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/reconsider(datum/act/A) as null
 	if(parent && (has_buckled_mobs() || glow_due()))
 		gas_watch_many_clear(src, nameof(glow_watches))
 		set_tending(TRUE)
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	else
 		gas_watch_many_clear(src, nameof(glow_watches))
 
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/glow_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/glow_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	if(glow_due())
 		reconsider()
 
@@ -125,12 +125,12 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	. = ..()
 	reconsider()
 
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	set_in_space(lies_on_space())
 	reconsider()
 
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/set_leaking(new_leaking)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/set_leaking(new_leaking as num)
 	return // Heat-exchange pipes cannot leak.
 
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging/disconnect(obj/machinery/atmospherics/reference)
@@ -155,11 +155,11 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 			else if (!node2_dir)
 				node2_dir = direction
 
-	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in get_step(src,node1_dir))
+	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in pipe_step(src,node1_dir))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node1), target)
 			break
-	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in get_step(src,node2_dir))
+	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in pipe_step(src,node2_dir))
 		if(can_be_node(target, 2))
 			rel_set(src, nameof(node2), target)
 			break
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	return
 
 /// One service interval of tending (its every()): the body on it and its gas meet (conserving) and a hot pipe burns it; its glow follows its gas.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/he_step(datum/act/A)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/proc/he_step(datum/act/A) as null
 	var/datum/gas_mixture/pipe_air = parent?.air
 	if(!pipe_air)
 		reconsider()
@@ -179,9 +179,10 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 	for(var/mob/living/L as anything in buckled_mob_list())
 		heat_equalize(pipe_air, L) // the body lying on it and the gas inside meet, conserving
 		var/heat_limit = 1000
-		var/mob/living/carbon/human/H = L
-		if(istype(H) && H.species)
-			heat_limit = H.species.heat_level_3
+		if(istype(L, /mob/living/carbon/human))
+			var/mob/living/carbon/human/H = L
+			if(H.species)
+				heat_limit = H.species.heat_level_3
 		if(pipe_air.return_temperature() > heat_limit + 1)
 			L.injure(INJURY_BURN, 4 * log(pipe_air.return_temperature() - heat_limit), BP_TORSO, src)
 	//fancy radiation glowing
@@ -230,24 +231,24 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/simple/heat_exchanging)
 			initialize_directions_he = WEST
 
 	// Allow ourselves to make connections to either HE or normal pipes depending on which node we are doing.
-/obj/machinery/atmospherics/pipe/simple/heat_exchanging/junction/can_be_node(obj/machinery/atmospherics/target, node_num)
+/obj/machinery/atmospherics/pipe/simple/heat_exchanging/junction/can_be_node(obj/machinery/atmospherics/target, node_num as num)
 	var/target_initialize_directions
 	switch(node_num)
 		if(1)
 			target_initialize_directions = target.initialize_directions // Node1 is towards normal pipes
 		if(2)
-			var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/H = target
-			if(!istype(H))
+			if(!istype(target, /obj/machinery/atmospherics/pipe/simple/heat_exchanging))
 				return FALSE
+			var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/H = target
 			target_initialize_directions = H.initialize_directions_he  // Node2 is towards HE pies.
 	return (target_initialize_directions & get_dir(target,src)) && check_connectable(target) && target.check_connectable(src)
 
 /obj/machinery/atmospherics/pipe/simple/heat_exchanging/junction/atmos_init()
-	for(var/obj/machinery/atmospherics/target in get_step(src,initialize_directions))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,initialize_directions))
 		if(target.initialize_directions & get_dir(target,src))
 			rel_set(src, nameof(node1), target)
 			break
-	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in get_step(src,initialize_directions_he))
+	for(var/obj/machinery/atmospherics/pipe/simple/heat_exchanging/target in pipe_step(src,initialize_directions_he))
 		if(target.initialize_directions_he & get_dir(target,src))
 			rel_set(src, nameof(node2), target)
 			break

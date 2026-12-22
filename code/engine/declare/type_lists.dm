@@ -5,7 +5,7 @@
  * built once per (type, proc) by calling it on the first instance that asks, and shared: never
  * write into it. Nested lists stay as the proc returned them; a null result is an empty list.
  */
-/proc/type_list(datum/D, proc_ref, post) as /list
+/proc/type_list(datum/D, proc_ref /*: /proc|text */, post /*: /proc */) as /list /*returns: list(/datum|path|text|num)*/
 	PROC_SLOT(post)
 	PROC_SLOT(proc_ref)
 	var/key = "[D.type]|[proc_ref]"
@@ -28,7 +28,7 @@
 /// Builds a type_lists entry (type_list() calls it on a miss). `post` (a global proc ref, optional) maps the built list once, before it
 /// is cached (capabilities are interned through it). Both are proc-ref slots: no guard.
 PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for every instance (type_list_purity_check() holds it): no entity state
-/proc/build_type_list(datum/D, proc_ref, post)
+/proc/build_type_list(datum/D, proc_ref /*: /proc|text */, post /*: /proc */) as /list /*returns: nested(text|num|path|/datum|/file|/icon|/proc|null)*/
 	PROC_SLOT(post)
 	PROC_SLOT(proc_ref)
 	var/result
@@ -53,7 +53,7 @@ PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for e
 
 /// The names of the vars of D's type that count toward its signature (saved vars, not "vars" or "tag"), built once per type: whether a
 /// var is saved depends on the type alone, so the per-var issaved() test need not run again for every datum signed.
-/proc/signature_vars_of(datum/D) as /list
+/proc/signature_vars_of(datum/D) as /list /*returns: list(text)*/
 	var/static/list/by_type = list()
 	var/list/names = by_type[D.type]
 	if(names)
@@ -71,7 +71,7 @@ PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for e
  * lists (keys and values) and non-atom datums (their type and every saved var that differs from its
  * initial value; tmp vars are caches and don't count). Atoms are keyed by a never-reused uid.
  */
-/proc/datum_signature(value, depth = 0 as num)
+/proc/datum_signature(value, depth = 0 as num) as text
 	if(isnull(value))
 		return "~"
 	if(isnum(value))
@@ -84,7 +84,7 @@ PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for e
 		return "?"
 	if(islist(value))
 		var/list/L = value
-		var/list/parts = list()
+		var/list/parts /*: list(null|text) */ = list()
 		for(var/i in 1 to length(L))
 			var/k = L[i]
 			var/entry = isnum(k) ? "n[k]" : datum_signature(k, depth + 1)
@@ -98,7 +98,7 @@ PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for e
 		return "a[SHARED_CACHE_UID(A)]"
 	if(isdatum(value))
 		var/datum/D = value
-		var/list/parts = list()
+		var/list/parts /*: list(null|text) */ = list()
 		for(var/name in signature_vars_of(D))
 			var/v = D.get_var_by_name(name)
 			if(v == D.initial_var_by_name(name))
@@ -107,18 +107,18 @@ PROC_SUMMARY(/proc/build_type_list) // per-type declaration data, the same for e
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
-DECLARE_SHARED_CACHE(type_lists, null, SC_NEVER) // no builder: type_list() builds its own misses (build_type_list())
+DECLARE_SHARED_CACHE(type_lists, null, SC_NEVER) /* no builder: type_list() builds its own misses (build_type_list()) */ //: list(text = list(path))
 
 /// "[type]|[proc]" -> the first instance's ref, until a second instance has been compared (then TRUE).
-GLOBAL_LIST_EMPTY(type_list_purity)
+GLOBAL_LIST_EMPTY(type_list_purity) //: list(text = text)
 /// Impurity reports this round (the fixture test reads it).
-GLOBAL_LIST_EMPTY(type_list_impure)
+GLOBAL_LIST_EMPTY(type_list_impure) //: list(text)
 /// Set by the fixture test around a deliberate impurity: record it without a runtime.
-GLOBAL_VAR_INIT(type_list_expect_impure, FALSE)
+GLOBAL_VAR_INIT(type_list_expect_impure, FALSE) //: num|null
 
 /// Structural equality for per-type list results: lists element by element (keys and values),
 /// datums by type and by every non-tmp var that differs from its initial value, anything else by ==.
-/proc/type_list_same(a, b, depth)
+/proc/type_list_same(a, b, depth as num) as num
 	if(a == b)
 		return TRUE
 	if(depth > 8)

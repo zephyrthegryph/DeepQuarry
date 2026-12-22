@@ -10,16 +10,16 @@
 	run_drag()
 	test_driver_end()
 
-/datum/unit_test/living_drag_onto/proc/run_drag()
+/datum/unit_test/living_drag_onto/proc/run_drag() as null
 	return
 
 /// A player's drag of `dragged` onto `over` by `actor` (the adapter's path, which builds the same input event the native drop does).
-/datum/unit_test/living_drag_onto/proc/drag(mob/actor, atom/dragged, atom/over)
+/datum/unit_test/living_drag_onto/proc/drag(mob/actor, atom/dragged, atom/over) as null
 	actor.input_adapter().drag(actor, dragged, over, null, null, null, null, "")
 	test_time(1)
 
 /// A grown human with hands, not in combat mode.
-/datum/unit_test/living_drag_onto/proc/grabber(turf/T, species = null)
+/datum/unit_test/living_drag_onto/proc/grabber(turf/T, species = null as text) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T, species)
 	H.set_combat_mode(FALSE)
 	return H

@@ -11,7 +11,7 @@
 	glass_desc = "This is a glass of Thirteen Loko, it appears to be of the highest quality. The drink, not the glass."
 	allergen_type = ALLERGEN_STIMULANT //Holy shit dude.
 
-/datum/reagent/ethanol/thirteenloko/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/thirteenloko/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))

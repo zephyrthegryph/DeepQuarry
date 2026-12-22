@@ -1,7 +1,7 @@
 // check if mob is lying down on something we can operate him on.
 // The RNG with table/rollerbeds comes into play in the surgery ops (surgery_ops.dm) so that a slip can be used instead.
 /// `stance` is the stance of the interaction doing the surgery: self-surgery only when helping.
-/proc/can_operate(mob/living/carbon/M, mob/living/user, stance)
+/proc/can_operate(mob/living/carbon/M, mob/living/user, stance as text) as num
 	if(M != user)
 		. = M.lying
 	else if(user && kind_of(user).self_surgery && stance == I_HELP)    // You can, technically, always operate on yourself after standing still. Inadvised, but you can.
@@ -9,7 +9,7 @@
 	return .
 
 // Returns an instance of a valid surgery surface.
-/mob/living/proc/get_surgery_cleanliness(mob/living/user)
+/mob/living/proc/get_surgery_cleanliness(mob/living/user) as num
 	if(!lying && user != src)
 		return null // Not lying down means no surface (blocks surgery)
 	var/cleanliness = 0

@@ -2,6 +2,7 @@ import { atom } from 'jotai';
 import { lastPingedAtAtom } from '../ping/atoms';
 import { CONNECTION_LOST_AFTER } from './constants';
 
+export const staffFiltersAtom = atom(false);
 export const roundIdAtom = atom<number | null>(null);
 export const roundTimeAtom = atom<number | null>(null);
 export const roundRestartedAtAtom = atom<number | null>(null);

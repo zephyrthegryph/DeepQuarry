@@ -29,30 +29,33 @@ CAPABILITIES(/obj/machinery/vending/nifsoft_shop)
 		req(PROC_REF(nif_soft_access), because = MSG(nifsoft_shop/unauthorized))))
 
 /// The projection the shop shows itself as (owned: made with the shop, deleted with it).
-/obj/machinery/vending/nifsoft_shop/proc/make_entopic(datum/act/A)
+/obj/machinery/vending/nifsoft_shop/proc/make_entopic(datum/act/A) as /datum/entopic
 	return new /datum/entopic(aholder = src, aicon = icon, aicon_state = "beacon")
 
 /// The software the purchase names.
-/obj/machinery/vending/nifsoft_shop/proc/soft_of(datum/act/op/A)
+/obj/machinery/vending/nifsoft_shop/proc/soft_of(datum/act/op/A) /*returns: path*/
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	return R?.item_path
 
 /// needs: the buyer has a working NIF.
-/obj/machinery/vending/nifsoft_shop/proc/nif_ready(datum/act/op/A)
+/obj/machinery/vending/nifsoft_shop/proc/nif_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.actor
 	return (istype(H) && H.nif?.stat == NIF_WORKING) ? null : MSG(nifsoft_shop/no_nif)
 
 /// needs: the buyer's NIF can take the software.
-/obj/machinery/vending/nifsoft_shop/proc/nif_can_take(datum/act/op/A)
-	var/mob/living/carbon/human/H = A.actor
-	if(!istype(H) || !H.nif)
+/obj/machinery/vending/nifsoft_shop/proc/nif_can_take(datum/act/op/A) /*returns: text|path|/datum/msg|null*/
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/carbon/human))
+		return null
+	var/mob/living/carbon/human/H = acting_mob
+	if(!H.nif)
 		return null
 	return H.nif.install_refusal(soft_of(A))
 
 /// Why the buyer's NIF cannot take the software, or null.
 /// needs: software with an access of its own goes only to someone with it (unless the shop is emagged or does not scan).
-/obj/machinery/vending/nifsoft_shop/proc/nif_soft_access(datum/act/op/A)
-	var/datum/nifsoft/path = soft_of(A)
+/obj/machinery/vending/nifsoft_shop/proc/nif_soft_access(datum/act/op/A) /*returns: path*/
+	var/datum/nifsoft/path /*: path /datum/nifsoft */ = soft_of(A)
 	if(!path || !initial(path.access) || !scan_id || emag_emagged(src))
 		return null
 	return (has_access(list(initial(path.access)), list(), A.actor.GetAccess())) ? null : MSG(nifsoft_shop/unauthorized)
@@ -96,20 +99,20 @@ CAPABILITIES(/obj/machinery/vending/nifsoft_shop)
 			if(initial(NS.vended))
 				switch(initial(NS.illegal))
 					if(TRUE)
-						GLOB.starting_illegal_nifsoft += ns_type
+						LAZYADD(GLOB.starting_illegal_nifsoft, ns_type)
 					if(FALSE)
-						GLOB.starting_legal_nifsoft += ns_type
+						LAZYADD(GLOB.starting_legal_nifsoft, ns_type)
 
 	products = GLOB.starting_legal_nifsoft.Copy()
 	contraband = GLOB.starting_illegal_nifsoft.Copy()
 
-	var/list/all_products = list(
+	var/list/all_products /*: list(tuple(list(path|text = num|null)|null, num)) */ = list(
 		list(products, CAT_NORMAL),
 		list(contraband, CAT_HIDDEN),
 		list(premium, CAT_COIN))
 
 	for(var/current_list in all_products)
-		var/category = current_list[CAT_HIDDEN]
+		var/category = num_or_null(current_list[CAT_HIDDEN])
 
 		for(var/datum/nifsoft/NS as anything in current_list[CAT_NORMAL])
 			var/applies_to = initial(NS.applies_to)
@@ -150,16 +153,16 @@ CAPABILITIES(/obj/machinery/vending/nifsoft_shop)
 	return
 
 /// The emag's effect (it runs before the emagged key is set): unlock the hidden stock, or decline when it already is.
-/obj/machinery/vending/nifsoft_shop/proc/on_emag(datum/act/op/A)
+/obj/machinery/vending/nifsoft_shop/proc/on_emag(datum/act/op/A) as num
 	if(emag_emagged(src) && (categories & CAT_HIDDEN))
 		return OP_REFUSED
 	set_categories(categories | CAT_HIDDEN)
 	return OP_OK
 
-/obj/machinery/vending/nifsoft_shop/proc/lose_power()
+/obj/machinery/vending/nifsoft_shop/proc/lose_power() as null
 	entopic.hide()
 
-/obj/machinery/vending/nifsoft_shop/proc/finish_nifsoft_vend(datum/stored_item/vending_product/R, mob/living/carbon/human/H, mob/user)
+/obj/machinery/vending/nifsoft_shop/proc/finish_nifsoft_vend(datum/stored_item/vending_product/R, mob/living/carbon/human/H, mob/user) as null
 	R.set_amount(R.amount - 1)
 	new R.item_path(H.nif)
 	H.nif.notify("New software installed: [R.item_name]")

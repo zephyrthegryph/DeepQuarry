@@ -2,7 +2,7 @@
 // composition does not break down at all). recycle_conservation (recycle_conservation_tests.dm) holds every declared composition to its design cost.
 
 /// One type from each family that was given a composition: it declares one now, and the grinder takes it.
-/proc/item_composition_samples()
+/proc/item_composition_samples() as /list
 	var/static/list/samples = list(
 		/obj/item/integrated_circuit/passive/power/solar_cell,
 		/obj/item/pda,

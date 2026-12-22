@@ -40,7 +40,7 @@
 	var/overlay_lighting_flags = NONE as num
 
 	///Cache of the possible light overlays, according to size.
-	var/static/list/light_overlays = list(
+	var/static/list/light_overlays = list( //: list(text = /file)
 		"32" = 'icons/effects/light_overlays/light_32.dmi',
 		"64" = 'icons/effects/light_overlays/light_64.dmi',
 		"96" = 'icons/effects/light_overlays/light_96.dmi',
@@ -82,13 +82,13 @@
 	///A cone overlay for directional light, it's alpha and color are dependant on the light
 	var/obj/effect/overlay/light_cone/cone
 	///Current tracked direction for the directional cast behaviour
-	var/current_direction
+	var/current_direction as num|null
 	///Cast range for the directional cast (how far away the atom is moved)
 	var/cast_range = 2 as num
 	///Cone offset X hint from atom, used when facing south, inverted when facing north
-	var/cone_hint_x
+	var/cone_hint_x //: num|null
 	///Cone offset Y hint from atom, when facing east/west, ignored for north/south (uses 16 in those cases)
-	var/cone_hint_y
+	var/cone_hint_y //: num|null
 
 CAPABILITIES(/datum/overlay_lighting)
 	ref_one(nameof(owner), /atom/movable)
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/overlay_lighting)
 
 /// Creates and attaches the overlay light of `new_owner` (stored in new_owner.overlay_light).
 /// Returns null when new_owner cannot have one.
-/proc/add_overlay_lighting(atom/movable/new_owner, _range, _power, _color, starts_on, is_directional)
+/proc/add_overlay_lighting(atom/movable/new_owner, _range, _power, _color, starts_on as num, is_directional as num) as /datum/overlay_lighting
 	if(!ismovable(new_owner))
 		return null
 	if(atom_rules_of(new_owner).light_system != MOVABLE_LIGHT && atom_rules_of(new_owner).light_system != MOVABLE_LIGHT_DIRECTIONAL)
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	light.attach()
 	return light
 
-/datum/overlay_lighting/New(atom/movable/new_owner, _range, _power, _color, starts_on, is_directional)
+/datum/overlay_lighting/New(atom/movable/new_owner, _range as num, _power, _color, starts_on as num, is_directional)
 	..()
 	rel_set(src, nameof(owner), new_owner)
 	var/atom/movable/movable_parent = owner
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		movable_parent.set_light_on(starts_on)
 
 /// Hooks the owner's events and starts tracking its holder (was RegisterWithParent).
-/datum/overlay_lighting/proc/attach()
+/datum/overlay_lighting/proc/attach() as null
 	if(directional)
 		observe(owner, /datum/notice/atom_dir_change, src, then(PROC_REF(on_parent_dir_change)))
 	observe(owner, /datum/notice/moved, src, then(PROC_REF(on_parent_moved_event)))
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		turn_on()
 
 /// Unhooks the owner and removes the light (was UnregisterFromParent).
-/datum/overlay_lighting/proc/detach()
+/datum/overlay_lighting/proc/detach() as null
 	if(!owner)
 		return
 	overlay_lighting_flags &= ~LIGHTING_ATTACHED
@@ -197,7 +197,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	rel_take(src, nameof(cone))
 
 ///Clears the affected_turfs lazylist, removing from its contents the effects of being near the light.
-/datum/overlay_lighting/proc/clean_old_turfs()
+/datum/overlay_lighting/proc/clean_old_turfs() as null
 	stat_turfs_written += length(affected_turfs)
 	for(var/turf/lit_turf as anything in affected_turfs)
 		lit_turf.dynamic_lumcount -= lum_power
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/overlay_lighting)
 
 ///Brings the affected_turfs set (turf -> TRUE) to what the light reaches from where it is now. The footprint is read once from the Rust sight layer, and only the turfs that entered
 ///or left it have their lumcount written: for a one-tile step that is the two edge strips. A light still on the turf, at the range, with no opacity change since, reads and writes nothing.
-/datum/overlay_lighting/proc/get_new_turfs()
+/datum/overlay_lighting/proc/get_new_turfs() as null
 	if(!current_holder())
 		return
 	var/atom/movable/light_source = GET_LIGHT_SOURCE
@@ -219,10 +219,10 @@ CAPABILITIES(/datum/overlay_lighting)
 		return
 	stat_views++
 	var/list/seen = sight_view_turfs(center, lumcount_range)
-	var/list/fresh = list()
+	var/list/fresh /*: list(/turf = num) */ = list()
 	for(var/turf/lit_turf as anything in seen)
 		fresh[lit_turf] = TRUE
-	var/list/old = affected_turfs
+	var/list/old /*: list(/turf) */ = affected_turfs
 	var/written = 0
 	for(var/turf/entered as anything in fresh)
 		if(!old || !old[entered])
@@ -246,7 +246,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		stat_worst_step = written
 
 ///Updates the affected turfs for the light's new place: the delta against the last footprint, not a rebuild.
-/datum/overlay_lighting/proc/make_luminosity_update()
+/datum/overlay_lighting/proc/make_luminosity_update() as null
 	stat_updates++
 	if(!isturf(current_holder()?.loc))
 		clean_old_turfs()
@@ -256,11 +256,11 @@ CAPABILITIES(/datum/overlay_lighting)
 	get_new_turfs()
 
 ///The counters as one line, for the tracing of a walking light (see the stat_ vars).
-/datum/overlay_lighting/proc/lighting_trace()
+/datum/overlay_lighting/proc/lighting_trace() as text
 	return "overlay light updates [stat_updates], sight reads [stat_views], skipped as unchanged [stat_skipped], turfs written [stat_turfs_written], worst step [stat_worst_step]"
 
 ///Adds the luminosity and source for the afected movable atoms to keep track of their visibility.
-/datum/overlay_lighting/proc/add_dynamic_lumi()
+/datum/overlay_lighting/proc/add_dynamic_lumi() as null
 	var/atom/movable/light_source = GET_LIGHT_SOURCE
 	affected_dynamic_lights_set(light_source, src, lumcount_range + 1)
 	vis_add(light_source, visible_mask)
@@ -269,7 +269,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		vis_add(current_holder(), cone)
 
 ///Removes the luminosity and source for the afected movable atoms to keep track of their visibility.
-/datum/overlay_lighting/proc/remove_dynamic_lumi()
+/datum/overlay_lighting/proc/remove_dynamic_lumi() as null
 	var/atom/movable/light_source = GET_LIGHT_SOURCE
 	affected_dynamic_lights_remove(light_source, src)
 	vis_remove(light_source, visible_mask)
@@ -279,7 +279,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		directional_atom.moveToNullspace()
 
 ///Called to change the value of parent_attached_to.
-/datum/overlay_lighting/proc/set_parent_attached_to(atom/movable/new_parent_attached_to)
+/datum/overlay_lighting/proc/set_parent_attached_to(atom/movable/new_parent_attached_to) as /atom/movable
 	if(new_parent_attached_to == parent_attached_to())
 		return
 
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	check_holder()
 
 ///Called to change the value of current_holder.
-/datum/overlay_lighting/proc/set_holder(atom/movable/new_holder)
+/datum/overlay_lighting/proc/set_holder(atom/movable/new_holder) as null
 	if(new_holder == current_holder())
 		return
 	if(istype(new_holder,/obj/structure/closet))
@@ -321,7 +321,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		return
 	if(new_holder != owner && new_holder != parent_attached_to())
 		// One grant for the notices the light follows a holder by: a holder change is one grant and one end, not one per notice.
-		var/list/notices = list(/datum/notice/qdeleting = then(PROC_REF(on_holder_qdel)), /datum/notice/moved = then(PROC_REF(on_holder_moved)))
+		var/list/notices /*: list(path = /datum/entry|null) */ = list(/datum/notice/qdeleting = then(PROC_REF(on_holder_qdel)), /datum/notice/moved = then(PROC_REF(on_holder_moved)))
 		if(directional)
 			notices[/datum/notice/atom_dir_change] = then(PROC_REF(on_holder_dir_change))
 		observe_notices(new_holder, src, notices)
@@ -330,7 +330,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		add_dynamic_lumi()
 
 ///Used to determine the new valid current_holder from the parent's loc.
-/datum/overlay_lighting/proc/check_holder()
+/datum/overlay_lighting/proc/check_holder() as null
 	var/atom/movable/movable_parent = GET_PARENT
 	if(isturf(movable_parent.loc))
 		set_holder(movable_parent)
@@ -345,7 +345,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	set_holder(null)
 
 ///Called when the current_holder is qdeleted, to remove the light effect.
-/datum/overlay_lighting/proc/on_holder_qdel(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_holder_qdel(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	unobserve(current_holder(), /datum/notice/qdeleting, src)
 	unobserve(current_holder(), /datum/notice/moved, src)
@@ -354,21 +354,20 @@ CAPABILITIES(/datum/overlay_lighting)
 	set_holder(null)
 
 ///Called when current_holder changes loc.
-/datum/overlay_lighting/proc/on_holder_moved(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_holder_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!(overlay_lighting_flags & LIGHTING_ON))
 		return
 	make_luminosity_update()
 
 ///Called when parent changes loc.
-/datum/overlay_lighting/proc/on_parent_moved_event(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_parent_moved_event(datum/notice/moved/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/movable/source = A.target
-	var/datum/notice/moved/event = A
-	on_parent_moved(source, event.old_loc, event.direction, event.forced)
+	on_parent_moved(source, A.old_loc, A.direction, A.forced)
 
 ///Called when parent changes loc (also called directly by turf translation).
-/datum/overlay_lighting/proc/on_parent_moved(atom/movable/source, OldLoc, Dir, Forced)
+/datum/overlay_lighting/proc/on_parent_moved(atom/movable/source, OldLoc /*: /atom */, Dir as num, Forced as num) as null
 	var/atom/movable/movable_parent = owner
 	if(overlay_lighting_flags & LIGHTING_ATTACHED)
 		set_parent_attached_to(ismovable(movable_parent.loc) ? movable_parent.loc : null)
@@ -378,7 +377,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	make_luminosity_update()
 
 ///Called when the current_holder is qdeleted, to remove the light effect.
-/datum/overlay_lighting/proc/on_parent_attached_to_qdel(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_parent_attached_to_qdel(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	unobserve(parent_attached_to(), /datum/notice/qdeleting, src)
 	unobserve(parent_attached_to(), /datum/notice/moved, src)
@@ -389,7 +388,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	set_parent_attached_to(null)
 
 ///Called when parent_attached_to changes loc.
-/datum/overlay_lighting/proc/on_parent_attached_to_moved(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_parent_attached_to_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	check_holder()
 	if(!(overlay_lighting_flags & LIGHTING_ON) || !current_holder())
@@ -397,13 +396,12 @@ CAPABILITIES(/datum/overlay_lighting)
 	make_luminosity_update()
 
 ///Changes the range which the light reaches. 0 means no light, 6 is the maximum value.
-/datum/overlay_lighting/proc/on_range_event(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_range_event(datum/notice/atom_update_light_range/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
-	var/datum/notice/atom_update_light_range/event = A
-	set_range(source, event.old_range)
+	set_range(source, A.old_range)
 
-/datum/overlay_lighting/proc/set_range(atom/source, old_range)
+/datum/overlay_lighting/proc/set_range(atom/source, old_range as num) as null
 	var/new_range = glow_of(source).range
 	if(range == new_range)
 		return
@@ -427,13 +425,12 @@ CAPABILITIES(/datum/overlay_lighting)
 		make_luminosity_update()
 
 ///Changes the intensity/brightness of the light by altering the visual object's alpha.
-/datum/overlay_lighting/proc/on_power_event(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_power_event(datum/notice/atom_update_light_power/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
-	var/datum/notice/atom_update_light_power/event = A
-	set_power(source, event.old_power)
+	set_power(source, A.old_power)
 
-/datum/overlay_lighting/proc/set_power(atom/source, old_power)
+/datum/overlay_lighting/proc/set_power(atom/source, old_power as num) as null
 	var/new_power = glow_of(source).power
 	set_lum_power(new_power >= 0 ? 0.5 : -0.5)
 	set_alpha = min(230, (abs(new_power) * 120) + 30)
@@ -442,20 +439,19 @@ CAPABILITIES(/datum/overlay_lighting)
 		cone.alpha = min(200, (abs(new_power) * 90)+20)
 
 ///Changes the light's color, pretty straightforward.
-/datum/overlay_lighting/proc/on_color_event(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_color_event(datum/notice/atom_update_light_color/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
-	var/datum/notice/atom_update_light_color/event = A
-	set_color(source, event.old_color)
+	set_color(source, A.old_color)
 
-/datum/overlay_lighting/proc/set_color(atom/source, old_color)
+/datum/overlay_lighting/proc/set_color(atom/source, old_color as text) as null
 	var/new_color = glow_of(source).color
 	visible_mask.color = new_color
 	if(directional)
 		cone.color = new_color
 
 ///Toggles the light on and off.
-/datum/overlay_lighting/proc/on_toggle(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_toggle(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
 	var/new_value = source.light_on
@@ -465,11 +461,10 @@ CAPABILITIES(/datum/overlay_lighting)
 	turn_off() //Falsey value, turn off.
 
 ///Triggered right after the parent light flags change.
-/datum/overlay_lighting/proc/on_light_flags_change(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_light_flags_change(datum/notice/atom_update_light_flags/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
-	var/datum/notice/atom_update_light_flags/event = A
-	var/old_flags = event.old_flags
+	var/old_flags = A.old_flags
 	var/new_flags = STATE_PEEK(source, atom_misc, light_flags)
 	var/atom/movable/movable_parent = owner
 	if(!((new_flags ^ old_flags) & LIGHT_ATTACHED))
@@ -484,7 +479,7 @@ CAPABILITIES(/datum/overlay_lighting)
 		set_parent_attached_to(null)
 
 ///Toggles the light on.
-/datum/overlay_lighting/proc/turn_on()
+/datum/overlay_lighting/proc/turn_on() as null
 	if(overlay_lighting_flags & LIGHTING_ON)
 		return
 	if(current_holder())
@@ -495,7 +490,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	get_new_turfs()
 
 ///Toggles the light off.
-/datum/overlay_lighting/proc/turn_off()
+/datum/overlay_lighting/proc/turn_off() as null
 	if(!(overlay_lighting_flags & LIGHTING_ON))
 		return
 	if(current_holder())
@@ -504,18 +499,19 @@ CAPABILITIES(/datum/overlay_lighting)
 	clean_old_turfs()
 
 ///Here we append the behavior associated to changing lum_power.
-/datum/overlay_lighting/proc/set_lum_power(new_lum_power)
+/datum/overlay_lighting/proc/set_lum_power(new_lum_power as num) as num
 	if(lum_power == new_lum_power)
 		return
-	. = lum_power
+	var/old_power = lum_power
+	. = old_power
 	lum_power = new_lum_power
 	tracked_changed(src, nameof(lum_power))
-	var/difference = . - lum_power
+	var/difference = old_power - lum_power
 	for(var/turf/lit_turf as anything in affected_turfs)
 		lit_turf.dynamic_lumcount -= difference
 
 ///Moves the light directional_atom that emits our "light" based on our position and our direction
-/datum/overlay_lighting/proc/cast_directional_light()
+/datum/overlay_lighting/proc/cast_directional_light() as num
 	var/final_distance = cast_range
 
 	//Lower the distance by 1 if we're not looking at a GLOB.cardinal direction, and we're not a short cast
@@ -535,7 +531,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	directional_atom.face_light(GET_PARENT, dir2angle(current_direction), .)
 
 ///Tries to place the directional light in a specific turf
-/datum/overlay_lighting/proc/place_directional_light(turf/target)
+/datum/overlay_lighting/proc/place_directional_light(turf/target) as num
 	var/final_distance = round(cast_range*2)
 
 	//Lower the distance by 1 if we're not looking at a GLOB.cardinal direction, and we're not a short cast
@@ -562,19 +558,17 @@ CAPABILITIES(/datum/overlay_lighting)
 	set_cone_direction(NORTH, angle)
 
 ///Called when current_holder changes loc.
-/datum/overlay_lighting/proc/on_holder_dir_change(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_holder_dir_change(datum/notice/atom_dir_change/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_dir_change/event = A
-	set_direction(event.new_dir)
+	set_direction(A.new_dir)
 
 ///Called when parent changes loc.
-/datum/overlay_lighting/proc/on_parent_dir_change(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_parent_dir_change(datum/notice/atom_dir_change/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_dir_change/event = A
-	set_direction(event.new_dir)
+	set_direction(A.new_dir)
 
 ///Sets the cone's direction for directional lighting
-/datum/overlay_lighting/proc/set_cone_direction(dir, angle)
+/datum/overlay_lighting/proc/set_cone_direction(dir as num, angle as num) as null
 	cone.reset_transform()
 	if(dir)
 		cone.set_dir(dir)
@@ -583,7 +577,7 @@ CAPABILITIES(/datum/overlay_lighting)
 	cone.apply_standard_transform()
 
 ///Sets a new direction for the directional cast, then updates luminosity
-/datum/overlay_lighting/proc/set_direction(newdir, skip_update)
+/datum/overlay_lighting/proc/set_direction(newdir as num, skip_update) as null
 	if(!newdir)
 		return
 	if(current_direction == newdir)
@@ -622,10 +616,9 @@ CAPABILITIES(/datum/overlay_lighting)
 	if(!skip_update && (overlay_lighting_flags & LIGHTING_ON))
 		make_luminosity_update()
 
-/datum/overlay_lighting/proc/on_parent_crafted(datum/act/notice/A)
+/datum/overlay_lighting/proc/on_parent_crafted(datum/notice/atom_used_in_craft/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_used_in_craft/event = A
-	var/atom/movable/new_craft = event.result_
+	var/atom/movable/new_craft = A.result_
 	if(!istype(new_craft))
 		return
 

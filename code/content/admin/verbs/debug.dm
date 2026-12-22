@@ -133,7 +133,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(cmd_admin_animalize, R_ADMIN|R_EVENT|R_DEBUG, "Make 
 	after(target_mob, 1 SECOND, TYPE_PROC_REF(/mob, Animalize))
 
 ADMIN_VERB(makepAI, R_ADMIN|R_EVENT|R_DEBUG, "Make pAI", "Spawn someone in as a pAI!", ADMIN_CATEGORY_FUN_EVENT_KIT)
-	var/list/available = list()
+	var/list/available /*: list(/mob/observer/dead) */ = list()
 	for(var/mob/current_client in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(current_client.key && isobserver(current_client))
 			available += current_client
@@ -142,12 +142,12 @@ ADMIN_VERB(makepAI, R_ADMIN|R_EVENT|R_DEBUG, "Make pAI", "Spawn someone in as a 
 		return
 	open_request(src, /datum/prompt/choice/admin_pai_player, PROC_REF(pai_player_chosen), answerer = answerer, choices = available)
 
-/datum/admin_verb/makepAI/proc/pai_player_chosen(datum/act/request/A)
+/datum/admin_verb/makepAI/proc/pai_player_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	make_chosen_pai(A)
 
-/datum/admin_verb/makepAI/proc/make_chosen_pai(datum/act/request/A)
+/datum/admin_verb/makepAI/proc/make_chosen_pai(datum/act/request/A) as null
 	var/mob/choice = A.request.value
 	var/client/user = A.request.answerer.client
 	var/turf/target_turf = get_turf(user.mob)
@@ -162,10 +162,10 @@ ADMIN_VERB(makepAI, R_ADMIN|R_EVENT|R_DEBUG, "Make pAI", "Spawn someone in as a 
 	feedback_add_details("admin_verb","MPAI") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 /// An admin-spawned pAI loads its saved data, or else names itself.
-/mob/living/silicon/pai/proc/offer_admin_spawn_load()
+/mob/living/silicon/pai/proc/offer_admin_spawn_load() as null
 	open_request(src, /datum/prompt/yes_no, PROC_REF(admin_spawn_load_chosen), answerer = src, title = "Load", question = "Do you want to load your pAI data?", timeout = 0)
 
-/mob/living/silicon/pai/proc/admin_spawn_load_chosen(datum/act/request/A)
+/mob/living/silicon/pai/proc/admin_spawn_load_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
@@ -173,7 +173,7 @@ ADMIN_VERB(makepAI, R_ADMIN|R_EVENT|R_DEBUG, "Make pAI", "Spawn someone in as a 
 		return
 	open_request(src, /datum/prompt/text, PROC_REF(admin_spawn_name_entered), answerer = src, title = "pAI Name", question = "Enter your pAI name:", default = "Personal AI", encode = FALSE, timeout = 0)
 
-/mob/living/silicon/pai/proc/admin_spawn_name_entered(datum/act/request/A)
+/mob/living/silicon/pai/proc/admin_spawn_name_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/new_name = sanitizeName(A.answer.value, allow_numbers = TRUE)
@@ -197,18 +197,18 @@ ADMIN_VERB_AND_CONTEXT_MENU(cmd_admin_alienize, R_ADMIN|R_EVENT|R_DEBUG, "Make A
 //TODO: merge the vievars version into this or something maybe mayhaps
 ADMIN_VERB(cmd_debug_del_all, R_SERVER, "Del-All", "DANGER: Deletes all instances of a type.", ADMIN_CATEGORY_DEBUG_DANGEROUS)
 	// to prevent REALLY stupid deletions
-	var/blocked = list(/obj, /mob, /mob/living, /mob/living/carbon, /mob/living/carbon/human, /mob/observer/dead, /mob/living/silicon, /mob/living/silicon/robot, /mob/living/silicon/ai)
+	var/list/blocked = list(/obj, /mob, /mob/living, /mob/living/carbon, /mob/living/carbon/human, /mob/observer/dead, /mob/living/silicon, /mob/living/silicon/robot, /mob/living/silicon/ai)
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
 	open_request(src, /datum/prompt/choice/admin_delete_type, PROC_REF(delete_type_chosen), answerer = answerer, choices = typesof(/obj) + typesof(/mob) - blocked)
 
-/datum/admin_verb/cmd_debug_del_all/proc/delete_type_chosen(datum/act/request/A)
+/datum/admin_verb/cmd_debug_del_all/proc/delete_type_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	delete_type_answered(A)
 
-/datum/admin_verb/cmd_debug_del_all/proc/delete_type_answered(datum/act/request/A)
+/datum/admin_verb/cmd_debug_del_all/proc/delete_type_answered(datum/act/request/A) as null
 	var/hsbitem = A.request.value
 	var/client/user = A.request.answerer.client
 	if(hsbitem)
@@ -226,7 +226,7 @@ ADMIN_VERB(cmd_debug_make_powernets, R_DEBUG, "Make Powernets", "Send every cabl
 	feedback_add_details("admin_verb","MPWN") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
 ADMIN_VERB(cmd_display_del_log, R_DEBUG, "Display del() Log", "Display del's log of everything that's passed through it.", ADMIN_CATEGORY_DEBUG_INVESTIGATE)
-	var/list/dellog = list(span_bold("List of things that have gone through qdel this round") + "<BR><BR><ol>")
+	var/list/dellog /*: list(text) */ = list(span_bold("List of things that have gone through qdel this round") + "<BR><BR><ol>")
 	sortTim(garbage_items(), cmp=/proc/cmp_qdel_item_time, associative = TRUE)
 	for(var/path in garbage_items())
 		var/datum/qdel_item/I = garbage_items()[path]
@@ -261,11 +261,11 @@ ADMIN_VERB(cmd_display_overlay_log, R_DEBUG, "Display overlay Log", "Display SSo
 	render_stats(overlays_stats(), user)
 
 // Render stats list for round-end statistics.
-/proc/render_stats(list/stats, user, sort = /proc/cmp_generic_stat_item_time)
+/proc/render_stats(list/stats /*: list(path = list(num)) */, user /*: /client|/mob */, sort = /proc/cmp_generic_stat_item_time) as text
 	PROC_SLOT(sort)
 	sortTim(stats, sort, TRUE)
 
-	var/list/lines = list()
+	var/list/lines /*: list(text) */ = list()
 	for (var/entry in stats)
 		var/list/data = stats[entry]
 		lines += "[entry] => [num2text(data[STAT_ENTRY_TIME], 10)]ms ([data[STAT_ENTRY_COUNT]]) (avg:[num2text(data[STAT_ENTRY_TIME]/(data[STAT_ENTRY_COUNT] || 1), 99)])"
@@ -308,19 +308,19 @@ ADMIN_VERB(cmd_assume_direct_control, (R_DEBUG|R_ADMIN|R_EVENT), "Assume Direct 
 		return
 	apply_control(user, M)
 
-/datum/admin_verb/cmd_assume_direct_control/proc/control_confirmed(datum/act/request/context)
+/datum/admin_verb/cmd_assume_direct_control/proc/control_confirmed(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	finish_control(context)
 
-/datum/admin_verb/cmd_assume_direct_control/proc/finish_control(datum/act/request/context)
+/datum/admin_verb/cmd_assume_direct_control/proc/finish_control(datum/act/request/context) as null
 	var/datum/prompt/choice/admin_control_target/request = context.request
 	var/mob/M = request.controlled_mob
 	if(M.ckey && request.value != "Yes")
 		return
 	apply_control(request.answerer.client, M)
 
-/datum/admin_verb/cmd_assume_direct_control/proc/apply_control(client/user, mob/M)
+/datum/admin_verb/cmd_assume_direct_control/proc/apply_control(client/user, mob/M) as null
 	if(!M || QDELETED(M))
 		to_chat(user, span_warning("The target mob no longer exists."))
 		return
@@ -341,14 +341,14 @@ ADMIN_VERB(take_picture, R_DEBUG, "Save PNG", "Opens a dialog to save a PNG of a
 
 ADMIN_VERB_VISIBILITY(cmd_admin_areatest, ADMIN_VERB_VISIBLITY_FLAG_LOCALHOST)
 ADMIN_VERB(cmd_admin_areatest, R_DEBUG, "Test areas", "Manually tests all areas and prints to world (Only use on a test server).", ADMIN_CATEGORY_MAPPING_TESTS)
-	var/list/areas_all = list()
-	var/list/areas_with_APC = list()
-	var/list/areas_with_air_alarm = list()
-	var/list/areas_with_RC = list()
-	var/list/areas_with_light = list()
-	var/list/areas_with_LS = list()
-	var/list/areas_with_intercom = list()
-	var/list/areas_with_camera = list()
+	var/list/areas_all /*: list(path) */ = list()
+	var/list/areas_with_APC /*: list(path) */ = list()
+	var/list/areas_with_air_alarm /*: list(path) */ = list()
+	var/list/areas_with_RC /*: list(path) */ = list()
+	var/list/areas_with_light /*: list(path) */ = list()
+	var/list/areas_with_LS /*: list(path) */ = list()
+	var/list/areas_with_intercom /*: list(path) */ = list()
+	var/list/areas_with_camera /*: list(path) */ = list()
 
 	for(var/area/A in world)
 		if(!(A.type in areas_all))
@@ -389,13 +389,13 @@ ADMIN_VERB(cmd_admin_areatest, R_DEBUG, "Test areas", "Manually tests all areas 
 		if(A && !(A.type in areas_with_camera))
 			areas_with_camera.Add(A.type)
 
-	var/list/areas_without_APC = areas_all - areas_with_APC
-	var/list/areas_without_air_alarm = areas_all - areas_with_air_alarm
-	var/list/areas_without_RC = areas_all - areas_with_RC
-	var/list/areas_without_light = areas_all - areas_with_light
-	var/list/areas_without_LS = areas_all - areas_with_LS
-	var/list/areas_without_intercom = areas_all - areas_with_intercom
-	var/list/areas_without_camera = areas_all - areas_with_camera
+	var/list/areas_without_APC /*: list(path) */ = areas_all - areas_with_APC
+	var/list/areas_without_air_alarm /*: list(path) */ = areas_all - areas_with_air_alarm
+	var/list/areas_without_RC /*: list(path) */ = areas_all - areas_with_RC
+	var/list/areas_without_light /*: list(path) */ = areas_all - areas_with_light
+	var/list/areas_without_LS /*: list(path) */ = areas_all - areas_with_LS
+	var/list/areas_without_intercom /*: list(path) */ = areas_all - areas_with_intercom
+	var/list/areas_without_camera /*: list(path) */ = areas_all - areas_with_camera
 
 	to_chat(world, span_bold("AREAS WITHOUT AN APC:"))
 	for(var/areatype in areas_without_APC)
@@ -425,44 +425,18 @@ ADMIN_VERB(cmd_admin_areatest, R_DEBUG, "Test areas", "Manually tests all areas 
 	for(var/areatype in areas_without_camera)
 		to_chat(world, "* [areatype]")
 
-ADMIN_VERB(cmd_admin_dress, R_FUN, "elect equipment", "Select equipment for a mob.", ADMIN_CATEGORY_FUN_EVENT_KIT, input)
-	if(!input)
-		var/mob/answerer = user.mob
-		if(QDELETED(answerer))
-			return
-		open_request(src, /datum/prompt/choice/admin_dress_target, PROC_REF(dress_target_selected), answerer = answerer, choices = getmobs())
-		return
-	ask_outfit(user, input)
+ADMIN_VERB(cmd_admin_dress, R_FUN, "Select Equipment", "Select equipment for a mob.", ADMIN_CATEGORY_FUN_EVENT_KIT, mob/living/carbon/human/target in REGISTRY_MEMBERS(REGISTRY_HUMANS))
+	open_request(src, /datum/prompt/choice/admin_dress_outfit, PROC_REF(outfit_selected), answerer = user.mob, choices = GLOB.outfits_decls, subject = target)
 
-/datum/admin_verb/cmd_admin_dress/proc/dress_target_selected(datum/act/request/context)
-	if(!context.answer)
-		return
-	open_selected_outfit(context)
-
-/datum/admin_verb/cmd_admin_dress/proc/open_selected_outfit(datum/act/request/context)
-	var/input = context.request.value
-	if(!input)
-		return
-	ask_outfit(context.request.answerer.client, input)
-
-/datum/admin_verb/cmd_admin_dress/proc/ask_outfit(client/user, input)
-	var/target = getmobs()[input]
-	if(!ishuman(target))
-		return
-	var/mob/answerer = user.mob
-	if(QDELETED(answerer))
-		return
-	open_request(src, /datum/prompt/choice/admin_dress_outfit, PROC_REF(outfit_selected), answerer = answerer, choices = GLOB.outfits_decls, target_label = input)
-
-/datum/admin_verb/cmd_admin_dress/proc/outfit_selected(datum/act/request/context)
+/datum/admin_verb/cmd_admin_dress/proc/outfit_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	dress_selected_outfit(context)
 
-/datum/admin_verb/cmd_admin_dress/proc/dress_selected_outfit(datum/act/request/context)
+/datum/admin_verb/cmd_admin_dress/proc/dress_selected_outfit(datum/act/request/context) as null
 	var/datum/prompt/choice/admin_dress_outfit/request = context.request
-	var/target = getmobs()[request.target_label]
-	if(!ishuman(target))
+	var/mob/target = request.subject
+	if(!ishuman(target) || QDELETED(target))
 		return
 	var/mob/living/carbon/human/target_human = target
 	var/datum/decl/hierarchy/outfit/outfit = request.value
@@ -471,7 +445,7 @@ ADMIN_VERB(cmd_admin_dress, R_FUN, "elect equipment", "Select equipment for a mo
 	feedback_add_details("admin_verb","SEQ")
 	dressup_human(target_human, outfit, request.answerer)
 
-/proc/dressup_human(mob/living/carbon/human/H, datum/decl/hierarchy/outfit/outfit, mob/user)
+/proc/dressup_human(mob/living/carbon/human/H, datum/decl/hierarchy/outfit/outfit, mob/user) as null
 	if(!H || !outfit)
 		return
 	if(outfit.undress)
@@ -480,7 +454,7 @@ ADMIN_VERB(cmd_admin_dress, R_FUN, "elect equipment", "Select equipment for a mo
 	log_and_message_admins("changed the equipment of [key_name(H)] to [outfit.name].", user)
 
 /// "Setup supermatter" brings the crystal up to a working power shortly after the rest of the engine room is set.
-/proc/admin_boost_supermatter(obj/machinery/power/supermatter/SM)
+/proc/admin_boost_supermatter(obj/machinery/power/supermatter/SM) as null
 	if(SM)
 		SM.power = 320
 
@@ -532,7 +506,7 @@ ADMIN_VERB(setup_supermatter_engine, R_DEBUG|R_ADMIN, "Setup supermatter", "Sets
 		return
 	open_request(src, /datum/prompt/choice/admin_supermatter_setup, PROC_REF(supermatter_setup_answered), answerer = answerer)
 
-/datum/admin_verb/setup_supermatter_engine/proc/supermatter_setup_answered(datum/act/request/context)
+/datum/admin_verb/setup_supermatter_engine/proc/supermatter_setup_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client
@@ -606,12 +580,12 @@ ADMIN_VERB(cmd_debug_mob_lists, R_DEBUG, "Debug Mob Lists", "For when you just g
 		return
 	open_request(src, /datum/prompt/choice/admin_mob_list, PROC_REF(list_chosen), answerer = answerer)
 
-/datum/admin_verb/cmd_debug_mob_lists/proc/list_chosen(datum/act/request/A)
+/datum/admin_verb/cmd_debug_mob_lists/proc/list_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	show_chosen_list(A)
 
-/datum/admin_verb/cmd_debug_mob_lists/proc/show_chosen_list(datum/act/request/A)
+/datum/admin_verb/cmd_debug_mob_lists/proc/show_chosen_list(datum/act/request/A) as null
 	var/client/user = A.request.answerer.client
 	var/_answer_a7 = A.request.value
 	switch(_answer_a7)
@@ -632,7 +606,7 @@ ADMIN_VERB(cmd_debug_using_map, R_DEBUG, "Debug Map Datum", "Debug the map metad
 	user.debug_variables(using_map)
 
 // DNA2 - Admin Hax
-/client/proc/cmd_admin_toggle_block(mob/M,block)
+/client/proc/cmd_admin_toggle_block(mob/M,block as num) as null
 	if(!SSticker)
 		tgui_alert_async(src, "Wait until the game starts")
 		return
@@ -666,13 +640,13 @@ ADMIN_VERB(change_weather, R_DEBUG|R_EVENT, "Change Weather", "Changes the curre
 		ask_call(PROC_REF(ask_new_weather))), PROC_REF(weather_chosen))
 
 /// The second question of Change Weather: the weathers the chosen planet allows.
-/datum/admin_verb/change_weather/proc/ask_new_weather(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/change_weather/proc/ask_new_weather(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/datum/planet/planet = asked.get("planet")
 	if(!istype(planet))
 		return ASK_STOP
 	return question_step("weather", /datum/prompt/choice, question = "What weather do you want to change to?", title = "Change Weather", choices = planet.weather_holder.allowed_weather_types)
 
-/datum/admin_verb/change_weather/proc/weather_chosen(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/change_weather/proc/weather_chosen(datum/ask_sequence/admin_verb/asked) as null
 	var/client/user = asked.actor()?.client
 	var/datum/planet/planet = asked.get("planet")
 	var/datum/weather/new_weather = asked.get("weather")
@@ -707,7 +681,7 @@ ADMIN_VERB(change_time, R_DEBUG|R_EVENT, "Change Planet Time", "Changes the time
 		ask_call(PROC_REF(ask_new_minute))), PROC_REF(time_chosen))
 
 /// The hour question of Change Planet Time, from the chosen planet's day.
-/datum/admin_verb/change_time/proc/ask_new_hour(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/change_time/proc/ask_new_hour(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/datum/planet/planet = asked.get("planet")
 	if(!istype(planet))
 		return ASK_STOP
@@ -716,7 +690,7 @@ ADMIN_VERB(change_time, R_DEBUG|R_EVENT, "Change Planet Time", "Changes the time
 	return question_step("hour", /datum/prompt/number, question = "What hour do you want to change to?", title = "Change Time", default = text2num(current_time_datum.show_time("hh")), max_value = planet_hours)
 
 /// The minute question of Change Planet Time, from the chosen planet's hour.
-/datum/admin_verb/change_time/proc/ask_new_minute(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/change_time/proc/ask_new_minute(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/datum/planet/planet = asked.get("planet")
 	if(!istype(planet))
 		return ASK_STOP
@@ -724,7 +698,7 @@ ADMIN_VERB(change_time, R_DEBUG|R_EVENT, "Change Planet Time", "Changes the time
 	var/planet_minutes = max(round(current_time_datum.seconds_in_hour / 600) - 1, 0)
 	return question_step("minute", /datum/prompt/number, question = "What minute do you want to change to?", title = "Change Time", default = text2num(current_time_datum.show_time("mm")), max_value = planet_minutes)
 
-/datum/admin_verb/change_time/proc/time_chosen(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/change_time/proc/time_chosen(datum/ask_sequence/admin_verb/asked) as null
 	var/client/user = asked.actor()?.client
 	var/datum/planet/planet = asked.get("planet")
 	var/new_hour = asked.get("hour")
@@ -748,7 +722,7 @@ ADMIN_VERB(cmd_regenerate_asset_cache, R_DEBUG|R_SERVER, "Regenerate Asset Cache
 		to_chat(user, span_warning("Asset caching is disabled in the config!"))
 		return
 	var/regenerated = 0
-	for(var/datum/asset/current_asset as anything in subtypesof(/datum/asset))
+	for(var/datum/asset/current_asset /*: path /datum/asset */ as anything in subtypesof(/datum/asset))
 		if(!initial(current_asset.cross_round_cachable))
 			continue
 		if(current_asset == initial(current_asset._abstract))
@@ -763,7 +737,7 @@ ADMIN_VERB(cmd_clear_smart_asset_cache, R_DEBUG|R_SERVER, "Clear Smart Asset Cac
 		to_chat(user, span_warning("Smart asset caching is disabled in the config!"))
 		return
 	var/cleared = 0
-	for(var/datum/asset/spritesheet_batched/current_asset as anything in subtypesof(/datum/asset/spritesheet_batched))
+	for(var/datum/asset/spritesheet_batched/current_asset /*: path /datum/asset/spritesheet_batched */ as anything in subtypesof(/datum/asset/spritesheet_batched))
 		if(current_asset == initial(current_asset._abstract))
 			continue
 		fdel("[ASSET_CROSS_ROUND_SMART_CACHE_DIRECTORY]/spritesheet_cache.[initial(current_asset.name)].json")
@@ -780,17 +754,17 @@ ADMIN_VERB(quick_nif, R_ADMIN, "Quick NIF", "Spawns a NIF into someone in quick-
 		ask_call(PROC_REF(ask_nif_type))), PROC_REF(nif_chosen))
 
 /// The NIF types a body can be given, by their capitalized names.
-/datum/admin_verb/quick_nif/proc/nif_choices()
-	var/list/NIF_types = typesof(/obj/item/nif)
+/datum/admin_verb/quick_nif/proc/nif_choices() as /list /*returns: list(text = path)*/
+	var/list/NIF_types /*: list(path) */ = typesof(/obj/item/nif)
 	var/list/NIFs = list()
 
 	for(var/NIF_type in NIF_types)
-		var/obj/item/nif/S = NIF_type
+		var/obj/item/nif/S /*: path /obj/item/nif */ = NIF_type
 		NIFs[capitalize(initial(S.name))] = NIF_type
 	return NIFs
 
 /// The target is checked before the NIF type is asked: an unsuitable body ends the questions with the reason, and a body with no DNA is given the bioadaptive NIF without asking.
-/datum/admin_verb/quick_nif/proc/ask_nif_type(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/quick_nif/proc/ask_nif_type(datum/ask_sequence/admin_verb/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/client/user = asked.actor()?.client
 	var/mob/living/carbon/human/H = asked.get("target")
 	if(!user || !H)
@@ -808,14 +782,14 @@ ADMIN_VERB(quick_nif, R_ADMIN, "Quick NIF", "Spawns a NIF into someone in quick-
 		return null
 	return question_step("nif_type", /datum/prompt/choice, question = "Pick the NIF type", title = "Quick NIF", choices = sortList(nif_choices()))
 
-/datum/admin_verb/quick_nif/proc/nif_chosen(datum/ask_sequence/admin_verb/asked)
+/datum/admin_verb/quick_nif/proc/nif_chosen(datum/ask_sequence/admin_verb/asked) as null
 	var/client/user = asked.actor()?.client
 	var/mob/living/carbon/human/H = asked.get("target")
 	if(!user || !istype(H) || QDELETED(H) || H.nif)
 		return
 	var/input_NIF
 	if(H.species.flags & NO_DNA)
-		var/obj/item/nif/S = /obj/item/nif/bioadap
+		var/obj/item/nif/S /*: path /obj/item/nif */ = /obj/item/nif/bioadap
 		input_NIF = initial(S.name)
 		new /obj/item/nif/bioadap(H)
 	else
@@ -851,7 +825,7 @@ ADMIN_VERB(reload_configuration, R_DEBUG, "Reload Configuration", "Reloads the c
 	config.admin_reload(user)
 
 
-/datum/admins/proc/quick_authentic_nif()
+/datum/admins/proc/quick_authentic_nif() as null
 	set category = VERB_CAT_FUN_ADD_NIF
 	set name = "Quick Auth NIF"
 	set desc = "Spawns an authentic NIF into someone in quick-implant mode."
@@ -861,7 +835,7 @@ ADMIN_VERB(reload_configuration, R_DEBUG, "Reload Configuration", "Reloads the c
 
 	open_request(src, /datum/prompt/choice, PROC_REF(quick_authentic_nif_chosen), answerer = usr, title = "Quick Authentic NIF", question = "Pick a mob with a player", choices = REGISTRY_MEMBERS(REGISTRY_PLAYERS), rights = R_ADMIN|R_EVENT|R_DEBUG, timeout = 0)
 
-/datum/admins/proc/quick_authentic_nif_chosen(datum/act/request/A)
+/datum/admins/proc/quick_authentic_nif_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/admin = A.request.answerer
@@ -902,6 +876,7 @@ ADMIN_VERB(reload_configuration, R_DEBUG, "Reload Configuration", "Reloads the c
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_pai_player
+	value = null //: /mob/observer/dead|null
 	rights = R_ADMIN|R_EVENT|R_DEBUG
 	timeout = 0
 	question = "Choose a player to play the pAI"
@@ -941,19 +916,12 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 		return
 	return QDELETED(controlled_mob) ? "target is gone" : null
 
-/datum/prompt/choice/admin_dress_target
-	rights = R_FUN
-	timeout = 0
-	title = "Select the target to dress."
-	question = "Pick Target"
-	recheck_on_open = TRUE
-
 /datum/prompt/choice/admin_dress_outfit
+	value = null //: /datum/decl/hierarchy/outfit|null
 	rights = R_FUN
 	timeout = 0
 	title = "Select equipment."
 	question = "Select outfit."
-	var/target_label
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/admin_dress_outfit/recheck_extra()
@@ -977,7 +945,7 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 /datum/prompt/choice/admin_supermatter_setup/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/proc/supermatter_setup_advanced_call(mob/actor)
+/proc/supermatter_setup_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
@@ -994,13 +962,13 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_reload_configuration_replay/normalize(given)
+/datum/prompt/choice/admin_reload_configuration_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_reload_configuration_replay/refusal(given)
+/datum/prompt/choice/admin_reload_configuration_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/reload_configuration/proc/reload_configuration_replay_answered(datum/act/request/A)
+/datum/admin_verb/reload_configuration/proc/reload_configuration_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -1019,13 +987,13 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_singularity_replay/normalize(given)
+/datum/prompt/choice/admin_singularity_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_singularity_replay/refusal(given)
+/datum/prompt/choice/admin_singularity_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/startSinglo/proc/startSinglo_replay_answered(datum/act/request/A)
+/datum/admin_verb/startSinglo/proc/startSinglo_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -1039,14 +1007,14 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 	rights = R_DEBUG|R_EVENT
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/admin_firework_override/normalize(given)
+/datum/prompt/choice/admin_firework_override/normalize(given as text)
 	if(isdatum(given))
 		var/datum/selected = given
 		if(QDELETED(selected))
 			return null
 	return given
 
-/datum/prompt/choice/admin_firework_override/refusal(given)
+/datum/prompt/choice/admin_firework_override/refusal(given as text)
 	return null
 
 /datum/prompt/choice/admin_firework_override/recheck_extra()
@@ -1054,7 +1022,7 @@ CAPABILITIES(/datum/prompt/choice/admin_control_target)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/admin_verb/toggle_firework_override/proc/firework_override_answered(datum/act/request/A)
+/datum/admin_verb/toggle_firework_override/proc/firework_override_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

@@ -5,22 +5,22 @@
 /// The result of graph_validate().
 /datum/graph_check
 	/// The nodes in dependency order (a node comes after everything it depends on). Nodes caught in a cycle are left out.
-	var/list/order
+	var/list/order //: list(/datum)
 	/// One cycle's members in cycle order (text), or empty.
 	// ALLOW(instance_list): singleton or per-registration table, one instance per system; not a per-entity list
-	var/list/cycle = list()
+	var/list/cycle = list() //: list(text)
 	/// Human-readable problems: an edge that names nothing, a cycle.
 	// ALLOW(instance_list): singleton or per-registration table, one instance per system; not a per-entity list
-	var/list/errors = list()
+	var/list/errors = list() //: list(text)
 
 /// TRUE when the graph has no problem.
-/datum/graph_check/proc/ok()
+/datum/graph_check/proc/ok() as num
 	return !length(errors)
 
 /// Orders `nodes` by `deps` (node -> list of nodes it must follow) and reports every problem.
 /// `missing` is a list of problems the caller found while resolving its edges (an edge naming no node); they
 /// are carried into the result so one report covers both kinds.
-/proc/graph_validate(list/nodes, list/deps, list/missing = null)
+/proc/graph_validate(list/nodes /*: list(text) */, list/deps, list/missing /*: list(text) */ = null) as /datum/graph_check
 	var/datum/graph_check/G = new
 	if(length(missing))
 		G.errors += missing

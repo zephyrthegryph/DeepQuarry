@@ -1,4 +1,4 @@
-GLOBAL_LIST_EMPTY(fake_sunlight_zs)
+GLOBAL_LIST_EMPTY(fake_sunlight_zs) //: list(num)
 
 /obj/effect/fake_sun
 	name = "fake sun"
@@ -8,9 +8,9 @@ GLOBAL_LIST_EMPTY(fake_sunlight_zs)
 	invisibility = INVISIBILITY_ABSTRACT
 	var/atom/movable/sun_visuals/sun
 	var/atom/movable/weather_visuals/visuals
-	var/family = null	//Allows multipe maps that are THEORETICALLY connected to use the same settings when not in a connected Z stack
-	var/shared_settings	//Automatically set if using the family var
-	var/list/choice
+	var/family = null	/* Allows multipe maps that are THEORETICALLY connected to use the same settings when not in a connected Z stack */ //: text|null
+	var/list/shared_settings /* Automatically set if using the family var */ //: record(brightness = num, color = text)
+	var/list/choice //: record(brightness = num, color = text)
 
 	var/do_sun = TRUE as num
 	var/do_weather = FALSE as num
@@ -101,7 +101,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fake_sun, fake_sun_light_setups, list( \
 ))
 
 /// The advanced-lighting sun: one planetary sunlight handler for the level, instead of coloured outdoor turfs.
-/obj/effect/fake_sun/proc/light_advanced(datum/act/timer/A)
+/obj/effect/fake_sun/proc/light_advanced(datum/act/timer/A) as null
 	if(!advanced_lighting)
 		return
 	do_sun = FALSE
@@ -113,7 +113,8 @@ TYPE_TABLE_DECLARE(/obj/effect/fake_sun, fake_sun_light_setups, list( \
 				choice = l.shared_settings
 				break
 	if(!choice)	//We didn't get anything from our family, let's pick something
-		choice = pick(TYPE_TABLE_GET(src, fake_sun_light_setups))
+		var/list/sun_setup = pick(TYPE_TABLE_GET(src, fake_sun_light_setups))
+		choice = sun_setup
 		if(family)	//Let's pass our settings on to our family
 			shared_settings = choice
 	if(choice["brightness"] <= LIGHTING_SOFT_THRESHOLD) // dark!
@@ -122,26 +123,27 @@ TYPE_TABLE_DECLARE(/obj/effect/fake_sun, fake_sun_light_setups, list( \
 
 	var/datum/simple_sun/Ssun = new()
 	Ssun.set_brightness(CLAMP01(choice["brightness"]))
-	Ssun.color = choice["color"]
+	Ssun.color = text_or_null(choice["color"])
 	var/datum/planet_sunlight_handler/pshandler = new(Ssun)
 	SSlighting.register_sunlight_z(z, pshandler)
 	SSlighting.update_sunlight(pshandler) //Queue an update for when it starts running
 
 /// Lights the levels it is connected to, once they exist (a dark choice lights nothing).
-/obj/effect/fake_sun/proc/light_levels(datum/act/timer/A)
+/obj/effect/fake_sun/proc/light_levels(datum/act/timer/A) as null
 	if(family)	//Allows one to make multiple fake_suns to use the same settings
 		for(var/obj/effect/fake_sun/l in REGISTRY_MEMBERS(REGISTRY_FAKE_SUNS))	//check all the suns that exist
 			if(l.family == family && l.shared_settings)	//do you have settings we need?
 				choice = l.shared_settings
 				break
 	if(!choice)	//We didn't get anything from our family, let's pick something
-		choice = pick(TYPE_TABLE_GET(src, fake_sun_light_setups))
+		var/list/sun_setup = pick(TYPE_TABLE_GET(src, fake_sun_light_setups))
+		choice = sun_setup
 		if(family)	//Let's pass our settings on to our family
 			shared_settings = choice
 	if(choice["brightness"] <= LIGHTING_SOFT_THRESHOLD) // dark!
 		return
 
-	var/list/zees = GetConnectedZlevels()
+	var/list/zees /*: list(num) */ = GetConnectedZlevels()
 	var/min = z
 	var/max = z
 	for(var/zee in zees)
@@ -150,8 +152,8 @@ TYPE_TABLE_DECLARE(/obj/effect/fake_sun, fake_sun_light_setups, list( \
 		if(zee > max)
 			max = zee
 
-	var/list/all_turfs = block(locate(1, 1, min), locate(world.maxx, world.maxy, max))
-	var/list/turfs_to_use = list()
+	var/list/all_turfs /*: list(/turf) */ = block(locate(1, 1, min), locate(world.maxx, world.maxy, max))
+	var/list/turfs_to_use /*: list(/turf) */ = list()
 	for(var/turf/T as anything in all_turfs)
 		if(T.is_outdoors())
 			turfs_to_use += T
@@ -170,7 +172,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fake_sun, fake_sun_light_setups, list( \
 	sun.set_alpha(round(CLAMP01(choice["brightness"])*255,1))
 
 	if(do_sun)
-		GLOB.fake_sunlight_zs |= z
+		LAZYOR(GLOB.fake_sunlight_zs, z)
 		for(var/turf/T as anything in turfs_to_use)
 			sun.apply_to_turf(T)
 

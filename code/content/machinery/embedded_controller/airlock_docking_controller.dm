@@ -4,7 +4,7 @@
 /obj/machinery/embedded_controller/radio/airlock/docking_port
 	name = "docking port controller"
 	port_type = /datum/docking_port
-	var/display_name		// For mappers to override the port's display_name (how it shows up on the docking monitoring program)
+	var/display_name		/* For mappers to override the port's display_name (how it shows up on the docking monitoring program) */ //: text|null
 	tag_secure = 1
 	valid_actions = list("cycle_ext", "cycle_int", "force_ext", "force_int", "abort", "toggle_override")
 
@@ -15,14 +15,14 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/docking_port)
 	op("toggle_override", ui_act("toggle_override"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
 	op("use_multitool", tool(TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(multitool_used)))
 
-/obj/machinery/embedded_controller/radio/airlock/docking_port/proc/name_port()
+/obj/machinery/embedded_controller/radio/airlock/docking_port/proc/name_port() as null
 	if(display_name)
 		port.display_name = display_name
 
 /obj/machinery/embedded_controller/radio/airlock/docking_port/port_airlocks()
 	return list(src)
 
-/obj/machinery/embedded_controller/radio/airlock/docking_port/proc/multitool_used(datum/act/op/A)
+/obj/machinery/embedded_controller/radio/airlock/docking_port/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/code = port.docking_codes

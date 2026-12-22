@@ -12,7 +12,7 @@
 
 	//Mining resources (for the large drills).
 	var/turf_resource_types as num|null
-	var/list/resources
+	var/list/resources //: list(text = num)
 
 	oxygen = MOLES_O2STANDARD
 	nitrogen = MOLES_N2STANDARD
@@ -26,7 +26,7 @@
 	var/icon_edge = 'icons/turf/outdoors_edge.dmi'	//Allows for alternative edge icon files
 
 // This is not great.
-/turf/simulated/proc/wet_floor(wet_val = 1 as num)
+/turf/simulated/proc/wet_floor(wet_val = 1 as num) as null
 	if(wet >= TURFSLIP_ICE)	//Can't mop up ice
 		return
 	set_wet(wet_val)
@@ -37,12 +37,12 @@
 	else
 		after(src, 40 SECONDS, PROC_REF(wet_floor_finish), key = "wet_cleanup_timer")
 
-/turf/simulated/proc/wet_floor_finish()
+/turf/simulated/proc/wet_floor_finish() as null
 	set_wet(TURFSLIP_DRY)
 	if(after_pending(src, "wet_cleanup_timer"))
 		cancel_after(src, "wet_cleanup_timer")
 
-/turf/simulated/proc/freeze_floor()
+/turf/simulated/proc/freeze_floor() as null
 	if(!wet) // Water is required for it to freeze.
 		return
 	set_wet(TURFSLIP_ICE)
@@ -52,7 +52,7 @@
 // ChangeTurf() leaves nothing behind for the new turf (the old one's verbs go with its type).
 
 /// A simulated turf is holy in the chapel, settles what lies under it and joins its planet's weather once it is made.
-/turf/simulated/proc/simulated_start()
+/turf/simulated/proc/simulated_start() as null
 	if(istype(loc, /area/chapel))
 		holy = 1
 	levelupdate()
@@ -65,13 +65,13 @@
 		. += "This [src] looks climbable."
 
 
-/turf/simulated/proc/AddTracks(typepath,bloodDNA,comingdir,goingdir,bloodcolor="#A10808" as text)
+/turf/simulated/proc/AddTracks(typepath /*: path */,bloodDNA /*: list(text = text) */,comingdir /*: num */,goingdir /*: num */,bloodcolor="#A10808" as text) as null
 	var/obj/effect/decal/cleanable/blood/tracks/tracks = locate_on(src, typepath)
 	if(!tracks)
 		tracks = new typepath(src)
 	tracks.AddTracks(bloodDNA,comingdir,goingdir,bloodcolor)
 
-/turf/simulated/proc/update_dirt()
+/turf/simulated/proc/update_dirt() as null
 	if(can_dirty)
 		dirt = min(dirt+1, 101)
 		if (dirt > 50) // only a dirty floor looks for its overlay: the turf's contents are not walked on every step of a clean one
@@ -100,12 +100,12 @@
 				dirt = min(dirt+2, 101)
 				update_dirt()
 			// Tracking blood
-			var/list/bloodDNA = null
+			var/list/bloodDNA /*: list(text = text) */ = null
 			var/bloodcolor=""
 			var/obj/item/worn_shoes = H.get_equipped_item(SLOT_ID_SHOES)
 			if(worn_shoes)
-				var/obj/item/clothing/shoes/S = worn_shoes
-				if(istype(S))
+				if(istype(worn_shoes, /obj/item/clothing/shoes))
+					var/obj/item/clothing/shoes/S = worn_shoes
 					S.handle_movement(src,(H.m_intent == I_RUN ? 1 : 0), H) // handle_movement now needs to know who is moving, for inshoe steppies
 					if(S.track_blood)
 						bloodDNA = S.forensic_data?.get_blooddna()
@@ -147,7 +147,7 @@
 	return FALSE
 
 // Only adds blood on the floor -- Skie
-/turf/simulated/proc/add_blood_floor(mob/living/carbon/M as mob)
+/turf/simulated/proc/add_blood_floor(mob/living/carbon/M as mob) as null
 	if( istype(M, /mob/living/carbon/alien ))
 		var/obj/effect/decal/cleanable/blood/xeno/this = new /obj/effect/decal/cleanable/blood/xeno(src)
 		this.init_forensic_data().add_blooddna(M.dna,M)
@@ -167,10 +167,10 @@
 	can_start_dirty = TRUE	// But let maints and decrepit areas have some randomness
 
 
-/turf/simulated/proc/toggle_climbability() //Again, b
+/turf/simulated/proc/toggle_climbability() as null //Again, b
 	set_climbable(!climbable)
 
-/turf/simulated/proc/snow_dries()
+/turf/simulated/proc/snow_dries() as null
 	set_wet(TURFSLIP_DRY)
 
 

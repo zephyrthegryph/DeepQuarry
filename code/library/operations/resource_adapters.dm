@@ -75,13 +75,13 @@
 	return A.holder
 
 /datum/resource/cooldown/available(datum/act/op/A)
-	var/list/ready = A.holder?.rx?.op_cooldowns
+	var/list/ready /*: list(text = num) */ = A.holder?.rx?.op_cooldowns
 	return (isnull(ready?[A.key]) || op_now() >= ready[A.key]) ? 1 : 0
 
-/datum/resource/cooldown/refusal(datum/act/op/A, n)
+/datum/resource/cooldown/refusal(datum/act/op/A, n as num)
 	return /datum/msg/op/cooling_down
 
-/datum/resource/cooldown/reserve(datum/act/op/A, n)
+/datum/resource/cooldown/reserve(datum/act/op/A, n as num)
 	return ..(A, 1)
 
 /datum/resource/cooldown/commit(datum/reservation/R)

@@ -7,7 +7,7 @@
 /atom/movable
 	/// TRUE while this movable is an opacity source of its turf.
 
-/atom/movable/proc/start_blocking_light()
+/atom/movable/proc/start_blocking_light() as null
 	if(STATE_PEEK(src, movable_misc, blocks_light))
 		return
 	STATE_SET(src, movable_misc, blocks_light, TRUE)
@@ -15,7 +15,7 @@
 		var/turf/turf_loc = loc
 		turf_loc.add_opacity_source(src)
 
-/atom/movable/proc/stop_blocking_light()
+/atom/movable/proc/stop_blocking_light() as null
 	if(!STATE_PEEK(src, movable_misc, blocks_light))
 		return
 	STATE_SET(src, movable_misc, blocks_light, FALSE)
@@ -24,7 +24,7 @@
 		turf_loc.remove_opacity_source(src)
 
 ///Updates old and new turf loc opacities. Called from Moved() while blocks_light.
-/atom/movable/proc/light_blocking_moved(atom/old_loc)
+/atom/movable/proc/light_blocking_moved(atom/old_loc) as null
 	if(isturf(old_loc))
 		var/turf/old_turf = old_loc
 		old_turf.remove_opacity_source(src)

@@ -1,18 +1,18 @@
 // This is a generic datum used to ask ghosts if they wish to be a specific role, such as a Promethean, an Apprentice, a Xeno, etc.
 // Simply instantiate the correct subtype of this datum, call query(), and it will return a list of ghost candidates after a delay.
 /datum/ghost_query
-	var/list/candidates = list() // ALLOW(instance_list): d: ghost query responses; the query exists to collect them
+	var/list/candidates = list() /* ALLOW(instance_list): d: ghost query responses; the query exists to collect them */ //: list(/mob/observer/dead)
 	var/finished = FALSE as num
 	var/role_name = "a thing" as text
 	var/question = "Would you like to play as a thing?"
 	var/query_sound = 'sound/effects/ghost2.ogg' // A sound file to play to the ghost, to help people who are alt-tabbed know something might interest them.
 	var/be_special_flag = 0 as num
-	var/list/check_bans
+	var/list/check_bans //: list(text)
 	var/wait_time = 60 SECONDS as num 	// How long to wait until returning the list of candidates.
 	var/cutoff_number = 0 as num		// If above 0, when candidates list reaches this number, further potential candidates are rejected.
 
 /// Begin the ghost asking
-/datum/ghost_query/proc/query()
+/datum/ghost_query/proc/query() as null
 	// First, ask all the ghosts who want to be asked.
 	for(var/mob/observer/dead/D as anything in REGISTRY_MEMBERS(REGISTRY_OBSERVERS))
 		if(evaluate_candidate(D))
@@ -24,7 +24,7 @@
 		return
 
 /// Once, `wait_time` after query(): drop candidates that no longer qualify and report.
-/datum/ghost_query/proc/finish_query()
+/datum/ghost_query/proc/finish_query() as null
 	for(var/mob/observer/dead/D as anything in candidates.Copy())
 		if(!evaluate_candidate(D))
 			rel_remove(src, nameof(candidates), D)
@@ -32,7 +32,7 @@
 	PUBLISH(src, ghost_query_complete)
 
 /// Test a candidate for allowance to join as this
-/datum/ghost_query/proc/evaluate_candidate(mob/observer/dead/candidate)
+/datum/ghost_query/proc/evaluate_candidate(mob/observer/dead/candidate) as num
 	if(!istype(candidate))
 		return FALSE // Changed mobs or something who knows
 	if(!candidate.client)
@@ -48,7 +48,7 @@
 	return TRUE
 
 /// Send async alerts and ask for responses. Expects you to have tested D for client and type already
-/datum/ghost_query/proc/ask_question(mob/observer/dead/D)
+/datum/ghost_query/proc/ask_question(mob/observer/dead/D) as null
 	if(jobban_isbanned(D, JOB_GHOSTROLES))
 		return
 
@@ -61,7 +61,7 @@
 	tgui_alert_async(D, question, "[role_name] request", list("Yes", "No", "Never for this round"), wait_time, then = PROC_REF(get_reply), owner = src, with = list(D))
 
 /// Process an async alert response from the observer that received the question.
-/datum/ghost_query/proc/get_reply(mob/observer/dead/D, response)
+/datum/ghost_query/proc/get_reply(mob/observer/dead/D, response as text) as null
 	if(!D?.client)
 		return
 

@@ -7,7 +7,7 @@
 	var/pull_anchored = 0 as num
 	var/break_windows = 0 as num
 
-/datum/effect/effect/system/grav_pull/set_up(range, num, loca)
+/datum/effect/effect/system/grav_pull/set_up(range as num, num as num, loca /*: /turf */)
 	pull_radius = range
 	number = num
 	if(istype(loca, /turf/))
@@ -21,9 +21,9 @@
 	for(var/i = 0, i < number, i++)
 		after(src, i * 25, PROC_REF(do_pull))
 
-/datum/effect/effect/system/grav_pull/proc/do_pull()
+/datum/effect/effect/system/grav_pull/proc/do_pull() as null
 	// Let's just make this one loop.
-	for(var/X in orange(pull_radius, get_location()))
+	for(var/X in exterior_orange(pull_radius, get_location()))
 		// Movable atoms only
 		if(!ismovable(X) || istype(X, /obj/effect/overlay))
 			continue

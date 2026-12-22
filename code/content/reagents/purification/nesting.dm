@@ -24,12 +24,11 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 		op("nest_container", item(/obj/item/reagent_containers/glass), stance(I_GRAB), priority(OP_PRIORITY_PART + 1), when_proc(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_fits)), label("Stand it in the bath"), \
 			then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_added))),
 		op("remove_nested", menu(inspect_only = TRUE), when(req_actor_kind(/mob/living)), label("Take the inner container out"), \
-			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_present), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_removed))),
-		every(2 SECONDS, then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_ticked)), when_proc = TYPE_PROC_REF(/obj/item/reagent_containers/glass, phase_pending)))
+			needs(req_capable(), req(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_present), silent = TRUE)), then(TYPE_PROC_REF(/obj/item/reagent_containers/glass, nest_removed))))
 
 /// Why `inner` cannot stand in this container, or null when it can: this one is open, holds no inner container and is not in a bath itself, and `inner` is a smaller
 /// container of its own, in no bath and holding none.
-/obj/item/reagent_containers/glass/proc/nest_refusal(obj/item/reagent_containers/glass/inner)
+/obj/item/reagent_containers/glass/proc/nest_refusal(obj/item/reagent_containers/glass/inner) as text
 	if(!istype(inner) || inner == src || QDELETED(inner))
 		return "it is not a container"
 	if(!is_open_container())
@@ -45,11 +44,11 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 	return null
 
 /// The held container can be stood in this one.
-/obj/item/reagent_containers/glass/proc/nest_fits(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/nest_fits(datum/act/op/A) as num
 	return isnull(nest_refusal(A.held))
 
 /// There is an inner container to take out.
-/obj/item/reagent_containers/glass/proc/nest_present(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/nest_present(datum/act/op/A) /*returns: path*/
 	return nested ? null : /datum/msg/req_failed
 
 /// The container this one stands in as the inner container of a bath, or null.
@@ -63,7 +62,7 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 	if(bath_of())
 		.[THERMAL_CONDUCTANCE] = NEST_CONDUCTANCE
 
-/obj/item/reagent_containers/glass/proc/nest_added(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/nest_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/inner = A.held
 	var/inner_temperature = inner.get_temperature()
@@ -77,7 +76,7 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 
 /// Both containers get a kept heat body and the inner one's is coupled to the bath's: heat goes between them through the heat system from now on.
 /// `inner_temperature` is the inner container's temperature before it went in: its body starts there, not at the bath's (a body made inside the bath would start at the bath's).
-/obj/item/reagent_containers/glass/proc/nest_couple(inner_temperature)
+/obj/item/reagent_containers/glass/proc/nest_couple(inner_temperature /*: num */) as null
 	if(!nested)
 		return
 	for(var/obj/item/reagent_containers/glass/C in list(src, nested))
@@ -86,7 +85,7 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 			heat_body_keep(C.heat_body, TRUE) // a body at rest settles away, and a bath's must not while it holds another body
 	nested.heat_recouple() // its body (if it had one already) was coupled to the room before the bath had a body of its own, and with the conductance of a bare container
 
-/obj/item/reagent_containers/glass/proc/nest_removed(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/nest_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/inner = nested
 	if(!inner)
@@ -103,17 +102,33 @@ CAPABILITY_DEF(glass_nesting, CAP_GLASS_NESTING, key = NONE)
 		log_world("CHEM: [user] took [inner] at [round(inner.get_temperature() - T0C, 0.1)] C out of the bath [src] at [round(get_temperature() - T0C, 0.1)] C")
 	return OP_OK
 
-/// The timer's gate: there is ice that may melt, or water that a cold container may freeze.
-/obj/item/reagent_containers/glass/proc/phase_pending(datum/act/A)
+/// Only contents changes and gaining a heat body can make a dormant glass
+/// eligible. Do not reset a running timer on each pour.
+/obj/item/reagent_containers/glass/on_reagent_change()
+	. = ..()
+	watch_phase()
+
+/obj/item/reagent_containers/glass/heat_body_created()
+	. = ..()
+	watch_phase()
+
+/obj/item/reagent_containers/glass/proc/watch_phase() as null
+	if(!QDELETED(src) && phase_pending() && !after_pending(src, "glass_phase"))
+		after(src, 2 SECONDS, PROC_REF(phase_ticked), key = "glass_phase")
+
+/obj/item/reagent_containers/glass/proc/phase_pending() /*returns: num|/datum/reagent*/
 	return reagents && (reagents.reagent_by_id[REAGENT_ID_ICE] || (!isnull(heat_body) && reagents.reagent_by_id[REAGENT_ID_WATER]))
 
 /// A bath goes on melting or freezing with nobody touching it.
-/obj/item/reagent_containers/glass/proc/phase_ticked(datum/act/timer/A)
-	if(reagents?.phase_step())
+/obj/item/reagent_containers/glass/proc/phase_ticked() as null
+	if(!phase_pending())
+		return
+	if(reagents.phase_step())
 		reagents.handle_reactions()
+	watch_phase()
 
 /// What an inner container standing in this one reads, for examine.
-/obj/item/reagent_containers/glass/proc/nest_examine_lines()
+/obj/item/reagent_containers/glass/proc/nest_examine_lines() as /list /*returns: list(text)*/
 	. = list()
 	if(nested)
 		. += span_notice("\A [nested] stands in it, at [round(nested.get_temperature() - T0C, 0.1)] C against the bath's [round(get_temperature() - T0C, 0.1)] C.")

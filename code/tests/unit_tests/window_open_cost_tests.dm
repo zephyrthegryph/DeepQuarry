@@ -14,7 +14,7 @@
 	else
 		TEST_NOTICE(src, "WINDOW_OPEN_COST APC: none on the map")
 
-/datum/unit_test/window_open_cost/proc/measure(mob/user, datum/holder, label)
+/datum/unit_test/window_open_cost/proc/measure(mob/user, datum/holder, label as text) as null
 	var/n = 10
 	var/list/data
 	var/list/static_data
@@ -71,7 +71,7 @@
 	TEST_NOTICE(src, "JOIN_ASSET_COST total on join: [files] files, [total] bytes")
 
 /// list(bytes, files) of an asset datum: a simple asset's files, or a sheet's pictures and stylesheet.
-/datum/unit_test/join_asset_cost/proc/asset_bytes(datum/asset/A, list/counted)
+/datum/unit_test/join_asset_cost/proc/asset_bytes(datum/asset/A, list/counted) as /list
 	var/bytes = 0
 	var/files = 0
 	if(istype(A, /datum/asset/simple))

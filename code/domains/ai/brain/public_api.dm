@@ -9,14 +9,14 @@
 // Target management
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/give_target(mob/M, urgent = FALSE as num)
+/datum/ai_brain/proc/give_target(mob/M, urgent = FALSE as num) as null
 	if(!M)
 		return
 	rel_set(src, nameof(primary_threat), M)
 	add_personal(M, DISPOSITION_HOSTILE, 60 SECONDS, "given_target")
 	invalidate_selection()
 
-/datum/ai_brain/proc/lose_target()
+/datum/ai_brain/proc/lose_target() as null
 	lose_threat_at = 0
 	if(primary_threat)
 		rel_clear(src, nameof(primary_threat))
@@ -26,10 +26,10 @@
 		invalidate_selection()
 
 /// Legacy name for lose_target — kept so direct sed-style migrations work.
-/datum/ai_brain/proc/remove_target()
+/datum/ai_brain/proc/remove_target() as null
 	lose_target()
 
-/datum/ai_brain/proc/forget_everything()
+/datum/ai_brain/proc/forget_everything() as null
 	lose_target()
 	if(holder)
 		release_all(holder, src) // every grudge this brain held
@@ -40,11 +40,11 @@
 // Following / leader
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/set_follow(mob/leader)
+/datum/ai_brain/proc/set_follow(mob/leader) as null
 	set_leader(leader)
 	invalidate_selection()
 
-/datum/ai_brain/proc/lose_follow()
+/datum/ai_brain/proc/lose_follow() as null
 	rel_clear(src, nameof(leader))
 	unserve()
 	invalidate_selection()
@@ -53,14 +53,14 @@
 // Sleep / wake (legacy: go_sleep / go_wake)
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/go_sleep()
+/datum/ai_brain/proc/go_sleep() as null
 	if(process_flags == 0)
 		return
 	stop_active(BEHAVIOR_STOP_INTERRUPTED)
 	forget_everything()
 	manage_processing(0)
 
-/datum/ai_brain/proc/go_wake()
+/datum/ai_brain/proc/go_wake() as null
 	if(process_flags & AI_PROCESSING)
 		return
 	if(QDELETED(holder) || holder.stat >= DEAD)
@@ -75,13 +75,13 @@
 // writes ai_holder fields can be ported with one find-and-replace.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/set_attack_on_sight(value)
+/datum/ai_brain/proc/set_attack_on_sight(value) as null
 	if(istype(holder, /mob/living/simple_mob))
 		var/mob/living/simple_mob/SM = holder
 		SM.ai_attack_on_sight = value ? TRUE : FALSE
 		invalidate_selection()
 
-/datum/ai_brain/proc/get_hostile()
+/datum/ai_brain/proc/get_hostile() as num
 	if(istype(holder, /mob/living/simple_mob))
 		var/mob/living/simple_mob/SM = holder
 		return SM.ai_attack_on_sight
@@ -94,7 +94,7 @@
 // (the brain handles the personal HOSTILE entry promotion).
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/react_to_attack(atom/movable/attacker)
+/datum/ai_brain/proc/react_to_attack(atom/movable/attacker) as null
 	if(!attacker || !ismob(attacker))
 		return
 	if(!holder)
@@ -143,22 +143,22 @@
 
 /// Legacy stubs for procs that mob subtypes still try to call. Each returns
 /// a safe default — the real behavior moved to /datum/ai_behavior selection.
-/datum/ai_brain/proc/list_targets()
+/datum/ai_brain/proc/list_targets() as /list /*returns: list(/mob)*/
 	return model ? model.visible_hostiles : list()
 
-/datum/ai_brain/proc/find_target()
+/datum/ai_brain/proc/find_target() as /mob/living
 	update_primary_threat()
 	return primary_threat
 
-/datum/ai_brain/proc/check_attacker(mob/M)
+/datum/ai_brain/proc/check_attacker(mob/M) as num
 	var/value = grudge_value(M)
 	return !isnull(value) && standing_disposition(value) <= DISPOSITION_HOSTILE
 
-/datum/ai_brain/proc/on_hear_say(mob/living/speaker, message)
+/datum/ai_brain/proc/on_hear_say(mob/living/speaker, message as text) as null
 	stir_pack("member heard")
 	return
 
-/datum/ai_brain/vv_edit_var(var_name, var_value)
+/datum/ai_brain/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	. = ..()
 	switch(var_name)
 		if("hostile")

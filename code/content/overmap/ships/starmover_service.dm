@@ -5,11 +5,11 @@
 SYSTEM_DEF(starmover)
 	name = "Shuttle Star Movement"
 	periodic_runlevels = RUNLEVELS_DEFAULT
-	VAR_PRIVATE/list/zqueue = list()
-	VAR_PRIVATE/list/current_movement = null
+	VAR_PRIVATE/list/zqueue = list() //: list(list(list(/turf)|num)|null)
+	VAR_PRIVATE/list/current_movement = null //: list(num|text|list(num|text|/datum))
 	//list used to track which zlevels are being 'moved' by the proc below
-	VAR_PRIVATE/list/moving_levels = list()
-	VAR_PRIVATE/list/currentrun = null
+	VAR_PRIVATE/list/moving_levels = list() //: list(text = num)
+	VAR_PRIVATE/list/currentrun = null //: list(/mob|/client)
 	VAR_PRIVATE/current_direction = 0 as num
 	/// TRUE while a pass that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
@@ -23,14 +23,15 @@ SYSTEM_DEF(starmover)
 #define CR_DIRECTION 2
 #define CR_TURFS 3
 
-/datum/system/starmover/proc/move_stars(dt)
+/datum/system/starmover/proc/move_stars(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	// Get next in queue or dropout
 	if(!resumed && !current_movement)
 		if(!length(zqueue))
 			return STEP_PARK
-		current_movement = zqueue[1]
+		var/list/movement /*: list(list(/turf)|num) */ = zqueue[1]
+		current_movement = movement
 		zqueue[1] = null
 		zqueue -= null
 		// Setup data
@@ -55,15 +56,15 @@ SYSTEM_DEF(starmover)
 	clear_movement_run()
 	return has_work() ? STEP_DONE : STEP_PARK
 
-/datum/system/starmover/proc/clear_movement_run()
+/datum/system/starmover/proc/clear_movement_run() as null
 	current_movement.Cut()
 	current_movement = null
 	currentrun = null
 
-/datum/system/starmover/stat_entry(msg)
+/datum/system/starmover/stat_entry(msg as text)
 	return "[msg]Q:[length(zqueue)] C:[currentrun ? length(currentrun) : "-"]"
 
-/datum/system/starmover/proc/has_work()
+/datum/system/starmover/proc/has_work() /*returns: num|list(num|text|list(num|text|/datum))*/
 	return length(zqueue) || current_movement
 
 #undef CR_ZLEVEL

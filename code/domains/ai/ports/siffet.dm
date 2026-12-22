@@ -28,13 +28,13 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/siffet, get_ai_target_selectors, li
 /datum/target_selector/siffet_prey
 	name = "siffet prey"
 
-/datum/target_selector/siffet_prey/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/siffet_prey/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	var/mob/living/owner = brain.get_owner()
 	if(!owner)
 		return null
-	var/list/filtered = list()
+	var/list/filtered /*: list(/mob/living) */ = list()
 	for(var/mob/living/M as anything in candidates)
 		// Things that struck us first (explicit personal grudge) are always
 		// fair game; otherwise only pick on the small (effective class at most MOB_SMALL).

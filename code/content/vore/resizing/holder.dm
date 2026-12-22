@@ -1,4 +1,4 @@
-/obj/item/holder/dropped(mob/user, equipping, slot)
+/obj/item/holder/dropped(mob/user, equipping as num, slot as text)
 	..()
 	after(src, 0.1 SECONDS, PROC_REF(delete_if_dropped))
 
@@ -7,7 +7,7 @@
  * item "Pick up": straight up just copypasted from objects/items.dm with a few things changed
  * (doesn't call dropped unless +actually dropped+).
  */
-/obj/item/holder/proc/holder_pick_up(datum/act/op/A)
+/obj/item/holder/proc/holder_pick_up(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if (!user) return OP_OK
 	if(istype(src.loc, /obj/item/storage/vore_egg)) //Don't scoop up the egged mob
@@ -63,6 +63,6 @@
 		"},"OOC Warning")
 	return OP_OK
 
-/obj/item/holder/proc/delete_if_dropped()
+/obj/item/holder/proc/delete_if_dropped() as null
 	if(!throwing && isturf(loc))
 		spent(src)

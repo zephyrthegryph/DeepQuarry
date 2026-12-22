@@ -113,7 +113,14 @@ export function Chat() {
     };
   }, []);
   return (
-    <Window title="Chat" width={520} height={640} framed>
+    <Window
+      canClose={false}
+      title="Chat"
+      width={520}
+      height={640}
+      sizing="persistent"
+      framed
+    >
       <Window.Content fitted>
         <Provider store={store}>
           <div className="chat-theme">

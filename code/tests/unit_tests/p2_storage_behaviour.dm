@@ -14,19 +14,19 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// What the storage holds, in order.
-/proc/sb_items(obj/item/storage/S)
+/proc/sb_items(obj/item/storage/S) as /list
 	return S.stored_items()
 
 /// How many things count against the storage's count limit now.
-/proc/sb_count(obj/item/storage/S)
+/proc/sb_count(obj/item/storage/S) as num
 	return length(sb_items(S))
 
 /// How many one-cell things the storage holds: the cells of its grid.
-/proc/sb_slot_limit(obj/item/storage/S)
+/proc/sb_slot_limit(obj/item/storage/S) as num
 	return S.grid_w * S.grid_h
 
 /// The storage's room, in cells.
-/proc/sb_space(obj/item/storage/S)
+/proc/sb_space(obj/item/storage/S) as num
 	return S.grid_w * S.grid_h
 
 /// The cells an item takes.
@@ -35,58 +35,58 @@
 	return fp[1] * fp[2]
 
 /// The storage's window is open for this viewer.
-/proc/sb_is_open(mob/M, obj/item/storage/S)
-	return M.s_active == S
+/proc/sb_is_open(mob/M, obj/item/storage/S) as num
+	return cell_grid_top(M) == S
 
 /// The storage has any window on anybody's screen.
-/proc/sb_has_window(obj/item/storage/S)
+/proc/sb_has_window(obj/item/storage/S) as num
 	return length(cell_grid_viewers(S)) > 0
 
 /// The storage gathers a whole tile at once (not one item at a time).
-/proc/sb_gathers_all(obj/item/storage/S)
+/proc/sb_gathers_all(obj/item/storage/S) as num
 	return !!S.collection_mode
 
 /// The person switches the gathering method of the storage.
-/proc/sb_toggle_gathering(mob/M, obj/item/storage/S)
+/proc/sb_toggle_gathering(mob/M, obj/item/storage/S) as null
 	M.drop_item()
 	M.put_in_active_hand(S) // the menu entry is for a storage the person carries
 	test_menu(M, S, "storage.gather_mode")
 	test_time(10 SECONDS)
 
 /// Every item inside, nested storage included.
-/proc/sb_all_inside(obj/item/storage/S)
+/proc/sb_all_inside(obj/item/storage/S) as /list
 	return S.return_inv()
 
 /// The lockbox is locked.
-/proc/sb_locked(obj/item/storage/lockbox/L)
+/proc/sb_locked(obj/item/storage/lockbox/L) as num
 	return !!lock_locked(L)
 
 /// The lockbox's lock is broken for good.
-/proc/sb_broken(obj/item/storage/lockbox/L)
+/proc/sb_broken(obj/item/storage/lockbox/L) as num
 	return !!L.broken
 
 /// The pill bottle's label text.
-/proc/sb_label(obj/item/storage/pill_bottle/B)
+/proc/sb_label(obj/item/storage/pill_bottle/B) as text
 	return B.label_text
 
 /// The briefcase is locked.
-/proc/sb_secure_locked(obj/item/storage/secure/S)
+/proc/sb_secure_locked(obj/item/storage/secure/S) as num
 	return !!S.locked
 
 /// The quickdraw case draws the first item to the hand instead of opening.
-/proc/sb_quickmode(obj/item/storage/quickdraw/Q)
+/proc/sb_quickmode(obj/item/storage/quickdraw/Q) as num
 	return !!quickdraw_draws(Q)
 
 /// The trinket box lid is open.
-/proc/sb_lid_open(obj/item/storage/trinketbox/T)
+/proc/sb_lid_open(obj/item/storage/trinketbox/T) as num
 	return !!T.open
 
 /// The person writes `text` on the pill bottle's label after a pen was used on it (the prompt the click opened is answered).
-/proc/sb_write_label(mob/M, obj/item/storage/pill_bottle/B, text)
+/proc/sb_write_label(mob/M, obj/item/storage/pill_bottle/B, text as text) as null
 	test_answer(M, text)
 
 /// The MRE has been torn open.
-/proc/sb_torn_open(obj/item/storage/mre/M)
+/proc/sb_torn_open(obj/item/storage/mre/M) as num
 	return !!M.opened
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -124,25 +124,25 @@
 	own_turf_contents(run_loc_floor_bottom_left)
 	test_driver_end()
 
-/datum/unit_test/p2_storage/proc/run_gate()
+/datum/unit_test/p2_storage/proc/run_gate() as null
 	return
 
 /// Time for any wait a click may start.
-/datum/unit_test/p2_storage/proc/sb_settle()
+/datum/unit_test/p2_storage/proc/sb_settle() as null
 	test_time(10 SECONDS)
 
 /// A conscious person with hands.
-/datum/unit_test/p2_storage/proc/sb_actor(turf/T)
+/datum/unit_test/p2_storage/proc/sb_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// A thing of `type` on the floor.
-/datum/unit_test/p2_storage/proc/sb_make(type, turf/T)
+/datum/unit_test/p2_storage/proc/sb_make(type /*: path */, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 /// The actor clicks `target` with `held` in the active hand (nothing: an empty hand) and waits. The other hand is left as it is.
-/datum/unit_test/p2_storage/proc/sb_click(mob/living/carbon/human/H, atom/target, obj/item/held, gesture = "left=1")
+/datum/unit_test/p2_storage/proc/sb_click(mob/living/carbon/human/H, atom/target, obj/item/held, gesture = "left=1" as text) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -152,11 +152,11 @@
 	sb_settle()
 
 /// The actor alt-clicks `target` with an empty hand.
-/datum/unit_test/p2_storage/proc/sb_alt_click(mob/living/carbon/human/H, atom/target)
+/datum/unit_test/p2_storage/proc/sb_alt_click(mob/living/carbon/human/H, atom/target) as null
 	sb_click(H, target, null, "left=1;alt=1")
 
 /// The actor holds `S` in the active hand and uses it (clicks the item itself with an empty other hand).
-/datum/unit_test/p2_storage/proc/sb_use_held(mob/living/carbon/human/H, obj/item/S)
+/datum/unit_test/p2_storage/proc/sb_use_held(mob/living/carbon/human/H, obj/item/S) as null
 	H.drop_item()
 	H.put_in_active_hand(S)
 	H.set_use_stance(I_HELP)
@@ -165,7 +165,7 @@
 	sb_settle()
 
 /// The actor holds `S` in the other hand and puts `item` into it with the active hand.
-/datum/unit_test/p2_storage/proc/sb_put_in_held(mob/living/carbon/human/H, obj/item/storage/S, obj/item/item)
+/datum/unit_test/p2_storage/proc/sb_put_in_held(mob/living/carbon/human/H, obj/item/storage/S, obj/item/item) as null
 	H.drop_item()
 	H.drop_from_inventory(S)
 	H.put_in_inactive_hand(S)
@@ -176,38 +176,38 @@
 	sb_settle()
 
 /// The actor holds `S` in the other hand and right-clicks it with an empty active hand (a single click does not open a carried storage).
-/datum/unit_test/p2_storage/proc/sb_open_held(mob/living/carbon/human/H, obj/item/S)
+/datum/unit_test/p2_storage/proc/sb_open_held(mob/living/carbon/human/H, obj/item/S) as null
 	sb_empty_hands(H)
 	H.put_in_inactive_hand(S)
 	sb_right_click(H, S)
 
 /// A player's right click on `target`: it toggles the storage's grid.
-/datum/unit_test/p2_storage/proc/sb_right_click(mob/living/carbon/human/H, atom/target)
+/datum/unit_test/p2_storage/proc/sb_right_click(mob/living/carbon/human/H, atom/target) as null
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
 	input_submit(new /datum/input_event/click(H, target, null, null, "right=1"))
 	sb_settle()
 
 /// A player's single click on `target` with an empty active hand.
-/datum/unit_test/p2_storage/proc/sb_single_click(mob/living/carbon/human/H, atom/target)
+/datum/unit_test/p2_storage/proc/sb_single_click(mob/living/carbon/human/H, atom/target) as null
 	H.set_use_stance(I_HELP)
 	STATE_SET(H, cooldowns, next_click, 0)
 	input_submit(new /datum/input_event/click(H, target, null, null, "left=1"))
 	sb_settle()
 
 /// The actor holds nothing.
-/datum/unit_test/p2_storage/proc/sb_empty_hands(mob/living/carbon/human/H)
+/datum/unit_test/p2_storage/proc/sb_empty_hands(mob/living/carbon/human/H) as null
 	H.drop_item()
 	H.swap_hand()
 	H.drop_item()
 	H.swap_hand()
 
 /// The item is in one of the actor's hands.
-/datum/unit_test/p2_storage/proc/sb_in_hands(mob/living/carbon/human/H, obj/item/I)
+/datum/unit_test/p2_storage/proc/sb_in_hands(mob/living/carbon/human/H, obj/item/I) as num
 	return H.is_in_hands(I)
 
 /// Puts `count` probes of `type` into the storage by a person's clicks, one at a time. Returns how many got in.
-/datum/unit_test/p2_storage/proc/sb_stuff(mob/living/carbon/human/H, obj/item/storage/S, type, count)
+/datum/unit_test/p2_storage/proc/sb_stuff(mob/living/carbon/human/H, obj/item/storage/S, type /*: path */, count as num) as num
 	var/before = sb_count(S)
 	for(var/i in 1 to count)
 		var/obj/item/I = sb_make(type, get_turf(H))
@@ -615,7 +615,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A box holding three tiny probes and a pill bottle with a pill, opened by `H`. Returns list(box, things, bottle, pill).
-/datum/unit_test/p2_storage/proc/sb_loaded_box(mob/living/carbon/human/H)
+/datum/unit_test/p2_storage/proc/sb_loaded_box(mob/living/carbon/human/H) as /list
 	var/obj/item/storage/box/B = sb_make(/obj/item/storage/box)
 	var/list/things = list()
 	for(var/i in 1 to 3)
@@ -637,7 +637,7 @@
 	TEST_ASSERT(sb_is_open(H, B), "the box is open when it goes")
 	qdel(B)
 	sb_settle()
-	TEST_ASSERT(!H.s_active, "the viewer has nothing open any more")
+	TEST_ASSERT(!cell_grid_top(H), "the viewer has nothing open any more")
 
 /// Deleting a storage in play spills what is inside it where it stood (the slot's drop policy, admission.md D10), nested storage included.
 /datum/unit_test/p2_storage/qdel_spills_the_contents
@@ -691,7 +691,7 @@
 		TEST_ASSERT_EQUAL(get_turf(I), T, "and land where it stood")
 	TEST_ASSERT(!QDELETED(bottle) && get_turf(bottle) == T, "a nested bottle lands too")
 	TEST_ASSERT_EQUAL(pill.loc, bottle, "with what is in it")
-	TEST_ASSERT(!H.s_active, "and the window is closed")
+	TEST_ASSERT(!cell_grid_top(H), "and the window is closed")
 
 /// Smashing a storage (not disassembled) follows the slot's drop policy, like deleting it: what is inside spills where it stood.
 /datum/unit_test/p2_storage/smashing_a_storage_follows_its_drop_policy
@@ -1050,7 +1050,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The icon state the thing shows now.
-/proc/sb_icon(atom/A)
+/proc/sb_icon(atom/A) as text
 	return A.icon_state
 
 /datum/unit_test/p2_storage/trash_bag_shows_how_full_it_is

@@ -9,7 +9,7 @@
 /obj/structure/prop/machine/core
 	icon_state = "core_inactive"
 
-/obj/structure/prop/machine/core/change_state(state)
+/obj/structure/prop/machine/core/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("on")

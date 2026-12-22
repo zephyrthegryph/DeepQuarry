@@ -8,8 +8,8 @@
 	var/unwielded_force_divisor = 0.25 as num
 	var/wielded = 0 as num
 	var/force_unwielded = 8.75 as num
-	var/wieldsound = null
-	var/unwieldsound = null
+	var/wieldsound = null //: /sound|text|null
+	var/unwieldsound = null //: /sound|text|null
 	var/charge_time = 2 SECONDS as num		//how long it takes to charge the hammer
 	var/charge_force_mult = 1.75 as num	//damage and AP multiplier on charged hits
 	var/launch_force = 3 as num	//yeet distance
@@ -62,7 +62,7 @@
 CAPABILITIES(/obj/item/melee/shock_maul/loaded)
 	owns_one(nameof(bcell), starts = /obj/item/cell/device/weapon, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/melee/shock_maul/proc/deductcharge()
+/obj/item/melee/shock_maul/proc/deductcharge() as num
 	if(status == 1)		//Only deducts charge when it's on
 		if(bcell)
 			if(bcell.checked_use(hitcost))
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/melee/shock_maul/loaded)
 				return 0
 	return null
 
-/obj/item/melee/shock_maul/proc/powercheck()
+/obj/item/melee/shock_maul/proc/powercheck() as null
 	if(bcell)
 		if(bcell.charge < hitcost)
 			set_status(0)
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/item/melee/shock_maul/loaded)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/melee/shock_maul/dropped(mob/user, equipping, slot)
+/obj/item/melee/shock_maul/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(status)
 		set_status(0)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/melee/shock_maul/loaded)
 			. += span_warning("The concussion maul does not have a power source installed.")
 
 /// Old attackby.
-/obj/item/melee/shock_maul/proc/interaction_item(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!user.IsAdvancedToolUser())
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	owns_one(nameof(bcell), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand.
-/obj/item/melee/shock_maul/proc/interaction_hand(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(!user.IsAdvancedToolUser())
@@ -165,29 +165,29 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 		return OP_DECLINE
 
 /// Whether the maul is off: a use charges it.
-/obj/item/melee/shock_maul/proc/uncharged(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/uncharged(datum/act/op/A) as num
 	return !status
 
 /// Whether the maul is charged: a use disengages it.
-/obj/item/melee/shock_maul/proc/charged_up(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/charged_up(datum/act/op/A) as num
 	return !!status
 
 /// Whoever is too clumsy to work the field gets nothing, not even a message.
-/obj/item/melee/shock_maul/proc/handy_user(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/handy_user(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return user?.IsAdvancedToolUser() ? null : /datum/msg/req_silent
 
 /// The charge-up begins only on a power source with enough charge; otherwise the use ends with the out-of-charge line.
-/obj/item/melee/shock_maul/proc/charge_started(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/charge_started(datum/act/op/A) /*returns: path*/
 	if(!bcell || bcell.charge < hitcost)
 		return /datum/msg/shock_maul/out_of_charge
 	add_fingerprint(A.actor)
 	return null
 
-/obj/item/melee/shock_maul/proc/charge_duration(datum/act/A)
+/obj/item/melee/shock_maul/proc/charge_duration(datum/act/A) as num
 	return charge_time
 
-/obj/item/melee/shock_maul/proc/charged(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/charged(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_status(1)
 	act_message(user, src, MSG_SELF(span_warning("You charge %T%. <b>It's hammer time!</b>")), MSG_OTHERS(span_warning("%U% charges %T%!")))
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	update_held_icon()
 	return OP_OK
 
-/obj/item/melee/shock_maul/proc/disengaged(datum/act/op/A)
+/obj/item/melee/shock_maul/proc/disengaged(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_status(0)
 	act_message(user, src, MSG_SELF(span_notice("%T% is now off.")), MSG_OTHERS(span_notice("%U% safely disengages %T%'s power field.")))
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/item/melee/shock_maul/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/melee/shock_maul/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	// start - maul changes
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 		powercheck(hitcost)
 	// end
 
-/obj/item/melee/shock_maul/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/shock_maul/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	. = ..()
 	if(stance == I_DISARM)
 		launch_force *= launch_force_disarm
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/item/melee/shock_maul)
 	powercheck(hitcost)
 
 /// An EMP kills the power field.
-/obj/item/melee/shock_maul/proc/shock_maul_emp(datum/act/A)
+/obj/item/melee/shock_maul/proc/shock_maul_emp(datum/act/A) as null
 	if(!status)
 		return
 	set_status(FALSE)

@@ -7,7 +7,7 @@
 /datum/affliction/contagion/engineered/random/minor
 	max_symptoms_override = 4
 
-/datum/affliction/contagion/engineered/random/New(max_symptoms, max_level = 6, min_level = 1, list/guaranteed_symptoms = setsymptom, atom/infected, mute = TRUE)
+/datum/affliction/contagion/engineered/random/New(max_symptoms as num, max_level = 6 as num, min_level = 1 as num, list/guaranteed_symptoms = setsymptom, atom/infected, mute = TRUE as num)
 	if(!max_symptoms)
 		max_symptoms = (2 + rand(1, (VIRUS_SYMPTOM_LIMIT - 2)))
 	if(max_symptoms_override)
@@ -20,7 +20,7 @@
 			max_symptoms -= 1
 
 	var/list/datum/viral_trait/possible_symptoms = list()
-	for(var/datum/viral_trait/symptom as anything in subtypesof(/datum/viral_trait))
+	for(var/datum/viral_trait/symptom /*: path /datum/viral_trait */ as anything in subtypesof(/datum/viral_trait))
 		if(symptom in guaranteed_symptoms)
 			continue
 		if(initial(symptom.level) > max_level || initial(symptom.level) < min_level)
@@ -43,7 +43,7 @@
 		AssignName(randname)
 		name = randname
 
-/mob/living/carbon/human/proc/give_random_dormant_disease(biohazard = 25, min_symptoms = 2, max_symptoms = 4, min_level = 4, max_level = 9, list/guaranteed_symptoms = list())
+/mob/living/carbon/human/proc/give_random_dormant_disease(biohazard = 25 as num, min_symptoms = 2 as num, max_symptoms = 4 as num, min_level = 4 as num, max_level = 9 as num, list/guaranteed_symptoms /*: list(path) */ = list()) as num
 	. = FALSE
 	var/sickrisk = 1
 
@@ -80,7 +80,7 @@
 
 // Cold
 
-/datum/affliction/contagion/engineered/cold/New(process = 1, datum/affliction/contagion/engineered/D, copy = 0)
+/datum/affliction/contagion/engineered/cold/New(process = 1 as num, datum/affliction/contagion/engineered/D, copy = 0 as num)
 	if(!D)
 		name = "Engineered Cold"
 		rel_add(src, nameof(symptoms), new /datum/viral_trait/sneeze)
@@ -89,7 +89,7 @@
 
 // Flu
 
-/datum/affliction/contagion/engineered/flu/New(process = 1, datum/affliction/contagion/engineered/D, copy = 0)
+/datum/affliction/contagion/engineered/flu/New(process = 1 as num, datum/affliction/contagion/engineered/D, copy = 0 as num)
 	if(!D)
 		name = "Engineered Flu"
 		rel_add(src, nameof(symptoms), new /datum/viral_trait/cough)
@@ -97,7 +97,7 @@
 
 // Macrophages
 
-/datum/affliction/contagion/engineered/macrophage/New(process = 1, datum/affliction/contagion/engineered/D, copy = 0)
+/datum/affliction/contagion/engineered/macrophage/New(process = 1 as num, datum/affliction/contagion/engineered/D, copy = 0 as num)
 	if(!D)
 		name = "Macrophages"
 		rel_add(src, nameof(symptoms), new /datum/viral_trait/macrophage)
@@ -105,7 +105,7 @@
 
 // Blob Spores
 
-/datum/affliction/contagion/engineered/blobspores/New(process = 1, datum/affliction/contagion/engineered/D, copy = 0)
+/datum/affliction/contagion/engineered/blobspores/New(process = 1 as num, datum/affliction/contagion/engineered/D, copy = 0 as num)
 	if(!D)
 		name = "Blob Spores"
 		rel_add(src, nameof(symptoms), new /datum/viral_trait/blobspores)

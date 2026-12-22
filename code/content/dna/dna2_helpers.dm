@@ -5,14 +5,14 @@
 // Pads 0s to t until length == u
 // DNA Gene activation boundaries, see dna2.dm.
 // Returns a list object with 4 numbers.
-/proc/GetDNABounds(block)
-	var/list/bounds = GLOB.dna_activity_bounds[block]
+/proc/GetDNABounds(block as num) as /list /*returns: list(num)*/
+	var/list/bounds /*: list(num) */ = GLOB.dna_activity_bounds[block]
 	if(!istype(bounds))
 		return DNA_DEFAULT_BOUNDS
 	return bounds
 
 // Give Random Bad Mutation to M
-/proc/randmutb(mob/living/M)
+/proc/randmutb(mob/living/M) as null
 	if(!M || !(M.dna)) return
 	// Traitgenes NO_DNA and Synthetics cannot be mutated
 	if(HAS_SYNTHETIC_BIOLOGY(M))
@@ -27,7 +27,7 @@
 	M.dna.SetSEState(T.block, TRUE)
 
 // Give Random Good Mutation to M
-/proc/randmutg(mob/living/M)
+/proc/randmutg(mob/living/M) as null
 	if(!M || !(M.dna)) return
 	// Traitgenes NO_DNA and Synthetics cannot be mutated
 	if(HAS_SYNTHETIC_BIOLOGY(M))
@@ -42,7 +42,7 @@
 	M.dna.SetSEState(T.block, TRUE)
 
 // Scramble UI or SE.
-/proc/scramble(UI, mob/M, prob)
+/proc/scramble(UI as num, mob/M, prob as num) as null
 	if(!M || !(M.dna))	return
 	if(HAS_SYNTHETIC_BIOLOGY(M))
 		return
@@ -60,7 +60,7 @@
 	return
 
 // I haven't yet figured out what the fuck this is supposed to do.
-/proc/miniscramble(input,rs,rd)
+/proc/miniscramble(input as text,rs as num,rd as num) as text
 	var/output
 	output = null
 	if (input == "C" || input == "D" || input == "E" || input == "F")
@@ -79,7 +79,7 @@
 // input: YOUR TARGET
 // rs: RAD STRENGTH
 // rd: DURATION
-/proc/miniscrambletarget(input,rs,rd)
+/proc/miniscrambletarget(input as text,rs as num,rd as num) as text
 	var/output = null
 	switch(input)
 		if("0")
@@ -121,11 +121,11 @@
 	return output
 
 // Use mob.UpdateAppearance()
-/mob/proc/UpdateAppearance(list/UI=null)
+/mob/proc/UpdateAppearance(list/UI /*: list(num)|null */ = null) as num
 	return FALSE
 
 // Simpler. Don't specify UI in order for the mob to use its own.
-/mob/living/carbon/human/UpdateAppearance(list/UI=null)
+/mob/living/carbon/human/UpdateAppearance(list/UI /*: list(num)|null */ = null)
 	// Rebuild off UI arg if not null
 	if(UI!=null)
 		src.dna.set_UI(UI)
@@ -143,7 +143,7 @@
 
 	return TRUE
 
-/mob/living/carbon/human/proc/force_update_organs()
+/mob/living/carbon/human/proc/force_update_organs() as null
 	for(var/obj/item/organ/O as anything in organs + internal_organ_list())
 		O.data.setup_from_species(species)
 	species.post_spawn_special(src)

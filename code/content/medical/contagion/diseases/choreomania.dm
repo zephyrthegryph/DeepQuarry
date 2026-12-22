@@ -16,21 +16,12 @@
 	desc = "If left untreated the subject... Won't stop dancing!"
 	danger = DISEASE_MINOR
 
-	var/static/list/dance = list(2,4,8,2,4,8,2,4,8,2,4,8,1,4,1,4,1,4,2,4,8,2)
+	var/static/list/dance = list(2,4,8,2,4,8,2,4,8,2,4,8,1,4,1,4,1,4,2,4,8,2) //: list(num)
 
 /datum/affliction/contagion/choreomania/stage_act()
 	..()
 	switch(stage)
-		if(2)
-			if(prob(1))
-				to_chat(host, span_notice("You feel like dancing like a maniac, maniac..."))
-			if(prob(1))
-				host.emote("whistle")
 		if(3)
-			if(prob(1))
-				to_chat(host, span_notice("You feel like dancing like a maniac, maniac..."))
-			if(prob(1))
-				to_chat(host, span_notice("You really want to start a conga line!"))
 			if(prob(2))
 				for(var/D in dance)
 					host.set_dir(D)

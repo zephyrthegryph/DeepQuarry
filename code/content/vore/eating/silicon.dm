@@ -15,14 +15,14 @@
 // stops its walk loop.
 /// Why the AI cannot start a hardlight nom now, or null: it must be holo-projecting and not inside a belly. (Its eye is looked up by a relation walk, which a
 /// requirement may not do, so holo_nom() keeps that one check.)
-/mob/living/silicon/ai/proc/holo_nom_menu_ready(datum/act/op/A)
+/mob/living/silicon/ai/proc/holo_nom_menu_ready(datum/act/op/A) as text
 	if(!holo)
 		return span_vwarning("You can only use this when holo-projecting!")
 	if(isbelly(loc))
 		return span_vwarning("For safety reasons, you cannot consume people with holograms while you are inside someone else.")
 	return null
 
-/mob/living/silicon/ai/proc/holo_nom()
+/mob/living/silicon/ai/proc/holo_nom() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!eyeobj)
 		to_chat(src, span_vwarning("You can only use this when holo-projecting!"))
@@ -35,8 +35,8 @@
 	if(!hologram)
 		return
 
-	var/list/possible_prey
-	for(var/mob/living/L in oview(1, eyeobj))
+	var/list/possible_prey /*: list(/mob/living) */
+	for(var/mob/living/L in exterior_oview(1, eyeobj))
 		LAZYADD(possible_prey, L)
 
 	if(!LAZYLEN(possible_prey))
@@ -45,11 +45,11 @@
 
 	open_request(src, /datum/prompt/choice, PROC_REF(holo_nom_answered), answerer = src, question = "Select a mob to eat", title = "Holonoms", choices = possible_prey, timeout = 0)
 
-/mob/living/silicon/ai/proc/holo_nom_menu_op(datum/act/op/A)
+/mob/living/silicon/ai/proc/holo_nom_menu_op(datum/act/op/A) as null
 	holo_nom()
 
 /// The AI picked a mob for its hologram to eat: the checks that follow the question, then the op.
-/mob/living/silicon/ai/proc/holo_nom_answered(datum/act/request/A)
+/mob/living/silicon/ai/proc/holo_nom_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/prey = A.answer.value
@@ -77,7 +77,7 @@
 	to_chat(src, span_vnotice("You begin engulfing [prey] in hardlight holograms.")) //Can't be part of the above, because the above is from the hologram.
 	perform_op(eyeobj, src, "holo_nom", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("prey" = prey, "from" = prey.loc))
 
-/mob/living/silicon/ai/proc/holo_nom_done(datum/act/op/A)
+/mob/living/silicon/ai/proc/holo_nom_done(datum/act/op/A) as null
 	var/mob/living/prey = A.arg("prey")
 	if(QDELETED(prey) || prey.loc != A.arg("from"))
 		return
@@ -103,14 +103,14 @@ CAPABILITIES(/obj/effect/overlay/aiholo)
 	ref_one(nameof(master))
 
 /// Old attack_hand: a harmful touch dissipates the hologram, then the touch goes on.
-/obj/effect/overlay/aiholo/proc/aiholo_dissipate_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/effect/overlay/aiholo/proc/aiholo_dissipate_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	to_chat(user, span_attack("You dissipate [src]."))
 	master?.holo?.clear_holo(master)
 	return OP_DECLINE
 
 /// Old attackby: a harmful hit dissipates the hologram, then the hit goes on.
-/obj/effect/overlay/aiholo/proc/aiholo_dissipate_item(datum/act/op/A)
+/obj/effect/overlay/aiholo/proc/aiholo_dissipate_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	to_chat(user, span_attack("You dissipate [src] with [I]."))

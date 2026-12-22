@@ -16,11 +16,11 @@
 	parent_type = /datum/pooled
 	/// Amount per kind, indexed by DAMAGE_* (flat list of DAMAGE_KIND_COUNT
 	/// numbers). Zeroed when the packet is taken.
-	var/list/amounts
+	var/list/amounts //: list(num)
 	/// Armour penetration in armour points (injure()'s armor_pen).
 	var/penetration = 0 as num
 	/// Where the hit lands (a BP_* zone), null for spread / whole atom.
-	var/zone
+	var/zone as text|null
 	/// Direction the hit travels in, or 0.
 	var/direction = 0 as num
 	/// The atom delivering the hit: a projectile, thrown atom, weapon, blob.
@@ -34,7 +34,7 @@
 	/// Object damage flag override (FIRE, ACID, ...) for hits whose destruction
 	/// matters (fire burns an object down, acid melts it). Null derives it per
 	/// kind from injury_armor_key(). Mobs ignore it: injure() looks armour up by kind.
-	var/armor_flag
+	var/armor_flag as text|null
 	/// The entry point that built the packet (DAMAGE_ENTRY_*), 0 for a direct delivery.
 	/// Entry triggers of declared damage reactions match on it (code/library/sys/damage_reactions.dm).
 	var/entry = 0 as num
@@ -48,7 +48,7 @@
 		amounts[i] = 0
 
 /// Take a clean packet from the pool.
-/proc/damage_packet(atom/source, atom/attacker, atom/weapon, zone, flags = NONE as num, penetration = 0 as num, direction = 0 as num, armor_flag = null, entry = 0 as num, severity = 0 as num)
+/proc/damage_packet(atom/source, atom/attacker, atom/weapon, zone as text, flags = NONE as num, penetration = 0 as num, direction = 0 as num, armor_flag = null as text, entry = 0 as num, severity = 0 as num) as /datum/damage_packet
 	var/datum/damage_packet/packet = take(/datum/damage_packet)
 	packet.source = source // ALLOW(ownership): pooled transient packet, lives for one hit; the pool resets it on release
 	packet.attacker = attacker // ALLOW(ownership): pooled transient packet, lives for one hit; the pool resets it on release
@@ -65,26 +65,26 @@
 // No reset(): the pool refills the kept amounts list from a fresh packet's (DAMAGE_KIND_COUNT zeros). A reset() that also appended
 // zeros grew the list by DAMAGE_KIND_COUNT on every release (relations_pooled_release_resets_every_field found it).
 
-/datum/damage_packet/proc/add(kind, amount)
+/datum/damage_packet/proc/add(kind as num, amount as num) as null
 	POOL_ASSERT_LIVE(src)
 	if(amount > 0 && kind >= 1 && kind <= DAMAGE_KIND_COUNT)
 		amounts[kind] += amount
 
 /// The sum of every kind's amount.
-/datum/damage_packet/proc/total()
+/datum/damage_packet/proc/total() as num
 	POOL_ASSERT_LIVE(src)
 	. = 0
 	for(var/i in 1 to DAMAGE_KIND_COUNT)
 		. += amounts[i]
 
-/datum/damage_packet/proc/scale(multiplier)
+/datum/damage_packet/proc/scale(multiplier as num) as null
 	POOL_ASSERT_LIVE(src)
 	for(var/i in 1 to DAMAGE_KIND_COUNT)
 		amounts[i] *= multiplier
 
 /// Adds `amount` of an INJURY_* kind. Returns FALSE for the kinds that stay
 /// internal to the body (asphyxia, cellular, neural, digestion).
-/datum/damage_packet/proc/add_injury(injury_kind, amount) as num
+/datum/damage_packet/proc/add_injury(injury_kind as num, amount as num) as num
 	var/kind = damage_kind_for_injury(injury_kind)
 	if(!kind)
 		return FALSE
@@ -94,7 +94,7 @@
 /// `amount` as `injury_kind`, or shared out over `injury_kinds` (INJURY_* ->
 /// share) for a mixed hit, like injure_split(). Returns FALSE, adding nothing,
 /// if any kind has no packet kind.
-/datum/damage_packet/proc/add_split(injury_kind, alist/injury_kinds, amount)
+/datum/damage_packet/proc/add_split(injury_kind as num, alist/injury_kinds /*: alist(num = num) */, amount as num) as num
 	if(!length(injury_kinds))
 		return add_injury(injury_kind, amount)
 	for(var/split_kind in injury_kinds)
@@ -106,8 +106,8 @@
 
 /// INJURY_* -> DAMAGE_*. 0 for the kinds that stay internal to the body
 /// (cellular, neural, digestion).
-/proc/damage_kind_for_injury(injury)
-	var/static/list/kinds = list(
+/proc/damage_kind_for_injury(injury as num) as num
+	var/static/list/kinds /*: list(num) */ = list(
 		DAMAGE_BLUNT,     // INJURY_BLUNT
 		DAMAGE_SHARP,     // INJURY_CUT
 		DAMAGE_PIERCE,    // INJURY_PIERCE
@@ -127,8 +127,8 @@
 	return kinds[injury]
 
 /// DAMAGE_* -> INJURY_*, the mapping agreed with the body rewrite (damage.md §2).
-/proc/injury_kind_for_damage(kind)
-	var/static/list/injuries = list(
+/proc/injury_kind_for_damage(kind as num) as num
+	var/static/list/injuries /*: list(num) */ = list(
 		INJURY_BLUNT,     // blunt
 		INJURY_CUT,       // sharp
 		INJURY_PIERCE,    // pierce
@@ -146,8 +146,8 @@
 
 /// DAMAGE_* -> the obj_integrity damage type (BRUTE / BURN), or null for the
 /// kinds that can't harm objects. Ionic burns only types with an emp_integrity_factor.
-/proc/damage_kind_obj_damage_type(kind)
-	var/static/list/types = list(
+/proc/damage_kind_obj_damage_type(kind as num) as text
+	var/static/list/types /*: list(null|text) */ = list(
 		BRUTE, // blunt
 		BRUTE, // sharp
 		BRUTE, // pierce
@@ -164,7 +164,7 @@
 	return types[kind]
 
 /// DAMAGE_* -> the object armour key ("melee", "bomb", ...).
-/proc/damage_kind_armor_key(kind)
+/proc/damage_kind_armor_key(kind as num) as text
 	switch(kind)
 		if(DAMAGE_BLAST)
 			return injury_armor_key(ARMOR_BLAST)
@@ -177,11 +177,11 @@
 /// The one EMP ladder (damage.md §7): the ionic amount of each severity,
 /// EMP_HEAVY .. EMP_HARMLESS. Pulses read it forwards (emp_ionic_damage) and
 /// ionic hits such as ion rounds read it backwards (emp_severity_for_ionic).
-GLOBAL_LIST_INIT(emp_ladder, list(100, 70, 40, 10))
+GLOBAL_LIST_INIT(emp_ladder, list(100, 70, 40, 10)) //: list(num)
 
 /// Ionic amount an EMP of `severity` delivers.
-/proc/emp_ionic_damage(severity)
-	var/list/ladder = GLOB.emp_ladder
+/proc/emp_ionic_damage(severity as num) as num
+	var/list/ladder /*: list(num) */ = GLOB.emp_ladder
 	var/band = round(severity)
 	if(band < 1 || band > length(ladder))
 		return 0
@@ -190,8 +190,8 @@ GLOBAL_LIST_INIT(emp_ladder, list(100, 70, 40, 10))
 /// The severity an ionic hit of `amount` pulses its target with. Within 9 of
 /// a rung it is that rung; in the 15 below that it is a coin flip between the
 /// rung and the next one down; anything weaker is harmless.
-/proc/emp_severity_for_ionic(amount)
-	var/list/ladder = GLOB.emp_ladder
+/proc/emp_severity_for_ionic(amount as num) as num
+	var/list/ladder /*: list(num) */ = GLOB.emp_ladder
 	amount = round(amount)
 	for(var/severity in 1 to length(ladder) - 1)
 		var/rung = ladder[severity] - 9
@@ -202,8 +202,8 @@ GLOBAL_LIST_INIT(emp_ladder, list(100, 70, 40, 10))
 	return EMP_HARMLESS
 
 /// Blast per explosion severity, as a fraction of the target's max integrity.
-/proc/explosion_blast_fraction(severity)
-	var/static/list/ladder = list(1, 0.5, 0.25)
+/proc/explosion_blast_fraction(severity as num) as num
+	var/static/list/ladder /*: list(num) */ = list(1, 0.5, 0.25)
 	var/band = round(severity)
 	if(band < 1 || band > length(ladder))
 		return 0

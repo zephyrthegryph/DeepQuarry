@@ -60,7 +60,7 @@
 
 	rel_add(src, nameof(emag), new /obj/item/dogborg/pounce(src)) //Pounce
 
-/obj/item/robot_module/robot/janitor/respawn_consumable(mob/living/silicon/robot/R, amount)
+/obj/item/robot_module/robot/janitor/respawn_consumable(mob/living/silicon/robot/R, amount as num)
 	..()
 	var/obj/item/lightreplacer/LR = locate_in_list(src.modules, /obj/item/lightreplacer)
 	LR?.Charge(R, amount)

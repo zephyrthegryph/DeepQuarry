@@ -20,15 +20,15 @@ CAPABILITIES(/obj/item/instrument)
 	owns_one(nameof(song), /datum/song/handheld, starts = PROC_REF(make_song))
 	op("controls", in_hand(), label("Open instrument controls"), then(PROC_REF(instrument_controls_opened)))
 
-/obj/item/instrument/proc/clear_initial_instrument_ids()
+/obj/item/instrument/proc/clear_initial_instrument_ids() as null
 	allowed_instrument_ids = null //We don't need this clogging memory after its used.
 
 /// The starting song (owns_one(starts =)).
-/obj/item/instrument/proc/make_song(current)
+/obj/item/instrument/proc/make_song(current /*: /datum|path|null */) as /datum/song/handheld
 	return new /datum/song/handheld(src, allowed_instrument_ids, instrument_range)
 
 
-/obj/item/instrument/proc/can_play(atom/music_player)
+/obj/item/instrument/proc/can_play(atom/music_player) as num
 	if(!ismob(music_player))
 		return FALSE
 	var/mob/user = music_player
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/instrument)
 		return FALSE
 	return TRUE
 
-/obj/item/instrument/proc/instrument_controls_opened(datum/act/op/A)
+/obj/item/instrument/proc/instrument_controls_opened(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.IsAdvancedToolUser())
 		return OP_OK
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/instrument/eguitar)
 CAPABILITIES(/obj/item/instrument/trumpet/spectral)
 	configure(item_combat(force = 0, attack_verbs = list("played", "jazzed", "trumpeted", "mourned", "dooted", "spooked")))
 
-/obj/item/instrument/trumpet/spectral/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/instrument/trumpet/spectral/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	play_sfx(src, SFX_RUNTIME_INSTRUMENTS_TROMBONE_EN4)
 	..()
 
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/instrument/trumpet/spectral)
 CAPABILITIES(/obj/item/instrument/saxophone/spectral)
 	configure(item_combat(force = 0, attack_verbs = list("played", "jazzed", "saxed", "mourned", "dooted", "spooked")))
 
-/obj/item/instrument/saxophone/spectral/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/instrument/saxophone/spectral/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	play_sfx(src, SFX_RUNTIME_INSTRUMENTS_SAXOPHONE_EN4)
 	..()
 
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/instrument/saxophone/spectral)
 CAPABILITIES(/obj/item/instrument/trombone/spectral)
 	configure(item_combat(force = 0, attack_verbs = list("played", "jazzed", "tromboneed", "mourned", "dooted", "spooked")))
 
-/obj/item/instrument/trombone/spectral/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/instrument/trombone/spectral/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	play_sfx(src, SFX_RUNTIME_INSTRUMENTS_TROMBONE_CN4)
 	..()
 

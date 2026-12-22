@@ -15,8 +15,8 @@
 	unobserve(currently_scanned_atom, /datum/notice/arcade_prizevend, src)
 
 /datum/experiment/physical/arcade_winner/check_progress()
-	. += EXPERIMENT_PROG_BOOL("Win an arcade game at a tracked arcade cabinet.", is_complete())
+	return EXPERIMENT_PROG_BOOL("Win an arcade game at a tracked arcade cabinet.", is_complete())
 
-/datum/experiment/physical/arcade_winner/proc/win_arcade(datum/act/notice/A)
+/datum/experiment/physical/arcade_winner/proc/win_arcade(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	finish_experiment(linked_experiment_handler)

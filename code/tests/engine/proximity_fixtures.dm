@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/prox_probe)
 	every(1 SECOND, then(PROC_REF(probe_tick)), when = STAT_RELEVANCE)
 
-/obj/prox_probe/proc/probe_tick(datum/act/A)
+/obj/prox_probe/proc/probe_tick(datum/act/A) as null
 	ticks++
 
 /// A map effect that counts its triggers.

@@ -9,17 +9,17 @@
 	name = "chem size probe"
 	id = CHEM_SIZE_PROBE_ID
 	description = "Records the dose its effect felt."
-	var/tmp/felt_removed
-	var/tmp/felt_total
-	var/tmp/felt_factor
+	var/tmp/felt_removed //: num|null
+	var/tmp/felt_total //: num|null
+	var/tmp/felt_factor //: num|null
 
-/datum/reagent/chem_size_probe/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/chem_size_probe/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	felt_removed = removed
 	felt_total = felt_dose()
 	felt_factor = dose_factor
 
 /// A human of `species` (null: human) at `scale`, for the dose tests.
-/datum/unit_test/proc/chem_dose_body(species, scale)
+/datum/unit_test/proc/chem_dose_body(species as text, scale as num) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = species ? allocate(/mob/living/carbon/human, run_loc_floor_bottom_left, species) : allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	H.resize(scale, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	return H

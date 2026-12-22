@@ -11,7 +11,7 @@
 	usable_state = "physical"
 	timeout = 0
 
-/datum/integrated_io/color/proc/color_chosen(datum/act/request/A)
+/datum/integrated_io/color/proc/color_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	to_chat(A.request.answerer, span_notice("You input a <font color='[A.answer.value]'>new color</font> into the pin."))

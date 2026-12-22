@@ -8,7 +8,7 @@ SYSTEM_DEF(assets)
 		/datum/system/pai
 	)
 	var/list/datum/asset_cache_item/cache = list()
-	var/list/preload = list()
+	var/list/preload = list() //: list(/datum/asset|path)
 	var/datum/asset_transport/transport = new()
 
 CAPABILITIES(/datum/system/assets)
@@ -32,8 +32,8 @@ CAPABILITIES(/datum/system/assets)
 	// Prepare the default skin before a player binds to a body.
 	var/list/skin = CACHED(keybinding_skin, KEYBIND_PROFILE_DEFAULT)
 	log_world("Keybindings: prepared [length(skin["calls"]) - 1] default macros at boot.")
-	for(var/type in typesof(/datum/asset))
-		var/datum/asset/A = type
+	for(var/type /*: path /datum/asset */ in typesof(/datum/asset))
+		var/datum/asset/A /*: path /datum/asset */ = type
 		if (type != initial(A._abstract))
 			load_asset_datum(type)
 

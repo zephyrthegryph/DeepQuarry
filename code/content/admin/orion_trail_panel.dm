@@ -15,7 +15,7 @@
 // structured TGUI Orion Trail; the upstream attack_hand's
 // game-over side effects (death, ignite_mob etc. when emagged) still
 // run here, then the panel opens.
-/obj/machinery/computer/arcade/orion_trail/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/interaction_use(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(fuel <= 0 || food <= 0 || settlers.len == 0)
 		set_gameStatus(ORION_STATUS_GAMEOVER)
@@ -118,88 +118,88 @@ CAPABILITIES(/obj/machinery/computer/arcade/orion_trail)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_use)))
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/orion_trail))
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_menu(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_menu(datum/act/op/A) as num
 	orion_menu(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_new_game(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_new_game(datum/act/op/A) as num
 	orion_newgame(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_continue(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_continue(datum/act/op/A) as num
 	orion_continue(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_blackhole_continue(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_blackhole_continue(datum/act/op/A) as num
 	orion_blackhole(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_blackhole_around(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_blackhole_around(datum/act/op/A) as num
 	orion_pastblack(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_killcrew(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_killcrew(datum/act/op/A) as num
 	orion_killcrew(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_close(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/native_orion_ui_close(datum/act/op/A) as num
 	A.actor?.unset_machine()
 	SStgui.close_uis(src)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_slow(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_slow(datum/act/op/A) as num
 	orion_slow(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_useengine(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_useengine(datum/act/op/A) as num
 	orion_useengine(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_useelec(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_useelec(datum/act/op/A) as num
 	orion_useelec(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_usehull(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_usehull(datum/act/op/A) as num
 	orion_usehull(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_wait(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_wait(datum/act/op/A) as num
 	orion_wait(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_keepspeed(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_keepspeed(datum/act/op/A) as num
 	orion_keepspeed(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_holedeath(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_holedeath(datum/act/op/A) as num
 	orion_holedeath(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_eventclose(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_eventclose(datum/act/op/A) as num
 	orion_eventclose(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_buycrew(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_buycrew(datum/act/op/A) as num
 	orion_buycrew(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_sellcrew(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_sellcrew(datum/act/op/A) as num
 	orion_sellcrew(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_leave_spaceport(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_leave_spaceport(datum/act/op/A) as num
 	orion_leave_spaceport(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_raid_spaceport(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_raid_spaceport(datum/act/op/A) as num
 	orion_raid_spaceport(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_buyparts(datum/act/op/A, part)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_buyparts(datum/act/op/A, part as num) as num
 	orion_buyparts(A.actor, part)
 	return OP_OK
 
-/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_trade(datum/act/op/A, kind)
+/obj/machinery/computer/arcade/orion_trail/proc/ui_orion_trade(datum/act/op/A, kind as num) as num
 	orion_trade(A.actor, kind)
 	return OP_OK
 

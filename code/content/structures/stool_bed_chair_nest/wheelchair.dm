@@ -39,7 +39,7 @@
 			for(var/mob/living/L as anything in src?.buckled_mob_list())
 				L.set_dir(dir)
 
-/obj/structure/bed/chair/wheelchair/relaymove(mob/user, direction)
+/obj/structure/bed/chair/wheelchair/relaymove(mob/user, direction as num)
 	// Redundant check?
 	// pulling_target() is a live read of the link, so this re-fetches it after every link_break() rather than trusting a cached local.
 	var/mob/living/pulling = src?.pulling_target()
@@ -57,7 +57,7 @@
 		return
 	if(propelled)
 		return
-	if(pulling && (get_dist(src, pulling) > 1))
+	if(pulling && (exterior_dist(src, pulling) > 1))
 		var/mob/living/was_pulling = pulling
 		link_break(src, LK_PULLING, pulling)
 		pulling = src?.pulling_target()
@@ -100,7 +100,7 @@
 		create_track()
 	driving = 0
 
-/obj/structure/bed/chair/wheelchair/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/bed/chair/wheelchair/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	play_sfx(src, SFX_EFFECTS_ROLL, 0.75)
 	if(has_buckled_mobs())
@@ -118,7 +118,7 @@
 					else
 						unbuckle_mob()
 				var/mob/living/pulling = src?.pulling_target()
-				if (pulling && (get_dist(src, pulling) > 1))
+				if (pulling && (exterior_dist(src, pulling) > 1))
 					var/mob/living/was_pulling = pulling
 					link_break(src, LK_PULLING, pulling)
 					to_chat(was_pulling, span_warning("You lost your grip!"))
@@ -134,8 +134,8 @@ CAPABILITIES(/obj/structure/bed/chair/wheelchair)
 	drag_onto(PROC_REF(chair_dropped))
 
 /// A hand on the chair: drops the one pulling it, or frees whoever is sitting in it.
-/obj/structure/bed/chair/wheelchair/proc/touched(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/bed/chair/wheelchair/proc/touched(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if (src?.pulling_target())
 		collapse_for(user, user)
 	else
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/structure/bed/chair/wheelchair)
 		else
 			act_message(occupant, A, others = span_danger("%U% crashed into %T%!"))
 
-/obj/structure/bed/chair/wheelchair/proc/create_track()
+/obj/structure/bed/chair/wheelchair/proc/create_track() as null
 	var/obj/effect/decal/cleanable/blood/tracks/B = new(loc)
 	var/newdir = get_dir(get_step(loc, dir), loc)
 	if(newdir == dir)
@@ -214,12 +214,12 @@ CAPABILITIES(/obj/structure/bed/chair/wheelchair)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm): dragged onto oneself, a person folds the
 /// chair up; then the native drop goes on.
-/obj/structure/bed/chair/wheelchair/proc/chair_dropped(datum/act/input/A)
+/obj/structure/bed/chair/wheelchair/proc/chair_dropped(datum/act/input/A) as text
 	collapse_for(A.actor, A.over)
 	return INPUT_FALLTHROUGH
 
 /// The mob that dragged the chair onto itself collapses it into its folded form.
-/obj/structure/bed/chair/wheelchair/proc/collapse_for(mob/user, over_object)
+/obj/structure/bed/chair/wheelchair/proc/collapse_for(mob/user, over_object /*: /atom */) as null
 	if(!istype(user))
 		return
 	if((over_object == user && (in_range(src, user) || user.contents.Find(src))))
@@ -233,11 +233,11 @@ CAPABILITIES(/obj/structure/bed/chair/wheelchair)
 		R.set_color(src.color)
 		expire(0)
 
-/obj/structure/bed/chair/wheelchair/proc/check_pulled_along()
+/obj/structure/bed/chair/wheelchair/proc/check_pulled_along() as null
 	var/mob/living/pulling = src?.pulling_target()
 	if(!pulling)
 		return
-	if(get_dist(src, pulling) > 1) // We are too far away? Losing control.
+	if(exterior_dist(src, pulling) > 1) // We are too far away? Losing control.
 		link_break(src, LK_PULLING, pulling)
 	pulling = src?.pulling_target()
 	if(pulling)

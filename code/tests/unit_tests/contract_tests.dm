@@ -1,13 +1,13 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Drops the cooldown under `key` from one of the contracts system's tables (by var name), if it has one.
-/proc/contract_cooldown_clear(table, key)
+/proc/contract_cooldown_clear(table as text, key as text) as null
 	var/list/cooldowns = SScontracts.get_var_by_name(table)
 	var/datum/contract_cooldown/cooldown = LAZYACCESS(cooldowns, key)
 	if(cooldown)
 		rel_remove(SScontracts, table, cooldown)
 
-/proc/contract_test_scan(obj/item/paper/paper, mob/living/carbon/human/subject, scan_time, contract_id)
+/proc/contract_test_scan(obj/item/paper/paper, mob/living/carbon/human/subject, scan_time as num, contract_id as text) as /list
 	var/datum/contract_subject_identity/identity = SScontracts.subject_identity(subject)
 	var/list/markers = list()
 	if(contract_id)
@@ -1169,7 +1169,7 @@
 	// Printed forms, supplies and emptied crates are left on the floor by the subject.
 	own_turf_contents(test_turf)
 
-/proc/contract_test_zero_rewards(datum/contract/contract)
+/proc/contract_test_zero_rewards(datum/contract/contract) as null
 	contract.base_terms_captured = TRUE
 	contract.base_reward = 0
 	contract.reward = 0

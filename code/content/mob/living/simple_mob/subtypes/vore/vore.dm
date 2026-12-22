@@ -11,14 +11,13 @@
 	if(copy_prefs_to_mob)
 		login_prefs()
 
-/mob/living/proc/login_prefs()
+/mob/living/proc/login_prefs() as null
 
 	identity().set_ooc_notes(text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes)))
 	identity().ooc_notes_likes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_likes))
 	identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 	identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
 	identity().ooc_notes_maybes = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_maybes))
-	identity().ooc_notes_style = num_or_null(read_preference(/datum/preference/toggle/living/ooc_notes_style))
 	STATE_SET(src, spont_belly, spont_belly_rear, client.prefs_vr.spont_belly_rear)
 	STATE_SET(src, spont_belly, spont_belly_left, client.prefs_vr.spont_belly_left)
 	STATE_SET(src, spont_belly, spont_belly_front, client.prefs_vr.spont_belly_front)
@@ -26,7 +25,7 @@
 	STATE_SET(src, movable_misc, autotransferable, client.prefs_vr.autotransferable)
 	pref_apply_saved(vore_prefs, client.prefs_vr.prefs)
 
-/mob/living/simple_mob/proc/set_name()
+/mob/living/simple_mob/proc/set_name() as null
 	set name = "Set Name"
 	set desc = "Sets your mobs name. You only get to do this once."
 	if(limit_renames && nameset)
@@ -34,7 +33,7 @@
 		return
 	open_request(src, /datum/prompt/text, PROC_REF(name_set_entered), answerer = src, title = "Name set", question = "Set your name. You only get to do this once. Max 52 chars.", max_len = MAX_NAME_LEN, encode = FALSE, name_text = TRUE, timeout = 0)
 
-/mob/living/simple_mob/proc/name_set_entered(datum/act/request/A)
+/mob/living/simple_mob/proc/name_set_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/newname = A.answer.value
@@ -46,12 +45,12 @@
 		set_voice_name(newname)
 		set_nameset(1)
 
-/mob/living/simple_mob/proc/set_desc()
+/mob/living/simple_mob/proc/set_desc() as null
 	set name = "Set Description"
 	set desc = "Set your description."
 	open_request(src, /datum/prompt/text, PROC_REF(desc_set_entered), answerer = src, title = "Description set", question = "Set your description. Max 4096 chars.", multiline = TRUE, encode = FALSE, timeout = 0)
 
-/mob/living/simple_mob/proc/desc_set_entered(datum/act/request/A)
+/mob/living/simple_mob/proc/desc_set_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/newdesc = A.answer.value
@@ -59,12 +58,12 @@
 	if(newdesc)
 		desc = newdesc
 
-/mob/living/simple_mob/proc/choose_gender()
+/mob/living/simple_mob/proc/choose_gender() as null
 	set name = "Set Gender"
 	set desc = "Set your gender."
 	open_request(src, /datum/prompt/choice, PROC_REF(gender_set_chosen), answerer = src, title = "Set Gender", question = "Please select a gender:", choices = list(FEMALE, MALE, NEUTER, PLURAL), timeout = 0)
 
-/mob/living/simple_mob/proc/gender_set_chosen(datum/act/request/A)
+/mob/living/simple_mob/proc/gender_set_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/newgender = A.answer.value

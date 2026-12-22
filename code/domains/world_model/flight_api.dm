@@ -2,117 +2,144 @@
 // Directions use the source frame. Durations use deciseconds and lengths use tiles.
 
 /proc/flight_aligned(datum/shuttle/ship, turf/destination, direction as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("aligned", ship, destination, direction)
 
 /proc/flight_brake(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("brake", ship)
 
 /proc/flight_chart(datum/shuttle/ship, turf/anchor, list/hull, list/points) as text
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("chart", ship, anchor, hull, points)
 
-/proc/flight_contact_dir(turf/tile, direction as num)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_contact_dir(turf/tile, direction as num) as num
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("contact_dir", tile, direction)
 
 /proc/flight_dampen(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("dampen", ship)
 
-/proc/flight_drift_commit(atom/movable/body, turf/arrival)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_drift_commit(atom/movable/body, turf/arrival) as null
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("drift_commit", body, arrival)
 
-/proc/flight_drift_finish(release_motion as num, atom/movable/body)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_drift_finish(release_motion as num, atom/movable/body) as null
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)(release_motion ? "drift_release" : "drift_stop", body)
 
-/proc/flight_drift_launch(atom/movable/body, turf/departure, direction as num, tiles_per_second as num)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_drift_launch(atom/movable/body, turf/departure, direction as num, tiles_per_second as num) as null
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("drift_launch", body, departure, direction, tiles_per_second)
 
-/proc/flight_drift_stop(atom/movable/body)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_drift_stop(atom/movable/body) as null
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("drift_stop", body)
 
 /proc/flight_drift_stride(atom/movable/body, turf/departure, direction as num, tiles_per_second as num) as /list
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("drift_stride", body, departure, direction, tiles_per_second)
 
 /proc/flight_frame_dir(turf/departure, turf/arrival, direction as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("frame_dir", departure, arrival, direction)
 
 /proc/flight_ghost_step(turf/tile, direction as num) as /turf
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("ghost_step", tile, direction)
 
 /proc/flight_grid_abort(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_abort", ship)
 
 /proc/flight_grid_assist(datum/shuttle/ship, duration_ds as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_assist", ship, duration_ds)
 
 /proc/flight_grid_corridor(manual as num, datum/shuttle/ship, turf/anchor, list/hull, turf/destination, approach_x as num, approach_y as num, duration_ds as num, turf/source, list/sections, departure_x as num, departure_y as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)(manual ? "grid_free" : "grid_route", ship, anchor, hull, destination, approach_x, approach_y, duration_ds, source, sections, departure_x, departure_y)
 
-/proc/flight_grid_crossing(turf/departure, turf/arrival, direction as num)
-	var/handle = load_ext("rustydream", "flight")
+/proc/flight_grid_crossing(turf/departure, turf/arrival, direction as num) as num
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_crossing", departure, arrival, direction)
 
 /proc/flight_grid_dock(datum/shuttle/ship, turf/destination, direction as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_dock", ship, destination, direction)
 
 /proc/flight_grid_flying(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_flying", ship)
 
 /proc/flight_grid_free_active(datum/shuttle/ship) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_free_active", ship)
 
+/// Resolve the actual world pivot, not the ship's storage turf.
+/proc/flight_grid_deck(datum/shuttle/ship, direction as num) as num
+	var/handle = RUNTIME_API("flight")
+	var/turf/here = RUSTG_CALL(handle)("grid_here", ship)
+	if(!here || !(direction in list(UP, DOWN)))
+		return FALSE
+	var/turf/target = SSmapping.vertical_turf(here, direction)
+	if(!istype(target, /turf/space))
+		return FALSE
+	return RUSTG_CALL(handle)("grid_deck", ship, target)
+
+/proc/flight_grid_jump(datum/shuttle/ship, turf/destination) as num
+	var/handle = RUNTIME_API("flight")
+	return RUSTG_CALL(handle)("grid_jump", ship, destination)
+
 /proc/flight_grid_leg(outbound as num, datum/shuttle/ship, turf/anchor, list/hull, turf/destination, approach_x as num, approach_y as num, duration_ds as num, turf/source, list/sections) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)(outbound ? "grid_leave" : "grid_depart", ship, anchor, hull, destination, approach_x, approach_y, duration_ds, source, sections)
 
+/proc/flight_grid_lock(datum/shuttle/ship, datum/shuttle/parent, turf/tile, direction as num, turf/peer, peer_direction as num) as num
+	var/handle = RUNTIME_API("flight")
+	return RUSTG_CALL(handle)("grid_lock", ship, parent, tile, direction, peer, peer_direction)
+
 /proc/flight_grid_origin(datum/shuttle/ship) as /turf
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_origin", ship)
 
-/proc/flight_grid_ports(manual as num, datum/shuttle/ship, turf/anchor, list/hull, turf/destination, approach_x as num, approach_y as num, duration_ds as num, turf/west_hatch, turf/east_hatch, list/sections, departure_x as num, departure_y as num) as num
-	var/handle = load_ext("rustydream", "flight")
-	return RUSTG_CALL(handle)(manual ? "grid_free" : "grid_route", ship, anchor, hull, destination, approach_x, approach_y, duration_ds, list(west_hatch, NORTH, east_hatch, NORTH), sections, departure_x, departure_y)
+/proc/flight_grid_owner(turf/tile) as /datum/shuttle
+	var/handle = RUNTIME_API("flight")
+	return RUSTG_CALL(handle)("grid_owner", tile)
 
 /proc/flight_grid_redock(datum/shuttle/ship, turf/source) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_redock", ship, source)
 
 /proc/flight_grid_return(datum/shuttle/ship, duration_ds as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("grid_return", ship, duration_ds)
 
+/proc/flight_grid_root(datum/shuttle/ship) as /datum/shuttle
+	var/handle = RUNTIME_API("flight")
+	return RUSTG_CALL(handle)("grid_root", ship)
+
+/proc/flight_grid_unlock(datum/shuttle/ship) as num
+	var/handle = RUNTIME_API("flight")
+	return RUSTG_CALL(handle)("grid_unlock", ship)
+
 /proc/flight_pilot(datum/shuttle/ship, right as num, forward as num, turn as num) as num
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("pilot", ship, right, forward, turn)
 
 /proc/flight_pixel_step(turf/departure, end_x as num, end_y as num, delta_x as num, delta_y as num) as /list
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("pixel_step", departure, end_x, end_y, delta_x, delta_y)
 
 /proc/flight_state(datum/shuttle/ship) as /list
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("state", ship)
 
 /proc/flight_throw_delta(turf/departure, turf/target) as /list
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("throw_delta", departure, target)
 
 /proc/flight_walk_edge(turf/tile, direction as num) as /turf
-	var/handle = load_ext("rustydream", "flight")
+	var/handle = RUNTIME_API("flight")
 	return RUSTG_CALL(handle)("walk_edge", tile, direction)

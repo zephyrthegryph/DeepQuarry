@@ -28,11 +28,11 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 
 
 /// TRUE while this object burns.
-/obj/proc/is_burning()
+/obj/proc/is_burning() as num
 	return granted(src, /datum/capability/burning)
 
 /// Catches fire. Refused (FALSE) unless the object uses integrity and is flammable.
-/obj/proc/start_burning(fire_overlay = GLOB.fire_overlay, fire_particles = /particles/smoke/burning)
+/obj/proc/start_burning(fire_overlay /*: /mutable_appearance */ = GLOB.fire_overlay, fire_particles /*: path */ = /particles/smoke/burning) as num
 	if(is_burning())
 		return TRUE
 	if(!atom_rules_of(src).uses_integrity)
@@ -73,7 +73,7 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 	STATE_SET(O, fire_fx, burn_overlay, null)
 
 /// The heat source and the cooling watch on the object's heat body.
-/obj/proc/burning_start_heat()
+/obj/proc/burning_start_heat() as null
 	if(!create_heat_body(TRUE))
 		return
 	heat_body_keep(heat_body, TRUE)
@@ -87,13 +87,13 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 		link_make(src, LK_BURN_COOL_WATCH, cool_watch)
 
 /// Below this the fire goes out.
-/obj/proc/burn_out_temperature()
+/obj/proc/burn_out_temperature() as num
 	var/ignition = PROPERTY(src, PROP_IGNITION_POINT)
 	if(isnull(ignition))
 		ignition = FIRE_MINIMUM_TEMPERATURE_TO_EXIST
 	return max(T0C + 50, ignition - BURN_EXTINGUISH_MARGIN)
 
-/obj/proc/burning_stop_heat()
+/obj/proc/burning_stop_heat() as null
 	spent(link_get(src, LK_BURN_COOL_WATCH)) // the cooling watch goes with the fire
 	if(QDELETED(src) || isnull(heat_body))
 		return
@@ -102,13 +102,13 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 		heat_body_keep(heat_body, FALSE)
 
 /// The object cooled below the burn-out temperature (the LK_BURN_COOL_WATCH watch).
-/obj/proc/burning_cooled(band, was)
+/obj/proc/burning_cooled(band as num, was as num) as null
 	if(band || QDELETED(src) || !is_burning())
 		return
 	if(get_temperature() < burn_out_temperature())
 		burning_end(BURN_ENDED_COOLED)
 
-/obj/proc/burning_end(reason)
+/obj/proc/burning_end(reason as text) as null
 	STATE_SET(src, fire_fx, burn_ended_by, reason)
 	extinguish()
 
@@ -117,12 +117,12 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 	if(is_burning())
 		revoke(src, /datum/capability/burning, src)
 
-/datum/capability/burning/proc/burn_tick(datum/act/timer/A)
+/datum/capability/burning/proc/burn_tick(datum/act/timer/A) as null
 	var/obj/O = A.holder
 	O.burning_step(A.dt / (1 SECONDS))
 
 /// One step of burning, `seconds_per_tick` long.
-/obj/proc/burning_step(seconds_per_tick)
+/obj/proc/burning_step(seconds_per_tick as num) as null
 	if(QDELETED(src))
 		return
 	// A burnt-down object can linger at <=0 integrity in a "broken"
@@ -152,12 +152,12 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
 		burning_end(BURN_ENDED_FUEL)
 
 /// Alerts any examiners that the object is on fire (even though it should be rather obvious)
-/datum/capability/burning/proc/burn_examined(datum/notice/examine/A)
+/datum/capability/burning/proc/burn_examined(datum/notice/examine/A) as null
 	var/obj/O = A.holder
-	A.texts += span_danger("[O.p_Theyre()] burning!")
+	A.texts.Add(span_danger("[O.p_Theyre()] burning!"))
 
 /// Handles searing the hand of anyone who tries to touch the object without protection.
-/datum/capability/burning/proc/burn_touched(datum/act/attack_hand/A)
+/datum/capability/burning/proc/burn_touched(datum/act/attack_hand/A) as num
 	var/obj/O = A.holder
 	var/mob/living/carbon/user = A.user
 	if(!iscarbon(user) || user.can_touch_burning(O))
@@ -178,7 +178,7 @@ CAPABILITY_TYPE(burning, CAP_BURNING, /datum/capability/burning, key = NONE)
  * tile's gas (a burning object's heat goes to its own body instead).
  * Returns FALSE, doing nothing, when the tile has too little oxygen.
  */
-/proc/burn_gas_step(turf/location, joules, heat_to_gas = TRUE)
+/proc/burn_gas_step(turf/location, joules as num, heat_to_gas = TRUE as num) as num
 	var/datum/gas_mixture/air = location?.return_air()
 	if(!air)
 		return FALSE

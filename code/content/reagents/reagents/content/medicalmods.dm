@@ -68,7 +68,7 @@
 	on_expired_text = span_notice("Your body returns to normal.")
 	stacks = MODIFIER_STACK_EXTEND
 
-/datum/body_effect/life_cloak/can_apply(mob/living/L, suppress_failure = FALSE)
+/datum/body_effect/life_cloak/can_apply(mob/living/L, suppress_failure = FALSE as num)
 	if(L.has_body_effect(/datum/body_effect/life_cloak_exhaustion))
 		return FALSE
 	return ..()

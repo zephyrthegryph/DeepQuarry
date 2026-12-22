@@ -20,7 +20,7 @@
 	var/glove_level = 2 as num							//What "layer" the glove is on
 	var/overgloves = 0 as num							//Used by gauntlets and arm_guards
 	var/punch_force = 0 as num							//How much damage do these gloves add to a punch?
-	var/punch_injury_kind						//What punches in these gloves inflict (INJURY_*); null = the punch's own kind.
+	var/punch_injury_kind						/* What punches in these gloves inflict (INJURY_*); null = the punch's own kind. */ //: num|null
 	sprite_sheets = list(
 		SPECIES_TESHARI = 'icons/inventory/hands/mob_teshari.dmi',
 		SPECIES_VOX = 'icons/inventory/hands/mob_vox.dmi'
@@ -45,18 +45,18 @@ CAPABILITIES(/obj/item/clothing/gloves)
 	owns_one(nameof(cell), on_destroy = ON_DESTROY_CONTAINED)
 
 // Called just before an attack_hand(), in mob/UnarmedAttack()
-/obj/item/clothing/gloves/proc/Touch(atom/A, proximity, stance = I_HURT, mob/user)
+/obj/item/clothing/gloves/proc/Touch(atom/A, proximity as num, stance = I_HURT as text, mob/user) as num
 	return 0 // return 1 to cancel attack_hand()
 
 /obj/item/clothing/gloves/wash()
 	. = ..()
 	transfer_blood = 0
 
-/obj/item/clothing/gloves/equipped(mob/user, slot)
+/obj/item/clothing/gloves/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	return ..()
 
-/obj/item/clothing/gloves/dropped(mob/user, equipping, slot)
+/obj/item/clothing/gloves/dropped(mob/user, equipping as num, slot as text)
 	..()
 
 	punch_force = initial(punch_force)
@@ -67,8 +67,9 @@ CAPABILITIES(/obj/item/clothing/gloves)
 
 	//Equipping to our glove slot? Cover our former gloves, if applicable.
 	if(equipping && slot && slot == SLOT_ID_GLOVES)
-		var/obj/item/clothing/G = H.get_equipped_item(SLOT_ID_GLOVES)
-		if(istype(G))
+		var/obj/item/equipped_item = H.get_equipped_item(SLOT_ID_GLOVES)
+		if(istype(equipped_item, /obj/item/clothing))
+			var/obj/item/clothing/G = equipped_item
 			to_chat(user, "You slip \the [src] on over \the [H.get_equipped_item(SLOT_ID_GLOVES)].")
 			if(istype(G, /obj/item/clothing/gloves))
 				rel_set(src, nameof(gloves), H.get_equipped_item(SLOT_ID_GLOVES))

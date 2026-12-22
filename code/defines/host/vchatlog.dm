@@ -1,6 +1,6 @@
-/* This comment bypasses grep checks */ /var/__vchatlog
+/* This comment bypasses grep checks */ /var/__vchatlog as text|null
 
-/proc/__detect_vchatlog()
+/proc/__detect_vchatlog() as text
 	if (world.system_type == UNIX)
 		return __vchatlog = (fexists("./libvchatlog.so") ? "./libvchatlog.so" : "libvchatlog")
 	else

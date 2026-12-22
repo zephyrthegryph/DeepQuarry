@@ -61,7 +61,6 @@ export const WhitelistRemoveEntry = (props: {
         <LabeledList>
           <LabeledList.Item label="Ckey">
             <Dropdown
-              searchInput
               onSelected={handleCkey}
               options={ckeys}
               selected={ckey}
@@ -69,7 +68,6 @@ export const WhitelistRemoveEntry = (props: {
           </LabeledList.Item>
           <LabeledList.Item label="Role">
             <Dropdown
-              searchInput
               onSelected={setSelectedRole}
               options={entries[ckey] ?? []}
               selected={selectedRole}

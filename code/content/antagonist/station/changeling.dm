@@ -22,7 +22,7 @@
 	..()
 	player.current.make_changeling()
 
-/datum/antagonist/changeling/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/changeling/remove_antagonist(datum/mind/player, show_message as num, implanted as num)
 	. = ..()
 	var/datum/changeling/comp = player.current.get_changeling_state()
 	if(comp)
@@ -83,7 +83,7 @@
 				var/datum/species/S = GLOB.all_species[player.current.client.prefs.read_preference(/datum/preference/choiced/species)]
 				if(S && (S.flags & (NO_SLEEVE|NO_DNA)))
 					return 0
-				var/list/organ_data = player.current.client.prefs.read_preference(/datum/preference/organ_data)
+				var/list/organ_data /*: list(text = text) */ = player.current.client.prefs.read_preference(/datum/preference/organ_data)
 				if(organ_data && organ_data[BP_TORSO] == "cyborg") // Full synthetic. // TODO, this to issynthetic()?
 					return 0
 				return 1

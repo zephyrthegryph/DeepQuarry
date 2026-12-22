@@ -91,7 +91,7 @@
 /datum/design_techweb/subspace/New()
 	. = ..()
 
-	var/obj/object_build_item_path = build_path
+	var/obj/object_build_item_path /*: path /obj */ = build_path
 	name = "Subspace component design ([initial(object_build_item_path.name)])"
 
 /datum/design_techweb/subspace/subspace_ansible

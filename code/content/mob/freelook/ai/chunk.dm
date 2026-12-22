@@ -5,16 +5,16 @@
 
 /datum/chunk/camera
 	/// Cameras in range (a REL_LIST view), revalidated (can_use(), range) on every acquireVisibleTurfs() pass.
-	var/list/cameras
+	var/list/cameras //: list(/obj/machinery/camera)
 
-/datum/chunk/camera/acquireVisibleTurfs(list/visible)
+/datum/chunk/camera/acquireVisibleTurfs(list/visible /*: list(/turf = /turf) */)
 	for(var/obj/machinery/camera/c as anything in LAZYCOPY(cameras))
 
 		if(!c.can_use())
 			continue
 
 		var/turf/point = locate(src.x + 8, src.y + 8, src.z)
-		if(get_dist(point, c) > 24)
+		if(exterior_dist(point, c) > 24) // a camera across an exterior page seam is as far as its canonical cell (get_dist() with no live route)
 			rel_remove(src, nameof(cameras), c)
 
 		for(var/turf/t in c.can_see())
@@ -26,13 +26,13 @@
 
 // Create a new camera chunk, since the chunks are made as they are needed.
 
-/datum/chunk/camera/New(loc, x, y, z)
-	for(var/obj/machinery/camera/c in range(16, locate(x + 8, y + 8, z)))
+/datum/chunk/camera/New(loc, x, y, z as num)
+	for(var/obj/machinery/camera/c in exterior_range(16, locate(x + 8, y + 8, z)))
 		if(c.can_use())
 			rel_add(src, nameof(cameras), c)
 	..()
 
-/mob/living/silicon/proc/provides_camera_vision()
+/mob/living/silicon/proc/provides_camera_vision() as num
 	return 0
 
 /mob/living/silicon/ai/provides_camera_vision()
@@ -41,7 +41,7 @@
 /mob/living/silicon/robot/provides_camera_vision()
 	return src.camera && src.camera.network.len && (z in using_map.contact_levels)
 
-/mob/living/silicon/ai/proc/seen_camera_turfs()
+/mob/living/silicon/ai/proc/seen_camera_turfs() as /list /*returns: list(/atom)*/
 	return seen_turfs_in_range(src, world.view)
 
 CAPABILITIES(/datum/chunk/camera)

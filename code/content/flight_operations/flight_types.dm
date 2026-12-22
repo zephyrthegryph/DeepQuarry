@@ -18,9 +18,9 @@
 	base_area = /area/hangar/three
 	base_turf = /turf/simulated/floor/reinforced
 	use_docking_codes = FALSE
-	var/list/accepted_shuttles
+	var/list/accepted_shuttles //: list(text)
 
-/obj/effect/shuttle_landmark/southern_cross/expedition_station/proc/accepts_shuttle(datum/shuttle/shuttle)
+/obj/effect/shuttle_landmark/southern_cross/expedition_station/proc/accepts_shuttle(datum/shuttle/shuttle) as num
 	return !LAZYLEN(accepted_shuttles) || (shuttle?.name in accepted_shuttles)
 
 /obj/effect/shuttle_landmark/southern_cross/expedition_station/general
@@ -33,7 +33,7 @@
 	accepted_shuttles = list("Echidna")
 
 /datum/flight_destination
-	var/id
+	var/id as text|null
 	var/name = "Unknown Destination" as text
 	var/description = "No navigational data is available." as text
 	var/kind = FLIGHT_DEST_ORBIT as text
@@ -56,7 +56,7 @@
 	/// Relation list: the flight plans leasing this destination (a destroyed plan leaves it).
 	var/list/datum/flight_plan/active_plans
 
-/datum/flight_destination/proc/is_available()
+/datum/flight_destination/proc/is_available() as num
 	if(kind == FLIGHT_DEST_SYSTEM)
 		return FALSE
 	if(expedition())
@@ -64,7 +64,7 @@
 	return target() && !QDELETED(target())
 
 /datum/flight_vessel
-	var/id
+	var/id as text|null
 	var/name = "Unregistered Vessel" as text
 	var/capabilities = 0 as num
 	var/tmp/obj/effect/overmap/visitable/ship/ship
@@ -72,7 +72,7 @@
 	var/datum/flight_plan/active_plan
 	var/tmp/datum/expedition_site/active_expedition
 	/// Authoritative celestial context; replaces hidden overmap tile coordinates.
-	var/orbit_parent_id
+	var/orbit_parent_id as text|null
 	/// Reserved port occupied by the vessel, if physically docked.
 	var/docked_port_id as text|null
 
@@ -83,10 +83,10 @@ CAPABILITIES(/datum/flight_vessel)
 	ref_one(nameof(active_expedition), /datum/expedition_site)
 
 
-/datum/flight_vessel/proc/has_capabilities(required)
+/datum/flight_vessel/proc/has_capabilities(required as num) as num
 	return (capabilities & required) == required
 
-/datum/flight_vessel/proc/current_destination_id()
+/datum/flight_vessel/proc/current_destination_id() as text
 	if(docked_port_id)
 		var/datum/flight_port/port = SSflight?.ports[docked_port_id]
 		if(port?.host_destination_id)
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/flight_vessel)
 	var/host_destination_id //: text
 	/// Logical destinations whose routes may terminate at this port. The physical
 	/// host remains authoritative for rendering and occupancy.
-	var/list/serves_destination_ids
+	var/list/serves_destination_ids //: list(null|text)
 	var/tmp/obj/effect/shuttle_landmark/landmark
 	var/tmp/datum/flight_vessel/occupied_by
 	var/tmp/datum/flight_plan/reserved_by
@@ -113,10 +113,10 @@ CAPABILITIES(/datum/flight_port)
 	ref_one(nameof(occupied_by), /datum/flight_vessel)
 	ref_one(nameof(reserved_by), /datum/flight_plan)
 
-/datum/flight_port/proc/serves(destination_id)
+/datum/flight_port/proc/serves(destination_id) as num
 	return host_destination_id == destination_id || (destination_id in serves_destination_ids)
 
-/datum/flight_port/proc/can_accept(datum/flight_vessel/vessel, datum/flight_plan/requesting_plan)
+/datum/flight_port/proc/can_accept(datum/flight_vessel/vessel, datum/flight_plan/requesting_plan) as num
 	if(!vessel?.shuttle() || !landmark() || QDELETED(landmark()) || !landmark().is_valid(vessel.shuttle()))
 		return FALSE
 	if(istype(landmark(), /obj/effect/shuttle_landmark/southern_cross/expedition_station))
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/flight_port)
 	var/tmp/datum/flight_destination/destination
 	var/tmp/datum/flight_port/arrival_port
 	var/state = FLIGHT_PLAN_DRAFT as num
-	var/failure_reason
+	var/failure_reason as text|null
 	var/created_at = 0 as num
 	var/departure_at = 0 as num
 	var/arrival_at = 0 as num
@@ -171,22 +171,25 @@ CAPABILITIES(/datum/flight_plan)
 		generation_stage = "Awaiting departure"
 
 // its leases are released.
-/datum/flight_plan/on_destroy(force)
+/datum/flight_plan/on_destroy(force as num)
 	release_leases(state != FLIGHT_PLAN_ARRIVED)
 	..()
 
-/datum/flight_plan/proc/release_leases(release_assignment = FALSE)
+/datum/flight_plan/proc/release_leases(release_assignment = FALSE as num) as null
 	if(destination())
 		rel_remove(destination(), nameof(/datum/flight_destination::active_plans), src)
 	if(arrival_port()?.reserved_by == src)
 		rel_clear(arrival_port(), nameof(/datum/flight_port::reserved_by))
-	if(release_assignment && destination()?.expedition()?.assigned_flight_vessel() == vessel)
-		rel_clear(destination().expedition(), nameof(/datum/expedition_site::assigned_flight_vessel))
-		rel_clear(destination().expedition(), nameof(/datum/expedition_site::assigned_shuttle))
-		if(vessel?.active_expedition() == destination().expedition())
+	// A plan whose destination was unregistered (a forced station release) has no site to release: without
+	// the site check, a plan with no vessel compared null with null and cleared a null site.
+	var/datum/expedition_site/site = destination()?.expedition()
+	if(release_assignment && site && site.assigned_flight_vessel() == vessel)
+		rel_clear(site, nameof(/datum/expedition_site::assigned_flight_vessel))
+		rel_clear(site, nameof(/datum/expedition_site::assigned_shuttle))
+		if(vessel?.active_expedition() == site)
 			rel_clear(vessel, nameof(vessel.active_expedition))
 
-/datum/flight_plan/proc/state_name()
+/datum/flight_plan/proc/state_name() as text
 	switch(state)
 		if(FLIGHT_PLAN_DRAFT) return "Flight plan ready"
 		if(FLIGHT_PLAN_PREPARING) return "Preparing"
@@ -200,7 +203,7 @@ CAPABILITIES(/datum/flight_plan)
 		if(FLIGHT_PLAN_FAILED) return "Failed"
 	return "Unknown"
 
-/datum/flight_plan/proc/start()
+/datum/flight_plan/proc/start() as num
 	if(state != FLIGHT_PLAN_DRAFT || !vessel || !destination()?.is_available())
 		return FALSE
 	if(!vessel.has_capabilities(destination().required_capabilities))
@@ -224,7 +227,7 @@ CAPABILITIES(/datum/flight_plan)
 	log_world("Flight plan [id] engaged: [vessel.name] from [origin()?.name || "local orbit"] to [destination().name].")
 	return TRUE
 
-/datum/flight_plan/proc/fail(reason)
+/datum/flight_plan/proc/fail(reason as text) as null
 	if(state == FLIGHT_PLAN_FAILED || state == FLIGHT_PLAN_ARRIVED)
 		return
 	failure_reason = reason
@@ -233,7 +236,7 @@ CAPABILITIES(/datum/flight_plan)
 	COOLDOWN_START(src, terminal_cleanup_at, 10 SECONDS)
 	log_world("Flight plan [id] for [vessel?.name || "unknown vessel"] failed: [reason]")
 
-/datum/flight_plan/proc/request_abort()
+/datum/flight_plan/proc/request_abort() as num
 	if(state == FLIGHT_PLAN_ARRIVED || state == FLIGHT_PLAN_ABORTING)
 		return FALSE
 	cancel_requested = TRUE

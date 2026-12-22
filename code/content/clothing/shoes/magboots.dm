@@ -19,10 +19,10 @@
 
 
 
-/obj/item/clothing/shoes/magboots/action_toggle_state(actiontype)
+/obj/item/clothing/shoes/magboots/action_toggle_state(actiontype /*: path */)
 	return magpulse ? TRUE : FALSE
 
-/obj/item/clothing/shoes/magboots/proc/set_slowdown()
+/obj/item/clothing/shoes/magboots/proc/set_slowdown() as null
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, shoes? max(SHOES_SLOWDOWN, shoes.worn_factor(STAT_ITEM_ENCUMBRANCE)): SHOES_SLOWDOWN)	//So you can't put on magboots to make you walk faster.
 	if (magpulse)
 		set_worn_factor(STAT_ITEM_ENCUMBRANCE, worn_factor(STAT_ITEM_ENCUMBRANCE) + (3))
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots)
 	op("magboots_toggle_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle"), then(PROC_REF(magboots_toggle_self)))
 
 /// Old attack_self: toggle the magnetic grip, after the shoes' own self-use (the old ..()).
-/obj/item/clothing/shoes/magboots/proc/magboots_toggle_self(datum/act/op/A)
+/obj/item/clothing/shoes/magboots/proc/magboots_toggle_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	shoes_shake_out_self(A)
 	if(magpulse)
@@ -72,14 +72,14 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots)
 
 
 /// Magboots go on over shoes, but not over other overshoes.
-/obj/item/clothing/shoes/magboots/proc/overshoe_clearance(datum/act/op/A)
+/obj/item/clothing/shoes/magboots/proc/overshoe_clearance(datum/act/op/A) as text
 	var/mob/living/carbon/human/H = A.wearer
 	if(!istype(H) || !istype(H.get_equipped_item(SLOT_ID_SHOES), /obj/item/clothing/shoes))
 		return null
 	var/obj/item/clothing/shoes/worn = H.get_equipped_item(SLOT_ID_SHOES)
 	return worn.overshoes ? "\the [worn] are in the way" : null
 
-/obj/item/clothing/shoes/magboots/equipped(mob/user, slot)
+/obj/item/clothing/shoes/magboots/equipped(mob/user, slot as text)
 
 	var/mob/living/carbon/human/H = user
 	if(slot && slot != SLOT_ID_SHOES)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots)
 	rel_set(src, nameof(wearer), H)
 	..()
 
-/obj/item/clothing/shoes/magboots/dropped(mob/user, equipping, slot)
+/obj/item/clothing/shoes/magboots/dropped(mob/user, equipping as num, slot as text)
 	..()
 	rel_clear(src, nameof(wearer))
 
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots)
 	return //voxboots suffer no slowdown penalties!
 
 //In case they somehow come off while enabled.
-/obj/item/clothing/shoes/magboots/vox/dropped(mob/user, equipping, slot)
+/obj/item/clothing/shoes/magboots/vox/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(magpulse)
 		act_message(user, src, MSG_SELF("%T% go limp as they are removed from your feet."), \
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots/vox)
 	configure(item_rules(actions_types = list(/datum/action/item_action/toggle_magclaws)))
 	fits_as(FIT_VOX)
 
-/proc/req_overshoe_clearance(fails = null)
+/proc/req_overshoe_clearance(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/overshoe_clearance, list()), fails)
 
 
@@ -162,9 +162,10 @@ CAPABILITIES(/obj/item/clothing/shoes/magboots/vox)
 
 /datum/entry/part/req/acceptance_leaf/overshoe_clearance/read_keys(datum/act/op/A)
 	. = list()
-	var/mob/living/carbon/human/H = A.wearer
-	if(!istype(H))
+	var/mob/wearing_mob = A.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = wearing_mob
 	. += list(list(H, SLOT_OCCUPANCY_KEY))
 	var/obj/item/clothing/shoes/worn = H.get_equipped_item(SLOT_ID_SHOES)
 	if(istype(worn))

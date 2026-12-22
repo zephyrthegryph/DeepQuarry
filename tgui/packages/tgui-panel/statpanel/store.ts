@@ -31,6 +31,7 @@ export type State = {
   currentTab: string;
   query: string;
   statusParts: string[];
+  menuCommands: string[];
   /** Where the admin's eye is, for the MC Health panel's Advanced section. */
   mcLocation: string;
   mcMetrics: McHealthData | null;
@@ -62,6 +63,7 @@ export function initialState(): State {
     version: 0,
     currentTab: 'Status',
     query: '',
+    menuCommands: [],
     statusParts: ['Waiting for station status…'],
     mcLocation: '',
     mcMetrics: null,
@@ -394,8 +396,15 @@ export class StatStore {
           ...(Array.isArray(payload.other_str) ? payload.other_str : []),
         ].filter((part): part is string => typeof part === 'string');
         // Unchanged lines: no new state, so nothing re-renders.
-        if (sameLines(statusParts, state.statusParts)) break;
-        this.changed({ statusParts });
+        const menuCommands = Array.isArray(payload.menu_commands)
+          ? payload.menu_commands.filter((v: unknown) => typeof v === 'string')
+          : [];
+        if (
+          sameLines(statusParts, state.statusParts) &&
+          sameLines(menuCommands, state.menuCommands)
+        )
+          break;
+        this.changed({ statusParts, menuCommands });
         break;
       }
       case 'update_mc': {

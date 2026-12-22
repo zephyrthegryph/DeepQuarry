@@ -7,7 +7,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The syringe's mode now: "capped", "draw", "inject" or "broken".
-/proc/rc_syringe_mode(obj/item/reagent_containers/syringe/S)
+/proc/rc_syringe_mode(obj/item/reagent_containers/syringe/S) as text
 	switch(S.mode)
 		if(0)
 			return "draw"
@@ -18,7 +18,7 @@
 	return "capped"
 
 /// Puts the syringe in the mode named.
-/proc/rc_syringe_set_mode(obj/item/reagent_containers/syringe/S, mode)
+/proc/rc_syringe_set_mode(obj/item/reagent_containers/syringe/S, mode as text) as null
 	switch(mode)
 		if("draw")
 			S.set_mode(0)
@@ -30,19 +30,19 @@
 			S.set_mode(10)
 
 /// The units of blood in the person's holder.
-/proc/rc_blood_units(mob/living/L)
+/proc/rc_blood_units(mob/living/L) as num
 	return round(L.reagents.total_volume, 0.01)
 
 /// The units in the person's stomach.
-/proc/rc_stomach_units(mob/living/carbon/L)
+/proc/rc_stomach_units(mob/living/carbon/L) as num
 	return round(L.ingested.total_volume, 0.01)
 
 /// The person sets the amount of a needle container, giving `value` when asked.
-/proc/rc_needle_set_amount(mob/actor, obj/item/reagent_containers/C, value)
+/proc/rc_needle_set_amount(mob/actor, obj/item/reagent_containers/C, value as num) as null
 	rc_set_amount_menu(actor, C, value)
 
 /// A syringe of `type` holding `amount` units of water, in `mode`.
-/datum/unit_test/p2_reagents/proc/rc_syringe(type, amount = 0, mode = "draw")
+/datum/unit_test/p2_reagents/proc/rc_syringe(type /*: path */, amount = 0 as num, mode = "draw" as text) as /obj/item/reagent_containers/syringe
 	var/obj/item/reagent_containers/syringe/S = rc_filled(type, amount)
 	rc_syringe_set_mode(S, mode)
 	return S

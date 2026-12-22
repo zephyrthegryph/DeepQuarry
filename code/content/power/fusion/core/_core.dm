@@ -17,7 +17,7 @@
 
 	var/field_strength = 1 as num//0.01
 	var/target_field_strength = 1 as num
-	var/id_tag
+	var/id_tag //: text|null
 
 	var/reactant_dump = FALSE as num	// Does the tokomak actively try to syphon materials?
 	/// Ordinary processed stock held in the core's shielded material-treatment cradle.
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		then(PROC_REF(ident_entered)))
 	op("use", hand(), when(req_empty_hand()), label("Use"), ungated(), wait(0), then(PROC_REF(used)))
 
-/obj/machinery/power/fusion_core/proc/check_core_status()
+/obj/machinery/power/fusion_core/proc/check_core_status() as num
 	if(broken_now())
 		return
 	if(power_of(src).idle > avail())
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	. = 1
 
 /// Runs its field while it has one (its every(), gated on owned_field): broken or cut off it shuts the field down.
-/obj/machinery/power/fusion_core/proc/core_step(datum/act/timer/A)
+/obj/machinery/power/fusion_core/proc/core_step(datum/act/timer/A) as null
 	if((broken_now()) || !power_region)
 		Shutdown() // clears owned_field through own_clear(): the declaration stops the work
 		return
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	if(!QDELETED(owned_field))
 		after(owned_field, 0.1 SECONDS, TYPE_PROC_REF(/obj/effect/fusion_em_field, core_tick))
 
-/obj/machinery/power/fusion_core/proc/Startup()
+/obj/machinery/power/fusion_core/proc/Startup() as num
 	if(owned_field)
 		return
 	rel_set(src, nameof(owned_field), new /obj/effect/fusion_em_field(loc, src))
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	set_use_power(USE_POWER_ACTIVE)
 	. = 1
 
-/obj/machinery/power/fusion_core/proc/Shutdown(force_rupture)
+/obj/machinery/power/fusion_core/proc/Shutdown(force_rupture as num) as null
 	if(owned_field)
 		set_icon_state("core0")
 		if(force_rupture || owned_field.plasma_temperature > 1000)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		destroyed(rel_take(src, nameof(owned_field)), src)
 	set_use_power(USE_POWER_IDLE)
 
-/obj/machinery/power/fusion_core/proc/AddParticles(name, quantity = 1)
+/obj/machinery/power/fusion_core/proc/AddParticles(name as text, quantity = 1 as num) as num
 	if(owned_field)
 		owned_field.AddParticles(name, quantity)
 		. = 1
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		return owned_field.bullet_act(Proj)
 	return ..()
 
-/obj/machinery/power/fusion_core/proc/set_strength(value)
+/obj/machinery/power/fusion_core/proc/set_strength(value as num) as null
 	value = CLAMP(value, MIN_FIELD_STR, MAX_FIELD_STR)
 
 	if(field_strength != value)
@@ -118,14 +118,14 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		if(owned_field)
 			owned_field.ChangeFieldStrength(value)
 
-/obj/machinery/power/fusion_core/proc/ident_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/power/fusion_core/proc/ident_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		set_id_tag(answer.value)
+		set_id_tag(text_or_null(answer.value))
 	return OP_OK
 
 /// A hand on the core: an emergency shutdown of a running field, else the sample comes out of the cradle.
-/obj/machinery/power/fusion_core/proc/used(datum/act/op/A)
+/obj/machinery/power/fusion_core/proc/used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(owned_field)
 		act_message(user, src, others = span_notice("%U% initiates an emergency shutdown of %T%'s fusion field."))
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	else if(!owned_field)
 		. += span_notice("The material cradle is empty. Apply alloy stock to load it.")
 
-/obj/machinery/power/fusion_core/proc/process_material_sample()
+/obj/machinery/power/fusion_core/proc/process_material_sample() as null
 	if(!material_sample || QDELETED(material_sample) || !owned_field || !COOLDOWN_FINISHED(src, next_material_treatment))
 		return
 	COOLDOWN_START(src, next_material_treatment, 5 SECONDS)
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 		visible_message(span_notice("Colored bands crawl across [src]'s sample cradle as the fusion field changes the stock's lattice."))
 	spent(batch)
 
-/obj/machinery/power/fusion_core/proc/jumpstart(field_temperature)
+/obj/machinery/power/fusion_core/proc/jumpstart(field_temperature as num) as num
 	field_strength = 501 // Generally a good size.
 	Startup()
 	if(!owned_field)
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/machinery/power/fusion_core)
 	return TRUE
 
 /// The field's share of a core step, a decisecond after the core's own.
-/obj/effect/fusion_em_field/proc/core_tick()
+/obj/effect/fusion_em_field/proc/core_tick() as null
 	field_react()
 	stability_monitor()
 	radiation_scale()

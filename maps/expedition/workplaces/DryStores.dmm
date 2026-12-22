@@ -1,0 +1,15 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/obj/structure/table/rack/shelf/steel{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "DryStores"})
+"ac" = (/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "DryStores"})
+"ad" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "DryStores"})
+"ae" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/steel_dirty,/area/generated_station{name = "DryStores"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaaaaaaaaa
+aaabacabacabacabacabaa
+aaacacacacacacacacacaa
+aaacacadadacacaeaeacaa
+aaacacacacacacacacacaa
+aaabacabacabacabacabaa
+aaaaaaaaaaaaaaaaaaaaaa
+"}

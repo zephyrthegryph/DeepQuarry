@@ -162,19 +162,19 @@ impl Generator for VarGetters {
             for r in TYPE_READERS {
                 out.doc(&format!("`{}` by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).", r.proc_name));
                 let copies = (r.proc_name == "get_var_by_name").then(|| (tables(&|t: &str| t != "/"), false));
-                emit(out, format!("{root}/proc/{}(name)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"), copies);
+                emit(out, format!("{root}/proc/{}(name as text)", r.proc_name), r.missing, r.expr.replace("{}", "vars[name]"), copies);
             }
         }
         out.doc("`initial_var_by_name` of a type path by a computed name, never the vars list (tools/analyze/src/gens/var_getters.rs).");
         // The path is held as a /datum only for initial()'s member form (it reads the type's compiled default, nothing is made).
-        out.line("/proc/type_initial_var_by_name(type_path, name)");
+        out.line("/proc/type_initial_var_by_name(type_path /*: path */, name as text)");
         out.line("	if(name == \"vars\")");
         out.line("		return null");
         out.line("	var/datum/proto = type_path");
         out.line("	return initial(proto.vars[name])");
         out.blank();
         out.doc("A real global by name, never `global.vars` itself (tools/analyze/src/gens/var_getters.rs); `GLOB` globals are `GLOB.get_var_by_name()`.");
-        emit(out, "/proc/global_var_by_name(name)".to_string(), "null", "global.vars[name]".to_string(), Some((tables(&|t: &str| t == "/"), true)));
+        emit(out, "/proc/global_var_by_name(name as text)".to_string(), "null", "global.vars[name]".to_string(), Some((tables(&|t: &str| t == "/"), true)));
     }
 }
 

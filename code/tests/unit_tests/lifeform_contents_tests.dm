@@ -5,7 +5,7 @@
 	name = "contents part"
 	var/datum/given_owner = null
 
-/obj/item/fixture_contents_part/Initialize(mapload, datum/owner_arg)
+/obj/item/fixture_contents_part/Initialize(mapload as num, datum/owner_arg)
 	. = ..()
 	given_owner = owner_arg
 
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/fixture_rolled_box)
 	initial_contents(/obj/item/fixture_contents_part, chance = 0)
 	initial_contents(/obj/item/fixture_contents_part/other, chance = 100)
 
-/obj/item/fixture_rolled_box/proc/roll_instances(datum/roller/R)
+/obj/item/fixture_rolled_box/proc/roll_instances(datum/roller/R) as /list
 	var/obj/item/fixture_contents_part/made = new
 	made.name = "made part"
 	return list(made, /obj/item/fixture_contents_part/other)

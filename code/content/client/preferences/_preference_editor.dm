@@ -15,19 +15,19 @@
 // Editors are singletons registered in GLOB.preference_editors.
 
 /// Keeps the singletons if the invalidator index (character_setup.dm, earlier in the compile order) already built them.
-GLOBAL_LIST_INIT(preference_editors, preference_editors || init_preference_editors())
-GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
+GLOBAL_LIST_INIT(preference_editors, preference_editors || init_preference_editors()) //: list(/datum/preference_editor)
+GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key()) //: list(text = /datum/preference_editor)
 
-/proc/init_preference_editors()
-	var/list/output = list()
-	for(var/datum/preference_editor/editor_type as anything in subtypesof(/datum/preference_editor))
+/proc/init_preference_editors() as /list /*returns: list(/datum/preference_editor)*/
+	var/list/output /*: list(/datum/preference_editor) */ = list()
+	for(var/datum/preference_editor/editor_type /*: path /datum/preference_editor */ as anything in subtypesof(/datum/preference_editor))
 		if(is_abstract(editor_type))
 			continue
 		output += new editor_type
 	return output
 
-/proc/init_preference_editors_by_key()
-	var/list/output = list()
+/proc/init_preference_editors_by_key() as /list /*returns: list(text = /datum/preference_editor)*/
+	var/list/output /*: list(text = /datum/preference_editor) */ = list()
 	for(var/datum/preference_editor/editor as anything in GLOB.preference_editors)
 		output[editor.key] = editor
 	return output
@@ -40,7 +40,7 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 
 	/// Which prefs this editor reads / writes. The auto-renderer hides individual widgets
 	/// for these prefs (they're owned by the editor instead).
-	var/list/pref_keys
+	var/list/pref_keys //: list(text)
 
 	/// Category page this editor appears on. Mirrors /datum/preference.category.
 	var/category as text|null
@@ -66,7 +66,7 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 	/// hair, traits, etc.) and don't need invalidation at all; loadout filters
 	/// by species/tail, robot_chassis filters by play_mode, etc.
 	/// Empty list (default) means "never invalidate after first build".
-	var/list/static_invalidator_keys
+	var/list/static_invalidator_keys //: list(text)
 
 	/// TRUE when build_ui_data() reads state outside the settings (the body's vore state, the belly setup body): its data is built on every
 	/// answer that carries its tab. FALSE (default): built again only after a setting, an editor action or a slot load changed something.
@@ -74,11 +74,11 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 
 /// Produce the editor-specific UI payload. Free-form list; the matching React component
 /// owns the schema on the other side. Called every time the UI refreshes.
-/datum/preference_editor/proc/build_ui_data(datum/preferences/preferences)
+/datum/preference_editor/proc/build_ui_data(datum/preferences/preferences) as /list /*returns: list(text = json)*/
 	return list()
 
 /// Optional static (per-round constant) UI payload. Cached, not refreshed on every tick.
-/datum/preference_editor/proc/build_ui_static_data(datum/preferences/preferences)
+/datum/preference_editor/proc/build_ui_static_data(datum/preferences/preferences) as /list /*returns: list(text = json)*/
 	return list()
 
 /// What this editor's static payload depends on, as a string: payloads are built once per server per key and
@@ -86,18 +86,18 @@ GLOBAL_LIST_INIT(preference_editors_by_key, init_preference_editors_by_key())
 /// an edit that leaves it alone resends nothing. "" = depends on nothing. null = depends on the player in a way a
 /// key can't name: built per prefs datum and versioned by a counter. Override with every input your
 /// build_ui_static_data reads.
-/datum/preference_editor/proc/static_cache_key(datum/preferences/preferences)
+/datum/preference_editor/proc/static_cache_key(datum/preferences/preferences) as text
 	return ""
 
 /// editor key -> (static_cache_key -> payload). Shared, read-only once built: never write into a payload.
-GLOBAL_LIST_EMPTY(editor_static_shared)
+GLOBAL_LIST_EMPTY(editor_static_shared) //: list(text = list(text = list(text = json)))
 
 /// The shared payload for an editor at its current key (built on first use), or null when the editor is per-player.
-/proc/editor_static_shared_payload(datum/preference_editor/editor, datum/preferences/preferences)
+/proc/editor_static_shared_payload(datum/preference_editor/editor, datum/preferences/preferences) as /list /*returns: list(text = json)*/
 	var/cache_key = editor.static_cache_key(preferences)
 	if(isnull(cache_key))
 		return null
-	var/list/by_key = GLOB.editor_static_shared[editor.key]
+	var/list/by_key /*: list(text = list(text = json)) */ = GLOB.editor_static_shared[editor.key]
 	if(!islist(by_key))
 		by_key = list()
 		GLOB.editor_static_shared[editor.key] = by_key
@@ -115,9 +115,9 @@ GLOBAL_LIST_EMPTY(editor_static_shared)
 ///   PREF_UPDATE_UNCHANGED — no-op (also: no handler for `action`)
 /// `window` is the creator's tgui window the action was sent from (A.window_ui() of its editor_action), or null (a test, a call from code): an
 /// editor that runs another holder's ops passes it on, so their questions belong to the window the button was pressed in.
-/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
+/datum/preference_editor/proc/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user, datum/tgui/window) as num
 	return PREF_UPDATE_UNCHANGED
 
 /// Runs before each of this editor's actions (after its args validated).
-/datum/preference_editor/proc/before_action(datum/preferences/preferences, mob/user, action)
+/datum/preference_editor/proc/before_action(datum/preferences/preferences, mob/user, action as text) as null
 	return

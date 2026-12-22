@@ -17,7 +17,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/scientist)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/scientist/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/scientist/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/dufflebag/sci

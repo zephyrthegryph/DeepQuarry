@@ -130,6 +130,28 @@ function argName(param: string, index: number): string {
   return name;
 }
 
+// HostValue erases both the argument and result kinds. Keep their DM
+// contracts beside the Rust implementation and validate the argument order.
+function dmSignature(bind: Bind) {
+  const tags = bind.docs.filter((doc) => doc.startsWith('@dm-signature '));
+  const match = /^@dm-signature \((.*)\) -> (num|text|list(?:\((?:num|text|path)\))?|null|\/turf)$/.exec(tags[0] ?? '');
+  if (tags.length !== 1 || !match) {
+    throw new Error(`${bind.file}: expected one @dm-signature for ${bind.name}`);
+  }
+  const names = bind.args ?? ['...'];
+  const args = splitTopLevel(match[1]);
+  if (names.length !== args.length) throw new Error(`${bind.file}: arity mismatch for ${bind.name}`);
+  const parameters = names.map((name, i) => {
+    const [formal, type] = args[i].split(':').map((s) => s.trim());
+    if (formal !== name || !type || !/^[\w/|=()]+$/.test(type)) {
+      throw new Error(`${bind.file}: invalid contract for ${bind.name}(${name})`);
+    }
+    return type === 'num' || type === 'text' ? `${name} as ${type}` : `${name} /*: ${type} */`;
+  });
+  const collection = match[2].startsWith('list(') ? match[2] : undefined;
+  return { parameters: parameters.join(', '), result: collection ? 'list' : match[2], collection };
+}
+
 function precedingDocs(lines: string[], from: number): string[] {
   const docs: string[] = [];
   for (let i = from; i >= 0; i--) {
@@ -686,11 +708,11 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     dm += `/// Binds this atom's ${domain} component (if the type declares one) and\n`;
     dm += `/// returns the (possibly newly created) entity handle. Overridden per\n`;
     dm += `/// bound type below.\n`;
-    dm += `/atom/movable/proc/vg_bind_${domain}(entity)\n\treturn entity\n\n`;
+    dm += `/atom/movable/proc/vg_bind_${domain}(entity as num) as num\n\treturn entity\n\n`;
     dm += `/// Reconciler (§7): mismatches between this atom's declared inputs and\n`;
     dm += `/// what Rust has stored for its ${domain} component, repairing as it goes.\n`;
     dm += `/// Overridden per bound type below.\n`;
-    dm += `/atom/movable/proc/vg_reconcile_${domain}()\n\treturn list()\n\n`;
+    dm += `/atom/movable/proc/vg_reconcile_${domain}() as /list\n\treturn list()\n\n`;
   }
 
   for (const comp of components) {
@@ -728,12 +750,12 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
       if (other.length || configFields.some((f) => f.array)) {
         throw new Error(`${comp.file}: component ${structName} has no \`dm\` type, so it must be config-only, non-array fields`);
       }
-      const bindArgs = configFields.map((f) => f.name).join(', ');
+      const bindArgs = configFields.map((f) => `${f.name} as num`).join(', ');
       const initList = configFields.map((f) => `${fid(f)}, ${f.name}`).join(', ');
       dm += `/// Creates (\`entity\` 0) or replaces (otherwise) a bare ${structName}\n`;
       dm += `/// row and returns its entity handle -- never a DM object (this\n`;
       dm += `/// component declares no \`dm\` type).\n`;
-      dm += `/proc/vg_bind_${lower}(entity, ${bindArgs})\n\treturn vg_component_bind(entity, ${codeDefine}, list(${initList}))\n\n`;
+      dm += `/proc/vg_bind_${lower}(entity as num, ${bindArgs}) as num\n\treturn vg_component_bind(entity, ${codeDefine}, list(${initList}))\n\n`;
       for (const f of configFields) {
         const range =
           f.min !== null && f.max !== null
@@ -744,9 +766,9 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
           dm += `#define VG_${upper}_${f.name.toUpperCase()}_MAX ${f.max}\n`;
         }
         dm += `/// ${f.unit ?? 'unitless'};${range}\n`;
-        dm += `/proc/get_${lower}_${f.name}(entity)\n\treturn vg_component_get(entity, ${codeDefine}, ${fid(f)}, 0)${f.unit ? ` // ${f.unit}` : ''}\n\n`;
+        dm += `/proc/get_${lower}_${f.name}(entity as num) as num\n\treturn vg_component_get(entity, ${codeDefine}, ${fid(f)}, 0)${f.unit ? ` // ${f.unit}` : ''}\n\n`;
         dm += `/// Returns the stored value.\n`;
-        dm += `/proc/set_${lower}_${f.name}(entity, value)\n\treturn vg_component_set(entity, ${codeDefine}, ${fid(f)}, -1, value)\n\n`;
+        dm += `/proc/set_${lower}_${f.name}(entity as num, value as num) as num\n\treturn vg_component_set(entity, ${codeDefine}, ${fid(f)}, -1, value)\n\n`;
       }
       continue;
     }
@@ -778,6 +800,12 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     dm += '\n';
 
     const unitComment = (f: ComponentField) => (f.unit ? ` // ${f.unit}` : '');
+    const getterHeader = (f: ComponentField, args: string) => {
+      const header = procHeader(root, dmType, `get_${f.name}`, args);
+      // Overrides inherit the declaration's contract.
+      return header.includes('/proc/') && /^(?:f32|f64|bool|[iu](?:8|16|32))$/.test(f.valueType)
+        ? `${header} as num` : header;
+    };
     const getter = (f: ComponentField, index: string) =>
       `vg_component_get(vg_entity, ${codeDefine}, ${fid(f)}, ${index})${unitComment(f)}`;
     for (const f of configFields) {
@@ -787,24 +815,24 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
           : '.';
       dm += `/// ${f.unit ?? 'unitless'};${range}\n`;
       if (f.array) {
-        dm += `${procHeader(root, dmType, `get_${f.name}`, 'index')}\n\treturn ${getter(f, 'index')}\n\n`;
+        dm += `${getterHeader(f, 'index as num')}\n\treturn ${getter(f, 'index')}\n\n`;
         continue;
       }
-      dm += `${procHeader(root, dmType, `get_${f.name}`, '')}\n\treturn ${getter(f, '0')}\n\n`;
+      dm += `${getterHeader(f, '')}\n\treturn ${getter(f, '0')}\n\n`;
     }
     for (const f of [...stateFields, ...computedFields]) {
       const what = f.role === 'computed' ? 'computed readout' : 'state';
       dm += `/// ${f.unit ?? 'unitless'}, read-only (${what}).\n`;
       if (f.array) {
-        dm += `${procHeader(root, dmType, `get_${f.name}`, 'index')}\n\treturn ${getter(f, 'index')}\n\n`;
+        dm += `${getterHeader(f, 'index as num')}\n\treturn ${getter(f, 'index')}\n\n`;
       } else {
-        dm += `${procHeader(root, dmType, `get_${f.name}`, '')}\n\treturn ${getter(f, '0')}\n\n`;
+        dm += `${getterHeader(f, '')}\n\treturn ${getter(f, '0')}\n\n`;
       }
     }
     for (const f of comp.fields.filter((x) => x.conserve)) {
       dm += `/// Take reconciliation (${f.conserve}): adds \`delta\` to what Rust holds now;\n`;
       dm += `/// returns the part of a removal that was not there.\n`;
-      const args = f.array ? 'index, delta' : 'delta';
+      const args = f.array ? 'index as num, delta as num' : 'delta as num';
       const index = f.array ? 'index' : '0';
       dm += `${procHeader(root, dmType, `adjust_${f.name}`, args)}\n\treturn vg_component_adjust(vg_entity, ${codeDefine}, ${fid(f)}, ${index}, delta)\n\n`;
     }
@@ -812,12 +840,12 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     for (const f of inputFields) {
       dm += `/// Pure proc over ${structName}'s declared input sources (${f.from.join(', ') || 'none'}).\n`;
       dm += `/// Override per subtype if the default doesn't apply.\n`;
-      dm += `${dmType}/proc/${lower}_input_${f.name}()\n\treturn FALSE\n\n`;
+      dm += `${dmType}/proc/${lower}_input_${f.name}() as num\n\treturn FALSE\n\n`;
       dm += `/// What Rust currently has stored, for the reconciler (§7). Compare\n`;
       dm += `/// against ${lower}_input_${f.name}(); never used for game logic.\n`;
-      dm += `${procHeader(root, dmType, `get_${f.name}`, '')}\n\treturn ${getter(f, '0')}\n\n`;
+      dm += `${getterHeader(f, '')}\n\treturn ${getter(f, '0')}\n\n`;
       dm += `/// Pushes the input's current value to Rust.\n`;
-      dm += `${dmType}/proc/push_${f.name}(value)\n\treturn vg_component_set(vg_entity, ${codeDefine}, ${fid(f)}, -1, value)\n\n`;
+      dm += `${dmType}/proc/push_${f.name}(value as num) as num\n\treturn vg_component_set(vg_entity, ${codeDefine}, ${fid(f)}, -1, value)\n\n`;
     }
 
     for (const g of comp.queries) {
@@ -829,7 +857,7 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
         })
         .join(', ');
       dm += `/// ${g.fields.join(', ')} in one call.\n`;
-      dm += `${dmType}/proc/${lower}_query_${g.name}()\n\treturn vg_component_get_many(vg_entity, ${codeDefine}, list(${idsList}))\n\n`;
+      dm += `${dmType}/proc/${lower}_query_${g.name}() as /list\n\treturn vg_component_get_many(vg_entity, ${codeDefine}, list(${idsList}))\n\n`;
     }
 
     const init = [
@@ -839,13 +867,13 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     if (dmType !== '/atom/movable' && !dmAncestors(dmType).includes('/atom/movable')) {
       throw new Error(`${comp.file}: #[vg::component] binds per type on \`${dmType}\`, which is not an /atom/movable; the vg_bind_<domain> stubs live on /atom/movable (bind a non-atom through a free-function row)`);
     }
-    dm += `${dmType}/vg_bind_${domain}(entity)\n\treturn vg_component_bind(entity, ${codeDefine}, list(${init.join(', ')}))\n\n`;
+    dm += `${dmType}/vg_bind_${domain}(entity as num)\n\treturn vg_component_bind(entity, ${codeDefine}, list(${init.join(', ')}))\n\n`;
 
     if (inputFields.length) {
       dm += `/// Compares every declared input against what Rust has stored (§7);\n`;
       dm += `/// repairs any mismatch and returns "field: expected=.. actual=.." for\n`;
       dm += `/// each one (empty: no divergence).\n`;
-      dm += `${dmType}/proc/${lower}_reconcile()\n\tvar/list/mismatches = list()\n`;
+      dm += `${dmType}/proc/${lower}_reconcile() as /list\n\tvar/list/mismatches = list()\n`;
       for (const f of inputFields) {
         dm += `\tvar/expected_${f.name} = ${lower}_input_${f.name}()\n`;
         dm += `\tvar/actual_${f.name} = get_${f.name}()\n`;
@@ -863,7 +891,7 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
         if (!hook) continue;
         const fix = hook.proc === 'atom_break' ? 'atom_fix' : null;
         dm += `// ${source} (class 3): pushes ${structName}'s ${f.name} when it changes.\n`;
-        dm += `${dmType}/${hook.proc}(damage_flag)\n\t${hook.body.join('\n\t')}\n\tif(vg_entity)\n\t\tpush_${f.name}(${lower}_input_${f.name}())\n\n`;
+        dm += `${dmType}/${hook.proc}(damage_flag as num|text)\n\t${hook.body.join('\n\t')}\n\tif(vg_entity)\n\t\tpush_${f.name}(${lower}_input_${f.name}())\n\n`;
         if (fix) {
           dm += `${dmType}/${fix}()\n\t. = ..()\n\tif(vg_entity)\n\t\tpush_${f.name}(${lower}_input_${f.name}())\n\n`;
         }
@@ -877,20 +905,20 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
     if (variants.length) dm += '\n';
     for (const v of variants) {
       dm += `/// Generated no-op default. Override to react to the event.\n`;
-      dm += `${dmType}/proc/on_${lower}_${snake(v.name)}(${v.fields.join(', ')})\n\treturn\n\n`;
+      dm += `${dmType}/proc/on_${lower}_${snake(v.name)}(${v.fields.map((name) => `${name} as num`).join(', ')}) as null\n\treturn\n\n`;
     }
   }
 
   for (const de of domainEvents) {
     for (const v of de.decl.variants) {
       dm += `/// ${de.domain} event (${de.file}). Generated no-op default; override on SSvg.\n`;
-      dm += `/datum/system/native/proc/on_${de.domain}_${snake(v.name)}(${v.fields.join(', ')})\n\treturn\n\n`;
+      dm += `/datum/system/native/proc/on_${de.domain}_${snake(v.name)}(${v.fields.map((name) => `${name} as num`).join(', ')}) as null\n\treturn\n\n`;
     }
   }
 
   dm += `// ---- One entry point per bound atom -------------------------------------\n\n`;
   dm += `/// Binds every component this atom's type declares (base on_materialize(), L2).\n`;
-  dm += `/atom/movable/proc/vg_bind()\n`;
+  dm += `/atom/movable/proc/vg_bind() as ${OBJECT_MODEL_SCHEMAS ? 'num' : 'null'}\n`;
   if (OBJECT_MODEL_SCHEMAS) {
     // Idempotent bind for object-model DEF adapters: reuse the entity, refuse a
     // conflicting installed kind, and report failure. Needs a
@@ -916,7 +944,7 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
   }
   dm += `/// Every declared-input mismatch across every bound domain (§7). SSvg's\n`;
   dm += `/// sweep and the test sandbox teardown call this per atom.\n`;
-  dm += `/atom/movable/proc/vg_reconcile()\n`;
+  dm += `/atom/movable/proc/vg_reconcile() as /list\n`;
   dm += `\tif(!vg_entity)\n\t\treturn list()\n`;
   dm += `\tvar/list/mismatches = list()\n`;
   for (const domain of byDomain.keys()) {
@@ -932,7 +960,7 @@ function renderComponentsDm(root: string, components: Component[], domainEvents:
   dm += `/// events go to the bound atom (checked against vg_entity: a detached\n`;
   dm += `/// component's late event is dropped); domain events go to SSvg's handlers.\n`;
   dm += `/// Returns TRUE when the header is one of the generated events.\n`;
-  dm += `/proc/vg_dispatch_notice(header, entity, list/flat, p)\n`;
+  dm += `/proc/vg_dispatch_notice(header as num, entity as num, list/flat /*: list(num) */, p as num) as num\n`;
   const arms: string[] = [];
   for (const comp of components) {
     const lower = snake(comp.structName);
@@ -1066,7 +1094,7 @@ export function render(root: string): {
 //
 // This is the only file allowed to use call_ext for verdigris.
 
-/* This comment bypasses grep checks */ /var/__verdigris
+/* This comment bypasses grep checks */ /var/__verdigris as text|null
 
 /// Bind-set hash shared with verdigris/ffi/src/abi.rs; checked by __detect_verdigris()
 /// before the first call and again by verdigris_init().
@@ -1075,13 +1103,13 @@ export function render(root: string): {
 /// Resolves the library path and checks its bind-set hash before any other
 /// call goes through it (compiled-map atoms call in before world/New()). The
 /// path stays unset on a mismatch, so every call fails until the DLL matches.
-/proc/__detect_verdigris()
-	var/path
+/proc/__detect_verdigris() as text
+	var/path as text
 	if (world.system_type == UNIX)
 		path = (fexists("./libverdigris.so") ? "./libverdigris.so" : "libverdigris")
 	else
 		path = "verdigris"
-	var/library_abi = call_ext(load_ext(path, "byond:verdigris_abi_ffi"))()
+	var/library_abi = call_ext(load_ext(path, "byond:verdigris_abi_ffi"))() as text
 	if(library_abi != VERDIGRIS_ABI)
 		var/abi_error = "FATAL: verdigris library ABI [library_abi || "(none)"] does not match the DM build's VERDIGRIS_ABI [VERDIGRIS_ABI]. Rebuild verdigris.dll and the DM from the same tree (tools/build/build.sh)."
 		world.log << abi_error
@@ -1094,7 +1122,7 @@ export function render(root: string): {
 /// FFI calls made through the vg_* procs. Benchmark and unit-test builds
 /// only: the benchmarks report it per window (code/modules/benchmarks/_benchmark.dm)
 /// and tests assert that DM-only paths make none.
-/* This comment bypasses grep checks */ /var/__verdigris_ffi_calls = 0
+/* This comment bypasses grep checks */ /var/__verdigris_ffi_calls = 0 as num
 #define VG_COUNT_FFI_CALL __verdigris_ffi_calls++
 #else
 #define VG_COUNT_FFI_CALL
@@ -1111,24 +1139,27 @@ export function render(root: string): {
     if (returnDocs.length > 1) throw new Error(`${b.file}: duplicate DM return metadata for ${b.name}`);
     const returnType = returnDocs[0]?.slice('@dm-health returns '.length).trim();
     if (returnDocs.length && !returnType) throw new Error(`${b.file}: empty DM return type for ${b.name}`);
-    dm += `\n${docBlock(b.docs.filter((doc) => !doc.startsWith('@dm-health returns ')))}// ${b.path} (${b.file})\n`;
+    const { parameters, result, collection } = dmSignature(b);
+    if (returnType && returnType !== result) throw new Error(`${b.file}: conflicting return types for ${b.name}`);
+    dm += `\n${docBlock(b.docs.filter((doc) => !doc.startsWith('@dm-health returns ') && !doc.startsWith('@dm-signature ')))}// ${b.path} (${b.file})\n`;
     if (returnType) dm += `// dm-health: returns ${returnType}\n`;
+    const clause = collection ? ` as /list /*returns: ${collection}*/` : result === 'list' ? ' as /list' : ` as ${result}`;
     if (b.args === null) {
-      dm += `/proc/vg_${b.name}(...)
-	var/static/__f
+      dm += `/proc/vg_${b.name}(${parameters})${clause}
+	var/static/__f /*: num|null */
 	if(!__f)
 		__f = load_ext(VERDIGRIS, "byond:${b.name}_ffi")
 	VG_COUNT_FFI_CALL
-	return call_ext(__f)(arglist(args))
+	${result === 'null' ? '' : 'return '}call_ext(__f)(arglist(args))
 `;
     } else {
       const a = b.args.join(', ');
-      dm += `/proc/vg_${b.name}(${a})
-	var/static/__f
+      dm += `/proc/vg_${b.name}(${parameters})${clause}
+	var/static/__f /*: num|null */
 	if(!__f)
 		__f = load_ext(VERDIGRIS, "byond:${b.name}_ffi")
 	VG_COUNT_FFI_CALL
-	return call_ext(__f)(${a})
+	${result === 'null' ? '' : 'return '}call_ext(__f)(${a})
 `;
     }
   }

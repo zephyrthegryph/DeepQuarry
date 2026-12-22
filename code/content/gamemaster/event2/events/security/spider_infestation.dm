@@ -35,7 +35,7 @@
 	Secure any exterior access, including ducting and ventilation.", "Lifesign Alert", new_sound = ANNOUNCER_MSG_UNIDENTIFIED_LIFESIGNS)
 
 /datum/event2/event/spider_infestation/start()
-	var/list/vents = list()
+	var/list/vents /*: list(/obj/machinery/atmospherics/unary/vent_pump) */ = list()
 	for(var/obj/machinery/atmospherics/unary/vent_pump/temp_vent in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(!is_welded(temp_vent) && temp_vent.network && (temp_vent.loc.z in get_location_z_levels()))
 			if(temp_vent.network.normal_members.len > 50)

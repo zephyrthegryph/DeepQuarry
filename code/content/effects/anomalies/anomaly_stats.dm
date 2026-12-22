@@ -3,10 +3,10 @@
 	var/stability as text|null
 	var/max_health as num|null
 
-	var/danger_type
-	var/unstable_type
-	var/containment_type
-	var/transformation_type
+	var/danger_type //: path|null
+	var/unstable_type //: path|null
+	var/containment_type //: path|null
+	var/transformation_type //: path|null
 
 	var/datum/anomaly_modifiers/modifier
 
@@ -19,7 +19,7 @@
 	// Total of points we'll get once the anomaly does a pulse
 	var/points as num|null
 	var/curr_health as num|null
-	var/flags
+	var/flags //: num|null
 
 	var/min_activation = 45 SECONDS as num
 	var/max_activation = 90 SECONDS as num
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/anomaly_stats)
 	set_stability(ANOMALY_STABLE)
 
 
-/datum/anomaly_stats/proc/randomize_particle_types()
+/datum/anomaly_stats/proc/randomize_particle_types() as null
 	var/list/particles = list(ANOMALY_PARTICLE_SIGMA, ANOMALY_PARTICLE_DELTA, ANOMALY_PARTICLE_ZETA, ANOMALY_PARTICLE_EPSILON)
 	particles = shuffle(particles)
 	set_danger_type(particles[1])
@@ -46,7 +46,7 @@ CAPABILITIES(/datum/anomaly_stats)
 	set_containment_type(particles[3])
 	set_transformation_type(particles[4])
 
-/datum/anomaly_stats/proc/calculate_points()
+/datum/anomaly_stats/proc/calculate_points() as num
 	var/total = 15
 
 	var/obj/effect/anomaly/anomaly = attached_anomaly
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/anomaly_stats)
 
 	return points
 
-/datum/anomaly_stats/proc/particle_hit(particle)
+/datum/anomaly_stats/proc/particle_hit(particle as text) as null
 	// I don't really like this, but switch() expects a constant expression
 	if(particle == danger_type)
 		update_severity(1, 5)
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/anomaly_stats)
 		return
 	return
 
-/datum/anomaly_stats/proc/update_severity(lower, upper)
+/datum/anomaly_stats/proc/update_severity(lower as num, upper as num) as null
 	var/obj/effect/anomaly/anom = attached_anomaly
 	if(!istype(anom))
 		rel_clear(src, nameof(attached_anomaly))
@@ -106,7 +106,7 @@ CAPABILITIES(/datum/anomaly_stats)
 	calculate_points()
 	return
 
-/datum/anomaly_stats/proc/update_health(lower, upper)
+/datum/anomaly_stats/proc/update_health(lower as num, upper as num) as null
 	var/health_change = rand(lower, upper)
 	curr_health += health_change
 
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/anomaly_stats)
 	calculate_points()
 	return
 
-/datum/anomaly_stats/proc/kill_anomaly(critical)
+/datum/anomaly_stats/proc/kill_anomaly(critical as num) as null
 	var/obj/effect/anomaly/anom = attached_anomaly
 	if(!istype(anom))
 		rel_clear(src, nameof(attached_anomaly))
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/anomaly_stats)
 	QDEL_NULL(anom)
 	return
 
-/datum/anomaly_stats/proc/update_state(unstable)
+/datum/anomaly_stats/proc/update_state(unstable as num) as null
 	var/obj/effect/anomaly/anom = attached_anomaly
 
 	if(!istype(anom))
@@ -155,7 +155,7 @@ CAPABILITIES(/datum/anomaly_stats)
 			return
 	return
 
-/datum/anomaly_stats/proc/update_modifiers()
+/datum/anomaly_stats/proc/update_modifiers() as null
 	var/picked_mod = pick(subtypesof(/datum/anomaly_modifiers))
 
 	// Tough luck. No mod for you.
@@ -170,10 +170,10 @@ CAPABILITIES(/datum/anomaly_stats)
 	calculate_points()
 	return
 
-/datum/anomaly_stats/proc/get_activation_countdown()
+/datum/anomaly_stats/proc/get_activation_countdown() as num
 	return (next_activation - world.time)/10
 
-/datum/anomaly_stats/proc/pulse_effect()
+/datum/anomaly_stats/proc/pulse_effect() as null
 	if(stability == ANOMALY_DECAYING)
 		update_health(-1, -10)
 	else if(stability == ANOMALY_GROWING)

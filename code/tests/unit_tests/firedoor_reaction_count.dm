@@ -7,7 +7,7 @@
 /datum/unit_test/firedoor_reaction_count
 	var/heard = 0
 
-/datum/unit_test/firedoor_reaction_count/proc/on_power_heard(datum/act/notice/A)
+/datum/unit_test/firedoor_reaction_count/proc/on_power_heard(datum/act/notice/A) as null
 	heard++
 
 /datum/unit_test/firedoor_reaction_count/Run()
@@ -16,7 +16,6 @@
 	if(!apc)
 		return
 	test_driver_begin()
-	var/turf/T = get_turf(apc)
 	var/area/A = apc.area
 	var/list/doors = list()
 	var/list/spots = list()

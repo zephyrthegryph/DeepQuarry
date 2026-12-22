@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/deck/tarot)
 	owns_many(nameof(cards), starts = PROC_REF(starting_cards))
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/deck/tarot/proc/starting_cards()
+/obj/item/deck/tarot/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 
 	var/datum/playingcard/P
 	. = list()

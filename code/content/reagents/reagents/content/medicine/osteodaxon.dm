@@ -16,7 +16,7 @@
 /datum/reagent/osteodaxon
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/osteodaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/osteodaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Light tissue repair ("gives the bones a chance to set") is in the treatment_tags profile.
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

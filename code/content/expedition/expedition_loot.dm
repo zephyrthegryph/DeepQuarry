@@ -16,8 +16,11 @@
 // ---------------------------------------------------------------------------
 
 // The weighted item pool per tier, indexed by EXP_LOOT_*.
-GLOBAL_LIST_INIT(expedition_loot_pools, list(
+GLOBAL_LIST_INIT(expedition_loot_pools, list( //: list(list(path = num))
 	list( // EXP_LOOT_SCRAP
+		/obj/item/flashlight/glowstick = 3,
+		/obj/item/toy/snowglobe/snowvillage = 3,
+		/obj/item/pen/fountain = 3,
 		/obj/random/tool = 12,
 		/obj/random/awayloot = 8,
 		/obj/random/powercell = 5,
@@ -25,6 +28,9 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 		/obj/item/salvage/ruin/carp = 4,
 	),
 	list( // EXP_LOOT_COMMON
+		/obj/item/gps = 3,
+		/obj/item/camera = 3,
+		/obj/item/storage/toolbox/hydro = 3,
 		/obj/random/awayloot = 12,
 		/obj/random/medical = 6,
 		/obj/random/tech_supply = 6,
@@ -34,6 +40,9 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 		/obj/item/aliencoin/basic = 5,
 	),
 	list( // EXP_LOOT_UNCOMMON
+		/obj/item/clothing/glasses/meson = 3,
+		/obj/item/storage/firstaid/resuscitation = 3,
+		/obj/item/cell/high = 3,
 		/obj/random/awayloot/looseloot = 10,
 		/obj/item/aliencoin/silver = 8,
 		VARIANT(/obj/fiftyspawner/silver) = 6,
@@ -44,6 +53,8 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 		/obj/item/stack/material/exotic_feedstock/random = 7,
 	),
 	list( // EXP_LOOT_RARE
+		/obj/item/cell/super = 3,
+		/obj/item/surgical/bioregen = 3,
 		/obj/item/aliencoin/gold = 8,
 		/obj/random/bluespace = 6,
 		/obj/item/capture_crystal/great = 5,
@@ -57,6 +68,8 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 		/obj/item/reagent_containers/glass/beaker/vial/void_amber = 3,
 	),
 	list( // EXP_LOOT_EXOTIC
+		/obj/item/cell/hyper = 3,
+		/obj/item/pen/chameleon = 3,
 		/obj/item/aliencoin/phoron = 6,
 		VARIANT(/obj/fiftyspawner/phoron) = 5,
 		/obj/item/capture_crystal/ultra = 4,
@@ -71,17 +84,17 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 ))
 
 // The weighted item pool for a tier (shared, read-only). Unknown tiers read as common.
-/proc/expedition_loot_pool(tier)
+/proc/expedition_loot_pool(tier as num) as /list /*returns: list(path = num)*/
 	if(!isnum(tier) || tier < EXP_LOOT_SCRAP || tier > EXP_LOOT_EXOTIC || tier != round(tier))
 		tier = EXP_LOOT_COMMON
 	return GLOB.expedition_loot_pools[tier]
 
 // Spawn one tier-appropriate item at a turf (or inside a container).
-/proc/expedition_spawn_loot(turf/where, tier = EXP_LOOT_COMMON, atom/container = null)
+/proc/expedition_spawn_loot(turf/where, tier = EXP_LOOT_COMMON as num, atom/container = null) as null
 	var/atom/dest = container || where
 	if(!dest)
 		return
-	var/list/pool = expedition_loot_pool(tier)
+	var/list/pool /*: list(path = num) */ = expedition_loot_pool(tier)
 	if(!length(pool))
 		return
 	var/itype = pickweight(pool)
@@ -90,7 +103,7 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 // Roll a loot tier for a site. Difficulty + size set the centre of mass; a
 // random spread keeps any site able to surprise, and a rare jackpot can drop
 // exotic gear anywhere.
-/proc/expedition_roll_tier(difficulty = EXP_DIFF_LOW, size = EXP_SIZE_SMALL)
+/proc/expedition_roll_tier(difficulty = EXP_DIFF_LOW as num, size = EXP_SIZE_SMALL as num) as num
 	if(prob(4))
 		return EXP_LOOT_EXOTIC // jackpot
 	var/base = difficulty + (size - 1) // 1..5
@@ -101,10 +114,10 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 // LOCATION SIZE
 // ---------------------------------------------------------------------------
 
-/proc/expedition_roll_size()
+/proc/expedition_roll_size() as num
 	return pick(EXP_SIZE_SMALL, EXP_SIZE_SMALL, EXP_SIZE_SMALL, EXP_SIZE_MEDIUM, EXP_SIZE_MEDIUM, EXP_SIZE_LARGE)
 
-/proc/expedition_size_name(size)
+/proc/expedition_size_name(size) as text
 	switch(size)
 		if(EXP_SIZE_SMALL)
 			return "Small"
@@ -119,7 +132,7 @@ GLOBAL_LIST_INIT(expedition_loot_pools, list(
 // ---------------------------------------------------------------------------
 
 // Set-dressing pool (weighted toward cheap non-dense decals, with the odd structural prop).
-GLOBAL_LIST_INIT(expedition_cave_decor_pool, list(
+GLOBAL_LIST_INIT(expedition_cave_decor_pool, list( //: list(path = num)
 	/obj/effect/decal/cleanable/dirt = 8,
 	/obj/effect/decal/cleanable/cobweb = 5,
 	/obj/effect/decal/remains/lizard = 4,
@@ -131,14 +144,14 @@ GLOBAL_LIST_INIT(expedition_cave_decor_pool, list(
 
 // Scatter `count` pieces of decoration on walkable floors
 // within `radius` of a centre, leaving out the turfs of `exclude` (turf -> TRUE).
-/proc/expedition_decorate(turf/center, radius, count, list/exclude = null)
+/proc/expedition_decorate(turf/center, radius as num, count as num, list/exclude = null) as null
 	if(!isturf(center))
 		return
-	var/list/pool = GLOB.expedition_cave_decor_pool
+	var/list/pool /*: list(path = num) */ = GLOB.expedition_cave_decor_pool
 	if(!length(pool))
 		return
-	var/list/spots = list()
-	for(var/turf/T in range(radius, center))
+	var/list/spots /*: list(/turf) */ = list()
+	for(var/turf/T in exterior_range(radius, center))
 		if(expedition_is_walkable(T) && !exclude?[T])
 			spots += T
 	for(var/i in 1 to count)

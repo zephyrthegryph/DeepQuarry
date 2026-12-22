@@ -44,31 +44,31 @@
 
 	var/fill_type = FILL_NONE as num
 
-	var/static/list/angled_airlock_icon_cache = list() // ALLOW(cache): per-type icon composite built from many src vars across a long proc; conversion risky
+	var/static/list/angled_airlock_icon_cache = list() /* ALLOW(cache): per-type icon composite built from many src vars across a long proc; conversion risky */ //: list(text = /icon)
 	/// Mandatory: The base door structure icon, very required.
-	var/base_icon
+	var/base_icon //: /icon|null
 
 	/// Optional: Applied when fill_type is FILL_METAL
-	var/metal_fill_icon
+	var/metal_fill_icon //: /icon|null
 	/// Optional: Applied when fill_type is FILL_GLASS
-	var/glass_fill_icon
+	var/glass_fill_icon //: /icon|null
 	/// Optional: Applied when fill_type is FILL_COLOR
-	var/color_fill_icon
+	var/color_fill_icon //: /icon|null
 	/// Optional: Used if stripe_color is set to a color value
-	var/stripe_icon
+	var/stripe_icon //: /icon|null
 	/// Optional: Used if stripe_color is set to a color value
-	var/stripe_fill_icon
+	var/stripe_fill_icon //: /icon|null
 	/// Optional: Used if door_color is set to a color value
-	var/door_color_icon
+	var/door_color_icon //: /icon|null
 
 	/// Optional: Lights to flash when the door denies access
-	var/lights_deny_icon
+	var/lights_deny_icon //: /icon|null
 	/// Optional: Lights to flash when the door is opening/closing
-	var/lights_green_icon
+	var/lights_green_icon //: /icon|null
 	/// Optional: Lights to display when the door is closed and locked
-	var/lights_bolts_icon
+	var/lights_bolts_icon //: /icon|null
 	/// Optional: Lights and/or sparks to display when the door is being emagged
-	var/lights_emag_icon
+	var/lights_emag_icon //: /icon|null
 
 	/// Optional: Icon that contains the panel overlays for the door being worked on
 	var/panel_icon = 'icons/obj/doors/angled/station/panel.dmi' // bay seems to think these are 'close enough' for default use
@@ -86,7 +86,7 @@
 	/// Optional: If door_color_icon is not null, this color will be applied to the door color overlay
 	var/door_color as text|null
 
-/obj/machinery/door/airlock/angled_bay/proc/obtain_icon()
+/obj/machinery/door/airlock/angled_bay/proc/obtain_icon() as null
 	var/icon/fill_icon
 	switch(fill_type)
 		if(FILL_METAL)
@@ -265,7 +265,7 @@
 	angled_airlock_icon_cache[cache_key] = final
 	set_icon(final)
 
-/obj/machinery/door/airlock/angled_bay/proc/gimme_icon(mob/user)
+/obj/machinery/door/airlock/angled_bay/proc/gimme_icon(mob/user) as null
 	user << ftp(icon, "[name].dmi")
 
 /**
@@ -431,7 +431,7 @@
 	icon_state = "preview_color"
 	fill_type = FILL_COLOR
 
-/obj/machinery/door/airlock/angled_bay/double/proc/configure_double_bounds()
+/obj/machinery/door/airlock/angled_bay/double/proc/configure_double_bounds() as null
 	SetBounds()
 	apply_opacity_to_my_turfs(opacity)
 
@@ -443,12 +443,12 @@
 	. = ..()
 	SetBounds()
 
-/obj/machinery/door/airlock/angled_bay/double/proc/apply_opacity_to_my_turfs(new_opacity)
+/obj/machinery/door/airlock/angled_bay/double/proc/apply_opacity_to_my_turfs(new_opacity as num) as null
 	for(var/turf/T in locs)
 		T.set_opacity(new_opacity)
 	update_nearby_tiles()
 
-/obj/machinery/door/airlock/angled_bay/double/proc/SetBounds()
+/obj/machinery/door/airlock/angled_bay/double/proc/SetBounds() as null
 	if(dir & 3) // weird, but their icons are 'backwards' so whatever
 		bound_width = width * world.icon_size
 		bound_height = world.icon_size

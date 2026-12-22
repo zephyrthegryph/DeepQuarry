@@ -7,13 +7,13 @@
 #define KL_MS_OF(percent) ((percent) * world.tick_lag)
 
 /// The sum of every category's cumulative ms.
-/proc/km_ledger_test_sum(datum/km_ledger/L)
+/proc/km_ledger_test_sum(datum/km_ledger/L) as num
 	. = 0
 	for(var/i in 1 to KM_CAT_COUNT)
 		. += L.lo[i] + L.hi[i]
 
 /// True when `a` and `b` are within a rounding error.
-/proc/km_ledger_test_near(a, b)
+/proc/km_ledger_test_near(a as num, b as num) as num
 	return abs(a - b) < 0.0005
 
 /datum/unit_test/km_ledger_categories_sum_to_window

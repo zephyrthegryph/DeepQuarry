@@ -4,14 +4,14 @@
 /// A listener for the plain acts a test observes: it counts what it was asked and answers `answer`.
 /datum/site_listener
 	var/asked = 0
-	var/answer
-	var/blocking = TRUE
+	var/answer //: num|text|null
+	var/blocking = TRUE as num
 
 
-/datum/site_listener/proc/blocks(datum/act/A)
+/datum/site_listener/proc/blocks(datum/act/A) as num
 	return blocking
 
-/datum/site_listener/proc/respond(datum/act/A)
+/datum/site_listener/proc/respond(datum/act/A) as num|text
 	asked++
 	return answer
 
@@ -30,7 +30,7 @@
 	TEST_ASSERT(!act_wanted(H, /datum/act/injure), "releasing the mob ends the hook")
 	TEST_ASSERT(H.injure(INJURY_BLUNT, 20, BP_TORSO, flags = INJURE_SILENT) > 0, "and the injury lands again")
 
-/proc/veto_site_halve_injury(datum/act/injure/A)
+/proc/veto_site_halve_injury(datum/act/injure/A) as null
 	A.amount *= 0.5
 
 /datum/unit_test/veto_site_injure_amount_in_flight
@@ -214,7 +214,7 @@
 	act_done(pulse)
 	qdel(listener)
 
-/datum/site_listener/proc/add_protection(datum/act/emp/pulse)
+/datum/site_listener/proc/add_protection(datum/act/emp/pulse) as null
 	pulse.protection |= EMP_PROTECT_SELF
 
 // ---- the cheap range observer ----
@@ -227,15 +227,15 @@
 	var/atom/movable/last_entered
 	var/atom/movable/last_exited
 
-/datum/range_probe/proc/on_enter(turf/T, atom/movable/thing, atom/old_loc)
+/datum/range_probe/proc/on_enter(turf/T, atom/movable/thing, atom/old_loc) as null
 	entered++
 	last_entered = thing
 
-/datum/range_probe/proc/on_exit(turf/T, atom/movable/thing, atom/new_loc)
+/datum/range_probe/proc/on_exit(turf/T, atom/movable/thing, atom/new_loc) as null
 	exited++
 	last_exited = thing
 
-/datum/range_probe/proc/on_create(turf/T, atom/movable/thing, mapload)
+/datum/range_probe/proc/on_create(turf/T, atom/movable/thing, mapload as num) as null
 	created++
 
 /datum/unit_test/range_watcher_follows_its_atom

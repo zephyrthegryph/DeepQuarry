@@ -34,7 +34,7 @@
 
 	var/memory = "" as text
 	var/transforming = null as num|null	//Carbon
-	var/real_name = null
+	var/real_name = null //: text|null
 	var/blinded = null as num|null
 	var/resting = 0 as num			//Carbon
 	var/lying = 0 as num
@@ -42,16 +42,16 @@
 	var/canmove = 1 as num
 	//Allows mobs to move through dense areas without restriction. For instance, in space or out of holder objects.
 	var/incorporeal_move = 0 as num //0 is off, 1 is normal, 2 is for ninjas.
-	var/list/pinned                     // Lazylist of things pinning this creature to walls (see living_defense.dm). Usually empty.
-	var/list/embedded                   // Lazylist of embedded items, since simple mobs don't have organs. Usually empty.
+	var/list/pinned /* Lazylist of things pinning this creature to walls (see living_defense.dm). Usually empty. */ //: list(/obj/item)
+	var/list/embedded /* Lazylist of embedded items, since simple mobs don't have organs. Usually empty. */ //: list(/obj/item)
 	// ALLOW(instance_list): d: per-mob languages, filled at runtime; mobs are few
-	var/list/languages = list()         // For speaking/listening.
+	var/list/languages = list() /* For speaking/listening. */ //: list(/datum/language)
 	// ALLOW(instance_list): d: per-mob language_keys, filled at runtime; mobs are few
-	var/list/language_keys = list()		// List of language keys indexing languages
+	var/list/language_keys = list() /* List of language keys indexing languages */ //: list(text = /datum/language)
 	var/species_language = null as text|null			// For species who want reset to use a specified default.
 	var/only_species_language  = 0 as num		// For species who can only speak their default and no other languages. Does not affect understanding.
 	// ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
-	var/list/speak_emote = list("says") // Verbs used when speaking. Defaults to 'say' if speak_emote is null.
+	var/list/speak_emote = list("says") /* Verbs used when speaking. Defaults to 'say' if speak_emote is null. */ //: list(text)
 
 
 	COOLDOWN_DECLARE(timeofdeath) //Living
@@ -73,7 +73,7 @@
 	// inertia_dir (the direction a drifting mob keeps going) is a lazy state field (code/datums/sparse_vars/mob_state.dm).
 
 
-	var/job = null//Living
+	var/job = null as text|null//Living
 
 	var/const/blindness = 1//Carbon
 	var/const/deafness = 2//Carbon
@@ -85,7 +85,7 @@
 	/// Lazy list of active mutation defines (HULK, HUSK, XRAY, ...). Null when empty.
 	/// Do not read/write this directly outside mutations.dm -- use has_mutation(),
 	/// add_mutation(), remove_mutation() and mutation_count() instead.
-	var/list/mutations //Carbon -- Doohl
+	var/list/mutations /* Carbon -- Doohl */ //: list(num)
 	//see: setup.dm for list of mutations
 
 
@@ -120,7 +120,7 @@
 	// teleop (the mob this clientless mob's player is controlling, so it is not treated as SSD) is a weak lazy state field (code/datums/sparse_vars/mob_state.dm).
 
 	// ALLOW(instance_list): c: shared per type by per_type(..., per_type_own) in the type's CAPABILITIES block, so instances share one list
-	var/list/shouldnt_see = list(/mob/observer/eye)	//list of objects that this mob shouldn't see in the stat panel. this silliness is needed because of AI alt+click and cult blood runes. Shared per type by per_type() below.
+	var/list/shouldnt_see = list(/mob/observer/eye) /* list of objects that this mob shouldn't see in the stat panel. this silliness is needed because of AI alt+click and cult blood runes. Shared per type by per_type() below. */ //: list(path)
 
 	var/mob_size = MOB_MEDIUM as num
 
@@ -176,7 +176,6 @@ CAPABILITIES(/mob)
 	mob_movement() // how it moves and is moved: a type trait (code/modules/mob/mob_movement_trait.dm)
 	mob_kind() // what kind of mob it is: a type trait (code/modules/mob/mob_kind.dm)
 	// Base-type cooldowns live in the cooldowns lazy state (STATE_SET / COOLDOWN_FINISHED on cooldowns_view()), not in vars.
-	ref_one(nameof(s_active)) // the storage being viewed, anywhere nearby
 	// per-subtype constant tables: every instance of a type shares one list
 	per_type(nameof(speak_emote), TYPE_PROC_REF(/datum, per_type_own))
 	per_type(nameof(shouldnt_see), TYPE_PROC_REF(/datum, per_type_own))
@@ -268,7 +267,7 @@ CAPABILITIES(/mob)
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 /// A mob's stat: set_stat() is its setter (always use it, never write the var) and publishes the stat key on a real change.
-/mob/proc/set_stat(value as num)
+/mob/proc/set_stat(value as num) as num
 	if(TRACKED_UNCHANGED(stat, value))
 		return FALSE
 	stat = value
@@ -277,14 +276,14 @@ CAPABILITIES(/mob)
 SETTER(/mob, stat)
 
 
-/mob/proc/set_mob_size(value as num)
+/mob/proc/set_mob_size(value as num) as num
 	if(mob_size == value)
 		return FALSE
 	mob_size = value
 	tracked_changed(src, nameof(mob_size))
 	return TRUE
 SETTER(/mob, mob_size)
-/mob/proc/set_pinned(list/value)
+/mob/proc/set_pinned(list/value) as num
 	if(pinned == value)
 		return FALSE
 	var/list/new_pins = value ? value.Copy() : null

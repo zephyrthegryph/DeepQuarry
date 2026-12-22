@@ -16,15 +16,16 @@
 /obj/machinery/dnaforensics/var/scanning = FALSE as num
 
 /// A used forensic swab must be releasable before the analyzer accepts it.
-/obj/machinery/dnaforensics/proc/can_insert_swab(mob/user, atom/target, obj/item/held)
-	var/obj/item/forensics/swab/swab = held
-	if(istype(swab) && swab.is_used())
-		var/reason = swab.loc?.release_refusal(swab, user)
-		if(reason)
-			return reason
+/obj/machinery/dnaforensics/proc/can_insert_swab(mob/user, atom/target, obj/item/held) /*returns: num|text|path|/datum/msg*/
+	if(istype(held, /obj/item/forensics/swab))
+		var/obj/item/forensics/swab/swab = held
+		if(swab.is_used())
+			var/reason = swab.loc?.release_refusal(swab, user)
+			if(reason)
+				return reason
 	return TRUE
 
-/obj/machinery/dnaforensics/proc/interaction_insert_swab(datum/act/op/A)
+/obj/machinery/dnaforensics/proc/interaction_insert_swab(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/forensics/swab/swab = W
@@ -60,21 +61,21 @@ CAPABILITIES(/obj/machinery/dnaforensics)
 /obj/machinery/dnaforensics/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["scanning"] = scanning
-	var/list/merged_1 = ui_data_obj_machinery_dnaforensics(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_obj_machinery_dnaforensics(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/dnaforensics's window data.
-/obj/machinery/dnaforensics/proc/ui_data_obj_machinery_dnaforensics(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/dnaforensics/proc/ui_data_obj_machinery_dnaforensics(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
+	var/list/data /*: list(text = num|text) */ = list()
 	data["scan_progress"] = round(scanner_progress)
 	data["bloodsamp"] = (bloodsamp() ? bloodsamp().name : "")
 	data["bloodsamp_desc"] = (bloodsamp() ? (bloodsamp().desc ? bloodsamp().desc : "No information on record.") : "")
 	return data
 
-/obj/machinery/dnaforensics/proc/ui_act_scanitem(datum/act/op/A)
+/obj/machinery/dnaforensics/proc/ui_act_scanitem(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(scanning)
@@ -87,12 +88,12 @@ CAPABILITIES(/obj/machinery/dnaforensics)
 	. = TRUE
 
 /// Why a scan cannot begin, or null: halting a running scan is always allowed; starting one needs an item to scan.
-/obj/machinery/dnaforensics/proc/scan_refusal(datum/act/op/A)
+/obj/machinery/dnaforensics/proc/scan_refusal(datum/act/op/A) as /datum/msg/instance
 	if(scanning || bloodsamp())
 		return null
 	return msg_reason("Insert an item to scan.")
 
-/obj/machinery/dnaforensics/proc/ui_act_ejectitem(datum/act/op/A)
+/obj/machinery/dnaforensics/proc/ui_act_ejectitem(datum/act/op/A) as num
 	. = TRUE
 	if(bloodsamp())
 		bloodsamp().forceMove(loc)
@@ -100,7 +101,7 @@ CAPABILITIES(/obj/machinery/dnaforensics)
 		set_scanning(FALSE)
 
 /// Scans while scanning (started from its UI); otherwise it sleeps.
-/obj/machinery/dnaforensics/proc/work_step(datum/act/timer/A)
+/obj/machinery/dnaforensics/proc/work_step(datum/act/timer/A) as null
 	if(!bloodsamp() || bloodsamp().loc != src)
 		rel_clear(src, nameof(bloodsamp))
 		set_scanning(FALSE)
@@ -113,8 +114,8 @@ CAPABILITIES(/obj/machinery/dnaforensics)
 		set_scanner_progress(min(100, scanner_progress + scanner_rate * deltaT))
 	STAMP(src, last_process_worldtime, CLOCK_WORLD)
 
-/obj/machinery/dnaforensics/proc/complete_scan()
-	visible_message(span_notice("[icon2html(src,viewers(src))] makes an insistent chime."), 2)
+/obj/machinery/dnaforensics/proc/complete_scan() as null
+	visible_message(span_notice("[icon2html(src,exterior_viewers(src))] makes an insistent chime."), 2)
 	if(bloodsamp())
 		var/obj/item/paper/P = new(src)
 		P.name = "[src] report #[++report_num]: [bloodsamp().name]"
@@ -143,7 +144,7 @@ MSG_DEF_SELF(dnaforensics/unpowered, "it has no power")
 	..()
 	look.state("dna[appearance_mode()]")
 
-/obj/machinery/dnaforensics/proc/appearance_mode()
+/obj/machinery/dnaforensics/proc/appearance_mode() as text
 	if(!power_lost() && scanning)
 		return "working"
 	return bloodsamp() ? "closed" : "open"

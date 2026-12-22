@@ -54,7 +54,7 @@
 
 /// EMP interference with an MMI's sensors and speech. Not damage: the MMI's
 /// I/O reboots over a few ticks.
-/mob/living/carbon/brain/proc/handle_emp_interference()
+/mob/living/carbon/brain/proc/handle_emp_interference() as null
 	if(!emp_damage)
 		return
 	if(!istype(container, /obj/item/mmi))

@@ -5,7 +5,7 @@
 	icon_state = "disk"
 	w_class = ITEMSIZE_TINY
 
-	var/list/genes
+	var/list/genes //: list(/datum/plantgene)
 	var/genesource = "unknown" as text
 
 CAPABILITIES(/obj/item/disk/botany)
@@ -14,11 +14,11 @@ CAPABILITIES(/obj/item/disk/botany)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), asks(/datum/prompt/choice, fields = list("question" = "Are you sure you want to wipe the disk?", "title" = "Xenobotany Data", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "wipe", when_proc = PROC_REF(has_genes)), then(PROC_REF(interaction_self)))
 
 /// A disk with gene data asks before it is wiped.
-/obj/item/disk/botany/proc/has_genes(datum/act/op/A)
+/obj/item/disk/botany/proc/has_genes(datum/act/op/A) as num
 	return LAZYLEN(genes) > 0
 
 /// Old attack_self.
-/obj/item/disk/botany/proc/interaction_self(datum/act/op/A)
+/obj/item/disk/botany/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(LAZYLEN(genes))
 		var/choice = A.step_value("wipe")
@@ -80,39 +80,39 @@ CAPABILITIES(/obj/machinery/botany)
 	op("load_disk", item(/obj/item/disk/botany), priority(OP_PRIORITY_DEFAULT - 1), label("Load disk"), needs(req(PROC_REF(botany_disk_slot_holds))), then(PROC_REF(interaction_load_disk)))
 	default_parts()
 
-/obj/machinery/botany/proc/work_step(datum/act/timer/A)
+/obj/machinery/botany/proc/work_step(datum/act/timer/A) as null
 
 	if(!active) return
 
 	if(COOLDOWN_FINISHED(src, action_cooldown))
 		finished_task()
 
-/obj/machinery/botany/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/botany/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/botany/proc/finished_task()
+/obj/machinery/botany/proc/finished_task() as null
 	set_active(0)
 	if(failed_task)
 		failed_task = 0
-		visible_message(span_filter_notice("[icon2html(src,viewers(src))] [src] pings unhappily, flashing a red warning light."))
+		visible_message(span_filter_notice("[icon2html(src,exterior_viewers(src))] [src] pings unhappily, flashing a red warning light."))
 	else
-		visible_message(span_filter_notice("[icon2html(src,viewers(src))] [src] pings happily."))
+		visible_message(span_filter_notice("[icon2html(src,exterior_viewers(src))] [src] pings happily."))
 
 	if(eject_disk)
 		eject_disk = 0
 		if(loaded_disk)
 			loaded_disk.forceMove(get_turf(src))
-			visible_message(span_filter_notice("[icon2html(src,viewers(src))] [src] beeps and spits out [loaded_disk]."))
+			visible_message(span_filter_notice("[icon2html(src,exterior_viewers(src))] [src] beeps and spits out [loaded_disk]."))
 			rel_take(src, nameof(loaded_disk))
 
 /// Requirement: no seed is loaded.
-/obj/machinery/botany/proc/botany_no_seed_holds(datum/act/op/A)
+/obj/machinery/botany/proc/botany_no_seed_holds(datum/act/op/A) as text
 	return (!seed) ? null : "there is already a seed loaded"
 
 
 /// Why botany_no_seed_holds refuses.
-/obj/machinery/botany/proc/interaction_load_seed(datum/act/op/A)
+/obj/machinery/botany/proc/interaction_load_seed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/seeds/S = W
@@ -125,14 +125,14 @@ CAPABILITIES(/obj/machinery/botany)
 	return OP_OK
 
 /// Requirement (offered only while true): the machine is not working.
-/obj/machinery/botany/proc/botany_not_active_holds(datum/act/op/A)
+/obj/machinery/botany/proc/botany_not_active_holds(datum/act/op/A) /*returns: path*/
 	return (!active) ? null : /datum/msg/req_failed
 
-/obj/machinery/botany/proc/interaction_part_replacement_impl(datum/act/op/A)
+/obj/machinery/botany/proc/interaction_part_replacement_impl(datum/act/op/A) as num
 	return default_part_replacement(A.actor, A.held) ? OP_OK : OP_DECLINE
 
 /// The reason the disk cannot go in the slot, or null.
-/obj/machinery/botany/proc/botany_disk_slot_reason(obj/item/disk/botany/B)
+/obj/machinery/botany/proc/botany_disk_slot_reason(obj/item/disk/botany/B) as text
 	if(loaded_disk)
 		return "there is already a data disk loaded"
 	if(length(B.genes))
@@ -144,13 +144,13 @@ CAPABILITIES(/obj/machinery/botany)
 	return null
 
 /// Requirement: the held disk fits the slot.
-/obj/machinery/botany/proc/botany_disk_slot_holds(datum/act/op/A)
+/obj/machinery/botany/proc/botany_disk_slot_holds(datum/act/op/A) as text
 	var/obj/item/disk/botany/B = A.held
 	return botany_disk_slot_reason(B)
 
 
 /// Why botany_disk_slot_holds refuses.
-/obj/machinery/botany/proc/interaction_load_disk(datum/act/op/A)
+/obj/machinery/botany/proc/interaction_load_disk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!move_into(src, nameof(src.loaded_disk), W, user))
@@ -158,10 +158,10 @@ CAPABILITIES(/obj/machinery/botany)
 	to_chat(user, span_filter_notice("You load [W] into [src]."))
 	return OP_OK
 
-/obj/machinery/botany/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/botany/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/botany/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/botany/proc/crowbar_used(datum/act/op/A) as num
 	if(active)
 		return OP_OK
 	return OP_DECLINE
@@ -185,10 +185,10 @@ CAPABILITIES(/obj/machinery/botany)
 	return data
 
 /// /obj/machinery/botany/extractor's window data.
-/obj/machinery/botany/extractor/proc/ui_data_obj_machinery_botany_extractor(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/botany/extractor/proc/ui_data_obj_machinery_botany_extractor(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
-	var/list/geneMasks = SSplants.gene_masked_list
+	var/list/geneMasks /*: list(record(tag = text, mask = text)) */ = SSplants.gene_masked_list
 	data["geneMasks"] = geneMasks
 
 	data["activity"] = active
@@ -214,12 +214,12 @@ CAPABILITIES(/obj/machinery/botany)
 
 	return data
 
-/obj/machinery/botany/proc/ui_gate(datum/act/op/A)
+/obj/machinery/botany/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/botany/proc/ui_act_eject_packet(datum/act/op/A)
+/obj/machinery/botany/proc/ui_act_eject_packet(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!seed)
@@ -230,22 +230,22 @@ CAPABILITIES(/obj/machinery/botany)
 		SSplants.register_line(seed.seed()) // the packet keeps its private copy, renamed to the line
 
 	seed.update_seed()
-	visible_message("[icon2html(src,viewers(src))] [src] beeps and spits out [seed].")
+	visible_message("[icon2html(src,exterior_viewers(src))] [src] beeps and spits out [seed].")
 
 	rel_take(src, nameof(seed))
 	return TRUE
 
-/obj/machinery/botany/proc/ui_act_eject_disk(datum/act/op/A)
+/obj/machinery/botany/proc/ui_act_eject_disk(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!loaded_disk)
 		return
 	loaded_disk.forceMove(get_turf(src))
-	visible_message("[icon2html(src,viewers(src))] [src] beeps and spits out [loaded_disk].")
+	visible_message("[icon2html(src,exterior_viewers(src))] [src] beeps and spits out [loaded_disk].")
 	rel_take(src, nameof(/obj/machinery/botany::loaded_disk))
 	return TRUE
 
-/obj/machinery/botany/extractor/proc/ui_act_scan_genome(datum/act/op/A)
+/obj/machinery/botany/extractor/proc/ui_act_scan_genome(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!seed)
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/machinery/botany)
 	rel_take(src, nameof(seed))
 	return TRUE
 
-/obj/machinery/botany/extractor/proc/ui_act_get_gene(datum/act/op/A, get_gene)
+/obj/machinery/botany/extractor/proc/ui_act_get_gene(datum/act/op/A, get_gene as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!genetics() || !loaded_disk)
@@ -291,7 +291,7 @@ CAPABILITIES(/obj/machinery/botany)
 		set_degradation(0)
 	return TRUE
 
-/obj/machinery/botany/extractor/proc/ui_act_clear_buffer(datum/act/op/A)
+/obj/machinery/botany/extractor/proc/ui_act_clear_buffer(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!genetics())
@@ -347,7 +347,7 @@ CAPABILITIES(/obj/machinery/botany/editor)
 
 	return data
 
-/obj/machinery/botany/editor/proc/ui_act_apply_gene(datum/act/op/A)
+/obj/machinery/botany/editor/proc/ui_act_apply_gene(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!loaded_disk || !seed)

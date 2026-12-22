@@ -27,15 +27,15 @@ CAPABILITIES(/obj/item/spell/radiance)
 	look_glow(GLOW(7, 4, "#D9D900"))
 
 /// Admins are told the radiance is cast.
-/obj/item/spell/radiance/proc/announce_cast()
+/obj/item/spell/radiance/proc/announce_cast() as null
 	log_and_message_admins("has casted [src].", owner_ref())
 
 // admins are told the maintained spell stopped.
-/obj/item/spell/radiance/on_destroy(force)
+/obj/item/spell/radiance/on_destroy(force as num)
 	log_and_message_admins("has stopped maintaining [src].", owner_ref())
 	..()
 
-/obj/item/spell/radiance/proc/radiance_step(datum/act/timer/A)
+/obj/item/spell/radiance/proc/radiance_step(datum/act/timer/A) as null
 	var/turf/T = get_turf(src)
 	var/datum/gas_mixture/removed = null
 	var/datum/gas_mixture/env = null
@@ -52,10 +52,10 @@ CAPABILITIES(/obj/item/spell/radiance)
 
 		env.merge(removed)
 
-	for(var/mob/living/L in range(T, round(sqrt(adjusted_power / 2))))
+	for(var/mob/living/L in exterior_range(T, round(sqrt(adjusted_power / 2))))
 		if(check_for_scepter() && is_ally(L))
 			continue
-		var/radius = max(get_dist(L, src), 1)
+		var/radius = max(exterior_dist(L, src), 1)
 		var/rads = (adjusted_power / 10) * ( 1 / (radius**2) )
 		L.apply_effect(rads, IRRADIATE)
 	adjust_instability(2)

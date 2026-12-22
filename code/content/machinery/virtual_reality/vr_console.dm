@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	name = "VR pod"
 
 /// The pod holds someone (the occupant slot's link/unlink publishes the slot key on the pod).
-/obj/machinery/vr_sleeper/proc/vr_occupied()
+/obj/machinery/vr_sleeper/proc/vr_occupied() as num
 	return slot_item(OCCUPANT_SLOT_VR_POD) ? TRUE : FALSE
 
 /// Watches its occupant (death, power loss) while it has one.
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	..()
 
 /// Watches its occupant (death, power loss) while it has one (the declaration above).
-/obj/machinery/vr_sleeper/proc/work_step(datum/act/timer/A)
+/obj/machinery/vr_sleeper/proc/work_step(datum/act/timer/A) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!operable())
 		if(occupant)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	look.state("[base_state][appearance_occupied()]")
 
 /// 1 while the pod holds an occupant, else 0.
-/obj/machinery/vr_sleeper/proc/appearance_occupied()
+/obj/machinery/vr_sleeper/proc/appearance_occupied() as num
 	return slot_item(OCCUPANT_SLOT_VR_POD) ? 1 : 0
 
 /obj/machinery/vr_sleeper/examine(mob/user)
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	if(occupant)
 		. += span_notice("[occupant] is inside.")
 
-/obj/machinery/vr_sleeper/proc/interaction_scan(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/interaction_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		I.attack(occupant, user)
 	return OP_OK
 
-/obj/machinery/vr_sleeper/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!panel_open)
 		return OP_OK
@@ -112,19 +112,19 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	return OP_DECLINE
 
 /// The old MouseDrop_T guard for the dragged mob.
-/obj/machinery/vr_sleeper/proc/drag_meant(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/drag_meant(datum/act/op/A) /*returns: path*/
 	if(isliving(A.dragged))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/vr_sleeper/proc/interaction_enter(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/interaction_enter(datum/act/op/A) as num
 	go_in_timed_done(A.dragged, A.actor)
 	return OP_OK
 
-/obj/machinery/vr_sleeper/proc/vr_entry_target(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/vr_entry_target(datum/act/op/A) as /atom/movable
 	return A.key == "vr_sleeper_enter" ? A.dragged : A.actor
 
-/obj/machinery/vr_sleeper/proc/vr_entry_reason(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/vr_entry_reason(datum/act/op/A) as text
 	var/mob/M = vr_entry_target(A)
 	if(A.key == "vr_sleeper_enter" && !read_once(!A.actor.stat && !A.actor.lying && Adjacent(A.actor) && M.Adjacent(A.actor) && isliving(M)))
 		return "You cannot put them into the capsule from here."
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		return "\The [src] is already occupied."
 	return null
 
-/obj/machinery/vr_sleeper/proc/vr_entry_started(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/vr_entry_started(datum/act/op/A) as null
 	var/mob/M = vr_entry_target(A)
 	if(M == A.actor)
 		act_message(A.actor, src, others = "%U% starts climbing into %T%.")
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		act_message(A.actor, M, others = "%U% starts putting %T% into \the [src].")
 
 /// An EMP throws the occupant out of VR, maybe frying their brain on the way.
-/obj/machinery/vr_sleeper/proc/vr_sleeper_emp(datum/act/hit/emp/A)
+/obj/machinery/vr_sleeper/proc/vr_sleeper_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	var/mob/living/carbon/human/occupant = slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!operable())
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		perform_exit()
 	return HOOK_DECLINE
 
-/obj/machinery/vr_sleeper/proc/interaction_eject(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/interaction_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!operable() || occupant && occupant.stat == DEAD)
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/vr_sleeper/proc/interaction_climb_in(datum/act/op/A)
+/obj/machinery/vr_sleeper/proc/interaction_climb_in(datum/act/op/A) as num
 	var/mob/user = A.actor
 	go_in_timed_done(user, user)
 	add_fingerprint(user)
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		return 0 //maybe they should be able to get out with cuffs, but whatever
 	perform_exit()
 
-/obj/machinery/vr_sleeper/proc/go_in_timed_done(mob/M, mob/user)
+/obj/machinery/vr_sleeper/proc/go_in_timed_done(mob/M, mob/user) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(occupant)
 		to_chat(user, span_warning("\The [src] is already occupied."))
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	set_use_power(USE_POWER_ACTIVE)
 	enter_vr()
 
-/obj/machinery/vr_sleeper/proc/go_out()
+/obj/machinery/vr_sleeper/proc/go_out() as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!occupant)
 		return
@@ -213,20 +213,20 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	perform_exit()
 
 /// The avatar is asked to leave; `handler` runs on a yes.
-/obj/machinery/vr_sleeper/proc/ask_leave_vr(handler)
+/obj/machinery/vr_sleeper/proc/ask_leave_vr(handler as text) as null
 	open_request_valid(src, /datum/prompt/yes_no, handler, PROC_REF(asked_is_avatar), answerer = avatar(), title = "Leave VR?", question = "Someone wants to remove you from virtual reality. Do you want to leave?", timeout = 0)
 
 /// Re-checked on the answer: they are still this pod's avatar.
-/obj/machinery/vr_sleeper/proc/asked_is_avatar(datum/request/R)
+/obj/machinery/vr_sleeper/proc/asked_is_avatar(datum/request/R) as num
 	return avatar() == R.answerer
 
-/obj/machinery/vr_sleeper/proc/perform_exit_confirmed(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/perform_exit_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	perform_exit()
 
 //The actual bulk of the exit code.
-/obj/machinery/vr_sleeper/proc/perform_exit()
+/obj/machinery/vr_sleeper/proc/perform_exit() as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(!occupant)
 		return
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	slot_remove(occupant, get_turf(src))
 	set_use_power(USE_POWER_IDLE)
 
-/obj/machinery/vr_sleeper/proc/enter_vr()
+/obj/machinery/vr_sleeper/proc/enter_vr() as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 
 	// No mob to transfer a mind from
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		return
 	vr_choose_avatar(occupant)
 
-/obj/machinery/vr_sleeper/proc/vr_reuse_answered(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/vr_reuse_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/occupant = A.request.answerer
@@ -279,30 +279,30 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	vr_choose_avatar(occupant)
 
 /// Asks where the new avatar spawns and whether it is a creature; vr_avatar_chosen() makes it.
-/obj/machinery/vr_sleeper/proc/vr_choose_avatar(mob/living/carbon/human/occupant)
-	var/list/vr_landmarks = list()
+/obj/machinery/vr_sleeper/proc/vr_choose_avatar(mob/living/carbon/human/occupant) as null
+	var/list/vr_landmarks /*: list(text) */ = list()
 	for(var/obj/effect/landmark/virtual_reality/sloc in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		vr_landmarks += sloc.name
 	open_request_valid(src, /datum/prompt/choice, PROC_REF(location_chosen), PROC_REF(occupant_inside), answerer = occupant, title = "Spawn location", question = "Please select a location to spawn your avatar at:", choices = vr_landmarks, timeout = 0)
 
 /// Re-checked on every answer of the avatar choice: the asked is still the one inside the pod.
-/obj/machinery/vr_sleeper/proc/occupant_inside(datum/request/R)
+/obj/machinery/vr_sleeper/proc/occupant_inside(datum/request/R) as num
 	return slot_item(OCCUPANT_SLOT_VR_POD) == R.answerer
 
 /// Which creature to be: the spawn location is kept on the question.
 /datum/prompt/yes_no/vr_avatar_mob
-	var/location
+	var/location //: num|text|null
 
 /datum/prompt/choice/vr_avatar_creature
-	var/location
+	var/location //: num|text|null
 
 /// Spawn location, then "as a creature?", then which creature. The occupant stays in the pod throughout.
-/obj/machinery/vr_sleeper/proc/location_chosen(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/location_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	open_request_valid(src, /datum/prompt/yes_no/vr_avatar_mob, PROC_REF(as_mob_answered), PROC_REF(occupant_inside), answerer = A.request.answerer, title = "Join as a mob?", question = "Would you like to play as a different creature?", location = A.answer.value, timeout = 0)
 
-/obj/machinery/vr_sleeper/proc/as_mob_answered(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/as_mob_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/yes_no/vr_avatar_mob/R = A.request
@@ -311,13 +311,13 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 		return
 	vr_avatar_chosen(R.answerer, R.location, null)
 
-/obj/machinery/vr_sleeper/proc/creature_chosen(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/creature_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/vr_avatar_creature/R = A.request
 	vr_avatar_chosen(R.answerer, R.location, GLOB.vr_mob_tf_options[A.answer.value])
 
-/obj/machinery/vr_sleeper/proc/vr_avatar_chosen(mob/living/carbon/human/occupant, S, tf)
+/obj/machinery/vr_sleeper/proc/vr_avatar_chosen(mob/living/carbon/human/occupant, S as num|text, tf) as null
 	if(avatar())
 		return
 	for(var/obj/effect/landmark/virtual_reality/i in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
@@ -368,12 +368,12 @@ CAPABILITIES(/obj/machinery/vr_sleeper)
 	// Prompt for username after they've enterred the body.
 	open_request_valid(src, /datum/prompt/text, PROC_REF(vr_avatar_named), PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "You are entering virtual reality. Your username is currently [src.name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
 
-/obj/machinery/vr_sleeper/proc/vr_avatar_named(datum/act/request/A)
+/obj/machinery/vr_sleeper/proc/vr_avatar_named(datum/act/request/A) as null
 	if(A.answer && A.answer.value)
 		avatar().set_real_name(A.answer.value)
 		avatar().name = A.answer.value
 
-/obj/machinery/vr_sleeper/proc/vr_reenter(mob/living/carbon/human/occupant)
+/obj/machinery/vr_sleeper/proc/vr_reenter(mob/living/carbon/human/occupant) as null
 	// If TFed, revert TF. Easier than coding mind transfer stuff for edge cases.
 	if(avatar().tfed_into_mob_check())
 		var/mob/living/M = avatar()

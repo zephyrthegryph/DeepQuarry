@@ -53,7 +53,7 @@
 			src.moveToNullspace()
 			after(src, 1 SECOND, PROC_REF(finish_apportation_grab), with = list(user, L), keeps_dead = TRUE)
 
-/obj/item/spell/apportation/proc/finish_apportation_grab(mob/living/user, mob/living/L)
+/obj/item/spell/apportation/proc/finish_apportation_grab(mob/living/user, mob/living/L) as null
 	if(QDELETED(user) || QDELETED(L) || !user.Adjacent(L))
 		to_chat(user, span_warning("\The [L] is out of your reach."))
 		consume(src, user)

@@ -83,8 +83,8 @@
 		if(prob(5) && H.mutation_count())
 			if((H.has_mutation(LASER_EYES)))
 				// zappy monkeys
-				var/list/targs = list()
-				for(var/atom/X in orange(7, H))
+				var/list/targs /*: list(/atom) */ = list()
+				for(var/atom/X in exterior_orange(7, H))
 					targs.Add(X)
 				if(targs.len)
 					H.LaserEyes(pick(targs))

@@ -69,6 +69,11 @@ routes through a generated `vg_*` proc, so the DM gas API (`return_air`,
   pipe network (`pipes.rs`). `rust_pipenets.dm` sends topology batches; the
   network pools, splits by volume and releases removed ports' shares itself,
   and each region's air datum is bound to its region handle (`vg_bind_handle`).
+  A port is upserted with its turf and socket (`rust_pipe_port_socket()`), and
+  node discovery reads stored neighbours (`pipe_step()`), never a dock seam: a
+  dock pairs pipe ends in Rust (`verdigris/README.md`, Docking), and
+  `NATIVE_NOTICE_PIPE_DOCK` makes `SSair.rust_pipe_dock_changed()` rebuild the
+  wrappers and mark paired ends joined, so a docked line does not leak.
 
 **SSair.** Each fire runs `vg_gas_tick()`: pin the newest frame, start the next
 on the gas pool (never waiting), and push the frame's notifications as typed

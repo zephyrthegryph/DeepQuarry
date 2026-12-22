@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/emerald/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/emerald/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime will make everything around it, and itself, faster for a few seconds, if close by.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/emerald
@@ -21,8 +21,8 @@
 		src.zoom_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/emerald/proc/zoom_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/slime/xenobio/emerald/proc/zoom_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/technomancer/haste, 5 SECONDS, src)

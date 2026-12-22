@@ -61,7 +61,7 @@ MSG_DEF_SELF(cryo_cell/cold_liquid, "You feel a cold liquid surround you. Your s
 
 /// The occupant is linked to the cell's gas by its heat entry, not coupled to the room.
 /obj/machinery/atmospherics/unary/cryo_cell/interior_heat_reservoir()
-	return HEAT_TARGET_NONE
+	return GLOB.heat_coupling_none
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	cell_grid(w = 1, h = 2, holds = nameof(beaker))
@@ -91,29 +91,29 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	op("ejectOccupant", ui_act("ejectOccupant"), needs(req_is(OCCUPANT_POD_OCCUPIED, because = MSG(occupant_pod/empty)), req_actor_kind(list(/mob/living/simple_mob/slime, /mob/living/silicon/pai), not = TRUE, because = MSG(cryo_cell/cannot_release))),
 		then(PROC_REF(eject_from_window)), logs(LOG_GAME))
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/face_initialize_directions()
+/obj/machinery/atmospherics/unary/cryo_cell/proc/face_initialize_directions() as null
 	initialize_directions = dir
 
 // ---- conditions ----
 
 /// The actor is not the one inside.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/actor_outside(datum/act/op/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/actor_outside(datum/act/op/A) /*returns: path*/
 	return (A.actor != occupant_of(src)) ? null : MSG(req_failed)
 
 // ---- the window's buttons ----
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/control_touched(datum/act/op/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/control_touched(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/switch_on(datum/act/op/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/switch_on(datum/act/op/A) as num
 	set_cooling(TRUE)
 	return OP_OK
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/switch_off(datum/act/op/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/switch_off(datum/act/op/A) as num
 	set_cooling(FALSE)
 	return OP_OK
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/eject_from_window(datum/act/op/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/eject_from_window(datum/act/op/A) as num
 	if(!length(occupant_eject(src)))
 		return OP_FAILED
 	return OP_OK
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 // ---- the occupant ----
 
 /// Someone got in (by any path): the fire on them goes out, the cold reaches them, they are held upright in the tube, the cell draws full power.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/occupant_entered(datum/act/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/occupant_entered(datum/notice/pod_entered/A) as null
 	var/datum/notice/pod_entered/N = A
 	var/mob/living/carbon/M = N.occupant
 	if(!istype(M))
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	set_use_power(USE_POWER_ACTIVE)
 
 /// They left (by any path): unbuckled, thawed to CRYO_THAW_TEMPERATURE when chilled but not frozen solid, the music stops, the cell idles.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/occupant_left(datum/act/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/occupant_left(datum/notice/pod_left/A) as null
 	var/datum/notice/pod_left/N = A
 	var/mob/living/carbon/M = N.occupant
 	if(istype(M))
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 
 // ---- one machine interval, while the cell is on, works and is occupied ----
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/cooling_frame(datum/act/timer/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/cooling_frame(datum/act/timer/A) as null
 	var/mob/living/carbon/occupant = occupant_of(src)
 	if(!occupant || occupant.stat == DEAD || !piped() || !air_contents || air_contents.total_moles() < CRYO_MIN_MOLES)
 		return
@@ -162,11 +162,11 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 
 /// One tick of cold treatment, decided by automated triage: mend the demanded tags at the cell's rates, or release a patient triage finds healthy.
 /// Returns FALSE when the occupant was released.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/treat_occupant()
+/obj/machinery/atmospherics/unary/cryo_cell/proc/treat_occupant() as num
 	var/mob/living/carbon/occupant = occupant_of(src)
 	if(!occupant)
 		return FALSE
-	var/list/demand = occupant.treatment_demand(/datum/diagnostic_profile/automation)
+	var/list/demand /*: list(text = null|text) */ = occupant.treatment_demand(/datum/diagnostic_profile/automation)
 	if(demand)
 		var/list/rates = cryo_treatment_rates(occupant.body_temperature())
 		for(var/tag in rates)
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 
 /// What the cell's cold (and the beaker's chemistry) treats this tick at `temperature`: TREAT_* -> amount. Below freezing the cell only oxygenates;
 /// below CRYO_DEEP_COLD it repairs tissue, colder being faster, and each beaker reagent's treatment tags multiply the matching rates.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/cryo_treatment_rates(temperature)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/cryo_treatment_rates(temperature as num) as /list /*returns: list(text = num)*/
 	var/list/rates = list(TREAT_OXYGENATION = CRYO_BASE_RATE)
 	if(temperature >= CRYO_DEEP_COLD)
 		return rates
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 	return rates
 
 /// Triage finds nothing left to treat: stop the treatment and release the occupant.
-/obj/machinery/atmospherics/unary/cryo_cell/proc/release_treated_occupant(mob/living/carbon/occupant)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/release_treated_occupant(mob/living/carbon/occupant) as null
 	log_game("CRYO: [src] released [key_name(occupant)]: automated triage reports no remaining treatment demand.")
 	visible_message(span_notice("\The [src] pings: treatment complete."))
 	play_sfx(src, SFX_MACHINES_PING)
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 			data["beakerVolume"] += R.volume
 	return data
 
-/atom/proc/return_air_for_internal_lifeform(mob/living/lifeform)
+/atom/proc/return_air_for_internal_lifeform(mob/living/lifeform) as /datum/gas_mixture
 	return return_air()
 
 /obj/machinery/atmospherics/unary/cryo_cell/return_air_for_internal_lifeform()
@@ -275,5 +275,5 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/cryo_cell)
 #undef CRYO_GLASS_RAISE
 #undef CRYO_GLASS_ALPHA
 
-/obj/machinery/atmospherics/unary/cryo_cell/proc/pipe_connected(datum/act/A)
+/obj/machinery/atmospherics/unary/cryo_cell/proc/pipe_connected(datum/act/A) /*returns: path*/
 	return piped() ? null : MSG(cryo_cell/not_connected)

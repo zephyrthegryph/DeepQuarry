@@ -11,7 +11,7 @@
 
 	var/docking_controller_tag = null as text|null // ID of the controller on the shuttle (If multiple, this is the default one)
 	var/datum/docking_port/shuttle_docking_controller // Controller on the shuttle (the one in use)
-	var/docking_codes
+	var/docking_codes as text|null
 
 	var/tmp/obj/effect/shuttle_landmark/next_location	//This is only used internally.
 	var/tmp/datum/docking_port/active_docking_controller	// Controller we are docked with (or trying to)
@@ -23,7 +23,7 @@
 	category = /datum/shuttle/autodock
 	shuttle_flags = SHUTTLE_FLAGS_PROCESS | SHUTTLE_FLAGS_ZERO_G
 
-/datum/shuttle/autodock/New(_name, obj/effect/shuttle_landmark/start_waypoint)
+/datum/shuttle/autodock/New(_name as text, obj/effect/shuttle_landmark/start_waypoint)
 	..(_name, start_waypoint)
 	// base New() may have early-returned without setting
 	// current_location (landmark missing because the shuttle's home map
@@ -50,7 +50,7 @@
 // Its docking controllers are relation views (cleared by the framework); the qdeleting hook goes
 // with the teardown.
 
-/datum/shuttle/autodock/proc/set_docking_codes(code)
+/datum/shuttle/autodock/proc/set_docking_codes(code as text) as null
 	docking_codes = code
 	tracked_changed(src, nameof(docking_codes))
 	if(shuttle_docking_controller)
@@ -61,7 +61,7 @@
 	..()
 
 // Despite the name this actually updates the SHUTTLE docking conroller, not the active.
-/datum/shuttle/autodock/proc/update_docking_target(obj/effect/shuttle_landmark/location)
+/datum/shuttle/autodock/proc/update_docking_target(obj/effect/shuttle_landmark/location) as null
 	var/current_dock_target
 	if(location && location.special_dock_targets && location.special_dock_targets[name])
 		current_dock_target = location.special_dock_targets[name]
@@ -71,7 +71,7 @@
 	if(current_dock_target && !shuttle_docking_controller)
 		log_shuttle(span_danger("warning: shuttle [src] can't find its controller with tag [current_dock_target]!")) // No toggle because this is an error message that needs to be seen
 
-/datum/shuttle/autodock/proc/set_shuttle_docking_controller(datum/docking_port/controller)
+/datum/shuttle/autodock/proc/set_shuttle_docking_controller(datum/docking_port/controller) as null
 	if(shuttle_docking_controller == controller)
 		return
 	if(shuttle_docking_controller)
@@ -83,10 +83,10 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 
 /// The active controller is a relation view: it reads null once the controller is deleted, so it
 /// needs no qdeleting hook.
-/datum/shuttle/autodock/proc/set_active_docking_controller(datum/docking_port/controller)
+/datum/shuttle/autodock/proc/set_active_docking_controller(datum/docking_port/controller) as null
 	rel_set(src, nameof(active_docking_controller), controller)
 
-/datum/shuttle/autodock/proc/docking_controller_deleted(datum/act/notice/A)
+/datum/shuttle/autodock/proc/docking_controller_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	if(shuttle_docking_controller == source)
@@ -118,13 +118,13 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	return TRUE
 
 // You also could just directly reference active_docking_controller
-/datum/shuttle/autodock/proc/current_dock_target()
+/datum/shuttle/autodock/proc/current_dock_target() as text
 	if(active_docking_controller())
 		return active_docking_controller().id_tag
 	return null
 
 // These checks are built into the check_docked() and check_undocked() procs
-/datum/shuttle/autodock/proc/skip_docking_checks()
+/datum/shuttle/autodock/proc/skip_docking_checks() as num
 	if (!shuttle_docking_controller || !current_dock_target())
 		return TRUE	//shuttles without docking controllers or at locations without docking ports act like old-style shuttles
 	return FALSE
@@ -165,7 +165,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 				arrived()
 
 //not to be confused with the arrived() proc
-/datum/shuttle/autodock/proc/process_arrived()
+/datum/shuttle/autodock/proc/process_arrived() as null
 	set_active_docking_controller(next_location().docking_controller())
 	update_docking_target(next_location())
 	dock()
@@ -173,10 +173,10 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	rel_clear(src, nameof(next_location))
 	rel_clear(src, nameof(in_use))	//release lock
 
-/datum/shuttle/autodock/proc/get_travel_time()
+/datum/shuttle/autodock/proc/get_travel_time() as num
 	return move_time
 
-/datum/shuttle/autodock/proc/process_launch()
+/datum/shuttle/autodock/proc/process_launch() as null
 	if(!current_location() || !next_location() || !next_location().is_valid(src) || current_location().cannot_depart(src))
 		recover_departure()
 		return
@@ -194,20 +194,20 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 /*
 	Guards - (These don't take docking status into account, just the state machine and move safety)
 */
-/datum/shuttle/autodock/proc/can_launch()
+/datum/shuttle/autodock/proc/can_launch() as num
 	return (next_location() && next_location().is_valid(src) && !current_location().cannot_depart(src) && moving_status == SHUTTLE_IDLE && !in_use)
 
-/datum/shuttle/autodock/proc/can_force()
+/datum/shuttle/autodock/proc/can_force() as num
 	return (next_location() && next_location().is_valid(src) && !current_location().cannot_depart(src) && moving_status == SHUTTLE_IDLE && process_state == WAIT_LAUNCH)
 
-/datum/shuttle/autodock/proc/can_cancel()
+/datum/shuttle/autodock/proc/can_cancel() as num
 	return (moving_status == SHUTTLE_WARMUP || process_state == WAIT_LAUNCH || process_state == FORCE_LAUNCH)
 
 /*
 	"Public" procs
 */
 // Queue shuttle for undock and launch by shuttle subsystem.
-/datum/shuttle/autodock/proc/launch(user, mob/actor)
+/datum/shuttle/autodock/proc/launch(user, mob/actor) as null
 	if (!can_launch()) return
 
 	cancel_after(src, SHUTTLE_ROUTE_TIMER)
@@ -218,7 +218,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	undock()
 
 // Queue shuttle for forced undock and launch by shuttle subsystem.
-/datum/shuttle/autodock/proc/force_launch(user, mob/actor)
+/datum/shuttle/autodock/proc/force_launch(user /*: /client|/obj/machinery/computer/shuttle_control|/obj/machinery/computer/supplycomp */, mob/actor) as null
 	if (!can_force()) return
 
 	rel_set(src, nameof(in_use), user)	//obtain an exclusive lock on the shuttle
@@ -226,7 +226,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	set_process_state(FORCE_LAUNCH)
 
 // Cancel queued launch.
-/datum/shuttle/autodock/cancel_launch(user, mob/actor)
+/datum/shuttle/autodock/cancel_launch(user /*: /datum/system/emergency_shuttle|/obj/machinery/computer/shuttle_control|/obj/machinery/computer/supplycomp */, mob/actor)
 	if (!can_cancel()) return
 	recover_departure()
 
@@ -239,17 +239,17 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 	force_undock()
 	after(src, 1 SECOND, PROC_REF(redock_after_cancel), key = SHUTTLE_ROUTE_TIMER)
 
-/datum/shuttle/autodock/proc/redock_after_cancel()
+/datum/shuttle/autodock/proc/redock_after_cancel() as null
 	if(process_state == WAIT_FINISH && moving_status == SHUTTLE_IDLE)
 		dock()
 
 //returns 1 if the shuttle is getting ready to move, but is not in transit yet
-/datum/shuttle/autodock/proc/is_launching()
+/datum/shuttle/autodock/proc/is_launching() as num
 	return (moving_status == SHUTTLE_WARMUP || process_state == WAIT_LAUNCH || process_state == FORCE_LAUNCH)
 
 // /datum/shuttle/autodock/get_location_name() defined in shuttle.dm
 
-/datum/shuttle/autodock/proc/get_destination_name()
+/datum/shuttle/autodock/proc/get_destination_name() as text
 	if(!next_location())
 		return "None"
 	return next_location().name
@@ -257,7 +257,7 @@ SETTER(/datum/shuttle/autodock, shuttle_docking_controller)
 //This gets called when the shuttle finishes arriving at it's destination
 //This can be used by subtypes to do things when the shuttle arrives.
 //Note that this is called when the shuttle leaves the WAIT_FINISHED state, the proc name is a little misleading
-/datum/shuttle/autodock/proc/arrived()
+/datum/shuttle/autodock/proc/arrived() as null
 	return	//do nothing for now
 
 /obj/effect/shuttle_landmark/transit

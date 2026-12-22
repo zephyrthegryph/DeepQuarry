@@ -1,7 +1,7 @@
 #define NEIGHBOR_REFRESH_TIME 100
 
-/obj/effect/plant/proc/get_cardinal_neighbors()
-	var/list/cardinal_neighbors = list()
+/obj/effect/plant/proc/get_cardinal_neighbors() as /list /*returns: list(/turf/simulated)*/
+	var/list/cardinal_neighbors /*: list(/turf/simulated) */ = list()
 	for(var/check_dir in GLOB.cardinal)
 		var/turf/simulated/T = get_step(get_turf(src), check_dir)
 		// Vines can go up/down stairs, but don't register that they have done this, so do so infinitely, which is annoying and laggy.
@@ -9,7 +9,7 @@
 			cardinal_neighbors |= T
 	return cardinal_neighbors
 
-/obj/effect/plant/proc/update_neighbors()
+/obj/effect/plant/proc/update_neighbors() as null
 	// Update our list of valid neighboring turfs.
 	rel_clear(src, nameof(neighbors))
 	for(var/turf/simulated/floor in get_cardinal_neighbors())
@@ -38,25 +38,25 @@
 
 	// Update all of our friends.
 	var/turf/T = get_turf(src)
-	for(var/obj/effect/plant/neighbor in range(1,src))
+	for(var/obj/effect/plant/neighbor in exterior_range(1,src))
 		if(neighbor.seed() == src.seed())
 			rel_remove(neighbor, nameof(neighbor.neighbors), T)
 
 /// One delayed spread to a random neighbour (process() spaces them a few deciseconds apart).
-/obj/effect/plant/proc/spread_once()
+/obj/effect/plant/proc/spread_once() as null
 	if(!length(neighbors))
 		return
 	spread_to(DEFAULTPICK(neighbors, null))
 
 /// Every 7.5 s while `growing` (the plant system sets it when the plant joins the growing registry).
-/obj/effect/plant/proc/plant_step(datum/act/A)
+/obj/effect/plant/proc/plant_step(datum/act/A) as num
 
 	// Something is very wrong, kill ourselves.
 	if(!seed())
 		die_off()
 		return 0
 
-	for(var/obj/effect/effect/smoke/chem/smoke in view(1, src))
+	for(var/obj/effect/effect/smoke/chem/smoke in exterior_seen(1, src))
 		if(smoke.reagents.has_reagent(REAGENT_ID_PLANTBGONE))
 			die_off()
 			return
@@ -73,7 +73,7 @@
 		rel_set(src, nameof(plant), new /obj/machinery/portable_atmospherics/hydroponics/soil/invisible(T,seed()))
 		plant.set_dir(src.dir)
 		plant.transform = src.transform
-		plant.age = seed().get_trait(TRAIT_MATURATION)-1
+		plant.age = num_or_null(seed().get_trait(TRAIT_MATURATION))-1
 		if(growth_type==0) //Vines do not become invisible.
 			set_invisibility(INVISIBILITY_MAXIMUM)
 		else
@@ -123,7 +123,7 @@
 
 //spreading vines aren't created on their final turf.
 //Instead, they are created at their parent and then move to their destination.
-/obj/effect/plant/proc/spread_to(turf/target_turf)
+/obj/effect/plant/proc/spread_to(turf/target_turf) as null
 	// Vines can go up/down stairs, but don't register that they have done this, so do so infinitely, which is annoying and laggy.
 	if(isopenturf(target_turf))
 		return
@@ -131,7 +131,7 @@
 
 	after(src, 0.1 SECONDS, PROC_REF(spread_child_settles), with = list(child, target_turf)) // This should do a little bit of animation.
 
-/obj/effect/plant/proc/die_off()
+/obj/effect/plant/proc/die_off() as null
 	// Kill off our plant.
 	if(plant) plant.die()
 	// This turf is clear now, let our buddies know.
@@ -145,7 +145,7 @@
 
 #undef NEIGHBOR_REFRESH_TIME
 
-/obj/effect/plant/proc/spread_child_settles(obj/effect/plant/child, turf/target_turf)
+/obj/effect/plant/proc/spread_child_settles(obj/effect/plant/child, turf/target_turf) as null
 	if(QDELETED(child))
 		return
 
@@ -181,7 +181,7 @@
 			return
 
 	// Update neighboring squares.
-	for(var/obj/effect/plant/neighbor in range(1, child.loc)) //can use the actual final child loc now
+	for(var/obj/effect/plant/neighbor in exterior_range(1, child.loc)) //can use the actual final child loc now
 		if(child.seed() == neighbor.seed()) //neighbors of different seeds will continue to try to overrun each other
 			rel_remove(neighbor, nameof(neighbor.neighbors), target_turf)
 

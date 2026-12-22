@@ -9,7 +9,7 @@
 
 
 /// Two cells of nitrogen it starts with (gas_store()).
-/obj/machinery/heat_fixture/declared_capabilities(list/into)
+/obj/machinery/heat_fixture/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += gas_store(nameof(gas), CELL_VOLUME, T20C, list(GAS_N2 = ONE_ATMOSPHERE))
 	into += gas_store(nameof(cold), CELL_VOLUME, T20C, list(GAS_N2 = ONE_ATMOSPHERE))

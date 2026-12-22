@@ -6,7 +6,7 @@
 #define SETUP_DELAYED 4		// Wait for other things first.
 
 /// The engine setup is confirmed: the map is checked again, then the R-UST engine is started.
-/datum/admins/proc/setup_fusion_answered(datum/act/request/A)
+/datum/admins/proc/setup_fusion_answered(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Yes")
 		return
 	var/mob/user = A.request.answerer
@@ -26,7 +26,7 @@
 
 	var/obj/machinery/power/fusion_core/mapped/core = locate_in_list(REGISTRY_MEMBERS(REGISTRY_MACHINES), /obj/machinery/power/fusion_core/mapped)
 	if(core.jumpstart(15000))
-		var/list/delayed_objects = list()
+		var/list/delayed_objects /*: list(/obj/effect/engine_setup) */ = list()
 
 		// SETUP PHASE
 		for(var/obj/effect/engine_setup/S in REGISTRY_MEMBERS(REGISTRY_MACHINES))

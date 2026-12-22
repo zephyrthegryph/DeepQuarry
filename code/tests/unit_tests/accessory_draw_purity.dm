@@ -1,7 +1,7 @@
 /// An accessory's on-mob draw is pure: it writes no state, and stays correct across attach, detach and a different wearer.
 /datum/unit_test/accessory_draw_purity
 
-/datum/unit_test/accessory_draw_purity/proc/pure_draw(obj/item/clothing/accessory/A)
+/datum/unit_test/accessory_draw_purity/proc/pure_draw(obj/item/clothing/accessory/A) as /image
 	var/before = length(GLOB.op_pure_violations)
 	op_pure_begin()
 	var/image/result = A.get_mob_overlay()

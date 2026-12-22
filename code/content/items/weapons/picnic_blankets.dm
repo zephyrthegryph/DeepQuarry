@@ -16,10 +16,10 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 	op("fold_out", menu(button = "Fold out"), label("Fold out"), needs(carried(), req(PROC_REF(can_unfold))), then(PROC_REF(picnic_blankets_carried_fold_out_effect)))
 
 /// A refused carried blanket must stay folded without allocating floor structures.
-/obj/item/picnic_blankets_carried/proc/can_unfold(datum/act/op/A)
+/obj/item/picnic_blankets_carried/proc/can_unfold(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	return A.actor.release_refusal(src, A.actor)
 
-/obj/item/picnic_blankets_carried/proc/picnic_blankets_carried_fold_out_effect(datum/act/op/A)
+/obj/item/picnic_blankets_carried/proc/picnic_blankets_carried_fold_out_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_unfold(A) || !loc.release_to(src, user.loc, null, user))
 		return OP_OK
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/picnic_blankets_carried)
 	icon_state = "picnic_central"
 	var/blanket_type = CENTER as num
 	layer = HIDING_LAYER - 0.01 //Stuff shouldn't be able to hide under the blanket on the ground
-	var/list/attached_blankets
+	var/list/attached_blankets //: list(/obj/structure)
 	anchored = TRUE
 
 
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/picnic_blanket_deployed)
 
 MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 
-/obj/structure/picnic_blanket_deployed/proc/picnic_blanket_deployed_fold_up_effect(datum/act/op/A)
+/obj/structure/picnic_blanket_deployed/proc/picnic_blanket_deployed_fold_up_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	rel_clear(src, nameof(attached_blankets))
@@ -60,10 +60,10 @@ MSG_DEF_SELF(picnic_blanket/center, "Fold it up from the center.")
 	return OP_OK
 
 /// Requirement for "Fold up" (old: the verb was removed from edge pieces and locked mapped blankets).
-/obj/structure/picnic_blanket_deployed/proc/pred_can_fold_up(datum/act/op/A)
+/obj/structure/picnic_blanket_deployed/proc/pred_can_fold_up(datum/act/op/A) /*returns: path|null*/
 	return (blanket_type == CENTER) ? null : MSG(picnic_blanket/center)
 
-/obj/structure/picnic_blanket_deployed/proc/unfold(mob/user = null)
+/obj/structure/picnic_blanket_deployed/proc/unfold(mob/user = null) as null
 	var/dirs = GLOB.alldirs
 	var/isTableTop //Controls whether to spawn things across tables, or on ground
 	var/doWeHaveTable //Helper var set to true if ANY obj is a table

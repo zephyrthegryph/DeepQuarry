@@ -4,7 +4,7 @@
 	exercise_question()
 	test_driver_end()
 
-/datum/unit_test/round2_gender_change_drug_request/proc/exercise_question()
+/datum/unit_test/round2_gender_change_drug_request/proc/exercise_question() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
 	var/mob/living/carbon/human/control = allocate(/mob/living/carbon/human, surface)

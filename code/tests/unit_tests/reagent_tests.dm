@@ -171,7 +171,7 @@ CAPABILITIES(/datum/unit_test/chemical_reactions_shall_not_conflict)
 	if(failed)
 		TEST_FAIL("One or more chemical transformations conflict with another reaction.")
 
-/datum/unit_test/chemical_reactions_shall_not_conflict/proc/perform_reaction(datum/xform/CR, list/inhib = list())
+/datum/unit_test/chemical_reactions_shall_not_conflict/proc/perform_reaction(datum/xform/CR, list/inhib = list()) as num
 	var/scale = 10
 	if(CR.result_amount < 1)
 		scale = 1 / CR.result_amount // Create at least 1 unit
@@ -253,7 +253,7 @@ CAPABILITIES(/datum/unit_test/chemical_reactions_shall_not_conflict)
 
 /// A beaker held at a set temperature (a recipe is built at the temperature its band asks for, not at whatever the room is).
 /obj/item/reagent_containers/glass/beaker/recipe_bath
-	var/bath_temperature = T20C
+	var/bath_temperature = T20C as num
 
 /obj/item/reagent_containers/glass/beaker/recipe_bath/get_temperature()
 	return bath_temperature
@@ -278,12 +278,12 @@ CAPABILITIES(/datum/unit_test/chemical_reactions_shall_not_conflict)
 			temperature = min(temperature, window[2])
 	return temperature
 
-/datum/unit_test/chemical_reactions_shall_not_conflict/proc/get_signal_data(datum/act/notice/N)
+/datum/unit_test/chemical_reactions_shall_not_conflict/proc/get_signal_data(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/reagents_holder_reacted/event = N
 	LAZYADD(result_reactions, event.rules) // Append the reactions that happened, then use that to check their inhibitors
 
-/datum/unit_test/chemical_reactions_shall_not_conflict/proc/check_instants()
+/datum/unit_test/chemical_reactions_shall_not_conflict/proc/check_instants() as null
 	instant_beaker.reagents.clear_reagents()
 	fake_beaker.reagents.trans_to_holder(instant_beaker.reagents, fake_beaker.reagents.total_volume)
 	instant_beaker.reagents.trans_to_holder(fake_beaker.reagents, instant_beaker.reagents.total_volume)

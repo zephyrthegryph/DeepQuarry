@@ -13,7 +13,7 @@
 	var/creating_new_account = 0 as num
 	var/const/fund_cap = 1000000
 
-/obj/machinery/account_database/proc/get_access_level()
+/obj/machinery/account_database/proc/get_access_level() as num
 	if(!held_card)
 		return 0
 	if(ACCESS_CENT_CAPTAIN in held_card.access)
@@ -22,7 +22,7 @@
 		return 1
 	return 0
 
-/obj/machinery/account_database/proc/accounting_letterhead(report_name)
+/obj/machinery/account_database/proc/accounting_letterhead(report_name as text) as text
 	return {"
 		<center><h1><b>[report_name]</b></h1></center>
 		<center><small><i>[station_name()] Accounting Report</i></small></center>
@@ -53,10 +53,10 @@ CAPABILITIES(/obj/machinery/account_database)
 	owns_one(nameof(held_card), on_destroy = ON_DESTROY_CONTAINED)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/account_console)))
 
-/obj/machinery/account_database/proc/assign_machine_id(datum/act/timer/A)
+/obj/machinery/account_database/proc/assign_machine_id(datum/act/timer/A) as null
 	set_machine_id("[station_name()] Acc. DB #[GLOB.num_financial_terminals++]")
 
-/obj/machinery/account_database/proc/interaction_insert_card(datum/act/op/A)
+/obj/machinery/account_database/proc/interaction_insert_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!held_card)
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/machinery/account_database)
 	attack_hand(user)
 	return TRUE
 
-/obj/machinery/account_database/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/account_database/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/machinery/account_database)
 	return data
 
 /// /obj/machinery/account_database's window data.
-/obj/machinery/account_database/proc/ui_data_obj_machinery_account_database(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/account_database/proc/ui_data_obj_machinery_account_database(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["id_inserted"] = !!held_card
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/machinery/account_database)
 
 		data["transactions"] = trx
 
-	var/list/accounts = list()
+	var/list/accounts /*: list(list(text = num|text)) */ = list()
 	for(var/i in 1 to REGISTRY_COUNT(REGISTRY_MONEY_ACCOUNTS))
 		var/datum/money_account/D = REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS)[i]
 		if(D.offmap)
@@ -136,38 +136,38 @@ CAPABILITIES(/obj/machinery/account_database)
 	return data
 
 /// Every control but the card slot needs an inserted card with account access.
-/obj/machinery/account_database/proc/card_refusal(datum/act/op/A)
+/obj/machinery/account_database/proc/card_refusal(datum/act/op/A) as /datum/msg/instance
 	if(!held_card)
 		return msg_reason("Insert an ID card first.")
 	if(!get_access_level())
 		return msg_reason("This card has no account access.")
 	return null
 
-/obj/machinery/account_database/proc/ui_act_create_account(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_create_account(datum/act/op/A) as num
 	set_creating_new_account(1)
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_add_funds(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_add_funds(datum/act/op/A) as num
 	if(get_access_level() < 2)
 		return FALSE
 	return apply_ui_add_funds(A.actor, A.step_value("amount"))
 
 /// The silent fund buttons ask their amount only of a central command card.
-/obj/machinery/account_database/proc/central_access(datum/act/op/A)
+/obj/machinery/account_database/proc/central_access(datum/act/op/A) as num
 	return held_card && (ACCESS_CENT_CAPTAIN in held_card.access)
 
-/obj/machinery/account_database/proc/apply_ui_add_funds(mob/user, amount)
+/obj/machinery/account_database/proc/apply_ui_add_funds(mob/user, amount as num) as num
 	if(detailed_account_view() && isnum(amount) && amount > 0)
 		var/allowed_amount = min(amount, fund_cap - detailed_account_view().money)
 		detailed_account_view().credit(allowed_amount, user.real_name, "Authorized account adjustment", machine_id)
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_remove_funds(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_remove_funds(datum/act/op/A) as num
 	if(get_access_level() < 2)
 		return FALSE
 	return apply_ui_remove_funds(A.actor, A.step_value("amount"))
 
-/obj/machinery/account_database/proc/apply_ui_remove_funds(mob/user, amount)
+/obj/machinery/account_database/proc/apply_ui_remove_funds(mob/user, amount as num) as num
 	if(detailed_account_view() && isnum(amount) && amount > 0)
 		detailed_account_view().debit(min(amount, detailed_account_view().money), user.real_name, "Authorized account adjustment", machine_id)
 	return TRUE
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/machinery/account_database)
 /// Payment account status changed /obj/machinery/account_database/tgui_act() : (datum/money_account/account)
 ACTION(world_payment_account_status, datum/money_account/account, FIXED, notice = /datum/notice/world_payment_account_status)
 
-/obj/machinery/account_database/proc/ui_act_toggle_suspension(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_toggle_suspension(datum/act/op/A) as num
 	var/access_level = get_access_level()
 	if(access_level < 2)
 		return FALSE
@@ -184,7 +184,7 @@ ACTION(world_payment_account_status, datum/money_account/account, FIXED, notice 
 		PUBLISH(WORLD_NOTICE_BUS, world_payment_account_status, account = detailed_account_view())
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_finalise_create_account(datum/act/op/A, holder_name, starting_funds_arg)
+/obj/machinery/account_database/proc/ui_act_finalise_create_account(datum/act/op/A, holder_name as text, starting_funds_arg as num) as num
 	var/account_name = holder_name
 	var/starting_funds = max(starting_funds_arg, 0)
 
@@ -198,7 +198,7 @@ ACTION(world_payment_account_status, datum/money_account/account, FIXED, notice 
 	set_creating_new_account(0)
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_insert_card(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_insert_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(held_card)
 		held_card.forceMove(src.loc)
@@ -214,18 +214,18 @@ ACTION(world_payment_account_status, datum/money_account/account, FIXED, notice 
 			move_into(src, nameof(src.held_card), C, user)
 	return OP_OK
 
-/obj/machinery/account_database/proc/ui_act_view_account_detail(datum/act/op/A, account_index)
+/obj/machinery/account_database/proc/ui_act_view_account_detail(datum/act/op/A, account_index as num) as num
 	var/index = account_index
 	if(index && index <= REGISTRY_COUNT(REGISTRY_MONEY_ACCOUNTS))
 		rel_set(src, nameof(/obj/machinery/account_database::detailed_account_view), REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS)[index])
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_view_accounts_list(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_view_accounts_list(datum/act/op/A) as num
 	rel_clear(src, nameof(/obj/machinery/account_database::detailed_account_view))
 	set_creating_new_account(0)
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_revoke_payroll(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_revoke_payroll(datum/act/op/A) as num
 	var/access_level = get_access_level()
 	if(access_level < 2 || !detailed_account_view() || detailed_account_view().is_budget_account)
 		return FALSE
@@ -234,11 +234,11 @@ ACTION(world_payment_account_status, datum/money_account/account, FIXED, notice 
 		transfer_account_funds(detailed_account_view(), GLOB.station_account, funds, "Revoke payroll", machine_id)
 	return TRUE
 
-/obj/machinery/account_database/proc/ui_act_print(datum/act/op/A)
+/obj/machinery/account_database/proc/ui_act_print(datum/act/op/A) as num
 	print()
 	return TRUE
 
-/obj/machinery/account_database/proc/print()
+/obj/machinery/account_database/proc/print() as null
 	var/text
 	var/obj/item/paper/P = new(loc)
 	if(detailed_account_view())

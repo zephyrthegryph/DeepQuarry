@@ -6,29 +6,29 @@
 	w_class = ITEMSIZE_TINY
 	var/sides = 6 as num
 	var/result = 6 as num
-	var/loaded = null //Set to an integer when the die is loaded
+	var/loaded = null as num|null //Set to an integer when the die is loaded
 	var/cheater = FALSE as num //TRUE if the die is able to be weighted by hand
 	var/tamper_proof = FALSE as num //Set to TRUE if the die needs to be unable to be weighted, such as for events
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/dice/proc/roll_icon_state(datum/roller/R)
+/obj/item/dice/proc/roll_icon_state(datum/roller/R) as text
 	return "[name][R.number(1, sides)]"
 
 /// Old attackby.
-/obj/item/dice/proc/interaction_item(datum/act/op/A)
+/obj/item/dice/proc/interaction_item(datum/act/op/A) as num
 	if(istype(A.held, /obj/item/flame/lighter))
 		weight_die(A.actor)
 	return OP_PASS
 
-/obj/item/dice/proc/welder_used(datum/act/op/A)
+/obj/item/dice/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	weight_die(user)
 	return OP_OK
 
-/obj/item/dice/proc/weight_die(mob/user)
+/obj/item/dice/proc/weight_die(mob/user) as num
 	return dice_weight_stage(user)
 
-/obj/item/dice/proc/dice_weight_stage(mob/user, dice_answer, dice_answer_ready = FALSE)
+/obj/item/dice/proc/dice_weight_stage(mob/user, dice_answer, dice_answer_ready = FALSE as num) as num
 	if(cheater)
 		to_chat(user, span_warning("Wait, this [name] is already weighted!"))
 	else if(tamper_proof)
@@ -37,7 +37,7 @@
 		if(!dice_answer_ready)
 			open_request(src, /datum/prompt/number/dice_configuration, PROC_REF(dice_weight_answered), answerer = user, dice_operator = user, question = "What should the [name] be weighted towards? You can't undo this later, only change the number!", title = "Set the desired result", default = 1, dice_ui_max = 6)
 			return
-		var/to_weight = dice_answer
+		var/to_weight = num_or_null(dice_answer)
 		if(isnull(to_weight))
 			return
 		if(isnull(to_weight) || (to_weight < 1) || (to_weight > sides))
@@ -49,17 +49,17 @@
 	return TRUE
 
 /// Old click_alt.
-/obj/item/dice/proc/interaction_alt(datum/act/op/A)
+/obj/item/dice/proc/interaction_alt(datum/act/op/A) as num
 	dice_cheat_stage(A.actor, A.held)
 	return OP_OK
 
-/obj/item/dice/proc/dice_cheat_stage(mob/user, obj/item/held, dice_answer, dice_answer_ready = FALSE)
+/obj/item/dice/proc/dice_cheat_stage(mob/user, obj/item/held, dice_answer, dice_answer_ready = FALSE as num) as num
 	if(cheater)
 		if(!loaded)
 			if(!dice_answer_ready)
 				open_request(src, /datum/prompt/number/dice_configuration, PROC_REF(dice_cheat_answered), answerer = user, dice_operator = user, dice_held = held, question = "What should the [name] be weighted towards?", title = "Set the desired result", default = 1, dice_ui_max = sides)
 				return TRUE
-			var/to_weight = dice_answer
+			var/to_weight = num_or_null(dice_answer)
 			if(isnull(to_weight))
 				return TRUE
 			if(isnull(to_weight) || (to_weight < 1) || (to_weight > sides) ) //You must input a number higher than 0 and no greater than the number of sides
@@ -126,11 +126,11 @@ CAPABILITIES(/obj/item/dice)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
-/obj/item/dice/proc/dice_roll_requested(datum/act/op/A)
+/obj/item/dice/proc/dice_roll_requested(datum/act/op/A) as num
 	rollDice(A.actor, 0)
 	return OP_OK
 
-/obj/item/dice/proc/rollDice(mob/user, silent = FALSE)
+/obj/item/dice/proc/rollDice(mob/user, silent = FALSE as num) as num
 	result = rand(1, sides)
 	if(loaded)
 		if(cheater)
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/dice)
 			MSG_BLIND(span_notice("You hear %T% landing on a [result]. [comment]")))
 
 /// Old Set Face verb: Turn the dice to a specific face.
-/obj/item/dice/proc/dice_verb_set_face(datum/act/op/A)
+/obj/item/dice/proc/dice_verb_set_face(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!iscarbon(user))
 		return OP_OK
@@ -165,10 +165,10 @@ CAPABILITIES(/obj/item/dice)
 	set_dice(user)
 	return OP_OK
 
-/obj/item/dice/proc/set_dice(mob/user)
+/obj/item/dice/proc/set_dice(mob/user) as null
 	return dice_face_stage(user)
 
-/obj/item/dice/proc/dice_face_stage(mob/user, dice_answer, dice_answer_ready = FALSE)
+/obj/item/dice/proc/dice_face_stage(mob/user, dice_answer as num, dice_answer_ready = FALSE as num) as null
 	if(user.stat || !Adjacent(user))
 		return
 	if(!dice_answer_ready)
@@ -248,32 +248,32 @@ CAPABILITIES(/obj/item/storage/dicecup)
 	op("dicecup_verb_reveal", menu(button = "Reveal Dice"), label("Reveal Dice"), needs(carried()), then(PROC_REF(dicecup_verb_reveal)))
 
 /// Old attack_self: shake the cup.
-/obj/item/storage/dicecup/proc/interaction_shake(datum/act/op/A)
+/obj/item/storage/dicecup/proc/interaction_shake(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You shake %T%.")), \
 		MSG_OTHERS(span_notice("%U% shakes %T%.")), \
 		MSG_BLIND(span_notice("You hear dice rolling.")))
 	rollCup(user)
 
-/obj/item/storage/dicecup/proc/rollCup(mob/user)
+/obj/item/storage/dicecup/proc/rollCup(mob/user) as null
 	for(var/obj/item/dice/I in contents_of(src))
 		var/obj/item/dice/D = I
 		D.rollDice(user, 1)
 
-/obj/item/storage/dicecup/proc/revealDice(mob/viewer)
+/obj/item/storage/dicecup/proc/revealDice(mob/viewer) as null
 	for(var/obj/item/dice/I in contents_of(src))
 		var/obj/item/dice/D = I
 		to_chat(viewer, "The [D.name] shows a [D.result].")
 
 /// Old Peek at Dice verb: Peek at the dice under your cup.
-/obj/item/storage/dicecup/proc/dicecup_verb_peek(datum/act/op/A)
+/obj/item/storage/dicecup/proc/dicecup_verb_peek(datum/act/op/A) as null
 	var/mob/user = A.actor
 	revealDice(user)
 
 /// Old Reveal Dice verb: Reveal the dice hidden under your cup.
-/obj/item/storage/dicecup/proc/dicecup_verb_reveal(datum/act/op/A)
+/obj/item/storage/dicecup/proc/dicecup_verb_reveal(datum/act/op/A) as null
 	var/mob/user = A.actor
-	for(var/mob/living/player in viewers(3, user))
+	for(var/mob/living/player in exterior_viewers(3, user))
 		to_chat(player, "[user] reveals their dice.")
 		revealDice(player)
 
@@ -294,46 +294,46 @@ CAPABILITIES(/obj/item/storage/dicecup)
 	var/evil = TRUE as num
 
 
-/obj/item/dice/d20/cursed/rollDice(mob/user, silent = FALSE)
+/obj/item/dice/d20/cursed/rollDice(mob/user, silent = FALSE as num)
 	..()
 	if(result == 1)
 		to_chat(user, span_cult("You feel extraordinarily unlucky..."))
-		var/mob/living/cursed_user = user
-		if(!istype(cursed_user))
+		if(!istype(user, /mob/living))
 			return FALSE
+		var/mob/living/cursed_user = user
 		if(evil)
 			cursed_user.add_omen(incidents_left = 1, luck_mod = 1, damage_mod = 1, evil = TRUE, safe_disposals = FALSE, vorish = TRUE)
 
 		else
 			cursed_user.add_omen(incidents_left = 1, luck_mod = 0.3, damage_mod = 1, evil = FALSE, safe_disposals = FALSE, vorish = TRUE)
 
-/obj/item/dice/proc/dice_weight_answered(datum/act/request/A)
+/obj/item/dice/proc/dice_weight_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = dice_weight_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/dice/proc/dice_weight_apply(datum/act/request/A)
+/obj/item/dice/proc/dice_weight_apply(datum/act/request/A) as num
 	var/datum/prompt/number/dice_configuration/ask = A.answer
 	return dice_weight_stage(ask.dice_operator, ask.value, TRUE)
 
-/obj/item/dice/proc/dice_cheat_answered(datum/act/request/A)
+/obj/item/dice/proc/dice_cheat_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = dice_cheat_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/dice/proc/dice_cheat_apply(datum/act/request/A)
+/obj/item/dice/proc/dice_cheat_apply(datum/act/request/A) as num
 	var/datum/prompt/number/dice_configuration/ask = A.answer
 	return dice_cheat_stage(ask.dice_operator, ask.dice_held, ask.value, TRUE)
 
-/obj/item/dice/proc/dice_face_answered(datum/act/request/A)
+/obj/item/dice/proc/dice_face_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = dice_face_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/dice/proc/dice_face_apply(datum/act/request/A)
+/obj/item/dice/proc/dice_face_apply(datum/act/request/A) as null
 	var/datum/prompt/number/dice_configuration/ask = A.answer
 	return dice_face_stage(ask.dice_operator, ask.value, TRUE)
 

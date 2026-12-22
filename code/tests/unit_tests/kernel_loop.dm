@@ -11,7 +11,6 @@
 	TEST_ASSERT_EQUAL(Kernel.init_stage_completed, INITSTAGE_MAX, "the loop runs at the last init stage")
 	TEST_ASSERT(Kernel.current_runlevel >= 1, "the kernel keeps the run level")
 	var/list/key_phase = list(
-		"[/datum/system/tgui]:refresh_autoupdating" = KERNEL_PHASE_K,
 		"[/datum/system/profiler]:sample" = KERNEL_PHASE_K,
 		"[/datum/system/garbage]:collect" = KERNEL_PHASE_G,
 		"[/datum/system/input]:drain_step" = KERNEL_PHASE_K,

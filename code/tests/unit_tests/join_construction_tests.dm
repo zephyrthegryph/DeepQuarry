@@ -7,7 +7,7 @@
 	abstract_type = /datum/unit_test/join_construction
 
 /// What a member shows: its icon_state, dir, connections and the overlays of its look.
-/datum/unit_test/join_construction/proc/look_of(atom/A)
+/datum/unit_test/join_construction/proc/look_of(atom/A) as text
 	var/list/states = list()
 	for(var/overlay_entry in A.overlays) // appearances, not images
 		var/image/overlay_image = overlay_entry
@@ -22,7 +22,7 @@
 	return "[A.icon_state]|[A.dir]|[joins]|[jointext(states, ";")]"
 
 /// The three tiles east of the test floor.
-/datum/unit_test/join_construction/proc/row()
+/datum/unit_test/join_construction/proc/row() as /list
 	. = list()
 	var/turf/T = test_floor()
 	for(var/i in 1 to 3)
@@ -31,7 +31,7 @@
 		. += T
 
 /// Builds `type` on each tile of the row inside one load batch, settles the draws, and returns each member's look.
-/datum/unit_test/join_construction/proc/build_row(type, silent)
+/datum/unit_test/join_construction/proc/build_row(type /*: path */, silent as num) as /list
 	set_global("silent_construction", silent)
 	var/list/made = list()
 	var/datum/materialize_batch/batch = SSatoms.batch_open("join_construction")

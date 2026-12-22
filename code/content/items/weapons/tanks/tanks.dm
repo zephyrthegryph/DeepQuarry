@@ -10,7 +10,7 @@
 		)
 
 	var/gauge_icon = "indicator_tank" as text|null
-	var/last_gauge_pressure
+	var/last_gauge_pressure as num|null
 	var/gauge_cap = 6 as num
 
 	w_class = ITEMSIZE_NORMAL
@@ -26,7 +26,7 @@
 	var/obj/item/tankassemblyproxy/proxyassembly
 
 	var/volume = 70 as num
-	var/manipulated_by = null		//Used by _onclick/hud/screen_objects.dm internals to determine if someone has messed with our tank or not.
+	var/manipulated_by = null		/* Used by _onclick/hud/screen_objects.dm internals to determine if someone has messed with our tank or not. */ //: text|null
 						//If they have and we haven't scanned it with the PDA or gas analyzer then we might just breath whatever they put in it.
 
 	var/failure_temp = 173 as num //173 deg C Borate seal (yes it should be 153 F, but that's annoying)
@@ -62,14 +62,14 @@ CAPABILITIES(/obj/item/tank)
 
 /// The tank's assembly proxy, made on first need: only a tank an assembly is taped to (a tank bomb) has one, so an ordinary tank makes no second object. Reads that
 /// only ask whether an assembly is attached use `proxyassembly?.assembly`.
-/obj/item/tank/proc/proxy()
+/obj/item/tank/proc/proxy() as /obj/item/tankassemblyproxy
 	if(!proxyassembly)
 		var/obj/item/tankassemblyproxy/made = new /obj/item/tankassemblyproxy(src)
 		rel_set(made, nameof(made.tank), src)
 		rel_set(src, nameof(proxyassembly), made)
 	return proxyassembly
 
-/obj/item/tank/proc/start_up()
+/obj/item/tank/proc/start_up() as null
 	BOOT_PHASE_BEGIN(bp_blueprint)
 	apply_blueprint_effects()
 	BOOT_PHASE_END(bp_blueprint, "tank start_up: blueprint effects", src)
@@ -87,12 +87,12 @@ DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 /// TRUE while a mob holds or wears the tank (set by equipped(), cleared by dropped()).
 /obj/item/tank/var/handled = FALSE as num
 
-/obj/item/tank/on_update_integrity(old_value, new_value)
+/obj/item/tank/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	set_seal_damaged(new_value < max_integrity)
 
 // a tank in a transfer valve leaves the valve.
-/obj/item/tank/on_destroy(force)
+/obj/item/tank/on_destroy(force as num)
 	if(istype(loc, /obj/item/transfer_valve))
 		var/obj/item/transfer_valve/TTV = loc
 		TTV.remove_tank(src)
@@ -124,7 +124,7 @@ DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 	// Held or worn, it is watched (handled gates the every()).
 	set_handled(TRUE)
 
-/obj/item/tank/dropped(mob/user, equipping, slot)
+/obj/item/tank/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(!ismob(loc))
 		set_handled(FALSE)
@@ -157,7 +157,7 @@ DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 		. += span_warning("\The [src] emergency relief valve has been welded shut!")
 
 /// Old attackby (its ..() ran first; the base item handling now follows the pass).
-/obj/item/tank/proc/tank_item(datum/act/op/A)
+/obj/item/tank/proc/tank_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(src.loc, /obj/item/assembly))
@@ -179,31 +179,32 @@ DECLARE_GAS(/obj/item/tank, "air_contents", "volume", T20C, null)
 MSG_DEF_SELF(tank/needs_wires, span_notice("You need to wire the device up first."))
 MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T%."))
 
-/obj/item/tank/proc/is_wired(datum/act/op/A)
+/obj/item/tank/proc/is_wired(datum/act/op/A) /*returns: path*/
 	return wired ? null : /datum/msg/tank/needs_wires
 
-/obj/item/tank/proc/assembly_attached(datum/act/op/A)
+/obj/item/tank/proc/assembly_attached(datum/act/op/A) as null
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You finish attaching the assembly to \the [src]."))
-	GLOB.bombers += "[key_name(user)] attached an assembly to a wired [src]. Temp: [src.air_contents.return_temperature()-T0C]"
+	var/log_line = "[key_name(user)] attached an assembly to a wired [src]. Temp: [src.air_contents.return_temperature()-T0C]"
+	LAZYADD(GLOB.bombers, log_line)
 	message_admins("[key_name_admin(user)] attached an assembly to a wired [src]. Temp: [src.air_contents.return_temperature()-T0C]")
 	assemble_bomb(W,user)
 
-/obj/item/tank/proc/attach_stopped(datum/act/op/A)
+/obj/item/tank/proc/attach_stopped(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You stop attaching the assembly."))
 
 /// The wires clipped with a device on them take ten careful seconds, bare wires one.
-/obj/item/tank/proc/wirecutter_time(datum/act/op/A)
+/obj/item/tank/proc/wirecutter_time(datum/act/op/A) as num
 	if(wired && proxyassembly?.assembly)
 		return 10 SECONDS
 	return wired ? 1 SECOND : 0
 
-/obj/item/tank/proc/wirecutter_started(datum/act/op/A)
+/obj/item/tank/proc/wirecutter_started(datum/act/op/A) as null
 	if(wired && proxyassembly?.assembly)
 		to_chat(A.actor, span_notice("You carefully begin clipping the wires that attach to the tank."))
 
-/obj/item/tank/proc/wirecutter_used(datum/act/op/A)
+/obj/item/tank/proc/wirecutter_used(datum/act/op/A) as num
 	if(!wired)
 		to_chat(A.actor, span_notice("There are no wires to cut!"))
 		return OP_OK
@@ -214,14 +215,14 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	return OP_OK
 
 /// Interrupted while clipping a live assembly: a slip bumps the igniter.
-/obj/item/tank/proc/wire_clip_slipped(datum/act/op/A)
+/obj/item/tank/proc/wire_clip_slipped(datum/act/op/A) as null
 	if(!(wired && proxyassembly?.assembly))
 		return
 	to_chat(A.actor, span_danger("You slip and bump the igniter!"), type = MESSAGE_TYPE_WARNING)
 	if(prob(85))
 		proxyassembly?.receive_signal()
 
-/obj/item/tank/proc/wirecutter_act_timed_done(mob/user)
+/obj/item/tank/proc/wirecutter_act_timed_done(mob/user) as null
 	set_wired(0)
 	to_chat(user, span_notice("You cut the wire and remove the device."))
 
@@ -239,22 +240,22 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 			destroyed(assy, user)
 	set_last_gauge_pressure(0)
 	update_gauge()
-/obj/item/tank/proc/wirecutter_act_timed_done2(mob/user)
+/obj/item/tank/proc/wirecutter_act_timed_done2(mob/user) as null
 	to_chat(user, span_notice("You quickly clip the wire from the tank."))
 	set_wired(0)
 
 /// Four seconds of welding on a valve that is still open.
-/obj/item/tank/proc/welder_time(datum/act/op/A)
+/obj/item/tank/proc/welder_time(datum/act/op/A) as num
 	return valve_welded ? 0 : 4 SECONDS
 
-/obj/item/tank/proc/welder_started(datum/act/op/A)
+/obj/item/tank/proc/welder_started(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!valve_welded)
 		to_chat(user, span_notice("You begin welding the \the [src] emergency pressure relief valve."))
 		var/obj/item/weldingtool/WT = A.held.get_welder()
 		WT?.eyecheck(user)
 
-/obj/item/tank/proc/welder_used(datum/act/op/A)
+/obj/item/tank/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(valve_welded)
 		to_chat(user, span_notice("The emergency pressure relief valve has already been welded."))
@@ -265,11 +266,12 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/item/tank/proc/welder_act_timed_failed(datum/act/op/A)
+/obj/item/tank/proc/welder_act_timed_failed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/weldingtool/WT = tool.get_welder()
-	GLOB.bombers += "[key_name(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]"
+	var/log_line = "[key_name(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]"
+	LAZYADD(GLOB.bombers, log_line)
 	message_admins("[key_name_admin(user)] attempted to weld a [src]. [src.air_contents.return_temperature()-T0C]")
 	if(WT?.welding)
 		to_chat(user, span_danger("You accidentally rake \the [tool] across \the [src]!"), type = MESSAGE_TYPE_WARNING)
@@ -279,7 +281,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 		heat_add(src.air_contents, rand(2000,50000), HEAT_SOURCE_OTHER)
 
 /// Old attack_self.
-/obj/item/tank/proc/interaction_self(datum/act/op/A)
+/obj/item/tank/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if (!(src.air_contents))
@@ -294,7 +296,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 /// /obj/item/tank's window data.
 /obj/item/tank/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["tankPressure"] = round(air_contents.return_pressure() ? air_contents.return_pressure() : 0)
 	data["releasePressure"] = round(distribute_pressure ? distribute_pressure : 0)
 	data["defaultReleasePressure"] = round(TANK_DEFAULT_RELEASE_PRESSURE)
@@ -322,7 +324,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 	return data
 
-/obj/item/tank/proc/ui_act_pressure(datum/act/op/A, pressure_arg)
+/obj/item/tank/proc/ui_act_pressure(datum/act/op/A, pressure_arg) as num
 	var/mob/user = A.actor
 	var/pressure = pressure_arg
 	if(pressure == "reset")
@@ -340,13 +342,13 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 		set_distribute_pressure(clamp(round(pressure), 0, TANK_MAX_RELEASE_PRESSURE))
 	add_fingerprint(user)
 
-/obj/item/tank/proc/ui_act_toggle(datum/act/op/A)
+/obj/item/tank/proc/ui_act_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_valve(user)
 	. = TRUE
 	add_fingerprint(user)
 
-/obj/item/tank/proc/toggle_valve(mob/user)
+/obj/item/tank/proc/toggle_valve(mob/user) as null
 	if(istype(loc,/mob/living/carbon))
 		var/mob/living/carbon/location = loc
 		if(location.internal == src)
@@ -372,10 +374,10 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 			else
 				to_chat(user, span_warning("You need something to connect to \the [src]."))
 
-/obj/item/tank/remove_air(amount)
+/obj/item/tank/remove_air(amount as num)
 	return air_contents.remove(amount)
 
-/obj/item/tank/proc/remove_air_by_flag(flag, amount)
+/obj/item/tank/proc/remove_air_by_flag(flag as num, amount as num) as /datum/gas_mixture
 	return air_contents.remove_by_flag(flag, amount)
 
 /obj/item/tank/return_air()
@@ -387,7 +389,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	check_status()
 	return 1
 
-/obj/item/tank/proc/remove_air_volume(volume_to_return)
+/obj/item/tank/proc/remove_air_volume(volume_to_return as num) as /datum/gas_mixture
 	if(!air_contents)
 		return null
 
@@ -399,7 +401,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 	return remove_air(moles_needed)
 
-/obj/item/tank/proc/tank_step(datum/act/timer/A)
+/obj/item/tank/proc/tank_step(datum/act/timer/A) as null
 	if(!air_contents)
 		return
 	//Allow for reactions
@@ -424,7 +426,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 	if(gauge_icon && !isnull(last_gauge_pressure))
 		look.overlay("[gauge_icon][(last_gauge_pressure == -1) ? "overload" : last_gauge_pressure]")
 
-/obj/item/tank/proc/update_gauge()
+/obj/item/tank/proc/update_gauge() as null
 	var/gauge_pressure = 0
 	if(air_contents)
 		gauge_pressure = air_contents.return_pressure()
@@ -438,7 +440,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 	set_last_gauge_pressure(gauge_pressure)
 
-/obj/item/tank/proc/check_status()
+/obj/item/tank/proc/check_status() as num
 	//Handle exploding, leaking, and rupturing of the tank
 
 	if(!air_contents)
@@ -517,7 +519,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 				return
 			T.assume_air(air_contents)
 			play_sfx(src, SFX_WEAPONS_GUNSHOT_SHOTGUN)
-			visible_message("[icon2html(src,viewers(src))] " + span_danger("\The [src] flies apart!"), span_warning("You hear a bang!"), chat_type = MESSAGE_TYPE_WARNING)
+			visible_message("[icon2html(src,exterior_viewers(src))] " + span_danger("\The [src] flies apart!"), span_warning("You hear a bang!"), chat_type = MESSAGE_TYPE_WARNING)
 			T.hotspot_expose(air_contents.return_temperature(), 70, 1)
 
 			var/strength = 1+((pressure-material_leak_pressure)/material_fragment_scale)
@@ -559,7 +561,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 
 			T.assume_air(leaked_gas)
 			if(!leaking)
-				visible_message("[icon2html(src,viewers(src))] " + span_warning("\The [src] relief valve flips open with a hiss!"), "You hear hissing.")
+				visible_message("[icon2html(src,exterior_viewers(src))] " + span_warning("\The [src] relief valve flips open with a hiss!"), "You hear hissing.")
 				play_sfx(src, SFX_EFFECTS_SPRAY)
 				set_leaking(TRUE)
 				#ifdef FIREDBG
@@ -576,12 +578,12 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 				set_leaking(FALSE)
 
 /// Pressure and heat wear on the seal. Armour doesn't help a seal from the inside.
-/obj/item/tank/proc/tank_stress(amount)
+/obj/item/tank/proc/tank_stress(amount as num) as null
 	take_damage(amount, BRUTE, null, FALSE)
 
 /// A failed seal is a state, not a wreck: the tank keeps its gas until the next
 /// pressure check ruptures or vents it. Fire and acid still destroy it.
-/obj/item/tank/atom_destruction(damage_flag)
+/obj/item/tank/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	// A failed seal: pressure_watched() holds through seal_damaged (set by the integrity write).
@@ -599,7 +601,7 @@ MSG_DEF_SELF(tank/attaching, span_notice("You begin attaching the assembly to %T
 ///Onetankbombs (added as actual items)
 /////////////////////////////////
 
-/obj/item/tank/proc/onetankbomb(fill = 1)
+/obj/item/tank/proc/onetankbomb(fill = 1 as num) as null
 	var/phoron_amt = 4 + rand(4)
 	var/oxygen_amt = 6 + rand(8)
 
@@ -630,7 +632,7 @@ CAPABILITIES(/obj/item/tank/phoron/onetankbomb)
 /obj/item/tank/phoron/onetankbomb/var/bomb_fill = 1 as num
 
 /// Declared setup: assemble initial bomb, after its parents initialize.
-/obj/item/tank/phoron/onetankbomb/proc/assemble_initial_bomb()
+/obj/item/tank/phoron/onetankbomb/proc/assemble_initial_bomb() as null
 	onetankbomb(bomb_fill)
 
 CAPABILITIES(/obj/item/tank/oxygen/onetankbomb)
@@ -641,7 +643,7 @@ CAPABILITIES(/obj/item/tank/oxygen/onetankbomb)
 /obj/item/tank/oxygen/onetankbomb/var/bomb_fill = 1 as num
 
 /// Declared setup: assemble initial bomb, after its parents initialize.
-/obj/item/tank/oxygen/onetankbomb/proc/assemble_initial_bomb()
+/obj/item/tank/oxygen/onetankbomb/proc/assemble_initial_bomb() as null
 	onetankbomb(bomb_fill)
 
 /obj/item/tank/phoron/onetankbomb/full
@@ -674,7 +676,7 @@ CAPABILITIES(/obj/item/tankassemblyproxy)
 /obj/item/tankassemblyproxy/receive_signal()	//This is mainly called by the sensor through sense() to the holder, and from the holder to here.
 	tank.ignite()	//boom (or not boom if you made shijwtty mix)
 
-/obj/item/tank/proc/assemble_bomb(W,user)	//Bomb assembly proc. This turns assembly+tank into a bomb
+/obj/item/tank/proc/assemble_bomb(W /*: /obj/item */,user /*: /mob */) as null	//Bomb assembly proc. This turns assembly+tank into a bomb
 	var/obj/item/assembly_holder/S = W
 	var/mob/M = user
 	if(!S.secured)										//Check if the assembly is secured
@@ -692,7 +694,7 @@ CAPABILITIES(/obj/item/tankassemblyproxy)
 
 	return
 
-/obj/item/tank/proc/ignite()	//This happens when a bomb is told to explode
+/obj/item/tank/proc/ignite() as null	//This happens when a bomb is told to explode
 
 	var/obj/item/assembly_holder/assy = proxyassembly?.assembly
 	var/ign = assy.a_right
@@ -711,7 +713,7 @@ CAPABILITIES(/obj/item/tankassemblyproxy)
 
 	heat_add(air_contents, 15000, HEAT_SOURCE_OTHER)
 
-/obj/item/tankassemblyproxy/HasProximity(turf/T, WF, old_loc)
+/obj/item/tankassemblyproxy/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -720,7 +722,7 @@ CAPABILITIES(/obj/item/tankassemblyproxy)
 		return
 	assembly?.HasProximity(T, WF, old_loc)
 
-/obj/item/tankassemblyproxy/Moved(old_loc, direction, forced)
+/obj/item/tankassemblyproxy/Moved(old_loc /*: /atom */, direction as num, forced as num)
 	if(isturf(old_loc))
 		unsense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity), center = old_loc)
 	if(isturf(loc))

@@ -1,13 +1,13 @@
 /// It starts with the default software installed (derives(), once at init; its CAPABILITIES in pai.dm).
-/mob/living/silicon/pai/proc/default_software(target)
+/mob/living/silicon/pai/proc/default_software(target) as /list /*returns: list(text = num)*/
 	. = list()
 	for(var/id in GLOB.default_pai_software)
 		.[id] = TRUE
 
-/mob/living/silicon/pai/proc/paiInterface()
+/mob/living/silicon/pai/proc/paiInterface() as null
 	tgui_interact(src)
 
-/mob/living/silicon/pai/proc/paiInterface_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/paiInterface_op(datum/act/op/A) as null
 	paiInterface()
 
 /mob/living/silicon/pai/ui_data(datum/act/eval/A)
@@ -37,7 +37,7 @@
 	// Emotions
 	var/list/emotions = list()
 	for(var/name in GLOB.pai_emotions)
-		var/list/emote = list(
+		var/list/emote /*: list(text = num|text) */ = list(
 			"displayText" = name,
 			"value" = GLOB.pai_emotions[name]
 		)
@@ -48,7 +48,7 @@
 
 	return data
 
-/mob/living/silicon/pai/proc/ui_act_software(datum/act/op/A, software_id)
+/mob/living/silicon/pai/proc/ui_act_software(datum/act/op/A, software_id) as num
 	var/soft = software_id
 	var/datum/pai_software/S = software[soft] ? GLOB.pai_software_by_key[soft] : null
 	if(!S)
@@ -59,7 +59,7 @@
 		S.tgui_interact(src, parent_ui = SStgui.get_open_ui(src, src))
 	return TRUE
 
-/mob/living/silicon/pai/proc/ui_act_purchase(datum/act/op/A, purchase)
+/mob/living/silicon/pai/proc/ui_act_purchase(datum/act/op/A, purchase) as num
 	var/soft = purchase
 	var/datum/pai_software/S = GLOB.pai_software_by_key[soft]
 	if(S && (ram >= S.ram_cost))
@@ -67,7 +67,7 @@
 		set_software_at(S.id, TRUE)
 	return TRUE
 
-/mob/living/silicon/pai/proc/ui_act_image(datum/act/op/A, image)
+/mob/living/silicon/pai/proc/ui_act_image(datum/act/op/A, image) as num
 	var/img = image
 	if(1 <= img && img <= length(GLOB.pai_emotions))
 		card.setEmotion(img)

@@ -10,8 +10,8 @@
 	industrial_use = REFINERYEXPORT_REASON_RAW
 	coolant_modifier = 0.15
 
-/datum/reagent/chlorine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/chlorine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_CORROSIVE, 1*REM, source = src)
 
-/datum/reagent/chlorine/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/chlorine/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_CORROSIVE, 1*REM, source = src)

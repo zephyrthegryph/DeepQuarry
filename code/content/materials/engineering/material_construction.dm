@@ -3,7 +3,7 @@
 /// declare a template and a total on their type and store per instance only the
 /// roles whose material differs from the template default.
 
-/proc/material_slot_choice_valid(list/spec, material_id)
+/proc/material_slot_choice_valid(list/spec, material_id) as num
 	if(!islist(spec))
 		return FALSE
 	if(!material_id)
@@ -14,11 +14,11 @@
 	return TRUE
 
 /// TGUI rows for a blueprint's configurable roles.
-/proc/material_slots_tgui(datum/material_template/template, total)
+/proc/material_slots_tgui(datum/material_template/template, total as num) as /list /*returns: list(list(text = null|num|text))*/
 	var/list/out = list()
 	if(!template)
 		return out
-	var/list/amounts = template.role_amounts(total)
+	var/list/amounts /*: list(text = num) */ = template.role_amounts(total)
 	for(var/role in template.roles)
 		var/list/spec = template.roles[role]
 		out += list(list(
@@ -35,37 +35,38 @@
 	/// Blueprint of this object's composition (a /datum/material_template path).
 	/// Declared per type; an instance only changes it when it is rebuilt to a
 	/// different blueprint (a lathe or crafting recipe).
-	var/material_template // ALLOW(base_vars): the type default that about 460 type bodies set (material_template =, MATERIAL_BULK()); DM can only assign a type var an ancestor declares, and designs and recipes read it with initial() on a type path
+	var/material_template /* ALLOW(base_vars): the type default that about 460 type bodies set (material_template =, MATERIAL_BULK()); DM can only assign a type var an ancestor declares, and designs and recipes read it with initial() on a type path */ //: path /datum/material_template|null
 	/// Total material units in this object; the template splits it between roles.
 	var/material_total = 0 as num // ALLOW(base_vars): the type default beside material_template, set in the same type bodies and read with initial() by designs and recipes
 	/// Material of the single-role bulk template (MATERIAL_BULK).
-	var/material_bulk_material // ALLOW(base_vars): set by MATERIAL_BULK() in the same type bodies as material_template and read with initial() by type_material_totals()
+	var/material_bulk_material /* ALLOW(base_vars): set by MATERIAL_BULK() in the same type bodies as material_template and read with initial() by type_material_totals() */ //: text|null
 	// The roles that differ from the template default are this object's /datum/material_build overrides
 	// (material_state.dm): interned and shared, written through set_construction_material() only.
 
 /// Stores `overrides` (a list, or null for none) as O's interned role overrides. An object that has no
 /// build record and no overrides to store keeps none.
-/proc/material_overrides_set(obj/O, list/overrides)
-	var/list/interned = material_overrides_intern(overrides)
+/proc/material_overrides_set(obj/O, list/overrides) as null
+	var/list/interned /*: list(text = text) */ = material_overrides_intern(overrides)
 	if(interned || material_build_of(O))
 		material_build(O).overrides = interned
 
 /// Interned override lists keyed by their contents. Thousands of pipes, cables and
 /// machines carry identical overrides, so they share one list. Shared lists are read-only.
-/proc/material_overrides_intern(list/overrides)
-	var/static/list/interned = list()
+/proc/material_overrides_intern(list/overrides /*: list(text = text) */) as /list /*returns: list(text = text)*/
+	var/static/list/interned /*: list(text = list(text = text)) */ = list()
 	if(!length(overrides))
 		return null
 	var/key = ""
 	for(var/role in overrides)
 		key += "[role]=[overrides[role]];"
-	. = interned[key]
-	if(!.)
-		. = overrides.Copy()
-		interned[key] = .
+	var/list/shared /*: list(text = text) */ = interned[key]
+	if(!shared)
+		shared = overrides.Copy()
+		interned[key] = shared
+	return shared
 
 /// Override hook for MATERIAL_MIX; returns this type's declared mix template.
-/obj/proc/declared_material_mix()
+/obj/proc/declared_material_mix() as /datum/material_template/mix
 	return null
 
 /// This object's blueprint singleton, or null if it has no material composition.
@@ -77,14 +78,14 @@
 	return material_template_singleton(material_template)
 
 /// Total material units, split between the template's roles.
-/obj/proc/get_material_total()
+/obj/proc/get_material_total() as num
 	if(material_template == /datum/material_template/mix)
 		var/datum/material_template/mix/mix = declared_material_mix()
 		return mix?.total || 0
 	return material_total
 
 /// Material id filling `role`: this object's override, else the template default.
-/obj/proc/material_id_for_role(role)
+/obj/proc/material_id_for_role(role as text) as text
 	var/material_id = material_build_view(src).overrides?[role]
 	if(material_id)
 		return material_id
@@ -93,7 +94,7 @@
 	var/datum/material_template/template = get_material_template()
 	return template?.default_material(role)
 
-/obj/proc/material_for_role(role) as /datum/material
+/obj/proc/material_for_role(role as text) as /datum/material
 	var/datum/material_template/template = get_material_template()
 	if(!template || !(role in template.roles))
 		return null
@@ -101,36 +102,36 @@
 	return material_id ? get_material_by_name(material_id) : null
 
 /// The roles of this object's blueprint, in order. Read-only.
-/obj/proc/material_roles() as /list
+/obj/proc/material_roles() as /list /*returns: list(text = list(text = json|path))*/
 	var/datum/material_template/template = get_material_template()
 	return template?.roles
 
 /// Material units in one role: the template's fraction of this object's total.
-/obj/proc/role_amount(role)
+/obj/proc/role_amount(role) as num
 	var/datum/material_template/template = get_material_template()
 	return template ? template.role_amount(role, get_material_total()) : 0
 
 /// Material id -> units, summed over roles. Derived on demand; the caller owns the list.
-/obj/proc/material_totals() as /list
+/obj/proc/material_totals() as /list /*returns: list(text = num)*/
 	. = list()
 	var/datum/material_template/template = get_material_template()
 	if(!template)
 		return .
-	var/list/amounts = template.role_amounts(get_material_total())
+	var/list/amounts /*: list(text = num) */ = template.role_amounts(get_material_total())
 	for(var/role in amounts)
 		var/material_id = material_id_for_role(role)
 		if(material_id && amounts[role])
 			.[material_id] = (.[material_id] || 0) + amounts[role]
 
 /// Whether this object has functional construction roles (not just plain bulk material).
-/obj/proc/has_functional_construction()
+/obj/proc/has_functional_construction() as num
 	var/datum/material_template/template = get_material_template()
 	return template && !template.bulk && length(template.roles)
 
 /// The only supported way to change one functional part after construction.
 /// Copy-on-write: the object's interned overrides are replaced, never edited.
-/obj/proc/set_construction_material(role, material_id)
-	var/list/stored = material_build_view(src).overrides
+/obj/proc/set_construction_material(role as text, material_id as text) as null
+	var/list/stored /*: list(text = text) */ = material_build_view(src).overrides
 	var/list/overrides = stored ? stored.Copy() : list()
 	var/datum/material_template/template = get_material_template()
 	var/default_id
@@ -145,7 +146,7 @@
 	material_overrides_set(src, overrides)
 
 /// Rebuild this object to another blueprint: template, total and chosen materials.
-/obj/proc/set_material_blueprint(template_path, total, list/materials_by_role)
+/obj/proc/set_material_blueprint(template_path /*: path */, total as num, list/materials_by_role /*: list(text = text) */) as null
 	set_material_template(template_path)
 	set_material_total(total)
 	var/datum/material_template/template = get_material_template()
@@ -157,14 +158,14 @@
 	material_overrides_set(src, overrides)
 
 /// Make this object of one plain material, or of nothing with a null material.
-/obj/proc/set_bulk_material(material_id, total)
+/obj/proc/set_bulk_material(material_id as text, total as num) as null
 	set_material_template(material_id ? /datum/material_template/bulk : null)
 	set_material_bulk_material(material_id)
 	set_material_total(material_id ? total : 0)
 	material_overrides_set(src, null)
 
 /// The roles that name an object's primary material, in the order they are looked at (primary_construction_material()).
-GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIAL_ROLE_CONDUCTOR, MATERIAL_ROLE_STRUCTURE, MATERIAL_ROLE_FRAME, MATERIAL_ROLE_EMITTER, MATERIAL_ROLE_FABRIC, MATERIAL_ROLE_BODY, MATERIAL_ROLE_JACKET))
+GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIAL_ROLE_CONDUCTOR, MATERIAL_ROLE_STRUCTURE, MATERIAL_ROLE_FRAME, MATERIAL_ROLE_EMITTER, MATERIAL_ROLE_FABRIC, MATERIAL_ROLE_BODY, MATERIAL_ROLE_JACKET)) //: list(text)
 
 /obj/proc/primary_construction_material() as /datum/material
 	for(var/role in GLOB.primary_construction_roles)
@@ -174,9 +175,9 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 	return null
 
 /// Build to a blueprint with the user's material choices (lathes, crafting, tests).
-/obj/proc/apply_material_construction(list/materials_by_role, template_path, total, customized = TRUE)
+/obj/proc/apply_material_construction(list/materials_by_role /*: list(text = text) */, template_path /*: path */, total as num, customized = TRUE as num) as num
 	var/datum/material_template/template = material_template_singleton(template_path)
-	var/list/resolved = template?.resolve(materials_by_role)
+	var/list/resolved /*: list(text = text) */ = template?.resolve(materials_by_role)
 	if(!length(resolved))
 		return FALSE
 	material_assembly(src).custom = customized
@@ -190,7 +191,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 /// Preserve the complete functional assembly when an item becomes an installed
 /// object (or is taken apart again).  Copying only the visually dominant
 /// material silently discarded liners, insulation, contacts, and similar parts.
-/obj/proc/copy_material_construction_from(obj/source)
+/obj/proc/copy_material_construction_from(obj/source) as num
 	if(!source)
 		return FALSE
 	if(source.material_template == /datum/material_template/mix)
@@ -229,8 +230,8 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 			service.add_heat(heat_store_energy(source_service.heat_store) - heat_store_energy(service.heat_store), HEAT_SOURCE_MATERIAL)
 	return has_functional_construction()
 
-/obj/proc/construction_summary()
-	var/list/summary = list()
+/obj/proc/construction_summary() as /list /*returns: list(text)*/
+	var/list/summary /*: list(text) */ = list()
 	if(!has_functional_construction())
 		return summary
 	for(var/role in material_roles())
@@ -241,11 +242,11 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 
 /// Role-aware constitutive APIs. Systems consume the part that physically
 /// performs the job instead of averaging an item into one magic material.
-/obj/proc/construction_electrical_resistance(length_m, area_mm2, temperature, current_density = 0)
+/obj/proc/construction_electrical_resistance(length_m as num, area_mm2 as num, temperature as num, current_density = 0 as num) as num
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR) || primary_construction_material()
 	return conductor ? conductor.electrical_resistance(length_m, area_mm2, temperature, current_density) : null
 
-/obj/proc/construction_thermal_conductance(area_m2, thickness_m, temperature)
+/obj/proc/construction_thermal_conductance(area_m2 as num, thickness_m as num, temperature as num) as num
 	var/datum/material/thermal = material_for_role(MATERIAL_ROLE_THERMAL) || material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()
 	var/conductance = thermal ? thermal.thermal_conductance(area_m2, thickness_m, temperature) : null
 	if(!isnull(conductance) && thermal?.trait(MT_THERMAL_SWITCH))
@@ -257,11 +258,11 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 		conductance = 1 / (1 / conductance + 1 / insulation_conductance)
 	return conductance
 
-/obj/proc/construction_pressure_limit(radius_mm, wall_thickness_mm, temperature)
+/obj/proc/construction_pressure_limit(radius_mm as num, wall_thickness_mm as num, temperature as num) as num
 	var/datum/material/structure = material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()
 	return structure ? structure.pressure_limit(radius_mm, wall_thickness_mm, temperature) : null
 
-/obj/proc/construction_radiation_transmission(thickness_mm)
+/obj/proc/construction_radiation_transmission(thickness_mm as num) as num
 	var/datum/material/jacket = material_for_role(MATERIAL_ROLE_JACKET) || material_for_role(MATERIAL_ROLE_STRUCTURE) || primary_construction_material()
 	return jacket ? jacket.radiation_transmission(thickness_mm) : 1
 
@@ -276,22 +277,22 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 // item's build record (material_build_view(item).mix).
 
 /obj/item/material_totals()
-	var/list/mix = material_build_view(src).mix
+	var/list/mix /*: list(text = num) */ = material_build_view(src).mix
 	if(mix)
 		return mix.Copy()
 	return ..()
 
 /// Replace this item's composition with an arbitrary mix (material id -> units).
 /// Takes ownership of the list; an empty or null mix means made of nothing.
-/obj/item/proc/set_material_mix(list/mix)
+/obj/item/proc/set_material_mix(list/mix /*: list(text = num) */) as null
 	set_material_template(null)
 	material_overrides_set(src, null)
-	var/list/stored = length(mix) ? mix : null
+	var/list/stored /*: list(text = num) */ = length(mix) ? mix : null
 	if(stored || material_build_of(src))
 		material_build(src).mix = stored
 
 /// Add units of materials to this item's mix, starting from its current composition.
-/obj/item/proc/add_materials(list/added)
+/obj/item/proc/add_materials(list/added /*: list(text = num) */) as null
 	var/datum/material_build/build = material_build(src)
 	if(!build.mix)
 		build.mix = material_totals()
@@ -299,7 +300,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 		build.mix[material_id] = (build.mix[material_id] || 0) + added[material_id]
 
 /// Scale every amount in this item's composition (lathe efficiency).
-/obj/item/proc/scale_materials(factor)
+/obj/item/proc/scale_materials(factor as num) as null
 	if(material_build_view(src).mix || material_template == /datum/material_template/mix)
 		var/list/scaled = material_totals()
 		for(var/material_id in scaled)
@@ -310,8 +311,8 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 
 /// A type's material totals (material id -> units) from its declared blueprint,
 /// read without an instance. Null if the type has no composition.
-/proc/type_material_totals(path) as /list
-	var/obj/declared = path
+/proc/type_material_totals(path /*: path */) as /list /*returns: list(text = num)*/
+	var/obj/declared /*: path /obj */ = path
 	var/template_path = initial(declared.material_template)
 	if(!template_path)
 		return null
@@ -327,7 +328,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 	if(!template)
 		return null
 	. = list()
-	var/list/amounts = template.role_amounts(total)
+	var/list/amounts /*: list(text = num) */ = template.role_amounts(total)
 	for(var/role in amounts)
 		var/material_id
 		if(role == MATERIAL_ROLE_BULK && template_path == /datum/material_template/bulk)
@@ -339,7 +340,7 @@ GLOBAL_LIST_INIT(primary_construction_roles, list(MATERIAL_ROLE_WORKING, MATERIA
 
 /// Make this item of `amount` units of one material (a stack recipe's product). A
 /// functional blueprint keeps its parts and takes the new total.
-/obj/item/proc/set_single_material(material_id, amount)
+/obj/item/proc/set_single_material(material_id as text, amount as num) as null
 	var/datum/material_build/build = material_build_of(src)
 	if(build)
 		build.mix = null

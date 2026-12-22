@@ -3,7 +3,7 @@
 // vg_world_run_steps(), restores the cells, then asserts.
 
 /// Makes `T` an isolated solid cell (no air coupling) at `temperature`.
-/proc/heat_test_solid(turf/T, capacity, conductivity, temperature, emissivity = THERMAL_EMISSIVITY_DEFAULT)
+/proc/heat_test_solid(turf/T, capacity as num, conductivity as num, temperature as num, emissivity = THERMAL_EMISSIVITY_DEFAULT as num) as null
 	vg_heat_set_turf(T, HEAT_CELL_SOLID, capacity, conductivity, emissivity, temperature, FALSE)
 	heat_set_solid(T, temperature)
 
@@ -17,7 +17,7 @@
 /// the match — and so the pass/fail outcome — depend on unit test run order.
 /// A per-run "already handed out" set keeps every test's pair disjoint from
 /// every other test's, regardless of order.
-/proc/heat_test_turf()
+/proc/heat_test_turf() as /turf/simulated/floor
 	var/static/list/handed_out = list()
 	GLOB.current_test?.capture_ambient() // the floor handed out is a shared world floor: the put-back covers it
 	// The first pass keeps to rooms the map does not regulate (their thermostats and vents drift while world time passes); the second takes what is left.
@@ -44,14 +44,14 @@
 				return T
 
 /// Whether `T` holds roughly a standard cell of air near room temperature.
-/proc/heat_test_room_air(turf/simulated/floor/T)
+/proc/heat_test_room_air(turf/simulated/floor/T) as num
 	var/datum/gas_mixture/air = T.turf_air()
 	if(!air)
 		return FALSE
 	return air.total_moles() > MOLES_CELLSTANDARD * 0.5 && abs(air.return_temperature() - T20C) < 10
 
 /// Gives `T` its own heat cell back, at room temperature.
-/proc/heat_test_restore(turf/T)
+/proc/heat_test_restore(turf/T) as null
 	T.update_heat_cell()
 	heat_set_solid(T, T20C)
 
@@ -218,7 +218,7 @@
 	I.drop_heat_body()
 
 /// Makes a heat test turf an ordinary floor cell again.
-/proc/heat_test_unplanet(turf/simulated/floor/T)
+/proc/heat_test_unplanet(turf/simulated/floor/T) as null
 	T.planetary_atmos = FALSE
 	T.update_air_ref(0)
 	heat_test_restore(T)

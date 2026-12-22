@@ -65,13 +65,14 @@ CAPABILITIES(/obj/effect/decal/remains)
 	op("crumble_remains", hand(), stance(I_HURT), then(PROC_REF(interaction_crumble_remains)))
 
 /// Old attack_hand: harm intent crumbles the remains away.
-/obj/effect/decal/remains/proc/interaction_crumble_remains(datum/act/op/A)
+/obj/effect/decal/remains/proc/interaction_crumble_remains(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(loc?.release_refusal(src, user))
 		return TRUE
 	to_chat(user, span_notice("[src] [crumble_message]."))
-	var/turf/simulated/floor/F = get_turf(src)
-	if(istype(F))
+	var/turf/base_turf = get_turf(src)
+	if(istype(base_turf, /turf/simulated/floor))
+		var/turf/simulated/floor/F = base_turf
 		var/atom/movable/debris = new crumble_into(F)
 		// A floor transform has no holder slot to inherit. Contained remains
 		// still leave debris on the floor when destroyed.

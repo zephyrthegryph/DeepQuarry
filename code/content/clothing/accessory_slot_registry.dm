@@ -29,7 +29,7 @@
 	/// Human-readable label for debugging.
 	var/label = "modifier" as text
 	/// Armour adjustment: armour key -> points added while applied. Null = no armour change.
-	var/list/armor_delta
+	var/list/armor_delta //: list(text = num)
 	/// Slowdown delta (positive = slower).
 	var/slowdown_delta = 0 as num
 	/// Force delta (melee damage).
@@ -42,7 +42,7 @@
 CAPABILITIES(/datum/accessory_stat_modifier)
 	ref_one(nameof(target), /obj/item/clothing)
 
-/datum/accessory_stat_modifier/New(obj/item/clothing/new_target, label_str)
+/datum/accessory_stat_modifier/New(obj/item/clothing/new_target, label_str as text)
 	rel_set(src, nameof(target), new_target)
 	if(label_str)
 		label = label_str
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/accessory_stat_modifier)
  *
  * Applies the modifier deltas to clothing.  Called by register_modifier().
  */
-/datum/accessory_stat_modifier/proc/apply(obj/item/clothing/clothing)
+/datum/accessory_stat_modifier/proc/apply(obj/item/clothing/clothing) as null
 	if(!istype(clothing))
 		return
 	clothing.set_force(combat_of(clothing).force + (force_delta))
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/accessory_stat_modifier)
  *
  * Reverts the modifier deltas from clothing.  Called by remove_modifiers().
  */
-/datum/accessory_stat_modifier/proc/revert(obj/item/clothing/clothing)
+/datum/accessory_stat_modifier/proc/revert(obj/item/clothing/clothing) as null
 	if(!istype(clothing))
 		return
 	clothing.set_force(combat_of(clothing).force - (force_delta))
@@ -77,10 +77,10 @@ CAPABILITIES(/datum/accessory_stat_modifier)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/accessory_slot_registry)
 /datum/accessory_slot_registry
 	/// Assoc list of slot_flag (number) → display name (string).
-	var/list/slot_names = list()
+	var/list/slot_names = list() //: list(text = text)
 	/// Owned flat list of every applied /datum/accessory_stat_modifier. Each one carries its
 	/// registry_key ("[accessory]:[clothing]" ref strings) so remove_modifiers() can find its set.
-	var/list/active_modifiers
+	var/list/active_modifiers //: list(/datum/accessory_stat_modifier)
 
 CAPABILITIES(/datum/accessory_slot_registry)
 	owns_many(nameof(active_modifiers))
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * Registers a slot constant with a display name.  Safe to call multiple times
  * for the same flag — subsequent calls update the name.
  */
-/datum/accessory_slot_registry/proc/register_slot(slot_flag, slot_name)
+/datum/accessory_slot_registry/proc/register_slot(slot_flag as num, slot_name as text) as null
 	slot_names["[slot_flag]"] = slot_name
 
 /*
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  *
  * Returns the display name for slot_flag, or "unknown slot" if not registered.
  */
-/datum/accessory_slot_registry/proc/get_slot_name(slot_flag)
+/datum/accessory_slot_registry/proc/get_slot_name(slot_flag) as text
 	return slot_names["[slot_flag]"] || "unknown slot"
 
 /*
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * Returns the valid_accessory_slots bitfield for clothing.
  * Returns 0 for non-clothing or clothing with null valid_accessory_slots.
  */
-/datum/accessory_slot_registry/proc/get_valid_slots(obj/item/clothing/clothing)
+/datum/accessory_slot_registry/proc/get_valid_slots(obj/item/clothing/clothing) as num
 	if(!istype(clothing))
 		return 0
 	return clothing.valid_accessory_slots || 0
@@ -120,7 +120,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * attached accessory.  Equivalent to isnull(clothing.accessory_refusal()) without
  * needing a concrete accessory object.
  */
-/datum/accessory_slot_registry/proc/has_free_slot(obj/item/clothing/clothing, flags)
+/datum/accessory_slot_registry/proc/has_free_slot(obj/item/clothing/clothing, flags as num) as num
 	if(!istype(clothing) || !flags)
 		return FALSE
 
@@ -145,7 +145,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * Registers and immediately applies modifier on behalf of accessory.
  * The registry owns the modifier datum and reverts it on remove_modifiers().
  */
-/datum/accessory_slot_registry/proc/register_modifier(obj/item/clothing/accessory/accessory, obj/item/clothing/clothing, datum/accessory_stat_modifier/modifier)
+/datum/accessory_slot_registry/proc/register_modifier(obj/item/clothing/accessory/accessory, obj/item/clothing/clothing, datum/accessory_stat_modifier/modifier) as null
 	if(!istype(accessory) || !istype(clothing) || !istype(modifier))
 		return
 
@@ -162,7 +162,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
  * Reverts and deletes all modifiers previously registered by accessory on clothing.
  * Called from /obj/item/clothing/accessory/on_removed().
  */
-/datum/accessory_slot_registry/proc/remove_modifiers(obj/item/clothing/accessory/accessory, obj/item/clothing/clothing)
+/datum/accessory_slot_registry/proc/remove_modifiers(obj/item/clothing/accessory/accessory, obj/item/clothing/clothing) as null
 	if(!length(active_modifiers))
 		return
 
@@ -174,7 +174,7 @@ CAPABILITIES(/datum/accessory_slot_registry)
 		rel_remove(src, nameof(active_modifiers), mod)
 
 // remaining stat modifiers are reverted.
-/datum/accessory_slot_registry/on_destroy(force)
+/datum/accessory_slot_registry/on_destroy(force as num)
 	// Revert all remaining modifiers to leave the world consistent.
 	// The modifiers themselves are owned and disposed of by the framework in phase 4.
 	for(var/datum/accessory_stat_modifier/mod as anything in active_modifiers)

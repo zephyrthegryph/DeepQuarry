@@ -1,4 +1,4 @@
-/client/proc/vv_get_class(var_name, var_value)
+/client/proc/vv_get_class(var_name as text, var_value as text) as text
 	if(isnull(var_value))
 		. = VV_NULL
 

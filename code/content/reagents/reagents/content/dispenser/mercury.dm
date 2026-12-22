@@ -12,7 +12,7 @@
 /datum/reagent/mercury
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/mercury/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/mercury/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.canmove && !M.restrained() && istype(M.loc, /turf/space))
 		step(M, pick(GLOB.cardinal))
 	if(prob(5))

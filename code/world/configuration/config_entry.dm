@@ -3,15 +3,15 @@
 	var/name as text|null
 	/// The configured value for this entry. This shouldn't be initialized in code, instead set default
 	/// A config entry's value is the number, text, flag or list its subtype parses; the default is the same kind.
-	var/config_entry_value //: any
+	var/config_entry_value //: json|path|list(path = text|num)|null
 	/// Read-only default value for this config entry, used for resetting value to defaults when necessary. This is what config_entry_value is initially set to
-	var/default
+	var/default //: json|path|list(path = text|num)|null
 	/// The file which this was loaded from, if any
-	var/resident_file
+	var/resident_file as text|null
 	/// Set to TRUE if the default has been overridden by a config entry
 	var/modified = FALSE as num
 	/// The config name of a configuration type that depricates this, if it exists
-	var/deprecated_by
+	var/deprecated_by //: path|null
 	/// The /datum/config_entry type that supercedes this one
 	var/protection = NONE as num
 	/// Do not instantiate if type matches this
@@ -38,7 +38,7 @@
 /**
  * Returns the value of the configuration datum to its default, used for resetting a config value. Note this also sets the protection back to default.
  */
-/datum/config_entry/proc/reset_to_default()
+/datum/config_entry/proc/reset_to_default() as null
 	if ((protection & CONFIG_ENTRY_LOCKED) && IsAdminAdvancedProcCall())
 		log_admin("[key_name(GLOB.AdminProcCaller)] attempted to reset locked config entry [type] to its default")
 		return
@@ -51,13 +51,13 @@
 	resident_file = null
 	modified = FALSE
 
-/datum/config_entry/can_vv_get(var_name)
+/datum/config_entry/can_vv_get(var_name as text)
 	. = ..()
 	if(var_name == NAMEOF(src, config_entry_value) || var_name == NAMEOF(src, default))
 		. &= !(protection & CONFIG_ENTRY_HIDDEN)
 
-/datum/config_entry/vv_edit_var(var_name, var_value)
-	var/static/list/banned_edits = list(NAMEOF_STATIC(src, name), NAMEOF_STATIC(src, vv_VAS), NAMEOF_STATIC(src, default), NAMEOF_STATIC(src, resident_file), NAMEOF_STATIC(src, protection), NAMEOF_STATIC(src, config_abstract_type), NAMEOF_STATIC(src, modified), NAMEOF_STATIC(src, dupes_allowed))
+/datum/config_entry/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
+	var/static/list/banned_edits /*: list(text) */ = list(NAMEOF_STATIC(src, name), NAMEOF_STATIC(src, vv_VAS), NAMEOF_STATIC(src, default), NAMEOF_STATIC(src, resident_file), NAMEOF_STATIC(src, protection), NAMEOF_STATIC(src, config_abstract_type), NAMEOF_STATIC(src, modified), NAMEOF_STATIC(src, dupes_allowed))
 	if(var_name == NAMEOF(src, config_entry_value))
 		if(protection & CONFIG_ENTRY_LOCKED)
 			return FALSE
@@ -72,19 +72,19 @@
 		return FALSE
 	return ..()
 
-/datum/config_entry/proc/VASProcCallGuard(str_val)
+/datum/config_entry/proc/VASProcCallGuard(str_val as text) as num
 	. = !((protection & CONFIG_ENTRY_LOCKED) && IsAdminAdvancedProcCall())
 	if(!.)
 		log_admin("[key_name(GLOB.AdminProcCaller)] attempted to set locked config entry [type] to '[str_val]'")
 
-/datum/config_entry/proc/ValidateAndSet(str_val)
+/datum/config_entry/proc/ValidateAndSet(str_val as text) as num|text
 	VASProcCallGuard(str_val)
 	CRASH("Invalid config entry type!")
 
-/datum/config_entry/proc/ValidateListEntry(key_name, key_value) as num
+/datum/config_entry/proc/ValidateListEntry(key_name as text, key_value) as num
 	return TRUE
 
-/datum/config_entry/proc/DeprecationUpdate(value)
+/datum/config_entry/proc/DeprecationUpdate(value as text) as null
 	return
 
 /datum/config_entry/string
@@ -94,10 +94,10 @@
 	/// whether the string will be lowercased on ValidateAndSet or not.
 	var/lowercase = FALSE as num
 
-/datum/config_entry/string/vv_edit_var(var_name, var_value)
+/datum/config_entry/string/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return var_name != NAMEOF(src, auto_trim) && ..()
 
-/datum/config_entry/string/ValidateAndSet(str_val)
+/datum/config_entry/string/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 	config_entry_value = auto_trim ? trim(str_val) : str_val
@@ -112,7 +112,7 @@
 	var/max_val = INFINITY as num
 	var/min_val = -INFINITY as num
 
-/datum/config_entry/number/ValidateAndSet(str_val)
+/datum/config_entry/number/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 	var/temp = text2num(trim(str_val))
@@ -123,15 +123,15 @@
 		return TRUE
 	return FALSE
 
-/datum/config_entry/number/vv_edit_var(var_name, var_value)
-	var/static/list/banned_edits = list(NAMEOF_STATIC(src, max_val), NAMEOF_STATIC(src, min_val), NAMEOF_STATIC(src, integer))
+/datum/config_entry/number/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
+	var/static/list/banned_edits /*: list(text) */ = list(NAMEOF_STATIC(src, max_val), NAMEOF_STATIC(src, min_val), NAMEOF_STATIC(src, integer))
 	return !(var_name in banned_edits) && ..()
 
 /datum/config_entry/flag
 	default = FALSE
 	config_abstract_type = /datum/config_entry/flag
 
-/datum/config_entry/flag/ValidateAndSet(str_val)
+/datum/config_entry/flag/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 	config_entry_value = text2num(trim(str_val)) != 0
@@ -145,7 +145,7 @@
 	/// whether the string elements will be lowercased on ValidateAndSet or not.
 	var/lowercase = FALSE as num
 
-/datum/config_entry/str_list/ValidateAndSet(str_val)
+/datum/config_entry/str_list/ValidateAndSet(str_val as text)
 	if (!VASProcCallGuard(str_val))
 		return FALSE
 	str_val = trim(str_val)
@@ -157,12 +157,12 @@
 	config_abstract_type = /datum/config_entry/number_list
 	default = list()
 
-/datum/config_entry/number_list/ValidateAndSet(str_val)
+/datum/config_entry/number_list/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 	str_val = trim(str_val)
-	var/list/new_list = list()
-	var/list/values = splittext(str_val," ")
+	var/list/new_list /*: list(num) */ = list()
+	var/list/values /*: list(text) */ = splittext(str_val," ")
 	for(var/I in values)
 		var/temp = text2num(I)
 		if(isnull(temp))
@@ -189,13 +189,13 @@
 	if(isnull(key_mode) || isnull(value_mode))
 		CRASH("Keyed list of type [type] created with null key or value mode!")
 
-/datum/config_entry/keyed_list/ValidateAndSet(str_val)
+/datum/config_entry/keyed_list/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 
 	str_val = trim(str_val)
 
-	var/list/new_entry = parse_key_and_value(str_val)
+	var/list/new_entry /*: list(text = null|num|path|text) */ = parse_key_and_value(str_val)
 
 	var/new_key = new_entry["config_key"]
 	var/new_value = new_entry["config_value"]
@@ -205,13 +205,13 @@
 		return TRUE
 	return FALSE
 
-/datum/config_entry/keyed_list/proc/parse_key_and_value(option_string)
+/datum/config_entry/keyed_list/proc/parse_key_and_value(option_string as text) as /list /*returns: list(text = null|num|path|text)*/
 	// Blank or null option string? Bad mojo!
 	if(!option_string)
 		log_config("ERROR: Keyed list config tried to parse with no key or value data.")
 		return null
 
-	var/list/config_entry_words = splittext(option_string, splitter)
+	var/list/config_entry_words /*: list(text) */ = splittext(option_string, splitter)
 	var/config_value
 	var/config_key
 	var/is_ambiguous = FALSE
@@ -262,7 +262,7 @@
 	return list("config_key" = config_key, "config_value" = config_value)
 
 /// Takes a given config key and validates it. If successful, returns the formatted key. If unsuccessful, returns null.
-/datum/config_entry/keyed_list/proc/validate_config_key(key)
+/datum/config_entry/keyed_list/proc/validate_config_key(key /*: path|text */) /*returns: param(key)|path*/
 	switch(key_mode)
 		if(KEY_MODE_TEXT)
 			return key
@@ -278,7 +278,7 @@
 			return key_path
 
 /// Takes a given config value and validates it. If successful, returns the formatted key. If unsuccessful, returns null.
-/datum/config_entry/keyed_list/proc/validate_config_value(value)
+/datum/config_entry/keyed_list/proc/validate_config_value(value) /*returns: param(value)|num*/
 	switch(value_mode)
 		if(VALUE_MODE_FLAG)
 			return value
@@ -295,5 +295,5 @@
 		if(VALUE_MODE_TEXT)
 			return value
 
-/datum/config_entry/keyed_list/vv_edit_var(var_name, var_value)
+/datum/config_entry/keyed_list/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return var_name != NAMEOF(src, splitter) && ..()

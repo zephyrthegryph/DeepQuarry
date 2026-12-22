@@ -56,8 +56,46 @@ pub(crate) enum VariableValue {
     Text(Vec<u8>),
 }
 
-/// At most this many relowered bodies are spliced; more compose the whole program.
+/// Maximum number of semantic edits in one patch.
 const SPLICE_LIMIT: usize = 4096;
+
+// Large generated files can move thousands of short accessors when a
+// single declaration is inserted. Charge those by expanded source volume
+// with a per-row floor. We still lower and relink every moved body.
+#[derive(Default)]
+struct SpliceWork {
+    semantic: usize,
+    relocated: usize,
+    bytes: usize,
+}
+
+impl SpliceWork {
+    fn add(&mut self, relocation: bool, length: usize) {
+        if relocation {
+            self.relocated += 1;
+            self.bytes = self.bytes.saturating_add(length.max(256));
+        } else {
+            self.semantic += 1;
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if self.semantic + self.relocated <= SPLICE_LIMIT {
+            return Ok(());
+        }
+        if self.semantic > SPLICE_LIMIT || self.bytes > 8 * 1024 * 1024 {
+            return Err(format!(
+                "patch budget exceeded (semantic={}, relocated={}, relocation charge={} bytes)",
+                self.semantic, self.relocated, self.bytes
+            ));
+        }
+        crate::daemon_eprintln!(
+            "native incremental output: semantic={} relocated={} relocation charge={} bytes",
+            self.semantic, self.relocated, self.bytes
+        );
+        Ok(())
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct BodyShape {
@@ -196,7 +234,7 @@ fn body_span(body: &dm_tree::frontend::BodyOccurrence, text: &[u8]) -> std::ops:
 
 /// `project`: the manifest's directory; a body's file is hashed relative to it, so the compile roots of one project agree on
 /// every unchanged body (see `SourceShape::capture`).
-fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8], project: Option<&std::path::Path>) -> BodyShape {
+fn body_shape(body: &dm_tree::frontend::BodyOccurrence, frontend: &dm_tree::frontend::ColdFrontend, text: &[u8], project: Option<&std::path::Path>) -> BodyShape {
     let body_text = &text[body_span(body, text)];
     let source = &body.source;
     let mut hash = Xxh3::new();
@@ -207,18 +245,15 @@ fn body_shape(body: &dm_tree::frontend::BodyOccurrence, text: &[u8], project: Op
     hash.update(b"\0");
     hash.update(source.semantic_path.as_bytes());
     hash.update(b"\0");
-    for value in [
-        source.line,
-        source.encounter_ordinal,
-        source.include_occurrence,
-        body.declaration.0 as usize,
-        body.member.0 as usize,
-        source.include_chain.len(),
-    ] {
-        hash.update(&(value as u64).to_le_bytes());
-    }
+    // Roster position and the ordered skeleton identify the declaration.
+    // Arena handles, region ordinals and occurrence indices are local to the
+    // reconstruction. Bind the actual include ancestry, including repeats.
+    hash.update(&(source.line as u64).to_le_bytes());
+    hash.update(&(source.include_chain.len() as u64).to_le_bytes());
     for &include in source.include_chain.iter() {
-        hash.update(&(include as u64).to_le_bytes());
+        let path = frontend.plan.occurrences[include].semantic_path.as_bytes();
+        hash.update(&(path.len() as u64).to_le_bytes());
+        hash.update(path);
     }
     for expansion in source.macro_expansions.iter() {
         hash.update(expansion.name.as_bytes());
@@ -325,7 +360,7 @@ impl SourceShape {
             bodies
                 .par_iter()
                 .with_min_len(256)
-                .map(|body| body_shape(body, text, project))
+                .map(|body| body_shape(body, frontend, text, project))
                 .collect()
         });
         let mut spans: Vec<(usize, usize, usize)> = bodies
@@ -350,7 +385,7 @@ impl SourceShape {
             region_paths,
         };
         let mut key = Xxh3::new();
-        key.update(b"dmb-retained-output-text-v2\0");
+        key.update(b"dmb-retained-output-text-v3\0");
         for file in frontend.files.iter() {
             let path = project.and_then(|project| file.path.strip_prefix(project).ok()).unwrap_or(&file.path);
             key.update(path.as_os_str().as_encoded_bytes());
@@ -555,6 +590,9 @@ impl UnitBase {
 /// Source half of a retained output (the link half and the image are held by the generation
 /// itself; see `composition::RetainedGeneration`).
 pub struct OutputBase {
+    /// Bound to this exact image. Never infer this from the last attempted
+    /// compile, which could have failed or built a different configuration.
+    pub(crate) statics: Option<Arc<dm_tree::procedure_statics::StaticInventory>>,
     pub(crate) shape: Arc<SourceShape>,
     pub(crate) units: Arc<BTreeMap<UnitIdentity, UnitBase>>,
     pub(crate) inputs: Arc<crate::input_snapshot::InputSnapshot>,
@@ -592,6 +630,7 @@ impl OutputBase {
     pub(crate) fn of_full_build(
         shape: Arc<SourceShape>,
         digests: Vec<(UnitIdentity, UnitBase)>,
+        statics: Option<Arc<dm_tree::procedure_statics::StaticInventory>>,
         inputs: crate::input_snapshot::InputSnapshot,
         archive: crate::publish::ResourceIdentity,
         resources: Arc<[crate::assets::ResourceRow]>,
@@ -610,6 +649,7 @@ impl OutputBase {
             }
         }
         Some(Self {
+            statics,
             shape,
             units: Arc::new(units),
             inputs: Arc::new(inputs),
@@ -645,6 +685,7 @@ impl OutputBase {
 
 /// An incrementally linked output, ready for the ordinary publication path.
 pub(crate) struct Patched {
+    pub reload_delta: Option<Vec<u8>>,
     pub dmb: byond_dmb::dmb::EncodedDmb,
     pub warnings: Vec<InitializerWarning>,
     pub query: (
@@ -897,7 +938,13 @@ pub(crate) fn admit(
         .map(|(index, _)| index)
         .collect();
     if changed.len() > SPLICE_LIMIT {
-        return Err(format!("{} bodies changed (limit {SPLICE_LIMIT})", changed.len()));
+        let mut work = SpliceWork::default();
+        for &i in &changed {
+            let new = &shape.bodies[i];
+            let old = &base.shape.bodies[i];
+            work.add(new.text == old.text && new.line != old.line, frontend.bodies[i].expanded_span.range().len());
+        }
+        work.check()?;
     }
     if first_root_body(frontend).is_some_and(|root| changed.contains(&root)) {
         return Err("changed body is the first root procedure (its literals register strings)".into());
@@ -943,10 +990,11 @@ pub(crate) fn admit(
         );
     } else if base.answers != Some(answers)
         && base.facts.is_some()
-        && base.marks.map_or(base.restored, |marks| !proof.as_ref().is_some_and(|proof| proof.db.marks_stand(marks)))
+        && (context.is_none() || base.answers_context != context
+            || base.marks.map_or(base.restored, |marks| !proof.as_ref().is_some_and(|proof| proof.db.marks_stand(marks))))
     {
-        // An output restored from storage, or one whose marked table was dropped since it was published (a switch to
-        // another define set clears the table), has no marked table to ask again; it kept the facts its version
+        // A changed search roster can include unrelated new searches. Revalidate the exact retained dependencies as for
+        // a restored output or a discarded marked table. The output kept the facts its version
         // hashes. The declarations and the answer world equal its own prove every answer they determine, and
         // each resource search it read is asked again.
         let (Some(proof), Some(stored)) = (proof.as_ref(), base.facts.as_ref()) else {
@@ -1268,6 +1316,7 @@ pub(crate) fn splice(
         Arc::new(units)
     };
     let next = OutputBase {
+        statics: Some(Arc::clone(query.1.static_inventory())),
         shape: Arc::clone(shape),
         units,
         inputs: Arc::new(retained.inputs),
@@ -1300,6 +1349,7 @@ pub(crate) fn splice(
         crate::daemon_eprintln!("native incremental output: {} procedure frames appended", frozen_frames.len());
     }
     let texts = variable_values.iter().any(|(_, _, value)| !matches!(value, VariableValue::Raw(_)));
+    let mut direct = None;
     let dmb = if extended.is_some() || resources.is_some() || !statics.is_empty() || texts {
         // The model path re-encodes with list-row reuse and installs the extended (or renamed) tables;
         // `patch_rows` would leave the new strings, the static records and the renumbered resources out of the image.
@@ -1361,14 +1411,16 @@ pub(crate) fn splice(
                 VariableValue::Retyped(_) | VariableValue::Text(_) => None,
             })
             .collect();
-        retained
-            .generation
-            .patch_rows(&image, &rows, &raw, next, next_initializers)?
+        let (encoded, delta) = retained.generation
+            .patch_rows(&image, &rows, &raw, next, next_initializers)?;
+        direct = delta.filter(|bytes| bytes[24..40] == encoded.content_hash().to_le_bytes());
+        encoded
     };
     if appended_strings > 0 {
         crate::daemon_eprintln!("native incremental output: {appended_strings} strings appended");
     }
     Ok(Patched {
+        reload_delta: direct.or_else(|| dmb.reload_delta(image.rows.image())),
         dmb,
         warnings: output_warnings,
         query,
@@ -1396,4 +1448,25 @@ pub(crate) fn applied(project: &std::path::Path) -> u64 {
         .get(project)
         .copied()
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod splice_work_tests {
+    use super::*;
+
+    #[test]
+    fn relocation_budget_is_bounded_independently_of_semantic_work() {
+        let mut work = SpliceWork::default();
+        for _ in 0..=SPLICE_LIMIT {
+            work.add(true, 64);
+        }
+        assert!(work.check().is_ok());
+        work.add(true, 8 * 1024 * 1024);
+        assert!(work.check().is_err());
+        let mut changed = SpliceWork::default();
+        for _ in 0..=SPLICE_LIMIT {
+            changed.add(false, 1);
+        }
+        assert!(changed.check().is_err());
+    }
 }

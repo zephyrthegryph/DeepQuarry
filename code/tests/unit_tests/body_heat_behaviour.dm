@@ -6,12 +6,12 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Steps the native world (gas, solids, heat bodies' couplings, heat links) for `seconds` of world time, whatever its step length.
-/proc/heat_test_world_seconds(seconds)
+/proc/heat_test_world_seconds(seconds as num) as null
 	SSair.run_gas_frames(max(1, round(seconds / SSvg.current_dt)))
 
 /// A sealed square room of standard air, `radius` tiles from its centre, with its air, floor and walls at `kelvin`: its turfs, centre first,
 /// or null when the map has no clear block that size.
-/proc/body_heat_room(radius, kelvin, datum/unit_test/body_heat/test)
+/proc/body_heat_room(radius as num, kelvin as num, datum/unit_test/body_heat/test) as /list
 	atmos_test_restore_walls()
 	var/turf/centre = null
 	for(var/turf/simulated/floor/cand in world)
@@ -65,7 +65,7 @@
 /// puts each back to exactly that, so the next test (and the Wild West Mines floors, which are not 20 C) start as they were found.
 GLOBAL_LIST_EMPTY(body_heat_room_solids)
 
-/proc/body_heat_remember_solid(turf/T)
+/proc/body_heat_remember_solid(turf/T) as null
 	if(!T)
 		return
 	var/key = "[T.x],[T.y],[T.z]"
@@ -73,7 +73,7 @@ GLOBAL_LIST_EMPTY(body_heat_room_solids)
 		return
 	GLOB.body_heat_room_solids[key] = list(T.x, T.y, T.z, T.get_temperature(), T.initial_temperature)
 
-/proc/body_heat_room_restore(datum/unit_test/body_heat/test)
+/proc/body_heat_room_restore(datum/unit_test/body_heat/test) as null
 	// The walls go back to what they were first (a turf keeps the temperature it was set to), then every solid the room set is at 20 °C.
 	atmos_test_restore_state()
 	for(var/key in GLOB.body_heat_room_solids)
@@ -85,7 +85,7 @@ GLOBAL_LIST_EMPTY(body_heat_room_solids)
 	GLOB.body_heat_room_solids.Cut()
 
 /// Every turf within `radius` of `centre` is a plain, empty floor with air.
-/proc/body_heat_block_clear(turf/simulated/floor/centre, radius)
+/proc/body_heat_block_clear(turf/simulated/floor/centre, radius as num) as num
 	if(centre.x <= radius + 1 || centre.y <= radius + 1 || centre.x + radius + 1 >= world.maxx || centre.y + radius + 1 >= world.maxy)
 		return FALSE
 	for(var/turf/T as anything in block(locate(centre.x - radius, centre.y - radius, centre.z), locate(centre.x + radius, centre.y + radius, centre.z)))
@@ -97,7 +97,7 @@ GLOBAL_LIST_EMPTY(body_heat_room_solids)
 	return TRUE
 
 /// Mean air temperature of some turfs, K.
-/proc/body_heat_air_temperature(list/turfs)
+/proc/body_heat_air_temperature(list/turfs /*: list(/turf) */) as num
 	. = 0
 	for(var/turf/T as anything in turfs)
 		var/datum/gas_mixture/air = T.return_air()
@@ -106,7 +106,7 @@ GLOBAL_LIST_EMPTY(body_heat_room_solids)
 
 /// Runs `frames` Life frames of environment and thermoregulation for every human in `people`, the native world stepping one frame between them.
 /// Returns list("frame N" = the first human's body temperature) at frames 1, 5, 10, 20, 50, 100.
-/proc/body_heat_frames(list/people, frames)
+/proc/body_heat_frames(list/people /*: list(/mob/living/carbon/human) */, frames as num) as /list
 	. = list()
 	for(var/i in 1 to frames)
 		for(var/mob/living/carbon/human/H as anything in people)
@@ -133,10 +133,10 @@ GLOBAL_LIST_EMPTY(body_heat_room_solids)
 			qdel(body_thing, TRUE)
 	body_heat_room_restore(src)
 
-/datum/unit_test/body_heat/proc/run_body_heat()
+/datum/unit_test/body_heat/proc/run_body_heat() as null
 	return
 
-/datum/unit_test/body_heat/proc/log_frames(label, list/temps, extra = "")
+/datum/unit_test/body_heat/proc/log_frames(label as text, list/temps, extra = "" as text) as null
 	var/list/parts = list()
 	for(var/key in temps)
 		parts += "[key] [temps[key]] K"

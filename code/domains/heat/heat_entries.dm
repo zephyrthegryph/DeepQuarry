@@ -29,21 +29,21 @@
 //	// a thermoelectric generator between its hot and cold loops
 //	when(STAT_OPERABLE, heat_engine(nameof(air1), nameof(air2), TEG_EFFICIENCY, TEG_CONDUCTANCE))
 
-/proc/heat_link(a, b, conductance, emissivity = 0 as num, area = 0 as num, list/reads = null, key = null)
+/proc/heat_link(a as text, b as text, conductance as num|text, emissivity = 0 as num, area = 0 as num, list/reads = null, key = null) as /datum/entry
 	return entry_make("heat_edge", key, list("edge" = HEAT_EDGE_LINK, "a" = a, "b" = b, "p1" = conductance, "p2" = emissivity, "p3" = area, "reads" = reads))
 
-/proc/heat_pump(controlled, other, watts, target, mode = HEAT_PUMP_BOTH, resistive = FALSE as num, carnot_fraction = 0.5 as num, max_cop = 10 as num, list/reads = null, key = null, power_draw = TRUE as num)
+/proc/heat_pump(controlled as text, other as text, watts as num|text, target as num|text, mode = HEAT_PUMP_BOTH as num|text, resistive = FALSE as num, carnot_fraction = 0.5 as num, max_cop = 10 as num, list/reads /*: list(text) */ = null, key = null, power_draw = TRUE as num) /*returns: list(/datum/entry)|/datum/entry*/
 	var/datum/entry/pump = entry_make("heat_edge", key, list("edge" = HEAT_EDGE_PUMP, "a" = controlled, "b" = other, "p1" = watts, "p2" = target, "p3" = mode, "p4" = resistive, "p5" = carnot_fraction, "p6" = max_cop, "reads" = reads))
 	// A machine's pump is part of its power draw; something that is not a machine (an exosuit) pays from its own cell and says power_draw = FALSE.
 	return power_draw ? list(pump, contributes(STAT_POWER_DRAW, watts)) : pump
 
-/proc/heat_engine(hot, cold, efficiency, conductance, list/reads = null, key = null)
+/proc/heat_engine(hot as text, cold as text, efficiency as num, conductance as num, list/reads = null, key = null) as /datum/entry
 	return entry_make("heat_edge", key, list("edge" = HEAT_EDGE_ENGINE, "a" = hot, "b" = cold, "p1" = efficiency, "p2" = conductance, "reads" = reads))
 
 /// The activation owns this record until its entry is removed, even if the Rust edge never bound.
 /datum/heat_edge_record
 	/// The Rust edge id.
-	var/id
+	var/id //: num|null
 	var/datum/activation/activation
 	var/datum/entry/entry
 	/// The declaring side, when an endpoint follows where it is (HEAT_AIR, HEAT_HULL): re-made when it moves.
@@ -54,7 +54,9 @@ CAPABILITIES(/datum/heat_edge_record)
 	ref_one(nameof(follows), /atom/movable)
 
 /// "activation serial:entry sig" -> /datum/heat_edge_record.
-GLOBAL_LIST_EMPTY(heat_entry_edges)
+GLOBAL_LIST_EMPTY(heat_entry_edges) //: list(text = /datum/heat_edge_record)
+CAPABILITIES_PART(/datum/controller/global_vars, active_heat_edges)
+	owns_many(nameof(heat_entry_edges), /datum/heat_edge_record)
 
 /datum/entry_engine/heat_edge
 	kind = "heat_edge"
@@ -73,31 +75,52 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	rel_set(R, nameof(R.activation), A)
 	R.entry = E // ALLOW(ownership): the interned entry this record was made for, a flyweight
 	heat_entry_make(R)
-	GLOB.heat_entry_edges["[A.serial]:[E.sig]"] = R
+	rel_add(GLOB, nameof(GLOB.heat_entry_edges), R, "[A.serial]:[E.sig]")
 	heat_records_add(GLOB.heat_edge_records_of, heat_entry_declarer(A), R)
 	return TRUE
 
 /datum/entry_engine/heat_edge/remove(datum/activation/A, datum/entry/E)
-	var/datum/heat_edge_record/R = GLOB.heat_entry_edges["[A.serial]:[E.sig]"]
+	var/datum/heat_edge_record/R = rel_take(GLOB, nameof(GLOB.heat_entry_edges), key = "[A.serial]:[E.sig]")
 	if(!R)
 		return
-	GLOB.heat_entry_edges -= "[A.serial]:[E.sig]"
+	heat_edge_record_end(R, heat_entry_declarer(A))
+
+/// Ends a heat edge record taken out of GLOB.heat_entry_edges: its Rust edge goes, it leaves its declarer's and its followers' indexes, and it
+/// is spent. The engine's remove() ends one here, and so does a bulk retirement for the records whose activation went with its level
+/// (heat_entries_forget_retired()).
+/proc/heat_edge_record_end(datum/heat_edge_record/R, datum/declarer) as null
 	heat_entry_unmake(R)
-	heat_records_remove(GLOB.heat_edge_records_of, heat_entry_declarer(A), R)
-	qdel(R)
+	heat_records_remove(GLOB.heat_edge_records_of, declarer, R)
+	spent(R)
+
+/// A bulk retirement took activations and their declarers without a teardown (expedition region_retire_accepted()): the runtime wrote null
+/// where an outside object named them, so a record whose activation is gone ends as remove() ends one, and the declarer and follower indexes
+/// drop the rows whose key went. Returns how many records ended.
+/proc/heat_entries_forget_retired() as num
+	. = 0
+	for(var/key in GLOB.heat_entry_edges.Copy())
+		var/datum/heat_edge_record/R = GLOB.heat_entry_edges[key]
+		if(R?.activation && !QDELETED(R.activation))
+			continue
+		R = rel_take(GLOB, nameof(GLOB.heat_entry_edges), key = key)
+		if(R)
+			heat_edge_record_end(R, null)
+			.++
+	heat_records_drop_gone(GLOB.heat_edge_records_of)
+	heat_records_drop_gone(GLOB.heat_followers_of)
 
 /// The side that declares an activation's entries: the container of a slotted one, else the holder.
-/proc/heat_entry_declarer(datum/activation/A)
+/proc/heat_entry_declarer(datum/activation/A) as /datum
 	return (A.scope == SCOPE_SLOT && isdatum(A.source)) ? A.source : A.holder()
 
 /// An entry argument's value: a constant, or nameof(v) of the declaring side.
-/proc/heat_entry_value(datum/declarer, spec, default = 0 as num)
+/proc/heat_entry_value(datum/declarer, spec, default = 0 as num) as num
 	if(istext(spec) && (spec in declarer.vars))
 		spec = declarer.get_var_by_name(spec)
 	return isnum(spec) ? spec : default
 
 /// An endpoint of an entry as a reservoir: list(HEAT_TARGET_*, ref), or null.
-/proc/heat_entry_end(datum/activation/A, spec)
+/proc/heat_entry_end(datum/activation/A, spec as text) as /list /*returns: tuple(num|text, /datum)*/
 	var/datum/declarer = heat_entry_declarer(A)
 	switch(spec)
 		if(HEAT_HOLDER)
@@ -127,7 +150,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	return null
 
 /// Creates the Rust edge of a record. FALSE when an endpoint holds no heat (no gas yet, nowhere to be).
-/proc/heat_entry_make(datum/heat_edge_record/R)
+/proc/heat_entry_make(datum/heat_edge_record/R) as num
 	var/datum/activation/A = R.activation
 	var/datum/entry/E = R.entry
 	var/list/a = heat_entry_end(A, E.args["a"])
@@ -157,7 +180,7 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 	return TRUE
 
 /// Removes the Rust edge of a record.
-/proc/heat_entry_unmake(datum/heat_edge_record/R)
+/proc/heat_entry_unmake(datum/heat_edge_record/R) as null
 	if(R.id)
 		vg_heat_edge_remove(R.id)
 		R.id = null
@@ -166,11 +189,11 @@ GLOBAL_LIST_EMPTY(heat_entry_edges)
 		rel_set(R, nameof(R.follows), null)
 
 /// Declarer -> the records of the edges whose endpoint follows where it is (HEAT_AIR, HEAT_HULL of a machine that can be moved).
-GLOBAL_LIST_EMPTY(heat_followers_of)
+GLOBAL_LIST_EMPTY(heat_followers_of) //: list(/atom/movable = list(/datum/heat_edge_record))
 /// Declarer -> the records of the heat edges it declares (heat_entries_refresh(), heat_entries_bill()).
-GLOBAL_LIST_EMPTY(heat_edge_records_of)
+GLOBAL_LIST_EMPTY(heat_edge_records_of) //: list(/datum = list(/datum/heat_edge_record))
 
-/proc/heat_records_add(list/index, datum/key, datum/heat_edge_record/R)
+/proc/heat_records_add(list/index, datum/key, datum/heat_edge_record/R) as null
 	if(!key)
 		return
 	var/list/records = index[key]
@@ -179,7 +202,7 @@ GLOBAL_LIST_EMPTY(heat_edge_records_of)
 		index[key] = records
 	records += R
 
-/proc/heat_records_remove(list/index, datum/key, datum/heat_edge_record/R)
+/proc/heat_records_remove(list/index, datum/key, datum/heat_edge_record/R) as null
 	var/list/records = key ? index[key] : null
 	if(!records)
 		return
@@ -187,8 +210,14 @@ GLOBAL_LIST_EMPTY(heat_edge_records_of)
 	if(!length(records))
 		index -= key
 
+/// Drops the rows of `index` whose key is gone (null where a retired declarer was, or deleted).
+/proc/heat_records_drop_gone(list/index) as null
+	for(var/datum/key as anything in index.Copy())
+		if(!key || QDELETED(key))
+			index -= key
+
 /// A movable moved: the edges that name its air or its hull are re-made on the new turf.
-/proc/heat_followers_moved(atom/movable/M)
+/proc/heat_followers_moved(atom/movable/M) as null
 	var/list/records = GLOB.heat_followers_of[M]
 	for(var/datum/heat_edge_record/R as anything in records?.Copy())
 		heat_entry_unmake(R)
@@ -196,19 +225,19 @@ GLOBAL_LIST_EMPTY(heat_edge_records_of)
 
 /// Re-makes the holder's heat edges with the current values of what they read: after a var a heat entry reads changed without a
 /// tracked setter, or once an endpoint exists (a pipe machine's ports bound).
-/proc/heat_entries_refresh(atom/holder)
+/proc/heat_entries_refresh(atom/holder) as null
 	for(var/datum/heat_edge_record/R as anything in GLOB.heat_edge_records_of[holder])
 		heat_entry_unmake(R)
 		heat_entry_make(R)
 
 /// Makes the holder's heat edges that could not be made yet (an endpoint did not exist).
-/proc/heat_entries_complete(atom/holder)
+/proc/heat_entries_complete(atom/holder) as null
 	for(var/datum/heat_edge_record/R as anything in GLOB.heat_edge_records_of[holder])
 		if(!R.id)
 			heat_entry_make(R)
 
 /// The electrical power of the holder's live heat edges last step, W: positive for engines' output, negative for pumps' draw.
-/proc/heat_entries_power(atom/holder)
+/proc/heat_entries_power(atom/holder) as num
 	. = 0
 	for(var/datum/heat_edge_record/R as anything in GLOB.heat_edge_records_of[holder])
 		if(R.id)
@@ -216,14 +245,14 @@ GLOBAL_LIST_EMPTY(heat_edge_records_of)
 
 /// The electrical energy the holder's heat edges exchanged since it last asked, J: what its pumps drew (positive) less what its
 /// engines made, exactly as Rust booked it. A machine pays it from its cell or its grid, so the power it pays and the heat it moves agree.
-/proc/heat_entries_bill(atom/holder)
+/proc/heat_entries_bill(atom/holder) as num
 	. = 0
 	for(var/datum/heat_edge_record/R as anything in GLOB.heat_edge_records_of[holder])
 		if(R.id)
 			. += vg_heat_edge_take_work(R.id) || 0
 
 /// The live heat edge ids the holder declares, or is the holder of (a slotted occupant) (tests, tooling).
-/proc/heat_entries_of(datum/holder)
+/proc/heat_entries_of(datum/holder) as /list /*returns: list(num)*/
 	. = list()
 	for(var/key in GLOB.heat_entry_edges)
 		var/datum/heat_edge_record/R = GLOB.heat_entry_edges[key]

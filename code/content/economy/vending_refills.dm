@@ -4,10 +4,10 @@
 	icon = 'icons/obj/refill_cartridges.dmi'
 	icon_state = "rc_generic"
 	item_state = "syringe_kit"
-	var/refill_type
+	var/refill_type //: path|list(path)|null
 	var/exact_type = TRUE as num
 
-/obj/item/refill_cartridge/proc/can_refill(obj/machinery/vending/V as obj)
+/obj/item/refill_cartridge/proc/can_refill(obj/machinery/vending/V as obj) as num
 	if(exact_type)
 		if(V.type == refill_type)
 			return TRUE
@@ -18,7 +18,7 @@
 
 /obj/item/refill_cartridge/multitype
 	refill_type = list()
-	var/list/refill_exceptions
+	var/list/refill_exceptions //: list(path)
 
 /obj/item/refill_cartridge/multitype/can_refill(obj/machinery/vending/V as obj)
 	for(var/entry in refill_type)
@@ -26,9 +26,9 @@
 			return TRUE
 	return FALSE
 
-/obj/item/refill_cartridge/autoname/proc/name_refill_type()
+/obj/item/refill_cartridge/autoname/proc/name_refill_type() as null
 	if(refill_type && ispath(refill_type))
-		var/atom/tmp = refill_type
+		var/atom/tmp /*: path /atom */ = refill_type
 		src.name = "[initial(tmp.name)] refill cartridge"
 
 /obj/item/refill_cartridge/universal		// For admin/event use. Can refill any refillable vendor.

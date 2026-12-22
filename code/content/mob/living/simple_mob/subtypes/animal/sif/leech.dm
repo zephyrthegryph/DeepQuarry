@@ -45,10 +45,10 @@
 	var/docile = FALSE as num
 	var/chemicals = 0 as num
 	var/max_chemicals = 400 as num
-	var/static/list/bodypart_targets = list(BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_TORSO,BP_GROIN,BP_HEAD)
+	var/static/list/bodypart_targets = list(BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_TORSO,BP_GROIN,BP_HEAD) //: list(text)
 	var/infest_target = BP_TORSO as text	// The currently chosen bodypart to infest.
 	var/mob/living/carbon/host		// Our humble host.
-	var/static/list/produceable_chemicals = list(REAGENT_ID_INAPROVALINE,REAGENT_ID_ANTITOXIN,REAGENT_ID_ALKYSINE,REAGENT_ID_BICARIDINE,REAGENT_ID_TRAMADOL,REAGENT_ID_KELOTANE,REAGENT_ID_LEPORAZINE,REAGENT_ID_IRON,REAGENT_ID_PHORON,REAGENT_ID_CONDENSEDCAPSAICINV,REAGENT_ID_FROSTOIL)
+	var/static/list/produceable_chemicals = list(REAGENT_ID_INAPROVALINE,REAGENT_ID_ANTITOXIN,REAGENT_ID_ALKYSINE,REAGENT_ID_BICARIDINE,REAGENT_ID_TRAMADOL,REAGENT_ID_KELOTANE,REAGENT_ID_LEPORAZINE,REAGENT_ID_IRON,REAGENT_ID_PHORON,REAGENT_ID_CONDENSEDCAPSAICINV,REAGENT_ID_FROSTOIL) //: list(text)
 	var/randomized_reagent = REAGENT_ID_IRON as text	// The reagent chosen at random to be produced, if there's no one piloting the worm.
 	var/passive_reagent = REAGENT_ID_PARACETAMOL as text	// Reagent passively produced by the leech. Should usually be a painkiller.
 
@@ -74,18 +74,20 @@
 /mob/living/simple_mob/animal/sif/leech/IIsAlly(mob/living/L)
 	. = ..()
 
-	var/mob/living/carbon/human/H = L
-	if(!istype(H))
+	if(!istype(L, /mob/living/carbon/human))
 		return .
+	var/mob/living/carbon/human/H = L
 
 	if(istype(L?.buckled_to(), /obj/vehicle) || get_hovering(L) || L.flying) // Ignore people get_hovering(src) or on boats.
 		return TRUE
 
 	if(!.)
 		var/has_organ = FALSE
-		var/obj/item/organ/internal/O = H.get_active_hand()
-		if(istype(O) && !O.is_robotic() && !(O.status & ORGAN_DEAD))
-			has_organ = TRUE
+		var/obj/item/held_item = H.get_active_hand()
+		if(istype(held_item, /obj/item/organ/internal))
+			var/obj/item/organ/internal/O = held_item
+			if(!O.is_robotic() && !(O.status & ORGAN_DEAD))
+				has_organ = TRUE
 		return has_organ
 
 /datum/say_list/leech
@@ -111,7 +113,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	verb_entry(/mob/living/proc/ventcrawl)
 	verb_entry(/mob/living/proc/hide)
 
-/mob/living/simple_mob/animal/sif/leech/proc/leech_pest_ready(datum/act/timer/A)
+/mob/living/simple_mob/animal/sif/leech/proc/leech_pest_ready(datum/act/timer/A) as null
 
 
 	add_trait(src, TRAIT_AMBIENT_PEST_MOB, ROUNDSTART_TRAIT)
@@ -120,7 +122,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	. = ..()
 	. += "Chemicals: [chemicals]"
 
-/mob/living/simple_mob/animal/sif/leech/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/sif/leech/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	if(istype(A, /mob/living/carbon))
 		switch(stance)
@@ -178,7 +180,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 
 		if(!src.client && !src.docile)	// Automatic 'AI' to manage damage levels.
 			// The leech lives in its host: it senses every affliction (no profile).
-			var/list/demand = src.host.treatment_demand()
+			var/list/demand /*: list(text = null|text) */ = src.host.treatment_demand()
 			if(demand_urgency(demand, list(TREAT_TISSUE_REPAIR, TREAT_HEMOSTATIC)) >= LEECH_TREAT_URGENCY && src.chemicals > 50)
 				src.host.reagents.add_reagent(REAGENT_ID_BICARIDINE, 5)
 				set_chemicals(src.chemicals - 30)
@@ -218,21 +220,21 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 		src.leave_host()
 
 /// The leech is too tired for its menu abilities while docile.
-/mob/living/simple_mob/animal/sif/leech/proc/awake_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/awake_ready(datum/act/op/A) as text
 	return docile ? span_alium("We are too tired to do this...") : null
 
-/mob/living/simple_mob/animal/sif/leech/proc/medicate_host_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/medicate_host_ready(datum/act/op/A) as text
 	if(docile)
 		return span_alium("We are too tired to do this...")
 	return (!host || chemicals <= 50) ? span_alien("We cannot produce any chemicals right now.") : null
 
-/mob/living/simple_mob/animal/sif/leech/proc/infest()
+/mob/living/simple_mob/animal/sif/leech/proc/infest() as null
 	do_infest(src)
 
-/mob/living/simple_mob/animal/sif/leech/proc/infest_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/infest_op(datum/act/op/A) as null
 	infest()
 
-/mob/living/simple_mob/animal/sif/leech/proc/do_infest(mob/living/user, mob/living/target = null)
+/mob/living/simple_mob/animal/sif/leech/proc/do_infest(mob/living/user, mob/living/target = null) as null
 	if(host)
 		to_chat(user, span_alien("We are already within a host."))
 		return
@@ -244,8 +246,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	var/mob/living/carbon/M = target
 
 	if(!M && src.client)
-		var/list/choices = list()
-		for(var/mob/living/carbon/C in view(1,src))
+		var/list/choices /*: list(/mob/living/carbon) */ = list()
+		for(var/mob/living/carbon/C in exterior_seen(1,src))
 			if(src.Adjacent(C))
 				choices += C
 
@@ -257,12 +259,12 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 		return
 	infest_target_chosen(user, M)
 
-/mob/living/simple_mob/animal/sif/leech/proc/infest_target_answered(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/leech/proc/infest_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	infest_target_chosen(A.request.answerer, A.answer.value)
 
-/mob/living/simple_mob/animal/sif/leech/proc/infest_target_chosen(mob/living/user, mob/living/carbon/M)
+/mob/living/simple_mob/animal/sif/leech/proc/infest_target_chosen(mob/living/user, mob/living/carbon/M) as num
 	if(!M || host) return
 
 	if(!(src.Adjacent(M))) return
@@ -287,14 +289,14 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	return TRUE
 
 /// The end of the leech's "infest" op: it burrows into its target.
-/mob/living/simple_mob/animal/sif/leech/proc/do_infest_leech_done(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/do_infest_leech_done(datum/act/op/A) as null
 	var/mob/living/user = src
 	var/mob/living/carbon/M = A.target
 
 	if(!M || !src)
 		return
 
-	if(M in view(1, src))
+	if(M in exterior_seen(1, src))
 		to_chat(user,span_alien("We burrow into [M]'s flesh."))
 		if(!M.stat)
 			to_chat(M, span_critical("You feel a sharp pain as something digs into your flesh!"))
@@ -316,17 +318,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 		return
 
 /// The "infest" op was interrupted: the target or the leech moved.
-/mob/living/simple_mob/animal/sif/leech/proc/do_infest_leech_failed(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/do_infest_leech_failed(datum/act/op/A) as null
 	to_chat(src, span_notice("As [A.target] moves away, we are dislodged and fall to the ground."))
 	return
 
-/mob/living/simple_mob/animal/sif/leech/proc/uninfest()
+/mob/living/simple_mob/animal/sif/leech/proc/uninfest() as null
 	leave_host()
 
-/mob/living/simple_mob/animal/sif/leech/proc/uninfest_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/uninfest_op(datum/act/op/A) as null
 	uninfest()
 
-/mob/living/simple_mob/animal/sif/leech/proc/leave_host()
+/mob/living/simple_mob/animal/sif/leech/proc/leave_host() as null
 	if(!host)
 		return
 
@@ -338,11 +340,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 
 	rel_clear(src, nameof(host))
 
-/mob/living/simple_mob/animal/sif/leech/proc/inject_victim()
+/mob/living/simple_mob/animal/sif/leech/proc/inject_victim() as null
 	var/mob/living/carbon/M
 	if(src.client)
-		var/list/choices = list()
-		for(var/mob/living/carbon/C in view(1,src))
+		var/list/choices /*: list(/mob/living/carbon) */ = list()
+		for(var/mob/living/carbon/C in exterior_seen(1,src))
 			if(src.Adjacent(C))
 				choices += C
 
@@ -358,15 +360,15 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 
 	poison_inject(src, M)
 
-/mob/living/simple_mob/animal/sif/leech/proc/inject_victim_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/inject_victim_op(datum/act/op/A) as null
 	inject_victim()
 
-/mob/living/simple_mob/animal/sif/leech/proc/poison_inject_answered(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/leech/proc/poison_inject_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	poison_inject(A.request.answerer, A.answer.value)
 
-/mob/living/simple_mob/animal/sif/leech/proc/poison_inject(mob/living/user, mob/living/carbon/L)
+/mob/living/simple_mob/animal/sif/leech/proc/poison_inject(mob/living/user, mob/living/carbon/L) as null
 	if(!L || !Adjacent(L) || stat)
 		return
 
@@ -388,29 +390,29 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	H.lingering_poison(0.75, 15 SECONDS, src, TRUE)
 	H.status_at_least(STAT_PARALYZED, 4)
 
-/mob/living/simple_mob/animal/sif/leech/proc/medicate_host()
+/mob/living/simple_mob/animal/sif/leech/proc/medicate_host() as null
 	if(host)
 		open_request(src, /datum/prompt/choice, PROC_REF(meds_chosen), answerer = src, title = "Chemicals", question = "Select a chemical to produce.", choices = produceable_chemicals, timeout = 0)
 
-/mob/living/simple_mob/animal/sif/leech/proc/medicate_host_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/medicate_host_op(datum/act/op/A) as null
 	medicate_host()
 
-/mob/living/simple_mob/animal/sif/leech/proc/meds_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/leech/proc/meds_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/chem = A.answer.value
 	if(chemicals > 50 && !docile)
 		inject_meds(chem)
 
-/mob/living/simple_mob/animal/sif/leech/proc/inject_meds(chem)
+/mob/living/simple_mob/animal/sif/leech/proc/inject_meds(chem as text) as null
 	if(host)
 		set_chemicals(max(1, chemicals - 50))
 		host.reagents.add_reagent(chem, 5)
 		to_chat(src, span_alien("We injected \the [host] with five units of [chem]."))
 
-/mob/living/simple_mob/animal/sif/leech/proc/feed_on_organ()
+/mob/living/simple_mob/animal/sif/leech/proc/feed_on_organ() as null
 	if(host && COOLDOWN_FINISHED(src, feeding_cooldown))
-		var/list/host_internal_organs = host.internal_organ_list()
+		var/list/host_internal_organs /*: list(/obj/item/organ) */ = host.internal_organ_list()
 
 		for(var/obj/item/organ/internal/O in host_internal_organs)	// Remove organs with maximum damage.
 			if(O.damage >= O.max_damage)
@@ -428,7 +430,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	else
 		to_chat(src, span_warning("We cannot feed now."))
 
-/mob/living/simple_mob/animal/sif/leech/proc/feed_on_organ_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/leech/proc/feed_on_organ_op(datum/act/op/A) as null
 	feed_on_organ()
 
 /datum/prompt/choice/leech_feed_organ
@@ -436,7 +438,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 	title = "Organs"
 	question = "Select an organ to feed on."
 
-/mob/living/simple_mob/animal/sif/leech/proc/feed_organ_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/leech/proc/feed_organ_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		var/datum/request/R = A.request
 		if(R.outcome == REQ_CANCELLED && isnull(R.value))
@@ -449,17 +451,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/leech)
 		bite_organ(target)
 
 /// Feeds on an organ of the host without asking (the leech's own Life): never sleeps.
-/mob/living/simple_mob/animal/sif/leech/proc/feed_on_random_organ()
+/mob/living/simple_mob/animal/sif/leech/proc/feed_on_random_organ() as null
 	if(docile || !host || !COOLDOWN_FINISHED(src, feeding_cooldown))
 		return
-	var/list/organs = list()
+	var/list/organs /*: list(/obj/item/organ/internal) */ = list()
 	for(var/obj/item/organ/internal/O in host.internal_organ_list())
 		if(O.damage < O.max_damage)
 			organs += O
 	if(length(organs))
 		bite_organ(pick(organs))
 
-/mob/living/simple_mob/animal/sif/leech/proc/bite_organ(obj/item/organ/internal/O)
+/mob/living/simple_mob/animal/sif/leech/proc/bite_organ(obj/item/organ/internal/O) as null
 	COOLDOWN_START(src, feeding_cooldown, feeding_delay)
 
 	if(O)

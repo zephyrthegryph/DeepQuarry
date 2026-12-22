@@ -3,7 +3,7 @@
 /client/
 
 // Returns true if news was updated since last seen.
-/client/proc/check_for_new_server_news()
+/client/proc/check_for_new_server_news() as num
 	if(GLOB.servernews_hash != prefs.lastnews)
 		return TRUE
 	return FALSE
@@ -18,37 +18,37 @@ ADMIN_VERB(modify_server_news, R_SERVER|R_EVENT, "Modify Public News", "Modify t
 
 /datum/admin_server_news_review
 	var/tmp/mob/actor
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 0 as num
-	var/news_title
-	var/news_body
+	var/news_title //: text|null
+	var/news_body //: text|null
 
 CAPABILITIES(/datum/admin_server_news_review)
 	ref_one(nameof(actor), /mob)
 
-/datum/admin_server_news_review/proc/refusal()
+/datum/admin_server_news_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "The requesting administrator is no longer available."
 
-/datum/admin_server_news_review/proc/run_step()
+/datum/admin_server_news_review/proc/run_step() as null
 	var/datum/result/result = safe_call(PROC_REF(replay))
 	if(!result.ok)
 		stack_trace("om flow modify_server_news continuation: [result.error]")
 	if(!result.ok || result.value != TRUE)
 		retire()
 
-/datum/admin_server_news_review/proc/answered(datum/act/request/context)
+/datum/admin_server_news_review/proc/answered(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	if(stage == 0)
-		news_title = context.request.value
+		news_title = text_or_null(context.request.value)
 	else
-		news_body = context.request.value
+		news_body = text_or_null(context.request.value)
 	stage++
 	run_step()
 
-/datum/admin_server_news_review/proc/replay()
+/datum/admin_server_news_review/proc/replay() as num
 	var/client/user = GLOB.directory[client_ckey]
 	if(!user || QDELETED(user.mob))
 		return
@@ -83,10 +83,10 @@ CAPABILITIES(/datum/admin_server_news_review)
 		F["timestamp"] << time2text(world.realtime, "DDD, MMM DD YYYY")
 		message_admins("[user.key] modified the news to read:<br>[new_title]<br>[new_body]")
 
-/datum/admin_server_news_review/proc/retire()
+/datum/admin_server_news_review/proc/retire() as null
 	spent(src)
 
-/client/proc/get_server_news() // child of /client/
+/client/proc/get_server_news() as /savefile // child of /client/
 	var/savefile/F = new(NEWSFILE)
 	if(F)
 		if(GLOB.servernews_hash != prefs.lastnews)
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/admin_server_news_review)
 		return F
 
 // This is used when submitting the news input, so the safe markup can get past sanitize.
-/proc/paper_markup2html(text)
+/proc/paper_markup2html(text as text) as text
 	text = replacetext(text, "\n", "<br>")
 	text = replacetext(text, "\[center\]", "<center>")
 	text = replacetext(text, "\[/center\]", "</center>")
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/admin_server_news_review)
 	return text
 
 // This is used when reading text that went through paper_markup2html(), to reverse it so that edits don't need to replace everything once more to avoid sanitization.
-/proc/html2paper_markup(text)
+/proc/html2paper_markup(text as text) as text
 	text = replacetext(text, "<br>", "\[br\]")
 	text = replacetext(text, "<center>", "\[center\]")
 	text = replacetext(text, "</center>", "\[/center\]")

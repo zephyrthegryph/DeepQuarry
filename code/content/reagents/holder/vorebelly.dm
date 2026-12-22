@@ -1,4 +1,4 @@
-/datum/reagents/proc/vore_trans_to_mob(mob/target, amount = 1, type = CHEM_VORE, multiplier = 1, copy = 0, obj/belly/target_belly = null) // Transfer after checking into which holder...
+/datum/reagents/proc/vore_trans_to_mob(mob/target, amount = 1 as num, type = CHEM_VORE as num, multiplier = 1 as num, copy = 0 as num, obj/belly/target_belly = null) as num // Transfer after checking into which holder...
 	if(!target || !istype(target))
 		return
 
@@ -21,7 +21,7 @@
 		. = trans_to_holder(R, amount, multiplier, copy)
 		R.touch_mob(target)
 
-/datum/reagents/proc/vore_trans_to_con(obj/item/reagent_containers/T, amount = 1, multiplier = 1, copy = 0) // Transfer after checking into which holder...
+/datum/reagents/proc/vore_trans_to_con(obj/item/reagent_containers/T, amount = 1 as num, multiplier = 1 as num, copy = 0 as num) as num // Transfer after checking into which holder...
 	if(!T || !istype(T))
 		return
 

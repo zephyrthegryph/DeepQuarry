@@ -21,15 +21,15 @@
 	if(synchronously_attacking)
 		return
 	synchronously_attacking = TRUE // To avoid infinite loops.
-	for(var/obj/structure/blob/C in orange(1, victim))
+	for(var/obj/structure/blob/C in exterior_orange(1, victim))
 		if(victim) // Some things delete themselves when dead...
 			C.blob_attack_animation(victim)
 			victim.blob_act(C)
 	synchronously_attacking = FALSE
 
-/datum/blob_type/synchronous_mesh/on_received_damage(obj/structure/blob/B, damage, damage_type)
-	var/list/blobs_to_hurt = list() // Maximum split is 9, reducing the damage each blob takes to 11.1% but doing that damage to 9 blobs.
-	for(var/obj/structure/blob/C in range(1, B))
+/datum/blob_type/synchronous_mesh/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text)
+	var/list/blobs_to_hurt /*: list(/obj/structure/blob) */ = list() // Maximum split is 9, reducing the damage each blob takes to 11.1% but doing that damage to 9 blobs.
+	for(var/obj/structure/blob/C in exterior_range(1, B))
 		if(!istype(C, /obj/structure/blob/core) && !istype(C, /obj/structure/blob/node) && C.overmind && (C.overmind == B.overmind) ) //if it doesn't have the same 'ownership' or is a core or node, don't split damage to it
 			blobs_to_hurt += C
 
@@ -47,8 +47,8 @@
 	if(!carrier)
 		return
 
-	var/list/nearby_mobs = list()
-	for(var/mob/living/L in oview(world.view, carrier))
+	var/list/nearby_mobs /*: list(/mob/living) */ = list()
+	for(var/mob/living/L in exterior_oview(world.view, carrier))
 		if(L.stat != DEAD)
 			nearby_mobs |= L
 
@@ -67,5 +67,5 @@
 				carrier.mend(TREAT_BURN_CARE, 3 / nearby_mobs.len)
 
 			if(need_beam)
-				carrier.visible_message(span_alien("[icon2html(B,viewers(carrier))] \The [B] sends noxious spores toward \the [victim]!"))
+				carrier.visible_message(span_alien("[icon2html(B,exterior_viewers(carrier))] \The [B] sends noxious spores toward \the [victim]!"))
 				carrier.Beam(victim, icon_state = "lichbeam", time = 2 SECONDS)

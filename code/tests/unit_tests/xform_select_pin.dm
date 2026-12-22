@@ -15,13 +15,13 @@
 #define KITCHEN_PIN_NAME "kitchen_select"
 
 /// The recipe a selection names, as its path below /transformation/kitchen, or "-".
-/proc/kitchen_pin_name(datum/xform/R)
+/proc/kitchen_pin_name(datum/xform/R) as text
 	if(!R)
 		return "-"
 	return copytext("[R.rule_type]", length("/transformation/kitchen/") + 1)
 
 /// A seed key whose kitchen tag is `tag`, or null.
-/proc/kitchen_seed_for(tag)
+/proc/kitchen_seed_for(tag as text) as text
 	for(var/key in SSplants.seeds)
 		var/datum/seed/S = SSplants.seeds[key]
 		if(S?.kitchen_tag == tag)
@@ -31,7 +31,7 @@
 /datum/unit_test/xform_select_pin
 
 /// The container for one recipe: its reagents, items and fruit, plus nothing else. Returns null (and sets `missing`) when a part cannot be made.
-/datum/unit_test/xform_select_pin/proc/fixture(datum/xform/R, turf/T, list/missing)
+/datum/unit_test/xform_select_pin/proc/fixture(datum/xform/R, turf/T, list/missing) as /obj
 	var/obj/box = new /obj(T)
 	box.create_reagents(XFORM_VOLUME)
 	for(var/rid in R.reagent_takes)
@@ -54,7 +54,7 @@
 				missing += "fruit:[tag]"
 	return box
 
-/datum/unit_test/xform_select_pin/proc/choose(appliance, obj/box)
+/datum/unit_test/xform_select_pin/proc/choose(appliance as num, obj/box) as text
 	return "exact=[kitchen_pin_name(cooking_select(appliance, box, TRUE))]; loose=[kitchen_pin_name(cooking_select(appliance, box, FALSE))]"
 
 /datum/unit_test/xform_select_pin/Run()

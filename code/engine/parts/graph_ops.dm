@@ -23,7 +23,7 @@
 	part_name = "graph_at"
 	default_reason = /datum/msg/op/not_available
 
-/proc/req_graph_at(list/stages, into = null, key = null, cap_id = CAP_CONSTRUCTION, fails = null)
+/proc/req_graph_at(list/stages /*: list(num) */, into = null as num, key = null as num|text, cap_id = CAP_CONSTRUCTION as num, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/graph_at, list("stages" = stages, "into" = into, "key" = key, "cap" = cap_id, "undo" = !isnull(into))), fails)
 
 /datum/entry/part/req/graph_at/holds(datum/act/op/A)
@@ -41,7 +41,7 @@
 	return list(list(A.holder, "graph:[src.args["cap"]]"))
 
 /// Two graph conditions that cannot hold together: disjoint stage sets, or two undos for different transitions.
-/proc/graph_at_exclusive(datum/entry/part/req/graph_at/a, datum/entry/part/req/graph_at/b)
+/proc/graph_at_exclusive(datum/entry/part/req/graph_at/a, datum/entry/part/req/graph_at/b) as num|text
 	var/list/sa = a.args["stages"]
 	var/list/sb = b.args["stages"]
 	if((ANY_STAGE in sa) || (ANY_STAGE in sb))
@@ -52,7 +52,7 @@
 
 /// The transition on top of E's history: list(edge key, from stage, to stage, ledger), or null. Read without making the activation; a type
 /// placed part-built reads the last transition of the path it is seeded along.
-/proc/graph_top(datum/E, cap_id = CAP_CONSTRUCTION)
+/proc/graph_top(datum/E, cap_id = CAP_CONSTRUCTION as num) as /list /*returns: tuple(num|text|null, num, num, list(text = json|path|/datum|list(list(text = json|path|/datum)))|null)*/
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, FALSE)
 	if(S && length(S.history))
 		return S.history[length(S.history)]
@@ -70,7 +70,7 @@
 // ---- the generated ops ----
 
 /// The ops a graph capability brings: its edges, their ways back and the dismantle.
-/proc/graph_op_entries(datum/state_graph/G, datum/capability/construction/def)
+/proc/graph_op_entries(datum/state_graph/G, datum/capability/construction/def) as /list /*returns: list(/datum/entry|null)*/
 	. = list()
 	var/cap_id = def.cap_id
 	for(var/datum/graph_edge/edge as anything in G.edges)
@@ -83,15 +83,15 @@
 		. += graph_dismantle_op(G, cap_id)
 
 /// The op key an edge is declared under, without the capability's prefix ("build:door_wired", "build:door_finished.kit").
-/proc/graph_edge_base_key(datum/graph_edge/edge, verb)
+/proc/graph_edge_base_key(datum/graph_edge/edge, verb as text) as text
 	return "[verb]:[stage_key(edge.into)][edge.key ? ".[edge.key]" : ""]"
 
 /// The label an edge's op shows: "Build wired" / "Undo finished".
-/proc/graph_edge_label(datum/graph_edge/edge, verb)
+/proc/graph_edge_label(datum/graph_edge/edge, verb as text) as text
 	var/text = replacetext(copytext(stage_key(edge.into) || "", (findtext(stage_key(edge.into) || "", "_") || 0) + 1), "_", " ")
 	return "[verb] [text]"
 
-/proc/graph_build_op(datum/state_graph/G, datum/graph_edge/edge, cap_id)
+/proc/graph_build_op(datum/state_graph/G, datum/graph_edge/edge, cap_id as num) as /datum/entry
 	var/list/parts = list(when(req_graph_at(edge.from, null, null, cap_id)), label(graph_edge_label(edge, "Build")))
 	var/hinted = FALSE
 	for(var/part in entry_flatten(edge.parts))
@@ -110,7 +110,7 @@
 
 /// The input parts of an edge's way back: an explicit undo = list(parts) as written, else (derived) the edge's tool and its wait again, or a hand
 /// for any other input. Empty when the edge declared undo = NO_UNDO.
-/proc/graph_undo_parts(datum/graph_edge/edge)
+/proc/graph_undo_parts(datum/graph_edge/edge) as /list /*returns: list(/datum/entry|/datum/entry/part|/datum/entry/part/bind|/datum/entry/part/wait|null)*/
 	if(edge.has_undo)
 		return entry_flatten(edge.undo_parts)
 	. = list()
@@ -127,7 +127,7 @@
 	if(!derived_input)
 		. += hand()
 
-/proc/graph_undo_op(datum/state_graph/G, datum/graph_edge/edge, cap_id, list/undo_parts)
+/proc/graph_undo_op(datum/state_graph/G, datum/graph_edge/edge, cap_id as num, list/undo_parts) as /datum/entry
 	var/list/parts = list(when(req_graph_at(list(edge.into), edge.into, edge.key, cap_id)), label(graph_edge_label(edge, "Undo")))
 	parts += undo_parts
 	for(var/part in entry_flatten(edge.parts))
@@ -140,7 +140,7 @@
 	return entry_make(ENTRY_OP, graph_edge_base_key(edge, "undo"), null, parts)
 
 /// `part` as an effect part (a then() entry is the then effect), or null for any other part.
-/proc/graph_effect_part(part)
+/proc/graph_effect_part(part) as /datum/entry/part
 	if(istype(part, /datum/entry/part/effect))
 		return part
 	var/datum/entry/E = part
@@ -151,10 +151,10 @@
 /// The dismantle op: its input parts (the tool, a wait), then the effects in this order: the refund of the whole ledger (while the instance still
 /// has its history), the dismantle's own effects (becomes, spawns, then, ...) or, when a ruined(condition, ...) holds, the ruined parts' effects in
 /// their place, then the instance ends unless a becomes() already replaced it.
-/proc/graph_dismantle_op(datum/state_graph/G, cap_id)
+/proc/graph_dismantle_op(datum/state_graph/G, cap_id as num) as /datum/entry
 	var/list/parts = list(label("Dismantle"))
-	var/list/ordinary = list()
-	var/list/ruled = list()
+	var/list/ordinary /*: list(/datum/entry/part/effect) */ = list()
+	var/list/ruled /*: list(/datum/entry) */ = list()
 	for(var/part in entry_flatten(G.dismantle_entry.children))
 		var/datum/entry/E = part
 		if(istype(E) && E.kind == "graph_ruined")
@@ -172,7 +172,7 @@
 		// One chooser effect per ruined() entry, in order: the first whose condition holds supplies the effects; none holding runs the ordinary ones.
 		var/list/choice = list()
 		for(var/datum/entry/R as anything in ruled)
-			var/list/effects = list()
+			var/list/effects /*: list(/datum/entry/part/effect) */ = list()
 			for(var/child in entry_flatten(R.children))
 				var/datum/entry/part/effect/F = graph_effect_part(child)
 				if(F)
@@ -207,7 +207,7 @@
 
 /// What the running op's reservations and put_in() effects take in: the ledger entry of its transition. The reservations are open (the commit
 /// follows the effects), so it names exactly what the edge is about to spend.
-/proc/graph_ledger_of(datum/act/op/A)
+/proc/graph_ledger_of(datum/act/op/A) as /list /*returns: record(material = text|null, rows = list(list(text = json|path|/datum)))*/
 	var/list/rows = list()
 	var/material = null
 	for(var/datum/reservation/R as anything in A.reservations)
@@ -252,9 +252,10 @@
 		for(var/list/ledger in graph_ledger_all(E, src.args["cap"]))
 			E.graph_refund(ledger, A.actor)
 		return OP_OK
-	var/atom/movable/AM = E
-	if(istype(AM) && !QDELETED(AM))
-		AM.op_consume(A.actor)
+	if(istype(E, /atom/movable))
+		var/atom/movable/AM = E
+		if(!QDELETED(AM))
+			AM.op_consume(A.actor)
 	return OP_OK
 
 /// A dismantle with a ruined(): the children are the ordinary effects, args["ruled"] the rows list(condition, effects). The first row whose condition
@@ -278,10 +279,10 @@
 			return report
 	return OP_OK
 
-/datum/proc/graph_refund(list/ledger, mob/actor)
+/datum/proc/graph_refund(list/ledger, mob/actor) as null
 	return
 
-/atom/movable/proc/op_consume(mob/actor)
+/atom/movable/proc/op_consume(mob/actor) as num
 	return
 
 // ---- reading and placing the stage (phase 2) ----
@@ -289,7 +290,7 @@
 MSG_DEF_SELF(construction/not_built, "It isn't built that far.")
 
 /// req_built(STAGE_X, because =): the instance is at stage X or past it (built(E, X)): a requirement on the holder.
-/proc/req_built(stage, because = null, cap_id = CAP_CONSTRUCTION, fails = null)
+/proc/req_built(stage as num, because /*: text|path */ = null, cap_id = CAP_CONSTRUCTION as num, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/built, list("stage" = stage, "cap" = cap_id, "because" = because)), fails)
 
 /datum/entry/part/req/built
@@ -307,7 +308,7 @@ MSG_DEF_SELF(construction/not_built, "It isn't built that far.")
  * its type is placed finished by a map). The history is empty and no longer seeded, so nothing is refunded for the way there and undoing stops
  * at the graph's start. Returns TRUE, or FALSE when E has no such graph.
  */
-/proc/graph_place(datum/E, stage, cap_id = CAP_CONSTRUCTION)
+/proc/graph_place(datum/E, stage as num, cap_id = CAP_CONSTRUCTION as num) as num
 	var/datum/cap_data/graph_state/S = graph_state(E, cap_id, TRUE)
 	var/datum/capability/construction/def = cap_of(E, cap_id)
 	if(!S || !def?.graph || !graph_declares(def.graph, stage))

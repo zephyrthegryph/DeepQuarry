@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { resolveAsset } from 'tgui/assets';
 import { useBackend } from 'tgui/backend';
 import { Window } from 'tgui/layouts';
-import { SCANLINES_DISABLED_KEY } from 'tgui/layouts/consoleTheme';
+import { useConsoleSetting } from 'tgui/layouts/consoleTheme';
 import { Box, Modal, Section, Stack } from 'tgui-core/components';
 import { classes } from 'tgui-core/react';
 import type { LobbyMenuActions } from '../generated/LobbyMenu';
@@ -19,54 +19,46 @@ export const LobbyMenu = (props) => {
 
   const [modal, setModal] = useState<ReactNode | false>(false);
 
-  const [filterDisabled, setFilterDisabled] = useState(false);
+  const [menuVolume] = useConsoleSetting('menu-volume');
+  const [uiVolume] = useConsoleSetting('ui-volume');
+  const played = useRef(false);
+  useEffect(() => {
+    if (menuVolume === undefined || !onLoadPlayer.current) return;
+    onLoadPlayer.current.volume = menuVolume / 100;
+    if (played.current) return;
+    const timer = setTimeout(() => {
+      played.current = true;
+      if (menuVolume) void onLoadPlayer.current?.play().catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [menuVolume]);
   const [animationsDisabled, setAnimationsDisabled] = useState(false);
-  const [audioDisabled, setAudioDisabled] = useState(false);
   const [animationsFinished, setAnimationsFinished] = useState(false);
 
   useEffect(() => {
-    (async () => {
-      const [filterDisabled, animationsDisabled, audioDisabled] =
-        await Promise.all([
-          storage.get(SCANLINES_DISABLED_KEY),
-          storage.get('lobby-animations-disabled'),
-          storage.get('lobby-audio-disabled'),
-        ]);
-
-      setFilterDisabled(!!filterDisabled);
-      setAnimationsDisabled(!!animationsDisabled);
-      setAudioDisabled(!!audioDisabled);
-
-      setTimeout(() => {
-        if (onLoadPlayer.current) {
-          onLoadPlayer.current!.play();
-        }
-      }, 250);
-
-      setTimeout(() => {
-        setAnimationsFinished(true);
-      }, 10000);
-    })();
+    void storage
+      .get('lobby-animations-disabled')
+      .then((v) => setAnimationsDisabled(!!v));
+    const timer = setTimeout(() => setAnimationsFinished(true), 10000);
+    return () => clearTimeout(timer);
   }, []);
 
   const [hidden, setHidden] = useState<boolean>(false);
 
   return (
     <Window fitted scrollbars={false} theme="ntos">
-      {!audioDisabled && (
-        <audio src={resolveAsset('load.ogg')} ref={onLoadPlayer} />
-      )}
+      <audio src={resolveAsset('load.ogg')} ref={onLoadPlayer} />
       <Window.Content
         className={classes([
           'LobbyScreen',
           animationsDisabled ? null : 'animationsEnabled',
-          filterDisabled ? null : 'filterEnabled',
+          'filterEnabled',
         ])}
         fitted
       >
         <LobbyContext.Provider
           value={{
-            audioDisabled,
+            uiVolume: uiVolume ?? 0,
             animationsDisabled,
             animationsFinished: animationsFinished,
             setModal: setModal,
@@ -100,35 +92,6 @@ export const LobbyMenu = (props) => {
                     }
                   >
                     <Stack>
-                      <Stack.Item>
-                        <CustomButton
-                          icon="tv"
-                          onClick={() => {
-                            storage.set(
-                              SCANLINES_DISABLED_KEY,
-                              !filterDisabled,
-                            );
-                            setFilterDisabled(!filterDisabled);
-                            setModal(false);
-                          }}
-                          tooltip="Removes the CRT filter background"
-                        >
-                          {`${filterDisabled ? 'Enable' : 'Disable'} Scanlines`}
-                        </CustomButton>
-                      </Stack.Item>
-                      <Stack.Item>
-                        <CustomButton
-                          icon="volume-xmark"
-                          onClick={() => {
-                            storage.set('lobby-audio-disabled', !audioDisabled);
-                            setAudioDisabled(!audioDisabled);
-                            setModal(false);
-                          }}
-                          tooltip="Removes the loading audio"
-                        >
-                          {`${audioDisabled ? 'Enable' : 'Disable'} Audio`}
-                        </CustomButton>
-                      </Stack.Item>
                       <Stack.Item>
                         <CustomButton
                           icon="bolt"

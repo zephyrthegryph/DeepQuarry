@@ -13,7 +13,7 @@ CAPABILITIES(/datum/access_viewer)
 	op("req_one", ui_act("req_one", arg("set_id", num())), then(PROC_REF(ui_act_req_one)))
 	ref_one(nameof(focused_obj))
 
-/datum/access_viewer/proc/ui_gate(datum/act/op/A)
+/datum/access_viewer/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/req_thing = focused_obj
 	if(!check_rights_for(user.client, R_DEBUG))
@@ -22,7 +22,7 @@ CAPABILITIES(/datum/access_viewer)
 		return FALSE
 	return TRUE
 
-/datum/access_viewer/proc/ui_act_req_all(datum/act/op/A, set_id_arg)
+/datum/access_viewer/proc/ui_act_req_all(datum/act/op/A, set_id_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/obj/machinery/req_thing = focused_obj
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/access_viewer)
 		req_thing.add_req_access(set_id)
 	return TRUE
 
-/datum/access_viewer/proc/ui_act_req_one(datum/act/op/A, set_id_arg)
+/datum/access_viewer/proc/ui_act_req_one(datum/act/op/A, set_id_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/obj/machinery/req_thing = focused_obj
@@ -54,7 +54,7 @@ CAPABILITIES(/datum/access_viewer)
 /datum/access_viewer/ui_static_data(datum/act/eval/A)
 	var/list/data = list()
 	var/list/access_list = list()
-	for(var/datum/access/dat as anything in subtypesof(/datum/access))
+	for(var/datum/access/dat /*: path /datum/access */ as anything in subtypesof(/datum/access))
 		access_list += list(
 			list(
 				"id" = dat.id,
@@ -78,5 +78,5 @@ CAPABILITIES(/datum/access_viewer)
 		data["req_one_access"] = req_thing.req_one_access ? req_thing.req_one_access : list()
 	return data
 
-/datum/access_viewer/proc/set_access_focus(obj/machinery/req_thing)
+/datum/access_viewer/proc/set_access_focus(obj/machinery/req_thing) as null
 	rel_set(src, nameof(focused_obj), req_thing)

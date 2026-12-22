@@ -22,18 +22,18 @@
 
 /datum/materialize_batch
 	/// The SSatoms tracked-initialization source this frame holds.
-	var/source
+	var/source //: /datum|path|text|null
 	/// The frame that owns this frame's deferred work: itself, or the frame it joined.
 	/// Transient: set while the frame is open (an owner's self-reference is cleared at close).
 	var/tmp/datum/materialize_batch/owner
 	/// What SSatoms.active_batch was when this frame opened; restored and cleared at close.
 	var/tmp/datum/materialize_batch/previous
 	/// BATCH_WORK_* -> (thing -> TRUE). Only an owner frame has one.
-	var/list/work
+	var/list/work //: list(list(/datum|path|text|num))
 	/// Map-loaded instances of this frame with after_init() entries: armed when the frame closes, after every atom of the load exists.
-	var/list/after_inits
+	var/list/after_inits //: list(/atom)
 	/// Movables this frame created from templates, when the caller asked for them.
-	var/list/created_atoms
+	var/list/created_atoms //: list(/atom)
 	/// Chunks initialized and yields taken (tests and the boot log read them).
 	var/chunks = 0 as num
 	var/yields = 0 as num
@@ -47,7 +47,7 @@
 
 // Links between open frames; nothing here owns what it names.
 
-/datum/materialize_batch/New(source, datum/materialize_batch/running)
+/datum/materialize_batch/New(source /*: /datum|path|text|null */, datum/materialize_batch/running)
 	src.source = source
 	previous = running
 	if(running)
@@ -60,13 +60,13 @@
 	/// The frame currently initializing atoms, or null (no batch, or its frame is yielding).
 	var/tmp/datum/materialize_batch/active_batch
 	/// Test hook (set_batch_yield_probe()): when set to list(owner), every chunk boundary suspends the frame and calls owner.handler(batch).
-	var/tmp/list/batch_yield_probe
+	var/tmp/list/batch_yield_probe //: list(/datum)
 	/// The probe's handler: set_batch_yield_probe()'s proc-ref slot.
-	var/tmp/batch_yield_handler
+	var/tmp/batch_yield_handler as text|null
 
 
 /// Opens a frame for one InitializeAtoms() call and makes it the active one.
-/datum/system/atoms/proc/batch_open(source)
+/datum/system/atoms/proc/batch_open(source as text) as /datum/materialize_batch
 	var/datum/materialize_batch/batch = new(source, active_batch)
 	active_batch = batch
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
@@ -75,16 +75,20 @@
 	return batch
 
 /// Flushes an owner frame's deferred work, then deactivates the frame.
-/datum/system/atoms/proc/batch_close(datum/materialize_batch/batch)
+/datum/system/atoms/proc/batch_close(datum/materialize_batch/batch) as null
 	if(batch.closed)
 		return
 	batch.closed = TRUE
 	if(batch.owner == batch)
 		var/split = boot_split_on() // the boot split times the frame's closing steps (code/engine/kernel/boot_phase.dm)
 		var/split_at = split ? rustg_time_microseconds(ATOMS_SPLIT_CLOCK) : 0
+#ifdef TESTING
 		var/merged = rel_pending_flush_all() // before the deferred work: its recomputes read the relations
 		if(batch.rel_index_queued)
 			testing("Relation index: [batch.rel_index_queued] queued rows for [batch.rel_index_targets] targets merged into [merged] live indexes")
+#else
+		rel_pending_flush_all()
+#endif
 		if(split)
 			split_at = atoms_boot_split_add("relation index flush", split_at)
 		stat_pending_flush_all() // after the relations, before the deferred work: a settle reads the area a machine joined
@@ -110,22 +114,22 @@
 /// A chunk boundary of a sync InitializeAtoms(): it never yields (a sync run is boot, a nested frame or a
 /// test, where nothing needs the tick back); a chunked run is an atom_init_job below. Only the test probe
 /// sees the boundary, as a suspended frame.
-/datum/system/atoms/proc/batch_yield_point(datum/materialize_batch/batch)
+/datum/system/atoms/proc/batch_yield_point(datum/materialize_batch/batch) as null
 	if(!batch_yield_probe)
 		return
 	batch_suspend(batch)
 	batch_resume(batch)
 
 /// Test hook: every chunk boundary suspends the frame and calls owner.handler(batch); a null owner clears it.
-/datum/system/atoms/proc/set_batch_yield_probe(datum/owner, handler)
+/datum/system/atoms/proc/set_batch_yield_probe(datum/owner, handler as text) as null
 	PROC_SLOT(handler)
 	batch_yield_probe = owner ? list(owner) : null
 	batch_yield_handler = handler
 	tracked_changed(src, nameof(batch_yield_probe))
 
 /// Suspends a frame at a chunk boundary: while it is suspended no frame is active (rule 5 above).
-/datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch)
-	var/list/probe = batch_yield_probe
+/datum/system/atoms/proc/batch_suspend(datum/materialize_batch/batch) as null
+	var/list/probe /*: list(/datum) */ = batch_yield_probe
 	batch.yields++
 	rel_pending_flush_all() // a suspended frame is not active: whatever runs meanwhile reads a complete index
 	stat_pending_flush_all() // and settled stats
@@ -135,7 +139,7 @@
 		holder_call(probe[1], batch_yield_handler, list(batch))
 
 /// Resumes a suspended frame.
-/datum/system/atoms/proc/batch_resume(datum/materialize_batch/batch)
+/datum/system/atoms/proc/batch_resume(datum/materialize_batch/batch) as null
 	set_tracked_initalized(INITIALIZATION_INNEW_MAPLOAD, batch.source)
 	active_batch = batch
 
@@ -143,17 +147,18 @@
 // step, the frame suspended between steps, then the frame closes exactly as the sync run closes it.
 
 /datum/atom_init_job
+	var/slice_budget = 0 as num
 	/// The frame's context (ATOM_RUN_*) once begun.
-	var/list/run
-	var/list/atoms
+	var/list/run //: list(/atom)
+	var/list/atoms //: list(/atom)
 	/// InitializeAtoms()' second argument: filled with the movables the run created.
-	var/list/atoms_to_return
+	var/list/atoms_to_return //: list(/atom)
 	var/index = 1 as num
 	var/begun = FALSE as num
 
 /// One step of the run: opens the frame the first time, resumes it otherwise, then initializes a chunk (with
 /// `sync`, every chunk) and suspends the frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE as num)
+/datum/atom_init_job/proc/run_step(datum/act/timer/A, sync = FALSE as num) as num
 	var/datum/system/atoms/S = SSatoms
 	if(!begun)
 		begun = TRUE
@@ -166,11 +171,15 @@
 
 /// Initializes the next atoms of an atom_init_job (every remaining chunk with `sync`), then suspends the
 /// frame (JOB_MORE) or closes it (JOB_DONE).
-/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync) as num
+/datum/system/atoms/proc/initialize_atoms_chunk(datum/atom_init_job/I, sync as num) as num
 	var/datum/materialize_batch/batch = I.run[ATOM_RUN_BATCH]
-	var/list/atoms = I.atoms
+	var/list/atoms /*: list(/atom) */ = I.atoms
 	var/total = length(atoms)
-	var/list/mapload_arg = list(TRUE)
+	var/list/mapload_arg /*: list(num) */ = list(TRUE)
+	// Map-loaded vacuum strips use the same constructor plan as initial boot.
+	// Keep the template flag for location notices and map initialization.
+	var/space_plan = 0
+	var/limit = TICK_USAGE + I.slice_budget
 	while(I.index <= total)
 		// A runtime in the creation logic must not leave the frame open, or initialized would stay broken.
 		try
@@ -179,8 +188,17 @@
 				var/atom/A = atoms[J]
 				if(!(A.flags & ATOM_INITIALIZED))
 					PROFILE_INIT_ATOM_BEGIN()
-					InitAtom(A, TRUE, mapload_arg)
+					if(A.type == /turf/space && !space_plan)
+						space_plan = ctor_plan_of(A)
+					if(A.type == /turf/space && (space_plan & CTOR_INERT) && !A.color && !QDELING(A))
+						InitAtomInert(A, space_plan, mapload_arg, TRUE)
+						ctor_inert_inits++
+					else
+						InitAtom(A, TRUE, mapload_arg)
 					PROFILE_INIT_ATOM_END(A)
+				if(!sync && I.slice_budget && TICK_USAGE >= limit)
+					chunk_end = J
+					break
 			batch.chunks++
 			I.index = chunk_end + 1
 		catch(var/exception/e)
@@ -193,7 +211,7 @@
 	return JOB_DONE
 
 /// Queues `thing` as `kind` work on the running frame's owner. FALSE when no frame runs.
-/datum/system/atoms/proc/batch_defer(kind, datum/thing)
+/datum/system/atoms/proc/batch_defer(kind as num, datum/thing) as num
 	var/datum/materialize_batch/batch = active_batch
 	if(!batch)
 		return FALSE
@@ -206,14 +224,14 @@
 	return TRUE
 
 /// Drops `thing` from every open frame's `kind` work (a cable unplaced before its bind).
-/datum/system/atoms/proc/batch_undefer(kind, datum/thing)
+/datum/system/atoms/proc/batch_undefer(kind as num, datum/thing) as null
 	for(var/datum/materialize_batch/batch = active_batch, batch, batch = batch.previous)
-		var/list/queued = batch.owner.work[kind]
+		var/list/queued /*: list(/datum|num|path|text) */ = batch.owner.work[kind]
 		queued?.Remove(thing)
 	// A frame suspended at a yield is not on the active chain; its work is filtered at flush.
 
 /// Runs one kind of deferred work. Every flusher skips deleted things.
-/datum/system/atoms/proc/flush_batch_work(kind, list/queued)
+/datum/system/atoms/proc/flush_batch_work(kind as num, list/queued) as null
 	switch(kind)
 		if(BATCH_WORK_ADJACENCY)
 			adjacency_flush_batch(queued)

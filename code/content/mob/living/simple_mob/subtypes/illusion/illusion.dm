@@ -24,7 +24,7 @@
 	var/realistic = FALSE as num // If true, things like bullets and weapons will hit it, to be a bit more convincing from a distance.
 
 
-/mob/living/simple_mob/illusion/proc/copy_appearance(atom/movable/thing_to_copy)
+/mob/living/simple_mob/illusion/proc/copy_appearance(atom/movable/thing_to_copy) as num
 	if(!thing_to_copy)
 		return FALSE
 	appearance = thing_to_copy.appearance
@@ -65,23 +65,23 @@ CAPABILITIES(/mob/living/simple_mob/illusion)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_shrugged)), order = ORDER_EARLY))
 
 /// The help-stance input of illusion_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_help(datum/act/op/A) as num
 	return illusion_interaction_hand(A, I_HELP)
 
 /// The disarm-stance input of illusion_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_disarm(datum/act/op/A) as num
 	return illusion_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of illusion_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_grab(datum/act/op/A) as num
 	return illusion_interaction_hand(A, I_GRAB)
 
 /// The hurt-stance input of illusion_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/illusion/proc/illusion_interaction_hand_hurt(datum/act/op/A) as num
 	return illusion_interaction_hand(A, I_HURT)
 
 /// Old attack_hand: unrealistic illusions can't be touched; realistic ones fake the reactions.
-/mob/living/simple_mob/illusion/proc/illusion_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/illusion/proc/illusion_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/human/M = A.actor
 	. = OP_OK
 	if(!realistic)
@@ -109,7 +109,7 @@ CAPABILITIES(/mob/living/simple_mob/illusion)
 				act_message(M, src, null, MSG_OTHERS(span_danger("%U% [response_harm] %T%")))
 				M.do_attack_animation(src)
 
-/mob/living/simple_mob/illusion/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/illusion/hit_with_weapon(obj/item/I, mob/living/user, effective_force as num, hit_zone as text)
 	if(realistic)
 		return ..()
 

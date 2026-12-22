@@ -20,8 +20,26 @@
 	TEST_ASSERT_EQUAL(length(tgui_client_text(pad_text(300), 40)), 40, "a page's text field is cut to its bound")
 	TEST_ASSERT_NULL(tgui_client_text(list("a")), "a list is not text")
 
+/datum/unit_test/log_timestamp_round_trip/Run()
+	var/stamp = "2026-12-15 23:59:59.007"
+	var/datum/log_entry/entry = new(stamp, LOG_CATEGORY_RUNTIME, "sample")
+	TEST_ASSERT_EQUAL(entry.timestamp_text(), stamp, "millisecond precision survives ring storage")
+	TEST_ASSERT(findtext(entry.to_readable_text(), stamp), "readable format keeps the timestamp")
+	var/list/decoded = json_decode(entry.to_json_text())
+	TEST_ASSERT_EQUAL(decoded[LOG_ENTRY_KEY_TIMESTAMP], stamp, "JSON preserves the timestamp")
+	var/old_id = entry.id
+	entry.set_record(stamp, LOG_CATEGORY_RUNTIME, "with metadata", ENTRY_USE_DATA_W_READABLE, list("a" = 1), list("a" = "v1"))
+	var/list/previous = entry.data
+	entry.set_record(stamp, LOG_CATEGORY_RUNTIME, "replacement", NONE, null, null)
+	TEST_ASSERT(entry.id > old_id, "a reused slot receives a fresh serial")
+	TEST_ASSERT_EQUAL(previous["a"], 1, "previously emitted metadata survives replacement")
+	TEST_ASSERT_NULL(entry.data, "replacement clears data")
+	TEST_ASSERT_NULL(entry.semver_store, "replacement clears versions")
+	TEST_ASSERT_EQUAL(entry.message, "replacement", "the newest message is stored")
+	qdel(entry)
+
 /// A string of `n` characters.
-/proc/pad_text(n)
+/proc/pad_text(n as num) as text
 	. = ""
 	for(var/i in 1 to n)
 		. += "x"

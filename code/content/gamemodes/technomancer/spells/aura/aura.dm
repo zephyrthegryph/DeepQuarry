@@ -13,17 +13,17 @@ CAPABILITIES(/obj/item/spell/aura)
 	look_glow(PROC_REF(aura_glow))
 
 /// The aura's light: wide and bright with the caster's spell power, in the aura's colour.
-/obj/item/spell/aura/proc/aura_glow(datum/act/A)
+/obj/item/spell/aura/proc/aura_glow(datum/act/A) as /list /*returns: list(null|num|text)*/
 	return GLOW(calculate_spell_power(7), calculate_spell_power(4), glow_color)
 
 /// Admins are told the aura is being cast.
-/obj/item/spell/aura/proc/announce_cast()
+/obj/item/spell/aura/proc/announce_cast() as null
 	log_and_message_admins("has started casting [src].", owner_ref())
 
 // admins are told the maintained spell stopped.
-/obj/item/spell/aura/on_destroy(force)
+/obj/item/spell/aura/on_destroy(force as num)
 	log_and_message_admins("has stopped maintaining [src].", owner_ref())
 	..()
 
-/obj/item/spell/aura/proc/aura_step(datum/act/timer/A)
+/obj/item/spell/aura/proc/aura_step(datum/act/timer/A) as null
 	return

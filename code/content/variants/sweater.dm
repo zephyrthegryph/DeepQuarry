@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/accessory/sweater: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(variants_sweater, list(
+GLOBAL_LIST_INIT(variants_sweater, list( //: list(text = list(text = text))
 	"blackneck" = list("name" = "black turtleneck", "desc" = "A tight turtleneck, entirely black in coloration.", "icon_state" = "turtleneck_black"),
 	"blue" = list("name" = "blue sweater", "desc" = "A warm knit sweater. This one's colored in a lighter blue.", "icon_state" = "sweater_blue"),
 	"flowersweater" = list("name" = "flowery sweater", "desc" = "An oversized and flowery pink sweater.", "icon_state" = "flowersweater"),
@@ -16,5 +16,5 @@ GLOBAL_LIST_INIT(variants_sweater, list(
 ))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/accessory/sweater/proc/variant_table()
+/obj/item/clothing/accessory/sweater/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_sweater

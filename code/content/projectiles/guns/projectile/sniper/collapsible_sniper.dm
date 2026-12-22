@@ -9,10 +9,10 @@ MSG_DEF_SELF(sniper/empty_first, span_warning("You need to empty the rifle to br
 MSG_DEF_SELF(sniper/removing_barrel, span_warning("You begin removing %T%'s barrel."))
 
 /// Requirement: no round is chambered.
-/obj/item/gun/projectile/heavysniper/collapsible/proc/rifle_empty(datum/act/op/A)
+/obj/item/gun/projectile/heavysniper/collapsible/proc/rifle_empty(datum/act/op/A) /*returns: path*/
 	return (!chambered) ? null : MSG(sniper/empty_first)
 
-/obj/item/gun/projectile/heavysniper/proc/barrel_removed(datum/act/op/A)
+/obj/item/gun/projectile/heavysniper/proc/barrel_removed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.unEquip(src, force=1))
 		to_chat(user, span_warning("You remove \the [src]'s barrel."))
@@ -48,7 +48,7 @@ MSG_DEF_SELF(sniper/removing_barrel, span_warning("You begin removing %T%'s barr
 CAPABILITIES(/obj/item/sniper_rifle_part/barrel)
 	setup(PROC_REF(sniper_rifle_part_barrel_setup))
 
-/obj/item/sniper_rifle_part/barrel/proc/sniper_rifle_part_barrel_setup()
+/obj/item/sniper_rifle_part/barrel/proc/sniper_rifle_part_barrel_setup() as null
 	rel_set(src, nameof(barrel), src)
 
 /obj/item/sniper_rifle_part/stock
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/sniper_rifle_part/barrel)
 CAPABILITIES(/obj/item/sniper_rifle_part/stock)
 	setup(PROC_REF(sniper_rifle_part_stock_setup))
 
-/obj/item/sniper_rifle_part/stock/proc/sniper_rifle_part_stock_setup()
+/obj/item/sniper_rifle_part/stock/proc/sniper_rifle_part_stock_setup() as null
 	rel_set(src, nameof(stock), src)
 
 /obj/item/sniper_rifle_part/trigger_group
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/sniper_rifle_part/stock)
 CAPABILITIES(/obj/item/sniper_rifle_part/trigger_group)
 	setup(PROC_REF(sniper_rifle_part_trigger_group_setup))
 
-/obj/item/sniper_rifle_part/trigger_group/proc/sniper_rifle_part_trigger_group_setup()
+/obj/item/sniper_rifle_part/trigger_group/proc/sniper_rifle_part_trigger_group_setup() as null
 	rel_set(src, nameof(trigger_group), src)
 
 MSG_DEF_SELF(sniper_part/last_part, "you can't disassemble this further")
@@ -83,14 +83,14 @@ CAPABILITIES(/obj/item/sniper_rifle_part)
 MSG_DEF_SELF(sniper_part/disassembling, span_notice("You start disassembling %T%."))
 
 /// The line names the part being added.
-/obj/item/sniper_rifle_part/proc/adding_text(datum/act/op/A)
+/obj/item/sniper_rifle_part/proc/adding_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You begin adding [A.held] to %T%."))
 
 /// Requirement: the part is more than one piece.
-/obj/item/sniper_rifle_part/proc/can_disassemble_holds(datum/act/op/A)
+/obj/item/sniper_rifle_part/proc/can_disassemble_holds(datum/act/op/A) /*returns: path*/
 	return (part_count != 1) ? null : MSG(sniper_part/last_part)
 
-/obj/item/sniper_rifle_part/proc/disassembled(datum/act/op/A)
+/obj/item/sniper_rifle_part/proc/disassembled(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(part_count == 1)
 		return
@@ -108,7 +108,7 @@ MSG_DEF_SELF(sniper_part/disassembling, span_notice("You start disassembling %T%
 
 	update_build(user)
 
-/obj/item/sniper_rifle_part/proc/part_added(datum/act/op/op_act)
+/obj/item/sniper_rifle_part/proc/part_added(datum/act/op/op_act) as null
 	var/obj/item/sniper_rifle_part/A = op_act.held
 	var/mob/user = op_act.actor
 	if(istype(A, /obj/item/sniper_rifle_part/trigger_group))
@@ -154,7 +154,7 @@ MSG_DEF_SELF(sniper_part/disassembling, span_notice("You start disassembling %T%
 	update_build(user)
 
 
-/obj/item/sniper_rifle_part/proc/update_build(mob/user)
+/obj/item/sniper_rifle_part/proc/update_build(mob/user) as null
 	switch(part_count)
 		if(1)
 			name = initial(name)

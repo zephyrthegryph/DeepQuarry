@@ -25,6 +25,17 @@ pub fn reset() {
     INDEX.with_borrow_mut(AdjacencyIndex::clear);
 }
 
+pub use vg_core::adjacency::AdjacencyRow;
+
+pub fn adjacency_checkpoint() -> Vec<AdjacencyRow> {
+    INDEX.with_borrow(AdjacencyIndex::checkpoint)
+}
+
+pub fn restore_adjacency(rows: &[AdjacencyRow]) -> Result<(), &'static str> {
+    INDEX.set(AdjacencyIndex::from_checkpoint(rows)?);
+    Ok(())
+}
+
 #[allow(clippy::cast_possible_truncation)]
 fn kind(v: &HostValue) -> Result<u16> {
     let k = whole(v, "kind")?;
@@ -43,6 +54,7 @@ fn handles(h: Vec<u32>) -> Result<HostValue> {
 
 /// Places (or moves) `handle` of `kind` on `(x, y, z)`, looking on `dirs`. Returns the handles whose neighbour
 /// sets changed: the member itself first (empty when nothing moved).
+/// @dm-signature (kind_id: num, handle: num, x: num, y: num, z: num, dirs: num) -> list
 #[auxmacros::bind("/proc/vg_adjacency_place")]
 fn adjacency_place(
     kind_id: HostValue,
@@ -61,6 +73,7 @@ fn adjacency_place(
 }
 
 /// Removes `handle` from `kind`. Returns the neighbours whose sets changed.
+/// @dm-signature (kind_id: num, handle: num) -> list
 #[auxmacros::bind("/proc/vg_adjacency_remove")]
 fn adjacency_remove(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
     let k = kind(&kind_id)?;
@@ -70,6 +83,7 @@ fn adjacency_remove(kind_id: HostValue, handle: HostValue) -> Result<HostValue> 
 }
 
 /// The neighbours `handle` sees in `kind`: `[handle, junction bit, ...]`.
+/// @dm-signature (kind_id: num, handle: num) -> list
 #[auxmacros::bind("/proc/vg_adjacency_seen")]
 #[allow(clippy::cast_precision_loss)]
 fn adjacency_seen(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
@@ -86,6 +100,7 @@ fn adjacency_seen(kind_id: HostValue, handle: HostValue) -> Result<HostValue> {
 }
 
 /// Members placed, over every kind (diagnostics, tests).
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/vg_adjacency_count")]
 #[allow(clippy::cast_precision_loss)]
 fn adjacency_count() -> Result<HostValue> {
@@ -95,6 +110,7 @@ fn adjacency_count() -> Result<HostValue> {
 }
 
 /// Drops every member (DM's round start).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/vg_adjacency_reset")]
 fn adjacency_reset() -> Result<HostValue> {
     reset();

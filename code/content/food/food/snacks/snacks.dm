@@ -9,14 +9,14 @@
 
 	var/bitesize = 1 as num
 	var/bitecount = 0 as num
-	var/trash = null
+	var/trash = null //: path|text|null
 	var/slice_path //: path|null
 	var/slices_num as num|null
-	var/dried_type = null
+	var/dried_type = null //: path|null
 	var/dry = 0 as num
 	var/survivalfood = FALSE as num
 	var/nutriment_amt = 0 as num
-	var/list/nutriment_desc = list("food" = 1) // ALLOW(instance_list): d: add_reagent() stores it by reference as the nutriment data, and nutriment mix_data() edits that list; sharing it gains nothing (see memory_lists_audit.md)
+	var/list/nutriment_desc = list("food" = 1) /* ALLOW(instance_list): d: add_reagent() stores it by reference as the nutriment data, and nutriment mix_data() edits that list; sharing it gains nothing (see memory_lists_audit.md) */ //: list(text = num)
 	var/tmp/datum/reagent/nutriment/coating/coating
 	/// The batter or breading over the food, as an image of its flattened icon (raw while it is uncooked, cooked after cook()).
 	var/image/coating_look
@@ -24,7 +24,7 @@
 	var/filling_layer as text|null
 	var/icon/flat_icon = null //Used to cache a flat icon generated from dipping in batter. This is used again to make the cooked-batter-overlay
 	/// Batter looks waiting for flat_icon to land from the portrait cache, in order ("raw", "cooked").
-	var/list/coating_stages
+	var/list/coating_stages //: list(text)
 	var/do_coating_prefix = 1 as num //If 0, we wont do "battered thing" or similar prefixes. Mainly for recipes that include batter but have a special name
 
 	/// Used for foods that are "cooked" without being made into a specific recipe or combination.
@@ -63,11 +63,11 @@
 	var/special_handling = FALSE as num
 
 /// The nutriment a snack starts with: two units per point of `nutriment_amt`.
-/obj/item/reagent_containers/food/snacks/proc/nutriment_units()
+/obj/item/reagent_containers/food/snacks/proc/nutriment_units() as num
 	return nutriment_amt * 2
 
 //Placeholder for effect that trigger on eating that aren't tied to reagents.
-/obj/item/reagent_containers/food/snacks/proc/On_Consume(mob/living/eater, mob/living/feeder)
+/obj/item/reagent_containers/food/snacks/proc/On_Consume(mob/living/eater, mob/living/feeder) as null
 	if(SScontracts && eater)
 		contract_consumption_sequence++
 		emit_contract_event(CONTRACT_EVENT_FOOD_CONSUMED, list(
@@ -188,43 +188,43 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 		return MSG(food/closed_to_micros)
 	return ..()
 
-/obj/item/reagent_containers/food/snacks/proc/is_sliceable()
+/obj/item/reagent_containers/food/snacks/proc/is_sliceable() as num
 	return (slices_num && slice_path && slices_num > 0)
 
 /// It is wrapped, and its own use in hand is not something else (a type with special_handling has a use of its own).
-/obj/item/reagent_containers/food/snacks/proc/is_wrapped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/is_wrapped(datum/act/op/A) as num
 	return package && !special_handling
 
 /// It is sealed in a can, and its own use in hand is not something else.
-/obj/item/reagent_containers/food/snacks/proc/is_sealed(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/is_sealed(datum/act/op/A) as num
 	return canned && !special_handling
 
-/obj/item/reagent_containers/food/snacks/proc/unwrapped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/unwrapped(datum/act/op/A) as num
 	unpackage(A.actor)
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/proc/can_opened(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/can_opened(datum/act/op/A) as num
 	uncan(A.actor)
 	return OP_OK
 
 /// A fork or spoon scoops some of it up.
-/obj/item/reagent_containers/food/snacks/proc/scooped(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/scooped(datum/act/op/A) as num
 	var/obj/item/material/kitchen/utensil/utensil = A.held
 	utensil.load_food(A.actor, src)
 	return OP_OK
 
 /// Where a loaf may be cut: it lies on a table, an operating table or a tray.
-/obj/item/reagent_containers/food/snacks/proc/on_cutting_surface()
+/obj/item/reagent_containers/food/snacks/proc/on_cutting_surface() /*returns: num|/obj/item/tray|/obj/machinery/optable|/obj/structure/table*/
 	return isturf(loc) && ((locate_within(loc, /obj/structure/table)) || (locate_within(loc, /obj/machinery/optable)) || (locate_within(loc, /obj/item/tray)))
 
 /// An edged thing is held to a loaf on a cutting surface.
-/obj/item/reagent_containers/food/snacks/proc/is_cut_by_held(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/is_cut_by_held(datum/act/op/A) /*returns: num|/obj/item/tray|/obj/machinery/optable|/obj/structure/table*/
 	var/obj/item/W = A.held
 	return is_sliceable() && !istype(W, /obj/item/storage) && has_edge(W) && on_cutting_surface()
 
 /// A thing is held to a loaf that cannot be cut now (it has no edge, or it is not on a surface): it may be hidden inside when it is smaller than the loaf
 /// and is not a robot's tool or a held person.
-/obj/item/reagent_containers/food/snacks/proc/takes_hidden_item(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/takes_hidden_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	if(!is_sliceable() || istype(W, /obj/item/storage) || istype(W, /obj/item/holder) || is_robot_module(W))
 		return FALSE
@@ -233,7 +233,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return W.w_class < w_class
 
 /// The held thing slips inside the loaf.
-/obj/item/reagent_containers/food/snacks/proc/hidden_inside(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/hidden_inside(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	to_chat(user, "Slipped \the [W] inside \the [src].")
@@ -243,7 +243,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return OP_OK
 
 /// The loaf is cut into its slices, each with its share of what it holds; a big blade loses some.
-/obj/item/reagent_containers/food/snacks/proc/sliced(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/sliced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/slices_lost = 0
@@ -268,12 +268,12 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	consume(src, user)
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/proc/on_slice_extra()
+/obj/item/reagent_containers/food/snacks/proc/on_slice_extra() as null
 	return
 
 /// The held thing turns this into `copies` of `product` (made inside it, so what it holds spills out where it was, as the old recipes did) and says `message`;
 /// `uses_held` takes the held thing in too.
-/obj/item/reagent_containers/food/snacks/proc/turn_into(datum/act/op/A, product, message, copies = 1, uses_held = FALSE)
+/obj/item/reagent_containers/food/snacks/proc/turn_into(datum/act/op/A, product /*: path */, message as text, copies = 1 as num, uses_held = FALSE as num) as num
 	var/mob/user = A.actor
 	for(var/i in 1 to copies)
 		new product(src)
@@ -284,7 +284,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return OP_OK
 
 /// The clicked thing is an open container (not a food) with a coating (batter) in it.
-/obj/item/reagent_containers/food/snacks/proc/target_has_coating(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/target_has_coating(datum/act/op/A) as num
 	var/atom/target = A.target
 	if(isnull(target?.reagents) || !target.is_open_container() || istype(target, /obj/item/reagent_containers/food))
 		return FALSE
@@ -294,7 +294,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return FALSE
 
 /// The snack is dipped: the first coating in the container that can be taken is drawn onto it.
-/obj/item/reagent_containers/food/snacks/proc/dipped_in_coating(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/dipped_in_coating(datum/act/op/A) as num
 	var/atom/target = A.target
 	for(var/datum/reagent/R as anything in target.reagents.reagent_list)
 		if(istype(R, /datum/reagent/nutriment/coating) && apply_coating(R, A.actor))
@@ -302,19 +302,19 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 	return OP_OK
 
 /// Something it says when it is emptied into an open container (an egg is cracked, a fruit torn open), or null: it is not.
-/obj/item/reagent_containers/food/snacks/proc/pour_message(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/pour_message(datum/act/op/A) /*returns: path*/
 	return opens_into
 
 /// The snack opens into the open container it is held to (a microwave is not one: it takes the snack itself).
-/obj/item/reagent_containers/food/snacks/proc/pours_into_target(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/pours_into_target(datum/act/op/A) as num
 	var/atom/target = A.target
 	return !isnull(opens_into) && !isnull(target?.reagents) && target.is_open_container() && !istype(target, /obj/machinery/microwave)
 
 /// All of it that fits.
-/obj/item/reagent_containers/food/snacks/proc/pour_amount(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/proc/pour_amount(datum/act/op/A) as num
 	return min(reagents_giveable(src), reagents_takeable(A.target))
 
-/obj/item/reagent_containers/food/snacks/proc/unpackage(mob/user)
+/obj/item/reagent_containers/food/snacks/proc/unpackage(mob/user) as null
 	set_package(FALSE)
 	to_chat(user, span_notice("You unwrap [src]."))
 	balloon_alert(user, "unwrapped \the [src].")
@@ -327,7 +327,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 		if(package_opening_state)
 			flick(package_opening_state, src)
 
-/obj/item/reagent_containers/food/snacks/proc/uncan(mob/user)
+/obj/item/reagent_containers/food/snacks/proc/uncan(mob/user) as null
 	set_canned(FALSE)
 	to_chat(user, span_notice("You unseal \the [src] with a crack of metal."))
 	balloon_alert(user, "unsealed \the [src]")
@@ -338,7 +338,7 @@ MSG_DEF(snack/tear_open, "You tear %I%'s sac open, pouring it into %T%.", "%U% t
 ////////////////////////////////////////////////////////////////////////////////
 /// FOOD END
 ////////////////////////////////////////////////////////////////////////////////
-/obj/item/reagent_containers/food/snacks/proc/smashed_by(datum/act/hit/generic/A)
+/obj/item/reagent_containers/food/snacks/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/living/user = A.attacker
 	if(!isanimal(user) && !isalien(user))
 		return OP_OK
@@ -938,7 +938,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/brainburger)
 	bitesize = 2
 
 /obj/item/reagent_containers/food/snacks/human
-	var/job = null
+	var/job = null //: text|null
 	filling_color = "#D63C3C"
 
 /obj/item/reagent_containers/food/snacks/cheeseburger
@@ -3378,7 +3378,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 	configure(item_handling(center_x = 16, center_y = 16))
 
 //Code for dipping food in batter
-/obj/item/reagent_containers/food/snacks/afterattack(obj/O as obj, mob/user as mob, proximity)
+/obj/item/reagent_containers/food/snacks/afterattack(obj/O as obj, mob/user as mob, proximity as num)
 	if(O.is_open_container() && O.reagents && !(istype(O, /obj/item/reagent_containers/food)) && proximity)
 		for (var/r in O.reagents.reagent_list)
 
@@ -3390,7 +3390,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 	return . = ..()
 
 //This proc handles drawing coatings out of a container when this food is dipped into it
-/obj/item/reagent_containers/food/snacks/proc/apply_coating(datum/reagent/nutriment/coating/C, mob/user)
+/obj/item/reagent_containers/food/snacks/proc/apply_coating(datum/reagent/nutriment/coating/C, mob/user) as num
 	if (coating())
 		to_chat(user, "The [src] is already coated in [coating().name]!")
 		return 0
@@ -3444,7 +3444,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 /// The batter look for `stage` ("raw" when dipped, "cooked" when cooked): drawn on the food's flat picture (flat_icon, kept and blended in
 /// place, as before). The picture comes from the shared portrait cache (its look read now, with its own colour, drawn off the tick): until it
 /// lands the stages wait in order (coating_stages) and are drawn when it does (coating_picture_landed).
-/obj/item/reagent_containers/food/snacks/proc/coating_stage(stage)
+/obj/item/reagent_containers/food/snacks/proc/coating_stage(stage as text) as null
 	if(flat_icon)
 		draw_coating_stage(stage)
 		return
@@ -3455,16 +3455,16 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 	if(P)
 		coating_picture_landed(P)
 
-/obj/item/reagent_containers/food/snacks/proc/coating_picture_landed(datum/portrait/P)
+/obj/item/reagent_containers/food/snacks/proc/coating_picture_landed(datum/portrait/P) as null
 	if(flat_icon || !P?.picture)
 		return
 	flat_icon = icon(P.picture) // a copy: the cached picture is shared, and this one is blended in place
-	var/list/stages = coating_stages
+	var/list/stages /*: list(text) */ = coating_stages
 	coating_stages = null
 	for(var/stage in stages)
 		draw_coating_stage(stage)
 
-/obj/item/reagent_containers/food/snacks/proc/draw_coating_stage(stage)
+/obj/item/reagent_containers/food/snacks/proc/draw_coating_stage(stage as text) as null
 	if(!coating())
 		return
 	var/icon/I = flat_icon
@@ -3477,7 +3477,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 	set_coating_look(J)
 
 //Called by cooking machines. This is mainly intended to set properties on the food that differ between raw/cooked
-/obj/item/reagent_containers/food/snacks/proc/cook()
+/obj/item/reagent_containers/food/snacks/proc/cook() as null
 	if (coating())
 		coating_stage("cooked") //replaces the raw-batter look
 		set_color("#FFFFFF") //Some fruits use the color var
@@ -3491,7 +3491,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/macncheese)
 			C.data["cooked"] = 1
 			C.set_name(C.cooked_name)
 
-/obj/item/reagent_containers/food/snacks/proc/on_consume(mob/eater, mob/feeder = null)
+/obj/item/reagent_containers/food/snacks/proc/on_consume(mob/eater, mob/feeder = null) as null
 	if(!reagents.total_volume)
 		act_message(eater, src, MSG_SELF(span_notice("You finish eating %T%.")), MSG_OTHERS(span_notice("%U% finishes eating %T%.")))
 
@@ -3695,13 +3695,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle)
 
 /obj/item/reagent_containers/food/snacks/truffle/random
 	/// The filling it rolled (rolls()): 4 units.
-	var/truffle_filling
+	var/truffle_filling //: text|null
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/truffle/random)
 	rolls(nameof(truffle_filling), pick_one(list(REAGENT_ID_CREAM, REAGENT_ID_CHERRYJELLY, REAGENT_ID_MINT, REAGENT_ID_FROSTOIL, REAGENT_ID_CAPSAICIN, REAGENT_ID_CREAM, REAGENT_ID_COFFEE, REAGENT_ID_MILKSHAKE)))
 	configure(reagents(contents_proc = PROC_REF(truffle_contents)))
 
-/obj/item/reagent_containers/food/snacks/truffle/random/proc/truffle_contents()
+/obj/item/reagent_containers/food/snacks/truffle/random/proc/truffle_contents() as /list /*returns: list(text = num)*/
 	return truffle_filling ? list("[truffle_filling]" = 4) : null
 
 /obj/item/reagent_containers/food/snacks/bacon_flatbread
@@ -5628,7 +5628,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/supremoburrito)
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/steamtealeaf)
 	op("roll", item(/obj/item/material/kitchen/rollingpin), priority(OP_PRIORITY_PART + 1), label("Roll it"), then(PROC_REF(rolled)))
 
-/obj/item/reagent_containers/food/snacks/steamtealeaf/proc/rolled(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/steamtealeaf/proc/rolled(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/steamrolltealeaf, span_notice("You roll the steamed tea leaf."))
 
 /obj/item/reagent_containers/food/snacks/steamrolltealeaf
@@ -6464,13 +6464,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/packaged/pasty)
 	nutriment_amt = 1
 	bitesize = 2
 	nutriment_desc = list(REAGENT_ID_SUGAR = 5)
-	var/static/list/color_options = list("saucer_pink","saucer_blue","saucer_orange","saucer_green","saucer_yellow")
+	var/static/list/color_options = list("saucer_pink","saucer_blue","saucer_orange","saucer_green","saucer_yellow") //: list(text)
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/saucer)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/food/snacks/saucer/proc/roll_icon_state(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/saucer/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(color_options)
 
 /obj/item/reagent_containers/food/snacks/custardcream
@@ -6547,13 +6547,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/packaged/scotchegg)
 	nutriment_amt = 1
 	bitesize = 2
 	nutriment_desc = list(REAGENT_ID_SUGAR = 5, PLANT_ROSE = 2, "custard" = 2)
-	var/static/list/color_options = list("rhubarbcustard_1","rhubarbcustard_2")
+	var/static/list/color_options = list("rhubarbcustard_1","rhubarbcustard_2") //: list(text)
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/rhubarbcustard)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/food/snacks/rhubarbcustard/proc/roll_icon_state(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/rhubarbcustard/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(color_options)
 
 /obj/item/reagent_containers/food/snacks/packaged/porkpie

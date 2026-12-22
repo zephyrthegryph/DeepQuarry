@@ -158,15 +158,17 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 		return "the snatcher is full"
 	return null
 
-/obj/item/storage/bag/sheetsnatcher/proc/sheets_held()
+/obj/item/storage/bag/sheetsnatcher/proc/sheets_held() as num
 	. = 0
 	for(var/obj/item/stack/material/S in stored_items())
 		. += S.get_amount()
 
 /// Sheets merge into a stack of the same type already inside, up to capacity.
-/obj/item/storage/bag/sheetsnatcher/insert_item(obj/item/W, mob/user, prevent_warning = FALSE)
+/obj/item/storage/bag/sheetsnatcher/insert_item(obj/item/W, mob/user, prevent_warning = FALSE as num)
+	if(!istype(W, /obj/item/stack/material))
+		return FALSE
 	var/obj/item/stack/material/S = W
-	if(!istype(S) || insert_refusal(S, user))
+	if(insert_refusal(S, user))
 		return FALSE
 	var/amount = min(S.get_amount(), capacity - sheets_held())
 	for(var/obj/item/stack/material/sheet in stored_items())
@@ -235,7 +237,7 @@ CAPABILITIES(/obj/item/storage/bag/sheetsnatcher)
 	desc = null
 	capacity = 700//Borgs get more because >specialization
 
-/obj/item/storage/bag/sheetsnatcher/borg/proc/upgrade()
+/obj/item/storage/bag/sheetsnatcher/borg/proc/upgrade() as null
 	name += " of holding"
 	set_capacity(5000)
 

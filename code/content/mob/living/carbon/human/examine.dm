@@ -5,7 +5,7 @@
 		return src.loc.examine(user) // Returns messages as if they examined wherever the human was
 
 	var/looks_synth = looksSynthetic()
-	var/list/coverage = examine_coverage()
+	var/list/coverage /*: list(num) */ = examine_coverage()
 	var/skip_gear = coverage[1]
 	var/skip_body = coverage[2]
 
@@ -17,7 +17,7 @@
 	var/list/limb_result = examine_limb_lines(user, hidden, looks_synth)
 	msg += limb_result[1]
 	var/applying_pressure = limb_result[2]
-	msg += examine_diagnosis_lines()
+	msg += examine_diagnosis_lines(user)
 	msg += examine_record_lines(user)
 	msg += examine_profile_lines()
 
@@ -35,7 +35,7 @@
 	return msg
 
 /// Which limbs worn gear hides from view: limb tag to nonzero when hidden.
-/mob/living/carbon/human/proc/examine_hidden_limbs(skip_body)
+/mob/living/carbon/human/proc/examine_hidden_limbs(skip_body) as /list /*returns: list(text = num)*/
 	return list(
 		BP_GROIN = skip_body & EXAMINE_SKIPGROIN,
 		BP_TORSO = skip_body & EXAMINE_SKIPBODY,
@@ -50,7 +50,7 @@
 		BP_R_LEG = skip_body & EXAMINE_SKIPLEGS)
 
 /// What worn gear hides: list(EXAMINE_SKIP* gear flags, EXAMINE_SKIP* body flags).
-/mob/living/carbon/human/proc/examine_coverage()
+/mob/living/carbon/human/proc/examine_coverage() as /list /*returns: list(num)*/
 	var/skip_gear = 0
 	var/skip_body = 0
 	//exosuits and helmets obscure our view and stuff.
@@ -109,7 +109,7 @@
 	return list(skip_gear, skip_body)
 
 /// ", a <species>" after the name, when the face or uniform shows it.
-/mob/living/carbon/human/proc/examine_name_ender(skip_gear, skip_body, looks_synth)
+/mob/living/carbon/human/proc/examine_name_ender(skip_gear as num, skip_body as num, looks_synth as num) as text
 	if((skip_gear & EXAMINE_SKIPJUMPSUIT) && (skip_body & EXAMINE_SKIPFACE))
 		return ""
 	if(bio.custom_species)
@@ -126,7 +126,7 @@
 	return ""
 
 /// One worn-item line: "<lead> <icon> <item><where>.<extra>", or a warning when the item is stained.
-/mob/living/carbon/human/proc/examine_worn_line(obj/item/I, mob/user, lead, where, extra = "")
+/mob/living/carbon/human/proc/examine_worn_line(obj/item/I, mob/user, lead as text, where as text, extra = "" as text) as text
 	var/link = "<a href='byond://?src=[REF(src)];lookitem_desc_only=[REF(I)]'>"
 	if(I.forensic_data?.has_blooddna())
 		var/stain = (get_blood_color(I) != "#030303") ? "blood" : "oil"
@@ -134,10 +134,10 @@
 	return "[lead] [icon2html(I, user.client)] [link]\a [I]</a>[where].[extra]"
 
 /// ". Attached to it is ..." for a garment's visible accessories.
-/mob/living/carbon/human/proc/examine_accessory_text(list/accessories, skip_holsters = FALSE, linked = TRUE)
+/mob/living/carbon/human/proc/examine_accessory_text(list/accessories /*: list(/obj/item/clothing/accessory) */, skip_holsters = FALSE as num, linked = TRUE as num) as text
 	if(!LAZYLEN(accessories))
 		return null
-	var/list/accessory_descs = list()
+	var/list/accessory_descs /*: list(text) */ = list()
 	for(var/obj/item/clothing/accessory/A in accessories)
 		if(skip_holsters)
 			if(rules_of(A).show_examine && !istype(A, /obj/item/clothing/accessory/holster)) // If we're supposed to skip holsters, actually skip them
@@ -147,7 +147,7 @@
 	return ". Attached to it is [lowertext(english_list(accessory_descs))]."
 
 /// Lines for everything worn or held that isn't hidden.
-/mob/living/carbon/human/proc/examine_gear_lines(mob/user, skip_gear, skip_body)
+/mob/living/carbon/human/proc/examine_gear_lines(mob/user, skip_gear, skip_body) as /list /*returns: list(null|text)*/
 	. = list()
 	var/obj/item/I
 
@@ -241,7 +241,7 @@
 		. += "[p_Theyre()] wearing [icon2html(I, user.client)]<a href='byond://?src=[REF(src)];lookitem_desc_only=[REF(I)]'>\a [I]</a>."
 
 /// Jitters, splints, vore and size lines, responsiveness, fire and SSD.
-/mob/living/carbon/human/proc/examine_status_lines(mob/user, list/hidden)
+/mob/living/carbon/human/proc/examine_status_lines(mob/user, list/hidden /*: list(text = num) */) as /list /*returns: list(null|text)*/
 	. = list()
 	var/jitter = status_units(STAT_JITTERY)
 	if(jitter >= 300)
@@ -259,7 +259,7 @@
 	if(STATE_GET(src, mob_misc, suiciding))
 		. += span_warning("[p_They()] appears to have commited suicide... there is no hope of recovery.")
 
-	var/list/vorestrings = list()
+	var/list/vorestrings /*: list(null|text) */ = list()
 	vorestrings += examine_weight()
 	vorestrings += examine_nutrition()
 	vorestrings += formatted_vore_examine()
@@ -279,7 +279,7 @@
 	if(src.stat || (status_flags & FAKEDEATH))
 		. += span_warning("[p_Theyre()] not responding to anything around [p_them()] and seems to be asleep.")
 		var/obj/item/organ/internal/lungs/L = organ_in(O_LUNGS)
-		if(((stat == DEAD || losebreath() || !L || (status_flags & FAKEDEATH)) && get_dist(user, src) <= 3))
+		if(((stat == DEAD || losebreath() || !L || (status_flags & FAKEDEATH)) && exterior_dist(user, src) <= 3))
 			. += span_warning("[p_They()] [user.p_do()] not appear to be breathing.")
 		if(ishuman(user) && !user.stat && Adjacent(user))
 			act_message(user, src, MSG_SELF(span_infoplain("You check %T%'s pulse.")), MSG_OTHERS(span_infoplain(span_bold("%U%") + " checks %T%'s pulse.")))
@@ -293,7 +293,7 @@
 	. += examine_ssd_lines()
 
 /// Sleep-disorder, AFK and disconnect lines.
-/mob/living/carbon/human/proc/examine_ssd_lines()
+/mob/living/carbon/human/proc/examine_ssd_lines() as /list /*returns: list(text)*/
 	. = list()
 	var/ssd_msg = species.get_ssd(src)
 	if(!ssd_msg || (should_have_organ(O_BRAIN) && !has_brain()) || stat == DEAD || (status_flags & FAKEDEATH))
@@ -312,7 +312,7 @@
 /// Visible limb state: missing limbs and stumps, prostheses, wounds, dislocations, fractures,
 /// necrosis, bleeding and protruding implants. Infection is not read here: it reaches examine
 /// as the glance diagnosis' signs. Returns list(lines, applying-pressure line).
-/mob/living/carbon/human/proc/examine_limb_lines(mob/user, list/hidden, looks_synth)
+/mob/living/carbon/human/proc/examine_limb_lines(mob/user, list/hidden /*: list(text = num) */, looks_synth as num) as /list /*returns: tuple(list(text), /mob|num|null)*/
 	var/list/wound_flavor_text = list()
 	var/list/is_bleeding = list()
 	var/applying_pressure = ""
@@ -339,7 +339,7 @@
 			else
 				wound_flavor_text["[temp.name]"] = span_warning("[p_They()] [p_have()] a [temp.name] with [temp.get_wounds_desc()]!")
 			continue
-		else if(length(temp.get_wounds()) || temp.open)
+		else if(temp.open || (length(temp.get_wounds()) && (temp.get_trauma() >= 25 || (temp.status & ORGAN_BLEEDING))))
 			if(temp.is_stump() && temp.parent_organ && organs_by_name[temp.parent_organ])
 				var/obj/item/organ/external/parent = organs_by_name[temp.parent_organ]
 				wound_flavor_text["[temp.name]"] = span_warning("[p_They()] [p_have()] [temp.get_wounds_desc()] on [p_their()] [parent.name].")
@@ -349,7 +349,7 @@
 			wound_flavor_text["[temp.name]"] = ""
 		if(temp.dislocated == 1)
 			wound_flavor_text["[temp.name]"] += span_warning("[p_Their()] [temp.joint] is dislocated!")
-		if(temp.get_trauma() > temp.min_broken_damage || temp.is_fractured() || (temp.status & ORGAN_MUTATED))
+		if(temp.get_trauma() > temp.min_broken_damage || (temp.status & ORGAN_MUTATED))
 			wound_flavor_text["[temp.name]"] += span_warning("[p_Their()] [temp.name] is dented and swollen!")
 		if(temp.status & ORGAN_DEAD)
 			wound_flavor_text["[temp.name]"] += span_warning("[p_Their()] [temp.name] looks rotten!")
@@ -373,18 +373,35 @@
 
 /// What the naked eye sees: the glance diagnosis profile's signs (bleeding, pallor, blue lips,
 /// laboured breathing, visible infection). Patient-only sensations (pain, dizziness) stay hidden.
-/mob/living/carbon/human/proc/examine_diagnosis_lines()
+/mob/living/carbon/human/proc/examine_diagnosis_lines(mob/viewer) as /list /*returns: list(text)*/
 	. = list()
-	var/datum/diagnosis/glance = diagnose(/datum/diagnostic_profile/glance)
+	var/medical = viewer && hasHUD(viewer, "medical")
+	var/datum/diagnosis/glance = diagnose(medical ? /datum/diagnostic_profile/medical_hud : /datum/diagnostic_profile/glance)
+	if(medical && !isnull(glance?.heart_rate))
+		. += span_notice("HUD pulse: [glance.heart_rate] bpm.")
+	var/list/signs /*: list(text) */ = list()
 	for(var/line in glance?.examine_lines())
-		. += span_warning(line)
-	for(var/datum/diagnosis_finding/F as anything in glance?.findings_of(DIAG_FINDING_CONDITION))
-		if(F.location && ispath(F.source_type, /datum/affliction/wound_infection) && _band_rank(F.band) >= _band_rank(DIAG_BAND_MODERATE))
-			. += span_warning("[p_Their()] [F.location] looks very infected!")
+		signs |= line
 	spent(glance)
+	if(length(signs))
+		. += span_warning("You notice [english_list(signs.Copy(1, min(4, length(signs) + 1)))].")
+	if(viewer == src)
+		var/current = medical_sensations()
+		if(current)
+			. += span_notice("You experience [current].")
+
+/mob/living/carbon/human/proc/medical_sensations(zone = null as text) as text
+	if(stat != CONSCIOUS)
+		return null
+	var/list/cues /*: list(text) */ = list()
+	for(var/datum/affliction/A as anything in get_afflictions())
+		for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(A, zone))
+			if((S.audiences & SYMPTOM_AUDIENCE_PATIENT))
+				cues |= S.patient_line || S.name
+	return length(cues) ? english_list(cues) : null
 
 /// The name records are filed under: the worn ID's, else ours.
-/mob/living/carbon/human/proc/examine_record_name()
+/mob/living/carbon/human/proc/examine_record_name() as text
 	var/obj/item/worn_id = get_equipped_item(SLOT_ID_ID)
 	if(istype(worn_id, /obj/item/card/id))
 		var/obj/item/card/id/I = worn_id
@@ -395,7 +412,7 @@
 	return name
 
 /// Security, medical and employment record links for HUD wearers.
-/mob/living/carbon/human/proc/examine_record_lines(mob/user)
+/mob/living/carbon/human/proc/examine_record_lines(mob/user) as /list /*returns: list(text)*/
 	. = list()
 	if(hasHUD(user,"security"))
 		var/perpname = examine_record_name()
@@ -419,7 +436,7 @@
 		. += "Employment records: <a href='byond://?src=[REF(src)];emprecord=`'>\[View\]</a> <a href='byond://?src=[REF(src)];emprecordadd=`'>\[Add comment\]</a>"
 
 /// Flavour text, custom link, OOC notes and vore preference links.
-/mob/living/carbon/human/proc/examine_profile_lines()
+/mob/living/carbon/human/proc/examine_profile_lines() as /list /*returns: list(text)*/
 	. = list()
 	var/flavor_text = print_flavor_text()
 	if(flavor_text)
@@ -431,11 +448,11 @@
 	. += "<a href='byond://?src=[REF(src)];vore_prefs=1'>\[Mechanical Vore Preferences\]</a>"
 
 //Helper procedure. Called by /mob/living/carbon/human/examine() and /mob/living/carbon/human/Topic() to determine HUD access to security and medical records.
-/proc/hasHUD(mob/M as mob, hudtype)
+/proc/hasHUD(mob/M as mob, hudtype as text) as num
 	return M?.records_hud_access(hudtype)
 
 
-/mob/living/carbon/human/proc/examine_weight()
+/mob/living/carbon/human/proc/examine_weight() as text
 	if(!show_pudge() || !vore_prefs.weight_message_visible) //Some clothing or equipment can hide this.
 		return ""
 	var/message = ""
@@ -465,7 +482,7 @@
 		message = span_notice("[message]")
 	return message //Credit to Aronai for helping me actually get this working!
 
-/mob/living/carbon/human/proc/examine_nutrition()
+/mob/living/carbon/human/proc/examine_nutrition() as text
 	if(!show_pudge() || !vore_prefs.nutrition_message_visible) //Some clothing or equipment can hide this.
 		return ""
 	if(STATE_GET(src, human_misc, nutrition_hidden))
@@ -498,7 +515,7 @@
 	return message
 
 //For OmniHUD records access for appropriate models
-/proc/hasHUD_vr(mob/living/carbon/human/H, hudtype)
+/proc/hasHUD_vr(mob/living/carbon/human/H, hudtype as text) as num
 	if(H.nif)
 		switch(hudtype)
 			if("security")
@@ -523,23 +540,23 @@
 
 	return FALSE
 
-/mob/living/carbon/human/proc/examine_pickup_size(mob/living/H)
+/mob/living/carbon/human/proc/examine_pickup_size(mob/living/H) as text
 	var/message = ""
 	if(istype(H) && H.size_over(src) >= 0.50)
 		message = span_blue("They are small enough that you could easily pick them up!")
 	return message
 
-/mob/living/carbon/human/proc/examine_step_size(mob/living/H)
+/mob/living/carbon/human/proc/examine_step_size(mob/living/H) as text
 	var/message = ""
 	if(istype(H) && H.size_over(src) >= 0.75)
 		message = span_red("They are small enough that you could easily trample them!")
 	return message
 
-/mob/living/carbon/human/proc/examine_nif(mob/living/carbon/human/H)
+/mob/living/carbon/human/proc/examine_nif(mob/living/carbon/human/H) as text
 	if(nif && nif.examine_msg) //If you have one set, anyway.
 		return span_notice("[nif.examine_msg]")
 
-/mob/living/carbon/human/proc/examine_chimera(mob/living/carbon/human/H)
+/mob/living/carbon/human/proc/examine_chimera(mob/living/carbon/human/H) as text
 	var/t_He 	= "It" //capitalised for use at the start of each line.
 	var/t_his 	= "its"
 	var/t_His 	= "Its"
@@ -578,7 +595,7 @@
 		else if(xc.feral)
 			return span_warning("[t_He] [t_has] a crazed, wild look in [t_his] eyes!")
 
-/mob/living/carbon/human/proc/examine_body_writing(list/hidden)
+/mob/living/carbon/human/proc/examine_body_writing(list/hidden) as /list /*returns: list(text)*/
 	. = list()
 
 	var/list/written = STATE_GET(src, human_misc, body_writing)
@@ -599,9 +616,364 @@
 			. += span_notice("[p_They()] [p_have()] \"[writing]\" written on [p_their()] [parse_zone(bodypart)].")
 
 /// The result of a pulse check started from examine, a moment later.
-/mob/living/carbon/human/proc/pulse_check_result(mob/user)
+/mob/living/carbon/human/proc/pulse_check_result(mob/user) as null
 	if(user && (isobserver(user) || (Adjacent(user) && !user.stat))) // If you're a corpse then you can't exactly check their pulse, but ghosts can see anything
-		if(pulse == PULSE_NONE)
+		if(!body.measured_pulse())
 			to_chat(user, span_deadsay("[p_They()] [p_have()] no pulse[src.client ? "" : " and [p_their()] soul has departed"]..."))
 		else
 			to_chat(user, span_deadsay("[p_They()] [p_have()] a pulse!"))
+
+/// Both the menu and the delayed check use the same anatomy and access rules.
+/mob/living/carbon/human/proc/exam_covered(zone as text) as num
+	var/list/coverage /*: list(num) */ = examine_coverage()
+	var/list/hidden = examine_hidden_limbs(coverage[2])
+	if(hidden[check_zone(zone)])
+		return TRUE
+	if(zone == O_MOUTH)
+		return is_mouth_covered()
+	if(zone == O_EYES)
+		for(var/slot_id in list(SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_EYES))
+			var/obj/item/I = get_equipped_item(slot_id)
+			if(I && (worn_of(I).hides & HIDEEYES))
+				return TRUE
+	if(zone == BP_HEAD)
+		var/obj/item/hat = get_equipped_item(SLOT_ID_HEAD)
+		return hat && (worn_of(hat).covers & HEAD)
+	return FALSE
+
+/mob/living/carbon/human/proc/exam_selection(datum/act/op/A) as text
+	switch(A.key)
+		if("physical_exam")
+			return A.arg("zone")
+		if("check_forehead")
+			return BP_HEAD
+		if("check_pupils")
+			return O_EYES
+		if("listen_chest")
+			return BP_TORSO
+	return hud_of(A.actor)?.zone_sel?.selecting || BP_TORSO
+
+/mob/living/carbon/human/proc/part_exam_ready(datum/act/op/A) as text
+	var/zone = exam_selection(A)
+	var/method = A.key == "physical_exam" ? A.arg("method") : A.key
+	if(method == "check_pulse")
+		var/obj/item/organ/heart = organ_in(O_HEART)
+		return body.biology_of(heart) == BIOLOGY_ORGANIC ? null : "There is no biological pulse to check."
+	if(method == "examine_part")
+		return A.actor == src ? "Shift-click your health doll." : null
+	var/obj/item/organ/external/E = get_organ(check_zone(zone))
+	if(!E || E.is_stump())
+		return "That part is missing."
+	var/bio = exam_biology(zone)
+	if(method == "check_forehead" && bio != BIOLOGY_ORGANIC)
+		return "Check the head casing by touch."
+	if(method == "check_reflex" && (bio != BIOLOGY_ORGANIC || !(zone in list(BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG))))
+		return "Select a natural arm or leg."
+	if(method == "listen_chest")
+		var/obj/item/organ/lungs = organ_in(O_LUNGS)
+		return lungs && body.biology_of(lungs) == BIOLOGY_ORGANIC ? null : "There are no lungs to listen to."
+	if(exam_covered(zone))
+		return "That area is covered."
+	if(method == "listen_part" || method == "test_response")
+		return bio & BIOLOGY_INORGANIC ? null : "Select a mechanical or swarm part."
+	if(method == "check_pupils")
+		if(bio != BIOLOGY_ORGANIC || A.actor == src || !organ_in(O_EYES))
+			return "You cannot check those pupils."
+	else if(zone == O_EYES || zone == O_MOUTH)
+		return "Select a limb instead."
+	return null
+
+/mob/living/carbon/human/proc/choose_part_exam(datum/act/op/A) as null
+	var/zone = exam_selection(A)
+	if(A.key == "examine_part")
+		report_part_exam(A.actor, zone, A.key)
+	else
+		perform_op(A.actor, src, "physical_exam", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("zone" = zone, "method" = A.key))
+
+/mob/living/carbon/human/proc/physical_exam_text(datum/act/op/A) as /list /*returns: list(text)*/
+	var/part = parse_zone(A.arg("zone"))
+	return msg_text(span_notice("You begin checking the [part]."), span_notice("%U% checks %T%'s [part]."))
+
+/mob/living/carbon/human/proc/physical_exam_done(datum/act/op/A) as null
+	report_part_exam(A.actor, A.arg("zone"), A.arg("method"))
+
+/mob/living/carbon/human/proc/report_part_exam(mob/viewer, zone as text, method as text) as null
+	var/list/lines = part_exam_lines(viewer, zone, method)
+	to_chat(viewer, span_notice("[capitalize(parse_zone(zone))] - [jointext(lines, " ")]"))
+	if(viewer != src && exam_biology(zone) == BIOLOGY_ORGANIC && method == "palpate_part" && stat == CONSCIOUS && can_feel_pain() && !exam_covered(zone))
+		for(var/datum/affliction/C as anything in get_afflictions())
+			for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(C, zone, BIOLOGY_ORGANIC))
+				if(S.palpation_cue)
+					medical_notice("tenderness", span_notice(S.palpation_cue))
+					return
+
+/mob/living/carbon/human/proc/part_exam_lines(mob/viewer, zone as text, method as text) as /list /*returns: list(text)*/
+	. = list()
+	var/obj/item/organ/external/E = get_organ(check_zone(zone))
+	if(viewer == src)
+		var/current = medical_sensations(zone)
+		if(current)
+			. += "You experience [current]."
+	var/prior = length(.)
+	if(method != "listen_chest" && exam_covered(zone))
+		. += "Clothing obscures the area."
+		return
+	if(!E || E.is_stump())
+		. += "The [parse_zone(zone)] is missing."
+		return
+	var/bio = exam_biology(zone)
+	if((bio & BIOLOGY_INORGANIC) && method != "listen_chest")
+		. += technical_exam_lines(E, zone, method, bio)
+		return
+	var/inactive = stat == DEAD || (status_flags & FAKEDEATH)
+	if(method == "check_reflex" && (inactive || (E.status & (ORGAN_DEAD | ORGAN_DESTROYED))))
+		. += "There is no visible response to the tap."
+		return
+	switch(method)
+		if("check_forehead")
+			var/delta = body_temperature() - normal_body_temperature()
+			. += delta >= 1 ? "The forehead feels hot." : (delta <= -1 ? "The forehead feels cool." : "The forehead feels normal.")
+			return
+		if("listen_chest")
+			. += breath_observations(FALSE)
+			return
+		if("check_pupils")
+			. += pupil_observations(FALSE)
+			return
+		if("palpate_part")
+			if(E.is_fractured())
+				. += "You feel abnormal movement beneath the surface."
+			if(E.dislocated > 0)
+				. += "The joint feels out of place."
+		if("examine_part")
+			if(zone != O_EYES && zone != O_MOUTH)
+				if(length(E.get_wounds()))
+					. += "You see [E.get_wounds_desc()]."
+				if(E.open)
+					. += "The tissue is open."
+				if(E.dislocated > 0)
+					. += "The joint sits at an odd angle."
+				if(E.status & ORGAN_DEAD)
+					. += "The tissue looks discolored and lifeless."
+	var/list/visible /*: list(text) */ = list()
+	for(var/datum/affliction/C as anything in get_afflictions())
+		if(C.location == E && zone == E.organ_tag && istype(C, /datum/affliction/wound_infection))
+			var/band = qualitative_damage_band(C.diagnostic_severity(), 100)
+			if(_band_rank(band) >= _band_rank(DIAG_BAND_MODERATE))
+				if(method == "examine_part")
+					visible |= "redness spreading from the wound"
+				if(method == "palpate_part")
+					. |= "The skin around the wound feels unusually warm."
+		for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(C, zone, BIOLOGY_ORGANIC))
+			switch(method)
+				if("palpate_part")
+					if(S.touch_line)
+						. |= S.touch_line
+					if(S.palpation_cue && viewer == src && stat == CONSCIOUS && can_feel_pain())
+						. |= S.palpation_cue
+				if("check_reflex")
+					if(S.reflex_line)
+						. |= S.reflex_line
+				else
+					if((S.audiences & SYMPTOM_AUDIENCE_PUBLIC) && S.examine_line && !S.pupil_check)
+						visible |= S.examine_line
+	if(method == "palpate_part" && zone == BP_GROIN && viewer != src && stat == CONSCIOUS)
+		. |= "Ask whether the pressure causes discomfort."
+	if(length(visible))
+		. += "You notice [english_list(visible)]."
+	if(length(.) == prior)
+		switch(method)
+			if("check_reflex")
+				. += "The limb twitches briefly after a light tap."
+			if("palpate_part")
+				. += "You feel no obvious irregularities."
+			else
+				. += "You see no obvious surface changes."
+
+/// The body plan owns part biology. An implanted optic can differ from the surrounding head.
+/mob/living/carbon/human/proc/exam_biology(zone as text) as num
+	var/obj/item/organ/site = zone == O_EYES ? organ_in(O_EYES) : null
+	return body.biology_of(site ? site : get_organ(check_zone(zone)))
+
+/mob/living/carbon/human/proc/part_exam_label(zone as text, method) as text
+	var/part = parse_zone(zone)
+	var/bio = exam_biology(zone)
+	switch(method)
+		if("listen_part")
+			return "Listen to [part]"
+		if("test_response")
+			return bio == BIOLOGY_NANOFORM ? "Test [part] cohesion" : "Test [part] response"
+		if("check_reflex")
+			return "Check [part] reflex"
+		if("palpate_part")
+			return "[bio == BIOLOGY_ORGANIC ? "Palpate" : "Feel"] [part]"
+	return "Examine [part]"
+
+/mob/living/carbon/human/proc/technical_exam_lines(obj/item/organ/external/E, zone as text, method as text, bio as num) as /list /*returns: list(text)*/
+	. = list()
+	var/swarm = bio == BIOLOGY_NANOFORM
+	if(method == "test_response" || method == "listen_part")
+		var/offline = stat == DEAD || (status_flags & FAKEDEATH) || (E.status & ORGAN_DESTROYED)
+		if(swarm && body.has_affliction(/datum/affliction/core_dormancy))
+			offline = TRUE
+		if(!swarm && biology() == BIOLOGY_SYNTHETIC && (nutrition_of(src) <= 0 || (should_have_organ(O_CELL) && !organ_in(O_CELL))))
+			offline = TRUE
+		if(offline)
+			. += method == "listen_part" ? "You hear no activity." : "There is no response to pressure."
+			return
+	if(zone != O_EYES && zone != O_MOUTH)
+		if(method == "examine_part")
+			if(E.get_trauma())
+				. += swarm ? "The outline is broken in places." : "The casing is dented."
+			if(E.get_burn())
+				. += swarm ? "Dark clumps interrupt the surface." : "There are scorch marks on the casing."
+			if(E.open)
+				. += swarm ? "A gap exposes the inner swarm." : "The access panel is open."
+		if(method == "palpate_part" && E.dislocated > 0)
+			. += "The joint sits out of alignment."
+		if(method == "test_response" && (E.dislocated > 0 || (E.status & ORGAN_DESTROYED)))
+			. += "The part cannot complete the movement."
+	var/list/visible /*: list(text) */ = list()
+	for(var/datum/affliction/C as anything in get_afflictions())
+		for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(C, zone, bio))
+			switch(method)
+				if("examine_part")
+					if((S.audiences & SYMPTOM_AUDIENCE_PUBLIC) && S.examine_line)
+						visible |= S.examine_line
+				if("palpate_part")
+					if(S.touch_line)
+						. |= S.touch_line
+				if("listen_part")
+					if(S.sound_line)
+						. |= S.sound_line
+				if("test_response")
+					if(S.response_line)
+						. |= S.response_line
+	if(length(visible))
+		. += "You notice [english_list(visible)]."
+	if(!length(.))
+		switch(method)
+			if("palpate_part")
+				. += swarm ? "The surface yields evenly." : "The casing feels secure."
+			if("listen_part")
+				. += swarm ? "The swarm hums evenly." : "You hear no unusual mechanical noise."
+			if("test_response")
+				. += swarm ? "The surface closes smoothly behind the pressure." : "The mechanism responds smoothly."
+			else
+				. += "You see no obvious surface changes."
+
+/// Both the unaided check and the light use the same pupil size and visible signs.
+/mob/living/carbon/human/proc/pupil_observations(with_light as num) as /list /*returns: list(text)*/
+	var/obj/item/organ/eye = species.vision_organ ? organ_in(species.vision_organ) : null
+	if(!eye)
+		return list("There are no eyes to examine.")
+	if(body.biology_of(eye) & BIOLOGY_INORGANIC)
+		return technical_exam_lines(get_organ(BP_HEAD), O_EYES, "examine_part", body.biology_of(eye)) + list("There is no biological pupil reflex to test.")
+	var/size_change = 0
+	var/list/signs /*: list(text) */ = list()
+	var/asymmetric = FALSE
+	for(var/datum/affliction/C as anything in get_afflictions())
+		for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(C, O_EYES, BIOLOGY_ORGANIC))
+			size_change += S.pupil_effect
+			if(S.examine_line && (S.audiences & SYMPTOM_AUDIENCE_PUBLIC))
+				signs |= S.examine_line
+				if(S.pupil_check)
+					asymmetric = TRUE
+	// Count a drug only once even if present in both compartments.
+	var/list/seen /*: list(text) */ = list()
+	for(var/datum/reagents/compartment in list(reagents, ingested))
+		for(var/datum/reagent/R as anything in compartment?.reagent_list)
+			if(!R.pupil_threshold || R.volume < abs(R.pupil_threshold) || (R.id in seen))
+				continue
+			seen += R.id
+			size_change += R.pupil_threshold > 0 ? 1 : -1
+	. = list()
+	if(length(signs))
+		. += "You notice [english_list(signs)]."
+	if(size_change)
+		. += size_change > 0 ? "The pupils are dilated." : "The pupils are pinpoint."
+	else if(!asymmetric)
+		. += "The pupils appear equal in size."
+	if(!with_light)
+		return
+	if(eye.is_bruised())
+		. += "The light reveals damage to the eye."
+	if(is_dead() || (status_flags & FAKEDEATH) || blinded)
+		. += "The pupils do not react to light."
+		return
+	if(has_mutation(XRAY))
+		. += "The pupils give off an eerie glow."
+	if(injury_load(INJURY_CATEGORY_NEURAL) > 15)
+		. += "One pupil reacts later than the other."
+	else if(has_status(STAT_BLURRY))
+		. += "The response to light is sluggish."
+	else if(size_change < 0)
+		. += "There is little room for further constriction."
+	else
+		. += size_change > 0 ? "The pupils narrow only slightly." : "The pupils narrow in the light."
+
+/// The loudest finding wins when airflow stops. An isolated gasp is not sustained ventilation.
+/mob/living/carbon/human/proc/breath_observations(amplified as num) as /list /*returns: list(text)*/
+	var/obj/item/organ/lungs = organ_in(O_LUNGS)
+	if(is_dead() || (status_flags & FAKEDEATH) || !lungs)
+		return list("You hear no breath sounds.")
+	if(body.biology_of(lungs) & BIOLOGY_INORGANIC)
+		return list("There are no biological breath sounds to assess.")
+	var/rate = get_respiratory_rate()
+	var/silent = !isnull(rate) && rate <= 0
+	. = list()
+	for(var/datum/affliction/C as anything in get_afflictions())
+		for(var/datum/affliction_symptom/S as anything in body.observed_symptoms(C, BP_TORSO, BIOLOGY_ORGANIC))
+			if(istype(S, /datum/affliction_symptom/agonal_gasping))
+				return list(S.breath_line)
+			if(istype(S, /datum/affliction_symptom/absent_breath_sounds))
+				silent = TRUE
+			if(amplified && S.scope_line)
+				. |= S.scope_line
+			else if(S.breath_line)
+				. |= S.breath_line
+	if(silent)
+		return list("You hear no breath sounds.")
+	if(!length(.))
+		. += amplified ? "Air entry sounds even on both sides." : "You can hear breathing."
+	if(amplified && rate)
+		. += "Respiratory rate is about [rate] per minute."
+
+/mob/living/carbon/human/proc/stethoscope_observations(zone as text) as /list /*returns: list(text)*/
+	if(is_dead() || (status_flags & FAKEDEATH))
+		return list("You hear no activity.")
+	if(zone != BP_TORSO && zone != BP_GROIN)
+		if(exam_biology(zone) & BIOLOGY_INORGANIC)
+			return part_exam_lines(null, zone, "listen_part")
+		return list("You cannot distinguish any sounds here.")
+	. = list()
+	if(zone == BP_TORSO)
+		var/obj/item/organ/internal/heart/heart = organ_in(O_HEART)
+		var/rate = body.measured_pulse(FALSE)
+		if(!heart || (heart.status & ORGAN_DEAD))
+			. += "You hear no heartbeat."
+		else if(heart.robotic == ORGAN_ASSISTED)
+			. += "You hear a continuous electronic hum."
+		else if(body.biology_of(heart) & BIOLOGY_INORGANIC)
+			. += heart.is_broken() ? "The pump is silent." : "You hear rhythmic mechanical clicking."
+		else if(!rate)
+			. += "You hear no effective heartbeat."
+		else
+			. += heart.is_bruised() ? "Heart sounds are muffled." : "You can distinguish the heart sounds."
+			. += "Heart rate is about [rate] bpm."
+		. += breath_observations(TRUE)
+	else
+		var/obj/item/organ/internal/intestine/gut = organ_in(O_INTESTINE)
+		var/obj/item/organ/internal/stomach/stomach = organ_in(O_STOMACH)
+		var/obj/item/organ/internal/kidneys/kidneys = organ_in(O_KIDNEYS)
+		var/obj/item/organ/internal/liver/liver = organ_in(O_LIVER)
+		if(!gut && !stomach)
+			. += "You hear no digestive sounds."
+		else
+			. += (gut?.is_bruised() || stomach?.is_bruised()) ? "Digestive sounds are infrequent." : "You hear intermittent bowel sounds."
+		if(kidneys?.is_bruised())
+			. += "You hear a rushing sound over the flank."
+		if(liver?.is_bruised())
+			. += "You hear a rough sound over the upper abdomen."
+	if(exam_biology(zone) & BIOLOGY_INORGANIC)
+		. += part_exam_lines(null, zone, "listen_part")

@@ -13,10 +13,10 @@ CAPABILITIES(/obj/effect/mineral)
 	setup(PROC_REF(take_ore), mapload = TRUE)
 
 /// Takes its name and sprite from the ore of the rock it sits in; one not in a rock with ore is discarded.
-/obj/effect/mineral/proc/take_ore(mapload)
-	var/turf/simulated/mineral/min_turf = loc
-	if(!istype(min_turf))
+/obj/effect/mineral/proc/take_ore(mapload as num) as num
+	if(!istype(loc, /turf/simulated/mineral))
 		return INITIALIZE_HINT_QDEL
+	var/turf/simulated/mineral/min_turf = loc
 	var/datum/ore/M = min_turf.mineral()
 	if(!M)
 		return INITIALIZE_HINT_QDEL
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/effect/mineral)
 		ore_reagent = M.reagent
 	set_layer(min_turf.layer+0.1)
 
-/obj/effect/mineral/proc/get_scan_overlay()
+/obj/effect/mineral/proc/get_scan_overlay() as /image
 	if(!scanner_image)
 		var/datum/ore/O = GLOB.ore_data[ore_key]
 		if(O)

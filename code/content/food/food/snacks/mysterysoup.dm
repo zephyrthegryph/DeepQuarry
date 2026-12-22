@@ -31,6 +31,6 @@ TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/mysterysoup, mystery
 	list(REAGENT_ID_NUTRIMENT = 5, REAGENT_ID_TOMATOJUICE = 10),
 	list(REAGENT_ID_NUTRIMENT = 6, REAGENT_ID_TOMATOJUICE = 5, REAGENT_ID_IMIDAZOLINE = 5)))
 
-/obj/item/reagent_containers/food/snacks/mysterysoup/proc/mystery_contents()
-	var/list/recipes = TYPE_TABLE_GET(src, mystery_soup_recipes)
+/obj/item/reagent_containers/food/snacks/mysterysoup/proc/mystery_contents() as /list /*returns: list(text = num)*/
+	var/list/recipes /*: list(list(text = num)) */ = TYPE_TABLE_GET(src, mystery_soup_recipes)
 	return (mystery_recipe >= 1 && mystery_recipe <= length(recipes)) ? recipes[mystery_recipe] : null

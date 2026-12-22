@@ -20,7 +20,7 @@ cap_keys(CAP_MOB_STATE, PLAYED = MSG(mob_state/no_player), KNOWS_LANGUAGE = MSG(
 /// runs), the way `loc` is published from the move choke point: what reads `ckey` (a requirement asking whether a player's key is on the mob, a
 /// disconnected player's included) re-evaluates. Nothing runs while nothing reads it. The readers re-read the var when the drain reaches them, after
 /// the transfer that called Login/Logout has finished.
-/mob/proc/ckey_changed()
+/mob/proc/ckey_changed() as null
 	if(GLOB.stat_input_keys?[nameof(ckey)] || GLOB.derived_read_vars?[nameof(ckey)] || (length(GLOB.generated_reads_table) && READERS(src, nameof(ckey))))
 		own_field_changed(src, nameof(ckey))
 	// `client` and `key` arrive and leave with the key, at the same two places.
@@ -30,6 +30,6 @@ cap_keys(CAP_MOB_STATE, PLAYED = MSG(mob_state/no_player), KNOWS_LANGUAGE = MSG(
 		own_field_changed(src, nameof(key))
 
 /// Sets MOB_STATE_PLAYED (nothing is made for a mob that never had a player and still has none).
-/mob/proc/mob_state_set_played(played)
+/mob/proc/mob_state_set_played(played as num) as null
 	if(mob_state_played(src) != !!played)
 		key_set(src, MOB_STATE_PLAYED, !!played)

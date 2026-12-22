@@ -11,11 +11,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 	var/icon_state = "black" as text
 
 /datum/chunk
-	var/list/obscuredTurfs = list() // ALLOW(instance_list): d: camera/ghost chunk visibility state, rebuilt on every update with &=
-	var/list/visibleTurfs = list() // ALLOW(instance_list): d: camera/ghost chunk visibility state, rebuilt on every update with &=
-	var/list/obscured
-	var/list/turfs = list() // ALLOW(instance_list): d: every visibility chunk tracks its turfs
-	var/list/seenby
+	var/list/obscuredTurfs = list() /* ALLOW(instance_list): d: camera/ghost chunk visibility state, rebuilt on every update with &= */ //: list(/turf)
+	var/list/visibleTurfs = list() /* ALLOW(instance_list): d: camera/ghost chunk visibility state, rebuilt on every update with &= */ //: list(/turf)
+	var/list/obscured //: list(/image)
+	var/list/turfs = list() /* ALLOW(instance_list): d: every visibility chunk tracks its turfs */ //: list(/turf = /turf)
+	var/list/seenby //: list(/mob/observer/eye)
 	var/visible = 0 as num
 	var/changed = 0 as num
 	var/updating = 0 as num
@@ -26,7 +26,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 
 // Add an eye to the chunk, then update if changed.
 
-/datum/chunk/proc/add(mob/observer/eye/eye, add_images = TRUE)
+/datum/chunk/proc/add(mob/observer/eye/eye, add_images = TRUE as num) as null
 	if(add_images)
 		var/client/client = eye.GetViewerClient()
 		if(client)
@@ -39,7 +39,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 
 // Remove an eye from the chunk, then update if changed.
 
-/datum/chunk/proc/remove(mob/observer/eye/eye, remove_images = TRUE)
+/datum/chunk/proc/remove(mob/observer/eye/eye, remove_images = TRUE as num) as null
 	if(remove_images)
 		var/client/client = eye.GetViewerClient()
 		if(client)
@@ -51,7 +51,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 
 // Called when a chunk has changed. I.E: A wall was deleted.
 
-/datum/chunk/proc/visibilityChanged(turf/loc)
+/datum/chunk/proc/visibilityChanged(turf/loc) as null
 	if(!visibleTurfs[loc])
 		return
 	hasChanged()
@@ -59,7 +59,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 // Updates the chunk, makes sure that it doesn't update too much. If the chunk isn't being watched it will
 // instead be flagged to update the next time an AI Eye moves near it.
 
-/datum/chunk/proc/hasChanged(update_now = 0)
+/datum/chunk/proc/hasChanged(update_now = 0 as num) as null
 	if(visible || update_now)
 		if(!updating)
 			updating = 1
@@ -69,7 +69,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 
 // The actual updating.
 
-/datum/chunk/proc/update()
+/datum/chunk/proc/update() as null
 
 	set background = 1
 
@@ -80,7 +80,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 	newVisibleTurfs &= turfs
 
 	var/list/visAdded = newVisibleTurfs - visibleTurfs
-	var/list/visRemoved = visibleTurfs - newVisibleTurfs
+	var/list/visRemoved /*: list(/turf) */ = visibleTurfs - newVisibleTurfs
 
 	visibleTurfs = newVisibleTurfs
 	obscuredTurfs = turfs - newVisibleTurfs
@@ -113,11 +113,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 					client_images_add(client, t.obfuscations[obfuscation.type])
 	updating = 0
 
-/datum/chunk/proc/acquireVisibleTurfs(list/visible)
+/datum/chunk/proc/acquireVisibleTurfs(list/visible /*: list(/turf = /turf) */) as null
 
 // Create a new camera chunk, since the chunks are made as they are needed.
 
-/datum/chunk/New(loc, x, y, z)
+/datum/chunk/New(loc, x as num, y as num, z as num)
 
 	// 0xf = 15
 	x &= ~0xf
@@ -127,14 +127,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/obfuscation)
 	src.y = y
 	src.z = z
 
-	for(var/turf/t in range(10, locate(x + 8, y + 8, z)))
+	for(var/turf/t in range(10, locate(x + 8, y + 8, z))) // the chunk indexes the raw cells of its own level; a canonical cell past a seam is in its own level's chunk
 		if(t.x >= x && t.y >= y && t.x < x + 16 && t.y < y + 16)
 			turfs[t] = t
 
 	acquireVisibleTurfs(visibleTurfs)
 
 	// Removes turf that isn't in turfs.
-	visibleTurfs &= turfs
+	visibleTurfs = visibleTurfs & turfs
 
 	obscuredTurfs = turfs - visibleTurfs
 

@@ -12,7 +12,7 @@
 		return
 	trigger_fall(am, planet)
 
-/turf/proc/trigger_fall(atom/movable/am, datum/planet/destination)
+/turf/proc/trigger_fall(atom/movable/am, datum/planet/destination) as null
 	if(!destination)
 		message_admins("ERROR: planetary_fall step trigger lacks a planet to fall onto.")
 		return
@@ -48,5 +48,5 @@
 	// ... because they're probably going to die from it.
 	am.fall_impact(T, 42, 90, FALSE, TRUE)	//You will not be defibbed from this.
 
-/turf/proc/find_planet()
+/turf/proc/find_planet() as /datum/planet/sif
 	return

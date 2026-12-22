@@ -111,7 +111,7 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 	var/tmp/lighting_screen = CLIENT_GLOW_SCREEN_NONE as num
 
 /// Every shared screen object: list(base, visibility master, walls master, spread master, spread relay, floor master, flat master).
-/proc/client_glow_screen_objects()
+/proc/client_glow_screen_objects() as /list /*returns: list(/atom/movable/screen)*/
 	if(!GLOB.client_glow_base)
 		rel_set(GLOB, nameof(GLOB.client_glow_base), new /atom/movable/screen/client_glow_base)
 		rel_set(GLOB, nameof(GLOB.client_visible_plane_master), new /atom/movable/screen/plane_master/client_visible)
@@ -133,19 +133,19 @@ CAPABILITIES_PART(/datum/controller/global_vars, client_glow_screens)
 	return list(GLOB.client_glow_base, GLOB.client_visible_plane_master, GLOB.client_walls_plane_master, GLOB.client_spread_plane_master, GLOB.client_glow_spread_relay, GLOB.client_floor_plane_master, GLOB.client_flat_plane_master)
 
 /// The colour matrix after the wall bloom: colour unchanged, alpha times CLIENT_GLOW_SPREAD_GAIN (the renderer clamps it at full).
-GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, CLIENT_GLOW_SPREAD_GAIN, 0, 0, 0, 0))
+GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, CLIENT_GLOW_SPREAD_GAIN, 0, 0, 0, 0)) //: list(num)
 
 /// The wall spread's parameters as the startup line writes them.
-/proc/client_glow_spread_describe()
+/proc/client_glow_spread_describe() as text
 	return "bloom size [CLIENT_GLOW_SPREAD_SIZE], offset [CLIENT_GLOW_SPREAD_OFFSET], alpha [CLIENT_GLOW_SPREAD_ALPHA], then alpha gain x[CLIENT_GLOW_SPREAD_GAIN] clamped at full"
 
 /// What lights the wall faces (the wall spread's relay source), as the startup line names it.
-/proc/client_glow_wall_light_source()
+/proc/client_glow_wall_light_source() as text
 	return CLIENT_FLOOR_RENDER_TARGET
 
 /// The lighting master adds the floor plane (the corner gradient underlays) and then the wall spread over its black base, before its emissive masks so those still punch through.
 /// A filter whose source is not on this screen adds nothing.
-/proc/client_glow_master_compose(atom/movable/screen/plane_master/lighting/M)
+/proc/client_glow_master_compose(atom/movable/screen/plane_master/lighting/M) as null
 	M.remove_filter("client_floor_add")
 	M.remove_filter("client_spread_add")
 	M.remove_filter("client_flat_over")
@@ -155,19 +155,19 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	M.add_filter("client_flat_over", 0, list(type = "layer", render_source = CLIENT_FLAT_RENDER_TARGET, blend_mode = BLEND_OVERLAY))
 
 /// The screen state a client wants now: the lighting screen objects once the lighting system is up.
-/proc/client_glow_screen_state(client/C)
+/proc/client_glow_screen_state(client/C) as num
 	return SSlighting.is_initialized() ? CLIENT_GLOW_SCREEN_BASE : CLIENT_GLOW_SCREEN_NONE
 
 /// The screen objects a client in `state` is shown (tests read it). The floor and flat masters are among them: a plane with no master on the screen would draw the gradient
 /// underlays and the silhouettes straight onto the world.
-/proc/client_glow_screen(state)
+/proc/client_glow_screen(state as num) as /list /*returns: list(/atom/movable/screen)*/
 	if(state == CLIENT_GLOW_SCREEN_BASE)
 		return client_glow_screen_objects()
 	return list()
 
 /// A mob Login just emptied client.screen: the lighting screen objects are gone from the client whatever its record says, and an equal state would otherwise
 /// leave them gone. Forget it, so the eye update that follows the login puts them back.
-/proc/client_glow_client_emptied(client/C)
+/proc/client_glow_client_emptied(client/C) as null
 	if(!C)
 		return
 	log_world("client lighting: [C.ckey] login emptied the screen; screen state [C.lighting_screen] forgotten")
@@ -178,7 +178,7 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	client_glow_screen_sync(src) // the lighting screen objects; one comparison when in step
 
 /// Puts this client's screen in step with the lighting mode. Cheap when it already is (one comparison).
-/proc/client_glow_screen_sync(client/C)
+/proc/client_glow_screen_sync(client/C) as null
 	if(!C)
 		return
 	var/want = client_glow_screen_state(C)
@@ -190,23 +190,24 @@ GLOBAL_LIST_INIT(client_glow_spread_gain_matrix, list(1, 0, 0, 0, 0, 1, 0, 0, 0,
 	C.lighting_screen = want
 
 /// The white tile on `plane`: one shared appearance per plane, so a turf's underlay costs no appearance of its own.
-/proc/client_glow_white_build(plane_text)
+/proc/client_glow_white_build(plane_text) as /mutable_appearance
 	var/mutable_appearance/white = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, text2num(plane_text), 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
 	return white
 
-DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_build), SC_NEVER)
+DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_build), SC_NEVER) //: list(text = /mutable_appearance)
 
-/// Opaque walls have no floor gradient. Light the actual exterior surface
-/// on the multiply plane even when the adjacent vacuum is not on screen.
-/// Only a shared face counts. A diagonal gap cannot light an enclosed room.
-/turf/proc/client_glow_white()
+/// Only a fullbright turf gets a white base. Sky is a source on the spread
+/// plane, so the ordinary per-viewer visibility cut runs before wall bloom.
+/turf/proc/client_glow_white() as num
 	var/area/A = loc
 	var/bright = !IS_DYNAMIC_LIGHTING(src)
-	if(!bright && SSskybox.starlight_value() > 0)
-		for(var/direction in GLOB.cardinal)
-			if(istype(get_step(src, direction), /turf/space))
-				bright = TRUE
-				break
+	if(istype(src, /turf/space) && IS_DYNAMIC_LIGHTING(A))
+		var/mutable_appearance/sky = CACHED_FAST(client_glow_white_tiles, "[PLANE_CLIENT_SPREAD]")
+		if(SSskybox.starlight_value() > 0)
+			if(!(sky in underlays))
+				underlays += sky
+		else if(sky in underlays)
+			underlays -= sky
 	var/mutable_appearance/white = CACHED_FAST(client_glow_white_tiles, "[PLANE_LIGHTING]")
 	if(bright && IS_DYNAMIC_LIGHTING(A))
 		if(!(white in underlays))
@@ -217,7 +218,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 	return FALSE
 
 /// The white tile an opaque turf carries on the walls plane.
-/proc/client_walls_tile()
+/proc/client_walls_tile() as /mutable_appearance
 	var/static/mutable_appearance/tile
 	if(!tile)
 		tile = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, PLANE_CLIENT_WALLS, 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
@@ -226,18 +227,20 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 /// This turf's opacity changed or it was just made: it is on the walls plane exactly while it is opaque. Events only. A turf that stops being opaque
 /// (a door opening) keeps its tile until its floor gradient is drawn (lighting_smooth_release_walls() releases it, client_glow_wall_release()), so the tile is never
 /// unlit between the two: the gradient takes the sampling and redraw steps to arrive, and the door swung black for that long.
-/turf/proc/client_glow_wall_sync()
+/turf/proc/client_glow_wall_sync() as null
 	var/opaque = directional_opacity == ALL_CARDINALS
 	if(!opaque && has_dynamic_lighting())
 		if(client_walls_tile() in underlays)
 			GLOB.lighting_smooth_wall_kept[src] = TRUE // released once its redraw (lighting_smooth_dirty_turf() queued it) is done: lighting_smooth_release_walls()
 		return
+	if(GLOB.lighting_smooth_wall_kept[src])
+		GLOB.lighting_smooth_wall_kept.Remove(src)
 	underlays -= client_walls_tile()
 	if(opaque)
 		underlays += client_walls_tile()
 
 /// `T` was just redrawn (corner mode): when it no longer blocks, its floor is lit now and the walls tile it kept leaves.
-/proc/client_glow_wall_release(turf/T)
+/proc/client_glow_wall_release(turf/T) as null
 	if(IS_OPAQUE_TURF(T))
 		return
 	var/mutable_appearance/tile = client_walls_tile()
@@ -245,7 +248,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 		T.underlays -= tile
 
 /// The white tile every area draws on the visibility plane: BYOND shows it only on turfs this client sees.
-/proc/client_visible_tile()
+/proc/client_visible_tile() as /mutable_appearance
 	var/static/mutable_appearance/tile
 	if(!tile)
 		tile = mutable_appearance(LIGHTING_ICON, "transparent", CLIENT_GLOW_WHITE_LAYER, PLANE_CLIENT_VISIBLE, 255, RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM)
@@ -253,7 +256,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 
 /// The white tile an area outside dynamic lighting draws (its draw()), or null: BYOND draws an area's overlays on
 /// every turf of the area, so the whole area stays bright for one appearance (space is most of the map's turfs).
-/proc/client_glow_area_white(area/A)
+/proc/client_glow_area_white(area/A) as /mutable_appearance
 	if(!A.client_glow_white_plane)
 		return null
 	return CACHED_FAST(client_glow_white_tiles, "[A.client_glow_white_plane]")
@@ -268,7 +271,7 @@ DECLARE_SHARED_CACHE(client_glow_white_tiles, GLOBAL_PROC_REF(client_glow_white_
 /// The lighting system's boot pass: everything outside dynamic lighting gets its white tile, an area outside dynamic lighting as its overlay and, inside a dynamic
 /// area, a turf outside dynamic lighting as its underlay; every area draws the visibility tile and every opaque turf joins the walls plane. Returns how many carry a
 /// white tile.
-/proc/client_glow_whites_set()
+/proc/client_glow_whites_set() as num
 	var/n = 0
 	var/start = REALTIMEOFDAY
 	for(var/area/A in world)

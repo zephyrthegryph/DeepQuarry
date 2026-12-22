@@ -1,5 +1,5 @@
 /// The person clicks `target` with `held` in hand and time passes.
-/proc/interim_put_on(mob/living/carbon/human/user, atom/target, obj/item/held)
+/proc/interim_put_on(mob/living/carbon/human/user, atom/target, obj/item/held) as null
 	STATE_SET(user, cooldowns, next_click, 0)
 	test_click(user, target, held)
 	test_time(10 SECONDS)

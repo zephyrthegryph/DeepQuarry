@@ -6,7 +6,7 @@
 	var/datum/held
 	var/count = 3
 
-/datum/pool_test_item/proc/touch()
+/datum/pool_test_item/proc/touch() as num
 	POOL_ASSERT_LIVE(src)
 	return TRUE
 

@@ -6,7 +6,7 @@
 // Destroy Station - Allows the AI to initiate station self destruct. Takes 2 minutes, gives warnings to crew. Use again to stop countdown.
 
 
-/mob/living/silicon/ai/proc/malf_ai_self_destruct()
+/mob/living/silicon/ai/proc/malf_ai_self_destruct() as null
 	var/mob/living/silicon/ai/user = src
 
 	if(!ability_prechecks(user, 0, 1))
@@ -22,7 +22,7 @@
 
 	open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_core_bomb_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able_overridden), answerer = user, title = "Core self-destruct", question = "Really destroy core?", yes_text = "YES", no_text = "NO", ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/silicon/ai/proc/malf_core_bomb_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_core_bomb_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/silicon/ai/user = src
@@ -36,7 +36,7 @@
 	after(user, 1 SECOND, GLOBAL_PROC_REF(malf_core_bomb_tick), with = list(user, 14))
 
 /// The core bomb's countdown, once a second; it goes off at zero unless cancelled.
-/proc/malf_core_bomb_tick(mob/living/silicon/ai/user, timer)
+/proc/malf_core_bomb_tick(mob/living/silicon/ai/user, timer as num) as null
 	if(!user.bombing_core)
 		return
 	to_chat(user, "** [timer] **")
@@ -47,7 +47,7 @@
 	spent(user)
 
 
-/mob/living/silicon/ai/proc/malf_ai_toggle_apu()
+/mob/living/silicon/ai/proc/malf_ai_toggle_apu() as null
 	var/mob/living/silicon/ai/user = src
 
 	if(!ability_prechecks(user, 0, 1))
@@ -62,7 +62,7 @@
 		user.start_apu()
 
 
-/mob/living/silicon/ai/proc/malf_ai_destroy_station()
+/mob/living/silicon/ai/proc/malf_ai_destroy_station() as null
 	var/mob/living/silicon/ai/user = src
 
 
@@ -79,7 +79,7 @@
 
 	open_request_valid(user, /datum/prompt/yes_no, TYPE_PROC_REF(/mob/living/silicon/ai, malf_station_bomb_confirmed), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = user, title = "Station self-destruct", question = "Really destroy station?", yes_text = "YES", no_text = "NO", ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/silicon/ai/proc/malf_station_bomb_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_station_bomb_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/silicon/ai/user = src
@@ -95,7 +95,7 @@
 	after(user, 1 SECOND, GLOBAL_PROC_REF(malf_station_bomb_tick), with = list(user, radio, 120))
 
 /// The station self-destruct countdown, once a second.
-/proc/malf_station_bomb_tick(mob/living/silicon/ai/user, obj/item/radio/radio, timer)
+/proc/malf_station_bomb_tick(mob/living/silicon/ai/user, obj/item/radio/radio, timer as num) as null
 	if(!user.bombing_station || user.stat == DEAD)
 		radio.autosay("Self destruct sequence has been cancelled.", "Self-Destruct Control")
 		return
@@ -108,13 +108,13 @@
 		return
 
 	if(SSticker)
-		var/datum/cinematic/malf/malf_type = /datum/cinematic/malf
+		var/datum/cinematic/malf/malf_type /*: path /datum/cinematic/malf */ = /datum/cinematic/malf
 		play_cinematic(malf_type)
 		// The station dies at the blast, once the intro has played (it slept through it before S10b).
 		after(null, initial(malf_type.intro_time), GLOBAL_PROC_REF(malf_station_blast))
 
 /// The doomsday blast, after its cinematic's intro: kills the station.
-/proc/malf_station_blast()
+/proc/malf_station_blast() as null
 	// FIXME: Probably a better way
 	for(var/mob/living/M in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 		switch(M.z)

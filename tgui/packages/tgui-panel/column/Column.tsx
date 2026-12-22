@@ -761,7 +761,15 @@ const Group = memo(function Group(
             }
           />
         ) : (
-          <span className="column-title">{title}</span>
+          <span
+            className={
+              active?.iface === STATUS_INTERFACE
+                ? 'column-title column-title--status'
+                : 'column-title'
+            }
+          >
+            {title}
+          </span>
         )}
         {host.hasWindowButtons(group.active) && (
           <>

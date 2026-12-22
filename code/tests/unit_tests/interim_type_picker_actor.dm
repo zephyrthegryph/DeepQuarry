@@ -1,17 +1,17 @@
 /// The fixture supplies a small real type table to the actual filter/choice helper.
 /datum/interim_type_picker_actor
-	var/result
+	var/result //: path|null
 	var/runs = 0
 	var/static/list/matches = list("Blue pen" = /obj/item/pen/blue, "Red pen" = /obj/item/pen/red, "Power cell" = /obj/item/cell)
 
-/datum/interim_type_picker_actor/proc/choose(mob/user)
+/datum/interim_type_picker_actor/proc/choose(mob/user) /*returns: text|/datum/ask_sequence*/
 	runs++
 	return ask_sequence_begin(src, /datum/ask_sequence/picker/type_pick, user, null, null, PROC_REF(picked), null, null, list("matches" = matches))
 
-/datum/interim_type_picker_actor/proc/picked(datum/ask_sequence/picker/type_pick/asked)
+/datum/interim_type_picker_actor/proc/picked(datum/ask_sequence/picker/type_pick/asked) as null
 	result = asked.get("result")
 
-/datum/unit_test/engine/interim_type_picker_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_type_picker_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/interim_type_picker_actor/picker = allocate(/datum/interim_type_picker_actor)
@@ -32,7 +32,7 @@
 	TEST_ASSERT_EQUAL(picker.result, /obj/item/pen/red, "the actual helper returns the selected concrete type path")
 	TEST_ASSERT_EQUAL(picker.runs, 1, "the real picker is started once and goes on by both actual answers")
 
-/datum/unit_test/engine/interim_type_picker_single_match/run_engine(list/made)
+/datum/unit_test/engine/interim_type_picker_single_match/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/interim_type_picker_actor/picker = allocate(/datum/interim_type_picker_actor)

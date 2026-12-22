@@ -12,15 +12,15 @@ You can use the run_loc_floor_bottom_left and run_loc_floor_top_right to get tur
 */
 
 GLOBAL_DATUM(current_test, /datum/unit_test)
-GLOBAL_VAR_INIT(failed_any_test, FALSE)
+GLOBAL_VAR_INIT(failed_any_test, FALSE) //: num|null
 /// The E0 proofs' tally for the run (TEST_TIER_E0, doc/testing.md "The E0 proofs"): green, failed only because an engine is missing, failed otherwise.
-GLOBAL_VAR_INIT(e0_proofs_passed, 0)
-GLOBAL_VAR_INIT(e0_proofs_pending, 0)
-GLOBAL_VAR_INIT(e0_proofs_failed, 0)
+GLOBAL_VAR_INIT(e0_proofs_passed, 0) //: num|null
+GLOBAL_VAR_INIT(e0_proofs_pending, 0) //: num|null
+GLOBAL_VAR_INIT(e0_proofs_failed, 0) //: num|null
 /// Structured exceptions for the current test, including construction and cleanup.
 GLOBAL_LIST_EMPTY(unit_test_runtime_events)
-GLOBAL_VAR_INIT(unit_test_runtime_capture, FALSE)
-GLOBAL_VAR_INIT(unit_test_runtime_events_truncated, FALSE)
+GLOBAL_VAR_INIT(unit_test_runtime_capture, FALSE) //: num|null
+GLOBAL_VAR_INIT(unit_test_runtime_events_truncated, FALSE) //: num|null
 /// When unit testing, all logs sent to log_mapping are stored here and retrieved in log_mapping unit test.
 GLOBAL_LIST_EMPTY(unit_test_mapping_logs)
 /// Global assoc list of required mapping items, [item typepath] to [required item datum].
@@ -28,7 +28,7 @@ GLOBAL_LIST_EMPTY(required_map_items)
 
 /// A list of every test that is currently focused.
 /// Use the PERFORM_ALL_TESTS macro instead.
-GLOBAL_VAR_INIT(focused_tests, focused_tests())
+GLOBAL_VAR_INIT(focused_tests, focused_tests()) //: list(path)|null
 
 /// How many isolated test blocks to keep in the pool. Tests run strictly
 /// sequentially (RunUnitTests() calls each test's New()/Run()/restore_atmos()/
@@ -60,7 +60,7 @@ GLOBAL_VAR_INIT(focused_tests, focused_tests())
 	/// Top-right floor turf of this block, mirrors run_loc_floor_top_right.
 	var/turf/top_right
 	/// The z-level this block's copy of the template was loaded onto.
-	var/z
+	var/z //: num|null
 	/// TRUE while a test currently owns this block.
 	var/in_use = FALSE
 	/// The template this block's z was loaded from.
@@ -70,14 +70,14 @@ GLOBAL_VAR_INIT(focused_tests, focused_tests())
 /// one, so non-test worlds never pay for it.
 GLOBAL_LIST_EMPTY(unit_test_block_pool)
 /// TRUE once the pool has been built (or an attempt was made to build it).
-GLOBAL_VAR_INIT(unit_test_block_pool_ready, FALSE)
+GLOBAL_VAR_INIT(unit_test_block_pool_ready, FALSE) //: num|null
 /// TRUE while acquire_unit_test_block() adds a block to a focused run's pool.
-GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
+GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE) //: num|null
 
 /// Loads UNIT_TEST_BLOCK_POOL_SIZE independent copies of the unit-test room
 /// template, each on its own z-level, and records their corner turfs. Safe to
 /// call more than once -- only the first call does anything.
-/proc/ensure_unit_test_block_pool()
+/proc/ensure_unit_test_block_pool() as null
 	if(GLOB.unit_test_block_pool_ready)
 		return
 	// Set this before load_new_z() (which yields) so a re-entrant call made
@@ -109,7 +109,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 		CRASH("ensure_unit_test_block_pool: failed to load any isolated test blocks.")
 
 /// Loads one more isolated block (copy #i) into the pool; logs and adds nothing when every attempt fails.
-/proc/unit_test_block_load(i)
+/proc/unit_test_block_load(i as num) as null
 	var/datum/unit_test_block/block
 	// load_new_z()'s underlying map load (parsed_map/build_coordinate)
 	// intermittently places nothing at all -- every turf on the new z
@@ -169,7 +169,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// every block is currently in use (should be rare -- see the pool size
 /// comment above). Bounded so a genuine deadlock fails loudly instead of
 /// hanging the suite forever.
-/proc/acquire_unit_test_block()
+/proc/acquire_unit_test_block() as /datum/unit_test_block
 	RETURN_TYPE(/datum/unit_test_block)
 	ensure_unit_test_block_pool()
 
@@ -203,7 +203,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// nothing else is waiting on this world to keep ticking while it waits:
 /// making this async caused later tests to race ahead of a block that hadn't
 /// actually finished releasing yet.
-/proc/release_unit_test_block(datum/unit_test_block/block, datum/unit_test/test)
+/proc/release_unit_test_block(datum/unit_test_block/block, datum/unit_test/test) as text
 	if(!block)
 		return
 	// Mirror /datum/unit_test/restore_atmos(): don't hand this block's z back
@@ -258,7 +258,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	block.in_use = FALSE
 
 /// The ring of wall around a block (outside block_turfs(), so the leak check never sees it) back to the template's: a test that took a wall down (a dismantled wall leaves a girder on a plating) must not hand the next test a block with a hole or a girder in its edge.
-/proc/unit_test_block_reset_border(datum/unit_test_block/block)
+/proc/unit_test_block_reset_border(datum/unit_test_block/block) as null
 	var/turf/low = block.bottom_left
 	var/turf/high = block.top_right
 	if(!low || !high)
@@ -277,7 +277,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 				ring.ChangeTurf(/turf/simulated/wall)
 
 /// Puts one block turf back to its template state: no hotspot, the default air and temperature on an open turf, a floor where a test left a wall.
-/proc/unit_test_block_reset_turf(turf/T)
+/proc/unit_test_block_reset_turf(turf/T) as null
 	if(istype(T, /turf/simulated))
 		// Dirt is turf state, not an object: a mob stepping on the floor raises it, and past 50 the step lays a dirt decal that the leak check then blames on the test. A floor can also start the block dirty (dirty_prob), so the block starts and ends every test clean.
 		var/turf/simulated/dirty_turf = T
@@ -303,7 +303,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// Puts a block floor's air back to what the air guard's session baseline holds for it (the air the floor had when the run began, as the guard
 /// keeps it), so the reset never hands the guard air the floor did not have: a block on a room that boots as vacuum stays vacuum, and a floor a
 /// test replaced gets the same air back as its untouched neighbours. FALSE when the guard does not watch the turf (the default air is used then).
-/proc/unit_test_block_restore_session_air(turf/open/T)
+/proc/unit_test_block_restore_session_air(turf/open/T) as num
 	var/datum/unit_test_guard/guard = GLOB.unit_test_guard
 	var/list/snapshot = guard?.air
 	if(!snapshot)
@@ -324,7 +324,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// Puts a block floor's solid temperature back to what the heat guard's session baseline holds for it, as the air reset does for its gas: the
 /// floors of a room settle with its air (the test room's sit near 287 K), and resetting them to T20C made every test that let time pass report the
 /// difference as a leak. FALSE when the guard does not watch the turf (T20C is used then).
-/proc/unit_test_block_restore_session_solid(turf/open/T)
+/proc/unit_test_block_restore_session_solid(turf/open/T) as num
 	var/datum/unit_test_guard/guard = GLOB.unit_test_guard
 	var/list/snapshot = guard?.solids
 	if(!snapshot)
@@ -344,7 +344,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	return TRUE
 
 /// The default air mix a block's open turfs start with -- standard station air.
-/proc/unit_test_block_default_air()
+/proc/unit_test_block_default_air() as /datum/gas_mixture
 	RETURN_TYPE(/datum/gas_mixture)
 	var/static/datum/gas_mixture/default_air
 	if(!default_air)
@@ -356,7 +356,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 
 /// Every turf in a block's rectangle (inclusive), by walking its bottom-left
 /// to top-right corners -- the block is always one z-level.
-/proc/block_turfs(datum/unit_test_block/block)
+/proc/block_turfs(datum/unit_test_block/block) as /list
 	var/list/turfs = list()
 	if(!block?.bottom_left || !block.top_right)
 		return turfs
@@ -374,7 +374,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// fast enough that round N finished within a guessed frame count). Returns
 /// TRUE the moment `condition` is truthy, FALSE if `max_attempts` is
 /// exhausted first. `condition` and `advance` are GLOBAL_PROC_REFs called with their `_with` lists; `advance` may be null to just poll `condition` on a sleep.
-/proc/wait_for_condition(condition, list/condition_with, advance, list/advance_with, max_attempts = 60)
+/proc/wait_for_condition(condition, list/condition_with, advance /*: /proc */, list/advance_with /*: list(num) */, max_attempts = 60 as num)
 	PROC_SLOT(condition)
 	PROC_SLOT(advance)
 	if(!condition_with)
@@ -393,7 +393,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// The focused test types: the file named by the test-focus world param
 /// (`dm-test --focus=`, tools/focused_test.sh) when given, otherwise every
 /// TEST_FOCUS type compiled in. Null means the full suite.
-/proc/focused_tests()
+/proc/focused_tests() as /list
 	var/list/focused_tests = list()
 	var/focus_file = world.params?["test-focus"]
 	if(focus_file)
@@ -415,7 +415,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// TRUE when boot work `need` (a BOOT_NEED_* define) may be skipped in this world: a focused run whose every selected test declared
 /// boot_needs without it. Null boot_needs means "needs everything", so one undeclared test keeps the work. The full suite never skips.
 /// Skips are logged by the caller with unit_test_boot_skipped().
-/proc/unit_test_boot_skips(need)
+/proc/unit_test_boot_skips(need as text) as num
 	if(!unit_test_is_focused_run())
 		return FALSE
 	for(var/datum/unit_test/test_type as anything in GLOB.focused_tests)
@@ -425,7 +425,7 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 	return TRUE
 
 /// Logs, loudly, that focused-run boot work `need` was skipped and why.
-/proc/unit_test_boot_skipped(need, what)
+/proc/unit_test_boot_skipped(need as text, what as text) as null
 	var/line = "BOOT DEFERRED: [what] skipped in this focused run: every selected test declares boot_needs without \"[need]\" (full suite and gates keep it)"
 	log_world(line)
 	log_test(line)
@@ -433,11 +433,11 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// TRUE when this unit-test world runs only TEST_FOCUS tests
 /// (tools/focused_test.sh). Focused runs skip boot and shutdown waits that
 /// only matter for the full suite; see "Focused runs" in doc/testing.md.
-/proc/unit_test_is_focused_run()
+/proc/unit_test_is_focused_run() as num
 	return !!length(GLOB.focused_tests)
 
 /// TRUE when the only focused test is the boot gate (`focused_test.sh --boot`).
-/proc/unit_test_is_boot_only_run()
+/proc/unit_test_is_boot_only_run() as num
 	return length(GLOB.focused_tests) == 1 && (/datum/unit_test/boot_gate in GLOB.focused_tests)
 
 // ---- Sharded sweeps (doc/testing.md "Sharded sweeps") ----
@@ -446,9 +446,9 @@ GLOBAL_VAR_INIT(unit_test_block_pool_growing, FALSE)
 /// run. Read once from world params (-params shard-index=K&shard-count=N) by
 /// test_shard_init(), called from world/proc/HandleTestRun(). The default
 /// (count 1, index 0) means "not sharded" -- a plain dm-test or focused run.
-GLOBAL_VAR_INIT(test_shard_index, 0)
+GLOBAL_VAR_INIT(test_shard_index, 0) //: num|null
 /// See test_shard_index.
-GLOBAL_VAR_INIT(test_shard_count, 1)
+GLOBAL_VAR_INIT(test_shard_count, 1) //: num|null
 
 /// The sharded runner's assignment of non-sweep test types to shards, as
 /// path -> shard index, or null when this world runs every test (a plain
@@ -458,7 +458,7 @@ GLOBAL_VAR_INIT(test_shard_count, 1)
 /// goes to shard test_shard_of_unlisted(), so every test runs in exactly one
 /// shard. Sweep-test types (is_sweep_test) run in every shard regardless --
 /// sweep_types() already spreads their cost -- and are never assigned.
-GLOBAL_VAR(test_shard_assignment)
+GLOBAL_VAR(test_shard_assignment) //: list(text = num)|null
 
 /// Explicit test selection from `dm-test --domains=`/`--tier=`/`--affected`
 /// (see doc/testing.md "Domains, tiers and --affected"), or null to run
@@ -466,14 +466,14 @@ GLOBAL_VAR(test_shard_assignment)
 /// this applies to sweep tests too: a domain filter can legitimately exclude
 /// a sweep unrelated to the requested domains, so there's no is_sweep_test
 /// bypass here.
-GLOBAL_VAR(test_select_names)
+GLOBAL_VAR(test_select_names) //: list(text)|null
 
 /// Reads a newline-separated list of test type paths from `file` into an
 /// assoc list (path -> TRUE), for the shard-tests/test-select world params.
 /// Null (not an empty list) if the param was absent; stack_trace()s and
 /// returns null if the file is missing, so a bad path fails loud instead of
 /// silently running every test.
-/proc/test_read_name_list(param_name, file)
+/proc/test_read_name_list(param_name as text, file) as /list
 	if(isnull(file))
 		return null
 	if(!fexists(file))
@@ -494,7 +494,7 @@ GLOBAL_VAR(test_select_names)
 /// Reads the shard-tests assignment file ("path<TAB>index" per line) into an
 /// assoc list path -> index. A name the build doesn't have (the durations the
 /// runner balanced on can name a test removed since) is logged and skipped.
-/proc/test_read_shard_assignment(file)
+/proc/test_read_shard_assignment(file) as /list
 	if(isnull(file))
 		return null
 	if(!fexists(file))
@@ -516,7 +516,7 @@ GLOBAL_VAR(test_select_names)
 
 /// The shard that runs a non-sweep test missing from the assignment: a stable
 /// hash of its path, so every world agrees without seeing the others.
-/proc/test_shard_of_unlisted(test_path)
+/proc/test_shard_of_unlisted(test_path /*: /datum/unit_test */) as num
 	// A plain rolling hash of the path text (text2num(hex, 16) came back null
 	// here, which sent every unlisted test to shard 0).
 	var/text = "[test_path]"
@@ -530,7 +530,7 @@ GLOBAL_VAR(test_select_names)
 /// world/proc/HandleTestRun(). Missing shard-index/shard-count params leave
 /// the "not sharded" default in place; malformed ones fall back to it too
 /// (loud, via stack_trace()) rather than silently running a wrong slice.
-/proc/test_shard_init()
+/proc/test_shard_init() as null
 	var/count_text = world.params[TEST_SHARD_COUNT_PARAMETER]
 	var/index_text = world.params[TEST_SHARD_INDEX_PARAMETER]
 	if(!isnull(count_text) || !isnull(index_text))
@@ -609,7 +609,7 @@ GLOBAL_VAR(test_select_names)
 
 	/// This test's deterministic RNG seed (see New()), logged on failure so a
 	/// flake involving rand()/pick() is reproducible.
-	var/tmp/seed
+	var/tmp/seed //: num|null
 
 	/// list(datum, var name, original value) per var set_var() changed; restored on destroy.
 	var/tmp/list/saved_vars
@@ -622,13 +622,13 @@ GLOBAL_VAR(test_select_names)
 /// A stable, deterministic seed for a test's own name: same input, same
 /// output, forever, regardless of process or run order -- unlike rand()'s own
 /// state, which drifts with everything that ran before it.
-/proc/test_seed_for(text)
+/proc/test_seed_for(text as text) as num
 	var/hash = 0
 	for(var/i in 1 to length(text))
 		hash = ((hash * 31) + text2ascii(text, i)) & 0x7FFFFFFF
 	return hash || 1
 
-/datum/unit_test/proc/RunWrapped()
+/datum/unit_test/proc/RunWrapped() as null
 	// Run() starts inside RunUnitTest()'s own call stack (INVOKE_ASYNC only
 	// detaches at the first sleep). Uncaught, a runtime before that sleep
 	// unwinds RunUnitTest() and RunUnitTests() too -- and RunUnitTests() runs
@@ -659,10 +659,10 @@ GLOBAL_VAR(test_select_names)
 
 /// A normal-tier representative's fixed subset of an exhaustive sweep, or null
 /// (the default: sweep everything). Filters sweep_types(); see doc/testing.md "Tiers".
-/datum/unit_test/proc/curated_types()
+/datum/unit_test/proc/curated_types() as /list
 	return null
 
-/proc/cmp_unit_test_priority(datum/unit_test/a, datum/unit_test/b)
+/proc/cmp_unit_test_priority(datum/unit_test/a, datum/unit_test/b) as num
 	return initial(a.priority) - initial(b.priority)
 
 /datum/unit_test/New()
@@ -693,14 +693,14 @@ GLOBAL_VAR(test_select_names)
 /// list, never ownership: production code adopts allocated things freely, and whatever is still
 /// alive here when the test is torn down is deleted (deleted entries have left the view).
 
-/datum/unit_test/on_destroy(force)
+/datum/unit_test/on_destroy(force as num)
 	end_test_world() // already done unless Run() timed out
 	restore_test_overrides()
 	..()
 
 /// Runs the deferred cleanups, then deletes everything allocate()d; their timers and tasks die
 /// with them. Called as Run() returns and again on destroy (a no-op the second time).
-/datum/unit_test/proc/end_test_world()
+/datum/unit_test/proc/end_test_world() as null
 	run_deferred_cleanups()
 	for(var/datum/maybe_held as anything in allocated?.Copy())
 		if(!ismovable(maybe_held) || QDELETED(maybe_held))
@@ -719,7 +719,7 @@ GLOBAL_VAR(test_select_names)
 /// original value, and on_destroy() puts it back (last change first). A failing TEST_ASSERT
 /// (which returns from Run()) or a runtime then can't leak the change into later tests.
 /// Returns `value`.
-/datum/unit_test/proc/set_var(datum/target, name, value)
+/datum/unit_test/proc/set_var(datum/target, name as text, value) /*returns: param(value)*/
 	if(!(name in target.vars))
 		CRASH("set_var: [target.type] has no var [name]")
 	var/already = FALSE
@@ -733,12 +733,12 @@ GLOBAL_VAR(test_select_names)
 	return value
 
 /// set_var() on GLOB: sets GLOB.<name> for the rest of this test.
-/datum/unit_test/proc/set_global(name, value)
+/datum/unit_test/proc/set_global(name as text, value)
 	return set_var(GLOB, name, value)
 
 /// Sets a config entry (a /datum/config_entry path) for the rest of this test; restored like
 /// set_var(). Returns `value`.
-/datum/unit_test/proc/set_config(entry_type, value)
+/datum/unit_test/proc/set_config(entry_type /*: path */, value as num|text) /*returns: param(value)*/
 	if(!LAZYACCESS(saved_configs, entry_type))
 		LAZYSET(saved_configs, entry_type, list(global.config.Get(entry_type)))
 	global.config.Set(entry_type, value)
@@ -748,7 +748,7 @@ GLOBAL_VAR(test_select_names)
 /// allocate()d things are deleted and set_var() changes restored, and before the block's leak check),
 /// even if a TEST_ASSERT returned from Run() early or Run() runtimed. For cleanup that isn't a
 /// qdel(): releasing a site, unregistering from a global list. A null target calls a global proc.
-/datum/unit_test/proc/defer_cleanup(datum/target, proc_ref, ...)
+/datum/unit_test/proc/defer_cleanup(datum/target, proc_ref /*: /proc|text */, ...) as null
 	PROC_SLOT(proc_ref)
 	LAZYADD(deferred_cleanups, new /datum/deferred_cleanup(target, proc_ref, length(args) > 2 ? args.Copy(3) : list()))
 
@@ -756,11 +756,11 @@ GLOBAL_VAR(test_select_names)
 /datum/deferred_cleanup
 	var/datum/target
 	/// New()'s proc-ref slot.
-	var/proc_ref
+	var/proc_ref //: /proc|text|null
 	var/list/with
 	var/global_call = FALSE as num
 
-/datum/deferred_cleanup/New(datum/target, proc_ref, list/with)
+/datum/deferred_cleanup/New(datum/target, proc_ref /*: /proc|text */, list/with)
 	PROC_SLOT(proc_ref)
 	..()
 	src.target = target
@@ -771,7 +771,7 @@ GLOBAL_VAR(test_select_names)
 /// Remembers the solid (floor) temperature of every turf within `radius` of `centre` and puts them back when the test ends (a deferred cleanup).
 /// A test that heats a floor with add_heat() leaves it hot for every later test that takes the same floor, and the floor's conduction then warms that
 /// test's sealed air (the heat guard, unit_test_solid_guard(), flags it). Take it before the first heat is added.
-/datum/unit_test/proc/restore_solids_after(turf/centre, radius = 3)
+/datum/unit_test/proc/restore_solids_after(turf/centre, radius = 3 as num) as null
 	var/list/was = list()
 	for(var/turf/T as anything in block(locate(max(1, centre.x - radius), max(1, centre.y - radius), centre.z), locate(min(world.maxx, centre.x + radius), min(world.maxy, centre.y + radius), centre.z)))
 		var/kelvin = vg_heat_turf_temperature(T)
@@ -779,7 +779,7 @@ GLOBAL_VAR(test_select_names)
 			was[T] = list(kelvin, T.initial_temperature)
 	defer_cleanup(src, PROC_REF(put_solids_back), was)
 
-/datum/unit_test/proc/put_solids_back(list/was)
+/datum/unit_test/proc/put_solids_back(list/was) as null
 	for(var/turf/T as anything in was)
 		if(QDELETED(T))
 			continue
@@ -792,14 +792,14 @@ GLOBAL_VAR(test_select_names)
 /// Remembers the temperature of every heat-bearing thing standing on `T` and puts them back when the test ends (a deferred cleanup). A fire lit on a
 /// shared floor heats its grille and windows to 600+ K; their heat bodies stay coupled to the floor's air and warm it for every later test that takes
 /// the floor (the gas level tests woke a sleeping service on it). Take it before the fire is lit.
-/datum/unit_test/proc/restore_occupant_heat_after(turf/T)
+/datum/unit_test/proc/restore_occupant_heat_after(turf/T) as null
 	var/list/was = list()
 	for(var/atom/movable/AM in T)
 		if(!isnull(AM.heat_body))
 			was[AM] = AM.get_temperature()
 	defer_cleanup(src, PROC_REF(put_occupant_heat_back), was)
 
-/datum/unit_test/proc/put_occupant_heat_back(list/was)
+/datum/unit_test/proc/put_occupant_heat_back(list/was) as null
 	for(var/atom/movable/AM as anything in was)
 		if(!QDELETED(AM))
 			heat_set(AM, was[AM], HEAT_SOURCE_OTHER)
@@ -828,7 +828,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// air alarms), whose thermostats and pumps act on the air and floors as the clock runs. Every area and turf it puts back is logged with the change in moles and
 /// temperature ("AMBIENT RESTORE"), so the drift stays visible. It never touches a turf the test wrote to itself (atmos_test_snapshot_air()), the machines'
 /// settings, power or anything outside those rooms: those are still judged, and a change there still fails the test.
-/datum/unit_test/proc/restore_ambient_after()
+/datum/unit_test/proc/restore_ambient_after() as null
 	// The runner's own baseline, taken before the test was set up: the rooms drift by the second, and a snapshot taken a second later would leave the guard's
 	// baseline and the put-back a few kelvin apart.
 	var/list/all = baseline?["air"] || unit_test_air_snapshot()
@@ -866,11 +866,11 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// restore_ambient_after() once, at the first moment a test claims a shared world floor (atmos_test_snapshot_air()): the put-back then covers the floors the
 /// test declares afterwards, which the end-of-test restore would leave to the leak guard, and a test needs no call of its own.
-/datum/unit_test/proc/capture_ambient()
+/datum/unit_test/proc/capture_ambient() as null
 	if(!ambient)
 		restore_ambient_after()
 
-/datum/unit_test/proc/put_ambient_back()
+/datum/unit_test/proc/put_ambient_back() as null
 	var/list/was = ambient
 	ambient = null
 	if(!was)
@@ -930,12 +930,12 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		log_test("AMBIENT RESTORE:   air [line]")
 
 /// The test's own load or APC on `room` flips its power channels: they go back as they were when it ends.
-/datum/unit_test/proc/keep_area_power(area/room)
+/datum/unit_test/proc/keep_area_power(area/room) as null
 	defer_cleanup(room, TYPE_PROC_REF(/area, set_channels), room.power_equip, room.power_light, room.power_environ) // through the setter: what reads them hears of it
 
 /// Remembers the guarded settings of every watched machine standing in the area of `T` (the alarms an alarm test trips there) and puts them back when the test ends
 /// (a deferred cleanup), through each var's tracked setter, logging each var it changes ("MACHINE RESTORE").
-/datum/unit_test/proc/restore_area_machines_after(turf/T)
+/datum/unit_test/proc/restore_area_machines_after(turf/T) as null
 	var/area/room = get_area(T)
 	LAZYSET(touched_areas, room, TRUE)
 	var/datum/unit_test_guard/guard = unit_test_guard_session()
@@ -946,11 +946,11 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			was[M] = row.Copy()
 	defer_cleanup(src, PROC_REF(put_area_machines_back), was)
 
-/datum/unit_test/proc/put_area_machines_back(list/was)
+/datum/unit_test/proc/put_area_machines_back(list/was) as null
 	unit_test_put_vars_back(was, "MACHINE RESTORE")
 
 /// Puts the guarded vars of each datum in `before` (datum -> list(name -> value)) back, through its tracked setter when it has one.
-/proc/unit_test_put_vars_back(list/before, log_label)
+/proc/unit_test_put_vars_back(list/before, log_label as text) as null
 	for(var/datum/D as anything in before)
 		if(QDELETED(D))
 			continue
@@ -965,7 +965,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			else
 				D.set_var_by_name(name, row[name])
 
-/datum/unit_test/proc/run_deferred_cleanups()
+/datum/unit_test/proc/run_deferred_cleanups() as null
 	var/list/pending = deferred_cleanups
 	deferred_cleanups = null
 	for(var/i in length(pending) to 1 step -1)
@@ -981,7 +981,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			GLOB.failed_any_test = TRUE
 
 /// Puts back everything set_var()/set_global()/set_config() changed.
-/datum/unit_test/proc/restore_test_overrides()
+/datum/unit_test/proc/restore_test_overrides() as null
 	for(var/i in length(saved_vars) to 1 step -1)
 		var/list/entry = saved_vars[i]
 		var/datum/target = entry[1]
@@ -993,16 +993,16 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	saved_vars = null
 	saved_configs = null
 
-/datum/unit_test/proc/Run()
+/datum/unit_test/proc/Run() as num|null
 	TEST_FAIL("[type]/Run() called parent or not implemented")
 
 /// The reasons an E0 proof failed with, for the pending report (the "E1-E6 not implemented: ..." text).
-/datum/unit_test/proc/pending_reasons()
+/datum/unit_test/proc/pending_reasons() as /list
 	. = list()
 	for(var/list/entry in fail_reasons)
 		. += entry[1]
 
-/datum/unit_test/proc/Fail(reason = "No reason", file = "OUTDATED_TEST", line = 1)
+/datum/unit_test/proc/Fail(reason = "No reason" as text, file = "OUTDATED_TEST" as text, line = 1 as num) as null
 	succeeded = FALSE
 
 	if(!istext(reason))
@@ -1016,12 +1016,12 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	LAZYADD(fail_reasons, list(list(reason, file, line)))
 
 /// Lets `n` server ticks pass. The one place a test sleeps for time (doc/rewrite/kernel.md sec 1.7).
-/datum/unit_test/proc/wait_ticks(n = 1)
+/datum/unit_test/proc/wait_ticks(n = 1 as num) as null
 	sleep(world.tick_lag * n)
 
 /// Waits, a tick at a time, until `condition` (a callback) returns true or `timeout_ticks` pass. Returns
 /// whether the condition held.
-/datum/unit_test/proc/run_until(datum/callback/condition, timeout_ticks = 100)
+/datum/unit_test/proc/run_until(datum/callback/condition, timeout_ticks = 100 as num) as num
 	for(var/i in 1 to timeout_ticks)
 		if(condition.Invoke())
 			return TRUE
@@ -1030,7 +1030,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Allocates an instance of the provided type, and places it somewhere in an available loc
 /// Instances allocated through this proc will be destroyed when the test is over
-/datum/unit_test/proc/allocate(type, ...)
+/datum/unit_test/proc/allocate(type /*: /obj/item/mecha_parts|path */, ...) as /datum
 	var/list/arguments = args.Copy(2)
 	if(ispath(type, /atom))
 		if (!arguments.len)
@@ -1052,14 +1052,14 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// Hands something the test didn't allocate() but did cause (a construction product, a
 /// built bot, a spawned effect) to the test, so it is deleted when the test is over.
 /// Returns `thing`.
-/datum/unit_test/proc/own(datum/thing)
+/datum/unit_test/proc/own(datum/thing) as /datum
 	if(thing && !QDELETED(thing))
 		rel_add(src, nameof(allocated), thing)
 	return thing
 
 /// own()s everything currently on `T` (landmarks excepted): for a test whose subject
 /// deliberately leaves its products on the floor (deconstruction salvage, a finished build).
-/datum/unit_test/proc/own_turf_contents(turf/T)
+/datum/unit_test/proc/own_turf_contents(turf/T) as null
 	for(var/atom/movable/AM as anything in contents_of(T))
 		if(!istype(AM, /obj/effect/landmark))
 			own(AM)
@@ -1067,7 +1067,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// A floor turf on the map, for tests whose subject must be in the world.
 /// allocate() defaults to run_loc_floor_bottom_left, which is null when the
 /// unit-test room template isn't loaded.
-/datum/unit_test/proc/test_floor()
+/datum/unit_test/proc/test_floor() as /turf
 	RETURN_TYPE(/turf)
 	if(run_loc_floor_bottom_left)
 		return run_loc_floor_bottom_left
@@ -1087,7 +1087,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// `types` is typically subtypesof()/typesof() of some root; pass it
 /// straight through, e.g.:
 ///   for(var/atom/movable/path as anything in sweep_types(subtypesof(/atom/movable)))
-/datum/unit_test/proc/sweep_types(list/types)
+/datum/unit_test/proc/sweep_types(list/types /*: list(path) */) as /list
 	// A normal-tier representative of an exhaustive sweep names its fixed
 	// subset in curated_types(); the sweep then covers only those entries
 	// (matched by text, so a list of type paths or of path strings both work).
@@ -1116,13 +1116,13 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// Whether this world's shard owns work unit `index` (0-based) of a sweep test
 /// that slices by its own counter rather than through sweep_types(). TRUE for
 /// every unit when not sharded, or for a test that isn't a sweep.
-/datum/unit_test/proc/sweep_owns(index)
+/datum/unit_test/proc/sweep_owns(index as num) as num
 	if(GLOB.test_shard_count <= 1 || !is_sweep_test)
 		return TRUE
 	return (index % GLOB.test_shard_count) == GLOB.test_shard_index
 
 /// Resets the air of our testing room to its default
-/datum/unit_test/proc/restore_atmos()
+/datum/unit_test/proc/restore_atmos() as null
 	// Expedition release is deliberately asynchronous in production. Do not let
 	// the next test start while a teardown job is still changing thousands of
 	// turfs and publishing atmosphere topology.
@@ -1134,7 +1134,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	// or temporary sealing geometry.
 	atmos_test_restore_state()
 
-/datum/unit_test/proc/test_screenshot(name, icon/icon)
+/datum/unit_test/proc/test_screenshot(name as text, icon/icon) as null
 	if (!istype(icon))
 		TEST_FAIL("[icon] is not an icon.")
 		return
@@ -1161,7 +1161,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 #endif
 
 /// Helper for screenshot tests to take an image of an atom from all directions and insert it into one icon
-/datum/unit_test/proc/get_flat_icon_for_all_directions(atom/thing, no_anim = TRUE)
+/datum/unit_test/proc/get_flat_icon_for_all_directions(atom/thing, no_anim = TRUE as num) as /icon
 	var/icon/output = icon('icons/effects/effects.dmi', "nothing")
 
 	for (var/direction in GLOB.cardinal)
@@ -1171,7 +1171,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	return output
 
 /// Logs a test message. Will use GitHub action syntax found at https://docs.github.com/en/actions/using-workflows/workflow-commands-for-github-actions
-/datum/unit_test/proc/log_for_test(text, priority, file, line)
+/datum/unit_test/proc/log_for_test(text as text, priority as text, file as text, line as num) as null
 	var/map_name = SSmapping.current_map.name
 
 	// Need to escape the text to properly support newlines.
@@ -1187,14 +1187,14 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  * * clicked_on: The atom that will be clicked
  * * passed_params: A list of parameters to pass to the click
  */
-/datum/unit_test/proc/click_wrapper(mob/living/clicker, atom/clicked_on, list/passed_params = list(LEFT_CLICK = 1, BUTTON = LEFT_CLICK))
+/datum/unit_test/proc/click_wrapper(mob/living/clicker, atom/clicked_on, list/passed_params = list(LEFT_CLICK = 1, BUTTON = LEFT_CLICK)) as null
 	STATE_SET(clicker, cooldowns, next_click, -1)
 	STATE_SET(clicker, cooldowns, next_move, -1)
 	clicker.ClickOn(clicked_on, list2params(passed_params))
 
 /// Tick usage while a test ran: how many MC ticks it spanned, how many overran
 /// (usage above 100%) and the worst one. Recorded in data/unit_tests.json.
-/proc/unit_test_tick_stats(start_index)
+/proc/unit_test_tick_stats(start_index as num) as /list
 	var/list/usage = Kernel.perf_tick_usage
 	if(start_index > usage.len)
 		return list("samples" = 0, "overruns" = 0, "max" = 0)
@@ -1209,7 +1209,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Writes the proc profile gathered around one test to
 /// data/logs/<log dir>/profile/<test path>.json and stops the profiler.
-/proc/test_write_profile(test_path)
+/proc/test_write_profile(test_path /*: /datum/unit_test */) as null
 	var/profile = world.Profile(PROFILE_REFRESH, null, "json")
 	world.Profile(PROFILE_STOP)
 	var/safe_name = replacetext(copytext("[test_path]", length("/datum/unit_test/") + 1), "/", "__")
@@ -1219,17 +1219,17 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	log_test("Profile for [test_path] written to [file_name]")
 
 /// One eligibility predicate for execution and runtime-issued inventories.
-/proc/test_ineligibility(datum/unit_test/test_path)
+/proc/test_ineligibility(datum/unit_test/test_path) as text
 	if(ispath(test_path, /datum/unit_test/focus_only))
 		return "focus_only"
 	if(initial(test_path.abstract_type) == test_path)
 		return "abstract"
 	return null
 
-/proc/test_automatic_rows()
+/proc/test_automatic_rows() as /list
 	return list("ownership_framework_checks")
 
-/proc/RunUnitTest(datum/unit_test/test_path, list/test_results, current_index, total_tests)
+/proc/RunUnitTest(datum/unit_test/test_path, list/test_results, current_index as num, total_tests as num) as null
 	if(test_ineligibility(test_path))
 		return
 
@@ -1270,16 +1270,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	cost_mark = guard.spend("snapshots", cost_mark)
 	test.baseline = list("air" = air_before, "solids" = solids_before, "machines" = guard.machine_state)
 	var/list/tick_stats
-	// Generated-station coverage is temporarily disabled while that subsystem is
-	// being redesigned. Keep the cases compiled and visible as skipped so they
-	// cannot silently disappear from the suite inventory.
-	var/test_path_text = "[test_path]"
-	var/generated_station_test = findtext(test_path_text, "/datum/unit_test/generated_station") == 1 || findtext(test_path_text, "/datum/unit_test/generated_room") == 1 || (test_path in list(
-		/datum/unit_test/expedition_generates_site,
-		/datum/unit_test/debug_station_initializes_complete_runtime,
-		/datum/unit_test/emergency_station_fallback_is_playable,
-	))
-	var/skip_test = generated_station_test || (test_path in SSmapping.current_map.skipped_tests)
+	var/skip_test = (test_path in SSmapping.current_map.skipped_tests)
 	var/test_output_desc = "[test_path]"
 	var/message = ""
 
@@ -1410,8 +1401,9 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	test_results[test_path] = list("status" = final_status, "message" = message, "name" = test_path, "duration_ds" = duration, "runtimes" = GLOB.total_runtimes - runtimes_before, "runtime_errors" = GLOB.unit_test_runtime_events || list(), "runtime_errors_truncated" = GLOB.unit_test_runtime_events_truncated, "ticks" = tick_stats)
 
 /// GLOB vars the state guard ignores: run bookkeeping and counters that move on their own.
-/proc/unit_test_globals_ignored()
+/proc/unit_test_globals_ignored() as /list
 	var/static/list/ignored = list(
+		"draw_worst_what" = TRUE, // Label paired with draw_n["worst_ms"]. A world draw can set a new timing record during any test.
 		"last_round_duration" = TRUE, // a display cache that its first reader fills
 		"dview_mob" = TRUE, // a lazily created singleton (the first dview() call makes it): nothing a test could put back
 		"staleness_late_parked" = TRUE, // the staleness checker's per-summary counter: the kernel drains bump it mid-test when they first reach a pre-test entity, and staleness_test_end() zeroes it itself
@@ -1434,11 +1426,12 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		"lighting_smooth_samples_taken" = TRUE, "lighting_smooth_samples_changed" = TRUE, "lighting_smooth_corner_updates" = TRUE, "lighting_smooth_redraws" = TRUE,
 		"lighting_smooth_applied" = TRUE, "lighting_smooth_look_hits" = TRUE, "lighting_smooth_look_made" = TRUE, "lighting_smooth_dark_joined" = TRUE,
 		"static_worst_type" = TRUE, // the static tables' slowest first use so far (static_entries_report()): any test that reads a type's table first may set it
+		"z_releases" = TRUE, "z_release_refused" = TRUE, // monotonic level-release counters (relation_drop_z()): any test that builds and retires a station bumps them, and the round's first release from 0 to 1 only looks like a flag flip
 	)
 	return ignored
 
 /// The scalar GLOB vars (numbers, text, paths, null) before a test: the state guard compares them after it.
-/proc/unit_test_globals_snapshot()
+/proc/unit_test_globals_snapshot() as /list
 	. = list()
 	var/list/ignored = unit_test_globals_ignored()
 	for(var/name in GLOB.vars)
@@ -1456,7 +1449,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  * fails the leaking test and never restores: a lazy-init flag put back would rebuild what it guards. When a test fails only in a
  * long run, grep the run's tests.log for STATE LEAK before it (tools/focused_test.sh prints them on a failure). Change shared state with set_global()/set_var() (restored in teardown) and the guard stays quiet.
  */
-/proc/unit_test_globals_guard(list/before, test_path, list/found)
+/proc/unit_test_globals_guard(list/before, test_path /*: /datum/unit_test|path|text */, list/found) as null
 	var/list/ignored = unit_test_globals_ignored()
 	var/static/regex/counter = regex(@"(built|initialized|ready|done|loaded|roundstat|count|calls|hits|next|total|_id$|^id_|gen$|_gen|serial|tick|time|last|seq|index|builds|cursor|stamp)", "i")
 	for(var/name in GLOB.vars)
@@ -1480,7 +1473,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 			found?.Add(text)
 
 /// What the watch index holds, as "type|key xholders": the leftover, named, when a test finds it not empty.
-/proc/unit_test_watch_index_text()
+/proc/unit_test_watch_index_text() as text
 	var/list/rows = list()
 	for(var/index in GLOB.op_watchers)
 		var/list/parts = splittext(index, "|")
@@ -1494,7 +1487,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Fails the test during which the by-name writer first refused a value (GLOB.by_name_refusals, var_write_refused()): a declared type that does
 /// not tell the truth, or a writer handing the wrong kind, which otherwise shows only as one log line while the write is lost.
-/proc/unit_test_refusal_guard(refusals_before, test_path, list/found)
+/proc/unit_test_refusal_guard(refusals_before as num, test_path /*: /datum/unit_test */, list/found) as null
 	var/list/refusals = GLOB.by_name_refusals
 	for(var/i in refusals_before + 1 to length(refusals))
 		var/text = "BY-NAME REFUSAL: during [test_path]: [refusals[refusals[i]]]"
@@ -1503,7 +1496,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Logs "STATE LEAK" when the test left more entries in the watch index than it found: a wait, task or every() hop watch that never ended
 /// poisons the tests that assert the index is empty (p1/wait_rechecks_on_a_published_read), which then fail only in a long run.
-/proc/unit_test_watch_guard(watching_before, test_path, list/found)
+/proc/unit_test_watch_guard(watching_before as num, test_path /*: /datum/unit_test */, list/found) as null
 	var/now = length(GLOB.op_watchers)
 	if(now > watching_before)
 		var/text = "STATE LEAK: [test_path] left [now - watching_before] more entry(ies) in the watch index than it found ([unit_test_watch_index_text()])"
@@ -1519,7 +1512,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
  * The turfs the air guard watches: every open turf with air, none excluded (an exclusion needs evidence that the turf changes by design on an
  * idle world, and air_guard_exclusions_are_ambient finds none). Built once per run; a turf replaced or emptied since is skipped when read.
  */
-/proc/unit_test_air_tracked()
+/proc/unit_test_air_tracked() as /list
 	var/static/list/cache
 	if(cache)
 		return cache
@@ -1532,7 +1525,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// The air of every tracked turf: the turf list, their air handles, one batched record of every mixture (read_gas_mixtures()), every mixture's revision (the engine's
 /// change counter, so a later pass finds the mixtures that moved with one batched read) and the cryogenic rooms. The air guard compares it after a test.
-/proc/unit_test_air_snapshot()
+/proc/unit_test_air_snapshot() as /list
 	var/list/live = list()
 	var/list/mixes = list()
 	for(var/turf/open/T as anything in unit_test_air_tracked())
@@ -1551,7 +1544,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	return list("turfs" = live, "airs" = mixes, "readings" = readings, "revs" = vg_read_mixture_revisions(mixes), "watch" = vg_air_watch_new(mixes), "skip" = skip)
 
 /// What the change of one turf's air between two batched records is, as text, or null when it is under the thresholds.
-/proc/unit_test_air_change(list/was, was_offset, list/now, now_offset)
+/proc/unit_test_air_change(list/was, was_offset, list/now, now_offset as num) as text
 	for(var/gas_id in 0 to GAS_ID_COUNT - 1)
 		var/delta = now[now_offset + GAS_READ_MOLES(gas_id)] - was[was_offset + GAS_READ_MOLES(gas_id)]
 		if(abs(delta) > UNIT_TEST_AIR_LEAK_MOLES)
@@ -1562,7 +1555,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /**
  * Compares the air now with a unit_test_air_snapshot() and returns list("leaked" = turfs changed, "examples" = text). With `put_back`, the leaked turfs are restored from the snapshot.
  */
-/proc/unit_test_air_diff(list/before, put_back = FALSE, list/only, list/exclude, list/touched, update = FALSE)
+/proc/unit_test_air_diff(list/before, put_back = FALSE as num, list/only, list/exclude, list/touched, update = FALSE as num) as /list
 	var/list/turfs = before["turfs"]
 	var/list/airs = before["airs"]
 	var/list/skip = before["skip"]
@@ -1617,7 +1610,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// neighbours and fails a later test that reads it. Snapshot a turf you change with atmos_test_snapshot_air() (the finders do it for the
 /// turfs they return and their neighbours). The leak is logged and then put back from the snapshot taken before the test, so one polluter
 /// fails only itself: the line names the first test to leave a turf changed. Returns the number of leaked turfs.
-/proc/unit_test_air_guard(list/before, hotspots_before, test_path, quiet = FALSE, list/found, list/touched)
+/proc/unit_test_air_guard(list/before, hotspots_before as num, test_path /*: /datum/unit_test|text */, quiet = FALSE as num, list/found, list/touched)
 	unit_test_cold_room_log(before, test_path)
 	var/list/diff = unit_test_air_diff(before, TRUE, touched = touched, update = !!before["session"])
 	var/leaked = diff["leaked"]
@@ -1633,7 +1626,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	return leaked
 
 /// Logs ("COLD ROOM DRIFT") the cryogenic rooms' air (not judged, see unit_test_air_snapshot()) that moved more than 5 K during the test, per area, so the drift stays visible.
-/proc/unit_test_cold_room_log(list/before, test_path)
+/proc/unit_test_cold_room_log(list/before, test_path /*: /datum/unit_test|text */) as null
 	var/list/skip = before["skip"]
 	if(!length(skip))
 		return
@@ -1660,7 +1653,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		log_test("COLD ROOM DRIFT: [test_path] saw the air of [row[1]] turf(s) in [area_name] move by more than 5 K (e.g. [round(row[2], 0.1)] -> [round(row[3], 0.1)] K); cryogenic rooms are not judged")
 
 /// Puts one turf's air back to the batched record `was` read before the test (offset into it): the gases, then the temperature.
-/proc/unit_test_air_put_back(turf/open/T, list/was, offset)
+/proc/unit_test_air_put_back(turf/open/T, list/was, offset) as null
 	var/datum/gas_mixture/air = T.turf_air()
 	air.clear()
 	for(var/gas_id in 0 to GAS_ID_COUNT - 1)
@@ -1672,20 +1665,20 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	T.air_update_turf(TRUE, FALSE)
 
 /// The air of each turf in the list, a null where it has none (keeps the indices of the snapshot).
-/proc/unit_test_airs_of(list/turfs)
+/proc/unit_test_airs_of(list/turfs /*: list(/turf) */) as /list
 	. = list()
 	for(var/turf/open/T as anything in turfs)
 		. += T.turf_air()
 
 /// The settings of a map atmospherics machine or air alarm a test can leave changed (and a later test then reads): a machine on or off, a pump's target, an alarm's mode.
-/proc/unit_test_machine_vars()
+/proc/unit_test_machine_vars() as /list
 	var/static/list/names = list("use_power", "on", "mode", "target_pressure", "set_temperature", "power_setting", "target_temperature", "pumping", "pressure_checks", "rcon_setting", "danger_level", "regulating_temperature", "shorted", "aidisabled", "locked", "panel_open", "stat")
 	return names
 
 /// The atmospherics machines and air alarms on the map when the first test starts (built once), the set the machine guard watches.
 /// TRUE when `T` stands in a room the map regulates: an area holding a vent, scrubber, freezer, heater or air alarm. Their thermostats and pumps act on the air and floors as world
 /// time passes, so such a room is never a quiet scratch room for a test (the Telecomms compartments and the processing strata drifted tens of kelvin under four tests).
-/proc/unit_test_regulated_room(turf/T)
+/proc/unit_test_regulated_room(turf/T) as num
 	var/static/list/regulated
 	if(!regulated)
 		regulated = list()
@@ -1695,7 +1688,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 				regulated[get_area(M)] = TRUE
 	return !!regulated[get_area(T)]
 
-/proc/unit_test_machines_tracked()
+/proc/unit_test_machines_tracked() as /list
 	var/static/list/cache
 	if(cache)
 		return cache
@@ -1708,7 +1701,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	return cache
 
 /// Every watched machine's guarded settings, as machine -> list(var name -> value).
-/proc/unit_test_machine_snapshot()
+/proc/unit_test_machine_snapshot() as /list
 	. = list()
 	for(var/obj/machinery/M as anything in unit_test_machines_tracked())
 		if(QDELETED(M))
@@ -1720,7 +1713,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		.[M] = seen
 
 /// Logs "STATE LEAK" for each watched machine whose guarded settings the test changed.
-/proc/unit_test_machine_guard(list/before, test_path, list/found)
+/proc/unit_test_machine_guard(list/before, test_path /*: path */, list/found) as null
 	for(var/obj/machinery/M as anything in before)
 		if(QDELETED(M))
 			continue
@@ -1733,13 +1726,13 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 
 /// The solid temperature of every watched turf: the turf list and one batched read of their temperatures (K; -1 for a turf with no node in the heat field).
-/proc/unit_test_solid_snapshot()
+/proc/unit_test_solid_snapshot() as /list
 	var/list/turfs = unit_test_air_tracked()
 	return list("turfs" = turfs, "k" = vg_heat_turf_temperatures(turfs))
 
 /// Puts every watched turf's solid temperature back to what unit_test_solid_snapshot() read: for a test that lets world time pass (sleep, test_time)
 /// while the heat field steps on its own, so the floors it did not mean to touch (the telecomms plating cooling) do not leak into later tests.
-/proc/unit_test_solid_restore(list/snapshot)
+/proc/unit_test_solid_restore(list/snapshot) as null
 	var/list/turfs = snapshot["turfs"]
 	var/list/was = snapshot["k"]
 	var/list/now = vg_heat_turf_temperatures(turfs)
@@ -1750,7 +1743,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Logs "STATE LEAK" for turfs whose solid temperature the test changed (and adds it to `found`, which fails the test). One batched read and one pass find the floors
 /// that moved at all; those are judged (the map's cryogenic rooms, colder than UNIT_TEST_SOLID_COLD_ROOM_KELVIN, are not) and then taken as the session's baseline.
-/proc/unit_test_solid_guard(list/before, test_path, list/found, list/touched, datum/unit_test_guard/guard)
+/proc/unit_test_solid_guard(list/before, test_path /*: /datum/unit_test */, list/found, list/touched, datum/unit_test_guard/guard) as null
 	var/list/turfs = before["turfs"]
 	var/list/was = before["k"]
 	var/list/moved = unit_test_solid_changed(before)
@@ -1788,7 +1781,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	found?.Add(solid_text)
 
 /// What an area's power, alarms and lights read as, per area: var name -> value.
-/proc/unit_test_area_snapshot()
+/proc/unit_test_area_snapshot() as /list
 	. = list()
 	var/static/list/names = list("power_equip", "power_light", "power_environ", "requires_power", "atmosalm", "poweralm", "fire", "party", "lightswitch", "firedoors_closed")
 	for(var/area/A in world)
@@ -1799,7 +1792,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 		.[A] = seen
 
 /// Logs "STATE LEAK" for each area whose power or alarm state the test changed (and adds it to `found`, which fails the test).
-/proc/unit_test_area_guard(list/before, test_path, list/found)
+/proc/unit_test_area_guard(list/before, test_path /*: /datum/unit_test */, list/found) as null
 	for(var/area/A as anything in before)
 		if(QDELETED(A))
 			continue
@@ -1812,13 +1805,13 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 
 /// Every area's gravity, as area -> has_gravity: an area's gravity outlives the test that switched it (a gravity generator destroyed, a holodeck
 /// program), and every later test's mobs then drift.
-/proc/unit_test_gravity_snapshot()
+/proc/unit_test_gravity_snapshot() as /list
 	. = list()
 	for(var/area/A in world)
 		.[A] = A.has_gravity
 
 /// Logs "STATE LEAK" for each area whose gravity the test changed.
-/proc/unit_test_gravity_guard(list/before, test_path, list/found)
+/proc/unit_test_gravity_guard(list/before, test_path /*: /datum/unit_test */, list/found) as null
 	for(var/area/A as anything in before)
 		if(!QDELETED(A) && A.has_gravity != before[A])
 			var/text = "STATE LEAK: [test_path] left [A] ([A.type]) with has_gravity = [A.has_gravity] (was [before[A]]). Put it back (gravitychange()) in the test."
@@ -1829,7 +1822,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 /// that generates one must release it, through defer_cleanup() so a failing assert can't skip
 /// it. Returns a leak message for sites still live that weren't before the test, releasing them so
 /// later tests start without them.
-/proc/unit_test_site_leak(list/sites_before, test_path)
+/proc/unit_test_site_leak(list/sites_before, test_path /*: /datum/unit_test */) as text
 	var/datum/system/expedition/service = SSexpedition
 	if(!service)
 		return
@@ -1842,12 +1835,12 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	for(var/key in leaked)
 		var/datum/expedition_site/site = service.sites[key]
 		if(site)
-			service.release_site(site, "unit test [test_path] leaked it")
+			service.release_site(site, "unit test [test_path] leaked it", TRUE)
 	return "UNIT TEST LEAK: [test_path] left [length(leaked)] expedition site(s) live (z [leaked.Join(", ")]); release them with defer_cleanup()"
 
 /// Builds (and returns) a list of atoms that we shouldn't initialize in generic testing, like Create and Destroy.
 /// It is appreciated to add the reason why the atom shouldn't be initialized if you add it to this list.
-/datum/unit_test/proc/build_list_of_uncreatables()
+/datum/unit_test/proc/build_list_of_uncreatables() as /list
 	RETURN_TYPE(/list)
 	var/list/returnable_list = list()
 	// The following are just generic, singular types.
@@ -1968,7 +1961,7 @@ GLOBAL_LIST_EMPTY(atmos_test_declared)
 	return returnable_list
 
 /// Why the boot was not clean (the boot gate), or null. FinishTestRun() fails the run on it.
-GLOBAL_VAR(boot_unclean)
+GLOBAL_VAR(boot_unclean) //: text|null
 
 /**
  * The boot gate (doc/rewrite/boot_gate.md): the world must boot with no runtime and no logged warning
@@ -1977,7 +1970,7 @@ GLOBAL_VAR(boot_unclean)
  * tests.log, and a failed run ("Boot was not clean") however the tests did. Every focused run checks it,
  * so whoever adds a boot runtime sees it in their next run.
  */
-/proc/unit_test_boot_gate()
+/proc/unit_test_boot_gate() as null
 	var/runtimes = GLOB.total_runtimes
 	var/noise = GLOB.boot_noise_count
 	var/list/report = list(
@@ -2017,19 +2010,19 @@ GLOBAL_VAR(boot_unclean)
 /// The round-start callback that starts the suite. The suite sleeps between tests (it waits on the kernel), and a
 /// scheduler callback that sleeps is reported as "scheduler: SLEPT" and stalls its caller; this returns at once and the suite
 /// runs on its own.
-/proc/start_unit_tests()
+/proc/start_unit_tests() as null
 	set waitfor = FALSE
 	RunUnitTests()
 
 /// Real seconds one test may take from start to the end of its cleanup before the suite gives up on it. RunUnitTest()'s own limit covers only
 /// Run(), in world time; restore_atmos(), the block release and the leak guards after it had none, so one hang there stalled every test queued behind
 /// it (a full-suite shard, 1 November). World time runs slow under load, hence the margin.
-/proc/unit_test_hang_limit_seconds(datum/unit_test/test_path)
+/proc/unit_test_hang_limit_seconds(datum/unit_test/test_path) as num
 	return max(initial(test_path.timeout), 60) * 3 + 120
 
 /// Runs one test in a fiber of its own and moves on if it hangs: the test fails with its name logged. The abandoned fiber cannot be stopped from DM.
 /// A loop that never sleeps blocks the whole world and cannot be caught from here; the run's outer cap (tools/run_guard.js) ends such a world.
-/proc/unit_test_supervised(datum/unit_test/test_path, list/test_results, current_index, total_tests)
+/proc/unit_test_supervised(datum/unit_test/test_path, list/test_results, current_index as num, total_tests as num) as null
 	var/list/fiber = list("done" = FALSE)
 	unit_test_fiber(fiber, test_path, test_results, current_index, total_tests)
 	var/started = REALTIMEOFDAY
@@ -2047,7 +2040,7 @@ GLOBAL_VAR(boot_unclean)
 	unit_test_close_leaked_scopes(null, test_path)
 	test_results[test_path] = list("status" = UNIT_TEST_FAILED, "message" = message, "name" = test_path, "duration" = limit_ds / 10)
 
-/proc/unit_test_fiber(list/fiber, datum/unit_test/unit_path, list/test_results, current_test_index, total_tests)
+/proc/unit_test_fiber(list/fiber, datum/unit_test/unit_path, list/test_results, current_test_index as num, total_tests as num) as null
 	set waitfor = FALSE
 	// A runtime anywhere in RunUnitTest() outside the test's own Run() (block release, cleanup of what the test left behind) must not stop the suite silently.
 	try
@@ -2068,7 +2061,7 @@ GLOBAL_VAR(boot_unclean)
 /// An explosion a test set off (the glow sweep spawns every object) resolves over later ticks. While it does, pipe topology commits wait for its end, so
 /// a later test's new pipe devices never step: full_atmos_cycle_vent_then_scrubber and binary_pump_transfers_between_pipenets failed after the sweep and
 /// passed alone (1 November). It finishes inside the test that started it; one that will not fails that test, by name.
-/proc/unit_test_settle_explosions(datum/unit_test/test, test_path)
+/proc/unit_test_settle_explosions(datum/unit_test/test, test_path /*: /datum/unit_test */) as null
 	if(!SSexplosions.has_explosion_work())
 		return
 	var/started = REALTIMEOFDAY
@@ -2079,7 +2072,7 @@ GLOBAL_VAR(boot_unclean)
 		test.Fail("left an explosion resolving that did not finish in 30 s", "LEAK", 0)
 
 /// A scope a test left open would make every later qdel() defer, so the next tests inherit it. Closes it and fails the test that left it.
-/proc/unit_test_close_leaked_scopes(datum/unit_test/test, test_path)
+/proc/unit_test_close_leaked_scopes(datum/unit_test/test, test_path /*: /datum/unit_test */) as null
 	if(GLOB.destroy_collect_depth <= 0)
 		return
 	var/message = "left a destroy collecting scope open (destroy_collect_depth [GLOB.destroy_collect_depth]); closed"
@@ -2091,7 +2084,7 @@ GLOBAL_VAR(boot_unclean)
 /// The initial dock handshake runs on the live kernel. A focused suite can start between the
 /// prepare and finish steps, when the chamber pumps are temporarily on. Observe those cycles
 /// before capturing any baseline. Never command a pump or change the machine guard's coverage.
-/proc/unit_test_settle_docking(list/failures)
+/proc/unit_test_settle_docking(list/failures) as null
 	var/list/pending = list()
 	for(var/obj/machinery/embedded_controller/radio/airlock/C in world)
 		if(C.dock_locked() && !C.done_cycling())
@@ -2110,7 +2103,7 @@ GLOBAL_VAR(boot_unclean)
 		var/report = QDELETED(C) ? "deleted" : "cycle [C.cycle_state] target [C.target_state], pumps running [C.pumps_running()], port [C.docked_port?.get_docking_status()]"
 		failures += "DOCK SETTLE: initial airlock [pending[C]] did not settle before the machine snapshot: [report]"
 
-/proc/RunUnitTests()
+/proc/RunUnitTests() as null
 	#ifdef BENCHMARK
 	RunBenchmarks()
 	return

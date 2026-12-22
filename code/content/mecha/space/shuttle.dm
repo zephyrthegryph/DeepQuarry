@@ -20,10 +20,10 @@
 	swivel_sound = SFX_MACHINES_HISS
 
 	// Paint colors! Null if not set.
-	var/base_paint
-	var/engine_paint
-	var/central_paint
-	var/front_paint
+	var/base_paint //: text|null
+	var/engine_paint //: text|null
+	var/central_paint //: text|null
+	var/front_paint //: text|null
 
 	bound_height = 64
 	bound_width = 64
@@ -56,23 +56,23 @@ CAPABILITIES(/obj/mecha/working/hoverpod/shuttlecraft)
 		then(PROC_REF(interaction_shuttlecraft_paint)))
 
 /// A multitool repaints the hull while the maintenance state is open.
-/obj/mecha/working/hoverpod/shuttlecraft/proc/paintable_by_multitool(datum/act/op/A)
+/obj/mecha/working/hoverpod/shuttlecraft/proc/paintable_by_multitool(datum/act/op/A) as num
 	return istype(A.held, /obj/item/multitool) && state == 1
 
 /// The question is about the multitool in the hand.
-/obj/mecha/working/hoverpod/shuttlecraft/proc/paint_subject(datum/act/op/A)
+/obj/mecha/working/hoverpod/shuttlecraft/proc/paint_subject(datum/act/op/A) as /obj/item
 	return A.held
 
 /// A zone other than CANCEL was picked, so a colour is asked.
-/obj/mecha/working/hoverpod/shuttlecraft/proc/paint_zone_chosen(datum/act/op/A)
+/obj/mecha/working/hoverpod/shuttlecraft/proc/paint_zone_chosen(datum/act/op/A) as num
 	var/zone = A.step_value("zone")
 	return !isnull(zone) && zone != "CANCEL"
 
 /// Old attackby: the colour answered for the zone answered.
-/obj/mecha/working/hoverpod/shuttlecraft/proc/interaction_shuttlecraft_paint(datum/act/op/A)
+/obj/mecha/working/hoverpod/shuttlecraft/proc/interaction_shuttlecraft_paint(datum/act/op/A) as num
 	if(state != 1)
 		return TRUE
-	var/color_value = A.step_value("color")
+	var/color_value = text_or_null(A.step_value("color"))
 	if(color_value)
 		switch(A.step_value("zone"))
 			if("Central")

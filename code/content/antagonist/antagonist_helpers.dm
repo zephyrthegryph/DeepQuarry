@@ -1,4 +1,4 @@
-/datum/antagonist/proc/can_become_antag(datum/mind/player, ignore_role)
+/datum/antagonist/proc/can_become_antag(datum/mind/player, ignore_role) as num
 	if(player.current)
 		if(jobban_isbanned(player.current, bantype))
 			return FALSE
@@ -23,7 +23,7 @@
 					return FALSE
 	return TRUE
 
-/datum/antagonist/proc/antags_are_dead()
+/datum/antagonist/proc/antags_are_dead() as num
 	for(var/datum/mind/antag in current_antagonists)
 		if(mob_path && !istype(antag.current,mob_path))
 			continue
@@ -32,14 +32,14 @@
 		return 0
 	return 1
 
-/datum/antagonist/proc/get_antag_count()
+/datum/antagonist/proc/get_antag_count() as num
 	return current_antagonists ? current_antagonists.len : 0
 
-/datum/antagonist/proc/is_antagonist(datum/mind/player)
+/datum/antagonist/proc/is_antagonist(datum/mind/player) as num
 	if(player in current_antagonists)
 		return 1
 
-/datum/antagonist/proc/can_late_spawn()
+/datum/antagonist/proc/can_late_spawn() as num
 	if(!(allow_latejoin))
 		return 0
 	update_current_antag_max()
@@ -47,5 +47,5 @@
 		return 0
 	return 1
 
-/datum/antagonist/proc/is_latejoin_template()
+/datum/antagonist/proc/is_latejoin_template() as num
 	return (flags & (ANTAG_OVERRIDE_MOB|ANTAG_OVERRIDE_JOB))

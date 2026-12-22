@@ -35,6 +35,6 @@
 	TEST_ASSERT_EQUAL(GLOB.hop_cache_mismatches, mismatches, "every step's kept answers equal the full walk")
 	TEST_ASSERT(GLOB.hop_cache_hits > hits, "and steps used them")
 
-/datum/unit_test/hop_cache_parity/proc/walk_between(mob/M, turf/a, turf/b, steps)
+/datum/unit_test/hop_cache_parity/proc/walk_between(mob/M, turf/a, turf/b, steps as num) as null
 	for(var/i in 1 to steps)
 		M.forceMove(M.loc == a ? b : a)

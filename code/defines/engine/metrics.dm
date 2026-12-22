@@ -46,6 +46,7 @@
 #define PERF_OBJECT_MODEL "engine"
 /// The rest of the MC's iteration: kernel phases and bookkeeping nothing charged.
 #define PERF_MC_OTHER "MC other"
+#define PERF_REACTIVE_DRAIN "Stats and reactions"
 
 /// A tick this far over (percent of a tick) starts a profile capture (metrics_capture.dm).
 #define METRICS_SPIKE_USAGE 300

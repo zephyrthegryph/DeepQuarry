@@ -97,7 +97,7 @@ CAPABILITIES(/mob/living/simple_mob/vr/alchemistbee)
 
 //Trying to learn from the AADG's ai and make my own
 
-/mob/living/simple_mob/vr/alchemistbee/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vr/alchemistbee/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM)
@@ -107,12 +107,12 @@ CAPABILITIES(/mob/living/simple_mob/vr/alchemistbee)
 		if(I_GRAB)
 			dangerbolt(A)
 
-/mob/living/simple_mob/vr/alchemistbee/proc/chemblast(atom/target)
+/mob/living/simple_mob/vr/alchemistbee/proc/chemblast(atom/target) as null
 	Beam(target, icon_state = "sat_beam", time = 1.5 SECONDS, maxdistance = INFINITY)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% prepares a pouch of vials!")))
 	after(src, 0.5 SECONDS, PROC_REF(chemblast_throw), with = list(target))
 
-/mob/living/simple_mob/vr/alchemistbee/proc/chemblast_throw(atom/target)
+/mob/living/simple_mob/vr/alchemistbee/proc/chemblast_throw(atom/target) as null
 
 	if(prob(25))
 		act_message(src, null, null, MSG_OTHERS(span_warning("%U% throws a blue vial!")))
@@ -136,16 +136,16 @@ CAPABILITIES(/mob/living/simple_mob/vr/alchemistbee)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% puts them pouch away.")))
 
 
-/mob/living/simple_mob/vr/alchemistbee/proc/homingcluster(atom/target)
+/mob/living/simple_mob/vr/alchemistbee/proc/homingcluster(atom/target) as null
 	var/obj/item/projectile/A = new /obj/item/projectile/bullet/homingcluster(get_turf(src))
 	A.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/vr/alchemistbee/proc/dangerbolt(atom/target)
+/mob/living/simple_mob/vr/alchemistbee/proc/dangerbolt(atom/target) as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% prepares a powerful spell!")))
 	Beam(target, icon_state = "sat_beam", time = 2.0 SECONDS, maxdistance = INFINITY)
 	after(src, 1.5 SECONDS, PROC_REF(dangerbolt_fire), with = list(target))
 
-/mob/living/simple_mob/vr/alchemistbee/proc/dangerbolt_fire(atom/target)
+/mob/living/simple_mob/vr/alchemistbee/proc/dangerbolt_fire(atom/target) as null
 	var/obj/item/projectile/A = new /obj/item/projectile/energy/nuclearblast(get_turf(src))
 	A.launch_projectile(target, BP_TORSO, src)
 
@@ -173,11 +173,11 @@ TYPE_TABLE_DECLARE(/obj/item/projectile/arc/vial, vial_chems, list(REAGENT_ID_MO
 CAPABILITIES(/obj/item/projectile/arc/vial)
 	reagents(nameof(splatter_volume), contents_proc = PROC_REF(splatter_contents))
 
-/obj/item/projectile/arc/vial/proc/splatter_contents()
+/obj/item/projectile/arc/vial/proc/splatter_contents() as /list /*returns: list(text = num)*/
 	. = list()
 	if(!splatter)
 		return
-	var/list/chems = TYPE_TABLE_GET(src, vial_chems)
+	var/list/chems /*: list(text) */ = TYPE_TABLE_GET(src, vial_chems)
 	var/reagent_vol = (round((splatter_volume / chems.len) * 100) / 100) //Cut it at the hundreds place, please.
 	for(var/reagent in chems)
 		.[reagent] = reagent_vol

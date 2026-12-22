@@ -3,7 +3,7 @@
 	run_credentials()
 	test_driver_end()
 
-/datum/unit_test/interim_holobadge_credentials/proc/run_credentials()
+/datum/unit_test/interim_holobadge_credentials/proc/run_credentials() as null
 	var/turf/floor = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, floor)
 	var/obj/item/clothing/accessory/badge/holo/badge = allocate(/obj/item/clothing/accessory/badge/holo, floor)

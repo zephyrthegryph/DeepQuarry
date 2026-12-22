@@ -18,13 +18,15 @@
 	var/syndies_didnt_escape = 0 as num //Used for tracking if the syndies got the shuttle off of the z-level
 	antag_tags = list(MODE_MERCENARY)
 
-//delete all nuke disks not on a station zlevel
-/datum/game_mode/nuclear/proc/check_nuke_disks()
+/// Deletes every nuclear authentication disk that is not on the station: a station level, or a page of the station's exterior (exterior_level():
+/// a page counts as its deck, continuous_space.md step 6, decided 2026-12-21).
+/datum/game_mode/nuclear/proc/check_nuke_disks() as null
 	for(var/obj/item/disk/nuclear/N in REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
-		if(isNotStationLevel(N.z)) spent(N)
+		if(isNotStationLevel(exterior_level(N)))
+			spent(N)
 
 //checks if L has a nuke disk on their person
-/datum/game_mode/nuclear/proc/check_mob(mob/living/L)
+/datum/game_mode/nuclear/proc/check_mob(mob/living/L) as num
 	for(var/obj/item/disk/nuclear/N in REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
 		if(N.storage_depth(L) >= 0)
 			return 1

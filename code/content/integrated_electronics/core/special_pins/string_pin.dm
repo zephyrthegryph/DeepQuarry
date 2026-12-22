@@ -3,7 +3,7 @@
 	name = "string pin"
 
 /datum/prompt/text/typed_pin_string
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 
 /datum/integrated_io/string/ask_for_pin_data(mob/user)
 	var/original_client_ckey
@@ -15,15 +15,16 @@
 		return
 	open_request(src, /datum/prompt/text/typed_pin_string, PROC_REF(pin_input_entered), answerer = user, original_client_ckey = original_client_ckey, timeout = 0, question = "Please type in a string.", title = "[src] string writing", encode = FALSE, max_len = MAX_MESSAGE_LEN, name_text = FALSE, multiline = FALSE)
 
-/datum/integrated_io/string/proc/pin_input_entered(datum/act/request/A)
+/datum/integrated_io/string/proc/pin_input_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_pin_input(A)
 	SStgui.update_uis(src)
 
-/datum/integrated_io/string/proc/apply_pin_input(datum/act/request/A)
+/datum/integrated_io/string/proc/apply_pin_input(datum/act/request/A) as null
 	var/datum/prompt/text/typed_pin_string/request = A.request
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	if(!user)
 		return
 	var/new_data = A.answer.value
@@ -44,7 +45,7 @@
 	if(!is_valid())
 		return
 	var/string_length = length(data)
-	var/list/options = list("!","@","#","$","%","^","&","*") + GLOB.alphabet_upper
+	var/list/options /*: list(text) */ = list("!","@","#","$","%","^","&","*") + GLOB.alphabet_upper
 	var/new_data = ""
 	while(string_length)
 		new_data += pick(options)

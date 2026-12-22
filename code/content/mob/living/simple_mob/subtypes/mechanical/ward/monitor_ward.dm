@@ -33,7 +33,7 @@
 	player_msg = "You will automatically alert your owner (if one exists) of enemies you see nearby.<br>\
 	You can also <b>see invisible entities, and will automatically uncloak</b> nearby invisible or hidden enemies."
 
-	var/list/seen_mobs = list() // ALLOW(instance_list): d: per-mob seen_mobs, filled at runtime; mobs are few
+	var/list/seen_mobs = list() /* ALLOW(instance_list): d: per-mob seen_mobs, filled at runtime; mobs are few */ //: list(/mob/living)
 	var/view_range = 5 as num
 
 // For PoIs.
@@ -50,7 +50,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 	op("monitor_ward_item", item(/obj/item), then(PROC_REF(monitor_ward_interaction_item)))
 
 /// Old attackby: claim with an ID card.
-/mob/living/simple_mob/mechanical/ward/monitor/crew/proc/monitor_ward_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/mechanical/ward/monitor/crew/proc/monitor_ward_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -66,7 +66,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 			return TRUE
 		return L.assess_perp(src, FALSE, FALSE, TRUE, FALSE) <= 3
 
-/mob/living/simple_mob/mechanical/ward/monitor/on_death(gibbed)
+/mob/living/simple_mob/mechanical/ward/monitor/on_death(gibbed as num)
 	if(owner)
 		to_chat(owner, span_warning("Your [src.name] inside [get_area(src)] was destroyed!"))
 	..()
@@ -79,7 +79,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 
 /// The ward's look is the base life state: icon_living follows whether it has spotted anyone (update_spotted()).
 /// Whether anyone is in sight: swaps the living sprite and the glow, and redraws.
-/mob/living/simple_mob/mechanical/ward/monitor/proc/update_spotted()
+/mob/living/simple_mob/mechanical/ward/monitor/proc/update_spotted() as null
 	var/seen = seen_mobs.len ? TRUE : FALSE
 	if(seen)
 		set_icon_living("[initial(icon_state)]_spotted")
@@ -90,10 +90,10 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/ward/monitor/crew)
 	refresh_glow() // Update the light immediately.
 	set_spotted(seen)
 
-/mob/living/simple_mob/mechanical/ward/monitor/proc/detect_mobs()
+/mob/living/simple_mob/mechanical/ward/monitor/proc/detect_mobs() as null
 	var/last_seen_mobs_len = seen_mobs.len
-	var/list/mobs_nearby = hearers(view_range, src)
-	var/list/newly_seen_mobs = list()
+	var/list/mobs_nearby /*: list(/atom) */ = exterior_hearers(view_range, src)
+	var/list/newly_seen_mobs /*: list(/mob/living) */ = list()
 	for(var/mob/living/L in mobs_nearby)
 		if(L == src) // Don't detect ourselves.
 			continue

@@ -13,7 +13,7 @@
 
 	// Resleeving database this machine interacts with. Blank for default database
 	// Needs a matching /datum/transcore_db with key defined in code
-	var/db_key
+	var/db_key //: text|null
 
 /obj/item/implant/backup/get_data()
 	var/dat = {"
@@ -51,7 +51,7 @@ MATERIAL_MIX(/obj/item/backup_implanter, list(MAT_STEEL = 2000, MAT_GLASS = 2000
 	var/list/obj/item/implant/backup/imps // the implanter's loaded implants (owned, lazy)
 	var/max_implants = 4 as num //Iconstates need to exist due to the update proc!
 
-	var/db_key // To give to the baby implants
+	var/db_key /* To give to the baby implants */ //: text|null
 
 CAPABILITIES(/obj/item/backup_implanter)
 	cell_grid(w = nameof(max_implants), h = 1, holds = nameof(imps))
@@ -64,19 +64,19 @@ CAPABILITIES(/obj/item/backup_implanter)
 	op("implant", at_target(/mob/living/carbon), when_proc(PROC_REF(implanter_loaded)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Implant"),
 		needs(req_adjacent()), begins(MSG(backup_implanter/implanting)), starts(PROC_REF(implanter_swing)), wait(PROC_REF(implant_time)), then(PROC_REF(backup_implant_done)))
 
-/obj/item/backup_implanter/proc/load_implants()
+/obj/item/backup_implanter/proc/load_implants() as null
 	for(var/i = 1 to max_implants)
 		var/obj/item/implant/backup/imp = new(src, db_key)
 		rel_add(src, nameof(imps), imp)
 		imp.set_germs(0)
 	update()
 
-/obj/item/backup_implanter/proc/update()
+/obj/item/backup_implanter/proc/update() as null
 	set_icon_state("[initial(icon_state)][LAZYLEN(imps)]")
 	set_germs(0)
 
 /// Old attack_self.
-/obj/item/backup_implanter/proc/backup_implanter_interaction_eject(datum/act/op/A)
+/obj/item/backup_implanter/proc/backup_implanter_interaction_eject(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!istype(user))
 		return
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/backup_implanter)
 	return
 
 /// Old attackby.
-/obj/item/backup_implanter/proc/backup_implanter_interaction_load(datum/act/op/A)
+/obj/item/backup_implanter/proc/backup_implanter_interaction_load(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(LAZYLEN(imps) < max_implants)
@@ -110,22 +110,22 @@ CAPABILITIES(/obj/item/backup_implanter)
 MSG_DEF(backup_implanter/implanting, null, "%U% is injecting a backup implant into %T%.")
 
 /// The op's `when()`: a loaded implanter used on a carbon (an empty one is an ordinary hit).
-/obj/item/backup_implanter/proc/implanter_loaded(datum/act/op/A)
+/obj/item/backup_implanter/proc/implanter_loaded(datum/act/op/A) as num
 	return LAZYLEN(imps) > 0
 
 /// Five seconds on someone else, at once on yourself.
-/obj/item/backup_implanter/proc/implant_time(datum/act/op/A)
+/obj/item/backup_implanter/proc/implant_time(datum/act/op/A) as num
 	return A.target == A.actor ? 0 : 5 SECONDS
 
 /// The swing: the click cooldown and the attack animation of the legacy attack.
-/obj/item/backup_implanter/proc/implanter_swing(datum/act/op/A)
+/obj/item/backup_implanter/proc/implanter_swing(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	user.setClickCooldown(DEFAULT_QUICK_COOLDOWN)
 	user.do_attack_animation(A.target)
 
-/obj/item/backup_implanter/proc/backup_implant_done(datum/act/op/A)
+/obj/item/backup_implanter/proc/backup_implant_done(datum/act/op/A) as num
 	var/mob/living/M = A.target
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!LAZYLEN(imps))
 		return OP_FAILED
 	if(M == user)
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/structure/backup_implanter_ch)
 	op("unwrench", tool(TOOL_WRENCH), when(nameof(anchored)), begins(MSG(backup_implanter/unwrenching)), wait(1.5 SECONDS), then(PROC_REF(unwrench_done)), says(MSG(backup_implanter/unwrenched)))
 	op("wrench", tool(TOOL_WRENCH), when(not(nameof(anchored))), begins(MSG(backup_implanter/wrenching)), wait(1.5 SECONDS), then(PROC_REF(wrench_done)), says(MSG(backup_implanter/wrenched)))
 
-/obj/structure/backup_implanter_ch/proc/self_implant_done(datum/act/op/A)
+/obj/structure/backup_implanter_ch/proc/self_implant_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	//Create the actual implant.
 	var/obj/item/implant/backup/imp = new(src.contents)
@@ -203,11 +203,11 @@ CAPABILITIES(/obj/structure/backup_implanter_ch)
 	else
 		spent(imp, user)
 
-/obj/structure/backup_implanter_ch/proc/unwrench_done(datum/act/op/A)
+/obj/structure/backup_implanter_ch/proc/unwrench_done(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	set_anchored(FALSE)
 
-/obj/structure/backup_implanter_ch/proc/wrench_done(datum/act/op/A)
+/obj/structure/backup_implanter_ch/proc/wrench_done(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	set_anchored(TRUE)
 

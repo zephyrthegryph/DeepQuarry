@@ -291,3 +291,34 @@
 	qdel(vessel)
 	qdel(destination)
 	qdel(site)
+
+/datum/unit_test/expedition_contract_receipts
+
+/datum/unit_test/expedition_contract_receipts/Run()
+	var/datum/expedition_objective/retrieve/request = own(new /datum/expedition_objective/retrieve)
+	var/obj/item/expedition_artifact/foreign = own(new /obj/item/expedition_artifact(null))
+	var/obj/item/expedition_artifact/marked = own(new /obj/item/expedition_artifact(null))
+	TEST_ASSERT(!request.viable(), "An empty manifest passed admission")
+	rel_add(request, nameof(request.tracked), marked)
+	TEST_ASSERT(request.viable(), "A valid manifest failed admission")
+	TEST_ASSERT(!request.receipt(foreign), "Same-type cargo from another expedition was accepted")
+	TEST_ASSERT(request.receipt(marked), "The assigned relic was refused")
+	TEST_ASSERT(!request.receipt(marked), "Duplicate receipt credited")
+	TEST_ASSERT_EQUAL(request.progress, 1, "Dispatch counted more than the accepted receipt")
+	TEST_ASSERT_EQUAL(request.state, EXP_OBJ_COMPLETE, "Dispatch didn't settle retrieval")
+
+/datum/unit_test/expedition_contract_terms
+
+/datum/unit_test/expedition_contract_terms/Run()
+	var/datum/expedition_mission/salvage/M = own(new /datum/expedition_mission/salvage(EXP_DIFF_HIGH))
+	TEST_ASSERT_EQUAL(M.reward_cash, 800, "Authored salvage base was replaced")
+	var/datum/expedition_mission/port/fuel/P = own(new /datum/expedition_mission/port/fuel(EXP_DIFF_HIGH))
+	TEST_ASSERT_EQUAL(P.reward_cash, 0, "Visitor destinations cannot pay contract cash")
+	var/datum/expedition_objective/collect/extra = new(FALSE)
+	rel_add(M, nameof(M.objectives), extra)
+	M.state = EXP_MISSION_COMPLETE
+	M.settle_optional()
+	TEST_ASSERT(!extra.settled, "Unfinished bonus was paid")
+	extra.state = EXP_OBJ_COMPLETE
+	M.settle_optional()
+	TEST_ASSERT(extra.settled, "Delayed bonus was lost")

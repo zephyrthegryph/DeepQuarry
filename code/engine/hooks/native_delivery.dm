@@ -13,10 +13,10 @@
 // `channel` raise here, or call native_changed() from the drain.
 
 /// Deliveries per NATIVE_SRC_* since boot (null reads as 0). Read with native_delivery_stats().
-GLOBAL_LIST_INIT(native_deliveries, new /list(NATIVE_SRC_COUNT))
+GLOBAL_LIST_INIT(native_deliveries, new /list(NATIVE_SRC_COUNT)) //: list(num|null)
 
 /// Raises `channel` on `target` because a Rust drain reported a change. Returns TRUE when raised.
-/proc/native_changed(datum/target, channel, source = NATIVE_SRC_OTHER)
+/proc/native_changed(datum/target, channel as num, source = NATIVE_SRC_OTHER as num) as num
 	if(!channel || QDELETED(target))
 		return FALSE
 	GLOB.native_deliveries[source]++
@@ -24,13 +24,13 @@ GLOBAL_LIST_INIT(native_deliveries, new /list(NATIVE_SRC_COUNT))
 	return TRUE
 
 /// Counts a Rust drain delivering a callback to owner code (no channel to raise).
-/proc/native_fired(source = NATIVE_SRC_OTHER)
+/proc/native_fired(source = NATIVE_SRC_OTHER as num) as null
 	GLOB.native_deliveries[source]++
 
 /// Delivery counts by source name, for the stat panel and the profiler.
-/proc/native_delivery_stats()
-	var/static/list/names = list("gas_event", "gas_watch", "world_watch", "heat", "power", "other")
-	var/list/stats = list()
+/proc/native_delivery_stats() /*returns: list(text = num)*/
+	var/static/list/names /*: list(text) */ = list("gas_event", "gas_watch", "world_watch", "heat", "power", "other")
+	var/list/stats /*: list(text = num) */ = list()
 	for(var/i in 1 to NATIVE_SRC_COUNT)
 		stats["dm.deliveries.[names[i]]"] = GLOB.native_deliveries[i] || 0
 	return stats

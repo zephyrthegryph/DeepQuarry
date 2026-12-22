@@ -46,29 +46,29 @@
 /datum/SDQL_parser
 	/// The mob receiving diagnostics for the current parse; a relation view.
 	var/mob/requester
-	var/query_type
+	var/query_type as text|null
 	var/error = 0 as num
 
-	var/list/query
-	var/list/tree
+	var/list/query //: list(json|path)
+	var/list/tree //: list(json|path)
 
-	var/static/list/boolean_operators = list("and", "or", "&&", "||")
-	var/static/list/unary_operators = list("!", "-", "~")
-	var/static/list/binary_operators = list("+", "-", "/", "*", "&", "|", "^", "%")
-	var/static/list/comparitors = list("=", "==", "!=", "<>", "<", "<=", ">", ">=")
+	var/static/list/boolean_operators = list("and", "or", "&&", "||") //: list(text)
+	var/static/list/unary_operators = list("!", "-", "~") //: list(text)
+	var/static/list/binary_operators = list("+", "-", "/", "*", "&", "|", "^", "%") //: list(text)
+	var/static/list/comparitors = list("=", "==", "!=", "<>", "<", "<=", ">", ">=") //: list(text)
 
 CAPABILITIES(/datum/SDQL_parser)
 	ref_one(nameof(requester), /mob)
 
-/datum/SDQL_parser/New(query_list)
+/datum/SDQL_parser/New(list/query_list /*: list(json|path) */)
 	query = query_list
 
-/datum/SDQL_parser/proc/parse_error(error_message)
+/datum/SDQL_parser/proc/parse_error(error_message as text) as num
 	set_error(1)
 	to_chat(requester, span_warning("SQDL2 Parsing Error: [error_message]"))
 	return query.len + 1
 
-/datum/SDQL_parser/proc/parse(mob/user = null)
+/datum/SDQL_parser/proc/parse(mob/user = null) as /list /*returns: list(json|path)*/
 	rel_set(src, nameof(requester), user)
 	tree = list()
 	query_options(1, tree)
@@ -78,24 +78,24 @@ CAPABILITIES(/datum/SDQL_parser)
 	else
 		return tree
 
-/datum/SDQL_parser/proc/token(i)
+/datum/SDQL_parser/proc/token(i as num) /*returns: json|path*/
 	if(i <= query.len)
 		return query[i]
 
 	else
 		return null
 
-/datum/SDQL_parser/proc/tokens(i, num)
+/datum/SDQL_parser/proc/tokens(i /*: num */, num as num) as /list /*returns: list(json|path)*/
 	if(i + num <= query.len)
 		return query.Copy(i, i + num)
 
 	else
 		return null
 
-/datum/SDQL_parser/proc/tokenl(i)
+/datum/SDQL_parser/proc/tokenl(i as num) as text
 	return lowertext(token(i))
 
-/datum/SDQL_parser/proc/query_options(i, list/node)
+/datum/SDQL_parser/proc/query_options(i as num, list/node /*: list(json|path) */) as null
 	var/list/options = list()
 	if(tokenl(i) == "using")
 		i = option_assignments(i + 1, node, options)
@@ -104,7 +104,7 @@ CAPABILITIES(/datum/SDQL_parser)
 		node["options"] = options
 
 //option_assignment:	query_option '=' define
-/datum/SDQL_parser/proc/option_assignment(i, list/node, list/assignment_list = list())
+/datum/SDQL_parser/proc/option_assignment(i as num, list/node /*: list(json|path) */, list/assignment_list /*: list(json|path) */ = list()) as num
 	var/type = tokenl(i)
 	if(!(type in SDQL2_VALID_OPTION_TYPES))
 		parse_error("Invalid option type: [type]")
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return (i + 3)
 
 //option_assignments: option_assignment, [',' option_assignments]
-/datum/SDQL_parser/proc/option_assignments(i, list/node, list/store)
+/datum/SDQL_parser/proc/option_assignments(i as num, list/node /*: list(json|path) */, list/store /*: list(json|path) */) as num
 	i = option_assignment(i, node, store)
 
 	if(token(i) == ",")
@@ -126,7 +126,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 //query:	select_query | delete_query | update_query
-/datum/SDQL_parser/proc/query(i, list/node)
+/datum/SDQL_parser/proc/query(i as num, list/node /*: list(json|path) */) as null
 	query_type = tokenl(i)
 
 	switch(query_type)
@@ -149,7 +149,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //	select_query:	'SELECT' object_selectors
-/datum/SDQL_parser/proc/select_query(i, list/node)
+/datum/SDQL_parser/proc/select_query(i as num, list/node /*: list(json|path) */) as num
 	var/list/select = list()
 	i = object_selectors(i + 1, select)
 
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //delete_query:	'DELETE' object_selectors
-/datum/SDQL_parser/proc/delete_query(i, list/node)
+/datum/SDQL_parser/proc/delete_query(i as num, list/node /*: list(json|path) */) as num
 	var/list/select = list()
 	i = object_selectors(i + 1, select)
 
@@ -168,7 +168,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //update_query:	'UPDATE' object_selectors 'SET' assignments
-/datum/SDQL_parser/proc/update_query(i, list/node)
+/datum/SDQL_parser/proc/update_query(i as num, list/node /*: list(json|path) */) as num
 	var/list/select = list()
 	i = object_selectors(i + 1, select)
 
@@ -186,7 +186,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //call_query:	'CALL' call_function ['ON' object_selectors]
-/datum/SDQL_parser/proc/call_query(i, list/node)
+/datum/SDQL_parser/proc/call_query(i as num, list/node /*: list(json|path) */) as num
 	var/list/func = list()
 	i = variable(i + 1, func) // Yes technically does anything variable() matches but I don't care, if admins fuck up this badly then they shouldn't be allowed near SDQL.
 
@@ -203,7 +203,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 // object_selectors: select_item [('FROM' | 'IN') from_item] [modifier_list]
-/datum/SDQL_parser/proc/object_selectors(i, list/node)
+/datum/SDQL_parser/proc/object_selectors(i as num, list/node /*: list(json|path) */) as num
 	i = select_item(i, node)
 
 	if (tokenl(i) == "from" || tokenl(i) == "in")
@@ -219,7 +219,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 // modifier_list: ('WHERE' bool_expression | 'MAP' expression) [modifier_list]
-/datum/SDQL_parser/proc/modifier_list(i, list/node)
+/datum/SDQL_parser/proc/modifier_list(i as num, list/node /*: list(json|path) */) as num
 	while (TRUE)
 		if (tokenl(i) == "where")
 			i++
@@ -239,7 +239,7 @@ CAPABILITIES(/datum/SDQL_parser)
 			return i
 
 //select_list:select_item [',' select_list]
-/datum/SDQL_parser/proc/select_list(i, list/node)
+/datum/SDQL_parser/proc/select_list(i as num, list/node /*: list(json|path) */) as num
 	i = select_item(i, node)
 
 	if(token(i) == ",")
@@ -248,7 +248,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 //assignments:	assignment, [',' assignments]
-/datum/SDQL_parser/proc/assignments(i, list/node)
+/datum/SDQL_parser/proc/assignments(i as num, list/node /*: list(json|path) */) as num
 	i = assignment(i, node)
 
 	if(token(i) == ",")
@@ -258,7 +258,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //select_item:	'*' | select_function | object_type
-/datum/SDQL_parser/proc/select_item(i, list/node)
+/datum/SDQL_parser/proc/select_item(i as num, list/node /*: list(json|path) */) as num
 	if (token(i) == "*")
 		node += "*"
 		i++
@@ -272,7 +272,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 // Standardized method for handling the IN/FROM and WHERE options.
-/datum/SDQL_parser/proc/selectors(i, list/node)
+/datum/SDQL_parser/proc/selectors(i as num, list/node /*: list(json|path) */) as num
 	while (token(i))
 		var/tok = tokenl(i)
 		if (tok in list("from", "in"))
@@ -298,7 +298,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i
 
 //from_item:	'world' | expression
-/datum/SDQL_parser/proc/from_item(i, list/node)
+/datum/SDQL_parser/proc/from_item(i as num, list/node /*: list(json|path) */) as num
 	if(token(i) == "world")
 		node += "world"
 		i++
@@ -310,7 +310,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //bool_expression:	expression [bool_operator bool_expression]
-/datum/SDQL_parser/proc/bool_expression(i, list/node)
+/datum/SDQL_parser/proc/bool_expression(i as num, list/node /*: list(json|path) */) as num
 
 	var/list/bool = list()
 	i = expression(i, bool)
@@ -325,14 +325,14 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //assignment:	<variable name> '=' expression
-/datum/SDQL_parser/proc/assignment(i, list/node, list/assignment_list = list())
+/datum/SDQL_parser/proc/assignment(i as num, list/node /*: list(json|path) */, list/assignment_list /*: list(json|path) */ = list()) as num
 	assignment_list += token(i)
 
 	if(token(i + 1) == ".")
 		i = assignment(i + 2, node, assignment_list)
 
 	else if(token(i + 1) == "=")
-		var/exp_list = list()
+		var/list/exp_list = list()
 		node[assignment_list] = exp_list
 
 		i = expression(i + 2, exp_list)
@@ -344,7 +344,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //variable:	<variable name> | <variable name> '.' variable | '[' <hex number> ']' | '[' <hex number> ']' '.' variable
-/datum/SDQL_parser/proc/variable(i, list/node)
+/datum/SDQL_parser/proc/variable(i as num, list/node /*: list(json|path) */) as num
 	var/list/L = list(token(i))
 	node[++node.len] = L
 
@@ -382,7 +382,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //object_type:	<type path>
-/datum/SDQL_parser/proc/object_type(i, list/node)
+/datum/SDQL_parser/proc/object_type(i as num, list/node /*: list(json|path) */) as num
 
 	if (copytext(token(i), 1, 2) != "/")
 		return parse_error("Expected type, but it didn't begin with /")
@@ -397,7 +397,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //comparitor:	'=' | '==' | '!=' | '<>' | '<' | '<=' | '>' | '>='
-/datum/SDQL_parser/proc/comparitor(i, list/node)
+/datum/SDQL_parser/proc/comparitor(i as num, list/node /*: list(json|path) */) as num
 
 	if(token(i) in list("=", "==", "!=", "<>", "<", "<=", ">", ">="))
 		node += token(i)
@@ -409,7 +409,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //bool_operator:	'AND' | '&&' | 'OR' | '||'
-/datum/SDQL_parser/proc/bool_operator(i, list/node)
+/datum/SDQL_parser/proc/bool_operator(i as num, list/node /*: list(json|path) */) as num
 
 	if(tokenl(i) in list("and", "or", "&&", "||"))
 		node += token(i)
@@ -421,7 +421,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //string:	''' <some text> ''' | '"' <some text > '"'
-/datum/SDQL_parser/proc/string(i, list/node)
+/datum/SDQL_parser/proc/string(i as num, list/node /*: list(json|path) */) as num
 
 	if(copytext(token(i), 1, 2) in list("'", "\""))
 		node += token(i)
@@ -432,7 +432,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i + 1
 
 //array:	'[' expression, expression, ... ']'
-/datum/SDQL_parser/proc/array(i, list/node)
+/datum/SDQL_parser/proc/array(i as num, list/node /*: list(json|path) */) as num
 	// Arrays get turned into this: list("[", list(exp_1a = exp_1b, ...), ...), "[" is to mark the next node as an array.
 	if(copytext(token(i), 1, 2) != "\[")
 		parse_error("Expected an array but found '[token(i)]'")
@@ -498,7 +498,7 @@ CAPABILITIES(/datum/SDQL_parser)
 	return i + 1
 
 //call_function:	<function name> ['(' [arguments] ')']
-/datum/SDQL_parser/proc/call_function(i, list/node, list/arguments)
+/datum/SDQL_parser/proc/call_function(i as num, list/node /*: list(json|path) */, list/arguments /*: list(list(json|path)) */) as num
 	if(length(tokenl(i)))
 		var/procname = ""
 		if(tokenl(i) == "global" && token(i + 1) == ".") // Global proc.
@@ -528,7 +528,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //expression:	( unary_expression | '(' expression ')' | value ) [binary_operator expression]
-/datum/SDQL_parser/proc/expression(i, list/node)
+/datum/SDQL_parser/proc/expression(i as num, list/node /*: list(json|path) */) as num
 
 	if(token(i) in unary_operators)
 		i = unary_expression(i, node)
@@ -566,7 +566,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //unary_expression:	unary_operator ( unary_expression | value | '(' expression ')' )
-/datum/SDQL_parser/proc/unary_expression(i, list/node)
+/datum/SDQL_parser/proc/unary_expression(i as num, list/node /*: list(json|path) */) as num
 
 	if(token(i) in unary_operators)
 		var/list/unary_exp = list()
@@ -603,7 +603,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //binary_operator:	comparitor | '+' | '-' | '/' | '*' | '&' | '|' | '^' | '%'
-/datum/SDQL_parser/proc/binary_operator(i, list/node)
+/datum/SDQL_parser/proc/binary_operator(i as num, list/node /*: list(json|path) */) as num
 
 	if(token(i) in (binary_operators + comparitors))
 		node += token(i)
@@ -615,7 +615,7 @@ CAPABILITIES(/datum/SDQL_parser)
 
 
 //value:	variable | string | number | 'null' | object_type
-/datum/SDQL_parser/proc/value(i, list/node)
+/datum/SDQL_parser/proc/value(i as num, list/node /*: list(json|path) */) as num
 	if(token(i) == "null")
 		node += "null"
 		i++

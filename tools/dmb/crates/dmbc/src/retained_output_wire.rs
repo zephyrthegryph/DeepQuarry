@@ -305,6 +305,7 @@ impl OutputBase {
             answers_context: parts.answers_context,
             marks: None,
             facts,
+            statics: None,
             restored: true,
             dmb_hash,
         })

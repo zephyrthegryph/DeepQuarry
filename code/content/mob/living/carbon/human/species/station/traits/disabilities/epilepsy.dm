@@ -14,7 +14,7 @@ CAPABILITY_TYPE(epilepsy_disability, CAP_DISABILITY_EPILEPSY, /datum/capability/
 		return
 	if((prob(1) && prob(1) && !owner.has_status(STAT_PARALYZED)))
 		to_chat(owner, span_red("You have a seizure!"))
-		for(var/mob/O in viewers(owner, null))
+		for(var/mob/O in exterior_viewers(owner, null))
 			if(O == owner)
 				continue
 			O.show_message(span_danger("[owner] starts having a seizure!"), 1, chat_type = MESSAGE_TYPE_WARNING)

@@ -3,7 +3,7 @@
 /obj/cap_fixture/chk_hand
 
 /// The needs the fixture's checks run: conscious, then adjacent.
-/proc/chk_test_needs()
+/proc/chk_test_needs() as /list
 	return list(GLOBAL_PROC_REF(chk_conscious), GLOBAL_PROC_REF(chk_adjacent))
 
 /// A human whose restrained() the test flips.

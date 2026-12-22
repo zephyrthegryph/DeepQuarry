@@ -16,7 +16,7 @@
 	exercise_coordinates(mapped_helm)
 	test_driver_end()
 
-/datum/unit_test/round2_helm_coordinates_clientless/proc/exercise_coordinates(obj/machinery/computer/ship/helm/mapped_helm)
+/datum/unit_test/round2_helm_coordinates_clientless/proc/exercise_coordinates(obj/machinery/computer/ship/helm/mapped_helm) as null
 	var/turf/surface = get_turf(mapped_helm)
 	var/obj/machinery/computer/ship/helm/helm = allocate(/obj/machinery/computer/ship/helm, surface)
 	helm.attempt_hook_up(mapped_helm.linked())

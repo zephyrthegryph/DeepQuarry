@@ -29,39 +29,39 @@
 
 	// ---- work items
 	/// Every registered item, in registration order; by owner type; by key.
-	var/list/work_all = list()
-	var/list/work_by_owner = list()
-	var/list/work_by_key = list()
+	var/list/work_all = list() //: list(/datum/work_item)
+	var/list/work_by_owner = list() //: list(path = list(/datum/work_item))
+	var/list/work_by_key = list() //: list(text = /datum/work_item)
 	/// phase -> items in dependency order, rebuilt when the graph changes.
-	var/list/phase_items
+	var/list/phase_items //: list(list(/datum/work_item))
 	/// Phase P's items by lane (LANE_* -> items in dependency order), rebuilt with phase_items.
-	var/list/phase_lane_items
+	var/list/phase_lane_items //: list(list(list(/datum/work_item)))
 	var/work_dirty = TRUE as num
 	/// Phase P items that ran out of their lane's share this tick with work left (a yielded fire(), an open sweep):
 	/// phase R gives them what is left of the tick, as the scheduler's leftovers pass does for its rings.
-	var/list/p_carry
+	var/list/p_carry //: list(/datum/work_item)
 	/// The earliest world.time any item of a phase list may be due (index: phase, or KERNEL_PHASE_COUNT + lane for phase
 	/// P's lane lists), recorded by the last walk of that list: work_run_phase() skips the walk before it. 0: walk.
 	/// Reset by rebuild_work_graph() and by any wake (work_due_reset()).
-	var/list/phase_due
+	var/list/phase_due //: list(num)
 	/// world/New sets it: the live work (cadence and sequence sweeps) may register now, and kernel() does it once.
 	var/registration_open = FALSE as num
 	var/live_registered = FALSE as num
 
 	// ---- the test clock (code/tests/driver/kernel_clock.dm; all null/FALSE live)
 	/// The injected kernel clock, deciseconds, while a test owns it (kernel_test_begin()); null live.
-	var/test_now
+	var/test_now as num|null
 	/// TRUE while a test slot or phase runs: the phase lists below are the test-owned items' (test_enter()).
 	var/test_stepping = FALSE as num
 	/// A test graph's phase lists, due dates and dirt, and the live graph's while a test step runs (test_enter(), test_leave()).
-	var/list/test_items
-	var/list/test_lane_items
-	var/list/test_due
+	var/list/test_items //: list(list(/datum/work_item))
+	var/list/test_lane_items //: list(list(list(/datum/work_item)))
+	var/list/test_due //: list(num)
 	var/test_dirty = TRUE as num
-	var/list/live_items
-	var/list/live_lane_items
-	var/list/live_due
-	var/list/live_errors
+	var/list/live_items //: list(list(/datum/work_item))
+	var/list/live_lane_items //: list(list(list(/datum/work_item)))
+	var/list/live_due //: list(/datum/work_item = num)
+	var/list/live_errors //: list(text)
 	var/live_dirty = TRUE as num
 	/// The loop's init stage this tick: during boot the carry is off (run_leftover_phase()), so the leftovers of a tick
 	/// go to the initializing subsystems sleeping in CHECK_TICK, not to a presentation backlog.
@@ -70,14 +70,14 @@
 	/// global init, before kernel_latency()'s static is.
 	var/datum/kernel_latency/latency_state
 	/// Problems the last graph validation found (a missing target, a cycle, an edge into a later phase).
-	var/list/work_errors = list()
+	var/list/work_errors = list() //: list(text)
 	/// Capability types some item names in `members`: their holders join the membership store in caps_init().
-	var/list/cap_wanted = list()
+	var/list/cap_wanted = list() //: list(text = num)
 	/// Membership key -> the items that sweep it (so a member leaving can drop its execution token).
-	var/list/work_by_members = list()
+	var/list/work_by_members = list() //: list(text = list(/datum/work_item))
 
 	// ---- urgent requests (urgent.dm)
-	var/list/urgent_queue = list()
+	var/list/urgent_queue = list() //: list(/datum/urgent_request)
 	var/urgent_requested = 0 as num
 	var/urgent_deduped = 0 as num
 	var/urgent_run = 0 as num
@@ -87,8 +87,8 @@
 
 	// ---- accounting
 	/// Per phase (index = KERNEL_PHASE_*): ms last tick, total ms, and the tick usage the K phase took over its cap.
-	var/list/phase_ms_last
-	var/list/phase_ms_total
+	var/list/phase_ms_last //: list(num)
+	var/list/phase_ms_total //: list(num)
 	var/k_over_cap = 0 as num
 	var/phase_faults = 0 as num
 	var/last_tick_ms = 0 as num
@@ -99,7 +99,7 @@
 	/// Milliseconds of the whole N..R span since boot (scheduler, native frame and those phases' work items).
 	var/pass_ms_total = 0 as num
 	/// Caught faults (phases, work items, urgent runs), newest last, bounded. Tests that fault on purpose set expect_errors.
-	var/list/fault_log
+	var/list/fault_log //: list(text)
 	var/expect_errors = FALSE as num
 
 /datum/controller/kernel/New()
@@ -133,7 +133,7 @@
 
 /// One kernel tick. `tick_limit` is the absolute tick usage the kernel's phases must stay under (K and U may pass
 /// it by their own rules); `init_stage` is the loop's init stage.
-/datum/controller/kernel/proc/tick(tick_limit, init_stage = INITSTAGE_MAX as num, light = FALSE as num)
+/datum/controller/kernel/proc/tick(tick_limit as num, init_stage = INITSTAGE_MAX as num, light = FALSE as num, carry_limit = 0 as num) as null
 	var/tick_start = TICK_USAGE
 	var/saved_limit = Kernel.current_ticklimit
 	// ALLOW(sys_world_time_write): the kernel clock: a per-tick timestamp of the scheduler itself, not a per-entity expiry
@@ -147,7 +147,7 @@
 	// The phase lists, rebuilt here when the graph changed, so the phases read them without a call each.
 	if(work_dirty || !phase_items)
 		rebuild_work_graph()
-	var/list/items_by_phase = phase_items
+	var/list/items_by_phase /*: list(list(/datum/work_item)) */ = phase_items
 	// Each phase runs inside its own try (not through a call() wrapper, which cost an arglist copy and a dynamic
 	// call per phase per tick): a runtime in one phase is reported by phase_fault() and the tick goes on.
 	// The tick begins at depth zero: whatever a runtime leaked in the last one is cleared here, and logged.
@@ -249,7 +249,7 @@
 		var/r_start = TICK_USAGE
 		var/r_ledger = km_ledger_enter(KM_CAT_KERNEL, "kernel loop", GLOB.km_phase_labels[KERNEL_PHASE_R])
 		try
-			run_leftover_phase(tick_limit, world.time)
+			run_leftover_phase(tick_limit, world.time, carry_limit)
 		catch(var/exception/r_e) // ALLOW(silent_catch): phase_fault() reports it through report_fault()
 			phase_fault(KERNEL_PHASE_R, r_e)
 		km_ledger_leave(r_ledger)
@@ -298,7 +298,7 @@
 
 /// TRUE when the scheduler passes run this tick: SSbehaviours (the scheduler's boot) has initialized for the loop's
 /// stage, and the runlevel is one it ran in. The rule SSbehaviours' own MC entry had.
-/datum/controller/kernel/proc/sched_runs(init_stage)
+/datum/controller/kernel/proc/sched_runs(init_stage as num) as num
 	// ALLOW(system_boundary): the kernel is the scheduler core SSbehaviours delegates to: it reads and updates that subsystem own fire bookkeeping
 	if(!SSbehaviours || !SSbehaviours.initialized || SSbehaviours.init_stage > init_stage || !SSbehaviours.can_fire)
 		return FALSE
@@ -306,25 +306,25 @@
 	return SSbehaviours.periodic_runlevel_ok()
 
 /// Clears the per-tick phase accounting.
-/datum/controller/kernel/proc/phase_begin()
+/datum/controller/kernel/proc/phase_begin() as null
 	for(var/i in 1 to KERNEL_PHASE_COUNT)
 		phase_ms_last[i] = 0
 
 /// Records a caught fault, and reports it through report_caught_exception() (the runtime log; a test run counts it) unless
 /// errors are expected.
-/datum/controller/kernel/proc/report_fault(exception/e, msg)
+/datum/controller/kernel/proc/report_fault(exception/e, msg as text) as null
 	note_fault(msg)
 	if(!expect_errors)
 		report_caught_exception(e, "kernel: [msg]")
 
 /// Files `msg` in the kernel's fault log (bounded), without reporting it: for a catch that reports the exception itself.
-/datum/controller/kernel/proc/note_fault(msg)
+/datum/controller/kernel/proc/note_fault(msg as text) as null
 	LAZYADD(fault_log, msg)
 	if(length(fault_log) > 200)
 		fault_log.Cut(1, 101)
 
 /// A runtime escaped phase `phase`: it is logged and counted, and the tick goes on.
-/datum/controller/kernel/proc/phase_fault(phase, exception/e, report = TRUE as num)
+/datum/controller/kernel/proc/phase_fault(phase as num, exception/e, report = TRUE as num) as text
 	phase_faults++
 	var/msg = "kernel phase [phase_letter(phase)] aborted: [e] ([e.file]:[e.line])"
 	if(report)
@@ -334,39 +334,44 @@
 	return msg
 
 /// The letter of a KERNEL_PHASE_*.
-/proc/phase_letter(phase)
-	var/list/letters = KERNEL_PHASE_LETTERS
+/proc/phase_letter(phase as num) as text
+	var/list/letters /*: list(text) */ = KERNEL_PHASE_LETTERS
 	return letters[phase] || "?"
 
 // ---------------------------------------------------------------- phases
 
 /// N: the native frame. native_frame() (native.dm) runs the native system's frame.
-/datum/controller/kernel/proc/run_native(elapsed, budget)
+/datum/controller/kernel/proc/run_native(elapsed as num, budget as num) as null
 	native_frame(elapsed, budget)
 
 /// D: the deadline wheel (the scheduler's sched_deadlines item runs first), then deadline-phase work items in what is left of the
 /// deadline share.
-/datum/controller/kernel/proc/run_deadline_phase(tick_limit, now)
+/datum/controller/kernel/proc/run_deadline_phase(tick_limit as num, now as num) as null
 	drain_point(KERNEL_PHASE_D)
 	work_run_phase(KERNEL_PHASE_D, min(tick_limit, sched.pass_start + sched.pass_avail * SCHED_DEADLINE_SHARE + sched.pass_avail * KERNEL_URGENT_SHARE), 0, now)
 
 /// A drain point (the marked stats, the queued notices and on_change hooks) at the start of phase `phase`, timed as a span of the slow-tick trace.
-/datum/controller/kernel/proc/drain_point(phase)
+/datum/controller/kernel/proc/drain_point(phase as num) as null
 	var/started = TICK_USAGE
 	var/drain_ledger = km_ledger_enter(KM_CAT_STAT_DRAIN, "drain point", GLOB.km_phase_labels[phase])
 	stat_drain_point()
 	km_ledger_leave(drain_ledger)
 	slow_span_since(KM_SPAN_DRAIN, "stat_drain_point", started, phase)
+	// These phase boundaries run outside work_run_phase. Attribute the
+	// enclosing drain once, including hooks and notices, even on short ticks.
+	var/used = max(TICK_USAGE - started, 0)
+	if(used)
+		LAZYSET(perf_tick_breakdown, PERF_REACTIVE_DRAIN, (LAZYACCESS(perf_tick_breakdown, PERF_REACTIVE_DRAIN) || 0) + used)
 
 /// Adds a span of the slow-tick trace for work that began at `started` (a TICK_USAGE) if it took KM_SLOW_SPAN_MIN_MS or more.
-/datum/controller/kernel/proc/slow_span_since(kind, name, started, phase = 0 as num)
+/datum/controller/kernel/proc/slow_span_since(kind as num, name as text, started as num, phase = 0 as num) as null
 	var/ms = TICK_USAGE_TO_MS(started)
 	if(ms >= KM_SLOW_SPAN_MIN_MS)
 		km_meter().slow.span(kind, name, ms, phase)
 
 /// P: each lane, in order. A lane's items start with the scheduler's pieces: the borrow pass (lane 1 only), then the lane's
 /// share of the pass (sched_lane); that lane's other work items follow.
-/datum/controller/kernel/proc/run_lane_phase(tick_limit, now)
+/datum/controller/kernel/proc/run_lane_phase(tick_limit as num, now as num) as null
 	drain_point(KERNEL_PHASE_P)
 	var/datum/kernel_latency/latency = latency_state || (latency_state = kernel_latency())
 	for(var/lane in 1 to LANE_COUNT)
@@ -379,16 +384,20 @@
 /// R: leftovers. The scheduler's leftovers (its sched_leftovers item runs first), R's own items, then phase P items that ran out of their lane's share with
 /// work left (p_carry), in the order they stopped: a backlog (lighting after a power change, a long fire()) drains with
 /// whatever the tick has spare instead of one lane share per tick.
-/datum/controller/kernel/proc/run_leftover_phase(tick_limit, now)
+/datum/controller/kernel/proc/run_leftover_phase(tick_limit as num, now as num, carry_limit = 0 as num) as null
 	drain_point(KERNEL_PHASE_R)
 	work_run_phase(KERNEL_PHASE_R, tick_limit, 0, now)
 	if(!length(p_carry))
 		return
-	var/list/carry = p_carry
+	var/list/carry /*: list(/datum/work_item) */ = p_carry
 	p_carry = null
 	if(tick_init_stage < INITSTAGE_MAX)
 		// Boot: the rest of the tick belongs to the subsystems still initializing (they sleep in CHECK_TICK).
 		return
+	// The loop alone lends time. Direct ticks, tests and shedding retain
+	// their original ceilings. No due date or periodic cadence changes.
+	if(carry_limit > tick_limit && !latency_state?.shedding)
+		tick_limit = carry_limit
 	for(var/datum/work_item/W as anything in carry)
 		if(TICK_USAGE >= tick_limit)
 			break
@@ -398,7 +407,7 @@
 
 /// SSbehaviours stopped firing; its profiler and benchmark counters are fed from the kernel's scheduler passes.
 /// `pass_ms` is the whole N..R span (native frame and work items included); `sched_ms` only the scheduler's pieces.
-/datum/controller/kernel/proc/note_behaviours(pass_ms as num, sched_ms as num)
+/datum/controller/kernel/proc/note_behaviours(pass_ms as num, sched_ms as num) as null
 	pass_ms_total += pass_ms
 	if(!SSbehaviours)
 		return
@@ -417,11 +426,11 @@
 
 /// Telemetry for the profiler and the stat panel: the phases, the queue depths, urgent requests and the busiest
 /// work items. Per-reaction cost accounting: every item's own metrics, plus the sum by owner type.
-/datum/controller/kernel/proc/metrics()
+/datum/controller/kernel/proc/metrics() as /list /*returns: alist(text = num|text|list(text = alist(text = num|text)|list(text = num))|alist(text = num))*/
 	var/list/phases = list()
 	for(var/i in 1 to KERNEL_PHASE_COUNT)
 		phases[phase_letter(i)] = alist("ms_last" = phase_ms_last[i], "ms_total" = phase_ms_total[i])
-	var/list/by_owner = list()
+	var/list/by_owner /*: list(text = list(text = num)) */ = list()
 	for(var/owner in work_by_owner)
 		by_owner["[owner]"] = work_cost_of(owner)
 	var/list/items = list()
@@ -433,7 +442,7 @@
 			"lateness_ds" = urgent_lateness_ds, "pending" = length(urgent_queue), "dropped" = urgent_dropped))
 
 /// The summed cost of every item `owner_type` registered: alist(items, runs, member_runs, total_ms, faults).
-/datum/controller/kernel/proc/work_cost_of(owner_type)
+/datum/controller/kernel/proc/work_cost_of(owner_type /*: path */) as /list /*returns: list(text = num)*/
 	var/items = 0
 	var/runs = 0
 	var/member_runs = 0

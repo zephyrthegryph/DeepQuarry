@@ -22,18 +22,18 @@
 		for(var/obj/item/I in F.contents.Copy())
 			qdel(I)
 
-/datum/unit_test/mfo_dna/proc/run_dna()
+/datum/unit_test/mfo_dna/proc/run_dna() as null
 	return
 
-/datum/unit_test/mfo_dna/proc/press(action, list/args)
+/datum/unit_test/mfo_dna/proc/press(action as text, list/args /*: list(text = json|path|/datum|/client) */) as null
 	hc_ui(user, console, action, args || list())
 	test_time(1)
 
-/datum/unit_test/mfo_dna/proc/answer(id, value, list/arguments)
+/datum/unit_test/mfo_dna/proc/answer(id as text, value, list/arguments /*: list(text = num) */) as null
 	tgui_modal_window_answer(console, user, id, value)
 	test_time(1)
 
-/datum/unit_test/mfo_dna/proc/injectors_here()
+/datum/unit_test/mfo_dna/proc/injectors_here() as /list
 	. = list()
 	for(var/obj/item/dnainjector/I in console.loc)
 		. += I

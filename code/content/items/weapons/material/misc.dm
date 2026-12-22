@@ -79,14 +79,14 @@ CAPABILITIES(/obj/item/material/snow/snowball)
 MSG_DEF_SELF(snowball/compacting, span_notice("You start compacting the snowball."))
 
 /// Old attack_self's harm branch: smashing it back into snow.
-/obj/item/material/snow/snowball/proc/interaction_smash(datum/act/op/A)
+/obj/item/material/snow/snowball/proc/interaction_smash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You smash the snowball in your hand."))
 	var/atom/S = replace_with(src, /obj/item/stack/material/snow)
 	user.put_in_hands(S)
 	return OP_OK
 
-/obj/item/material/snow/snowball/proc/compacted(datum/act/op/A)
+/obj/item/material/snow/snowball/proc/compacted(datum/act/op/A) as null
 	var/atom/S = replace_with(src, /obj/item/material/snow/snowball/reinforced)
 	A.actor.put_in_hands(S)
 
@@ -112,7 +112,7 @@ MSG_DEF_SELF(snowball/compacting, span_notice("You start compacting the snowball
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
 			)
 
-/obj/item/material/whip/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/material/whip/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	..()
 
 	if(!proximity)
@@ -134,7 +134,7 @@ MSG_DEF_SELF(snowball/compacting, span_notice("You start compacting the snowball
 				user.visible_message(span_warning("\The [AM] is snatched by \the [src]!"))
 				AM.throw_at(user, combat_of(src).reach, 0.1, user)
 
-/obj/item/material/whip/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/material/whip/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	switch(stance)
 		if(I_HURT)
 			if(prob(10) && ishuman(target) && (hud_of(user)?.zone_sel in list(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND)))
@@ -154,15 +154,15 @@ MSG_DEF_SELF(snowball/compacting, span_notice("You start compacting the snowball
 
 	..()
 
-/obj/item/material/whip/proc/ranged_disarm(mob/living/carbon/human/H, mob/living/user)
+/obj/item/material/whip/proc/ranged_disarm(mob/living/carbon/human/H, mob/living/user) as num
 	if(istype(H))
 		var/list/holding = list(H.get_active_hand() = 40, H.get_inactive_hand() = 20)
 
 		if(hud_of(user)?.zone_sel in list(BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND))
 			for(var/obj/item/gun/W in holding)
 				if(W && prob(holding[W]))
-					var/list/turfs = list()
-					for(var/turf/T in view())
+					var/list/turfs /*: list(/turf) */ = list()
+					for(var/turf/T in exterior_seen())
 						turfs += T
 					if(turfs.len)
 						var/turf/target = pick(turfs)
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/item/material/whip)
 	op("crack", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/material/whip/proc/interaction_self(datum/act/op/A)
+/obj/item/material/whip/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_warning("%U% cracks %T%!"))
 	play_sfx(src, SFX_EFFECTS_SNAP)

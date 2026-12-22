@@ -3,7 +3,7 @@
 	/// Relation list (REL_LIST): the airlocks this event bolts.
 	var/list/obj/machinery/door/airlock/target_airlocks
 
-	var/static/list/excluded = list(
+	var/static/list/excluded = list( //: list(path)
 		/area/shuttle,
 		/area/crew_quarters,
 		/area/holodeck,
@@ -23,7 +23,8 @@
 /datum/event/hostile_runtime/setup()
 	var/list/area/affected_areas = get_station_areas(excluded)
 
-	picked_area = pick(affected_areas)
+	var/area/selected_area = pick(affected_areas)
+	picked_area = selected_area
 	for(var/obj/machinery/door/airlock/airlock in picked_area())
 		if(airlock.electrified && !airlock.power_systems_on())
 			continue
@@ -37,10 +38,10 @@
 		log_game("Hostile Runtime event: [picked_area()] as chosen. Locking down.")
 		log_and_message_admins("Hostile Runtime event: [picked_area()] was picked. Bolting airlocks.", null)
 
-	announceWhen = rand(75, 105) SECONDS
+	set_announceWhen(rand(75, 105) SECONDS)
 	releaseWhen = rand(60, 90) SECONDS
 
-	endWhen = releaseWhen+2
+	set_endWhen(releaseWhen+2)
 
 /datum/event/hostile_runtime/announce()
 	GLOB.global_announcer.autosay("[pick("Gr3y.T1d3 virus","Malignant trojan")] detected in [picked_area()]. [severity == EVENT_LEVEL_MODERATE ? "Damage partially mitigated." : ""]", "Firewall Subroutines", DEPARTMENT_ENGINEERING)

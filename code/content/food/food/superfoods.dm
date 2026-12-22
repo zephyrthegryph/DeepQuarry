@@ -131,7 +131,7 @@ CAPABILITIES(/transformation/kitchen/thecake_fifthlayer)
 		makes = list(item_term(/obj/item/thecake_layer/five, 1)),
 		wiki = WIKI_SPOILER))
 
-/obj/structure/thecake/proc/HasSliceMissing()
+/obj/structure/thecake/proc/HasSliceMissing() as null
 	if(slices < maxslices)
 		if(interval >= regentime)
 			set_interval(0)
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/thecakeslice)
 
 	var/regentime = 250 as num // considering the effort it takes to make this thing, 2000 meant it regenerated painfully slow.
 	var/interval = 0 as num
-	var/static/list/desclist = list(
+	var/static/list/desclist = list( //: list(text)
 			"The lonely first layer of a magnificent cake. It looks tasty, just like momma used to bake.",
 			"The second layer of the cake is added, the reflection makes it strange to look at.",
 			"The third layer of cake sits in place now, it looks like it might kill you but it appears the second layer is an excellent radiation absorbant.",
@@ -213,8 +213,8 @@ CAPABILITIES(/obj/structure/thecake)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/thecake/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/thecake/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/material/knife))
 		if(edible == 1)
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/structure/thecake)
 	if(istype(W,/obj/item/thecake_layer))
 		var/obj/item/thecake_layer/C = W
 		if(C.layer_stage == 5)
-			for(var/mob/O in view(src, null))
+			for(var/mob/O in exterior_seen(src, null))
 				O.show_message(span_warning("It has been done! The Infinity Cake has been assembled!"),1)
 			consume(W, user)
 			stage++
@@ -397,7 +397,7 @@ CAPABILITIES(/transformation/kitchen/chaoscake_layernine)
 	var/regentime = 1000 as num
 	var/interval = 0 as num
 
-	var/static/list/desclist2 = list(
+	var/static/list/desclist2 = list( //: list(text)
 			"The first layer of a strange cake, you can see the cherry paste ooze.",
 			"The second layer of the cake sits in place now, smelling of pear with delicious colourful cream.",
 			"The third layer of cake adds a strange purple layer, glazed over with frosting. It smells of grapes, but with a hint of something foul underneath.",
@@ -452,7 +452,7 @@ CAPABILITIES(/transformation/kitchen/chaoscake_layernine)
 	icon_state = "chaoscake_layer-9"
 	layer_stage = 8
 
-/obj/structure/chaoscake/proc/HasSliceMissing()
+/obj/structure/chaoscake/proc/HasSliceMissing() as null
 	if(slices < maxslices)
 		if(interval >= regentime)
 			set_interval(0)
@@ -495,12 +495,12 @@ TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/chaoscakeslice, chao
 	list(REAGENT_ID_DEXALINP = 2, REAGENT_ID_TRICORDRAZINE = 2),
 	list(REAGENT_ID_BICARIDINE = 2, REAGENT_ID_TRICORDRAZINE = 2, REAGENT_ID_KELOTANE = 2)))
 
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_contents()
-	var/list/recipes = TYPE_TABLE_GET(src, chaos_slice_recipes)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_contents() as /list /*returns: list(text = num)*/
+	var/list/recipes /*: list(list(text = num)) */ = TYPE_TABLE_GET(src, chaos_slice_recipes)
 	return (slice_kind >= 1 && slice_kind <= length(recipes)) ? recipes[slice_kind] : null
 
 /// Its icon follows the slice it rolled.
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_icon(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_icon(datum/roller/R) as text
 	return "chaoscake_slice-[slice_kind]"
 
 /// Per slice: name, description, taste and bite size.
@@ -512,29 +512,29 @@ TYPE_TABLE_DECLARE(/obj/item/reagent_containers/food/snacks/chaoscakeslice, chao
 	list("Slice Of Good", "A light slice, it's pretty to look at and smells of vanilla.", list("Freedom" = 10), 3), // anti-oxy
 	list("Slice Of Good", "A hearty slice, it smells of chocolate and strawberries.", list("Love" = 10), 4))) // anti-burn/brute
 
-/// One fact of the slice it rolled (chaos_slice_facts: 1 name, 2 description, 3 taste, 4 bite size).
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_fact(index)
-	var/list/facts = TYPE_TABLE_GET(src, chaos_slice_facts)
-	return (slice_kind >= 1 && slice_kind <= length(facts)) ? facts[slice_kind][index] : null
+/// The row of the slice it rolled (chaos_slice_facts: 1 name, 2 description, 3 taste, 4 bite size).
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_fact() /*returns: tuple(text,text,list(text = num),num)*/
+	var/list/facts /*: list(tuple(text,text,list(text = num),num)) */ = TYPE_TABLE_GET(src, chaos_slice_facts)
+	return (slice_kind >= 1 && slice_kind <= length(facts)) ? facts[slice_kind] : null
 
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_name(datum/roller/R)
-	return slice_fact(1)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_name(datum/roller/R) as text
+	return slice_fact()?[1]
 
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_desc(datum/roller/R)
-	return slice_fact(2)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_desc(datum/roller/R) as text
+	return slice_fact()?[2]
 
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_taste()
-	return slice_fact(3)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/slice_taste() /*returns: list(text = num)*/
+	return slice_fact()?[3]
 
-/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_bitesize(datum/roller/R)
-	return slice_fact(4)
+/obj/item/reagent_containers/food/snacks/chaoscakeslice/proc/roll_slice_bitesize(datum/roller/R) as num
+	return slice_fact()?[4]
 
 CAPABILITIES(/obj/structure/chaoscake)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/chaoscake/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/chaoscake/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/material/knife))
 		if(edible == 1)
@@ -586,14 +586,14 @@ CAPABILITIES(/obj/structure/chaoscake)
 
 	var/slicetime = 15 SECONDS as num
 
-	var/slicelist = list(/obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita/bigslice,
+	var/slicelist = list(/obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita/bigslice, //: list(path /obj/item/reagent_containers/food/snacks/sliceable/pizza)
 							/obj/item/reagent_containers/food/snacks/sliceable/pizza/pineapple/bigslice,
 							/obj/item/reagent_containers/food/snacks/sliceable/pizza/meatpizza/bigslice,
 							/obj/item/reagent_containers/food/snacks/sliceable/pizza/mushroompizza/bigslice,
 							/obj/item/reagent_containers/food/snacks/sliceable/pizza/vegetablepizza/bigslice)
 
-/obj/structure/theonepizza/proc/slice_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/theonepizza/proc/slice_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	act_message(user, null, MSG_SELF(span_notice("You successfully cut The One Pizza.")), \
 		MSG_OTHERS(span_infoplain(span_bold("%U%") + " successfully cuts The One Pizza.")))
 	for(var/slicetype in slicelist)
@@ -606,7 +606,7 @@ CAPABILITIES(/obj/structure/theonepizza)
 	op("item", item(/obj/item/material/knife), label("Use"), begins(MSG(theonepizza/slicing)), wait(PROC_REF(slice_time)), then(PROC_REF(slice_done)))
 
 /// How long the knife takes through it.
-/obj/structure/theonepizza/proc/slice_time(datum/act/op/A)
+/obj/structure/theonepizza/proc/slice_time(datum/act/op/A) as num
 	return slicetime
 
 /obj/item/reagent_containers/food/snacks/sliceable/pizza/margherita/bigslice

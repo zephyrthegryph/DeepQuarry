@@ -8,7 +8,7 @@
 	///Our light source. Don't fuck with this directly unless you have a good reason!
 	var/tmp/datum/light_source/light
 	///Any light sources that are "inside" of us, for example, if src here was a mob that's carrying a flashlight, that flashlight's light source would be part of this list.
-	var/tmp/list/light_sources
+	var/tmp/list/light_sources //: list(/datum/light_source)
 
 /atom/movable
 	///Highest-intensity light affecting us, which determines our visibility.
@@ -23,7 +23,7 @@
 
 // Will update the light (duh).
 // Creates or destroys it if needed, makes it update values, makes sure it's got the correct source turf...
-/atom/proc/update_light()
+/atom/proc/update_light() as /atom
 	if (QDELETED(src))
 		return
 
@@ -50,7 +50,7 @@
  * This exists to act as a hook for associated behavior.
  * It notifies (potentially) affected light sources so they can update (if needed).
  */
-/atom/proc/set_opacity(new_opacity)
+/atom/proc/set_opacity(new_opacity) as num
 	if(new_opacity == opacity)
 		return
 	. = opacity
@@ -59,12 +59,12 @@
 SETTER(/atom, opacity)
 
 
-/atom/movable/set_opacity(new_opacity)
+/atom/movable/set_opacity(new_opacity as num)
 	. = ..()
 	opacity_light_update(.)
 
 /// The light a movable blocks follows its opacity; `old` is what set_opacity() returned (null: nothing changed).
-/atom/movable/proc/opacity_light_update(old)
+/atom/movable/proc/opacity_light_update(old as num) as null
 	if(isnull(old) || !isturf(loc))
 		return
 
@@ -74,14 +74,14 @@ SETTER(/atom, opacity)
 		stop_blocking_light()
 
 
-/turf/set_opacity(new_opacity)
+/turf/set_opacity(new_opacity /*: num */)
 	. = ..()
 	if(isnull(.))
 		return
 	recalculate_directional_opacity()
 
 /// Whether `A` casts light now: its switch is on and its glow has a range and a power. The one definition update_light() and the tests use.
-/proc/atom_casts_light(atom/A)
+/proc/atom_casts_light(atom/A) as num
 	if(!A.light_on)
 		return FALSE
 	var/datum/type_trait/light_glow/glow = glow_of(A)
@@ -89,7 +89,7 @@ SETTER(/atom, opacity)
 
 /// A light input (the switch, the range, the power or the colour) changed: a static light's source follows it now. A movable not yet in the
 /// world is skipped (on_materialize() makes its source), as is anything before its Initialize(); overlay lights follow the notices.
-/atom/proc/light_changed()
+/atom/proc/light_changed() as null
 	if(!(flags & ATOM_INITIALIZED))
 		return
 	if(ismovable(src) && !(flags & ATOM_MATERIALIZED))
@@ -102,7 +102,7 @@ SETTER(/atom, opacity)
 		lamp.add_movable_light()
 
 /// Makes the overlay light of a movable that casts one (MOVABLE_LIGHT or MOVABLE_LIGHT_DIRECTIONAL) when it has none yet. Nothing for any other light system.
-/atom/movable/proc/add_movable_light()
+/atom/movable/proc/add_movable_light() as null
 	if(overlay_light)
 		return
 	switch(atom_rules_of(src).light_system)
@@ -112,7 +112,7 @@ SETTER(/atom, opacity)
 			add_overlay_lighting(src, is_directional = TRUE, starts_on = light_on)
 
 /// Setter for the light power of this atom.
-/atom/proc/set_light_power(new_power)
+/atom/proc/set_light_power(new_power) as num
 	if(new_power == glow_of(src).power)
 		return
 	. = glow_of(src).power
@@ -121,7 +121,7 @@ SETTER(/atom, opacity)
 	light_changed()
 
 /// Setter for the light range of this atom.
-/atom/proc/set_light_range(new_range)
+/atom/proc/set_light_range(new_range) as num
 	if(new_range == glow_of(src).range)
 		return
 	. = glow_of(src).range
@@ -130,7 +130,7 @@ SETTER(/atom, opacity)
 	light_changed()
 
 /// Setter for the light color of this atom.
-/atom/proc/set_light_color(new_color)
+/atom/proc/set_light_color(new_color) as text
 	if(new_color == glow_of(src).color)
 		return
 	. = glow_of(src).color
@@ -139,7 +139,7 @@ SETTER(/atom, opacity)
 	light_changed()
 
 /// Setter for whether or not this atom's light is on.
-/atom/proc/set_light_on(new_value)
+/atom/proc/set_light_on(new_value as num) as num
 	if(new_value == light_on)
 		return
 	. = light_on
@@ -151,7 +151,7 @@ SETTER(/atom, light_on)
 
 
 /// Setter for the light flags of this atom.
-/atom/proc/set_light_flags(new_value)
+/atom/proc/set_light_flags(new_value as num) as num
 	var/old_value = STATE_PEEK(src, atom_misc, light_flags)
 	if(new_value == old_value)
 		return
@@ -160,7 +160,7 @@ SETTER(/atom, light_on)
 	PUBLISH(src, atom_update_light_flags, old_flags = .)
 
 ///Keeps track of the sources of dynamic luminosity and updates our visibility with the highest.
-/atom/movable/proc/update_dynamic_luminosity()
+/atom/movable/proc/update_dynamic_luminosity() as null
 	var/highest = 0
 	var/list/adl = get_affected_dynamic_lights(src)
 	for(var/i in adl)
@@ -175,7 +175,7 @@ SETTER(/atom, light_on)
 
 
 ///Helper to change several lighting overlay settings.
-/atom/movable/proc/set_light_range_power_color(range, power, color)
+/atom/movable/proc/set_light_range_power_color(range, power, color /*: text|list(num) */) as null
 	set_light_range(range)
 	set_light_power(power)
 	set_light_color(color)

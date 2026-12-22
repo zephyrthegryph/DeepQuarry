@@ -5,7 +5,7 @@
 // An atom whose list exists refuses serialization (/atom/state_refusal()).
 
 
-/proc/get_listener_list_from_event(atom/a, observer_event)
+/proc/get_listener_list_from_event(atom/a, observer_event as text) as /list /*returns: list(/datum = /proc)*/
 	if(!a || QDELING(a))
 		return list()
 	var/list/by_event = STATE_PEEK(a, atom_misc, observer_listeners)
@@ -20,6 +20,6 @@
 
 /// Read-only variant for hot paths that must not allocate storage when none
 /// exists yet (e.g. /atom/Destroy()). Returns null when nothing is stored.
-/proc/peek_listener_list_from_event(atom/a, observer_event)
+/proc/peek_listener_list_from_event(atom/a, observer_event as text) as /list /*returns: list(/datum = /proc)*/
 	var/list/by_event = STATE_PEEK(a, atom_misc, observer_listeners)
 	return by_event?[observer_event]

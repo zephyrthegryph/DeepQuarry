@@ -70,3 +70,10 @@
     overflow-y: auto;
   }
 }
+
+// The wiki's infobox floats beside the article; in a narrow window it takes the full row instead.
+:root.tgui-narrow .StationWiki__infobox {
+  float: none;
+  width: 100%;
+  margin-left: 0;
+}

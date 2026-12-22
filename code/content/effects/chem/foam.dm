@@ -25,43 +25,45 @@ CAPABILITIES(/obj/effect/effect/foam)
 	when(nameof(dries), after_init(nameof(spread_delay), then(PROC_REF(post_spread))))
 	derives(nameof(spread_delay), PROC_REF(metal_spread_delay))
 
-/obj/effect/effect/foam/proc/play_foam_bubbles()
+/obj/effect/effect/foam/proc/play_foam_bubbles() as null
 	play_sfx(src, SFX_EFFECTS_BUBBLES2)
 
 /// How long after init it spreads (after_init()).
 /obj/effect/effect/foam/var/spread_delay = 3 as num
 
 /// Metal foam spreads slower (derives(), at init; read by its after_init()).
-/obj/effect/effect/foam/proc/metal_spread_delay()
+/obj/effect/effect/foam/proc/metal_spread_delay() as num
 	return 3 + metal * 3
 
-/obj/effect/effect/foam/proc/post_spread(datum/act/A)
+/obj/effect/effect/foam/proc/post_spread(datum/act/A) as null
 	foam_step()
 	checkReagents()
 
-/obj/effect/effect/foam/proc/pre_harden(datum/act/A)
+/obj/effect/effect/foam/proc/pre_harden(datum/act/A) as null
 	return
 
-/obj/effect/effect/foam/proc/harden(datum/act/A)
+/obj/effect/effect/foam/proc/harden(datum/act/A) as null
 	if(metal)
 		var/obj/structure/foamedmetal/M = new(src.loc)
 		M.set_metal(metal)
 	flick("[icon_state]-disolve", src)
 	expire(5)
 
-/obj/effect/effect/foam/proc/checkReagents() // transfer any reagents to the floor
+/obj/effect/effect/foam/proc/checkReagents() as null // transfer any reagents to the floor
 	if(!metal && reagents)
 		var/turf/T = get_turf(src)
 		reagents.touch_turf(T)
 		for(var/obj/O in turf_contents_of_type(T, /obj))
 			reagents.touch_obj(O)
 
-/obj/effect/effect/foam/proc/foam_step()
+/obj/effect/effect/foam/proc/foam_step() as null
 	if(--amount < 0)
 		return
 
 	for(var/direction in GLOB.cardinal)
-		var/turf/T = get_step(src, direction)
+		// The neighbour through the continuous exterior's page seams (get_step() inside one grid and with no live route; a page that is not
+		// resident is no neighbour).
+		var/turf/T = exterior_get_step(src, direction)
 		if(!T)
 			continue
 
@@ -81,7 +83,7 @@ CAPABILITIES(/obj/effect/effect/foam)
 					F.reagents.add_reagent(R.id, 1, safety = 1) //added safety check since reagents in the foam have already had a chance to react
 
 /// Heat behaviour rule: foam dissolves when heated, except metal foam.
-/obj/effect/effect/foam/proc/rule_dissolve(datum/rule/rule)
+/obj/effect/effect/foam/proc/rule_dissolve(datum/rule/rule) as null
 	if(metal)
 		return
 	flick("[icon_state]-disolve", src)
@@ -98,10 +100,10 @@ CAPABILITIES(/obj/effect/effect/foam)
 
 /datum/effect/effect/system/foam_spread
 	var/amount = 5 as num				// the size of the foam spread.
-	var/list/carried_reagents	// the IDs of reagents present when the foam was mixed
+	var/list/carried_reagents /* the IDs of reagents present when the foam was mixed */ //: list(text)
 	var/metal = 0 as num				// 0 = foam, 1 = metalfoam, 2 = ironfoam
 
-/datum/effect/effect/system/foam_spread/set_up(amt=5, loca, datum/reagents/carry = null, metalfoam = 0)
+/datum/effect/effect/system/foam_spread/set_up(amt=5 as num, loca /*: /turf */, datum/reagents/carry = null, metalfoam = 0 as num)
 	amount = round(sqrt(amt / 3), 1)
 	if(istype(loca, /turf/))
 		rel_set(src, nameof(location), loca)
@@ -115,9 +117,9 @@ CAPABILITIES(/obj/effect/effect/foam)
 
 	if(carry && !metal)
 		for(var/datum/reagent/R in carry.reagent_list)
-			carried_reagents += R.id
+			LAZYADD(carried_reagents, R.id)
 
-/datum/effect/effect/system/foam_spread/proc/do_start()
+/datum/effect/effect/system/foam_spread/proc/do_start() as null
 	var/obj/effect/effect/foam/F = locate_within(get_location(), /obj/effect/effect/foam)
 	if(F)
 		F.amount += amount
@@ -151,7 +153,7 @@ CAPABILITIES(/obj/effect/effect/foam)
 	can_atmos_pass = ATMOS_PASS_NO
 	var/metal = 1 as num // 1 = aluminum, 2 = iron
 
-/obj/structure/foamedmetal/proc/refresh_foam_tiles()
+/obj/structure/foamedmetal/proc/refresh_foam_tiles() as null
 	update_nearby_tiles(1)
 
 /// The look (the draw sweep: from its layers).
@@ -175,7 +177,7 @@ CAPABILITIES(/obj/structure/foamedmetal)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_hand.
-/obj/structure/foamedmetal/proc/interaction_hand(datum/act/op/A)
+/obj/structure/foamedmetal/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if ((user.has_mutation(HULK)) || (prob(75 - metal * 25)))
 		act_message(user, null, MSG_SELF(span_notice("You smash through the metal foam wall.")), \
@@ -186,7 +188,7 @@ CAPABILITIES(/obj/structure/foamedmetal)
 	return TRUE
 
 /// Old attackby.
-/obj/structure/foamedmetal/proc/interaction_item(datum/act/op/A)
+/obj/structure/foamedmetal/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/grab))
@@ -219,10 +221,10 @@ CAPABILITIES(/obj/effect/effect/foam/firefighting)
 	after_init(PROC_REF(foam_lifetime), then(PROC_REF(dissolve)))
 
 /// How long it lasts: the old lifetime, one per 2 s step.
-/obj/effect/effect/foam/firefighting/proc/foam_lifetime(datum/act/timer/A)
+/obj/effect/effect/foam/firefighting/proc/foam_lifetime(datum/act/timer/A) as num
 	return (lifetime + 1) * 2 SECONDS
 
-/obj/effect/effect/foam/firefighting/proc/dissolve(datum/act/timer/A)
+/obj/effect/effect/foam/firefighting/proc/dissolve(datum/act/timer/A) as null
 	flick("[icon_state]-disolve", src)
 	expire(5)
 

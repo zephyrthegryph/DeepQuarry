@@ -523,7 +523,7 @@ impl Lint for Ownership {
 
         // ---- raw_write per file, beside the whole-tree checks (kinds, matrix, contradictions)
         let (raws, global) = rayon::join(
-            || -> Vec<RawOut> { oi::sharded_keyed("ownership-raw", judge_key, &files, |f| raw_checks(&cxt, f)) },
+            || -> Vec<RawOut> { oi::sharded_keyed("ownership-raw-v2", judge_key, &files, |f| raw_checks(&cxt, f)) },
             || -> Vec<Problem> {
                 let mut problems: Vec<Problem> = Vec::new();
             // ---- kinds: one kind per var across the hierarchy

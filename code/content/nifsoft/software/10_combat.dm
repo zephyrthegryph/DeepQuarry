@@ -50,8 +50,20 @@
 
 // The unarmed attack to go with the hardclaws
 GLOBAL_DATUM_INIT(unarmed_hardclaws, /datum/unarmed_attack/hardclaws, new)
+CAPABILITIES_PART(/datum/controller/global_vars, hardclaw_attack)
+	owns_one(nameof(unarmed_hardclaws), /datum/unarmed_attack/hardclaws)
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
-LIFECYCLE_KEEP_UNLESS_FORCED(/datum/unarmed_attack/hardclaws)
+// Only the two shared references have global lifetimes. A private instance
+// created by an owns_one declaration must end with its holder.
+/datum/unarmed_attack/hardclaws/lifecycle_keep(force as num)
+	if(force || (src != GLOB.unarmed_hardclaws && src != GLOB.sparring_attack_cache?[type]))
+		return ..()
+	#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
+	if(!GLOB.lifecycle_keep_expected)
+		stack_trace("unforced qdel() of shared [type]")
+	#endif
+	return TRUE
+
 /datum/unarmed_attack/hardclaws
 	attack_verb = list("claws")
 	attack_noun = list("talons")

@@ -2559,27 +2559,21 @@ impl<'ctx, 'an, 'inp> Parser<'ctx, 'an, 'inp> {
         leading!(self.exact(Token::Punct(Punctuation::LParen)));
         let start = self.location;
 
-        let mut arguments = Vec::new();
-        // TODO: account for implicit nulls again
-        let result = self.separated(Punctuation::Comma, Punctuation::RParen, Some(()), |this| {
+        // In f(x, , z) the third expression belongs to parameter three.
+        // Keep the implicit null in the AST and the same positions in annotations.
+        let result = self.separated_at(Punctuation::Comma, Punctuation::RParen, Some(Expression::from(Term::Null)), |this, index| {
             let arg_start = this.location;
             let result = this.expression();
-            this.annotate(arg_start, || Annotation::ProcArgument(arguments.len()));
-            match result {
-                Ok(Some(expr)) => {
-                    arguments.push(expr);
-                    SUCCESS
-                }
-                Ok(None) => Ok(None),
-                Err(e) => Err(e),
-            }
+            this.annotate(arg_start, || Annotation::ProcArgument(index));
+            result
         });
-        let end = self.location;  // location of the closing parenthesis
+        let end = self.location;
         self.annotate_precise(start..end, || {
-            Annotation::ProcArguments(parents.to_owned(), proc.to_owned(), arguments.len())
+            let count = result.as_ref().ok().and_then(|a| a.as_ref()).map_or(0, Vec::len);
+            Annotation::ProcArguments(parents.to_owned(), proc.to_owned(), count)
         });
         match result {
-            Ok(Some(_)) => success(arguments.into()),
+            Ok(Some(arguments)) => success(arguments.into()),
             Ok(None) => Ok(None),
             Err(e) => Err(e),
         }
@@ -2609,6 +2603,16 @@ impl<'ctx, 'an, 'inp> Parser<'ctx, 'an, 'inp> {
         allow_empty: Option<R>,
         mut f: F,
     ) -> Status<Vec<R>> {
+        self.separated_at(sep, terminator, allow_empty, |this, _| f(this))
+    }
+
+    fn separated_at<R: Clone, F: FnMut(&mut Self, usize) -> Status<R>>(
+        &mut self,
+        sep: Punctuation,
+        terminator: Punctuation,
+        allow_empty: Option<R>,
+        mut f: F,
+    ) -> Status<Vec<R>> {
         let mut comma_legal = false;
         let mut elems = Vec::new();
         loop {
@@ -2623,7 +2627,7 @@ impl<'ctx, 'an, 'inp> Parser<'ctx, 'an, 'inp> {
                     return self.parse_error();
                 }
             } else if !comma_legal {
-                let v = f(self);
+                let v = f(self, elems.len());
                 elems.push(self.require(v)?);
                 comma_legal = true;
             } else {

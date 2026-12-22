@@ -27,7 +27,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/lootsafe)
 	return OP_OK
 
 //Loot for lootsafes
-/obj/structure/closet/crate/secure/lootsafe/proc/generate_loot()
+/obj/structure/closet/crate/secure/lootsafe/proc/generate_loot() as null
 	var/lootvalue = 0
 	while(lootvalue <= 15) //if the initial generation gives you less than 10 points of stuff, add more stuff
 		//pick a thing to add to the crate - the format is "list(filepath, value) = weight,"
@@ -93,8 +93,8 @@ CAPABILITIES(/obj/structure/closet/crate/secure/lootsafe)
 // The Deca-code lock of the coded safes (numberlock, devillock): the code is `codelen` unique characters, `attempts` wrong guesses blow the safe up, and a
 // multitool reads how close the last guess was (bulls and cows). A coded safe has no ID lock: a hand or any held thing asks for the code.
 /obj/structure/closet/crate/secure/lootsafe
-	var/list/code
-	var/list/lastattempt
+	var/list/code //: list(text)
+	var/list/lastattempt //: list(text)
 	var/attempts = 10 as num
 	var/codelen = 5 as num
 
@@ -105,21 +105,22 @@ TYPE_TABLE_DECLARE(/obj/structure/closet/crate/secure/lootsafe, code_alphabet, l
 TYPE_TABLE(/obj/structure/closet/crate/secure/lootsafe/devillock, code_alphabet, list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"))
 
 /// Makes the code.
-/obj/structure/closet/crate/secure/lootsafe/proc/make_code()
+/obj/structure/closet/crate/secure/lootsafe/proc/make_code() as null
 	var/list/digits = TYPE_TABLE_COPY(src, code_alphabet)
 	for(var/i in 1 to codelen)
-		LAZYADD(code, pick(digits))
+		var/next_digit = pick(digits)
+		LAZYADD(code, next_digit)
 		digits -= code[length(code)]
 
-/obj/structure/closet/crate/secure/lootsafe/proc/code_question(datum/act/A)
+/obj/structure/closet/crate/secure/lootsafe/proc/code_question(datum/act/A) as text
 	return "Enter [codelen] digits. All digits must be unique."
 
 /// A guess was typed in: bad ones are left alone, a right one unlocks, a wrong one costs an attempt (the last one blows the safe up).
-/obj/structure/closet/crate/secure/lootsafe/proc/code_entered(datum/act/op/A)
+/obj/structure/closet/crate/secure/lootsafe/proc/code_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/input = R?.value
-	var/list/sanitised = list()
+	var/list/sanitised /*: list(num) */ = list()
 	var/sanitycheck = 1
 	for(var/i=1,i<=length(input),i++) //put the guess into a list
 		sanitised += text2num(copytext(input,i,i+1))
@@ -144,7 +145,7 @@ TYPE_TABLE(/obj/structure/closet/crate/secure/lootsafe/devillock, code_alphabet,
 			spent(src)
 	return OP_OK
 
-/obj/structure/closet/crate/secure/lootsafe/proc/check_input(input)
+/obj/structure/closet/crate/secure/lootsafe/proc/check_input(input) as num
 	if(length(input) != codelen)
 		return 0
 
@@ -157,7 +158,7 @@ TYPE_TABLE(/obj/structure/closet/crate/secure/lootsafe/devillock, code_alphabet,
 			. = 0
 
 /// A multitool reads the lock.
-/obj/structure/closet/crate/secure/lootsafe/proc/code_analysed(datum/act/op/A)
+/obj/structure/closet/crate/secure/lootsafe/proc/code_analysed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Greetings Urist McProfessor, how about a nice game of cows and bulls?
 	to_chat(user, span_notice("DECA-CODE LOCK ANALYSIS:"))
@@ -169,7 +170,7 @@ TYPE_TABLE(/obj/structure/closet/crate/secure/lootsafe/devillock, code_alphabet,
 		var/bulls = 0
 		var/cows = 0
 
-		var/list/code_contents = code.Copy()
+		var/list/code_contents /*: list(text) */ = code.Copy()
 		for(var/i in 1 to codelen)
 			if(LAZYACCESS(lastattempt, i) == code[i])
 				++bulls
@@ -228,6 +229,6 @@ CAPABILITIES(/obj/structure/closet/crate/secure/lootsafe/devillock)
 	access = list(150)
 
 
-/obj/structure/closet/crate/secure/lootsafe/proc/prepare_code_and_loot()
+/obj/structure/closet/crate/secure/lootsafe/proc/prepare_code_and_loot() as null
 	make_code()
 	generate_loot()

@@ -143,7 +143,7 @@ mod tests {
                 input: 0,
                 trace_set: 1,
             }]),
-            trace_tables: TraceTables {
+            trace_tables: Arc::new(TraceTables {
                 names: Box::new([Arc::from("macro")]),
                 chains: Box::new([chain]),
                 sets: Box::new([Box::new([Trace {
@@ -152,7 +152,7 @@ mod tests {
                     start: 0,
                     end: 1,
                 }])]),
-            },
+            }),
             diagnostics: Arc::new(vec![Error {
                 input: 0,
                 kind: DiagnosticKind::UserError,

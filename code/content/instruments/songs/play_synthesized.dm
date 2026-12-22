@@ -1,24 +1,24 @@
 /**
  * Compiles our lines into "chords" with numbers. This makes there have to be a bit of lag at the beginning of the song, but repeats will not have to parse it again, and overall playback won't be impacted by as much lag.
  */
-/datum/song/proc/compile_synthesized()
+/datum/song/proc/compile_synthesized() as null
 	if(!length(src.lines))
 		return
-	var/list/lines = src.lines //cache for hyepr speed!
+	var/list/lines /*: list(text) */ = src.lines //cache for hyepr speed!
 	compiled_chords = list()
-	var/list/octaves = list(3, 3, 3, 3, 3, 3, 3)
-	var/list/accents = list("n", "n", "n", "n", "n", "n", "n")
+	var/list/octaves /*: list(num) */ = list(3, 3, 3, 3, 3, 3, 3)
+	var/list/accents /*: list(text) */ = list("n", "n", "n", "n", "n", "n", "n")
 	for(var/line in lines)
-		var/list/chords = splittext(LOWER_TEXT(line), ",")
+		var/list/chords /*: list(text) */ = splittext(LOWER_TEXT(line), ",")
 		for(var/chord in chords)
-			var/list/compiled_chord = list()
+			var/list/compiled_chord /*: list(num) */ = list()
 			var/tempodiv = 1
-			var/list/notes_tempodiv = splittext(chord, "/")
+			var/list/notes_tempodiv /*: list(text) */ = splittext(chord, "/")
 			var/len = length(notes_tempodiv)
 			if(len >= 2)
 				tempodiv = text2num(notes_tempodiv[2])
 			if(len) //some dunkass is going to do ,,,, to make 3 rests instead of ,/1 because there's no standardization so let's be prepared for that.
-				var/list/notes = splittext(notes_tempodiv[1], "-")
+				var/list/notes /*: list(text) */ = splittext(notes_tempodiv[1], "-")
 				for(var/note in notes)
 					if(length(note) == 0)
 						continue
@@ -42,7 +42,7 @@
  * Plays a specific numerical key from our instrument to anyone who can hear us.
  * Does a hearing check if enough time has passed.
  */
-/datum/song/proc/playkey_synth(key, atom/player)
+/datum/song/proc/playkey_synth(key, atom/player) as num
 	key = clamp(key + note_shift, key_min, key_max)
 	if(ELAPSED(src, last_hearcheck, CLOCK_WORLD) > MUSICIAN_HEARCHECK_MINDELAY)
 		do_hearcheck()
@@ -70,7 +70,7 @@
 /**
  * Stops all sounds we are "responsible" for. Only works in synthesized mode.
  */
-/datum/song/proc/terminate_all_sounds(clear_channels = TRUE)
+/datum/song/proc/terminate_all_sounds(clear_channels = TRUE as num) as null
 	for(var/i in hearing_mobs)
 		terminate_sound_mob(i)
 	if(clear_channels)
@@ -83,14 +83,14 @@
 /**
  * Stops all sounds we are responsible for in a given person. Only works in synthesized mode.
  */
-/datum/song/proc/terminate_sound_mob(mob/M)
+/datum/song/proc/terminate_sound_mob(mob/M) as null
 	for(var/channel in channels_playing)
 		M.stop_sound_channel(text2num(channel))
 
 /**
  * Pops a channel we have reserved so we don't have to release and re-request them from the sound service every time we play a note. This is faster.
  */
-/datum/song/proc/pop_channel()
+/datum/song/proc/pop_channel() as num
 	if(length(channels_idle)) //just pop one off of here if we have one available
 		. = text2num(LAZYACCESS(channels_idle, 1))
 		channels_idle.Cut(1,2)
@@ -107,7 +107,7 @@
  * Arguments:
  * * wait_ds - the deciseconds we should decay by. This is to compensate for any lag, as otherwise songs would get pretty nasty during high time dilation.
  */
-/datum/song/proc/process_decay(wait_ds)
+/datum/song/proc/process_decay(wait_ds as num) as null
 	var/linear_dropoff = linear_dropoff_rate() * wait_ds
 	var/exponential_dropoff = sustain_exponential_dropoff ** wait_ds
 	for(var/channel in channels_playing)

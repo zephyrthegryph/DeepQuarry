@@ -14,7 +14,7 @@
 /datum/preference
 	/// Fine grouping within `category`. Used by the UI auto-renderer to lay out sections.
 	/// Optional — prefs with no group are rendered ungrouped at the top of the category page.
-	var/group
+	var/group //: text|null
 
 	/// Optional human-readable label override for the UI. When null the auto-renderer
 	/// title-cases the savefile_key. Use when the savefile_key has historical baggage like
@@ -29,15 +29,15 @@
 	/// List of pref keys (other prefs' `savefile_key`) whose changes invalidate this pref's
 	/// cached value or shown choices. The update pipeline uses this to fan out constraint
 	/// triggers and refresh the UI.
-	var/list/depends_on
+	var/list/depends_on //: list(path)
 
 /// Runtime category override. Defaults to the static `category` var.
 /// Override on subtypes whose category depends on context (e.g., admin-only prefs).
-/datum/preference/proc/get_category(datum/preferences/preferences)
+/datum/preference/proc/get_category(datum/preferences/preferences) as text
 	return category
 
 /// Runtime group override.
-/datum/preference/proc/get_group(datum/preferences/preferences)
+/datum/preference/proc/get_group(datum/preferences/preferences) as text
 	return group
 
 /// Runtime widget override. When the static `widget` is PREF_WIDGET_AUTO we auto-pick by
@@ -45,7 +45,7 @@
 /// choiced → dropdown, composite → editor placeholder, derived → hidden, fallthrough → text).
 /// A text pref that overrides get_pref_choices() to return a finite list also gets a dropdown
 /// — saves declaring `widget = PREF_WIDGET_DROPDOWN` on every text-with-choices pref.
-/datum/preference/proc/get_widget(datum/preferences/preferences)
+/datum/preference/proc/get_widget(datum/preferences/preferences) as text
 	if(widget != PREF_WIDGET_AUTO)
 		return widget
 	if(istype(src, /datum/preference/toggle))
@@ -67,7 +67,7 @@
 /// Returns a list of widget-specific props for the UI (min/max/step for numbers,
 /// palette for colors, etc.). Default reads the standard numeric clamp vars if present so
 /// PREF_WIDGET_SLIDER renders the right range without extra wiring.
-/datum/preference/proc/get_widget_props(datum/preferences/preferences)
+/datum/preference/proc/get_widget_props(datum/preferences/preferences) as /list /*returns: list(text = json)*/
 	if(istype(src, /datum/preference/numeric))
 		var/datum/preference/numeric/n = src
 		return list(
@@ -85,7 +85,7 @@
 ///   - an assoc list value -> display label
 /// Default null = not a choice pref. Named differently from /datum/preference/choiced's
 /// existing get_choices() because that one takes no args and we want prefs-aware choices.
-/datum/preference/proc/get_pref_choices(datum/preferences/preferences)
+/datum/preference/proc/get_pref_choices(datum/preferences/preferences) as /list /*returns: list(text|num|path|/icon|/datum)*/
 	return null
 
 // Auto-validation for any text pref that declares a choice set via
@@ -98,7 +98,7 @@
 // which means "any value passes" — same as the base, no behaviour change.
 //
 // Assoc-shaped choice lists (value -> label) are handled by checking against the keys.
-/datum/preference/text/validate(datum/preferences/preferences, value)
+/datum/preference/text/validate(datum/preferences/preferences, value as text)
 	if(!is_valid(value) || is_placeholder_choice(value))
 		return FALSE
 	var/list/choices = get_pref_choices(preferences)
@@ -113,7 +113,7 @@
 /// Optional: returns an assoc {value -> list("icon" = REF(dmi), "icon_state" = "...")}
 /// matching each entry in get_pref_choices(). When non-null, the auto-renderer picks
 /// PREF_WIDGET_THUMBGRID and the React side renders a tinted thumbnail per choice.
-/datum/preference/proc/get_pref_thumbnails(datum/preferences/preferences)
+/datum/preference/proc/get_pref_thumbnails(datum/preferences/preferences) as /list /*returns: list(text = json)*/
 	return null
 
 // /datum/preference/choiced already has get_choices() returning either a flat list
@@ -123,7 +123,7 @@
 	var/list/raw = get_choices()
 	if(!raw)
 		return null
-	var/list/out = list()
+	var/list/out /*: list(text) */ = list()
 	for(var/choice in raw)
 		out += "[choice]"
 	return out
@@ -134,7 +134,7 @@
 /// The contextual gate `validate(preferences, value)` is defined upstream in
 /// /datum/preference/proc/validate (see code/content/client/preferences/_preference.dm
 // / block) — this proc just chains through it.
-/datum/preference/proc/sanitize(value, datum/preferences/preferences)
+/datum/preference/proc/sanitize(value /*: json|path|list(path) */, datum/preferences/preferences) /*returns: param(value)|num|text|list(json|path)|path*/
 	if(validate(preferences, value))
 		return value
 	return create_informed_default_value(preferences)
@@ -142,7 +142,7 @@
 /// Single apply entry point. Subtypes should override this directly going forward.
 /// Default implementation dispatches by target type for backwards compat with subtypes
 /// that still override the per-type apply_to_X procs.
-/datum/preference/proc/apply(target, value, datum/preferences/preferences)
+/datum/preference/proc/apply(target /*: /mob/living/carbon/human */, value /*: json|path|list(path) */, datum/preferences/preferences) as null
 	if(isclient(target))
 		apply_to_client(target, value)
 		return
@@ -166,7 +166,7 @@
 /// code — editors' handle_action, constraints, spawn/persist hooks — never by a bare
 /// Topic. Mirrors the visibility filter in the character_setup middleware so "what you
 /// can see" and "what you can write" are the same set.
-/datum/preference/proc/is_client_writable(datum/preferences/preferences)
+/datum/preference/proc/is_client_writable(datum/preferences/preferences) as num
 	if(get_widget(preferences) == PREF_WIDGET_HIDDEN)
 		return FALSE
 	var/cat = get_category(preferences)

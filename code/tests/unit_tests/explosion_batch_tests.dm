@@ -10,7 +10,7 @@ GLOBAL_LIST_EMPTY(blast_probe_log)
 	max_integrity = 100
 
 /// Records that the blast reached the probe (ex_act() starts the explode action), and leaves the default to land.
-/obj/structure/fixture_blast_probe/proc/log_blast(datum/act/A)
+/obj/structure/fixture_blast_probe/proc/log_blast(datum/act/A) as text
 	GLOB.blast_probe_log += type
 	return HOOK_DECLINE
 
@@ -24,11 +24,56 @@ CAPABILITIES(/obj/structure/fixture_blast_probe)
 	abstract_type = /datum/unit_test/explosion_batch
 
 /// Deliver a blast of `severity` to `atoms` the way an explosion epoch does.
-/datum/unit_test/explosion_batch/proc/blast(list/atoms, severity, budget = INFINITY)
+/datum/unit_test/explosion_batch/proc/blast(list/atoms /*: list(/atom) */, severity as num, budget = INFINITY) as num
 	for(var/atom/movable/AM as anything in atoms)
 		SSexplosions.queue_blast(AM, severity)
 	return SSexplosions.deliver_blast_batches(budget, FALSE)
 
+
+/// A final blast target can die just as the slice runs out. Resuming must
+/// still finish all five physical pieces, exactly once, without another target.
+/datum/unit_test/explosion_batch/rat_spray/Run()
+	var/turf/site = test_floor()
+	var/list/before = contents_of(site, /obj/effect/decal/cleanable/blood/gibs)
+	var/mob/living/simple_mob/animal/passive/mouse/rat/R = allocate(/mob/living/simple_mob/animal/passive/mouse/rat, site)
+	SSexplosions.queue_blast(R, 1)
+	SSexplosions.deliver_blast_batches(1, TRUE)
+	TEST_ASSERT(SSexplosions.deliver_blast_batches(INFINITY, FALSE), "remaining spray must drain")
+	// The death animation normally expires after the synchronous test exits.
+	for(var/atom/movable/overlay/animation in contents_of(site, /atom/movable/overlay))
+		if(animation.master == R)
+			qdel(animation)
+	var/list/pieces = contents_of(site, /obj/effect/decal/cleanable/blood/gibs) - before
+	TEST_ASSERT_EQUAL(length(pieces), 5, "rat leaves the complete generic spray")
+	var/cores = 0
+	for(var/obj/effect/decal/cleanable/blood/gibs/G as anything in pieces)
+		if(istype(G, /obj/effect/decal/cleanable/blood/gibs/core))
+			cores++
+		qdel(G)
+	TEST_ASSERT_EQUAL(cores, 1, "exactly one core")
+
+/// A salvaged fitting must describe every orientation without allocating
+/// temporary machines in the blast's destroy transaction.
+/datum/unit_test/explosion_batch/fitting_geometry/Run()
+	var/list/devices = list(
+		/obj/machinery/atmospherics/unary/vent_scrubber/on,
+		/obj/machinery/atmospherics/unary/vent_pump/on,
+		/obj/machinery/atmospherics/pipe/simple,
+		/obj/machinery/atmospherics/pipe/simple/heat_exchanging/junction,
+		/obj/machinery/atmospherics/pipe/manifold,
+		/obj/machinery/atmospherics/pipe/manifold4w,
+		/obj/machinery/atmospherics/binary/pump,
+		/obj/machinery/atmospherics/trinary/atmos_filter,
+		/obj/machinery/atmospherics/tvalve/mirrored,
+		/obj/machinery/atmospherics/valve,
+		/obj/machinery/atmospherics/pipe/zpipe/up)
+	for(var/path in devices)
+		var/obj/machinery/atmospherics/device = allocate(path)
+		for(var/facing in GLOB.alldirs)
+			device.set_dir(facing)
+			device.initialize_directions = initial(device.initialize_directions)
+			device.init_dir()
+			TEST_ASSERT_EQUAL(SSmachines.get_init_dirs(path, facing), device.get_init_dirs(), "fitting mask [path] facing [facing]")
 
 /// Outcome parity: which fixture objects survive each severity ring, and with
 /// what integrity, against the deleted severity ladders. The old ladders were
@@ -172,9 +217,9 @@ CAPABILITIES(/obj/structure/fixture_blast_probe)
 /// and every target (object or mob) is pulsed through the same path.
 /obj/structure/fixture_emp_probe
 	name = "emp probe"
-	var/last_severity
+	var/last_severity //: num|null
 
-/obj/structure/fixture_emp_probe/emp_act(severity, recursive)
+/obj/structure/fixture_emp_probe/emp_act(severity as num, recursive)
 	last_severity = severity
 	return ..()
 
@@ -210,12 +255,31 @@ CAPABILITIES(/obj/structure/fixture_blast_probe)
 /datum/unit_test/explosion_idle_epoch_closes_batches/Run()
 	TEST_ASSERT(!SScontracts.is_contract_batching(), "a contract batch was already open")
 	SSexplosions.wake_and_defer_subsystem_updates()
+	SSair.set_pipe_topology_dirty(TRUE)
+	SSair.rust_commit_pending_pipenets()
+	TEST_ASSERT(SSair.rust_pipe_topology_dirty, "published during a gap between resolves")
 	TEST_ASSERT(SScontracts.is_contract_batching(), "the epoch opens a contract batch")
 	for(var/i in 1 to 40)
 		if(!SScontracts.is_contract_batching())
 			break
 		test_ticks(1)
+	TEST_ASSERT(!SSair.rust_pipe_topology_dirty, "epoch did not publish final topology")
 	TEST_ASSERT(!SScontracts.is_contract_batching(), "the epoch went to sleep with its contract batch still open")
+
+/// A scheduled air pass inside a yielding resolve must leave the publication
+/// for the epoch close. The next normal commit still drains the dirty flag.
+/datum/unit_test/explosion_pipe_publication
+
+/datum/unit_test/explosion_pipe_publication/Run()
+	SSair.rust_commit_pending_pipenets()
+	set_var(SSexplosions, "bulk_resolution_active", TRUE)
+	SSair.set_pipe_topology_dirty(TRUE)
+	SSair.rust_commit_pending_pipenets()
+	var/deferred = SSair.rust_pipe_topology_dirty
+	set_var(SSexplosions, "bulk_resolution_active", FALSE)
+	SSair.rust_commit_pending_pipenets()
+	TEST_ASSERT(deferred, "periodic air work published a partial split")
+	TEST_ASSERT(!SSair.rust_pipe_topology_dirty, "final publication was lost")
 
 /// A lane step whose blast delivery runs out of budget resumes it next tick: every queued atom
 /// gets its packet and the epoch ends, closing its contract batch.

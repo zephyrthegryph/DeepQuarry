@@ -200,8 +200,8 @@
 	max_complexity = IC_COMPLEXITY_BASE * 2
 	can_anchor = TRUE
 
-/obj/item/electronic_assembly/wallmount/proc/mount_assembly(turf/on_wall, mob/user)
-	if(get_dist(on_wall,user) > 1)
+/obj/item/electronic_assembly/wallmount/proc/mount_assembly(turf/on_wall, mob/user) as null
+	if(exterior_dist(on_wall,user) > 1)
 		return
 	var/ndir = get_dir(on_wall, user)
 	if(!(ndir in GLOB.cardinal))

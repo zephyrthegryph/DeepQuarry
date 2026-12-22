@@ -6,7 +6,7 @@
 //   - State is read through plain vars and the window data; nothing depends on message text or an op key.
 
 /// Presses a window button as `actor`: the engine's op if the host has one for the action, else today's tgui_act() with an interactive window.
-/proc/hc_ui(mob/actor, datum/host, action, list/args)
+/proc/hc_ui(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, host, action, args)
 	if(result)
 		return result
@@ -16,7 +16,7 @@
 	qdel(ui)
 
 /// The window data a viewer is sent (the dynamic part).
-/proc/hc_data(datum/host, mob/viewer)
+/proc/hc_data(datum/host, mob/viewer) as /list
 	var/datum/tgui/ui = new(viewer, host, "HcTest")
 	ui.status = STATUS_INTERACTIVE
 	var/list/data = host.tgui_data(viewer, ui, GLOB.tgui_default_state)
@@ -49,19 +49,19 @@
 			qdel(AM)
 	test_driver_end()
 
-/datum/unit_test/hc_computers/proc/run_gate()
+/datum/unit_test/hc_computers/proc/run_gate() as null
 	return
 
 /// Where the console stands.
-/datum/unit_test/hc_computers/proc/hc_spot()
+/datum/unit_test/hc_computers/proc/hc_spot() as /turf
 	return get_step(run_loc_floor_bottom_left, EAST)
 
 /// Where the person stands (next to the console).
-/datum/unit_test/hc_computers/proc/hc_side()
+/datum/unit_test/hc_computers/proc/hc_side() as /turf
 	return run_loc_floor_bottom_left
 
 /// A console of `type` as a map places it.
-/datum/unit_test/hc_computers/proc/hc_console(type, turf/T)
+/datum/unit_test/hc_computers/proc/hc_console(type /*: path */, turf/T) as /obj/machinery/computer
 	var/obj/machinery/computer/C = allocate(type, T || hc_spot())
 	C.set_grid_power(TRUE)
 	C.set_broken_condition(FALSE)
@@ -69,13 +69,13 @@
 	return C
 
 /// A conscious person who cannot be hurt by the passing time.
-/datum/unit_test/hc_computers/proc/hc_actor(turf/T)
+/datum/unit_test/hc_computers/proc/hc_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || hc_side())
 	H.enable_godmode()
 	return H
 
 /// A person carrying an ID that opens everything.
-/datum/unit_test/hc_computers/proc/hc_boss(turf/T)
+/datum/unit_test/hc_computers/proc/hc_boss(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = hc_actor(T)
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
 	I.set_access(SSaccess.get_all_station_access())
@@ -85,6 +85,6 @@
 	return H
 
 /// The actor presses a button and time passes (a converted op may wait where the old code was instant).
-/datum/unit_test/hc_computers/proc/press(mob/actor, datum/host, action, list/args)
+/datum/unit_test/hc_computers/proc/press(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	. = hc_ui(actor, host, action, args)
 	test_time(10 SECONDS)

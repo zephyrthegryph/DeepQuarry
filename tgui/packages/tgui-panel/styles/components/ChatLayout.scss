@@ -1,8 +1,8 @@
 @use '~tgui/styles/console';
 
-// The free space of the tab row moves the floating chat window (it has no OS title bar).
+// Only the movable tabs advertise dragging (kit/tabs.scss).
 .ChatDragRow {
-  cursor: move;
+  cursor: default;
   user-select: none;
   touch-action: none;
 }

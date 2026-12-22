@@ -13,7 +13,7 @@
 	var/mega_energy = 0 as num	//energy in MeV
 	var/frequency = 1 as num
 	var/ionizing = 0 as num
-	var/particle_type
+	var/particle_type as text|null
 	var/additional_particles = 0 as num
 	var/tmp/turf/target
 	var/tmp/turf/source
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/effect/accelerated_particle)
 				spent(src)
 
 
-/obj/effect/accelerated_particle/proc/bumped_into(datum/act/A)
+/obj/effect/accelerated_particle/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	if(ismob(N.bumper))
 		Bump(N.bumper)
@@ -77,12 +77,12 @@ CAPABILITIES(/obj/effect/accelerated_particle)
 /obj/effect/accelerated_particle/singularity_act()
 	return
 
-/obj/effect/accelerated_particle/proc/toxmob(mob/living/M)
+/obj/effect/accelerated_particle/proc/toxmob(mob/living/M) as null
 	var/radiation = (energy*2)
 	M.apply_effect((radiation*3),IRRADIATE,0)
 
 
-/obj/effect/accelerated_particle/proc/move(datum/act/timer/A = null)
+/obj/effect/accelerated_particle/proc/move(datum/act/timer/A = null) as null
 	if(target())
 		if(movetotarget)
 			if(!step_towards(src,target()) && !particle_force_step(get_step(src, get_dir(src,target()))))
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/effect/accelerated_particle)
 
 /// Pushes the particle onto `dest` when a normal step was blocked. At the map edge there is no
 /// turf to push onto: the particle leaves the map (FALSE) and move() deletes it.
-/obj/effect/accelerated_particle/proc/particle_force_step(turf/dest)
+/obj/effect/accelerated_particle/proc/particle_force_step(turf/dest) as num
 	if(!dest)
 		return FALSE
 	forceMove(dest)

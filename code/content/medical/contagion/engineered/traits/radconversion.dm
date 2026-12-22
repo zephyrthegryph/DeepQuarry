@@ -60,4 +60,3 @@
 			if(prob(5) && H.stat != DEAD)
 				to_chat(H, span_userdanger("A nasty rash appears on your skin!"))
 	else if (prob(2) && ((cellheal && H.injury_load(INJURY_CATEGORY_GENETIC)) || (toxheal && H.injury_load(INJURY_CATEGORY_TOXIC)) || H.radiation) && H.stat != DEAD)
-		to_chat(H, span_notice("You feel a tingling sensation."))

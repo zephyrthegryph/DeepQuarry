@@ -5,21 +5,21 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 */
 /obj/machinery/computer/ship
 	var/tmp/obj/effect/overmap/visitable/ship/linked
-	var/list/viewers // Mobs in direct-view mode (relation list, filled by /datum/remote_view/viewer_managed)
+	var/list/viewers /* Mobs in direct-view mode (relation list, filled by /datum/remote_view/viewer_managed) */ //: list(/mob)
 	var/extra_view = 0 as num // how much the view is increased by when the mob is in overmap mode.
 	/// Whether AI/silicon mobs are permitted to interact with this console. Subtypes may override to FALSE.
 	var/ai_control = TRUE as num
 
 
 // A late init operation called in SSshuttles, used to attach the thing to the right ship.
-/obj/machinery/computer/ship/proc/attempt_hook_up(obj/effect/overmap/visitable/ship/sector)
+/obj/machinery/computer/ship/proc/attempt_hook_up(obj/effect/overmap/visitable/ship/sector) as num
 	if(!istype(sector))
 		return
 	if(sector.check_ownership(src))
 		rel_set(src, nameof(linked), sector)
 		return 1
 
-/obj/machinery/computer/ship/proc/sync_linked(user = null)
+/obj/machinery/computer/ship/proc/sync_linked(user /*: /mob */ = null) as /obj/effect/overmap/visitable/ship
 	var/obj/effect/overmap/visitable/ship/sector = get_overmap_sector(z)
 	if(!sector)
 		return
@@ -29,20 +29,20 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 		// reconnect dialog is TGUI now; close via SStgui
 		SStgui.close_uis(src)
 
-/obj/machinery/computer/ship/proc/attempt_hook_up_recursive(obj/effect/overmap/visitable/ship/sector)
+/obj/machinery/computer/ship/proc/attempt_hook_up_recursive(obj/effect/overmap/visitable/ship/sector) as /obj/effect/overmap/visitable/ship
 	if(attempt_hook_up(sector))
 		return sector
 	for(var/obj/effect/overmap/visitable/ship/candidate in sector)
 		if((. = .(candidate)))
 			return
 
-/obj/machinery/computer/ship/proc/display_reconnect_dialog(mob/user, flavor)
+/obj/machinery/computer/ship/proc/display_reconnect_dialog(mob/user, flavor as text) as null
 	if(viewing_overmap(user))
 		user.reset_perspective()
 	// was an admin_log_show error popup; now a tgui_alert with a single Reconnect choice.
 	open_request(src, /datum/prompt/choice/ship_reconnect, PROC_REF(reconnect_answered), answerer = user, question = "Unable to connect to [flavor].", title = "[src]")
 
-/obj/machinery/computer/ship/proc/reconnect_answered(datum/act/request/context)
+/obj/machinery/computer/ship/proc/reconnect_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/user = context.answer.answerer
@@ -55,7 +55,7 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 		SStgui.update_uis(src)
 
 
-/obj/machinery/computer/ship/proc/topic_sync(datum/act/op/A)
+/obj/machinery/computer/ship/proc/topic_sync(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(sync_linked(user))
 		interface_interact(user)
@@ -63,19 +63,19 @@ somewhere on that shuttle. Subtypes of these can be then used to perform ship ov
 
 /// Opens the TGUI for this console. Return TRUE if handled.
 /// Direct interactions inside this proc must perform their own CanInteract checks.
-/obj/machinery/computer/ship/proc/interface_interact(mob/user)
+/obj/machinery/computer/ship/proc/interface_interact(mob/user) as num
 	tgui_interact(user)
 	return TRUE
 
 /// Old attack_ai: open the interface if silicon control is allowed. Never fell through.
-/obj/machinery/computer/ship/proc/ship_silicon_use(datum/act/op/A)
+/obj/machinery/computer/ship/proc/ship_silicon_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(tgui_status(user, tgui_state()) > STATUS_CLOSE)
 		interface_interact(user)
 	return OP_OK
 
 /// Old attack_ghost: open the interface.
-/obj/machinery/computer/ship/proc/ship_ghost_view(datum/act/op/A)
+/obj/machinery/computer/ship/proc/ship_ghost_view(datum/act/op/A) as num
 	interface_interact(A.actor)
 	return OP_OK
 
@@ -84,11 +84,11 @@ MSG_DEF_SELF(ship/access_denied, "access denied")
 
 
 /// Requirement (old attack_hand): ID access.
-/obj/machinery/computer/ship/proc/ship_access_holds(datum/act/op/A)
+/obj/machinery/computer/ship/proc/ship_access_holds(datum/act/op/A) /*returns: path*/
 	return (!!allowed(A.actor)) ? null : MSG(ship/access_denied)
 
 /// Old attack_hand: opens the interface if it isn't already.
-/obj/machinery/computer/ship/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/ship/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(tgui_status(user, tgui_state()) > STATUS_CLOSE)
 		interface_interact(user)
@@ -96,14 +96,14 @@ MSG_DEF_SELF(ship/access_denied, "access denied")
 
 // The buttons every ship console's window has (declared in its CAPABILITIES, code/modules/flight_operations/flight_console.dm).
 /// The requirement every button of a ship console holds (a console type overrides it): null to allow, or the refusal.
-/obj/machinery/computer/ship/proc/controls_refusal(datum/act/op/A)
+/obj/machinery/computer/ship/proc/controls_refusal(datum/act/op/A) /*returns: path*/
 	return null
 
-/obj/machinery/computer/ship/proc/ui_act_sync(datum/act/op/A)
+/obj/machinery/computer/ship/proc/ui_act_sync(datum/act/op/A) as num
 	sync_linked(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/proc/ui_act_close(datum/act/op/A)
+/obj/machinery/computer/ship/proc/ui_act_close(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.reset_perspective()
 	return TRUE
@@ -120,7 +120,7 @@ MSG_DEF_SELF(ship/access_denied, "access denied")
 		client_images_remove(user.client, linked().real_appearance)
 	user.set_viewsize() // reset to default
 
-/obj/machinery/computer/ship/proc/viewing_overmap(mob/user)
+/obj/machinery/computer/ship/proc/viewing_overmap(mob/user) as num
 	return (user in viewers)
 
 /obj/machinery/computer/ship/tgui_close(mob/user)
@@ -133,7 +133,7 @@ Ships can now be hijacked!
 /obj/machinery/computer/ship
 	var/hacked = 0 as num   // Has been emagged, no access restrictions.
 
-/obj/machinery/computer/ship/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/ship/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (!hacked)
 		set_req_access(list())

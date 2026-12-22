@@ -10,19 +10,19 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/lib_structures/proc/run_gate()
+/datum/unit_test/lib_structures/proc/run_gate() as null
 	return
 
 /// A fixture actor with hands, standing on the test tile.
-/datum/unit_test/lib_structures/proc/actor(type = /mob/living/simple_mob/e0_fixture)
+/datum/unit_test/lib_structures/proc/actor(type /*: path */ = /mob/living/simple_mob/e0_fixture) as /datum
 	return allocate(type)
 
 /// The tile east of the test tile.
-/datum/unit_test/lib_structures/proc/east_tile()
+/datum/unit_test/lib_structures/proc/east_tile() as /turf
 	return get_step(run_loc_floor_bottom_left, EAST)
 
 /// A tile too far from the test tile for anything to be adjacent.
-/datum/unit_test/lib_structures/proc/far_tile()
+/datum/unit_test/lib_structures/proc/far_tile() as /turf
 	return run_loc_floor_top_right
 
 // ---------------------------------------------------------------------------------------------------------------------

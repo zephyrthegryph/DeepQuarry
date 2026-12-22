@@ -26,7 +26,7 @@ avoid code duplication. This includes items that may sometimes act as a standard
  * returns TRUE if the attack was handled by a signal handler and no further processing should occur.
  * returns FALSE if a signal handler did NOT handle it, resulting in the normal chain.
 */
-/obj/item/proc/attack_self(mob/user, modifiers)
+/obj/item/proc/attack_self(mob/user, modifiers) as num
 	SHOULD_CALL_PARENT(TRUE)
 	if(!user)
 		CRASH("attack_self was called without a user!")
@@ -50,7 +50,7 @@ avoid code duplication. This includes items that may sometimes act as a standard
  * See: [/obj/item/proc/melee_attack_chain]
  */
 
-/obj/item/proc/pre_attack(atom/A, mob/user, params) //do stuff before attackby!
+/obj/item/proc/pre_attack(atom/A, mob/user, params as text) as num //do stuff before attackby!
 	var/datum/act/pre_attack/swing = ACT_ATTEMPT(src, pre_attack, A, user, params)
 	if(ACT_REFUSED_BY(swing))
 		return TRUE
@@ -58,7 +58,7 @@ avoid code duplication. This includes items that may sometimes act as a standard
 	return FALSE //return TRUE to avoid calling attackby after this proc does stuff
 
 //I would prefer to rename this to attack(), but that would involve touching hundreds of files.
-/obj/item/proc/resolve_attackby(atom/A, mob/user, attack_modifier = 1, click_parameters)
+/obj/item/proc/resolve_attackby(atom/A, mob/user, attack_modifier = 1 as num, click_parameters as text) as num
 	add_fingerprint(user)
 	var/list/modifiers = islist(click_parameters) ? click_parameters : params2list(click_parameters)
 	var/secondary = GLOB.input_router.click_is(modifiers, TYPE_TABLE_GET(GLOB.input_router, secondary_table), INPUT_ACTION_ALTERNATE_SECONDARY)
@@ -97,7 +97,7 @@ avoid code duplication. This includes items that may sometimes act as a standard
  * (doc/rewrite/interactions.md §7). Each quality runs the ops that name it. Returning no flags falls
  * through to the legacy attackby path in resolve_attackby().
  */
-/atom/proc/item_interaction(mob/user, obj/item/tool, list/modifiers)
+/atom/proc/item_interaction(mob/user, obj/item/tool, list/modifiers /*: list(text = num|text) */) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum*/
 	. = tool_interaction(user, tool, modifiers, FALSE)
 	if(.)
 		return
@@ -110,22 +110,22 @@ avoid code duplication. This includes items that may sometimes act as a standard
 	return NONE
 
 /// Right-click counterpart to item_interaction().
-/atom/proc/item_interaction_secondary(mob/user, obj/item/tool, list/modifiers)
+/atom/proc/item_interaction_secondary(mob/user, obj/item/tool, list/modifiers /*: list(text = num|text) */) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum*/
 	return tool_interaction(user, tool, modifiers, TRUE)
 
 /// An item used on this atom by code (not a click): the ops first, as a click's swing does, then the gate every item use passes.
 /// TRUE when the input was used up.
-/atom/proc/item_used_on(obj/item/W, mob/user)
+/atom/proc/item_used_on(obj/item/W, mob/user) as num
 	if(ITEM_INTERACT_CONSUMED(item_interaction(user, W, null)))
 		return TRUE
 	return attackby(W, user)
 
 /// Was COMSIG_TOOL_ATOM_ACTED_PRIMARY(quality) / _SECONDARY(quality), sent on the tool
 /// after it acted on `target`.
-ACTION(tool_atom_acted, tool_quality, secondary, atom/target_, mob/user, modifiers, FIXED, notice = /datum/notice/tool_atom_acted)
+ACTION(tool_atom_acted, tool_quality as text, secondary as num, atom/target_, mob/user, modifiers /*: list(text = num|text) */, FIXED, notice = /datum/notice/tool_atom_acted)
 
 /// Dispatches all qualities on a tool in their declared order.
-/atom/proc/tool_interaction(mob/user, obj/item/tool, list/modifiers, secondary = FALSE)
+/atom/proc/tool_interaction(mob/user, obj/item/tool, list/modifiers /*: list(text = num|text) */, secondary = FALSE as num) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum*/
 	if(!LAZYLEN(tool.tool_qualities))
 		return NONE
 	for(var/tool_quality in tool.tool_qualities)
@@ -139,7 +139,7 @@ ACTION(tool_atom_acted, tool_quality, secondary, atom/target_, mob/user, modifie
 	return NONE
 
 /// Emits the tool-act event, then invokes the corresponding focused hook.
-/atom/proc/tool_act(mob/user, obj/item/tool, tool_quality, secondary = FALSE)
+/atom/proc/tool_act(mob/user, obj/item/tool, tool_quality as text, secondary = FALSE as num) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum*/
 	// A hook on the atom (a dormant core repaired on its body) takes the tool use over and answers the ITEM_INTERACT_* result.
 	var/datum/act/tool_act/use = ACT_ATTEMPT(src, tool_act, tool_quality, secondary, user, tool)
 	if(ACT_REFUSED_BY(use))
@@ -165,14 +165,14 @@ ACTION(tool_atom_acted, tool_quality, secondary, atom/target_, mob/user, modifie
  * Used with an item: the ops answered it first (item_interaction()); what is left is the gate every item use passes. Returns TRUE when the input
  * was used up, so the item's afterattack doesn't follow.
  */
-/atom/proc/attackby(obj/item/W, mob/user, attack_modifier, click_parameters)
+/atom/proc/attackby(obj/item/W, mob/user, attack_modifier as num, click_parameters as num|text) as num
 	if(attackby_stopped(src, W, user, click_parameters))
 		return TRUE
 	return FALSE
 
 /// The gate every item use on `target` passes: a hook on the target (observe(target, /datum/act/attackby, ...), a capability's extend()) may stop it.
 /// TRUE when something did. The use is announced (/datum/notice/attacked_by) when nothing stopped it.
-/proc/attackby_stopped(atom/target, obj/item/W, mob/user, click_parameters)
+/proc/attackby_stopped(atom/target, obj/item/W, mob/user, click_parameters as num|text) as num
 	var/datum/act/attackby/use = ACT_ATTEMPT(target, attackby, W, user, click_parameters)
 	if(ACT_REFUSED_BY(use))
 		return TRUE
@@ -180,14 +180,15 @@ ACTION(tool_atom_acted, tool_quality, secondary, atom/target_, mob/user, modifie
 	return FALSE
 
 /// The attack_modifier of the item entry each actor is inside (a charged or off-hand swing), keyed by the actor's handle.
-GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
+GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier) //: alist(num|text = num)
 
-/proc/interaction_restore_attack_modifier(mob/actor, saved)
+/proc/interaction_restore_attack_modifier(mob/actor, saved as num) as null
 	var/actor_key = entity_handle_of(actor) // still names an actor that died inside the swing
 	if(!actor_key)
 		return
 	if(isnull(saved))
-		GLOB.interaction_entry_attack_modifier -= actor_key
+		if(GLOB.interaction_entry_attack_modifier)
+			GLOB.interaction_entry_attack_modifier -= actor_key
 	else
 		GLOB.interaction_entry_attack_modifier[actor_key] = saved
 
@@ -196,36 +197,36 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
  * declared per stance, so the one that runs carries the intent: an empty hand helps, disarms, grabs or punches it (unarmed_touch()), and an item is
  * used on it, or disarms, grabs or hits with it (hit_with_item()).
  */
-/mob/living/proc/touch_help(datum/act/op/A)
+/mob/living/proc/touch_help(datum/act/op/A) as num
 	return living_touch(A, I_HELP)
 
-/mob/living/proc/touch_disarm(datum/act/op/A)
+/mob/living/proc/touch_disarm(datum/act/op/A) as num
 	return living_touch(A, I_DISARM)
 
-/mob/living/proc/touch_grab(datum/act/op/A)
+/mob/living/proc/touch_grab(datum/act/op/A) as num
 	return living_touch(A, I_GRAB)
 
-/mob/living/proc/touch_hurt(datum/act/op/A)
+/mob/living/proc/touch_hurt(datum/act/op/A) as num
 	return living_touch(A, I_HURT)
 
-/mob/living/proc/hit_help(datum/act/op/A)
+/mob/living/proc/hit_help(datum/act/op/A) as num
 	return living_hit(A, I_HELP)
 
-/mob/living/proc/hit_disarm(datum/act/op/A)
+/mob/living/proc/hit_disarm(datum/act/op/A) as num
 	return living_hit(A, I_DISARM)
 
-/mob/living/proc/hit_grab(datum/act/op/A)
+/mob/living/proc/hit_grab(datum/act/op/A) as num
 	return living_hit(A, I_GRAB)
 
-/mob/living/proc/hit_hurt(datum/act/op/A)
+/mob/living/proc/hit_hurt(datum/act/op/A) as num
 	return living_hit(A, I_HURT)
 
-/mob/living/proc/living_touch(datum/act/op/A, stance)
+/mob/living/proc/living_touch(datum/act/op/A, stance as text) as num
 	unarmed_touch(A.actor, stance)
 	return OP_OK
 
 /// Signal listeners first (a nanoform's held body), then the hit. A hit that didn't use the input lets afterattack follow.
-/mob/living/proc/living_hit(datum/act/op/A, stance)
+/mob/living/proc/living_hit(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(attackby_stopped(src, I, user, interaction_click_params(user)))
@@ -239,11 +240,11 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 	return hit ? OP_OK : OP_PASS
 
 /// An empty-hand touch on this mob in `stance` (I_HELP, I_DISARM, I_GRAB or I_HURT); mob types extend it (their unarmed combat). The base reacts for the AI and thorns.
-/mob/living/proc/unarmed_touch(mob/living/user, stance = I_HELP)
+/mob/living/proc/unarmed_touch(mob/living/user, stance = I_HELP as text) as num
 	return
 
 /// Hit with an item in `stance`: a patient-use, vore, then the attack (a phased swing when hostile).
-/mob/living/proc/hit_with_item(obj/item/I, mob/user, attack_modifier = 1, stance = I_HURT)
+/mob/living/proc/hit_with_item(obj/item/I, mob/user, attack_modifier = 1 as num, stance = I_HURT as text) as num
 	if(!ismob(user))
 		return FALSE
 
@@ -268,7 +269,7 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 
 // Used to get how fast a mob should attack, and influences click delay.
 // This is just for inheritence.
-/mob/proc/get_attack_speed()
+/mob/proc/get_attack_speed() as num
 	return DEFAULT_ATTACK_COOLDOWN
 
 // Same as above but actually does useful things.
@@ -282,12 +283,12 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 // Proximity_flag is 1 if this afterattack was called on something adjacent, in your square, or on your person.
 // Click parameters is the params string from byond Click() code, see that documentation.
 // `stance` is the input's stance (the adapter reads it once: input_stance()); I_HURT when a machine or AI fires it.
-/obj/item/proc/afterattack(atom/target, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/obj/item/proc/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text) as num|null
 	return
 
 //I would prefer to rename this attack_as_weapon(), but that would involve touching hundreds of files.
 /// Used as a weapon on M in `stance`, the stance of the interaction that swung it (a mob's per-stance item defaults).
-/obj/item/proc/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/proc/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text) as num
 	if(!combat_of(src).force || (flags & NOBLUDGEON))
 		return ITEM_INTERACT_FAILURE
 	if(M == user && stance != I_HURT)
@@ -321,7 +322,7 @@ GLOBAL_ALIST_EMPTY(interaction_entry_attack_modifier)
 
 //Called when a weapon is used to make a successful melee attack on a mob. Returns the blocked result
 // `stance` is the stance of the attack() that landed it (I_HURT unless the swing said otherwise).
-/obj/item/proc/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/proc/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text) as num
 	user.break_cloak()
 	material_response_impact(get_turf(target), target)
 	if(sounds_of(src).hit)

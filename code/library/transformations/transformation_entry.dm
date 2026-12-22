@@ -58,11 +58,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/transformation)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 
 /// A product whose data is one key of the data a reagent in the settled holder carries, else a default: `data_from = data_from_reagent(REAGENT_ID_BLOOD, "blood_colour", "#FE191A")`.
-/proc/data_from_reagent(reagent_id, key, default)
+/proc/data_from_reagent(reagent_id as text, key as text, default as text) as /list /*returns: list(text)*/
 	return list(reagent_id, key, default)
 
-/proc/transformation(name = null, id = null, desc = null, medium = null, regime = null, takes = null, catalysts = null, blocked_by = null, holds = null, rate = null, yield = null, floor = null, makes = null, made = null, data = null, energy = null, heat_to = null, takes_ambient = null, priority = null, capacity = null, says = null, plays = null, notice = null, spawns = null, effects = null, then = null, important = null, wiki = null, hotspot = null, cooks_in = null, cook_time = null, mix = null, coating = null, energy_in = null, energy_out = null, radiation = null, instability = null, min_level = null, min_heat = null, chosen = null, crafted = null,
-		with_data = null, data_from = null, spends = null, spends_all = null)
+/proc/transformation(name /*: text */ = null, id /*: num|text */ = null, desc /*: text */ = null, medium /*: text */ = null, regime /*: text */ = null, takes /*: list(path|text = num)|list(list(num|text|path)) */ = null, catalysts /*: list(path|text = num)|list(list(num|text|path)) */ = null, blocked_by /*: list(path|text = num)|list(list(num|text|path)) */ = null, holds /*: /datum/entry|text|/proc */ = null, rate /*: num */ = null, yield /*: num */ = null, floor /*: num */ = null, makes /*: list(path|text = num)|list(list(num|text|path)) */ = null, made /*: num */ = null, data /*: /proc|text */ = null, energy /*: num */ = null, heat_to /*: text */ = null, takes_ambient /*: list(path|text = num) */ = null, priority /*: num */ = null, capacity /*: text */ = null, says /*: text */ = null, plays /*: text */ = null, notice /*: path */ = null, spawns /*: /datum/entry|list(/datum/entry) */ = null, effects /*: /datum/entry|list(/datum/entry) */ = null, then /*: /proc|text */ = null, important /*: num */ = null, wiki /*: num */ = null, hotspot /*: list(num) */ = null, cooks_in /*: num */ = null, cook_time /*: num */ = null, mix /*: num */ = null, coating /*: num|path */ = null, energy_in /*: num */ = null, energy_out /*: num */ = null, radiation /*: num */ = null, instability /*: num */ = null, min_level /*: num */ = null, min_heat /*: num */ = null, chosen /*: /datum/entry */ = null, crafted /*: /datum/entry */ = null,
+		with_data /*: json */ = null, data_from /*: json */ = null, spends /*: text */ = null, spends_all /*: num */ = null) as /datum/entry
 	RETURN_TYPE(/datum/entry)
 	return entry_make(ENTRY_TRANSFORMATION, null, list("name" = name, "id" = id, "desc" = desc, "hotspot" = hotspot, "medium" = medium, "regime" = regime, "takes" = takes, "catalysts" = catalysts, \
 		"blocked_by" = blocked_by, "holds" = holds, "rate" = rate, "yield" = yield, "floor" = floor, "makes" = makes, "made" = made, "data" = data, "energy" = energy, \
@@ -72,15 +72,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 		"with_data" = with_data, "data_from" = data_from, "spends" = spends, "spends_all" = spends_all))
 
 /// rate = half_life(n): half the reagents react after n chemistry ticks (0: at once).
-/proc/half_life(ticks)
+/proc/half_life(ticks as num) as num
 	return ticks ? 1.0 - (0.5) ** (1.0 / (ticks * PROCESS_REACTION_ITER)) : 1.0
 
 /// rate = rate(r): r of the reagents react each chemistry tick.
-/proc/rate(fraction)
+/proc/rate(fraction) as num
 	return 1.0 - (1.0 - fraction) ** (1.0 / PROCESS_REACTION_ITER)
 
 /// energy = per_step(joules): the joules booked on each step the rule goes (negative: absorbed).
-/proc/per_step(joules)
+/proc/per_step(joules as num) as num
 	return joules
 
 /datum/entry_engine/transformation
@@ -104,145 +104,145 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform)
 /// The transformation table, compiled the first time a rule is asked for (xform_ensure()): one key, XFORM_TABLE_ALL, TRUE once GLOB.xforms and its
 /// indexes are filled.
 /// Never invalidated: the rules are code.
-DECLARE_SHARED_CACHE(xform_table, GLOBAL_PROC_REF(xform_build), SC_NEVER)
+DECLARE_SHARED_CACHE(xform_table, GLOBAL_PROC_REF(xform_build), SC_NEVER) //: list(num)
 /// type => its /datum/xform, for every rule. Built the first time a rule is asked for (xform_build()), never after.
-GLOBAL_LIST_EMPTY(xforms)
+GLOBAL_LIST_EMPTY(xforms) //: list(path = /datum/xform)
 /// rule type => the one instance that owns its procs (then, data, PROC_REF conditions).
-GLOBAL_LIST_EMPTY(xform_owners)
+GLOBAL_LIST_EMPTY(xform_owners) //: list(path = /transformation)
 /// Every rule, sorted by (priority, order).
-GLOBAL_LIST_EMPTY(xform_rules)
+GLOBAL_LIST_EMPTY(xform_rules) //: list(/datum/xform)
 /// medium => regime => the rules of that medium and regime, sorted (what a consumer walks to list every rule of a family).
-GLOBAL_LIST_EMPTY(xform_by_regime)
+GLOBAL_LIST_EMPTY(xform_by_regime) //: list(text = list(text = list(/datum/xform)))
 /// medium => regime => anchor key => the rules that are candidates when a subject holds the key, sorted by (priority, order).
-GLOBAL_LIST_EMPTY(xform_index)
+GLOBAL_LIST_EMPTY(xform_index) //: list(text = list(text = list(path|text = list(/datum/xform))))
 /// medium => regime => product key => the rules that make it, in order (the reverse index the wiki, the handbooks and the synthesizer read).
-GLOBAL_LIST_EMPTY(xform_by_product)
+GLOBAL_LIST_EMPTY(xform_by_product) //: list(text = list(text = list(path|text = list(/datum/xform))))
 /// The table of a medium and regime that has no rules.
-GLOBAL_LIST_EMPTY(xform_empty_table)
+GLOBAL_LIST_EMPTY(xform_empty_table) //: list(/datum/xform)
 
 /// Sorts rules by priority, then by their stamped order.
-/proc/cmp_xform_asc(datum/xform/a, datum/xform/b)
+/proc/cmp_xform_asc(datum/xform/a, datum/xform/b) as num
 	if(a.priority != b.priority)
 		return a.priority - b.priority
 	return a.order - b.order
 
 /// A compiled rule: the flat, read-only form the matcher uses. Built from the merged entry of a rule type; never written after the build.
 /datum/xform
-	var/rule_type
-	var/name
-	var/id
-	var/desc
-	var/medium
+	var/rule_type //: path|null
+	var/name //: text|null
+	var/id //: num|text|null
+	var/desc //: text|null
+	var/medium //: text|null
 	var/regime = REGIME_INSTANT as text
 	/// Rows of list(currency, key, amount, into).
-	var/list/takes
-	var/list/catalysts
-	var/list/blocked_by
-	var/list/makes
+	var/list/takes //: list(tuple(text, path|text, num, path|text|null))
+	var/list/catalysts //: list(tuple(text, path|text, num, path|text|null))
+	var/list/blocked_by //: list(tuple(text, path|text, num, path|text|null))
+	var/list/makes //: list(tuple(text, path|text, num, path|text|null))
 	/// The reagent terms as key => amount (the shape holders are asked in), or null.
-	var/list/reagent_takes
-	var/list/reagent_catalysts
-	var/list/reagent_blocked
+	var/list/reagent_takes //: list(text = num)
+	var/list/reagent_catalysts //: list(text = num)
+	var/list/reagent_blocked //: list(text = num)
 	/// The id of the generated route this rule is (code/domains/world_model/reagents/blocks/routes.dm), or null for a declared rule.
 	var/route_id as text|null
 	/// The gas terms of a gas rule as gas type => minimum moles (the shape the dispatcher reads the mixture's readings in), or null.
-	var/list/gas_takes
+	var/list/gas_takes //: list(path|text = num)
 	/// A gas rule's temperature window (null: open), read from its temperature_in() condition.
-	var/min_temp
-	var/max_temp
+	var/min_temp //: num|null
+	var/max_temp //: num|null
 	/// A gas rule that makes fires bigger (hotspot = TRUE).
 	var/expands_hotspot = FALSE as num
 	/// A kitchen rule's ingredients: the item types in order (one entry per term, duplicates kept) and the grown items by kitchen tag.
-	var/list/cook_items
-	var/list/fruit_takes
+	var/list/cook_items //: list(path /obj/item|text)
+	var/list/fruit_takes //: list(text = num)
 	var/cooks_in = 0 as num
 	var/cook_time = 0 as num
 	var/mix = 0 as num
 	/// The coating the items must carry: null for none, -1 for any, or a type.
-	var/coating
+	var/coating //: path|num|null
 	/// A fusion rule: its two reactants (the first two reagent terms of `takes`), the energy it consumes and releases, the radiation and instability it adds per pair,
 	/// the field energy and temperature it needs, and what it makes (reagent id => amount per pair).
-	var/reactant_a
-	var/reactant_b
+	var/reactant_a //: path|text|null
+	var/reactant_b //: path|text|null
 	var/energy_in = 0 as num
 	var/energy_out = 0 as num
 	var/radiation = 0 as num
 	var/instability = 0 as num
 	var/min_level = 0 as num
 	var/min_heat = 0 as num
-	var/list/field_products
+	var/list/field_products //: list(text = num)
 	/// A stack recipe (chosen mode, code/library/transformations/stack_recipes.dm): its title, who it is for, what it costs and makes, and how it is built.
-	var/title
-	var/subject
+	var/title //: text|null
+	var/subject //: path|text|null
 	var/cost = 1 as num
 	var/max_made = 1 as num
 	var/build_time = 0 as num
 	var/one_per_turf = 0 as num
 	var/on_floor = 0 as num
-	var/use_material
-	var/pass_color
-	var/matter_material
-	var/group
+	var/use_material //: text|null
+	var/pass_color //: num|null
+	var/matter_material //: text|null
+	var/group //: text|null
 	var/replaces = FALSE as num
-	var/list/drops
+	var/list/drops //: list(path)
 	/// A crafting recipe (code/library/transformations/crafting_recipes.dm): what the crafting window and steps read.
-	var/list/reqs
-	var/list/blacklist
-	var/list/tool_behaviors
-	var/list/tool_paths
-	var/list/parts
-	var/list/chem_catalysts
-	var/list/machinery
-	var/category
-	var/subcategory
+	var/list/reqs //: list(list(path = num))
+	var/list/blacklist //: list(path|text)
+	var/list/tool_behaviors //: list(text)
+	var/list/tool_paths //: list(path /obj/item)
+	var/list/parts //: list(path = num)
+	var/list/chem_catalysts //: list(/atom)
+	var/list/machinery //: list(/obj/machinery)
+	var/category //: text|null
+	var/subcategory //: text|null
 	var/always_available = TRUE as num
-	var/additional_req_text
+	var/additional_req_text //: text|null
 	var/material_template //: path /datum/material_template
 	var/material_total = 0 as num
 	/// Gas taken from the air around the subject once per step, gas => moles, or null.
-	var/list/takes_ambient
-	var/holds
+	var/list/takes_ambient //: list(path|text = num)
+	var/holds //: /datum/entry|text|/proc|null
 	var/rate = RATE_INSTANT as num
 	var/yield = 1 as num
 	var/floor = 2 as num
 	var/data_proc as text|null
 	/// The constant data of the product (a paint's colour), or null: `with_data =`. Wins nothing over data_proc; a rule declares one of the two.
-	var/data_const
+	var/data_const //: json|null
 	/// list(reagent id, key, default) from `data_from = data_from_reagent(...)`: the product's data is that key of the settled holder's reagent data, else the default.
-	var/list/data_from
+	var/list/data_from //: list(text)
 	var/energy = 0 as num
 	var/heat_to = XFORM_HEAT_AIR as text
 	var/priority = PRIORITY_DEFAULT as num
 	/// The declaration order of the type (its place in subtypesof(/transformation)), stamped at compile: what decides between rules of one priority.
 	var/order = 0 as num
 	var/capacity = CAPACITY_TRUNCATE as text
-	var/says
-	var/plays
+	var/says //: text|null
+	var/plays //: text|null
 	var/wiki = 0 as num
-	var/notice_type = /datum/notice/transformed
+	var/notice_type = /datum/notice/transformed //: path|null
 	var/then_proc as text|null
 	/// The subject var whose uses a step spends (`spends`), or null; spends_all spends them all.
-	var/spends
+	var/spends //: text|null
 	var/spends_all = FALSE as num
 	/// The compiled spawns() rows of the rule (xform_spawn_rows()), or null.
-	var/list/spawn_rows
+	var/list/spawn_rows //: list(/datum/xform_spawn)
 	/// The compiled sets_off() rows of the rule (xform_effect_rows()), or null.
-	var/list/effect_rows
+	var/list/effect_rows //: list(/datum/xform_effect)
 	var/important = FALSE as num
 	// ---- derived at compile ----
 	/// The first take's key: the index key.
-	var/anchor
+	var/anchor //: path|text|null
 	/// The reagent a reagent rule makes and how much per reaction unit.
-	var/result
+	var/result //: path|text|null
 	var/result_amount = 0 as num
 	/// The reagent terms a reagent rule makes after its product, as rows of list(reagent id, units per reaction unit), or null.
-	var/list/byproducts
+	var/list/byproducts //: list(list(text|num))
 	/// The number of terms taken: the specificity of the rule.
 	var/specificity = 0 as num
 	/// The type a subject_is() condition pins, or null.
 	var/subject_type //: path|null
 	/// Rows of list(lo, hi): the temperature bounds of the rule's conditions, registered as watch bands.
-	var/list/bands
+	var/list/bands //: list(list(num|null))
 	/// TRUE when nothing but data decides the rule: no `then`, no `data`, no PROC_REF condition.
 	var/plain = TRUE as num
 
@@ -252,8 +252,8 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 
 /// How far one step of the rule goes in `holder`, in reaction units, given its stoichiometric `reaction_limit` (react still caps it at the limit).
 /// The maths is Rust's (verdigris/domains/chem/src/reaction.rs); DM gathers the numbers.
-/datum/xform/proc/progress(datum/reagents/holder, reaction_limit)
-	var/list/reactants = list()
+/datum/xform/proc/progress(datum/reagents/holder, reaction_limit as num) as num
+	var/list/reactants /*: list(null|num) */ = list()
 	for(var/reactant in reagent_takes)
 		reactants += holder.get_reagent_amount(reactant)
 		reactants += LAZYACCESS(reagent_takes, reactant)
@@ -262,49 +262,49 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return vg_chem_reaction_progress(reaction_limit, rate, multiplier, yield, result_amount, result ? holder.get_reagent_amount(result) : 0, floor, reactants)
 
 /// The rule of this type, or null when it is not one (a base, or not a transformation).
-/proc/xform_of(rule_type) as /datum/xform
+/proc/xform_of(rule_type /*: path */) as /datum/xform
 	xform_ensure()
 	return GLOB.xforms[rule_type]
 
 /// The rules that are candidates for subjects holding `key` (its anchor bucket), sorted, or null.
-/proc/xform_candidates(medium, regime, key)
+/proc/xform_candidates(medium as text, regime as text, key /*: path|text */) as /list /*returns: list(/datum/xform)*/
 	xform_ensure()
-	var/list/by_regime = GLOB.xform_index[medium]
-	var/list/by_key = by_regime?[regime]
+	var/list/by_regime /*: list(text = list(path|text = list(/datum/xform))) */ = GLOB.xform_index[medium]
+	var/list/by_key /*: list(path|text = list(/datum/xform)) */ = by_regime?[regime]
 	return by_key?[key]
 
 /// The whole anchor table of a medium and regime: key => rules. The settle reads one entry per reagent of the subject.
-/proc/xform_bucket_table(medium, regime)
+/proc/xform_bucket_table(medium as text, regime as num|text) as /list /*returns: list(text|path = list(/datum/xform))*/
 	xform_ensure()
-	var/list/by_regime = GLOB.xform_index[medium]
+	var/list/by_regime /*: list(text = list(path|text = list(/datum/xform))) */ = GLOB.xform_index[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// Every rule of a medium and regime, sorted. The list is shared: read it, never write it.
-/proc/xform_rules_in(medium, regime) as /list
+/proc/xform_rules_in(medium as text, regime as text) as /list /*returns: list(/datum/xform)*/
 	xform_ensure()
-	var/list/by_regime = GLOB.xform_by_regime[medium]
+	var/list/by_regime /*: list(text = list(/datum/xform)) */ = GLOB.xform_by_regime[medium]
 	return by_regime?[regime] || GLOB.xform_empty_table
 
 /// The rules that make `key`, in order (the reverse index).
-/proc/xform_makers_of(medium, regime, key)
+/proc/xform_makers_of(medium as text, regime as text, key as text) as /list /*returns: list(/datum/xform)*/
 	xform_ensure()
-	var/list/by_regime = GLOB.xform_by_product[medium]
-	var/list/by_key = by_regime?[regime]
+	var/list/by_regime /*: list(text = list(path|text = list(/datum/xform))) */ = GLOB.xform_by_product[medium]
+	var/list/by_key /*: list(path|text = list(/datum/xform)) */ = by_regime?[regime]
 	return by_key?[key]
 
 /// Compiles the rules the first time one is asked for.
-/proc/xform_ensure()
+/proc/xform_ensure() as num
 	return CACHED(xform_table, XFORM_TABLE_ALL)
 
 /// Every rule, sorted by (priority, order), compiled on first use. The list is shared: read it, never write it.
-/proc/xform_all_rules() as /list
+/proc/xform_all_rules() as /list /*returns: list(/datum/xform)*/
 	xform_ensure()
 	return GLOB.xform_rules
 
 /// Compiles every rule: one /datum/xform per type under /transformation that declares a transformation() with takes (its static table, compiled
 /// here), its owner instance, the index and the product index. Reports a rule that cannot compile (an unknown medium, a capacity not built, takes
 /// with no key) and leaves it out. Once, the first time a rule is asked for (xform_ensure()).
-/proc/xform_build(key)
+/proc/xform_build(key) as num
 	var/started = REALTIMEOFDAY
 	GLOB.xforms = list()
 	GLOB.xform_owners = list()
@@ -332,7 +332,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		if(!X)
 			continue
 		GLOB.xforms[type] = X
-		GLOB.xform_rules += X
+		LAZYADD(GLOB.xform_rules, X)
 	sortTim(GLOB.xform_rules, GLOBAL_PROC_REF(cmp_xform_asc))
 	for(var/datum/xform/X as anything in GLOB.xform_rules)
 		GLOB.xform_owners[X.rule_type] = new X.rule_type
@@ -342,19 +342,19 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return TRUE // the table is GLOB.xforms and its indexes; chem_routes_install() adds the routes' rules to them later
 
 /// Files one compiled rule in the indexes (by anchor, by regime, by product). `touched` collects the lists it added to, for a caller that sorts them afterwards.
-/proc/xform_index_rule(datum/xform/X, list/touched = null)
-	var/list/by_regime = GLOB.xform_index[X.medium]
+/proc/xform_index_rule(datum/xform/X, list/touched = null) as null
+	var/list/by_regime /*: list(text = list(path|text = list(/datum/xform))) */ = GLOB.xform_index[X.medium]
 	if(!by_regime)
 		by_regime = list()
 		GLOB.xform_index[X.medium] = by_regime
-	var/list/by_key = by_regime[X.regime]
+	var/list/by_key /*: list(path|text = list(/datum/xform)) */ = by_regime[X.regime]
 	if(!by_key)
 		by_key = list()
 		by_regime[X.regime] = by_key
 	LAZYINITLIST(by_key[X.anchor])
 	by_key[X.anchor] += X
 	touched?.Add(list(by_key[X.anchor]))
-	var/list/listed_by_regime = GLOB.xform_by_regime[X.medium]
+	var/list/listed_by_regime /*: list(text = list(/datum/xform)) */ = GLOB.xform_by_regime[X.medium]
 	if(!listed_by_regime)
 		listed_by_regime = list()
 		GLOB.xform_by_regime[X.medium] = listed_by_regime
@@ -362,11 +362,11 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	listed_by_regime[X.regime] += X
 	touched?.Add(list(listed_by_regime[X.regime]))
 	if(X.result)
-		var/list/products_by_regime = GLOB.xform_by_product[X.medium]
+		var/list/products_by_regime /*: list(text = list(path|text = list(/datum/xform))) */ = GLOB.xform_by_product[X.medium]
 		if(!products_by_regime)
 			products_by_regime = list()
 			GLOB.xform_by_product[X.medium] = products_by_regime
-		var/list/by_product = products_by_regime[X.regime]
+		var/list/by_product /*: list(path|text = list(/datum/xform)) */ = products_by_regime[X.regime]
 		if(!by_product)
 			by_product = list()
 			products_by_regime[X.regime] = by_product
@@ -375,7 +375,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		touched?.Add(list(by_product[X.result]))
 
 /// One rule's flyweight from its merged entry, or null (and a report) when it cannot compile.
-/proc/xform_compile(type, datum/entry/E, order as num, origin) as /datum/xform
+/proc/xform_compile(type /*: path */, datum/entry/E, order as num, origin as text) as /datum/xform
 	var/list/arguments = E.args
 	var/datum/xform/X = new
 	X.rule_type = type
@@ -393,36 +393,41 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	if(!X.medium)
 		declare_report("[origin]: [type]: no medium for currency [X.takes[1][1]] -- name it with medium =")
 		return null
-	X.regime = arguments["regime"] || REGIME_INSTANT
+	X.regime = text_or_null(arguments["regime"] || REGIME_INSTANT)
 	X.name = arguments["name"]
 	X.id = arguments["id"]
 	X.desc = arguments["desc"]
 	X.expands_hotspot = !!arguments["hotspot"]
 	X.holds = arguments["holds"]
 	if(!isnull(arguments["rate"]))
-		X.rate = arguments["rate"]
+		X.rate = num_or_null(arguments["rate"])
 	if(!isnull(arguments["yield"]))
-		X.yield = arguments["yield"]
+		X.yield = num_or_null(arguments["yield"])
 	if(!isnull(arguments["floor"]))
-		X.floor = arguments["floor"]
+		X.floor = num_or_null(arguments["floor"])
 	X.data_proc = "[xform_proc_name(arguments["data"])]" // a proc name (text): "" when there is none
 	X.data_const = arguments["with_data"]
-	X.data_from = arguments["data_from"]
+	var/list/data_from_arg = arguments["data_from"]
+	X.data_from = data_from_arg
 	if(!isnull(arguments["energy"]))
-		X.energy = arguments["energy"]
+		X.energy = num_or_null(arguments["energy"])
 	if(arguments["heat_to"])
-		X.heat_to = arguments["heat_to"]
+		X.heat_to = text_or_null(arguments["heat_to"])
 	if(!isnull(arguments["priority"]))
-		X.priority = arguments["priority"]
+		X.priority = num_or_null(arguments["priority"])
 	var/capacity = arguments["capacity"] || CAPACITY_TRUNCATE
 	if(capacity != CAPACITY_TRUNCATE)
 		declare_report("[origin]: [type]: capacity = [capacity] is not built -- only CAPACITY_TRUNCATE is (D10: a family flips through intended_changes.md)")
 		return null
-	X.capacity = capacity
+	X.capacity = CAPACITY_TRUNCATE
 	X.says = arguments["says"]
 	X.plays = arguments["plays"]
 	if(arguments["notice"])
-		X.notice_type = arguments["notice"]
+		var/notice = arguments["notice"]
+		if(!ispath(notice, /datum/notice/transformed))
+			declare_report("[origin]: [type]: notice must be a transformed notice type")
+			return null
+		X.notice_type = notice
 	X.then_proc = "[xform_proc_name(arguments["then"])]" // a proc name (text): "" when there is none
 	X.important = !!arguments["important"]
 	X.spends = arguments["spends"]
@@ -441,18 +446,18 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		X.effect_rows = xform_effect_rows(type, origin, arguments["effects"])
 		if(!X.effect_rows)
 			return null
-	X.wiki = arguments["wiki"] || 0
+	X.wiki = num_or_null(arguments["wiki"] || 0)
 	if(X.medium == MEDIUM_FIELD)
 		if(length(X.takes) >= 2)
 			X.reactant_a = X.takes[1][2]
 			X.reactant_b = X.takes[2][2]
 		X.field_products = xform_assoc(X.makes, XCUR_REAGENT)
-		X.energy_in = arguments["energy_in"] || 0
-		X.energy_out = arguments["energy_out"] || 0
-		X.radiation = arguments["radiation"] || 0
-		X.instability = arguments["instability"] || 0
-		X.min_level = arguments["min_level"] || 0
-		X.min_heat = arguments["min_heat"] || 0
+		X.energy_in = num_or_null(arguments["energy_in"] || 0)
+		X.energy_out = num_or_null(arguments["energy_out"] || 0)
+		X.radiation = num_or_null(arguments["radiation"] || 0)
+		X.instability = num_or_null(arguments["instability"] || 0)
+		X.min_level = num_or_null(arguments["min_level"] || 0)
+		X.min_heat = num_or_null(arguments["min_heat"] || 0)
 	if(X.medium == MEDIUM_CONTENTS)
 		X.reagent_takes = xform_assoc(X.takes, XCUR_REAGENT)
 		X.fruit_takes = xform_assoc(X.takes, XCUR_FRUIT)
@@ -462,11 +467,11 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		for(var/list/row as anything in X.makes)
 			if(row[1] == XCUR_ITEM)
 				X.result = row[2]
-				X.set_result_amount(row[3])
+				X.set_result_amount(num_or_null(row[3]))
 				break
-		X.cooks_in = arguments["cooks_in"] || 0
-		X.cook_time = arguments["cook_time"] || 0
-		X.mix = arguments["mix"] || 0
+		X.cooks_in = num_or_null(arguments["cooks_in"] || 0)
+		X.cook_time = num_or_null(arguments["cook_time"] || 0)
+		X.mix = num_or_null(arguments["mix"] || 0)
 		X.coating = arguments["coating"]
 	if(arguments["chosen"])
 		xform_compile_chosen(X, arguments["chosen"])
@@ -479,7 +484,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 		for(var/list/row as anything in X.makes)
 			if(row[1] == XCUR_REAGENT)
 				X.result = row[2]
-				X.set_result_amount(row[3])
+				X.set_result_amount(num_or_null(row[3]))
 				break
 		var/passed_product = FALSE
 		for(var/list/row as anything in X.makes)
@@ -490,7 +495,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 				continue
 			LAZYADD(X.byproducts, list(list(row[2], row[3])))
 		if(!X.result && !isnull(arguments["made"]))
-			X.set_result_amount(arguments["made"])
+			X.set_result_amount(num_or_null(arguments["made"]))
 	if(X.medium == MEDIUM_GAS)
 		X.gas_takes = xform_assoc(X.takes, XCUR_GAS)
 	for(var/list/row as anything in xform_rows(arguments["takes_ambient"]))
@@ -504,7 +509,7 @@ GLOBAL_LIST_EMPTY(xform_empty_table)
 	return X
 
 /// The medium a currency lives in, when a rule does not name one.
-/proc/xform_medium_of(currency)
+/proc/xform_medium_of(currency as text) as text
 	switch(currency)
 		if(XCUR_REAGENT)
 			return MEDIUM_REAGENTS

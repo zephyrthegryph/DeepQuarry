@@ -23,7 +23,7 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 #define MECHA_EXTINGUISH_FOAM 10
 
 /// The maintenance steps and the repairs of an exosuit.
-/proc/mecha_maintenance()
+/proc/mecha_maintenance() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		op("undo_bolts", tool(TOOL_WRENCH), when_proc(TYPE_PROC_REF(/obj/mecha, maint_bolts_secured)), priority(OP_PRIORITY_PART), label("Undo the securing bolts"), wait(0), says(MSG(mecha/undo_bolts)), then(TYPE_PROC_REF(/obj/mecha, bolts_undone))),
 		op("tighten_bolts", tool(TOOL_WRENCH), when_proc(TYPE_PROC_REF(/obj/mecha, maint_panel_loose)), priority(OP_PRIORITY_PART + 1), label("Tighten the securing bolts"), wait(0), says(MSG(mecha/tighten_bolts)), then(TYPE_PROC_REF(/obj/mecha, bolts_tightened))),
@@ -49,66 +49,66 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 
 // ---- the state a step leaves from ----
 
-/obj/mecha/proc/maint_bolts_secured(datum/act/A)
+/obj/mecha/proc/maint_bolts_secured(datum/act/A) as num
 	return state == MECHA_BOLTS_SECURED
 
-/obj/mecha/proc/maint_panel_loose(datum/act/A)
+/obj/mecha/proc/maint_panel_loose(datum/act/A) as num
 	return state == MECHA_PANEL_LOOSE
 
-/obj/mecha/proc/maint_cell_open(datum/act/A)
+/obj/mecha/proc/maint_cell_open(datum/act/A) as num
 	return state == MECHA_CELL_OPEN
 
-/obj/mecha/proc/maint_cell_out(datum/act/A)
+/obj/mecha/proc/maint_cell_out(datum/act/A) as num
 	return state == MECHA_CELL_OUT
 
 /// The mech has a power cell to take out or screw in.
-/obj/mecha/proc/maintenance_has_cell(datum/act/A)
+/obj/mecha/proc/maintenance_has_cell(datum/act/A) /*returns: path*/
 	return cell ? null : MSG(mecha/no_cell)
 
 /// The power unit hatch is open (short-circuit wiring is behind it).
-/obj/mecha/proc/maintenance_hatch_open(datum/act/A)
+/obj/mecha/proc/maintenance_hatch_open(datum/act/A) /*returns: path*/
 	return state >= MECHA_CELL_OPEN ? null : MSG(mecha/hatch_closed)
 
 /// The securing bolts are undone (components are reachable).
-/obj/mecha/proc/maintenance_panel_loose(datum/act/A)
+/obj/mecha/proc/maintenance_panel_loose(datum/act/A) /*returns: path*/
 	return state >= MECHA_PANEL_LOOSE ? null : MSG(mecha/panel_shut)
 
 // ---- the steps ----
 
-/obj/mecha/proc/bolts_undone(datum/act/op/A)
+/obj/mecha/proc/bolts_undone(datum/act/op/A) as num
 	set_state(MECHA_PANEL_LOOSE)
 	return OP_OK
 
-/obj/mecha/proc/bolts_tightened(datum/act/op/A)
+/obj/mecha/proc/bolts_tightened(datum/act/op/A) as num
 	set_state(MECHA_BOLTS_SECURED)
 	return OP_OK
 
-/obj/mecha/proc/hatch_opened(datum/act/op/A)
+/obj/mecha/proc/hatch_opened(datum/act/op/A) as num
 	set_state(MECHA_CELL_OPEN)
 	return OP_OK
 
-/obj/mecha/proc/hatch_closed(datum/act/op/A)
+/obj/mecha/proc/hatch_closed(datum/act/op/A) as num
 	set_state(MECHA_PANEL_LOOSE)
 	return OP_OK
 
-/obj/mecha/proc/cell_removed(datum/act/op/A)
+/obj/mecha/proc/cell_removed(datum/act/op/A) as num
 	set_state(MECHA_CELL_OUT)
 	cell.forceMove(loc)
 	rel_take(src, nameof(cell))
 	mecha_log_message("Powercell removed")
 	return OP_OK
 
-/obj/mecha/proc/cell_secured(datum/act/op/A)
+/obj/mecha/proc/cell_secured(datum/act/op/A) as num
 	set_state(MECHA_CELL_OPEN)
 	return OP_OK
 
 /// Which mech the pry question is about.
-/obj/mecha/proc/pry_subject(datum/act/op/A)
+/obj/mecha/proc/pry_subject(datum/act/op/A) as /obj/mecha
 	return src
 
 /// The components that can come out: name -> component.
-/obj/mecha/proc/pry_choices(datum/act/op/A)
-	var/list/removable_components = list()
+/obj/mecha/proc/pry_choices(datum/act/op/A) as /list /*returns: list(text = /obj/item/mecha_parts/component)*/
+	var/list/removable_components /*: list(text = /obj/item/mecha_parts/component) */ = list()
 	for(var/slot in internal_components)
 		var/obj/item/mecha_parts/component/MC = internal_components[slot]
 		if(istype(MC))
@@ -129,7 +129,7 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 	var/obj/mecha/mech = subject || owner
 	return mech.state == MECHA_CELL_OUT ? null : "cell not out"
 
-/obj/mecha/proc/component_pry_chosen(datum/act/op/A)
+/obj/mecha/proc/component_pry_chosen(datum/act/op/A) as num
 	for(var/slot in internal_components)
 		if(!istype(internal_components[slot], /obj/item/mecha_parts/component))
 			to_chat(A.actor, span_notice("\The [src] appears to be missing \the [slot]."))
@@ -143,42 +143,42 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 // ---- repairs ----
 
 /// The mech has the affliction `treats`.
-/obj/mecha/proc/afflicted_with(treats)
+/obj/mecha/proc/afflicted_with(treats as num) as num
 	return mech_body_plan().has_affliction(src, treats)
 
-/obj/mecha/proc/temp_control_broken(datum/act/A)
+/obj/mecha/proc/temp_control_broken(datum/act/A) as num
 	return afflicted_with(MECHA_INT_TEMP_CONTROL)
 
-/obj/mecha/proc/tank_breached(datum/act/A)
+/obj/mecha/proc/tank_breached(datum/act/A) as num
 	return afflicted_with(MECHA_INT_TANK_BREACH)
 
-/obj/mecha/proc/wiring_fused(datum/act/A)
+/obj/mecha/proc/wiring_fused(datum/act/A) as num
 	return afflicted_with(MECHA_INT_SHORT_CIRCUIT)
 
-/obj/mecha/proc/internal_fire(datum/act/A)
+/obj/mecha/proc/internal_fire(datum/act/A) as num
 	return afflicted_with(MECHA_INT_FIRE)
 
-/obj/mecha/proc/control_lost(datum/act/A)
+/obj/mecha/proc/control_lost(datum/act/A) as num
 	return afflicted_with(MECHA_INT_CONTROL_LOST)
 
-/obj/mecha/proc/fix_temperature_control(datum/act/op/A)
+/obj/mecha/proc/fix_temperature_control(datum/act/op/A) as num
 	mech_body_plan().cure(src, MECHA_INT_TEMP_CONTROL)
 	return OP_OK
 
-/obj/mecha/proc/seal_tank(datum/act/op/A)
+/obj/mecha/proc/seal_tank(datum/act/op/A) as num
 	mech_body_plan().cure(src, MECHA_INT_TANK_BREACH)
 	return OP_OK
 
-/obj/mecha/proc/fix_wiring(datum/act/op/A)
+/obj/mecha/proc/fix_wiring(datum/act/op/A) as num
 	mech_body_plan().cure(src, MECHA_INT_SHORT_CIRCUIT)
 	return OP_OK
 
 /// The extinguisher has enough foam left.
-/obj/mecha/proc/extinguisher_has_foam(datum/act/op/A)
+/obj/mecha/proc/extinguisher_has_foam(datum/act/op/A) /*returns: path*/
 	var/obj/item/extinguisher/held = A.held
 	return (istype(held) && held.reagents && held.reagents.total_volume >= MECHA_EXTINGUISH_FOAM) ? null : MSG(mecha/extinguisher_empty)
 
-/obj/mecha/proc/extinguish_internal_fire(datum/act/op/A)
+/obj/mecha/proc/extinguish_internal_fire(datum/act/op/A) as num
 	var/obj/item/extinguisher/held = A.held
 	held.reagents.remove_any(MECHA_EXTINGUISH_FOAM)
 	play_sfx(src, SFX_EFFECTS_EXTINGUISH, volume = 50, extrarange = 0)
@@ -188,12 +188,12 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 
 #undef MECHA_EXTINGUISH_FOAM
 
-/obj/mecha/proc/weld_strike(datum/act/op/A)
+/obj/mecha/proc/weld_strike(datum/act/op/A) as num
 	dynattackby(A.held, A.actor)
 	return OP_OK
 
 /// Patches 10 integrity: the frame first, then the hull, then the armour plates.
-/obj/mecha/proc/weld_repair(datum/act/op/A)
+/obj/mecha/proc/weld_repair(datum/act/op/A) as num
 	var/mob/actor = A.actor
 	var/datum/mech_body_plan/plan = mech_body_plan()
 	var/obj/item/mecha_parts/component/hull/HC = plan.part(src, MECH_HULL)
@@ -215,7 +215,7 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 	return OP_OK
 
 /// Nanopaste repairs every damaged component once the securing bolts are undone.
-/obj/mecha/proc/paste_repair(datum/act/op/A)
+/obj/mecha/proc/paste_repair(datum/act/op/A) as num
 	var/mob/actor = A.actor
 	var/obj/item/stack/nanopaste/held = A.held
 	var/datum/mech_body_plan/plan = mech_body_plan()
@@ -236,7 +236,7 @@ MSG_DEF_SELF(mecha/fix_wiring, "You replace the fused wires.")
 
 /// The pilot recalibrates the coordination system (control damage) from the cockpit. Recalibration takes 10 seconds and fails if the mech moves
 /// meanwhile (recalibration_done()).
-/obj/mecha/proc/start_recalibration(datum/act/op/A)
+/obj/mecha/proc/start_recalibration(datum/act/op/A) as num
 	occupant_message("Recalibrating coordination system.")
 	mecha_log_message("Recalibration of coordination system started.")
 	after(src, 10 SECONDS, PROC_REF(recalibration_done), with = list(loc))

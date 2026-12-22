@@ -29,7 +29,7 @@
 CAPABILITIES(/datum/nifsoft/commlink)
 	op("open", topic("open"), then(PROC_REF(topic_open)))
 
-/datum/nifsoft/commlink/proc/topic_open(datum/act/op/A)
+/datum/nifsoft/commlink/proc/topic_open(datum/act/op/A) as num
 	activate()
 	return TRUE
 
@@ -46,19 +46,19 @@ CAPABILITIES(/obj/item/communicator/commlink)
 	ref_one(nameof(nifsoft), /datum/nifsoft/commlink)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The commlink belongs to the NIF it is made in.
-/obj/item/communicator/commlink/proc/join_nif(soft)
+/obj/item/communicator/commlink/proc/join_nif(soft) as null
 	rel_set(src, nameof(nif), loc)
 
 // The NIF creates and owns its commlink (in its contents, deleted with it); the commlink's `nif`
 // is a plain back relation.
 
-/obj/item/communicator/commlink/register_device(new_name)
+/obj/item/communicator/commlink/register_device(new_name as text)
 	set_owner(new_name)
 	name = "[owner]'s [initial(name)]"
 	nif.save_data["commlink_name"] = owner
 
 //So that only the owner's chat is relayed to others.
-/obj/item/communicator/commlink/hear_talk(mob/living/M, list/message_pieces, verb)
+/obj/item/communicator/commlink/hear_talk(mob/living/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(M != nif.human)
 		return
 
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/communicator/commlink)
 			mob.show_message(rendered, 2)
 
 //Not supported by the internal one
-/obj/item/communicator/commlink/show_message(msg, type, alt, alt_type, chat_type)
+/obj/item/communicator/commlink/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	return
 
 //The silent treatment
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/item/communicator/commlink)
 		nif.notify("New commlink call from [who]. (<a href='byond://?src=[REF(nifsoft())];open=1'>Open</a>)")
 
 //Similar reason
-/obj/item/communicator/commlink/request_im(atom/candidate, origin_address, text)
+/obj/item/communicator/commlink/request_im(atom/candidate, origin_address as text, text as text)
 	var/who = null
 	if(isobserver(candidate))
 		var/mob/observer/dead/ghost = candidate

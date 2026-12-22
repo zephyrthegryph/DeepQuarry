@@ -32,12 +32,12 @@
 // ---------------------------------------------------------------- keys and sources
 
 /// The store key for verb `verb_path` shown as `name`/`desc` (use VERB_NAMED()).
-/proc/verb_named_key(verb_path, name, desc)
+/proc/verb_named_key(verb_path, name as text, desc /*: text */) as text
 	return "[verb_path]\n[replacetext("[name]", "\n", " ")]\n[replacetext("[desc]", "\n", " ")]"
 
 /// The shared source datum named `id` (VERB_SOURCE_*), for grants nothing else owns.
-/proc/verb_source(id) as /datum/verb_source
-	var/static/list/sources = list()
+/proc/verb_source(id as text) as /datum/verb_source
+	var/static/list/sources /*: list(text = /datum/verb_source) */ = list()
 	var/datum/verb_source/S = sources[id]
 	if(!S)
 		S = new /datum/verb_source(id)
@@ -45,9 +45,9 @@
 	return S
 
 /datum/verb_source
-	var/id
+	var/id //: num|text|null
 
-/datum/verb_source/New(id)
+/datum/verb_source/New(id /*: num|text|null */)
 	..()
 	src.id = id
 
@@ -70,7 +70,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 
 /// The datum grants on `target` are stored on: a client's holder, or `target` itself.
 /// `create`: make a client's holder when it has none (grants); FALSE for reads and revokes.
-/proc/verb_grant_target(target, create = TRUE as num)
+/proc/verb_grant_target(target /*: /datum */, create = TRUE as num) as /datum
 	if(!istype(target, /client))
 		return target
 	var/client/C = target
@@ -81,7 +81,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 // ---------------------------------------------------------------- queries
 
 /// What `E` (an atom or a /datum/client_verbs) edits: the atom or the client.
-/proc/verb_store_owner(datum/E)
+/proc/verb_store_owner(datum/E) as /datum
 	if(isatom(E))
 		return E
 	if(istype(E, /datum/client_verbs))
@@ -90,8 +90,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	return null
 
 /// The type that declares `verb_path` as a /type/verb/, or FALSE (a /proc/ path, or none).
-/proc/verb_static_owner(verb_path)
-	var/static/list/owner_of = list()
+/proc/verb_static_owner(verb_path /*: /proc|text */) /*returns: path|num|null*/
+	var/static/list/owner_of /*: list(/proc|text = path|num|null) */ = list()
 	var/owner_type = owner_of[verb_path]
 	if(isnull(owner_type))
 		var/text = "[verb_path]"
@@ -103,15 +103,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	return owner_type
 
 /// What the live activations say about verb `key` on `E`: -1 when one hides it (a hide beats a grant), 1 when one grants it, 0 when none does.
-/proc/verb_activations_want(datum/E, key)
+/proc/verb_activations_want(datum/E, key) as num
 	var/granted = FALSE
 	for(var/list/pool in list(E.rx?.activations, E.rx?.sourced))
 		for(var/datum/activation/A as anything in pool)
 			if(A.dead)
 				continue
 			for(var/datum/centry/C as anything in activation_plan(A.def))
-				var/datum/entry/entry = C.item
-				if(!istype(entry) || entry.kind != ENTRY_VERB || verb_entry_key(entry) != key || verb_entry_target(A, entry) != E)
+				var/datum/table_item = C.item
+				if(!istype(table_item, /datum/entry))
+					continue
+				var/datum/entry/entry = table_item
+				if(entry.kind != ENTRY_VERB || verb_entry_key(entry) != key || verb_entry_target(A, entry) != E)
 					continue
 				if(entry.args["hidden"])
 					return -1
@@ -119,7 +122,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	return granted ? 1 : 0
 
 /// The store's rule for key `key` on `owner` (an atom or client), store entries on `E`.
-/proc/verb_store_wants(datum/E, owner, key)
+/proc/verb_store_wants(datum/E, owner /*: /datum */, key /*: text */) as num
 	var/active = verb_activations_want(E, key)
 	if(active < 0)
 		return FALSE
@@ -155,7 +158,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	return FALSE
 
 /// TRUE when verb `key` (a path, or a VERB_NAMED key) is on `target` (an atom or client) now.
-/proc/has_verb(target, key)
+/proc/has_verb(target, key) as num
 	if(!target)
 		return FALSE
 	if(!istext(key))
@@ -169,17 +172,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 
 /// Re-applies the rule for `keys` (a key or a list) on `target`. Call after changing what a
 /// DECLARE_VERB_IF var or a type's circumstances say; grants and hides call it themselves.
-/proc/verb_store_refresh(target, keys)
+/proc/verb_store_refresh(target /*: /atom */, keys) as null
 	var/datum/E = verb_grant_target(target)
 	verb_store_sync(E, islist(keys) ? keys : list(keys))
 
 /// Brings `keys` on `E`'s owner in line with verb_store_wants().
-/proc/verb_store_sync(datum/E, list/keys)
+/proc/verb_store_sync(datum/E, list/keys /*: list(text) */) as null
 	var/owner = verb_store_owner(E)
 	if(!owner)
 		return
-	var/list/add
-	var/list/remove
+	var/list/add /*: list(text) */
+	var/list/remove /*: list(text) */
 	for(var/key in keys)
 		var/wants = verb_store_wants(E, owner, key)
 		if(wants == verb_store_present(E, owner, key))
@@ -191,7 +194,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 	if(add || remove)
 		verb_store_write(E, owner, add, remove)
 
-/proc/verb_store_present(datum/E, owner, key)
+/proc/verb_store_present(datum/E, owner /*: /datum */, key /*: text */) as num
 	if(!istext(key))
 		var/atom/A = owner
 		return key in A.verbs
@@ -201,13 +204,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 /// Whether a verb shows in the stat panel: only a verb with a text category has a tab. `procpath.hidden`
 /// reads as null at runtime (it is never set on the compiled verb), so `set hidden` alone cannot keep a verb
 /// off the panel: a hidden verb must carry no `set category` (a test holds the known ones to that).
-/proc/verb_panel_listed(verb_path)
+/proc/verb_panel_listed(verb_path /*: /proc */) as num
 	var/procpath/P = verb_path
 	return P && istext(P.category)
 
 /// The one place a verbs list changes. `add`/`remove`: keys (paths or VERB_NAMED keys).
 /// Tells the client's stat panel when there is one to tell.
-/proc/verb_store_write(datum/E, owner, list/add, list/remove)
+/proc/verb_store_write(datum/E, owner /*: /datum */, list/add /*: list(text) */, list/remove /*: list(text) */) as null
 	var/atom/A = owner // or a client: both have `verbs`
 	var/client/C
 	if(ismob(owner))
@@ -215,8 +218,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 		C = M.client
 	else if(istype(owner, /client))
 		C = owner
-	var/list/panel_add
-	var/list/panel_remove
+	var/list/panel_add /*: list(list(text)) */
+	var/list/panel_remove /*: list(list(text)) */
 	for(var/key in remove)
 		var/procpath/P
 		if(!istext(key))
@@ -228,7 +231,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 			if(!P)
 				continue
 			A.verbs -= P
-			rec.named_verbs -= key
+			if(rec.named_verbs)
+				rec.named_verbs -= key
 			if(!length(rec.named_verbs))
 				rec.named_verbs = null
 		if(C)
@@ -239,7 +243,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 			P = key
 			A.verbs += key
 		else
-			var/list/parts = splittext(key, "\n")
+			var/list/parts /*: list(text) */ = splittext(key, "\n")
 			var/verb_path = text2type(parts[1])
 			if(!verb_path)
 				stack_trace("verb store: bad named verb key [key]")
@@ -255,7 +259,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 // ---------------------------------------------------------------- login
 
 /// Login: the type's login verbs (type_verb(..., login = TRUE) in type_verbs()).
-/proc/verb_store_login(mob/M)
+/proc/verb_store_login(mob/M) as null
 	verb_entries_login(M)
 	if(type_derive_flags(M) & TYPE_DERIVES_TYPE_VERBS)
 		var/list/login = type_verbs_login(M)
@@ -263,7 +267,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/verb_source)
 			verb_store_sync(M, login)
 
 
-/client/proc/present_verb_changes(list/add, list/remove)
+/client/proc/present_verb_changes(list/add, list/remove) as null
 	return
 
 CAPABILITIES(/datum/client_verbs)

@@ -11,7 +11,7 @@
 			medigun = null
 			medigun_base_unit().replace_icon()
 
-/obj/item/bork_medigun/linked/forceMove(atom/destination, direction, movetime) //Forcemove override, ugh
+/obj/item/bork_medigun/linked/forceMove(atom/destination, direction as num, movetime as num) //Forcemove override, ugh
 	if(destination == medigun_base_unit() || destination == medigun_base_unit().loc || isturf(destination))
 		. = doMove(destination, 0, 0)
 		if(isturf(destination))
@@ -19,10 +19,10 @@
 				if(istype(A,/obj/structure/closet ))
 					break
 
-/obj/item/bork_medigun/linked/proc/check_charge(charge_amt)
+/obj/item/bork_medigun/linked/proc/check_charge(charge_amt as num) as num
 	return (medigun_base_unit().bcell && medigun_base_unit().bcell.check_charge(charge_amt))
 
-/obj/item/bork_medigun/linked/proc/checked_use(charge_amt)
+/obj/item/bork_medigun/linked/proc/checked_use(charge_amt as num) as num
 	return (medigun_base_unit().bcell && medigun_base_unit().bcell.checked_use(charge_amt))
 
 CAPABILITIES(/obj/item/bork_medigun/linked)
@@ -32,14 +32,14 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	ref_one(nameof(medigun_base_unit), /obj/item/medigun_backpack)
 
 /// Preserve the linked device's existing two-hand update and cancellation state.
-/obj/item/bork_medigun/linked/proc/healing_cancelled(datum/act/op/A)
+/obj/item/bork_medigun/linked/proc/healing_cancelled(datum/act/op/A) as num
 	if(medigun_base_unit().is_twohanded())
 		update_twohanding()
 	if(busy)
 		busy = MEDIGUN_CANCELLED
 	return OP_OK
 
-/obj/item/bork_medigun/linked/proc/should_stop(mob/living/target, mob/living/user, active_hand)
+/obj/item/bork_medigun/linked/proc/should_stop(mob/living/target, mob/living/user, active_hand /*: /obj/item */) as num
 	if(!target || !user || (!active_hand && medigun_base_unit().is_twohanded()) || !istype(target) || !istype(user) || busy < MEDIGUN_BUSY)
 		return TRUE
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 		to_chat(user, span_warning("Target is not organic."))
 		return TRUE
 
-	if(!(target in range(beam_range, user)) || (!(target in view(10, user)) && !(medigun_base_unit().smodule.get_rating() >= 5)))
+	if(!(target in exterior_range(beam_range, user)) || (!exterior_in_view(target, user, 10) && !(medigun_base_unit().smodule.get_rating() >= 5)))
 		to_chat(user, span_warning("You are too far away from \the [target] to heal them, Or they are not in view. Get closer."))
 		return TRUE
 
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 
 	return FALSE
 
-/obj/item/bork_medigun/linked/afterattack(atom/target, mob/user, proximity_flag)
+/obj/item/bork_medigun/linked/afterattack(atom/target, mob/user, proximity_flag as num)
 	// Things that invalidate the scan immediately.
 	if(isturf(target))
 		for(var/atom/A as anything in target) // If we can't scan the turf, see if we can scan anything on it, to help with aiming.
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	if(!check_charge(5))
 		to_chat(user, span_warning("\The [src] doesn't have enough charge left to do that."))
 		return
-	if(get_dist(target, user) > beam_range)
+	if(exterior_dist(target, user) > beam_range)
 		to_chat(user, span_warning("You are too far away from \the [target] to affect it. Get closer."))
 		return
 
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	if(target == user)
 		to_chat(user, span_warning("Cant heal yourself."))
 		return
-	if(!(target in range(beam_range, user)) || (!(target in view(10, user)) && !medigun_base_unit().smodule))
+	if(!(target in exterior_range(beam_range, user)) || (!exterior_in_view(target, user, 10) && !medigun_base_unit().smodule))
 		to_chat(user, span_warning("You are too far away from \the [target] to heal them, Or they are not in view. Get closer."))
 		return
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	var/mycolor = "#037ffc"
 	var/datum/beam/scan_beam = user.Beam(target, icon = 'icons/obj/borkmedigun.dmi', icon_state = myicon, time = 6000)
 	var/filter = filter(type = "outline", size = 1, color = mycolor)
-	var/list/box_segments = list()
+	var/list/box_segments /*: list(/image|null) */ = list()
 	play_sfx(src, SFX_WEAPONS_WAVE, volume = 50)
 	var/mob/living/carbon/human/H = target
 	to_chat(user, span_notice("Locking on to [H]"))
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 	if(user.client) // If for some reason they logged out mid-scan the box will be gone anyways.
 		delete_box(box_segments, user.client)
 
-/obj/item/bork_medigun/linked/proc/process_medigun(mob/living/carbon/human/H, mob/user, filter, ishealing = FALSE)
+/obj/item/bork_medigun/linked/proc/process_medigun(mob/living/carbon/human/H, mob/user, filter /*: /dm_filter */, ishealing = FALSE as num) as null
 	if(should_stop(H, user, user.get_active_hand()))
 		return
 
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 
 /// One beam cycle, decided by automated triage: every tag mended is one the patient's
 /// treatment demand asks for.
-/obj/item/bork_medigun/linked/proc/process_medigun_timed_done(datum/act/op/A)
+/obj/item/bork_medigun/linked/proc/process_medigun_timed_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/mob/user = A.actor
 	var/filter = A.arg("filter")
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/bork_medigun/linked)
 		process_medigun(H, user, filter)
 		return OP_OK
 	var/lastier = medigun_base_unit().slaser.get_rating()
-	var/list/demand = H.treatment_demand(/datum/diagnostic_profile/automation)
+	var/list/demand /*: list(text = null|text) */ = H.treatment_demand(/datum/diagnostic_profile/automation)
 	if(lastier >= 2)
 		if(checked_use(5))
 			H.apply_body_effect(/datum/body_effect/medbeameffect, 2 SECONDS)

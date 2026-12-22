@@ -1,4 +1,4 @@
-/proc/topic_link(datum/D, arglist, content)
+/proc/topic_link(datum/D, arglist /*: text|list(text = num|text) */, content /*: text */) as text
 	if(istype(arglist,/list))
 		arglist = list2params(arglist)
 	return "<a href='byond://?src=[REF(D)];[arglist]'>[content]</a>"
@@ -11,5 +11,5 @@
 // Second one is for all the params that will be sent. Uses an assoc list (e.g. "value" = "5").
 // Note that object refs will be converted to text, as if \ref[thing] was done. To get the ref back on Topic() side, you will need to use locate().
 // Third one is the text that will be clickable.
-/proc/href(href_src, list/href_params, href_text)
+/proc/href(href_src /*: /datum/managed_browser/feedback_viewer */, list/href_params /*: list(text = num) */, href_text as text) as text
 	return "<a href='byond://?src=[REF(href_src)];[list2params(href_params)]'>[href_text]</a>"

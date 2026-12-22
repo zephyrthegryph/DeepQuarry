@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_panacea
 
 //Heals the things that the other regenerative abilities don't.
-/mob/proc/changeling_panacea()
+/mob/proc/changeling_panacea() as num
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,UNCONSCIOUS)
 	if(!changeling)
@@ -38,7 +38,7 @@
 	return 1
 
 /// One of panacea's ten antitoxin pulses, a second apart; the germs go after the last.
-/mob/proc/changeling_panacea_pulse(heal_amount, left)
+/mob/proc/changeling_panacea_pulse(heal_amount as num, left as num) as null
 	var/mob/living/carbon/human/C = src
 	C.mend(TREAT_ANTITOXIN, heal_amount)
 	if(left > 1)

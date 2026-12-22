@@ -5,7 +5,7 @@
 	category = /datum/uplink_category/telecrystals
 	blacklisted = 1
 
-/datum/uplink_item/item/telecrystal/get_goods(obj/item/uplink/U, location, mob/M)
+/datum/uplink_item/item/telecrystal/get_goods(obj/item/uplink/U, location /*: /atom */, mob/M)
 	return new /obj/item/stack/telecrystal(location, cost(U, M.mind.tcrystals))
 
 /datum/uplink_item/item/telecrystal/one

@@ -43,7 +43,7 @@
 		if(prob(25))
 			L.injure(INJURY_PAIN, leech, source = src)
 
-/mob/living/simple_mob/humanoid/cultist/magus/rift/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/cultist/magus/rift/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -53,20 +53,20 @@
 		if(I_GRAB) // Micro-singulo
 			launch_microsingularity(A)
 
-/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/launch_microsingularity(atom/target) as null
 	new /mob/living/simple_mob/vore/demonAI (src.loc)
 
-/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/electric_defense(atom/target)
+/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/electric_defense(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/energy/fireball(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/humanoid/cultist/magus/rift/proc/launch_rockets(atom/target) as num
 	if(!target)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(1, target)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(1, target)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)

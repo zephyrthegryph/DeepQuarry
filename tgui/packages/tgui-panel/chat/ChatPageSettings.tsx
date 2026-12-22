@@ -4,6 +4,8 @@
  * @license MIT
  */
 
+import { useAtomValue } from 'jotai';
+import { staffFiltersAtom } from '../game/atoms';
 import {
   Button,
   Collapsible,
@@ -17,6 +19,7 @@ import { MESSAGE_TYPES } from './constants';
 import { useChatPages } from './use-chat-pages';
 
 export const ChatPageSettings = (props) => {
+  const staff = useAtomValue(staffFiltersAtom);
   const {
     page,
     moveChatLeft,
@@ -92,19 +95,21 @@ export const ChatPageSettings = (props) => {
             {typeDef.name}
           </Button.Checkbox>
         ))}
-        <Collapsible mt={1} color="transparent" title="Admin stuff">
-          {MESSAGE_TYPES.filter(
-            (typeDef) => !typeDef.important && typeDef.admin,
-          ).map((typeDef) => (
-            <Button.Checkbox
-              key={typeDef.type}
-              checked={page.acceptedTypes[typeDef.type]}
-              onClick={() => toggleAcceptedType(typeDef.type)}
-            >
-              {typeDef.name}
-            </Button.Checkbox>
-          ))}
-        </Collapsible>
+        {staff && (
+          <Collapsible mt={1} color="transparent" title="Staff messages">
+            {MESSAGE_TYPES.filter(
+              (typeDef) => !typeDef.important && typeDef.admin,
+            ).map((typeDef) => (
+              <Button.Checkbox
+                key={typeDef.type}
+                checked={page.acceptedTypes[typeDef.type]}
+                onClick={() => toggleAcceptedType(typeDef.type)}
+              >
+                {typeDef.name}
+              </Button.Checkbox>
+            ))}
+          </Collapsible>
+        )}
       </Section>
     </Section>
   );

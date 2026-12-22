@@ -4,5 +4,5 @@
 //   events_*()                            reads (code/contracts/accessors/accessors.dm)
 
 /// The round end report of the events that ran is wanted.
-/datum/system/events/proc/request_round_end_report()
+/datum/system/events/proc/request_round_end_report() as null
 	report_at_round_end = TRUE

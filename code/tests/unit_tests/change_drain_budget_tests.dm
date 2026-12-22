@@ -15,11 +15,11 @@ CAPABILITIES(/obj/drainb_node)
 	on_change(nameof(armed), ANY, then(PROC_REF(armed_changed)))
 	on_notice(/datum/notice/lanea_boomed, then(PROC_REF(heard_boom)))
 
-/obj/drainb_node/proc/armed_changed(datum/act/A)
+/obj/drainb_node/proc/armed_changed(datum/act/A) as null
 	heard++
 	GLOB.drainb_order += serial
 
-/obj/drainb_node/proc/heard_boom(datum/act/A)
+/obj/drainb_node/proc/heard_boom(datum/act/A) as null
 	heard++
 	GLOB.drainb_order += serial
 
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/drainb_node)
 	abstract_type = /datum/unit_test/change_drain_budget
 
 /// Allocates `count` nodes numbered in order.
-/datum/unit_test/change_drain_budget/proc/make_nodes(count)
+/datum/unit_test/change_drain_budget/proc/make_nodes(count as num) as /list
 	var/list/nodes = list()
 	for(var/i in 1 to count)
 		var/obj/drainb_node/N = allocate(/obj/drainb_node)
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/drainb_node)
 	return nodes
 
 /// The serials of the holders marked now, in the order the drain takes them.
-/datum/unit_test/change_drain_budget/proc/pending_order()
+/datum/unit_test/change_drain_budget/proc/pending_order() as /list
 	var/list/order = list()
 	for(var/handle in GLOB.hook_change_pending)
 		var/obj/drainb_node/N = handle_get(handle)
@@ -81,6 +81,22 @@ CAPABILITIES(/obj/drainb_node)
 				ran++
 		var/want = (serial == again.serial) ? 2 : 1
 		TEST_ASSERT_EQUAL(ran, want, "node [serial] delivered [want] time(s): [json_encode(GLOB.drainb_order)]")
+
+/datum/unit_test/change_drain_budget/mixed_backlog_makes_progress/Run()
+	var/obj/e3_bomb/B = allocate(/obj/e3_bomb)
+	var/list/nodes = make_nodes(8)
+	stat_drain_marked()
+	stat_mark(B, stat_def_of(STAT_E3_BOOM))
+	for(var/obj/drainb_node/N as anything in nodes)
+		N.set_armed(TRUE)
+	test_budget(LANE_SIMULATION, 4 * TEST_EVAL_COST)
+	stat_tick_begin()
+	stat_drain_point()
+	test_budget(LANE_SIMULATION, null)
+	TEST_ASSERT_EQUAL(stat_marked_count(), 0, "the waiting stat settled despite the hook backlog")
+	TEST_ASSERT(length(GLOB.drainb_order) > 0 && length(GLOB.drainb_order) <= 3, "hooks made progress inside the shared budget")
+	hooks_drain_changes()
+	TEST_ASSERT_EQUAL(length(GLOB.drainb_order), 8, "the carried hooks finished exactly once")
 
 /datum/unit_test/change_drain_budget/kernel_drain_point_resumes_the_carried_hooks/Run()
 	var/list/nodes = make_nodes(8)
@@ -137,7 +153,7 @@ CAPABILITIES(/obj/drainb_node)
 
 /// Milliseconds the `drains` drain points take while the lane's budget is already spent and `count` holders are marked: a drain that cannot run
 /// anything must cost what it carries, not what is marked.
-/datum/unit_test/change_drain_budget/proc/spent_drain_ms(count, drains)
+/datum/unit_test/change_drain_budget/proc/spent_drain_ms(count as num, drains as num) as num
 	var/list/nodes = make_nodes(count)
 	for(var/obj/drainb_node/N as anything in nodes)
 		N.set_armed(TRUE)
@@ -158,7 +174,7 @@ CAPABILITIES(/obj/drainb_node)
 	TEST_ASSERT(big < small * 3 + 5, "a spent drain over 4000 marked holders took [round(big, 0.01)] ms against [round(small, 0.01)] ms over 200: its cost follows the backlog")
 
 /// Milliseconds `ticks` ticks of drain points take while `count` holders are marked and each tick's budget lets a few hooks run.
-/datum/unit_test/change_drain_budget/proc/progress_drain_ms(count, ticks)
+/datum/unit_test/change_drain_budget/proc/progress_drain_ms(count as num, ticks as num) as num
 	var/list/nodes = make_nodes(count)
 	for(var/obj/drainb_node/N as anything in nodes)
 		N.set_armed(TRUE)

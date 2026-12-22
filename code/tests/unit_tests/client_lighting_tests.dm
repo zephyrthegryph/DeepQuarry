@@ -36,7 +36,7 @@
 	TEST_ASSERT(!(S in lighting_smooth_lights()), "and it is in no chunk")
 
 /// The alpha of a GetPixel() colour.
-/proc/client_lighting_test_alpha(color)
+/proc/client_lighting_test_alpha(color as text) as num
 	return length(color) >= 9 ? text2num(copytext(color, 8, 10), 16) : 255
 
 /// A light's reach stops at a wall: an opaque blocker east of the light keeps the floor behind it dark, and the reach is
@@ -115,7 +115,7 @@
 	SSlighting.light_step(0, TRUE)
 
 /// Marks every client lighting counter a test may move, so teardown restores them.
-/datum/unit_test/proc/client_glow_counters_restore()
+/datum/unit_test/proc/client_glow_counters_restore() as null
 	for(var/counter in list(nameof(GLOB.client_glow_trace_lines), nameof(GLOB.client_glow_flushes), nameof(GLOB.client_glow_flush_changes), nameof(GLOB.client_glow_reconsiders), nameof(GLOB.client_glow_reach_builds), nameof(GLOB.client_flat_light_refreshes), nameof(GLOB.client_flat_light_recolours), nameof(GLOB.client_flat_light_makes)))
 		set_global(counter, GLOB.get_var_by_name(counter))
 
@@ -364,12 +364,12 @@
 		TEST_ASSERT(S.render_source != H.render_target, "the client screen object [S.type] holds no copy of the character")
 
 /// A colour as BYOND stores it (a matrix may come back as text), for comparing two.
-/datum/unit_test/proc/client_flat_light_test_colour(color)
+/datum/unit_test/proc/client_flat_light_test_colour(color /*: text|list(num) */) as text
 	var/image/probe = new
 	probe.color = color
 	return islist(probe.color) ? json_encode(probe.color) : "[probe.color]"
 
-/datum/unit_test/proc/client_flat_light_self_check(mob/living/carbon/human/H, when)
+/datum/unit_test/proc/client_flat_light_self_check(mob/living/carbon/human/H, when as text) as null
 	TEST_ASSERT(H.plane < PLANE_LIGHTING, "[when]: the character is drawn under the lighting plane (plane [H.plane])")
 	TEST_ASSERT_NOTEQUAL(H.blend_mode, BLEND_ADD, "[when]: the character itself is not additive")
 	var/want = client_flat_light_test_colour(H.flat_light.color)
@@ -759,7 +759,7 @@
 
 /// The reach key of a light on `S` whose sight is `seen`, built in DM from each turf's directional_opacity ("margin|dx,dy,...|blocked dx,dy,..."): the oracle the Rust sight
 /// layer's keys (sight_view_keyed()) are held to.
-/proc/test_glow_shape_key(turf/S, margin, list/seen)
+/proc/test_glow_shape_key(turf/S, margin as num, list/seen) as text
 	var/list/offsets = list()
 	var/list/blocked = list()
 	for(var/turf/T as anything in seen)
@@ -801,9 +801,13 @@
 	if(SSskybox.starlight_value() <= 0)
 		return
 	outside = outside.ChangeTurf(/turf/space)
+	var/mutable_appearance/sky = CACHED_FAST(client_glow_white_tiles, "[PLANE_CLIENT_SPREAD]")
+	var/area/region = outside.loc
+	var/spreads = (sky in outside.underlays) || (sky in region.overlays)
 	var/exposed = (white in edge_tile.underlays)
 	var/leaked = (white in corner_tile.underlays)
 	outside.ChangeTurf(old_path)
-	TEST_ASSERT(exposed, "The exposed face needs the ambient lighting mask")
+	TEST_ASSERT(spreads, "Visible vacuum feeds the same spread plane as a lamp")
+	TEST_ASSERT(!exposed, "An adjacent wall must not bypass the visibility cut with a fullbright mask")
 	TEST_ASSERT(!leaked, "Diagonal exposure cannot light an interior tile")
 	TEST_ASSERT(!(white in edge_tile.underlays), "Sealing a breach removes its ambient lighting mask")

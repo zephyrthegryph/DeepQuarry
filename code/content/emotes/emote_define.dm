@@ -4,7 +4,7 @@
 //   gender-appropriate version of the same.
 // - Impaired messages do not do any substitutions.
 
-/proc/get_emote_by_key(key)
+/proc/get_emote_by_key(key as text) as /datum/decl/emote
 	if(!LAZYLEN(GLOB.emotes_by_key))
 		var/list/emotes = GLOB.decls_repository.get_decls_of_type(/datum/decl/emote)
 		for(var/emote_type in emotes)
@@ -47,7 +47,7 @@
 
 	var/sound_vary = FALSE as num
 
-/datum/decl/emote/proc/get_emote_message_1p(atom/user, atom/target, extra_params)
+/datum/decl/emote/proc/get_emote_message_1p(atom/user, atom/target, extra_params as text) as text
 	if(target)
 		if(emote_message_synthetic_1p_target && check_synthetic(user))
 			return emote_message_synthetic_1p_target
@@ -56,7 +56,7 @@
 		return emote_message_synthetic_1p
 	return emote_message_1p
 
-/datum/decl/emote/proc/get_emote_message_3p(atom/user, atom/target, extra_params)
+/datum/decl/emote/proc/get_emote_message_3p(atom/user, atom/target, extra_params as text) as text
 	if(target)
 		if(emote_message_synthetic_3p_target && check_synthetic(user))
 			return emote_message_synthetic_3p_target
@@ -65,7 +65,7 @@
 		return emote_message_synthetic_3p
 	return emote_message_3p
 
-/datum/decl/emote/proc/get_emote_sound(atom/user)
+/datum/decl/emote/proc/get_emote_sound(atom/user) as /list /*returns: list(text = text|num|/file|list(/file))*/
 	if(check_synthetic(user) && emote_sound_synthetic)
 		return list(
 			"sound" = emote_sound_synthetic,
@@ -77,7 +77,7 @@
 			"vol" =   emote_volume
 		)
 
-/datum/decl/emote/proc/do_emote(atom/user, extra_params)
+/datum/decl/emote/proc/do_emote(atom/user, extra_params as text) as num
 	var/name_to_use = user
 	if(ismob(user))
 		var/mob/M = user
@@ -99,12 +99,12 @@
 	if(can_target() && extra_params)
 		var/target_dist
 		extra_params = trim(lowertext(extra_params))
-		for(var/atom/thing in view((isnull(check_range) ? world.view : check_range), user))
+		for(var/atom/thing in exterior_seen((isnull(check_range) ? world.view : check_range), user))
 
 			if(!isturf(thing.loc))
 				continue
 
-			var/new_target_dist = get_dist(thing, user)
+			var/new_target_dist = exterior_dist(thing, user)
 			if(!isnull(target_dist) && target_dist > new_target_dist)
 				continue
 
@@ -155,31 +155,32 @@
 	do_extra(user, target)
 	do_sound(user)
 
-/datum/decl/emote/proc/replace_target_tokens(msg, atom/target)
+// Exact replacement keeps the all-caps tokens from uppercasing names and pronouns.
+/datum/decl/emote/proc/replace_target_tokens(msg as text, atom/target) as text
 	. = msg
 	if(istype(target))
-		. = replacetext(., "TARGET_THEM",  target.p_them())
-		. = replacetext(., "TARGET_THEIR", target.p_their())
-		. = replacetext(., "TARGET_SELF",  target.p_themselves())
-		. = replacetext(., "TARGET",       span_bold("\the [target]"))
+		. = replacetextEx(., "TARGET_THEM",  target.p_them())
+		. = replacetextEx(., "TARGET_THEIR", target.p_their())
+		. = replacetextEx(., "TARGET_SELF",  target.p_themselves())
+		. = replacetextEx(., "TARGET",       span_bold("\the [target]"))
 
-/datum/decl/emote/proc/replace_user_tokens(msg, atom/user)
+/datum/decl/emote/proc/replace_user_tokens(msg as text, atom/user) as text
 	. = msg
 	if(istype(user))
-		. = replacetext(., "USER_THEM",  user.p_them())
-		. = replacetext(., "USER_THEIR", user.p_their())
-		. = replacetext(., "USER_SELF",  user.p_themselves())
-		. = replacetext(., "USER",       span_bold("\the [user]"))
+		. = replacetextEx(., "USER_THEM",  user.p_them())
+		. = replacetextEx(., "USER_THEIR", user.p_their())
+		. = replacetextEx(., "USER_SELF",  user.p_themselves())
+		. = replacetextEx(., "USER",       span_bold("\the [user]"))
 
-/datum/decl/emote/proc/get_radio_message(atom/user)
+/datum/decl/emote/proc/get_radio_message(atom/user) as text
 	if(emote_message_radio_synthetic && check_synthetic(user))
 		return emote_message_radio_synthetic
 	return emote_message_radio
 
-/datum/decl/emote/proc/do_extra(atom/user, atom/target)
+/datum/decl/emote/proc/do_extra(atom/user, atom/target) as null
 	return
 
-/datum/decl/emote/proc/do_sound(atom/user)
+/datum/decl/emote/proc/do_sound(atom/user) as null
 	var/list/use_sound = get_emote_sound(user)
 	if(!islist(use_sound) || length(use_sound) < 2)
 		return
@@ -201,16 +202,16 @@
 		else
 			playsound(user.loc, sound_to_play, use_sound["vol"], sound_vary, extrarange = use_sound["exr"], frequency = null, volume_channel = use_sound["volchannel"] || VOLUME_CHANNEL_VOICE)
 
-/datum/decl/emote/proc/mob_can_use(mob/user)
+/datum/decl/emote/proc/mob_can_use(mob/user) as num
 	return istype(user) && user.stat != DEAD && (type in user.get_available_emotes())
 
-/datum/decl/emote/proc/can_target()
+/datum/decl/emote/proc/can_target() as text
 	return (emote_message_1p_target || emote_message_3p_target)
 
 /datum/decl/emote/dd_SortValue()
 	return key
 
-/datum/decl/emote/proc/check_synthetic(mob/living/user)
+/datum/decl/emote/proc/check_synthetic(mob/living/user) as num
 	. = istype(user) && HAS_SYNTHETIC_BIOLOGY(user)
 	if(!. && ishuman(user) && message_type == AUDIBLE_MESSAGE)
 		var/mob/living/carbon/human/H = user

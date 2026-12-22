@@ -8,11 +8,11 @@ SYSTEM_DEF(dbcore)
 
 	var/failed_connections = 0 as num
 
-	var/last_error
+	var/last_error //: text|null
 
 	var/max_concurrent_queries = 25 as num
 
-	var/connection  // Arbitrary handle returned from rust_g.
+	var/connection  /* Arbitrary handle returned from rust_g. */ //: num|text|null
 
 
 /datum/system/dbcore/initialize()
@@ -23,7 +23,7 @@ SYSTEM_DEF(dbcore)
 			log_sql("ERROR TRYING TO CLEAR erro_dialog: "+ErrorMsg())
 	return
 
-/datum/system/dbcore/stat_entry(msg)
+/datum/system/dbcore/stat_entry(msg as text)
 	msg = "Connected: [IsConnected() ? "yes" : "no"]"
 	return ..()
 
@@ -45,17 +45,17 @@ SYSTEM_DEF(dbcore)
 		Disconnect()
 
 //nu
-/datum/system/dbcore/can_vv_get(var_name)
+/datum/system/dbcore/can_vv_get(var_name as text)
 	if(var_name == NAMEOF(src, connection))
 		return FALSE
 	return ..()
 
-/datum/system/dbcore/vv_edit_var(var_name, var_value)
+/datum/system/dbcore/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == NAMEOF(src, connection))
 		return FALSE
 	return ..()
 
-/datum/system/dbcore/proc/Connect()
+/datum/system/dbcore/proc/Connect() as num
 	if(IsConnected())
 		return TRUE
 
@@ -99,7 +99,7 @@ SYSTEM_DEF(dbcore)
 		log_sql("Connect() failed | [last_error]")
 		++failed_connections
 
-/datum/system/dbcore/proc/CheckSchemaVersion()
+/datum/system/dbcore/proc/CheckSchemaVersion() as null
 	if(CONFIG_GET(flag/sql_enabled))
 		if(Connect())
 			log_world("Database connection established.")
@@ -108,18 +108,18 @@ SYSTEM_DEF(dbcore)
 	else
 		log_sql("Database is not enabled in configuration.")
 
-/datum/system/dbcore/proc/InitializeRound()
+/datum/system/dbcore/proc/InitializeRound() as null
 	if(!Connect())
 		return
 	// The round id is needed before anything else runs: a blocking write (boot only).
-	var/list/initialized = db_exec_now(
+	var/list/initialized /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */ = db_exec_now(
 		"INSERT INTO [format_table_name("round")] (initialize_datetime, server_ip, server_port) VALUES (Now(), INET_ATON(:internet_address), :port)",
 		list("internet_address" = world.internet_address || "0", "port" = "[world.port]")
 	)
 	GLOB.round_id = "[initialized?["last_insert_id"]]"
 
 /// Stamps the round's start time: a write on the I/O lane (io_job), so the ticker never waits.
-/datum/system/dbcore/proc/SetRoundStart()
+/datum/system/dbcore/proc/SetRoundStart() as null
 	if(!Connect())
 		return
 	sql_write(
@@ -128,7 +128,7 @@ SYSTEM_DEF(dbcore)
 	)
 
 /// Stamps the round's end: a write on the I/O lane (io_job), so declare_completion never waits.
-/datum/system/dbcore/proc/SetRoundEnd()
+/datum/system/dbcore/proc/SetRoundEnd() as null
 	if(!Connect())
 		return
 	sql_write(
@@ -136,25 +136,25 @@ SYSTEM_DEF(dbcore)
 		list("game_mode_result" = "extended", "station_name" = station_name(), "round_id" = GLOB.round_id) // FIXME: temporary solution as we only use extended so far
 	)
 
-/datum/system/dbcore/proc/Disconnect()
+/datum/system/dbcore/proc/Disconnect() as null
 	failed_connections = 0
 	if (connection)
 		rustg_sql_disconnect_pool(connection)
 	connection = null
 
-/datum/system/dbcore/proc/IsConnected()
+/datum/system/dbcore/proc/IsConnected() as num
 	if (!CONFIG_GET(flag/sql_enabled))
 		return FALSE
 	if (!connection)
 		return FALSE
 	return json_decode(rustg_sql_connected(connection))["status"] == "online"
 
-/datum/system/dbcore/proc/ErrorMsg()
+/datum/system/dbcore/proc/ErrorMsg() as text
 	if(!CONFIG_GET(flag/sql_enabled))
 		return "Database disabled by configuration"
 	return last_error
 
-/datum/system/dbcore/proc/ReportError(error)
+/datum/system/dbcore/proc/ReportError(error as text) as null
 	last_error = error
 
 /*
@@ -190,14 +190,14 @@ Arguments:
 mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 */
 /// Builds a mass insert's statement: list(sql, arguments), or null for no rows.
-/datum/system/dbcore/proc/mass_insert_sql(table, list/rows, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null)
+/datum/system/dbcore/proc/mass_insert_sql(table as text, list/rows /*: list(list(text = num|text|null)) */, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null) as /list /*returns: tuple(text, list(text = num|text|null))*/
 	if (!table || !rows || !istype(rows))
 		return null
 
 	// Prepare column list
 	var/list/columns = list()
 	var/list/has_question_mark = list()
-	for (var/list/row in rows)
+	for (var/list/row /*: list(text = null|num|text) */ in rows)
 		for (var/column in row)
 			columns[column] = "?"
 			has_question_mark[column] = TRUE
@@ -215,7 +215,7 @@ mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 
 	var/list/arguments = list()
 	var/has_row = FALSE
-	for (var/list/row in rows)
+	for (var/list/row /*: list(text = null|num|text) */ in rows)
 		if (has_row)
 			query_parts += ","
 		query_parts += "\n  ("
@@ -234,7 +234,7 @@ mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 		has_row = TRUE
 
 	if (duplicate_key == TRUE)
-		var/list/column_list = list()
+		var/list/column_list /*: list(text) */ = list()
 		for (var/column in columns)
 			column_list += "[column] = VALUES([column])"
 		query_parts += "\nON DUPLICATE KEY UPDATE [column_list.Join(", ")]"
@@ -245,7 +245,7 @@ mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 
 /// A mass insert (mass_insert_sql()) on the I/O lane: returns at once. `on_done` (optional) runs on E as
 /// on_done(result, error, context...) like any io_job() callback; without it a failure is logged.
-/datum/system/dbcore/proc/mass_insert_io(datum/E, table, list/rows, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null, on_done = null, ...)
+/datum/system/dbcore/proc/mass_insert_io(datum/E, table as text, list/rows /*: list(list(text = num|text|null)) */, duplicate_key = FALSE as num, ignore_errors = FALSE as num, special_columns = null, on_done = null, ...) as num
 	var/list/statement = mass_insert_sql(table, rows, duplicate_key, ignore_errors, special_columns)
 	if(!statement)
 		return 0
@@ -257,5 +257,5 @@ mass_insert_io() runs it on the I/O lane; on_done gets the outcome.
 	return io_job(arglist(call_args))
 
 /// Runs `query` on the connection and waits for the answer: the blocking call db_query_now() wraps. Returns rust_g's raw JSON.
-/datum/system/dbcore/proc/query_blocking(query, list/params)
+/datum/system/dbcore/proc/query_blocking(query as text, list/params /*: list(text = num|text|null) */) as text
 	return rustg_sql_query_blocking(connection, query, json_encode(params || list()))

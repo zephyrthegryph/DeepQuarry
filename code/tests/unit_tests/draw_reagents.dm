@@ -2,20 +2,20 @@
 // tray shows follows the state it writes through setters. No test calls update_icon() or changed(): the write is the redraw.
 
 /// The overlay (or underlay) appearances of `A`.
-/proc/dr_layers(atom/A, under = FALSE)
+/proc/dr_layers(atom/A, under = FALSE as num) as /list
 	. = list()
 	for(var/layer in (under ? A.underlays : A.overlays))
 		. += new /mutable_appearance(layer)
 
 /// The overlay (or underlay) of `A` that shows `state`, or null.
-/proc/dr_find(atom/A, state, under = FALSE)
+/proc/dr_find(atom/A, state as text, under = FALSE as num) as /mutable_appearance
 	for(var/mutable_appearance/MA as anything in dr_layers(A, under))
 		if(MA.icon_state == state)
 			return MA
 	return null
 
 /// The first seven characters of a colour, upper case: the hue without the alpha an appearance may drop.
-/proc/dr_hue(colour)
+/proc/dr_hue(colour as text) as text
 	return uppertext(copytext("[colour]", 1, 8))
 
 // ---- the holder tracks what a look shows ----

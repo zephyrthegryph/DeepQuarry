@@ -1,0 +1,18 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+"ad" = (/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+"ae" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+"af" = (/obj/structure/closet/secure_closet/medical1{dir = 2},/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+"ag" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+"ah" = (/obj/machinery/computer/operating{dir = 2},/turf/simulated/floor/tiled/hydro,/area/generated_station{name = "Isolation"})
+
+(1,1,1) = {"
+aaaaaaaaababaaaaaaaa
+aaacadaaaeadadadafaa
+aaadadaaadadadadadaa
+aaadadadadadagadadaa
+aaadadaaadadadadadaa
+aaafadaaaeadadadahaa
+aaaaaaaaababaaaaaaaa
+"}

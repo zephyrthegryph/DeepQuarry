@@ -34,7 +34,7 @@ impl<'a> ErrorWire<'a> {
 }
 #[derive(Serialize, Deserialize)]
 pub(super) struct FailurePayload<'a> {
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     pub(super) key: Cow<'a, [u8]>,
     pub(super) identity: Option<ProcedureIdentity>,
     #[serde(borrow)]

@@ -16,7 +16,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/claridyl/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/claridyl/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Its trauma repair is the treatment_tags profile; mending hurts.
 	if(M.injury_load(INJURY_CATEGORY_PHYSICAL))
 		M.injure(INJURY_PAIN, 1.5, source = src)
@@ -27,7 +27,7 @@
 		claridyl_side_effect(M, rand(1, 10))
 
 /// One of claridyl's rare side effects (B5: pick() used to evaluate all ten at once).
-/datum/reagent/claridyl/proc/claridyl_side_effect(mob/living/carbon/M, which)
+/datum/reagent/claridyl/proc/claridyl_side_effect(mob/living/carbon/M, which as num) as null
 	switch(which)
 		if(1)
 			M.custom_pain("You suddenly feel inexplicably angry!",30)

@@ -1,4 +1,4 @@
-/obj/item/sticky_pad/get_mechanics_info(list/additional_information)
+/obj/item/sticky_pad/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Sticky notes stuck to surfaces/objects persist for 50 rounds.") + additional_information)
 
 /obj/item/sticky_pad
@@ -11,8 +11,8 @@
 	w_class = ITEMSIZE_SMALL
 
 	var/papers = 50 as num
-	var/written_text
-	var/written_by
+	var/written_text as text|null
+	var/written_by as text|null
 	var/paper_type = /obj/item/paper/sticky //: path
 
 /// The look (the draw sweep: from its template).
@@ -21,7 +21,7 @@
 	look.state("[appearance_fill()][written_text ? "_writing" : ""]")
 
 /// The pad state for how many papers are left.
-/obj/item/sticky_pad/proc/appearance_fill()
+/obj/item/sticky_pad/proc/appearance_fill() as text
 	if(papers <= 15)
 		return "pad_empty"
 	if(papers <= 50)
@@ -32,23 +32,23 @@ MSG_DEF_SELF(sticky_pad/banned, span_warning("You are banned from leaving persis
 MSG_DEF_SELF(sticky_pad/full, span_warning("There is no room left on the pad."))
 
 /// Old attackby with a pen: the pad may be written on by someone not banned from graffiti while it has room.
-/obj/item/sticky_pad/proc/can_write(datum/act/op/A)
+/obj/item/sticky_pad/proc/can_write(datum/act/op/A) /*returns: path*/
 	return (!jobban_isbanned(A.actor, JOB_GRAFFITI)) ? null : MSG(sticky_pad/banned)
 
-/obj/item/sticky_pad/proc/has_room(datum/act/op/A)
+/obj/item/sticky_pad/proc/has_room(datum/act/op/A) /*returns: path*/
 	return (writing_space() > 0) ? null : MSG(sticky_pad/full)
 
-/obj/item/sticky_pad/proc/writing_space()
+/obj/item/sticky_pad/proc/writing_space() as num
 	return MAX_MESSAGE_LEN - length(written_text)
 
-/obj/item/sticky_pad/proc/write_max_len(datum/act/A)
+/obj/item/sticky_pad/proc/write_max_len(datum/act/A) as num
 	return writing_space()
 
-/obj/item/sticky_pad/proc/write_name_text(datum/act/A)
+/obj/item/sticky_pad/proc/write_name_text(datum/act/A) as num
 	return writing_space() <= MAX_NAME_LEN
 
 /// The answer is written when the pen is still held and in reach, and the writer able.
-/obj/item/sticky_pad/proc/sticky_write(datum/act/op/A)
+/obj/item/sticky_pad/proc/sticky_write(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/thing = A.held
 	var/text = sanitizeSafe(A.step_value("write"), writing_space())
@@ -69,7 +69,7 @@ MSG_DEF_SELF(sticky_pad/full, span_warning("There is no room left on the pad."))
 		to_chat(user, span_notice("It has [papers] sticky note\s left."))
 
 /// Old attack_hand.
-/obj/item/sticky_pad/proc/interaction_hand(datum/act/op/A)
+/obj/item/sticky_pad/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/paper/paper = new paper_type(get_turf(src))
 	paper.set_content(written_text, "sticky note")
@@ -89,10 +89,10 @@ CAPABILITIES(/obj/item/sticky_pad)
 	op("sticky_pad_item", item(/obj/item/pen), label("Use"), needs(req(PROC_REF(can_write)), req(PROC_REF(has_room))), asks(/datum/prompt/text/paperwork_review, fields = list("question" = "What would you like to write?", "max_len" = computed(PROC_REF(write_max_len)), "encode" = FALSE, "name_text" = computed(PROC_REF(write_name_text))), step = "write"), then(PROC_REF(sticky_write)))
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/sticky_pad/proc/mousedrop_input(datum/act/input/A)
+/obj/item/sticky_pad/proc/mousedrop_input(datum/act/input/A) as null
 	return pickup_with_actor(A.actor, A.over)
 
-/obj/item/sticky_pad/proc/pickup_with_actor(mob/user, mob/destination)
+/obj/item/sticky_pad/proc/pickup_with_actor(mob/user, mob/destination) as null
 	if(user && user == destination && !(user.restrained() || user.stat) && (user.contents.Find(src) || in_range(src, user)))
 		if(ishuman(user))
 			if( !user.get_active_hand() )		//if active hand is empty
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/sticky_pad/random)
 	icon = 'icons/obj/stickynotes.dmi'
 	color = COLOR_YELLOW
 
-/obj/item/paper/sticky/proc/reset_persistence_tracking(datum/act/notice/N)
+/obj/item/paper/sticky/proc/reset_persistence_tracking(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SSpersistence.forget_value(src, /datum/persistent/paper/sticky)
 	set_pixel_x(0)
@@ -138,12 +138,12 @@ CAPABILITIES(/obj/item/paper/sticky)
 	extend("pick_up_item", then(PROC_REF(sticky_picked_up)))
 
 /// Picking a note up off a wall ends its persistence.
-/obj/item/paper/sticky/proc/sticky_picked_up(datum/act/op/A)
+/obj/item/paper/sticky/proc/sticky_picked_up(datum/act/op/A) as num
 	if(!istype(loc, /turf))
 		reset_persistence_tracking()
 	return OP_OK
 
-/obj/item/paper/sticky/afterattack(A, mob/user, flag, params)
+/obj/item/paper/sticky/afterattack(A /*: /atom */, mob/user, flag as num, params as text)
 
 	if(!in_range(user, A) || istype(A, /obj/machinery/door) || crumpled)
 		return
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/paper/sticky)
 	if(user.unEquip(src, source_turf))
 		SSpersistence.track_value(src, /datum/persistent/paper/sticky)
 		if(params)
-			var/list/mouse_control = params2list(params)
+			var/list/mouse_control /*: list(text = text) */ = params2list(params)
 			if(mouse_control["icon-x"])
 				set_pixel_x(text2num(mouse_control["icon-x"]) - 16)
 				if(dir_offset & EAST)

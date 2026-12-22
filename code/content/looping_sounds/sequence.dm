@@ -8,43 +8,43 @@
 	var/repeat_sequnce_delay = 2 SECONDS as num // How long to wait when reaching the end, if the above var is true, in deciseconds.
 	var/next_iteration_delay = 0 as num
 
-/datum/looping_sound/sequence/vv_edit_var(var_name, var_value)
+/datum/looping_sound/sequence/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == "sequence")
 		set_new_sequence(var_value)
 	return ..()
 
-/datum/looping_sound/sequence/proc/iterate_on_sequence()
+/datum/looping_sound/sequence/proc/iterate_on_sequence() as null
 	var/data = get_data_from_position()
 	next_iteration_delay = process_data(data)
 	increment_position()
 
-/datum/looping_sound/sequence/proc/get_data_from_position()
+/datum/looping_sound/sequence/proc/get_data_from_position() as text
 	return sequence[position]
 
 // Override to do something based on the input.
-/datum/looping_sound/sequence/proc/process_data(input)
+/datum/looping_sound/sequence/proc/process_data(input) as num
 	return
 
 // Changes the sequence, and sets the position back to the start.
-/datum/looping_sound/sequence/proc/set_new_sequence(new_sequence)
+/datum/looping_sound/sequence/proc/set_new_sequence(new_sequence as text) as null
 	sequence = new_sequence
 	reset_position()
 
 // Called to advance the position, and handle reaching the end if so.
-/datum/looping_sound/sequence/proc/increment_position()
+/datum/looping_sound/sequence/proc/increment_position() as null
 	position++
 	if(position > get_max_position())
 		reached_end_of_sequence()
 
-/datum/looping_sound/sequence/proc/get_max_position()
+/datum/looping_sound/sequence/proc/get_max_position() as num
 	return length(sequence)
 
-/datum/looping_sound/sequence/proc/reset_position()
+/datum/looping_sound/sequence/proc/reset_position() as null
 	position = 1
 
 // Called when the sequence is finished being iterated over.
 // If looping is on, the position will be reset, otherwise processing will stop.
-/datum/looping_sound/sequence/proc/reached_end_of_sequence()
+/datum/looping_sound/sequence/proc/reached_end_of_sequence() as null
 	if(loop_sequence)
 		next_iteration_delay += repeat_sequnce_delay
 		reset_position()
@@ -93,7 +93,7 @@
 	// Note that it is case-insensative. 'A' and 'a' will make the same sounds.
 	// Unfortunately there isn't a nice way to implement procedure signs w/o the space inbetween the letters.
 	// Also some of the punctuation isn't super offical/widespread in real life but its the future so *shrug.
-	var/static/list/morse_alphabet = list(
+	var/static/list/morse_alphabet = list( //: list(text = list(text))
 		"A" = list("*", "-"),
 		"B" = list("-", "*", "*", "*"),
 		"C" = list("-", "*", "-", "*"),
@@ -153,7 +153,7 @@
 	)
 
 
-/datum/looping_sound/sequence/morse/process_data(letter)
+/datum/looping_sound/sequence/morse/process_data(letter as text)
 	letter = uppertext(letter) // Make it case-insensative.
 
 	// If it's whitespace, treat it as a (Morse) space.
@@ -166,7 +166,7 @@
 	// So I heard you like sequences...
 	// Play a sequence of sounds while inside the current iteration of the outer sequence.
 	// The dots and dashes are timers on this sound; the next letter waits for all of them.
-	var/list/instructions = morse_alphabet[letter]
+	var/list/instructions /*: list(text) */ = morse_alphabet[letter]
 	var/offset = 0
 	for(var/sound in instructions)
 		var/file = (sound == MORSE_DOT) ? dot_soundfile : dash_soundfile

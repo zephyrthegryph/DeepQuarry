@@ -29,8 +29,8 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/radium/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/radium/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.apply_effect(10 * removed, IRRADIATE, 0) // Radium may increase your chances to cure a disease
 
-/datum/reagent/radium/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/radium/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	M.apply_effect(10 * removed, IRRADIATE, 0) // Radium may increase your chances to cure a disease

@@ -12,7 +12,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 // next direction to move
 // if coming in from secondary dirs, then next is primary dir
 // if coming in from primary dir, then next is equal chance of other dirs
-/obj/structure/disposalpipe/junction/nextdir(fromdir)
+/obj/structure/disposalpipe/junction/nextdir(fromdir as num)
 	var/flipdir = turn(fromdir, 180)
 	if(flipdir != dir)	// came from secondary dir
 		return dir		// so exit through primary
@@ -48,12 +48,12 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	var/sort_scan = TRUE as num
 	var/panel_open = FALSE as num
 
-/obj/structure/disposalpipe/sortjunction/proc/updatedesc()
+/obj/structure/disposalpipe/sortjunction/proc/updatedesc() as null
 	desc = initial(desc)
 	if(sortType)
 		desc += "\nIt's filtering objects with the '[sortType]' tag."
 
-/obj/structure/disposalpipe/sortjunction/proc/updatename()
+/obj/structure/disposalpipe/sortjunction/proc/updatename() as null
 	if(sortType)
 		name = "[initial(name)] ([sortType])"
 		return
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	if(sortType)
 		LAZYREMOVE(GLOB.tagger_locations["[sortType]"], get_z(src))
 
-/obj/structure/disposalpipe/sortjunction/proc/updatedir()
+/obj/structure/disposalpipe/sortjunction/proc/updatedir() as null
 	var/negdir = turn(dir, 180)
 
 	if(icon_state == "pipe-j1s")
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 
 	set_dpdir(sortdir | dir | negdir)
 
-/obj/structure/disposalpipe/sortjunction/proc/register_sorting_junction()
+/obj/structure/disposalpipe/sortjunction/proc/register_sorting_junction() as null
 	if(sortType)
 		LAZYADD(GLOB.tagger_locations["[sortType]"], get_z(src))
 
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	update()
 
 /// Old attackby.
-/obj/structure/disposalpipe/sortjunction/proc/interaction_item(datum/act/op/A)
+/obj/structure/disposalpipe/sortjunction/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 			updatedesc()
 	return OP_PASS
 
-/obj/structure/disposalpipe/sortjunction/proc/screwdriver_used(datum/act/op/A)
+/obj/structure/disposalpipe/sortjunction/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	set_panel_open(!panel_open)
@@ -113,21 +113,21 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	to_chat(user, span_notice("You [panel_open ? "open" : "close"] the wire panel."))
 	return OP_OK
 
-/obj/structure/disposalpipe/sortjunction/proc/multitool_used(datum/act/op/A)
+/obj/structure/disposalpipe/sortjunction/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		return OP_OK
 	wires_open(src, user)
 	return OP_OK
 
-/obj/structure/disposalpipe/sortjunction/proc/wirecutter_used(datum/act/op/A)
+/obj/structure/disposalpipe/sortjunction/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		return OP_OK
 	wires_open(src, user)
 	return OP_OK
 
-/obj/structure/disposalpipe/sortjunction/proc/divert_check(checkTag)
+/obj/structure/disposalpipe/sortjunction/proc/divert_check(checkTag as text) as num
 	return sortType == checkTag
 
 // next direction to move
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 // if coming in from dir, Then next is negdir or sortdir
 // if coming in from sortdir, always go to posdir
 
-/obj/structure/disposalpipe/sortjunction/nextdir(fromdir, sortTag)
+/obj/structure/disposalpipe/sortjunction/nextdir(fromdir as num, sortTag as text)
 	if(sort_scan)
 		if(divert_check(sortTag))
 			if(!wire_is_cut(src, WIRE_SORT_SIDE))
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 		// so go with the flow to positive direction
 	return dir
 
-/obj/structure/disposalpipe/sortjunction/proc/reset_scan()
+/obj/structure/disposalpipe/sortjunction/proc/reset_scan() as null
 	if(!wire_is_cut(src, WIRE_SORT_SCAN))
 		sort_scan = TRUE
 
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	desc = "An underfloor disposal pipe which filters all wrapped and tagged items."
 	subtype = DISPOSAL_SORT_WILDCARD
 
-/obj/structure/disposalpipe/sortjunction/wildcard/divert_check(checkTag)
+/obj/structure/disposalpipe/sortjunction/wildcard/divert_check(checkTag as text)
 	return checkTag != ""
 
 //junction that filters all untagged items
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 	desc = "An underfloor disposal pipe which filters all untagged items."
 	subtype = DISPOSAL_SORT_UNTAGGED
 
-/obj/structure/disposalpipe/sortjunction/untagged/divert_check(checkTag)
+/obj/structure/disposalpipe/sortjunction/untagged/divert_check(checkTag as text)
 	return checkTag == ""
 
 /obj/structure/disposalpipe/sortjunction/flipped //for easier and cleaner mapping
@@ -218,13 +218,13 @@ CAPABILITIES(/obj/structure/disposalpipe/junction)
 		H.destinationTag = check_for_corpse_or_id(H)
 	. = ..()
 
-/obj/structure/disposalpipe/sortjunction/bodies/divert_check(checkTag)
+/obj/structure/disposalpipe/sortjunction/bodies/divert_check(checkTag as text)
 	return checkTag == CORPSE_SORT_TAG
 
 /obj/structure/disposalpipe/sortjunction/bodies/flipped
 	icon_state = "pipe-j2s"
 
-/obj/structure/disposalpipe/sortjunction/bodies/proc/check_for_corpse_or_id(obj/structure/disposalholder/H)
+/obj/structure/disposalpipe/sortjunction/bodies/proc/check_for_corpse_or_id(obj/structure/disposalholder/H) as text
 	for(var/mob/living/L in H.slot_contents(CONTAINER_SLOT_DISPOSAL))
 		if(iscarbon(L)) // only living carbons count not silicons, drones can control their own mailing destination...
 			return CORPSE_SORT_TAG
@@ -270,32 +270,32 @@ CAPABILITIES(/obj/structure/disposalpipe/sortjunction)
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(multitool_used)))
 
 
-/obj/structure/disposalpipe/sortjunction/proc/wire_lights()
+/obj/structure/disposalpipe/sortjunction/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The sorting light is [last_sort ? "green" : "red"].",
 		"The scan light is [sort_scan ? "lit" : "off"].")
 
 /// The scan wire cut freezes the sorter for good; mended, it scans again.
-/obj/structure/disposalpipe/sortjunction/proc/scan_wire_cut(datum/act/A)
+/obj/structure/disposalpipe/sortjunction/proc/scan_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	sort_scan = N.mended
 
 /// The scan wire pulsed freezes sorting for ten seconds.
-/obj/structure/disposalpipe/sortjunction/proc/scan_wire_pulsed(datum/act/A)
+/obj/structure/disposalpipe/sortjunction/proc/scan_wire_pulsed(datum/act/A) as null
 	if(sort_scan)
 		sort_scan = FALSE
 	after(src, 10 SECONDS, PROC_REF(reset_scan), key = "reset_scan")
 
 /// A frozen sorter sends things forward.
-/obj/structure/disposalpipe/sortjunction/proc/forward_wire_pulsed(datum/act/A)
+/obj/structure/disposalpipe/sortjunction/proc/forward_wire_pulsed(datum/act/A) as null
 	last_sort = FALSE
 
 /// A frozen sorter sends things aside.
-/obj/structure/disposalpipe/sortjunction/proc/side_wire_pulsed(datum/act/A)
+/obj/structure/disposalpipe/sortjunction/proc/side_wire_pulsed(datum/act/A) as null
 	last_sort = TRUE
 
 /// A junction joins three ends: the two sides of a j1 or j2 and the way it faces, or the two arms of a y.
-/obj/structure/disposalpipe/junction/proc/junction_ends()
+/obj/structure/disposalpipe/junction/proc/junction_ends() as num
 	if(icon_state == "pipe-j1")
 		return dir | turn(dir, -90) | turn(dir, 180)
 	if(icon_state == "pipe-j2")

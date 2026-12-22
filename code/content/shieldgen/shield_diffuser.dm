@@ -12,9 +12,9 @@
 /obj/machinery/shield_diffuser/var/alarm = 0 as num
 /obj/machinery/shield_diffuser/var/enabled = TRUE as num
 /// It has a step to take: an alarm to count down, or a diffuse pass while enabled.
-/obj/machinery/shield_diffuser/proc/diffuser_has_work()
+/obj/machinery/shield_diffuser/proc/diffuser_has_work() as num
 	return enabled || alarm
-/obj/machinery/shield_diffuser/proc/hide_under_initial_floor()
+/obj/machinery/shield_diffuser/proc/hide_under_initial_floor() as null
 
 	var/turf/T = get_turf(src)
 	hide(!T.is_plating())
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/machinery/shield_diffuser)
 	op("toggle", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle"), then(PROC_REF(interaction_toggle)))
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 
-/obj/machinery/shield_diffuser/proc/work_step(datum/act/timer/A)
+/obj/machinery/shield_diffuser/proc/work_step(datum/act/timer/A) as num
 	if(alarm)
 		set_alarm(alarm - 1)
 		if(alarm)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/shield_diffuser)
 	return PROCESS_KILL
 
 /// Appearance reader: working and switched on.
-/obj/machinery/shield_diffuser/proc/appearance_diffusing()
+/obj/machinery/shield_diffuser/proc/appearance_diffusing() as num
 	return operable() && enabled
 
 /// The look (the draw sweep: from its template and its layers).
@@ -61,10 +61,10 @@ CAPABILITIES(/obj/machinery/shield_diffuser)
 		look.state("fdiffuser_emergency")
 
 /// Appearance reader: alarm raised (as 1/0).
-/obj/machinery/shield_diffuser/proc/appearance_alarmed()
+/obj/machinery/shield_diffuser/proc/appearance_alarmed() as num
 	return alarm ? 1 : 0
 
-/obj/machinery/shield_diffuser/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/shield_diffuser/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(alarm)
 		to_chat(user, "You press an override button on \the [src], re-enabling it.")
@@ -75,14 +75,14 @@ CAPABILITIES(/obj/machinery/shield_diffuser)
 	to_chat(user, "You turn \the [src] [enabled ? "on" : "off"].")
 	return TRUE
 
-/obj/machinery/shield_diffuser/proc/meteor_alarm(duration)
+/obj/machinery/shield_diffuser/proc/meteor_alarm(duration as num) as null
 	if(!duration)
 		return
 	set_alarm(round(max(alarm, duration)))
 
 /// Shield segments call this when they regenerate or appear, so stable
 /// diffusers do not need to scan their four neighboring turfs forever.
-/proc/nearby_active_shield_diffuser(atom/target)
+/proc/nearby_active_shield_diffuser(atom/target) as num
 	var/turf/center = get_turf(target)
 	if(!center)
 		return FALSE

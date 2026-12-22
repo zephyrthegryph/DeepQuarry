@@ -8,14 +8,14 @@
 
 STATIC_ENTRY(mob_nature)
 
-/proc/mob_nature(can_pain_emote = null, pain_1p = null, pain_3p = null, death_sound = null, name_the_meat = null, gib_on_butchery = null, drops_organs = null, no_vore = null, restrict_vore_ventcrawl = null, faction_bump_vore = null, belly_size = null, vore_eyes = null) as /datum/entry
+/proc/mob_nature(can_pain_emote = null as num, pain_1p /*: list(text)|text */ = null, pain_3p /*: list(text)|text */ = null, death_sound = null as text, name_the_meat = null as num, gib_on_butchery = null as num, drops_organs = null as num, no_vore = null as num, restrict_vore_ventcrawl = null as num, faction_bump_vore = null as num, belly_size = null as num, vore_eyes = null as num) as /datum/entry
 	return entry_make(ENTRY_MOB_NATURE, null, list("can_pain_emote" = can_pain_emote, "pain_1p" = pain_1p, "pain_3p" = pain_3p, "death_sound" = death_sound, "name_the_meat" = name_the_meat, "gib_on_butchery" = gib_on_butchery, "drops_organs" = drops_organs, "no_vore" = no_vore, "restrict_vore_ventcrawl" = restrict_vore_ventcrawl, "faction_bump_vore" = faction_bump_vore, "belly_size" = belly_size, "vore_eyes" = vore_eyes))
 
 /datum/type_trait/mob_nature
 	var/can_pain_emote = TRUE as num
-	var/pain_1p = null
-	var/pain_3p = null
-	var/death_sound = null
+	var/pain_1p = null //: text|null
+	var/pain_3p = null //: text|null
+	var/death_sound = null //: /sound|text|null
 	var/name_the_meat = TRUE as num
 	var/gib_on_butchery = FALSE as num
 	var/drops_organs = TRUE as num
@@ -53,42 +53,42 @@ READS_AS(/proc/nature_of, MOB_NATURE_KEY)
 	return type_trait_of(holder, ENTRY_MOB_NATURE)
 
 /// What a type declares (no instance): the old initial().
-/proc/nature_of_type(type) as /datum/type_trait/mob_nature
+/proc/nature_of_type(type /*: path */) as /datum/type_trait/mob_nature
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_MOB_NATURE)
 
-/mob/proc/set_can_pain_emote(value)
+/mob/proc/set_can_pain_emote(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "can_pain_emote", value)
 
-/mob/proc/set_pain_emote_1p(value)
+/mob/proc/set_pain_emote_1p(value /*: list(text)|text */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "pain_1p", value)
 
-/mob/proc/set_pain_emote_3p(value)
+/mob/proc/set_pain_emote_3p(value /*: list(text)|text */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "pain_3p", value)
 
-/mob/proc/set_death_sound_override(value)
+/mob/proc/set_death_sound_override(value /*: text */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "death_sound", value)
 
-/mob/proc/set_name_the_meat(value)
+/mob/proc/set_name_the_meat(value as num) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "name_the_meat", value)
 
-/mob/proc/set_gib_on_butchery(value)
+/mob/proc/set_gib_on_butchery(value as num) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "gib_on_butchery", value)
 
-/mob/proc/set_butchery_drops_organs(value)
+/mob/proc/set_butchery_drops_organs(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "drops_organs", value)
 
-/mob/proc/set_no_vore(value)
+/mob/proc/set_no_vore(value as num) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "no_vore", value)
 
-/mob/proc/set_restrict_vore_ventcrawl(value)
+/mob/proc/set_restrict_vore_ventcrawl(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "restrict_vore_ventcrawl", value)
 
-/mob/proc/set_faction_bump_vore(value)
+/mob/proc/set_faction_bump_vore(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "faction_bump_vore", value)
 
-/mob/proc/set_belly_size_multiplier(value)
+/mob/proc/set_belly_size_multiplier(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "belly_size", value)
 
-/mob/proc/set_vore_eyes(value)
+/mob/proc/set_vore_eyes(value /*: num */) as num
 	return set_trait(src, ENTRY_MOB_NATURE, "vore_eyes", value)

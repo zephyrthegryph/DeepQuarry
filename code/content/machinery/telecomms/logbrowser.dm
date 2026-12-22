@@ -5,7 +5,7 @@
 	desc = "View communication logs here. Translation not guaranteed."
 	icon_screen = "comm_logs"
 
-	var/list/servers	// the servers located by the computer
+	var/list/servers /* the servers located by the computer */ //: list(/obj/machinery/telecomms)
 	var/obj/machinery/telecomms/server/SelectedServer
 
 	var/universal_translate = 0 as num // set to 1 if it can translate nonhuman speech
@@ -46,17 +46,17 @@ CAPABILITIES(/obj/machinery/computer/telecomms/server)
 	rel_clear(src, nameof(SelectedServer))
 
 /// needs: the actor has the browser's access, or it was emagged.
-/obj/machinery/computer/telecomms/server/proc/may_delete(datum/act/op/A)
+/obj/machinery/computer/telecomms/server/proc/may_delete(datum/act/op/A) /*returns: path*/
 	return (emag_emagged(src) || allowed(A.actor)) ? null : MSG(tcomms_console/denied)
 
 /// needs: the server shown has a log entry at that place.
-/obj/machinery/computer/telecomms/server/proc/entry_exists(datum/act/op/A)
+/obj/machinery/computer/telecomms/server/proc/entry_exists(datum/act/op/A) /*returns: path*/
 	var/idx = A.args["id"]
 	var/obj/machinery/telecomms/server/S = SelectedServer()
 	return (S && isnum(idx) && idx >= 1 && idx <= LAZYLEN(S.log_entries)) ? null : MSG(tcomms_console/no_entry)
 
 /// The log entry goes (the server's log count is its length, so the place is free again).
-/obj/machinery/computer/telecomms/server/proc/ui_act_delete(datum/act/op/A, id)
+/obj/machinery/computer/telecomms/server/proc/ui_act_delete(datum/act/op/A, id as num) as num
 	var/obj/machinery/telecomms/server/S = SelectedServer()
 	var/datum/comm_log_entry/D = LAZYACCESS(S.log_entries, id)
 	report("DELETED ENTRY: [D.name]", "bad")
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/server)
 	var/list/data = list()
 
 
-	var/list/serverData = list()
+	var/list/serverData /*: list(list(text = text)) */ = list()
 	for(var/obj/machinery/telecomms/T in servers)
 		serverData.Add(list(list(
 			"id" = T.id,
@@ -82,15 +82,15 @@ CAPABILITIES(/obj/machinery/computer/telecomms/server)
 			"totalTraffic" = SelectedServer().totaltraffic,
 		)
 
-		var/list/logs = list()
+		var/list/logs /*: list(list(text = list(text = json)|num|text)) */ = list()
 		var/i = 0
 		for(var/c in SelectedServer().log_entries)
 			i++
 			var/datum/comm_log_entry/C = c
 
 			// This is necessary to prevent leaking information to the clientside
-			var/static/list/acceptable_params = list("uspeech", "intelligible", "message", "name", "race", "job", "timecode")
-			var/list/parameters = list()
+			var/static/list/acceptable_params /*: list(text) */ = list("uspeech", "intelligible", "message", "name", "race", "job", "timecode")
+			var/list/parameters /*: list(text = json) */ = list()
 			for(var/log_param in acceptable_params)
 				parameters["[log_param]"] = LAZYACCESS(C.parameters, "[log_param]")
 

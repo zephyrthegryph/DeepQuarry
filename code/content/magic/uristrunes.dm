@@ -1,11 +1,11 @@
-GLOBAL_LIST(word_to_uristrune_table)
+GLOBAL_LIST(word_to_uristrune_table) //: list(text = num)
 
-/proc/word_to_uristrune_bit(word)
+/proc/word_to_uristrune_bit(word as text) as num
 	if(GLOB.word_to_uristrune_table == null)
 		GLOB.word_to_uristrune_table = list()
 
 		var/bit = 1
-		var/list/words = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "mgar", "balaq", "karazet", "geeri")
+		var/list/words /*: list(text) */ = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "mgar", "balaq", "karazet", "geeri")
 
 		while(length(words))
 			var/w = pick(words)
@@ -19,7 +19,7 @@ GLOBAL_LIST(word_to_uristrune_table)
 
 
 
-/proc/get_uristrune_cult(word1, word2, word3)
+/proc/get_uristrune_cult(word1 as text, word2 as text, word3 as text) as /icon
 	var/animated
 
 	if((word1 == GLOB.cultwords["travel"] && word2 == GLOB.cultwords["self"])						\
@@ -55,13 +55,13 @@ GLOBAL_LIST(word_to_uristrune_table)
 
 	return get_uristrune(bits, animated)
 
-DECLARE_SHARED_CACHE(uristrunes, GLOBAL_PROC_REF(build_uristrune), SC_NEVER)
+DECLARE_SHARED_CACHE(uristrunes, GLOBAL_PROC_REF(build_uristrune), SC_NEVER) //: list(text = /icon|/file)
 
-/proc/get_uristrune(symbol_bits, animated = 0)
+/proc/get_uristrune(symbol_bits as num, animated = 0 as num) as /icon
 	return CACHED2(uristrunes, symbol_bits, animated)
 
 /// Builder for uristrunes.
-/proc/build_uristrune(symbol_bits, animated)
+/proc/build_uristrune(symbol_bits, animated) as /icon
 	var/icon/I = icon('icons/effects/uristrunes.dmi', "blank")
 
 	for(var/i = 0, i < 10, i++)

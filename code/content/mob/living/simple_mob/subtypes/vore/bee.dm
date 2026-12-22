@@ -45,10 +45,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/bee)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("allow_mind_transfer" = TRUE))
 	after_init(0, then(PROC_REF(bee_swarm_ready)))
 
-/mob/living/simple_mob/vore/bee/proc/bee_swarm_ready(datum/act/timer/A)
+/mob/living/simple_mob/vore/bee/proc/bee_swarm_ready(datum/act/timer/A) as null
 	enable_swarming()
 
-/mob/living/simple_mob/vore/bee/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/vore/bee/Process_Spacemove(check_drift = 0 as num)
 	return 1	//No drifting in space for space bee!
 
 // Activate Noms!
@@ -65,7 +65,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bee)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/vore/bee/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/vore/bee/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a tiny prick."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)

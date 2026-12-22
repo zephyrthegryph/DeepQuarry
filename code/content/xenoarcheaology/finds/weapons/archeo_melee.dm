@@ -18,8 +18,8 @@
 	w_class = ITEMSIZE_LARGE
 	var/stored_blood = 0 as num //How much energy we have!
 	COOLDOWN_DECLARE(special_cooldown) //When our powers may next be used. Can be admin-set to a high number to keep the mode from being changed.
-	var/static/list/abilities = list("Consecrate", "Summon")
-	var/static/list/summonables = list("Soulstone" = SOULSTONE, "Shell" = SHELL, "Cultic Artifact" = ARTIFACT)
+	var/static/list/abilities = list("Consecrate", "Summon") //: list(text)
+	var/static/list/summonables = list("Soulstone" = SOULSTONE, "Shell" = SHELL, "Cultic Artifact" = ARTIFACT) //: list(text = path)
 	var/consecrating = FALSE as num //If we are consecrating or not!
 	var/consecration_cost = 10 as num //Ten stored_blood per use!
 	var/empowered = FALSE as num //If our next atack is empowered (2x damage)
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/melee/artifact_blade)
 	if(stored_blood && user == last_touched())
 		. += span_cult("You can sense the blade has about " + span_bold("[stored_blood]") + " lifeforce contained within it.")
 
-/obj/item/melee/artifact_blade/proc/artifact_blade_step(datum/act/timer/A)
+/obj/item/melee/artifact_blade/proc/artifact_blade_step(datum/act/timer/A) as null
 	if(!last_touched() || !stored_blood) //Nobody has touched us yet or we have no energy...For now.
 		return
 	if(!last_touched() || last_touched().stat == DEAD) //If our user doesn't exist or is dead, stop processing until the next unlucky sod touches us.
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/melee/artifact_blade)
 // a charged blade punishes its wielder.
 DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(message = "%SRC% screeches as it's destroyed", message_class = "cult"))
 
-/obj/item/melee/artifact_blade/on_destroy(force)
+/obj/item/melee/artifact_blade/on_destroy(force as num)
 	if(stored_blood && last_touched() && last_touched().stat != DEAD) //We have been activated (have some energy), an owner and they are alive. They are going to feel pain.
 		to_chat(last_touched(), span_cult("You feel as though your mind is suddenly being torn apart at the seams as the [src] is destroyed!"))
 		last_touched().status_at_least(STAT_PARALYZED, 10)
@@ -84,7 +84,7 @@ DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(
 /obj/item/melee/artifact_blade/cultify()
 	return
 
-/obj/item/melee/artifact_blade/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/artifact_blade/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(M == user) //No accidentally hitting yourself and exploding.
 		return
 	var/zone = (user.hand ? BP_L_ARM:BP_R_ARM) //Which arm we're in!
@@ -155,14 +155,14 @@ DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(
 
 
 /// Old attack_self. The blade rests between actions (a cooldown is no tracked state, so it is refused here rather than by a requirement).
-/obj/item/melee/artifact_blade/proc/interaction_self(datum/act/op/A)
+/obj/item/melee/artifact_blade/proc/interaction_self(datum/act/op/A) as num
 	if(!COOLDOWN_FINISHED(src, special_cooldown))
 		to_chat(A.actor, span_warning("the blade does not respond to your attempts, having recently performed an action"))
 		return OP_OK
 	blade_action_stage(A.actor, A.held, list())
 	return OP_OK
 
-/obj/item/melee/artifact_blade/proc/blade_action_stage(mob/user, obj/item/held, list/answers)
+/obj/item/melee/artifact_blade/proc/blade_action_stage(mob/user, obj/item/held, list/answers) as num
 	COOLDOWN_START(src, special_cooldown, 12 SECONDS)
 	if(stored_blood < 10)
 		to_chat(user, span_cult("The blade does not respond to your attempts, seeming to have not enough blood to perform any actions!"))
@@ -202,8 +202,8 @@ DESTROY_EFFECTS(/obj/item/melee/artifact_blade, new /datum/destroy_effects_data(
 	timeout = 0
 	var/obj/item/held_item
 	var/held_expected = FALSE as num
-	var/list/answers
-	var/answer_key
+	var/list/answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/answer_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 	ref_one(nameof(held_item), /obj/item)
@@ -220,18 +220,18 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 	if((held_expected && QDELETED(held_item)))
 		return "gone"
 
-/obj/item/melee/artifact_blade/proc/blade_action_answered(datum/act/request/A)
+/obj/item/melee/artifact_blade/proc/blade_action_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = blade_action_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/melee/artifact_blade/proc/blade_action_apply(datum/act/request/A)
+/obj/item/melee/artifact_blade/proc/blade_action_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/artifact_blade_action/ask = A.answer
 	ask.answers[ask.answer_key] = ask.value
 	return blade_action_stage(ask.answerer, ask.held_item, ask.answers)
 
-/obj/item/melee/artifact_blade/proc/consecrate_toggle(mob/user as mob, toggle)
+/obj/item/melee/artifact_blade/proc/consecrate_toggle(mob/user as mob, toggle) as null
 	switch(toggle)
 		if("Toggle on")
 			consecrating = TRUE
@@ -248,10 +248,10 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 /// The summonables list can be VV'd by admins to allow for adminbus.
 /// To add to the list: Add-Item, Multi-line text (Front-facing name), Associated value = yes, Atom Typepath = whatever you want.
 /// This should appear something like " Paper = /obj/item/paper " if you did it right, and will let them summon paper!
-/obj/item/melee/artifact_blade/proc/summon_item(mob/user as mob, selected_item)
+/obj/item/melee/artifact_blade/proc/summon_item(mob/user as mob, selected_item as text) as null
 	return summon_item_stage(user, selected_item, null)
 
-/obj/item/melee/artifact_blade/proc/summon_item_stage(mob/user, selected_item, decision2)
+/obj/item/melee/artifact_blade/proc/summon_item_stage(mob/user, selected_item as text, decision2) as null
 	if(selected_item)
 		if(selected_item == "Soulstone")
 			if(isnull(decision2))
@@ -318,16 +318,16 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 	timeout = 0
 	choices = list("YES", "NO")
 	buttons = TRUE
-	var/selected_item
+	var/selected_item //: text|null
 
-/obj/item/melee/artifact_blade/proc/summon_item_answered(datum/act/request/context)
+/obj/item/melee/artifact_blade/proc/summon_item_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	. = summon_item_apply(context)
 	SStgui.update_uis(src)
 	return .
 
-/obj/item/melee/artifact_blade/proc/summon_item_apply(datum/act/request/context)
+/obj/item/melee/artifact_blade/proc/summon_item_apply(datum/act/request/context) as null
 	var/datum/prompt/choice/artifact_blade_summon/request = context.answer
 	return summon_item_stage(request.answerer, request.selected_item, request.value)
 
@@ -335,14 +335,14 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 /// Some sort of weapon of mass destruction. It's supposed to be a funny, spooky artifact that you find.
 /// Thus, it uses the 'occult_act' proc, which does a HEAVILY watered down version of the cultify() proc.
 /// Only affects simulated turf, simulated walls, and girders. Nothing else. This shouldn't be desturctive, simply gimmicky.
-/obj/item/melee/artifact_blade/afterattack(atom/A, mob/living/user, proximity)
+/obj/item/melee/artifact_blade/afterattack(atom/A, mob/living/user, proximity as num)
 	if(consecrating && proximity && !ismob(A))
 		convert_turf(A, user)
 	else
 		..()
 
 /// The fancy animation it plays when you hit something to convert it!
-/obj/item/melee/artifact_blade/proc/conjure_animation(turf/target) //Taken from occult wizard code.
+/obj/item/melee/artifact_blade/proc/conjure_animation(turf/target) as null //Taken from occult wizard code.
 	var/atom/movable/overlay/animation = new /atom/movable/overlay(target)
 	animation.name = "conjure"
 	animation.set_icon('icons/effects/effects.dmi')
@@ -353,7 +353,7 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 	animation.expire(1 SECOND)
 
 /// When it actually, properly converts the turf.
-/obj/item/melee/artifact_blade/proc/convert_turf(atom/A, mob/living/user) //Shamelessly taken from RCD code.
+/obj/item/melee/artifact_blade/proc/convert_turf(atom/A, mob/living/user) as num //Shamelessly taken from RCD code.
 	if(stored_blood < consecration_cost)
 		to_chat(user, span_cult("\The [src] lacks enough lifeforce to convert."))
 		return FALSE
@@ -361,10 +361,10 @@ CAPABILITIES(/datum/prompt/choice/artifact_blade_action)
 	perform_op(user, src, "convert_turf", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("turf" = A))
 	return TRUE
 
-/obj/item/melee/artifact_blade/proc/convert_time(datum/act/op/A)
+/obj/item/melee/artifact_blade/proc/convert_time(datum/act/op/A) as num
 	return tooling_of(src).speed
 
-/obj/item/melee/artifact_blade/proc/convert_turf_done(datum/act/op/op_act)
+/obj/item/melee/artifact_blade/proc/convert_turf_done(datum/act/op/op_act) as null
 	var/atom/A = op_act.arg("turf")
 	var/mob/living/user = op_act.actor
 	if(stored_blood < consecration_cost)

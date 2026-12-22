@@ -250,6 +250,15 @@ fn procedure_statics_splice_and_match_fresh() {
     edit_all(&roots, TREE);
     compare_revision(&shared, &roots);
     assert_eq!(crate::retained_output::applied(&roots.manifest(0)), 6);
+    let list = "    var/static/list/held = list(1, 2)\n";
+    edit_all(&roots, &body(list, " + length(held)"));
+    compare_revision(&shared, &roots);
+    let count = crate::retained_output::applied(&roots.manifest(0));
+    edit_all(&roots, &body(list, " + length(held) + 1"));
+    compare_revision(&shared, &roots);
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), count + 1);
+    edit_all(&roots, &body("    var/static/list/held = list(1, 3)\n", " + length(held) + 1"));
+    compare_revision(&shared, &roots);
     let _ = (previous, initial);
 }
 
@@ -321,6 +330,25 @@ fn appended_callables_patch_with_stable_numbering_and_revert_to_fresh() {
         edit_all(&roots, TREE);
         compare_revision(&shared, &roots);
     }
+}
+
+#[test]
+fn appended_field_relocates_more_than_four_thousand_small_bodies() {
+    use std::fmt::Write;
+    let roots = Roots::new();
+    let mut shared = shared();
+    Arc::get_mut(&mut shared).unwrap().max_workers = 2;
+    let mut original = TREE.to_owned();
+    for i in 0..4100 {
+        writeln!(original, "/datum/base/proc/row_{i}()\n    return {i}").unwrap();
+    }
+    edit_all(&roots, &original);
+    compare_revision(&shared, &roots);
+    let before = crate::retained_output::applied(&roots.manifest(0));
+    let edited = original.replace("    var/own = 2\n", "    var/own = 2\n    var/new_field = 5\n");
+    edit_all(&roots, &edited);
+    compare_revision(&shared, &roots);
+    assert_eq!(crate::retained_output::applied(&roots.manifest(0)), before + 1);
 }
 
 #[test]

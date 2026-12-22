@@ -31,7 +31,7 @@ CAPABILITIES(/obj/structure/gravemarker)
 /obj/structure/gravemarker/var/marker_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/structure/gravemarker/proc/build_of(material_name)
+/obj/structure/gravemarker/proc/build_of(material_name /*: text */) as null
 	material = get_material_by_name("[material_name || MAT_WOOD]")
 	if(!material)
 		stack_trace("Material of type: [material_name] does not exist.")
@@ -41,9 +41,9 @@ CAPABILITIES(/obj/structure/gravemarker)
 
 /obj/structure/gravemarker/examine(mob/user)
 	. = ..()
-	if(grave_name && get_dist(src, user) < 4)
+	if(grave_name && exterior_dist(src, user) < 4)
 		. += "Here Lies [grave_name]"
-	if(epitaph && get_dist(src, user) < 2)
+	if(epitaph && exterior_dist(src, user) < 2)
 		. += epitaph
 
 /obj/structure/gravemarker/CanPass(atom/movable/mover, turf/target)
@@ -61,14 +61,14 @@ CAPABILITIES(/obj/structure/gravemarker)
 	return TRUE
 
 /// The name and the epitaph are asked, then carved.
-/obj/structure/gravemarker/proc/name_question(datum/act/A)
+/obj/structure/gravemarker/proc/name_question(datum/act/A) as text
 	return "Who is \the [src.name] for?"
 
-/obj/structure/gravemarker/proc/epitaph_question(datum/act/A)
+/obj/structure/gravemarker/proc/epitaph_question(datum/act/A) as text
 	return "What message should \the [src.name] have?"
 
 /// The answers are carved in.
-/obj/structure/gravemarker/proc/carved(datum/act/op/A)
+/obj/structure/gravemarker/proc/carved(datum/act/op/A) as num
 	var/datum/prompt/name_answer = A.step_answer("name")
 	var/datum/prompt/epitaph_answer = A.step_answer("epitaph")
 	var/carving_1 = sanitizeSafe(name_answer?.value, MAX_NAME_LEN)
@@ -82,23 +82,23 @@ CAPABILITIES(/obj/structure/gravemarker)
 		epitaph += carving_2
 	return OP_OK
 
-/obj/structure/gravemarker/proc/wrench_begins(datum/act/op/A)
+/obj/structure/gravemarker/proc/wrench_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start taking down \the [src.name].", "[A.actor] starts taking down \the [src.name].")
 
-/obj/structure/gravemarker/proc/wrench_duration(datum/act/op/A)
+/obj/structure/gravemarker/proc/wrench_duration(datum/act/op/A) as num
 	return material.strength
 
-/obj/structure/gravemarker/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/structure/gravemarker/proc/wrench_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, null, MSG_SELF("You take down \the [src.name]."), MSG_OTHERS("%U% takes down \the [src.name]."))
 	dismantle(user)
 
-/obj/structure/gravemarker/atom_destruction(damage_flag)
+/obj/structure/gravemarker/atom_destruction(damage_flag as num|text)
 	visible_message(span_danger("\The [src] falls apart!"))
 	dismantle()
 	return ..()
 
-/obj/structure/gravemarker/proc/dismantle(mob/user)
+/obj/structure/gravemarker/proc/dismantle(mob/user) as null
 	material.place_dismantled_product(get_turf(src))
 	consume(src, user)
 	return

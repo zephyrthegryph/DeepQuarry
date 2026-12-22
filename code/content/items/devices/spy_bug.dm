@@ -31,19 +31,19 @@ CAPABILITIES(/obj/item/camerabug)
 
 MSG_DEF_SELF(camerabug/not_on_floor, "It must be on the floor.")
 
-/obj/item/camerabug/proc/camerabug_reset(datum/act/op/A)
+/obj/item/camerabug/proc/camerabug_reset(datum/act/op/A) as num
 	camerabug_reset_effect(A.actor)
 	return OP_OK
 
 
-/obj/item/camerabug/proc/camerabug_crushed(datum/act/op/A)
+/obj/item/camerabug/proc/camerabug_crushed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You crush %T% under your foot, breaking it.")), \
 		MSG_OTHERS(span_notice("%U% crushes %T% under %THEIR% foot, breaking it!")))
 	replace_with(src, brokentype)
 	return OP_OK
 
-/obj/item/camerabug/proc/camerabug_reset_effect(mob/user)
+/obj/item/camerabug/proc/camerabug_reset_effect(mob/user) as null
 	if(linkedmonitor())
 		linkedmonitor().unpair(src)
 	rel_clear(src, nameof(linkedmonitor))
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/camerabug/spy)
 
 /obj/item/camerabug/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) == 0)
+	if(exterior_dist(user, src) == 0)
 		. += "It has a tiny camera inside. Needs to be both configured and brought in contact with monitor device to be fully functional."
 
 /obj/item/camerabug/draw(datum/look/look)
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/camerabug/spy)
 	else
 		look.alpha = 255
 
-/obj/item/camerabug/proc/interaction_pair(datum/act/op/A)
+/obj/item/camerabug/proc/interaction_pair(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/bug_monitor/SM = A.held
 	if(!linkedmonitor())
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/camerabug/spy)
 	return OP_OK
 
 /// Old attackby: any other item breaks the lens on a strong hit, but always fell through to ..().
-/obj/item/camerabug/proc/interaction_item(datum/act/op/A)
+/obj/item/camerabug/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(combat_of(W).force >= 5)
@@ -121,22 +121,22 @@ CAPABILITIES(/obj/item/camerabug/spy)
 	return OP_DECLINE
 
 /// Wrenching it down (any stance but harm; a harmful swing falls through to the hit).
-/obj/item/camerabug/proc/interaction_wrench(datum/act/op/A)
+/obj/item/camerabug/proc/interaction_wrench(datum/act/op/A) as num
 	set_anchored(!anchored)
 	to_chat(A.actor, span_notice("You [anchored ? "" : "un"]secure \the [src]."))
 	return OP_OK
 
 /// Requirement: it lies on the floor.
-/obj/item/camerabug/proc/lies_on_turf(datum/act/op/A)
+/obj/item/camerabug/proc/lies_on_turf(datum/act/op/A) /*returns: path*/
 	return (lies_on_floor(src)) ? null : MSG(camerabug/not_on_floor)
 
 /// Is `thing` lying loose on a turf (not carried or inside something)?
-/proc/lies_on_floor(atom/movable/thing)
+/proc/lies_on_floor(atom/movable/thing) as num
 	READS_FROM() // where it lies is asked when the tool touches it
 	return isturf(thing.loc)
 
 /// A round shatters the bug.
-/obj/item/camerabug/proc/camerabug_shot(datum/act/hit/projectile/A)
+/obj/item/camerabug/proc/camerabug_shot(datum/act/hit/projectile/A) as num
 	visible_message("The [src] lens shatters!")
 	if(linkedmonitor())
 		linkedmonitor().unpair(src)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/item/camerabug/spy)
 	return OP_OK
 
 // its monitor unpairs it.
-/obj/item/camerabug/on_destroy(force)
+/obj/item/camerabug/on_destroy(force as num)
 	if(linkedmonitor())
 		linkedmonitor().unpair(src)
 	..()
@@ -172,34 +172,34 @@ CAPABILITIES(/obj/item/bug_monitor)
 	op("view", in_hand(), label("View paired cameras"), then(PROC_REF(bug_monitor_controls_opened)))
 	ref_one(nameof(selected_camera), /obj/machinery/camera/bug)
 
-/obj/item/bug_monitor/proc/bug_monitor_controls_opened(datum/act/op/A)
+/obj/item/bug_monitor/proc/bug_monitor_controls_opened(datum/act/op/A) as num
 	view_cameras(A.actor)
 	return OP_OK
 
-/obj/item/bug_monitor/proc/interaction_item(datum/act/op/A)
+/obj/item/bug_monitor/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	W.attackby(src, user)
 	return TRUE
 
-/obj/item/bug_monitor/proc/unpair(obj/item/camerabug/SB)
+/obj/item/bug_monitor/proc/unpair(obj/item/camerabug/SB) as null
 	rel_remove(src, nameof(paired), SB.camera)
 
-/obj/item/bug_monitor/proc/pair(obj/item/camerabug/SB)
+/obj/item/bug_monitor/proc/pair(obj/item/camerabug/SB) as null
 	if(SB.camera)
 		rel_add(src, nameof(paired), SB.camera)
 
 /// The paired cameras still alive (a deleted one leaves the view).
-/obj/item/bug_monitor/proc/paired_cameras()
+/obj/item/bug_monitor/proc/paired_cameras() as /list /*returns: list(/obj/machinery/camera/bug)*/
 	. = list()
 	for(var/obj/machinery/camera/bug/cam as anything in paired)
 		. += cam
 
-/obj/item/bug_monitor/proc/view_cameras(mob/user)
+/obj/item/bug_monitor/proc/view_cameras(mob/user) as null
 	if(in_use)
 		return
 
-	var/list/cameras = paired_cameras()
+	var/list/cameras /*: list(/obj/machinery/camera/bug) */ = paired_cameras()
 	if(cameras.len == 1 && user.is_remote_viewing())
 		user.reset_perspective()
 		return
@@ -226,14 +226,14 @@ CAPABILITIES(/obj/item/bug_monitor)
 	ask_flags = ASK_CARRIED | ASK_CAPABLE
 	timeout = 0
 
-/obj/item/bug_monitor/proc/camera_chosen(datum/act/request/A)
+/obj/item/bug_monitor/proc/camera_chosen(datum/act/request/A) as null
 	set_in_use(FALSE)
 	if(!A.answer)
 		return
 	rel_set(src, nameof(selected_camera), A.answer.value)
 	view_camera(A.request.answerer)
 
-/obj/item/bug_monitor/proc/view_camera(mob/user)
+/obj/item/bug_monitor/proc/view_camera(mob/user) as null
 	if(loc != user) // Nice try smartass, must be in your hand and not in a box in your inventory
 		return
 	var/turf/T = get_turf(selected_camera())
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/item/bug_monitor)
 	user.begin_remote_view(/datum/remote_view/item_zoom, selected_camera(), null, /datum/remote_view_config/camera_standard, src, 0, TRUE)
 
 /// Why the monitor cannot show a camera, or null when it can. Never prints: the view action shows it.
-/obj/item/bug_monitor/proc/cam_refusal()
+/obj/item/bug_monitor/proc/cam_refusal() as text
 	if(!length(paired_cameras()))
 		return "No paired cameras detected! Bring a camera in contact with this device to pair the camera."
 	return null
@@ -271,11 +271,11 @@ CAPABILITIES(/obj/machinery/camera/bug)
 	rolls(nameof(c_tag), PROC_REF(tag_as_name), from = list(nameof(name)))
 
 /// Rolled before init (rolls()): the bug's series and a serial number.
-/obj/machinery/camera/bug/proc/roll_name(datum/roller/R)
+/obj/machinery/camera/bug/proc/roll_name(datum/roller/R) as text
 	return "[name_series] #[R.number(1000, 9999)]"
 
 /// Rolled before init (rolls()), after the name: the camera's tag is its name.
-/obj/machinery/camera/bug/proc/tag_as_name(datum/roller/R)
+/obj/machinery/camera/bug/proc/tag_as_name(datum/roller/R) as text
 	return name
 
 /obj/machinery/camera/bug/spy

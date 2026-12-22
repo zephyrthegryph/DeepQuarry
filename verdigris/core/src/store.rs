@@ -41,6 +41,7 @@ pub const fn kind_layout() -> ChunkLayout {
 /// Which entity slots hold a component of one kind, and the full id bound
 /// at each (for event attribution and staleness checks).
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rows {
     present: DenseBitSet,
     ids: Vec<u32>,
@@ -144,6 +145,7 @@ impl Rows {
 /// One change to a kind's [`Rows`], journaled on the main thread and
 /// replayed on the worker side at dispatch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RowChange {
     Bound(EntityId),
     Unbound(u32),
@@ -151,6 +153,8 @@ pub enum RowChange {
 
 /// The main-thread side of one component kind: a resource of the driver's
 /// main phase.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "C: serde::Serialize", deserialize = "C: serde::Deserialize<'de>")))]
 pub struct MainKind<C: Component> {
     /// Authoritative: which entities hold the component.
     pub rows: Rows,
@@ -164,6 +168,7 @@ pub struct MainKind<C: Component> {
     view: Option<Arc<View<C>>>,
     /// Main-owned kinds: cumulative conserved change made by DM's direct
     /// writes (boundary crossings for the conservation check).
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "decode_totals::<C, _>"))]
     crossings: Vec<(&'static str, f64)>,
     /// Write stamps (see [`Self::enable_stamps`]); private, so only this type's writers can move them.
     stamps: Stamps,
@@ -174,6 +179,7 @@ pub struct MainKind<C: Component> {
 /// knows the row is unchanged while the stamp is. The fields are private and [`MainKind`]'s writers are the only code with
 /// `&mut`, so a writer cannot skip the bump: the compiler enforces it.
 #[derive(Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Stamps {
     on: bool,
     clock: u64,
@@ -192,6 +198,12 @@ impl Stamps {
         }
         self.rows[i] = self.clock;
     }
+}
+
+#[cfg(feature = "serde")]
+fn decode_totals<'de, C: Component, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(&'static str, f64)>, D::Error> {
+    crate::owner::checkpoint::named_totals::<C::Kind>(serde::Deserialize::deserialize(d)?)
+        .map_err(serde::de::Error::custom)
 }
 
 impl<C: Component> MainKind<C> {
@@ -383,6 +395,7 @@ impl<C: Component> MainKind<C> {
 }
 
 /// The worker side of one component kind: a resource of the frame world.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WorkerKind<C: Component> {
     /// Mirror of [`MainKind::rows`] as of the last dispatch.
     pub rows: Rows,

@@ -13,7 +13,7 @@
 
 /datum/unit_test/xform_stack_pin
 
-/datum/unit_test/xform_stack_pin/proc/flatten(prefix, list/recipes, list/rows)
+/datum/unit_test/xform_stack_pin/proc/flatten(prefix as text, list/recipes, list/rows) as null
 	var/at = 0
 	for(var/recipe in recipes)
 		at++

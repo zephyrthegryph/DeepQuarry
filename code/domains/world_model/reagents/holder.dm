@@ -2,10 +2,10 @@
 	/// Empty holders share GLOB.reagents_empty_list here and in reagent_by_id; own_reagent_lists() before writing.
 	/// Owned per-holder reagent instances (untyped: the lint reads a registry-typed list as SHARED;
 	/// these instances are private copies, not the registered definitions).
-	var/list/reagent_list
+	var/list/reagent_list //: list(/datum/reagent)
 	/// Associative lookup: reagent id → /datum/reagent datum. Kept in sync with reagent_list.
 	/// Provides O(1) access for has_reagent, get_reagent_amount, get_reagent, get_data, add_reagent (existing check), del_reagent, remove_reagent.
-	var/tmp/list/datum/reagent/reagent_by_id
+	var/tmp/list/datum/reagent/reagent_by_id //: list(text = /datum/reagent)
 	/// How much it holds; written only by update_total(). Tracked: a look that shows a fill level watches the holder (look.watch(reagents)).
 	var/total_volume = 0 as num
 	/// The colour of the mix (get_color()), kept by update_total() for an object's holder: the colour a fill level is drawn in. A mob's holder
@@ -13,7 +13,7 @@
 	var/tint = "#ffffffff" as text
 	/// The id of the reagent there is most of (get_master_reagent_id()), kept by update_total() for an object's holder, as `tint` is: what names and
 	/// dresses a glass of it.
-	var/master_id
+	var/master_id as text|null
 	var/maximum_volume = 100 as num //: num
 	var/tmp/atom/my_atom = null
 	/// The temperature (K) the contents of a holder with no object of its own carry (the basin a filter catches a pour in): the temperature of what was poured into it.
@@ -44,13 +44,13 @@ CAPABILITIES(/datum/reagents)
 // back here: left set after owns_many deletes the members, the deleted holder and its deleted
 // reagents keep each other alive (every reagent of a spent holder hard-deleted; REF SEARCH found
 // them only in reagent_by_id). Point it at the shared empty sentinel so late lookups still work.
-/datum/reagents/on_destroy(force)
+/datum/reagents/on_destroy(force as num)
 	set_reagent_by_id(GLOB.reagents_empty_list)
 	..()
 
 /// owns_many(on_lost =): a reagent left reagent_list by a route other than del_reagent() (deleted
 /// on its own): the id index lets go of it too, or the live holder keeps the deleted reagent forever.
-/datum/reagents/proc/reagent_lost(datum/reagent/R)
+/datum/reagents/proc/reagent_lost(datum/reagent/R) as null
 	if(!R || reagent_by_id?[R.id] != R)
 		return
 	for(var/datum/reagent/other as anything in reagent_list)
@@ -61,10 +61,10 @@ CAPABILITIES(/datum/reagents)
 
 /* Internal procs */
 
-/datum/reagents/proc/get_free_space() // Returns free space.
+/datum/reagents/proc/get_free_space() as num // Returns free space.
 	return maximum_volume - total_volume
 
-/datum/reagents/proc/get_master_reagent() // Returns reference to the reagent with the biggest volume.
+/datum/reagents/proc/get_master_reagent() as /datum/reagent // Returns reference to the reagent with the biggest volume.
 	var/the_reagent = null
 	var/the_volume = 0
 
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/reagents)
 
 	return the_reagent
 
-/datum/reagents/proc/get_master_reagent_name() // Returns the name of the reagent with the biggest volume.
+/datum/reagents/proc/get_master_reagent_name() as text // Returns the name of the reagent with the biggest volume.
 	var/the_name = null
 	var/the_volume = 0
 	for(var/datum/reagent/A in reagent_list)
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/reagents)
 
 	return the_name
 
-/datum/reagents/proc/get_master_reagent_id() // Returns the id of the reagent with the biggest volume.
+/datum/reagents/proc/get_master_reagent_id() as text // Returns the id of the reagent with the biggest volume.
 	var/the_id = null
 	var/the_volume = 0
 	for(var/datum/reagent/A in reagent_list)
@@ -95,9 +95,9 @@ CAPABILITIES(/datum/reagents)
 
 	return the_id
 
-/datum/reagents/proc/update_total() // Updates volume.
+/datum/reagents/proc/update_total() as null // Updates volume.
 	var/total = 0
-	var/list/depleted
+	var/list/depleted /*: list(/datum/reagent) */
 	for(var/datum/reagent/R in reagent_list)
 		if(R.volume < MINIMUM_CHEMICAL_VOLUME)
 			LAZYADD(depleted, R)
@@ -124,7 +124,7 @@ CAPABILITIES(/datum/reagents)
 
 /// update_total() for a holder that held nothing before `R` (one reagent, at or above the minimum volume) went in: the total, colour and master are
 /// that reagent's, so nothing is walked or summed. The same writes update_total() makes.
-/datum/reagents/proc/settle_first_reagent(datum/reagent/R)
+/datum/reagents/proc/settle_first_reagent(datum/reagent/R) as null
 	set_total_volume(R.volume)
 	if(!ismob(my_atom))
 		set_tint(R.color)
@@ -134,24 +134,24 @@ CAPABILITIES(/datum/reagents)
 
 
 /// Heat capacity of the contents, J/K: each reagent's volume x specific heat.
-/datum/reagents/proc/heat_capacity()
+/datum/reagents/proc/heat_capacity() as num
 	. = 0
 	for(var/datum/reagent/R as anything in reagent_list)
 		. += R.volume * R.specific_heat
 
 /// The contents' temperature: the holding atom's.
-/datum/reagents/proc/get_temperature()
+/datum/reagents/proc/get_temperature() as num
 	return my_atom ? my_atom.get_temperature() : T20C
 
 /// Returns TRUE if this holder type tracks and passes belly-reagent state when processing reactions.
 /// Distilling holders override this to return FALSE.
-/datum/reagents/proc/supports_belly_reagents()
+/datum/reagents/proc/supports_belly_reagents() as num
 	return TRUE
 
 /// Called after handle_reactions() finishes processing, if reactions occurred.
 /// Base implementation publishes /datum/notice/reagents_holder_reacted (when something listens).
 /// Subtypes that do not want this notice (e.g. distilling) override to do nothing.
-/datum/reagents/proc/on_reactions_handled(list/effect_reactions)
+/datum/reagents/proc/on_reactions_handled(list/effect_reactions) as null
 	if(!notice_wanted(src, /datum/notice/reagents_holder_reacted))
 		return
 	var/datum/notice/reagents_holder_reacted/N = notice_take(/datum/notice/reagents_holder_reacted)
@@ -160,14 +160,14 @@ CAPABILITIES(/datum/reagents)
 
 /// Settles the holder's reagents: every transformation of its regime that holds goes until none does (code/library/transformations/transformation_settle.dm).
 /// Returns how many transformations fired.
-/datum/reagents/proc/handle_reactions()
+/datum/reagents/proc/handle_reactions() as num
 	if(QDELETED(my_atom))
 		return FALSE
 	if(my_atom.flags & NOREACT)
 		return FALSE
 	if(reagent_by_id[REAGENT_ID_ICE] || reagent_by_id[REAGENT_ID_WATER])
 		phase_step() // ice that is warm melts and water that is cold freezes before anything else reacts (code/domains/world_model/reagents/freezing.dm)
-	var/list/effect_reactions = xform_settle_reagents(src)
+	var/list/effect_reactions /*: list(/datum/xform) */ = xform_settle_reagents(src)
 	update_total()
 	on_reactions_handled(effect_reactions)
 	return effect_reactions.len
@@ -175,7 +175,11 @@ CAPABILITIES(/datum/reagents)
 /* Holder-to-chemical */
 
 /// Adds `amount` units of `id`.
-/datum/reagents/proc/add_reagent(id, amount, data = null, safety = 0 as num, was_from_belly as num, can_dialysis = TRUE as num) as num
+/datum/reagents/proc/add_reagent(id as text, amount as num, data = null, safety = 0 as num, was_from_belly as num, can_dialysis = TRUE as num) as num
+#ifdef UNIT_TESTS
+	if(GLOB.reagent_fill_counts)
+		GLOB.reagent_fill_counts[src]++
+#endif
 	if(!isnum(amount) || amount <= 0)
 		return 0
 
@@ -250,13 +254,13 @@ CAPABILITIES(/datum/reagents)
 	return 0
 
 /// Start a run of removals (metabolism) that should react and notify once.
-/datum/reagents/proc/begin_batch()
+/datum/reagents/proc/begin_batch() as null
 	batch_depth++
 
 /// Close a batch. The outermost close runs the deferred reaction check and
 /// change notification once, if anything was removed. Reactions still run, so
 /// depleting an inhibitor mid-batch is honoured.
-/datum/reagents/proc/end_batch()
+/datum/reagents/proc/end_batch() as null
 	if(--batch_depth > 0)
 		return
 	batch_depth = 0
@@ -267,7 +271,7 @@ CAPABILITIES(/datum/reagents)
 	if(my_atom)
 		my_atom.on_reagent_change()
 
-/datum/reagents/proc/remove_reagent(id, amount, safety = 0 as num) as num
+/datum/reagents/proc/remove_reagent(id /*: /datum/reagent|path|text */, amount as num, safety = 0 as num) as num
 	if(!isnum(amount))
 		return 0
 	var/datum/reagent/current = reagent_by_id[id]
@@ -284,7 +288,7 @@ CAPABILITIES(/datum/reagents)
 		return 1
 	return 0
 
-/datum/reagents/proc/del_reagent(id) as num
+/datum/reagents/proc/del_reagent(id as text) as num
 	var/datum/reagent/current = reagent_by_id[id]
 	if(current)
 		rel_take(src, nameof(reagent_list), member = current) // qdel'd below, after the index is fixed up
@@ -308,21 +312,21 @@ CAPABILITIES(/datum/reagents)
 			my_atom.on_reagent_change()
 		return 0
 
-/datum/reagents/proc/has_reagent(id, amount = 0 as num)
+/datum/reagents/proc/has_reagent(id as text, amount = 0 as num) as num
 	// Walked over the owned reagents (a relation), not through the id index: a draw that shows what a container holds follows each volume.
 	for(var/datum/reagent/current as anything in reagent_list)
 		if(current.id == id)
 			return current.volume >= amount ? 1 : 0
 	return 0
 
-/datum/reagents/proc/has_any_reagent(list/check_reagents)
+/datum/reagents/proc/has_any_reagent(list/check_reagents /*: list(text = num) */) as num
 	for(var/id in check_reagents)
 		var/datum/reagent/current = reagent_by_id[id]
 		if(current)
 			return current.volume >= check_reagents[id] ? 1 : 0
 	return 0
 
-/datum/reagents/proc/has_all_reagents(list/check_reagents)
+/datum/reagents/proc/has_all_reagents(list/check_reagents) as num
 	//this only works if check_reagents has no duplicate entries... hopefully okay since it expects an associative list
 	var/missing = length(check_reagents)
 	for(var/id in check_reagents)
@@ -331,24 +335,24 @@ CAPABILITIES(/datum/reagents)
 			missing--
 	return !missing
 
-/datum/reagents/proc/clear_reagents()
+/datum/reagents/proc/clear_reagents() as null
 	for(var/datum/reagent/current in reagent_list)
 		del_reagent(current.id)
 	return
 
-/datum/reagents/proc/get_reagent_amount(id)
+/datum/reagents/proc/get_reagent_amount(id as text) as num
 	for(var/datum/reagent/current as anything in reagent_list)
 		if(current.id == id)
 			return current.volume
 	return 0
 
-/datum/reagents/proc/get_data(id)
+/datum/reagents/proc/get_data(id as text) /*returns: num|text|list(text = json|path|/datum|list(/datum))*/
 	var/datum/reagent/current = reagent_by_id[id]
 	if(current)
 		return current.get_data()
 	return 0
 
-/datum/reagents/proc/get_reagents()
+/datum/reagents/proc/get_reagents() /*returns: text|list(text)*/
 	. = list()
 	for(var/datum/reagent/current in reagent_list)
 		. += "[current.id] ([current.volume])"
@@ -356,7 +360,7 @@ CAPABILITIES(/datum/reagents)
 
 /* Holder-to-holder and similar procs */
 
-/datum/reagents/proc/remove_any(amount = 1 as num) // Removes up to [amount] of reagents from [src]. Returns actual amount removed.
+/datum/reagents/proc/remove_any(amount = 1 as num) as num // Removes up to [amount] of reagents from [src]. Returns actual amount removed.
 	amount = min(amount, total_volume)
 
 	if(!amount)
@@ -372,7 +376,7 @@ CAPABILITIES(/datum/reagents)
 	handle_reactions()
 	return amount
 
-/datum/reagents/proc/trans_to_holder(datum/reagents/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, can_dialysis = TRUE) // Transfers [amount] reagents from [src] to [target], multiplying them by [multiplier]. Returns actual amount removed from [src] (not amount transferred to [target]).
+/datum/reagents/proc/trans_to_holder(datum/reagents/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, can_dialysis = TRUE as num) as num // Transfers [amount] reagents from [src] to [target], multiplying them by [multiplier]. Returns actual amount removed from [src] (not amount transferred to [target]).
 	if(!target || !istype(target))
 		return
 
@@ -391,7 +395,7 @@ CAPABILITIES(/datum/reagents)
 	return transfer_contents(target, amount, multiplier, copy, can_dialysis)
 
 /// The move of trans_to_holder() once the amount is settled and no filter is in the way: `amount` of everything, in proportion.
-/datum/reagents/proc/transfer_contents(datum/reagents/target, amount, multiplier, copy, can_dialysis)
+/datum/reagents/proc/transfer_contents(datum/reagents/target, amount as num, multiplier as num, copy as num, can_dialysis as num) as num
 	var/part = amount / total_volume
 
 	var/target_is_belly = isbelly(target.my_atom) // Sending reagents into bellies turns them into belly reagents
@@ -416,7 +420,7 @@ CAPABILITIES(/datum/reagents)
 	return amount
 
 /// The temperature of the contents of this holder, K: its object's (a mob's blood and a turf have none that is theirs to mix), or what a holder with no object carries; null when neither.
-/datum/reagents/proc/content_temperature()
+/datum/reagents/proc/content_temperature() as num
 	if(my_atom && !ismob(my_atom) && !isturf(my_atom))
 		return my_atom.get_temperature()
 	return carried_temperature
@@ -424,7 +428,7 @@ CAPABILITIES(/datum/reagents)
 /// Reagents with `carried_capacity` J/K of heat capacity at `source_temperature` were just poured in, the holder having been at `own_temperature` before: it settles at the
 /// heat-capacity-weighted mix of the two, by add_heat() on its object (the heat system moves it from there). A holder with no object of its own just carries the temperature on.
 /// Nothing is mixed into a mob's blood, a belly or a turf, or when either temperature is unknown.
-/datum/reagents/proc/receive_heat(source_temperature, own_temperature, carried_capacity, atom/source)
+/datum/reagents/proc/receive_heat(source_temperature as num, own_temperature /*: num */, carried_capacity as num, atom/source) as null
 	if(isnull(source_temperature) || !(carried_capacity > 0))
 		return
 	if(!my_atom)
@@ -439,14 +443,14 @@ CAPABILITIES(/datum/reagents)
 
 /// The filter at the mouth of the container this holder is in (a funnel with a filter in it), or null.
 /datum/reagents/proc/inflow_filter() as /obj/item/chem_filter
-	var/obj/item/reagent_containers/glass/vessel = my_atom
-	if(!istype(vessel))
+	if(!istype(my_atom, /obj/item/reagent_containers/glass))
 		return null
+	var/obj/item/reagent_containers/glass/vessel = my_atom
 	return vessel.funnel_filter()
 
 /// trans_to_holder() through `gate`: the liquid lands in an open basin first, the filter takes what it takes out of it, and what is left goes into `target`.
 /// Returns the amount that left this holder.
-/datum/reagents/proc/trans_through_filter(datum/reagents/target, obj/item/chem_filter/gate, amount, multiplier, copy, can_dialysis)
+/datum/reagents/proc/trans_through_filter(datum/reagents/target, obj/item/chem_filter/gate, amount as num, multiplier as num, copy as num, can_dialysis as num) as num
 	var/datum/reagents/basin = new /datum/reagents(max(amount * max(multiplier, 1), 1))
 	var/moved = trans_to_holder(basin, amount, multiplier, copy, can_dialysis)
 	if(!moved)
@@ -461,7 +465,7 @@ CAPABILITIES(/datum/reagents)
 //not directly injected into the contents. It first calls touch, then the appropriate trans_to_*() or splash_mob().
 //If for some reason touch effects are bypassed (e.g. injecting stuff directly into a reagent container or person),
 //call the appropriate trans_to_*() proc.
-/datum/reagents/proc/trans_to(atom/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, force_open_container = FALSE as num, mob/user = null)
+/datum/reagents/proc/trans_to(atom/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, force_open_container = FALSE as num, mob/user = null) as num
 	touch(target, amount * multiplier, user) //First, handle mere touch effects
 
 	if(ismob(target))
@@ -473,7 +477,7 @@ CAPABILITIES(/datum/reagents)
 	return 0
 
 //Splashing reagents is messier than trans_to, the target's loc gets some of the reagents as well.
-/datum/reagents/proc/splash(atom/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, min_spill=0 as num, max_spill=60 as num, mob/user = null)
+/datum/reagents/proc/splash(atom/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, min_spill=0 as num, max_spill=60 as num, mob/user = null) as null
 	var/spill = 0
 	if(!isturf(target) && target.loc)
 		spill = amount*(rand(min_spill, max_spill)/100)
@@ -487,7 +491,7 @@ CAPABILITIES(/datum/reagents)
 /// Draws `amount` of the reagent `id` (a contaminant as much as any other: each is a reagent of its own) out of the mixture into a new holder, which carries the
 /// temperature of this one (every pour that goes by way of a portion, trans_id_to() and trans_type_to() among them, brings its heat the way trans_to_holder() does). Null
 /// when there is none of it.
-/datum/reagents/proc/draw_portion(id, amount) as /datum/reagents
+/datum/reagents/proc/draw_portion(id as text, amount as num) as /datum/reagents
 	amount = min(amount, get_reagent_amount(id))
 	if(amount <= 0)
 		return null
@@ -500,7 +504,7 @@ CAPABILITIES(/datum/reagents)
 		log_world("CHEM: drew [round(amount, 0.001)]u of [id] out of [my_atom]")
 	return portion
 
-/datum/reagents/proc/trans_type_to(target, rtype, amount = 1 as num)
+/datum/reagents/proc/trans_type_to(target /*: /atom|/datum/reagents|/obj/item/reagent_containers/glass/beaker/large */, rtype as text, amount = 1 as num) as num
 	if (!target)
 		return
 
@@ -518,7 +522,7 @@ CAPABILITIES(/datum/reagents)
 	else if (istype(target, /datum/reagents))
 		return F.trans_to_holder(target, F.total_volume)
 
-/datum/reagents/proc/trans_id_to(atom/target, id, amount = 1 as num, force_open_container = FALSE as num)
+/datum/reagents/proc/trans_id_to(atom/target, id as text, amount = 1 as num, force_open_container = FALSE as num) as num
 	if (!target || !target.reagents)
 		return
 
@@ -532,7 +536,7 @@ CAPABILITIES(/datum/reagents)
 // This does not handle transferring reagents to things.
 // For example, splashing someone with water will get them wet and extinguish them if they are on fire,
 // even if they are wearing an impermeable suit that prevents the reagents from contacting the skin.
-/datum/reagents/proc/touch(atom/target, amount, mob/user = null)
+/datum/reagents/proc/touch(atom/target, amount as num, mob/user = null) as null
 	if(ismob(target))
 		touch_mob(target, amount)
 	if(isturf(target))
@@ -541,7 +545,7 @@ CAPABILITIES(/datum/reagents)
 		touch_obj(target, amount, user)
 	return
 
-/datum/reagents/proc/touch_mob(mob/target)
+/datum/reagents/proc/touch_mob(mob/target) as null
 	if(!target || !istype(target))
 		return
 	if(target.is_incorporeal()) // I really cannot imagine any scenario in which you would want reagent touch clouds to affect phased shadekin, so putting it here instead of higher up.
@@ -552,7 +556,7 @@ CAPABILITIES(/datum/reagents)
 
 	update_total()
 
-/datum/reagents/proc/touch_turf(turf/target, amount)
+/datum/reagents/proc/touch_turf(turf/target, amount as num) as null
 	if(!target || !istype(target))
 		return
 
@@ -561,7 +565,7 @@ CAPABILITIES(/datum/reagents)
 
 	update_total()
 
-/datum/reagents/proc/touch_obj(obj/target, amount, mob/user = null)
+/datum/reagents/proc/touch_obj(obj/target, amount as num, mob/user = null) as null
 	if(!target || !istype(target))
 		return
 
@@ -573,7 +577,7 @@ CAPABILITIES(/datum/reagents)
 // Attempts to place a reagent on the mob's skin.
 // Reagents are not guaranteed to transfer to the target.
 // Do not call this directly, call trans_to() instead.
-/datum/reagents/proc/splash_mob(mob/target, amount = 1 as num, copy = 0 as num)
+/datum/reagents/proc/splash_mob(mob/target, amount = 1 as num, copy = 0 as num) as num
 	var/perm = 1
 	if(isliving(target)) //will we ever even need to tranfer reagents to non-living mobs?
 		var/mob/living/L = target
@@ -584,7 +588,7 @@ CAPABILITIES(/datum/reagents)
 		perm = L.reagent_permeability()
 	return trans_to_mob(target, amount, CHEM_TOUCH, perm, copy)
 
-/datum/reagents/proc/trans_to_mob(mob/target, amount = 1 as num, type = CHEM_BLOOD, multiplier = 1 as num, copy = 0 as num, can_dialysis = TRUE as num) // Transfer after checking into which holder...
+/datum/reagents/proc/trans_to_mob(mob/target, amount = 1 as num, type = CHEM_BLOOD as num, multiplier = 1 as num, copy = 0 as num, can_dialysis = TRUE as num) as num // Transfer after checking into which holder...
 	if(!target || !istype(target))
 		return
 	if(iscarbon(target))
@@ -608,7 +612,7 @@ CAPABILITIES(/datum/reagents)
 		. = trans_to_holder(R, amount, multiplier, copy, can_dialysis)
 		R.touch_mob(target)
 
-/datum/reagents/proc/trans_to_turf(turf/target, amount = 1 as num, multiplier = 1 as num, copy = 0) // Turfs don't have any reagents (at least, for now). Just touch it.
+/datum/reagents/proc/trans_to_turf(turf/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num) as num // Turfs don't have any reagents (at least, for now). Just touch it.
 	if(!target)
 		return
 
@@ -617,7 +621,7 @@ CAPABILITIES(/datum/reagents)
 	R.touch_turf(target, amount)
 	return
 
-/datum/reagents/proc/trans_to_obj(obj/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, mob/user = null) // Objects may or may not; if they do, it's probably a beaker or something and we need to transfer properly; otherwise, just touch.
+/datum/reagents/proc/trans_to_obj(obj/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, mob/user = null) as num // Objects may or may not; if they do, it's probably a beaker or something and we need to transfer properly; otherwise, just touch.
 	if(!target)
 		return
 
@@ -631,19 +635,19 @@ CAPABILITIES(/datum/reagents)
 
 /* Atom reagent creation - use it all the time */
 
-/atom/proc/create_reagents(max_vol, reagents_type = /datum/reagents)
+/atom/proc/create_reagents(max_vol as num, reagents_type /*: path */ = /datum/reagents) as null
 	if(!ispath(reagents_type))
 		reagents_type = /datum/reagents
 	rel_set(src, nameof(reagents), new reagents_type(max_vol, src))
 
 // Aurora Cooking Port
-/datum/reagents/proc/get_reagent(id) // Returns reference to reagent matching passed ID
+/datum/reagents/proc/get_reagent(id as text) as /datum/reagent // Returns reference to reagent matching passed ID
 	return reagent_by_id[id]
 
 //Spreads the contents of this reagent holder all over the vicinity of the target turf.
-/datum/reagents/proc/splash_area(turf/epicentre, range = 3 as num, portion = 1.0 as num, multiplier = 1 as num, copy = 0 as num)
-	var/list/things = dview(range, epicentre, INVISIBILITY_LIGHTING)
-	var/list/turfs = list()
+/datum/reagents/proc/splash_area(turf/epicentre, range = 3 as num, portion = 1.0 as num, multiplier = 1 as num, copy = 0 as num) as null
+	var/list/things /*: list(/atom) */ = dview(range, epicentre, INVISIBILITY_LIGHTING)
+	var/list/turfs /*: list(/turf) */ = list()
 	for (var/turf/T in things)
 		turfs += T
 	if (!turfs.len)
@@ -661,17 +665,17 @@ CAPABILITIES(/datum/reagents)
 
 //Spreads the contents of this reagent holder all over the target turf, dividing among things in it.
 //50% is divided between mobs, 20% between objects, and whatever is left on the turf itself
-/datum/reagents/proc/splash_turf(turf/T, amount = null, multiplier = 1 as num, copy = 0 as num)
+/datum/reagents/proc/splash_turf(turf/T, amount = null as num, multiplier = 1 as num, copy = 0 as num) as null
 	if (isnull(amount))
 		amount = total_volume
 	else
 		amount = min(amount, total_volume)
 	if (amount <= 0)
 		return
-	var/list/mobs = list()
+	var/list/mobs /*: list(/mob) */ = list()
 	for (var/mob/M in turf_contents_of_type(T, /mob))
 		mobs += M
-	var/list/objs = list()
+	var/list/objs /*: list(/obj) */ = list()
 	for (var/obj/O in turf_contents_of_type(T, /obj))
 		objs += O
 	if (objs.len)
@@ -693,14 +697,14 @@ CAPABILITIES(/datum/reagents)
  * Arguments:
  * * atom/A - passed to on_update
  */
-/datum/reagents/proc/conditional_update(atom/A)
-	var/list/cached_reagents = reagent_list
+/datum/reagents/proc/conditional_update(atom/A) as null
+	var/list/cached_reagents /*: list(/datum/reagent) */ = reagent_list
 	for(var/datum/reagent/reagent as anything in cached_reagents)
 		reagent.on_update(A)
 	update_total()
 
 // Get the cooling power value for machinery that uses reagents for coolant. It's up to the machines themselves to cap and translate this value in a useful way.
-/datum/reagents/proc/machine_cooling_power()
+/datum/reagents/proc/machine_cooling_power() as num
 	var/cooling_power = 0
 	for(var/datum/reagent/R in reagent_list)
 		cooling_power += R.coolant_modifier * R.volume
@@ -708,10 +712,10 @@ CAPABILITIES(/datum/reagents)
 
 /// The one empty list every empty holder points reagent_list and reagent_by_id at.
 /// Never write to it: call own_reagent_lists() first.
-GLOBAL_LIST_EMPTY(reagents_empty_list)
+GLOBAL_LIST_EMPTY(reagents_empty_list) //: list(/datum/reagent)
 
 /// Copy-on-write: give this holder its own lists before adding a reagent.
-/datum/reagents/proc/own_reagent_lists()
+/datum/reagents/proc/own_reagent_lists() as null
 	var/list/empty = GLOB.reagents_empty_list
 	if(reagent_list == empty || !reagent_list)
 		reagent_list = list() // ALLOW(ownership): a private empty list before rel_add() (never the shared sentinel)
@@ -720,7 +724,7 @@ GLOBAL_LIST_EMPTY(reagents_empty_list)
 
 /// Puts an already-created reagent datum (drawn blood, for instance) into this holder.
 /// The caller still calls update_total() and friends.
-/datum/reagents/proc/adopt_reagent(datum/reagent/R)
+/datum/reagents/proc/adopt_reagent(datum/reagent/R) as null
 	own_reagent_lists()
 	own_move(R, src, nameof(reagent_list))
 	if(!reagent_by_id[R.id])
@@ -728,7 +732,7 @@ GLOBAL_LIST_EMPTY(reagents_empty_list)
 
 /// Fills an empty holder with a starting template (reagents(): an ordered id -> amount list, no data, a set no transformation takes, fitting the
 /// volume): the result add_reagent() gives for each in turn, with the total, colour and change notice worked out once instead of after every add.
-/datum/reagents/proc/fill_from_template(list/template)
+/datum/reagents/proc/fill_from_template(list/template) as null
 	var/list/defs = SSchemistry.ready().chemical_reagents
 	own_reagent_lists()
 	for(var/id in template)
@@ -741,7 +745,7 @@ GLOBAL_LIST_EMPTY(reagents_empty_list)
 		if(!reagent_by_id[id])
 			set_reagent_by_id_at(id, R)
 		rel_set(R, nameof(R.holder), src)
-		R.set_volume(template[id])
+		R.set_volume(num_or_null(template[id]))
 		R.initialize_data(null)
 	update_total()
 	if(my_atom)

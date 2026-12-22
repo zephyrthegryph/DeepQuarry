@@ -15,7 +15,7 @@
 // The exhaustive tier sweeps everything; the normal tier runs a fixed stride of each sweep (doc/testing.md "Tiers").
 
 /// A list of material (or material name) -> units, with a composite material (reinforced glass) broken into what it is made of, as get_material_composition() does.
-/proc/fab_basic(list/matter)
+/proc/fab_basic(list/matter) as /list
 	. = list()
 	for(var/key in matter)
 		var/datum/material/M = istype(key, /datum/material) ? key : get_material_by_name(key)
@@ -30,7 +30,7 @@
 			.[M] += amount
 
 /// What recycling `made` and every item in it returns, by material (what a material container takes: each item's composition, a stack's times its amount).
-/proc/fab_recovered(obj/item/made)
+/proc/fab_recovered(obj/item/made) as /list
 	. = list()
 	for(var/obj/item/part as anything in made.get_all_contents_type(/obj/item))
 		var/list/composition = part.get_material_composition()
@@ -38,17 +38,17 @@
 			.[key] += composition[key]
 
 /// The parts of `made` and what is in it.
-/proc/fab_part_count(obj/item/made)
+/proc/fab_part_count(obj/item/made) as num
 	return length(made.get_all_contents_type(/obj/item))
 
 /// Total units in a material list.
-/proc/fab_total(list/matter)
+/proc/fab_total(list/matter) as num
 	. = 0
 	for(var/key in matter)
 		. += matter[key]
 
 /// The materials `back` holds beyond what `paid` covers: "name +units" per material over by more than `slack`.
-/proc/fab_excess(list/paid, list/back, slack)
+/proc/fab_excess(list/paid, list/back, slack as num) as /list
 	. = list()
 	for(var/datum/material/M as anything in back)
 		var/over = back[M] - (paid[M] || 0)
@@ -56,7 +56,7 @@
 			. += "[M.name] +[round(over)] (cost [round(paid[M] || 0)], returns [round(back[M])])"
 
 /// Every recipe in a recipe list, groups opened.
-/proc/fab_flatten(list/recipes, list/into)
+/proc/fab_flatten(list/recipes, list/into) as null
 	for(var/entry in recipes)
 		if(istype(entry, /datum/xform_group))
 			var/datum/xform_group/group = entry
@@ -80,10 +80,10 @@
 	var/list/by_kind
 
 /// Every nth unit of the sweep: 1 for the exhaustive sweep.
-/datum/unit_test/fab_conservation/proc/stride()
+/datum/unit_test/fab_conservation/proc/stride() as num
 	return 1
 
-/datum/unit_test/fab_conservation/proc/note_kind(kind, outcome)
+/datum/unit_test/fab_conservation/proc/note_kind(kind as text, outcome as text) as null
 	if(!by_kind)
 		by_kind = list()
 	var/list/row = by_kind[kind]
@@ -93,13 +93,13 @@
 	row[outcome]++
 
 /// The one line a finding is logged with.
-/datum/unit_test/fab_conservation/proc/finding(kind, label, list/excess, paid_total, back_total, parts)
+/datum/unit_test/fab_conservation/proc/finding(kind as text, label as text, list/excess, paid_total, back_total, parts as num) as text
 	var/line = "CONSERVATION: [kind] [label]: cost [round(paid_total)] units, returns [round(back_total)] units over [parts] part\s[length(excess) ? " - GAIN: [jointext(excess, "; ")]" : ""]"
 	if(length(excess) || GLOB.fab_trace) // a loss is only counted unless the trace is on: there are many
 		log_world(line)
 	return line
 
-/datum/unit_test/fab_conservation/proc/report(what)
+/datum/unit_test/fab_conservation/proc/report(what as text) as null
 	var/total_gain = 0
 	var/total_loss = 0
 	for(var/kind in by_kind)
@@ -130,7 +130,7 @@
 	TEST_ASSERT(checked > 0 || GLOB.test_shard_count > 1, "no design was checked")
 	report("designs")
 
-/datum/unit_test/fab_conservation/designs/proc/kind_of(datum/design_techweb/D)
+/datum/unit_test/fab_conservation/designs/proc/kind_of(datum/design_techweb/D) as text
 	if(D.build_type & (MECHFAB | PROSFAB))
 		return "mechfab/prosfab"
 	if(D.build_type & AUTOLATHE)
@@ -141,7 +141,7 @@
 		return "protolathe"
 	return "other"
 
-/datum/unit_test/fab_conservation/designs/proc/check_design(datum/design_techweb/D)
+/datum/unit_test/fab_conservation/designs/proc/check_design(datum/design_techweb/D) as null
 	if(!D || D.id == DESIGN_ID_IGNORE || D.make_reagent || length(D.reagents_list))
 		return
 	var/kind = kind_of(D)
@@ -241,7 +241,7 @@
 	TEST_ASSERT(checked > 0 || GLOB.test_shard_count > 1, "no recipe was checked")
 	report("stack recipes")
 
-/datum/unit_test/fab_conservation/recipes/proc/check_recipe(label, datum/xform/recipe, list/unit)
+/datum/unit_test/fab_conservation/recipes/proc/check_recipe(label as text, datum/xform/recipe, list/unit) as null
 	var/kind = "recipe"
 	if(!ispath(saved_type_path(recipe.result), /obj/item))
 		skipped++

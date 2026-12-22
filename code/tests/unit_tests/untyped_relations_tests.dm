@@ -2,7 +2,7 @@
 // ref_one (a handle, read back by the generated accessor). Each family below points the var at a real target and deletes the target.
 
 /// rel_set() points the declared one at `target`; deleting `target` clears it. Returns a problem text, or null.
-/datum/unit_test/proc/untyped_ref_clears(datum/holder, var_name, datum/target)
+/datum/unit_test/proc/untyped_ref_clears(datum/holder, var_name as text, datum/target) as text
 	rel_set(holder, var_name, target)
 	if(holder.get_var_by_name(var_name) != target)
 		return "[holder.type].[var_name] did not take [target.type]"
@@ -12,7 +12,7 @@
 	return null
 
 /// A weak one holds a handle (a number; text for a turf or client), the accessor (`accessor`, its proc) reads the live target, and null once it is gone; the handle stays.
-/datum/unit_test/proc/untyped_weak_reads(datum/holder, var_name, datum/target, accessor)
+/datum/unit_test/proc/untyped_weak_reads(datum/holder, var_name as text, datum/target, accessor as text) as text
 	rel_set(holder, var_name, target)
 	var/handle = holder.get_var_by_name(var_name)
 	if(isdatum(handle) || handle_get(handle) != target)

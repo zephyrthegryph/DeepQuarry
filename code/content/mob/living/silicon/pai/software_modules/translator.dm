@@ -7,7 +7,7 @@
 	/// shared by every pAI, so this must stay a read-only candidate list --
 	/// per-pai state (what was actually granted) lives on the pai mob itself,
 	/// in `translator_added_languages`.
-	var/static/list/candidate_languages = list(
+	var/static/list/candidate_languages = list( //: list(text)
 		LANGUAGE_UNATHI, LANGUAGE_SIIK, LANGUAGE_AKHANI, LANGUAGE_SKRELLIAN,
 		LANGUAGE_ZADDAT, LANGUAGE_SCHECHI, LANGUAGE_DRUDAKAR, LANGUAGE_SLAVIC,
 		LANGUAGE_BIRDSONG, LANGUAGE_SAGARU, LANGUAGE_CANILUNZT, LANGUAGE_ECUREUILIAN,

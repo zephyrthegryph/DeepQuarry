@@ -29,7 +29,7 @@
 
 // This board declares no req_components, so its default parts are listed here instead of read off the board.
 /obj/machinery/protean_reconstitutor/default_parts(obj/item/circuitboard/board)
-	var/list/gen = list(
+	var/list/gen /*: list(path = num) */ = list(
 		/obj/item/stock_parts/matter_bin = 1,
 		/obj/item/stock_parts/manipulator = 1,
 		/obj/item/stock_parts/console_screen = 1,
@@ -50,25 +50,25 @@
 	paste_inefficiency = paste_rating
 	..()
 
-/obj/machinery/protean_reconstitutor/proc/appearance_live()
+/obj/machinery/protean_reconstitutor/proc/appearance_live() as num
 	return (operable() && anchored) ? 1 : 0
 
-/obj/machinery/protean_reconstitutor/proc/appearance_suffix()
+/obj/machinery/protean_reconstitutor/proc/appearance_suffix() as text
 	if(appearance_live())
 		return ""
 	return broken_now() ? "-broken" : "-nopower"
 
 
-/obj/machinery/protean_reconstitutor/proc/appearance_brain()
+/obj/machinery/protean_reconstitutor/proc/appearance_brain() as num
 	return (appearance_live() && protean_brain) ? 1 : 0
 
-/obj/machinery/protean_reconstitutor/proc/appearance_orchestrator()
+/obj/machinery/protean_reconstitutor/proc/appearance_orchestrator() as num
 	return (appearance_live() && protean_orchestrator) ? 1 : 0
 
-/obj/machinery/protean_reconstitutor/proc/appearance_refactory()
+/obj/machinery/protean_reconstitutor/proc/appearance_refactory() as num
 	return (appearance_live() && protean_refactory) ? 1 : 0
 
-/obj/machinery/protean_reconstitutor/proc/appearance_tank_full()
+/obj/machinery/protean_reconstitutor/proc/appearance_tank_full() as num
 	return (appearance_live() && nanomass_reserve >= nanomass_required) ? 1 : 0
 
 /// The look (the draw sweep: from its template and its layers).
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/machinery/protean_reconstitutor)
 MSG_DEF_SELF(protean_reconstitutor/processing_revive, "reconstitution cycle currently in progress, please wait")
 
 /// Old attackby; a slotted part still went on to ..(), so it falls through.
-/obj/machinery/protean_reconstitutor/proc/reconstitutor_interaction_item(datum/act/op/A)
+/obj/machinery/protean_reconstitutor/proc/reconstitutor_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	src.add_fingerprint(user)
@@ -162,17 +162,17 @@ MSG_DEF_SELF(protean_reconstitutor/busy, "%T% is busy. Please wait for completio
 MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean components you can retrieve.")
 
 /// Requirement of the wrench: a component to take out.
-/obj/machinery/protean_reconstitutor/proc/has_components(datum/act/op/A)
+/obj/machinery/protean_reconstitutor/proc/has_components(datum/act/op/A) /*returns: path*/
 	return (protean_brain || protean_orchestrator || protean_refactory) ? null : MSG(protean_reconstitutor/no_components)
 
 /// The components the wrench's question offers.
-/obj/machinery/protean_reconstitutor/proc/component_choices(datum/act/A)
+/obj/machinery/protean_reconstitutor/proc/component_choices(datum/act/A) as /list /*returns: list(/atom/movable)*/
 	. = list()
 	for(var/atom/movable/part in list(protean_brain, protean_orchestrator, protean_refactory))
 		. += part
 
 /// The wrench's answer: that component comes out.
-/obj/machinery/protean_reconstitutor/proc/component_chosen(datum/act/op/A)
+/obj/machinery/protean_reconstitutor/proc/component_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/choice = A.answer?.value
 	var/obj/item/tool = A.held
@@ -190,10 +190,10 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	return OP_OK
 
 /// Refactory materials cached across the revive (it wipes them), or null.
-/obj/machinery/protean_reconstitutor/var/tmp/list/materials_cache
+/obj/machinery/protean_reconstitutor/var/tmp/list/materials_cache //: list(text = num)
 
 /// Old attack_hand (it never reached the machinery gate).
-/obj/machinery/protean_reconstitutor/proc/reconstitutor_interaction_hand(datum/act/op/A)
+/obj/machinery/protean_reconstitutor/proc/reconstitutor_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!protean_brain || !protean_orchestrator || !protean_refactory || (nanomass_reserve < nanomass_required))
 		//no brain, no orchestrator, and/or not enough goo
@@ -218,7 +218,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	return OP_OK
 
 /// Reconstitution step 1: the body is grown after the base cook time.
-/obj/machinery/protean_reconstitutor/proc/reconstitute_begin()
+/obj/machinery/protean_reconstitutor/proc/reconstitute_begin() as null
 	if(QDELETED(src))
 		return
 	if(!protean_brain || !protean_orchestrator || !protean_refactory)
@@ -228,7 +228,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	P.forceMove(src)
 	P.name = "Unfinished Protean"
 	P.set_real_name("Unfinished Protean")
-	var/list/organs = list()
+	var/list/organs /*: list(text) */ = list()
 	for(var/obj/item/organ/present as anything in INTERNAL_ORGANS(P))
 		organs += present.organ_tag
 	materials_cache = null
@@ -238,7 +238,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 	after(src, per_organ_delay, PROC_REF(reconstitute_organ), with = list(P, organs, 1), keeps_dead = TRUE)
 
 /// Reconstitution step 2: one organ per per_organ_delay.
-/obj/machinery/protean_reconstitutor/proc/reconstitute_organ(mob/living/carbon/human/protean/P, list/organs, index)
+/obj/machinery/protean_reconstitutor/proc/reconstitute_organ(mob/living/carbon/human/protean/P, list/organs /*: list(text) */, index as num) as null
 	if(QDELETED(P))
 		set_processing_revive(FALSE)
 		return
@@ -303,14 +303,14 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 		return
 	reconstitute_organs_done(P)
 
-/obj/machinery/protean_reconstitutor/proc/reconstitute_organs_done(mob/living/carbon/human/protean/P)
+/obj/machinery/protean_reconstitutor/proc/reconstitute_organs_done(mob/living/carbon/human/protean/P) as null
 	rel_take(src, nameof(protean_refactory))
 	rel_take(src, nameof(protean_brain))
 	rel_take(src, nameof(protean_orchestrator))
 	after(src, finalize_time, PROC_REF(reconstitute_finish), with = list(P))
 
 /// Reconstitution step 3: revive and release the finished protean.
-/obj/machinery/protean_reconstitutor/proc/reconstitute_finish(mob/living/carbon/human/protean/P)
+/obj/machinery/protean_reconstitutor/proc/reconstitute_finish(mob/living/carbon/human/protean/P) as null
 	P.revive()
 	P.apply_vore_prefs()
 	//run a little revive, load their prefs, and boot a new NIF on them for the finishing touches and cleanup... (yes, we need to initialize a new NIF, they don't get one from the revive process)
@@ -336,7 +336,7 @@ MSG_DEF_SELF(protean_reconstitutor/no_components, "%T% does not have any protean
 /// Stop a cycle cleanly: salvaged components go back into the tank, the
 /// unfinished body is dissolved, the nanites are refunded and the machine is
 /// free again (bug 19: it used to stay busy forever).
-/obj/machinery/protean_reconstitutor/proc/abort_reconstitution(mob/living/carbon/human/P, reason)
+/obj/machinery/protean_reconstitutor/proc/abort_reconstitution(mob/living/carbon/human/P, reason as text) as null
 	visible_message(span_warning("\The [src] buzzes, \"[reason] Aborting cycle!\""))
 	playsound(src, buzzsound, 100, 1, -1)
 	log_game("PROTEAN: reconstitution aborted at [AREACOORD(src)]: [reason]")

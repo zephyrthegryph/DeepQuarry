@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/storage/fancy/blackcandle_box)
 	starts_with = list()
 
 /// Starting contents (initial_contents()): one of each colour, named for it.
-/obj/item/storage/fancy/crayons/proc/one_of_each_colour(datum/roller/R)
+/obj/item/storage/fancy/crayons/proc/one_of_each_colour(datum/roller/R) as /list /*returns: list(/obj/item/pen/crayon)*/
 	. = list()
 	for(var/v in list("red", "orange", "yellow", "green", "blue", "purple"))
 		var/obj/item/pen/crayon/C = new
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/storage/fancy/blackcandle_box)
 		look.overlay(colour, icon = 'icons/obj/crayons.dmi')
 
 /// The colour of each crayon inside, in order.
-/obj/item/storage/fancy/crayons/proc/crayon_colours()
+/obj/item/storage/fancy/crayons/proc/crayon_colours() as /list /*returns: list(text)*/
 	. = list()
 	for(var/obj/item/pen/crayon/crayon in held_things())
 		. += crayon.colourName
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/item/storage/fancy/crayons)
 	starts_with = list()
 
 /// Starting contents (initial_contents()): one of each colour, named for it.
-/obj/item/storage/fancy/markers/proc/one_of_each_colour(datum/roller/R)
+/obj/item/storage/fancy/markers/proc/one_of_each_colour(datum/roller/R) as /list /*returns: list(/obj/item/pen/crayon/marker)*/
 	. = list()
 	for(var/v in list("black", "red", "orange", "yellow", "green", "blue", "purple"))
 		var/obj/item/pen/crayon/marker/C = new
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/item/storage/fancy/crayons)
 		look.overlay("m[colour]", icon = 'icons/obj/crayons.dmi')
 
 /// The colour of each marker inside, in order.
-/obj/item/storage/fancy/markers/proc/marker_colours()
+/obj/item/storage/fancy/markers/proc/marker_colours() as /list /*returns: list(text)*/
 	. = list()
 	for(var/obj/item/pen/crayon/marker/marker in held_things())
 		. += marker.colourName
@@ -274,11 +274,11 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 		/obj/item/trash/cigbutt)))
 
 /// A pack's reagents: 15 units for each cigarette or cigar it holds (reagents()).
-/obj/item/storage/fancy/proc/pack_volume()
+/obj/item/storage/fancy/proc/pack_volume() as num
 	return 15 * grid_w * grid_h
 
 /// Declared setup: brand initial cigarettes, after its parents initialize.
-/obj/item/storage/fancy/cigarettes/proc/brand_initial_cigarettes()
+/obj/item/storage/fancy/cigarettes/proc/brand_initial_cigarettes() as null
 	if(brand)
 		for(var/obj/item/clothing/mask/smokable/cigarette/C in slot_contents(CONTAINER_SLOT_STORAGE))
 			C.brand = brand
@@ -310,7 +310,7 @@ CAPABILITIES(/obj/item/storage/fancy/cigarettes)
 		reagents.trans_to_obj(C, (reagents.total_volume/length(slot_contents(CONTAINER_SLOT_STORAGE))))
 	return ..()
 
-/obj/item/storage/fancy/cigarettes/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/storage/fancy/cigarettes/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(M == user && hud_of(user)?.zone_sel?.selecting == O_MOUTH)
 		// Find ourselves a cig. Note that we could be full of lighters.
 		var/obj/item/clothing/mask/smokable/cigarette/cig

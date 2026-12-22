@@ -61,10 +61,10 @@
 	var/lock_at_start = TRUE as num
 	var/controllock = FALSE as num		//if the turret responds to control panels
 
-	var/installation = /obj/item/gun/energy/gun		//the type of weapon installed
+	var/installation = /obj/item/gun/energy/gun /* the type of weapon installed */ //: path|null
 	var/gun_charge = 0 as num				//the charge of the gun inserted
-	var/projectile = null			//holder for bullettype
-	var/lethal_projectile = null	//holder for the shot when emagged
+	var/projectile = null /* holder for bullettype */ //: path|null
+	var/lethal_projectile = null /* holder for the shot when emagged */ //: path|null
 	var/reqpower = 500 as num				//holder for power needed
 	var/turret_type = "normal" as text
 	var/icon_color = "blue" as text
@@ -98,10 +98,10 @@
 	/// (watch_for_mobs()), so an armed turret with nobody about does no work.
 	var/mob_near = TRUE as num
 	/// The mob chunks it watches (unwatched before it watches again from a new place).
-	var/list/watched_chunks
+	var/list/watched_chunks //: list(/datum/mob_chunk|null)
 
-	var/shot_sound 				//what sound should play when the turret fires
-	var/lethal_shot_sound		//what sound should play when the emagged turret fires
+	var/shot_sound as text|null 				//what sound should play when the turret fires
+	var/lethal_shot_sound as text|null		//what sound should play when the emagged turret fires
 
 	var/mob/living/last_target			//last target fired at, prevents turrets from erratically firing at all valid targets in range
 	/// How many machine frames the cover stays up after the turret last had a target.
@@ -176,17 +176,17 @@ CAPABILITIES(/obj/machinery/porta_turret)
 // ---- who may use the window ----
 
 /// No control panel in the turret's area has taken it over.
-/obj/machinery/porta_turret/proc/uncontrolled(datum/act/op/A)
+/obj/machinery/porta_turret/proc/uncontrolled(datum/act/op/A) /*returns: path*/
 	return (!has_controller()) ? null : MSG(porta_turret/controlled)
 
 /// The turret's area has a control panel.
-/obj/machinery/porta_turret/proc/has_controller()
+/obj/machinery/porta_turret/proc/has_controller() as num
 	var/area/here = isturf(loc) ? loc.loc : null
 	return !!length(here?.turret_controls)
 
 
 /// The firewall (ailock) is down: a silicon over its link may work the window (req_window_usable() asks this only of a remote user).
-/obj/machinery/porta_turret/proc/firewall_open(datum/act/op/A)
+/obj/machinery/porta_turret/proc/firewall_open(datum/act/op/A) as num
 	return !ailock
 
 // ---- the window ----
@@ -228,11 +228,11 @@ CAPABILITIES(/obj/machinery/porta_turret)
 /obj/machinery/porta_turret/area_gives_environ(datum/act/A)
 	return TRUE
 
-/obj/machinery/porta_turret/proc/power_off_delayed()
+/obj/machinery/porta_turret/proc/power_off_delayed() as null
 	set_power_held(FALSE)
 
 /// A pulse on a running turret scrambles its targets, with a slight chance of an emag's effect (the outage itself is emp_disable()'s).
-/obj/machinery/porta_turret/proc/scramble_settings(datum/act/A)
+/obj/machinery/porta_turret/proc/scramble_settings(datum/notice/hit/emp/A) as null
 	if(!enabled)
 		return
 	var/datum/notice/hit/emp/N = A
@@ -241,33 +241,33 @@ CAPABILITIES(/obj/machinery/porta_turret)
 		cap_key_set(src, EMAG_EMAGGED, TRUE, null)
 
 /// The emag: it locks the control panels out and fires at everyone once its grace (the emag's disables_for) is over.
-/obj/machinery/porta_turret/proc/go_haywire(datum/act/op/A)
+/obj/machinery/porta_turret/proc/go_haywire(datum/act/op/A) as num
 	visible_message(span_info("[src] hums oddly..."))
 	set_controllock(TRUE)
 	set_enabled(TRUE)
 	return OP_OK
 
 /// No longer armed: it stops engaging and forgets its target.
-/obj/machinery/porta_turret/proc/disarmed(datum/act/A)
+/obj/machinery/porta_turret/proc/disarmed(datum/act/A) as null
 	cancel_after(src, "stand_down")
 	set_engaging(FALSE)
 	rel_clear(src, nameof(last_target))
 
 // ---- wrench, crowbar, a blow ----
 
-/obj/machinery/porta_turret/proc/intact(datum/act/op/A)
+/obj/machinery/porta_turret/proc/intact(datum/act/op/A) /*returns: path*/
 	return (!broken_now()) ? null : MSG(porta_turret/wrecked)
 
 /// The wrench moves only a switched-off turret with its cover down.
-/obj/machinery/porta_turret/proc/idle_for_the_wrench(datum/act/op/A)
+/obj/machinery/porta_turret/proc/idle_for_the_wrench(datum/act/op/A) /*returns: path*/
 	return (!enabled && !popup_cover_raised(src)) ? null : MSG(porta_turret/active)
 
 /// A loose turret cannot be bolted down in space.
-/obj/machinery/porta_turret/proc/not_anchoring_in_space(datum/act/op/A)
+/obj/machinery/porta_turret/proc/not_anchoring_in_space(datum/act/op/A) /*returns: path*/
 	return (anchored || !istype(loc, /turf/space)) ? null : MSG(porta_turret/in_space)
 
 /// A wreck pried apart: with luck, its gun and parts come out.
-/obj/machinery/porta_turret/proc/salvaged(datum/act/op/A)
+/obj/machinery/porta_turret/proc/salvaged(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_salvage && prob(70))
 		to_chat(user, span_notice("You remove the turret and salvage some components."))
@@ -284,7 +284,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	return OP_OK
 
 /// A blow meant to hurt it: half the force lands, and it gets angry.
-/obj/machinery/porta_turret/proc/struck(datum/act/op/A)
+/obj/machinery/porta_turret/proc/struck(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	user.setClickCooldown(user.get_attack_speed(I))
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	attempt_retaliate(dam)
 	return OP_OK
 
-/obj/machinery/porta_turret/proc/attempt_retaliate(incoming_damage)
+/obj/machinery/porta_turret/proc/attempt_retaliate(incoming_damage as num) as null
 	if(QDELETED(src) || attacked || !enabled || emag_emagged(src) || incoming_damage < 1) //if the force of impact dealt at least 1 damage, the turret gets pissed off
 		return
 	if(!stat_value(src, STAT_OPERABLE))
@@ -303,16 +303,16 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	play_sfx(src, SFX_MACHINES_TERMINAL_ALERT)
 
 /// A stumble's grudge wears off, quietly.
-/obj/machinery/porta_turret/proc/calm_down()
+/obj/machinery/porta_turret/proc/calm_down() as null
 	set_attacked(FALSE)
 
-/obj/machinery/porta_turret/proc/retaliate_end()
+/obj/machinery/porta_turret/proc/retaliate_end() as null
 	set_attacked(FALSE)
 	if(!stat_value(src, STAT_OPERABLE))
 		return
 	play_sfx(src, SFX_MACHINES_BUZZBEEP, 3)
 
-/obj/machinery/porta_turret/proc/smashed_by(datum/act/hit/generic/A)
+/obj/machinery/porta_turret/proc/smashed_by(datum/act/hit/generic/A) as num|text
 	var/mob/living/L = A.attacker
 	var/damage = A.damage
 	if(isanimal(L))
@@ -329,21 +329,21 @@ CAPABILITIES(/obj/machinery/porta_turret)
 
 // While the cover is down the turret is heavily armored: incoming damage is
 // cut to an eighth, and anything that small is shrugged off entirely.
-/obj/machinery/porta_turret/run_atom_armor(damage_amount, damage_type, damage_flag = 0, attack_dir, armour_penetration = 0)
+/obj/machinery/porta_turret/run_atom_armor(damage_amount as num, damage_type as num|text, damage_flag = 0 as num|text, attack_dir as num, armour_penetration = 0 as num)
 	. = ..()
 	if(!popup_cover_raised(src) && !popup_cover_moving(src))
 		. = . / 8
 		if(. < 5)
 			return 0
 
-/obj/machinery/porta_turret/on_update_integrity(old_value, new_value)
+/obj/machinery/porta_turret/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	if(new_value < old_value && (old_value - new_value) > 5 && prob(45))
 		fx_sparks(src, 5, FALSE)
 
 // Reaching zero integrity runs the turret's death process (it persists as a
 // broken wreck rather than being deleted).
-/obj/machinery/porta_turret/atom_destruction(damage_flag)
+/obj/machinery/porta_turret/atom_destruction(damage_flag as num|text)
 	. = ..()
 	die()
 
@@ -356,14 +356,14 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	..()
 	attempt_retaliate(damage)
 
-/obj/machinery/porta_turret/proc/die()	//called when the turret dies, ie, integrity <= 0
+/obj/machinery/porta_turret/proc/die() as null	//called when the turret dies, ie, integrity <= 0
 	atom_break()
 	fx_sparks(src, 5, FALSE)	//creates some sparks because they look cool
 
 // ---- the look ----
 
 /// The icon_state prefix before turret_type.
-/obj/machinery/porta_turret/proc/appearance_prefix()
+/obj/machinery/porta_turret/proc/appearance_prefix() as text
 	if(broken_now())
 		return "destroyed_target_prism_"
 	if(popup_cover_raised(src) || popup_cover_moving(src))
@@ -378,8 +378,8 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	look.overlay(turret_opening_image(icon, turret_type, initial(layer)))
 
 /// The opening the turret sits in, drawn under it: one shared image per icon, turret type and layer.
-/proc/turret_opening_image(icon_file, turret_type, base_layer)
-	var/static/list/cache = list() // ALLOW(cache): one image per icon file, turret type and layer, made on first draw and never invalidated
+/proc/turret_opening_image(icon_file /*: /icon */, turret_type as text, base_layer as num) as /image
+	var/static/list/cache /*: list(text = /image) */ = list() // ALLOW(cache): one image per icon file, turret type and layer, made on first draw and never invalidated
 	var/key = "[icon_file]|[turret_type]|[base_layer]"
 	var/image/I = cache[key]
 	if(!I)
@@ -391,18 +391,18 @@ CAPABILITIES(/obj/machinery/porta_turret)
 // ---- the cover ----
 
 /// The cover is up while the turret engages someone.
-/obj/machinery/porta_turret/proc/cover_wanted(datum/act/A)
+/obj/machinery/porta_turret/proc/cover_wanted(datum/act/A) as num
 	return armed && engaging
 
 /// The cover starts to move: the animation plays on a stand-in over the turret, and the mechanism sounds.
-/obj/machinery/porta_turret/proc/cover_moves(datum/act/A, raising)
+/obj/machinery/porta_turret/proc/cover_moves(datum/act/A, raising) as null
 	var/atom/movable/flick_holder = new /atom/movable/porta_turret_cover(loc)
 	flick_holder.set_layer(layer + 0.1)
 	flick("[raising ? "popup" : "popdown"]_[turret_type]", flick_holder)
 	play_sfx(src, raising ? SFX_MACHINES_TURRETS_TURRET_DEPLOY : SFX_MACHINES_TURRETS_TURRET_RETRACT)
 	after(src, 1 SECOND, PROC_REF(cover_flick_done), with = list(flick_holder))
 
-/obj/machinery/porta_turret/proc/cover_flick_done(atom/movable/flick_holder)
+/obj/machinery/porta_turret/proc/cover_flick_done(atom/movable/flick_holder) as null
 	lapsed(flick_holder)
 
 /atom/movable/porta_turret_cover
@@ -411,24 +411,28 @@ CAPABILITIES(/obj/machinery/porta_turret)
 // ---- the scan ----
 
 /// How long until the next scan: quickly while it engages someone.
-/obj/machinery/porta_turret/proc/scan_interval(datum/act/A)
+/obj/machinery/porta_turret/proc/scan_interval(datum/act/A) as num
 	return engaging ? TURRET_SCAN_ENGAGED : TURRET_SCAN_IDLE
 
 /// The mobs the turret can see.
-/obj/machinery/porta_turret/proc/scan_candidates()
+/obj/machinery/porta_turret/proc/scan_candidates() as /list /*returns: list(/mob)*/
 	return mobs_in_view(world.view, src)
 
 /// TRUE when some mob (in a container or buckled to something too: its turf counts) is within `range` tiles of the turret in both axes. The cheap test
 /// before scan() asks view() what it sees, which walks every movable in the area (0.5 ms a look, on 15 turrets, all round, with nobody about).
-/obj/machinery/porta_turret/proc/mob_nearby(range)
+/obj/machinery/porta_turret/proc/mob_nearby(range as num) as num
 	var/turf/here = get_turf(src)
 	if(!here)
 		return FALSE
 	// What the look can target: a living mob on the map (the chunks' index), or a pilot, whose mech is on the map while the pilot is not. A mob in a closet is not seen.
-	for(var/datum/mob_chunk/chunk as anything in mob_chunks_around(here, range))
+	// Through the continuous exterior's page seams: the chunks past a seam and the canonical distance (exactly the raw square with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/datum/mob_chunk/chunk as anything in (seams ? mob_chunks_around_seams(here, range) : mob_chunks_around(here, range)))
 		for(var/key in chunk.living_refs)
 			var/mob/living/L = handle_get(key)
-			if(L && L.z == here.z && abs(L.x - here.x) <= range && abs(L.y - here.y) <= range)
+			if(!L)
+				continue
+			if(L.z == here.z ? (abs(L.x - here.x) <= range && abs(L.y - here.y) <= range) : (seams && exterior_deck_within(here, L, range)))
 				return TRUE
 	for(var/obj/mecha/mech as anything in REGISTRY_MEMBERS(REGISTRY_MECHAS))
 		if(mech.z == here.z && abs(mech.x - here.x) <= range && abs(mech.y - here.y) <= range && mech.get_mob())
@@ -436,31 +440,31 @@ CAPABILITIES(/obj/machinery/porta_turret)
 	return FALSE
 
 /// Watches the mob chunks the turret can see into: a mob moving or appearing there wakes the scan (mobs_stirred()).
-/obj/machinery/porta_turret/proc/watch_for_mobs()
+/obj/machinery/porta_turret/proc/watch_for_mobs() as null
 	if(watched_chunks)
 		watched_chunks = unwatch_mob_chunks(src, watched_chunks, MOB_CHUNK_WATCH_ANY_MOB)
 	var/turf/here = get_turf(src)
 	if(here)
-		watched_chunks = watch_mob_chunks(src, mob_chunks_around(here, world.view + 1), MOB_CHUNK_WATCH_ANY_MOB, PROC_REF(mobs_stirred))
+		watched_chunks = watch_mob_chunks(src, mob_chunks_around_seams(here, world.view + 1), MOB_CHUNK_WATCH_ANY_MOB, PROC_REF(mobs_stirred)) // and past an exterior page seam
 
 /// A deleted turret stops watching: a watch it left would keep mob movement publishing to its chunks.
-/obj/machinery/porta_turret/on_destroy(force)
+/obj/machinery/porta_turret/on_destroy(force as num)
 	if(watched_chunks)
 		watched_chunks = unwatch_mob_chunks(src, watched_chunks, MOB_CHUNK_WATCH_ANY_MOB)
 	return ..()
 
 /// A mob moved in a watched chunk: the scan runs again.
-/obj/machinery/porta_turret/proc/mobs_stirred(datum/mob_chunk/C, bits)
+/obj/machinery/porta_turret/proc/mobs_stirred(datum/mob_chunk/C, bits) as null
 	set_mob_near(TRUE)
 
 /// Armed again (switched on, repaired, powered): it may have been moved while it was off, so it watches from where it stands and looks once.
-/obj/machinery/porta_turret/proc/rearmed(datum/act/A)
+/obj/machinery/porta_turret/proc/rearmed(datum/act/A) as null
 	watch_for_mobs()
 	set_mob_near(TRUE)
 
 /// One look around while armed: it fires at the best target it sees (the cover comes down `timeout` frames after its last shot). With nobody
 /// near and nothing engaged, or only mobs it will not shoot and no player among them, it stops scanning until a mob stirs its chunks.
-/obj/machinery/porta_turret/proc/scan(datum/act/timer/A)
+/obj/machinery/porta_turret/proc/scan(datum/act/timer/A) as null
 	if(!engaging && !mob_nearby(world.view + 1))
 		set_mob_near(FALSE)
 		return
@@ -478,23 +482,23 @@ CAPABILITIES(/obj/machinery/porta_turret)
 			set_mob_near(FALSE)
 
 /// Nothing was left to shoot for `timeout` frames: the cover goes down.
-/obj/machinery/porta_turret/proc/stand_down()
+/obj/machinery/porta_turret/proc/stand_down() as null
 	set_engaging(FALSE)
 
 /// A turret that mends itself does it a point at a time while it is armed: 1HP for 20kJ.
-/obj/machinery/porta_turret/proc/self_repair(datum/act/timer/A)
+/obj/machinery/porta_turret/proc/self_repair(datum/act/timer/A) as null
 	if(armed && get_integrity() < max_integrity)
 		use_power(20000)
 		repair_damage(1)
 
-/obj/machinery/porta_turret/proc/assess_and_assign(mob/living/L, list/targets, list/secondarytargets)
+/obj/machinery/porta_turret/proc/assess_and_assign(mob/living/L, list/targets, list/secondarytargets) as null
 	switch(assess_living(L))
 		if(TURRET_PRIORITY_TARGET)
 			targets += L
 		if(TURRET_SECONDARY_TARGET)
 			secondarytargets += L
 
-/obj/machinery/porta_turret/proc/target(mob/living/target)
+/obj/machinery/porta_turret/proc/target(mob/living/target) as num
 	if(target)
 		if(target in check_trajectory(target, src))	//Finally, check if we can actually hit the target
 			rel_set(src, nameof(last_target), target)
@@ -503,7 +507,7 @@ CAPABILITIES(/obj/machinery/porta_turret)
 			if(!popup_cover_raised(src))
 				return TRUE // We were delayed, but we really wanted to, so lets not count this as a failure
 			var/old_dir = dir
-			set_dir(get_dir(src, target))	//even if you can't shoot, follow the target
+			set_dir(exterior_get_dir(src, target))	//even if you can't shoot, follow the target (through an exterior page seam)
 			if(dir != old_dir) // Play rotating sound, but only if we actually rotated
 				play_sfx(src, SFX_MACHINES_TURRETS_TURRET_ROTATE)
 			shootAt(target)
@@ -596,14 +600,14 @@ CAPABILITIES(/obj/machinery/porta_turret/alien)
 	turret_type = "industrial"
 
 /// Industrial turrets have exposed workings: they catch a third more of a round.
-/obj/machinery/porta_turret/industrial/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/machinery/porta_turret/industrial/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return receive_projectile(P, def_zone, 1.33)
 
 CAPABILITIES(/obj/machinery/porta_turret/industrial)
 	extend(/datum/act/hit/melee, instead(then(PROC_REF(industrial_turret_blow))))
 
 /// The industrial casing takes a fifth off animal blows (a generic attack, not a weapon).
-/obj/machinery/porta_turret/industrial/proc/industrial_turret_blow(datum/act/hit/melee/A)
+/obj/machinery/porta_turret/industrial/proc/industrial_turret_blow(datum/act/hit/melee/A) as text
 	if(A.packet.entry == DAMAGE_ENTRY_GENERIC)
 		A.packet.scale(0.8)
 	return HOOK_DECLINE
@@ -685,7 +689,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	if(L.invisibility >= INVISIBILITY_LEVEL_ONE) // Cannot see him. see_invisible is a mob-var
 		return TURRET_NOT_TARGET
 
-	if(get_dist(src, L) > 7)	//if it's too far away, why bother?
+	if(exterior_dist(src, L) > 7)	//if it's too far away, why bother? (through an exterior page seam; get_dist() with no live route)
 		return TURRET_NOT_TARGET
 
 	if(ishuman(L))
@@ -696,10 +700,10 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 				return TURRET_PRIORITY_TARGET
 		return TURRET_NOT_TARGET
 
-/obj/machinery/porta_turret/proc/setup()
-	var/obj/item/gun/energy/E = installation	//All energy-based weapons are applicable
+/obj/machinery/porta_turret/proc/setup() as null
+	var/obj/item/gun/energy/E /*: path /obj/item/gun/energy */ = installation	//All energy-based weapons are applicable
 	var/projectile_path = initial(E.projectile_type) // a type path
-	var/obj/item/projectile/P = projectile_path
+	var/obj/item/projectile/P /*: path /obj/item/projectile */ = projectile_path
 
 	projectile = projectile_path
 	if(!lethal_projectile)
@@ -727,7 +731,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 
 	weapon_setup(installation)
 
-/obj/machinery/porta_turret/proc/weapon_setup(guntype)
+/obj/machinery/porta_turret/proc/weapon_setup(guntype /*: path */) as null
 	switch(guntype)
 		if(/obj/item/gun/energy/gun/burst)
 			set_lethal_icon_color("red")
@@ -760,7 +764,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 
 
 /// A turret spares a silicon unless told to shoot everything: with access checks on, one whose ID the turret accepts (an emagged turret spares none).
-/obj/machinery/porta_turret/proc/spares_silicon(mob/living/L)
+/obj/machinery/porta_turret/proc/spares_silicon(mob/living/L) as num
 	if(check_all || !L.is_silicon_unit())
 		return FALSE
 	if(!check_access)
@@ -770,7 +774,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	var/mob/living/silicon/robot/R = L
 	return !istype(R) || check_access(R.idcard)
 
-/obj/machinery/porta_turret/proc/assess_living(mob/living/L)
+/obj/machinery/porta_turret/proc/assess_living(mob/living/L) as num
 	if(!istype(L))
 		return TURRET_NOT_TARGET
 
@@ -786,7 +790,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	if(L.stat == DEAD && !emag_emagged(src))		//if the perp is dead, no need to bother really
 		return TURRET_NOT_TARGET	//move onto next potential victim!
 
-	if(get_dist(src, L) > 7)	//if it's too far away, why bother?
+	if(exterior_dist(src, L) > 7)	//if it's too far away, why bother? (through an exterior page seam; get_dist() with no live route)
 		return TURRET_NOT_TARGET
 
 	if(emag_emagged(src))		// If emagged not even the dead get a rest
@@ -818,7 +822,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 
 	return TURRET_PRIORITY_TARGET	//if the perp has passed all previous tests, congrats, it is now a "shoot-me!" nominee
 
-/obj/machinery/porta_turret/proc/assess_perp(mob/living/carbon/human/H)
+/obj/machinery/porta_turret/proc/assess_perp(mob/living/carbon/human/H) as num
 	if(!H || !istype(H))
 		return 0
 
@@ -827,7 +831,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 
 	return H.assess_perp(src, check_access, check_weapons, check_records, check_arrest)
 
-/obj/machinery/porta_turret/proc/tryToShootAt(list/mob/living/targets)
+/obj/machinery/porta_turret/proc/tryToShootAt(list/mob/living/targets) as num
 	if(targets.len && last_target && (last_target in targets) && target(last_target))
 		return TRUE
 
@@ -840,7 +844,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	return FALSE
 
 
-/obj/machinery/porta_turret/proc/shootAt(mob/living/target)
+/obj/machinery/porta_turret/proc/shootAt(mob/living/target) as null
 	//any emagged turrets will shoot extremely fast! This not only is deadly, but drains a lot power!
 	var/current_delay = shot_delay
 	var/emagged_now = emag_emagged(src)
@@ -885,15 +889,15 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	A.old_style_target(target)
 	A.launch_projectile_from_turf(target, def_zone, src)
 
-/obj/machinery/porta_turret/proc/shot_reload()
+/obj/machinery/porta_turret/proc/shot_reload() as null
 	last_fired = FALSE
 
 // ---- what a control panel sets ----
 
 /// The targets a pulse scrambles, the same way for a turret and for its control panel: each targeting check flips a coin, the access check only one
 /// time in five (it is a big deal). Written through the holder's setters.
-/proc/turret_targets_scramble(datum/D)
-	var/list/values = list(
+/proc/turret_targets_scramble(datum/D) as null
+	var/list/values /*: list(text = num) */ = list(
 		"check_arrest" = prob(50),
 		"check_records" = prob(50),
 		"check_weapons" = prob(50),
@@ -904,7 +908,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 
 /// The settings a control panel hands its turrets.
 /datum/turret_checks
-	var/enabled
+	var/enabled as num|null
 	var/lethal as num|null
 	var/check_synth as num|null
 	var/check_access as num|null
@@ -916,7 +920,7 @@ TYPE_TABLE(/obj/machinery/porta_turret/lasertag/blue, turret_vests_to_target, li
 	var/check_down as num|null
 
 /// A control panel's settings arrive; a turret an emag locked away from its panels keeps its own.
-/obj/machinery/porta_turret/proc/setState(datum/turret_checks/TC)
+/obj/machinery/porta_turret/proc/setState(datum/turret_checks/TC) as null
 	if(controllock)
 		return
 	set_mob_near(TRUE) // what it would shoot may have changed
@@ -960,7 +964,7 @@ MSG_DEF_SELF(turret_frame/stuck_gun, "It is stuck to your hand, you cannot put i
 /// The turret frame's ladder: bolted, plated inside, the plating bolted, a gun, a proximity sensor, the hatch shut, plated outside and welded into
 /// a turret with that gun, switched off and named as the builder chose. Each step undoes by its own tool (the gun and the sensor come out by hand);
 /// a loose frame pries apart into its five sheets.
-/proc/turret_frame()
+/proc/turret_frame() as /datum/capability
 	return construction(start(STAGE_TURRET_FRAME_LOOSE),
 		stage(STAGE_TURRET_FRAME_BOLTED, tool(TOOL_WRENCH), wait(0),
 			then(TYPE_PROC_REF(/obj/machinery/porta_turret_construct, bolted_down)), undone(TYPE_PROC_REF(/obj/machinery/porta_turret_construct, bolted_up)),
@@ -982,7 +986,7 @@ MSG_DEF_SELF(turret_frame/stuck_gun, "It is stuck to your hand, you cannot put i
 	icon_state = "turret_frame"
 	density = TRUE
 	anchored = FALSE
-	var/target_type = /obj/machinery/porta_turret	// The type we intend to build
+	var/target_type = /obj/machinery/porta_turret /* The type we intend to build */ //: path|null
 	var/finish_name = "turret" as text	//the name applied to the product turret
 
 CAPABILITIES(/obj/machinery/porta_turret_construct)
@@ -997,11 +1001,11 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 	encode = FALSE
 
 /// The frame bolted to the floor, or unbolted again.
-/obj/machinery/porta_turret_construct/proc/bolted_down(datum/act/op/A)
+/obj/machinery/porta_turret_construct/proc/bolted_down(datum/act/op/A) as num
 	set_anchored(TRUE)
 	return OP_OK
 
-/obj/machinery/porta_turret_construct/proc/bolted_up(datum/act/op/A)
+/obj/machinery/porta_turret_construct/proc/bolted_up(datum/act/op/A) as num
 	set_anchored(FALSE)
 	return OP_OK
 
@@ -1010,15 +1014,15 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 	..()
 	look.state(built(src, STAGE_TURRET_FRAME_PLATED) ? "turret_frame2" : "turret_frame")
 
-/obj/machinery/porta_turret_construct/proc/renamed(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/porta_turret_construct/proc/renamed(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/t = sanitizeSafe(P?.value, MAX_NAME_LEN)
 	if(t)
 		finish_name = t
 	return OP_OK
 
 /// The armour is welded down: the turret is made from the frame, with the gun that went in (its type and charge), switched off.
-/obj/machinery/porta_turret_construct/proc/finished(datum/act/op/A)
+/obj/machinery/porta_turret_construct/proc/finished(datum/act/op/A) as num
 	var/obj/item/gun/energy/gun = locate_within(src, /obj/item/gun/energy)
 	var/obj/machinery/porta_turret/Turret = new target_type(loc)
 	Turret.name = finish_name
@@ -1078,7 +1082,7 @@ CAPABILITIES(/obj/machinery/porta_turret_construct)
 
 
 // Printed pre-stressed: starts at a sliver of integrity ("extremely brittle").
-/obj/machinery/porta_turret/rcd/proc/restore_rcd_integrity()
+/obj/machinery/porta_turret/rcd/proc/restore_rcd_integrity() as null
 	update_integrity(5)
 
 /// Runs on its own supply: only BROKEN and EMPED stop it, never its area's power (neither the grid's reading nor the capacitors' delay applies).

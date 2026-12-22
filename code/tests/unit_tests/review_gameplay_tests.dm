@@ -211,7 +211,7 @@
 /obj/item/pen/fixture_drop_count
 	var/drops = 0
 
-/obj/item/pen/fixture_drop_count/dropped(mob/user, equipping, slot)
+/obj/item/pen/fixture_drop_count/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	drops++
 

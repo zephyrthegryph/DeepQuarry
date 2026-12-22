@@ -22,7 +22,7 @@
 /datum/preferences/loadout_test_stub/New()
 	return
 
-/datum/preferences/loadout_test_stub/update_preview_icon(south_only = FALSE)
+/datum/preferences/loadout_test_stub/update_preview_icon(south_only = FALSE as num)
 	return
 
 /datum/preferences/loadout_test_stub/update_preview_icon_lazy()
@@ -33,12 +33,12 @@
 /datum/preferences/loadout_test_stub/save_preferences()
 	return FALSE
 
-/datum/preferences/loadout_test_stub/save_character(override)
+/datum/preferences/loadout_test_stub/save_character(override as num)
 	return FALSE
 
 /// Find a real gear datum that the given prefs are allowed to pick, occupies a single
 /// body slot (not the multi-allowed tie slot), so set_body_slot is the exercised path.
-/proc/test_pick_slotted_gear(datum/preferences/prefs)
+/proc/test_pick_slotted_gear(datum/preferences/prefs) as /datum/gear
 	for(var/name in GLOB.gear_datums)
 		var/datum/gear/G = GLOB.gear_datums[name]
 		if(!G.slot || G.slot == SLOT_ID_TIE)
@@ -132,8 +132,8 @@
 		TEST_FAIL("[length(collisions)] gear display_name collision(s): [collisions.Join(" | ")]")
 
 
-// A variant-selector gear (one carrying a /datum/gear_tweak/variant) renders its catalog /
-// slot sprite from initial(G.path). When the variant offers concrete item paths, G.path must
+// Before the player picks a variant, the slot sprite uses G.path.
+// When the variant offers concrete item paths, G.path must
 // belong to the same item family as those options — otherwise the gear inherited an unrelated
 // base item's path and shows the wrong sprite (the "croptop selection shows the blue blazer"
 // report: croptop/cheongsam/the altevian selectors set a name + variant tweak but no path, so
@@ -144,7 +144,7 @@
 
 // Longest common type ancestor of a list of type paths (the deepest type every path is a
 // subtype of). Returns null on empty input. Used to test item-family membership.
-/proc/longest_common_type(list/paths)
+/proc/longest_common_type(list/paths /*: list(path) */) /*returns: path*/
 	if(!length(paths))
 		return null
 	var/list/ref = splittext("[paths[1]]", "/")

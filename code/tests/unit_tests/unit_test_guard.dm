@@ -31,7 +31,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 	var/list/drifted_areas = list()
 
 /// The run's guard session, built on the first test (the only whole-map snapshot of the run).
-/proc/unit_test_guard_session()
+/proc/unit_test_guard_session() as /datum/unit_test_guard
 	if(GLOB.unit_test_guard)
 		return GLOB.unit_test_guard
 	var/datum/unit_test_guard/guard = new
@@ -55,7 +55,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 /// thermal_conductivity 0), so the heat field has nothing to relax. The world is stepped by hand here, before the baselines, and a floor that moves more than
 /// UNIT_TEST_SOLID_LEAK_KELVIN is a map seeding fault (a heat sink beside warm floors, which also freezes the room in a live round): it is named by a runtime, which
 /// the boot gate and every run fail on, rather than relaxed away with hundreds of steps. Logged, so the cost and the distance stay visible.
-/proc/unit_test_settle_floors()
+/proc/unit_test_settle_floors() as null
 	var/started = REALTIMEOFDAY
 	var/list/turfs = unit_test_air_tracked()
 	var/list/prior = vg_heat_turf_temperatures(turfs)
@@ -82,14 +82,14 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 /// Every air alarm takes the scan it would otherwise take at some moment of the run (its first one clamps a server room's 90 K target to the legal minimum and
 /// sets its danger level from the room), so the baseline holds settled alarms: before this, whichever test happened to run when a gas watch woke an alarm was
 /// named for "leaving" the alarm's target_temperature and danger_level changed (two runs of five failed the end-of-run compare on exactly those two settings).
-/proc/unit_test_settle_alarms()
+/proc/unit_test_settle_alarms() as null
 	for(var/obj/machinery/alarm/A as anything in unit_test_machines_tracked())
 		if(QDELETED(A) || !istype(A))
 			continue
 		A.scan_room()
 
 /// Adds the tick usage since `mark` (a TICK_USAGE reading) to the section's total and returns the present reading, so sections chain: mark = guard.spend("air", mark).
-/datum/unit_test_guard/proc/spend(section, mark)
+/datum/unit_test_guard/proc/spend(section as text, mark as num) as num
 	var/now = TICK_USAGE
 	var/delta = now - mark
 	if(delta < 0)
@@ -98,7 +98,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 	return now
 
 /// Logs what the guard cost the run, per test and per section, in milliseconds (a tick is world.tick_lag deciseconds, a tick percent is tick_lag * 1 ms).
-/datum/unit_test_guard/proc/log_cost()
+/datum/unit_test_guard/proc/log_cost() as null
 	if(!tests_judged)
 		return
 	var/ms_per_percent = world.tick_lag * 1 // tick_lag deciseconds * 100 ms / 100 percent
@@ -110,13 +110,13 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 	log_test("GUARD COST: [round(total * ms_per_percent / tests_judged, 0.1)] ms per test over [tests_judged] test(s) ([jointext(parts, ", ")] ms)")
 
 /// A test starts: whatever the world did since the last one (the rooms drift by the second, a machine answers a pending wake) becomes the baseline, not the test's.
-/datum/unit_test_guard/proc/begin()
+/datum/unit_test_guard/proc/begin() as null
 	note_drift()
 	unit_test_air_refresh(air)
 	unit_test_solid_refresh(solids)
 
 /// Records the rooms whose air moved since the air baseline (read only: the baseline is taken by the refresh that follows, or kept for the test's own judging).
-/datum/unit_test_guard/proc/note_drift()
+/datum/unit_test_guard/proc/note_drift() as null
 	var/list/changed = unit_test_air_changed(air)
 	var/list/turfs = air["turfs"]
 	for(var/i in changed)
@@ -129,14 +129,14 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 /// world time pass lets that scan run: the room may be off its target from the start of the run (a mapped room the guard never saw drift, because the air moved before
 /// it began watching), so the alarm starts or stops regulating in whichever test the world happens to be running. The world's answer is not the test's leak; a
 /// state the room does not call for is.
-/datum/unit_test_guard/proc/alarm_regulation_follows_room(obj/machinery/alarm/A)
+/datum/unit_test_guard/proc/alarm_regulation_follows_room(obj/machinery/alarm/A) as num
 	if(QDELETED(A) || !A.controls_room())
 		return FALSE
 	var/datum/gas_sample/room = gas_sample(A.loc.return_air())
 	return A.regulating_temperature == A.thermostat_state(room, !A.tlv_level("temperature", A.target_temperature))
 
 /// A thermostat setting that follows the room: an air alarm's use_power/regulating_temperature, a freezer's or heater's use_power/pumping.
-/datum/unit_test_guard/proc/is_thermostat_answer(obj/machinery/M, name)
+/datum/unit_test_guard/proc/is_thermostat_answer(obj/machinery/M, name as text) as num
 	if(istype(M, /obj/machinery/alarm) && name == "regulating_temperature" && alarm_regulation_follows_room(M))
 		return TRUE
 	if(!drifted_areas[get_area(M)])
@@ -148,13 +148,13 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 	return FALSE
 
 /// The full-compare interval: the `guard_full_every` world param, else UNIT_TEST_FULL_COMPARE_EVERY.
-/proc/unit_test_full_compare_every()
+/proc/unit_test_full_compare_every() as num
 	var/param = text2num(world.params["guard_full_every"])
 	return isnum(param) && param > 0 ? round(param) : UNIT_TEST_FULL_COMPARE_EVERY
 
 /// The machines to judge after a test: the ones in `touched` (an area -> TRUE list), or every watched machine when it is time for the full compare. Logs and adds to
 /// `found` each guarded setting that changed, then takes the machine's present settings as its baseline (a leak fails its test once, not every test after it).
-/datum/unit_test_guard/proc/judge_machines(test_path, list/touched, list/found, force_full = FALSE, quiet = FALSE)
+/datum/unit_test_guard/proc/judge_machines(test_path /*: /datum/unit_test|text */, list/touched, list/found, force_full = FALSE as num, quiet = FALSE as num) as null
 	if(!force_full)
 		since_full += "[test_path]"
 	var/full = force_full || length(since_full) >= unit_test_full_compare_every()
@@ -188,7 +188,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 
 /// The end of the run: one last full compare of the watched machines against the session baseline. A change here is named with the tests since the last full compare.
 /// Returns how many settings had changed.
-/datum/unit_test_guard/proc/final_compare()
+/datum/unit_test_guard/proc/final_compare() as num
 	log_cost()
 	var/list/found = list()
 	note_drift() // a room that drifted during the last test is not yet in the list
@@ -202,7 +202,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 
 /// Indices of the snapshot's turfs whose mixture changed since the snapshot: the engine's air watch over the snapshot's mixtures names them from their change counters
 /// (and a turf given a new air datum or freed), reading no datum. The air of each such turf is looked up again and the watch pointed at it.
-/proc/unit_test_air_changed(list/snapshot)
+/proc/unit_test_air_changed(list/snapshot) as /list
 	var/list/airs = snapshot["airs"]
 	var/list/turfs = snapshot["turfs"]
 	var/list/changed = isnull(snapshot["watch"]) ? null : vg_air_watch_changed(snapshot["watch"], snapshot["revs"])
@@ -229,7 +229,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 
 /// Indices of the snapshot's turfs whose air is no longer the mixture the snapshot holds for them: the turf at that place was replaced (its air
 /// datum is another one, or not made yet). A plain var read per turf, no call.
-/proc/unit_test_air_replaced(list/snapshot)
+/proc/unit_test_air_replaced(list/snapshot) as /list
 	var/list/airs = snapshot["airs"]
 	var/list/turfs = snapshot["turfs"]
 	. = list()
@@ -239,7 +239,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 			. += i
 
 /// Makes the snapshot current for the mixtures that changed (a between-test drift becomes the baseline): their readings, revisions and cold-room marks.
-/proc/unit_test_air_refresh(list/snapshot)
+/proc/unit_test_air_refresh(list/snapshot) as null
 	var/list/changed = unit_test_air_changed(snapshot)
 	if(!length(changed))
 		return
@@ -251,7 +251,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 
 /// Copies the readings `now` (one record per index in `changed`) into the snapshot for every index except those in `keep` (an "index" -> TRUE list), updates the cold-room
 /// marks, and takes the mixtures' present revisions.
-/proc/unit_test_air_take(list/snapshot, list/changed, list/now, list/keep)
+/proc/unit_test_air_take(list/snapshot, list/changed, list/now, list/keep) as null
 	var/list/readings = snapshot["readings"]
 	var/list/turfs = snapshot["turfs"]
 	var/list/skip = snapshot["skip"]
@@ -279,7 +279,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 
 /// Indices of the snapshot's turfs whose floor temperature differs from the snapshot's by more than a hundredth of a kelvin: the engine compares them in one
 /// call and returns only the ones that moved. Leaves their temperatures now in snapshot["now"] (indexed like the result).
-/proc/unit_test_solid_changed(list/snapshot)
+/proc/unit_test_solid_changed(list/snapshot) as /list
 	var/list/moves = vg_heat_turf_moves(snapshot["turfs"], snapshot["k"], 0.01)
 	var/list/changed = list()
 	var/list/now = list()
@@ -290,7 +290,7 @@ GLOBAL_DATUM(unit_test_guard, /datum/unit_test_guard)
 	return changed
 
 /// Makes the snapshot current for the floors that changed.
-/proc/unit_test_solid_refresh(list/snapshot)
+/proc/unit_test_solid_refresh(list/snapshot) as null
 	var/list/changed = unit_test_solid_changed(snapshot)
 	var/list/was = snapshot["k"]
 	var/list/now = snapshot["now"]

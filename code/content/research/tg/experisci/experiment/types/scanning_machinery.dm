@@ -12,7 +12,7 @@
 	. = ..()
 	.[1] = EXPERIMENT_PROG_INT("Scan samples of the following machines built with parts of tier [required_tier] or better.", points, required_points)[1]
 
-/datum/experiment/scanning/points/machinery_tiered_scan/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath, mob/user)
+/datum/experiment/scanning/points/machinery_tiered_scan/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath /*: path */, mob/user)
 	. = ..()
 	if(!.)
 		return FALSE
@@ -37,10 +37,10 @@
 
 /datum/experiment/scanning/points/machinery_pinpoint_scan/check_progress()
 	. = ..()
-	var/obj/item/stock_parts/part_type = required_stock_part
+	var/obj/item/stock_parts/part_type /*: path /obj/item/stock_parts */ = required_stock_part
 	.[1] = EXPERIMENT_PROG_INT("Scan samples of the following machines upgraded with \a [initial(part_type.name)] to accumulate enough points to complete this experiment.", points, required_points)[1]
 
-/datum/experiment/scanning/points/machinery_pinpoint_scan/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath, mob/user)
+/datum/experiment/scanning/points/machinery_pinpoint_scan/final_contributing_index_checks(datum/experiment_handler/experiment_handler, atom/target, typepath /*: path */, mob/user)
 	. = ..()
 	if(!.)
 		return FALSE
@@ -50,6 +50,6 @@
 	for(var/obj/item/stock_parts/P in machine.slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, required_stock_part))
 			return TRUE
-	var/obj/item/stock_parts/part_type = required_stock_part
+	var/obj/item/stock_parts/part_type /*: path /obj/item/stock_parts */ = required_stock_part
 	experiment_handler.announce_message("Scanned machine is missing an exact quality part. Expecting tier [initial(part_type.name)] part.")
 	return FALSE

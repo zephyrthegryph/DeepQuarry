@@ -26,33 +26,33 @@
 	var/build_eff = 1 as num
 	var/eat_eff = 1 as num
 
-	var/list/item_list
+	var/list/item_list //: list(text = /datum)
 
 
 /datum/data/biogenerator_item
-	var/equipment_path = null
+	var/equipment_path = null //: path|null
 	var/equipment_amt = 1 as num
 	var/cost = 0 as num
 
-/datum/data/biogenerator_item/New(name, path, amt, cost)
+/datum/data/biogenerator_item/New(name as text, path /*: path|null */, amt as num, cost as num)
 	src.name = name
 	src.equipment_path = path
 	src.equipment_amt = amt
 	src.cost = cost
 
 /datum/data/biogenerator_reagent
-	var/reagent_id = null
+	var/reagent_id = null //: text|null
 	var/reagent_amt = 0 as num
 	var/cost = 0 as num
 
-/datum/data/biogenerator_reagent/New(name, id, amt, cost)
+/datum/data/biogenerator_reagent/New(name as text, id /*: text|null */, amt as num, cost as num)
 	src.name = name
 	src.reagent_id = id
 	src.reagent_amt = amt
 	src.cost = cost
 
 /// The item_list table, one per type (per_type()).
-/obj/machinery/biogenerator/proc/build_item_list()
+/obj/machinery/biogenerator/proc/build_item_list() as /list /*returns: list(text = list(text = /datum/data/biogenerator_item)|list(text = /datum/data/biogenerator_item|/datum/data/biogenerator_reagent))*/
 	. = list()
 	.["Food Items"] = list(
 		BIOGEN_REAGENT("Milk", REAGENT_ID_MILK, 50, 2), //2 for each 1u
@@ -114,7 +114,7 @@
 	return static_data
 
 /obj/machinery/biogenerator/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	data["beaker"] = !!beaker
 
@@ -143,18 +143,18 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 	owns_one(nameof(beaker), starts = /obj/item/reagent_containers/glass/bottle, on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/machinery/biogenerator/proc/ui_act_activate(datum/act/op/A)
+/obj/machinery/biogenerator/proc/ui_act_activate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	activate(user)
 	return TRUE
 
-/obj/machinery/biogenerator/proc/ui_act_detach(datum/act/op/A)
+/obj/machinery/biogenerator/proc/ui_act_detach(datum/act/op/A) as num
 	if(beaker)
 		beaker.forceMove(loc)
 		rel_take(src, nameof(/obj/machinery/biogenerator::beaker))
 	return TRUE
 
-/obj/machinery/biogenerator/proc/ui_act_purchase(datum/act/op/A, raw_amount, cat, raw_name)
+/obj/machinery/biogenerator/proc/ui_act_purchase(datum/act/op/A, raw_amount, cat as text, raw_name) as num
 	var/mob/user = A.actor
 	var/category = cat // meow
 	var/name = raw_name
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 		play_sfx(src, SFX_MACHINES_VENDING_VENDING_DROP)
 	return TRUE
 
-/obj/machinery/biogenerator/proc/appearance_state()
+/obj/machinery/biogenerator/proc/appearance_state() as text
 	if(!beaker)
 		return "empty"
 	return processing ? "work" : "stand"
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	..()
 	look.state("biogen-[appearance_state()]")
 
-/obj/machinery/biogenerator/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/biogenerator/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/reagent_containers/glass))
@@ -252,14 +252,14 @@ CAPABILITIES(/obj/machinery/biogenerator)
 			to_chat(user, span_notice("You put \the [O] in \the [src]"))
 	return TRUE
 
-/obj/machinery/biogenerator/proc/interaction_use(datum/act/op/A)
+/obj/machinery/biogenerator/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(broken_now())
 		return TRUE
 	tgui_interact(user)
 	return TRUE
 
-/obj/machinery/biogenerator/proc/activate(mob/user)
+/obj/machinery/biogenerator/proc/activate(mob/user) as null
 	if(user.stat)
 		return
 	if(has_condition()) //NOPOWER etc
@@ -284,12 +284,12 @@ CAPABILITIES(/obj/machinery/biogenerator)
 	use_power(S * 30)
 	after(src, (S * (0.1 SECONDS) + 1.5 SECONDS) / eat_eff, PROC_REF(finish_processing))
 
-/obj/machinery/biogenerator/proc/finish_processing()
+/obj/machinery/biogenerator/proc/finish_processing() as null
 	set_processing(0)
 	play_sfx(src, SFX_MACHINES_BIOGENERATOR_END)
 
 /// Every move in or out of the plant slot: a newcomer gets the first free cell, a leaver gives its cell up.
-/obj/machinery/biogenerator/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/machinery/biogenerator/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	. = ..()
 	if(slot_id != CONTAINER_SLOT_BIOGENERATOR)
 		return

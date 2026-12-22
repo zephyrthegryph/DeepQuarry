@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/carpmeat)
 	configure(reagents(add = list(REAGENT_ID_SEAFOOD = 3)))
 
 /// Its toxin, when the type names one.
-/obj/item/reagent_containers/food/snacks/carpmeat/proc/toxin_contents()
+/obj/item/reagent_containers/food/snacks/carpmeat/proc/toxin_contents() as /list /*returns: list(text = num)*/
 	return (toxin_type && toxin_amount) ? list("[toxin_type]" = toxin_amount) : null
 
 /obj/item/reagent_containers/food/snacks/carpmeat/fish

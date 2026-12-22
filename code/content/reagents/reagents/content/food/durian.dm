@@ -8,7 +8,7 @@
 	glass_name = "durian paste"
 	glass_desc = "Durian paste. It smells horrific."
 
-/datum/reagent/nutriment/durian/touch_mob(mob/M, amount)
+/datum/reagent/nutriment/durian/touch_mob(mob/M, amount as num)
 	..()
 	if(iscarbon(M) && !HAS_SYNTHETIC_BIOLOGY(M))
 		var/message = pick("Oh god, it smells disgusting here.", "What is that stench?", "That's an awful odor.")
@@ -18,7 +18,7 @@
 			L.vomit()
 	return ..()
 
-/datum/reagent/nutriment/durian/touch_turf(turf/T, amount)
+/datum/reagent/nutriment/durian/touch_turf(turf/T, amount as num)
 	..()
 	if(istype(T))
 		var/obj/effect/decal/cleanable/chemcoating/C = new /obj/effect/decal/cleanable/chemcoating(T)

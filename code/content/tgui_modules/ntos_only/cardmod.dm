@@ -30,7 +30,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	if(!istype(program))
-		return 0
+		return null
 	var/list/data = list()
 	data["mode"] = mod_mode
 	data["centcom_access"] = !!is_centcom
@@ -104,7 +104,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 
 	return data
 
-/datum/tgui_module/cardmod/proc/format_jobs(list/jobs)
+/datum/tgui_module/cardmod/proc/format_jobs(list/jobs) as /list /*returns: list(list(text = text))*/
 	var/datum/computer_file/program/card_mod/program = host()
 	if(!istype(program))
 		return null
@@ -120,19 +120,19 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	return formatted
 
 /// The program runs on a computer: anything else is silently not answered.
-/datum/tgui_module/cardmod/proc/ui_gate(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (istype(host(), /datum/computer_file/program/card_mod) && istype(tgui_host(), /obj/item/modular_computer)) ? null : /datum/msg/req_silent
 
 /// The "Custom" assignment asks for a text first; the others are picked from the list.
-/datum/tgui_module/cardmod/proc/assign_is_custom(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/assign_is_custom(datum/act/op/A) as num
 	return A.args["assign_target"] == "Custom"
 
-/datum/tgui_module/cardmod/proc/assign_default(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/assign_default(datum/act/op/A) as text
 	var/obj/item/modular_computer/computer = tgui_host()
 	var/obj/item/card/id/id_card = computer?.card_slot?.stored_card()
 	return id_card?.assignment
 
-/datum/tgui_module/cardmod/proc/ui_act_mode(datum/act/op/A, mode_target)
+/datum/tgui_module/cardmod/proc/ui_act_mode(datum/act/op/A, mode_target as num) as num
 	var/obj/item/modular_computer/computer = tgui_host()
 	var/obj/item/card/id/id_card
 	if(computer.card_slot)
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_print(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/ui_act_print(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()
@@ -187,7 +187,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_modify(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/ui_act_modify(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/modular_computer/computer = tgui_host()
 	var/obj/item/card/id/id_card
@@ -201,7 +201,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_terminate(datum/act/op/A)
+/datum/tgui_module/cardmod/proc/ui_act_terminate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()
@@ -215,7 +215,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_reg(datum/act/op/A, reg)
+/datum/tgui_module/cardmod/proc/ui_act_reg(datum/act/op/A, reg as text) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()
@@ -232,7 +232,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_account(datum/act/op/A, account)
+/datum/tgui_module/cardmod/proc/ui_act_account(datum/act/op/A, account as num) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()
@@ -246,7 +246,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_assign(datum/act/op/A, assign_target)
+/datum/tgui_module/cardmod/proc/ui_act_assign(datum/act/op/A, assign_target as text) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()
@@ -256,18 +256,18 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(computer && program.can_run(user, 1) && id_card)
 		var/t1 = assign_target
 		if(t1 == "Custom")
-			var/datum/prompt/P = A.answer
+			var/datum/request/P = A.answer
 			var/temp_t = P?.value
 			//let custom jobs function as an impromptu alt title, mainly for sechuds
 			if(temp_t)
-				id_card.set_assignment(temp_t)
+				id_card.set_assignment(text_or_null(temp_t))
 		else
 			var/list/access = list()
 			if(is_centcom)
 				access = SSaccess.get_centcom_access(t1)
 			else
 				var/datum/job/jobdatum
-				for(var/jobtype in typesof(/datum/job))
+				for(var/jobtype /*: path /datum/job */ in typesof(/datum/job))
 					var/datum/job/J = new jobtype
 					if(ckey(J.title) == ckey(t1))
 						jobdatum = J
@@ -286,7 +286,7 @@ CAPABILITIES(/datum/tgui_module/cardmod)
 	if(id_card)
 		id_card.name = text("[id_card.registered_name]'s ID Card ([id_card.assignment])")
 
-/datum/tgui_module/cardmod/proc/ui_act_access(datum/act/op/A, access_target, allowed)
+/datum/tgui_module/cardmod/proc/ui_act_access(datum/act/op/A, access_target as num, allowed as num) as num
 	var/mob/user = A.actor
 	var/datum/computer_file/program/card_mod/program = host()
 	var/obj/item/modular_computer/computer = tgui_host()

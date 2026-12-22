@@ -21,7 +21,7 @@ CAPABILITIES(/obj/machinery/smartfridge/sheets)
 /obj/machinery/smartfridge/sheets/accept_check(obj/item/O)
 	return istype(O, /obj/item/stack/material) && !istype(O, /obj/item/stack/material/cyborg)
 
-/obj/machinery/smartfridge/sheets/vend(datum/stored_item/stack/I, count)
+/obj/machinery/smartfridge/sheets/vend(datum/stored_item/stack/I, count as num)
 	var/amount = I.get_amount()
 	if(amount < 1)
 		return

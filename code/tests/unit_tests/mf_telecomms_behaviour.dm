@@ -5,11 +5,11 @@
 // ---- adapters: today's accessors (only these bodies change with the conversion) ----
 
 /// The node passes signals now: switched on and working.
-/proc/mftc_running(obj/machinery/telecomms/T)
+/proc/mftc_running(obj/machinery/telecomms/T) as num
 	return !!T.running
 
 /// The node is brought up to date with its power (a stat: nothing to do).
-/proc/mftc_sync(obj/machinery/telecomms/T)
+/proc/mftc_sync(obj/machinery/telecomms/T) as null
 	return
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -18,13 +18,13 @@
 	abstract_type = /datum/unit_test/hc_struct/mftc
 
 /// A person at the machine with a multitool in hand.
-/datum/unit_test/hc_struct/mftc/proc/tech(turf/T)
+/datum/unit_test/hc_struct/mftc/proc/tech(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = person(T)
 	var/obj/item/multitool/M = allocate(/obj/item/multitool, H)
 	H.put_in_active_hand(M)
 	return H
 
-/datum/unit_test/hc_struct/mftc/proc/node(type = /obj/machinery/telecomms/relay, turf/T)
+/datum/unit_test/hc_struct/mftc/proc/node(type /*: path */ = /obj/machinery/telecomms/relay, turf/T) as /obj/machinery
 	return mach(type, T || tile(3, 2))
 
 /// The power button switches the node off and on; switched off it passes nothing and shows it.

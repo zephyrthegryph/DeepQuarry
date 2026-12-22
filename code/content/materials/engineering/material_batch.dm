@@ -10,15 +10,15 @@
 /datum/material_batch
 	/// Substance id -> amount, in sheets. A bulk material (a registered /datum/material) counts toward `amount`; a trace substance
 	/// (sulfur, dissolved hydrogen, a reagent residue) does not, and its share is its amount over `amount`.
-	var/list/composition
-	var/list/process_history
-	var/list/contributors = list() // ALLOW(instance_list): d: batch provenance, filled when the batch is made
-	var/list/process_counts
+	var/list/composition //: list(text = num)
+	var/list/process_history //: list(text)
+	var/list/contributors = list() /* ALLOW(instance_list): d: batch provenance, filled when the batch is made */ //: list(num = num)
+	var/list/process_counts //: list(text = num)
 	/// Persistent physical surface treatments. These are layers, not bulk ingredients.
-	var/list/surface_layers
+	var/list/surface_layers //: list(text = num)
 	/// High-energy or field treatments applied to the lattice.
-	var/list/field_treatments
-	var/list/cost_ledger = list( // ALLOW(instance_list): d: edited in place per instance (6 writers)
+	var/list/field_treatments //: list(text = num)
+	var/list/cost_ledger = list( /* ALLOW(instance_list): d: edited in place per instance (6 writers) */ //: list(text = num)
 		MATERIAL_COST_FEEDSTOCK = 0,
 		MATERIAL_COST_CHEMICALS = 0,
 		MATERIAL_COST_CATALYSTS = 0,
@@ -36,9 +36,9 @@
 	/// The batch's temperature while it holds no heat store (at rest, at its surroundings), K.
 	var/rest_temperature = T20C as num //: num
 	/// The Rust heat store (code/domains/heat/heat_store.dm) holding the batch's heat while it differs from its surroundings, or null.
-	var/heat_store
+	var/heat_store //: num|null
 	/// The heat links its store makes to where it cools (edge ids), and the "x,y,z" of the turf they were made for.
-	var/list/heat_links
+	var/list/heat_links //: list(null|num)
 	var/heat_linked_at as text|null
 	/// 0 soft to 100 hard. Hard stock is stronger and less tough; annealing softens it again.
 	var/temper = MATERIAL_TEMPER_DEFAULT as num
@@ -56,16 +56,16 @@
 	var/corrosion_resistance = 0 as num
 	var/weight = 0 as num
 	/// Trait id -> strength, computed by recalculate().
-	var/list/traits
+	var/list/traits //: list(text = num)
 	/// Card stat or trait id -> list of list(label, delta) behind the number, starting with "base" (computed by recalculate()).
-	var/list/stat_notes
+	var/list/stat_notes //: list(text = list(tuple(text, num)))
 
 /// Sheets of a reagent's worth of substance: one unit of a reagent poured into a melt is this many sheets of it.
 #define MATERIAL_SHEETS_PER_REAGENT_UNIT 0.05
 /// A batch's merge identity buckets its temper to this many points.
 #define MATERIAL_TEMPER_MERGE_BUCKET 5
 
-/datum/material_batch/proc/add_material(material_name, sheets = 1, datum/money_account/producer)
+/datum/material_batch/proc/add_material(material_name as text, sheets = 1 as num, datum/money_account/producer) as num
 	var/datum/material/material = get_material_by_name(material_name)
 	if(!material || sheets <= 0)
 		return FALSE
@@ -81,11 +81,12 @@
 
 /// Adds `sheets` of a substance that is not counted as bulk: a trace (sulfur, dissolved hydrogen, a reagent residue). A substance that is
 /// a registered material goes through add_material() instead.
-/datum/material_batch/proc/add_substance(substance_id, sheets, unit_cost = 1, cost_category = MATERIAL_COST_CHEMICALS)
+/datum/material_batch/proc/add_substance(substance_id as text, sheets as num, unit_cost = 1 as num, cost_category = MATERIAL_COST_CHEMICALS as text) as num
 	if(!substance_id || sheets <= 0)
 		return FALSE
 	LAZYSET(composition, substance_id, (LAZYACCESS(composition, substance_id) || 0) + sheets)
-	LAZYADD(process_history, "alloyed with [round(sheets, 0.01)] sheets of [substance_id]")
+	var/log_line = "alloyed with [round(sheets, 0.01)] sheets of [substance_id]"
+	LAZYADD(process_history, log_line)
 	var/substance_cost = max(unit_cost, 0) * sheets / MATERIAL_SHEETS_PER_REAGENT_UNIT
 	cost_basis += substance_cost
 	record_cost(cost_category, substance_cost)
@@ -94,7 +95,7 @@
 	return TRUE
 
 /// Removes a substance entirely (an acid wash, a degassing); returns how much it removed, in sheets.
-/datum/material_batch/proc/remove_substance(substance_id)
+/datum/material_batch/proc/remove_substance(substance_id as text) as num
 	var/removed = LAZYACCESS(composition, substance_id) || 0
 	if(removed <= 0)
 		return 0
@@ -103,7 +104,7 @@
 	return removed
 
 /// An acid wash (`leaching`) dissolves every substance that `leaches` out of the batch, to nothing; a hard vacuum (not leaching) degasses what `degasses` down to its floor.
-/datum/material_batch/proc/strip_traces(leaching)
+/datum/material_batch/proc/strip_traces(leaching as num) as num
 	if(!leaching)
 		return refine_traces(MATERIAL_REFINE_DEGAS)
 	var/removed_total = 0
@@ -118,7 +119,7 @@
 /// Takes every trace the method acts on down to its floor (a percent of the batch, per trace type: a method never takes a trace to nothing, and a trace already below
 /// the floor is left). Returns the sheets taken out. The shared processes of the chemistry are the methods: reduce smelts, oxidise roasts, displace fluxes, electrolyse
 /// electrorefines, and a vacuum degasses (MATERIAL_REFINE_*, GLOB.material_refine_methods).
-/datum/material_batch/proc/refine_traces(method)
+/datum/material_batch/proc/refine_traces(method as text) as num
 	var/removed_total = 0
 	if(amount <= 0)
 		return removed_total
@@ -145,7 +146,7 @@
 
 /// Refines the melt with a shared chemistry process (CHEM_PROCESS_REDUCE, _OXIDISE, _DISPLACE or _ELECTROLYSE): returns the sheets of traces it took out, or FALSE when
 /// the process is not a refining one. A cleaner melt is also a less flawed one.
-/datum/material_batch/proc/refine_by_process(process_id)
+/datum/material_batch/proc/refine_by_process(process_id as text) as num
 	var/method = GLOB.material_refine_methods[process_id]
 	if(!method)
 		return FALSE
@@ -156,7 +157,7 @@
 	material_log("[REF(src)] refined by [process_id] ([method]): [round(removed, 0.001)] sheets of traces out, flaws [flaws]")
 	return removed
 
-/datum/material_batch/proc/add_surface_layer(layer_name, strength, additive_name, additive_units = 0)
+/datum/material_batch/proc/add_surface_layer(layer_name as text, strength as num, additive_name as text, additive_units = 0 as num) as num
 	if(!layer_name || strength <= 0)
 		return FALSE
 	LAZYSET(surface_layers, layer_name, clamp((LAZYACCESS(surface_layers, layer_name) || 0) + strength, 0, 100))
@@ -164,7 +165,7 @@
 	recalculate()
 	return TRUE
 
-/datum/material_batch/proc/add_field_treatment(treatment_name, strength)
+/datum/material_batch/proc/add_field_treatment(treatment_name as text, strength as num) as num
 	if(!treatment_name || strength <= 0)
 		return FALSE
 	LAZYSET(field_treatments, treatment_name, clamp((LAZYACCESS(field_treatments, treatment_name) || 0) + strength, 0, 100))
@@ -173,10 +174,10 @@
 	return TRUE
 
 /// Fewer flaws (a cleaner melt, a forging, a beam): `amount` points, never below 0.
-/datum/material_batch/proc/refine(points)
+/datum/material_batch/proc/refine(points as num) as null
 	flaws = clamp(flaws - points, 0, 100)
 
-/datum/material_batch/proc/apply_process(process, option)
+/datum/material_batch/proc/apply_process(process as text, option as text) as num
 	if(!length(composition))
 		return FALSE
 	if(!can_process(process))
@@ -228,38 +229,39 @@
 			solution_treated = FALSE
 		else
 			return FALSE
-	LAZYADD(process_history, option ? "[process] ([option])" : process)
+	var/process_label = option ? "[process] ([option])" : process
+	LAZYADD(process_history, process_label)
 	LAZYSET(process_counts, process, (LAZYACCESS(process_counts, process) || 0) + 1)
 	material_log("[REF(src)] [process][option ? " ([option])" : ""]: temper [temper], flaws [flaws]")
 	recalculate()
 	emit_contract_event(CONTRACT_EVENT_MATERIAL_PROCESSED, evidence_context(process))
 	return TRUE
 
-/datum/material_batch/proc/record_cost(category, value)
+/datum/material_batch/proc/record_cost(category as text, value as num) as null
 	if(!category || !isnum(value) || value == 0)
 		return
 	cost_ledger[category] = (cost_ledger[category] || 0) + value
 
-/datum/material_batch/proc/record_electricity(power_units)
+/datum/material_batch/proc/record_electricity(power_units as num) as null
 	if(power_units <= 0)
 		return
 	energy_spent += power_units
 	record_cost(MATERIAL_COST_ELECTRICITY, power_units / MATERIAL_POWER_UNITS_PER_THALER)
 
-/datum/material_batch/proc/record_recovery(value)
+/datum/material_batch/proc/record_recovery(value as num) as null
 	if(value > 0)
 		record_cost(MATERIAL_COST_RECOVERY, value)
 
-/datum/material_batch/proc/usable_output()
+/datum/material_batch/proc/usable_output() as num
 	return max(0.01, amount)
 
-/datum/material_batch/proc/total_production_cost()
+/datum/material_batch/proc/total_production_cost() as num
 	return max(0, (cost_ledger[MATERIAL_COST_FEEDSTOCK] || 0) + (cost_ledger[MATERIAL_COST_CHEMICALS] || 0) + (cost_ledger[MATERIAL_COST_CATALYSTS] || 0) + (cost_ledger[MATERIAL_COST_ELECTRICITY] || 0) + (cost_ledger[MATERIAL_COST_MEDIA] || 0) + (cost_ledger[MATERIAL_COST_LABOR] || 0) + (cost_ledger[MATERIAL_COST_EQUIPMENT] || 0) + (cost_ledger[MATERIAL_COST_WASTE_HANDLING] || 0) - (cost_ledger[MATERIAL_COST_RECOVERY] || 0))
 
-/datum/material_batch/proc/unit_production_cost()
+/datum/material_batch/proc/unit_production_cost() as num
 	return total_production_cost() / usable_output()
 
-/datum/material_batch/proc/can_process(process)
+/datum/material_batch/proc/can_process(process as text) as num
 	if(!length(composition))
 		return FALSE
 	switch(process)
@@ -282,12 +284,12 @@
 	return FALSE
 
 /// Share (0-1) of the batch's bulk that is substance `id`.
-/datum/material_batch/proc/share_of(id)
+/datum/material_batch/proc/share_of(id as text) as num
 	return amount > 0 ? (LAZYACCESS(composition, id) || 0) / amount : 0
 
 /// The recalculation. Each card stat is the composition's weighted base, then flaws, temper, treatments and traces, each a
 /// delta kept in stat_notes so the number can be explained ("Toughness 62: base 70, sulfur -12, tempered +4").
-/datum/material_batch/proc/recalculate()
+/datum/material_batch/proc/recalculate() as null
 	if(!length(composition) || amount <= 0)
 		return
 	var/base_strength = 0
@@ -328,7 +330,7 @@
 	heat_capacity_changed()
 
 /// Stat or trait id -> list of list(substance label, delta) the traces in the composition make, per the trace table.
-/datum/material_batch/proc/trace_stat_deltas()
+/datum/material_batch/proc/trace_stat_deltas() as /list /*returns: list(text|num = num)*/
 	var/list/result
 	if(amount <= 0)
 		return result
@@ -337,7 +339,7 @@
 		if(!trace)
 			continue
 		var/percent = LAZYACCESS(composition, id) * 100 / amount
-		var/list/effects = trace.effect_at(percent)
+		var/list/effects /*: list(text = num) */ = trace.effect_at(percent)
 		for(var/target in effects)
 			var/list/rows = LAZYACCESS(result, target)
 			if(!rows)
@@ -347,7 +349,7 @@
 	return result
 
 /// One card stat's value and its breakdown: `base`, flaws, `extra` (label -> delta), then the traces' rows. The stat is the rounded sum, clamped.
-/datum/material_batch/proc/compose_stat(stat, base, flaw_factor, list/extra, list/trace_rows, low, high)
+/datum/material_batch/proc/compose_stat(stat as text, base as num, flaw_factor as num, list/extra, list/trace_rows, low as num, high as num) as num
 	var/list/notes = list(list("base", round(base)))
 	var/total = round(base)
 	var/flaw_delta = round(base * (flaw_factor - 1))
@@ -371,7 +373,7 @@
 	return clamped
 
 /// Sets trait `id` from its gated base strength, then the traces' effects on it; a trait with no strength is absent.
-/datum/material_batch/proc/set_trait_strength(id, base, list/trace_rows)
+/datum/material_batch/proc/set_trait_strength(id as text, base as num, list/trace_rows) as null
 	var/list/notes = list(list("base", round(base)))
 	var/total = round(base)
 	for(var/list/row as anything in LAZYACCESS(trace_rows, id))
@@ -388,7 +390,7 @@
 	LAZYSET(stat_notes, id, notes)
 
 /// The batch's traits: each needs its ingredients and treatments (as the old coefficients did), and its strength is one number.
-/datum/material_batch/proc/compute_traits(quality, list/trace_rows)
+/datum/material_batch/proc/compute_traits(quality as num, list/trace_rows) as null
 	traits = null
 	var/cryo_skin = LAZYACCESS(surface_layers, MATERIAL_SURFACE_SLIME_CRYO) || 0
 	var/thermal_skin = LAZYACCESS(surface_layers, MATERIAL_SURFACE_SLIME_THERMAL) || 0
@@ -503,8 +505,8 @@
 
 /// The kinds of batch that merge: the same bulk materials in the same proportions, the same temper bucket and the same treatments.
 /// Traces and flaws are not part of it; they average when the two merge.
-/datum/material_batch/proc/identity()
-	var/list/parts = list()
+/datum/material_batch/proc/identity() as text
+	var/list/parts /*: list(text) */ = list()
 	var/quantity = max(amount, 0.01)
 	for(var/material_name in sortList(LAZYCOPY(composition)))
 		if(get_material_by_name(material_name))
@@ -517,16 +519,16 @@
 	return md5(jointext(parts, ";"))
 
 /// The bulk materials in the composition, material name -> sheets (traces left out).
-/datum/material_batch/proc/bulk_composition()
-	var/list/result = list()
+/datum/material_batch/proc/bulk_composition() as /list /*returns: list(text = num)*/
+	var/list/result /*: list(text = num) */ = list()
 	for(var/id in composition)
 		if(get_material_by_name(id))
 			result[id] = round(composition[id], 0.01)
 	return result
 
 /// What a spectrometer would read: the trace substances and their amounts, so two batches with the same traces compare equal.
-/datum/material_batch/proc/trace_signature()
-	var/list/parts = list()
+/datum/material_batch/proc/trace_signature() as text
+	var/list/parts /*: list(text) */ = list()
 	var/quantity = max(amount, 0.01)
 	for(var/id in sortList(LAZYCOPY(composition)))
 		if(!get_material_by_name(id))
@@ -535,7 +537,7 @@
 
 /// Takes a portion of stock into this batch, like pouring one beaker of solid into another: amounts add (so traces average by amount),
 /// flaws and temper average by amount, the heat mixes. The portion's costs and provenance come with it.
-/datum/material_batch/proc/absorb(datum/material_batch/portion)
+/datum/material_batch/proc/absorb(datum/material_batch/portion) as null
 	var/total = amount + portion.amount
 	if(total > 0)
 		flaws = round((flaws * amount + portion.flaws * portion.amount) / total)
@@ -553,7 +555,7 @@
 		heat_equalize(HEAT_STORE(ensure_heat_store()), HEAT_STORE(portion.ensure_heat_store()))
 	recalculate()
 
-/datum/material_batch/proc/melting_temperature()
+/datum/material_batch/proc/melting_temperature() as num
 	var/weighted = 0
 	for(var/material_name in composition)
 		var/datum/material/material = get_material_by_name(material_name)
@@ -561,8 +563,8 @@
 			weighted += material.melting_point() * (LAZYACCESS(composition, material_name) / max(amount, 1))
 	return max(round(weighted), 500)
 
-/datum/material_batch/proc/fingerprint()
-	var/list/parts = list()
+/datum/material_batch/proc/fingerprint() as text
+	var/list/parts /*: list(text) */ = list()
 	var/quantity = max(amount, 0.01)
 	for(var/substance in sortList(LAZYCOPY(composition)))
 		parts += "[substance]=[round(LAZYACCESS(composition, substance) / quantity, 0.001)]"
@@ -573,8 +575,8 @@
 	parts += "T[temper]f[flaws]s[solution_treated]"
 	return md5(jointext(parts, ";"))
 
-/datum/material_batch/proc/display_name()
-	var/list/names = list()
+/datum/material_batch/proc/display_name() as text
+	var/list/names /*: list(text) */ = list()
 	for(var/material_name in composition)
 		var/datum/material/material = get_material_by_name(material_name)
 		if(!material)
@@ -584,7 +586,7 @@
 			break
 	return "[jointext(names, "-")] processed alloy"
 
-/datum/material_batch/proc/evidence_context(process)
+/datum/material_batch/proc/evidence_context(process as text) as /list /*returns: list(text = null|num|text)*/
 	return list(
 		"department" = DEPARTMENT_RESEARCH,
 		"process" = process,
@@ -630,7 +632,7 @@
 
 /// Preserve intensive properties while dividing quantity, provenance, energy,
 /// reagents, and expense with a physical piece of stock.
-/datum/material_batch/proc/copy_for_amount(new_amount) as /datum/material_batch
+/datum/material_batch/proc/copy_for_amount(new_amount as num) as /datum/material_batch
 	var/datum/material_batch/copy = copy_batch()
 	var/ratio = max(0, new_amount / max(amount, 0.01))
 	copy.amount = new_amount
@@ -645,7 +647,7 @@
 	copy.heat_capacity_changed()
 	return copy
 
-/datum/material_batch/proc/thermal_capacity()
+/datum/material_batch/proc/thermal_capacity() as num
 	var/weighted_specific_heat = 0
 	for(var/material_name in composition)
 		var/datum/material/material = get_material_by_name(material_name)
@@ -653,7 +655,7 @@
 			weighted_specific_heat += max(material.specific_heat(), 100) * LAZYACCESS(composition, material_name) / max(amount, 1)
 	return max(1, amount * weighted_specific_heat / 160)
 
-/datum/material_batch/proc/add_batch_heat(joules, source = HEAT_SOURCE_MATERIAL)
+/datum/material_batch/proc/add_batch_heat(joules as num, source = HEAT_SOURCE_MATERIAL as num) as num
 	if(!isnum(joules) || !joules)
 		return 0
 	var/old_temperature = temperature()
@@ -661,39 +663,39 @@
 	return temperature() - old_temperature
 
 /// A batch's temperature, K.
-/proc/material_batch_temperature(datum/material_batch/batch)
+/proc/material_batch_temperature(datum/material_batch/batch) as num
 	return batch.temperature()
 
 /// Sets a batch's temperature (a spawn, a test), booked as an authority write.
-/proc/material_batch_set_temperature(datum/material_batch/batch, kelvin)
+/proc/material_batch_set_temperature(datum/material_batch/batch, kelvin as num) as null
 	batch.bring_to_temperature(kelvin)
 
 // ---- heat (doc/rewrite/temperature.md §7) ----
 // A batch away from its surroundings holds its heat in a Rust heat store (code/domains/heat/heat_store.dm); at rest it holds none and reads its
 // rest temperature. Processed stock lying in a room cools through a heat link to the room's air (processed_material.dm).
 
-/datum/material_batch/proc/temperature()
+/datum/material_batch/proc/temperature() as num
 	return heat_store ? heat_store_temperature(heat_store, rest_temperature) : rest_temperature
 
 /// Brings the batch to `kelvin`, booked under `source` (a process step's bath or mould takes the difference).
-/datum/material_batch/proc/bring_to_temperature(kelvin, source = HEAT_SOURCE_AUTHORITY)
+/datum/material_batch/proc/bring_to_temperature(kelvin as num, source = HEAT_SOURCE_AUTHORITY as num) as null
 	if(!isnum(kelvin) || !heat_store && kelvin == rest_temperature)
 		return
 	heat_store_set_temperature(ensure_heat_store(), kelvin, source)
 
 /// The batch's heat store, made at its rest temperature on first use.
-/datum/material_batch/proc/ensure_heat_store()
+/datum/material_batch/proc/ensure_heat_store() as num
 	if(!heat_store)
 		heat_store = heat_store_create(thermal_capacity(), rest_temperature)
 	return heat_store
 
 /// Keeps the store's capacity with the batch's quantity and composition (the temperature is kept, as it always was).
-/datum/material_batch/proc/heat_capacity_changed()
+/datum/material_batch/proc/heat_capacity_changed() as null
 	if(heat_store)
 		heat_store_set_capacity(heat_store, thermal_capacity())
 
 /// Cools into `air` (a turf's) through a heat link at `conductance` W/K, re-made when the turf changes.
-/datum/material_batch/proc/cool_into(turf/T, conductance)
+/datum/material_batch/proc/cool_into(turf/T, conductance as num) as null
 	var/key = T ? "[T.x],[T.y],[T.z]" : null
 	if(key == heat_linked_at && length(heat_links))
 		return
@@ -705,14 +707,14 @@
 	if(id)
 		LAZYADD(heat_links, id)
 
-/datum/material_batch/proc/drop_heat_links()
+/datum/material_batch/proc/drop_heat_links() as null
 	for(var/id in heat_links)
 		heat_edge_drop(id)
 	heat_links = null
 	heat_linked_at = null
 
 /// At its surroundings' temperature: the batch gives what it still holds over `into`'s temperature to it and lets its store go.
-/datum/material_batch/proc/settle_heat(into)
+/datum/material_batch/proc/settle_heat(into /*: /turf/open */) as null
 	if(!heat_store)
 		return
 	if(into)
@@ -722,7 +724,7 @@
 	heat_store_drop(heat_store)
 	heat_store = null
 
-/datum/material_batch/on_destroy(force)
+/datum/material_batch/on_destroy(force as num)
 	drop_heat_links()
 	if(heat_store)
 		heat_store_drop(heat_store)

@@ -1,4 +1,4 @@
-/atom/proc/type_verbs() as /list
+/atom/proc/type_verbs() as /list /*returns: list(/proc|/datum/type_verb)*/
 	SHOULD_CALL_PARENT(TRUE)
 	return list()
 
@@ -16,12 +16,12 @@
 /// A type_verbs() entry carrying flags. Never written after construction; made fresh by each type_verb() call and dropped once its type's list is split
 /// (type_verbs_split_build() reads the verb path and the flag, so nothing needs two entries of the same verb to be one object).
 /datum/type_verb
-	var/verb_path
+	var/verb_path //: /proc|null
 	/// Only on a mob, and only once a player has had it (Login).
 	var/login = FALSE as num
 
 /// A type_verbs() entry: the verb path itself, or with login = TRUE an entry the verb store applies at Login.
-/proc/type_verb(verb_path, login = FALSE as num)
+/proc/type_verb(verb_path /*: /proc */, login = FALSE as num) /*returns: /proc|/datum/type_verb*/
 	if(!login)
 		return verb_path
 	var/datum/type_verb/entry = new
@@ -30,19 +30,19 @@
 	return entry
 
 /// type -> list(always paths, login paths): the split of the type's composed type_verbs().
-GLOBAL_LIST_EMPTY(type_verbs_split)
+GLOBAL_LIST_EMPTY(type_verbs_split) //: list(path = tuple(list(/proc), list(/proc)))
 
 /// The verb paths every instance of A's type has from init (type_verbs() without its login entries). Shared.
-/proc/type_verbs_always(atom/A) as /list
-	var/list/split = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
+/proc/type_verbs_always(atom/A) as /list /*returns: list(/proc)*/
+	var/list/split /*: tuple(list(/proc), list(/proc)) */ = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
 	return split[1]
 
 /// The verb paths a mob of A's type has once a player has had it (type_verb(..., login = TRUE)). Shared.
-/proc/type_verbs_login(atom/A) as /list
-	var/list/split = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
+/proc/type_verbs_login(atom/A) as /list /*returns: list(/proc)*/
+	var/list/split /*: tuple(list(/proc), list(/proc)) */ = GLOB.type_verbs_split[A.type] || type_verbs_split_build(A)
 	return split[2]
 
-/proc/type_verbs_split_build(atom/A)
+/proc/type_verbs_split_build(atom/A) as /list /*returns: tuple(list(/proc), list(/proc))*/
 	var/list/always = list()
 	var/list/login = list()
 	for(var/entry in type_list(A, TYPE_PROC_REF(/atom, type_verbs)))

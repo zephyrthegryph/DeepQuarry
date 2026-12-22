@@ -46,24 +46,24 @@ CAPABILITIES(/obj/machinery/oxygen_pump)
 		visible_message(span_notice("\The [contained] rapidly retracts just before /the [src] is destroyed!"))
 
 // A pump dragged onto a person carries that person as the at_target op's target.
-/obj/machinery/oxygen_pump/proc/placement_actor(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/placement_actor(datum/act/op/A) as num
 	return read_once(isliving(A.actor) && !A.actor.is_incorporeal())
 
-/obj/machinery/oxygen_pump/proc/placement_reason(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/placement_reason(datum/act/op/A) as text
 	if(!read_once(CanMouseDrop(A.target, A.actor)))
 		return "You cannot reach them to place the mask."
 	// The head, mouth and equipped clothing are sampled actual anatomy/custody.
 	var/mob/living/carbon/human/target = A.target
 	return read_once(mask_application_reason(target))
 
-/obj/machinery/oxygen_pump/proc/placement_started(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/placement_started(datum/act/op/A) as null
 	act_message(A.actor, A.target, others = "%U% begins placing \the [contained] onto %T%.")
 
-/obj/machinery/oxygen_pump/proc/placement_finished(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/placement_finished(datum/act/op/A) as num
 	place_mask_done(A.actor, A.target)
 	return OP_OK
 
-/obj/machinery/oxygen_pump/proc/place_mask_done(mob/living/user, mob/living/carbon/human/target)
+/obj/machinery/oxygen_pump/proc/place_mask_done(mob/living/user, mob/living/carbon/human/target) as null
 	if(!can_apply_to_target(target, user))
 		return
 	// place mask and add fingerprints
@@ -74,11 +74,11 @@ CAPABILITIES(/obj/machinery/oxygen_pump)
 MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 
 /// Requirement: the mask needs a tank behind it (removing the tank in maintenance is always fine).
-/obj/machinery/oxygen_pump/proc/can_use_pump(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/can_use_pump(datum/act/op/A) /*returns: path*/
 	return (A.actor.is_incorporeal() || under_maintenance() || tank) ? null : MSG(oxygen_pump/no_tank)
 
 /// Old attack_hand (it never reached the machinery gate).
-/obj/machinery/oxygen_pump/proc/oxygen_pump_interaction_hand(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/oxygen_pump_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.is_incorporeal())
 		return TRUE
@@ -105,7 +105,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 		set_use_power(USE_POWER_IDLE)
 	return TRUE
 
-/obj/machinery/oxygen_pump/proc/attach_mask(mob/living/carbon/C)
+/obj/machinery/oxygen_pump/proc/attach_mask(mob/living/carbon/C) as null
 	if(C && istype(C))
 		contained.forceMove(get_turf(C))
 		C.equip_to_slot(contained, SLOT_ID_MASK)
@@ -114,21 +114,21 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 		rel_set(src, nameof(breather), C)
 		after(src, 0.1 SECONDS, PROC_REF(attach_mask_finish))
 
-/obj/machinery/oxygen_pump/proc/attach_mask_finish()
+/obj/machinery/oxygen_pump/proc/attach_mask_finish() as null
 	if(!breather().internal && tank)
 		breather().internal = tank
 		if(hud_of(breather())?.internals)
 			hud_of(breather())?.internals?.icon_state = "internal1"
 	set_use_power(USE_POWER_ACTIVE)
 
-/obj/machinery/oxygen_pump/proc/can_apply_to_target(mob/living/carbon/human/target, mob/user as mob)
+/obj/machinery/oxygen_pump/proc/can_apply_to_target(mob/living/carbon/human/target, mob/user as mob) as num
 	var/reason = mask_application_reason(target)
 	if(reason)
 		to_chat(user || target, span_warning(reason))
 		return
 	return TRUE
 
-/obj/machinery/oxygen_pump/proc/mask_application_reason(mob/living/carbon/human/target)
+/obj/machinery/oxygen_pump/proc/mask_application_reason(mob/living/carbon/human/target) as text
 	if(!istype(target))
 		return "There is nobody to wear the mask."
 	if(!target.organs_by_name[BP_HEAD])
@@ -152,7 +152,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 	return null
 
 /// Old attackby. It never called ..(), so every item stops here.
-/obj/machinery/oxygen_pump/proc/oxygen_pump_interaction_item(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/oxygen_pump_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(user.is_incorporeal())
@@ -171,7 +171,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 		to_chat(user, span_warning("Please open the maintenance hatch first."))
 	return TRUE
 
-/obj/machinery/oxygen_pump/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.is_incorporeal())
 		return OP_OK
@@ -189,7 +189,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 		. += span_warning("It is missing a tank!")
 
 /// Runs while a mask is on someone (the declaration above).
-/obj/machinery/oxygen_pump/proc/work_step(datum/act/timer/A)
+/obj/machinery/oxygen_pump/proc/work_step(datum/act/timer/A) as num
 	if(!breather()) // the breather was deleted
 		return
 	if(breather())
@@ -208,7 +208,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 				hud_of(breather())?.internals?.icon_state = "internal0"
 
 //Create rightclick to view tank settings
-/obj/machinery/oxygen_pump/proc/oxygen_pump_settings(datum/act/op/A)
+/obj/machinery/oxygen_pump/proc/oxygen_pump_settings(datum/act/op/A) as null
 	tgui_interact(A.actor)
 
 /obj/machinery/oxygen_pump/ui_prepare(mob/user, datum/tgui/ui)
@@ -219,7 +219,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 	return TRUE
 
 /obj/machinery/oxygen_pump/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	data["connected"] = FALSE // the mask valve toggle is the tank item's; the pump has none
 	data["showToggle"] = FALSE
@@ -238,7 +238,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 
 	return data
 
-/obj/machinery/oxygen_pump/proc/ui_act_pressure(datum/act/op/A, raw_pressure)
+/obj/machinery/oxygen_pump/proc/ui_act_pressure(datum/act/op/A, raw_pressure) as num
 	var/pressure = raw_pressure
 	if(pressure == "reset")
 		pressure = TANK_DEFAULT_RELEASE_PRESSURE
@@ -294,7 +294,7 @@ MSG_DEF_SELF(oxygen_pump/no_tank, "There is no tank in it.")
 
 	mask_type = /obj/item/clothing/mask/gas/clear
 
-	var/last_area = null
+	var/last_area = null //: /area|null
 
 /// A mobile pump re-reads its area's power when it is wheeled into another area.
 /obj/machinery/oxygen_pump/mobile/Moved(atom/old_loc)

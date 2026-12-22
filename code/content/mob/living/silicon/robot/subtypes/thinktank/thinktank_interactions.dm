@@ -16,14 +16,14 @@ CAPABILITIES(/mob/living/silicon/robot/platform)
 
 /// Old attack_ghost: an unoccupied platform offers itself to the ghost; otherwise the default. The question is the op's asks() step; the requirement is read
 /// again when the answer arrives (still a ghost, the platform still empty and alive, the round running).
-/mob/living/silicon/robot/platform/proc/ghost_control_possible(datum/act/op/A)
+/mob/living/silicon/robot/platform/proc/ghost_control_possible(datum/act/op/A) /*returns: path*/
 	return read_once(!(client || key || stat == DEAD || !SSticker || !ticker_mode())) ? null : /datum/msg/req_failed // whether anyone is in it is asked when the click is made
 
-/mob/living/silicon/robot/platform/proc/ghost_control_question(datum/act/A)
+/mob/living/silicon/robot/platform/proc/ghost_control_question(datum/act/A) as text
 	return "Do you wish to take control of \the [src]?"
 
 /// Old attack_hand: pop out the recharging item or cargo; otherwise the cyborg touch follows.
-/mob/living/silicon/robot/platform/proc/platform_interaction_hand(datum/act/op/A)
+/mob/living/silicon/robot/platform/proc/platform_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!opened)
 		if(recharging)
@@ -38,7 +38,7 @@ CAPABILITIES(/mob/living/silicon/robot/platform)
 	return OP_DECLINE
 
 /// Old attackby: a cell goes in the recharging port; a floor painter repaints; else the cyborg handling.
-/mob/living/silicon/robot/platform/proc/platform_interaction_item(datum/act/op/A)
+/mob/living/silicon/robot/platform/proc/platform_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell) && !opened)
@@ -60,12 +60,13 @@ CAPABILITIES(/mob/living/silicon/robot/platform)
 	return OP_DECLINE
 
 /// A ghost takes a platform (the answer was yes).
-/mob/living/silicon/robot/platform/proc/ghost_control_answered(datum/act/op/A)
+/mob/living/silicon/robot/platform/proc/ghost_control_answered(datum/act/op/A) as num
 	if(!A.step_value("take"))
 		return OP_OK
-	var/mob/observer/dead/user = A.actor
-	if(!istype(user))
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/observer/dead))
 		return OP_OK
+	var/mob/observer/dead/user = acting_mob
 
 	if(jobban_isbanned(user, "Robot"))
 		to_chat(user, span_warning("You are banned from synthetic roles and cannot take control of \the [src]."))
@@ -95,7 +96,7 @@ CAPABILITIES(/mob/living/silicon/robot/platform)
 	spent(user)
 	return OP_OK
 
-/mob/living/silicon/robot/platform/proc/welcome_client()
+/mob/living/silicon/robot/platform/proc/welcome_client() as null
 	if(client)
 		to_chat(src, span_notice(span_bold("You are a think-tank") + ", a kind of flexible and adaptive drone intelligence installed into an armoured platform. Your programming compels you to be friendly and helpful wherever possible."))
 	status_set(STAT_SLEEPING, 0)

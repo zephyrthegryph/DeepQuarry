@@ -59,7 +59,7 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 #define JPS_NODE_SCORE 6
 #define JPS_NODE_NEW(pos, prev, heuristic, depth, dir) list(pos, prev, heuristic, depth, dir, (depth) + (heuristic))
 
-/proc/cmp_jps_node(list/A, list/B)
+/proc/cmp_jps_node(list/A /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num, num) */, list/B /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num, num) */) as num
 	return A[JPS_NODE_SCORE] - B[JPS_NODE_SCORE]
 
 /**
@@ -514,7 +514,7 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 #ifdef JPS_DEBUGGING
 /datum/pathfinding/jps/proc/jps_unwind_path(list/top, list/turfs_got_colored)
 #else
-/datum/pathfinding/jps/proc/jps_unwind_path(list/top)
+/datum/pathfinding/jps/proc/jps_unwind_path(list/top) as /list /*returns: list(/turf)*/
 #endif
 	// found; build path end to start of nodes
 	var/list/path_built = list()
@@ -542,7 +542,7 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 /datum/pathfinding/jps/turf_path(list/found)
 	return jps_output_turfs(found)
 
-/datum/pathfinding/jps/proc/jps_estimate_dir(turf/start, turf/goal)
+/datum/pathfinding/jps/proc/jps_estimate_dir(turf/start, turf/goal) as num
 	var/dx = abs(start.x - goal.x)
 	var/dy = abs(start.y - goal.y)
 	if(dx > dy)
@@ -553,7 +553,7 @@ GLOBAL_VAR_INIT(jps_visualization_resolve, TRUE)
 /**
  * takes a list of turf nodes from JPS return and converts it into a proper list of turfs to walk
  */
-/proc/jps_output_turfs(list/turf/nodes)
+/proc/jps_output_turfs(list/turf/nodes) as /list /*returns: list(/turf)*/
 	if(isnull(nodes))
 		return
 	. = list()

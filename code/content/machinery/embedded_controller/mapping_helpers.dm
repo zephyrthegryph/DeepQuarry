@@ -25,12 +25,12 @@ Any frequency works, it's self-setting, but it seems like people have decided AU
 CAPABILITIES(/obj/effect/map_helper/airlock)
 	configure(map_resolver(GLOBAL_PROC_REF(resolve_airlock_helper), reads = list("command", "my_controller_type", "my_device_type", "tag_addon")))
 
-/proc/resolve_airlock_helper(atom/loc, path, list/varedits)
+/proc/resolve_airlock_helper(atom/loc, path /*: path */, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(airlock_helper_setup), get_turf(loc), path, varedits)
 	return TRUE
 
 /// Wires the helper's device on `T` to the nearest controller of its type in the area.
-/proc/airlock_helper_setup(turf/T, path, list/varedits)
+/proc/airlock_helper_setup(turf/T, path, list/varedits /*: record(name = text|null, my_device_type = path|null, my_controller_type = path|null, tag_addon = text|null, command = text|null) */) as null
 	var/obj/effect/map_helper/airlock/P = path
 	var/name = MAP_VAR(P, varedits, name)
 	if(!T)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/effect/map_helper/airlock)
 		airlock_helper_configure(device, controller, MAP_VAR(P, varedits, tag_addon), MAP_VAR(P, varedits, command))
 
 /// The controller of `controller_type` in T's area closest to T.
-/proc/airlock_helper_controller(turf/T, controller_type)
+/proc/airlock_helper_controller(turf/T, controller_type /*: path */) as /obj
 	var/area/A = get_area(T)
 	if(!A)
 		return null
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/effect/map_helper/airlock)
 	return closest
 
 /// Applies the controller's tags, frequency and access to the helper's device.
-/proc/airlock_helper_configure(device, obj/machinery/embedded_controller/radio/controller, tag_addon, command)
+/proc/airlock_helper_configure(device /*: /atom */, obj/machinery/embedded_controller/radio/controller, tag_addon as text, command as text) as null
 	if(istype(device, /obj/machinery/door/airlock))
 		var/obj/machinery/door/airlock/my_airlock = device
 		set_bolted(my_airlock, TRUE)

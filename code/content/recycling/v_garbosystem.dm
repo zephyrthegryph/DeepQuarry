@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(Recycled_Items, 0)
+GLOBAL_VAR_INIT(Recycled_Items, 0) //: num|null
 
 /obj/machinery/v_garbosystem
 	icon = 'icons/obj/machines/other.dmi'
@@ -10,12 +10,12 @@ GLOBAL_VAR_INIT(Recycled_Items, 0)
 	anchored = TRUE
 	var/tmp/obj/machinery/recycling/crusher/crusher	//Connects to regular crusher
 	var/tmp/obj/machinery/button/garbosystem/button
-	var/list/affecting
+	var/list/affecting //: list(/atom)
 	var/voracity = 5 as num //How much stuff is swallowed at once.
 
 /obj/machinery/v_garbosystem/var/operating = FALSE as num
 /// Grinds what sits on it every frame while operating and operable.
-/obj/machinery/v_garbosystem/proc/bind_adjacent_crusher()
+/obj/machinery/v_garbosystem/proc/bind_adjacent_crusher() as null
 	for(var/dir in GLOB.cardinal)
 		rel_set(src, nameof(crusher), locate(/obj/machinery/recycling/crusher, get_step(src, dir)))
 		if(src.crusher())
@@ -23,14 +23,14 @@ GLOBAL_VAR_INIT(Recycled_Items, 0)
 			break
 	return
 
-/obj/machinery/v_garbosystem/examine(mob/user, infix, suffix)
+/obj/machinery/v_garbosystem/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += span_infoplain("The internal fluid tank reads: [reagents.total_volume]/[reagents.maximum_volume]")
 	if(contents_count(src))
 		. += span_warning("There are items in the filter's trap!")
 
 /// Old attack_hand: never called ..().
-/obj/machinery/v_garbosystem/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/v_garbosystem/proc/interaction_toggle(datum/act/op/A) as num
 	set_operating(!operating)
 	update()
 	return OP_OK
@@ -39,7 +39,7 @@ GLOBAL_VAR_INIT(Recycled_Items, 0)
 	if((. = ..()))
 		update()
 
-/obj/machinery/v_garbosystem/proc/update()
+/obj/machinery/v_garbosystem/proc/update() as null
 	if(!operable())
 		set_operating(FALSE)
 		set_icon_state("cronchy_off")
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 	ref_one(nameof(crusher))
 	links(/obj/machinery/v_garbosystem::button, /obj/machinery/button/garbosystem::grinder) // the grinder and its switch name each other (D3)
 
-/obj/machinery/v_garbosystem/proc/work_step(datum/act/timer/A)
+/obj/machinery/v_garbosystem/proc/work_step(datum/act/timer/A) as num
 	if(!crusher() || (crusher().power_lost() || crusher().broken_now()))
 		set_icon_state("cronchy_off")
 		return PROCESS_KILL
@@ -75,12 +75,12 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 	affecting = loc.contents - src
 	after(src, 0.1 SECONDS, PROC_REF(grind_affecting))
 
-/obj/machinery/v_garbosystem/proc/on_emag(datum/act/op/A)
+/obj/machinery/v_garbosystem/proc/on_emag(datum/act/op/A) as num
 	set_emagged(!emagged())
 	update()
 	return OP_OK
 
-/obj/machinery/v_garbosystem/proc/interaction_crowbar_open(datum/act/op/A)
+/obj/machinery/v_garbosystem/proc/interaction_crowbar_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operating)
 		to_chat(user, span_notice("You crowbar the filter hatch open, releasing the items trapped within."))
@@ -90,14 +90,14 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 		to_chat(user, span_warning("Unable to empty filter while the machine is running."))
 	return OP_OK
 
-/obj/machinery/v_garbosystem/proc/transfer_reagent_to_tank(datum/reagents/reg,multiplier)
+/obj/machinery/v_garbosystem/proc/transfer_reagent_to_tank(datum/reagents/reg,multiplier as num) as null
 	var/volume_magic = reg.total_volume * multiplier
 	volume_magic -= rand(2,10) // reagent tax
 	if(volume_magic > 0)
 		reg.trans_to_holder( reagents, volume_magic)
 		transfer_sludge_to_tank(rand(1,5))
 
-/obj/machinery/v_garbosystem/proc/transfer_ore_to_tank(obj/item/ore/R,multiplier)
+/obj/machinery/v_garbosystem/proc/transfer_ore_to_tank(obj/item/ore/R,multiplier as num) as null
 	var/datum/xform/rule = grinding_ore_rule_for(R.type)
 	if(rule)
 		var/list/ore_components = rule.grind_ids()
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 			reagents.add_reagent(i, amount_to_take * multiplier)
 		transfer_sludge_to_tank(rand(1,5))
 
-/obj/machinery/v_garbosystem/proc/transfer_sludge_to_tank(amt)
+/obj/machinery/v_garbosystem/proc/transfer_sludge_to_tank(amt as num) as null
 	if(prob(10) || amt >= 5)
 		reagents.add_reagent(REAGENT_ID_TOXIN, amt)
 		visible_message("\The [src] gurgles.")
@@ -121,13 +121,13 @@ CAPABILITIES(/obj/machinery/v_garbosystem)
 CAPABILITIES(/obj/machinery/button/garbosystem)
 	op("press_impl", hand(), priority(OP_PRIORITY_DEFAULT), ungated(), label("Press"), then(PROC_REF(interaction_press_impl)))
 
-/obj/machinery/button/garbosystem/proc/interaction_press_impl(datum/act/op/A)
+/obj/machinery/button/garbosystem/proc/interaction_press_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(grinder())
 		grinder().attack_hand(user)
 	return TRUE
 
-/obj/machinery/v_garbosystem/proc/grind_affecting()
+/obj/machinery/v_garbosystem/proc/grind_affecting() as null
 	var/items_taken = 0
 	for(var/atom/movable/A in affecting)
 		if(!isobj(A) && !isliving(A))
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/button/garbosystem)
 		play_sfx(src, SFX_ITEMS_ELECTRONIC_ASSEMBLY_EMPTYING)
 		play_sfx(src, SFX_EFFECTS_METALSCRAPE2)
 
-/obj/machinery/v_garbosystem/proc/crunch_item(atom/movable/A)
+/obj/machinery/v_garbosystem/proc/crunch_item(atom/movable/A) as null
 	if(A && A.loc == loc)
 		if(A.reagents)
 			transfer_reagent_to_tank(A.reagents,1)
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/button/garbosystem)
 		if(!is_type_in_list(A, GLOB.item_digestion_blacklist))
 			crusher().take_item(A) //Force feed the poor bastard.
 
-/obj/machinery/v_garbosystem/proc/crunch_thing(atom/movable/A)
+/obj/machinery/v_garbosystem/proc/crunch_thing(atom/movable/A) as null
 	if(A)
 		A.forceMove(src)
 		if(A.reagents)

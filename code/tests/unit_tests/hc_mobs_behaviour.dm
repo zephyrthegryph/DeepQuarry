@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A mob that was blown apart or deleted by a blast: gone, or dead.
-/proc/hc_gone(atom/movable/A)
+/proc/hc_gone(atom/movable/A) as num
 	if(QDELETED(A))
 		return TRUE
 	var/mob/living/L = A
@@ -26,7 +26,7 @@
 	abstract_type = /datum/unit_test/hc_mobs
 
 /// Takes ownership of what a test's subject left around the test floor (gibs, sparks), so the block's leak check stays about the test's own objects.
-/datum/unit_test/hc_mobs/proc/own_around(turf/T = test_floor())
+/datum/unit_test/hc_mobs/proc/own_around(turf/T = test_floor()) as null
 	for(var/turf/N in range(3, T))
 		own_turf_contents(N)
 

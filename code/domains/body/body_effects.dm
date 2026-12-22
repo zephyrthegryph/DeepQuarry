@@ -39,7 +39,7 @@
 	var/name as text|null
 	var/desc as text|null
 	/// Body factors applied (per stack) while the effect is on.
-	var/alist/factors
+	var/alist/factors //: alist(num = num)
 	var/on_created_text as text|null
 	var/on_expired_text as text|null
 	/// MESSAGE_TYPE_* the chat panel files on_created_text and on_expired_text under; null lets the panel sort them by span class.
@@ -52,17 +52,17 @@
 	var/stacks = MODIFIER_STACK_EXTEND as num
 	/// Overlay icon_state (icons/mob/modifier_effects.dmi) drawn on the mob while the effect is on.
 	var/mob_overlay_state as text|null
-	var/effect_color
+	var/effect_color //: text|null
 	/// Use icons/mob/modifier_effects_vr.dmi for the overlay.
 	var/icon_override = FALSE as num
 	/// A persistent trait of the character: recorded on the identity, so it follows cloning.
 	var/genetic = FALSE as num
 	/// The client sees the world tinted this colour (or colour matrix) while the effect is on.
-	var/client_color
+	var/client_color //: num|text|list(num)|null
 	/// Wire colour replacement list while the effect is on (colourblindness).
-	var/list/wire_colors_replace
+	var/list/wire_colors_replace //: list(text = text)
 	/// A filter added to the mob while the effect is on (a filter parameter list).
-	var/list/filter_parameters
+	var/list/filter_parameters //: list(text|path = num|text)
 	var/filter_priority = 1 as num
 	/// Deciseconds. When set, on_tick(L) runs this often (on the effect's clock) while it is on.
 	var/tick_interval = 0 as num
@@ -76,42 +76,42 @@
 	var/aura_max_distance = 0 as num
 
 /// Called once when the first stack takes hold. Definitions are shared: keep no state here.
-/datum/body_effect/proc/on_start(mob/living/L)
+/datum/body_effect/proc/on_start(mob/living/L) as null
 	return
 
 /// Called once when the last stack ends. `expired` is TRUE when it ran out (not removed or cured).
-/datum/body_effect/proc/on_end(mob/living/L, expired)
+/datum/body_effect/proc/on_end(mob/living/L, expired as num) as null
 	return
 
 /// Called every tick_interval while the effect is on, before on_tick(): the place to end the
 /// effect when its conditions are gone (the item was taken off, the mob left the area).
-/datum/body_effect/proc/on_check(mob/living/L)
+/datum/body_effect/proc/on_check(mob/living/L) as null
 	return
 
 /// Called every tick_interval while the effect is on (after on_check(), if it is still on).
-/datum/body_effect/proc/on_tick(mob/living/L)
+/datum/body_effect/proc/on_tick(mob/living/L) as null
 	return
 
 /// Override for special admission rules (robots excluded, ...). `suppress_output`: the caller
 /// reapplies it repeatedly (a reagent), so failure messages would spam.
-/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE as num)
+/datum/body_effect/proc/can_apply(mob/living/L, suppress_output = FALSE as num) as num
 	return TRUE
 
 /// The overlay colour on `L` (effect_color unless the application sets its own).
-/datum/body_effect/proc/overlay_color(mob/living/L)
+/datum/body_effect/proc/overlay_color(mob/living/L) as text
 	return effect_color
 
 /// Behaviour grants for the combat AI while the effect is on (a static list), or null.
-/datum/body_effect/proc/get_granted_behaviors()
+/datum/body_effect/proc/get_granted_behaviors() as null
 	return null
 
-/datum/body_effect/proc/changes_icon_scale()
+/datum/body_effect/proc/changes_icon_scale() as num
 	return factors && (!isnull(factors[STAT_SCALE_MULT_X]) || !isnull(factors[STAT_SCALE_MULT_Y]))
 
 /// The shared definition for `path`.
-/proc/body_effect_def(path) as /datum/body_effect
+/proc/body_effect_def(path /*: path */) as /datum/body_effect
 	READS_FROM()
-	var/static/list/defs = list()
+	var/static/list/defs /*: list(path = /datum/body_effect) */ = list()
 	var/datum/body_effect/def = defs[path]
 	if(!def)
 		if(!ispath(path, /datum/body_effect) || path == /datum/body_effect)
@@ -123,27 +123,27 @@
 /mob/living
 	/// Next timed-stack serial (names only, never a timer id).
 	/// Body effect type -> an owned /datum/body_effect_origin naming whoever applied it. Lazy.
-	var/list/body_effect_origins
+	var/list/body_effect_origins //: list(text = /datum/body_effect_origin)
 
 // Body effect type -> per-application state (anything the definition keeps): lazy state field body_effect_data (a list).
 
 /// type -> stacks for every body effect on the mob (read only; empty list when none).
-/mob/living/proc/body_effects() as /list
+/mob/living/proc/body_effects() as /list /*returns: list(text = num)*/
 	var/static/list/none = list()
 	return stat_value(src, STAT_BODY_EFFECT_COUNTS) || none
 
-/mob/living/proc/body_effect_stacks(path)
+/mob/living/proc/body_effect_stacks(path /*: path */) as num
 	var/list/active = body_effects()
 	return active[path] || 0
 
-/mob/living/proc/has_body_effect(path) as num
+/mob/living/proc/has_body_effect(path /*: path */) as num
 	for(var/key in body_effects())
 		if(ispath(key, path))
 			return TRUE
 	return FALSE
 
 /// The first active body effect type that is `path` or a subtype of it, or null.
-/mob/living/proc/body_effect_of_type(path)
+/mob/living/proc/body_effect_of_type(path /*: path */) /*returns: path*/
 	for(var/key in body_effects())
 		if(ispath(key, path))
 			return key
@@ -151,13 +151,13 @@
 
 /// Whoever applied body effect `path` (the mob itself when nobody else did), or null when it
 /// is gone or the effect is not on.
-/mob/living/proc/body_effect_origin(path)
+/mob/living/proc/body_effect_origin(path /*: path */) as /atom
 	var/datum/body_effect_origin/O = body_effect_origins?[path]
 	return O?.origin
 
 /// Records whoever applied body effect `path`: an owned record holding a relation view, so the
 /// origin reads null once it is deleted.
-/mob/living/proc/set_body_effect_origin(path, atom/origin)
+/mob/living/proc/set_body_effect_origin(path /*: path */, atom/origin) as null
 	if(isnull(origin))
 		if(body_effect_origins && (path in body_effect_origins))
 			rel_add(src, nameof(body_effect_origins), null, path)
@@ -170,12 +170,12 @@
 	rel_set(O, nameof(O.holder), src)
 	rel_add(src, nameof(body_effect_origins), O, path)
 
-/mob/living/proc/body_effect_state(path)
-	var/list/state = STATE_GET(src, body_effect, body_effect_data)
+/mob/living/proc/body_effect_state(path /*: path */) /*returns: json|/datum|/mutable_appearance*/
+	var/list/state /*: list(path = json|/datum|/mutable_appearance) */ = STATE_GET(src, body_effect, body_effect_data)
 	return state?[path]
 
-/mob/living/proc/set_body_effect_state(path, value)
-	var/list/state = STATE_GET(src, body_effect, body_effect_data)
+/mob/living/proc/set_body_effect_state(path /*: path */, value /*: json|/datum|/mutable_appearance */) as null
+	var/list/state /*: list(path = json|/datum|/mutable_appearance) */ = STATE_GET(src, body_effect, body_effect_data)
 	if(isnull(value))
 		if(state)
 			state -= path
@@ -187,43 +187,43 @@
 /// Replaces the factor table of the running application of `path` (charge- or strength-dependent
 /// effects). Pass a static alist; null means no factors. Swapping between static tables keeps
 /// the recompute cheap: nothing changes when the same table is set again.
-/mob/living/proc/set_body_effect_factors(path, alist/new_factors)
+/mob/living/proc/set_body_effect_factors(path /*: path */, alist/new_factors) as null
 	var/datum/body_effect_origin/application = body_effect_origins?[path]
 	if(!application || !body_effect_stacks(path))
 		return
 	application.set_table_override(isnull(new_factors) ? alist() : new_factors)
 
 /// Goes back to the definition's `factors` for `path`.
-/mob/living/proc/reset_body_effect_factors(path)
+/mob/living/proc/reset_body_effect_factors(path /*: path */) as null
 	var/datum/body_effect_origin/application = body_effect_origins?[path]
 	application?.set_table_override(null)
 
 /// The timer slot for body effect timer `name` ("[path]#[serial]" or "[path]#tick"): on the mob,
 /// or, for a world-clock effect, on the global owner under a name that includes the mob.
-/mob/living/proc/body_effect_slot(datum/body_effect/def, name)
+/mob/living/proc/body_effect_slot(datum/body_effect/def, name as text) as text
 	return def.world_clock ? "body_effect:[handle_text(handle_of(src))]:[name]" : "body_effect:[name]"
 
 /// Schedules body effect timer `name` for `path` on the definition's clock (replacing one of that
 /// name). The slot owns the timer: firing, cancelling and deletion end it.
 /// `path` and anything after it are handed to `proc_ref` when it fires.
-/mob/living/proc/body_effect_after(datum/body_effect/def, name, delay, proc_ref, path, ...)
+/mob/living/proc/body_effect_after(datum/body_effect/def, name as text, delay as num, proc_ref as text, path /*: path */, ...) as num
 	PROC_SLOT(proc_ref)
 	var/list/arguments = args.Copy(5)
 	if(def.world_clock)
 		return !!rx_after(null, delay, GLOBAL_PROC_REF(body_effect_world_timer), body_effect_slot(def, name), CLOCK_OWN, list(src, proc_ref, arguments), FALSE)
 	return !!rx_after(src, delay, proc_ref, body_effect_slot(def, name), CLOCK_OWN, arguments, FALSE)
 
-/mob/living/proc/body_effect_cancel(datum/body_effect/def, name)
+/mob/living/proc/body_effect_cancel(datum/body_effect/def, name as text) as null
 	cancel_after(def.world_clock ? null : src, body_effect_slot(def, name))
 
-/mob/living/proc/body_effect_pending(datum/body_effect/def, name)
+/mob/living/proc/body_effect_pending(datum/body_effect/def, name as text) as num
 	return after_pending(def.world_clock ? null : src, body_effect_slot(def, name))
 
-/mob/living/proc/body_effect_timer_left(datum/body_effect/def, name)
+/mob/living/proc/body_effect_timer_left(datum/body_effect/def, name as text) as num
 	return after_left(def.world_clock ? null : src, body_effect_slot(def, name)) || 0
 
 /// A new timed stack of `path`: its name, scheduled to expire after `duration`.
-/mob/living/proc/body_effect_new_stack(datum/body_effect/def, path, duration)
+/mob/living/proc/body_effect_new_stack(datum/body_effect/def, path /*: path */, duration as num) as text
 	var/serial = STATE_GET(src, body_effect, body_effect_serial) + 1
 	STATE_SET(src, body_effect, body_effect_serial, serial)
 	var/name = "[path]#[serial]"
@@ -232,19 +232,19 @@
 
 /// A world-clock body effect timer firing (weak: dropped if the mob is gone).
 /// A world-clock body effect timer: proc_ref is body_effect_after()'s proc-ref slot, carried in the timer row.
-/proc/body_effect_world_timer(mob/living/L, proc_ref, list/arguments)
+/proc/body_effect_world_timer(mob/living/L, proc_ref /*: /proc|text */, list/arguments) as null
 	if(QDELETED(L))
 		return
 	PLANNED_CALL(L, proc_ref)(arglist(arguments))
 
 /// The names of the timed stacks of body effect `path`, oldest first (null when none). Each names a `body_effect` timer slot (body_effect_after());
 /// the slot owns the timer. The table is the lazy state field body_effect_timers: body effect type -> list of names.
-/mob/living/proc/body_effect_stack_names(path)
-	var/list/timers = STATE_GET(src, body_effect, body_effect_timers)
+/mob/living/proc/body_effect_stack_names(path /*: path */) as /list /*returns: list(text)*/
+	var/list/timers /*: list(path = list(text)) */ = STATE_GET(src, body_effect, body_effect_timers)
 	return timers?[path]
 
 /// Replaces the timed-stack names of `path` (null or empty drops the entry; the slot clears when no entry is left).
-/mob/living/proc/body_effect_stack_set(path, list/names)
+/mob/living/proc/body_effect_stack_set(path /*: path */, list/names /*: list(text) */) as null
 	var/list/table = STATE_GET(src, body_effect, body_effect_timers)
 	if(!length(names))
 		if(table)
@@ -258,7 +258,7 @@
 	table[path] = names
 
 /// Adds one timed-stack name to `path`.
-/mob/living/proc/body_effect_stack_add(path, name)
+/mob/living/proc/body_effect_stack_add(path /*: path */, name as text) as null
 	var/list/names = body_effect_stack_names(path)
 	if(!names)
 		names = list()
@@ -267,7 +267,7 @@
 	names += name
 
 /// Deciseconds until the last timed stack of `path` ends; 0 when none.
-/mob/living/proc/body_effect_remaining(path)
+/mob/living/proc/body_effect_remaining(path /*: path */) as num
 	. = 0
 	var/list/timers = body_effect_stack_names(path)
 	if(!length(timers))
@@ -279,7 +279,7 @@
 /// Applies body effect `path`. `duration` in deciseconds of the effect's clock; 0 or null holds
 /// it until removed. `origin`: whoever caused it (defaults to the mob). Returns TRUE when it took
 /// hold or was refreshed.
-/mob/living/proc/apply_body_effect(path, duration, atom/origin, suppress_output = FALSE as num) as num
+/mob/living/proc/apply_body_effect(path /*: path */, duration as num, atom/origin, suppress_output = FALSE as num) as num
 	var/datum/body_effect/def = body_effect_def(path)
 	if(QDELETED(src))
 		return FALSE
@@ -333,7 +333,7 @@
 	return TRUE
 
 /// One tick of body effect `path`.
-/mob/living/proc/body_effect_tick(path)
+/mob/living/proc/body_effect_tick(path /*: path */) as null
 	if(!body_effect_stacks(path))
 		return
 	var/datum/body_effect/def = body_effect_def(path)
@@ -342,7 +342,7 @@
 		return
 	if(def.aura_max_distance)
 		var/atom/A = body_effect_origin(path)
-		if(!istype(A) || get_dist(src, A) > def.aura_max_distance)
+		if(!istype(A) || exterior_dist(src, A) > def.aura_max_distance)
 			end_body_effect(path, FALSE)
 			return
 	def.on_check(src)
@@ -355,7 +355,7 @@
 
 /// The timed stack called `stack` of `path` ran out (the one whose timer fired, whatever order the stacks were added in). A stack that was already
 /// removed or ended with the effect has no name left: a late timer for it does nothing. Stacks that hold until removed keep the effect on.
-/mob/living/proc/body_effect_expired(path, stack)
+/mob/living/proc/body_effect_expired(path /*: path */, stack) as null
 	var/list/timers = body_effect_stack_names(path)
 	if(!(stack in timers))
 		return
@@ -369,7 +369,7 @@
 	end_body_effect(path, FALSE, TRUE)
 
 /// Ends every stack of `path` (and of its subtypes).
-/mob/living/proc/remove_body_effect(path, silent = FALSE as num) as num
+/mob/living/proc/remove_body_effect(path /*: path */, silent = FALSE as num) as num
 	. = FALSE
 	for(var/key in body_effects().Copy())
 		if(ispath(key, path))
@@ -377,7 +377,7 @@
 			. = TRUE
 
 /// Ends one stack of `path` (or of the first subtype found); the effect ends with its last stack.
-/mob/living/proc/remove_body_effect_stack(path, silent = FALSE as num) as num
+/mob/living/proc/remove_body_effect_stack(path /*: path */, silent = FALSE as num) as num
 	var/key = body_effect_of_type(path)
 	if(!key)
 		return FALSE
@@ -396,7 +396,7 @@
 	return TRUE
 
 /// `expired`: the last timed stack ran out (as opposed to removal or a cure).
-/mob/living/proc/end_body_effect(path, silent, expired = FALSE as num)
+/mob/living/proc/end_body_effect(path /*: path */, silent as num, expired = FALSE as num) as null
 	var/datum/body_effect/def = body_effect_def(path)
 	for(var/name in body_effect_stack_names(path))
 		body_effect_cancel(def, name)
@@ -424,24 +424,24 @@
 	if(LAZYLEN(def.filter_parameters))
 		remove_filter("body_effect:[path]")
 
-/mob/living/proc/clear_body_effects(silent = FALSE as num)
+/mob/living/proc/clear_body_effects(silent = FALSE as num) as null
 	for(var/key in body_effects().Copy())
 		end_body_effect(key, silent)
 	STATE_SET(src, body_effect, body_effect_timers, null)
 
 /// Ends the effects that don't outlast death (end_on_death). Called from death().
-/mob/living/proc/end_body_effects_on_death()
+/mob/living/proc/end_body_effects_on_death() as null
 	for(var/key in body_effects().Copy())
 		var/datum/body_effect/def = body_effect_def(key)
 		if(def.end_on_death)
 			end_body_effect(key, TRUE)
 
 /// The filter a body effect added to the mob (for animate()), or null.
-/mob/living/proc/body_effect_filter(path)
+/mob/living/proc/body_effect_filter(path /*: path */) /*returns: /filter|null*/
 	return get_filter("body_effect:[path]")
 
 /// OOC listing lines ("name: factor lines") for visible body effects.
-/mob/living/proc/describe_body_effects()
+/mob/living/proc/describe_body_effects() as /list /*returns: list(text)*/
 	. = list()
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)
@@ -450,7 +450,7 @@
 		. += "[def.name || path]: [jointext(body_factor_describe(def.factors), ", ")]"
 
 /// The wire colour replacement list of the first body effect that sets one, or null.
-/mob/living/proc/body_effect_wire_colors()
+/mob/living/proc/body_effect_wire_colors() as /list /*returns: list(text = text)*/
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)
 		if(!isnull(def.wire_colors_replace))
@@ -458,7 +458,7 @@
 	return null
 
 /// Client colours of every body effect that sets one (a list; a matrix is one entry).
-/mob/living/proc/body_effect_client_colors()
+/mob/living/proc/body_effect_client_colors() as /list /*returns: list(list(num)|null|num|text)*/
 	. = list()
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)
@@ -466,7 +466,7 @@
 			. += list(def.client_color)
 
 /// Overlay images for every body effect with a mob_overlay_state (update_modifier_visuals()).
-/mob/living/proc/body_effect_overlays(reset_color = FALSE as num)
+/mob/living/proc/body_effect_overlays(reset_color = FALSE as num) as /list /*returns: list(/image)*/
 	. = null
 	for(var/path in body_effects())
 		var/datum/body_effect/def = body_effect_def(path)
@@ -483,11 +483,11 @@
 	/// A relation view: null once the origin is deleted.
 	var/atom/origin
 	/// The effect type this application is of.
-	var/path
+	var/path //: path|null
 	/// The mob it is on: a relation view the factors() entry contributes to.
 	var/mob/living/holder
 	/// The table the running application set (set_body_effect_factors()) in place of the definition's `factors`: an empty alist is "no factors", null is "the definition's".
-	var/alist/table_override
+	var/alist/table_override //: alist(num|text = num)
 
 /// The application's table, once per stack the mob holds of it (STAT_BODY_EFFECT_COUNTS, read through the relation), held on the mob as rows of this record.
 CAPABILITIES(/datum/body_effect_origin)
@@ -495,10 +495,10 @@ CAPABILITIES(/datum/body_effect_origin)
 	ref_one(nameof(holder), /mob/living)
 	factors(PROC_REF(effect_table), stacks = PROC_REF(effect_stacks), rel = nameof(holder), reads = list("holder.body_effect_counts"))
 
-/datum/body_effect_origin/proc/effect_stacks(datum/act/eval/A)
+/datum/body_effect_origin/proc/effect_stacks(datum/act/eval/A) as num
 	return holder ? holder.body_effect_stacks(path) : 0
 
-/datum/body_effect_origin/proc/effect_table(datum/act/eval/A)
+/datum/body_effect_origin/proc/effect_table(datum/act/eval/A) as /list /*returns: alist(num|text = num)*/
 	if(!path)
 		return null
 	return isnull(table_override) ? body_effect_def(path).factors : table_override

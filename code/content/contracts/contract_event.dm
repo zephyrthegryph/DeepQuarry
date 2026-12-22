@@ -4,35 +4,35 @@
 /// silently change what was reported.
 /datum/contract_event
 	var/id as text|null
-	var/event_type
+	var/event_type //: text|null
 	var/occurred_at = 0 as num
-	var/occurrence_id
+	var/occurrence_id //: text|null
 	/// Stable identity and monotonic revision for gameplay facts that can be
 	/// corrected (for example, a paid invoice becoming refunded).
-	var/fact_id
+	var/fact_id //: text|null
 	var/fact_revision = 0 as num
 	var/fact_active = TRUE as num
-	var/actor_account
+	var/actor_account //: num|text|null
 	/// Account credited for the work represented by this event. This may differ
 	/// from the actor who filed, faxed, or otherwise transmitted the evidence.
-	var/contributor_account
-	var/actor_name
-	var/actor_department
-	var/subject_id
-	var/subject_name
-	var/contract_id
-	var/department
-	var/source_ref
-	var/source_type
-	var/location_ref
-	var/area_name
+	var/contributor_account //: num|text|null
+	var/actor_name //: text|null
+	var/actor_department //: text|null
+	var/subject_id //: num|text|null
+	var/subject_name //: text|null
+	var/contract_id //: text|null
+	var/department //: text|null
+	var/source_ref //: num|text|null
+	var/source_type //: path|null
+	var/location_ref //: text|null
+	var/area_name //: text|null
 	var/x = 0 as num
 	var/y = 0 as num
 	var/z = 0 as num
-	var/list/tags
-	var/list/metrics
-	var/list/evidence_ids
-	var/list/data
+	var/list/tags //: list(text)
+	var/list/metrics //: list(text = json)
+	var/list/evidence_ids //: list(text)
+	var/list/data //: record(fact_id = text|null, contributor_account = num|text|null, actor_account = num|text|null, actor_name = text|null, actor_department = text|null, subject_id = num|text|null, subject_ref = num|text|null, subject_name = text|null, contract_id = text|null, department = text|null, * = json|path|/datum)
 
 /proc/contract_account_for_mob(mob/living/actor) as /datum/money_account
 	var/obj/item/card/id/id_card = actor?.GetIdCard()
@@ -41,14 +41,14 @@
 	// actor of their own account.
 	return account || actor?.mind?.initial_account()
 
-/datum/contract_event/New(_event_type, atom/source, mob/living/actor, mob/living/subject, list/context, _occurrence_id)
+/datum/contract_event/New(_event_type as text, atom/source, mob/living/actor, mob/living/subject, list/context /*: list(text = json|path|/datum) */, _occurrence_id as text)
 	. = ..()
 	event_type = _event_type
 	STAMP(src, occurred_at, CLOCK_WORLD)
 	occurrence_id = _occurrence_id
 	data = context ? deepCopyList(context) : list()
 	fact_id = data["fact_id"] || occurrence_id
-	fact_revision = data["fact_revision"] || 0
+	fact_revision = num_or_null(data["fact_revision"]) || 0
 	if(!isnull(data["fact_active"]))
 		fact_active = !!data["fact_active"]
 	var/list/context_tags = data["tags"]
@@ -79,15 +79,15 @@
 		source_type = source.type
 		var/turf/source_turf = get_turf(source)
 		if(source_turf)
-			location_ref = handle_of(source_turf)
+			location_ref = handle_keyed_of(source_turf)
 			x = source_turf.x
 			y = source_turf.y
 			z = source_turf.z
 			var/area/source_area = get_area(source_turf)
 			area_name = source_area?.name
 
-/proc/contract_event_schema(event_type)
-	var/static/list/schemas = list(
+/proc/contract_event_schema(event_type as text) as /list /*returns: list(text = list(text))*/
+	var/static/list/schemas /*: list(text = list(text = list(text))) */ = list(
 		CONTRACT_EVENT_EVIDENCE_REGISTERED = list(
 			"required" = list("evidence_kind", "evidence_ids"),
 			"lists" = list("evidence_ids"),
@@ -263,10 +263,10 @@
 	)
 	return schemas[event_type]
 
-/datum/contract_event/proc/is_valid()
+/datum/contract_event/proc/is_valid() as num
 	if(!istext(event_type) || !length(event_type))
 		return FALSE
-	var/list/schema = contract_event_schema(event_type)
+	var/list/schema /*: list(text = list(text)) */ = contract_event_schema(event_type)
 	if(!schema)
 		// Third-party and test contract definitions remain extensible. Known
 		// authoritative event types receive strict producer-schema validation.
@@ -287,7 +287,7 @@
 
 /// Resolve a declarative requirement field. Stable first-class fields win over
 /// caller data, and numeric measurements live in their own namespace.
-/datum/contract_event/proc/value(key)
+/datum/contract_event/proc/value(key as text) /*returns: json|path|/datum*/
 	switch(key)
 		if("id")
 			return id
@@ -337,12 +337,12 @@
 		return metrics[key]
 	return data[key]
 
-/datum/contract_event/proc/summary()
+/datum/contract_event/proc/summary() as text
 	var/source_description = source_type ? "[source_type]" : "system"
 	return "[id || "unpublished"] [event_type] from [actor_name || actor_account || source_description]"
 
 /// Preferred producer API. occurrence_id should identify the underlying fact,
 /// not the callback invocation, when a signal can be delivered more than once.
-/proc/emit_contract_event(event_type, list/context, occurrence_id, atom/source, mob/living/actor, mob/living/subject)
+/proc/emit_contract_event(event_type as text, list/context /*: list(text = json|path|/datum) */, occurrence_id as text, atom/source, mob/living/actor, mob/living/subject) as num|text
 	var/datum/contract_event/event = new(event_type, source, actor, subject, context, occurrence_id)
 	return SScontracts?.publish_event(event)

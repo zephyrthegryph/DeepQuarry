@@ -14,7 +14,7 @@
 	return data
 
 /// /obj/item/cataloguer's window data.
-/obj/item/cataloguer/proc/ui_data_obj_item_cataloguer(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/cataloguer/proc/ui_data_obj_item_cataloguer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = list(list(text = null|num|text))|text))|list(text = null|num|text)|null|num)*/
 	var/list/data = list()
 	data["debug"] = !!debug
 	if(displayed_data)
@@ -31,9 +31,9 @@
 		)
 	else
 		data["detail"] = null
-		var/list/groups = list()
+		var/list/groups /*: list(list(text = list(list(text = null|num|text))|text)) */ = list()
 		for(var/datum/category_group/group as anything in GLOB.catalogue_data.categories)
-			var/list/items = list()
+			var/list/items /*: list(list(text = null|num|text)) */ = list()
 			for(var/datum/category_item/catalogue/item as anything in group.items)
 				if(item.visible || debug)
 					items += list(list(
@@ -67,32 +67,31 @@ CAPABILITIES(/obj/item/cataloguer)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
-/obj/item/cataloguer/proc/ui_act_pulse_scan(datum/act/op/A)
+/obj/item/cataloguer/proc/ui_act_pulse_scan(datum/act/op/A) as num
 	pulse_scan(A.actor)
 	return OP_OK
 
-/obj/item/cataloguer/proc/ui_act_show_data(datum/act/op/A, ref)
+/obj/item/cataloguer/proc/ui_act_show_data(datum/act/op/A, ref /*: /datum/category_item/catalogue */) as num
 	var/datum/category_item/catalogue/new_data = ref
 	if(istype(new_data))
 		set_displayed_data(new_data)
 		SStgui.update_uis(src)
 	return TRUE
 
-/obj/item/cataloguer/proc/ui_act_back_to_list(datum/act/op/A)
+/obj/item/cataloguer/proc/ui_act_back_to_list(datum/act/op/A) as num
 	set_displayed_data(null)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/item/cataloguer/proc/ui_act_refresh(datum/act/op/A)
+/obj/item/cataloguer/proc/ui_act_refresh(datum/act/op/A) as num
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/item/cataloguer/proc/ui_act_debug_unlock(datum/act/op/A, ref)
+/obj/item/cataloguer/proc/ui_act_debug_unlock(datum/act/op/A, ref /*: /datum/category_item/catalogue */) as num
 	var/mob/user = A.actor
 	if(!debug)
 		return TRUE
 	var/datum/category_item/catalogue/item = ref
 	if(item)
 		item.discover(user, list("Debugger"))
-	SStgui.update_uis(src)
 	return TRUE

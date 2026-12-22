@@ -1,11 +1,11 @@
 // fun if you want to typecast humans/monkeys/etc without writing long path-filled lines.
-/proc/isxenomorph(A)
+/proc/isxenomorph(A /*: /mob/living */) as num
 	if(ishuman(A))
 		var/mob/living/carbon/human/H = A
 		return istype(H.species, /datum/species/xenos)
 	return 0
 
-/proc/issmall(A)
+/proc/issmall(A) as num
 	READS_FROM(A)
 	if(A && isliving(A))
 		var/mob/living/L = A
@@ -13,75 +13,75 @@
 	return 0
 
 //returns the number of size categories between two sizes (effective sizes or mob_size classes, as long as both are the same kind), rounded. Positive means A is larger than B
-/proc/mob_size_difference(mob_size_A, mob_size_B)
+/proc/mob_size_difference(mob_size_A as num, mob_size_B as num) as num
 	return round(log(2, mob_size_A/mob_size_B), 1)
 
-/mob/proc/can_wield_item(obj/item/W)
+/mob/proc/can_wield_item(obj/item/W) as num
 	if(W.w_class >= ITEMSIZE_LARGE && issmall(src))
 		var/mob/living/carbon/human/H = src
 		if(!(istype(H) && H.species.is_micro_carry(H))) // a Teshari-shaped body keeps its hands for large two-handed items
 			return FALSE //M is too small to wield this
 	return TRUE
 
-/proc/istiny(A)
+/proc/istiny(A /*: /mob/living */) as num
 	if(A && isliving(A))
 		var/mob/living/L = A
 		return L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_TINY)
 	return 0
 
-/proc/ismini(A)
+/proc/ismini(A /*: /mob/living */) as num
 	if(A && isliving(A))
 		var/mob/living/L = A
 		return L.get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_MINISCULE)
 	return 0
 
-/mob/proc/isMonkey()
+/mob/proc/isMonkey() as num
 	return 0
 
 /mob/living/carbon/human/isMonkey()
 	return istype(species, /datum/species/monkey)
 
-/proc/isdeaf(A)
+/proc/isdeaf(A /*: /mob */) as num
 	if(istype(A, /mob))
 		var/mob/M = A
 		return (M.sdisabilities & DEAF) || M.has_status(STAT_DEAFENED)
 	return 0
 
-/mob/proc/get_ear_protection()
+/mob/proc/get_ear_protection() as num
 	return 0
 
-/mob/proc/break_cloak()
+/mob/proc/break_cloak() as null
 	return
 
 /// A round hit the mob: a cloak it wears breaks (the hit notice's handler of every cloaked mob type).
-/mob/proc/hit_breaks_cloak(datum/act/A)
+/mob/proc/hit_breaks_cloak(datum/act/A) as null
 	break_cloak()
 
-/mob/proc/is_cloaked()
+/mob/proc/is_cloaked() as num
 	return FALSE
 
-/proc/iscuffed(A)
+/proc/iscuffed(A /*: /mob/living */) as num
 	if(istype(A, /mob/living/carbon))
 		var/mob/living/carbon/C = A
 		if(C.get_equipped_item(SLOT_ID_HANDCUFFED))
 			return 1
 	return 0
 
-/proc/hassensorlevel(A, level)
+/proc/hassensorlevel(A /*: /mob/living/carbon/human */, level as num) as num
 	var/mob/living/carbon/human/H = A
 	if(istype(H) && istype(H.get_equipped_item(SLOT_ID_UNIFORM), /obj/item/clothing/under))
 		var/obj/item/clothing/under/U = H.get_equipped_item(SLOT_ID_UNIFORM)
 		return U.sensor_mode >= level
 	return 0
 
-/proc/getsensorlevel(A)
+/proc/getsensorlevel(A /*: /mob/living/carbon/human */) as num
 	var/mob/living/carbon/human/H = A
 	if(istype(H) && istype(H.get_equipped_item(SLOT_ID_UNIFORM), /obj/item/clothing/under))
 		var/obj/item/clothing/under/U = H.get_equipped_item(SLOT_ID_UNIFORM)
 		return U.sensor_mode
 	return SUIT_SENSOR_OFF
 
-/proc/is_admin(mob/user)
+/proc/is_admin(mob/user) as num
 	READS_FROM() // a client's rights are read when a control is used, never cached
 	return check_rights_for(user.client, R_ADMIN|R_EVENT) != 0
 
@@ -95,7 +95,7 @@
 	Miss Chance
 */
 
-/proc/check_zone(zone)
+/proc/check_zone(zone as text) as text
 	if(!zone)	return BP_TORSO
 	switch(zone)
 		if(O_EYES)
@@ -107,7 +107,7 @@
 // Returns zone with a certain probability. If the probability fails, or no zone is specified, then a random body part is chosen.
 // Do not use this if someone is intentionally trying to hit a specific body part.
 // Use get_zone_with_miss_chance() for that.
-/proc/ran_zone(zone, probability)
+/proc/ran_zone(zone as text, probability as num) as text
 	if (zone)
 		zone = check_zone(zone)
 		if (prob(probability))
@@ -137,7 +137,7 @@
 /// always_hit: Miss chance is not calculateed. Always hit the zone it's targeting. (Default: FALSE)
 /// user_misses: If Player Characters are subjected to RNG hitchance on other Player Characters (Default: FALSE)
 /// mob_misses: If mobs are subjected to RNG hitchance on Player Characters (Default: TRUE)
-/proc/get_zone_with_miss_chance(zone, mob/target, miss_chance_mod = 0, ranged_attack=0, force_hit = FALSE, atom/movable/attacker)
+/proc/get_zone_with_miss_chance(zone as text, mob/target, miss_chance_mod = 0 as num, ranged_attack=0 as num, force_hit = FALSE as num, atom/movable/attacker) as text|null
 	zone = check_zone(zone)
 
 	/// Toggle for servers that desire to have attacks ALWAYS hit, since force_hit isn't always its default.
@@ -229,7 +229,7 @@
 		return null //No hit! Player escapes unscathed!
 	return zone
 
-/proc/stars(n, pr)
+/proc/stars(n as text, pr as num) as text|null
 	if (pr == null)
 		pr = 25
 	if (pr < 0)
@@ -256,13 +256,13 @@
 		p++
 	return t
 
-/proc/stars_all(list/message_pieces, pr)
+/proc/stars_all(list/message_pieces /*: list(/datum/multilingual_say_piece) */, pr) as /list /*returns: list(/datum/multilingual_say_piece)*/
 	// eugh, we have to clone the list to avoid collateral damage due to the nature of these messages
 	. = list()
 	for(var/datum/multilingual_say_piece/S in message_pieces)
 		. += new /datum/multilingual_say_piece(S.speaking, stars(S.message))
 
-/proc/slur(phrase)
+/proc/slur(phrase as text) as text
 	phrase = html_decode(phrase)
 	var/leng=length(phrase)
 	var/counter=length(phrase)
@@ -282,7 +282,7 @@
 		newphrase+="[newletter]";counter-=1
 	return newphrase
 
-/proc/stutter(n)
+/proc/stutter(n as text) as text
 	var/te = html_decode(n)
 	var/t = ""//placed before the message. Not really sure what it's for.
 	n = length(n)//length of the entire word
@@ -305,7 +305,7 @@
 		p++//for each letter p is increased to find where the next letter will be.
 	return sanitize(t)
 
-/proc/Gibberish(t, p)//t is the inputted message, and any value higher than 70 for p will cause letters to be replaced instead of added
+/proc/Gibberish(t as text, p as num) as text//t is the inputted message, and any value higher than 70 for p will cause letters to be replaced instead of added
 	/* Turn text into complete gibberish! */
 	var/returntext = ""
 	for(var/i = 1, i <= length(t), i++)
@@ -315,7 +315,7 @@
 			if(p >= 70)
 				letter = ""
 
-			var/rand_set = list("#","@","*","&","%","$","/", "<", ">", ";","*","*","*","*","*","*","*")
+			var/list/rand_set = list("#","@","*","&","%","$","/", "<", ">", ";","*","*","*","*","*","*","*")
 			if(p >= 80)
 				rand_set += GLOB.alphabet_upper
 			for(var/j = 1, j <= rand(0, 2), j++)
@@ -325,7 +325,7 @@
 
 	return returntext
 
-/proc/ninjaspeak(n)
+/proc/ninjaspeak(n) as text
 /*
 The difference with stutter is that this proc can stutter more than 1 letter
 The issue here is that anything that does not have a space is treated as one word (in many instances). For instance, "LOOKING," is a word, including the comma.
@@ -353,7 +353,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 		p=p+n_mod
 	return sanitize(t)
 
-/proc/shake_camera(mob/M, duration, strength=1)
+/proc/shake_camera(mob/M, duration as num, strength=1 as num) as null
 	if(!M || !M.client || duration < 1)
 		return
 	var/client/C = M.client
@@ -369,25 +369,25 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 			animate(pixel_x = rand(min, max), pixel_y = rand(min, max), time = 1)
 	animate(pixel_x = oldx, pixel_y = oldy, time = 1)
 
-/proc/findname(msg)
+/proc/findname(msg) as num
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if (M.real_name == text("[msg]"))
 			return 1
 	return 0
 
-/mob/proc/abiotic(full_body = 0)
+/mob/proc/abiotic(full_body = 0 as num) as num
 	return 0
 
 
-/proc/is_blind(A)
+/proc/is_blind(A /*: /mob/living/carbon */) as num
 	if(istype(A, /mob/living/carbon))
 		var/mob/living/carbon/C = A
 		if(C.sdisabilities & BLIND || C.blinded)
 			return 1
 	return 0
 
-/proc/mobs_in_area(area/A)
-	var/list/mobs = list()
+/proc/mobs_in_area(area/A) as /list /*returns: list(/datum)*/
+	var/list/mobs /*: list(/datum) */ = list()
 	for(var/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(get_area(M) == A)
 			mobs += M
@@ -396,7 +396,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 //Direct dead say used both by emote and say
 //It is somewhat messy. I don't know what to do.
 //I know you can't see the change, but I rewrote the name code. It is significantly less messy now
-/proc/say_dead_direct(message, mob/subject = null)
+/proc/say_dead_direct(message as text, mob/subject = null) as null
 	var/name
 	var/keyname
 	if(subject && subject.client)
@@ -445,7 +445,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 				lname = span_name("[lname]") + " "
 			to_chat(M, span_deadsay("" + create_text_tag("dead", "DEAD:", M.client) + " [lname][follow][message]"))
 
-/proc/say_dead_object(message, obj/subject = null)
+/proc/say_dead_object(message as text, obj/subject = null) as null
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(M.client && ((!isnewplayer(M) && M.stat == DEAD) || check_rights_for(M.client, R_HOLDER)))
 			var/follow
@@ -460,7 +460,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 			to_chat(M, span_deadsay(create_text_tag("event_dead", "EVENT:", M.client) + " [lname][follow][message]"))
 
 //Announces that a ghost has joined/left, mainly for use with wizards
-/proc/announce_ghost_joinleave(O, joined_ghosts = 1, message = "")
+/proc/announce_ghost_joinleave(O, joined_ghosts = 1 as num, message = "" as text) as null
 	var/client/C
 	//Accept any type, sort what we want here
 	if(istype(O, /mob))
@@ -498,8 +498,8 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 			// say_dead_direct(span_name("[name]") + " no longer [pick("skulks","lurks","prowls","creeps","stalks")] in the realm of the dead. [message]") // Removed for ghost privacy
 			log_and_message_admins("<span class='name'>[name]</span> left ghost/observe mode. [message]", null)
 
-/mob/proc/switch_to_camera(obj/machinery/camera/C)
-	if (!C.can_use() || stat || (get_dist(C, src) > 1 || !check_current_machine(src) || blinded || !canmove))
+/mob/proc/switch_to_camera(obj/machinery/camera/C) as num
+	if (!C.can_use() || stat || (exterior_dist(C, src) > 1 || !check_current_machine(src) || blinded || !canmove))
 		return 0
 	return 1
 
@@ -512,31 +512,31 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 	return 1
 
 // Returns true if the mob has a client which has been active in the last given X minutes.
-/mob/proc/is_client_active(active = 1)
+/mob/proc/is_client_active(active = 1 as num) as num
 	return client && client.inactivity < active MINUTES
 
 /// Why this mob cannot eat `food` itself, or null when it can (overrides check the mouth). Never prints.
-/mob/proc/eat_refusal(food)
+/mob/proc/eat_refusal(food as text) as text
 	return null
 
 /// Why `feeder` cannot feed this mob `food`, or null when it can. Never prints.
-/mob/proc/force_feed_refusal(feeder, food)
+/mob/proc/force_feed_refusal(feeder /*: /mob/living */, food as text) as text
 	return null
 
 #define SAFE_PERP -50
-/mob/living/proc/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
+/mob/living/proc/assess_perp(obj/access_obj, check_access as num, auth_weapons as num, check_records as num, check_arrest as num) as num
 	if(stat == DEAD)
 		return SAFE_PERP
 
 	return 0
 
-/mob/living/carbon/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
+/mob/living/carbon/assess_perp(obj/access_obj, check_access as num, auth_weapons as num, check_records as num, check_arrest as num)
 	if(get_equipped_item(SLOT_ID_HANDCUFFED))
 		return SAFE_PERP
 
 	return ..()
 
-/mob/living/carbon/human/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
+/mob/living/carbon/human/assess_perp(obj/access_obj, check_access as num, auth_weapons as num, check_records as num, check_arrest as num)
 	var/threatcount = ..()
 	if(threatcount == SAFE_PERP)
 		return SAFE_PERP
@@ -579,7 +579,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 
 	return threatcount
 
-/mob/living/simple_mob/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
+/mob/living/simple_mob/assess_perp(obj/access_obj, check_access as num, auth_weapons as num, check_records as num, check_arrest as num)
 	var/threatcount = ..()
 	if(threatcount == SAFE_PERP)
 		return SAFE_PERP
@@ -589,7 +589,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 	return threatcount
 
 // Beepsky will (try to) only beat 'bad' slimes.
-/mob/living/simple_mob/slime/xenobio/assess_perp(obj/access_obj, check_access, auth_weapons, check_records, check_arrest)
+/mob/living/simple_mob/slime/xenobio/assess_perp(obj/access_obj, check_access as num, auth_weapons as num, check_records as num, check_arrest as num)
 	var/threatcount = 0
 
 	if(stat == DEAD)
@@ -610,7 +610,7 @@ It's fairly easy to fix if dealing with single letters but not so much with comp
 //TODO: Integrate defence zones and targeting body parts with the actual organ system, move these into organ definitions.
 
 //The base miss chance for the different defence zones
-GLOBAL_LIST_INIT(base_miss_chance, list(
+GLOBAL_LIST_INIT(base_miss_chance, list( //: list(text = num)
 	BP_HEAD = 40,
 	BP_TORSO = 10,
 	BP_GROIN = 20,
@@ -626,7 +626,7 @@ GLOBAL_LIST_INIT(base_miss_chance, list(
 
 //Used to weight organs when an organ is hit randomly (i.e. not a directed, aimed attack).
 //Also used to weight the protection value that armour provides for covering that body part when calculating protection from full-body effects.
-GLOBAL_LIST_INIT(organ_rel_size, list(
+GLOBAL_LIST_INIT(organ_rel_size, list( //: list(text = num)
 	BP_HEAD = 25,
 	BP_TORSO = 70,
 	BP_GROIN = 30,
@@ -640,43 +640,43 @@ GLOBAL_LIST_INIT(organ_rel_size, list(
 	BP_R_FOOT = 10,
 ))
 
-/mob/proc/flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = FALSE, visual = FALSE, type = /atom/movable/screen/fullscreen/flash)
+/mob/proc/flash_eyes(intensity = FLASH_PROTECTION_MODERATE as num, override_blindness_check = FALSE as num, affect_silicon = FALSE as num, visual = FALSE as num, type /*: path */ = /atom/movable/screen/fullscreen/flash) as num
 	return
 
 //Recalculates what planes this mob can see using their plane_holder, for humans this is checking slots, for others, could be whatever.
-/mob/proc/recalculate_vis()
+/mob/proc/recalculate_vis() as null
 	PUBLISH_CHANGE(src, MOB_KEY_VIEW) // vision gear toggled: the sight reaction re-reads it
 	if(!hud_used?.plane_holder || !hud_used?.vis_enabled)
 		return
 	var/stomach_vision = client?.prefs.read_preference(/datum/preference/toggle/tummy_sprites)
 	if(stomach_vision && !(VIS_CH_STOMACH in hud_used?.vis_enabled))
 		hud_used?.plane_holder?.set_vis(VIS_CH_STOMACH,TRUE)
-		hud_used?.vis_enabled += VIS_CH_STOMACH
+		hud_used?.set_visibility_channel(VIS_CH_STOMACH, TRUE)
 	else if(!stomach_vision && (VIS_CH_STOMACH in hud_used?.vis_enabled))
 		hud_used?.plane_holder?.set_vis(VIS_CH_STOMACH,FALSE)
-		hud_used?.vis_enabled -= VIS_CH_STOMACH
+		hud_used?.set_visibility_channel(VIS_CH_STOMACH, FALSE)
 
 	if(STATE_GET(src, mob_misc, vantag_hud))
 		if(!(VIS_CH_VANTAG in hud_used?.vis_enabled))
 			hud_used?.plane_holder?.set_vis(VIS_CH_VANTAG,TRUE)
-			hud_used?.vis_enabled += VIS_CH_VANTAG
+			hud_used?.set_visibility_channel(VIS_CH_VANTAG, TRUE)
 	else
 		if(VIS_CH_VANTAG in hud_used?.vis_enabled)
 			hud_used?.plane_holder?.set_vis(VIS_CH_VANTAG,FALSE)
-			hud_used?.vis_enabled -= VIS_CH_VANTAG
+			hud_used?.set_visibility_channel(VIS_CH_VANTAG, FALSE)
 
 	if(soulgem?.flag_check(SOULGEM_SEE_SR_SOULS))
 		hud_used?.plane_holder?.set_vis(VIS_SOULCATCHER, TRUE)
-		hud_used?.vis_enabled += VIS_SOULCATCHER
+		hud_used?.set_visibility_channel(VIS_SOULCATCHER, TRUE)
 	else
 		hud_used?.plane_holder?.set_vis(VIS_SOULCATCHER, FALSE)
-		hud_used?.vis_enabled -= VIS_SOULCATCHER
+		hud_used?.set_visibility_channel(VIS_SOULCATCHER, FALSE)
 	return
 
 //Icon is used to occlude things like huds from the faulty byond context menu.
 //   http://www.byond.com/forum/?post=2336679
 GLOBAL_DATUM_INIT(backplane, /image, generate_backplane())
-/proc/generate_backplane()
+/proc/generate_backplane() as /image
 	var/image/backplane
 	backplane = image('icons/misc/win32.dmi')
 	backplane.alpha = 0
@@ -686,7 +686,7 @@ GLOBAL_DATUM_INIT(backplane, /image, generate_backplane())
 
 	return backplane
 
-/mob/proc/get_sound_env(spot, pressure_factor)
+/mob/proc/get_sound_env(spot /*: /atom */, pressure_factor as num) as num
 	if (pressure_factor < 0.5)
 		return SPACE
 	else
@@ -694,9 +694,9 @@ GLOBAL_DATUM_INIT(backplane, /image, generate_backplane())
 		return A.sound_env
 
 /// The slots on the toggled ("other") inventory bar: hidden_inventory_update() shows and hides exactly these.
-GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EAR_L, SLOT_ID_EAR_R, SLOT_ID_GLOVES, SLOT_ID_EYES, SLOT_ID_UNIFORM, SLOT_ID_SUIT, SLOT_ID_MASK))
+GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EAR_L, SLOT_ID_EAR_R, SLOT_ID_GLOVES, SLOT_ID_EYES, SLOT_ID_UNIFORM, SLOT_ID_SUIT, SLOT_ID_MASK)) //: list(text)
 
-/mob/proc/position_hud_item(obj/item/item, slot)
+/mob/proc/position_hud_item(obj/item/item, slot as text) as null
 	if(!istype(hud_used) || !slot || !LAZYLEN(hud_used.slot_info))
 		return
 
@@ -719,14 +719,14 @@ GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EA
 
 	item.screen_loc = screen_place
 
-/mob/proc/can_feed()
+/mob/proc/can_feed() as num
 	return TRUE
 
-/atom/proc/living_mobs_in_view(range = world.view, count_held = FALSE, needs_client = FALSE)
-	var/list/viewers = oviewers(src, range)
+/atom/proc/living_mobs_in_view(range = world.view as num, count_held = FALSE as num, needs_client = FALSE as num) as /list /*returns: list(/mob/living)*/
+	var/list/viewers /*: list(/mob) */ = oviewers(src, range)
 	if(count_held)
-		viewers = viewers(src,range)
-	var/list/living = list()
+		viewers = exterior_viewers(src,range)
+	var/list/living /*: list(/mob/living) */ = list()
 	for(var/mob/living/living_in_view in viewers)
 		if(living_in_view.is_incorporeal())
 			continue
@@ -744,7 +744,7 @@ GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EA
 			living += held_living
 	return living
 
-/proc/censor_swears(t)
+/proc/censor_swears(t as text) as text
 	/* Bleeps our swearing */
 	var/static/swear_censoring_list = list("fuck",
 										"shit",
@@ -784,5 +784,5 @@ GLOBAL_LIST_INIT(hud_toggled_slots, list(SLOT_ID_HEAD, SLOT_ID_SHOES, SLOT_ID_EA
 	return haystack
 
 /// Nearsighted for good (the disability) or for a while (STAT_NEARSIGHTED: a flash, a sting).
-/mob/proc/is_nearsighted()
+/mob/proc/is_nearsighted() as num
 	return (disabilities() & NEARSIGHTED) || has_status(STAT_NEARSIGHTED)

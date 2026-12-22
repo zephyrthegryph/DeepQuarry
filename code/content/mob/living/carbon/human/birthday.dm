@@ -1,7 +1,7 @@
 #define BIRTHDAY_AGE_YES "Level me up, baby"
 #define BIRTHDAY_AGE_NO "No way, I'mma stay young forever"
 
-/mob/living/carbon/human/proc/consider_birthday()
+/mob/living/carbon/human/proc/consider_birthday() as null
 	var/bday_month = read_preference(/datum/preference/numeric/human/bday_month)
 	var/bday_day = read_preference(/datum/preference/numeric/human/bday_day)
 	if(!bday_month || !bday_day)	//If we don't have one of these set, don't worry about it
@@ -18,7 +18,7 @@
 	else if((GLOB.world_time_month == bday_month) && (GLOB.world_time_day > bday_day))	//your birthday was earlier this month
 		birthday()
 
-/mob/living/carbon/human/proc/birthday(birthday = 0)
+/mob/living/carbon/human/proc/birthday(birthday = 0 as num) as null
 	var/msg
 	var/lastyear = read_preference(/datum/preference/numeric/human/last_bday_note)
 	write_preference_directly(/datum/preference/numeric/human/last_bday_note, GLOB.world_time_year, WRITE_PREF_MANUAL)	//We only want to ask once a year per character, this persists, update early in case of shenanigans
@@ -34,18 +34,18 @@
 /datum/prompt/choice/birthday
 	buttons = TRUE
 	timeout = 0
-	var/lastyear
+	var/lastyear //: num|null
 
 /datum/prompt/choice/birthday/prepare(datum/act/A)
 	. = ..()
-	var/static/list/birthday_answers = list(BIRTHDAY_AGE_YES, BIRTHDAY_AGE_NO)
+	var/static/list/birthday_answers /*: list(text) */ = list(BIRTHDAY_AGE_YES, BIRTHDAY_AGE_NO)
 	choices = birthday_answers
 
-/mob/living/carbon/human/proc/birthday_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/birthday_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/birthday/ask = A.answer
-	var/lastyear = ask.lastyear
+	var/lastyear = num_or_null(ask.lastyear)
 	if(ask.value == BIRTHDAY_AGE_YES)
 		if(lastyear == 0)	//We've never been asked, so let's just assume you were keeping track before now and only add 1
 			bio.age = bio.age + (1)

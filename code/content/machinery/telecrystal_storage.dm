@@ -14,7 +14,7 @@ CAPABILITIES(/obj/machinery/smartfridge/tcrystal)
 /obj/machinery/smartfridge/tcrystal/accept_check(obj/item/O)
 	return istype(O,/obj/item/stack/telecrystal)
 
-/obj/machinery/smartfridge/tcrystal/proc/mod_amount(datum/stored_item/I,mod)
+/obj/machinery/smartfridge/tcrystal/proc/mod_amount(datum/stored_item/I,mod as num) as null
 	if(I.amount + mod <= 0)
 		own_take_member(src, nameof(item_records), I)
 		spent(I)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/machinery/smartfridge/tcrystal)
 
 /// Release (the fridge's op, its question included): the fridge's own Release runs first, as the old parent-first tgui_act() did; when it refuses,
 /// the crystals' own release takes the same amount.
-/obj/machinery/smartfridge/tcrystal/ui_act_release(datum/act/op/A, amount, index)
+/obj/machinery/smartfridge/tcrystal/ui_act_release(datum/act/op/A, amount as num, index as num|text)
 	. = ..()
 	if(.)
 		return
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/smartfridge/tcrystal)
 		release_crystals(A.actor, amount, index)
 	return TRUE
 
-/obj/machinery/smartfridge/tcrystal/proc/release_crystals(mob/user, amount, index_param)
+/obj/machinery/smartfridge/tcrystal/proc/release_crystals(mob/user, amount as num, index_param as num|text) as num
 	if(QDELETED(src) || QDELETED(user) || !user.Adjacent(src))
 		return FALSE
 
@@ -90,8 +90,8 @@ CAPABILITIES(/obj/tcspawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_tcspawner), reads = list("amount_to_spawn"))
 
 /// The map resolver of telecrystal spawners: one stack, inside the closet on the tile if there is one.
-/proc/resolve_tcspawner(atom/loc, path, list/varedits)
-	var/obj/tcspawner/P = path
+/proc/resolve_tcspawner(atom/loc, path /*: path */, list/varedits /*: record(amount_to_spawn = num|null) */) as num
+	var/obj/tcspawner/P /*: path /obj/tcspawner */ = path
 	var/turf/T = get_turf(loc)
 	var/obj/item/stack/telecrystal/M = new (T, MAP_VAR(P, varedits, amount_to_spawn))
 	var/obj/structure/closet/C = locate_on(T, /obj/structure/closet)

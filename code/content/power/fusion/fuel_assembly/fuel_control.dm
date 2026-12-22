@@ -20,16 +20,16 @@ CAPABILITIES(/obj/machinery/computer/fusion_fuel_control)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/fusion_fuel_control)))
 
 /// Declared setup: prepare fuel monitor, after the complete parent chain.
-/obj/machinery/computer/fusion_fuel_control/proc/prepare_fuel_monitor()
+/obj/machinery/computer/fusion_fuel_control/proc/prepare_fuel_monitor() as null
 	monitor.fuel_tag = id_tag
 
 
-/obj/machinery/computer/fusion_fuel_control/proc/open_monitor(datum/act/op/A)
+/obj/machinery/computer/fusion_fuel_control/proc/open_monitor(datum/act/op/A) as num
 	monitor.tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/fusion_fuel_control/proc/tag_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/computer/fusion_fuel_control/proc/tag_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	var/new_ident = sanitize_text(answer?.value)
 	if(new_ident && A.actor?.Adjacent(src))
 		monitor.fuel_tag = new_ident

@@ -2,9 +2,9 @@
 	var/tmp/turf/land_target
 
 /datum/event/drone_pod_drop/setup()
-	startWhen = rand(8,15)
+	set_startWhen(rand(8,15))
 
-	var/land_spot_list = list()
+	var/list/land_spot_list = list()
 	var/target_spot
 
 	for(var/obj/effect/landmark/land_spot in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))

@@ -28,7 +28,7 @@
 
 /datum/stat_record
 	/// Subject key -> list(value or null for "no row", faction, player): the standing_toward() answers since the last row change.
-	var/list/standing_cache
+	var/list/standing_cache //: list(text = list(num|text|null))
 
 /// How the cache fared, for tests and the trace.
 GLOBAL_COUNTER(standing_cache_hits)
@@ -37,7 +37,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 
 /// The H_KEY text of a subject, or null when it names none (a deleted datum cannot be given a row, an empty faction names nothing). `live` FALSE reads the
 /// key of a datum that is going away too, for the lookups and releases that name a subject whatever its state.
-/proc/standing_key(subject, live = TRUE as num)
+/proc/standing_key(subject, live = TRUE as num) as text
 	if(isdatum(subject))
 		var/datum/D = subject
 		if(live && QDELETED(D))
@@ -51,26 +51,26 @@ GLOBAL_COUNTER(standing_cache_drops)
 
 /// The faction key a subject belongs to, or null. The default reads the subject's `faction` var when it is a text; a type whose faction is something
 /// else overrides it.
-/datum/proc/standing_faction()
+/datum/proc/standing_faction() as text
 	if(!("faction" in vars))
 		return null
 	var/faction = vars["faction"]
 	return (istext(faction) && length(faction)) ? faction : null
 
 /// TRUE when a player controls the subject now (the mobs a STANDING_PLAYERS row applies to). A mob overrides nothing: its client is the answer.
-/datum/proc/standing_player()
+/datum/proc/standing_player() as num
 	return FALSE
 
 /mob/standing_player()
 	return !!client
 
-/proc/standing_faction_of(subject)
+/proc/standing_faction_of(subject /*: /atom/movable|text */) as text
 	if(!isdatum(subject))
 		return null
 	var/datum/D = subject
 	return D.standing_faction()
 
-/proc/standing_is_player(subject)
+/proc/standing_is_player(subject /*: /atom/movable|text */) as num
 	if(!isdatum(subject))
 		return FALSE
 	var/datum/D = subject
@@ -81,7 +81,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 /// standing(E, toward = subject, value, source = S, lasts = T, priority = P, reason = text): the standings form of standing(). `value` is a number (lower is
 /// more hostile); `lasts` deciseconds of the world clock, omitted for a standing that lasts until released or until its source is deleted. TRUE when the row
 /// is placed, null (reported) when it is refused.
-/proc/standing(datum/E, toward, value, source, lasts, priority, reason)
+/proc/standing(datum/E, toward, value as num|text, source /*: num|/datum */, lasts as num, priority as num, reason as text) as num
 	OP_PURE_GUARD("a standing on [E?.type] was placed")
 	if(!isdatum(E) || QDELETED(E))
 		declare_report("standing(): the holder is deleted or not a datum")
@@ -115,13 +115,14 @@ GLOBAL_COUNTER(standing_cache_drops)
 		stat_rows_add(rec, row)
 		if(isdatum(source))
 			var/datum/stat_record/src_rec = stat_record_of(source)
-			LAZYOR(src_rec.held_on, SLOT(E))
+			var/member_slot = SLOT(E)
+			LAZYOR(src_rec.held_on, member_slot)
 	stat_expiry_reschedule(E)
 	standing_rows_changed(E, key)
 	return TRUE
 
 /// Releases `source`'s standing toward `toward` on E (SRC_ALL: every source's). The number of rows released.
-/proc/unstanding(datum/E, toward, source)
+/proc/unstanding(datum/E, toward /*: /mob|/mob/living|text */, source /*: num|/datum */) as num
 	OP_PURE_GUARD("a standing on [E?.type] was released")
 	var/key = standing_key(toward, FALSE)
 	var/datum/stat_record/rec = isdatum(E) ? E.rx?.stats : null
@@ -131,18 +132,18 @@ GLOBAL_COUNTER(standing_cache_drops)
 	for(var/list/row as anything in rec.holds)
 		if(row[H_STAT] == HOLD_STANDING && row[H_KEY] == key && (source == SRC_ALL || row[H_SOURCE] == source))
 			gone += list(row)
-	for(var/list/row as anything in gone)
-		stat_hold_remove(E, rec, row)
+	for(var/list/removed_row as anything in gone)
+		stat_hold_remove(E, rec, removed_row)
 	if(length(gone))
 		stat_expiry_reschedule(E)
 	return length(gone)
 
 /// A standing row of E went (the hold store removed one): called by stat_hold_remove().
-/proc/standing_row_removed(datum/E, list/row)
+/proc/standing_row_removed(datum/E, list/row) as null
 	standing_rows_changed(E, row[H_KEY])
 
 /// A standing row of E changed: its cache is dropped and standing_changed is published.
-/proc/standing_rows_changed(datum/E, key)
+/proc/standing_rows_changed(datum/E, key as text) as null
 	var/datum/stat_record/rec = E?.rx?.stats
 	if(rec?.standing_cache)
 		GLOB.standing_cache_drops.n++
@@ -155,7 +156,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 // ---- reading ----
 
 /// What E's rows add up to toward `subject`: a number (lower is more hostile), or `default` when no row applies.
-/proc/standing_toward(datum/E, subject, default = STANDING_NEUTRAL)
+/proc/standing_toward(datum/E, subject /*: /atom/movable|text */, default = STANDING_NEUTRAL as num) as num|text
 	if(!isdatum(E))
 		return default
 	var/datum/stat_record/rec = E.rx?.stats
@@ -166,7 +167,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 	var/player = standing_is_player(subject)
 	var/cache_key = key
 	if(cache_key)
-		var/list/hit = rec.standing_cache?[cache_key]
+		var/list/hit /*: list(null|num|text) */ = rec.standing_cache?[cache_key]
 		if(hit && hit[2] == faction && hit[3] == player)
 			GLOB.standing_cache_hits.n++
 			return isnull(hit[1]) ? default : hit[1]
@@ -178,8 +179,8 @@ GLOBAL_COUNTER(standing_cache_drops)
 	return isnull(value) ? default : value
 
 /// The winning row of E's rows toward a subject (the contest in the file header), or null. The row is the store's: read it, never write it.
-/proc/standing_resolve(datum/stat_record/rec, key, faction, player)
-	var/list/candidates = list()
+/proc/standing_resolve(datum/stat_record/rec, key as text, faction as text, player as num) as /list /*returns: list(/datum|json|path)*/
+	var/list/candidates /*: list(text) */ = list()
 	if(key)
 		candidates += key
 	if(faction)
@@ -209,7 +210,7 @@ GLOBAL_COUNTER(standing_cache_drops)
 	return best
 
 /// The source of the row that decides standing_toward(E, subject), or null when none does. For explanations and the trace.
-/proc/standing_decided_by(datum/E, subject)
+/proc/standing_decided_by(datum/E, subject /*: /atom/movable */) /*returns: /datum|text|path|null*/
 	var/datum/stat_record/rec = isdatum(E) ? E.rx?.stats : null
 	if(!rec?.holds)
 		return null
@@ -217,8 +218,8 @@ GLOBAL_COUNTER(standing_cache_drops)
 	return winner ? winner[H_SOURCE] : null
 
 /// E's standing rows as text, one per line (a debug listing).
-/proc/standing_explain(datum/E)
-	var/list/lines = list()
+/proc/standing_explain(datum/E) as text
+	var/list/lines /*: list(text) */ = list()
 	for(var/list/row as anything in E?.rx?.stats?.holds)
 		if(row[H_STAT] == HOLD_STANDING)
 			lines += "[row[H_KEY]] = [row[H_VALUE]] (priority [row[H_PRIORITY]], source [row[H_SOURCE]][row[H_EXPIRES] ? ", until [row[H_EXPIRES]]" : ""])"

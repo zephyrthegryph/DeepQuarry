@@ -4,7 +4,7 @@
 /obj/item/ammo_casing
 	var/tmp/datum/material/forged_material_static
 
-/obj/item/ammo_casing/proc/set_forged_material(datum/material/material)
+/obj/item/ammo_casing/proc/set_forged_material(datum/material/material) as null
 	if(!istype(material))
 		return
 	forged_material_static = material
@@ -15,7 +15,7 @@
 		BB.set_armor_penetration(max(0, combat_of(BB).armor_penetration + round((material.strength - material.brittleness() * 0.35) / 12)))
 	material.apply_material_behaviors(BB)
 
-/obj/item/ammo_casing/proc/set_forged_materials(datum/material/core, datum/material/jacket, datum/material/case_material, datum/material/primer)
+/obj/item/ammo_casing/proc/set_forged_materials(datum/material/core, datum/material/jacket, datum/material/case_material, datum/material/primer) as null
 	set_forged_material(core)
 	if(!BB)
 		return
@@ -29,7 +29,7 @@
 /obj/item/ammo_magazine
 	var/tmp/datum/material/forged_material_static
 
-/obj/item/ammo_magazine/proc/set_forged_material(datum/material/material)
+/obj/item/ammo_magazine/proc/set_forged_material(datum/material/material) as null
 	if(!istype(material))
 		return
 	forged_material_static = material
@@ -37,7 +37,7 @@
 	for(var/obj/item/ammo_casing/casing in stored_ammo)
 		casing.set_forged_material(material)
 
-/obj/item/ammo_magazine/proc/set_forged_materials(datum/material/core, datum/material/jacket, datum/material/case_material, datum/material/primer)
+/obj/item/ammo_magazine/proc/set_forged_materials(datum/material/core, datum/material/jacket, datum/material/case_material, datum/material/primer) as null
 	if(!istype(core))
 		return
 	forged_material_static = core
@@ -45,7 +45,7 @@
 	for(var/obj/item/ammo_casing/casing in stored_ammo)
 		casing.set_forged_materials(core, jacket, case_material, primer)
 
-/proc/material_round_examine(datum/material/forged, list/examine_text)
+/proc/material_round_examine(datum/material/forged, list/examine_text) as null
 	if(!istype(forged))
 		return
 	if(istype(forged, /datum/material/processed_alloy))

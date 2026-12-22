@@ -1,5 +1,14 @@
 # analyze: the one lint engine
 
+The full typing gate runs `analyze sem fields --require-contracts --examples 0`.
+It checks declarations and proof obligations for fields, parameters, call arguments, locals and returns.
+For collections, specify the element or key and value types. A bare `as /list` leaves the result schema
+open. Use a checked result such as `/*returns: list(text)*/` on the declaring proc when DM cannot express
+the schema. The declaration covers its overrides. To inspect migration candidates add
+`--return-collections results.tsv --field-contracts fields.tsv --parameters parameters.tsv --locals locals.tsv`.
+Review candidates against the implementations. A blank result suggestion means the analyzer could not
+infer one schema. This gate has no accepted findings file and cannot be reset by updating lint baselines.
+
 `tools/analyze` replaces the ~40 Python scripts in `tools/ci/` and `check_grep.sh` (each re-read the
 ~5,800 `.dm` files serially; ~11 minutes in all) with one Rust binary that loads the tree once, in
 parallel, and runs every lint over it. Findings are identical to the legacy scripts (that is what the
@@ -221,10 +230,13 @@ hit. A change inside the footprint, or to the structure, runs the full model (8 
 ### How `analyze gen` stays fast
 
 A generator has a `stage()`: 0 for one that reads only declarations and file text, 1 for one that reads another generator's output
-or builds the full model (`reads`, `derived_reads`). `analyze gen` runs stage 0 until nothing is written, reloads the tree, runs
-stage 1 once on the settled files, and then proves stage 0 is still fresh against what stage 1 wrote (stage 1's own output is no
-generator's input, so it is not run again: running it again would parse the full model a second time). So a merge that changes
-declarations parses the model once, not once per pass. A run that converged records `data/analyze-cache/gen-state.bin`: the
+or builds the full model (`reads`, `derived_reads`). On a cold build or a checkout with missing generated files, `analyze gen` settles stage 0 before rendering stage 1.
+With a stored model, stage 1 may render in parallel, but the result is used only if stage 0 wrote nothing.
+A change to generated DM can affect another generator, so the next pass reloads the tree and repeats both stages.
+A source change between passes stops the obsolete request with exit code 3.
+Concurrent builds of the same checkout take a lock on `data/analyze-gen.json.lock` while checking and updating the skip record,
+so a waiter can reuse completed generation before requesting time on the shared analysis host.
+Each attempt reports its own timings, including the longest overlapping renders of slow stages. A run that converged records `data/analyze-cache/gen-state.bin`: the
 analyzer build, a digest of every file the generators can read (and `fluffstation.dme`) and the content digest of every output. The next
 run with the same inputs and intact outputs prints the fresh files and returns (about 0.4 s, from the tree walk), whatever else
 changed (a lint's baseline, anything in `lint_scopes.toml` but the `auto_tracked` lists, which `auto_tracked` reads and which are part of the key). `ANALYZE_TRACE=1` prints the passes, each generator's render time and
@@ -588,3 +600,36 @@ the same fields (a var the tree already declares on that notice type is not decl
 `action_notice_types`; for a FIXED action no act type and `publish_<name>(holder, fields...)`. Past tense: `fall` -> `fell`, `insert` -> `inserted`,
 `equip` -> `equipped`; a name that already reads as past tense (`hit`, `stumbled_into`, `round_started`) is kept. A field named `origin` is declared
 `origin_turf`; any other field every act carries is a diagnostic; the `op` action keeps the op context as its act. The declare generator also rewrites `on_change(nameof(a.b), ...)` so the path is text.
+
+## Capability editor queries
+
+Run these from the repo root. Each command writes a single JSON object with
+`version`, `query` and `results`. File paths are repo-relative. Line numbers and
+UTF-8 byte columns start at 1. Add `--with-tests` to include test declarations
+and references. The command exits with code 2 on invalid input.
+
+```
+analyze sem caps complete cov
+analyze sem caps definition CAP_COVER
+analyze sem caps refs cover
+analyze sem caps plan /obj/machinery
+analyze sem caps fields /obj/item w_class
+```
+
+* `complete` matches a constructor or ID prefix. Omit the prefix for the whole
+  catalogue. `definition` accepts an exact name or ID. Both return source
+  locations, ordered parameters and defaults, options including the selector,
+  `requires_caps`, `conflicts_caps` and `state_type`, the generated typed state
+  accessor when present, and state keys.
+* `refs` returns source candidates for a constructor, typed state accessor
+  and capability ID. It skips generated code, strings, comments and calls on
+  objects. A bare call can still be shadowed by a local proc. These three
+  queries use the declaration scanner and work before a successful compile.
+* `plan` follows the compiler's `parent_type` chain and the generator's root and
+  sorted part order. It reports each source expression, its declaring type,
+  feature, file, line and inheritance flag. Check `declaration_errors` for
+  merge problems. Use Explain Type in game to see runtime expansions.
+* `fields` resolves inherited vars for the compiler's current image. Filter by
+  an optional prefix. Read the owning type, field type and `as` annotation,
+  relation and tracking flags, and the resolved setter's definition. Use the
+  relation API for relation writes and the setter for tracked values.

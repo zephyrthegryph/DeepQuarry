@@ -13,10 +13,10 @@
 CAPABILITIES(/obj/effect/map_effect/radiation_emitter)
 	every(2 SECONDS, then(PROC_REF(radiation_emitter_step)), when = STAT_RELEVANCE)
 
-/obj/effect/map_effect/radiation_emitter/proc/radiation_emitter_step(datum/act/timer/A)
+/obj/effect/map_effect/radiation_emitter/proc/radiation_emitter_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/effect/map_effect/radiation_emitter/proc/radiate()
+/obj/effect/map_effect/radiation_emitter/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))

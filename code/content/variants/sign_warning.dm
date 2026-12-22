@@ -1,7 +1,7 @@
 // Variants of /obj/structure/sign/warning: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(variants_sign_warning, list(
+GLOBAL_LIST_INIT(variants_sign_warning, list( //: list(text = list(text = text))
 	"acid" = list("name" = "\improper ACIDIC SURFACE", "icon_state" = "acid"),
 	"airlock" = list("name" = "\improper EXTERNAL AIRLOCK", "icon_state" = "doors"),
 	"biohazard" = list("name" = "\improper BIOHAZARD", "icon_state" = "bio"),

@@ -9,7 +9,7 @@
 /// A clone of `D`. An atom materialises at `loc` (default: D's loc); a datum is adopted into
 /// new_owner.slot when given. Mobs stay real (the serializer refuses them): a mob clone is a
 /// fresh instance of its type. Returns null when D refuses serialisation.
-/proc/entity_clone(datum/D, datum/new_owner = null, slot = null, loc = null)
+/proc/entity_clone(datum/D, datum/new_owner = null, slot = null as text, loc /*: /turf */ = null) as /datum
 	if(!isdatum(D) || QDELETED(D))
 		return null
 	var/datum/clone

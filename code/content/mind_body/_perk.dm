@@ -32,16 +32,16 @@
 	var/cost = 1 as num
 
 	/// Optional: list of other /datum/perk subpaths that must already be selected.
-	var/list/requires = null
+	var/list/requires = null //: list(path)
 
 	/// Body var_changes — assoc list mirroring /datum/trait.var_changes. Applied to
 	/// the synthesized species datum. Leave null for Mind perks and override grant().
-	var/list/var_changes = null
+	var/list/var_changes = null //: list(text = num)
 	/// Body factors (stat id -> value) granted to the species, like a trait's.
-	var/alist/factors
+	var/alist/factors //: alist(num = num)
 
 	/// Optional per-mob state (a /datum/trait_state path, see species_state_add()) to add on grant / remove on revoke.
-	var/added_component_path = null
+	var/added_component_path = null //: path|null
 
 	/// Sort priority used by the React tree layout to order perks within a tier.
 	/// Lower comes first (top-most or left-most). Default 0; perks within the same
@@ -53,23 +53,23 @@
 	/// Explicit column position in the tree layout (in column units). null means
 	/// "auto-layout decides". When set, the React side places the perk at exactly
 	/// this column instead of computing one from the subtree algorithm.
-	var/tree_x = null
+	var/tree_x = null //: num|null
 
 	/// Explicit row position (tier) in the tree layout. null means auto-derive
 	/// from the requires DAG. Allows the author to lift a perk to a specific tier
 	/// regardless of its requires chain depth.
-	var/tree_y = null
+	var/tree_y = null //: num|null
 
-/datum/perk/proc/grant(mob/living/carbon/human/target, datum/preferences/preferences)
+/datum/perk/proc/grant(mob/living/carbon/human/target, datum/preferences/preferences) as null
 	if(added_component_path && !species_state_has(target, added_component_path))
 		species_state_add(target, added_component_path)
 
-/datum/perk/proc/revoke(mob/living/carbon/human/target, datum/preferences/preferences)
+/datum/perk/proc/revoke(mob/living/carbon/human/target, datum/preferences/preferences) as null
 	if(added_component_path && species_state_has(target, added_component_path))
 		species_state_remove(target, added_component_path)
 
 /// Apply this perk's var_changes and body factors to the synthesized species.
-/datum/perk/proc/apply_var_changes(datum/species/S)
+/datum/perk/proc/apply_var_changes(datum/species/S) as null
 	if(!S)
 		return
 	if(factors)

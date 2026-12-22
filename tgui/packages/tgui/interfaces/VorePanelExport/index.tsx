@@ -7,7 +7,7 @@ import { downloadPrefs } from './VorePanelExportDownload';
 
 export const VorePanelExport = () => {
   return (
-    <Window width={790} height={560} theme="abstract">
+    <Window hideStatus width={790} height={560} theme="abstract">
       <Window.Content>
         <VorePanelExportContent />
       </Window.Content>

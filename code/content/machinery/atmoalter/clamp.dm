@@ -13,7 +13,7 @@
 	var/datum/pipe_network/network_node1
 	var/datum/pipe_network/network_node2
 
-/obj/machinery/clamp/proc/attach_to_pipe()
+/obj/machinery/clamp/proc/attach_to_pipe() as null
 	if(!istype(target_ref(), /obj/machinery/atmospherics/pipe/simple))
 		rel_set(src, nameof(target), locate_within(loc, /obj/machinery/atmospherics/pipe/simple))
 	if(target_ref())
@@ -36,10 +36,10 @@ CAPABILITIES(/obj/machinery/clamp)
 		needs(req(PROC_REF(dragged_by_self), because = MSG(op/not_available)), req(PROC_REF(released), because = MSG(clamp/active))), says(MSG(clamp/removed)), then(PROC_REF(removed)))
 	param(nameof(target), pos = 1, overrides = TRUE)
 
-/obj/machinery/clamp/proc/attached(datum/act/op/A)
+/obj/machinery/clamp/proc/attached(datum/act/op/A) as num
 	return !!target_ref()
 
-/obj/machinery/clamp/proc/toggled(datum/act/op/A)
+/obj/machinery/clamp/proc/toggled(datum/act/op/A) as num
 	if(!open)
 		open()
 	else
@@ -47,14 +47,14 @@ CAPABILITIES(/obj/machinery/clamp)
 	return OP_OK
 
 /// The clamp is dragged onto the one dragging it.
-/obj/machinery/clamp/proc/dragged_by_self(datum/act/op/A)
+/obj/machinery/clamp/proc/dragged_by_self(datum/act/op/A) /*returns: path*/
 	return (A.target == A.actor) ? null : MSG(op/not_available)
 
-/obj/machinery/clamp/proc/released(datum/act/A)
+/obj/machinery/clamp/proc/released(datum/act/A) /*returns: path*/
 	return (open) ? null : MSG(clamp/active)
 
 /// It comes off into the hands of whoever pulled it off.
-/obj/machinery/clamp/proc/removed(datum/act/op/A)
+/obj/machinery/clamp/proc/removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/clamp/C = new /obj/item/clamp(user.loc)
 	if(ishuman(user))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/clamp)
 	replace_with(src, C)
 	return OP_OK
 
-/obj/machinery/clamp/proc/update_networks()
+/obj/machinery/clamp/proc/update_networks() as null
 	if(!target_ref())
 		return
 	else
@@ -76,12 +76,12 @@ CAPABILITIES(/obj/machinery/clamp)
 			rel_set(src, nameof(network_node2), P2.network)
 
 // a closed clamp reopens its pipe.
-/obj/machinery/clamp/on_destroy(force)
+/obj/machinery/clamp/on_destroy(force as num)
 	if(!open)
 		open()
 	..()
 
-/obj/machinery/clamp/proc/open()
+/obj/machinery/clamp/proc/open() as num
 	if(open || !target_ref())
 		return 0
 
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/clamp)
 	target_ref().in_stasis = 0
 	return 1
 
-/obj/machinery/clamp/proc/close()
+/obj/machinery/clamp/proc/close() as num
 	if(!open)
 		return 0
 
@@ -119,10 +119,10 @@ CAPABILITIES(/obj/item/clamp)
 	op("attach", at_target(/obj/machinery/atmospherics/pipe/simple), label("Attach clamp"), wait(3 SECONDS),
 		needs(req_adjacent(), req(PROC_REF(pipe_free), because = MSG(clamp/occupied))), says(MSG(clamp/attached)), then(PROC_REF(attached_to)))
 
-/obj/item/clamp/proc/pipe_free(datum/act/op/A)
+/obj/item/clamp/proc/pipe_free(datum/act/op/A) /*returns: path*/
 	return (!locate_within(get_turf(A.target), /obj/machinery/clamp)) ? null : MSG(clamp/occupied)
 
-/obj/item/clamp/proc/attached_to(datum/act/op/A)
+/obj/item/clamp/proc/attached_to(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.unEquip(src))
 		return OP_FAILED

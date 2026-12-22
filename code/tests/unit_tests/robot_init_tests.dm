@@ -3,7 +3,7 @@
 // override produced, read from the steps and their chassis overrides (robot.dm, component.dm, drone.dm, syndicate.dm, robot_remote_control.dm).
 
 /// What every robot has once built: a number, parts, a cell, a radio and laws (a drone's own naming makes no PDA or communicator).
-/datum/unit_test/proc/robot_built_checks(mob/living/silicon/robot/R, label)
+/datum/unit_test/proc/robot_built_checks(mob/living/silicon/robot/R, label as text) as null
 	TEST_ASSERT(R.ident >= 1 && R.ident <= 999, "[label]: its number is rolled in 1..999 ([R.ident])")
 	TEST_ASSERT_EQUAL(R.real_name, R.name, "[label]: its real name is its name")
 	TEST_ASSERT(istype(R.radio, /obj/item/radio/borg), "[label]: it has a borg radio")

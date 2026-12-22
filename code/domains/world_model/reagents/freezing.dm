@@ -10,9 +10,11 @@
 // written to the world log under GLOB.chem_trace.
 
 /// Melts the ice that is above 0 C and freezes the water that is below it, as far as the heat in the container allows. Returns the units that changed phase.
-/datum/reagents/proc/phase_step()
+/datum/reagents/proc/phase_step() as num
+	if(!istype(my_atom, /obj/item/reagent_containers/glass))
+		return 0
 	var/obj/item/reagent_containers/glass/G = my_atom
-	if(!istype(G) || QDELETED(G))
+	if(QDELETED(G))
 		return 0
 	var/datum/reagent/ice = reagent_by_id[REAGENT_ID_ICE]
 	var/datum/reagent/water = reagent_by_id[REAGENT_ID_WATER]

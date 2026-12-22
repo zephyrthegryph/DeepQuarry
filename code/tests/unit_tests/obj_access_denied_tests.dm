@@ -35,5 +35,5 @@
 CAPABILITIES(/obj/structure/closet/fixture_access_denied_probe)
 	op("denied_probe", topic("denied_probe"), then(PROC_REF(probe_effect)))
 
-/obj/structure/closet/fixture_access_denied_probe/proc/probe_effect(datum/act/op/A)
+/obj/structure/closet/fixture_access_denied_probe/proc/probe_effect(datum/act/op/A) as null
 	effects++

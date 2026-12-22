@@ -28,25 +28,25 @@ CAPABILITIES(/obj/item/clothing/head/fishing)
 
 /// Restored state brings the text (name, desc) itself; only the worn and in-hand icons, a list
 /// Initialize() rebuilt from its own roll, have to follow the restored size and hue.
-/obj/item/clothing/head/fishing/state_post_apply(list/blob, flags)
+/obj/item/clothing/head/fishing/state_post_apply(list/blob, flags as num)
 	..()
 	apply_icons()
 
 /// Name, description and icons from the slogan, size and hue.
-/obj/item/clothing/head/fishing/proc/apply_look()
+/obj/item/clothing/head/fishing/proc/apply_look() as null
 	desc = "A peaked cap with text reading '[slogan]'."
 	name = "\improper '[slogan]' hat"
 	apply_icons()
 
 /// Worn and in-hand icons from the size and hue.
-/obj/item/clothing/head/fishing/proc/apply_icons()
+/obj/item/clothing/head/fishing/proc/apply_icons() as null
 	set_icon_state("[colourtype]soft[hatsize]")
 	set_item_state_slots(list(slot_r_hand_str = "[colourtype]soft", slot_l_hand_str = "[colourtype]soft", slot_head_str = "[colourtype]soft[hatsize]"))
 
-/obj/item/clothing/head/fishing/proc/roll_slogan()
+/obj/item/clothing/head/fishing/proc/roll_slogan() as null
 	hatsize = 0
 	//short phrases that women and fish may have about you
-	var/static/list/feelings = list("love me",
+	var/static/list/feelings /*: list(text) */ = list("love me",
 						"fear me",
 						"despise me",
 						"are ambivalent towards me",
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/clothing/head/fishing)
 						"attempt to approach me"
 						)
 	//significantly more complex feelings that women and fish may have about you
-	var/static/list/verylongfeelings = list("construct inferior defensive walls lacking additional fall back locations as they believe their initial defense shall be enough to withstand me",
+	var/static/list/verylongfeelings /*: list(text) */ = list("construct inferior defensive walls lacking additional fall back locations as they believe their initial defense shall be enough to withstand me",
 							"insist upon forming an unsteady yet reliable alliance in which they teeter upon the dual edge of betrayal and ruination in the perpetual desire to bring ruin upon me",
 							"construct elaborate fantasies about my graphic and harrowing death at the hands of a giant robot",
 							"call it oven when you of in the cold food of out hot eat the food",

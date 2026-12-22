@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/accessory/armor/tag: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(variants_armor_tag, list(
+GLOBAL_LIST_INIT(variants_armor_tag, list( //: list(text = list(text = text))
 	"abneg" = list("name" = "\improper AB- blood patch", "desc" = "An embroidered patch indicating the wearer's blood type as AB NEGATIVE.", "icon_state" = "abnegtag"),
 	"abpos" = list("name" = "\improper AB+ blood patch", "desc" = "An embroidered patch indicating the wearer's blood type as AB POSITIVE.", "icon_state" = "abpostag"),
 	"aneg" = list("name" = "\improper A- blood patch", "desc" = "An embroidered patch indicating the wearer's blood type as A NEGATIVE.", "icon_state" = "anegtag"),
@@ -19,7 +19,7 @@ GLOBAL_LIST_INIT(variants_armor_tag, list(
 ))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/accessory/armor/tag/proc/variant_table()
+/obj/item/clothing/accessory/armor/tag/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_armor_tag
 
 CAPABILITIES(/obj/item/clothing/accessory/armor/tag)

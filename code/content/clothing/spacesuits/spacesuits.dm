@@ -12,7 +12,7 @@
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 	var/obj/machinery/camera/camera // owned: helmet camera made on first toggle, kept in the helmet's contents
-	var/list/camera_networks
+	var/list/camera_networks //: list(text)
 
 	light_overlay = "helmet_light"
 
@@ -29,11 +29,11 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	setup(PROC_REF(refit_teshari_sprites))
 
 
-/obj/item/clothing/head/helmet/space/proc/refit_teshari_sprites()
+/obj/item/clothing/head/helmet/space/proc/refit_teshari_sprites() as null
 	if(type == /obj/item/clothing/head/helmet/space) // use the specially refitted sprites by KBraid. Done this way to avoid breaking subtypes.
 		LAZYSET(sprite_sheets, SPECIES_TESHARI, 'icons/inventory/head/mob_teshari.dmi')
 
-/obj/item/clothing/head/helmet/space/proc/toggle_camera_chosen(datum/act/op/A)
+/obj/item/clothing/head/helmet/space/proc/toggle_camera_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained() || user.incapacitated())
 		return OP_FAILED
@@ -66,14 +66,14 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	flags = PHORONGUARD
 	valid_accessory_slots = (ACCESSORY_SLOT_OVER | ACCESSORY_SLOT_ARMBAND | ACCESSORY_SLOT_DECOR)
 	var/supports_limbs = FALSE as num //If TRUE, automatically splints breaks. Checked when removing the suit.
-	var/list/supporting_limbs //The limbs it is splinting now (a relation list: a deleted limb leaves it).
+	var/list/supporting_limbs /* The limbs it is splinting now (a relation list: a deleted limb leaves it). */ //: list(/obj/item/organ/external)
 	resistance_flags = FIRE_PROOF | ACID_PROOF
 
 // start - use the specially refitted sprites by KBraid. Done this way to avoid breaking subtypes.
 
 
 
-/obj/item/clothing/suit/space/proc/refit_teshari_sprites()
+/obj/item/clothing/suit/space/proc/refit_teshari_sprites() as null
 	if(type == /obj/item/clothing/suit/space)
 		LAZYSET(sprite_sheets, SPECIES_TESHARI, 'icons/inventory/suit/mob_teshari.dmi')
 // end.
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 	check_limb_support(M)
 	..()
 
-/obj/item/clothing/suit/space/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/space/dropped(mob/user, equipping as num, slot as text)
 	check_limb_support(user)
 	..()
 
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 // broken limbs - at the time of writing, only the ninja suit, but
 // I can see it being useful for other suits as we expand them. ~ Z
 // The actual splinting occurs in /obj/item/organ/external/proc/fracture()
-/obj/item/clothing/suit/space/proc/check_limb_support(mob/living/carbon/human/user)
+/obj/item/clothing/suit/space/proc/check_limb_support(mob/living/carbon/human/user) as null
 
 	// If this isn't set, then we don't need to care.
 	if(!istype(user) || !supports_limbs)
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/space)
 				to_chat(user, "\The [src] stops supporting your [E.name].")
 		rel_clear(src, nameof(supporting_limbs))
 
-/obj/item/clothing/suit/space/proc/handle_fracture(mob/living/carbon/human/user, obj/item/organ/external/E)
+/obj/item/clothing/suit/space/proc/handle_fracture(mob/living/carbon/human/user, obj/item/organ/external/E) as null
 	if(!istype(user) || !supports_limbs)
 		return
 	if(E.is_broken() && E.apply_splint(src))

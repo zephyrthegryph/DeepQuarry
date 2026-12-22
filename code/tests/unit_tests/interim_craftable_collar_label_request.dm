@@ -4,7 +4,7 @@
 	check_label_request()
 	test_driver_end()
 
-/datum/unit_test/interim_craftable_collar_label_request/proc/check_label_request()
+/datum/unit_test/interim_craftable_collar_label_request/proc/check_label_request() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/clothing/accessory/collar/craftable/collar = allocate(/obj/item/clothing/accessory/collar/craftable, surface)

@@ -12,10 +12,10 @@
 /datum/reagent/drink/coffee/icecoffee
 	species_chill = 0.5
 
-/datum/reagent/drink/coffee/icecoffee/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/icecoffee/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	apply_species_chill(M, removed)
 
-/datum/reagent/drink/coffee/icecoffee/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/icecoffee/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	apply_species_chill(M, removed)

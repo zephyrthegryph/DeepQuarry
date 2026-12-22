@@ -1,7 +1,6 @@
 // savefile is single-version on this fork. No legacy migrations carried over.
-#define SAVEFILE_VERSION_MAX	1
 
-/datum/preferences/proc/save_data_needs_update(list/save_data) as num
+/datum/preferences/proc/save_data_needs_update(list/save_data /*: list(text = json) */) as num
 	// null OR empty tree = fresh savefile / new char; anything else with the current
 	// version = fine; anything else = stale, wipe it.
 	// A brand-new /datum/json_savefile has a non-null but EMPTY tree, and an empty list is
@@ -13,32 +12,33 @@
 		return -1
 	return -2
 
-/datum/preferences/proc/update_preferences(current_version, datum/json_savefile/S)
+/datum/preferences/proc/update_preferences(current_version as num, datum/json_savefile/S) as null
 	return // no migrations on this fork.
 
-/datum/preferences/proc/update_character(current_version, list/save_data)
+/datum/preferences/proc/update_character(current_version as num, list/save_data /*: list(text = json) */) as null
 	return // no migrations on this fork.
 
-/datum/preferences/proc/load_path(ckey, filename = "preferences.json")
+/datum/preferences/proc/load_path(ckey as text, filename = "preferences.json" as text) as null
 	if(!ckey || !load_and_save)
 		return
 	path = "data/player_saves/[copytext(ckey,1,2)]/[ckey]/[filename]"
 
-/datum/preferences/proc/load_savefile()
+/datum/preferences/proc/load_savefile() as null
 	if(load_and_save && !path)
 		CRASH("Attempted to load savefile without first loading a path!")
 	rel_set(src, nameof(savefile), new /datum/json_savefile(load_and_save ? path : null))
 
 // General preferences, have to be preloaded
-/datum/preferences/proc/load_early_prefs()
+/datum/preferences/proc/load_early_prefs() as null
 	lastchangelog	= text_or_null(savefile.get_entry("lastchangelog", lastchangelog))
-	set_default_slot(savefile.get_entry("default_slot", default_slot))
+	set_default_slot(num_or_null(savefile.get_entry("default_slot", default_slot)))
 	lastnews		= text_or_null(savefile.get_entry("lastnews", lastnews))
 	lastlorenews	= text_or_null(savefile.get_entry("lastlorenews", lastlorenews))
-	key_bindings	= savefile.get_entry("key_bindings", key_bindings)
+	var/list/saved_bindings = savefile.get_entry("key_bindings", key_bindings)
+	key_bindings = saved_bindings
 	right_click_binding	= text_or_null(savefile.get_entry("right_click_binding", right_click_binding))
 
-/datum/preferences/proc/sanitize_early_prefs()
+/datum/preferences/proc/sanitize_early_prefs() as null
 	lastchangelog	= sanitize_text(lastchangelog, initial(lastchangelog))
 	set_default_slot(sanitize_integer(default_slot, 1, CONFIG_GET(number/character_slots), initial(default_slot)))
 	lastnews		= sanitize_text(lastnews, initial(lastnews))
@@ -50,7 +50,7 @@
 		log_input("Preferences: [client_ckey || "an unknown player"]'s right-click binding \"[right_click_binding]\" is no longer offered; it is now \"[initial(right_click_binding)]\".")
 	right_click_binding	= text_or_null(sanitize_inlist(right_click_binding, RIGHT_CLICK_BINDINGS, initial(right_click_binding)))
 
-/datum/preferences/proc/save_early_prefs()
+/datum/preferences/proc/save_early_prefs() as null
 	savefile.set_entry("lastchangelog",	lastchangelog)
 	savefile.set_entry("default_slot",	default_slot)
 	savefile.set_entry("lastnews",		lastnews)
@@ -58,7 +58,7 @@
 	savefile.set_entry("key_bindings",	key_bindings)
 	savefile.set_entry("right_click_binding",	right_click_binding)
 
-/datum/preferences/proc/load_preferences(skip_client)
+/datum/preferences/proc/load_preferences(skip_client as num) as num
 	if(!savefile)
 		stack_trace("Attempted to load the preferences of [client()] without a savefile; did you forget to call load_savefile?")
 		load_savefile()
@@ -66,7 +66,7 @@
 			stack_trace("Failed to load the savefile for [client()] after manually calling load_savefile; something is very wrong.")
 			return FALSE
 
-	var/needs_update = save_data_needs_update(savefile.get_entry())
+	var/needs_update = save_data_needs_update(savefile.get_object())
 	if(load_and_save && (needs_update <= -2)) //fatal, can't load any data
 		var/bacpath = "[path].updatebac" //todo: if the savefile version is higher then the server, check the backup, and give the player a prompt to load the backup
 		if(fexists(bacpath))
@@ -79,7 +79,7 @@
 			to_chat(client(), span_warning("Your savefile is from an incompatible upstream version and could not be loaded. A backup was saved to your data directory; please re-create your characters. If you believe this is an error, contact server staff."))
 		return FALSE
 
-	drop_retired_player_keys(savefile.get_entry())
+	drop_retired_player_keys(savefile.get_object())
 
 	if(!skip_client)
 		apply_all_client_preferences()
@@ -101,7 +101,7 @@
 		//save the updated version
 		var/old_default_slot = default_slot
 
-		for(var/slot in savefile.get_entry()) //but first, update all current character slots.
+		for(var/slot in savefile.get_object()) //but first, update all current character slots.
 			if (copytext(slot, 1, 10) != "character")
 				continue
 			var/slotnum = text2num(copytext(slot, 10))
@@ -117,7 +117,7 @@
 
 	return TRUE
 
-/datum/preferences/proc/save_preferences()
+/datum/preferences/proc/save_preferences(background = FALSE as num) as num
 	if(!savefile)
 		CRASH("Attempted to save the preferences of [client()] without a savefile. This should have been handled by load_preferences()")
 	savefile.set_entry("version", SAVEFILE_VERSION_MAX) //updates (or failing that the sanity checks) will ensure data is not invalid at load. Assume up-to-date
@@ -138,9 +138,9 @@
 			write_preference(preference, preference.pref_serialize(LAZYACCESS(value_cache, preference_type)))
 
 	save_early_prefs()
-	return savefile.save()
+	return savefile.save(background)
 
-/datum/preferences/proc/reset_slot()
+/datum/preferences/proc/reset_slot() as num
 	var/bacpath = "[path].resetbac"
 	if(fexists(bacpath))
 		fdel(bacpath) //only keep 1 version of backup
@@ -158,21 +158,25 @@
 	save_preferences()
 	return TRUE
 
-/datum/preferences/proc/load_character(slot)
+/datum/preferences/proc/load_character(slot as num) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!slot)
 		slot = default_slot
 
 	slot = sanitize_integer(slot, 1, CONFIG_GET(number/character_slots), initial(default_slot))
-	if(slot != default_slot)
-		set_default_slot(slot)
-		savefile.set_entry("default_slot", slot)
+	if(preview_slot_data)
+		return FALSE
+	var/list/save_data = savefile.get_object("character[slot]") // This is allowed to be null and will give a -1 in needs_update
 
-	var/list/save_data = savefile.get_entry("character[slot]") // This is allowed to be null and will give a -1 in needs_update
-
+	if(savefile.load_failed)
+		return FALSE
 	var/needs_update = save_data_needs_update(save_data)
 	if(needs_update == -2) //fatal, can't load any data
 		return FALSE
+	// Keep both the active cache and its write destination on the old slot if validation fails.
+	if(slot != default_slot)
+		set_default_slot(slot)
+		savefile.set_entry("default_slot", slot)
 
 	var/palette_new_character = !length(save_data)
 	// The read loop below writes a default for a missing body_stores; whether the slot had one is asked before it.
@@ -206,17 +210,19 @@
 	invalidate_all_catalogs()
 	return TRUE
 
-/datum/preferences/proc/save_character(override)
+/datum/preferences/proc/save_character(override as num) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!savefile)
 		return FALSE
 
 	var/tree_key = "character[default_slot]"
 	var/first_save = FALSE
-	if(!(tree_key in savefile.get_entry()))
+	if(!(tree_key in savefile.get_object()))
 		savefile.set_entry(tree_key, list())
 		first_save = TRUE
-	var/save_data = savefile.get_entry(tree_key)
+	var/save_data = preview_slot_data || savefile.get_object(tree_key)
+	if(!save_data || savefile.load_failed)
+		return FALSE
 
 	for(var/datum/preference/preference as anything in get_preferences_in_priority_order())
 		if(preference.savefile_identifier != PREFERENCE_CHARACTER && !first_save && !override)
@@ -235,7 +241,7 @@
 
 	return TRUE
 
-/datum/preferences/proc/overwrite_character(slot)
+/datum/preferences/proc/overwrite_character(slot as num) as num
 	if(!savefile)
 		return FALSE
 	if(!slot)
@@ -244,6 +250,8 @@
 	// This basically just changes default_slot without loading the correct data, so the next save call will overwrite
 	// the slot
 	slot = sanitize_integer(slot, 1, CONFIG_GET(number/character_slots), initial(default_slot))
+	if(preview_slot_data)
+		return FALSE
 	if(slot != default_slot)
 		set_default_slot(slot)
 		// Don't copy NIF to the new slot; clear migrated /datum/preference values.
@@ -257,7 +265,7 @@
 
 	return TRUE
 
-/datum/preferences/proc/sanitize_preferences()
+/datum/preferences/proc/sanitize_preferences() as num
 	// walk the /datum/preference registry and run each entry's sanitize() against
 	// its currently-cached value. Per-pref sanitizers live in _pref_sanitizers.dm.
 	// Cross-pref invariants are enforced by /datum/preference_constraint subtypes after
@@ -282,10 +290,9 @@
 	end_update_batch()
 	return TRUE
 
-#undef SAVEFILE_VERSION_MAX
 
 /// Account settings that were deleted (doc/rewrite/proposals/settings_audit.md). A save that still holds one drops it on load.
-GLOBAL_LIST_INIT(retired_player_pref_keys, list(
+GLOBAL_LIST_INIT(retired_player_pref_keys, list( //: list(text)
 	// The chat settings: the default serves (admin attack logs off; prayers, radio, remote LOOC and deadchat on; OOC colour unset).
 	"CHAT_ATTACKLOGS",
 	"CHAT_PRAYER",
@@ -354,6 +361,8 @@ GLOBAL_LIST_INIT(retired_player_pref_keys, list(
 	"TGUI_SAY",
 	"TGUI_SAY_LIGHT_MODE",
 	"TGUI_SAY_PREVIEW",
+	"ui_scale",
+	"UI_style",
 	"UI_style_alpha",
 	"UI_style_color",
 	"VCHAT_ENABLE",
@@ -390,7 +399,7 @@ GLOBAL_LIST_INIT(retired_player_pref_keys, list(
 ))
 
 /// Character settings that were deleted. A slot that still holds one drops it on load.
-GLOBAL_LIST_INIT(retired_character_pref_keys, list(
+GLOBAL_LIST_INIT(retired_character_pref_keys, list( //: list(text)
 	"synth_markings", // markings always draw on robotic limbs
 	"Private_Notes", // private notes are gone
 	"vantag_volunteer", // no reader; vantag_preference is the setting
@@ -413,7 +422,7 @@ GLOBAL_LIST_INIT(retired_character_pref_keys, list(
 ))
 
 /// A per-sound toggle that was switched off mutes the volume channel that replaced it.
-GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
+GLOBAL_LIST_INIT(retired_sound_toggle_channels, list( //: list(text = null|text)
 	"BELCH_NOISES" = VOLUME_CHANNEL_VORE,
 	"BLOOP_SOUNDS" = VOLUME_CHANNEL_VOICE,
 	"DIGEST_NOISES" = VOLUME_CHANNEL_VORE,
@@ -433,7 +442,7 @@ GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
 	"SOUND_JUKEBOX" = null, // media_volume
 ))
 
-/datum/preferences/proc/drop_retired_player_keys(list/save_data)
+/datum/preferences/proc/drop_retired_player_keys(list/save_data /*: list(text = json) */) as null
 	if(!islist(save_data))
 		return
 	for(var/key in GLOB.retired_sound_toggle_channels)
@@ -443,7 +452,7 @@ GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
 		if(!channel)
 			save_data["media_volume"] = 0
 			continue
-		var/list/volumes = save_data["volume_channels"]
+		var/list/volumes /*: json */ = save_data["volume_channels"]
 		if(!islist(volumes))
 			volumes = list()
 			save_data["volume_channels"] = volumes
@@ -451,15 +460,15 @@ GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
 	save_data -= GLOB.retired_player_pref_keys
 
 /// Drops every retired key from the slot.
-/datum/preferences/proc/migrate_retired_character_keys(list/save_data)
+/datum/preferences/proc/migrate_retired_character_keys(list/save_data /*: list(text = json) */) as null
 	if(!islist(save_data))
 		return
 	save_data -= GLOB.retired_character_pref_keys
 	migrate_glowing_eyes_trait(save_data)
 
 /// The trait that made a character's eyes glow was removed: a slot that took it keeps the glow as the full emissive level of its eye colour.
-/datum/preferences/proc/migrate_glowing_eyes_trait(list/save_data)
-	var/list/traits = save_data["neu_traits"]
+/datum/preferences/proc/migrate_glowing_eyes_trait(list/save_data /*: list(text = json) */) as null
+	var/list/traits /*: json */ = save_data["neu_traits"]
 	if(!islist(traits))
 		return
 	var/static/retired_trait = "/datum/trait/neutral/glowing_eyes" // saved by name: the type is gone
@@ -470,7 +479,7 @@ GLOBAL_LIST_INIT(retired_sound_toggle_channels, list(
 			had_trait = TRUE
 	if(!had_trait)
 		return
-	var/list/levels = islist(save_data["color_glow"]) ? save_data["color_glow"] : list()
+	var/list/levels /*: json */ = islist(save_data["color_glow"]) ? save_data["color_glow"] : list()
 	levels["eyes_color"] = 100
 	save_data["color_glow"] = levels
 	log_world("PREFS: [client_ckey] had the Glowing Eyes trait; its eye colour now glows at 100%")

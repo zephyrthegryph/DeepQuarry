@@ -7,7 +7,7 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
-/datum/unit_test/timed_pin_w4/proc/forget_ghosts()
+/datum/unit_test/timed_pin_w4/proc/forget_ghosts() as null
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
 		bind_player(H, null, as_ckey = TRUE)
 

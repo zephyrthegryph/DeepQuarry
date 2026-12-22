@@ -15,7 +15,7 @@
 	var/coated_adj = "coated" as text
 	var/cooked_name = "coating" as text
 
-/datum/reagent/nutriment/coating/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/coating/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 
 	//We'll assume that the batter isnt going to be regurgitated and eaten by someone else. Only show this once
 	if(data["cooked"] != 1)
@@ -29,7 +29,7 @@
 			M.vomit()
 	..()
 
-/datum/reagent/nutriment/coating/initialize_data(newdata) // Called when the reagent is created.
+/datum/reagent/nutriment/coating/initialize_data(newdata /*: record(cooked = num|null, * = json) */) // Called when the reagent is created.
 	..()
 	if (!data)
 		data = list()
@@ -48,7 +48,7 @@
 TYPE_TABLE(/datum/reagent/nutriment/coating, get_data_schema, list("cooked"))
 
 //Handles setting the temperature when oils are mixed
-/datum/reagent/nutriment/coating/mix_data(newdata, newamount)
+/datum/reagent/nutriment/coating/mix_data(newdata /*: record(cooked = num|null, * = json) */, newamount as num)
 	if (!data)
 		data = list()
 	if(!newdata || isnull(newdata["cooked"]))

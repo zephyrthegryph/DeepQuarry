@@ -7,7 +7,7 @@
 	var/name = "map event" as text
 	var/radius = 2 as num			// Radius of the spawn circle around chosen epicenter
 	var/count = 6 as num			// How many hazards to spawn
-	var/hazards				// List (or single) typepath of hazard to spawn
+	var/hazards /* List (or single) typepath of hazard to spawn */ //: path|null
 	var/continuous = TRUE as num //if it should form continous blob, or can have gaps
 
 /datum/overmap_event/meteor

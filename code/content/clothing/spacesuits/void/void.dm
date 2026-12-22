@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	if(tank && in_range(src,user))
 		. += span_notice("The wrist-mounted pressure gauge reads [max(round(tank.air_contents.return_pressure()),0)] kPa remaining in \the [tank].")
 
-/obj/item/clothing/suit/space/void/refit_for_species(target_species)
+/obj/item/clothing/suit/space/void/refit_for_species(target_species as text)
 	..()
 	if(istype(hood))
 		hood.refit_for_species(target_species)
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 			to_chat(M, "Your suit's cooling unit deploys.")
 			cooler.set_canremove(FALSE)
 
-/obj/item/clothing/suit/space/void/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/space/void/dropped(mob/user, equipping as num, slot as text)
 	..()
 
 	var/mob/living/carbon/human/H
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 		cooler.set_canremove(TRUE)
 		cooler.forceMove(src)
 
-/obj/item/clothing/suit/space/void/proc/attach_helmet(obj/item/clothing/head/helmet/space/void/helm)
+/obj/item/clothing/suit/space/void/proc/attach_helmet(obj/item/clothing/head/helmet/space/void/helm) as null
 	if(!istype(helm) || hood)
 		return
 
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 		return
 	helm.set_light_flags(STATE_PEEK(helm, atom_misc, light_flags) | LIGHT_ATTACHED)
 
-/obj/item/clothing/suit/space/void/proc/remove_helmet()
+/obj/item/clothing/suit/space/void/proc/remove_helmet() as null
 	if(!hood)
 		return
 
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	hood.set_light_flags(STATE_PEEK(hood, atom_misc, light_flags) & ~LIGHT_ATTACHED)
 	rel_take(src, nameof(hood))
 
-/obj/item/clothing/suit/space/void/ui_action_click(mob/living/user, action_name)
+/obj/item/clothing/suit/space/void/ui_action_click(mob/living/user, action_name as text)
 	if(..())
 		return TRUE
 	var/why = can_toggle_helmet(user, src, null)
@@ -164,10 +164,10 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	toggle_helmet_for(user)
 
 /// Old verb "Toggle Helmet".
-/obj/item/clothing/suit/space/void/proc/void_toggle_helmet_verb(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/void_toggle_helmet_verb(datum/act/op/A) as null
 	return toggle_helmet_for(A.actor)
 
-/obj/item/clothing/suit/space/void/proc/toggle_helmet_for(mob/user)
+/obj/item/clothing/suit/space/void/proc/toggle_helmet_for(mob/user) as null
 	if(!isliving(loc))
 		return
 
@@ -197,11 +197,11 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 			play_sfx(src.loc, SFX_MACHINES_CLICK2)
 
 /// The install op is for anything but an accessory or a labeler: those go on to the clothing's own attach-an-accessory op.
-/obj/item/clothing/suit/space/void/proc/install_item_applies(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/install_item_applies(datum/act/op/A) /*returns: path*/
 	return (!istype(A.held, /obj/item/clothing/accessory) && !istype(A.held, /obj/item/hand_labeler)) ? null : /datum/msg/req_failed
 
 /// Requirement: TRUE, or why the helmet can't be toggled (a suit nobody wears is ignored silently by the effect).
-/obj/item/clothing/suit/space/void/proc/can_toggle_helmet(mob/user, atom/target, obj/item/held)
+/obj/item/clothing/suit/space/void/proc/can_toggle_helmet(mob/user, atom/target, obj/item/held) as num|text
 	if(!isliving(loc))
 		return TRUE
 	if(!hood)
@@ -209,15 +209,15 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	return TRUE
 
 /// Old click_alt. It never reached the clothing alt-click.
-/obj/item/clothing/suit/space/void/proc/voidsuit_eject_tank_alt(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/voidsuit_eject_tank_alt(datum/act/op/A) as num
 	eject_tank_for(A.actor)
 	return OP_OK
 
 /// Old verb "Eject Voidsuit Tank/Cooler".
-/obj/item/clothing/suit/space/void/proc/void_eject_tank_verb(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/void_eject_tank_verb(datum/act/op/A) as null
 	return eject_tank_for(A.actor)
 
-/obj/item/clothing/suit/space/void/proc/eject_tank_for(mob/user)
+/obj/item/clothing/suit/space/void/proc/eject_tank_for(mob/user) as null
 	if(!isliving(src.loc)) return
 
 	var/mob/living/carbon/human/H = user
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/void)
 	H.drop_from_inventory(removing)
 
 /// Old attackby: install a helmet, magboots, tank or cooler.
-/obj/item/clothing/suit/space/void/proc/voidsuit_install_item(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/voidsuit_install_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
@@ -374,18 +374,18 @@ CAPABILITIES(/obj/item/clothing/suit/space/void/autolok)
 MSG_DEF_SELF(void/nothing_installed, "It does not have anything installed.")
 
 /// Something a screwdriver can remove (a helmet, boots or a tank; the cooling unit is on the list but does not count on its own, as before).
-/obj/item/clothing/suit/space/void/proc/has_removable_component(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/has_removable_component(datum/act/op/A) /*returns: path*/
 	return (!!(hood || boots || tank)) ? null : MSG(void/nothing_installed)
 
 /// What the question offers.
-/obj/item/clothing/suit/space/void/proc/removable_components(datum/act/A)
-	var/list/choices = list()
+/obj/item/clothing/suit/space/void/proc/removable_components(datum/act/A) as /list /*returns: list(/obj/item)*/
+	var/list/choices /*: list(/obj/item) */ = list()
 	for(var/obj/item/I in list(hood, boots, tank, cooler))
 		choices += I
 	return choices
 
 /// The chosen component comes out.
-/obj/item/clothing/suit/space/void/proc/remove_component(datum/act/op/A)
+/obj/item/clothing/suit/space/void/proc/remove_component(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/choice = A.step_value("component")
@@ -418,7 +418,7 @@ MSG_DEF_SELF(void/nothing_installed, "It does not have anything installed.")
 	return (!!(boots || tank || cooler)) ? null : MSG(void/nothing_installed)
 
 /obj/item/clothing/suit/space/void/autolok/removable_components(datum/act/A)
-	var/list/choices = list()
+	var/list/choices /*: list(/obj/item) */ = list()
 	for(var/obj/item/I in list(boots, tank, cooler))
 		choices += I
 	return choices

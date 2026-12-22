@@ -8,7 +8,7 @@
 	/// The dock messages that reached it from its page.
 	var/list/probe_dock_messages = list()
 
-/datum/tgui/dock_probe/dock_message(type, list/payload)
+/datum/tgui/dock_probe/dock_message(type as text, list/payload /*: list(text = json) */)
 	probe_dock_messages += type
 	return ..()
 
@@ -19,13 +19,13 @@
 	status = STATUS_INTERACTIVE
 	return FALSE
 
-/datum/tgui/dock_probe/send_full_update(custom_data, force)
+/datum/tgui/dock_probe/send_full_update(custom_data, force as num)
 	if(view_hidden)
 		view_stale = TRUE
 		return
 	probe_full++
 
-/datum/tgui/dock_probe/close(can_be_suspended = TRUE, logout = FALSE)
+/datum/tgui/dock_probe/close(can_be_suspended = TRUE as num, logout = FALSE as num)
 	closing = TRUE
 
 /datum/unit_test/window_dock_hidden_gets_no_push

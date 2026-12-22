@@ -25,21 +25,21 @@ CAPABILITIES(/obj/item/tool/wirecutters)
 	configure(item_sounds(hit = SFX_ITEMS_WIRECUTTER, use = SFX_ITEMS_WIRECUTTER, drop = SFX_ITEMS_DROP_WIRECUTTER, pickup = SFX_ITEMS_PICKUP_WIRECUTTER))
 
 /// A random handle colour (rolls()): icon_state -> the matching in-hand item_state.
-GLOBAL_LIST_INIT(wirecutter_colours, list(
+GLOBAL_LIST_INIT(wirecutter_colours, list( //: list(text = text)
 		"cutters" = "cutters",
 		"cutters-b" = "cutters_blue",
 		"cutters-y" = "cutters_yellow"))
 
 /// Rolled before init (rolls()): one of the handle colours.
-/obj/item/tool/wirecutters/proc/roll_colour(datum/roller/R)
+/obj/item/tool/wirecutters/proc/roll_colour(datum/roller/R) as text
 	return R.choose(GLOB.wirecutter_colours)
 
 /// Rolled before init (rolls()), after the colour: the in-hand sprite of the colour it rolled.
-/obj/item/tool/wirecutters/proc/item_state_for_colour(datum/roller/R)
+/obj/item/tool/wirecutters/proc/item_state_for_colour(datum/roller/R) as text
 	return GLOB.wirecutter_colours[icon_state] || item_state
 
 
-/obj/item/tool/wirecutters/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/tool/wirecutters/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(!iscarbon(M))
 		return ..()
 	var/mob/living/carbon/C = M

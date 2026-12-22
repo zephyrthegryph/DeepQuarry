@@ -26,6 +26,26 @@ function prepare(container: HTMLElement, text: string, start: number, end: numbe
 }
 
 describe('the chat input shortcuts', () => {
+  it('returns to the map on empty Enter, including whitespace', () => {
+    const { container } = render(<ChatInput />);
+    for (const draft of ['', '   ']) {
+      const input = prepare(container, draft, 0, 0);
+      input.focus();
+      expect(document.activeElement).toBe(input);
+      fireEvent.keyDown(input, { key: 'Enter' });
+      expect(document.activeElement).not.toBe(input);
+    }
+  });
+
+  it('keeps focus on Shift+Enter and composition confirmation', () => {
+    const { container } = render(<ChatInput />);
+    const input = field(container);
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true });
+    expect(document.activeElement).toBe(input);
+  });
+
   it('has no format buttons and no preview', () => {
     const { container } = render(<ChatInput />);
     expect(container.querySelector('.FormatButtons')).toBeNull();

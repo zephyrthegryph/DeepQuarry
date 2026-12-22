@@ -9,7 +9,7 @@
 	glass_name = REAGENT_RUSSIANROULETTE
 	glass_desc = "A favorite drink amongst the Pan-Slavic speaking community."
 
-/datum/reagent/ethanol/russianroulette/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/russianroulette/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(M.species.robo_ethanol_drunk || !(HAS_SYNTHETIC_BIOLOGY(M)))

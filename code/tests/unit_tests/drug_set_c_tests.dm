@@ -5,14 +5,14 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A human with `reagent_id` in the blood, and the reagent instance (its per-type tables are the drug declaration).
-/datum/unit_test/proc/_set_c_dose(mob/living/carbon/human/H, reagent_id, amount = 5)
+/datum/unit_test/proc/_set_c_dose(mob/living/carbon/human/H, reagent_id as text, amount = 5 as num) as /datum/reagent
 	H.bloodstr.add_reagent(reagent_id, amount)
 	var/datum/reagent/R = H.bloodstr.get_reagent(reagent_id)
 	TEST_ASSERT_NOTNULL(R, "setup: [reagent_id] is in the blood")
 	return R
 
 /// The prototype of condition `type`, asserting that `reagent_id` is one of the chems that cause it.
-/datum/unit_test/proc/_set_c_caused_by(type, reagent_id)
+/datum/unit_test/proc/_set_c_caused_by(type /*: path */, reagent_id as text) as /datum/affliction
 	var/datum/affliction/proto = proto_of(type)
 	TEST_ASSERT_NOTNULL(proto, "[type] has a prototype")
 	TEST_ASSERT(!isnull(proto.caused_by_chems?[reagent_id]), "[type] is caused by [reagent_id]")

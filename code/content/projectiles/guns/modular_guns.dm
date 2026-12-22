@@ -12,8 +12,8 @@
 	var/laser_rating = 0 as num //How good are the lasers inside of us?
 	var/manipulator_rating = 0 as num //How good are the manipulators inside us?
 	var/assembled = 1 as num //Are we closed up?
-	var/list/guncomponents //Generate our list of components.
-	var/static/list/accepted_components = list(
+	var/list/guncomponents /* Generate our list of components. */ //: list(/obj/item)
+	var/static/list/accepted_components = list( //: list(path)
 		/obj/item/stock_parts/capacitor/,
 		/obj/item/stock_parts/capacitor,
 		/obj/item/stock_parts/capacitor,
@@ -29,7 +29,7 @@
 
 // Fitted parts sit in the gun's contents.
 
-/obj/item/gun/energy/modular/proc/energy_modular_setup()
+/obj/item/gun/energy/modular/proc/energy_modular_setup() as null
 	CheckParts()
 	FireModeModify()
 
@@ -47,7 +47,7 @@
 	FireModeModify()
 
 /// Its own screwdriver work, ahead of the gun's DNA lock removal.
-/obj/item/gun/energy/modular/proc/screwdriver_worked(datum/act/op/A)
+/obj/item/gun/energy/modular/proc/screwdriver_worked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	to_chat(user, span_notice("You [assembled ? "disassemble" : "assemble"] the gun."))
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/gun/energy/modular)
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	owns_many(nameof(guncomponents), starts = list(/obj/item/stock_parts/capacitor, /obj/item/stock_parts/micro_laser, /obj/item/stock_parts/manipulator), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/gun/energy/modular/proc/crowbar_used(datum/act/op/A)
+/obj/item/gun/energy/modular/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(assembled == 1)
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/gun/energy/modular)
 	CheckParts()
 
 
-/obj/item/gun/energy/modular/proc/FireModeModify() //Check our laser, manipulator, and capacitor ratings, adjust stun and lethal firemodes depending on laser / manipulator rating and burst size depending on capacitors.
+/obj/item/gun/energy/modular/proc/FireModeModify() as null //Check our laser, manipulator, and capacitor ratings, adjust stun and lethal firemodes depending on laser / manipulator rating and burst size depending on capacitors.
 	//check our lethal and stun ratings depending on laser and manipulator rating.
 	var/burstmode = capacitor_rating
 	var/beammode

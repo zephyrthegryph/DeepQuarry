@@ -9,8 +9,8 @@
 	icon = 'icons/obj/overmap.dmi'
 	icon_state = "event"
 	opacity = 1
-	var/list/events							// List of event datum paths
-	var/list/event_icon_states				// Randomly picked from
+	var/list/events /* List of event datum paths */ //: list(path)
+	var/list/event_icon_states /* Randomly picked from */ //: list(text)
 	var/difficulty = EVENT_LEVEL_MODERATE as num
 	var/weaknesses as num|null //if the BSA can destroy them and with what
 
@@ -19,19 +19,19 @@ CAPABILITIES(/obj/effect/overmap/event)
 	rolls(nameof(icon_state), PROC_REF(roll_look))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/overmap/event/proc/roll_look(datum/roller/R)
+/obj/effect/overmap/event/proc/roll_look(datum/roller/R) as text
 	return length(event_icon_states) ? R.choose(event_icon_states) : icon_state
 
-/obj/effect/overmap/event/proc/refresh_initial_hazards()
+/obj/effect/overmap/event/proc/refresh_initial_hazards() as null
 	GLOB.overmap_event_handler.update_hazards(loc)
 
-/obj/effect/overmap/event/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/overmap/event/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	GLOB.overmap_event_handler.update_hazards(old_loc)
 	GLOB.overmap_event_handler.update_hazards(loc)
 
 // hazards on its tile update.
-/obj/effect/overmap/event/on_destroy(force)//takes a look at this one as well, make sure everything is A-OK
+/obj/effect/overmap/event/on_destroy(force as num)//takes a look at this one as well, make sure everything is A-OK
 	var/turf/T = loc
 	..()
 	GLOB.overmap_event_handler.update_hazards(T)

@@ -13,7 +13,7 @@
 
 /// Alive, but not for long: the body's injuries are lethal (death applies on the next status
 /// check) or vitality is spent while down.
-/mob/living/proc/is_dying()
+/mob/living/proc/is_dying() as num
 	if(stat == DEAD)
 		return FALSE
 	if(body?.is_lethal())
@@ -36,7 +36,7 @@
 	return VITAL_BAND_HEALTHY
 
 /// Human-readable band name, for logs and debug readouts.
-/proc/vital_band_name(band)
+/proc/vital_band_name(band as num) as text
 	switch(band)
 		if(VITAL_BAND_DEAD)
 			return "dead"

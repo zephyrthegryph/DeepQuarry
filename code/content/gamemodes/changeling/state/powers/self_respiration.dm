@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_self_respiration
 
 //No breathing required
-/mob/proc/changeling_self_respiration()
+/mob/proc/changeling_self_respiration() as num
 
 	var/datum/changeling/changeling = changeling_power(0,0,100,UNCONSCIOUS)
 	if(!changeling)

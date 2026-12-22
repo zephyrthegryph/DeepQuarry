@@ -3,7 +3,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A beaker built entirely of `material_id` (every part of it), holding `amount` units of `reagent_id`, at `celsius`.
-/datum/unit_test/proc/leach_vessel(material_id, reagent_id, amount, celsius)
+/datum/unit_test/proc/leach_vessel(material_id as text, reagent_id as text, amount as num, celsius as num) as /obj/item/reagent_containers/glass/beaker
 	var/obj/item/reagent_containers/glass/beaker/vessel = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
 	if(material_id)
 		vessel.apply_material_construction(list(MATERIAL_ROLE_STRUCTURE = material_id, MATERIAL_ROLE_LINER = material_id), material_template_path_for_application(MATERIAL_APPLICATION_CONTAINER), 500)

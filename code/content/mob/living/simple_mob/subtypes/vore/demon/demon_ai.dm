@@ -78,7 +78,7 @@
 		return FALSE
 	. = ..()
 
-/mob/living/simple_mob/vore/demonAI/zMove(direction)
+/mob/living/simple_mob/vore/demonAI/zMove(direction as num)
 	if(shifted_out)
 		var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
 		if(destination)
@@ -125,7 +125,7 @@
 	assign_cloaked(src, FALSE)
 
 // Check if cloaking if possible.
-/mob/living/simple_mob/vore/demonAI/proc/can_cloak()
+/mob/living/simple_mob/vore/demonAI/proc/can_cloak() as num
 	if(stat)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, uncloak_cooldown))
@@ -146,7 +146,7 @@
 		src.cloak()
 
 // Applies bonus base damage if get_cloaked(src).
-/mob/living/simple_mob/vore/demonAI/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/vore/demonAI/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(get_cloaked(src))
 		play_sfx(src.loc, SFX_EFFECTS_BLOBATTACK, volume = 50)
 		uncloak()
@@ -160,10 +160,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/demonAI)
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(laugh_at_hit)))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(hit_breaks_cloak)))
 
-/mob/living/simple_mob/vore/demonAI/proc/laugh_at_hit(datum/act/A)
+/mob/living/simple_mob/vore/demonAI/proc/laugh_at_hit(datum/act/A) as null
 	play_sfx(src, SFX_MISC_DEMONLAUGH)
 
-/mob/living/simple_mob/vore/demonAI/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/vore/demonAI/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	. = ..()
 	break_cloak()
 
@@ -175,19 +175,19 @@ CAPABILITIES(/mob/living/simple_mob/vore/demonAI)
 			if(!L.inject_refusal(src, target_zone))
 				inject_poison(L, target_zone)
 
-/mob/living/simple_mob/vore/demonAI/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/vore/demonAI/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a tiny prick."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
 
 
-/mob/living/simple_mob/vore/demonAI/on_death(gibbed)
+/mob/living/simple_mob/vore/demonAI/on_death(gibbed as num)
 	play_sfx(src, SFX_MISC_DEMONDEATH)
 	..()
 
 /mob/living/simple_mob/vore/demonAI/gibspam
 
-/mob/living/simple_mob/vore/demonAI/gibspam/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/vore/demonAI/gibspam/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	var/turf/T = get_turf(src)
 	if(get_cloaked(src))
 		gibs(T)

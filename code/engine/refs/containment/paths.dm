@@ -1,4 +1,4 @@
-// Propagation paths (doc/rewrite/containment.md Â§3.2, roadmap C2).
+// Propagation paths (doc/rewrite/containment.md §3.2, roadmap C2).
 //
 // When heat, damage, gas or radiation reaches a holder, one function per
 // effect decides what reaches each thing inside and how much. Nothing else
@@ -25,7 +25,7 @@
 /// with `exposure`, before armour. Conservative: the holder's shell takes
 /// blunt and cutting blows; heat and radiation have their own paths; EMPs and
 /// explosions already reach contents through their own recursion.
-GLOBAL_LIST_INIT(path_default_damage_external, list(
+GLOBAL_LIST_INIT(path_default_damage_external, list( //: list(num)
 	0, // blunt
 	0, // sharp
 	0, // pierce
@@ -42,7 +42,7 @@ GLOBAL_LIST_INIT(path_default_damage_external, list(
 
 // External contents are outside the shell: equipment zones (C3, D2)
 // decide what a hit on the holder does to them, not this path.
-GLOBAL_LIST_INIT(path_default_damage_internal, list(
+GLOBAL_LIST_INIT(path_default_damage_internal, list( //: list(num)
 	0,    // blunt
 	0,    // sharp
 	0.5,  // pierce: a stab or a round can go through
@@ -57,7 +57,7 @@ GLOBAL_LIST_INIT(path_default_damage_internal, list(
 	0,    // pain
 ))
 
-GLOBAL_LIST_INIT(path_default_damage_sealed, list(
+GLOBAL_LIST_INIT(path_default_damage_sealed, list( //: list(num)
 	0,    // blunt
 	0,    // sharp
 	0.5,  // pierce
@@ -72,7 +72,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	0,    // pain
 ))
 
-/proc/path_default_damage(exposure)
+/proc/path_default_damage(exposure as num) as /list /*returns: list(num)*/
 	switch(exposure)
 		if(SLOT_EXPOSURE_EXTERNAL)
 			return GLOB.path_default_damage_external
@@ -82,22 +82,22 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// Damage kinds that land on one thing (a blow, a stab, a round). The rest
 /// (acid, blast, ...) spread over everything in the slot.
-/proc/path_point_kind(kind)
+/proc/path_point_kind(kind as num) as num
 	return kind == DAMAGE_BLUNT || kind == DAMAGE_SHARP || kind == DAMAGE_PIERCE
 
 /// Fraction of heat `A` keeps from what it covers, 0..1 (P1 PROP_INSULATION).
-/proc/path_insulation(atom/A)
+/proc/path_insulation(atom/A) as num
 	return clamp(PROPERTY(A, PROP_INSULATION) || 0, 0, 1)
 
 /// Fraction of a hit of armour key `key` that `A` stops, 0..1: its armour's
-/// deterministic soak (get_armor(), damage.md Â§4) after `penetration`.
-/proc/path_armor(atom/A, key, penetration = 0 as num)
+/// deterministic soak (get_armor(), damage.md §4) after `penetration`.
+/proc/path_armor(atom/A, key as text, penetration = 0 as num) as num
 	if(!key || !A)
 		return 0
 	return A.containment_armor_share(key, penetration)
 
 /// What `A`, covering something, lets through of `effect`, 0..1.
-/proc/path_attenuation(atom/A, effect, kind, penetration = 0 as num)
+/proc/path_attenuation(atom/A, effect as num, kind as num, penetration = 0 as num) as num
 	switch(effect)
 		if(PATH_EFFECT_HEAT)
 			return 1 - path_insulation(A)
@@ -109,14 +109,14 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// The things in `holder`'s layers further out than slot `def`, outermost
 /// layer first. Empty for an unlayered slot.
-/proc/path_outer_layers(atom/holder, datum/relation_definition/slot/def)
+/proc/path_outer_layers(atom/holder, datum/relation_definition/slot/def) as /list /*returns: list(/atom/movable)*/
 	. = list()
 	if(def.layer == SLOT_LAYER_NONE)
 		return
 	var/datum/ledger/L = holder.containment_ledger()
 	if(!L)
 		return
-	var/list/outer = list()
+	var/list/outer /*: list(/datum/relation_definition/slot) */ = list()
 	for(var/datum/relation_definition/slot/other as anything in L.defs)
 		if(other.layer > def.layer)
 			outer += other
@@ -126,11 +126,11 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 		if(length(things))
 			. += things
 
-/proc/cmp_slot_def_layer_dsc(datum/relation_definition/slot/a, datum/relation_definition/slot/b)
+/proc/cmp_slot_def_layer_dsc(datum/relation_definition/slot/a, datum/relation_definition/slot/b) as num
 	return b.layer - a.layer
 
 /// The slot definition `child` is in on `holder`, or null.
-/proc/path_slot_of(atom/holder, atom/movable/child)
+/proc/path_slot_of(atom/holder, atom/movable/child) as /datum/relation_definition/slot
 	if(!holder || child?.loc != holder || !slot_defs_for(holder))
 		return null
 	var/datum/ledger/L = ledger_probe(holder)
@@ -143,7 +143,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// `child`, a direct child. `kind` is the DAMAGE_* kind for damage.
 /// Holders without slots pass nothing: legacy holders keep their own code
 /// until their track migrates them.
-/proc/path_step(atom/holder, atom/movable/child, effect, kind = 0 as num, penetration = 0 as num)
+/proc/path_step(atom/holder, atom/movable/child, effect as num, kind = 0 as num, penetration = 0 as num) as num
 	var/datum/relation_definition/slot/def = path_slot_of(holder, child)
 	if(!def)
 		return 0
@@ -177,7 +177,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 
 /// Share (0..1) of `effect` reaching `child` from `from`, which holds it
 /// directly or through nested holders. 0 if `child` isn't inside `from`.
-/proc/path_share(atom/movable/child, atom/from, effect, kind = 0 as num, penetration = 0 as num)
+/proc/path_share(atom/movable/child, atom/from, effect as num, kind = 0 as num, penetration = 0 as num) as num
 	. = 1
 	var/atom/movable/current = child
 	while(current && current != from)
@@ -201,7 +201,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 	if(!L)
 		return 0
 	. = 0
-	var/list/incoming = packet.amounts
+	var/list/incoming /*: list(num) */ = packet.amounts
 	for(var/datum/relation_definition/slot/def as anything in L.defs)
 		var/list/things = L.slots[def.slot_id]
 		if(!length(things))
@@ -240,7 +240,7 @@ GLOBAL_LIST_INIT(path_default_damage_sealed, list(
 /// Exposes each thing in this holder's slots to its share of a fire of
 /// `exposed_temperature`: what crosses the path raises it above the interior's
 /// ambient temperature. Returns how many things were exposed.
-/atom/proc/propagate_fire(exposed_temperature, exposed_volume) as num
+/atom/proc/propagate_fire(exposed_temperature as num, exposed_volume as num) as num
 	if(!length(contents) || !slot_defs_for(src))
 		return 0
 	var/datum/ledger/L = ledger_probe(src)

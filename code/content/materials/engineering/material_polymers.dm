@@ -15,9 +15,9 @@
 	/// The material of the sheets it makes.
 	var/material as text|null
 	/// Reagent id => units per sheet that the furnace's medium must hold.
-	var/list/inputs
+	var/list/inputs //: list(text = num)
 	/// Material names, any one of which the furnace's charge must hold a sheet of per sheet made (a polymer made from sheets), or null.
-	var/list/sheet_sources
+	var/list/sheet_sources //: list(text)
 	/// The gas the chamber must be full of (at least MATERIAL_ROAST_OXYGEN moles) and no oxygen to burn in, or null.
 	var/atmosphere //: path|null
 	/// The process of the chemistry this is, for the log.
@@ -58,17 +58,17 @@
 	chem_process = CHEM_PROCESS_CRACK
 
 /// Every recipe, id => the one instance of each.
-GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
+GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes()) //: list(text = /datum/polymer_recipe)
 
-/proc/build_polymer_recipes()
-	var/list/table = list()
-	for(var/type in subtypesof(/datum/polymer_recipe))
+/proc/build_polymer_recipes() as /list /*returns: list(text = /datum/polymer_recipe)*/
+	var/list/table /*: list(text = /datum/polymer_recipe) */ = list()
+	for(var/type /*: path /datum/polymer_recipe */ in subtypesof(/datum/polymer_recipe))
 		var/datum/polymer_recipe/recipe = new type
 		table[recipe.id] = recipe
 	return table
 
 /// How many sheets of the recipe the furnace holds the makings of in its medium and its charge (0: it does not fit). It reads no gas: a requirement asks it.
-/datum/polymer_recipe/proc/sheets_possible(obj/machinery/material_furnace/furnace)
+/datum/polymer_recipe/proc/sheets_possible(obj/machinery/material_furnace/furnace) as num
 	var/possible = POLYMER_SHEETS_PER_FIRING
 	for(var/reagent_id in inputs)
 		possible = min(possible, round(furnace.reagents.get_reagent_amount(reagent_id) / inputs[reagent_id]))
@@ -82,7 +82,7 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 
 /// Does the furnace's chamber hold the atmosphere the recipe needs (the gas it is full of, and no oxygen to burn in)? Read when the furnace fires, never by a requirement
 /// (the chamber's gas is not tracked).
-/datum/polymer_recipe/proc/atmosphere_fits(obj/machinery/material_furnace/furnace)
+/datum/polymer_recipe/proc/atmosphere_fits(obj/machinery/material_furnace/furnace) as num
 	if(!atmosphere)
 		return TRUE
 	var/datum/gas_mixture/air = furnace.chamber_air
@@ -109,14 +109,14 @@ GLOBAL_LIST_INIT(polymer_recipes, build_polymer_recipes())
 	return null
 
 /// Polymerises the recipe's units into sheets and puts them on the furnace's turf: the reagents and the source sheets are spent, the rest of the medium is cleared.
-/obj/machinery/material_furnace/proc/polymerise(datum/polymer_recipe/recipe)
+/obj/machinery/material_furnace/proc/polymerise(datum/polymer_recipe/recipe) as num
 	var/count = recipe.sheets_possible(src)
 	if(count <= 0)
 		return FALSE
 	var/datum/material/made = get_material_by_name(recipe.material)
 	for(var/reagent_id in recipe.inputs)
 		reagents.remove_reagent(reagent_id, recipe.inputs[reagent_id] * count)
-	var/list/spent = list()
+	var/list/spent /*: list(text) */ = list()
 	if(recipe.sheet_sources)
 		var/still = count
 		for(var/obj/item/stack/material/stock as anything in feedstock.Copy())

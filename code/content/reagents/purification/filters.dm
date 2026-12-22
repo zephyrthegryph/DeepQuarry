@@ -45,13 +45,13 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	if(filter)
 		. += span_notice("It holds \a [filter].")
 
-/obj/item/chem_funnel/proc/filter_slot_free(datum/act/op/A)
+/obj/item/chem_funnel/proc/filter_slot_free(datum/act/op/A) /*returns: path*/
 	return filter ? MSG(chem_funnel/has_filter) : null
 
-/obj/item/chem_funnel/proc/filter_in_place(datum/act/op/A)
+/obj/item/chem_funnel/proc/filter_in_place(datum/act/op/A) /*returns: path*/
 	return filter ? null : /datum/msg/req_failed
 
-/obj/item/chem_funnel/proc/filter_inserted(datum/act/op/A)
+/obj/item/chem_funnel/proc/filter_inserted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_filter/F = A.held
 	if(!move_into(src, nameof(src.filter), F, user))
@@ -59,7 +59,7 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	to_chat(user, span_notice("You put \the [F] in \the [src]."))
 	return OP_OK
 
-/obj/item/chem_funnel/proc/filter_removed(datum/act/op/A)
+/obj/item/chem_funnel/proc/filter_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/chem_filter/F = filter
 	if(!F)
@@ -85,15 +85,15 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	var/used = 0 as num
 
 /// The share of capacity left (1 fresh, 0 full): how well it works.
-/obj/item/chem_filter/proc/freshness()
+/obj/item/chem_filter/proc/freshness() as num
 	return clamp(1 - used / max(capacity, 0.01), 0, 1)
 
 /// tag => strength (0..1) of this filter against it, fresh.
-/obj/item/chem_filter/proc/tag_strengths()
+/obj/item/chem_filter/proc/tag_strengths() as /list /*returns: list(text = num)*/
 	return list()
 
 /// The strength (0..1) of a filter with these tag strengths against one contaminant: its strongest tag. Tags of a contaminant: its structure's, `solid` when it is one.
-/proc/chem_filter_strength_against(list/strengths, datum/reagent/R)
+/proc/chem_filter_strength_against(list/strengths /*: list(text = num) */, datum/reagent/R) as num
 	. = 0
 	for(var/tag in chem_tags_of(R))
 		. = max(., strengths[tag] || 0)
@@ -106,17 +106,17 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 		. += span_notice("It is about [round(freshness() * 100)]% fresh.")
 
 /// Runs `mixture` (a basin holder, a pour on its way into `where`) through the filter: contaminants it catches come out, a little product stays, the capacity is used.
-/obj/item/chem_filter/proc/filter_mixture(datum/reagents/mixture, atom/where)
+/obj/item/chem_filter/proc/filter_mixture(datum/reagents/mixture, atom/where) as null
 	var/fresh = freshness()
 	if(fresh <= 0)
 		if(GLOB.chem_trace)
 			log_world("CHEM: [src] is full and passed [round(mixture.total_volume, 0.001)]u into [where] unfiltered")
 		return
-	var/list/strengths = tag_strengths()
+	var/list/strengths /*: list(text = num) */ = tag_strengths()
 	var/room = capacity - used
 	var/total = mixture.total_volume
 	var/caught = 0
-	var/list/caught_text = list()
+	var/list/caught_text /*: list(text) */ = list()
 	for(var/datum/reagent/R as anything in mixture.reagent_list.Copy())
 		if(!istype(R, /datum/reagent/contaminant))
 			continue
@@ -144,7 +144,7 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 		log_world("CHEM: [src] caught [round(caught, 0.001)]u ([jointext(caught_text, ", ") || "nothing"]) and kept back [round(max(kept, 0), 0.001)]u of product from a pour into [where]; [round(freshness() * 100)]% fresh")
 
 /// What a paper or charcoal filter takes: tag => strength (0..1) while fresh. The book reads it by type.
-/proc/chem_filter_strengths(filter_type)
+/proc/chem_filter_strengths(filter_type /*: path */) as /list /*returns: list(text = num)*/
 	if(ispath(filter_type, /obj/item/chem_filter/paper))
 		return list(CHEM_TAG_SOLID = FILTER_STRENGTH_MAX)
 	if(ispath(filter_type, /obj/item/chem_filter/charcoal))
@@ -152,7 +152,7 @@ MSG_DEF_SELF(chem_funnel/has_filter, "There is a filter in the funnel already.")
 	return list()
 
 /// The contaminants (reagent id => strength) a filter with these tag strengths takes while fresh: what the book prints.
-/proc/chem_filter_catches(list/strengths)
+/proc/chem_filter_catches(list/strengths /*: list(text = num) */) as /list /*returns: list(text = num)*/
 	var/list/caught = list()
 	for(var/id in contaminant_ids())
 		var/datum/reagent/contaminant/C = contaminant_def(id)
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/chem_filter/sorbent)
 	setup(PROC_REF(line_with_material))
 
 /// Named for its material; its capacity grows with its sorption.
-/obj/item/chem_filter/sorbent/proc/line_with_material()
+/obj/item/chem_filter/sorbent/proc/line_with_material() as null
 	var/datum/material/M = get_material_by_name(material_name)
 	if(!M)
 		return
@@ -204,17 +204,17 @@ CAPABILITIES(/obj/item/chem_filter/sorbent)
 	capacity = 40 + 60 * sorption()
 
 /// The material's sorption (0..1): its sorbent trait over 100.
-/obj/item/chem_filter/sorbent/proc/sorption()
+/obj/item/chem_filter/sorbent/proc/sorption() as num
 	var/datum/material/M = get_material_by_name(material_name)
 	return M ? clamp(M.trait(MT_SORBENT) / 100, 0, 1) : 0
 
 /// The material's catalytic activity (0..1).
-/obj/item/chem_filter/sorbent/proc/catalysis()
+/obj/item/chem_filter/sorbent/proc/catalysis() as num
 	var/datum/material/M = get_material_by_name(material_name)
 	return M ? clamp(M.trait(MT_CATALYTIC) / 100, 0, 1) : 0
 
 /// The material's antimicrobial activity (0..1).
-/obj/item/chem_filter/sorbent/proc/antimicrobial()
+/obj/item/chem_filter/sorbent/proc/antimicrobial() as num
 	var/datum/material/M = get_material_by_name(material_name)
 	return M ? clamp(M.trait(MT_ANTIMICROBIAL) / 100, 0, 1) : 0
 
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/chem_filter/sorbent)
 CAPABILITIES(/obj/item/chem_filter/paper)
 	op("line_with_sheet", item(/obj/item/stack/material), label("Line the filter with a sheet"), then(PROC_REF(lined_with_sheet)))
 
-/obj/item/chem_filter/paper/proc/lined_with_sheet(datum/act/op/A)
+/obj/item/chem_filter/paper/proc/lined_with_sheet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/material/sheet = A.held
 	if(!sheet.material || !sheet.use(1))

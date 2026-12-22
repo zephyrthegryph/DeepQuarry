@@ -17,13 +17,13 @@
 
 	level = 1
 	/// Its radio tag (area_air_device()): a map gives it, else it is made unique.
-	var/id_tag = null
+	var/id_tag = null //: text|null
 	var/frequency = PUMPS_FREQ as num
 
 	/// 1 filtering, 0 siphoning everything.
 	var/scrubbing = 1 as num
 	/// Gas ids to scrub. Defaults to a list shared by every scrubber: never mutate it in place, assign a new list instead (copy on write).
-	var/list/scrubbing_gas
+	var/list/scrubbing_gas //: list(text)
 	/// Siphoning the room in a panic.
 	var/panic = 0 as num
 
@@ -56,13 +56,13 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	use_power = USE_POWER_IDLE
 	icon_state = "map_scrubber_on"
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/prepare_scrubber_renderer()
-	var/static/list/default_scrubbing_gas = list(GAS_CO2, GAS_PHORON, GAS_CH4)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/prepare_scrubber_renderer() as null
+	var/static/list/default_scrubbing_gas /*: list(text) */ = list(GAS_CO2, GAS_PHORON, GAS_CH4)
 	if(isnull(scrubbing_gas))
 		set_scrubbing_gas(default_scrubbing_gas)
 	set_icon(null)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/machinery/atmospherics/unary/vent_scrubber/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	area_air_receive(src, signal)
 
 // ---- the Rust device edge ----
@@ -90,12 +90,9 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 /obj/machinery/atmospherics/unary/vent_scrubber/rust_device_binds_self()
 	return TRUE
 
-/// The gases it scrubs, as a `1 << gas_idx` bitset.
+/// The gases it scrubs, including future custom contaminants when toxin removal is on.
 /obj/machinery/atmospherics/unary/vent_scrubber/scrubber_input_gas_mask()
-	var/mask = 0
-	for(var/gas_id in scrubbing_gas)
-		mask |= (1 << GAS_IDX(gas_id))
-	return mask
+	return gas_filter_mask(scrubbing_gas, include_flags = (GAS_PHORON in scrubbing_gas) ? XGM_GAS_CONTAMINANT : 0)
 
 /obj/machinery/atmospherics/unary/vent_scrubber/scrubber_input_scrubbing()
 	return !!scrubbing
@@ -108,7 +105,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	if(vg_entity)
 		push_running(scrubber_input_running())
 
-/obj/machinery/atmospherics/unary/vent_scrubber/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/unary/vent_scrubber/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	atmos_note_flow_rate(src, abs(moles))
 
 /// The edge and the inputs are pushed (once per frame) when the pipe, the mode or the gas list change.
@@ -118,7 +115,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	. += drawn_from(nameof(use_power), nameof(scrubbing))
 
 /// Welded shut or freed: it runs or stops.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/weld_changed(datum/act/A)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/weld_changed(datum/act/A) as null
 	rust_push_running()
 
 // ---- the look ----
@@ -149,11 +146,11 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	else
 		add_underlay(T,, dir)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/hide(i) //to make the little pipe section invisible, the icon changes.
+/obj/machinery/atmospherics/unary/vent_scrubber/hide(i as num) //to make the little pipe section invisible, the icon changes.
 	update_underlays()
 
 /// The gauge, to someone beside it.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/gauge_text(datum/act/eval/A)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/gauge_text(datum/act/eval/A) as text
 	var/mob/viewer = A.actor
 	if(viewer && Adjacent(viewer))
 		return "A small gauge in the corner reads [round(last_flow_rate, 0.1)] L/s; [round(last_power_draw)] W"
@@ -162,8 +159,8 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 // ---- radio ----
 
 /// The gas each filter command names.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/filter_gas(key)
-	var/static/list/gases = list(
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/filter_gas(key as text) as text
+	var/static/list/gases /*: list(text = text) */ = list(
 		"o2_scrub" = GAS_O2, "toggle_o2_scrub" = GAS_O2,
 		"n2_scrub" = GAS_N2, "toggle_n2_scrub" = GAS_N2,
 		"co2_scrub" = GAS_CO2, "toggle_co2_scrub" = GAS_CO2,
@@ -174,7 +171,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	return gases[key]
 
 /// What the scrubber reports beside the common status fields.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/status_fields()
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/status_fields() as /list /*returns: list(text = num)*/
 	return list(
 		"scrubbing" = scrubbing,
 		"panic" = panic,
@@ -187,14 +184,14 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 		"filter_ch4" = (GAS_CH4 in scrubbing_gas))
 
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_power(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_power(value as num|text) as null
 	set_use_power(text2num("[value]"))
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_power_toggle(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_power_toggle(value as num|text) as null
 	set_use_power(!use_power)
 
 /// Panic siphons everything (and keeps the scrubber on); ending it goes back to filtering.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on as num)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_panic(on as num) as null
 	set_panic(on)
 	if(panic)
 		set_use_power(USE_POWER_IDLE)
@@ -202,26 +199,26 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	else
 		set_scrubbing(1)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_panic(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_panic(value as num|text) as null
 	apply_panic(text2num("[value]") ? 1 : 0)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_panic_toggle(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_panic_toggle(value as num|text) as null
 	apply_panic(!panic)
 
 /// Filtering ends a panic.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on as num)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/apply_scrubbing(on as num) as null
 	set_scrubbing(on)
 	if(scrubbing)
 		set_panic(0)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_scrubbing(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_scrubbing(value as num|text) as null
 	apply_scrubbing(text2num("[value]") ? 1 : 0)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_scrubbing_toggle(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_scrubbing_toggle(value as num|text) as null
 	apply_scrubbing(!scrubbing)
 
 /// A filter set on (1) or off (0).
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_filter(value, key)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_filter(value as num|text, key as text) as null
 	var/gas = filter_gas(key)
 	var/want = !!text2num("[value]")
 	if(!gas || want == (gas in scrubbing_gas))
@@ -229,12 +226,12 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	set_scrubbing_gas(scrubbing_gas ^ list(gas)) // a new list: the default is shared
 
 /// A filter flipped.
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_filter_toggle(value, key)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/cmd_filter_toggle(value as num|text, key as text) as null
 	var/gas = filter_gas(key)
 	if(gas)
 		set_scrubbing_gas(scrubbing_gas ^ list(gas))
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_id_tag(value)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_id_tag(value as text) as num
 	if(TRACKED_UNCHANGED(id_tag, value))
 		return FALSE
 	id_tag = value
@@ -242,7 +239,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/vent_scrubber)
 	return TRUE
 SETTER(/obj/machinery/atmospherics/unary/vent_scrubber, id_tag)
 
-/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value as num)
+/obj/machinery/atmospherics/unary/vent_scrubber/proc/set_frequency(value as num) as num
 	if(TRACKED_UNCHANGED(frequency, value))
 		return FALSE
 	frequency = value

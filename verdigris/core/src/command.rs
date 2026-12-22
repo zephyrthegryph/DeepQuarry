@@ -11,12 +11,14 @@
 /// A command sequence number, per owner. `Seq(0)` means "none yet"; the
 /// first command is `Seq(1)`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Seq(pub u64);
 
 /// What a command does to its target cell. `Put` and `Take` are generic
 /// (registration and ownership transfer, §3.1); `Apply` is the domain's own
 /// command.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Op<V, C> {
     /// Set the cell to this value (register it, or transfer it in).
     Put(V),
@@ -28,6 +30,7 @@ pub enum Op<V, C> {
 
 /// A command with its sequence number and target cell.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sequenced<O> {
     pub seq: Seq,
     pub target: u32,
@@ -42,6 +45,7 @@ pub const BATCH_CHUNK: usize = 1024;
 
 /// A run of commands in sequence order, stored as fixed-size chunks.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Batch<O> {
     chunks: Vec<Vec<Sequenced<O>>>,
     len: usize,
@@ -135,6 +139,7 @@ impl<O: Clone> Batch<O> {
 
 /// The main-thread side of an owner's command queue.
 #[derive(Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CommandBuffer<O> {
     next: u64,
     pending: Batch<O>,
@@ -198,6 +203,10 @@ impl<O> CommandBuffer<O> {
     #[must_use]
     pub fn capacity_bytes(&self) -> usize {
         self.pending.capacity_bytes()
+    }
+
+    pub(crate) fn pending(&self) -> impl Iterator<Item = &Sequenced<O>> {
+        self.pending.iter()
     }
 
     /// Swaps the queue out, leaving an empty one.

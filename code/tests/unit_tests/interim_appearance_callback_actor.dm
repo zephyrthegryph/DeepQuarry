@@ -1,10 +1,10 @@
 /// Retain the real vore feedback hook while observing the supplied callback actor.
 /datum/tgui_module/appearance_changer/vore/interim_actor_probe
-	var/actor_ref_seen
-	var/change_flag_seen
+	var/actor_ref_seen //: text|null
+	var/change_flag_seen //: num|null
 	var/hook_calls = 0
 
-/datum/tgui_module/appearance_changer/vore/interim_actor_probe/changed_hook(flag, mob/user)
+/datum/tgui_module/appearance_changer/vore/interim_actor_probe/changed_hook(flag as text, mob/user)
 	actor_ref_seen = user ? REF(user) : null
 	change_flag_seen = flag
 	hook_calls++

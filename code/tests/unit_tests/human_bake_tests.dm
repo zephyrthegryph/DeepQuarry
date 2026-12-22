@@ -5,7 +5,7 @@
 #define HB_ROUNDING 1
 
 /// How many pixels differ between the legacy picture `legacy` (an /icon) and the baked DMI `path` (state HUMAN_BAKE_STATE), over `dirs` facings and `frames` frames.
-/datum/unit_test/proc/hb_pixel_diff(icon/legacy, path, list/dirs, frames = 1)
+/datum/unit_test/proc/hb_pixel_diff(icon/legacy, path as text, list/dirs /*: list(num) */, frames = 1 as num) as num
 	. = 0
 	var/icon/baked = icon(file(path))
 	for(var/facing in dirs)
@@ -36,7 +36,7 @@
 						.++
 
 /// A human of `species` with the damage states of `limbs` (tag -> state) set, drawn.
-/datum/unit_test/proc/hb_wounded(species, list/limbs)
+/datum/unit_test/proc/hb_wounded(species as text, list/limbs /*: list(text = text) */) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.set_species(species)
 	for(var/tag in limbs)
@@ -110,11 +110,15 @@
 		fdel(path)
 
 /// Waits for every queued bake to land (kernel time), at most `limit` seconds.
-/datum/unit_test/proc/hb_settle(limit = 20)
+/datum/unit_test/proc/hb_settle(limit = 20 as num) as null
 	for(var/i in 1 to limit * 4)
 		if(!length(GLOB.human_baker.pending))
 			break
 		test_time(0.25 SECONDS)
+		// The worker runs on wall time. The manual clock can advance all
+		// twenty simulated seconds without waking the world-clock IO lane.
+		if(GLOB.human_baker.inflight)
+			io_poll(GLOB.io_lane)
 	refresh_flush()
 
 /// Drawing a wounded human makes no /icon operation: the wound layer is empty while its bakes run, and whole once they land, again with no /icon operation.
@@ -172,3 +176,19 @@
 	TEST_ASSERT_EQUAL(GLOB.human_baker.asked, asked, "a second body with the same tail baked again: [human_look_stats_line()]")
 	TEST_ASSERT_EQUAL(GLOB.human_look_icon_ops, ops, "the second tail's draw made /icon operations: [human_look_stats_line()]")
 	test_driver_end()
+
+/// Exercise the four split leg sprites that fell back during station settlement.
+/datum/unit_test/human_bake_monkey_leg_jobs/Run()
+	test_driver_begin()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
+	var/source = 'icons/mob/human_races/monkeys/r_monkey.dmi'
+	var/list/keys = list()
+	for(var/state in list("l_leg", "r_leg"))
+		var/far = state == "l_leg" ? EAST : WEST
+		for(var/list/dirs in list(list(far), GLOB.cardinal - far))
+			var/key = human_dirs_bake_key(source, state, dirs)
+			keys += key
+			H.human_bake_ask(key, TYPE_PROC_REF(/mob/living/carbon/human, tail_dirs_sprite), list(source, state, dirs))
+	hb_settle()
+	for(var/key in keys)
+		TEST_ASSERT(isfile(human_bake_get(key)), "missing generated leg resource [key]")

@@ -15,7 +15,7 @@ CAPABILITIES(/obj/asteroid_spawner)
 	after_init(0, then(PROC_REF(register_spawn)))
 	ref_one(nameof(myasteroid))
 
-/obj/asteroid_spawner/proc/register_spawn(datum/act/timer/A)
+/obj/asteroid_spawner/proc/register_spawn(datum/act/timer/A) as null
 	if(loc && istype(loc,/turf/space) && istype(loc.loc,/area/asteroid/rogue))
 		var/area/asteroid/rogue/zone = loc.loc
 		rel_add(zone, nameof(zone.asteroid_spawns), src)
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/rogue_mobspawner)
 	after_init(0, then(PROC_REF(register_spawn)))
 	ref_one(nameof(mymob))
 
-/obj/rogue_mobspawner/proc/register_spawn(datum/act/timer/A)
+/obj/rogue_mobspawner/proc/register_spawn(datum/act/timer/A) as null
 	if(loc && istype(loc,/turf/space) && istype(loc.loc,/area/asteroid/rogue))
 		var/area/asteroid/rogue/zone = loc.loc
 		rel_add(zone, nameof(zone.mob_spawns), src)

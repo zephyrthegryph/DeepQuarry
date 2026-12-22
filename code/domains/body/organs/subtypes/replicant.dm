@@ -96,7 +96,7 @@
 	desc = "A mesh of jiggling rubber strings that dig at nearby flesh."
 	can_reject = FALSE
 
-/obj/item/organ/internal/immunehub/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/immunehub/handle_organ_proc_special(cycles as num)
 	if(!owner)
 		return
 
@@ -142,7 +142,7 @@
  * These subtypes are used by the Replicant species, and provide bonuses to their owners. Even when transplanted!
  */
 
-/obj/item/organ/internal/heart/replicant/rage/get_mechanics_info(list/additional_information)
+/obj/item/organ/internal/heart/replicant/rage/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This organ, when connected properly to the body, will attempt to induce an adrenaline surge in the implantee.") + additional_information)
 
 /obj/item/organ/internal/heart/replicant/rage
@@ -156,7 +156,7 @@
 	var/berserk_duration = 20 SECONDS as num
 	supply_conversion_value = 10 // Selling engineered organs
 
-/obj/item/organ/internal/heart/replicant/rage/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/heart/replicant/rage/handle_organ_proc_special(cycles as num)
 	if(!owner)
 		return
 
@@ -178,7 +178,7 @@
 	activation_cooldown = 60 MINUTES //Can only be activated once every 60 minutes to prevent it being able to be spammed
 	berserk_duration = 40 SECONDS //Lasts a little longer so that it can actually get some use seeing as it activates so infrequently
 
-/obj/item/organ/internal/lungs/replicant/mending/get_mechanics_info(list/additional_information)
+/obj/item/organ/internal/lungs/replicant/mending/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This organ, when connected properly to the body, will attempt to keep some other organs repaired.") + additional_information)
 
 /obj/item/organ/internal/lungs/replicant/mending
@@ -190,7 +190,7 @@
 /// Organs these lungs keep repaired (constant).
 TYPE_TABLE_DECLARE(/obj/item/organ/internal/lungs/replicant/mending, repair_list, list(O_HEART, O_KIDNEYS, O_VOICE, O_GBLADDER, O_PLASMA))
 
-/obj/item/organ/internal/lungs/replicant/mending/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/lungs/replicant/mending/handle_organ_proc_special(cycles as num)
 	if(!owner)
 		return
 

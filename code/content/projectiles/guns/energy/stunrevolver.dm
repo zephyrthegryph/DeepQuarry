@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/gun/energy/stunrevolver)
 /obj/item/gun/energy/stunrevolver/detective
 	desc = "A LAEP20 \"Aktzin\". Designed and produced by Lawson Arms under the wing of Hephaestus, \
 	several TSCs have been trying to get a hold of the blueprints for half a decade."
-	var/unique_reskin
+	var/unique_reskin as text|null
 
 
 /// The detective's revolver is drawn from the sprite it was reskinned to.
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/gun/energy/stunrevolver/detective)
 		then(PROC_REF(det_stunrevolver_verb_reskin)))
 
 /// Old Name Gun verb: Rename your gun. If you're Security.
-/obj/item/gun/energy/stunrevolver/detective/proc/det_stunrevolver_verb_rename(datum/act/op/A)
+/obj/item/gun/energy/stunrevolver/detective/proc/det_stunrevolver_verb_rename(datum/act/op/A) as num
 	var/mob/M = A.actor
 	if(!security_naming_ok(M))
 		to_chat(M, span_warning("You don\'t feel cool enough to name this gun, chump."))
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/gun/energy/stunrevolver/detective)
 	return OP_DECLINE
 
 /obj/item/gun/energy/stunrevolver/detective/reskin_options()
-	var/list/options = list()
+	var/list/options /*: list(text = text) */ = list()
 	options["Lawson Arms LAEP20"] = "stunrevolver"
 	options["Lawson Arms LTX1020"] = "vinstunrevolver"
 	options["Lawson Arms LTX1010"] = "snubstun2revolver"
@@ -66,10 +66,10 @@ CAPABILITIES(/obj/item/gun/energy/stunrevolver/detective)
 	return options
 
 /// Old Resprite gun verb: Click to choose a sprite for your gun.
-/obj/item/gun/energy/stunrevolver/detective/proc/det_stunrevolver_verb_reskin(datum/act/op/A)
+/obj/item/gun/energy/stunrevolver/detective/proc/det_stunrevolver_verb_reskin(datum/act/op/A) as num
 	var/mob/M = A.actor
 	var/choice = A.step_value("sprite")
-	var/list/options = reskin_options()
+	var/list/options /*: list(text = text) */ = reskin_options()
 	if(src && choice && !M.stat && in_range(M,src))
 		set_unique_reskin(options[choice])
 		to_chat(M, "Your gun is now sprited as [choice]. Say hello to your new friend.")

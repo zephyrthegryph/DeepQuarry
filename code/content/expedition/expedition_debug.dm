@@ -5,7 +5,7 @@
 /// Builds a generated station on an expedition-owned z-level. Registering the
 /// result as a site gives the ordinary expedition lifecycle sole ownership of
 /// the z-level, materialized areas, and entry landmark.
-/datum/system/expedition/proc/generate_debug_station(seed, list/validation_messages) as /datum/expedition_site
+/datum/system/expedition/proc/generate_debug_station(seed as num, list/validation_messages) as /datum/expedition_site
 	seed = round(seed)
 	var/datum/generated_station_planner/planner = new
 	var/datum/generated_station_spec/spec = planner.plan(seed, 160, 160)
@@ -22,13 +22,20 @@
 			spec = generated_station_emergency_spec(seed)
 	spent(validation)
 
-	var/z = acquire_z()
+	// The same reservation and states as a flown expedition, for one deck.
+	var/datum/expedition_station/station = reserve_station(1)
+	var/z = station ? station_level_now(station) : 0
 	if(!isnum(z) || z < 1)
 		if(validation_messages)
 			validation_messages += "No expedition z-level was available."
+		if(station)
+			abort_station(list("station" = station, "stages" = list(), "blocking" = list()), "no level could be acquired")
 		spent(spec)
 		spent(planner)
 		return null
+	LAZYADD(station.levels, z)
+	station.growing = FALSE
+	station.enter(EXP_STATION_BUILDING)
 	var/origin_x = max(1, round((world.maxx - spec.grid_width) / 2))
 	var/origin_y = max(1, round((world.maxy - spec.grid_height) / 2))
 	var/datum/generated_station_materialization/materialization
@@ -59,20 +66,21 @@
 	rel_set(site, nameof(site.station_spec), spec)
 	rel_set(site, nameof(site.station_materialization), materialization)
 	if(!site.initialize_generated_station_utilities())
-		materialization.degradation_events += "utility initialization failed"
+		LAZYADD(materialization.degradation_events, "utility initialization failed")
 	if(!site.initialize_generated_station_runtime())
-		materialization.degradation_events += "strategic runtime initialization failed"
+		LAZYADD(materialization.degradation_events, "strategic runtime initialization failed")
 	if(site.station_director && !site.initialize_generated_station_infrastructure())
-		materialization.degradation_events += "strategic infrastructure initialization failed"
+		LAZYADD(materialization.degradation_events, "strategic infrastructure initialization failed")
 	if(!site.repair_generated_station_runtime_access())
-		materialization.degradation_events += "post-utility access repair was incomplete"
+		LAZYADD(materialization.degradation_events, "post-utility access repair was incomplete")
 	if(site.station_director && !site.initialize_generated_station_defenders())
-		materialization.degradation_events += "defender initialization failed"
+		LAZYADD(materialization.degradation_events, "defender initialization failed")
 	site.floors = scan_floors(z)
 	site.status = EXP_STATUS_ACTIVE
 	STAMP(site, deployed_at, CLOCK_WORLD)
 	STAMP(site, last_occupied, CLOCK_WORLD)
 	rel_add(src, nameof(sites), site, "[z]")
+	station.enter(EXP_STATION_ACTIVE)
 	demand()
 	return site
 
@@ -94,24 +102,16 @@ ADMIN_VERB(generate_procedural_station, R_DEBUG, "Generate Procedural Station", 
 		to_chat(user, span_warning("The station seed must be a positive number."))
 		return
 	seed = max(1, round(seed) % 2147483647)
-	var/list/validation_messages = list()
-	var/datum/expedition_site/site = SSexpedition.generate_debug_station(seed, validation_messages)
-	if(!site)
-		to_chat(user, span_warning("Generated station [seed] failed: [length(validation_messages) ? jointext(validation_messages, "; ") : "no diagnostic was returned"]."))
+	SSexpedition.schedule_visit(user.mob, null, 1 + ((seed - 1) % 16000000))
+
+/datum/system/expedition/proc/schedule_visit(mob/visitor, datum/expedition_mission/mission, seed = 0 as num) as null
+	if(!visitor)
 		return
-	if(user.mob)
-		user.mob.forceMove(site.landing())
-	to_chat(user, span_notice("Generated station seed [seed] on z[site.z_level]; moved you to its docking entry. The expedition lifecycle will recycle it after it is vacated."))
+	to_chat(visitor, span_notice("Preparing expedition. You will move to the entrance when the station is ready."))
+	generate_site_async(mission, then_with = list("visitor" = handle_of(visitor), "seed" = seed))
 
 ADMIN_VERB(generate_expedition_site, R_DEBUG, "Generate Expedition Site", "Generate an expedition site and move to its landing point.", ADMIN_CATEGORY_DEBUG_GAME)
-	var/datum/expedition_site/site = SSexpedition.generate_site()
-	if(!site || !site.landing())
-		to_chat(user, span_warning("Expedition site generation failed (see world log)."))
-		return
-
-	if(user.mob)
-		user.mob.forceMove(site.landing())
-	to_chat(user, span_notice("Generated [site.name] on z[site.z_level]; moved you to its landing point."))
+	SSexpedition.schedule_visit(user.mob, null)
 
 // Roll a chosen mission, generate its site, and drop the admin on the landing
 // pad to play it through.
@@ -122,7 +122,7 @@ ADMIN_VERB(generate_expedition_mission, R_DEBUG, "Generate Expedition Mission", 
 		if(istype(resumed, /datum/prompt/choice/expedition_debug_mission) && resumed.owner == src && resumed.answerer == user.mob && resumed.outcome == REQ_ANSWERED && !resumed.is_open() && !QDELETED(resumed) && resumed.handler == PROC_REF(expedition_mission_answered))
 			replay_answers = resumed.captured.Copy()
 			replay_answers[resumed.step_name] = resumed.value
-	var/list/mission_types = GLOB.expedition_mission_types
+	var/list/mission_types /*: list(path) */ = GLOB.expedition_mission_types
 	if(!("mission" in replay_answers))
 		open_request(src, /datum/prompt/choice/expedition_debug_mission, PROC_REF(expedition_mission_answered), answerer = user.mob, captured = replay_answers.Copy(), step_name = "mission", question = "Mission type?", title = "Expedition Mission", choices = mission_types)
 		return
@@ -137,14 +137,7 @@ ADMIN_VERB(generate_expedition_mission, R_DEBUG, "Generate Expedition Mission", 
 		return
 
 	var/datum/expedition_mission/mission = new mission_type(diff)
-	var/datum/expedition_site/site = SSexpedition.generate_site(mission)
-	if(!site || !site.landing())
-		to_chat(user, span_warning("Expedition mission generation failed (see world log)."))
-		return
-
-	if(user.mob)
-		user.mob.forceMove(site.landing())
-	to_chat(user, span_notice("Generated mission '[mission.name]' on [site.name] (z[site.z_level]). Objective: [mission.objective_text()]"))
+	SSexpedition.schedule_visit(user.mob, mission)
 
 /datum/prompt/text/expedition_debug_seed
 	timeout = 0
@@ -156,13 +149,13 @@ ADMIN_VERB(generate_expedition_mission, R_DEBUG, "Generate Expedition Mission", 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/expedition_debug_seed/normalize(given)
+/datum/prompt/text/expedition_debug_seed/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : given
 
-/datum/prompt/text/expedition_debug_seed/refusal(given)
+/datum/prompt/text/expedition_debug_seed/refusal(given as text)
 	return null
 
-/datum/admin_verb/generate_procedural_station/proc/expedition_seed_answered(datum/act/request/A)
+/datum/admin_verb/generate_procedural_station/proc/expedition_seed_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -181,13 +174,13 @@ ADMIN_VERB(generate_expedition_mission, R_DEBUG, "Generate Expedition Mission", 
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/expedition_debug_mission/normalize(given)
+/datum/prompt/choice/expedition_debug_mission/normalize(given as text)
 	return given
 
-/datum/prompt/choice/expedition_debug_mission/refusal(given)
+/datum/prompt/choice/expedition_debug_mission/refusal(given as text)
 	return null
 
-/datum/admin_verb/generate_expedition_mission/proc/expedition_mission_answered(datum/act/request/A)
+/datum/admin_verb/generate_expedition_mission/proc/expedition_mission_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	configure(item_combat(attack_verbs = list("bitten", "eaten", "fin slapped")))
 
 // Attack mob
-/obj/item/toy/plushie/carp/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/toy/plushie/carp/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	playsound(src, squeeze_sound, 20, 1)	// Play bite sound in local area
 	return ..()
 
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	var/opened = FALSE as num	// has this been slit open? this will allow you to store an object in a plushie.
 	// owned: the item hidden inside the plushie, kept in its contents
 	var/obj/item/stored_item	// Note: Stored items can't be bigger than the plushie itself.
-	var/adjusted_name // Our modified name. Used so people don't do funny business with us!
+	var/adjusted_name /* Our modified name. Used so people don't do funny business with us! */ //: text|null
 
 	//This makes it so it reverts back to its initial name when it speaks if TRUE.
 	//This should be used if a plushie can be made to say custom messages. Not currently required at the moment, but here just in case it'd added in the future.
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	var/squeeze_sound = SFX_ITEMS_DROP_PLUSHIE as text
 
 	///Timer to track how long until we can play a sound again
-	var/cooldown_timer
+	var/cooldown_timer as num|null
 	///How long our cooldown timer is. Default 15 seconds
 	var/cooldown_length = 15 SECONDS as num
 
@@ -97,20 +97,20 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 		if(in_range(user, src) && stored_item)
 			. += span_italics("You can see something in there...")
 
-/obj/item/toy/plushie/proc/interaction_hug(datum/act/op/A)
+/obj/item/toy/plushie/proc/interaction_hug(datum/act/op/A) as num
 	return squeezed(A.actor, I_HELP)
 
-/obj/item/toy/plushie/proc/interaction_poke(datum/act/op/A)
+/obj/item/toy/plushie/proc/interaction_poke(datum/act/op/A) as num
 	return squeezed(A.actor, I_DISARM)
 
-/obj/item/toy/plushie/proc/interaction_strangle(datum/act/op/A)
+/obj/item/toy/plushie/proc/interaction_strangle(datum/act/op/A) as num
 	return squeezed(A.actor, I_GRAB)
 
-/obj/item/toy/plushie/proc/interaction_punch(datum/act/op/A)
+/obj/item/toy/plushie/proc/interaction_punch(datum/act/op/A) as num
 	return squeezed(A.actor, I_HURT)
 
 /// Old attack_self: hug, punch or poke it, and fish out anything stitched inside.
-/obj/item/toy/plushie/proc/squeezed(mob/user, stance)
+/obj/item/toy/plushie/proc/squeezed(mob/user, stance as text) as num
 	if(special_handling)
 		return OP_OK
 	if(stored_item && opened && !op_claimed(src))
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	STAMP(src, last_message, CLOCK_WORLD)
 	return OP_OK
 
-/obj/item/toy/plushie/proc/found_inside(datum/act/op/A)
+/obj/item/toy/plushie/proc/found_inside(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!stored_item)
 		return OP_FAILED
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	rel_take(src, nameof(stored_item))
 	return OP_OK
 
-/obj/item/toy/plushie/proc/say_phrase()
+/obj/item/toy/plushie/proc/say_phrase() as null
 	//If we don't prevent impersonation, we just speak like normal!
 	//The PI var is used in case a plushie can be made to speak a custom message.
 	if(!prevent_impersonation)
@@ -157,12 +157,12 @@ CAPABILITIES(/obj/item/toy/plushie/carp)
 	name = adjusted_name || shown_name // adjusted_name is set once it is renamed
 
 /// The old Name Plushie verb: the plushie takes the name given (and so do the voices in it).
-/obj/item/toy/plushie/proc/plushie_named(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/toy/plushie/proc/plushie_named(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R)
 		return OP_OK
 	var/mob/M = A.actor
-	var/input = R.value
+	var/input = text_or_null(R.value)
 	if(input)
 		name = input
 		// Rename possessed voices too
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/toy/plushie)
 		then(PROC_REF(plushie_named)))
 
 /// Old attackby: kiss it with another plushie, sew it, cut it open, or hide a small thing inside.
-/obj/item/toy/plushie/proc/interaction_item(datum/act/op/A)
+/obj/item/toy/plushie/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/toy/plushie) || istype(I, /obj/item/organ/external/head))
@@ -900,7 +900,7 @@ CAPABILITIES(/obj/item/toy/plushie/teshari/y_yw)
 	configure(item_worn(slots = SLOT_BACK | SLOT_HEAD))
 
 /// Requirement for renaming: someone with a mind, and a plushie that takes a name (a unique one says why it doesn't).
-/obj/item/toy/plushie/proc/can_rename(datum/act/op/A)
+/obj/item/toy/plushie/proc/can_rename(datum/act/op/A) /*returns: text|path*/
 	if(!has_a_mind(A.actor))
 		return MSG(plushie/no_mind)
 	return null

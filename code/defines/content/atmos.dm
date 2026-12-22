@@ -52,6 +52,7 @@
 #define XGM_GAS_OXIDIZER    2
 #define XGM_GAS_CONTAMINANT 4
 #define XGM_GAS_FUSION_FUEL 8
+#define XGM_GAS_AEROSOL 16
 
 
 #define NORMPIPERATE             30   // Pipe-insulation rate divisor.

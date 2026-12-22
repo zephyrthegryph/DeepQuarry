@@ -10,7 +10,7 @@
 	var/datum/chat_history/chat_history
 
 /// As /client/proc/make_chat_history(), for the stand-in (no declared relation: this type exists only in the bench build).
-/datum/chat_bench_target/proc/make_chat_history()
+/datum/chat_bench_target/proc/make_chat_history() as /datum/chat_history
 	chat_history = new
 	return chat_history
 
@@ -20,7 +20,7 @@
 
 /// The path before the chat history ring, kept here so both run in the same world and the same load: the payload, its JSON, and the old
 /// reliability history (an associative list of the last 5 payloads, its oldest found by a scan and dropped), with the placeholder check.
-/datum/chat_bench_target/proc/old_generate(list/message_data)
+/datum/chat_bench_target/proc/old_generate(list/message_data /*: list(text = text) */) as text
 	// The admin-link placeholder check every message had then too (generate_payload()).
 	for(var/field in list("html", "text"))
 		var/original = message_data[field]

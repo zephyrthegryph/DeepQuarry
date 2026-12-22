@@ -1,10 +1,10 @@
 // Contract-system operations moved from code/modules/contracts/medical_case_report.dm.
 
-/datum/system/contracts/proc/consider_rare_medical_case(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/consider_rare_medical_case(mob/living/carbon/human/subject) as null
 	if(!subject || subject.stat == DEAD || !subject.mind?.assigned_role)
 		withdraw_rare_case_offers(subject)
 		return
-	var/list/qualifying_types = list()
+	var/list/qualifying_types /*: list(path) */ = list()
 	var/subject_id = subject_identity(subject)?.id
 	for(var/datum/affliction/condition as anything in subject.get_afflictions())
 		if(medical_rare_case_condition(condition))
@@ -25,7 +25,7 @@
 			"condition_name" = condition.name,
 		), "A qualifying rare clinical presentation was detected", "medical_rare_case_report:[subject_id]:[condition.type]", 90)
 
-/datum/system/contracts/proc/rare_case_contract_exists(subject_ref, condition_type) as num
+/datum/system/contracts/proc/rare_case_contract_exists(subject_ref as num|text, condition_type /*: path */) as num
 	for(var/datum/contract/medical_case_report/report in offered_contracts)
 		if(report.target_ref == subject_ref && report.target_condition_type == condition_type)
 			return TRUE
@@ -36,7 +36,7 @@
 		return TRUE
 	return FALSE
 
-/datum/system/contracts/proc/withdraw_rare_case_offers(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/withdraw_rare_case_offers(mob/living/carbon/human/subject) as null
 	if(!subject)
 		return
 	for(var/datum/contract/medical_case_report/report in offered_contracts.Copy())

@@ -18,19 +18,21 @@
 /datum/reagent/carthatoline
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/carthatoline/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/carthatoline/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.injury_load(INJURY_CATEGORY_TOXIC) && prob(10))
 		M.vomit(1)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
-		var/obj/item/organ/internal/liver/L = H.organ_in(O_LIVER)
-		if(istype(L) && L.is_robotic())
-			return
+		var/obj/item/organ/selected_organ = H.organ_in(O_LIVER)
+		if(istype(selected_organ, /obj/item/organ/internal/liver))
+			var/obj/item/organ/internal/liver/L = selected_organ
+			if(L.is_robotic())
+				return
 		// Liver repair is carthatoline's TREAT_HEPATORENAL tag (body/treatment.dm).
 		if(alien == IS_SLIME)
 			H.status_set(STAT_DRUGGED, max(M.status_units(STAT_DRUGGED), 5))
 
-/datum/reagent/carthatoline/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/carthatoline/overdose(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_PAIN, 2, source = src)
 	var/mob/living/carbon/human/H = M
 	var/obj/item/organ/internal/stomach/st = H.organ_in(O_STOMACH)

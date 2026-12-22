@@ -1,6 +1,6 @@
 // Known Languages — structured TGUI replacing the legacy admin_log_show panel.
 
-/proc/open_languages_panel(mob/source, mob/user)
+/proc/open_languages_panel(mob/source, mob/user) as null
 	if(!istype(user))
 		return
 	var/key = handle_of(source)
@@ -11,7 +11,7 @@
 	panel.tgui_interact(user)
 
 /// Open panels: host key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(languages_panels)
+GLOBAL_ALIST_EMPTY(languages_panels) //: alist(num|text = num|text)
 
 /datum/languages_panel
 	var/mob/host
@@ -23,7 +23,9 @@ GLOBAL_ALIST_EMPTY(languages_panels)
 /datum/languages_panel/lifecycle_dematerialize()
 	. = ..()
 	if(host)
-		GLOB.languages_panels -= handle_of(host)
+		var/panel_key_id = handle_of(host)
+		if(GLOB.languages_panels)
+			GLOB.languages_panels -= panel_key_id
 
 CAPABILITIES(/datum/languages_panel)
 	ref_one(nameof(host), /mob)
@@ -42,7 +44,7 @@ CAPABILITIES(/datum/languages_panel)
 	var/datum/language/default_lang = istype(L) ? L.default_language : null
 	data["has_default"] = !!default_lang
 	data["default_name"] = default_lang ? default_lang.name : null
-	var/list/rows = list()
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/language/lang in host.languages)
 		if(lang.flags & NONGLOBAL)
 			continue
@@ -63,11 +65,11 @@ CAPABILITIES(/datum/languages_panel)
 	return data
 
 /// Requirement: the languages are the viewer's own: a living mob's window, opened by the mob itself.
-/datum/languages_panel/proc/req_own_languages(datum/act/op/A)
+/datum/languages_panel/proc/req_own_languages(datum/act/op/A) /*returns: path*/
 	return (istype(host, /mob/living) && A.actor == host) ? null : MSG(req_silent)
 
 /// The language the button names, if the mob knows it (a name no known language bears is nothing).
-/datum/languages_panel/proc/arg_language(datum/act/op/A)
+/datum/languages_panel/proc/arg_language(datum/act/op/A) as /datum/language
 	var/wanted = A.args ? A.args["language"] : null
 	if(!istext(wanted) || !host)
 		return null
@@ -77,16 +79,16 @@ CAPABILITIES(/datum/languages_panel)
 	return null
 
 /// Requirement: the button names a language the mob knows.
-/datum/languages_panel/proc/req_known_language(datum/act/op/A)
+/datum/languages_panel/proc/req_known_language(datum/act/op/A) /*returns: path*/
 	return read_once(arg_language(A)) ? null : MSG(req_silent)
 
-/datum/languages_panel/proc/ui_act_set_default(datum/act/op/A, language)
+/datum/languages_panel/proc/ui_act_set_default(datum/act/op/A, language as text) as num
 	var/mob/living/L = host
 	L.apply_default_language(arg_language(A))
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/languages_panel/proc/ui_act_reset_default(datum/act/op/A)
+/datum/languages_panel/proc/ui_act_reset_default(datum/act/op/A) as num
 	var/mob/living/L = host
 	if(L.species_language)
 		L.apply_default_language(GLOB.all_languages[L.species_language])
@@ -96,7 +98,7 @@ CAPABILITIES(/datum/languages_panel)
 	return OP_OK
 
 /// The key a language is spoken with: asked when the button is pressed, set here (the answerer is still checked to know the language, by the prompt).
-/datum/languages_panel/proc/ui_act_edit_key(datum/act/op/A, language)
+/datum/languages_panel/proc/ui_act_edit_key(datum/act/op/A, language as text) as num
 	var/mob/living/M = host
 	var/datum/language/L = arg_language(A)
 	var/old_key = get_custom_prefix_by_lang(M, L)
@@ -119,7 +121,7 @@ CAPABILITIES(/datum/languages_panel)
 	return OP_OK
 
 // Known Languages verb now opens a structured TGUI panel.
-/mob/verb/check_languages()
+/mob/verb/check_languages() as null
 	set name = "Check Known Languages"
 	set hidden = TRUE
 	set src = usr

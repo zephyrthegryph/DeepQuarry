@@ -5,7 +5,7 @@ import type { LobbyMenuData } from '../generated/LobbyMenu';
 export type LobbyData = LobbyMenuData;
 
 export type LobbyContextType = {
-  audioDisabled: boolean;
+  uiVolume: number;
   animationsDisabled: boolean;
   animationsFinished: boolean;
   setModal?: (_: ReactNode | false) => void;

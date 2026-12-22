@@ -411,7 +411,7 @@ function ProfilerOverlay() {
               }}
             >
               <div>
-                Startup: {startup.interfaceName || '(unknown)'} Â·{' '}
+                Startup: {startup.interfaceName || '(unknown)'} ·{' '}
                 {startup.prewarmed ? 'warm shell' : 'cold shell'}
               </div>
               <div>Geometry probe: {format(startup.geometryProbe)}</div>

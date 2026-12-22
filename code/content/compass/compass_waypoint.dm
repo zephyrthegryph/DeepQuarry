@@ -1,13 +1,13 @@
 /datum/compass_waypoint
-	var/name
-	var/x
-	var/y
-	var/z
-	var/color
+	var/name as text|null
+	var/x as num|null
+	var/y as num|null
+	var/z as num|null
+	var/color as text|null
 	var/hidden = FALSE as num
 	var/image/compass_overlay
 
-/datum/compass_waypoint/proc/set_values(_name, _x, _y, _z, _color)
+/datum/compass_waypoint/proc/set_values(_name as text, _x as num, _y as num, _z as num, _color as text) as null
 	name = _name
 	x = _x
 	y = _y
@@ -20,7 +20,7 @@
 	compass_overlay.layer = LAYER_HUD_UNDER
 	compass_overlay.plane = PLANE_PLAYER_HUD
 
-/datum/compass_waypoint/proc/recalculate_heading(cx, cy)
+/datum/compass_waypoint/proc/recalculate_heading(cx as num, cy as num) as null
 	var/matrix/M = matrix()
 	M.Translate(0, (name ? COMPASS_LABEL_OFFSET-4 : COMPASS_LABEL_OFFSET))
 	M.Turn(ATAN2(cy-y, cx-x)+180)

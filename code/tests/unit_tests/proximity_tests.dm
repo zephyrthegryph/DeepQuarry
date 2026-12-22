@@ -21,7 +21,7 @@
 	qdel(eye)
 	test_driver_end()
 
-/datum/unit_test/proximity/proc/run_proximity()
+/datum/unit_test/proximity/proc/run_proximity() as null
 	return
 
 /datum/unit_test/proximity/proc/relevance(atom/A)

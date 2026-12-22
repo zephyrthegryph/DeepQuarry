@@ -271,3 +271,30 @@ fn failed_and_analysis_frontends_preserve_published_claims_and_rebind_fresh_orig
         .is_ok());
     assert!(current_request.publish_successful());
 }
+
+#[test]
+fn concurrent_parse_waves_rebind_without_publishing_or_pinning() {
+    let engine = Arc::new(crate::SharedNormalizedDeclarations::default());
+    let left = RetainedDeclarations::with_shared_authored(Arc::clone(&engine));
+    let right = RetainedDeclarations::with_shared_authored(engine.clone());
+    let text = "/obj/test\n    var/n = 1\n";
+    let key: Arc<[u8]> = RetainedDeclarations::key(text).into();
+    let a = left.waves.as_ref().unwrap().join();
+    let b = right.waves.as_ref().unwrap().join();
+    assert!(Arc::ptr_eq(&a, &b));
+    let slot = a.slot(&key);
+    let product = capture(&left, text, 0);
+    *slot.lock().unwrap() = Arc::downgrade(&product.value);
+    let other = b.slot(&key);
+    let value = other.lock().unwrap();
+    let hit = wave::bind(&value, text, 17).unwrap();
+    assert!(!hit.stored);
+    assert_eq!(hit.offset, 17);
+    assert!(Arc::ptr_eq(&hit.value, &product.value));
+    assert!(wave::bind(&value, &text.replace('1', "2"), 17).is_none());
+    assert!(wave::bind(&value, text, usize::MAX).is_none());
+    let old = Arc::downgrade(&a);
+    drop((a, b));
+    assert!(old.upgrade().is_none());
+    assert!(engine.waves.join().slot(&key).lock().unwrap().upgrade().is_none());
+}

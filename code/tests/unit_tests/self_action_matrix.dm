@@ -2,7 +2,7 @@
 // The clicks go through the input inbox exactly as a player's do (hci_click(): a real /datum/input_event/click through input_submit()).
 
 /// What the actor was told by one click: the click is sent, time runs, and the chat text kept for the actor comes back.
-/proc/sam_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP, modifiers = "left=1")
+/proc/sam_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP as text, modifiers = "left=1" as text)
 	test_chat_clear()
 	hci_click(H, target, held, stance, modifiers)
 	test_time(5 SECONDS)
@@ -21,14 +21,14 @@
 	own_turf_contents(run_loc_floor_top_right)
 	test_driver_end()
 
-/datum/unit_test/self_actions/proc/run_gate()
+/datum/unit_test/self_actions/proc/run_gate() as null
 	return
 
-/datum/unit_test/self_actions/proc/tile(dx, dy)
+/datum/unit_test/self_actions/proc/tile(dx as num, dy as num) as /turf
 	RETURN_TYPE(/turf)
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
-/datum/unit_test/self_actions/proc/person(dx = 2, dy = 2)
+/datum/unit_test/self_actions/proc/person(dx = 2 as num, dy = 2 as num) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, tile(dx, dy))
 	H.enable_godmode()
 	return H

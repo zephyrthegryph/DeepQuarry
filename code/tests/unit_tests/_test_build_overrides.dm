@@ -5,21 +5,21 @@
 
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
-/datum/universal_icon/New(icon/icon_file, icon_state="", dir=null, frame=null, datum/icon_transformer/transform=null, color=null)
+/datum/universal_icon/New(icon/icon_file, icon_state="" as text, dir=null as num, frame=null, datum/icon_transformer/transform=null, color /*: text|list(num) */=null)
 	// This check is kinda slow and shouldn't fail unless a developer makes a mistake. So it'll get caught in unit tests.
 	if(!isicon(icon_file) || !isfile(icon_file) || "[icon_file]" == "/icon" || !length("[icon_file]"))
 		// bad! use 'icons/path_to_dmi.dmi' format only
 		CRASH("FATAL: universal_icon was provided icon_file: [icon_file] - icons provided to batched spritesheets MUST be DMI files, they cannot be /image, /icon, or other runtime generated icons.")
 	return ..()
 
-/datum/icon_transformer/blend_color(color, blend_mode)
+/datum/icon_transformer/blend_color(color as text, blend_mode as num)
 	if(!istext(color))
 		CRASH("Invalid color provided to blend_color: [color]")
 	if(!isnum(blend_mode))
 		CRASH("Invalid blend_mode provided to blend_color: [blend_mode]")
 	return ..()
 
-/datum/icon_transformer/blend_icon(datum/universal_icon/icon_object, blend_mode, x=1, y=1)
+/datum/icon_transformer/blend_icon(datum/universal_icon/icon_object, blend_mode as num, x=1 as num, y=1 as num)
 	// icon_object's type is checked later in to_list
 	if(!isnum(blend_mode))
 		CRASH("Invalid blend_mode provided to blend_icon: [blend_mode]")
@@ -29,27 +29,27 @@
 		CRASH("Invalid y offset provided to blend_icon: [y]")
 	return ..()
 
-/datum/icon_transformer/scale(width, height)
+/datum/icon_transformer/scale(width as num, height as num)
 	if(!isnum(width) || !isnum(height))
 		CRASH("Invalid arguments provided to scale: [width],[height]")
 	return ..()
 
-/datum/icon_transformer/crop(x1, y1, x2, y2)
+/datum/icon_transformer/crop(x1 as num, y1 as num, x2 as num, y2 as num)
 	if(!isnum(x1) || !isnum(y1) || !isnum(x2) || !isnum(y2))
 		CRASH("Invalid arguments provided to crop: [x1],[y1],[x2],[y2]")
 	return ..()
 
-/datum/icon_transformer/flip(dir)
+/datum/icon_transformer/flip(dir as num)
 	if(!isnum(dir))
 		CRASH("Invalid arguments provided to flip: [dir]")
 	return ..()
 
-/datum/icon_transformer/rotate(angle)
+/datum/icon_transformer/rotate(angle as num)
 	if(!isnum(angle))
 		CRASH("Invalid arguments provided to rotate: [angle]")
 	return ..()
 
-/datum/icon_transformer/shift(dir, offset, wrap=FALSE)
+/datum/icon_transformer/shift(dir as num, offset, wrap=FALSE as num)
 	if(!isnum(dir) || !isnum(offset) || (wrap != FALSE && wrap != TRUE))
 		CRASH("Invalid arguments provided to shift: [dir],[offset],[wrap]")
 	return ..()
@@ -59,7 +59,7 @@
 		CRASH("Invalid arguments provided to swap_color: [src_color],[dst_color]")
 	return ..()
 
-/datum/icon_transformer/draw_box(color, x1, y1, x2=x1, y2=y1)
+/datum/icon_transformer/draw_box(color as text, x1 as num, y1 as num, x2=x1 as num, y2=y1 as num)
 	if(!istext(color) || !isnum(x1) || !isnum(y1) || !isnum(x2) || !isnum(y2))
 		CRASH("Invalid arguments provided to draw_box: [color],[x1],[y1],[x2],[y2]")
 	return ..()
@@ -93,7 +93,7 @@
 		return
 	return ..()
 
-/mob/show_message(msg, type, alt, alt_type, chat_type)
+/mob/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	test_chat_note(src, msg, chat_type) // a test mob has no client: the driver keeps what it would have been shown
 	return ..()
 
@@ -126,7 +126,7 @@
 	HandleTestRun()
 	return ..()
 
-/world/proc/HandleTestRun()
+/world/proc/HandleTestRun() as null
 	//trigger things to run the whole process
 	Kernel.sleep_offline_after_initializations = FALSE
 	SSticker.request_immediate_start(TRUE)
@@ -141,7 +141,7 @@
 		log_world("Unit tests: no round-start settle ([unit_test_is_boot_only_run() ? "boot-only" : "focused"] run).")
 	SSticker.OnRoundstart(null, GLOBAL_PROC_REF(start_unit_tests), delay = start_delay)
 
-/world/proc/FinishTestRun()
+/world/proc/FinishTestRun() as null
 	var/list/fail_reasons
 	if(GLOB)
 		if(GLOB.total_runtimes != 0)
@@ -169,7 +169,7 @@
 	// callback, not a timer): deleting the world from inside Reboot() leaves byond in a bad way.
 	world_next_tick(GLOBAL_PROC_REF(world_finish_test_shutdown))
 
-/proc/world_finish_test_shutdown()
+/proc/world_finish_test_shutdown() as null
 	log_world("Test world: shutting down the world.")
 	spent(world) //shut it down
 
@@ -180,7 +180,7 @@
 // System procs only tests call (here, not code/tests: system_boundary B3 exempts code/tests/unit_tests).
 // from code/domains/atmos/rust_pipenets.dm
 /// Test hook: steps every pipe device now, as a frame does once a period, and delivers their reports.
-/datum/system/air/proc/rust_step_pipe_devices()
+/datum/system/air/proc/rust_step_pipe_devices() as null
 	if(!rust_pipe_device_count)
 		return
 	vg_frame_force_devices()
@@ -193,7 +193,7 @@
  * is a runtime that fails the test that caused it). Returns every finding (empty: no divergence).
  * Test builds only: production never sweeps.
  */
-/datum/system/native/proc/reconcile_all()
+/datum/system/native/proc/reconcile_all() as /list
 	. = list()
 	for(var/atom/movable/mover as anything in bound.Copy())
 		if(QDELETED(mover) || !mover.vg_entity)
@@ -203,7 +203,7 @@
 			. += "[mover.type] [REF(mover)]: [jointext(mismatches, "; ")]"
 
 /// Global convenience: `vg_reconcile_all()` (called from the test sandbox teardown and the fuzz test).
-/proc/vg_reconcile_all()
+/proc/vg_reconcile_all() as /list
 	return SSvg.reconcile_all()
 
 #endif

@@ -7,8 +7,8 @@
 	They receive their message from a server after the message has been logged.
 */
 
-GLOBAL_LIST_EMPTY(recentmessages) // global list of recent messages broadcasted : used to circumvent massive radio spam
-GLOBAL_VAR_INIT(message_delay, 0) // To make sure restarting the recentmessages list is kept in sync
+GLOBAL_LIST_EMPTY(recentmessages) /* global list of recent messages broadcasted : used to circumvent massive radio spam */ //: list(text)
+GLOBAL_VAR_INIT(message_delay, 0) /* To make sure restarting the recentmessages list is kept in sync */ //: num|null
 
 /obj/machinery/telecomms/broadcaster
 	name = "Subspace Broadcaster"
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 /obj/machinery/telecomms/broadcaster/receive_information_delayed(datum/signal/signal)
 	signal.data["level"] |= using_map.get_map_levels(listening_level, TRUE, overmap_range)
 
-	var/list/forced_radios = src?.bs_rx_radios()
+	var/list/forced_radios /*: list(/obj/item/radio) */ = src?.bs_rx_radios()
 
 	/** #### - Normal Broadcast - #### **/
 	if(signal.data["type"] == SIGNAL_NORMAL)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/telecomms/broadcaster)
 	flick("broadcaster_send", src)
 
 // releases the global message-delay latch.
-/obj/machinery/telecomms/broadcaster/on_destroy(force)
+/obj/machinery/telecomms/broadcaster/on_destroy(force as num)
 	// In case message_delay is left on 1, otherwise it won't reset the list and people can't say the same thing twice anymore.
 	if(GLOB.message_delay)
 		GLOB.message_delay = 0
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone)
 		if(signal.data["slow"] > 0)
 			defer_signal(signal, signal.data["slow"], PROC_REF(broadcast_signal))
 
-/obj/machinery/telecomms/allinone/proc/broadcast_signal(datum/signal/signal)
+/obj/machinery/telecomms/allinone/proc/broadcast_signal(datum/signal/signal) as null
 	/* ###### Broadcast a message using signal.data ###### */
 	var/datum/radio_frequency/connection = signal.data["connection"]
 
@@ -196,7 +196,6 @@ CAPABILITIES(/obj/machinery/telecomms/allinone)
 		signal.data["level"],
 		connection.frequency,
 		signal.data["verb"],
-		signal.data["language"],
 		forced_radios
 	)
 
@@ -313,10 +312,10 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 **/
 
 /proc/Broadcast_Message(datum/radio_frequency/connection, mob/M,
-						vmask, list/vmessage_pieces, obj/item/radio/radio,
-						list/message_pieces, name, job, realname, vname,
-						data, compression, list/level, freq, verbage = "says",
-						list/forced_radios)
+						vmask as num, vmessage_pieces /*: text|list(/datum/multilingual_say_piece) */, obj/item/radio/radio,
+						list/message_pieces /*: list(/datum/multilingual_say_piece) */, name as text, job as text, realname as text, vname as text,
+						data as num, compression as num, level /*: num|list(num) */, freq as num, verbage = "says" as text,
+						list/forced_radios /*: list(/obj/item/radio) */) as num
 
 	/* ###### Prepare the radio connection ###### */
 
@@ -332,7 +331,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	// --- Broadcast only to intercom devices ---
 
 	if(data == DATA_INTERCOM)
-		var/list/intercoms = list()
+		var/list/intercoms /*: list(/obj/item/radio/intercom) */ = list()
 		for(var/obj/item/radio/intercom/R in connection.devices["[RADIO_CHAT]"])
 			intercoms += R
 		radio_reach(intercoms, display_freq, level, listeners, receive)
@@ -340,7 +339,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	// --- Broadcast only to intercoms and station-bounced radios ---
 
 	else if(data == DATA_LOCAL)
-		var/list/bounced = list()
+		var/list/bounced /*: list(/obj/item/radio) */ = list()
 		for(var/obj/item/radio/R in connection.devices["[RADIO_CHAT]"])
 			if(istype(R, /obj/item/radio/headset) && !R.adhoc_fallback)
 				continue
@@ -362,16 +361,16 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	/* ###### Organize the receivers into categories for displaying the message ###### */
 
 	// Understood the message:
-	var/list/heard_masked 	= list() // masked name or no real name
-	var/list/heard_normal 	= list() // normal message
+	var/list/heard_masked /*: list(/mob) */ 	= list() // masked name or no real name
+	var/list/heard_normal /*: list(/mob) */ 	= list() // normal message
 
 	// Did not understand the message:
-	var/list/heard_voice 	= list() // voice message	(ie "chimpers")
-	var/list/heard_garbled	= list() // garbled message (ie "f*c* **u, **i*er!")
-	var/list/heard_gibberish= list() // completely screwed over message (ie "F%! (O*# *#!<>&**%!")
+	var/list/heard_voice /*: list(/mob) */ 	= list() // voice message	(ie "chimpers")
+	var/list/heard_garbled /*: list(/mob) */	= list() // garbled message (ie "f*c* **u, **i*er!")
+	var/list/heard_gibberish /*: list(/mob) */= list() // completely screwed over message (ie "F%! (O*# *#!<>&**%!")
 
 	// Ghosts hearing all radio chat skip these channels: the blacklist does not depend on the listener.
-	var/static/list/ghostradio_freq_blacklist = list(ENT_FREQ, BDCM_FREQ) // Kept for Downstream use // Enable BDCM_FREQ
+	var/static/list/ghostradio_freq_blacklist /*: list(num) */ = list(ENT_FREQ, BDCM_FREQ) // Kept for Downstream use // Enable BDCM_FREQ
 	var/ghost_blacklisted = (data == DATA_ANTAG) || (connection.frequency in ghostradio_freq_blacklist)
 
 	for (var/mob/R in receive)
@@ -468,7 +467,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 				if(EXP_FREQ)
 					LAZYADD(GLOB.blackbox.msg_explorer, blackbox_msg)
 				else
-					GLOB.blackbox.messages += blackbox_msg
+					GLOB.blackbox.messages.Add(blackbox_msg)
 
 		//End of research and feedback code.
 
@@ -506,7 +505,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 
 	return 1
 
-/proc/Broadcast_SimpleMessage(source, frequency, list/message_pieces, data, mob/M, compression, level, list/forced_radios)
+/proc/Broadcast_SimpleMessage(source as text, frequency as num, list/message_pieces /*: list(/datum/multilingual_say_piece) */, data as num, mob/M, compression as num, level as num, list/forced_radios /*: list(/obj/item/radio) */) as null
 	var/text = multilingual_to_message(message_pieces)
 	/* ###### Prepare the radio connection ###### */
 
@@ -563,11 +562,11 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 	/* ###### Organize the receivers into categories for displaying the message ###### */
 
 	// Understood the message:
-	var/list/heard_normal 	= list() // normal message
+	var/list/heard_normal /*: list(/mob) */ 	= list() // normal message
 
 	// Did not understand the message:
-	var/list/heard_garbled	= list() // garbled message (ie "f*c* **u, **i*er!")
-	var/list/heard_gibberish= list() // completely screwed over message (ie "F%! (O*# *#!<>&**%!")
+	var/list/heard_garbled /*: list(/mob) */	= list() // garbled message (ie "f*c* **u, **i*er!")
+	var/list/heard_gibberish /*: list(/mob) */= list() // completely screwed over message (ie "F%! (O*# *#!<>&**%!")
 
 	for (var/mob/R in receive)
 
@@ -638,7 +637,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 				if(SRV_FREQ)
 					LAZYADD(GLOB.blackbox.msg_service, blackbox_msg)
 				else
-					GLOB.blackbox.messages += blackbox_msg
+					GLOB.blackbox.messages.Add(blackbox_msg)
 
 		//End of research and feedback code.
 
@@ -674,7 +673,7 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/antag)
 //Use this to test if an obj can communicate with a Telecommunications Network.
 //The signal it answers is the caller's: read it, then signal_release() it.
 
-/atom/proc/telecomms_process(do_sleep = 1) as /datum/signal
+/atom/proc/telecomms_process(do_sleep = 1 as num) as /datum/signal
 
 	// First, we want to generate a new radio signal
 	var/datum/signal/signal = new
@@ -746,13 +745,13 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/link)
 		if(signal.data["slow"] > 0)
 			defer_signal(signal, signal.data["slow"], PROC_REF(broadcast_signal))
 
-/obj/machinery/telecomms/broadcaster/proc/clear_recent_messages()
+/obj/machinery/telecomms/broadcaster/proc/clear_recent_messages() as null
 	GLOB.message_delay = 0
 	GLOB.recentmessages = list()
 
 /// The players who may hear a broadcast, by level ("z" -> mob -> turf). Observers hear every broadcast: they go straight into
 /// `heard`. A player in reach of a receiving radio is taken out once placed (radio_reach()).
-/proc/radio_listeners(list/heard, list/mob/candidates = null)
+/proc/radio_listeners(list/heard /*: list(/mob) */, list/mob/candidates = null) as /list /*returns: list(text = list(/mob = /turf))*/
 	var/list/by_level = list()
 	if(isnull(candidates))
 		candidates = list()
@@ -775,17 +774,17 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/link)
 
 /// Adds to `heard` the listeners still unplaced in `by_level` whom one of `radios` reaches and who hear it: the radio must
 /// receive `freq` on `level` (receive_range()), asked only of a radio someone stands in reach of.
-/proc/radio_reach(list/obj/item/radio/radios, freq, list/level, list/by_level, list/heard)
+/proc/radio_reach(list/obj/item/radio/radios, freq as num, level /*: num|list(num) */, list/by_level /*: list(text = list(/mob = /turf)) */, list/heard /*: list(/mob) */) as null
 	if(!length(radios) || !length(by_level))
 		return
 	for(var/obj/item/radio/R as anything in radios)
 		var/turf/from = get_turf(R)
 		if(!from)
 			continue
-		var/list/on_level = by_level["[from.z]"]
+		var/list/on_level /*: list(/mob = /turf) */ = by_level["[from.z]"]
 		if(!length(on_level))
 			continue
-		var/list/reached
+		var/list/reached /*: list(/mob) */
 		for(var/mob/M as anything in on_level)
 			if(R.reaches(from, on_level[M]))
 				LAZYADD(reached, M)
@@ -795,6 +794,6 @@ CAPABILITIES(/obj/machinery/telecomms/allinone/link)
 		on_level -= reached
 
 /// Which of `candidates` hear any of `radios` on `freq`: radio_listeners() and radio_reach() for one set of radios.
-/proc/radio_hearers(list/obj/item/radio/radios, list/mob/candidates, freq = PUB_FREQ, list/level = list(0))
+/proc/radio_hearers(list/obj/item/radio/radios, list/mob/candidates, freq = PUB_FREQ as num, list/level /*: list(num) */ = list(0)) as /list /*returns: list(/mob)*/
 	. = list()
 	radio_reach(radios, freq, level, radio_listeners(., candidates), .)

@@ -10,14 +10,14 @@ SYSTEM_DEF(server_maint)
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
 	/// TRUE while a pass that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
-	var/list/currentrun
+	var/list/currentrun //: list(/client)
 	///Associated list of list names to lists to clear of nulls
-	var/list/lists_to_clear
+	var/list/lists_to_clear //: list(text = list(/datum))
 	///Delay between list clearings in ticks
 	var/delay = 5 as num
 	var/cleanup_ticker = 0 as num
 	/// Chat commands whose flow waits on a query: key -> its /datum/tgs_flow (the system owns them; code/modules/tgs_commands/vorestation.dm).
-	var/list/tgs_flows
+	var/list/tgs_flows //: list(/datum/tgs_flow)
 
 CAPABILITIES(/datum/system/server_maint)
 	owns_many(nameof(tgs_flows), /datum/tgs_flow)
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/tgs_flow)
 		SSblackbox.record_feedback("text", "server_tools", 1, tgsversion.raw_parameter)*/
 
 
-/datum/system/server_maint/proc/maintain(dt)
+/datum/system/server_maint/proc/maintain(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	if(!resumed)
@@ -91,13 +91,13 @@ CAPABILITIES(/datum/tgs_flow)
 		if(cleanup_ticker >= amount_to_work * delay) //If we've already done a loop, reset
 			cleanup_ticker = 0
 
-	var/list/currentrun = src.currentrun
+	var/list/currentrun /*: list(/client) */ = src.currentrun
 
 	for(var/I in currentrun)
 		var/client/C = I
 		// An idle login can have an entirely blank screen. Service only overdue
 		// page watches here, independently of the ping and its activity gate.
-		var/alist/windows = C?.session?.tgui_windows
+		var/alist/windows /*: alist(text = /datum/tgui_window) */ = C?.session?.tgui_windows
 		for(var/window_id in windows)
 			var/datum/tgui_window/window = windows[window_id]
 			if(window?.status == TGUI_WINDOW_LOADING && !window.pooled)

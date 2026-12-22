@@ -6,12 +6,12 @@
 // Shuttle control console. Board tries to auto-link the computer if built on a shuttle.
 //
 /obj/item/circuitboard/shuttle_console
-	var/shuttle_category = null	// Shuttle datum's category must exactly equal this to auto-detect
+	var/shuttle_category = null /* Shuttle datum's category must exactly equal this to auto-detect */ //: path|null
 	/// If set, link constructed console to this shuttle. If null, auto-detect.
 	var/shuttle_tag = null //: text
 	hidden = TRUE // todo - Make properly constructable in round
 
-/obj/item/circuitboard/shuttle_console/atom_deconstruct(disassembled = TRUE, obj/machinery/computer/shuttle_control/M)
+/obj/item/circuitboard/shuttle_console/atom_deconstruct(disassembled = TRUE as num, obj/machinery/computer/shuttle_control/M)
 	shuttle_tag = M.shuttle_tag
 	if(shuttle_tag)
 		name = T_BOARD("[shuttle_tag] control console")
@@ -25,7 +25,7 @@
 		M.ping("[M] auto-links with shuttle [shuttle_tag]")
 
 // Return shuttle_tag of shuttle of current area
-/obj/item/circuitboard/shuttle_console/proc/auto_detect_shuttle(obj/machinery/computer/shuttle_control/M)
+/obj/item/circuitboard/shuttle_console/proc/auto_detect_shuttle(obj/machinery/computer/shuttle_control/M) as text
 	var/area/A = get_area(M)
 	if(!A || !(A in shuttles_shuttle_areas()))
 		return // Definately not on a shuttle

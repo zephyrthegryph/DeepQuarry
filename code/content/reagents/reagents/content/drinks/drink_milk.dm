@@ -31,7 +31,7 @@
 	glass_desc = "Deliciously fattening!"
 	allergen_type = ALLERGEN_CHOCOLATE
 
-/datum/reagent/drink/milk/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/milk/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return

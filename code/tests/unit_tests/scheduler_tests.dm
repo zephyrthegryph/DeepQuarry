@@ -1,4 +1,4 @@
-// engine core S6 (doc/rewrite/archive/object_model_core.md Â§4.11): after() timers, typed prompt re-checks, the global owner and handles.
+// engine core S6 (doc/rewrite/archive/object_model_core.md §4.11): after() timers, typed prompt re-checks, the global owner and handles.
 
 /datum/engine_test_entity/bio
 
@@ -6,19 +6,19 @@
 	return CLOCK_BIO
 
 /// Timer target: logs on the entity, and on `other` when given.
-/datum/engine_test_entity/proc/timer_hit(tag, datum/engine_test_entity/other)
+/datum/engine_test_entity/proc/timer_hit(tag, datum/engine_test_entity/other) as null
 	LAZYADD(log, tag)
 	if(other)
 		LAZYADD(other.log, "[tag] via")
 
-/proc/test_global_hit(datum/engine_test_entity/L, tag)
+/proc/test_global_hit(datum/engine_test_entity/L, tag) as null
 	LAZYADD(L.log, tag)
 
 // ---------------------------------------------------------------- after()
 
 /datum/unit_test/engine/timer_cancel_on_delete
 
-/datum/unit_test/engine/timer_cancel_on_delete/run_engine(list/made)
+/datum/unit_test/engine/timer_cancel_on_delete/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/engine_test_entity/witness = entity(made)
 	var/datum/engine_test_entity/live = entity(made)
@@ -40,7 +40,7 @@
 /// TIMER_UNIQUE and TIMER_OVERRIDE as keyed after(): the key is (owner, proc, arguments).
 /datum/unit_test/engine/timer_keyed
 
-/datum/unit_test/engine/timer_keyed/run_engine(list/made)
+/datum/unit_test/engine/timer_keyed/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/first = time_scheduler().after_unique(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, list("once"))
 	TEST_ASSERT_EQUAL(time_scheduler().after_unique(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, list("once")), first, "a pending identical call is not scheduled twice")
@@ -65,7 +65,7 @@
 
 /datum/unit_test/engine/timer_follows_clock
 
-/datum/unit_test/engine/timer_follows_clock/run_engine(list/made)
+/datum/unit_test/engine/timer_follows_clock/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/bio/E = entity(made, /datum/engine_test_entity/bio)
 	// Stasis on the bio clock: life_seq/bio_clock_follows_its_stat (a stat of living mobs).
 	after(E, 2 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("suspended"))
@@ -81,7 +81,7 @@
 /// always happens).
 /datum/unit_test/engine/timer_arg_deleted_keeps_dead_is_nulled
 
-/datum/unit_test/engine/timer_arg_deleted_keeps_dead_is_nulled/run_engine(list/made)
+/datum/unit_test/engine/timer_arg_deleted_keeps_dead_is_nulled/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/engine_test_entity/arg = entity(made)
 	after(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("weak", arg), keeps_dead = TRUE)
@@ -100,7 +100,7 @@
 /// argument is refused up front.
 /datum/unit_test/engine/timer_arg_deleted_default_drops
 
-/datum/unit_test/engine/timer_arg_deleted_default_drops/run_engine(list/made)
+/datum/unit_test/engine/timer_arg_deleted_default_drops/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/engine_test_entity/arg = entity(made)
 	var/datum/engine_test_entity/arg2 = entity(made)
@@ -119,7 +119,7 @@
 /// one is already deleted.
 /datum/unit_test/engine/timer_arg_deleted_if_alive_drops
 
-/datum/unit_test/engine/timer_arg_deleted_if_alive_drops/run_engine(list/made)
+/datum/unit_test/engine/timer_arg_deleted_if_alive_drops/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/engine_test_entity/arg = entity(made)
 	after_if_alive(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("weak", arg))
@@ -130,7 +130,7 @@
 	TEST_ASSERT_EQUAL(sched.timers_dropped, dropped + 1, "the dropped call is counted")
 	TEST_ASSERT(!after_if_alive(E, 1 SECONDS, /datum/engine_test_entity/proc/timer_hit, with = list("x", arg)), "a deleted argument is refused up front")
 
-/datum/engine_test_entity/proc/timer_hit_list(tag, list/others)
+/datum/engine_test_entity/proc/timer_hit_list(tag, list/others /*: list(/datum/engine_test_entity) */) as null
 	LAZYADD(log, tag)
 	for(var/datum/engine_test_entity/other in others)
 		LAZYADD(other.log, "[tag] via")
@@ -141,7 +141,7 @@
 /// passes the member as null.
 /datum/unit_test/engine/timer_list_arg_deleted_is_dropped
 
-/datum/unit_test/engine/timer_list_arg_deleted_is_dropped/run_engine(list/made)
+/datum/unit_test/engine/timer_list_arg_deleted_is_dropped/run_engine(list/made /*: list(/datum) */)
 	set_global("handle_resolve_nulled", 7)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/engine_test_entity/member = entity(made)
@@ -178,7 +178,7 @@
 
 /datum/unit_test/engine/handles_resolve
 
-/datum/unit_test/engine/handles_resolve/run_engine(list/made)
+/datum/unit_test/engine/handles_resolve/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/A = entity(made)
 	var/h = handle_of(A)
 	TEST_ASSERT(isnum(h), "a datum's handle is a number")
@@ -198,7 +198,7 @@
 
 // ---------------------------------------------------------------- sleep guard
 
-/datum/engine_test_entity/proc/sleepy_hit(tag)
+/datum/engine_test_entity/proc/sleepy_hit(tag) as null
 	sleep(1)
 	LAZYADD(log, "[tag] woke")
 
@@ -206,7 +206,7 @@
 /// logged (and fails any test that doesn't expect it).
 /datum/unit_test/engine/sleeping_callee_is_caught
 
-/datum/unit_test/engine/sleeping_callee_is_caught/run_engine(list/made)
+/datum/unit_test/engine/sleeping_callee_is_caught/run_engine(list/made /*: list(/datum) */)
 	var/datum/time_scheduler/sched = time_scheduler()
 	var/datum/engine_test_entity/E = entity(made)
 	set_global("timer_expect_sleep", TRUE)

@@ -7,14 +7,14 @@
  *
  * Please see [code/__HELPERS/pathfinding/jps.dm] for details on what JPS does/is.
  */
-/proc/path_jps(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num)
+/proc/path_jps(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num) as /list /*returns: list(/turf)*/
 	var/datum/pathfinding/jps/instance = new(actor, start, goal, target_distance, max_path_length)
 	return SSpathing.run_pathfinding(instance)
 
 /**
  * Please see [code/__HELPERS/pathfinding/astar.dm] for details on what JPS does/is.
  */
-/proc/path_astar(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num)
+/proc/path_astar(atom/movable/actor = GLOB.generic_pathfinding_actor, turf/goal, turf/start = get_turf(actor), target_distance = 1 as num, max_path_length = 128 as num) as /list /*returns: list(/turf)*/
 	var/datum/pathfinding/astar/instance = new(actor, start, goal, target_distance, max_path_length)
 	return SSpathing.run_pathfinding(instance)
 
@@ -22,27 +22,27 @@
 // brain has its own wrapper in code/modules/combat_ai/brain/pathing.dm
 // (`pathfind`). The legacy proc has no remaining callers and is removed.
 
-/proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1, max_path = 128, list/access)
+/proc/path_for_circuit(obj/item/electronic_assembly/assembly, turf/goal, min_dist = 1 as num, max_path = 128 as num, list/access /*: list(num) */) as /list /*returns: list(/turf)*/
 	var/datum/pathfinding/jps/instance = new(assembly, get_turf(assembly), goal, min_dist, max_path)
 	instance.ss13_with_access = access.Copy()
 	return jps_output_turfs(SSpathing.run_pathfinding(instance))
 
-/proc/astar_debug(mob/user, turf/target)
+/proc/astar_debug(mob/user, turf/target) as /list /*returns: list(/turf)*/
 	if(isnull(target))
 		return
 	return path_astar(user, target, get_turf(user))
 
-/proc/jps_debug(mob/user, turf/target)
+/proc/jps_debug(mob/user, turf/target) as /list /*returns: list(/turf)*/
 	if(isnull(target))
 		return
 	return path_jps(user, target, get_turf(user))
 
-/proc/old_astar_debug(mob/user, turf/target)
+/proc/old_astar_debug(mob/user, turf/target) /*returns: num|list(/turf)*/
 	if(isnull(target))
 		return
 	return graph_astar(get_turf(user), target, TYPE_PROC_REF(/turf, CardinalTurfsWithAccess), TYPE_PROC_REF(/turf, Distance), 0, 128, 1)
 
-/proc/pathfinding_run_all(turf/start, turf/goal, mob/user)
+/proc/pathfinding_run_all(turf/start, turf/goal, mob/user) as null
 	if(!start)
 		start = get_turf(user)
 	var/pass_silicons_astar = path_astar(goal = goal, start = start, target_distance = 1, max_path_length = 256)
@@ -64,7 +64,7 @@
 	else
 		log_and_message_admins("turf pair [COORD(start)], [COORD(goal)] succeeded", user)
 
-/proc/pathfinding_run_benchmark(times = 1000 as num, turf/source, mob/user)
+/proc/pathfinding_run_benchmark(times = 1000 as num, turf/source, mob/user) as null
 	if(!source)
 		source = get_turf(user)
 	var/list/turf/nearby = RANGE_TURFS(100, source)

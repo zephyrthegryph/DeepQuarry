@@ -30,8 +30,9 @@
 
 	if (istype(A, /mob/living/))
 		var/mob/living/L = A
-		if(L?.buckled_to() && istype(L?.buckled_to(),/obj/structure/bed/))
-			var/turf/O = L?.buckled_to()
+		var/atom/movable/buckle = L.buckled_to()
+		if(istype(buckle, /obj/structure/bed))
+			var/obj/structure/bed/O = buckle
 			do_teleport(O, pick(GLOB.endgame_safespawns))
 			L.forceMove(O.loc)
 		else
@@ -42,7 +43,7 @@
 
 	else if (isturf(A))
 		var/turf/T = A
-		var/dist = get_dist(T, src)
+		var/dist = exterior_dist(T, src)
 		if (dist <= consume_range && T.density)
 			T.set_density(FALSE)
 
@@ -67,10 +68,10 @@
 /mob
 	//thou shall always be able to see the rift
 
-/mob/proc/see_rift(obj/singularity/narsie/large/exit/R)
+/mob/proc/see_rift(obj/singularity/narsie/large/exit/R) as null
 	var/turf/T_mob = get_turf(src)
 	var/image/riftimage = STATE_GET(src, mob_misc, riftimage)
-	if((R.z == T_mob.z) && (get_dist(R,T_mob) <= (R.consume_range+10)) && !(R in view(T_mob)))
+	if((R.z == T_mob.z) && (get_dist(R,T_mob) <= (R.consume_range+10)) && !(R in exterior_seen(T_mob)))
 		if(!riftimage)
 			riftimage = image('icons/obj/rift.dmi',T_mob,"rift",1,1)
 			STATE_SET(src, mob_misc, riftimage, riftimage)

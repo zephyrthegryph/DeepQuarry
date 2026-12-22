@@ -9,7 +9,7 @@
 // detaches it when the last one ends; both mark the holder changed, so the refresh engine redraws. The capability instance is shared by every
 // holder (one per path, interned).
 
-CAPABILITY_DEF(held_condition, CAP_HELD_CONDITION, key = condition_type, condition_type = null)
+CAPABILITY_DEF(held_condition, CAP_HELD_CONDITION, key = condition_type, condition_type /*: path|null */ = null)
 
 /datum/capability/def/held_condition/entries()
 	return list()
@@ -27,11 +27,11 @@ CAPABILITY_DEF(held_condition, CAP_HELD_CONDITION, key = condition_type, conditi
 	remove_capability(A.holder(), condition_type)
 
 /// The one shared instance of capability `path`.
-/proc/cap_condition_instance(path) as /datum/capability
+/proc/cap_condition_instance(path /*: path */) as /datum/capability
 	if(!ispath(path, /datum/capability))
 		stack_trace("held_condition: [path] is not a capability path")
 		return null
-	var/static/list/instances = list()
+	var/static/list/instances /*: list(path = /datum/capability) */ = list()
 	var/datum/capability/C = instances[path]
 	if(!C)
 		C = new path
@@ -41,7 +41,7 @@ CAPABILITY_DEF(held_condition, CAP_HELD_CONDITION, key = condition_type, conditi
 /// A capability held for a time: draws, may hide verbs.
 /datum/capability/condition
 	/// Verbs hidden while the condition holds (a list of verb paths), or null.
-	var/list/hides_verbs
+	var/list/hides_verbs //: list(path)
 
 /datum/capability/condition/draw(atom/holder, datum/look/look)
 	..()

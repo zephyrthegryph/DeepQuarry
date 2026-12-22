@@ -147,11 +147,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/fennec/huge)
 	B.digest_messages_prey = list()
 	*/
 
-/mob/living/simple_mob/vore/fennec/huge/on_death(gibbed)
+/mob/living/simple_mob/vore/fennec/huge/on_death(gibbed as num)
 	pref_set(src, PREF_DEVOUR, PREF_YES)
 	return ..()
 
-/mob/living/simple_mob/vore/fennec/huge/apply_attack(atom/A, damage_to_do, stance = I_HURT)
+/mob/living/simple_mob/vore/fennec/huge/apply_attack(atom/A, damage_to_do as num, stance = I_HURT as text)
 	// We may stomp or instanom in combat
 	if(autodoom && isliving(A) && (damage_to_do >= (melee_damage_upper*0.9)))
 		var/mob/living/L = A

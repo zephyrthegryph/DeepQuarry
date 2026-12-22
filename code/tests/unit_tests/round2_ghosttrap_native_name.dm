@@ -4,7 +4,7 @@
 	exercise_naming()
 	test_driver_end()
 
-/datum/unit_test/round2_ghosttrap_native_name/proc/exercise_naming()
+/datum/unit_test/round2_ghosttrap_native_name/proc/exercise_naming() as null
 	var/datum/ghosttrap/trap = allocate(/datum/ghosttrap)
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)

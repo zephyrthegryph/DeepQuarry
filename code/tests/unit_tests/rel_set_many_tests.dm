@@ -2,13 +2,13 @@
 /// order, the reverse index of both ends, and a move from one pipeline to another unlinks the old one as rel_set() does.
 /datum/unit_test/rel_set_many_matches_rel_set
 
-/datum/unit_test/rel_set_many_matches_rel_set/proc/make_pipes(count)
+/datum/unit_test/rel_set_many_matches_rel_set/proc/make_pipes(count as num) as /list
 	. = list()
 	for(var/i in 1 to count)
 		. += allocate(/obj/machinery/atmospherics/pipe/simple/hidden/supply, test_floor())
 
 /// What a pipeline and its pipes hold: each member's index in the list and that its parent names the line, and each reverse row.
-/datum/unit_test/rel_set_many_matches_rel_set/proc/state_of(datum/pipeline/line, list/pipes)
+/datum/unit_test/rel_set_many_matches_rel_set/proc/state_of(datum/pipeline/line, list/pipes) as text
 	var/list/rows = list()
 	for(var/i in 1 to length(pipes))
 		var/obj/machinery/atmospherics/pipe/P = pipes[i]
@@ -42,3 +42,14 @@
 	rel_set_many(pipes_b, nameof(/obj/machinery/atmospherics/pipe::parent), moved_batch)
 	TEST_ASSERT_EQUAL(state_of(moved_batch, pipes_b), state_of(moved_one, pipes_a), "a move leaves the new line as rel_set() does")
 	TEST_ASSERT_EQUAL(length(batched.members), length(one_by_one.members), "and the old line lost the same members")
+	TEST_ASSERT_EQUAL(state_of(batched, pipes_b + more_b), state_of(one_by_one, pipes_a + more_a), "a split preserves retained order and drops former links in both directions")
+	// Return a non-contiguous selection. Preserve list identity for aliases.
+	var/list/alias = moved_batch.members
+	var/list/returning = list(pipes_b[5], pipes_b[2], pipes_b[4], pipes_b[1])
+	rel_set_many(returning, nameof(/obj/machinery/atmospherics/pipe::parent), batched)
+	TEST_ASSERT(alias == moved_batch.members, "old roster remains the same list")
+	TEST_ASSERT_EQUAL(length(alias), 2, "the other members stayed")
+	TEST_ASSERT(alias[1] == pipes_b[3] && alias[2] == pipes_b[6], "retained pipes stay in relative order")
+	for(var/obj/machinery/atmospherics/pipe/P as anything in returning)
+		TEST_ASSERT(!rel_names(moved_batch, nameof(moved_batch.members), P) && !rel_names(P, nameof(P.parent), moved_batch), "old reverse links are gone")
+		TEST_ASSERT(rel_names(batched, nameof(batched.members), P) && rel_names(P, nameof(P.parent), batched), "new links exist")

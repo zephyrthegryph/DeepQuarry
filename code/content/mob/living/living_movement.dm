@@ -11,10 +11,10 @@
 		return !P.can_hit_target(src, P.permutated, src == P.original(), TRUE)
 	return (!mover.density || !density || lying || is_incorporeal())
 
-/mob/CanZASPass(turf/T, is_zone)
+/mob/CanZASPass(turf/T, is_zone as num)
 	return ATMOS_PASS_YES
 
-/mob/living/SelfMove(turf/n, direct, movetime)
+/mob/living/SelfMove(turf/n, direct as num, movetime as num)
 	// If on walk intent, don't willingly step into hazardous tiles.
 	// Unless the walker is confused.
 	if(m_intent == I_WALK && !has_status(STAT_CONFUSED))
@@ -30,7 +30,7 @@ default behaviour is:
 	- passive mob checks to see if its mob_bump_flag is in the non-passive's mob_bump_flags
 	- if si, the proc returns
 */
-/mob/living/proc/can_move_mob(mob/living/swapped, swapping = FALSE, passive = FALSE)
+/mob/living/proc/can_move_mob(mob/living/swapped, swapping = FALSE as num, passive = FALSE as num) as num
 	if(!swapped)
 		return TRUE
 	if(!passive)
@@ -59,7 +59,7 @@ default behaviour is:
 		//Even if we don't push/swap places, we "touched" them, so spread fire
 		spreadFire(tmob)
 
-		for(var/mob/living/M in range(tmob, 1))
+		for(var/mob/living/M in exterior_range(tmob, 1))
 			if(LAZYLEN(tmob.pinned) ||  ((M?.pulling_target() == tmob && ( tmob.restrained() && !( M.restrained() ) && M.stat == CONSCIOUS)) || locate(/obj/item/grab, LAZYLEN(tmob?.grabbed_by_list()))) )
 				if ( !(world.time % 5) )
 					to_chat(src, span_warning("[tmob] is restrained, you cannot push past"))
@@ -101,15 +101,15 @@ default behaviour is:
 			var/turf/oldloc = loc
 
 			//check bumpnom chance, if it's a simplemob that's doing the bumping
-			var/mob/living/simple_mob/srcsimp = src
-			if(istype(srcsimp))
+			if(istype(src, /mob/living/simple_mob))
+				var/mob/living/simple_mob/srcsimp = src
 				if(srcsimp.tryBumpNom(tmob))
 					now_pushing = FALSE
 					return
 
 			//if it's a simplemob being bumped, and the above didn't make them start getting bumpnommed, they get a chance to bumpnom
-			var/mob/living/simple_mob/tmobsimp = tmob
-			if(istype(tmobsimp))
+			if(istype(tmob, /mob/living/simple_mob))
+				var/mob/living/simple_mob/tmobsimp = tmob
 				if(tmobsimp.tryBumpNom(src))
 					now_pushing = FALSE
 					return
@@ -236,7 +236,7 @@ default behaviour is:
 		handle_micro_crossed_by(stepper, stepper.input_stance())
 
 // Almost all of this handles pulling movables behind us
-/mob/living/Move(atom/newloc, direct, movetime)
+/mob/living/Move(atom/newloc, direct as num, movetime as num)
 	var/obj/buckled = src?.buckled_to()
 	if(buckled && !STATE_GET(src, mob_misc, skip_buckled_move_redirect) && buckled.loc != newloc) //not updating position
 		if(!buckled.anchored && buckle_of(buckled).movable)
@@ -245,8 +245,8 @@ default behaviour is:
 			return 0
 
 	var/atom/movable/pullee = src?.pulling_target()
-	// Prior to our move it's already too far away
-	if(pullee && get_dist(src, pullee) > 1)
+	// Prior to our move it's already too far away (measured through an exterior seam: exterior_dist() is get_dist() with no live route)
+	if(pullee && exterior_dist(src, pullee) > 1)
 		stop_pulling()
 	// Shenanigans! Pullee closed into locker for eg.
 	if(pullee && !isturf(pullee.loc) && pullee.loc != loc)
@@ -258,27 +258,22 @@ default behaviour is:
 	// Will move our mob (probably)
 	. = ..() // Moved() called at this point if successful
 
-	var/mob/pulledby = src?.pulled_by_mob()
-	if(pulledby && moving_diagonally != FIRST_DIAG_STEP && get_dist(src, pulledby) > 1) //seperated from our puller and not in the middle of a diagonal move
-		pulledby.stop_pulling()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
+	if(pulledby && moving_diagonally != FIRST_DIAG_STEP && exterior_dist(src, pulledby) > 1) //seperated from our puller and not in the middle of a diagonal move
+		pulledby.release_pull()
 
-	// An open cell grid of something not carried: still in reach, it is drawn again over the holder (it is anchored to where the viewer stands); out of
-	// reach, it closes.
-	if(s_active && !(s_active in contents) && get_turf(s_active) != get_turf(src))	//check !( s_active in contents ) first so we hopefully don't have to call get_turf() so much.
-		var/datum/cell_grid_view/V = cell_grid_view_of(s_active, src)
-		if(V && !V.carried() && s_active.Adjacent(src))
-			V.layout()
-		else
-			cell_grid_close(s_active, src)
+	if(length(mob_misc?.open_grids))
+		for(var/datum/cell_grid_view/V as anything in mob_misc.open_grids.Copy())
+			V.follow_anchor(src)
 
-/mob/living/proc/dragged(mob/living/dragger, oldloc, forced)
+/mob/living/proc/dragged(mob/living/dragger, oldloc /*: /atom */, forced) as num
 	var/area/A = get_area(src)
 	if(forced || (lying && !src?.buckled_to() && pull_damage() && A.get_gravity() && (prob(injury_load(INJURY_CATEGORY_PHYSICAL) * 200 / max(1, get_endurance())))))
 		injure(INJURY_BLUNT, 2, null, dragger)
 		act_message(src, null, others = span_danger("%U%'s [HAS_SYNTHETIC_BIOLOGY(src) ? "state" : "wounds"] worsen terribly from being dragged!"), runemessage = "is dragged, wounds worsening!", chat_type = MESSAGE_TYPE_WARNING)
 		return TRUE
 
-/mob/living/Moved(atom/oldloc, direct, forced, movetime)
+/mob/living/Moved(atom/oldloc, direct as num, forced as num, movetime as num)
 	. = ..()
 	MOVE_COST_BEGIN(living_started)
 	MOVE_COST_BEGIN(publish_started)
@@ -313,9 +308,9 @@ default behaviour is:
 		if(pulling.anchored || !isturf(pulling.loc))
 			stop_pulling()
 
-		else if(get_dist(src, pulling) > 1 || (moving_diagonally != SECOND_DIAG_STEP && ((pull_dir - 1) & pull_dir))) // puller and pullee more than one tile away or in diagonal position
-			// A valid pull can cross levels only through a still-open movement edge.
-			if(get_dist(pulling.loc, oldloc) > 1 || (pulling.loc.z != oldloc?.z && !pulling.loc.Adjacent(oldloc)))
+		else if(exterior_dist(src, pulling) > 1 || (moving_diagonally != SECOND_DIAG_STEP && ((pull_dir - 1) & pull_dir))) // puller and pullee more than one tile away or in diagonal position
+			// A valid pull can cross levels only through a still-open movement edge: a dock seam, or an exterior seam (exterior_seam()).
+			if(exterior_dist(pulling.loc, oldloc) > 1 || (pulling.loc.z != oldloc?.z && !pulling.loc.Adjacent(oldloc) && !exterior_seam(pulling.loc, oldloc)))
 				stop_pulling()
 
 			// living might take damage from drags
@@ -326,7 +321,7 @@ default behaviour is:
 			pulling = src?.pulling_target()
 			if(pulling)								// Check it AGAIN after previous steps just in case
 				pulling.Move(oldloc, 0, movetime) // the pullee tries to reach our previous position
-				if(get_dist(src, pulling) > 1) // the pullee couldn't keep up
+				if(exterior_dist(src, pulling) > 1) // the pullee couldn't keep up
 					stop_pulling()
 
 	MOVE_COST_END(MOVE_COST_LIVING_PULL, pull_started)
@@ -355,20 +350,20 @@ default behaviour is:
 	MOVE_COST_END(MOVE_COST_LIVING_AFTER, after_started)
 	MOVE_COST_END(MOVE_COST_LIVING, living_started)
 
-/mob/living/proc/inertial_drift(atom/from, direct)
+/mob/living/proc/inertial_drift(atom/from, direct as num) as null
 	if(x > 1 && x < (world.maxx) && y > 1 && y < (world.maxy))
 		// Reaching a hull gives a handhold. A launch from the deck itself
 		// still inherits the motion at the point of departure.
-		var/braced = !throwing && !restrained() && istype(from, /turf/space) && istype(loc, /turf/space) && world.params[MERCHANT_GRID_PARAMETER] == "1" && flight_contact_dir(tile = loc, direction = NORTH)
+		var/braced = !throwing && !restrained() && istype(from, /turf/space) && istype(loc, /turf/space) && SHUTTLE_GRIDS_ENABLED && flight_contact_dir(tile = loc, direction = NORTH)
 		if(braced || Process_Spacemove(1))
-			if(!throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
+			if(!throwing && SHUTTLE_GRIDS_ENABLED)
 				flight_drift_stop(body = src)
 			STATE_SET(src, mob_misc, inertia_dir, 0)
 			return
 
 		var/delay = 0.5 SECONDS
 		var/stride_dir = 0
-		if(isturf(from) && direct && !throwing && world.params[MERCHANT_GRID_PARAMETER] == "1")
+		if(isturf(from) && direct && !throwing && SHUTTLE_GRIDS_ENABLED)
 			var/list/stride = flight_drift_stride(body = src, departure = from, direction = direct, tiles_per_second = (1 SECOND) / delay)
 			if(length(stride))
 				stride_dir = stride[1]
@@ -377,7 +372,7 @@ default behaviour is:
 				delay = max(world.tick_lag, stride[2])
 		after(src, delay, PROC_REF(handle_inertial_drift), with = list(loc, stride_dir, delay), key = "space_drift")
 
-/mob/living/proc/handle_inertial_drift(locthen, stride_dir, delay)
+/mob/living/proc/handle_inertial_drift(locthen, stride_dir, delay as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!anchored && !src?.pulled_by_mob() && loc == locthen && !throwing)
@@ -404,7 +399,7 @@ default behaviour is:
 				set_dir(facing)
 
 /// The step's sound, played by the footstep capability (code/content/behaviours/footstep.dm) when the mob has it, type-declared or granted: a direct call, no moved notice per step.
-/mob/living/proc/handle_footstep(turf/T)
+/mob/living/proc/handle_footstep(turf/T) as null
 	var/datum/capability/footstep/F = cap_of(src, CAP_FOOTSTEP)
 	if(F)
 		F.footstep_moved(src)

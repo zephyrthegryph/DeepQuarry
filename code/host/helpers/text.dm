@@ -8,23 +8,23 @@
  *			Misc
  */
 
-GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z"))
+GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z")) //: list(text)
 
 /*
  * SQL sanitization
  */
 
 // Run all strings to be used in an SQL query through this proc first to properly escape out injection attempts.
-/proc/format_table_name(table as text)
+/proc/format_table_name(table as text) as text
 	return table // We don't implement tableprefix
 
 /*
  * Text sanitization
  */
 //Simply removes < and > and limits the length of the message
-/proc/strip_html_simple(t,limit=MAX_MESSAGE_LEN)
+/proc/strip_html_simple(t as text,limit=MAX_MESSAGE_LEN as num) as text
 	READS_FROM() // Pure text transformation: arguments, local variables and immutable character table only.
-	var/static/list/strip_chars = list("<",">")
+	var/static/list/strip_chars /*: list(text) */ = list("<",">")
 	t = copytext(t,1,limit)
 	for(var/char in strip_chars)
 		var/index = findtext(t, char)
@@ -35,11 +35,11 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 //Runs byond's sanitization proc along-side strip_html_simple
 //I believe strip_html_simple() is required to run first to prevent '<' from displaying as '&lt;' that html_encode() would cause
-/proc/adminscrub(t,limit=MAX_MESSAGE_LEN)
+/proc/adminscrub(t as text,limit=MAX_MESSAGE_LEN as num) as text
 	return copytext((html_encode(strip_html_simple(t))),1,limit)
 
 //Used for preprocessing entered text
-/proc/sanitize(input, max_length = MAX_MESSAGE_LEN, encode = 1, trim = 1, extra = 1)
+/proc/sanitize(input as num|text, max_length = MAX_MESSAGE_LEN as num, encode = 1 as num, trim = 1 as num, extra = 1 as num) as text
 	if(!input)
 		return
 
@@ -73,18 +73,18 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 //Best used for sanitize object names, window titles.
 //If you have a problem with sanitize() in chat, when quotes and >, < are displayed as html entites -
 //this is a problem of double-encode(when & becomes &amp;), use sanitize() with encode=0, but not the sanitizeSafe()!
-/proc/sanitizeSafe(input, max_length = MAX_MESSAGE_LEN, encode = 1, trim = 1, extra = 1)
+/proc/sanitizeSafe(input, max_length = MAX_MESSAGE_LEN as num, encode = 1 as num, trim = 1 as num, extra = 1 as num) as text
 	return sanitize(replace_characters(input, list(">"=" ","<"=" ", "\""="'")), max_length, encode, trim, extra)
 
 /// Names never carry a raw %: it would read as an act_message token (%U%, %T%) when the name is
 /// put into a message line (doc/rewrite/systems.md section 15). Every name path strips it.
-/proc/strip_name_tokens(text)
+/proc/strip_name_tokens(text as text) as text
 	if(!istext(text) || !findtext(text, "%"))
 		return text
 	return replacetext(text, "%", "")
 
 //Filters out undesirable characters from names
-/proc/sanitizeName(input, max_length = MAX_NAME_LEN, allow_numbers = 0)
+/proc/sanitizeName(input as text, max_length = MAX_NAME_LEN as num, allow_numbers = 0 as num) as text
 	READS_FROM() // a pure function of the text it is given
 	if(!input || length(input) > max_length)
 		return //Rejects the input if it is null or if it is longer then the max length allowed
@@ -157,7 +157,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
  * * Presence of the <, >, \ and / characters.
  * * Presence of ASCII special control characters (horizontal tab and new line not included).
  * */
-/proc/reject_bad_text(text, max_length = 512, ascii_only = TRUE)
+/proc/reject_bad_text(text as text, max_length = 512 as num, ascii_only = TRUE as num) as text
 	READS_FROM() // the text it is given, nothing else
 	if(ascii_only)
 		if(length(text) > max_length)
@@ -177,12 +177,12 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 
 //Old variant. Haven't dared to replace in some places.
-/proc/sanitize_old(t,list/repl_chars = list("\n"="#","\t"="#"))
+/proc/sanitize_old(t /*: text */,list/repl_chars /*: list(text) */ = list("\n"="#","\t"="#")) as text
 	return html_encode(replace_characters(t,repl_chars))
 
 
 //Removes a few problematic characters
-/proc/sanitize_simple(t,list/repl_chars = list("\n"="#","\t"="#"))
+/proc/sanitize_simple(t /*: text */,list/repl_chars /*: list(text = text) */ = list("\n"="#","\t"="#")) as text
 	for(var/char in repl_chars)
 		var/index = findtext(t, char)
 		while(index)
@@ -190,7 +190,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 			index = findtext(t, char, index + length(char))
 	return text_or_null(t) // the text it was given, with the characters replaced
 
-/proc/sanitize_filename(t)
+/proc/sanitize_filename(t as text) as text
 	return sanitize_simple(t, list("\n"="", "\t"="", "/"="", "\\"="", "?"="", "%"="", "*"="", ":"="", "|"="", "\""="", "<"="", ">"=""))
 
 /*
@@ -201,7 +201,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 //Returns the position of the substring or 0 if it was not found
 //Checks the end of a string for a specified substring.
 //Returns the position of the substring or 0 if it was not found
-/proc/dd_hassuffix(text, suffix)
+/proc/dd_hassuffix(text as text, suffix as text) as num
 	var/start = length(text) - length(suffix)
 	if(start)
 		return findtext(text, suffix, start, null)
@@ -212,13 +212,13 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 /*
  * Text modification
  */
-/proc/replace_characters(t,list/repl_chars)
+/proc/replace_characters(t as text,list/repl_chars /*: list(text = text) */) as text
 	for(var/char in repl_chars)
 		t = replacetext(t, char, repl_chars[char])
 	return t
 
 //Adds 'u' number of zeros ahead of the text 't'
-/proc/add_zero(t, u)
+/proc/add_zero(t as num|text, u as num) as num|text
 	while (length(t) < u)
 		t = "0[t]"
 	return t
@@ -226,7 +226,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 //Adds 'u' number of spaces ahead of the text 't'
 //Adds 'u' number of spaces behind the text 't'
 //Returns a string with reserved characters and spaces before the first letter removed
-/proc/trim_left(text)
+/proc/trim_left(text as text) as text
 	READS_FROM() // Pure text transformation: arguments, local variables and immutable character table only.
 	for (var/i = 1 to length(text))
 		if (text2ascii(text, i) > 32)
@@ -234,7 +234,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 	return ""
 
 //Returns a string with reserved characters and spaces after the last letter removed
-/proc/trim_right(text)
+/proc/trim_right(text as num|text) as text
 	READS_FROM() // Pure text transformation: arguments, local variables and immutable character table only.
 	for (var/i = length(text), i > 0, i--)
 		if (text2ascii(text, i) > 32)
@@ -242,21 +242,21 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 	return ""
 
 //Returns a string with reserved characters and spaces before the first word and after the last word removed.
-/proc/trim(text)
+/proc/trim(text as num|text) as text
 	READS_FROM() // Pure text transformation: arguments, local variables and immutable character table only.
 	return trim_left(trim_right(text))
 
 //Returns a string with the first element of the string capitalized.
-/proc/capitalize(t as text)
+/proc/capitalize(t as text) as text
 	return uppertext(copytext(t, 1, 2)) + copytext(t, 2)
 
 //Returns a unicode string with the first element of the string capitalized.
-/proc/capitalize_utf(t as text)
+/proc/capitalize_utf(t as text) as text
 	return uppertext(copytext_char(t, 1, 2)) + copytext_char(t, 2)
 
 //This proc strips html properly, remove < > and all text between
 //for complete text sanitizing should be used sanitize()
-/proc/strip_html_properly(input)
+/proc/strip_html_properly(input as num|text) as num|text
 	if(!input)
 		return
 	var/opentag = 1 //These store the position of < and > respectively.
@@ -282,7 +282,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 //This proc fills in all spaces with the "replace" var (* by default) with whatever
 //is in the other string at the same spot (assuming it is not a replace char).
 //This is used for fingerprints
-/proc/stringmerge(text,compare,replace = "*")
+/proc/stringmerge(text as text,compare as text,replace = "*" as text) as num|text
 	var/newtext = text
 	if(length(text) != length(compare))
 		return 0
@@ -302,7 +302,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 //This proc returns the number of chars of the string that is the character
 //This is used for detective work to determine fingerprint completion.
-/proc/stringpercent(text,character = "*")
+/proc/stringpercent(text as text,character = "*" as text) as num
 	if(!text || !character)
 		return 0
 	var/count = 0
@@ -314,7 +314,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 //Used in preferences' SetFlavorText and human's set_flavor verb
 //Previews a string of len or less length
-/proc/TextPreview(string,len=40)
+/proc/TextPreview(string as text,len=40 as num) as text
 	if(length(string) <= len)
 		if(!length(string))
 			return "\[...\]"
@@ -324,10 +324,10 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 		return "[copytext_preserve_html(string, 1, len - 3)]..."
 
 //alternative copytext() for encoded text, doesn't break html entities (&#34; and other)
-/proc/copytext_preserve_html(text, first, last)
+/proc/copytext_preserve_html(text as text, first as num, last as num) as text
 	return html_encode(copytext(html_decode(text), first, last))
 
-/proc/contains_az09(input)
+/proc/contains_az09(input as text) as num
 	for(var/i=1, i<=length(input), i++)
 		var/ascii_char = text2ascii(input,i)
 		switch(ascii_char)
@@ -347,10 +347,10 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
  * Strip out the special beyond characters for \proper and \improper
  * from text that will be sent to the browser.
  */
-/proc/strip_improper(text)
+/proc/strip_improper(text as text) as text
 	return replacetext(replacetext(text, "\proper", ""), "\improper", "")
 
-/proc/pencode2html(t)
+/proc/pencode2html(t as text) as text
 	t = replacetext(t, "\n", "<BR>")
 	t = replacetext(t, "\[center\]", "<center>")
 	t = replacetext(t, "\[/center\]", "</center>")
@@ -393,7 +393,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 //pencode translation to html for tags exclusive to digital files (currently email, nanoword, report editor fields,
 //modular scanner data and txt file printing) and prints from them
-/proc/digitalPencode2html(text)
+/proc/digitalPencode2html(text as text) as text
 	text = replacetext(text, "\[pre\]", "<pre>")
 	text = replacetext(text, "\[/pre\]", "</pre>")
 	text = replacetext(text, "\[fontred\]", "<font color=\"red\">") //</font> to pass html tag integrity unit test
@@ -405,7 +405,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 
 //Will kill most formatting; not recommended.
 // Random password generator
-/proc/GenerateKey()
+/proc/GenerateKey() as text
 	//Feel free to move to Helpers.
 	var/newKey
 	newKey += pick("the", "if", "of", "as", "in", "a", "you", "from", "to", "an", "too", "little", "snow", "dead", "drunk", "rosebud", "duck", "al", "le")
@@ -414,7 +414,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 	return newKey
 
 //Used for applying byonds text macros to strings that are loaded at runtime
-/proc/apply_text_macros(string)
+/proc/apply_text_macros(string as text) as text
 	var/next_backslash = findtext(string, "\\")
 	if(!next_backslash)
 		return string
@@ -485,7 +485,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
  * * allow_numbers - allows numbers and common special characters - used for silicon/other weird things names
  * * cap_after_symbols - words like Bob's will be capitalized to Bob'S by default. False is good for titles.
  */
-/proc/reject_bad_name(t_in, allow_numbers = FALSE, max_length = MAX_NAME_LEN, ascii_only = TRUE, strict = FALSE, cap_after_symbols = TRUE)
+/proc/reject_bad_name(t_in as text, allow_numbers = FALSE as num, max_length = MAX_NAME_LEN as num, ascii_only = TRUE as num, strict = FALSE as num, cap_after_symbols = TRUE as num) as text
 	if(!t_in)
 		return //Rejects the input if it is null
 
@@ -580,22 +580,22 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 #undef LETTERS_DETECTED
 
 //Adds 'char' ahead of 'text' until there are 'count' characters total
-/proc/add_leading(text, count, char = " ")
+/proc/add_leading(text as text, count as num, char = " " as text) as text
 	text = "[text]"
 	var/charcount = count - length_char(text)
 	var/list/chars_to_add[max(charcount + 1, 0)]
 	return jointext(chars_to_add, char) + text
 
 //Adds 'char' behind 'text' until there are 'count' characters total
-/proc/add_trailing(text, count, char = " ")
+/proc/add_trailing(text as text, count as num, char = " " as text) as text
 	text = "[text]"
 	var/charcount = count - length_char(text)
 	var/list/chars_to_add[max(charcount + 1, 0)]
 	return text + jointext(chars_to_add, char)
 
 //Readds quotes and apostrophes to HTML-encoded strings
-/proc/readd_quotes(t)
-	var/list/repl_chars = list("&#34;" = "\"","&#39;" = "'")
+/proc/readd_quotes(t as text) as text
+	var/list/repl_chars /*: list(text = text) */ = list("&#34;" = "\"","&#39;" = "'")
 	for(var/char in repl_chars)
 		var/index = findtext(t, char)
 		while(index)
@@ -604,7 +604,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 	return text_or_null(t) // the text it was given, with its quotes put back
 
 // Rips out paper HTML but tries to keep it semi-readable.
-/proc/paper_html_to_plaintext(paper_text)
+/proc/paper_html_to_plaintext(paper_text as text) as text
 	paper_text = replacetext(paper_text, "<hr>", "-----")
 	paper_text = replacetext(paper_text, "<li>", "- ") // This makes ordered lists turn into unordered but fixing that is too much effort.
 	paper_text = replacetext(paper_text, "</li>", "\n")
@@ -613,25 +613,34 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 	paper_text = strip_html_properly(paper_text) // Get rid of everything else entirely.
 	return paper_text
 
+/// Decode a text-keyed record supplied by a file, snapshot, or native API.
+/// Match json_decode's error policy so callers can catch an invalid shape in
+/// the same way as malformed JSON. An empty DM table encodes as [].
+/proc/decode_json_record(data as text) /*returns: list(text = json)*/
+	var/decoded /*: json */ = json_decode(data)
+	if(islist(decoded) && (!length(decoded) || copytext(trim_left(data), 1, 2) == "{"))
+		return decoded
+	CRASH("Expected a JSON object")
+
 //json decode that will return null on parse error instead of runtiming.
-/proc/safe_json_decode(data)
+/proc/safe_json_decode(data as text) /*returns: json*/
 	try
 		return json_decode(data)
 	catch // ALLOW(silent_catch): malformed input is the expected failure; the caller handles null
 		return null
 
 /// Removes all non-alphanumerics from the text, keep in mind this can lead to id conflicts
-/proc/sanitize_css_class_name(name)
+/proc/sanitize_css_class_name(name as text) as text
 	var/static/regex/regex = new(@"[^a-zA-Z0-9]","g")
 	return replacetext(name, regex, "")
 
 /// Returns TRUE if the input_text ends with the ending
-/proc/endswith(input_text, ending)
+/proc/endswith(input_text as text, ending /*: text */) as num
 	var/input_length = LAZYLEN(ending)
 	return !!findtext(input_text, ending, -input_length)
 
 /// Returns TRUE if the input_text starts with any of the beginnings
-/proc/starts_with_any(input_text, list/beginnings)
+/proc/starts_with_any(input_text as text, list/beginnings /*: list(text) */) as num
 	for(var/beginning in beginnings)
 		if(!!findtext(input_text, beginning, 1, LAZYLEN(beginning)+1))
 			return TRUE
@@ -641,7 +650,7 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 //it may appear this can be optimised, but it really can't. findtext() is so much faster than anything you can do in byondcode.
 //stupid byond :(
 /// Converts a semver string into a list of numbers
-/proc/semver_to_list(semver_string)
+/proc/semver_to_list(semver_string /*: text */) as /list /*returns: list(num)*/
 	var/static/regex/semver_regex = regex(@"(\d+)\.(\d+)\.(\d+)", "")
 	if(!semver_regex.Find(semver_string))
 		return null
@@ -652,11 +661,16 @@ GLOBAL_LIST_INIT(alphabet_upper, list("A","B","C","D","E","F","G","H","I","J","K
 		text2num(semver_regex.group[3]),
 	)
 
-/proc/text_or_null(value)
+/// `value` as a number, or null when it is none. For a value whose contract is a number (a toggle, a numeric preference's): the same
+/// number comes back, and the result is plainly a number.
+/proc/num_or_null(value /*: json|path|/datum|/client|/file */) as num|null
+	return isnull(value) ? null : value * 1
+
+/proc/text_or_null(value /*: json|path|/datum|/client|/file|/icon|/proc */) as text
 	return isnull(value) ? null : "[value]"
 
 /// Whether two tokens are the same text. The length is public (every token has one), and the characters are compared without stopping at the first difference.
-/proc/token_matches(supplied, expected)
+/proc/token_matches(supplied as text, expected as text) as num
 	if(!istext(supplied) || !istext(expected) || !length(expected) || length(supplied) != length(expected))
 		return FALSE
 	var/difference = 0

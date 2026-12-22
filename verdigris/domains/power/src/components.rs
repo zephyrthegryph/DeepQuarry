@@ -47,6 +47,7 @@ pub mod setting {
 /// never live-edited ([`crate::kind::Cables::connects`]) --
 /// [`vg_core::network::NetworkKind::Node`] data, not a component.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Cable {
     pub d1: u8,
     pub d2: u8,
@@ -63,6 +64,7 @@ pub struct Cable {
 /// region's supply, consumed and reset to zero by
 /// [`crate::laws::ProducerCredit`] the tick after DM sets it.
 #[vg::component(domain = power, kind = 2, dm = "/obj/machinery/power", owner = main)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Producer {
     #[vg(config, unit = "W", range = 0.0..=1000000.0, default = 0.0, on_invalid = clamp)]
     pub supply: f64,
@@ -76,6 +78,7 @@ pub struct Producer {
 /// `policy_*_allow` arrays are [`ChannelSetting`], packed. Bound to its own
 /// [`crate::kind::Cables`] node (an APC's area terminal is itself).
 #[vg::component(domain = power, kind = 3, dm = "/obj/machinery/power/apc", owner = main)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Apc {
     #[vg(config, default = true)]
     pub active: bool,
@@ -159,6 +162,7 @@ pub enum ApcEvent {
 /// its terminals are). `charge`/`capacity`/`rate` are
 /// `vg_core::rate::RateStore`'s fields, flattened.
 #[vg::component(domain = power, kind = 4, dm = "/obj/machinery/power/smes", owner = main)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Smes {
     #[vg(config, default = false)]
     pub input_enabled: bool,
@@ -184,6 +188,26 @@ pub struct Smes {
     pub input_used: f64,
     #[vg(state, unit = "W", default = 0.0)]
     pub input_available: f64,
+    /// Last visible sample. Zero means that DM has not received an initial reading.
+    #[vg(state, default = 0)]
+    pub reported_lamps: u32,
+    #[vg(state, unit = "W", default = 0.0)]
+    pub reported_output: f64,
+    #[vg(state, unit = "W", default = 0.0)]
+    pub reported_available: f64,
+}
+
+#[vg::events(Smes)]
+pub enum SmesEvent {
+    Report {
+        input_lamp: u8,
+        output_lamp: u8,
+        display: u8,
+        #[vg(unit = "W")]
+        delivered: f64,
+        #[vg(unit = "W")]
+        available: f64,
+    },
 }
 
 /// A SMES's input terminal: its own [`crate::kind::Cables`] node, on its
@@ -194,6 +218,7 @@ pub struct Smes {
 /// component of its own -- `Smes` binds its own [`crate::kind::Cables`]
 /// node directly, exactly as `Apc` does.
 #[vg::component(domain = power, kind = 5, dm = "/obj/machinery/power/terminal/smes_input", owner = main, links = [unit])]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SmesInputTerminal {
     #[vg(config, default = 0)]
     pub unit: u32,

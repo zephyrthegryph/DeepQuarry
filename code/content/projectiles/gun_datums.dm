@@ -34,7 +34,7 @@
 		rel_set(src, nameof(gun_ref), gun)
 
 /// Returns the currently active /datum/firemode, or null if no firemodes set.
-/datum/gun_firemode_selector/proc/current_mode()
+/datum/gun_firemode_selector/proc/current_mode() /*returns: /datum/firemode|list(text = num|path|text|null)*/
 	var/obj/item/gun/gun = gun_ref
 	if(!gun || !length(gun.firemodes))
 		return null
@@ -42,7 +42,7 @@
 
 /// Advance to the next mode (wrapping).  Applies the mode to the gun and
 /// notifies user.  Returns the new mode or null if no change.
-/datum/gun_firemode_selector/proc/cycle(mob/user)
+/datum/gun_firemode_selector/proc/cycle(mob/user) as /datum/firemode
 	var/obj/item/gun/gun = gun_ref
 	if(!gun || length(gun.firemodes) <= 1)
 		return null
@@ -57,7 +57,7 @@
 	return new_mode
 
 /// Description string for examine().
-/datum/gun_firemode_selector/proc/describe()
+/datum/gun_firemode_selector/proc/describe() as text
 	var/datum/firemode/mode = current_mode()
 	if(!mode)
 		return null

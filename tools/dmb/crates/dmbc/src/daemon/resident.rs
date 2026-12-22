@@ -269,13 +269,44 @@ fn superseded_peers(records: &[Record], own_exe: &Path, current: &str, own_pid: 
         .collect()
 }
 
+fn development_peers(records: &[Record], pid: u32, now: u64) -> Vec<u32> {
+    let Some(me) = records.iter().find(|r| r.pid == pid) else { return vec![] };
+    let dev = |r: &Record| r.namespace.as_deref().is_some_and(|n| n.starts_with("dev-"));
+    if !dev(me) { return vec![] }
+    records.iter().filter(|r| dev(r) && r.started_ms < me.started_ms && r.namespace != me.namespace
+        && same_exe(&r.exe, &me.exe) && !r.busy && !r.retiring
+        && now.saturating_sub(r.beat_ms) < BEAT_FRESH.as_millis() as u64
+        && now.saturating_sub(r.active_ms) >= SUPERSEDED_IDLE.as_millis() as u64)
+        .map(|r| r.pid).collect()
+}
+
+#[test]
+fn development_only_drains_older_idle_builds_at_the_same_path() {
+    let now = SUPERSEDED_IDLE.as_millis() as u64 + 10000;
+    let mut rows: Vec<_> = (1..=6).map(|pid| Record {
+        pid, exe: "dev/dmbc".into(), namespace: Some(format!("dev-{pid}")),
+        started_ms: pid.into(), active_ms: 10, beat_ms: now, busy: false, retiring: false,
+    }).collect();
+    rows[1].busy = true;
+    rows[2].exe = "other/dmbc".into();
+    rows[3].active_ms = now;
+    assert_eq!(development_peers(&rows, 5, now), vec![1]);
+}
+
 /// Ask every idle superseded peer to retire (see `superseded_peers`). Returns the pids asked.
 pub(super) fn retire_superseded_peers() -> Vec<u32> {
     let Ok(own) = std::env::current_exe() else { return Vec::new() };
-    let Some((bin, _)) = published_parts(&own) else { return Vec::new() };
-    let Some(current) = fs::read_to_string(bin.join("current")).ok().map(|text| text.trim().to_owned()) else { return Vec::new() };
     let dir = state_dir();
-    let pids = superseded_peers(&read_records(&dir), &own, &current, std::process::id(), now_ms());
+    let records = read_records(&dir);
+    let now = now_ms();
+    let pids = if let Some((bin, _)) = published_parts(&own) {
+        let Some(current) = fs::read_to_string(bin.join("current")).ok().map(|text| text.trim().to_owned()) else { return Vec::new() };
+        superseded_peers(&records, &own, &current, std::process::id(), now)
+    } else {
+        // Development builds replace the executable in place. Only a newer
+        // generation in the same checkout may drain an idle predecessor.
+        development_peers(&records, std::process::id(), now)
+    };
     let mut asked = Vec::new();
     for pid in pids {
         let flag = retire_flag(&dir, pid);

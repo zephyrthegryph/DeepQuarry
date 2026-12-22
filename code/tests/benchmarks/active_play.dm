@@ -15,11 +15,36 @@
 	if(length(floors) < 50)
 		fail("too few open station floors ([length(floors)])")
 	var/list/mob/living/carbon/human/crew = list()
+	// Measure each synchronous call before CHECK_TICK can yield. A VM slice
+	// can contain more than one call and includes the surrounding harness.
+	var/build_ms = 0
+	var/mind_ms = 0
+	var/build_peak = 0
+	var/cleanup_ms = 0
+	var/cleanup_peak = 0
+	var/cleaned = 0
+	if(profiling)
+		world.Profile(PROFILE_CLEAR)
+		SSprofiler.StartProfiling()
 	for(var/i in 1 to param("walkers", 20))
-		var/mob/living/carbon/human/H = new(pick(floors))
+		var/turf/start = pick(floors)
+		var/before_body = TICK_USAGE_REAL
+		var/mob/living/carbon/human/H = new(start)
+		var/before_mind = TICK_USAGE_REAL
 		H.mind_initialize()
+		var/after_mind = TICK_USAGE_REAL
+		build_ms += TICK_DELTA_TO_MS(before_mind - before_body)
+		mind_ms += TICK_DELTA_TO_MS(after_mind - before_mind)
+		build_peak = max(build_peak, TICK_DELTA_TO_MS(after_mind - before_body))
 		crew += H
 		CHECK_TICK
+	if(profiling)
+		SSprofiler.StopProfiling()
+		SSprofiler.DumpFile(allow_yield = FALSE)
+	if(length(crew))
+		metric("ap_body_ms", build_ms / length(crew), "ms")
+		metric("ap_mind_ms", mind_ms / length(crew), "ms")
+		metric("ap_crew_creation_peak_ms", build_peak, "ms")
 	wait_seconds(5)
 	// Which global indexes name the turf and area hops: each one sends every nested content of a mover down own_field_changed()'s full path.
 	var/list/hop_flags = list()
@@ -390,9 +415,9 @@
 		var/list/entry = GLOB.op_menu_cache[cache_key]
 		for(var/id in entry[3])
 			var/list/record = entry[3][id]
-			if(length(record) >= 3)
-				dep_kinds["key [record[3]]"]++
-			else
+			for(var/watched_key in record[3])
+				dep_kinds["key [watched_key]"]++
+			if(!isnull(record[2]))
 				var/datum/D = handle_get(record[1])
 				dep_kinds["entity [D?.type]"]++
 		if(length(entry) >= 6 && entry[6])
@@ -461,18 +486,34 @@
 	wait_seconds(param("breach_seconds", 20))
 	end_window("ap_breach")
 
+	if(profiling)
+		world.Profile(PROFILE_CLEAR)
+		SSprofiler.StartProfiling()
 	for(var/mob/living/carbon/human/H as anything in crew)
+		var/before_cleanup = TICK_USAGE_REAL
 		qdel(H)
+		var/elapsed_cleanup = TICK_DELTA_TO_MS(TICK_USAGE_REAL - before_cleanup)
+		cleanup_ms += elapsed_cleanup
+		cleanup_peak = max(cleanup_peak, elapsed_cleanup)
+		cleaned++
 		CHECK_TICK
+	if(profiling)
+		SSprofiler.StopProfiling()
+		SSprofiler.DumpFile(allow_yield = FALSE)
 
-/proc/active_play_station_floors()
+	count_metric("ap_crew_cleaned", cleaned, "humans", "none")
+	if(cleaned)
+		metric("ap_teardown_ms", cleanup_ms / cleaned, "ms")
+		metric("ap_teardown_peak_ms", cleanup_peak, "ms")
+
+/proc/active_play_station_floors() as /list
 	. = list()
 	for(var/turf/simulated/floor/F in world)
 		if(isStationLevel(F.z) && active_play_walkable(F))
 			. += F
 		CHECK_TICK
 
-/proc/active_play_walkable(turf/T)
+/proc/active_play_walkable(turf/T) as num
 	if(!istype(T, /turf/simulated/floor) || T.density)
 		return FALSE
 	for(var/atom/movable/A as anything in T)
@@ -481,7 +522,7 @@
 	return TRUE
 
 /// Station floors with space next to them, `count` of them, spread over the list.
-/proc/active_play_breach_sites(list/turf/floors, count)
+/proc/active_play_breach_sites(list/turf/floors, count as num) as /list
 	. = list()
 	for(var/turf/simulated/floor/F as anything in shuffle(floors.Copy()))
 		for(var/dir in GLOB.cardinal)
@@ -492,7 +533,7 @@
 			return
 
 /// The resolver's work counters now (resolve.dm): candidates made, reach gates, when() tests, requirement checks, full and compiled resolutions.
-/proc/active_play_op_counts()
+/proc/active_play_op_counts() as /list
 	return list(
 		"cands" = GLOB.op_count_cands,
 		"reach" = GLOB.op_count_reach,
@@ -502,14 +543,14 @@
 	)
 
 /// The resolver's work since `before`, per input (`per` inputs), as count metrics under `prefix`.
-/datum/benchmark/proc/active_play_op_count_metrics(prefix, list/before, per)
+/datum/benchmark/proc/active_play_op_count_metrics(prefix as text, list/before, per as num) as null
 	var/list/now = active_play_op_counts()
 	for(var/name in now)
 		count_metric("[prefix]_op_[name]_per", per ? (now[name] - before[name]) / per : 0, name)
 
 /// The class a pass-1 cache per class would key a pair on: the three types, their running grants by definition key, the stance and the
 /// relation (carried, the distance up to 7 tiles or far, on a turf or in what kind of container).
-/proc/active_play_menu_class(mob/actor, atom/target, obj/held)
+/proc/active_play_menu_class(mob/actor, atom/target, obj/held) as text
 	var/relation = "far"
 	var/turf/here = get_turf(actor)
 	var/turf/there = get_turf(target)
@@ -517,7 +558,7 @@
 		relation = "[get_dist(here, there)]|[isturf(target.loc) ? "turf" : "[target.loc?.type]"]"
 	return "[actor.type]|[target.type]|[held?.type]|[relation]|[actor.op_input_stance()]|[active_play_grant_keys(actor)]|[active_play_grant_keys(target)]|[active_play_grant_keys(held)]"
 
-/proc/active_play_grant_keys(datum/D)
+/proc/active_play_grant_keys(datum/D) as text
 	var/list/keys = list()
 	for(var/datum/activation/A as anything in D?.rx?.activations)
 		if(!A.dead && A.runs)
@@ -526,7 +567,7 @@
 
 /// The crew have no clients, so each Life step puts them to sleep as SSD (life_status_update_status()); a player's client keeps them awake.
 /// Woken before each round of item use, so a use in hand is a conscious one (asleep, it does nothing and times nothing real).
-/proc/active_play_wake(list/crew)
+/proc/active_play_wake(list/crew /*: list(/mob/living/carbon/human) */) as null
 	for(var/mob/living/carbon/human/H as anything in crew)
 		H.status_set(STAT_SLEEPING, 0)
 		H.set_stat(CONSCIOUS)

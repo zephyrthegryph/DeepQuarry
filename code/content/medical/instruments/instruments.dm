@@ -28,11 +28,11 @@ CAPABILITIES(/obj/item/thermometer_medical)
 		begins(MSG(thermometer_medical/taking)), wait(3 SECONDS), then(PROC_REF(read_temperature)))
 
 /// Requirement: the patient is a human.
-/obj/item/thermometer_medical/proc/target_is_human(datum/act/op/A)
+/obj/item/thermometer_medical/proc/target_is_human(datum/act/op/A) /*returns: path*/
 	return (ishuman(A.target)) ? null : MSG(thermometer_medical/not_human)
 
-/obj/item/thermometer_medical/proc/read_temperature(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/thermometer_medical/proc/read_temperature(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/c = H.get_temperature_reading_c()
 	to_chat(user, span_notice("Reading: <b>[c]°C</b>."))
@@ -56,11 +56,11 @@ CAPABILITIES(/obj/item/bp_cuff)
 		begins(MSG(bp_cuff/wrapping)), wait(12 SECONDS), then(PROC_REF(read_pressure)))
 
 /// Requirement: the patient is a human.
-/obj/item/bp_cuff/proc/target_is_human(datum/act/op/A)
+/obj/item/bp_cuff/proc/target_is_human(datum/act/op/A) /*returns: path*/
 	return (ishuman(A.target)) ? null : MSG(bp_cuff/not_human)
 
-/obj/item/bp_cuff/proc/read_pressure(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/bp_cuff/proc/read_pressure(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/list/bp = H.get_bp_reading()
 	if(!bp)
@@ -86,15 +86,15 @@ CAPABILITIES(/obj/item/pulse_oximeter)
 		begins(MSG(pulse_oximeter/clipping)), wait(4 SECONDS), then(PROC_REF(read_oximetry)))
 
 /// Requirement: the patient is a human.
-/obj/item/pulse_oximeter/proc/target_is_human(datum/act/op/A)
+/obj/item/pulse_oximeter/proc/target_is_human(datum/act/op/A) /*returns: path*/
 	return (ishuman(A.target)) ? null : MSG(pulse_oximeter/not_human)
 
-/obj/item/pulse_oximeter/proc/read_oximetry(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/pulse_oximeter/proc/read_oximetry(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/sat = H.get_o2_sat_reading()
 	var/bpm = H.get_pulse_reading_bpm()
-	if(!bpm)
-		to_chat(user, span_warning("No signal — the device can't find a pulse."))
+	if(!bpm || isnull(sat))
+		to_chat(user, span_warning("No reliable oximetry signal."))
 		return
 	to_chat(user, span_notice("Reading: <b>SpO₂ [sat]%</b>, pulse <b>~[bpm] bpm</b>."))

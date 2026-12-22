@@ -16,14 +16,14 @@
 	//and a different name
 
 	//TODO: make this generic so it's easier for other stuff to use. ideally there's a magical thing that just has all the various greebles set up so u can pick and choose which ones are rendered traditionally
-	var/static/list/tail_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = -2,DATA_SCALE = 1.6, DATA_ROTATION = 45)
-	var/static/list/taur_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = 2, DATA_SCALE = 1.1, DATA_ROTATION = 45)
-	var/static/list/wing_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = -2,DATA_SCALE = 1,   DATA_ROTATION = 45)
-	var/static/list/ear_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 1, DATA_SCALE = 1.5,   DATA_ROTATION = 45)
-	var/static/list/hat_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 3, DATA_SCALE = 1,   DATA_ROTATION = 45)
+	var/static/list/tail_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = -2,DATA_SCALE = 1.6, DATA_ROTATION = 45) //: list(text = num)
+	var/static/list/taur_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = 2, DATA_SCALE = 1.1, DATA_ROTATION = 45) //: list(text = num)
+	var/static/list/wing_data = list( DATA_X_OFFSET = 2, DATA_Y_OFFSET = -2,DATA_SCALE = 1,   DATA_ROTATION = 45) //: list(text = num)
+	var/static/list/ear_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 1, DATA_SCALE = 1.5,   DATA_ROTATION = 45) //: list(text = num)
+	var/static/list/hat_data =  list( DATA_X_OFFSET = 0, DATA_Y_OFFSET = 3, DATA_SCALE = 1,   DATA_ROTATION = 45) //: list(text = num)
 	var/outline_size = 1 as num
 
-	var/static/list/discarded_layer_indicies = list(
+	var/static/list/discarded_layer_indicies = list( //: list(num)
 		VORE_BELLY_LAYER, //not even gonna try with this lmfao
 		TAIL_LOWER_LAYER,
 		TAIL_UPPER_LAYER,
@@ -67,20 +67,20 @@ CAPABILITIES(/obj/item/remote_scene_tool/voodoo_doll)
 	op("voodoo_doll_verb_toggle_fun", menu(button = "Disable Special Rendering"), label("Disable Special Rendering"), needs(carried()), then(PROC_REF(voodoo_doll_verb_toggle_fun)))
 
 /// Old Disable Special Rendering verb: Disables the displacement-based rendering on the doll, leaving it as just a doll at all times.
-/obj/item/remote_scene_tool/voodoo_doll/proc/voodoo_doll_verb_toggle_fun(datum/act/op/A)
+/obj/item/remote_scene_tool/voodoo_doll/proc/voodoo_doll_verb_toggle_fun(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_no_fun_mode(!no_fun_mode)
 	to_chat(user,span_notice("you turn the dial on the back of \the [src], and turn the advanced projection matrix [no_fun_mode ? "off" : "on"]"))
 
-/obj/item/remote_scene_tool/voodoo_doll/Move(atom/newloc, direct, movetime)
+/obj/item/remote_scene_tool/voodoo_doll/Move(atom/newloc, direct as num, movetime as num)
 	. = ..()
 	set_dir(SOUTH) //we need to do this
 
-/obj/item/remote_scene_tool/voodoo_doll/proc/get_outline_color(r,g,b,a, offset = 30)
+/obj/item/remote_scene_tool/voodoo_doll/proc/get_outline_color(r /*: num */,g /*: num */,b /*: num */,a as num, offset = 30 as num) as text
 	var/new_rgba = rgb(r-offset,g-offset,b-offset,a)
 	return new_rgba
 
-/obj/item/remote_scene_tool/voodoo_doll/proc/generate_layer_matrix(list/data)
+/obj/item/remote_scene_tool/voodoo_doll/proc/generate_layer_matrix(list/data /*: list(text = num) */) as /matrix
 	var/matrix/output = matrix()
 	output.Translate(data[DATA_X_OFFSET], data[DATA_Y_OFFSET])
 	output.Turn(data[DATA_ROTATION])
@@ -88,20 +88,20 @@ CAPABILITIES(/obj/item/remote_scene_tool/voodoo_doll)
 	return output
 
 /// The outline colour of the wearer's tail: a grey, or a darker version of the tail's colouration.
-/obj/item/remote_scene_tool/voodoo_doll/proc/tail_outline_color(mob/living/carbon/human/buddy)
+/obj/item/remote_scene_tool/voodoo_doll/proc/tail_outline_color(mob/living/carbon/human/buddy) as text
 	if(buddy.tail_style?.do_colouration)
-		var/list/tail_rgb = hex2rgb(buddy.looks.tail_color)
+		var/list/tail_rgb /*: list(num) */ = hex2rgb(buddy.looks.tail_color)
 		return get_outline_color(tail_rgb[1], tail_rgb[2], tail_rgb[3], buddy.looks.tail_alpha)
 	return rgb(50,50,50)
 
 /// The outline colour of the wearer's wings, the same way.
-/obj/item/remote_scene_tool/voodoo_doll/proc/wing_outline_color(mob/living/carbon/human/buddy)
+/obj/item/remote_scene_tool/voodoo_doll/proc/wing_outline_color(mob/living/carbon/human/buddy) as text
 	if(buddy.wing_style?.do_colouration)
-		var/list/wing_rgb = hex2rgb(buddy.looks.wing_color)
+		var/list/wing_rgb /*: list(num) */ = hex2rgb(buddy.looks.wing_color)
 		return get_outline_color(wing_rgb[1], wing_rgb[2], wing_rgb[3], buddy.looks.wing_alpha)
 	return rgb(50,50,50)
 
-/obj/item/remote_scene_tool/voodoo_doll/proc/generate_layer_image(image/input, matrix/newtransform, outline_width = 0, outline_color = rgb(50,50,50), mask_inverse = FALSE)
+/obj/item/remote_scene_tool/voodoo_doll/proc/generate_layer_image(image/input, matrix/newtransform, outline_width = 0 as num, outline_color = rgb(50,50,50) as text, mask_inverse = FALSE as num) as /image
 	if(input == null)
 		return null
 	input = image(input, dir = SOUTH) // the wearer's layers are shared images: the doll turns and outlines its own copy (a dir set after the copy is lost on an overlay)

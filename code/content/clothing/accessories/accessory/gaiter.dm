@@ -10,7 +10,7 @@
 	special_handling = TRUE
 
 /// Old attackby: tuck a breath mask behind the gaiter. Always falls through, as the old ..() did.
-/obj/item/clothing/accessory/gaiter/proc/gaiter_tuck_mask_item(datum/act/op/A)
+/obj/item/clothing/accessory/gaiter/proc/gaiter_tuck_mask_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/clothing/mask/breath))
@@ -25,7 +25,7 @@
 	return OP_DECLINE
 
 /// Old click_alt: pull the tucked mask out. Falls through to the clothing alt-click (which ran first before).
-/obj/item/clothing/accessory/gaiter/proc/gaiter_remove_mask_alt(datum/act/op/A)
+/obj/item/clothing/accessory/gaiter/proc/gaiter_remove_mask_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(breath_masked && breathmask())
 		var/obj/item/clothing/mask/breath/pulled = rel_take(src, nameof(breathmask))
@@ -37,7 +37,7 @@
 	return OP_DECLINE
 
 /// Old attack_self: pull the gaiter up or down.
-/obj/item/clothing/accessory/gaiter/proc/gaiter_adjust_self(datum/act/op/A)
+/obj/item/clothing/accessory/gaiter/proc/gaiter_adjust_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/gaiterstring = "You pull [src] "
 	if(src.icon_state == initial(icon_state))

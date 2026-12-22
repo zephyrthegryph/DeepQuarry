@@ -21,15 +21,15 @@ CAPABILITIES(/obj/item/deadringer)
 	every(2 SECONDS, then(PROC_REF(deadringer_step)), when = any_of(nameof(activated), nameof(timer)))
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
-/obj/item/deadringer/proc/ringer_busy()
+/obj/item/deadringer/proc/ringer_busy() as num
 	return activated || timer
 
 // an invisible wearer is revealed.
-/obj/item/deadringer/on_destroy(force) //just in case some smartass tries to stay invisible by destroying the watch
+/obj/item/deadringer/on_destroy(force as num) //just in case some smartass tries to stay invisible by destroying the watch
 	reveal()
 	..()
 
-/obj/item/deadringer/dropped(mob/user, equipping, slot)
+/obj/item/deadringer/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..() //Don't break cloak if we're being put in a pocket.
 	..()
@@ -38,14 +38,14 @@ CAPABILITIES(/obj/item/deadringer)
 		rel_clear(src, nameof(watchowner))
 
 /// Requirement: TRUE, or why the ringer can't be used.
-/obj/item/deadringer/proc/can_use_ringer(mob/user, atom/target, obj/item/held)
+/obj/item/deadringer/proc/can_use_ringer(mob/user, atom/target, obj/item/held) as num|text
 	if(!ishuman(loc))
 		return "you have no clue what to do with this thing"
 	return TRUE
 
 /// Old attack_self.
 
-/obj/item/deadringer/proc/interaction_self(datum/act/op/A)
+/obj/item/deadringer/proc/interaction_self(datum/act/op/A) as num
 	var/refusal = can_use_ringer(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/deadringer)
 		return TRUE
 	return TRUE
 
-/obj/item/deadringer/proc/deathprevent()
+/obj/item/deadringer/proc/deathprevent() as null
 	for(var/mob/living/simple_mob/D in oviewers(7, src))
 		if(!(D.ai_brain != null))
 			continue
@@ -77,13 +77,13 @@ CAPABILITIES(/obj/item/deadringer)
 	makeacorpse(watchowner())
 	return
 
-/obj/item/deadringer/proc/reveal()
+/obj/item/deadringer/proc/reveal() as null
 	if(watchowner())
 		watchowner().set_alpha(255)
 		play_sfx(src, SFX_EFFECTS_UNCLOAK)
 	return
 
-/obj/item/deadringer/proc/makeacorpse(mob/living/carbon/human/H)
+/obj/item/deadringer/proc/makeacorpse(mob/living/carbon/human/H) as null
 	if(HAS_SYNTHETIC_BIOLOGY(H))
 		return
 	rel_set(src, nameof(corpse), new /mob/living/carbon/human(H.loc))
@@ -161,12 +161,12 @@ CAPABILITIES(/obj/item/deadringer)
 	corpse().injure(INJURY_BURN, H.injury_load(INJURY_CATEGORY_THERMAL), null, null, 0, null, INJURE_SILENT)
 	corpse().injure(INJURY_BLUNT, H.injury_load(INJURY_CATEGORY_PHYSICAL), null, null, 0, null, INJURE_SILENT)
 	corpse().UpdateAppearance()
-	var/list/corpse_organs = corpse().internal_organ_list()
+	var/list/corpse_organs /*: list(/obj/item/organ) */ = corpse().internal_organ_list()
 	QDEL_LIST(corpse_organs)
 
 // === merged from deadringer_fluff.dm during hard-fork de-suffix (verified no override-order change) ===
 /// Watches its holder while armed and counts its cooldown; idle, it sleeps.
-/obj/item/deadringer/proc/deadringer_step(datum/act/timer/A)
+/obj/item/deadringer/proc/deadringer_step(datum/act/timer/A) as null
 	if(activated)
 		if (ismob(src.loc))
 			var/mob/living/carbon/human/H = src.loc

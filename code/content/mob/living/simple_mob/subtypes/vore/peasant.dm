@@ -18,7 +18,7 @@
 
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/peasant)
@@ -60,7 +60,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/peasant)
 	B.set_selective_preference(DM_HOLD)
 	B.escape_stun = 5
 
-/mob/living/simple_mob/vore/peasant/proc/build_skins()
+/mob/living/simple_mob/vore/peasant/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"peasantfa",
 			"peasantfb",

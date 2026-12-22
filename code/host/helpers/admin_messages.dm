@@ -1,5 +1,5 @@
 //Sender is optional
-/proc/admin_chat_message(message = "Debug Message", color = "#FFFFFF", sender)
+/proc/admin_chat_message(message /*: text */ = "Debug Message", color /*: text */ = "#FFFFFF", sender /*: /datum|/client|text */) as null
 	if (!CONFIG_GET(string/chat_webhook_url) || !message)
 		return
 	var/query_string = "type=adminalert"
@@ -10,7 +10,7 @@
 		query_string += "&from=[url_encode(sender)]"
 	http_get_async("[CONFIG_GET(string/chat_webhook_url)]?[query_string]")
 
-/proc/admin_action_message(admin = "INVALID", user = "INVALID", action = "INVALID", reason = "INVALID", time = "INVALID")
+/proc/admin_action_message(admin = "INVALID" as text, user = "INVALID" as text, action = "INVALID" as text, reason = "INVALID" as text, time = "INVALID" as num|text) as null
 	if (!CONFIG_GET(string/chat_webhook_url) || !action)
 		return
 	var/query_string = "type=adminaction"

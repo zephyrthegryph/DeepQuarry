@@ -2,7 +2,7 @@
 	icon = 'icons/mob/pai_hud.dmi'
 	var/base_state as text|null
 
-/atom/movable/screen/pai/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/pai/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	. = ..()
 	if(!ispAI(user))
 		return
@@ -76,9 +76,9 @@
 
 /datum/hud
 	/// pAI / simple mob HUDs: every screen shown by the hud toggles (a roster; the screens are owned elsewhere).
-	var/list/hud_elements
+	var/list/hud_elements //: list(/atom/movable)
 	/// pAI / simple mob HUDs: screens the hud builds that sit in no other hud list (owned).
-	var/list/extra_screens
+	var/list/extra_screens //: list(/atom/movable)
 
 /mob/living/silicon/pai/create_mob_hud(datum/hud/HUD)
 	..()
@@ -384,7 +384,7 @@
 
 	hud_used?.healths?.icon_state = vitality_health_band(src)
 
-/mob/living/silicon/pai/toggle_hud_vis(full)
+/mob/living/silicon/pai/toggle_hud_vis(full as num)
 	if(!client)
 		return FALSE
 

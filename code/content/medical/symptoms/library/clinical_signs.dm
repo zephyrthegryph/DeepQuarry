@@ -2,57 +2,47 @@
 // neurotoxic envenomation). A basic analyzer reads these phrases as signs, a bystander sees the examine line.
 
 /datum/affliction_symptom/bone_crepitus
+	exam_local = TRUE
+	touch_line = "There is a grating sensation beneath your fingers."
 	name = "bone crepitus"
 	category = "Diagnosable"
 	clinical_description = "A grating sensation and abnormal movement at the break; the limb is guarded and tender over the fracture."
-	examine_line = "They are guarding an injured limb, holding it carefully still."
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 2
-	scanner_phrase = "bony crepitus and abnormal movement; suspected fracture"
-
-TYPE_TABLE(/datum/affliction_symptom/bone_crepitus, get_public_emotes, list("holds an injured limb still"))
+	scanner_phrase = "grating and abnormal mobility at the injury site"
 
 
 /datum/affliction_symptom/localised_inflammation
+	exam_local = TRUE
+	glance_band = "targeted"
+	touch_line = "The tissue is warm and swollen."
 	name = "localised inflammation"
 	category = "Observable"
 	clinical_description = "A hot, red, swollen and tender patch of skin over the infected tissue."
-	examine_line = "There is an angry, red, swollen patch on their skin."
+	examine_line = "localized redness and swelling"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	public_emote_chance = 2
-	scanner_phrase = "localised warmth, erythema and swelling; soft-tissue infection"
-
-TYPE_TABLE(/datum/affliction_symptom/localised_inflammation, get_public_emotes, list("rubs a hot, swollen patch of skin"))
+	scanner_phrase = "local warmth, redness and swelling"
 
 
 /datum/affliction_symptom/tainted_blood
+	scanner_senses = PRESENT_LAB
+	patient_line = "a metallic taste and a prickling sensation"
 	name = "tainted blood"
 	category = "Diagnosable"
-	clinical_description = "An unidentifiable contaminant in the blood and nervous system, with whispers and dread the patient cannot place."
+	clinical_description = "An unidentified blood contaminant associated with a metallic taste and prickling sensations."
 	audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_SCANNER
-	patient_message_chance = 5
-	scanner_phrase = "unidentified contaminant in the blood and nervous system"
-
-TYPE_TABLE(/datum/affliction_symptom/tainted_blood, get_patient_messages, list( \
-		"You hear whispers just out of reach.", \
-		"A creeping dread settles over you.", \
-		"Something is wrong in your blood.", \
-	))
+	scanner_phrase = "unidentified material in the blood sample"
 
 
 /datum/affliction_symptom/neurotoxic_tremor
+	tremor = TRUE
+	patient_line = "an involuntary hand tremor"
+	paired_zone = BP_R_HAND
+	exam_zone = BP_L_HAND
+	glance_band = "targeted"
+	touch_line = "A fine tremor runs through the hand."
 	name = "neurotoxic tremor"
 	category = "Observable"
 	clinical_description = "Fine tremor and burning hypersensitivity along the nerves from a neurotoxic sting."
-	examine_line = "A fine tremor runs through their hands."
+	examine_line = "hand tremor"
 	audiences = SYMPTOM_AUDIENCE_PATIENT | SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
-	patient_message_chance = 5
-	public_emote_chance = 2
-	scanner_phrase = "peripheral neurotoxic effect: tremor and hypersensitivity"
-
-TYPE_TABLE(/datum/affliction_symptom/neurotoxic_tremor, get_patient_messages, list( \
-		"Your skin burns where the venom spread.", \
-		"Your hands will not stop trembling.", \
-	))
-
-TYPE_TABLE(/datum/affliction_symptom/neurotoxic_tremor, get_public_emotes, list("trembles", "flinches at nothing"))
+	scanner_phrase = "fine repetitive hand movements"

@@ -21,10 +21,10 @@
 /datum/body_effect/enfeeble/strong
 	factors = alist(STAT_MELEE_DAMAGE = 0.5, STAT_INCOMING_ALL = 1.35, STAT_ENDURANCE_MULT = 0.5)
 
-/mob/proc/changeling_enfeebling_string()
+/mob/proc/changeling_enfeebling_string() as num
 	return changeling_enfeebling_string_stage()
 
-/mob/proc/changeling_enfeebling_string_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_enfeebling_string_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/T = changeling_sting(30, PROC_REF(changeling_enfeebling_string_target_answered), selected_target)
 	var/datum/changeling/comp = is_changeling(src)
@@ -43,7 +43,7 @@
 	feedback_add_details("changeling_powers","ES")
 	return 1
 
-/mob/proc/changeling_enfeebling_string_target_answered(datum/act/request/A)
+/mob/proc/changeling_enfeebling_string_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_enfeebling_string_stage(A.answer.value)

@@ -2,7 +2,7 @@
  * Donut Box
  */
 
-GLOBAL_LIST_INIT(random_weighted_donuts, list(
+GLOBAL_LIST_INIT(random_weighted_donuts, list( //: list(path = num)
 	/obj/item/reagent_containers/food/snacks/donut/plain = 5,
 	/obj/item/reagent_containers/food/snacks/donut/plain/jelly = 5,
 	/obj/item/reagent_containers/food/snacks/donut/pink = 4,
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/storage/box/donut)
 	initial_contents(PROC_REF(roll_donuts), when = not(nameof(empty)))
 
 /// Rolled contents (initial_contents()): six donuts of the weighted kinds.
-/obj/item/storage/box/donut/proc/roll_donuts(datum/roller/R)
+/obj/item/storage/box/donut/proc/roll_donuts(datum/roller/R) as /list /*returns: list(null|path)*/
 	. = list()
 	for(var/i in 1 to 6)
 		. += R.weighted(GLOB.random_weighted_donuts)
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/storage/box/donut)
 		look.overlay(ma)
 
 /// One overlay per donut inside, each three pixels along from the last.
-/obj/item/storage/box/donut/proc/donut_overlays()
+/obj/item/storage/box/donut/proc/donut_overlays() as /list /*returns: list(/mutable_appearance)*/
 	. = list()
 	var/x_offset = 0
 	for(var/obj/item/reagent_containers/food/snacks/donut/D in held_things())

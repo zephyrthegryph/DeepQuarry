@@ -59,7 +59,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	data["state_prefix"] = state_prefix
 	return data
 
-/obj/machinery/appliance/cooker/oven/proc/ui_act_toggle_door(datum/act/op/A)
+/obj/machinery/appliance/cooker/oven/proc/ui_act_toggle_door(datum/act/op/A) as num
 	var/mob/user = A.actor
 	try_toggle_door(user)
 	return TRUE
@@ -82,14 +82,14 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 		oven_loop?.stop(src)
 
 /// Old click_alt.
-/obj/machinery/appliance/cooker/oven/proc/oven_interaction_toggle_door(datum/act/op/A)
+/obj/machinery/appliance/cooker/oven/proc/oven_interaction_toggle_door(datum/act/op/A) as num
 	var/mob/user = A.actor
 	try_toggle_door(user)
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	return OP_OK
 
 /// The old alt-click consumed its cooldown even when this actor could not touch the door.
-/obj/machinery/appliance/cooker/oven/proc/oven_interaction_no_touch(datum/act/op/A)
+/obj/machinery/appliance/cooker/oven/proc/oven_interaction_no_touch(datum/act/op/A) as num
 	A.actor.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	return OP_OK
 
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 		return FALSE
 	return ..()
 
-/obj/machinery/appliance/cooker/oven/proc/try_toggle_door(mob/user)
+/obj/machinery/appliance/cooker/oven/proc/try_toggle_door(mob/user) as null
 	if(!user.IsAdvancedToolUser())
 		to_chat(user, span_notice("You lack the dexterity to do that."))
 		return
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 	play_sfx(src, SFX_MACHINES_HATCH_OPEN, volume = 20)
 	to_chat(user, span_notice("You [open? "open":"close"] the oven door"))
 
-/obj/machinery/appliance/cooker/oven/proc/manip(obj/item/I)
+/obj/machinery/appliance/cooker/oven/proc/manip(obj/item/I) as num
 	// check if someone's trying to manipulate the machine
 
 	if(I.has_tool_quality(TOOL_CROWBAR) || I.has_tool_quality(TOOL_SCREWDRIVER) || istype(I, /obj/item/storage/part_replacer))
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/oven)
 /obj/machinery/appliance/cooker/oven/cooker_conductance()
 	return open ? COOKER_CONDUCTANCE * 8 : COOKER_CONDUCTANCE
 
-/obj/machinery/appliance/cooker/oven/can_remove_items(mob/user, show_warning = TRUE)
+/obj/machinery/appliance/cooker/oven/can_remove_items(mob/user, show_warning = TRUE as num)
 	if(!open)
 		if(show_warning)
 			to_chat(user, span_warning("You can't take anything out while the door is closed!"))

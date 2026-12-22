@@ -22,19 +22,21 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 
 /obj/item/clothing/mask/synthfacemask/equipped()
 	..()
-	var/mob/living/carbon/human/H = loc
-	if(istype(H) && H.get_equipped_item(SLOT_ID_MASK) == src)
-		set_canremove(FALSE)
-		rel_set(src, nameof(maskmaster), H)
+	var/atom/container_atom = loc
+	if(istype(container_atom, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = container_atom
+		if(H.get_equipped_item(SLOT_ID_MASK) == src)
+			set_canremove(FALSE)
+			rel_set(src, nameof(maskmaster), H)
 
-/obj/item/clothing/mask/synthfacemask/dropped(mob/user, equipping, slot)
+/obj/item/clothing/mask/synthfacemask/dropped(mob/user, equipping as num, slot as text)
 	set_canremove(TRUE)
 	rel_clear(src, nameof(maskmaster))
 	..()
 
 
 
-/obj/item/clothing/mask/synthfacemask/proc/robotic_head(datum/act/op/A)
+/obj/item/clothing/mask/synthfacemask/proc/robotic_head(datum/act/op/A) as text
 	var/mob/living/carbon/human/H = A.wearer
 	if(!istype(H))
 		return "you must have a compatible robotic head to install this upgrade"
@@ -49,7 +51,7 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 		else
 			look.state("synth_facemask")
 
-/obj/item/clothing/mask/synthfacemask/proc/synthfacemask_step(datum/act/timer/A)
+/obj/item/clothing/mask/synthfacemask/proc/synthfacemask_step(datum/act/timer/A) as null
 	if(maskmaster() && lstat != maskmaster().stat)
 		lstat = maskmaster().stat
 		set_visor_state("Neutral") //This does nothing at the moment, but it's there incase anyone wants to add more states.
@@ -73,7 +75,7 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 /obj/item/clothing/mask/synthfacemask/proc/maskmaster() as /mob/living/carbon
 	return maskmaster
 
-/proc/req_robotic_head(fails = null)
+/proc/req_robotic_head(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/robotic_head, list()), fails)
 
 
@@ -84,9 +86,10 @@ CAPABILITIES(/obj/item/clothing/mask/synthfacemask)
 
 /datum/entry/part/req/acceptance_leaf/robotic_head/read_keys(datum/act/op/A)
 	. = list()
-	var/mob/living/carbon/human/H = A.wearer
-	if(!istype(H))
+	var/mob/wearing_mob = A.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = wearing_mob
 	. += list(list(H, SLOT_OCCUPANCY_KEY), list(H, nameof(H.organs)))
 	// organs_by_name is a derived external-part cache. Track actual tree-slot
 	// owners and membership rather than introducing a second state map.

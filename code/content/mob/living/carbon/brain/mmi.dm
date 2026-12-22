@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/mmi)
 	return hosted_view()
 
 /// Seat `B` as this MMI's brain tissue: the occupant's status reads it.
-/obj/item/mmi/proc/set_brain(obj/item/organ/internal/brain/B)
+/obj/item/mmi/proc/set_brain(obj/item/organ/internal/brain/B) as null
 	if(B)
 		B.preserved = TRUE
 	move_into(src, nameof(src.brainobj), B)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/mmi)
 
 /// Make this MMI hold `L`'s character (by reference). With `move_mind`, `L`'s
 /// mind comes along too; otherwise the mind is expected elsewhere (a borg).
-/obj/item/mmi/proc/take_identity(mob/living/L, move_mind = FALSE)
+/obj/item/mmi/proc/take_identity(mob/living/L, move_mind = FALSE as num) as /mob/living/carbon/brain
 	var/datum/mind_host/host = get_mind_host(src)
 	var/mob/living/carbon/brain/view = host.receive_mind(move_mind ? L.mind : null, "[L] placed into [src]")
 	view.bind_identity(L.mind ? L.mind.get_identity() : L.identity())
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/mmi)
 	return view
 
 /// Name and icon for the MMI's current occupancy.
-/obj/item/mmi/proc/update_occupied_state()
+/obj/item/mmi/proc/update_occupied_state() as null
 	var/mob/living/carbon/brain/view = get_occupant()
 	if(!view)
 		name = initial(name)
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/item/mmi)
 	locked = 1
 
 /// Old Toggle Brain Radio verb: Enables or disables the integrated brain radio, which is only usable outside of a body.
-/obj/item/mmi/proc/mmi_verb_toggle_radio(datum/act/op/A)
+/obj/item/mmi/proc/mmi_verb_toggle_radio(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return 0
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/item/mmi)
 		to_chat (user, "You were unable to toggle the [src]'s radio.")
 
 /// Old attackby.
-/obj/item/mmi/proc/interaction_item(datum/act/op/A)
+/obj/item/mmi/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/mob/living/carbon/brain/occupant = get_occupant()
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/item/mmi)
 
 /// Seat a removed brain: the organ becomes the tissue and its view (with the
 /// mind) moves into this MMI. Nothing is copied.
-/obj/item/mmi/proc/insert_brain(obj/item/organ/internal/brain/B, reason = "brain inserted")
+/obj/item/mmi/proc/insert_brain(obj/item/organ/internal/brain/B, reason = "brain inserted" as text) as null
 	var/datum/mind_host/host = get_mind_host(src)
 	if(host.view && !host.view.mind && !brainobj)
 		log_game("MIND: [src] discarded its empty view to seat [B]: [reason]")
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/mmi)
 	update_occupied_state()
 
 /// Old attack_self: upend the MMI. Subtypes with special_handling fall through.
-/obj/item/mmi/proc/mmi_self(datum/act/op/A)
+/obj/item/mmi/proc/mmi_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/mmi)
 
 /// Take the brain organ out; the occupant (and its mind) goes with it. The
 /// organ keeps its lesions, so damage and treatment carry on.
-/obj/item/mmi/proc/eject_brain(atom/destination, reason = "ejected")
+/obj/item/mmi/proc/eject_brain(atom/destination, reason = "ejected" as text) as /obj/item/organ/internal/brain
 	// Detached before it leaves our contents; set_brain(null) below then only drops the tissue.
 	var/obj/item/organ/internal/brain/brain = brainobj ? rel_take(src, nameof(brainobj)) : null
 	if(!brain)	// An MMI filled without an organ (borging) grows one to carry the mind.
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/item/mmi)
 	update_occupied_state()
 	return brain
 
-/obj/item/mmi/relaymove(mob/user, direction)
+/obj/item/mmi/relaymove(mob/user, direction as num)
 	if(user.stat || user.has_status(STAT_STUNNED))
 		return
 	var/obj/item/rig/rig = src.get_rig()
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/item/mmi)
 			rig.forced_move(direction, user)
 
 // the occupant view is discarded before the tissue (the borg's mmi var empties on its own).
-/obj/item/mmi/on_destroy(force)
+/obj/item/mmi/on_destroy(force as num)
 	// The occupant goes first: deleting the tissue under a live view would kill it for nothing.
 	var/datum/mind_host/host = get_mind_host(src)
 	host?.discard_view()
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/item/mmi)
 	name = "radio-enabled man-machine interface"
 	desc = "The Warrior's bland acronym, MMI, obscures the true horror of this monstrosity. This one comes with a built-in radio. Wait, don't they all?"
 
-/obj/item/mmi/proc/emp_interference(datum/act/A)
+/obj/item/mmi/proc/emp_interference(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/mob/living/carbon/brain/occupant = get_occupant()
 	if(!occupant)
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	op("digital_mmi_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Boot"), then(PROC_REF(digital_mmi_self)))
 
 /// Declared setup: boot synthetic view, after the complete parent chain.
-/obj/item/mmi/digital/proc/boot_synthetic_view()
+/obj/item/mmi/digital/proc/boot_synthetic_view() as null
 	// A synthetic mind host: an empty view waits for a mind, with no tissue.
 	var/datum/mind_host/host = get_mind_host(src)
 	var/mob/living/carbon/brain/view = host.receive_mind(null, "[src] booted")
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	else
 		. += span_deadsay("It appears to be completely inactive.")
 
-/obj/item/mmi/digital/take_identity(mob/living/L, move_mind = TRUE)
+/obj/item/mmi/digital/take_identity(mob/living/L, move_mind = TRUE as num)
 	. = ..()
 	var/mob/living/carbon/brain/view = .
 	if(view.stat == DEAD) // A synthetic host has no tissue to decay: the view boots alive.
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 		view.set_stat(CONSCIOUS)
 
 /// Old attack_self: boot the device. Subtypes with is_digital_robot fall through.
-/obj/item/mmi/digital/proc/digital_mmi_self(datum/act/op/A)
+/obj/item/mmi/digital/proc/digital_mmi_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(is_digital_robot)
 		return OP_DECLINE
@@ -271,7 +271,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 		request_player()
 	return OP_OK
 
-/obj/item/mmi/digital/proc/request_player()
+/obj/item/mmi/digital/proc/request_player() as null
 	if(!ghost_query_type)
 		return
 	searching = 1
@@ -280,7 +280,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	observe(Q, /datum/notice/ghost_query_complete, src, then(PROC_REF(get_winner)))
 	Q.query()
 
-/obj/item/mmi/digital/proc/get_winner(datum/act/notice/A)
+/obj/item/mmi/digital/proc/get_winner(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(Q && Q.candidates.len) //Q should NEVER get deleted but...whatever, sanity.
 		var/mob/observer/dead/D = Q.candidates[1]
@@ -290,19 +290,19 @@ CAPABILITIES(/obj/item/mmi/digital)
 	unobserve(Q, /datum/notice/ghost_query_complete, src)
 	rel_clear(src, nameof(Q)) //get rid of the query
 
-/obj/item/mmi/digital/proc/reset_search() //We give the players sixty seconds to decide, then reset the timer.
+/obj/item/mmi/digital/proc/reset_search() as null //We give the players sixty seconds to decide, then reset the timer.
 	if(get_occupant()?.key)
 		return
 
 	src.searching = 0
 
 	var/turf/T = get_turf_or_move(src.loc)
-	for (var/mob/M in viewers(T))
+	for (var/mob/M in exterior_viewers(T))
 		M.show_message(span_blue("\The [src] buzzes quietly, and the golden lights fade away. Perhaps you could try again?"))
 
 /// A ghost becomes this synthetic brain: a new IC character, so the player
 /// joins the waiting view and gets a fresh mind (see the mind.dm guidelines).
-/obj/item/mmi/digital/proc/transfer_personality(mob/candidate)
+/obj/item/mmi/digital/proc/transfer_personality(mob/candidate) as null
 	announce_ghost_joinleave(candidate, 0, "They are occupying a synthetic brain now.")
 	src.searching = 0
 	var/mob/living/carbon/brain/view = get_occupant()
@@ -316,7 +316,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 		view.mind.set_assigned_role(JOB_SYNTHETIC_BRAIN)
 
 	var/turf/T = get_turf_or_move(src.loc)
-	for (var/mob/M in viewers(T))
+	for (var/mob/M in exterior_viewers(T))
 		M.show_message(span_blue("\The [src] chimes quietly."))
 
 /obj/item/mmi/digital/robot
@@ -329,14 +329,14 @@ CAPABILITIES(/obj/item/mmi/digital)
 	is_digital_robot = TRUE
 
 /// Declared setup: name robot view, after the complete parent chain.
-/obj/item/mmi/digital/robot/proc/name_robot_view()
+/obj/item/mmi/digital/robot/proc/name_robot_view() as null
 	var/mob/living/carbon/brain/view = get_occupant()
 	view.set_real_name("[pick(list("ADA","DOS","GNU","MAC","WIN","NJS","SKS","DRD","IOS","CRM","IBM","TEX","LVM","BSD",))]-[rand(1000, 9999)]")
 	view.name = view.real_name
 	view.identity().real_name = view.real_name
 	name = "[initial(name)] ([view.name])"
 
-/obj/item/mmi/digital/robot/take_identity(mob/living/L, move_mind = TRUE)
+/obj/item/mmi/digital/robot/take_identity(mob/living/L, move_mind = TRUE as num)
 	. = ..()
 	var/mob/living/carbon/brain/view = .
 	if(view.mind)
@@ -355,7 +355,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	set_icon_state("posibrain-searching")
 	..()
 
-/obj/item/mmi/digital/posibrain/take_identity(mob/living/L, move_mind = TRUE)
+/obj/item/mmi/digital/posibrain/take_identity(mob/living/L, move_mind = TRUE as num)
 	. = ..()
 	var/mob/living/carbon/brain/view = .
 	if(view.mind)
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/mmi/digital)
 	set_icon_state("posibrain")
 
 /// Declared setup: name posibrain view, after the complete parent chain.
-/obj/item/mmi/digital/posibrain/proc/name_posibrain_view()
+/obj/item/mmi/digital/posibrain/proc/name_posibrain_view() as null
 	var/mob/living/carbon/brain/view = get_occupant()
 	view.set_real_name("[pick(list("PBU","HIU","SINA","ARMA","OSI"))]-[rand(100, 999)]")
 	view.name = view.real_name

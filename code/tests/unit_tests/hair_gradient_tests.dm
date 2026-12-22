@@ -1,7 +1,7 @@
 // Hair gradients: the character setup saves a gradient's id ("fadeup"), the shapeshifter and DNA paths its display name ("Fade (Up)").
 
 /// The hair image's picture as hair_look() builds it for H now.
-/datum/unit_test/proc/hair_gradient_look(mob/living/carbon/human/H)
+/datum/unit_test/proc/hair_gradient_look(mob/living/carbon/human/H) as text
 	var/list/hair = H.hair_look(null)
 	var/image/built = hair[1]
 	if(!built)

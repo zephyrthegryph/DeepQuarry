@@ -10,7 +10,7 @@
 
 /// The old path's machine: a real machine taking the body of power_change() that follows the area lookup (the area answers `on`):
 /// set_powered() writes NOPOWER and publishes, the power event goes out, the heat output updates.
-/obj/machinery/dx_bench_drawer/proc/old_power_change(on)
+/obj/machinery/dx_bench_drawer/proc/old_power_change(on as num) as num
 	if(!set_powered(on))
 		return FALSE
 	if(power_lost())

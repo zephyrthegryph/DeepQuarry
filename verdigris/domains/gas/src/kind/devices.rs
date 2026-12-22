@@ -91,6 +91,7 @@ fn turf_vent_targets(
 /// The volumetric pump: `transfer_rate` litres a second of its input, forced into its output, which a limiter keeps below
 /// [`VOLUME_PUMP_MAX_OUTPUT_PRESSURE`] until a multitool lifts it.
 #[vg::component(domain = gas, kind = 5, dm = "/obj/machinery/atmospherics/binary/volume_pump")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct VolumePump {
 	#[vg(config, unit = "L/s", range = 0.0..=100000.0, default = 20.0, on_invalid = clamp)]
 	pub transfer_rate: f32,
@@ -127,6 +128,7 @@ impl VolumePump {
 /// The passive gate (a pressure regulator): a one-way valve that flows `set_flow_rate` litres a second while it is unlocked,
 /// regulating its input or output side to `target_pressure` or, regulating nothing, going downhill.
 #[vg::component(domain = gas, kind = 6, dm = "/obj/machinery/atmospherics/binary/passive_gate")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct PassiveGate {
 	#[vg(config, unit = "kPa", range = 0.0..=15000.0, default = 101.325, on_invalid = clamp)]
 	pub target_pressure: f32,
@@ -176,6 +178,7 @@ impl PassiveGate {
 /// The dual-port vent: releasing it pushes its input port's gas out to the turf, siphoning it pulls the turf's into its
 /// output port, both at `power_rating` and stopping where the enabled checks say.
 #[vg::component(domain = gas, kind = 7, dm = "/obj/machinery/atmospherics/binary/dp_vent_pump")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct DpVentPump {
 	#[vg(config, unit = "W", range = 0.0..=60000.0, default = 7500.0, on_invalid = clamp)]
 	pub power_rating: f32,
@@ -225,6 +228,7 @@ impl DpVentPump {
 /// The air vent: a volume rate (fifty times its own volume a second) between its pipe and the turf it faces, the room side
 /// bounded by the external check and the pipe side by the internal one.
 #[vg::component(domain = gas, kind = 8, dm = "/obj/machinery/atmospherics/unary/vent_pump")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct VentPump {
 	/// The volume of its pipe-side air, L (a bigger vent moves more): fixed by the vent's type, and the volume of its own air too.
 	#[vg(input, unit = "L")]
@@ -269,6 +273,7 @@ impl VentPump {
 
 /// The air scrubber: from the turf into its pipe, the gases in `gas_mask` while it scrubs, everything while it siphons.
 #[vg::component(domain = gas, kind = 9, dm = "/obj/machinery/atmospherics/unary/vent_scrubber")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct Scrubber {
 	/// The gases it scrubs (a `1 << gas_id` bitset), built from its gas list.
 	#[vg(input)]
@@ -302,6 +307,7 @@ impl Scrubber {
 /// The outlet injector: `volume_rate` litres a second of its pipe's gas forced into the turf it stands on, whatever the room
 /// holds.
 #[vg::component(domain = gas, kind = 10, dm = "/obj/machinery/atmospherics/unary/outlet_injector")]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct OutletInjector {
 	#[vg(config, unit = "L/s", range = 0.0..=100000.0, default = 50.0, on_invalid = clamp)]
 	pub volume_rate: f32,

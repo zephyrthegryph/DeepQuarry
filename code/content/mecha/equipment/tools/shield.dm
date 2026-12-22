@@ -17,7 +17,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/combat_shield)
 	setup(PROC_REF(configure_shield))
 	owns_one(nameof(my_shield), /obj/item/shield_projector/line/exosuit, starts = nameof(my_shield_type), starts_args = NO_LOC)
 
-/obj/item/mecha_parts/mecha_equipment/combat_shield/proc/configure_shield()
+/obj/item/mecha_parts/mecha_equipment/combat_shield/proc/configure_shield() as null
 	my_shield.shield_regen_delay = equip_cooldown
 	rel_set(my_shield, nameof(my_shield.my_tool), src)
 
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/combat_shield)
 		my_shield.update_shield_positions()
 	return
 
-/obj/item/mecha_parts/mecha_equipment/combat_shield/proc/toggle_shield()
+/obj/item/mecha_parts/mecha_equipment/combat_shield/proc/toggle_shield() as null
 	if(chassis)
 		my_shield.attack_self(chassis?.slot_item(MECHA_SLOT_PILOT))
 		if(my_shield.active)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/combat_shield)
 /obj/item/mecha_parts/mecha_equipment/combat_shield/equip_controls()
 	return list(list("key" = "toggle_shield", "label" = "[my_shield.active ? "Deactivate" : "Activate"]"))
 
-/obj/item/mecha_parts/mecha_equipment/combat_shield/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/combat_shield/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_shield")
 		return FALSE
 	toggle_shield()

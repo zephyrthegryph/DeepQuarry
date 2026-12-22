@@ -1,11 +1,11 @@
-/datum/antagonist/proc/create_global_objectives()
+/datum/antagonist/proc/create_global_objectives() as num
 	if(CONFIG_GET(flag/objectives_disabled))
 		return 0
 	if(global_objectives && length(global_objectives))
 		return 0
 	return 1
 
-/datum/antagonist/proc/create_objectives(datum/mind/player)
+/datum/antagonist/proc/create_objectives(datum/mind/player) as num
 	if(CONFIG_GET(flag/objectives_disabled))
 		return 0
 	if(create_global_objectives() || length(global_objectives))
@@ -13,10 +13,10 @@
 			rel_add(player, nameof(player.shared_objectives), O)
 	return 1
 
-/datum/antagonist/proc/get_special_objective_text()
+/datum/antagonist/proc/get_special_objective_text() as text
 	return ""
 
-/datum/antagonist/proc/check_victory()
+/datum/antagonist/proc/check_victory() as num
 	var/result = 1
 	if(CONFIG_GET(flag/objectives_disabled))
 		return 1
@@ -31,7 +31,7 @@
 			to_chat(world, span_boldannounce(span_large("[loss_text]")))
 			if(loss_feedback_tag) feedback_set_details("round_end_result","[loss_feedback_tag]")
 
-/mob/living/proc/write_ambition()
+/mob/living/proc/write_ambition() as null
 	set name = "Set Ambition"
 	set src = usr
 
@@ -51,10 +51,10 @@
 	multiline = TRUE
 	timeout = 0
 
-/mob/living/proc/ambitions_written(datum/act/request/A)
+/mob/living/proc/ambitions_written(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/datum/prompt/text/ambitions/ask = A.answer
+	var/datum/request/ask = A.answer
 	var/new_ambitions = ask.value
 	if(!mind)
 		return

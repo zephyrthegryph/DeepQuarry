@@ -48,7 +48,7 @@ CAPABILITIES(/datum/rig_power_system)
  * Returns the ambient temperature at the rig's location for cooling calculations.
  * Returns 0 for space, and accounts for mecha interiors and cryo cells.
  */
-/datum/rig_power_system/proc/get_environment_temperature()
+/datum/rig_power_system/proc/get_environment_temperature() as num
 	if(ishuman(holder().loc))
 		var/mob/living/carbon/human/H = holder().loc
 		if(istype(H.loc, /obj/mecha))
@@ -77,7 +77,7 @@ CAPABILITIES(/datum/rig_power_system)
  * toward thermostat and drains the cell.  Turns cooling off on cell exhaustion.
  * Called from /obj/item/rig/process().
  */
-/datum/rig_power_system/proc/run_cooling(mob/living/carbon/human/H)
+/datum/rig_power_system/proc/run_cooling(mob/living/carbon/human/H) as null
 	if(!cooling_on || !holder().cell)
 		return
 	if(!H)
@@ -127,7 +127,7 @@ CAPABILITIES(/datum/rig_power_system)
  *   offline == 1 — just lost power; deactivate modules, apply slowdown, notify wearer
  *   offline == 2 — offline-stable; no further action until power returns
  */
-/datum/rig_power_system/proc/process_offline_state()
+/datum/rig_power_system/proc/process_offline_state() as num
 	var/mob/living/carbon/human/W = holder().wearer()
 
 	if(!holder().cell || holder().cell.charge <= 0)

@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/gold_star_printer)
 		asks(/datum/prompt/text/gold_star_description, fields = list("timeout" = 0), keeps = 0, step = "description", when_proc = PROC_REF(has_title)),
 		then(PROC_REF(star_printed)))
 
-/obj/item/gold_star_printer/proc/has_title(datum/act/op/A)
+/obj/item/gold_star_printer/proc/has_title(datum/act/op/A) as num
 	var/datum/prompt/text/title_answer = A.step_answer("title")
 	return !!title_answer?.value
 
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/gold_star_printer)
 		var/datum/prompt/text/title_answer = asking.step_answer("title")
 		question = "Choose the description of the 'Gold Star for [title_answer.value]', this is what it will read on examination. (Max length: 200)"
 
-/obj/item/gold_star_printer/proc/star_printed(datum/act/op/A)
+/obj/item/gold_star_printer/proc/star_printed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/prompt/text/title_answer = A.step_answer("title")
 	var/datum/prompt/text/description_answer = A.step_answer("description")
@@ -77,11 +77,11 @@ CAPABILITIES(/datum/prompt/choice/gold_sticker)
 	var/obj/item/clothing/accessory/gold_sticker/S = owner
 	return S.loc == asker ? null : "not holding it"
 
-/obj/item/clothing/accessory/gold_sticker/proc/sticker_refused(mob/living/M, mob/user)
+/obj/item/clothing/accessory/gold_sticker/proc/sticker_refused(mob/living/M, mob/user) as null
 	to_chat(user, span_warning("\The [M] does not allow you to stick the [src] on them."))
 
-/obj/item/clothing/accessory/gold_sticker/proc/sticker_answered(datum/act/request/A)
-	var/datum/prompt/choice/gold_sticker/ask = A.request
+/obj/item/clothing/accessory/gold_sticker/proc/sticker_answered(datum/act/request/A) as null
+	var/datum/request/ask = A.request
 	if(QDELETED(ask.answerer) || QDELETED(ask.asker))
 		return
 	if(!A.answer || ask.value != "Yes")
@@ -112,7 +112,7 @@ CAPABILITIES(/datum/prompt/choice/gold_sticker)
 			return
 	. = ..()
 
-/obj/item/clothing/accessory/gold_sticker/proc/apply_sticker(atom/target, mob/user)
+/obj/item/clothing/accessory/gold_sticker/proc/apply_sticker(atom/target, mob/user) as null
 	if(!user)
 		return
 	if(!user.Adjacent(target))

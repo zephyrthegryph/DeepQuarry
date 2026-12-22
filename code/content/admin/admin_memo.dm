@@ -12,10 +12,10 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 		return
 	open_request(src, /datum/prompt/choice/admin_memo_menu, PROC_REF(memo_action_answered), answerer = answerer)
 
-/datum/admin_verb/admin_memo/proc/memo_action_answered(datum/act/request/A)
+/datum/admin_verb/admin_memo/proc/memo_action_answered(datum/act/request/A) as null
 	memo_action_chosen(A)
 
-/datum/admin_verb/admin_memo/proc/memo_action_chosen(datum/act/request/A)
+/datum/admin_verb/admin_memo/proc/memo_action_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
@@ -32,7 +32,7 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 			user.admin_memo_delete()
 
 //write a message
-/client/proc/admin_memo_write(memo = null, answered = FALSE)
+/client/proc/admin_memo_write(memo = null as text, answered = FALSE as num) as null
 	var/savefile/F = new(MEMOFILE)
 	if(F)
 		if(!answered)
@@ -60,7 +60,7 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 		message_admins("[key] set an admin memo:<br>[memo]")
 
 //show all memos
-/client/proc/admin_memo_show()
+/client/proc/admin_memo_show() as null
 	#ifndef ENABLE_MEMOS
 	return
 	#endif
@@ -70,7 +70,7 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 			to_chat(src, span_filter_adminlog("<center><span class='motd'><b>Admin Memo</b><i> by [F[ckey]]</i></span></center>"))
 
 //delete your own or somebody else's memo
-/client/proc/admin_memo_delete(selected_ckey = null, answered = FALSE)
+/client/proc/admin_memo_delete(selected_ckey = null, answered = FALSE as num) as null
 	var/savefile/F = new(MEMOFILE)
 	if(F)
 		var/ckey
@@ -115,28 +115,28 @@ ADMIN_VERB(admin_memo, R_ADMIN|R_MOD|R_EVENT, "Memo", "Manage admin memos.", ADM
 	timeout = 0
 	recheck_on_open = TRUE
 
-/client/proc/memo_can_delete_others()
+/client/proc/memo_can_delete_others() as num
 	return admin_require(src, R_SERVER, "check_rights in [caller?.proc]", FALSE)
 
 /datum/admin_memo_review
 	var/mob/actor
-	var/client_ckey
+	var/client_ckey as text|null
 	var/writing = FALSE as num
 
 CAPABILITIES(/datum/admin_memo_review)
 	ref_one(nameof(actor), /mob)
 
-/datum/admin_memo_review/proc/refusal()
+/datum/admin_memo_review/proc/refusal() as text
 	return QDELETED(actor) || !GLOB.directory[client_ckey] ? "participant is gone" : null
 
-/datum/admin_memo_review/proc/retire()
+/datum/admin_memo_review/proc/retire() as null
 	spent(src)
 
-/datum/admin_memo_review/proc/answered(datum/act/request/A)
+/datum/admin_memo_review/proc/answered(datum/act/request/A) as null
 	finish(A)
 	retire()
 
-/datum/admin_memo_review/proc/finish(datum/act/request/A)
+/datum/admin_memo_review/proc/finish(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = GLOB.directory[client_ckey]

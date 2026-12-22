@@ -16,7 +16,7 @@
 //     MATERIAL_MIX(/obj/item/foo, list(MAT_STEEL = 500, MAT_GLASS = 250))
 
 /// One role of a template.
-/proc/material_template_role(fraction, default_material, label, description, optional = FALSE)
+/proc/material_template_role(fraction as num, default_material as text|null, label as text, description as text, optional = FALSE as num) as /list /*returns: record(fraction = num, default = text|null, label = text, description = text, optional = num)*/
 	return list(
 		"fraction" = fraction,
 		"default" = default_material,
@@ -26,30 +26,31 @@
 	)
 
 /// The shared singleton for a template type. Templates are read-only.
-/proc/material_template_singleton(template_path) as /datum/material_template
+/proc/material_template_singleton(template_path /*: path /datum/material_template */) as /datum/material_template
 	READS_FROM()
-	var/static/list/templates
+	var/static/list/templates /*: list(path = /datum/material_template) */
 	if(!template_path)
 		return null
 	if(isnull(templates))
 		templates = list()
-	. = templates[template_path]
-	if(!.)
-		. = new template_path
-		templates[template_path] = .
+	var/datum/material_template/template = templates[template_path]
+	if(!template)
+		template = new template_path
+		templates[template_path] = template
+	return template
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 /datum/material_template
 	/// MATERIAL_APPLICATION_* this blueprint serves, or null for plain bulk material.
 	var/application as text|null
 	/// Ordered role -> material_template_role(). The last role takes the rounding remainder.
-	var/list/roles
+	var/list/roles //: list(text = record(fraction = num, default = text|null, label = text, description = text, optional = num))
 	/// TRUE for bulk and mix templates: plain material with no functional parts.
 	var/bulk = FALSE as num
 
 /// Amount of each role for a given total. Every role but the last is rounded; the
 /// last takes the remainder, so the amounts always sum to exactly `total`.
-/datum/material_template/proc/role_amounts(total) as /list
+/datum/material_template/proc/role_amounts(total as num) as /list /*returns: list(text = num)*/
 	. = list()
 	var/remaining = total
 	var/count = length(roles)
@@ -63,19 +64,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 			.[role] = amount
 			remaining -= amount
 
-/datum/material_template/proc/role_amount(role, total)
-	var/list/amounts = role_amounts(total)
+/datum/material_template/proc/role_amount(role as text, total as num) as num
+	var/list/amounts /*: list(text = num) */ = role_amounts(total)
 	return amounts[role] || 0
 
-/datum/material_template/proc/default_material(role)
+/datum/material_template/proc/default_material(role as text) as text|null
 	return roles[role]?["default"]
 
 /// Role -> material, filling unspecified roles with defaults. Null if a required
 /// role has no valid material.
-/datum/material_template/proc/resolve(list/requested) as /list
-	var/list/resolved = list()
+/datum/material_template/proc/resolve(list/requested /*: list(text = text) */) as /list /*returns: list(text = text)*/
+	var/list/resolved /*: list(text = text) */ = list()
 	for(var/role in roles)
-		var/list/spec = roles[role]
+		var/list/spec /*: record(fraction = num, default = text|null, label = text, description = text, optional = num) */ = roles[role]
 		var/material_id = requested?[role]
 		if(!material_id)
 			material_id = spec["default"]
@@ -99,10 +100,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 /datum/material_template/mix
 	bulk = TRUE
 	/// Material -> exact amount.
-	var/list/amounts
+	var/list/amounts //: list(text = num)
 	var/total = 0 as num
 
-/datum/material_template/mix/role_amounts(total)
+/datum/material_template/mix/role_amounts(total as num)
 	if(total == src.total)
 		. = list()
 		for(var/role in roles)
@@ -111,8 +112,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	return ..()
 
 /// The shared mix template for a material -> amount list, or null for an empty one.
-/proc/material_mix_template(list/mix) as /datum/material_template/mix
-	var/static/list/interned
+/proc/material_mix_template(list/mix /*: list(text = num) */) as /datum/material_template/mix
+	var/static/list/interned /*: list(text = /datum/material_template/mix) */
 	if(!length(mix))
 		return null
 	if(isnull(interned))
@@ -127,7 +128,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	template.roles = list()
 	template.amounts = list()
 	for(var/material_id in mix)
-		var/amount = mix[material_id]
+		var/amount = num_or_null(mix[material_id])
 		template.total += amount
 		template.amounts[material_id] = amount
 		template.roles[MATERIAL_BULK_ROLE(material_id)] = list("fraction" = 0, "default" = material_id, "label" = "Material", "description" = "Plain material.", "optional" = FALSE)
@@ -434,7 +435,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	)
 
 /// The application-level template (not a product-specific one) for a MATERIAL_APPLICATION_*.
-/proc/material_template_for_application(application) as /datum/material_template
+/proc/material_template_for_application(application as text) as /datum/material_template
 	var/static/list/by_application
 	if(isnull(by_application))
 		by_application = list()
@@ -448,7 +449,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 
 /// The per-type mix table declared with MATERIAL_MIX, registered at world start by the
 /// macro's static initialiser. Called only from MATERIAL_MIX.
-/proc/register_material_mix(path, list/mix)
+/proc/register_material_mix(path /*: path */, list/mix /*: list(text = num) */) as /datum/material_template/mix
 	var/datum/material_template/mix/template = material_mix_template(mix)
 	if(isnull(GLOB_material_mix_registry))
 		GLOB_material_mix_registry = list()
@@ -456,10 +457,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/material_template)
 	return template
 
 /// Declared mix templates by type. No initialiser: static inits run in no fixed order.
-GLOBAL_REAL_VAR(list/GLOB_material_mix_registry)
+GLOBAL_REAL_VAR(list/GLOB_material_mix_registry) //: list(path = /datum/material_template/mix)
 
 /// A type's MATERIAL_MIX template, from its nearest declaring ancestor, without an instance.
-/proc/type_material_mix(path) as /datum/material_template/mix
+/proc/type_material_mix(path /*: path */) as /datum/material_template/mix
 	for(var/datum/T = path; T; T = initial(T.parent_type))
 		if(GLOB_material_mix_registry && (T in GLOB_material_mix_registry))
 			return GLOB_material_mix_registry[T]
@@ -509,6 +510,6 @@ GLOBAL_REAL_VAR(list/GLOB_material_mix_registry)
 	material_template = /datum/material_template/product/bonesetter
 
 /// Path of the application-level template for a MATERIAL_APPLICATION_*.
-/proc/material_template_path_for_application(application)
+/proc/material_template_path_for_application(application as text) /*returns: path*/
 	var/datum/material_template/template = material_template_for_application(application)
 	return template.type

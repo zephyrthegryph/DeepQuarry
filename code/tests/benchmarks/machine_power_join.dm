@@ -9,7 +9,7 @@
 	id = "machine_power_join"
 	description = "Machines detached from and attached to their area's power again: wall time per join and the stat evaluations it ran"
 
-/datum/benchmark/machine_power_join/proc/join_pass(list/machines, cycles)
+/datum/benchmark/machine_power_join/proc/join_pass(list/machines, cycles as num) as /list
 	var/start = REALTIMEOFDAY
 	var/evals_before = GLOB.stat_evals
 	for(var/c in 1 to cycles)

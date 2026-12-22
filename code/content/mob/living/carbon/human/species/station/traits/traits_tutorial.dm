@@ -24,7 +24,7 @@ TGUI frontend path: tgui\packages\tgui\interfaces\TraitTutorial.tsx
 
 
 
-/mob/living/carbon/human/proc/trait_tutorial()
+/mob/living/carbon/human/proc/trait_tutorial() as null
 	set name = "Explain Custom Traits"
 	set desc = "Click this verb to obtain a detailed tutorial on your selected traits. "
 	var/list/list_of_traits = species.traits
@@ -35,11 +35,11 @@ TGUI frontend path: tgui\packages\tgui\interfaces\TraitTutorial.tsx
 	open_request(src, /datum/prompt/choice, PROC_REF(trait_tutorial_mode_chosen), answerer = src, title = "Choose preferred tutorial interface", question = "Would you like the tutorial text to be printed to chat?", choices = list("TGUI", "To Chat", "Cancel"), buttons = TRUE, timeout = 0)
 
 /// The tutorial's tables: names, then name -> category, description and guide.
-/mob/living/carbon/human/proc/trait_tutorial_tables()
-	var/trait_names = list() //List of keys
-	var/trait_category = list() // name:category
-	var/trait_desc = list() // name:desc
-	var/trait_tutorial = list() //name:tutorial
+/mob/living/carbon/human/proc/trait_tutorial_tables() as /list /*returns: tuple(list(text), list(text = text), list(text = text), list(text = text))*/
+	var/list/trait_names = list() //List of keys
+	var/list/trait_category = list() // name:category
+	var/list/trait_desc = list() // name:desc
+	var/list/trait_tutorial = list() //name:tutorial
 	for(var/trait in species.traits)
 		var/datum/trait/T = GLOB.all_traits[trait]
 		trait_names += T.name
@@ -54,7 +54,7 @@ TGUI frontend path: tgui\packages\tgui\interfaces\TraitTutorial.tsx
 				trait_category[T.name] = "Positive Trait"
 	return list(trait_names, trait_category, trait_desc, trait_tutorial)
 
-/mob/living/carbon/human/proc/trait_tutorial_mode_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/trait_tutorial_mode_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/list/tables = trait_tutorial_tables()
@@ -65,7 +65,7 @@ TGUI frontend path: tgui\packages\tgui\interfaces\TraitTutorial.tsx
 		fancy_UI.set_vars(tables[1], tables[2], tables[3], tables[4])
 		fancy_UI.tgui_interact(src)
 
-/mob/living/carbon/human/proc/trait_tutorial_trait_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/trait_tutorial_trait_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/to_chat_choice = A.answer.value

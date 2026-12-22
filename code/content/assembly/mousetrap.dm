@@ -20,7 +20,7 @@
 	..()
 	look.state(holder_state())
 
-/obj/item/assembly/mousetrap/proc/triggered(mob/target, type = "feet")
+/obj/item/assembly/mousetrap/proc/triggered(mob/target, type = "feet" as text) as null
 	if(!armed)
 		return
 	var/obj/item/organ/external/affecting = null
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/assembly/mousetrap)
 
 /// Old attack_hand: trigger it early if armed and the user fumbles; otherwise not handled
 /// (falls through the same as it always did — this override never called ..() when armed).
-/obj/item/assembly/mousetrap/proc/interaction_hand(datum/act/op/A)
+/obj/item/assembly/mousetrap/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(armed)
 		if(CLUMSY_FAIL_CHANCE(user))
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/assembly/mousetrap)
 	return 0
 
 /// An armed trap snaps shut on whatever is thrown at it (and takes nothing else from the hit). A thrown thing is the generic hit, so the entry is checked.
-/obj/item/assembly/mousetrap/proc/mousetrap_thrown_trigger(datum/act/hit/A)
+/obj/item/assembly/mousetrap/proc/mousetrap_thrown_trigger(datum/act/hit/A) as num|text
 	var/datum/damage_packet/packet = A.packet
 	if(!armed || packet.entry != DAMAGE_ENTRY_THROWN)
 		return HOOK_DECLINE
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/item/assembly/mousetrap)
 	icon_state = "mousetraparmed"
 	armed = 1
 
-/obj/item/assembly/mousetrap/proc/mousetrap_hide_under_effect(datum/act/op/A)
+/obj/item/assembly/mousetrap/proc/mousetrap_hide_under_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat)
 		return OP_DECLINE

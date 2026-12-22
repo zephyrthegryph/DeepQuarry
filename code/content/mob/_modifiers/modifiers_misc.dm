@@ -101,7 +101,7 @@ the artifact triggers the rage.
 		L.set_body_effect_state(type, H.shock_stage)
 		H.set_shock(0, "berserk")
 
-/datum/body_effect/berserk/on_end(mob/living/L, expired)
+/datum/body_effect/berserk/on_end(mob/living/L, expired as num)
 	var/last_shock_stage = L.body_effect_state(type) || 0
 	if(exhaustion_duration > 0 && L.stat != DEAD)
 		L.apply_body_effect(/datum/body_effect/berserk_exhaustion, exhaustion_duration)
@@ -115,7 +115,7 @@ the artifact triggers the rage.
 			var/mob/living/carbon/human/H = L
 			H.set_shock(last_shock_stage, "berserk end")
 
-/datum/body_effect/berserk/can_apply(mob/living/L, suppress_failure = FALSE)
+/datum/body_effect/berserk/can_apply(mob/living/L, suppress_failure = FALSE as num)
 	if(L.stat)
 		if(!suppress_failure)
 			to_chat(L, span_warning("You can't be unconscious or dead to berserk."))
@@ -338,7 +338,7 @@ the artifact triggers the rage.
 	stacks = MODIFIER_STACK_EXTEND
 
 /// Only running out kills: removing the doom lifts it.
-/datum/body_effect/doomed/on_end(mob/living/L, expired)
+/datum/body_effect/doomed/on_end(mob/living/L, expired as num)
 	if(expired && L.stat != DEAD)
 		act_message(L, null, others = span_alien("%U% collapses, the life draining from their body."))
 		L.death()

@@ -45,7 +45,14 @@ fn emit_table(out: &mut GenOut, name: &str, rows: &[(String, String)]) {
         out.line(format!("\tfor(var/k in c{})", n));
         out.line(format!("\t\t.[k] = c{}[k]", n));
     }
-    out.line(format!("GLOBAL_LIST_INIT({}, {}_build())", name, name));
+    let schema = match name {
+        "generated_plans" => "list(text = list(text = num))",
+        "generated_plan_granted_verbs" | "generated_plan_hidden_verbs" => "list(text = list(text))",
+        "generated_plan_fallbacks" | "generated_capability_legacy_outputs" | "generated_side_overrides"
+        | "generated_look_overrides" | "generated_verb_overrides" => "list(text = num)",
+        _ => panic!("missing generated plan contract for {name}"),
+    };
+    out.line(format!("GLOBAL_LIST_INIT({}, {}_build()) //: {schema}", name, name));
 }
 
 impl Generator for Plans {
@@ -141,7 +148,7 @@ impl Generator for Plans {
         for n in &names {
             out.line(format!("\t. += {}", quote(n)));
         }
-        out.line("GLOBAL_LIST_INIT(generated_key_names, generated_key_names_build())");
+        out.line("GLOBAL_LIST_INIT(generated_key_names, generated_key_names_build()) //: list(text)");
         out.blank();
         out.doc("\"<type>\" -> list(\"<var>\" or \"<hop>.<var>\" = PLAN_* bits): what the type's own draw() (and the parent draws it calls) reads.");
         out.doc("A type with no row inherits the nearest ancestor's (plan_of(), code/engine/change/plan.dm).");
@@ -263,7 +270,7 @@ impl Generator for Plans {
         for i in &inputs {
             out.line(format!("	. += {}", i));
         }
-        out.line("GLOBAL_LIST_INIT(generated_stat_input_reads, generated_stat_input_reads_build())");
+        out.line("GLOBAL_LIST_INIT(generated_stat_input_reads, generated_stat_input_reads_build()) //: list(text = num)");
         emit_reader_keys(cx, &decls, out);
     }
 }
@@ -393,7 +400,7 @@ fn emit_reader_keys(cx: &GenCx, decls: &crate::sem::decls::Decls, out: &mut GenO
             out.line(format!("\t.[{}] = TRUE", quote(v)));
         }
     }
-    out.line("/proc/generated_tracked_names_build()");
+    out.line("/proc/generated_tracked_names_build() as /list");
     out.line("\t. = list()");
     for n in 0..rows.chunks(300).count() {
         out.line(format!("\t. |= generated_tracked_names_chunk_{}()", n));

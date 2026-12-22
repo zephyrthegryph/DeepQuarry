@@ -2,7 +2,7 @@
 // alive. Each observer below hears its source die: none may runtime, touch the deleted holder in a way that raises, or keep a reference to it.
 
 /// Runtimes (world/Error calls) since `before`.
-/proc/dying_runtimes_since(before)
+/proc/dying_runtimes_since(before as num) as num
 	return GLOB.total_runtimes - before
 
 /datum/unit_test/dying_observers_cogbar_and_progressbar

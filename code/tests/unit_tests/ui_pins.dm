@@ -30,7 +30,7 @@
 /datum/tgui/ui_probe/New()
 	return
 
-/datum/tgui/ui_probe/push_coalesced(owed = UI_PUSH_DATA)
+/datum/tgui/ui_probe/push_coalesced(owed = UI_PUSH_DATA as num)
 	pushes++
 	last_owed = owed
 	return TRUE
@@ -42,7 +42,7 @@
 /// One scripted host. Abstract; the subtypes live in ui_pins_*.dm.
 /datum/ui_pin
 	/// The host's type: the pin's snapshot file.
-	var/host_type
+	var/host_type //: path|null
 	var/datum/unit_test/test
 	var/mob/living/carbon/human/user
 	var/datum/host
@@ -55,16 +55,16 @@
 	var/list/pushes_by_step = list()
 
 /// Builds the host and drives it. `T` is a clean floor tile; `test` allocates what the driver makes.
-/datum/ui_pin/proc/script(turf/T)
+/datum/ui_pin/proc/script(turf/T) as null
 	return
 
 /// Attaches the probe window to the host: from here on every snap() records the pushes the step before it caused.
-/datum/ui_pin/proc/watch_host()
+/datum/ui_pin/proc/watch_host() as null
 	probe = test.allocate(/datum/tgui/ui_probe)
 	LAZYADD(host.open_tguis, probe)
 
 /// Writes the rows of the host's window data under `label`.
-/datum/ui_pin/proc/snap(label)
+/datum/ui_pin/proc/snap(label as text) as null
 	var/datum/tgui_state/state = GLOB.tgui_always_state
 	var/list/data = host.tgui_data(user, null, state)
 	if(!islist(data))
@@ -87,7 +87,7 @@
 	last_data = now
 
 /// The text of one value of window data: JSON with refs and clock readings made stable.
-/proc/ui_pin_text(value)
+/proc/ui_pin_text(value) as text
 	var/static/regex/ref_text = regex(@"\[0x[0-9a-fA-F]+\]", "g")
 	var/static/regex/token_text = regex(@"admin_token=([0-9a-f]+|@href_token@)", "g")
 	// A handle (a number, or its text): a whole value in quotes, or a "ref" row's (a bare number elsewhere cannot be told from a count).
@@ -107,7 +107,7 @@
 	text = idle_cell.Replace(text, "{\"block\":$1,\"state\":\"idle\"}")
 	return text
 
-/proc/ui_pin_same(list/a, list/b)
+/proc/ui_pin_same(list/a, list/b) as num
 	if(length(a) != length(b))
 		return FALSE
 	for(var/key in a)
@@ -116,7 +116,7 @@
 	return TRUE
 
 /// Makes the human who reads the window.
-/datum/ui_pin/proc/make_user(turf/T)
+/datum/ui_pin/proc/make_user(turf/T) as /mob/living/carbon/human
 	user = test.allocate(/mob/living/carbon/human, T)
 	// A spawned human rolls its name and its nutrition: the windows show both, so pin them.
 	user.fully_replace_character_name(user.real_name, "Pin Tester")
@@ -124,7 +124,7 @@
 	return user
 
 /// The pin of `host_type`, or null.
-/proc/ui_pin_for(host_type)
+/proc/ui_pin_for(host_type) /*returns: path*/
 	for(var/path in subtypesof(/datum/ui_pin))
 		var/datum/ui_pin/P = path
 		if(initial(P.host_type) == host_type)
@@ -132,7 +132,7 @@
 	return null
 
 /// Runs the driver of `host_type` and returns its pin (rows, per-step push counts), or null when no driver exists.
-/datum/unit_test/proc/ui_pin_run(host_type)
+/datum/unit_test/proc/ui_pin_run(host_type) as /datum/ui_pin
 	var/path = ui_pin_for(host_type)
 	if(!path)
 		return null

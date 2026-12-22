@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/medigun_backpack)
 	burnvol = 120
 	chargecap = 5000
 
-/obj/item/medigun_backpack/proc/is_twohanded()
+/obj/item/medigun_backpack/proc/is_twohanded() as num
 	return TRUE
 
 // --- Treatment modes ----------------------------------------------------------
@@ -118,7 +118,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		TREAT_ANTITOXIN = MEDIGUN_TANK_TOX, \
 	))
 
-/obj/item/medigun_backpack/proc/tank_charge(tank)
+/obj/item/medigun_backpack/proc/tank_charge(tank as num) as num
 	switch(tank)
 		if(MEDIGUN_TANK_BRUTE)
 			return brutecharge
@@ -128,7 +128,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 			return toxcharge
 	return 0
 
-/obj/item/medigun_backpack/proc/drain_tank(tank, amount)
+/obj/item/medigun_backpack/proc/drain_tank(tank as num, amount as num) as null
 	switch(tank)
 		if(MEDIGUN_TANK_BRUTE)
 			set_brutecharge(max(0, brutecharge - amount))
@@ -139,12 +139,12 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 /// Mend what `H`'s automated triage demands from the tanks' tags, up to
 /// `strength` per tank this cycle. Returns the total amount treated.
-/obj/item/medigun_backpack/proc/treat_demand(mob/living/H, strength)
+/obj/item/medigun_backpack/proc/treat_demand(mob/living/H, strength as num) as num
 	. = 0
-	var/list/demand = H.treatment_demand(/datum/diagnostic_profile/automation)
+	var/list/demand /*: list(text = null|text) */ = H.treatment_demand(/datum/diagnostic_profile/automation)
 	if(!demand || strength <= 0)
 		return
-	var/list/tags = TYPE_TABLE_GET(src, medigun_mode_tags)
+	var/list/tags /*: list(text = num) */ = TYPE_TABLE_GET(src, medigun_mode_tags)
 	var/list/spent = new /list(MEDIGUN_TANK_COUNT)
 	for(var/tag in tags)
 		if(!demand[tag])
@@ -170,7 +170,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 /obj/item/medigun_backpack/cmo/is_twohanded()
 	return FALSE
 
-/obj/item/medigun_backpack/proc/apc_charge()
+/obj/item/medigun_backpack/proc/apc_charge() as num
 	set_gridstatus(0)
 	var/area/A = get_area(src)
 	if(!istype(A) || !A.powered(EQUIP))
@@ -184,7 +184,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		set_gridstatus(2)
 	return TRUE
 
-/obj/item/medigun_backpack/proc/adjust_brutevol(modifier)
+/obj/item/medigun_backpack/proc/adjust_brutevol(modifier as num) as null
 	if(modifier > brutevol)
 		modifier = brutevol
 	if(modifier > (tankmax - brutecharge))
@@ -192,7 +192,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 	set_brutevol(brutevol - modifier)
 	set_brutecharge(brutecharge + modifier)
 
-/obj/item/medigun_backpack/proc/adjust_burnvol(modifier)
+/obj/item/medigun_backpack/proc/adjust_burnvol(modifier as num) as null
 	if(modifier > burnvol)
 		modifier = burnvol
 	if(modifier > (tankmax - burncharge))
@@ -200,7 +200,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 	set_burnvol(burnvol - modifier)
 	set_burncharge(burncharge + modifier)
 
-/obj/item/medigun_backpack/proc/adjust_toxvol(modifier)
+/obj/item/medigun_backpack/proc/adjust_toxvol(modifier as num) as null
 	if(modifier > toxvol)
 		modifier = toxvol
 	if(modifier > (tankmax - toxcharge))
@@ -208,7 +208,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 	set_toxvol(toxvol - modifier)
 	set_toxcharge(toxcharge + modifier)
 
-/obj/item/medigun_backpack/proc/medigun_backpack_step(datum/act/timer/A)
+/obj/item/medigun_backpack/proc/medigun_backpack_step(datum/act/timer/A) as null
 	if(!bcell)
 		return
 
@@ -277,7 +277,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 	else if(burncharge <= 0 && burnvol <= 0)
 		look.overlay(image('icons/obj/borkmedigun.dmi', "orangestrike-blink"))
 
-/obj/item/medigun_backpack/proc/replace_icon(inhand)
+/obj/item/medigun_backpack/proc/replace_icon(inhand) as null
 	var/obj/item/bork_medigun/medigun = get_medigun()
 	if(inhand)
 		set_icon_state("mg-backpack-deployed")
@@ -303,11 +303,11 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 
 /// Its setup hook (before link_medigun): the backpack makes its gun.
-/obj/item/medigun_backpack/proc/tether_medigun()
+/obj/item/medigun_backpack/proc/tether_medigun() as null
 	make_tethered(medigun_path)
 
 /// The backpack links its gun to itself and sets the gun up for a one-handed pack once it is made.
-/obj/item/medigun_backpack/proc/link_medigun()
+/obj/item/medigun_backpack/proc/link_medigun() as null
 	var/obj/item/bork_medigun/linked/medigun = get_medigun()
 	rel_set(medigun, nameof(medigun.medigun_base_unit), src)
 
@@ -318,30 +318,30 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		medigun.wielded_item_state = ""
 
 
-/obj/item/medigun_backpack/proc/get_medigun()
+/obj/item/medigun_backpack/proc/get_medigun() as /obj/item
 	return tethered_handheld()
 
 /// The pulse reaches the cell.
-/obj/item/medigun_backpack/proc/medigun_backpack_emp(datum/act/A)
+/obj/item/medigun_backpack/proc/medigun_backpack_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(bcell)
 		bcell.emp_act(packet.severity)
 
 /// Old attack_hand.
-/obj/item/medigun_backpack/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/medigun_backpack/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	// See important note in code/datums/behaviours/tethered_item.dm
 	if(tether_swap(user))
 		return TRUE
 	return OP_DECLINE
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). The worn pack is dragged into its wearer's hands.
-/obj/item/medigun_backpack/proc/drop_input(datum/act/input/A)
+/obj/item/medigun_backpack/proc/drop_input(datum/act/input/A) as num
 	drag_backpack_with_actor(A.actor)
 	return TRUE
 
-/obj/item/medigun_backpack/proc/drag_backpack_with_actor(mob/user)
+/obj/item/medigun_backpack/proc/drag_backpack_with_actor(mob/user) as null
 	if(ismob(src.loc))
 		if(!CanMouseDrop(src, user))
 			return
@@ -352,7 +352,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 		M.put_in_any_hand_if_possible(src)
 
 /// Old attackby.
-/obj/item/medigun_backpack/proc/interaction_item(datum/act/op/A)
+/obj/item/medigun_backpack/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(refill_reagent(W, user))
@@ -501,7 +501,7 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 
 	return OP_DECLINE
 
-/obj/item/medigun_backpack/proc/refill_reagent(obj/item/container, mob/user)
+/obj/item/medigun_backpack/proc/refill_reagent(obj/item/container, mob/user) as num
 	. = FALSE
 	if(!maintenance && (istype(container, /obj/item/reagent_containers/glass/beaker) || istype(container, /obj/item/reagent_containers/glass/bottle)))
 
@@ -509,12 +509,12 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 			to_chat(user, span_warning("You need to open the [container] first!"))
 			return
 
-		var/reagentwhitelist = list(REAGENT_ID_BICARIDINE, REAGENT_ID_ANTITOXIN, REAGENT_ID_KELOTANE, REAGENT_ID_DERMALINE)//"tricordrazine")
+		var/list/reagentwhitelist = list(REAGENT_ID_BICARIDINE, REAGENT_ID_ANTITOXIN, REAGENT_ID_KELOTANE, REAGENT_ID_DERMALINE)//"tricordrazine")
 
 		for(var/G in container.reagents.reagent_list)
 			var/datum/reagent/R = G
 			var/modifier = 1
-			var/totransfer = 0
+			var/room_left = 0
 			var/name = ""
 
 			if(R.id in reagentwhitelist)
@@ -522,22 +522,22 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 					if(REAGENT_ID_BICARIDINE)
 						name = "bruteheal"
 						modifier = 4
-						totransfer = chemcap - brutevol
+						room_left = chemcap - brutevol
 					if(REAGENT_ID_ANTITOXIN)
 						name = "toxheal"
 						modifier = 4
-						totransfer = chemcap - toxvol
+						room_left = chemcap - toxvol
 					if(REAGENT_ID_KELOTANE)
 						name = "burnheal"
 						modifier = 4
-						totransfer = chemcap - burnvol
+						room_left = chemcap - burnvol
 					if(REAGENT_ID_DERMALINE)
 						name = "burnheal"
 						modifier = 8
-						totransfer = chemcap - burnvol
-				if(totransfer <= 0)
+						room_left = chemcap - burnvol
+				if(room_left <= 0)
 					to_chat(user, span_notice("The [src] cannot accept anymore [name]!"))
-				totransfer = min(totransfer, container.reagents.get_reagent_amount(R.id) * modifier)
+				var/totransfer = min(room_left, container.reagents.get_reagent_amount(R.id) * modifier)
 
 				switch(R.id)
 					if(REAGENT_ID_BICARIDINE)
@@ -556,10 +556,10 @@ TYPE_TABLE_DECLARE(/obj/item/medigun_backpack, medigun_mode_tags, list( \
 				. = TRUE
 	return
 
-/obj/item/medigun_backpack/dropped(mob/user, equipping, slot)
+/obj/item/medigun_backpack/dropped(mob/user, equipping as num, slot as text)
 	..()
 	replace_icon()
 
-/obj/item/medigun_backpack/proc/checked_use(charge_amt)
+/obj/item/medigun_backpack/proc/checked_use(charge_amt as num) as num
 	return (bcell && bcell.checked_use(charge_amt))
 

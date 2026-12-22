@@ -6,7 +6,7 @@
 	issuer_faction = REPUTATION_FACTION_ECLIPSE
 	reward = 900
 
-/datum/contract_definition/personal_outcome/command_executive_reserve/configure_contract(datum/contract/personal_outcome/contract, list/context)
+/datum/contract_definition/personal_outcome/command_executive_reserve/configure_contract(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_personal_outcome(contract, context, 20 MINUTES)
 	contract.personal_reputation_reward = 16
 	var/datum/contract_requirement/event_count/reserve = new(CONTRACT_EVENT_BUDGET_CYCLE_SETTLED, 1, list("rollup" = "station"))

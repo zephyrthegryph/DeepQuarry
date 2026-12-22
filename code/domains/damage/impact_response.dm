@@ -28,30 +28,31 @@
 
 /// Fraction of a hit resisted on one axis: 0 at or below `floor`, rising by
 /// one per `scale` above it, capped.
-/proc/impact_resist(value, floor, scale)
+/proc/impact_resist(value as num, floor as num, scale as num) as num
 	if(isnull(value) || value <= floor)
 		return 0
 	return min((value - floor) / scale, IMPACT_RESIST_CAP)
 
 /// The interned response of a material with these strengths. Null arguments
 /// resist nothing on their axes.
-/proc/impact_response_for(strength, toughness, melting_point)
-	var/static/list/interned = list()
+/proc/impact_response_for(strength as num, toughness as num, melting_point as num) as /datum/impact_response
+	var/static/list/interned /*: list(text = /datum/impact_response) */ = list()
 	var/canonical = "[strength]|[toughness]|[melting_point]"
 	. = interned[canonical]
 	if(!.)
-		. = new /datum/impact_response(strength, toughness, melting_point)
-		interned[canonical] = .
+		var/datum/impact_response/fresh = new /datum/impact_response(strength, toughness, melting_point)
+		interned[canonical] = fresh
+		. = fresh
 
 /// The response of material template `M`.
-/proc/impact_response_for_material(datum/material/M)
+/proc/impact_response_for_material(datum/material/M) as /datum/impact_response
 	if(!M)
 		return null
 	return impact_response_for(M.strength, M.toughness, M.melting_point())
 
 /// The response of a matter list (material name -> amount): each axis is the
 /// weakest material's, as the P1 properties fold them.
-/proc/impact_response_for_matter(list/matter)
+/proc/impact_response_for_matter(list/matter /*: list(text = num) */) as /datum/impact_response
 	var/strength
 	var/toughness
 	var/melting_point
@@ -69,7 +70,7 @@
 
 /// DAMAGE_* kind a bare object damage flag stands for, for take_damage() calls
 /// that come without a packet. 0 when no material axis applies.
-/proc/damage_kind_for_flag(damage_flag)
+/proc/damage_kind_for_flag(damage_flag as num|text) as num
 	switch(damage_flag)
 		if(MELEE)
 			return DAMAGE_BLUNT
@@ -85,9 +86,9 @@
 
 /datum/impact_response
 	/// DAMAGE_* -> multiplier on what gets through (1 = unchanged).
-	var/list/factors
+	var/list/factors //: list(num)
 
-/datum/impact_response/New(strength, toughness, melting_point)
+/datum/impact_response/New(strength as num, toughness as num, melting_point as num)
 	..()
 	factors = new /list(DAMAGE_KIND_COUNT)
 	for(var/kind in 1 to DAMAGE_KIND_COUNT)
@@ -107,7 +108,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/impact_response)
 
 /// Multiplier on `kind` (DAMAGE_*): what gets through.
-/datum/impact_response/proc/damage_factor(kind)
+/datum/impact_response/proc/damage_factor(kind as num) as num
 	if(kind < 1 || kind > DAMAGE_KIND_COUNT)
 		return 1
 	return factors[kind]
@@ -115,17 +116,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/impact_response)
 // ---- Objects ----
 
 /// Multiplier this atom's make-up puts on a hit of `kind` (DAMAGE_*).
-/atom/proc/impact_factor(kind)
+/atom/proc/impact_factor(kind as num) as num
 	return 1
 
-/obj/impact_factor(kind)
+/obj/impact_factor(kind as num)
 	if(!kind)
 		return 1
 	var/datum/impact_response/response = impact_response()
 	return response ? response.damage_factor(kind) : 1
 
 /// This object's material response, or null for none.
-/obj/proc/impact_response()
+/obj/proc/impact_response() as /datum/impact_response
 	var/datum/material/M = get_material()
 	if(M)
 		return impact_response_for_material(M)

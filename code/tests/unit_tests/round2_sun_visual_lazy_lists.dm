@@ -4,7 +4,7 @@
 	exercise_visuals()
 	test_driver_end()
 
-/datum/unit_test/round2_sun_visual_lazy_lists/proc/exercise_visuals()
+/datum/unit_test/round2_sun_visual_lazy_lists/proc/exercise_visuals() as null
 	var/atom/movable/sun_visuals/sun = allocate(/atom/movable/sun_visuals)
 	var/atom/movable/sun_visuals/control = allocate(/atom/movable/sun_visuals)
 	var/list/keys = list("1", "2", "4", "8", "i5", "i6", "i9", "i10", "o5", "o6", "o9", "o10")

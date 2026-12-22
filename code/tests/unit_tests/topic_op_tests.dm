@@ -3,9 +3,9 @@
 
 /datum/topic_op_probe
 	var/bumped = 0
-	var/last_n
-	var/last_who
-	var/last_note
+	var/last_n //: num|null
+	var/last_who //: /mob|null
+	var/last_note //: text|null
 	var/usable = TRUE
 	var/obj/item/last_item
 	var/list/pool
@@ -18,7 +18,7 @@ MSG_DEF_SELF(topic_probe/closed, "The probe is closed.")
 /datum/prompt/text/arg_of_probe
 	timeout = 0
 
-/datum/topic_op_probe/proc/do_ask_arg(datum/act/op/A, n)
+/datum/topic_op_probe/proc/do_ask_arg(datum/act/op/A, n) as num
 	bumped++
 	return TRUE
 
@@ -40,25 +40,25 @@ CAPABILITIES(/datum/topic_op_probe)
 	op("pick_item", topic("pick_item", arg("item", schema_ref(/obj/item))), then(PROC_REF(do_pick_item)))
 	op("pick_pooled", topic("pick_pooled", arg("item", schema_ref(/obj/item), among = PROC_REF(item_pool))), then(PROC_REF(do_pick_item)))
 
-/datum/topic_op_probe/proc/item_pool()
+/datum/topic_op_probe/proc/item_pool() as /list
 	return pool
 
-/datum/topic_op_probe/proc/do_bump(datum/act/op/A, n, who)
+/datum/topic_op_probe/proc/do_bump(datum/act/op/A, n, who) as num
 	bumped++
 	last_n = n
 	last_who = who
 	last_note = A.topic_href()?["action"]
 	return TRUE
 
-/datum/topic_op_probe/proc/do_plain(datum/act/op/A)
+/datum/topic_op_probe/proc/do_plain(datum/act/op/A) as num
 	bumped++
 	return TRUE
 
-/datum/topic_op_probe/proc/do_secret(datum/act/op/A)
+/datum/topic_op_probe/proc/do_secret(datum/act/op/A) as num
 	bumped++
 	return TRUE
 
-/datum/topic_op_probe/proc/do_pick_item(datum/act/op/A, item)
+/datum/topic_op_probe/proc/do_pick_item(datum/act/op/A, item /*: /obj/item */) as num
 	last_item = item
 	return TRUE
 

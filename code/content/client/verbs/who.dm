@@ -1,12 +1,12 @@
 #define NO_ADMINS_ONLINE_MESSAGE "Adminhelps are also sent through TGS to services like Discord. If no admins are available in game, sending an adminhelp might still be noticed and responded to."
 
-/client/verb/who()
+/client/verb/who() as null
 	set name = "Who"
 	set hidden = TRUE // the Menu page
 
 	var/msg = span_bold("Current Players:") + "\n"
 
-	var/list/Lines = list()
+	var/list/Lines /*: list(text) */ = list()
 
 	for(var/client/C in GLOB.clients)
 		if(!check_rights_for(src, R_ADMIN|R_MOD))
@@ -58,7 +58,7 @@
 	staffwho()
 
 /// The staff list that closes the Who output.
-/client/proc/staffwho()
+/client/proc/staffwho() as null
 	var/header = GLOB.admins.len == 0 ? "No Admins Currently Online" : "Current Admins"
 
 	var/msg = ""

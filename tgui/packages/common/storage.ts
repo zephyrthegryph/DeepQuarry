@@ -140,10 +140,32 @@ class IFrameIndexedDbBackend implements StorageBackend {
   }
 }
 
-/**
- * Web Storage Proxy object, which selects the best backend available
- * depending on the environment.
- */
+// Some clients deliver the notification synchronously, others expose the
+// storage object a task later. Listen before winset and check both paths.
+function enableHubStorage(): Promise<HubStorageBackend> {
+  return new Promise((resolve) => {
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 1;
+    const check = (event?: Event) => {
+      if (event) delay = 1;
+      clearTimeout(timer);
+      if (testHubStorage()) {
+        document.removeEventListener('byondstorageupdated', check);
+        resolve(new HubStorageBackend());
+        return;
+      }
+      // Keep the listener for late notifications without polling forever.
+      if (delay <= 256) {
+        timer = setTimeout(check, delay);
+        delay *= 2;
+      }
+    };
+    document.addEventListener('byondstorageupdated', check);
+    Byond.winset(null, 'browser-options', '+byondstorage');
+    check();
+  });
+}
+
 class StorageProxy implements StorageBackend {
   private backendPromise: Promise<StorageBackend>;
   public impl: StorageImplementation = IMPL_IFRAME_INDEXED_DB;
@@ -163,38 +185,16 @@ class StorageProxy implements StorageBackend {
           if ((await iframe.ready()) === true) {
             if (await iframe.get('byondstorage-migrated')) return iframe;
 
-            Byond.winset(null, 'browser-options', '+byondstorage');
-
-            await new Promise<void>((resolve) => {
-              const handler = async () => {
-                document.removeEventListener('byondstorageupdated', handler);
-
-                setTimeout(async () => {
-                  const hub = new HubStorageBackend();
-
-                  // Migrate these existing settings from byondstorage to the IFrame
-                  for (const setting of [
-                    'panel-settings',
-                    'chat-state',
-                    'chat-messages',
-                  ]) {
-                    const settings = await hub.get(setting);
-                    if (settings !== undefined) {
-                      await iframe.set(setting, settings);
-                    }
-                  }
-
-                  await iframe.set('byondstorage-migrated', true);
-
-                  Byond.winset(null, 'browser-options', '-byondstorage');
-
-                  resolve();
-                }, 1);
-              };
-
-              document.addEventListener('byondstorageupdated', handler);
-            });
-
+            const hub = await enableHubStorage();
+            try {
+              for (const setting of ['panel-settings', 'chat-state', 'chat-messages']) {
+                const settings = await hub.get(setting);
+                if (settings !== undefined) await iframe.set(setting, settings);
+              }
+              await iframe.set('byondstorage-migrated', true);
+            } finally {
+              Byond.winset(null, 'browser-options', '-byondstorage');
+            }
             return iframe;
           }
 
@@ -202,19 +202,7 @@ class StorageProxy implements StorageBackend {
         }
 
         // IFrame hasn't worked out for us, we'll need to enable byondstorage
-        Byond.winset(null, 'browser-options', '+byondstorage');
-
-        return new Promise((resolve) => {
-          const listener = () => {
-            document.removeEventListener('byondstorageupdated', listener);
-
-            // This event is emitted *before* byondstorage is actually created
-            // so we have to wait a little bit before we can use it
-            setTimeout(() => resolve(new HubStorageBackend()), 1);
-          };
-
-          document.addEventListener('byondstorageupdated', listener);
-        });
+        return enableHubStorage();
       }
 
       // byondstorage is already enabled, we can use it straight away

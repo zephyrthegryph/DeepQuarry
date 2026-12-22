@@ -7,7 +7,7 @@
 
 /datum/gear/uniform/civvie_uniform_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"TG&C plain turtleneck"=VARIANT(/obj/item/clothing/under/rank/neo_suspect_turtleneck),
 		"TG&C plain turtleneck w/ skirt"=VARIANT(/obj/item/clothing/under/rank/neo_suspect_turtleskirt),
 		"TG&C blue turtleneck"=VARIANT(/obj/item/clothing/under/rank/neo_suspect_turtleneck_blue),

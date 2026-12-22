@@ -122,7 +122,7 @@ impl OutputLines {
     pub(in crate::regions) fn iter(
         &self,
     ) -> impl ExactSizeIterator<Item = (Span, usize, Span, &Trace)> + DoubleEndedIterator {
-        (0..self.len()).map(|index| match self {
+        (0..self.len()).map(move |index| match self {
             Self::Compact(lines) => lines[index].view(),
             Self::Wide(lines) => {
                 let line = &lines[index];

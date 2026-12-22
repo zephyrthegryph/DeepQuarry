@@ -8,7 +8,7 @@
 	glass_name = REAGENT_MAUNALOA
 	glass_desc = "Lava in a drink... mug... volcano... thing."
 
-/datum/reagent/ethanol/mauna_loa/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/mauna_loa/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(10))
 		M.adjust_fire_stacks(5*removed)
 		M.ignite_mob()

@@ -100,5 +100,5 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/skeleton)
 
 /mob/living/simple_mob/vore/alienanimals/skeleton
 
-/mob/living/simple_mob/vore/alienanimals/skeleton/on_death(gibbed)
+/mob/living/simple_mob/vore/alienanimals/skeleton/on_death(gibbed as num)
 	. = ..()

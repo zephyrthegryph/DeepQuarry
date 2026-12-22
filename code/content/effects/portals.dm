@@ -23,7 +23,7 @@ CAPABILITIES(/obj/effect/portal)
 	op("ghost_follow", observer(), label("Go through"), priority(OP_PRIORITY_DEFAULT - 2), then(PROC_REF(portal_ghost_follow)))
 
 /// Something walked into it (the bump action's notice).
-/obj/effect/portal/proc/bumped_into(datum/act/A)
+/obj/effect/portal/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/mob/M = N.bumper
 	if(ismob(M) && !(isliving(M)))
@@ -46,14 +46,14 @@ CAPABILITIES(/obj/effect/portal)
 	return
 
 /// Old attack_hand: step through the portal.
-/obj/effect/portal/proc/interaction_enter_portal(datum/act/op/A)
+/obj/effect/portal/proc/interaction_enter_portal(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(user) && !(isliving(user)))
 		return OP_OK	//do not send ghosts, zshadows, ai eyes, etc
 	teleport(user)
 	return OP_OK
 
-/obj/effect/portal/proc/teleport(atom/movable/M as mob|obj)
+/obj/effect/portal/proc/teleport(atom/movable/M as mob|obj) as null
 	if(istype(M, /obj/effect)) //sparks don't teleport
 		return
 	if (M.anchored&&istype(M, /obj/mecha))

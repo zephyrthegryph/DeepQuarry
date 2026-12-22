@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(slosh, list(
+GLOBAL_LIST_INIT(slosh, list( //: list(text = list(/file))
 	'sound/vore/walkslosh2.ogg',
 	'sound/vore/walkslosh3.ogg',
 	'sound/vore/walkslosh4.ogg',

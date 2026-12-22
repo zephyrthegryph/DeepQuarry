@@ -5,7 +5,7 @@
 	desc = "A circuit grafted onto the bottom of an ID card.  It is used to transmit access codes into other robot chassis, \
 	allowing you to lock and unlock other robots' panels."
 
-	var/dummy_card = null
+	var/dummy_card = null //: /obj/item/card/id|null
 	var/dummy_card_type = /obj/item/card/id/science/roboticist/dummy_cyborg //: path
 
 CAPABILITIES(/obj/item/card/robot)

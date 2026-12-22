@@ -16,7 +16,7 @@
 // GLOB.chem_trace (code/content/reagents/drug_profile.dm) logs every path: a source roll, a stock added, a dispense, an effect on a patient.
 
 /// The ids of the contaminant reagents, in the order the book lists them (the types' declaration order). Built once.
-/proc/build_contaminant_ids()
+/proc/build_contaminant_ids() as /list /*returns: list(text)*/
 	var/list/ids = list()
 	var/list/defs = SSchemistry.ready().chemical_reagents
 	for(var/id in defs)
@@ -24,21 +24,21 @@
 			ids += id
 	return ids
 
-GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
+GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids)) //: list(text = list(text))
 
 /// The contaminant reagents' ids, in book order. Shared, read-only.
-/proc/contaminant_ids()
+/proc/contaminant_ids() as /list /*returns: list(text)*/
 	return GLOBAL_TABLE_GET(contaminant_ids_table)
 
 /// The prototype of a contaminant reagent (its name, role, description and numbers), or null.
-/proc/contaminant_def(id) as /datum/reagent/contaminant
+/proc/contaminant_def(id as text) as /datum/reagent/contaminant
 	var/datum/reagent/def = SSchemistry.ready().chemical_reagents[id]
 	if(istype(def, /datum/reagent/contaminant))
 		return def
 	return null
 
 /// The name a grade goes by.
-/proc/grade_name(grade)
+/proc/grade_name(grade as num) as text
 	switch(grade)
 		if(GRADE_CRUDE)
 			return "Crude"
@@ -51,7 +51,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 	return "Unknown"
 
 /// The purity band of a grade, as the book prints it.
-/proc/purity_band_text(grade)
+/proc/purity_band_text(grade as num) as text
 	switch(grade)
 		if(GRADE_CRUDE)
 			return "under [round(PURITY_STANDARD * 100)]%"
@@ -64,7 +64,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 	return "unknown"
 
 /// The grade of a purity (0..1).
-/proc/grade_of_purity(purity)
+/proc/grade_of_purity(purity as num) as num
 	if(purity + PURITY_EPSILON >= PURITY_REAGENT)
 		return GRADE_REAGENT
 	if(purity + PURITY_EPSILON >= PURITY_PHARMA)
@@ -83,13 +83,13 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 			. += R.volume
 
 /// The share of the holder that is not contaminant (0..1): 1 for a holder with none or with nothing in it. Computed, never stored.
-/datum/reagents/proc/purity()
+/datum/reagents/proc/purity() as num
 	if(total_volume <= 0)
 		return 1
 	return clamp(1 - contaminant_volume() / total_volume, 0, 1)
 
 /// The GRADE_* of the mixture.
-/datum/reagents/proc/grade()
+/datum/reagents/proc/grade() as num
 	return grade_of_purity(purity())
 
 /// "Standard 74%", or null when the holder carries no contaminant: what a readout says about the mixture.
@@ -101,9 +101,9 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 
 /// The holder's reagents in the order a window lists them: the real chemicals first, the contaminants after them (each group in the holder's own order).
 /// A window that numbers its rows and acts on a row by number (the ChemMaster's analysis) must index this list, not reagent_list.
-/datum/reagents/proc/listed_reagents()
-	var/list/real = list()
-	var/list/traces = list()
+/datum/reagents/proc/listed_reagents() as /list /*returns: list(/datum/reagent|/datum/reagent/contaminant)*/
+	var/list/real /*: list(/datum/reagent) */ = list()
+	var/list/traces /*: list(/datum/reagent/contaminant) */ = list()
 	for(var/datum/reagent/R as anything in reagent_list)
 		if(istype(R, /datum/reagent/contaminant))
 			traces += R
@@ -113,10 +113,10 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 
 /// The rows of a window's reagent listing: name, id, volume and `contaminant` (TRUE for an impurity, which the window draws grey), contaminants last. With
 /// `describe` each row also carries the reagent's catalogue line.
-/datum/reagents/proc/ui_rows(describe = FALSE as num)
-	var/list/rows = list()
+/datum/reagents/proc/ui_rows(describe = FALSE as num) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/reagent/R as anything in listed_reagents())
-		var/list/row = list("name" = R.name, "id" = R.id, "volume" = R.volume, "contaminant" = istype(R, /datum/reagent/contaminant))
+		var/list/row /*: list(text = null|num|text) */ = list("name" = R.name, "id" = R.id, "volume" = R.volume, "contaminant" = istype(R, /datum/reagent/contaminant))
 		if(describe)
 			row["description"] = R.listing_description()
 		rows[++rows.len] = row
@@ -124,7 +124,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 
 /// Adds `amount` units in all of the stock `id` together with the contaminants of `profile` (contaminant id -> units per unit of stock, chem_source_profile(); null
 /// for none): the impurities are taken out of the `amount`, never added to it, so the holder gains `amount` units (as much as fits). Returns the units added.
-/datum/reagents/proc/add_sourced_reagent(id, amount, list/profile, data = null, safety = 0 as num)
+/datum/reagents/proc/add_sourced_reagent(id as text, amount as num, list/profile /*: list(text = num) */, data = null, safety = 0 as num) as num
 	var/scale = 1
 	for(var/contaminant_id in profile)
 		scale += profile[contaminant_id]
@@ -141,14 +141,14 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 	return total
 
 /// "contaminant_heavy_metal 0.12, contaminant_sulfur 0.05" for the trace log.
-/proc/contaminants_text(list/amounts)
-	var/list/parts = list()
+/proc/contaminants_text(list/amounts) as text
+	var/list/parts /*: list(text) */ = list()
 	for(var/contaminant_id in amounts)
 		parts += "[contaminant_id] [round(amounts[contaminant_id], 0.001)]"
 	return length(parts) ? jointext(parts, ", ") : "none"
 
 /// Can a dispenser or supply of this reagent carry impurities? Drinks, ethanol, nutriment, water and blood are not chemistry reagents: they override this.
-/datum/reagent/proc/source_contaminable()
+/datum/reagent/proc/source_contaminable() as num
 	return TRUE
 
 // ---- sources ----
@@ -157,7 +157,7 @@ GLOBAL_TABLE(contaminant_ids_table, GLOBAL_PROC_REF(build_contaminant_ids))
 /// come with each unit of stock, or null for a reagent that cannot carry impurities or a Reagent-grade source. Deterministic for the round seed (round_seed(),
 /// md5 streams, never rand_seed()) and the key: the same source always rolls the same profile, two sources differ. The units are what makes the mixture the
 /// grade asked for: stock and its contaminants together fall in the grade's purity band.
-/proc/chem_source_profile(reagent_id, source_key = "" as text, grade = GRADE_STANDARD)
+/proc/chem_source_profile(reagent_id as text, source_key = "" as text, grade = GRADE_STANDARD as num) as /list /*returns: list(text = num)*/
 	var/datum/reagent/def = SSchemistry.ready().chemical_reagents[reagent_id]
 	if(!def || !def.source_contaminable() || grade >= GRADE_REAGENT)
 		return null

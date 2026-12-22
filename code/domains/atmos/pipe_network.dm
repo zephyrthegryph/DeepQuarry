@@ -7,7 +7,7 @@
 	var/list/obj/machinery/atmospherics/normal_members
 	var/list/datum/pipeline/line_members
 
-	var/list/leaks = list() // ALLOW(instance_list): the network's leaking nodes: filled and cleared in place while the network runs
+	var/list/leaks = list() /* ALLOW(instance_list): the network's leaking nodes: filled and cleared in place while the network runs */ //: list(/obj/machinery/atmospherics)
 	/// TRUE while this network needs one reconciliation pass.
 	var/update = TRUE as num
 	/// Monotonic mutation generation: gas_touched() and the topology and leak marks move it (diagnostics and tests read it).
@@ -16,7 +16,7 @@
 	/// may request deletion, but only the Rust commit may actually retire it.
 	var/rust_authoritative = FALSE as num
 	/// The port handles of the Rust region this wrapper stands for, as the last commit gave them: what rust_update_pipe_region() compares the next commit with.
-	var/list/rust_ports
+	var/list/rust_ports //: list(num|list(num))
 
 CAPABILITIES(/datum/pipe_network)
 	links(/datum/pipe_network::normal_members, /obj/machinery/atmospherics::network_memberships, a_many = TRUE, b_many = TRUE)
@@ -26,7 +26,7 @@ CAPABILITIES(/datum/pipe_network)
 
 
 // Rust-owned networks refuse deletion.
-/datum/pipe_network/lifecycle_keep(force)
+/datum/pipe_network/lifecycle_keep(force as num)
 	return rust_authoritative
 
 // A legacy network hands each member its share of the gas before the topology splits.
@@ -36,8 +36,8 @@ CAPABILITIES(/datum/pipe_network)
 	// Sever ownership before calling into members.  Atmos topology destruction can
 	// re-enter network teardown (especially during explosions); retaining these
 	// lists until after the callbacks made the entire graph one GC cycle.
-	var/list/old_line_members = line_members?.Copy()
-	var/list/old_normal_members = normal_members?.Copy()
+	var/list/old_line_members /*: list(/datum/pipeline) */ = line_members?.Copy()
+	var/list/old_normal_members /*: list(/obj/machinery/atmospherics) */ = normal_members?.Copy()
 	// A retired Rust wrapper has no members (and its mixture may already be released): no gas to split, no volume to read.
 	var/network_volume = (length(old_line_members) || length(old_normal_members)) ? volume() : 0
 	for(var/datum/pipeline/line_member in old_line_members)
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/pipe_network)
 	rel_clear(src, nameof(air))
 
 /// The network's total volume in litres: read from the Rust mixture, which is the only copy.
-/datum/pipe_network/proc/volume()
+/datum/pipe_network/proc/volume() as num
 	return air ? air.return_volume() : 0
 
 /datum/pipe_network/proc/add_normal_member(obj/machinery/atmospherics/member) as num
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/pipe_network)
 /// process_pipenets()) only while the network is queued (mark_topology_dirty()/mark_leak_dirty()): engineered
 /// pipe materials and the batched leak exchange (vg_batch_mingle_hook). Gas flow itself is Rust.
 /// Once settled it takes itself off the queue (STOP_PROCESSING_PIPENET).
-/datum/pipe_network/proc/reconcile()
+/datum/pipe_network/proc/reconcile() as null
 	var/needs_leak_followup = FALSE
 	//Equalize gases amongst pipe if called for
 	if(update)
@@ -81,8 +81,8 @@ CAPABILITIES(/datum/pipe_network)
 
 	if(length(leaks))
 		listclearnulls(leaks) // Let's not have forever-seals.
-		var/list/valid_leaks = list()
-		var/list/leak_operations = list()
+		var/list/valid_leaks /*: list(/obj/machinery/atmospherics/pipe) */ = list()
+		var/list/leak_operations /*: list(/datum/gas_mixture|num) */ = list()
 		for(var/obj/machinery/atmospherics/pipe/leak as anything in leaks)
 			var/datum/gas_mixture/environment = leak.loc?.return_air()
 			if(QDELETED(leak) || !leak.leaking || !leak.parent?.air || !environment)
@@ -116,13 +116,13 @@ CAPABILITIES(/datum/pipe_network)
 	//for(var/datum/pipeline/line_member in line_members)
 	//	line_member.process()
 
-/datum/pipe_network/proc/merge(datum/pipe_network/giver)
+/datum/pipe_network/proc/merge(datum/pipe_network/giver) as num
 	if(!giver || giver == src || QDELETED(giver))
 		return 0
 
-	var/list/giver_normal_members = giver.normal_members?.Copy()
-	var/list/giver_line_members = giver.line_members?.Copy()
-	var/list/giver_leaks = giver.leaks?.Copy()
+	var/list/giver_normal_members /*: list(/obj/machinery/atmospherics) */ = giver.normal_members?.Copy()
+	var/list/giver_line_members /*: list(/datum/pipeline) */ = giver.line_members?.Copy()
+	var/list/giver_leaks /*: list(/obj/machinery/atmospherics) */ = giver.leaks?.Copy()
 
 	var/giver_volume = giver.volume()
 	var/combined_volume = volume() + giver_volume
@@ -156,11 +156,11 @@ CAPABILITIES(/datum/pipe_network)
 	mark_topology_dirty()
 	return 1
 
-/datum/pipe_network/proc/update_network_gases()
+/datum/pipe_network/proc/update_network_gases() as null
 	// Topology construction begins with one temporary mixture per pipeline/device
 	// port. Pool them once, bind every port to one authoritative mixture, and
 	// delete the obsolete handles. Routine processing never redistributes gas.
-	var/list/old_gases = list()
+	var/list/old_gases /*: list(/datum/gas_mixture) */ = list()
 	var/total_volume = 0
 
 	for(var/obj/machinery/atmospherics/normal_member in normal_members)
@@ -198,12 +198,12 @@ CAPABILITIES(/datum/pipe_network)
 	mark_topology_dirty()
 
 /// Topology and engineered-material roster changes need one bounded network pass.
-/datum/pipe_network/proc/mark_topology_dirty()
+/datum/pipe_network/proc/mark_topology_dirty() as null
 	update = TRUE
 	revision++
 	START_PROCESSING_PIPENET(src)
 
 /// A real leak owns recurring work without re-running engineered roster scans.
-/datum/pipe_network/proc/mark_leak_dirty()
+/datum/pipe_network/proc/mark_leak_dirty() as null
 	revision++
 	START_PROCESSING_PIPENET(src)

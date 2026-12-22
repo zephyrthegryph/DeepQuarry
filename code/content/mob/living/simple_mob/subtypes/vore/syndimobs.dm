@@ -72,20 +72,20 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie/syndicate/chubby)
 	configure(atom_rules(armor_spec = "melee=30;bullet=30;laser=30;energy=15;bio=100;rad=100"))
 	configure(butchery_rules(meat_amount = 12))
 
-/mob/living/simple_mob/vore/otie/syndicate/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/vore/otie/syndicate/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(isliving(A))
 		var/mob/living/L = A
 		if(L.incapacitated(INCAPACITATION_DISABLED))
 			return damage_amount * 1.5
 	return ..()
 
-/mob/living/simple_mob/vore/otie/syndicate/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/otie/syndicate/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	do_windup_animation(A, leap_warmup)
 	after(src, leap_warmup, PROC_REF(do_special_attack_1), with = list(A), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/otie/syndicate/proc/do_special_attack_1(atom/A)
+/mob/living/simple_mob/vore/otie/syndicate/proc/do_special_attack_1(atom/A) as null
 
 	set_status_flags(status_flags | LEAPING)
 	act_message(src, A, null, MSG_OTHERS(span_danger("%U% leaps at %T%!")))
@@ -94,7 +94,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie/syndicate/chubby)
 
 	after(src, 0.5 SECONDS, PROC_REF(do_special_attack_2))
 
-/mob/living/simple_mob/vore/otie/syndicate/proc/do_special_attack_2()
+/mob/living/simple_mob/vore/otie/syndicate/proc/do_special_attack_2() as num
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
@@ -214,7 +214,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolftaur/syndicate)
 	configure(living_rules(say_list_type = /datum/say_list/merc))
 	configure(mob_kind(attack_cooldown = 8))
 
-/mob/living/simple_mob/vore/wolftaur/syndicate/on_death(gibbed)
+/mob/living/simple_mob/vore/wolftaur/syndicate/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s explosive implant lets out a shrill beep!!!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	color_sequence(syndimob_warning_flash(delay))
@@ -301,7 +301,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolftaur/syndicate/awp)
 
 ///commented this guy out because i couldn't figure out how to make him do the neat little laser pointer targeting thingy the regular merc sniper does before blastin' - Serdy
 
-/mob/living/simple_mob/vore/wolftaur/syndicate/proc/implant_detonates()
+/mob/living/simple_mob/vore/wolftaur/syndicate/proc/implant_detonates() as null
 	// The actual boom.
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_danger("%U%'s body violentl explodes!")))
@@ -311,7 +311,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolftaur/syndicate/awp)
 		gib(src)
 
 /// White and pale red, alternating, one colour per decisecond for `steps` deciseconds.
-/proc/syndimob_warning_flash(steps)
+/proc/syndimob_warning_flash(steps as num) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i = 1 to steps)
 		. += (i % 2 == 0) ? "#FFFFFF" : "#FF7777"

@@ -3,7 +3,7 @@
 /**
  * This is here for now
  */
-/proc/lavaland_environment_check(turf/simulated/T)
+/proc/lavaland_environment_check(turf/simulated/T) as num
 	. = TRUE
 	if(!istype(T))
 		return
@@ -16,7 +16,7 @@
 	if(environment.return_temperature() < (T20C - 30))
 		. = TRUE
 
-/proc/virgotwo_environment_check(turf/simulated/T)
+/proc/virgotwo_environment_check(turf/simulated/T) as num
 	. = TRUE
 	if(!istype(T))
 		return
@@ -33,7 +33,7 @@
 #undef HEATMODE_ATMOSPHERE
 #undef HEATMODE_TEMP
 
-/proc/offsite_environment_check(turf/simulated/T)
+/proc/offsite_environment_check(turf/simulated/T) as num
 	. = TRUE
 	if(!istype(T))
 		return
@@ -63,7 +63,7 @@
 	shot_counter = FALSE
 
 	var/max_mod_capacity = 100 as num
-	var/list/modkits
+	var/list/modkits //: list(/obj/item/borg/upgrade/modkit)
 
 
 /obj/item/gun/energy/kinetic_accelerator/consume_next_projectile()
@@ -74,7 +74,7 @@
 		var/obj/item/projectile/P = .
 		modify_projectile(P)
 
-/obj/item/gun/energy/kinetic_accelerator/handle_post_fire(mob/user, atom/target, pointblank, reflex)
+/obj/item/gun/energy/kinetic_accelerator/handle_post_fire(mob/user, atom/target, pointblank as num, reflex as num)
 	. = ..()
 	attempt_reload()
 
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 	ref_many(nameof(modkits))
 
-/obj/item/gun/energy/kinetic_accelerator/proc/crowbar_used(datum/act/op/A)
+/obj/item/gun/energy/kinetic_accelerator/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(length(modkits))
@@ -128,19 +128,19 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 		return OP_PASS
 	return ..()
 
-/obj/item/gun/energy/kinetic_accelerator/proc/get_remaining_mod_capacity()
+/obj/item/gun/energy/kinetic_accelerator/proc/get_remaining_mod_capacity() as num
 	var/current_capacity_used = 0
 	for(var/A in get_modkits())
 		var/obj/item/borg/upgrade/modkit/M = A
 		current_capacity_used += M.cost
 	return max_mod_capacity - current_capacity_used
 
-/obj/item/gun/energy/kinetic_accelerator/proc/get_modkits()
+/obj/item/gun/energy/kinetic_accelerator/proc/get_modkits() as /list /*returns: list(/obj/item/borg/upgrade/modkit)*/
 	. = list()
 	for(var/A in modkits)
 		. += A
 
-/obj/item/gun/energy/kinetic_accelerator/proc/modify_projectile(obj/item/projectile/kinetic/K)
+/obj/item/gun/energy/kinetic_accelerator/proc/modify_projectile(obj/item/projectile/kinetic/K) as null
 	rel_set(K, nameof(K.kinetic_gun), src) //do something special on-hit, easy!
 	for(var/A in get_modkits())
 		var/obj/item/borg/upgrade/modkit/M = A
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	unique_frequency = TRUE
 
 // its modkits are uninstalled.
-/obj/item/gun/energy/kinetic_accelerator/cyborg/on_destroy(force)
+/obj/item/gun/energy/kinetic_accelerator/cyborg/on_destroy(force as num)
 	for(var/obj/item/borg/upgrade/modkit/M in modkits)
 		M.uninstall(src)
 	..()
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	unique_frequency = TRUE
 
 // its modkits are uninstalled.
-/obj/item/gun/energy/kinetic_accelerator/premiumka/cyborg/on_destroy(force)
+/obj/item/gun/energy/kinetic_accelerator/premiumka/cyborg/on_destroy(force as num)
 	for(var/obj/item/borg/upgrade/modkit/M in modkits)
 		M.uninstall(src)
 	..()
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	holds_charge = TRUE
 	unique_frequency = TRUE
 
-/obj/item/gun/energy/kinetic_accelerator/proc/empty_initial_charge()
+/obj/item/gun/energy/kinetic_accelerator/proc/empty_initial_charge() as null
 	if(!holds_charge)
 		empty()
 
@@ -180,22 +180,22 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	if(power_supply.charge < charge_cost)
 		attempt_reload()
 
-/obj/item/gun/energy/kinetic_accelerator/dropped(mob/user, equipping, slot)
+/obj/item/gun/energy/kinetic_accelerator/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	if(!QDELING(src) && !holds_charge)
 		// Put it on a delay because moving item from slot to hand
 		// calls dropped().
 		after(src, 0.2 SECONDS, PROC_REF(empty_if_not_held))
 
-/obj/item/gun/energy/kinetic_accelerator/proc/empty_if_not_held()
+/obj/item/gun/energy/kinetic_accelerator/proc/empty_if_not_held() as null
 	if(!ismob(loc) && !istype(loc, /obj/item/integrated_circuit))
 		empty()
 
-/obj/item/gun/energy/kinetic_accelerator/proc/empty()
+/obj/item/gun/energy/kinetic_accelerator/proc/empty() as null
 	if(power_supply)
 		power_supply.use(power_supply.charge)
 
-/obj/item/gun/energy/kinetic_accelerator/proc/attempt_reload(recharge_time)
+/obj/item/gun/energy/kinetic_accelerator/proc/attempt_reload(recharge_time as num) as null
 	if(!power_supply)
 		return
 	if(overheat)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	cancel_after(src, "recharge_timerid")
 	after(src, recharge_time * carried, PROC_REF(reload), key = "recharge_timerid")
 
-/obj/item/gun/energy/kinetic_accelerator/proc/reload()
+/obj/item/gun/energy/kinetic_accelerator/proc/reload() as null
 	power_supply.give(power_supply.maxcharge)
 	play_sfx(src, SFX_WEAPONS_KENETIC_RELOAD)
 	set_overheat(FALSE)
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 
 /obj/item/projectile/kinetic/Bump(atom/target)
 	if(kinetic_gun())
-		var/list/mods = kinetic_gun().get_modkits()
+		var/list/mods /*: list(/obj/item/borg/upgrade/modkit) */ = kinetic_gun().get_modkits()
 		for(var/obj/item/borg/upgrade/modkit/M in mods)
 			M.projectile_prehit(src, target, kinetic_gun())
 	if(!pressure_decrease_active)
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 				pressure_decrease_active = TRUE
 	return ..()
 
-/obj/item/projectile/kinetic/attack_mob(mob/living/target_mob, distance, miss_modifier)
+/obj/item/projectile/kinetic/attack_mob(mob/living/target_mob, distance as num, miss_modifier as num)
 	if(!pressure_decrease_active)
 		if(environment == KA_ENVIRO_TYPE_COLD)
 			if(!lavaland_environment_check(get_turf(src)))
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	. = ..()
 	strike_thing(A)
 
-/obj/item/projectile/kinetic/proc/strike_thing(atom/target)
+/obj/item/projectile/kinetic/proc/strike_thing(atom/target) as null
 	if(!pressure_decrease_active)
 		if(environment == KA_ENVIRO_TYPE_COLD)
 			if(!lavaland_environment_check(get_turf(src)))
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/item/gun/energy/kinetic_accelerator)
 	if(!target_turf)
 		target_turf = get_turf(src)
 	if(kinetic_gun()) //hopefully whoever shot this was not very, very unfortunate.
-		var/list/mods = kinetic_gun().get_modkits()
+		var/list/mods /*: list(/obj/item/borg/upgrade/modkit) */ = kinetic_gun().get_modkits()
 		for(var/obj/item/borg/upgrade/modkit/M in mods)
 			M.projectile_strike_predamage(src, target_turf, target, kinetic_gun())
 		for(var/obj/item/borg/upgrade/modkit/M in mods)
@@ -351,7 +351,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	op("install", item(/obj/item/gun/energy/kinetic_accelerator), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/borg/upgrade/modkit/proc/interaction_item(datum/act/op/A)
+/obj/item/borg/upgrade/modkit/proc/interaction_item(datum/act/op/A) as num
 	var/obj/item/gun/energy/kinetic_accelerator/accelerator = A.held
 	install(accelerator, A.actor)
 	return OP_PASS
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 	to_chat(R, span_warning("Upgrade error - Aborting Kinetic Accelerator linking.")) //No applicable KA found, insufficient capacity, or some other problem.
 */
 
-/obj/item/borg/upgrade/modkit/proc/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user)
+/obj/item/borg/upgrade/modkit/proc/install(obj/item/gun/energy/kinetic_accelerator/KA, mob/user) as num
 	. = TRUE
 	if(src in KA.modkits) // Sanity check to prevent installing the same modkit twice thanks to occasional click/lag delays.
 		return FALSE
@@ -390,19 +390,19 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 		to_chat(user, span_notice("You don't have room(<b>[KA.get_remaining_mod_capacity()]%</b> remaining, [cost]% needed) to install this modkit. Use a crowbar to remove existing modkits."))
 		. = FALSE
 
-/obj/item/borg/upgrade/modkit/proc/uninstall(obj/item/gun/energy/kinetic_accelerator/KA, forcemove = TRUE)
+/obj/item/borg/upgrade/modkit/proc/uninstall(obj/item/gun/energy/kinetic_accelerator/KA, forcemove = TRUE as num) as null
 	rel_remove(KA, nameof(KA.modkits), src)
 	if(forcemove)
 		forceMove(get_turf(KA))
 
 //use this one to modify the projectile itself
-/obj/item/borg/upgrade/modkit/proc/modify_projectile(obj/item/projectile/kinetic/K)
+/obj/item/borg/upgrade/modkit/proc/modify_projectile(obj/item/projectile/kinetic/K) as null
 //use this one for effects you want to trigger before any damage is done at all and before damage is decreased by pressure
-/obj/item/borg/upgrade/modkit/proc/projectile_prehit(obj/item/projectile/kinetic/K, atom/target, obj/item/gun/energy/kinetic_accelerator/KA)
+/obj/item/borg/upgrade/modkit/proc/projectile_prehit(obj/item/projectile/kinetic/K, atom/target, obj/item/gun/energy/kinetic_accelerator/KA) as null
 //use this one for effects you want to trigger before mods that do damage
-/obj/item/borg/upgrade/modkit/proc/projectile_strike_predamage(obj/item/projectile/kinetic/K, turf/target_turf, atom/target, obj/item/gun/energy/kinetic_accelerator/KA)
+/obj/item/borg/upgrade/modkit/proc/projectile_strike_predamage(obj/item/projectile/kinetic/K, turf/target_turf, atom/target, obj/item/gun/energy/kinetic_accelerator/KA) as null
 //and this one for things that don't need to trigger before other damage-dealing mods
-/obj/item/borg/upgrade/modkit/proc/projectile_strike(obj/item/projectile/kinetic/K, turf/target_turf, atom/target, obj/item/gun/energy/kinetic_accelerator/KA)
+/obj/item/borg/upgrade/modkit/proc/projectile_strike(obj/item/projectile/kinetic/K, turf/target_turf, atom/target, obj/item/gun/energy/kinetic_accelerator/KA) as null
 
 //Range
 /obj/item/borg/upgrade/modkit/range
@@ -490,7 +490,7 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit)
 				var/turf/simulated/mineral/M = T
 				M.GetDrilled(TRUE)
 	if(modifier)
-		for(var/mob/living/L in range(1, target_turf) - K.firer - target)
+		for(var/mob/living/L in exterior_range(1, target_turf) - K.firer - target)
 			L.receive_projectile(K, K.def_zone, modifier)
 			to_chat(L, span_userdanger("You're struck by a [K.name]!"))
 
@@ -706,8 +706,8 @@ CAPABILITIES(/obj/item/borg/upgrade/modkit/tracer/adjustable)
 	op("recolor", in_hand(), needs(req_capable()), asks(/datum/prompt/color, fields = list("title" = "Choose Color", "default" = nameof(bolt_color), "timeout" = 0), step = "color"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self: the colour asked is the bolt colour.
-/obj/item/borg/upgrade/modkit/tracer/adjustable/proc/interaction_self(datum/act/op/A)
-	var/picked = A.step_value("color")
+/obj/item/borg/upgrade/modkit/tracer/adjustable/proc/interaction_self(datum/act/op/A) as num
+	var/picked = text_or_null(A.step_value("color"))
 	if(picked)
 		set_bolt_color(picked)
 	return OP_OK

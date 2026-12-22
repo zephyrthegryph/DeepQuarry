@@ -17,11 +17,11 @@
 	var/bag_material = MAT_CLOTH as text
 
 /// A bag of a material that does not exist is discarded (keeps_if()).
-/obj/item/stack/emptysandbag/proc/has_material()
+/obj/item/stack/emptysandbag/proc/has_material() as num
 	return !!get_material_by_name("[bag_material]")
 
 /// It takes its material's colour (derives(), at init).
-/obj/item/stack/emptysandbag/proc/material_colour()
+/obj/item/stack/emptysandbag/proc/material_colour() /*returns: text|list(num)*/
 	var/datum/material/M = get_material_by_name("[bag_material]")
 	return M ? M.icon_colour : color
 
@@ -34,11 +34,11 @@ CAPABILITIES(/obj/item/stack/emptysandbag)
 	param(nameof(bag_material), pos = 2)
 
 /// Another bag follows while there is a bag left and the ground is outdoors.
-/obj/item/stack/emptysandbag/proc/fill_more(datum/act/op/A)
+/obj/item/stack/emptysandbag/proc/fill_more(datum/act/op/A) as num
 	return read_once(!QDELETED(src) && can_use(1) && istype(get_turf(src), /turf/simulated/floor/outdoors))
 
 /// A bag filled: one used, one sandbag made where the pile lies.
-/obj/item/stack/emptysandbag/proc/fill_bag_done(datum/act/op/A)
+/obj/item/stack/emptysandbag/proc/fill_bag_done(datum/act/op/A) as null
 	if(!can_use(1) || !istype(get_turf(src), /turf/simulated/floor/outdoors))
 		return
 	var/mob/user = A.actor

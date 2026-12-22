@@ -116,7 +116,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 /// A core placed by its player rather than spawned (its constructor param).
 /obj/structure/blob/core/var/placed_at_make = FALSE as num
 
-/obj/structure/blob/core/proc/roll_blob_type()
+/obj/structure/blob/core/proc/roll_blob_type() as null
 	if(placed_at_make || overmind)
 		make_overmind = FALSE
 	// The blob type is rolled here, in the init that made the core, not later when its overmind is made after init: a roll
@@ -125,13 +125,13 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 		desired_blob_type = isnull(difficulty_threshold) ? pick(subtypesof(/datum/blob_type)) : get_random_blob_type()
 
 /// A core spawned without an overmind (not placed by one) makes its own.
-/obj/structure/blob/core/proc/make_overmind_after_init(datum/act/timer/A)
+/obj/structure/blob/core/proc/make_overmind_after_init(datum/act/timer/A) as null
 	if(!make_overmind)
 		return
 	create_overmind(controller())
 
 // leaves a core chunk; its overmind dies with it.
-/obj/structure/blob/core/on_destroy(force)
+/obj/structure/blob/core/on_destroy(force as num)
 	..()
 	new /obj/item/blobcore_chunk(get_turf(src), overmind?.blob_type)
 	if(overmind)
@@ -146,7 +146,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 		look.identity(name = "[look_title] [base_name]")
 	look.overlay("blob_core_overlay")
 
-/obj/structure/blob/core/proc/core_step(datum/act/timer/A)
+/obj/structure/blob/core/proc/core_step(datum/act/timer/A) as null
 	if(QDELETED(src))
 		return
 	if(!overmind)
@@ -157,14 +157,14 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 			overmind.add_points(point_rate)
 	repair_damage(core_regen)
 	pulse_area(overmind, 15, BLOB_CORE_PULSE_RANGE, BLOB_CORE_EXPAND_RANGE)
-	for(var/obj/structure/blob/normal/B in range(1, src))
+	for(var/obj/structure/blob/normal/B in exterior_range(1, src))
 		if(prob(5))
 			B.change_to(/obj/structure/blob/shield/core, overmind)
 
 	if(overmind) //Doing this as we might be alive for a bit before a ghost possesses us.
 		overmind.blob_type.on_core_process(src)
 
-/obj/structure/blob/core/proc/create_overmind(client/new_overmind, override_delay)
+/obj/structure/blob/core/proc/create_overmind(client/new_overmind, override_delay as num) as num
 	if(!COOLDOWN_FINISHED(src, overmind_get_delay) && !override_delay)
 		return
 
@@ -194,7 +194,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 		overmind_creation(C)
 	rel_clear(src, nameof(controller)) //Controller has been set. Let's null it now.
 
-/obj/structure/blob/core/proc/get_winner(datum/act/notice/A)
+/obj/structure/blob/core/proc/get_winner(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(Q && Q.candidates.len) //Q should NEVER get deleted but...whatever, sanity.
 		var/mob/observer/dead/D = Q.candidates[1]
@@ -204,7 +204,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 	unobserve(Q, /datum/notice/ghost_query_complete, src)
 	rel_clear(src, nameof(Q)) //get rid of the query
 
-/obj/structure/blob/core/proc/overmind_creation(client/new_overmind)
+/obj/structure/blob/core/proc/overmind_creation(client/new_overmind) as num
 	if(new_overmind)
 		if(!desired_blob_type && !isnull(difficulty_threshold))
 			desired_blob_type = get_random_blob_type()
@@ -218,11 +218,11 @@ REGISTRY_MEMBERSHIP(/obj/structure/blob/core, REGISTRY_BLOB_CORES)
 		return TRUE
 	return FALSE
 
-/obj/structure/blob/core/proc/get_random_blob_type()
+/obj/structure/blob/core/proc/get_random_blob_type() /*returns: path*/
 	if(isnull(difficulty_threshold)) // BLOB_DIFFICULTY_EASY is 0: a truthiness test returned no type for the easy core
 		return
-	var/list/valid_types = list()
-	for(var/datum/blob_type/BT as anything in subtypesof(/datum/blob_type))
+	var/list/valid_types /*: list(path) */ = list()
+	for(var/datum/blob_type/BT /*: path /datum/blob_type */ as anything in subtypesof(/datum/blob_type))
 		if(initial(BT.difficulty) > difficulty_threshold) // Too hard.
 			continue
 		if(initial(BT.difficulty) < difficulty_floor) // Too easy.

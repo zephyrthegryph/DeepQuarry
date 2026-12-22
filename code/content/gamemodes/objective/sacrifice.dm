@@ -2,7 +2,7 @@
 	explanation_text = "Conduct a ritual sacrifice for the glory of Nar-Sie."
 
 /datum/objective/cult/sacrifice/find_target()
-	var/list/possible_targets = list()
+	var/list/possible_targets /*: list(/datum/mind) */ = list()
 	if(!possible_targets.len)
 		for(var/mob/living/carbon/human/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			if(player.mind && !(player.mind in antag_cult()))

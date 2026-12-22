@@ -11,7 +11,7 @@
 	shardtype = null
 	opacity = 1 // Difficult to see past
 
-/obj/structure/window/maintenance_panel/apply_silicate(amount)
+/obj/structure/window/maintenance_panel/apply_silicate(amount as num)
 	return // can't fix it like that
 
 /obj/structure/window/maintenance_panel/is_fulltile()
@@ -26,23 +26,23 @@ CAPABILITIES(/obj/structure/window/maintenance_panel)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 
 /// Old attackby.
-/obj/structure/window/maintenance_panel/proc/maintenance_panel_interaction_item(datum/act/op/A)
+/obj/structure/window/maintenance_panel/proc/maintenance_panel_interaction_item(datum/act/op/A) as num
 	if(istype(A.held, /obj/item/stack/cable_coil))
 		return OP_PASS
 	return OP_DECLINE
 
 /// A screwdriver does nothing to a panel (and does not strike it).
-/obj/structure/window/maintenance_panel/proc/screwdriver_used(datum/act/op/A)
+/obj/structure/window/maintenance_panel/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_OK
 
-/obj/structure/window/maintenance_panel/proc/weld_begins(datum/act/op/A)
+/obj/structure/window/maintenance_panel/proc/weld_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_warning("You begin to [!anchored ? "weld" : "cut"] the [src] [!anchored ? "to" : "off"] the wall."))
 
-/obj/structure/window/maintenance_panel/proc/weld_started(datum/act/op/A)
+/obj/structure/window/maintenance_panel/proc/weld_started(datum/act/op/A) as null
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 75, 1)
 
-/obj/structure/window/maintenance_panel/proc/weld_toggle_done(datum/act/op/A)
+/obj/structure/window/maintenance_panel/proc/weld_toggle_done(datum/act/op/A) as num
 	set_anchored(!anchored)
 	update_nearby_tiles(need_rebuild = 1)
 	to_chat(A.actor, span_info("You [anchored ? "weld" : "cut"] the [src] [anchored ? "to" : "off"] the wall."))
@@ -50,13 +50,13 @@ CAPABILITIES(/obj/structure/window/maintenance_panel)
 
 
 // Heavier panel takes a metal-scrape sound on big hits, glass tink on small ones.
-/obj/structure/window/maintenance_panel/play_attack_sound(damage_amount, damage_type, damage_flag)
+/obj/structure/window/maintenance_panel/play_attack_sound(damage_amount as num, damage_type as num|text, damage_flag as num|text)
 	if(damage_amount < 30)
 		play_sfx(src, SFX_EFFECTS_GLASSHIT, volume = 100)
 	else
 		play_sfx(src, SFX_EFFECTS_GRILLEHIT, 1.5)
 
-/obj/structure/window/maintenance_panel/shatter(display_message = 1)
+/obj/structure/window/maintenance_panel/shatter(display_message = 1 as num)
 	play_sfx(src, SFX_EFFECTS_METALSCRAPE)
 	if(display_message)
 		visible_message("\the [src] thunks free of the wall!")

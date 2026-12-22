@@ -24,13 +24,13 @@ CAPABILITIES(/obj/item/gun/launcher/spikethrower)
 	every(2 SECONDS, then(PROC_REF(spikethrower_step)), when_proc = PROC_REF(spikes_short))
 
 /// Short of spikes.
-/obj/item/gun/launcher/spikethrower/proc/spikes_short(datum/act/A)
+/obj/item/gun/launcher/spikethrower/proc/spikes_short(datum/act/A) as num
 	return spikes < max_spikes
 
-/obj/item/gun/launcher/spikethrower/proc/start_regeneration_cooldown()
+/obj/item/gun/launcher/spikethrower/proc/start_regeneration_cooldown() as null
 	COOLDOWN_START(src, regen_cooldown, spike_gen_time)
 
-/obj/item/gun/launcher/spikethrower/proc/spikethrower_step(datum/act/timer/A)
+/obj/item/gun/launcher/spikethrower/proc/spikethrower_step(datum/act/timer/A) as null
 	if(COOLDOWN_FINISHED(src, regen_cooldown))
 		set_spikes(spikes + 1)
 		COOLDOWN_START(src, regen_cooldown, spike_gen_time)
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/item/projectile/sonic)
 /obj/item/projectile/sonic/strong
 	damage = 45
 
-/obj/item/projectile/sonic/strong/on_hit(atom/movable/target, blocked = 0)
+/obj/item/projectile/sonic/strong/on_hit(atom/movable/target, blocked = 0 as num)
 	if(ismob(target))
 		var/throwdir = get_dir(firer,target)
 		target.throw_at(get_edge_target_turf(target, throwdir), rand(1,6), 10)

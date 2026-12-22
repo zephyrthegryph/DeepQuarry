@@ -11,7 +11,7 @@
 	var/beam_range = 4 as num // How many tiles away it can scan. Changing this also changes the box size.
 	/// The running beam (sizegun_step()): target, user and held-item handles, the target's starting
 	/// scale, the beam handle, the outline filter, the box segments and the user's client.
-	var/tmp/list/beam_state
+	var/tmp/list/beam_state //: list(text|num|/datum)
 	var/sizeshift_mode = SIZE_SHRINK as num
 	var/size_increment = 0.01 as num
 	// The scan in progress (relation views: a deleted target, user or beam reads null, and the
@@ -29,7 +29,7 @@
 	..()
 	look.state("[base_icon_state]-[sizeshift_mode][busy ? "-active" : ""]")
 
-/obj/item/slow_sizegun/proc/should_stop(mob/living/target, mob/living/user, active_hand)
+/obj/item/slow_sizegun/proc/should_stop(mob/living/target, mob/living/user, active_hand /*: /obj/item */) as num
 	if(!target || !user || !active_hand || !istype(target) || !istype(user) || !busy)
 		return TRUE
 
@@ -39,7 +39,7 @@
 	if(user.incapacitated(INCAPACITATION_DEFAULT))
 		return TRUE
 
-	if(get_dist(user, target) > beam_range)
+	if(exterior_dist(user, target) > beam_range)
 		return TRUE
 
 	var/unresizable = FALSE
@@ -84,7 +84,7 @@
 
 	return FALSE
 
-/obj/item/slow_sizegun/afterattack(atom/target, mob/user, proximity_flag)
+/obj/item/slow_sizegun/afterattack(atom/target, mob/user, proximity_flag as num)
 	// Things that invalidate the scan immediately.
 	if(isturf(target))
 		for(var/atom/A as anything in target) // If we can't scan the turf, see if we can scan anything on it, to help with aiming.
@@ -102,7 +102,7 @@
 
 	var/mob/living/L = target
 
-	if(get_dist(target, user) > beam_range)
+	if(exterior_dist(target, user) > beam_range)
 		to_chat(user, span_warning("You are too far away from \the [target] to affect it. Get closer."))
 		return
 
@@ -131,7 +131,7 @@
 	var/datum/beam/scan_beam = user.Beam(target, icon = 'icons/effects/beam_vr.dmi', icon_state = "zappy1", time = 6000)
 	var/filter = filter(type = "outline", size = 1, color = "#00FF00")
 	target.filters += filter
-	var/list/box_segments = list()
+	var/list/box_segments /*: list(/image|null) */ = list()
 	if(user.client)
 		box_segments = draw_box(target, beam_range, user.client)
 		color_box(box_segments, "#00FF00", 5)
@@ -153,8 +153,8 @@
 		sizegun_finish()
 
 /// One step of the beam (the every() while busy): resize, then stop if it should.
-/obj/item/slow_sizegun/proc/sizegun_step(datum/act/timer/A)
-	var/list/state = beam_state
+/obj/item/slow_sizegun/proc/sizegun_step(datum/act/timer/A) as null
+	var/list/state /*: list(/datum|num|text) */ = beam_state
 	if(!state)
 		set_busy(FALSE)
 		return
@@ -177,8 +177,8 @@
 		return
 
 /// The beam ends: size-strip the target if it changed enough, then clean up the effects.
-/obj/item/slow_sizegun/proc/sizegun_finish()
-	var/list/state = beam_state
+/obj/item/slow_sizegun/proc/sizegun_finish() as null
+	var/list/state /*: list(/datum|num|text) */ = beam_state
 	var/mob/living/L = current_target
 	var/datum/beam/scan_beam = scan_beam_effect
 	beam_state = null
@@ -224,8 +224,8 @@ CAPABILITIES(/obj/item/slow_sizegun)
 	ref_one(nameof(scan_user))
 
 /// Old attack_self: stop a scan in progress, or swap between growing and shrinking.
-/obj/item/slow_sizegun/proc/slow_sizegun_mode_self(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/slow_sizegun/proc/slow_sizegun_mode_self(datum/act/op/A) as null
+	var/mob/user = A.actor
 	if(busy)
 		sizegun_finish()
 	else
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/item/slow_sizegun)
 
 // Draws a box showing the limits of movement while scanning something.
 // Only the client supplied will see the box.
-/obj/item/slow_sizegun/proc/draw_box(atom/A, box_size, client/C)
+/obj/item/slow_sizegun/proc/draw_box(atom/A, box_size as num, client/C) as /list /*returns: list(/image|null)*/
 	. = list()
 	// Things moved with pixel_[x|y] will move the box, so this is to correct that.
 	var/pixel_x_correction = -A.pixel_x
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/slow_sizegun)
 #undef ICON_SIZE
 
 // Draws an individual segment of the box.
-/obj/item/slow_sizegun/proc/draw_line(atom/A, line_dir, line_pixel_x, line_pixel_y, client/C)
+/obj/item/slow_sizegun/proc/draw_line(atom/A, line_dir as num, line_pixel_x as num, line_pixel_y as num, client/C) as /image
 	var/image/line = image(icon = 'icons/effects/effects.dmi', loc = A, icon_state = "stripes", dir = line_dir)
 	line.pixel_x = line_pixel_x
 	line.pixel_y = line_pixel_y
@@ -297,19 +297,19 @@ CAPABILITIES(/obj/item/slow_sizegun)
 	return line
 
 // Removes the box that was generated before from the client.
-/obj/item/slow_sizegun/proc/delete_box(list/box_segments, client/C)
+/obj/item/slow_sizegun/proc/delete_box(list/box_segments /*: list(/image|null) */, client/C) as null
 	for(var/i in box_segments)
 		C.images -= i
 		spent(i)
 
-/obj/item/slow_sizegun/proc/color_box(list/box_segments, new_color, new_time)
+/obj/item/slow_sizegun/proc/color_box(list/box_segments /*: list(/image|null) */, new_color as text, new_time as num) as null
 	for(var/i in box_segments)
 		animate(i, color = new_color, time = new_time)
 
 //Alt click to activate size trading
 
 /// Old click_alt: toggle size trading.
-/obj/item/slow_sizegun/proc/slow_sizegun_trading_alt(datum/act/op/A)
+/obj/item/slow_sizegun/proc/slow_sizegun_trading_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (trading == 0)
 		trading = 1

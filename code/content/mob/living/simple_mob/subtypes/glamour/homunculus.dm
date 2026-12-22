@@ -22,7 +22,7 @@
 	var/obj/item/glamour_face/owner // relation: the face that made us (its homunculus view clears when we go)
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/homunculus/replace_death(gibbed)
+/mob/living/simple_mob/homunculus/replace_death(gibbed as num)
 	consume(src)
 	return TRUE
 
@@ -45,9 +45,9 @@ CAPABILITIES(/mob/living/simple_mob/homunculus/evil)
 	src.handle_homunculus()
 	return ..()
 
-/mob/living/simple_mob/homunculus/evil/proc/handle_homunculus()
+/mob/living/simple_mob/homunculus/evil/proc/handle_homunculus() as num
 	if(!transformed)
-		for(var/mob/living/carbon/human/H in range(8, src))
+		for(var/mob/living/carbon/human/H in exterior_range(8, src))
 			if(H.stat == DEAD)
 				continue
 			name = H.name

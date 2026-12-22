@@ -2,7 +2,7 @@
 // Parameters: 4 (origin atom - the source of the message's holder, origin_address - where the message came from, message - the message received,
 //				  text - message text to send if message is of type "text")
 // Description: Handles voice requests and invite messages originating from both real communicators and ghosts.  Also includes a ping response and IM function.
-/obj/item/communicator/receive_exonet_message(atom/origin_atom, origin_address, message, text)
+/obj/item/communicator/receive_exonet_message(atom/origin_atom, origin_address as text, message /*: text */, text as text)
 	if(message == "voice")
 		if(isobserver(origin_atom) || istype(origin_atom, /obj/item/communicator))
 			if(origin_atom in voice_invites)
@@ -27,7 +27,7 @@
 // Proc: receive_exonet_message()
 // Parameters: 3 (origin atom - the source of the message's holder, origin_address - where the message came from, message - the message received)
 // Description: Handles voice requests and invite messages originating from both real communicators and ghosts.  Also includes a ping response.
-/mob/observer/dead/receive_exonet_message(origin_atom, origin_address, message, text)
+/mob/observer/dead/receive_exonet_message(origin_atom, origin_address as text, message /*: text */, text as text)
 	if(message == "voice")
 		if(istype(origin_atom, /obj/item/communicator))
 			var/obj/item/communicator/comm = origin_atom
@@ -48,7 +48,7 @@
 // Parameters: 3 (candidate - the communicator wanting to message the device, origin_address - the address of the sender, text - the message)
 // Description: Response to a communicator trying to message the device.
 //				Adds them to the list of people that have messaged this device and adds the message to the message list.
-/obj/item/communicator/proc/request_im(atom/candidate, origin_address, text)
+/obj/item/communicator/proc/request_im(atom/candidate, origin_address as text, text as text) as null
 	var/who = null
 	if(isobserver(candidate))
 		var/mob/observer/dead/ghost = candidate
@@ -78,7 +78,7 @@
 			S = SFX_MACHINES_TWOBEEP
 
 		playsound(src, S, 50, 1)
-		for (var/mob/O in hearers(2, loc))
+		for (var/mob/O in exterior_hearers(2, loc))
 			O.show_message(text("[icon2html(src,O.client)] *[ttone]*"))
 
 	set_alert_called(1)
@@ -123,10 +123,10 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 /obj/item/communicator/topic_usable(datum/act/op/A)
 	return (A.actor && get(src, /mob) == A.actor) ? null : MSG(op/topic_gate)
 
-/obj/item/communicator/proc/reply_subject(datum/act/op/A)
+/obj/item/communicator/proc/reply_subject(datum/act/op/A) as /obj/item/communicator
 	return src
 
-/obj/item/communicator/proc/topic_reply(datum/act/op/A, href_target)
+/obj/item/communicator/proc/topic_reply(datum/act/op/A, href_target /*: /obj/item/communicator */) as null
 	var/mob/user = A.actor
 	var/obj/item/communicator/comm = href_target
 	var/message = A.step_value("message")
@@ -140,7 +140,7 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 // Verb: text_communicator()
 // Parameters: None
 // Description: Allows a ghost to send a text message to a communicator.
-/mob/observer/dead/proc/text_communicator()
+/mob/observer/dead/proc/text_communicator() as null
 	if(ticker_current_state() < GAME_STATE_PLAYING)
 		to_chat(src, span_danger("The game hasn't started yet!"), type = MESSAGE_TYPE_WARNING)
 		return
@@ -159,7 +159,7 @@ CAPABILITIES(/datum/prompt/text/communicator_reply)
 		so your call can't go through."), type = MESSAGE_TYPE_WARNING)
 		return
 
-	var/list/choices = list()
+	var/list/choices /*: list(/obj/item/communicator) */ = list()
 	for(var/obj/item/communicator/comm in REGISTRY_MEMBERS(REGISTRY_COMMUNICATORS))
 		if(!comm.network_visibility || !comm.exonet || !comm.exonet.address)
 			continue
@@ -197,7 +197,7 @@ CAPABILITIES(/datum/prompt/text/ghost_text)
 	if(recipient_expected && QDELETED(recipient))
 		return "gone"
 
-/mob/observer/dead/proc/ghost_text_recipient_chosen(datum/act/request/A)
+/mob/observer/dead/proc/ghost_text_recipient_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/obj/item/communicator/recipient = A.answer.value
@@ -205,12 +205,12 @@ CAPABILITIES(/datum/prompt/text/ghost_text)
 		return
 	open_request(src, /datum/prompt/text/ghost_text, PROC_REF(ghost_text_written), answerer = src, recipient = recipient)
 
-/mob/observer/dead/proc/ghost_text_written(datum/act/request/A)
+/mob/observer/dead/proc/ghost_text_written(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return ghost_text_apply(A)
 
-/mob/observer/dead/proc/ghost_text_apply(datum/act/request/A)
+/mob/observer/dead/proc/ghost_text_apply(datum/act/request/A) as null
 	var/datum/prompt/text/ghost_text/ask = A.answer
 	var/obj/item/communicator/chosen_communicator = ask.recipient
 	var/mob/observer/dead/O = src

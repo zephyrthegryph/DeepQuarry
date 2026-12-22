@@ -32,10 +32,11 @@
 
 
 // Ensures proper reset of all malfunction related things.
-/datum/antagonist/rogue_ai/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/rogue_ai/remove_antagonist(datum/mind/player, show_message as num, implanted as num)
 	if(..(player,show_message,implanted))
-		var/mob/living/silicon/ai/p = player.current
-		if(istype(p))
+		var/mob/current_mob = player.current
+		if(istype(current_mob, /mob/living/silicon/ai))
+			var/mob/living/silicon/ai/p = current_mob
 			p.stop_malf()
 		return 1
 	return 0
@@ -88,7 +89,7 @@
 	// Choose a name, if any.
 	open_request(src, /datum/prompt/text, PROC_REF(rogue_ai_name_chosen), answerer = player, title = "Name change", question = "You are a [role_text]. Would you like to change your name to something else?", max_len = MAX_NAME_LEN, name_text = TRUE, timeout = 0)
 
-/datum/antagonist/rogue_ai/proc/rogue_ai_name_chosen(datum/act/request/A)
+/datum/antagonist/rogue_ai/proc/rogue_ai_name_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/silicon/player = A.request.answerer

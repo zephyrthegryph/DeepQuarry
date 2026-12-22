@@ -2,14 +2,14 @@
 // a batch that is composition + temper + flaws, trace effects with their breakdown, and stacks that merge like a beaker of solid.
 
 /// The row of `notes` (a stat's breakdown) labelled `label`, or null.
-/datum/unit_test/proc/card_note(datum/material/M, id, label)
+/datum/unit_test/proc/card_note(datum/material/M, id as text, label as text) as /list
 	for(var/list/row as anything in LAZYACCESS(M.stat_notes, id))
 		if(row[1] == label)
 			return row
 	return null
 
 /// A processed material registered from `batch`.
-/datum/unit_test/proc/card_material(datum/material_batch/batch)
+/datum/unit_test/proc/card_material(datum/material_batch/batch) as /datum/material
 	return get_material_by_name(register_processed_material(batch))
 
 /datum/unit_test/material_card_is_six_stats

@@ -5,7 +5,7 @@
 	icon_state = "frggrenade"
 	item_state = "grenade"
 
-	var/fragment_types = list(/obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment/strong)
+	var/fragment_types = list(/obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment/strong) //: list(path /obj/item/projectile/bullet/pellet/fragment)
 	var/num_fragments = 63 as num  //total number of fragments produced by the grenade
 	var/explosion_size = 2 as num   //size of the center explosion
 
@@ -25,7 +25,7 @@
 	src.fragmentate(O, num_fragments, spread_range, fragment_types)
 	consume(src)
 
-/obj/item/grenade/explosive/proc/on_explosion(turf/O)
+/obj/item/grenade/explosive/proc/on_explosion(turf/O) as null
 	if(explosion_size)
 		explosion(O, -1, -1, explosion_size, round(explosion_size/2), 0)
 
@@ -41,8 +41,8 @@
 
 
 
-/obj/proc/fragmentate(turf/T=get_turf(src), fragment_number = 30, spreading_range = 5, list/fragtypes=list(/obj/item/projectile/bullet/pellet/fragment/))
-	var/list/target_turfs = getcircle(T, spreading_range)
+/obj/proc/fragmentate(turf/T=get_turf(src), fragment_number = 30 as num, spreading_range = 5 as num, list/fragtypes=list(/obj/item/projectile/bullet/pellet/fragment/)) as null
+	var/list/target_turfs /*: list(/turf|null) */ = getcircle(T, spreading_range)
 	var/fragments_per_projectile = round(fragment_number/target_turfs.len)
 
 	for(var/turf/O in target_turfs)

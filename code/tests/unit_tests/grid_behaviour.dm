@@ -23,7 +23,7 @@ CAPABILITIES(/obj/machinery/fixture_grid_load)
 	configure(uses_power(idle = 0, channel = EQUIP))
 
 /// The area of `where` takes `watts` more standing load on `chan` (negative: gives it back), through one probe machine per area and channel.
-/proc/area_load(turf/where, watts, chan = EQUIP)
+/proc/area_load(turf/where, watts as num, chan = EQUIP as num) as null
 	var/key = "[REF(get_area(where))]:[chan]"
 	var/obj/machinery/fixture_grid_load/P = GLOB.grid_load_probes[key]
 	if(!P)
@@ -36,13 +36,13 @@ CAPABILITIES(/obj/machinery/fixture_grid_load)
 		qdel(P)
 
 /// The watts the area's machines ask of `chan` (the standing draw, no one-offs).
-/proc/grid_demand(area/A, chan)
+/proc/grid_demand(area/A, chan as num) as num
 	return A.usage(chan, TRUE) - A.usage(chan, FALSE)
 
 /// An APC on the test map with a cell, a terminal and an area that needs power, cut off from the rest of the net and set to run its three
 /// channels on automatic with a known cell.
 /// Puts the shared test APC back on the grid with a full cell after grid_isolated_apc() cut it off (a deferred cleanup).
-/proc/grid_restore_apc(obj/machinery/power/apc/A)
+/proc/grid_restore_apc(obj/machinery/power/apc/A) as null
 	if(QDELETED(A))
 		return
 	A.connect_to_network()
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/machinery/fixture_grid_load)
 	A.apply_area_power()
 	refresh_flush()
 
-/proc/grid_isolated_apc(charge_fraction)
+/proc/grid_isolated_apc(charge_fraction as num) as /obj/machinery/power/apc
 	var/obj/machinery/power/apc/A = power_test_apc()
 	if(!A)
 		return null

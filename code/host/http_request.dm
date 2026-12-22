@@ -1,17 +1,17 @@
 /datum/http_request
-	var/id
+	var/id //: num|text|null
 	var/in_progress = FALSE as num
 
-	var/method
-	var/body
-	var/headers
-	var/url
+	var/method //: text|null
+	var/body as text|null
+	var/headers //: list(text = text)|null
+	var/url //: text|null
 	/// If present response body will be saved to this file.
-	var/output_file
+	var/output_file //: text|null
 
-	var/_raw_response
+	var/_raw_response //: text|null
 
-/datum/http_request/proc/prepare(method, url, body = "", list/headers, output_file)
+/datum/http_request/proc/prepare(method as text, url as text, body = "" as text, list/headers /*: list(text = text) */, output_file as text) as null
 	if (!length(headers))
 		headers = ""
 	else
@@ -23,12 +23,12 @@
 	src.headers = headers
 	src.output_file = output_file
 
-/datum/http_request/proc/build_options()
+/datum/http_request/proc/build_options() as text
 	if(output_file)
 		return json_encode(list("output_filename"=output_file,"body_filename"=null))
 	return null
 
-/datum/http_request/proc/is_complete()
+/datum/http_request/proc/is_complete() as num
 	if (isnull(id))
 		return TRUE
 
@@ -44,13 +44,14 @@
 		in_progress = FALSE
 		return TRUE
 
-/datum/http_request/proc/into_response()
+/datum/http_request/proc/into_response() as /datum/http_response
 	var/datum/http_response/R = new()
 
 	try
-		var/list/L = json_decode(_raw_response)
+		var/list/L /*: json */ = json_decode(_raw_response)
 		R.status_code = L["status_code"]
-		R.headers = L["headers"]
+		var/list/declared_headers = L["headers"]
+		R.headers = declared_headers
 		R.body = L["body"]
 	catch // ALLOW(silent_catch): a malformed response is returned as R.errored/R.error
 		R.errored = TRUE

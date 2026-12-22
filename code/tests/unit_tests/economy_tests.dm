@@ -205,7 +205,7 @@
 
 /datum/unit_test/manual_account_creation_is_conservative
 
-/datum/unit_test/manual_account_creation_is_conservative/proc/restore_station_account(datum/money_account/saved)
+/datum/unit_test/manual_account_creation_is_conservative/proc/restore_station_account(datum/money_account/saved) as null
 	rel_set(GLOB, nameof(GLOB.station_account), saved)
 
 /datum/unit_test/manual_account_creation_is_conservative/Run()
@@ -1262,7 +1262,7 @@
 	var/list/made = list()
 
 /// A seller (Research), a customer with an ID and `balance` Thalers, and the books to put back afterwards. `pin` makes the account ask for it.
-/datum/unit_test/till/proc/stage(balance = 5000, pin = 0)
+/datum/unit_test/till/proc/stage(balance = 5000 as num, pin = 0 as num) as null
 	pad = test_floor()
 	research = GLOB.department_accounts[DEPARTMENT_RESEARCH]
 	set_var(research, "money", research.money)
@@ -1291,7 +1291,7 @@
 	customer_id.set_associated_account_number(customer_account.account_number)
 	test_wear_id(customer, customer_id)
 
-/datum/unit_test/till/proc/unstage()
+/datum/unit_test/till/proc/unstage() as null
 	while(length(SSsupply.service_invoices) > invoices_before)
 		var/datum/service_invoice/invoice = SSsupply.service_invoices[length(SSsupply.service_invoices)]
 		own_take_member(SSsupply, nameof(/datum/system/supply::service_invoices), invoice)
@@ -1305,24 +1305,24 @@
 	qdel(producer)
 
 /// What a direct call of an op effect hands it as its act: the customer is the actor.
-/datum/unit_test/till/proc/actor_stub()
+/datum/unit_test/till/proc/actor_stub() as /datum/test_op_stub
 	var/datum/test_op_stub/op_stub = new
 	op_stub.actor = customer
 	made += op_stub
 	return op_stub
 
 /// An item the scanner can price: Research-made merchandise with a known export value.
-/datum/unit_test/till/proc/priced_item(item_name)
+/datum/unit_test/till/proc/priced_item(item_name as text) as /obj/item
 	var/obj/item/item = new(pad)
 	item.name = item_name
 	item.set_economic_provenance(DEPARTMENT_RESEARCH, 10, producer.account_number)
 	made += item
 	return item
 
-/datum/unit_test/till/proc/last_invoice()
+/datum/unit_test/till/proc/last_invoice() as /datum/service_invoice
 	return SSsupply.service_invoices[length(SSsupply.service_invoices)]
 
-/datum/unit_test/till/proc/assert_empty_ticket(datum/till/till, context)
+/datum/unit_test/till/proc/assert_empty_ticket(datum/till/till, context as text) as num
 	TEST_ASSERT(!till.transaction_amount, "[context]: the payable total was not cleared")
 	TEST_ASSERT_EQUAL(length(till.item_list), 0, "[context]: the itemization was not cleared")
 	TEST_ASSERT_EQUAL(length(till.price_list), 0, "[context]: the prices were not cleared")
@@ -1332,7 +1332,7 @@
 	return TRUE
 
 /// Scan an item twice, swipe the card twice (a multi-unit ticket asks for a second swipe), then sell one item for an e-wallet.
-/datum/unit_test/till/proc/card_and_wallet_sales(datum/till/till, machine_id)
+/datum/unit_test/till/proc/card_and_wallet_sales(datum/till/till, machine_id as text) as num
 	var/price = SSsupply.export_revenue(10)
 	var/obj/item/item = priced_item("till widget")
 	till.scan_item_price(item, customer)
@@ -1451,7 +1451,7 @@
 	unstage()
 
 /// The ticket's edit buttons: custom lines, +/-, set quantity, remove a line, clear the whole ticket.
-/datum/unit_test/till/proc/ticket_edits(datum/till/till)
+/datum/unit_test/till/proc/ticket_edits(datum/till/till) as num
 	var/datum/test_op_stub/op_stub = actor_stub()
 	TEST_ASSERT(till.ui_act_custom_order(op_stub, 2, 10, "Tea"), "a custom line was refused")
 	TEST_ASSERT(till.ui_act_custom_order(op_stub, 1, 4, "Biscuit"), "a second custom line was refused")
@@ -1523,7 +1523,7 @@
 	unstage()
 
 /// An account with a PIN: the swipe asks for it, the answer finishes the sale; a wrong PIN does not.
-/datum/unit_test/till/proc/pin_sale(datum/till/till)
+/datum/unit_test/till/proc/pin_sale(datum/till/till) as num
 	var/price = SSsupply.export_revenue(10)
 	var/obj/item/item = priced_item("till pin widget")
 	till.scan_item_price(item, customer)
@@ -1575,7 +1575,7 @@
 	unstage()
 
 /// The window: its data and its buttons, by the names the interface sends.
-/datum/unit_test/till/proc/window_checks(atom/terminal, datum/till/till)
+/datum/unit_test/till/proc/window_checks(atom/terminal, datum/till/till) as num
 	var/list/data = terminal.tgui_data(customer)
 	for(var/key in list("locked", "linked_account", "machine_id", "department_checkout", "subsidized_checkout", "transaction_logs", "current_transactioon"))
 		TEST_ASSERT(key in data, "the window data lacks [key]")
@@ -1682,21 +1682,21 @@
 
 /// Puts `id` in `H`'s ID slot, with a jumpsuit first if `H` has none (the ID
 /// slot needs one).
-/proc/test_wear_id(mob/living/carbon/human/H, obj/item/card/id/id)
+/proc/test_wear_id(mob/living/carbon/human/H, obj/item/card/id/id) as null
 	if(!H.get_equipped_item(SLOT_ID_UNIFORM))
 		H.equip_to_slot_or_del(new /obj/item/clothing/under/color/grey(H), SLOT_ID_UNIFORM)
 	H.equip_to_slot(id, SLOT_ID_ID)
 
 /// Empties REGISTRY_PLAYERS for the rest of this test; teardown puts it back
 /// (defer_cleanup(), so a failed assert can't leave the registry empty).
-/datum/unit_test/proc/players_clear()
+/datum/unit_test/proc/players_clear() as null
 	var/list/original = REGISTRY_COPY(REGISTRY_PLAYERS)
 	for(var/mob/M as anything in original)
 		registry_leave(REGISTRY_PLAYERS, M)
 	defer_cleanup(null, GLOBAL_PROC_REF(test_players_restore), original)
 
 /// Puts REGISTRY_PLAYERS back to `original` (test_players_clear()'s result).
-/proc/test_players_restore(list/original)
+/proc/test_players_restore(list/original) as null
 	for(var/mob/M as anything in REGISTRY_COPY(REGISTRY_PLAYERS))
 		registry_leave(REGISTRY_PLAYERS, M)
 	for(var/mob/M as anything in original)

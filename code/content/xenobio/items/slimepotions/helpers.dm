@@ -4,7 +4,7 @@
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/text/slime_docility_name/normalize(given)
+/datum/prompt/text/slime_docility_name/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/text/slime_docility_name/recheck_extra()

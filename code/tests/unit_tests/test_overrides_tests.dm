@@ -1,5 +1,5 @@
 /// A global for set_global() that starts out null.
-GLOBAL_VAR(test_override_global)
+GLOBAL_VAR(test_override_global) //: text|null
 
 /// A fixture for set_var(): a plain datum with a var to change.
 /datum/test_override_fixture

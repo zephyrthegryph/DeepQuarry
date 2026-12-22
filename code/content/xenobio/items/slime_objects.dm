@@ -1,5 +1,5 @@
 // Slime cube lives here.  Makes Prometheans.
-/obj/item/slime_cube/get_mechanics_info(list/additional_information)
+/obj/item/slime_cube/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("A ghost is needed to become the Promethean, similar to a positronic brain.") + additional_information)
 
 /obj/item/slime_cube
@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/slime_cube)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/slime_cube/proc/interaction_self(datum/act/op/A)
+/obj/item/slime_cube/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!searching)
 		to_chat(user, span_warning("You stare at the slimy cube, watching as some activity occurs."))
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/slime_cube)
 	return TRUE
 
 // Sometime down the road it would be great to make all of these 'ask ghosts if they want to be X' procs into a generic datum.
-/obj/item/slime_cube/proc/request_player()
+/obj/item/slime_cube/proc/request_player() as null
 	for(var/mob/observer/dead/O in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!O.MayRespawn())
 			continue
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/slime_cube)
 			if(O.client.prefs.read_preference(/datum/preference/numeric/human/be_special) & BE_ALIEN) // migrated
 				question(O.client)
 
-/obj/item/slime_cube/proc/question(client/C)
+/obj/item/slime_cube/proc/question(client/C) as null
 	if(!C || QDELETED(C.mob))
 		return
 	var/datum/slime_cube_invitation_review/review = new
@@ -44,20 +44,20 @@ CAPABILITIES(/obj/item/slime_cube)
 /datum/slime_cube_invitation_review
 	var/tmp/mob/actor
 	var/tmp/obj/item/slime_cube/cube
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 0 as num
-	var/first_answer
-	var/confirmation
+	var/first_answer //: json|path|/datum|/client|/file|list(/turf)|null
+	var/confirmation //: text|null
 
 CAPABILITIES(/datum/slime_cube_invitation_review)
 	ref_one(nameof(actor), /mob)
 	ref_one(nameof(cube), /obj/item/slime_cube)
 
-/datum/slime_cube_invitation_review/proc/refusal()
+/datum/slime_cube_invitation_review/proc/refusal() as text
 	if(QDELETED(actor) || QDELETED(cube) || !GLOB.directory[client_ckey])
 		return "The original invitation is no longer available."
 
-/datum/slime_cube_invitation_review/proc/run_step()
+/datum/slime_cube_invitation_review/proc/run_step() as null
 	var/datum/result/result = safe_call(PROC_REF(replay))
 	if(!result.ok)
 		stack_trace("Slime cube invitation continuation: [result.error]")
@@ -66,18 +66,18 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	if(!result.ok || result.value != TRUE)
 		retire()
 
-/datum/slime_cube_invitation_review/proc/answered(datum/act/request/context)
+/datum/slime_cube_invitation_review/proc/answered(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	if(stage == 0)
 		first_answer = context.request.value
 	else
-		confirmation = context.request.value
+		confirmation = text_or_null(context.request.value)
 	stage++
 	run_step()
 
-/datum/slime_cube_invitation_review/proc/replay()
+/datum/slime_cube_invitation_review/proc/replay() as num
 	var/client/C = GLOB.directory[client_ckey]
 	if(!C || QDELETED(C.mob) || QDELETED(cube))
 		return
@@ -98,7 +98,7 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	else if(response == "Never for this round")
 		C.prefs.update_preference_by_type(/datum/preference/numeric/human/be_special, C.prefs.read_preference(/datum/preference/numeric/human/be_special) ^ BE_ALIEN)
 
-/datum/slime_cube_invitation_review/proc/retire()
+/datum/slime_cube_invitation_review/proc/retire() as null
 	spent(src)
 
 /datum/prompt/choice/slime_cube_invitation
@@ -120,15 +120,15 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	question = "Are you sure you want to play as a promethean?"
 	choices = list("Yes", "No")
 
-/obj/item/slime_cube/proc/reset_search() //We give the players sixty seconds to decide, then reset the timer.
+/obj/item/slime_cube/proc/reset_search() as null //We give the players sixty seconds to decide, then reset the timer.
 	set_icon_state("slime cube")
 	if(searching == 1)
 		searching = 0
 		var/turf/T = get_turf_or_move(src.loc)
-		for (var/mob/M in viewers(T))
+		for (var/mob/M in exterior_viewers(T))
 			M.show_message(span_warning("The activity in the cube dies down. Maybe it will spark another time."))
 
-/obj/item/slime_cube/proc/transfer_personality(mob/candidate)
+/obj/item/slime_cube/proc/transfer_personality(mob/candidate) as null
 	announce_ghost_joinleave(candidate, 0, "They are a promethean now.")
 	src.searching = 2
 	var/mob/living/carbon/human/S = new(get_turf(src))
@@ -141,13 +141,13 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	open_request(src, /datum/prompt/text, PROC_REF(promethean_name_chosen), answerer = S, question = "You are a Promethean. Would you like to change your name to something else?", title = "Name change", max_len = MAX_NAME_LEN, name_text = TRUE, timeout = 0)
 
 /// The new promethean has answered the name question: a name is taken (a blank one keeps the name), and the cube is used up.
-/obj/item/slime_cube/proc/promethean_name_chosen(datum/act/request/A)
+/obj/item/slime_cube/proc/promethean_name_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/S = A.request.answerer
 	if(QDELETED(S))
 		return
-	var/newname = A.answer.value
+	var/newname = text_or_null(A.answer.value)
 	if(newname)
 		S.set_real_name(newname)
 		S.name = S.real_name
@@ -157,7 +157,7 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	consume(src, S)
 
 // More or less functionally identical to the telecrystal tele.
-/obj/item/slime_crystal/get_mechanics_info(list/additional_information)
+/obj/item/slime_crystal/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Teleports its user to a mostly 'safe' tile, consuming the crystal. Throwing it at someone or attacking them with it teleports them instead.") + additional_information)
 
 /obj/item/slime_crystal
@@ -167,7 +167,7 @@ CAPABILITIES(/datum/slime_cube_invitation_review)
 	icon_state = "slime_crystal_small"
 	w_class = ITEMSIZE_TINY
 
-/obj/item/slime_crystal/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/slime_crystal/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	if(loc?.release_refusal(src, user))
 		return
 	act_message(target, src, others = span_warning("%U% has been teleported with %T% by \the [user]!"))
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/item/slime_crystal)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/slime_crystal/proc/interaction_self(datum/act/op/A)
+/obj/item/slime_crystal/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(loc?.release_refusal(src, user))
 		return FALSE
@@ -258,12 +258,12 @@ CAPABILITIES(/obj/item/slime_irradiator)
 	every(2 SECONDS, then(PROC_REF(slime_irradiator_step)))
 
 /// Radiates only while a mob is close enough to be affected; with none near, the run does nothing.
-/obj/item/slime_irradiator/proc/slime_irradiator_step(datum/act/timer/A)
+/obj/item/slime_irradiator/proc/slime_irradiator_step(datum/act/timer/A) as null
 	if(!mob_near(world.view))
 		return
 	radiate()
 
-/obj/item/slime_irradiator/proc/radiate()
+/obj/item/slime_irradiator/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))

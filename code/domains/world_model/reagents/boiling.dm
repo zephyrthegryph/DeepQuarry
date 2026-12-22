@@ -11,7 +11,7 @@
 // world log under GLOB.chem_trace.
 
 /// Boils the contents for `seconds` at the holder's own temperature. Returns the vapour as list(reagent id => list(units, data, kelvin it left at)), empty when nothing boiled.
-/datum/reagents/proc/boil_step(seconds)
+/datum/reagents/proc/boil_step(seconds as num) as /list /*returns: list(text = list(num|json|/datum))*/
 	var/list/vapour = list()
 	if(!length(reagent_list) || seconds <= 0)
 		return vapour
@@ -27,7 +27,7 @@
 	if(!length(hot))
 		return vapour
 	var/boiled = 0
-	var/list/ordered = list()
+	var/list/ordered /*: list(/datum/reagent) */ = list()
 	for(var/datum/reagent/R as anything in hot)
 		ordered += R
 	// The lowest boiling point goes first.
@@ -56,7 +56,7 @@
 	if(!boiled)
 		return vapour
 	if(GLOB.chem_trace)
-		var/list/parts = list()
+		var/list/parts /*: list(text) */ = list()
 		for(var/id in vapour)
 			parts += "[id] [round(vapour[id][1], 0.001)]"
 		log_world("CHEM: [my_atom] at [round(temperature - T0C, 0.1)] C boiled off [round(boiled, 0.001)]u ([jointext(parts, ", ")])")
@@ -65,13 +65,17 @@
 	return vapour
 
 /// Puts boiled-off vapour (boil_step()'s list) into this holder, as far as it fits. Returns the units taken.
-/datum/reagents/proc/condense(list/vapour)
+/datum/reagents/proc/condense(list/vapour /*: list(text = list(null|num)) */) as num
 	var/taken = 0
-	for(var/id in vapour)
+	for(var/id in vapour.Copy())
 		var/list/row = vapour[id]
 		var/before = get_reagent_amount(id)
 		add_reagent(id, row[1], row[2], safety = 1)
-		taken += max(get_reagent_amount(id) - before, 0)
+		var/captured = clamp(get_reagent_amount(id) - before, 0, row[1])
+		taken += captured
+		row[1] -= captured
+		if(row[1] <= 0)
+			vapour.Remove(id)
 	if(taken > 0)
 		handle_reactions()
 		if(GLOB.chem_trace)

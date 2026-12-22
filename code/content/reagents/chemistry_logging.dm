@@ -1,15 +1,16 @@
 
-GLOBAL_LIST_EMPTY(chemical_reaction_logs)
+GLOBAL_LIST_EMPTY(chemical_reaction_logs) //: list(text)
 
 /// `actor` is who mixed it (null: no one did, logged as an EVENT).
-/proc/log_chemical_reaction(atom/A, datum/xform/R, multiplier, mob/actor)
+/proc/log_chemical_reaction(atom/A, datum/xform/R, multiplier as num, mob/actor) as null
 	if(!A || !R)
 		return
 
 	var/turf/T = get_turf(A)
 	var/logstr = "[actor ? key_name(actor) : "EVENT"] mixed [R.name] ([R.result]) (x[multiplier]) in \the [A] at [T ? "[T.x],[T.y],[T.z]" : "*null*"]"
 
-	GLOB.chemical_reaction_logs += "\[[time_stamp()]\] [logstr]"
+	var/log_line = "\[[time_stamp()]\] [logstr]"
+	LAZYADD(GLOB.chemical_reaction_logs, log_line)
 
 	if(R.important)
 		message_admins(logstr)

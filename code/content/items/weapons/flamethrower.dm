@@ -53,13 +53,13 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	owns_one(nameof(igniter), /obj/item/assembly/igniter, starts = /obj/item/assembly/igniter, starts_set = list("secured" = FALSE)) // for disassembly
 
 /// Declared setup: prepare full assembly, after its parents initialize.
-/obj/item/flamethrower/full/proc/prepare_full_assembly()
+/obj/item/flamethrower/full/proc/prepare_full_assembly() as null
 	set_status(TRUE)
 
 /// On or off: while lit it heats its turf every 2 s.
 /obj/item/flamethrower/var/lit = FALSE as num
 
-/obj/item/flamethrower/proc/flamethrower_step(datum/act/timer/A)
+/obj/item/flamethrower/proc/flamethrower_step(datum/act/timer/A) as null
 	var/turf/location = loc
 	if(istype(location, /mob/))
 		var/mob/living/M = location
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	else
 		look.held_state("flamethrower_0")
 
-/obj/item/flamethrower/afterattack(atom/target, mob/user, proximity, click_parameters, stance = I_HURT)
+/obj/item/flamethrower/afterattack(atom/target, mob/user, proximity as num, click_parameters as text, stance = I_HURT as text)
 	if(!lit || !COOLDOWN_FINISHED(src, operating))
 		return
 	if(user && user.get_active_hand() == src)
@@ -108,14 +108,14 @@ CAPABILITIES(/obj/item/flamethrower/full)
 		COOLDOWN_START(src, operating, 1.5 SECONDS)
 	return
 
-/obj/item/flamethrower/proc/thrower_spew_percent()
+/obj/item/flamethrower/proc/thrower_spew_percent() as num
 	return throw_amount / THROWER_MAX
 
-/obj/item/flamethrower/proc/check_fuel()
+/obj/item/flamethrower/proc/check_fuel() as num
 	return ptank != null && ptank.air_contents.total_moles() > 5 // minimum fuel usage is five moles, for EXTREMELY hot mix or super low pressure
 
 /// Old attackby.
-/obj/item/flamethrower/proc/interaction_item(datum/act/op/A)
+/obj/item/flamethrower/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(user.stat || user.restrained() || user.lying)
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/flamethrower/full)
 
 	return OP_DECLINE
 
-/obj/item/flamethrower/proc/wrench_used(datum/act/op/A)
+/obj/item/flamethrower/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(status || user.stat || user.restrained() || user.lying)
 		return OP_OK
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	consume(src, user)
 	return OP_OK
 
-/obj/item/flamethrower/proc/screwdriver_used(datum/act/op/A)
+/obj/item/flamethrower/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!igniter || lit || user.stat || user.restrained() || user.lying)
 		return OP_OK
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/flamethrower/proc/interaction_self(datum/act/op/A)
+/obj/item/flamethrower/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained() || user.lying)
 		return TRUE
@@ -180,15 +180,15 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	data["lit"] = lit
 	data["constructed"] = status
 	data["throw_amount"] = throw_amount
-	var/list/merged_1 = ui_data_obj_item_flamethrower(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num) */ = ui_data_obj_item_flamethrower(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/flamethrower's window data.
-/obj/item/flamethrower/proc/ui_data_obj_item_flamethrower(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/dat = list()
+/obj/item/flamethrower/proc/ui_data_obj_item_flamethrower(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num)*/
+	var/list/dat /*: list(text = null|num) */ = list()
 	// Tank
 	dat["has_tank"] = !isnull(ptank)
 	dat["throw_min"] = THROWER_MIN
@@ -196,13 +196,13 @@ CAPABILITIES(/obj/item/flamethrower/full)
 	dat["fuel_kpa"] = check_fuel() ? ptank.air_contents.return_pressure() : 0
 	return dat
 
-/obj/item/flamethrower/proc/ui_gate(datum/act/op/A)
+/obj/item/flamethrower/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained() || user.lying)
 		return FALSE
 	return TRUE
 
-/obj/item/flamethrower/proc/ui_act_light(datum/act/op/A)
+/obj/item/flamethrower/proc/ui_act_light(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!check_fuel() || LINDA_GAS_AMT(ptank.air_contents, GAS_PHORON) < 1 || !status)
@@ -214,14 +214,14 @@ CAPABILITIES(/obj/item/flamethrower/full)
 		play_sfx(src, SFX_ITEMS_WELDERDEACTIVATE)
 	return TRUE
 
-/obj/item/flamethrower/proc/ui_act_amount(datum/act/op/A, amount)
+/obj/item/flamethrower/proc/ui_act_amount(datum/act/op/A, amount as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_throw_amount(amount)
 	set_throw_amount(clamp(throw_amount,THROWER_MIN,THROWER_MAX))
 	return TRUE
 
-/obj/item/flamethrower/proc/ui_act_remove(datum/act/op/A)
+/obj/item/flamethrower/proc/ui_act_remove(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

@@ -1,6 +1,6 @@
 /// Record the electrical victim without random electrocution obscuring wire state.
 /obj/item/rig/interim_wire_actor_probe
-	var/shock_actor_ref
+	var/shock_actor_ref //: text|null
 	var/shock_count = 0
 
 /obj/item/rig/interim_wire_actor_probe/shock(mob/user)

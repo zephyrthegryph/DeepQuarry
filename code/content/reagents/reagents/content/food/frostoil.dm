@@ -15,7 +15,7 @@
 /datum/reagent/frostoil
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/frostoil/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/frostoil/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	warm_body(M, -10 * TEMPERATURE_DAMAGE_COEFFICIENT, removed, min_temp = min(M.body_temperature(), 215))
 	if(prob(1))
 		M.emote("shiver")
@@ -24,7 +24,7 @@
 /datum/reagent/frostoil
 	immune_species_ingest = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/frostoil/affect_ingest(mob/living/carbon/M, alien, removed) // Eating frostoil now acts like capsaicin. Wee!
+/datum/reagent/frostoil/affect_ingest(mob/living/carbon/M, alien as num, removed as num) // Eating frostoil now acts like capsaicin. Wee!
 	// Kept: plant people get a different, mild effect (not a strength).
 	if(alien == IS_ALRAUNE) // It wouldn't affect plants that much.
 		if(prob(5))

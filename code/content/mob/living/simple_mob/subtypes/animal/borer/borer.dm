@@ -32,7 +32,7 @@
 	var/antag = TRUE as num							// If false, will avoid setting up objectives and events
 
 	var/chemicals = 10 as num							// A resource used for reproduction and powers.
-	var/true_name = null						// String used when speaking among other worms.
+	var/true_name = null						/* String used when speaking among other worms. */ //: text|null
 	var/controlling = FALSE as num						// Used in human death ceck.
 	var/docile = FALSE as num							// Sugar can stop borers from acting.
 	var/docile_counter = 0 as num						// How long we are docile for
@@ -41,7 +41,7 @@
 	var/used_dominate = 0 as num // world.time when the dominate power was last used.
 
 
-	var/static/borer_chem_list = list(
+	var/static/borer_chem_list = list( //: list(text = list(num|text)|null)
 			// Antag utlity
 			"Repair Brain Tissue" 	= list(REAGENT_ID_ALKYSINE, 5),
 			"Repair Brute" 			= list(REAGENT_ID_BICARIDINE, 10),
@@ -74,17 +74,17 @@
 		antag_borers().add_antagonist(mind)
 
 /// Its true name: a rank and a number (rolls()).
-/mob/living/simple_mob/animal/borer/proc/roll_true_name(datum/roller/R)
+/mob/living/simple_mob/animal/borer/proc/roll_true_name(datum/roller/R) as text
 	return "[R.choose(list("Primary", "Secondary", "Tertiary", "Quaternary"))] [R.number(1000, 9999)]"
 
 /// An antag borer spawned during the round asks for a player.
-/mob/living/simple_mob/animal/borer/proc/find_player(datum/act/timer/A)
+/mob/living/simple_mob/animal/borer/proc/find_player(datum/act/timer/A) as null
 	if(roundstart || !antag)
 		return
 	request_player()
 
 // a borer detaches from and leaves its host.
-/mob/living/simple_mob/animal/borer/on_destroy(force)
+/mob/living/simple_mob/animal/borer/on_destroy(force as num)
 	var/mob/living/carbon/human/host = src?.borer_host()
 	motiontracker_unsubscribe()
 	if(host)
@@ -101,7 +101,7 @@
 	. = ..()
 	. += "Chemicals: [FLOOR(chemicals,1)]"
 
-/mob/living/simple_mob/animal/borer/proc/handle_chemicals()
+/mob/living/simple_mob/animal/borer/proc/handle_chemicals() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(stat == DEAD || !host || host.stat == DEAD)
 		return
@@ -117,7 +117,7 @@
 	if(new_chem > FLOOR(chem_before/10,1))
 		to_chat(host, span_alien("Your chemicals have increased to [new_chem * 10]"))
 
-/mob/living/simple_mob/animal/borer/proc/handle_docile()
+/mob/living/simple_mob/animal/borer/proc/handle_docile() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(stat == DEAD)
 		docile_counter = 0
@@ -149,7 +149,7 @@
 		set_docile(FALSE)
 		docile_counter = 0
 
-/mob/living/simple_mob/animal/borer/proc/handle_braindamage()
+/mob/living/simple_mob/animal/borer/proc/handle_braindamage() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(QDELETED(src) || !host || QDELETED(host) || !controlling)
 		return
@@ -160,7 +160,7 @@
 
 /// Why this borer cannot use a power from inside a host right now, or null. The one place the reason is written; the menu ops require it
 /// and the player powers show it with tell_power_refusal().
-/mob/living/simple_mob/animal/borer/proc/power_in_host_refusal()
+/mob/living/simple_mob/animal/borer/proc/power_in_host_refusal() /*returns: text|path*/
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(QDELETED(src))
 		return MSG(req_silent)
@@ -171,7 +171,7 @@
 	return null
 
 /// Why this borer cannot use a power that needs full control of its host, or null. Never prints.
-/mob/living/simple_mob/animal/borer/proc/power_controlling_host_refusal()
+/mob/living/simple_mob/animal/borer/proc/power_controlling_host_refusal() /*returns: text|path*/
 	var/refusal = power_in_host_refusal()
 	if(refusal)
 		return refusal
@@ -182,17 +182,17 @@
 		return span_warning("Your host is in no condition to do that.")
 	return null
 
-/mob/living/simple_mob/animal/borer/proc/power_docile_refusal()
+/mob/living/simple_mob/animal/borer/proc/power_docile_refusal() as text
 	return docile ? span_info("You are feeling far too docile to do that.") : null
 
 /// Shows a power's refusal once, to whoever the borer acts as (the host it controls, else itself). The player power that asked calls it.
-/mob/living/simple_mob/animal/borer/proc/tell_power_refusal(refusal)
+/mob/living/simple_mob/animal/borer/proc/tell_power_refusal(refusal as text) as null
 	if(QDELETED(src) || refusal == MSG(req_silent))
 		return
 	var/mob/living/carbon/human/host = borer_host()
 	to_chat(controlling && host ? host : src, refusal)
 
-/mob/living/simple_mob/animal/borer/proc/use_chems(amount)
+/mob/living/simple_mob/animal/borer/proc/use_chems(amount as num) as num
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(chemicals < amount)
 		to_chat(controlling ? host : src, span_warning("You don't have enough chemicals, requires [amount]! Currently you have [FLOOR(chemicals,1)]."))
@@ -232,7 +232,7 @@
 			if(80 to INFINITY)
 				hud_used?.borer_chem_display?.icon_state = "ling_chems80e"
 
-/mob/living/simple_mob/animal/borer/proc/detatch()
+/mob/living/simple_mob/animal/borer/proc/detatch() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(!host || !controlling)
 		return
@@ -282,7 +282,7 @@
 	rel_clear(src, nameof(host_brain))
 	// End horrible ip swapping code for bans
 
-/mob/living/simple_mob/animal/borer/proc/leave_host()
+/mob/living/simple_mob/animal/borer/proc/leave_host() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 	if(!host)
 		return
@@ -299,7 +299,7 @@
 	host_lost(host)
 	rel_set(src, nameof(borer_host_mob), null)
 
-/mob/living/simple_mob/animal/borer/proc/transfer_personality(mob/candidate)
+/mob/living/simple_mob/animal/borer/proc/transfer_personality(mob/candidate) as null
 	if(!candidate)
 		return
 	bind_player(src, candidate.ckey, as_ckey = TRUE)
@@ -327,7 +327,7 @@
 	hud_used?.borer_chem_display?.icon_state = "ling_chems"
 	hud_elements |= hud_used?.borer_chem_display
 
-/mob/living/simple_mob/animal/borer/UnarmedAttack(atom/A, proximity)
+/mob/living/simple_mob/animal/borer/UnarmedAttack(atom/A, proximity as num)
 	if(ismob(loc))
 		to_chat(src, span_notice("You cannot interact with that from inside a host!"))
 		return
@@ -337,11 +337,12 @@
 /// The mob a hostless borer's psionic pulse makes speak. Re-checked on the answer: the borer is
 /// still hostless, and the speaker is conscious and within 7 tiles. A cancel: nothing heard it.
 /datum/prompt/choice/borer_psychic_speaker
+	value = null //: /mob/living|null
 	timeout = 0
 	title = "Target Choice"
 	question = "Choose a target speaker:"
 	/// What the speaker is made to say.
-	var/said_text
+	var/said_text //: text|null
 
 /datum/prompt/choice/borer_psychic_speaker/recheck_extra()
 	var/reason = ..()
@@ -351,11 +352,11 @@
 	var/mob/living/speaker = value
 	if(QDELETED(speaker))
 		return "gone"
-	if(B.borer_host() || speaker.stat || get_dist(B, speaker) > 7)
+	if(B.borer_host() || speaker.stat || exterior_dist(B, speaker) > 7)
 		return "unable"
 	return null
 
-/mob/living/simple_mob/animal/borer/proc/psychic_speaker_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/borer/proc/psychic_speaker_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		var/datum/request/R = A.request
 		if(R.outcome == REQ_CANCELLED && isnull(R.value))
@@ -368,7 +369,7 @@
 	message_admins("[src.ckey]/([src]) tried to force [speaker] to say: [message]")
 	speaker.say("[message]")
 
-/mob/living/simple_mob/animal/borer/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/simple_mob/animal/borer/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	var/mob/living/carbon/human/host = src?.borer_host()
 	message = sanitize(message)
 	message = capitalize(message)
@@ -398,8 +399,8 @@
 	if(!host)
 		if(chemicals >= BORER_PSYCHIC_SAY_MINIMUM_CHEMS)
 			to_chat(src, span_alien("..You emit a psionic pulse with an encoded message.."))
-			var/list/nearby_mobs = list()
-			for(var/mob/living/LM in view(src, 1 + round(6 * (chemicals / BORER_MAX_CHEMS))))
+			var/list/nearby_mobs /*: list(/mob/living) */ = list()
+			for(var/mob/living/LM in exterior_seen(src, 1 + round(6 * (chemicals / BORER_MAX_CHEMS))))
 				if(LM == src)
 					continue
 				if(!LM.stat)

@@ -3,7 +3,7 @@
 /datum/turfslip
 	/// The sliding mob.
 	var/mob/living/owner
-	var/slipping_dir = null
+	var/slipping_dir = null as num|null
 	var/slip_dist = 1 as num
 	var/dirtslip = FALSE as num
 
@@ -30,10 +30,10 @@ CAPABILITIES(/datum/turfslip)
 	return slide
 
 /// Ends the slide: detaches from the mob and deletes this datum (was qdel(src) on the component).
-/datum/turfslip/proc/end_slip()
+/datum/turfslip/proc/end_slip() as null
 	spent(src) // the link to the mob breaks with the datum
 
-/datum/turfslip/proc/start_slip(turf/simulated/start, is_dirt)
+/datum/turfslip/proc/start_slip(turf/simulated/start, is_dirt as num) as null
 	var/slip_stun = 6
 	var/floor_type = "wet"
 	var/already_slipping = (slip_dist > 1)
@@ -79,7 +79,7 @@ CAPABILITIES(/datum/turfslip)
 		owner.slip("the [floor_type] floor", slip_stun)
 		after(src, 0.1 SECONDS, PROC_REF(next_slip))
 
-/datum/turfslip/proc/move_react(datum/act/notice/A)
+/datum/turfslip/proc/move_react(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	// Can the mob slip?
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/turfslip)
 
 	after(src, 0.1 SECONDS, PROC_REF(next_slip))
 
-/datum/turfslip/proc/next_slip()
+/datum/turfslip/proc/next_slip() as null
 	// check tile for next slip
 	STATE_SET(owner, mob_misc, is_slipping, TRUE)
 	if(!step(owner, slipping_dir) || dirtslip) // done sliding, failed to move, dirt also only slips once
@@ -129,10 +129,10 @@ CAPABILITIES(/datum/turfslip)
 ////////////////////////////////////////////////////////////////////////////////////////
 // Helper proc
 ////////////////////////////////////////////////////////////////////////////////////////
-/turf/proc/check_slipping(mob/living/M,dirtslip)
+/turf/proc/check_slipping(mob/living/M,dirtslip as num) as num
 	return FALSE
 
-/turf/simulated/check_slipping(mob/living/M,dirtslip)
+/turf/simulated/check_slipping(mob/living/M,dirtslip as num)
 	if(M?.buckled_to())
 		return FALSE
 	if(M.is_incorporeal()) // Mar!

@@ -15,7 +15,7 @@ CAPABILITIES(/mob/living/carbon/human/monkey/punpun)
 	derives(nameof(real_name), PROC_REF(pun_pun))
 	wears(/obj/item/clothing/under/punpun, SLOT_ID_UNIFORM)
 
-/mob/living/carbon/human/monkey/punpun/proc/pun_pun(target)
+/mob/living/carbon/human/monkey/punpun/proc/pun_pun(target) as text
 	return "Pun Pun"
 
 

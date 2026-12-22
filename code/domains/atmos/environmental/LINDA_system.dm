@@ -2,7 +2,7 @@
 	///Check if atmos can pass in this atom (ATMOS_PASS_YES, ATMOS_PASS_NO, ATMOS_PASS_DENSITY, ATMOS_PASS_PROC)
 	var/can_atmos_pass = ATMOS_PASS_YES as num
 
-/atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE as num)
+/atom/proc/can_atmos_pass(turf/target_turf, vertical = FALSE as num) as num
 	switch (can_atmos_pass)
 		if (ATMOS_PASS_PROC)
 			// route to CanZASPass so FLUFF overrides on doors,
@@ -35,7 +35,7 @@
 
 /// The faces of this turf that air cannot cross, as direction bits. The turf's
 /// own block ORed with every atom on it. Only open turfs carry air.
-/turf/proc/air_block_mask()
+/turf/proc/air_block_mask() as num
 	return AIR_BLOCK_ALL
 
 /turf/open/air_block_mask()
@@ -75,7 +75,7 @@
 
 ///Do NOT use this to see if 2 turfs are connected; ask Rust with SSair.air_blocked().
 ///This recomputes both turfs' masks from their current contents.
-/turf/open/can_atmos_pass(turf/target_turf, vertical = FALSE)
+/turf/open/can_atmos_pass(turf/target_turf, vertical = FALSE as num)
 	if(target_turf == src)
 		return !blocks_air
 	if(!istype(target_turf, /turf/open))
@@ -87,8 +87,8 @@
  * The turfs that share air with this one, as an assoc list (turf -> TRUE), read
  * from Rust. Face neighbours only.
  */
-/turf/proc/get_atmos_adjacent_turfs()
-	var/list/adjacent = list()
+/turf/proc/get_atmos_adjacent_turfs() as /list /*returns: list(/turf = num)*/
+	var/list/adjacent /*: list(/turf = num) */ = list()
 	for(var/turf/neighbor as anything in vg_atmos_adjacent_turfs(src))
 		adjacent[neighbor] = TRUE
 	return adjacent
@@ -97,10 +97,10 @@
  * Batched adjacency read: one FFI call for a whole list of turfs. Returns a
  * list of lists, parallel to `turfs`.
  */
-/proc/atmos_adjacent_turfs_bulk(list/turfs)
+/proc/atmos_adjacent_turfs_bulk(list/turfs /*: list(/turf) */) as /list /*returns: list(list(/turf))*/
 	return vg_atmos_adjacent_turfs_bulk(turfs)
 
-/atom/proc/air_update_turf(update = FALSE as num, remove = FALSE as num)
+/atom/proc/air_update_turf(update = FALSE as num, remove = FALSE as num) as null
 	if(!SSair.initialized) // I'm sorry for polutting user code, I'll do 10 hail giacom's
 		return
 	var/turf/local_turf = get_turf(loc)
@@ -117,20 +117,21 @@
  *   rebuilds this turf's adjacency. Otherwise the turf is only re-registered.
  * * remove - Legacy; Rust drops a turf that stops sharing on its own.
 */
-/turf/air_update_turf(update = FALSE, remove = FALSE)
+/turf/air_update_turf(update = FALSE as num, remove = FALSE as num)
 	if(!SSair.initialized) // I'm sorry for polutting user code, I'll do 10 hail giacom's
 		return
 	update_air_ref(0, update ? air_block_mask() : AIR_BLOCK_KEEP)
 	if(update)
 		air_structure_changed() // what blocks the air here changed: Rust rebuilt the adjacency, and the air watches beside it are stale
 
-/atom/proc/atmos_spawn_air(text) //because a lot of people loves to copy paste awful code lets just make an easy proc to spawn your plasma fires
-	var/turf/open/local_turf = get_turf(src)
-	if(!istype(local_turf))
+/atom/proc/atmos_spawn_air(text as text) as null //because a lot of people loves to copy paste awful code lets just make an easy proc to spawn your plasma fires
+	var/turf/base_turf = get_turf(src)
+	if(!istype(base_turf, /turf/open))
 		return
+	var/turf/open/local_turf = base_turf
 	local_turf.atmos_spawn_air(text)
 
-/turf/open/atmos_spawn_air(text)
+/turf/open/atmos_spawn_air(text as text)
 	if(!text || !turf_air())
 		return
 

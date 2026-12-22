@@ -3,7 +3,7 @@
 	category_text = "Input"
 	power_draw_per_use = 5
 
-/obj/item/integrated_circuit/input/proc/ask_for_input(mob/user)
+/obj/item/integrated_circuit/input/proc/ask_for_input(mob/user) as null
 	return
 
 /obj/item/integrated_circuit/input/button
@@ -38,7 +38,7 @@
 	activate_pin(1)
 	to_chat(user, span_notice("You toggle the button labeled '[src.displayed_name]' [get_pin_data(IC_OUTPUT, 1) ? "on" : "off"]."))
 
-/obj/item/integrated_circuit/input/receive_exonet_message(atom/origin_atom, origin_address, message, text)
+/obj/item/integrated_circuit/input/receive_exonet_message(atom/origin_atom, origin_address, message /*: text */, text)
 	set_pin_data(IC_OUTPUT, 1, origin_address)
 	set_pin_data(IC_OUTPUT, 2, message)
 	set_pin_data(IC_OUTPUT, 3, text)

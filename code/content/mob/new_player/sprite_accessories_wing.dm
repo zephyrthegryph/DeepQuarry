@@ -18,8 +18,8 @@
 	// var/show_species_tail = 1 // Just so // TODO - Seems not needed ~Leshana
 	var/desc = DEVELOPER_WARNING_NAME as text
 	var/ani_state as text|null // State when flapping/animated
-	var/extra_overlay_w // Flapping state for extra overlay
-	var/extra_overlay2_w
+	var/extra_overlay_w /* Flapping state for extra overlay */ //: text|null
+	var/extra_overlay2_w //: text|null
 
 	species_allowed = ACCESSORY_EARS_WINGS_COMMON
 

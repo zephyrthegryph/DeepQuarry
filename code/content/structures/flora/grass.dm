@@ -14,7 +14,7 @@ CAPABILITIES(/obj/structure/flora/grass)
 
 /// Rolled before init: one of the type's looks, else the one it was planted with (its param).
 /obj/structure/flora/grass/roll_icon_state(datum/roller/R)
-	var/list/icon_choice = TYPE_TABLE_GET(src, grass_icon_choice)
+	var/list/icon_choice /*: list(text) */ = TYPE_TABLE_GET(src, grass_icon_choice)
 	if(icon_choice)
 		set_grass_icon("[icon_choice[1]][R.number(1, 3)][icon_choice[2]]")
 	return grass_icon

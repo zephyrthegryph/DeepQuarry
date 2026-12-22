@@ -1,5 +1,5 @@
 //Returns the world time in english
-/proc/worldtime2text()
+/proc/worldtime2text() as text
 	return gameTimestamp("hh:mm:ss", world.time)
 
 #define TimeOfGame (get_game_time())
@@ -7,9 +7,9 @@
 
 #define DS2NEARESTTICK(DS) TICKS2DS(-round(-(DS2TICKS(DS))))
 
-GLOBAL_VAR(world_startup_time)
+GLOBAL_VAR(world_startup_time) //: num|null
 
-/proc/get_game_time()
+/proc/get_game_time() as num
 	var/global/time_offset = 0
 	var/global/last_time = 0
 	var/global/last_usage = 0
@@ -25,9 +25,9 @@ GLOBAL_VAR(world_startup_time)
 
 	return wtime + (time_offset + wusage) * world.tick_lag
 
-GLOBAL_VAR_INIT(roundstart_hour, pick(2,7,12,17))
-GLOBAL_VAR(station_date)
-GLOBAL_VAR_INIT(next_station_date_change, 1 DAY)
+GLOBAL_VAR_INIT(roundstart_hour, pick(2,7,12,17)) //: num|null
+GLOBAL_VAR(station_date) //: text|null
+GLOBAL_VAR_INIT(next_station_date_change, 1 DAY) //: num|null
 
 #define duration2stationtime(time) time2text(station_time_in_ds + time, "hh:mm")
 #define roundstart_delay_time (world.time - round_duration_in_ds)
@@ -35,13 +35,13 @@ GLOBAL_VAR_INIT(next_station_date_change, 1 DAY)
 #define round_duration_in_ds (GLOB.round_start_time ? REALTIMEOFDAY - GLOB.round_start_time : 0)
 #define station_time_in_ds (GLOB.roundstart_hour HOURS + round_duration_in_ds)
 
-/proc/stationtime2text()
+/proc/stationtime2text() as text
 	return time2text(station_time_in_ds + GLOB.timezoneOffset, "hh:mm")
 
-/proc/worldtime2stationtime(time)
+/proc/worldtime2stationtime(time as num) as text
 	return time2text(world_time_in_ds(time) + GLOB.timezoneOffset, "hh:mm")
 
-/proc/stationdate2text()
+/proc/stationdate2text() as text
 	var/update_time = FALSE
 	if(station_time_in_ds > GLOB.next_station_date_change)
 		GLOB.next_station_date_change += 1 DAY
@@ -51,21 +51,21 @@ GLOBAL_VAR_INIT(next_station_date_change, 1 DAY)
 	return GLOB.station_date
 
 /// Returns UTC timestamp with the specifified format and optionally deciseconds
-/proc/time_stamp(format = "hh:mm:ss", show_ds)
+/proc/time_stamp(format = "hh:mm:ss" as text, show_ds /*: num */) as text
 	var/time_string = time2text(world.timeofday, format, TIMEZONE_UTC)
 	return show_ds ? "[time_string]:[world.timeofday % 10]" : time_string
 
-/proc/gameTimestamp(format = "hh:mm:ss", wtime=null)
+/proc/gameTimestamp(format = "hh:mm:ss" as text, wtime=null as num) as text
 	if(!wtime)
 		wtime = TIME_NOW(CLOCK_WORLD)
 	return time2text(wtime - GLOB.timezoneOffset, format)
 
 /* Returns 1 if it is the selected month and day */
-GLOBAL_VAR_INIT(next_duration_update, 0)
-GLOBAL_VAR_INIT(last_round_duration, 0)
-GLOBAL_VAR_INIT(round_start_time, 0)
+GLOBAL_VAR_INIT(next_duration_update, 0) //: num|null
+GLOBAL_VAR_INIT(last_round_duration, 0) //: num|text|null
+GLOBAL_VAR_INIT(round_start_time, 0) //: num|null
 
-/proc/roundduration2text()
+/proc/roundduration2text() as num|text
 	if(!GLOB.round_start_time)
 		return "00:00"
 	if(GLOB.last_round_duration && !COOLDOWN_FINISHED(GLOB, next_duration_update))
@@ -96,14 +96,14 @@ GLOBAL_VAR_INIT(round_start_time, 0)
 
 /// The one wall clock, made on first use: the time macros run during global init (the metrics system's preinit reads
 /// REALTIMEOFDAY), before GLOB's managed datums exist.
-/proc/wall_clock()
+/proc/wall_clock() as /datum/wall_clock
 	RETURN_TYPE(/datum/wall_clock)
 	var/static/datum/wall_clock/clock
 	if(!clock)
 		clock = new
 	return clock
 
-/proc/update_midnight_rollover()
+/proc/update_midnight_rollover() as num
 	var/datum/wall_clock/clock = wall_clock()
 	// Day has wrapped (world.timeofday drops to 0 at the start of each real day)
 	if (world.timeofday < clock.last_timeofday)
@@ -120,7 +120,7 @@ GLOBAL_VAR_INIT(round_start_time, 0)
 #define DELTA_CALC max(((max(TICK_USAGE, world.cpu) / 100) * max(Kernel.sleep_delta-1,1)), 1)
 
 ///returns the number of ticks slept
-/proc/stoplag(initial_delay)
+/proc/stoplag(initial_delay as num) as num
 	if (!Kernel || Kernel.init_stage_completed < INITSTAGE_MAX)
 		// S8 allowlist: stoplag() primitive (the MC-aware yield itself).
 		sleep(world.tick_lag) // ALLOW(scheduler): stoplag() is the tick-aware yield primitive; this sleep is its implementation
@@ -148,7 +148,7 @@ GLOBAL_VAR_INIT(round_start_time, 0)
 
 //Takes a value of time in deciseconds.
 //Returns a text value of that number in hours, minutes, or seconds.
-/proc/DisplayTimeText(time_value, round_seconds_to = 0.1)
+/proc/DisplayTimeText(time_value as num, round_seconds_to = 0.1 as num) as text
 	var/second = round(time_value * 0.1, round_seconds_to)
 	if(!second)
 		return "right now"

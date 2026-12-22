@@ -15,7 +15,7 @@
 	icon_state = "gambit"
 	cast_methods = CAST_USE
 	aspect = ASPECT_UNSTABLE
-	var/static/list/rare_spells = list(
+	var/static/list/rare_spells = list( //: list(path)
 		/obj/item/spell/modifier/mend_all
 	)
 
@@ -29,13 +29,13 @@
 			give_new_spell(random_spell())
 		consume(src, user)
 
-/obj/item/spell/gambit/proc/give_new_spell(spell_type)
+/obj/item/spell/gambit/proc/give_new_spell(spell_type) as null
 	owner_ref().drop_from_inventory(src, null)
 	owner_ref().place_spell_in_hand(spell_type)
 
 // Gives a random spell.
-/obj/item/spell/gambit/proc/random_spell()
-	var/list/potential_spells = GLOB.all_technomancer_gambit_spells.Copy()
+/obj/item/spell/gambit/proc/random_spell() /*returns: path*/
+	var/list/potential_spells /*: list(path) */ = GLOB.all_technomancer_gambit_spells.Copy()
 	var/rare_spell_chance = between(0, calculate_spell_power(100) - 100, 100) // Having 120% spellpower means a 20% chance to get to roll for rare spells.
 	if(prob(rare_spell_chance))
 		potential_spells += rare_spells.Copy()
@@ -43,8 +43,8 @@
 	return pick(potential_spells)
 
 // Gives a "random" spell.
-/obj/item/spell/gambit/proc/biased_random_spell()
-	var/list/potential_spells = list()
+/obj/item/spell/gambit/proc/biased_random_spell() /*returns: path*/
+	var/list/potential_spells /*: list(path) */ = list()
 	var/rare_spell_chance = between(0, calculate_spell_power(100) - 100, 100)
 	var/give_rare_spells = FALSE
 	if(prob(rare_spell_chance))
@@ -63,7 +63,7 @@
 	// Second, the spell will try to prepare the technomancer for threats.
 	var/hostile_mobs = 0 // Counts how many hostile mobs.  Higher numbers make it more likely for AoE spells to be chosen.
 
-	for(var/mob/living/L in view(owner_ref()))
+	for(var/mob/living/L in exterior_seen(owner_ref()))
 		// Spiders, carp... bears.
 		if(isanimal(L))
 			var/mob/living/simple_mob/SM = L

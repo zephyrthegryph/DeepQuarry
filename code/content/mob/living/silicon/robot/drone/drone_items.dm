@@ -12,7 +12,7 @@
 	var/datum/matter_synth/wood/wood = null
 	var/datum/matter_synth/plastic/plastic = null
 
-/obj/item/matter_decompiler/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/matter_decompiler/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
 MSG_DEF_SELF(decompiler/begin, span_danger("You begin decompiling %T%."))
@@ -26,14 +26,14 @@ CAPABILITIES(/obj/item/matter_decompiler)
 	op("decompile_drone", at_target(/mob/living/silicon/robot/drone), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(decompilable)), begins(MSG(decompiler/begin)), on_interrupt(PROC_REF(decompile_drone_interrupted)), wait(5 SECONDS), then(PROC_REF(decompile_drone_done)))
 
 /// The decompiler is carried by a cyborg and the drone has nobody in it.
-/obj/item/matter_decompiler/proc/decompilable(datum/act/op/A)
+/obj/item/matter_decompiler/proc/decompilable(datum/act/op/A) as num
 	var/mob/living/silicon/robot/drone/M = A.target
 	return read_once(istype(loc, /mob/living/silicon/robot) && !M.client)
 
-/obj/item/matter_decompiler/proc/decompile_drone_interrupted(datum/act/op/A)
+/obj/item/matter_decompiler/proc/decompile_drone_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_danger("You need to remain still while decompiling such a large object."), type = MESSAGE_TYPE_WARNING)
 
-/obj/item/matter_decompiler/proc/decompile_drone_done(datum/act/op/A)
+/obj/item/matter_decompiler/proc/decompile_drone_done(datum/act/op/A) as num
 	var/mob/living/silicon/robot/D = A.actor
 	var/mob/M = A.target
 	to_chat(D, span_danger("You carefully and thoroughly decompile [M], storing as much of its resources as you can within yourself."), type = MESSAGE_TYPE_INFO)
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/matter_decompiler)
 		plastic.add_charge(1000)
 	return OP_OK
 
-/obj/item/matter_decompiler/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity, params)
+/obj/item/matter_decompiler/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity as num, params as text)
 
 	if(!proximity) return //Not adjacent.
 

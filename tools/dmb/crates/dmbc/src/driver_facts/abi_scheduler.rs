@@ -6,7 +6,7 @@ use abi_artifacts::{
     Artifact,
 };
 use dm_session::{ObservedArtifactStorageView, Receipt};
-use std::{collections::BTreeSet, sync::Mutex};
+use std::{collections::BTreeSet, sync::OnceLock};
 
 #[derive(Clone)]
 struct Candidate {
@@ -31,7 +31,7 @@ pub(super) fn admitted(
     index: &BTreeMap<UnitIdentity, MemberId>,
     admission: Option<&abi_artifacts::admission::Admission<'_>>,
     batch: Option<&abi_artifacts::batch::Inputs>,
-    keys: &Mutex<Vec<Arc<[u8]>>>,
+    keys: &[OnceLock<Arc<[u8]>>],
     capture: Option<&abi_artifacts::batch::Capture>,
     rows_allowed: bool,
 ) -> Admitted {
@@ -361,7 +361,7 @@ pub(super) fn admitted(
     let accepted = accepted_now
         .into_iter()
         .map(|(ordinal, candidate)| {
-            (ordinal, finish(store, keys, capture, identities[ordinal], &unit_keys[ordinal], &candidate))
+            (ordinal, finish(store, keys, capture, ordinal, identities[ordinal], &unit_keys[ordinal], &candidate))
         })
         .collect();
     Admitted {
@@ -519,20 +519,22 @@ impl Provisional {
     pub(super) fn accept(
         &self,
         store: &AbiArtifacts,
-        keys: &Mutex<Vec<Arc<[u8]>>>,
+        keys: &[OnceLock<Arc<[u8]>>],
         capture: Option<&abi_artifacts::batch::Capture>,
+        ordinal: usize,
     ) -> crate::procedure_policy::PreparedUnit {
         store
             .provisional_reused
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        finish(store, keys, capture, self.identity, &self.key, &self.candidate)
+        finish(store, keys, capture, ordinal, self.identity, &self.key, &self.candidate)
     }
 }
 
 fn finish(
     store: &AbiArtifacts,
-    keys: &Mutex<Vec<Arc<[u8]>>>,
+    keys: &[OnceLock<Arc<[u8]>>],
     capture: Option<&abi_artifacts::batch::Capture>,
+    ordinal: usize,
     identity: UnitIdentity,
     key: &Arc<[u8]>,
     candidate: &Candidate,
@@ -541,8 +543,8 @@ fn finish(
     if let Some(value) = &candidate.value {
         store.store.claim(key, value);
     }
-    keys.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::clone(key));
-    abi_artifacts::batch::record(capture, identity, unit, &candidate.reads);
+    assert!(keys[ordinal].set(Arc::clone(key)).is_ok(), "duplicate ABI key publication");
+    abi_artifacts::batch::record(capture, ordinal, identity, unit, &candidate.reads);
     store
         .scheduled_reused
         .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

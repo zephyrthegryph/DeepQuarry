@@ -10,7 +10,7 @@
 //
 // `databases` is read as a var by the registry and changeling code.
 
-/datum/system/transcore/proc/leave_round(mob/M)
+/datum/system/transcore/proc/leave_round(mob/M) as null
 	if(!istype(M))
 		WARNING("Non-mob asked to be removed from transcore: [M] [M?.type]")
 		return
@@ -27,7 +27,7 @@
 			var/datum/transhuman/body_record/BR = db.body_scans[M.mind.name]
 			db.remove_body(BR)
 
-/datum/system/transcore/proc/db_by_key(key)
+/datum/system/transcore/proc/db_by_key(key as text) as /datum/transcore_db
 	if(isnull(key))
 		return default_db
 	if(!databases[key])
@@ -35,7 +35,7 @@
 		return default_db
 	return databases[key]
 
-/datum/system/transcore/proc/db_by_mind_name(name) as /datum/transcore_db
+/datum/system/transcore/proc/db_by_mind_name(name as text) as /datum/transcore_db
 	if(isnull(name))
 		return null
 	for(var/key in databases)
@@ -44,26 +44,26 @@
 			return db
 
 // These are now just interfaces to databases
-/datum/system/transcore/proc/m_backup(datum/mind/mind, obj/item/nif/nif, one_time = FALSE, database_key)
+/datum/system/transcore/proc/m_backup(datum/mind/mind, obj/item/nif/nif, one_time = FALSE as num, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.m_backup(mind=mind, nif=nif, one_time=one_time)
 
-/datum/system/transcore/proc/add_backup(datum/transhuman/mind_record/MR, database_key)
+/datum/system/transcore/proc/add_backup(datum/transhuman/mind_record/MR, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.add_backup(MR=MR)
 
-/datum/system/transcore/proc/stop_backup(datum/transhuman/mind_record/MR, database_key)
+/datum/system/transcore/proc/stop_backup(datum/transhuman/mind_record/MR, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.stop_backup(MR=MR)
 
-/datum/system/transcore/proc/add_body(datum/transhuman/body_record/BR, database_key)
+/datum/system/transcore/proc/add_body(datum/transhuman/body_record/BR, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.add_body(BR=BR)
 
-/datum/system/transcore/proc/remove_body(datum/transhuman/body_record/BR, database_key)
+/datum/system/transcore/proc/remove_body(datum/transhuman/body_record/BR, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.remove_body(BR=BR)
 
-/datum/system/transcore/proc/core_dump(obj/item/disk/transcore/disk, database_key)
+/datum/system/transcore/proc/core_dump(obj/item/disk/transcore/disk, database_key as text) as null
 	var/datum/transcore_db/db = db_by_key(database_key)
 	db.core_dump(disk=disk)

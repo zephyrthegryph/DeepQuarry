@@ -7,7 +7,7 @@
 	w_class = ITEMSIZE_TINY
 	max_amount = 240
 
-/obj/item/stack/telecrystal/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/stack/telecrystal/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	if(amount >= 5)
 		act_message(user, target, others = span_warning("%T% has been transported with \the [src] by %U%."))
 		safe_blink(target, 14)
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/stack/telecrystal)
 	op("redeem", in_hand(), then(PROC_REF(redeemed)))
 
 /// Using the crystals in the hand adds them to your balance.
-/obj/item/stack/telecrystal/proc/redeemed(datum/act/op/A)
+/obj/item/stack/telecrystal/proc/redeemed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.mind && user.mind.accept_tcrystals) //Checks to see if antag type allows for tcrystals
 		to_chat(user, span_notice("You use \the [src], adding [src.amount] to your balance."))

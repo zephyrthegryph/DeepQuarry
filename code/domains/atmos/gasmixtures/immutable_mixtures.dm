@@ -29,23 +29,23 @@
 	..()
 	mark_immutable()
 
-/datum/gas_mixture/immutable/space/heat_capacity(data = MOLES)
+/datum/gas_mixture/immutable/space/heat_capacity(data = MOLES as num)
 	return HEAT_CAPACITY_VACUUM
 
-/datum/gas_mixture/immutable/space/remove(amount)
+/datum/gas_mixture/immutable/space/remove(amount as num)
 	return copy() //we're always empty, so we can just return a copy.
 
-/datum/gas_mixture/immutable/space/remove_ratio(ratio)
+/datum/gas_mixture/immutable/space/remove_ratio(ratio as num)
 	return copy() //we're always empty, so we can just return a copy.
 
 //planet side stuff — populated after construction via parse_string_immutable(),
 //which marks the mix immutable once its gases are loaded. NOT marked in New().
 /datum/gas_mixture/immutable/planetary
 
-/datum/gas_mixture/immutable/planetary/proc/parse_string_immutable(gas_string) //I know I know, I need this tho
+/datum/gas_mixture/immutable/planetary/proc/parse_string_immutable(gas_string as text) as null //I know I know, I need this tho
 	gas_string = SSair.preprocess_gas_string(gas_string)
 
-	var/list/gas = SSair.gas_string_to_list(gas_string)
+	var/list/gas /*: list(text = text) */ = SSair.gas_string_to_list(gas_string)
 	if(gas["TEMP"])
 		initial_temperature = text2num(gas["TEMP"])
 		gas -= "TEMP"

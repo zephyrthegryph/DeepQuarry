@@ -7,7 +7,7 @@
 	var/tail_anim_state as text|null
 
 
-/mob/living/carbon/human/update_transform(instant = FALSE)
+/mob/living/carbon/human/update_transform(instant = FALSE as num)
 	var/desired_scale_x = size_multiplier * icon_scale_x
 	var/desired_scale_y = size_multiplier * icon_scale_y
 	desired_scale_x *= species.icon_scale_x
@@ -70,7 +70,7 @@
 
 //Not really once, since BYOND can't do that.
 //Update this if the ability to flick() images or make looping animation start at the first frame is ever added.
-/mob/living/carbon/human/proc/animate_tail_once()
+/mob/living/carbon/human/proc/animate_tail_once() as null
 	if(QDESTROYING(src))
 		return
 	var/t_state = "[species.get_tail(src)]_once"
@@ -79,22 +79,22 @@
 	set_tail_anim_state(t_state)
 	after(src, 2 SECONDS, PROC_REF(animate_tail_once_end), with = list(t_state))
 
-/mob/living/carbon/human/proc/animate_tail_once_end(t_state)
+/mob/living/carbon/human/proc/animate_tail_once_end(t_state) as null
 	//check that the animation hasn't changed in the meantime
 	if(tail_anim_state == t_state)
 		animate_tail_stop()
 
-/mob/living/carbon/human/proc/animate_tail_start()
+/mob/living/carbon/human/proc/animate_tail_start() as null
 	if(QDESTROYING(src))
 		return
 	set_tail_anim_state("[species.get_tail(src)]_slow[rand(0,9)]")
 
-/mob/living/carbon/human/proc/animate_tail_fast()
+/mob/living/carbon/human/proc/animate_tail_fast() as null
 	if(QDESTROYING(src))
 		return
 	set_tail_anim_state("[species.get_tail(src)]_loop[rand(0,9)]")
 
-/mob/living/carbon/human/proc/animate_tail_reset()
+/mob/living/carbon/human/proc/animate_tail_reset() as null
 	if(QDESTROYING(src))
 		return
 	if(stat != DEAD)
@@ -103,7 +103,7 @@
 		set_tail_anim_state("[species.get_tail(src)]_static")
 		toggle_tail(FALSE) //So tails stop when someone dies. TODO - Fix this hack ~Leshana
 
-/mob/living/carbon/human/proc/animate_tail_stop()
+/mob/living/carbon/human/proc/animate_tail_stop() as null
 	if(QDESTROYING(src))
 		return
 	set_tail_anim_state("[species.get_tail(src)]_static")
@@ -111,29 +111,29 @@
 // ---- flight and the bellies ----
 
 // TODO - Move this to where it should go ~Leshana
-/mob/living/proc/stop_flying()
+/mob/living/proc/stop_flying() as num
 	if(QDESTROYING(src))
 		return
 	set_flying(src, FALSE)
 	return 1
 
-/mob/living/carbon/human/proc/vore_belly_animation()
+/mob/living/carbon/human/proc/vore_belly_animation() as null
 	if(!struggle_anim_stomach)
 		set_struggle_anim_stomach(TRUE)
 		after(src, 1.2 SECONDS, PROC_REF(end_belly_struggle_anim))
 
-/mob/living/carbon/human/proc/vore_tail_animation()
+/mob/living/carbon/human/proc/vore_tail_animation() as null
 	if(tail_style.struggle_anim && !struggle_anim_taur)
 		set_struggle_anim_taur(TRUE)
 		after(src, 1.2 SECONDS, PROC_REF(end_tail_struggle_anim))
 
-/mob/living/carbon/human/proc/end_belly_struggle_anim()
+/mob/living/carbon/human/proc/end_belly_struggle_anim() as null
 	set_struggle_anim_stomach(FALSE)
 
-/mob/living/carbon/human/proc/end_tail_struggle_anim()
+/mob/living/carbon/human/proc/end_tail_struggle_anim() as null
 	set_struggle_anim_taur(FALSE)
 
-/mob/living/carbon/human/proc/GetAppearanceFromPrefs(flavourtext, oocnotes)
+/mob/living/carbon/human/proc/GetAppearanceFromPrefs(flavourtext, oocnotes) as null
 	/* Jank code that effectively creates the client's mob from save, then copies its appearance to our current mob.
 	Intended to be used with shapeshifter species so we don't reset their organs in doing so.*/
 	if(client.prefs)
@@ -148,7 +148,7 @@
 		UpdateAppearance()
 		if(flavourtext)
 			// migrated flavor_texts
-			var/list/_flavor_texts = client.prefs.read_preference(/datum/preference/flavor_texts)
+			var/list/_flavor_texts /*: list(text = text) */ = client.prefs.read_preference(/datum/preference/flavor_texts)
 			bio.flavor_texts = islist(_flavor_texts) ? _flavor_texts.Copy() : list()
 		if(oocnotes)
 			identity().set_ooc_notes(text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes)))
@@ -156,4 +156,3 @@
 			identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 			identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
 			identity().ooc_notes_maybes = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_maybes))
-			identity().ooc_notes_style = num_or_null(read_preference(/datum/preference/toggle/living/ooc_notes_style))

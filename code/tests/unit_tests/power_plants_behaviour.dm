@@ -9,23 +9,23 @@
 // doc/rewrite/intended_changes.md ("Power plants") records it and the pin is edited in the same commit.
 
 /// One step of a plant's periodic work: its every() step proc `step`, a TYPE_PROC_REF() (a bare text name is refused by the named-call guard).
-/proc/pp_step(datum/D, step)
+/proc/pp_step(datum/D, step as text) /*returns: call(D,step)*/
 	return call_named(D, step, null)
 
 /// Locks or unlocks the actual emitter controls through its lock() capability's key.
-/proc/pp_set_lock(obj/machinery/power/emitter/M, value)
+/proc/pp_set_lock(obj/machinery/power/emitter/M, value as num) as null
 	key_set(M, LOCK_LOCKED, value)
 
 /// Moles of `gas` in `air`.
-/proc/pp_moles(datum/gas_mixture/air, gas)
+/proc/pp_moles(datum/gas_mixture/air, gas /*: path */) as num
 	return air.get_moles(gas)
 
 /// Thermal energy of a mixture, J.
-/proc/pp_energy(datum/gas_mixture/air)
+/proc/pp_energy(datum/gas_mixture/air) as num
 	return air.heat_capacity() * air.return_temperature()
 
 /// TRUE when a and b agree to `rel` (relative) or `abs_tol` (absolute), whichever is looser.
-/proc/pp_close(a, b, rel = 0.001, abs_tol = 0.0001)
+/proc/pp_close(a as num, b as num, rel = 0.001 as num, abs_tol = 0.0001 as num) as num
 	return abs(a - b) <= max(abs_tol, rel * max(abs(a), abs(b)))
 
 /datum/unit_test/pp
@@ -42,11 +42,11 @@
 	test_driver_end()
 	atmos_test_restore_walls()
 
-/datum/unit_test/pp/proc/run_pp()
+/datum/unit_test/pp/proc/run_pp() as null
 	return
 
 /// An isolated two-tile room holding only `o2` and `n2` moles at `kelvin`: list(plant tile, other tile).
-/datum/unit_test/pp/proc/pp_room(kelvin, o2 = MOLES_O2STANDARD, n2 = 0)
+/datum/unit_test/pp/proc/pp_room(kelvin as num, o2 = MOLES_O2STANDARD as num, n2 = 0 as num) as /list
 	var/list/pair = atmos_test_find_clear_pipe_run(2)
 	TEST_ASSERT_NOTNULL(pair, "no room for the plant")
 	atmos_test_isolate_pair(pair[1], pair[2])
@@ -65,19 +65,19 @@
 #define PP_SM_DECAY 700
 #define PP_SM_CRITICAL 5000
 
-/datum/unit_test/pp/proc/pp_sm(turf/T, type = /obj/machinery/power/supermatter)
+/datum/unit_test/pp/proc/pp_sm(turf/T, type /*: path */ = /obj/machinery/power/supermatter) as /obj/machinery/power/supermatter
 	var/obj/machinery/power/supermatter/SM = allocate(type, T)
 	return SM
 
 /// The power one step of a crystal at `p0` makes from removed gas at `t` K whose oxygen fraction (after nitrogen retardation) is `oxygen`,
 /// before the radiation loss: the chain reaction's gain, equilibrium 400 above an oxygen fraction of 0.8 and 250 below.
-/proc/pp_sm_gain(p0, t, oxygen)
+/proc/pp_sm_gain(p0 as num, t as num, oxygen as num) as num
 	var/equilibrium = oxygen > 0.8 ? 400 : 250
 	var/temp_factor = ((equilibrium / PP_SM_DECAY) ** 3) / 800
 	return max(t * temp_factor * oxygen + p0, 0)
 
 /// The radiation loss at the end of every step.
-/proc/pp_sm_after_loss(p)
+/proc/pp_sm_after_loss(p as num) as num
 	return p - (p / PP_SM_DECAY) ** 3
 
 /// Energy curve: a step in pure oxygen at 800 K adds T * ((400/700)^3 / 800) to the power, then loses (power/700)^3.
@@ -359,7 +359,7 @@
 #define PP_GEN_STEP TYPE_PROC_REF(/obj/machinery/the_singularitygen, collapse_check)
 
 /// A straight run of `n` clear floor turfs, at least 10 tiles from every map edge (a field generator looks 9 tiles out each way).
-/datum/unit_test/pp/proc/pp_run(n)
+/datum/unit_test/pp/proc/pp_run(n as num) as /list
 	atmos_test_restore_walls()
 	for(var/turf/simulated/floor/cand in world)
 		if(!cand.turf_air() || cand.blocks_air || cand.x < 11 || cand.y < 11 || cand.x > world.maxx - 10 - n || cand.y > world.maxy - 10 - n)
@@ -379,17 +379,17 @@
 	TEST_FAIL("no clear run of [n] floors")
 
 /// The direction from the first turf of a run to the second.
-/proc/pp_run_dir(list/run)
+/proc/pp_run_dir(list/run) as num
 	return get_dir(run[1], run[2])
 
 /// Puts back the floors a singularity ate.
-/proc/pp_floors_back(list/floors)
+/proc/pp_floors_back(list/floors) as null
 	for(var/turf/T as anything in floors)
 		if(T.type != floors[T])
 			T.ChangeTurf(floors[T])
 
 /// A singularity of `energy` at T that does not wander on its own (move_self 0) unless a test moves it.
-/datum/unit_test/pp/proc/pp_singularity(turf/T, energy = 100)
+/datum/unit_test/pp/proc/pp_singularity(turf/T, energy = 100 as num) as /obj/singularity
 	// It eats floors: they go back when the test ends.
 	var/list/floors = list()
 	for(var/turf/simulated/floor/near in range(3, T))
@@ -498,7 +498,7 @@
 	qdel(big)
 
 /// A loaded, active collector.
-/datum/unit_test/pp/proc/pp_collector(turf/T)
+/datum/unit_test/pp/proc/pp_collector(turf/T) as /obj/machinery/power/rad_collector
 	var/obj/machinery/power/rad_collector/C = allocate(/obj/machinery/power/rad_collector, T)
 	C.set_anchored(TRUE)
 	var/obj/item/tank/phoron/tank = allocate(/obj/item/tank/phoron, T)
@@ -584,7 +584,7 @@
 // ---- field generators ----
 
 /// A welded generator with `power` in store.
-/datum/unit_test/pp/proc/pp_field_gen(turf/T, power = 100000)
+/datum/unit_test/pp/proc/pp_field_gen(turf/T, power = 100000 as num) as /obj/machinery/field_generator
 	var/obj/machinery/field_generator/G = allocate(/obj/machinery/field_generator, T)
 	G.set_state(2)
 	G.set_anchored(TRUE)
@@ -685,14 +685,14 @@
 // ---- emitters ----
 
 /// A clear space lane to fire into.
-/datum/unit_test/pp/proc/pp_lane()
+/datum/unit_test/pp/proc/pp_lane() as /turf/space
 	for(var/turf/space/candidate in world)
 		if(candidate.x > 2 && candidate.y > 2 && candidate.y < world.maxy - 12 && istype(get_step(candidate, NORTH), /turf/space))
 			return candidate
 	TEST_FAIL("no clear firing lane")
 
 /// A welded emitter on test grid `net`.
-/datum/unit_test/pp/proc/pp_emitter(turf/T, dir, net)
+/datum/unit_test/pp/proc/pp_emitter(turf/T, dir as num, net as num) as /obj/machinery/power/emitter
 	var/obj/machinery/power/emitter/E = allocate(/obj/machinery/power/emitter, T)
 	E.set_dir(dir)
 	E.set_anchored(TRUE)
@@ -798,7 +798,7 @@
 #define PP_TRAP_STEP TYPE_PROC_REF(/obj/machinery/power/hydromagnetic_trap, trap_step)
 
 /// A core with its field up at `strength`, on a clear floor.
-/datum/unit_test/pp/proc/pp_fusion_field(turf/T, strength = 1)
+/datum/unit_test/pp/proc/pp_fusion_field(turf/T, strength = 1 as num) as /obj/effect/fusion_em_field
 	var/obj/machinery/power/fusion_core/core = allocate(/obj/machinery/power/fusion_core, T)
 	core.field_strength = strength
 	core.Startup()
@@ -945,7 +945,7 @@
 #define PP_RTG_STEP TYPE_PROC_REF(/obj/machinery/power/rtg, rtg_step)
 
 /// A PACMAN of `type` bolted to test grid `net` with `sheets` of fuel.
-/datum/unit_test/pp/proc/pp_pacman(turf/T, net, sheets = 10, type = /obj/machinery/power/port_gen/pacman)
+/datum/unit_test/pp/proc/pp_pacman(turf/T, net as num, sheets = 10 as num, type /*: path */ = /obj/machinery/power/port_gen/pacman) as /obj/machinery/power/port_gen/pacman
 	var/obj/machinery/power/port_gen/pacman/P = allocate(type, T)
 	P.set_anchored(TRUE)
 	power_test_join(net, P)
@@ -1040,7 +1040,7 @@
 	power_test_drop_grid(net)
 
 /// One press of the window's higher-power button: TRUE when the output went up.
-/proc/pp_pacman_raise(obj/machinery/power/port_gen/pacman/P, mob/user)
+/proc/pp_pacman_raise(obj/machinery/power/port_gen/pacman/P, mob/user) as num
 	var/before = P.power_output
 	var/datum/act/op/A = new
 	A.actor = user
@@ -1048,7 +1048,7 @@
 	return P.power_output > before
 
 /// Subverts a PACMAN: its emag capability, or the legacy emagged var.
-/proc/pp_pacman_emag(obj/machinery/power/port_gen/pacman/P)
+/proc/pp_pacman_emag(obj/machinery/power/port_gen/pacman/P) as null
 	if(istype(cap_of(P, CAP_EMAG, null), /datum/capability/lib/emag))
 		key_set(P, EMAG_EMAGGED, TRUE)
 	else
@@ -1078,7 +1078,7 @@
 /datum/unit_test/pp/var/obj/machinery/gravity_generator/main/pp_gravity_generator
 
 /// A gravity generator (no parts) on a clear floor in a powered area.
-/datum/unit_test/pp/proc/pp_gravgen(turf/T)
+/datum/unit_test/pp/proc/pp_gravgen(turf/T) as /obj/machinery/gravity_generator/main
 	pp_gravity_before = unit_test_gravity_snapshot()
 	var/area/room = get_area(T)
 	set_var(room, nameof(room.requires_power), FALSE)
@@ -1090,7 +1090,7 @@
 
 /// The live generator's destruction switches off its discovered areas: restore only afterwards.
 /// Deferred cleanup also runs if an assertion exits the spin-up/down/breaker test early.
-/datum/unit_test/pp/proc/pp_gravgen_done()
+/datum/unit_test/pp/proc/pp_gravgen_done() as null
 	// A dead captured generator would drop the deferred call and skip gravity restoration.
 	var/obj/machinery/gravity_generator/main/G = pp_gravity_generator
 	pp_gravity_generator = null
@@ -1200,7 +1200,7 @@
 #define PP_TURB_STEP TYPE_PROC_REF(/obj/machinery/power/turbine, turbine_step)
 
 /// A compressor and its turbine along a run of 4 floors: the inlet, the compressor, the turbine, the outlet. list(compressor, turbine).
-/datum/unit_test/pp/proc/pp_turbine_pair()
+/datum/unit_test/pp/proc/pp_turbine_pair() as /list
 	var/list/run = pp_run(4)
 	var/d = pp_run_dir(run)
 	var/obj/machinery/compressor/C = allocate(/obj/machinery/compressor, run[2])

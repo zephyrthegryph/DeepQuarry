@@ -37,7 +37,7 @@
 	//How panicked we are about being tipped over (why would you do this?)
 	var/tipped_status = MEDBOT_PANIC_NONE as num
 	//The name we got when we were tipped
-	var/tipper_name
+	var/tipper_name as text|null
 	//The last time we were tipped/righted and said a voice line, to avoid spam
 	COOLDOWN_DECLARE(tipping_voice_cooldown)
 
@@ -57,7 +57,7 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 		return
 
 	if(vocal && prob(1))
-		var/message_options = list(
+		var/list/message_options = list(
 			"Radar, put a mask on!" = SFX_VOICE_MEDBOT_MRADAR,
 			"There's always a catch, and it's the best there is." = SFX_VOICE_MEDBOT_MCATCH,
 			"I knew it, I should've been a plastic surgeon." = SFX_VOICE_MEDBOT_MSURGEON,
@@ -104,12 +104,12 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 	if(is_tipped) // Don't look for targets if we're incapacitated!
 		return
 
-	for(var/mob/living/carbon/human/H in view(7, src)) // Time to find a patient!
+	for(var/mob/living/carbon/human/H in exterior_seen(7, src)) // Time to find a patient!
 		if(confirmTarget(H))
 			rel_set(src, nameof(target), H)
 			if(COOLDOWN_FINISHED(src, newpatient_speak_cooldown))
 				if(vocal)
-					var/message_options = list(
+					var/list/message_options = list(
 						"Hey, [H.name]! Hold on, I'm coming." = SFX_VOICE_MEDBOT_MCOMING,
 						"Wait [H.name]! I want to help!" = SFX_VOICE_MEDBOT_MHELP,
 						"[H.name], you appear to be injured!" = SFX_VOICE_MEDBOT_MINJURED
@@ -147,7 +147,7 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 	if(H.stat == DEAD) // This is down here because this proc won't be called again due to losing a target because of parent AI loop.
 		rel_clear(src, nameof(target))
 		if(vocal)
-			var/death_messages = list(
+			var/list/death_messages = list(
 				"No! Stay with me!" = SFX_VOICE_MEDBOT_MNO,
 				"Live, damnit! LIVE!" = SFX_VOICE_MEDBOT_MLIVE,
 				"I... I've never lost a patient before. Not today, I mean." = SFX_VOICE_MEDBOT_MLOST
@@ -162,7 +162,7 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 		if(!t)
 			rel_clear(src, nameof(target))
 			if(vocal)
-				var/possible_messages = list(
+				var/list/possible_messages = list(
 					"All patched up!" = SFX_VOICE_MEDBOT_MPATCHEDUP,
 					"An apple a day keeps me away." = SFX_VOICE_MEDBOT_MAPPLE,
 					"Feel better soon!" = SFX_VOICE_MEDBOT_MFEELBETTER
@@ -171,7 +171,7 @@ TYPE_TABLE(/mob/living/bot/medbot/mysterious, synthesized_reagents, list(REAGENT
 				say(message)
 				playsound(src, possible_messages[message], 50, 0)
 
-/mob/living/bot/medbot/proc/injected(datum/act/op/A)
+/mob/living/bot/medbot/proc/injected(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.target
 	var/t = work_arg
 	if(!emagged && use_beaker && reagent_glass?.reagents.has_reagent(t))
@@ -205,30 +205,30 @@ MSG_DEF(medbot/tipping, span_warning("You begin tipping over %T%..."), span_dang
 MSG_DEF(medbot/righting, span_notice("You begin righting %T%..."), span_notice("%U% begins righting %T%."))
 
 
-/mob/living/bot/medbot/proc/can_tip(datum/act/op/A)
+/mob/living/bot/medbot/proc/can_tip(datum/act/op/A) as num
 	return !is_tipped
 
-/mob/living/bot/medbot/proc/can_right(datum/act/op/A)
+/mob/living/bot/medbot/proc/can_right(datum/act/op/A) as num
 	return is_tipped
 
 /// The shove begins: the bot says its piece.
-/mob/living/bot/medbot/proc/pleads(datum/act/op/A)
+/mob/living/bot/medbot/proc/pleads(datum/act/op/A) as null
 	if(COOLDOWN_FINISHED(src, tipping_voice_cooldown))
 		COOLDOWN_START(src, tipping_voice_cooldown, 15 SECONDS)// message for tipping happens when we start interacting, message for righting comes after finishing
-		var/list/messagevoice = list("Hey, wait..." = SFX_VOICE_MEDBOT_HEY_WAIT,"Please don't..." = SFX_VOICE_MEDBOT_PLEASE_DONT,"I trusted you..." = SFX_VOICE_MEDBOT_I_TRUSTED_YOU, "Nooo..." = SFX_VOICE_MEDBOT_NOOO, "Oh fuck-" = SFX_VOICE_MEDBOT_OH_FUCK)
+		var/list/messagevoice /*: list(text = text) */ = list("Hey, wait..." = SFX_VOICE_MEDBOT_HEY_WAIT,"Please don't..." = SFX_VOICE_MEDBOT_PLEASE_DONT,"I trusted you..." = SFX_VOICE_MEDBOT_I_TRUSTED_YOU, "Nooo..." = SFX_VOICE_MEDBOT_NOOO, "Oh fuck-" = SFX_VOICE_MEDBOT_OH_FUCK)
 		var/message = pick(messagevoice)
 		say(message)
 		playsound(src, messagevoice[message], 70, FALSE)
 
 /// The shove has run its three seconds: the bot goes over.
-/mob/living/bot/medbot/proc/tipped_over(datum/act/op/A)
+/mob/living/bot/medbot/proc/tipped_over(datum/act/op/A) as null
 	tip_over(A.actor)
 
-/mob/living/bot/medbot/proc/righted(datum/act/op/A)
+/mob/living/bot/medbot/proc/righted(datum/act/op/A) as null
 	set_right(A.actor)
 
 /// The touch that tips or rights nothing opens the controls.
-/mob/living/bot/medbot/proc/open_controls(datum/act/op/A)
+/mob/living/bot/medbot/proc/open_controls(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
@@ -257,7 +257,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 
 /// The window's data: the bot's state, the beaker, and the settings for whoever may see them (a silicon, or anyone while the panel is unlocked).
 /mob/living/bot/medbot/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|null|num) */ = list()
 	data["on"] = on
 	data["open"] = open
 	data["locked"] = locked
@@ -281,7 +281,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 	return data
 
 /// Old attackby: load a beaker; anything else falls to the bot's item handling.
-/mob/living/bot/medbot/proc/medbot_interaction_item(datum/act/op/A)
+/mob/living/bot/medbot/proc/medbot_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 
@@ -290,7 +290,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 	to_chat(user, span_notice("You insert [O]."))
 	return OP_OK
 
-/mob/living/bot/medbot/proc/ui_act_power(datum/act/op/A)
+/mob/living/bot/medbot/proc/ui_act_power(datum/act/op/A) as num
 	. = TRUE
 	if(!access_scanner.allowed(A.actor))
 		return FALSE
@@ -299,7 +299,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 	else
 		turn_on()
 
-/mob/living/bot/medbot/proc/ui_act_adj_urgency(datum/act/op/A, val)
+/mob/living/bot/medbot/proc/ui_act_adj_urgency(datum/act/op/A, val as num) as num
 	. = TRUE
 	var/rank = val
 	if(isnull(rank))
@@ -307,34 +307,34 @@ CAPABILITIES(/mob/living/bot/medbot)
 	set_min_urgency(clamp(round(rank), MEDBOT_MIN_URGENCY, MEDBOT_MAX_URGENCY))
 	. = TRUE
 
-/mob/living/bot/medbot/proc/ui_act_adj_inject(datum/act/op/A, val)
+/mob/living/bot/medbot/proc/ui_act_adj_inject(datum/act/op/A, val as num) as num
 	. = TRUE
 	set_injection_amount(val)
 	. = TRUE
 
-/mob/living/bot/medbot/proc/ui_act_use_beaker(datum/act/op/A)
+/mob/living/bot/medbot/proc/ui_act_use_beaker(datum/act/op/A) as num
 	. = TRUE
 	set_use_beaker(!use_beaker)
 	. = TRUE
 
-/mob/living/bot/medbot/proc/ui_act_eject(datum/act/op/A)
+/mob/living/bot/medbot/proc/ui_act_eject(datum/act/op/A) as num
 	. = TRUE
 	if(reagent_glass)
 		reagent_glass.forceMove(get_turf(src))
 		rel_take(src, nameof(/mob/living/bot/medbot::reagent_glass))
 	. = TRUE
 
-/mob/living/bot/medbot/proc/ui_act_togglevoice(datum/act/op/A)
+/mob/living/bot/medbot/proc/ui_act_togglevoice(datum/act/op/A) as num
 	. = TRUE
 	set_vocal(!vocal)
 	. = TRUE
 
-/mob/living/bot/medbot/proc/ui_act_declaretreatment(datum/act/op/A)
+/mob/living/bot/medbot/proc/ui_act_declaretreatment(datum/act/op/A) as num
 	. = TRUE
 	set_declare_treatment(!declare_treatment)
 	. = TRUE
 
-/mob/living/bot/medbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/medbot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!emagged)
 		if(user)
@@ -376,7 +376,7 @@ CAPABILITIES(/mob/living/bot/medbot)
 		handle_panic()
 		return
 
-/mob/living/bot/medbot/proc/tip_over(mob/user)
+/mob/living/bot/medbot/proc/tip_over(mob/user) as null
 	play_sfx(src, SFX_MACHINES_WARNING_BUZZER)
 	act_message(user, src, MSG_SELF(span_danger("You tip %T% over!")), MSG_OTHERS(span_danger("%U% tips over %T%!")))
 	set_is_tipped(TRUE)
@@ -384,8 +384,8 @@ CAPABILITIES(/mob/living/bot/medbot)
 	var/matrix/mat = transform
 	transform = mat.Turn(180)
 
-/mob/living/bot/medbot/proc/set_right(mob/user)
-	var/list/messagevoice
+/mob/living/bot/medbot/proc/set_right(mob/user) as null
+	var/list/messagevoice /*: list(text = text) */
 	if(user)
 		act_message(user, src, MSG_SELF(span_green("You set %T% right-side up!")), MSG_OTHERS(span_notice("%U% sets %T% right-side up!")))
 		if(user.name == tipper_name)
@@ -407,9 +407,9 @@ CAPABILITIES(/mob/living/bot/medbot)
 	transform = matrix()
 
 // if someone tipped us over, check whether we should ask for help or just right ourselves eventually
-/mob/living/bot/medbot/proc/handle_panic()
+/mob/living/bot/medbot/proc/handle_panic() as null
 	tipped_status++
-	var/list/messagevoice
+	var/list/messagevoice /*: list(text = text) */
 	switch(tipped_status)
 		if(MEDBOT_PANIC_LOW)
 			messagevoice = list("I require assistance." = SFX_VOICE_MEDBOT_I_REQUIRE_ASST)
@@ -469,8 +469,8 @@ CAPABILITIES(/mob/living/bot/medbot)
 /// reagent in the reservoir (the beaker when enabled, then the synthesizer)
 /// whose treatment tags best answer the most urgent treatment demand. Null
 /// when nothing is demanded urgently enough or nothing in the reservoir helps.
-/mob/living/bot/medbot/proc/choose_treatment(mob/living/carbon/human/H)
-	var/list/demand = H.treatment_demand(/datum/diagnostic_profile/automation)
+/mob/living/bot/medbot/proc/choose_treatment(mob/living/carbon/human/H) as text
+	var/list/demand /*: list(text = null|text) */ = H.treatment_demand(/datum/diagnostic_profile/automation)
 	if(demand_urgency(demand) < min_urgency)
 		return null
 	if(use_beaker && reagent_glass?.reagents.total_volume)
@@ -494,14 +494,14 @@ CAPABILITIES(/obj/item/storage/firstaid)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state), when = nameof(icon_variety))
 
 /// A robot arm part, or an arm organ that is robotic.
-/obj/item/storage/firstaid/proc/arm_is_robotic(datum/act/op/A)
+/obj/item/storage/firstaid/proc/arm_is_robotic(datum/act/op/A) /*returns: path*/
 	var/obj/item/S = A.held
 	if(istype(S, /obj/item/robot_parts/l_arm) || istype(S, /obj/item/robot_parts/r_arm))
 		return null
 	var/obj/item/organ/external/arm/organ_arm = S
 	return (istype(organ_arm) && organ_arm.robotic == ORGAN_ROBOT) ? null : /datum/msg/req_failed
 
-/obj/item/storage/firstaid/proc/add_robot_arm(datum/act/op/A)
+/obj/item/storage/firstaid/proc/add_robot_arm(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/S = A.held
 	var/obj/item/firstaid_arm_assembly/assembly = new /obj/item/firstaid_arm_assembly
@@ -544,7 +544,7 @@ CAPABILITIES(/obj/item/firstaid_arm_assembly)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/firstaid_arm_assembly/proc/interaction_item(datum/act/op/A)
+/obj/item/firstaid_arm_assembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/pen))

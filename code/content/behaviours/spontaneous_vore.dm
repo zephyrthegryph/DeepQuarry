@@ -3,7 +3,7 @@
 /// hit or crossing because somebody was eaten instead. Each eater checks the mobs' preference flags. A handler that ate nobody
 /// answers HOOK_DECLINE and the action goes on.
 
-/proc/spontaneous_vore()
+/proc/spontaneous_vore() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		extend(/datum/act/stumbled_into, instead(then(TYPE_PROC_REF(/mob/living, spont_vore_stumble)))),
 		extend(/datum/act/fall, instead(then(TYPE_PROC_REF(/mob/living, spont_vore_fall)))),
@@ -11,24 +11,24 @@
 		extend(/datum/act/cross, instead(then(TYPE_PROC_REF(/mob/living, spont_vore_cross)))))
 
 /// stumbled_into: A.stumbled stumbles into the holder.
-/mob/living/proc/spont_vore_stumble(datum/act/stumbled_into/A)
+/mob/living/proc/spont_vore_stumble(datum/act/stumbled_into/A) as num|text
 	return spont_vore_stumble_eat(src, A.stumbled) ? TRUE : HOOK_DECLINE
 
 /// fall: the holder lands on A.landing (a turf), on A.landed_on (the mob there) if any.
-/mob/living/proc/spont_vore_fall(datum/act/fall/A)
+/mob/living/proc/spont_vore_fall(datum/act/fall/A) as num|text
 	return spont_vore_fall_eat(src, A.landing, A.landed_on) ? TRUE : HOOK_DECLINE
 
 /// thrown_hit: A.thrown (thrown by A.thrower, at speed A.speed) hits the holder.
-/mob/living/proc/spont_vore_hitby(datum/act/thrown_hit/A)
+/mob/living/proc/spont_vore_hitby(datum/act/thrown_hit/A) as num|text
 	return spont_vore_hitby_eat(src, A.thrown, A.thrower, A.speed) ? TRUE : HOOK_DECLINE
 
 /// cross: A.crosser crosses into the holder.
-/mob/living/proc/spont_vore_cross(datum/act/cross/A)
+/mob/living/proc/spont_vore_cross(datum/act/cross/A) as num|text
 	return spont_vore_cross_eat(src, A.crosser) ? TRUE : HOOK_DECLINE
 
 ///Source is the one being bumped into (Owner of this component)
 ///Target is the one bumping into us.
-/proc/spont_vore_stumble_eat(mob/living/source, mob/living/target)
+/proc/spont_vore_stumble_eat(mob/living/source, mob/living/target) as num
 
 	//Prevents slipping into ourselves if we have a blobform.
 	if(!isturf(target.loc) || !isturf(source.loc)) //No slipping into things that aren't even on a valid turf.
@@ -57,7 +57,7 @@
 //Source is the one dropping (us)
 //Landing is the tile we're falling onto
 //drop_mob is whatever mob is found in the turf we're dropping onto.
-/proc/spont_vore_fall_eat(mob/living/source, turf/landing, mob/living/drop_mob)
+/proc/spont_vore_fall_eat(mob/living/source, turf/landing, mob/living/drop_mob) as num
 
 	if(!drop_mob || drop_mob == source)
 		return
@@ -84,7 +84,7 @@
 		act_message(drop_mob, source, others = span_vdanger("%U% falls right into %T%!"))
 		return TRUE
 
-/proc/spont_vore_hitby_eat(mob/living/source, atom/movable/hitby, mob/thrower, speed)
+/proc/spont_vore_hitby_eat(mob/living/source, atom/movable/hitby, mob/thrower, speed as num) as num
 
 	//Handle object throw vore
 	if(isitem(hitby))
@@ -144,7 +144,7 @@
 
 //source = person standing up
 //crossed = person sliding
-/proc/spont_vore_cross_eat(mob/living/source, mob/living/crossed)
+/proc/spont_vore_cross_eat(mob/living/source, mob/living/crossed) as num
 
 	if(source == crossed || !istype(crossed))
 		return

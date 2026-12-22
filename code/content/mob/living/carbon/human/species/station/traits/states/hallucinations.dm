@@ -23,7 +23,7 @@
 	COOLDOWN_DECLARE(next_episode_begin)
 	COOLDOWN_DECLARE(next_episode_end)
 	//Holds the info if we're in an episode and the medication around it.
-	var/list/episode = list("in_episode" = FALSE) // ALLOW(instance_list): d: edited in place per instance (21 writers)
+	var/list/episode = list("in_episode" = FALSE) /* ALLOW(instance_list): d: edited in place per instance (21 writers) */ //: list(text = null|num)
 
 /datum/trait_state/schizophrenia/setup()
 	if(!ishuman(owner))
@@ -72,7 +72,7 @@
 			human_guy.status_set(STAT_HALLUCINATING, min(hallucination_max,human_guy.status_units(STAT_HALLUCINATING) + hallucination_increase))
 
 ///Checks to see if we have tercozolam in our systeem and returns how much if so.
-/datum/trait_state/schizophrenia/proc/get_med_volume(mob/living/carbon/human/human_guy)
+/datum/trait_state/schizophrenia/proc/get_med_volume(mob/living/carbon/human/human_guy) as num
 	var/total_vol = 0
 	for(var/datum/reagent/reagent in human_guy.bloodstr.reagent_list)
 		if(istype(reagent,/datum/reagent/tercozolam))

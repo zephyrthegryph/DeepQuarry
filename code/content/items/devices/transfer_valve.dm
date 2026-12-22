@@ -11,7 +11,7 @@
 	COOLDOWN_DECLARE(toggle)
 
 /// Old attackby: attach a tank (two at most) or an unsecured assembly to the valve controls.
-/obj/item/transfer_valve/proc/interaction_item(datum/act/op/A)
+/obj/item/transfer_valve/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	var/turf/location = get_turf(src) // For admin logs
@@ -48,7 +48,8 @@
 		rel_set(AS, nameof(AS.holder), src)
 		AS.toggle_secure()	//securing it redraws the bomb it sits in (the holder watches its parts).
 
-		GLOB.bombers += "[key_name(user)] attached a [item] to a transfer valve."
+		var/log_line = "[key_name(user)] attached a [item] to a transfer valve."
+		LAZYADD(GLOB.bombers, log_line)
 		message_admins("[key_name_admin(user)] attached a [item] to a transfer valve. [ADMIN_JMP(location)]")
 		log_game("[key_name_admin(user)] attached a [item] to a transfer valve.")
 		rel_set(src, nameof(attacher), user)
@@ -56,7 +57,7 @@
 		return OP_OK
 	return OP_DECLINE
 
-/obj/item/transfer_valve/HasProximity(turf/T, WF, old_loc)
+/obj/item/transfer_valve/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -64,7 +65,7 @@
 		log_runtime("DEBUG: HasProximity called without reference on [src].")
 	attached_device?.HasProximity(T, WF, old_loc)
 
-/obj/item/transfer_valve/Moved(old_loc, direction, forced)
+/obj/item/transfer_valve/Moved(old_loc /*: /atom */, direction as num, forced as num)
 	. = ..()
 	if(isturf(old_loc))
 		unsense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity), center = old_loc)
@@ -72,7 +73,7 @@
 		sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 
 /// Old attack_self: the valve's window.
-/obj/item/transfer_valve/proc/interaction_self(datum/act/op/A)
+/obj/item/transfer_valve/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return OP_OK
@@ -96,42 +97,42 @@ CAPABILITIES(/obj/item/transfer_valve)
 /obj/item/transfer_valve/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["valve"] = valve_open
-	var/list/merged_1 = ui_data_obj_item_transfer_valve(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|text) */ = ui_data_obj_item_transfer_valve(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/transfer_valve's window data.
-/obj/item/transfer_valve/proc/ui_data_obj_item_transfer_valve(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/transfer_valve/proc/ui_data_obj_item_transfer_valve(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|text)*/
+	var/list/data /*: list(text = null|text) */ = list()
 	data["tank_one"] = tank_one ? tank_one.name : null
 	data["tank_two"] = tank_two ? tank_two.name : null
 	data["attached_device"] = attached_device ? attached_device.name : null
 	return data
 
-/obj/item/transfer_valve/proc/ui_act_tankone(datum/act/op/A)
+/obj/item/transfer_valve/proc/ui_act_tankone(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	remove_tank(tank_one)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/ui_act_tanktwo(datum/act/op/A)
+/obj/item/transfer_valve/proc/ui_act_tanktwo(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	remove_tank(tank_two)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/ui_act_toggle(datum/act/op/A)
+/obj/item/transfer_valve/proc/ui_act_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	toggle_valve()
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/ui_act_device(datum/act/op/A)
+/obj/item/transfer_valve/proc/ui_act_device(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(attached_device)
@@ -139,7 +140,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/proc/ui_act_remove_device(datum/act/op/A)
+/obj/item/transfer_valve/proc/ui_act_remove_device(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(attached_device)
@@ -149,7 +150,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(.)
 		add_fingerprint(user)
 
-/obj/item/transfer_valve/process_activation(obj/item/assembly/D, normal = 1)
+/obj/item/transfer_valve/process_activation(obj/item/assembly/D, normal = 1 as num)
 	if(COOLDOWN_FINISHED(src, toggle))
 		COOLDOWN_START(src, toggle, 5 SECONDS)
 		toggle_valve()
@@ -172,7 +173,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(attached_device)
 		look.overlay("device")
 
-/obj/item/transfer_valve/proc/remove_tank(obj/item/tank/T)
+/obj/item/transfer_valve/proc/remove_tank(obj/item/tank/T) as null
 	if(tank_one == T)
 		split_gases()
 		rel_take(src, nameof(tank_one))
@@ -187,7 +188,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	if(drop && !QDELETED(T))
 		T.forceMove(drop)
 
-/obj/item/transfer_valve/proc/merge_gases()
+/obj/item/transfer_valve/proc/merge_gases() as null
 	if(valve_open)
 		return
 	tank_two.air_contents.set_volume(tank_two.air_contents.return_volume() + tank_one.air_contents.return_volume())
@@ -196,7 +197,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	tank_two.air_contents.merge(temp)
 	set_valve_open(1)
 
-/obj/item/transfer_valve/proc/split_gases()
+/obj/item/transfer_valve/proc/split_gases() as null
 	if(!valve_open)
 		return
 
@@ -217,7 +218,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 	it explodes properly when it gets a signal (and it does).
 	*/
 
-/obj/item/transfer_valve/proc/toggle_valve()
+/obj/item/transfer_valve/proc/toggle_valve() as null
 	if(!valve_open && (tank_one && tank_two))
 		var/turf/bombturf = get_turf(src)
 		var/area/A = get_area(bombturf)
@@ -240,7 +241,7 @@ CAPABILITIES(/obj/item/transfer_valve)
 			last_touch_info = ADMIN_QUE(mob)
 
 		log_str += " Last touched by: [forensic_data?.get_lastprint()][last_touch_info]"
-		GLOB.bombers += log_str
+		LAZYADD(GLOB.bombers, log_str)
 		message_admins(log_str, 0, 1)
 		log_game(log_str)
 		merge_gases()

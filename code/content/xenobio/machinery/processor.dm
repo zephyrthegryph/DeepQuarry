@@ -9,7 +9,7 @@
 	density = TRUE
 	anchored = TRUE
 	var/processing = FALSE as num // So I heard you like processing.
-	var/list/to_be_processed
+	var/list/to_be_processed //: list(/atom/movable)
 	var/monkeys_recycled = 0 as num
 	/// Recycled bodies per monkey cube pressed.
 	var/monkeys_per_cube = 4 as num
@@ -36,8 +36,8 @@ CAPABILITIES(/obj/machinery/processor)
 
 MSG_DEF_SELF(processor/processing, "the processor is in the process of processing")
 
-/obj/machinery/processor/proc/interaction_start(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/processor/proc/interaction_start(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(length(to_be_processed))
 		after(src, 0.1 SECONDS, PROC_REF(begin_processing))
 	else
@@ -47,7 +47,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 	return OP_OK
 
 // Verb to remove everything.
-/obj/machinery/processor/proc/interaction_eject(datum/act/op/A)
+/obj/machinery/processor/proc/interaction_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || !user.canmove || user.restrained())
 		return TRUE
@@ -56,13 +56,13 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 	return TRUE
 
 // Ejects all the things out of the machine.
-/obj/machinery/processor/proc/empty()
+/obj/machinery/processor/proc/empty() as null
 	for(var/atom/movable/AM in to_be_processed)
 		rel_remove(src, nameof(to_be_processed), AM)
 		AM.forceMove(get_turf(src))
 
 // Ejects all the things out of the machine.
-/obj/machinery/processor/proc/insert(atom/movable/AM, mob/living/user)
+/obj/machinery/processor/proc/insert(atom/movable/AM, mob/living/user) as null
 	if(!Adjacent(AM))
 		return
 	var/refused = insert_refusal(AM)
@@ -74,7 +74,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 	AM.forceMove(src)
 	act_message(user, AM, others = span_infoplain(span_bold("%U%") + " places %T% inside \the [src]."))
 
-/obj/machinery/processor/proc/begin_processing()
+/obj/machinery/processor/proc/begin_processing() as null
 	if(processing)
 		return // Already doing it.
 	set_processing(TRUE)
@@ -84,7 +84,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 
 /// The processor at work: one thing a second (a core out of a slime, a body processed, or a
 /// monkey cube pressed from the recycled bodies) until it is empty.
-/obj/machinery/processor/proc/processing_step(datum/act/timer/A)
+/obj/machinery/processor/proc/processing_step(datum/act/timer/A) as null
 	while(processing)
 		var/atom/movable/AM = LAZYACCESS(to_be_processed, 1)
 		if(istype(AM, /mob/living/simple_mob/slime))
@@ -114,12 +114,12 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 		processing_done()
 		return
 
-/obj/machinery/processor/proc/processing_done()
+/obj/machinery/processor/proc/processing_done() as null
 	set_processing(FALSE)
 	play_sfx(src, SFX_MACHINES_DING)
 
 /// Why AM can't go in to be processed, or null: a dead slime or a dead monkey is taken (admission.md D6: a pure reason).
-/obj/machinery/processor/proc/insert_refusal(atom/movable/AM)
+/obj/machinery/processor/proc/insert_refusal(atom/movable/AM) as /datum/msg/instance
 	if(istype(AM, /mob/living/simple_mob/slime))
 		var/mob/living/simple_mob/slime/S = AM
 		return S.stat == DEAD ? null : msg_reason("\The [src] cannot process \the [AM] at this time.")
@@ -128,7 +128,7 @@ MSG_DEF_SELF(processor/processing, "the processor is in the process of processin
 		return (istype(H.species, /datum/species/monkey) && H.stat == DEAD) ? null : msg_reason("\The [src] cannot process \the [AM] at this time.")
 	return msg_reason("\The [src] cannot process \the [AM] at this time.")
 
-/obj/machinery/processor/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/processor/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	var/atom/movable/AM = dropping

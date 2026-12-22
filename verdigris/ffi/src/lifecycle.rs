@@ -26,6 +26,7 @@ const VERSION_STRING: &str = const_format!(
 // `#[auxmacros::bind]` wraps each body in catch_unwind so a panic surfaces to
 // DM as a runtime instead of unwinding across the FFI boundary and aborting
 // DreamDaemon.
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/verdigris_version")]
 fn verdigris_version() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(VERSION_STRING)?.leak())
@@ -34,16 +35,20 @@ fn verdigris_version() -> Result<HostValue> {
 /// The library's bind-set hash. Side-effect free: the generated bindings call
 /// it on first use, before any other bind, and refuse a DLL from another bind
 /// set (compiled-map atoms call in before `world/New()` runs `verdigris_init`).
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/verdigris_abi")]
 fn verdigris_abi() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(crate::abi::ABI)?.leak())
 }
 
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/verdigris_features")]
 fn verdigris_features() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(CRATE_FEATURES)?.leak())
 }
 
+/// @dm-health returns list
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/verdigris_allocator_diagnostics")]
 fn verdigris_allocator_diagnostics() -> Result<HostValue> {
     let (current, peak) = crate::allocator::diagnostics();
@@ -58,6 +63,7 @@ fn verdigris_allocator_diagnostics() -> Result<HostValue> {
 /// `/world/New()` before any other verdigris call, passing its generated
 /// `VERDIGRIS_ABI`. Returns the library's ABI string; DM stops the boot when it
 /// differs (a DLL and a DM build from different bind sets).
+/// @dm-signature (dm_abi: text) -> text
 #[auxmacros::bind("/proc/verdigris_init")]
 fn verdigris_init(dm_abi: HostValue) -> Result<HostValue> {
     let dm_abi = dm_abi.get_string().unwrap_or_default();
@@ -80,6 +86,7 @@ fn verdigris_init(dm_abi: HostValue) -> Result<HostValue> {
 /// (`rust_bindings.md` §4: "world start ... resets every Rust store"). Every
 /// registered entity domain (§1) drops its components and the entity table
 /// itself is rebuilt, so no `vg_entity` handle survives into a new round.
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/verdigris_cleanup")]
 fn verdigris_cleanup() -> Result<HostValue> {
     crate::entity::reset_all()?;

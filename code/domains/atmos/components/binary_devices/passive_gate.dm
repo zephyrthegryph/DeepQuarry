@@ -30,12 +30,12 @@
 	var/flowing = 0 as num	//for icons - becomes zero if the valve closes itself due to regulation mode
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null //: text|null
 	var/datum/radio_frequency/radio_connection
 
 /// The gate's flow law is its own PassiveGate component (rust_bindings.md section 14); the device edge is the gate's entity, registered between
 /// its two ports, registered each time the second port is bound (a pipe comes or goes). Only its running input (unlocked) is DM's.
-/obj/machinery/atmospherics/binary/passive_gate/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/binary/passive_gate/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 2)
 		rust_set_device(1, 2)
@@ -45,13 +45,13 @@
 	return TRUE
 
 /// The three settings have no DM var, so each has one hand setter over the one write door. Rust clamps; the stored value is returned.
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_target_pressure(value)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_target_pressure(value as num) as num
 	return native_write(src, NATIVE_PASSIVEGATE_TARGET_PRESSURE, value)
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_set_flow_rate(value)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_set_flow_rate(value as num) as num
 	return native_write(src, NATIVE_PASSIVEGATE_SET_FLOW_RATE, value)
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_regulate_mode(value)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_regulate_mode(value as num) as num
 	return native_write(src, NATIVE_PASSIVEGATE_REGULATE_MODE, value)
 
 /// It flows while its valve is unlocked.
@@ -64,7 +64,7 @@
 	if(!unlocked)
 		set_flowing(FALSE)
 
-/obj/machinery/atmospherics/binary/passive_gate/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/binary/passive_gate/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	atmos_note_flow_rate(src, abs(moles))
 	var/new_flowing = (moles != 0)
 	if(new_flowing != flowing)
@@ -83,7 +83,7 @@
 	add_underlay(T, node1, turn(dir, 180))
 	add_underlay(T, node2, dir)
 
-/obj/machinery/atmospherics/binary/passive_gate/hide(i)
+/obj/machinery/atmospherics/binary/passive_gate/hide(i as num)
 	update_underlays()
 
 // process() is deleted (M2, simulation.md §5): the flow law is a Rust
@@ -95,13 +95,13 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
 		rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, radio_filter = RADIO_ATMOSIA))
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/broadcast_status()
+/obj/machinery/atmospherics/binary/passive_gate/proc/broadcast_status() as num
 	if(!radio_connection)
 		return 0
 
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 	set_unlocked(!unlocked)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode) as num
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_regulate_mode(datum/act/op/A, mode as text) as num
 	switch(mode)
 		if("off")
 			set_regulate_mode(REGULATE_NONE)
@@ -204,26 +204,26 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 			set_regulate_mode(REGULATE_OUTPUT)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/press_is_set(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/press_is_set(datum/act/op/A) as num
 	return A.args["press"] == "set"
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_press_question(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_press_question(datum/act/op/A) as text
 	return "Enter new output pressure (0-[max_pressure_setting]kPa)"
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_press_default(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_press_default(datum/act/op/A) as num
 	return get_target_pressure()
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_default(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_default(datum/act/op/A) as num
 	return get_set_flow_rate()
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_question(datum/act/op/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/set_flow_question(datum/act/op/A) as text
 	return "Enter new flow rate limit (0-[flow_limit(A)]L/s)"
 
 /// The most the flow limit can be: the input side's volume.
-/obj/machinery/atmospherics/binary/passive_gate/proc/flow_limit(datum/act/A)
+/obj/machinery/atmospherics/binary/passive_gate/proc/flow_limit(datum/act/A) as num
 	return air1.return_volume()
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press) as num
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_press(datum/act/op/A, press as text) as num
 	switch(press)
 		if("min")
 			set_target_pressure(0)
@@ -233,7 +233,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/passive_gate)
 			set_target_pressure(between(0, A.step_value("gate_press"), max_pressure_setting))
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_flow_rate(datum/act/op/A, press)
+/obj/machinery/atmospherics/binary/passive_gate/proc/ui_set_flow_rate(datum/act/op/A, press as text) as num
 	switch(press)
 		if("min")
 			set_set_flow_rate(0)

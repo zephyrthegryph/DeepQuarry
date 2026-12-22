@@ -14,5 +14,5 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/monkeyburger)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 3)))
 	op("add_cheese", item(/obj/item/reagent_containers/food/snacks/cheesewedge), priority(OP_PRIORITY_PART + 1), label("Add the cheese"), then(PROC_REF(cheese_added)))
 
-/obj/item/reagent_containers/food/snacks/monkeyburger/proc/cheese_added(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/monkeyburger/proc/cheese_added(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/cheeseburger, "You make a cheeseburger.", uses_held = TRUE)

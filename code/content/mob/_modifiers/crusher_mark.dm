@@ -7,7 +7,7 @@
 	on_created_text = span_warning("You feel physically unstable.")
 	on_expired_text = span_notice("You feel physically stable again.")
 
-/datum/body_effect/crusher_mark/can_apply(mob/living/L, suppress_output = FALSE)
+/datum/body_effect/crusher_mark/can_apply(mob/living/L, suppress_output = FALSE as num)
 	var/obj/item/kinetic_crusher/hammer = L.body_effect_origin(type)
 	return istype(hammer) ? hammer.can_mark(L) : TRUE
 
@@ -18,5 +18,5 @@
 	L.underlays += marked_underlay
 	L.set_body_effect_state(type, marked_underlay)
 
-/datum/body_effect/crusher_mark/on_end(mob/living/L, expired)
+/datum/body_effect/crusher_mark/on_end(mob/living/L, expired as num)
 	L.underlays -= L.body_effect_state(type)

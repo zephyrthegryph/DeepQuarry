@@ -16,11 +16,11 @@
 // own_emote_lists() first. Only a customized list costs the belly anything.
 
 /// Per type: var name -> the list every instance of that type shares.
-GLOBAL_LIST_EMPTY(belly_type_shared_lists)
+GLOBAL_LIST_EMPTY(belly_type_shared_lists) //: list(path = list(text = list(text)|list(text = num)|list(text = list(text))))
 
 /// The base defaults for every shared list var, keyed by var name. Never mutate these: a
 /// write replaces the belly's var with a new list.
-/proc/build_belly_default_lists()
+/proc/build_belly_default_lists() as /list /*returns: list(text = list(text)|list(text = num)|list(text = list(text)))*/
 	// The default message lists every /obj/belly shares until a player customizes one (C7).
 	var/list/defaults = list(
 		"struggle_messages_outside" = list(
@@ -162,16 +162,16 @@ GLOBAL_LIST_EMPTY(belly_type_shared_lists)
 	defaults["vorespawn_whitelist"] = list()
 	return defaults
 
-GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
+GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists)) //: list(text = list(text = list(text)|list(text = num)|list(text = list(text))))
 
 /// The list `var_name` shares on this belly's type, or null if the type has none of its own.
-/obj/belly/proc/belly_shared_list(var_name)
+/obj/belly/proc/belly_shared_list(var_name as text) as /list /*returns: list(text)|list(text = num)|list(text = list(text))*/
 	var/list/type_lists = GLOB.belly_type_shared_lists[type]
 	return type_lists?[var_name] || GLOBAL_TABLE_GET(belly_default_lists)[var_name]
 
 /// Points every shared list var at its shared copy (see the file comment).
-/obj/belly/proc/belly_share_lists()
-	var/list/defaults = GLOBAL_TABLE_GET(belly_default_lists)
+/obj/belly/proc/belly_share_lists() as null
+	var/list/defaults /*: list(text = list(text = list(text))|list(text = num)|list(text)) */ = GLOBAL_TABLE_GET(belly_default_lists)
 	var/list/type_lists = GLOB.belly_type_shared_lists[type]
 	for(var/var_name in defaults)
 		var/list/current = get_var_by_name(var_name)
@@ -188,7 +188,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 			type_lists[var_name] = current
 
 /// After a load: every list equal to the shared one goes back to sharing it.
-/obj/belly/proc/belly_reshare_lists()
+/obj/belly/proc/belly_reshare_lists() as null
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
 		var/list/current = get_var_by_name(var_name)
 		var/list/shared = belly_shared_list(var_name)
@@ -202,7 +202,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 			set_var_by_name(var_name, shared)
 
 /// TRUE if two lists hold the same entries (and values) in the same order, one level of nesting deep.
-/proc/belly_lists_equal(list/a, list/b)
+/proc/belly_lists_equal(list/a, list/b) as num
 	if(length(a) != length(b))
 		return FALSE
 	for(var/i in 1 to length(a))
@@ -220,14 +220,14 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 	return TRUE
 
 /// Makes emote_lists this belly's own before a keyed write. Idempotent.
-/obj/belly/proc/own_emote_lists()
+/obj/belly/proc/own_emote_lists() as /list /*returns: list(text = list(text))*/
 	if(emote_lists != belly_shared_list("emote_lists") && islist(emote_lists))
 		return emote_lists
 	set_emote_lists(islist(emote_lists) ? emote_lists.Copy() : list())
 	return emote_lists
 
 /// Shared list vars this belly has customized (no longer the shared copy). The rest stay out of the saved state.
-/obj/belly/proc/belly_unshared_list_names()
+/obj/belly/proc/belly_unshared_list_names() as /list /*returns: list(text)*/
 	. = list()
 	for(var/var_name in GLOBAL_TABLE_GET(belly_default_lists))
 		if(get_var_by_name(var_name) != belly_shared_list(var_name))
@@ -235,7 +235,7 @@ GLOBAL_TABLE(belly_default_lists, GLOBAL_PROC_REF(build_belly_default_lists))
 
 /// The lists this belly holds for itself rather than shares: customized shared-list vars and
 /// the lazy per-instance ones (the C7 memory measure; an empty, default belly has none).
-/obj/belly/proc/belly_owned_lists()
+/obj/belly/proc/belly_owned_lists() /*returns: list(text)*/
 	. = belly_unshared_list_names()
 	if(items_preserved)
 		. += "items_preserved"

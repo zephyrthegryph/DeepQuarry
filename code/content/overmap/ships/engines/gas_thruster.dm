@@ -16,7 +16,7 @@
 /datum/ship_engine/gas_thruster/burn()
 	return nozzle().thrust_burn()
 
-/datum/ship_engine/gas_thruster/set_thrust_limit(new_limit)
+/datum/ship_engine/gas_thruster/set_thrust_limit(new_limit as num)
 	nozzle().thrust_limit = new_limit
 
 /datum/ship_engine/gas_thruster/get_thrust_limit()
@@ -69,10 +69,10 @@
 	var/volume_per_burn = 15 as num	//20 litres(with bin)
 	var/charge_per_burn = 3600 as num
 	var/boot_time = 35 as num
-	var/next_on
+	var/next_on as num|null
 	var/blockage as num|null
 
-/obj/machinery/atmospherics/unary/engine/CanPass(atom/movable/mover, turf/target, height=0, air_group=0)
+/obj/machinery/atmospherics/unary/engine/CanPass(atom/movable/mover, turf/target, height=0 as num, air_group=0 as num)
 	return 0
 
 CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
 	configure(uses_power(channel = EQUIP, idle = 1000))
 	owns_one(nameof(controller), starts = /datum/ship_engine/gas_thruster)
 
-/obj/machinery/atmospherics/unary/engine/proc/bind_ship_engine()
+/obj/machinery/atmospherics/unary/engine/proc/bind_ship_engine() as null
 	update_nearby_tiles(need_rebuild=1)
 
 	for(var/obj/effect/overmap/visitable/ship/S as anything in shuttles_ships())
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
 			break
 
 
-/obj/machinery/atmospherics/unary/engine/proc/get_status()
+/obj/machinery/atmospherics/unary/engine/proc/get_status() as /list /*returns: list(list(text)|text)*/
 	. = list()
 	.+= "Location: [get_area(src)]."
 	if(power_lost())
@@ -112,20 +112,20 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
 	if(power_lost())
 		set_use_power(USE_POWER_OFF)
 
-/obj/machinery/atmospherics/unary/engine/proc/is_on()
+/obj/machinery/atmospherics/unary/engine/proc/is_on() as num
 	return use_power && operable() && (COOLDOWN_FINISHED(src, next_on))
 
-/obj/machinery/atmospherics/unary/engine/proc/check_fuel()
+/obj/machinery/atmospherics/unary/engine/proc/check_fuel() as num
 	return air_contents.total_moles() > 5 // minimum fuel usage is five moles, for EXTREMELY hot mix or super low pressure
 
-/obj/machinery/atmospherics/unary/engine/proc/get_thrust()
+/obj/machinery/atmospherics/unary/engine/proc/get_thrust() as num
 	if(!is_on() || !check_fuel())
 		return 0
 	var/used_part = volume_per_burn * thrust_limit / air_contents.return_volume()
 	. = calculate_thrust(air_contents, used_part)
 	return
 
-/obj/machinery/atmospherics/unary/engine/proc/check_blockage()
+/obj/machinery/atmospherics/unary/engine/proc/check_blockage() as num
 	blockage = FALSE
 	var/exhaust_dir = reverse_direction(dir)
 	var/turf/A = get_step(src, exhaust_dir)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
 		A = get_step(A, exhaust_dir)
 	return blockage
 
-/obj/machinery/atmospherics/unary/engine/proc/thrust_burn()
+/obj/machinery/atmospherics/unary/engine/proc/thrust_burn() as num
 	if(!is_on())
 		return 0
 	if(!check_fuel() || (use_power_oneoff(charge_per_burn) < charge_per_burn) || check_blockage())
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/engine)
 		T.assume_air(removed)
 		new/obj/effect/engine_exhaust(T, exhaust_dir, air_contents.check_combustability() && air_contents.return_temperature() >= PLASMA_MINIMUM_BURN_TEMPERATURE)
 
-/obj/machinery/atmospherics/unary/engine/proc/calculate_thrust(datum/gas_mixture/propellant, used_part = 1)
+/obj/machinery/atmospherics/unary/engine/proc/calculate_thrust(datum/gas_mixture/propellant, used_part = 1 as num) as num
 	return round(sqrt(propellant.get_mass() * used_part * sqrt(air_contents.return_pressure()/200)),0.1)
 
 /obj/machinery/atmospherics/unary/engine/RefreshParts()
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 /obj/effect/engine_exhaust/var/flame = FALSE as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/engine_exhaust/proc/ignite(is_flame)
+/obj/effect/engine_exhaust/proc/ignite(is_flame) as null
 	if(is_flame)
 		set_icon_state("exhaust")
 		if(isturf(loc))
@@ -233,14 +233,18 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 		return
 
 	var/node_connect = dir
-	var/turf/one_step = get_step(src,node_connect)
+	var/turf/one_step = pipe_step(src,node_connect)
 
-	for(var/obj/machinery/atmospherics/target in get_step(one_step,node_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(one_step,node_connect))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break
 
 	update_underlays()
+
+/// Its node is two turfs out, not beside its registered turf: the port opens to no neighbouring turf, so no dock seam pairs it.
+/obj/machinery/atmospherics/unary/engine/bigger/rust_pipe_port_dirs(index as num)
+	return 0
 
 /obj/machinery/atmospherics/unary/engine/bigger/burn()
 	. = ..()
@@ -272,15 +276,19 @@ CAPABILITIES(/obj/effect/engine_exhaust)
 		return
 
 	var/node_connect = dir
-	var/turf/one_step = get_step(src,node_connect)
-	var/turf/two_step = get_step(one_step,node_connect)
+	var/turf/one_step = pipe_step(src,node_connect)
+	var/turf/two_step = pipe_step(one_step,node_connect)
 
-	for(var/obj/machinery/atmospherics/target in get_step(two_step,node_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(two_step,node_connect))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break
 
 	update_underlays()
+
+/// Its node is three turfs out, not beside its registered turf: the port opens to no neighbouring turf, so no dock seam pairs it.
+/obj/machinery/atmospherics/unary/engine/biggest/rust_pipe_port_dirs(index as num)
+	return 0
 
 /// Accessor for the nozzle var.
 /datum/ship_engine/gas_thruster/proc/nozzle() as /obj/machinery/atmospherics/unary/engine

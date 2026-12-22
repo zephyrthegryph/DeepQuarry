@@ -17,23 +17,23 @@ CAPABILITIES(/obj/item/selectable_item)
 		asks(/datum/prompt/choice, fields = list("title" = computed(PROC_REF(selection_title_text)), "question" = computed(PROC_REF(selection_question_text)), "choices" = computed(PROC_REF(selection_options)), "ask_flags" = ASK_CARRIED | ASK_CAPABLE, "timeout" = 0), step = "item"),
 		then(PROC_REF(interaction_self)))
 
-/obj/item/selectable_item/proc/preface_title_text(datum/act/op/A)
+/obj/item/selectable_item/proc/preface_title_text(datum/act/op/A) as text
 	return preface_title
 
-/obj/item/selectable_item/proc/preface_question_text(datum/act/op/A)
+/obj/item/selectable_item/proc/preface_question_text(datum/act/op/A) as text
 	return preface_string
 
-/obj/item/selectable_item/proc/selection_title_text(datum/act/op/A)
+/obj/item/selectable_item/proc/selection_title_text(datum/act/op/A) as text
 	return selection_title
 
-/obj/item/selectable_item/proc/selection_question_text(datum/act/op/A)
+/obj/item/selectable_item/proc/selection_question_text(datum/act/op/A) as text
 	return selection_string
 
-/obj/item/selectable_item/proc/selection_options(datum/act/op/A)
+/obj/item/selectable_item/proc/selection_options(datum/act/op/A) as /list /*returns: list(text = path /obj/item)*/
 	return TYPE_TABLE_GET(src, selectable_item_options)
 
 /// Old attack_self: the item picked after the preface was confirmed.
-/obj/item/selectable_item/proc/interaction_self(datum/act/op/A)
+/obj/item/selectable_item/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/picked = A.step_value("item")
 	if(isnull(picked))

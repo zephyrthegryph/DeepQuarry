@@ -61,12 +61,12 @@ This allows for events that have their announcement happen after the end itself.
 
 // Returns the name of where the event is taking place.
 // In the future this might be handy for off-station events.
-/datum/event2/event/proc/location_name()
+/datum/event2/event/proc/location_name() as text
 	return station_name()
 
 // Returns the z-levels that are involved with the event.
 // In the future this might be handy for off-station events.
-/datum/event2/event/proc/get_location_z_levels(space_only = FALSE)
+/datum/event2/event/proc/get_location_z_levels(space_only = FALSE as num) as /list /*returns: list(num)*/
 	. = using_map.station_levels.Copy()
 	if(space_only)
 		for(var/z_level in .)
@@ -74,21 +74,21 @@ This allows for events that have their announcement happen after the end itself.
 				. -= z_level
 
 
-/datum/event2/event/proc/is_planet_z_level(z_level)
+/datum/event2/event/proc/is_planet_z_level(z_level as num) as num
 	var/datum/planet/P = SSplanets.planet_at_z(z_level)
 	if(!istype(P))
 		return FALSE
 	return TRUE
 
 // Returns a list of empty turfs in the same area.
-/datum/event2/event/proc/find_random_turfs(minimum_free_space = 5, list/specific_areas = list(), ignore_occupancy = FALSE)
+/datum/event2/event/proc/find_random_turfs(minimum_free_space = 5 as num, list/specific_areas /*: list(path) */ = list(), ignore_occupancy = FALSE as num) as /list /*returns: list(/turf)*/
 	var/list/area/grand_list_of_areas = find_random_areas(specific_areas)
 
 	if(!LAZYLEN(grand_list_of_areas))
 		return list()
 
 	for(var/list/A as anything in grand_list_of_areas)
-		var/list/turfs = list()
+		var/list/turfs /*: list(/turf) */ = list()
 		// ALLOW(spatial): iterates a list, not contents
 		for(var/turf/T in A)
 			if(!T.check_density())
@@ -100,7 +100,7 @@ This allows for events that have their announcement happen after the end itself.
 
 	return list()
 
-/datum/event2/event/proc/find_random_areas(list/specific_areas = list(), ignore_occupancy = FALSE)
+/datum/event2/event/proc/find_random_areas(list/specific_areas /*: list(path) */ = list(), ignore_occupancy = FALSE as num) as /list /*returns: list(/area)*/
 	if(!LAZYLEN(specific_areas))
 		specific_areas = GLOB.the_station_areas.Copy()
 
@@ -117,7 +117,7 @@ This allows for events that have their announcement happen after the end itself.
 
 
 // Starts the event.
-/datum/event2/event/proc/execute()
+/datum/event2/event/proc/execute() as null
 	STAMP(src, time_started, CLOCK_WORLD)
 
 	if(announce_delay_lower_bound)
@@ -137,12 +137,12 @@ This allows for events that have their announcement happen after the end itself.
 
 // Called at the very end of the event's lifecycle, or when aborted.
 // Don't override this, use `end()` for cleanup instead.
-/datum/event2/event/proc/finish()
+/datum/event2/event/proc/finish() as null
 	finished = TRUE
 	STAMP(src, time_finished, CLOCK_WORLD)
 
 // Called by admins wanting to stop an event immediately.
-/datum/event2/event/proc/abort()
+/datum/event2/event/proc/abort() as null
 	if(!announced)
 		announce()
 	if(!ended) // `end()` generally has cleanup procs, so call that.
@@ -151,7 +151,7 @@ This allows for events that have their announcement happen after the end itself.
 
 // One step of the event's tracks. Nothing schedules event2 events any more (the game master
 // processer is gone), so this is not a poller; whatever revives them must give them a lane.
-/datum/event2/event/proc/advance()
+/datum/event2/event/proc/advance() as null
 	// Handle announcement track.
 	if(!announced && should_announce())
 		announced = TRUE
@@ -179,7 +179,7 @@ This allows for events that have their announcement happen after the end itself.
 CAPABILITIES(/datum/event2/event)
 	op("abort", topic("abort"), needs(req_rights(R_ADMIN|R_EVENT|R_DEBUG)), then(PROC_REF(topic_abort)))
 
-/datum/event2/event/proc/topic_abort(datum/act/op/A)
+/datum/event2/event/proc/topic_abort(datum/act/op/A) as num
 	var/mob/user = A.actor
 	abort()
 	message_admins("Event '[type]' was aborted by [user.key].")
@@ -190,47 +190,47 @@ CAPABILITIES(/datum/event2/event)
  */
 
 // Override this for code to be ran before the event is started.
-/datum/event2/event/proc/set_up()
+/datum/event2/event/proc/set_up() as null
 
 // Called every tick from the GM system, and determines if the announcement should happen.
 // Override this for special logic on when it should be announced, e.g. after `ended` is set to TRUE,
 // however be aware that the event cannot finish until this returns TRUE at some point.
-/datum/event2/event/proc/should_announce()
+/datum/event2/event/proc/should_announce() as num
 	if(!time_to_announce)
 		return TRUE
 	return COOLDOWN_LAPSED(src, time_to_announce)
 
 // Override this for code that alerts the crew that the event is happening in some form, e.g. a centcom announcement or some other message.
 // If you want them to not know, you can just not override it.
-/datum/event2/event/proc/announce()
+/datum/event2/event/proc/announce() as null
 
 // Override for code that runs every few seconds, while the event is waiting for `should_start()` to return TRUE.
 // Note that events that have `should_start()` return TRUE at the start will never have this proc called.
-/datum/event2/event/proc/wait_tick()
+/datum/event2/event/proc/wait_tick() as null
 
 // Called every tick from the GM system, and determines if the event should offically start.
 // Override this for special logic on when it should start.
-/datum/event2/event/proc/should_start()
+/datum/event2/event/proc/should_start() as num
 	if(!time_to_start)
 		return TRUE
 	return COOLDOWN_LAPSED(src, time_to_start)
 
 // Override this for code to do the actual event.
-/datum/event2/event/proc/start()
+/datum/event2/event/proc/start() as null
 
 
 // Override for code that runs every few seconds, while the event is waiting for `should_end()` to return TRUE.
 // Note that events that have `should_end()` return TRUE at the start will never have this proc called.
-/datum/event2/event/proc/event_tick()
+/datum/event2/event/proc/event_tick() as null
 
 
 // Called every tick from the GM system, and determines if the event should end.
 // If this returns TRUE at the very start, then the event ends instantly and `tick()` will never be called.
 // Override this for special logic on when it should end, e.g. blob core has to die before event ends.
-/datum/event2/event/proc/should_end()
+/datum/event2/event/proc/should_end() as num
 	if(!time_to_end)
 		return TRUE
 	return COOLDOWN_LAPSED(src, time_to_end)
 
 // Override this for code to run when the event is over, e.g. cleanup.
-/datum/event2/event/proc/end()
+/datum/event2/event/proc/end() as null

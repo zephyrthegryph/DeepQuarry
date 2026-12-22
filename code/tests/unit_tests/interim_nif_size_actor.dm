@@ -12,14 +12,14 @@
 	var/datum/nifsoft/sizechange/software
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_nif_size_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_nif_size_click/proc/probe_clicked(datum/act/input/A) as num
 	software.activate()
 	return TRUE
 
 /datum/unit_test/eg2/interim_nif_size_actor
 	abstract_type = /datum/unit_test/eg2/interim_nif_size_actor
 
-/datum/unit_test/eg2/interim_nif_size_actor/proc/install_size(mob/living/carbon/human/human)
+/datum/unit_test/eg2/interim_nif_size_actor/proc/install_size(mob/living/carbon/human/human) as /datum/nifsoft/sizechange
 	human.mind_initialize()
 	own(human.mind)
 	rel_remove(SSticker, nameof(SSticker.minds), human.mind)

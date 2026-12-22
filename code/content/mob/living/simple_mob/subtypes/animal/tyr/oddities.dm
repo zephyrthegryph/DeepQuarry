@@ -38,6 +38,6 @@ TYPE_TABLE(/obj/item/projectile/energy/blob/rainbowfly, blob_projectile_chems, l
 		src.painbow_aura()
 	..()
 
-/mob/living/simple_mob/animal/tyr/rainbow_fly/proc/painbow_aura()
-	for(var/mob/living/L in view(src, 7))
+/mob/living/simple_mob/animal/tyr/rainbow_fly/proc/painbow_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 7))
 		L.status_at_least(STAT_DRUGGED, 10)

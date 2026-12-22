@@ -14,13 +14,13 @@ SYSTEM_DEF(turf_cascade)
 	VAR_PRIVATE/next_group_time = 0 as num // cooldown: the next expansion
 	VAR_PRIVATE/next_group_delay = DEFAULT_CONVERSION_DELAY as num
 
-	VAR_PRIVATE/list/currentrun = list()
+	VAR_PRIVATE/list/currentrun = list() //: list(/turf)
 	/// How many of currentrun are converted already: an index cursor, so a step never removes from the front of the list one by one.
 	VAR_PRIVATE/run_at = 0 as num
-	VAR_PRIVATE/list/remaining_turf = list()
+	VAR_PRIVATE/list/remaining_turf = list() //: list(/turf)
 	VAR_PRIVATE/turf_iterations = 0 as num
 
-	VAR_PRIVATE/turf_replace_type = null // Turf path that turfs will be replaced with
+	VAR_PRIVATE/turf_replace_type = null /* Turf path that turfs will be replaced with */ //: path|null
 	VAR_PRIVATE/conversion_probability = DEFAULT_CONVERSION_PROB as num // Randomized rate of conversion, 0 to 100
 	VAR_PRIVATE/conversion_rate = DEFAULT_CONVERSION_RATE as num // Maximum number of turfs converted in each batch
 
@@ -28,13 +28,13 @@ SYSTEM_DEF(turf_cascade)
 	. = ..()
 	. += work_every(2, PROC_REF(grow_cascade), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/turf_cascade/stat_entry(msg)
+/datum/system/turf_cascade/stat_entry(msg as text)
 	return "[msg]C: [length(currentrun) - run_at] | R: [length(remaining_turf)] | R: [conversion_rate] | P: [turf_replace_type]"
 
-/datum/system/turf_cascade/proc/has_work()
+/datum/system/turf_cascade/proc/has_work() as num
 	return !isnull(turf_replace_type)
 
-/datum/system/turf_cascade/proc/grow_cascade(dt)
+/datum/system/turf_cascade/proc/grow_cascade(dt as num) as num
 	if(!has_work())
 		return STEP_PARK
 	var/resumed = resuming
@@ -92,7 +92,7 @@ SYSTEM_DEF(turf_cascade)
 	return STEP_DONE
 
 /// Called when we have no more turfs to convert, or an admin wants to emergency stop
-/datum/system/turf_cascade/proc/stop_cascade()
+/datum/system/turf_cascade/proc/stop_cascade() as null
 	turf_replace_type = null
 	remaining_turf.Cut()
 	currentrun.Cut()

@@ -14,7 +14,7 @@
 //
 // Wiping a person is the holder type's (a cloth may smother or set alight); `wipe_person` is the op for it, with its effect the type's own.
 
-CAPABILITY_TYPE(wiper, CAP_WIPER, /datum/capability/lib/wiper, key = NONE, soaks_from = null, burning = null, wipe_time = 3 SECONDS)
+CAPABILITY_TYPE(wiper, CAP_WIPER, /datum/capability/lib/wiper, key = NONE, soaks_from /*: list(path)|null */ = null, burning /*: text|null */ = null, wipe_time /*: num */ = 3 SECONDS)
 
 MSG_DEF_SELF(wiper/already_soaked, "It is already soaked.")
 MSG_DEF_SELF(wiper/dry, "It is dry!")
@@ -25,7 +25,7 @@ MSG_DEF(wiper/begin_wring, "You begin to wring out %I% over %T%.", "%U% begins t
 MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 
 /datum/capability/lib/wiper/entries()
-	var/list/soaks = list()
+	var/list/soaks /*: list(/datum/entry/part|null) */ = list()
 	for(var/type in soaks_from)
 		soaks += list(at_target(type))
 	return list(
@@ -37,29 +37,29 @@ MSG_DEF(wiper/wiped, "You finish wiping %T%!", "%U% finishes wiping %T%!")
 			needs(req_reagents(1, because = MSG(wiper/dry))), begins(MSG(wiper/begin_wipe)), wait(CAP_PROC(wipe_wait)), then(CAP_PROC(wiped)), says(MSG(wiper/wiped))))
 
 /// The cloth is not alight (a burning one wipes and wrings nothing and soaks nothing).
-/datum/capability/lib/wiper/proc/is_dry_of_flame(datum/act/op/A)
+/datum/capability/lib/wiper/proc/is_dry_of_flame(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	return isnull(burning) || !holder.get_var_by_name(burning)
 
 /// The clicked thing is an open container that is not what the one wringing carries.
-/datum/capability/lib/wiper/proc/target_is_wrung_into(datum/act/op/A)
+/datum/capability/lib/wiper/proc/target_is_wrung_into(datum/act/op/A) as num
 	var/atom/target = A.target
 	var/mob/user = A.actor
 	var/atom/holder = A.holder
 	return is_dry_of_flame(A) && !isnull(target?.reagents) && target.is_open_container() && !(target in user) && !!holder.reagents?.total_volume
 
 /// Anything that is not a person and not what is wrung into.
-/datum/capability/lib/wiper/proc/target_is_wiped(datum/act/op/A)
+/datum/capability/lib/wiper/proc/target_is_wiped(datum/act/op/A) as num
 	var/atom/target = A.target
 	if(!is_dry_of_flame(A) || isnull(target) || ismob(target))
 		return FALSE
 	return !(target.reagents && target.is_open_container() && !(target in A.actor))
 
-/datum/capability/lib/wiper/proc/wring_time(datum/act/op/A)
+/datum/capability/lib/wiper/proc/wring_time(datum/act/op/A) as num
 	var/atom/holder = A.holder
 	return holder.reagents.total_volume * 0.5 SECONDS
 
-/datum/capability/lib/wiper/proc/wipe_wait(datum/act/op/A)
+/datum/capability/lib/wiper/proc/wipe_wait(datum/act/op/A) as num
 	return wipe_time
 
 /// It takes what it can hold from the tank or bucket.

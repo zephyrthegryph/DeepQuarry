@@ -121,13 +121,13 @@
 	. += reaction_on_notice(/datum/notice/native, PROC_REF(on_native_notice))
 	. += on_cross(native("native_rx_level"), list(10, 20), PROC_REF(on_level), urgent = TRUE)
 
-/datum/native_rx_fx/proc/on_value(list/keys)
+/datum/native_rx_fx/proc/on_value(list/keys /*: list(text) */) as null
 	changes += list(keys.Copy())
 
-/datum/native_rx_fx/proc/on_native_notice(datum/notice/native/N)
+/datum/native_rx_fx/proc/on_native_notice(datum/notice/native/N) as null
 	notes += list(list(N.kind, N.record))
 
-/datum/native_rx_fx/proc/on_level(band, previous)
+/datum/native_rx_fx/proc/on_level(band as num, previous) as null
 	crossings += list(list(band, previous))
 
 /// Something else that reads no native value.

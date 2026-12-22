@@ -5,17 +5,8 @@ initial | ooc_favs: ""
 initial | ooc_likes: ""
 initial | ooc_maybes: ""
 initial | ooc_notes: ""
-initial | ooc_style: 0
+initial | ooc_style: 1
 initial | owner: "Pin Tester"
-style toggled | is_owner: 1
-style toggled | markers: {"|":"i","+":"b","_":"u"}
-style toggled | ooc_dislikes: ""
-style toggled | ooc_favs: ""
-style toggled | ooc_likes: ""
-style toggled | ooc_maybes: ""
-style toggled | ooc_notes: ""
-style toggled | ooc_style: 1
-style toggled | owner: "Pin Tester"
 notes set | is_owner: 1
 notes set | markers: {"|":"i","+":"b","_":"u"}
 notes set | ooc_dislikes: ""
@@ -61,13 +52,4 @@ dislikes set | ooc_maybes: "Chases"
 dislikes set | ooc_notes: "Open to most scenes."
 dislikes set | ooc_style: 1
 dislikes set | owner: "Pin Tester"
-style off | is_owner: 1
-style off | markers: {"|":"i","+":"b","_":"u"}
-style off | ooc_dislikes: "Spoilers"
-style off | ooc_favs: "Cuddles"
-style off | ooc_likes: "Tea & biscuits"
-style off | ooc_maybes: "Chases"
-style off | ooc_notes: "Open to most scenes."
-style off | ooc_style: 0
-style off | owner: "Pin Tester"
 

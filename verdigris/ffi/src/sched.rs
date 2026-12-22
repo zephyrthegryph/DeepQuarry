@@ -63,6 +63,7 @@ const _: () = {
 /// watch path (registration checks, evaluation, stale filtering, lanes) is
 /// exercised end to end from DM tests.
 #[vg::component(domain = test_domain, kind = 1, owner = main)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub struct Probe {
     #[vg(config, unit = "kPa", default = 0.0, hysteresis = 0.5)]
     kpa: f32,
@@ -276,6 +277,7 @@ pub(crate) struct Record {
 }
 
 /// `qdel(watch)`: drops one subscription. Returns 1 if the token was live.
+/// @dm-signature (token_v: num) -> num
 #[auxmacros::bind("/proc/world_cancel")]
 fn world_cancel(token_v: HostValue) -> Result<HostValue> {
     let Some(e) = subscription(&token_v) else {
@@ -290,6 +292,7 @@ fn world_cancel(token_v: HostValue) -> Result<HostValue> {
 
 /// `watch Destroy()`: drops every subscription and pending wake of `subscriber`.
 /// Returns how many subscriptions it had.
+/// @dm-signature (sub: num) -> num
 #[auxmacros::bind("/proc/world_clear")]
 fn world_clear(sub: HostValue) -> Result<HostValue> {
     let sub = subscriber(&sub)?;
@@ -300,6 +303,7 @@ fn world_clear(sub: HostValue) -> Result<HostValue> {
 }
 
 /// Live subscriptions of `subscriber` (tests and the audit).
+/// @dm-signature (sub: num) -> num
 #[auxmacros::bind("/proc/world_subscriptions")]
 fn world_subscriptions(sub: HostValue) -> Result<HostValue> {
     let sub = subscriber(&sub)?;
@@ -310,6 +314,7 @@ fn world_subscriptions(sub: HostValue) -> Result<HostValue> {
 /// Scheduler counters as a flat list: timers pending (rate crossings), rate
 /// crossings fired, rate models, live subscriptions, wakes received, merged,
 /// delivered, deferred, 0, backlog urgent/normal/background, 0.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/world_sched_stats")]
 fn world_sched_stats() -> Result<HostValue> {
     let v = with_world(|w| {
@@ -339,6 +344,7 @@ fn world_sched_stats() -> Result<HostValue> {
 
 /// `om_world_on_change`: wakes when any channel in `mask` of `cell` moves past its
 /// hysteresis. Returns the token.
+/// @dm-signature (code: num, sub: num, lane: num, cell: num, mask: num) -> num
 #[auxmacros::bind("/proc/world_watch_changed")]
 fn world_watch_changed(
     code: HostValue,
@@ -356,6 +362,7 @@ fn world_watch_changed(
 
 /// `om_world_when` threshold: `cmp` 0 above / 1 below `value` on channel `ch`;
 /// `hysteresis` < 0 takes the channel's; `both_edges` also wakes on leaving.
+/// @dm-signature (code: num, sub: num, lane: num, cell: num, ch: num, cmp: num, value: num, hysteresis: num, both_edges: num) -> num
 #[auxmacros::bind("/proc/world_watch_threshold")]
 fn world_watch_threshold(
     code: HostValue,
@@ -378,6 +385,7 @@ fn world_watch_threshold(
 
 /// `om_world_when` band: wakes when `cell`'s channel `ch` moves into a
 /// different band of the increasing `levels` list (and once at registration).
+/// @dm-signature (code: num, sub: num, lane: num, cell: num, ch: num, levels: list(num), hysteresis: num) -> num
 #[auxmacros::bind("/proc/world_watch_band")]
 fn world_watch_band(
     code: HostValue,
@@ -408,6 +416,7 @@ fn world_watch_band(
 
 /// `om_world_when` difference: `a - b` (or `|a - b|` with `abs`) on channel
 /// `ch` crosses `value` like a threshold.
+/// @dm-signature (code: num, sub: num, lane: num, a: num, b: num, ch: num, cmp: num, value: num, hysteresis: num, abs: num) -> num
 #[auxmacros::bind("/proc/world_watch_difference")]
 fn world_watch_difference(
     code: HostValue,
@@ -434,6 +443,7 @@ fn world_watch_difference(
 /// `ThresholdSet` watch (the heat ledger's): entries are added with
 /// `vg_world_watch_set_add`; every crossing of an entry leaves in the frame
 /// outbox as a CROSSED record whose band is the entry's payload.
+/// @dm-signature (code: num, sub: num, lane: num, cell: num, ch: num) -> num
 #[auxmacros::bind("/proc/world_watch_set")]
 fn world_watch_set(
     code: HostValue,
@@ -462,6 +472,7 @@ fn watch_of(token_v: &HostValue) -> Result<(u32, u8, vg_core::outbox::WatchId)> 
 /// `limit` per `cmp` (0 above, 1 below) on channel `ch` (the watch's own), in
 /// that channel's unit, reporting `payload` and `generation` (stale generations
 /// are dropped on the main thread).
+/// @dm-signature (token_v: num, ch: num, payload: num, generation: num, cmp_v: num, limit: num, both_edges: num) -> null
 #[auxmacros::bind("/proc/world_watch_set_add")]
 fn world_watch_set_add(
     token_v: HostValue,
@@ -495,6 +506,7 @@ fn world_watch_set_add(
 }
 
 /// Removes a set watch's entry by payload.
+/// @dm-signature (token_v: num, payload: num) -> null
 #[auxmacros::bind("/proc/world_watch_set_remove")]
 fn world_watch_set_remove(token_v: HostValue, payload: HostValue) -> Result<HostValue> {
     let (code, port, id) = watch_of(&token_v)?;
@@ -506,6 +518,7 @@ fn world_watch_set_remove(token_v: HostValue, payload: HostValue) -> Result<Host
 }
 
 /// The index of channel `name` on watch port `code` (`null` if it has none).
+/// @dm-signature (code: num, name: text) -> num
 #[auxmacros::bind("/proc/world_channel")]
 fn world_channel(code: HostValue, name: HostValue) -> Result<HostValue> {
     let chans = channels(whole(&code, "code")?)?;
@@ -534,6 +547,7 @@ fn bound(v: &HostValue, default: f64) -> f64 {
 
 /// A linear model starting at `v0` now, changing by `rate` per tick,
 /// clamped to [`min`, `max`] (null for unbounded). Returns the model id.
+/// @dm-signature (v0: num, rate: num, min: num, max: num) -> num
 #[auxmacros::bind("/proc/world_rate_linear")]
 fn world_rate_linear(
     v0: HostValue,
@@ -554,6 +568,7 @@ fn world_rate_linear(
 
 /// A model relaxing from `v0` toward `target` at `k` per tick
 /// (`target + (v0 - target) e^(-k t)`). Returns the model id.
+/// @dm-signature (v0: num, target: num, k: num) -> num
 #[auxmacros::bind("/proc/world_rate_relax")]
 fn world_rate_relax(v0: HostValue, target: HostValue, k: HostValue) -> Result<HostValue> {
     let k = f64::from(num(&k)?);
@@ -567,6 +582,7 @@ fn world_rate_relax(v0: HostValue, target: HostValue, k: HostValue) -> Result<Ho
 }
 
 /// A store with named inflow/outflow terms (`vg_world_rate_set_term`), clamped.
+/// @dm-signature (v0: num, min: num, max: num) -> num
 #[auxmacros::bind("/proc/world_rate_sum")]
 fn world_rate_sum(v0: HostValue, min: HostValue, max: HostValue) -> Result<HostValue> {
     let v0 = f64::from(num(&v0)?);
@@ -594,6 +610,7 @@ fn update(
 }
 
 /// Sets a model's value now (the rate continues from it).
+/// @dm-signature (model: num, value: num) -> null
 #[auxmacros::bind("/proc/world_rate_set")]
 fn world_rate_set(model: HostValue, value: HostValue) -> Result<HostValue> {
     let value = f64::from(num(&value)?);
@@ -608,6 +625,7 @@ fn world_rate_set(model: HostValue, value: HostValue) -> Result<HostValue> {
 }
 
 /// Sets a linear model's rate per tick (or a relax model's target).
+/// @dm-signature (model: num, rate: num) -> null
 #[auxmacros::bind("/proc/world_rate_set_rate")]
 fn world_rate_set_rate(model: HostValue, rate: HostValue) -> Result<HostValue> {
     let r = f64::from(num(&rate)?);
@@ -624,6 +642,7 @@ fn world_rate_set_rate(model: HostValue, rate: HostValue) -> Result<HostValue> {
 }
 
 /// Sets (or, with rate 0, removes) term `term` of a sum model.
+/// @dm-signature (model: num, term: num, rate: num) -> null
 #[auxmacros::bind("/proc/world_rate_set_term")]
 fn world_rate_set_term(
     model: HostValue,
@@ -645,6 +664,7 @@ fn world_rate_set_term(
 }
 
 /// The model's value now.
+/// @dm-signature (model: num) -> num
 #[auxmacros::bind("/proc/world_rate_read")]
 fn world_rate_read(model: HostValue) -> Result<HostValue> {
     let e = subscription(&model).ok_or_else(|| eyre!("bad rate model {model:?}"))?;
@@ -656,6 +676,7 @@ fn world_rate_read(model: HostValue) -> Result<HostValue> {
 /// Wakes `subscriber` whenever the model enters `cmp level` (0 above: `v >=
 /// level`, 1 below), at the exact predicted crossing tick; at once if it
 /// already holds. Returns the token.
+/// @dm-signature (model: num, sub: num, lane_v: num, cmp_v: num, level: num) -> num
 #[auxmacros::bind("/proc/world_rate_watch")]
 fn world_rate_watch(
     model: HostValue,
@@ -675,6 +696,7 @@ fn world_rate_watch(
 }
 
 /// Removes a model and its watches. Returns 1 if it was live.
+/// @dm-signature (model: num) -> num
 #[auxmacros::bind("/proc/world_rate_remove")]
 fn world_rate_remove(model: HostValue) -> Result<HostValue> {
     let Some(e) = subscription(&model) else {

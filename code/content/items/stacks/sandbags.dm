@@ -36,29 +36,29 @@ CAPABILITIES(/obj/item/stack/sandbags)
 	derives(nameof(color), PROC_REF(material_colour))
 
 /// A bag of a material that does not exist is discarded (keeps_if()).
-/obj/item/stack/sandbags/proc/has_material()
+/obj/item/stack/sandbags/proc/has_material() as num
 	return !!get_material_by_name("[bag_material]")
 
 /// It takes its material's colour (derives(), at init).
-/obj/item/stack/sandbags/proc/material_colour()
+/obj/item/stack/sandbags/proc/material_colour() /*returns: text|list(num)*/
 	var/datum/material/M = get_material_by_name("[bag_material]")
 	return M ? M.icon_colour : color
 
 /// Declared setup: prepare sandbag recipes, after its parents initialize.
-/obj/item/stack/sandbags/proc/prepare_sandbag_recipes()
+/obj/item/stack/sandbags/proc/prepare_sandbag_recipes() as null
 	set_recipes(stack_own_recipes(STACK_RECIPES_SANDBAGS))
 	update_slowdown()
 
 /// A bigger pile slows its carrier more.
-/obj/item/stack/sandbags/proc/update_slowdown()
+/obj/item/stack/sandbags/proc/update_slowdown() as null
 	set_worn_factor(STAT_ITEM_ENCUMBRANCE, round(get_amount() / 10, 0.1))
 
-/obj/item/stack/sandbags/set_amount(new_amount, no_limits = FALSE)
+/obj/item/stack/sandbags/set_amount(new_amount as num, no_limits = FALSE as num)
 	. = ..()
 	if(!QDELETED(src))
 		update_slowdown()
 
-/obj/item/stack/sandbags/produce_recipe(datum/xform/recipe, quantity, mob/user)
+/obj/item/stack/sandbags/produce_recipe(datum/xform/recipe, quantity as num, mob/user)
 	var/required = quantity*recipe.cost
 	var/produced = min(quantity*recipe.result_amount, recipe.max_made)
 

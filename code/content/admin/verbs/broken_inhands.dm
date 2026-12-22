@@ -1,11 +1,11 @@
-/proc/getbrokeninhands()
+/proc/getbrokeninhands() as null
 	var/icon/IL = new('icons/mob/items/lefthand.dmi')
 	var/list/Lstates = IL.IconStates()
 	var/icon/IR = new('icons/mob/items/righthand.dmi')
 	var/list/Rstates = IR.IconStates()
 
 	var/text
-	for(var/A in typesof(/obj/item))
+	for(var/A /*: path /obj/item */ in typesof(/obj/item))
 		var/obj/item/O = new A( locate(1,1,1) )
 		if(!O) continue
 		var/icon/J = new(O.icon)

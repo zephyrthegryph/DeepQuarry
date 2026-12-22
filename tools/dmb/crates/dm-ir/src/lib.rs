@@ -5,11 +5,13 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+pub mod startup_order;
 mod portable_answer;
 mod portable_meaning;
 pub use portable_meaning::{Names as PortableNames, PortableMeaning};
 pub use portable_answer::PortableResolvedAnswer;
 mod warnings;
+pub mod builtin_catalog;
 pub mod builtin_names;
 pub mod header_compat;
 pub use warnings::WarningCode;

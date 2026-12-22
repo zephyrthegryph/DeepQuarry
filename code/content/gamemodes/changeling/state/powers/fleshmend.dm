@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_fleshmend
 
 //Starts healing you every second for 50 seconds. Can be used whilst unconscious.
-/mob/proc/changeling_fleshmend()
+/mob/proc/changeling_fleshmend() as num
 
 	var/mob/living/C = src
 	var/datum/changeling/changeling = changeling_power(10,0,100,UNCONSCIOUS)

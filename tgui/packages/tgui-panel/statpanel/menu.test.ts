@@ -1,27 +1,14 @@
 import { describe, expect, it } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { allCommands, HELP_ITEMS } from './menu';
+import { allCommands, menuSections } from './menu';
 
 const skin = readFileSync(
   join(import.meta.dir, '../../../../interface/skin.dmf'),
   'utf8',
 );
 
-/** What the native menu bar did, before it left skin.dmf, less what moved elsewhere (reconnect, ping, quit: the chat box and the window). */
-const NATIVE_MENU_COMMANDS = [
-  '.screenshot auto',
-  '.screenshot',
-  '.winset "mapwindow.map.icon-size=0"',
-  '.winset "mapwindow.map.icon-size=128"',
-  '.winset "mapwindow.map.icon-size=96"',
-  '.winset "mapwindow.map.icon-size=64"',
-  '.winset "mapwindow.map.icon-size=48"',
-  '.winset "mapwindow.map.icon-size=32"',
-  '.winset "mapwindow.map.zoom-mode=distort"',
-  '.winset "mapwindow.map.zoom-mode=normal"',
-  '.winset "mapwindow.map.zoom-mode=blur"',
-];
+const NATIVE_MENU_COMMANDS = ['.screenshot auto', '.screenshot'];
 
 describe('stat panel menu', () => {
   it('the map split has a default and is never restored from a save', () => {
@@ -34,9 +21,10 @@ describe('stat panel menu', () => {
     expect(split).toContain('show-splitter = false');
   });
 
-  it('reaches every command of the old native menu bar', () => {
+  it('removes the screenshot commands and drops map overrides', () => {
     const reachable = allCommands();
-    expect(NATIVE_MENU_COMMANDS.filter((c) => !reachable.includes(c))).toEqual(
+    expect(reachable.some((c) => c.includes('mapwindow.map'))).toBe(false);
+    expect(NATIVE_MENU_COMMANDS.filter((c) => reachable.includes(c))).toEqual(
       [],
     );
   });
@@ -50,6 +38,8 @@ describe('stat panel menu', () => {
   it('admin help, the wiki, the key list and character setup are in the escape menu, not the side panel', () => {
     const commands = allCommands();
     for (const gone of [
+      'request-automated-advice',
+      'set-incorporeal-speed',
       'request-help',
       'station-wiki',
       'hotkeys-help',
@@ -57,7 +47,6 @@ describe('stat panel menu', () => {
       'game-options',
     ]) {
       expect(commands).not.toContain(gone);
-      expect(HELP_ITEMS.map((item) => item.command)).not.toContain(gone);
     }
   });
 
@@ -68,4 +57,28 @@ describe('stat panel menu', () => {
       expect(skin).not.toContain(`elem "${name}"`);
     }
   });
+});
+
+it('keeps the directory with round commands and only exposes active voting', () => {
+  const commands = (active: boolean) =>
+    menuSections(active ? ['vote'] : [])[1].items.map((item) => item.command);
+  expect(commands(false)).toContain('character-directory');
+  expect(commands(false)).not.toContain('vote');
+  expect(commands(true)).toContain('vote');
+  expect(menuSections([]).every((section) => section.items.length)).toBe(true);
+});
+
+it('filters unavailable commands in both sections', () => {
+  const shown = (available: string[]) =>
+    menuSections(available).flatMap((s) => s.items.map((i) => i.command));
+  for (const command of [
+    'vote',
+    'observe',
+    'cancel-camera-view',
+    'check-round-info',
+    'active-playtime',
+  ]) {
+    expect(shown([])).not.toContain(command);
+    expect(shown([command])).toContain(command);
+  }
 });

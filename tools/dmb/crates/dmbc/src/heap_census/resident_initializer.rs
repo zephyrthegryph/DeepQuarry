@@ -10,7 +10,7 @@ pub(crate) fn weight(
     key: &[u8],
     reads: &Vec<ResolverRead>,
 ) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_initializer_admission");
+    let mut census = HeapCensus::for_admission();
     match default {
         DefaultValue::Transform(_) => {}
         DefaultValue::Scalar(value) => census.semantic_value("resident_initializer.default", value),
@@ -31,13 +31,7 @@ pub(crate) fn weight(
         super::resident_weight::answer(&mut census, &read.answer);
     }
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
-    let capacity = usize::try_from(report.unique_known_capacity_bytes).ok()?;
+    let capacity = census.admission_capacity(true)?;
     // The private recipe's fixed envelope is bounded by these field slots. Its
     // index/control/allocator padding is deliberately conservative, not measured
     // heap usage. Every encounter includes zero-length Arc owners.
@@ -68,18 +62,12 @@ pub(crate) fn modifier_weight(
         key,
         reads,
     )?;
-    let mut census = HeapCensus::new("resident_modifier_input");
+    let mut census = HeapCensus::for_admission();
     census.shared_initializer_write("resident_modifier_input", input);
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
     Some(
         envelope
-            .saturating_add(usize::try_from(report.unique_known_capacity_bytes).ok()?)
+            .saturating_add(census.admission_capacity(true)?)
             .saturating_add(encounters.saturating_mul(64)),
     )
 }
@@ -133,20 +121,13 @@ mod tests {
 
 /// Actual shared expression/source owners; caller adds this to semantic admission.
 pub(crate) fn syntax_weight(source: &Arc<str>, expression: &Arc<dm_syntax::Expr>) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_initializer_syntax");
+    let mut census = HeapCensus::for_admission();
     census.arc_text("resident_initializer.source", source);
     if census.arc_object("resident_initializer.expression", expression) {
         census.typed_expression("resident_initializer.expression", expression);
     }
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
-    usize::try_from(report.unique_known_capacity_bytes)
-        .ok()?
+    census.admission_capacity(true)?
         .checked_add(encounters.checked_mul(64)?)
         .and_then(|bytes| bytes.checked_add(256))
 }

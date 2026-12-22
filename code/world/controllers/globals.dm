@@ -4,15 +4,15 @@ GLOBAL_REAL(GLOB, /datum/controller/global_vars)
 /datum/controller/global_vars
 	name = "Global Variables"
 
-	var/static/list/gvars_datum_protected_varlist
-	var/list/gvars_datum_in_built_vars
-	var/list/gvars_datum_init_order = list()
+	var/static/list/gvars_datum_protected_varlist //: list(text)
+	var/list/gvars_datum_in_built_vars //: list(text)
+	var/list/gvars_datum_init_order = list() //: list(text)
 
 /// world.timeofday when global initialisation began and ended (boot timing: the bench reads them against the spawn stamp, launch_tod).
-GLOBAL_REAL_VAR(boot_globals_started_tod)
-GLOBAL_REAL_VAR(boot_globals_done_tod)
+GLOBAL_REAL_VAR(boot_globals_started_tod) //: num|null
+GLOBAL_REAL_VAR(boot_globals_done_tod) //: num|null
 /// Set by global initialization when the InitGlobal procs do not match the declared globals; the boot gate fails the run on it (the WARNING is logged before the gate's own counters exist).
-GLOBAL_REAL_VAR(globals_init_mismatch)
+GLOBAL_REAL_VAR(globals_init_mismatch) //: text|null
 
 /datum/controller/global_vars/New()
 	boot_globals_started_tod = world.timeofday
@@ -34,16 +34,16 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 	exclude_these.expire(0) //signal logging isn't ready
 
 // Protected GLOB holder; never runs the parent chain (admin var-edit exploit).
-/datum/controller/global_vars/Destroy(force)
+/datum/controller/global_vars/Destroy(force as num)
 	// This is done to prevent an exploit where admins can get around protected vars
 	SHOULD_CALL_PARENT(FALSE)
 	return QDEL_HINT_IWILLGC
 
-/datum/controller/global_vars/stat_entry(msg)
+/datum/controller/global_vars/stat_entry(msg as text)
 	msg = "Edit"
 	return msg
 
-/datum/controller/global_vars/vv_edit_var(var_name, var_value)
+/datum/controller/global_vars/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(gvars_datum_protected_varlist[var_name])
 		return FALSE
 	return ..()
@@ -65,7 +65,7 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 		globals_init_mismatch = "Expected [expected_len] got [global_procs.len]"
 		WARNING("Unable to detect all global initialization procs! [globals_init_mismatch]!")
 		var/list/missing_global_procs = own_vars - gvars_datum_in_built_vars
-		var/list/unmatched_global_procs = list()
+		var/list/unmatched_global_procs /*: list(text) */ = list()
 		for(var/I in global_procs)
 			var/global_name = replacetext(replacetext("[I]", "/datum/controller/global_vars/proc/", ""), "InitGlobal", "")
 			if(global_name in missing_global_procs)
@@ -81,19 +81,19 @@ GLOBAL_REAL_VAR(globals_init_mismatch)
 /// Early boot notes for the memory breakdown (init_and_turfs.md §0.4): list(name, ds, MB
 /// before, MB after) for every step that took time or memory. A real global rather than a GLOB
 /// var because GLOB may not exist yet when the first note is taken; created on first use.
-GLOBAL_REAL_VAR(list/benchmark_early_notes)
+GLOBAL_REAL_VAR(list/benchmark_early_notes) //: list(text)
 
 /// DreamDaemon's private MB from the bench sampler's file (null outside a bench).
-/proc/benchmark_early_private_mb()
+/proc/benchmark_early_private_mb() as num|null
 	if(!fexists("data/bench/process.json"))
 		return null
 	var/text = file2text("data/bench/process.json")
 	if(!length(text))
 		return null
-	var/list/decoded = json_decode(text)
-	return decoded?["private_mb"]
+	var/list/decoded /*: json */ = json_decode(text)
+	return num_or_null(decoded?["private_mb"])
 
-/proc/benchmark_early_note(name, ds, mb_before)
+/proc/benchmark_early_note(name as text, ds as num, mb_before as num) as null
 	var/mb_after = benchmark_early_private_mb()
 	if(ds >= 1 || (isnum(mb_before) && isnum(mb_after) && mb_after - mb_before >= 2))
 		var/list/notes = benchmark_early_notes || (benchmark_early_notes = list())

@@ -57,11 +57,11 @@ CAPABILITIES(/obj/effect/overlay/wallrot)
 	rolls(nameof(pixel_y), PROC_REF(roll_pixel_y))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/overlay/wallrot/proc/roll_pixel_x(datum/roller/R)
+/obj/effect/overlay/wallrot/proc/roll_pixel_x(datum/roller/R) as num
 	return pixel_x + (R.number(-10, 10))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/overlay/wallrot/proc/roll_pixel_y(datum/roller/R)
+/obj/effect/overlay/wallrot/proc/roll_pixel_y(datum/roller/R) as num
 	return pixel_y + (R.number(-10, 10))
 
 /obj/effect/overlay/snow
@@ -77,7 +77,7 @@ MSG_DEF(snow/shovel_snow_begins, null, span_notice("%U% begins to shovel away %T
 CAPABILITIES(/obj/effect/overlay/snow)
 	op("shovel_snow", item(/obj/item/shovel), label("Shovel"), begins(MSG(snow/shovel_snow_begins)), wait(4 SECONDS), then(PROC_REF(attackby_timed_done)))
 
-/obj/effect/overlay/snow/proc/attackby_timed_done(datum/act/op/A)
+/obj/effect/overlay/snow/proc/attackby_timed_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You have finished shoveling!"))
 	consume(src, user)
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/effect/overlay/light_visible)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE))
 
 // Only its light component may delete it (a forced qdel()).
-/obj/effect/overlay/light_visible/lifecycle_keep(force)
+/obj/effect/overlay/light_visible/lifecycle_keep(force as num)
 	if(force)
 		return FALSE
 	stack_trace("Movable light visible mask deleted, but not by our component")
@@ -161,16 +161,16 @@ CAPABILITIES(/obj/effect/overlay/light_visible)
 	alpha = 110
 
 
-/obj/effect/overlay/light_cone/proc/reset_transform(apply_standard)
+/obj/effect/overlay/light_cone/proc/reset_transform(apply_standard) as null
 	transform = initial(transform)
 	if(apply_standard)
 		apply_standard_transform()
 
-/obj/effect/overlay/light_cone/proc/apply_standard_transform()
+/obj/effect/overlay/light_cone/proc/apply_standard_transform() as null
 	transform = transform.Translate(-32, -32)
 
 // Only its light component may delete it (a forced qdel()).
-/obj/effect/overlay/light_cone/lifecycle_keep(force)
+/obj/effect/overlay/light_cone/lifecycle_keep(force as num)
 	if(force)
 		return FALSE
 	stack_trace("Directional light cone deleted, but not by our component")

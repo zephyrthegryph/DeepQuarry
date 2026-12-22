@@ -9,7 +9,7 @@
 	/// Whether anyone is buckled to it (the armrests are drawn over the rider).
 	var/occupied = FALSE as num
 
-/obj/structure/bed/chair/proc/init_update_layer(datum/act/timer/A)
+/obj/structure/bed/chair/proc/init_update_layer(datum/act/timer/A) as null
 	update_layer()
 
 
@@ -24,15 +24,15 @@ CAPABILITIES(/obj/structure/bed/chair)
 	op("interaction_tk", tk(), label("Rotate"), then(PROC_REF(interaction_tk)))
 	configure(rotatable(only_flip = FALSE))
 
-/obj/structure/bed/chair/proc/kit_ready(datum/act/op/A)
+/obj/structure/bed/chair/proc/kit_ready(datum/act/op/A) /*returns: path*/
 	var/obj/item/assembly/shock_kit/SK = A.held
 	return (!!SK.status) ? null : MSG(chair/kit_unready)
 
-/obj/structure/bed/chair/proc/unpadded_chair(datum/act/A)
+/obj/structure/bed/chair/proc/unpadded_chair(datum/act/A) /*returns: path*/
 	return (!padding_material) ? null : MSG(chair/padded)
 
 /// A secured shock kit turns the chair into an electric chair, with the kit inside.
-/obj/structure/bed/chair/proc/electrified(datum/act/op/A)
+/obj/structure/bed/chair/proc/electrified(datum/act/op/A) as num
 	var/obj/item/assembly/shock_kit/SK = A.held
 	var/mob/user = A.actor
 	var/obj/structure/bed/chair/e_chair/E = new (src.loc, material.name)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/structure/bed/chair)
 	return OP_OK
 
 /// Old attack_tk: spin an empty chair at range; an occupied one ignores telekinesis.
-/obj/structure/bed/chair/proc/interaction_tk(datum/act/op/A)
+/obj/structure/bed/chair/proc/interaction_tk(datum/act/op/A) as num
 	if(has_buckled_mobs())
 		return OP_DECLINE
 	set_dir(turn(dir, 270))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/structure/bed/chair)
 	if(occupied)
 		look.overlay(look_cached_image("[initial(icon)]-[base_icon]-armrest-[padding_material_name() || "no_material"]", initial(icon), "[base_icon]_armrest", padding_icon_colour(), MOB_PLANE, ABOVE_MOB_LAYER))
 
-/obj/structure/bed/chair/proc/update_layer()
+/obj/structure/bed/chair/proc/update_layer() as null
 	if(src.dir == NORTH)
 		set_plane(MOB_PLANE)
 		set_layer(MOB_LAYER + 0.1)
@@ -208,12 +208,12 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 /obj/structure/bed/chair/office/look_parts(datum/look/look)
 	return
 
-/obj/structure/bed/chair/office/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/bed/chair/office/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 
 	play_sfx(src, SFX_EFFECTS_ROLL)
 
-/obj/structure/bed/chair/office/handle_buckled_mob_movement(atom/new_loc, direction, movetime)
+/obj/structure/bed/chair/office/handle_buckled_mob_movement(atom/new_loc, direction as num, movetime as num)
 	for(var/mob/living/occupant as anything in src?.buckled_mob_list())
 		// Transient: not establishing/breaking the buckled_to relation, just
 		// stopping Move() from treating the occupant as still-BUCKLED(src) for the
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/structure/bed/chair/office)
 	resistance_flags = FLAMMABLE
 
 /// The tint of the sofa's material (a shared definition that never changes).
-/obj/structure/bed/chair/sofa/proc/sofa_colour()
+/obj/structure/bed/chair/sofa/proc/sofa_colour() as text
 	var/datum/material/material = get_material_by_name(sofa_material)
 	return material?.icon_colour
 
@@ -361,13 +361,13 @@ CAPABILITIES(/obj/structure/bed/chair/sofa/bench)
 	derives(nameof(layer), PROC_REF(bench_layer))
 
 /// A north-facing bench's metal goes above the mob and its padding below (derives(), at init).
-/obj/structure/bed/chair/sofa/bench/proc/faces_over_mob()
+/obj/structure/bed/chair/sofa/bench/proc/faces_over_mob() as num
 	return (dir & NORTH) && !corner_piece
 
-/obj/structure/bed/chair/sofa/bench/proc/bench_plane()
+/obj/structure/bed/chair/sofa/bench/proc/bench_plane() as num
 	return faces_over_mob() ? MOB_PLANE : plane
 
-/obj/structure/bed/chair/sofa/bench/proc/bench_layer()
+/obj/structure/bed/chair/sofa/bench/proc/bench_layer() as num
 	return faces_over_mob() ? ABOVE_MOB_LAYER : layer
 
 /// The padding, in its own colour: below mobs on a north-facing bench (the metal is above them), else on the bench.

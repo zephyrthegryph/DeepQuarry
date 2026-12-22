@@ -593,11 +593,11 @@
 	var/omen_damage = 0.25 as num // 25% of normal damage
 	var/omen_evil = FALSE as num // less dramatic things happen
 
-/datum/trait/negative/unlucky/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/negative/unlucky/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	. = ..()
 	H?.add_omen(INFINITY, 0.3, omen_damage, omen_evil, FALSE, TRUE)
 
-/datum/trait/negative/unlucky/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/negative/unlucky/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */ = null)
 	. = ..()
 	H?.remove_omen()
 
@@ -623,7 +623,7 @@
 	custom_only = FALSE
 	excludes = list(/datum/trait/positive/soft_landing)
 
-/datum/trait/negative/heavy_landing/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/negative/heavy_landing/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	add_trait(H, TRAIT_HEAVY_LANDING, ROUNDSTART_TRAIT)
 
@@ -771,7 +771,7 @@
 	can_take = SYNTHETICS
 	excludes = list(/datum/trait/neutral/synth_cosmetic_pain)
 
-/datum/trait/negative/synth_pain/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/negative/synth_pain/apply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	H.set_synth_cosmetic_pain(TRUE)
 	. = ..()
 

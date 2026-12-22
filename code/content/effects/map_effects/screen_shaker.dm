@@ -12,6 +12,6 @@
 
 /obj/effect/map_effect/interval/screen_shaker/trigger()
 	for(var/mob/M as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
-		if(M.z == src.z && get_dist(src, M) <= shake_radius)
+		if(exterior_deck_within(M, src, shake_radius))
 			shake_camera(M, shake_duration, shake_strength)
 	..()

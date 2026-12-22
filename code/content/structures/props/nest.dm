@@ -11,22 +11,22 @@
 	COOLDOWN_DECLARE(spawn_cooldown)
 	var/spawn_delay = 150 as num
 	var/randomize_spawning = FALSE as num
-	var/creature_types = list(/mob/living/simple_mob/animal/sif/diyaab)
+	var/creature_types = list(/mob/living/simple_mob/animal/sif/diyaab) //: list(path /mob/living/simple_mob/animal/sif/diyaab)
 	/// Relation list view: the creatures spawned here that are still alive (they leave it when they die).
-	var/list/den_mobs
-	var/den_faction			//The faction of any spawned creatures.
+	var/list/den_mobs //: list(/mob/living)
+	var/den_faction			/* The faction of any spawned creatures. */ //: text|null
 	var/max_creatures = 3 as num	//Maximum number of living creatures this nest can have at one time.
 
 	var/tally = 0 as num				//The counter referenced against total_creature_max, or just to see how many mobs it has spawned.
-	var/total_creature_max	//If set, it can spawn this many creatures, total, ever.
+	var/total_creature_max	/* If set, it can spawn this many creatures, total, ever. */ //: num|null
 
 /obj/structure/prop/nest/proximity_tracked = TRUE
 
-/obj/structure/prop/nest/proc/arm_initial_spawn_cooldown()
+/obj/structure/prop/nest/proc/arm_initial_spawn_cooldown() as null
 	COOLDOWN_START(src, spawn_cooldown, spawn_delay)
 
 /// Rolled before init (rolls()): not the biggest shift in spawn time, up to a tenth either way.
-/obj/structure/prop/nest/proc/roll_spawn_delay(datum/roller/R)
+/obj/structure/prop/nest/proc/roll_spawn_delay(datum/roller/R) as num
 	var/shift = spawn_delay / 10
 	return spawn_delay + R.number(-shift, shift)
 
@@ -41,8 +41,8 @@ CAPABILITIES(/obj/structure/prop/nest)
 // The original attack_hand called ..() (prop's message) unconditionally, then always continued below, so interaction_disturb() shows the message
 // itself and the nest drops the prop's own message op.
 /// Old attack_hand: disturbing the nest may spawn a creature.
-/obj/structure/prop/nest/proc/interaction_disturb(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/prop/nest/proc/interaction_disturb(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(interaction_message)
 		to_chat(user, interaction_message)
 	if(user && prob(disturbance_spawn_chance))
@@ -50,12 +50,12 @@ CAPABILITIES(/obj/structure/prop/nest)
 	return OP_OK
 
 /// Acts only while a player is near (STAT_RELEVANCE); otherwise the every() parks until one comes near.
-/obj/structure/prop/nest/proc/nest_step(datum/act/timer/A)
+/obj/structure/prop/nest/proc/nest_step(datum/act/timer/A) as null
 	update_creatures()
 	if(COOLDOWN_FINISHED(src, spawn_cooldown))
 		spawn_creature(get_turf(src))
 
-/obj/structure/prop/nest/proc/spawn_creature(turf/spawnpoint)
+/obj/structure/prop/nest/proc/spawn_creature(turf/spawnpoint) as null
 	update_creatures() //Paranoia.
 	if(total_creature_max && tally >= total_creature_max)
 		return
@@ -69,10 +69,10 @@ CAPABILITIES(/obj/structure/prop/nest)
 		rel_add(src, nameof(den_mobs), L)
 		tally++
 
-/obj/structure/prop/nest/proc/remove_creature(mob/target)
+/obj/structure/prop/nest/proc/remove_creature(mob/target) as null
 	rel_remove(src, nameof(den_mobs), target)
 
-/obj/structure/prop/nest/proc/update_creatures()
+/obj/structure/prop/nest/proc/update_creatures() as null
 	for(var/mob/living/L in den_mobs)
 		if(L.stat == DEAD)
 			remove_creature(L)

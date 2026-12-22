@@ -20,22 +20,22 @@ CAPABILITIES(/datum/publish_ear)
 	on_notice(/datum/notice/living_shield_injury, then(PROC_REF(on_shield)))
 	on_notice(/datum/notice/atom_extinguish, then(PROC_REF(on_extinguish)))
 
-/datum/publish_ear/proc/on_dir(datum/act/A)
+/datum/publish_ear/proc/on_dir(datum/act/A) as null
 	var/datum/notice/atom_dir_change/N = A
 	log += "dir:[N.old_dir]>[N.new_dir]"
 
-/datum/publish_ear/proc/on_entered(datum/act/A)
+/datum/publish_ear/proc/on_entered(datum/act/A) as null
 	var/datum/notice/atom_entered/N = A
 	log += "entered:[N.arrived]<[N.old_loc]"
 	if(republish)
 		PUBLISH(src, atom_exited, gone = N.arrived, new_loc = "nested")
 		log += "entered:done"
 
-/datum/publish_ear/proc/on_exited(datum/act/A)
+/datum/publish_ear/proc/on_exited(datum/act/A) as null
 	var/datum/notice/atom_exited/N = A
 	log += "exited:[N.gone]>[N.new_loc]"
 
-/datum/publish_ear/proc/on_examine(datum/act/A)
+/datum/publish_ear/proc/on_examine(datum/act/A) as null
 	var/datum/notice/examine/N = A
 	log += "examine:[N.user]"
 	N.texts += "line from [N.user]"
@@ -43,21 +43,21 @@ CAPABILITIES(/datum/publish_ear)
 		recurse_examine = FALSE
 		PUBLISH(src, examine, user = "deeper", texts = N.texts)
 
-/datum/publish_ear/proc/on_hitby(datum/act/A)
+/datum/publish_ear/proc/on_hitby(datum/act/A) as null
 	var/datum/notice/hitby/N = A
 	log += "hitby:[N.source_]:[N.throwingdatum]"
 
-/datum/publish_ear/proc/on_irradiation(datum/act/A)
+/datum/publish_ear/proc/on_irradiation(datum/act/A) as null
 	var/datum/notice/in_range_of_irradiation/N = A
 	log += "rad:[N.pulse_information]:[N.insulation_to_target]"
 
-/datum/publish_ear/proc/on_shield(datum/act/A)
+/datum/publish_ear/proc/on_shield(datum/act/A) as null
 	var/datum/notice/living_shield_injury/N = A
 	var/list/amount = N.amount_ref
 	amount[1] = amount[1] * 0.5
 	log += "shield:[N.kind]:[N.zone]"
 
-/datum/publish_ear/proc/on_extinguish(datum/act/A)
+/datum/publish_ear/proc/on_extinguish(datum/act/A) as null
 	log += "extinguished"
 
 /// Each converted notice carries its fields under their names, and a notice with no fields is heard.

@@ -10,7 +10,7 @@
 // menu, of examine lines and of appearance layers.
 
 /// Examine lines for user, in list order.
-/datum/capability/proc/examine(atom/holder, mob/user)
+/datum/capability/proc/examine(atom/holder, mob/user) as /list /*returns: list(text)*/
 	return null
 
 /// Adds this capability's layers to look (look.state/overlay/gauge/glow). Called before the
@@ -20,11 +20,11 @@
 
 /// Adds keys to this capability's own UI list: the holder's tgui_data() carries it as
 /// data["caps"][ui_key()] (caps_ui_data()).
-/datum/capability/proc/legacy_ui_data(atom/holder, mob/user, list/data)
+/datum/capability/proc/legacy_ui_data(atom/holder, mob/user, list/data) as null
 	return
 
 /// This capability's key under data["caps"]: its layer name, else its key.
-/datum/capability/proc/ui_key()
+/datum/capability/proc/ui_key() as text
 	if(layer_name && layer_name != CAP_NO_LAYER)
 		return layer_name
 	return "[key]"
@@ -38,8 +38,8 @@
 /// (doc/rewrite/ownership.md §1.2): a slot owns its var, so the type declares nothing for it. Per
 /// type and pure: read only the capability's own settings.
 /// Init / teardown hooks for per-instance state (default children, lazily created data).
-/datum/capability/proc/legacy_holder_init(atom/holder, mapload)
+/datum/capability/proc/legacy_holder_init(atom/holder, mapload as num) as null
 	return
-/datum/capability/proc/legacy_holder_destroy(atom/holder)
+/datum/capability/proc/legacy_holder_destroy(atom/holder) as null
 	return
 

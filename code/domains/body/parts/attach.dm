@@ -35,11 +35,11 @@
 // work (organ.dm, organ_external.dm) onto the slot policies.
 
 /// Logs every adopt and release. Off by default; turn it on with View Variables.
-GLOBAL_VAR_INIT(part_trace, FALSE)
+GLOBAL_VAR_INIT(part_trace, FALSE) //: num|null
 /// The part place_into() is moving between two places in the same body, for
 /// the length of that one move, or null. Its detach half is then a reparent.
 /// The handle of the organ moving inside its own body right now (set and cleared around one commit in place_into()); a handle holds no reference.
-GLOBAL_VAR(part_reparenting) //: any
+GLOBAL_VAR(part_reparenting) //: num|text|null
 
 /obj/item/organ
 
@@ -50,23 +50,23 @@ GLOBAL_VAR(part_reparenting) //: any
 /// until the destroy transaction lands its flag (LEDGER_MOVE_DESTROYING or
 /// holder_destroying(), doc/rewrite/lifecycle.md): qdel() marks the holder
 /// QDELETED before its contents resolve, which is the same answer today.
-/proc/part_holder_destroying(atom/holder)
+/proc/part_holder_destroying(atom/holder) as num
 	return QDELETED(holder)
 
 /// Whether an organ in `slot_id` on `holder` belongs to whatever `holder`'s
 /// tree hangs from.
-/proc/part_attaching_slot(atom/holder, slot_id)
+/proc/part_attaching_slot(atom/holder, slot_id as text) as num
 	if(IS_PART_TREE_SLOT(slot_id))
 		return TRUE
 	return slot_id == SLOT_ID_BODY && isliving(holder) && !holder.containment_ledger()?.def_by_id(SLOT_ID_PART_ROOT)
 
-/obj/item/organ/on_slotted(atom/holder, slot_id)
+/obj/item/organ/on_slotted(atom/holder, slot_id as text)
 	if(slot_id == SLOT_ID_PART_CHILD || slot_id == SLOT_ID_PART_ORGANS)
 		link_to_holder(holder)
 	if(part_attaching_slot(holder, slot_id))
 		on_attached(holder, slot_id)
 
-/obj/item/organ/on_unslotted(atom/holder, slot_id)
+/obj/item/organ/on_unslotted(atom/holder, slot_id as text)
 	if(part_attaching_slot(holder, slot_id))
 		on_detached(holder, slot_id)
 	if(slot_id == SLOT_ID_PART_CHILD || slot_id == SLOT_ID_PART_ORGANS)
@@ -74,7 +74,7 @@ GLOBAL_VAR(part_reparenting) //: any
 
 /// This part (and its subtree) now sits in a tree slot of `holder`. If the
 /// tree hangs from a mob, the mob's body adopts the subtree.
-/obj/item/organ/proc/on_attached(atom/holder, slot_id)
+/obj/item/organ/proc/on_attached(atom/holder, slot_id as text) as null
 	var/mob/living/M = resolve_owner()
 	if(!M)
 		return // a tree being assembled outside a body: nothing owns it yet
@@ -84,7 +84,7 @@ GLOBAL_VAR(part_reparenting) //: any
 	M.body.adopt_subtree(src)
 
 /// This part (and its subtree) left a tree slot of `holder`.
-/obj/item/organ/proc/on_detached(atom/holder, slot_id)
+/obj/item/organ/proc/on_detached(atom/holder, slot_id as text) as null
 	// The body it left: its human, or for a body that serves none (owner null) the mob whose interior slot it left.
 	var/mob/living/M = owner || part_destination_owner(holder, slot_id)
 	if(!M)
@@ -107,7 +107,7 @@ GLOBAL_VAR(part_reparenting) //: any
 	return owner || resolve_owner()
 
 /// The mob a part put in `slot_id` on `holder` would belong to, or null.
-/proc/part_destination_owner(atom/holder, slot_id)
+/proc/part_destination_owner(atom/holder, slot_id as text) as /mob/living
 	if(isliving(holder))
 		return part_attaching_slot(holder, slot_id) ? holder : null
 	var/obj/item/organ/external/E = holder
@@ -117,7 +117,7 @@ GLOBAL_VAR(part_reparenting) //: any
 
 /// The mob whose body this part belongs to now: walks up the part tree
 /// through the ledger, or null if the tree doesn't hang from a mob.
-/obj/item/organ/proc/resolve_owner()
+/obj/item/organ/proc/resolve_owner() as /mob/living
 	var/atom/movable/part = src
 	// A limb tree is a few levels deep; the bound only stops a corrupt loop.
 	for(var/depth in 1 to 16)
@@ -138,23 +138,23 @@ GLOBAL_VAR(part_reparenting) //: any
 
 /// Joined `holder`'s child or organ slot: record the edge in the tree caches.
 /// An internal organ's edge is its ledger entry alone.
-/obj/item/organ/proc/link_to_holder(atom/holder)
+/obj/item/organ/proc/link_to_holder(atom/holder) as null
 	return
 
 /obj/item/organ/external/link_to_holder(atom/holder)
-	var/obj/item/organ/external/parent_limb = holder
-	if(!istype(parent_limb))
+	if(!istype(holder, /obj/item/organ/external))
 		return
+	var/obj/item/organ/external/parent_limb = holder
 	rel_set(src, nameof(parent), parent_limb)
 	rel_add(parent_limb, nameof(parent_limb.children), src)
 
 /// Left `holder`'s child or organ slot.
-/obj/item/organ/proc/unlink_from_holder(atom/holder)
+/obj/item/organ/proc/unlink_from_holder(atom/holder) as null
 	return
 
 /obj/item/organ/external/unlink_from_holder(atom/holder)
-	var/obj/item/organ/external/parent_limb = holder
-	if(istype(parent_limb))
+	if(istype(holder, /obj/item/organ/external))
+		var/obj/item/organ/external/parent_limb = holder
 		rel_remove(parent_limb, nameof(parent_limb.children), src)
 	if(parent == holder)
 		rel_clear(src, nameof(parent))
@@ -162,7 +162,7 @@ GLOBAL_VAR(part_reparenting) //: any
 /// Changes this part's organ_tag, which is its key in its slot and in its
 /// owner's caches.
 SETTER(/obj/item/organ, organ_tag)
-/obj/item/organ/proc/set_organ_tag(new_tag as text)
+/obj/item/organ/proc/set_organ_tag(new_tag as text) as num
 	if(TRACKED_UNCHANGED(organ_tag, new_tag))
 		return FALSE
 	var/mob/living/M = owner
@@ -179,7 +179,7 @@ SETTER(/obj/item/organ, organ_tag)
 
 /// Adds `part` to `M`'s organ caches. The caches are made on first use and
 /// never nulled again: human code indexes them without a null check.
-/proc/part_cache(mob/living/M, obj/item/organ/part)
+/proc/part_cache(mob/living/M, obj/item/organ/part) as null
 	if(istype(part, /obj/item/organ/external))
 		if(!M.organs_by_name)
 			M.set_organs_by_name(list())
@@ -188,7 +188,7 @@ SETTER(/obj/item/organ, organ_tag)
 	// Internal organs: nothing to cache, the limb's keyed organ slot is the record.
 
 /// Removes `part` from `M`'s organ caches. A key another part now holds stays.
-/proc/part_uncache(mob/living/M, obj/item/organ/part)
+/proc/part_uncache(mob/living/M, obj/item/organ/part) as null
 	if(istype(part, /obj/item/organ/external))
 		rel_remove(M, nameof(M.organs), part)
 		if(M.organs_by_name?[part.organ_tag] == part)
@@ -196,7 +196,7 @@ SETTER(/obj/item/organ, organ_tag)
 
 /// `part` and every part below it, parents before children, read from the
 /// ledger's tree slots.
-/proc/part_subtree(obj/item/organ/root)
+/proc/part_subtree(obj/item/organ/root) as /list /*returns: list(/atom/movable|/obj/item/organ)*/
 	var/list/tree = list(root)
 	var/i = 0
 	while(i < length(tree))
@@ -218,7 +218,7 @@ SETTER(/obj/item/organ, organ_tag)
 // ---- The body side ----
 
 /// `root` and its subtree joined this body. Parents first.
-/datum/body/proc/adopt_subtree(obj/item/organ/root)
+/datum/body/proc/adopt_subtree(obj/item/organ/root) as null
 	var/list/tree = part_subtree(root)
 	var/limbs = FALSE
 	for(var/obj/item/organ/part as anything in tree)
@@ -237,7 +237,7 @@ SETTER(/obj/item/organ, organ_tag)
 	return null
 
 /// One part joins: owner, caches, afflictions it carried, its own reaction.
-/datum/body/proc/adopt_part(obj/item/organ/part)
+/datum/body/proc/adopt_part(obj/item/organ/part) as null
 	if(part.owner && part.owner != part_owner())
 		// A move always detaches first, so this is a missed detach.
 		log_runtime("PARTS: [part] ([part.type]) joined [key_name(owner)] still owned by [key_name(part.owner)]")
@@ -251,12 +251,12 @@ SETTER(/obj/item/organ, organ_tag)
 /// `root` and its subtree left this body. Children first. `destroying`: the
 /// holder is being destroyed, so only the derived state is cleared (see the
 /// header).
-/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE as num)
+/datum/body/proc/release_subtree(obj/item/organ/root, destroying = FALSE as num) as null
 	// Moving within this body: the attach half re-adopts it at once, so this
 	// half neither reacts (left_body) nor counts a loss.
 	var/reparent = entity_handle_is(GLOB.part_reparenting, root)
 	var/list/tree = part_subtree(root)
-	var/list/vital_lost
+	var/list/vital_lost /*: list(/obj/item/organ) */
 	for(var/i in length(tree) to 1 step -1)
 		var/obj/item/organ/part = tree[i]
 		if(part.owner != part_owner())
@@ -292,7 +292,7 @@ SETTER(/obj/item/organ, organ_tag)
 /// (after the caches, so shared organ verbs are counted without it), owner.
 /// `quiet`: the holder is being destroyed, or this is a reparent; the part
 /// doesn't react.
-/datum/body/proc/release_part(obj/item/organ/part, quiet)
+/datum/body/proc/release_part(obj/item/organ/part, quiet as num) as null
 	detach_part(part)
 	part_uncache(owner, part)
 	if(!quiet && !QDELETED(part))
@@ -312,37 +312,37 @@ STAT(/obj/item/organ, ticks_loose, ANY)
 #define LOOSE_ORGAN_STEP (2 SECONDS)
 
 /// The loose-organ tick's entries, for the organ's CAPABILITIES block.
-/proc/loose_organ_clock()
+/proc/loose_organ_clock() as /datum/entry
 	return every(LOOSE_ORGAN_STEP, then(TYPE_PROC_REF(/obj/item/organ, loose_tick)), when = STAT_TICKS_LOOSE)
 
-/obj/item/organ/proc/loose_tick(datum/act/timer/A)
+/obj/item/organ/proc/loose_tick(datum/act/timer/A) as null
 	organ_tick(1)
 	loose_refresh()
 
 /// Ticking loose: it came out of a body, has not joined another, and is not dead (a dead prosthetic has no ORGAN_DEAD flag: it is
 /// dead at max damage). An organ that never was in a body (a spare in storage) does not tick.
-/obj/item/organ/proc/organ_ticks_loose()
+/obj/item/organ/proc/organ_ticks_loose() as num
 	return ticks_loose && loose_alive()
 
-/obj/item/organ/proc/loose_alive()
+/obj/item/organ/proc/loose_alive() as num
 	if(body_mob() || (status & ORGAN_DEAD))
 		return FALSE
 	return !(is_robotic() && damage >= max_damage)
 
 /// It is coming out of a body (its owner is still set): tick while it lasts.
-/obj/item/organ/proc/loose_start()
+/obj/item/organ/proc/loose_start() as null
 	if(QDELETED(src) || (status & ORGAN_DEAD) || (is_robotic() && damage >= max_damage))
 		return
 	hold(src, STAT_TICKS_LOOSE, null, src)
 
 /// Stop ticking once it joined a body, died or was ruined.
-/obj/item/organ/proc/loose_refresh()
+/obj/item/organ/proc/loose_refresh() as null
 	if(!QDELETED(src) && ticks_loose && !loose_alive())
 		release(src, STAT_TICKS_LOOSE, src)
 
 /// This part just joined `M`'s body. Runs inside the move: must not sleep,
 /// move or delete anything.
-/obj/item/organ/proc/joined_body(mob/living/M)
+/obj/item/organ/proc/joined_body(mob/living/M) as null
 	loose_refresh()
 	handle_organ_mod_special()
 
@@ -357,13 +357,15 @@ STAT(/obj/item/organ, ticks_loose, ANY)
 /// This part is leaving `M`'s body: out of its caches, still owned. Same
 /// constraints as joined_body(). Not called while the holder or the part is
 /// being destroyed.
-/obj/item/organ/proc/left_body(mob/living/M)
+/obj/item/organ/proc/left_body(mob/living/M) as null
 	handle_organ_mod_special(TRUE)
 	loose_start()
 	rejecting = null
 	// Keep a blood sample, for transplant matching and forensics.
+	if(!istype(M, /mob/living/carbon/human))
+		return
 	var/mob/living/carbon/human/C = M
-	if(!istype(C) || !C.vessel)
+	if(!C.vessel)
 		return
 	var/datum/reagent/blood/organ_blood = reagents ? locate_in_list(reagents.reagent_list, /datum/reagent/blood) : null
 	if(!organ_blood || !organ_blood.data["blood_DNA"])

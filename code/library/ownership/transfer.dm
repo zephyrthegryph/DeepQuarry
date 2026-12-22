@@ -14,7 +14,7 @@
 
 /// Out of a mob's inventory through remove_from_mob(): the slot clears, the HUD drops the item,
 /// the slot redraws and the item's dropped() runs.
-/mob/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0)
+/mob/release_to(atom/movable/thing, atom/destination, slot as text, mob/user, flags = 0 as num)
 	if(!isitem(thing))
 		return ..()
 	remove_from_mob(thing, destination)
@@ -22,7 +22,7 @@
 
 /// Out of a storage item through storage_exit(), remove_from_storage()'s commit (no stall: nothing
 /// sleeps between the checks and the commit): its HUD and on_exit_storage() run.
-/obj/item/storage/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0)
+/obj/item/storage/release_to(atom/movable/thing, atom/destination, slot as text, mob/user, flags = 0 as num)
 	if(!isitem(thing))
 		return ..()
 	var/obj/item/W = thing
@@ -30,7 +30,7 @@
 		W.dropped(loc)
 	return storage_exit(W, destination, user, slot, flags, checked = TRUE)
 
-/datum/transfer_outputs/refusal(mob/user, text)
+/datum/transfer_outputs/refusal(mob/user, text as text)
 	return refuse(user, text)
-/datum/transfer_outputs/record(mob/user, datum/target, action, log, list/details)
+/datum/transfer_outputs/record(mob/user, datum/target, action as text, log, list/details)
 	return dispatch_record(user, target, action, log, details)

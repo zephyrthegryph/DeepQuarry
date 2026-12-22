@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/melee/baton)
 CAPABILITIES(/obj/item/melee/baton/loaded)
 	owns_one(nameof(bcell), /obj/item/cell, starts = /obj/item/cell/device/weapon) //this one starts with a cell pre-installed.
 
-/obj/item/melee/baton/proc/deductcharge()
+/obj/item/melee/baton/proc/deductcharge() as num
 	if(status == 1)		//Only deducts charge when it's on
 		if(bcell)
 			if(bcell.checked_use(hitcost))
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 				return 0
 	return null
 
-/obj/item/melee/baton/proc/powercheck()
+/obj/item/melee/baton/proc/powercheck() as null
 	if(bcell)
 		if(bcell.charge < hitcost)
 			set_status(0)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/melee/baton/proc/look_parts(datum/look/look)
+/obj/item/melee/baton/proc/look_parts(datum/look/look) as null
 	var/drawn_state = look.state_so_far(src)
 	if(status)
 		drawn_state = look.state("[initial(name)]_active")
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/melee/baton/dropped(mob/user, equipping, slot)
+/obj/item/melee/baton/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(status && grip_safety && !taped_safety)
 		set_status(0)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 			. += span_warning("The baton does not have a power source installed.")
 
 /// Old attackby: fit a cell, tape down the grip safety, or scrape the tape off.
-/obj/item/melee/baton/proc/interaction_item(datum/act/op/A)
+/obj/item/melee/baton/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	return OP_PASS
 
 /// Old attack_hand: the hand on a baton held in the other hand takes its cell out (anything else is the pick up).
-/obj/item/melee/baton/proc/interaction_hand(datum/act/op/A)
+/obj/item/melee/baton/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(bcell)
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	else
 		return OP_DECLINE
 
-/obj/item/melee/baton/proc/baton_power_toggled(datum/act/op/A)
+/obj/item/melee/baton/proc/baton_power_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(bcell && bcell.charge >= hitcost)
 		set_status(!status)
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/item/melee/baton/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/baton/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(status && CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_danger("You accidentally hit yourself with the [src]!"))
 		user.status_at_least(STAT_WEAKENED, 30)
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/item/melee/baton/loaded)
 	deductcharge()
 	return ..()
 
-/obj/item/melee/baton/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/baton/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(isrobot(target))
 		return ..()
 
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/item/melee/baton/cattleprod)
 	without("baton_item")   // its own item use replaces the baton's
 
 /// Old attackby.
-/obj/item/melee/baton/cattleprod/proc/cattleprod_interaction_item(datum/act/op/A)
+/obj/item/melee/baton/cattleprod/proc/cattleprod_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/item/melee/baton/shocker)
 	configure(item_thrown(force = 5))
 	configure(item_combat(force = 10, attack_verbs = list("poked")))
 
-/obj/item/melee/baton/shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/melee/baton/shocker/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	..(target, user, hit_zone, attack_modifier, stance)
 	if(status && (target.ai_brain != null))
 		target.taunt(user)

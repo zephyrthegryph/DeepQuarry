@@ -12,6 +12,7 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useState,
 } from 'react';
 import { Button } from 'tgui-core/components';
 import {
@@ -26,6 +27,7 @@ import {
   LoadingScreen,
   SnapshotRetry,
 } from './interfaces/common/LoadingScreen';
+import { EscapeMenu } from './interfaces/EscapeMenu';
 import { LateChoices } from './interfaces/LateChoices';
 import { LobbyMenu } from './interfaces/LobbyMenu';
 import { MediaPlayer } from './interfaces/MediaPlayer';
@@ -42,6 +44,7 @@ import { revealIfUnclaimed } from './reveal';
 // background). Bundling them eagerly removes the chunk-fetch dependency entirely.
 // Resolved by name below, BEFORE the lazy context.
 const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
+  EscapeMenu, // Keyboard navigation should never wait for an interface download.
   LobbyMenu,
   LateChoices,
   MediaPlayer,
@@ -63,7 +66,7 @@ const EAGER_INTERFACES: Record<string, ComponentType<any>> = {
 const requireInterface = require.context(
   './interfaces',
   true,
-  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:LobbyMenu|LateChoices|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
+  /^\.\/(?!.*\.test\.)(?!(?:fluffstation\/)?(?:EscapeMenu|LobbyMenu|LateChoices|MediaPlayer)(?:\/index)?\.(?:tsx?|jsx?)$)(fluffstation\/)?[^/]+(\/index)?\.(tsx?|jsx?)$/,
   'lazy',
 );
 
@@ -115,16 +118,15 @@ function SuspendedWindow() {
   );
 }
 
-// Displays a loading screen with a spinning icon. Doubles as the Suspense
-// fallback shown for the brief moment an interface's chunk is being fetched.
-function RefreshingWindow() {
-  return (
-    <Window title="Loading">
-      <Window.Content>
-        <LoadingScreen />
-      </Window.Content>
-    </Window>
-  );
+// Never claim native geometry for a transient opening snapshot or a chunk fetch.
+// Only a stalled request needs a separate surface for close/retry.
+function SlowOpen({ children }: { children: ReactNode }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 1500);
+    return () => clearTimeout(timer);
+  }, []);
+  return slow ? children : null;
 }
 
 const pathBuilders: Array<(name: string) => string> = [
@@ -431,9 +433,13 @@ export function RoutedComponent() {
   }
   if (config.refreshing) {
     return (
-      <RevealWindow>
-        <RefreshingWindow />
-      </RevealWindow>
+      <SlowOpen key={config.window?.generation}>
+        <Window autoFit={false} title="Refreshing">
+          <Window.Content>
+            <LoadingScreen generation={config.window?.generation} />
+          </Window.Content>
+        </Window>
+      </SlowOpen>
     );
   }
 
@@ -464,45 +470,39 @@ export function RoutedComponent() {
 
   profileStartup('route_requested', name);
 
-  // The bundled job picker can search while pending. Other native views
-  // use a bundled frame until the first data and interface module arrive.
-  // Dedicated controls (e.g. the tooltip) manage their own visibility.
-  const prefs = name === 'PreferencesMenu';
-  const size = config.window?.size;
-  const geometry = config.window?.default_geometry;
-  const frame =
-    config.window?.native_shell && name !== 'LateChoices' ? (
+  // The bundled job picker already supports interaction before data arrives.
+  const pending =
+    config.opening && config.window?.native_shell && name !== 'LateChoices';
+  const frame = config.window?.native_shell ? (
+    <SlowOpen key={config.window.generation}>
       <Window
         hideStatus
         canClose={config.window.closable !== false}
         width={
-          prefs
-            ? config.early_shell
-              ? 1500
-              : 560
-            : size?.[0] || geometry?.width || 420
+          config.window.size?.[0] ||
+          config.window.default_geometry?.width ||
+          420
         }
         height={
-          prefs
-            ? config.early_shell
-              ? 900
-              : 520
-            : size?.[1] || geometry?.height || 320
+          config.window.size?.[1] ||
+          config.window.default_geometry?.height ||
+          320
         }
         autoFit={false}
         scrollbars={false}
       >
         <Window.Content>
           <LoadingScreen
-            generation={config.opening ? config.window?.generation : undefined}
+            generation={pending ? config.window.generation : undefined}
           />
         </Window.Content>
       </Window>
-    ) : null;
+    </SlowOpen>
+  ) : null;
   const content = (
     <InterfaceBoundary name={name}>
       <Suspense fallback={frame}>
-        {config.opening && frame ? frame : <RoutedInterface name={name} />}
+        {pending ? frame : <RoutedInterface name={name} />}
       </Suspense>
     </InterfaceBoundary>
   );
@@ -543,10 +543,20 @@ function EmbeddedRoute() {
   const name = config?.interface?.name;
   if (!name) return null;
   if (config.opening)
-    return <LoadingScreen generation={config.window?.generation} />;
+    return (
+      <SlowOpen key={config.window?.generation}>
+        <LoadingScreen generation={config.window?.generation} />
+      </SlowOpen>
+    );
   return (
     <InterfaceBoundary name={name}>
-      <Suspense fallback={<LoadingScreen />}>
+      <Suspense
+        fallback={
+          <SlowOpen>
+            <LoadingScreen />
+          </SlowOpen>
+        }
+      >
         <EmbeddedInterfaceContent name={name} />
       </Suspense>
     </InterfaceBoundary>

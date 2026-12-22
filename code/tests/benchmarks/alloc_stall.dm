@@ -20,7 +20,7 @@
 		probe(kind, n, stall_ms, 0)
 	drain_probe(param("drain", 0))
 
-/datum/benchmark/alloc_stall/proc/probe(kind, count, stall_ms, base)
+/datum/benchmark/alloc_stall/proc/probe(kind, count as num, stall_ms, base as num) as null
 	var/list/keep = new /list(count)
 	var/list/stalls = list()
 	var/worst = 0
@@ -131,7 +131,7 @@
 	keep.Cut()
 
 /// The real contract drain without a blast: `count` objects each take one damage report in one batch, which drains as a job.
-/datum/benchmark/alloc_stall/proc/drain_probe(count)
+/datum/benchmark/alloc_stall/proc/drain_probe(count as num) as null
 	if(count <= 0)
 		return
 	var/turf/T = locate(world.maxx / 2, world.maxy / 2, 1)

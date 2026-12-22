@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(security_level, 0)
+GLOBAL_VAR_INIT(security_level, 0) //: num|null
 //0 = code green
 //1 = code yellow
 //2 = code violet
@@ -11,7 +11,7 @@ GLOBAL_VAR_INIT(security_level, 0)
 GLOBAL_DATUM_INIT(security_announcement_up, /datum/announcement/priority/security, new(do_log = 0, do_newscast = 1, new_sound = sound('sound/effects/alert_levels/alert_raise.ogg')))
 GLOBAL_DATUM_INIT(security_announcement_down, /datum/announcement/priority/security, new(do_log = 0, do_newscast = 1))
 
-/proc/set_security_level(level)
+/proc/set_security_level(level as num|text) as null
 	switch(level)
 		if("green")
 			level = SEC_LEVEL_GREEN
@@ -82,7 +82,7 @@ GLOBAL_DATUM_INIT(security_announcement_down, /datum/announcement/priority/secur
 
 		admin_chat_message(message = "Security level is now: [uppertext(get_security_level())]", color = "#CC2222")
 
-/proc/get_security_level()
+/proc/get_security_level() as text
 	switch(GLOB.security_level)
 		if(SEC_LEVEL_GREEN)
 			return "green"
@@ -99,7 +99,7 @@ GLOBAL_DATUM_INIT(security_announcement_down, /datum/announcement/priority/secur
 		if(SEC_LEVEL_DELTA)
 			return "delta"
 
-/proc/seclevel2num(seclevel)
+/proc/seclevel2num(seclevel as text) as num
 	switch( lowertext(seclevel) )
 		if("green")
 			return SEC_LEVEL_GREEN

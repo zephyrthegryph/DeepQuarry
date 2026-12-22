@@ -579,7 +579,7 @@ fn prepare_source_abi_admitted(
     dm_profile::request_mark("abi.batch_replay_declined");
     let batch_capture = batch_inputs
         .as_ref()
-        .map(|_| abi_artifacts::batch::Capture::default());
+        .map(|_| abi_artifacts::batch::Capture::new(frontend.bodies.len()));
     let semantic_host = abi_artifacts::admission::SemanticHost(evaluator.resolver);
     // Semantic receipts are certified by the session's current answers when it has a database.
     let answer = |query: &dm_ir::ResolveQuery| -> dm_ir::ResolvedMeaning {
@@ -608,7 +608,11 @@ fn prepare_source_abi_admitted(
             }),
         )
     });
-    let artifact_keys = std::sync::Mutex::new(Vec::new());
+    // Each admitted or recomputed body publishes one key at most. Leave
+    // failed or uncacheable rows empty until the ordered prune pass.
+    let artifact_keys: Vec<_> = (0..if artifacts.is_some() { frontend.bodies.len() } else { 0 })
+        .map(|_| std::sync::OnceLock::new())
+        .collect();
     let owned_index;
     let index = match issued_units {
         Some(index) => index,
@@ -673,7 +677,6 @@ fn prepare_source_abi_admitted(
     // satisfy their current predecessor edges and never re-enter worker dispatch.
     if !ready.is_empty() {
         while !ready.is_empty() {
-            let encounter = ready.clone();
             let inherited = DriverInheritedFacts {
                 frontend,
                 engine,
@@ -691,11 +694,13 @@ fn prepare_source_abi_admitted(
             };
             // Indexed collection preserves ready encounter order. install returns
             // only after the wave and all sibling jobs finish, including unwinding.
-            let mut wave = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let wave = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 executor.install(|| {
                     ready
-                        .par_chunks(ready.len().div_ceil(executor.workers()).max(1))
-                        .flat_map_iter(|chunk| {
+                        // ABI work varies with the signature and its observations. Keep
+                        // spare batches for work stealing, but avoid tiny dispatches.
+                        .par_chunks(ready.len().div_ceil(executor.workers() * 16).max(32))
+                        .map(|chunk| {
                             let _profile = dm_profile::stage("cold.abi_preparation");
                             chunk
                                 .iter()
@@ -703,7 +708,7 @@ fn prepare_source_abi_admitted(
                                     let body = &frontend.bodies[*ordinal];
                                     if let (Some(row), Some(store)) = (provisional.get(ordinal), artifacts) {
                                         if row.parents.iter().flatten().all(|parent| !changed_layouts.contains(parent)) {
-                                            return (*ordinal, Ok(row.accept(store, &artifact_keys, batch_capture.as_ref())), true);
+                                            return (*ordinal, Ok(row.accept(store, &artifact_keys, batch_capture.as_ref(), *ordinal)), true);
                                         }
                                     }
                                     let result = (|| {
@@ -766,6 +771,7 @@ fn prepare_source_abi_admitted(
                                                 resource_search_context,
                                                 shared_admission.as_ref(),
                                                 batch_capture.as_ref(),
+                                                *ordinal,
                                             ),
                                             None => policy.prepare_view(metadata, parsed, &context),
                                         }
@@ -778,14 +784,10 @@ fn prepare_source_abi_admitted(
                 })
             }))
             .map_err(|_| AbiError::invariant("ABI preparation worker panicked"))?;
-            let positions: HashMap<_, _> = encounter
-                .iter()
-                .enumerate()
-                .map(|(position, ordinal)| (*ordinal, position))
-                .collect();
-            wave.sort_by_key(|(ordinal, _, _)| positions[ordinal]);
+            // Both maps are indexed. Flatten in encounter order without cloning
+            // the queue, allocating an ordinal map, or sorting prepared units.
             ready.clear();
-            for (ordinal, result, reused) in wave {
+            for (ordinal, result, reused) in wave.into_iter().flatten() {
                 remaining[ordinal] = false;
                 let member = frontend.bodies[ordinal].member;
                 if reused {

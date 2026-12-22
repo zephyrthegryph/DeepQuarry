@@ -14,7 +14,7 @@
 CAPABILITIES(/obj/fixture_stamp_plain)
 	op("stamp_poke", item(/obj/item), label("Poke"), then(PROC_REF(poke)))
 
-/obj/fixture_stamp_plain/proc/poke(datum/act/op/act)
+/obj/fixture_stamp_plain/proc/poke(datum/act/op/act) as num
 	return OP_PASS
 
 /// It overrides draw() (so its type may derive a look, TYPE_DERIVES_LOOK) and draws nothing: only a first refresh can tell its default look is empty.
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/fixture_stamp_plain)
 /datum/refresh_plain_datum
 	var/count = 0
 
-/datum/refresh_plain_datum/proc/bump()
+/datum/refresh_plain_datum/proc/bump() as null
 	count++
 	state_changed(src, CHANGE_EXPLICIT, nameof(count))
 
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/fixture_stamp_plain)
 /datum/refresh_plain_datum/side
 	var/sides = 0
 
-/datum/refresh_plain_datum/side/on_state_changed(bits)
+/datum/refresh_plain_datum/side/on_state_changed(bits as num)
 	sides++
 
 /datum/unit_test/datum_refresh_skips_types_that_derive_nothing
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/fixture_setup_marks_probe)
 	. = ..()
 	look.state("shade-[shade]")
 
-/obj/fixture_setup_marks_probe/proc/probe_setup()
+/obj/fixture_setup_marks_probe/proc/probe_setup() as null
 	set_shade(2)
 
 /// What an atom's setup() writes is its construction (the first draw queued at creation covers it): the creation mark survives, so the type is

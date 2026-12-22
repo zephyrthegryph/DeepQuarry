@@ -9,7 +9,7 @@
 	var/field_cooldown = 1 MINUTE as num
 	COOLDOWN_DECLARE(field_cooldown_until)
 
-/obj/item/matter_decompiler/swarm/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity, params)
+/obj/item/matter_decompiler/swarm/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity as num, params as text)
 
 	if(!proximity) return //Not adjacent.
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/disintegrate)
 	configure(light_glow(range = 4, power = 5, color = "#00B4D9"))
 	extend(/datum/act/hit/emp, instead(then(PROC_REF(emp_disperse))))
 
-/obj/effect/temporary_effect/pulse/disintegrate/proc/emp_disperse(datum/act/A)
+/obj/effect/temporary_effect/pulse/disintegrate/proc/emp_disperse(datum/act/A) as num
 	visible_message(span_warning("\The [src] flickers, before dispersing energetically."))
 	spent(src)
 	return TRUE
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/disintegrate)
 		spent(src)
 
 // a pulse ending inside a wall blows it open.
-/obj/effect/temporary_effect/pulse/disintegrate/on_destroy(force)
+/obj/effect/temporary_effect/pulse/disintegrate/on_destroy(force as num)
 	if(istype(get_turf(src), /turf/simulated/wall))
 		explosion(get_turf(src), -1, 1, 2, 5, adminlog = 1)
 	..()
@@ -134,5 +134,5 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/disintegrate)
 CAPABILITIES(/obj/item/gun/energy/xray/swarm)
 	after_init(0, then(PROC_REF(swarm_xray_flip)))
 
-/obj/item/gun/energy/xray/swarm/proc/swarm_xray_flip(datum/act/timer/A)
+/obj/item/gun/energy/xray/swarm/proc/swarm_xray_flip(datum/act/timer/A) as null
 	adjust_scale(-1, 1)

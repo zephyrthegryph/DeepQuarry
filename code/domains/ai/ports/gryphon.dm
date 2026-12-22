@@ -73,8 +73,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	return istype(owner, /mob/living/simple_mob/vore/gryphon)
 
 /datum/ai_behavior/gryphon_stalk/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/vore/gryphon/G = brain.get_owner()
-	if(!istype(G) || G.client)
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/gryphon))
+		return null
+	var/mob/living/simple_mob/vore/gryphon/G = controlled_mob
+	if(G.client)
 		return null
 	if(!brain.perceives())
 		return null
@@ -130,14 +133,14 @@ TYPE_TABLE(/mob/living/simple_mob/vore/gryphon, get_ai_behaviors, list( \
 	return BEHAVIOR_DONE
 
 /// Reset the stalking ramp.
-/proc/gryphon_reset_ramp(mob/living/simple_mob/vore/gryphon/G)
+/proc/gryphon_reset_ramp(mob/living/simple_mob/vore/gryphon/G) as null
 	if(!istype(G))
 		return
 	G.eat_attempts = 0
 	rel_clear(G, nameof(G.maybe_eating))
 
 /// True if `victim` is the only attackable target the gryphon can see.
-/proc/gryphon_alone_with(datum/ai_brain/brain, mob/living/simple_mob/vore/gryphon/G, mob/living/victim)
+/proc/gryphon_alone_with(datum/ai_brain/brain, mob/living/simple_mob/vore/gryphon/G, mob/living/victim) as num
 	if(!brain.perceives())
 		return TRUE
 	for(var/mob/living/M as anything in brain.known_hostiles())

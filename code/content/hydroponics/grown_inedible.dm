@@ -5,7 +5,7 @@
 /obj/item/grown // Grown weapons
 	name = "grown_weapon"
 	icon = 'icons/obj/weapons.dmi'
-	var/plantname
+	var/plantname //: text|null
 	var/potency = 1 as num //: num
 
 
@@ -15,9 +15,9 @@ CAPABILITIES(/obj/item/grown)
 	param(nameof(planttype_at_make), pos = 1)
 
 /// The plant an inedible harvest is made from (its constructor param).
-/obj/item/grown/var/planttype_at_make
+/obj/item/grown/var/planttype_at_make //: text|null
 
-/obj/item/grown/proc/item_grown_setup()
+/obj/item/grown/proc/item_grown_setup() as null
 	//Handle some post-spawn var stuff.
 	if(planttype_at_make)
 		plantname = planttype_at_make
@@ -25,17 +25,17 @@ CAPABILITIES(/obj/item/grown)
 		if(!S || !S.chems)
 			return
 
-		potency = S.get_trait(TRAIT_POTENCY)
+		potency = num_or_null(S.get_trait(TRAIT_POTENCY))
 
 /// The plant's chemicals at its potency (reagents(contents_from =)), or null for a harvest made from no plant.
-/obj/item/grown/proc/seed_contents()
+/obj/item/grown/proc/seed_contents() as /list /*returns: list(text = num)*/
 	var/datum/seed/S = planttype_at_make ? SSplants.seeds[planttype_at_make] : null
 	if(!S || !S.chems)
 		return
 	var/plant_potency = S.get_trait(TRAIT_POTENCY)
 	. = list()
 	for(var/rid in S.chems)
-		var/list/reagent_data = S.chems[rid]
+		var/list/reagent_data /*: list(num) */ = S.chems[rid]
 		var/rtotal = reagent_data[1]
 		if(reagent_data.len > 1 && plant_potency > 0)
 			rtotal += round(plant_potency/reagent_data[2])
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/corncob)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/corncob/proc/interaction_item(datum/act/op/A)
+/obj/item/corncob/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/surgical/circular_saw) || istype(W, /obj/item/material/knife/machete/hatchet) || istype(W, /obj/item/material/knife))

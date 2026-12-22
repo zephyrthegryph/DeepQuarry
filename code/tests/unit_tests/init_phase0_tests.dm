@@ -4,14 +4,14 @@
 
 /obj/item/fixture_preset_probe
 	name = "preset probe"
-	var/preset_base = 0
+	var/preset_base = 0 as num
 	var/preset_double = 0
-	var/preset_label = null
+	var/preset_label = null //: text|null
 	var/preset_gated = 0
-	var/preset_gate = FALSE
+	var/preset_gate = FALSE as num
 	/// What Initialize() saw: a preset is in place before the type's init code runs.
-	var/double_at_init = null
-	var/label_at_init = null
+	var/double_at_init = null //: num|null
+	var/label_at_init = null //: text|null
 
 CAPABILITIES(/obj/item/fixture_preset_probe)
 	param(nameof(preset_base), num(0, 100))
@@ -21,16 +21,16 @@ CAPABILITIES(/obj/item/fixture_preset_probe)
 	preset(nameof(preset_double), PROC_REF(double_of_base), default = 0)
 	preset(nameof(preset_gated), PROC_REF(gated_value), when = nameof(preset_gate), default = 0)
 
-/obj/item/fixture_preset_probe/proc/double_of_base(target)
+/obj/item/fixture_preset_probe/proc/double_of_base(target) as num
 	return preset_base * 2
 
-/obj/item/fixture_preset_probe/proc/label_from_double(target)
+/obj/item/fixture_preset_probe/proc/label_from_double(target) as text
 	return "double-[preset_double]"
 
-/obj/item/fixture_preset_probe/proc/gated_value(target)
+/obj/item/fixture_preset_probe/proc/gated_value(target) as num
 	return 7
 
-/obj/item/fixture_preset_probe/Initialize(mapload)
+/obj/item/fixture_preset_probe/Initialize(mapload as num)
 	. = ..()
 	double_at_init = preset_double
 	label_at_init = preset_label
@@ -61,39 +61,39 @@ CAPABILITIES(/obj/item/fixture_preset_probe)
 
 /obj/item/fixture_early_param_base
 	name = "early param base"
-	var/early_value = 0
+	var/early_value = 0 as num
 	/// What the chain's code before the parent call saw (the reason a param goes early).
-	var/applied = 0
-	var/seen_before_chain = null
-	var/seen_by_root_form = null
+	var/applied = 0 as num
+	var/seen_before_chain = null //: num|null
+	var/seen_by_root_form = null //: num|null
 
-/obj/item/fixture_early_param_base/proc/apply_early(value)
+/obj/item/fixture_early_param_base/proc/apply_early(value) as null
 	applied = value + 1
 
 CAPABILITIES(/obj/item/fixture_early_param_base)
 	param(nameof(early_value), num(0, 100), default = 3, apply = PROC_REF(apply_early), early = TRUE)
 	preset(nameof(seen_by_root_form), PROC_REF(read_applied))
 
-/obj/item/fixture_early_param_base/proc/read_applied(target)
+/obj/item/fixture_early_param_base/proc/read_applied(target) as num
 	return applied
 
-/obj/item/fixture_early_param_base/Initialize(mapload)
+/obj/item/fixture_early_param_base/Initialize(mapload as num)
 	seen_before_chain = applied
 	. = ..()
 
 /obj/item/fixture_late_param_probe
 	name = "late param probe"
-	var/late_value = 0
+	var/late_value = 0 as num
 	var/applied_late = 0
-	var/seen_before_chain = null
+	var/seen_before_chain = null //: num|null
 
-/obj/item/fixture_late_param_probe/proc/apply_late(value)
+/obj/item/fixture_late_param_probe/proc/apply_late(value) as null
 	applied_late = value + 1
 
 CAPABILITIES(/obj/item/fixture_late_param_probe)
 	param(nameof(late_value), num(0, 100), apply = PROC_REF(apply_late))
 
-/obj/item/fixture_late_param_probe/Initialize(mapload)
+/obj/item/fixture_late_param_probe/Initialize(mapload as num)
 	seen_before_chain = applied_late
 	. = ..()
 
@@ -122,16 +122,16 @@ GLOBAL_LIST_EMPTY(instead_log)
 
 /obj/item/fixture_instead_probe
 	name = "instead probe"
-	var/instead_allows = TRUE
+	var/instead_allows = TRUE as num
 
 CAPABILITIES(/obj/item/fixture_instead_probe)
 	param(nameof(instead_allows))
 	keeps_if(PROC_REF(instead_probe_allows), instead = PROC_REF(left_behind))
 
-/obj/item/fixture_instead_probe/proc/instead_probe_allows()
+/obj/item/fixture_instead_probe/proc/instead_probe_allows() as num
 	return instead_allows
 
-/obj/item/fixture_instead_probe/proc/left_behind()
+/obj/item/fixture_instead_probe/proc/left_behind() as null
 	GLOB.instead_log += "[type]@[loc]"
 
 /datum/unit_test/keeps_if_instead

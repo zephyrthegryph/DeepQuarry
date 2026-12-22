@@ -1,5 +1,5 @@
 /// Old attackby. FALSE falls to the drinks handling, as the old ..() did.
-/obj/item/reagent_containers/food/drinks/glass2/proc/glass2_item(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/glass2/proc/glass2_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(length(extras) >= 2) return OP_DECLINE // max 2 extras, one on each side of the drink
@@ -29,7 +29,7 @@
 	return OP_PASS
 
 /// Requirement: something on the glass to remove (only asked while the glass is in the other hand; otherwise the effect falls through).
-/obj/item/reagent_containers/food/drinks/glass2/proc/can_remove_extra(mob/user, atom/target, obj/item/held)
+/obj/item/reagent_containers/food/drinks/glass2/proc/can_remove_extra(mob/user, atom/target, obj/item/held) as num|text
 	if(src != user.get_inactive_hand())
 		return TRUE
 	if(!length(extras))
@@ -37,12 +37,12 @@
 	return TRUE
 
 /// The removal question is asked only of the holder of the glass in the other hand while something is on it.
-/obj/item/reagent_containers/food/drinks/glass2/proc/asks_extra_removal(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/glass2/proc/asks_extra_removal(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return src == user.get_inactive_hand() && length(extras)
 
 /// Old attack_hand.
-/obj/item/reagent_containers/food/drinks/glass2/proc/interaction_hand(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/glass2/proc/interaction_hand(datum/act/op/A) as num
 	var/refusal = can_remove_extra(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -69,7 +69,7 @@
 	desc = "This goes on a glass."
 	var/glass_addition as text|null
 	var/glass_desc as text|null
-	var/glass_color
+	var/glass_color //: text|null
 	w_class = ITEMSIZE_TINY
 	icon = DRINK_ICON_FILE
 
@@ -96,7 +96,7 @@ MSG_DEF(straw/sipping, span_info("You start sipping on %T% with %I%."), span_inf
 MSG_DEF_SELF(straw/too_little, span_warning("There's not enough of %T% left to sip on!"))
 
 /// The reagent a sip of this person gives, or null when they are not something to sip on.
-/obj/item/glass_extra/straw/proc/sip_reagent_of(mob/living/carbon/human/H)
+/obj/item/glass_extra/straw/proc/sip_reagent_of(mob/living/carbon/human/H) as text
 	if(!ishuman(H))
 		return null
 	// Clicked protean blob
@@ -111,15 +111,15 @@ MSG_DEF_SELF(straw/too_little, span_warning("There's not enough of %T% left to s
 	return null
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/glass_extra/straw/proc/sip_reagent_known(datum/act/op/A)
+/obj/item/glass_extra/straw/proc/sip_reagent_known(datum/act/op/A) /*returns: path*/
 	return (read_once(!isnull(sip_reagent_of(A.target)))) ? null : MSG(req_failed)
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/glass_extra/straw/proc/sip_victim_whole(datum/act/op/A)
+/obj/item/glass_extra/straw/proc/sip_victim_whole(datum/act/op/A) /*returns: path*/
 	var/mob/living/victim = A.target
 	return (!victim.is_critical()) ? null : MSG(req_failed)
 
-/obj/item/glass_extra/straw/proc/sipp_done(datum/act/op/A)
+/obj/item/glass_extra/straw/proc/sipp_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/victim = A.target
 	var/mob/user = A.actor
 	var/reagent_type = sip_reagent_of(victim) || REAGENT_ID_NUTRIMENT

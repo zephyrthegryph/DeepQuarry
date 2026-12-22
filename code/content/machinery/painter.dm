@@ -7,7 +7,7 @@
 	anchored = TRUE
 	var/atom/movable/inserted
 	var/activecolor = "#FFFFFF" as text
-	var/list/color_matrix_last
+	var/list/color_matrix_last //: list(num)
 	var/active_mode = COLORMATE_HSV as num
 
 	var/build_hue = 0 as num
@@ -23,7 +23,7 @@
 	/// Temporary messages
 	var/temp as text|null
 
-	var/static/list/allowed_types = list(
+	var/static/list/allowed_types = list( //: list(path)
 		/obj/item/clothing,
 		/obj/item/storage/backpack,
 		/obj/item/storage/belt,
@@ -31,7 +31,7 @@
 		/obj/item/stack/material
 	)
 
-/obj/machinery/gear_painter/proc/seed_colour_matrix()
+/obj/machinery/gear_painter/proc/seed_colour_matrix() as null
 	set_color_matrix_last(list(
 		1, 0, 0,
 		0, 1, 0,
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	op("gear_painter_insert", inputs(item(/obj/item/clothing), item(/obj/item/storage/backpack), item(/obj/item/storage/belt), item(/obj/item/toy), item(/obj/item/stack/material)), priority(OP_PRIORITY_DEFAULT - 1), label("Insert"), when(req_operable()), needs(req_empty(nameof(inserted), because = MSG(gear_painter/loaded))), then(PROC_REF(interaction_insert)))
 	op("gear_painter_alt_drop", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove item"), passes(), then(PROC_REF(interaction_alt_drop)))
 
-/obj/machinery/gear_painter/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/gear_painter/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I,/obj/item/stack/material/cyborg)) //Needs an exception for borg materials to avoid glitches.
@@ -94,13 +94,13 @@ CAPABILITIES(/obj/machinery/gear_painter)
  * default don't interact).
  */
 
-/obj/machinery/gear_painter/proc/interaction_alt_drop(datum/act/op/A)
+/obj/machinery/gear_painter/proc/interaction_alt_drop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	drop_item(user)
 	return OP_DECLINE
 
-/obj/machinery/gear_painter/proc/drop_item(mob/user, quiet = FALSE)
-	if(!oview(1,src))
+/obj/machinery/gear_painter/proc/drop_item(mob/user, quiet = FALSE as num) as null
+	if(!exterior_oview(1,src))
 		return
 	if(!inserted)
 		return
@@ -149,25 +149,25 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	.["buildsat"] = build_sat
 	.["buildval"] = build_val
 
-/obj/machinery/gear_painter/proc/colour_item_present(datum/act/op/A)
+/obj/machinery/gear_painter/proc/colour_item_present(datum/act/op/A) as num
 	return !!read_once(inserted)
 
-/obj/machinery/gear_painter/proc/colour_default(datum/act/op/A)
+/obj/machinery/gear_painter/proc/colour_default(datum/act/op/A) as text
 	return read_once(activecolor)
 
-/obj/machinery/gear_painter/proc/ui_act_switch_modes(datum/act/op/A, mode)
+/obj/machinery/gear_painter/proc/ui_act_switch_modes(datum/act/op/A, mode as num) as num
 	if(!(inserted))
 		return
 	set_active_mode(mode)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_choose_color(datum/act/op/A)
+/obj/machinery/gear_painter/proc/ui_act_choose_color(datum/act/op/A) as num
 	if(A.answer?.value)
-		set_activecolor(A.answer.value)
+		set_activecolor(text_or_null(A.answer.value))
 		SStgui.update_uis(src)
 	return OP_OK
 
-/obj/machinery/gear_painter/proc/ui_act_paint(datum/act/op/A)
+/obj/machinery/gear_painter/proc/ui_act_paint(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(inserted))
 		return
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	set_temp("Painted Successfully!")
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_drop(datum/act/op/A)
+/obj/machinery/gear_painter/proc/ui_act_drop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(inserted))
 		return
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	drop_item(user, quiet = TRUE)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_clear(datum/act/op/A)
+/obj/machinery/gear_painter/proc/ui_act_clear(datum/act/op/A) as num
 	if(!(inserted))
 		return
 	inserted.remove_atom_colour(FIXED_COLOUR_PRIORITY)
@@ -192,17 +192,17 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	set_temp("Cleared Successfully!")
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_set_matrix_color(datum/act/op/A, raw_color, value)
+/obj/machinery/gear_painter/proc/ui_act_set_matrix_color(datum/act/op/A, raw_color, value as num) as num
 	if(!(inserted))
 		return
 	set_color_matrix_last_at(raw_color, value)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_set_matrix_string(datum/act/op/A, value)
+/obj/machinery/gear_painter/proc/ui_act_set_matrix_string(datum/act/op/A, value as text) as num
 	if(!(inserted))
 		return
 	if(value)
-		var/list/colours = splittext(value, ",")
+		var/list/colours /*: list(text) */ = splittext(value, ",")
 		if(colours.len > 12)
 			colours.Cut(13)
 		for(var/i = 1, i <= colours.len, i++)
@@ -211,25 +211,25 @@ CAPABILITIES(/obj/machinery/gear_painter)
 				set_color_matrix_last_at(i, clamp(number, -10, 10))
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_set_hue(datum/act/op/A, buildhue)
+/obj/machinery/gear_painter/proc/ui_act_set_hue(datum/act/op/A, buildhue as num) as num
 	if(!(inserted))
 		return
 	set_build_hue(buildhue)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_set_sat(datum/act/op/A, buildsat)
+/obj/machinery/gear_painter/proc/ui_act_set_sat(datum/act/op/A, buildsat as num) as num
 	if(!(inserted))
 		return
 	set_build_sat(buildsat)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/ui_act_set_val(datum/act/op/A, buildval)
+/obj/machinery/gear_painter/proc/ui_act_set_val(datum/act/op/A, buildval as num) as num
 	if(!(inserted))
 		return
 	set_build_val(buildval)
 	return TRUE
 
-/obj/machinery/gear_painter/proc/do_paint(mob/user)
+/obj/machinery/gear_painter/proc/do_paint(mob/user) as num
 	var/color_to_use
 	switch(active_mode)
 		if(COLORMATE_TINT)
@@ -250,8 +250,9 @@ CAPABILITIES(/obj/machinery/gear_painter)
 				text2num(color_matrix_last[12]),
 			)
 		if(COLORMATE_HSV)
-			color_to_use = color_matrix_hsv(build_hue, build_sat, build_val)
-			set_color_matrix_last(color_to_use)
+			var/list/hsv_matrix /*: list(num) */ = color_matrix_hsv(build_hue, build_sat, build_val)
+			color_to_use = hsv_matrix
+			set_color_matrix_last(hsv_matrix)
 	if(!color_to_use || !check_valid_color(color_to_use, user))
 		set_temp("Invalid color!")
 		return FALSE
@@ -260,9 +261,9 @@ CAPABILITIES(/obj/machinery/gear_painter)
 	return TRUE
 
 /// Produces the preview image of the item, used in the UI, the way the color is not stacking is a sin.
-/obj/machinery/gear_painter/proc/build_preview(mob/user)
+/obj/machinery/gear_painter/proc/build_preview(mob/user) as /icon
 	if(inserted) //sanity
-		var/list/cm
+		var/list/cm /*: list(num) */
 		switch(active_mode)
 			if(COLORMATE_MATRIX, COLORMATE_MATRIX_AUTO)
 				cm = rgb_construct_color_matrix(
@@ -301,9 +302,9 @@ CAPABILITIES(/obj/machinery/gear_painter)
 
 		. = preview
 
-/obj/machinery/gear_painter/proc/check_valid_color(list/cm, mob/user)
+/obj/machinery/gear_painter/proc/check_valid_color(list/cm, mob/user) as num
 	if(!islist(cm))		// normal
-		var/list/HSV = ReadHSV(RGBtoHSV(cm))
+		var/list/HSV /*: list(num) */ = ReadHSV(RGBtoHSV(cm))
 		if(HSV[3] < minimum_normal_lightness)
 			set_temp("[cm] is too dark (Minimum lightness: [minimum_normal_lightness])")
 			return FALSE
@@ -327,8 +328,8 @@ MSG_DEF_SELF(gear_painter/loaded, "the machine is already loaded")
 
 /// The inserted item's picture landed: the open window shows it.
 /// The flat picture of `A` as it looks now (its trial colour on), from the shared portrait cache: null until it lands (item_sprite_landed).
-/obj/machinery/gear_painter/proc/flat_picture(atom/A)
+/obj/machinery/gear_painter/proc/flat_picture(atom/A) as /icon
 	return portrait_request(A, SOUTH, src, PROC_REF(item_sprite_landed))?.picture
 
-/obj/machinery/gear_painter/proc/item_sprite_landed(datum/portrait/P)
+/obj/machinery/gear_painter/proc/item_sprite_landed(datum/portrait/P) as null
 	SStgui.update_uis(src)

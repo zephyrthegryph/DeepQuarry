@@ -6,7 +6,7 @@
 
 /datum/gear/suit/pcarrier/New()
 	..()
-	var/list/pcarriers = list(
+	var/list/pcarriers /*: list(text = path) */ = list(
 	"Black Plate Carrier" = /obj/item/clothing/suit/armor/pcarrier,
 	"Navy Plate Carrier" = /obj/item/clothing/suit/armor/pcarrier/navy,
 	"Blue Plate Carrier" = /obj/item/clothing/suit/armor/pcarrier/blue,

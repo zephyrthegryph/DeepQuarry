@@ -13,8 +13,8 @@
 	1 if the keyword is in an expression (e.g. the new keyword in many languages), 0 otherwise (such as the if and else keywords).
 */
 /datum/n_Keyword
-	var/inline
-/datum/n_Keyword/New(inline=FALSE)
+	var/inline //: num|null
+/datum/n_Keyword/New(inline=FALSE as num)
 	src.inline=inline
 	return ..()
 
@@ -26,7 +26,7 @@
 	parser - The parser that created this object. You can use the parameter to manipulate the parser in order to add statements and blocks
 	to its AST.
 */
-/datum/n_Keyword/proc/Parse(datum/n_Parser/parser)
+/datum/n_Keyword/proc/Parse(datum/n_Parser/parser) as num
 
 /*
 	Class: nS_Keyword
@@ -38,7 +38,7 @@
 	<n_Keyword.Parse()> proc.
 */
 //
-/datum/n_Keyword/nS_Keyword/New(inline=0)
+/datum/n_Keyword/nS_Keyword/New(inline=0 as num)
 	if(inline)
 		spent(src)
 
@@ -67,7 +67,7 @@
 
 /datum/n_Keyword/nS_Keyword/kwElse/Parse(datum/n_Parser/nS_Parser/parser)
 	.=KW_PASS
-	var/list/L=parser.curBlock().statements
+	var/list/L /*: list(/datum/node/statement) */=parser.curBlock().statements
 	var/datum/node/statement/IfStatement/stmt
 	if(L&&L.len) stmt=L[L.len] //Get the last statement in the current block
 	if(!stmt || !istype(stmt) || stmt.else_block) //Ensure that it is an if statement
@@ -117,7 +117,7 @@
 	if(!parser.options().IsValidID(parser.curToken().value))
 		rel_add(parser, nameof(parser.errors), new/datum/scriptError/InvalidID(parser.curToken()))
 		return KW_FAIL
-	def.func_name=parser.curToken().value
+	def.func_name=text_or_null(parser.curToken().value)
 	parser.NextToken()
 	if(!parser.CheckToken("(", /datum/token/symbol))
 		return KW_FAIL
@@ -133,7 +133,7 @@
 					return KW_ERR
 
 		else if(istype(parser.curToken(), /datum/token/word))
-			def.parameters+=parser.curToken().value
+			def.parameters.Add(parser.curToken().value)
 			parser.NextToken()
 		else
 			rel_add(parser, nameof(parser.errors), new/datum/scriptError/InvalidID(parser.curToken()))

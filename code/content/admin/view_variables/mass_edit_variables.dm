@@ -1,10 +1,10 @@
 /// View Variables editing one variable of every instance of the subject's type. `include_subtypes` is the answer of the subtype question.
 /datum/ask_sequence/admin/vv_mass
-	var/var_name
+	var/var_name //: text|null
 	var/include_subtypes = FALSE as num
-	var/variable
-	var/sure
-	var/gliding
+	var/variable //: text|null
+	var/sure //: num|text|null
+	var/gliding //: num|null
 
 /datum/ask_sequence/admin/vv_mass/initial_steps()
 	return list(
@@ -19,10 +19,10 @@
 		ask_call(TYPE_PROC_REF(/client, mass_ask_unique)),
 		ask_call(TYPE_PROC_REF(/client, mass_ask_many)))
 
-/client/proc/cmd_mass_modify_object_variables(datum/target, var_name)
+/client/proc/cmd_mass_modify_object_variables(datum/target, var_name as text) as null
 	ask_admin(/datum/ask_sequence/admin/vv_mass, target, null, PROC_REF(mass_apply), list("var_name" = var_name))
 
-/client/proc/mass_gate(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_gate(datum/ask_sequence/admin/vv_mass/asked) as text
 	if(asked.sure != "Yes")
 		return ASK_STOP
 	if(!admin_require(src, R_VAREDIT, "cmd_mass_modify_object_variables", TRUE))
@@ -30,13 +30,13 @@
 	return null
 
 /// Whether the edit reaches the subtypes too (asked when the type has any).
-/client/proc/mass_ask_subtypes(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_subtypes(datum/ask_sequence/admin/vv_mass/asked) as text
 	var/datum/target = asked.subject()
 	if(target?.type)
 		return asked.ask_child(/datum/ask_sequence/picker/subtype_pick, "include_subtypes", list("target_type" = target.type))
 	return null
 
-/client/proc/mass_ask_var(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_var(datum/ask_sequence/admin/vv_mass/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	if(!admin_require(src, R_VAREDIT, "massmodify_variables", TRUE))
 		return ASK_STOP
 	var/datum/target = asked.subject()
@@ -57,7 +57,7 @@
 
 	return question_step("variable", /datum/prompt/choice, question = "Which var?", title = "Var", choices = names)
 
-/client/proc/mass_check_var(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_check_var(datum/ask_sequence/admin/vv_mass/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/datum/target = asked.subject()
 	var/variable = asked.variable
 	if(!variable || !target.can_vv_get(variable))
@@ -78,12 +78,12 @@
 		return question_step("gliding", /datum/prompt/choice, question = "Editing this var may irreparably break tile gliding for the rest of the round. THIS CAN'T BE UNDONE", title = "DANGER", choices = list("ABORT ", "Continue", " ABORT"), buttons = TRUE)
 	return null
 
-/client/proc/mass_check_gliding(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_check_gliding(datum/ask_sequence/admin/vv_mass/asked) as text
 	if((asked.variable in GLOB.VVpixelmovement) && asked.gliding != "Continue")
 		return ASK_STOP
 	return null
 
-/client/proc/mass_ask_value(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_value(datum/ask_sequence/admin/vv_mass/asked) as text
 	var/datum/target = asked.subject()
 	var/variable = asked.variable
 	var/var_value = vv_var_value(target, variable)
@@ -105,7 +105,7 @@
 	return asked.ask_child(/datum/ask_sequence/picker/vv_pick, "picked", list("default_class" = default))
 
 /// The kind of the new value, as the edit below treats it (null: nothing to apply).
-/client/proc/mass_class(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_class(datum/ask_sequence/admin/vv_mass/asked) as text
 	var/list/value = asked.get("picked")
 	var/class = value["class"]
 	var/new_value = value["value"]
@@ -119,7 +119,7 @@
 		class = VV_NEW_TYPE
 	return class
 
-/client/proc/mass_ask_parse(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_parse(datum/ask_sequence/admin/vv_mass/asked) as text
 	var/class = mass_class(asked)
 	if(!class)
 		return ASK_STOP
@@ -128,18 +128,18 @@
 		return asked.ask_child(/datum/ask_sequence/picker/parse_vars, "parsed", list("source_w" = rerun_wrap(asked.subject()), "source_text" = value["value"]))
 	return null
 
-/client/proc/mass_ask_unique(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_unique(datum/ask_sequence/admin/vv_mass/asked) as /list /*returns: list(text = json|path|/datum)*/
 	if(mass_class(asked) == VV_TEXT && length(asked.get("parsed")))
 		return question_step("unique", /datum/prompt/choice, question = "Process vars unique to each instance, or same for all?", title = "Variable Association", choices = list("Unique", "Same"), buttons = TRUE)
 	return null
 
-/client/proc/mass_ask_many(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_ask_many(datum/ask_sequence/admin/vv_mass/asked) as /list /*returns: list(text = json|path|/datum)*/
 	if(mass_class(asked) == VV_NEW_TYPE)
 		var/list/value = asked.get("picked")
 		return question_step("many", /datum/prompt/choice, question = "Create only one [value["type"]] and assign each or a new one for each thing", title = "How Many", choices = list("One", "Many", "Cancel"), buttons = TRUE)
 	return null
 
-/client/proc/mass_apply(datum/ask_sequence/admin/vv_mass/asked)
+/client/proc/mass_apply(datum/ask_sequence/admin/vv_mass/asked) as null
 	var/datum/target = asked.subject()
 	if(!istype(target) || !admin_require(src, R_VAREDIT, "massmodify_variables", TRUE))
 		return
@@ -259,8 +259,8 @@
 	message_admins("[key_name_admin(src)] mass modified [original_name]'s [variable] to [vv_var_value(target, variable)] ([accepted] objects modified)")
 
 //not using global lists as vv is a debug function and debug functions should rely on as less things as possible.
-/proc/get_all_of_type(T, subtypes = TRUE)
-	var/list/typecache = list()
+/proc/get_all_of_type(T /*: path */, subtypes = TRUE as num) as /list /*returns: list(/atom|/atom/movable|/client|/datum|/mob|/obj|/obj/item|/obj/machinery|/obj/machinery/door|/turf)*/
+	var/list/typecache /*: list(path = num) */ = list()
 	typecache[T] = 1
 	if (subtypes)
 		typecache = typecacheof(typecache)

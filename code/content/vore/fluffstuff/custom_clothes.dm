@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/fedcoat)
 	op("fedcoat_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(fedcoat_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
-/obj/item/clothing/suit/storage/fluff/fedcoat/proc/fedcoat_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/fluff/fedcoat/proc/fedcoat_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return FALSE
@@ -850,7 +850,7 @@ CAPABILITIES(/obj/item/storage/belt/utility/fluff/vulpine)
 	configure(item_worn(worn_icon = 'icons/vore/custom_clothes_mob.dmi'))
 
 /// Its tool kit (setup()).
-/obj/item/storage/belt/utility/fluff/vulpine/proc/stock_tools()
+/obj/item/storage/belt/utility/fluff/vulpine/proc/stock_tools() as null
 	new /obj/item/tool/screwdriver(src)
 	new /obj/item/tool/wrench(src)
 	new /obj/item/weldingtool(src)
@@ -900,7 +900,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pompom)
 	op("pompom_light_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle light"), then(PROC_REF(pompom_light_self)))
 
 /// Old attack_self: light or dim the pom-pom.
-/obj/item/clothing/head/fluff/pompom/proc/pompom_light_self(datum/act/op/A)
+/obj/item/clothing/head/fluff/pompom/proc/pompom_light_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(lamp_lit)
@@ -1484,7 +1484,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/fluff/jacket)
 	op("jacket_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(jacket_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
-/obj/item/clothing/suit/storage/fluff/jacket/proc/jacket_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/fluff/jacket/proc/jacket_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return FALSE
@@ -1733,7 +1733,7 @@ CAPABILITIES(/obj/item/clothing/gloves/fluff/kilano)
 	icon = 'icons/vore/custom_clothes_item.dmi'
 	icon_state = "phi_ring"
 
-/obj/item/clothing/accessory/ring/seal/signet/fluff/phi/change_name(signet_name = "Unknown")
+/obj/item/clothing/accessory/ring/seal/signet/fluff/phi/change_name(signet_name = "Unknown" as text)
 	name = "[signet_name]'s Bone Signet Ring"
 	desc = "A signet ring belonging to [signet_name], carved from the bones of something long extinct, as a ward against bad luck."
 
@@ -1940,7 +1940,7 @@ CAPABILITIES(/obj/item/clothing/under/fluff/slime_skeleton)
 
 
 /// Promethean species, not body type: other species share the slime body type.
-/obj/item/clothing/under/fluff/slime_skeleton/proc/slime_fit(datum/act/op/query)
+/obj/item/clothing/under/fluff/slime_skeleton/proc/slime_fit(datum/act/op/query) as text
 	var/mob/living/carbon/human/H = query.wearer
 	return !ishuman(H) || H.species?.name == SPECIES_PROMETHEAN ? null : "only slimes can wear this"
 
@@ -1988,11 +1988,13 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip)
 
 /obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip/equipped()
 	..()
-	var/mob/living/carbon/human/H = loc
-	if(istype(H) && H.get_equipped_item(SLOT_ID_SUIT) == src)
-		set_icon_override('icons/vore/custom_clothes_mob.dmi')
+	var/atom/container_atom = loc
+	if(istype(container_atom, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = container_atom
+		if(H.get_equipped_item(SLOT_ID_SUIT) == src)
+			set_icon_override('icons/vore/custom_clothes_mob.dmi')
 
-/obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip/dropped(mob/user, equipping, slot)
+/obj/item/clothing/accessory/poncho/roles/cloak/hop/fluff/pip/dropped(mob/user, equipping as num, slot as text)
 	..()
 	set_icon_override('icons/vore/custom_clothes_mob.dmi')
 
@@ -2150,16 +2152,16 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	op("nikki_hat_unequip_translocator_verb", menu(button = "Nikki's Hat - Unequip Translocator"), label("Nikki's Hat - Unequip Translocator"), needs(carried()), then(PROC_REF(nikki_hat_unequip_translocator_verb)))
 
 /// Old verb "Nikki's Hat - Unequip Translocator".
-/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unequip_translocator_verb(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unequip_translocator_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	translocator_unequip(translocator, user)
 
 /// The op's `when()`: the hat is in the inactive hand (a translocator used on a hat held any other way goes to the one inside).
-/obj/item/clothing/head/fluff/nikki/proc/hat_in_off_hand(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/hat_in_off_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return read_once(user.get_inactive_hand()) == src
 
-/obj/item/clothing/head/fluff/nikki/proc/equip_text(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/equip_text(datum/act/op/A) as /list /*returns: list(text)*/
 	if (translocator)
 		return msg_text(null, span_notice("%U% starts to pull \a [translocator] out of %T% to swap it out with %I%..."), \
 			span_notice("You start pulling \the [translocator] pops out of its compartment with a soft 'click' as you replace it with %I%...."))
@@ -2167,7 +2169,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		span_notice("You begin to snap %I% into a small, hidden compartment inside %T%..."))
 
 /// Slip in (or swap) a translocator: two seconds.
-/obj/item/clothing/head/fluff/nikki/proc/translocator_equip_done(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/translocator_equip_done(datum/act/op/A) as num
 	var/obj/item/perfect_tele/T = A.held
 	var/mob/living/carbon/human/user = A.actor
 	var/obj/item/perfect_tele/old = rel_take(src, nameof(src.translocator)) // handed back below, not disposed of
@@ -2180,7 +2182,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	play_sfx(src, SFX_MACHINES_CLICK, 0.6)
 	return OP_OK
 
-/obj/item/clothing/head/fluff/nikki/proc/translocator_unequip(obj/item/perfect_tele/T, mob/living/carbon/human/user)
+/obj/item/clothing/head/fluff/nikki/proc/translocator_unequip(obj/item/perfect_tele/T, mob/living/carbon/human/user) as null
 	if (translocator)
 		if (user)
 			user.put_in_hands(T)
@@ -2190,7 +2192,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		rel_take(src, nameof(translocator))
 		play_sfx(src, SFX_MACHINES_CLICK, 0.6)
 
-/obj/item/clothing/head/fluff/nikki/proc/teleport_fail(mob/user, mob/target)
+/obj/item/clothing/head/fluff/nikki/proc/teleport_fail(mob/user, mob/target) as null
 	if (target != user)
 		act_message(user, target, MSG_SELF(span_notice("\The [src] harmlessly bops %T%. The hat seems... unwilling?")), \
 			MSG_OTHERS(span_notice("%U% harmlessly bops %T% with \the [src].")))
@@ -2198,7 +2200,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 		act_message(user, src, MSG_SELF(span_notice("%T% flops over your head for a moment, but you correct it without issue. There we go!")), \
 			MSG_OTHERS(span_bold("%T%") + " flops over %U%'s' head for a moment, but they seem alright."))
 
-/obj/item/clothing/head/fluff/nikki/proc/hat_warp_checks(mob/living/target, mob/user, proximity_flag)
+/obj/item/clothing/head/fluff/nikki/proc/hat_warp_checks(mob/living/target, mob/user, proximity_flag as num) as num
 	if (!proximity_flag)
 		return 0
 
@@ -2226,7 +2228,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	else return 1
 
 /// Old attackby: hand the item to the translocator inside (slipping one in is nikki_hat_equip).
-/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_item(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if (translocator)
@@ -2245,7 +2247,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 
 
 /// Old attack_hand: held in the inactive hand, a touch unloads the translocator.
-/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unload_hand(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unload_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (translocator && (user.get_inactive_hand() == src))
 		translocator.unload_ammo(user, ignore_inactive_hand_check = 1)
@@ -2253,7 +2255,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	return OP_DECLINE
 
 /// Old click_alt: held in the inactive hand, pull the translocator out.
-/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unequip_alt(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_unequip_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (translocator && (user.get_inactive_hand() == src))
 		translocator_unequip(translocator, user)
@@ -2261,7 +2263,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	return OP_DECLINE
 
 /// Old attack_self: the inherited self-uses first (as the old ..() did), then work the translocator inside.
-/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_self(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/nikki_hat_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	head_light_self(A)
 	if(clothing_circuit_self(A) == OP_OK)
@@ -2277,7 +2279,7 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 	if (translocator)
 		. += "Weird... " + span_danger("You can't see the bottom of the hole inside the hat...")
 
-/obj/item/clothing/head/fluff/nikki/equipped(mob/living/carbon/human/user, slot)
+/obj/item/clothing/head/fluff/nikki/equipped(mob/living/carbon/human/user, slot as text)
 	. = ..()
 	if (slot == SLOT_ID_HEAD && translocator && user.ckey != owner) // This way we don't unnecessarily spam the chat with hat/translocator errors
 		// hey, are we actually able to teleport this poor person?
@@ -2292,14 +2294,14 @@ CAPABILITIES(/obj/item/clothing/head/fluff/nikki)
 			add_attack_logs(user, user, "Tried to put on \the [src] and was involuntarily teleported by it (via \the [translocator] within)!")
 			return
 
-/obj/item/clothing/head/fluff/nikki/proc/hat_warp_done(datum/act/op/A)
+/obj/item/clothing/head/fluff/nikki/proc/hat_warp_done(datum/act/op/A) as null
 	var/mob/living/target = A.arg("victim")
 	var/mob/user = A.actor
 	if(QDELETED(target) || target.loc != A.arg("from"))
 		return
 	translocator?.afterattack(target, user, A.arg("proximity"))
 
-/obj/item/clothing/head/fluff/nikki/afterattack(mob/living/target, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/obj/item/clothing/head/fluff/nikki/afterattack(mob/living/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text)
 	// If the hat is willing to cooperate with the holder...
 	if (hat_warp_checks(target, user, proximity_flag))
 		// Silly fluffed up styles of teleporting people based on the user's stance.
@@ -2401,11 +2403,11 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/purple_robes)
 	op("purple_robes_toggle_verb", inputs(hand(), menu(button = "Toggle Eyes")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Eyes"), when(carried()), then(PROC_REF(purple_robes_toggle_verb)))
 
 /// Old verb "Toggle Eyes".
-/obj/item/clothing/suit/storage/hooded/purple_robes/proc/purple_robes_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/hooded/purple_robes/proc/purple_robes_toggle_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	toggle_eyes(user)
 
-/obj/item/clothing/suit/storage/hooded/purple_robes/proc/toggle_eyes(mob/user)
+/obj/item/clothing/suit/storage/hooded/purple_robes/proc/toggle_eyes(mob/user) as num
 
 	if(!user.canmove || user.stat || user.restrained())
 		return FALSE
@@ -2461,10 +2463,10 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/wintercoat/jessie)
 	extend(/datum/act/equip, needs(req_taur_shape(/datum/sprite_accessory/tail/taur/wolf, because = MSG(custom_clothes/you_need_a_wolf_taur))))
 
 
-/obj/item/clothing/head/fluff/avida/proc/apply_equipped_ears(datum/act/notice/A)
+/obj/item/clothing/head/fluff/avida/proc/apply_equipped_ears(datum/notice/item_equipped/A) as null
 	var/datum/notice/item_equipped/event = A
 	var/mob/living/carbon/human/H = event.equipper
-	var/static/list/allowed_ear_names = list("Bnnuy Ears", "Bnnuy Ears 2")
+	var/static/list/allowed_ear_names /*: list(text) */ = list("Bnnuy Ears", "Bnnuy Ears 2")
 	if(istype(H) && ((H.ear_style?.name in allowed_ear_names) || (H.ear_secondary_style?.name in allowed_ear_names)))
 		set_item_state(initial(src.item_state))
 	else //if not, just use a generic icon

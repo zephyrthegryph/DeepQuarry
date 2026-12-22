@@ -13,5 +13,5 @@ CAPABILITIES(/obj/item/electronic_assembly/circuit_bug)
 
 /obj/item/electronic_assembly/circuit_bug/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) == 0)
+	if(exterior_dist(user, src) == 0)
 		. += "It looks like it could be hidden easily..."

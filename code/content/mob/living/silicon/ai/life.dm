@@ -8,7 +8,7 @@
 /mob/living/silicon/ai
 
 /// `if(stat == DEAD) return`, local failure cleanup and power.
-/mob/living/silicon/ai/proc/life_ai_power(datum/seq_frame/life/F)
+/mob/living/silicon/ai/proc/life_ai_power(datum/seq_frame/life/F) as text
 	if(src.stat == DEAD)
 		return F.abort()
 
@@ -24,13 +24,13 @@
 	src.process_ai_power()
 
 /// Hardware integrity, capacitor and death are decided by the machine body.
-/mob/living/silicon/ai/proc/life_ai_body(datum/seq_frame/life/F)
+/mob/living/silicon/ai/proc/life_ai_body(datum/seq_frame/life/F) as text
 	src.body?.life_tick()
 	if(src.stat == DEAD)
 		return F.abort()
 
 /// Lying down, malfunction, APU and queued alarms.
-/mob/living/silicon/ai/proc/life_ai_upkeep(datum/seq_frame/life/F)
+/mob/living/silicon/ai/proc/life_ai_upkeep(datum/seq_frame/life/F) as null
 	set_lying(0)			// Handle lying down
 
 	src.malf_process()
@@ -42,7 +42,7 @@
 
 /// The backup capacitor drains while unpowered and recharges otherwise; losing
 /// or regaining power drives the restore routine.
-/mob/living/silicon/ai/proc/process_ai_power()
+/mob/living/silicon/ai/proc/process_ai_power() as null
 	var/unpowered = lacks_power()
 	if(aiRestorePowerRoutine != AI_POWER_NORMAL && unpowered)
 		adjust_backup_charge(-1)
@@ -66,14 +66,14 @@
 				cancel_power_restore()
 				set_ai_vision(TRUE)
 
-/mob/living/silicon/ai/proc/lacks_power()
+/mob/living/silicon/ai/proc/lacks_power() as num
 	if(APU_power)
 		return 0
 	var/turf/T = get_turf(src)
 	var/area/A = get_area(src)
 	return ((!A.power_equip) && A.requires_power == 1 || istype(T, /turf/space)) && !istype(src.loc,/obj/item)
 
-/mob/living/silicon/ai/proc/adjust_backup_charge(amount)
+/mob/living/silicon/ai/proc/adjust_backup_charge(amount as num) as null
 	if(in_godmode(src))
 		backup_charge = AI_BACKUP_CAPACITY
 		return
@@ -83,7 +83,7 @@
 		body?.on_status_changed()
 
 /// Power just went out: blind the core and start the restore routine.
-/mob/living/silicon/ai/proc/begin_power_loss()
+/mob/living/silicon/ai/proc/begin_power_loss() as null
 	set_aiRestorePowerRoutine(AI_POWER_RESTORING)
 	set_ai_vision(FALSE)
 	to_chat(src, "You've lost power!")
@@ -92,7 +92,7 @@
 	schedule_power_restore_step(1, 2 SECONDS)
 
 /// Power is back: stop the routine and restore sight.
-/mob/living/silicon/ai/proc/end_power_loss(message)
+/mob/living/silicon/ai/proc/end_power_loss(message as text) as null
 	cancel_power_restore()
 	set_aiRestorePowerRoutine(AI_POWER_NORMAL)
 	if(message)
@@ -100,16 +100,16 @@
 	set_ai_vision(TRUE)
 	log_runtime("AI_POWER: [key_name(src)] power restored.")
 
-/mob/living/silicon/ai/proc/schedule_power_restore_step(step, delay)
+/mob/living/silicon/ai/proc/schedule_power_restore_step(step as num, delay as num) as null
 	cancel_power_restore()
 	after(src, delay, PROC_REF(power_restore_step), key = "power_restore_timer", with = list(step))
 
-/mob/living/silicon/ai/proc/cancel_power_restore()
+/mob/living/silicon/ai/proc/cancel_power_restore() as null
 	if(after_pending(src, "power_restore_timer"))
 		cancel_after(src, "power_restore_timer")
 
 /// One step of the restore routine. Each step reschedules the next.
-/mob/living/silicon/ai/proc/power_restore_step(step)
+/mob/living/silicon/ai/proc/power_restore_step(step as num) as null
 	if(QDELETED(src) || stat == DEAD || aiRestorePowerRoutine != AI_POWER_RESTORING)
 		return
 	var/area/current_area = get_area(src)
@@ -176,7 +176,7 @@
 
 // --- APU -----------------------------------------------------------------------------------------
 
-/mob/living/silicon/ai/proc/process_apu()
+/mob/living/silicon/ai/proc/process_apu() as null
 	if(APU_power && (hardware_integrity() < 50))
 		to_chat(src, span_boldnotice("APU GENERATOR FAILURE! (System Damaged)"))
 		stop_apu(1)
@@ -184,7 +184,7 @@
 // --- Vision --------------------------------------------------------------------------------------
 
 /// Sight follows power: set on the change, not every tick.
-/mob/living/silicon/ai/proc/set_ai_vision(powered)
+/mob/living/silicon/ai/proc/set_ai_vision(powered as num) as null
 	if(powered)
 		sight |= SEE_TURFS
 		sight |= SEE_MOBS

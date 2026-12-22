@@ -13,14 +13,15 @@
 	flags = WALL_ITEM
 	on = 1
 	var/area/area
-	var/otherarea = null
+	var/otherarea = null //: /area|null
 	var/image/overlay
 
-/obj/machinery/light_switch/proc/resolve_switch_area()
+/obj/machinery/light_switch/proc/resolve_switch_area() as null
 	area = get_area(src) // a location: a plain var
 
 	if(otherarea)
-		area = locate(text2type("/area/[otherarea]"))
+		var/area/mapped_area = locate(text2type("/area/[otherarea]"))
+		area = mapped_area
 
 	if(!name)
 		name = "light switch ([area().name])"
@@ -49,18 +50,18 @@ CAPABILITIES(/obj/machinery/light_switch)
 		look.state("light-p")
 		return
 	look.state("light[on]")
-	look.glow(2, 0.1, on ? "#82FF4C" : "#F86060")
+	look.glow(1.5, 0.4, on ? "#82FF4C" : "#F86060")
 	look.glow("overlay")
 
 /// Within reach it says what it is set to.
-/obj/machinery/light_switch/proc/examine_state(datum/act/op/A)
+/obj/machinery/light_switch/proc/examine_state(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(!user || !Adjacent(user))
 		return null
 	return "A light switch. It is [on ? "on" : "off"]."
 
 /// The touch: the area's lights, and every switch of the area, follow the switch.
-/obj/machinery/light_switch/proc/toggle_lights(datum/act/op/A)
+/obj/machinery/light_switch/proc/toggle_lights(datum/act/op/A) as num
 	set_on(!on)
 
 	area().lightswitch = on
@@ -74,17 +75,17 @@ CAPABILITIES(/obj/machinery/light_switch)
 	return OP_OK
 
 /// Any other item used on it leaves the user's prints, and the click goes on.
-/obj/machinery/light_switch/proc/touched_with(datum/act/op/A)
+/obj/machinery/light_switch/proc/touched_with(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// An EMP makes the switch re-read its power.
-/obj/machinery/light_switch/proc/emp_reread(datum/act/A)
+/obj/machinery/light_switch/proc/emp_reread(datum/act/A) as null
 	if(!operable())
 		return
 	power_change()
 
-/obj/machinery/light_switch/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/light_switch/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /// A switch pointed at another area leaves its power alone; every other one follows the light channel like any machine on it.

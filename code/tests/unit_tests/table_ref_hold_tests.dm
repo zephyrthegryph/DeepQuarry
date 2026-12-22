@@ -9,14 +9,14 @@
 /datum/unit_test/table_ref_hold
 
 /// The references of the datum named by `ref_text`, besides the one this proc and refcount() hold; -1 if it is gone.
-/datum/unit_test/table_ref_hold/proc/table_refs_of(ref_text)
+/datum/unit_test/table_ref_hold/proc/table_refs_of(ref_text as text) as num
 	var/datum/D = locate(ref_text)
 	if(!D)
 		return -1
 	return refcount(D) - 2
 
 /// A pen made on `T`, counted the way the sweep counts, then deleted. Returns its references.
-/datum/unit_test/table_ref_hold/proc/table_probe(turf/T)
+/datum/unit_test/table_ref_hold/proc/table_probe(turf/T) as num
 	var/obj/item/pen/probe = new(T)
 	var/key = ref(probe)
 	probe = null
@@ -27,7 +27,7 @@
 /// Where the collector keeps the deleted datum `ref_text`: each queue that holds it (with its age), so a subject that is alive with no reference
 /// besides the collector's can be told from one a pass has not reached. A subject in the check queue was filtered out by a pass that saw a
 /// reference on it, and waits there five minutes.
-/datum/unit_test/table_ref_hold/proc/table_gc_whereabouts(ref_text)
+/datum/unit_test/table_ref_hold/proc/table_gc_whereabouts(ref_text as text) as text
 	var/atom/A = locate(ref_text)
 	if(!A)
 		return "gone"
@@ -40,7 +40,7 @@
 	return "[A.type] gc_destroyed [A.gc_destroyed], loc [A?.loc ? A.loc : "none"], in [length(where) ? jointext(where, ", ") : "no queue"], queue lengths [length(SSgarbage.queues[GC_QUEUE_FILTER])]/[length(SSgarbage.queues[GC_QUEUE_CHECK])]"
 
 /// A turf next to `T` that is open floor with nothing on it, for the control probe.
-/datum/unit_test/table_ref_hold/proc/table_control_tile(turf/T)
+/datum/unit_test/table_ref_hold/proc/table_control_tile(turf/T) as /turf
 	for(var/d in list(SOUTH, WEST, NORTH, EAST))
 		var/turf/C = get_step(T, d)
 		if(C && !C.density && !length(C.contents))
@@ -50,7 +50,7 @@
 /// One cycle on `T`: build `path` (and, with `neighbours`, tables north and east of it), put a pen beside it, delete it, settle, then probe.
 /// Returns list("probe" = extra references on a fresh pen of T, "held" = references still on the deleted subject or -1 when freed,
 /// "pen" = extra references on the pen that stood beside it).
-/datum/unit_test/table_ref_hold/proc/table_cycle(turf/T, turf/control, path, neighbours, label, unanchor = FALSE)
+/datum/unit_test/table_ref_hold/proc/table_cycle(turf/T, turf/control, path /*: path */, neighbours as num, label as text, unanchor = FALSE as num) as /list
 	var/list/out = list()
 	var/base = table_probe(control)
 	var/obj/subject = new path(T)

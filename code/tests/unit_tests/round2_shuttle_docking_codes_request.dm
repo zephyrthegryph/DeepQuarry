@@ -23,7 +23,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_shuttle_docking_codes_request/proc/exercise_codes(datum/shuttle/autodock/shuttle)
+/datum/unit_test/round2_shuttle_docking_codes_request/proc/exercise_codes(datum/shuttle/autodock/shuttle) as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/machinery/computer/shuttle_control/console = allocate(/obj/machinery/computer/shuttle_control, surface)

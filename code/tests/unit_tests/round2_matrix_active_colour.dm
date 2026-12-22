@@ -8,7 +8,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_matrix_active_colour/proc/exercise_colour()
+/datum/unit_test/round2_matrix_active_colour/proc/exercise_colour() as null
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, test_floor())
 	var/obj/item/pen/preview_item = allocate(/obj/item/pen, test_floor())
 	var/datum/tgui_input_colormatrix/dialog = allocate(/datum/tgui_input_colormatrix, user, "Actual matrix fixture", "Round2 Matrix", preview_item, DEFAULT_COLORMATRIX, FALSE, 0, GLOB.tgui_always_state, FALSE)

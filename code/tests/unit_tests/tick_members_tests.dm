@@ -20,7 +20,7 @@
 	alert_type = null
 	var/ticks = 0
 
-/datum/status_effect/cadence_probe/tick(seconds_between_ticks)
+/datum/status_effect/cadence_probe/tick(seconds_between_ticks as num)
 	ticks++
 
 /datum/status_effect/cadence_probe/fast
@@ -43,7 +43,7 @@
 	run_members()
 	test_driver_end()
 
-/datum/unit_test/tick_members/proc/run_members()
+/datum/unit_test/tick_members/proc/run_members() as null
 	return
 
 /// A projectile is stepped once per slot while it is a member, and leaves when its step says so.

@@ -22,6 +22,8 @@ pub struct DeclarationRetentionStats {
 }
 #[path = "frontend_declaration_state/publication.rs"]
 mod publication;
+#[path = "frontend_declaration_state/wave.rs"]
+pub(crate) mod wave;
 pub use publication::DeclarationRequest;
 pub(super) use publication::RetainedDeclarations;
 struct DeclarationClaims {

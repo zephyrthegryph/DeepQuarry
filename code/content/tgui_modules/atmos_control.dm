@@ -6,7 +6,8 @@
 	/// The window it is open in, while it is.
 	var/datum/tgui/ui_ref
 	/// Alarms this console is limited to (weak: the machines own themselves); empty means every alarm.
-	var/list/monitored_alarms
+	var/list/selected_alarm_ids //: list(text)
+	var/list/monitored_alarms //: list(/obj/machinery)
 	/// The panel of the alarm last opened from it (/datum/air_alarm_remote).
 	var/datum/air_alarm_remote/remote_panel
 
@@ -20,36 +21,42 @@ CAPABILITIES(/datum/tgui_module/atmos_control)
 	op("setZLevel", ui_act("setZLevel", arg("mapZLevel", num())), then(PROC_REF(ui_act_setzlevel)))
 	ref_many(nameof(monitored_alarms))
 
-/datum/tgui_module/atmos_control/New(atmos_computer, req_access, req_one_access, monitored_alarm_ids)
+/datum/tgui_module/atmos_control/New(atmos_computer, list/req_access, list/req_one_access, list/monitored_alarm_ids)
 	..()
 	rel_set(src, nameof(access), new /obj())
 	access.req_access = req_access
 	access.req_one_access = req_one_access
 
-	if(monitored_alarm_ids)
-		var/list/found = list()
-		for(var/obj/machinery/alarm/alarm in REGISTRY_MEMBERS(REGISTRY_MACHINES))
-			if(alarm.alarm_id && (alarm.alarm_id in monitored_alarm_ids))
-				found += alarm
-		// machines may not yet be ordered at this point
-		for(var/obj/machinery/alarm/alarm as anything in dd_sortedObjectList(found))
-			rel_add(src, nameof(monitored_alarms), alarm)
+	if(length(monitored_alarm_ids))
+		selected_alarm_ids = monitored_alarm_ids.Copy()
 
-/// The alarms this monitor shows (its own list, else every machine), for the UI's alarm refs.
-/datum/tgui_module/atmos_control/proc/alarm_sources()
-	return LAZYLEN(monitored_alarms) ? LAZYCOPY(monitored_alarms) : REGISTRY_MEMBERS(REGISTRY_MACHINES)
+/// Share the same scope and filter between presentation and action resolution.
+/// A configured list with no matches must never widen to all alarms.
+/datum/tgui_module/atmos_control/proc/alarm_sources(list/levels) as /list /*returns: list(/obj/machinery/alarm)*/
+	var/list/result /*: list(/obj/machinery/alarm) */ = list()
+	for(var/obj/machinery/alarm/alarm in registry_levels(REGISTRY_AIR_ALARMS, levels))
+		if(length(selected_alarm_ids))
+			if(!(alarm.alarm_id in selected_alarm_ids))
+				continue
+		else if(length(monitored_alarms))
+			if(!(alarm in monitored_alarms))
+				continue
+		else if(alarm.alarms_hidden)
+			continue
+		result += alarm
+	return result
 
 /// The alarm button: the alarm's window opens as this console's panel of it (its buttons go to the alarm, past its lock for whoever the console
 /// lets in).
-/datum/tgui_module/atmos_control/proc/ui_act_alarm(datum/act/op/A, alarm)
-	var/obj/machinery/alarm/panel_alarm = ui_member(alarm, alarm_sources(), /obj/machinery/alarm)
+/datum/tgui_module/atmos_control/proc/ui_act_alarm(datum/act/op/A, alarm as text) as num
+	var/obj/machinery/alarm/panel_alarm = ui_member(alarm, alarm_sources(using_map.get_visible_map_levels(get_z(A.actor))), /obj/machinery/alarm)
 	if(!panel_alarm)
 		return OP_OK
 	rel_set(src, nameof(remote_panel), new /datum/air_alarm_remote(src, panel_alarm))
-	remote_panel.tgui_interact(A.actor, parent_ui = ui_ref)
+	remote_panel.tgui_interact(A.actor, parent_ui = SStgui.get_open_ui(A.actor, src))
 	return OP_OK
 
-/datum/tgui_module/atmos_control/proc/ui_act_setzlevel(datum/act/op/A, mapZLevel)
+/datum/tgui_module/atmos_control/proc/ui_act_setzlevel(datum/act/op/A, mapZLevel as num) as num
 	var/datum/tgui/ui = SStgui.get_open_ui(A.actor, src)
 	ui?.set_map_z_level(mapZLevel)
 	return TRUE
@@ -61,22 +68,16 @@ CAPABILITIES(/datum/tgui_module/atmos_control)
 /datum/tgui_module/atmos_control/ui_opening(mob/user, datum/tgui/ui)
 	..()
 	rel_set(src, nameof(ui_ref), ui)
-	ui.set_autoupdate(TRUE)
 
-/datum/tgui_module/atmos_control/ui_static_data(datum/act/eval/A)
-	var/mob/user = A.actor
-	. = ..()
+/datum/tgui_module/atmos_control/ui_watch_data(datum/tgui/ui)
+	..()
+	ui.watch_data(ui.user, list(MOB_KEY_LOC))
 
-	var/z = get_z(user)
-	var/list/map_levels = using_map.get_visible_map_levels(z)
-
-	// TODO: Move these to a cache, similar to cameras
+/datum/tgui_module/atmos_control/ui_data(datum/act/eval/A)
+	var/list/map_levels /*: list(num) */ = using_map.get_visible_map_levels(get_z(A.actor))
+	var/list/data = list("map_levels" = map_levels)
 	var/alarms[0]
-	for(var/obj/machinery/alarm/alarm in (LAZYLEN(monitored_alarms) ? LAZYCOPY(monitored_alarms) : REGISTRY_MEMBERS(REGISTRY_MACHINES)))
-		if(!LAZYLEN(monitored_alarms) && alarm.alarms_hidden)
-			continue
-		if(!(alarm.z in map_levels))
-			continue
+	for(var/obj/machinery/alarm/alarm in alarm_sources(map_levels))
 		alarms[++alarms.len] = list(
 			"name" = sanitize(alarm.name),
 			"ref"= handle_of(alarm),
@@ -84,16 +85,7 @@ CAPABILITIES(/datum/tgui_module/atmos_control)
 			"x" = alarm.x,
 			"y" = alarm.y,
 			"z" = alarm.z)
-	.["alarms"] = alarms
-
-/datum/tgui_module/atmos_control/ui_data(datum/act/eval/A)
-	var/mob/user = A.actor
-	var/list/data = list()
-
-	var/z = get_z(user)
-	var/list/map_levels = using_map.get_visible_map_levels(z)
-	data["map_levels"] = map_levels
-
+	data["alarms"] = alarms
 	return data
 
 /datum/tgui_module/atmos_control/tgui_close()

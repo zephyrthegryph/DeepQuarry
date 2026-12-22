@@ -42,7 +42,7 @@ CAPABILITIES(/datum/system/antag)
 	owns_many(nameof(all_antag_types))
 
 /// `user`'s placed mark, or null.
-/proc/technomancer_marker_of(mob/user)
+/proc/technomancer_marker_of(mob/user) as /datum/technomancer_marker
 	for(var/datum/technomancer_marker/marker as anything in antag_mark_spells())
 		if(marker.caster == user)
 			return marker
@@ -111,11 +111,11 @@ CAPABILITIES(/datum/system/antag)
 		to_chat(user, span_warning("You can't afford the energy cost!"))
 		return 0
 
-/datum/technomancer_marker/proc/loop_animation()
+/datum/technomancer_marker/proc/loop_animation() as null
 	I.icon_state = "spawn-wall-loop"
 
 /// The glow builds once a second for `time_left` seconds, then the Recall.
-/obj/item/spell/recall/proc/recall_glow(mob/living/user, datum/technomancer_marker/marker, time_left, light_intensity)
+/obj/item/spell/recall/proc/recall_glow(mob/living/user, datum/technomancer_marker/marker, time_left as num, light_intensity as num) as null
 	if(user.incapacitated())
 		act_message(user, null, others = span_notice("%U%'s glow fades."))
 		to_chat(user, span_danger("You cannot Recall while incapacitated!"), type = MESSAGE_TYPE_WARNING)

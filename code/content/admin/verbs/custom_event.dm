@@ -5,14 +5,14 @@ ADMIN_VERB(cmd_admin_change_custom_event, R_ADMIN|R_FUN|R_SERVER|R_EVENT, "Chang
 		return
 	open_request(src, /datum/prompt/text/admin_custom_event, PROC_REF(event_description_answered), answerer = answerer, default = GLOB.custom_event_msg)
 
-/datum/admin_verb/cmd_admin_change_custom_event/proc/event_description_answered(datum/act/request/context)
+/datum/admin_verb/cmd_admin_change_custom_event/proc/event_description_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	apply_event_description(context)
 
-/datum/admin_verb/cmd_admin_change_custom_event/proc/apply_event_description(datum/act/request/context)
+/datum/admin_verb/cmd_admin_change_custom_event/proc/apply_event_description(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
-	var/input = context.request.value
+	var/input = text_or_null(context.request.value)
 	if(input == "")
 		GLOB.custom_event_msg = null
 		log_and_message_admins("has cleared the custom event text.", user)

@@ -301,8 +301,8 @@ CAPABILITIES(/obj/item/clothing/suit/straight_jacket)
 	op("straight_jacket_worn_hand", hand(), then(PROC_REF(straight_jacket_worn_hand)))
 
 /// Old attack_hand: the wearer can't take it off themselves.
-/obj/item/clothing/suit/straight_jacket/proc/straight_jacket_worn_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/clothing/suit/straight_jacket/proc/straight_jacket_worn_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		if(src == H.get_equipped_item(SLOT_ID_SUIT))
@@ -310,7 +310,7 @@ CAPABILITIES(/obj/item/clothing/suit/straight_jacket)
 			return TRUE
 	return OP_DECLINE
 
-/obj/item/clothing/suit/straight_jacket/equipped(mob/living/user,slot)
+/obj/item/clothing/suit/straight_jacket/equipped(mob/living/user,slot as text)
 	. = ..()
 	if(slot == SLOT_ID_SUIT)
 		user.drop_l_hand()
@@ -994,7 +994,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
 
 /// Old verb "Roll Sleeves".
 
-/obj/item/clothing/suit/storage/flannel/proc/flannel_roll_sleeves_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/flannel/proc/flannel_roll_sleeves_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user))
 		return
@@ -1012,7 +1012,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
 	worn_protection_changed()
 
 /// Old verb "Toggle Shirt Tucking".
-/obj/item/clothing/suit/storage/flannel/proc/flannel_tuck_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/flannel/proc/flannel_tuck_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)||user.stat)
 		return
@@ -1025,7 +1025,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/flannel)
 		to_chat(user, span_notice("You untuck your [src]."))
 
 /// Old verb "Toggle Shirt Buttons".
-/obj/item/clothing/suit/storage/flannel/proc/flannel_button_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/flannel/proc/flannel_button_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)||user.stat)
 		return
@@ -1107,17 +1107,17 @@ CAPABILITIES(/obj/item/clothing/suit/caution)
 	op("caution_toggle_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle"), then(PROC_REF(caution_toggle_alt)))
 
 /// Old attack_self.
-/obj/item/clothing/suit/caution/proc/caution_toggle_self(datum/act/op/A)
+/obj/item/clothing/suit/caution/proc/caution_toggle_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	toggle(user)
 
 /// Old click_alt. It never reached the clothing alt-click.
-/obj/item/clothing/suit/caution/proc/caution_toggle_alt(datum/act/op/A)
+/obj/item/clothing/suit/caution/proc/caution_toggle_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle(user)
 	return TRUE
 
-/obj/item/clothing/suit/caution/proc/toggle(mob/user)
+/obj/item/clothing/suit/caution/proc/toggle(mob/user) as null
 	if(!user || user.stat || user.lying || user.restrained() || !Adjacent(user))
 		return
 	else if(icon_state == "caution")
@@ -1258,7 +1258,7 @@ CAPABILITIES(/obj/item/clothing/suit/drake_cloak)
 
 
 
-/obj/item/clothing/suit/barding/get_mechanics_info(list/additional_information)
+/obj/item/clothing/suit/barding/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Only a horse-bodied taur can wear this.") + additional_information)
 
 /obj/item/clothing/suit/barding

@@ -21,33 +21,33 @@ CAPABILITIES(/obj/item/teleportation_scroll)
 		then(PROC_REF(area_chosen)))
 
 /// Requirement: only a wizard (or a mindless body) can make sense of the markings.
-/obj/item/teleportation_scroll/proc/can_read(datum/act/op/A)
+/obj/item/teleportation_scroll/proc/can_read(datum/act/op/A) /*returns: path*/
 	return (reads_wizard_markings(A.actor)) ? null : MSG(teleportation_scroll/unreadable)
 
 /// Can `user` read a wizard's markings?
-/proc/reads_wizard_markings(mob/user)
+/proc/reads_wizard_markings(mob/user) as num
 	READS_FROM() // a mind's antagonist roles are not round state an op could watch
 	return !user.mind || read_once(antag_wizards().is_antagonist(user.mind))
 
 MSG_DEF_SELF(teleportation_scroll/unreadable, "You stare at the scroll but cannot make sense of the markings.")
 
-/obj/item/teleportation_scroll/proc/uses_question(datum/act/A)
+/obj/item/teleportation_scroll/proc/uses_question(datum/act/A) as text
 	return "You have [uses] uses left.\n\nKind regards, the Wizards Federation.\nP.S. Don't forget to bring your gear, you'll need it to cast most spells."
 
-/obj/item/teleportation_scroll/proc/area_choices(datum/act/A)
+/obj/item/teleportation_scroll/proc/area_choices(datum/act/A) as /list /*returns: list(text = /area)*/
 	return GLOB.teleportlocs
 
 /// "Teleport", by a free person, with a use left: the area comes next.
-/obj/item/teleportation_scroll/proc/teleport_chosen(datum/act/op/A)
+/obj/item/teleportation_scroll/proc/teleport_chosen(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["teleport"]
 	return R?.value == "Teleport" && scroll_user_free(A.actor) && uses >= 1
 
-/proc/scroll_user_free(mob/user)
+/proc/scroll_user_free(mob/user) as num
 	READS_FROM() // a restraint is asked when the question is
 	return ishuman(user) && !user.restrained()
 
 /// The scroll jumps its reader to a clear tile of the chosen area, in a puff of smoke.
-/obj/item/teleportation_scroll/proc/area_chosen(datum/act/op/A)
+/obj/item/teleportation_scroll/proc/area_chosen(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["area"]
 	if(!R)
 		return OP_OK
@@ -66,7 +66,7 @@ MSG_DEF_SELF(teleportation_scroll/unreadable, "You stare at the scroll but canno
 	smoke.set_up(5, 0, user.loc)
 	smoke.attach(user)
 	smoke.start()
-	var/list/L = list()
+	var/list/L /*: list(/turf) */ = list()
 	for(var/turf/T in get_area_turfs(thearea.type))
 		if(!T.density)
 			var/clear = 1
@@ -85,7 +85,7 @@ MSG_DEF_SELF(teleportation_scroll/unreadable, "You stare at the scroll but canno
 		var/atom/movable/_tmp_buck_8 = user?.buckled_to()
 		_tmp_buck_8.unbuckle_mob( user, TRUE)
 
-	var/list/tempL = L
+	var/list/tempL /*: list(/turf) */ = L
 	var/attempt = null
 	var/success = 0
 	while(tempL.len)

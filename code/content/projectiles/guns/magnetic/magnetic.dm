@@ -48,14 +48,14 @@ CAPABILITIES(/obj/item/gun/magnetic)
 /// Swapping parts goes through rel_set()/own_take() (and a destroyed part is cleared by the
 /// ownership framework), all of which raise the part fields; the capacitor's charge is a cross-entity
 /// input (max_charge is fixed at the part's Initialize).
-/obj/item/gun/magnetic/proc/capacitor_unsettled()
+/obj/item/gun/magnetic/proc/capacitor_unsettled() as num
 	return capacitor && (cell ? capacitor.charge < capacitor.max_charge : capacitor.charge)
 
 /// The gate of the magnetic gun's step: polled, the capacitor's charge is another entity's state.
-/obj/item/gun/magnetic/proc/steps_now(datum/act/A)
+/obj/item/gun/magnetic/proc/steps_now(datum/act/A) /*returns: num|/obj/item/cell|/obj/item/stock_parts/capacitor*/
 	return capacitor || cell
 
-/obj/item/gun/magnetic/proc/charge_initial_capacitor()
+/obj/item/gun/magnetic/proc/charge_initial_capacitor() as null
 	// So you can have some spawn with components
 	if(capacitor) // made from the declared starting type: it starts charged
 		capacitor.set_charge(capacitor.max_charge)
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/gun/magnetic)
 
 /// Charges its capacitor from its cell (or bleeds it without one) every 2 s while it isn't settled
 /// (declared on capacitor_unsettled); firing drains the capacitor, which restarts it.
-/obj/item/gun/magnetic/proc/magnetic_step(datum/act/timer/A)
+/obj/item/gun/magnetic/proc/magnetic_step(datum/act/timer/A) as null
 	if(!capacitor_unsettled())
 		return // it charged (or bled) itself settled
 	if(capacitor)
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/gun/magnetic)
 			capacitor.use(capacitor.charge * 0.05)
 
 /// The indicator flags (ICON_*) of the gun's parts and charge, read by its look and its examine.
-/obj/item/gun/magnetic/proc/magnetic_flags()
+/obj/item/gun/magnetic/proc/magnetic_flags() as num
 	var/newstate = 0
 
 	// Parts or lack thereof
@@ -114,8 +114,8 @@ CAPABILITIES(/obj/item/gun/magnetic)
 	look.overlay("[base]_green", when = flags & ICON_READY)
 	look.overlay("[base]_loaded", when = flags & ICON_LOADED)
 
-/obj/item/gun/magnetic/proc/show_ammo()
-	var/list/ammotext = list()
+/obj/item/gun/magnetic/proc/show_ammo() /*returns: text|list(text)*/
+	var/list/ammotext /*: list(text) */ = list()
 	if(loaded)
 		ammotext += span_notice("It has \a [loaded] loaded.")
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/gun/magnetic)
 
 /obj/item/gun/magnetic/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += show_ammo()
 
 		if(cell)
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/gun/magnetic)
 				. += span_notice("The capacitor charge indicator is [span_green("green")].")
 
 /// Its own screwdriver work, ahead of the gun's DNA lock removal.
-/obj/item/gun/magnetic/proc/screwdriver_worked(datum/act/op/A)
+/obj/item/gun/magnetic/proc/screwdriver_worked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!removable_components)
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/gun/magnetic)
 	return ..()
 
 /// Old attack_hand.
-/obj/item/gun/magnetic/proc/interaction_hand(datum/act/op/A)
+/obj/item/gun/magnetic/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		var/obj/item/removing
@@ -224,10 +224,10 @@ CAPABILITIES(/obj/item/gun/magnetic)
 			return TRUE
 	return OP_DECLINE
 
-/obj/item/gun/magnetic/proc/check_ammo()
+/obj/item/gun/magnetic/proc/check_ammo() /*returns: num|/obj/item*/
 	return loaded
 
-/obj/item/gun/magnetic/proc/use_ammo()
+/obj/item/gun/magnetic/proc/use_ammo() as null
 	rel_clear(src, nameof(loaded))
 
 /obj/item/gun/magnetic/consume_next_projectile()
@@ -312,7 +312,7 @@ CAPABILITIES(/obj/item/gun/magnetic/fuelrod)
 	else
 		return
 
-/obj/item/gun/magnetic/fuelrod/proc/blitzed(turf/T, mob/living/carbon/M, max_range, banglet)					// Added a new proc called 'bang' that takes a location and a person to be banged.
+/obj/item/gun/magnetic/fuelrod/proc/blitzed(turf/T, mob/living/carbon/M, max_range as num, banglet as num) as null					// Added a new proc called 'bang' that takes a location and a person to be banged.
 	to_chat(M, span_danger("BANG"), type = MESSAGE_TYPE_WARNING)						// Called during the loop that bangs people in lockers/containers and when banging
 	play_sfx(src, SFX_EFFECTS_BANG, extrarange = 30)		// people in normal view.  Could theroetically be called during other explosions.
 
@@ -330,13 +330,13 @@ CAPABILITIES(/obj/item/gun/magnetic/fuelrod)
 	if(ishuman(M))
 		flash_effectiveness = H.species.flash_mod
 		bang_effectiveness = H.species.sound_mod
-	if(eye_safety < 1 && get_dist(M, T) <= round(max_range * 0.7 * flash_effectiveness))
+	if(eye_safety < 1 && exterior_dist(M, T) <= round(max_range * 0.7 * flash_effectiveness))
 		M.flash_eyes()
 		M.status_at_least(STAT_CONFUSED, 2 * flash_effectiveness)
 		M.status_at_least(STAT_WEAKENED, 5 * flash_effectiveness)
 
 	//Now applying sound
-	if((get_dist(M, T) <= round(max_range * 0.3 * bang_effectiveness) || src.loc == M.loc || src.loc == M))
+	if((exterior_dist(M, T) <= round(max_range * 0.3 * bang_effectiveness) || src.loc == M.loc || src.loc == M))
 		if(ear_safety > 0)
 			M.status_at_least(STAT_CONFUSED, 2)
 			M.status_at_least(STAT_WEAKENED, 1)
@@ -350,14 +350,14 @@ CAPABILITIES(/obj/item/gun/magnetic/fuelrod)
 				M.status_at_least(STAT_DEAFENED, 15)
 				M.deaf_loop.start() // Ear Ringing/Deafness
 
-	else if(get_dist(M, T) <= round(max_range * 0.5 * bang_effectiveness))
+	else if(exterior_dist(M, T) <= round(max_range * 0.5 * bang_effectiveness))
 		if(!ear_safety)
 			M.status_at_least(STAT_CONFUSED, 8)
 			M.set_ear_damage(M.ear_damage + (rand(0, 3)))
 			M.status_at_least(STAT_DEAFENED, 10)
 			M.deaf_loop.start() // Ear Ringing/Deafness
 
-	else if(!ear_safety && get_dist(M, T) <= (max_range * 0.7 * bang_effectiveness))
+	else if(!ear_safety && exterior_dist(M, T) <= (max_range * 0.7 * bang_effectiveness))
 		M.status_at_least(STAT_CONFUSED, 4)
 		M.set_ear_damage(M.ear_damage + (rand(0, 1)))
 		M.status_at_least(STAT_DEAFENED, 5)
@@ -388,26 +388,26 @@ CAPABILITIES(/obj/item/gun/magnetic/fuelrod)
 #undef ICON_READY
 #undef ICON_LOADED
 
-/obj/item/gun/magnetic/proc/unreliable_explode()
+/obj/item/gun/magnetic/proc/unreliable_explode() as null
 	visible_message(span_danger("\The [src] explodes with the force of the shot!"), chat_type = MESSAGE_TYPE_WARNING)
 	explosion(get_turf(src), -1, 0, 2)
 	destroyed(src, null, "explosion")
 
 /// A supermatter rod's aftermath: the acceleration chamber collapses, the power supply
 /// overloads, and the gun blows.
-/obj/item/gun/magnetic/fuelrod/proc/fuelrod_collapse()
+/obj/item/gun/magnetic/fuelrod/proc/fuelrod_collapse() as null
 	visible_message(span_danger("\The [src] begins to rattle, its acceleration chamber collapsing in on itself!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_removable_components(FALSE)
 	after(src, 1.5 SECONDS, PROC_REF(fuelrod_overload))
 
-/obj/item/gun/magnetic/fuelrod/proc/fuelrod_overload()
+/obj/item/gun/magnetic/fuelrod/proc/fuelrod_overload() as null
 	audible_message(span_critical("\The [src]'s power supply begins to overload as the device crumples!"), runemessage = "VWRRRRRRRR")
 	play_sfx(src, SFX_EFFECTS_GRILLEHIT, 0.2)
 	var/turf/T = get_turf(src)
 	fx_sparks(T, 2)
 	after(src, 1.5 SECONDS, PROC_REF(fuelrod_blows))
 
-/obj/item/gun/magnetic/fuelrod/proc/fuelrod_blows()
+/obj/item/gun/magnetic/fuelrod/proc/fuelrod_blows() as null
 	visible_message(span_critical("\The [src] explodes in a blinding white light!"))
 	explosion(src.loc, -1, 1, 2, 3)
 	destroyed(src, null, "explosion")

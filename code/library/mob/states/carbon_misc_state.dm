@@ -3,11 +3,11 @@
 
 /datum/carbon_misc_state
 	var/breath_cycle = 0 as num
-	var/germs_rolled_at
+	var/germs_rolled_at //: num|null
 	/// /mob/living/carbon
 	var/last_taste_text = "" as text
 	var/synth_reag_processing = TRUE as num
-	var/list/addiction_counters
+	var/list/addiction_counters //: list(text = num)
 
 /mob/living/carbon
 	var/datum/carbon_misc_state/carbon_misc

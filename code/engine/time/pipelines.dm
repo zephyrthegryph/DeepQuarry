@@ -16,9 +16,9 @@
 //     pooling, catch-up (the behaviour's step accumulator), the missed-wake audit, and a stage
 //     profiler.
 
-GLOBAL_VAR_INIT(pipeline_parking_enabled, TRUE)
+GLOBAL_VAR_INIT(pipeline_parking_enabled, TRUE) //: num|null
 /// Log every park and unpark (one line per transition; off by default).
-GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
+GLOBAL_VAR_INIT(pipeline_trace_on, FALSE) //: num|null
 
 // ===================================================================== stages
 
@@ -28,11 +28,11 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/name as text|null
 	/// Set to its own path on a grouping type (subtypes inherit a path that isn't theirs, as with
 	/// abstract_type). A category's direct subtypes, and those of categories below it, are families.
-	var/category
+	var/category //: text|null
 	/// Never taken from a category: listed by a decl's `stages` or added with pipeline_stage_add().
 	var/extra = FALSE as num
 	/// The pipeline type this stage belongs to. Expanding a category keeps only its own stages.
-	var/pipeline
+	var/pipeline //: path|null
 	/// The entity type this variant serves. Inside a family the variant whose `of` sits deepest
 	/// in the entity's inheritance wins; a variant's ..() reaches its parent type's code.
 	var/of = /datum //: path
@@ -41,22 +41,22 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/wake_on = 0 as num
 	/// Check spec over frame facts (list(/datum/requirement_definition/fact = "x"), combinators) and ordinary checks
 	/// (actor = the entity, target = the frame). The stage is skipped while it fails.
-	var/run_if
+	var/run_if //: num|text|/datum/entry/part|null
 	/// Families this stage runs after, or before.
-	var/list/after
-	var/list/before
+	var/list/after //: list(text)
+	var/list/before //: list(text)
 	/// Position among stages that after/before don't order; lower runs first.
 	var/order = 0 as num
 	/// Deciseconds: runs at most this often per entity.
 	var/min_interval = 0 as num
 	/// What raises the wake_on channels (audit messages).
-	var/woken_by
+	var/woken_by //: text|null
 	/// Declared fields (fields.dm) of `of` that idle() and perform() read to decide there is work.
 	/// The registry ORs their channels into wake_on at boot; list only the other channels there.
-	var/list/reads
+	var/list/reads //: list(list(text)|text)
 
 	// ---- compiled by the registry ----
-	var/family
+	var/family //: path|null
 	/// Position in the pipeline's global order, and the depth of `of` in the type tree.
 	var/pos = 0 as num
 	var/depth = 0 as num
@@ -79,7 +79,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 
 /// Instance state (beyond its type and extras) that stage applies() reads, folded into the plan
 /// key. An entity that changes it calls pipeline_pipe_replan() (see /mob/living/proc/recompose_life()).
-/datum/proc/pipeline_plan_key()
+/datum/proc/pipeline_plan_key() as null
 	return null
 
 /// Whether an entity (whose plan is being built) gets this stage at all. Evaluated once per plan,
@@ -88,14 +88,14 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	return TRUE
 
 /// The work. Return STAGE_IDLE when nothing is left to do until woken.
-/datum/work_stage/proc/perform(datum/E, datum/work_frame/F)
+/datum/work_stage/proc/perform(datum/E, datum/work_frame/F) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
 /// TRUE when this stage has nothing to do until one of its wake_on channels changes. Evaluated
 /// after every run and by the missed-wake audit, so it must be cheap, read-only and right for an
 /// entity that isn't running: the audit treats FALSE on an idle stage as a missed wake.
-/datum/work_stage/proc/idle(datum/E)
+/datum/work_stage/proc/idle(datum/E) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	return FALSE
 
@@ -115,7 +115,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/datum/work_pipeline/pipeline
 	var/datum/work_plan/plan
 	/// Idle bits, one per plan position, PIPE_WORD/PIPE_BIT. All zero while all are awake.
-	var/list/bits
+	var/list/bits //: list(num)
 	/// Stages whose idle bit is set.
 	var/asleep = 0 as num
 	/// Frames in a row that ended with every stage idle (parking hysteresis).
@@ -125,34 +125,34 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	var/parked_index = 0 as num
 	var/parked_at = 0 as num
 	/// Stage types added to this entity only (pipeline_stage_add()).
-	var/list/extras
+	var/list/extras //: list(/datum)
 	/// Lazy: plan position -> time it last ran (min_interval stages).
-	var/list/last_run
+	var/list/last_run //: list(num)
 	var/frames = 0 as num
 	/// Seconds this frame covers: the step (step pipelines), the ring's dt, or the pipeline's
 	/// nominal step for a stage run on demand.
 	var/dt = 0 as num
 	/// Facts computed this frame (bit per fact) and their values.
 	var/known = 0 as num
-	var/list/values
+	var/list/values //: list(text = json|path|/datum)
 	/// ABORT_* once a stage stopped the frame.
 	var/aborted = 0 as num
 	/// Fact declarations: name = list(/datum/work_frame/<x>/proc/<compute>, depends_on channels).
 	/// A fact's compute proc reads `entity`; depends_on lists the channels that can change it
 	/// (0: none are raised for it, so a stage it skips never idles for that reason alone).
-	var/list/facts
+	var/list/facts //: list(text = json|path|/datum)
 
 /// Called once at the start of every scheduled frame (not for audits or on-demand runs), for
 /// per-frame state that must advance exactly once per frame.
-/datum/work_frame/proc/begin()
+/datum/work_frame/proc/begin() as null
 	return
 
 /// Called when the frame goes back to the pool: clear what begin() set.
-/datum/work_frame/proc/reset()
+/datum/work_frame/proc/reset() as null
 	return
 
 /// Value of fact `name` this frame (computed on first use).
-/datum/work_frame/proc/fact(name)
+/datum/work_frame/proc/fact(name as text) /*returns: json|path|/datum*/
 	var/i = pipeline.fact_index[name]
 	if(!i)
 		CRASH("om: [pipeline.name] frame has no fact [name]")
@@ -166,7 +166,7 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	values[i] = .
 
 /// Sets fact `name` for the rest of this frame (a stage whose result later stages gate on).
-/datum/work_frame/proc/set_fact(name, value)
+/datum/work_frame/proc/set_fact(name as text, value /*: json|path|/datum */) as null
 	var/i = pipeline.fact_index[name]
 	if(!i)
 		CRASH("om: [pipeline.name] frame has no fact [name]")
@@ -176,23 +176,23 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 	values[i] = value
 
 /// Drops a cached fact: the next read computes it again (a stage that changed what it reads).
-/datum/work_frame/proc/forget(name)
+/datum/work_frame/proc/forget(name as text) as null
 	var/i = pipeline.fact_index[name]
 	if(i)
 		known &= ~(1 << (i - 1))
 
 /// Stops the frame after the current stage: `return F.abort()`. ABORT_FRAME: nothing idles
 /// this frame (the old early return before ..()); ABORT_REST: the idles already decided stand.
-/datum/work_frame/proc/abort(scope = ABORT_FRAME as num)
+/datum/work_frame/proc/abort(scope = ABORT_FRAME as num) as text
 	aborted = scope
 	return STAGE_ABORT
 
 /// TRUE when every fact in `req` is true and every one in `forbid` false.
-/datum/work_frame/proc/facts_pass(req, forbid)
+/datum/work_frame/proc/facts_pass(req as num, forbid as num) as num
 	return !facts_failed(req, forbid)
 
 /// The facts (bits) of `req` that are false and of `forbid` that are true: 0 when all pass.
-/datum/work_frame/proc/facts_failed(req, forbid) as num
+/datum/work_frame/proc/facts_failed(req as num, forbid as num) as num
 	. = 0
 	var/list/procs = pipeline.fact_procs
 	var/list/V = values
@@ -214,9 +214,9 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 /datum/requirement_definition/fact
 
 /datum/requirement_definition/fact/why_not(datum/actor, datum/target)
-	var/datum/work_frame/F = target
-	if(!istype(F))
+	if(!istype(target, /datum/work_frame))
 		return "no frame"
+	var/datum/work_frame/F = target
 	return F.fact(arg) ? null : "not [arg]"
 
 // ===================================================================== per entity
@@ -225,12 +225,12 @@ GLOBAL_VAR_INIT(pipeline_trace_on, FALSE)
 /datum/work_plan
 	parent_type = /datum/core_definition
 	var/key as text|null
-	var/list/stages
+	var/list/stages //: list(/datum/work_stage)
 	var/n = 0 as num
 	/// Stage pos (pipeline order) -> position in `stages`, 0 when absent.
-	var/list/index_of
+	var/list/index_of //: list(num)
 	/// Parallel to `stages`: TRUE where the stage has a run_if or a min_interval.
-	var/list/gated
+	var/list/gated //: list(num)
 
 // ===================================================================== the pipeline
 
@@ -240,7 +240,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	abstract_type = /datum/work_pipeline
 	/// Stage types, or categories of them. A category contributes every family below it whose
 	/// `pipeline` is this type. Decls add stages per entity type (their `stages` rows).
-	var/list/stages
+	var/list/stages //: list(/datum/work_stage)
 	var/frame_type = /datum/work_frame //: path
 	/// Frames in a row with every stage idle before the entity parks. 0: never parks.
 	var/park_after = 2 as num
@@ -261,17 +261,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	/// PIPE_MODE_* bits for run_frame(): one read instead of several.
 	var/run_mode = 0 as num
 	/// Every stage def this pipeline can run, by pos.
-	var/list/stage_defs
+	var/list/stage_defs //: list(/datum/work_stage)
 	/// Family roots from `stages`, in order.
-	var/list/roots
+	var/list/roots //: list(path)
 	/// Family root -> its variants, deepest `of` first (ties: the least derived stage type).
-	var/list/variants
+	var/list/variants //: list(path = /datum/work_stage|list(/datum/work_stage))
 	/// Fact name -> index; index -> compute proc; index -> depends_on.
-	var/list/fact_index
-	var/list/fact_procs
-	var/list/fact_deps
+	var/list/fact_index //: list(text = num)
+	var/list/fact_procs //: list(/proc)
+	var/list/fact_deps //: list(list(json|path|/datum))
 	/// Plan key -> /datum/work_plan (built on first use per key).
-	var/list/plans
+	var/list/plans //: list(text = /datum/work_plan)
 
 /datum/work_pipeline/on_start(datum/E)
 	var/datum/work_frame/S = pipeline_pipe_state(E, src, TRUE)
@@ -294,10 +294,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 /datum/work_pipeline/on_step(datum/E)
 	run_frame(E, step_interval)
 
-/datum/work_pipeline/tick(datum/E, dt)
+/datum/work_pipeline/tick(datum/E, dt as num)
 	run_frame(E, dt)
 
-/datum/work_pipeline/on_wake(datum/E, changes)
+/datum/work_pipeline/on_wake(datum/E, changes as num)
 	var/datum/work_frame/S = pipeline_pipe_state(E, src)
 	if(!S)
 		return
@@ -308,7 +308,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	if(!S.asleep)
 		return
 	var/woke = FALSE
-	var/list/stages = S.plan.stages
+	var/list/stages /*: list(/datum/work_stage) */ = S.plan.stages
 	var/list/bits = S.bits
 	for(var/w in 1 to length(bits))
 		var/word = bits[w]
@@ -330,7 +330,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// A stage's rewake deadline: wakes that stage only. A parked entity comes back for it and parks
 /// again as soon as the stage idles (it counts as one idle frame already).
-/datum/work_pipeline/on_keyed_deadline(datum/E, sub)
+/datum/work_pipeline/on_keyed_deadline(datum/E, sub as num)
 	var/datum/work_frame/S = pipeline_pipe_state(E, src)
 	if(!S)
 		return
@@ -398,7 +398,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	}
 
 /// Runs one frame of `E` now: every awake stage of its plan, in order.
-/datum/work_pipeline/proc/run_frame(datum/E, dt as num)
+/datum/work_pipeline/proc/run_frame(datum/E, dt as num) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
 		return
@@ -417,12 +417,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 		F.begin()
 	F.frames++
 	var/datum/work_plan/plan = F.plan
-	var/list/stages = plan.stages
-	var/list/gated = plan.gated
+	var/list/stages /*: list(/datum/work_stage) */ = plan.stages
+	var/list/gated /*: list(num) */ = plan.gated
 	var/list/bits = F.bits
 	var/asleep = F.asleep
 	var/n = plan.n
-	var/list/idled
+	var/list/idled /*: list(num) */
 	var/stop = FALSE
 	var/datum/work_stage/T
 	var/result
@@ -439,7 +439,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 			F.idle_frames = 0
 
 /// run_frame() for a frame the profiler samples: each stage and the whole frame are timed.
-/datum/work_pipeline/proc/run_frame_profiled(datum/E, dt as num, datum/scheduler_record/rec, datum/work_frame/F)
+/datum/work_pipeline/proc/run_frame_profiled(datum/E, dt as num, datum/scheduler_record/rec, datum/work_frame/F) as null
 	var/mode = run_mode
 	var/datum/time_scheduler/sched = rec.sched
 	var/frame_start = TICK_USAGE
@@ -450,12 +450,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 		F.begin()
 	F.frames++
 	var/datum/work_plan/plan = F.plan
-	var/list/stages = plan.stages
-	var/list/gated = plan.gated
+	var/list/stages /*: list(/datum/work_stage) */ = plan.stages
+	var/list/gated /*: list(num) */ = plan.gated
 	var/list/bits = F.bits
 	var/asleep = F.asleep
 	var/n = plan.n
-	var/list/idled
+	var/list/idled /*: list(num) */
 	var/stop = FALSE
 	var/datum/work_stage/T
 	var/result
@@ -478,7 +478,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 #undef PIPE_RUN_STAGE
 
 /// One timed stage run (profiled frames only).
-/proc/pipeline_stage_timed(datum/work_stage/T, datum/E, datum/work_frame/F, datum/time_scheduler/sched, stride)
+/proc/pipeline_stage_timed(datum/work_stage/T, datum/E, datum/work_frame/F, datum/time_scheduler/sched, stride as num) as num
 	var/t0 = TICK_USAGE
 	. = T.perform(E, F)
 	var/key = "[T.type]"
@@ -487,7 +487,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// A frame that a stage stopped: it deleted the entity, aborted the frame, or changed the plan
 /// (the rest of the frame ran the old plan; nothing is booked against the new one).
-/datum/work_pipeline/proc/frame_stopped(datum/scheduler_record/rec, datum/work_frame/F, datum/work_plan/plan, list/idled)
+/datum/work_pipeline/proc/frame_stopped(datum/scheduler_record/rec, datum/work_frame/F, datum/work_plan/plan, list/idled /*: list(num) */) as null
 	if(rec.torn_down || QDELETED(rec.owner()))
 		return
 	var/aborted = F.aborted
@@ -501,7 +501,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 /// A gated stage (run_if or min_interval): 0 runs it; 1 skips it; 2 skips and idles it (a fact
 /// its wake mask reports blocked it, or its idle() holds); 3 skips and idles it until its
 /// min_interval ends (a rewake).
-/datum/work_pipeline/proc/gate(datum/E, datum/work_frame/F, datum/work_stage/T, i)
+/datum/work_pipeline/proc/gate(datum/E, datum/work_frame/F, datum/work_stage/T, i as num) as num
 	if(T.fact_req || T.fact_forbid)
 		var/failed = F.facts_failed(T.fact_req, T.fact_forbid)
 		if(failed)
@@ -517,7 +517,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// Deciseconds before stage `T` (plan position `i`) may run again, 0 when it may run now (and
 /// then it is recorded as running now).
-/proc/pipeline_stage_throttle(datum/work_frame/S, i, datum/work_stage/T, now)
+/proc/pipeline_stage_throttle(datum/work_frame/S, i as num, datum/work_stage/T, now as num) as num
 	if(!S.last_run)
 		S.last_run = new /list(S.plan.n)
 	var/last = S.last_run[i]
@@ -529,7 +529,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 /// A scratch frame for a run outside the entity's own frames (on demand, the audit). The scheduler
 /// keeps one free per pipeline; a nested run makes another.
 /datum/work_pipeline/proc/frame_acquire(datum/time_scheduler/sched, datum/E, dt as num) as /datum/work_frame
-	var/list/free = sched.free_frames
+	var/list/free /*: list(/datum|null) */ = sched.free_frames
 	if(length(free) < pipe_idx)
 		free.len = pipe_idx
 	var/datum/work_frame/F = free[pipe_idx]
@@ -544,17 +544,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	return F
 
 /// Back to the free slot, cleared. A nested run's extra frame is dropped if the slot is taken.
-/datum/work_pipeline/proc/frame_release(datum/time_scheduler/sched, datum/work_frame/F)
+/datum/work_pipeline/proc/frame_release(datum/time_scheduler/sched, datum/work_frame/F) as null
 	if(frame_hooks)
 		F.reset()
 	F.values = null
-	var/list/free = sched.free_frames
+	var/list/free /*: list(/datum|/datum/work_frame) */ = sched.free_frames
 	if(!free[pipe_idx])
 		free[pipe_idx] = F
 
 // ---------------------------------------------------------------- parking
 
-/datum/work_pipeline/proc/park(datum/E, datum/work_frame/S)
+/datum/work_pipeline/proc/park(datum/E, datum/work_frame/S) as null
 	if(S.parked || !GLOB.pipeline_parking_enabled)
 		return
 	var/datum/time_scheduler/sched = E.sched_rec.sched
@@ -575,7 +575,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 		log_runtime("RELEVANCE_PARK: [name] [E] ([E.type]) parked; [length(L)] parked")
 
 /// Back on the ring. `changes` (0 for a rewake) is only for the trace.
-/datum/work_pipeline/proc/unpark(datum/E, datum/work_frame/S, changes)
+/datum/work_pipeline/proc/unpark(datum/E, datum/work_frame/S, changes as num) as null
 	if(!S.parked)
 		return
 	var/datum/time_scheduler/sched = E.sched_rec.sched
@@ -587,7 +587,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 		log_runtime("RELEVANCE_PARK: [name] [E] ([E.type]) unparked by [changes ? "channels [changes]" : "a stage rewake"] after [DisplayTimeText(world.time - S.parked_at)]")
 
 /// Removes an entity from the parked list in O(1): the last entry takes its place.
-/datum/work_pipeline/proc/unlist_parked(datum/time_scheduler/sched, datum/work_frame/S)
+/datum/work_pipeline/proc/unlist_parked(datum/time_scheduler/sched, datum/work_frame/S) as null
 	var/list/L = length(sched.parked) >= pipe_idx ? sched.parked[pipe_idx] : null
 	var/i = S.parked_index
 	S.parked_index = 0
@@ -604,26 +604,26 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	L.len = n - 1
 
 /// Entities of this pipeline parked on `sched`.
-/datum/work_pipeline/proc/parked_on(datum/time_scheduler/sched)
+/datum/work_pipeline/proc/parked_on(datum/time_scheduler/sched) as /list /*returns: list(/datum|num|path|text)*/
 	return length(sched.parked) >= pipe_idx ? sched.parked[pipe_idx] : null
 
 // ---------------------------------------------------------------- plans and variants
 
 /// The variant of family `root` serving entity type `path`, or null.
-/datum/work_pipeline/proc/resolve(root, path)
+/datum/work_pipeline/proc/resolve(root /*: path */, path /*: path */) as /datum/work_stage
 	for(var/datum/work_stage/V as anything in variants[root])
 		if(ispath(path, V.of))
 			return V
 	return null
 
 /// The plan for `E` (its type plus `extras`), built once per key.
-/datum/work_pipeline/proc/plan_for(datum/E, list/extras) as /datum/work_plan
+/datum/work_pipeline/proc/plan_for(datum/E, list/extras /*: list(path) */) as /datum/work_plan
 	var/key = "[E.type]"
 	var/state_key = E.pipeline_plan_key()
 	if(state_key)
 		key += "#[state_key]"
 	if(length(extras))
-		var/list/names = list()
+		var/list/names /*: list(text) */ = list()
 		for(var/path in extras)
 			names += "[path]"
 		sortTim(names, GLOBAL_PROC_REF(cmp_text_asc))
@@ -663,13 +663,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	plans[key] = plan
 	return plan
 
-/proc/cmp_stage_pos(datum/work_stage/a, datum/work_stage/b)
+/proc/cmp_stage_pos(datum/work_stage/a, datum/work_stage/b) as num
 	return a.pos - b.pos
 
 // ---------------------------------------------------------------- entity API
 
 /// `E`'s state in pipeline `P` (type or def). `create`: allocate it and its plan if missing.
-/proc/pipeline_pipe_state(datum/E, P, create = FALSE as num)
+/proc/pipeline_pipe_state(datum/E, P /*: /datum/work_pipeline */, create = FALSE as num) as /datum/work_frame
 	var/datum/scheduler_record/rec = create ? scheduler_record_of(E) : E?.sched_rec
 	if(!rec)
 		return null
@@ -685,20 +685,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 	return S
 
 /// The frame `rec` owns for pipeline `def`, or null. A record holds a frame or two, so this is a short scan of the list the record owns.
-/proc/pipeline_frame_of(datum/scheduler_record/rec, datum/work_pipeline/def)
+/proc/pipeline_frame_of(datum/scheduler_record/rec, datum/work_pipeline/def) as /datum/work_frame
 	for(var/datum/work_frame/F as anything in rec.pipes)
 		if(F.pipeline == def)
 			return F
 	return null
 
-/proc/pipeline_pipe_words(n)
+/proc/pipeline_pipe_words(n as num) as /list /*returns: list(num)*/
 	. = new /list(PIPE_WORD(max(n, 1)))
 	var/list/L = .
 	for(var/w in 1 to length(L))
 		L[w] = 0
 
 /// Sets every stage of `S` idle (TRUE) or awake (FALSE).
-/proc/pipeline_pipe_set_all(datum/work_frame/S, asleep, idle_frames = null as num)
+/proc/pipeline_pipe_set_all(datum/work_frame/S, asleep as num, idle_frames = null as num) as null
 	var/list/bits = S.bits
 	var/n = S.plan.n
 	for(var/w in 1 to length(bits))
@@ -713,7 +713,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// Runs `E`'s variant of family `stage_type` now, outside the schedule, with its own frame (facts
 /// work; dt is the pipeline's nominal step). Its idle bit is unchanged. Returns perform()'s result.
-/proc/pipeline_stage_run_now(datum/E, stage_type)
+/proc/pipeline_stage_run_now(datum/E, stage_type /*: path */) as num
 	var/datum/definition_registry/reg = definition_registry()
 	var/datum/work_stage/listed = reg.stage_by_type[stage_type]
 	if(!listed)
@@ -731,7 +731,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// The first idle stage of `E` whose idle() no longer holds although its run_if passes and no
 /// rewake is pending: a producer changed `E` without raising a channel in its wake_on.
-/datum/work_pipeline/proc/missed_wake(datum/E)
+/datum/work_pipeline/proc/missed_wake(datum/E) as /datum/work_stage
 	var/datum/work_frame/S = pipeline_pipe_state(E, src)
 	if(!S || !S.asleep)
 		return null
@@ -767,13 +767,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 
 /// Audits a sample of parked entities and of awake ones with idle stages, for every pipeline.
 /// A miss is logged, fails the unit test run, and wakes the entity.
-/proc/pipeline_pipeline_audit(datum/time_scheduler/sched, parked_sample = 400 as num, awake_sample = 100 as num, expected = FALSE as num)
+/proc/pipeline_pipeline_audit(datum/time_scheduler/sched, parked_sample = 400 as num, awake_sample = 100 as num, expected = FALSE as num) as /list /*returns: list(/datum/work_stage)*/
 	sched = sched || GLOB.live_scheduler || time_scheduler()
 	. = list()
 	for(var/datum/work_pipeline/P as anything in definition_registry().pipelines)
 		if(P.reactive)
 			continue
-		var/list/sample = list()
+		var/list/sample /*: list(/datum) */ = list()
 		var/list/L = P.parked_on(sched)
 		var/count = length(L)
 		if(length(sched.audit_cursor) < P.pipe_idx)
@@ -812,14 +812,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_pipeline) // compiled with the definiti
 			P.report_missed(E, T, expected)
 
 /// Audit skips of entities whose first wake was still queued (diagnostics; see pipeline_pipeline_audit()).
-GLOBAL_VAR_INIT(pipeline_audit_first_wake_skips, 0)
+GLOBAL_VAR_INIT(pipeline_audit_first_wake_skips, 0) //: num|null
 
 /// TRUE while `E`'s declared first wake is scheduled but has not run yet. Until it runs, `E`
 /// has armed none of its wake producers, so a parked stage with work is not a lost wake.
 /datum/work_pipeline/proc/first_wake_pending(datum/E) as num
 	return FALSE
 
-/datum/work_pipeline/proc/report_missed(datum/E, datum/work_stage/T, expected)
+/datum/work_pipeline/proc/report_missed(datum/E, datum/work_stage/T, expected as num) as null
 	var/datum/work_frame/S = pipeline_pipe_state(E, src)
 	var/datum/time_scheduler/sched = E.sched_rec.sched
 	sched.stat_inc(id, SCHED_STAT_MISSED)
@@ -850,25 +850,27 @@ GLOBAL_VAR_INIT(pipeline_audit_first_wake_skips, 0)
 	GLOB.pipeline_sleepers[slot_of(E)] = TRUE
 
 /datum/scheduled_behaviour/sleeper/on_stop(datum/E)
-	GLOB.pipeline_sleepers -= slot_known(E)
+	var/member_slot = slot_known(E)
+	if(GLOB.pipeline_sleepers)
+		GLOB.pipeline_sleepers -= member_slot
 
 /// The slots of the entities with a sleeper behaviour attached (the audit's sample space): a slot names its entity without holding it.
-GLOBAL_ALIST_EMPTY(pipeline_sleepers)
+GLOBAL_ALIST_EMPTY(pipeline_sleepers) //: alist(num = num)
 
 /// For the audit: null while this entity's sleep holds, else why it should be awake.
-/datum/proc/pipeline_sleep_violation()
+/datum/proc/pipeline_sleep_violation() as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return null
 
 /// Samples sleepers and asks each whether it sleeps through work. Returns the findings; with
 /// `report`, a test failure in unit tests and a log line on servers.
-/proc/pipeline_sleeper_audit(sample = 64 as num, report = FALSE as num)
-	var/list/findings = list()
-	var/alist/pool = GLOB.pipeline_sleepers
+/proc/pipeline_sleeper_audit(sample = 64 as num, report = FALSE as num) as /list /*returns: list(text)*/
+	var/list/findings /*: list(text) */ = list()
+	var/alist/pool /*: alist(num = num) */ = GLOB.pipeline_sleepers
 	var/count = length(pool)
 	if(!count)
 		return findings
-	var/list/candidates = list()
+	var/list/candidates /*: list(/datum) */ = list()
 	// Every sleeper when there are few; else each is in the sample with the chance that makes it `sample` long on average (the audit repeats).
 	var/chance = count <= sample ? 100 : 100 * sample / count
 	for(var/slot in pool)
@@ -903,20 +905,22 @@ GLOBAL_ALIST_EMPTY(pipeline_sleepers)
 
 /// Tests: entity slot -> behaviour wakes and timer calls delivered to it, + 1 (a traced entity is truthy). Keyed by the entity's handle slot
 /// (E.handle_slot, 0 for an entity that was never traced), so it names the entity without holding it.
-GLOBAL_ALIST_EMPTY(pipeline_traced)
+GLOBAL_ALIST_EMPTY(pipeline_traced) //: alist(num = num)
 /// Tests: entity slot -> union of the change bits its traced wakes arrived with.
-GLOBAL_ALIST_EMPTY(pipeline_traced_bits)
+GLOBAL_ALIST_EMPTY(pipeline_traced_bits) //: alist(num = num)
 
 /// Counts behaviour wakes (on_wake) and after() calls delivered to `E` from now on.
-/proc/pipeline_trace(datum/E)
+/proc/pipeline_trace(datum/E) as null
 	var/slot = slot_of(E)
 	if(!GLOB.pipeline_traced[slot])
 		GLOB.pipeline_traced[slot] = 1
 
-/proc/pipeline_traced_count(datum/E)
+/proc/pipeline_traced_count(datum/E) as num
 	var/n = GLOB.pipeline_traced[E.handle_slot]
 	return n ? n - 1 : 0
 
-/proc/pipeline_untrace(datum/E)
-	GLOB.pipeline_traced -= E.handle_slot
-	GLOB.pipeline_traced_bits -= E.handle_slot
+/proc/pipeline_untrace(datum/E) as null
+	if(GLOB.pipeline_traced)
+		GLOB.pipeline_traced -= E.handle_slot
+	if(GLOB.pipeline_traced_bits)
+		GLOB.pipeline_traced_bits -= E.handle_slot

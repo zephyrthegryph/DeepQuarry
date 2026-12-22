@@ -26,7 +26,7 @@
 /mob/living/bot/farmbot/var/tmp/obj/structure/reagent_dispensers/watertank/tank_at_make
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/mob/living/bot/farmbot/proc/take_tank(obj/structure/reagent_dispensers/watertank/W)
+/mob/living/bot/farmbot/proc/take_tank(obj/structure/reagent_dispensers/watertank/W) as null
 	if(!W)
 		W = new /obj/structure/reagent_dispensers/watertank(src)
 	W.forceMove(src)
@@ -49,7 +49,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 
 /// The window's data: the bot's state, its tank, and its behaviour settings while the panel is unlocked (null while locked).
 /mob/living/bot/farmbot/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["on"] = on
 	data["locked"] = locked
 	data["tank"] = !!tank
@@ -68,12 +68,12 @@ CAPABILITIES(/mob/living/bot/farmbot)
 
 
 /// A touch in help intent (other stances fall to the living defaults): the help touch first; if that did nothing, open the controls.
-/mob/living/bot/farmbot/proc/farmbot_touched(datum/act/op/A)
+/mob/living/bot/farmbot/proc/farmbot_touched(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!unarmed_touch(user, I_HELP))
 		tgui_interact(user)
 
-/mob/living/bot/farmbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/farmbot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!emagged)
 		if(user)
@@ -81,7 +81,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 		after(src, rand(3 SECONDS, 5 SECONDS), PROC_REF(emag_takes))
 		return 1
 
-/mob/living/bot/farmbot/proc/ui_act_power(datum/act/op/A)
+/mob/living/bot/farmbot/proc/ui_act_power(datum/act/op/A) as num
 	if(!access_scanner.allowed(A.actor))
 		return FALSE
 	if(on)
@@ -90,25 +90,25 @@ CAPABILITIES(/mob/living/bot/farmbot)
 		turn_on()
 	. = TRUE
 
-/mob/living/bot/farmbot/proc/ui_act_water(datum/act/op/A)
+/mob/living/bot/farmbot/proc/ui_act_water(datum/act/op/A) as num
 	if(locked)
 		return TRUE
 	set_waters_trays(!waters_trays)
 	. = TRUE
 
-/mob/living/bot/farmbot/proc/ui_act_refill(datum/act/op/A)
+/mob/living/bot/farmbot/proc/ui_act_refill(datum/act/op/A) as num
 	if(locked)
 		return TRUE
 	set_refills_water(!refills_water)
 	. = TRUE
 
-/mob/living/bot/farmbot/proc/ui_act_weed(datum/act/op/A)
+/mob/living/bot/farmbot/proc/ui_act_weed(datum/act/op/A) as num
 	if(locked)
 		return TRUE
 	set_uproots_weeds(!uproots_weeds)
 	. = TRUE
 
-/mob/living/bot/farmbot/proc/ui_act_replacenutri(datum/act/op/A)
+/mob/living/bot/farmbot/proc/ui_act_replacenutri(datum/act/op/A) as num
 	if(locked)
 		return TRUE
 	set_replaces_nutriment(!replaces_nutriment)
@@ -138,18 +138,18 @@ CAPABILITIES(/mob/living/bot/farmbot)
 
 /mob/living/bot/farmbot/lookForTargets()
 	if(emagged)
-		for(var/mob/living/carbon/human/H in view(7, src))
+		for(var/mob/living/carbon/human/H in exterior_seen(7, src))
 			rel_set(src, nameof(target), H)
 			times_idle = 0 // Idle shutoff time
 			return
 	else
-		for(var/obj/machinery/portable_atmospherics/hydroponics/tray in view(7, src))
+		for(var/obj/machinery/portable_atmospherics/hydroponics/tray in exterior_seen(7, src))
 			if(confirmTarget(tray))
 				rel_set(src, nameof(target), tray)
 				times_idle = 0 // Idle shutoff time
 				return
 		if(!target && refills_water && tank && tank.reagents?.total_volume < tank.reagents.maximum_volume) // runtime
-			for(var/obj/structure/sink/source in view(7, src))
+			for(var/obj/structure/sink/source in exterior_seen(7, src))
 				rel_set(src, nameof(target), source)
 				times_idle = 0 // Idle shutoff time
 				return
@@ -162,14 +162,14 @@ CAPABILITIES(/mob/living/bot/farmbot)
 		farm_path_found(null)
 
 /// The route to the tray's side asked for by calcTargetPath().
-/mob/living/bot/farmbot/proc/farm_path_answered(datum/act/request/A)
+/mob/living/bot/farmbot/proc/farm_path_answered(datum/act/request/A) as null
 	var/datum/io/path/R = A.request
-	var/list/found = path_answer(A)
+	var/list/found /*: list(/turf) */ = path_answer(A)
 	if(QDELETED(src) || !target || get_turf(target) != R.goal)
 		return
 	farm_path_found(found)
 
-/mob/living/bot/farmbot/proc/farm_path_found(list/found)
+/mob/living/bot/farmbot/proc/farm_path_found(list/found) as null
 	target_path = found
 	if(!target_path)
 		rel_add(src, nameof(ignore_list), target)
@@ -185,7 +185,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 	makeStep(target_path)
 	return
 
-/mob/living/bot/farmbot/UnarmedAttack(atom/A, proximity)
+/mob/living/bot/farmbot/UnarmedAttack(atom/A, proximity /*: num */)
 	if(!..())
 		return
 
@@ -247,27 +247,27 @@ CAPABILITIES(/mob/living/bot/farmbot)
 				tank.reagents.splash(A, 100)
 
 /// A job on a tray that ended (done or broken off): the bot stops showing the work.
-/mob/living/bot/farmbot/proc/farm_job_end(datum/act/op/A)
+/mob/living/bot/farmbot/proc/farm_job_end(datum/act/op/A) as null
 	set_action("")
 
 /// One second of refilling from a sink, repeated until the tank is full or interrupted.
-/mob/living/bot/farmbot/proc/refill_step(atom/A)
+/mob/living/bot/farmbot/proc/refill_step(atom/A) as null
 	if(tank.reagents.total_volume < tank.reagents.maximum_volume)
 		bot_work(1 SECOND, A, PROC_REF(refill_pulse), null, PROC_REF(refill_end))
 		return
 	refill_end()
 
-/mob/living/bot/farmbot/proc/refill_pulse(datum/act/op/A)
+/mob/living/bot/farmbot/proc/refill_pulse(datum/act/op/A) as null
 	tank.reagents.add_reagent("water", 100)
 	if(prob(5))
 		play_sfx(src, SFX_EFFECTS_SLOSH)
 	refill_step(A.target)
 
-/mob/living/bot/farmbot/proc/refill_end(datum/act/op/A = null)
+/mob/living/bot/farmbot/proc/refill_end(datum/act/op/A = null) as null
 	set_action("")
 	act_message(src, null, others = span_notice("%U% finishes refilling its tank."))
 
-/mob/living/bot/farmbot/proc/farm_job_done(datum/act/op/A)
+/mob/living/bot/farmbot/proc/farm_job_done(datum/act/op/A) as null
 	var/obj/machinery/portable_atmospherics/hydroponics/T = A.target
 	switch(work_arg)
 		if(FARMBOT_COLLECT)
@@ -310,7 +310,7 @@ CAPABILITIES(/mob/living/bot/farmbot)
 		return 0
 
 	if(emagged && ishuman(targ))
-		if(targ in view(world.view, src))
+		if(targ in exterior_seen(world.view, src))
 			return 1
 		return 0
 
@@ -319,9 +319,9 @@ CAPABILITIES(/mob/living/bot/farmbot)
 			return 0
 		return 1
 
-	var/obj/machinery/portable_atmospherics/hydroponics/tray = targ
-	if(!istype(tray))
+	if(!istype(targ, /obj/machinery/portable_atmospherics/hydroponics))
 		return 0
+	var/obj/machinery/portable_atmospherics/hydroponics/tray = targ
 
 	if(tray.closed_system || !tray.seed)
 		return 0
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 /obj/item/farmbot_arm_assembly/var/tmp/obj/tank_at_make
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/farmbot_arm_assembly/proc/take_tank(obj/O)
+/obj/item/farmbot_arm_assembly/proc/take_tank(obj/O) as null
 	if(!O)
 		rel_set(src, nameof(tank), new /obj/structure/reagent_dispensers/watertank(src))
 		return
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 	own_move(O, src, nameof(tank))
 
 /// Old attackby.
-/obj/structure/reagent_dispensers/watertank/proc/watertank_interaction_item(datum/act/op/A)
+/obj/structure/reagent_dispensers/watertank/proc/watertank_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/S = A.held
 	// Accept either a robotic arm part or a robotic external arm organ to build the assembly.
@@ -393,7 +393,7 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 	return OP_PASS
 
 /// Old attackby.
-/obj/item/farmbot_arm_assembly/proc/interaction_item(datum/act/op/A)
+/obj/item/farmbot_arm_assembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if((istype(W, /obj/item/analyzer/plant_analyzer)) && (build_step == 0))
@@ -432,7 +432,7 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 	return OP_PASS
 
 /// Old attack_hand.
-/obj/item/farmbot_arm_assembly/proc/interaction_hand(datum/act/op/A)
+/obj/item/farmbot_arm_assembly/proc/interaction_hand(datum/act/op/A) as num
 	return TRUE
 
 #undef FARMBOT_COLLECT
@@ -440,7 +440,7 @@ CAPABILITIES(/obj/item/farmbot_arm_assembly)
 #undef FARMBOT_UPROOT
 #undef FARMBOT_NUTRIMENT
 
-/mob/living/bot/farmbot/proc/emag_takes()
+/mob/living/bot/farmbot/proc/emag_takes() as null
 	act_message(src, null, others = span_warning("%U% buzzes oddly."))
 	emagged = 1
 

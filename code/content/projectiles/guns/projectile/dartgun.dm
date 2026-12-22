@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	max_ammo = 5
 	multiple_sprites = 1
 
-/obj/item/gun/projectile/dartgun/get_mechanics_info(list/additional_information)
+/obj/item/gun/projectile/dartgun/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Stores up to [max_beakers] beakers. The dart gun only draws from beakers with mixing enabled, in equal amounts from each.") + additional_information)
 
 /obj/item/gun/projectile/dartgun
@@ -54,18 +54,18 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	var/track_magazine = 1 as num
 	auto_eject = 0
 
-	var/list/beakers //All containers inside the gun.
-	var/list/mixing //Containers being used for mixing.
+	var/list/beakers /* All containers inside the gun. */ //: list(/obj/item)
+	var/list/mixing /* Containers being used for mixing. */ //: list(/obj/item)
 	var/max_beakers = 3 as num
 	var/container_type = /obj/item/reagent_containers/glass/beaker //: path
-	var/list/starting_chems = null
+	var/list/starting_chems = null //: list(text = num)
 	special_weapon_handling = TRUE
 
 // Slotted beakers sit in the gun's contents; mixing is a subset of them.
 
 
 /// The starting beakers (owns(starts =)): one of each starting chem.
-/obj/item/gun/projectile/dartgun/proc/make_beakers(current)
+/obj/item/gun/projectile/dartgun/proc/make_beakers(current /*: list(/datum|path)|null */) as /list /*returns: list(/obj)*/
 	. = list()
 	for(var/chem in starting_chems)
 		var/obj/B = new container_type(src)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 		. += B
 
 /// Declared icon_state suffix: "-empty", the tracked dart count, or nothing.
-/obj/item/gun/projectile/dartgun/proc/appearance_suffix()
+/obj/item/gun/projectile/dartgun/proc/appearance_suffix() as text
 	if(!ammo_magazine)
 		return "-empty"
 	if(!track_magazine)
@@ -119,14 +119,14 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	return ..()
 
 //fills the given dart with reagents
-/obj/item/gun/projectile/dartgun/proc/fill_dart(obj/item/projectile/bullet/chemdart/dart)
+/obj/item/gun/projectile/dartgun/proc/fill_dart(obj/item/projectile/bullet/chemdart/dart) as null
 	if(length(mixing))
 		var/mix_amount = dart.reagent_amount/length(mixing)
 		for(var/obj/item/reagent_containers/glass/beaker/B in mixing)
 			B.reagents.trans_to_obj(dart, mix_amount)
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/dartgun/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/dartgun/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	user.set_machine(src)
 	tgui_interact(user)
 
-/obj/item/gun/projectile/dartgun/proc/check_beaker_mixing(obj/item/B)
+/obj/item/gun/projectile/dartgun/proc/check_beaker_mixing(obj/item/B) as num
 	if(!mixing || !beakers)
 		return 0
 	for(var/obj/item/M in mixing)
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	look.state("tranqgun")
 
 // This is to allow xenobio to activate slime cores via remote.
-/obj/item/projectile/bullet/chemdart/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/bullet/chemdart/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	..()
 	if(blocked < 2)
 		if(isliving(target))
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 			reagents.trans_to_obj(target, reagent_amount)
 
 /// Starts (`mix` TRUE) or stops mixing the beaker in slot `index`.
-/obj/item/gun/projectile/dartgun/proc/dartgun_set_mixing(mob/user, index, mix)
+/obj/item/gun/projectile/dartgun/proc/dartgun_set_mixing(mob/user, index as num, mix as num) as null
 	add_fingerprint(user)
 	if(!isnum(index) || index < 1 || index > length(beakers))
 		return
@@ -227,7 +227,7 @@ CAPABILITIES(/obj/item/projectile/bullet/chemdart)
 	refresh_ui(src)
 
 /// Ejects the beaker in slot `index` onto the floor.
-/obj/item/gun/projectile/dartgun/proc/dartgun_eject_beaker(mob/user, index)
+/obj/item/gun/projectile/dartgun/proc/dartgun_eject_beaker(mob/user, index as num) as null
 	add_fingerprint(user)
 	if(!isnum(index) || index < 1 || index > length(beakers))
 		return

@@ -6,7 +6,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A hypospray of `type` holding `amount` units of water (a stocked one holds its own reagent; 0 empties it first).
-/datum/unit_test/p2_reagents/proc/rc_hypo(type = /obj/item/reagent_containers/hypospray, amount = 0)
+/datum/unit_test/p2_reagents/proc/rc_hypo(type /*: path */ = /obj/item/reagent_containers/hypospray, amount = 0 as num) as /obj/item/reagent_containers/hypospray
 	var/obj/item/reagent_containers/hypospray/S = allocate(type, run_loc_floor_bottom_left)
 	if(amount >= 0)
 		S.reagents.clear_reagents()
@@ -15,15 +15,15 @@
 	return S
 
 /// The units of the one reagent the cyborg hypospray makes now, and what it is making.
-/proc/rc_borg_units(obj/item/reagent_containers/borghypo/B, id)
+/proc/rc_borg_units(obj/item/reagent_containers/borghypo/B, id as text)
 	return B.reagent_volumes[id]
 
 /// The blood pack's label text as the old code kept it.
-/proc/rc_pack_label(obj/item/reagent_containers/blood/B)
+/proc/rc_pack_label(obj/item/reagent_containers/blood/B) as text
 	return B.label_text
 
 /// The person labels the blood pack with a pen, answering `text` when asked (a re-run answer today).
-/proc/rc_label_pack(mob/actor, obj/item/reagent_containers/blood/B, obj/item/pen/pen, text)
+/proc/rc_label_pack(mob/actor, obj/item/reagent_containers/blood/B, obj/item/pen/pen, text as text) as null
 	actor.drop_item()
 	actor.put_in_active_hand(pen)
 	STATE_SET(actor, cooldowns, next_click, 0)

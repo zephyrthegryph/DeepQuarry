@@ -39,9 +39,9 @@ and apc.dm (lights, the AI, the electric chair, the cell charger, admin secrets)
 3. **The step.** The native frame (`vg_frame()`) runs Rust's laws: reset, producer credit (`supply + pulse`), SMES output offer, SMES
    input ask, `ApcTick` per APC (the cell covers what the grid cannot, the shedding ladder moves channels, charge mode), settle
    (brownout), SMES apply (pro-rata discharge and charge). DM's `process_power_begin()` (every `MACHINE_SERVICE_INTERVAL`) flushes
-   area loads, commits topology (`vg_power_commit`), re-reads every region's numbers (`power_grid_refresh`) and, after an edit, every
-   machine's region. `poll_power_storage()` reads each APC and SMES back (`power_poll()`), yielding over budget.
-4. **Channels out.** `apc.power_poll()` copies Rust's channel settings to `equipment/lighting/environ`; when one changed
+   area loads, commits topology (`vg_power_commit`), applies changed rows from one native comparison (`power_net_changes`) and, after an edit, every
+   machine's region. APCs and SMES publish changed display readings through native frame events.
+4. **Channels out.** `apc.on_apc_report()` copies Rust's channel settings to `equipment/lighting/environ`; when one changed
    `apply_area_power()` writes the area's `power_equip/light/environ` and calls `area.power_change()`, which tells every subscribed
    machine to `power_change()`: `set_powered(area.powered(channel))` writes the NOPOWER bit and publishes. Lights listen on the area key.
 5. **Draws on the net.** `power_draw(region, amount, consumer)` (Rust `vg_power_region_draw`, never above `avail - load`) for machines
@@ -56,7 +56,7 @@ and apc.dm (lights, the AI, the electric chair, the cell charger, admin secrets)
 | `power_equip/light/environ` | the APC (`apply_area_power`), admin secrets, the electric chair (saves and restores), APC `on_destroy` | `area.powered()`, lights, AI life, cell charger |
 | NOPOWER bit | `set_powered()` | `has_stat(NOPOWER)`, `STAT_OPERABLE` via `stat_bits_allow` |
 | `power_region` | `power_bind()` after a topology poll | every consumer of `power_avail` etc. |
-| APC / SMES charge | Rust laws; DM adjusts with conserved deltas (`adjust_charge`) | UIs, `power_poll()` |
+| APC / SMES charge | Rust laws; DM adjusts with conserved deltas (`adjust_charge`) | UIs, `on_apc_report()` and `on_smes_report()` |
 
 ### 1.4 The Rust bridge's role
 
@@ -76,7 +76,7 @@ the DM `power_equip/...` writeback as a bare-var protocol. Those are the parts t
 
 * `process_power_begin()` every service interval: flush of dirty areas, `vg_power_commit`, one `vg_power_region_read` per region, the
   region re-poll of every power machine (only after a topology edit).
-* `poll_power_storage()`: one read-back per APC and SMES that Rust reported changed (a settled one costs nothing).
+* Rust publishes APC and SMES reports when displayed readings change. The SMES report runs after both terminals settle, so a viewer sees one coherent sample. No DM storage scan runs on an idle grid.
 * A machine changing mode: one tally delta. A machine on a moving area: two deltas.
 * An area channel flip: `power_change()` over `power_machines` (the `apc_flip_50` bench measures exactly this).
 
@@ -152,7 +152,7 @@ Until the other machine worker finishes converting NOPOWER to the powered stat, 
   the book; Rust's `ProducerCredit` sums them per region. The producers' own state (a PACMAN's `active`, a solar's output) is their
   tracked state and the supply is derived from it by one write on change (already the case for the steady ones).
 * **SMES** charge, input and output flow are Rust's tracked state (`Smes.charge/output_used/input_used`), stepped by the frame, not by a
-  DM loop; DM reads them back when Rust reports a change (`power_poll`). They stay on the native frame because their charge is part of the
+  DM loop. Rust sends the changed readings to `on_smes_report()`. They stay on the native frame because their charge is part of the
   conserved ledger (SMES input is the leftover after APCs, output pays what supply did not cover): that ordering is the ledger's.
 * **The net's numbers** (`avail`, `load`, brownout) are read on demand with `vg_power_region_read` and cached per step; the DM region
   list (`power_grids`) shrinks to the cache plus the monitor warning and member list, with its change channels deleted in favour of

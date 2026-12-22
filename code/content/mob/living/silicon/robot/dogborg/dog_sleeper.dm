@@ -19,17 +19,18 @@
 	var/patient_laststat = null as num|null
 	var/eject_port = "ingestion" as text
 	/// Things in our contents spared from digestion.
-	var/list/items_preserved
+	var/list/items_preserved //: list(/atom/movable)
 	var/stabilizer = TRUE as num
 	var/compactor = FALSE as num
 	var/analyzer = FALSE as num
 	var/decompiler = FALSE as num
 	var/delivery = FALSE as num
 	var/delivery_tag = "Fuel" as text
-	var/list/list/deliverylists = list() // ALLOW(instance_list): d: nested per-slot lists created with the sleeper and edited in place
-	var/list/deliveryslot_1
-	var/list/deliveryslot_2
-	var/list/deliveryslot_3
+	// ALLOW(instance_list): d: nested per-slot lists created with the sleeper and edited in place
+	var/list/list/deliverylists = list() //: list(text = list(/atom/movable))
+	var/list/deliveryslot_1 //: list(/atom/movable)
+	var/list/deliveryslot_2 //: list(/atom/movable)
+	var/list/deliveryslot_3 //: list(/atom/movable)
 	var/synced = FALSE as num
 	var/startdrain = 500 as num
 	var/max_item_count = 1 as num
@@ -95,9 +96,9 @@ CAPABILITIES(/obj/item/dogborg/sleeper)
 TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAGENT_ID_INAPROVALINE, REAGENT_ID_BICARIDINE, REAGENT_ID_KELOTANE, REAGENT_ID_ANTITOXIN, REAGENT_ID_DEXALIN, REAGENT_ID_TRICORDRAZINE, REAGENT_ID_SPACEACILLIN, REAGENT_ID_TRAMADOL))
 
 /// A sleeper with an analyzer gets the destructive-scan experiment handler (setup()).
-/obj/item/dogborg/sleeper/proc/setup_destructive_analysis()
+/obj/item/dogborg/sleeper/proc/setup_destructive_analysis() as null
 	if(analyzer) //Destructive analysis
-		var/static/list/destructive_events = list(
+		var/static/list/destructive_events /*: list(path = /datum/entry|null) */ = list(
 			/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 		)
 		new /datum/experiment_handler(src, \
@@ -110,7 +111,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 // The synths are the module's (the owned "synths" list); the patient is in our contents.
 // Things in our contents spared from digestion (a marker set; go_out() drops all contents).
 // the patient is let out.
-/obj/item/dogborg/sleeper/on_destroy(force)
+/obj/item/dogborg/sleeper/on_destroy(force as num)
 	go_out()
 	..()
 
@@ -125,47 +126,47 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	return air
 
 /// The cyborg carrying the sleeper is remembered as its hound when an ingestion starts.
-/obj/item/dogborg/sleeper/proc/sleeper_started(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_started(datum/act/op/A) as null
 	rel_set(src, nameof(hound), loc)
 
-/obj/item/dogborg/sleeper/proc/sleeper_is_compactor(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_is_compactor(datum/act/op/A) as num
 	return read_once(compactor)
 
-/obj/item/dogborg/sleeper/proc/sleeper_is_plain(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_is_plain(datum/act/op/A) as num
 	return read_once(!compactor)
 
 /// Anchored things and the cyborg's own module items are not ingested (the click is refused without a word).
-/obj/item/dogborg/sleeper/proc/sleeper_target_free(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_target_free(datum/act/op/A) /*returns: path*/
 	var/atom/movable/target = A.target
 	return (read_once(istype(target) && !target.anchored && !sleeper_holds_module_item(target))) ? null : /datum/msg/req_silent
 
 /// The target is one of the carrying cyborg's own module items.
-/obj/item/dogborg/sleeper/proc/sleeper_holds_module_item(atom/movable/target)
+/obj/item/dogborg/sleeper/proc/sleeper_holds_module_item(atom/movable/target) as num
 	var/mob/living/silicon/robot/R = loc
 	return istype(R) && R.module && (target in R.module.modules)
 
-/obj/item/dogborg/sleeper/proc/sleeper_has_room(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_has_room(datum/act/op/A) /*returns: path*/
 	return (read_once(contents_count(src) < max_item_count)) ? null : MSG(sleeper/full)
 
-/obj/item/dogborg/sleeper/proc/sleeper_may_ingest(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_may_ingest(datum/act/op/A) /*returns: path*/
 	return (read_once(!is_type_in_list(A.target, GLOB.item_vore_blacklist))) ? null : MSG(sleeper/blacklisted)
 
-/obj/item/dogborg/sleeper/proc/sleeper_fits(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_fits(datum/act/op/A) /*returns: path*/
 	var/obj/target_obj = A.target
 	return (read_once(target_obj.w_class <= ITEMSIZE_LARGE)) ? null : MSG(sleeper/too_large)
 
-/obj/item/dogborg/sleeper/proc/sleeper_vacant(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_vacant(datum/act/op/A) /*returns: path*/
 	return (read_once(!patient)) ? null : MSG(sleeper/occupied)
 
-/obj/item/dogborg/sleeper/proc/sleeper_target_loose(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_target_loose(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	return (read_once(!H.buckled_to())) ? null : MSG(sleeper/buckled)
 
-/obj/item/dogborg/sleeper/proc/sleeper_ingest_text(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_ingest_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start ingesting %T% into your [name]..."), span_warning("%U% is ingesting %T% into their [name]."))
 
 /// A person put in the plain sleeper: someone buckled or an occupied sleeper at the end loses the click.
-/obj/item/dogborg/sleeper/proc/intake_patient_done(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/intake_patient_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
 	var/mob/living/silicon/user = A.actor
 	if(H?.buckled_to())
@@ -182,7 +183,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	return OP_OK
 
 /// A thing put in the compactor (an item, a mouse): the compartment may have filled up meanwhile.
-/obj/item/dogborg/sleeper/proc/sleeper_ingested_thing(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_ingested_thing(datum/act/op/A) as num
 	var/atom/movable/target = A.target
 	var/mob/living/silicon/user = A.actor
 	if(!(contents_count(src) < max_item_count))
@@ -199,7 +200,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	return OP_OK
 
 /// A person put in the compactor.
-/obj/item/dogborg/sleeper/proc/sleeper_ingested_person(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/sleeper_ingested_person(datum/act/op/A) as num
 	var/mob/living/carbon/human/trashman = A.target
 	var/mob/living/silicon/user = A.actor
 	if(!(!patient && !trashman?.buckled_to() && contents_count(src) < max_item_count))
@@ -218,7 +219,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	update_patient()
 	return OP_OK
 
-/obj/item/dogborg/sleeper/proc/ingest_atom(atom/ingesting)
+/obj/item/dogborg/sleeper/proc/ingest_atom(atom/ingesting) as null
 	if (!ingesting || ingesting == hound)
 		return
 	var/obj/belly/belly = vore_selected_of(hound)
@@ -244,14 +245,14 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 			return
 		log_admin("VORE: [hound] used their [src] to swallow [to_eat].")
 
-/obj/item/dogborg/sleeper/proc/ingest_living(mob/living/victim, obj/belly/belly)
+/obj/item/dogborg/sleeper/proc/ingest_living(mob/living/victim, obj/belly/belly) as num
 	if (pref_allowed(victim, hound, PREF_DEVOUR, PREF_ROLE_PREY) && is_vore_predator(hound))
 		belly.nom_atom(victim, hound)
 		add_attack_logs(hound, victim, "Eaten via [belly.name]")
 		return TRUE
 	return FALSE
 
-/obj/item/dogborg/sleeper/proc/go_out()
+/obj/item/dogborg/sleeper/proc/go_out() as null
 	rel_set(src, nameof(hound), src.loc)
 	rel_clear(src, nameof(items_preserved))
 	set_cleaning(0)
@@ -264,7 +265,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		play_sfx(src, SFX_EFFECTS_SPLAT)
 	update_patient()
 
-/obj/item/dogborg/sleeper/proc/vore_ingest_all()
+/obj/item/dogborg/sleeper/proc/vore_ingest_all() as null
 	rel_set(src, nameof(hound), src.loc)
 	if (!istype(hound) || contents_count(src) <= 0)
 		return
@@ -278,18 +279,18 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	update_patient()
 
 /// Spend `amt` cell units through the robot's power ledger (never below empty).
-/obj/item/dogborg/sleeper/proc/drain(amt = 3) //Slightly reduced cost (before, it was always injecting inaprov)
+/obj/item/dogborg/sleeper/proc/drain(amt = 3 as num) as num //Slightly reduced cost (before, it was always injecting inaprov)
 	var/atom/holder = loc
 	if(istype(holder, /obj/item/robot_module))
 		holder = holder.loc
-	var/mob/living/silicon/robot/R = holder
-	if(!istype(R))
+	if(!istype(holder, /mob/living/silicon/robot))
 		return FALSE
+	var/mob/living/silicon/robot/R = holder
 	rel_set(src, nameof(hound), R)
 	return R.draw_power(ROBOT_CELL_JOULES(amt), src, 0, TRUE)
 
 /// Old attack_self.
-/obj/item/dogborg/sleeper/proc/interaction_self(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -303,9 +304,9 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	data["theme"] = "ntos"
 	data["chems"] = null
 	// The sleeper is a robot's module: its owner (its loc) sets the theme, whoever views it.
-	var/mob/living/silicon/robot/robot_user = loc
-	if(!istype(robot_user))
+	if(!istype(loc, /mob/living/silicon/robot))
 		return data
+	var/mob/living/silicon/robot/robot_user = loc
 
 	var/list/robot_chems = list()
 	for(var/re in TYPE_TABLE_GET(src, sleeper_injection_chems))
@@ -317,8 +318,8 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	return data
 
 /// The names the window lists for a list of things (it counts them by name).
-/obj/item/dogborg/sleeper/proc/listed_names(list/things)
-	var/list/names = list()
+/obj/item/dogborg/sleeper/proc/listed_names(list/things /*: list(/atom) */) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/thing in things)
 		names += "[thing]"
 	return names
@@ -337,12 +338,13 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		var/list/findings = list()
 		for(var/datum/diagnosis_finding/F as anything in D?.findings)
 			UNTYPED_LIST_ADD(findings, list("name" = F.name, "band" = F.band))
+		var/rate = D?.heart_rate
 		spent(D)
 		patient_data = list(
 			"name" = patient.name,
 			"stat" = patient.stat,
-			"pulse" = "[patient.get_pulse(GETPULSE_TOOL)]",
-			"crit_pulse" = (patient.pulse == PULSE_NONE || patient.pulse == PULSE_THREADY),
+			"pulse" = isnull(rate) ? "unavailable" : num2text(rate),
+			"crit_pulse" = (!rate || rate >= 150),
 			// Old +100..-100 readout scale, derived from vitality.
 			"health" = round((2 * patient.vitality() - 1) * 100),
 			"max_health" = 100,
@@ -359,7 +361,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	if(ore_storage)
 		current_capacity = ore_bag.current_capacity
 		max_ore_storage = ore_bag.max_storage_space
-	var/list/listed_deliveries = list()
+	var/list/listed_deliveries /*: list(text = list(text)) */ = list()
 	for(var/tag in deliverylists)
 		listed_deliveries[tag] = listed_names(deliverylists[tag])
 	var/list/data = list(
@@ -384,19 +386,19 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		"techweb_name" = handler?.linked_web() ? "[handler.linked_web().id] / [handler.linked_web().organization]" : null
 	)
 	return data
-/obj/item/dogborg/sleeper/proc/ui_gate(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user == patient)
 		return FALSE
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_eject(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_act_eject(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	go_out()
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_clean(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_act_clean(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(cleaning)
@@ -409,13 +411,13 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		to_chat(patient, span_danger("[hound.name]'s [src.name] fills with caustic enzymes around you!"), type = MESSAGE_TYPE_VORE)
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_analyze(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_act_analyze(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	med_analyzer.scan_mob(patient,hound)
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_port(datum/act/op/A, value)
+/obj/item/dogborg/sleeper/proc/ui_act_port(datum/act/op/A, value as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_port = value
@@ -424,13 +426,13 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	set_eject_port(new_port)
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_ingest(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_act_ingest(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	vore_ingest_all()
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_deliveryslot(datum/act/op/A, value)
+/obj/item/dogborg/sleeper/proc/ui_act_deliveryslot(datum/act/op/A, value as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_tag = value
@@ -439,7 +441,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	set_delivery_tag(new_tag)
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_slot_eject(datum/act/op/A)
+/obj/item/dogborg/sleeper/proc/ui_act_slot_eject(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!length(deliverylists[delivery_tag]))
@@ -452,7 +454,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	deliverylists[delivery_tag].Cut()
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/ui_act_inject(datum/act/op/A, value)
+/obj/item/dogborg/sleeper/proc/ui_act_inject(datum/act/op/A, value as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -468,7 +470,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		to_chat(user, span_notice("ERROR: Subject is not in stable condition for injections."))
 	return TRUE
 
-/obj/item/dogborg/sleeper/proc/inject_chem(mob/user, chem)
+/obj/item/dogborg/sleeper/proc/inject_chem(mob/user, chem as text) as null
 	if(patient && patient.reagents)
 		if(chem in (TYPE_TABLE_GET(src, sleeper_injection_chems) + REAGENT_ID_INAPROVALINE))
 			if(!hound.cell || hound.cell.charge < 800) //This is so borgs don't kill themselves with it.
@@ -482,17 +484,17 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 
 /// The belly light: busy (red) while cleaning, crowded or holding the dead;
 /// green with a living patient. The robot only redraws when it changes.
-/obj/item/dogborg/sleeper/proc/set_hound_sleeper_state(new_state)
+/obj/item/dogborg/sleeper/proc/set_hound_sleeper_state(new_state as num) as null
 	var/datum/robot_belly/belly = hound?.robot_belly
 	belly?.set_sleeper_state(new_state)
 
-/obj/item/dogborg/sleeper/proc/patient_light_state(mob/living/carbon/who)
+/obj/item/dogborg/sleeper/proc/patient_light_state(mob/living/carbon/who) as num
 	if(!medsensor || cleaning || (who.stat & DEAD))
 		return SLEEPER_STATE_BUSY
 	return SLEEPER_STATE_PATIENT
 
 //For if the dogborg's existing patient uh, doesn't make it.
-/obj/item/dogborg/sleeper/proc/update_patient()
+/obj/item/dogborg/sleeper/proc/update_patient() as /mob/living/carbon
 	rel_set(src, nameof(hound), src.loc)
 	if(!istype(hound,/mob/living/silicon/robot))
 		return
@@ -523,14 +525,14 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	return
 
 //Gurgleborg process
-/obj/item/dogborg/sleeper/proc/clean_cycle()
+/obj/item/dogborg/sleeper/proc/clean_cycle() as null
 
 	//Sanity? Maybe not required. More like if indigestible person OOC escapes.
 	for(var/I in items_preserved)
 		if(!(I in contents))
 			rel_remove(src, nameof(items_preserved), I)
 
-	var/list/touchable_items = contents - items_preserved - (deliveryslot_1 + deliveryslot_2 + deliveryslot_3)
+	var/list/touchable_items /*: list(/atom) */ = contents - items_preserved - (deliveryslot_1 + deliveryslot_2 + deliveryslot_3)
 
 	//Belly is entirely empty
 	if(!length(touchable_items))
@@ -558,7 +560,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		update_patient()
 
 /// The belly is empty: announce it and stop cleaning.
-/obj/item/dogborg/sleeper/proc/finish_clean_cycle()
+/obj/item/dogborg/sleeper/proc/finish_clean_cycle() as null
 	var/finisher = SFX_CLASSIC_DEATH_SOUNDS
 	playsound(src, finisher, vol = 100, vary = 1, falloff = 0.1, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VORE)
 	to_chat(hound, span_notice("Your [src.name] is now clean. Ending self-cleaning cycle."))
@@ -567,7 +569,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	play_sfx(src, SFX_MACHINES_DING, 2, falloff = 0.1, ignore_walls = TRUE, volume_channel = VOLUME_CHANNEL_VORE)
 
 /// One digestion pass on a living occupant; indigestible ones are preserved.
-/obj/item/dogborg/sleeper/proc/digest_occupant(mob/living/T, delta_factor)
+/obj/item/dogborg/sleeper/proc/digest_occupant(mob/living/T, delta_factor as num) as null
 	if(in_godmode(T) || !pref_allowed(T, hound, PREF_DIGEST, PREF_ROLE_PREY))
 		rel_add(src, nameof(items_preserved), T)
 		return
@@ -580,7 +582,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 		dissolve_occupant(T)
 
 /// A digested occupant: release its prey and belongings, bank its volume, delete it.
-/obj/item/dogborg/sleeper/proc/dissolve_occupant(mob/living/T)
+/obj/item/dogborg/sleeper/proc/dissolve_occupant(mob/living/T) as null
 	if(ishuman(T))
 		log_admin("[key_name(hound)] has digested [key_name(T)] with a cyborg belly. ([hound ? "<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[hound.x];Y=[hound.y];Z=[hound.z]'>JMP</a>" : "null"])")
 	to_chat(hound, span_notice("You feel your belly slowly churn around [T], breaking them down into a soft slurry to be used as power for your systems."))
@@ -622,10 +624,10 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	dissolved(T)
 
 /// Digest (or preserve) one loose item or remains.
-/obj/item/dogborg/sleeper/proc/digest_loose_item(atom/target)
+/obj/item/dogborg/sleeper/proc/digest_loose_item(atom/target) as null
 	//Handle the target being anything but a /mob/living
-	var/obj/item/T = target
-	if(istype(T))
+	if(istype(target, /obj/item))
+		var/obj/item/T = target
 		var/volume = 0
 		if(T.reagents)
 			volume = T.reagents.total_volume
@@ -666,7 +668,7 @@ TYPE_TABLE_DECLARE(/obj/item/dogborg/sleeper, sleeper_injection_chems, list(REAG
 	else
 		rel_add(src, nameof(items_preserved), target)
 
-/obj/item/dogborg/sleeper/proc/sleeper_step(datum/act/A)
+/obj/item/dogborg/sleeper/proc/sleeper_step(datum/act/A) as null
 	if(!istype(src.loc,/mob/living/silicon/robot))
 		return
 

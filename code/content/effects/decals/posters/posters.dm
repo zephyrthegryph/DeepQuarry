@@ -1,15 +1,17 @@
 /// Returns a randomly picked poster decl of the subtype specified by the path argument. If the exact argument is true, it will return the decl from the decls_repository of the exact path specified.
-/proc/get_poster_decl(path = null, exact = TRUE, forbid_types)
+/proc/get_poster_decl(path /*: path */ = null, exact = TRUE as num, forbid_types /*: path */) as /datum/decl/poster
 	if(ispath(path))
 		if(exact)
 			return GLOB.decls_repository.get_decl(path)
 		else
-			// Get the list of decals and Remove some forbidden types. These two base types don't have proper icon_states so they're illegal.
-			var/list/L = GLOB.decls_repository.get_decls_of_type(path)
-			L -= GLOB.decls_repository.get_decl(/datum/decl/poster/lewd)
+			// Filter private paths, never mutate the repository's shared
+			// associative list. Only instantiate the chosen declaration.
+			var/list/L = typesof(path)
+			L -= /datum/decl/poster/lewd
 			if(forbid_types)
-				L -= GLOB.decls_repository.get_decls_of_type(forbid_types)
-			return L[pick(L)]
+				L -= typesof(forbid_types)
+			if(length(L))
+				return GLOB.decls_repository.get_decl(pick(L))
 	return null
 
 /obj/item/poster
@@ -18,7 +20,7 @@
 	icon = 'icons/obj/contraband.dmi'
 	icon_state = "rolled_poster"
 	VAR_PROTECTED/datum/decl/poster/poster_decl = null
-	VAR_PROTECTED/poster_type = /obj/structure/sign/poster
+	VAR_PROTECTED/poster_type = /obj/structure/sign/poster //: path|null
 
 CAPABILITIES(/obj/item/poster)
 	configure(item_combat(force = 0))
@@ -27,17 +29,17 @@ CAPABILITIES(/obj/item/poster)
 	op("place", at_target(/turf), starts(PROC_REF(placing_started)), begins(MSG(poster/placing)), wait(1.7 SECONDS), then(PROC_REF(placed)))
 
 /// The poster design a rolled poster is made with (its constructor param): a decl or its type.
-/obj/item/poster/var/tmp/design_at_make
+/obj/item/poster/var/tmp/design_at_make //: path|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/poster/proc/choose_design(P)
+/obj/item/poster/proc/choose_design(P /*: /datum/decl/poster */) as null
 	if(ispath(poster_decl))
 		poster_decl = get_poster_decl(poster_decl, TRUE, null)
 	else if(istype(P, /datum/decl/poster))
 		poster_decl = P
 	else if(ispath(P))
 		poster_decl = get_poster_decl(P, TRUE, null)
-	else
+	else if(!poster_decl)
 		poster_decl = get_poster_decl(/datum/decl/poster, FALSE, /datum/decl/poster/lewd)
 	name += " - [poster_decl.name]"
 
@@ -53,7 +55,7 @@ MSG_DEF_SELF(poster/placing, span_notice("You start placing the poster on the wa
 
 /// Places the poster on a wall: it must be a wall the user faces from a tile of their own, with no poster on or beside it. The hung poster
 /// exists from the moment the work begins.
-/obj/item/poster/proc/placing_started(datum/act/op/A)
+/obj/item/poster/proc/placing_started(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/turf/W = A.target
 	//must place on a wall and user must not be inside a closet/mecha/whatever
@@ -82,7 +84,7 @@ MSG_DEF_SELF(poster/placing, span_notice("You start placing the poster on the wa
 	new poster_type(user.loc, get_dir(user, W), src)
 	return null
 
-/obj/item/poster/proc/placed(datum/act/op/A)
+/obj/item/poster/proc/placed(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You place the poster!"))
 	consume(src, A.actor)
 	return OP_OK
@@ -96,14 +98,14 @@ MSG_DEF_SELF(poster/placing, span_notice("You start placing the poster on the wa
 	icon_state = "poster"
 	anchored = TRUE
 	VAR_PROTECTED/datum/decl/poster/poster_decl = null // Assigned by Initialize() to a random poster decl. If this is mapset to a path, it will be used to locate the decl specified by that path.
-	VAR_PROTECTED/roll_type = /obj/item/poster
+	VAR_PROTECTED/roll_type = /obj/item/poster //: path|null
 	VAR_PRIVATE/ruined = FALSE as num
 
 /// The rolled poster a hung one is made from (its constructor param).
 /obj/structure/sign/poster/var/tmp/obj/item/poster/hung_from
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The poster takes its design and hangs on the wall it faces.
-/obj/structure/sign/poster/proc/hang(obj/item/poster/P)
+/obj/structure/sign/poster/proc/hang(obj/item/poster/P) as null
 	if(ispath(poster_decl))
 		poster_decl = get_poster_decl(poster_decl, TRUE, null)
 	else if(istype(P))
@@ -142,7 +144,7 @@ CAPABILITIES(/obj/structure/sign/poster)
 	param(nameof(hung_from), pos = 2, apply = PROC_REF(hang), keep = FALSE)
 	op("hand", hand(), label("Use"), ungated(), priority(OP_PRIORITY_DEFAULT - 1), when(not(nameof(ruined))), asks(/datum/prompt/yes_no/rip_poster, fields = list("timeout" = 0), step = "rip"), then(PROC_REF(interaction_hand)))
 
-/obj/structure/sign/poster/proc/wirecutter_used(datum/act/op/A)
+/obj/structure/sign/poster/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 100, 1)
@@ -155,7 +157,7 @@ CAPABILITIES(/obj/structure/sign/poster)
 	return OP_OK
 
 /// Old attack_hand: a poster that is not ripped asks first (the rip step), then is ripped on a yes.
-/obj/structure/sign/poster/proc/interaction_hand(datum/act/op/A)
+/obj/structure/sign/poster/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!A.step_value("rip"))
 		return OP_OK
@@ -180,7 +182,7 @@ CAPABILITIES(/obj/structure/sign/poster)
 	return P.is_ruined() ? "already ripped" : null
 
 /// Consumes the wall poster before returning its matching rolled item.
-/obj/structure/sign/poster/proc/roll_and_drop(turf/newloc, mob/user)
+/obj/structure/sign/poster/proc/roll_and_drop(turf/newloc, mob/user) as /obj/item/poster
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/product_type = roll_type
 	var/datum/decl/poster/product_decl = poster_decl
@@ -191,5 +193,5 @@ CAPABILITIES(/obj/structure/sign/poster)
 	return P
 
 /// Whether the poster has been ripped.
-/obj/structure/sign/poster/proc/is_ruined()
+/obj/structure/sign/poster/proc/is_ruined() as num
 	return ruined

@@ -4,7 +4,7 @@
 	exercise_write()
 	test_driver_end()
 
-/datum/unit_test/paper_raw_editor_matches_prompt/proc/exercise_write()
+/datum/unit_test/paper_raw_editor_matches_prompt/proc/exercise_write() as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/item/pen/pen = allocate(/obj/item/pen, T)

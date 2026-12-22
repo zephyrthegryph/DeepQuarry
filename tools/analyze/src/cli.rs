@@ -37,6 +37,8 @@ USAGE
       Base-type vars nothing reads (dead or write-only), by name over code/ and maps/.
   analyze sem reads /type proc | oracle [--all]
                                         Semantic queries: a handler's reads; the reads spike oracle.
+  analyze sem caps complete [prefix] | definition NAME | refs NAME | plan /type | fields /type [prefix]
+                                        Capability editor queries. JSON, optionally --with-tests.
 
 A lint is selected by its name or its group (`sys` selects every sys/* lint).";
 
@@ -119,16 +121,50 @@ fn recheck_unused_cold(root: &Path, problems: Vec<String>) -> Vec<String> {
         args.push("--root".to_string());
         args.push(root.to_string_lossy().to_string());
     }
-    let out = self_command(&exe)
-        .args(&args)
-        .env("ANALYZE_CACHE", &scratch)
-        .env("ANALYZE_SHARED_CACHE", "off")
-        .env("GEN_STORE", "off")
-        .env("ANALYZE_UNUSED_RECHECK", "1")
-        .output();
+    // The daemon holds its warm model while this child builds a second one.
+    // Bound the wait even if a worker wedges or a descendant inherits stdout.
+    // On any failure keep the original diagnostics and leave caches intact.
+    let out = (|| -> std::io::Result<Vec<u8>> {
+        use std::process::Stdio;
+        use std::time::{Duration, Instant};
+        let report = scratch.join("audit.stdout");
+        let mut child = self_command(&exe)
+            .args(&args)
+            .env("ANALYZE_CACHE", &scratch)
+            .env("ANALYZE_SHARED_CACHE", "off")
+            .env("GEN_STORE", "off")
+            .env("ANALYZE_UNUSED_RECHECK", "1")
+            .stdin(Stdio::null())
+            .stdout(std::fs::File::create(&report)?)
+            .stderr(std::fs::File::create(scratch.join("audit.stderr"))?)
+            .spawn()?;
+        let start = Instant::now();
+        loop {
+            match child.try_wait() {
+                Ok(Some(status)) if status.code().is_some() => return std::fs::read(report),
+                Ok(Some(_)) => return Err(std::io::Error::other("cold audit interrupted")),
+                Ok(None) if start.elapsed() < Duration::from_secs(180) => {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                result => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(result.err().unwrap_or_else(|| std::io::Error::new(
+                        std::io::ErrorKind::TimedOut, "cold audit exceeded 180 seconds",
+                    )));
+                }
+            }
+        }
+    })();
     let _ = std::fs::remove_dir_all(&scratch);
-    let Ok(out) = out else { return problems };
-    if cold_finds_no_unused(&String::from_utf8_lossy(&out.stdout)) != Some(true) {
+    let out = match out {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            eprintln!("analyze: retaining warm audit findings: {error}");
+            return problems;
+        }
+    };
+    if cold_finds_no_unused(&String::from_utf8_lossy(&out)) != Some(true) {
         return problems;
     }
     eprintln!("analyze: WARNING warm and cold disagree: the cold run finds no unused ALLOW; these came from stale cached results:");

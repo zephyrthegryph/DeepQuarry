@@ -1,0 +1,151 @@
+// Power and pipes across a page seam (continuous_space.md step 4): the route's seam connection (publish_seams(), vg_set_seam_links()) is the
+// dock transaction a berth uses, so a cable or a pipe laid across the seam joins its networks there, and they part when the page leaves.
+
+/// A cable and a pipe laid west from the anchor deck's edge onto page -1: one power network carries a supply across the seam and the pipe
+/// ends at the seam are joined (neither vents); when the page is released the deck's half loses the supply and its pipe end vents again.
+/datum/unit_test/exterior/cable_and_pipe_cross_a_seam/Run()
+	var/datum/exterior_route/R = begin_route()
+	TEST_ASSERT_NOTNULL(R, "the route starts")
+	lease_box(R, 0, 60, 1, 60)
+	var/datum/exterior_page/P = R.page_at(R.page_coord(1), R.page_coord(60))
+	TEST_ASSERT_NOTNULL(P, "page -1 is resident")
+	// Canonical x 3, 2 are the deck's (x 2 its edge); x 1, 0 the page's. The seam lies between 2 and 1.
+	var/turf/deck_in = R.owner_turf(3, 60)
+	var/turf/deck_edge = R.owner_turf(2, 60)
+	var/turf/page_edge = R.owner_turf(1, 60)
+	var/turf/page_in = R.owner_turf(0, 60)
+	TEST_ASSERT(deck_edge.z != page_edge.z, "the seam joins two levels")
+	TEST_ASSERT(R.seam_faces > 0, "the seam connection is published ([R.seam_faces] faces)")
+
+	// Power: knot - wire | wire - knot, a terminal on each knot.
+	var/list/cables = list(power_test_cable(deck_in, 0, WEST), power_test_cable(deck_edge, EAST, WEST), power_test_cable(page_edge, EAST, WEST), power_test_cable(page_in, 0, EAST))
+	defer_cleanup(src, PROC_REF(drop_cables), cables)
+	var/obj/machinery/power/terminal/home = allocate(/obj/machinery/power/terminal, deck_in)
+	var/obj/machinery/power/terminal/away = allocate(/obj/machinery/power/terminal, page_in)
+	SSmachines.process_power()
+	TEST_ASSERT(home.power_region, "the deck's terminal is on its cable")
+	TEST_ASSERT_EQUAL(home.power_region, away.power_region, "the cable across the seam is one network")
+	away.set_power_supply(1000)
+	vg_world_run_steps(1)
+	SSmachines.process_power()
+	TEST_ASSERT_EQUAL(power_avail(home.power_region), 1000, "the page's supply reaches the deck across the seam")
+
+	// Pipes: two along the run each side, heading west.
+	var/list/pipes = list()
+	for(var/turf/T in list(deck_in, deck_edge, page_edge, page_in))
+		var/obj/machinery/atmospherics/pipe/simple/pipe = allocate(/obj/machinery/atmospherics/pipe/simple/visible, T)
+		pipe.set_dir(WEST)
+		pipe.init_dir()
+		pipes += pipe
+	for(var/obj/machinery/atmospherics/M as anything in pipes)
+		M.atmos_init()
+	atmos_test_publish_rust_pipenets(pipes)
+	SSair.rust_pipe_dock_changed()
+	var/obj/machinery/atmospherics/pipe/simple/near = pipes[2]
+	var/obj/machinery/atmospherics/pipe/simple/far = pipes[3]
+	TEST_ASSERT(near.rust_dock_joined() && far.rust_dock_joined(), "the pipe ends at the seam are joined ([json_encode(vg_pipe_dock_ends())])")
+	TEST_ASSERT(!near.leaking && !far.leaking, "a joined end does not vent")
+
+	// The page leaves: the deck's halves stand alone.
+	away.set_power_supply(0)
+	TEST_ASSERT(R.release_page(P, TRUE, "test"), "the page is released")
+	SSair.rust_pipe_dock_changed()
+	vg_world_run_steps(1)
+	SSmachines.process_power()
+	TEST_ASSERT_EQUAL(R.seam_faces, 0, "no seam is published with the page gone")
+	TEST_ASSERT(home.power_region != away.power_region || QDELETED(away), "the deck's cable is its own network again")
+	TEST_ASSERT_EQUAL(power_avail(home.power_region), 0, "no supply reaches the deck")
+	TEST_ASSERT(!near.rust_dock_joined(), "the deck's pipe end is not joined")
+	TEST_ASSERT(near.leaking, "and vents into the seam again")
+
+/datum/unit_test/exterior/cable_and_pipe_cross_a_seam/proc/drop_cables(list/cables /*: list(/obj/structure/cable) */) as null
+	for(var/obj/structure/cable/C as anything in cables)
+		if(!QDELETED(C))
+			qdel(C)
+
+/// Sound across a seam: playsound()'s occlusion is can_see() through the route (a wall on the page hides the deck's source), and its falloff
+/// and panning distance is the canonical one (exterior_frame_delta()), not the backing levels' raw coordinates.
+/datum/unit_test/exterior/sound_occlusion_crosses_a_seam/Run()
+	var/datum/exterior_route/R = begin_route()
+	TEST_ASSERT_NOTNULL(R, "the route starts")
+	lease_box(R, -6, 60, 1, 60)
+	var/turf/source = R.owner_turf(4, 60)
+	var/turf/hearer = R.owner_turf(-4, 60)
+	TEST_ASSERT(source.z != hearer.z, "source and hearer are on two levels")
+	TEST_ASSERT(can_see(source, hearer, 20), "in the open the sound reaches across the seam")
+	var/list/apart /*: list(num) */ = exterior_frame_delta(hearer, source)
+	TEST_ASSERT_EQUAL(apart[1], 8, "the source is eight canonical cells east of the hearer (the panning)")
+	TEST_ASSERT_EQUAL(apart[2], 0, "on the same row")
+	var/turf/between = R.owner_turf(-1, 60)
+	between.ChangeTurf(/turf/simulated/wall)
+	TEST_ASSERT(!can_see(source, hearer, 20), "a wall on the page between them stops it")
+	between.ChangeTurf(/turf/space)
+
+/// A movable two tiles wide stands in one grid: a step whose footprint stays on the deck is the route's no business, one that would put its
+/// footprint over the seam is refused (and not kept: it stays where it was), and a one-tile movable on the same cell still crosses.
+/datum/unit_test/exterior/wide_movable_stops_at_a_seam/Run()
+	var/datum/exterior_route/R = begin_route()
+	TEST_ASSERT_NOTNULL(R, "the route starts")
+	lease_box(R, -3, 60, 1, 60)
+	var/turf/edge = R.owner_turf(2, 60)
+	var/turf/page = R.owner_turf(1, 60)
+	var/obj/structure/closet/crate/wide = allocate(/obj/structure/closet/crate, edge)
+	wide.bound_width = 2 * world.icon_size
+	TEST_ASSERT(R.footprint_fits(wide, edge), "on the deck's edge its footprint is the deck's two cells")
+	TEST_ASSERT(!R.footprint_fits(wide, page), "on the page's cell its footprint would cover the seam")
+	TEST_ASSERT_NULL(R.step_target(wide, R.owner_turf(3, 60), edge, WEST), "a step inside the deck is no business of the route")
+	var/kept = length(R.pending)
+	TEST_ASSERT_EQUAL(R.step_target(wide, edge, page, WEST), EXTERIOR_STEP_REFUSED, "the step over the seam is refused")
+	TEST_ASSERT(!step(wide, WEST), "and step() fails")
+	TEST_ASSERT_EQUAL(get_turf(wide), edge, "it stays where it was")
+	TEST_ASSERT_EQUAL(length(R.pending), kept, "and nothing is kept to resume")
+	var/obj/item/tool/wrench/narrow = allocate(/obj/item/tool/wrench, edge)
+	TEST_ASSERT(step(narrow, WEST), "a one-tile movable on the same cell crosses")
+	TEST_ASSERT_EQUAL(get_turf(narrow), page, "onto the page")
+
+/// The katmos callback `consider_firelocks()` (`code/domains/atmos/environmental/linda_turf_tile.dm`) closes the firelocks on both sides of a
+/// pressure boundary between two neighbours. Across the deck's west seam the deck's edge cell (canonical x 2) and the page's edge cell (x 1)
+/// are neighbours on two levels: both firelocks close. A page cell three cells away is no neighbour: nothing closes.
+/datum/unit_test/exterior/firelocks_close_across_a_seam/Run()
+	var/datum/exterior_route/R = begin_route()
+	TEST_ASSERT_NOTNULL(R, "the route starts")
+	TEST_ASSERT_NOTNULL(R.request_page(-1, 1, "test"), "page -1,1 is resident")
+	var/turf/deck_edge = R.owner_turf(2, 40)
+	var/turf/page_edge = R.owner_turf(1, 40)
+	TEST_ASSERT(deck_edge.z != page_edge.z, "the seam joins two levels")
+	TEST_ASSERT(get_dist(deck_edge, page_edge) != 1, "raw get_dist() does not make them neighbours (what the seam-aware distance fixes)")
+	TEST_ASSERT_EQUAL(exterior_dist(deck_edge, page_edge), 1, "through the route they are neighbours")
+	var/obj/machinery/door/firedoor/near = allocate(/obj/machinery/door/firedoor, deck_edge)
+	var/obj/machinery/door/firedoor/across = allocate(/obj/machinery/door/firedoor, page_edge)
+	TEST_ASSERT(!near.density && !near.operating && !across.density && !across.operating, "both firelocks start open")
+	deck_edge.consider_firelocks(page_edge)
+	TEST_ASSERT(near.operating || near.density, "the deck's firelock closes")
+	TEST_ASSERT(across.operating || across.density, "the page's firelock closes")
+	var/turf/deck_in = R.owner_turf(2, 44)
+	var/turf/page_far = R.owner_turf(-1, 44)
+	var/obj/machinery/door/firedoor/home = allocate(/obj/machinery/door/firedoor, deck_in)
+	var/obj/machinery/door/firedoor/away = allocate(/obj/machinery/door/firedoor, page_far)
+	deck_in.consider_firelocks(page_far)
+	TEST_ASSERT(!home.operating && !home.density, "a page cell three away is no neighbour: the deck's firelock stays open")
+	TEST_ASSERT(!away.operating && !away.density, "and so does the page's")
+
+/// With no route `consider_firelocks()` is the old rule: two firelocks one cell apart close, two three apart do not.
+/datum/unit_test/exterior_firelocks_off_route/Run()
+	TEST_ASSERT_EQUAL(length(GLOB.exterior_route_levels), 0, "no route is live")
+	var/z = using_map.get_empty_zlevel()
+	defer_cleanup(using_map, TYPE_PROC_REF(/datum/map, cache_empty_zlevel), z)
+	var/turf/a = locate(10, 40, z)
+	var/turf/b = locate(11, 40, z)
+	var/obj/machinery/door/firedoor/fa = allocate(/obj/machinery/door/firedoor, a)
+	var/obj/machinery/door/firedoor/fb = allocate(/obj/machinery/door/firedoor, b)
+	TEST_ASSERT(!fa.density && !fa.operating && !fb.density && !fb.operating, "both firelocks start open")
+	a.consider_firelocks(b)
+	TEST_ASSERT(fa.operating || fa.density, "the first closes")
+	TEST_ASSERT(fb.operating || fb.density, "the second closes")
+	var/turf/c = locate(10, 44, z)
+	var/turf/d = locate(13, 44, z)
+	var/obj/machinery/door/firedoor/fc = allocate(/obj/machinery/door/firedoor, c)
+	var/obj/machinery/door/firedoor/fd = allocate(/obj/machinery/door/firedoor, d)
+	c.consider_firelocks(d)
+	TEST_ASSERT(!fc.operating && !fc.density, "three cells apart: the first stays open")
+	TEST_ASSERT(!fd.operating && !fd.density, "and the second")

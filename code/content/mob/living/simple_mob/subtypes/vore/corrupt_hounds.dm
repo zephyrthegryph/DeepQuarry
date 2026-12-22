@@ -99,7 +99,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound/prettyboi)
 
 /mob/living/simple_mob/vore/aggressive/corrupthound
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/on_death(gibbed)
+/mob/living/simple_mob/vore/aggressive/corrupthound/on_death(gibbed as num)
 	.=..()
 	set_resting(0)
 	set_icon_state(icon_dead)
@@ -120,7 +120,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/corrupthound)
 		rel_set(src, nameof(riding_datum), new /datum/riding/simple_mob(src))
 	movement_cooldown = 0
 
-/mob/living/simple_mob/vore/aggressive/corrupthound/space/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/vore/aggressive/corrupthound/space/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /mob/living/simple_mob/vore/aggressive/corrupthound/load_default_bellies()
@@ -340,7 +340,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/retaliate/corrupthound/janihound/mediho
 
 /mob/living/simple_mob/vore/retaliate/corrupthound/janihound
 
-/mob/living/simple_mob/vore/retaliate/corrupthound/janihound/on_death(gibbed)
+/mob/living/simple_mob/vore/retaliate/corrupthound/janihound/on_death(gibbed as num)
 	.=..()
 	set_resting(0)
 	set_icon_state(icon_dead)
@@ -360,7 +360,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/retaliate/corrupthound/janihound)
 		rel_set(src, nameof(riding_datum), new /datum/riding/simple_mob(src))
 	movement_cooldown = 3
 
-/mob/living/simple_mob/vore/retaliate/corrupthound/janihound/space/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/vore/retaliate/corrupthound/janihound/space/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /mob/living/simple_mob/vore/retaliate/corrupthound/janihound/load_default_bellies()

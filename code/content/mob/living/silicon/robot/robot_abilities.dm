@@ -43,22 +43,22 @@ CAPABILITY_DEF(robot_utility, CAP_ROBOT_UTILITY, key = NONE)
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_nom))))
 
 /// TRUE unless the light is off and there's no power to turn it on.
-/mob/living/silicon/robot/proc/lights_have_power(datum/act/op/A)
+/mob/living/silicon/robot/proc/lights_have_power(datum/act/op/A) /*returns: path*/
 	return (lights_on || has_power) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/ability_toggle_lights(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_lights(datum/act/op/A) as num
 	set_lights(!lights_on)
 	to_chat(src, span_filter_notice("You [lights_on ? "enable" : "disable"] your integrated light."))
 	return OP_OK
 
-/mob/living/silicon/robot/proc/sprite_customizable(datum/act/op/A)
+/mob/living/silicon/robot/proc/sprite_customizable(datum/act/op/A) /*returns: path*/
 	return (sprite_datum && sprite_datum.has_extra_customization) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/ability_customize_appearance(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_customize_appearance(datum/act/op/A) as num
 	sprite_datum.handle_extra_customization(src)
 	return OP_OK
 
-/mob/living/silicon/robot/proc/ability_toggle_glowy_stomach(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_glowy_stomach(datum/act/op/A) as num
 	set_glowy_enabled(!glowy_enabled)
 	if(glowy_enabled)
 		to_chat(src, span_filter_notice("Your stomach will now glow and any naturally glowing accents you have will now appear!"))
@@ -67,44 +67,44 @@ CAPABILITY_DEF(robot_utility, CAP_ROBOT_UTILITY, key = NONE)
 	return OP_OK
 
 /// So you can still sparkle on demand without violence.
-/mob/living/silicon/robot/proc/ability_spark_plug(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_spark_plug(datum/act/op/A) as num
 	to_chat(src, span_filter_notice("You harmlessly spark."))
 	fx_sparks(src, 5, FALSE)
 	return OP_OK
 
 /// Grisp the preyborgs with consent (and allows for your borg to still be pet).
-/mob/living/silicon/robot/proc/ability_toggle_grabbability(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_grabbability(datum/act/op/A) as num
 	grabbable = !grabbable
 	to_chat(src, span_filter_notice("You feel [grabbable ? "more" : "less"] grabbable."))
 	return OP_OK
 
-/mob/living/silicon/robot/proc/has_excess_nutrition(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_excess_nutrition(datum/act/op/A) /*returns: path*/
 	return (nutrition_of(src) > 1000) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/ability_purge_nutrition(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_purge_nutrition(datum/act/op/A) as num
 	set_nutrition(1000)
 	to_chat(src, span_warning("You have purged most of the nutrition lingering in your systems."))
 	return OP_OK
 
-/mob/living/silicon/robot/proc/has_sprite_datum(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_sprite_datum(datum/act/op/A) /*returns: path*/
 	return (!!sprite_datum) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/ability_toggle_decals(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_decals(datum/act/op/A) as num
 	decal_control.tgui_interact(src)
 	return OP_OK
 
 /// Who the robot could eat now: living mobs within one tile but itself. Fresh every time, never cached: the world moves between key presses.
-/mob/living/silicon/robot/proc/nom_candidates()
+/mob/living/silicon/robot/proc/nom_candidates() as /list /*returns: list(/mob/living)*/
 	return living_mobs_in_view(1) - src
 
-/mob/living/silicon/robot/proc/has_nom_candidates(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_nom_candidates(datum/act/op/A) /*returns: path*/
 	return (length(nom_candidates()) > 0) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/nom_candidate_choices(datum/act/op/A)
+/mob/living/silicon/robot/proc/nom_candidate_choices(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	return nom_candidates()
 
 /// Allows you to eat someone.
-/mob/living/silicon/robot/proc/ability_nom(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_nom(datum/act/op/A) as num
 	var/mob/living/prey = A.step_value("target")
 	if(!istype(prey) || !(prey in nom_candidates()))
 		return OP_FAILED
@@ -136,22 +136,22 @@ CAPABILITY_DEF(robot_naming, CAP_ROBOT_NAMING, key = NONE)
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_pick_name))))
 
 /// Whether the robot grants itself the pick-name ability.
-/mob/living/silicon/robot/proc/may_pick_name(datum/act/A)
+/mob/living/silicon/robot/proc/may_pick_name(datum/act/A) as num
 	return TRUE
 
 /// TRUE while no custom name has been picked yet.
-/mob/living/silicon/robot/proc/can_pick_custom_name(datum/act/op/A)
+/mob/living/silicon/robot/proc/can_pick_custom_name(datum/act/op/A) /*returns: path*/
 	return (!custom_name) ? null : /datum/msg/req_failed
 
 /// The answer is the name; a blank one (or a cancel, ability_name_cancelled()) is the default name.
-/mob/living/silicon/robot/proc/ability_pick_name(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_pick_name(datum/act/op/A) as num
 	robot_name_entered(A.answer?.value)
 	return OP_OK
 
-/mob/living/silicon/robot/proc/ability_name_cancelled(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_name_cancelled(datum/act/op/A) as null
 	robot_name_entered("")
 
-/mob/living/silicon/robot/proc/robot_name_entered(entered)
+/mob/living/silicon/robot/proc/robot_name_entered(entered as text) as null
 	var/newname = sanitizeSafe(entered || "", MAX_NAME_LEN)
 	if (newname && !custom_name)
 		set_custom_name(newname)
@@ -181,41 +181,41 @@ CAPABILITY_DEF(robot_live, CAP_ROBOT_LIVE, key = NONE)
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_toggle_module_3))))
 
 /// Medical/Security HUD controller for borgs: augments the visual feed with internal sensor overlays.
-/mob/living/silicon/robot/proc/ability_sensor_mode(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_sensor_mode(datum/act/op/A) as num
 	sensor_type = !sensor_type
 	to_chat(src, "You [sensor_type ? "enable" : "disable"] your sensors.")
 	toggle_sensor_mode()
 	return OP_OK
 
-/mob/living/silicon/robot/proc/can_carry_riders(datum/act/op/A)
+/mob/living/silicon/robot/proc/can_carry_riders(datum/act/op/A) /*returns: path*/
 	return (can_buckle) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/has_no_riders(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_no_riders(datum/act/op/A) as num
 	return !LAZYLEN(buckled_mob_list())
 
 /// Adjacent, unbuckled living mobs that could ride.
-/mob/living/silicon/robot/proc/mount_candidates()
+/mob/living/silicon/robot/proc/mount_candidates() as /list /*returns: list(/mob/living)*/
 	. = list()
 	for(var/mob/living/candidate as anything in living_mobs(1))
 		if(candidate != src && candidate.Adjacent(src) && !candidate?.buckled_to())
 			. += candidate
 
 /// A rider to dismount, or somebody to pick.
-/mob/living/silicon/robot/proc/has_riders_or_mount_candidates(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_riders_or_mount_candidates(datum/act/op/A) /*returns: path*/
 	return (LAZYLEN(buckled_mob_list()) || length(mount_candidates()) > 0) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/robot/proc/mount_candidate_choices(datum/act/op/A)
+/mob/living/silicon/robot/proc/mount_candidate_choices(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	return mount_candidates()
 
 /**
  * Dismounts everyone already riding instead of picking a new rider - the same "the ability toggles between two different actions" shape the
  * legacy verb had. When nobody's riding, lets the picked adjacent, unbuckled living mob ride on you.
  */
-/mob/living/silicon/robot/proc/ability_mount(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_mount(datum/act/op/A) as num
 	var/list/riders = buckled_mob_list()
 	if(LAZYLEN(riders))
-		for(var/rider in riders.Copy())
-			riding_datum?.force_dismount(rider)
+		for(var/mounted_rider in riders.Copy())
+			riding_datum?.force_dismount(mounted_rider)
 		return OP_OK
 	var/mob/living/rider = A.step_value("rider")
 	if(!istype(rider) || !(rider in mount_candidates()))
@@ -224,15 +224,15 @@ CAPABILITY_DEF(robot_live, CAP_ROBOT_LIVE, key = NONE)
 		act_message(rider, src, others = span_notice("%U% starts riding %T%!"))
 	return OP_OK
 
-/mob/living/silicon/robot/proc/ability_toggle_module_1(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_module_1(datum/act/op/A) as num
 	toggle_module(1)
 	return OP_OK
 
-/mob/living/silicon/robot/proc/ability_toggle_module_2(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_module_2(datum/act/op/A) as num
 	toggle_module(2)
 	return OP_OK
 
-/mob/living/silicon/robot/proc/ability_toggle_module_3(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_module_3(datum/act/op/A) as num
 	toggle_module(3)
 	return OP_OK
 
@@ -248,17 +248,17 @@ CAPABILITY_DEF(robot_recolour, CAP_ROBOT_RECOLOUR, key = NONE)
 			asks(/datum/prompt/colormatrix, fields = list("title" = "Robot Recolor", "question" = "Allows you to recolor yourself", "preview" = computed(TYPE_PROC_REF(/mob/living/silicon/robot, recolour_preview)), "ui_state" = computed(TYPE_PROC_REF(/mob/living/silicon/robot, recolour_ui_state))), step = "matrix"),
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_recolour))))
 
-/mob/living/silicon/robot/proc/not_recoloured(datum/act/op/A)
+/mob/living/silicon/robot/proc/not_recoloured(datum/act/op/A) /*returns: path*/
 	return (!has_recoloured) ? null : /datum/msg/req_failed
 
 /// The window paints us in place (and sets has_recoloured); there is no answer to act on.
-/mob/living/silicon/robot/proc/ability_recolour(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_recolour(datum/act/op/A) as num
 	return OP_OK
 
-/mob/living/silicon/robot/proc/recolour_preview(datum/act/A)
+/mob/living/silicon/robot/proc/recolour_preview(datum/act/A) as /mob/living/silicon/robot
 	return src
 
-/mob/living/silicon/robot/proc/recolour_ui_state(datum/act/A)
+/mob/living/silicon/robot/proc/recolour_ui_state(datum/act/A) as /datum/tgui_state/conscious_state
 	return GLOB.tgui_conscious_state
 
 // ---------------------------------------------------------------------------
@@ -271,7 +271,7 @@ CAPABILITY_DEF(robot_vtec, CAP_ROBOT_VTEC, key = NONE)
 		op("toggle_vtec", label("Toggle VTEC"), menu(button = "Toggle VTEC", bind = "ability_robot_toggle_vtec"), when(req_self()),
 			then(TYPE_PROC_REF(/mob/living/silicon/robot, ability_toggle_vtec))))
 
-/mob/living/silicon/robot/proc/ability_toggle_vtec(datum/act/op/A)
+/mob/living/silicon/robot/proc/ability_toggle_vtec(datum/act/op/A) as num
 	vtec_active = !vtec_active
 	hud_used.toggle_vtec_control()
 	to_chat(src, span_filter_notice("VTEC module [vtec_active ? "enabled" : "disabled"]."))

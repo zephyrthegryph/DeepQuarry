@@ -15,19 +15,19 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 	electric_pack = TRUE
 
 /// Is `thing` the item on `user`'s back?
-/proc/worn_on_back_of(obj/item/thing, mob/user)
+/proc/worn_on_back_of(obj/item/thing, mob/user) as num
 	READS_FROM() // what is worn where is asked when the hand reaches for it
 	return thing == user.get_equipped_item(SLOT_ID_BACK)
 
 /// The wearer can't take it off alone.
-/obj/item/radio/electropack/proc/interaction_hand(datum/act/op/A)
+/obj/item/radio/electropack/proc/interaction_hand(datum/act/op/A) as num
 	if(!worn_on_back_of(src, A.actor))
 		return OP_DECLINE
 	to_chat(A.actor, span_warning("You need help taking this off."))
 	return OP_OK
 
 /// Old attackby: a helmet and the pack make a shock kit (once its panel is open).
-/obj/item/radio/electropack/proc/interaction_item(datum/act/op/A)
+/obj/item/radio/electropack/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/clothing/head/helmet))
@@ -52,7 +52,7 @@ MATERIAL_MIX(/obj/item/radio/electropack, list(MAT_STEEL = 10000,MAT_GLASS = 250
 
 // TGUI migration. The electropack's panel had three
 // controls (power, frequency, code); they all flow through tgui_act now.
-/obj/item/radio/electropack/proc/can_use(mob/user)
+/obj/item/radio/electropack/proc/can_use(mob/user) as num
 	if(!user || user.stat || user.restrained())
 		return FALSE
 	if(ishuman(user) && (!SSticker || ticker_mode() != "monkey") && user.contents.Find(src))
@@ -121,14 +121,14 @@ CAPABILITIES(/obj/item/radio/electropack)
 	user.set_machine(src)
 	return TRUE
 
-/obj/item/radio/electropack/proc/ui_act_power(datum/act/op/A)
+/obj/item/radio/electropack/proc/ui_act_power(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_on(!on)
 	set_icon_state("electropack[on]")
 	return TRUE
 
-/obj/item/radio/electropack/proc/ui_act_freq(datum/act/op/A, delta_arg)
+/obj/item/radio/electropack/proc/ui_act_freq(datum/act/op/A, delta_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/delta = delta_arg
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/radio/electropack)
 		set_frequency(sanitize_frequency(frequency + delta))
 	return TRUE
 
-/obj/item/radio/electropack/proc/ui_act_code(datum/act/op/A, delta_arg)
+/obj/item/radio/electropack/proc/ui_act_code(datum/act/op/A, delta_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/delta = delta_arg

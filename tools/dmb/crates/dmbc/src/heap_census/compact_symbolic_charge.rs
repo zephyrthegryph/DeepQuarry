@@ -8,7 +8,7 @@ pub(super) struct Budget {
 }
 impl HeapCensus {
     pub(crate) fn compact_symbolic_charge(limit: usize) -> Self {
-        let mut census = Self::new("compact_symbolic_charge");
+        let mut census = Self::for_admission();
         census.compact_charge = Some(Budget {
             limit,
             charged: 0,
@@ -123,15 +123,8 @@ impl HeapCensus {
         self.owner("procedure_metadata.recipe")
             .unknown
             .remove("Arc control block and allocator overhead are unavailable");
-        let mut capacity = 0usize;
-        for owner in self.owners.values() {
-            if owner.unknown_capacity_payload_bytes != 0 || !owner.unknown.is_empty() {
-                return None;
-            }
-            capacity =
-                capacity.checked_add(usize::try_from(owner.unique_known_capacity_bytes).ok()?)?;
-        }
-        capacity.checked_add(self.allocations.len().checked_mul(64)?)
+        let overhead = self.allocations.len().checked_mul(64)?;
+        self.admission_capacity(true)?.checked_add(overhead)
     }
     pub(super) fn frozen_code(&mut self, code: &Arc<dm_codegen_byond::FrozenProc>) {
         if !self.arc_object("frozen_code", code) {

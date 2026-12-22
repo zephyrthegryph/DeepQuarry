@@ -18,7 +18,7 @@ CAPABILITIES(/obj/item/deck/cah)
 	blanks = 0
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/deck/cah/proc/starting_cards()
+/obj/item/deck/cah/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/P
 	. = list()
 	for(var/cardtext in card_text_list)

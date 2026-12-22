@@ -2,7 +2,7 @@
  * target stepped onto us while we lie down; `stance` is target's input stance (the movement entry,
  * /mob/living/Crossed in living_movement.dm, reads it). Our own posture is our combat_mode.
  */
-/mob/living/proc/handle_micro_crossed_by(mob/living/target, stance)
+/mob/living/proc/handle_micro_crossed_by(mob/living/target, stance as text) as null
 	if(istype(target) && src.lying && target.loc && target?.buckled_to() != src)
 		// src.lying being true means that in theory this code shouldn't run at the same time as the existing code for this in Bump. Probably.
 		// And optionally, this could be gated behind another preference, to prevent stunlock being abused.
@@ -30,7 +30,7 @@
 	holder_type = /obj/item/holder/micro
 
 // The reverse lookup of player_sizes_list, number to name.
-/proc/player_size_name(size_multiplier)
+/proc/player_size_name(size_multiplier as num) as text
 	// (This assumes list is sorted big->small)
 	for(var/N in GLOB.player_sizes_list)
 		. = N // So we return the smallest if we get to the end
@@ -44,13 +44,13 @@
  * Raw size_multiplier is the drawn scale only (icon transform, resize()); mob_size is the body class only (species, simple mobs, traits).
  * Set micro to TRUE for interactions where you are the small one (the Light/Heavy Frame traits shift it), FALSE where you are the large one.
  */
-/mob/proc/get_effective_size(micro = FALSE)
+/mob/proc/get_effective_size(micro = FALSE as num) as num
 	return 100000 //Whatever it is, it's too big to pick up, or it's a ghost, or something.
 
-/mob/living/get_effective_size(micro = FALSE)
+/mob/living/get_effective_size(micro = FALSE as num)
 	return size_multiplier * MOB_CLASS_SIZE(mob_size)
 
-/mob/living/carbon/human/get_effective_size(micro = FALSE)
+/mob/living/carbon/human/get_effective_size(micro = FALSE as num)
 	var/effective_size = ..()
 	if(micro)
 		effective_size += species.micro_size_mod
@@ -64,27 +64,27 @@
  * 325 lb or a 1.75 scale is heavy" thresholds where they were). A Teshari at scale 1 is a quarter of the same pref on a human; a human
  * scaled down to Teshari size weighs the same as the Teshari.
  */
-/mob/living/proc/get_effective_weight()
+/mob/living/proc/get_effective_weight() as num
 	var/effective_size = max(get_effective_size(FALSE), 0)
 	return STATE_GET(src, bodyweight, weight) * effective_size * effective_size
 
 /// How much larger this mob is than `other`, in effective size (negative when smaller). The one pair every step-on, scoop and step-over
 /// check compares to its threshold: we count as the large one, they as the small one.
-/mob/living/proc/size_over(mob/living/other)
+/mob/living/proc/size_over(mob/living/other) as num
 	return get_effective_size(FALSE) - other.get_effective_size(TRUE)
 
-/atom/movable/proc/size_range_check(size_select)		//both objects and mobs needs to have that
+/atom/movable/proc/size_range_check(size_select as num) as num		//both objects and mobs needs to have that
 	var/area/A = get_area(src) //Get the atom's area to check for size limit.
 	size_select = size_select / 100
 	if((!A?.flag_check(AREA_ALLOW_LARGE_SIZE) && (size_select > RESIZE_MAXIMUM || size_select < RESIZE_MINIMUM)) || (size_select > RESIZE_MAXIMUM_DORMS || size_select < RESIZE_MINIMUM_DORMS))
 		return FALSE
 	return TRUE
 
-/atom/movable/proc/has_large_resize_bounds()
+/atom/movable/proc/has_large_resize_bounds() as num
 	var/area/A = get_area(src) //Get the atom's area to check for size limit.
 	return A ? A.flag_check(AREA_ALLOW_LARGE_SIZE) : FALSE
 
-/proc/is_extreme_size(size)
+/proc/is_extreme_size(size as num) as num
 	return (size < RESIZE_MINIMUM || size > RESIZE_MAXIMUM)
 
 
@@ -128,7 +128,7 @@
  * * aura_animation - Not documented yet. Default: TRUE
  * * allow_stripping - Not documented yet.  Default: FALSE
  */
-/mob/living/proc/resize(new_size as num, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
+/mob/living/proc/resize(new_size as num, animate = TRUE as num, uncapped = FALSE as num, ignore_prefs = FALSE as num, aura_animation = FALSE as num, allow_stripping = FALSE as num) as num // Disable aura_animation. Too expensive for something you can't even see.
 	if(!uncapped)
 		if(isStationLevel(read_once(z)) && CONFIG_GET(flag/pixel_size_limit))
 			var/size_diff = ((runechat_y_offset() / size_multiplier) * new_size) // This returns 32 multiplied with the new size
@@ -181,7 +181,7 @@
 	else
 		update_transform() //Lame way
 
-/mob/living/carbon/human/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
+/mob/living/carbon/human/resize(new_size as num, animate = TRUE as num, uncapped = FALSE as num, ignore_prefs = FALSE as num, aura_animation = FALSE as num, allow_stripping = FALSE as num) // Disable aura_animation. Too expensive for something you can't even see.
 	if(!pref_allowed(src, null, PREF_RESIZE) && !ignore_prefs)
 		return 1
 	var/previous_scale = size_multiplier
@@ -201,7 +201,7 @@
 			apply_hud(index, HI)
 
 // Optimize mannequins - never a point to animating or doing HUDs on these.
-/mob/living/carbon/human/dummy/mannequin/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = TRUE, allow_stripping = FALSE)
+/mob/living/carbon/human/dummy/mannequin/resize(new_size as num, animate = TRUE as num, uncapped = FALSE as num, ignore_prefs = FALSE as num, aura_animation = TRUE as num, allow_stripping = FALSE as num)
 	set_size_multiplier(new_size)
 
 /**
@@ -209,7 +209,7 @@
  * Ace was here! Redid this a little so we'd use math for shrinking characters. This is the old code.
  */
 
-/mob/living/proc/set_size()
+/mob/living/proc/set_size() as null
 	set name = "Adjust Mass"
 
 	open_request(src, /datum/prompt/number/personal_mass, PROC_REF(personal_mass_answered), answerer = src, default = size_multiplier * 100)
@@ -221,14 +221,14 @@
 	min_value = 1
 	max_value = 600
 
-/mob/living/proc/personal_mass_answered(datum/act/request/A)
+/mob/living/proc/personal_mass_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = personal_mass_apply(A.answer.value)
 	SStgui.update_uis(src)
 	return .
 
-/mob/living/proc/personal_mass_apply(new_size)
+/mob/living/proc/personal_mass_apply(new_size) as null
 	if(size_range_check(new_size))
 		resize(new_size/100, uncapped = has_large_resize_bounds(), ignore_prefs = TRUE)
 
@@ -236,7 +236,7 @@
  * Attempt to scoop up this mob up into M's hands, if the size difference is large enough.
  * @return false if normal code should continue, 1 to prevent normal code.
  */
-/mob/living/proc/attempt_to_scoop(mob/living/M, mob/living/G, ignore_size = FALSE, stance = I_HELP) //second one is for the Grabber, only exists for animals to self-grab; `stance` is M's (the scooper's) stance
+/mob/living/proc/attempt_to_scoop(mob/living/M, mob/living/G, ignore_size = FALSE as num, stance = I_HELP as text) as num //second one is for the Grabber, only exists for animals to self-grab; `stance` is M's (the scooper's) stance
 	if(src == M)
 		return FALSE
 	if(!(pref_allowed(src, M, PREF_PICKUP) && STATE_GET(M, living_misc, pickup_active)))
@@ -270,7 +270,7 @@
  * Called from /mob/living/Bump() in the 'brohugs all around' section.
  * @return false if normal code should continue, true to prevent normal code.
  */
-/mob/living/proc/handle_micro_bump_helping(mob/living/tmob)
+/mob/living/proc/handle_micro_bump_helping(mob/living/tmob) as num
 	if(is_incorporeal() || tmob.is_incorporeal())
 		return FALSE
 	//Riding and being moved to us or something similar
@@ -321,7 +321,7 @@
  *
  * @return false if normal code should continue, 1 to prevent normal code.
  */
-/mob/living/proc/handle_micro_bump_other(mob/living/tmob, nofetish = 0, stance = I_HURT) // changed a lot in this whole proc tbh, to bring back micro combat balance
+/mob/living/proc/handle_micro_bump_other(mob/living/tmob, nofetish = 0 as num, stance = I_HURT as text) as num // changed a lot in this whole proc tbh, to bring back micro combat balance
 	ASSERT(istype(tmob))
 	//If we're flying, don't do any special interactions.
 	if(src.flying)

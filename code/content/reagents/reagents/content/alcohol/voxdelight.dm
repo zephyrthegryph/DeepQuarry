@@ -10,7 +10,7 @@
 	glass_desc = "Not recommended if you enjoy having organs."
 	coolant_modifier = 1.25
 
-/datum/reagent/ethanol/voxdelight/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/voxdelight/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return

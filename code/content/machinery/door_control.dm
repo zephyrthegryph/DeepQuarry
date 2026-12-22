@@ -47,39 +47,39 @@ CAPABILITIES(/obj/machinery/button/remote)
 	op("silicon_pressed", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Toggle"), then(PROC_REF(silicon_pressed)))
 
 /// A silicon presses it from wherever it can see it (the same press as a hand's).
-/obj/machinery/button/remote/proc/silicon_pressed(datum/act/op/A)
+/obj/machinery/button/remote/proc/silicon_pressed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	perform_op(user, src, "press_silicon", origin = ORIGIN_SYSTEM)
 	return TRUE
 
 /// Any held thing presses it (the mass driver's takes only an ID or a PDA).
-/obj/machinery/button/remote/proc/item_presses(datum/act/op/A)
+/obj/machinery/button/remote/proc/item_presses(datum/act/op/A) as num
 	return TRUE
 
 /// Not spent (a single use button is, once pressed).
-/obj/machinery/button/remote/proc/can_press(datum/act/A)
+/obj/machinery/button/remote/proc/can_press(datum/act/A) /*returns: path*/
 	return null
 
 /// It works at all (it has power and is not broken).
-/obj/machinery/button/remote/proc/button_works(datum/act/A)
+/obj/machinery/button/remote/proc/button_works(datum/act/A) /*returns: path*/
 	return operable() ? null : MSG(button/dead)
 
 /// Its network wire is whole (a silicon cannot reach it otherwise).
-/obj/machinery/button/remote/proc/has_network(datum/act/A)
+/obj/machinery/button/remote/proc/has_network(datum/act/A) /*returns: path*/
 	return (wires_num & 2) ? null : MSG(button/no_route)
 
 /// Whoever has access presses it, and anyone does while its check wire is cut.
-/obj/machinery/button/remote/proc/may_press(datum/act/op/A)
+/obj/machinery/button/remote/proc/may_press(datum/act/op/A) /*returns: path*/
 	return (allowed(A.actor) || !(wires_num & 1)) ? null : MSG(button/denied)
 
 /// A refusal flashes the denial on a working button that is not spent and checks access (what refused it, then, was its lock).
-/obj/machinery/button/remote/proc/denied_flash(datum/act/A)
+/obj/machinery/button/remote/proc/denied_flash(datum/act/A) as num
 	if(operable() && isnull(can_press(A)) && (wires_num & 1))
 		flick("doorctrl-denied", src)
 	return OP_OK
 
 /// The press: it draws power, shows pressed, toggles what it is set to and works whatever it controls; the picture comes back a moment later.
-/obj/machinery/button/remote/proc/pressed(datum/act/op/A)
+/obj/machinery/button/remote/proc/pressed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	use_power(5)
@@ -90,24 +90,24 @@ CAPABILITIES(/obj/machinery/button/remote)
 	return OP_OK
 
 /// The picture comes back.
-/obj/machinery/button/remote/proc/unpress()
+/obj/machinery/button/remote/proc/unpress() as null
 	set_shown_pressed(FALSE)
 
 /// A lock (an access list) is there to scorch off.
-/obj/machinery/button/remote/proc/has_access_lock(datum/act/A)
+/obj/machinery/button/remote/proc/has_access_lock(datum/act/A) /*returns: path*/
 	return (LAZYLEN(req_access) || LAZYLEN(req_one_access)) ? null : MSG(button/no_lock)
 
 /// The sequencer scorches the access lock off.
-/obj/machinery/button/remote/proc/lock_scorched(datum/act/op/A)
+/obj/machinery/button/remote/proc/lock_scorched(datum/act/op/A) as num
 	set_req_access(null)
 	set_req_one_access(null)
 	play_sfx(src, SFX_SPARKS, 2)
 	return OP_OK
 
-/obj/machinery/button/remote/proc/trigger()
+/obj/machinery/button/remote/proc/trigger() as null
 	return
 
-/obj/machinery/button/remote/proc/appearance_powered()
+/obj/machinery/button/remote/proc/appearance_powered() as num
 	return power_lost() ? 0 : 1
 
 /// The look: pressed for a moment after a press, else lit or dark with its power.
@@ -256,13 +256,13 @@ CAPABILITIES(/obj/machinery/button/remote/driver)
 		M.open()
 	after(src, 2 SECONDS, PROC_REF(trigger_step_one), key = "drive_start", clock = CLOCK_WORLD)
 
-/obj/machinery/button/remote/driver/proc/trigger_step_one()
+/obj/machinery/button/remote/driver/proc/trigger_step_one() as null
 	PRIVATE_PROC(TRUE)
 	for(var/obj/machinery/mass_driver/M as anything in controlled_drivers)
 		M.drive()
 	after(src, 5 SECONDS, PROC_REF(trigger_step_two), key = "drive_end", clock = CLOCK_WORLD)
 
-/obj/machinery/button/remote/driver/proc/trigger_step_two()
+/obj/machinery/button/remote/driver/proc/trigger_step_two() as null
 	PRIVATE_PROC(TRUE)
 
 	for(var/obj/machinery/door/blast/M as anything in controlled_doors)
@@ -275,17 +275,17 @@ CAPABILITIES(/obj/machinery/button/remote/driver)
 	return istype(A.held, /obj/item/card/id) || istype(A.held, /obj/item/pda)
 
 /// What the id is, asked of whoever holds a multitool to it.
-/obj/machinery/button/remote/driver/proc/id_question(datum/act/A)
+/obj/machinery/button/remote/driver/proc/id_question(datum/act/A) as text
 	return "[src] has an id of \"[id]\". What would you like it to be?"
 
-/obj/machinery/button/remote/driver/proc/id_entered(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/machinery/button/remote/driver/proc/id_entered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/new_id = R?.value
 	if(new_id)
 		keyed_set_id(src, nameof(id), new_id) // re-links the keyed doors and drivers
 	return OP_OK
 
-/obj/machinery/button/remote/driver/proc/appearance_active()
+/obj/machinery/button/remote/driver/proc/appearance_active() as num
 	return (active && !power_lost()) ? 1 : 0
 
 /// The look (the draw sweep: from its template).

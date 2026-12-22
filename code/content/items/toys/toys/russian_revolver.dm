@@ -14,7 +14,7 @@
 	var/bullets_left = 0 as num
 	var/max_shots = 6 as num
 
-/obj/item/toy/russian_revolver/proc/revolver_after_init(datum/act/timer/A)
+/obj/item/toy/russian_revolver/proc/revolver_after_init(datum/act/timer/A) as null
 	spin_cylinder()
 
 CAPABILITIES(/obj/item/toy/russian_revolver)
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/toy/russian_revolver)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/russian_revolver/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/russian_revolver/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!bullets_left)
 		act_message(user, src, others = span_warning("%U% loads a bullet into %T%'s cylinder before spinning it."))
@@ -37,10 +37,10 @@ CAPABILITIES(/obj/item/toy/russian_revolver)
 		spin_cylinder()
 	return TRUE
 
-/obj/item/toy/russian_revolver/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/toy/russian_revolver/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
-/obj/item/toy/russian_revolver/afterattack(atom/target, mob/user, flag, params)
+/obj/item/toy/russian_revolver/afterattack(atom/target, mob/user, flag as num, params as text)
 	if(flag)
 		if(is_in_holder(target, user))
 			return
@@ -48,13 +48,13 @@ CAPABILITIES(/obj/item/toy/russian_revolver)
 			return
 	shoot_gun(user)
 
-/obj/item/toy/russian_revolver/proc/spin_cylinder()
+/obj/item/toy/russian_revolver/proc/spin_cylinder() as null
 	bullets_left = rand(1, max_shots)
 
-/obj/item/toy/russian_revolver/proc/post_shot(mob/user)
+/obj/item/toy/russian_revolver/proc/post_shot(mob/user) as null
 	return
 
-/obj/item/toy/russian_revolver/proc/shoot_gun(mob/living/carbon/human/user)
+/obj/item/toy/russian_revolver/proc/shoot_gun(mob/living/carbon/human/user) as num
 	if(bullets_left > 1)
 		bullets_left--
 		user.visible_message(span_danger("*click*"), chat_type = MESSAGE_TYPE_WARNING)

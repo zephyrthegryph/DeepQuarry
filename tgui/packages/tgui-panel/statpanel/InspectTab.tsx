@@ -135,7 +135,6 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
     flavor,
     show_flavor,
     has_ooc,
-    primary,
     ops = [],
     body_ops = [],
     hidden,
@@ -227,39 +226,28 @@ export const InspectTab = memo(({ data }: { data: InspectData | null }) => {
         </>
       )}
       {!!hidden && hidden.length > 0 && <HiddenList rows={hidden} />}
-      {(!!flavor || !!has_ooc || !!primary) && (
+      {(!!flavor || !!has_ooc) && (
         <div className="inspect__buttons">
-          {(!!flavor || !!has_ooc) && (
-            <div className="inspect__row">
-              {!!flavor && (
-                <button
-                  type="button"
-                  className="inspect__button"
-                  onClick={() => act('flavor')}
-                >
-                  ≡ Flavor Text
-                </button>
-              )}
-              {!!has_ooc && (
-                <button
-                  type="button"
-                  className="inspect__button"
-                  onClick={() => act('ooc')}
-                >
-                  ≡ OOC Notes
-                </button>
-              )}
-            </div>
-          )}
-          {!!primary && (
-            <button
-              type="button"
-              className="inspect__button inspect__button--primary"
-              onClick={() => act('primary', { id: primary.id })}
-            >
-              {`> ${primary.name}`}
-            </button>
-          )}
+          <div className="inspect__row">
+            {!!flavor && (
+              <button
+                type="button"
+                className="inspect__button"
+                onClick={() => act('flavor')}
+              >
+                ≡ Flavor Text
+              </button>
+            )}
+            {!!has_ooc && (
+              <button
+                type="button"
+                className="inspect__button"
+                onClick={() => act('ooc')}
+              >
+                ≡ OOC Notes
+              </button>
+            )}
+          </div>
         </div>
       )}
     </div>

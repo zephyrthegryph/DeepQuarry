@@ -14,11 +14,11 @@ CAPABILITIES(/obj/machinery/fixture_power_wake_probe)
 	powered() // goes dark unpowered: its look follows has_power
 	started_work(step = PROC_REF(probe_step), interval = 1 SECOND, starts = TRUE)
 
-/obj/machinery/fixture_power_wake_probe/proc/probe_step(datum/act/timer/A)
+/obj/machinery/fixture_power_wake_probe/proc/probe_step(datum/act/timer/A) as null
 	steps++
 
 /// The probe's started_work activation.
-/proc/power_wake_activation(obj/machinery/fixture_power_wake_probe/probe)
+/proc/power_wake_activation(obj/machinery/fixture_power_wake_probe/probe) as /datum/activation
 	return cap_activation(probe, CAP_STARTED_WORK, null)
 
 /// A machine drawing on the lighting channel.

@@ -77,14 +77,14 @@
 	TEST_ASSERT(!verb_panel_listed(/mob/living/verb/ghost), "Ghost is not in a verb tab: the escape menu runs it by name")
 	TEST_ASSERT(!verb_panel_listed(/mob/living/proc/escapeOOC), "nor is OOC Escape")
 
-/datum/unit_test/proc/escape_menu_button_ids(list/sections)
+/datum/unit_test/proc/escape_menu_button_ids(list/sections) as /list
 	var/list/ids = list()
 	for(var/list/section as anything in sections)
 		for(var/list/button as anything in section["buttons"])
 			ids += button["id"]
 	return ids
 
-/datum/unit_test/proc/escape_row_ids(list/rows)
+/datum/unit_test/proc/escape_row_ids(list/rows) as /list
 	var/list/keys = list()
 	for(var/id in rows)
 		keys += id

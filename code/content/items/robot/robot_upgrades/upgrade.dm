@@ -12,7 +12,7 @@
 	var/require_module = FALSE as num
 	var/installed = FALSE as num
 
-/obj/item/borg/upgrade/proc/action(mob/user, mob/living/silicon/robot/R)
+/obj/item/borg/upgrade/proc/action(mob/user, mob/living/silicon/robot/R) as num
 	if(R.stat == DEAD)
 		to_chat(user, span_warning("The [src] will not function on a deceased robot."))
 		return TRUE
@@ -26,15 +26,15 @@
  * No-ops by default; override alongside `action()` for any upgrade that
  * mutates the robot outside of `is_installed(R)`'s own detection surface.
  */
-/obj/item/borg/upgrade/proc/remove_upgrade(mob/living/silicon/robot/R)
+/obj/item/borg/upgrade/proc/remove_upgrade(mob/living/silicon/robot/R) as null
 	return
 
-/obj/item/borg/upgrade/proc/generic_error(mob/user, mob/living/silicon/robot/R, obj/item/borg/type)
+/obj/item/borg/upgrade/proc/generic_error(mob/user, mob/living/silicon/robot/R, obj/item/borg/type /*: path /obj/item/borg */) as null
 	type = lowertext(initial(type.name))
 	to_chat(R, span_warning("Upgrade mounting error! No suitable hardpoint for \the \"[type]\" detected!"))
 	to_chat(user, span_warning("There's no mounting point for \the \"[type]\" module!"))
 
-/obj/item/borg/upgrade/proc/software_error(mob/user, mob/living/silicon/robot/R, obj/item/borg/type)
+/obj/item/borg/upgrade/proc/software_error(mob/user, mob/living/silicon/robot/R, obj/item/borg/type /*: path /obj/item/borg */) as null
 	type = lowertext(initial(type.name))
 	to_chat(R, span_warning("Upgrade installation error! Incompatibility with \the \"[type]\" detected!"))
 	to_chat(user, span_warning("\The \"[type]\" upgrade is not compatibile!"))

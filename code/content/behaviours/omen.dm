@@ -28,7 +28,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 
 
 /// TRUE while the mob carries an omen.
-/mob/living/proc/has_omen()
+/mob/living/proc/has_omen() as num
 	return granted(src, /datum/capability/omen)
 
 /**
@@ -36,7 +36,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
  * The stronger omen survives (weaker, longer lasting omens take priority, but keep some of
  * the strength of the original).
  */
-/mob/living/proc/add_omen(incidents_left = INFINITY, luck_mod = 1, damage_mod = 1, evil = TRUE, safe_disposals = FALSE, vorish = TRUE)
+/mob/living/proc/add_omen(incidents_left = INFINITY as num, luck_mod = 1 as num, damage_mod = 1 as num, evil = TRUE as num, safe_disposals = FALSE as num, vorish = TRUE as num) as null
 	if(!has_omen())
 		STATE_SET(src, omen, omen_incidents, incidents_left)
 		STATE_SET(src, omen, omen_luck, luck_mod)
@@ -63,7 +63,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 	if(vorish)
 		STATE_SET(src, omen, omen_vorish, TRUE)
 
-/mob/living/proc/remove_omen()
+/mob/living/proc/remove_omen() as null
 	revoke(src, /datum/capability/omen, src)
 
 /datum/capability/omen/on_activate(datum/activation/A)
@@ -76,37 +76,37 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 	if(!QDELETED(person))
 		to_chat(person, span_warning(span_green("You feel a horrible omen lifted off your shoulders!")))
 
-/datum/capability/omen/proc/omen_moved(datum/act/A)
+/datum/capability/omen/proc/omen_moved(datum/act/A) as null
 	var/mob/living/L = A.holder
 	L.omen_check_accident(L)
 
-/datum/capability/omen/proc/omen_slipped(datum/notice/carbon_slip/A)
+/datum/capability/omen/proc/omen_slipped(datum/notice/carbon_slip/A) as null
 	var/mob/living/L = A.holder
 	L.omen_check_slip(L, A.stun_duration)
 
-/datum/capability/omen/proc/omen_stairs(datum/act/A)
+/datum/capability/omen/proc/omen_stairs(datum/act/A) as null
 	var/mob/living/L = A.holder
 	L.omen_check_stairs(L)
 
-/datum/capability/omen/proc/omen_stunned(datum/notice/stun_effect/A)
+/datum/capability/omen/proc/omen_stunned(datum/notice/stun_effect/A) as null
 	var/mob/living/L = A.holder
 	L.omen_check_taser(L, A.stun_amount, A.agony_amount, A.def_zone, A.used_weapon, A.electric)
 
-/datum/capability/omen/proc/omen_picked_up(datum/notice/picked_up_item/A)
+/datum/capability/omen/proc/omen_picked_up(datum/notice/picked_up_item/A) as null
 	var/mob/living/L = A.holder
 	L.omen_check_pickup(L, A.item)
 
 /// The result an omen forces on a dice roll by this mob, or null (no omen, or luck held).
-/mob/living/proc/omen_roll_override(obj/item/dice/the_dice, silent, result)
+/mob/living/proc/omen_roll_override(obj/item/dice/the_dice, silent as num, result as num) as num
 	if(!has_omen())
 		return null
 	return omen_check_roll(src, the_dice, silent, result)
 
 /// TRUE when an omen makes this mob fumble a catch (the throw lands instead).
-/mob/living/proc/omen_blocks_catch(source, speed)
+/mob/living/proc/omen_blocks_catch(source /*: /obj/item */, speed as num) as num
 	return has_omen() && omen_check_throw(src, source, speed)
 
-/mob/living/proc/omen_consume()
+/mob/living/proc/omen_consume() as null
 	STATE_SET(src, omen, omen_incidents, STATE_GET(src, omen, omen_incidents) - 1)
 	if(STATE_GET(src, omen, omen_incidents) < 1)
 		remove_omen()
@@ -117,7 +117,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
  * While we're walking around, roll to see if there's any environmental hazards on one of the adjacent tiles we can trigger.
  * We do the prob() at the beginning to A. add some tension for /when/ it will strike, and B. (more importantly) ameliorate the fact that we're checking up to 5 turfs's contents each time
  */
-/mob/living/proc/omen_check_accident(atom/movable/our_guy)
+/mob/living/proc/omen_check_accident(atom/movable/our_guy) as null
 
 	if(!isliving(our_guy) || isbelly(our_guy.loc))
 		return
@@ -140,7 +140,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 	// This way, we allow for people to be able to get into hilarious situations without making the game nigh unplayable most of the time.
 
 	var/has_watchers = FALSE
-	for(var/mob/viewer in viewers(our_guy, world.view))
+	for(var/mob/viewer in exterior_viewers(our_guy, world.view))
 		if(viewer.client && !viewer.client.is_afk())
 			has_watchers = TRUE
 			break
@@ -310,13 +310,13 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 			omen_consume()
 			return
 
-/mob/living/proc/omen_slam_airlock(obj/machinery/door/airlock/darth_airlock)
+/mob/living/proc/omen_slam_airlock(obj/machinery/door/airlock/darth_airlock) as num
 	. = darth_airlock.close(forced = TRUE, ignore_safties = TRUE, crush_damage = 15) //Not enough to cause any IB or massively injured organs.
 	if(.)
 		omen_consume()
 
 /// If we get knocked down, see if we have a really bad slip and bash our head hard
-/mob/living/proc/omen_check_slip(mob/living/our_guy, amount)
+/mob/living/proc/omen_check_slip(mob/living/our_guy, amount as num) as null
 
 	if(prob(30)) // AAAA
 		our_guy.emote("scream")
@@ -344,7 +344,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 
 	return
 
-/mob/living/proc/omen_check_roll(mob/living/unlucky_soul, obj/item/dice/the_dice, silent, result)
+/mob/living/proc/omen_check_roll(mob/living/unlucky_soul, obj/item/dice/the_dice, silent as num, result as num) as num
 	if(prob(20 * STATE_GET(src, omen, omen_luck)))
 		//unlucky_soul.visible_message(span_danger("[unlucky_soul] rolls [the_dice] with it landing on the edge of [result] before tilting over!"), span_boldwarning("You feel dreadfully unlucky as you roll the dice!"))
 		//I had thought about making this have a notice that it happened.
@@ -352,7 +352,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 		return 1 // We override the roll to a 1.
 
 ///Returns TRUE and stops us from catching
-/mob/living/proc/omen_check_throw(mob/living/unlucky_soul, source, speed)
+/mob/living/proc/omen_check_throw(mob/living/unlucky_soul, source /*: /obj/item */, speed as num) as num
 	if(prob(30 * STATE_GET(src, omen, omen_luck))) //~9% chance
 		if(istype(source, /obj/item/grenade))
 			var/obj/item/grenade/bad_grenade = source
@@ -375,7 +375,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
  * Variables that can be changed:
  * damage_to_inflict, damage_type, injury_verb, is_sharp, is_edge.
 */
-/mob/living/proc/omen_check_pickup(mob/living/unlucky_soul, obj/item/item)
+/mob/living/proc/omen_check_pickup(mob/living/unlucky_soul, obj/item/item) as null
 	if(prob(3 * STATE_GET(src, omen, omen_luck)) && ishuman(unlucky_soul)) // ~3% chance
 		var/mob/living/carbon/human/unlucky_human = unlucky_soul
 
@@ -447,7 +447,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 		act_message(unlucky_human, null, others = span_danger("%U% accidentally [injury_verb] %THEIR% hand on [item]!"), chat_type = MESSAGE_TYPE_WARNING)
 		unlucky_human.injure(injury_kind, damage_to_inflict * STATE_GET(src, omen, omen_damage), current_hand, item)
 
-/mob/living/proc/omen_check_stairs(mob/living/unlucky_soul)
+/mob/living/proc/omen_check_stairs(mob/living/unlucky_soul) as null
 	if(prob(3 * STATE_GET(src, omen, omen_luck))) /// Bonk!
 		play_sfx(unlucky_soul, SFX_EFFECTS_TABLEHEADSMASH)
 		act_message(unlucky_soul, null, MSG_SELF(span_bolddanger("A stair gives way and you trip to the bottom!")), \
@@ -458,7 +458,7 @@ CAPABILITY_TYPE(omen, CAP_OMEN, /datum/capability/omen, key = NONE)
 		unlucky_soul.status_at_least(STAT_WEAKENED, 5)
 		omen_consume()
 
-/mob/living/proc/omen_check_taser(mob/living/unlucky_soul, stun_amount, agony_amount, def_zone, used_weapon, electric)
+/mob/living/proc/omen_check_taser(mob/living/unlucky_soul, stun_amount as num, agony_amount as num, def_zone as text, used_weapon /*: /atom */, electric as num) as null
 	if(!electric || !STATE_GET(src, omen, omen_evil)) //If it's not electric we don't care! Likewise, if we don't have the evil omen variant, don't care!
 		return
 	if(!ishuman(unlucky_soul))

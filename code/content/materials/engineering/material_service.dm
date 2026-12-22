@@ -30,9 +30,9 @@ SERIAL_DEF(material_assembly, 1, FALSE)
 /datum/reagent/acid/polyacid
 	material_corrosivity = 1.6
 
-/proc/build_material_corrosive_gases()
-	var/list/types = list()
-	for(var/datum/gas/gas_type as anything in subtypesof(/datum/gas))
+/proc/build_material_corrosive_gases() as /list /*returns: list(path)*/
+	var/list/types /*: list(path) */ = list()
+	for(var/datum/gas/gas_type /*: path /datum/gas */ as anything in subtypesof(/datum/gas))
 		if(initial(gas_type.material_corrosivity))
 			types += gas_type
 	return types
@@ -44,7 +44,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// Single admission point for material simulation. Callers report a physical
 /// event and normalized severity; they never decide lifecycle from their type.
-/obj/proc/material_service_event(event, severity = 0, observed_temperature) as /datum/material_service
+/obj/proc/material_service_event(event as text, severity = 0 as num, observed_temperature as num) as /datum/material_service
 	if(!has_functional_construction())
 		return
 	var/datum/material_assembly/state = material_assembly_view(src)
@@ -87,12 +87,12 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// Compatibility entry for explicit test/debug callers. Gameplay integrations
 /// must publish a material_service_event() with a physical reason.
-/obj/proc/enable_material_service()
+/obj/proc/enable_material_service() as /datum/material_service
 	return material_service_event(MATERIAL_EVENT_MONITORING)
 
 /// Observe a pressure boundary using the same admission policy for every tank,
 /// pipe, canister, and machine. Composition and thermal hazards share it too.
-/obj/proc/material_observe_gases(datum/gas_mixture/internal, datum/gas_mixture/external)
+/obj/proc/material_observe_gases(datum/gas_mixture/internal, datum/gas_mixture/external) as /datum/material_service
 	if(!internal || !has_functional_construction())
 		return material_service_of(src)
 	var/internal_temperature = internal.return_temperature()
@@ -111,7 +111,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		material_service_event(MATERIAL_EVENT_TEMPERATURE, max(internal_temperature, external_temperature) / max(structure.melting_point(), 1), max(internal_temperature, external_temperature))
 	return material_service_of(src)
 
-/obj/proc/material_service_can_retire(datum/material_service/service)
+/obj/proc/material_service_can_retire(datum/material_service/service) as num
 	var/datum/material_assembly/state = material_assembly_view(src)
 	if(!service || state.custom || service.monitor_tool || service.maintenance_open || service.chemical_rate > 0)
 		return FALSE
@@ -122,20 +122,20 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/ambient_temperature = ambient?.return_temperature() || T20C
 	return abs(service.temperature() - ambient_temperature) < MATERIAL_THERMAL_RESOLUTION
 
-/obj/proc/material_service_gases()
+/obj/proc/material_service_gases() as /list /*returns: list(/datum/gas_mixture)*/
 	return null
 
-/obj/proc/material_service_rating()
+/obj/proc/material_service_rating() as num
 	return 0
 
-/obj/proc/material_service_radius()
+/obj/proc/material_service_radius() as num
 	return MATERIAL_CANISTER_REFERENCE_RADIUS
 
-/obj/proc/material_service_thickness()
+/obj/proc/material_service_thickness() as num
 	return MATERIAL_CANISTER_REFERENCE_THICKNESS
 
 /obj/machinery/atmospherics/material_service_gases()
-	var/list/result = list()
+	var/list/result /*: list(/datum/gas_mixture) */ = list()
 	for(var/port in 1 to 4)
 		var/datum/gas_mixture/air = rust_pipe_port_air(port)
 		if(air)
@@ -178,25 +178,25 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /datum/material_service
 	var/tmp/obj/owner
-	var/list/mixture_ids
+	var/list/mixture_ids //: list(null|num)
 	/// "[arena id]" -> entity handle (handle_of()) of the watched mixture: a gas wake names the mixture by id, the handler reads it.
-	var/list/mixture_airs
+	var/list/mixture_airs //: list(text = num|text)
 	/// One native gas watch per watched mixture (code/domains/atmos/gas_watch.dm): Rust reports each change of the gas the assembly sits in or holds.
 	var/list/datum/native_watch/world/gas_watches
 	/// Last pressure published for each watched mixture. Stable, harmless
 	/// pressure jitter updates this cache without waking the physical model.
-	var/list/mixture_pressures
-	var/list/mixture_corrosion
-	var/list/movement_sources
+	var/list/mixture_pressures //: list(text = num)
+	var/list/mixture_corrosion //: list(text = null|num)
+	var/list/movement_sources //: list(/atom/movable)
 	var/tmp/turf/watched_turf
 	var/timer as num|null
 	var/next_update = 0 as num
-	var/last_update
+	var/last_update as num|null
 	/// The assembly's heat: a Rust heat store (code/domains/heat/heat_store.dm) of its thermal stock, with its phase plateau.
-	var/heat_store
+	var/heat_store //: num|null
 	/// Its heat link (or, for a thermoelectric conductor, heat engine) to its turf's air, and its links to the gas it holds.
-	var/ambient_link
-	var/list/port_links
+	var/ambient_link //: num|null
+	var/list/port_links //: list(null|num)
 	var/ambient_engine = FALSE as num
 	var/chemical_rate = 0 as num
 	var/chemical_last_update = 0 as num
@@ -221,7 +221,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	/// The first observation establishes a baseline. Time spent waiting in the
 	/// startup queue is not physical exposure time.
 	var/has_sampled = FALSE as num
-	var/last_admission_event
+	var/last_admission_event as text|null
 
 
 /datum/material_service/New(obj/holder)
@@ -240,7 +240,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 // unregisters diagnostics and its service timer; its owner forgets it.
 
-/datum/material_service/on_destroy(force)
+/datum/material_service/on_destroy(force as num)
 	drop_heat_links()
 	if(heat_store)
 		heat_store_drop(heat_store)
@@ -266,10 +266,10 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 /// The steady resample delay: MATERIAL_SERVICE_INTERVAL on average, drawn from half to one and a half of it. The services a map
 /// creates in one tick all sampled in the same instant every interval (about 258 at idle, one burst every 10 s); a spread delay
 /// scatters them over the interval within a sample or two. advance() measures the real elapsed time, so the physics is unchanged.
-/proc/material_service_spread_interval()
+/proc/material_service_spread_interval() as num
 	return rand(MATERIAL_SERVICE_INTERVAL / 2, MATERIAL_SERVICE_INTERVAL + MATERIAL_SERVICE_INTERVAL / 2)
 
-/datum/material_service/proc/schedule(delay = MATERIAL_SERVICE_INTERVAL)
+/datum/material_service/proc/schedule(delay = MATERIAL_SERVICE_INTERVAL as num) as null
 	if(QDELETED(owner()))
 		return
 	var/due = world.time + delay
@@ -282,7 +282,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 			next_update = due
 			after(src, delay, PROC_REF(service_due), key = "material_service")
 
-/datum/material_service/proc/clear_watches()
+/datum/material_service/proc/clear_watches() as null
 	if(watched_turf())
 		unobserve(watched_turf(), /datum/notice/turf_change, src)
 		rel_clear(src, nameof(watched_turf))
@@ -295,21 +295,20 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		unobserve(source, /datum/notice/moved, src)
 	movement_sources = null
 
-/datum/material_service/proc/moved(datum/act/notice/A)
+/datum/material_service/proc/moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	watches_dirty = TRUE
 	environment_changed()
 
-/datum/material_service/proc/changing_turf(datum/act/notice/A)
+/datum/material_service/proc/changing_turf(datum/notice/turf_change/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
-	var/datum/notice/turf_change/event = A
 	unobserve(source, /datum/notice/turf_change, src)
 	rel_clear(src, nameof(watched_turf))
 	watches_dirty = TRUE
-	turf_change_then(event.post_change_callbacks, src, PROC_REF(environment_changed))
+	turf_change_then(A.post_change_callbacks, src, PROC_REF(environment_changed))
 
-/datum/material_service/proc/environment_changed(topology_changed = TRUE)
+/datum/material_service/proc/environment_changed(topology_changed = TRUE as num) as null
 	// Sleeping means the previous environment had no continuing effect. Do not
 	// charge minutes spent asleep against a newly hot or corrosive mixture.
 	if(!active && !timer)
@@ -321,7 +320,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 /// Environmental assemblies care about thermal/composition changes. Pressure is
 /// relevant only to pressure-rated objects, so ordinary machine housings do not
 /// wake whenever their turf's atmos revision advances.
-/datum/material_service/proc/gas_dependency_interest_mask()
+/datum/material_service/proc/gas_dependency_interest_mask() as num
 	var/mask = GAS_DEPENDENCY_TEMPERATURE | GAS_DEPENDENCY_COMPOSITION
 	if(owner().material_service_rating() > 0)
 		mask |= GAS_DEPENDENCY_PRESSURE
@@ -331,7 +330,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 /// Rust's compact gas publication before entering the exposure queue. This is deliberately a
 /// semantic threshold, not a timer: cumulative changes are compared with the cached latest state
 /// and a dangerous pressure crossing wakes immediately.
-/datum/material_service/proc/on_gas_notify(datum/native_watch/world/watch, reason, source, source_kind)
+/datum/material_service/proc/on_gas_notify(datum/native_watch/world/watch, reason as text, source as num, source_kind as text) as null
 	var/datum/gas_mixture/mixture = handle_get(mixture_airs?["[source]"])
 	var/change_mask = 0
 	if(reason & CH_BIT(CH_GAS_PRESSURE))
@@ -344,7 +343,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		environment_changed(FALSE)
 
 /// Whether the change `change_mask` (GAS_DEPENDENCY_*) of the mixture with arena id `mixture_id` is worth an exposure pass. One read of the mixture.
-/datum/material_service/proc/gas_notify_actionable(mixture_id, change_mask, datum/gas_mixture/mixture)
+/datum/material_service/proc/gas_notify_actionable(mixture_id as num, change_mask as num, datum/gas_mixture/mixture) as num
 	if(!mixture)
 		return TRUE
 	var/datum/gas_sample/S = gas_sample(mixture)
@@ -373,13 +372,13 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	var/limit = owner().material_environment_pressure_limit(rating, owner().material_service_radius(), owner().material_service_thickness(), temperature())
 	return material_assembly_view(owner()).leaking || (highest - lowest) / max(limit, ONE_ATMOSPHERE) >= MATERIAL_PRESSURE_STRESS_RATIO
 
-/datum/material_service/proc/rebind()
+/datum/material_service/proc/rebind() as null
 	watches_dirty = FALSE
-	var/list/next_ids = list()
-	var/list/next_pressures = list()
-	var/list/next_corrosion = list()
-	var/list/next_airs = list()
-	var/list/air_ports = owner().material_service_gases()
+	var/list/next_ids /*: list(null|num) */ = list()
+	var/list/next_pressures /*: list(text = null|num) */ = list()
+	var/list/next_corrosion /*: list(text = null|num) */ = list()
+	var/list/next_airs /*: list(text = null|num|text) */ = list()
+	var/list/air_ports /*: list(/datum/gas_mixture) */ = owner().material_service_gases()
 	var/turf/location = get_turf(owner())
 	if(location != watched_turf())
 		if(watched_turf())
@@ -400,14 +399,14 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		next_airs["[air_id]"] = handle_of(air)
 		next_pressures["[air_id]"] = air.return_pressure()
 		next_corrosion["[air_id]"] = material_gas_corrosion_load(air)
-	var/list/watched_ids = mixture_ids || list()
+	var/list/watched_ids /*: list(null|num) */ = mixture_ids || list()
 	if(length(next_ids ^ watched_ids))
 		gas_watch_ids(src, nameof(gas_watches), next_ids, gas_dependency_interest_mask(), PROC_REF(on_gas_notify))
 	mixture_ids = next_ids
 	mixture_airs = next_airs
 	mixture_pressures = next_pressures
 	mixture_corrosion = next_corrosion
-	var/list/next_sources = list()
+	var/list/next_sources /*: list(/atom/movable) */ = list()
 	var/atom/movable/location_source = owner()
 	while(istype(location_source))
 		next_sources += location_source
@@ -421,7 +420,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	movement_sources = next_sources
 	rebuild_heat_links(location)
 
-/datum/material_service/proc/contents_changed()
+/datum/material_service/proc/contents_changed() as null
 	if(QDELETED(owner()))
 		return
 	settle_chemical()
@@ -435,7 +434,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	if(chemical_rate)
 		schedule()
 
-/datum/material_service/proc/settle_chemical()
+/datum/material_service/proc/settle_chemical() as null
 	var/elapsed = max(0, (world.time - chemical_last_update) / 10)
 	STAMP(src, chemical_last_update, CLOCK_WORLD)
 	if(chemical_rate && elapsed)
@@ -445,10 +444,10 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 			chemical_rate = 0
 			owner().material_environment_rupture()
 
-/datum/material_service/proc/thermal_mass()
+/datum/material_service/proc/thermal_mass() as num
 	return thermal_capacity
 
-/datum/material_service/proc/initialize_thermal_stock()
+/datum/material_service/proc/initialize_thermal_stock() as null
 	var/datum/material/thermal = owner().material_for_role(MATERIAL_ROLE_THERMAL) || owner().primary_construction_material()
 	thermal_stock_static = thermal
 	electrical_stock_static = owner().material_for_role(MATERIAL_ROLE_CONDUCTOR)
@@ -467,16 +466,16 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	heat_store_set_phase(heat_store, thermal?.phase_change_temperature() || 0, thermal?.phase_change_capacity() || 0)
 
 /// The assembly's temperature, K.
-/datum/material_service/proc/temperature()
+/datum/material_service/proc/temperature() as num
 	return heat_store_temperature(heat_store)
 
 /// The heat its phase plateau holds, J.
-/datum/material_service/proc/buffer_energy()
+/datum/material_service/proc/buffer_energy() as num
 	return heat_store_latent(heat_store)
 
 /// Positive heat enters this solid, negative heat leaves, booked under `source`. Phase storage belongs to this assembly and survives material
 /// recalculation. Returns the joules accepted (the solid never goes below TCMB).
-/datum/material_service/proc/add_heat(joules, source = HEAT_SOURCE_DEVICE)
+/datum/material_service/proc/add_heat(joules as num, source = HEAT_SOURCE_DEVICE as num) as num
 	if(!joules || QDELETED(owner()))
 		return 0
 	var/old_temperature = temperature()
@@ -485,7 +484,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	return accepted
 
 /// The assembly's temperature moved from `old_temperature`: what reads it hears.
-/datum/material_service/proc/temperature_moved(old_temperature)
+/datum/material_service/proc/temperature_moved(old_temperature as num) as null
 	var/now = temperature()
 	if(now != old_temperature && owner().reagents?.total_volume)
 		// Temperature is an input to chemical attack. Settle the previous rate
@@ -506,7 +505,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// The heat links of the assembly where it is: to its turf's air through its exterior (a heat engine when its conductor is thermoelectric:
 /// part of the heat that flows becomes charge), and to the gas it holds through its wall. Rust moves the heat every world step.
-/datum/material_service/proc/rebuild_heat_links(turf/location)
+/datum/material_service/proc/rebuild_heat_links(turf/location) as null
 	drop_heat_links()
 	if(!heat_store || QDELETED(owner()))
 		return
@@ -517,14 +516,14 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		ambient_link = ambient_engine ? heat_store_engine(heat_store, location, efficiency, conductance) : heat_store_link(heat_store, location, conductance)
 	if(!owner().material_service_conducts_contents())
 		return
-	var/list/ports = owner().material_service_heat_ports()
+	var/list/ports /*: list(list(/datum/gas_mixture|num)|list(null|num)) */ = owner().material_service_heat_ports()
 	var/share = port_conductance() / max(length(ports), 1)
 	for(var/list/port as anything in ports)
 		var/id = heat_store_link(heat_store, port, share)
 		if(id)
 			LAZYADD(port_links, id)
 
-/datum/material_service/proc/drop_heat_links()
+/datum/material_service/proc/drop_heat_links() as null
 	if(ambient_link)
 		heat_edge_drop(ambient_link)
 		ambient_link = null
@@ -533,16 +532,16 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	port_links = null
 
 /// Conductance of the exterior to the air, W/K, at the assembly's temperature.
-/datum/material_service/proc/ambient_conductance()
+/datum/material_service/proc/ambient_conductance() as num
 	return owner().construction_thermal_conductance(0.1, 0.004, temperature()) || 0
 
 /// Conductance of the wall to the gas it holds, W/K, at the assembly's temperature.
-/datum/material_service/proc/port_conductance()
+/datum/material_service/proc/port_conductance() as num
 	return owner().construction_thermal_conductance(0.25, max(owner().material_service_thickness() / 1000, 0.001), temperature()) || 0
 
 /// A cell's thermoelectric conductor converts this fraction of the heat that flows to charge (capped at Carnot by the engine), or null when
 /// it has none. A full cell converts nothing.
-/datum/material_service/proc/thermoelectric_efficiency()
+/datum/material_service/proc/thermoelectric_efficiency() as num
 	if(!istype(owner(), /obj/item/cell))
 		return null
 	var/datum/material/conductor = owner().material_for_role(MATERIAL_ROLE_CONDUCTOR)
@@ -553,7 +552,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 
 /// Brings the links' conductances to the assembly's temperature now, and pays a thermoelectric engine's work into the cell (what the cell
 /// cannot take goes back into the assembly as heat). Returns TRUE while heat still flows.
-/datum/material_service/proc/refresh_heat_links(datum/gas_mixture/ambient)
+/datum/material_service/proc/refresh_heat_links(datum/gas_mixture/ambient) as num
 	if(ambient_link)
 		heat_edge_param(ambient_link, HEAT_PARAM_CONDUCTANCE, ambient_conductance())
 		if(ambient_engine)
@@ -574,26 +573,31 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	return abs(temperature() - last_environment_temperature) >= MATERIAL_THERMAL_RESOLUTION
 
 /// At its surroundings' temperature, before it retires: what it still holds over its air's temperature goes to the air.
-/datum/material_service/proc/settle_heat()
+/datum/material_service/proc/settle_heat() as null
 	var/turf/location = get_turf(owner())
 	if(heat_store && location?.return_air())
 		heat_equalize(HEAT_STORE(heat_store), location)
 
-/datum/material_service/proc/tick()
+/datum/material_service/proc/tick() as null
 	cancel_after(src, "material_service")
 	timer = null
 	advance()
 
 /// Material exposure work: one keyed after() per service (was SSmaterial_services' heap, then an deadline).
 /// Setting it again moves it; deletion cancels it with the entity.
-/datum/material_service/proc/service_due()
+/datum/material_service/proc/service_due() as null
 	if(QDELETED(src))
 		return
 	timer = FALSE
 	advance()
 
-/datum/material_service/proc/advance()
+/datum/material_service/proc/advance() as null
 	if(updating || QDELETED(owner()))
+		return
+	// The native frame can retire a pipe handle before the bulk edit
+	// publishes its replacement. Keep elapsed time for the next sample.
+	if(istype(owner(), /obj/machinery/atmospherics) && SSair.pipe_publication_pending())
+		schedule(0.5 SECONDS)
 		return
 	updating = TRUE
 	var/elapsed = has_sampled ? clamp((world.time - last_update) / 10, 0, MATERIAL_SERVICE_MAX_ELAPSED) : 0
@@ -612,7 +616,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	// An exothermic stock heats itself (its heat store's power, initialize_thermal_stock()).
 	if(thermal_stock()?.trait(MT_EXOTHERMIC) > 0)
 		active = TRUE
-	var/list/air_ports = owner().material_service_gases()
+	var/list/air_ports /*: list(/datum/gas_mixture) */ = owner().material_service_gases()
 	var/datum/gas_mixture/highest_load_port
 	var/highest_pressure_delta = -1
 	var/ambient_pressure = ambient?.return_pressure() || 0
@@ -653,7 +657,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		settle_heat()
 		spent(src)
 
-/obj/proc/material_service_conducts_contents()
+/obj/proc/material_service_conducts_contents() as num
 	return TRUE
 
 // Dedicated heat-exchange pipes retain their existing gas/turf/radiation
@@ -662,7 +666,7 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 	return FALSE
 
 /// The gas the assembly's wall touches, as heat reservoirs (list(HEAT_TARGET_*, ref) each): the mixtures it holds.
-/obj/proc/material_service_heat_ports()
+/obj/proc/material_service_heat_ports() as /list /*returns: list(list(/datum/gas_mixture|num)|list(null|num))*/
 	. = list()
 	for(var/datum/gas_mixture/air as anything in material_service_gases())
 		. += list(list(HEAT_TARGET_MIXTURE, air))
@@ -674,11 +678,11 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 		if(port_id)
 			. += list(list(HEAT_TARGET_PIPE_PORT, port_id))
 
-/datum/material_service/proc/summary()
+/datum/material_service/proc/summary() as text
 	var/datum/material_assembly/wear = material_assembly_view(owner())
 	return "[status]. Assembly [round(temperature(), 0.1)] K; pressure load [round(last_pressure_load * 100, 0.1)]%; thermal buffer [round(buffer_energy())] J. Liner [round(wear.liner_integrity)]%, exterior [round(wear.exterior_integrity)]%. Fatigue [round(wear.fatigue)]%."
 
-/obj/proc/material_service_changed()
+/obj/proc/material_service_changed() as null
 	material_assembly(src).configuration_revision++
 	if(istype(src, /obj/structure/cable))
 		var/obj/structure/cable/cable = src
@@ -720,19 +724,19 @@ GLOBAL_TABLE(material_corrosive_gases, GLOBAL_PROC_REF(build_material_corrosive_
 // An obj owns its material service (rel_set); `owner` is the service's one-sided view back.
 
 /// A material service's assembly temperature, K.
-/proc/material_service_temperature(datum/material_service/service)
+/proc/material_service_temperature(datum/material_service/service) as num
 	return service.temperature()
 
 /// The heat a material service's phase buffer holds, J.
-/proc/material_service_buffer(datum/material_service/service)
+/proc/material_service_buffer(datum/material_service/service) as num
 	return service.buffer_energy()
 
 /// Services admitted so far, by "event type" (which events and owners make a material service, for the boot log), and the total.
-GLOBAL_LIST_EMPTY(material_admissions)
-GLOBAL_VAR_INIT(material_admitted_total, 0)
+GLOBAL_LIST_EMPTY(material_admissions) //: list(text = num)
+GLOBAL_VAR_INIT(material_admitted_total, 0) //: num|null
 
 /// Counts one admission and, every 500th, logs the busiest rows: a service that retires on its first sample was admitted for nothing.
-/proc/material_admission_note(obj/owner, event)
+/proc/material_admission_note(obj/owner, event as text) as null
 	var/key = "[event] [owner.type]"
 	GLOB.material_admissions[key] = (GLOB.material_admissions[key] || 0) + 1
 	if(++GLOB.material_admitted_total % 500)
@@ -746,5 +750,5 @@ GLOBAL_VAR_INIT(material_admitted_total, 0)
 		text += "; [rows[i]] x[GLOB.material_admissions[rows[i]]]"
 	log_world(text)
 
-/proc/cmp_material_admission_rows(a, b)
+/proc/cmp_material_admission_rows(a as text, b as text) as num
 	return GLOB.material_admissions[b] - GLOB.material_admissions[a]

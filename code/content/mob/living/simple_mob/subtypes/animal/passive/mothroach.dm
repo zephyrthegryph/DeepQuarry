@@ -54,28 +54,28 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mothroach)
 	op("mothroach_hand_grab", hand(), stance(I_GRAB), label("Grab"), then(PROC_REF(mothroach_interaction_hand_grab)))
 
 /// The help-stance input of mothroach_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_help(datum/act/op/A) as num
 	return mothroach_interaction_hand(A, I_HELP)
 
 /// The hurt-stance input of mothroach_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_hurt(datum/act/op/A) as num
 	return mothroach_interaction_hand(A, I_HURT)
 
 /// The disarm-stance input of mothroach_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_disarm(datum/act/op/A) as num
 	return mothroach_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of mothroach_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand_grab(datum/act/op/A) as num
 	return mothroach_interaction_hand(A, I_GRAB)
 
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_name_ready(datum/act/timer/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_name_ready(datum/act/timer/A) as null
 
 
 	set_real_name(name)
 
 /// Old attack_hand: the normal touch, then a scream.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	unarmed_touch(user, stance)
@@ -84,7 +84,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mothroach)
 		play_sfx(src, SFX_VOICE_SCREAM_MOTH_MOTH_SCREAM)
 
 /// Old attackby: the normal attack, then a scream.
-/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mothroach/proc/mothroach_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK

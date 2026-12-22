@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chipplate)
 	drag_onto(PROC_REF(plate_dropped))
 	op("take_chip", hand(), priority(OP_PRIORITY_PART), label("Take a chip"), then(PROC_REF(chip_taken)))
 
-/obj/item/reagent_containers/food/snacks/chipplate/proc/chip_taken(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/chipplate/proc/chip_taken(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/returningitem = new vendingobject(loc)
 	reagents.trans_to(returningitem, bitesize)
@@ -31,12 +31,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/chipplate)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/chipplate/proc/plate_dropped(datum/act/input/A)
-	var/mob/user = A.over
-	if(istype(user) && user == A.actor)
-		user.put_in_active_hand(src)
-		pickup(user)
-		return
+/obj/item/reagent_containers/food/snacks/chipplate/proc/plate_dropped(datum/act/input/A) as text
+	var/atom/over_target = A.over
+	if(istype(over_target, /mob))
+		var/mob/user = over_target
+		if(user == A.actor)
+			user.put_in_active_hand(src)
+			pickup(user)
+			return
 	return INPUT_FALLTHROUGH
 
 /obj/item/reagent_containers/food/snacks/chipplate/nachos

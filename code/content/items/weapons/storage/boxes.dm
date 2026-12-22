@@ -25,7 +25,7 @@
 	icon = 'icons/obj/boxes.dmi'
 	icon_state = "box"
 	item_state = "syringe_kit"
-	var/foldable = /obj/item/stack/material/cardboard	// BubbleWrap - if set, can be folded (when empty) into a sheet of cardboard
+	var/foldable = /obj/item/stack/material/cardboard /* BubbleWrap - if set, can be folded (when empty) into a sheet of cardboard */ //: path|null
 	var/trash = null as text|null  // if set, can be crushed into a trash item when empty
 	grid_w = 4
 	use_sound = SFX_ITEMS_STORAGE_BOX
@@ -43,25 +43,25 @@ CAPABILITIES(/obj/item/storage/box)
 	op("crumple", in_hand(), when(all_of(proc_value(PROC_REF(crumples)), any_of(proc_value(PROC_REF(cannot_fold)), not(req_storage_empty())))), label("Crumple"), then(PROC_REF(crumple_up)))
 
 /// Used in hand, a box that dumps its contents does that and nothing else.
-/obj/item/storage/box/proc/used_to_empty()
+/obj/item/storage/box/proc/used_to_empty() as num
 	return allow_quick_empty && !special_handling
 
 /// A box that folds flat into something when it is empty.
-/obj/item/storage/box/proc/folds(datum/act/op/A)
+/obj/item/storage/box/proc/folds(datum/act/op/A) as num
 	return ispath(foldable) && !used_to_empty()
 
 /// A box that crumples into trash, with its contents or without.
-/obj/item/storage/box/proc/crumples(datum/act/op/A)
+/obj/item/storage/box/proc/crumples(datum/act/op/A) as num
 	return ispath(trash) && !used_to_empty()
 
-/obj/item/storage/box/proc/cannot_fold(datum/act/op/A)
+/obj/item/storage/box/proc/cannot_fold(datum/act/op/A) as num
 	return !ispath(foldable)
 
-/obj/item/storage/box/proc/fold_up(datum/act/op/A)
+/obj/item/storage/box/proc/fold_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Close any open UI windows first
-	for(var/mob/M in range(1))
-		if (M.s_active == src)
+	for(var/mob/M in exterior_range(1))
+		if (cell_grid_view_of(src, M))
 			close(M)
 	to_chat(user, span_notice("You fold [src] flat."))
 	play_sfx(src, SFX_ITEMS_STORAGE_BOXFOLD)
@@ -69,21 +69,21 @@ CAPABILITIES(/obj/item/storage/box)
 	return OP_OK
 
 /// Only in combat mode, and with things inside: the box is crushed and its contents spill.
-/obj/item/storage/box/proc/crush_it(datum/act/op/A)
+/obj/item/storage/box/proc/crush_it(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You crush %T%, spilling its contents everywhere!")), MSG_OTHERS(span_danger("%U% crushes %T%, spilling its contents everywhere!")))
 	spill()
 	make_trash(user)
 	return OP_OK
 
-/obj/item/storage/box/proc/crumple_up(datum/act/op/A)
+/obj/item/storage/box/proc/crumple_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You crumple up \the [src].")) //make trash
 	make_trash(user)
 	return OP_OK
 
 /// The box is gone and its trash is in the hand.
-/obj/item/storage/box/proc/make_trash(mob/user)
+/obj/item/storage/box/proc/make_trash(mob/user) as null
 	play_sfx(src.loc, SFX_ITEMS_DROP_WRAPPER, 0.6)
 	var/obj/item/crumpled = replace_with(src, trash)
 	user.put_in_hands(crumpled)
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/storage/box/old_syringes)
 	initial_contents(PROC_REF(roll_syringes))
 
 /// Rolled contents (initial_contents()): eight tries at a random syringe, each kept three times in four.
-/obj/item/storage/box/old_syringes/proc/roll_syringes(datum/roller/R)
+/obj/item/storage/box/old_syringes/proc/roll_syringes(datum/roller/R) as /list /*returns: list(null|path)*/
 	. = list()
 	for(var/i in 1 to 8)
 		if(R.chance(75))
@@ -348,14 +348,14 @@ CAPABILITIES(/obj/item/storage/box/monkeycubes)
 /obj/item/storage/box/monkeycubes/pets
 	icon_state = "petcubebox"
 	starts_with = null // Don't add monkeys, we run our own setup
-	var/pet_list = list("Ian" = /mob/living/simple_mob/animal/passive/dog/corgi/Ian) // Should be capped at 7 per box!
+	var/pet_list = list("Ian" = /mob/living/simple_mob/animal/passive/dog/corgi/Ian) /* Should be capped at 7 per box! */ //: list(text = path /mob/living/simple_mob)
 
 CAPABILITIES(/obj/item/storage/box/monkeycubes/pets)
 	initial_contents(PROC_REF(pet_cubes))
 	derives(nameof(desc), PROC_REF(pets_desc))
 
 /// Starting contents (initial_contents()): one wrapped cube for each pet on its list, named for the pet.
-/obj/item/storage/box/monkeycubes/pets/proc/pet_cubes(datum/roller/R)
+/obj/item/storage/box/monkeycubes/pets/proc/pet_cubes(datum/roller/R) as /list /*returns: list(/obj/item/reagent_containers/food/snacks/monkeycube/pet/wrapped)*/
 	. = list()
 	for(var/pet in pet_list)
 		var/obj/item/reagent_containers/food/snacks/monkeycube/pet/wrapped/C = new
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/storage/box/monkeycubes/pets)
 		. += C
 
 /// The box says which pets it holds (derives(), at init).
-/obj/item/storage/box/monkeycubes/pets/proc/pets_desc()
+/obj/item/storage/box/monkeycubes/pets/proc/pets_desc() as text
 	if(!length(pet_list))
 		return desc
 	return "[desc] Contains: [jointext(pet_list, ", ")]"
@@ -452,7 +452,7 @@ CAPABILITIES(/obj/item/storage/box/matches)
 	op("strike", item(/obj/item/flame/match), label("Strike"), then(PROC_REF(strike_match)))
 
 /// A match struck on the box: it never goes in, and it may light.
-/obj/item/storage/box/matches/proc/strike_match(datum/act/op/A)
+/obj/item/storage/box/matches/proc/strike_match(datum/act/op/A) as num
 	var/obj/item/flame/match/W = A.held
 	if(!W.lit && !W.burnt)
 		if(prob(25))

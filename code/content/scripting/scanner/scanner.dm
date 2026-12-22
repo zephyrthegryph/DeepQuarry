@@ -6,7 +6,7 @@
 	An object responsible for breaking up source code into tokens for use by the parser.
 */
 /datum/n_Scanner
-	var/code
+	var/code as text|null
 /*
 	Var: errors
 	A list of fatal errors found by the scanner. If there are any items in this list, then it is not safe to parse the returned tokens.
@@ -14,12 +14,12 @@
 	See Also:
 	- <scriptError>
 */
-	var/list/errors = list() // ALLOW(instance_list): d: scanner state (generic name, too many ambiguous call sites)
+	var/list/errors = list() /* ALLOW(instance_list): d: scanner state (generic name, too many ambiguous call sites) */ //: list(/datum/scriptError)
 /*
 	Var: warnings
 	A list of non-fatal problems in the source code found by the scanner.
 */
-	var/list/warnings
+	var/list/warnings //: list(/datum/scriptError)
 
 CAPABILITIES(/datum/n_Scanner)
 	owns_many(nameof(errors))
@@ -28,21 +28,21 @@ CAPABILITIES(/datum/n_Scanner)
 	Proc: LoadCode
 	Loads source code.
 */
-/datum/n_Scanner/proc/LoadCode(c)
+/datum/n_Scanner/proc/LoadCode(c as text) as null
 			code=c
 
 /*
 	Proc: LoadCodeFromFile
 	Gets the code from a file and calls <LoadCode()>.
 */
-/datum/n_Scanner/proc/LoadCodeFromFile(f)
+/datum/n_Scanner/proc/LoadCodeFromFile(f) as null
 			LoadCode(file2text(f))
 
 /*
 	Proc: Scan
 	Runs the scanner and returns the resulting list of tokens. Ensure that <LoadCode()> has been called first.
 */
-/datum/n_Scanner/proc/Scan()
+/datum/n_Scanner/proc/Scan() as /list /*returns: list(/datum/token|/datum/token/end|/datum/token/number|/datum/token/string|/datum/token/symbol|null)*/
 
 /*
 	Class: nS_Scanner
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/n_Scanner)
 	Whitespace
 */
 	// ALLOW(instance_list): d: edited in place per instance (1 writers)
-	var/list/ignore = list(" ", "\t", "\n") //Don't add tokens for whitespace
+	var/list/ignore = list(" ", "\t", "\n") /* Don't add tokens for whitespace */ //: list(text)
 /*
 	Variable: end_stmt
 	A list of characters that end a statement. Each item may only be one character long.
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/n_Scanner)
 	Default Value:
 	Semicolon
 */
-	var/static/list/end_stmt = list(";")
+	var/static/list/end_stmt = list(";") //: list(text)
 /*
 	Variable: string_delim
 	A list of characters that can start and end strings.
@@ -83,12 +83,12 @@ CAPABILITIES(/datum/n_Scanner)
 	Default Value:
 	Double and single quotes.
 */
-	var/static/list/string_delim = list("\"", "'")
+	var/static/list/string_delim = list("\"", "'") //: list(text)
 /*
 	Variable: delim
 	A list of characters that denote the start of a new token. This list is automatically populated.
 */
-	var/list/delim
+	var/list/delim //: list(text)
 
 /*
 	Macro: COL
@@ -102,15 +102,16 @@ CAPABILITIES(/datum/n_Scanner)
 	code	 	- The source code to tokenize.
 	options - An <nS_Options> object used to configure the scanner.
 */
-/datum/n_Scanner/nS_Scanner/New(code, datum/n_scriptOptions/nS_Options/options)
+/datum/n_Scanner/nS_Scanner/New(code as text, datum/n_scriptOptions/nS_Options/options)
 	.=..()
 	ignore+= ascii2text(13) //Carriage return
-	LAZYADD(delim, ignore + options.symbols + end_stmt + string_delim)
+	var/list/token_delimiters /*: list(text) */ = ignore + options.symbols + end_stmt + string_delim
+	LAZYADD(delim, token_delimiters)
 	rel_set(src, nameof(options_ref), options)
 	LoadCode(code)
 
 /datum/n_Scanner/nS_Scanner/Scan() //Creates a list of tokens from source code
-	var/list/tokens=new
+	var/list/tokens /*: list(/datum/token|/datum/token/end|/datum/token/number|/datum/token/string|/datum/token/symbol|null) */=new
 	for(, src.codepos<=length(code), src.codepos++)
 
 		var/char=copytext(code, codepos, codepos+1)
@@ -147,7 +148,7 @@ CAPABILITIES(/datum/n_Scanner)
 	Parameters:
 	start - The character used to start the string.
 */
-/datum/n_Scanner/nS_Scanner/proc/ReadString(start)
+/datum/n_Scanner/nS_Scanner/proc/ReadString(start as text) as /datum/token/string
 	var/buf
 	for(, codepos <= length(code), codepos++)//codepos to length(code))
 		var/char=copytext(code, codepos, codepos+1)
@@ -182,7 +183,7 @@ CAPABILITIES(/datum/n_Scanner)
 Proc: ReadWord
 Reads characters separated by an item in <delim> into a token.
 */
-/datum/n_Scanner/nS_Scanner/proc/ReadWord()
+/datum/n_Scanner/nS_Scanner/proc/ReadWord() as /datum/token
 	var/char=copytext(code, codepos, codepos+1)
 	var/buf
 	while(!LAZYFIND(delim, char) && codepos<=length(code))
@@ -198,7 +199,7 @@ Reads characters separated by an item in <delim> into a token.
 Proc: ReadSymbol
 Reads a symbol into a token.
 */
-/datum/n_Scanner/nS_Scanner/proc/ReadSymbol()
+/datum/n_Scanner/nS_Scanner/proc/ReadSymbol() as /datum/token/symbol
 	var/char=copytext(code, codepos, codepos+1)
 	var/buf
 
@@ -214,7 +215,7 @@ Reads a symbol into a token.
 Proc: ReadNumber
 Reads a number into a token.
 */
-/datum/n_Scanner/nS_Scanner/proc/ReadNumber()
+/datum/n_Scanner/nS_Scanner/proc/ReadNumber() as /datum/token/number
 	var/char=copytext(code, codepos, codepos+1)
 	var/buf
 	var/dec=0
@@ -236,7 +237,7 @@ Proc: ReadComment
 Reads a comment and outputs the type of comment
 */
 
-/datum/n_Scanner/nS_Scanner/proc/ReadComment()
+/datum/n_Scanner/nS_Scanner/proc/ReadComment() as null
 	var/char=copytext(code, codepos, codepos+1)
 	var/nextchar=copytext(code, codepos+1, codepos+2)
 	var/charstring = char+nextchar

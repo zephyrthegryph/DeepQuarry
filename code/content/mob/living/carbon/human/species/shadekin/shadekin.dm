@@ -190,7 +190,7 @@
 		return TRUE
 
 
-/mob/living/proc/enter_the_dark()
+/mob/living/proc/enter_the_dark() as null
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return
@@ -201,7 +201,7 @@
 	set_invisibility(initial(invisibility))
 	SK.respite_activating = FALSE
 
-/mob/living/proc/can_leave_dark()
+/mob/living/proc/can_leave_dark() as null
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return
@@ -242,14 +242,14 @@
 		private_species.set_total_health(eye_health)
 	H.set_endurance(eye_health)
 
-/datum/species/shadekin/produceCopy(list/traits, mob/living/carbon/human/H, custom_base, reset_dna = TRUE) // Traitgenes reset_dna flag required, or genes get reset on resleeve
+/datum/species/shadekin/produceCopy(list/traits, mob/living/carbon/human/H, custom_base as text, reset_dna = TRUE as num) // Traitgenes reset_dna flag required, or genes get reset on resleeve
 	var/datum/species/shadekin/new_copy = ..()
 	new_copy.set_total_health(total_health)
 
 	return new_copy
 
 /// A species death that leaves only the carried items.
-/mob/living/carbon/human/proc/species_death_vanish()
+/mob/living/carbon/human/proc/species_death_vanish() as null
 	for(var/obj/item/W in contents_of(src))
 		drop_from_inventory(W)
 	dissolved(src)

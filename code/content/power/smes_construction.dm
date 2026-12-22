@@ -71,12 +71,12 @@
 
 // These are used on individual outposts as backup should power line be cut, or engineering outpost lost power.
 // 1M Charge, 150K I/O
-/obj/machinery/power/smes/buildable/outpost_substation/starting_parts(current, mapload)
+/obj/machinery/power/smes/buildable/outpost_substation/starting_parts(current /*: list(/datum|path)|null */, mapload as num)
 	return ..() + /obj/item/smes_coil/weak
 
 // This one is pre-installed on engineering shuttle. Allows rapid charging/discharging for easier transport of power to outpost
 // 11M Charge, 2.5M I/O
-/obj/machinery/power/smes/buildable/power_shuttle/starting_parts(current, mapload)
+/obj/machinery/power/smes/buildable/power_shuttle/starting_parts(current /*: list(/datum|path)|null */, mapload as num)
 	return ..() + list(/obj/item/smes_coil/super_io, /obj/item/smes_coil/super_io, /obj/item/smes_coil)
 
 // Pre-installed and pre-charged SMES hidden from the station, for use in submaps: remote control off and input on from the start.
@@ -85,7 +85,7 @@
 	input_attempt = TRUE
 
 /// Declared setup: prepare poi charge, after the complete parent chain.
-/obj/machinery/power/smes/buildable/point_of_interest/proc/prepare_poi_charge()
+/obj/machinery/power/smes/buildable/point_of_interest/proc/prepare_poi_charge() as null
 	set_stored_charge(capacity) // Should be enough for an individual POI.
 	set_input_level(input_level_max)
 	set_output_level(output_level_max)
@@ -141,19 +141,19 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(grounding_frame)), when = not(nameof(grounding)))
 
 /// What a unit is made with: thirty lengths of cable, and, placed by a map, its standard coils (a unit built from a frame gets the frame's parts).
-/obj/machinery/power/smes/buildable/proc/starting_parts(current, mapload)
+/obj/machinery/power/smes/buildable/proc/starting_parts(current /*: list(/datum|path)|null */, mapload as num) as /list /*returns: list(/obj/item|path = num|null)*/
 	. = list(new /obj/item/stack/cable_coil(null, 30))
 	if(mapload)
 		. += list(/obj/item/smes_coil = cur_coils)
 
 /// The coils' sums, after the parent's setup hook has wired the unit (the order Initialize() had: terminals and network first, then the coils).
-/obj/machinery/power/smes/buildable/proc/sum_coils(mapload)
+/obj/machinery/power/smes/buildable/proc/sum_coils(mapload as num) as null
 	if(locate_in_list(component_parts, /obj/item/smes_coil)) // a unit made bare (a frame fills it) keeps its type's numbers until its parts arrive
 		recalc_coils()
 
 /// With the grounding wire cut, sparks fly every frame and the unit discharges quickly, with a small chance of breaking lights on the APCs of its
 /// powernet. It carries on until grounded or nearly empty.
-/obj/machinery/power/smes/buildable/proc/grounding_frame(datum/act/timer/A)
+/obj/machinery/power/smes/buildable/proc/grounding_frame(datum/act/timer/A) as null
 	if(Percentage() <= 5)
 		return
 	fx_sparks(src, 5)
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 		apcs_overload(0,10)
 
 /// A hand on the unit with its hatch open: the wires window opens beside the unit's own window (only for someone at the unit, not over a link).
-/obj/machinery/power/smes/buildable/proc/open_wires_beside_the_window(datum/act/op/A)
+/obj/machinery/power/smes/buildable/proc/open_wires_beside_the_window(datum/act/op/A) as num
 	if(panel_open && (A.authority & AUTH_PHYSICAL))
 		wires_open(src, A.actor)
 	return OP_OK
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	recalc_coils()
 
 /// Updates the capacity and the I/O caps from the coils installed.
-/obj/machinery/power/smes/buildable/proc/recalc_coils()
+/obj/machinery/power/smes/buildable/proc/recalc_coils() as num
 	if(cur_coils > max_coils || cur_coils < 1)
 		return 0
 	var/new_capacity = 0
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 
 /// Detects new coils placed by mappers: they replace the standard ones.
 /obj/machinery/power/smes/buildable/apply_mapped_upgrades()
-	var/list/parts_found = turf_contents_of_type(get_turf(src), /obj/item/smes_coil)
+	var/list/parts_found /*: list(/atom/movable) */ = turf_contents_of_type(get_turf(src), /obj/item/smes_coil)
 	if(!length(parts_found))
 		return
 	for(var/obj/item/smes_coil/C in component_parts.Copy())
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 // Proc: total_system_failure()
 // Parameters: 2 (intensity - how strong the failure is, user - person which caused the failure)
 // Description: Checks the sensors for alerts. If change (alerts cleared or detected) occurs, calls for icon update.
-/obj/machinery/power/smes/buildable/proc/total_system_failure(intensity = 0, mob/user)
+/obj/machinery/power/smes/buildable/proc/total_system_failure(intensity = 0 as num, mob/user) as null
 	// SMESs store very large amount of power. If someone screws up (ie: Disables safeties and attempts to modify the SMES) very bad things happen.
 	// Bad things are based on charge percentage.
 	// Possible effects:
@@ -218,9 +218,9 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	if (!intensity)
 		return
 
-	var/mob/living/carbon/human/h_user = user
-	if (!istype(h_user))
+	if(!istype(user, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/h_user = user
 
 	// Preparations
 	var/spark_amount = 3
@@ -300,7 +300,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 // Proc: apcs_overload()
 // Parameters: 2 (failure_chance - chance to actually break the APC, overload_chance - Chance of breaking lights)
 // Description: Damages output powernet by power surge. Destroys few APCs and lights, depending on parameters.
-/obj/machinery/power/smes/buildable/proc/apcs_overload(failure_chance, overload_chance)
+/obj/machinery/power/smes/buildable/proc/apcs_overload(failure_chance as num, overload_chance as num) as null
 	if (!power_region)
 		return
 
@@ -328,7 +328,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 
 /// Why the unit cannot be modified now, or null: charged above 1% with the safeties on, or a switch on (the charge is a watched band, read strictly so
 /// exactly 1% is still allowed).
-/obj/machinery/power/smes/buildable/proc/modify_refusal(datum/act/op/A)
+/obj/machinery/power/smes/buildable/proc/modify_refusal(datum/act/op/A) /*returns: path*/
 	if(safeties_enabled && watched(src, WATCH_CHARGE, list(capacity / 100), strict = TRUE) >= 1)
 		return /datum/msg/smes/safety_circuit
 	if(output_attempt || input_attempt)
@@ -336,12 +336,12 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	return null
 
 /// There is room for another coil.
-/obj/machinery/power/smes/buildable/proc/coil_room(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/coil_room(datum/act/A) /*returns: path*/
 	return cur_coils < max_coils ? null : MSG(smes/coils_full)
 
 /// The coil goes in: with the safety circuit off and charge held, the modification can fail badly (the coil stays in hand and the unit discharges
 /// into whoever touched it).
-/obj/machinery/power/smes/buildable/proc/coil_installed(datum/act/op/A)
+/obj/machinery/power/smes/buildable/proc/coil_installed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Probability of failure if safety circuit is disabled (in %); below 5% it is safe.
 	var/failure_probability = round((stored_charge() / capacity) * 100)
@@ -360,7 +360,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	question = "Enter new RCON tag. Use \"NO_TAG\" to disable RCON or leave empty to cancel."
 	max_len = MAX_NAME_LEN
 
-/datum/prompt/text/rcon_tag/refusal(given)
+/datum/prompt/text/rcon_tag/refusal(given as text)
 	if(!given || given == "NO_TAG")
 		return null
 	for(var/obj/machinery/power/smes/buildable/smes in REGISTRY_MEMBERS(REGISTRY_SMES))
@@ -369,9 +369,9 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	return null
 
 /// The RCON tag was typed in (a taken one was refused at the prompt).
-/obj/machinery/power/smes/buildable/proc/rcon_tag_answered(datum/act/op/A)
-	var/datum/prompt/R = A.answer
-	var/new_tag = R?.value
+/obj/machinery/power/smes/buildable/proc/rcon_tag_answered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	var/new_tag = text_or_null(R?.value)
 	if(!new_tag)
 		return OP_OK
 	set_RCon_tag(new_tag)
@@ -379,7 +379,7 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 	return OP_OK
 
 /// The countdown of a containment failure ran out: unless an admin cleared `failing`, the field fails, the unit explodes and is destroyed.
-/obj/machinery/power/smes/buildable/proc/containment_failure()
+/obj/machinery/power/smes/buildable/proc/containment_failure() as null
 	if(!failing) // Admin can manually set this var back to 0 to stop overload, for use when griffed.
 		ping("Magnetic containment stabilised.")
 		return
@@ -391,49 +391,49 @@ CAPABILITIES(/obj/machinery/power/smes/buildable)
 
 // ---- the wires ----
 
-/obj/machinery/power/smes/buildable/proc/wire_lights()
+/obj/machinery/power/smes/buildable/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The green light is [(input_cut || output_cut) ? "off" : "on"].",
 		"The red light is [(safeties_enabled || grounding) ? "off" : "blinking"].",
 		"The blue light is [RCon ? "on" : "off"].")
 
-/obj/machinery/power/smes/buildable/proc/rcon_wire_cut(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/rcon_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_RCon(N.mended)
 
 /// The remote wire pulsed drops remote control for a second (a second pulse inside that second changes nothing).
-/obj/machinery/power/smes/buildable/proc/rcon_wire_pulsed(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/rcon_wire_pulsed(datum/act/A) as null
 	if(RCon)
 		set_RCon(FALSE)
 		after(src, 1 SECOND, PROC_REF(set_RCon), key = "rcon_pulse", with = list(TRUE))
 
-/obj/machinery/power/smes/buildable/proc/input_wire_cut(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/input_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_input_cut(!N.mended)
 
-/obj/machinery/power/smes/buildable/proc/input_wire_pulsed(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/input_wire_pulsed(datum/act/A) as null
 	toggle_input()
 
-/obj/machinery/power/smes/buildable/proc/output_wire_cut(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/output_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_output_cut(!N.mended)
 
-/obj/machinery/power/smes/buildable/proc/output_wire_pulsed(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/output_wire_pulsed(datum/act/A) as null
 	toggle_output()
 
-/obj/machinery/power/smes/buildable/proc/grounding_wire_cut(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/grounding_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_grounding(N.mended)
 
-/obj/machinery/power/smes/buildable/proc/grounding_wire_pulsed(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/grounding_wire_pulsed(datum/act/A) as null
 	set_grounding(0)
 
-/obj/machinery/power/smes/buildable/proc/failsafe_wire_cut(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/failsafe_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_safeties_enabled(N.mended)
 
 /// The failsafe wire pulsed drops the safeties for a second (a second pulse inside that second changes nothing).
-/obj/machinery/power/smes/buildable/proc/failsafe_wire_pulsed(datum/act/A)
+/obj/machinery/power/smes/buildable/proc/failsafe_wire_pulsed(datum/act/A) as null
 	if(safeties_enabled)
 		set_safeties_enabled(FALSE)
 		after(src, 1 SECOND, PROC_REF(set_safeties_enabled), key = "failsafe_pulse", with = list(TRUE))

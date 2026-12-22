@@ -3,8 +3,8 @@
 	desc = "A very lifelike carving."
 	density = TRUE
 	anchored = TRUE
-	var/initial_sleep
-	var/initial_blind
+	var/initial_sleep as num|null
+	var/initial_blind as num|null
 	var/initial_is_shifted as num|null
 	var/initial_lying as num|null
 	var/initial_lying_prev as num|null
@@ -15,14 +15,14 @@
 	// Damage taken below this is transferred back to the mob on release; this is NOT
 	// max_integrity, because a wounded mob petrifies into an already-weakened statue.
 	var/original_int = 100 as num
-	var/list/stored_examine
+	var/list/stored_examine //: list(text)
 	var/identifier = "statue" as text
 	var/material = "stone" as text
 	var/adjective = "hardens" as text
-	var/list/tail_lower_dirs
+	var/list/tail_lower_dirs //: list(num)
 	var/image/tail_image
 	/// The tinted snapshot of the petrified mob's layers, drawn as overlays (the tail is drawn from tail_image, its layer follows the facing).
-	var/list/statue_layers
+	var/list/statue_layers //: list(/image|/mutable_appearance)
 
 	var/can_revert = TRUE as num
 	var/was_rayed = FALSE as num
@@ -48,14 +48,14 @@ CAPABILITIES(/obj/structure/gargoyle)
 
 /// The human petrified, and what the statue overrides of their look (its constructor params).
 /obj/structure/gargoyle/var/tmp/mob/living/carbon/human/petrified
-/obj/structure/gargoyle/var/tmp/ident_ovr
-/obj/structure/gargoyle/var/tmp/mat_ovr
-/obj/structure/gargoyle/var/tmp/adj_ovr
-/obj/structure/gargoyle/var/tmp/tint_ovr
+/obj/structure/gargoyle/var/tmp/ident_ovr as text|null
+/obj/structure/gargoyle/var/tmp/mat_ovr as text|null
+/obj/structure/gargoyle/var/tmp/adj_ovr as text|null
+/obj/structure/gargoyle/var/tmp/tint_ovr //: num|text|list(num)|null
 /obj/structure/gargoyle/var/tmp/discard_clothes = FALSE as num
 
 /// Applying the constructor subject petrifies it before that transient parameter is dropped.
-/obj/structure/gargoyle/proc/petrify_human(mob/living/carbon/human/H)
+/obj/structure/gargoyle/proc/petrify_human(mob/living/carbon/human/H) as null
 	if(isspace(loc) || isopenspace(loc))
 		set_anchored(FALSE)
 	if(!istype(H) || !isturf(H.loc))
@@ -97,7 +97,8 @@ CAPABILITIES(/obj/structure/gargoyle)
 	update_integrity(original_int)
 	name = "[identifier] of [H.name]"
 	desc = "A very lifelike [identifier] made of [material]."
-	stored_examine = H.examine(H)
+	var/list/description = H.examine(H)
+	stored_examine = description
 	set_description_fluff(H.get_description_fluff())
 
 	if(H?.buckled_to())
@@ -105,16 +106,16 @@ CAPABILITIES(/obj/structure/gargoyle)
 		_tmp_buck_10.unbuckle_mob(H, TRUE)
 
 	//calculate our tints
-	var/list/RGB = rgb2num(tint)
+	var/list/RGB /*: list(num) */ = rgb2num(tint)
 
 	var/colorr = rgb(RGB[1]*0.299, RGB[2]*0.299, RGB[3]*0.299)
 	var/colorg = rgb(RGB[1]*0.587, RGB[2]*0.587, RGB[3]*0.587)
 	var/colorb = rgb(RGB[1]*0.114, RGB[2]*0.114, RGB[3]*0.114)
 
-	var/tint_color = list(colorr, colorg, colorb, "#000000")
+	var/list/tint_color = list(colorr, colorg, colorb, "#000000")
 
-	var/list/body_layers = HUMAN_BODY_LAYERS
-	var/list/other_layers = HUMAN_OTHER_LAYERS
+	var/list/body_layers /*: list(num) */ = HUMAN_BODY_LAYERS
+	var/list/other_layers /*: list(num) */ = HUMAN_OTHER_LAYERS
 	var/list/layers = H.look_layers()
 	for(var/i in 1 to TOTAL_LAYERS)
 		if(i in other_layers)
@@ -161,7 +162,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 	H.set_canmove(0)
 
 // the petrified gargoyle reverts, or crumbles.
-/obj/structure/gargoyle/ending_consequences(cause, datum/by)
+/obj/structure/gargoyle/ending_consequences(cause as text, datum/by)
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
 	if(!gargoyle)
 		..()
@@ -172,7 +173,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 		visible_message(span_warning("The [identifier] loses shape and crumbles into a pile of [material]!"))
 	..()
 
-/obj/structure/gargoyle/proc/gargoyle_step(datum/act/timer/A)
+/obj/structure/gargoyle/proc/gargoyle_step(datum/act/timer/A) as null
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
 	if(!gargoyle)
 		consume(src)
@@ -185,7 +186,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 		unpetrify(deal_damage = FALSE, deleting = TRUE)
 
 /// Overheating (above 1600 C): the stone cracks.
-/obj/structure/gargoyle/apply_heat_damage(amount)
+/obj/structure/gargoyle/apply_heat_damage(amount as num)
 	damage(amount * 0.1)
 
 /obj/structure/gargoyle/examine_icon()
@@ -193,7 +194,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 	examine_icon.MapColors(rgb(77,77,77), rgb(150,150,150), rgb(28,28,28), rgb(0,0,0))
 	return examine_icon
 
-/obj/structure/gargoyle/get_mechanics_info(list/additional_information)
+/obj/structure/gargoyle/get_mechanics_info(list/additional_information /*: list(text) */)
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
 	if(gargoyle)
 		if(isspace(loc) || isopenspace(loc))
@@ -208,7 +209,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 		. += stored_examine
 	return
 
-/obj/structure/gargoyle/proc/unpetrify(deal_damage = TRUE, deleting = FALSE)
+/obj/structure/gargoyle/proc/unpetrify(deal_damage = TRUE as num, deleting = FALSE as num) as null
 	if(deleting && loc?.release_refusal(src))
 		return
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
@@ -259,10 +260,10 @@ CAPABILITIES(/obj/structure/gargoyle)
 	var/air_type = /datum/gas_mixture/belly_air
 	if(istype(lifeform))
 		air_type = lifeform.get_perfect_belly_air_type()
-	var/air = new air_type(1000)
+	var/datum/gas_mixture/air = new air_type(1000)
 	return air
 
-/obj/structure/gargoyle/proc/damage(amount)
+/obj/structure/gargoyle/proc/damage(amount as num) as null
 	if(was_rayed)
 		return //gargoyle quick regenerates, the others don't, so let's not have them getting too damaged
 	take_damage(amount, BRUTE, MELEE, sound_effect = FALSE)
@@ -278,21 +279,21 @@ CAPABILITIES(/obj/structure/gargoyle)
 
 /// Old attackby with a wrench: anchor or free the statue (not over open space).
 /// A statue is not anchored over space.
-/obj/structure/gargoyle/proc/anchor_refusal(datum/act/op/A)
+/obj/structure/gargoyle/proc/anchor_refusal(datum/act/op/A) as text
 	return read_once(isspace(loc) || isopenspace(loc)) ? "you can't anchor that here" : null
 
-/obj/structure/gargoyle/proc/anchoring_started(datum/act/op/A)
+/obj/structure/gargoyle/proc/anchoring_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
 /// Old attackby: feed the petrified gargoyle's catch, or hit the statue.
-/obj/structure/gargoyle/proc/interaction_item(datum/act/op/A)
+/obj/structure/gargoyle/proc/interaction_item(datum/act/op/A) as num
 	return gargoyle_item_used(A, TRUE)
 
 /// A cyborg's module only hits the statue (it never fed the gargoyle).
-/obj/structure/gargoyle/proc/interaction_item_cyborg(datum/act/op/A)
+/obj/structure/gargoyle/proc/interaction_item_cyborg(datum/act/op/A) as num
 	return gargoyle_item_used(A, FALSE)
 
-/obj/structure/gargoyle/proc/gargoyle_item_used(datum/act/op/A, may_feed)
+/obj/structure/gargoyle/proc/gargoyle_item_used(datum/act/op/A, may_feed as num) as num
 	var/mob/living/user = A.actor
 	var/obj/item/W = A.held
 	var/mob/living/carbon/human/gargoyle = WR_gargoyle
@@ -314,7 +315,7 @@ CAPABILITIES(/obj/structure/gargoyle)
 			damage(combat_of(W).force)
 	return OP_OK
 
-/obj/structure/gargoyle/proc/attackby_tool_done(datum/act/op/A)
+/obj/structure/gargoyle/proc/attackby_tool_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You [anchored ? "un" : ""]anchor the [src]."))
 	set_anchored(!anchored)
 
@@ -347,5 +348,5 @@ CAPABILITIES(/obj/structure/gargoyle)
 			return
 	return ..()
 
-/obj/structure/gargoyle/proc/build_tail_lower_dirs()
+/obj/structure/gargoyle/proc/build_tail_lower_dirs() as /list /*returns: list(num)*/
 	return list(NORTH, SOUTH)

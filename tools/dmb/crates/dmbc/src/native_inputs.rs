@@ -82,6 +82,34 @@ impl NativeInputs {
         executor: &dm_exec::BuildExecutor,
         hints: Vec<PathBuf>,
     ) -> Result<Self, NativeInputError> {
+        Self::capture(project, provider, executor, |_, _| hints, Self::batch)
+    }
+
+    pub fn prepare_recorded<P: crate::input_snapshot::SnapshotProvider + Sync>(
+        project: &Path,
+        provider: &crate::input_snapshot::RecordingInputs<P>,
+        executor: &dm_exec::BuildExecutor,
+        hints: impl FnOnce(&Path, &PreparedSource) -> Vec<PathBuf>,
+    ) -> Result<Self, NativeInputError> {
+        Self::capture(project, provider, executor, hints, source_pipeline::read)
+    }
+
+    /// An active group discovered during ordered interpretation uses the
+    /// same admission, verified read and preparation stages as the manifest.
+    /// The directive pass has already canonicalized these names.
+    pub fn active_includes<P: crate::input_snapshot::SnapshotProvider + Sync>(
+        provider: &crate::input_snapshot::RecordingInputs<P>,
+        executor: &dm_exec::BuildExecutor,
+        paths: &[PathBuf],
+    ) -> Result<Vec<Option<Arc<PreparedSource>>>, NativeInputError> {
+        source_pipeline::read(provider, executor, paths)
+    }
+
+    fn capture<P: SourceProvider + Sync>(
+        project: &Path, provider: &P, executor: &dm_exec::BuildExecutor, hints: impl FnOnce(&Path, &PreparedSource) -> Vec<PathBuf>,
+        batch: impl FnOnce(&P, &dm_exec::BuildExecutor, &[PathBuf])
+            -> Result<Vec<Option<Arc<PreparedSource>>>, NativeInputError>,
+    ) -> Result<Self, NativeInputError> {
         let manifest_timer = dm_profile::detail_timer("inputs.manifest");
         let project = canonical_path(project);
         let manifest = prepare_source(provider, &project).map_err(|message| {
@@ -90,6 +118,7 @@ impl NativeInputs {
                 message,
             }
         })?;
+        let hints = hints(&project, &manifest);
         let parent = project.parent().unwrap_or(Path::new(""));
         // Hash, not ordered, membership: hinted rosters are ~11k Windows paths
         // and ordered Path comparison parses components on every compare.
@@ -136,12 +165,41 @@ impl NativeInputs {
         } else {
             executor.workers().min(candidates.len())
         };
+        let outputs = batch(provider, executor, &candidates)?;
+        let prepared = outputs.iter().filter(|source| source.is_some()).count();
+        let captures = std::iter::once((project, manifest)).chain(
+            candidates
+                .iter()
+                .cloned()
+                .zip(outputs)
+                .filter_map(|(path, source)| source.map(|source| (path, source))),
+        );
+        let sources = PreparedSources::from_prepared(captures).map_err(|error| {
+            NativeInputError::InternalPreparation {
+                message: format!("capture invariant: {error:?}"),
+            }
+        })?;
+        Ok(Self {
+            sources,
+            stats: PreparationStats {
+                candidates: candidates.len(),
+                prepared,
+                deferred: candidates.len() - prepared,
+                workers: worker_count,
+            },
+        })
+    }
+
+    pub(crate) fn batch<P: SourceProvider + Sync>(
+        provider:&P, executor:&dm_exec::BuildExecutor, candidates:&[PathBuf],
+    )->Result<Vec<Option<Arc<PreparedSource>>>,NativeInputError>{
+        let worker_count=executor.workers().min(candidates.len());
         let next = AtomicUsize::new(0);
         let outputs = Mutex::new(vec![None; candidates.len()]);
         let workers_succeeded = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             executor.scope(|scope| {
                 for _ in 0..worker_count {
-                    let candidates = &candidates;
+                    let candidates = candidates;
                     let outputs = &outputs;
                     let next = &next;
                     scope.spawn(move |_| {
@@ -176,28 +234,7 @@ impl NativeInputs {
             .map_err(|_| NativeInputError::InternalPreparation {
                 message: "poisoned output state".into(),
             })?;
-        let prepared = outputs.iter().filter(|source| source.is_some()).count();
-        let captures = std::iter::once((project, manifest)).chain(
-            candidates
-                .iter()
-                .cloned()
-                .zip(outputs)
-                .filter_map(|(path, source)| source.map(|source| (path, source))),
-        );
-        let sources = PreparedSources::from_prepared(captures).map_err(|error| {
-            NativeInputError::InternalPreparation {
-                message: format!("capture invariant: {error:?}"),
-            }
-        })?;
-        Ok(Self {
-            sources,
-            stats: PreparationStats {
-                candidates: candidates.len(),
-                prepared,
-                deferred: candidates.len() - prepared,
-                workers: worker_count,
-            },
-        })
+        Ok(outputs)
     }
 
     pub fn sources(&self) -> &PreparedSources {
@@ -250,6 +287,40 @@ mod tests {
                 .get(path)
                 .map(ToString::to_string)
                 .ok_or_else(|| format!("missing {}", path.display()))
+        }
+    }
+
+    #[test]
+    fn batches_only_nested_active_include_sequences() {
+        let files = [
+            ("project.dme", "#include \"tests.dm\"\n"),
+            ("tests.dm", concat!(
+                "#ifdef ENABLE\n",
+                "#include \"a.dm\"\n#include \"b.dm\"\n#include \"c.dm\"\n#include \"d.dm\"\n",
+                "#include \"e.dm\"\n#include \"f.dm\"\n#include \"g.dm\"\n#include \"h.dm\"\n",
+                "#endif\n/proc/answer()\n    return ANSWER\n"
+            )),
+            ("a.dm", "#define ANSWER 42\n"), ("b.dm", ""), ("c.dm", ""), ("d.dm", ""),
+            ("e.dm", ""), ("f.dm", ""), ("g.dm", ""), ("h.dm", ""),
+        ];
+        for enabled in [false, true] {
+            let mut defines = BTreeMap::new();
+            if enabled { defines.insert("ENABLE".into(), "1".into()); }
+            let entry = Path::new("project.dme");
+            let expected = plan_regions(entry, &Memory::new(&files), &defines);
+            let source = Memory::new(&files);
+            let executor = dm_exec::BuildExecutor::new(2).unwrap();
+            let inputs = NativeInputs::prepare(entry, &source, 2).unwrap();
+            let count = AtomicUsize::new(0);
+            let batch = |paths: &[PathBuf]| {
+                count.fetch_add(paths.len(), Ordering::Relaxed);
+                NativeInputs::batch(&source, &executor, paths).unwrap()
+            };
+            let provider = inputs.provider(&source).with_batches(&batch);
+            let actual = plan_regions(entry, &provider, &defines);
+            assert_eq!(count.load(Ordering::Relaxed), if enabled {8} else {0});
+            assert_eq!(actual.dependencies, expected.dependencies);
+            assert_eq!(expand_regions(&actual, 2).tokens, expand_regions(&expected, 1).tokens);
         }
     }
 
@@ -444,3 +515,6 @@ mod tests {
         assert_eq!(provider.reads.load(Ordering::Relaxed), 0);
     }
 }
+
+#[path = "source_pipeline.rs"]
+mod source_pipeline;

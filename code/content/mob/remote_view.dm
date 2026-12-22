@@ -26,7 +26,7 @@ CAPABILITIES(/datum/remote_view)
  * * viewer_managed: coordinator, viewer_list
  * Returns the new view, or null if it could not start.
  */
-/mob/proc/begin_remote_view(view_type = /datum/remote_view, atom/focused_on, viewsize, vconfig_path, extra1, extra2, extra3) as /datum/remote_view
+/mob/proc/begin_remote_view(view_type /*: path */ = /datum/remote_view, atom/focused_on, viewsize as num, vconfig_path /*: path */, extra1, extra2, extra3 as num) as /datum/remote_view
 	if(QDELETED(src))
 		return null
 	var/datum/remote_view/old_view = remote_view
@@ -47,11 +47,11 @@ CAPABILITIES(/datum/remote_view)
 	rel_set(src, nameof(host_mob), viewer) // one-sided back view: the mob owns us in remote_view
 
 /// Drops the host without restoring its perspective: for a view that never started.
-/datum/remote_view/proc/forget_host()
+/datum/remote_view/proc/forget_host() as null
 	rel_clear(src, nameof(host_mob))
 
 /// Begins the view (was the component's Initialize). Returns FALSE if the view cannot start.
-/datum/remote_view/proc/start(atom/focused_on, viewsize, vconfig_path)
+/datum/remote_view/proc/start(atom/focused_on, viewsize /*: num|text */, vconfig_path /*: path */) as num
 	if(!ismob(host_mob))
 		return FALSE
 	// Set config
@@ -111,7 +111,7 @@ CAPABILITIES(/datum/remote_view)
 	return TRUE
 
 /// Called once the view is the mob's remote_view (was RegisterWithParent).
-/datum/remote_view/proc/attach()
+/datum/remote_view/proc/attach() as null
 	// The mob's sight and HUD re-read its view (the presentation reactions read MOB_KEY_VIEW).
 	PUBLISH_CHANGE(host_mob, MOB_KEY_VIEW)
 	settings.attached_to_mob(src, host_mob)
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/remote_view)
 
 // Event handlers
 
-/datum/remote_view/proc/on_hostmob_moved_event(datum/act/notice/N)
+/datum/remote_view/proc/on_hostmob_moved_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/atom/source = N.target
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/remote_view)
 		oldloc = moved_event.old_loc
 	handle_hostmob_moved(source, oldloc)
 
-/datum/remote_view/proc/handle_hostmob_moved(atom/source, atom/oldloc)
+/datum/remote_view/proc/handle_hostmob_moved(atom/source, atom/oldloc) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PROTECTED_PROC(TRUE)
 	RETURN_TYPE(null)
@@ -157,14 +157,13 @@ CAPABILITIES(/datum/remote_view)
 	end_view()
 	spent(src)
 
-/datum/remote_view/proc/on_recursive_moved_event(datum/act/notice/A)
+/datum/remote_view/proc/on_recursive_moved_event(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/atom/source = A.target
-	var/datum/notice/movable_attempted_move/event = A
-	handle_recursive_moved(source, event.old_loc, event.new_loc)
+	handle_recursive_moved(source, A.old_loc, A.new_loc)
 
-/datum/remote_view/proc/handle_recursive_moved(atom/source, atom/oldloc, atom/new_loc)
+/datum/remote_view/proc/handle_recursive_moved(atom/source, atom/oldloc, atom/new_loc) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PROTECTED_PROC(TRUE)
 	RETURN_TYPE(null)
@@ -176,20 +175,20 @@ CAPABILITIES(/datum/remote_view)
 	end_view()
 	spent(src)
 
-/datum/remote_view/proc/on_forced_endview_event(datum/act/notice/A)
+/datum/remote_view/proc/on_forced_endview_event(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/datum/source = A.target
 	handle_forced_endview(source)
 
 /// By default pass this down, but we need unique handling for subtypes sometimes
-/datum/remote_view/proc/handle_forced_endview(datum/source)
+/datum/remote_view/proc/handle_forced_endview(datum/source) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PROTECTED_PROC(TRUE)
 	RETURN_TYPE(null)
 	handle_endview()
 
-/datum/remote_view/proc/handle_endview(datum/act/notice/N)
+/datum/remote_view/proc/handle_endview(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -199,7 +198,7 @@ CAPABILITIES(/datum/remote_view)
 	end_view()
 	spent(src)
 
-/datum/remote_view/proc/on_status_effect_event(datum/act/notice/N)
+/datum/remote_view/proc/on_status_effect_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/datum/source = N.target
@@ -221,7 +220,7 @@ CAPABILITIES(/datum/remote_view)
 		amount = blind_event.amount
 	handle_status_effects(source, amount)
 
-/datum/remote_view/proc/handle_status_effects(datum/source, amount)
+/datum/remote_view/proc/handle_status_effects(datum/source, amount as num) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PROTECTED_PROC(TRUE)
 	RETURN_TYPE(null)
@@ -234,7 +233,7 @@ CAPABILITIES(/datum/remote_view)
 		return
 	handle_endview()
 
-/datum/remote_view/proc/on_reset_perspective(datum/act/notice/A)
+/datum/remote_view/proc/on_reset_perspective(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	RETURN_TYPE(null)
@@ -246,7 +245,7 @@ CAPABILITIES(/datum/remote_view)
 	// The object already changed it's view, lets not interupt it like the others
 	spent(src)
 
-/datum/remote_view/proc/on_remotetarget_reset_perspective(datum/act/notice/A)
+/datum/remote_view/proc/on_remotetarget_reset_perspective(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	RETURN_TYPE(null)
@@ -271,14 +270,14 @@ CAPABILITIES(/datum/remote_view)
 	host_mob.client.set_eye(remote_view_mob.client.eye)
 	host_mob.client.perspective = remote_view_mob.client.perspective
 
-/datum/remote_view/proc/end_view()
+/datum/remote_view/proc/end_view() as null
 	PROTECTED_PROC(TRUE)
 	RETURN_TYPE(null)
 	host_mob.reset_perspective()
 
 // Optional event handlers for more advanced remote views
 
-/datum/remote_view/proc/handle_relay_movement(datum/act/relay_movement/move)
+/datum/remote_view/proc/handle_relay_movement(datum/act/relay_movement/move) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -286,7 +285,7 @@ CAPABILITIES(/datum/remote_view)
 		return HOOK_DECLINE
 	return settings.handle_relay_movement(src, host_mob, move.direction) ? TRUE : HOOK_DECLINE
 
-/datum/remote_view/proc/handle_hud_override(datum/act/draw_hud/draw)
+/datum/remote_view/proc/handle_hud_override(datum/act/draw_hud/draw) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -294,7 +293,7 @@ CAPABILITIES(/datum/remote_view)
 		return HOOK_DECLINE
 	return settings.handle_hud_override(src, host_mob) ? TRUE : HOOK_DECLINE
 
-/datum/remote_view/proc/handle_hud_health(datum/act/draw_health_icon/draw)
+/datum/remote_view/proc/handle_hud_health(datum/act/draw_health_icon/draw) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -302,7 +301,7 @@ CAPABILITIES(/datum/remote_view)
 		return HOOK_DECLINE
 	return settings.handle_hud_health(src, host_mob) ? TRUE : HOOK_DECLINE
 
-/datum/remote_view/proc/handle_hud_darkvision(datum/act/notice/A)
+/datum/remote_view/proc/handle_hud_darkvision(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	RETURN_TYPE(null)
@@ -311,7 +310,7 @@ CAPABILITIES(/datum/remote_view)
 		return
 	settings.handle_hud_darkvision(src, host_mob)
 
-/datum/remote_view/proc/handle_mob_vision_update(datum/act/notice/A)
+/datum/remote_view/proc/handle_mob_vision_update(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
@@ -327,10 +326,10 @@ CAPABILITIES(/datum/remote_view)
 /datum/remote_view/proc/get_target() as /atom
 	return remote_view_target
 
-/datum/remote_view/proc/get_coordinator() as /atom
+/datum/remote_view/proc/get_coordinator() as /datum
 	return null // For subtype
 
-/datum/remote_view/proc/looking_at_target_already(atom/target)
+/datum/remote_view/proc/looking_at_target_already(atom/target) as num
 	return (remote_view_target == target)
 
 /**
@@ -338,13 +337,13 @@ CAPABILITIES(/datum/remote_view)
  */
 /datum/remote_view/item_zoom
 	VAR_PRIVATE/obj/item/host_item
-	VAR_PRIVATE/show_message
+	VAR_PRIVATE/show_message //: text|null
 
 CAPABILITIES(/datum/remote_view/item_zoom)
 	ref_one(nameof(host_item), /obj/item)
 
 
-/datum/remote_view/item_zoom/start(atom/focused_on, viewsize, vconfig_path, obj/item/our_item, tileoffset, show_visible_messages)
+/datum/remote_view/item_zoom/start(atom/focused_on, viewsize /*: num|text */, vconfig_path /*: path */, obj/item/our_item, tileoffset /*: num */, show_visible_messages as text)
 	. = ..()
 	if(!.)
 		return
@@ -398,7 +397,7 @@ CAPABILITIES(/datum/remote_view/item_zoom)
  */
 /datum/remote_view/mremote_mutation
 
-/datum/remote_view/mremote_mutation/start(atom/focused_on, viewsize, vconfig_path)
+/datum/remote_view/mremote_mutation/start(atom/focused_on, viewsize /*: num|text */, vconfig_path /*: path */)
 	if(!ismob(focused_on)) // What are you doing? This gene only works on mob targets, if you adminbus this I will personally eat your face.
 		return FALSE
 	. = ..()
@@ -409,7 +408,7 @@ CAPABILITIES(/datum/remote_view/item_zoom)
 	if(host_mob != remote_view_target)
 		observe(remote_view_target, /datum/notice/mob_death, src, then(PROC_REF(handle_endview)))
 
-/datum/remote_view/mremote_mutation/proc/on_mutation(datum/act/notice/A)
+/datum/remote_view/mremote_mutation/proc/on_mutation(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(!host_mob)
@@ -431,7 +430,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	ref_one(nameof(view_coordinator), /datum)
 
 
-/datum/remote_view/viewer_managed/start(atom/focused_on, viewsize, vconfig_path, datum/coordinator, list/viewer_list)
+/datum/remote_view/viewer_managed/start(atom/focused_on, viewsize /*: num|text */, vconfig_path /*: path */, datum/coordinator, list/viewer_list /*: list(/mob) */)
 	. = ..()
 	if(!.)
 		return
@@ -464,7 +463,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 /datum/remote_view/mob_holding_item
 	var/needs_to_decouple = FALSE as num // if the current top level atom is a mob
 
-/datum/remote_view/mob_holding_item/start(atom/focused_on, viewsize, vconfig_path)
+/datum/remote_view/mob_holding_item/start(atom/focused_on, viewsize /*: num|text */, vconfig_path /*: path */)
 	if(!isobj(focused_on)) // You shouldn't be using this if so.
 		return FALSE
 	. = ..()
@@ -477,7 +476,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 	if(ismob(find_topmost_atom()))
 		needs_to_decouple = TRUE
 
-/datum/remote_view/mob_holding_item/handle_status_effects(datum/source, amount)
+/datum/remote_view/mob_holding_item/handle_status_effects(datum/source, amount as num)
 	if(host_mob.loc == remote_view_target) // If we are still inside our holder or belly than don't bother spamming this
 		return
 	. = ..()
@@ -531,7 +530,7 @@ CAPABILITIES(/datum/remote_view/viewer_managed)
 ACTION(remote_view_clear, FIXED, notice = /datum/notice/remote_view_clear)
 
 /// Makes a new remote view focused on the release_turf argument. This remote view ends as soon as any movement happens. Even if we are inside many levels of objects due to our recursive_move listener
-/datum/remote_view/mob_holding_item/proc/decouple_view_to_turf(mob/cache_mob, turf/release_turf)
+/datum/remote_view/mob_holding_item/proc/decouple_view_to_turf(mob/cache_mob, turf/release_turf) as null
 	if(needs_to_decouple)
 		// Yes this spawn is needed, yes I wish it wasn't.
 		after(cache_mob, 0, GLOBAL_PROC_REF(remote_view_decouple), with = list(cache_mob, release_turf)) // Yes this deferral is needed: the view deletes itself below
@@ -554,7 +553,7 @@ ACTION(remote_view_clear, FIXED, notice = /datum/notice/remote_view_clear)
 #undef MAX_RECURSIVE
 
 /// Decouple the view to the turf on drop, or we'll be stuck on the mob that dropped us forever.
-/proc/remote_view_decouple(mob/cache_mob, turf/release_turf)
+/proc/remote_view_decouple(mob/cache_mob, turf/release_turf) as null
 	if(!cache_mob.client)
 		cache_mob.reset_perspective()
 		return

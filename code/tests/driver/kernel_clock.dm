@@ -28,12 +28,12 @@
 	var/test_slots = 0
 
 /// TRUE while a test owns the kernel clock.
-/proc/kernel_test_active()
+/proc/kernel_test_active() as num
 	return !isnull(kernel().test_now)
 
 /// Puts the kernel on an injected clock at 0 and makes a fresh test scheduler current, so that entities created from here
 /// on read it (and test_time() advances them). Returns the scheduler. A second call while active returns the same one.
-/proc/kernel_test_begin()
+/proc/kernel_test_begin() as /datum/time_scheduler
 	RETURN_TYPE(/datum/time_scheduler)
 	var/datum/controller/kernel/K = kernel()
 	if(!isnull(K.test_now))
@@ -63,7 +63,7 @@
 GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/requests, /datum/system/kernel_jobs, /datum/sequence/life, /datum/system/projectile_steps, /datum/system/point_steps, /datum/system/throw_steps, /datum/system/status_priority, /datum/system/status_fast, /datum/system/status_normal))
 
 /// Hands the clock back: the live scheduler is current again, and the infrastructure systems' items return to the live graph.
-/proc/kernel_test_end()
+/proc/kernel_test_end() as null
 	var/datum/controller/kernel/K = kernel()
 	if(isnull(K.test_now))
 		return
@@ -86,7 +86,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 	K.test_dirty = TRUE
 
 /// Forgets what an earlier test's clock did to the item.
-/datum/work_item/proc/test_reset()
+/datum/work_item/proc/test_reset() as null
 	next_run = 0
 	cursor = 0
 	yielded = FALSE
@@ -116,7 +116,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 			state.acc = 0
 
 /// Switches the kernel's phase lists to the test-owned items' (built on first use and when an item registered), until test_leave().
-/datum/controller/kernel/proc/test_enter()
+/datum/controller/kernel/proc/test_enter() as null
 	live_items = phase_items
 	live_lane_items = phase_lane_items
 	live_due = phase_due
@@ -134,7 +134,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 	work_dirty = FALSE
 
 /// Puts the live phase lists back; the test graph keeps its own.
-/datum/controller/kernel/proc/test_leave()
+/datum/controller/kernel/proc/test_leave() as null
 	test_items = phase_items
 	test_lane_items = phase_lane_items
 	test_due = phase_due
@@ -146,7 +146,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 	work_dirty = live_dirty || work_dirty
 
 /// Arms the items no run has seen: due one interval after `now`. A woken or running item keeps its own due date.
-/datum/controller/kernel/proc/test_arm(now)
+/datum/controller/kernel/proc/test_arm(now as num) as null
 	for(var/datum/work_item/W as anything in work_all)
 		if(!W.test_owned)
 			continue
@@ -156,14 +156,17 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 	work_due_reset()
 
 /// The scheduler the injected clock moves: the current test scheduler, started on first use.
-/datum/controller/kernel/proc/test_sched()
+/datum/controller/kernel/proc/test_sched() as /datum/time_scheduler
 	var/datum/time_scheduler/S = time_scheduler()
 	if(isnull(S.manual_time))
 		S = kernel_test_begin()
 	return S
 
 /// Runs `phase` once at `now`. The scheduler's pass must be open for N..R (kernel_phase_run opens it).
-/datum/controller/kernel/proc/test_run_phase(phase, now)
+/datum/controller/kernel/proc/test_run_phase(phase as num, now as num) as null
+	var/trace_phase = world.params["station-profile"]
+	if(trace_phase)
+		rustg_time_reset("port-phase")
 	switch(phase)
 		if(KERNEL_PHASE_K)
 			work_run_phase(KERNEL_PHASE_K, WORK_TEST_LIMIT, 0, now)
@@ -187,9 +190,13 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 			work_run_phase(KERNEL_PHASE_G, WORK_TEST_LIMIT, 0, now)
 		else
 			CRASH("kernel test: [phase] is not a kernel phase")
+	if(trace_phase)
+		var/took = rustg_time_microseconds("port-phase")
+		if(took >= 20000)
+			log_world("PORT PHASE [phase] cost=[took] at [now]")
 
 /// Runs the scheduler-backed phases of one slot under a pass: the scheduler's own pieces sit inside N..R.
-/datum/controller/kernel/proc/test_slot(now)
+/datum/controller/kernel/proc/test_slot(now as num) as null
 	var/datum/time_scheduler/S = test_sched()
 	var/datum/time_scheduler/saved = sched
 	sched = S // ALLOW(ownership): the test clock lends the kernel its scheduler for one slot and puts the live one back
@@ -210,7 +217,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 // ---- the forms the driver calls ----
 
 /// Advances the kernel clock by `t` deciseconds, a slot at a time (SCHED_SLOT_DS), running every phase and every drain that falls due.
-/proc/kernel_time_advance(t)
+/proc/kernel_time_advance(t as num) as null
 	var/datum/controller/kernel/K = kernel()
 	var/datum/time_scheduler/S = K.test_sched()
 	if(isnull(K.test_now))
@@ -231,7 +238,7 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 				live.run_world_wakes(lane)
 
 /// Runs one kernel phase once at the current kernel time and moves no clock, so a timer that is not yet due stays pending.
-/proc/kernel_phase_run(phase)
+/proc/kernel_phase_run(phase as num) as null
 	var/datum/controller/kernel/K = kernel()
 	var/datum/time_scheduler/S = K.test_sched()
 	if(isnull(K.test_now))
@@ -252,8 +259,24 @@ GLOBAL_LIST_INIT(kernel_test_systems, list(/datum/system/input, /datum/system/re
 
 /// Runs one marked drain now: the change reactions, then the queued refreshes and appearances (E3 replaces the body with its
 /// budgeted marked drain; this is the drain point the kernel's phases call).
-/proc/kernel_drain_now()
+/proc/kernel_drain_now() as null
+	if(!world.params["station-profile"])
+		stat_drain_point()
+		refresh_flush()
+		return
+	if(stat_marked_count() >= 40)
+		var/list/first = GLOB.stat_marked[1]
+		var/datum/holder = slot_datum(first[1])
+		var/datum/stat_def/def = first[2]
+		log_world("PORT MARK count=[stat_marked_count()] first=[holder?.type] stat=[def?.name]")
+	rustg_time_reset("station-drain")
 	stat_drain_point()
+	var/stat_us = rustg_time_microseconds("station-drain")
+	var/refresh_count = length(GLOB.refresh_queue)
+	var/draw_count = draw_depth()
 	refresh_flush()
+	var/us = rustg_time_microseconds("station-drain")
+	if(us >= 20000)
+		log_world("PORT DRAIN stats_us=[stat_us] refresh_us=[us - stat_us] queued=[refresh_count] draws=[draw_count]")
 
 #endif

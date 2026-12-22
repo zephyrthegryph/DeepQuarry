@@ -14,27 +14,27 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The cover is open.
-/proc/p2_apc_cover_open(obj/machinery/power/apc/A)
+/proc/p2_apc_cover_open(obj/machinery/power/apc/A) as num
 	return !!cover_open(A, null)
 
 /// The cover has been knocked off (a broken APC's cover, which also leaves it open).
-/proc/p2_apc_cover_removed(obj/machinery/power/apc/A)
+/proc/p2_apc_cover_removed(obj/machinery/power/apc/A) as num
 	return !!cover_removed(A, null)
 
 /// The wire panel is open.
-/proc/p2_apc_panel_open(obj/machinery/power/apc/A)
+/proc/p2_apc_panel_open(obj/machinery/power/apc/A) as num
 	return !!panel_open(A, null)
 
 /// The ID lock is engaged.
-/proc/p2_apc_locked(obj/machinery/power/apc/A)
+/proc/p2_apc_locked(obj/machinery/power/apc/A) as num
 	return !!lock_locked(A, null)
 
 /// The APC's interface was subverted by an emag.
-/proc/p2_apc_emagged(obj/machinery/power/apc/A)
+/proc/p2_apc_emagged(obj/machinery/power/apc/A) as num
 	return !!emag_emagged(A, null)
 
 /// How far the frame is built: "frame", "board", "wired" or "secured".
-/proc/p2_apc_stage(obj/machinery/power/apc/A)
+/proc/p2_apc_stage(obj/machinery/power/apc/A) as text
 	switch(graph_current(A))
 		if(STAGE_APC_FRAME)
 			return "frame"
@@ -47,16 +47,16 @@
 	return null
 
 /// The wire controller of the APC (cut(), pulse(), is_cut(), cut_all(), interactable()).
-/proc/p2_apc_wires(obj/machinery/power/apc/A)
+/proc/p2_apc_wires(obj/machinery/power/apc/A) as /datum/wires_test_adapter
 	return new /datum/wires_test_adapter(A)
 
 /// The APC's interface is subverted, as an emag leaves it: subverted and unlocked.
-/proc/p2_apc_subvert(obj/machinery/power/apc/A)
+/proc/p2_apc_subvert(obj/machinery/power/apc/A) as null
 	key_set(A, EMAG_EMAGGED, TRUE)
 	key_set(A, LOCK_LOCKED, FALSE)
 
 /// Somebody opens the APC's window (the touch of a hand or a silicon).
-/proc/p2_apc_open_interface(obj/machinery/power/apc/A, mob/user)
+/proc/p2_apc_open_interface(obj/machinery/power/apc/A, mob/user) as null
 	if(issilicon(user))
 		A.tgui_interact(user) // a silicon's interface: what the remote() binding of the open op does
 		return
@@ -64,11 +64,11 @@
 	test_time(1 SECOND)
 
 /// The lights of the area the APC powers.
-/proc/p2_apc_area_lights(obj/machinery/power/apc/A)
+/proc/p2_apc_area_lights(obj/machinery/power/apc/A) as /list
 	return A.area_lights()
 
 /// Presses a window button as the actor: the engine's op if the APC has one for the action, else today's tgui_act().
-/proc/p2_apc_ui(mob/actor, obj/machinery/power/apc/A, action, list/args)
+/proc/p2_apc_ui(mob/actor, obj/machinery/power/apc/A, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, A, action, args)
 	if(result)
 		return result
@@ -78,12 +78,12 @@
 	qdel(ui)
 
 /// The APC's window was opened for `user` (a test mob has no client, so the type records the open).
-/proc/p2_apc_interface_opened(obj/machinery/power/apc/A, mob/user)
+/proc/p2_apc_interface_opened(obj/machinery/power/apc/A, mob/user) as num
 	var/obj/machinery/power/apc/p2_test/P = A
 	return istype(P) && (user in P.p2_opened)
 
 /// After a change a test made to the cell or the channels, the power domain is told once (the Rust copy, the area's channels).
-/proc/p2_apc_resync(obj/machinery/power/apc/A)
+/proc/p2_apc_resync(obj/machinery/power/apc/A) as null
 	A.seat_cell_charge(TRUE)
 	native_write(A, NATIVE_APC_CHANNELS, A.equipment, 0)
 	native_write(A, NATIVE_APC_CHANNELS, A.lighting, 1)
@@ -93,41 +93,41 @@
 	refresh_flush()
 
 /// The area takes `watts` more static load on the equipment channel (negative: gives it back).
-/proc/p2_apc_load(obj/machinery/power/apc/A, watts)
+/proc/p2_apc_load(obj/machinery/power/apc/A, watts as num) as null
 	area_load(get_turf(A), watts, EQUIP)
 
 /// One power step as the game runs it.
-/proc/p2_apc_power_step()
+/proc/p2_apc_power_step() as null
 	refresh_flush()
 	power_test_step()
 
 /// The channel `index` of the area is powered (0 equipment, 1 lighting, 2 environment).
-/proc/p2_apc_area_powered(obj/machinery/power/apc/A, index)
+/proc/p2_apc_area_powered(obj/machinery/power/apc/A, index as num) as num
 	return !!(index == 0 ? A.area.power_equip : (index == 1 ? A.area.power_light : A.area.power_environ))
 
 /// The APC's output is down for a while (an EMP, an overload event, a supermatter shutdown): its power failure is on.
-/proc/p2_apc_failed(obj/machinery/power/apc/A)
+/proc/p2_apc_failed(obj/machinery/power/apc/A) as num
 	return A.failure_left() > 0
 
 /// The frame is not finished (its electronics are not fastened): it does not run.
-/proc/p2_apc_unfinished(obj/machinery/power/apc/A)
+/proc/p2_apc_unfinished(obj/machinery/power/apc/A) as num
 	return !built(A, STAGE_APC_SECURED)
 
 /// A power failure of `seconds` (what the electrical fault event and the supermatter do).
-/proc/p2_apc_energy_fail(obj/machinery/power/apc/A, seconds)
+/proc/p2_apc_energy_fail(obj/machinery/power/apc/A, seconds as num) as null
 	A.energy_fail(seconds SECONDS / MACHINE_SERVICE_INTERVAL)
 
 /// The station night shift turns on or off (the night-shift system's command).
-/proc/p2_apc_station_night(night)
+/proc/p2_apc_station_night(night as num) as null
 	SSnightshift.update_nightshift(night, FALSE, forced = TRUE)
 
 /// The APC's wires, recording who reached their window (a test mob has no client to open it for).
-/proc/p2_apc_record_wire_window(obj/machinery/power/apc/A)
+/proc/p2_apc_record_wire_window(obj/machinery/power/apc/A) as /datum/wires_test_adapter
 	GLOB.wires_test_opened -= A
 	return new /datum/wires_test_adapter(A)
 
 /// The wire window was reached by `user`.
-/proc/p2_apc_wire_window_opened(datum/wires_test_adapter/W, mob/user)
+/proc/p2_apc_wire_window_opened(datum/wires_test_adapter/W, mob/user) as num
 	return user in W.opened_for()
 
 /// The test APC: a real APC, except that a test mob has no client (can_use() asks for one) and the type records who opened its window.
@@ -149,10 +149,10 @@
 	abstract_type = /datum/unit_test/p2_apc
 	var/list/p2_apcs
 	var/area/p2_area
-	var/p2_area_requires
-	var/p2_area_light
-	var/p2_area_equip
-	var/p2_area_environ
+	var/p2_area_requires //: num|null
+	var/p2_area_light //: num|null
+	var/p2_area_equip //: num|null
+	var/p2_area_environ //: num|null
 	var/datum/decl/flooring/p2_flooring
 	var/list/p2_cables
 
@@ -184,48 +184,48 @@
 	p2_area.set_power_environ(p2_area_environ)
 	test_driver_end()
 
-/datum/unit_test/p2_apc/proc/run_gate()
+/datum/unit_test/p2_apc/proc/run_gate() as null
 	return
 
 /// A conscious person with hands, who cannot be knocked out by the test's passing time.
-/datum/unit_test/p2_apc/proc/p2_actor(turf/T)
+/datum/unit_test/p2_apc/proc/p2_actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// A cyborg (a silicon's touch is the interface route, and it works a locked APC).
-/datum/unit_test/p2_apc/proc/p2_borg(turf/T)
+/datum/unit_test/p2_apc/proc/p2_borg(turf/T) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T || run_loc_floor_bottom_left)
 	R.enable_godmode()
 	return R
 
 /// A finished APC as a map places it: locked, cover shut, a 90% cell, breaker on.
-/datum/unit_test/p2_apc/proc/p2_apc(turf/T, type = /obj/machinery/power/apc/p2_test)
+/datum/unit_test/p2_apc/proc/p2_apc(turf/T, type /*: path */ = /obj/machinery/power/apc/p2_test) as /obj/machinery/power/apc
 	var/obj/machinery/power/apc/A = allocate(type, T || run_loc_floor_bottom_left)
 	LAZYADD(p2_apcs, A)
 	return A
 
 /// A cable end under the APC's terminal, so the terminal has a network to join.
-/datum/unit_test/p2_apc/proc/p2_cable(turf/T)
+/datum/unit_test/p2_apc/proc/p2_cable(turf/T) as /obj/structure/cable
 	var/obj/structure/cable/C = power_test_cable(T || run_loc_floor_bottom_left, 0, EAST)
 	LAZYADD(p2_cables, C)
 	return C
 
 /// A bare frame as a builder leaves it: no cell, no board, the cover open, the breaker off.
-/datum/unit_test/p2_apc/proc/p2_frame(turf/T)
+/datum/unit_test/p2_apc/proc/p2_frame(turf/T) as /obj/machinery/power/apc
 	var/obj/machinery/power/apc/A = allocate(/obj/machinery/power/apc/p2_test, T || run_loc_floor_bottom_left, SOUTH, TRUE)
 	LAZYADD(p2_apcs, A)
 	return A
 
 /// Time for any wait a tool or a window press may start.
-/datum/unit_test/p2_apc/proc/p2_settle()
+/datum/unit_test/p2_apc/proc/p2_settle() as null
 	test_time(10 SECONDS)
 	if(GLOB.op_pure_depth)
 		Fail("ZDEBUG pure depth [GLOB.op_pure_depth] after settle")
 		GLOB.op_pure_depth = 0
 
 /// The actor puts `held` in the active hand (an empty hand when null), clicks the target and waits.
-/datum/unit_test/p2_apc/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_apc/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	H.drop_item()
 	if(held)
 		H.put_in_active_hand(held)
@@ -236,35 +236,35 @@
 	p2_settle()
 
 /// The actor presses a window button and waits.
-/datum/unit_test/p2_apc/proc/press(mob/actor, obj/machinery/power/apc/A, action, list/args)
+/datum/unit_test/p2_apc/proc/press(mob/actor, obj/machinery/power/apc/A, action as text, list/args /*: list(text = json|path|/datum|/client) */) as null
 	p2_apc_ui(actor, A, action, args)
 	p2_settle()
 
 /// A tool with no speed penalty.
-/datum/unit_test/p2_apc/proc/tool(path)
+/datum/unit_test/p2_apc/proc/tool(path /*: path */) as /obj/item
 	return fast_tool(path, run_loc_floor_bottom_left)
 
 /// An ID card with engineering access (or none).
-/datum/unit_test/p2_apc/proc/id_card(has_access = TRUE)
+/datum/unit_test/p2_apc/proc/id_card(has_access = TRUE as num) as /obj/item/card/id
 	var/obj/item/card/id/card = allocate(/obj/item/card/id, run_loc_floor_bottom_left)
 	card.set_access(has_access ? list(ACCESS_ENGINE_EQUIP) : list())
 	return card
 
 /// Opens the cover of a finished APC: the cover lock off, then the crowbar.
-/datum/unit_test/p2_apc/proc/open_cover(mob/living/carbon/human/H, obj/machinery/power/apc/A)
+/datum/unit_test/p2_apc/proc/open_cover(mob/living/carbon/human/H, obj/machinery/power/apc/A) as null
 	A.set_coverlocked(FALSE)
 	touch(H, A, tool(/obj/item/tool/crowbar))
 
 /// The wire panel open (the screwdriver, with the cover shut).
-/datum/unit_test/p2_apc/proc/open_panel(mob/living/carbon/human/H, obj/machinery/power/apc/A)
+/datum/unit_test/p2_apc/proc/open_panel(mob/living/carbon/human/H, obj/machinery/power/apc/A) as null
 	touch(H, A, tool(/obj/item/tool/screwdriver))
 
 /// Unlocks the APC with an engineering ID in the actor's hand.
-/datum/unit_test/p2_apc/proc/unlock(mob/living/carbon/human/H, obj/machinery/power/apc/A)
+/datum/unit_test/p2_apc/proc/unlock(mob/living/carbon/human/H, obj/machinery/power/apc/A) as null
 	touch(H, A, id_card())
 
 /// The floor the APC stands on, bared to the plating.
-/datum/unit_test/p2_apc/proc/bare_floor()
+/datum/unit_test/p2_apc/proc/bare_floor() as null
 	var/turf/simulated/floor/F = run_loc_floor_bottom_left
 	F.make_plating()
 

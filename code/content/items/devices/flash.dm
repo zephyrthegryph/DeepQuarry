@@ -35,7 +35,7 @@
 	var/charge_cost = 30 as num //How much energy is needed to flash.
 	var/use_external_power = FALSE as num // Do we use charge from an external source?
 
-	var/cell_type = /obj/item/cell/device //: path
+	var/cell_type = /obj/item/cell/device //: path /obj/item/cell
 
 
 
@@ -48,14 +48,14 @@ CAPABILITIES(/obj/item/flash)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), label("Repair the bulb"), when(nameof(broken)), begins(PROC_REF(repair_begins)), wait(PROC_REF(repair_time)), then(PROC_REF(screwdriver_act_tool_done)), on_interrupt(PROC_REF(screwdriver_act_tool_failed)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(flash_emp)))
 
-/obj/item/flash/proc/repair_begins(datum/act/op/A)
+/obj/item/flash/proc/repair_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, span_infoplain(span_bold("%U%") + " starts trying to repair %T%'s bulb."))
 
 /// Forty seconds to a minute of fiddling with the bulb.
-/obj/item/flash/proc/repair_time(datum/act/op/A)
+/obj/item/flash/proc/repair_time(datum/act/op/A) as num
 	return 40 SECONDS + rand(0, 20 SECONDS)
 
-/obj/item/flash/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/item/flash/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!(can_repair))
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/flash)
 		set_broken(FALSE)
 	playsound(src, sounds_of(tool).use, 50, 1)
 
-/obj/item/flash/proc/screwdriver_act_tool_failed(datum/act/op/A)
+/obj/item/flash/proc/screwdriver_act_tool_failed(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_infoplain(span_bold("%U%") + " fails to repair %T%."))
 
 
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/flash)
 /obj/item/flash/get_cell()
 	return power_supply
 
-/obj/item/flash/proc/get_external_power_supply()
+/obj/item/flash/proc/get_external_power_supply() as /obj/item/cell
 	if(isrobot(src.loc))
 		var/mob/living/silicon/robot/R = src.loc
 		return R.cell
@@ -98,14 +98,14 @@ CAPABILITIES(/obj/item/flash)
 					return suit.cell
 	return null
 
-/obj/item/flash/proc/clown_check(mob/user)
+/obj/item/flash/proc/clown_check(mob/user) as num
 	if(user && CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_warning("\The [src] slips out of your hand."))
 		user.drop_item()
 		return 0
 	return 1
 
-/obj/item/flash/proc/flash_recharge()
+/obj/item/flash/proc/flash_recharge() as null
 	//Every ten seconds the flash doesn't get used, the times_used variable goes down by one, making the flash less likely to burn out,
 	// as well as being able to flash more before reaching max_flashes cap.
 	for(var/i=0, i < max_flashes, i++)
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/item/flash)
 	times_used = max(0,round(times_used)) //sanity
 
 // Returns true if the device can flash.
-/obj/item/flash/proc/check_capacitor(mob/user)
+/obj/item/flash/proc/check_capacitor(mob/user) as num
 	//spamming the flash before it's fully charged (60 seconds) increases the chance of it breaking
 	//It will never break on the first use.
 	var/obj/item/cell/battery = power_supply
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/item/flash)
 		return TRUE
 
 //attack_as_weapon
-/obj/item/flash/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/flash/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!user || !target || target.is_incorporeal())
 		return ITEM_INTERACT_FAILURE //sanity
 
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/flash)
 
 /// Sees if we can flash the target and if so, does the effects of it.
 /// Returns TRUE if the flash went through, FALSE otherwise.
-/obj/item/flash/proc/attempt_flash(mob/living/target)
+/obj/item/flash/proc/attempt_flash(mob/living/target) as num
 	if(!istype(target))
 		return FALSE
 	if(target.stat == DEAD) //no point, they're already gone.
@@ -255,7 +255,7 @@ CAPABILITIES(/obj/item/flash)
 	return TRUE
 
 
-/obj/item/flash/proc/interaction_self(datum/act/op/A)
+/obj/item/flash/proc/interaction_self(datum/act/op/A) as null
 	var/mob/living/carbon/user = A.actor
 	if(!istype(user) || !clown_check(user)) 	return
 
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/item/flash)
 	return
 
 /// An EMP sets a working flash off in its holder's face.
-/obj/item/flash/proc/flash_emp(datum/act/A)
+/obj/item/flash/proc/flash_emp(datum/act/A) as null
 	if(broken)
 		return
 	flash_recharge()

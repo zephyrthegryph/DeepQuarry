@@ -18,7 +18,7 @@
 
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/vampire)
@@ -101,7 +101,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/vampire)
 	endurance = 350
 	vore_pounce_chance = 75
 
-/mob/living/simple_mob/vore/vampire/proc/build_skins()
+/mob/living/simple_mob/vore/vampire/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"count",
 			"countess",

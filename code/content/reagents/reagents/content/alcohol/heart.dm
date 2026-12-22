@@ -5,7 +5,7 @@
 	color = "#fc03e7"
 	taste_description = "the end is rapidly approaching, yet remains forever far"
 
-/datum/reagent/drink/coffee/nukie/mega/heart/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/heart/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	// Its trauma and burn repair is the treatment_tags profile.
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

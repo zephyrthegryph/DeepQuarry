@@ -11,18 +11,18 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/lib/proc/run_gate()
+/datum/unit_test/lib/proc/run_gate() as null
 	return
 
 /// A fixture actor with hands, and a reagent holder of its own for drinking and being injected.
-/datum/unit_test/lib/proc/actor()
+/datum/unit_test/lib/proc/actor() as /mob/living/simple_mob/e0_fixture
 	var/mob/living/simple_mob/e0_fixture/M = allocate(/mob/living/simple_mob/e0_fixture)
 	if(!M.reagents)
 		M.create_reagents(60)
 	return M
 
 /// A container of `type` holding `amount` units of water.
-/datum/unit_test/lib/proc/filled(type, amount)
+/datum/unit_test/lib/proc/filled(type /*: path */, amount as num) as /atom/movable
 	var/atom/movable/C = allocate(type)
 	if(amount > 0)
 		C.reagents.add_reagent(REAGENT_ID_WATER, amount)

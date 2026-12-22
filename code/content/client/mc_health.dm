@@ -44,36 +44,36 @@
 
 /// The Rust metric families the panel reads, in one call that refreshes the sampled gauges first (verdigris_metrics_panel(), about once a
 /// second while the panel is open; it does not wait for the server metrics source, which may be off).
-GLOBAL_LIST_INIT(mc_health_rust_families, list("sim.", "frame.", "ffi.calls_total", "ffi.errors_total", "jobs.pending", "alloc.", "process.", "world.awake.", "world.stepped."))
+GLOBAL_LIST_INIT(mc_health_rust_families, list("sim.", "frame.", "ffi.calls_total", "ffi.errors_total", "jobs.pending", "alloc.", "process.", "world.awake.", "world.stepped.")) //: list(text)
 
 /// The groups of sections, in the order a panel that has none of them is filled in (the tick graph first); "attribution" reads the systems the kernel group found.
-GLOBAL_LIST_INIT(mc_health_groups, list(MC_GROUP_FAST, MC_GROUP_WINDOWS, MC_GROUP_KERNEL, MC_GROUP_ATTRIBUTION, MC_GROUP_LEDGER, MC_GROUP_COUNTS, MC_GROUP_CENSUS, MC_GROUP_RUST))
+GLOBAL_LIST_INIT(mc_health_groups, list(MC_GROUP_FAST, MC_GROUP_WINDOWS, MC_GROUP_KERNEL, MC_GROUP_ATTRIBUTION, MC_GROUP_LEDGER, MC_GROUP_COUNTS, MC_GROUP_CENSUS, MC_GROUP_RUST)) //: list(text)
 
 /// What the panel's data is built into: the sections' encoded pieces, which group is being built and how far, and the counters the bounds are tested against.
 /datum/mc_health_build
 	/// section -> its version (a counter that rises when the section is published) and its piece: the url-encoded JSON of "section":value, ready to join.
 	/// Insertion order is the order a whole send lists them in.
-	var/list/versions
-	var/list/pieces
+	var/list/versions //: list(text = num)
+	var/list/pieces //: list(text = text)
 	/// section -> the value as published (tests, and the rare payload that needs the admin-link pass).
-	var/list/values
+	var/list/values //: list(text = json)
 	var/version = 0 as num
 	/// group -> world time it was last started.
-	var/list/started_at
+	var/list/started_at //: list(text = num)
 	/// The group being built, the unit it is at, and what its units carry to the next one.
-	var/group
+	var/group //: text|null
 	var/step = 1 as num
-	var/list/pending
+	var/list/pending //: list(text = list(text = num))
 	/// The state a sliced unit carries between pumps: a table walk, a sample window, the churn read (the one its group is at is set, the rest are null).
 	var/datum/km_ledger_walk/ledger_walk
 	var/datum/km_attr_sys_walk/attr_walk
 	var/datum/mc_churn_walk/churn_walk
 	var/datum/perf_window_walk/window_walk
 	/// The systems the kernel group last found (the attribution group expands the first MC_HEALTH_ATTRIBUTION_SYSTEMS of them).
-	var/list/systems
+	var/list/systems //: list(list(text = json))
 	/// The recent-tick rows as last built, and how many ticks the flight recorder had counted then (only the new ticks are read each time).
-	var/list/tick_rows
-	var/list/tick_pieces
+	var/list/tick_rows //: list(tuple(num, list(text), list(num), num, num))
+	var/list/tick_pieces //: list(text)
 	var/tick_count = 0 as num
 	/// TRUE when a published section holds the admin-link placeholder (its piece cannot be shared: send_message() fills it per client).
 	var/has_href = FALSE as num
@@ -108,7 +108,7 @@ CAPABILITIES(/datum/mc_health_build)
 	started_at = list()
 
 /// Encodes `value` once as the section `name` and gives it a new version.
-/datum/mc_health_build/proc/publish(name, value)
+/datum/mc_health_build/proc/publish(name as text, value) as null
 	var/json = json_encode(value)
 	if(findtext(json, HREF_TOKEN_PLACEHOLDER))
 		has_href = TRUE
@@ -119,8 +119,8 @@ CAPABILITIES(/datum/mc_health_build)
 /// What a client that holds the sections named in `sent` (section -> version, and "coord_entry" -> its last coordinates; updated here) lacks: null when
 /// it lacks nothing, else list("payload" = the url-encoded JSON of the update_mc message's payload (the build's pieces joined, nothing encoded again), "sections" = how
 /// many it carries, "whole" = TRUE when that is every section, "changed" = their values (only when a section holds an admin link, which send_message() must fill for the client)).
-/datum/mc_health_build/proc/client_update(list/sent, coord)
-	var/list/parts = list()
+/datum/mc_health_build/proc/client_update(list/sent /*: list(text = json) */, coord as text) as /list /*returns: list(text = list(text = json)|num|text)*/
+	var/list/parts /*: list(text) */ = list()
 	var/list/changed
 	for(var/section in versions)
 		var/at = versions[section]
@@ -141,13 +141,13 @@ CAPABILITIES(/datum/mc_health_build)
 
 /// Gives the section `name` a new version with `piece` as its encoded form: for a section that keeps its own pieces and joins them (the tick graph), which
 /// would otherwise be encoded whole every second.
-/datum/mc_health_build/proc/publish_piece(name, value, piece)
+/datum/mc_health_build/proc/publish_piece(name as text, value, piece as text) as null
 	values[name] = value
 	pieces[name] = piece
 	versions[name] = ++version
 
 /// The group `now` calls for: the first never built, else the one most overdue (its age over its period); null when none is due.
-/datum/mc_health_build/proc/next_group(now)
+/datum/mc_health_build/proc/next_group(now as num) as text
 	var/best
 	var/best_ratio = 1
 	for(var/g in GLOB.mc_health_groups)
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/mc_health_build)
 	return best
 
 /// How often group `g` is built.
-/datum/mc_health_build/proc/group_period(g)
+/datum/mc_health_build/proc/group_period(g as text) as num
 	switch(g)
 		if(MC_GROUP_FAST)
 			return MC_HEALTH_FAST_EVERY
@@ -170,14 +170,14 @@ CAPABILITIES(/datum/mc_health_build)
 	return MC_HEALTH_SLOW_EVERY
 
 /// Lets go of the walks a group left half done (a group started over).
-/datum/mc_health_build/proc/drop_walks()
+/datum/mc_health_build/proc/drop_walks() as null
 	rel_clear(src, nameof(ledger_walk))
 	rel_clear(src, nameof(attr_walk))
 	rel_clear(src, nameof(churn_walk))
 	rel_clear(src, nameof(window_walk))
 
 /// Starts building `g`.
-/datum/mc_health_build/proc/begin_group(g, now)
+/datum/mc_health_build/proc/begin_group(g as text, now as num) as null
 	group = g
 	step = 1
 	pending = list()
@@ -186,7 +186,7 @@ CAPABILITIES(/datum/mc_health_build)
 	started_at[g] = now
 
 /// Runs units of the group being built (then of the next one due) until `budget_ms` is spent. Returns the ms it took.
-/proc/mc_health_pump(datum/mc_health_build/B, budget_ms = MC_HEALTH_PUMP_MS)
+/proc/mc_health_pump(datum/mc_health_build/B, budget_ms = MC_HEALTH_PUMP_MS as num) as num
 	var/started = TICK_USAGE_REAL
 	var/spent = 0
 	B.pumps++
@@ -221,7 +221,7 @@ CAPABILITIES(/datum/mc_health_build)
 	return spent
 
 /// Builds every group in full, at once (tests and one-off reads): the sections by name.
-/proc/mc_health_build_all(datum/mc_health_build/B)
+/proc/mc_health_build_all(datum/mc_health_build/B) as /list /*returns: list(text = json)*/
 	for(var/g in GLOB.mc_health_groups)
 		B.begin_group(g, TIME_NOW(CLOCK_WORLD))
 		while(!mc_health_unit(B, INFINITY))
@@ -231,11 +231,11 @@ CAPABILITIES(/datum/mc_health_build)
 	return B.values
 
 /// The whole payload of the panel, built now into a build of its own (tests).
-/proc/mc_health_data()
+/proc/mc_health_data() as /list /*returns: list(text = json)*/
 	return mc_health_build_all(new /datum/mc_health_build)
 
 /// One unit of the group being built: bounded work, a slice of at most `slice_ms` when it is a walk. TRUE when the group is complete (all its sections published).
-/proc/mc_health_unit(datum/mc_health_build/B, slice_ms)
+/proc/mc_health_unit(datum/mc_health_build/B, slice_ms as num) as num
 	switch(B.group)
 		if(MC_GROUP_FAST)
 			// The tick graph is the first section built and sent: it is on the panel from the first send, before any slow group.
@@ -246,11 +246,11 @@ CAPABILITIES(/datum/mc_health_build)
 				B.publish_piece("ticks", tick_rows, "[ticks_head][jointext(B.tick_pieces, url_encode(","))][ticks_tail]")
 				B.step = 2
 				return FALSE
-			var/list/history = Kernel.perf_tick_usage
-			var/list/host_windows
+			var/list/history /*: list(num) */ = Kernel.perf_tick_usage
+			var/list/host_windows /*: json */
 			if(world.params["rustydream-session"] == "1")
-				var/session_api = load_ext("rustydream", "session")
-				var/report = call_ext(session_api)("tick_health")
+				var/session_api = RUNTIME_API("session")
+				var/report = RUSTG_CALL(session_api)("tick_health")
 				if(istext(report) && length(report))
 					host_windows = json_decode(report)
 			B.publish("header", list(
@@ -285,7 +285,8 @@ CAPABILITIES(/datum/mc_health_build)
 					B.step = 2
 				if(2)
 					var/list/panel = km_panel_data()
-					B.systems = panel["systems"]
+					var/list/system_rows = panel["systems"]
+					B.systems = system_rows
 					B.publish("kernel", panel)
 					B.step = 3
 				else
@@ -344,7 +345,7 @@ CAPABILITIES(/datum/mc_health_build)
 					rows += list(list(data["source"], data["kind"], data["count"], data["total_ms"], data["max_ms"]))
 				if(!length(rows))
 					continue
-				var/list/target = finished.wanted[sys_key]
+				var/list/target /*: list(num|text) */ = finished.wanted[sys_key]
 				if(target[2] <= MC_HEALTH_ATTRIBUTION_FIRST)
 					first[target[1]] = rows
 				else
@@ -362,7 +363,7 @@ CAPABILITIES(/datum/mc_health_build)
 				var/datum/mc_churn_walk/started_walk = new
 				started_walk.kinds = GLOB.churn_census.peek()
 				for(var/kind in started_walk.kinds)
-					started_walk.names += kind
+					LAZYADD(started_walk.names, kind)
 				rel_set(B, nameof(B.churn_walk), started_walk)
 			var/churn_before = B.churn_walk.visited
 			var/churn_done = mc_health_churn_step(B.churn_walk, slice_ms)
@@ -382,7 +383,7 @@ CAPABILITIES(/datum/mc_health_build)
 	return TRUE
 
 /// One slice of the sample window of the last `seconds` seconds, kept in B.window_walk, its result in B.pending["window"]. TRUE when it is complete.
-/proc/mc_health_window_step(datum/mc_health_build/B, seconds, slice_ms)
+/proc/mc_health_window_step(datum/mc_health_build/B, seconds as num, slice_ms as num) as num
 	if(!B.window_walk)
 		var/datum/perf_window_walk/started_walk = Kernel.performance_walk_begin(seconds)
 		if(!started_walk)
@@ -400,7 +401,7 @@ CAPABILITIES(/datum/mc_health_build)
 
 /// The last MC_HEALTH_TICKS ticks of the flight recorder: list(usage, list(top keys), list(top ms), pre-kernel usage, map send usage) each, oldest first.
 /// `B` keeps the rows between builds, so only the ticks recorded since the last one are read (a build that finds the whole window new reads all of it).
-/proc/mc_health_recent_ticks(datum/mc_health_build/B)
+/proc/mc_health_recent_ticks(datum/mc_health_build/B) as /list /*returns: list(list(list(num)|list(text)|num)|tuple(num, list(text), list(num), num, num))*/
 	var/datum/tick_meter/meter = km_meter()
 	var/datum/km_systems/registry = km_systems()
 	if(!B)
@@ -413,11 +414,11 @@ CAPABILITIES(/datum/mc_health_build)
 		B.tick_pieces = list()
 		first = max(1, count - MC_HEALTH_TICKS + 1)
 	var/list/rows = B.tick_rows
-	var/list/encoded = B.tick_pieces
+	var/list/encoded /*: list(text) */ = B.tick_pieces
 	for(var/n in first to count)
 		var/at = meter.ring_index(n)
-		var/list/keys = list()
-		var/list/mss = list()
+		var/list/keys /*: list(text) */ = list()
+		var/list/mss /*: list(num) */ = list()
 		var/base = (at - 1) * KM_TOP_N
 		for(var/k in 1 to KM_TOP_N)
 			var/idx = meter.fr_top_sys[base + k]
@@ -425,7 +426,7 @@ CAPABILITIES(/datum/mc_health_build)
 				continue
 			keys += registry.keys[idx]
 			mss += round(meter.fr_top_ms[base + k], 0.01)
-		var/list/row = list(round(meter.fr_usage[at], 0.1), keys, mss, round(meter.fr_pre[at], 0.1), round(meter.fr_maptick[at], 0.1))
+		var/list/row /*: list(list(num)|list(text)|num) */ = list(round(meter.fr_usage[at], 0.1), keys, mss, round(meter.fr_pre[at], 0.1), round(meter.fr_maptick[at], 0.1))
 		rows += list(row)
 		encoded += url_encode(json_encode(row)) // each tick is encoded once, when it is first read
 	if(length(rows) > MC_HEALTH_TICKS)
@@ -435,7 +436,7 @@ CAPABILITIES(/datum/mc_health_build)
 	return rows
 
 /// The hosted systems with periodic work: their cost per fire and that cost as a share of one tick ("usage", % of the tick budget).
-/proc/mc_health_subsystems()
+/proc/mc_health_subsystems() as /list /*returns: list(list(text = null|num|text))*/
 	. = list()
 	var/budget_ms = world.tick_lag * 100
 	for(var/datum/system/S as anything in kernel_pure_systems())
@@ -451,11 +452,11 @@ CAPABILITIES(/datum/mc_health_build)
 		))
 
 /// The garbage collector, as numbers the panel says in words.
-/proc/mc_health_gc()
+/proc/mc_health_gc() as /list /*returns: list(text = list(num)|num)*/
 	var/datum/system/garbage/G = SSgarbage
 	if(!G)
 		return null
-	var/list/queued = list()
+	var/list/queued /*: list(num) */ = list()
 	for(var/list/queue as anything in G.queues)
 		queued += length(queue)
 	return list(
@@ -467,8 +468,8 @@ CAPABILITIES(/datum/mc_health_build)
 
 /// Players and the registries every tick keeps, plus the census of objects, turfs and areas (taken at most every MC_HEALTH_CENSUS_EVERY), with
 /// the previous census so the panel shows growth.
-/proc/mc_health_entities()
-	var/list/census = mc_health_census()
+/proc/mc_health_entities() as /list /*returns: list(text = list(text = null|num)|num)*/
+	var/list/census /*: list(list(text = null|num)) */ = mc_health_census()
 	return list(
 		"players" = length(GLOB.clients),
 		"mobs" = REGISTRY_COUNT(REGISTRY_MOBS),
@@ -481,9 +482,9 @@ CAPABILITIES(/datum/mc_health_build)
 
 /// list(the latest census, the one before) of objects, turfs and areas, each list("objects", "turfs", "areas", "at" = now, "ms"). Turfs are
 /// the map's size; areas the area types the registry holds (an area is one atom per type); objects what world.contents holds besides them and the mobs.
-/proc/mc_health_census()
-	var/static/list/latest
-	var/static/list/previous
+/proc/mc_health_census() as /list /*returns: list(list(text = null|num))*/
+	var/static/list/latest /*: list(text = null|num) */
+	var/static/list/previous /*: list(text = null|num) */
 	var/now = TIME_NOW(CLOCK_WORLD)
 	if(latest && now - latest["at"] < MC_HEALTH_CENSUS_EVERY)
 		return list(latest, previous)
@@ -496,26 +497,26 @@ CAPABILITIES(/datum/mc_health_build)
 	return list(latest, previous)
 
 /// The busiest MC_HEALTH_CHURN_TOP keys of each churn kind in the current window, read without ending the window (the metrics source owns it).
-/proc/mc_health_churn()
+/proc/mc_health_churn() as /list /*returns: list(text = list(tuple(text, num)))*/
 	var/datum/mc_churn_walk/W = new
 	W.kinds = GLOB.churn_census.peek()
 	for(var/kind in W.kinds)
-		W.names += kind
+		LAZYADD(W.names, kind)
 	mc_health_churn_step(W, INFINITY)
 	return W.out
 
 /// The churn read, kept between slices: the counts are walked by position, a few keys at a time.
 /datum/mc_churn_walk
 	/// kind -> the live counts of the window (read, never written), the kinds' names, and the one being read.
-	var/list/kinds
-	var/list/names
+	var/list/kinds //: list(text = list(text = num))
+	var/list/names //: list(text)
 	var/kind_at = 1 as num
-	var/kind
-	var/list/counts
+	var/kind //: num|text|null
+	var/list/counts //: list(text = num)
 	var/key_at = 1 as num
-	var/list/top
+	var/list/top //: list(tuple(text, num))
 	/// kind -> its busiest keys, list("key", count) each.
-	var/list/out
+	var/list/out //: list(text = list(tuple(text, num)))
 	/// Keys read.
 	var/visited = 0 as num
 
@@ -525,20 +526,21 @@ CAPABILITIES(/datum/mc_health_build)
 	out = list()
 
 /// Reads churn keys for `budget_ms`, checked every KA_WALK_CHECK_ROWS keys. TRUE when every kind is read.
-/proc/mc_health_churn_step(datum/mc_churn_walk/W, budget_ms)
+/proc/mc_health_churn_step(datum/mc_churn_walk/W, budget_ms as num) as num
 	var/started = TICK_USAGE_REAL
 	var/since_check = 0
 	while(W.counts || W.kind_at <= length(W.names))
 		if(!W.counts)
 			W.kind = W.names[W.kind_at++]
-			W.counts = W.kinds[W.kind]
+			var/list/kind_counts = W.kinds[W.kind]
+			W.counts = kind_counts
 			W.top = list()
 			W.key_at = 1
 			if(!length(W.counts))
 				W.out[W.kind] = W.top
 				W.counts = null
 				continue
-		var/list/counts = W.counts
+		var/list/counts /*: list(text = num) */ = W.counts
 		var/list/top = W.top
 		while(W.key_at <= length(counts))
 			var/key = counts[W.key_at++]
@@ -563,7 +565,7 @@ CAPABILITIES(/datum/mc_health_build)
 	return TRUE
 
 /// The Rust metrics of the families the panel reads, flat (name -> number; a histogram as its list), or null when the library did not answer.
-/proc/mc_health_rust()
+/proc/mc_health_rust() as /list /*returns: list(text = json)*/
 	var/list/out = verdigris_metrics_panel(GLOB.mc_health_rust_families)
 	return length(out) ? out : null
 
@@ -573,7 +575,7 @@ CAPABILITIES_PART(/datum/admins, mc_health)
 	op("mc_vv", topic("mc_vv", arg("mc_vv", schema_text(16))), needs(req_rights(R_DEBUG)), then(PROC_REF(topic_mc_vv)))
 
 /// The datum a MC Health link names: "kernel", "globals" or "config"; null for any other name.
-/proc/mc_health_vv_target(name)
+/proc/mc_health_vv_target(name as text) as /datum/controller
 	switch(name)
 		if("kernel")
 			return Kernel
@@ -584,7 +586,7 @@ CAPABILITIES_PART(/datum/admins, mc_health)
 	return null
 
 /// "View Kernel vars" and its siblings: View Variables of the named controller for the admin who clicked.
-/datum/admins/proc/topic_mc_vv(datum/act/op/A, href_mc_vv)
+/datum/admins/proc/topic_mc_vv(datum/act/op/A, href_mc_vv as text) as null
 	var/datum/target = mc_health_vv_target(href_mc_vv)
 	if(!target)
 		log_admin("[key_name(A.actor)] asked the MC Health panel for View Variables of an unknown name '[href_mc_vv]'.")

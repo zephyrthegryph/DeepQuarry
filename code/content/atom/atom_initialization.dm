@@ -8,7 +8,7 @@
  * result is that the Initialize proc is called.
  *
  */
-/atom/New(loc, ...)
+/atom/New(loc /*: /atom */, ...)
 	//atom creation method that preloads variables at creation
 	if(GLOB.use_preloader && src.type == GLOB._preloader_path)//in case the instantiated atom is creating other atoms in New()
 		world.preloader_load(src)
@@ -65,7 +65,7 @@
  * * [/turf/proc/Initialize]
  * * [/turf/open/space/proc/Initialize]
  */
-/atom/proc/Initialize(mapload, ...)
+/atom/proc/Initialize(mapload as num, ...) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	SHOULD_CALL_PARENT(TRUE)
 
@@ -99,5 +99,5 @@
 /// Whether `A` has begun its Initialize(): the lifecycle bit the initializer sets once. A draw that must not run before it asks here (PROC_SUMMARY: the
 /// bit is set once and never cleared, and the first refresh is queued as the initializer finishes, so nothing needs to subscribe).
 PROC_SUMMARY(/proc/atom_initialized)
-/proc/atom_initialized(atom/A)
+/proc/atom_initialized(atom/A) as num
 	return !!(A.flags & ATOM_INITIALIZED)

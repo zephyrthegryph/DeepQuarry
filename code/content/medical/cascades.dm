@@ -11,7 +11,7 @@
 // — this file is now just dispatch. Adding a new injury-driven
 // condition does not require editing this file.
 
-/obj/item/organ/external/proc/check_damage_cascades(type, damage)
+/obj/item/organ/external/proc/check_damage_cascades(type as text, damage as num) as null
 	if(!owner || !ishuman(owner) || damage <= 0)
 		return
 	// Synthetic parts fire synthetic triggers (coolant leaks, actuator
@@ -44,7 +44,7 @@
 	/// Biologies of the injured part this trigger fires for.
 	var/biology = BIOLOGY_ORGANIC as num
 
-/proc/dispatch_damage_event(wound_class, organ_tag, single_damage, cumulative_damage, obj/item/organ/target, part_biology = BIOLOGY_ORGANIC)
+/proc/dispatch_damage_event(wound_class as text, organ_tag as text, single_damage as num, cumulative_damage as num, obj/item/organ/target, part_biology = BIOLOGY_ORGANIC as num) as null
 	for(var/datum/affliction_trigger/injury/c as anything in affliction_triggers_of_kind("/datum/affliction_trigger/injury"))
 		if(!(c.biology & part_biology))
 			continue
@@ -72,7 +72,7 @@
 /// makes massive trauma reliably seed cascades while keeping borderline
 /// hits stochastic. If no threshold is declared, fall back to the base
 /// chance — there's nothing to scale against.
-/proc/scaled_cascade_chance(datum/affliction_trigger_outcome/o, single_damage)
+/proc/scaled_cascade_chance(datum/affliction_trigger_outcome/o, single_damage as num) as num
 	if(isnull(o.threshold) || o.threshold <= 0)
 		return o.chance
 	var/ratio = single_damage / o.threshold
@@ -81,11 +81,11 @@
 	return min(round(o.chance * ratio), 95)
 
 
-/proc/_is_limb_tag(organ_tag)
+/proc/_is_limb_tag(organ_tag) as num
 	return organ_tag in list(BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG, BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT)
 
 
 /// Give this organ's body an affliction located here (or on `target`).
 /// Idempotent per (type, location).
-/obj/item/organ/proc/spawn_affliction(condition_type, obj/item/organ/target = src)
+/obj/item/organ/proc/spawn_affliction(condition_type /*: path */, obj/item/organ/target = src) as /datum/affliction
 	return owner?.body?.afflict(condition_type, target || src)

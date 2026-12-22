@@ -3,7 +3,7 @@
 	exercise_drawing()
 	test_driver_end()
 
-/datum/unit_test/round2_crayon_native_drawing/proc/exercise_drawing()
+/datum/unit_test/round2_crayon_native_drawing/proc/exercise_drawing() as null
 	var/turf/simulated/floor/surface = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
 	actor.enable_godmode()

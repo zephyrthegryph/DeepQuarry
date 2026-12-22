@@ -1,5 +1,5 @@
 
-/mob/living/proc/can_ventcrawl()
+/mob/living/proc/can_ventcrawl() as num
 	if(!client)
 		return FALSE
 	if(!(/mob/living/proc/ventcrawl in verbs))
@@ -39,7 +39,7 @@
 		return FALSE
 	. = ..()
 
-/mob/living/proc/is_allowed_vent_crawl_item(obj/carried_item)
+/mob/living/proc/is_allowed_vent_crawl_item(obj/carried_item) as num
 	if(isanimal(src))
 		var/mob/living/simple_mob/S = src
 		if(carried_item == S.myid)
@@ -75,7 +75,7 @@
 				return TRUE //Allow them to carry items that fit in pockets
 	return ..()
 
-/mob/living/proc/ventcrawl_carry()
+/mob/living/proc/ventcrawl_carry() as num
 	for(var/atom/A in contents)
 		if(!is_allowed_vent_crawl_item(A))
 			to_chat(src, span_warning("You can't carry \the [A] while ventcrawling!"))
@@ -89,17 +89,17 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 		))
 
 /// The pipes within reach to crawl into.
-/mob/proc/ventcrawl_pipes_in_range()
-	var/list/pipes = list()
-	for(var/obj/machinery/atmospherics/unary/U in range(1))
+/mob/proc/ventcrawl_pipes_in_range() as /list /*returns: list(/obj/machinery/atmospherics/unary)*/
+	var/list/pipes /*: list(/obj/machinery/atmospherics/unary) */ = list()
+	for(var/obj/machinery/atmospherics/unary/U in exterior_range(1))
 		if(is_type_in_list(U, GLOB.ventcrawl_machinery) && Adjacent(U) && !is_welded(U))
 			pipes |= U
 	return pipes
 
 /// The pipe to crawl into; with several to pick from it asks, and the answer goes on through ventcrawl_pipe_answered() (null meanwhile).
-/mob/proc/start_ventcrawl()
+/mob/proc/start_ventcrawl() as /atom
 	var/atom/pipe
-	var/list/pipes = ventcrawl_pipes_in_range()
+	var/list/pipes /*: list(/obj/machinery/atmospherics/unary) */ = ventcrawl_pipes_in_range()
 	if(!pipes || !pipes.len)
 		to_chat(src, "There are no pipes that you can ventcrawl into within range!")
 		return
@@ -112,7 +112,7 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 		return pipe
 
 /// The mob picked one of several pipes to crawl into.
-/mob/living/proc/ventcrawl_pipe_answered(datum/act/request/A)
+/mob/living/proc/ventcrawl_pipe_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/atom/pipe = A.answer.value
@@ -125,10 +125,10 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 	return TRUE
 
 
-/mob/living/proc/ventcrawl_time(datum/act/op/A)
+/mob/living/proc/ventcrawl_time(datum/act/op/A) as num
 	return A.arg("time")
 
-/mob/living/proc/ventcrawl_in_done(datum/act/op/A)
+/mob/living/proc/ventcrawl_in_done(datum/act/op/A) as null
 	var/obj/machinery/atmospherics/unary/vent_found = A.arg("vent")
 	if(QDELETED(vent_found) || !can_ventcrawl())
 		return
@@ -139,7 +139,7 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 	forceMove(vent_found)
 	add_ventcrawl(vent_found)
 
-/mob/living/proc/handle_ventcrawl(atom/clicked_on)
+/mob/living/proc/handle_ventcrawl(atom/clicked_on) as null
 	if(!can_ventcrawl() || op_claimed(src))
 		return
 
@@ -150,7 +150,7 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 			vent_found = null
 
 	if(!vent_found)
-		for(var/obj/machinery/atmospherics/machine in range(1,src))
+		for(var/obj/machinery/atmospherics/machine in exterior_range(1,src))
 			if(is_type_in_list(machine, GLOB.ventcrawl_machinery))
 				vent_found = machine
 
@@ -198,7 +198,7 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 	else
 		to_chat(src, "You must be standing on or beside an air vent to enter it.")
 
-/mob/living/proc/add_ventcrawl(obj/machinery/atmospherics/starting_machine)
+/mob/living/proc/add_ventcrawl(obj/machinery/atmospherics/starting_machine) as null
 	STATE_SET(src, vent_crawl, is_ventcrawling, TRUE)
 	var/datum/pipe_network/network = starting_machine.return_network(starting_machine)
 	if(!network)
@@ -218,7 +218,7 @@ TYPE_TABLE_DECLARE(/mob/living, ventcrawl_get_item_whitelist, list( \
 	if(client)
 		client_screen_add(client, GLOB.global_hud.centermarker)
 
-/mob/living/proc/remove_ventcrawl()
+/mob/living/proc/remove_ventcrawl() as null
 	STATE_SET(src, vent_crawl, is_ventcrawling, FALSE)
 	if(client)
 		for(var/image/current_image in STATE_GET(src, living_misc, pipes_shown))

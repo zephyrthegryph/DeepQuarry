@@ -1,9 +1,9 @@
 /area
 	name = "\improper Unknown Location"
 	icon_state = "away"
-	var/list/valid_spawn_turfs
-	var/list/valid_mobs
-	var/list/valid_flora
+	var/list/valid_spawn_turfs //: list(/turf)
+	var/list/valid_mobs //: list(list(path = num))
+	var/list/valid_flora //: list(path = num)
 	var/mobcountmax = 0 as num
 	var/floracountmax = 0 as num
 	var/semirandom = FALSE as num
@@ -13,7 +13,7 @@
 	var/mob_intent = "default" as text	//"default" uses default settings, use "hostile", "retaliate", or "passive" respectively
 	var/ghostjoin = FALSE as num		//If true, enables ghost join on semirandom spawned mobs
 
-/area/proc/EvalValidSpawnTurfs()
+/area/proc/EvalValidSpawnTurfs() as null
 	//Adds turfs to the valid)turfs list, used for spawning.
 	if(mobcountmax || floracountmax || semirandom)
 		for(var/turf/simulated/floor/F in area_contents_of_type(src, /turf/simulated/floor))
@@ -38,7 +38,7 @@
 	if(floracountmax)
 		spawn_flora_on_turf()
 
-/area/proc/spawn_mob_on_turf()
+/area/proc/spawn_mob_on_turf() as num
 	if(!length(valid_mobs))
 		log_mapping("[src] does not have a set valid mobs list!")
 		return TRUE
@@ -67,7 +67,7 @@
 			var/mob/ourmob = new M(Turf)
 			adjust_mob(ourmob)
 
-/area/proc/adjust_mob(mob/living/simple_mob/M)
+/area/proc/adjust_mob(mob/living/simple_mob/M) as null
 	if(!isanimal(M))
 		log_admin("[src] spawned [M.type], which is not a simplemob, FIXIT")
 		return
@@ -85,7 +85,7 @@
 			brain.set_attack_on_sight(FALSE)  // brain auto-retaliates on damage
 		if("passive")
 			brain.set_attack_on_sight(FALSE)
-/area/proc/spawn_flora_on_turf()
+/area/proc/spawn_flora_on_turf() as num
 	if(!length(valid_flora))
 		log_mapping("[src] does not have a set valid flora list!")
 		return TRUE

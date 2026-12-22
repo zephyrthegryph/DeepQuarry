@@ -34,43 +34,43 @@ STATIC_ENTRY(loot_search)
 /loot
 	abstract_type = /loot
 
-/proc/loot(table = null, count = null, chance = null, all = null, hook = null, per_round = null, unlucky = null, uncommon = null, rare = null, gamma_chance = null, depletion = null, repeat_search = null) as /datum/entry
+/proc/loot(table /*: list(path|text|/datum/loot_entry = num|null) */ = null, count = null as num, chance = null as num, all /*: list(path|text|/datum/loot_entry) */ = null, hook /*: /proc */ = null, per_round = null as num, unlucky /*: list(path|text|/datum/loot_entry = num|null) */ = null, uncommon /*: tuple(num, list(path|text|/datum/loot_entry = num|null)) */ = null, rare /*: tuple(num, list(path|text|/datum/loot_entry = num|null)) */ = null, gamma_chance = null as num, depletion /*: list(num) */ = null, repeat_search /*: num */ = null) as /datum/entry
 	PROC_SLOT(hook)
 	return entry_make(ENTRY_LOOT, null, list("table" = table, "count" = count, "chance" = chance, "all" = all, "hook" = hook, "per_round" = per_round, \
 		"unlucky" = unlucky, "uncommon" = uncommon, "rare" = rare, "gamma_chance" = gamma_chance, "depletion" = depletion, "repeat_search" = repeat_search))
 
 /// loot_tier(chance, list(entries)): a searched pile's uncommon or rare tier.
-/proc/loot_tier(chance, list/entries)
+/proc/loot_tier(chance as num, list/entries /*: list(path|text|/datum/loot_entry = num|null) */) as /list /*returns: list(list(path|text|/datum/loot_entry = num|null)|num)*/
 	return list(chance, entries)
 
 /// loot_depletion(left, delete): the source can be searched `left` times in total; `delete`: qdel it then.
-/proc/loot_depletion(left, delete)
+/proc/loot_depletion(left as num, delete as num) as /list /*returns: list(num)*/
 	return list(left, delete)
 
 /// Table row: every entry of the list spawns together, weight `weight`.
-/proc/loot_set(weight, list/entries)
+/proc/loot_set(weight as num, list/entries /*: list(path|text|/datum/loot_entry) */) as /datum/loot_entry/group
 	return new /datum/loot_entry/group(weight, entries)
 
 /// Table row: a nested weighted pick among the list's entries (`/path = weight`, weight 1 without), weight `weight`.
-/proc/loot_sub(weight, list/entries)
+/proc/loot_sub(weight as num, list/entries /*: list(path|text|/datum/loot_entry = num|null) */) as /datum/loot_entry/sub
 	return new /datum/loot_entry/sub(weight, entries)
 
 /// Table row: a stack of `path` with `amount`, weight `weight`.
-/proc/loot_stack(weight, path, amount)
+/proc/loot_stack(weight as num, path /*: path */, amount as num) as /datum/loot_entry/stack
 	return new /datum/loot_entry/stack(weight, path, amount)
 
 /// Table row: one of the paths in `types` (evaluated once, e.g. subtypesof()), each with weight `weight` (so the row weighs weight * the list's length).
-/proc/loot_types(weight, list/types)
+/proc/loot_types(weight as num, list/types /*: list(path) */) as /datum/loot_entry/sub/types
 	return new /datum/loot_entry/sub/types(weight, types)
 
 /// loot_search(table = /loot/x, wake_chance = 0): the pile type searches `table` (a pure table or a spawner with a loot entry); `wake_chance` percent of the
 /// time a raccoon jumps out when it yields something.
-/proc/loot_search(table = null, wake_chance = null) as /datum/entry
+/proc/loot_search(table /*: path */ = null, wake_chance = null as num) as /datum/entry
 	return entry_make(ENTRY_LOOT_SEARCH, null, list("table" = table, "wake_chance" = wake_chance))
 
 /// What a configure(kind(...)) leaves: the inherited arguments, with the ones `changes` names (non-null) replaced. `groups` are the argument names that
 /// replace one another as a unit (naming any of them drops all of the inherited ones).
-/proc/entry_merge_args(datum/entry/old, datum/entry/changes, list/groups = null)
+/proc/entry_merge_args(datum/entry/old, datum/entry/changes, list/groups /*: list(list(text)) */ = null) as /list /*returns: list(text = json|path|/datum|/proc)*/
 	var/list/merged = old.args ? old.args.Copy() : list()
 	for(var/list/group as anything in groups)
 		var/named = FALSE
@@ -94,11 +94,11 @@ STATIC_ENTRY(loot_search)
 	return entry_make(ENTRY_LOOT_SEARCH, null, entry_merge_args(old, changes))
 
 /// The table a pile of `type` searches (its loot_search(table =) entry, inherited), or null.
-/proc/loot_search_table(type)
+/proc/loot_search_table(type /*: path */) /*returns: path|null*/
 	var/datum/entry/E = static_entry_of(type, ENTRY_LOOT_SEARCH)
 	return E?.args["table"]
 
 /// Percent chance that a search of a pile of `type` wakes a raccoon.
-/proc/loot_search_wake_chance(type)
+/proc/loot_search_wake_chance(type /*: path */) as num
 	var/datum/entry/E = static_entry_of(type, ENTRY_LOOT_SEARCH)
 	return E?.args["wake_chance"] || 0

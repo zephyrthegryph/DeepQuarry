@@ -33,13 +33,13 @@ CAPABILITIES(/datum/rx_state)
 /atom/proc/containment_ledger() as /datum/ledger
 	return rx?.containment_ledger
 
-/atom/proc/set_containment_ledger(datum/ledger/value)
+/atom/proc/set_containment_ledger(datum/ledger/value) as /datum
 	if(!value && !rx)
 		return
 	var/datum/rx_state/S = rx_of(src)
 	return rel_set(S, nameof(S.containment_ledger), value)
 
-/atom/proc/clear_containment_ledger()
+/atom/proc/clear_containment_ledger() as null
 	if(rx)
 		return rel_clear(rx, nameof(rx.containment_ledger))
 
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/rx_state)
 
 /// TRUE while a ledger is being built or is adopting contents (ledger_probe()): the holder marks itself changed by the links it makes, and a refresh that
 /// asked is not writing state when that happens.
-GLOBAL_VAR_INIT(ledger_adopting, FALSE)
+GLOBAL_VAR_INIT(ledger_adopting, FALSE) //: num|null
 
 /// ledger_probe()'s slow path: the ledger built if there is none, and synced.
 /proc/ledger_open(atom/holder, destroying = FALSE as num) as /datum/ledger
@@ -93,6 +93,17 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 		return null
 	return ledger_probe(holder)
 
+/// A departure hook may move the item again or recreate the new ledger.
+/atom/movable/proc/commit_slot_move(datum/ledger/departing, atom/destination) as null
+	departing.note_exit(src)
+	if(loc != destination || QDELING(destination))
+		return
+	var/datum/ledger/entered = destination.containment_ledger()
+	if(entered)
+		entered.note_enter(src)
+	else if(!isturf(destination))
+		ledger_for_arrival(destination)
+
 /// The existing ledger for `holder`, synced, or null. Unlike ledger_probe(), never
 /// creates one -- for read paths (rolling up a nested holder's contribution,
 /// walking a holder's children) that must not be what makes an empty holder
@@ -105,10 +116,10 @@ GLOBAL_VAR_INIT(ledger_adopting, FALSE)
 /// The measures the ledger aggregates: every registered measure with an
 /// aggregator, in a fixed order. Tag words follow them in a snapshot.
 /// Read with CACHED(ledger_measure_ids, "ids"); built once on first use.
-DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_ids), SC_NEVER)
+DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_ids), SC_NEVER) //: list(text = list(text))
 
-/proc/build_ledger_measure_ids() as /list
-	var/list/ids = list()
+/proc/build_ledger_measure_ids() as /list /*returns: list(text)*/
+	var/list/ids /*: list(text) */ = list()
 	var/datum/property_registry/registry = property_registry()
 	for(var/id in registry.measure_ids)
 		var/datum/property_def/def = registry.defs[id]
@@ -117,14 +128,14 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	return ids
 
 /// Number of tag words in a snapshot.
-/proc/ledger_tag_words()
+/proc/ledger_tag_words() as num
 	var/static/words
 	if(isnull(words))
 		words = max(1, CEILING(length(property_registry().tag_bits) / PROP_TAG_WORD_BITS, 1))
 	return words
 
 /// Aggregator for position `i` of a snapshot.
-/proc/ledger_aggregator(i)
+/proc/ledger_aggregator(i as num) as num
 	var/list/ids = CACHED(ledger_measure_ids, "ids")
 	if(i > length(ids))
 		return PROP_AGG_OR
@@ -135,12 +146,12 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// combined with its own ledger's aggregates (so nested holders roll up).
 /// A list of measure values then tag words, or null when it adds nothing.
 /// A nested holder's contribution is folded from its own contents.
-/proc/ledger_contribution(atom/movable/thing)
+/proc/ledger_contribution(atom/movable/thing) as /list /*returns: list(num)*/
 	var/datum/property_registry/registry = property_registry()
 	var/list/ids = CACHED(ledger_measure_ids, "ids")
 	var/count = length(ids)
 	var/words = ledger_tag_words()
-	var/list/nested
+	var/list/nested /*: list(null|num) */
 	var/datum/ledger/inner = ledger_peek(thing)
 	if(inner)
 		nested = inner.recompute()
@@ -171,43 +182,44 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	/// The holder's slot (holder() reads it back): the ledger keeps no reference to its holder.
 	var/tmp/holder_slot = 0 as num
 	/// The holder type's /datum/relation_definition/slot singletons, in declaration order.
-	var/tmp/list/defs
+	var/tmp/list/defs //: list(/datum/relation_definition/slot)
 	/// Id of the slot legacy moves land in.
-	var/default_id
+	var/default_id as text|null
 	/// Slot id -> list of things, in insertion order.
-	var/tmp/list/slots
+	var/tmp/list/slots //: list(text = list(/atom/movable))
 	/// Slot id -> capacity used.
-	var/list/used
+	var/list/used //: list(text = num)
 	/// Thing's slot -> entry record (LEDGER_E_*): the ledger keeps no reference to a thing (slot_datums() reads them back).
-	var/tmp/alist/entries
+	var/tmp/alist/entries //: alist(num = list(null|num|path|text))
 	/// Things recorded, for sync()'s fast path.
 	var/tracked = 0 as num
 	/// Entry serials only increase (the last one issued), so an entry id is never reused.
 	var/last_serial = 0 as num
 	/// The slot the next note_enter() of the thing whose slot is `pending_thing_slot` goes to (api.dm).
 	var/tmp/pending_thing_slot = 0 as num
-	var/pending_slot
+	var/pending_slot //: text|null
 	/// Keyed slots only (J4): slot id -> (key -> thing). Lazy; a holder with
 	/// no keyed slot never allocates this.
-	var/tmp/list/keys
+	var/tmp/list/keys //: list(text = list(path|text = /atom/movable))
 	/// L1: the flags (LEDGER_MOVE_* ) the next note_enter() consumes, set by
 	/// the mover just before the forceMove/reslot that triggers it. Same
 	/// pattern as pending_thing_slot/pending_slot.
-	var/tmp/pending_flags
+	var/tmp/pending_flags as num|null
 	/// L1: the flags the next note_exit() on *this* (the departing) ledger
 	/// consumes. Set by the mover on the thing's current ledger just before
 	/// the move that triggers it.
-	var/tmp/pending_exit_flags
+	var/tmp/pending_exit_flags as num|null
 	/// J5: how many of our current slot members have their own nonzero
 	/// move_hooks (own bits or a subtree beneath them). Keeps this holder's
 	/// MOVE_HOOK_SUBTREE bit accurate in O(1); see adjust_hooked().
 	var/tmp/hooked_count = 0 as num
 
 /// The holder, or null once it is deleted.
-/datum/ledger/proc/holder()
-	return slot_datum(holder_slot)
+/datum/ledger/proc/holder() as /atom
+	var/atom/owner = slot_datum(holder_slot)
+	return owner
 
-/datum/ledger/New(atom/holder, list/defs)
+/datum/ledger/New(atom/holder, list/defs /*: list(/datum/relation_definition/slot) */)
 	..()
 	holder_slot = SLOT(holder)
 	src.defs = defs
@@ -223,7 +235,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		var/datum/relation_definition/slot/first = defs[1]
 		default_id = first.slot_id
 
-/datum/ledger/proc/def_by_id(id) as /datum/relation_definition/slot
+/datum/ledger/proc/def_by_id(id as text) as /datum/relation_definition/slot
 	for(var/datum/relation_definition/slot/def as anything in defs)
 		if(def.slot_id == id)
 			return def
@@ -231,7 +243,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 
 // ---- Keyed slots (J4) ----
 
-/datum/ledger/proc/index_key(slot_id, key, atom/movable/thing)
+/datum/ledger/proc/index_key(slot_id as text, key /*: path|text */, atom/movable/thing) as null
 	LAZYINITLIST(keys)
 	var/list/slot_keys = keys[slot_id]
 	if(!slot_keys)
@@ -239,7 +251,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		keys[slot_id] = slot_keys
 	slot_keys[key] = thing
 
-/datum/ledger/proc/unindex_key(slot_id, key, atom/movable/thing)
+/datum/ledger/proc/unindex_key(slot_id as text, key, atom/movable/thing) as null
 	if(isnull(key) || !keys)
 		return
 	var/list/slot_keys = keys[slot_id]
@@ -248,11 +260,11 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	if(slot_keys[key] == thing)
 		slot_keys -= key
 		if(!length(slot_keys))
-			keys -= slot_id
+			keys?.Remove(slot_id)
 	UNSETEMPTY(keys)
 
 /// The thing keyed `key` in `slot_id`, or null. O(1).
-/datum/ledger/proc/slot_lookup(slot_id, key)
+/datum/ledger/proc/slot_lookup(slot_id as text, key /*: text */) as /atom/movable
 	if(isnull(key) || !keys)
 		return null
 	var/list/slot_keys = keys[slot_id]
@@ -261,7 +273,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// Re-reads `thing`'s key in whichever of our slots it is in, and re-indexes
 /// it. Called when something that changes `slot_key()`'s answer happens to a
 /// thing already inserted (its holder doesn't know on its own).
-/datum/ledger/proc/rekey(atom/movable/thing)
+/datum/ledger/proc/rekey(atom/movable/thing) as null
 	var/list/entry = entries[slot_known(thing)]
 	if(!entry)
 		return
@@ -280,14 +292,14 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// Adopts contents that arrived without a move and forgets things that left
 /// without one. One comparison when nothing changed.
 /// The things the ledger has entries for, as a new list.
-/datum/ledger/proc/entry_things()
+/datum/ledger/proc/entry_things() as /list /*returns: list(/atom/movable)*/
 	. = list()
 	for(var/entry_slot in entries)
 		var/atom/movable/thing = slot_datum(entry_slot)
 		if(thing)
 			. += thing
 
-/datum/ledger/proc/sync()
+/datum/ledger/proc/sync() as null
 	if(length(holder().contents) == tracked)
 		return
 	for(var/atom/movable/thing as anything in entry_things())
@@ -346,7 +358,9 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	var/datum/relation_definition/slot/def = def_by_id(id)
 	if(def?.keyed)
 		unindex_key(id, entry[LEDGER_E_KEY], thing)
-	entries -= slot_known(thing)
+	var/member_slot = slot_known(thing)
+	if(entries)
+		entries -= member_slot
 	var/list/things = slots[id]
 	things -= thing
 	used[id] -= entry[LEDGER_E_COST]
@@ -367,7 +381,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 		own_contents_exit(holder(), thing)
 
 /// Moves a thing already inside between two of the holder's slots.
-/datum/ledger/proc/reslot(atom/movable/thing, new_id, flags = 0 as num)
+/datum/ledger/proc/reslot(atom/movable/thing, new_id as text, flags = 0 as num) as null
 	var/list/entry = entries[slot_known(thing)]
 	var/old_id = entry[LEDGER_E_SLOT]
 	if(old_id == new_id)
@@ -407,7 +421,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 
 /// The aggregates folded from what is inside now, as a snapshot-shaped list, recursing into nested holders. Reads each thing's
 /// properties as they are at this moment, so there is nothing to refresh when one of them changes.
-/datum/ledger/proc/recompute()
+/datum/ledger/proc/recompute() as /list /*returns: list(null|num)*/
 	sync()
 	. = new /list(length(CACHED(ledger_measure_ids, "ids")) + ledger_tag_words())
 	for(var/atom/movable/thing as anything in holder().contents)
@@ -418,24 +432,24 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 			.[i] = property_combine(ledger_aggregator(i), .[i], snapshot[i])
 
 /// Aggregate of measure `id` over everything inside, or null.
-/datum/ledger/proc/aggregate(id)
+/datum/ledger/proc/aggregate(id as text) as num
 	var/list/ids = CACHED(ledger_measure_ids, "ids")
 	var/index = ids.Find(id)
 	if(!index)
 		CRASH("[id] is not a ledger aggregate")
-	var/list/totals = recompute()
+	var/list/totals /*: list(null|num) */ = recompute()
 	return totals[index]
 
 /// Whether anything inside has tag `tag`.
-/datum/ledger/proc/has_tag(tag)
+/datum/ledger/proc/has_tag(tag as text) as num
 	var/bit = property_registry().tag_bits[tag]
 	if(isnull(bit))
 		CRASH("unknown tag [tag]")
-	var/list/totals = recompute()
+	var/list/totals /*: list(null|num) */ = recompute()
 	return (totals[length(CACHED(ledger_measure_ids, "ids")) + round(bit / PROP_TAG_WORD_BITS) + 1] & (1 << (bit % PROP_TAG_WORD_BITS))) ? TRUE : FALSE
 
 /// Mismatches between the ledger and the holder's real contents, as text. Empty when sound.
-/datum/ledger/proc/verify()
+/datum/ledger/proc/verify() as /list /*returns: list(text)*/
 	. = list()
 	var/total = 0
 	for(var/id in slots)
@@ -456,7 +470,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 	. += verify_keys()
 
 /// Recomputes the key index from the entries and compares it to `keys`.
-/datum/ledger/proc/verify_keys()
+/datum/ledger/proc/verify_keys() as /list /*returns: list(text)*/
 	. = list()
 	var/list/want = list()
 	for(var/atom/movable/thing as anything in entry_things())
@@ -493,12 +507,12 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 // ---- Entry ids ----
 
 /// "interior#12": the slot and a serial unique for this holder's lifetime.
-/datum/ledger/proc/entry_id(atom/movable/thing)
+/datum/ledger/proc/entry_id(atom/movable/thing) as text
 	var/list/entry = entries[slot_known(thing)]
 	return entry ? "[entry[LEDGER_E_SLOT]][LEDGER_ENTRY_SEPARATOR][entry[LEDGER_E_SERIAL]]" : null
 
 /// The thing an entry id names, or null when stale (it left, or was reslotted).
-/datum/ledger/proc/find_entry(entry_id)
+/datum/ledger/proc/find_entry(entry_id as text) as /atom/movable
 	var/split = findlasttext(entry_id, LEDGER_ENTRY_SEPARATOR)
 	if(!split)
 		return null
@@ -512,14 +526,14 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 
 /// Every thing inside, slots in declaration order, each in insertion order.
 /// The state serializer numbers children in this order (code/datums/state/).
-/datum/ledger/proc/ordered()
+/datum/ledger/proc/ordered() as /list /*returns: list(num)*/
 	. = list()
 	for(var/datum/relation_definition/slot/def as anything in defs)
 		. += slots[def.slot_id]
 
 /// Called on the holder whenever a thing enters or leaves one of its slots.
 /// Runs inside the move, so it must not sleep. An occupant pod's slot tells its pod (occupant_pod_slot_changed(): one list read for any other slot).
-/atom/proc/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/atom/proc/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num) as null
 	containment_slot_changed(slot_id, thing, inserted)
 
 // ---- Thing-side commit hooks (J6) ----
@@ -533,25 +547,25 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// qdel anything. Only called when `has_slot_hooks` is set. `flags` carries
 /// LEDGER_MOVE_FORCED and, during the destroy transaction's contents phase
 /// (L1 §3), LEDGER_MOVE_DESTROYING -- skip re-derivation work when it's set.
-/atom/movable/proc/on_slotted(atom/holder, slot_id, flags = 0 as num)
+/atom/movable/proc/on_slotted(atom/holder, slot_id as text, flags = 0 as num) as null
 	return
 
 /// Called on `thing` right after it leaves `slot_id` on `holder`: from
 /// note_exit() and from reslot(). Same constraints and `flags` as on_slotted().
-/atom/movable/proc/on_unslotted(atom/holder, slot_id, flags = 0 as num)
+/atom/movable/proc/on_unslotted(atom/holder, slot_id as text, flags = 0 as num) as null
 	return
 
 // ---- Keyed slots (J4) ----
 
 /// The key a keyed slot stores for `thing` at insert, or null. Override per
 /// type (a body part returns its organ_tag).
-/atom/movable/proc/slot_key()
+/atom/movable/proc/slot_key() /*returns: text|path*/
 	return null
 
 /// Re-reads and re-indexes `thing`'s key in whichever of its holder's slots
 /// it is in. Call this after something changes what slot_key() answers for
 /// a thing that is already inserted into a keyed slot.
-/atom/movable/proc/ledger_rekey()
+/atom/movable/proc/ledger_rekey() as null
 	var/datum/ledger/L = ledger_peek(loc)
 	L?.rekey(src)
 
@@ -566,7 +580,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// Called on `src` right before `loc =` (doMove()), if MOVE_HOOK_CLOCK is set. Must not move, qdel or sleep -- a debug assert
 /// in doMove() checks `loc` didn't change out from under it. May call
 /// after()/qdel(watch) and clock procs.
-/atom/movable/proc/move_hook_before()
+/atom/movable/proc/move_hook_before() as null
 	return
 
 /// Called on `src` right after note_enter() (doMove()), before
@@ -574,7 +588,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// called on a move into nullspace (deletion) -- there is no "after" state
 /// to hook into; move_hook_before() already ran, so clocks settle and cancel
 /// there instead. Same constraints as move_hook_before().
-/atom/movable/proc/move_hook_after()
+/atom/movable/proc/move_hook_after() as null
 	return
 
 /// Walks `src`'s own contents for hooked descendants and fires their
@@ -582,7 +596,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// (nothing hooked anywhere inside it). This is what lets a clocked item
 /// deep in a carried bag react to the bag moving, even though the item's
 /// own `loc` never changes.
-/atom/movable/proc/move_hook_walk(before)
+/atom/movable/proc/move_hook_walk(before as num) as null
 	for(var/atom/movable/child as anything in contents)
 		if(!child.containment_move_flags())
 			continue
@@ -598,7 +612,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// move. doMove() calls this only when `move_hooks` is already known
 /// nonzero (its one var test), so this itself never runs for an unhooked
 /// mover -- the whole point of the gate.
-/atom/movable/proc/move_hooks_dispatch(before)
+/atom/movable/proc/move_hooks_dispatch(before as num) as null
 #ifdef TESTING
 	var/atom/check_loc = loc
 #endif
@@ -620,7 +634,7 @@ DECLARE_SHARED_CACHE(ledger_measure_ids, GLOBAL_PROC_REF(build_ledger_measure_id
 /// propagate() bubbling aggregate changes, but for hookedness, which isn't
 /// part of the property snapshot. O(1): a counter and a bit test, no scan,
 /// no P1 query.
-/datum/ledger/proc/adjust_hooked(delta as num)
+/datum/ledger/proc/adjust_hooked(delta as num) as null
 	var/had = hooked_count > 0
 	hooked_count += delta
 	var/have = hooked_count > 0

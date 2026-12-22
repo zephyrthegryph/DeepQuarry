@@ -19,10 +19,10 @@
 /// also carries the datum's reference count, so a step that leaves a reference behind
 /// (one that something outside the DM walk holds) shows as the step where the count rises.
 /// Log entries are not traced: logging a line creates an entry, evicting an old one destroys it, and tracing that destroy logs again without end.
-GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
+GLOBAL_VAR_INIT(lifecycle_trace_depth, 0) //: num|null
 #define LIFECYCLE_TRACE(D, what) if(GLOB.lifecycle_trace_depth && !istype(D, /datum/log_entry)) { log_world("LIFECYCLE_TRACE: [D.type] [ref(D)] [what] refs=[refcount(D)]") }
 
-/proc/destroy_transaction(datum/D, force, datum/qdel_item/trash)
+/proc/destroy_transaction(datum/D, force as num, datum/qdel_item/trash) as num
 	var/hint = QDEL_HINT_QUEUE
 	var/aborted = FALSE
 	GLOB.destroy_transaction_depth++
@@ -55,7 +55,7 @@ GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
 /// any other datum needs lifecycle_release_records()), handles released, and
 /// a movable's contents released by their slots' policies (spilled, kept or deleted as declared), and only what no slot accounts for deleted (as
 /// /atom/movable/Destroy() would have).
-/proc/lifecycle_finish_aborted(datum/D, force = FALSE as num)
+/proc/lifecycle_finish_aborted(datum/D, force = FALSE as num) as null
 	// A fault before the contents phase never ran the slots' policies: run them now, or a crate with a runtime in its unbind would delete what it
 	// holds instead of spilling it.
 	if(ismovable(D) && D.destroy_phase < LIFECYCLE_PHASE_CONTENTS)
@@ -105,7 +105,7 @@ GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
 /// moveToNullspace()). One still somewhere had a Destroy() that skipped ..()
 /// or runtimed: it is moved out here, so it never lingers on a turf where
 /// nothing can delete it again.
-/proc/lifecycle_release_loc(atom/movable/AM, aborted)
+/proc/lifecycle_release_loc(atom/movable/AM, aborted as num) as null
 	if(isnull(AM.loc))
 		return
 	if(!aborted)
@@ -122,7 +122,7 @@ GLOBAL_VAR_INIT(lifecycle_trace_depth, 0)
 /// place in it is the only thing that decides when it runs (destroy_sequence_tests.dm checks
 /// the invariants: phases never go backwards except the effects' second half, and the contents
 /// release check sits right after the contents steps, before links dispose of the ledger).
-GLOBAL_LIST_INIT(destroy_step_sequence, list(
+GLOBAL_LIST_INIT(destroy_step_sequence, list( //: list(num)
 	DESTROY_STEP_GUARD, // phase 0: QDELETED(D) from here; the teardown guard refuses new work
 	DESTROY_STEP_LEAVE_REGISTRIES, // non-atoms leave registries (atoms do it in dematerialize)
 	DESTROY_STEP_MIND, // phase 0.5: minds, pre-order, whole tree (movables)
@@ -143,16 +143,16 @@ GLOBAL_LIST_INIT(destroy_step_sequence, list(
 /// How many destroy transactions are running (nested qdel()s inside a teardown count). While it
 /// is positive, the teardown guard refuses writes touching dying entities silently
 /// (code/datums/ownership/guard.dm).
-GLOBAL_VAR_INIT(destroy_transaction_depth, 0)
+GLOBAL_VAR_INIT(destroy_transaction_depth, 0) //: num|null
 
 /// How many of the running destroy transactions are forced (qdel(force = TRUE)). While it is positive, every nested destroy resolves its
 /// contents as forced too: a forced delete of a body deletes the backpack it wears and the box in that backpack, instead of the backpack
 /// spilling the box onto the floor (admission.md D10: a forced delete leaves no litter, at any depth).
-GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
+GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0) //: num|null
 
 /// Runs GLOB.destroy_step_sequence on D. Each step sets D.destroy_phase to its phase (never
 /// lowering it) before it runs and is timed onto that phase.
-/proc/destroy_transaction_phases(datum/D, force, datum/qdel_item/trash)
+/proc/destroy_transaction_phases(datum/D, force as num, datum/qdel_item/trash) as num
 	LIFECYCLE_TRACE(D, "begin")
 	// Indexed by LIFECYCLE_PHASE_* id, so it must have a slot per phase
 	// (an empty lazy list made every phase write an out-of-bounds runtime).
@@ -164,10 +164,16 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 	var/turf/effects_turf
 	var/tick
 	var/phase
+	var/movable_subject = ismovable(D)
 	for(var/step in GLOB.destroy_step_sequence)
-		phase = DESTROY_STEP_PHASE(step)
+		phase = trash.step_phases[step]
 		if(D.destroy_phase < phase)
 			D.destroy_phase = phase
+		// Advance destroy_phase even for omitted steps, without reading the clock.
+		if(!movable_subject && (step == DESTROY_STEP_MIND || (step >= DESTROY_STEP_CONTENTS_RESOLVE && step <= DESTROY_STEP_CONTENTS_CHECK_RELEASED)))
+			continue
+		if(step == DESTROY_STEP_EFFECTS_AFTER && !effects_turf)
+			continue
 		tick = world.tick_usage
 		switch(step)
 			if(DESTROY_STEP_GUARD)
@@ -186,8 +192,6 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				continue // untimed, as before
 			if(DESTROY_STEP_MIND)
 				// A no-op until a body plan declares a TRANSFER(mind) slot_def (FluffStation Medical, O2).
-				if(!ismovable(D))
-					continue
 				lifecycle_resolve_minds(D)
 			if(DESTROY_STEP_UNBIND)
 				D.lifecycle_unbind()
@@ -200,17 +204,11 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 					own_release_from_owner(D)
 			if(DESTROY_STEP_CONTENTS_RESOLVE)
 				// Children before parents: see code/datums/containment/lifecycle.dm's header.
-				if(!ismovable(D))
-					continue
 				var/atom/movable/resolving = D
 				resolving.lifecycle_resolve_contents(force || GLOB.destroy_transaction_forced_depth > 0)
 			if(DESTROY_STEP_CONTENTS_SPILL)
-				if(!ismovable(D))
-					continue
 				own_spill_phase(D)
 			if(DESTROY_STEP_CONTENTS_CHECK_RELEASED)
-				if(!ismovable(D))
-					continue
 				var/atom/movable/checking = D
 				checking.lifecycle_check_released()
 			if(DESTROY_STEP_LINKS)
@@ -220,7 +218,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				D.on_destroy(force) // the type's destroy hook: back-vars, partners and handles still live
 				if(D.sched_rec)
 					entity_behaviours_on_destroy(D) // each attached behaviour's on_entity_destroy(E)
-				if(ismovable(D))
+				if(movable_subject)
 					lifecycle_leave_own_slot(D) // slot-exit hooks see live back-refs
 				lifecycle_clear_links(D)
 			if(DESTROY_STEP_TEARDOWN)
@@ -248,8 +246,6 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				if(D.destroy_hint && hint == QDEL_HINT_QUEUE)
 					hint = D.destroy_hint
 			if(DESTROY_STEP_EFFECTS_AFTER)
-				if(!effects_turf)
-					continue
 				effects.apply_after(D, effects_turf)
 			if(DESTROY_STEP_SCRUB)
 				// Null outbound declared owned/pair vars to break reference cycles, then hand D
@@ -259,8 +255,14 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 				// leak_check.dm: nothing D still holds may be a deleted object that holds D back.
 				if(GLOB.lifecycle_leak_check && hint != QDEL_HINT_LETMELIVE)
 					lifecycle_postcondition(D)
-				continue // untimed, as before
-		lifecycle_time(trash, phase, tick)
+					// Outside the phases (as before), but counted: the check runs on every destroy in test builds only.
+					GLOB.lifecycle_postcondition_ms += TICK_USAGE_TO_MS(tick)
+				continue
+		var/elapsed_ms = TICK_USAGE_TO_MS(tick)
+		trash.phase_ms[phase] += elapsed_ms
+		#ifdef BENCHMARK_DEEP_PROFILE
+		benchmark_qdel_phase(phase, elapsed_ms)
+		#endif
 		LIFECYCLE_TRACE(D, "[DESTROY_STEP_NAME(step)] done")
 
 	LIFECYCLE_TRACE(D, "end")
@@ -274,22 +276,13 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// partners. It keeps its loc until Destroy() (phase 7) moves it out; that
 /// move's note_exit() then finds no entry. The ledger never re-adopts it:
 /// sync() skips things being deleted.
-/proc/lifecycle_leave_own_slot(atom/movable/AM)
+/proc/lifecycle_leave_own_slot(atom/movable/AM) as null
 	var/atom/holder = AM.loc
 	var/datum/ledger/L = holder?.containment_ledger()
 	if(!L?.entries[slot_known(AM)])
 		return
 	L.pending_exit_flags = LEDGER_MOVE_FORCED
 	L.note_exit(AM)
-
-/// Accumulates the milliseconds since `start_tick` onto phase `id`. Cheap:
-/// one TICK_USAGE_TO_MS and one list write, mirroring how destroy_time
-/// itself is already measured in qdel().
-/proc/lifecycle_time(datum/qdel_item/trash, id, start_tick)
-	trash.phase_ms[id] += TICK_USAGE_TO_MS(start_tick)
-	#ifdef BENCHMARK_DEEP_PROFILE
-	benchmark_qdel_phase(id, TICK_USAGE_TO_MS(start_tick))
-	#endif
 
 // ---- Declared destroy behaviour ----
 
@@ -330,7 +323,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 
 /// Releases HUD/screen objects from any client they're shown to, stops walk()
 /// loops, and tears down the datum's engine state.
-/proc/lifecycle_teardown(datum/D)
+/proc/lifecycle_teardown(datum/D) as null
 	if(isatom(D))
 		var/atom/AT = D
 		AT.lifecycle_release_screen()
@@ -342,14 +335,14 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// Removes `src` from any client's `screen` list it is shown on. Default: a
 /// plain atom shows on nobody's screen. /obj/screen overrides this to leave
 /// whichever hud/mob it was added to.
-/atom/proc/lifecycle_release_screen()
+/atom/proc/lifecycle_release_screen() as null
 	return
 
 /// The engine teardown (phase 5, and an aborted transaction): every OM
 /// timer, deadline, hook, task, grant and behaviour `D` has
 /// (entity_teardown_rest(), code/engine/entity.dm). The slot goes later, once Destroy() and the scrub are done
 /// (lifecycle_release_slot()). Safe to call twice: both halves check their own state.
-/proc/lifecycle_release_records(datum/D)
+/proc/lifecycle_release_records(datum/D) as null
 	// engine (code/engine/entity.dm): contributions and grants this
 	// datum holds anywhere, its own store, behaviours (on_stop), deadlines, tasks.
 	if(D.sched_rec)
@@ -361,7 +354,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// The last thing a destroy transaction does to `D`: the engine's tables and queues let it go while its slot is still valid (engine_forget(): a table
 /// keyed by slot_of(D) cleans itself up there), then the slot is released, so every handle to D stops resolving and the slot table lets go of D. It runs after
 /// Destroy() and the scrub because those still leave registries and drop indexes keyed by D's slot. Nothing may name D again afterwards (slot_make() reports it).
-/proc/lifecycle_release_slot(datum/D)
+/proc/lifecycle_release_slot(datum/D) as null
 	engine_forget(D)
 	if(D.handle_slot)
 		slot_release(D)
@@ -373,7 +366,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// sound, debris type, neighbour update. Declared with DESTROY_EFFECTS(PATH,
 /// DATA); phase 6 of destroy_transaction() applies it (merged per turf under a
 /// batch). Null: no effects.
-/datum/proc/destroy_effects()
+/datum/proc/destroy_effects() as /datum/destroy_effects_data
 	return null
 
 // ---- Phase 8: scrub ----
@@ -381,7 +374,7 @@ GLOBAL_VAR_INIT(destroy_transaction_forced_depth, 0)
 /// Phase 8: an owned var re-set during teardown is deleted and reported (own_scrub(), never a
 /// silent null); REF views still set are unlinked. D is not parked anywhere, it is simply
 /// handed to the GC from here.
-/proc/lifecycle_scrub(datum/D)
+/proc/lifecycle_scrub(datum/D) as null
 	own_scrub(D)
 
 /datum/controller/lifecycle_registry_immortal()

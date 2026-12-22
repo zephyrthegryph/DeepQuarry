@@ -5,7 +5,7 @@
 	default_value = FALSE // opt-in: the hover line at the top of the map is off unless the player turns it on
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/screentips/apply_to_client(client/client, value)
+/datum/preference/toggle/screentips/apply_to_client(client/client, value as num)
 	client.set_hover_tracking(value || keybinding_profile_uses_hover(client.mob?.keybind_profile() || KEYBIND_PROFILE_DEFAULT, client.keybinding_overrides()))
 	if(!value)
 		client.clear_screentip()
@@ -19,7 +19,7 @@ TYPE_TABLE(/datum/preference/choiced/tgui_layout, pref_choices, list(TGUI_LAYOUT
 /datum/preference/choiced/tgui_layout/create_default_value()
 	return TGUI_LAYOUT_GRID
 
-/datum/preference/choiced/tgui_layout/apply_to_client(client/client, value)
+/datum/preference/choiced/tgui_layout/apply_to_client(client/client, value /*: text|num|path */)
 	for (var/datum/tgui/tgui as anything in client.mob?.tgui_open_uis)
 		// Force it to reload either way
 		tgui.update_tgui_static_data(client.mob)
@@ -37,20 +37,8 @@ TYPE_TABLE(/datum/preference/choiced/tgui_layout, pref_choices, list(TGUI_LAYOUT
 	savefile_key = "preset_colors"
 	maximum_value_length = 160
 
-/datum/preference/text/preset_colors/apply_to_client(client/client, value)
+/datum/preference/text/preset_colors/apply_to_client(client/client, value as text)
 	return
-
-/datum/preference/toggle/ui_scale
-	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
-	savefile_key = "ui_scale"
-	savefile_identifier = PREFERENCE_PLAYER
-	default_value = FALSE // Set to true once lobby screen is migrated to tgui and browse are replaced with datum browser
-
-/datum/preference/toggle/ui_scale/apply_to_client(client/client, value)
-	if(!istype(client))
-		return
-
-	client.refresh_tgui()
 
 /// Enables flashing the window in your task tray for important events
 /datum/preference/toggle/window_flashing

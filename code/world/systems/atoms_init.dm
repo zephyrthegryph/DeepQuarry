@@ -1,5 +1,5 @@
 /// Init this specific atom
-/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE as num, list/arguments)
+/datum/system/atoms/proc/InitAtom(atom/A, from_template = FALSE as num, list/arguments) as num
 
 	var/the_type = A.type
 
@@ -72,7 +72,7 @@
 	GLOB.atom_initializing = A
 	ctor_plan_current = plan | 0 // a number: the plan bits
 	if(outer_initializing)
-		GLOB.atoms_init_outer += outer_initializing // still partway through its own Initialize() while this one's runs
+		LAZYADD(GLOB.atoms_init_outer, outer_initializing) // still partway through its own Initialize() while this one's runs
 	if((plan ? (plan & CTOR_FROM_TABLE) : GLOB.init_from_table_types[A.type]) && length(arguments) == 1 && !A.color)
 		A.table_initialize()
 		result = INITIALIZE_HINT_NORMAL
@@ -93,7 +93,8 @@
 		catch(var/exception/e)
 			if(param_drop_pending?[A])
 				params_drop(A)
-			setup_pending -= A
+			if(setup_pending)
+				setup_pending -= A
 			throw e
 	// keeps_if() (code/engine/lifeforms/keeps_if.dm): a failed condition is the atom's INITIALIZE_HINT_QDEL.
 	if(length(init_discard_pending) && init_discard_pending[A] && keeps_if_discarded(A) && result == INITIALIZE_HINT_NORMAL)
@@ -111,12 +112,13 @@
 			if(setup_run(A, FALSE, length(arguments) ? arguments[1] : FALSE) == INITIALIZE_HINT_QDEL)
 				result = INITIALIZE_HINT_QDEL
 		else
-			setup_pending -= A
+			if(setup_pending)
+				setup_pending -= A
 	BOOT_PHASE_END(bp_setup, "InitAtom: setup_run" + BOOT_KIND(A), A)
-	if(!(A.datum_flags & DF_CONSTRUCT_NOTED))
+	if(!(A.datum_flags & (DF_CONSTRUCT_NOTED | DF_TREE_BIRTH)))
 		A.datum_flags &= ~DF_CONSTRUCTING // born with nothing noted: construction_birth() would only clear the flag
 	else
-		construction_birth(A) // silent construction ends: what it wrote is published once, its on_change baselines taken (code/engine/change/refresh.dm)
+		construction_birth(A, result) // silent construction ends: what it wrote is published once, its on_change baselines taken (code/engine/change/refresh.dm)
 
 	// param(keep = FALSE) values are for Initialize() and the type's setup() (a statue's setup reads the mob it copies); they go once both ran
 	// (code/engine/lifeforms/params.dm).
@@ -180,7 +182,8 @@
 			// Created straight into a holder with a ledger: nothing is noted here. The ledger is made on first use and its sync() adopts whatever
 			// arrived without a move (code/engine/refs/containment/ledger.dm), so a holder whose ledger is never asked for costs nothing at init.
 		if(created_atoms && from_template && ispath(the_type, /atom/movable))//we only want to populate the list with movables
-			created_atoms += A.get_all_contents()
+			var/list/atom_contents /*: list(/atom) */ = A.get_all_contents()
+			LAZYADD(created_atoms, atom_contents)
 
 	#ifdef BENCHMARK_DEEP_PROFILE
 	benchmark_init_frame_end(bench_depth, the_type, bench_init_mark)
@@ -192,7 +195,7 @@
 /// not being deleted. The same steps in the same order, without the branches the plan already answers: its setup(early = TRUE) rows, the
 /// table_initialize() chain, its plain setup() rows, the construction flags, materializing, and the location's "created here" notice. Returns what
 /// InitAtom() returns. init_inert_parity compares the two for every inert type on the map.
-/datum/system/atoms/proc/InitAtomInert(atom/A, bits, list/arguments, from_template)
+/datum/system/atoms/proc/InitAtomInert(atom/A, bits as num, list/arguments /*: list(num) */, from_template as num) as num
 	A.datum_flags |= DF_CONSTRUCTING
 	if(isturf(A.loc))
 		var/turf/home = A.loc
@@ -217,7 +220,7 @@
 	GLOB.atom_initializing = A
 	ctor_plan_current = bits
 	if(outer_initializing)
-		GLOB.atoms_init_outer += outer_initializing
+		LAZYADD(GLOB.atoms_init_outer, outer_initializing)
 	BOOT_PHASE_BEGIN(bp_inert)
 	A.table_initialize()
 	BOOT_PHASE_END(bp_inert, "InitAtomInert: table_initialize (includes caps_init, nested inits)" + BOOT_KIND(A), A)
@@ -259,15 +262,16 @@
 			PUBLISH(location, atom_after_successful_initialized_on, created = A, mapload = arguments[1])
 		RANGE_WATCH(location, RANGE_INITIALIZED, A, arguments[1])
 	if(created_atoms && from_template && ismovable(A))
-		created_atoms += A.get_all_contents()
+		var/list/atom_contents /*: list(/atom) */ = A.get_all_contents()
+		LAZYADD(created_atoms, atom_contents)
 	#ifdef BENCHMARK_DEEP_PROFILE
 	benchmark_init_frame_end(bench_depth, A.type, bench_init_mark)
 	#endif
 	return qdeleted || QDELING(A)
 
 /// Binds everything a batch queued, one bind_list() per binder.
-/datum/system/atoms/proc/flush_decl_binds()
-	var/list/queued = deferred_decl_binds
+/datum/system/atoms/proc/flush_decl_binds() as null
+	var/list/queued /*: list(/datum) */ = deferred_decl_binds
 	deferred_decl_binds = null
 	for(var/path in queued)
 		var/list/atoms = queued[path]
@@ -275,7 +279,7 @@
 			decl_binder(path).bind_list(atoms)
 
 /// InitAtom()'s phase 0 for a type with no construction plan yet (the globals are still being made): each fact from its own table, as before plans.
-/proc/ctor_early_unplanned(atom/A, list/arguments)
+/proc/ctor_early_unplanned(atom/A, list/arguments) as null
 	var/datum/own_table/early_table = _CACHED_KEY_FAST(own_table, A.type, A)
 	if(early_table.early_vars)
 		own_init_starts(A, early_table, length(arguments) ? arguments[1] : FALSE, TRUE)
@@ -292,7 +296,7 @@
 
 /// Whether A's type has materialize work, from its construction plan: worked out once per type (atom_type_table()) and kept in the plan's bits,
 /// so the ~390 k map turfs read one bit. `plan`: A's plan bits as InitAtom() fetched them (0 without a plan: the table is asked).
-/proc/ctor_materialize_work(atom/A, plan)
+/proc/ctor_materialize_work(atom/A, plan as num) as num
 	if(!plan)
 		return atom_type_table(A) & TYPE_TABLE_MATERIALIZE_WORK
 	if(plan & CTOR_MATERIALIZE_KNOWN)
@@ -305,7 +309,7 @@
 
 /// The setup() rows of a CTOR_SETUP_ONLY type, as setup_run_hooks() runs them (in order; a mapload = TRUE row's INITIALIZE_HINT_QDEL stops them and is
 /// returned; a name_prefix row prefixes the name), without the setup_pending note and the init frame (the atom is under construction).
-/proc/ctor_setup_rows(atom/A, mapload)
+/proc/ctor_setup_rows(atom/A, mapload as num) as num
 	var/datum/lifeform_plan/P = lifeform_plans[A.type]
 	for(var/list/row as anything in P.setup_rows_plain)
 		var/handler = row[1]

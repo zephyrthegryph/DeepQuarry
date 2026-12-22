@@ -1,4 +1,4 @@
-/client/present_verb_changes(list/add, list/remove)
+/client/present_verb_changes(list/add /*: list(list(text)) */, list/remove /*: list(list(text)) */)
 	if(!stat_panel)
 		return
 	if(remove)

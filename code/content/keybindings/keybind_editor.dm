@@ -13,7 +13,7 @@
 /client/var/tmp/datum/keybind_editor/keybind_editor
 
 /// Opens the keybinding editor (the Game Preferences window's Keybindings button).
-/client/proc/open_keybind_editor()
+/client/proc/open_keybind_editor() as null
 	if(!prefs)
 		return
 	if(!keybind_editor)
@@ -21,7 +21,7 @@
 	keybind_editor.tgui_interact(mob)
 
 /// The escape menu's Hotkeys button runs this by name ("keybindings"); the Game options window opens the same editor.
-/client/verb/open_keybindings()
+/client/verb/open_keybindings() as null
 	set name = "Keybindings"
 	set hidden = TRUE
 
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/keybind_editor)
 	op("reset_all", ui_act("reset_all"), then(PROC_REF(ui_act_reset_all)))
 
 /datum/keybind_editor/ui_static_data(datum/act/eval/A)
-	var/list/bindings = list()
+	var/list/bindings /*: list(list(text = num|text)) */ = list()
 	var/show_admin = check_rights_for(owner(), R_HOLDER)
 	for(var/id in GLOB.keybindings)
 		var/datum/keybinding/binding = GLOB.keybindings[id]
@@ -65,10 +65,10 @@ CAPABILITIES(/datum/keybind_editor)
 
 /// /datum/keybind_editor's window data.
 /datum/keybind_editor/ui_data(datum/act/eval/A)
-	var/list/overrides = owner()?.prefs?.key_bindings
+	var/list/overrides /*: list(text = list(text = list(text))) */ = owner()?.prefs?.key_bindings
 	var/list/keys = list()
-	var/list/customised = list()
-	var/list/profile_overrides = LAZYACCESS(overrides, profile)
+	var/list/customised /*: list(text) */ = list()
+	var/list/profile_overrides /*: list(text = list(text)) */ = LAZYACCESS(overrides, profile)
 	for(var/id in GLOB.keybindings)
 		keys[id] = keybinding_keys(GLOB.keybindings[id], profile, overrides)
 		if(profile_overrides && (id in profile_overrides))
@@ -80,20 +80,20 @@ CAPABILITIES(/datum/keybind_editor)
 		"right_click" = owner()?.right_click_binding(),
 	)
 
-/datum/keybind_editor/proc/ui_gate(datum/act/op/A)
+/datum/keybind_editor/proc/ui_gate(datum/act/op/A) as num
 	var/datum/preferences/prefs = owner()?.prefs
 	if(!prefs)
 		return FALSE
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_set_profile(datum/act/op/A, profile_arg)
+/datum/keybind_editor/proc/ui_act_set_profile(datum/act/op/A, profile_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(profile_arg in KEYBIND_PROFILES)
 		set_profile(profile_arg)
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_set_right_click(datum/act/op/A, binding_arg)
+/datum/keybind_editor/proc/ui_act_set_right_click(datum/act/op/A, binding_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/prefs = owner()?.prefs
@@ -104,7 +104,7 @@ CAPABILITIES(/datum/keybind_editor)
 	save_and_apply()
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_bind(datum/act/op/A, id, key_arg)
+/datum/keybind_editor/proc/ui_act_bind(datum/act/op/A, id as text, key_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/prefs = owner()?.prefs
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/keybind_editor)
 	save_and_apply()
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_unbind(datum/act/op/A, id, key)
+/datum/keybind_editor/proc/ui_act_unbind(datum/act/op/A, id as text, key as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/prefs = owner()?.prefs
@@ -146,24 +146,25 @@ CAPABILITIES(/datum/keybind_editor)
 	save_and_apply()
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_reset(datum/act/op/A, id)
+/datum/keybind_editor/proc/ui_act_reset(datum/act/op/A, id as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/prefs = owner()?.prefs
 	var/datum/keybinding/binding = GLOB.keybindings[id]
 	if(!binding)
 		return
-	var/list/profile_overrides = LAZYACCESS(prefs.key_bindings, profile)
+	var/list/profile_overrides /*: list(text = list(text)) */ = LAZYACCESS(prefs.key_bindings, profile)
 	if(profile_overrides)
 		profile_overrides -= binding.id
 		if(!length(profile_overrides))
-			prefs.key_bindings -= profile
+			if(prefs.key_bindings)
+				prefs.key_bindings -= profile
 	if(!length(prefs.key_bindings))
 		prefs.key_bindings = null
 	save_and_apply()
 	return TRUE
 
-/datum/keybind_editor/proc/ui_act_reset_all(datum/act/op/A)
+/datum/keybind_editor/proc/ui_act_reset_all(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/prefs = owner()?.prefs
@@ -175,7 +176,7 @@ CAPABILITIES(/datum/keybind_editor)
 	return TRUE
 
 /// Stores a binding's keys for the edited profile. Keys equal to the defaults drop the override.
-/datum/keybind_editor/proc/set_keys(datum/preferences/prefs, datum/keybinding/binding, list/keys)
+/datum/keybind_editor/proc/set_keys(datum/preferences/prefs, datum/keybinding/binding, list/keys /*: list(text) */) as null
 	var/list/defaults = binding.defaults_for(profile)
 	var/same_as_default = length(defaults) == length(keys)
 	if(same_as_default)
@@ -184,11 +185,12 @@ CAPABILITIES(/datum/keybind_editor)
 				same_as_default = FALSE
 				break
 	if(same_as_default)
-		var/list/profile_overrides = LAZYACCESS(prefs.key_bindings, profile)
+		var/list/profile_overrides /*: list(text = list(text)) */ = LAZYACCESS(prefs.key_bindings, profile)
 		if(profile_overrides)
 			profile_overrides -= binding.id
 			if(!length(profile_overrides))
-				prefs.key_bindings -= profile
+				if(prefs.key_bindings)
+					prefs.key_bindings -= profile
 		if(!length(prefs.key_bindings))
 			prefs.key_bindings = null
 		return
@@ -197,7 +199,7 @@ CAPABILITIES(/datum/keybind_editor)
 	var/list/profile_overrides = prefs.key_bindings[profile]
 	profile_overrides[binding.id] = keys.Copy()
 
-/datum/keybind_editor/proc/save_and_apply()
+/datum/keybind_editor/proc/save_and_apply() as null
 	var/datum/preferences/prefs = owner()?.prefs
 	if(!prefs)
 		return

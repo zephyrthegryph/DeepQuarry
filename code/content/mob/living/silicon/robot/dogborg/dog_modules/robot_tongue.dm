@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	op("tongue_clean_other", at_target(), priority(OP_PRIORITY_DEFAULT), answers(INTENT_USE, INTENT_ATTACK), when_proc(PROC_REF(not_a_person)), needs(req(PROC_REF(tongue_wet))), starts(PROC_REF(tongue_started)), begins(MSG(tongue/lick_clean)), wait(5 SECONDS), then(PROC_REF(tongue_cleaned_other)))
 
 /// Old attack_self.
-/obj/item/robot_tongue/proc/interaction_self(datum/act/op/A)
+/obj/item/robot_tongue/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/robot/R = user
 	if(R.emagged || R.emag_items)
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 			set_icon_state("synthtongue")
 	return TRUE
 
-/obj/item/robot_tongue/afterattack(atom/target, mob/user, proximity)
+/obj/item/robot_tongue/afterattack(atom/target, mob/user, proximity as num)
 	if(!proximity)
 		return
 	// everything but a person is a tongue_* op (its CAPABILITIES block)
@@ -83,23 +83,23 @@ CAPABILITIES(/obj/item/robot_tongue)
 			H.status_at_least(STAT_WEAKENED, 3)
 
 /// The tongue has enough water for a lick of anything but a sink (a person's face, a mess, a meal).
-/obj/item/robot_tongue/proc/tongue_wet(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_wet(datum/act/op/A) /*returns: path*/
 	return (read_once(water.energy >= 5)) ? null : MSG(tongue/dry)
 
 /// A sink is lapped from while the reserve has room.
-/obj/item/robot_tongue/proc/tongue_thirsty(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_thirsty(datum/act/op/A) /*returns: path*/
 	return (read_once(water.energy < water.max_energy)) ? null : MSG(tongue/full)
 
-/obj/item/robot_tongue/proc/tongue_started(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/robot_tongue/proc/tongue_started(datum/act/op/A) as null
+	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 
-/obj/item/robot_tongue/proc/tongue_drank(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_drank(datum/act/op/A) as num
 	water.add_charge(250)
 	to_chat(A.actor, span_filter_notice("You refill some of your water reserves."))
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_licked_up(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_licked_up(datum/act/op/A) as num
 	var/atom/target = A.target
 	to_chat(A.actor, span_notice("You finish licking off \the [target.name]."))
 	water.use_charge(5)
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	R.add_power(ROBOT_CELL_JOULES(50), src)
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_ate_trash(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_ate_trash(datum/act/op/A) as num
 	var/atom/target = A.target
 	var/mob/living/silicon/robot/R = A.actor
 	act_message(R, null, MSG_SELF(span_notice("You finish eating \the [target.name].")), \
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	water.use_charge(5)
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_ate_food(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_ate_food(datum/act/op/A) as num
 	var/atom/target = A.target
 	var/mob/living/silicon/robot/R = A.actor
 	act_message(R, null, MSG_SELF(span_notice("You finish eating \the [target.name].")), MSG_OTHERS("%U% finishes eating \the [target.name]."))
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	R.add_power(ROBOT_CELL_JOULES(250), src)
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_ate_cell(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_ate_cell(datum/act/op/A) as num
 	var/obj/item/cell/C = A.target
 	var/mob/living/silicon/robot/R = A.actor
 	act_message(R, null, MSG_SELF(span_notice("You finish swallowing \the [C.name].")), \
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	consumed(C, R)
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_cleaned_item(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_cleaned_item(datum/act/op/A) as num
 	var/atom/target = A.target
 	to_chat(A.actor, span_notice("You clean \the [target.name]."))
 	water.use_charge(5)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/robot_tongue)
 	target.wash(CLEAN_WASH)
 	return OP_OK
 
-/obj/item/robot_tongue/proc/tongue_cleaned_other(datum/act/op/A)
+/obj/item/robot_tongue/proc/tongue_cleaned_other(datum/act/op/A) as num
 	var/atom/target = A.target
 	to_chat(A.actor, span_notice("You clean \the [target.name]."))
 	var/obj/effect/decal/cleanable/C = locate_in_list(target, /obj/effect/decal/cleanable)
@@ -161,10 +161,10 @@ CAPABILITIES(/obj/item/robot_tongue)
 	return OP_OK
 
 /// Anything the tongue can clean that is not a person: the lowest tier, behind the sink, the messes, the meals and the loose items.
-/obj/item/robot_tongue/proc/not_a_person(datum/act/op/A)
+/obj/item/robot_tongue/proc/not_a_person(datum/act/op/A) as num
 	return !ishuman(A.target)
 
-/obj/item/robot_tongue/examine(user)
+/obj/item/robot_tongue/examine(user /*: /atom */)
 	. = ..()
 	if(Adjacent(user))
 		if(water.energy)

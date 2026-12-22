@@ -6,7 +6,7 @@
 	tier = TEST_TIER_EXHAUSTIVE
 
 /// The scenario ids to run; null runs every scenario.
-/datum/unit_test/balance_harness/proc/scenario_ids()
+/datum/unit_test/balance_harness/proc/scenario_ids() as /list
 	return null
 
 /// Normal tier: the quick scenarios (each a handful of Life cycles). The

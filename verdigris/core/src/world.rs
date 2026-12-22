@@ -98,8 +98,8 @@ pub const fn kind_code(domain: u8, kind: u16) -> u32 {
 pub struct WorldConfig {
     /// Simulated seconds per step.
     pub dt: Seconds,
-    /// Most steps owed at once; older owed time is dropped (the sim runs
-    /// slow rather than spiralling).
+    /// Pacer batch limit. The asynchronous world dispatches at most one
+    /// frame per tick and preserves the remaining elapsed seconds.
     pub backlog_cap: u32,
     pub sim: SimConfig,
     /// Sum and check declared conserved quantities after every step. On in
@@ -223,6 +223,7 @@ pub struct FrameOut {
 /// (only wakes), so a `ThresholdSet` watch would fire its wake but its
 /// payload/entered/generation had nowhere to go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ThresholdCrossing {
     /// The watch's own table index (as in [`Wake::watch`]'s `index`; not
     /// generation-checked here, same as a `Wake` -- a caller matching this
@@ -576,8 +577,12 @@ trait KindDyn: Any {
     /// Removes a `ThresholdSet` entry.
     fn remove_entry(&mut self, sim: &mut Sim, id: WatchId, payload: u32) -> Result<(), WorldError>;
     fn as_any(&self) -> &dyn Any;
+    #[cfg(feature = "serde")]
+    fn as_kind_mut(&mut self) -> &mut dyn Any;
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "C: serde::Serialize", deserialize = "C: serde::Deserialize<'de>")))]
 struct MainWatches<C: Component> {
     state: WatchState<C::Kind>,
     port: WatchPort<C::Kind>,
@@ -845,6 +850,8 @@ impl<C: Component> KindDyn for KindEntry<C> {
             None => Err(WorldError::Watch(WatchError::StaleWatch(id))),
         }
     }
+    #[cfg(feature = "serde")]
+    fn as_kind_mut(&mut self) -> &mut dyn Any { self }
     fn as_any(&self) -> &dyn Any {
         self
     }
@@ -1047,6 +1054,7 @@ impl PhaseBuild<'_> {
 
 /// Registers kinds, networks, globals and laws, then builds the [`World`].
 pub struct WorldBuilder {
+    clock: Arc<StepClock>,
     config: WorldConfig,
     sim: SimBuilder,
     main: Resources,
@@ -1132,6 +1140,7 @@ impl WorldBuilder {
         let worker_wakes = sim.add_resource("wakes:worker", FrameWakes::default());
         let worker_out = sim.add_resource("out:worker", FrameOut::default());
         Self {
+            clock: Arc::new(StepClock::new(config.dt.0)),
             config,
             sim,
             main,
@@ -1336,7 +1345,13 @@ impl WorldBuilder {
     pub fn add_field<K: FieldKind>(&mut self, config: FieldConfig) -> FieldKey<K> {
         let (_, grid) = self.grid.expect("add_grid before add_field");
         let dims = self.main.get(self.grid.expect("checked").0).dims();
-        let key = crate::field::add_field::<K>(&mut self.sim, dims, config, Some(grid));
+        let key = crate::field::add_clocked_field::<K>(
+            &mut self.sim,
+            dims,
+            config,
+            Some(grid),
+            Some(self.clock.clone()),
+        );
         self.fields.insert(
             TypeId::of::<K>(),
             FieldIds {
@@ -1559,7 +1574,7 @@ impl WorldBuilder {
         }
         let mut decls: Vec<Option<(LawDecl, Phase)>> =
             self.laws.drain(..).zip(phases).map(Some).collect();
-        let clock = Arc::new(StepClock::new(self.config.dt.0));
+        let clock = self.clock.clone();
         let mut main_tasks = Vec::new();
         let mut main_laws = Vec::new();
         let mut worker_laws = Vec::new();
@@ -1666,6 +1681,8 @@ impl WorldBuilder {
             main: self.main,
             main_tasks,
             main_check,
+            #[cfg(feature = "serde")]
+            checkpoints: (main_cons, worker_cons),
             entities: EntityTable::new(),
             kinds: self.kinds,
             kind_types: self.kind_types,
@@ -1682,7 +1699,6 @@ impl WorldBuilder {
             pending_worker_wakes: Vec::new(),
             grid: self.grid,
             grid_synced: 0,
-            owed: 0,
             frame: 0,
             events: EventSink::new(),
             wakes: (0..kind_count).map(|_| Vec::new()).collect(),
@@ -1777,6 +1793,8 @@ pub struct World {
     main: Resources,
     main_tasks: Vec<Task>,
     main_check: Option<Task>,
+    #[cfg(feature = "serde")]
+    checkpoints: (Res<Conservation>, Res<Conservation>),
     entities: EntityTable,
     kinds: Vec<Box<dyn KindDyn>>,
     kind_types: HashMap<TypeId, KindId>,
@@ -1797,7 +1815,6 @@ pub struct World {
     grid: Option<(Res<Grid>, Res<Grid>)>,
     /// The main grid's revision at the last worker snapshot.
     grid_synced: u64,
-    owed: u32,
     /// Steps completed by the main phase (== frames dispatched).
     frame: u64,
     events: EventSink,
@@ -1811,7 +1828,60 @@ pub struct World {
     pending_globals: Vec<GlobalWrite>,
 }
 
+/// The world-owned identities and scheduling state. Shared handles stay
+/// attached to the rebuilt worker pool and receive their saved values.
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+pub struct WorldSchedule {
+    entities: EntityTable,
+    subscriptions: subscriptions::Subscriptions,
+    frame: u64,
+    dt: u64,
+    time: u64,
+    pacer: Pacer,
+    events: EventSink,
+    wakes: Vec<Vec<Wake>>,
+    field_wakes: Vec<Vec<Wake>>,
+    crossings: Vec<ThresholdCrossing>,
+    pending: Vec<u32>,
+}
+
+#[cfg(feature = "serde")]
+mod checkpoint;
+#[cfg(feature = "serde")]
+pub use checkpoint::{KindImage, SimulationImage};
+
 impl World {
+    #[cfg(feature = "serde")]
+    pub fn save_schedule(&self) -> impl serde::Serialize + '_ {
+        (
+            &self.entities, &self.subs, self.frame,
+            self.clock.dt_bits.load(std::sync::atomic::Ordering::Relaxed),
+            self.clock.time_bits.load(std::sync::atomic::Ordering::Relaxed),
+            &self.pacer, &self.events, &self.wakes, &self.field_wakes,
+            &self.threshold_crossings, &self.pending_worker_wakes,
+        )
+    }
+
+    #[cfg(feature = "serde")]
+    pub fn restore_schedule(&mut self, data: WorldSchedule) -> Result<(), &'static str> {
+        if self.wakes.len() != data.wakes.len() || self.field_wakes.len() != data.field_wakes.len() {
+            return Err("incompatible native scheduler schema");
+        }
+        self.entities = data.entities;
+        self.subs = data.subscriptions;
+        self.frame = data.frame;
+        self.clock.dt_bits.store(data.dt, std::sync::atomic::Ordering::Relaxed);
+        self.clock.time_bits.store(data.time, std::sync::atomic::Ordering::Relaxed);
+        self.pacer = data.pacer;
+        self.events = data.events;
+        self.wakes = data.wakes;
+        self.field_wakes = data.field_wakes;
+        self.threshold_crossings = data.crossings;
+        self.pending_worker_wakes = data.pending;
+        Ok(())
+    }
+
     // ---- Stepping ------------------------------------------------------
 
     /// Compute independent outputs from borrowed, immutable input and join before
@@ -1830,12 +1900,12 @@ impl World {
     /// One DM tick (see the module docs). Returns whether a step ran.
     pub fn tick(&mut self, elapsed: Seconds) -> bool {
         self.begin_tick();
-        self.owed = (self.owed + self.pacer.advance(elapsed)).min(self.config.backlog_cap.max(1));
-        if self.owed == 0 || self.sim.frame_running() {
+        self.pacer.accrue(elapsed);
+        if self.pacer.carry() < self.pacer.dt().0 || self.sim.frame_running() {
             return false;
         }
         if self.step() {
-            self.owed -= 1;
+            self.pacer.debit_step();
             true
         } else {
             false
@@ -1854,7 +1924,13 @@ impl World {
     /// data does it only then). A worker frame still running can still defer the step.
     #[must_use]
     pub fn step_due(&self, elapsed: Seconds) -> bool {
-        self.owed > 0 || self.pacer.carry() + elapsed.0.max(0.0) >= self.pacer.dt().0
+        self.pacer.carry() + elapsed.0.max(0.0) >= self.pacer.dt().0
+    }
+
+    /// Join an already dispatched frame without advancing the pacer or running
+    /// another step. Used only by disk checkpoint recording and replay.
+    pub fn checkpoint_barrier(&mut self) {
+        self.sim.wait_for_frame();
     }
 
     pub fn step_blocking(&mut self) {
@@ -2297,6 +2373,25 @@ impl World {
         (mk.rows.holds(entity) && mk.is_stamping()).then(|| mk.stamp(entity.index()))
     }
 
+    /// Visit the same readable rows as `entities_with` followed by `read`
+    /// and `row_stamp`, in order, resolving the component kind only once.
+    pub fn visit_rows<C: Component>(&self, mut visit: impl FnMut(EntityId, C, Option<u64>)) {
+        let Some(k) = self.kind_of::<C>() else { return };
+        let Some(entry) = self.kinds[usize::from(k)]
+            .as_any()
+            .downcast_ref::<KindEntry<C>>()
+        else {
+            return;
+        };
+        let main = self.main.get(entry.main);
+        for entity in main.rows.entities() {
+            if let Ok(row) = entry.value(&self.sim, &self.main, entity) {
+                let stamp = main.is_stamping().then(|| main.stamp(entity.index()));
+                visit(entity, row, stamp);
+            }
+        }
+    }
+
     /// Every entity currently holding component `C`, ascending by index. A
     /// main-owned kind's rows are immediately authoritative (DM writes are
     /// synchronous); a worker-owned kind's reflect the last dispatch, same
@@ -2626,6 +2721,36 @@ impl World {
         self.networks[n].as_any_mut().downcast_mut::<NetEntry<K>>()
     }
 
+    /// A network and its unconsumed notifications form one checkpoint.
+    /// Pending split/merge edits live inside the host itself.
+    #[cfg(feature = "serde")]
+    pub fn checkpoint_network<K: NetworkKind, R>(
+        &mut self,
+        write: impl FnOnce(&NetworkHost<K>, &[Transition], &[RegionEvent<K>]) -> R,
+    ) -> Result<R, WorldError> {
+        let n = *self.net_types.get(&TypeId::of::<K>()).ok_or(WorldError::NoKind(0))?;
+        let e = self.networks[n].as_any_mut().downcast_mut::<NetEntry<K>>().ok_or(WorldError::NoKind(0))?;
+        if e.phase != Phase::Main || !e.queued.is_empty() {
+            return Err(WorldError::WorkerOwned(K::NAME));
+        }
+        Ok(write(&self.main.get(e.host), &e.transitions, &e.events))
+    }
+
+    #[cfg(feature = "serde")]
+    pub fn restore_network<K: NetworkKind>(
+        &mut self, host: NetworkHost<K>, transitions: Vec<Transition>, events: Vec<RegionEvent<K>>,
+    ) -> Result<(), WorldError> {
+        let e = self.net_entry::<K>().ok_or(WorldError::NoKind(0))?;
+        if e.phase != Phase::Main || !e.queued.is_empty() {
+            return Err(WorldError::WorkerOwned(K::NAME));
+        }
+        e.transitions = transitions;
+        e.events = events;
+        let key = e.host;
+        *self.main.get_mut(key) = host;
+        Ok(())
+    }
+
     /// Shared access to a main-owned network.
     ///
     /// # Errors
@@ -2713,6 +2838,82 @@ impl World {
         cmd: K::Command,
     ) -> Result<Applied, WorldError> {
         Ok(self.sim.port(key.cells).submit(cell, cmd)?)
+    }
+
+    /// Reserve worker inventory before crediting a different owner. Joins
+    /// only an already-dispatched frame. No new step or law is run here.
+    /// Ordinary sources and reads remain asynchronous.
+    ///
+    /// # Errors
+    /// A cell outside the field. No command is queued on failure.
+    pub fn reserve_cell<K: FieldKind>(
+        &mut self,
+        key: FieldKey<K>,
+        cell: u32,
+        cmd: K::Command,
+    ) -> Result<bool, WorldError> {
+        self.pin_reservation(key);
+        let port = self.sim.port(key.cells);
+        let mut state = port.read(cell).ok_or(PortError::OutOfRange(cell))?;
+        if !K::reserve(&mut state, &cmd) {
+            return Ok(false);
+        }
+        port.submit(cell, cmd)?;
+        Ok(true)
+    }
+
+    fn pin_reservation<K: FieldKind>(&mut self, key: FieldKey<K>) {
+        if !self.sim.port_ref(key.cells).is_fallback() {
+            if self.sim.frame_running() {
+                let started = std::time::Instant::now();
+                self.sim.wait_for_frame();
+                if std::env::var_os("VG_FIELD_PROFILE").is_some() {
+                    eprintln!(
+                        "[field-reservation] name={} wait_us={}",
+                        K::NAME,
+                        started.elapsed().as_micros()
+                    );
+                }
+            }
+            self.sim.port(key.cells).pin_if_pending();
+        }
+    }
+
+    /// Validate the whole transaction, including repeated debits to one cell,
+    /// against the latest owner view and all earlier pending commands.
+    ///
+    /// # Errors
+    /// A cell outside the field. No command is queued on failure.
+    pub fn reserve_cells<K: FieldKind>(
+        &mut self,
+        key: FieldKey<K>,
+        commands: Vec<(u32, K::Command)>,
+    ) -> Result<bool, WorldError> {
+        if commands.is_empty() {
+            return Ok(true);
+        }
+        if commands.len() == 1 {
+            let (cell, cmd) = commands.into_iter().next().expect("one command");
+            return self.reserve_cell(key, cell, cmd);
+        }
+        self.pin_reservation(key);
+        let port = self.sim.port(key.cells);
+        let mut scratch = crate::overlay::CellMap::default();
+        for (cell, command) in &commands {
+            let state = match scratch.entry(*cell) {
+                std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    entry.insert(port.read(*cell).ok_or(PortError::OutOfRange(*cell))?)
+                }
+            };
+            if !K::reserve(state, command) {
+                return Ok(false);
+            }
+        }
+        for (cell, command) in commands {
+            port.submit(cell, command)?;
+        }
+        Ok(true)
     }
 
     /// The world's grid (main thread, authoritative).

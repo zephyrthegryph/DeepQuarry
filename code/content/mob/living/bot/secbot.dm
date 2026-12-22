@@ -32,7 +32,7 @@
 	var/xeno_harm_strength = 15 as num 	// How hard to hit simple_mobs.
 	var/baton_glow = "#FF6A00" as text
 
-	var/used_weapon	= /obj/item/melee/baton	//Weapon used by the bot
+	var/used_weapon	= /obj/item/melee/baton /* Weapon used by the bot */ //: path|null
 
 	var/static/threat_found_sounds = SFX_VOICE_BCRIMINAL_MIX as text
 	var/preparing_arrest_sounds = SFX_VOICE_BGOD_MIX as text|null // an SFX mix key (a string); subtypes may point it at another mix
@@ -43,15 +43,15 @@
 
 /mob/living/bot/secbot/life_type_post(datum/seq_frame/life/F)
 	..()
-	var/mob/puller = src?.pulled_by_mob()
+	var/atom/movable/puller = src?.pulled_by_mob()
 	if(src.stat != DEAD && src.on && puller)
 		if(isliving(puller))
+			var/mob/living/L = puller
 			var/pull_allowed = FALSE
 			for(var/A in src.req_one_access)
-				if(A in puller.GetAccess())
+				if(A in L.GetAccess())
 					pull_allowed = TRUE
 			if(!pull_allowed)
-				var/mob/living/L = puller
 				after(src, 0, TYPE_PROC_REF(/mob, UnarmedAttack), with = list(L))
 				after(src, 0, TYPE_PROC_REF(/mob/living, say), with = list("Do not interfere with active law enforcement routines!"))
 				GLOB.global_announcer.autosay("[src] was interfered with in <b>[get_area(src)]</b>, activating defense routines.", "[src]", "Security")
@@ -104,7 +104,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 
 /// The window's data: the bot's state, and the settings for whoever may see them (a silicon, or anyone while the panel is unlocked).
 /mob/living/bot/secbot/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["on"] = on
 	data["open"] = open
 	data["locked"] = locked
@@ -128,7 +128,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 
 	return data
 
-/mob/living/bot/secbot/proc/ui_act_power(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_power(datum/act/op/A) as num
 	if(!access_scanner.allowed(A.actor))
 		return FALSE
 	if(on)
@@ -137,31 +137,31 @@ CAPABILITIES(/mob/living/bot/secbot)
 		turn_on()
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_idcheck(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_idcheck(datum/act/op/A) as num
 	set_idcheck(!idcheck)
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_ignorerec(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_ignorerec(datum/act/op/A) as num
 	set_check_records(!check_records)
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_ignorearr(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_ignorearr(datum/act/op/A) as num
 	set_check_arrest(!check_arrest)
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_switchmode(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_switchmode(datum/act/op/A) as num
 	set_arrest_type(!arrest_type)
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_patrol(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_patrol(datum/act/op/A) as num
 	set_will_patrol(!will_patrol)
 	. = TRUE
 
-/mob/living/bot/secbot/proc/ui_act_declarearrests(datum/act/op/A)
+/mob/living/bot/secbot/proc/ui_act_declarearrests(datum/act/op/A) as num
 	set_declare_arrests(!declare_arrests)
 	. = TRUE
 
-/mob/living/bot/secbot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/secbot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	. = ..()
 	if(!emagged)
 		if(user)
@@ -174,7 +174,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		to_chat(user, span_notice("\The [src] is already corrupt."))
 
 /// Anything that actually hurt us is an attack: find who did it and retaliate.
-/mob/living/bot/secbot/proc/on_injured(datum/act/notice/A)
+/mob/living/bot/secbot/proc/on_injured(datum/notice/living_injured/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injured/event = A
 	var/amount = event.applied
@@ -188,7 +188,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		if(ismob(shooter))
 			attacker = shooter
 		//if we already have a target just ignore to avoid lots of checking
-		if(target || !attacker || !(attacker in view(world.view, src)))
+		if(target || !attacker || !(attacker in exterior_seen(world.view, src)))
 			return
 	else if(ismob(injury_source))
 		attacker = injury_source
@@ -204,7 +204,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		after(src, 0, PROC_REF(react_to_attack), with = list(attacker))
 	return ..()
 
-/mob/living/bot/secbot/proc/react_to_attack(mob/attacker)
+/mob/living/bot/secbot/proc/react_to_attack(mob/attacker) as null
 	if(!on || !retaliates)		// We don't want it to react if it's off or doesn't care
 		return
 
@@ -215,7 +215,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	attacked = TRUE
 
 // Say "freeze!" and demand surrender
-/mob/living/bot/secbot/proc/demand_surrender(mob/target, threat)
+/mob/living/bot/secbot/proc/demand_surrender(mob/target, threat as num) as null
 	var/suspect_name = target_name(target)
 	if(declare_arrests)
 		GLOB.global_announcer.autosay("[src] is [arrest_type ? "detaining" : "arresting"] a level [threat] suspect <b>[suspect_name]</b> in <b>[get_area(src)]</b>.", "[src]", "Security")
@@ -227,7 +227,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	global.observe(target, /datum/notice/movable_attempted_move, src, then(PROC_REF(target_moved)))
 
 // Callback invoked if the registered target moves
-/mob/living/bot/secbot/proc/target_moved(datum/act/notice/A)
+/mob/living/bot/secbot/proc/target_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/movable/moving_instance = A.target
 	if(get_dist(get_turf(src), get_turf(target)) >= 1)
@@ -255,7 +255,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		return TRUE
 
 /mob/living/bot/secbot/lookForTargets()
-	for(var/mob/living/M in view(src))
+	for(var/mob/living/M in exterior_seen(src))
 		if(M.stat == DEAD)
 			continue
 		if(confirmTarget(M))
@@ -308,7 +308,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 	return .
 
 // So Beepsky talks while beating up simple mobs.
-/mob/living/bot/secbot/proc/insult(mob/living/L)
+/mob/living/bot/secbot/proc/insult(mob/living/L) as null
 	if(!COOLDOWN_FINISHED(src, can_next_insult))
 		return
 	if(threat >= 10)
@@ -319,7 +319,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		COOLDOWN_START(src, can_next_insult, 5 SECONDS)
 
 
-/mob/living/bot/secbot/UnarmedAttack(mob/M, proximity)
+/mob/living/bot/secbot/UnarmedAttack(mob/M, proximity /*: num */)
 	if(!..())
 		return
 
@@ -352,7 +352,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		act_message(M, src, others = span_warning("%U% was beaten by %T% with a stun baton!"))
 		insult(L)
 
-/mob/living/bot/secbot/proc/handcuffed(datum/act/op/A)
+/mob/living/bot/secbot/proc/handcuffed(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.target
 	if(!H.get_equipped_item(SLOT_ID_HANDCUFFED))
 		if(istype(H.get_equipped_item(SLOT_ID_BACK), /obj/item/rig) && istype(H.get_equipped_item(SLOT_ID_GLOVES),/obj/item/clothing/gloves/gauntlets/rig))
@@ -360,7 +360,7 @@ CAPABILITIES(/mob/living/bot/secbot)
 		else
 			H.equip_to_slot_or_del(new /obj/item/handcuffs(H), SLOT_ID_HANDCUFFED)
 
-/mob/living/bot/secbot/slime/UnarmedAttack(mob/living/L, proximity)
+/mob/living/bot/secbot/slime/UnarmedAttack(mob/living/L, proximity /*: num */)
 	..()
 
 	if(istype(L, /mob/living/simple_mob/slime/xenobio))
@@ -384,13 +384,13 @@ CAPABILITIES(/mob/living/bot/secbot)
 	new /obj/effect/decal/cleanable/blood/oil(Tsec)
 	return ..()
 
-/mob/living/bot/secbot/proc/target_name(mob/living/T)
+/mob/living/bot/secbot/proc/target_name(mob/living/T) as text
 	if(ishuman(T))
 		var/mob/living/carbon/human/H = T
 		return H.get_id_name("unidentified person")
 	return "unidentified lifeform"
 
-/mob/living/bot/secbot/proc/check_threat(mob/living/M)
+/mob/living/bot/secbot/proc/check_threat(mob/living/M) as null
 	if(!M || !istype(M) || M.stat == DEAD || src == M)
 		threat = 0
 
@@ -412,7 +412,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet)
 	op("helmet_secbot_signaler", item(/obj/item/assembly/signaler), label("Add signaler"), then(PROC_REF(helmet_secbot_signaler)))
 
 /// Old attackby: a secured signaler turns a plain helmet into a secbot assembly.
-/obj/item/clothing/head/helmet/proc/helmet_secbot_signaler(datum/act/op/A)
+/obj/item/clothing/head/helmet/proc/helmet_secbot_signaler(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/assembly/signaler/S = A.held
 	if(type != /obj/item/clothing/head/helmet) //Eh, but we don't want people making secbots out of space helmets.
@@ -465,20 +465,20 @@ CAPABILITIES(/obj/item/secbot_assembly)
 		stage(STAGE_SECBOT_FINISHED, item(/obj/item/melee/baton), consumes(), wait(0), then(PROC_REF(finished)), undo = NO_UNDO))
 
 /// Old attackby: name the bot with a pen.
-/obj/item/secbot_assembly/proc/secbot_assembly_rename(datum/act/op/A)
+/obj/item/secbot_assembly/proc/secbot_assembly_rename(datum/act/op/A) as num
 	var/mob/user = A.actor
 	ask_name_var(user)
 	return OP_PASS
 
 /// A robot arm: two robot_parts types, or a robotic external arm organ by name.
-/obj/item/secbot_assembly/proc/robot_arm_held(datum/act/op/A)
+/obj/item/secbot_assembly/proc/robot_arm_held(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/robot_parts/l_arm) || istype(held, /obj/item/robot_parts/r_arm))
 		return null
 	return read_once(istype(held, /obj/item/organ/external/arm) && (held.name == "robotic right arm" || held.name == "robotic left arm")) ? null : /datum/msg/req_failed
 
 /// A robot leg: two robot_parts types, or a robotic external leg organ by name.
-/obj/item/secbot_assembly/proc/robot_leg_held(datum/act/op/A)
+/obj/item/secbot_assembly/proc/robot_leg_held(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/robot_parts/l_leg) || istype(held, /obj/item/robot_parts/r_leg))
 		return null
@@ -494,21 +494,21 @@ CAPABILITIES(/obj/item/secbot_assembly)
 	if(built(src, STAGE_SECBOT_ARMED))
 		look.overlay("hs_arm")
 
-/obj/item/secbot_assembly/proc/hole_welded(datum/act/op/A)
+/obj/item/secbot_assembly/proc/hole_welded(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You weld a hole in \the [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/proc/sensor_added(datum/act/op/A)
+/obj/item/secbot_assembly/proc/sensor_added(datum/act/op/A) as num
 	name = "helmet/signaler/prox sensor assembly"
 	to_chat(A.actor, span_notice("You add \the [A.held] to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/proc/arm_added(datum/act/op/A)
+/obj/item/secbot_assembly/proc/arm_added(datum/act/op/A) as num
 	name = "helmet/signaler/prox sensor/robot arm assembly"
 	to_chat(A.actor, span_notice("You add \the [A.held] to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/proc/finished(datum/act/op/A)
+/obj/item/secbot_assembly/proc/finished(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You complete the Securitron! Beep boop."))
 	var/turf/where = get_turf(src)
 	if(istype(A.held, /obj/item/melee/baton/slime))
@@ -531,18 +531,18 @@ MSG_DEF_SELF(stage/bot_frame/two_legs, "It has both robot legs.")
 MSG_DEF_SELF(bot_frame/start_wire, "You start to wire %T%.")
 
 /// The two leg stages of a walking bot assembly's ladder.
-/proc/bot_frame_legs()
+/proc/bot_frame_legs() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		stage(STAGE_BOT_FRAME_ONE_LEG, inputs(item(/obj/item/robot_parts/l_leg), item(/obj/item/robot_parts/r_leg), item(/obj/item/organ/external/leg)), when(req(TYPE_PROC_REF(/obj/item/secbot_assembly, robot_leg_held))), consumes(), wait(0), then(TYPE_PROC_REF(/obj/item/secbot_assembly, leg_one_added)), undo = NO_UNDO),
 		stage(STAGE_BOT_FRAME_TWO_LEGS, inputs(item(/obj/item/robot_parts/l_leg), item(/obj/item/robot_parts/r_leg), item(/obj/item/organ/external/leg)), when(req(TYPE_PROC_REF(/obj/item/secbot_assembly, robot_leg_held))), consumes(), wait(0), then(TYPE_PROC_REF(/obj/item/secbot_assembly, leg_two_added)), undo = NO_UNDO))
 
-/obj/item/secbot_assembly/proc/leg_one_added(datum/act/op/A)
+/obj/item/secbot_assembly/proc/leg_one_added(datum/act/op/A) as num
 	name = "legs/frame assembly"
 	set_icon_state("ed209_leg")
 	to_chat(A.actor, span_notice("You add the robot leg to [src]."))
 	return OP_OK
 
-/obj/item/secbot_assembly/proc/leg_two_added(datum/act/op/A)
+/obj/item/secbot_assembly/proc/leg_two_added(datum/act/op/A) as num
 	name = "legs/frame assembly"
 	set_icon_state("ed209_legs")
 	to_chat(A.actor, span_notice("You add the robot leg to [src]."))

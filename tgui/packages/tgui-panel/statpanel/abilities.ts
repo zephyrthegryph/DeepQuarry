@@ -40,18 +40,20 @@ export type AbilitiesData = {
 
 export type Section = { category: string; entries: AbilityEntry[] };
 
-/**
- * The entries in the order they arrived, in runs of one category: the default order is by category so each category is one section, and a
- * player who interleaves categories by dragging gets a section for each run (the numbers stay in order either way).
- */
+/** Preserve first appearance and player order within each group. The server
+ * assigns hotkey slots independently, so grouping never renumbers a binding. */
 export function sectionsOf(entries: AbilityEntry[]): Section[] {
-  const sections: Section[] = [];
+  const sections = new Map<string, Section>();
   for (const entry of entries) {
-    const last = sections.at(-1);
-    if (last && last.category === entry.category) last.entries.push(entry);
-    else sections.push({ category: entry.category, entries: [entry] });
+    const category = entry.category || 'General';
+    const section = sections.get(category) ?? {
+      category,
+      entries: [] as AbilityEntry[],
+    };
+    section.entries.push(entry);
+    sections.set(category, section);
   }
-  return sections;
+  return [...sections.values()];
 }
 
 /** The toggles that are on. */

@@ -5,7 +5,7 @@ SYSTEM_DEF(player_tips)
 	name = "Periodic Player Tips"
 	periodic_runlevels = RUNLEVEL_GAME
 	VAR_PRIVATE/static/datum/player_tips/player_tips = new
-	VAR_PRIVATE/list/current_run
+	VAR_PRIVATE/list/current_run //: list(/mob)
 	/// TRUE while a pass that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
 
@@ -13,7 +13,7 @@ SYSTEM_DEF(player_tips)
 	. = ..()
 	. += work_every(5 MINUTES, PROC_REF(send_tips), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/player_tips/proc/send_tips(dt)
+/datum/system/player_tips/proc/send_tips(dt as num) as num
 	if(!resuming)
 		if(!player_tips.check_next_tip())
 			return STEP_DONE
@@ -22,7 +22,7 @@ SYSTEM_DEF(player_tips)
 	resuming = FALSE
 
 	for(var/mob/target_mob in current_run)
-		current_run -= target_mob
+		current_run?.Remove(target_mob)
 		player_tips.send_tip(target_mob)
 		if(KERNEL_OVER_BUDGET)
 			resuming = TRUE

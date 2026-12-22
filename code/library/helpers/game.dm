@@ -1,6 +1,6 @@
 //This file was auto-corrected by findeclaration.exe on 25.5.2012 20:42:31
 
-/proc/is_on_same_plane_or_station(z1, z2)
+/proc/is_on_same_plane_or_station(z1 as num, z2 as num) as num
 	if(z1 == z2)
 		return 1
 	if((z1 in using_map.station_levels) &&	(z2 in using_map.station_levels))
@@ -15,14 +15,14 @@
 	var/turf/T = get_turf(A)
 	return T ? T.loc : null
 
-/proc/get_area_name(atom/X, format_text = FALSE as num)
+/proc/get_area_name(atom/X, format_text = FALSE as num) as text
 	var/area/A = isarea(X) ? X : get_area(X)
 	if(!A)
 		return null
 	return format_text ? strip_improper(A.name) : A.name
 
 /** Checks if any living humans are in a given area. */
-/proc/area_is_occupied(area/myarea)
+/proc/area_is_occupied(area/myarea) as num
 	// Testing suggests looping over REGISTRY_MEMBERS(REGISTRY_HUMANS) is quicker than looping over area contents
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(H.stat >= DEAD) //Conditions for exclusion here, like if disconnected people start blocking it.
@@ -32,80 +32,92 @@
 			return 1
 	return 0
 
-/proc/in_range(source, user)
+/proc/in_range(atom/source, atom/user) as num
 	READS_FROM() // positions are asked when a choice is made, never cached
-	if(get_dist(source, user) <= 1)
+	// Through the continuous exterior's seams: a deck cell and a page cell canonically next to each other are in range (exterior_dist() is get_dist()
+	// with no live route).
+	if(exterior_dist(source, user) <= 1)
 		return 1
 
 	return 0 //not in range and not telekinetic
 
 // Like view but bypasses luminosity check
 
-/proc/hear(range, atom/source)
+/proc/hear(range as num, atom/source) as /list /*returns: list(/atom)*/
 
 	var/lum = source.luminosity
 	source.luminosity = 6
 
-	var/list/heard = view(range, source)
+	var/list/heard /*: list(/atom) */ = view(range, source)
 	source.luminosity = lum
+	// Across a page seam of the continuous exterior: the canonical cells (exterior_view(), code/world/systems/mapping_exterior.dm).
+	if(length(GLOB.exterior_route_levels))
+		var/mob/viewer = ismob(source) ? source : null
+		heard = exterior_view(heard, range, source, viewer ? viewer.see_invisible : 0)
 
 	return heard
 
 
 /// The map's z-level classes change only when a level is registered (a sector loads); a question about them is asked of the map as it is now
 /// (read_once: the asker samples it, and a menu that asked is rebuilt on each read).
-/proc/isStationLevel(level)
+/proc/isStationLevel(level as num) as num
 	return read_once(level in using_map.station_levels)
 
-/proc/isContactLevel(level)
+/proc/isContactLevel(level as num) as num
 	return read_once(level in using_map.contact_levels)
 
-/proc/isNotStationLevel(level)
+/proc/isNotStationLevel(level as num) as num
 	return !isStationLevel(level)
 
-/proc/isPlayerLevel(level)
+/proc/isPlayerLevel(level as num) as num
 	READS_FROM() // the map's level list, no entity state
 	return read_once(level in using_map.player_levels)
 
-/proc/isAdminLevel(level)
+/proc/isAdminLevel(level as num) as num
 	return read_once(level in using_map.admin_levels)
 
-/proc/isNotAdminLevel(level)
+/proc/isNotAdminLevel(level as num) as num
 	return !isAdminLevel(level)
 
-/proc/circlerange(atom/center,radius=3 as num)
+/proc/circlerange(atom/center,radius=3 as num) as /list /*returns: list(/atom)*/
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
 		return list()
-	var/list/turfs = new/list()
+	var/list/turfs /*: list(/atom) */ = new/list()
 	var/rsq = radius * (radius+0.5)
 
-	for(var/atom/T in range(radius, centerturf))
-		var/dx = T.x - centerturf.x
-		var/dy = T.y - centerturf.y
+	// Through the continuous exterior's page seams: the canonical square and the canonical offsets (range() and raw offsets with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/atom/T in (seams ? exterior_range(radius, centerturf) : range(radius, centerturf)))
+		var/list/d /*: list(num) */ = seams ? exterior_frame_delta(centerturf, T) : null
+		var/dx = d ? d[1] : T.x - centerturf.x
+		var/dy = d ? d[2] : T.y - centerturf.y
 		if(dx*dx + dy*dy <= rsq)
 			turfs += T
 
 	return turfs
 
-/proc/circleview(atom/center,radius=3 as num)
+/proc/circleview(atom/center,radius=3 as num) as /list /*returns: list(/atom)*/
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
 		return list()
-	var/list/atoms = new/list()
+	var/list/atoms /*: list(/atom) */ = new/list()
 	var/rsq = radius * (radius+0.5)
 
-	for(var/atom/A in view(radius, centerturf))
-		var/dx = A.x - centerturf.x
-		var/dy = A.y - centerturf.y
+	// Through the continuous exterior's page seams: the canonical view and the canonical offsets (view() and raw offsets with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/atom/A in (seams ? exterior_seen(radius, centerturf) : view(radius, centerturf)))
+		var/list/d /*: list(num) */ = seams ? exterior_frame_delta(centerturf, A) : null
+		var/dx = d ? d[1] : A.x - centerturf.x
+		var/dy = d ? d[2] : A.y - centerturf.y
 		if(dx*dx + dy*dy <= rsq)
 			atoms += A
 
 	return atoms
 
-/proc/trange(rad = 0 as num, turf/centre = null) //alternative to range (ONLY processes turfs and thus less intensive)
+/proc/trange(rad = 0 as num, atom/centre = null) as /list /*returns: list(/turf)*/ //alternative to range (ONLY processes turfs and thus less intensive)
 	if(!centre)
 		return
 
@@ -113,7 +125,7 @@
 	var/turf/x2y2 = locate(((centre.x+rad)>world.maxx ? world.maxx : centre.x+rad),((centre.y+rad)>world.maxy ? world.maxy : centre.y+rad),centre.z)
 	return block(x1y1,x2y2)
 
-/proc/get_dist_euclidian(atom/Loc1 as turf|mob|obj,atom/Loc2 as turf|mob|obj)
+/proc/get_dist_euclidian(atom/Loc1 as turf|mob|obj,atom/Loc2 as turf|mob|obj) as num
 	var/dx = Loc1.x - Loc2.x
 	var/dy = Loc1.y - Loc2.y
 
@@ -121,32 +133,38 @@
 
 	return dist
 
-/proc/circlerangeturfs(atom/center,radius=3 as num)
+/proc/circlerangeturfs(atom/center,radius=3 as num) as /list /*returns: list(/turf)*/
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
 		return list()
-	var/list/turfs = new/list()
+	var/list/turfs /*: list(/turf) */ = new/list()
 	var/rsq = radius * (radius+0.5)
 
-	for(var/turf/T in range(radius, centerturf))
-		var/dx = T.x - centerturf.x
-		var/dy = T.y - centerturf.y
+	// Through the continuous exterior's page seams: the canonical square and the canonical offsets (range() and raw offsets with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/turf/T in (seams ? exterior_range(radius, centerturf) : range(radius, centerturf)))
+		var/list/d /*: list(num) */ = seams ? exterior_frame_delta(centerturf, T) : null
+		var/dx = d ? d[1] : T.x - centerturf.x
+		var/dy = d ? d[2] : T.y - centerturf.y
 		if(dx*dx + dy*dy <= rsq)
 			turfs += T
 	return turfs
 
-/proc/circleviewturfs(atom/center,radius=3)		//Is there even a diffrence between this proc and circlerangeturfs()?
+/proc/circleviewturfs(atom/center,radius=3 as num) as /list /*returns: list(/turf)*/		//Is there even a diffrence between this proc and circlerangeturfs()?
 
 	var/turf/centerturf = get_turf(center)
 	if(!centerturf)
 		return list()
-	var/list/turfs = new/list()
+	var/list/turfs /*: list(/turf) */ = new/list()
 	var/rsq = radius * (radius+0.5)
 
-	for(var/turf/T in view(radius, centerturf))
-		var/dx = T.x - centerturf.x
-		var/dy = T.y - centerturf.y
+	// Through the continuous exterior's page seams: the canonical view and the canonical offsets (view() and raw offsets with no live route).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/turf/T in (seams ? exterior_seen(radius, centerturf) : view(radius, centerturf)))
+		var/list/d /*: list(num) */ = seams ? exterior_frame_delta(centerturf, T) : null
+		var/dx = d ? d[1] : T.x - centerturf.x
+		var/dy = d ? d[2] : T.y - centerturf.y
 		if(dx*dx + dy*dy <= rsq)
 			turfs += T
 	return turfs
@@ -157,7 +175,7 @@
 // It will keep doing this until it checks every content possible. This will fix any problems with mobs, that are inside objects,
 // being unable to hear people due to being in a box within a bag.
 
-/proc/recursive_content_check(atom/O,  list/L = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_mobs = 1 as num, include_objects = 1 as num, ignore_show_messages = 0 as num)
+/proc/recursive_content_check(atom/O,  list/L /*: list(/obj|/mob) */ = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_mobs = 1 as num, include_objects = 1 as num, ignore_show_messages = 0 as num) as /list /*returns: list(/obj|/mob)*/
 
 	if(!recursion_limit)
 		return L
@@ -187,7 +205,7 @@
 
 // Returns a list of mobs and/or objects in range of R from source. Used in radio and say code.
 
-/proc/get_mobs_or_objects_in_view(R, atom/source, include_mobs = 1 as num, include_objects = 1 as num)
+/proc/get_mobs_or_objects_in_view(R as num, atom/source, include_mobs = 1 as num, include_objects = 1 as num) as /list /*returns: list(/obj|/mob)*/
 
 	var/turf/T = get_turf(source)
 	var/list/hear = list()
@@ -195,7 +213,7 @@
 	if(!T)
 		return hear
 
-	var/list/range = hear(R, T)
+	var/list/range /*: list(/atom) */ = hear(R, T)
 
 	for(var/I in range)
 		if(ismob(I))
@@ -216,11 +234,8 @@
 // then adds additional mobs or objects if they are in range 'smartly',
 // based on their presence in lists of players or registered objects
 // Type: 1-audio, 2-visual, 0-neither
-/proc/get_mobs_and_objs_in_view_fast(turf/T, range, type = 1 as num, remote_ghosts = TRUE as num)
-	var/list/mobs = list()
-	var/list/objs = list()
-
-	var/list/hear = dview(range,T,INVISIBILITY_MAXIMUM)
+/proc/get_mobs_and_objs_in_view_fast(turf/T, range /*: num|text */, type = 1 as num, remote_ghosts = TRUE as num) as /list /*returns: record(mobs = list(/mob), objs = list(/obj))*/
+	var/list/hear /*: list(/atom) */ = dview(range,T,INVISIBILITY_MAXIMUM)
 	var/list/hearturfs = list()
 
 	// Openspace visibility handling
@@ -241,13 +256,10 @@
 		hear |= dview(above_range,Ab,INVISIBILITY_MAXIMUM)
 		Ab = GetAbove(Ab)
 
-	for(var/thing in hear)
-		if(istype(thing, /obj)) //Can't use isobj() because /atom/movable returns true in that
-			objs += thing
-			hearturfs |= get_turf(thing)
-		if(ismob(thing))
-			mobs += thing
-			hearturfs |= get_turf(thing)
+	var/list/groups /*: list(list(/datum|/obj)|list(/mob)|list(/turf)) */ = view_recipients(hear, hearturfs, REGISTRY_MEMBERS(REGISTRY_LISTENING_OBJECTS))
+	var/list/mobs = groups[1]
+	var/list/objs = groups[2]
+	hearturfs = groups[3]
 
 	//A list of every mob with a client
 	for(var/mob in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -263,14 +275,31 @@
 					if(M.client)
 						mobs |= M
 
+	return list("mobs" = mobs, "objs" = objs)
+
+/// Partition a single view. Preserve its order and include nested listeners
+/// once. Ghost policy and message dispatch stay with the caller.
+/proc/view_recipients(list/hear /*: list(/atom) */, list/below /*: list(/turf) */, list/listeners /*: list(/datum) */) as /list /*returns: list(list(/datum|/obj)|list(/mob)|list(/turf))*/
+	var/list/mobs /*: list(/mob) */ = list()
+	var/list/objs /*: list(/datum|/obj) */ = list()
+	var/list/hearturfs /*: list(/turf) */ = below.Copy()
+	for(var/thing in hear)
+		if(istype(thing, /obj)) //Can't use isobj() because /atom/movable returns true in that
+			objs += thing
+			hearturfs |= get_turf(thing)
+		if(ismob(thing))
+			mobs += thing
+			hearturfs |= get_turf(thing)
+
 	//For objects below the top level who still want to hear
-	for(var/obj in REGISTRY_MEMBERS(REGISTRY_LISTENING_OBJECTS))
+	for(var/obj in listeners)
 		if(get_turf(obj) in hearturfs)
 			objs |= obj
 
-	return list("mobs" = mobs, "objs" = objs)
+	return list(mobs, objs, hearturfs)
 
-/proc/inLineOfSight(X1,Y1,X2,Y2,Z=1 as num,PX1=16.5 as num,PY1=16.5 as num,PX2=16.5 as num,PY2=16.5 as num)
+
+/proc/inLineOfSight(X1 as num,Y1 as num,X2 as num,Y2 as num,Z=1 as num,PX1=16.5 as num,PY1=16.5 as num,PX2=16.5 as num,PY2=16.5 as num) as num
 	var/turf/T
 	if(X1==X2)
 		if(Y1==Y2)
@@ -300,14 +329,14 @@
 				return 0
 	return 1
 
-/proc/flick_overlay(image/I, list/show_to, duration, gc_after)
+/proc/flick_overlay(image/I, list/show_to /*: list(/client) */, duration as num, gc_after as num) as null
 	for(var/client/C in show_to)
 		C.images += I
 	after(null, duration, GLOBAL_PROC_REF(flick_overlay_end), with = list(I, show_to, gc_after)) // the global owner: clients own no entity
 
-/proc/flick_overlay_view(image/I, atom/target, duration, gc_after) //wrapper for the above, flicks to everyone who can see the target atom
-	var/list/viewing = list()
-	for(var/mob/M as anything in viewers(target))
+/proc/flick_overlay_view(image/I, atom/target, duration as num, gc_after as num) as null //wrapper for the above, flicks to everyone who can see the target atom
+	var/list/viewing /*: list(/client) */ = list()
+	for(var/mob/M as anything in exterior_viewers(target))
 		if(M.client)
 			viewing += M.client
 	flick_overlay(I, viewing, duration, gc_after)
@@ -318,7 +347,7 @@
 
 /// Takes the passed in MA/icon_state, mirrors it onto ourselves, and displays that in world for duration seconds
 /// Returns the displayed object, you can animate it and all, but you don't own it, we'll delete it after the duration
-/atom/proc/flick_overlay_view_atom(mutable_appearance/display, duration)
+/atom/proc/flick_overlay_view_atom(mutable_appearance/display, duration as num) as /atom/movable/flick_visual
 	if(!display)
 		return null
 
@@ -341,10 +370,10 @@
 	after(null, duration, GLOBAL_PROC_REF(qdel), clock = CLOCK_WORLD, with = list(visual))
 	return visual
 
-/area/flick_overlay_view_atom(mutable_appearance/display, duration)
+/area/flick_overlay_view_atom(mutable_appearance/display, duration as num)
 	return
 
-/proc/isInSight(atom/A, atom/B)
+/proc/isInSight(atom/A, atom/B) as num
 	var/turf/Aturf = get_turf(A)
 	var/turf/Bturf = get_turf(B)
 
@@ -357,7 +386,7 @@
 	else
 		return 0
 
-/proc/get_cardinal_step_away(atom/start, atom/finish) //returns the position of a step from start away from finish, in one of the GLOB.cardinal directions
+/proc/get_cardinal_step_away(atom/start, atom/finish) as /turf //returns the position of a step from start away from finish, in one of the GLOB.cardinal directions
 	//returns only NORTH, SOUTH, EAST, or WEST
 	var/dx = finish.x - start.x
 	var/dy = finish.y - start.y
@@ -372,7 +401,7 @@
 		else
 			return get_step(start, EAST)
 
-/proc/get_mob_by_key(key)
+/proc/get_mob_by_key(key as text) as /mob
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(M.ckey == lowertext(key))
 			return M
@@ -380,9 +409,9 @@
 
 
 // Will return a list of active candidates. It increases the buffer 5 times until it finds a candidate which is active within the buffer.
-/proc/get_active_candidates(buffer = 1 as num)
+/proc/get_active_candidates(buffer = 1 as num) as /list /*returns: list(text)*/
 
-	var/list/candidates = list() //List of candidate KEYS to assume control of the new larva ~Carn
+	var/list/candidates /*: list(text) */ = list() //List of candidate KEYS to assume control of the new larva ~Carn
 	var/i = 0
 	while(candidates.len <= 0 && i < 5)
 		for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -394,9 +423,9 @@
 
 // Same as above but for alien candidates.
 
-/proc/get_alien_candidates()
+/proc/get_alien_candidates() as /list /*returns: list(text)*/
 
-	var/list/candidates = list() //List of candidate KEYS to assume control of the new larva ~Carn
+	var/list/candidates /*: list(text) */ = list() //List of candidate KEYS to assume control of the new larva ~Carn
 	var/i = 0
 	while(candidates.len <= 0 && i < 5)
 		for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
@@ -407,7 +436,7 @@
 		i++
 	return candidates
 
-/proc/ScreenText(obj/O, maptext="" as text, screen_loc="CENTER-7,CENTER-7", maptext_height=480 as num, maptext_width=480 as num)
+/proc/ScreenText(obj/O, maptext="" as text, screen_loc="CENTER-7,CENTER-7" as text, maptext_height=480 as num, maptext_width=480 as num) as /obj
 	if(!isobj(O))	O = new /atom/movable/screen/text()
 	O.maptext = maptext
 	O.maptext_height = maptext_height
@@ -415,7 +444,7 @@
 	O.screen_loc = screen_loc
 	return O
 
-/proc/Show2Group4Delay(obj/O, list/group, delay=0 as num)
+/proc/Show2Group4Delay(obj/O, list/group /*: list(/client) */, delay=0 as num) as null
 	if(!isobj(O))	return
 	if(!group)	group = GLOB.clients
 	for(var/client/C in group)
@@ -424,17 +453,17 @@
 		after(null, delay, GLOBAL_PROC_REF(remove_screen_from_group), with = list(O, group)) // the global owner: clients own no entity
 
 /datum/projectile_data
-	var/src_x
-	var/src_y
-	var/time
-	var/distance
-	var/power_x
-	var/power_y
-	var/dest_x
-	var/dest_y
+	var/src_x //: num|null
+	var/src_y //: num|null
+	var/time //: num|null
+	var/distance //: num|null
+	var/power_x //: num|null
+	var/power_y //: num|null
+	var/dest_x //: num|null
+	var/dest_y //: num|null
 
-/datum/projectile_data/New(src_x, src_y, time, distance, \
-						   power_x, power_y, dest_x, dest_y)
+/datum/projectile_data/New(src_x /*: num */, src_y /*: num */, time /*: num */, distance /*: num */, \
+						   power_x /*: num */, power_y /*: num */, dest_x /*: num */, dest_y /*: num */)
 	src.src_x = src_x
 	src.src_y = src_y
 	src.time = time
@@ -444,27 +473,27 @@
 	src.dest_x = dest_x
 	src.dest_y = dest_y
 
-/proc/GetRedPart(const/hexa)
+/proc/GetRedPart(const/hexa /*: text */) as num
 	return hex2num(copytext(hexa,2,4))
 
-/proc/GetGreenPart(const/hexa)
+/proc/GetGreenPart(const/hexa /*: text */) as num
 	return hex2num(copytext(hexa,4,6))
 
-/proc/GetBluePart(const/hexa)
+/proc/GetBluePart(const/hexa /*: text */) as num
 	return hex2num(copytext(hexa,6,8))
 
-/proc/GetHexColors(const/hexa)
+/proc/GetHexColors(const/hexa /*: text */) as /list /*returns: list(null|num)*/
 	return list(
 			GetRedPart(hexa),
 			GetGreenPart(hexa),
 			GetBluePart(hexa)
 		)
 
-/proc/MixColors(const/list/colors)
-	var/list/reds = list()
-	var/list/blues = list()
-	var/list/greens = list()
-	var/list/weights = list()
+/proc/MixColors(const/list/colors /*: list(text) */) as text
+	var/list/reds /*: list(null|num) */ = list()
+	var/list/blues /*: list(null|num) */ = list()
+	var/list/greens /*: list(null|num) */ = list()
+	var/list/weights /*: list(num) */ = list()
 
 	for (var/i = 0, ++i <= colors.len)
 		reds.Add(GetRedPart(colors[i]))
@@ -477,7 +506,7 @@
 	var/b = mixOneColor(weights, blues)
 	return rgb(r,g,b)
 
-/proc/mixOneColor(list/weight, list/color)
+/proc/mixOneColor(list/weight /*: list(num) */, list/color /*: list(null|num) */) as num
 	if (!weight || !color || length(weight)!=length(color))
 		return 0
 
@@ -513,9 +542,9 @@
 // non-null mixture is the equivalent "this turf has air to sample" signal.
 // Walls (blocks_air=1) have air=null and we treat them as "no pressure" so the
 // open/closed boundary still shows as a non-zero differential.
-/proc/getOPressureDifferential(turf/loc)
-	var/list/turfs = new /list(4)
-	var/list/mixtures = new /list(4)
+/proc/getOPressureDifferential(turf/loc) as num
+	var/list/turfs /*: list(/turf) */ = new /list(4)
+	var/list/mixtures /*: list(/datum/gas_mixture|null) */ = new /list(4)
 	var/index = 0
 	for(var/dir in GLOB.cardinal)
 		index++
@@ -542,23 +571,23 @@
 			maxp = cp
 	return abs(minp - maxp)
 
-/proc/convert_k2c(temp)
+/proc/convert_k2c(temp as num) as num
 	return ((temp - T0C))
 
-/proc/convert_c2k(temp)
+/proc/convert_c2k(temp as num) as num
 	return ((temp + T0C))
 
-/proc/getCardinalAirInfo(turf/loc, list/stats=list("temperature"))
-	var/static/list/stat_offsets = list(
+/proc/getCardinalAirInfo(turf/loc, list/stats /*: list(text) */=list("temperature")) as /list /*returns: list(list(num|null))*/
+	var/static/list/stat_offsets /*: list(text = num) */ = list(
 		"pressure" = GAS_READ_PRESSURE,
 		"temperature" = GAS_READ_TEMPERATURE,
 		"volume" = GAS_READ_VOLUME,
 		"total_moles" = GAS_READ_TOTAL_MOLES,
 	)
 	// Order matches the returned list: NORTH, SOUTH, EAST, WEST.
-	var/static/list/directions = list(NORTH, SOUTH, EAST, WEST)
-	var/list/turfs = new /list(4)
-	var/list/mixtures = new /list(4)
+	var/static/list/directions /*: list(num) */ = list(NORTH, SOUTH, EAST, WEST)
+	var/list/turfs /*: list(/turf) */ = new /list(4)
+	var/list/mixtures /*: list(/datum/gas_mixture|null) */ = new /list(4)
 	for(var/index in 1 to 4)
 		// zone-check replaced with a real air mixture check; walls
 		// (blocks_air=1) have air=null and are excluded as "no readings".
@@ -584,7 +613,7 @@
 	return temps
 
 ///Flash the window of a player
-/proc/window_flash(client/flashed_client, ignorepref = FALSE as num)
+/proc/window_flash(client/flashed_client, ignorepref = FALSE as num) as null
 	if(ismob(flashed_client))
 		var/mob/player_mob = flashed_client
 		if(player_mob.client)
@@ -597,13 +626,13 @@
  * Get a bounding box of a list of atoms.
  *
  * Arguments:
- * - atoms - List of atoms. Can accept output of view() and range() procs.
+ * - atoms - List of atoms. Can accept output of view() and exterior_range() procs.
  *
  * Returns: list(x1, y1, x2, y2)
  */
-/proc/get_bbox_of_atoms(list/atoms)
-	var/list/list_x = list()
-	var/list/list_y = list()
+/proc/get_bbox_of_atoms(list/atoms /*: list(/atom) */) as /list /*returns: list(num)*/
+	var/list/list_x /*: list(num) */ = list()
+	var/list/list_y /*: list(num) */ = list()
 	for(var/_a in atoms)
 		var/atom/a = _a
 		list_x += a.x
@@ -618,7 +647,7 @@
 // It will keep doing this until it checks every content possible. This will fix any problems with mobs, that are inside objects,
 // being unable to hear people due to being in a box within a bag.
 
-/proc/recursive_mob_check(atom/O,  list/L = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_radio = 1 as num)
+/proc/recursive_mob_check(atom/O,  list/L /*: list(/mob) */ = list(), recursion_limit = 3 as num, client_check = 1 as num, sight_check = 1 as num, include_radio = 1 as num) as /list /*returns: list(/mob)*/
 
 	if(!recursion_limit)
 		return L
@@ -645,7 +674,7 @@
 // The old system would loop through lists for a total of 5000 per function call, in an empty server.
 // This new system will loop at around 1000 in an empty server.
 
-/proc/get_mobs_in_view(R, atom/source, include_clientless = FALSE as num)
+/proc/get_mobs_in_view(R as num, atom/source, include_clientless = FALSE as num) as /list /*returns: list(/mob)*/
 	// Returns a list of mobs in range of R from source. Used in radio and say code.
 
 	var/turf/T = get_turf(source)
@@ -654,7 +683,7 @@
 	if(!T)
 		return hear
 
-	var/list/range = hear(R, T)
+	var/list/range /*: list(/atom) */ = hear(R, T)
 
 	for(var/atom/A in range)
 		if(ismob(A))
@@ -669,7 +698,7 @@
 
 	return hear
 
-/proc/get_belly(atom/A)				// return a belly we're in, one way or another; and if we aren't (or are too deep to comprehend being in belly), returns null
+/proc/get_belly(atom/A) as /obj/belly				// return a belly we're in, one way or another; and if we aren't (or are too deep to comprehend being in belly), returns null
 	var/atom/loc_check = A.loc
 	var/recursion_level = 0
 	while(loc_check && !isbelly(loc_check) && !isturf(loc_check))
@@ -681,7 +710,7 @@
 		return loc_check
 	return null
 
-/proc/get_all_prey_recursive(mob/living/L, client_check = 1 as num)			// returns all prey inside the target as well all prey of target's prey, as well as all prey inside target's prey, etc.
+/proc/get_all_prey_recursive(mob/living/L, client_check = 1 as num) as /list /*returns: list(/mob/living)*/			// returns all prey inside the target as well all prey of target's prey, as well as all prey inside target's prey, etc.
 	var/list/result = list()
 
 	if(!istype(L) || !(L.vore_organs) || !(length(L.vore_organs)))
@@ -696,7 +725,7 @@
 
 	return result
 
-/proc/random_color(saturated)	//Returns a random color. If saturated is true, it will avoid pure white or pure black
+/proc/random_color(saturated as num) as text	//Returns a random color. If saturated is true, it will avoid pure white or pure black
 	var/r = rand(1,255)
 	var/g = rand(1,255)
 	var/b = rand(1,255)
@@ -714,15 +743,15 @@
 	var/color = rgb(r, g, b)
 	return color
 
-/proc/remove_image_from_client(image/image, client/remove_from)
+/proc/remove_image_from_client(image/image, client/remove_from) as null
 	remove_from?.images -= image
 
-/proc/flick_overlay_end(image/I, list/show_to, gc_after)
+/proc/flick_overlay_end(image/I, list/show_to /*: list(/client) */, gc_after as num) as null
 	if(gc_after)
 		lapsed(I)
 	for(var/client/C in show_to)
 		C.images -= I
 
-/proc/remove_screen_from_group(atom/movable/O, list/group)
+/proc/remove_screen_from_group(atom/movable/O, list/group /*: list(/client) */) as null
 	for(var/client/C in group)
 		C.screen -= O

@@ -62,22 +62,22 @@ CAPABILITIES(/obj/item/kinetic_crusher)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
 
-/obj/item/kinetic_crusher/proc/on_emag(datum/act/op/A)
+/obj/item/kinetic_crusher/proc/on_emag(datum/act/op/A) as num
 	emagged = TRUE
 	desc = desc + " The destabilizer module occasionally sparks and glows a menacing red."
 	return OP_OK
 
-/obj/item/kinetic_crusher/proc/can_mark(mob/living/victim)
+/obj/item/kinetic_crusher/proc/can_mark(mob/living/victim) as num
 	if(emagged)
 		return TRUE
 	return !ishuman(victim) && !issilicon(victim)
 
 /// triggered on wield of two handed item
-/obj/item/kinetic_crusher/proc/on_wield(obj/item/source, mob/user)
+/obj/item/kinetic_crusher/proc/on_wield(obj/item/source, mob/user) as null
 	wielded = TRUE
 
 /// triggered on unwield of two handed item
-/obj/item/kinetic_crusher/proc/on_unwield(obj/item/source, mob/user)
+/obj/item/kinetic_crusher/proc/on_unwield(obj/item/source, mob/user) as null
 	wielded = FALSE
 
 /obj/item/kinetic_crusher/examine(mob/living/user)
@@ -85,13 +85,13 @@ CAPABILITIES(/obj/item/kinetic_crusher)
 	. += span_notice("Mark a[emagged ? "nything": " creature"] with the destabilizing force, then hit them in melee to do <b>[combat_of(src).force + detonation_damage]</b> damage.")
 	. += span_notice("Does <b>[combat_of(src).force + detonation_damage + backstab_bonus]</b> damage if the target is backstabbed, instead of <b>[combat_of(src).force + detonation_damage]</b>.")
 
-/obj/item/kinetic_crusher/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/kinetic_crusher/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!wielded && requires_wield)
 		to_chat(user, span_warning("[src] is too heavy to use with one hand."))
 		return ITEM_INTERACT_FAILURE
 	..()
 
-/obj/item/kinetic_crusher/afterattack(atom/target, mob/living/user, proximity_flag, clickparams)
+/obj/item/kinetic_crusher/afterattack(atom/target, mob/living/user, proximity_flag as num, clickparams as text)
 	. = ..()
 
 	if(requires_wield && !wielded)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/kinetic_crusher)
 	if(proximity_flag && isliving(target))
 		detonate(target, user)
 
-/obj/item/kinetic_crusher/proc/detonate(mob/living/L, mob/living/user, thrown = FALSE)
+/obj/item/kinetic_crusher/proc/detonate(mob/living/L, mob/living/user, thrown = FALSE as num) as null
 	if(!L.has_body_effect(/datum/body_effect/crusher_mark) || L.body_effect_origin(/datum/body_effect/crusher_mark) != src)
 		return
 	if(!QDELETED(L))
@@ -137,17 +137,17 @@ CAPABILITIES(/obj/item/kinetic_crusher)
 	if(L.has_body_effect(/datum/body_effect/crusher_mark))
 		detonate(L, throwingdatumd?.get_thrower(), TRUE)
 
-/obj/item/kinetic_crusher/proc/Recharge()
+/obj/item/kinetic_crusher/proc/Recharge() as null
 	if(!charged)
 		set_charged(TRUE)
 		play_sfx(src.loc, SFX_WEAPONS_KENETIC_RELOAD)
 
-/obj/item/kinetic_crusher/ui_action_click(mob/user, actiontype)
+/obj/item/kinetic_crusher/ui_action_click(mob/user, actiontype /*: path */)
 	set_integ_light_on(!integ_light_on)
 	play_sfx(src, SFX_WEAPONS_EMPTY, 2)
 	update_brightness(user)
 
-/obj/item/kinetic_crusher/proc/update_brightness(mob/user = null)
+/obj/item/kinetic_crusher/proc/update_brightness(mob/user = null) as null
 	if(integ_light_on)
 		set_glow(src, GLOW(brightness_on, null, null))
 	else
@@ -227,23 +227,23 @@ CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets)
 	. = ..()
 	set_gauntlets_worn(TRUE)
 
-/obj/item/kinetic_crusher/machete/gauntlets/dropped(mob/user, equipping, slot)
+/obj/item/kinetic_crusher/machete/gauntlets/dropped(mob/user, equipping as num, slot as text)
 	ready_toggle(TRUE)
 	set_gauntlets_worn(FALSE)
 	. = ..()
 
 /// Old attack_self.
-/obj/item/kinetic_crusher/machete/gauntlets/proc/interaction_self(datum/act/op/A)
+/obj/item/kinetic_crusher/machete/gauntlets/proc/interaction_self(datum/act/op/A) as num
 	ready_toggle()
 	return TRUE
 
-/obj/item/kinetic_crusher/machete/gauntlets/proc/gauntlets_step(datum/act/timer/A)
+/obj/item/kinetic_crusher/machete/gauntlets/proc/gauntlets_step(datum/act/timer/A) as null
 	if(wielded) // are we supposed to be wielded
 		if(!offhand) // does our offhand exist
 			ready_toggle(TRUE) // no? well, shit
 
 /// toggles twohand. if forced is true, forces an unready state
-/obj/item/kinetic_crusher/machete/gauntlets/proc/ready_toggle(forced = 0)
+/obj/item/kinetic_crusher/machete/gauntlets/proc/ready_toggle(forced = 0 as num) as null
 	var/mob/living/M = loc
 	if(istype(M) && forced == 0)
 		if(M.can_wield_item(src) && src.is_held_twohanded(M))
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets)
 	else
 		unwield(M)
 
-/obj/item/kinetic_crusher/machete/gauntlets/proc/wield(mob/living/M)
+/obj/item/kinetic_crusher/machete/gauntlets/proc/wield(mob/living/M) as null
 	name = initial(name)
 	wielded = TRUE
 	to_chat(M, span_notice("You ready [src]."))
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets)
 	M.put_in_inactive_hand(O)
 	rel_set(src, nameof(offhand), O)
 
-/obj/item/kinetic_crusher/machete/gauntlets/proc/unwield(mob/living/M)
+/obj/item/kinetic_crusher/machete/gauntlets/proc/unwield(mob/living/M) as null
 	to_chat(M, span_notice("You unready [src]."))
 	name = "[initial(name)] (unreadied)"
 	wielded = FALSE
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets)
 CAPABILITIES(/obj/item/kinetic_crusher/machete/gauntlets/rig)
 	ref_one(nameof(storing_module))
 
-/obj/item/kinetic_crusher/machete/gauntlets/rig/dropped(mob/user, equipping, slot)
+/obj/item/kinetic_crusher/machete/gauntlets/rig/dropped(mob/user, equipping as num, slot as text)
 	. = ..(user, equipping, slot)
 	if(storing_module())
 		src.forceMove(storing_module())

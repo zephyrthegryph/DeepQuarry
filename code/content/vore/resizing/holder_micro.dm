@@ -9,7 +9,7 @@
 	item_icons = null // No in-hand sprites (for now, anyway, we could totally add some)
 	pixel_y = 0		  // Override value from parent.
 
-/obj/item/holder/micro/proc/prepare_micro_carrier_sprite()
+/obj/item/holder/micro/proc/prepare_micro_carrier_sprite() as null
 	var/mob/living/carbon/human/H = held_mob
 	if(istype(H) && H.species.is_micro_carry(H))
 		set_item_icons(list(
@@ -23,7 +23,7 @@
 		set_icon_state("teshariplushie_white")
 		set_item_state("teshariplushie_white")
 
-/obj/item/holder/micro/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
+/obj/item/holder/micro/make_worn_icon(body_type as text,slot_name as text,inhands as num,default_icon /*: /file */,default_layer as num,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
 	. = ..()
 	var/mob/living/carbon/human/H = held_mob
 	// Only a tesh (or something shaped like one) is tinted by its skin colour; the worn image takes it, the holder's own colour (the hand-slot icon) is never written.
@@ -53,11 +53,11 @@ CAPABILITIES(/obj/item/holder)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). Dropped onto its dragger, the held mob
 /// moves into their hands; the native drop goes on either way.
-/obj/item/holder/proc/drop_input(datum/act/input/A)
+/obj/item/holder/proc/drop_input(datum/act/input/A) as text
 	holder_inventory_drop(A.over, A.actor)
 	return INPUT_FALLTHROUGH
 
-/obj/item/holder/proc/holder_inventory_drop(mob/M, mob/user)
+/obj/item/holder/proc/holder_inventory_drop(mob/M, mob/user) as null
 	if(M != user) return
 	if(user == src) return
 	if(!Adjacent(user)) return
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/holder/micro)
 	op("micro_holder_pet_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Pet"), then(PROC_REF(micro_holder_pet_self)))
 
 /// Old attack_self: reworked so it works w/ nonhumans.
-/obj/item/holder/micro/proc/micro_holder_pet_self(datum/act/op/A)
+/obj/item/holder/micro/proc/micro_holder_pet_self(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	user.setClickCooldown(user.get_attack_speed())
 	for(var/L in contents)
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/holder/micro)
 		return
 
 /// The held mob is already moved in by its constructor param; configure its complete worn presentation together.
-/obj/item/holder/micro/proc/configure_micro_sheets()
+/obj/item/holder/micro/proc/configure_micro_sheets() as null
 	var/mob/living/carbon/human/H = held_mob
 	if(istype(H) && H.species.is_micro_carry(H))
 		set_item_icons(list(

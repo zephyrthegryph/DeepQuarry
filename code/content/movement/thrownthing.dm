@@ -15,42 +15,42 @@
 	///The turf that we were thrown from (a relation view).
 	var/turf/starting_turf
 	///If the target happens to be a carbon and that carbon has a body zone aimed at, this is carried on here.
-	var/target_zone
+	var/target_zone as text|null
 	///The initial direction of the thrower of the thrownthing for building the trajectory of the throw.
-	var/init_dir
+	var/init_dir //: num|null
 	var/cross_frame = FALSE as num
 	///The maximum number of turfs that the thrownthing will travel to reach its target.
-	var/maxrange
+	var/maxrange //: num|null
 	///Turfs to travel per tick
-	var/speed
+	var/speed //: num|null
 	///If a mob is the one who has thrown the object, then it's moved here (a relation view). This can be null and must be null checked before trying to use it.
 	var/mob/thrower
 	///A variable that helps in describing objects thrown at an angle, if it should be moved diagonally first or last.
-	var/diagonals_first
+	var/diagonals_first //: num|null
 	///Set to TRUE if the throw is exclusively diagonal (45 Degree angle throws for example)
 	var/pure_diagonal as num|null
 	///Tracks how far a thrownthing has traveled mid-throw for the purposes of maxrange
 	var/dist_travelled = 0 as num
 	///The start_time obtained via world.time for the purposes of tiles moved/tick.
-	var/start_time
+	var/start_time as num|null
 	///Distance to travel in the X axis/direction.
-	var/dist_x
+	var/dist_x //: num|null
 	///Distance to travel in the y axis/direction.
-	var/dist_y
+	var/dist_y //: num|null
 	///The Horizontal direction we're traveling (EAST or WEST)
-	var/dx
+	var/dx //: num|null
 	///The VERTICAL direction we're traveling (NORTH or SOUTH)
-	var/dy
+	var/dy //: num|null
 	///The movement force provided to a given object in transit. More info on these in move_force.dm
 	var/force = 1 as num
 	///If the throw is gentle, then the thrownthing is harmless on impact.
 	var/gentle = FALSE as num
 	///How many tiles that need to be moved in order to travel to the target.
-	var/diagonal_error
+	var/diagonal_error //: num|null
 	///When the throw lands, then_owner.then(then_with...) runs: a PROC_REF on then_owner. Nothing runs when then_owner is gone.
-	var/then
+	var/then //: text|/proc|null
 	var/datum/then_owner
-	var/list/then_with
+	var/list/then_with //: list(/datum|num|text|path|list(json))
 	///Mainly exists for things that would freeze a thrown object in place, like a timestop'd tile. Or a Tractor Beam.
 	var/paused = FALSE as num
 	///How long an object has been paused for, to be added to the travel time.
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/thrownthing)
 /datum/thrownthing/proc/throw_subject() as /atom/movable
 	return subject
 
-/datum/thrownthing/New(atom/movable/thrownthing, atom/target, init_dir, maxrange, speed, mob/thrower, diagonals_first, force, gentle, then, datum/then_owner, list/then_with, target_zone)
+/datum/thrownthing/New(atom/movable/thrownthing, atom/target, init_dir as num, maxrange as num, speed as num, mob/thrower, diagonals_first as num, force as num, gentle as num, then /*: /proc|text */, datum/then_owner, list/then_with /*: list(/datum|num|text|path|list(json)) */, target_zone as text)
 	PROC_SLOT(then)
 	. = ..()
 	rel_set(src, nameof(subject), thrownthing)
@@ -99,7 +99,13 @@ CAPABILITIES(/datum/thrownthing)
 
 	var/delta_x = target.x - thrownthing.x
 	var/delta_y = target.y - thrownthing.y
-	if(world.params[MERCHANT_GRID_PARAMETER] == "1" && starting_turf && target_turf)
+	// On an exterior route the throw is aimed through the spatial mapping: the canonical delta, the same as the raw one inside one grid
+	// (code/world/systems/mapping_exterior.dm). Its steps below are resolved the same way, so a throw across a seam flies as one mid-page.
+	var/list/through /*: list(num) */ = length(GLOB.exterior_route_levels) ? exterior_frame_delta(thrownthing, target) : null
+	if(through)
+		delta_x = through[1]
+		delta_y = through[2]
+	if(SHUTTLE_GRIDS_ENABLED && starting_turf && target_turf)
 		var/list/displacement = flight_throw_delta(departure = starting_turf, target = target_turf)
 		if(length(displacement))
 			cross_frame = TRUE
@@ -134,7 +140,7 @@ CAPABILITIES(/datum/thrownthing)
 	SSthrow_steps.kernel_leave(src)
 
 /// One server tick of flight on the throwing lane (was SSthrowing.fire()).
-/datum/thrownthing/proc/throw_step()
+/datum/thrownthing/proc/throw_step() as num
 	if(QDELETED(src) || QDELETED(throw_subject()))
 		return PROCESS_KILL
 	tick()
@@ -142,10 +148,10 @@ CAPABILITIES(/datum/thrownthing)
 		return PROCESS_KILL
 
 /// Returns the thrower, or null
-/datum/thrownthing/proc/get_thrower()
+/datum/thrownthing/proc/get_thrower() as /mob
 	return QDELETED(thrower) ? null : thrower
 
-/datum/thrownthing/proc/tick()
+/datum/thrownthing/proc/tick() as null
 	var/atom/movable/AM = throw_subject()
 	if (!AM || !isturf(AM.loc) || !AM.throwing)
 		finalize()
@@ -163,7 +169,7 @@ CAPABILITIES(/datum/thrownthing)
 
 	var/area/A = get_area(AM.loc)
 	var/atom/step
-	var/flight = world.params[MERCHANT_GRID_PARAMETER] == "1"
+	var/flight = SHUTTLE_GRIDS_ENABLED
 
 	//calculate how many tiles to move, making up for any missed ticks.
 	var/turf/target_turf = src.target_turf
@@ -173,15 +179,31 @@ CAPABILITIES(/datum/thrownthing)
 			finalize()
 			return
 
+		// The step's direction, then its cell. Both go through the spatial mapping (exterior_get_dir(), exterior_next_cell(): get_dir() and
+		// get_step() off an exterior route and inside one grid), so a throw keeps its line across a page seam.
+		var/step_dir
 		if (!cross_frame && dist_travelled <= max(dist_x, dist_y)) //if we haven't reached the target yet we home in on it, otherwise we use the initial direction
-			step = get_step(AM, get_dir(AM, target_turf))
+			step_dir = exterior_get_dir(AM, target_turf)
 		else
-			step = get_step(AM, init_dir)
+			step_dir = init_dir
 
+		var/error_before = diagonal_error
 		if (!pure_diagonal) // not a purely diagonal trajectory and we don't want all diagonal moves to be done first
 			if (diagonal_error >= 0 && max(dist_x,dist_y) - dist_travelled != 1) //we do a step forward unless we're right before the target
-				step = get_step(AM, dx)
+				step_dir = dx
 			diagonal_error += (diagonal_error < 0) ? dist_x/2 : -dist_y
+		var/next = exterior_next_cell(AM, step_dir, AM)
+		if(next == EXTERIOR_STEP_REFUSED)
+			// The next cell's page is not resident (requested): the throw holds its flight, as a paused one does, and takes this step again on
+			// a later tick with its line intact. Missing data is never vacuum and the step is never taken twice.
+			diagonal_error = error_before
+			delayed_time += world.tick_lag
+			log_mapping("exterior: throw of [global.log_info_line(AM)] holds at [global.log_info_line(AM.loc)] going [dir2text(step_dir)]: its next cell's page is not resident")
+			return
+		if(isturf(next))
+			step = next
+		else
+			step = null
 
 		// Once the throw is coasting, preserve fractional motion independently
 		// of the thrower's frame. Hit and arrival policy still belong here.
@@ -202,7 +224,7 @@ CAPABILITIES(/datum/thrownthing)
 
 		if(flight && (cross_frame || isspace(previous) || dist_travelled >= max(dist_x, dist_y)))
 			flight_drift_commit(body = AM, arrival = step)
-		AM.Move(step, get_dir(AM, step))
+		AM.Move(step, exterior_get_dir(AM, step))
 
 		if (!AM)		// Us moving somehow destroyed us?
 			return
@@ -224,12 +246,12 @@ CAPABILITIES(/datum/thrownthing)
 
 		A = get_area(AM.loc)
 
-/datum/thrownthing/proc/finalize(hit = FALSE, t_target=null)
+/datum/thrownthing/proc/finalize(hit = FALSE as num, t_target /*: /atom */=null) as null
 	//done throwing, either because it hit something or it finished moving
 	var/atom/movable/thrownthing = throw_subject()
 	if(QDELETED(thrownthing))
 		return
-	if(world.params[MERCHANT_GRID_PARAMETER] == "1")
+	if(SHUTTLE_GRIDS_ENABLED)
 		flight_drift_finish(release_motion = !hit && dist_travelled > MAX_THROWING_DIST && isitem(thrownthing), body = thrownthing)
 	rel_clear(thrownthing, nameof(thrownthing.throwing))
 	if (!hit)
@@ -258,7 +280,7 @@ CAPABILITIES(/datum/thrownthing)
 
 	spent(src)
 
-/datum/thrownthing/proc/hitcheck(turf/T)
+/datum/thrownthing/proc/hitcheck(turf/T) as num
 	var/atom/movable/hit_thing
 	var/atom/movable/thrownthing = throw_subject()
 	var/mob/thrower = get_thrower()

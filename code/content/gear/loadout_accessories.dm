@@ -74,7 +74,7 @@
 /datum/gear/accessory/wcoat/New()
 	..()
 	var/list/wcoats = list()
-	for(var/obj/item/clothing/accessory/wcoat_type as anything in typesof(/obj/item/clothing/accessory/wcoat))
+	for(var/obj/item/clothing/accessory/wcoat_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/wcoat))
 		wcoats[initial(wcoat_type.name)] = wcoat_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(wcoats)))
 
@@ -86,7 +86,7 @@
 
 /datum/gear/accessory/holster/New()
 	..()
-	var/list/selector_holsters = list(
+	var/list/selector_holsters /*: list(text = path) */ = list(
 		"holster"=/obj/item/clothing/accessory/holster,
 		"armpit holster, brown"=/obj/item/clothing/accessory/holster/armpit,
 		"armpit holster, black"=/obj/item/clothing/accessory/holster/armpit/black,
@@ -108,7 +108,7 @@
 /datum/gear/accessory/tie/New()
 	..()
 	var/list/ties = list()
-	for(var/obj/item/clothing/accessory/tie_type as anything in typesof(/obj/item/clothing/accessory/tie))
+	for(var/obj/item/clothing/accessory/tie_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/tie))
 		ties[initial(tie_type.name)] = tie_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(ties)))
 
@@ -120,7 +120,7 @@
 /datum/gear/accessory/bowtie/New()
 	..()
 	var/list/bowties = list()
-	for(var/obj/item/clothing/accessory/bowtie_type as anything in typesof(/obj/item/clothing/accessory/bowtie))
+	for(var/obj/item/clothing/accessory/bowtie_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/bowtie))
 		bowties[initial(bowtie_type.name)] = bowtie_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(bowties)))
 
@@ -132,7 +132,7 @@
 /datum/gear/accessory/scarf/New()
 	..()
 	var/list/scarfs = list()
-	for(var/obj/item/clothing/accessory/scarf_type as anything in typesof(/obj/item/clothing/accessory/scarf))
+	for(var/obj/item/clothing/accessory/scarf_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/scarf))
 		scarfs[initial(scarf_type.name)] = scarf_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(scarfs)))
 
@@ -153,7 +153,7 @@
 /datum/gear/accessory/jacket/New()
 	..()
 	var/list/jackets = list()
-	for(var/obj/item/clothing/accessory/jacket_type as anything in typesof(/obj/item/clothing/accessory/jacket))
+	for(var/obj/item/clothing/accessory/jacket_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/jacket))
 		jackets[initial(jacket_type.name)] = jacket_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(jackets)))
 
@@ -174,7 +174,7 @@
 
 /datum/gear/accessory/webbing_selector/New()
 	..()
-	var/list/selector_loadbearinggear = list(
+	var/list/selector_loadbearinggear /*: list(text = path) */ = list(
 		"webbing vest, brown"=/obj/item/clothing/accessory/storage/brown_vest,
 		"webbing vest, black"=/obj/item/clothing/accessory/storage/black_vest,
 		"webbing vest, white"=/obj/item/clothing/accessory/storage/white_vest,
@@ -195,7 +195,7 @@
 /datum/gear/accessory/fannypack/New()
 	..()
 	var/list/fannys = list()
-	for(var/obj/item/storage/belt/fannypack/fanny_type as anything in typesof(/obj/item/storage/belt/fannypack))
+	for(var/obj/item/storage/belt/fannypack/fanny_type /*: path /obj/item/storage/belt/fannypack */ as anything in typesof(/obj/item/storage/belt/fannypack))
 		fannys[initial(fanny_type.name)] = fanny_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(fannys)))
 
@@ -214,8 +214,8 @@
 /datum/gear/accessory/sweater/New()
 	..()
 	var/list/sweaters = list()
-	for(var/sweater in typesof(/obj/item/clothing/accessory/sweater))
-		var/obj/item/clothing/suit/sweater_type = sweater
+	for(var/sweater /*: path /obj/item/clothing/accessory/sweater */ in typesof(/obj/item/clothing/accessory/sweater))
+		var/obj/item/clothing/suit/sweater_type /*: path /obj/item/clothing/suit */ = sweater
 		sweaters[initial(sweater_type.name)] = sweater_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(sweaters)))
 
@@ -235,7 +235,7 @@
 
 /datum/gear/accessory/bracelet/material/New()
 	..()
-	var/bracelettype = list()
+	var/list/bracelettype = list()
 	bracelettype["bracelet, steel"] = /obj/item/clothing/accessory/bracelet/material/steel
 	bracelettype["bracelet, iron"] = /obj/item/clothing/accessory/bracelet/material/iron
 	bracelettype["bracelet, silver"] = /obj/item/clothing/accessory/bracelet/material/silver
@@ -283,7 +283,7 @@
 /datum/gear/accessory/asym/New()
 	..()
 	var/list/asyms = list()
-	for(var/obj/item/clothing/accessory/asymmetric_type as anything in typesof(/obj/item/clothing/accessory/asymmetric))
+	for(var/obj/item/clothing/accessory/asymmetric_type /*: path /obj/item/clothing/accessory */ as anything in typesof(/obj/item/clothing/accessory/asymmetric))
 		asyms[initial(asymmetric_type.name)] = asymmetric_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(asyms)))
 
@@ -301,7 +301,7 @@
 
 /datum/gear/accessory/hawaiian_shirt/New()
 	..()
-	var/list/hawaiian_shirts = list(
+	var/list/hawaiian_shirts /*: list(text = path) */ = list(
 	"Cyan Hawaiian shirt" = /obj/item/clothing/accessory/hawaiian,
 	"Blue Hawaiian shirt" = /obj/item/clothing/accessory/hawaiian/blue,
 	"Pink Hawaiian shirt" = /obj/item/clothing/accessory/hawaiian/pink,
@@ -316,7 +316,7 @@
 
 /datum/gear/accessory/cowboy_vest/New()
 	..()
-	var/list/cowboy_vests = list(
+	var/list/cowboy_vests /*: list(text = path) */ = list(
 	"Ranger Vest" = /obj/item/clothing/accessory/cowboy_vest,
 	"Brown Vest" = /obj/item/clothing/accessory/cowboy_vest/brown,
 	"Grey Vest" = /obj/item/clothing/accessory/cowboy_vest/grey
@@ -330,8 +330,8 @@
 /datum/gear/accessory/pride/New()
 	..()
 	var/list/pridepins = list()
-	for(var/pridepin in typesof(/obj/item/clothing/accessory/pride))
-		var/obj/item/clothing/accessory/pridepin_type = pridepin
+	for(var/pridepin /*: path /obj/item/clothing/accessory/pride */ in typesof(/obj/item/clothing/accessory/pride))
+		var/obj/item/clothing/accessory/pridepin_type /*: path /obj/item/clothing/accessory */ = pridepin
 		pridepins[initial(pridepin_type.name)] = pridepin_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(pridepins)))
 
@@ -367,7 +367,7 @@
 
 /datum/gear/accessory/wristband_collection/New()
 	..()
-	var/list/wristband_lists = list(
+	var/list/wristband_lists /*: list(text = path) */ = list(
 	"Green, Blue and Yellow" = /obj/item/clothing/accessory/wristband/collection,
 	"Pink, Black and Red" = /obj/item/clothing/accessory/wristband/collection/pink,
 	"Red and Orange" = /obj/item/clothing/accessory/wristband/collection/les,
@@ -497,7 +497,7 @@ Talon pin
 
 /datum/gear/accessory/replika/New()
 	..()
-	var/list/replika_vests = list(
+	var/list/replika_vests /*: list(text = text) */ = list(
 	"controller replikant chestplate" = "klbr",
 	"combat-engineer replikant chestplate" = "lstr",
 	"security-controller replikant chestplate" = "stcr",
@@ -511,7 +511,7 @@ Talon pin
 
 /datum/gear/accessory/insignia/New()
 	..()
-	var/insignia = list(
+	var/list/insignia = list(
 	"Command - Crew" = /obj/item/clothing/accessory/solgov/department/command,
 	"Command - Crew Short" = /obj/item/clothing/accessory/solgov/department/command/service,
 	"Command - Bands" = /obj/item/clothing/accessory/solgov/department/command/fleet,
@@ -549,7 +549,7 @@ Talon pin
 
 /datum/gear/accessory/belt_selection/New()
 	..()
-	var/list/wristband_lists = list(
+	var/list/wristband_lists /*: list(text = path) */ = list(
 	"Thin Belt" = /obj/item/clothing/accessory/belt,
 	"Thick Belt" = /obj/item/clothing/accessory/belt/thick,
 	"Strap Belt" = /obj/item/clothing/accessory/belt/strap,
@@ -572,7 +572,7 @@ Talon pin
 
 /datum/gear/accessory/legwarmer_selection/New()
 	..()
-	var/list/legwarmer_lists = list(
+	var/list/legwarmer_lists /*: list(text = path) */ = list(
 	"Legwarmers, thigh" = /obj/item/clothing/accessory/legwarmers,
 	"Legwarmers, medium" = /obj/item/clothing/accessory/legwarmersmedium,
 	"Legwarmers, short" = /obj/item/clothing/accessory/legwarmersshort

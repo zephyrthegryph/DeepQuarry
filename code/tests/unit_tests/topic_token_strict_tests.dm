@@ -4,7 +4,7 @@
 /// The clicker's holder is simulated by op_topic_token_held(): the token an admin with a holder of its own carries.
 /datum/token_strict_probe
 	var/bumped = 0
-	var/held_token = "admin-a-token"
+	var/held_token = "admin-a-token" as text
 
 /datum/token_strict_probe/op_topic_actor_ok(mob/actor)
 	return TRUE
@@ -12,7 +12,7 @@
 /datum/token_strict_probe/op_topic_token_held(mob/actor)
 	return held_token
 
-/datum/token_strict_probe/proc/do_bump(datum/act/op/A)
+/datum/token_strict_probe/proc/do_bump(datum/act/op/A) as num
 	bumped++
 	return TRUE
 
@@ -26,7 +26,7 @@ CAPABILITIES(/datum/token_strict_probe)
 /datum/token_strict_default/op_topic_actor_ok(mob/actor)
 	return TRUE
 
-/datum/token_strict_default/proc/do_bump(datum/act/op/A)
+/datum/token_strict_default/proc/do_bump(datum/act/op/A) as num
 	bumped++
 	return TRUE
 
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/token_strict_default)
 /datum/unit_test/e2/href_token_delivery
 
 /// The value of the link's admin_token query part ("" when it has none).
-/datum/unit_test/e2/href_token_delivery/proc/token_of(text)
+/datum/unit_test/e2/href_token_delivery/proc/token_of(text as text) as text
 	var/at = findtext(text, "admin_token=")
 	if(!at)
 		return ""

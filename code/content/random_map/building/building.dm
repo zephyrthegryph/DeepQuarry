@@ -15,7 +15,7 @@
 				map[current_cell] = FLOOR_CHAR
 
 /datum/random_map/building/handle_post_overlay_on(datum/random_map/target_map, tx, ty)
-	var/list/possible_doors
+	var/list/possible_doors /*: list(null|num) */
 	for(var/x = 1, x <= limit_x, x++)
 		for(var/y = 1, y <= limit_y, y++)
 			var/current_cell = get_map_cell(x,y)

@@ -42,10 +42,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/goose)
 		if(src.vitality() <= 0.5) // At half health, and fighting someone currently.
 			src.berserk()
 
-/mob/living/simple_mob/animal/space/goose/proc/berserk()
+/mob/living/simple_mob/animal/space/goose/proc/berserk() as null
 	apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
 
-/mob/living/simple_mob/animal/space/goose/proc/berserk_op(datum/act/op/A)
+/mob/living/simple_mob/animal/space/goose/proc/berserk_op(datum/act/op/A) as null
 	berserk()
 
 /datum/decl/mob_organ_names/goose

@@ -5,7 +5,7 @@
 	/// timer), which is neither a rate nor cheap to rank.
 	var/started = FALSE as num
 
-/datum/metrics_source/churn/collect(datum/system/server_metrics/M, dt)
+/datum/metrics_source/churn/collect(datum/system/server_metrics/M, dt as num)
 	var/list/kinds = GLOB.churn_census.take()
 	if(!started)
 		started = TRUE

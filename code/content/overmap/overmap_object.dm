@@ -9,7 +9,7 @@
 	var/scanner_desc as text|null
 
 	/// Icon file to use for skybox
-	var/skybox_icon
+	var/skybox_icon //: /icon|null
 	/// Icon state to use for skybox
 	var/skybox_icon_state as text|null
 	/// Shift from lower left corner of skybox
@@ -28,7 +28,7 @@
 	var/map_name as text|null
 	var/atom/movable/screen/map_view/cam_screen
 	/// All the plane masters that need to be applied.
-	var/list/cam_plane_masters
+	var/list/cam_plane_masters //: list(/atom/movable/screen)
 	var/atom/movable/screen/background/cam_background
 
 CAPABILITIES(/obj/effect/overmap)
@@ -39,11 +39,11 @@ CAPABILITIES(/obj/effect/overmap)
 	setup(PROC_REF(prepare_render_map))
 
 /// Kept only when the map has an overmap (keeps_if()).
-/obj/effect/overmap/proc/overmap_in_use()
+/obj/effect/overmap/proc/overmap_in_use() as num
 	return using_map.use_overmap
 
 /// Names the screen its map objects render to and sets them up.
-/obj/effect/overmap/proc/prepare_render_map()
+/obj/effect/overmap/proc/prepare_render_map() as null
 	if(render_map) // Initialize map objects
 		map_name = "overmap_[REF(src)]_map"
 		cam_screen.name = "screen"
@@ -73,16 +73,16 @@ CAPABILITIES(/obj/effect/overmap)
 #define OVERMAP_SKYBOX_CACHE_MAX 128
 
 /// The skybox image of each overmap object (its icon at its own offset): built on first use, dropped when any object's representation expires.
-DECLARE_SHARED_CACHE_EX(overmap_skybox_images, GLOBAL_PROC_REF(build_overmap_skybox_image), SC_EXPLICIT, OVERMAP_SKYBOX_CACHE_MAX, 0)
+DECLARE_SHARED_CACHE_EX(overmap_skybox_images, GLOBAL_PROC_REF(build_overmap_skybox_image), SC_EXPLICIT, OVERMAP_SKYBOX_CACHE_MAX, 0) //: list(text = /image)
 
-/proc/build_overmap_skybox_image(obj/effect/overmap/object)
+/proc/build_overmap_skybox_image(obj/effect/overmap/object) as /image
 	return object.build_skybox_representation()
 
 //Overlay of how this object should look on other skyboxes
-/obj/effect/overmap/proc/get_skybox_representation(zlevel)
+/obj/effect/overmap/proc/get_skybox_representation(zlevel as num) as /image
 	return CACHED_KEY(overmap_skybox_images, SHARED_CACHE_UID(src), src)
 
-/obj/effect/overmap/proc/build_skybox_representation()
+/obj/effect/overmap/proc/build_skybox_representation() as /image
 	if(!skybox_icon)
 		return
 	var/image/I = image(icon = skybox_icon, icon_state = skybox_icon_state)
@@ -94,10 +94,10 @@ DECLARE_SHARED_CACHE_EX(overmap_skybox_images, GLOBAL_PROC_REF(build_overmap_sky
 	I.pixel_y = skybox_pixel_y
 	return I
 
-/obj/effect/overmap/proc/expire_skybox_representation()
+/obj/effect/overmap/proc/expire_skybox_representation() as null
 	INVALIDATE_SHARED_CACHE(overmap_skybox_images)
 
-/obj/effect/overmap/proc/get_scan_data(mob/user)
+/obj/effect/overmap/proc/get_scan_data(mob/user) as text
 	var/dat = {"\[b\]Scan conducted at\[/b\]: [stationtime2text()] [stationdate2text()]\n\n[scanner_desc]"}
 
 	return dat
@@ -111,10 +111,10 @@ DECLARE_SHARED_CACHE_EX(overmap_skybox_images, GLOBAL_PROC_REF(build_overmap_sky
 /**
  * Updates the screen object, which is displayed on all connected helms
  */
-/obj/effect/overmap/proc/update_screen()
+/obj/effect/overmap/proc/update_screen() as num
 	if(render_map)
-		var/list/visible_turfs = list()
-		for(var/turf/T in view(4, get_turf(src)))
+		var/list/visible_turfs /*: list(/turf) */ = list()
+		for(var/turf/T in exterior_seen(4, get_turf(src)))
 			visible_turfs += T
 
 		var/list/bbox = get_bbox_of_atoms(visible_turfs)

@@ -38,12 +38,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 	power_autoconnect()
 
 /// An anchored power machine joins the knot cables on its turf.
-/obj/machinery/power/proc/power_autoconnect()
+/obj/machinery/power/proc/power_autoconnect() as null
 	if(anchored && power_turf())
 		connect_to_network(FALSE)
 
 /// The turf this machine's node sits on.
-/obj/machinery/power/proc/power_turf()
+/obj/machinery/power/proc/power_turf() as /atom
 	return isturf(loc) ? loc : null
 
 /// Phase 1 (unbind): the machine's power node leaves its network.
@@ -56,7 +56,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 //////////////////////////////
 
 // common helper procs for all power machines
-/obj/machinery/power/drain_power(drain_check, surge, amount = 0)
+/obj/machinery/power/drain_power(drain_check as num, surge as num, amount = 0 as num)
 	if(drain_check)
 		return 1
 
@@ -64,22 +64,22 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 		power_warn(power_region)
 		return power_draw(power_region, amount, src)
 
-/obj/machinery/power/proc/surplus()
+/obj/machinery/power/proc/surplus() as num
 	return power_netexcess(power_region)
 
-/obj/machinery/power/proc/avail()
+/obj/machinery/power/proc/avail() as num
 	return power_avail(power_region)
 
-/obj/machinery/power/proc/viewload()
+/obj/machinery/power/proc/viewload() as num
 	return power_view_load(power_region)
 
-/obj/machinery/power/proc/disconnect_terminal(obj/machinery/power/terminal/term) // machines without a terminal will just return, no harm no fowl.
+/obj/machinery/power/proc/disconnect_terminal(obj/machinery/power/terminal/term) as null // machines without a terminal will just return, no harm no fowl.
 	return
 
 /// Registers the machine as a node on its turf; it joins every knot cable
 /// there. Returns TRUE when that put it on a network. Without `bind_now` the
 /// next power step binds it (map load).
-/obj/machinery/power/proc/connect_to_network(bind_now = TRUE)
+/obj/machinery/power/proc/connect_to_network(bind_now = TRUE as num) as num
 	if(power_region && vg_entity)
 		return TRUE
 	if(!bind_now)
@@ -108,10 +108,11 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 /// `force` sends it even when this very node is already there (the admin re-register); otherwise a node already
 /// sent from this turf is not sent again: a machine with no cable under it retries connect_to_network() on every
 /// step, and each resend was a topology edit that made the power step re-read every machine's region.
-/obj/machinery/power/proc/power_send_node(force = FALSE)
-	var/turf/T = power_turf()
-	if(!istype(T))
+/obj/machinery/power/proc/power_send_node(force = FALSE as num) as num
+	var/atom/connected_atom = power_turf()
+	if(!istype(connected_atom, /turf))
 		return FALSE
+	var/turf/T = connected_atom
 	if(!vg_entity)
 		return FALSE
 	var/at = "[vg_entity]@[T.x],[T.y],[T.z]"
@@ -127,16 +128,17 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 /// power machines (doc/rewrite/init_and_turfs.md sec 4.6). Deleted, unbound, unanchored and
 /// unplaced machines are skipped. Each bound machine then does what power_send_node() does
 /// after its bind (supply, power_registered()), so a queued machine ends in the same state.
-/proc/power_bind_machines(list/machines)
-	var/list/bound = list()
-	var/list/entities = list()
-	var/list/coords = list()
+/proc/power_bind_machines(list/machines /*: list(/obj/machinery/power) */) as num
+	var/list/bound /*: list(/obj/machinery/power) */ = list()
+	var/list/entities /*: list(num) */ = list()
+	var/list/coords /*: list(num) */ = list()
 	for(var/obj/machinery/power/M as anything in machines)
 		if(QDELETED(M) || !M.vg_entity || !M.anchored)
 			continue
-		var/turf/T = M.power_turf()
-		if(!istype(T))
+		var/atom/connected_atom = M.power_turf()
+		if(!istype(connected_atom, /turf))
 			continue
+		var/turf/T = connected_atom
 		bound += M
 		entities += M.vg_entity
 		coords += list(T.x, T.y, T.z)
@@ -150,24 +152,24 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 	return length(bound)
 
 /// After this machine's node went to Rust (alone or in a batch): its supply and resend hook.
-/obj/machinery/power/proc/power_node_sent()
+/obj/machinery/power/proc/power_node_sent() as null
 	if(power_supply_rate)
 		native_write(src, NATIVE_PRODUCER_SUPPLY, power_supply_rate)
 	power_registered()
 
 /// Hook: the node was (re)sent to Rust; storage machines resend their state.
-/obj/machinery/power/proc/power_registered()
+/obj/machinery/power/proc/power_registered() as null
 	return
 
 /// Binds to the current region at once (the step would do it anyway).
-/obj/machinery/power/proc/power_bind_now()
+/obj/machinery/power/proc/power_bind_now() as null
 	power_net_commit()
 	power_refresh_network()
 
 /// Re-reads which region (if any) this machine's node is on right now and
 /// updates `power_region` if it changed. A machine alone on its own singleton
 /// region (no cable reached it) reads as unconnected, as before.
-/obj/machinery/power/proc/power_refresh_network()
+/obj/machinery/power/proc/power_refresh_network() as null
 	// A detached test grid (power_test_join(), negative ids) has no Rust region: process_power()'s
 	// per-step poll would otherwise rebind the machine to its lone Rust node (region 0) and pull it
 	// off the grid mid-test, so a later power_warn()/brownout on that grid wakes nothing.
@@ -179,7 +181,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 	power_bind(connected ? id : 0)
 
 /// Leaves the network and removes the node.
-/obj/machinery/power/proc/disconnect_from_network()
+/obj/machinery/power/proc/disconnect_from_network() as num
 	SSatoms?.deferred_machine_binds?.Remove(src)
 	if(!vg_entity)
 		return FALSE
@@ -191,7 +193,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 	return was
 
 /// The machine's node is (or isn't) on region `region_id` now.
-/obj/machinery/power/proc/power_bind(region_id)
+/obj/machinery/power/proc/power_bind(region_id as num) as null
 	if(region_id == power_region)
 		// Still re-join a grid list reset under us (admin re-register).
 		if(region_id && !(src in power_grid_nodes(region_id)))
@@ -203,7 +205,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/power, REGISTRY_POWER_MACHINES)
 	power_network_changed(old, region_id)
 
 /// Hook: the machine moved to another network (or off one).
-/obj/machinery/power/proc/power_network_changed(old_region, new_region)
+/obj/machinery/power/proc/power_network_changed(old_region as num, new_region as num) as null
 	return
 
 // attach a wire to a power machine - leads from the turf you are standing on
@@ -214,7 +216,7 @@ CAPABILITIES(/obj/machinery/power)
 	extend("machine_anchor", then(PROC_REF(rewired)))
 	extend("machine_unanchor", then(PROC_REF(rewired)))
 
-/obj/machinery/power/proc/interaction_cable_place(datum/act/op/A)
+/obj/machinery/power/proc/interaction_cable_place(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/cable_coil/coil = A.held
 	var/turf/T = user.loc
@@ -222,7 +224,7 @@ CAPABILITIES(/obj/machinery/power)
 	if(!T.is_plating() || !istype(T, /turf/simulated/floor))
 		return TRUE
 
-	if(get_dist(src, user) > 1)
+	if(exterior_dist(src, user) > 1)
 		return TRUE
 
 	coil.turf_place(T, user)
@@ -231,14 +233,14 @@ CAPABILITIES(/obj/machinery/power)
 // Power machinery should also connect/disconnect from the network.
 
 // Used for power spikes by the engine, has specific effects on different machines.
-/obj/machinery/power/proc/overload(obj/machinery/power/source)
+/obj/machinery/power/proc/overload(obj/machinery/power/source) as null
 	return
 
 // Used by the grid checker upon receiving a power spike.
-/obj/machinery/power/proc/do_grid_check()
+/obj/machinery/power/proc/do_grid_check() as null
 	return
 
-/obj/machinery/power/proc/power_spike()
+/obj/machinery/power/proc/power_spike() as null
 	return
 
 //Determines how strong could be shock, deals damage to mob, uses power.
@@ -246,21 +248,21 @@ CAPABILITIES(/obj/machinery/power)
 //power_source is a source of electricity, can be powercell, area, apc, cable, a power machine, a power region id or null
 //source is an object caused electrocuting (airlock, grille, etc)
 //No animations will be performed by this proc.
-/proc/electrocute_mob(mob/living/M as mob, power_source, obj/source, siemens_coeff = 1.0)
+/proc/electrocute_mob(mob/living/M as mob, power_source, obj/source, siemens_coeff = 1.0 as num) as num
 	if(istype(M.loc,/obj/mecha))	return 0	//feckin mechs are dumb
 	return M.receive_power_shock(power_source, source, siemens_coeff)
 
 /// A shuttle with always-on service has an onboard feed even without an
 /// area APC. Give it the 10 kW point of the grid curve. A real APC, including
 /// a depleted one, always owns its area's supply.
-/area/proc/onboard_shock_supply()
+/area/proc/onboard_shock_supply() as num
 	return 0
 
 /area/shuttle/onboard_shock_supply()
 	return (!requires_power && !always_unpowered && !get_apc()) ? 10000 : 0
 
 /// The power domain hands the complete shock transaction to the receiving body's implementation.
-/mob/living/proc/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0)
+/mob/living/proc/receive_power_shock(power_source, obj/source, siemens_coeff = 1.0 as num) as num
 	var/mob/living/M = src
 	var/area/source_area
 	var/onboard = 0
@@ -335,7 +337,7 @@ CAPABILITIES(/obj/machinery/power)
 	return drained_energy
 
 /// After the base wrench: a secured power machine joins the cable under it, an unsecured one leaves it.
-/obj/machinery/power/proc/rewired(datum/act/op/A)
+/obj/machinery/power/proc/rewired(datum/act/op/A) as null
 	if(anchored)
 		connect_to_network()
 	else

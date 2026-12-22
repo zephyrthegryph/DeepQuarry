@@ -16,7 +16,7 @@
 	industrial_use = REFINERYEXPORT_REASON_FOOD
 	coolant_modifier = -0.25
 
-/datum/reagent/sugar/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/sugar/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.adjust_nutrition(removed * 3)
 
 	var/effective_dose = felt_dose()

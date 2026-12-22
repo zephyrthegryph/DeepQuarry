@@ -12,12 +12,12 @@
 
 	interface_name = "contact datajack"
 	interface_desc = "An induction-powered high-throughput datalink suitable for hacking encrypted networks."
-	var/list/stored_research
+	var/list/stored_research //: list(text = num)
 
-/obj/item/rig_module/datajack/proc/prepare_research_storage()
+/obj/item/rig_module/datajack/proc/prepare_research_storage() as null
 	stored_research = list()
 
-/obj/item/rig_module/datajack/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/datajack/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -40,7 +40,7 @@
 
 	return 0
 
-/obj/item/rig_module/datajack/proc/load_data(incoming_data)
+/obj/item/rig_module/datajack/proc/load_data(incoming_data) as num
 
 	if(islist(incoming_data))
 		for(var/entry in incoming_data)

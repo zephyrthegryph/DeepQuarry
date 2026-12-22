@@ -1,13 +1,13 @@
 // The engine queues window input; the presentation library supplies tgui dispatch.
-/datum/tgui/input_window_action(action, list/payload, datum/state)
+/datum/tgui/input_window_action(action as text, list/payload /*: list(text = json) */, datum/state)
 	return on_act_message(action, payload, state)
 
 /// Queued input and delayed completions belong to one user and one acquisition.
-/datum/tgui/proc/current_command(list/receipt)
+/datum/tgui/proc/current_command(list/receipt /*: list(text = json) */) as num
 	var/datum/tgui_window/shell = window()
-	return !closing && shell && shell.locked_by() == src && user && shell.client()?.mob == user && REF(user) == receipt["actor"] && shell.generation == receipt["generation"] && shell.document_id == receipt["document"]
+	return !closing && shell && shell.locked_by() == src && user && shell.client()?.mob == user && handle_get(receipt["actor"]) == user && shell.generation == receipt["generation"] && shell.document_id == receipt["document"]
 
-/datum/tgui/input_window_result(list/receipt, outcome)
+/datum/tgui/input_window_result(list/receipt, outcome as num)
 	if(!current_command(receipt))
 		return
 	var/datum/tgui_window/shell = window()

@@ -22,28 +22,28 @@
 	var/datum/material/material //*sigh* i guess this is how we're doing this.
 	var/craftable = FALSE as num //set to TRUE for tiles you can craft stuff from directly, like grass
 	var/can_weld = FALSE as num //set to TRUE for tiles you can reforge into their components via welding, like metal
-	var/welds_into = /obj/item/stack/material/steel //what you get from the welding. defaults to steel.
+	var/welds_into = /obj/item/stack/material/steel /* what you get from the welding. defaults to steel. */ //: path|null
 	var/default_type = DEFAULT_WALL_MATERIAL as text
 
 	var/perunit = SHEET_MATERIAL_AMOUNT as num
-	var/apply_colour
+	var/apply_colour //: text|null
 
 /// A craftable tile of a material that does not exist is discarded (keeps_if()).
-/obj/item/stack/tile/proc/material_exists()
+/obj/item/stack/tile/proc/material_exists() as num
 	if(!craftable || get_material_by_name("[default_type]"))
 		return TRUE
 	stack_trace("Material of type: [default_type] does not exist.")
 	return FALSE
 
 /// A craftable tile is made of its material (derives(), at init), and takes its recipes and stack type.
-/obj/item/stack/tile/proc/tile_material()
+/obj/item/stack/tile/proc/tile_material() as /datum/material
 	return craftable ? get_material_by_name("[default_type]") : material
 
-/obj/item/stack/tile/proc/material_recipes()
+/obj/item/stack/tile/proc/material_recipes() as /list /*returns: list(/datum/xform|/datum/xform_group)*/
 	var/datum/material/M = craftable ? material : null
 	return M ? M.get_recipes() : recipes
 
-/obj/item/stack/tile/proc/material_stacktype()
+/obj/item/stack/tile/proc/material_stacktype() /*returns: text|path*/
 	var/datum/material/M = craftable ? material : null
 	return M ? M.stack_type : stacktype
 
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/stack/tile)
 	derives(nameof(recipes), PROC_REF(material_recipes))
 	derives(nameof(stacktype), PROC_REF(material_stacktype))
 
-/obj/item/stack/tile/proc/welder_used(datum/act/op/A)
+/obj/item/stack/tile/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!can_weld)

@@ -31,7 +31,7 @@ UI_SCHEMA(pref_editor_birthday_static, row(months = list_of(schema_text())))
 		"months" = TYPE_TABLE_GET(src, get_months),
 	)
 
-/datum/preference_editor/birthday/proc/ui_act_set_month(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/birthday/proc/ui_act_set_month(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/value = params["value"]
 	if(!birth_month_days(value))
 		return PREF_UPDATE_REJECTED
@@ -41,7 +41,7 @@ UI_SCHEMA(pref_editor_birthday_static, row(months = list_of(schema_text())))
 		preferences.update_preference_by_type(/datum/preference/numeric/human/bday_day, birth_month_days(value))
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/birthday/proc/ui_act_set_day(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/birthday/proc/ui_act_set_day(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/value = params["value"]
 	if(!isnum(value) || value < 1 || value != round(value) || value > birth_month_days(preferences.read_preference(/datum/preference/numeric/human/bday_month)))
 		return PREF_UPDATE_REJECTED
@@ -49,8 +49,8 @@ UI_SCHEMA(pref_editor_birthday_static, row(months = list_of(schema_text())))
 	return PREF_UPDATE_ACCEPTED
 
 /// /datum/preference_editor/birthday's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/birthday/handle_action(datum/preferences/preferences, action, list/params, mob/user)
-	var/list/typed
+/datum/preference_editor/birthday/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
+	var/list/typed /*: list(text = null|num) */
 	switch(action)
 		if("set_month")
 			typed = payload_args(src, params, list("value" = num()))

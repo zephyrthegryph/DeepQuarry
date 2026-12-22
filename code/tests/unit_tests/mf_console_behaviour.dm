@@ -15,13 +15,13 @@ CAPABILITIES(/obj/machinery/computer/mfc_probe)
 	return TRUE
 
 /// The consoles an APC's overload of `A` reaches.
-/proc/mfc_area_consoles(area/A)
+/proc/mfc_area_consoles(area/A) as /list
 	return area_consoles(A)
 
 /datum/unit_test/hc_computers/mfc
 	abstract_type = /datum/unit_test/hc_computers/mfc
 
-/datum/unit_test/hc_computers/mfc/proc/probe(turf/T)
+/datum/unit_test/hc_computers/mfc/proc/probe(turf/T) as /obj/machinery/computer
 	return hc_console(/obj/machinery/computer/mfc_probe, T)
 
 /// A screwdriver disconnects the monitor: the console becomes a frame with its board.
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/computer/mfc_probe)
 // ---- the ID card modification console ----
 
 /// The "Eject ID Card" choice: the operator's card first, then the subject's.
-/proc/mfc_card_eject(mob/user, obj/machinery/computer/card/C)
+/proc/mfc_card_eject(mob/user, obj/machinery/computer/card/C) as null
 	perform_op(user, C, "eject", null, ORIGIN_MENU)
 
 /// An ID card used on the console goes in: one with the change-IDs access is scanned as the operator's, any other is loaded to be modified.

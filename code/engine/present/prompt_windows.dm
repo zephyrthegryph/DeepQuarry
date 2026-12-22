@@ -5,7 +5,7 @@
 
 /// A window answered: the prompt checks the answer and ends answered, or (a refused answer) stays open.
 /// `by` is the player who answered; one the question is not put to is refused and the prompt stays as it was.
-/proc/prompt_window_answer(datum/prompt/P, answer, mob/by)
+/proc/prompt_window_answer(datum/prompt/P, answer, mob/by) as null
 	if(!istype(P) || !P.is_open())
 		return
 	if(by && !request_answerable_by(P, by))
@@ -19,7 +19,7 @@
 		P.reopen()
 
 /// A window was closed (or timed out) with no answer: the prompt ends cancelled.
-/proc/prompt_window_closed(datum/prompt/P, mob/by)
+/proc/prompt_window_closed(datum/prompt/P, mob/by) as null
 	if(!istype(P) || !P.is_open())
 		return
 	if(by && !request_answerable_by(P, by))
@@ -27,13 +27,13 @@
 	request_end(P, REQ_CANCELLED, null)
 
 
-/datum/prompt/proc/presentation_refused(mob/user, reason)
+/datum/prompt/proc/presentation_refused(mob/user, reason as text) as null
 	return
 
-/datum/prompt/proc/begin_inline(mob/user)
+/datum/prompt/proc/begin_inline(mob/user) as num
 	last_error = "No inline prompt transport is available."
 	after(src, 1 TICK, TYPE_PROC_REF(/datum/prompt, nothing_to_ask), key = "request_begin")
 	return FALSE
 
-/datum/prompt/proc/dismiss_inline()
+/datum/prompt/proc/dismiss_inline() as null
 	return

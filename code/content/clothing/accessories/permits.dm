@@ -19,18 +19,18 @@ CAPABILITIES(/obj/item/clothing/accessory/permit)
 		needs(req_actor_kind(/mob/living), req_is(nameof(owner), FALSE, because = MSG(permit/already_registered))), then(PROC_REF(registered)))
 	emag(then(PROC_REF(naming_reset)), say = MSG(permit/reset), repeatable = TRUE)
 
-/obj/item/clothing/accessory/permit/proc/registered(datum/act/op/A)
+/obj/item/clothing/accessory/permit/proc/registered(datum/act/op/A) as num
 	set_name(A.actor.name)
 	to_chat(A.actor, "[src] registers your name.")
 	return OP_OK
 
-/obj/item/clothing/accessory/permit/proc/set_name(new_name)
+/obj/item/clothing/accessory/permit/proc/set_name(new_name as text) as null
 	set_owner(TRUE)
 	if(new_name)
 		src.name = "[initial(name)] ([new_name])"
 		desc = "[initial(desc)] It belongs to [new_name]."
 
-/obj/item/clothing/accessory/permit/proc/naming_reset(datum/act/op/A)
+/obj/item/clothing/accessory/permit/proc/naming_reset(datum/act/op/A) as num
 	set_owner(FALSE)
 	return OP_OK
 

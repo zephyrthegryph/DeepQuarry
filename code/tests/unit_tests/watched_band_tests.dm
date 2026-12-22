@@ -71,7 +71,7 @@
 // value DM holds as state, so no world-watch channel is needed; the draw re-evaluates when the grid's avail changes.
 
 /// The icon states of the overlays an atom shows now.
-/proc/overlay_states(atom/A)
+/proc/overlay_states(atom/A) as /list
 	. = list()
 	for(var/mutable_appearance/entry as anything in A.overlays)
 		. += entry.icon_state

@@ -12,7 +12,7 @@
 
 	equip_type = EQUIP_HULL
 
-/obj/item/mecha_parts/mecha_equipment/antiproj_armor_booster/handle_projectile_contact(obj/item/projectile/Proj, inc_damage)
+/obj/item/mecha_parts/mecha_equipment/antiproj_armor_booster/handle_projectile_contact(obj/item/projectile/Proj, inc_damage /*: /mob|num */)
 	if(istype(Proj, /obj/item/projectile/test))
 		return inc_damage// Don't care about test projectiles, just what comes after them
 	if(!action_checks(src))
@@ -29,7 +29,7 @@
 	start_cooldown()
 	return max(0, inc_damage)
 
-/obj/item/mecha_parts/mecha_equipment/antiproj_armor_booster/handle_ranged_contact(obj/A, inc_damage = 0)
+/obj/item/mecha_parts/mecha_equipment/antiproj_armor_booster/handle_ranged_contact(obj/A, inc_damage = 0 as num)
 	if(!action_checks(A))
 		return inc_damage
 	if(prob(mech_body_plan().deflect_chance(chassis)*deflect_coeff))

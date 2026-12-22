@@ -26,27 +26,27 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RC
 	. += display_resources()
 
 // Used to show how much stuff (matter units, cell charge, etc) is left inside.
-/obj/item/rcd/proc/display_resources()
+/obj/item/rcd/proc/display_resources() as text
 	return "It currently holds [stored_matter]/[max_stored_matter] matter-units."
 
 // Removes resources if the RCD can afford it.
-/obj/item/rcd/proc/consume_resources(amount)
+/obj/item/rcd/proc/consume_resources(amount as num) as num
 	if(!can_afford(amount))
 		return FALSE
 	set_stored_matter(stored_matter - amount)
 	return TRUE
 
 // Useful for testing before actually paying (e.g. before a timed action).
-/obj/item/rcd/proc/can_afford(amount)
+/obj/item/rcd/proc/can_afford(amount as num) as num
 	return stored_matter >= amount
 
-/obj/item/rcd/proc/power_output_envelope(amount)
+/obj/item/rcd/proc/power_output_envelope(amount as num) as num
 	return 1
 
-/obj/item/rcd/proc/record_enhanced_output(amount, output_envelope)
+/obj/item/rcd/proc/record_enhanced_output(amount as num, output_envelope as num) as null
 	return
 
-/obj/item/rcd/afterattack(atom/A, mob/living/user, proximity)
+/obj/item/rcd/afterattack(atom/A, mob/living/user, proximity as num)
 	if(!ranged && !proximity)
 		return FALSE
 	use_rcd(A, user)
@@ -88,20 +88,20 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_modes, list(RCD_FLOORWALL, RCD_AIRLOCK, RC
 		use_rcd_interrupted(A, rcd_beam)
 	return FALSE
 
-/obj/item/rcd/proc/build_delay(datum/act/op/A)
+/obj/item/rcd/proc/build_delay(datum/act/op/A) as num
 	return A.arg("delay")
 
-/obj/item/rcd/proc/use_rcd_cancelled(datum/act/op/A)
+/obj/item/rcd/proc/use_rcd_cancelled(datum/act/op/A) as null
 	use_rcd_interrupted(A.arg("target"), A.arg("beam"))
 
 /// The operation stopped (they moved, or it never started): kill the beam and the effect.
-/obj/item/rcd/proc/use_rcd_interrupted(atom/A, datum/beam/rcd_beam)
+/obj/item/rcd/proc/use_rcd_interrupted(atom/A, datum/beam/rcd_beam) as null
 	if(!QDELETED(rcd_beam))
 		rcd_beam.End()
 	if(A)
 		cleanup_effect(A)
 
-/obj/item/rcd/proc/use_rcd_timed_done(datum/act/op/op_act)
+/obj/item/rcd/proc/use_rcd_timed_done(datum/act/op/op_act) as num
 	var/atom/A = op_act.arg("target")
 	var/mob/living/user = op_act.actor
 	var/list/rcd_results = op_act.arg("rcd_results")
@@ -171,20 +171,20 @@ CAPABILITIES(/obj/item/rcd/electric)
 	RETURN_TYPE(/obj/item/cell)
 	return cell
 
-/obj/item/rcd/electric/power_output_envelope(amount)
+/obj/item/rcd/electric/power_output_envelope(amount as num)
 	var/obj/item/cell/power_cell = get_cell()
 	return power_cell ? power_cell.material_output_envelope(amount * electric_cost_coefficent, 1.4) : 1
 
-/obj/item/rcd/electric/record_enhanced_output(amount, output_envelope)
+/obj/item/rcd/electric/record_enhanced_output(amount as num, output_envelope as num)
 	get_cell()?.material_record_enhanced_output(amount * electric_cost_coefficent, output_envelope)
 
-/obj/item/rcd/electric/can_afford(amount) // This makes it so borgs won't drain their last sliver of charge by mistake, as a bonus.
+/obj/item/rcd/electric/can_afford(amount as num) // This makes it so borgs won't drain their last sliver of charge by mistake, as a bonus.
 	var/obj/item/cell/cell = get_cell()
 	if(cell)
 		return cell.check_charge(amount * electric_cost_coefficent)
 	return FALSE
 
-/obj/item/rcd/electric/consume_resources(amount)
+/obj/item/rcd/electric/consume_resources(amount as num)
 	if(!can_afford(amount))
 		return FALSE
 	var/obj/item/cell/cell = get_cell()
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/item/rcd/electric)
 /obj/item/rcd/electric/mounted/get_cell()
 	return get_external_power_supply()
 
-/obj/item/rcd/electric/mounted/proc/get_external_power_supply()
+/obj/item/rcd/electric/mounted/proc/get_external_power_supply() as /obj/item/cell
 	if(isrobot(loc)) // In a borg.
 		var/mob/living/silicon/robot/R = loc
 		return R.cell
@@ -260,10 +260,10 @@ CAPABILITIES(/obj/item/rcd/electric/mounted/mecha)
 	can_remove_rwalls = TRUE
 	allow_concurrent_building = TRUE
 
-/obj/item/rcd/debug/can_afford(amount)
+/obj/item/rcd/debug/can_afford(amount as num)
 	return TRUE
 
-/obj/item/rcd/debug/consume_resources(amount)
+/obj/item/rcd/debug/consume_resources(amount as num)
 	return TRUE
 
 CAPABILITIES(/obj/item/rcd/debug)
@@ -271,7 +271,7 @@ CAPABILITIES(/obj/item/rcd/debug)
 	op("debug_rcd_refuse_ammo", item(/obj/item/rcd_ammo), label("Load"), then(PROC_REF(debug_rcd_refuse_ammo)))
 
 /// Old attackby: refuses cartridges; anything else falls through to the RCD's loading.
-/obj/item/rcd/debug/proc/debug_rcd_refuse_ammo(datum/act/op/A)
+/obj/item/rcd/debug/proc/debug_rcd_refuse_ammo(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("\The [src] makes its own material, no need to add more."))
 	return OP_PASS
@@ -305,7 +305,7 @@ MATERIAL_MIX(/obj/item/rcd_ammo/large, list(DEFAULT_WALL_MATERIAL = 30000,MAT_GL
 		slot_l_hand_str = 'icons/mob/items/lefthand_vr.dmi',
 		slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 	)
-	var/list/effects
+	var/list/effects //: list(/obj/effect)
 
 	var/static/image/radial_image_airlock = image(icon = 'icons/mob/radial.dmi', icon_state = "airlock")
 	var/static/image/radial_image_decon = image(icon= 'icons/mob/radial.dmi', icon_state = "delete")
@@ -346,19 +346,19 @@ CAPABILITIES(/obj/item/rcd)
 		slot_r_hand_str = 'icons/mob/items/righthand_vr.dmi',
 	)
 
-TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_start_loaded, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/item/rcd, rcd_start_loaded, as num, FALSE)
 
 /// A loaded RCD starts full (derives(), at init).
-/obj/item/rcd/proc/starting_matter()
+/obj/item/rcd/proc/starting_matter() as num
 	return TYPE_TABLE_GET(src, rcd_start_loaded) ? max_stored_matter : stored_matter
 
 
 /// The charge level shown, 0..10, by how full the matter store is.
-/obj/item/rcd/proc/matter_level()
+/obj/item/rcd/proc/matter_level() as num
 	return max_stored_matter ? clamp(round((stored_matter / max_stored_matter) * 10, 1), 0, 10) : 0
 
 /// Whether the look shows the matter store (an electric RCD runs off a cell and draws none).
-/obj/item/rcd/proc/shows_matter()
+/obj/item/rcd/proc/shows_matter() as num
 	return TRUE
 
 /obj/item/rcd/draw(datum/look/look)
@@ -369,14 +369,14 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_start_loaded, FALSE)
 	look.state("[initial(icon_state)][level ? "" : "_empty"]")
 	look.overlay("[initial(icon_state)]_charge[level]")
 
-/obj/item/rcd/proc/perform_effect(atom/A, time_taken)
+/obj/item/rcd/proc/perform_effect(atom/A, time_taken) as null
 	rel_add(src, nameof(effects), new /obj/effect/constructing_effect(get_turf(A), time_taken, TYPE_TABLE_GET(src, rcd_modes)[mode_index]), A)
 
-/obj/item/rcd/proc/cleanup_effect(atom/A)
+/obj/item/rcd/proc/cleanup_effect(atom/A) as null
 	if(A in effects)
 		rel_add(src, nameof(effects), null, A) // drops the key and disposes of (deletes) the owned effect
 
-/obj/item/rcd/proc/check_menu(mob/living/user)
+/obj/item/rcd/proc/check_menu(mob/living/user) as num
 	if(!istype(user))
 		return FALSE
 	if(user.incapacitated() || !user.Adjacent(src))
@@ -415,7 +415,7 @@ TYPE_TABLE_DECLARE(/obj/item/rcd, rcd_start_loaded, FALSE)
 	. += display_resources()
 
 // Used to show how much stuff (matter units, cell charge, etc) is left inside.
-/obj/item/rcd_ammo/proc/display_resources()
+/obj/item/rcd_ammo/proc/display_resources() as text
 	return "It currently holds [remaining]/[initial(remaining)] matter-units."
 
 //////////////////
@@ -433,15 +433,15 @@ CAPABILITIES(/obj/effect/constructing_effect)
 	param(nameof(rcd_status), pos = 2, apply = PROC_REF(animate_build))
 
 /// The build's delay and status (its constructor params).
-/obj/effect/constructing_effect/var/rcd_delay
-/obj/effect/constructing_effect/var/rcd_status
+/obj/effect/constructing_effect/var/rcd_delay //: num|null
+/obj/effect/constructing_effect/var/rcd_status //: num|text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/constructing_effect/proc/animate_build(status)
+/obj/effect/constructing_effect/proc/animate_build(status) as null
 	start_animation(rcd_delay, status)
 
 /// Plays the construction animation for `delay` (shorter states for faster work), then the end animation.
-/obj/effect/constructing_effect/proc/start_animation(delay, status)
+/obj/effect/constructing_effect/proc/start_animation(delay as num, status) as null
 	set_icon_state("rcd")
 	if (delay < 1 SECOND)
 		set_icon_state(icon_state + ("_shortest"))
@@ -453,18 +453,18 @@ CAPABILITIES(/obj/effect/constructing_effect)
 		set_icon_state(icon_state + ("_reverse"))
 	after(src, delay, PROC_REF(end_animation), with = list(status))
 
-/obj/effect/constructing_effect/proc/end_animation(status)
+/obj/effect/constructing_effect/proc/end_animation(status) as null
 	if (status == RCD_DECONSTRUCT)
 		set_icon_state("rcd_end_reverse")
 	else
 		set_icon_state("rcd_end")
 	after(src, 1.5 SECONDS, PROC_REF(end))
 
-/obj/effect/constructing_effect/proc/end()
+/obj/effect/constructing_effect/proc/end() as null
 	consume(src)
 // end
 
 /// The index of `mode` in this RCD's modes, or 0 when it has no such mode.
-/obj/item/rcd/proc/rcd_mode_index(mode)
-	var/list/modes = TYPE_TABLE_GET(src, rcd_modes)
+/obj/item/rcd/proc/rcd_mode_index(mode as text) as num
+	var/list/modes /*: list(text) */ = TYPE_TABLE_GET(src, rcd_modes)
 	return modes.Find(mode)

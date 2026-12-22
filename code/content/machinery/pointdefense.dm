@@ -16,9 +16,9 @@ REGISTRY_MEMBERSHIP(/obj/machinery/pointdefense, REGISTRY_POINTDEFENSE_TURRETS)
 	anchored = TRUE
 	/// Meteors being engaged by associated batteries (a relation view: meteors leave when they die).
 	var/list/obj/effect/meteor/targets
-	var/id_tag = null
+	var/id_tag = null //: text|null
 
-/obj/machinery/pointdefense_control/proc/register_controller_identity()
+/obj/machinery/pointdefense_control/proc/register_controller_identity() as null
 	if(id_tag)
 		//No more than 1 controller please.
 		for(var/obj/machinery/pointdefense_control/PC as anything in REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_CONTROLLERS))
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 		asks(/datum/prompt/text, fields = list("title" = computed(PROC_REF(ident_title)), "question" = "Enter a new ident tag.", "default" = nameof(id_tag), "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)),
 		then(PROC_REF(ident_entered)))
 
-/obj/machinery/pointdefense_control/proc/ui_act_toggle_active(datum/act/op/A, target)
+/obj/machinery/pointdefense_control/proc/ui_act_toggle_active(datum/act/op/A, target as text) as num
 	var/mob/user = A.actor
 	var/obj/machinery/pointdefense/PD = ui_member(target, REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_TURRETS), /obj/machinery/pointdefense)
 	if(!PD)
@@ -63,16 +63,16 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	return TRUE
 
 /obj/machinery/pointdefense_control/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))|text) */ = list()
 	data["id"] = id_tag
-	var/list/turrets = list()
+	var/list/turrets /*: list(list(text = null|num|text)) */ = list()
 	if(id_tag)
-		var/list/connected_z_levels = GetConnectedZlevels(get_z(src))
+		var/list/connected_z_levels /*: list(num) */ = GetConnectedZlevels(get_z(src))
 		for(var/i = 1 to LAZYLEN(REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_TURRETS)))
 			var/obj/machinery/pointdefense/PD = REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_TURRETS)[i]
 			if(!(PD.id_tag == id_tag && (get_z(PD) in connected_z_levels)))
 				continue
-			var/list/turret = list()
+			var/list/turret /*: list(text = null|num|text) */ = list()
 			turret["id"] =          "#[i]"
 			turret["ref"] =         handle_of(PD)
 			turret["active"] =       PD.active
@@ -86,16 +86,16 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	return data
 
 /// The multitool question's title: the machine's name.
-/obj/machinery/pointdefense/proc/ident_title(datum/act/A)
+/obj/machinery/pointdefense/proc/ident_title(datum/act/A) as text
 	return "[src]"
 
-/obj/machinery/pointdefense_control/proc/ident_title(datum/act/A)
+/obj/machinery/pointdefense_control/proc/ident_title(datum/act/A) as text
 	return "[src]"
 
 /// The multitool's answer: the controller joins that network, unless it already has one.
-/obj/machinery/pointdefense_control/proc/ident_entered(datum/act/op/A)
+/obj/machinery/pointdefense_control/proc/ident_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/new_ident = A.answer?.value
+	var/new_ident = text_or_null(A.answer?.value)
 	if(new_ident && new_ident != id_tag)
 		for(var/obj/machinery/pointdefense_control/PC as anything in REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_CONTROLLERS))
 			if(PC != src && PC.id_tag == new_ident)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	var/kill_range = 18 as num
 	var/rotation_speed = 4.5 SECONDS as num  //How quickly we turn to face threats
 	var/obj/effect/meteor/engaging = null // The meteor we're shooting at (a relation view)
-	var/id_tag = null
+	var/id_tag = null //: text|null
 	var/fire_sounds = SFX_WEAPONS_FRIGATE_TURRET_FRIGATE_TURRET_FIRE_MIX as text
 
 /// Steps (watches for and shoots meteors) while switched on and working.
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	if(!id_tag)
 		. += "[desc_panel_image("multitool", viewer)]to set ident tag and connect to a mainframe."
 
-/obj/machinery/pointdefense/proc/appearance_live()
+/obj/machinery/pointdefense/proc/appearance_live() as num
 	return (active && id_tag && operable()) ? 1 : 0
 
 /// The look (the draw sweep: from its template).
@@ -142,30 +142,30 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	look.state("[initial(icon_state)][appearance_live() ? "" : "_off"]")
 
 // Find controller with the same tag on connected z levels (if any)
-/obj/machinery/pointdefense/proc/get_controller()
+/obj/machinery/pointdefense/proc/get_controller() as /obj/machinery/pointdefense_control
 	if(!id_tag)
 		return null
-	var/list/connected_z_levels = GetConnectedZlevels(get_z(src))
+	var/list/connected_z_levels /*: list(num) */ = GetConnectedZlevels(get_z(src))
 	for(var/obj/machinery/pointdefense_control/PDC as anything in REGISTRY_MEMBERS(REGISTRY_POINTDEFENSE_CONTROLLERS))
 		if(PDC.id_tag == id_tag && (get_z(PDC) in connected_z_levels))
 			return PDC
 
 /// The multitool's answer: the battery joins that network.
-/obj/machinery/pointdefense/proc/ident_entered(datum/act/op/A)
-	var/new_ident = A.answer?.value
+/obj/machinery/pointdefense/proc/ident_entered(datum/act/op/A) as num
+	var/new_ident = text_or_null(A.answer?.value)
 	if(new_ident && new_ident != id_tag)
 		to_chat(A.actor, span_notice("You register [src] with the [new_ident] network."))
 		set_id_tag(new_ident)
 	return OP_OK
 
 //Guns cannot shoot through hull or generally dense turfs.
-/obj/machinery/pointdefense/proc/space_los(meteor)
+/obj/machinery/pointdefense/proc/space_los(meteor /*: /atom */) as num
 	for(var/turf/T in getline(src,meteor))
 		if(T.density)
 			return FALSE
 	return TRUE
 
-/obj/machinery/pointdefense/proc/Shoot(obj/effect/meteor/M)
+/obj/machinery/pointdefense/proc/Shoot(obj/effect/meteor/M) as null
 	if(!istype(M))
 		rel_clear(src, nameof(engaging))
 		return
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 
 	set_dir(ATAN2(transform.b, transform.a) > 0 ? NORTH : SOUTH)
 
-/obj/machinery/pointdefense/proc/finish_shot(obj/effect/meteor/M)
+/obj/machinery/pointdefense/proc/finish_shot(obj/effect/meteor/M) as null
 
 	var/obj/machinery/pointdefense_control/PC = get_controller()
 	rel_clear(src, nameof(engaging))
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/machinery/pointdefense_control)
 	coil.launch_projectile(target = M.loc, user = src)
 	after(src, 1 SECONDS, PROC_REF(fire_sound_delayed))
 
-/obj/machinery/pointdefense/proc/fire_sound_delayed()
+/obj/machinery/pointdefense/proc/fire_sound_delayed() as null
 	playsound(src, fire_sounds, 75, 1, 40, pressure_affected = FALSE, ignore_walls = TRUE)
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 	default_parts()
 	ref_one(nameof(engaging), /obj/effect/meteor)
 
-/obj/machinery/pointdefense/proc/work_step(datum/act/timer/A)
+/obj/machinery/pointdefense/proc/work_step(datum/act/timer/A) as null
 	var/desiredir = ATAN2(transform.b, transform.a) > 0 ? NORTH : SOUTH
 	if(dir != desiredir)
 		set_dir(desiredir)
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 		return // no meteors about: it looks again next step
 	find_and_shoot()
 
-/obj/machinery/pointdefense/proc/find_and_shoot()
+/obj/machinery/pointdefense/proc/find_and_shoot() as null
 	// There ARE meteors to shoot
 	if(LAZYLEN(REGISTRY_MEMBERS(REGISTRY_METEORS)) == 0)
 		return
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 		return
 
 	// Compile list of known targets
-	var/list/existing_targets = list()
+	var/list/existing_targets /*: list(/obj/effect/meteor) */ = list()
 	for(var/obj/effect/meteor/M as anything in PC.targets)
 		existing_targets += M
 
@@ -249,9 +249,9 @@ CAPABILITIES(/obj/machinery/pointdefense)
 			Shoot(M)
 			return
 
-/obj/machinery/pointdefense/proc/targeting_check(obj/effect/meteor/M)
+/obj/machinery/pointdefense/proc/targeting_check(obj/effect/meteor/M) as num
 	// Target in range
-	var/list/connected_z_levels = GetConnectedZlevels(get_z(src))
+	var/list/connected_z_levels /*: list(num) */ = GetConnectedZlevels(get_z(src))
 	if(!(M.z in connected_z_levels))
 		return FALSE
 	if(get_dist(M, src) > kill_range)
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 	var/rotation_divisor = total_component_rating_of_type(/obj/item/stock_parts/manipulator)
 	rotation_speed = 4.5 SECONDS / (rotation_divisor ? rotation_divisor : 1)
 
-/obj/machinery/pointdefense/proc/Activate()
+/obj/machinery/pointdefense/proc/Activate() as num
 	if(active)
 		return FALSE
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/machinery/pointdefense)
 	set_active(TRUE)
 	return TRUE
 
-/obj/machinery/pointdefense/proc/Deactivate()
+/obj/machinery/pointdefense/proc/Deactivate() as num
 	if(!active)
 		return FALSE
 	play_sfx(src, SFX_MACHINES_APC_NOPOWER)

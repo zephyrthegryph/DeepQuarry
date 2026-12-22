@@ -17,11 +17,11 @@
 
 /// Rechecks its sensors for alerts: a grid's warning turned on or off (power_monitors_recheck()), or its sensor list was rebuilt. The screen follows
 /// (screen_state()). It used to ask every sensor every machine service interval (7 consoles, 0.9 ms a second on an idle station).
-/obj/machinery/computer/power_monitor/proc/recheck_alerting()
+/obj/machinery/computer/power_monitor/proc/recheck_alerting() as null
 	set_alerting(check_warnings())
 
 /// A grid's warning changed: every power monitor rechecks its sensors.
-/proc/power_monitors_recheck()
+/proc/power_monitors_recheck() as null
 	for(var/obj/machinery/computer/power_monitor/PM as anything in REGISTRY_MEMBERS(REGISTRY_POWER_MONITORS))
 		if(!QDELETED(PM))
 			PM.recheck_alerting()
@@ -39,12 +39,12 @@ CAPABILITIES(/obj/machinery/computer/power_monitor)
 
 
 /// A hand opens its monitor.
-/obj/machinery/computer/power_monitor/proc/used(datum/act/op/A)
+/obj/machinery/computer/power_monitor/proc/used(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/power_monitor/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/computer/power_monitor/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 // Uses dark magic to operate the NanoUI of this computer.

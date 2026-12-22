@@ -15,7 +15,7 @@
 	var/start_eject = 0 as num
 	var/eject_range = 3 as num //Did you know, in TGcode, it's a default of 2 tiles?
 
-/obj/structure/disposaloutlet/proc/connect_disposal_outlet()
+/obj/structure/disposaloutlet/proc/connect_disposal_outlet() as null
 
 	update_target()
 
@@ -26,7 +26,7 @@
 		PUBLISH(src, disposal_link, trunk = trunk)
 
 // it unlinks from its trunk.
-/obj/structure/disposaloutlet/on_destroy(force)
+/obj/structure/disposaloutlet/on_destroy(force as num)
 	PUBLISH(src, disposal_unlink)
 	..()
 
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	ref_one(nameof(target))
 
 /// Old attackby.
-/obj/structure/disposaloutlet/proc/interaction_item(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!I || !user)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/structure/disposaloutlet/proc/screwdriver_used(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	mode = mode == OUTLET_SCREWED ? OUTLET_UNSCREWED : OUTLET_SCREWED
@@ -58,16 +58,16 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	return OP_OK
 
 /// When the welder does nothing (the click is used up, nothing is said).
-/obj/structure/disposaloutlet/proc/welder_refusal(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/welder_refusal(datum/act/op/A) as text
 	return read_once(mode != OUTLET_UNSCREWED) ? "no" : null
 
-/obj/structure/disposaloutlet/proc/welder_started(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/welder_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 100, TRUE)
 
-/obj/structure/disposaloutlet/proc/welder_begins(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/welder_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start slicing the floorweld off the disposal outlet.", null)
 
-/obj/structure/disposaloutlet/proc/welder_act_tool_done(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/welder_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!src)
 		return OP_OK
@@ -83,15 +83,15 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	replace_with(src, C)
 
 /// A closed (screwed) outlet's range cannot be set.
-/obj/structure/disposaloutlet/proc/config_refusal(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/config_refusal(datum/act/op/A) as text
 	return read_once(mode) == OUTLET_SCREWED ? "its panel is closed" : null
 
-/obj/structure/disposaloutlet/proc/range_default(datum/act/op/A)
+/obj/structure/disposaloutlet/proc/range_default(datum/act/op/A) as num
 	return eject_range
 
 /// The answered range is set (refused, as config_refusal says, once the panel was closed meanwhile).
-/obj/structure/disposaloutlet/proc/range_set(datum/act/op/A)
-	var/new_range = A.step_value("range")
+/obj/structure/disposaloutlet/proc/range_set(datum/act/op/A) as num
+	var/new_range = num_or_null(A.step_value("range"))
 	if(isnull(new_range))
 		return OP_OK
 	SStgui.update_uis(src)
@@ -106,23 +106,22 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	max_value = 5
 	timeout = 0
 
-/datum/prompt/number/disposal_outlet_range/normalize(given)
+/datum/prompt/number/disposal_outlet_range/normalize(given as num)
 	return isnum(given) ? given : null
 
-/obj/structure/disposaloutlet/proc/apply_outlet_range(mob/user, new_range)
+/obj/structure/disposaloutlet/proc/apply_outlet_range(mob/user, new_range as num) as num
 	eject_range = new_range
 	to_chat(user, span_notice("You set the range on the [src] to [new_range] tiles."))
 	return ITEM_INTERACT_SUCCESS
 
 
 /// Hooked on our own disposal_receive event.
-/obj/structure/disposaloutlet/proc/on_disposal_receive(datum/act/notice/A)
+/obj/structure/disposaloutlet/proc/on_disposal_receive(datum/notice/disposal_receive/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
-	var/datum/notice/disposal_receive/event = A
-	packet_expel(source, event.items, event.gas)
+	packet_expel(source, A.items, A.gas)
 
-/obj/structure/disposaloutlet/proc/packet_expel(datum/source, list/received_items, datum/gas_mixture/gas)
+/obj/structure/disposaloutlet/proc/packet_expel(datum/source, list/received_items /*: list(/atom/movable) */, datum/gas_mixture/gas) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	flick("outlet-open", src)
@@ -133,7 +132,7 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 	else
 		after(src, 2 SECONDS, PROC_REF(expel_contents), with = list(received_items, gas))
 
-/obj/structure/disposaloutlet/proc/expel_contents(list/ejected_items, datum/gas_mixture/gas, playsound = FALSE)
+/obj/structure/disposaloutlet/proc/expel_contents(list/ejected_items /*: list(/atom/movable) */, datum/gas_mixture/gas, playsound = FALSE as num) as null
 	if(playsound)
 		play_sfx(src, SFX_MACHINES_HISS)
 
@@ -146,11 +145,11 @@ CAPABILITIES(/obj/structure/disposaloutlet)
 
 	T.assume_air(gas)
 
-/obj/structure/disposaloutlet/set_dir(newdir)
+/obj/structure/disposaloutlet/set_dir(newdir as num)
 	. = ..()
 	update_target()
 
-/obj/structure/disposaloutlet/proc/update_target()
+/obj/structure/disposaloutlet/proc/update_target() as null
 	rel_set(src, nameof(target), get_ranged_target_turf(src, dir, 10))
 
 #undef OUTLET_SCREWED

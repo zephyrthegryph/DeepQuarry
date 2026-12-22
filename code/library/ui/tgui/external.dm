@@ -16,12 +16,12 @@
  * optional parent_ui datum/tgui A parent UI that, when closed, closes this UI as well.
  */
 
-/datum/proc/tgui_interact(mob/user, datum/tgui/ui = null, datum/tgui/parent_ui = null, custom_state = null)
+/datum/proc/tgui_interact(mob/user, datum/tgui/ui = null, datum/tgui/parent_ui = null, custom_state = null) /*returns: num|/datum/tgui*/
 	// The type's declared interface entries open the window.
 	return ui_open(src, user, ui, parent_ui, custom_state)
 
 /// TRUE when `user` is a ghost looking at a window it may not act in: the read-only view (an admin's interactive window is not one).
-/proc/tgui_is_observer_view(mob/user, datum/tgui/ui)
+/proc/tgui_is_observer_view(mob/user, datum/tgui/ui) as num
 	return isobserver(user) && (!ui || ui.status != STATUS_INTERACTIVE)
 
 /**
@@ -34,12 +34,12 @@
  *
  * return list Data to be sent to the UI.
  */
-/datum/proc/tgui_data(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/proc/tgui_data(mob/user, datum/tgui/ui, datum/tgui_state/state, full = FALSE as num) as /list /*returns: list(text = json)*/
 	. = list()
 	if(isatom(src))
 		var/atom/A = src
 		caps_ui_data(A, user, .) // capabilities add theirs (code/datums/capabilities/)
-	present_tgui_data(src, user, ., tgui_is_observer_view(user, ui), ui?.lookup_scope) // the type's ui_data(A) output and its engine capabilities' data (code/engine/present/outputs.dm)
+	present_tgui_data(src, user, ., tgui_is_observer_view(user, ui), ui?.lookup_scope, ui?.window()?.id, full) // the type's ui_data(A) output and its engine capabilities' data (code/engine/present/outputs.dm)
 
 /**
  * public
@@ -50,7 +50,7 @@
  * required user the mob currently interacting with the ui
  * optional ui ui to be updated
  */
-/datum/proc/update_tgui_static_data(mob/user, datum/tgui/ui)
+/datum/proc/update_tgui_static_data(mob/user, datum/tgui/ui) as null
 	ui = SStgui.try_update_ui(user, src, ui)
 	// If there was no ui to update, there's no static data to update either.
 	if(!ui)
@@ -65,12 +65,12 @@
  * Should be done manually whenever something happens to
  * change static data.
  */
-/datum/proc/update_static_data_for_all_viewers()
+/datum/proc/update_static_data_for_all_viewers() as null
 	for (var/datum/tgui/window as anything in open_tguis)
 		window.send_full_update()
 
 /// From datum ui_act (usr, action)
-ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
+ACTION(ui_act, mob/usr_, action as text, FIXED, notice = /datum/notice/ui_act)
 
 /**
  * public
@@ -83,7 +83,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  *
  * return bool If the UI should be updated or not.
  */
-/datum/proc/tgui_act(action, list/params, datum/tgui/ui, datum/tgui_state/state, list/receipt)
+/datum/proc/tgui_act(action as text, list/params /*: list(text = json) */, datum/tgui/ui, datum/tgui_state/state, list/receipt /*: list(text = json) */) as num
 	SHOULD_CALL_PARENT(TRUE)
 	PUBLISH(src, ui_act, usr_ = ui.user, action = action)
 	// If UI is not interactive or usr calling Topic is not the UI user, bail.
@@ -117,7 +117,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	if(action == "change_ui_state")
 		var/new_state = params?["new_state"]
 		if(istext(new_state) && length(new_state) <= 64)
-			var/applied = ui.user?.client?.prefs.write_preference(GLOB.preference_entries[/datum/preference/choiced/tgui_layout], new_state)
+			var/applied = ui.user?.client?.session?.set_window_layout(new_state)
 			if(receipt)
 				ui.input_window_result(receipt, applied ? ACT_COMMITTED : ACT_REFUSED)
 		else if(receipt)
@@ -138,7 +138,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  *
  * return list List of asset datums or file paths.
  */
-/datum/proc/ui_assets(mob/user)
+/datum/proc/ui_assets(mob/user) as /list /*returns: list(/datum/asset|path)*/
 	return list()
 
 /**
@@ -148,7 +148,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  * This allows modules/datums to have the UI attached to them,
  * and be a part of another object.
  */
-/datum/proc/tgui_host(mob/user)
+/datum/proc/tgui_host(mob/user) as /datum
 	return src // Default src.
 
 /**
@@ -157,7 +157,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  * The UI's state controller to be used for created uis
  * This is a proc over a var for memory reasons
  */
-/datum/proc/tgui_state(mob/user)
+/datum/proc/tgui_state(mob/user) as /datum/tgui_state
 	// interface(state =, rights =): the state the window's declaration carries, else ui_rights (an admin panel); an instance-dependent
 	// state overrides this.
 	var/datum/tgui_state/declared = interface_state(src)
@@ -173,25 +173,25 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  * Associative list of JSON-encoded shared states that were set by
  * tgui clients.
  */
-/datum/var/tmp/list/tgui_shared_states
+/datum/var/tmp/list/tgui_shared_states //: list(text = text)
 
 /**
  * global
  *
  * Tracks open UIs for a user.
  */
-/mob/var/list/tgui_open_uis
+/mob/var/list/tgui_open_uis //: list(/datum/tgui)
 
 /**
  * global
  *
  * Tracks open windows for a user.
  */
-/client/proc/tgui_window_of(window_id)
+/client/proc/tgui_window_of(window_id as text) as /datum/tgui_window
 	return session?.tgui_windows?[window_id]
 
 /// Forgets one window id (the window datum is not deleted).
-/client/proc/tgui_window_drop(window_id)
+/client/proc/tgui_window_drop(window_id as text) as null
 	if(session)
 		rel_add(session, nameof(session.tgui_windows), null, window_id)
 
@@ -212,7 +212,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  * Called on a UI's object when the UI is closed, not to be confused with
  * client/verb/uiclose(), which closes the ui window
  */
-/datum/proc/tgui_close(mob/user)
+/datum/proc/tgui_close(mob/user) as null
 
 /**
  * verb
@@ -222,7 +222,7 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
  *
  * required uiref ref The UI that was closed.
  */
-/client/verb/tguiclose(window_id as text)
+/client/verb/tguiclose(window_id as text) as null
 	// Name the verb, and hide it from the user panel.
 	set name = "uiclose"
 	set hidden = TRUE
@@ -233,19 +233,27 @@ ACTION(ui_act, mob/usr_, action, FIXED, notice = /datum/notice/ui_act)
 	SStgui.force_close_window(user, window_id)
 
 /// The messages the client's own stat panel window sends (client/on_stat_panel_message()). It sends many while its tabs fill (a borg's verbs), so it has a budget of its own.
-GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-Verbs", "Remove-Tabs", "Send-Tabs", "Reset-Tabs", "Set-Tab", "Inspect-Act", "Abilities-Act"))
+GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-Verbs", "Remove-Tabs", "Send-Tabs", "Reset-Tabs", "Set-Tab", "Inspect-Act", "Abilities-Act")) //: list(text)
 
 /// Route verified window startup and column traffic to the bounded panel budget. The page
 /// hosts multiple windows, so the outer id alone must never promote an enclosed UI action.
-/proc/topic_rate_class(list/href_list, client/C)
+/proc/topic_rate_class(list/href_list /*: list(text = text) */, client/C) as text
 	if(!C)
 		return TOPIC_RATE_NORMAL
 	var/window_id = href_list["window_id"]
 	var/datum/tgui_window/window = istext(window_id) ? C.tgui_window_of(window_id) : null
+	// Only the client's acquired preferences window can use the edit budget.
+	if(window && href_list["tgui"] && window.locked_by()?.interface == "PreferencesMenu")
+		var/message_type = href_list["type"]
+		switch(message_type)
+			if("act/prefetch_categories")
+				return TOPIC_RATE_STAT_PANEL
+			if("act/editor_action", "act/update_preference")
+				return TOPIC_RATE_EDITOR
 	return topic_rate_class_of(href_list, C.stat_panel?.id, !!window, window && window == C.tgui_panel?.window)
 
 /// Both the host and stat panel identities come from this client's own window registry.
-/proc/topic_rate_class_of(list/href_list, stat_panel_id, window_known, column_host = FALSE)
+/proc/topic_rate_class_of(list/href_list /*: list(text = text) */, stat_panel_id as text, window_known as num, column_host = FALSE as num) as text
 	// ALLOW(sys_topic_raw_dispatch): the tgui message protocol (tgui=1;type=...), not a datum href action; its messages reach tgui_act().
 	if(!href_list["tgui"])
 		return TOPIC_RATE_NORMAL
@@ -265,7 +273,7 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
 		var/raw = href_list["payload"]
 		if(!istext(raw) || length(raw) > TGUI_RATE_ENVELOPE_LIMIT || !rustg_json_is_valid(raw))
 			return TOPIC_RATE_NORMAL
-		var/list/envelope = json_decode(raw)
+		var/list/envelope /*: json */ = json_decode(raw)
 		if(!islist(envelope))
 			return TOPIC_RATE_NORMAL
 		if(type == "col/page")
@@ -280,7 +288,7 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
 
 /// A tgui message the server dropped before any window saw it (no usr, the per-minute budget): one line in tgui.log, so a page whose
 /// reports never arrive is distinguishable from a page that sent none. Counted per client and logged at most once a minute.
-/proc/tgui_topic_dropped(client/C, list/href_list, why)
+/proc/tgui_topic_dropped(client/C, list/href_list /*: list(text = text) */, why as text) as null
 	if(!C || !href_list["tgui"])
 		return
 	C.tgui_topics_dropped++
@@ -294,7 +302,7 @@ GLOBAL_LIST_INIT(stat_panel_message_types, list("ready", "ping", "log", "Update-
  *
  * return bool Whether the topic is passed (TRUE), or cancelled (FALSE).
  */
-/proc/tgui_Topic(href_list, mob/user)
+/proc/tgui_Topic(href_list /*: list(text = text) */, mob/user) as num
 	// Skip non-tgui topics
 	// ALLOW(sys_topic_raw_dispatch): the tgui message protocol (tgui=1;type=...), not a datum href action; its messages reach tgui_act().
 	if(!href_list["tgui"])

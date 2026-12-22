@@ -23,27 +23,27 @@
 	. += after_op("rx_fx_op", PROC_REF(did_op))
 	. += on_cross(nameof(level), list(10, 20), PROC_REF(on_level), urgent = TRUE)
 
-/datum/rx_fx/proc/on_watched(list/keys)
+/datum/rx_fx/proc/on_watched(list/keys /*: list(text) */) as null
 	heard += list(keys.Copy())
 
-/datum/rx_fx/proc/on_note(datum/notice/rx_fx/N)
+/datum/rx_fx/proc/on_note(datum/notice/rx_fx/N) as null
 	notes += N.mark
 	if(republish && N.mark == 1)
 		PUBLISH(src, rx_fx_noted, mark = 2)
 		PUBLISH(src, rx_fx_noted, mark = 3)
 
-/datum/rx_fx/proc/veto_op(ctx)
+/datum/rx_fx/proc/veto_op(ctx) as text
 	seen_ops += "before:[ctx]"
 	return ctx == "deny" ? "denied" : null
 
-/datum/rx_fx/proc/did_op(ctx)
+/datum/rx_fx/proc/did_op(ctx) as null
 	seen_ops += "after:[ctx]"
 
-/datum/rx_fx/proc/on_level(band, previous)
+/datum/rx_fx/proc/on_level(band as num, previous) as null
 	crossings += list(list(band, previous))
 
 /// An occurrence with a named field: its notice is /datum/notice/rx_fx, generated with `mark`.
-ACTION(rx_fx_noted, mark, FIXED, notice = /datum/notice/rx_fx)
+ACTION(rx_fx_noted, mark /*: num */, FIXED, notice = /datum/notice/rx_fx)
 
 /// A second notice type nothing listens for.
 /datum/notice/rx_fx_other
@@ -52,7 +52,7 @@ ACTION(rx_fx_noted, mark, FIXED, notice = /datum/notice/rx_fx)
 /datum/rx_fx_listener
 	var/list/got = list()
 
-/datum/rx_fx_listener/proc/heard_quiet(datum/source, list/keys)
+/datum/rx_fx_listener/proc/heard_quiet(datum/source, list/keys /*: list(text) */) as null
 	got += list(keys.Copy())
 
 // ---------------------------------------------------------------- tests

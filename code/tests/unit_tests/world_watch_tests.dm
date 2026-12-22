@@ -6,7 +6,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Waits `ticks` MC ticks (SSbehaviours runs the scheduler, and so the world step, every tick).
-/proc/test_ticks(ticks)
+/proc/test_ticks(ticks as num) as null
 	sleep(world.tick_lag * ticks)
 
 /**
@@ -15,19 +15,19 @@
  * boots, overrun ticks) can skip for several ticks, so a positive assertion waits for the delivery itself
  * instead of guessing a tick count with test_ticks(). Returns whether it arrived.
  */
-/proc/test_wait_for(datum/D, var_name, max_ticks = 60)
+/proc/test_wait_for(datum/D, var_name as text, max_ticks = 60 as num) as num
 	for(var/attempt in 1 to max_ticks)
 		if(test_has_arrived(D.get_var_by_name(var_name)))
 			return TRUE
 		sleep(world.tick_lag)
 	return test_has_arrived(D.get_var_by_name(var_name))
 
-/proc/test_has_arrived(value)
+/proc/test_has_arrived(value) as num
 	return islist(value) ? length(value) > 0 : !!value
 
 /// A test probe entity (a Probe component, verdigris/ffi/src/sched.rs) by a test's own
 /// number, created on first use.
-/proc/world_test_probe(cell)
+/proc/world_test_probe(cell as num)
 	var/static/list/probes = list()
 	var/entity = probes["[cell]"]
 	if(!entity || !vg_component_has(entity, VG_KIND_PROBE))
@@ -35,7 +35,7 @@
 		probes["[cell]"] = entity
 	return entity
 
-/proc/world_test_probe_set(cell, kpa, kelvin)
+/proc/world_test_probe_set(cell as num, kpa as num, kelvin as num) as null
 	var/entity = world_test_probe(cell)
 	vg_component_set(entity, VG_KIND_PROBE, VG_PROBE_FIELD_KPA, -1, kpa)
 	vg_component_set(entity, VG_KIND_PROBE, VG_PROBE_FIELD_KELVIN, -1, kelvin)
@@ -48,7 +48,7 @@
  * asleep, and after `change` runs it must wake within `ticks`. Returns null on success or
  * the failure. Settles for `ticks` first (a Band watch reports its starting band).
  */
-/proc/world_wake_test(datum/D, datum/callback/change, ticks = 4)
+/proc/world_wake_test(datum/D, datum/callback/change, ticks = 4 as num) as text
 	world_wake_trace(D)
 	test_ticks(ticks)
 	var/before = world_wake_traced(D)
@@ -66,7 +66,7 @@
 	return null
 
 /// Whether every subscriber in `subs` has been woken at least once.
-/proc/test_all_woken(list/subs)
+/proc/test_all_woken(list/subs) as num
 	for(var/datum/world_test_subscriber/S as anything in subs)
 		if(!length(S.wakes))
 			return FALSE
@@ -77,9 +77,9 @@
 	var/list/wakes = list()
 	/// Change probe cell `republish_cell`'s pressure this many more times from the wake (each change a new value, past the hysteresis).
 	var/republish = 0
-	var/republish_cell
+	var/republish_cell //: num|null
 
-/datum/world_test_subscriber/proc/on_world_wake(datum/native_watch/world/watch, reason, source, source_kind)
+/datum/world_test_subscriber/proc/on_world_wake(datum/native_watch/world/watch, reason as text, source, source_kind as text) as null
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	wakes += list(list(reason, source, source_kind, sched.world_step_tick, sched.world_previous_step_tick, watch.lane))
 	if(republish > 0)
@@ -87,7 +87,7 @@
 		world_test_probe_set(republish_cell, 200 + 100 * (3 - republish), 293)
 
 /// A sensed band change: list(band, was).
-/datum/world_test_subscriber/proc/on_band(band, was)
+/datum/world_test_subscriber/proc/on_band(band as num, was as num) as null
 	wakes += list(list(band, was))
 
 /// Several changes landing in one tick merge into one wake.
@@ -269,18 +269,18 @@
 
 /// An owner that watches a probe cell's pressure: the wake-test helper's example.
 /datum/world_test_gauge
-	var/last_pressure
+	var/last_pressure //: num|null
 	var/datum/native_watch/world/watch
 
 CAPABILITIES(/datum/world_test_gauge)
 	owns_one(nameof(watch))
 
-/datum/world_test_gauge/New(cell)
+/datum/world_test_gauge/New(cell as num)
 	rel_set(src, nameof(watch), world_watch_changed(src, WORLD_PROBE(cell), CH_BIT(CH_PROBE_PRESSURE), PROC_REF(on_pressure)))
 
 
 
-/datum/world_test_gauge/proc/on_pressure(datum/native_watch/world/W, reason, source, source_kind)
+/datum/world_test_gauge/proc/on_pressure(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	last_pressure = source
 
 /datum/unit_test/world_wake_test_helper

@@ -15,7 +15,7 @@
 	applies_to = /obj
 	unit = PROP_UNIT_KELVIN
 
-/datum/property_provider/material/melting_point/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/melting_point/fold(datum/material/M, amount as num, acc as num)
 	if(isnull(M.melting_point()))
 		return acc
 	return isnull(acc) ? M.melting_point() : min(acc, M.melting_point())
@@ -33,13 +33,13 @@
 	applies_to = /obj
 	unit = PROP_UNIT_KELVIN
 
-/datum/property_provider/material/ignition_point/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/ignition_point/fold(datum/material/M, amount as num, acc as num)
 	if(isnull(M.ignition_point))
 		return acc
 	return isnull(acc) ? M.ignition_point : min(acc, M.ignition_point)
 
 /// A FLAMMABLE object with no flammable material catches where fire can exist.
-/datum/property_provider/material/ignition_point/type_value(path, list/variant_vars)
+/datum/property_provider/material/ignition_point/type_value(path /*: /obj|path */, list/variant_vars /*: list(text = json|path) */)
 	. = ..()
 	if(isnull(.))
 		var/obj/O = path
@@ -64,8 +64,8 @@
 	unit = PROP_UNIT_KELVIN
 	overrides = list(/datum/property_provider/material/melting_point)
 
-/datum/property_provider/type_var/window_melting_point/read_initial(path)
-	var/obj/structure/window/W = path
+/datum/property_provider/type_var/window_melting_point/read_initial(path /*: path */)
+	var/obj/structure/window/W /*: path /obj/structure/window */ = path
 	return initial(W.maximal_heat)
 
 /// An exosuit's hull limit is its max_temperature.
@@ -75,8 +75,8 @@
 	unit = PROP_UNIT_KELVIN
 	overrides = list(/datum/property_provider/material/melting_point)
 
-/datum/property_provider/type_var/mecha_melting_point/read_initial(path)
-	var/obj/mecha/M = path
+/datum/property_provider/type_var/mecha_melting_point/read_initial(path /*: path */)
+	var/obj/mecha/M /*: path /obj/mecha */ = path
 	return initial(M.max_temperature)
 
 /datum/property_provider/constant/weeds_melting_point
@@ -132,7 +132,7 @@
 	unit = PROP_UNIT_KELVIN
 	variant_var = "max_heat_protection_temperature"
 
-/datum/property_provider/type_var/max_heat_protection/read_initial(path)
+/datum/property_provider/type_var/max_heat_protection/read_initial(path /*: path */)
 	return protection_of_type(path).max_heat
 
 /datum/property_def/tag/flammable
@@ -143,7 +143,7 @@
 /datum/property_provider/material/flammable
 	property = TAG_FLAMMABLE
 
-/datum/property_provider/material/flammable/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/flammable/fold(datum/material/M, amount as num, acc as num)
 	return (acc || !isnull(M.ignition_point)) ? TRUE : FALSE
 
 /datum/property_def/insulation
@@ -159,6 +159,6 @@
 	applies_to = /obj
 	unit = PROP_UNIT_RATIO
 
-/datum/property_provider/type_var/insulation/read_initial(path)
+/datum/property_provider/type_var/insulation/read_initial(path /*: path */)
 	return rules_of_type(path).insulation
 

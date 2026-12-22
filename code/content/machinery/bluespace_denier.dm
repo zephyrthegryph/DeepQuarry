@@ -15,7 +15,7 @@
 
 // if already anchored, setup the proximity check
 
-/obj/machinery/bluespace_denier/proc/start_up(datum/act/A)
+/obj/machinery/bluespace_denier/proc/start_up(datum/act/A) as null
 	if(anchored)
 		sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 
@@ -34,12 +34,12 @@
 //Let the AI trigger them directly.
 
 /// Old attack_ai: the AI triggers it directly while it is anchored.
-/obj/machinery/bluespace_denier/proc/bluespace_denier_silicon_trigger(datum/act/op/A)
+/obj/machinery/bluespace_denier/proc/bluespace_denier_silicon_trigger(datum/act/op/A) as num
 	if(anchored)
 		pulse()
 	return TRUE
 
-/obj/machinery/bluespace_denier/proc/pulse()
+/obj/machinery/bluespace_denier/proc/pulse() as null
 	if(!(powered()))
 		return
 
@@ -51,7 +51,7 @@
 	COOLDOWN_START(src, pulse_cooldown, 15 SECONDS)
 	use_power(1500)
 
-	for(var/mob/living/O in range(range, src))
+	for(var/mob/living/O in exterior_range(range, src))
 		var/datum/shadekin/SK = O.get_shadekin_state()
 		if(!SK)
 			continue
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/machinery/bluespace_denier)
 	op("bluespace_denier_silicon_trigger", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Pulse"), then(PROC_REF(bluespace_denier_silicon_trigger)))
 
 /// An EMP may set off a pulse.
-/obj/machinery/bluespace_denier/proc/denier_emp(datum/act/hit/emp/A)
+/obj/machinery/bluespace_denier/proc/denier_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(!operable())
 		return HOOK_DECLINE
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/bluespace_denier)
 		pulse()
 	return HOOK_DECLINE
 
-/obj/machinery/bluespace_denier/HasProximity(turf/T, WF, oldloc)
+/obj/machinery/bluespace_denier/HasProximity(turf/T, WF /*: /atom/movable */, oldloc /*: /atom */)
 	if(isnull(WF))
 		return
 
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/machinery/bluespace_denier)
 	if(ishuman(AM))
 		pulse()
 
-/obj/machinery/bluespace_denier/proc/wrench_used(datum/act/op/A)
+/obj/machinery/bluespace_denier/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	set_anchored(!anchored)

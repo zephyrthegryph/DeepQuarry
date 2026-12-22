@@ -1,8 +1,8 @@
 // A multitool observes an assembly while the operator remains beside it.
 // Reports travel in the tool's memory and are printed by an existing copier.
 /obj/item/multitool
-	var/list/engineering_reading
-	var/engineering_evidence_id
+	var/list/engineering_reading //: list(text = null|num|text)
+	var/engineering_evidence_id as text|null
 
 /datum/material_service
 	/// The multitool observing the assembly, and who holds it (relation views).
@@ -14,7 +14,7 @@
 	var/monitor_last_time = 0 as num
 	var/monitor_configuration = -1 as num
 	var/maintenance_open = FALSE as num
-	var/list/last_reading
+	var/list/last_reading //: list(text = null|num|text)
 	var/monitor_started = 0 as num
 	var/monitor_input = 0 as num
 	var/monitor_output = 0 as num
@@ -25,13 +25,13 @@
 	var/monitor_minimum_pressure = INFINITY as num
 	var/monitor_stored_energy = 0 as num
 
-/datum/material_service/proc/register_diagnostics()
+/datum/material_service/proc/register_diagnostics() as null
 	observe(owner(), /datum/act/tool_act, src, instead(then(PROC_REF(on_tool_act))))
 	observe(owner(), /datum/act/attackby, src, instead(then(PROC_REF(replace_with_stock))))
 	observe(owner(), /datum/notice/examine, src, then(PROC_REF(examine_service)))
 
 /// Secondary multitool / screwdriver use on the owner.
-/datum/material_service/proc/on_tool_act(datum/act/tool_act/use)
+/datum/material_service/proc/on_tool_act(datum/act/tool_act/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!use.secondary)
 		return HOOK_DECLINE
@@ -43,7 +43,7 @@
 			result = open_service_cover(use.target, use.user, use.tool)
 	return result ? result : HOOK_DECLINE
 
-/obj/proc/material_diagnostics_tool_act(mob/user, obj/item/tool)
+/obj/proc/material_diagnostics_tool_act(mob/user, obj/item/tool) as num
 	if(!has_functional_construction() || !tool?.has_tool_quality(TOOL_MULTITOOL))
 		return NONE
 	var/datum/material_service/service = material_service_event(MATERIAL_EVENT_MONITORING)
@@ -51,7 +51,7 @@
 		return NONE
 	return service.inspect_with_tool(src, user, tool)
 
-/datum/material_service/proc/unregister_diagnostics()
+/datum/material_service/proc/unregister_diagnostics() as null
 	unobserve(owner(), /datum/act/tool_act, src)
 	unobserve(owner(), /datum/act/attackby, src)
 	unobserve(owner(), /datum/notice/examine, src)
@@ -59,15 +59,14 @@
 	rel_clear(src, nameof(monitor_user))
 	set_last_reading(null)
 
-/datum/material_service/proc/examine_service(datum/act/notice/A)
+/datum/material_service/proc/examine_service(datum/notice/examine/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/examine/event = A
-	var/list/text = event.texts
+	var/list/text /*: list(text) */ = A.texts
 	text += span_notice("[summary()] Right-click with a multitool to measure operation; right-click with a screwdriver to open the service cover.")
 	if(maintenance_open)
 		text += span_notice("The service cover is open. Replacement material stock can be fitted to an individual component.")
 
-/datum/material_service/proc/can_service(mob/user)
+/datum/material_service/proc/can_service(mob/user) as num
 	if(!owner() || QDELETED(owner()) || !user || !user.Adjacent(owner()) || user.incapacitated())
 		return FALSE
 	if(ismachinery(owner()))
@@ -80,7 +79,7 @@
 			return FALSE
 	return TRUE
 
-/datum/material_service/proc/inspect_with_tool(datum/source, mob/user, obj/item/tool)
+/datum/material_service/proc/inspect_with_tool(datum/source, mob/user, obj/item/tool) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!user.Adjacent(owner()) || !tool?.has_tool_quality(TOOL_MULTITOOL))
 		return ITEM_INTERACT_BLOCKING
@@ -96,7 +95,7 @@
 	tgui_interact(user)
 	return ITEM_INTERACT_SUCCESS
 
-/datum/material_service/proc/open_service_cover(datum/source, mob/user, obj/item/tool)
+/datum/material_service/proc/open_service_cover(datum/source, mob/user, obj/item/tool) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!can_service(user))
 		to_chat(user, span_warning("The assembly must be accessible and stopped before opening its service cover."))
@@ -105,7 +104,7 @@
 	act_message(user, owner(), others = span_notice("%U% [maintenance_open ? "opens" : "closes"] [owner()]'s service cover."))
 	return ITEM_INTERACT_SUCCESS
 
-/datum/material_service/proc/replace_with_stock(datum/act/attackby/use)
+/datum/material_service/proc/replace_with_stock(datum/act/attackby/use) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/item/item = use.item
 	var/mob/user = use.user
@@ -114,10 +113,10 @@
 	INVOKE_ASYNC(src, PROC_REF(fit_stock), item, user) // ALLOW(scheduler): callee prompts (tgui_input_list)
 	return TRUE
 
-/datum/material_service/proc/fit_stock(obj/item/stack/material/stock, mob/user)
+/datum/material_service/proc/fit_stock(obj/item/stack/material/stock, mob/user) as null
 	if(!can_service(user) || !stock || stock.loc != user)
 		return
-	var/list/roles = list()
+	var/list/roles /*: list(text) */ = list()
 	for(var/role in owner().material_roles())
 		roles += role
 	open_request(src, /datum/prompt/choice/service_role, PROC_REF(fit_stock_role_answered), answerer = user, question = "Which component should be replaced?", title = "Service assembly", choices = roles, timeout = 0, stock = stock)
@@ -137,7 +136,7 @@ CAPABILITIES(/datum/prompt/choice/service_role)
 	rel_set(src, nameof(stock), captured_stock)
 
 /// The component was chosen: fit_stock()'s checks are made again, then the fitting starts.
-/datum/material_service/proc/fit_stock_role_answered(datum/act/request/A)
+/datum/material_service/proc/fit_stock_role_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/service_role/asked = A.answer
 	if(!asked)
 		return
@@ -155,7 +154,7 @@ CAPABILITIES(/datum/prompt/choice/service_role)
 	var/material_id = stock.get_material_name()
 	perform_op(user, src, "fit_stock", stock, ORIGIN_SYSTEM, with = list("role" = role, "quantity" = quantity, "material_id" = material_id))
 
-/datum/material_service/proc/fit_stock_done(datum/act/op/A)
+/datum/material_service/proc/fit_stock_done(datum/act/op/A) as null
 	var/obj/item/stack/material/stock = A.held
 	var/mob/user = A.actor
 	var/role = A.arg("role")
@@ -214,7 +213,7 @@ CAPABILITIES(/datum/material_service)
 		parts += list(list("role" = role, "material" = material.display_name || material.name, "meltingPoint" = material.melting_point(), "corrosion" = material.corrosion_resistance, "purpose" = describe_part(role, material), "stats" = material.card_rows()))
 	var/datum/material_assembly/wear = material_assembly_view(owner())
 	// The last measurement, as far as the window shows it (the observer's identity stays on the printed record).
-	var/list/reading
+	var/list/reading /*: list(text = num|text) */
 	if(last_reading)
 		reading = list("name" = last_reading["name"], "assembly" = last_reading["assembly"], "duration" = last_reading["duration"], "minimum_output_watts" = last_reading["minimum_output_watts"], "minimum_flow_moles" = last_reading["minimum_flow_moles"], "minimum_pressure_kpa" = last_reading["minimum_pressure_kpa"], "maximum_temperature_k" = last_reading["maximum_temperature_k"], "efficiency" = last_reading["efficiency"])
 	var/list/data = list("status" = status, "temperature" = temperature(), "buffer" = buffer_energy(), "input" = last_input_watts, "output" = last_output_watts, "lossEnergy" = loss_joules, "parts" = parts, "limiting" = limiting_role, "liner" = wear.liner_integrity, "shell" = wear.exterior_integrity, "fatigue" = wear.fatigue, "monitoring" = !!monitor_tool, "reading" = reading, "emitter" = null)
@@ -223,7 +222,7 @@ CAPABILITIES(/datum/material_service)
 		data["emitter"] = list("output" = emitter.material_output_setting, "cadence" = emitter.material_cadence_setting, "stored" = emitter.material_stored_energy, "active" = emitter.active)
 	return data
 
-/datum/material_service/proc/describe_part(role, datum/material/material)
+/datum/material_service/proc/describe_part(role /*: text */, datum/material/material) as text
 	switch(role)
 		if(MATERIAL_ROLE_CONDUCTOR, MATERIAL_ROLE_CONTACTS, MATERIAL_ROLE_ELECTRODE)
 			var/superconducting = material.critical_temperature() ? "; superconducts below [round(material.critical_temperature())] K up to [round(material.critical_current_density())] current density" : ""
@@ -243,13 +242,13 @@ CAPABILITIES(/datum/material_service)
 			return "Controls motion: [round(material.toughness)] toughness, [round(material.strength)] strength."
 	return "Functional behavior follows this material's measured physical properties."
 
-/datum/material_service/proc/ui_gate(datum/act/op/A)
+/datum/material_service/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(QDELETED(owner()) || !user.Adjacent(owner()) || user.incapacitated())
 		return FALSE
 	return TRUE
 
-/datum/material_service/proc/ui_act_emitter_setting(datum/act/op/A, setting, value_arg)
+/datum/material_service/proc/ui_act_emitter_setting(datum/act/op/A, setting, value_arg as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -270,7 +269,7 @@ CAPABILITIES(/datum/material_service)
 	emitter.material_service_changed()
 	return TRUE
 
-/datum/material_service/proc/reset_observation()
+/datum/material_service/proc/reset_observation() as null
 	STAMP(src, monitor_started, CLOCK_WORLD)
 	STAMP(src, monitor_last_time, CLOCK_WORLD)
 	monitor_input = input_joules
@@ -332,10 +331,10 @@ CAPABILITIES(/datum/material_service)
 	tool.set_engineering_reading(last_reading)
 	return TRUE
 
-/obj/proc/material_measurement_kind()
+/obj/proc/material_measurement_kind() as text
 	return "assembly"
 
-/obj/proc/material_operating_reservoir()
+/obj/proc/material_operating_reservoir() as num
 	return 0
 
 /obj/machinery/power/emitter/material_operating_reservoir()
@@ -356,7 +355,7 @@ CAPABILITIES(/datum/material_service)
 /obj/machinery/power/emitter/material_measurement_kind()
 	return "beam"
 
-/obj/item/multitool/proc/set_engineering_reading(list/reading)
+/obj/item/multitool/proc/set_engineering_reading(list/reading /*: list(text = null|num|text) */) as null
 	if(engineering_evidence_id)
 		SScontracts.release_evidence(engineering_evidence_id)
 		engineering_evidence_id = null
@@ -364,16 +363,16 @@ CAPABILITIES(/datum/material_service)
 	tracked_changed(src, nameof(engineering_reading))
 
 // releases its engineering evidence id.
-/obj/item/multitool/on_destroy(force)
+/obj/item/multitool/on_destroy(force as num)
 	if(engineering_evidence_id)
 		SScontracts?.release_evidence(engineering_evidence_id)
 	..()
 
-/obj/machinery/photocopier/proc/print_engineering_reading(obj/item/multitool/tool, mob/user)
+/obj/machinery/photocopier/proc/print_engineering_reading(obj/item/multitool/tool, mob/user) as num
 	if(!tool.engineering_reading || toner <= 0 || copying || !operable())
 		to_chat(user, span_warning("The copier needs toner and power, and the multitool needs a recorded reading."))
 		return TRUE
-	var/list/reading = tool.engineering_reading
+	var/list/reading /*: list(text = null|num|text) */ = tool.engineering_reading
 	if(!tool.engineering_evidence_id)
 		tool.engineering_evidence_id = SScontracts.register_evidence(CONTRACT_EVIDENCE_ENGINEERING, reading["assembly"], reading["observer_account"], tool, reading)
 		SScontracts.retain_evidence(tool.engineering_evidence_id)
@@ -381,7 +380,7 @@ CAPABILITIES(/datum/material_service)
 	report.name = "engineering measurement — [reading["name"]]"
 	report.set_info("<h3>Engineering measurement</h3>")
 	report.set_info(report.info + ("<b>Observer:</b> [html_encode("[reading["observer_name"] || "Unidentified operator"]")]<br>"))
-	var/static/list/labels = list("name" = "Assembly", "assembly" = "Serial", "configuration" = "Configuration revision", "duration" = "Observed duration (seconds)", "input_joules" = "Input energy (J)", "output_joules" = "Delivered energy (J)", "minimum_output_watts" = "Minimum delivered power (W)", "minimum_flow_moles" = "Minimum gas transfer (mol/s)", "minimum_pressure_kpa" = "Minimum delivery pressure (kPa)", "maximum_temperature_k" = "Peak temperature (K)")
+	var/static/list/labels /*: list(text = text) */ = list("name" = "Assembly", "assembly" = "Serial", "configuration" = "Configuration revision", "duration" = "Observed duration (seconds)", "input_joules" = "Input energy (J)", "output_joules" = "Delivered energy (J)", "minimum_output_watts" = "Minimum delivered power (W)", "minimum_flow_moles" = "Minimum gas transfer (mol/s)", "minimum_pressure_kpa" = "Minimum delivery pressure (kPa)", "maximum_temperature_k" = "Peak temperature (K)")
 	for(var/key in labels)
 		var/value = reading[key]
 		if(isnull(value))

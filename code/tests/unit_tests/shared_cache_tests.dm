@@ -2,25 +2,25 @@
 
 /datum/notice/shared_cache_test
 
-GLOBAL_VAR_INIT(sc_test_builds, 0)
+GLOBAL_VAR_INIT(sc_test_builds, 0) //: num|null
 
-/proc/sc_test_build(key)
+/proc/sc_test_build(key) as /list
 	GLOB.sc_test_builds++
 	return list("key" = key, "n" = GLOB.sc_test_builds)
 
-/proc/sc_test_build_pair(a, b)
+/proc/sc_test_build_pair(a, b) as /list
 	GLOB.sc_test_builds++
 	return list(a, b)
 
-/proc/sc_test_build_int(i)
+/proc/sc_test_build_int(i as num) as /list
 	GLOB.sc_test_builds++
 	return list(i * 2)
 
-/proc/sc_test_build_falsy(key)
+/proc/sc_test_build_falsy(key) as num
 	GLOB.sc_test_builds++
 	return 0
 
-/proc/sc_test_build_same(key)
+/proc/sc_test_build_same(key) as /list
 	return list("a", "b")
 
 DECLARE_SHARED_CACHE(sc_test_plain, GLOBAL_PROC_REF(sc_test_build), SC_NEVER)
@@ -100,10 +100,10 @@ DECLARE_SHARED_CACHE_EX(sc_test_intern, GLOBAL_PROC_REF(sc_test_build_same), SC_
 		TEST_ASSERT_EQUAL(C.verify_all(), 0, "cache [C.name] holds no mutated list")
 		TEST_ASSERT_EQUAL(C.mutations, 0, "cache [C.name] caught no mutation")
 
-/proc/sc_test_build_images(key)
+/proc/sc_test_build_images(key) as /list
 	return list("state", list(image('icons/obj/items.dmi', "x"), image('icons/obj/items.dmi', "y")))
 
-/proc/sc_test_build_obj(key)
+/proc/sc_test_build_obj(key) as /list
 	return list(key)
 
 DECLARE_SHARED_CACHE_EX(sc_test_images, GLOBAL_PROC_REF(sc_test_build_images), SC_NEVER, 0, SC_INTERN)

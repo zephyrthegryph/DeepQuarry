@@ -7,7 +7,7 @@
 #define BALLOON_TEXT_CHAR_LIFETIME_INCREASE_MIN 10
 
 /// Creates text that will float from the atom upwards to the viewer.
-/atom/proc/balloon_alert(mob/viewer, text)
+/atom/proc/balloon_alert(mob/viewer, text as num|text) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 #ifdef UNIT_TESTS
@@ -17,7 +17,7 @@
 	// The text's height is measured on the viewer's client (a round trip): DX-exec answers later.
 	dx_measure_text(src, viewer_client, text, null, BALLOON_TEXT_WIDTH, PROC_REF(balloon_alert_perform), viewer, text)
 
-/atom/proc/balloon_alert_visible(message, self_message, blind_message, range = world.view, list/exclude_mobs = null)
+/atom/proc/balloon_alert_visible(message /*: /mob|text */, self_message as text, blind_message as text, range = world.view as num, list/exclude_mobs /*: list(/mob) */ = null) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	var/list/hearers = get_mobs_in_view(range, src)
@@ -31,7 +31,7 @@
 		balloon_alert(M, (M == src && self_message) || message)
 
 /// dx_measure_text() callback: shows the balloon, now that its text's size ("WxH") is known.
-/atom/proc/balloon_alert_perform(measured, mob/viewer, text)
+/atom/proc/balloon_alert_perform(measured, mob/viewer, text as text) as null
 
 	var/client/viewer_client = viewer?.client
 
@@ -86,7 +86,7 @@
 	after(balloon_alert.loc, BALLOON_TEXT_TOTAL_LIFETIME(length_mult), PROC_REF(forget_balloon_alert), with = list(balloon_alert))
 	after(null, BALLOON_TEXT_TOTAL_LIFETIME(length_mult), GLOBAL_PROC_REF(remove_image_from_client), with = list(balloon_alert, viewer_client))
 
-/atom/proc/forget_balloon_alert(image/balloon_alert)
+/atom/proc/forget_balloon_alert(image/balloon_alert) as null
 	remove_z_update_image(src, balloon_alert) // paired teardown for add_z_update_image above
 
 #undef BALLOON_TEXT_FADE_TIME

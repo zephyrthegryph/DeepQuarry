@@ -2,13 +2,13 @@
 /// SSatoms calls it after the map's atoms initialize (fold wave F4; was SSproperties).
 /// Property and rule validation fail the
 /// unit tests on any of them. Returns TRUE when everything validated.
-/proc/validate_property_registry()
+/proc/validate_property_registry() as num
 	var/datum/property_registry/registry = property_registry()
-	var/list/errors = registry.errors.Copy()
+	var/list/errors /*: list(text) */ = registry.errors.Copy()
 	for(var/error in errors)
 		log_world("Property registry: [error]")
 		stack_trace("Property registry: [error]")
-	var/list/rule_errors = property_environment().validate_rules()
+	var/list/rule_errors /*: list(text) */ = property_environment().validate_rules()
 	for(var/error in rule_errors)
 		log_world("Rules: [error]")
 		stack_trace("Rules: [error]")

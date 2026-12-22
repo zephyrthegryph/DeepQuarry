@@ -5,7 +5,7 @@
 /datum/unit_test/engine/interim_hacktool_supported_table/override_tool
 	tool_type = /obj/item/multitool/hacktool/override
 
-/datum/unit_test/engine/interim_hacktool_supported_table/run_engine(list/made)
+/datum/unit_test/engine/interim_hacktool_supported_table/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()

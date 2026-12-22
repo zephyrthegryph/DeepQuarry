@@ -20,7 +20,11 @@ MSG_DEF_SELF(op/target_gone, "It's gone.")
 MSG_DEF_SELF(op/changed, "It changed while you were deciding.")
 MSG_DEF_SELF(op/not_available, "You can't do that right now.")
 MSG_DEF_SELF(op/no_hands, "You can't do that without hands.")
-MSG_DEF_SELF(op/unreachable, "You can't reach that.")
+MSG_DEF_SELF(op/unreachable, "You can't reach that from here.")
+MSG_DEF_SELF(op/too_far, "You're too far away. Move closer.")
+MSG_DEF_SELF(op/blocked_reach, "Something is blocking your reach.")
+MSG_DEF_SELF(op/not_inside, "You need to be inside it to do that.")
+MSG_DEF_SELF(op/not_visible, "You can't see that from here.")
 MSG_DEF_SELF(op/failed, "That didn't work.")
 MSG_DEF_SELF(op/unknown, "There is no such thing to do.")
 MSG_DEF_SELF(op/bad_args, "That isn't something you can enter.")
@@ -36,7 +40,7 @@ MSG_DEF_SELF(op/not_a_slot, "There is nowhere to put that.")
 MSG_DEF_SELF(op/wrong_actor, "That isn't something you can do.")
 
 /// The text of a refusal reason: a /datum/msg type, or the text itself.
-/proc/reason_text(reason)
+/proc/reason_text(reason) as text
 	if(isnull(reason))
 		return null
 	if(istext(reason))
@@ -53,8 +57,15 @@ MSG_DEF_SELF(op/wrong_actor, "That isn't something you can do.")
 
 /// A condition evaluated in an op's context. The forms are section 9's: nameof(v) (a truthy var of the holder), a stat or capability key id,
 /// not/all_of/any_of, a PROC_REF(x) (x(datum/act/A) returns TRUE or FALSE; "cap:x" runs on the capability), a library requirement.
-/proc/op_cond(datum/act/op/A, cond)
-	lookup_reads_prepare(A.holder, A)
+/proc/op_cond(datum/act/op/A, cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */, list/walk /*: list(/datum|null) */ = null) as num
+	// A one-shot walk has no consumer scope or contextual bindings. The
+	// holder's static bindings are independent of the individual action row.
+	if(length(walk) >= 2 && !A.pending && !GLOB.lookup_read_scope_frame && !GLOB.op_menu_read_frame && !OP_PURE_ACTIVE)
+		if(walk[2] != A.holder)
+			lookup_reads_prepare(A.holder, A)
+			walk[2] = A.holder
+	else
+		lookup_reads_prepare(A.holder, A)
 	var/previous_pure_depth = GLOB.op_pure_depth
 	op_pure_begin()
 	try
@@ -69,7 +80,7 @@ MSG_DEF_SELF(op/wrong_actor, "That isn't something you can do.")
 	op_pure_end()
 
 PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/op_cond_eval(datum/act/op/A, cond)
+/proc/op_cond_eval(datum/act/op/A, cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as num
 	if(isnull(cond))
 		return TRUE
 	if(islist(cond))
@@ -90,7 +101,7 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 			if("config") // cond_config(): the server's config flag (constant in a round)
 				return !!global.config?.Get(L[2])
 			if(COND_PROC) // proc_value() / when_proc =: the holder's proc answers
-				return !!op_call(A, L[2])
+				return !!op_call_list(A, L[2], null)
 		return FALSE
 	if(istype(cond, /datum/simulation_condition))
 		return FALSE // Simulation trees are evaluated by their rule consumer, not opaque op conditions.
@@ -110,11 +121,11 @@ PROC_SUMMARY(/proc/op_cond_eval) // vars[] / call() dispatcher: the walk cannot 
 	return !!cond
 
 /// type -> var name -> TRUE: the vars an instance of the type has (every instance of a type has the same names).
-GLOBAL_LIST_EMPTY(op_type_var_names)
+GLOBAL_LIST_EMPTY(op_type_var_names) //: list(path = list(text = num))
 
 /// Has `holder` a var called `name`? Asked of its type once (`name in vars` walks the whole var list: hundreds on a mob, for every condition).
-/proc/op_type_has_var(datum/holder, name)
-	var/list/names = GLOB.op_type_var_names[holder.type]
+/proc/op_type_has_var(datum/holder, name as text) as num
+	var/list/names /*: list(text = num) */ = GLOB.op_type_var_names[holder.type]
 	if(isnull(names))
 		names = list()
 		for(var/var_name in holder.vars)
@@ -124,11 +135,11 @@ GLOBAL_LIST_EMPTY(op_type_var_names)
 
 /// The order a row's when() conditions are tested in: cheapest first (a var or a stat before a proc, a requirement or a tree). They are pure and
 /// all must hold, so the order changes only the cost. Worked out once per plan.
-/proc/op_conds_cheapest_first(datum/op_plan/P)
+/proc/op_conds_cheapest_first(datum/op_plan/P) as /list /*returns: list(/datum/entry)*/
 	if(isnull(P.conds_ordered))
-		var/list/cheap = null
+		var/list/cheap /*: list(/datum/entry/part/req) */ = null
 		var/list/calls = null
-		var/list/rest = null
+		var/list/rest /*: list(/datum/entry/part/req) */ = null
 		for(var/cond in P.conds)
 			if(isnum(cond) || istext(cond))
 				LAZYADD(cheap, list(cond))
@@ -136,23 +147,29 @@ GLOBAL_LIST_EMPTY(op_type_var_names)
 				LAZYADD(calls, list(cond))
 			else
 				LAZYADD(rest, list(cond))
-		var/list/ordered = list()
-		ordered += cheap
-		ordered += calls
-		ordered += rest
+		// Appending a null bucket would add a synthetic condition. A plan
+		// containing only proc predicates needs no extra dispatches.
+		P.holder_cond_count = length(cheap)
+		var/list/ordered = cheap || list()
+		if(calls)
+			ordered += calls
+		if(rest)
+			ordered += rest
 		P.conds_ordered = ordered
 	return P.conds_ordered
 
 /// Runs a handler: a proc name on the holder (PROC_REF), or "cap:name" on the capability datum (A.cap). `extra` arguments follow the context.
-/proc/op_call(datum/act/op/A, handler, ...)
-	return op_call_list(A, handler, args.Copy(3))
+/proc/op_call(datum/act/op/A, handler as text, ...) /*returns: json|path|/datum|/client*/
+	return op_call_list(A, handler, length(args) > 2 ? args.Copy(3) : null)
 
 /// op_call() with the extra arguments as a list.
 PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/op_call_list(datum/act/op/A, handler, list/extra)
+/proc/op_call_list(datum/act/op/A, handler as text, list/extra) /*returns: json|path|/datum|/client*/
 	if(isnull(handler))
 		return null
-	var/list/call_args = list(A) + (extra || list()) // ALLOW(handlers): the engine builds the argument list of a call it is making: A is passed on, not kept
+	var/list/call_args = list(A) // ALLOW(handlers): the engine builds the argument list of a call it is making: A is passed on, not kept
+	if(length(extra))
+		call_args += extra
 	// A library form's handler is a global proc taking the act (GLOBAL_PROC_REF, a /proc path): A.holder is its holder.
 	if(!istext(handler))
 		if(!IS_GLOBAL_PROC_REF(handler) || QDELETED(A.holder))
@@ -185,13 +202,13 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	var/fails = FAILS_GREYED as num
 
 /// The `fails` this requirement declares at its site (`fails =` on the constructor), else the kind's default.
-/datum/entry/part/req/proc/fails_as()
+/datum/entry/part/req/proc/fails_as() as num
 	var/declared = src.args ? src.args["fails"] : null
 	return isnull(declared) ? fails : declared
 
 /// Could a failure of this requirement or anything it combines hide the row? A cheap superset used to skip the hidden-first pass for the
 /// ordinary state requirements.
-/datum/entry/part/req/proc/can_hide()
+/datum/entry/part/req/proc/can_hide() as num
 	if(fails_as() == FAILS_HIDDEN)
 		return TRUE
 	for(var/child in children)
@@ -203,21 +220,21 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /// This requirement has just failed in A's context: does the failure hide the row (FAILS_HIDDEN) rather than grey it? A declared `fails =`
 /// wins; combinators derive it from the branch that failed (derived_hides()).
-/datum/entry/part/req/proc/hides_when_failed(datum/act/op/A)
+/datum/entry/part/req/proc/hides_when_failed(datum/act/op/A) as num
 	var/declared = src.args ? src.args["fails"] : null
 	if(!isnull(declared))
 		return declared == FAILS_HIDDEN
 	return derived_hides(A)
 
-/datum/entry/part/req/proc/derived_hides(datum/act/op/A)
+/datum/entry/part/req/proc/derived_hides(datum/act/op/A) as num
 	return fails_as() == FAILS_HIDDEN
 
 /// The part name the admin "Show hidden" view gives for the requirement that hid a row: this one, or the branch of a combination that failed.
-/datum/entry/part/req/proc/hidden_by_name(datum/act/op/A)
+/datum/entry/part/req/proc/hidden_by_name(datum/act/op/A) as text
 	return part_name
 
 /// The requirement R with `fails` declared at its site (null keeps the kind's default). Parts are interned, so this makes the part that carries it.
-/proc/req_fails_wrap(datum/entry/part/req/R, fails)
+/proc/req_fails_wrap(datum/entry/part/req/R, fails as num) as /datum/entry/part
 	if(isnull(fails) || isnull(R))
 		return R
 	if(fails != FAILS_HIDDEN && fails != FAILS_GREYED)
@@ -227,34 +244,34 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return part_make(R.type, merged, R.children ? R.children.Copy() : null)
 
 /// with_fails(r, fails): the requirement r (a combination such as all_of()/any_of(), whose constructors take no named argument) with `fails` declared.
-/proc/with_fails(datum/entry/part/req/inner, fails)
+/proc/with_fails(datum/entry/part/req/inner, fails as num) as /datum/entry/part
 	if(!istype(inner))
 		CRASH("with_fails(): [inner] is not a requirement")
 	return req_fails_wrap(inner, fails)
 
 /// The boolean view: the requirement as a condition.
-/datum/entry/part/req/proc/holds(datum/act/op/A)
+/datum/entry/part/req/proc/holds(datum/act/op/A) as num
 	return TRUE
 
 /// Stage hooks retain their boolean shape; check() is the null-or-reason view.
 /datum/entry/part/req/require(datum/act/op/A)
 	return holds(A)
 
-/datum/entry/part/req/proc/check(datum/act/op/A)
+/datum/entry/part/req/proc/check(datum/act/op/A) /*returns: msg|/datum/msg|null*/
 	return holds(A) ? null : refusal(A)
 
 /datum/entry/part/req/reason(datum/act/op/A)
 	return refusal(A)
 
 /// A declared override wins, including empty text, which means a silent refusal.
-/datum/entry/part/req/proc/refusal(datum/act/op/A)
+/datum/entry/part/req/proc/refusal(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/because = src.args ? src.args["because"] : null
 	if(!isnull(because))
 		return req_reason_value(A, because, default_reason)
 	return default_reason
 
 /// Resolve a literal refusal or a dynamic because callback without treating literal text as a proc name.
-/proc/req_reason_value(datum/act/op/A, value, fallback = /datum/msg/req_failed)
+/proc/req_reason_value(datum/act/op/A, value, fallback /*: path */ = /datum/msg/req_failed) /*returns: text|path|/datum/msg*/
 	if(istext(value))
 		var/callback = FALSE
 		if(copytext(value, 1, 5) == "cap:")
@@ -266,7 +283,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return req_refusal_value(value, fallback)
 
 /// Empty text is a refusal, not a falsey successful evaluation. Invalid callback results fail closed.
-/proc/req_refusal_value(value, fallback = /datum/msg/req_failed)
+/proc/req_refusal_value(value, fallback /*: path|text */ = /datum/msg/req_failed) /*returns: text|path|/datum/msg*/
 	READS_FROM() // Pure normalization of the supplied refusal value.
 	if(istext(value))
 		return length(value) ? value : /datum/msg/req_silent
@@ -275,15 +292,15 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return fallback
 
 /// The (entity, key) reads of the requirement, as list(datum, key) rows: what a waiting op subscribes to. Default: none.
-/datum/entry/part/req/proc/read_keys(datum/act/op/A)
+/datum/entry/part/req/proc/read_keys(datum/act/op/A) as /list /*returns: list(tuple(/datum, text))*/
 	return list()
 
 /// The id a subtype can relax this requirement by: extend("cover.open", drop = "x").
-/datum/entry/part/req/proc/req_id()
+/datum/entry/part/req/proc/req_id() as num|text
 	return src.args ? src.args["id"] : null
 
 /// The datum a requirement examines: ON_TARGET (default), ON_HOLDER, ON_ACTOR, ON_HELD.
-/proc/op_subject(datum/act/op/A, on)
+/proc/op_subject(datum/act/op/A, on as num) as /datum
 	switch(on)
 		if(ON_HOLDER)
 			return A.holder
@@ -297,7 +314,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// silent = TRUE refuses without telling the actor anything (a guard the old code refused with a bare return FALSE): the reason is the empty message.
 /// Silence is only the missing chat message; whether the Menu hides the row is `fails`, which a silent req() defaults to FAILS_HIDDEN (a guard that says nothing
 /// has no reason to show greyed) and `fails = FAILS_GREYED` overrides.
-/proc/req(what, of = ON_HELD, because = null, id = null, silent = FALSE as num, fails = null)
+/proc/req(what /*: text|path|list(path) */, of = ON_HELD as num, because /*: text|path */ = null, id = null as text, silent = FALSE as num, fails = null as num) as /datum/entry/part
 	if(silent && isnull(because))
 		because = /datum/msg/req_silent
 	if(silent && isnull(fails))
@@ -350,13 +367,13 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	part_name = "req_is"
 
 /// req_is(KEY, value = TRUE, because =): the key's value is `value` (a boolean key is truthy or not).
-/proc/req_is(key, value = TRUE as num, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_is(key as num|text, value = TRUE as num, because /*: text|path */ = null, of = ON_HOLDER as num, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/is, list("key" = key, "value" = value, "because" = because, "of" = of, "id" = id)), fails)
 
 /// req_stage(KEY, value): the key is exactly `value` (a stage of stages(), code/library/structures/stages.dm). req_is() reads TRUE and FALSE as
 /// truthiness, so req_is(state, 1) also holds at 2; a stage compares exactly, and two req_stage() of one key with different values exclude each other
 /// (op_cond_leaf_negates()), so the steps of one stage machine never clash.
-/proc/req_stage(key, value, because = /datum/msg/req_wrong_state, of = ON_HOLDER, id = null, fails = null)
+/proc/req_stage(key as text, value as num, because /*: text|path */ = /datum/msg/req_wrong_state, of = ON_HOLDER as num, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/is/exact, list("key" = key, "value" = value, "because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/is/exact
@@ -366,7 +383,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return op_key_value(op_subject(A, src.args["of"]), src.args["key"]) == src.args["value"]
 
 /// The current value of a key on an entity: a var name, a stat id or a capability key id.
-/proc/op_key_value(datum/D, key)
+/proc/op_key_value(datum/D, key as num|text) /*returns: field(D, key)|num|text|path|list(text = num)|null*/
 	if(isnull(D))
 		return null
 	if(istext(key))
@@ -403,7 +420,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return /datum/msg/req_wrong_state
 
 /// req_at_least(KEY, n, because =): the key's number is at least n.
-/proc/req_at_least(key, n, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_at_least(key as text, n as num, because /*: text|path */ = null, of = ON_HOLDER as num, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/at_least, list("key" = key, "n" = n, "because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/at_least
@@ -426,15 +443,18 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return /datum/msg/req_wrong_state
 
 /// carried(): the item is held, worn or in a container the actor carries (wider than in_hand()).
-/proc/carried(fails = null)
+/proc/carried(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/carried), fails)
 
 /datum/entry/part/req/carried
 	part_name = "carried"
 
 /datum/entry/part/req/carried/holds(datum/act/op/A)
-	var/atom/movable/AM = A.target
-	if(!istype(AM) || !A.actor)
+	var/datum/act_target = A.target
+	if(!istype(act_target, /atom/movable))
+		return FALSE
+	var/atom/movable/AM = act_target
+	if(!A.actor)
 		return FALSE
 	for(var/atom/up = AM.loc; up; up = up.loc)
 		if(up == A.actor)
@@ -444,15 +464,15 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return FALSE
 
 /// req_capable(ignoring = ...): the actor can act now (no stun, restraint, absorption).
-/proc/req_capable(ignoring = 0 as num, fails = null)
+/proc/req_capable(ignoring = 0 as num, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/capable, list("ignoring" = ignoring)), fails)
 
 /// Non-living actors have no living action-state gate. Living providers supply it.
-/datum/proc/operation_actor_capable(ignoring)
+/datum/proc/operation_actor_capable(ignoring as num) as num
 	return TRUE
 
 /// Authority is provided by the client role implementation.
-/client/proc/operation_rights(required)
+/client/proc/operation_rights(required) as num
 	return FALSE
 
 /datum/entry/part/req/capable
@@ -469,7 +489,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /datum/entry/part/req/capable/holds(datum/act/op/A)
 	return !A.actor || A.actor.operation_actor_capable(src.args["ignoring"])
 
-/proc/req_conscious(fails = null)
+/proc/req_conscious(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/conscious), fails)
 
 /datum/entry/part/req/conscious
@@ -484,7 +504,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	var/mob/M = A.actor
 	return !istype(M) || M.stat == CONSCIOUS
 
-/proc/req_alive(fails = null)
+/proc/req_alive(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/alive), fails)
 
 /datum/entry/part/req/alive
@@ -500,7 +520,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return !istype(M) || M.stat != DEAD
 
 /// req_self(): the actor is the holder itself (a window or a link only its own mob uses).
-/proc/req_self(fails = null)
+/proc/req_self(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/self), fails)
 
 /datum/entry/part/req/self
@@ -518,7 +538,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// req_actor_kind(types, because =, not = FALSE): the actor is one of the given kinds (a type or a list of types: /mob/living/silicon, /mob/observer).
 /// With not = TRUE it refuses those kinds instead ("a cyborg can't do this"). In a when() it picks the op by who is acting; in needs() it
 /// refuses everyone else with `because` (default: "That isn't something you can do."). The actor is the clicking mob, so it is never read from a var.
-/proc/req_actor_kind(types, because = null, not = FALSE as num, id = null, fails = null)
+/proc/req_actor_kind(types /*: path|list(path) */, because /*: text|path */ = null, not = FALSE as num, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/actor_kind, list("types" = types, "because" = because, "not" = not, "id" = id)), fails)
 
 /datum/entry/part/req/actor_kind
@@ -543,7 +563,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// req_mutation(M, of = ON_ACTOR, because =): the participant (the actor by default) is a mob with mutation M (HULK, TK, ...): a hulk's smash,
 /// a telekinetic's reach. In a when() it picks the op only for such an actor; in needs() it refuses everyone else. It reads the mob's conditions
 /// key (MOB_KEY_CONDITIONS, published by add_mutation()/remove_mutation()), so a waiting op re-checks when the mutation comes or goes.
-/proc/req_mutation(mutation, of = ON_ACTOR, because = null, id = null, fails = null)
+/proc/req_mutation(mutation as num, of = ON_ACTOR as num, because /*: text|path */ = null, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/mutation, list("mutation" = mutation, "of" = of, "because" = because, "id" = id)), fails)
 
 /datum/entry/part/req/mutation
@@ -557,7 +577,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 
 /// req_adjacent(): the actor is next to the target.
-/proc/req_adjacent(fails = null)
+/proc/req_adjacent(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/adjacent), fails)
 
 /datum/entry/part/req/adjacent
@@ -577,7 +597,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return !istype(T) || !A.actor || A.actor.Adjacent(T)
 
 /// req_on_origin(origins, req = null): with one argument tests the origin of the input; with two, req applies only for those origins.
-/proc/req_on_origin(origins, datum/entry/part/req/then_req = null, fails = null)
+/proc/req_on_origin(origins as num, datum/entry/part/req/then_req = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/on_origin, list("origins" = origins), then_req ? list(then_req) : null), fails)
 
 /datum/entry/part/req/on_origin
@@ -612,7 +632,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return /datum/msg/op/no_binding
 
 /// req_on_authority(authorities, req = null): the authority of the input.
-/proc/req_on_authority(authorities, datum/entry/part/req/then_req = null, fails = null)
+/proc/req_on_authority(authorities as num, datum/entry/part/req/then_req = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/on_authority, list("authorities" = authorities), then_req ? list(then_req) : null), fails)
 
 /datum/entry/part/req/on_authority
@@ -647,7 +667,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return /datum/msg/op/no_binding
 
 /// req_rights(R_X): the actor has the admin right (an admin authority datum satisfies it).
-/proc/req_rights(rights, fails = null)
+/proc/req_rights(rights as num, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/rights, list("rights" = rights)), fails)
 
 /datum/entry/part/req/rights
@@ -663,7 +683,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// req_topic_token(): the href that reached the op carries the actor's current admin token (`admin_token`). A forged, missing or stale token refuses
 /// the op with MSG(op/topic_token); the refusal is also reported to the admins (op_topic_refused()), as an exploit attempt. The token is checked by the
 /// holder's op_topic_token_ok(), so the engine knows nothing of who owns one. Not consumed: a panel's links stay valid until its holder rotates the token.
-/proc/req_topic_token(fails = null)
+/proc/req_topic_token(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/topic_token, list()), fails)
 
 /datum/entry/part/req/topic_token
@@ -678,7 +698,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /// req_topic_ok(): the holder says the clicking mob may use its links at all (op_topic_actor_ok(): the viewer's own client, the carrier of a PDA).
 /// Closed unless the holder's type overrides it. Refused with MSG(op/topic_gate), or the reason the entry names.
-/proc/req_topic_ok(because = null, fails = null)
+/proc/req_topic_ok(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/topic_ok, list("because" = because)), fails)
 
 /datum/entry/part/req/topic_ok
@@ -689,10 +709,10 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return !!(A.holder && A.actor && A.holder.op_topic_actor_ok(A.actor))
 
 /// req_full(nameof(rel)) / req_empty(nameof(rel)): a relation or list var is full (non-empty) or empty.
-/proc/req_full(var_name, because = null, fails = null)
+/proc/req_full(var_name as text, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/rel_state, list("var" = var_name, "want_full" = TRUE, "because" = because)), fails)
 
-/proc/req_empty(var_name, because = null, fails = null)
+/proc/req_empty(var_name as text, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/rel_state, list("var" = var_name, "want_full" = FALSE, "because" = because)), fails)
 
 /datum/entry/part/req/rel_state
@@ -710,7 +730,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /// not(x, because =): the negation. Of a requirement, a requirement (req_not); of a condition of the stat and activation layers (a var name,
 /// a stat or key id, a condition tree), a condition tree, which has no reason to give (admission.md D1: one set of combinators).
-/proc/not(cond, because = null)
+/proc/not(cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */, because /*: path */ = null) /*returns: list(text|num|/proc|/datum/entry/part|nested(text|num|/proc|/datum/entry/part|null))|/datum/entry/part*/
 	if(istype(cond, /datum/entry/part/req))
 		return req_not(cond, because)
 	if(!isnull(because))
@@ -720,7 +740,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// True when `x` is a condition of the stat and activation layers rather than a requirement part: a var name, a PROC_REF, a stat or key id, or a
 /// condition tree (a list whose head is its text operator), or a simulation property condition (cond_measure(), an entry that is not a requirement).
 /// all_of() and any_of() build a condition tree when any argument is one.
-/proc/op_is_condition_form(x)
+/proc/op_is_condition_form(x) as num
 	if(isnull(x) || istype(x, /datum/entry/part/req))
 		return FALSE
 	if(islist(x))
@@ -736,14 +756,14 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return TRUE
 
 /// A pooled op context for one evaluation outside an op: `holder`, `target` and `actor` set; the caller releases it (A.release()).
-/proc/pooled_op_context(datum/holder, target = null, mob/actor = null) as /datum/act/op
+/proc/pooled_op_context(datum/holder, datum/target = null, mob/actor = null) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	op_context_point(A, holder, target, actor)
 	return A
 
 /// Points an op context at `holder`, `target` and `actor` (null, null, null clears it): a pooled one at its take, the one condition_holds() reuses at
 /// each evaluation.
-/proc/op_context_point(datum/act/op/A, datum/holder, target = null, mob/actor = null)
+/proc/op_context_point(datum/act/op/A, datum/holder, datum/target = null, mob/actor = null) as null
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one evaluation and is reset on release
 	A.target = target
 	A.actor = actor
@@ -751,7 +771,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// requirement_reason(R, holder, candidate, actor): why requirement R refuses `candidate` for `holder` now, or null (admission.md D2g). The candidate may
 /// be anything a slot or an install takes: an atom, a datum (NIF software, a matter synth) or a type path (a shop asking "would this install" before it
 /// charges). Pure: evaluated under the purity guard on a pooled op context (holder, target = candidate, actor).
-/proc/requirement_reason(datum/entry/part/req/R, datum/holder, candidate, mob/actor = null)
+/proc/requirement_reason(datum/entry/part/req/R, datum/holder, candidate, mob/actor = null) /*returns: text|path|/datum/msg|null*/
 	if(!istype(R))
 		CRASH("requirement_reason(): [R] is not a requirement")
 	var/datum/act/op/A = pooled_op_context(holder, candidate, actor)
@@ -764,7 +784,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 
 /// with_reason(r, because): the requirement r, refused with `because` instead of its own reason. A variadic proc cannot take a named argument it
 /// does not declare (BYOND: "bad arg name"), so any_of()/all_of() have no because =; wrap them: with_reason(any_of(a, b), MSG(x)).
-/proc/with_reason(datum/entry/part/req/inner, because, fails = null)
+/proc/with_reason(datum/entry/part/req/inner, because /*: path */, fails = null as num) as /datum/entry/part
 	if(!istype(inner))
 		CRASH("with_reason(): [inner] is not a requirement")
 	return req_fails_wrap(part_make(/datum/entry/part/req/with_reason, list("because" = because), list(inner)), fails)
@@ -793,7 +813,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return R.holds(A)
 
 /// req_not(r, because =): the negation of a requirement.
-/proc/req_not(datum/entry/part/req/inner, because = null, fails = null)
+/proc/req_not(datum/entry/part/req/inner, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/negation, list("because" = because), list(inner)), fails)
 
 /datum/entry/part/req/negation
@@ -816,7 +836,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return !R.holds(A)
 
 /// all_of(r...): every requirement holds; the first failing one's reason is reported. With a condition among them, a condition tree.
-/proc/all_of(...)
+/proc/all_of(... /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) /*returns: list(text|num|/proc|/datum/entry/part|nested(text|num|/proc|/datum/entry/part|null))|/datum/entry/part*/
 	for(var/arg in args)
 		if(op_is_condition_form(arg))
 			return list("all") + args
@@ -856,7 +876,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return default_reason
 
 /// any_of(r...): at least one holds; the reasons are joined ("needs a wrench or a welder"). With a condition among them, a condition tree.
-/proc/any_of(...)
+/proc/any_of(... /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) /*returns: list(text|num|/proc|/datum/entry/part|nested(text|num|/proc|/datum/entry/part|null))|/datum/entry/part*/
 	for(var/arg in args)
 		if(op_is_condition_form(arg))
 			return list("any") + args
@@ -886,7 +906,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return length(children) > 0
 
 /datum/entry/part/req/any/refusal(datum/act/op/A)
-	var/list/texts = list()
+	var/list/texts /*: list(null|text) */ = list()
 	var/has_silent_refusal = FALSE
 	for(var/datum/entry/part/req/R as anything in children)
 		var/raw_reason = R.refusal(A)
@@ -900,43 +920,43 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 	return has_silent_refusal ? /datum/msg/req_silent : default_reason
 
 /// Does anything of `holder` listen for `notice_type`? (an op that only publishes a notice is offered only where a hook hears it.)
-/proc/op_notice_wanted(datum/D, notice_type)
+/proc/op_notice_wanted(datum/D, notice_type /*: path */) as num
 	return notice_wanted(D, notice_type)
 
 /// A requirement as a boolean in an op's context.
-/proc/op_req_holds(datum/act/op/A, requirement)
+/proc/op_req_holds(datum/act/op/A, requirement /*: /datum/entry/part/req */) as num
 	lookup_reads_prepare(A.holder, A)
 	op_pure_begin()
 	. = op_req_holds_eval(A, requirement)
 	op_pure_end()
 
-/proc/op_req_holds_eval(datum/act/op/A, requirement)
+/proc/op_req_holds_eval(datum/act/op/A, requirement /*: /datum/entry/part/req */) as num
 	if(istype(requirement, /datum/entry/part/req))
 		var/datum/entry/part/req/R = requirement
 		return R.holds(A)
 	return !!requirement
 
 /// The /datum/msg type (or text) a failed requirement reports.
-/proc/op_req_refusal(datum/act/op/A, requirement)
+/proc/op_req_refusal(datum/act/op/A, requirement /*: /datum/entry/part/req */) /*returns: text|path|/datum/msg*/
 	lookup_reads_prepare(A.holder, A)
 	op_pure_begin()
 	. = op_req_refusal_eval(A, requirement)
 	op_pure_end()
 
-/proc/op_req_refusal_eval(datum/act/op/A, requirement)
+/proc/op_req_refusal_eval(datum/act/op/A, requirement /*: /datum/entry/part/req */) /*returns: text|path|/datum/msg*/
 	if(istype(requirement, /datum/entry/part/req))
 		var/datum/entry/part/req/R = requirement
 		return R.refusal(A)
 	return /datum/msg/req_failed
 
 /// The id a requirement may be relaxed by (extend(key, drop = "id")).
-/proc/op_req_id(requirement)
+/proc/op_req_id(requirement /*: /datum/entry/part/req */) as num|text
 	if(istype(requirement, /datum/entry/part/req))
 		var/datum/entry/part/req/R = requirement
 		return R.req_id()
 	return null
 
-/mob/proc/op_has_mutation(mutation)
+/mob/proc/op_has_mutation(mutation) as num
 	return FALSE
 /datum/entry/part/req/mutation/holds(datum/act/op/A)
 	var/mob/M = op_subject(A, src.args["of"])
@@ -946,7 +966,7 @@ PROC_SUMMARY(/proc/op_call_list) // vars[] / call() dispatcher: the walk cannot 
 /// input, and menus containing a sample are rebuilt on each read. For a question which
 /// waits, only sample state effectively fixed while it is open; mutable waiting conditions
 /// need TRACKED state or an accessor with READS_AS so they can be rechecked when changed.
-/proc/read_once(value)
+/proc/read_once(value) /*returns: param(value)*/
 	READS_FROM() // by design: nothing inside the call subscribes (sem/reads mutes its argument)
 	// The menu is an admission read too. A non-subscribing input cannot use its generation cache.
 	// Mark enclosing menu reads: a requirement may inspect another menu transitively.

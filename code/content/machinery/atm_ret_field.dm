@@ -39,7 +39,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma)
 CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 	configure(uses_power(active = 1500))
 
-/obj/machinery/atmospheric_field_generator/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isactive)
 		to_chat(user, span_warning("You can't open the ARF-G whilst it's running!"))
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 		generate_field()
 	return OP_OK
 
-/obj/machinery/atmospheric_field_generator/proc/multitool_used(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!hatch_open)
 		return OP_OK
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 	alwaysactive = !alwaysactive
 	return OP_OK
 
-/obj/machinery/atmospheric_field_generator/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!hatch_open)
 		return OP_OK
@@ -67,21 +67,21 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator/perma/impassable)
 	return OP_OK
 
 /// When the welder answers (it did nothing otherwise and the click went on).
-/obj/machinery/atmospheric_field_generator/proc/welder_applies(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/welder_applies(datum/act/op/A) as num
 	return !!read_once(hatch_open)
 
-/obj/machinery/atmospheric_field_generator/proc/welder_started(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/welder_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/machinery/atmospheric_field_generator/proc/welder_begins(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/welder_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to disassemble \the [src].", "[A.actor] starts to disassemble \the [src].")
 
-/obj/machinery/atmospheric_field_generator/proc/welder_act_tool_done(datum/act/op/A)
+/obj/machinery/atmospheric_field_generator/proc/welder_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You fully disassemble \the [src]. There were no salvageable parts."))
 	destroyed(src, user, "deconstructed")
 
-/obj/machinery/atmospheric_field_generator/proc/appearance_state()
+/obj/machinery/atmospheric_field_generator/proc/appearance_state() as text
 	if(broken_now())
 		return "broken"
 	if(hatch_open)
@@ -118,24 +118,24 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/arf_generator)))
 
 /// A pulse took it down (the field drops) or its outage ended (the field comes back if it was on, or is always on).
-/obj/machinery/atmospheric_field_generator/proc/emp_state_changed(datum/act/A)
+/obj/machinery/atmospheric_field_generator/proc/emp_state_changed(datum/act/A) as null
 	if(emp_disabled(src))
 		disable_field() //shutting dowwwwwwn
 	else if(alwaysactive || wasactive) //reboot after a short delay if we were online before
 		generate_field()
 
 /// A light blast knocks the field generator out like a pulse.
-/obj/machinery/atmospheric_field_generator/proc/field_generator_blast(datum/act/hit/explosion/A)
+/obj/machinery/atmospheric_field_generator/proc/field_generator_blast(datum/act/hit/explosion/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(packet.severity == 3)
 		emp_act(3)
 	return HOOK_DECLINE
 
-/obj/machinery/atmospheric_field_generator/proc/field_broken(datum/act/A)
+/obj/machinery/atmospheric_field_generator/proc/field_broken(datum/act/A) as null
 	visible_message("The ARF-G cracks and shatters!", "You hear an uncomfortable metallic crunch.")
 	disable_field()
 
-/obj/machinery/atmospheric_field_generator/proc/generate_field()
+/obj/machinery/atmospheric_field_generator/proc/generate_field() as null
 	if(!ispowered || hatch_open || !wires_intact || isactive) //if it's not powered, the hatch is open, the wires are busted, or it's already on, don't do anything
 		return
 	else
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 		set_use_power(USE_POWER_ACTIVE)
 	return
 
-/obj/machinery/atmospheric_field_generator/proc/disable_field()
+/obj/machinery/atmospheric_field_generator/proc/disable_field() as null
 	if(isactive)
 		if(alwaysactive == TRUE && operable()) //If we're not damaged, don't turn off if we're always on.
 			return
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 	return
 
 /// Extra field generators mapped onto one tile are discarded (keeps_if()).
-/obj/machinery/atmospheric_field_generator/proc/no_duplicate_generator()
+/obj/machinery/atmospheric_field_generator/proc/no_duplicate_generator() as num
 	for(var/obj/machinery/atmospheric_field_generator/F in contents_of(loc))
 		if(F != src)
 			log_mapping("Duplicate ARFGS at [x],[y],[z]")
@@ -186,11 +186,11 @@ CAPABILITIES(/obj/machinery/atmospheric_field_generator)
 
 /obj/structure/atmospheric_retention_field/draw(datum/look/look)
 	..()
-	var/list/dirs = list()
-	for(var/obj/structure/atmospheric_retention_field/F in orange(src,1))
-		dirs += get_dir(src, F)
+	var/list/dirs /*: list(num) */ = list()
+	for(var/obj/structure/atmospheric_retention_field/F in exterior_orange(src,1))
+		dirs += exterior_get_dir(src, F)
 
-	var/list/connections = dirs_to_corner_states(dirs)
+	var/list/connections /*: list(num|text) */ = dirs_to_corner_states(dirs)
 
 	look.state("")
 	for(var/i = 1 to 4)
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/structure/atmospheric_retention_field)
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 
 /// Old attack_hand.
-/obj/structure/atmospheric_retention_field/proc/interaction_hand(datum/act/op/A)
+/obj/structure/atmospheric_retention_field/proc/interaction_hand(datum/act/op/A) as num
 	if(density)
 		visible_message("You touch the retention field, and it crackles faintly. Tingly!")
 	else
@@ -228,5 +228,5 @@ CAPABILITIES(/obj/structure/atmospheric_retention_field)
 	layer = UNDER_JUNK_LAYER
 
 
-/obj/structure/atmospheric_retention_field/proc/refresh_initial_atmos()
+/obj/structure/atmospheric_retention_field/proc/refresh_initial_atmos() as null
 	update_nearby_tiles()

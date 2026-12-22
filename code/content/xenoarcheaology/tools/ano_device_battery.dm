@@ -36,12 +36,12 @@ CAPABILITIES(/obj/item/anobattery)
 	capacity = 100000000
 
 
-/obj/item/anobattery/proc/UpdateSprite()
+/obj/item/anobattery/proc/UpdateSprite() as null
 	var/p = (stored_charge/capacity)*100
 	p = min(p, 100)
 	set_icon_state("anobattery[round(p,25)]")
 
-/obj/item/anobattery/proc/use_power(amount)
+/obj/item/anobattery/proc/use_power(amount as num) as null
 	set_stored_charge(max(0, stored_charge - amount))
 
 /obj/item/anodevice
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/anobattery)
 	var/energy_consumed_on_touch = 100 as num
 	var/tmp/mob/last_user_touched
 
-/obj/item/anodevice/equipped(mob/user, slot)
+/obj/item/anodevice/equipped(mob/user, slot as text)
 	rel_set(src, nameof(last_user_touched), user)
 	..()
 
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/anodevice)
 	ref_one(nameof(last_user_touched))
 
 /// Old attackby.
-/obj/item/anodevice/proc/interaction_item(datum/act/op/A)
+/obj/item/anodevice/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/I = A.held
 	if(istype(I, /obj/item/anobattery))
@@ -98,14 +98,14 @@ CAPABILITIES(/obj/item/anodevice)
 
 
 /// Old attack_self: open the interface.
-/obj/item/anodevice/proc/interaction_open(datum/act/op/A)
+/obj/item/anodevice/proc/interaction_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
 
 /// /obj/item/anodevice's window data.
 /obj/item/anodevice/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 	data["inserted_battery"] = inserted_battery()?.name
 	data["anomaly"] = null
@@ -126,21 +126,21 @@ CAPABILITIES(/obj/item/anodevice)
 
 	return data
 
-/obj/item/anodevice/proc/ui_act_changeduration(datum/act/op/A, duration_arg)
+/obj/item/anodevice/proc/ui_act_changeduration(datum/act/op/A, duration_arg as num) as num
 	set_duration(duration_arg)
 	if(activated)
 		arm_emission_timer()
 	return TRUE
 
-/obj/item/anodevice/proc/ui_act_changeinterval(datum/act/op/A, interval_arg)
+/obj/item/anodevice/proc/ui_act_changeinterval(datum/act/op/A, interval_arg as num) as num
 	set_interval(interval_arg)
 	return TRUE
 
-/obj/item/anodevice/proc/ui_act_startup(datum/act/op/A)
+/obj/item/anodevice/proc/ui_act_startup(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(inserted_battery() && inserted_battery().battery_effect && (inserted_battery().stored_charge > 0))
 		set_activated(TRUE)
-		visible_message(span_blue("[icon2html(src,viewers(src))] [src] whirrs."), span_blue("[icon2html(src,viewers(src))]You hear something whirr."))
+		visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] whirrs."), span_blue("[icon2html(src,exterior_viewers(src))]You hear something whirr."))
 		if(!inserted_battery().battery_effect.activated)
 			inserted_battery().battery_effect.ToggleActivate(1)
 		arm_emission_timer()
@@ -149,11 +149,11 @@ CAPABILITIES(/obj/item/anodevice)
 		to_chat(user, span_warning("[src] is unable to start due to no anomolous power source inserted/remaining."))
 	return TRUE
 
-/obj/item/anodevice/proc/ui_act_shutdown(datum/act/op/A)
+/obj/item/anodevice/proc/ui_act_shutdown(datum/act/op/A) as num
 	set_activated(FALSE)
 	return TRUE
 
-/obj/item/anodevice/proc/ui_act_ejectbattery(datum/act/op/A)
+/obj/item/anodevice/proc/ui_act_ejectbattery(datum/act/op/A) as num
 	if(inserted_battery())
 		inserted_battery().forceMove(get_turf(src))
 		rel_clear(src, nameof(/obj/item/anodevice::inserted_battery))
@@ -162,7 +162,7 @@ CAPABILITIES(/obj/item/anodevice)
 	return TRUE
 
 /// Runs its battery effect every 2 s; declared: while activated (its "startup" sets it).
-/obj/item/anodevice/proc/anodevice_step(datum/act/timer/A)
+/obj/item/anodevice/proc/anodevice_step(datum/act/timer/A) as null
 	if(activated)
 		if(inserted_battery() && inserted_battery().battery_effect && (inserted_battery().stored_charge > 0) )
 			//make sure the effect is active
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/anodevice)
 						if(holder)
 							to_chat(holder, "the [icon2html(src,holder.client)] [src] held by [holder] shudders in your grasp.")
 						else
-							src.loc.visible_message("the [icon2html(src,viewers(src))] [src] shudders.")
+							src.loc.visible_message("the [icon2html(src,exterior_viewers(src))] [src] shudders.")
 
 						//consume power
 						inserted_battery().use_power(energy_consumed_on_touch)
@@ -215,33 +215,33 @@ CAPABILITIES(/obj/item/anodevice)
 
 			//work out if we need to shutdown
 			if(inserted_battery().stored_charge <= 0)
-				src.loc.visible_message(span_blue("[icon2html(src,viewers(src))] [src] buzzes."), span_blue("[icon2html(src,viewers(src))] You hear something buzz."))
+				src.loc.visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] buzzes."), span_blue("[icon2html(src,exterior_viewers(src))] You hear something buzz."))
 				shutdown_emission()
 		else
-			src.visible_message(span_blue("[icon2html(src,viewers(src))] [src] buzzes."), span_blue("[icon2html(src,viewers(src))] You hear something buzz."))
+			src.visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] buzzes."), span_blue("[icon2html(src,exterior_viewers(src))] You hear something buzz."))
 			shutdown_emission()
 		STAMP(src, last_process, CLOCK_WORLD)
 
 /// (Re)starts the emission's run: it ends `duration` from now (emission_timer_fired()).
-/obj/item/anodevice/proc/arm_emission_timer()
+/obj/item/anodevice/proc/arm_emission_timer() as null
 	COOLDOWN_START(src, time_end, duration)
 	after(src, duration + 0.1 SECONDS, PROC_REF(emission_timer_fired), key = "emission") // replaces a pending one
 
 /// The keyed timer: the set duration has run out.
-/obj/item/anodevice/proc/emission_timer_fired()
+/obj/item/anodevice/proc/emission_timer_fired() as null
 	if(!activated)
 		return
-	src.loc.visible_message(span_blue("[icon2html(src,viewers(src))] [src] chimes."), span_blue("[icon2html(src,viewers(src))] You hear something chime."))
+	src.loc.visible_message(span_blue("[icon2html(src,exterior_viewers(src))] [src] chimes."), span_blue("[icon2html(src,exterior_viewers(src))] You hear something chime."))
 	shutdown_emission()
 
-/obj/item/anodevice/proc/shutdown_emission()
+/obj/item/anodevice/proc/shutdown_emission() as null
 	cancel_after(src, "emission")
 	if(activated)
 		set_activated(0)
 		if(inserted_battery()?.battery_effect?.activated)
 			inserted_battery().battery_effect.ToggleActivate(1)
 
-/obj/item/anodevice/proc/UpdateSprite()
+/obj/item/anodevice/proc/UpdateSprite() as null
 	if(!inserted_battery())
 		set_icon_state("anodev")
 		return
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/item/anodevice)
 	p = min(p, 100)
 	set_icon_state("anodev[round(p,25)]")
 
-/obj/item/anodevice/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/anodevice/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(activated && inserted_battery()?.battery_effect?.effect == EFFECT_TOUCH && !isnull(inserted_battery()))
 		inserted_battery()?.battery_effect?.DoEffectTouch(M)

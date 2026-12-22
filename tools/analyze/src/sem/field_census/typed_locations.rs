@@ -153,7 +153,7 @@ impl ParamStatic {
         let mut slot_files: HashMap<String, BTreeSet<String>> = HashMap::new();
         let mut dispatcher_files: Vec<((String, String), String)> = Vec::new();
         let mut forward_args: HashMap<String, (usize, String, Vec<(usize, String)>)> = HashMap::new();
-        for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+        for t in sem.objtree.iter_types() {
             let tp = super::type_path(t);
             let in_branch = branches.iter().any(|(o, _)| tp == *o || (!t.is_root() && sem.is_subtype(&tp, o)));
             for (pname, procs) in &t.get().procs {
@@ -470,9 +470,9 @@ fn distrust_of(c: &Census<'_>) -> Strict {
     // Returns: a walked definition by its facts; one the census did not walk (a test file, when tests are left out) is not proven; one
     // with no body returns null.
     let sem = c.sem;
-    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for t in sem.objtree.iter_types() {
         for (pname, tp) in &t.get().procs {
-            if t.get_proc_declaration(pname).and_then(|d| super::return_st(&d.return_type)).is_none() {
+            if t.get_proc_declaration(pname).and_then(|d| c.return_contract(d)).is_none() {
                 continue;
             }
             for (i, pv) in tp.value.iter().enumerate() {
@@ -616,7 +616,7 @@ pub fn typed_locations(sem: &Sem, with_tests: bool) -> Sidecar {
         }
     }
     // The trusted parameters, a row per definition (every definition of the name declares the parameter alike).
-    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for t in sem.objtree.iter_types() {
         let owner = super::type_path(t);
         for (pname, procs) in &t.get().procs {
             for (ord, v) in procs.value.iter().enumerate() {

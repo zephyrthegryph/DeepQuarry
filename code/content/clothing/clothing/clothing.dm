@@ -2,34 +2,34 @@
 	name = DEVELOPER_WARNING_NAME // "Clothing"
 	resistance_flags = FLAMMABLE
 
-	var/list/accessories
+	var/list/accessories //: list(/obj/item/clothing)
 	var/valid_accessory_slots = NONE as num
 	var/restricted_accessory_slots = NONE as num
-	var/list/starting_accessories
+	var/list/starting_accessories //: list(path|text)
 
 	/// Trait modification, lazylist of traits to add/take away, on equipment/drop in the correct slot
-	var/list/clothing_traits
+	var/list/clothing_traits //: list(text)
 
 	var/flash_protection = FLASH_PROTECTION_NONE as num
 	var/tint = TINT_NONE as num
-	var/list/enables_planes		//Enables these planes in the wearing mob's plane_holder
-	var/list/plane_slots		//But only if it's equipped into this specific slot
+	var/list/enables_planes /* Enables these planes in the wearing mob's plane_holder */ //: list(num)
+	var/list/plane_slots /* But only if it's equipped into this specific slot */ //: list(text)
 
 	var/ear_protection = 0 as num
 	var/blood_sprite_state as text|null
 
-	var/update_icon_define = null	// Only needed if you've got multiple files for the same type of clothing
+	var/update_icon_define = null	/* Only needed if you've got multiple files for the same type of clothing */ //: /file|/icon|null
 
 	/// The carrier may recolour its colour channels (the Recolour verb). Only types with channels (clothing_channels.dm) can be.
 	var/recolourable = FALSE as num
 
-	var/update_icon_define_orig = null	// temp storage for original update_icon_define (if it exists)
-	var/update_icon_define_digi = null	// dmi used for the digi sprites
+	var/update_icon_define_orig = null	/* temp storage for original update_icon_define (if it exists) */ //: /file|/icon|null
+	var/update_icon_define_digi = null	/* dmi used for the digi sprites */ //: /file|/icon|null
 	var/fit_for_digi = FALSE as num // flag for if clothing has already been reskinned to digitigrade
 	var/mob/wearer	//Who the person currently wearing us is.
 
 /// Attaches the accessories the type starts wearing (starting_accessories).
-/obj/item/clothing/proc/attach_starting_accessories()
+/obj/item/clothing/proc/attach_starting_accessories() as null
 	if(starting_accessories)
 		for(var/T in starting_accessories)
 			var/obj/item/clothing/accessory/tie = variant_new(T, src)
@@ -43,9 +43,9 @@
 		look.watch(attached)
 		look.overlay(attached.get_inv_overlay())
 
-DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_image), SC_NEVER, 2048, 0)
+DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_image), SC_NEVER, 2048, 0) //: list(text = /image)
 
-/obj/item/clothing/equipped(mob/user,slot)
+/obj/item/clothing/equipped(mob/user,slot as text)
 	..()
 	if(enables_planes)
 		user.recalculate_vis()
@@ -62,7 +62,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 // The self-detach primitive. Gets a deployed rig piece off its wearer and somewhere
 // safe: retracted back into the control module if it still exists, otherwise dropped
 // to the floor as a normal item. After this runs the piece is never "stuck".
-/obj/item/clothing/proc/rig_self_detach()
+/obj/item/clothing/proc/rig_self_detach() as null
 	var/obj/item/rig/owner_rig = master_rig()
 	rel_clear(src, nameof(master_rig))
 	set_canremove(TRUE)
@@ -75,7 +75,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	else
 		forceMove(get_turf(src))   // module is gone; settle on the floor
 
-/obj/item/clothing/dropped(mob/user, equipping, slot)
+/obj/item/clothing/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(enables_planes)
 		user.recalculate_vis()
@@ -89,19 +89,19 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 		rig_self_detach()
 
 /// The Remove Accessory menu entry: the same removal the alt-click offers.
-/obj/item/clothing/proc/accessory_removal_chosen(datum/act/op/A)
+/obj/item/clothing/proc/accessory_removal_chosen(datum/act/op/A) as num
 	removetie_proc(A.actor)
 	return OP_OK
 
 /// Alt-click with an accessory on: take one off (only a candidate while there is one, so with none the clothing's own Alt toggle answers).
-/obj/item/clothing/proc/clothing_remove_accessory_alt(datum/act/op/A)
+/obj/item/clothing/proc/clothing_remove_accessory_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user) && user != src.loc)
 		return OP_DECLINE
 	removetie_proc(user)
 	return OP_OK
 
-/obj/item/clothing/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	. = ..()
 	if((. == 0) && LAZYLEN(accessories))
 		for(var/obj/item/I in accessories)
@@ -112,7 +112,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 				break
 
 // For now, these two temp procs only return TRUE or FALSE if they can provide resistance to a given temperature.
-/obj/item/clothing/proc/handle_low_temperature(tempcheck = T20C)
+/obj/item/clothing/proc/handle_low_temperature(tempcheck = T20C as num) as num
 	. = FALSE
 	if(LAZYLEN(accessories))
 		for(var/obj/item/clothing/C in accessories)
@@ -122,7 +122,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 	if(protection_of(src).min_cold && protection_of(src).min_cold <= tempcheck)
 		. = TRUE
 
-/obj/item/clothing/proc/handle_high_temperature(tempcheck = T20C)
+/obj/item/clothing/proc/handle_high_temperature(tempcheck = T20C as num) as num
 	. = FALSE
 	if(LAZYLEN(accessories))
 		for(var/obj/item/clothing/C in accessories)
@@ -133,21 +133,21 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 		. = TRUE
 
 // Returns the relative flag-vars for covered protection.
-/obj/item/clothing/proc/get_cold_protection_flags()
+/obj/item/clothing/proc/get_cold_protection_flags() as num
 	. = protection_of(src).cold_parts
 
 	if(LAZYLEN(accessories))
 		for(var/obj/item/clothing/C in accessories)
 			. |= C.get_cold_protection_flags()
 
-/obj/item/clothing/proc/get_heat_protection_flags()
+/obj/item/clothing/proc/get_heat_protection_flags() as num
 	. = protection_of(src).heat_parts
 
 	if(LAZYLEN(accessories))
 		for(var/obj/item/clothing/C in accessories)
 			. |= C.get_heat_protection_flags()
 
-/obj/item/clothing/proc/refit_for_species(target_species)
+/obj/item/clothing/proc/refit_for_species(target_species as text) as null
 	if(!constraint_present(src, CONSTRAINT_FIT))
 		return //this item doesn't restrict who it fits
 
@@ -178,26 +178,26 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 
 
 /// The channels the Recolour op offers, by name.
-/obj/item/clothing/proc/recolour_channel_names(datum/act/op/A)
-	var/static/list/names = list("Primary", "Secondary", "Tertiary")
+/obj/item/clothing/proc/recolour_channel_names(datum/act/op/A) as /list /*returns: list(text)*/
+	var/static/list/names /*: list(text) */ = list("Primary", "Secondary", "Tertiary")
 	return names.Copy(1, length(clothing_channel_bases(channel_type())) + 1)
 
 /// What the item's channels are now: the chosen colours, "" where a channel is as drawn.
-/obj/item/clothing/proc/current_channel_colours()
-	var/list/bases = clothing_channel_bases(channel_type())
+/obj/item/clothing/proc/current_channel_colours() as /list /*returns: list(text)*/
+	var/list/bases /*: list(text) */ = clothing_channel_bases(channel_type())
 	var/key = STATE_PEEK(src, item_misc, clothing_channel_colors)
-	var/list/current = key ? splittext(key, "|") : list()
+	var/list/current /*: list(text) */ = key ? splittext(key, "|") : list()
 	while(length(current) < length(bases))
 		current += ""
 	return current
 
 /// The picked colour goes on the picked channel; the channel's own base colour puts it back as drawn.
-/obj/item/clothing/proc/recoloured_channel(datum/act/op/A)
+/obj/item/clothing/proc/recoloured_channel(datum/act/op/A) as num
 	var/index = recolour_channel_names(A).Find(A.step_value("channel"))
 	var/picked = clothing_channel_normal_hex(istext(A.step_value("colour")) ? lowertext(A.step_value("colour")) : null)
 	if(!index || !picked)
 		return OP_DECLINE
-	var/list/colours = current_channel_colours()
+	var/list/colours /*: list(null|text) */ = current_channel_colours()
 	colours[index] = picked == clothing_channel_bases(channel_type())[index] ? "" : picked
 	apply_clothing_channels(colours)
 	return OP_OK
@@ -205,7 +205,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 // Attached accessories are part of the garment: deleted with it, not spilled
 // (lifecycle_spill_declared skips owned children held in contents).
 
-/obj/item/clothing/proc/handle_digitigrade(mob/user)
+/obj/item/clothing/proc/handle_digitigrade(mob/user) as null
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 
@@ -244,7 +244,7 @@ DECLARE_SHARED_CACHE_EX(item_stain_images, GLOBAL_PROC_REF(build_item_stain_imag
 /obj/item/clothing
 	COOLDOWN_DECLARE(struggle_cooldown)
 
-/obj/item/clothing/relaymove(mob/living/user,direction)
+/obj/item/clothing/relaymove(mob/living/user,direction as num)
 
 	if(!COOLDOWN_FINISHED(src, struggle_cooldown))
 		return

@@ -2,7 +2,7 @@
 #define GHOST_JOIN 1
 #define GHOST_VORE_SPAWN 2
 
-GLOBAL_VAR_INIT(allowed_ghost_spawns, 2)
+GLOBAL_VAR_INIT(allowed_ghost_spawns, 2) //: num|null
 
 // Ghost spawn menu
 /datum/tgui_module/ghost_spawn_menu
@@ -35,7 +35,7 @@ GLOBAL_VAR_INIT(allowed_ghost_spawns, 2)
 	return data
 
 /// /datum/tgui_module/ghost_spawn_menu's window data.
-/datum/tgui_module/ghost_spawn_menu/proc/ui_data_datum_tgui_module_ghost_spawn_menu(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_data_datum_tgui_module_ghost_spawn_menu(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	if(active_tab == GHOST_POD_TAB)
@@ -50,32 +50,32 @@ GLOBAL_VAR_INIT(allowed_ghost_spawns, 2)
 	data["user_z"] = user.z
 	return data
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_select_pod(datum/act/op/A, selected_pod)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_select_pod(datum/act/op/A, selected_pod as text) as num
 	var/mob/user = A.actor
-	var/mob/observer/dead/observer = user
-	if(istype(observer))
-		jump_to_pod(user, selected_pod)
+	if(istype(user, /mob/observer/dead))
+		var/mob/observer/dead/observer = user
+		jump_to_pod(observer, selected_pod)
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_set_tab(datum/act/op/A, val)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_set_tab(datum/act/op/A, val as num) as num
 	var/new_tab = val
 	if(isnum(new_tab))
 		set_active_tab(new_tab)
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_soulcatcher_spawn(datum/act/op/A, selected_player)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_soulcatcher_spawn(datum/act/op/A, selected_player as text) as num
 	var/mob/user = A.actor
 	soulcatcher_spawn(user, selected_player)
 	close_ui()
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_soulcatcher_vore_spawn(datum/act/op/A, selected_player)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_soulcatcher_vore_spawn(datum/act/op/A, selected_player as text) as num
 	var/mob/user = A.actor
 	soulcatcher_vore_spawn(user, selected_player)
 	close_ui()
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_bellyspawn(datum/act/op/A, selected_player)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_bellyspawn(datum/act/op/A, selected_player as text) as num
 	var/mob/user = A.actor
 	vore_belly_spawn(user, selected_player)
 	close_ui()
@@ -97,42 +97,42 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 	op("drone_spawn", ui_act("drone_spawn", arg("fabricator", schema_text(4096))), then(PROC_REF(ui_act_drone_spawn)))
 	op("vr_spawn", ui_act("vr_spawn", arg("landmark", schema_text(4096))), then(PROC_REF(ui_act_vr_spawn)))
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_mouse_spawn(datum/act/op/A)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_mouse_spawn(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	become_mouse(user)
 	return OP_OK
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_drone_spawn(datum/act/op/A, fabricator)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_drone_spawn(datum/act/op/A, fabricator as text) as num
 	var/mob/user = A.actor
 	become_drone(user, fabricator)
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_vr_spawn(datum/act/op/A, landmark)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_vr_spawn(datum/act/op/A, landmark as text) as num
 	var/mob/user = A.actor
 	join_vr(user, landmark)
 	. = TRUE
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_corgi_spawn(datum/act/op/A)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_corgi_spawn(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	join_corgi(user)
 	return OP_OK
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_lost_drone_spawn(datum/act/op/A)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_lost_drone_spawn(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	join_lost(user)
 	return OP_OK
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_maintenance_critter(datum/act/op/A)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_maintenance_critter(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	join_maintrcritter(user)
 	return OP_OK
 
-/datum/tgui_module/ghost_spawn_menu/proc/ui_act_gravekeeper_spawn(datum/act/op/A)
+/datum/tgui_module/ghost_spawn_menu/proc/ui_act_gravekeeper_spawn(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	join_grave(user)
 	return OP_OK
 
-/datum/tgui_module/ghost_spawn_menu/proc/compile_pod_data()
+/datum/tgui_module/ghost_spawn_menu/proc/compile_pod_data() as /list /*returns: list(list(text = json))*/
 	var/list/compiled_pods = list()
 	for(var/atom/movable/spawn_object in REGISTRY_MEMBERS(REGISTRY_GHOST_PODS))
 		var/enabled = TRUE
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 		UNTYPED_LIST_ADD(compiled_pods, list("pod_type" = type, "pod_name" = spawn_object.name, "z_level" = spawn_object.z, "ref" = handle_of(spawn_object), "remains_active" = enabled))
 	return compiled_pods
 
-/datum/tgui_module/ghost_spawn_menu/proc/compile_ghost_join_data(mob/user)
+/datum/tgui_module/ghost_spawn_menu/proc/compile_ghost_join_data(mob/user) as /list /*returns: list(list(text = json))*/
 	var/ghost_spawn_exists = FALSE
 	for(var/obj/effect/landmark/L in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(L.name == JOB_GHOSTROLES)
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 	)
 	return ghost_join_data
 
-/datum/tgui_module/ghost_spawn_menu/proc/get_mouse_data(mob/user)
+/datum/tgui_module/ghost_spawn_menu/proc/get_mouse_data(mob/user) as /list /*returns: list(text = json)*/
 	var/turf/T = get_turf(user)
 	var/timedifference_mouse = world.time - user.client.time_died_as_mouse
 	var/timedifference_mouse_text = ""
@@ -191,14 +191,14 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 				"found_vents" = found_vents
 			)
 
-/datum/tgui_module/ghost_spawn_menu/proc/get_drone_data(mob/user)
+/datum/tgui_module/ghost_spawn_menu/proc/get_drone_data(mob/user) as /list /*returns: list(text = list(text = text)|num|text)*/
 	var/time_till_play
 	if(CONFIG_GET(flag/use_age_restriction_for_jobs) && isnum(user.client.player_age))
 		time_till_play = max(0, 3 - user.client.player_age)
 	var/deathtime = ELAPSED(user, timeofdeath, CLOCK_WORLD)
 	var/time_diff = 5 MINUTES - deathtime
 	var/timedifference_text = time_diff > 0 ? time2text(time_diff, "mm:ss") : ""
-	var/list/all_fabricators = list()
+	var/list/all_fabricators /*: list(text = text) */ = list()
 	for(var/obj/machinery/drone_fabricator/DF in REGISTRY_MEMBERS(REGISTRY_DRONE_FABRICATORS))
 		if(DF.power_lost() || !DF.produce_drones)
 			continue
@@ -212,9 +212,9 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 				"fabricators" = all_fabricators
 			)
 
-/datum/tgui_module/ghost_spawn_menu/proc/get_vr_data(mob/user)
+/datum/tgui_module/ghost_spawn_menu/proc/get_vr_data(mob/user) as /list /*returns: list(text = list(text = text)|num)*/
 	var/datum/data/record/record_found = find_general_record("name", user.client.prefs.read_preference(/datum/preference/name/real_name))
-	var/list/vr_landmarks = list()
+	var/list/vr_landmarks /*: list(text = text) */ = list()
 	for(var/obj/effect/landmark/virtual_reality/sloc in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		vr_landmarks += list("[handle_text(handle_of(sloc))]" = sloc.name)
 
@@ -223,8 +223,8 @@ CAPABILITIES(/datum/tgui_module/ghost_spawn_menu)
 				"vr_landmarks" = vr_landmarks
 			)
 
-/datum/tgui_module/ghost_spawn_menu/proc/compile_vorespawn_data()
-	var/list/compiled_spawn_data = list()
+/datum/tgui_module/ghost_spawn_menu/proc/compile_vorespawn_data() as /list /*returns: list(text = list(text = num|text))*/
+	var/list/compiled_spawn_data /*: list(text = list(text = num|text)) */ = list()
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!player.client || player.stat)
 			continue

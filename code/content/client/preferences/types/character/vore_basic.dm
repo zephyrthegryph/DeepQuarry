@@ -17,11 +17,11 @@
 	. = ..()
 	.["option_tooltips"] = autohiss_choice_tooltips()
 
-/datum/preference/text/human/autohiss/is_valid(value)
+/datum/preference/text/human/autohiss/is_valid(value as text)
 	return !isnull(GLOB.autohiss_choices[value])
 
 /// Saves from before the exact types: Full and Basic were the species' own hiss at that level.
-/datum/preference/text/human/autohiss/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/text/human/autohiss/pref_deserialize(input as text, datum/preferences/preferences)
 	switch(input)
 		if("Full")
 			return AUTOHISS_DEFAULT_CHOICE
@@ -30,5 +30,5 @@
 	return GLOB.autohiss_choices[input] ? input : AUTOHISS_DEFAULT_CHOICE
 
 /// Read from the prefs of the client speaking (handle_autohiss).
-/datum/preference/text/human/autohiss/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/autohiss/apply_to_human(mob/living/carbon/human/target, value as text)
 	return

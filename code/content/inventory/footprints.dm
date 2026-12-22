@@ -3,12 +3,12 @@
 
 /// A creature's cells by mob_size band (miniscule, tiny, small, medium, large, bigger): a mouse one, a cat four, a person twenty (4x5: two fit a
 /// locker's 8x5 side by side).
-GLOBAL_LIST_INIT(mob_footprints, list(list(1, 1), list(2, 2), list(2, 4), list(4, 5), list(5, 6), list(8, 5)))
+GLOBAL_LIST_INIT(mob_footprints, list(list(1, 1), list(2, 2), list(2, 4), list(4, 5), list(5, 6), list(8, 5))) //: list(list(num))
 
 /// A creature's cells: its mob_size band's shape scaled by its size (size_multiplier: a micro at a quarter size takes a quarter of each side), rounded,
 /// at least 1x1. A creature too big for a grid has no room in it.
 /mob/living/grid_footprint()
-	var/list/base
+	var/list/base /*: list(num) */
 	if(mob_size <= MOB_MINISCULE)
 		base = GLOB.mob_footprints[1]
 	else if(mob_size <= MOB_TINY)
@@ -35,7 +35,7 @@ CAPABILITIES_PART(/mob/living, living_grid_resize)
 
 /// Resized while stored in a cell grid (itself, or the holder item it is carried as): it is placed again for its new size, and when no rectangle is
 /// free for it any more it is put out where the grid's holder is.
-/mob/living/proc/grid_resized(datum/act/A)
+/mob/living/proc/grid_resized(datum/act/A) as null
 	var/atom/movable/stored = istype(loc, /obj/item/holder) ? loc : src
 	var/atom/grid_holder = stored.loc
 	var/datum/capability/lib/cell_grid/G = cell_grid_of(grid_holder)
@@ -45,7 +45,7 @@ CAPABILITIES_PART(/mob/living, living_grid_resize)
 	var/cell = cell_placement(stored, grid_holder)
 	if(cell && G.fits_at(grid_holder, stored, cell, occ))
 		return
-	var/list/fp = cell_footprint(stored)
+	var/list/fp /*: list(num) */ = cell_footprint(stored)
 	var/spot = G.first_free(grid_holder, stored, occ)
 	if(spot)
 		cell_place_set(stored, grid_holder, spot)

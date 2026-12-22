@@ -147,7 +147,7 @@ CAPABILITIES(/obj/item/shovel)
 	op("toggle_grave_mode", hand(), gesture(GESTURE_ALT), label("Toggle digging mode"),
 		needs(req_adjacent()), then(PROC_REF(grave_mode_toggled)))
 
-/obj/item/shovel/proc/grave_mode_toggled(datum/act/op/A)
+/obj/item/shovel/proc/grave_mode_toggled(datum/act/op/A) as num
 	set_grave_mode(!grave_mode)
 	to_chat(A.actor, span_notice("You'll now dig [grave_mode ? "out graves" : "for loot"]."))
 	return OP_OK
@@ -167,7 +167,7 @@ CAPABILITIES(/obj/item/shovel/wood)
 /obj/item/shovel/wood/var/shovel_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/shovel/wood/proc/carve(_mat)
+/obj/item/shovel/wood/proc/carve(_mat) as null
 	set_material_static(get_material_by_name(_mat || MAT_WOOD))
 	if(!istype(material(), /datum/material))
 		set_material_static(null)
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/ice_pick)
 	max_amount = 10
 	icon = 'icons/obj/mining.dmi'
 	var/upright = 0 as num
-	var/base_state
+	var/base_state as text|null
 
 CAPABILITIES(/obj/item/stack/flag)
 	setup(PROC_REF(remember_base_state))
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	op("flag_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Knock down"), then(PROC_REF(flag_hand)))
 	op("flag_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Plant"), needs(req(PROC_REF(can_plant_holds))), then(PROC_REF(flag_self)))
 
-/obj/item/stack/flag/proc/remember_base_state()
+/obj/item/stack/flag/proc/remember_base_state() as null
 	base_state = icon_state
 
 /obj/item/stack/flag/blue
@@ -258,11 +258,11 @@ CAPABILITIES(/obj/item/stack/flag)
 	icon_state = "greenflag"
 
 /// Requirement: can_plant returns null to allow, or a refusal reason.
-/obj/item/stack/flag/proc/can_plant_holds(datum/act/op/A)
+/obj/item/stack/flag/proc/can_plant_holds(datum/act/op/A) as text
 	return can_plant(A.actor, src, A.held)
 
 /// Old attackby.
-/obj/item/stack/flag/proc/flag_interaction_item(datum/act/op/A)
+/obj/item/stack/flag/proc/flag_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(upright && istype(W,src.type))
@@ -272,7 +272,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	return OP_PASS
 
 /// Old attack_hand: knock an upright flag down; otherwise fall through to the stack's split and pickup.
-/obj/item/stack/flag/proc/flag_hand(datum/act/op/A)
+/obj/item/stack/flag/proc/flag_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!upright)
 		return OP_DECLINE
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	return OP_OK
 
 /// Requirement: TRUE, or why the flag can't be planted here.
-/obj/item/stack/flag/proc/can_plant(mob/user, atom/target, obj/item/held)
+/obj/item/stack/flag/proc/can_plant(mob/user, atom/target, obj/item/held) as text
 	var/turf/T = get_turf(src)
 	if(!T || !ismineralturf(T))
 		return "the flag won't stand up in this terrain"
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/item/stack/flag)
 	return null
 
 /// Old attack_self: plant a flag.
-/obj/item/stack/flag/proc/flag_self(datum/act/op/A)
+/obj/item/stack/flag/proc/flag_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/turf/T = get_turf(src)
 	var/obj/item/stack/flag/newflag = new src.type(T)
@@ -339,7 +339,7 @@ CAPABILITIES(/obj/item/stack/lightpole)
 	blazer_type = /obj/structure/trailblazer/yellow
 
 /// Requirement: TRUE, or why the light can't be planted where the user stands.
-/obj/item/stack/lightpole/proc/can_plant(mob/user, atom/target, obj/item/held)
+/obj/item/stack/lightpole/proc/can_plant(mob/user, atom/target, obj/item/held) as text
 	var/turf/T = get_turf(user)
 	if(!T || (!istype(T,/turf/simulated/mineral) && !istype(T,/turf/simulated/floor/outdoors) && !istype(T,/turf/simulated/floor/snow) && !istype(T,/turf/snow)))
 		return "the light won't stand up in this terrain"
@@ -349,10 +349,10 @@ CAPABILITIES(/obj/item/stack/lightpole)
 
 /// Old attack_self: plant a trail light.
 /// Requirement: can_plant returns null to allow, or a refusal reason.
-/obj/item/stack/lightpole/proc/can_plant_holds(datum/act/op/A)
+/obj/item/stack/lightpole/proc/can_plant_holds(datum/act/op/A) as text
 	return can_plant(A.actor, src, A.held)
 
-/obj/item/stack/lightpole/proc/plant_done(datum/act/op/A)
+/obj/item/stack/lightpole/proc/plant_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/turf/T = get_turf(user)
 	if(locate_within(T, /obj/structure/trailblazer))
@@ -383,11 +383,11 @@ CAPABILITIES(/obj/structure/trailblazer)
 	climb()
 	op("hand", hand(), ungated(), label("Use"), wait(8 SECONDS), then(PROC_REF(knock_down_done)))
 
-/obj/structure/trailblazer/proc/set_beacon_glow()
+/obj/structure/trailblazer/proc/set_beacon_glow() as null
 	set_icon_state("redtrail_light_on")
 	set_glow(src, GLOW(2, 2, "#FF0000"))
 
-/obj/structure/trailblazer/proc/knock_down_done(datum/act/op/A)
+/obj/structure/trailblazer/proc/knock_down_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, others = "%U% knocks down %T%.")
 	replace_with(src, stack_type, 1)

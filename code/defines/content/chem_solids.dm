@@ -29,7 +29,7 @@
 #define CHEM_SOLVENT_SPEND 3
 
 /// reagent id => the class of solid it makes. A reagent not named (tungsten, gold, glass, plastics) does not dissolve in anything a beaker holds.
-GLOBAL_LIST_INIT(chem_solid_classes, list(
+GLOBAL_LIST_INIT(chem_solid_classes, list( //: list(text = text)
 	REAGENT_ID_IRON = CHEM_SOLID_METAL,
 	REAGENT_ID_COPPER = CHEM_SOLID_METAL,
 	REAGENT_ID_ALUMINIUM = CHEM_SOLID_METAL,
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(chem_solid_classes, list(
 	REAGENT_ID_NICOTINE = CHEM_SOLID_ORGANIC))
 
 /// class => list(solvent reagent ids, seconds to dissolve at room temperature, units of solvent spent per unit dissolved).
-GLOBAL_LIST_INIT(chem_solid_solvents, list(
+GLOBAL_LIST_INIT(chem_solid_solvents, list( //: list(text = list(list(text)|num))
 	CHEM_SOLID_METAL = list(list(REAGENT_ID_SACID, REAGENT_ID_HYDROCHLORIC, REAGENT_ID_NITRICACID, REAGENT_ID_PACID), 90, 0.25),
 	CHEM_SOLID_SOLUBLE = list(list(REAGENT_ID_WATER), 45, 0),
 	CHEM_SOLID_ORGANIC = list(list(REAGENT_ID_ETHANOL), 60, 0)))

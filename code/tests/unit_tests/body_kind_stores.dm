@@ -1,20 +1,20 @@
 // A character keeps one saved look per kind of body (organic, robot, pAI): switching kind and back loses nothing.
 
 /// Writes values straight into the character, as editing the body in character setup does. Returns what it refused, or null.
-/proc/body_kind_set_look(datum/preferences/P, list/look)
+/proc/body_kind_set_look(datum/preferences/P, list/look /*: list(path = text) */) as text
 	for(var/pref_type in look)
 		if(!P.write_preference_by_type(pref_type, look[pref_type], WRITE_PREF_MANUAL))
 			return "[pref_type] refused [json_encode(look[pref_type])]"
 	return null
 
 /// The first body marking, set on the whole body in a colour.
-/proc/body_kind_marking(datum/preferences/P, color)
+/proc/body_kind_marking(datum/preferences/P, color as text) as /list
 	var/marking = GLOB.body_marking_styles_list[1]
 	var/list/markings = list()
 	markings[marking] = P.mass_edit_marking_list(marking, color = color)
 	return markings
 
-/proc/body_kind_organic_look(datum/preferences/P)
+/proc/body_kind_organic_look(datum/preferences/P) as /list
 	var/list/hair = P.get_valid_hairstyles()
 	return list(
 		/datum/preference/text/human/h_style = hair[1],
@@ -25,7 +25,7 @@
 		/datum/preference/body_markings = body_kind_marking(P, "#aa0000"),
 	)
 
-/proc/body_kind_robot_look(datum/preferences/P)
+/proc/body_kind_robot_look(datum/preferences/P) as /list
 	var/list/hair = P.get_valid_hairstyles()
 	return list(
 		/datum/preference/text/human/h_style = hair[2],
@@ -36,7 +36,7 @@
 		/datum/preference/body_markings = body_kind_marking(P, "#00aa00"),
 	)
 
-/proc/body_kind_matches(datum/preferences/P, list/look)
+/proc/body_kind_matches(datum/preferences/P, list/look) as text
 	for(var/pref_type in look)
 		var/datum/preference/pref = GLOB.preference_entries[pref_type]
 		var/have = pref.pref_serialize(P.read_preference_raw(pref_type))

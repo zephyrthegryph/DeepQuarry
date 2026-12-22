@@ -12,9 +12,9 @@
 	ui_header = "ntnrc_idle.gif"
 	available_on_ntnet = 1
 	/// Used to generate the toolbar icon
-	var/last_message
-	var/username
-	var/active_channel
+	var/last_message //: text|null
+	var/username as text|null
+	var/active_channel //: num|text|null
 	/// Administrator mode (invisible to other users + bypasses passwords)
 	var/netadmin_mode = FALSE as num
 	usage_flags = PROGRAM_ALL
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	op("PRG_deletechannel", ui_act("PRG_deletechannel"), then(PROC_REF(ui_act_prg_deletechannel)))
 	op("PRG_setpassword", ui_act("PRG_setpassword", arg("new_password", schema_text(4096))), then(PROC_REF(ui_act_prg_setpassword)))
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_speak(datum/act/op/A, message_arg)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_speak(datum/act/op/A, message_arg as text) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	if(!channel || isnull(active_channel))
 		return
@@ -51,7 +51,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	channel.add_message(message, username)
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_joinchannel(datum/act/op/A, id)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_joinchannel(datum/act/op/A, id as num) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	var/new_target = id
 	if(isnull(new_target) || new_target == active_channel)
@@ -67,14 +67,14 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 		channel.add_client(src)
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_leavechannel(datum/act/op/A)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_leavechannel(datum/act/op/A) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	if(channel)
 		channel.remove_client(src)
 		set_active_channel(null)
 		return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_newchannel(datum/act/op/A, new_channel_name)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_newchannel(datum/act/op/A, new_channel_name as text) as num
 	var/channel_title = reject_bad_text(new_channel_name)
 	if(!channel_title)
 		return
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	set_active_channel(C.id)
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_toggleadmin(datum/act/op/A)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_toggleadmin(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	if(netadmin_mode)
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 		set_netadmin_mode(TRUE)
 		return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_changename(datum/act/op/A, new_name)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_changename(datum/act/op/A, new_name as text) as num
 	var/newname = sanitize(new_name)
 	if(!newname)
 		return
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	set_username(newname)
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_savelog(datum/act/op/A, log_name)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_savelog(datum/act/op/A, log_name as text) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	if(!channel)
 		return
@@ -134,7 +134,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 			computer().visible_message(span_warning("\The [computer()] shows an \"I/O Error - Hard drive may be full. Please free some space and try again. Required space: [logfile.size]GQ\" warning."))
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_renamechannel(datum/act/op/A, new_name)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_renamechannel(datum/act/op/A, new_name as text) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	var/authed = FALSE
 	if(channel && ((channel.channel_operator() == src) || netadmin_mode))
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	channel.set_title(text_or_null(newname))
 	return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_deletechannel(datum/act/op/A)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_deletechannel(datum/act/op/A) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	var/authed = FALSE
 	if(channel && ((channel.channel_operator() == src) || netadmin_mode))
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 		set_active_channel(null)
 		return TRUE
 
-/datum/computer_file/program/chatclient/proc/ui_act_prg_setpassword(datum/act/op/A, new_password_arg)
+/datum/computer_file/program/chatclient/proc/ui_act_prg_setpassword(datum/act/op/A, new_password_arg as text) as num
 	var/datum/ntnet_conversation/channel = GLOB.ntnet_global.get_chat_channel_by_id(active_channel)
 	var/authed = FALSE
 	if(channel && ((channel.channel_operator() == src) || netadmin_mode))
@@ -189,14 +189,14 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	else
 		set_ui_header("ntnrc_idle.gif")
 
-/datum/computer_file/program/chatclient/kill_program(forced = FALSE)
+/datum/computer_file/program/chatclient/kill_program(forced = FALSE as num)
 	for(var/datum/ntnet_conversation/channel as anything in GLOB.ntnet_global.chat_channels)
 		channel.remove_client(src)
 	..()
 
 /datum/computer_file/program/chatclient/ui_static_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["can_admin"] = !!can_run(user, FALSE, ACCESS_NETWORK)
 	return data
 
@@ -214,7 +214,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 	if(!GLOB.ntnet_global) // chat_channels is lazy; no channels still shows the client
 		return data
 
-	var/list/all_channels = list()
+	var/list/all_channels /*: list(list(text = num|text)) */ = list()
 	for(var/datum/ntnet_conversation/conv as anything in GLOB.ntnet_global.chat_channels)
 		if(conv && conv.title)
 			all_channels.Add(list(list(
@@ -231,7 +231,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 			authed = TRUE
 		if(netadmin_mode)
 			authed = TRUE
-		var/list/clients = list()
+		var/list/clients /*: list(list(text = text)) */ = list()
 		for(var/C in channel.clients)
 			if(C == src)
 				authed = TRUE
@@ -243,7 +243,7 @@ CAPABILITIES(/datum/computer_file/program/chatclient)
 		//no fishing for ui data allowed
 		if(authed)
 			data["clients"] = clients
-			var/list/messages = list()
+			var/list/messages /*: list(list(text = text)) */ = list()
 			for(var/M in channel.messages)
 				messages.Add(list(list(
 					"msg" = M

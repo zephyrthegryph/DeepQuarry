@@ -13,11 +13,11 @@
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
 // Same as if you boop it wrong. It touches you, you die
-/datum/reagent/supermatter/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/supermatter/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	M.ash()
 
-/datum/reagent/supermatter/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/supermatter/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	M.ash()
 
-/datum/reagent/supermatter/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/supermatter/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.ash()

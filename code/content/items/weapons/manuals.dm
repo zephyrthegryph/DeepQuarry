@@ -2,7 +2,7 @@
 /obj/item/book/manual/var/wiki_frame_page as text|null
 
 /// The framed wiki page (derives(), at init).
-/obj/item/book/manual/proc/wiki_frame()
+/obj/item/book/manual/proc/wiki_frame() as text
 	return {"
 
 		<html><head>

@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/extinguisher_cabinet)
 
 
 /// Anything held: an extinguisher goes into an open empty cabinet; anything else opens or shuts it.
-/obj/structure/extinguisher_cabinet/proc/interaction_item(datum/act/op/A)
+/obj/structure/extinguisher_cabinet/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/extinguisher))
@@ -47,17 +47,17 @@ CAPABILITIES(/obj/structure/extinguisher_cabinet)
 	return OP_OK
 
 /// The wrench on a full cabinet: it opens or shuts.
-/obj/structure/extinguisher_cabinet/proc/toggled(datum/act/op/A)
+/obj/structure/extinguisher_cabinet/proc/toggled(datum/act/op/A) as num
 	set_opened(!opened)
 	return OP_OK
 
 /// The wrench's wait ran out on an empty cabinet: it comes off the wall as its frame.
-/obj/structure/extinguisher_cabinet/proc/unwrenched(datum/act/op/A)
+/obj/structure/extinguisher_cabinet/proc/unwrenched(datum/act/op/A) as num
 	replace_with(src, /obj/item/frame/extinguisher_cabinet)
 	return OP_OK
 
 /// A hand takes the extinguisher out, or opens or shuts the cabinet.
-/obj/structure/extinguisher_cabinet/proc/interaction_hand(datum/act/op/A)
+/obj/structure/extinguisher_cabinet/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/structure/extinguisher_cabinet)
 	return OP_OK
 
 /// Telekinesis pulls the extinguisher out at range, or opens or shuts the cabinet.
-/obj/structure/extinguisher_cabinet/proc/interaction_tk(datum/act/op/A)
+/obj/structure/extinguisher_cabinet/proc/interaction_tk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(has_extinguisher)
 		has_extinguisher.forceMove(loc)
@@ -89,10 +89,10 @@ CAPABILITIES(/obj/structure/extinguisher_cabinet)
 	return OP_OK
 
 /// owns(on_lost =): the extinguisher left the cabinet (taken, or destroyed in it): the cabinet stands open.
-/obj/structure/extinguisher_cabinet/proc/extinguisher_lost(obj/item/extinguisher/E)
+/obj/structure/extinguisher_cabinet/proc/extinguisher_lost(obj/item/extinguisher/E) as null
 	set_opened(TRUE)
 
-/obj/structure/extinguisher_cabinet/proc/appearance_suffix()
+/obj/structure/extinguisher_cabinet/proc/appearance_suffix() as text
 	if(!has_extinguisher)
 		return "empty"
 	if(istype(has_extinguisher, /obj/item/extinguisher/mini))

@@ -1,20 +1,24 @@
-/datum/preference/toggle/play_admin_midis
+// Legacy booleans are already the endpoints of the new gain range.
+/datum/preference/numeric/volume/music_gain
+	abstract_type = /datum/preference/numeric/volume/music_gain
 	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
+	savefile_identifier = PREFERENCE_PLAYER
+	maximum = 1
+	step = 0.01
+
+/datum/preference/numeric/volume/music_gain/admin
 	savefile_key = "SOUND_MIDI"
-	default_value = TRUE
-	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/play_lobby_music
-	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
+/datum/preference/numeric/volume/music_gain/lobby
 	savefile_key = "SOUND_LOBBY"
-	default_value = TRUE
-	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/toggle/play_lobby_music/apply_to_client(client/client, value)
-	if(value)
-		client?.playtitlemusic()
+/datum/preference/numeric/volume/music_gain/lobby/apply_to_client_updated(client/client, value as num)
+	if(!istype(client?.mob, /mob/new_player) || !client.media)
+		return
+	if(value && !client.media.url)
+		client.playtitlemusic()
 	else
-		client?.media?.stop_music()
+		client.media.send_update()
 
 /datum/preference/toggle/play_mentorhelp_ping
 	category = PREFERENCE_CATEGORY_GAME_PREFERENCES
@@ -35,7 +39,7 @@
 	savefile_key = "volume_channels"
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/volume_channels/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/volume_channels/pref_deserialize(input /*: list(text = num) */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
 
@@ -52,29 +56,29 @@
 
 	return input
 
-/datum/preference/volume_channels/is_valid(value)
+/datum/preference/volume_channels/is_valid(value /*: list(text = num) */)
 	return islist(value)
 
 /datum/preference/volume_channels/create_default_value()
 	return list()
 
-/mob/proc/get_preference_volume_channel(volume_channel)
+/mob/proc/get_preference_volume_channel(volume_channel as text) as num
 	if(!client)
 		return 0
 	return client.get_preference_volume_channel(volume_channel)
 
-/client/proc/get_preference_volume_channel(volume_channel)
+/client/proc/get_preference_volume_channel(volume_channel as text) as num
 	if(!volume_channel || !prefs)
 		return 1
 
-	var/list/volume_channels = prefs.read_preference(/datum/preference/volume_channels)
+	var/list/volume_channels /*: list(text = num) */ = prefs.read_preference(/datum/preference/volume_channels)
 	return volume_channels["[volume_channel]"]
 
 /// The product of the volume channel's setting and the master volume, from one read of the preference (each read copies the channels list; a sound was reading it twice a hearer).
-/client/proc/get_sound_volume_factor(volume_channel)
+/client/proc/get_sound_volume_factor(volume_channel as text) as num
 	if(!prefs)
 		return 1
-	var/list/volume_channels = prefs.read_preference(/datum/preference/volume_channels)
+	var/list/volume_channels /*: list(text = num) */ = prefs.read_preference(/datum/preference/volume_channels)
 	var/factor = volume_channels["[VOLUME_CHANNEL_MASTER]"]
 	if(volume_channel)
 		factor *= volume_channels["[volume_channel]"]
@@ -94,22 +98,22 @@ CAPABILITIES(/datum/volume_panel)
 	if(!user.client || !user.client.prefs)
 		return list()
 
-	var/list/data = list()
+	var/list/data /*: list(text = list(text = num)) */ = list()
 	data["volume_channels"] = user.client.prefs.read_preference(/datum/preference/volume_channels)
 	return data
 
-/datum/volume_panel/proc/ui_gate(datum/act/op/A)
+/datum/volume_panel/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user?.client?.prefs)
 		return FALSE
 	return TRUE
 
-/datum/volume_panel/proc/ui_act_adjust_volume(datum/act/op/A, channel_arg, vol)
+/datum/volume_panel/proc/ui_act_adjust_volume(datum/act/op/A, channel_arg as text, vol as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/preferences/P = user.client.prefs
-	var/list/volume_channels = P.read_preference(/datum/preference/volume_channels)
+	var/list/volume_channels /*: list(text = num) */ = P.read_preference(/datum/preference/volume_channels)
 	var/channel = channel_arg
 	if(channel in volume_channels)
 		volume_channels["[channel]"] = clamp(vol, 0, 2)
@@ -117,7 +121,7 @@ CAPABILITIES(/datum/volume_panel)
 		return TRUE
 
 /// Opens the volume mixer (the Game Preferences window's Volume Mixer button).
-/client/proc/open_volume_panel()
+/client/proc/open_volume_panel() as null
 	if(!volume_panel)
 		rel_set(src, nameof(volume_panel), new /datum/volume_panel(src))
 
@@ -133,7 +137,7 @@ CAPABILITIES(/datum/volume_panel)
 	maximum = 100
 	step = 1
 
-/datum/preference/numeric/living/jukebox_volume/apply_to_client_updated(client/client, value)
+/datum/preference/numeric/living/jukebox_volume/apply_to_client_updated(client/client, value as num)
 	client?.media?.update_volume(value / 100)
 
 /datum/preference/numeric/volume

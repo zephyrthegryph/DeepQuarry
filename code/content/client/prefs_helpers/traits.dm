@@ -6,7 +6,7 @@
 // traits_cheating/starting_trait_points/max_traits, dirty_synth, gross_meatbag
 // all migrated to /datum/preference subtypes. Legacy declarations deleted.
 
-/datum/preferences/proc/get_custom_bases_for_species(new_species)
+/datum/preferences/proc/get_custom_bases_for_species(new_species) as /list /*returns: list(text)*/
 	if (!new_species)
 		new_species = read_preference(/datum/preference/choiced/species)
 	var/list/choices
@@ -26,7 +26,7 @@
 // /datum/category_item/player_setup_item/general/traits and helpers (the Bay
 // trait picker UI) were deleted. /datum/preference_editor/trait_picker owns the new UI.
 
-/proc/check_trait_conflict(datum/trait/our_trait, datum/trait/other_trait)
+/proc/check_trait_conflict(datum/trait/our_trait, datum/trait/other_trait) as num
 	if(our_trait.type in other_trait.excludes)
 		return TRUE
 

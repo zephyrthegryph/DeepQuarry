@@ -6,10 +6,10 @@
 /datum/sql_ask_probe
 	var/list/log
 
-/datum/sql_ask_probe/proc/start(tag)
+/datum/sql_ask_probe/proc/start(tag as text) as num
 	return sql_ask(src, "SELECT :x", list("x" = 1), PROC_REF(answered), tag)
 
-/datum/sql_ask_probe/proc/answered(list/result, error, tag)
+/datum/sql_ask_probe/proc/answered(list/result, error as text, tag) as null
 	LAZYADD(log, "[tag]:[isnull(result) ? "null" : "result"]:[error ? "error" : "ok"]")
 
 /datum/unit_test/io_transport/sql_ask_without_connection_answers_with_error
@@ -55,16 +55,16 @@
 	var/login_pending = TRUE
 	var/list/log
 
-/datum/login_probe_client/proc/login_admit()
+/datum/login_probe_client/proc/login_admit() as null
 	login_pending = FALSE
 	LAZYADD(log, "admitted")
 
-/datum/login_probe_client/proc/login_probe_answer(list/result, error, tag, number)
+/datum/login_probe_client/proc/login_probe_answer(list/result, error as text, tag, number) as null
 	LAZYADD(log, "[tag]:[number]:[length(result?["rows"])]:[error || "ok"]")
 
 #define LOGIN_PROBE_CKEY "loginprobe"
 
-/proc/login_probe_forget()
+/proc/login_probe_forget() as null
 	GLOB.directory -= LOGIN_PROBE_CKEY
 
 /datum/unit_test/login_answer_reaches_its_client_only

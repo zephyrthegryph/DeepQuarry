@@ -18,7 +18,7 @@
 /obj/machinery/door/airlock/lift/allowed(mob/M)
 	return FALSE //only the lift machinery is allowed to operate this door
 
-/obj/machinery/door/airlock/lift/close(forced=0)
+/obj/machinery/door/airlock/lift/close(forced=0 as num)
 	if(!safe)
 		return ..()
 	for(var/turf/turf in locs)
@@ -54,10 +54,10 @@ CAPABILITIES(/obj/machinery/door/airlock/lift)
 	ref_one(nameof(floor))
 
 /// Never: the lift machinery alone works the door.
-/obj/machinery/door/airlock/lift/proc/emag_welcome(datum/act/A)
+/obj/machinery/door/airlock/lift/proc/emag_welcome(datum/act/A) /*returns: path*/
 	return (FALSE) ? null : MSG(lift_door/internal)
 
-/obj/machinery/door/airlock/lift/proc/nothing_done(datum/act/op/A)
+/obj/machinery/door/airlock/lift/proc/nothing_done(datum/act/op/A) as num
 	return OP_OK
 
 /// the lift this refers to (a relation view: it reads null once the target is deleted).

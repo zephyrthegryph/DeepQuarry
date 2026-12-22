@@ -13,7 +13,7 @@
 	effect = rand(EFFECT_AURA, EFFECT_PULSE)
 	trigger = pick(TRIGGER_WATER, TRIGGER_ACID, TRIGGER_VOLATILE, TRIGGER_TOXIN, TRIGGER_FORCE, TRIGGER_ENERGY, TRIGGER_HEAT, TRIGGER_COLD) //No trigger touch.
 
-/datum/artifact_effect/resurrect/proc/steal_life(mob/living/target = null)
+/datum/artifact_effect/resurrect/proc/steal_life(mob/living/target = null) as num
 	var/atom/holder = get_master_holder()
 	if(istype(holder, /obj/item/anobattery))
 		holder = holder.loc
@@ -36,7 +36,7 @@
 
 	return 0
 
-/datum/artifact_effect/resurrect/proc/give_life(mob/living/target = null)
+/datum/artifact_effect/resurrect/proc/give_life(mob/living/target = null) as null
 	var/atom/holder = get_master_holder()
 
 	/// ALRIGHT, LET ME EXPLAIN THIS ABOMINATION.
@@ -68,7 +68,7 @@
 			attempt_revive(target)
 			stored_life = 0
 
-/datum/artifact_effect/resurrect/proc/attempt_revive(mob/living/L = null)
+/datum/artifact_effect/resurrect/proc/attempt_revive(mob/living/L = null) as null
 	var/atom/holder = get_master_holder()
 	if(isanimal(L))
 		var/mob/living/simple_mob/SM = L
@@ -93,7 +93,7 @@
 		after(H, 10 SECONDS, GLOBAL_PROC_REF(artifact_revive_wakes), with = list(H, holder), keeps_dead = TRUE)
 
 /// Ten seconds after an artifact restarts a body: it wakes if its owner came back to it.
-/proc/artifact_revive_wakes(mob/living/carbon/human/H, atom/holder)
+/proc/artifact_revive_wakes(mob/living/carbon/human/H, atom/holder) as null
 	if(!H)
 		return
 	if(H.client && H.return_from_death("artifact resurrection", holder, REVIVE_IGNORE_WINDOW) == TRUE)
@@ -107,10 +107,10 @@
 		holder = holder.loc
 	if(isliving(holder.loc)) //We are being held by someone.
 		holder = holder.loc
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		stored_life += 4 * steal_life(L)
 
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L.stat == DEAD)
 			give_life(L)
 			break
@@ -121,10 +121,10 @@
 		holder = holder.loc
 	if(isliving(holder.loc)) //We are being held by someone.
 		holder = holder.loc
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		stored_life += steal_life(L)
 
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L.stat == DEAD)
 			give_life(L)
 			break
@@ -135,10 +135,10 @@
 		holder = holder.loc
 	if(isliving(holder.loc)) //We are being held by someone.
 		holder = holder.loc
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		stored_life += 2 * steal_life(L)
 
-	for(var/mob/living/L in oview(effectrange, get_turf(holder)))
+	for(var/mob/living/L in exterior_oview(effectrange, get_turf(holder)))
 		if(L.stat == DEAD)
 			give_life(L)
 			break

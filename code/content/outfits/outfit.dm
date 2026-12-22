@@ -1,8 +1,8 @@
-GLOBAL_LIST_EMPTY(outfits_decls)
-GLOBAL_LIST_EMPTY(outfits_decls_by_type)
+GLOBAL_LIST_EMPTY(outfits_decls) //: list(/datum/decl/hierarchy/outfit)
+GLOBAL_LIST_EMPTY(outfits_decls_by_type) //: list(path = /datum/decl/hierarchy/outfit)
 GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewuires the above lists
 
-/proc/outfit_by_type(outfit_type)
+/proc/outfit_by_type(outfit_type /*: path */) as /datum/decl/hierarchy/outfit
 	return GLOB.outfits_decls_by_type[outfit_type]
 
 /datum/decl/hierarchy/outfit
@@ -10,24 +10,24 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 
 	var/uniform = null //: path|text|null
 	var/suit = null //: path|text|null
-	var/back = null
+	var/back = null //: path|null
 	var/belt = null //: path|null
 	var/gloves = null //: path|null
 	var/shoes = null //: path|text|null
 	var/head = null //: path|text|null
 	var/mask = null //: path|null
-	var/l_ear = null
-	var/r_ear = null
+	var/l_ear = null //: path|null
+	var/r_ear = null //: path|null
 	var/glasses = null //: path|null
-	var/id = null
+	var/id = null //: num|text|null
 	var/l_pocket = null //: path|text|null
 	var/r_pocket = null //: path|null
 	var/suit_store = null //: path|null
 	var/r_hand = null //: path|null
 	var/l_hand = null //: path|text|null
 	// In the list(path=count,otherpath=count) format
-	var/list/uniform_accessories // webbing, armbands etc - fits in SLOT_ID_TIE
-	var/list/backpack_contents
+	var/list/uniform_accessories /* webbing, armbands etc - fits in SLOT_ID_TIE */ //: list(path|text = num)
+	var/list/backpack_contents //: list(path = num)
 
 	var/id_type //: path|null
 	var/id_desc as text|null
@@ -61,7 +61,7 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 	GLOB.outfits_decls_by_type[type] = src // ALLOW(registry): a type -> instance index of registered decl singletons (/datum/decl is a registry type: shared, immortal)
 	dd_insertObjectList(GLOB.outfits_decls, src)
 
-/datum/decl/hierarchy/outfit/proc/pre_equip(mob/living/carbon/human/H)
+/datum/decl/hierarchy/outfit/proc/pre_equip(mob/living/carbon/human/H) as null
 	switch(H.bio.headset)
 		if(1) l_ear = headset
 		if(2) l_ear = headset_alt
@@ -76,7 +76,7 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 			if(7) back = satchel_three
 			else back = null
 
-/datum/decl/hierarchy/outfit/proc/post_equip(mob/living/carbon/human/H)
+/datum/decl/hierarchy/outfit/proc/post_equip(mob/living/carbon/human/H) as null
 	if(flags & OUTFIT_HAS_JETPACK)
 		var/obj/item/tank/jetpack/J = locate_within(H, /obj/item/tank/jetpack)
 		if(!J)
@@ -84,11 +84,13 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 		J.jetpack_toggle_effect(H)
 		J.toggle_valve()
 
-/datum/decl/hierarchy/outfit/proc/equip(mob/living/carbon/human/H, rank, assignment)
+/datum/decl/hierarchy/outfit/proc/equip(mob/living/carbon/human/H, rank as text, assignment as text) as num
 	var/started = TICK_USAGE_REAL
 	equip_base(H)
-	var/base_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
-	started = TICK_USAGE_REAL
+	return finish_equip(H, rank, assignment, TICK_DELTA_TO_MS(TICK_USAGE_REAL - started))
+
+/datum/decl/hierarchy/outfit/proc/finish_equip(mob/living/carbon/human/H, rank as text, assignment as text, base_ms as num) as num
+	var/started = TICK_USAGE_REAL
 
 	rank = rank || id_pda_assignment
 	assignment = id_pda_assignment || assignment || rank
@@ -115,67 +117,81 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 
 /// One thing this outfit hands out: `ref` is a type or a VARIANT() reference (a collapsed family's old path), so it is made with variant_new(), never `new`.
 /// A ref that makes nothing is skipped and logged, so one stale entry does not abort the rest of the join (a joiner once spawned with nothing).
-/datum/decl/hierarchy/outfit/proc/make_item(ref, mob/living/carbon/human/H, source)
+/datum/decl/hierarchy/outfit/proc/make_item(ref /*: path|text */, mob/living/carbon/human/H, source as text) as /atom/movable
 	var/atom/movable/made = variant_new(ref, H)
 	if(!made)
 		WARNING("outfit [type] ([name]) [source] names [ref ? "[ref]" : "null"], which makes nothing; skipped so the rest of the outfit still goes on")
 	return made
 
 /// Wears what this outfit puts in `slot`, if `ref` makes something.
-/datum/decl/hierarchy/outfit/proc/wear_item(ref, mob/living/carbon/human/H, slot, source)
+/datum/decl/hierarchy/outfit/proc/wear_item(ref /*: path|text */, mob/living/carbon/human/H, slot as text, source as text, mob/new_player/lobby = null) as null
 	var/started = TICK_USAGE_REAL
 	var/obj/item/made = make_item(ref, H, source)
 	var/made_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	if(made)
 		var/wear_started = TICK_USAGE_REAL
-		H.equip_to_slot_or_del(made, slot)
+		H.equip_to_slot_or_del(made, slot, lobby = lobby)
 		var/wear_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - wear_started)
 		if(H.client && made_ms + wear_ms >= 2)
 			log_world("JOIN_TIMING_ITEM: [source] ([ref]): make [round(made_ms, 0.1)] ms, wear [round(wear_ms, 0.1)] ms")
 
-/datum/decl/hierarchy/outfit/proc/wear_many(list/refs, mob/living/carbon/human/H, slot, source)
+/datum/decl/hierarchy/outfit/proc/wear_many(list/refs /*: list(path = num) */, mob/living/carbon/human/H, slot as text, source as text) as null
 	for(var/ref in refs)
 		var/number = LAZYACCESS(refs, ref)
 		for(var/i=0,i<number,i++)
 			wear_item(ref, H, slot, source)
 
-/datum/decl/hierarchy/outfit/proc/equip_base(mob/living/carbon/human/H)
+/datum/decl/hierarchy/outfit/proc/equip_base(mob/living/carbon/human/H) as null
+	var/list/rows /*: list(list(num|text)|list(path|text)) */ = base_wear_plan(H)
+	for(var/i in 1 to length(rows))
+		wear_next(H, rows, i)
+	equip_base_tail(H)
+
+/// Outfit declarations are shared. Freeze preference-dependent choices before another join can change them.
+/datum/decl/hierarchy/outfit/proc/base_wear_plan(mob/living/carbon/human/H) as /list /*returns: list(list(num|text)|list(path|text))*/
+	. = list()
 	pre_equip(H)
 
 	//Start with uniform,suit,backpack for additional slots
 	if(uniform)
-		wear_item(uniform, H, SLOT_ID_UNIFORM, "uniform")
+		. += list(list(uniform, SLOT_ID_UNIFORM, "uniform"))
 	if(suit)
 		// no_jacket pref deleted; always equip the default suit. Players who don't
 		// want it pick an alternate uniform via the regular loadout system.
-		wear_item(suit, H, SLOT_ID_SUIT, "suit")
+		. += list(list(suit, SLOT_ID_SUIT, "suit"))
 	if(back)
-		wear_item(back, H, SLOT_ID_BACK, "back")
+		. += list(list(back, SLOT_ID_BACK, "back"))
 	if(belt)
-		wear_item(belt, H, SLOT_ID_BELT, "belt")
+		. += list(list(belt, SLOT_ID_BELT, "belt"))
 	if(gloves)
-		wear_item(gloves, H, SLOT_ID_GLOVES, "gloves")
+		. += list(list(gloves, SLOT_ID_GLOVES, "gloves"))
 	if(shoes)
-		wear_item(shoes, H, SLOT_ID_SHOES, "shoes")
+		. += list(list(shoes, SLOT_ID_SHOES, "shoes"))
 	if(mask)
-		wear_item(mask, H, SLOT_ID_MASK, "mask")
+		. += list(list(mask, SLOT_ID_MASK, "mask"))
 	if(head)
-		wear_item(head, H, SLOT_ID_HEAD, "head")
+		. += list(list(head, SLOT_ID_HEAD, "head"))
 	if(l_ear)
-		wear_item(l_ear, H, SLOT_ID_EAR_L, "l_ear")
+		. += list(list(l_ear, SLOT_ID_EAR_L, "l_ear"))
 	if(r_ear)
-		wear_item(r_ear, H, SLOT_ID_EAR_R, "r_ear")
+		. += list(list(r_ear, SLOT_ID_EAR_R, "r_ear"))
 	if(glasses)
-		wear_item(glasses, H, SLOT_ID_EYES, "glasses")
+		. += list(list(glasses, SLOT_ID_EYES, "glasses"))
 	if(id)
-		wear_item(id, H, SLOT_ID_ID, "id")
+		. += list(list(id, SLOT_ID_ID, "id"))
 	if(l_pocket)
-		wear_item(l_pocket, H, SLOT_ID_POCKET_L, "l_pocket")
+		. += list(list(l_pocket, SLOT_ID_POCKET_L, "l_pocket"))
 	if(r_pocket)
-		wear_item(r_pocket, H, SLOT_ID_POCKET_R, "r_pocket")
+		. += list(list(r_pocket, SLOT_ID_POCKET_R, "r_pocket"))
 	if(suit_store)
-		wear_item(suit_store, H, SLOT_ID_SUIT_STORAGE, "suit_store")
+		. += list(list(suit_store, SLOT_ID_SUIT_STORAGE, "suit_store"))
 
+/// Only the lobby-owned body may be worn incrementally. Hands, survival gear and credentials wait for commit.
+/datum/decl/hierarchy/outfit/proc/wear_next(mob/living/carbon/human/H, list/rows, index as num, mob/new_player/lobby = null) as null
+	var/list/row = rows[index]
+	wear_item(row[1], H, row[2], row[3], lobby)
+
+/datum/decl/hierarchy/outfit/proc/equip_base_tail(mob/living/carbon/human/H) as null
 	if(l_hand)
 		var/obj/item/held_l = make_item(l_hand, H, "l_hand")
 		if(held_l)
@@ -195,10 +211,10 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 /// a card receives.  The base implementation does nothing; job outfits and
 /// special-role outfits provide their own overrides.
 /// rank is the job title string passed into equip_id(), or null for free-form IDs.
-/datum/decl/hierarchy/outfit/proc/assign_access(obj/item/card/id/C, rank)
+/datum/decl/hierarchy/outfit/proc/assign_access(obj/item/card/id/C, rank as text) as null
 	return
 
-/datum/decl/hierarchy/outfit/proc/equip_id(mob/living/carbon/human/H, rank, assignment)
+/datum/decl/hierarchy/outfit/proc/equip_id(mob/living/carbon/human/H, rank as text, assignment as text) as /obj/item/card/id
 	if(!id_slot || !id_type)
 		return
 	var/obj/item/card/id/W = make_item(id_type, H, "id_type")
@@ -214,7 +230,7 @@ GLOBAL_DATUM_INIT(outfits_decls_root, /datum/decl/hierarchy/outfit, new) // Rewu
 	if(H.equip_to_slot_or_del(W, id_slot))
 		return W
 
-/datum/decl/hierarchy/outfit/proc/equip_pda(mob/living/carbon/human/H, rank, assignment)
+/datum/decl/hierarchy/outfit/proc/equip_pda(mob/living/carbon/human/H, rank as text, assignment as text) as /obj/item/pda
 	if(!pda_slot || !pda_type)
 		return
 	var/obj/item/pda/pda = make_item(pda_type, H, "pda_type")

@@ -13,7 +13,7 @@
 	eject_dead = FALSE
 
 	var/produce_species = SPECIES_REPLICANT as text	// The default species produced. Will be overridden if randomize_species is true.
-	var/list/possible_species	// Do we make the newly produced body a random species?
+	var/list/possible_species /* Do we make the newly produced body a random species? */ //: list(text)
 	perfect_replica = TRUE //All alien VR sleepers make perfect replicas.
 	spawn_with_clothing = FALSE //alien VR sleepers do not spawn with clothing.
 
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 	without("vr_sleeper_eject")
 	op("eject_impl", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), priority(OP_PRIORITY_DEFAULT - 1), label("Eject"), needs(req_adjacent(), req_capable(), req(PROC_REF(actor_may_act))), then(PROC_REF(interaction_eject_impl)))
 
-/obj/machinery/vr_sleeper/alien/proc/interaction_scan_impl(datum/act/op/A)
+/obj/machinery/vr_sleeper/alien/proc/interaction_scan_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 		I.attack(occupant, user)
 	return TRUE
 
-/obj/machinery/vr_sleeper/alien/proc/interaction_eject_impl(datum/act/op/A)
+/obj/machinery/vr_sleeper/alien/proc/interaction_eject_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_VR_POD)
 	if(broken_now() || (eject_dead && occupant && occupant.stat == DEAD))
@@ -64,12 +64,12 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 		return
 	alien_exit()
 
-/obj/machinery/vr_sleeper/alien/proc/alien_exit_confirmed(datum/act/request/A)
+/obj/machinery/vr_sleeper/alien/proc/alien_exit_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	alien_exit()
 
-/obj/machinery/vr_sleeper/alien/proc/alien_exit()
+/obj/machinery/vr_sleeper/alien/proc/alien_exit() as null
 	var/mob/living/carbon/human/occupant = slot_item(OCCUPANT_SLOT_VR_POD)
 	avatar()?.exit_vr() //We don't poof! We're a actual, living entity that isn't restrained by VR zones!
 	if(!occupant) //This whole thing needs cleaned up later, but this works for now.
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 		return
 	alien_engage(occupant)
 
-/obj/machinery/vr_sleeper/alien/proc/alien_engage_answered(datum/act/request/A)
+/obj/machinery/vr_sleeper/alien/proc/alien_engage_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/occupant = A.request.answerer
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 		return
 	alien_engage(occupant)
 
-/obj/machinery/vr_sleeper/alien/proc/alien_engage(mob/living/carbon/human/occupant)
+/obj/machinery/vr_sleeper/alien/proc/alien_engage(mob/living/carbon/human/occupant) as null
 	to_chat(occupant,span_alien("Your mind blurs as information bombards you."))
 
 	if(!avatar())
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 		open_request_valid(src, /datum/prompt/text, PROC_REF(alien_avatar_renamed), PROC_REF(asked_is_avatar), answerer = avatar(), title = "Name change", question = "Your mind feels foggy. You're certain your name is [occupant.real_name], but it feels like it is [avatar().name]. Would you like to change it to something else?", max_len = MAX_NAME_LEN, timeout = 0)
 		occupant.enter_vr(avatar())
 
-/obj/machinery/vr_sleeper/alien/proc/alien_avatar_renamed(datum/act/request/A)
+/obj/machinery/vr_sleeper/alien/proc/alien_avatar_renamed(datum/act/request/A) as null
 	if(A.answer && A.answer.value)
 		avatar().set_real_name(A.answer.value)
 		avatar().name = A.answer.value
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 /obj/machinery/vr_sleeper/alien/beta_replicant
 	produce_species = SPECIES_REPLICANT_BETA
 
-/obj/machinery/vr_sleeper/alien/proc/actor_may_act(datum/act/op/A)
+/obj/machinery/vr_sleeper/alien/proc/actor_may_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())
@@ -191,5 +191,5 @@ CAPABILITIES(/obj/machinery/vr_sleeper/alien)
 	return null
 
 /// A pod with a list of species makes one of them.
-/obj/machinery/vr_sleeper/alien/proc/roll_produce_species(datum/roller/R)
+/obj/machinery/vr_sleeper/alien/proc/roll_produce_species(datum/roller/R) as text
 	return length(possible_species) ? R.choose(possible_species) : produce_species

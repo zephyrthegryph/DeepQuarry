@@ -18,5 +18,5 @@
 /datum/event/communications_blackout/start()
 	for(var/obj/machinery/telecomms/T in REGISTRY_MEMBERS(REGISTRY_TELECOMMS))
 		T.emp_act(EMP_HEAVY)
-	for(var/obj/machinery/exonet_node/N in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/exonet_node/N in registry_all(REGISTRY_EXONET_NODES))
 		N.emp_act(EMP_HEAVY)

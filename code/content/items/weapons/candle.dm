@@ -9,7 +9,7 @@
 
 
 /// 1 (fresh) to 3 (nearly gone) by remaining wax.
-/obj/item/flame/candle/proc/appearance_wax_stage()
+/obj/item/flame/candle/proc/appearance_wax_stage() as num
 	if(wax > 3600) // Icon update to match 4 hour burn
 		return 1
 	if(wax > 800)
@@ -21,7 +21,7 @@
 	look.state(look_state())
 
 /// The icon state of the candle as it burns.
-/obj/item/flame/candle/proc/look_state()
+/obj/item/flame/candle/proc/look_state() as text
 	return "[icon_type][appearance_wax_stage()][lit ? "_lit" : ""]"
 
 CAPABILITIES(/obj/item/flame/candle)
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/flame/candle)
 
 
 /// The held thing is a flame that burns: a lit lighter, match or candle.
-/obj/item/flame/candle/proc/offers_flame(datum/act/op/A)
+/obj/item/flame/candle/proc/offers_flame(datum/act/op/A) /*returns: path*/
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/flame/lighter) || istype(W, /obj/item/flame/match) || istype(W, /obj/item/flame/candle))
 		var/obj/item/flame/F = W
@@ -41,11 +41,11 @@ CAPABILITIES(/obj/item/flame/candle)
 	return /datum/msg/req_failed
 
 /// A burning flame lights the candle, and the click goes on to the ordinary attack.
-/obj/item/flame/candle/proc/lit_from(datum/act/op/A)
+/obj/item/flame/candle/proc/lit_from(datum/act/op/A) as num
 	light(user = A.actor)
 	return OP_OK
 
-/obj/item/flame/candle/proc/welder_used(datum/act/op/A)
+/obj/item/flame/candle/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/weldingtool/WT = W.get_welder()
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/flame/candle)
 	return OP_OK
 
 
-/obj/item/flame/candle/proc/light(flavor_text, mob/user)
+/obj/item/flame/candle/proc/light(flavor_text as text, mob/user) as null
 	if(!lit)
 		if(isnull(flavor_text))
 			flavor_text = user ? span_notice("\The [user] lights the [src].") : span_notice("\The [src] lights up.")
@@ -73,13 +73,13 @@ CAPABILITIES(/obj/item/flame/candle)
 		T.hotspot_expose(700, 5)
 
 /// Out of wax: the candle is spent.
-/obj/item/flame/candle/proc/burn_out()
+/obj/item/flame/candle/proc/burn_out() as null
 	if(istype(src.loc, /mob))
 		src.dropped(src.loc)
 	replace_with(src, /obj/item/trash/candle)
 
 /// Using a lit candle in the hand snuffs it.
-/obj/item/flame/candle/proc/snuffed(datum/act/op/A)
+/obj/item/flame/candle/proc/snuffed(datum/act/op/A) as num
 	if(lit)
 		set_lit(FALSE)
 		set_glow(src, GLOW(0, null, null))
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/item/flame/candle)
 	set_lit(FALSE)
 	set_glow(src, GLOW(0, null, null))
 
-/obj/item/flame/candle/candelabra/proc/appearance_candelabra_suffix()
+/obj/item/flame/candle/candelabra/proc/appearance_candelabra_suffix() as text
 	if(wax <= 0)
 		return "_melted"
 	return lit ? "_lit" : ""
@@ -134,14 +134,14 @@ CAPABILITIES(/obj/item/flame/candle)
 	wax = 99999
 
 /// Declared setup: light everburn, after its parents initialize.
-/obj/item/flame/candle/everburn/proc/light_everburn()
+/obj/item/flame/candle/everburn/proc/light_everburn() as null
 	light(span_notice("\The [src] mysteriously lights itself!."))
 
 /obj/item/flame/candle/candelabra/everburn
 	wax = 99999
 
 /// Declared setup: light everburn, after its parents initialize.
-/obj/item/flame/candle/candelabra/everburn/proc/light_everburn()
+/obj/item/flame/candle/candelabra/everburn/proc/light_everburn() as null
 	light(span_notice("\The [src] mysteriously lights itself!."))
 
 /obj/item/flame/candle/everburn/flame_step(datum/act/timer/A)

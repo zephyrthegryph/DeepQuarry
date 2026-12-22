@@ -4,7 +4,7 @@
 	organ_tag = O_LIVER
 	parent_organ = BP_GROIN
 
-/obj/item/organ/internal/liver/organ_tick(cycles)
+/obj/item/organ/internal/liver/organ_tick(cycles as num)
 	..()
 	if(!iscarbon(owner)) return
 
@@ -45,7 +45,7 @@
 			owner.injure(INJURY_TOXIN, owner.withdrawal * 0.1 * cycles, flags = INJURE_SILENT)
 
 
-/obj/item/organ/internal/liver/handle_germ_effects(cycles)
+/obj/item/organ/internal/liver/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 

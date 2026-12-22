@@ -9,7 +9,7 @@ pub(crate) fn weight(
     key: &[u8],
     reads: &Vec<ResolverRead>,
 ) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_abi_admission");
+    let mut census = HeapCensus::for_admission();
     census.shared_procedure_inputs(inputs);
     // std exposes usable HashMap capacity, not its private bucket allocation.
     // The bucket upper bound and deliberately loose BTree node allowance are
@@ -21,15 +21,8 @@ pub(crate) fn weight(
         super::resident_weight::answer(&mut census, &read.answer);
     }
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
     Some(
-        usize::try_from(report.unique_known_capacity_bytes)
-            .ok()?
+        census.admission_capacity(true)?
             .saturating_add(indexes)
             // Conservative admission includes shared Arc control overhead;
             // diagnostic census still reports actual exposed payload only.

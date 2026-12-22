@@ -25,6 +25,7 @@
 		"tgui:build": "rspack build",
 		"tgui:setup": "bun run --cwd packages/tgui-setup build:helpers && bun run --cwd packages/tgui-setup build:style",
 		"tgui:benchmark": "bun test packages/tgui/profiling --timeout 30000",
+		"tgui:station": "bun packages/tgui-dev-server/station.ts",
 		"tgui:dev": "bun --smol packages/tgui-dev-server/index.ts",
 		"tgui:test": "bun test",
 		"tgui:tsc": "tsc"

@@ -4,7 +4,7 @@
 #define NOT_FLAG(flag) (!(flag & use_flags))
 #define HAS_FLAG(flag) (flag & use_flags)
 /// Why `user` can't use this (a USE_FAIL_* value), or 0. Pure: it tells the player nothing (a requirement may call it).
-/atom/proc/use_check_failure(mob/user, use_flags = 0)
+/atom/proc/use_check_failure(mob/user, use_flags = 0 as num) as num
 	. = 0
 	if (NOT_FLAG(USE_ALLOW_NONLIVING) && !isliving(user))
 		return USE_FAIL_NONLIVING
@@ -19,7 +19,7 @@
 	if (HAS_FLAG(USE_FORCE_SRC_IN_USER) && !(src in user))
 		return USE_FAIL_NOT_IN_USER
 
-/atom/proc/use_check(mob/user, use_flags = 0, show_messages = FALSE)
+/atom/proc/use_check(mob/user, use_flags = 0 as num, show_messages = FALSE as num) as num
 	. = use_check_failure(user, use_flags)
 	if(!. || !show_messages)
 		return

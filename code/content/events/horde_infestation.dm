@@ -2,17 +2,17 @@
 	announceWhen	= 30
 	endWhen		= 200
 	var/spawncount = 1 as num
-	var/list/vents
+	var/list/vents //: list(/obj/machinery/atmospherics/unary/vent_pump)
 	var/spiders = FALSE as num
 	var/metroids = FALSE as num
-	var/list/alive_metroids
+	var/list/alive_metroids //: list(/mob/living)
 
 CAPABILITIES(/datum/event/horde_infestation)
 	owns_many(nameof(alive_metroids))
 	ref_many(nameof(vents))
 
 /datum/event/horde_infestation/setup()
-	announceWhen = rand(announceWhen, announceWhen + 60)
+	set_announceWhen(rand(announceWhen, announceWhen + 60))
 
 	for(var/obj/machinery/atmospherics/unary/vent_pump/temp_vent in REGISTRY_MEMBERS(REGISTRY_MACHINES)) //Gathering together all possible areas to spawn mobs.
 		// Added a couple areas to the exclusion.
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/event/horde_infestation)
 	if(spiders)
 		return
 	if(metroids)
-		var/list/area_names = list()
+		var/list/area_names /*: list(text) */ = list()
 		for(var/metroids in alive_metroids)
 			var/mob/living/M = metroids
 			if(!M || M.stat == DEAD)

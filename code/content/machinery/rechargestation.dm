@@ -23,10 +23,10 @@
 /obj/machinery/recharge_station/var/obj/item/cell/cell
 
 /// Not BROKEN (an unpowered station still runs off its cell, so operable() is too strict).
-/obj/machinery/recharge_station/proc/unbroken()
+/obj/machinery/recharge_station/proc/unbroken() as num
 	return !broken_now()
 
-/obj/machinery/recharge_station/proc/bind_buffer_cell()
+/obj/machinery/recharge_station/proc/bind_buffer_cell() as null
 	rel_set(src, nameof(cell), default_use_hicell()) // component_parts owns the cell; this is a view onto it
 	refresh_gauge()
 
@@ -37,10 +37,10 @@
 	name = "recharge station"
 	// The slot IS the occupant: read it with SLOT_ITEM(holder, slot_id).
 
-/obj/machinery/recharge_station/proc/has_cell_power()
+/obj/machinery/recharge_station/proc/has_cell_power() as num
 	return cell && cell.percent() > 0
 
-/obj/machinery/recharge_station/proc/work_step(datum/act/timer/A)
+/obj/machinery/recharge_station/proc/work_step(datum/act/timer/A) as num
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_RECHARGE_STATION)
 	if((power_lost()) && !has_cell_power()) // No power and cell is dead.
 		if(icon_update_tick)
@@ -78,7 +78,7 @@
 		refresh_gauge()
 
 //Processes the occupant, drawing from the internal power cell if needed.
-/obj/machinery/recharge_station/proc/process_occupant()
+/obj/machinery/recharge_station/proc/process_occupant() as null
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_RECHARGE_STATION)
 	if(isrobot(occupant))
 		var/mob/living/silicon/robot/R = occupant
@@ -93,7 +93,7 @@
 			R.add_power(ROBOT_CELL_JOULES(charge_used), src)
 
 		//Lastly, attempt to repair the cyborg if enabled
-		var/list/demand = R.treatment_demand(/datum/diagnostic_profile/robot_analyzer)
+		var/list/demand /*: list(text = null|text) */ = R.treatment_demand(/datum/diagnostic_profile/robot_analyzer)
 		if(weld_rate && demand?[TREAT_PLATING_REPAIR] && cell.checked_use(weld_power_use * weld_rate * CELLRATE))
 			R.mend(TREAT_PLATING_REPAIR, weld_rate)
 		if(wire_rate && demand?[TREAT_WIRING_REPAIR] && cell.checked_use(wire_power_use * wire_rate * CELLRATE))
@@ -146,7 +146,7 @@
 	. = ..()
 	. += "The charge meter reads: [round(chargepercentage())]%"
 
-/obj/machinery/recharge_station/proc/chargepercentage()
+/obj/machinery/recharge_station/proc/chargepercentage() as num
 	if(!cell)
 		return 0
 	return cell.percent()
@@ -157,27 +157,27 @@
 	go_out()
 	return
 
-/obj/machinery/recharge_station/proc/is_vacant(datum/act/op/A)
+/obj/machinery/recharge_station/proc/is_vacant(datum/act/op/A) /*returns: path*/
 	if(!slot_item(OCCUPANT_SLOT_RECHARGE_STATION))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/recharge_station/proc/interaction_part_replacement_impl(datum/act/op/A)
+/obj/machinery/recharge_station/proc/interaction_part_replacement_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(default_part_replacement(user, held))
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/recharge_station/proc/grab_holds_living(datum/act/op/A)
-	if(get_dist(src, A.actor) >= 2)
+/obj/machinery/recharge_station/proc/grab_holds_living(datum/act/op/A) /*returns: path*/
+	if(exterior_dist(src, A.actor) >= 2)
 		return /datum/msg/req_failed
 	var/obj/item/grab/G = A.held
 	if(isliving(G?.grab_target()))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/recharge_station/proc/interaction_insert_grab(datum/act/op/A)
+/obj/machinery/recharge_station/proc/interaction_insert_grab(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/grab/G = held
@@ -186,7 +186,7 @@
 	go_in(M)
 	return OP_DECLINE
 
-/obj/machinery/recharge_station/proc/interaction_drag_insert(datum/act/op/A)
+/obj/machinery/recharge_station/proc/interaction_drag_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	var/mob/target = dropping
@@ -195,19 +195,19 @@
 	go_in(target)
 	return OP_OK
 
-/obj/machinery/recharge_station/proc/interaction_eject(datum/act/op/A)
+/obj/machinery/recharge_station/proc/interaction_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	go_out()
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/recharge_station/proc/interaction_enter(datum/act/op/A)
+/obj/machinery/recharge_station/proc/interaction_enter(datum/act/op/A) as num
 	var/mob/user = A.actor
 	go_in(user)
 	return TRUE
 
 /// Nobody is charging inside (an occupant keeps the panel shut and the frame whole: the click is taken and nothing happens).
-/obj/machinery/recharge_station/proc/station_empty(datum/act/op/A)
+/obj/machinery/recharge_station/proc/station_empty(datum/act/op/A) /*returns: path*/
 	return (!slot_occupant(OCCUPANT_SLOT_RECHARGE_STATION)) ? null : MSG(req_failed)
 
 /obj/machinery/recharge_station/RefreshParts()
@@ -233,7 +233,7 @@
 		desc += "<br>It is capable of repairing burn damage."
 
 /// The charge gauge overlay for the occupant's charge.
-/obj/machinery/recharge_station/proc/build_overlays()
+/obj/machinery/recharge_station/proc/build_overlays() as text|null
 	switch(round(chargepercentage()))
 		if(1 to 20)
 			return "statn_c0"
@@ -249,12 +249,12 @@
 			return "statn_c100"
 
 /// The charge gauge the station shows (build_overlays()), refreshed by refresh_gauge() as the buffer charges.
-/obj/machinery/recharge_station/var/gauge_state
+/obj/machinery/recharge_station/var/gauge_state as text|null
 /// TRUE while it has no external power and its buffer cell is empty.
 /obj/machinery/recharge_station/var/cell_dead = FALSE as num
 
 /// Writes what the display shows of the buffer: the gauge step and whether the station runs dry.
-/obj/machinery/recharge_station/proc/refresh_gauge()
+/obj/machinery/recharge_station/proc/refresh_gauge() as null
 	set_gauge_state(build_overlays())
 	set_cell_dead(power_lost() && !has_cell_power())
 
@@ -296,22 +296,22 @@ CAPABILITIES(/obj/machinery/recharge_station)
 	op("recharge_station_admit", ai(), ungated(), by(0), reach(REACH_ANY), needs(req(PROC_REF(station_empty), silent = TRUE), req(/mob/living, of = ON_ACTOR, silent = TRUE), req(PROC_REF(passenger_admission))), then(PROC_REF(admit_passenger)))
 
 /// Something walked into it (the bump action's notice).
-/obj/machinery/recharge_station/proc/bumped_into(datum/act/A)
+/obj/machinery/recharge_station/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/mob/living/L = N.bumper
 	go_in(L)
 
-/obj/machinery/recharge_station/proc/go_in(mob/living/L)
+/obj/machinery/recharge_station/proc/go_in(mob/living/L) as num
 	var/datum/op_result/result = perform_op(L, src, "recharge_station_admit", origin = ORIGIN_SYSTEM)
 	if(result?.outcome == ACT_COMMITTED)
 		return 1
 
 /// The body owns admission policy; the station does not infer its controller kind.
-/obj/machinery/recharge_station/proc/passenger_admission(datum/act/op/A)
+/obj/machinery/recharge_station/proc/passenger_admission(datum/act/op/A) /*returns: path|text|null*/
 	var/mob/living/passenger = A.actor
 	return passenger.recharge_station_admission(src)
 
-/obj/machinery/recharge_station/proc/admit_passenger(datum/act/op/A)
+/obj/machinery/recharge_station/proc/admit_passenger(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(!move_into(src, OCCUPANT_SLOT_RECHARGE_STATION, A.actor))
 		return OP_DECLINE
@@ -319,7 +319,7 @@ CAPABILITIES(/obj/machinery/recharge_station)
 	refresh_gauge()
 	return OP_OK
 
-/mob/living/proc/recharge_station_admission(obj/machinery/recharge_station/station)
+/mob/living/proc/recharge_station_admission(obj/machinery/recharge_station/station) /*returns: path|text|null*/
 	return /datum/msg/req_silent
 
 /mob/living/silicon/robot/recharge_station_admission(obj/machinery/recharge_station/station)
@@ -340,7 +340,7 @@ CAPABILITIES(/obj/machinery/recharge_station)
 	// Forced loading and bumps historically admit unconscious synthetic/rig wearers.
 	return (HAS_SYNTHETIC_BIOLOGY(src) || wearing_rig()) ? null : /datum/msg/req_silent
 
-/obj/machinery/recharge_station/proc/go_out()
+/obj/machinery/recharge_station/proc/go_out() as null
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_RECHARGE_STATION)
 	if(!occupant)
 		return

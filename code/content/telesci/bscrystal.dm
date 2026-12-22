@@ -14,9 +14,9 @@
 
 
 // This proc is the 'Dephase grenade' check. range is changeable. 0=self, 1=3x3, 2=5x5, 3=7x7...
-/obj/item/bluespace_crystal/proc/dephase_shadekin()
+/obj/item/bluespace_crystal/proc/dephase_shadekin() as null
 	var/turf/T = get_turf(src)
-	for(var/mob/living/living in range(3, T))
+	for(var/mob/living/living in exterior_range(3, T))
 		var/datum/shadekin/SK = living.get_shadekin_state()
 		if(SK && SK.in_phase)
 			SK.attack_dephase(null, src)

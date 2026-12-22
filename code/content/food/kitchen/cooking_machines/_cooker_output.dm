@@ -14,14 +14,14 @@
 	w_class = ITEMSIZE_SMALL
 	var/prefix as text|null
 
-/obj/item/reagent_containers/food/snacks/variable/proc/size_holder()
+/obj/item/reagent_containers/food/snacks/variable/proc/size_holder() as null
 	reagents.maximum_volume = size*8 + 10 // the holder is declared on reagent_containers
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/variable)
 	setup(PROC_REF(size_holder))
 
 /// The size of a cooked food follows how much of it there is: a thing of `size` units is its normal size, a third root of the ratio scales it.
-/obj/item/reagent_containers/food/snacks/variable/proc/scale_for(volume)
+/obj/item/reagent_containers/food/snacks/variable/proc/scale_for(volume as num) as num
 	if(volume)
 		return clamp((volume / size)**(1/3), min_scale, max_scale) //Scaling factor is square root of desired area
 	return min_scale
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/variable)
 	look.set_transform(M)
 
 /// The cooking has finished: it takes the size of what it was made of (its carrying weight scales with it) and its first size word in front of its name.
-/obj/item/reagent_containers/food/snacks/variable/proc/settle_size()
+/obj/item/reagent_containers/food/snacks/variable/proc/settle_size() as null
 	scale = scale_for(reagents?.total_volume)
 	set_w_class(w_class * scale)
 	if (!prefix)
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/variable)
 	size = 30
 	w_class = ITEMSIZE_NORMAL
 	/// The pictures of what the cereal was made of, shrunk and scattered over the box (made when the cereal maker finished).
-	var/list/box_images
+	var/list/box_images //: list(/image)
 
 /obj/item/reagent_containers/food/snacks/variable/cereal/draw(datum/look/look)
 	..()

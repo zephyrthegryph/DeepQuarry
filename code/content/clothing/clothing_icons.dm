@@ -1,5 +1,5 @@
 /obj/item/clothing/apply_accessories(image/standing)
-	var/list/worn
+	var/list/worn /*: list(/image|null) */
 	for(var/obj/item/clothing/accessory/A in accessories)
 		var/shown = A.get_mob_overlay()
 		if(shown)
@@ -14,7 +14,7 @@
 	return standing
 
 //HELMET: May have a lighting overlay
-/obj/item/clothing/head/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer = 0,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
+/obj/item/clothing/head/make_worn_icon(body_type as text,slot_name as text,inhands as num,default_icon /*: /file */,default_layer = 0 as num,icon/clip_mask = null, mob/living/carbon/human/wearer = null)
 	var/image/standing = ..()
 	if(lamp_lit && slot_name == slot_head_str && standing)
 		// The species' own sheet when the helmet has one for it (it holds the lamp state), else the shared worn lamp.

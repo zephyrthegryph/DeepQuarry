@@ -13,7 +13,7 @@
 	is_sweep_test = TRUE
 
 /// The rows `I` (one type's stat info) registers in the global indexes, sorted.
-/proc/stat_index_rows(datum/stat_type_info/I)
+/proc/stat_index_rows(datum/stat_type_info/I) as /list
 	. = list()
 	for(var/key in I.inputs)
 		if(findtext(key, "stat:") != 1)

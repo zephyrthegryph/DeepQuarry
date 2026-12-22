@@ -14,10 +14,10 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	. += reaction_on_change(list(nameof(watched)), GLOBAL_PROC_REF(rx_fx_g_changed))
 	. += before_op("rx_fx_g_op", GLOBAL_PROC_REF(rx_fx_g_guard))
 
-/proc/rx_fx_g_changed(datum/rx_fx_g/holder, list/keys)
+/proc/rx_fx_g_changed(datum/rx_fx_g/holder, list/keys /*: list(text) */) as null
 	GLOB.rx_fx_g_seen += list(list(holder, keys.Copy()))
 
-/proc/rx_fx_g_guard(datum/rx_fx_g/holder, ctx)
+/proc/rx_fx_g_guard(datum/rx_fx_g/holder, ctx) as text
 	GLOB.rx_fx_g_seen += list(list(holder, ctx))
 	return "no"
 
@@ -56,11 +56,11 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	. += reaction_on_change(list(nameof(loop)), PROC_REF(on_loop))
 	. += reaction_on_change(list(nameof(calm)), PROC_REF(on_calm))
 
-/datum/rx_fx_loop/proc/on_loop(list/keys)
+/datum/rx_fx_loop/proc/on_loop(list/keys /*: list(text) */) as null
 	loop_runs++
 	set_loop(loop + 1)
 
-/datum/rx_fx_loop/proc/on_calm(list/keys)
+/datum/rx_fx_loop/proc/on_calm(list/keys /*: list(text) */) as null
 	calm_runs++
 
 /datum/unit_test/phase0_drain_quarantines_only_the_loop/Run()
@@ -90,7 +90,7 @@ GLOBAL_LIST_EMPTY(rx_fx_g_seen)
 	. = ..()
 	. += reaction_on_change(list(nameof(fact)), PROC_REF(on_fact), when = nameof(gate))
 
-/datum/rx_fx_gate/proc/on_fact(list/keys)
+/datum/rx_fx_gate/proc/on_fact(list/keys /*: list(text) */) as null
 	runs++
 	last_keys = keys.Copy()
 

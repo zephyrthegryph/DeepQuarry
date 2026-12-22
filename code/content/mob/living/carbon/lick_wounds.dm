@@ -1,5 +1,5 @@
 /// The next wound on the limb that still wants licking, or null: one is treated each lap, so the first untreated one is always the one to do.
-/mob/living/carbon/human/proc/lick_next_wound(datum/act/op/A)
+/mob/living/carbon/human/proc/lick_next_wound(datum/act/op/A) as /datum/affliction/wound
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	if(QDELETED(affecting))
 		return null
@@ -9,20 +9,20 @@
 	return null
 
 /// A lap takes as long as the wound is bad.
-/mob/living/carbon/human/proc/lick_time(datum/act/op/A)
+/mob/living/carbon/human/proc/lick_time(datum/act/op/A) as num
 	var/datum/affliction/wound/W = lick_next_wound(A)
 	return W ? max(1 TICK, W.damage / 5) : 1 TICK
 
 /// Another lick follows while a wound is left and the limb is not yet fully treated.
-/mob/living/carbon/human/proc/lick_more(datum/act/op/A)
+/mob/living/carbon/human/proc/lick_more(datum/act/op/A) as num
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	return !QDELETED(affecting) && !(affecting.is_bandaged() && affecting.is_salved()) && !isnull(lick_next_wound(A))
 
-/mob/living/carbon/human/proc/lick_interrupted(datum/act/op/A)
+/mob/living/carbon/human/proc/lick_interrupted(datum/act/op/A) as null
 	to_chat(src, span_notice("You must stand still to clean wounds."))
 
 /// One wound licked clean.
-/mob/living/carbon/human/proc/lick_done(datum/act/op/A)
+/mob/living/carbon/human/proc/lick_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	if(QDELETED(H) || QDELETED(affecting))
@@ -41,7 +41,7 @@
 	W.disinfect()
 	play_sfx(src, SFX_EFFECTS_OINTMENT, 0.5, vary = FALSE)
 
-/mob/living/carbon/human/proc/lick_wounds(mob/living/carbon/M) // Allows the user to lick themselves. Given how rarely this trait is used, there is no issue with a slight buff.
+/mob/living/carbon/human/proc/lick_wounds(mob/living/carbon/M) as null // Allows the user to lick themselves. Given how rarely this trait is used, there is no issue with a slight buff.
 	set name = "Lick Wounds"
 	set desc = "Disinfect and heal small wounds with your saliva."
 
@@ -53,11 +53,11 @@
 		to_chat(src, span_warning("You need more energy to produce antiseptic enzymes. Eat something and try again."))
 		return
 	//Added the distance check to here. this allows the ability to lick ones own wounds. although this also means that all living/carbon/M appear on the list if used.
-	if (get_dist(src,M) >= 2)
+	if (exterior_dist(src,M) >= 2)
 		to_chat(src, span_warning("You need to be closer to do that.")) // don't use src << unless you have to.
 		return
 
-	if (get_dist(src,M) >= 2)
+	if (exterior_dist(src,M) >= 2)
 		to_chat(src, span_warning("You need to be closer to do that."))
 		return
 

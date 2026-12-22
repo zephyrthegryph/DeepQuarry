@@ -42,7 +42,7 @@
 	key = "floorspin"
 	emote_message_1p = "You spin around on the floor!"
 	emote_message_3p = "spins around on the floor!"
-	var/static/list/spin_dirs = list(
+	var/static/list/spin_dirs = list( //: list(num)
 		NORTH,
 		SOUTH,
 		EAST,
@@ -63,21 +63,21 @@
 		SOUTH
 	)
 
-/datum/decl/emote/visible/floorspin/proc/spin_dir(mob/user)
+/datum/decl/emote/visible/floorspin/proc/spin_dir(mob/user) as null
 	emote_floorspin_step(user, spin_dirs, 1)
 
 /// Faces dirs[index], then the next direction 0.1 seconds later on the user's clock.
-/proc/emote_floorspin_step(mob/user, list/dirs, index)
+/proc/emote_floorspin_step(mob/user, list/dirs /*: list(num) */, index as num) as null
 	if(QDELETED(user) || index > length(dirs))
 		return
 	user.set_dir(dirs[index])
 	if(index < length(dirs))
 		after(user, 0.1 SECONDS, GLOBAL_PROC_REF(emote_floorspin_step), with = list(user, dirs, index + 1))
 
-/datum/decl/emote/visible/floorspin/proc/spin_anim(mob/user)
+/datum/decl/emote/visible/floorspin/proc/spin_anim(mob/user) as null
 	after(user, 0.1 SECONDS, TYPE_PROC_REF(/atom, SpinAnimation), with = list(10, 1))
 
-/proc/emote_sidestep_back(mob/user)
+/proc/emote_sidestep_back(mob/user) as null
 	animate(user, pixel_x = -5, time = 5)
 	animate(pixel_x = user.default_pixel_x, pixel_y = user.default_pixel_x, time = 2)
 

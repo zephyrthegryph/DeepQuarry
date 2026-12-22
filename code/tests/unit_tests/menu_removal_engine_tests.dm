@@ -15,15 +15,15 @@ CAPABILITIES(/obj/fixture_actions_probe)
 	op("probe_toggle", hand(), ungated(), answers(INTENT_TOGGLE), label("Toggle probe"), then(PROC_REF(probe_toggled)))
 	op("probe_eject", hand(), ungated(), answers(INTENT_EJECT), label("Eject probe"), then(PROC_REF(probe_ejected)))
 
-/obj/fixture_actions_probe/proc/probe_opened(datum/act/op/A)
+/obj/fixture_actions_probe/proc/probe_opened(datum/act/op/A) as num
 	opened++
 	return OP_OK
 
-/obj/fixture_actions_probe/proc/probe_toggled(datum/act/op/A)
+/obj/fixture_actions_probe/proc/probe_toggled(datum/act/op/A) as num
 	toggled++
 	return OP_OK
 
-/obj/fixture_actions_probe/proc/probe_ejected(datum/act/op/A)
+/obj/fixture_actions_probe/proc/probe_ejected(datum/act/op/A) as num
 	ejected++
 	return OP_OK
 
@@ -35,19 +35,19 @@ CAPABILITIES(/obj/fixture_actions_probe)
 CAPABILITIES(/obj/item/fixture_button_probe)
 	op("probe_button", menu(button = "Probe button"), label("Probe button"), then(PROC_REF(probe_used)))
 
-/obj/item/fixture_button_probe/proc/probe_used(datum/act/op/A)
+/obj/item/fixture_button_probe/proc/probe_used(datum/act/op/A) as num
 	used++
 	return OP_OK
 
 /// The row of `id` in Inspect action rows, or null.
-/proc/inspect_row(list/rows, id)
+/proc/inspect_row(list/rows, id as text) as /list
 	for(var/list/row as anything in rows)
 		if(row["id"] == id)
 			return row
 	return null
 
 /// The op ability entry of `mob` for op `key` acting for `source` (null: its own), or null.
-/proc/op_entry(mob/M, key, datum/source = null)
+/proc/op_entry(mob/M, key as text, datum/source = null) as /datum/action/op_ability
 	for(var/datum/action/op_ability/entry in M.actions)
 		if(entry.op_key == key && entry.action_target() == source)
 			return entry
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/fixture_button_probe)
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/menu_removal/proc/run_gate()
+/datum/unit_test/menu_removal/proc/run_gate() as null
 	return
 
 /// The Actions list: an open op is a button, a refused one is greyed with the reason, a construction step reads "needs a <tool>", each row names
@@ -118,6 +118,14 @@ CAPABILITIES(/obj/item/fixture_button_probe)
 	var/list/data = inspect_panel_data(viewer, subject, list(), list())
 	TEST_ASSERT(inspect_row(data["body_ops"], "relocate_joint_menu"), "relocating the joint is a body op: [json_encode(data["body_ops"])]")
 	TEST_ASSERT(inspect_row(data["body_ops"], "check_pulse"), "so is checking the pulse")
+	TEST_ASSERT_NULL(inspect_row(data["body_ops"], "loosen_tourniquet_pick"), "no removal without a tourniquet")
+	TEST_ASSERT(inspect_row(data["body_ops"], "examine_part"), "a selected part can be examined")
+	TEST_ASSERT(inspect_row(data["body_ops"], "palpate_part"), "an exposed part can be palpated")
+	var/list/self_panel = inspect_panel_data(viewer, viewer, list(), list())
+	TEST_ASSERT_NULL(inspect_row(self_panel["body_ops"], "examine_part"), "self exam belongs on the health doll")
+	for(var/datum/op_index/index as anything in op_indexes_of(viewer))
+		for(var/key in op_index_buttons(index))
+			TEST_ASSERT_NULL(inspect_row(self_panel["ops"], key), "own action duplicated in Inspect")
 	TEST_ASSERT_NULL(inspect_row(data["ops"], "relocate_joint_menu"), "and not an action of the list as well")
 	var/chip_op = null
 	for(var/list/chip as anything in data["body"])

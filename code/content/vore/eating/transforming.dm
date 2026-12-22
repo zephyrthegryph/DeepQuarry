@@ -1,4 +1,4 @@
-/obj/belly/proc/put_in_egg(atom/movable/M, message=0)
+/obj/belly/proc/put_in_egg(atom/movable/M, message=0 as num) as null
 	var/mob/living/carbon/human/O = owner
 
 	// The egg is the owner's species' own (the plain egg when the species has none).

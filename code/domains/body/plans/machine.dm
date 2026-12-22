@@ -13,7 +13,7 @@
 	plan_flag = BODY_PLAN_MACHINE
 
 /// Machines don't breathe: no oxygen debt, and every respiratory query is null.
-/datum/body/simple/machine/add_oxygen_debt(amount, source)
+/datum/body/simple/machine/add_oxygen_debt(amount as num, source /*: /atom|text */)
 	return 0
 
 /datum/body/simple/machine/oxygen_debt()
@@ -58,7 +58,7 @@
 
 /// Does the machine's power bus meet its demand? Anything that isn't a
 /// powered chassis is always "powered".
-/mob/living/proc/machine_power_ok()
+/mob/living/proc/machine_power_ok() as num
 	return TRUE
 
 
@@ -79,7 +79,7 @@
 	return core?.installed == ROBOT_PART_DESTROYED
 
 /// A zone is a slot number or a component.
-/datum/body/simple/machine/robot/resolve_zone(zone)
+/datum/body/simple/machine/robot/resolve_zone(zone /*: text|num|/obj/item/organ|/datum/robot_component|null */) /*returns: /datum/robot_component|null */
 	if(istype(zone, /datum/robot_component))
 		return zone
 	if(isnum(zone))
@@ -88,7 +88,7 @@
 	return null
 
 /// The slot a synthetic affliction lives on, or null to go where the injury landed.
-/datum/body/simple/machine/robot/proc/home_slot(affliction_type)
+/datum/body/simple/machine/robot/proc/home_slot(affliction_type /*: path */) as num
 	if(ispath(affliction_type, /datum/affliction/synthetic/power_fault))
 		return ROBOT_SLOT_POWER
 	if(ispath(affliction_type, /datum/affliction/synthetic/coolant_leak) || ispath(affliction_type, /datum/affliction/synthetic/thermal_runaway))
@@ -100,7 +100,7 @@
 	return null
 
 /// Synthetic afflictions given without a location sit on their home slot.
-/datum/body/simple/machine/robot/afflict(affliction_type, location = null, severity = 0)
+/datum/body/simple/machine/robot/afflict(affliction_type /*: path */, location /*: /datum/robot_component */ = null, severity = 0 as num)
 	RETURN_TYPE(/datum/affliction)
 	if(!location)
 		var/slot = home_slot(affliction_type)
@@ -111,7 +111,7 @@
 /// Injury lands on the named part, else the affliction's home part, else a
 /// random part (armour first). The hit always lands as load; a named
 /// affliction additionally takes hold on its home slot.
-/datum/body/simple/machine/robot/receive_injury(kind, amount, zone, atom/source, affliction_type, flags)
+/datum/body/simple/machine/robot/receive_injury(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */, datum/source, affliction_type /*: path */, flags as num)
 	var/datum/robot_component/C = resolve_zone(zone)
 	if(!C && affliction_type)
 		C = resolve_zone(home_slot(affliction_type))
@@ -132,13 +132,13 @@
 /// external part takes it. Internal parts (core, cooling) are only reached by
 /// their own afflictions or targeted injury. `skip_armour` for surges that
 /// bypass plating.
-/datum/body/simple/machine/robot/proc/pick_damageable_component(skip_armour = FALSE as num)
+/datum/body/simple/machine/robot/proc/pick_damageable_component(skip_armour = FALSE as num) as /datum/robot_component
 	var/mob/living/silicon/robot/R = owner
 	if(!skip_armour)
 		var/datum/robot_component/armour = R.get_component(ROBOT_SLOT_ARMOUR)
 		if(armour?.installed == ROBOT_PART_INSTALLED)
 			return armour
-	var/list/candidates = list()
+	var/list/candidates /*: list(/datum/robot_component) */ = list()
 	for(var/datum/robot_component/C as anything in R.components)
 		if(C.internal || C.installed != ROBOT_PART_INSTALLED)
 			continue
@@ -149,7 +149,7 @@
 
 /// Load located on a part. Only load afflictions count toward a part's
 /// damage; synthetic faults act through their own effects.
-/datum/body/simple/machine/robot/proc/component_load(datum/robot_component/C, category = null) as num
+/datum/body/simple/machine/robot/proc/component_load(datum/robot_component/C, category = null as num) as num
 	. = 0
 	for(var/datum/affliction/load/L in afflictions_at(C))
 		if(!category || L.injury_category == category)
@@ -158,7 +158,7 @@
 /// Untargeted repair (welder, cable, recharger) spends one budget across the
 /// damaged installed parts in random order. Destroyed parts can't be repaired
 /// in place: they must be replaced.
-/datum/body/simple/machine/robot/mend(tag, amount, zone = null)
+/datum/body/simple/machine/robot/mend(tag as text, amount as num, zone = null as text)
 	var/mob/living/silicon/robot/R = owner
 	if(zone)
 		. = ..()
@@ -166,7 +166,7 @@
 		target?.on_integrity_changed()
 		return
 	. = 0
-	var/list/parts = list()
+	var/list/parts /*: list(/datum/robot_component) */ = list()
 	for(var/datum/robot_component/C as anything in R.components)
 		if(C.installed == ROBOT_PART_INSTALLED)
 			parts += C

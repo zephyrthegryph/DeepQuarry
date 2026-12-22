@@ -12,20 +12,20 @@ INITIALIZE_IMMEDIATE(/atom/movable/screen/map_view_tg)
 	del_on_map_removal = FALSE
 
 	// The ckeys of all our viewers (clients are not datums, so they are held by key)
-	var/list/viewing_clients
-	var/list/popup_plane_masters
+	var/list/viewing_clients //: list(text)
+	var/list/popup_plane_masters //: list(/atom/movable/screen)
 
 CAPABILITIES(/atom/movable/screen/map_view_tg)
 	owns_many(nameof(popup_plane_masters))
 
 
 // hides itself from every client still viewing it (held by ckey).
-/atom/movable/screen/map_view_tg/on_destroy(force)
+/atom/movable/screen/map_view_tg/on_destroy(force as num)
 	for(var/viewer_ckey in viewing_clients)
 		hide_from_client(GLOB.directory[viewer_ckey])
 	..()
 
-/atom/movable/screen/map_view_tg/proc/generate_view(map_key)
+/atom/movable/screen/map_view_tg/proc/generate_view(map_key as text) as null
 	// Map keys have to start and end with an A-Z character,
 	// and definitely NOT with a square bracket or even a number.
 	// I wasted 6 hours on this. :agony:
@@ -53,20 +53,19 @@ CAPABILITIES(/atom/movable/screen/map_view_tg)
  * * show_to - Mob which needs map view
  * * window - Optional. TGUI window which needs map view
  */
-/atom/movable/screen/map_view_tg/proc/display_to(mob/show_to, datum/tgui_window/window)
+/atom/movable/screen/map_view_tg/proc/display_to(mob/show_to, datum/tgui_window/window) as null
 	if(window && !window.visible)
 		observe(window, /datum/notice/tgui_window_visible, src, then(PROC_REF(display_on_ui_visible)))
 	else
 		display_to_client(show_to.client)
 
-/atom/movable/screen/map_view_tg/proc/display_on_ui_visible(datum/act/notice/A)
+/atom/movable/screen/map_view_tg/proc/display_on_ui_visible(datum/notice/tgui_window_visible/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/tgui_window/window = A.target
-	var/datum/notice/tgui_window_visible/event = A
-	display_to_client(event.client)
+	display_to_client(A.client)
 	unobserve(window, /datum/notice/tgui_window_visible, src)
 
-/atom/movable/screen/map_view_tg/proc/display_to_client(client/show_to)
+/atom/movable/screen/map_view_tg/proc/display_to_client(client/show_to) as null
 	show_to.register_map_obj(src)
 
 	for(var/plane in popup_plane_masters)
@@ -74,10 +73,10 @@ CAPABILITIES(/atom/movable/screen/map_view_tg)
 
 	LAZYOR(viewing_clients, show_to.ckey)
 
-/atom/movable/screen/map_view_tg/proc/hide_from(mob/hide_from)
+/atom/movable/screen/map_view_tg/proc/hide_from(mob/hide_from) as null
 	hide_from_client(hide_from?.client)
 
-/atom/movable/screen/map_view_tg/proc/hide_from_client(client/hide_from)
+/atom/movable/screen/map_view_tg/proc/hide_from_client(client/hide_from) as null
 	if(!hide_from)
 		return
 	hide_from.clear_map(assigned_map)

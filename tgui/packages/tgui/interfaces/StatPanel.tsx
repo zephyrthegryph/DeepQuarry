@@ -51,10 +51,10 @@ function StatPanelBody(props: { store: StatStore }) {
           tabs={views.map((view) => ({
             id: view,
             label:
-              view === 'Staff' && state.tickets.length ? (
+              view === 'Staff' && state.openTickets ? (
                 <>
                   Staff{' '}
-                  <span className="stat-badge">{state.tickets.length}</span>
+                  <span className="stat-badge">{state.openTickets}</span>
                 </>
               ) : (
                 view

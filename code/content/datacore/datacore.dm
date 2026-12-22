@@ -3,15 +3,15 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/datacore)
 /datum/datacore
 	var/name = "datacore" as text
 	//For general station crew
-	var/list/medical = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
-	var/list/general = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
-	var/list/security = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
+	var/list/medical = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
+	var/list/general = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
+	var/list/security = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
 	//For offmap spawns so they can have records accessible by certain things
-	var/list/hidden_medical = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
-	var/list/hidden_general = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
-	var/list/hidden_security = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
+	var/list/hidden_medical = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
+	var/list/hidden_general = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
+	var/list/hidden_security = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
 	//This list tracks characters spawned in the world and cannot be modified in-game. Currently referenced by respawn_character().
-	var/list/locked = list() // ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars
+	var/list/locked = list() /* ALLOW(instance_list): owned records of the one data core; not static so the ownership accessors reach it through vars */ //: list(/datum/data/record)
 
 CAPABILITIES(/datum/datacore)
 	owns_many(nameof(general))
@@ -27,7 +27,7 @@ CAPABILITIES(/datum/datacore)
 /// An EMP over a record list: each record is scrambled (10/severity) or lost (1%).
 /// `security` picks the fields the list's records carry: general records hold sex, age and the
 /// physical and mental status, security records only the name and criminal status.
-/datum/datacore/proc/emp_scramble(list/records, severity, security = FALSE)
+/datum/datacore/proc/emp_scramble(list/records /*: list(/datum/data/record) */, severity as num, security = FALSE as num) as null
 	for(var/datum/data/record/R in records)
 		if(prob(10 / severity))
 			var/choice = security ? pick(1, 4) : pick(1, 2, 3, 5, 6)
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/datacore)
 		else if(prob(1))
 			destroyed(R, null, "emp")
 
-/datum/datacore/proc/get_manifest(monochrome, OOC,snowflake = FALSE)
+/datum/datacore/proc/get_manifest(monochrome as num, OOC as num,snowflake = FALSE as num) as text
 	var/list/heads = new()
 	var/list/sec = new()
 	var/list/eng = new()
@@ -58,7 +58,7 @@ CAPABILITIES(/datum/datacore)
 	var/list/car = new()
 	var/list/pla = new()
 	var/list/civ = new()
-	var/list/bot = new()
+	var/list/bot /*: list(text = text) */ = new()
 	var/list/off = new()
 	var/list/misc = new()
 	var/list/isactive = new()
@@ -220,9 +220,9 @@ we'll only update it when it changes.  The PDA_Manifest global list is zeroed ou
 using /datum/datacore/proc/manifest_inject( ), or manifest_insert( )
 */
 
-GLOBAL_LIST_EMPTY(PDA_Manifest)
+GLOBAL_LIST_EMPTY(PDA_Manifest) //: list(record(cat = text, elems = list(record(name = text, rank = text, active = text|null))))
 
-/datum/datacore/proc/get_manifest_list()
+/datum/datacore/proc/get_manifest_list() as null
 	if(GLOB.PDA_Manifest.len)
 		return
 	var/list/heads = list()
@@ -324,11 +324,11 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 		)
 	return
 
-/datum/datacore/proc/manifest()
+/datum/datacore/proc/manifest() as null
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		manifest_inject(H)
 
-/datum/datacore/proc/manifest_modify(name, assignment, rank)
+/datum/datacore/proc/manifest_modify(name as text, assignment as text, rank as text) as null
 	ResetPDAManifest()
 	var/datum/data/record/foundrecord
 	var/real_title = assignment
@@ -339,7 +339,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 				foundrecord = t
 				break
 
-	var/list/all_jobs = get_job_datums()
+	var/list/all_jobs /*: list(/datum/job) */ = get_job_datums()
 
 	for(var/datum/job/J in all_jobs)
 		if(J.title == rank)					//If we have a rank, just default to using that.
@@ -349,7 +349,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 			real_title = assignment
 			break
 		else
-			var/list/alttitles = get_alternate_titles(J.title)
+			var/list/alttitles /*: list(text) */ = get_alternate_titles(J.title)
 			if(assignment in alttitles)
 				real_title = J.title
 				break
@@ -358,7 +358,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 		foundrecord.set_fields_at("rank", assignment)
 		foundrecord.set_fields_at("real_rank", real_title)
 
-/datum/datacore/proc/manifest_inject(mob/living/carbon/human/H)
+/datum/datacore/proc/manifest_inject(mob/living/carbon/human/H) as null
 	if(H.mind && !SSantag.player_is_antag(H.mind, only_offstation_roles = 1))
 		var/assignment = GetAssignment(H)
 		var/hidden
@@ -469,12 +469,12 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 		log_world("MANIFEST_RECORD: [H.real_name]: overlays [round(overlay_ms, 0.1)] ms, general record [round(general_ms, 0.1)] ms (its photos are enqueued with the portrait cache: translated and drawn off the tick, the no-image picture until they land), medical, security and locked records [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - stage_started), 0.1)] ms")
 	return
 
-/proc/generate_record_id()
+/proc/generate_record_id() as num|text
 	return add_zero(num2hex(rand(1, 65535), 5), 4)	//no point generating higher numbers because of the limitations of num2hex
 
 /// The person's portraits are only enqueued here (G.request_photos(): the portrait cache translates the look a layer per job step and renders it off the
 /// tick); the record holds the no-image picture until each lands.
-/datum/datacore/proc/CreateGeneralRecord(mob/living/carbon/human/H, id, hidden) as /datum/data/record
+/datum/datacore/proc/CreateGeneralRecord(mob/living/carbon/human/H, id as text, hidden as num) as /datum/data/record
 	ResetPDAManifest()
 	// Sending null things through browse_rsc() makes a runtime and breaks the console trying to view the record: the no-image picture stands
 	// until the person's own portraits land (request_photos()).
@@ -520,7 +520,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 	return G
 
-/datum/datacore/proc/CreateSecurityRecord(name, id, hidden) as /datum/data/record
+/datum/datacore/proc/CreateSecurityRecord(name as text, id as num|text, hidden as num) as /datum/data/record
 	ResetPDAManifest()
 	var/datum/data/record/R = new /datum/data/record()
 	R.set_name("Security Record #[id]")
@@ -541,7 +541,7 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 	return R
 
-/datum/datacore/proc/CreateMedicalRecord(name, id, hidden) as /datum/data/record
+/datum/datacore/proc/CreateMedicalRecord(name as text, id as num|text, hidden as num) as /datum/data/record
 	ResetPDAManifest()
 	var/datum/data/record/M = new()
 	M.set_name("Medical Record #[id]")
@@ -568,25 +568,25 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 
 	return M
 
-/datum/datacore/proc/ResetPDAManifest()
+/datum/datacore/proc/ResetPDAManifest() as null
 	if(GLOB.PDA_Manifest.len)
 		GLOB.PDA_Manifest.Cut()
 
-/proc/find_general_record(field, value)
+/proc/find_general_record(field as text, value as text) as /datum/data/record
 	return find_record(field, value, GLOB.data_core.general)
 
-/proc/find_medical_record(field, value)
+/proc/find_medical_record(field as text, value) as /datum/data/record
 	return find_record(field, value, GLOB.data_core.medical)
 
-/proc/find_security_record(field, value)
+/proc/find_security_record(field as text, value as text) as /datum/data/record
 	return find_record(field, value, GLOB.data_core.security)
 
-/proc/find_record(field, value, list/L)
+/proc/find_record(field as text, value as text, list/L /*: list(/datum/data/record) */) as /datum/data/record
 	for(var/datum/data/record/R in L)
 		if(R.fields[field] == value)
 			return R
 
-/proc/GetAssignment(mob/living/carbon/human/H)
+/proc/GetAssignment(mob/living/carbon/human/H) as text
 	if(H.mind.role_alt_title)
 		return H.mind.role_alt_title
 	else if(H.mind.assigned_role)
@@ -596,6 +596,6 @@ GLOBAL_LIST_EMPTY(PDA_Manifest)
 	else
 		return "Unassigned"
 
-/hook/startup/proc/createDatacore()
+/hook/startup/proc/createDatacore() as num
 	GLOB.data_core = new /datum/datacore()
 	return 1

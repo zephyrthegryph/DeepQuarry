@@ -21,10 +21,10 @@ CAPABILITIES(/datum/hose_connector)
 	ref_one(nameof(carrier))
 
 /// Carrier's hose sockets (/datum/hose_connector), owned: deleted with the carrier.
-/atom/movable/var/list/hose_connectors
+/atom/movable/var/list/hose_connectors //: list(/datum/hose_connector)
 
 /// Adds a hose connector of `connector_type` to src. Returns it, or null when src can't carry that type.
-/atom/movable/proc/add_hose_connector(connector_type, set_unique_name = null) as /datum/hose_connector
+/atom/movable/proc/add_hose_connector(connector_type /*: path */, set_unique_name = null) as /datum/hose_connector
 	var/datum/hose_connector/HC = new connector_type()
 	if(!HC.attach(src, set_unique_name))
 		log_world("hose_connector: [connector_type] refused carrier [src] ([type])")
@@ -33,14 +33,14 @@ CAPABILITIES(/datum/hose_connector)
 	return HC
 
 /// Src's hose connectors that are `connector_type` (or subtypes). Always a list.
-/atom/movable/proc/get_hose_connectors(connector_type = /datum/hose_connector)
+/atom/movable/proc/get_hose_connectors(connector_type /*: path */ = /datum/hose_connector) as /list /*returns: list(/datum/hose_connector)*/
 	. = list()
 	for(var/datum/hose_connector/HC as anything in hose_connectors)
 		if(istype(HC, connector_type))
 			. += HC
 
 /// Binds to `new_carrier`. FALSE when the carrier is incompatible.
-/datum/hose_connector/proc/attach(atom/movable/new_carrier, set_unique_name = null)
+/datum/hose_connector/proc/attach(atom/movable/new_carrier, set_unique_name = null as text) as num
 	rel_set(src, nameof(carrier), new_carrier)
 	rel_set(src, nameof(reagents), new /datum/reagents(60)) // the socket's buffer: no atom holds it (my_atom is an /atom; the socket is a datum)
 	// Handle uniquely named connectors
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/hose_connector)
 		force_name = TRUE
 	else if(!force_name)
 		name = "[flow_direction] hose connector"
-	var/list/CL = carrier.get_hose_connectors(type)
+	var/list/CL /*: list(/datum/hose_connector) */ = carrier.get_hose_connectors(type)
 	var/same = 0
 	for(var/datum/hose_connector/other as anything in CL)
 		if(other.type == type)
@@ -76,16 +76,16 @@ CAPABILITIES(/datum/hose_connector)
 /datum/hose_connector/proc/get_hose() as /datum/hose
 	return my_hose
 
-/datum/hose_connector/proc/get_flow_direction()
+/datum/hose_connector/proc/get_flow_direction() as text
 	return flow_direction
 
-/datum/hose_connector/proc/get_id()
+/datum/hose_connector/proc/get_id() as text
 	return "[name] #[connector_number]"
 
-/datum/hose_connector/proc/connected_reagents()
+/datum/hose_connector/proc/connected_reagents() as /datum/reagents
 	return carrier.reagents
 
-/datum/hose_connector/proc/connector_step(datum/act/timer/A)
+/datum/hose_connector/proc/connector_step(datum/act/timer/A) as null
 	var/datum/reagents/connected_to = connected_reagents()
 	if(!connected_to) // Emergency. the vorebelly was deleted or something. Lets just hard lock that out from maintaining state by disconnecting the tube.
 		reagents.clear_reagents()
@@ -93,25 +93,25 @@ CAPABILITIES(/datum/hose_connector)
 		return
 	handle_pump(connected_to)
 
-/datum/hose_connector/proc/handle_pump(datum/reagents/connected_to)
+/datum/hose_connector/proc/handle_pump(datum/reagents/connected_to) as null
 	PROTECTED_PROC(TRUE)
 	ASSERT(connected_to)
 	// Drain our connector back into tank, and then fill it randomly. The hose handles swapping.
 	reagents.trans_to_holder(connected_to, reagents.maximum_volume)
 	connected_to.trans_to_holder(reagents, rand(1,reagents.maximum_volume))
 
-/datum/hose_connector/proc/on_force_pump(datum/act/notice/A)
+/datum/hose_connector/proc/on_force_pump(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	force_pump()
 
-/datum/hose_connector/proc/force_pump()
+/datum/hose_connector/proc/force_pump() as null
 	if(!my_hose)
 		return
 	connector_step()
 	if(makes_gurgles && prob(5))
 		carrier.visible_message(span_infoplain(span_bold("\The [carrier]") + " gurgles as it pumps fluid."))
 
-/datum/hose_connector/proc/valid_connection(datum/hose_connector/C)
+/datum/hose_connector/proc/valid_connection(datum/hose_connector/C) as num
 	if(istype(C))
 		if(C.my_hose)
 			return FALSE
@@ -121,18 +121,18 @@ CAPABILITIES(/datum/hose_connector)
 			return TRUE
 	return FALSE
 
-/datum/hose_connector/proc/disconnect_action(user)
+/datum/hose_connector/proc/disconnect_action(user /*: /datum */) as null
 	if(carrier.Adjacent(user))
 		act_message(user, carrier, others = "%U% disconnects \the hose from %T%.")
 		my_hose.disconnect(user)
 		spent(my_hose, user) // the hose is shared by both ends; its death clears both views
 
-/datum/hose_connector/proc/connect(datum/hose/H = null)
+/datum/hose_connector/proc/connect(datum/hose/H = null) as null
 	rel_set(src, nameof(my_hose), H)
 
 /// Connects a hose to `target`, using `distancetonode` of `tubing` when done. An inflation end
 /// is a timed action first (inflation_setup()); either way setup_hoses_finish() connects.
-/datum/hose_connector/proc/setup_hoses(datum/hose_connector/target, distancetonode, mob/user, obj/item/stack/tubing)
+/datum/hose_connector/proc/setup_hoses(datum/hose_connector/target, distancetonode as num, mob/user, obj/item/stack/tubing) as num
 	if(!target || QDELETED(target))
 		to_chat(user,span_danger("What you were connecting to has stopped existing! Ohno!"), type = MESSAGE_TYPE_WARNING)
 		return FALSE
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/hose_connector)
 	to_chat(user, span_notice("You connect the [src] to \the [target]."))
 	return setup_hoses_finish(target, distancetonode, user, tubing)
 
-/datum/hose_connector/proc/setup_hoses_finish(datum/hose_connector/target, distancetonode, mob/user, obj/item/stack/tubing)
+/datum/hose_connector/proc/setup_hoses_finish(datum/hose_connector/target, distancetonode as num, mob/user, obj/item/stack/tubing) as num
 	// Handle invalid vorebellies, has to be done after inflation_setup()
 	if(!src.connected_reagents())
 		to_chat(user,span_warning("\The [get_carrier()] doesn't seem ready to connect yet."))
@@ -182,29 +182,28 @@ CAPABILITIES(/datum/hose_connector)
 		return my_hose.get_pairing(src)
 	return null
 
-/datum/hose_connector/proc/remove_hose()
+/datum/hose_connector/proc/remove_hose() as null
 	rel_clear(src, nameof(my_hose))
 	// Return reagents to source now that there is no hose, lossy to avoid exploits.
 	if(reagents.total_volume)
 		reagents.trans_to_holder(connected_reagents(), reagents.maximum_volume)
 		reagents.clear_reagents() // Wipe it to avoid exploits
 
-/datum/hose_connector/proc/on_examine(datum/act/notice/N)
+/datum/hose_connector/proc/on_examine(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/examine/event = N
-	var/list/examine_texts = event.texts
+	var/list/examine_texts /*: list(text) */ = event.texts
 	var/datum/hose_connector/hose_pair = my_hose?.get_pairing(src)
+	var/pair_name = "nothing"
 	if(istype(hose_pair,/datum/hose_connector/inflation))
-		hose_pair = "\the [hose_pair.name]" // Slightly different, so it shows the belly attached
+		pair_name = "\the [hose_pair.name]" // Slightly different, so it shows the belly attached
 	else if(hose_pair)
-		hose_pair = "\the [hose_pair.get_carrier()]"
-	else
-		hose_pair = "nothing"
-	examine_texts += span_notice("[name] #[connector_number] is [my_hose ? "connected to [hose_pair]" : "disconnected"].")
+		pair_name = "\the [hose_pair.get_carrier()]"
+	examine_texts += span_notice("[name] #[connector_number] is [my_hose ? "connected to [pair_name]" : "disconnected"].")
 
 /// A hose came or went: the carrier's moves matter (the beam follows it) only while one is plugged in, so a socket with none (every human has some) hears no
 /// moved notice, and the carrier's step publishes none for it.
-/datum/hose_connector/proc/hose_link_changed(datum/act/A)
+/datum/hose_connector/proc/hose_link_changed(datum/act/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(QDELETED(src) || !carrier)
 		return
@@ -213,11 +212,11 @@ CAPABILITIES(/datum/hose_connector)
 	else
 		unobserve(carrier, /datum/notice/moved, src)
 
-/datum/hose_connector/proc/move_react(datum/act/notice/A)
+/datum/hose_connector/proc/move_react(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	update_hose_beam()
 
-/datum/hose_connector/proc/update_hose_beam()
+/datum/hose_connector/proc/update_hose_beam() as null
 	if(!my_hose || !my_hose.has_pairing(src))
 		return
 	// Handle distance check if too far
@@ -228,7 +227,7 @@ CAPABILITIES(/datum/hose_connector)
  */
 
 /// The Disconnect Hose menu entry: unplugs the hose from the one socket that has one, or asks which socket.
-/atom/proc/disconnect_hose_chosen(datum/act/op/A)
+/atom/proc/disconnect_hose_chosen(datum/act/op/A) as num
 	var/list/available_sockets = connected_hose_sockets()
 	if(!LAZYLEN(available_sockets))
 		return OP_OK
@@ -241,24 +240,24 @@ CAPABILITIES(/datum/hose_connector)
 	return OP_OK
 
 /// The sockets to pick from, asked only when more than one has a hose on it.
-/atom/proc/hose_socket_choices(datum/act/op/A)
+/atom/proc/hose_socket_choices(datum/act/op/A) as /list /*returns: list(text = /datum/hose_connector)*/
 	return connected_hose_sockets()
 
-/atom/proc/hose_needs_choice(datum/act/op/A)
+/atom/proc/hose_needs_choice(datum/act/op/A) as num
 	return length(connected_hose_sockets()) > 1
 
 /// The menu entry shows only on a thing with a hose on one of its sockets.
-/atom/proc/has_hosed_socket(datum/act/op/A)
+/atom/proc/has_hosed_socket(datum/act/op/A) /*returns: path*/
 	if(!LAZYLEN(connected_hose_sockets()))
 		return MSG(req_silent)
 	return null
 
 /// The connectors of this atom that have a hose on them, by id.
-/atom/proc/connected_hose_sockets()
+/atom/proc/connected_hose_sockets() as /list /*returns: list(text = /datum/hose_connector)*/
 	var/list/available_sockets = list()
-	var/atom/movable/AM = src
-	if(!istype(AM))
+	if(!istype(src, /atom/movable))
 		return available_sockets
+	var/atom/movable/AM = src
 	for(var/datum/hose_connector/HC as anything in AM.get_hose_connectors())
 		if(HC.get_hose())
 			available_sockets[HC.get_id()] = HC
@@ -356,7 +355,7 @@ CAPABILITIES(/datum/hose_connector)
 //
 //	CAPABILITIES(/obj/machinery/pump)
 //		hose_sockets(list(/datum/hose_connector/output))
-CAPABILITY_TYPE(hose_sockets, CAP_HOSE_SOCKETS, /datum/capability/lib/hose_sockets, key = NONE, types = null)
+CAPABILITY_TYPE(hose_sockets, CAP_HOSE_SOCKETS, /datum/capability/lib/hose_sockets, key = NONE, types /*: list(path)|null */ = null)
 
 /datum/capability/lib/hose_sockets
 	holder_hooks = HOLDER_HOOK_INIT

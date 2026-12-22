@@ -7,7 +7,7 @@
 /// From /proc/domutcheck(): ()
 ACTION(mob_dna_mutation, FIXED, notice = /datum/notice/mob_dna_mutation)
 
-/proc/domutcheck(mob/living/M, connected=null, flags=0)
+/proc/domutcheck(mob/living/M, connected /*: /obj/machinery/dna_scannernew */=null, flags=0 as num) as null
 	// Traitgenes NO_DNA and Synthetics cannot be mutated
 	if(HAS_SYNTHETIC_BIOLOGY(M))
 		return
@@ -16,8 +16,8 @@ ACTION(mob_dna_mutation, FIXED, notice = /datum/notice/mob_dna_mutation)
 		if(!H.species || H.species.flags & NO_DNA)
 			return
 	// Traitgenes Sort genes into currently active, and deactivated... Genes that are active and may deactivate should do so before attempting to activate genes(to avoid conflicts blocking them!)
-	var/list/enabled_genes = list()
-	var/list/disabled_genes = list()
+	var/list/enabled_genes /*: list(/datum/gene) */ = list()
+	var/list/disabled_genes /*: list(/datum/gene) */ = list()
 	for(var/datum/gene/gene in GLOB.dna_genes) // Traitgenes Genes accessible by global VV, removed dna from path
 		if(!M || !M.dna)
 			return

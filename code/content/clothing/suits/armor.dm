@@ -13,10 +13,11 @@ CAPABILITIES(/obj/item/clothing/suit/armor)
 
 /// Suits can't go on over gloves or shoes that cover the same limbs.
 
-/obj/item/clothing/suit/proc/limb_clearance(datum/act/op/query)
-	var/mob/living/carbon/human/H = query.wearer
-	if(!istype(H))
+/obj/item/clothing/suit/proc/limb_clearance(datum/act/op/query) as text
+	var/mob/wearing_mob = query.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/H = wearing_mob
 	for(var/obj/item/clothing/I in list(H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_SHOES)))
 		if(I && (worn_of(src).covers & ARMS && worn_of(I).covers & ARMS))
 			return "\the [I] [I.gender == PLURAL ? "are" : "is"] in the way"
@@ -84,7 +85,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/laserproof)
 	configure(item_worn(worn_factors = alist(STAT_ITEM_ENCUMBRANCE = 0.5)))
 	configure(item_protection(siemens = 0.1))
 
-/obj/item/clothing/suit/armor/laserproof/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/laserproof/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(istype(damage_source, /obj/item/projectile/energy) || istype(damage_source, /obj/item/projectile/beam))
 		var/obj/item/projectile/P = damage_source
 
@@ -169,7 +170,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/det_suit)
 
 // Ooold, old reactive armor.
 // Alien armor has a chance to completely block attacks.
-/obj/item/clothing/suit/armor/alien/get_mechanics_info(list/additional_information)
+/obj/item/clothing/suit/armor/alien/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("It has a 20% chance to completely nullify an incoming attack, and the wearer moves slightly faster.") + additional_information)
 
 /obj/item/clothing/suit/armor/alien
@@ -186,7 +187,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien)
 	configure(item_worn(covers = CHEST))
 	configure(item_protection(siemens = 0.4))
 
-/obj/item/clothing/suit/armor/alien/tank/get_mechanics_info(list/additional_information)
+/obj/item/clothing/suit/armor/alien/tank/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("It has a 40% chance to completely nullify an incoming attack.") + additional_information)
 
 /obj/item/clothing/suit/armor/alien/tank
@@ -200,7 +201,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/alien/tank)
 	configure(item_worn(worn_factors = TRAIT_NONE))
 	configure(item_worn(covers = CHEST|LEGS|ARMS))
 
-/obj/item/clothing/suit/armor/alien/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/alien/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(prob(block_chance))
 		user.visible_message(span_danger("\The [src] completely absorbs [attack_text]!"))
 		return TRUE
@@ -501,10 +502,11 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tdome/green)
 	blood_overlay_type = "armor"
 
 
-/obj/item/clothing/suit/armor/pcarrier/proc/plate_clearance(datum/act/op/query)
-	var/mob/living/carbon/human/H = query.wearer
-	if(!istype(H))
+/obj/item/clothing/suit/armor/pcarrier/proc/plate_clearance(datum/act/op/query) as text
+	var/mob/wearing_mob = query.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/H = wearing_mob
 	if(H.get_equipped_item(SLOT_ID_GLOVES) && (worn_of(H.get_equipped_item(SLOT_ID_GLOVES)).covers & ARMS))
 		for(var/obj/item/clothing/accessory/A in contents_of(src))
 			if(worn_of(A).covers & ARMS)

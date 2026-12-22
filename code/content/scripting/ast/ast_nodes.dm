@@ -30,15 +30,15 @@
 /*
 	Class: node
 */
-/datum/node/proc/ToString()
+/datum/node/proc/ToString() /*returns: json|/datum|null*/
 	return "[src.type]"
 /*
 	Class: identifier
 */
 /datum/node/identifier
-	var/id_name
+	var/id_name //: text|null
 
-/datum/node/identifier/New(id)
+/datum/node/identifier/New(id /*: text|null */)
 	.=..()
 	src.id_name=id
 
@@ -73,9 +73,9 @@ CAPABILITIES(/datum/node/expression/op)
 */
 /datum/node/expression/FunctionCall
 	//Function calls can also be expressions or statements.
-	var/func_name
+	var/func_name //: /proc|text|null
 	var/datum/node/identifier/object
-	var/list/parameters = list() // ALLOW(instance_list): d: script AST node state
+	var/list/parameters = list() /* ALLOW(instance_list): d: script AST node state */ //: list(/datum/node/expression)
 
 CAPABILITIES(/datum/node/expression/FunctionCall)
 	owns_one(nameof(object), /datum/node/identifier)
@@ -85,9 +85,9 @@ CAPABILITIES(/datum/node/expression/FunctionCall)
 	Class: literal
 */
 /datum/node/expression/value/literal
-	var/value
+	var/value //: json|/datum|null
 
-/datum/node/expression/value/literal/New(value)
+/datum/node/expression/value/literal/New(value /*: json|/datum|null */)
 	.=..()
 	src.value=value
 

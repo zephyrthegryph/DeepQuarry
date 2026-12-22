@@ -12,13 +12,13 @@ CAPABILITIES(/obj/fiftyspawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_fiftyspawner), reads = list("type_to_spawn", "variant"))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/fiftyspawner/proc/variant_table()
+/obj/fiftyspawner/proc/variant_table() as /list /*returns: list(text = list(text = path|text))*/
 	return GLOB.variants_fiftyspawner
 
 /// The map resolver of 50-stack spawners: a full stack, into the closet on the tile if any (or into
 /// the crate a supply pack put the spawner in).
-/proc/resolve_fiftyspawner(atom/loc, path, list/varedits)
-	var/obj/fiftyspawner/P = path
+/proc/resolve_fiftyspawner(atom/loc, path /*: path */, list/varedits /*: record(type_to_spawn = path|null, variant = text|null) */) as num
+	var/obj/fiftyspawner/P /*: path /obj/fiftyspawner */ = path
 	var/stack_type = MAP_VAR(P, varedits, type_to_spawn)
 	if(!stack_type)
 		// Made with a variant key (a compiled map, variant_new()): the resolver runs before the row is applied, so it reads the row itself.

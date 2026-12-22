@@ -12,7 +12,7 @@
 
 	allergen_type = ALLERGEN_GRAINS //Made from vodka(grain)
 
-/datum/reagent/ethanol/godka/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/godka/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))

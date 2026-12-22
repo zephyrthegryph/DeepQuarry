@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod)
 	configure(item_combat(embed_chance = 0))
 	configure(item_combat(armor_penetration = 40))
 
-/obj/item/projectile/bullet/magnetic/fuelrod/on_hit(atom/target, blocked = 0, def_zone = null) //Future-proofing. Special effects for impact.
+/obj/item/projectile/bullet/magnetic/fuelrod/on_hit(atom/target, blocked = 0 as num, def_zone = null as text) //Future-proofing. Special effects for impact.
 	if(isliving(target))
 		var/mob/living/V = target
 		if(detonate_mob)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod)
 
 		if(energetic_impact)
 			var/eye_coverage = 0
-			for(var/mob/living/carbon/M in viewers(world.view, get_turf(src)))
+			for(var/mob/living/carbon/M in exterior_viewers(world.view, get_turf(src)))
 				eye_coverage = 0
 				if(iscarbon(M))
 					eye_coverage = M.eyecheck()
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod/phoron)
 CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod/supermatter)
 	configure(item_combat(armor_penetration = 100))
 
-/obj/item/projectile/bullet/magnetic/fuelrod/supermatter/on_hit(atom/target, blocked = 0, def_zone = null) //You cannot touch the supermatter without disentigrating. Assumedly, this is true for condensed rods of it flying at relativistic speeds.
+/obj/item/projectile/bullet/magnetic/fuelrod/supermatter/on_hit(atom/target, blocked = 0 as num, def_zone = null as text) //You cannot touch the supermatter without disentigrating. Assumedly, this is true for condensed rods of it flying at relativistic speeds.
 	if(istype(target,/turf/simulated/wall) || isliving(target))
 		target.visible_message(span_danger("The [src] burns a perfect hole through \the [target] with a blinding flash!"))
 		play_sfx(target, SFX_EFFECTS_TELEPORT)
@@ -196,13 +196,13 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/bore)
 /obj/item/projectile/bullet/magnetic/bore/var/range_mod = 0 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/projectile/bullet/magnetic/bore/proc/extend_range(extra)
+/obj/item/projectile/bullet/magnetic/bore/proc/extend_range(extra as num) as null
 	range += extra
 
 /obj/item/projectile/bullet/magnetic/bore/get_structure_damage()
 	return damage * 3 //made for boring holes
 
-/obj/item/projectile/bullet/magnetic/bore/Bump(atom/A, forced=0)
+/obj/item/projectile/bullet/magnetic/bore/Bump(atom/A, forced=0 as num)
 	if(ismineralturf(A))
 		var/turf/simulated/mineral/MI = A
 		forceMove(get_turf(A)) // Careful.
@@ -253,10 +253,11 @@ CAPABILITIES(/obj/item/projectile/bullet/magnetic/fuelrod/blitz)
 		explosion(loc, 3, 4, 5, 10)
 	..(A)
 
-/obj/item/projectile/bullet/magnetic/fuelrod/blitz/on_hit(atom/target, blocked = 0, def_zone)
-	var/mob/living/M = target
-	if(istype(M) && M.get_endurance() <= 200)
-		M.dust()
+/obj/item/projectile/bullet/magnetic/fuelrod/blitz/on_hit(atom/target, blocked = 0 as num, def_zone as text)
+	if(istype(target, /mob/living))
+		var/mob/living/M = target
+		if(M.get_endurance() <= 200)
+			M.dust()
 	if(isturf(loc))
 		explosion(loc, 3, 4, 5, 10)
 	visible_message(span_warning("\The [src] impacts energetically with its target and shatters in a violent explosion!"))

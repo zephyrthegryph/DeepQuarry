@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(cat_default_emotes, list(
+GLOBAL_LIST_INIT(cat_default_emotes, list( //: list(path)
 	/datum/decl/emote/visible,
 	/datum/decl/emote/visible/scratch,
 	/datum/decl/emote/visible/drool,
@@ -56,10 +56,10 @@ GLOBAL_LIST_INIT(cat_default_emotes, list(
 
 /mob/living/simple_mob/animal/passive/cat/life_special(datum/seq_frame/life/F)
 	if(!src.stat && prob(2)) // spooky
-		var/mob/observer/dead/spook = locate_in_list(range(src, 5), /mob/observer/dead)
+		var/mob/observer/dead/spook = locate_in_list(exterior_range(src, 5), /mob/observer/dead)
 		if(spook)
 			var/turf/T = get_turf(spook)
-			var/list/visible = list()
+			var/list/visible /*: list(/obj) */ = list()
 			for(var/obj/O in turf_contents_of_type(T, /obj))
 				if(!O.invisibility && O.name)
 					visible += O
@@ -88,7 +88,7 @@ GLOBAL_LIST_INIT(cat_default_emotes, list(
 			return FALSE // Cats and mice can never get along.
 
 /// A cat has one friend: the same person is told so, anyone else is ignored, and a cat named for somebody ignores everyone else.
-/mob/living/simple_mob/animal/passive/cat/proc/become_friends_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/cat/proc/become_friends_ready(datum/act/op/A) as text
 	var/mob/living/L = A.actor
 	if(friend)
 		if(friend == L)
@@ -99,7 +99,7 @@ GLOBAL_LIST_INIT(cat_default_emotes, list(
 		return span_notice("[src] ignores you.")
 	return null
 
-/mob/living/simple_mob/animal/passive/cat/proc/become_friends_op(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/cat/proc/become_friends_op(datum/act/op/A) as null
 	var/mob/living/L = A.actor
 	rel_set(src, nameof(friend), L)
 	face_atom(L)
@@ -167,7 +167,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cat/bluespace)
 	configure(mob_movement(makes_dirt = 0))
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/passive/cat/bluespace/replace_death(gibbed)
+/mob/living/simple_mob/animal/passive/cat/bluespace/replace_death(gibbed as num)
 	animate(src, alpha = 0, color = "#0000FF", time = 0.5 SECOND)
 	expire(0.5 SECOND)
 	return TRUE
@@ -257,10 +257,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cat)
 	op("name_with_penlight", item(/obj/item/flashlight/pen), label("Use"), needs(req_is(nameof(named), FALSE, because = MSG(cat/named))), asks(/datum/prompt/text, fields = list("title" = "Name", "question" = computed(PROC_REF(name_question)), "max_len" = MAX_NAME_LEN, "encode" = FALSE, "name_text" = TRUE, "timeout" = 0), step = "name"), then(PROC_REF(cat_name_entered)))
 	look_from(nameof(icon_state), living = "*", dead = "*_dead", rest = "*_rest")
 
-/mob/living/simple_mob/animal/passive/cat/proc/name_question(datum/act/A)
+/mob/living/simple_mob/animal/passive/cat/proc/name_question(datum/act/A) as text
 	return "Give \the [name] a name"
 
-/mob/living/simple_mob/animal/passive/cat/proc/cat_name_entered(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/cat/proc/cat_name_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/tmp_name = sanitizeSafe(A.step_value("name"), MAX_NAME_LEN)
 	if(named || !length(tmp_name))
@@ -284,7 +284,7 @@ CAPABILITIES(/obj/item/cat_box)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/cat_box/proc/interaction_self(datum/act/op/A)
+/obj/item/cat_box/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(loc?.release_refusal(src, user))
 		return TRUE
@@ -354,7 +354,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cat/tabiranth)
 /mob/living/simple_mob/animal/passive/cat/tabiranth/life_special(datum/seq_frame/life/F)
 	. = ..()
 	if ((src.ai_brain != null) && src.friend)
-		var/friend_dist = get_dist(src,src.friend)
+		var/friend_dist = exterior_dist(src,src.friend)
 		if (friend_dist <= 1)
 			if (src.friend.stat >= DEAD || src.friend.is_critical())
 				if (prob((src.friend.stat < DEAD)? 50 : 15))
@@ -374,7 +374,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cat/tabiranth)
 //Emergency teleport - Until a spriter makes something better
 /mob/living/simple_mob/animal/passive/cat/tabiranth
 
-/mob/living/simple_mob/animal/passive/cat/tabiranth/on_death(gibbed)
+/mob/living/simple_mob/animal/passive/cat/tabiranth/on_death(gibbed as num)
 	. = ..()
 	set_icon_state("")
 	flick("kphaseout",src)

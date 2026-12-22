@@ -62,14 +62,14 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	op("interact", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(TYPE_PROC_REF(/atom, op_interact)))
 	ref_one(nameof(current_track), /datum/track)
 
-/obj/machinery/media/jukebox/proc/validate_track_library()
+/obj/machinery/media/jukebox/proc/validate_track_library() as null
 	if(!LAZYLEN(getTracksList()))
 		atom_break()
 
-/obj/machinery/media/jukebox/proc/getTracksList()
+/obj/machinery/media/jukebox/proc/getTracksList() as /list /*returns: list(/datum/track)*/
 	return hacked ? media_tracks_all_tracks() : media_tracks_jukebox_tracks()
 
-/obj/machinery/media/jukebox/proc/work_step(datum/act/timer/A)
+/obj/machinery/media/jukebox/proc/work_step(datum/act/timer/A) as num
 	if(!operable())
 		disconnect_media_source()
 		set_playing(0)
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	start_stop_song()
 
 // Tells the media manager to start or stop playing based on current settings.
-/obj/machinery/media/jukebox/proc/start_stop_song()
+/obj/machinery/media/jukebox/proc/start_stop_song() as null
 	if(current_track() && playing)
 		media_url = current_track().url
 		STAMP(src, media_start_time, CLOCK_WORLD)
@@ -109,23 +109,23 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	for(var/obj/item/juke_remote/remote as anything in remotes)
 		remote.update_music()
 
-/obj/machinery/media/jukebox/proc/set_hacked(newhacked)
+/obj/machinery/media/jukebox/proc/set_hacked(newhacked as num) as null
 	if(hacked == newhacked)
 		return
 	hacked = newhacked
 	tracked_changed(src, nameof(hacked))
 
-/obj/machinery/media/jukebox/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	wires_open(src, user)
 	return OP_OK
 
-/obj/machinery/media/jukebox/proc/multitool_used(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	wires_open(src, user)
 	return OP_OK
 
-/obj/machinery/media/jukebox/proc/wrench_used(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(playing)
@@ -147,15 +147,15 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	if(!operable() && playing)
 		StopPlaying()
 
-/obj/machinery/media/jukebox/proc/appearance_live()
+/obj/machinery/media/jukebox/proc/appearance_live() as num
 	return (operable() && anchored) ? 1 : 0
 
-/obj/machinery/media/jukebox/proc/appearance_suffix()
+/obj/machinery/media/jukebox/proc/appearance_suffix() as text
 	if(appearance_live())
 		return ""
 	return broken_now() ? "-broken" : "-nopower"
 
-/obj/machinery/media/jukebox/proc/appearance_panel()
+/obj/machinery/media/jukebox/proc/appearance_panel() as num
 	return (appearance_live() && panel_open) ? 1 : 0
 
 /obj/machinery/media/jukebox/draw(datum/look/look)
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 
 /// The base sprite follows power and breakage; a running jukebox lights up, an open panel shows. (An emagged jukebox never plays: pressing play sets off its
 /// airhorn and explosion, and the emag stops what was playing, so the old emagged-and-running overlay could not show.)
-/obj/machinery/media/jukebox/proc/jukebox_look(datum/look/look)
+/obj/machinery/media/jukebox/proc/jukebox_look(datum/look/look) as null
 	look.state("[state_base][appearance_suffix()]")
 	if(appearance_live() && playing)
 		look.overlay("[state_base]-running")
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 		data["current_genre"] = current_track().genre
 	data["percent"] = (playing && current_track()) ? min(1, (world.time - media_start_time) / current_track().duration) : 0
 
-	var/list/tgui_tracks = list()
+	var/list/tgui_tracks /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/track/T in getTracksList())
 		tgui_tracks.Add(list(T.toTguiList()))
 	data["tracks"] = tgui_tracks
@@ -210,29 +210,29 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	data["volume"] = volume
 	return data
 
-/obj/machinery/media/jukebox/proc/ui_act_change_track(datum/act/op/A, change_track)
+/obj/machinery/media/jukebox/proc/ui_act_change_track(datum/act/op/A, change_track as text) as num
 	var/datum/track/T = ui_ref(change_track, getTracksList(), /datum/track)
 	if(istype(T))
 		rel_set(src, nameof(src.current_track), T)
 		StartPlaying()
 	return TRUE
 
-/obj/machinery/media/jukebox/proc/ui_act_loopmode(datum/act/op/A, loopmode)
+/obj/machinery/media/jukebox/proc/ui_act_loopmode(datum/act/op/A, loopmode as num) as num
 	var/newval = loopmode
-	set_loop_mode(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode))
+	set_loop_mode(num_or_null(sanitize_inlist(newval, list(JUKEMODE_NEXT, JUKEMODE_RANDOM, JUKEMODE_REPEAT_SONG, JUKEMODE_PLAY_ONCE), loop_mode)))
 	return TRUE
 
-/obj/machinery/media/jukebox/proc/ui_act_volume(datum/act/op/A, val)
+/obj/machinery/media/jukebox/proc/ui_act_volume(datum/act/op/A, val as num) as num
 	var/newval = val
 	set_volume(clamp(newval, 0, 1))
 	update_music() // To broadcast volume change without restarting song
 	return TRUE
 
-/obj/machinery/media/jukebox/proc/ui_act_stop(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/ui_act_stop(datum/act/op/A) as num
 	StopPlaying()
 	return OP_OK
 
-/obj/machinery/media/jukebox/proc/ui_act_play(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/ui_act_play(datum/act/op/A) as num
 	if(emagged())
 		play_sfx(src, SFX_ITEMS_AIRHORN)
 		for(var/mob/living/carbon/M in ohearers(6, src))
@@ -254,21 +254,21 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 		StartPlaying()
 	return TRUE
 
-/obj/machinery/media/jukebox/proc/ui_act_add_new_track(datum/act/op/A, artist, duration, genre, lobby, secret, title, url)
+/obj/machinery/media/jukebox/proc/ui_act_add_new_track(datum/act/op/A, artist as text, duration as num, genre as text, lobby as num, secret as num, title as text, url as text) as null
 	var/mob/user = A.actor
 	SSmedia_tracks.add_track(user, url, title, duration * 10, artist, genre, secret, lobby)
 
-/obj/machinery/media/jukebox/proc/ui_act_remove_new_track(datum/act/op/A, raw_ref)
+/obj/machinery/media/jukebox/proc/ui_act_remove_new_track(datum/act/op/A, raw_ref as text) as null
 	var/mob/user = A.actor
 	var/datum/track/track_to_remove = ui_ref(raw_ref, getTracksList(), /datum/track)
 	if(track_to_remove == current_track() && playing)
 		StopPlaying()
 	SSmedia_tracks.remove_track(user, track_to_remove)
 
-/obj/machinery/media/jukebox/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/media/jukebox/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
-/obj/machinery/media/jukebox/proc/explode()
+/obj/machinery/media/jukebox/proc/explode() as null
 	walk_to(src,0)
 	src.visible_message(span_danger("\The [src] blows apart!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 
@@ -278,18 +278,18 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 
 	replace_with(src, /obj/effect/decal/cleanable/blood/oil)
 
-/obj/machinery/media/jukebox/proc/on_emag(datum/act/op/A)
+/obj/machinery/media/jukebox/proc/on_emag(datum/act/op/A) as num
 	set_emagged(1)
 	StopPlaying()
 	visible_message(span_danger("\The [src] makes a fizzling sound."), chat_type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
-/obj/machinery/media/jukebox/proc/StopPlaying()
+/obj/machinery/media/jukebox/proc/StopPlaying() as null
 	set_playing(0)
 	set_use_power(USE_POWER_IDLE)
 	start_stop_song()
 
-/obj/machinery/media/jukebox/proc/StartPlaying()
+/obj/machinery/media/jukebox/proc/StartPlaying() as null
 	if(!current_track())
 		return
 	set_playing(1)
@@ -297,7 +297,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 	start_stop_song()
 
 // Advance to the next track - Don't start playing it unless we were already playing
-/obj/machinery/media/jukebox/proc/NextTrack()
+/obj/machinery/media/jukebox/proc/NextTrack() as null
 	var/list/tracks = getTracksList()
 	if(!tracks.len) return
 	var/curTrackIndex = max(1, tracks.Find(current_track()))
@@ -307,7 +307,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 		start_stop_song()
 
 // Advance to the next track - Don't start playing it unless we were already playing
-/obj/machinery/media/jukebox/proc/PrevTrack()
+/obj/machinery/media/jukebox/proc/PrevTrack() as null
 	var/list/tracks = getTracksList()
 	if(!tracks.len) return
 	var/curTrackIndex = max(1, tracks.Find(current_track()))
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/machinery/media/jukebox)
 
 	use_power = USE_POWER_OFF
 
-	var/list/custom_tracks
+	var/list/custom_tracks //: list(/datum/track)
 
 CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 	without("silicon_hand") // silicons can't use it by a plain click
@@ -354,17 +354,17 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 // Just junk to make it sneaky - I wish a lot more stuff was on /obj/machinery/media instead of /jukebox so I could use that.
 /obj/machinery/media/jukebox/ghost/is_incorporeal()
 	return TRUE
-/obj/machinery/media/jukebox/ghost/audible_message(message, deaf_message, hearing_distance, radio_message, runemessage)
+/obj/machinery/media/jukebox/ghost/audible_message(message /*: /obj/machinery/atmospherics/unary/engine|text */, deaf_message as num|text, hearing_distance as num, radio_message, runemessage as text)
 	return
-/obj/machinery/media/jukebox/ghost/visible_message(message, blind_message, list/exclude_mobs, range, runemessage, chat_type)
+/obj/machinery/media/jukebox/ghost/visible_message(message as text, blind_message as text, list/exclude_mobs /*: list(/mob) */, range as num, runemessage as text, chat_type as text)
 	return
 /// Untouchable: no interactions at all (the old attackby/attack_hand returned); only ghosts use it.
 
-/obj/machinery/media/jukebox/ghost/set_use_power(new_use_power)
+/obj/machinery/media/jukebox/ghost/set_use_power(new_use_power as num|text)
 	return
 /obj/machinery/media/jukebox/ghost/power_change()
 	return
-/obj/machinery/media/jukebox/ghost/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/machinery/media/jukebox/ghost/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	return
 /obj/machinery/media/jukebox/ghost/explode()
 	return
@@ -377,7 +377,7 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 	..()
 	look.effect(PROC_REF(ghost_pulse), playing)
 
-/obj/machinery/media/jukebox/ghost/proc/ghost_pulse(now_playing)
+/obj/machinery/media/jukebox/ghost/proc/ghost_pulse(now_playing) as null
 	if(now_playing)
 		animate(src, alpha = 200, time = 5, loop = -1)
 	else
@@ -385,10 +385,11 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 // End junk
 
 /// Old attack_ghost: staff get the controls, other ghosts hear what's playing.
-/obj/machinery/media/jukebox/ghost/proc/ghost_jukebox_observer_use(datum/act/op/A)
-	var/mob/observer/dead/M = A.actor
-	if(!istype(M))
+/obj/machinery/media/jukebox/ghost/proc/ghost_jukebox_observer_use(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/observer/dead))
 		return TRUE
+	var/mob/observer/dead/M = acting_mob
 
 	if(admin_require(M.client, R_FUN|R_ADMIN, "ghost_jukebox_observer_use", 0))
 		interact(M)
@@ -401,7 +402,7 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 /obj/machinery/media/jukebox/ghost/getTracksList()
 	return (custom_tracks + ..())
 
-/obj/machinery/media/jukebox/ghost/proc/remove_custom_track(mob/user, track)
+/obj/machinery/media/jukebox/ghost/proc/remove_custom_track(mob/user, track) as null
 	var/client/C = user?.client
 	if(!track)
 		return
@@ -419,18 +420,18 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 	VV_DROPDOWN_OPTION("add_track", "Add New Track")
 	VV_DROPDOWN_OPTION("remove_track", "Remove Track")
 
-/obj/machinery/media/jukebox/ghost/proc/vv_topic_add_track(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/vv_topic_add_track(datum/act/op/A) as num
 	if(track_duration_entered(A))
 		rel_add(src, nameof(custom_tracks), new /datum/track(A.step_value("url"), A.step_value("title"), A.step_value("duration"), A.step_value("artist") || "", "! Admin Loaded !"))
 	A.actor.client?.debug_variables(src)
 	return OP_OK
 
-/obj/machinery/media/jukebox/ghost/proc/vv_topic_remove_track(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/vv_topic_remove_track(datum/act/op/A) as num
 	remove_custom_track(A.actor, A.answer?.value)
 	A.actor.client?.debug_variables(src)
 	return OP_OK
 
-/obj/machinery/media/jukebox/ghost/proc/vv_track_interrupted(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/vv_track_interrupted(datum/act/op/A) as num
 	if(A.reason != /datum/msg/op/answer_no || !track_duration_entered(A))
 		return OP_OK
 	var/datum/entry/part/req/rights/needed = req_rights(R_FUN|R_ADMIN)
@@ -438,13 +439,13 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 		return OP_OK
 	return vv_topic_add_track(A)
 
-/obj/machinery/media/jukebox/ghost/proc/track_url_entered(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/track_url_entered(datum/act/op/A) as num
 	return !!A.step_value("url")
 
-/obj/machinery/media/jukebox/ghost/proc/track_title_entered(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/track_title_entered(datum/act/op/A) as num
 	return track_url_entered(A) && !!A.step_value("title")
 
-/obj/machinery/media/jukebox/ghost/proc/track_duration_entered(datum/act/op/A)
+/obj/machinery/media/jukebox/ghost/proc/track_duration_entered(datum/act/op/A) as num
 	return track_title_entered(A) && !!A.step_value("duration")
 
 /obj/machinery/media/jukebox/casinojukebox
@@ -470,14 +471,14 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 // ---- the wires ----
 
 /// The lights hint at the state each wire drives.
-/obj/machinery/media/jukebox/proc/wire_lights()
+/obj/machinery/media/jukebox/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The power light is [(broken_now() || power_lost()) ? "off." : "on."]",
 		"The parental guidance light is [hacked ? "off." : "on."]",
 		"The data light is [wire_is_cut(src, WIRE_REVERSE) ? "hauntingly dark." : "glowing softly."]")
 
 /// A wire cut or mended: the power wire shocks, the hack wire hacks, the playback wires set the speed and direction.
-/obj/machinery/media/jukebox/proc/wire_cut_heard(datum/act/A)
+/obj/machinery/media/jukebox/proc/wire_cut_heard(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	switch(N.wire)
 		if(WIRE_MAIN_POWER1)
@@ -493,20 +494,20 @@ CAPABILITIES(/obj/machinery/media/jukebox/ghost)
 			freq = newfreq
 
 /// A wire pulsed: each gives a hint of what it does; the playback wires work the player; the duds may shock.
-/obj/machinery/media/jukebox/proc/wire_pulse_heard(datum/act/A)
+/obj/machinery/media/jukebox/proc/wire_pulse_heard(datum/notice/wire_pulsed/A) as null
 	var/datum/notice/wire_pulsed/N = A
 	switch(N.wire)
 		if(WIRE_MAIN_POWER1)
-			visible_message(span_notice("[icon2html(src, viewers(src))] The power light flickers."))
+			visible_message(span_notice("[icon2html(src, exterior_viewers(src))] The power light flickers."))
 			shock(N.user, 90)
 		if(WIRE_JUKEBOX_HACK)
-			visible_message(span_notice("[icon2html(src, viewers(src))] The parental guidance light flickers."))
+			visible_message(span_notice("[icon2html(src, exterior_viewers(src))] The parental guidance light flickers."))
 		if(WIRE_REVERSE)
-			visible_message(span_notice("[icon2html(src, viewers(src))] The data light blinks ominously."))
+			visible_message(span_notice("[icon2html(src, exterior_viewers(src))] The data light blinks ominously."))
 		if(WIRE_SPEEDUP)
-			visible_message(span_notice("[icon2html(src, viewers(src))] The speakers squeaks."))
+			visible_message(span_notice("[icon2html(src, exterior_viewers(src))] The speakers squeaks."))
 		if(WIRE_SPEEDDOWN)
-			visible_message(span_notice("[icon2html(src, viewers(src))] The speakers rumble."))
+			visible_message(span_notice("[icon2html(src, exterior_viewers(src))] The speakers rumble."))
 		if(WIRE_START)
 			StartPlaying()
 		if(WIRE_STOP)

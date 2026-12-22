@@ -9,7 +9,7 @@
 	return link_get(src, LK_BUCKLED_TO)
 
 /// The mobs buckled to it: a fresh list, never null. Was BUCKLED_MOBS().
-/atom/movable/proc/buckled_mob_list() as /list
+/atom/movable/proc/buckled_mob_list() as /list /*returns: list(/mob/living)*/
 	return link_list(src, LK_BUCKLED_MOBS)
 
 /// What the mob pulls, or null (LK_PULLING). Was PULLING().
@@ -20,12 +20,12 @@
 /obj/structure/bed/chair/wheelchair/proc/pulling_target() as /atom/movable
 	return link_get(src, LK_PULLING)
 
-/// What pulls it, or null (LK_PULLED_BY). Was PULLED_BY().
-/atom/movable/proc/pulled_by_mob() as /mob/living
+/// A mob dragging it or a wheelchair held by its pusher (LK_PULLED_BY).
+/atom/movable/proc/pulled_by_mob() as /atom/movable
 	return link_get(src, LK_PULLED_BY)
 
 /// The grabs holding the mob: a fresh list, never null. Was GRABBED_BY().
-/mob/proc/grabbed_by_list() as /list
+/mob/proc/grabbed_by_list() as /list /*returns: list(/obj/item/grab)*/
 	return link_list(src, LK_GRABBED_BY)
 
 /// The mob the grab holds, or null (LK_GRABBING). Was GRAB_TARGET().
@@ -37,7 +37,7 @@
 	return link_get(src, LK_ORBITING)
 
 /// The atoms orbiting it: a fresh list, never null (LK_ORBITERS). Was ORBITERS().
-/atom/proc/orbiter_list() as /list
+/atom/proc/orbiter_list() as /list /*returns: list(/atom/movable)*/
 	return link_list(src, LK_ORBITERS)
 
 /// The mob holding grab item src (the grab lives in the assailant's hand), or null. Was GRAB_ASSAILANT().

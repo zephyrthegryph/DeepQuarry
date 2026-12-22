@@ -16,17 +16,17 @@
 /// The rune (and last word) are asked here, before the cast charges.
 /datum/spell/rune_write
 	/// What choose_targets() asked for, read by cast().
-	var/picked_rune
+	var/picked_rune as text|null
 	var/picked_beacon //: text
 
 /datum/spell/rune_write/target_questions(mob/user)
-	var/static/list/runes = list("Teleport", "Teleport Other", "Spawn a Tome", "Change Construct Type", "Convert", "EMP", "Drain Blood", "See Invisible", "Resurrect", "Hide Runes", "Reveal Runes", "Astral Journey", "Manifest a Ghost", "Imbue Talisman", "Sacrifice", "Wall", "Free Cultist", "Summon Cultist", "Deafen", "Blind", "BloodBoil", "Communicate", "Stun")
+	var/static/list/runes /*: list(text) */ = list("Teleport", "Teleport Other", "Spawn a Tome", "Change Construct Type", "Convert", "EMP", "Drain Blood", "See Invisible", "Resurrect", "Hide Runes", "Reveal Runes", "Astral Journey", "Manifest a Ghost", "Imbue Talisman", "Sacrifice", "Wall", "Free Cultist", "Summon Cultist", "Deafen", "Blind", "BloodBoil", "Communicate", "Stun")
 	if(!GLOB.cultwords["travel"])
 		runerandom()
 	return list(question_step("rune", /datum/prompt/choice, question = "Choose a rune to scribe", title = "Rune Scribing", choices = runes, timeout = 30 SECONDS), ask_call(PROC_REF(ask_beacon)))
 
 /// The last word of a teleport rune.
-/datum/spell/rune_write/proc/ask_beacon(datum/ask_sequence/spell_cast/asked)
+/datum/spell/rune_write/proc/ask_beacon(datum/ask_sequence/spell_cast/asked) as /list /*returns: list(text = json|path|/datum)*/
 	var/r = asked.get("rune")
 	if(r != "Teleport" && r != "Teleport Other")
 		return null
@@ -41,7 +41,7 @@
 		return list()
 	var/beacon
 	if(r == "Teleport" || r == "Teleport Other")
-		beacon = asked.get("beacon")
+		beacon = asked.beacon
 		if(!beacon)
 			return list()
 	picked_rune = text_or_null(r)

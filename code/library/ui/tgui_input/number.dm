@@ -15,7 +15,7 @@
  * * timeout - The timeout of the number input, after which the modal will close and qdel itself. Set to zero for no timeout.
  * * round_value - whether the inputted number is rounded down into an integer.
  */
-/proc/tgui_input_number(mob/user, message, title = "Number Input" as text, default = 0 as num, max_value = INFINITY, min_value = 0 as num, timeout = 0 as num, round_value = TRUE as num, ui_state = GLOB.tgui_always_state)
+/proc/tgui_input_number(mob/user, message as text, title = "Number Input" as text, default = 0 as num, max_value /*: num */ = INFINITY, min_value = 0 as num, timeout = 0 as num, round_value = TRUE as num, ui_state = GLOB.tgui_always_state) as num
 	if (!istype(user))
 		if (istype(user, /client))
 			var/client/client = user
@@ -44,27 +44,27 @@
 	/// Boolean field describing if the tgui_input_number was closed by the user.
 	var/closed as num|null
 	/// The default (or current) value, shown as a default. Users can press reset with this.
-	var/default
+	var/default //: num|null
 	/// The entry that the user has return_typed in.
-	var/entry
+	var/entry as num|null
 	/// The maximum value that can be entered.
-	var/max_value
+	var/max_value //: num|null
 	/// The prompt's body, if any, of the TGUI window.
-	var/message
+	var/message //: text|null
 	/// The minimum value that can be entered.
-	var/min_value
+	var/min_value //: num|null
 	/// Whether the submitted number is rounded down into an integer.
-	var/round_value
+	var/round_value //: num|null
 	/// The time at which the number input was created, for displaying timeout progress.
 	var/start_time = 0 as num
 	/// The lifespan of the number input, after which the window will close and delete itself.
-	var/timeout
+	var/timeout //: num|null
 	/// The title of the TGUI window
-	var/title
+	var/title as text|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_input_number/New(mob/user, message, title, default, max_value, min_value, timeout, round_value, datum/tgui_state/ui_state)
+/datum/tgui_input_number/New(mob/user, message as text, title as text, default /*: num|null */, max_value as num, min_value as num, timeout as num, round_value as num, datum/tgui_state/ui_state)
 	src.default = default
 	src.max_value = max_value
 	src.message = message
@@ -91,7 +91,7 @@
  * Waits for a user's response to the tgui_input_number's prompt before returning. Returns early if
  * the window was closed by the user.
  */
-/datum/tgui_input_number/proc/wait()
+/datum/tgui_input_number/proc/wait() as null
 	while (!entry && !closed && !QDELETED(src))
 		stoplag(1) // ALLOW(scheduler): tgui_input is the blocking prompt API itself: it waits on the player by design
 
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/tgui_input_number)
 	return state()
 
 /datum/tgui_input_number/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["init_value"] = default // Default is a reserved keyword
 	data["large_buttons"] = TRUE
 	data["max_value"] = max_value
@@ -122,13 +122,13 @@ CAPABILITIES(/datum/tgui_input_number)
 
 /// /datum/tgui_input_number's window data.
 /datum/tgui_input_number/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["timeout"] = null
 	if(timeout)
 		data["timeout"] = CLAMP01((timeout - (world.time - start_time) - 1 SECONDS) / (timeout - 1 SECONDS))
 	return data
 
-/datum/tgui_input_number/proc/ui_act_submit(datum/act/op/A, entry)
+/datum/tgui_input_number/proc/ui_act_submit(datum/act/op/A, entry as num) as num
 	var/mob/user = A.actor
 	if(!isnum(entry))
 		CRASH("A non number was input into tgui input number by [user]")
@@ -142,12 +142,12 @@ CAPABILITIES(/datum/tgui_input_number)
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_input_number/proc/ui_act_cancel(datum/act/op/A)
+/datum/tgui_input_number/proc/ui_act_cancel(datum/act/op/A) as num
 	closed = TRUE
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_input_number/proc/set_entry(entry)
+/datum/tgui_input_number/proc/set_entry(entry as num) as null
 	src.entry = entry
 	tracked_changed(src, nameof(entry))
 

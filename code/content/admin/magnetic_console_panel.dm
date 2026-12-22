@@ -43,19 +43,19 @@ CAPABILITIES(/obj/machinery/magnetic_controller)
 	data["code"] = code
 	data["speed"] = speed
 	data["path"] = path
-	var/list/merged_1 = ui_data_obj_machinery_magnetic_controller(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = null|num|text))|num) */ = ui_data_obj_machinery_magnetic_controller(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/magnetic_controller's window data.
-/obj/machinery/magnetic_controller/proc/ui_data_obj_machinery_magnetic_controller(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/magnetic_controller/proc/ui_data_obj_machinery_magnetic_controller(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|num)*/
+	var/list/data /*: list(text = list(list(text = null|num|text))|num) */ = list()
 	data["autolink"] = !!autolink
 	data["moving"] = !!path_moving
 
-	var/list/magnet_rows = list()
+	var/list/magnet_rows /*: list(list(text = null|num|text)) */ = list()
 	var/i = 0
 	for(var/obj/machinery/magnetic_module/M in magnets)
 		i++
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/machinery/magnetic_controller)
 	data["magnets"] = magnet_rows
 	return data
 
-/obj/machinery/magnetic_controller/proc/ui_gate(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return FALSE
@@ -79,14 +79,14 @@ CAPABILITIES(/obj/machinery/magnetic_controller)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_set_frequency(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_set_frequency(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_operation(user, "setfreq")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_set_code(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_set_code(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -94,69 +94,69 @@ CAPABILITIES(/obj/machinery/magnetic_controller)
 	magnet_operation(user, "setfreq")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_probe(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_probe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_operation(user, "probe")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_toggle_power(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_toggle_power(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_radio_op(user, "togglepower")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_elec_minus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_elec_minus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_radio_op(user, "minuselec")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_elec_plus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_elec_plus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_radio_op(user, "pluselec")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_mag_minus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_mag_minus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_radio_op(user, "minusmag")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_mag_plus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_mag_plus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_radio_op(user, "plusmag")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_speed_minus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_speed_minus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_operation(user, "minusspeed")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_speed_plus(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_speed_plus(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	magnet_operation(user, "plusspeed")
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_set_path(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_set_path(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	magnet_path_entered(A)
 	return TRUE
 
-/obj/machinery/magnetic_controller/proc/ui_act_toggle_moving(datum/act/op/A)
+/obj/machinery/magnetic_controller/proc/ui_act_toggle_moving(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

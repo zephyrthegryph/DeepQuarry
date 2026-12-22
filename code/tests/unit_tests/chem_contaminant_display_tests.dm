@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A chemical dispenser with a hydrogen cartridge and an empty beaker set in it.
-/datum/unit_test/proc/cdisp_dispenser()
+/datum/unit_test/proc/cdisp_dispenser() as /obj/machinery/chemical_dispenser/ert
 	var/obj/machinery/chemical_dispenser/ert/D = allocate(/obj/machinery/chemical_dispenser/ert, test_floor())
 	var/obj/item/reagent_containers/chem_disp_cartridge/C = own(variant_new(VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/hydrogen), test_floor()))
 	D.cartridges[C.label] = C

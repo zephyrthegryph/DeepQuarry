@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/halogen_counter)
 	configure(item_thrown(force = 0))
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 
-/obj/item/halogen_counter/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/halogen_counter/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!iscarbon(M))
 		to_chat(user, span_warning("This device can only scan organic beings!"))
 		return ITEM_INTERACT_FAILURE

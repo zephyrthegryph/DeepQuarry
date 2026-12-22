@@ -1,9 +1,9 @@
-GLOBAL_VAR(world_time_season)
-GLOBAL_VAR(world_time_year)
-GLOBAL_VAR(world_time_month)
-GLOBAL_VAR(world_time_day)
+GLOBAL_VAR(world_time_season) //: text|null
+GLOBAL_VAR(world_time_year) //: num
+GLOBAL_VAR(world_time_month) //: num|null
+GLOBAL_VAR(world_time_day) //: num|null
 
-/proc/setup_season()
+/proc/setup_season() as null
 	GLOB.world_time_month = text2num(time2text(world.timeofday, "MM")) 	// get the current month
 	switch(GLOB.world_time_month)
 		if(1 to 2)
@@ -35,7 +35,7 @@ GLOBAL_VAR(world_time_day)
 	var/trees = null as text|null
 	var/snow_chance = 10 as num
 	/// The sprite of the season's flowers or leaves lying on this tile (null for none), rolled once when the tile is made.
-	var/season_overlay
+	var/season_overlay as text|null
 
 
 /// Picks the season's spawn tables, then rolls the tile's tree, animal and (grass) rolls and its season overlay.
@@ -90,7 +90,7 @@ GLOBAL_VAR(world_time_day)
 	set_season_overlay(roll_season_overlay()) // after the tile's other rolls, where the draw used to roll it
 
 /// What the tile is described as in this season.
-/turf/simulated/floor/outdoors/grass/seasonal/proc/season_desc()
+/turf/simulated/floor/outdoors/grass/seasonal/proc/season_desc() as text
 	switch(GLOB.world_time_season)
 		if("spring")
 			return "Lush green grass, flourishing! Little flowers peek out from between the blades here and there!"
@@ -102,7 +102,7 @@ GLOBAL_VAR(world_time_day)
 			return "Dry, seemingly dead grass! It's too cold for the grass..."
 
 /// The flowers (spring) or leaves (autumn) this tile has, if any.
-/turf/simulated/floor/outdoors/grass/seasonal/proc/roll_season_overlay()
+/turf/simulated/floor/outdoors/grass/seasonal/proc/roll_season_overlay() as text
 	switch(GLOB.world_time_season)
 		if("spring")
 			if(prob(50))
@@ -123,10 +123,10 @@ GLOBAL_VAR(world_time_day)
 	animal_chance = 0
 	snow_chance = 0
 
-DECLARE_SHARED_CACHE(seasonal_grass_overlays, GLOBAL_PROC_REF(build_seasonal_grass_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(seasonal_grass_overlays, GLOBAL_PROC_REF(build_seasonal_grass_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for seasonal_grass_overlays.
-/proc/build_seasonal_grass_overlay(icon, state)
+/proc/build_seasonal_grass_overlay(icon, state) as /image
 	var/image/I = image(icon = icon, icon_state = state, layer = ABOVE_TURF_LAYER) // Icon should be abstracted out
 	I.plane = TURF_PLANE
 	I.color = null

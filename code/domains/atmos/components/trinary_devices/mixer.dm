@@ -53,14 +53,14 @@
 	rust_set_budget_leg("in2", 2, 3, RUST_FLOW_MIX, 0, RUST_ROLE_OUTPUT, node2_concentration, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles as num, power_w as num, target_reached)
+/obj/machinery/atmospherics/trinary/mixer/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
 	set_last_flow_rate(moles)
 
 /// A port bound: its region exists in Rust, so the legs can be registered once the last one is.
-/obj/machinery/atmospherics/trinary/mixer/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/trinary/mixer/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 3)
 		rust_device_dirty()
@@ -82,18 +82,18 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 
 /// The window's data.
 /obj/machinery/atmospherics/trinary/mixer/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["on"] = use_power
 	data["set_pressure"] = round(set_flow_rate)
 	data["max_pressure"] = min(air1.return_volume(), air2.return_volume())
 	data["node1_concentration"] = round(node1_concentration*100, 1)
 	data["node2_concentration"] = round(node2_concentration*100, 1)
-	var/list/node_connects = get_node_connect_dirs()
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
 	data["node1_dir"] = dir_name(node_connects[1],TRUE)
 	data["node2_dir"] = dir_name(node_connects[2],TRUE)
 	return data
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_power_switched(datum/act/op/A)
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_power_switched(datum/act/op/A) as num
 	toggle_power()
 	return OP_OK
 
@@ -105,12 +105,12 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/mixer)
 		set_set_flow_rate(clamp(pressure, 0, most))
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration) as num
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node1(datum/act/op/A, concentration as num) as num
 	set_node1_concentration(max(0, min(1, concentration / 100)))
 	set_node2_concentration(1.0 - node1_concentration)
 	return OP_OK
 
-/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration) as num
+/obj/machinery/atmospherics/trinary/mixer/proc/ui_node2(datum/act/op/A, concentration as num) as num
 	set_node2_concentration(max(0, min(1, concentration / 100)))
 	set_node1_concentration(1.0 - node2_concentration)
 	return OP_OK

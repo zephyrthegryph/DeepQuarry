@@ -8,7 +8,7 @@ ADMIN_VERB(manage_event_triggers, R_FUN, "Manage Event Triggers", "Open dialogue
 /datum/prompt/choice/manage_event_triggers
 	rights = R_FUN
 	timeout = 0
-	var/owner_ckey
+	var/owner_ckey //: text|null
 	var/obj/effect/landmark/event_trigger/trigger
 	var/needs_trigger = FALSE as num
 	recheck_on_open = TRUE
@@ -26,13 +26,13 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 /datum/prompt/choice/manage_event_triggers/recheck_extra()
 	return needs_trigger && QDELETED(trigger) ? "gone" : null
 
-/mob/proc/ask_manage_event_triggers()
+/mob/proc/ask_manage_event_triggers() as null
 	ask_event_trigger_choice(PROC_REF(event_trigger_mode_picked), null, null, "Manage Event Triggers", "What do you wish to do?", list("Create Notification Trigger", "Create Narration Trigger", "Manage Personal Triggers", "Manage Other's Triggers", "Cancel"), FALSE, "Cancel")
 
-/mob/proc/ask_event_trigger_choice(next, owner_ckey, obj/effect/landmark/event_trigger/trigger, title, question, list/choices, buttons = FALSE, default = null)
+/mob/proc/ask_event_trigger_choice(next as text, owner_ckey as text, obj/effect/landmark/event_trigger/trigger, title as text, question as text, list/choices, buttons = FALSE as num, default = null as text) as null
 	open_request(src, /datum/prompt/choice/manage_event_triggers, next, answerer = src, owner_ckey = owner_ckey, trigger = trigger, title = title, question = question, choices = choices, buttons = buttons, default = default)
 
-/mob/proc/event_trigger_mode_picked(datum/act/request/A)
+/mob/proc/event_trigger_mode_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/choice = A.answer.value
@@ -52,23 +52,23 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 		if("Manage Other's Triggers")
 			open_request(src, /datum/prompt/text, PROC_REF(event_trigger_other_entered), answerer = src, rights = R_FUN, timeout = 0, title = "CKEY", question = "input trigger owner's ckey", default = "", max_len = MAX_MESSAGE_LEN)
 
-/mob/proc/event_trigger_other_entered(datum/act/request/A)
+/mob/proc/event_trigger_other_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	list_event_triggers(A.answer.value)
 
-/mob/proc/list_event_triggers(owner_ckey)
+/mob/proc/list_event_triggers(owner_ckey as text) as null
 	var/mob/user = src
-	var/list/triggers = slot_datums(GLOB.event_triggers[owner_ckey])
+	var/list/triggers /*: list(/datum) */ = slot_datums(GLOB.event_triggers[owner_ckey])
 	if(!LAZYLEN(triggers))
 		to_chat(user, span_notice(owner_ckey == user.ckey ? "You don't have any landmarks to manage!" : "[owner_ckey] doesn't have any landmarks to manage!"))
 		return
-	var/list/choices = triggers.Copy()
+	var/list/choices /*: list(/datum|text) */ = triggers.Copy()
 	choices |= list("Cancel", "Delete All")
 	ask_event_trigger_choice(PROC_REF(event_trigger_picked), owner_ckey, null, "Manage Personal Triggers", "Select a landmark to choose between teleporting to it or deleting it, select delete all to clear them.", choices)
 
 /// The owner is logged in and was active in the last 30 minutes (someone else's triggers only).
-/mob/proc/event_trigger_owner_active(owner_ckey) as /mob
+/mob/proc/event_trigger_owner_active(owner_ckey as text) as /mob
 	if(owner_ckey == ckey)
 		return null
 	var/client/owner = GLOB.directory[owner_ckey]
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 	if(stat_mob?.client && stat_mob.client.inactivity < 30 MINUTES)
 		return stat_mob
 
-/mob/proc/ask_delete_event_trigger(owner_ckey, obj/effect/landmark/event_trigger/trigger, sure_text, sure_message, next)
+/mob/proc/ask_delete_event_trigger(owner_ckey as text, obj/effect/landmark/event_trigger/trigger, sure_text as text, sure_message as text, next as text) as null
 	var/mob/stat_mob = event_trigger_owner_active(owner_ckey)
 	if(stat_mob)
 		ask_event_trigger_choice(next, owner_ckey, trigger, "Force Delete", "[stat_mob] has only been inactive for [stat_mob.client.inactivity / (1 MINUTE)] minutes.\n \
@@ -85,7 +85,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 		return
 	ask_event_trigger_choice(next, owner_ckey, trigger, "CONFIRM", sure_message, list("Go Back", sure_text), TRUE)
 
-/mob/proc/event_trigger_picked(datum/act/request/A)
+/mob/proc/event_trigger_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/manage_event_triggers/ask = A.answer
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 		return
 	ask_event_trigger_choice(PROC_REF(event_trigger_manage), ask.owner_ckey, trigger, "Manage [trigger.name]", "Teleport to Landmark or Delete it?", list("Teleport", "Delete"), TRUE)
 
-/mob/proc/event_triggers_delete_all(datum/act/request/A)
+/mob/proc/event_triggers_delete_all(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/manage_event_triggers/ask = A.answer
@@ -114,7 +114,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 	if(owner_ckey != user.ckey)
 		log_and_message_admins("[user.ckey] deleted all of [owner_ckey]'s event triggers[choice == "Confirm" ? " while [owner_ckey] was active" : ". [owner_ckey] was either inactive or disconnected at this time."]", user)
 
-/mob/proc/event_trigger_manage(datum/act/request/A)
+/mob/proc/event_trigger_manage(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/manage_event_triggers/ask = A.answer
@@ -130,7 +130,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 		return
 	ask_delete_event_trigger(ask.owner_ckey, trigger, "Delete it!", "ARE YOU SURE? THERE IS NO GOING BACK FROM DELETING [trigger.name]", PROC_REF(event_trigger_delete_one))
 
-/mob/proc/event_trigger_teleport_confirmed(datum/act/request/A)
+/mob/proc/event_trigger_teleport_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/manage_event_triggers/ask = A.answer
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/prompt/choice/manage_event_triggers)
 	if(ask.value == "Teleport me with my character")
 		user.forceMove(get_turf(ask.trigger))
 
-/mob/proc/event_trigger_delete_one(datum/act/request/A)
+/mob/proc/event_trigger_delete_one(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/manage_event_triggers/ask = A.answer

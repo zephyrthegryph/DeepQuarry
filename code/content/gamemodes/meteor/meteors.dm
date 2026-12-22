@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(meteor_wave_delay, 625) //minimum wait between waves in tenths of seconds
+GLOBAL_VAR_INIT(meteor_wave_delay, 625) /* minimum wait between waves in tenths of seconds */ //: num|null
 //set to at least 100 unless you want evarr ruining every round
 
 //Meteors probability of spawning during a given wave
@@ -9,7 +9,7 @@ GLOBAL_LIST_INIT(meteors_dust, list(/obj/effect/meteor/dust))
 */
 
 //for normal meteor event
-GLOBAL_LIST_INIT(meteors_normal, list(
+GLOBAL_LIST_INIT(meteors_normal, list( //: list(path = num)
 	/obj/effect/meteor/dust=3,
 	/obj/effect/meteor/medium=8,
 	/obj/effect/meteor/big=3,
@@ -18,7 +18,7 @@ GLOBAL_LIST_INIT(meteors_normal, list(
 	))
 
 //for threatening meteor event
-GLOBAL_LIST_INIT(meteors_threatening, list(
+GLOBAL_LIST_INIT(meteors_threatening, list( //: list(path = num)
 	/obj/effect/meteor/medium=5,
 	/obj/effect/meteor/big=10,
 	/obj/effect/meteor/flaming=3,
@@ -41,12 +41,12 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 //Meteor spawning global procs
 ///////////////////////////////
 
-/proc/spawn_meteors(number = 10, list/meteortypes, startSide, zlevel)
+/proc/spawn_meteors(number = 10 as num, list/meteortypes /*: list(path = num) */, startSide as num, zlevel /*: num */) as null
 	log_game("Spawning [number] meteors on the [dir2text(startSide)] of [zlevel]")
 	for(var/i = 0; i < number; i++)
 		spawn_meteor(meteortypes, startSide, zlevel)
 
-/proc/spawn_meteor(list/meteortypes, startSide, startLevel)
+/proc/spawn_meteor(list/meteortypes /*: list(path = num) */, startSide as num, startLevel) as null
 	if(isnull(startSide))
 		startSide = pick(GLOB.cardinal)
 	if(isnull(startLevel))
@@ -61,7 +61,7 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	walk_towards(M, M.dest, 3) // Slower Meteors
 	return
 
-/proc/spaceDebrisStartLoc(startSide, Z)
+/proc/spaceDebrisStartLoc(startSide as num, Z) as /turf
 	var/starty
 	var/startx
 	switch(startSide)
@@ -80,7 +80,7 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	var/turf/T = locate(startx, starty, Z)
 	return T
 
-/proc/spaceDebrisFinishLoc(startSide, Z)
+/proc/spaceDebrisFinishLoc(startSide as num, Z) as /turf
 	var/endy
 	var/endx
 	switch(startSide)
@@ -100,7 +100,7 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	return T
 
 // Override for special behavior when getting hit by meteors, and only meteors.  Return one if the meteor hasn't been 'stopped'.
-/atom/proc/handle_meteor_impact(obj/effect/meteor/meteor)
+/atom/proc/handle_meteor_impact(obj/effect/meteor/meteor) as num
 	return TRUE
 
 ///////////////////////
@@ -117,10 +117,10 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 	anchored = TRUE
 	var/hits = 4 as num
 	var/hitpwr = 2 as num //Level of ex_act to be called on hit.
-	var/dest
+	var/dest //: /turf|null
 	pass_flags = PASSTABLE
 	var/heavy = FALSE as num
-	var/z_original
+	var/z_original as num|null
 
 	var/meteordrop = /obj/item/ore/iron //: path
 	var/dropamt = 2 as num
@@ -132,18 +132,18 @@ GLOBAL_LIST_INIT(meteors_catastrophic, list(
 
 REGISTRY_MEMBERSHIP(/obj/effect/meteor, REGISTRY_METEORS)
 
-/obj/effect/meteor/proc/start_initial_spin()
+/obj/effect/meteor/proc/start_initial_spin() as null
 	z_original = z
 	SpinAnimation()
 
-/obj/effect/meteor/Move(atom/newloc, direct = 0, movetime)
+/obj/effect/meteor/Move(atom/newloc, direct = 0 as num, movetime as num)
 	if(z != z_original || loc == dest)
 		spent(src)
 		return
 
 	. = ..() //process movement...
 
-/obj/effect/meteor/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/meteor/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	var/turf/T = get_turf(loc)
 	ram_turf(T)
@@ -151,7 +151,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/meteor, REGISTRY_METEORS)
 	if(prob(10) && !istype(T, /turf/space)) //randomly takes a 'hit' from ramming
 		get_hit()
 
-/obj/effect/meteor/on_destroy(force)
+/obj/effect/meteor/on_destroy(force as num)
 	..()
 
 /obj/effect/meteor/Bump(atom/A)
@@ -174,7 +174,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/meteor, REGISTRY_METEORS)
 /obj/effect/meteor/CanPass(atom/movable/mover, turf/target)
 	return istype(mover, /obj/effect/meteor) ? TRUE : ..()
 
-/obj/effect/meteor/proc/ram_turf(turf/T)
+/obj/effect/meteor/proc/ram_turf(turf/T) as null
 	//first bust whatever is in the turf
 	for(var/atom/A in turf_contents_of_type(T, /atom))
 		if(A == src) // Don't hit ourselves.
@@ -189,17 +189,17 @@ REGISTRY_MEMBERSHIP(/obj/effect/meteor, REGISTRY_METEORS)
 			var/turf/simulated/wall/W = T
 			W.take_damage(wall_power) // Stronger walls can halt asteroids.
 
-/obj/effect/meteor/proc/get_shield_damage()
+/obj/effect/meteor/proc/get_shield_damage() as num
 	return max(((max(hits, 2)) * (heavy + 1) * rand(6, 12)) / hitpwr , 0)
 
 //process getting 'hit' by colliding with a dense object
 //or randomly when ramming turfs
-/obj/effect/meteor/proc/get_hit()
+/obj/effect/meteor/proc/get_hit() as null
 	hits--
 	if(hits <= 0)
 		die(TRUE)
 
-/obj/effect/meteor/proc/die(explode = TRUE)
+/obj/effect/meteor/proc/die(explode = TRUE as num) as null
 	make_debris()
 	meteor_effect(explode)
 	spent(src)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/effect/meteor)
 	op("mine_meteor", item(/obj/item/pickaxe), label("Break up"), then(PROC_REF(interaction_mine_meteor)))
 
 /// Old attackby: a pickaxe breaks the meteor up.
-/obj/effect/meteor/proc/interaction_mine_meteor(datum/act/op/A)
+/obj/effect/meteor/proc/interaction_mine_meteor(datum/act/op/A) as num
 	destroyed(src)
 	return OP_PASS
 
@@ -225,12 +225,12 @@ CAPABILITIES(/obj/effect/meteor)
 			return
 	return
 
-/obj/effect/meteor/proc/make_debris()
+/obj/effect/meteor/proc/make_debris() as null
 	for(var/throws = dropamt, throws > 0, throws--)
 		var/obj/item/O = new meteordrop(get_turf(src))
 		O.throw_at(dest, 5, 10)
 
-/obj/effect/meteor/proc/shake_players()
+/obj/effect/meteor/proc/shake_players() as null
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		var/turf/T = get_turf(M)
 		if(!T || T.z != src.z)
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/effect/meteor)
 		var/dist = get_dist(M.loc, src.loc)
 		shake_camera(M, dist > 20 ? 3 : 5, dist > 20 ? 1 : 3)
 
-/obj/effect/meteor/proc/meteor_effect(explode)
+/obj/effect/meteor/proc/meteor_effect(explode as num) as null
 	if(heavy)
 		shake_players()
 
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/effect/meteor)
 	dropamt = 3
 	wall_power = 200
 
-/obj/effect/meteor/medium/meteor_effect(explode)
+/obj/effect/meteor/medium/meteor_effect(explode as num)
 	..()
 	if(explode)
 		explosion(src.loc, 0, 1, 2, 3, 0)
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/effect/meteor)
 	dropamt = 4
 	wall_power = 400
 
-/obj/effect/meteor/big/meteor_effect(explode)
+/obj/effect/meteor/big/meteor_effect(explode as num)
 	..()
 	if(explode)
 		explosion(src.loc, 1, 2, 3, 4, 0)
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/effect/meteor)
 	meteordrop = /obj/item/ore/phoron
 	wall_power = 100
 
-/obj/effect/meteor/flaming/meteor_effect(explode)
+/obj/effect/meteor/flaming/meteor_effect(explode as num)
 	..()
 	if(explode)
 		explosion(src.loc, 1, 2, 3, 4, 0, 0, 5)
@@ -303,7 +303,7 @@ CAPABILITIES(/obj/effect/meteor)
 	meteordrop = /obj/item/ore/uranium
 	wall_power = 75
 
-/obj/effect/meteor/irradiated/meteor_effect(explode)
+/obj/effect/meteor/irradiated/meteor_effect(explode as num)
 	..()
 	if(explode)
 		explosion(src.loc, 0, 0, 4, 3, 0)
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/effect/meteor)
 	dropamt = 3
 	wall_power = 80
 
-/obj/effect/meteor/emp/meteor_effect(explode)
+/obj/effect/meteor/emp/meteor_effect(explode as num)
 	..()
 	// Best case scenario: Comparable to a low-yield EMP grenade.
 	// Worst case scenario: Comparable to a standard yield EMP grenade.
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/effect/meteor)
 	meteordrop = /obj/item/ore/phoron
 	wall_power = 150
 
-/obj/effect/meteor/tunguska/meteor_effect(explode)
+/obj/effect/meteor/tunguska/meteor_effect(explode as num)
 	..()
 	if(explode)
 		explosion(src.loc, 3, 6, 9, 20, 0)
@@ -368,7 +368,7 @@ CAPABILITIES(/obj/effect/meteor)
 	..()
 	new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 
-/obj/effect/meteor/medium/meatyore/meteor_effect(gib)
+/obj/effect/meteor/medium/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)
@@ -383,7 +383,7 @@ CAPABILITIES(/obj/effect/meteor)
 	..()
 	new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 
-/obj/effect/meteor/big/meatyore/meteor_effect(gib)
+/obj/effect/meteor/big/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)
@@ -398,7 +398,7 @@ CAPABILITIES(/obj/effect/meteor)
 	..()
 	new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 
-/obj/effect/meteor/flaming/meatyore/meteor_effect(gib)
+/obj/effect/meteor/flaming/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/effect/meteor)
 	..()
 	new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 
-/obj/effect/meteor/irradiated/meatyore/meteor_effect(gib)
+/obj/effect/meteor/irradiated/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)
@@ -428,7 +428,7 @@ CAPABILITIES(/obj/effect/meteor)
 	..()
 	new /obj/effect/decal/cleanable/blood/splatter(get_turf(src))
 
-/obj/effect/meteor/emp/meatyore/meteor_effect(gib)
+/obj/effect/meteor/emp/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)
@@ -439,7 +439,7 @@ CAPABILITIES(/obj/effect/meteor)
 	icon_state = "meaty_flaming"
 	meteordrop = /obj/item/reagent_containers/food/snacks/phorondragonmeat
 
-/obj/effect/meteor/tunguska/meatyore/meteor_effect(gib)
+/obj/effect/meteor/tunguska/meatyore/meteor_effect(gib /*: num */)
 	..()
 	if(gib)
 		gibs(get_turf(src), null, /obj/effect/gibspawner/human)

@@ -45,7 +45,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/tree)
 
 /mob/living/simple_mob/animal/space/tree
 
-/mob/living/simple_mob/animal/space/tree/on_death(gibbed)
+/mob/living/simple_mob/animal/space/tree/on_death(gibbed as num)
 	..()
 	play_sfx(src, SFX_EFFECTS_WOODCUTTING)
 	new /obj/item/stack/material/wood(loc)

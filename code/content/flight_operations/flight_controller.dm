@@ -7,13 +7,13 @@ SYSTEM_DEF(flight)
 	// The old subsystem depended on SSshuttles (its ships register in REGISTRY_OVERMAP_SHIPS); boot right after it.
 	needs = list(/datum/system/shuttles, /datum/system/expedition)
 	// rebuild_registry() registers any live expedition sites.
-	var/list/destinations = list()
-	var/alist/destination_by_target = alist()
-	var/list/vessels = list()
-	var/list/ports = list()
-	var/alist/port_by_landmark = alist()
-	var/list/plans = list()
-	var/tmp/list/current_run
+	var/list/destinations = list() //: list(text = /datum/flight_destination)
+	var/alist/destination_by_target = alist() //: alist(num|text = text)
+	var/list/vessels = list() //: list(text = /datum/flight_vessel)
+	var/list/ports = list() //: list(text = /datum/flight_port)
+	var/alist/port_by_landmark = alist() //: alist(num|text = text)
+	var/list/plans = list() //: list(text = /datum/flight_plan)
+	var/tmp/list/current_run //: list(text = /datum/flight_plan)
 	/// TRUE while a plan pass that ran out of budget waits to resume.
 	VAR_PRIVATE/plans_resuming = FALSE as num
 
@@ -28,7 +28,7 @@ CAPABILITIES(/datum/system/flight)
 	rebuild_registry()
 	log_world("World service [name] initialized: [length(vessels)] vessels, [length(destinations)] destinations, [length(ports)] ports.")
 
-/datum/system/flight/proc/rebuild_registry()
+/datum/system/flight/proc/rebuild_registry() as null
 	var/has_sif = FALSE
 	for(var/obj/effect/overmap/visitable/planet/planet as anything in REGISTRY_MEMBERS(REGISTRY_OVERMAP_VISITABLES))
 		if(lowertext(planet.name) == "sif")
@@ -62,7 +62,7 @@ CAPABILITIES(/datum/system/flight)
 			register_expedition(site)
 	seed_expedition_catalog()
 
-/datum/system/flight/proc/make_id(prefix, value)
+/datum/system/flight/proc/make_id(prefix as text, value as text) as text
 	var/safe = lowertext(replacetext("[value]", " ", "-"))
 	safe = replacetext(safe, "—", "-")
 	var/base = "[prefix]-[safe]"
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/system/flight)
 		candidate = "[base]-[suffix++]"
 	return candidate
 
-/datum/system/flight/proc/register_destination(obj/effect/overmap/visitable/target)
+/datum/system/flight/proc/register_destination(obj/effect/overmap/visitable/target) as /datum/flight_destination
 	if(!target || QDELETED(target))
 		return null
 	var/existing_id = destination_by_target[handle_of(target)]
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/system/flight)
 	var/datum/flight_destination/destination = new
 	destination.set_id(make_id("destination", target.name))
 	destination.set_name(target.name)
-	destination.set_description(target.desc)
+	destination.set_description(text_or_null(target.desc))
 	rel_set(destination, nameof(destination.target), target)
 	if(istype(target, /obj/effect/overmap/visitable/planet))
 		destination.set_kind(FLIGHT_DEST_SURFACE)
@@ -112,28 +112,28 @@ CAPABILITIES(/datum/system/flight)
 	destination_by_target[target_ref] = destination.id
 	return destination
 
-/datum/system/flight/proc/first_planet_id()
+/datum/system/flight/proc/first_planet_id() as text
 	for(var/id in destinations)
 		var/datum/flight_destination/destination = destinations?[id]
 		if(destination.kind == FLIGHT_DEST_SURFACE)
 			return destination.id
 	return "system-vir"
 
-/datum/system/flight/proc/planet_id_named(planet_name)
+/datum/system/flight/proc/planet_id_named(planet_name as text) as text
 	for(var/id in destinations)
 		var/datum/flight_destination/destination = destinations?[id]
 		if(destination.kind == FLIGHT_DEST_SURFACE && lowertext(destination.name) == lowertext(planet_name))
 			return destination.id
 	return null
 
-/datum/system/flight/proc/destination_id_named(destination_name)
+/datum/system/flight/proc/destination_id_named(destination_name as text) as text
 	for(var/id in destinations)
 		var/datum/flight_destination/destination = destinations?[id]
 		if(lowertext(destination.name) == lowertext(destination_name))
 			return destination.id
 	return null
 
-/datum/system/flight/proc/normalize_celestial_hierarchy()
+/datum/system/flight/proc/normalize_celestial_hierarchy() as null
 	var/sif_id = planet_id_named("Sif") || first_planet_id()
 	for(var/id in destinations)
 		var/datum/flight_destination/destination = destinations?[id]
@@ -143,7 +143,16 @@ CAPABILITIES(/datum/system/flight)
 			if(!destination.orbit_parent_id || destination.orbit_parent_id == "system-vir")
 				destination.set_orbit_parent_id(sif_id)
 
-/datum/system/flight/proc/seed_expedition_catalog()
+/datum/system/flight/proc/seed_expedition_catalog() as null
+	// Reserve one public stop per planet. Deal all specialties before repeats.
+	var/list/services /*: list(path) */ = list()
+	var/list/contracts /*: list(path) */ = list()
+	for(var/mission_path in GLOB.expedition_mission_types)
+		if(ispath(mission_path, /datum/expedition_mission/port))
+			services += mission_path
+		else
+			contracts += mission_path
+	var/list/remaining /*: list(path) */ = services.Copy()
 	for(var/id in destinations.Copy())
 		var/datum/flight_destination/planet = destinations?[id]
 		if(planet.kind != FLIGHT_DEST_SURFACE)
@@ -154,8 +163,12 @@ CAPABILITIES(/datum/system/flight)
 			if(site_destination.kind == FLIGHT_DEST_EXPEDITION && site_destination.orbit_parent_id == planet.id)
 				site_count++
 		while(site_count < 4)
-			var/list/mission_types = GLOB.expedition_mission_types
-			var/mission_type = pick(mission_types)
+			var/mission_type /*: path */ = pick(contracts)
+			if(!site_count && length(services))
+				if(!length(remaining))
+					remaining = services.Copy()
+				mission_type = pick(remaining)
+				remaining -= mission_type
 			var/difficulty = pick(EXP_DIFF_LOW, EXP_DIFF_LOW, EXP_DIFF_MED, EXP_DIFF_HIGH)
 			var/datum/expedition_mission/mission = new mission_type(difficulty)
 			mission.faction_type = expedition_pick_faction(difficulty)
@@ -165,7 +178,7 @@ CAPABILITIES(/datum/system/flight)
 				break
 			site_count++
 
-/datum/system/flight/proc/sync_vessel_destinations()
+/datum/system/flight/proc/sync_vessel_destinations() as null
 	var/sif_id = planet_id_named("Sif") || first_planet_id()
 	for(var/id in vessels)
 		var/datum/flight_vessel/vessel = vessels?[id]
@@ -186,7 +199,7 @@ CAPABILITIES(/datum/system/flight)
 		if(!istype(vessel.ship(), /obj/effect/overmap/visitable/ship/exploration_carrier))
 			destination.set_orbit_period(600)
 
-/datum/system/flight/proc/register_mapped_ports()
+/datum/system/flight/proc/register_mapped_ports() as null
 	rel_clear(src, nameof(ports))
 	port_by_landmark.Cut()
 	if(length(using_map.station_levels))
@@ -201,7 +214,7 @@ CAPABILITIES(/datum/system/flight)
 				new /obj/effect/shuttle_landmark/southern_cross/expedition_station/echidna(echidna_berth)
 	var/carrier_id = destination_id_named("Exploration Carrier")
 	var/station_id = destination_id_named("Southern Cross")
-	var/static/list/carrier_port_tags = list(
+	var/static/list/carrier_port_tags /*: list(text) */ = list(
 		"exphangar_1",
 		"baby_mammoth_dock",
 		"ursula_dock",
@@ -220,19 +233,20 @@ CAPABILITIES(/datum/system/flight)
 			host_id = station_id
 		if(!host_id)
 			continue
-		var/datum/flight_port/port = new
-		port.id = "port-[landmark.landmark_tag]"
-		port.name = landmark.name
-		port.host_destination_id = host_id
-		port.serves_destination_ids = list(host_id)
-		rel_set(port, nameof(port.landmark), landmark)
-		if(host_id == station_id)
-			port.berth_group = "southern-cross-hangar-three"
-		rel_add(src, nameof(ports), port, port.id)
-		var/landmark_ref = handle_of(landmark) // lookup keyed by the landmark's handle
-		port_by_landmark[landmark_ref] = port.id
+		register_port(landmark, host_id, host_id == station_id ? "southern-cross-hangar-three" : null)
 
-/datum/system/flight/proc/sync_vessel_ports()
+/datum/system/flight/proc/register_port(obj/effect/shuttle_landmark/landmark, host_id as text, group_id = null as text|null) as null
+	var/datum/flight_port/port = new
+	port.id = "port-[landmark.landmark_tag]"
+	port.name = landmark.name
+	port.host_destination_id = host_id
+	port.serves_destination_ids = list(host_id)
+	rel_set(port, nameof(port.landmark), landmark)
+	port.berth_group = group_id
+	rel_add(src, nameof(ports), port, port.id)
+	port_by_landmark[handle_of(landmark)] = port.id
+
+/datum/system/flight/proc/sync_vessel_ports() as null
 	for(var/id in ports)
 		var/datum/flight_port/port = ports?[id]
 		rel_clear(port, nameof(port.occupied_by))
@@ -246,7 +260,7 @@ CAPABILITIES(/datum/system/flight)
 		if(current_port)
 			rel_set(current_port, nameof(current_port.occupied_by), vessel)
 
-/datum/system/flight/proc/set_vessel_docked_port(datum/flight_vessel/vessel, datum/flight_port/new_port)
+/datum/system/flight/proc/set_vessel_docked_port(datum/flight_vessel/vessel, datum/flight_port/new_port) as null
 	if(!vessel)
 		return
 	var/datum/flight_port/old_port = ports?[vessel.docked_port_id]
@@ -260,7 +274,7 @@ CAPABILITIES(/datum/system/flight)
 	. = ..()
 	. += work_every(1 SECOND, PROC_REF(plan_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/flight/proc/plan_step(dt)
+/datum/system/flight/proc/plan_step(dt as num) as num
 	if(!plans_resuming)
 		sync_vessel_destinations()
 		current_run = plans.Copy()
@@ -273,12 +287,13 @@ CAPABILITIES(/datum/system/flight)
 			own_take_member(src, nameof(plans), id)
 			continue
 		process_plan(plan)
+		SStgui?.refresh_interface("FlightOperations")
 		if(KERNEL_OVER_BUDGET)
 			plans_resuming = TRUE
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/flight/proc/process_plan(datum/flight_plan/plan)
+/datum/system/flight/proc/process_plan(datum/flight_plan/plan) as null
 	if(plan.state == FLIGHT_PLAN_FAILED)
 		if(COOLDOWN_LAPSED(plan, terminal_cleanup_at))
 			finish_plan(plan)
@@ -350,7 +365,13 @@ CAPABILITIES(/datum/system/flight)
 		if(ELAPSED(plan, departure_deadline, CLOCK_WORLD) > 0)
 			plan.fail("The vessel could not complete its landing sequence.")
 
-/datum/system/flight/proc/enter_transit(datum/flight_plan/plan)
+/datum/system/flight/proc/enter_transit(datum/flight_plan/plan) as num
+	var/datum/expedition_site/departing = plan.origin()?.expedition()
+	if(departing?.resident_port && departing.assigned_flight_vessel() == plan.vessel && departing != plan.destination()?.expedition())
+		rel_clear(departing, nameof(departing.assigned_flight_vessel))
+		rel_clear(departing, nameof(departing.assigned_shuttle))
+		if(plan.vessel.active_expedition() == departing)
+			rel_clear(plan.vessel, nameof(plan.vessel.active_expedition))
 	set_vessel_docked_port(plan.vessel, null)
 	plan.state = FLIGHT_PLAN_TRANSIT
 	STAMP(plan, departure_at, CLOCK_WORLD)
@@ -363,15 +384,31 @@ CAPABILITIES(/datum/system/flight)
 	plan.fail("Destination generation could not be started.")
 	return FALSE
 
-/datum/system/flight/proc/execute_arrival(datum/flight_plan/plan)
+/datum/system/flight/proc/execute_arrival(datum/flight_plan/plan) as num
 	var/datum/flight_vessel/vessel = plan.vessel
 	var/datum/flight_destination/destination = plan.destination()
-	if(vessel.shuttle() && destination.expedition()?.landing_waypoint)
-		vessel.shuttle().set_destination(destination.expedition().landing_waypoint)
-		vessel.shuttle().short_jump(destination.expedition().landing_waypoint)
-		vessel.orbit_parent_id = destination.orbit_parent_id
-		vessel.docked_port_id = null
-		return TRUE
+	if(vessel.shuttle() && destination.expedition())
+		var/datum/expedition_site/site = destination.expedition()
+		var/obj/effect/shuttle_landmark/berth = site.landing_waypoint
+		var/turf/target = site.berth_origin(vessel.shuttle())
+		var/turf/previous = get_turf(berth)
+		if(!previous || !target || site.assigned_shuttle() != vessel.shuttle())
+			return FALSE
+		if(!port_for_landmark(berth))
+			register_port(berth, destination.id)
+		var/datum/flight_port/port = port_for_landmark(berth)
+		// Resident piers are built before a hull is assigned. Only translate the
+		// origin of an empty berth, then validate the actual landing footprint.
+		if(previous != target)
+			if(!site.resident_port || !port || port.occupied_by() || (port.reserved_by() && port.reserved_by() != plan))
+				return FALSE
+			berth.forceMove(target)
+		if(get_turf(berth) != target || !port?.serves(destination.id) || !port.can_accept(vessel, plan))
+			if(previous != target)
+				berth.forceMove(previous)
+			return FALSE
+		rel_set(port, nameof(port.reserved_by), plan)
+		rel_set(plan, nameof(plan.arrival_port), port)
 	if(vessel.shuttle() && plan.arrival_port()?.can_accept(vessel, plan))
 		vessel.shuttle().set_destination(plan.arrival_port().landmark())
 		vessel.shuttle().short_jump(plan.arrival_port().landmark())
@@ -383,13 +420,13 @@ CAPABILITIES(/datum/system/flight)
 		return TRUE
 	return FALSE
 
-/datum/system/flight/proc/finish_plan(datum/flight_plan/plan)
+/datum/system/flight/proc/finish_plan(datum/flight_plan/plan) as null
 	own_take_member(src, nameof(plans), plan.id)
 	if(plan.vessel?.active_plan == plan)
 		own_clear(plan.vessel, nameof(/datum/flight_vessel::active_plan), OWN_DELETE)
 		return
 	spent(plan)
 
-/datum/system/flight/stat_entry(msg)
+/datum/system/flight/stat_entry(msg as text)
 	return "[..()]V:[length(vessels)] D:[length(destinations)] F:[length(plans)]"
 

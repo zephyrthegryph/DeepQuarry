@@ -6,7 +6,7 @@
 // Atoms use /atom/proc/add_vis_overlay() and remove_vis_overlay(), which call these.
 
 //the "thing" var can be anything with vis_contents which includes images - in the future someone should totally allow vis overlays to be passed in as an arg instead of all this bullshit
-/datum/system/vis_overlays/proc/add_vis_overlay(atom/movable/thing, icon, iconstate, layer, plane, dir, alpha = 255, add_appearance_flags = NONE, add_vis_flags = NONE, unique = FALSE)
+/datum/system/vis_overlays/proc/add_vis_overlay(atom/movable/thing, icon /*: /icon|text */, iconstate as text, layer as num, plane as num, dir as num, alpha = 255 as num, add_appearance_flags = NONE as num, add_vis_flags = NONE as num, unique = FALSE as num) /*returns: text|/obj/effect/overlay/vis*/
 	var/obj/effect/overlay/vis/overlay
 	if(!unique)
 		. = "[icon]|[iconstate]|[layer]|[plane]|[dir]|[alpha]|[add_appearance_flags]"
@@ -30,7 +30,7 @@
 	rel_add(thing, nameof(thing.managed_vis_overlays), overlay)
 	return overlay
 
-/datum/system/vis_overlays/proc/remove_vis_overlay(atom/movable/thing, list/overlays)
+/datum/system/vis_overlays/proc/remove_vis_overlay(atom/movable/thing, list/overlays) as null
 	vis_remove(thing, overlays)
 	if(!isatom(thing))
 		return

@@ -10,7 +10,7 @@ MSG_DEF(panel/shut, "You close the maintenance panel of %T%.", "%U% closes the m
 MSG_DEF_SELF(panel/closed, "The maintenance panel is closed.")
 MSG_DEF_SELF(panel/open_examine, "The maintenance panel is open.")
 
-CAPABILITY_TYPE(panel, CAP_PANEL, /datum/capability/lib/panel, key = NONE, tool = TOOL_SCREWDRIVER, space = SPACE_PANEL)
+CAPABILITY_TYPE(panel, CAP_PANEL, /datum/capability/lib/panel, key = NONE, tool /*: text */ = TOOL_SCREWDRIVER, space /*: text */ = SPACE_PANEL)
 cap_keys(CAP_PANEL, OPEN = MSG(panel/closed))
 
 /datum/capability/lib/panel
@@ -25,7 +25,7 @@ cap_keys(CAP_PANEL, OPEN = MSG(panel/closed))
 /datum/capability/lib/panel/door_open(datum/holder)
 	return panel_open(holder, null)
 
-GLOBAL_LIST_INIT(panel_door_keys, list(PANEL_OPEN))
+GLOBAL_LIST_INIT(panel_door_keys, list(PANEL_OPEN)) //: list(num)
 
 /datum/capability/lib/panel/door_keys(datum/holder)
 	return GLOB.panel_door_keys
@@ -37,5 +37,5 @@ GLOBAL_LIST_INIT(panel_door_keys, list(PANEL_OPEN))
 	return /datum/msg/hatch/close_panel
 
 /// What panel.open just did: opened or closed.
-/datum/capability/lib/panel/proc/toggled_message(datum/act/A)
+/datum/capability/lib/panel/proc/toggled_message(datum/act/A) /*returns: path*/
 	return panel_open(A.holder) ? /datum/msg/panel/opened : /datum/msg/panel/shut

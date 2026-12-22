@@ -15,6 +15,6 @@
 	grant(H, granted_verb(/mob/living/proc/lend_prey_control), src)
 
 // Traitgenes made into a genetrait
-/datum/trait/neutral/submit_to_prey/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/submit_to_prey/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	revoke(H, granted_verb(/mob/living/proc/lend_prey_control), src)

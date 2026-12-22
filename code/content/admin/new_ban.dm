@@ -1,8 +1,8 @@
-GLOBAL_VAR_INIT(c_minutes, 0)
+GLOBAL_VAR_INIT(c_minutes, 0) //: num|null
 GLOBAL_DATUM(banlist, /savefile)
 
 
-/proc/CheckBan(ckey, id, address)
+/proc/CheckBan(ckey as text, id, address) /*returns: num|list(json)*/
 	if(!GLOB.banlist)		// if Banlist cannot be located for some reason
 		LoadBans()		// try to load the bans
 		if(!GLOB.banlist)	// uh oh, can't find bans!
@@ -54,11 +54,11 @@ GLOBAL_DATUM(banlist, /savefile)
 				return .
 	return 0
 
-/proc/UpdateTime() //No idea why i made this a proc.
+/proc/UpdateTime() as num //No idea why i made this a proc.
 	GLOB.c_minutes = (world.realtime / 10) / 60
 	return 1
 
-/proc/LoadBans()
+/proc/LoadBans() as num
 
 	GLOB.banlist = new("data/banlist.bdb")
 	log_admin("Loading Banlist")
@@ -75,7 +75,7 @@ GLOBAL_DATUM(banlist, /savefile)
 	ClearTempbans()
 	return 1
 
-/proc/ClearTempbans()
+/proc/ClearTempbans() as num
 	UpdateTime()
 
 	GLOB.banlist.cd = "/base"
@@ -95,7 +95,7 @@ GLOBAL_DATUM(banlist, /savefile)
 	return 1
 
 
-/proc/AddBan(ckey, computerid, reason, bannedby, temp, minutes, address, mob/user)
+/proc/AddBan(ckey as text, computerid as text, reason as text, bannedby as text, temp as num, minutes as num, address as text, mob/user) as num
 
 	var/bantimestamp
 
@@ -121,7 +121,7 @@ GLOBAL_DATUM(banlist, /savefile)
 	admin_action_message(bannedby, ckey, "banned", reason, temp ? minutes : -1)
 	return 1
 
-/proc/RemoveBan(foldername, mob/user = null)
+/proc/RemoveBan(foldername as text, mob/user = null) as num
 	var/key
 	var/id
 
@@ -150,7 +150,7 @@ GLOBAL_DATUM(banlist, /savefile)
 	admin_action_message(user?.key, key, "unbanned", "\[Unban\]", 0)
 	return 1
 
-/proc/GetExp(minutes as num)
+/proc/GetExp(minutes as num) as num|text
 	UpdateTime()
 	var/exp = minutes - GLOB.c_minutes
 	if (exp <= 0)
@@ -166,12 +166,12 @@ GLOBAL_DATUM(banlist, /savefile)
 		return timeleftstring
 
 // unbanpanel body relocated to code/modules/admin/misc_admin_panels.dm (structured TGUI).
-/datum/admins/proc/unbanpanel()
+/datum/admins/proc/unbanpanel() as null
 	open_unban_panel(owner())
 
 //////////////////////////////////// DEBUG ////////////////////////////////////
 
-/proc/CreateBans()
+/proc/CreateBans() as null
 
 	UpdateTime()
 
@@ -200,10 +200,10 @@ GLOBAL_DATUM(banlist, /savefile)
 
 	GLOB.banlist.cd = "/base"
 
-/proc/ClearAllBans(mob/user = null)
+/proc/ClearAllBans(mob/user = null) as null
 	GLOB.banlist.cd = "/base"
 	for (var/A in GLOB.banlist.dir)
 		RemoveBan(A, user)
 
-/hook/startup/proc/loadBans()
+/hook/startup/proc/loadBans() as num
 	return LoadBans()

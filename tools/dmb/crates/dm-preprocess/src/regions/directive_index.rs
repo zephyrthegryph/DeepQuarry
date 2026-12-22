@@ -54,6 +54,20 @@ impl DirectiveIndex {
             lines: lines.len(),
         }
     }
+    /// First directive at or past start, or the logical EOF.
+    pub(super) fn next(&self, start: usize) -> usize {
+        if self.syntax.is_empty() || start >= self.lines {
+            return self.lines;
+        }
+        let mut word = start / 64;
+        let mut bits = self.blocks[word].bits & (u64::MAX << (start % 64));
+        while bits == 0 {
+            word += 1;
+            let Some(block) = self.blocks.get(word) else { return self.lines };
+            bits = block.bits;
+        }
+        word * 64 + bits.trailing_zeros() as usize
+    }
     pub(super) fn get(&self, index: usize) -> Option<&DirectiveSyntax> {
         assert!(index < self.lines, "directive line index out of bounds");
         let block = &self.blocks[index / 64];
@@ -85,6 +99,10 @@ mod tests {
         for (index, line) in source.lines().iter().enumerate() {
             let expected = DirectiveSyntax::new(line.text);
             let actual = source.directive(index);
+            let next = (index..source.lines().len())
+                .find(|&i| source.directive(i).is_some())
+                .unwrap_or(source.lines().len());
+            assert_eq!(source.next_directive(index), next);
             assert_eq!(
                 actual.map(|v| v.parts(line.text)),
                 expected.as_ref().map(|v| v.parts(line.text))

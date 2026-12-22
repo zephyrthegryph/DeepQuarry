@@ -9,7 +9,7 @@
 	density = TRUE
 	anchored = TRUE
 	use_power = TRUE
-	var/list/found_reagents
+	var/list/found_reagents //: list(text = num)
 
 /// The analyzer draws its working state while an analysis claims it.
 /obj/machinery/chemical_analyzer/draw(datum/look/look)
@@ -19,11 +19,11 @@
 MSG_DEF_SELF(chemical_analyzer/analyzing, "Analyzing %I%, please stand by...")
 
 /// The sample left the scan before it was done.
-/obj/machinery/chemical_analyzer/proc/scan_failed(datum/act/op/A)
+/obj/machinery/chemical_analyzer/proc/scan_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("Sample moved outside of scan range, please try again and remain still."))
 
 /// Two seconds later: identify a chemical mystery and show what the container holds.
-/obj/machinery/chemical_analyzer/proc/scan_done(datum/act/op/A)
+/obj/machinery/chemical_analyzer/proc/scan_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	// First, identify it if it isn't already.
@@ -62,13 +62,13 @@ CAPABILITIES(/obj/machinery/chemical_analyzer)
 	var/list/data = list()
 
 	var/total_vol = 0
-	var/list/reagents_sent = list()
-	var/obj/item/reagent_containers/glass/beaker/large/beaker_path = /obj/item/reagent_containers/glass/beaker/large
+	var/list/reagents_sent /*: list(list(text = list(text)|null|num|text)) */ = list()
+	var/obj/item/reagent_containers/glass/beaker/large/beaker_path /*: path /obj/item/reagent_containers/glass/beaker/large */ = /obj/item/reagent_containers/glass/beaker/large
 	for(var/ID in found_reagents)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[ID]
 		if(!R)
 			continue
-		var/list/subdata = list()
+		var/list/subdata /*: list(text = list(text)|null|num|text) */ = list()
 		subdata["title"] = R.name
 		SSinternal_wiki.add_icon(subdata, initial(beaker_path.icon), initial(beaker_path.icon_state), R.color)
 		// Get internal data

@@ -8,7 +8,7 @@
 	exercise_thrower()
 	test_driver_end()
 
-/datum/unit_test/retire_thrower_deleted_target_timer/proc/exercise_thrower()
+/datum/unit_test/retire_thrower_deleted_target_timer/proc/exercise_thrower() as null
 	var/turf/surface = test_floor()
 	TEST_ASSERT(surface, "The actual map supplies a floor for the thrower")
 	var/obj/item/target = allocate(/obj/item, surface)
@@ -31,7 +31,7 @@
 	exercise_filling()
 	test_driver_end()
 
-/datum/unit_test/retire_implantcase_syringe_timer/proc/exercise_filling()
+/datum/unit_test/retire_implantcase_syringe_timer/proc/exercise_filling() as null
 	var/turf/surface = test_floor()
 	TEST_ASSERT(surface, "The actual map supplies a floor for implant filling")
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
@@ -76,7 +76,7 @@
 		GLOB.gear_distributed_to -= catalog_key
 	test_driver_end()
 
-/datum/unit_test/retire_fancy_gear_setting_timer/proc/exercise_dispensing()
+/datum/unit_test/retire_fancy_gear_setting_timer/proc/exercise_dispensing() as null
 	var/turf/surface = test_floor()
 	TEST_ASSERT(surface, "Actual test map supplies a floor")
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)

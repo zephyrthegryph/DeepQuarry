@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/storage/laundry_basket)
 		return
 	return ..(A)
 
-/obj/item/storage/laundry_basket/dropped(mob/user, equipping, slot)
+/obj/item/storage/laundry_basket/dropped(mob/user, equipping as num, slot as text)
 	if(linked)
 		ended_with(linked, src)
 		rel_clear(src, nameof(linked))
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/item/storage/laundry_basket)
 	name = "second hand"
 	use_to_pickup = FALSE
 
-/obj/item/storage/laundry_basket/offhand/dropped(mob/user, equipping, slot)
+/obj/item/storage/laundry_basket/offhand/dropped(mob/user, equipping as num, slot as text)
 	SHOULD_CALL_PARENT(FALSE)
 	if(user.isEquipped(linked))
 		user.drop_from_inventory(linked)

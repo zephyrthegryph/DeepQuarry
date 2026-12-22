@@ -7,7 +7,7 @@ SYSTEM_DEF(sight)
 	periodic_runlevels = RUNLEVELS_DEFAULT | RUNLEVEL_LOBBY
 	/// Turfs whose opacity changed since the last flush: a set of locations (turf -> TRUE), not entity references; emptied by
 	/// every flush.
-	var/list/dirty_turfs = list()
+	var/list/dirty_turfs = list() //: list(/turf = num)
 	/// Cumulative counters (flushes, cells sent, view reads).
 	var/flushes = 0 as num
 	var/cells_sent = 0 as num
@@ -17,18 +17,18 @@ SYSTEM_DEF(sight)
 	. = ..()
 	. += work_every(WORK_EVERY_TICK, PROC_REF(sight_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/sight/proc/sight_step(dt) as num
+/datum/system/sight/proc/sight_step(dt as num) as num
 	if(length(dirty_turfs))
 		flush()
 	return STEP_DONE
 
 /// Sends every dirty turf's opacity mask to the Rust layer in one call.
-/datum/system/sight/proc/flush()
-	var/list/turfs = dirty_turfs
+/datum/system/sight/proc/flush() as null
+	var/list/turfs /*: list(/turf = num) */ = dirty_turfs
 	if(!length(turfs))
 		return
 	dirty_turfs = list()
-	var/list/cells = new /list(length(turfs) * 4)
+	var/list/cells /*: list(num) */ = new /list(length(turfs) * 4)
 	var/i = 0
 	for(var/turf/T as anything in turfs)
 		cells[++i] = T.x
@@ -39,5 +39,5 @@ SYSTEM_DEF(sight)
 	cells_sent += length(turfs)
 	vg_sight_set_cells(cells)
 
-/datum/system/sight/stat_entry(msg)
+/datum/system/sight/stat_entry(msg as text)
 	return "[msg]Dirty:[length(dirty_turfs)] Sent:[cells_sent]"

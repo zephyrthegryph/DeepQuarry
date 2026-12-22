@@ -16,12 +16,12 @@
 	attack_message_synth = ", and your external plating dissolves"
 	faction = FACTION_NANOMACHINES
 
-/datum/blob_type/grey_goo/on_emp(obj/structure/blob/B, severity)
+/datum/blob_type/grey_goo/on_emp(obj/structure/blob/B, severity as num)
 	B.adjust_integrity(-(20 / severity))
 
 /datum/blob_type/grey_goo/on_chunk_tick(obj/item/blobcore_chunk/B)
 	var/turf/T = get_turf(B)
-	for(var/mob/living/L in view(world.view, T))
+	for(var/mob/living/L in exterior_seen(world.view, T))
 		if(L.stat != DEAD)
 			L.mend(TREAT_TISSUE_REPAIR, 1)
 			L.mend(TREAT_BURN_CARE, 1)

@@ -7,7 +7,7 @@
 	desc = "This should have a description. Tell an admin."
 	grid_w = 7
 	grid_h = 1
-	var/list/has_items
+	var/list/has_items //: list(path)
 
 CAPABILITIES(/obj/item/storage/box/fluff)
 	rolls(nameof(grid_w), PROC_REF(roll_grid_w))
@@ -15,14 +15,14 @@ CAPABILITIES(/obj/item/storage/box/fluff)
 	initial_contents(PROC_REF(roll_fluff_items))
 
 /// A kit has cells for each of its items, side by side.
-/obj/item/storage/box/fluff/proc/roll_grid_w(datum/roller/R)
+/obj/item/storage/box/fluff/proc/roll_grid_w(datum/roller/R) as num
 	return cell_grid_size_for(length(has_items), ITEMSIZE_NORMAL)[1]
 
-/obj/item/storage/box/fluff/proc/roll_grid_h(datum/roller/R)
+/obj/item/storage/box/fluff/proc/roll_grid_h(datum/roller/R) as num
 	return cell_grid_size_for(length(has_items), ITEMSIZE_NORMAL)[2]
 
 /// A kit holds the items it lists.
-/obj/item/storage/box/fluff/proc/roll_fluff_items(datum/roller/R)
+/obj/item/storage/box/fluff/proc/roll_fluff_items(datum/roller/R) as /list /*returns: list(path)*/
 	return has_items
 // END - DO NOT EDIT PROTOTYPE
 

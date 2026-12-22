@@ -4,10 +4,10 @@
 /obj/item/fixture_observe_cost_listener
 	var/heard = 0
 
-/obj/item/fixture_observe_cost_listener/proc/on_moved(datum/act/A)
+/obj/item/fixture_observe_cost_listener/proc/on_moved(datum/act/A) as null
 	heard++
 
-/obj/item/fixture_observe_cost_listener/proc/on_gone(datum/act/A)
+/obj/item/fixture_observe_cost_listener/proc/on_gone(datum/act/A) as null
 	return
 
 /datum/unit_test/observe_cost_cycle

@@ -12,42 +12,55 @@ SERIAL_DEF(log_entry, 0, FALSE)
 	/// Unique id of the log entry.
 	var/id //: num
 
+	/// access_logs() can hand this record to a reader beyond the current tick.
+	var/exposed = FALSE as num
+
 	/// Schema version of the log entry.
 	var/schema_version = "1.0.0" as text
 
-	/// Unix timestamp of the log entry.
-	var/timestamp
+	/// Share the date and second across the ring. Keeping thousands of
+	/// near-identical text keys alive can stall DreamDaemon's string table.
+	var/stamp_second = "" as text
+	var/stamp_fraction = "" as text
 
 	/// Category of the log entry.
-	var/category
+	var/category as text|null
 
 	/// Message of the log entry.
-	var/message
+	var/message //: text|null
 
 	/// Bitfield that describes how exactly to log stuff exactly
 	/// See code/__DEFINES/logging/dm
 	var/flags = NONE as num
 
 	/// Data of the log entry; optional.
-	var/list/data
+	var/list/data //: nested(text|num|/datum|path|null)
 
 	/// Semver store of the log entry, used to store the schema of data entries
-	var/list/semver_store
+	var/list/semver_store //: list(text = text)
 
 GENERAL_PROTECT_DATUM(/datum/log_entry)
 
-/datum/log_entry/New(timestamp, category, message, flags, list/data, list/semver_store)
+/datum/log_entry/New(timestamp as text, category as text, message /*: /exception|text */, flags as num, list/data, list/semver_store)
 	..()
+	set_record(timestamp, category, message, flags, data, semver_store)
 
+/datum/log_entry/proc/set_record(timestamp as text, category as text, message /*: /exception|text */, flags as num, list/data, list/semver_store /*: list(text = text) */) as null
+	src.data = null
+	src.semver_store = null
 	src.id = next_serial(log_entry)
-	src.timestamp = timestamp
+	stamp_second = copytext(timestamp, 1, 20)
+	stamp_fraction = copytext(timestamp, 20)
 	src.category = category
 	src.flags = flags
-	src.message = message
+	src.message = istext(message) ? message : "[message]"
 	with_data(data)
 	with_semver_store(semver_store)
 
-/datum/log_entry/proc/with_data(list/data)
+/datum/log_entry/proc/timestamp_text() as text
+	return stamp_second + stamp_fraction
+
+/datum/log_entry/proc/with_data(list/data) as /datum/log_entry
 	if(!isnull(data))
 		if(!islist(data))
 			src.data = list("data" = data)
@@ -56,7 +69,7 @@ GENERAL_PROTECT_DATUM(/datum/log_entry)
 			src.data = data
 	return src
 
-/datum/log_entry/proc/with_semver_store(list/semver_store)
+/datum/log_entry/proc/with_semver_store(list/semver_store /*: list(text = text) */) as /datum/log_entry
 	if(isnull(semver_store))
 		return
 	if(!islist(semver_store))
@@ -66,10 +79,10 @@ GENERAL_PROTECT_DATUM(/datum/log_entry)
 	return src
 
 /// Converts the log entry to a human-readable string.
-/datum/log_entry/proc/to_readable_text(format = TRUE)
+/datum/log_entry/proc/to_readable_text(format = TRUE as num) as text
 	var/output = ""
 	if(format)
-		output += "\[[timestamp]\] [uppertext(category)]: [message]"
+		output += "\[[timestamp_text()]\] [uppertext(category)]: [message]"
 	else
 		output += "[uppertext(category)]: [message]"
 
@@ -77,30 +90,32 @@ GENERAL_PROTECT_DATUM(/datum/log_entry)
 		output += json_encode(data, JSON_PRETTY_PRINT)
 	return output
 
-#define MANUAL_JSON_ENTRY(list, key, value) list.Add("\"[key]\":[(!isnull(value)) ? json_encode(value) : "null"]")
-
-/// Converts the log entry to a JSON string.
-/datum/log_entry/proc/to_json_text()
-	// I do not trust byond's json encoder, and need to ensure the order doesn't change.
-	var/list/json_entries = list()
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_TIMESTAMP, timestamp)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_CATEGORY, category)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_MESSAGE, message)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_DATA, data)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_WORLD_STATE, world.get_world_state_for_logging())
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_SEMVER_STORE, semver_store)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_ID, id)
-	MANUAL_JSON_ENTRY(json_entries, LOG_ENTRY_KEY_SCHEMA_VERSION, schema_version)
-	return "{[json_entries.Join(",")]}"
-
-#undef MANUAL_JSON_ENTRY
+/// Build the ordered object in one encode. Avoid interning a prefixed
+/// string for every field and a second copy of the joined payload.
+/datum/log_entry/proc/to_json_text() as text
+	return json_encode(list(
+		LOG_ENTRY_KEY_TIMESTAMP = timestamp_text(),
+		LOG_ENTRY_KEY_CATEGORY = category,
+		LOG_ENTRY_KEY_MESSAGE = message,
+		LOG_ENTRY_KEY_DATA = data,
+		LOG_ENTRY_KEY_WORLD_STATE = world.get_world_state_for_logging(),
+		LOG_ENTRY_KEY_SEMVER_STORE = semver_store,
+		LOG_ENTRY_KEY_ID = id,
+		LOG_ENTRY_KEY_SCHEMA_VERSION = schema_version,
+	))
 
 /// Writes the log entry to a file.
-/datum/log_entry/proc/write_entry_to_file(file)
-	WRITE_LOG_NO_FORMAT(file, "[to_json_text()]\n")
+/datum/log_entry/proc/write_entry_to_file(file as text) as null
+	var/begin = TICK_USAGE_REAL
+	var/line = "[to_json_text()]\n"
+	var/encoded = TICK_USAGE_REAL
+	WRITE_LOG_NO_FORMAT(file, line)
+	var/finish = TICK_USAGE_REAL
+	if(TICK_DELTA_TO_MS(finish - begin) >= LOG_WORLD_SLOW_MS)
+		world_log_line("LOG_JSON_SLOW: entry [id] encode_ms=[TICK_DELTA_TO_MS(encoded - begin)] append_ms=[TICK_DELTA_TO_MS(finish - encoded)]")
 
 /// Writes the log entry to a file as a human-readable string.
-/datum/log_entry/proc/write_readable_entry_to_file(file, format_internally = TRUE)
+/datum/log_entry/proc/write_readable_entry_to_file(file as text, format_internally = TRUE as num) as null
 	// If it's being formatted internally we need to manually add a newline
 	if(format_internally)
 		WRITE_LOG_NO_FORMAT(file, "[to_readable_text(format = TRUE)]\n")

@@ -1,8 +1,8 @@
 /datum/computer_file/data/email_account
-	var/list/inbox = list() // ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing
-	var/list/outbox
-	var/list/spam = list() // ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing
-	var/list/deleted = list() // ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing
+	var/list/inbox = list() /* ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing */ //: list(/datum/computer_file/data/email_message)
+	var/list/outbox //: list(/datum/computer_file/data/email_message)
+	var/list/spam = list() /* ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing */ //: list(/datum/computer_file/data/email_message)
+	var/list/deleted = list() /* ALLOW(instance_list): the mailbox list is live per-account state: always in use, so a lazy list saves nothing */ //: list(/datum/computer_file/data/email_message)
 
 	var/login = "" as text
 	var/password = "" as text
@@ -10,7 +10,7 @@
 	var/can_login = TRUE as num
 	/// Whether the account is banned by the SA.
 	var/suspended = FALSE as num
-	var/connected_clients
+	var/connected_clients //: list(/datum)|null
 
 	var/fullname	= "N/A" as text
 	var/assignment	= "N/A" as text
@@ -27,7 +27,7 @@
 		rel_add(GLOB.ntnet_global, nameof(/datum/ntnet::email_accounts), src) // NTNet owns every account; a dying account leaves the list in phase 2
 	..()
 
-/datum/computer_file/data/email_account/proc/all_emails()
+/datum/computer_file/data/email_account/proc/all_emails() as /list /*returns: list(/datum/computer_file/data/email_message)*/
 	// The mailbox lists are relation lists: an emptied one is null.
 	. = list()
 	if(length(inbox))
@@ -37,7 +37,7 @@
 	if(length(deleted))
 		. |= deleted
 
-/datum/computer_file/data/email_account/proc/send_mail(recipient_address, datum/computer_file/data/email_message/message, relayed = 0, mob/user)
+/datum/computer_file/data/email_account/proc/send_mail(recipient_address, datum/computer_file/data/email_message/message, relayed = 0 as num, mob/user) as num
 	var/datum/computer_file/data/email_account/recipient
 	for(var/datum/computer_file/data/email_account/account in GLOB.ntnet_global.email_accounts)
 		if(account.login == recipient_address)
@@ -53,7 +53,7 @@
 	GLOB.ntnet_global.add_log_with_ids_check("EMAIL LOG: [login] -> [recipient.login] title: [message.title].")
 	return 1
 
-/datum/computer_file/data/email_account/proc/receive_mail(datum/computer_file/data/email_message/received_message, relayed, mob/user)
+/datum/computer_file/data/email_account/proc/receive_mail(datum/computer_file/data/email_message/received_message, relayed, mob/user) as num
 	received_message.set_timestamp()
 	if(!GLOB.ntnet_global.intrusion_detection_enabled)
 		rel_add(src, nameof(inbox), received_message)
@@ -78,12 +78,12 @@
 /datum/computer_file/data/email_account/service/broadcaster
 	login = EMAIL_BROADCAST
 	/// Own each cloned message until its scheduled delivery has finished.
-	var/list/pending_messages
+	var/list/pending_messages //: list(/datum/computer_file/data/email_message)
 
 CAPABILITIES(/datum/computer_file/data/email_account/service/broadcaster)
 	owns_many(nameof(pending_messages))
 
-/datum/computer_file/data/email_account/service/broadcaster/receive_mail(datum/computer_file/data/email_message/received_message, relayed, mob/user)
+/datum/computer_file/data/email_account/service/broadcaster/receive_mail(datum/computer_file/data/email_message/received_message, relayed as num, mob/user)
 	if(suspended || !istype(received_message) || relayed)
 		return FALSE
 	// Possibly exploitable for user spamming so keep admins informed.
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/computer_file/data/email_account/service/broadcaster)
 	return TRUE
 
 /// Mailbox relations retain a delivered clone; undelivered clones have no other holder.
-/datum/computer_file/data/email_account/service/broadcaster/proc/deliver_broadcast(recipient_address, datum/computer_file/data/email_message/message, mob/user)
+/datum/computer_file/data/email_account/service/broadcaster/proc/deliver_broadcast(recipient_address, datum/computer_file/data/email_message/message, mob/user) as num
 	if(!message || !(message in pending_messages))
 		return FALSE
 	var/sent = send_mail(recipient_address, message, TRUE, user)

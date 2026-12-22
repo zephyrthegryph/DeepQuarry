@@ -23,14 +23,14 @@
 		act_message(H, null, MSG_SELF(span_notice("Thin snakelike tendrils grow from you and connect to \the [apc()].")), \
 			MSG_OTHERS(span_warning("Thin snakelike tendrils grow from %U% and connect to \the [apc()].")))
 
-/datum/nifsoft/apc_recharge/deactivate(force = FALSE)
+/datum/nifsoft/apc_recharge/deactivate(force = FALSE as num)
 	if((. = ..()))
 		rel_clear(src, nameof(apc))
 
 /datum/nifsoft/apc_recharge/life()
 	if((. = ..()))
 		var/mob/living/carbon/human/H = nif().human
-		if(apc() && (get_dist(H,apc()) <= 1) && nutrition_of(H) < 440) // 440 vs 450, life() happens before we get here so it'll never be EXACTLY 450
+		if(apc() && (exterior_dist(H,apc()) <= 1) && nutrition_of(H) < 440) // 440 vs 450, life() happens before we get here so it'll never be EXACTLY 450
 			H.set_nutrition(min(nutrition_of(H)+10, 450))
 			apc().drain_power(7000/450*10) //This is from the large rechargers. No idea what the math is.
 			return TRUE
@@ -103,7 +103,7 @@
 	access = 999 //Prevents anyone from buying it without an emag.
 	var/laws = "Be nice to people!" as text
 
-/datum/nifsoft/compliance/New(newloc,newlaws)
+/datum/nifsoft/compliance/New(newloc,newlaws as text)
 	laws = newlaws //Sanitize before this (the disk does)
 	..(newloc)
 
@@ -145,8 +145,8 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 		// This is a pulse: the answer can outlive its original implanted owner.
 		after(src, 0, PROC_REF(deactivate))
 
-/datum/nifsoft/sizechange/proc/size_chosen(datum/act/request/A)
-	var/datum/prompt/number/ask = A.request
+/datum/nifsoft/sizechange/proc/size_chosen(datum/act/request/A) as null
+	var/datum/request/ask = A.request
 	if(ask != size_prompt)
 		return
 	rel_clear(src, nameof(size_prompt))
@@ -163,7 +163,7 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 		to_chat(human, span_notice("You set the size to [new_size]%"))
 		act_message(human, null, MSG_SELF(span_notice("Swirling streams of nanites wrap around you as you change size!")), MSG_OTHERS(span_warning("Swirling grey mist envelops [MSG_LITERAL("[human]")] as they change size!")))
 
-/datum/nifsoft/sizechange/deactivate(force = FALSE)
+/datum/nifsoft/sizechange/deactivate(force = FALSE as num)
 	if((. = ..()))
 		return TRUE
 
@@ -179,7 +179,7 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 
 /datum/nifsoft/worldbend/activate()
 	if((. = ..()))
-		var/list/justme = list(nif().human)
+		var/list/justme /*: list(/mob/living/carbon/human) */ = list(nif().human)
 		for(var/human in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 			if(human == nif().human)
 				continue
@@ -187,9 +187,9 @@ CAPABILITIES(/datum/nifsoft/sizechange)
 			H.display_alt_appearance("animals", justme)
 			registry_join(REGISTRY_ALT_FARMANIMALS, nif().human)
 
-/datum/nifsoft/worldbend/deactivate(force = FALSE)
+/datum/nifsoft/worldbend/deactivate(force = FALSE as num)
 	if((. = ..()))
-		var/list/justme = list(nif().human)
+		var/list/justme /*: list(/mob/living/carbon/human) */ = list(nif().human)
 		for(var/human in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 			if(human == nif().human)
 				continue

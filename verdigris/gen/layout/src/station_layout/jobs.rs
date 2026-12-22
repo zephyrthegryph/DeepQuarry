@@ -42,6 +42,13 @@ pub fn plan_catalog_job(payload: &str, ctx: &JobCtx) -> Result<serde_json::Value
         ctx.set_progress(p);
         ctx.checkpoint().map_err(|e| e.to_string())
     };
+    let catalog: serde_json::Value = serde_json::from_str(payload).map_err(|e| e.to_string())?;
+    if let Some(route) = catalog.get("utility_route") {
+        return utility_route(route, step);
+    }
+    if catalog["settings"]["expedition"] == 1 {
+        return super::expedition::plan(&catalog, step);
+    }
     let (request, mapping) = decode_catalog(payload).map_err(|error| error.to_string())?;
     step(0.05)?;
     let layout = generate_catalog_layout(&request, &mapping).map_err(|error| error.to_string())?;
@@ -71,6 +78,12 @@ pub fn plan_catalog_job(payload: &str, ctx: &JobCtx) -> Result<serde_json::Value
 
 /// Plan synchronously and return the encoded plan (`verdigris_generate_station_layout`).
 pub fn generate_catalog_plan(payload: &str) -> eyre::Result<String> {
+    let catalog: serde_json::Value = serde_json::from_str(payload)?;
+    if catalog["settings"]["expedition"] == 1 {
+        return super::expedition::plan(&catalog, |_| Ok(()))
+            .map(|v| v.to_string())
+            .map_err(eyre::Error::msg);
+    }
     let (request, mapping) = decode_catalog(payload)?;
     let layout = generate_catalog_layout(&request, &mapping)
         .map_err(|error| eyre::eyre!(error.to_string()))?;
@@ -107,9 +120,87 @@ pub fn plan_section(
     })
 }
 
+// Immutable floor indices are one-based positions in the station's tile table.
+// Retain the DM search order so cable, supply and scrubber paths stay stable.
+fn utility_route(
+    req: &serde_json::Value,
+    step: impl Fn(f32) -> Result<(), String>,
+) -> Result<serde_json::Value, String> {
+    use std::collections::{HashMap, HashSet, VecDeque};
+    let cells = req["cells"].as_array().ok_or("missing cells")?;
+    let targets = req["targets"].as_array().ok_or("missing targets")?;
+    let mut floor = HashMap::with_capacity(cells.len());
+    let point = |row: &serde_json::Value| -> Result<(i32, i32), String> {
+        let n = |i: usize| {
+            row[i]
+                .as_i64()
+                .filter(|v| (1..=65535).contains(v))
+                .ok_or_else(|| "invalid coordinate".to_owned())
+                .map(|v| v as i32)
+        };
+        Ok((n(0)?, n(1)?))
+    };
+    for (i, row) in cells.iter().enumerate() {
+        floor.insert(point(row)?, i + 1);
+    }
+    let mut route = Vec::new();
+    let mut tree = HashSet::new();
+    let mut parents = HashMap::new();
+    let mut queue = VecDeque::new();
+    for (i, row) in targets.iter().enumerate() {
+        step(i as f32 / targets.len() as f32)?;
+        let target = point(row)?;
+        if !floor.contains_key(&target) {
+            return Err(format!("utility target {target:?} outside floor"));
+        }
+        if i == 0 {
+            tree.insert(target);
+            route.push(floor[&target]);
+            continue;
+        }
+        queue.clear();
+        parents.clear();
+        parents.insert(target, target);
+        queue.push_back(target);
+        loop {
+            let (x, y) = queue
+                .pop_front()
+                .ok_or_else(|| format!("disconnected utility target {target:?}"))?;
+            if tree.contains(&(x, y)) {
+                let mut p = (x, y);
+                while p != target {
+                    p = parents[&p];
+                    tree.insert(p);
+                    route.push(floor[&p]);
+                }
+                break;
+            }
+            for p in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+                if floor.contains_key(&p) && !parents.contains_key(&p) {
+                    parents.insert(p, (x, y));
+                    queue.push_back(p);
+                }
+            }
+        }
+    }
+    Ok(serde_json::json!({"route":route}))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_station_route() {
+        let mut request = serde_json::json!({"cells":[[1,1],[1,2],[2,2],[2,1],[4,4]],"targets":[[1,1],[2,2],[2,1]]});
+        assert_eq!(
+            utility_route(&request, |_| Ok(())).unwrap()["route"],
+            serde_json::json!([1, 2, 3, 4])
+        );
+        assert!(utility_route(&request, |_| Err("cancel".into())).is_err());
+        request["targets"][1] = serde_json::json!([4, 4]);
+        assert!(utility_route(&request, |_| Ok(())).is_err());
+    }
     use vg_core::jobs::{JobRegistry, JobStatus};
 
     #[test]

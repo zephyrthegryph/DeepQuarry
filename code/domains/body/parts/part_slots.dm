@@ -44,9 +44,9 @@
 	capacity = 1
 
 /datum/relation_definition/slot/part/root/refusal(atom/holder, atom/movable/thing, mob/actor)
-	var/obj/item/organ/external/E = thing
-	if(!istype(E))
+	if(!istype(thing, /obj/item/organ/external))
 		return "that isn't a body part"
+	var/obj/item/organ/external/E = thing
 	if(E.parent_organ)
 		return "[E] has to join onto a [parse_zone(E.parent_organ)]"
 	return ..()

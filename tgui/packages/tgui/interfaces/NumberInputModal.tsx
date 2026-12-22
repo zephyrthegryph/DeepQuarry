@@ -42,7 +42,14 @@ export function NumberInputModal(props) {
   }
 
   return (
-    <Window fitPerOpen focusInput title={title} width={340} height={windowHeight}>
+    <Window
+      hideStatus
+      fitPerOpen
+      focusInput
+      title={title}
+      width={340}
+      height={windowHeight}
+    >
       {!!timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={handleKeyDown}>
         <Section fill>

@@ -9,7 +9,7 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/p2_storage_engine/proc/run_gate()
+/datum/unit_test/p2_storage_engine/proc/run_gate() as null
 	return
 
 /// An op that passes and commits lets the next candidate run; one that does not pass is the only one that runs.

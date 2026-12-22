@@ -3,7 +3,7 @@
 SYSTEM_DEF(inactivity)
 	name = "Inactivity"
 	periodic_runlevels = RUNLEVEL_LOBBY | RUNLEVELS_DEFAULT
-	var/tmp/list/client_list
+	var/tmp/list/client_list //: list(/client)
 	var/number_kicked = 0 as num
 	/// TRUE while a kick pass that ran out of budget waits to resume.
 	VAR_PRIVATE/kick_resuming = FALSE as num
@@ -12,7 +12,7 @@ SYSTEM_DEF(inactivity)
 	. = ..()
 	. += work_every(1 MINUTE, PROC_REF(kick_step), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
-/datum/system/inactivity/proc/kick_step(dt)
+/datum/system/inactivity/proc/kick_step(dt as num) as num
 	if (!CONFIG_GET(number/kick_inactive))
 		return STEP_DONE
 	if (!kick_resuming)
@@ -65,9 +65,9 @@ SYSTEM_DEF(inactivity)
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/inactivity/stat_entry(msg)
+/datum/system/inactivity/stat_entry(msg as text)
 	return "[..()]Kicked: [number_kicked]"
 
-/datum/system/inactivity/proc/can_kick(client/C)
+/datum/system/inactivity/proc/can_kick(client/C) as num
 	if(check_rights_for(C, R_HOLDER|R_MENTOR)) return FALSE // Don't kick admins.
 	return TRUE

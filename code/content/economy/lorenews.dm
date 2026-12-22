@@ -8,31 +8,31 @@
 
 	//locations by region for later pick()
 	//probably would be good to move these to a global somehwere but fuck if I know how to do that
-	var/static/list/rim = list("Shelf", "Vounna", "Relan", "Whythe", "Angessa's Pearl") // this is also the Association list for most purposes
-	var/list/crescent = list("Saint Columbia", "Ganesha", "Gavel", "Oasis", "Kess-Gendar") //Vir not included
-	var/list/core = list("Sol", "Alpha Centauri", "Tau Ceti", "Altair")
-	var/list/heights = list("New Ohio", "Mahi-Mahi", "Parvati", "Sidhe", "New Seoul")
-	var/list/bowl = list("Zhu Que", "New Singapore", "Isavau's Gamble", "Love", "Viola", "Stove")
-	var/list/crypt = list("El", "Jahan's Post", "Abel's Rest", "Raphael", "Thoth", "Terminus")
-	var/static/list/weird = list("Silk", "Nyx") //no region
+	var/static/list/rim /*: list(text) */ = list("Shelf", "Vounna", "Relan", "Whythe", "Angessa's Pearl") // this is also the Association list for most purposes
+	var/list/crescent /*: list(text) */ = list("Saint Columbia", "Ganesha", "Gavel", "Oasis", "Kess-Gendar") //Vir not included
+	var/list/core /*: list(text) */ = list("Sol", "Alpha Centauri", "Tau Ceti", "Altair")
+	var/list/heights /*: list(text) */ = list("New Ohio", "Mahi-Mahi", "Parvati", "Sidhe", "New Seoul")
+	var/list/bowl /*: list(text) */ = list("Zhu Que", "New Singapore", "Isavau's Gamble", "Love", "Viola", "Stove")
+	var/list/crypt /*: list(text) */ = list("El", "Jahan's Post", "Abel's Rest", "Raphael", "Thoth", "Terminus")
+	var/static/list/weird /*: list(text) */ = list("Silk", "Nyx") //no region
 
 	//by government
-	var/list/solgov = crescent + core + heights + bowl + crypt + weird
-	var/list/skrell = list("Qerr'Vallis", "Qerma-Lakirr", "Harrqak", "Kauq'xum")
-	var/static/list/skrellfar = list("The Far Kingdom of Light and Shifting Shadow")// more colonies Elgeon
-	var/static/list/unathi = list("Moghes", "Qerrna-Qamxea", "Abel's Rest") // more colonies Anewbe
-	var/static/list/tajara = list("Rarkajar", "Mesomori", "Arathiir")
-	var/static/list/independent = list("New Kyoto", "Casini's Reach", "Ue'Orsi", "Natuna", "Neon Light")
+	var/list/solgov /*: list(text) */ = crescent + core + heights + bowl + crypt + weird
+	var/list/skrell /*: list(text) */ = list("Qerr'Vallis", "Qerma-Lakirr", "Harrqak", "Kauq'xum")
+	var/static/list/skrellfar /*: list(text) */ = list("The Far Kingdom of Light and Shifting Shadow")// more colonies Elgeon
+	var/static/list/unathi /*: list(text) */ = list("Moghes", "Qerrna-Qamxea", "Abel's Rest") // more colonies Anewbe
+	var/static/list/tajara /*: list(text) */ = list("Rarkajar", "Mesomori", "Arathiir")
+	var/static/list/independent /*: list(text) */ = list("New Kyoto", "Casini's Reach", "Ue'Orsi", "Natuna", "Neon Light")
 
 	//this is what you should pick for most applications
 	//whether or not the rim goes there is something that should be changed per the metaplot
-	var/list/loc = solgov + skrell + tajara
+	var/list/loc /*: list(text) */ = solgov + skrell + tajara
 
 	//this includes systems Sol doesn't really have eyes on
-	var/list/allloc = loc + unathi + skrellfar + independent + rim
+	var/list/allloc /*: list(text) */ = loc + unathi + skrellfar + independent + rim
 
 	//copied right from organizations.dm
-	var/list/ship_names = list(
+	var/list/ship_names /*: list(text) */ = list(
 		"Kestrel",
 		"Beacon",
 		"Signal",
@@ -57,7 +57,7 @@
 		)
 
 	//generated based on Cerebulon's thing on the wiki
-	var/list/prefixes = list("IAV","ICV","IDV","IDV","IEV","IFV","IIV","ILV","IMV","IRV","ISV","ITV","SCG-A","SCG-C","SCG-D","SCG-D","SCG-E","SCG-F","SCG-I","SCG-L","SCG-M","SCG-R","SCG-S","SCG-T","BAV","BCV","BDV","BDV","BEV","BFV","BIV","BLV","BMV","BRV","BSV","BTV","HAV","HCV","HDV","HDV","HEV","HFV","HIV","HLV","HMV","HRV","HSV","HTV","MAV","MCV","MDV","MDV","MEV","MFV","MIV","MLV","MMV","MRV","MSV","MTV","NAV","NCV","NDV","NDV","NEV","NFV","NIV","NLV","NMV","NRV","NSV","NTV","VAV","VCV","VDV","VDV","VEV","VFV","VIV","VLV","VMV","VRV","VSV","VTV","WAV","WCV","WDV","WDV","WEV","WFV","WIV","WLV","WMV","WRV","WSV","WTV","XAV","XCV","XDV","XDV","XEV","XFV","XIV","XLV","XMV","XRV","XSV","XTV","ZAV","ZCV","ZDV","ZDV","ZEV","ZFV","ZIV","ZLV","ZMV","ZRV","ZSV","ZTV","GAV","GCV","GDV","GDV","GEV","GFV","GIV","GLV","GMV","GRV","GSV","GTV","AAV","ACV","ADV","ADV","AEV","AFV","AIV","ALV","AMV","ARV","ASV","ATV","LAV","LCV","LDV","LDV","LEV","LFV","LIV","LLV","LMV","LRV","LSV","LTV")
+	var/list/prefixes /*: list(text) */ = list("IAV","ICV","IDV","IDV","IEV","IFV","IIV","ILV","IMV","IRV","ISV","ITV","SCG-A","SCG-C","SCG-D","SCG-D","SCG-E","SCG-F","SCG-I","SCG-L","SCG-M","SCG-R","SCG-S","SCG-T","BAV","BCV","BDV","BDV","BEV","BFV","BIV","BLV","BMV","BRV","BSV","BTV","HAV","HCV","HDV","HDV","HEV","HFV","HIV","HLV","HMV","HRV","HSV","HTV","MAV","MCV","MDV","MDV","MEV","MFV","MIV","MLV","MMV","MRV","MSV","MTV","NAV","NCV","NDV","NDV","NEV","NFV","NIV","NLV","NMV","NRV","NSV","NTV","VAV","VCV","VDV","VDV","VEV","VFV","VIV","VLV","VMV","VRV","VSV","VTV","WAV","WCV","WDV","WDV","WEV","WFV","WIV","WLV","WMV","WRV","WSV","WTV","XAV","XCV","XDV","XDV","XEV","XFV","XIV","XLV","XMV","XRV","XSV","XTV","ZAV","ZCV","ZDV","ZDV","ZEV","ZFV","ZIV","ZLV","ZMV","ZRV","ZSV","ZTV","GAV","GCV","GDV","GDV","GEV","GFV","GIV","GLV","GMV","GRV","GSV","GTV","AAV","ACV","ADV","ADV","AEV","AFV","AIV","ALV","AMV","ARV","ASV","ATV","LAV","LCV","LDV","LDV","LEV","LFV","LIV","LLV","LMV","LRV","LSV","LTV")
 
 	//formatting breaks my fucking eyes
 	var/body = pick("A high-ranking Vey-Med executive was revealed to have been experimenting on biological neural enhancement techniques, believed to be of Skrellian origin, which could lead to the production of transhuman entities with an average cognitive capacity 30% greater than a baseline human.",

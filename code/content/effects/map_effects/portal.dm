@@ -74,7 +74,7 @@ CAPABILITIES(/obj/effect/map_effect/portal)
 
 	go_through_portal(AM)
 
-/obj/effect/map_effect/portal/proc/go_through_portal(atom/movable/AM)
+/obj/effect/map_effect/portal/proc/go_through_portal(atom/movable/AM) as null
 	// TODO: Find a way to fake the glide or something.
 	if(isliving(AM))
 		var/mob/living/L = AM
@@ -93,11 +93,11 @@ CAPABILITIES(/obj/effect/map_effect/portal)
 
 // 'Focused turf' is the turf directly in front of a portal,
 // and it is used both as the destination when crossing, as well as the PoV for visuals.
-/obj/effect/map_effect/portal/proc/get_focused_turf()
+/obj/effect/map_effect/portal/proc/get_focused_turf() as /turf
 	return get_step(get_turf(src), dir)
 
 // Determines the size of the block of turfs inside `vis_contents`, and where the portal is in relation to that.
-/obj/effect/map_effect/portal/proc/calculate_dimensions()
+/obj/effect/map_effect/portal/proc/calculate_dimensions() as null
 	var/highest_x = 0
 	var/lowest_x = 0
 
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/effect/map_effect/portal)
 /obj/effect/map_effect/portal/master
 	name = "portal master"
 	var/portal_id = "test" as text // For a portal to be made, both the A and B sides need to share the same ID value.
-	var/list/portal_lines
+	var/list/portal_lines //: list(/obj/effect/map_effect/portal/line)
 
 REGISTRY_MEMBERSHIP(/obj/effect/map_effect/portal/master, REGISTRY_PORTAL_MASTERS)
 
@@ -145,14 +145,14 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	after_init(0, then(PROC_REF(pair_up)))
 
 /// Finds its counterparts and draws, once every portal of the map exists.
-/obj/effect/map_effect/portal/master/proc/pair_up(datum/act/timer/A)
+/obj/effect/map_effect/portal/master/proc/pair_up(datum/act/timer/A) as null
 	find_counterparts()
 	make_visuals()
 	apply_offset()
 
 
-/obj/effect/map_effect/portal/master/proc/find_lines()
-	var/list/dirs_to_search = list( turn(dir, 90), turn(dir, -90) )
+/obj/effect/map_effect/portal/master/proc/find_lines() as null
+	var/list/dirs_to_search /*: list(num) */ = list( turn(dir, 90), turn(dir, -90) )
 
 	for(var/dir_to_search in dirs_to_search)
 		var/turf/current_T = get_turf(src)
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 				break
 
 // Connects both sides of a portal together.
-/obj/effect/map_effect/portal/master/proc/find_counterparts()
+/obj/effect/map_effect/portal/master/proc/find_counterparts() as null
 	for(var/obj/effect/map_effect/portal/master/M as anything in REGISTRY_MEMBERS(REGISTRY_PORTAL_MASTERS))
 		if(M == src)
 			continue
@@ -184,8 +184,8 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	if(!counterpart)
 		stack_trace("Portal master [type] ([x],[y],[z]) could not find another portal master with a matching portal_id ([portal_id]).")
 
-/obj/effect/map_effect/portal/master/proc/make_visuals()
-	var/list/observed_turfs = list()
+/obj/effect/map_effect/portal/master/proc/make_visuals() as null
+	var/list/observed_turfs /*: list(/turf) */ = list()
 	for(var/obj/effect/map_effect/portal/P as anything in (portal_lines || list()) + src)
 		P.name = null
 		P.set_icon_state(null)
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 		var/turf/T = P.counterpart.get_focused_turf()
 		vis_add(P, T)
 
-		var/list/things = dview(world.view, T)
+		var/list/things /*: list(/atom) */ = dview(world.view, T)
 		for(var/turf/turf in things)
 			if(get_dir(turf, T) & P.dir)
 				if(turf in observed_turfs) // Avoid showing the same turf twice or more for improved performance.
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 
 // Shifts the portal's pixels in order to line up properly, as BYOND offsets the sprite when it holds multiple turfs inside `vis_contents`.
 // This undos the shift that BYOND did.
-/obj/effect/map_effect/portal/master/proc/apply_offset()
+/obj/effect/map_effect/portal/master/proc/apply_offset() as null
 	for(var/obj/effect/map_effect/portal/P as anything in (portal_lines || list()) + src)
 
 		P.set_pixel_x(WORLD_ICON_SIZE * P.portal_distance_x)
@@ -217,7 +217,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 
 // Allows portals to transfer emotes.
 // Only portal masters do this to avoid flooding the other side with duplicate messages.
-/obj/effect/map_effect/portal/master/see_emote(mob/M, text)
+/obj/effect/map_effect/portal/master/see_emote(mob/M, text as text)
 	if(!counterpart)
 		return
 	var/turf/T = counterpart.get_focused_turf()
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	..()
 
 // Allows portals to transfer visible messages.
-/obj/effect/map_effect/portal/master/show_message(msg, type, alt, alt_type, chat_type)
+/obj/effect/map_effect/portal/master/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	if(!counterpart)
 		return
 	var/rendered = span_message("[msg]")
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 	..()
 
 // Allows portals to transfer speech.
-/obj/effect/map_effect/portal/master/hear_talk(mob/M, list/message_pieces, verb)
+/obj/effect/map_effect/portal/master/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(!counterpart)
 		return
 	var/turf/T = counterpart.get_focused_turf()
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/effect/map_effect/portal/master)
 
 // Returns the position that an atom that's hopefully on the other side of the portal would be if it were really there.
 // Z levels not taken into account.
-/obj/effect/map_effect/portal/master/proc/get_apparent_position(atom/A)
+/obj/effect/map_effect/portal/master/proc/get_apparent_position(atom/A) as /datum/position
 	if(!counterpart)
 		return null
 

@@ -115,28 +115,30 @@ impl KeyedDeclarations {
         previous: Option<&Self>,
         skeletons: crate::skeleton_roster::SkeletonView<'_>,
     ) -> Result<(Self, ContributionChanges), ContributionError> {
-        let mut grouped = BTreeMap::<SymbolId, Vec<usize>>::new();
+        // Keep borrowed rows during grouping. Re-indexing the segmented roster
+        // for each comparison and each insertion binary-searches the leaves.
+        let mut grouped = BTreeMap::<SymbolId, Vec<&Skeleton>>::new();
         let mut roster = Vec::with_capacity(skeletons.len());
-        for (index, skeleton) in skeletons.iter().enumerate() {
+        for skeleton in skeletons.iter() {
             let owner = owner(skeleton);
             let group = grouped.entry(owner).or_default();
             let row = u32::try_from(group.len())
                 .map_err(|_| ContributionError::TooManyOwnerDeclarations(owner))?;
             roster.push(DeclarationHandle { owner, row });
-            group.push(index);
+            group.push(skeleton);
         }
         let mut owners = BTreeMap::new();
         let mut changes = ContributionChanges::default();
-        for (owner, indices) in grouped {
+        for (owner, group) in grouped {
             if let Some(prior) = previous
                 .and_then(|previous| previous.owners.get(&owner))
                 .filter(|prior| {
-                    prior.rows.len() == indices.len()
+                    prior.rows.len() == group.len()
                         && prior
                             .rows
                             .iter()
-                            .zip(&indices)
-                            .all(|(row, index)| row.skeleton == skeletons[*index])
+                            .zip(&group)
+                            .all(|(row, skeleton)| &row.skeleton == *skeleton)
                 })
             {
                 owners.insert(owner, prior.clone());
@@ -150,9 +152,8 @@ impl KeyedDeclarations {
                 .map(|row| (row.key, row))
                 .collect();
             let mut occurrences = HashMap::<DeclarationFamily, u32>::new();
-            let mut rows = Vec::with_capacity(indices.len());
-            for index in indices {
-                let skeleton = &skeletons[index];
+            let mut rows = Vec::with_capacity(group.len());
+            for skeleton in group {
                 let family = family(skeleton);
                 let occurrence = occurrences.entry(family).or_default();
                 let key = DeclarationKey {

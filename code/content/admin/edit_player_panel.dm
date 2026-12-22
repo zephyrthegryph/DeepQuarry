@@ -6,9 +6,9 @@
 // so the existing action handlers stay in place.
 
 /// Open panels: "holder-target" key -> the panel's handle (a panel deleted elsewhere stops resolving).
-GLOBAL_LIST_EMPTY(edit_player_panels)
+GLOBAL_LIST_EMPTY(edit_player_panels) //: list(text = null|num|text)
 
-/datum/admins/proc/open_edit_player_panel(mob/player)
+/datum/admins/proc/open_edit_player_panel(mob/player) as null
 	if(!owner()?.mob || !player)
 		return
 	var/key = "[handle_text(handle_of(src))]-[handle_text(handle_of(player))]"
@@ -31,7 +31,9 @@ GLOBAL_LIST_EMPTY(edit_player_panels)
 /datum/edit_player_panel/lifecycle_dematerialize()
 	..()
 	if(holder() && target())
-		GLOB.edit_player_panels -= "[handle_text(handle_of(holder()))]-[handle_text(handle_of(target()))]"
+		var/panel_key_id = "[handle_text(handle_of(holder()))]-[handle_text(handle_of(target()))]"
+		if(GLOB.edit_player_panels)
+			GLOB.edit_player_panels -= panel_key_id
 
 CAPABILITIES(/datum/edit_player_panel)
 	ref_one(nameof(holder), /datum/admins)
@@ -127,7 +129,7 @@ CAPABILITIES(/datum/edit_player_panel)
 
 	// DNA — only meaningful for carbons with a DNA struct.
 	if(target().dna && iscarbon(target()))
-		var/list/dna_cells = list()
+		var/list/dna_cells /*: list(list(text = null|num|text)) */ = list()
 		var/list/gene_lookup = GLOBAL_TABLE_GET(edit_player_gene_lookup)
 		for(var/block = 1; block <= DNA_SE_LENGTH; block++)
 			var/datum/gene/gene = gene_lookup["[block]"]
@@ -158,7 +160,7 @@ CAPABILITIES(/datum/edit_player_panel)
 		data["dna_cells"] = null
 
 	// Language list.
-	var/list/langs = list()
+	var/list/langs /*: list(list(text = num|text)) */ = list()
 	for(var/k in GLOBAL_TABLE_GET(non_innate_language_keys))
 		langs += list(list(
 			"key" = k,
@@ -168,18 +170,18 @@ CAPABILITIES(/datum/edit_player_panel)
 
 	return data
 
-/proc/build_edit_player_gene_lookup()
-	var/list/lookup = list()
+/proc/build_edit_player_gene_lookup() as /list /*returns: list(text = /datum/gene|null)*/
+	var/list/lookup /*: list(text = /datum/gene|null) */ = list()
 	for(var/setup_block = 1; setup_block <= DNA_SE_LENGTH; setup_block++)
 		lookup["[setup_block]"] = null
 	for(var/datum/gene/gene in GLOB.dna_genes)
 		lookup["[gene.block]"] = gene
 	return lookup
 
-GLOBAL_TABLE(edit_player_gene_lookup, GLOBAL_PROC_REF(build_edit_player_gene_lookup))
+GLOBAL_TABLE(edit_player_gene_lookup, GLOBAL_PROC_REF(build_edit_player_gene_lookup)) //: list(text = list(text = json))
 
-/proc/build_non_innate_language_keys()
-	var/list/keys = list()
+/proc/build_non_innate_language_keys() as /list /*returns: list(text)*/
+	var/list/keys /*: list(text) */ = list()
 	for(var/k in GLOB.all_languages)
 		var/datum/language/L = GLOB.all_languages[k]
 		if(L.flags & INNATE)
@@ -187,147 +189,147 @@ GLOBAL_TABLE(edit_player_gene_lookup, GLOBAL_PROC_REF(build_edit_player_gene_loo
 		keys += k
 	return keys
 
-GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language_keys))
+GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language_keys)) //: list(text = list(text))
 
 
 /// The answer to a question a button asked still counts (its window is still open and interactive for the one who answers).
-/datum/edit_player_panel/proc/request_usable(datum/request/R)
+/datum/edit_player_panel/proc/request_usable(datum/request/R) as num
 	return window_request_usable(src, R)
 
 /// A panel whose admin or player is gone answers nothing (silently).
-/datum/edit_player_panel/proc/ui_gate(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (A.actor?.client && holder() && holder() == admin_holder_of(A.actor.client) && target()) ? null : /datum/msg/req_silent
 
-/datum/edit_player_panel/proc/ui_act_editrights(datum/act/op/A, mode_arg)
+/datum/edit_player_panel/proc/ui_act_editrights(datum/act/op/A, mode_arg as text) as num
 	var/mode = "[mode_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "editrights" = "[mode]", "key" = "[target().key]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_revive(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_revive(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "revive" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_vv(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_vv(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/tref = "[REF(target())]"
 	user.client?.vv_topic(list("Vars" = tref), TRUE)
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_traitor(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_traitor(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "traitor" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_priv_msg(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_priv_msg(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client.cmd_admin_pm(target())
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_subtlemessage(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_subtlemessage(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "subtlemessage" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_jumpto(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_jumpto(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "jumpto" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_getmob(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_getmob(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "getmob" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_sendmob(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_sendmob(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendmob" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_narrateto(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_narrateto(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "narrateto" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_boot2(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_boot2(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "boot2" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_warn(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_warn(datum/act/op/A) as num
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "warn" = "[target().ckey]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_newban(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_newban(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "newban" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_jobban2(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_jobban2(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "jobban2" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_notes(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_notes(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "notes" = "show", "mob" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_sendtoprison(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_sendtoprison(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendtoprison" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_sendbacktolobby(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_sendbacktolobby(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "sendbacktolobby" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_forcespeech(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_forcespeech(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "forcespeech" = "[tref]"))
 	return TRUE
 
 // Mute toggles
 
-/datum/edit_player_panel/proc/ui_act_mute(datum/act/op/A, mute_type_arg)
+/datum/edit_player_panel/proc/ui_act_mute(datum/act/op/A, mute_type_arg as text) as num
 	var/tref = "[REF(target())]"
 	var/mute_type = "[mute_type_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "mute" = "[tref]", "mute_type" = "[mute_type]"))
 	return TRUE
 // Transformation
 
-/datum/edit_player_panel/proc/ui_act_turn_monkey(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_turn_monkey(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", VV_HK_TURN_MONKEY = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_corgione(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_corgione(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "corgione" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_turn_ai(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_turn_ai(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", VK_HK_TURN_AI = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_turn_robot(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_turn_robot(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", VK_HK_TURN_ROBOT = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_turn_alien(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_turn_alien(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", VV_HK_TURN_ALIEN = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_makeanimal(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_makeanimal(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "makeanimal" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_respawn(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_respawn(datum/act/op/A) as num
 	var/cref = target().client ? "[REF(target().client)]" : null
 	if(cref)
 		holder()?.topic_internal(A.actor, list("_src_" = "holder", "respawn" = "[cref]"))
@@ -335,47 +337,47 @@ GLOBAL_TABLE(non_innate_language_keys, GLOBAL_PROC_REF(build_non_innate_language
 
 // DNA gene toggle
 
-/datum/edit_player_panel/proc/ui_act_togmutate(datum/act/op/A, block_arg)
+/datum/edit_player_panel/proc/ui_act_togmutate(datum/act/op/A, block_arg as text) as num
 	var/tref = "[REF(target())]"
 	var/block = "[block_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "togmutate" = "[tref]", "block" = "[block]"))
 	return TRUE
 // simplemake
 
-/datum/edit_player_panel/proc/ui_act_simplemake(datum/act/op/A, kind_arg, species_arg)
+/datum/edit_player_panel/proc/ui_act_simplemake(datum/act/op/A, kind_arg as text, species_arg as text) as num
 	var/tref = "[REF(target())]"
 	var/kind = "[kind_arg]"
 	var/species = "[species_arg]"
-	var/list/params = list("_src_" = "holder", "simplemake" = kind, "mob" = tref)
+	var/list/params /*: list(text = text) */ = list("_src_" = "holder", "simplemake" = kind, "mob" = tref)
 	if(length(species))
 		params["species"] = species
 	holder()?.topic_internal(A.actor, params)
 	return TRUE
 // Thunderdome
 
-/datum/edit_player_panel/proc/ui_act_tdome1(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_tdome1(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdome1" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_tdome2(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_tdome2(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdome2" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_tdomeadmin(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_tdomeadmin(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdomeadmin" = "[tref]"))
 	return TRUE
 
-/datum/edit_player_panel/proc/ui_act_tdomeobserve(datum/act/op/A)
+/datum/edit_player_panel/proc/ui_act_tdomeobserve(datum/act/op/A) as num
 	var/tref = "[REF(target())]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "tdomeobserve" = "[tref]"))
 	return TRUE
 
 // Language
 
-/datum/edit_player_panel/proc/ui_act_toglang(datum/act/op/A, lang_arg)
+/datum/edit_player_panel/proc/ui_act_toglang(datum/act/op/A, lang_arg as text) as num
 	var/tref = "[REF(target())]"
 	var/lang = "[lang_arg]"
 	holder()?.topic_internal(A.actor, list("_src_" = "holder", "toglang" = "[tref]", "lang" = "[lang]"))

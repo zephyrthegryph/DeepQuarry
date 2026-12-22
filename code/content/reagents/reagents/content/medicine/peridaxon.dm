@@ -24,7 +24,7 @@
 	industrial_use = REFINERYEXPORT_REASON_SPECIALDRUG
 	medallergen_type = MEDALLERGEN_PERIDAX
 
-/datum/reagent/peridaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/peridaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
 		for(var/obj/item/organ/internal/I in H.internal_organ_list())
@@ -39,7 +39,7 @@
 			if(prob(33))
 				H.status_at_least(STAT_CONFUSED, 10)
 
-/datum/reagent/peridaxon/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/peridaxon/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.injure(INJURY_PAIN, 5, source = src)
 	M.status_at_least(STAT_HALLUCINATING, 10)

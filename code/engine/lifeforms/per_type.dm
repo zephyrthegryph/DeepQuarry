@@ -25,7 +25,7 @@
 //
 // The copy is one level deep: a list of lists shares its inner lists, so a nested table is not a starting list.
 
-/proc/per_type(var_name, build, copy_on_write = FALSE as num)
+/proc/per_type(var_name as text, build as text, copy_on_write = FALSE as num) as /datum/entry
 	PROC_SLOT(build)
 	if(!istext(var_name) || !istext(build))
 		declare_report("per_type(): needs nameof(var) and PROC_REF(build)")
@@ -34,15 +34,15 @@
 
 /// The stock build of a per_type() var that only interns the type's own value: per_type(nameof(attacktext), TYPE_PROC_REF(/datum, per_type_own)) makes every
 /// instance of the type share the first one's list (the table an Initialize() once interned by hand).
-/datum/proc/per_type_own(var_name)
+/datum/proc/per_type_own(var_name as text) as /list /*returns: nested(text|num|path|/datum|/file|/icon|/proc|null)*/
 	return get_var_by_name(var_name)
 
 /// type -> var -> the built table.
-/proc/per_type_tables()
+/proc/per_type_tables() as /list /*returns: list(path = list(text = list(json|path|/datum|/file|/icon)))*/
 	var/static/list/tables = list() // ALLOW(sys_static_getter): built lazily per type by the first instance, which a TYPE_TABLE (built at compile time) cannot do
 	return tables
 
-/proc/per_type_bind(datum/holder, datum/lifeform_plan/P)
+/proc/per_type_bind(datum/holder, datum/lifeform_plan/P) as null
 	var/list/tables = per_type_tables()
 	var/list/mine = tables[holder.type]
 	if(!mine)
@@ -69,16 +69,16 @@
 			// Debug tracing (boot_phase_timers=1): the lists a starting list saved at init, one per bind (the initializer it replaced allocated one each), and their entries.
 			BOOT_PHASE_COUNT("cow list: starting lists bound, none allocated")
 			BOOT_PHASE_COUNT("cow list: entries not copied")
-			if(GLOB.boot_phase_on)
+			if(GLOB?.boot_phase_on)
 				GLOB.boot_phase_counts["cow list: entries not copied"] += length(mine[var_name]) - 1
 
 /// The table `type` has built for `var_name`, or null before its first instance (tests, explain tools).
-/proc/per_type_table(type, var_name)
+/proc/per_type_table(type /*: path */, var_name as text) as /list /*returns: nested(text|num|path|/datum|/file|/icon|/proc|null)*/
 	return per_type_tables()[type]?[var_name]
 
 /// The starting table of `holder`'s type for `var_name`: what a copy_on_write list holds until its first write. Every generated mutator of such a
 /// list compares its var with this before it writes, once (while the list's `v_version` is still 0), and copies the list if it is the same one.
-/proc/cow_table(datum/holder, var_name) as /list
+/proc/cow_table(datum/holder, var_name as text) as /list /*returns: list(json|path|/datum|/file|/icon)*/
 	return per_type_tables()[holder.type]?[var_name]
 
 // ---- A shared per-type datum, copied on its holder's first write -----------------------------------------------------------------------------
@@ -89,10 +89,10 @@
 // The row is the one "has this instance copied yet" test.
 
 /// key -> (slot -> the holder's own copy of the type's shared datum for `key`).
-GLOBAL_LIST_EMPTY(per_type_copies)
+GLOBAL_LIST_EMPTY(per_type_copies) //: list(text = alist(num = /datum))
 
 /// The copy of `key` that `holder` has made, or null while it still reads the type's shared datum. Never makes a row or a slot.
-/proc/per_type_copy_peek(datum/holder, key)
+/proc/per_type_copy_peek(datum/holder, key as text) as /datum
 	var/slot = slot_known(holder)
 	if(!slot || !length(GLOB.per_type_copies))
 		return null
@@ -100,7 +100,7 @@ GLOBAL_LIST_EMPTY(per_type_copies)
 	return rows?[slot]
 
 /// Records `copy` as the holder's own datum for `key`: its first write. Returns the copy.
-/proc/per_type_copy_make(datum/holder, key, datum/copy)
+/proc/per_type_copy_make(datum/holder, key as text, datum/copy) as /datum
 	var/alist/rows = GLOB.per_type_copies[key]
 	if(!rows)
 		rows = alist()
@@ -110,15 +110,14 @@ GLOBAL_LIST_EMPTY(per_type_copies)
 	return copy
 
 /// The holder's own copy of `key` ends: it reads the type's shared datum again.
-/proc/per_type_copy_clear(datum/holder, key)
+/proc/per_type_copy_clear(datum/holder, key) as null
 	var/slot = slot_known(holder)
 	var/alist/rows = GLOB.per_type_copies[key]
 	if(slot && rows)
 		rows -= slot
 
-/// engine_forget(): a destroyed holder leaves every copy table, so its copies are freed with it.
-/proc/per_type_forget(datum/D)
-	var/slot = slot_known(D)
+/// engine_forget_keys(): the holder of slot `slot` left (destroyed, or retired in bulk): it leaves every copy table, so its copies are freed with it.
+/proc/per_type_forget_slot(slot as num) as null
 	if(!slot || !length(GLOB.per_type_copies))
 		return
 	for(var/key in GLOB.per_type_copies)
@@ -126,6 +125,6 @@ GLOBAL_LIST_EMPTY(per_type_copies)
 		rows -= slot
 
 /// How many own copies of `key` exist (tests, explain tools).
-/proc/per_type_copy_count(key)
+/proc/per_type_copy_count(key as text) as num
 	var/alist/rows = GLOB.per_type_copies[key]
 	return rows ? length(rows) : 0

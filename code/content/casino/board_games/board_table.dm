@@ -5,7 +5,7 @@
 	var/datum/board_game/game_ui
 	/// The type game_ui starts as (owns_one(starts = nameof(game_ui_type))).
 	var/game_ui_type = null //: path /datum/board_game|null
-	var/static/list/possible_games = list(
+	var/static/list/possible_games = list( //: list(text = path)
 		GAME_SWEEPER = /datum/board_game/vore_sweeper,
 		GAME_FOUR_ROW = /datum/board_game/four_row,
 		GAME_SPACE_BATTLE = /datum/board_game/space_battle,
@@ -23,7 +23,7 @@ CAPABILITIES(/obj/structure/casino_table/board_game)
 
 
 /// Old attack_hand.
-/obj/structure/casino_table/board_game/proc/interaction_hand(datum/act/op/A)
+/obj/structure/casino_table/board_game/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isliving(user))
 		if(!game_ui)
@@ -33,21 +33,21 @@ CAPABILITIES(/obj/structure/casino_table/board_game)
 	return TRUE
 
 /// Old click_alt.
-/obj/structure/casino_table/board_game/proc/interaction_alt(datum/act/op/A)
+/obj/structure/casino_table/board_game/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	pick_game(user, A.step_value("k42"))
 	return TRUE
 
 /// Question gate of the hand use: a living user at a table with no game is asked which to play (while the table is in setup).
-/obj/structure/casino_table/board_game/proc/hand_picks_game(datum/act/op/A)
+/obj/structure/casino_table/board_game/proc/hand_picks_game(datum/act/op/A) as num
 	return isliving(A.actor) && !game_ui && game_ui?.game_state == GAME_SETUP
 
 /// Question gate of the alternate use: a table in setup is asked which game to play.
-/obj/structure/casino_table/board_game/proc/alt_picks_game(datum/act/op/A)
+/obj/structure/casino_table/board_game/proc/alt_picks_game(datum/act/op/A) as num
 	return game_ui?.game_state == GAME_SETUP
 
 /// Starts the game the user picked (a key of possible_games), while the table is in setup.
-/obj/structure/casino_table/board_game/proc/pick_game(mob/user, new_game)
+/obj/structure/casino_table/board_game/proc/pick_game(mob/user, new_game) as null
 	if(game_ui?.game_state != GAME_SETUP)
 		return
 	if(isnull(new_game))
@@ -77,7 +77,7 @@ CAPABILITIES(/datum/board_game)
 /datum/board_game/tgui_host(mob/user)
 	return parent()
 
-/datum/board_game/proc/ui_act_invite_player(datum/act/op/A)
+/datum/board_game/proc/ui_act_invite_player(datum/act/op/A) as num
 	var/mob/living/new_player = A.step_value("k83")
 	if(!istype(new_player))
 		return FALSE
@@ -85,9 +85,9 @@ CAPABILITIES(/datum/board_game)
 	return TRUE
 
 /// The players the inviter can see (or holds in a belly), offered by the invite question.
-/datum/board_game/proc/invitable_players(datum/act/op/A)
+/datum/board_game/proc/invitable_players(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	var/mob/user = A.actor
-	var/list/possible_mobs = user.living_mobs_in_view(1, TRUE, TRUE)
+	var/list/possible_mobs /*: list(/mob/living) */ = user.living_mobs_in_view(1, TRUE, TRUE)
 	for(var/obj/belly/our_belly in user.vore_organs)
 		for(var/mob/living/prey in contents_of(our_belly))
 			if(prey.client)
@@ -95,11 +95,11 @@ CAPABILITIES(/datum/board_game)
 	return possible_mobs
 
 /// The game's sub-actions (a move and its data, sent inside "game_action"): each game routes its own; null for one it has not.
-/datum/board_game/proc/game_subaction(action, list/data, mob/user, extra)
+/datum/board_game/proc/game_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra as text) as num
 	return null
 
 /// The setup sub-actions (sent inside "setup_action"), routed the same way.
-/datum/board_game/proc/setup_subaction(action, list/data, mob/user, extra)
+/datum/board_game/proc/setup_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra /*: json */) as num
 	return null
 
 /// The table this game sits on (a relation view: null once it is deleted).

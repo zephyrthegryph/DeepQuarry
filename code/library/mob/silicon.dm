@@ -19,11 +19,11 @@
 
 /// remote_interface(reach =): a silicon's link to the machines it sees: provides(AFF_CONTROL, authority = AUTH_REMOTE_ACCESS) while remote_link_up().
 /// The condition is read whenever the provider set is (providers_for()), so a bolt, a camera view or a wireless switch counts at once.
-/proc/remote_interface(reach = null)
+/proc/remote_interface(reach = null as num) as /datum/entry
 	return when_proc(TYPE_PROC_REF(/mob/living/silicon, remote_link_up), provides(AFF_CONTROL, reach = reach, authority = AUTH_REMOTE_ACCESS))
 
 /// Does this silicon's remote link work now? A condition: it reads and writes nothing.
-/mob/living/silicon/proc/remote_link_up(datum/act/A)
+/mob/living/silicon/proc/remote_link_up(datum/act/A) as num
 	return stat == CONSCIOUS
 
 /mob/living/silicon/ai/remote_link_up(datum/act/A)
@@ -33,7 +33,7 @@
 	return can_click_act() && !get_restraining_bolt() && !is_remote_viewing()
 
 /// Does this mob's link let it work `machine` remotely? Only a silicon has a link; the machine asks (remote_link_allowed()).
-/mob/proc/remote_link_allows(obj/machine)
+/mob/proc/remote_link_allows(obj/machine) as num
 	return FALSE
 
 /// The station's machines trust its AI.
@@ -45,7 +45,7 @@
 	return machine.check_access(idcard)
 
 /// The AI a silicon answers to: an AI is its own, a cyborg its connected AI; null for anyone else.
-/mob/proc/silicon_master()
+/mob/proc/silicon_master() as /mob/living/silicon/ai
 	return null
 
 /mob/living/silicon/ai/silicon_master()
@@ -56,7 +56,7 @@
 
 /// The requirement a machine names for its remote controls: the input came over a link (AUTH_REMOTE_ACCESS) and the actor's link is let in.
 /// req(PROC_REF(remote_link_allowed)). A condition: it reads and writes nothing.
-/obj/proc/remote_link_allowed(datum/act/op/A)
+/obj/proc/remote_link_allowed(datum/act/op/A) as num
 	if(isnull(A) || !(A.authority & AUTH_REMOTE_ACCESS))
 		return FALSE
 	var/mob/actor = A.actor
@@ -64,7 +64,7 @@
 
 /// Is this mob a silicon unit (an AI, cyborg, drone or pAI), whatever its link state? A window's data and a helper that already hold the actor
 /// ask the actor's own type; the input's authority says how the input came, which a cyborg whose link is down no longer shows.
-/mob/proc/is_silicon_unit()
+/mob/proc/is_silicon_unit() as num
 	return FALSE
 
 /mob/living/silicon/is_silicon_unit()
@@ -93,8 +93,8 @@
 /// silicon_hand(robots =, adjacent =): a silicon's click is the hand's Use (attack_hand) over its link. `robots` keeps it to cyborgs (the old
 /// ROBOT_USE_HAND), `adjacent` to a cyborg next to it (ROBOT_USE_HAND_ADJACENT); with neither it is every silicon's (SILICON_USE_HAND). `tier` is its
 /// priority: a base type's (every machine's) sits below the tier of the subtypes' own silicon ops. A type that takes it away says without("silicon_hand").
-/proc/silicon_hand(robots = FALSE as num, adjacent = FALSE as num, tier = OP_PRIORITY_DEFAULT - 1)
-	var/list/parts = list(remote(), priority(tier), label("Use"))
+/proc/silicon_hand(robots = FALSE as num, adjacent = FALSE as num, tier = OP_PRIORITY_DEFAULT - 1 as num) as /datum/entry
+	var/list/parts /*: list(/datum/entry|/datum/entry/part|null) */ = list(remote(), priority(tier), label("Use"))
 	if(robots || adjacent)
 		parts += when(req_actor_kind(/mob/living/silicon/robot))
 	if(adjacent)
@@ -103,23 +103,23 @@
 	return op("silicon_hand", parts)
 
 /// silicon_ui(): a silicon's click opens the type's window (the old SILICON_USE_UI).
-/proc/silicon_ui()
+/proc/silicon_ui() as /datum/entry
 	return op("silicon_ui", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(GLOBAL_PROC_REF(silicon_ui_used)))
 
 /// silicon_hand()'s effect: the hand's Use, as the old silicon fallback called it.
-/proc/silicon_hand_used(datum/act/op/A)
+/proc/silicon_hand_used(datum/act/op/A) as null
 	var/atom/holder = A.holder
 	holder.attack_hand(A.actor)
 
 /// silicon_ui()'s effect: the type's window.
-/proc/silicon_ui_used(datum/act/op/A)
+/proc/silicon_ui_used(datum/act/op/A) as null
 	var/atom/holder = A.holder
 	holder.tgui_interact(A.actor)
 
 // ---- a records console's login: who the actor signs in as ----
 
 /// The records consoles' login kind for this mob (LOGIN_TYPE_*): a silicon signs in over its link as itself, anyone else with a card.
-/mob/proc/records_login_kind()
+/mob/proc/records_login_kind() as num
 	return LOGIN_TYPE_NORMAL
 
 /mob/living/silicon/ai/records_login_kind()
@@ -129,7 +129,7 @@
 	return LOGIN_TYPE_ROBOT
 
 /// The rank a silicon's records login shows.
-/mob/proc/records_login_rank()
+/mob/proc/records_login_rank() as text
 	return null
 
 /mob/living/silicon/ai/records_login_rank()
@@ -142,7 +142,7 @@
 
 /// Can this mob let go of what it holds (set it down, put it in a container)? A cyborg's held things are modules mounted on it: it lets go of
 /// nothing (its gripper sets down what it carries, through the gripper's own ops).
-/mob/proc/lets_go_of_held()
+/mob/proc/lets_go_of_held() as num
 	return TRUE
 
 /mob/living/silicon/robot/lets_go_of_held()

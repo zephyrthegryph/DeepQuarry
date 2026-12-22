@@ -1,9 +1,9 @@
 // Contract-system operations moved from code/modules/contracts/damage_batch.dm.
 
-/datum/system/contracts/proc/begin_contract_batch()
+/datum/system/contracts/proc/begin_contract_batch() as null
 	contract_batch_depth++
 
-/datum/system/contracts/proc/end_contract_batch()
+/datum/system/contracts/proc/end_contract_batch() as null
 	if(contract_batch_depth <= 0)
 		return
 	if(--contract_batch_depth > 0)
@@ -20,7 +20,7 @@
 /// One chunk of a large batch's reports, published and disposed of, in first-hit order. More while reports wait (those of batches that
 /// began and ended meanwhile too). A chunk stops early once it has used the job's budget: a report costs about a millisecond, so a fixed
 /// chunk of CONTRACT_DAMAGE_FLUSH_CHUNK took a whole tick (100-120 % ticks for the minute after a station blast, station_explosion bench).
-/datum/system/contracts/proc/flush_damage_chunk(datum/act/timer/A)
+/datum/system/contracts/proc/flush_damage_chunk(datum/act/timer/A) as num
 	var/started = TICK_USAGE
 	var/list/keys = list()
 	for(var/key in pending_damage_reports)
@@ -38,14 +38,14 @@
 	return length(pending_damage_reports) ? JOB_MORE : JOB_DONE
 
 /// The drain's last chunk is out: close the batch it held open, which publishes whatever was queued since and evaluates the windows.
-/datum/system/contracts/proc/damage_flush_finished(datum/act/timer/A)
+/datum/system/contracts/proc/damage_flush_finished(datum/act/timer/A) as null
 	end_contract_batch()
 
-/datum/system/contracts/proc/is_contract_batching()
+/datum/system/contracts/proc/is_contract_batching() as num
 	return contract_batch_depth > 0
 
 /// Adds one hit to `source`'s pending report for this batch.
-/datum/system/contracts/proc/queue_damage_report(atom/source, amount as num)
+/datum/system/contracts/proc/queue_damage_report(atom/source, amount as num) as null
 	var/key = handle_of(source)
 	var/datum/contract_damage_report/report = ALAZYACCESS(pending_damage_reports, key)
 	if(!report)
@@ -54,7 +54,7 @@
 	report.total_amount += amount
 	report.set_integrity(source.get_integrity())
 
-/datum/system/contracts/proc/flush_damage_reports()
+/datum/system/contracts/proc/flush_damage_reports() as null
 	// rel_take_all() empties the owned list in place and hands back its values (the reports),
 	// so iterate what it returns, not the var.
 	var/list/reports = rel_take_all(src, nameof(pending_damage_reports))
@@ -66,7 +66,7 @@
 		spent(report)
 	contract_batch_depth--
 
-/datum/system/contracts/proc/publish_damage_report(datum/contract_damage_report/report)
+/datum/system/contracts/proc/publish_damage_report(datum/contract_damage_report/report) as null
 	if(report.total_amount < CONTRACT_INFRASTRUCTURE_DAMAGE_MINIMUM)
 		return
 	var/key = report.source_ref
@@ -102,8 +102,8 @@
 	publish_event(event)
 
 /// Evaluates every opportunity window the batch revised, once each.
-/datum/system/contracts/proc/flush_opportunity_windows()
-	var/list/windows = pending_opportunity_windows
+/datum/system/contracts/proc/flush_opportunity_windows() as null
+	var/list/windows /*: list(text = num) */ = pending_opportunity_windows
 	pending_opportunity_windows = null
 	pruned_opportunity_windows = null
 	for(var/window_key in windows)

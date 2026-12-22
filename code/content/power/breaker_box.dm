@@ -15,12 +15,12 @@
 	density = TRUE
 	anchored = TRUE
 	on = 0
-	var/directions = list(1,2,4,8,5,6,9,10)
+	var/directions = list(1,2,4,8,5,6,9,10) //: list(num)
 	var/RCon_tag = "NO_TAG" as text
 	var/update_locked = 0 as num
 
 // the cables it switched go with it (an RCON console reads its breakers live, so it needs no rescan).
-/obj/machinery/power/breakerbox/on_destroy(force)
+/obj/machinery/power/breakerbox/on_destroy(force as num)
 	for(var/obj/structure/cable/C in src.loc)
 		destroyed(C)
 	..()
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 
 // Enabled on server startup. Used in substations to keep them in bypass mode.
 /// Switched on once the cables around it exist (substations start in bypass).
-/obj/machinery/power/breakerbox/activated/proc/switch_on(datum/act/timer/A)
+/obj/machinery/power/breakerbox/activated/proc/switch_on(datum/act/timer/A) as null
 	set_breaker_on(1)
 
 /obj/machinery/power/breakerbox/examine(mob/user)
@@ -56,18 +56,18 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 	else
 		. += span_warning("It seems to be offline.")
 
-/obj/machinery/power/breakerbox/proc/remote_toggle_started(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/remote_toggle_started(datum/act/op/A) as num
 	to_chat(A.actor, span_green("Updating power settings..."))
 	return OP_OK
 
-/obj/machinery/power/breakerbox/proc/breakerbox_silicon_toggle(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/breakerbox_silicon_toggle(datum/act/op/A) as num
 	toggle_done(A.actor, FALSE)
 	return OP_OK
 
-/obj/machinery/power/breakerbox/proc/unlock_updates()
+/obj/machinery/power/breakerbox/proc/unlock_updates() as null
 	set_update_locked(0)
 
-/obj/machinery/power/breakerbox/proc/toggle_done(mob/user, by_hand)
+/obj/machinery/power/breakerbox/proc/toggle_done(mob/user, by_hand as num) as null
 	set_breaker_on(!on)
 	if(by_hand)
 		act_message(user, null, MSG_SELF(span_notice("You [on ? "enabled" : "disabled"] the breaker box!")), \
@@ -77,12 +77,12 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 	set_update_locked(1)
 	after(src, 60 SECONDS, PROC_REF(unlock_updates))
 
-/obj/machinery/power/breakerbox/proc/hand_toggle_started(datum/act/op/A)
-	for(var/mob/O in viewers(A.actor))
+/obj/machinery/power/breakerbox/proc/hand_toggle_started(datum/act/op/A) as num
+	for(var/mob/O in exterior_viewers(A.actor))
 		O.show_message(span_red(text("[A.actor] started reprogramming [src]!")), 1)
 	return OP_OK
 
-/obj/machinery/power/breakerbox/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/interaction_toggle(datum/act/op/A) as num
 	toggle_done(A.actor, TRUE)
 	return OP_OK
 
@@ -92,11 +92,11 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
  * with the whole old body since the multitool branch isn't exclusive of the rest.
  */
 
-/obj/machinery/power/breakerbox/proc/interaction_use(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_MULTITOOL))
-		var/newtag = A.answer?.value
+		var/newtag = text_or_null(A.answer?.value)
 		if(isnull(newtag))
 			return
 		if(newtag)
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 	default_part_replacement(user, W)
 	return OP_OK
 
-/obj/machinery/power/breakerbox/proc/set_breaker_on(state)
+/obj/machinery/power/breakerbox/proc/set_breaker_on(state as num) as null
 	set_on(state)
 	if(on)
 		set_icon_state(icon_state_on)
@@ -122,7 +122,8 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 		for(var/direction in connection_dirs)
 			var/obj/structure/cable/C = new/obj/structure/cable(src.loc)
 			C.set_d1(0)
-			C.set_d2(direction)
+			var/new_direction = num_or_null(direction)
+			C.set_d2(new_direction)
 			C.set_icon_state("[C.d1]-[C.d2]")
 			rel_set(C, nameof(C.breaker_box), src)
 			C.power_register()
@@ -134,15 +135,15 @@ CAPABILITIES(/obj/machinery/power/breakerbox/activated)
 			destroyed(C)
 
 // Used by RCON to toggle the breaker box.
-/obj/machinery/power/breakerbox/proc/auto_toggle()
+/obj/machinery/power/breakerbox/proc/auto_toggle() as null
 	if(!update_locked)
 		set_breaker_on(!on)
 		set_update_locked(1)
 		after(src, 1 MINUTE, PROC_REF(unlock_updates))
 
 
-/obj/machinery/power/breakerbox/proc/breakerbox_unlocked(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/breakerbox_unlocked(datum/act/op/A) /*returns: path*/
 	return (!update_locked) ? null : MSG(breakerbox/locked)
 
-/obj/machinery/power/breakerbox/proc/breakerbox_multitool(datum/act/op/A)
+/obj/machinery/power/breakerbox/proc/breakerbox_multitool(datum/act/op/A) as num
 	return A.held?.has_tool_quality(TOOL_MULTITOOL)

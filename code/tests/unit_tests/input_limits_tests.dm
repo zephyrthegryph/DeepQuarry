@@ -6,17 +6,17 @@
 	var/list/told
 	var/list/mouse_seen
 
-/mob/living/carbon/human/fixture_limits_actor/op_notify(text)
+/mob/living/carbon/human/fixture_limits_actor/op_notify(text as text)
 	LAZYADD(told, text)
 
-/mob/living/carbon/human/fixture_limits_actor/input_client_mouse(kind, atom/target, atom/over, params)
+/mob/living/carbon/human/fixture_limits_actor/input_client_mouse(kind as text, atom/target, atom/over, params as text)
 	LAZYADD(mouse_seen, kind)
 
 /datum/unit_test/input_limits
 	abstract_type = /datum/unit_test/input_limits
 
 /// A driven input of the actor's lane that cannot coalesce, resolving by writing its id into the log.
-/datum/unit_test/input_limits/proc/limits_probe(mob/user, id, rate_limited = TRUE)
+/datum/unit_test/input_limits/proc/limits_probe(mob/user, id as text, rate_limited = TRUE as num) as /datum/input_event/probe
 	var/datum/input_event/probe/P = inbox_probe(id, user)
 	P.actor = user
 	P.rate_limited = rate_limited

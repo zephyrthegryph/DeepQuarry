@@ -8,7 +8,7 @@
 	icon_state = "AI-eye"
 
 /// Declared setup: join camera visualnet, after the complete parent chain.
-/mob/observer/eye/aiEye/proc/join_camera_visualnet()
+/mob/observer/eye/aiEye/proc/join_camera_visualnet() as null
 	rel_set(src, nameof(visualnet), GLOB.cameranet)
 
 /// Phase 2: the eye leaves its visualnet.
@@ -17,7 +17,7 @@
 	visualnet?.clear_references(src, src.client)
 	rel_clear(src, nameof(visualnet))
 
-/mob/observer/eye/aiEye/setLoc(T, cancel_tracking = 1)
+/mob/observer/eye/aiEye/setLoc(T /*: /mob */, cancel_tracking = 1 as num)
 	var/mob/owner = src?.eye_owner()
 	if(owner)
 		T = get_turf(T)
@@ -49,7 +49,7 @@
 /mob/living/silicon/ai
 	var/obj/machinery/hologram/holopad/holo = null
 
-/mob/living/silicon/ai/proc/destroy_eyeobj(atom/new_eye)
+/mob/living/silicon/ai/proc/destroy_eyeobj(atom/new_eye) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!eyeobj) return
 	if(!new_eye)
@@ -58,7 +58,7 @@
 	eyeobj = null
 	reset_perspective(new_eye)
 
-/mob/living/silicon/ai/proc/create_eyeobj(newloc = null)
+/mob/living/silicon/ai/proc/create_eyeobj(newloc = null) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(eyeobj)
 		destroy_eyeobj()
@@ -70,7 +70,7 @@
 	reset_perspective(eyeobj)
 	SetName(src.name)
 
-/atom/proc/move_camera_by_click(mob/user)
+/atom/proc/move_camera_by_click(mob/user) as null
 	if(isAI(user))
 		var/mob/living/silicon/ai/AI = user
 		var/mob/observer/eye/eyeobj = AI?.active_eye()
@@ -79,7 +79,7 @@
 			if(T)
 				eyeobj.setLoc(T)
 
-/mob/living/silicon/ai/proc/view_core()
+/mob/living/silicon/ai/proc/view_core() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	rel_clear(src, nameof(camera))
 	unset_machine()
@@ -93,7 +93,7 @@
 		c.remove(eyeobj)
 	eyeobj.setLoc(src)
 
-/mob/living/silicon/ai/proc/toggle_acceleration()
+/mob/living/silicon/ai/proc/toggle_acceleration() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 
 	if(!eyeobj)

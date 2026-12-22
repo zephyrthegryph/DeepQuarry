@@ -62,7 +62,7 @@
 
 /// The release fast path, whatever the build (benchmarks measure it in test builds). Hits are
 /// counted only with -DSHARED_CACHE_STATS (about 60 ns a lookup, a fifth of the lookup itself);
-/// misses, builds, entries and size are always counted. Test builds count hits in guarded().
+/// misses, builds and evictions only while engine_counting is on (code/engine/kernel/boot_phase.dm); entries and size always. Test builds count hits in guarded().
 #ifdef SHARED_CACHE_STATS
 #define CACHED_FAST(N, K) (++_sch_##N && _scs_##N[K] || _sc_##N.miss(K))
 #define CACHED_INT_FAST(N, I) (++_sch_##N && (I) <= length(_scs_##N) && _scs_##N[I] || _sc_##N.miss_int(I))

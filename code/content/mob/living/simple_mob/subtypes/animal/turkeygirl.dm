@@ -74,7 +74,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/turkeygirl)
 	op("turkeygirl_item", item(/obj/item), then(PROC_REF(turkeygirl_interaction_item)))
 
 /// Old attackby: feeding.
-/mob/living/simple_mob/vore/turkeygirl/proc/turkeygirl_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/turkeygirl/proc/turkeygirl_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/O = A.held
 	. = OP_OK

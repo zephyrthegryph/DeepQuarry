@@ -22,7 +22,7 @@
 	var/mob/threat = brain.primary_target()
 	if(!owner || !threat)
 		return null
-	var/dist = get_dist(owner, threat)
+	var/dist = exterior_dist(owner, threat)
 	if(dist < min_range || dist > max_range)
 		return null
 	if(!owner.checkClickCooldown())
@@ -35,9 +35,10 @@
 	. = ..()
 	if(. == BEHAVIOR_FAILED)
 		return
-	var/mob/living/simple_mob/SM = brain.get_owner()
-	if(!istype(SM))
+	var/mob/living/controlled_mob = brain.get_owner()
+	if(!istype(controlled_mob, /mob/living/simple_mob))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/SM = controlled_mob
 	if(!brain.perform_attack_op(SM, target, "mob_attacks.shoot"))
 		return BEHAVIOR_FAILED
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
@@ -71,7 +72,7 @@
 	// Gun-side ammo check via existing special_check (most guns subclass this).
 	if(!G.special_check(owner))
 		return null
-	var/dist = get_dist(owner, threat)
+	var/dist = exterior_dist(owner, threat)
 	if(dist < min_range || dist > max_range)
 		return null
 	// Score higher than innate ranged_attack — held guns are the better tool.

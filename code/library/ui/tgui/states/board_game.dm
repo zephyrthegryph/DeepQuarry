@@ -11,13 +11,13 @@ GLOBAL_DATUM_INIT(tgui_board_game_state, /datum/tgui_state/board_game_state, new
 		return STATUS_UPDATE
 	return user.board_game_can_use_tgui_topic(src_object)
 
-/mob/proc/board_game_can_use_tgui_topic(atom/src_object)
+/mob/proc/board_game_can_use_tgui_topic(atom/src_object) as num
 	return STATUS_CLOSE
 
 /mob/living/board_game_can_use_tgui_topic(atom/src_object)
 	if(is_incorporeal())
 		return STATUS_CLOSE
-	var/dist = get_dist(get_turf(src_object), get_turf(src))
+	var/dist = exterior_dist(get_turf(src_object), get_turf(src)) // through an exterior page seam (get_dist() with no live route)
 	if(dist <= 1)
 		return STATUS_INTERACTIVE
 	else if(dist <= 2) // View only if 2-3 tiles away.

@@ -7,7 +7,7 @@
 	dview(0, test_floor())
 	status_policies()
 
-/datum/unit_test/pin_constructor_repairs/proc/scope_fixture()
+/datum/unit_test/pin_constructor_repairs/proc/scope_fixture() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 
 /datum/unit_test/pin_constructor_repairs/internal_storage

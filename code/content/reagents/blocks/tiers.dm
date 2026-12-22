@@ -9,7 +9,7 @@
 // The building blocks, the intermediates and the metals are tier 1: they are what the rest is made of.
 
 /// reagent id => tier (CHEM_TIER_*).
-GLOBAL_LIST_INIT(chem_tiers, list(
+GLOBAL_LIST_INIT(chem_tiers, list( //: list(text = num)
 	// ---- tier 1: staples and the toolkit ----
 	REAGENT_ID_INAPROVALINE = CHEM_TIER_STAPLE,
 	REAGENT_ID_BICARIDINE = CHEM_TIER_STAPLE,
@@ -168,7 +168,7 @@ GLOBAL_LIST_INIT(chem_tiers, list(
 ))
 
 /// The tier of a reagent (a building block, intermediate or process chemical is tier 1), or null for one that has none.
-/proc/chem_tier_of(reagent_id)
+/proc/chem_tier_of(reagent_id as text) as num
 	var/tier = GLOB.chem_tiers[reagent_id]
 	if(tier)
 		return tier

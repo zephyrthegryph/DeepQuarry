@@ -1,8 +1,8 @@
 // Material definition and procs follow.
 /datum/material
 	var/name as text|null	                          // Unique name for use in indexing the list.
-	var/display_name                      // Prettier name for display.
-	var/use_name
+	var/display_name as text|null                      // Prettier name for display.
+	var/use_name as text|null
 	var/flags = NONE as num                         // Various status modifiers.
 	var/sheet_singular_name = "sheet" as text
 	var/sheet_plural_name = "sheets" as text
@@ -16,7 +16,7 @@
 	var/destruction_desc = "breaks apart" as text // Fancy string for barricades/tables/objects exploding.
 
 	// Icons
-	var/icon_colour                                      // Colour applied to products of this material.
+	var/icon_colour                                      /* Colour applied to products of this material. */ //: text|null
 	var/icon_base = "metal" as text                              // Wall base icon tag. See header.
 	var/door_icon_base = "metal" as text                         // Door base icon tag. See header.
 	var/table_icon_base = "metal" as text						 // Table base icon tag. See header.
@@ -30,7 +30,7 @@
 	var/reflectivity = 0 as num         // How reflective to light is the material?  Currently used for laser reflection and defense.
 	var/negation = 0 as num             // Objects that respect this will randomly absorb impacts with this var as the percent chance.
 	var/spatial_instability = 0 as num  // Objects that have trouble staying in the same physical space by sheer laws of nature have this. Percent for respecting items to cause teleportation.
-	var/list/composite_material  // If set, object matter var will be a list containing these values.
+	var/list/composite_material /* If set, object matter var will be a list containing these values. */ //: list(text = num)
 	var/radiation_resistance = 0 as num // Radiation resistance, which is added on top of a material's weight for blocking radiation. Needed to make lead special without superrobust weapons.
 	var/supply_conversion_value as num|null  // Supply points per sheet that this material sells for.
 	var/can_sharpen = TRUE as num // Is this material compatible with a sharpening kit?
@@ -46,29 +46,29 @@
 	var/corrosion_resistance = 50 as num // 100 is inert; reactivity is its inverse.
 	var/weight = 20 as num               // Mass per sheet: handling, armour slowdown, radiation shielding.
 	/// Traits the material has: trait id (MT_*) -> strength 0-100. A material lacks a trait if it has no entry.
-	var/list/traits
+	var/list/traits //: list(text = num)
 	/// Processed materials: card stat or trait id -> list of list(label, delta) the number was built from, starting with "base".
-	var/list/stat_notes
+	var/list/stat_notes //: list(text = list(list(text|num)))
 
 	// Placeholder vars for the time being, todo properly integrate windows/light tiles/rods.
 	var/created_window //: path|null
 	var/created_fulltile_window //: path|null
 	var/rod_product //: path|null
-	var/wire_product
-	var/list/window_options
+	var/wire_product //: path|null
+	var/list/window_options //: list(text = num)
 
 	// Noise when someone is faceplanted onto a table made of this material.
 	var/tableslam_noise = 'sound/weapons/tablehit1.ogg'
 	// Noise made when a simple door made of this material opens or closes.
 	var/dooropen_noise = SFX_EFFECTS_STONEDOOR_OPENCLOSE as text
 	// Path to resulting stacktype.
-	var/stack_type //: path|null
+	var/stack_type //: path /obj/item/stack|null
 	// Wallrot crumble message.
 
 	var/wiki_flag = 0 as num
 
 // Placeholders for light tiles and rglass.
-/datum/material/proc/build_rod_product(mob/user, obj/item/stack/used_stack, obj/item/stack/target_stack)
+/datum/material/proc/build_rod_product(mob/user, obj/item/stack/used_stack, obj/item/stack/target_stack) as null
 	if(!rod_product)
 		to_chat(user, span_warning("You cannot make anything out of \the [target_stack]"))
 		return
@@ -81,7 +81,7 @@
 	S.add_fingerprint(user)
 	S.add_to_stacks(user)
 
-/datum/material/proc/build_wired_product(mob/living/user, obj/item/stack/used_stack, obj/item/stack/target_stack)
+/datum/material/proc/build_wired_product(mob/living/user, obj/item/stack/used_stack, obj/item/stack/target_stack) as null
 	if(!wire_product)
 		to_chat(user, span_warning("You cannot make anything out of \the [target_stack]"))
 		return
@@ -106,12 +106,12 @@
 		shard_icon = shard_type
 
 // This is a placeholder for proper integration of windows/windoors into the system.
-/datum/material/proc/build_windows(mob/living/user, obj/item/stack/used_stack)
+/datum/material/proc/build_windows(mob/living/user, obj/item/stack/used_stack) as num
 	return 0
 
 // Return the matter comprising this material.
-/datum/material/proc/get_matter()
-	var/list/temp_matter = list()
+/datum/material/proc/get_matter() as /list /*returns: list(text = num)*/
+	var/list/temp_matter /*: list(text = num) */ = list()
 	if(islist(composite_material))
 		for(var/material_string in composite_material)
 			temp_matter[material_string] = composite_material[material_string]
@@ -120,12 +120,12 @@
 	return temp_matter
 
 // Snowflakey, only checked for alien doors at the moment.
-/datum/material/proc/can_open_material_door(mob/living/user)
+/datum/material/proc/can_open_material_door(mob/living/user) as num
 	return 1
 
 // Structures made of a behaving material self-process to irradiate; items use the
 // the material_emission behaviour instead (see material_behaviors.dm).
-/datum/material/proc/products_need_process()
+/datum/material/proc/products_need_process() as num
 	return trait(MT_RADIOACTIVE) > 0 || trait(MT_TOXIC) > 0
 
 // Used by walls when qdel()ing to avoid neighbor merging.
@@ -135,7 +135,7 @@
 	supply_conversion_value = 0
 
 // Places a girder object when a wall is dismantled, also applies reinforced material.
-/datum/material/proc/place_dismantled_girder(turf/target, datum/material/reinf_material, datum/material/girder_material)
+/datum/material/proc/place_dismantled_girder(turf/target, datum/material/reinf_material, datum/material/girder_material) as null
 	var/obj/structure/girder/G = new(target)
 	if(reinf_material)
 		G.reinf_material = reinf_material
@@ -146,11 +146,11 @@
 
 // General wall debris product placement.
 // Not particularly necessary aside from snowflakey cult girders.
-/datum/material/proc/place_dismantled_product(turf/target, amount = 1) //Added an amount var to this. Lets multi-dropped walls to drop all of their sheets together. Woo!
+/datum/material/proc/place_dismantled_product(turf/target, amount = 1 as num) as null //Added an amount var to this. Lets multi-dropped walls to drop all of their sheets together. Woo!
 	place_sheet(target, amount)
 
 // Debris product. Used ALL THE TIME.
-/datum/material/proc/place_sheet(turf/target, amount)
+/datum/material/proc/place_sheet(turf/target, amount as num) as /obj/item/stack
 	amount = round(amount)
 	if(stack_type && amount > 0)
 		return new stack_type(target, amount)
@@ -161,22 +161,22 @@
 		return new /obj/item/material/shard(target, src.name)
 
 // Used by walls and weapons to determine if they break or not.
-/datum/material/proc/is_brittle()
+/datum/material/proc/is_brittle() as num
 	return !!(flags & MATERIAL_BRITTLE)
 
 /// effect_multiplier scales how hard the material degrades when it combusts; all callers
 /// pass it (walls 0.7, doors 0.3, weapons 0.1) and the /phoron override reads it. The base
 /// is inert for most materials, but the param must be declared so it isn't silently dropped.
-/datum/material/proc/combustion_effect(turf/T, temperature, effect_multiplier)
+/datum/material/proc/combustion_effect(turf/T, temperature as num, effect_multiplier as num) as null
 	return
 
 // Used by walls to do on-touch things, after checking for crumbling and open-ability.
-/datum/material/proc/wall_touch_special(turf/simulated/wall/W, mob/living/L)
+/datum/material/proc/wall_touch_special(turf/simulated/wall/W, mob/living/L) as num
 	return
 
 /// The stack recipes usable with a sheet of this material (a list of /datum/xform recipes and /datum/xform_group sub-lists): the /transformation/stack rules
 /// whose subject is this material's type or one above it. Built on first use and shared by every stack of the material; never write the returned list.
-/datum/material/proc/get_recipes()
+/datum/material/proc/get_recipes() as /list /*returns: list(/datum/xform|/datum/xform_group)*/
 	return stack_material_recipes(src)
 
 // The recipes every material may have (code/library/transformations/stack_recipes.dm): all of them, then the sturdy ones, the solid ones and the hard ones.
@@ -438,17 +438,17 @@ CAPABILITIES(/transformation/stack/base__defense_wire)
 			material = STACK_MATERIAL_SELF,
 			pass_color = TRUE)))
 
-/datum/material/proc/get_wall_texture()
+/datum/material/proc/get_wall_texture() as /image
 	return
 
 
 // === merged from _materials_vr.dm during hard-fork de-suffix (verified no override-order change) ===
-/obj/item/stack/material/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/material/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(M.handle_eat_minerals(src, user))
 		return ITEM_INTERACT_SUCCESS
 	..()
 
-/obj/item/stack/material/proc/smashed_by(datum/act/hit/generic/A)
+/obj/item/stack/material/proc/smashed_by(datum/act/hit/generic/A) as num|text
 	var/mob/living/user = A.attacker
 	if(user.handle_eat_minerals(src))
 		return OP_OK // Allow adminbussed mobs to eat ore if they click it while NOT on help intent.

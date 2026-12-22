@@ -37,7 +37,7 @@
 #define LAZYADDASSOC(L, K, V) do { if(!L) { L = list(); } L[K] += V; } while(0)
 ///This is used to add onto lazy assoc list when the value you're adding is a /list/. This one has extra safety over lazyaddassoc because the value could be null (and thus cant be used to += objects)
 #define LAZYADDASSOCLIST(L, K, V) do { if(!L) { L = list(); } L[K] += list(V); } while(0)
-#define LAZYREMOVEASSOC(L, K, V) do { if(L) { if(L[K]) { L[K] -= V; if(!length(L[K])) L -= K; } if(!length(L)) L = null; } } while(0)
+#define LAZYREMOVEASSOC(L, K, V) do { if(L) { if(L[K]) { L[K] -= V; if(!length(L[K])) L.Remove(K); } if(!length(L)) L = null; } } while(0)
 #define LAZYACCESSASSOC(L, I, K) L ? L[I] ? L[I][K] ? L[I][K] : null : null : null
 
 // Sets a list to null

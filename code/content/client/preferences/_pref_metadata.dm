@@ -19,9 +19,9 @@
 // (shown for a Shadekin species). A tab is listed only when it has a page (character_category_index()).
 
 // Init runs after GLOB.preference_entries has been populated.
-GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
+GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table()) //: list(path = record(category = text, group = text, widget = text|null))
 
-/proc/init_pref_metadata_table()
+/proc/init_pref_metadata_table() as /list /*returns: list(path = record(category = text, group = text, widget = text|null))*/
 	. = list()
 
 	//// IDENTITY ////
@@ -71,7 +71,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	// Flavor / custom link
 	tag_pref(., /datum/preference/flavor_texts, "identity", "flavor", PREF_WIDGET_HIDDEN)
 	tag_pref(., /datum/preference/flavour_texts_robot, "identity", "flavor", PREF_WIDGET_HIDDEN)
-	// Records (collapsible — long-form text)
+	// Records (long-form text)
 	tag_pref(., /datum/preference/text/human/med_record, "identity", "records", PREF_WIDGET_LONGTEXT)
 	tag_pref(., /datum/preference/text/human/sec_record, "identity", "records", PREF_WIDGET_LONGTEXT)
 	tag_pref(., /datum/preference/text/human/gen_record, "identity", "records", PREF_WIDGET_LONGTEXT)
@@ -81,7 +81,7 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/text/living/ooc_notes_dislikes, "identity", "ooc_notes", PREF_WIDGET_LONGTEXT)
 	tag_pref(., /datum/preference/text/living/ooc_notes_favs, "identity", "ooc_notes", PREF_WIDGET_LONGTEXT)
 	tag_pref(., /datum/preference/text/living/ooc_notes_maybes, "identity", "ooc_notes", PREF_WIDGET_LONGTEXT)
-	tag_pref(., /datum/preference/toggle/living/ooc_notes_style, "identity", "ooc_notes")
+
 
 	//// APPEARANCE ////
 	// Body
@@ -182,13 +182,12 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 	tag_pref(., /datum/preference/toggle/human/resleeve_lock, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/resleeve_scan, "preferences", "backup")
 	tag_pref(., /datum/preference/toggle/human/mind_scan, "preferences", "backup")
-	// Directory subgroup (player ad copy / OOC tags) — lives under Identity.
+	// Directory subgroup (OOC tags) — lives under Identity.
 	tag_pref(., /datum/preference/toggle/human/show_in_directory, "identity", "directory")
 	tag_pref(., /datum/preference/choiced/human/directory_tag, "identity", "directory")
-	tag_pref(., /datum/preference/choiced/human/directory_gendertag, "identity", "directory")
+	tag_pref(., /datum/preference/choiced/human/directory_gendertag, "identity", "gender", PREF_WIDGET_DROPDOWN)
 	tag_pref(., /datum/preference/choiced/human/directory_sexualitytag, "identity", "directory")
 	tag_pref(., /datum/preference/choiced/human/directory_erptag, "identity", "directory")
-	tag_pref(., /datum/preference/text/human/directory_ad, "identity", "directory")
 
 	// pAI card config: an Identity group, shown in pAI mode only (the play-mode gating of the "pai" group).
 	tag_pref(., /datum/preference/text/pai_name, "identity", "pai")
@@ -228,15 +227,15 @@ GLOBAL_LIST_INIT(pref_metadata_table, init_pref_metadata_table())
 			continue
 		var/list/entry = .[pref_type]
 		if(entry["category"])
-			pref.set_category(entry["category"])
+			pref.set_category(text_or_null(entry["category"]))
 		if(entry["group"])
 			pref.set_group(entry["group"])
 		if(entry["widget"])
-			pref.widget = entry["widget"]
+			pref.widget = text_or_null(entry["widget"])
 
 /// Helper: stash a row in the metadata table. category/group/widget can each be null
 /// (preserving whatever the pref already had set in its subtype declaration).
-/proc/tag_pref(list/table, pref_type, category, group, widget)
+/proc/tag_pref(list/table, pref_type /*: path */, category as text, group as text, widget as text) as null
 	table[pref_type] = list(
 		"category" = category,
 		"group" = group,

@@ -18,10 +18,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug)
 /mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/var/takes_a_helm = FALSE as num
 
 /// Sits at a random helm on a player level, open to ghosts (after_init()).
-/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/proc/take_a_helm(datum/act/timer/A)
+/mob/living/simple_mob/vore/alienanimals/catslug/custom/pilotslug/proc/take_a_helm(datum/act/timer/A) as null
 	if(!takes_a_helm)
 		return
-	var/list/possible_targets = list()
+	var/list/possible_targets /*: list(/turf) */ = list()
 	for(var/obj/machinery/computer/ship/helm/h in world)
 		if(QDELETED(h))
 			continue

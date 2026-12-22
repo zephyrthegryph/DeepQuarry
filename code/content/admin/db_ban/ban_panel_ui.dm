@@ -1,16 +1,16 @@
 /datum/tgui_ban_panel
 	var/tmp/client/holder	//client of whoever is using this datum
 	var/tmp/datum/admins/admin_datum
-	var/playerckey
+	var/playerckey //: text|null
 	var/adminckey as text|null
-	var/playerip
-	var/playercid
-	var/dbbantype
+	var/playerip //: text|null
+	var/playercid //: text|null
+	var/dbbantype //: num|null
 	var/min_search = FALSE as num
 	/// The last search's rows (an sql_ask() answer).
-	var/list/db_records
+	var/list/db_records //: list(record(auto = num, data_list = list(json)))
 
-/datum/tgui_ban_panel/New(user, pckey, datum/admins/admind)//user can either be a client or a mob due to byondcode(tm)
+/datum/tgui_ban_panel/New(user /*: /client|/mob */, pckey as text, datum/admins/admind)//user can either be a client or a mob due to byondcode(tm)
 	if (istype(user, /client))
 		var/client/user_client = user
 		rel_set(src, nameof(holder), user_client) //if its a client, assign it to holder
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 	ref_one(nameof(holder))
 
 /datum/tgui_ban_panel/ui_static_data(datum/act/eval/A)
-	var/list/bantypes = list("traitor","changeling","operative","revolutionary","cultist","wizard") //For legacy bans.
+	var/list/bantypes /*: list(text) */ = list("traitor","changeling","operative","revolutionary","cultist","wizard") //For legacy bans.
 	for(var/antag_type in antag_all_antag_types()) // Grab other bans.
 		var/datum/antagonist/antag = antag_all_antag_types()[antag_type]
 		bantypes |= antag.bantype
@@ -55,13 +55,13 @@ CAPABILITIES(/datum/tgui_ban_panel)
 
 /// /datum/tgui_ban_panel's window data.
 /datum/tgui_ban_panel/ui_data(datum/act/eval/A)
-	var/list/data = list(
+	var/list/data /*: list(text = num) */ = list(
 							"min_search" = min_search,
 						)
 	return data
 
 /// A ban needs the fields its type requires. Null allows.
-/datum/tgui_ban_panel/proc/req_ban_parameters(datum/act/op/A)
+/datum/tgui_ban_panel/proc/req_ban_parameters(datum/act/op/A) as text
 	var/banckey = ckey(A.args["ckey"])
 	var/banreason = A.args["reason"]
 	switch(A.args["type"])
@@ -79,7 +79,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 				return "Not enough parameters (Requires ckey, reason and job)"
 	return null
 
-/datum/tgui_ban_panel/proc/ui_act_confirmban(datum/act/op/A, cid, ckey_arg, duration, ip, job, reason, type)
+/datum/tgui_ban_panel/proc/ui_act_confirmban(datum/act/op/A, cid as text, ckey_arg as text, duration as num, ip as text, job as text, reason as text, type as num) as num
 	var/mob/user = A.actor
 
 	var/bantype = type
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 
 	return TRUE
 
-/datum/tgui_ban_panel/proc/ui_act_searchbans(datum/act/op/A, aCkey, banType, cid, ckey_arg, ip, minMatch)
+/datum/tgui_ban_panel/proc/ui_act_searchbans(datum/act/op/A, aCkey as text, banType as num, cid as text, ckey_arg as text, ip as text, minMatch as num) as num
 	set_playerckey(ckey(ckey_arg))
 	set_adminckey(ckey(aCkey))
 	set_playerip(ip)
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 	database_lookup()
 	return TRUE
 
-/datum/tgui_ban_panel/proc/ui_act_banedit(datum/act/op/A, action_arg, banid_arg)
+/datum/tgui_ban_panel/proc/ui_act_banedit(datum/act/op/A, action_arg as text, banid_arg as num) as num
 	var/mob/user = A.actor
 	var/banedit = action_arg
 	var/banid = banid_arg
@@ -144,7 +144,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 	return TRUE
 
 /// Starts the ban search for the current filters; the rows arrive in sql_rows_arrived().
-/datum/tgui_ban_panel/proc/database_lookup()
+/datum/tgui_ban_panel/proc/database_lookup() as null
 	set_db_records(null)
 	if(!adminckey && !playerckey && !playerip && !playercid && !dbbantype)
 		return
@@ -153,7 +153,7 @@ CAPABILITIES(/datum/tgui_ban_panel)
 	var/playersearch
 	var/ipsearch
 	var/cidsearch
-	var/list/search_params = list()
+	var/list/search_params /*: list(text = text) */ = list()
 	if(min_search)
 		if(adminckey && length(adminckey) >= 3)
 			adminsearch = "AND a_ckey LIKE :adminckey "
@@ -198,8 +198,8 @@ CAPABILITIES(/datum/tgui_ban_panel)
 
 	sql_view(src, "bans", "SELECT id, bantime, bantype, reason, job, duration, expiration_time, ckey, a_ckey, unbanned, unbanned_ckey, unbanned_datetime, edits, ip, computerid FROM erro_ban WHERE 1 [playersearch] [adminsearch] [ipsearch] [cidsearch] [bantypesearch] ORDER BY bantime DESC LIMIT 100", search_params, PROC_REF(sql_rows_arrived))
 
-/datum/tgui_ban_panel/proc/sql_rows_arrived(list/result, error, key)
-	var/list/rows = sql_view_rows(result, error, key, src)
+/datum/tgui_ban_panel/proc/sql_rows_arrived(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text) as null
+	var/list/rows /*: list(list(num|text|list(num)|null)) */ = sql_view_rows(result, error, key, src)
 	if(!holder() || !check_rights_for(holder(), R_BAN))
 		return
 	var/list/all_bans = list()

@@ -51,5 +51,3 @@
 	)
 	min_symptoms = 1
 	max_symptoms = 4
-	spontaneous_emotes = list("twitch", "shiver")
-	spontaneous_emote_prob = 3

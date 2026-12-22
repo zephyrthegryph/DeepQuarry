@@ -16,12 +16,12 @@
 	)
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 
-/obj/item/integrated_circuit/input/reference_grabber/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/integrated_circuit/input/reference_grabber/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	if(!assembly() || user.get_active_hand() != assembly())
 		activate_pin(2) // Failure pin, not in assembly, or not held.
 		return
 
-	if(!target || get_dist(user, target) > 7 || !(target in view(user)))
+	if(!target || exterior_dist(user, target) > 7 || !(target in exterior_seen(user)))
 		activate_pin(2) // Failure pin, out of range or not visible.
 		return
 

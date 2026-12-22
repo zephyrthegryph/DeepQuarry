@@ -7,10 +7,7 @@ import type { LobbyButtonProps, LobbyContextType } from './types';
 // Reserve the full layout from the first frame, including the hit targets.
 export const TimedDivider = () => (
   <Stack.Item>
-    <div
-      style={{ borderStyle: 'solid', borderWidth: '1px' }}
-      className="dividerEffect"
-    />
+    <div className="dividerEffect" />
   </Stack.Item>
 );
 
@@ -38,7 +35,7 @@ export const LobbyButton = (props: LobbyButtonProps) => {
 
 // A local click must never enqueue a second player action or delay the first.
 let audio: AudioContext | undefined;
-function clickSound() {
+function clickSound(level: number) {
   if (typeof AudioContext === 'undefined') return;
   try {
     audio ??= new AudioContext();
@@ -47,7 +44,7 @@ function clickSound() {
     const now = audio.currentTime;
     source.frequency.setValueAtTime(860, now);
     source.frequency.exponentialRampToValueAtTime(280, now + 0.025);
-    volume.gain.setValueAtTime(0.035, now);
+    volume.gain.setValueAtTime((0.035 * level) / 100, now);
     volume.gain.exponentialRampToValueAtTime(0.0001, now + 0.03);
     source.connect(volume).connect(audio.destination);
     source.start(now);
@@ -58,13 +55,13 @@ function clickSound() {
 }
 
 export const CustomButton = (props) => {
-  const { audioDisabled } = useContext(LobbyContext);
+  const { uiVolume } = useContext(LobbyContext);
   return (
     <Button
       {...props}
       onClick={(event) => {
         props.onClick?.(event);
-        if (!audioDisabled && !props.disabled) clickSound();
+        if (uiVolume && !props.disabled) clickSound(uiVolume);
       }}
     />
   );

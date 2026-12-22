@@ -38,7 +38,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike)
 /// Whether the bike was built from an assembly (its constructor param): it then brings no cell of its own.
 /obj/vehicle/train/engine/quadbike/var/built_from_assembly = FALSE as num
 
-/obj/vehicle/train/engine/quadbike/proc/stop_initial_quad()
+/obj/vehicle/train/engine/quadbike/proc/stop_initial_quad() as null
 	turn_off()
 
 /obj/vehicle/train/engine/quadbike/built
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 	rolls(nameof(paint_color), PROC_REF(roll_paint_color))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/vehicle/train/engine/quadbike/random/proc/roll_paint_color(datum/roller/R)
+/obj/vehicle/train/engine/quadbike/random/proc/roll_paint_color(datum/roller/R) as text
 	return rgb(R.number(1, 255),R.number(1, 255),R.number(1, 255))
 
 /obj/item/key/quadbike
@@ -58,12 +58,12 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 	icon_state = "quad_keys"
 	w_class = ITEMSIZE_TINY
 
-/obj/vehicle/train/engine/quadbike/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/vehicle/train/engine/quadbike/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..() //Move it move it, so we can test it test it.
 	get_turf_speeds(old_loc)
 	handle_vehicle_icon()
 
-/obj/vehicle/train/engine/quadbike/proc/get_turf_speeds(atom/prev_loc)
+/obj/vehicle/train/engine/quadbike/proc/get_turf_speeds(atom/prev_loc) as null
 	// Same speed if turf type doesn't change
 	if(istype(loc, prev_loc.type) || istype(prev_loc, loc.type))
 		return
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 		speed_mod = initial(speed_mod)
 	update_car(train_length, active_engines)
 
-/obj/vehicle/train/engine/quadbike/proc/handle_vehicle_icon()
+/obj/vehicle/train/engine/quadbike/proc/handle_vehicle_icon() as null
 	switch(dir) //Due to being a Big Boy sprite, it has to have special pixel shifting to look 'normal' when being driven.
 		if(1)
 			set_pixel_y(-6)
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 		visible_message(span_danger("[src] knocks over [M]!"))
 		M.apply_effects(2, 2)				// Knock people down for a short moment
 		M.injure(INJURY_BLUNT, 8 / move_delay, null, src)		// Smaller amount of damage than a tug, since this will always be possible because Quads don't have safeties.
-		var/list/throw_dirs = list(1, 2, 4, 8, 5, 6, 9, 10)
+		var/list/throw_dirs /*: list(num) */ = list(1, 2, 4, 8, 5, 6, 9, 10)
 		if(!emagged)						// By the power of Bumpers TM, it won't throw them ahead of the quad's path unless it's emagged or the person turns.
 			take_damage(round(MOB_EFFECTIVE_CLASS(M) / 2), BRUTE)
 			throw_dirs -= dir
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/random)
 
 /obj/vehicle/train/engine/quadbike/RunOver(mob/living/M)
 	..()
-	var/list/throw_dirs = list(1, 2, 4, 8, 5, 6, 9, 10)
+	var/list/throw_dirs /*: list(num) */ = list(1, 2, 4, 8, 5, 6, 9, 10)
 	if(!emagged)
 		throw_dirs -= dir
 		if(tow())
@@ -175,10 +175,10 @@ CAPABILITIES(/obj/vehicle/train/trolley/trailer/random)
 	rolls(nameof(paint_color), PROC_REF(roll_paint_color))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/vehicle/train/trolley/trailer/random/proc/roll_paint_color(datum/roller/R)
+/obj/vehicle/train/trolley/trailer/random/proc/roll_paint_color(datum/roller/R) as text
 	return rgb(R.number(1, 255),R.number(1, 255),R.number(1, 255))
 
-/obj/vehicle/train/trolley/trailer/proc/update_load()
+/obj/vehicle/train/trolley/trailer/proc/update_load() as num
 	if(load)
 		var/y_offset = load_offset_y
 		if(isliving(load))
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/vehicle/train/trolley/trailer/random)
 		return 1
 	return 0
 
-/obj/vehicle/train/trolley/trailer/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/vehicle/train/trolley/trailer/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(lead())
 		switch(dir) //Due to being a Big Boy sprite, it has to have special pixel shifting to look 'normal'.
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/vehicle/train/trolley/trailer/random)
 		M.injure(INJURY_BLUNT, 8 / move_delay, null, src)
 		if(load)
 			M.injure(INJURY_BLUNT, 4 / move_delay, null, src)
-		var/list/throw_dirs = list(1, 2, 4, 8, 5, 6, 9, 10)
+		var/list/throw_dirs /*: list(num) */ = list(1, 2, 4, 8, 5, 6, 9, 10)
 		if(!emagged)
 			throw_dirs -= dir
 		var/turf/T2 = get_step(A, pick(throw_dirs))

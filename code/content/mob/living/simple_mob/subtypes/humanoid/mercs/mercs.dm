@@ -49,7 +49,7 @@
 /mob/living/simple_mob/humanoid/merc/should_special_attack(atom/A)
 	var/mob_count = 0				// Are there enough mobs to consider grenading?
 	var/turf/T = get_turf(A)
-	for(var/mob/M in range(T, 2))
+	for(var/mob/M in exterior_range(T, 2))
 		if(mob_rules_of(M).faction == mob_rules_of(src).faction) 	// Don't grenade our friends
 			return FALSE
 		if(M!=src && can_see(M)) // And lets check if we can actually see at least two people before we throw a grenade // dear god
@@ -61,7 +61,7 @@
 		return TRUE
 
 // Yes? Throw the grenade
-/mob/living/simple_mob/humanoid/merc/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/merc/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	var/obj/item/grenade/G = new grenade_type(get_turf(src))
 	if(istype(G))
@@ -97,7 +97,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/melee/sword)
 	op("merc_sword_item", item(/obj/item), then(PROC_REF(merc_sword_interaction_item)))
 
 /// Old attackby: shield block.
-/mob/living/simple_mob/humanoid/merc/melee/sword/proc/merc_sword_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/merc/melee/sword/proc/merc_sword_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -314,7 +314,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/grenadier)
 	return sniper_fire(A, orig_targ)
 
 /// The sniper's shot once the laser sight has held long enough.
-/mob/living/simple_mob/humanoid/merc/ranged/sniper/proc/sniper_fire(atom/A, atom/orig_targ)
+/mob/living/simple_mob/humanoid/merc/ranged/sniper/proc/sniper_fire(atom/A, atom/orig_targ) as num
 	if(needs_reload)
 		if(reload_count >= reload_max)
 			try_reload()
@@ -398,7 +398,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/grenadier)
 CAPABILITIES(/mob/living/simple_mob/humanoid/merc/melee/sword/space)
 	configure(atom_rules(armor_spec = "melee=60;bullet=50;laser=30;energy=15;bomb=35;bio=100;rad=100", catalogue_data = list(/datum/category_item/catalogue/fauna/mercenary/human/space)))
 
-/mob/living/simple_mob/humanoid/merc/melee/sword/space/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/humanoid/merc/melee/sword/space/Process_Spacemove(check_drift = 0 as num)
 	return
 
 // Ranged Space Merc
@@ -528,7 +528,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/space/suppressor)
 	op("suppressor_item", item(/obj/item), then(PROC_REF(suppressor_interaction_item)))
 
 /// Old attackby: shield block.
-/mob/living/simple_mob/humanoid/merc/ranged/space/suppressor/proc/suppressor_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/merc/ranged/space/suppressor/proc/suppressor_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -553,7 +553,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/ranged/space/suppressor)
 	else
 		..()
 
-/mob/living/simple_mob/humanoid/merc/ranged/space/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/humanoid/merc/ranged/space/Process_Spacemove(check_drift = 0 as num)
 	return
 
 ////////////////////////////////

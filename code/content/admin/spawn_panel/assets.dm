@@ -4,7 +4,7 @@
 /datum/asset/json/spawnpanel/generate()
 	var/list/data = list()
 
-	var/static/list/mapping_objects = typecacheof(list(
+	var/static/list/mapping_objects /*: list(path = num) */ = typecacheof(list(
 		/obj/effect/landmark,
 		/obj/effect/spawner,
 		/obj/effect/shuttle_landmark,
@@ -18,7 +18,7 @@
 
 	data["atoms"] = list()
 
-	for(var/obj/each_object as anything in typesof(/obj))
+	for(var/obj/each_object /*: path /obj */ as anything in typesof(/obj))
 		data["atoms"][each_object] = list(
 			"icon" = /* each_object?.icon_preview ||*/ each_object?.icon || "none",
 			"icon_state" = /* each_object?.icon_state_preview ||*/ each_object?.icon_state || "none",
@@ -28,7 +28,7 @@
 			"type" = "Objects"
 		)
 
-	for(var/turf/each_turf as anything in typesof(/turf))
+	for(var/turf/each_turf /*: path /turf */ as anything in typesof(/turf))
 		data["atoms"][each_turf] = list(
 			"icon" = each_turf?.icon || "noneturf",
 			"icon_state" = each_turf?.icon_state || "noneturf",
@@ -38,7 +38,7 @@
 			"type" = "Turfs"
 		)
 
-	for(var/mob/each_mob as anything in typesof(/mob))
+	for(var/mob/each_mob /*: path /mob */ as anything in typesof(/mob))
 		data["atoms"][each_mob] = list(
 			"icon" = each_mob?.icon || "nonemob",
 			"icon_state" = each_mob?.icon_state || "nonemob",

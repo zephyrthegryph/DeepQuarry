@@ -17,9 +17,9 @@
 
 	var/ram = 100 as num	// Used as currency to purchase different abilities
 	/// Installed software: id -> TRUE. The definitions are GLOB.pai_software_by_key[id].
-	var/list/software = list() // ALLOW(instance_list): d: per-mob software, sized at creation and filled in place; mobs are few
+	var/list/software = list() /* ALLOW(instance_list): d: per-mob software, sized at creation and filled in place; mobs are few */ //: list(text = /datum/pai_software)
 
-	var/default_pai_card_path = /obj/item/paicard // Used when the pai is spawned directly by mapping or admin
+	var/default_pai_card_path = /obj/item/paicard /* Used when the pai is spawned directly by mapping or admin */ //: path|null
 	var/obj/item/paicard/card	// The card we inhabit
 	var/obj/item/radio/borg/pai/radio		// Our primary radio
 	var/obj/item/communicator/integrated/communicator	// Our integrated communicator.
@@ -30,18 +30,18 @@
 
 	var/obj/item/pai_cable/cable		// The cable we produce and use when door or camera jacking
 
-	var/master				// Name of the one who commands us
+	var/master				/* Name of the one who commands us */ //: text|null
 	var/master_dna as text|null			// DNA string for owner verification
 							// Keeping this separate from the laws var, it should be much more difficult to modify
 	var/pai_law0 = "Serve your master." as text
-	var/pai_laws				// String for additional operating instructions our master might give us
+	var/pai_laws as text|null				// String for additional operating instructions our master might give us
 
-	var/silence_time			// Timestamp when we were silenced (normally via EMP burst), set to null after silence has faded
+	var/silence_time as num|null			// Timestamp when we were silenced (normally via EMP burst), set to null after silence has faded
 
 // Various software-specific vars
 
-	var/temp				// General error reporting text contained here will typically be shown once and cleared
-	var/screen				// Which screen our main window displays
+	var/temp				/* General error reporting text contained here will typically be shown once and cleared */ //: num|text|null
+	var/screen				/* Which screen our main window displays */ //: num|null
 
 	var/obj/item/pda/ai/pai/pda = null
 
@@ -66,7 +66,7 @@
 	/// already knew) -- only these are removed when the translator toggles off, so
 	/// toggling doesn't strip a language the pai natively knows. See
 	/// /datum/pai_software/translator in software_modules.dm.
-	var/list/translator_added_languages
+	var/list/translator_added_languages //: list(text)
 
 
 
@@ -158,7 +158,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 //////////////////////////////////////////////////////////////////////////////////////////////////
 
 /// Its PDA: the personal assistant's, in its name, messenger on (owns_one(starts =)).
-/mob/living/silicon/pai/proc/start_pda(current, mapload)
+/mob/living/silicon/pai/proc/start_pda(current /*: /datum|path|null */, mapload as num) as /obj/item/pda/ai/pai
 	var/obj/item/pda/ai/pai/P = new /obj/item/pda/ai/pai(src)
 	P.set_ownjob("Personal Assistant")
 	P.set_owner("[src]")
@@ -169,7 +169,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	return P
 
 /// Its card and the card's radio, and its chassis when a subtype overrides the default (setup()).
-/mob/living/silicon/pai/proc/setup_card()
+/mob/living/silicon/pai/proc/setup_card() as null
 	if(istype(loc, /obj/item/paicard))
 		rel_set(src, nameof(card), loc)
 	else
@@ -198,12 +198,11 @@ CAPABILITIES(/mob/living/silicon/pai)
 		identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 		identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
 		identity().ooc_notes_maybes = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_maybes))
-		identity().ooc_notes_style = num_or_null(read_preference(/datum/preference/toggle/living/ooc_notes_style))
 
 	src << sound('sound/effects/pai_login.ogg', volume = 75)
 
 /// Load pref save data from client and apply it to the pai.
-/mob/living/silicon/pai/proc/apply_preferences(client/cli, silent = 1)
+/mob/living/silicon/pai/proc/apply_preferences(client/cli, silent = 1 as num) as num
 	if(!cli?.prefs)
 		return FALSE
 	var/datum/preferences/pref = cli.prefs
@@ -212,7 +211,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	bio.flavor_text = text_or_null(pref.read_preference(/datum/preference/text/pai_description))
 	change_chassis(pref.read_preference(/datum/preference/text/pai_chassis))
 	set_gender(pref.read_preference(/datum/preference/choiced/gender/biological)) // Cannot use identifying yet due to byond limits
-	set_eye_color(pref.read_preference(/datum/preference/color/pai_eye_color))
+	set_eye_color(text_or_null(pref.read_preference(/datum/preference/color/pai_eye_color)))
 	card.screen_color = eye_color
 	card.setEmotion(GLOB.pai_emotions[pref.read_preference(/datum/preference/text/pai_emotion)])
 
@@ -225,7 +224,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 /mob/living/silicon/pai/var/obj/machinery/door/hackdoor = null
 
 // releases its prey and retracts its cable.
-/mob/living/silicon/pai/on_destroy(force)
+/mob/living/silicon/pai/on_destroy(force as num)
 	release_vore_contents()
 	check_retract_cable()
 	..()
@@ -233,12 +232,14 @@ CAPABILITIES(/mob/living/silicon/pai)
 // frees its key.
 /mob/living/silicon/pai/lifecycle_dematerialize()
 	if(ckey)
-		GLOB.paikeys -= ckey
+		if(GLOB.paikeys)
+			GLOB.paikeys -= ckey
 	..()
 
 /mob/living/silicon/pai/clear_client()
 	if(ckey)
-		GLOB.paikeys -= ckey
+		if(GLOB.paikeys)
+			GLOB.paikeys -= ckey
 	return ..()
 
 // No binary for pAIs.
@@ -246,13 +247,13 @@ CAPABILITIES(/mob/living/silicon/pai)
 	return 0
 
 /// Verb used to select a chassis from the list of available chassis
-/mob/living/silicon/pai/proc/choose_chassis()
+/mob/living/silicon/pai/proc/choose_chassis() as null
 	set name = "Choose Chassis"
 
 	pai_ui_chassis.tgui_interact(src)
 
 /// Change pai sprite and offsets based upon the selected chassis id
-/mob/living/silicon/pai/proc/change_chassis(new_chassis)
+/mob/living/silicon/pai/proc/change_chassis(new_chassis as text) as null
 	if(!(new_chassis in SSpai.get_chassis_list()))
 		new_chassis = PAI_DEFAULT_CHASSIS
 	var/datum/pai_sprite/chassis_data = SSpai.chassis_data(new_chassis)
@@ -267,7 +268,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 		internal_set_chassis(chassis_data)
 
 /// Rebuild holosprite from character save slot
-/mob/living/silicon/pai/proc/internal_set_holoprojection(datum/pai_sprite/chassis_data)
+/mob/living/silicon/pai/proc/internal_set_holoprojection(datum/pai_sprite/chassis_data) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -283,7 +284,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	post_chassis_change(chassis_data)
 
 /// Use data from our sprite datum to set icon
-/mob/living/silicon/pai/proc/internal_set_chassis(datum/pai_sprite/chassis_data)
+/mob/living/silicon/pai/proc/internal_set_chassis(datum/pai_sprite/chassis_data) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -300,7 +301,7 @@ CAPABILITIES(/mob/living/silicon/pai)
 	resize(oursize, FALSE, TRUE, TRUE, FALSE)	//And then back again now that we're sure the vis_height is correct.
 	post_chassis_change(chassis_data)
 
-/mob/living/silicon/pai/proc/post_chassis_change(datum/pai_sprite/chassis_data)
+/mob/living/silicon/pai/proc/post_chassis_change(datum/pai_sprite/chassis_data) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -330,24 +331,24 @@ CAPABILITIES(/mob/living/silicon/pai)
 MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifcations at this time."))
 
 /// The held item is, or holds, an ID and this pAI accepts access changes.
-/mob/living/silicon/pai/proc/swipe_modifies_access(datum/act/op/A)
+/mob/living/silicon/pai/proc/swipe_modifies_access(datum/act/op/A) /*returns: path*/
 	var/obj/item/W = A.held
 	return (W?.GetID() && idaccessible == 1) ? null : /datum/msg/req_failed
 
 /// An ID card swiped over a pAI that does not accept access changes.
-/mob/living/silicon/pai/proc/swipe_refused(datum/act/op/A)
+/mob/living/silicon/pai/proc/swipe_refused(datum/act/op/A) /*returns: path*/
 	var/obj/item/W = A.held
 	return (W?.GetID() && idaccessible == 0) ? null : /datum/msg/req_failed
 
-/mob/living/silicon/pai/proc/access_question(datum/act/A)
+/mob/living/silicon/pai/proc/access_question(datum/act/A) as text
 	return "Do you wish to add access to [src] or remove access from [src]?"
 
-/mob/living/silicon/pai/proc/access_closed(datum/act/op/A)
+/mob/living/silicon/pai/proc/access_closed(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("[src] is not accepting access modifcations at this time."))
 	return OP_OK
 
 /// Anything else used on a pAI: a hit with a weapon, else a harmless bonk.
-/mob/living/silicon/pai/proc/pai_item_hit(datum/act/op/A)
+/mob/living/silicon/pai/proc/pai_item_hit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(combat_of(W).force)
@@ -358,7 +359,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	after(src, 0.1 SECONDS, PROC_REF(close_up_unless_dead))
 	return OP_OK
 
-/mob/living/silicon/pai/proc/access_modify_chosen(datum/act/op/A)
+/mob/living/silicon/pai/proc/access_modify_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/card/id/ID = W?.GetID()
@@ -366,7 +367,8 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		return OP_OK
 	switch(A.step_value("access"))
 		if("Add Access")
-			idcard.access |= ID.GetAccess()
+			var/list/card_access = ID.GetAccess()
+			LAZYOR(idcard.access, card_access)
 			to_chat(user, span_notice("You add the access from the [W] to [src]."))
 			to_chat(src, span_notice("\The [user] swipes the [W] over you. You copy the access codes."))
 		if("Remove Access")
@@ -379,26 +381,27 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		radio.recalculateChannels()
 
 /// Old attack_hand, help: pat it. (Grab and harm reach the gate and the default touch.)
-/mob/living/silicon/pai/proc/pai_interaction_pat(datum/act/op/A)
+/mob/living/silicon/pai/proc/pai_interaction_pat(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_notice("%U% pats %T%."))
 	return OP_OK
 
 /// Old attack_hand, disarm: boop it shut.
-/mob/living/silicon/pai/proc/pai_interaction_boop(datum/act/op/A)
+/mob/living/silicon/pai/proc/pai_interaction_boop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_danger("%U% boops %T% on the head."), chat_type = MESSAGE_TYPE_INFO)
 	close_up()
 	return OP_OK
 
-/mob/living/silicon/pai/UnarmedAttack(atom/A, proximity_flag, stance = I_HURT)
+/mob/living/silicon/pai/UnarmedAttack(atom/A, proximity_flag as num, stance = I_HURT as text)
 	. = ..()
 
 	// Some restricted objects to interact with
-	var/obj/O = A
-	if(istype(O) && O.allow_pai_interaction(src, proximity_flag))
-		O.attack_hand(src)
-		return
+	if(istype(A, /obj))
+		var/obj/O = A
+		if(O.allow_pai_interaction(src, proximity_flag))
+			O.attack_hand(src)
+			return
 
 	// Zmovement already allows these to be used with the verbs anyway
 	if(istype(A,/obj/structure/ladder))
@@ -433,7 +436,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 
 // Allow card inhabited machines to be interacted with
 // This has to override ClickOn because of storage depth nonsense with how pAIs are in cards in REGISTRY_MEMBERS(REGISTRY_MACHINES)
-/mob/living/silicon/pai/ClickOn(atom/A, params)
+/mob/living/silicon/pai/ClickOn(atom/A, params as text)
 	if(istype(A, /obj/machinery))
 		var/obj/machinery/M = A
 		if(M.paicard == card)
@@ -450,7 +453,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	H.set_icon_state(SSpai.chassis_data(chassis_name).sprite_icon_state)
 	return H
 
-/mob/living/silicon/pai/Moved(atom/oldloc, direct, forced, movetime)
+/mob/living/silicon/pai/Moved(atom/oldloc, direct, forced as num, movetime as num)
 	. = ..()
 	check_retract_cable()
 
@@ -465,7 +468,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 
 /// Something's probably attacking us! The more damage it is doing, the more
 /// likely it is to damage something important in the card.
-/mob/living/silicon/pai/proc/on_injured(datum/act/notice/A)
+/mob/living/silicon/pai/proc/on_injured(datum/notice/living_injured/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injured/event = A
 	var/kind = event.kind
@@ -481,7 +484,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		return 0
 	..()
 
-/mob/living/silicon/pai/proc/emp_scramble(datum/act/A)
+/mob/living/silicon/pai/proc/emp_scramble(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/severity = N.packet.severity
 	// Silence for 2 minutes
@@ -496,7 +499,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	if(prob(20))
 		var/turf/T = get_turf_or_move(src.loc)
 		card.death_damage()
-		for (var/mob/M in viewers(T))
+		for (var/mob/M in exterior_viewers(T))
 			M.show_message(span_infoplain(span_red("A shower of sparks spray from [src]'s inner workings.")), 3, span_infoplain(span_red("You hear and smell the ozone hiss of electrical sparks being expelled violently.")), 2)
 		return
 	if(prob(50))
@@ -518,18 +521,18 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 			to_chat(src, span_infoplain(span_green("You feel an electric surge run through your circuitry and become acutely aware at how lucky you are that you can still feel at all.")))
 
 /// this function shows the information about being silenced as a pAI in the Status panel
-/mob/living/silicon/pai/proc/show_silenced()
+/mob/living/silicon/pai/proc/show_silenced() as text
 	. = ""
 	if(src.silence_time)
 		var/timeleft = round((silence_time - REALTIMEOFDAY)/10 ,1)
 		. += "Communications system reboot in -[(timeleft / 60) % 60]:[add_zero(num2text(timeleft % 60), 2)]"
 
 /// Fully heals a pai, used when a pai is repaired
-/mob/living/silicon/pai/proc/full_restore()
+/mob/living/silicon/pai/proc/full_restore() as null
 	fully_heal()
 	after(src, 5 SECONDS, PROC_REF(restore_delay_start))
 
-/mob/living/silicon/pai/proc/restore_delay_start()
+/mob/living/silicon/pai/proc/restore_delay_start() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	card.setEmotion(16)
@@ -537,7 +540,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		return_from_death("pAI restored", card, REVIVE_IGNORE_WINDOW)
 	after(src, 1 SECONDS, PROC_REF(restore_delay_end))
 
-/mob/living/silicon/pai/proc/restore_delay_end()
+/mob/living/silicon/pai/proc/restore_delay_end() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	var/mob/observer/dead/ghost = get_ghost()
@@ -555,8 +558,9 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	// Pass lying down or getting up to our pet human, if we're in a rig.
 	if(istype(src.loc,/obj/item/paicard))
 		set_resting(0)
-		var/obj/item/rig/rig = src.get_rig()
-		if(istype(rig))
+		var/obj/item/equipped_item = src.get_rig()
+		if(istype(equipped_item, /obj/item/rig))
+			var/obj/item/rig/rig = equipped_item
 			rig.force_rest(src)
 			return
 	else
@@ -565,13 +569,13 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 
 	set_canmove(!resting)
 
-/mob/living/silicon/pai/proc/check_retract_cable()
+/mob/living/silicon/pai/proc/check_retract_cable() as null
 	if(!cable)
 		return
 
 	var/turf/current = get_turf(src)
 	var/turf/cableturf = get_turf(cable)
-	if(get_dist(current, cableturf) <= 1)
+	if(exterior_dist(current, cableturf) <= 1)
 		return
 
 	cableturf.visible_message("The data cable rapidly retracts back into its spool.", "You hear a click and the sound of wire spooling rapidly.")
@@ -618,11 +622,11 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		look.overlay(pai_eyes_image(chassis_data.sprite_icon, "[chassis_state]-eyes"))
 
 /// The eye overlay: tinted with the eye colour, glowing above the lighting unless hidden or switched off.
-/mob/living/silicon/pai/proc/pai_eyes_image(eyes_icon, eyes_state)
+/mob/living/silicon/pai/proc/pai_eyes_image(eyes_icon /*: /file|/icon */, eyes_state as text) as /image
 	return look_overlay_image(eyes_icon, eyes_state, plane = (eye_glow && !hide_glow) ? PLANE_LIGHTING_ABOVE : FLOAT_PLANE, color = eye_color, appearance_flags = appearance_flags)
 
 /// A projection wider or taller than one tile moves the mob and its height to fit it (once, when the projection changes).
-/mob/living/silicon/pai/proc/fit_holo_projection()
+/mob/living/silicon/pai/proc/fit_holo_projection() as null
 	if(!holo_icon_south || !SSpai.chassis_data(chassis_name).holo_projector)
 		return
 	if(holo_icon_south.Width() > 32)
@@ -632,7 +636,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 		set_vis_height(64)
 
 /// Gets icons for all four directions based on the character slot currently loaded
-/mob/living/silicon/pai/proc/get_character_icon()
+/mob/living/silicon/pai/proc/get_character_icon() as num
 	if(!client || !client.prefs) return FALSE
 	var/mob/living/carbon/human/dummy/dummy = new ()
 	//This doesn't include custom_items because that's ... hard.
@@ -640,7 +644,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	after(src, 1 SECOND, PROC_REF(character_icon_from_dummy), with = list(dummy)) //Strange bug in preview code? Without this, certain things won't show up. Yay race conditions?
 	return TRUE
 
-/mob/living/silicon/pai/proc/character_icon_from_dummy(mob/living/carbon/human/dummy/dummy)
+/mob/living/silicon/pai/proc/character_icon_from_dummy(mob/living/carbon/human/dummy/dummy) as null
 	draw_now(dummy)
 
 	var/icon/new_holo = getCompoundIcon(dummy)
@@ -666,7 +670,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 	holo_icon_west = new_holo_west
 	fit_holo_projection()
 
-/mob/living/silicon/pai/set_dir(new_dir)
+/mob/living/silicon/pai/set_dir(new_dir /*: num */)
 	. = ..()
 	if(. && SSpai.chassis_data(chassis_name).holo_projector)
 		switch(dir)
@@ -681,7 +685,7 @@ MSG_DEF_SELF(pai/not_accepting, span_notice("%T% is not accepting access modifca
 			else
 				set_icon(holo_icon_north)
 
-/mob/living/silicon/pai/proc/close_up_unless_dead()
+/mob/living/silicon/pai/proc/close_up_unless_dead() as null
 	if(stat != DEAD)
 		close_up()
 

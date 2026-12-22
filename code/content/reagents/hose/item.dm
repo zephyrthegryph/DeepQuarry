@@ -1,4 +1,4 @@
-/obj/item/stack/hose/get_mechanics_info(list/additional_information)
+/obj/item/stack/hose/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Neutral sockets can link to all socket types; Input and Output sockets link to anything but their own type.", \
 		span_warning("The hose does not stretch: the two ends disconnect if moved further apart than they were when connected.")) + additional_information)
 
@@ -25,11 +25,11 @@
 	return
 
 /// The sockets of `target` this hose could connect to: the free ones, and when one end is fixed, the ones of another direction.
-/obj/item/stack/hose/proc/hose_available_sockets(atom/target)
+/obj/item/stack/hose/proc/hose_available_sockets(atom/target) as /list /*returns: list(text = /datum/hose_connector)*/
 	var/datum/hose_connector/REMB = remembered
 	var/list/available_sockets = list()
 	var/atom/movable/target_movable = target
-	var/list/target_connectors = istype(target_movable) ? target_movable.get_hose_connectors() : list()
+	var/list/target_connectors /*: list(/datum/hose_connector) */ = istype(target_movable) ? target_movable.get_hose_connectors() : list()
 	for(var/datum/hose_connector/HC as anything in target_connectors)
 		if(!HC.get_hose())
 			if(REMB)
@@ -54,7 +54,7 @@ CAPABILITIES(/datum/prompt/choice/hose_socket)
 	rel_set(src, nameof(target), captured_target)
 
 /// The socket was chosen (what afterattack did after its question). The question ends the wait whatever the answer was.
-/obj/item/stack/hose/proc/socket_chosen(datum/act/request/A)
+/obj/item/stack/hose/proc/socket_chosen(datum/act/request/A) as null
 	set_in_use(FALSE)
 	var/datum/prompt/choice/hose_socket/asked = A.answer
 	if(!asked)
@@ -74,7 +74,7 @@ CAPABILITIES(/datum/prompt/choice/hose_socket)
 				rel_clear(src, nameof(remembered)) // Unintuitive if it does not reset state
 
 			else if(REMB.valid_connection(CC))
-				var/distancetonode = get_dist(REMB.get_carrier(), CC.get_carrier())
+				var/distancetonode = exterior_dist(REMB.get_carrier(), CC.get_carrier())
 				if(distancetonode > HOSE_MAX_DISTANCE)
 					to_chat(user, span_notice("\The [src] would probably burst if it were this long. You wind \the [src] back up."))
 					rel_clear(src, nameof(remembered)) // Unintuitive if it does not reset state
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/prompt/choice/hose_socket)
 			rel_set(src, nameof(remembered), CC)
 			to_chat(user, span_notice("You connect one end of tubing to \the [CC]."))
 
-/obj/item/stack/hose/afterattack(atom/target, mob/living/user, proximity, params)
+/obj/item/stack/hose/afterattack(atom/target, mob/living/user, proximity as num, params as text)
 	if(!proximity)
 		return
 	if(in_use)
@@ -110,7 +110,7 @@ CAPABILITIES(/datum/prompt/choice/hose_socket)
 				rel_clear(src, nameof(remembered)) // Unintuitive if it does not reset state
 
 			else if(REMB && REMB.valid_connection(AC))
-				var/distancetonode = get_dist(REMB.get_carrier(),AC.get_carrier())
+				var/distancetonode = exterior_dist(REMB.get_carrier(),AC.get_carrier())
 				if(distancetonode > HOSE_MAX_DISTANCE)
 					to_chat(user, span_notice("\The [src] would probably burst if it were this long. You wind \the [src] back up."))
 					rel_clear(src, nameof(remembered)) // Unintuitive if it does not reset state

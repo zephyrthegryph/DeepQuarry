@@ -1,6 +1,6 @@
 /// A key-up deliberately keeps a brief tap for the next move. Losing
 /// input ownership must also discard those pending taps and releases.
-/client/proc/reset_movement_keys()
+/client/proc/reset_movement_keys() as null
 	move_keys_held = NONE
 	mod_keys_held = NONE
 	next_move_dir_add = NONE
@@ -10,7 +10,7 @@
 	#endif
 
 // These verbs are called for all movemen key press and release events
-/client/verb/moveKeyDown(movekeyName as text)
+/client/verb/moveKeyDown(movekeyName as text) as null
 	set instant = TRUE
 	set hidden = TRUE
 	// set name = ".movekeydown"
@@ -43,7 +43,7 @@
 	#endif
 
 
-/client/verb/moveKeyUp(movekeyName as text)
+/client/verb/moveKeyUp(movekeyName as text) as null
 	set instant = TRUE
 	set hidden = TRUE
 	// set name = ".movekeyup"

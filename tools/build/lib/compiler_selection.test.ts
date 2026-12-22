@@ -1,7 +1,8 @@
 import os from 'node:os';
 import { ByondCompileFailure, failedCompileOutcome, observedCompileOutcome } from './compile_outcome';
+import { availableParallelism } from 'node:os';
 import { afterEach, expect, test } from 'bun:test';
-import { classifyShadowReport, compilerCacheIdentity, compilerMode, nativeWorkers, selectedCompiler, shadowSnapshotContract } from './compiler_selection';
+import { compileLive, classifyShadowReport, compilerCacheIdentity, compilerMode, nativeWorkers, selectedCompiler, shadowSnapshotContract } from './compiler_selection';
 import Juke from '../juke/index.js';
 import { observeDreamMakerIdentity, type PreparedDreamMaker, type ByondCompilationResult } from './byond';
 import fs from 'node:fs';
@@ -762,10 +763,10 @@ test('failed native publication ignores leftover pair receipts and preserves old
   }
 });
 
-test('native workers default to 4; DMB_WORKERS wins over NATIVE_WORKERS', () => {
+test('native workers respect available CPUs; DMB_WORKERS wins over NATIVE_WORKERS', () => {
   delete process.env.DMB_WORKERS;
   delete process.env.NATIVE_WORKERS;
-  expect(nativeWorkers()).toBe('4');
+  expect(Number(nativeWorkers())).toBe(Math.max(1, Math.min(8, Math.floor(availableParallelism() / 2))));
   process.env.NATIVE_WORKERS = '6';
   expect(nativeWorkers()).toBe('6');
   process.env.DMB_WORKERS = '2';
@@ -778,4 +779,21 @@ test('a dropped daemon pipe is recognised as transport loss, a compile error is 
   const { droppedDaemonPipe } = await import('./compiler_selection');
   expect(droppedDaemonPipe('daemon request: The pipe has been ended. (os error 109)')).toBe(true);
   expect(droppedDaemonPipe('code/x.dm:3:error: undefined var')).toBe(false);
+});
+
+test('live requests bind the running image and archive and cannot issue a build receipt', async () => {
+  process.env.DM_COMPILER = 'native';
+  process.env.NATIVE_COMPILER = 'native-compiler';
+  process.env.NATIVE_ENGINE_TEMPLATE = 'engine';
+  delete process.env.NATIVE_NO_DAEMON;
+  const base = '123:456:789:' + '1'.repeat(32);
+  let invocation: string[] = [];
+  await compileLive('probe.dme', { defines: ['CBT'] }, base, async (_, args) => {
+    invocation = [...args];
+    return { code: 0, combined: '' };
+  });
+  expect(invocation).toContain('-DCBT');
+  expect(invocation.slice(-2)).toEqual(['--live-base', base]);
+  expect(invocation).not.toContain('--compile-result-file');
+  await expect(compileLive('probe.dme', {}, '12:34:56:../../x')).rejects.toThrow('valid image');
 });

@@ -9,7 +9,7 @@
 	plane = PLATING_PLANE
 
 /// Where a lattice may stay: over open space or rock, alone on its tile (keeps_if(); a lattice a generated map drops elsewhere is discarded).
-/obj/structure/lattice/proc/fits_tile()
+/obj/structure/lattice/proc/fits_tile() as num
 	if(!(isopenturf(src.loc) || ismineralturf(src.loc) || istype(src.loc, /turf/simulated/shuttle/plating/airless/carry)))
 		return FALSE
 	for(var/obj/structure/lattice/LAT in src.loc)
@@ -19,7 +19,7 @@
 	return TRUE
 
 /// A lattice that stays draws itself and its neighbours.
-/obj/structure/lattice/proc/settle_on_tile(mapload)
+/obj/structure/lattice/proc/settle_on_tile(mapload as num) as null
 	if(mapload)
 		// Every mapped lattice exists before any initializes, and each draws itself here: no
 		// deferred redraw for it or its neighbours (that was up to five timers per lattice,
@@ -33,7 +33,7 @@
 			L.updateOverlays()
 
 // neighbour lattices redraw and what it held up falls.
-/obj/structure/lattice/on_destroy(force)
+/obj/structure/lattice/on_destroy(force as num)
 	for (var/dir in GLOB.cardinal)
 		var/obj/structure/lattice/L
 		if(locate(/obj/structure/lattice, get_step(src, dir)))
@@ -44,7 +44,7 @@
 		after(O, 0.1 SECONDS, TYPE_PROC_REF(/turf/simulated/open, update)) // This lattice may be supporting things on top of it.  If it's being deleted, they need to fall down.
 	..()
 
-/obj/structure/lattice/proc/interaction_item(datum/act/op/A)
+/obj/structure/lattice/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	if(istype(C, /obj/item/stack/tile/floor))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/structure/lattice)
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
-/obj/structure/lattice/proc/welder_used(datum/act/op/A)
+/obj/structure/lattice/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	var/obj/item/weldingtool/WT = C.get_welder()
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/structure/lattice)
 
 /// Redraws next tick; requests before then share the one pending redraw. While an explosion resolves, the redraw waits for the end of the
 /// resolve instead (SSexplosions.defer_lattice_redraw()): a crater makes hundreds of lattices that ask for each other's redraw.
-/obj/structure/lattice/proc/updateOverlays()
+/obj/structure/lattice/proc/updateOverlays() as null
 	if(SSexplosions?.is_bulk_resolving())
 		SSexplosions.defer_lattice_redraw(src)
 		return
@@ -82,13 +82,13 @@ CAPABILITIES(/obj/structure/lattice)
 	after(src, 0.1 SECONDS, PROC_REF(update_overlays_now), key = "overlays")
 
 // Moves upgrading lattices to their own proc for other stuff to call. Also makes them instant.
-/obj/structure/lattice/proc/upgrade(obj/item/stack/rods/R, mob/user)
+/obj/structure/lattice/proc/upgrade(obj/item/stack/rods/R, mob/user) as null
 	to_chat(user, span_notice("You start connecting \the [R.name] to \the [src.name] ..."))
 	R.use(1)
 	set_alpha(0) // Note: I don't know why this is set, Eris did it, just trusting for now. ~Leshana
 	replace_with(src, /obj/structure/catwalk)
 
-/obj/structure/lattice/proc/update_overlays_now()
+/obj/structure/lattice/proc/update_overlays_now() as null
 	var/dir_sum = 0
 
 	for (var/direction in GLOB.cardinal)

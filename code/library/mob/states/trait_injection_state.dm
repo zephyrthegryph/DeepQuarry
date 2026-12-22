@@ -3,9 +3,9 @@
 
 /datum/trait_injection_state
 	var/trait_injection_amount = 5 as num
-	var/trait_injection_selected
+	var/trait_injection_selected //: text|null
 	var/trait_injection_verb = "bite" as text
-	var/list/trait_injection_reagents
+	var/list/trait_injection_reagents //: list(text)
 
 /mob/living
 	var/datum/trait_injection_state/trait_injection

@@ -1,11 +1,11 @@
-/mob/living/simple_mob/mechanical/mecha/eclipse/proc/teleport_attack(atom/target, next_cycle, tele_miss)
+/mob/living/simple_mob/mechanical/mecha/eclipse/proc/teleport_attack(atom/target, next_cycle as num, tele_miss) as num
 	// Teleport attack.
 	if(!target)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(tele_miss, target)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(tele_miss, target)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)
@@ -51,10 +51,10 @@ CAPABILITIES(/obj/effect/artillery_attack)
 	after_init(PROC_REF(strike_delay), then(PROC_REF(spawner)))
 
 /// The strike lands 2.5 to 3 seconds after the marker appears.
-/obj/effect/artillery_attack/proc/strike_delay(datum/act/timer/A)
+/obj/effect/artillery_attack/proc/strike_delay(datum/act/timer/A) as num
 	return rand(2.5 SECONDS, 3 SECONDS)
 
-/obj/effect/artillery_attack/proc/spawner(datum/act/timer/A)
+/obj/effect/artillery_attack/proc/spawner(datum/act/timer/A) as null
 	new ammmotype(src.loc)
 	expire(0.7 SECONDS)
 
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/effect/artillery_attack)
 	icon ='icons/obj/guns/precursor/tyr.dmi'
 	icon_state = "arti"
 
-/obj/effect/callstrike/end_fall(crushing = FALSE)
+/obj/effect/callstrike/end_fall(crushing = FALSE as num)
 	for(var/mob/living/L in contents_of(loc))
 		var/target_zone = ran_zone()
 		if(!L.injure(INJURY_BURN, 70, target_zone, src, flags = INJURE_ARMORED))
@@ -77,9 +77,9 @@ CAPABILITIES(/obj/effect/artillery_attack)
 	play_sfx(src, SFX_EFFECTS_CLANG2)
 	expire(0.25 SECONDS)
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/proc/gravity_surge(atom/target, next_cycle, pull_radius, pull_strength)
+/mob/living/simple_mob/mechanical/mecha/eclipse/proc/gravity_surge(atom/target, next_cycle as num, pull_radius, pull_strength as num) as null
 	if(!target)
 		return
-	for(target in range(pull_radius, src))
+	for(target in exterior_range(pull_radius, src))
 		target.singularity_pull(src, pull_strength)
 	attackcycle = next_cycle

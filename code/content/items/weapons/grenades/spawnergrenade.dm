@@ -5,7 +5,7 @@
 	icon_state = "delivery"
 	item_state = "flashbang"
 	var/banglet = 0 as num
-	var/spawner_type = null // must be an object path
+	var/spawner_type = null /* must be an object path */ //: path|null
 	var/deliveryamt = 1 as num // amount of type to deliver
 	var/flash = TRUE as num //Will the grenade flash on detonation?
 
@@ -17,7 +17,7 @@
 		var/turf/T = get_turf(src)
 		play_sfx(src, SFX_EFFECTS_PHASEIN)
 		if(flash)
-			for(var/mob/living/carbon/human/M in viewers(T, null))
+			for(var/mob/living/carbon/human/M in exterior_viewers(T, null))
 				if(M.eyecheck() <= 0)
 					M.flash_eyes()
 
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/grenade/spawnergrenade/manhacks/station/locked)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
 /// Old attackby.
-/obj/item/grenade/spawnergrenade/manhacks/station/locked/proc/interaction_item(datum/act/op/A)
+/obj/item/grenade/spawnergrenade/manhacks/station/locked/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/obj/item/card/id/id = I.GetID()
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/grenade/spawnergrenade/manhacks/station/locked)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/grenade/spawnergrenade/manhacks/station/locked/proc/on_emag(datum/act/op/A)
+/obj/item/grenade/spawnergrenade/manhacks/station/locked/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	locked = !locked
 	to_chat(user, span_warning("You [locked ? "enable" : "disable"] the safety lock on \the [src]!"))

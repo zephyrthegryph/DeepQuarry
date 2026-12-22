@@ -11,7 +11,7 @@
 
 	hud_state = "const_knock"
 
-/datum/spell/aoe_turf/knock/harvester/cast(list/targets)
+/datum/spell/aoe_turf/knock/harvester/cast(list/targets /*: list(/atom) */)
 /*	for(var/turf/T in targets) //Disintigrating doors is bad, okay.
 		for(var/obj/machinery/door/door in T.contents)
 			spawn door.cultify()

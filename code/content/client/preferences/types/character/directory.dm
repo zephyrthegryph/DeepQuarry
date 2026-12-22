@@ -15,7 +15,7 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/show_in_directory/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/show_in_directory/apply_to_human(mob/living/carbon/human/target, value as num)
 	return // read directly via prefs at runtime
 
 
@@ -31,7 +31,7 @@ TYPE_TABLE(/datum/preference/choiced/human/directory_tag, pref_choices, GLOB.cha
 /datum/preference/choiced/human/directory_tag/create_default_value()
 	return "Unset"
 
-/datum/preference/choiced/human/directory_tag/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/directory_tag/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
 
@@ -45,7 +45,7 @@ TYPE_TABLE(/datum/preference/choiced/human/directory_gendertag, pref_choices, GL
 /datum/preference/choiced/human/directory_gendertag/create_default_value()
 	return "Unset"
 
-/datum/preference/choiced/human/directory_gendertag/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/directory_gendertag/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
 
@@ -59,7 +59,7 @@ TYPE_TABLE(/datum/preference/choiced/human/directory_sexualitytag, pref_choices,
 /datum/preference/choiced/human/directory_sexualitytag/create_default_value()
 	return "Unset"
 
-/datum/preference/choiced/human/directory_sexualitytag/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/directory_sexualitytag/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
 
@@ -73,23 +73,7 @@ TYPE_TABLE(/datum/preference/choiced/human/directory_erptag, pref_choices, GLOB.
 /datum/preference/choiced/human/directory_erptag/create_default_value()
 	return "Unset"
 
-/datum/preference/choiced/human/directory_erptag/apply_to_human(mob/living/carbon/human/target, value)
-	return
-
-
-// --- directory_ad ----------------------------------------------------------
-
-/datum/preference/text/human/directory_ad
-	category = PREFERENCE_CATEGORY_NON_CONTEXTUAL
-	savefile_key = "directory_ad"
-	savefile_identifier = PREFERENCE_CHARACTER
-	can_randomize = FALSE
-	maximum_value_length = MAX_MESSAGE_LEN
-
-/datum/preference/text/human/directory_ad/create_default_value()
-	return ""
-
-/datum/preference/text/human/directory_ad/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/directory_erptag/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	return
 
 
@@ -107,12 +91,12 @@ TYPE_TABLE(/datum/preference/choiced/human/sensorpref, pref_choices, GLOB.sensor
 	return SENSORPREF_RANDOM
 
 /// Old saves hold the 1-5 level; it becomes that mode's name, anything else out of range the default.
-/datum/preference/choiced/human/sensorpref/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/choiced/human/sensorpref/pref_deserialize(input /*: text|num|path */, datum/preferences/preferences)
 	if(isnum(input) && input >= 1 && input <= length(GLOB.sensorpreflist) && input == round(input))
 		input = GLOB.sensorpreflist[input]
 	return sanitize_inlist(input, get_choices(), create_default_value())
 
-/datum/preference/choiced/human/sensorpref/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/choiced/human/sensorpref/apply_to_human(mob/living/carbon/human/target, value /*: text|num|path */)
 	target.bio.sensorpref = GLOB.sensorpreflist.Find(value) || length(GLOB.sensorpreflist)
 
 
@@ -125,7 +109,7 @@ TYPE_TABLE(/datum/preference/choiced/human/sensorpref, pref_choices, GLOB.sensor
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/auto_backup_implant/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/auto_backup_implant/apply_to_human(mob/living/carbon/human/target, value as num)
 	return // read at spawn-time by ticker.dm
 
 

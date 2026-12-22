@@ -11,7 +11,7 @@
 
 // Installs hardware into the appropriate named slot, determined by the hardware's
 // get_slot_var() proc. Rejects installation when the slot is already occupied.
-/obj/item/modular_computer/proc/try_install_component(mob/living/user, obj/item/computer_hardware/H, found = 0)
+/obj/item/modular_computer/proc/try_install_component(mob/living/user, obj/item/computer_hardware/H, found = 0 as num) as null
 	var/slot = H.get_slot_var()
 	if(!slot)
 		return // Hardware type has no registered slot; cannot be installed.
@@ -33,7 +33,7 @@
 // Used by install_default_hardware() overrides and the laptop vendor.
 // Sets holder2 without dropping from inventory or moving the item; callers
 // must ensure the hardware is already inside src (e.g. new/path(src)).
-/obj/item/modular_computer/proc/install_hardware(obj/item/computer_hardware/H)
+/obj/item/modular_computer/proc/install_hardware(obj/item/computer_hardware/H) as null
 	if(!H)
 		return
 	var/slot = H.get_slot_var()
@@ -44,7 +44,7 @@
 
 // Uninstalls a component. Found and Critical vars may be passed by parent types
 // when they carry additional hardware slots beyond the base set.
-/obj/item/modular_computer/proc/uninstall_component(mob/living/user, obj/item/computer_hardware/H, found = 0, critical = 0)
+/obj/item/modular_computer/proc/uninstall_component(mob/living/user, obj/item/computer_hardware/H, found = 0 as num, critical = 0 as num) as null
 	var/slot = H.get_slot_var()
 	if(slot && (get_var_by_name(slot) == H))
 		rel_take(src, slot) // moved out below
@@ -67,7 +67,7 @@
 
 
 // Checks all installed hardware pieces for a name match and returns the first hit.
-/obj/item/modular_computer/proc/find_hardware_by_name(name)
+/obj/item/modular_computer/proc/find_hardware_by_name(name as text) as /obj/item/computer_hardware
 	for(var/obj/item/computer_hardware/H in get_all_components())
 		if(H.name == name)
 			return H
@@ -76,8 +76,8 @@
 // Returns a list of all currently installed hardware components.
 // This is the single authoritative enumeration used for iteration throughout
 // core.dm, damage.dm, power.dm and interaction.dm.
-/obj/item/modular_computer/proc/get_all_components()
-	var/list/all_components = list()
+/obj/item/modular_computer/proc/get_all_components() as /list /*returns: list(/obj/item/computer_hardware)*/
+	var/list/all_components /*: list(/obj/item/computer_hardware) */ = list()
 	// Iterate every item currently inside src; only typed computer_hardware counts.
 	// This naturally picks up any hardware slot, including future additions,
 	// without requiring an explicit list here.

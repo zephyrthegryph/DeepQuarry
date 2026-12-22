@@ -41,7 +41,7 @@ CAPABILITIES(/transformation/spawn/spend_all)
 	var/uses = 3
 	var/set_calls = 0
 
-/obj/item/fixture_spend_probe/proc/spend_uses(amount)
+/obj/item/fixture_spend_probe/proc/spend_uses(amount as num) as null
 	set_calls++
 	uses = amount
 
@@ -84,7 +84,7 @@ CAPABILITIES(/transformation/spawn/answered)
 CAPABILITIES(/obj/item/fixture_answering_probe)
 	on_notice(/datum/notice/transformed/answered, then(PROC_REF(answered)))
 
-/obj/item/fixture_answering_probe/proc/answered(datum/act/notice/A)
+/obj/item/fixture_answering_probe/proc/answered(datum/act/notice/A) as null
 	var/datum/notice/transformed/N = A
 	heard++
 	heard_made = N.made

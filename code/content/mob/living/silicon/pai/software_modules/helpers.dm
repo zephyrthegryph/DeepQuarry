@@ -15,10 +15,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/pai_software)
 	// Whether pAIs should automatically receive this module at no cost
 	var/default = 0 as num
 
-/datum/pai_software/proc/toggle(mob/living/silicon/pai/user)
+/datum/pai_software/proc/toggle(mob/living/silicon/pai/user) as null
 	return
 
-/datum/pai_software/proc/is_active(mob/living/silicon/pai/user)
+/datum/pai_software/proc/is_active(mob/living/silicon/pai/user) as num
 	return 0
 
 CAPABILITIES(/datum/pai_software)
@@ -30,7 +30,7 @@ CAPABILITIES(/datum/pai_software)
 		return STATUS_CLOSE
 	return ..()
 
-/mob/living/silicon/pai/proc/hackloop()
+/mob/living/silicon/pai/proc/hackloop() as null
 	var/turf/T = get_turf(src)
 	for(var/mob/living/silicon/ai/AI in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(T.loc)
@@ -47,8 +47,8 @@ CAPABILITIES(/datum/pai_software)
 	hack_tick()
 
 /// One second of brute-forcing the door (its every() runs while hackdoor is set).
-/mob/living/silicon/pai/proc/hack_tick(datum/act/A)
-	if(cable && cable.machine() == hackdoor && get_dist(src, hackdoor) <= 1)
+/mob/living/silicon/pai/proc/hack_tick(datum/act/A) as null
+	if(cable && cable.machine() == hackdoor && exterior_dist(src, hackdoor) <= 1)
 		set_hackprogress(min(hackprogress+rand(1, 20), 1000))
 	else
 		set_hack_aborted(1)

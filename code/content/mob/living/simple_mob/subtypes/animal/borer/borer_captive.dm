@@ -7,7 +7,7 @@
 CAPABILITIES(/mob/living/captive_brain)
 	configure(mob_rules(universal_understand = 1))
 
-/mob/living/captive_brain/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/captive_brain/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 
 	if(client)
 		if(client.prefs.muted & MUTE_IC)
@@ -37,7 +37,7 @@ CAPABILITIES(/mob/living/captive_brain)
 	to_chat(src, span_danger("You cannot emote as a captive mind."), type = MESSAGE_TYPE_WARNING)
 	return
 
-/mob/living/captive_brain/emote(message, typed = FALSE)
+/mob/living/captive_brain/emote(message, typed = FALSE as num)
 	to_chat(src, span_danger("You cannot emote as a captive mind."), type = MESSAGE_TYPE_WARNING)
 	return
 
@@ -52,7 +52,7 @@ CAPABILITIES(/mob/living/captive_brain)
 		return
 	. = ..()
 
-/mob/living/captive_brain/proc/break_control_of_borer()
+/mob/living/captive_brain/proc/break_control_of_borer() as null
 	var/mob/living/simple_mob/animal/borer/B = loc
 	if(!B || !B.controlling)
 		return

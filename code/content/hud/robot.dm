@@ -1,4 +1,4 @@
-/mob/living/silicon/robot/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE)
+/mob/living/silicon/robot/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE as num)
 	..()
 
 	// Don't care about your prefs! Our icon is more important
@@ -225,7 +225,7 @@
 			HUD.move_intent.set_icon_state("running")
 			client_screen_add(client, HUD.control_vtec)
 
-/datum/hud/proc/toggle_vtec_control()
+/datum/hud/proc/toggle_vtec_control() as null
 	if(!isrobot(mymob()))
 		return
 
@@ -252,7 +252,7 @@
 		client_screen_remove(R.client, control_vtec)
 		R.speed = 0
 
-/datum/hud/proc/toggle_show_robot_modules()
+/datum/hud/proc/toggle_show_robot_modules() as null
 	if(!isrobot(mymob()))
 		return
 
@@ -262,7 +262,7 @@
 	update_robot_modules_display()
 
 
-/datum/hud/proc/update_robot_modules_display(reset = FALSE)
+/datum/hud/proc/update_robot_modules_display(reset = FALSE as num) as null
 	if(!isrobot(mymob()))
 		return
 
@@ -334,7 +334,7 @@
 		hud_used?.hands?.icon_state = get_hud_module_icon()
 	..()
 
-/mob/living/silicon/robot/proc/get_hud_module_icon()
+/mob/living/silicon/robot/proc/get_hud_module_icon() as text
 	if(sprite_datum && sprite_datum.sprite_hud_icon_state)
 		return sprite_datum.sprite_hud_icon_state
 	if(modtype)

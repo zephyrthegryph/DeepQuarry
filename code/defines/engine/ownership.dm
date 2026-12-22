@@ -103,6 +103,12 @@
 #define SLOT_SPAN 524288
 #define SLOT_GEN_MAX 31
 
+/// A turf key's cache index within its own z-level's table (code/engine/time/handles.dm): x + HANDLE_TURF_XY_SPAN * y. Twelve bits each, so
+/// every x and y below the span gives a distinct whole number under 2^24, exact in BYOND's 32-bit floats. The level picks the table, so no
+/// number of levels can make two positions collide (the old single key, x + 512 * (y + 512 * z), rounded from z 64 and wrapped past 511).
+#define HANDLE_TURF_XY_SPAN 4096
+#define HANDLE_TURF_XY(X, Y) ((X) + HANDLE_TURF_XY_SPAN * (Y))
+
 /// TRUE for a plain list and for an alist, the two containers a many relation var can hold. islist() is FALSE for an alist, so every relation
 /// branch that asks "is this a list" asks this instead (code/engine/refs/members.dm).
 #define REL_LISTLIKE(X) (islist(X) || istype(X, /alist))

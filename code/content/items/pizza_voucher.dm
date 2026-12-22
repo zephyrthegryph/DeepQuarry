@@ -8,8 +8,8 @@
 	w_class = ITEMSIZE_SMALL
 
 /// Rolled before init (rolls()): the slogan on the back.
-/obj/item/pizzavoucher/proc/roll_desc(datum/roller/R)
-	var/static/list/descstrings = list("24/7 PIZZA PIE HEAVEN",
+/obj/item/pizzavoucher/proc/roll_desc(datum/roller/R) as text
+	var/static/list/descstrings /*: list(text) */ = list("24/7 PIZZA PIE HEAVEN",
 	"WE ALWAYS DELIVER!",
 	"24-HOUR PIZZA PIE POWER!",
 	"TOMATO SAUCE, CHEESE, WE'VE BOTH OF THESE!",
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/pizzavoucher)
 	rolls(nameof(desc), PROC_REF(roll_desc))
 
 /// Old attack_self.
-/obj/item/pizzavoucher/proc/interaction_self(datum/act/op/A)
+/obj/item/pizzavoucher/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!spent)
@@ -46,14 +46,14 @@ CAPABILITIES(/obj/item/pizzavoucher)
 	return TRUE
 
 /// Why the voucher can't be switched to special delivery, or null.
-/obj/item/pizzavoucher/proc/emag_refusal(datum/act/op/A)
+/obj/item/pizzavoucher/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	if(spent)
 		return msg_reason("The [src] is spent!")
 	if(special_delivery)
 		return msg_reason("The [src] is already in special delivery mode!")
 	return null
 
-/obj/item/pizzavoucher/proc/on_emag(datum/act/op/A)
+/obj/item/pizzavoucher/proc/on_emag(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("You activate the special delivery protocol on the [src]!"))
 	set_special_delivery(TRUE)
 	return OP_OK

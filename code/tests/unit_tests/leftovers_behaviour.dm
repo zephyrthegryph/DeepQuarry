@@ -9,14 +9,14 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/leftovers/proc/run_gate()
+/datum/unit_test/leftovers/proc/run_gate() as null
 	return
 
-/datum/unit_test/leftovers/proc/tile(dx, dy)
+/datum/unit_test/leftovers/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// A person, awake for the whole test.
-/datum/unit_test/leftovers/proc/person(turf/where)
+/datum/unit_test/leftovers/proc/person(turf/where) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, where || tile(2, 1))
 	H.enable_godmode()
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, tile(0, 4))
@@ -24,7 +24,7 @@
 	return H
 
 /// `actor` clicks `target` holding `held` (an empty hand when null).
-/proc/lo_click(mob/living/actor, atom/target, obj/item/held)
+/proc/lo_click(mob/living/actor, atom/target, obj/item/held) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -165,7 +165,7 @@
 	TEST_ASSERT(test_work_allowed(tray), "thawed, it grows again")
 
 /// One step of a cell's periodic self-charge (adapter: the step's name).
-/proc/lo_cell_step(obj/item/cell/C)
+/proc/lo_cell_step(obj/item/cell/C) as null
 	call(C, "recharge_step")(null)
 
 /// A self-charging cell drained by use charges itself back over time.

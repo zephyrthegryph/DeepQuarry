@@ -15,10 +15,10 @@
 #endif
 
 /// Returns a string of the autowiki output file
-/proc/generate_autowiki_output()
+/proc/generate_autowiki_output() as text
 	var/total_output = ""
 
-	for (var/datum/autowiki/autowiki_type as anything in subtypesof(/datum/autowiki))
+	for (var/datum/autowiki/autowiki_type /*: path /datum/autowiki */ as anything in subtypesof(/datum/autowiki))
 		var/datum/autowiki/autowiki = new autowiki_type
 		var/output = autowiki.generate()
 

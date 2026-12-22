@@ -11,7 +11,7 @@ CAPABILITIES(/obj/ownership_retirement_state_probe)
 	owns_many(nameof(deleted_children))
 	owns_many(nameof(watches), /datum/native_watch/world)
 
-/obj/ownership_retirement_state_probe/proc/watch_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/ownership_retirement_state_probe/proc/watch_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	return
 
 /datum/unit_test/ownership_retirement_codec_policy_pin

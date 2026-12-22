@@ -39,7 +39,7 @@ TYPE_TABLE_DECLARE(/datum/trade_ship_profile, ship_special_groups, list())
 TYPE_TABLE_DECLARE(/datum/trade_ship_profile, ship_cover_names, null)
 
 /// Whether `pack` is in the ship's trade: its groups, or any contraband when it deals in contraband.
-/datum/trade_ship_profile/proc/trades_pack(datum/supply_pack/pack, list/groups)
+/datum/trade_ship_profile/proc/trades_pack(datum/supply_pack/pack, list/groups /*: list(text) */) as num
 	if(pack.contraband)
 		return deals_contraband
 	return pack.group in groups
@@ -146,13 +146,13 @@ TYPE_TABLE(/datum/trade_ship_profile/pharma_runner, ship_cover_names, list("Merc
 /datum/trade_ship_visit
 	var/id as text|null
 	var/datum/trade_ship_profile/profile
-	var/name
+	var/name //: text|null
 	var/counterparty_id as text|null
 	var/arrived_at = 0 as num
 	COOLDOWN_DECLARE(departs_at)
 	/// Market listing and bid ids the ship opened.
-	var/list/listing_ids
-	var/list/bid_ids
+	var/list/listing_ids //: list(text)
+	var/list/bid_ids //: list(text)
 
 CAPABILITIES(/datum/trade_ship_visit)
 	owns_one(nameof(profile), /datum/trade_ship_profile)
@@ -168,19 +168,19 @@ CAPABILITIES(/datum/trade_ship_visit)
 
 /datum/system/supply
 	/// Docked trade ships, keyed by visit id.
-	var/list/trade_ship_visits
+	var/list/trade_ship_visits //: list(text = /datum/trade_ship_visit)
 	COOLDOWN_DECLARE(next_trade_ship)
 
-/datum/system/supply/proc/initialize_trade_ships()
+/datum/system/supply/proc/initialize_trade_ships() as null
 	rel_clear(src, nameof(trade_ship_visits))
 	COOLDOWN_START(src, next_trade_ship, TRADE_SHIP_FIRST_ARRIVAL)
 
-/datum/system/supply/proc/trade_ship(visit_id) as /datum/trade_ship_visit
+/datum/system/supply/proc/trade_ship(visit_id as text) as /datum/trade_ship_visit
 	return trade_ship_visits?[visit_id]
 
 /// The schedule: depart ships whose stay is over, then call the next one when it is due.
-/datum/system/supply/proc/process_trade_ships()
-	var/list/visit_ids = trade_ship_visits?.Copy()
+/datum/system/supply/proc/process_trade_ships() as null
+	var/list/visit_ids /*: list(text = /datum/trade_ship_visit) */ = trade_ship_visits?.Copy()
 	for(var/visit_id in visit_ids)
 		var/datum/trade_ship_visit/visit = trade_ship_visits?[visit_id]
 		if(COOLDOWN_LAPSED(visit, departs_at))
@@ -196,16 +196,16 @@ CAPABILITIES(/datum/trade_ship_visit)
 		arrive_trade_ship(profile_path)
 
 /// A profile not already docked, picked by weight (null when every one is docked).
-/datum/system/supply/proc/pick_trade_ship_profile()
-	var/list/docked = list()
+/datum/system/supply/proc/pick_trade_ship_profile() /*returns: path*/
+	var/list/docked /*: list(path = num) */ = list()
 	for(var/visit_id in trade_ship_visits)
 		var/datum/trade_ship_visit/visit = trade_ship_visits[visit_id]
 		docked[visit.profile.type] = TRUE
-	var/list/weights = list()
-	for(var/profile_path in subtypesof(/datum/trade_ship_profile))
+	var/list/weights /*: list(path = null|num) */ = list()
+	for(var/profile_path /*: path /datum/trade_ship_profile */ in subtypesof(/datum/trade_ship_profile))
 		if(is_abstract(profile_path) || docked[profile_path])
 			continue
-		var/datum/trade_ship_profile/prototype = profile_path
+		var/datum/trade_ship_profile/prototype /*: path /datum/trade_ship_profile */ = profile_path
 		if(!market_counterparties?[initial(prototype.counterparty_id)])
 			continue
 		weights[profile_path] = initial(prototype.weight)
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 
 /// The standing discount or premium a ship gives the station: the three standing layers (station, department, trader) of
 /// its counterparty, -0.15..+0.15 (trade_standing_layers(), cargo_market.dm).
-/datum/system/supply/proc/trade_ship_standing_factor(datum/trade_ship_visit/visit, department = DEPARTMENT_CARGO)
+/datum/system/supply/proc/trade_ship_standing_factor(datum/trade_ship_visit/visit, department = DEPARTMENT_CARGO as text) as num
 	return trade_standing_effect(market_counterparties?[visit?.counterparty_id], department)
 
 /// The price a docked ship asks for `pack`: its sell rate, better with standing.
@@ -221,11 +221,11 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return max(1, round(pack_price(pack) * visit.profile.sell_rate * (1 - trade_ship_standing_factor(visit))))
 
 /// What a ship charges to ship `pack` in on request.
-/datum/system/supply/proc/trade_ship_special_price(datum/trade_ship_visit/visit, datum/supply_pack/pack)
+/datum/system/supply/proc/trade_ship_special_price(datum/trade_ship_visit/visit, datum/supply_pack/pack) as num
 	return max(1, round(pack_price(pack) * visit.profile.special_markup * (1 - trade_ship_standing_factor(visit))))
 
 /// Dock a ship of `profile_path`: open its listings and bids until it departs. Returns the visit.
-/datum/system/supply/proc/arrive_trade_ship(profile_path) as /datum/trade_ship_visit
+/datum/system/supply/proc/arrive_trade_ship(profile_path /*: path */) as /datum/trade_ship_visit
 	var/datum/trade_ship_profile/profile = new profile_path
 	var/datum/cargo_market_counterparty/counterparty = market_counterparties?[profile.counterparty_id]
 	if(!counterparty)
@@ -235,7 +235,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	var/datum/trade_ship_visit/visit = new
 	visit.id = "SHIP-[next_serial(market)]"
 	rel_set(visit, nameof(visit.profile), profile)
-	var/list/cover_names = TYPE_TABLE_GET(profile, ship_cover_names)
+	var/list/cover_names /*: list(text) */ = TYPE_TABLE_GET(profile, ship_cover_names)
 	visit.name = length(cover_names) ? pick(cover_names) : profile.name
 	visit.counterparty_id = counterparty.id
 	visit.mood = rand(85, 115) / 100
@@ -243,8 +243,8 @@ CAPABILITIES(/datum/trade_ship_visit)
 	COOLDOWN_START(visit, departs_at, profile.stay_time)
 	rel_add(src, nameof(trade_ship_visits), visit, visit.id)
 	var/expiry = visit.departs_at
-	var/list/eligible_packs = list()
-	var/list/groups = TYPE_TABLE_GET(profile, ship_cargo_groups)
+	var/list/eligible_packs /*: list(/datum/supply_pack) */ = list()
+	var/list/groups /*: list(text) */ = TYPE_TABLE_GET(profile, ship_cargo_groups)
 	for(var/pack_name in supply_pack)
 		var/datum/supply_pack/pack = supply_pack[pack_name]
 		if(profile.trades_pack(pack, groups))
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return visit
 
 /// Undock `visit`: its listings and bids close. Orders already placed keep their quoted price.
-/datum/system/supply/proc/depart_trade_ship(datum/trade_ship_visit/visit)
+/datum/system/supply/proc/depart_trade_ship(datum/trade_ship_visit/visit) as num
 	if(!visit || trade_ship_visits?[visit.id] != visit)
 		return FALSE
 	for(var/listing_id in visit.listing_ids)
@@ -296,20 +296,20 @@ CAPABILITIES(/datum/trade_ship_visit)
 	rel_add(src, nameof(trade_ship_visits), null, visit.id) // disposes of the owned visit
 	return TRUE
 
-/datum/system/supply/proc/announce_trade_ship(datum/trade_ship_visit/visit, event)
+/datum/system/supply/proc/announce_trade_ship(datum/trade_ship_visit/visit, event as text) as null
 	if(visit.profile.covert)
 		return // a black-market ship docks dark
 	var/message = event == TRADE_SHIP_ARRIVED ? "[visit.name] has entered the trade lane and is taking orders at the supply console for [DisplayTimeText(visit.profile.stay_time)]." : "[visit.name] has left the trade lane."
 	GLOB.global_announcer?.autosay(message, "Traffic Control", CHANNEL_SUPPLY)
 
 /// A ship's listing or bid stays through market refreshes while the ship is docked.
-/datum/system/supply/proc/trade_ship_holds(visit_id)
+/datum/system/supply/proc/trade_ship_holds(visit_id as text) /*returns: text|/datum/trade_ship_visit*/
 	return visit_id && trade_ship_visits?[visit_id]
 
 /// The packs `visit` will ship in to order.
-/datum/system/supply/proc/trade_ship_special_packs(datum/trade_ship_visit/visit)
-	var/list/packs = list()
-	var/list/groups = TYPE_TABLE_GET(visit.profile, ship_special_groups)
+/datum/system/supply/proc/trade_ship_special_packs(datum/trade_ship_visit/visit) as /list /*returns: list(/datum/supply_pack)*/
+	var/list/packs /*: list(/datum/supply_pack) */ = list()
+	var/list/groups /*: list(text) */ = TYPE_TABLE_GET(visit.profile, ship_special_groups)
 	for(var/pack_name in supply_pack)
 		var/datum/supply_pack/pack = supply_pack[pack_name]
 		if(visit.profile.trades_pack(pack, groups))
@@ -317,7 +317,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return packs
 
 /// Order `pack` shipped in by `visit`: an ordinary supply order at the ship's special-order price.
-/datum/system/supply/proc/request_special_order(datum/trade_ship_visit/visit, datum/supply_pack/pack, mob/living/user, reason, personal_funding = FALSE, console_unlocked = FALSE)
+/datum/system/supply/proc/request_special_order(datum/trade_ship_visit/visit, datum/supply_pack/pack, mob/living/user, reason as text, personal_funding = FALSE as num, console_unlocked = FALSE as num) /*returns: num|/datum/supply_order*/
 	if(!visit || trade_ship_visits?[visit.id] != visit || !(pack in trade_ship_special_packs(visit)))
 		return FALSE
 	if(!trade_ship_access(visit, user, console_unlocked))
@@ -340,17 +340,17 @@ CAPABILITIES(/datum/trade_ship_visit)
 	return order
 
 /// Whether `user` at a console may see and deal with `visit`: open ships always; a black-market ship as its counterparty allows.
-/datum/system/supply/proc/trade_ship_visible(datum/trade_ship_visit/visit, mob/living/user, console_unlocked = FALSE)
+/datum/system/supply/proc/trade_ship_visible(datum/trade_ship_visit/visit, mob/living/user, console_unlocked = FALSE as num) as num
 	if(!visit?.profile.covert)
 		return TRUE
 	return market_counterparty_visible(market_counterparties?[visit.counterparty_id], user, console_unlocked)
 
-/datum/system/supply/proc/trade_ship_access(datum/trade_ship_visit/visit, mob/living/user, console_unlocked = FALSE)
+/datum/system/supply/proc/trade_ship_access(datum/trade_ship_visit/visit, mob/living/user, console_unlocked = FALSE as num) as num
 	if(!visit?.profile.covert)
 		return TRUE
 	return market_counterparty_access(market_counterparties?[visit.counterparty_id], user, console_unlocked)
 
-/datum/system/supply/proc/trade_ship_ui_data(mob/living/user, station_trade_authorized = FALSE, console_unlocked = FALSE)
+/datum/system/supply/proc/trade_ship_ui_data(mob/living/user, station_trade_authorized = FALSE as num, console_unlocked = FALSE as num) as /list /*returns: list(text = json)*/
 	var/list/ships = list()
 	var/datum/money_account/viewer_account = contract_account_for_mob(user)
 	for(var/visit_id in trade_ship_visits)
@@ -358,7 +358,7 @@ CAPABILITIES(/datum/trade_ship_visit)
 		if(!trade_ship_visible(visit, user, console_unlocked))
 			continue
 		var/datum/cargo_market_counterparty/counterparty = market_counterparties?[visit.counterparty_id]
-		var/list/specials = list()
+		var/list/specials /*: list(list(text = null|num|text)) */ = list()
 		for(var/datum/supply_pack/pack as anything in trade_ship_special_packs(visit))
 			specials.Add(list(list(
 				"name" = pack.name,

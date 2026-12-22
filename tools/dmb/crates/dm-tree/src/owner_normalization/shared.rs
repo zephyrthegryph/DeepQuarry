@@ -7,7 +7,9 @@ type Lease =
 /// Source-neutral normalized artifacts shared by hosts of one exact engine.
 /// Lifetime is the union of current host rosters, not an invented byte budget.
 pub struct SharedNormalizedDeclarations {
+    pub(crate) waves: Arc<crate::frontend::ParseWaves>,
     values: Arc<Store>,
+    pub(crate) graphs: Arc<crate::frontend::GraphStore>,
     pub(crate) contributions: Arc<crate::frontend::SharedContributionStore>,
     pub(crate) authored: Arc<crate::declaration_contributions::authored::SharedAuthored>,
     pub(crate) callables: Arc<crate::owner_callable::CallableStore>,
@@ -18,7 +20,9 @@ pub struct SharedNormalizedDeclarations {
 impl Default for SharedNormalizedDeclarations {
     fn default() -> Self {
         Self {
+            waves: Arc::default(),
             values: Store::shared_current_rosters(),
+            graphs: crate::frontend::GraphStore::shared_current_rosters(),
             contributions: dm_session::ObservedArtifactStore::shared_current_rosters(),
             authored: Arc::new(crate::declaration_contributions::authored::SharedAuthored::new()),
             callables: crate::owner_callable::CallableStore::shared_current_rosters(),

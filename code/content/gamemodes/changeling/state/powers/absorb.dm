@@ -8,7 +8,7 @@
 
 //Absorbs the victim's DNA. Requires a strong grip on the victim.
 //Doesn't cost anything as it's the most basic ability.
-/mob/living/proc/changeling_absorb_dna()
+/mob/living/proc/changeling_absorb_dna() as num
 
 	var/datum/changeling/changeling = changeling_power(0,0,100) //Our changeling power
 	if(!changeling)	return
@@ -47,7 +47,7 @@
 	return 1
 
 /// One of absorption's three stages: its message, then 15 seconds (a timed action) holding on.
-/mob/living/proc/changeling_absorb_stage(mob/living/carbon/human/T, obj/item/grab/G, stage)
+/mob/living/proc/changeling_absorb_stage(mob/living/carbon/human/T, obj/item/grab/G, stage as num) as null
 	switch(stage)
 		if(1)
 			to_chat(src, span_notice("This creature is compatible. We must hold still..."))
@@ -66,12 +66,12 @@
 	perform_op(src, changeling, "absorb_stage", G, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = T, "stage" = stage))
 
 /// A broken grip, a move or a death ends the absorption.
-/datum/changeling/proc/absorb_interrupted(datum/act/op/A)
+/datum/changeling/proc/absorb_interrupted(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_warning("Our absorption of [A.arg("victim")] has been interrupted!"))
 	isabsorbing = FALSE
 
-/datum/changeling/proc/absorb_stage_done(datum/act/op/A)
+/datum/changeling/proc/absorb_stage_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/T = A.arg("victim")
 	var/obj/item/grab/grab = A.held
@@ -95,7 +95,7 @@
 	return OP_OK
 
 ///Proc that does the actual 'obtaining DNA' part for changelings. Has four arguments: Our victim, our changeling component, the target's changeling component, and if we drain the victim's nutrition or not.
-/mob/living/proc/changeling_obtain_dna(mob/living/carbon/human/victim, datum/changeling/changeling, datum/changeling/target_changeling, drain = TRUE)
+/mob/living/proc/changeling_obtain_dna(mob/living/carbon/human/victim, datum/changeling/changeling, datum/changeling/target_changeling, drain = TRUE as num) as null
 	if(!victim || !ishuman(victim)) //There MUST be a victim and it MUST be a human and NOT a monkey!
 		return
 	if(!target_changeling)

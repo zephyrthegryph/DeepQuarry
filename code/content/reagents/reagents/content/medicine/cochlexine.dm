@@ -16,7 +16,7 @@
 /// Ear damage healed per tick while cochlexine is in the blood.
 #define COCHLEXINE_EAR_HEAL 2
 
-/datum/reagent/cochlexine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/cochlexine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_at_least(STAT_DIZZY, 2)
 	if(M.ear_damage <= 0 || M.ear_damage >= EAR_DAMAGE_PERMANENT)
 		return // healthy ears (a deafness that is not from damage is not touched), or an eardrum past repair: surgery only

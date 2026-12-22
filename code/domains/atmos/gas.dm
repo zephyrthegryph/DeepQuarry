@@ -18,7 +18,7 @@
 /// Moves gas out of `source` into `into` until `into` holds `target_kpa` (an exact solve at the mixing temperature), never more than `rate` litres
 /// of `source` (its current density) when a rate is given. `into` is a mixture or an atom (its return_air()); a turf it fills is woken so the gas
 /// spreads and shows. Returns the moles moved (0 when `into` is already at the target or `source` is empty).
-/proc/gas_release(datum/gas_mixture/source, into, target_kpa, rate = null)
+/proc/gas_release(datum/gas_mixture/source, into /*: /atom|/datum/gas_mixture|/turf */, target_kpa as num, rate = null as num) as num
 	var/datum/gas_mixture/sink = into
 	var/turf/sink_turf
 	if(isatom(into))
@@ -53,64 +53,79 @@
 	var/volume = 0 as num
 	var/heat_capacity = 0 as num
 	var/total_moles = 0 as num
-	/// The raw read_gas_mixtures() row (GAS_READ_* layout), for the moles of each gas.
-	var/list/row
+	/// GAS_READ_HEADER fields followed by pairs of index and moles.
+	var/list/row //: list(num)
 
 /// One read of `air` (null reads as an empty, zero-volume mixture).
 /proc/gas_sample(datum/gas_mixture/air) as /datum/gas_sample
 	var/datum/gas_sample/S = new
 	if(!air)
 		return S
-	var/list/readings = read_gas_mixtures(list(air))
-	if(length(readings) < GAS_READ_STRIDE)
+	var/list/readings = vg_read_gas_sample(air)
+	if(length(readings) < GAS_READ_HEADER)
 		return S
 	S.row = readings
-	S.pressure = readings[GAS_READ_PRESSURE]
-	S.temperature = readings[GAS_READ_TEMPERATURE]
-	S.volume = readings[GAS_READ_VOLUME]
-	S.total_moles = readings[GAS_READ_TOTAL_MOLES]
-	S.heat_capacity = readings[GAS_READ_HEAT_CAPACITY]
+	S.pressure = S.row[GAS_READ_PRESSURE]
+	S.temperature = S.row[GAS_READ_TEMPERATURE]
+	S.volume = S.row[GAS_READ_VOLUME]
+	S.total_moles = S.row[GAS_READ_TOTAL_MOLES]
+	S.heat_capacity = S.row[GAS_READ_HEAT_CAPACITY]
 	return S
 
 /// The moles of gas `gas_id` (a GAS_* key or a GAS_ID_* number).
-/datum/gas_sample/proc/moles(gas_id)
+/datum/gas_sample/proc/moles(gas_id as text) as num
 	var/index = GAS_IDX(gas_id)
 	if(isnull(index) || !row)
 		return 0
-	return row[GAS_READ_MOLES(index)]
+	for(var/i in GAS_READ_HEADER + 1 to length(row) step 2)
+		if(row[i] == index)
+			return row[i + 1]
+	return 0
 
 /// The partial pressure of gas `gas_id`, kPa.
-/datum/gas_sample/proc/partial_pressure(gas_id)
-	if(volume <= 0)
+/datum/gas_sample/proc/partial_pressure(gas_id as text) as num
+	var/index = GAS_IDX(gas_id)
+	if(volume <= 0 || isnull(index) || (index >= GAS_ID_COUNT && (GLOB.gas_data.flags[gas_key_for_index(index)] & XGM_GAS_AEROSOL)))
 		return 0
 	return moles(gas_id) * R_IDEAL_GAS_EQUATION * temperature / volume
 
 /// The share (0..1) of the mixture's moles that are gas `gas_id`.
-/datum/gas_sample/proc/share(gas_id)
+/datum/gas_sample/proc/share(gas_id as text) as num
 	return total_moles > 0 ? moles(gas_id) / total_moles : 0
 
+/// Sum pressure from generated species marked as contaminants. No lookup
+/// scales with the roster size, even for thousands of registered substances.
+/datum/gas_sample/proc/custom_contaminant_pressure() as num
+	if(!row || volume <= 0 || !length(GLOB.gas_data.custom_keys))
+		return 0
+	var/amount = 0
+	for(var/i in GAS_READ_HEADER + 1 to length(row) step 2)
+		if(row[i] >= GAS_ID_COUNT && (GLOB.gas_data.flags[gas_key_for_index(row[i])] & (XGM_GAS_CONTAMINANT | XGM_GAS_AEROSOL)) == XGM_GAS_CONTAMINANT)
+			amount += row[i + 1]
+	return amount * R_IDEAL_GAS_EQUATION * temperature / volume
+
 /// The GAS_* keys of the gases present.
-/datum/gas_sample/proc/gas_ids()
+/datum/gas_sample/proc/gas_ids() as /list /*returns: list(text)*/
 	. = list()
 	if(!row)
 		return
-	for(var/i in 1 to length(GLOB.gas_path_by_idx))
-		var/datum/gas/path = GLOB.gas_path_by_idx[i]
-		if(path && row[GAS_READ_MOLES(i - 1)] > 0)
-			. += initial(path.id)
+	for(var/i in GAS_READ_HEADER + 1 to length(row) step 2)
+		if(row[i + 1] > 0)
+			. += gas_uid(row[i])
 
 /// `air` was changed in place: the pipe network that owns it (a device's port naming the network's mixture) records the change, so its
 /// subscribers see it. A mixture no network owns (a room's, a private vessel's) needs nothing.
-/proc/gas_touched(datum/gas_mixture/air)
-	var/datum/pipe_network/network = owner_of(air)
-	if(istype(network))
+/proc/gas_touched(datum/gas_mixture/air) as null
+	var/datum/holder = owner_of(air)
+	if(istype(holder, /datum/pipe_network))
+		var/datum/pipe_network/network = holder
 		network.revision++
 
 // ---- filling a vessel ----
 
 /// Fills `air` (emptied first) to `kpa` at `temperature`, the moles shared out by `fractions` (gas id -> share; shares above 1 overfill: an engine
 /// set-up canister holds two loads). The canisters' presets.
-/proc/gas_fill(datum/gas_mixture/air, list/fractions, kpa, temperature = T20C)
+/proc/gas_fill(datum/gas_mixture/air, list/fractions /*: list(text = num) */, kpa as num, temperature = T20C as num) as null
 	if(!air || !length(fractions))
 		return
 	air.clear()
@@ -121,12 +136,12 @@
 	heat_set(air, temperature)
 
 /// The pressure of `air`, kPa (0 for none): a read of Rust-owned gas, never cached by a condition that asks it (READS_FROM: nothing to publish).
-/proc/gas_pressure_of(datum/gas_mixture/air)
+/proc/gas_pressure_of(datum/gas_mixture/air) as num
 	READS_FROM()
 	return air ? air.return_pressure() : 0
 
 /// Empties `source` into `into` (a mixture or an atom whose air it is): a ruptured vessel, a room filler. Returns the moles moved.
-/proc/gas_dump(datum/gas_mixture/source, into)
+/proc/gas_dump(datum/gas_mixture/source, into /*: /turf */) as num
 	var/datum/gas_mixture/sink = isatom(into) ? into:return_air() : into
 	if(!source || !sink)
 		return 0

@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/aiModule)
 		else
 			. += span_infoplain("[law.get_index()]. [law.law]")
 
-/obj/item/aiModule/proc/install(atom/movable/AM, mob/living/user)
+/obj/item/aiModule/proc/install(atom/movable/AM, mob/living/user) as num
 	if(!user.IsAdvancedToolUser() && isanimal(user))
 		var/mob/living/simple_mob/S = user
 		if(!S.IsHumanoidToolUser(src))
@@ -112,8 +112,8 @@ CAPABILITIES(/obj/item/aiModule)
 		to_chat(user, span_notice("Uploading laws from board.  This will take a moment..."))
 		perform_op(user, src, "install_in_robot", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("robot" = R))
 
-/obj/item/aiModule/proc/install_timed_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/aiModule/proc/install_timed_done(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/mob/living/silicon/robot/R = A.arg("robot")
 	if(QDELETED(R))
 		return OP_FAILED
@@ -123,13 +123,13 @@ CAPABILITIES(/obj/item/aiModule)
 	to_chat(user, span_notice("Law upload complete.  Unit's laws have been modified."))
 	return OP_OK
 
-/obj/item/aiModule/proc/install_timed_failed(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/aiModule/proc/install_timed_failed(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/silicon/robot/R = A.arg("robot")
 	to_chat(user, span_warning("Law Upload Error: Law board was removed before upload was complete.  Aborting."))
 	to_chat(R, span_notice("Law upload aborted."))
 
-/obj/item/aiModule/proc/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
+/obj/item/aiModule/proc/transmitInstructions(mob/living/silicon/ai/target, mob/sender) as null
 	log_law_changes(target, sender)
 
 	if(laws)
@@ -140,12 +140,12 @@ CAPABILITIES(/obj/item/aiModule)
 	to_chat(target, "\The [sender] has uploaded a change to the laws you must follow, using \an [src]. From now on: ")
 	target.show_laws()
 
-/obj/item/aiModule/proc/log_law_changes(mob/living/silicon/ai/target, mob/sender)
+/obj/item/aiModule/proc/log_law_changes(mob/living/silicon/ai/target, mob/sender) as null
 	var/time = time2text(world.realtime,"hh:mm:ss")
 	GLOB.lawchanges.Add("[time] <B>:</B> [sender.name]([sender.key]) used [src.name] on [target.name]([target.key])")
 	log_and_message_admins("used [src.name] on [target.name]([target.key])", sender)
 
-/obj/item/aiModule/proc/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
+/obj/item/aiModule/proc/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender) as null
 
 
 /******************** Modules ********************/
@@ -192,9 +192,9 @@ CAPABILITIES(/obj/item/aiModule/safeguard)
 /datum/prompt/text/ai_module/syndicate
 	question = "Please enter a new law for the AI."
 
-/obj/item/aiModule/safeguard/proc/target_named(datum/act/op/A)
-	var/datum/prompt/text/R = A.answer
-	set_targetName(R.value)
+/obj/item/aiModule/safeguard/proc/target_named(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	set_targetName(text_or_null(R.value))
 	desc = text("A 'safeguard' AI module: 'Safeguard []. Anyone threatening or attempting to harm [] is no longer to be considered a crew member, and is a threat which must be neutralized.'", targetName, targetName)
 	return OP_OK
 
@@ -221,9 +221,9 @@ CAPABILITIES(/obj/item/aiModule/safeguard)
 CAPABILITIES(/obj/item/aiModule/oneHuman)
 	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/oneHuman, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(target_named)))
 
-/obj/item/aiModule/oneHuman/proc/target_named(datum/act/op/A)
-	var/datum/prompt/text/R = A.answer
-	set_targetName(R.value)
+/obj/item/aiModule/oneHuman/proc/target_named(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	set_targetName(text_or_null(R.value))
 	desc = text("A 'one crew member' AI module: 'Only [] is a crew member.'", targetName)
 	return OP_OK
 
@@ -303,7 +303,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 		then(PROC_REF(interaction_self)))
 
 /// The priority answered can be written to (15 and above); only then is the law text asked.
-/obj/item/aiModule/freeform/proc/law_position_valid(datum/act/op/A)
+/obj/item/aiModule/freeform/proc/law_position_valid(datum/act/op/A) as num
 	var/position = A.step_value("position")
 	return isnum(position) && position >= MIN_SUPPLIED_LAW_NUMBER
 
@@ -315,14 +315,14 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 	timeout = 0
 
 /// Old attack_self: the priority and the law the questions were answered with.
-/obj/item/aiModule/freeform/proc/interaction_self(datum/act/op/A)
+/obj/item/aiModule/freeform/proc/interaction_self(datum/act/op/A) as num
 	if(!law_position_valid(A))
 		return TRUE
-	var/datum/prompt/law_answer = A.answer
+	var/datum/request/law_answer = A.answer
 	if(!law_answer)
 		return TRUE
-	set_lawpos(min(A.step_value("position"), MAX_SUPPLIED_LAW_NUMBER))
-	newFreeFormLaw = law_answer.value
+	set_lawpos(min(num_or_null(A.step_value("position")), MAX_SUPPLIED_LAW_NUMBER))
+	newFreeFormLaw = text_or_null(law_answer.value)
 	desc = "A 'freeform' AI module: ([lawpos]) '[newFreeFormLaw]'"
 
 /obj/item/aiModule/freeform/addAdditionalLaws(mob/living/silicon/ai/target, mob/sender)
@@ -347,7 +347,7 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 
 // Use map default laws.
 /// Declared setup: prepare map laws, after its parents initialize.
-/obj/item/aiModule/reset/proc/prepare_map_laws()
+/obj/item/aiModule/reset/proc/prepare_map_laws() as null
 	rel_set(src, nameof(laws), new using_map.default_law_type)
 
 /obj/item/aiModule/reset/transmitInstructions(mob/living/silicon/ai/target, mob/sender)
@@ -426,9 +426,9 @@ CAPABILITIES(/obj/item/aiModule/freeform)
 CAPABILITIES(/obj/item/aiModule/freeformcore)
 	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/freeformcore, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(law_entered)))
 
-/obj/item/aiModule/freeformcore/proc/law_entered(datum/act/op/A)
-	var/datum/prompt/text/R = A.answer
-	set_newFreeFormLaw(R.value)
+/obj/item/aiModule/freeformcore/proc/law_entered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	set_newFreeFormLaw(text_or_null(R.value))
 	desc = "A 'freeform' Core AI module:  '[newFreeFormLaw]'"
 	return OP_OK
 
@@ -452,9 +452,9 @@ CAPABILITIES(/obj/item/aiModule/freeformcore)
 CAPABILITIES(/obj/item/aiModule/syndicate)
 	op("configure", in_hand(), label("Configure law module"), needs(carried(), req_capable()), asks(/datum/prompt/text/ai_module/syndicate, fields = list("timeout" = 0), keeps = 0), then(PROC_REF(law_entered)))
 
-/obj/item/aiModule/syndicate/proc/law_entered(datum/act/op/A)
-	var/datum/prompt/text/R = A.answer
-	set_newFreeFormLaw(R.value)
+/obj/item/aiModule/syndicate/proc/law_entered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	set_newFreeFormLaw(text_or_null(R.value))
 	desc = "A hacked AI law module:  '[newFreeFormLaw]'"
 	return OP_OK
 

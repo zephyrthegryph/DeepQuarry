@@ -95,7 +95,7 @@
 // ---- the portable pump follows its cell without a hand-called refresh ----
 
 /// How many times a probe pump has been drawn.
-GLOBAL_VAR_INIT(p3_pump_draws, 0)
+GLOBAL_VAR_INIT(p3_pump_draws, 0) //: num|null
 
 /// A pump that counts its draws.
 /obj/machinery/portable_atmospherics/powered/pump/p3_probe
@@ -144,7 +144,7 @@ GLOBAL_VAR_INIT(p3_pump_draws, 0)
 	products = list(/obj/item/coin = 2)
 
 /// The record of a vendor stocking `path`, or null.
-/datum/unit_test/proc/p3_vending_record(obj/machinery/vending/V, path)
+/datum/unit_test/proc/p3_vending_record(obj/machinery/vending/V, path /*: path */) as /datum/stored_item/vending_product
 	for(var/datum/stored_item/vending_product/R as anything in V.product_records)
 		if(R.item_path == path)
 			return R

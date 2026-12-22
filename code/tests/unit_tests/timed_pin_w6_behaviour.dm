@@ -7,12 +7,12 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
-/datum/unit_test/timed_pin_w6/proc/forget_ghosts()
+/datum/unit_test/timed_pin_w6/proc/forget_ghosts() as null
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
 		bind_player(H, null, as_ckey = TRUE)
 
 /// Clicks `target` with `held` and checks that a timed action of `dur` starts (and says `start_text` when given). Returns the running action.
-/datum/unit_test/timed_pin_w6/proc/begin(mob/user, atom/target, obj/item/held, dur, start_text = null)
+/datum/unit_test/timed_pin_w6/proc/begin(mob/user, atom/target, obj/item/held, dur as num, start_text = null as text) as /datum
 	test_chat_clear()
 	test_click(user, target, held)
 	var/datum/T = running(user)
@@ -22,7 +22,7 @@
 	return T
 
 /// The held-in-hand form: puts `I` in the active hand.
-/datum/unit_test/timed_pin_w6/proc/hold(mob/living/carbon/human/user, obj/item/I)
+/datum/unit_test/timed_pin_w6/proc/hold(mob/living/carbon/human/user, obj/item/I) as /obj/item
 	user.put_in_active_hand(I)
 	return I
 
@@ -655,7 +655,7 @@
 
 // ---- Round two: resuscitation kit (bag-valve mask, airway kit, decompression needle), trail light planting, the stardog's fur ----
 
-/datum/unit_test/timed_pin_w6/proc/patient_beside(mob/living/carbon/human/user)
+/datum/unit_test/timed_pin_w6/proc/patient_beside(mob/living/carbon/human/user) as /mob/living/carbon/human
 	var/mob/living/carbon/human/patient = person(get_step(user, EAST))
 	return patient
 
@@ -1001,7 +1001,7 @@
 // ---- Round four: a welder on the sensors suite, a welder on graffiti, a wrench on a water cooler's jug ----
 
 /// A lit welder with fuel, in the user's hand.
-/datum/unit_test/timed_pin_w6/proc/lit_welder(mob/living/carbon/human/user)
+/datum/unit_test/timed_pin_w6/proc/lit_welder(mob/living/carbon/human/user) as /obj/item/weldingtool
 	var/obj/item/weldingtool/W = allocate(/obj/item/weldingtool, run_loc_floor_bottom_left)
 	W.reagents.add_reagent(REAGENT_ID_FUEL, W.max_fuel)
 	W.setWelding(TRUE)
@@ -1009,7 +1009,7 @@
 	return W
 
 /// Clicks `target` with `tool` as a player does: the op named `op_key` (the legacy *_act() procs it replaced are gone).
-/datum/unit_test/timed_pin_w6/proc/click_tool(mob/living/carbon/human/user, atom/target, obj/item/tool, op_key)
+/datum/unit_test/timed_pin_w6/proc/click_tool(mob/living/carbon/human/user, atom/target, obj/item/tool, op_key as text) as null
 	test_chat_clear()
 	TEST_ASSERT(op_known_anywhere(user, target, tool, op_key), "[target.type] or [tool.type] declares the [op_key] op")
 	test_click(user, target, tool)

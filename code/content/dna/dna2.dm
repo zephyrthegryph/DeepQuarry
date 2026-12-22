@@ -6,12 +6,12 @@
 
 // Traitgenes Genes accessible by global VV, and lists for good and bad mutations for quick randomized selection of traitgenes. Removed dna from gene's path
 GLOBAL_LIST_EMPTY_TYPED(dna_genes, /datum/gene)
-GLOBAL_LIST_EMPTY(trait_to_dna_genes) // Reverse lookup genes, use get_gene_from_trait(var/trait_path) to read this
+GLOBAL_LIST_EMPTY(trait_to_dna_genes) /* Reverse lookup genes, use get_gene_from_trait(var/trait_path) to read this */ //: list(path = /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_good, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_neutral, /datum/gene/trait)
 GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
-/proc/get_gene_from_trait(trait_path) as /datum/gene/trait	// ALWAYS USE THIS
+/proc/get_gene_from_trait(trait_path /*: path */) as /datum/gene/trait	// ALWAYS USE THIS
 	var/G = GLOB.trait_to_dna_genes[trait_path]
 	#ifndef UNIT_TESTS
 	if(!G) // This SHOULD NOT HAPPEN, be sure any viruses or injectors that give trait paths are actually traitgenes.
@@ -36,16 +36,16 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
 	// Okay to read, but you're an idiot if you do.
 	// BLOCK = VALUE
-	var/list/SE[DNA_SE_LENGTH] // ALLOW(instance_list): d: fixed-size DNA block list, always filled
-	var/list/UI[DNA_UI_LENGTH] // ALLOW(instance_list): d: fixed-size DNA block list, always filled
+	var/list/SE = new /list(DNA_SE_LENGTH) /* ALLOW(instance_list): d: fixed-size DNA block list, always filled */ //: list(num)
+	var/list/UI = new /list(DNA_UI_LENGTH) /* ALLOW(instance_list): d: fixed-size DNA block list, always filled */ //: list(num)
 
 	// From old dna.
 	var/b_type = DEFAULT_BLOOD_TYPE as text  // Should probably change to an integer => string map but I'm lazy.
-	var/real_name          // Stores the real name of the person who originally got this dna datum. Used primarily for changelings,
+	var/real_name          /* Stores the real name of the person who originally got this dna datum. Used primarily for changelings, */ //: text|null
 
-	var/custom_species
+	var/custom_species //: text|null
 	var/base_species = SPECIES_HUMAN as text //: text
-	var/list/species_traits
+	var/list/species_traits //: list(path)
 	var/blood_color = "#A10808" as text
 	var/blood_reagents = "iron" as text
 	var/scale_appearance = 0 as num
@@ -55,16 +55,16 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	var/gender_specific_species_sounds = FALSE as num
 	var/species_sounds_male = "None" as text
 	var/species_sounds_female = "None" as text
-	var/custom_say
-	var/custom_ask
-	var/custom_whisper
-	var/custom_exclaim
+	var/custom_say //: text|null
+	var/custom_ask //: text|null
+	var/custom_whisper //: text|null
+	var/custom_exclaim //: text|null
 	var/digitigrade = 0 as num //0, Not FALSE, for future use as indicator for digitigrade types
 	var/custom_footstep = FOOTSTEP_MOB_SHOE as text
 
 	// New stuff
 	var/species = SPECIES_HUMAN as text
-	var/list/body_markings
+	var/list/body_markings //: list(text = list(text = json))
 
 
 // Make a copy of this strand.
@@ -95,10 +95,16 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 // UNIQUE IDENTITY
 ///////////////////////////////////////
 
-// Create random UI.
-/datum/dna/proc/ResetUI(defer=0)
-	for(var/i=1,i<=DNA_UI_LENGTH,i++)
-		set_UI_at(i, rand(0,4095))
+// Build the whole identity off-datum so observers only see the finished blocks.
+/datum/dna/proc/random_ui_blocks() as /list /*returns: list(num)*/
+	var/list/blocks[DNA_UI_LENGTH]
+	for(var/i in 1 to DNA_UI_LENGTH)
+		blocks[i] = rand(0, 4095)
+	return blocks
+
+/datum/dna/proc/ResetUI(defer=0 as num) as null
+	var/list/blocks = random_ui_blocks()
+	set_UI(blocks)
 	if(!defer)
 		UpdateUI()
 
@@ -107,9 +113,8 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
  * Ensure that ResetUIFrom() and ApplyToMob() mirror each other. All vars should be read FROM the mob, and written back to it!
  * ALL dna logic for reading from the mob, storing the dna data, and writing that dna data back to the mob should be here, and ONLY here.
  */
-/datum/dna/proc/ResetUIFrom(mob/living/carbon/human/character)
-	// INITIALIZE!
-	ResetUI(1)
+/datum/dna/proc/ResetUIFrom(mob/living/carbon/human/character) as null
+	var/list/blocks = random_ui_blocks()
 	// Hair
 	// FIXME:  Species-specific defaults pls
 	if(!character.looks.hair_style)
@@ -175,61 +180,62 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	src.custom_footstep = footstep_of(character).custom_footstep
 
 	// +1 to account for the none-of-the-above possibility
-	SetUIValueRange(DNA_UI_EAR_STYLE,             ear_style + 1,               GLOB.ear_styles_list.len  + 1,  1)
-	SetUIValueRange(DNA_UI_EAR_SECONDARY_STYLE,	  ear_secondary_style + 1,     GLOB.ear_styles_list.len  + 1,  1)
-	SetUIValueRange(DNA_UI_TAIL_STYLE,	          tail_style + 1,              GLOB.tail_styles_list.len + 1,  1)
-	SetUIValueRange(DNA_UI_PLAYERSCALE,           size_multiplier,             GLOB.player_sizes_list.len,     1)
-	SetUIValueRange(DNA_UI_WING_STYLE,            wing_style + 1,              GLOB.wing_styles_list.len + 1,  1)
-	SetUIValueRange(DNA_UI_GRAD_STYLE,            grad_style,			  	   GLOB.hair_gradients.len,  1)
+	fill_ui_range(blocks, DNA_UI_EAR_STYLE, ear_style + 1, GLOB.ear_styles_list.len  + 1)
+	fill_ui_range(blocks, DNA_UI_EAR_SECONDARY_STYLE, ear_secondary_style + 1, GLOB.ear_styles_list.len  + 1)
+	fill_ui_range(blocks, DNA_UI_TAIL_STYLE, tail_style + 1, GLOB.tail_styles_list.len + 1)
+	fill_ui_range(blocks, DNA_UI_PLAYERSCALE, size_multiplier, GLOB.player_sizes_list.len)
+	fill_ui_range(blocks, DNA_UI_WING_STYLE, wing_style + 1, GLOB.wing_styles_list.len + 1)
+	fill_ui_range(blocks, DNA_UI_GRAD_STYLE, grad_style, GLOB.hair_gradients.len)
 
-	SetUIColour(DNA_UI_TAIL_R, character.looks.tail_color)
+	fill_ui_colour(blocks, DNA_UI_TAIL_R, character.looks.tail_color)
 
-	SetUIColour(DNA_UI_TAIL2_R, character.looks.tail_color2)
+	fill_ui_colour(blocks, DNA_UI_TAIL2_R, character.looks.tail_color2)
 
-	SetUIColour(DNA_UI_TAIL3_R, character.looks.tail_color3)
-	SetUIValueRange(DNA_UI_TAIL_ALPHA,character.looks.tail_alpha,    255,    1)
+	fill_ui_colour(blocks, DNA_UI_TAIL3_R, character.looks.tail_color3)
+	fill_ui_range(blocks, DNA_UI_TAIL_ALPHA, character.looks.tail_alpha, 255)
 
-	SetUIColour(DNA_UI_WING_R, character.looks.wing_color)
+	fill_ui_colour(blocks, DNA_UI_WING_R, character.looks.wing_color)
 
-	SetUIColour(DNA_UI_WING2_R, character.looks.wing_color2)
+	fill_ui_colour(blocks, DNA_UI_WING2_R, character.looks.wing_color2)
 
-	SetUIColour(DNA_UI_WING3_R, character.looks.wing_color3)
-	SetUIValueRange(DNA_UI_WING_ALPHA, character.looks.wing_alpha,   255,    1)
+	fill_ui_colour(blocks, DNA_UI_WING3_R, character.looks.wing_color3)
+	fill_ui_range(blocks, DNA_UI_WING_ALPHA, character.looks.wing_alpha, 255)
 
-	SetUIColour(DNA_UI_EARS_R, character.looks.ears_color)
+	fill_ui_colour(blocks, DNA_UI_EARS_R, character.looks.ears_color)
 
-	SetUIColour(DNA_UI_EARS2_R, character.looks.ears_color2)
+	fill_ui_colour(blocks, DNA_UI_EARS2_R, character.looks.ears_color2)
 
-	SetUIColour(DNA_UI_EARS3_R, character.looks.ears_color3)
-	SetUIValueRange(DNA_UI_EARS_ALPHA,character.looks.ears_alpha,    255,    1)
+	fill_ui_colour(blocks, DNA_UI_EARS3_R, character.looks.ears_color3)
+	fill_ui_range(blocks, DNA_UI_EARS_ALPHA, character.looks.ears_alpha, 255)
 
-	SetUIColour(DNA_UI_GRAD_R, character.looks.grad_color)
+	fill_ui_colour(blocks, DNA_UI_GRAD_R, character.looks.grad_color)
 
 	for(var/channel in 1 to DNA_UI_EARS_SECONDARY_COLOR_CHANNEL_COUNT)
 		var/offset = DNA_UI_EARS_SECONDARY_START + (channel - 1) * 3
-		var/list/read_rgb = ReadRGB(LAZYACCESS(character.ear_secondary_colors, channel) || "#ffffff")
+		var/list/read_rgb /*: list(num) */ = ReadRGB(LAZYACCESS(character.ear_secondary_colors, channel) || "#ffffff")
 		var/red = read_rgb[1]
 		var/green = read_rgb[2]
 		var/blue = read_rgb[3]
-		SetUIValueRange(offset, red, 255, 1)
-		SetUIValueRange(offset + 1, green, 255, 1)
-		SetUIValueRange(offset + 2, blue, 255, 1)
-	SetUIValueRange(DNA_UI_EARS_SECONDARY_ALPHA, character.looks.ears_alpha2, 255, 1)
+		fill_ui_range(blocks, offset, red, 255)
+		fill_ui_range(blocks, offset + 1, green, 255)
+		fill_ui_range(blocks, offset + 2, blue, 255)
+	fill_ui_range(blocks, DNA_UI_EARS_SECONDARY_ALPHA, character.looks.ears_alpha2, 255)
 
-	SetUIColour(DNA_UI_HAIR_R, character.looks.hair_color)
+	fill_ui_colour(blocks, DNA_UI_HAIR_R, character.looks.hair_color)
 
-	SetUIColour(DNA_UI_BEARD_R, character.looks.facial_color)
+	fill_ui_colour(blocks, DNA_UI_BEARD_R, character.looks.facial_color)
 
-	SetUIColour(DNA_UI_EYES_R, character.looks.eyes_color)
+	fill_ui_colour(blocks, DNA_UI_EYES_R, character.looks.eyes_color)
 
-	SetUIColour(DNA_UI_SKIN_R, character.looks.skin_color)
+	fill_ui_colour(blocks, DNA_UI_SKIN_R, character.looks.skin_color)
 
 
-	SetUIState(DNA_UI_GENDER,         character.gender!=MALE,        1)
+	blocks[DNA_UI_GENDER] = ui_state_value(character.gender != MALE)
 
-	SetUIValueRange(DNA_UI_HAIR_STYLE,  hair,  GLOB.hair_styles_list.len,       1)
-	SetUIValueRange(DNA_UI_BEARD_STYLE, beard, GLOB.facial_hair_styles_list.len,1)
+	fill_ui_range(blocks, DNA_UI_HAIR_STYLE, hair, GLOB.hair_styles_list.len)
+	fill_ui_range(blocks, DNA_UI_BEARD_STYLE, beard, GLOB.facial_hair_styles_list.len)
 
+	set_UI(blocks)
 	LAZYCLEARLIST(body_markings)
 	for(var/obj/item/organ/external/E in character.organs)
 		if(LAZYLEN(E.markings))
@@ -238,7 +244,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	UpdateUI()
 	dna_ready = TRUE
 
-/datum/dna/proc/ApplyToMob(mob/living/carbon/human/H)
+/datum/dna/proc/ApplyToMob(mob/living/carbon/human/H) as null
 	////////////////////////////////////////////////////////////////////////////////
 	// Apply UIs to character
 	//Hair color
@@ -382,7 +388,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
  */
 
 // Set a DNA UI block's raw value.
-/datum/dna/proc/SetUIValue(block,value,defer=0)
+/datum/dna/proc/SetUIValue(block as num,value as num,defer=0 as num) as null
 	if (block<=0) return
 	ASSERT(value>=0)
 	ASSERT(value<=4095)
@@ -391,71 +397,67 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 		UpdateUI()
 
 // Get a DNA UI block's raw value.
-/datum/dna/proc/GetUIValue(block)
+/datum/dna/proc/GetUIValue(block as num) as num
 	if (block<=0) return 0
 	return UI[block]
 
-// Set a DNA UI block's value, given a value and a max possible value.
-// Used in hair and facial styles (value being the index and maxvalue being the len of the hairstyle list)
-/datum/dna/proc/SetUIValueRange(block,value,maxvalue,defer=0)
-	if (block<=0) return
-	ASSERT(maxvalue<=4095)
-	var/range = (4095 / maxvalue)
-	if(value!=null)
-		SetUIValue(block,round(value * range),defer)
+/datum/dna/proc/fill_ui_range(list/blocks /*: list(num) */, block as num, value as num, maxvalue as num) as null
+	if(block <= 0 || isnull(value))
+		return
+	ASSERT(maxvalue <= 4095)
+	var/encoded = round(value * (4095 / maxvalue))
+	ASSERT(encoded >= 0 && encoded <= 4095)
+	blocks[block] = encoded
 
-/// Writes an "#rrggbb" colour into three consecutive UI blocks from `block` (red, green, blue).
-/datum/dna/proc/SetUIColour(block, colour, defer = 1)
-	var/list/channels = hex2rgb(colour)
+/datum/dna/proc/fill_ui_colour(list/blocks /*: list(num) */, block as num, colour as text) as null
+	var/list/channels /*: list(num) */ = hex2rgb(colour)
 	for(var/i in 1 to 3)
-		SetUIValueRange(block + i - 1, channels[i], 255, defer)
+		fill_ui_range(blocks, block + i - 1, channels[i], 255)
 
 /// The "#rrggbb" colour held in three consecutive UI blocks from `block`.
-/datum/dna/proc/GetUIColour(block)
+/datum/dna/proc/GetUIColour(block as num) as text
 	return rgb(GetUIValueRange(block, 255), GetUIValueRange(block + 1, 255), GetUIValueRange(block + 2, 255))
 
 // Getter version of above.
-/datum/dna/proc/GetUIValueRange(block,maxvalue)
+/datum/dna/proc/GetUIValueRange(block as num,maxvalue as num) as num
 	if (block<=0) return 0
 	var/value = GetUIValue(block)
 	return round(0.5 + (value / 4095) * maxvalue)
 
 // Is the UI gene "on" or "off"?
 // For UI, this is simply a check of if the value is > 2050.
-/datum/dna/proc/GetUIState(block)
+/datum/dna/proc/GetUIState(block as num) as num
 	if (block<=0) return
 	return UI[block] > 2050
 
 
-// Set UI gene "on" (1) or "off" (0)
-/datum/dna/proc/SetUIState(block,on,defer=0)
-	if (block<=0) return
-	var/val
-	if(on)
-		val=rand(2050,4095)
-	else
-		val=rand(1,2049)
-	SetUIValue(block,val,defer)
+/datum/dna/proc/ui_state_value(on as num) as num
+	return on ? rand(2050, 4095) : rand(1, 2049)
+
+/datum/dna/proc/SetUIState(block as num,on as num,defer=0 as num) as null
+	if(block <= 0)
+		return
+	SetUIValue(block, ui_state_value(on), defer)
 
 // Get a hex-encoded UI block.
-/datum/dna/proc/GetUIBlock(block)
+/datum/dna/proc/GetUIBlock(block as num) as text
 	return EncodeDNABlock(GetUIValue(block))
 
 // Do not use this unless you absolutely have to.
 // Set a block from a hex string.  This is inefficient.  If you can, use SetUIValue().
 // Used in DNA modifiers.
-/datum/dna/proc/SetUIBlock(block,value,defer=0)
+/datum/dna/proc/SetUIBlock(block as num,value as text,defer=0 as num) as null
 	if (block<=0) return
 	return SetUIValue(block,hex2num(value),defer)
 
 // Get a sub-block from a block.
-/datum/dna/proc/GetUISubBlock(block,subBlock)
+/datum/dna/proc/GetUISubBlock(block as num,subBlock as num) as text
 	return copytext(GetUIBlock(block),subBlock,subBlock+1)
 
 // Do not use this unless you absolutely have to.
 // Set a block from a hex string.  This is inefficient.  If you can, use SetUIValue().
 // Used in DNA modifiers.
-/datum/dna/proc/SetUISubBlock(block,subBlock, newSubBlock, defer=0)
+/datum/dna/proc/SetUISubBlock(block as num,subBlock as num, newSubBlock as text, defer=0 as num) as null
 	if (block<=0) return
 	var/oldBlock=GetUIBlock(block)
 	var/newBlock=""
@@ -471,14 +473,16 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 ///////////////////////////////////////
 
 // "Zeroes out" all of the blocks.
-/datum/dna/proc/ResetSE()
-	for(var/i = 1, i <= DNA_SE_LENGTH, i++)
-		SetSEValue(i,rand(1,1024),1)
+/datum/dna/proc/ResetSE() as null
+	var/list/blocks[DNA_SE_LENGTH]
+	for(var/i in 1 to DNA_SE_LENGTH)
+		blocks[i] = rand(1, 1024)
+	set_SE(blocks)
 	UpdateSE()
 	dna_ready = TRUE
 
 // Set a DNA SE block's raw value.
-/datum/dna/proc/SetSEValue(block,value,defer=0)
+/datum/dna/proc/SetSEValue(block as num,value as num,defer=0 as num) as null
 	if (block<=0) return
 	ASSERT(value>=0)
 	ASSERT(value<=4095)
@@ -487,13 +491,13 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 		UpdateSE()
 
 // Get a DNA SE block's raw value.
-/datum/dna/proc/GetSEValue(block)
+/datum/dna/proc/GetSEValue(block as num) as num
 	if (block<=0) return 0
 	return SE[block]
 
 // Set a DNA SE block's value, given a value and a max possible value.
 // Might be used for species?
-/datum/dna/proc/SetSEValueRange(block,value,maxvalue)
+/datum/dna/proc/SetSEValueRange(block as num,value as num,maxvalue as num) as null
 	if (block<=0) return
 	ASSERT(maxvalue<=4095)
 	var/range = round(4095 / maxvalue)
@@ -501,22 +505,22 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 		SetSEValue(block, value * range - rand(1,range-1))
 
 // Getter version of above.
-/datum/dna/proc/GetSEValueRange(block,maxvalue)
+/datum/dna/proc/GetSEValueRange(block as num,maxvalue as num) as num
 	if (block<=0) return 0
 	var/value = GetSEValue(block)
 	return round(1 +(value / 4095)*maxvalue)
 
 // Is the block "on" (1) or "off" (0)? (Un-assigned genes are always off.)
-/datum/dna/proc/GetSEState(block)
+/datum/dna/proc/GetSEState(block as num) as num
 	if (block<=0) return 0
-	var/list/BOUNDS=GetDNABounds(block)
+	var/list/BOUNDS /*: list(num) */=GetDNABounds(block)
 	var/value=GetSEValue(block)
 	return (value > BOUNDS[DNA_ON_LOWERBOUND])
 
 // Set a block "on" or "off".
-/datum/dna/proc/SetSEState(block,on,defer=0)
+/datum/dna/proc/SetSEState(block as num,on as num,defer=0 as num) as null
 	if (block<=0) return
-	var/list/BOUNDS=GetDNABounds(block)
+	var/list/BOUNDS /*: list(num) */=GetDNABounds(block)
 	var/val
 	if(on)
 		val=rand(BOUNDS[DNA_ON_LOWERBOUND],BOUNDS[DNA_ON_UPPERBOUND])
@@ -525,37 +529,37 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	SetSEValue(block,val,defer)
 
 // Get hex-encoded SE block.
-/datum/dna/proc/GetSEBlock(block)
+/datum/dna/proc/GetSEBlock(block as num) as text
 	return EncodeDNABlock(GetSEValue(block))
 
 // Get activation intensity, returns 0 to 1, you MUST check if the gene is active first! This is used for future expansion where genetraits can have multiple levels of activation/intensity
-/datum/dna/proc/GetSEActivationIntensity(block)
+/datum/dna/proc/GetSEActivationIntensity(block as num) as num
 	if (block<=0) return 0
-	var/list/BOUNDS=GetDNABounds(block)
+	var/list/BOUNDS /*: list(num) */=GetDNABounds(block)
 	var/value=GetSEValue(block)
 	var/val = (value - BOUNDS[DNA_ON_LOWERBOUND]) / (BOUNDS[DNA_ON_UPPERBOUND] - BOUNDS[DNA_ON_LOWERBOUND])
 	return val
 
 // Gets the activation intensity index. ex: if a genetrait has 5 levels of activations, the gene will have 5 possible levels of activation. this is a future TODO.
-/datum/dna/proc/GetSEActivationLevel(block,number_of_levels)
+/datum/dna/proc/GetSEActivationLevel(block as num,number_of_levels as num) as num
 	var/raw_val = GetSEActivationIntensity(block)
 	return round(raw_val * number_of_levels) // TODO - If this should be round/floor/ceil
 
 // Do not use this unless you absolutely have to.
 // Set a block from a hex string.  This is inefficient.  If you can, use SetUIValue().
 // Used in DNA modifiers.
-/datum/dna/proc/SetSEBlock(block,value,defer=0)
+/datum/dna/proc/SetSEBlock(block as num,value as text,defer=0 as num) as null
 	if (block<=0) return
 	var/nval=hex2num(value)
 	return SetSEValue(block,nval,defer)
 
-/datum/dna/proc/GetSESubBlock(block,subBlock)
+/datum/dna/proc/GetSESubBlock(block as num,subBlock as num) as text
 	return copytext(GetSEBlock(block),subBlock,subBlock+1)
 
 // Do not use this unless you absolutely have to.
 // Set a sub-block from a hex character.  This is inefficient.  If you can, use SetUIValue().
 // Used in DNA modifiers.
-/datum/dna/proc/SetSESubBlock(block,subBlock, newSubBlock, defer=0)
+/datum/dna/proc/SetSESubBlock(block as num,subBlock as num, newSubBlock as text, defer=0 as num) as null
 	if (block<=0) return
 	var/oldBlock=GetSEBlock(block)
 	var/newBlock=""
@@ -567,7 +571,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 	SetSEBlock(block,newBlock,defer)
 
 
-/proc/EncodeDNABlock(value)
+/proc/EncodeDNABlock(value as num) as text
 	return num2hex(value, 3)
 
 /**
@@ -580,15 +584,15 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
  * kept as harmless no-ops for API stability (some callers still call them after
  * a deferred Set*Value(..., defer=1) run; there's simply nothing left to flush).
  */
-/datum/dna/proc/UpdateUI()
+/datum/dna/proc/UpdateUI() as null
 	return
 
-/datum/dna/proc/UpdateSE()
+/datum/dna/proc/UpdateSE() as null
 	return
 
 /// Returns the full hex-encoded Unique Identity string, built fresh from UI[].
 /// Route external reads of the old uni_identity var through this proc.
-/datum/dna/proc/GetUniIdentity()
+/datum/dna/proc/GetUniIdentity() as text
 	var/result = ""
 	for(var/block in UI)
 		result += EncodeDNABlock(block)
@@ -596,7 +600,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
 /// Returns the full hex-encoded Structural Enzymes string, built fresh from SE[].
 /// Route external reads of the old struc_enzymes var through this proc.
-/datum/dna/proc/GetStrucEnzymes()
+/datum/dna/proc/GetStrucEnzymes() as text
 	var/result = ""
 	for(var/block in SE)
 		result += EncodeDNABlock(block)
@@ -605,7 +609,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 /// Decodes a full hex-encoded UI string (as produced by GetUniIdentity()) back
 /// into UI[]. Used only for the "detached dna datum" backwards-compat default
 /// in check_integrity() below -- prefer SetUIValue()/SetUIBlock() elsewhere.
-/datum/dna/proc/SetUniIdentity(hex)
+/datum/dna/proc/SetUniIdentity(hex as text) as null
 	for(var/i = 1, i <= DNA_UI_LENGTH, i++)
 		var/pos = (i - 1) * 3 + 1
 		SetUIValue(i, hex2num(copytext(hex, pos, pos + 3)), 1)
@@ -614,7 +618,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 /// Decodes a full hex-encoded SE string (as produced by GetStrucEnzymes()) back
 /// into SE[]. Used only for the "detached dna datum" backwards-compat default
 /// in check_integrity() below -- prefer SetSEValue()/SetSEBlock() elsewhere.
-/datum/dna/proc/SetStrucEnzymes(hex)
+/datum/dna/proc/SetStrucEnzymes(hex as text) as null
 	for(var/i = 1, i <= DNA_SE_LENGTH, i++)
 		var/pos = (i - 1) * 3 + 1
 		SetSEValue(i, hex2num(copytext(hex, pos, pos + 3)), 1)
@@ -622,7 +626,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
 // BACK-COMPAT!
 //  Just checks our character has all the crap it needs.
-/datum/dna/proc/check_integrity(mob/living/carbon/human/character)
+/datum/dna/proc/check_integrity(mob/living/carbon/human/character) as null
 	if(character)
 		if(!dna_ready)
 			ResetUIFrom(character)
@@ -637,7 +641,7 @@ GLOBAL_LIST_EMPTY_TYPED(dna_genes_bad, /datum/gene/trait)
 
 // BACK-COMPAT!
 //  Initial DNA setup.  I'm kind of wondering why the hell this doesn't just call the above.
-/datum/dna/proc/ready_dna(mob/living/carbon/human/character)
+/datum/dna/proc/ready_dna(mob/living/carbon/human/character) as null
 	ResetUIFrom(character)
 
 	ResetSE()

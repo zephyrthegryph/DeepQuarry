@@ -15,6 +15,7 @@ fn shared(compiler: u128) -> Arc<Shared> {
         max_workers: 1,
         soft_private_bytes: soft_memory::DEFAULT,
         capacity: Condvar::new(),
+        waiters: Mutex::default(),
         connections: AtomicUsize::new(0),
         accepted: AtomicUsize::new(0),
     })

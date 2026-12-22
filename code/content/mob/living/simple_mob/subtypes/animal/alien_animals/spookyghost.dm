@@ -98,7 +98,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_ghost)
 
 /mob/living/simple_mob/vore/alienanimals/space_ghost
 
-/mob/living/simple_mob/vore/alienanimals/space_ghost/on_death(gibbed)
+/mob/living/simple_mob/vore/alienanimals/space_ghost/on_death(gibbed as num)
 	. = ..()
 
 /mob/living/simple_mob/vore/alienanimals/spooky_ghost
@@ -146,7 +146,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/space_ghost)
 
 /mob/living/simple_mob/vore/alienanimals/spooky_ghost
 
-/mob/living/simple_mob/vore/alienanimals/spooky_ghost/on_death(gibbed)
+/mob/living/simple_mob/vore/alienanimals/spooky_ghost/on_death(gibbed as num)
 	. = ..()
 
 /mob/living/simple_mob/vore/alienanimals/spooky_ghost/apply_melee_effects(atom/A)
@@ -177,5 +177,5 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/spooky_ghost)
 	look_from(nameof(icon_living), state = "*")
 
 /// A summoned ghost lasts 35 seconds.
-/mob/living/simple_mob/vore/alienanimals/spooky_ghost/proc/fade_out(datum/act/A)
+/mob/living/simple_mob/vore/alienanimals/spooky_ghost/proc/fade_out(datum/act/A) as null
 	death()

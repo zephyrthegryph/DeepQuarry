@@ -9,7 +9,7 @@
 	release_force = 15
 	throw_distance = 30
 	var/max_rockets = 1 as num
-	var/list/rockets
+	var/list/rockets //: list(/obj/item/ammo_casing)
 
 CAPABILITIES(/obj/item/gun/launcher/rocket)
 	configure(movable_motion(throw_range = 10, throw_speed = 2))
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/gun/launcher/rocket)
 
 /obj/item/gun/launcher/rocket/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += span_blue("[length(rockets)] / [max_rockets] rockets.")
 
 // Loaded rockets sit in the launcher's contents.
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/gun/launcher/rocket)
 /obj/item/gun/launcher/rocket/consume_next_projectile()
 	if(length(rockets))
 		var/obj/item/ammo_casing/rocket/I = LAZYACCESS(rockets, 1)
-		var/projectile_path = I.projectile_type
+		var/projectile_path /*: path /obj/item/projectile */ = I.projectile_type
 		own_remove(src, nameof(rockets), I) // the rocket is spent
 		return new projectile_path(src)
 	return null

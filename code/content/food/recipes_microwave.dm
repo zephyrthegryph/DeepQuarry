@@ -50,7 +50,7 @@ CAPABILITIES(/transformation/kitchen/donkpocket)
 		makes = list(item_term(/obj/item/reagent_containers/food/snacks/donkpocket, 1)),
 		wiki = WIKI_SPOILER))
 
-/transformation/kitchen/donkpocket/proc/warm_up(obj/item/reagent_containers/food/snacks/donkpocket/being_cooked)
+/transformation/kitchen/donkpocket/proc/warm_up(obj/item/reagent_containers/food/snacks/donkpocket/being_cooked) as null
 	being_cooked.heat()
 
 /transformation/kitchen/donkpocket/make_food(obj/container as obj)
@@ -67,7 +67,7 @@ CAPABILITIES(/transformation/kitchen/donkpocket/warm)
 		makes = list(item_term(/obj/item/reagent_containers/food/snacks/donkpocket, 1))))
 
 /transformation/kitchen/donkpocket/warm/make_food(obj/container)
-	var/list/results = list()
+	var/list/results /*: list(/obj/item/reagent_containers/food/snacks/donkpocket) */ = list()
 	var/obj/item/reagent_containers/food/snacks/donkpocket/D = locate_in_list(container, /obj/item/reagent_containers/food/snacks/donkpocket)
 	if(!D)
 		return results

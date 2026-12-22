@@ -47,21 +47,17 @@ describe('sectionsOf', () => {
     expect(sections[0].entries.map((e) => e.ref)).toEqual(['a', 'b']);
   });
 
-  test('an interleaved order gets a section per run and keeps the order', () => {
+  test('interleaved categories share one heading and keep their internal order', () => {
     const sections = sectionsOf([
       entry('a'),
       entry('c', 'Species'),
       entry('b'),
     ]);
-    expect(sections.map((s) => s.category)).toEqual([
-      'Items',
-      'Species',
-      'Items',
-    ]);
+    expect(sections.map((s) => s.category)).toEqual(['Items', 'Species']);
     expect(sections.flatMap((s) => s.entries.map((e) => e.ref))).toEqual([
       'a',
-      'c',
       'b',
+      'c',
     ]);
   });
 

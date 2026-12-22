@@ -23,7 +23,7 @@
 	var/biology = BIOLOGY_ORGANIC as num
 
 /// Systemic biology (BIOLOGY_* flags). Non-living mobs have no body: organic.
-/mob/proc/biology()
+/mob/proc/biology() as num
 	return BIOLOGY_ORGANIC
 
 /// Systemic biology, read from the body: the ONLY answer to "is this mob a
@@ -35,7 +35,7 @@
 /// Any reagent holder owned by this mob changed: the treatment snapshot and
 /// the chem-caused afflictions are stale. The factors follow the doses at once
 /// (settle_reagent_factors(): each factor reagent has a dose record that reads its volume).
-/mob/living/on_reagent_change(changetype)
+/mob/living/on_reagent_change(changetype /*: num */)
 	. = ..()
 	if(!body)
 		return
@@ -54,12 +54,12 @@
 	/// The mob this body belongs to.
 	var/mob/living/owner
 	/// Every affliction on this body, flat. Lazy.
-	var/list/afflictions
+	var/list/afflictions //: list(/datum/affliction)
 	/// Affliction type -> list of the afflictions' slots (afflictions_of_type() reads them back). Lazy; kept in sync with `afflictions`.
-	var/list/afflictions_by_type
+	var/list/afflictions_by_type //: list(path = list(null|num)|null|num)
 	/// Part (organ / robot component) slot -> list of the slots of the afflictions located on it (afflictions_at() reads them back).
 	/// Lazy; systemic afflictions (null location) are not indexed.
-	var/alist/afflictions_by_location
+	var/alist/afflictions_by_location //: alist(num = list(/datum/affliction))
 
 	// --- Cached vitals (recomputed by recompute_vitals, read by queries) ---
 	/// Pain after analgesia.
@@ -78,14 +78,14 @@
 
 	// --- Treatment snapshot (rebuilt when BODY_DIRTY_TREATMENT is set) ---
 	/// TREAT_* -> level this tick. Null when nothing treats the body.
-	var/list/treatment_snapshot
+	var/list/treatment_snapshot //: list(text = num)
 	/// Reagent ID -> total volume across the mob's holders. Null when empty.
-	var/list/reagent_volumes
+	var/list/reagent_volumes //: list(text = num)
 	/// Reagent ID -> product of every affliction's interferes_with factor for
 	/// it (drug-interaction markers). Null when nothing interferes.
-	var/list/reagent_interference
+	var/list/reagent_interference //: list(text = num)
 	/// clock_now(CLOCK_BIO) when regeneration was last read into the snapshot, or null.
-	var/tmp/regeneration_read_at
+	var/tmp/regeneration_read_at as num|null
 
 	// --- Metabolism ---
 	/// Stored food energy, [0, owner's max_nutrition]. Written only by the owner's set_nutrition(); read nutrition_of(owner).
@@ -106,7 +106,7 @@
 // each affliction is removed (symptoms end) before it is deleted. When the owner itself is being
 // deleted there is nobody to resolve symptoms on, wake or signal (audit C24): the afflictions are
 // only unlinked.
-/datum/body/on_destroy(force)
+/datum/body/on_destroy(force as num)
 	var/owner_leaving = !owner || QDELETED(owner)
 	for(var/datum/affliction/A as anything in afflictions?.Copy())
 		if(owner_leaving)
@@ -117,7 +117,7 @@
 	..()
 
 /// Mark `domains` (BODY_DIRTY_*) stale.
-/datum/body/proc/invalidate(domains)
+/datum/body/proc/invalidate(domains as num) as null
 	// The physiology reads organs.
 	if(domains & BODY_DIRTY_ORGANS)
 		domains |= BODY_DIRTY_PHYSIOLOGY
@@ -132,7 +132,7 @@
 
 /// The only way an affliction joins a body. `location` is the part it sits
 /// on (organ / robot component) or null for systemic afflictions.
-/datum/body/proc/add_affliction(datum/affliction/A, location = null) as num
+/datum/body/proc/add_affliction(datum/affliction/A, location /*: /obj/item/organ|/datum/robot_component|null */ = null) as num
 	if(!A || A.body == src)
 		return FALSE
 	rel_set(A, nameof(A.body), src)
@@ -186,21 +186,21 @@
 	return TRUE
 
 /// First affliction of exactly `affliction_type` (optionally at `location`).
-/datum/body/proc/find_affliction(affliction_type, location = null)
+/datum/body/proc/find_affliction(affliction_type /*: path */, location /*: /obj/item/organ|/datum/robot_component|null */ = null) as /datum/affliction
 	for(var/datum/affliction/A as anything in afflictions_of_type(affliction_type))
 		if(!location || A.location == location)
 			return A
 	return null
 
 /// The afflictions of exactly `affliction_type`, as a new list.
-/datum/body/proc/afflictions_of_type(affliction_type)
+/datum/body/proc/afflictions_of_type(affliction_type /*: path */) as /list /*returns: list(/datum)*/
 	return slot_datums(afflictions_by_type?[affliction_type])
 
-/datum/body/proc/has_affliction(affliction_type)
+/datum/body/proc/has_affliction(affliction_type /*: path */) as num
 	return length(afflictions_by_type?[affliction_type]) > 0
 
 /// Every affliction that is `affliction_type` or a subtype of it.
-/datum/body/proc/afflictions_of(affliction_type)
+/datum/body/proc/afflictions_of(affliction_type /*: path */) as /list /*returns: list(/datum/affliction)*/
 	. = list()
 	for(var/datum/affliction/A as anything in afflictions)
 		if(istype(A, affliction_type))
@@ -208,7 +208,7 @@
 
 /// Afflictions located on `location` (a copy: safe to modify the body while
 /// iterating it). O(1) lookup through afflictions_by_location.
-/datum/body/proc/afflictions_at(location)
+/datum/body/proc/afflictions_at(location /*: /obj/item/organ|/datum/robot_component|null */) /*returns: list(/datum/affliction)*/
 	if(!location)
 		. = list()
 		for(var/datum/affliction/A as anything in afflictions)
@@ -219,7 +219,7 @@
 
 /// Find-or-create: the canonical way code gives a body an affliction.
 /// Idempotent per (type, location). Returns the affliction.
-/datum/body/proc/afflict(affliction_type, location = null, severity = 0 as num) as /datum/affliction
+/datum/body/proc/afflict(affliction_type /*: path */, location /*: /obj/item/organ|/datum/robot_component|null */ = null, severity = 0 as num) as /datum/affliction
 	if(!ispath(affliction_type, /datum/affliction))
 		return null
 	var/datum/affliction/proto = proto_of(affliction_type)
@@ -242,7 +242,7 @@
 	return A
 
 /// Remove every affliction: admin heal, resleeve, rejuvenate.
-/datum/body/proc/clear_afflictions()
+/datum/body/proc/clear_afflictions() as null
 	physiology?.set_debt(0)
 	for(var/datum/affliction/A as anything in afflictions?.Copy())
 		A.cure()
@@ -250,33 +250,33 @@
 // --- Biology ----------------------------------------------------------------
 
 /// Biology of a part (or of the whole body when `location` is null).
-/datum/body/proc/biology_of(location)
+/datum/body/proc/biology_of(location /*: /obj/item/organ|/datum/robot_component|null */) as num
 	return owner.biology
 
 // --- Injury / treatment entry points (overridden per plan) ----------------------
 
 /// Multiplier applied to an injury of `kind` at `location` before armour:
 /// species / biology immunities and the part's own multiplier. 0 = immune.
-/datum/body/proc/injury_multiplier(kind, location)
+/datum/body/proc/injury_multiplier(kind as num, location /*: /obj/item/organ/external */) as num
 	return 1
 
 /// Resolve a mitigated injury into afflictions. Returns the amount applied.
 /// `target` is a zone, a limb, an internal organ or a robot component.
-/datum/body/proc/receive_injury(kind, amount, target, atom/source, affliction_type, flags)
+/datum/body/proc/receive_injury(kind as num, amount as num, target /*: text|/obj/item/organ|/datum/robot_component|null */, datum/source, affliction_type /*: path */, flags as num) as num
 	return 0
 
 /// Resolve the part a target (zone / organ / component) refers to on this plan.
-/datum/body/proc/resolve_zone(zone)
+/datum/body/proc/resolve_zone(zone /*: text|num|/obj/item/organ|/datum/robot_component|null */) as /datum /*returns: /obj/item/organ|/datum/robot_component|null */
 	return null
 
 /// Instant treatment by mechanism: the ONLY heal path. Every affliction (at
 /// `target`, if given) whose treatment_rate(tag) is non-zero receives
 /// `amount` × rate through receive_tagged_treatment(). Budgeted afflictions
 /// (limb wounds) share one `amount` between them. Returns the amount treated.
-/datum/body/proc/mend(tag, amount, target = null)
+/datum/body/proc/mend(tag as text, amount as num, target /*: text|/obj/item/organ */ = null) as num
 	if(amount <= 0 || !LAZYLEN(afflictions))
 		return 0
-	var/list/candidates = afflictions
+	var/list/candidates /*: list(/datum/affliction) */ = afflictions
 	if(target)
 		var/location = resolve_zone(target)
 		if(!location)
@@ -310,7 +310,7 @@
 /// Built once per tick (and again only if reagents change): reagents at their
 /// dose scale × drug interference × species chem strength, plus natural
 /// regeneration.
-/datum/body/proc/treatment_levels()
+/datum/body/proc/treatment_levels() as /list /*returns: list(text = num)*/
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
 	refresh_regeneration()
@@ -320,7 +320,7 @@
 /// reagent snapshot. It is re-read at most once per biological instant (clock_now(CLOCK_BIO),
 /// which stasis stops) and patched into the snapshot, so ticking bodies no longer rebuild the
 /// whole treatment snapshot every cycle (audit C11).
-/datum/body/proc/refresh_regeneration()
+/datum/body/proc/refresh_regeneration() as null
 	var/now = owner ? clock_now(owner, CLOCK_BIO) : 0
 	if(now == regeneration_read_at)
 		return
@@ -333,20 +333,20 @@
 		UNSETEMPTY(treatment_snapshot)
 
 /// Total volume of `reagent_id` across the mob's holders (snapshot).
-/datum/body/proc/reagent_volume(reagent_id)
+/datum/body/proc/reagent_volume(reagent_id as text) as num
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
 	return reagent_volumes?[reagent_id] || 0
 
 /// Product of every `interferes_with[reagent_id]` factor on the body's
 /// afflictions (drug-interaction markers). 1.0 when nothing interferes.
-/datum/body/proc/reagent_cure_modifier(reagent_id)
+/datum/body/proc/reagent_cure_modifier(reagent_id as text) as num
 	if(dirty & BODY_DIRTY_TREATMENT)
 		build_treatment_snapshot()
 	var/factor = reagent_interference?[reagent_id]
 	return isnull(factor) ? 1.0 : factor
 
-/datum/body/proc/build_treatment_snapshot()
+/datum/body/proc/build_treatment_snapshot() as null
 	set_dirty(dirty & (~BODY_DIRTY_TREATMENT))
 	set_treatment_snapshot(null)
 	set_reagent_interference(null)
@@ -360,9 +360,9 @@
 
 	if(reagent_volumes)
 		var/strength = chem_heal_strength()
-		var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
+		var/list/table /*: list(text = list(text = num)) */ = GLOBAL_TABLE_GET(reagent_tag_table)
 		for(var/reagent_id in reagent_volumes)
-			var/list/tags = table[reagent_id]
+			var/list/tags /*: list(text = num) */ = table[reagent_id]
 			if(!tags)
 				continue
 			if(!reagent_acts_on(reagent_id, owner))
@@ -385,7 +385,7 @@
 /// Reagent ID -> volume across every holder the mob metabolises from, or
 /// null when there are none. `reuse` (the previous result) is emptied and refilled
 /// instead of allocating a new list each metabolism tick.
-/datum/body/proc/collect_reagent_volumes(list/reuse)
+/datum/body/proc/collect_reagent_volumes(list/reuse /*: list(text = num) */) as /list /*returns: list(text = num)*/
 	reuse?.Cut()
 	var/list/volumes = reuse
 	if(iscarbon(owner))
@@ -401,7 +401,7 @@
 		volumes = add_holder_volumes(volumes, owner.reagents)
 	return length(volumes) ? volumes : null
 
-/datum/body/proc/add_holder_volumes(list/volumes, datum/reagents/holder)
+/datum/body/proc/add_holder_volumes(list/volumes /*: list(text = num) */, datum/reagents/holder) as /list /*returns: list(text = num)*/
 	if(!holder?.total_volume)
 		return volumes
 	for(var/datum/reagent/R as anything in holder.reagent_list)
@@ -410,18 +410,18 @@
 	return volumes
 
 /// Species / trait potency of reagent-driven treatment.
-/datum/body/proc/chem_heal_strength()
+/datum/body/proc/chem_heal_strength() as num
 	return 1
 
 /// Natural regeneration level (TREAT_REGENERATION). Plans that heal on their
 /// own override this; 0 = none.
-/datum/body/proc/regeneration_level()
+/datum/body/proc/regeneration_level() as num
 	return 0
 
 // --- Life ---------------------------------------------------------------------------
 
 /// Called once per Life tick. Healthy bodies return immediately.
-/datum/body/proc/life_tick()
+/datum/body/proc/life_tick() as null
 	if(factor_effects_due())
 		tick_factor_effects()
 	if(!always_evaluate && !LAZYLEN(afflictions) && !(dirty & BODY_DIRTY_VITALS))
@@ -438,20 +438,20 @@
 /// Something changed outside the tick (injury, treatment): mark the vitals
 /// stale and run the cheap death check now, so death isn't a tick late. The
 /// full recompute runs on the next tick or query.
-/datum/body/proc/on_status_changed()
+/datum/body/proc/on_status_changed() as null
 	invalidate(BODY_DIRTY_VITALS)
 	check_death()
 
 /// Recompute the cached vitals if something invalidated them.
-/datum/body/proc/ensure_vitals()
+/datum/body/proc/ensure_vitals() as null
 	if(dirty & BODY_DIRTY_VITALS)
 		recompute_vitals()
 
 /// Brings every cache a question reads up to date (the owner's settle_for_reads()).
-/datum/body/proc/settle()
+/datum/body/proc/settle() as null
 	ensure_vitals()
 
-/datum/body/proc/recompute_vitals()
+/datum/body/proc/recompute_vitals() as null
 	set_dirty(dirty & (~BODY_DIRTY_VITALS))
 	set_pain(0)
 	set_consciousness(100)
@@ -467,7 +467,7 @@
 	return FALSE
 
 /// Apply death / consciousness from the cached vitals.
-/datum/body/proc/evaluate_status()
+/datum/body/proc/evaluate_status() as null
 	if(owner.is_dead() || in_godmode(owner))
 		return
 	if(status_held())
@@ -480,7 +480,7 @@
 	update_consciousness()
 
 /// Death only; no consciousness. Returns TRUE if the mob died.
-/datum/body/proc/check_death()
+/datum/body/proc/check_death() as num
 	if(owner.is_dead() || in_godmode(owner))
 		return FALSE
 	if(!is_lethal())
@@ -493,10 +493,10 @@
 /// Are this body's injuries lethal? A question about damage, not about stat: the mob may still be
 /// alive (death is applied on the next status check) or already dead. Ask the mob's vital-state
 /// predicates (is_dead(), is_dying(), vital_band(); code/domains/body/vital_state.dm) for stat.
-/datum/body/proc/is_lethal()
+/datum/body/proc/is_lethal() as num
 	return FALSE
 
-/datum/body/proc/is_unconscious()
+/datum/body/proc/is_unconscious() as num
 	if(status_held())
 		return FALSE
 	ensure_vitals()
@@ -504,7 +504,7 @@
 
 /// Apply unconsciousness from vitals. Plans without consciousness (simple)
 /// override to do nothing.
-/datum/body/proc/update_consciousness()
+/datum/body/proc/update_consciousness() as null
 	if(is_unconscious())
 		if(!has_trait(owner, TRAIT_CRITICAL_CONDITION))
 			add_trait(owner, TRAIT_CRITICAL_CONDITION, STAT_TRAIT)
@@ -518,26 +518,26 @@
 
 /// Total load (points) of afflictions in an injury category. Load plans
 /// return points; severity plans return summed severity.
-/datum/body/proc/injury_load(category)
+/datum/body/proc/injury_load(category as num) as num
 	. = 0
 	for(var/datum/affliction/A as anything in afflictions)
 		if(A.injury_category == category)
 			. += A.load_value()
 
-/datum/body/proc/is_injured()
+/datum/body/proc/is_injured() as num
 	for(var/datum/affliction/A as anything in afflictions)
 		if(A.injury_category)
 			return TRUE
 	return FALSE
 
-/datum/body/proc/get_vitality()
+/datum/body/proc/get_vitality() as num
 	ensure_vitals()
 	return vitality
 
-/datum/body/proc/get_pain()
+/datum/body/proc/get_pain() as num
 	ensure_vitals()
 	return pain
 
-/datum/body/proc/get_consciousness()
+/datum/body/proc/get_consciousness() as num
 	ensure_vitals()
 	return consciousness

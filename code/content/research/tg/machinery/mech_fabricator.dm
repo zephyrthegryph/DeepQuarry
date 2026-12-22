@@ -24,7 +24,7 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	/// Current items in the build queue.
 	var/list/datum/design_techweb/queue = list() // ALLOW(instance_list): d: the build queue; kept index-parallel with queue_producer_accounts
 	/// Producer account parallel to each queued design.
-	var/list/queue_producer_accounts = list() // ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index)
+	var/list/queue_producer_accounts = list() /* ALLOW(instance_list): d: kept index-parallel with queue (Cut() by index) */ //: list(num)
 	var/current_producer_account = 0 as num
 
 	/// The job ID of the part currently being processed. This is used for ordering list items for the client UI.
@@ -52,12 +52,12 @@ MSG_DEF_SELF(exofab/processing, "It is currently processing! Please wait until c
 	var/list/datum/design_techweb/illegal_local_designs
 
 	/// Direction the produced items will drop (0 means on top of us)
-	var/drop_direction = SOUTH
+	var/drop_direction = SOUTH as num|null
 
 	/// The queue is being built, one part after another.
 	var/process_queue = FALSE as num
 	/// A finished part held because its exit was blocked.
-	var/obj/item/stored_part
+	var/atom/movable/stored_part
 	/// The design of the part being made now.
 	var/datum/design_techweb/being_built
 	/// How long the part being made takes in all (its timer is "exofab_part").
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	machine_basics(repair = NONE, frame = board_machine())
 	owns_one(nameof(print_sound), /datum/looping_sound/lathe_print, starts = PROC_REF(make_print_sound))
 	owns_one(nameof(rmat), /datum/remote_materials, starts = PROC_REF(make_remote_materials))
-	owns_one(nameof(stored_part), /obj/item, on_destroy = ON_DESTROY_SPILL)
+	owns_one(nameof(stored_part), /atom/movable, on_destroy = ON_DESTROY_SPILL)
 	panel()
 	extend("panel.open", wait(0))
 	part_replacement()
@@ -90,10 +90,10 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/mechfab)))
 
 /// Its link to the ore silo (owns_one(starts =)): only a machine the map places links to the silo.
-/obj/machinery/mecha_part_fabricator_tg/proc/make_remote_materials(current, mapload)
+/obj/machinery/mecha_part_fabricator_tg/proc/make_remote_materials(current /*: /datum|path|null */, mapload as num) as /datum/remote_materials
 	return new /datum/remote_materials(src, mapload, mat_container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/mecha_part_fabricator_tg, on_material_insert))))
 
-/obj/machinery/mecha_part_fabricator_tg/proc/configure_initial_fabricator()
+/obj/machinery/mecha_part_fabricator_tg/proc/configure_initial_fabricator() as null
 	default_apply_parts()
 	RefreshParts()
 	if(!stored_research())
@@ -103,22 +103,22 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	if(stored_research())
 		on_connected_techweb()
 
-/obj/machinery/mecha_part_fabricator_tg/proc/make_print_sound(current)
+/obj/machinery/mecha_part_fabricator_tg/proc/make_print_sound(current /*: /datum|path|null */) as /datum/looping_sound/lathe_print
 	return new /datum/looping_sound/lathe_print(list(src), FALSE)
 
-/obj/machinery/mecha_part_fabricator_tg/proc/connect_techweb(datum/techweb/new_techweb)
+/obj/machinery/mecha_part_fabricator_tg/proc/connect_techweb(datum/techweb/new_techweb) as null
 	if(stored_research())
 		unobserve(stored_research(), /datum/notice/techweb_add_design, src)
 	stored_research_static = new_techweb
 	if(!isnull(stored_research()))
 		on_connected_techweb()
 
-/obj/machinery/mecha_part_fabricator_tg/proc/on_connected_techweb()
+/obj/machinery/mecha_part_fabricator_tg/proc/on_connected_techweb() as null
 	observe(stored_research(), /datum/notice/techweb_add_design, src, then(PROC_REF(on_techweb_update)))
 	update_menu_tech()
 
 /// Designs come and go in bursts: one refresh two seconds after the first of them.
-/obj/machinery/mecha_part_fabricator_tg/proc/on_techweb_update(datum/act/notice/A)
+/obj/machinery/mecha_part_fabricator_tg/proc/on_techweb_update(datum/act/notice/A) as null
 	after(src, 2 SECONDS, PROC_REF(update_menu_tech), key = "mecha_fabricator_tech_menu")
 
 /obj/machinery/mecha_part_fabricator_tg/RefreshParts()
@@ -143,13 +143,13 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 		after(src, round((new_time / part_time) * left), PROC_REF(part_finished), key = "exofab_part")
 		part_time = new_time
 
-/obj/machinery/mecha_part_fabricator_tg/proc/status_text(datum/act/A)
+/obj/machinery/mecha_part_fabricator_tg/proc/status_text(datum/act/A) as text
 	return span_notice("The status display reads: Storing up to <b>[rmat.local_size]</b> material units.<br>Material consumption at <b>[component_coeff*100]%</b>.<br>Build time reduced by <b>[100-time_coeff*100]%</b>.")
 
 /**
  * Updates the `final_sets` and `buildable_parts` for the current mecha fabricator.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/update_menu_tech()
+/obj/machinery/mecha_part_fabricator_tg/proc/update_menu_tech() as null
 	var/previous_design_count = LAZYLEN(available_designs)
 
 	clear_available_designs()
@@ -171,12 +171,12 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 // ---- the queue ----
 
 /// The queue was started: the first part begins unless one is being made or held.
-/obj/machinery/mecha_part_fabricator_tg/proc/queue_started(datum/act/A)
+/obj/machinery/mecha_part_fabricator_tg/proc/queue_started(datum/act/A) as null
 	if(!being_built && !stored_part)
 		start_next()
 
 /// The next part of the queue begins; with nothing left (or nothing it can build) the queue stops.
-/obj/machinery/mecha_part_fabricator_tg/proc/start_next(verbose = TRUE)
+/obj/machinery/mecha_part_fabricator_tg/proc/start_next(verbose = TRUE as num) as num
 	var/turf/exit = get_step(src, drop_direction)
 	if(!exit || exit.density)
 		if(verbose)
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  *
  * Sets active power usage settings.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/on_start_printing()
+/obj/machinery/mecha_part_fabricator_tg/proc/on_start_printing() as null
 	set_use_power(USE_POWER_ACTIVE)
 	print_sound.start()
 
@@ -203,7 +203,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  *
  * Sets idle power usage settings. Additionally resets the description and turns off queue processing.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/on_finish_printing()
+/obj/machinery/mecha_part_fabricator_tg/proc/on_finish_printing() as null
 	set_use_power(USE_POWER_IDLE)
 	desc = initial(desc)
 	set_process_queue(FALSE)
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * Returns TRUE if the next part has started building.
  * * verbose - Whether the machine should use atom_say() procs. Set to FALSE to disable the machine saying reasons for failure to build.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/build_next_in_queue(verbose = TRUE)
+/obj/machinery/mecha_part_fabricator_tg/proc/build_next_in_queue(verbose = TRUE as num) as num
 	if(!length(queue))
 		return FALSE
 
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 
 /// What one part of `D` costs, by material: its effective table (a design with a material template keeps its cost in the template's slots, not in `materials`),
 /// so the part is charged what it is recorded as made of.
-/proc/mechfab_cost(datum/design_techweb/D)
+/proc/mechfab_cost(datum/design_techweb/D) as /list /*returns: list(/datum/material = num)*/
 	. = list()
 	var/list/effective = D.effective_materials(null) || D.materials
 	for(var/key in effective)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * * D - Design datum to attempt to print.
  * * verbose - Whether the machine should use atom_say() procs. Set to FALSE to disable the machine saying reasons for failure to build.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/build_part(datum/design_techweb/D, verbose = TRUE, producer_account = 0)
+/obj/machinery/mecha_part_fabricator_tg/proc/build_part(datum/design_techweb/D, verbose = TRUE as num, producer_account = 0 as num) as num
 	if(!D || length(D.reagents_list))
 		return FALSE
 
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	return TRUE
 
 /// The part is made: it drops out (or is held for a blocked exit), and the queue goes on while it runs and nothing is held.
-/obj/machinery/mecha_part_fabricator_tg/proc/part_finished()
+/obj/machinery/mecha_part_fabricator_tg/proc/part_finished() as null
 	if(!being_built)
 		return
 	dispense_built_part(being_built)
@@ -294,12 +294,12 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 		on_finish_printing()
 
 /// A held part tries its exit again: once it is clear the part drops out and the queue goes on.
-/obj/machinery/mecha_part_fabricator_tg/proc/release_stored_part(datum/act/A)
+/obj/machinery/mecha_part_fabricator_tg/proc/release_stored_part(datum/act/A) as null
 	var/turf/exit = get_step(src, drop_direction)
 	if(!stored_part || !exit || exit.density)
 		return
 	atom_say("Obstruction cleared. The fabrication of [stored_part] is now complete.")
-	var/obj/item/part = rel_take(src, nameof(stored_part))
+	var/atom/movable/part = rel_take(src, nameof(stored_part))
 	part.forceMove(exit)
 	if(process_queue && !being_built)
 		start_next(FALSE)
@@ -311,10 +311,16 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * Return TRUE if the part was successfully dispensed.
  * * dispensed_design - Design datum to attempt to dispense.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/dispense_built_part(datum/design_techweb/dispensed_design)
-	var/obj/item/built_part = create_new_part(dispensed_design)
-	split_materials_uniformly(mechfab_cost(dispensed_design), component_coeff, built_part)
-	built_part.set_economic_provenance(DEPARTMENT_RESEARCH, max(25, dispensed_design.construction_time), current_producer_account)
+/obj/machinery/mecha_part_fabricator_tg/proc/dispense_built_part(datum/design_techweb/dispensed_design) as num
+	var/atom/movable/built_part = create_new_part(dispensed_design)
+	// The prosthetics fabricator can assemble a complete synthetic body.
+	// It uses the same outlet and queue, but isn't an exportable object.
+	if(istype(built_part, /obj))
+		var/obj/product = built_part
+		if(istype(product, /obj/item))
+			var/obj/item/part = product
+			split_materials_uniformly(mechfab_cost(dispensed_design), component_coeff, part)
+		product.set_economic_provenance(DEPARTMENT_RESEARCH, max(25, dispensed_design.construction_time), current_producer_account)
 	current_producer_account = 0
 
 	set_being_built(null)
@@ -338,7 +344,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 /**
  * Creates parts as necessary (overridden by the prosfab)
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/create_new_part(datum/design_techweb/dispensed_design)
+/obj/machinery/mecha_part_fabricator_tg/proc/create_new_part(datum/design_techweb/dispensed_design) /*returns: /obj|/mob/living/carbon/human*/
 	return dispensed_design.create_item(src)
 
 /**
@@ -347,7 +353,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * Returns TRUE if successful and FALSE if the design was not added to the queue.
  * * D - Datum design to add to the queue.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/add_to_queue(datum/design_techweb/D, producer_account = 0)
+/obj/machinery/mecha_part_fabricator_tg/proc/add_to_queue(datum/design_techweb/D, producer_account = 0 as num) as num
 	if(!istype(queue))
 		set_queue(list())
 
@@ -364,7 +370,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * Returns TRUE if successful and FALSE if a design was not removed from the queue.
  * * index - Index in the build queue of the element to remove.
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/remove_from_queue(index)
+/obj/machinery/mecha_part_fabricator_tg/proc/remove_from_queue(index as num) as num
 	if(!isnum(index) || !ISINTEGER(index) || !istype(queue) || (index<1 || index>length(queue)))
 		return FALSE
 	var/end_index = index + 1
@@ -379,7 +385,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
  * * D - Design datum to calculate the modified build time of.
  * * roundto - Rounding value for round() proc
  */
-/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time, roundto = 1) as num //aran
+/obj/machinery/mecha_part_fabricator_tg/proc/get_construction_time_w_coeff(construction_time as num, roundto = 1 as num) as num //aran
 	return round(construction_time*time_coeff, roundto)
 
 // ---- the window ----
@@ -400,8 +406,8 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	var/size32x32 = "[spritesheet.name]32x32"
 
 	for(var/datum/design_techweb/design in available_designs)
-		var/cost = list()
-		var/list/materials = design.materials
+		var/list/cost = list()
+		var/list/materials /*: list(text = num) */ = design.materials
 		for(var/mat_id in materials)
 			cost[mat_id] = OPTIMAL_COST(materials[mat_id] * component_coeff)
 
@@ -455,7 +461,7 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 	return data
 
 /// The window's designs go on the queue (only ones it knows and makes); `now` starts it.
-/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_build(datum/act/op/A, designs, now)
+/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_build(datum/act/op/A, designs /*: list(text) */, now as num) as num
 	var/obj/item/card/id/producer_id = A.actor?.GetIdCard()
 	var/producer_account = producer_id?.associated_account_number || 0
 
@@ -480,21 +486,21 @@ CAPABILITIES(/obj/machinery/mecha_part_fabricator_tg)
 		set_process_queue(TRUE)
 	return OP_OK
 
-/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_del_queue_part(datum/act/op/A, index)
+/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_del_queue_part(datum/act/op/A, index as num) as num
 	remove_from_queue(index)
 	return OP_OK
 
-/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_clear_queue(datum/act/op/A)
+/obj/machinery/mecha_part_fabricator_tg/proc/ui_act_clear_queue(datum/act/op/A) as num
 	clear_queue()
 	queue_producer_accounts.Cut()
 	return OP_OK
 
 /// Local material container hook (/datum/notice/matcontainer_item_consumed).
-/obj/machinery/mecha_part_fabricator_tg/proc/on_material_insert(datum/act/notice/N)
+/obj/machinery/mecha_part_fabricator_tg/proc/on_material_insert(datum/act/notice/N) as null
 	var/datum/notice/matcontainer_item_consumed/event = N
 	AfterMaterialInsert(event.item, event.primary_mat, event.material_amount)
 
-/obj/machinery/mecha_part_fabricator_tg/proc/AfterMaterialInsert(item_inserted, id_inserted, amount_inserted)
+/obj/machinery/mecha_part_fabricator_tg/proc/AfterMaterialInsert(item_inserted /*: /obj/item */, id_inserted /*: /datum/material|text */, amount_inserted as num) as null
 	flick_overlay_view_atom(mutable_appearance(icon, "fab-load-metal"), 1 SECOND)
 
 // ---- the look ----

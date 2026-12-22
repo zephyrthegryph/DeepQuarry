@@ -9,11 +9,11 @@
 	reward = 2400
 	contract_type = /datum/contract/outcome/engine_performance
 
-/datum/contract_definition/outcome/supermatter_performance/configure_contract(datum/contract/outcome/engine_performance/contract, list/context)
+/datum/contract_definition/outcome/supermatter_performance/configure_contract(datum/contract/outcome/engine_performance/contract, list/context /*: list(text = json|path|/datum) */)
 	contract.primary_target = 800
 	contract.secondary_target = 90
 	contract.outcome_duration = 1 MINUTE
-	contract.stage_duration_override = contract_unit_test_mode() ? context?["duration"] : 0
+	contract.stage_duration_override = contract_unit_test_mode() ? num_or_null(context?["duration"]) : 0
 	contract.description = "Certify progressively stronger supermatter output while calibrated station telemetry verifies crystal integrity."
 	contract.station_reputation_reward = 10
 	contract.department_reputation_reward = 28

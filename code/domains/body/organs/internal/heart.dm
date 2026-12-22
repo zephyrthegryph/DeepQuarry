@@ -7,7 +7,7 @@
 
 	var/standard_pulse_level = PULSE_NORM as num	// We run on a normal clock. This is NOT CONNECTED to species heart-rate modifier.
 
-/obj/item/organ/internal/heart/handle_germ_effects(cycles)
+/obj/item/organ/internal/heart/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 

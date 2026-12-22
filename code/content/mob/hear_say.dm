@@ -1,5 +1,5 @@
 // At minimum every mob has a hear_say proc.
-/mob/proc/combine_message(list/message_pieces, verb, mob/speaker, always_stars = FALSE, radio = FALSE)
+/mob/proc/combine_message(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text, mob/speaker, always_stars = FALSE as num, radio = FALSE as num) as /list /*returns: record(formatted = text, raw = text)*/
 	var/iteration_count = 0
 	var/msg = "" // This is to make sure that the pieces have actually added something; each piece has its own speech marks
 	var/raw_msg = ""
@@ -59,18 +59,18 @@
 		.["formatted"] += "\""
 		.["raw"] = trim(raw_msg)
 
-/proc/saypiece_scramble(mob/source, datum/multilingual_say_piece/SP)
+/proc/saypiece_scramble(mob/source, datum/multilingual_say_piece/SP) as text
 	if(SP.speaking)
 		return SP.speaking.scramble(SP.message, source.languages) // fix for partial understanding
 	else
 		return stars(SP.message)
 
-/mob/proc/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/proc/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num) as num
 	if(!client && !teleop())
 		return FALSE
 
 	if(isobserver(src) && client)
-		if(speaker && !speaker.client && !(speaker in view(src)))
+		if(speaker && !speaker.client && !(speaker in exterior_seen(src)))
 			//Does the speaker have a client?  It's either random stuff that observers won't care about (Experiment 97B says, 'EHEHEHEHEHEHEHE')
 			//Or someone snoring.  So we make it where they won't hear it.
 			return FALSE
@@ -80,7 +80,7 @@
 	if(T && !isobserver(src)) //Ghosts can hear even in vacuum.
 		var/datum/gas_mixture/environment = T.return_air()
 		var/pressure = environment ? environment.return_pressure() : 0
-		if(pressure < SOUND_MINIMUM_PRESSURE && get_dist(speaker, src) > 1)
+		if(pressure < SOUND_MINIMUM_PRESSURE && exterior_dist(speaker, src) > 1)
 			return FALSE
 
 		if(pressure < ONE_ATMOSPHERE * 0.4) //sound distortion pressure, to help clue people in that the air is thin, even if it isn't a vacuum yet
@@ -111,7 +111,7 @@
 		if(speaker_name != speaker.real_name && speaker.real_name)
 			speaker_name = "[speaker.real_name] ([speaker_name])"
 		track = "([ghost_follow_link(speaker, src)]) "
-		if(client && (speaker in view(src)))
+		if(client && (speaker in exterior_seen(src)))
 			message = span_bold("[message]")
 
 	if(is_deaf() && stat != DEAD) // Dead people should be able to hear stuff like ghosts can
@@ -128,19 +128,19 @@
 		on_hear_say(message_to_send, speaker)
 		create_chat_message(speaker, combined["raw"], italics, list())
 
-		if(speech_sound && (get_dist(speaker, src) <= world.view && z == speaker.z))
+		if(speech_sound && exterior_deck_within(speaker, src, world.view)) // one level, or one exterior route deck across a page seam
 			var/turf/source = speaker ? get_turf(speaker) : get_turf(src)
 			playsound_local(source, speech_sound, sound_vol, 1)
 
 	return TRUE
 
 // Done here instead of on_hear_say() since that is NOT called if the mob is clientless (which includes most AI mobs).
-/mob/living/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	.=..()
 	if((ai_brain != null)) // Won't happen if no ai_brain exists or there's a player inside w/o autopilot active.
 		ai_brain.on_hear_say(speaker, multilingual_to_message(message_pieces))
 
-/mob/proc/on_hear_say(message, mob/speaker = null)
+/mob/proc/on_hear_say(message as text, mob/speaker = null) as null
 	if(client)
 		message = span_game(span_say(message))
 		if(speaker && !speaker.client)
@@ -153,7 +153,7 @@
 	else
 		to_chat(src, span_game(span_say(message)))
 
-/mob/living/silicon/on_hear_say(message, mob/speaker = null)
+/mob/living/silicon/on_hear_say(message as text, mob/speaker = null)
 	if(client)
 		message = span_game(span_say(message))
 		if(speaker && !speaker.client)
@@ -167,11 +167,11 @@
 		to_chat(src, span_game(span_say(message)))
 
 // Checks if the mob's own name is included inside message.  Handles both first and last names.
-/mob/proc/check_mentioned(message)
-	var/not_included = list("A", "The", "Of", "In", "For", "Through", "Throughout", "Therefore", "Here", "There", "Then", "Now", "I", "You", "They", "He", "She", "By")
-	var/list/valid_names = splittext(real_name, " ") // Should output list("John", "Doe") as an example.
+/mob/proc/check_mentioned(message as text) as num
+	var/list/not_included = list("A", "The", "Of", "In", "For", "Through", "Throughout", "Therefore", "Here", "There", "Then", "Now", "I", "You", "They", "He", "She", "By")
+	var/list/valid_names /*: list(text) */ = splittext(real_name, " ") // Should output list("John", "Doe") as an example.
 	valid_names -= not_included
-	var/list/nicknames = splittext(bio.nickname, " ")
+	var/list/nicknames /*: list(text) */ = splittext(bio.nickname, " ")
 	valid_names += nicknames
 	valid_names += TYPE_TABLE_GET(src, special_mentions)
 	for(var/name in valid_names)
@@ -185,7 +185,7 @@ TYPE_TABLE_DECLARE(/mob, special_mentions, list())
 // AI door!
 TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 
-/proc/encode_html_emphasis(message)
+/proc/encode_html_emphasis(message as text) as text
 	var/tagged_message = message
 	for(var/delimiter in GLOB.speech_toppings)
 		var/regex/R = new("\\[delimiter](.+?)\\[delimiter]","g")
@@ -194,7 +194,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 
 	return tagged_message
 
-/mob/proc/hear_radio(list/message_pieces, verb = "says", part_a, part_b, part_c, part_d, part_e, mob/speaker = null, hard_to_hear = 0, vname = "")
+/mob/proc/hear_radio(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, part_a as text, part_b as text, part_c as text, part_d as text, part_e as text, mob/speaker = null, hard_to_hear = 0 as num, vname = "" as text) as null
 	if(!client)
 		return
 
@@ -207,7 +207,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 	var/speaker_name = handle_speaker_name(speaker, vname, hard_to_hear)
 	var/track = handle_track(message, verb, speaker, speaker_name, hard_to_hear)
 
-	message = "[encode_html_emphasis(message)][part_d]"
+	message = encode_html_emphasis(message)
 
 	if((sdisabilities & DEAF) || has_status(STAT_DEAFENED))
 		if(prob(20))
@@ -215,7 +215,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 	else
 		on_hear_radio(part_a, part_b, speaker_name, track, part_c, message, part_d, part_e)
 
-/mob/proc/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
+/mob/proc/on_hear_radio(part_a as text, part_b as text, speaker_name as text, track as text, part_c as text, formatted as text, part_d as text, part_e as text) as null
 	var/time = ""
 	var/final_message = "[part_b][speaker_name][part_c][formatted][part_d]"
 	if(check_mentioned(formatted))
@@ -224,7 +224,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 		final_message = "[time][part_a][final_message][part_e]"
 	to_chat(src, final_message)
 
-/mob/observer/dead/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
+/mob/observer/dead/on_hear_radio(part_a as text, part_b as text, speaker_name as text, track as text, part_c as text, formatted as text, part_d as text, part_e as text)
 	var/time = ""
 	var/final_message = "[part_b][track][part_c][formatted][part_d]"
 	if(check_mentioned(formatted))
@@ -233,7 +233,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 		final_message = "[time][part_a][final_message][part_e]"
 	to_chat(src, final_message)
 
-/mob/living/silicon/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
+/mob/living/silicon/on_hear_radio(part_a as text, part_b as text, speaker_name as text, track as text, part_c as text, formatted as text, part_d as text, part_e as text)
 	var/time = ""
 	var/final_message = "[part_b][speaker_name][part_c][formatted][part_d]"
 	if(check_mentioned(formatted))
@@ -242,7 +242,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 		final_message = "[time][part_a][final_message][part_e]"
 	to_chat(src, final_message)
 
-/mob/living/silicon/ai/on_hear_radio(part_a, part_b, speaker_name, track, part_c, formatted, part_d, part_e)
+/mob/living/silicon/ai/on_hear_radio(part_a as text, part_b as text, speaker_name as text, track as text, part_c as text, formatted as text, part_d as text, part_e as text)
 	var/time = ""
 	var/final_message = "[part_b][track][part_c][formatted][part_d]"
 	if(check_mentioned(formatted))
@@ -251,7 +251,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 		final_message = "[time][part_a][final_message][part_e]"
 	to_chat(src, final_message)
 
-/mob/proc/hear_signlang(message, verb = "gestures", verb_understood = "gestures", datum/language/language, mob/speaker = null, speech_type = 1)
+/mob/proc/hear_signlang(message as text, verb = "gestures" as text, verb_understood = "gestures" as text, datum/language/language, mob/speaker = null, speech_type = 1 as num) as null
 	if(!client)
 		return
 
@@ -272,11 +272,11 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 
 	show_message(message, type = speech_type) // Type 1 is visual message
 
-/mob/proc/hear_sleep(message)
+/mob/proc/hear_sleep(message as text) as null
 	var/heard = ""
 	if(prob(15))
-		var/static/list/punctuation = list(",", "!", ".", ";", "?")
-		var/list/messages = splittext(message, " ")
+		var/static/list/punctuation /*: list(text) */ = list(",", "!", ".", ";", "?")
+		var/list/messages /*: list(text) */ = splittext(message, " ")
 		var/R = rand(1, messages.len)
 		var/heardword = messages[R]
 		if(copytext(heardword,1, 2) in punctuation)
@@ -290,7 +290,7 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 
 	to_chat(src, heard)
 
-/mob/proc/handle_speaker_name(mob/speaker, vname, hard_to_hear)
+/mob/proc/handle_speaker_name(mob/speaker, vname as text, hard_to_hear as num) as text
 	var/speaker_name = "unknown"
 	if(speaker)
 		speaker_name = speaker.name
@@ -309,10 +309,10 @@ TYPE_TABLE(/mob/living/silicon/ai, special_mentions, list("AI"))
 
 	return speaker_name
 
-/mob/proc/handle_track(message, verb = "says", mob/speaker = null, speaker_name, hard_to_hear)
+/mob/proc/handle_track(message as text, verb = "says" as text, mob/speaker = null, speaker_name as text, hard_to_hear as num) as text
 	return
 
-/mob/proc/hear_holopad_talk(list/message_pieces, verb = "says", mob/speaker = null)
+/mob/proc/hear_holopad_talk(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, mob/speaker = null) as null
 	var/list/combined = combine_message(message_pieces, verb, speaker)
 	var/message = combined["formatted"]
 

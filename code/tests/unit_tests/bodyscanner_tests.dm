@@ -44,7 +44,7 @@
 /datum/unit_test/bodyscanner_scanner_findings_filter
 
 /// Names of the body scanner diagnosis findings of `kind` (all when null).
-/datum/unit_test/proc/_body_scanner_finding_names(mob/living/carbon/human/H, kind = null)
+/datum/unit_test/proc/_body_scanner_finding_names(mob/living/carbon/human/H, kind = null as text) as /list
 	. = list()
 	var/datum/diagnosis/D = H.diagnose(/datum/diagnostic_profile/body_scanner)
 	for(var/datum/diagnosis_finding/F as anything in D.findings_of(kind))
@@ -80,7 +80,7 @@
 
 /datum/unit_test/bodyscanner_finding_trend
 
-/datum/unit_test/proc/_lacerated_artery_trend(mob/living/carbon/human/H)
+/datum/unit_test/proc/_lacerated_artery_trend(mob/living/carbon/human/H) as text
 	var/datum/diagnosis/D = H.diagnose(/datum/diagnostic_profile/body_scanner, null, TRUE) // each read is an explicit scan (D9: passive reads keep the baseline)
 	for(var/datum/diagnosis_finding/F as anything in D.findings)
 		if(F.source_type == /datum/affliction/lacerated_artery)

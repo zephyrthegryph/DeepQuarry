@@ -15,30 +15,30 @@
 
 	// Reference data.
 	var/mob/living/carbon/human/owner	// Current mob owning the organ.
-	var/list/transplant_data			// Transplant match data.
-	var/list/autopsy_data		// Trauma data for forensics.
-	var/list/trace_chemicals	// Traces of chemicals in the organ.
+	var/list/transplant_data /* Transplant match data. */ //: list(text = text|num)
+	var/list/autopsy_data /* Trauma data for forensics. */ //: list(text = /datum/autopsy_data)
+	var/list/trace_chemicals /* Traces of chemicals in the organ. */ //: list(text = num)
 	var/datum/organ_data/data	// Stores data for appearance and investigation
 
 	// Damage vars.
 	var/min_bruised_damage = 10 as num			// Damage before considered bruised
 	var/min_broken_damage = 60 as num // Damage before becoming broken Flat doubling of all min_broken_damage
 	var/can_reject = 1 as num					// Can this organ reject?
-	var/rejecting						// Is this organ already being rejected?
+	var/rejecting						/* Is this organ already being rejected? */ //: num|null
 	var/decays = TRUE as num					// Can this organ decay at all?
 	var/preserved = 0 as num					// If this is 1, prevents organ decay.
 
 	// Language vars. Putting them here in case we decide to do something crazy with sign-or-other-nonverbal languages.
-	var/list/will_assist_languages
+	var/list/will_assist_languages //: list(text)
 	var/list/datum/language/assists_languages
 
 	// Organ verb vars.
-	var/list/organ_verbs		// Verbs added by the organ when present in the body.
-	var/list/target_parent_classes	// Is the parent supposed to be organic, robotic, assisted?
+	var/list/organ_verbs /* Verbs added by the organ when present in the body. */ //: list(path)
+	var/list/target_parent_classes /* Is the parent supposed to be organic, robotic, assisted? */ //: list(num)
 	var/forgiving_class = TRUE as num	// Will the organ give its verbs when it isn't a perfect match? I.E., assisted in organic, synthetic in organic.
 
 	var/butcherable = TRUE as num
-	var/meat_type	// What does butchering, if possible, make?
+	var/meat_type	/* What does butchering, if possible, make? */ //: path|null
 
 
 /obj/item/organ
@@ -50,7 +50,7 @@
 	/// Current damage to the organ.
 	var/damage = 0 as num
 	/// Damage cap.
-	var/max_damage = null
+	var/max_damage = null as num|null
 	/// ORGAN_FLESH / ORGAN_ASSISTED / ORGAN_ROBOT / ...
 	var/robotic = 0 as num
 
@@ -58,7 +58,7 @@
 
 
 // afflictions on the organ are cured; organ mods removed.
-/obj/item/organ/on_destroy(force)
+/obj/item/organ/on_destroy(force as num)
 	handle_organ_mod_special(TRUE)
 	// Afflictions located on this organ die with it, attached or detached.
 	if(owner?.body)
@@ -67,18 +67,30 @@
 	..()
 
 /// Takes its owner's blood colour, once the body has placed it (the grey `colormatch` organs run it from `after_init`).
-/obj/item/organ/proc/match_blood_color(datum/act/timer/A)
+/obj/item/organ/proc/match_blood_color(datum/act/timer/A) as null
 	if(ishuman(owner)) // placed in its limb by now
 		var/mob/living/carbon/human/H = owner
 		set_color(H.species.blood_color)
 
-/obj/item/organ/proc/update_health()
+/obj/item/organ/proc/update_health() as null
 	return
 
 
 /// Setup after the Initialize() chain: takes its place in the body it was born in, takes its species and DNA data, and becomes prosthetic when its type says so.
-/obj/item/organ/proc/organ_setup()
-	if(isliving(loc))
+/obj/item/organ/var/tmp/assembly_root = 0 as num
+
+/obj/item/organ/proc/organ_setup() as null
+	if(assembly_root)
+		var/mob/living/carbon/human/H = handle_get(assembly_root)
+		var/datum/body/humanoid/B = H?.body
+		if(!istype(B) || !B.assembling_limbs || !(H.datum_flags & DF_CONSTRUCTING) || H.loc)
+			CRASH("PARTS: invalid assembly root for [type]")
+		var/atom/destination = parent_organ ? LAZYACCESS(H.organs_by_name, parent_organ) : H
+		var/slot_id = istype(src, /obj/item/organ/external) ? (parent_organ ? SLOT_ID_PART_CHILD : SLOT_ID_PART_ROOT) : SLOT_ID_PART_ORGANS
+		if(!ledger_birth(src, destination, slot_id) || owner != H)
+			CRASH("PARTS: refused fresh [type] in [destination?.type] slot [slot_id]")
+		datum_flags |= DF_TREE_BIRTH
+	else if(isliving(loc))
 		var/mob/living/born_in = loc
 		// Born inside a mob: take our place in its body (sets `owner`).
 		place_in_body(born_in)
@@ -107,7 +119,7 @@
 		if(FBP_ASSISTED)
 			mechassist()
 
-/obj/item/organ/proc/set_initial_meat()
+/obj/item/organ/proc/set_initial_meat() as null
 	if(owner)
 		if(!meat_type)
 			// D25: the part's own biology decides what it's made of, not the owner's.
@@ -123,11 +135,10 @@
 				else
 					set_meat_type(/obj/item/reagent_containers/food/snacks/meat)
 
-/obj/item/organ/proc/set_dna(datum/dna/new_dna)
+/obj/item/organ/proc/set_dna(datum/dna/new_dna) as null
 	if(new_dna)
 		data.setup_from_dna(new_dna)
-		forensic_data?.clear_blooddna()
-		add_blooddna_organ(data)
+		init_forensic_data().reset_organ_blood(data)
 
 // --- Construction predicates (P2-S2) ------------------------------------------
 // One vocabulary for "what is this part built from?" instead of raw
@@ -135,31 +146,31 @@
 
 /// Fully prosthetic: robot, lifelike or nanoform. No pulse, no blood, repaired
 /// with tools rather than medicine.
-/obj/item/organ/proc/is_robotic()
+/obj/item/organ/proc/is_robotic() as num
 	return ORGAN_ROBOT <= robotic // the predicate itself
 
 /// Has any mechanical component: assisted (pacemaker-style) or fully robotic.
-/obj/item/organ/proc/is_assisted()
+/obj/item/organ/proc/is_assisted() as num
 	return ORGAN_ASSISTED <= robotic // the predicate itself
 
 /// Made of nanites (protean).
-/obj/item/organ/proc/is_nanoform()
+/obj/item/organ/proc/is_nanoform() as num
 	return ORGAN_NANOFORM <= robotic // the predicate itself
 
 /// Plain flesh: no mechanical parts at all.
-/obj/item/organ/proc/is_organic()
+/obj/item/organ/proc/is_organic() as num
 	return ORGAN_ASSISTED > robotic // the predicate itself
 
 /// The part's biology (BIOLOGY_* flag) for afflictions and treatment tags.
 /// Assisted parts are still organic tissue.
-/obj/item/organ/proc/biology()
+/obj/item/organ/proc/biology() as num
 	if(is_nanoform())
 		return BIOLOGY_NANOFORM
 	if(is_robotic())
 		return BIOLOGY_SYNTHETIC
 	return BIOLOGY_ORGANIC
 
-/obj/item/organ/proc/die()
+/obj/item/organ/proc/die() as null
 	if(!is_robotic())
 		set_status(status | ORGAN_DEAD)
 	saturate_damage()
@@ -171,7 +182,7 @@
 
 /// Bring the organ's integrity to max_damage (death). Internal organs do it
 /// with a necrosis lesion (see organ_integrity.dm).
-/obj/item/organ/proc/saturate_damage()
+/obj/item/organ/proc/saturate_damage() as null
 	set_damage(max_damage)
 
 /obj/item/organ/germs()
@@ -180,15 +191,16 @@
 /obj/item/organ/set_germs(value as num)
 	germ_level = value
 
-/obj/item/organ/adjust_germ_level(amount)		// Unless you're setting germ level directly to 0, use this proc instead
+/obj/item/organ/adjust_germ_level(amount as num)		// Unless you're setting germ level directly to 0, use this proc instead
 	germ_level = CLAMP(germ_level + amount, 0, INFECTION_LEVEL_MAX)
 	if(ishuman(owner))
 		var/mob/living/carbon/human/H = owner
-		after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
+		if(!after_pending(H, "organs_refresh"))
+			after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
 
 /// The organ's work over `cycles` Life cycles of body time: the body's organ clock calls it for organs in a body
 /// (body_clock.dm), the loose-organ clock for the rest (attach.dm). Effects scale by `cycles`; nothing counts ticks.
-/obj/item/organ/proc/organ_tick(cycles)
+/obj/item/organ/proc/organ_tick(cycles as num) as null
 
 	//dead already, no need for more processing
 	if(status & ORGAN_DEAD)
@@ -219,8 +231,8 @@
 			reagents.remove_reagent(REAGENT_ID_BLOOD,0.1)
 			blood_splatter(src,B,1)
 		if(CONFIG_GET(flag/organs_decay) && decays)
-			var/obj/item/organ/internal/rotting = src
-			if(istype(rotting))
+			if(istype(src, /obj/item/organ/internal))
+				var/obj/item/organ/internal/rotting = src
 				rotting.apply_lesion_damage(rand(1,3), /datum/affliction/lesion/necrosis, TRUE)
 		adjust_germ_level(cycles) //If something knocked a limb off, usually it'll have 100ish germs. This means you have ~30 minutes to get it back on before it becomes necrotic.
 		if(germ_level >= INFECTION_LEVEL_THREE)
@@ -260,7 +272,7 @@
 		if(INFECTION_LEVEL_THREE to INFINITY)
 			. += span_bolddanger("Necrosis has set in.")
 
-/obj/item/organ/get_mechanics_info(list/additional_information)
+/obj/item/organ/get_mechanics_info(list/additional_information /*: list(text) */)
 	if(!additional_information)
 		additional_information = list()
 	if(butcherable && meat_type)
@@ -279,7 +291,7 @@
 	return .
 
 //A little wonky: internal organs stop calling this (they return early in process) when dead, but external ones cause further damage when dead
-/obj/item/organ/proc/handle_germ_effects(cycles)
+/obj/item/organ/proc/handle_germ_effects(cycles as num) as num
 	//** Handle the effects of infections
 	if(is_robotic()) //Just in case!
 		germ_level = 0
@@ -327,7 +339,7 @@
 		. = 3 //Organ qualifies for effect-specific processing
 		adjust_germ_level(7.5 * cycles) //Germ_level increases without overdose of antibiotics (the mean of rand(5, 10) a cycle)
 
-/obj/item/organ/proc/handle_rejection(cycles)
+/obj/item/organ/proc/handle_rejection(cycles as num) as null
 	// Process unsuitable transplants. TODO: consider some kind of
 	// immunosuppressant that changes transplant data to make it match.
 	if(data && can_reject)
@@ -348,39 +360,39 @@
 					adjust_germ_level(0.4 * cycles)
 					owner.reagents.add_reagent(REAGENT_ID_TOXIN, 0.15 * cycles)
 
-/obj/item/organ/proc/remove_rejuv()
+/obj/item/organ/proc/remove_rejuv() as null
 	spent(src)
 
-/obj/item/organ/proc/rejuvenate(ignore_prosthetic_prefs)
+/obj/item/organ/proc/rejuvenate(ignore_prosthetic_prefs as num) as null
 	set_damage(0)
 	set_status(0)
 	germ_level = 0
 	if(owner)
 		handle_organ_mod_special()
 	if(!ignore_prosthetic_prefs && owner && owner.client && owner.client.prefs && owner.client.prefs.read_preference(/datum/preference/name/real_name) == owner.real_name)
-		var/list/organ_data = owner.client.prefs.read_preference(/datum/preference/organ_data)
+		var/list/organ_data /*: list(text = text) */ = owner.client.prefs.read_preference(/datum/preference/organ_data)
 		var/status = organ_data?[organ_tag]
 		if(status == FBP_ASSISTED)
 			mechassist()
 		else if(status == FBP_MECHANICAL)
 			robotize()
 
-/obj/item/organ/proc/is_damaged()
+/obj/item/organ/proc/is_damaged() as num
 	return damage > 0
 
-/obj/item/organ/proc/is_bruised()
+/obj/item/organ/proc/is_bruised() as num
 	return damage >= min_bruised_damage
 
 /// Is this organ's bone fractured? Only limbs have bones to break
 /// (/obj/item/organ/external/is_fractured()).
-/obj/item/organ/proc/is_fractured()
+/obj/item/organ/proc/is_fractured() as num
 	return FALSE
 
-/obj/item/organ/proc/is_broken()
+/obj/item/organ/proc/is_broken() as num
 	return (damage >= min_broken_damage || (status & ORGAN_CUT_AWAY) || is_fractured())
 
 //Germs
-/obj/item/organ/proc/handle_antibiotics(cycles)
+/obj/item/organ/proc/handle_antibiotics(cycles as num) as null
 	if(istype(owner))
 		var/antibiotics = owner.antimicrobial
 
@@ -397,7 +409,7 @@
 			adjust_germ_level(-antibiotics * cycles)	// You waited this long to get treated, you don't really deserve this organ
 
 //Adds autopsy data for used_weapon.
-/obj/item/organ/proc/add_autopsy_data(used_weapon, damage as num)
+/obj/item/organ/proc/add_autopsy_data(used_weapon as text, damage as num) as null
 	var/datum/autopsy_data/W = LAZYACCESS(autopsy_data, used_weapon)
 	if(!W)
 		W = new()
@@ -412,26 +424,26 @@
 /// to them. A patient's organs are harmed through injure() (internal organs:
 /// lesions, code/modules/body/parts/organ_integrity.dm; limbs: wounds,
 /// organ_external.dm) and healed through mend().
-/obj/item/organ/take_damage(damage_amount, damage_type, damage_flag, sound_effect, attack_dir, armour_penetration)
+/obj/item/organ/take_damage(damage_amount as num, damage_type as num|text, damage_flag as num|text, sound_effect as num, attack_dir as num, armour_penetration as num)
 	return 0
 
 /// EMP harm to a prosthetic organ's own hardware. Body-internal.
-/obj/item/organ/proc/suffer_emp_damage(amount)
+/obj/item/organ/proc/suffer_emp_damage(amount as num) as null
 	return
 
-/obj/item/organ/internal/suffer_emp_damage(amount)
+/obj/item/organ/internal/suffer_emp_damage(amount as num)
 	apply_lesion_damage(amount, null, TRUE)
 
-/obj/item/organ/external/suffer_emp_damage(amount)
+/obj/item/organ/external/suffer_emp_damage(amount as num)
 	apply_wound_damage(amount, 0)
 
-/obj/item/organ/proc/bruise()
+/obj/item/organ/proc/bruise() as null
 	set_damage(max(damage, min_bruised_damage))
 
-/obj/item/organ/proc/break_organ() //can't name this break because it's a reserved word
+/obj/item/organ/proc/break_organ() as null //can't name this break because it's a reserved word
 	set_damage(max(damage, min_broken_damage))
 
-/obj/item/organ/proc/robotize() //Being used to make robutt hearts, etc
+/obj/item/organ/proc/robotize() as num //Being used to make robutt hearts, etc
 	set_robotic(ORGAN_ROBOT)
 	src.set_status(src.status & ~ORGAN_BLEEDING)
 	src.set_status(src.status & ~ORGAN_CUT_AWAY)
@@ -439,7 +451,7 @@
 
 /// After a biology change, cure the afflictions on this organ that can no
 /// longer exist on it (organic wounds on a prosthetic, and so on).
-/obj/item/organ/proc/shed_mismatched_afflictions()
+/obj/item/organ/proc/shed_mismatched_afflictions() as null
 	if(!owner?.body)
 		return
 	var/part_biology = owner.body.biology_of(src)
@@ -448,18 +460,18 @@
 			log_game("BODY: [key_name(owner)] [A.type] cured on [name]: biology changed.")
 			A.cure()
 
-/obj/item/organ/proc/mechassist() //Used to add things like pacemakers, etc
+/obj/item/organ/proc/mechassist() as null //Used to add things like pacemakers, etc
 	robotize()
 	set_robotic(ORGAN_ASSISTED)
 	min_bruised_damage = 15
 	set_min_broken_damage(60) // Flat doubling of all min_broken_damage
 	set_butcherable(FALSE)
 
-/obj/item/organ/proc/digitize() //Used to make the circuit-brain. On this level in the event more circuit-organs are added/tweaks are wanted.
+/obj/item/organ/proc/digitize() as null //Used to make the circuit-brain. On this level in the event more circuit-organs are added/tweaks are wanted.
 	robotize()
 
 /// A pulse reaches what the organ holds, and damages assisted/robotic organs by severity.
-/obj/item/organ/proc/organ_emp(datum/act/A)
+/obj/item/organ/proc/organ_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	for(var/obj/O as anything in contents_of(src))
@@ -482,7 +494,7 @@
 /// move out of its slot: the detach hook (code/modules/body/parts/attach.dm)
 /// does the bookkeeping, afflictions travel with it and a vital loss kills.
 /// Forced: removal is a command, not a request. Returns TRUE if it came out.
-/obj/item/organ/proc/removed(mob/living/user)
+/obj/item/organ/proc/removed(mob/living/user) /*returns: num|/obj/item/mmi*/
 	var/mob/living/M = body_mob()
 	if(!M)
 		return FALSE
@@ -499,7 +511,7 @@
 /// parent_organ names). A ledger move into the part slot: the attach hook does
 /// the bookkeeping and the afflictions it carries rejoin the body. Returns
 /// TRUE on success; a refused placement is logged and changes nothing.
-/obj/item/organ/proc/replaced(mob/living/carbon/human/target, obj/item/organ/external/affected)
+/obj/item/organ/proc/replaced(mob/living/carbon/human/target, obj/item/organ/external/affected) as num
 	if(!istype(target))
 		return FALSE
 	capture_transplant_data(target)
@@ -511,7 +523,7 @@
 
 /// Records who this organ was transplanted into, from the blood it carries
 /// if any, else from `target`.
-/obj/item/organ/proc/capture_transplant_data(mob/living/carbon/human/target)
+/obj/item/organ/proc/capture_transplant_data(mob/living/carbon/human/target) as null
 	var/datum/reagent/blood/transplant_blood = null
 	if(reagents)
 		transplant_blood = locate_in_list(reagents.reagent_list, /datum/reagent/blood)
@@ -529,7 +541,7 @@
 /// born inside: an internal organ goes into the limb its parent_organ names.
 /// A mob with no part tree keeps it loose in its interior, where the attach
 /// hook adopts it.
-/obj/item/organ/proc/place_in_body(mob/living/M)
+/obj/item/organ/proc/place_in_body(mob/living/M) as num
 	var/datum/ledger/L = ledger_probe(M) // syncs: a mob with no part tree adopts us here
 	if(!L?.def_by_id(SLOT_ID_PART_ROOT))
 		return !!L
@@ -543,7 +555,7 @@
 /// changes nothing. A move between two places in the same body (an organ
 /// shunted from the head to the torso) is a reparent: the detach half keeps
 /// the part's body-side state and doesn't count it as lost (attach.dm).
-/obj/item/organ/proc/place_into(atom/holder, slot_id)
+/obj/item/organ/proc/place_into(atom/holder, slot_id as text) as num
 	var/why = ledger_refusal(src, holder, slot_id)
 	if(why)
 		log_runtime("PARTS: [src] ([type]) refused by [holder] ([holder.type]) [slot_id]: [why]")
@@ -555,7 +567,7 @@
 	if(reparent)
 		GLOB.part_reparenting = null
 
-/obj/item/organ/proc/bitten(mob/user)
+/obj/item/organ/proc/bitten(mob/user) as null
 
 	if(is_robotic())
 		return
@@ -584,6 +596,7 @@ MSG_DEF(organ/butcher_begin, span_danger("You are preparing to butcher %T%!"), s
 // one) or revived with peridaxon.
 CAPABILITIES(/obj/item/organ)
 	configure(item_handling(cavity_implantable = FALSE))
+	param(nameof(assembly_root), keep = FALSE)
 	setup(PROC_REF(organ_setup))
 	ref_one(nameof(owner), /mob/living)
 	owns_one(nameof(data), /datum/organ_data, starts = /datum/organ_data)
@@ -599,30 +612,30 @@ CAPABILITIES(/obj/item/organ)
 	op("revive", item(/obj/item/reagent_containers), label("Revive"), then(PROC_REF(revive_op)))
 
 /// The organ can be bitten: flesh, and the eater aims at the mouth.
-/obj/item/organ/proc/bite_offered(datum/act/op/A)
+/obj/item/organ/proc/bite_offered(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (!is_robotic() && hud_of(user)?.zone_sel?.selecting == O_MOUTH) ? null : /datum/msg/req_failed
 
-/obj/item/organ/proc/bite_op(datum/act/op/A)
+/obj/item/organ/proc/bite_op(datum/act/op/A) as null
 	bitten(A.actor)
 
-/obj/item/organ/proc/butcher_offered(datum/act/op/A)
+/obj/item/organ/proc/butcher_offered(datum/act/op/A) /*returns: path*/
 	return (can_butcher(A.held, A.actor)) ? null : /datum/msg/req_failed
 
 /// Ten seconds, by the tool's speed.
-/obj/item/organ/proc/butcher_wait(datum/act/op/A)
+/obj/item/organ/proc/butcher_wait(datum/act/op/A) as num
 	var/obj/item/O = A.held
 	return 10 SECONDS * (tooling_of(O).speed || 1)
 
-/obj/item/organ/proc/butcher_failed(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/organ/proc/butcher_failed(datum/act/op/A) as null
+	var/mob/user = A.actor
 	to_chat(user, span_notice("You reconsider butchering \the [src]..."))
 	act_message(user, src, others = span_notice("%U% reconsiders butchering %T%!"))
 
-/obj/item/organ/proc/butcher_op_done(datum/act/op/A)
+/obj/item/organ/proc/butcher_op_done(datum/act/op/A) as null
 	butcher_done(A.actor)
 
-/obj/item/organ/proc/revive_op(datum/act/op/A)
+/obj/item/organ/proc/revive_op(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/container = A.held
 	if(!container.reagents?.has_reagent(REAGENT_ID_PERIDAXON, 5))
@@ -631,8 +644,8 @@ CAPABILITIES(/obj/item/organ)
 		to_chat(user, span_warning("\The [src] is dead beyond any revival."))
 		return
 	set_status(status & ~ORGAN_DEAD)
-	var/obj/item/organ/internal/internal_organ = src
-	if(istype(internal_organ))
+	if(istype(src, /obj/item/organ/internal))
+		var/obj/item/organ/internal/internal_organ = src
 		internal_organ.restore_lesions(1)
 	else
 		set_damage(damage - 1)
@@ -640,7 +653,7 @@ CAPABILITIES(/obj/item/organ)
 	container.reagents.remove_reagent(REAGENT_ID_PERIDAXON, 5)
 	to_chat(user, "You use the [container] to revive \the [src]")
 
-/obj/item/organ/proc/can_butcher(obj/item/O, mob/living/user)
+/obj/item/organ/proc/can_butcher(obj/item/O, mob/living/user) as num
 	if(butcherable && meat_type)
 
 		if(istype(O, /obj/machinery/gibber))	// The great equalizer.
@@ -657,10 +670,10 @@ CAPABILITIES(/obj/item/organ)
 	return FALSE
 
 /// Butchers the organ into meat at once (a person butchers through the "butcher" op, which waits); the meat goes to `newtarget`.
-/obj/item/organ/proc/butcher(obj/item/O, mob/living/user, atom/newtarget)
+/obj/item/organ/proc/butcher(obj/item/O, mob/living/user, atom/newtarget) as null
 	return butcher_done(user, newtarget)
 
-/obj/item/organ/proc/butcher_done(mob/living/user, atom/newtarget)
+/obj/item/organ/proc/butcher_done(mob/living/user, atom/newtarget) as null
 	if(user)
 		if(is_robotic())
 			act_message(user, src, others = span_warning("%U% disassembles %T%."))
@@ -682,8 +695,8 @@ CAPABILITIES(/obj/item/organ)
 
 	spent(src, user)
 
-/obj/item/organ/proc/organ_can_feel_pain()
-	if(data.get_species_flags() & NO_PAIN)
+/obj/item/organ/proc/organ_can_feel_pain() as num
+	if(!data || (data.get_species_flags() & NO_PAIN))
 		return 0
 	if(status & ORGAN_DESTROYED)
 		return 0
@@ -693,7 +706,7 @@ CAPABILITIES(/obj/item/organ)
 		return 0
 	return 1
 
-/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE as num)	// Called when created, transplanted, and removed.
+/obj/item/organ/proc/handle_organ_mod_special(removed = FALSE as num) as null	// Called when created, transplanted, and removed.
 	if(!istype(owner))
 		return
 
@@ -710,12 +723,12 @@ CAPABILITIES(/obj/item/organ)
 /// TRUE when organ_tick() has nothing to do for this organ right now, so the body's organ clock
 /// may park: no germs, no rejection under way, not at its damage limit. Organs with
 /// their own handle_organ_proc_special() work say FALSE unless they know better.
-/obj/item/organ/proc/life_step_idle()
+/obj/item/organ/proc/life_step_idle() as num
 	if((status & ORGAN_DEAD) || preserved || istype(loc, /obj/item/mmi))
 		return TRUE
 	return !germ_level && !rejecting && damage < max_damage
 
-/obj/item/organ/proc/handle_organ_proc_special(cycles)	// Called when processed.
+/obj/item/organ/proc/handle_organ_proc_special(cycles as num) as null	// Called when processed.
 	return
 
 /// Kelvin of waste heat per robotic core part (torso, groin, head) per organ tick.
@@ -723,7 +736,7 @@ CAPABILITIES(/obj/item/organ)
 
 /// Waste heat from a robotic chassis. ONE writer (D25): only the machine power
 /// cell calls this; heatsinks dissipate it.
-/obj/item/organ/proc/apply_robobody_heat()
+/obj/item/organ/proc/apply_robobody_heat() as null
 	if(owner && owner.is_alive())
 		owner.adjust_bodytemperature(round(owner.robobody_count() * ROBOBODY_WASTE_HEAT_PER_PART, 0.1))
 
@@ -760,8 +773,8 @@ CAPABILITIES(/obj/item/organ)
 
 	return FALSE
 
-/obj/item/organ/proc/birth_size()
-	if(!isliving(loc))
+/obj/item/organ/proc/birth_size() as num
+	var/mob/living/born_in = assembly_root ? handle_get(assembly_root) : loc
+	if(!isliving(born_in))
 		return w_class
-	var/mob/living/born_in = loc
 	return max(w_class + mob_size_difference(born_in.mob_size, MOB_MEDIUM), 1)

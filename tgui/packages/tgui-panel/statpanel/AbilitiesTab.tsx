@@ -89,7 +89,9 @@ const AbilityButton = (props: ButtonProps) => {
       )}
       {!!entry.cost && <span className="abilities__cost">{entry.cost}</span>}
       {left > 0 && (
-        <span className="abilities__cool">{cooldownText(left)}</span>
+        <span className="abilities__cool" title="Cooldown remaining">
+          Cooldown {cooldownText(left)}
+        </span>
       )}
       {entry.channel !== null && (
         <span

@@ -14,10 +14,10 @@
 	industrial_use = REFINERYEXPORT_REASON_CLONEDRUG
 	species_strength = alist(IS_SLIME = 0.5)
 
-/datum/reagent/mortiferin/on_mob_life(mob/living/carbon/M, alien, datum/reagents/metabolism/location)
+/datum/reagent/mortiferin/on_mob_life(mob/living/carbon/M, alien as num, datum/reagents/metabolism/location)
 	. = ..(M, alien, location)
 
-/datum/reagent/mortiferin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/mortiferin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.body_temperature() < (T0C - 10) || (M.stat == DEAD))
 		var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 		// Kept: cold-gated status side effects.

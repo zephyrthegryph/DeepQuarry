@@ -34,7 +34,7 @@
 		if(cell)
 
 			var/turf/A = get_turf(src)
-			if(AM in view(A))
+			if(AM in exterior_seen(A))
 				push_data()
 				set_pin_data(IC_OUTPUT, 1, cell.charge)
 				set_pin_data(IC_OUTPUT, 2, cell.maxcharge)

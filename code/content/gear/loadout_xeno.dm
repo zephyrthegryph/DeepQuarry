@@ -25,8 +25,8 @@
 /datum/gear/ears/skrell/chains/New()
 	..()
 	var/list/chaintypes = list()
-	for(var/chain_style in typesof(/obj/item/clothing/ears/skrell/chain))
-		var/obj/item/clothing/ears/skrell/chain/chain = chain_style
+	for(var/chain_style /*: path /obj/item/clothing/ears/skrell/chain */ in typesof(/obj/item/clothing/ears/skrell/chain))
+		var/obj/item/clothing/ears/skrell/chain/chain /*: path /obj/item/clothing/ears/skrell/chain */ = chain_style
 		chaintypes[initial(chain.name)] = chain
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(chaintypes)))
 
@@ -39,8 +39,8 @@
 /datum/gear/ears/skrell/bands/New()
 	..()
 	var/list/bandtypes = list()
-	for(var/band_style in typesof(/obj/item/clothing/ears/skrell/band))
-		var/obj/item/clothing/ears/skrell/band/band = band_style
+	for(var/band_style /*: path /obj/item/clothing/ears/skrell/band */ in typesof(/obj/item/clothing/ears/skrell/band))
+		var/obj/item/clothing/ears/skrell/band/band /*: path /obj/item/clothing/ears/skrell/band */ = band_style
 		bandtypes[initial(band.name)] = band
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(bandtypes)))
 
@@ -53,8 +53,8 @@
 /datum/gear/ears/skrell/cloth/short/New()
 	..()
 	var/list/shorttypes = list()
-	for(var/short_style in typesof(/obj/item/clothing/ears/skrell/cloth_male))
-		var/obj/item/clothing/ears/skrell/cloth_male/short = short_style
+	for(var/short_style /*: path /obj/item/clothing/ears/skrell/cloth_male */ in typesof(/obj/item/clothing/ears/skrell/cloth_male))
+		var/obj/item/clothing/ears/skrell/cloth_male/short /*: path /obj/item/clothing/ears/skrell/cloth_male */ = short_style
 		shorttypes[initial(short.name)] = short
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(shorttypes)))
 
@@ -67,8 +67,8 @@
 /datum/gear/ears/skrell/cloth/long/New()
 	..()
 	var/list/longtypes = list()
-	for(var/long_style in typesof(/obj/item/clothing/ears/skrell/cloth_female))
-		var/obj/item/clothing/ears/skrell/cloth_female/long = long_style
+	for(var/long_style /*: path /obj/item/clothing/ears/skrell/cloth_female */ in typesof(/obj/item/clothing/ears/skrell/cloth_female))
+		var/obj/item/clothing/ears/skrell/cloth_female/long /*: path /obj/item/clothing/ears/skrell/cloth_female */ = long_style
 		longtypes[initial(long.name)] = long
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(longtypes)))
 
@@ -101,8 +101,8 @@
 /datum/gear/uniform/smock/New()
 	..()
 	var/list/smocks = list()
-	for(var/smock in typesof(/obj/item/clothing/under/teshari/smock))
-		var/obj/item/clothing/under/teshari/smock/smock_type = smock
+	for(var/smock /*: path /obj/item/clothing/under/teshari/smock */ in typesof(/obj/item/clothing/under/teshari/smock))
+		var/obj/item/clothing/under/teshari/smock/smock_type /*: path /obj/item/clothing/under/teshari/smock */ = smock
 		smocks[initial(smock_type.name)] = smock_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(smocks)))
 
@@ -115,9 +115,9 @@
 /datum/gear/uniform/undercoat/New()
 	..()
 	// variants are now in GLOB.teshari_undercoat_variants
-	var/list/undercoats = list()
+	var/list/undercoats /*: list(text = text) */ = list()
 	for(var/v in GLOB.teshari_undercoat_variants)
-		var/list/spec = GLOB.teshari_undercoat_variants[v]
+		var/list/spec /*: list(text = text) */ = GLOB.teshari_undercoat_variants[v]
 		undercoats[spec["name"]] = v
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(undercoats)))
 
@@ -129,9 +129,9 @@
 
 /datum/gear/suit/cloak/New()
 	..()
-	var/list/cloaks = list()
-	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/standard))
-		var/obj/item/clothing/suit/storage/teshari/cloak/standard/cloak_type = cloak
+	var/list/cloaks /*: list(text = path) */ = list()
+	for(var/cloak /*: path /obj/item/clothing/suit/storage/teshari/cloak/standard */ in typesof(/obj/item/clothing/suit/storage/teshari/cloak/standard))
+		var/obj/item/clothing/suit/storage/teshari/cloak/standard/cloak_type /*: path /obj/item/clothing/suit/storage/teshari/cloak/standard */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -159,7 +159,7 @@
 	..()
 	var/list/cohesionsuits = list()
 	for(var/cohesionsuit in (typesof(/obj/item/clothing/under/cohesion)))
-		var/obj/item/clothing/under/cohesion/cohesion_type = cohesionsuit
+		var/obj/item/clothing/under/cohesion/cohesion_type /*: path /obj/item/clothing/under/cohesion */ = cohesionsuit
 		cohesionsuits[initial(cohesion_type.name)] = cohesion_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cohesionsuits)))
 
@@ -298,9 +298,9 @@
 
 /datum/gear/suit/dept/cloak/hos/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/hos,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/hos))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -311,9 +311,9 @@
 
 /datum/gear/suit/dept/cloak/ce/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/ce,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/ce))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -324,9 +324,9 @@
 
 /datum/gear/suit/dept/cloak/cmo/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/cmo,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cmo))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -337,9 +337,9 @@
 
 /datum/gear/suit/dept/cloak/qm/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/qm,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/qm))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -350,9 +350,9 @@
 
 /datum/gear/suit/dept/cloak/cargo/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/cargo,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cargo))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -363,9 +363,9 @@
 
 /datum/gear/suit/dept/cloak/mining/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/mining,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/mining))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -376,9 +376,9 @@
 
 /datum/gear/suit/dept/cloak/security/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/sec,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/sec))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -389,9 +389,9 @@
 
 /datum/gear/suit/dept/cloak/service/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/service,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/service))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -402,9 +402,9 @@
 
 /datum/gear/suit/dept/cloak/engineer/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/engineer,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/engineer))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -415,9 +415,9 @@
 
 /datum/gear/suit/dept/cloak/atmos/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/atmos,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/atmos))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -428,9 +428,9 @@
 
 /datum/gear/suit/dept/cloak/research/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/sci,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/sci))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -441,9 +441,9 @@
 
 /datum/gear/suit/dept/cloak/robo/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/robo,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/robo))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -454,9 +454,9 @@
 
 /datum/gear/suit/dept/cloak/medical/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/medical,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/medical))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -467,9 +467,9 @@
 
 /datum/gear/suit/dept/cloak/chemistry/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/chemistry,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/chemistry))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -480,9 +480,9 @@
 
 /datum/gear/suit/dept/cloak/virology/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/viro,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/viro))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -498,9 +498,9 @@
 
 /datum/gear/suit/dept/cloak/paramedic/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/para,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/para))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -511,9 +511,9 @@
 
 /datum/gear/suit/dept/cloak/iaa/New()
 	..()
-	var/list/cloaks = list()
+	var/list/cloaks /*: list(text = path) */ = list()
 	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/cloak/jobs/iaa,/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/iaa))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type = cloak
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/jobs/cloak_type /*: path /obj/item/clothing/suit/storage/teshari */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -536,9 +536,9 @@
 
 /datum/gear/suit/beltcloak/New()
 	..()
-	var/list/cloaks = list()
-	for(var/cloak in typesof(/obj/item/clothing/suit/storage/teshari/beltcloak/standard))
-		var/obj/item/clothing/suit/storage/teshari/beltcloak/standard/cloak_type = cloak
+	var/list/cloaks /*: list(text = path) */ = list()
+	for(var/cloak /*: path /obj/item/clothing/suit/storage/teshari/beltcloak/standard */ in typesof(/obj/item/clothing/suit/storage/teshari/beltcloak/standard))
+		var/obj/item/clothing/suit/storage/teshari/beltcloak/standard/cloak_type /*: path /obj/item/clothing/suit/storage/teshari/cloak/standard */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -585,9 +585,9 @@
 
 /datum/gear/suit/cloak_hood/New()
 	..()
-	var/list/cloaks = list()
-	for(var/cloak in typesof(/obj/item/clothing/suit/storage/hooded/teshari/standard))
-		var/obj/item/clothing/suit/storage/teshari/cloak/cloak_type = cloak
+	var/list/cloaks /*: list(text = path) */ = list()
+	for(var/cloak /*: path /obj/item/clothing/suit/storage/hooded/teshari/standard */ in typesof(/obj/item/clothing/suit/storage/hooded/teshari/standard))
+		var/obj/item/clothing/suit/storage/teshari/cloak/cloak_type /*: path /obj/item/clothing/suit/storage/teshari/cloak */ = cloak
 		cloaks[initial(cloak_type.name)] = cloak_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cloaks)))
 
@@ -600,8 +600,8 @@
 /datum/gear/uniform/worksuit/New()
 	..()
 	var/list/worksuits = list()
-	for(var/worksuit in typesof(/obj/item/clothing/under/teshari/undercoat/standard/worksuit))
-		var/obj/item/clothing/under/teshari/undercoat/standard/worksuit/worksuit_type = worksuit
+	for(var/worksuit /*: path /obj/item/clothing/under/teshari/undercoat/standard/worksuit */ in typesof(/obj/item/clothing/under/teshari/undercoat/standard/worksuit))
+		var/obj/item/clothing/under/teshari/undercoat/standard/worksuit/worksuit_type /*: path /obj/item/clothing/under/teshari/undercoat/standard/worksuit */ = worksuit
 		worksuits[initial(worksuit_type.name)] = worksuit_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(worksuits)))
 
@@ -786,7 +786,7 @@
 /datum/gear/uniform/altevian_outfit/New()
 	..()
 	var/list/pants = list()
-	for(var/obj/item/clothing/under/altevian/uniform_type as anything in typesof(/obj/item/clothing/under/altevian))
+	for(var/obj/item/clothing/under/altevian/uniform_type /*: path /obj/item/clothing/under/altevian */ as anything in typesof(/obj/item/clothing/under/altevian))
 		pants[initial(uniform_type.name)] = uniform_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(pants)))
 
@@ -799,7 +799,7 @@
 
 /datum/gear/accessory/altevian_aquila/New()
 	..()
-	var/list/badges = list(
+	var/list/badges /*: list(text = path|text) */ = list(
 						"gold emblem" = /obj/item/clothing/accessory/altevian_badge/aquila,
 						"silver emblem" = "silver",
 						"bronze emblem" = "bronze",
@@ -820,8 +820,8 @@
 /datum/gear/suit/altevian_officer_suit/New()
 	..()
 	var/list/suits = list()
-	for(var/ratsuit in typesof(/obj/item/clothing/suit/captunic/capjacket/altevian_admiral))
-		var/obj/item/clothing/suit/captunic/capjacket/altevian_admiral/specific_ratsuit = ratsuit
+	for(var/ratsuit /*: path /obj/item/clothing/suit/captunic/capjacket/altevian_admiral */ in typesof(/obj/item/clothing/suit/captunic/capjacket/altevian_admiral))
+		var/obj/item/clothing/suit/captunic/capjacket/altevian_admiral/specific_ratsuit /*: path /obj/item/clothing/suit/captunic/capjacket/altevian_admiral */ = ratsuit
 		suits[initial(specific_ratsuit.name)] = specific_ratsuit
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(suits)))
 

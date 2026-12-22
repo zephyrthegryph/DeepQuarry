@@ -13,7 +13,7 @@
 
 /datum/scheduler_record
 	/// The entity the record belongs to, as its handle (handle_of()): the entity holds the record, the record only names the entity. Read with owner().
-	var/owner_h
+	var/owner_h //: num|text|null
 	var/datum/time_scheduler/sched
 	/// Cadence phase shared by all of this entity's rings.
 	var/phase = 0 as num
@@ -23,10 +23,10 @@
 	var/torn_down = FALSE as num
 	/// Attached behaviours, sorted by id (= run order), with parallel lists. All four are null until the first behaviour attaches (entity_attach()),
 	/// so a record that only holds timers allocates none of them; `length()`, `for ... in` and `?.Find()` read a null as empty.
-	var/list/att
-	var/list/att_pend
-	var/list/att_ring
-	var/list/att_state
+	var/list/att //: list(/datum/scheduled_behaviour)
+	var/list/att_pend //: list(num)
+	var/list/att_ring //: list(/datum/cadence_ring)
+	var/list/att_state //: list(num)
 	/// Bumped whenever att changes shape (attach, detach), so loops over att re-find their
 	/// position only when a hook actually reshaped it.
 	var/att_ver = 0 as num
@@ -39,28 +39,28 @@
 	/// derived inputs, services and tasks. Recomputed with the listen mask.
 	var/slow_mask = 0 as num
 	/// Stride 3: behaviour id, generation, local target (clocked) or null.
-	var/list/deadlines
+	var/list/deadlines //: list(null|num)
 	/// Stride 3: watching entity (its handle), mask, behaviour id.
-	var/list/watches_in
+	var/list/watches_in //: list(num)
 	/// The handles of the entities this one watches (their watches_in lists name it).
-	var/list/watching
+	var/list/watching //: list(null|num|text)
 	/// Cross-entity derived inputs (fields.dm, "rel.field"): stride 2, holder entity (its handle), mask. A raise of
 	/// `mask` here raises CHANGE_RELATED on the holder (its derived field's channel includes it).
-	var/list/relay_in
+	var/list/relay_in //: list(num)
 	/// The handles of the entities this one relays from (their relay_in lists name it), for relink and teardown.
-	var/list/relay_out
+	var/list/relay_out //: list(null|num|text)
 	/// Verb store: VERB_NAMED key -> the renamed verb instance on this entity (grant_verbs.dm).
-	var/list/named_verbs
+	var/list/named_verbs //: list(text = /procpath)
 	/// Stride 4: derived idx, value, dirty, computed at.
-	var/list/dv
+	var/list/dv //: list(null|num)
 	/// Stride 4: clock idx, rate, local time (ds), settled at (ds).
-	var/list/clocks
+	var/list/clocks //: list(null|num)
 	/// Step accumulators (seconds), indexed by the behaviour's step_idx. Grown on first use.
-	var/list/steps
+	var/list/steps //: list(/datum/seq_step)
 	/// Pipeline state (/datum/work_frame): the record owns one per pipeline it runs, found by pipeline (pipeline_frame_of()). Null until the first.
-	var/list/pipes
+	var/list/pipes //: list(/datum/work_frame)
 	/// Stride 2: behaviour id, time of its last on_wake (min_interval behaviours only).
-	var/list/throttle
+	var/list/throttle //: list(null|num)
 	var/bulk_bits = 0 as num
 	var/service_pend = 0 as num
 	var/native_bits = 0 as num
@@ -81,32 +81,42 @@ CAPABILITIES(/datum/scheduler_record)
 /datum/scheduler_record/proc/owner() as /datum
 	return sched_resolve(owner_h)
 
-/// The datum slot-and-generation handle `h` names, also while it is being deleted (handle_get() reads such a datum as null, but the engine's own
-/// lists must reach a dying entity to clear what names it), or null once its slot is released. Not for anything outside the engine's teardown paths.
-/proc/sched_resolve(h) as /datum
+/// The datum handle `h` names, also while it is being deleted (handle_get() reads such a datum as null, but the engine's own lists must reach a
+/// dying entity to clear what names it), or null once its slot is released. A slot handle (a number) is read here; a turf's handle (text: its
+/// position, then its level's and backing slot's generation) has no slot and is read by resolve_handle_keyed(), null once that generation moved
+/// on, so a record of a released level or slot never reaches the turf's next occupant. Not for anything outside the engine's paths.
+/proc/sched_resolve(h as num|text) as /datum
 	READS_FROM() // identity bookkeeping, not reactive state
-	if(!isnum(h) || !h)
-		return null
-	var/id = h & (SLOT_SPAN - 1)
-	if(!id || id > length(handle_gens) || handle_gens[id] != (h >> 19))
-		return null
-	return slot_datum(id)
+	if(isnum(h))
+		if(!h)
+			return null
+		var/id = h & (SLOT_SPAN - 1)
+		if(!id || id > length(handle_gens) || handle_gens[id] != (h >> 19))
+			return null
+		return slot_datum(id)
+	if(istext(h))
+		return resolve_handle_keyed(h) // a turf's (or a client's): no slot, never deleted, so the generation is the whole check
+	return null
 
 /// E's handle for the engine's lists: the one it has (also while it is being deleted), else a new one. Null only for a deleted E that never had a slot.
-/proc/sched_handle(datum/E)
+/proc/sched_handle(datum/E) as num|text
 	return entity_handle_of(E) || handle_of(E)
 
 /// The handle the queues and cross-entity lists name this record by.
-/datum/scheduler_record/proc/handle()
+/datum/scheduler_record/proc/handle() as num|text
 	return handle_of(src)
 
 /// The entity's record, created on first use in the current scheduler.
-/proc/scheduler_record_of(datum/E)
+/proc/scheduler_record_of(datum/E) as /datum/scheduler_record
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(rec)
-		if(rec.sched != GLOB.home_scheduler && GLOB.home_scheduler && !rec.torn_down)
-			scheduler_rehome(rec, GLOB.home_scheduler)
-		return rec
+		// A turf is never deleted: its record outlives a release of its level or backing slot, and its text handle (generation included) then
+		// names nobody. The record belongs to the previous occupant: it goes, and the turf's next occupant gets a record of its own.
+		if(!istext(rec.owner_h) || rec.owner_h == handle_keyed_of(E))
+			if(rec.sched != GLOB.home_scheduler && GLOB.home_scheduler && !rec.torn_down)
+				scheduler_rehome(rec, GLOB.home_scheduler)
+			return rec
+		scheduler_record_stale_drop(E, rec)
 	if(QDELETED(E))
 		return null
 	rec = new /datum/scheduler_record(E, time_scheduler())
@@ -118,14 +128,28 @@ CAPABILITIES(/datum/scheduler_record)
 		scheduler_field_derived_relink(E, rec)
 	return rec
 
+/// Turf records dropped because their level or backing slot was released under them (scheduler_record_stale_drop()), since boot.
+GLOBAL_VAR_INIT(sched_stale_turf_records, 0) //: num
+
+/// `rec` is turf E's record from before a release of E's level or backing slot (its owner handle carries the old generation, so it names
+/// nobody and its timers never fire): it is torn down by the ordinary teardown (timers, keys, behaviours, watches dropped; its hooks see no owner,
+/// so nothing of the previous occupant runs on the turf's new one) and E is left with no record. Counted; the first per type is logged.
+/proc/scheduler_record_stale_drop(datum/E, datum/scheduler_record/rec) as null
+	var/static/alist/told = alist()
+	GLOB.sched_stale_turf_records++
+	if(!told[E.type])
+		told[E.type] = TRUE
+		log_world("scheduler: dropped a stale record on [E.type] at [E] (owner handle [rec.owner_h], now [handle_keyed_of(E)]; [length(rec.timers) / SCHED_TIMER_STRIDE] timer(s) of the previous occupant never run); [GLOB.sched_stale_turf_records] stale turf record(s) since boot")
+	entity_teardown_rest(E)
+
 /// Moves a record to `sched`, the scheduler that is current now. An entity first touched under one clock (the live one, a test's) and used under
 /// another (a test driver's injected clock began or ended since) would otherwise keep its timers and ring slots on a wheel nothing steps: a door
 /// whose auto-close or animation timer sits on the live wheel never fires under test_time(). Local clocks keep their values (settled to now, then
 /// re-based on the new scheduler's time), its ring slots move, and its pending timers are re-armed there. Every other deadline (throttle
 /// releases, pipeline stage rewakes) moves with its remaining time, read from the old wheel entry; nothing is dropped.
-/proc/scheduler_rehome(datum/scheduler_record/rec, datum/time_scheduler/sched)
+/proc/scheduler_rehome(datum/scheduler_record/rec, datum/time_scheduler/sched) as null
 	var/datum/time_scheduler/old = rec.sched
-	var/list/D = rec.deadlines
+	var/list/D /*: list(null|num) */ = rec.deadlines
 	var/moved = length(D) / 3
 	// Remaining deciseconds of each unclocked deadline, by its position in D (a number key would index the list, not key it).
 	var/list/remaining = new /list(length(D) / 3)
@@ -147,10 +171,10 @@ CAPABILITIES(/datum/scheduler_record)
 		if(!found)
 			remaining[(i + 2) / 3] = 0
 			log_world("scheduler: rehome of [rec.owner()] ([rec.owner()?.type]) found no wheel entry for deadline key [D[i]]; it fires at once")
-	var/list/K = rec.tclock
+	var/list/K /*: list(null|num) */ = rec.tclock
 	if(K)
 		K[1] = timer_local(rec)
-	var/list/C = rec.clocks
+	var/list/C /*: list(null|num) */ = rec.clocks
 	for(var/i in 1 to length(C) step 4)
 		C[i + 2] = clock_local(rec, C[i])
 	for(var/i in 1 to length(rec.att))
@@ -169,7 +193,7 @@ CAPABILITIES(/datum/scheduler_record)
 	// Times stamped on the old scheduler's clock keep their age: a throttle's last wake and a pipeline stage's last run
 	// (read as `now - last` by the min_interval gates). Left as they were they sit far in the new clock's future (the
 	// live clock is world.time, a test's starts at 0) and hold the behaviour back for as long as the gap.
-	var/list/throttled = rec.throttle
+	var/list/throttled /*: list(num) */ = rec.throttle
 	for(var/i in 1 to length(throttled) step 2)
 		throttled[i + 1] = t - (old_t - throttled[i + 1])
 	for(var/datum/work_frame/frame in rec.pipes)
@@ -201,7 +225,7 @@ CAPABILITIES(/datum/scheduler_record)
 /// Joins `E` to the engine: attaches every behaviour its decls name and
 /// applies its self effects and grants. Atoms call this from Initialize()
 /// when their type has a decl; plain datums call it themselves.
-/proc/entity_start(datum/E)
+/proc/entity_start(datum/E) as /datum/scheduler_record
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	if(!rec || rec.started)
 		return rec
@@ -212,7 +236,7 @@ CAPABILITIES(/datum/scheduler_record)
 	return rec
 
 /// Attaches behaviour `B` (type or def) to `E`. Idempotent.
-/proc/entity_attach(datum/E, B)
+/proc/entity_attach(datum/E, B /*: /datum/scheduled_behaviour */) as num
 	var/datum/scheduled_behaviour/def = definition_registry().behaviour(B)
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	if(!rec)
@@ -243,7 +267,7 @@ CAPABILITIES(/datum/scheduler_record)
 	return TRUE
 
 /// Parks `B` on `E`: off its cadence ring until entity_unpark(). Wakes and deadlines still arrive.
-/proc/entity_park(datum/E, B)
+/proc/entity_park(datum/E, B /*: /datum/work_pipeline */) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	var/i = rec?.att?.Find(definition_registry().behaviour(B))
 	if(!i)
@@ -251,7 +275,7 @@ CAPABILITIES(/datum/scheduler_record)
 	rec.att_state[i] |= ATT_PARKED
 	entity_sync(rec, i, FALSE)
 
-/proc/entity_unpark(datum/E, B)
+/proc/entity_unpark(datum/E, B /*: /datum/work_pipeline */) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	var/i = rec?.att?.Find(definition_registry().behaviour(B))
 	if(!i)
@@ -261,7 +285,7 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Roster membership for attachment `i`: started (on_start/on_stop) and which
 /// cadence ring it sits on. `recheck` re-evaluates `requires`.
-/proc/entity_sync(datum/scheduler_record/rec, i, recheck)
+/proc/entity_sync(datum/scheduler_record/rec, i as num, recheck as num) as null
 	var/datum/scheduled_behaviour/B = rec.att[i]
 	var/state = rec.att_state[i]
 	if(recheck)
@@ -299,7 +323,7 @@ CAPABILITIES(/datum/scheduler_record)
 	rec.att_ring[i] = desired
 
 /// Leaves the roster: off its ring, holds released, on_stop called.
-/proc/entity_stop_behaviour(datum/scheduler_record/rec, i)
+/proc/entity_stop_behaviour(datum/scheduler_record/rec, i as num) as null
 	var/datum/scheduled_behaviour/B = rec.att[i]
 	var/datum/cadence_ring/current = rec.att_ring[i]
 	if(current)
@@ -313,20 +337,20 @@ CAPABILITIES(/datum/scheduler_record)
 	rec.att_state[i] &= ~ATT_STARTED
 	rec.sched.call_hook(rec, B, SCHED_HOOK_STOP)
 
-/proc/entity_requires_pass(datum/E, datum/scheduled_behaviour/B)
+/proc/entity_requires_pass(datum/E, datum/scheduled_behaviour/B) as num
 	for(var/datum/requirement_definition/C as anything in B.compiled_requires)
 		if(!isnull(C.why_not(E, null)))
 			return FALSE
 	return TRUE
 
-/proc/entity_suspended(datum/scheduler_record/rec)
+/proc/entity_suspended(datum/scheduler_record/rec) as num
 	var/datum/owner = rec.owner()
 	if(!owner?.rx?.stats)
 		return FALSE
 	return stat_value(owner, STAT_SUSPENDED)
 
 /// Re-syncs every attachment (relevance, suspension or clock rate changed).
-/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE as num)
+/proc/entity_sync_all(datum/scheduler_record/rec, recheck = FALSE as num) as null
 	var/i = 1
 	while(i <= length(rec.att))
 		var/datum/scheduled_behaviour/B = rec.att[i]
@@ -342,7 +366,7 @@ CAPABILITIES(/datum/scheduler_record)
 // ---------------------------------------------------------------- listen mask
 
 /// Recomputed only when attachments, watches or derived storage change.
-/proc/entity_recompute_listen(datum/scheduler_record/rec)
+/proc/entity_recompute_listen(datum/scheduler_record/rec) as null
 	var/slow = rec.table?.service_mask
 	var/mask = slow
 	for(var/datum/scheduled_behaviour/B as anything in rec.att)
@@ -354,7 +378,7 @@ CAPABILITIES(/datum/scheduler_record)
 		slow |= rec.relay_in[i + 1]
 	slow |= rec.table?.relay_mask
 	if(rec.dv)
-		var/list/defs = definition_registry().derived
+		var/list/defs /*: list(/datum/derived_definition) */ = definition_registry().derived
 		for(var/i in 1 to length(rec.dv) step 4)
 			var/datum/derived_definition/D = defs[rec.dv[i]]
 			slow |= D.inputs
@@ -362,7 +386,7 @@ CAPABILITIES(/datum/scheduler_record)
 	rec.owner().change_listen = mask | slow
 
 /// The mask other entities and behaviours observe (decides eager derived values).
-/proc/entity_observed_mask(datum/scheduler_record/rec)
+/proc/entity_observed_mask(datum/scheduler_record/rec) as num
 	. = 0
 	for(var/datum/scheduled_behaviour/B as anything in rec.att)
 		. |= B.wake_on
@@ -375,13 +399,13 @@ CAPABILITIES(/datum/scheduler_record)
 /// it says "these channels may have changed"; observers re-read current state. Any raise on an atom
 /// whose type derives something (a look, hidden verbs, capabilities, periodic work) queues its refresh
 /// (dx_conventions.md section 1); `force_refresh` queues it for any entity.
-/proc/entity_raise_change(datum/E, bits, force_refresh = FALSE as num)
+/proc/entity_raise_change(datum/E, bits as num, force_refresh = FALSE as num) as null
 	if(E.change_listen & bits)
 		entity_dispatch_change(E, bits)
 	if(force_refresh || (isatom(E) && REFRESH_IDLE(E) && (GLOB.type_derives_cache[E.type])))
 		refresh_mark(E, DEP_ALL, bits)
 
-/proc/entity_dispatch_change(datum/E, bits as num)
+/proc/entity_dispatch_change(datum/E, bits as num) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -393,7 +417,8 @@ CAPABILITIES(/datum/scheduler_record)
 #endif
 	if(sched.bulk_depth)
 		if(!rec.bulk_bits)
-			sched.bulk_list += rec.handle()
+			var/member_handle = rec.handle()
+			LAZYADD(sched.bulk_list, member_handle)
 		rec.bulk_bits |= bits
 		return
 	// Repeats of a change whose wake is already queued (a body raising health changes several
@@ -437,11 +462,12 @@ CAPABILITIES(/datum/scheduler_record)
 		derived_derived_inputs_changed(rec, bits)
 	if(rec.table.service_mask & bits)
 		if(!rec.service_pend)
-			sched.service_queue += rec.handle()
+			var/member_handle = rec.handle()
+			LAZYADD(sched.service_queue, member_handle)
 		rec.service_pend |= bits & rec.table.service_mask
 
 /// Queues on_wake for behaviour id `bid` on `E` with `bits`.
-/proc/entity_wake_id(datum/E, bid, bits as num)
+/proc/entity_wake_id(datum/E, bid as num, bits as num) as null
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -458,14 +484,14 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Dynamic watch: `owner`'s behaviour `B` wakes (CHANGE_RELATED) when `target`
 /// changes any of `mask`. Removed when either end is torn down.
-/proc/entity_watch(datum/owner, datum/target, mask, B)
+/proc/entity_watch(datum/owner, datum/target, mask as num, B) as num
 	var/datum/scheduled_behaviour/def = definition_registry().behaviour(B)
 	var/datum/scheduler_record/trec = scheduler_record_of(target)
 	var/datum/scheduler_record/orec = scheduler_record_of(owner)
 	if(!trec || !orec)
 		return FALSE
 	LAZYINITLIST(trec.watches_in)
-	var/list/W = trec.watches_in
+	var/list/W /*: list(null|num|text) */ = trec.watches_in
 	var/owner_handle = sched_handle(owner)
 	for(var/i in 1 to length(W) step 3)
 		if(W[i] == owner_handle && W[i + 2] == def.id)
@@ -473,11 +499,12 @@ CAPABILITIES(/datum/scheduler_record)
 			entity_recompute_listen(trec)
 			return TRUE
 	W += list(owner_handle, mask, def.id)
-	LAZYOR(orec.watching, sched_handle(target))
+	var/watched_handle = sched_handle(target)
+	LAZYOR(orec.watching, watched_handle)
 	entity_recompute_listen(trec)
 	return TRUE
 
-/proc/entity_unwatch(datum/owner, datum/target, B)
+/proc/entity_unwatch(datum/owner, datum/target, B) as null
 	var/datum/scheduler_record/trec = target?.sched_rec
 	if(!trec?.watches_in)
 		return
@@ -496,7 +523,8 @@ CAPABILITIES(/datum/scheduler_record)
 	if(!remaining)
 		var/datum/scheduler_record/orec = owner.sched_rec
 		if(orec)
-			LAZYREMOVE(orec.watching, sched_handle(target))
+			var/watched_handle = sched_handle(target)
+			LAZYREMOVE(orec.watching, watched_handle)
 	entity_recompute_listen(trec)
 
 // ---------------------------------------------------------------- bulk
@@ -504,17 +532,17 @@ CAPABILITIES(/datum/scheduler_record)
 /// Region-scale operations: changes inside are coalesced per entity and
 /// delivered once at the matching entity_bulk_end(); events marked skip_in_bulk
 /// are dropped.
-/proc/entity_bulk_begin()
+/proc/entity_bulk_begin() as null
 	time_scheduler().bulk_depth++
 
-/proc/entity_bulk_end()
+/proc/entity_bulk_end() as null
 	var/datum/time_scheduler/sched = time_scheduler()
 	if(sched.bulk_depth <= 0)
 		CRASH("entity_bulk_end() without entity_bulk_begin()")
 	sched.bulk_depth--
 	if(sched.bulk_depth)
 		return
-	var/list/pending = sched.bulk_list
+	var/list/pending /*: list(num|text) */ = sched.bulk_list
 	sched.bulk_list = list()
 	for(var/pending_handle in pending)
 		var/datum/scheduler_record/rec = handle_get(pending_handle)
@@ -529,7 +557,7 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Lifecycle phase 4 (links): slot unlinks, watches. Called from
 /// lifecycle_clear_links(); both ends are still non-null.
-/proc/entity_teardown_links(datum/E)
+/proc/entity_teardown_links(datum/E) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
 		return
@@ -550,7 +578,7 @@ CAPABILITIES(/datum/scheduler_record)
 	scheduler_field_relay_clear(E, rec)
 
 /// Lifecycle phase 4: every attached behaviour's on_entity_destroy(E), before the links clear.
-/proc/entity_behaviours_on_destroy(datum/E)
+/proc/entity_behaviours_on_destroy(datum/E) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec || rec.torn_down)
 		return
@@ -561,7 +589,7 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Lifecycle phase 5 (teardown): contributions both ways, behaviours
 /// (on_stop), deadlines, tasks. Called from lifecycle_release_records().
-/proc/entity_teardown_rest(datum/E)
+/proc/entity_teardown_rest(datum/E) as null
 	var/datum/scheduler_record/rec = E.sched_rec
 	if(!rec)
 		return
@@ -583,12 +611,12 @@ CAPABILITIES(/datum/scheduler_record)
 // ---------------------------------------------------------------- containment and atom hooks
 
 /// TRUE when some decl applies to `path` (atoms join on materialize).
-/proc/entity_type_has_decl(path)
+/proc/entity_type_has_decl(path /*: path */) as num
 	return definition_registry().decl_typecache[path]
 
 /// Ledger: `thing` entered one of `holder`'s slots. The slot definition's own on_link() hook runs (a sealed occupant slot tells what reads the
 /// occupant; an implant site fills the implant's part and the organ's list). The ledger is the only record of the membership.
-/proc/entity_slot_entered(atom/holder, atom/movable/thing, datum/relation_definition/slot/def)
+/proc/entity_slot_entered(atom/holder, atom/movable/thing, datum/relation_definition/slot/def) as null
 	if(!def)
 		return
 	try
@@ -598,7 +626,7 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Ledger: `thing` left one of `holder`'s slots. A thing being deleted leaves its own slot in the destroy transaction's links phase
 /// (lifecycle_leave_own_slot()), so its on_unlink() runs there, while both ends are whole.
-/proc/entity_slot_left(atom/holder, atom/movable/thing, datum/relation_definition/slot/def)
+/proc/entity_slot_left(atom/holder, atom/movable/thing, datum/relation_definition/slot/def) as null
 	if(!def)
 		return
 	try
@@ -608,7 +636,7 @@ CAPABILITIES(/datum/scheduler_record)
 
 /// Destroy transaction, links phase: whatever `E`'s slots still hold is unlinked while E is whole (a slot that keeps its contents with the
 /// holder; the others spilled or deleted theirs in the contents phase). Reads the ledger as it is: no sync.
-/proc/entity_slot_teardown(datum/E)
+/proc/entity_slot_teardown(datum/E) as null
 	if(!ismovable(E))
 		return
 	var/atom/movable/AM = E

@@ -9,24 +9,24 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/prompt_interrupt/proc/run_gate()
+/datum/unit_test/prompt_interrupt/proc/run_gate() as null
 	return
 
 /// Picks the op and checks its prompt is open.
-/datum/unit_test/prompt_interrupt/proc/open(mob/living/carbon/human/H, obj/e0_fixture/prompt_base/B, obj/item/held = null)
+/datum/unit_test/prompt_interrupt/proc/open(mob/living/carbon/human/H, obj/e0_fixture/prompt_base/B, obj/item/held = null) as null
 	test_click(H, B, held)
 	TEST_ASSERT_NOTNULL(op_pending_of(H), "the prompt is open")
 	TEST_ASSERT_NOTNULL(op_pending_of(H)?.request, "the op waits on its request")
 
-/datum/unit_test/prompt_interrupt/proc/make_person()
+/datum/unit_test/prompt_interrupt/proc/make_person() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
-/datum/unit_test/prompt_interrupt/proc/make_box(type = /obj/e0_fixture/prompt_base/box)
+/datum/unit_test/prompt_interrupt/proc/make_box(type /*: path */ = /obj/e0_fixture/prompt_base/box) as /datum
 	return allocate(type, run_loc_floor_bottom_left)
 
-/datum/unit_test/prompt_interrupt/proc/far_away()
+/datum/unit_test/prompt_interrupt/proc/far_away() as /turf
 	return locate(run_loc_floor_bottom_left.x + 3, run_loc_floor_bottom_left.y, run_loc_floor_bottom_left.z)
 
 /datum/unit_test/prompt_interrupt/answers_when_nothing_changed

@@ -1,6 +1,6 @@
 // Auto-generated. 13 variants of /obj/item/clothing/head/beret/solgov.
 
-GLOBAL_LIST_INIT(variants_head_beret_solgov, list(
+GLOBAL_LIST_INIT(variants_head_beret_solgov, list( //: list(text = list(text = text))
 	"homeguard" = list("name" = "home guard beret", "desc" = "A red beret denoting service in the Sol Home Guard. For personnel that are more inclined towards style than safety."),
 	"gateway" = list("name" = "gateway administration beret", "desc" = "An orange beret denoting service in the Gateway Administration. For personnel that are more inclined towards style than safety."),
 	"customs" = list("name" = "customs and trade beret", "desc" = "A purple beret denoting service in the Customs and Trade Bureau. For personnel that are more inclined towards style than safety."),
@@ -21,5 +21,5 @@ CAPABILITIES(/obj/item/clothing/head/beret/solgov)
 	variants(nameof(variant), PROC_REF(own_variant_table)) // its own rows replace the parent family's
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/head/beret/solgov/proc/own_variant_table()
+/obj/item/clothing/head/beret/solgov/proc/own_variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_head_beret_solgov

@@ -1,20 +1,20 @@
 /datum/tgui_bitfield_input
-	var/title
+	var/title as text|null
 	// Map of flag name → flag value (the bit constant).
-	var/list/bitflags
+	var/list/bitflags //: list(text = num)
 	// Mask of which flags the user is allowed to toggle. Read-only flags
 	// are still displayed but their checkbox is disabled.
-	var/allowed_edit_field
+	var/allowed_edit_field //: num|null
 	// Bitfield being edited.
-	var/bitset
+	var/bitset //: num|null
 	// Bitfield as it was when the window opened, for the "Cancel" path.
-	var/initial_value
+	var/initial_value //: num|null
 	var/start_time = 0 as num
-	var/timeout
+	var/timeout //: num|null
 	var/submitted = FALSE as num
 	var/closed = FALSE as num
 
-/datum/tgui_bitfield_input/New(mob/user, title, list/bitflags, current_value, allowed_edit_field, timeout)
+/datum/tgui_bitfield_input/New(mob/user, title as text, list/bitflags /*: list(text = num) */, current_value as num, allowed_edit_field as num, timeout as num)
 	src.title = title
 	src.bitflags = bitflags
 	src.bitset = current_value
@@ -25,7 +25,7 @@
 		STAMP(src, start_time, CLOCK_WORLD)
 		expire(timeout)
 
-/datum/tgui_bitfield_input/proc/wait()
+/datum/tgui_bitfield_input/proc/wait() as null
 	while(!submitted && !closed && !QDELETED(src))
 		stoplag(1) // ALLOW(scheduler): tgui_input is the blocking prompt API itself: it waits on the player by design
 
@@ -45,7 +45,7 @@ CAPABILITIES(/datum/tgui_bitfield_input)
 
 /// /datum/tgui_bitfield_input's window data.
 /datum/tgui_bitfield_input/ui_data(datum/act/eval/A)
-	var/list/flags = list()
+	var/list/flags /*: list(list(text = num|text)) */ = list()
 	for(var/name in bitflags)
 		var/bit = bitflags[name]
 		flags += list(list(
@@ -59,7 +59,7 @@ CAPABILITIES(/datum/tgui_bitfield_input)
 		"flags" = flags,
 	)
 
-/datum/tgui_bitfield_input/proc/ui_act_toggle(datum/act/op/A, bit_arg)
+/datum/tgui_bitfield_input/proc/ui_act_toggle(datum/act/op/A, bit_arg as num) as num
 	var/bit = bit_arg
 	if(!isnum(bit))
 		return
@@ -71,12 +71,12 @@ CAPABILITIES(/datum/tgui_bitfield_input)
 		set_bitset(bitset | bit)
 	return TRUE
 
-/datum/tgui_bitfield_input/proc/ui_act_submit(datum/act/op/A)
+/datum/tgui_bitfield_input/proc/ui_act_submit(datum/act/op/A) as num
 	submitted = TRUE
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_bitfield_input/proc/ui_act_cancel(datum/act/op/A)
+/datum/tgui_bitfield_input/proc/ui_act_cancel(datum/act/op/A) as num
 	set_bitset(initial_value)
 	submitted = FALSE
 	closed = TRUE

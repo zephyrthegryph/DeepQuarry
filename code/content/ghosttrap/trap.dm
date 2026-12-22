@@ -2,14 +2,14 @@
 // lack of bans set. See posibrain.dm for an example of how they are called/used. ~Z
 
 /// The table of traps (object name -> trap), built once at global init: it is fixed for the life of the world.
-GLOBAL_LIST_INIT(ghost_traps, populate_ghost_traps())
+GLOBAL_LIST_INIT(ghost_traps, populate_ghost_traps()) //: list(text = /datum/ghosttrap)
 
-/proc/get_ghost_trap(trap_key)
+/proc/get_ghost_trap(trap_key as text) as /datum/ghosttrap
 	return GLOB.ghost_traps[trap_key]
 
-/proc/populate_ghost_traps()
+/proc/populate_ghost_traps() /*returns: list(text = /datum/ghosttrap)*/
 	. = list()
-	for(var/traptype in typesof(/datum/ghosttrap))
+	for(var/traptype /*: path /datum/ghosttrap */ in typesof(/datum/ghosttrap))
 		var/datum/ghosttrap/G = new traptype
 		.[G.object] = G
 
@@ -20,12 +20,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/ghosttrap)
 	var/ghost_trap_message = "They are occupying a positronic brain now." as text
 	var/ghost_trap_role = "Positronic Brain" as text
 	/// The offers request_player() has issued and not yet answered: target handle -> (candidate handle -> time the offer lapses). Handles, never references.
-	var/list/offers
+	var/list/offers //: list(text = list(text = num))
 
 TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBORG))
 
 /// Why the candidate may not enter play as this trap's object, or null: the text of the refusal (an empty string for a ghost that cannot be asked at all).
-/datum/ghosttrap/proc/candidate_refusal(mob/observer/dead/candidate)
+/datum/ghosttrap/proc/candidate_refusal(mob/observer/dead/candidate) /*returns: text|path*/
 	READS_FROM() // the bans and the respawn rules are read when the ghost asks, never cached
 	if(!istype(candidate) || !candidate.client || !candidate.ckey)
 		return /datum/msg/req_silent
@@ -38,7 +38,7 @@ TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBOR
 	return null
 
 // Check for bans, proper atom types, etc.
-/datum/ghosttrap/proc/assess_candidate(mob/observer/dead/candidate)
+/datum/ghosttrap/proc/assess_candidate(mob/observer/dead/candidate) as num
 	var/why = candidate_refusal(candidate)
 	if(isnull(why))
 		return 1
@@ -47,7 +47,7 @@ TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBOR
 	return 0
 
 // Print a message to all ghosts with the right prefs/lack of bans.
-/datum/ghosttrap/proc/request_player(mob/target, request_string)
+/datum/ghosttrap/proc/request_player(mob/target, request_string as text) as null
 	if(!target)
 		return
 	offers_prune()
@@ -68,7 +68,7 @@ TYPE_TABLE_DECLARE(/datum/ghosttrap, ghosttrap_ban_checks, list(JOB_AI,JOB_CYBOR
 CAPABILITIES(/datum/ghosttrap)
 	op("candidate", topic("candidate", arg("candidate", schema_ref(/mob/observer/dead), optional = TRUE, among = TOPIC_IN_MOBS), arg("target", schema_ref(/mob), optional = TRUE, among = TOPIC_IN_MOBS)), then(PROC_REF(topic_candidate)))
 
-/datum/ghosttrap/proc/topic_candidate(datum/act/op/A, href_candidate, href_target)
+/datum/ghosttrap/proc/topic_candidate(datum/act/op/A, href_candidate /*: /mob/observer/dead */, href_target /*: /mob */) as num
 	var/mob/user = A.actor
 	var/mob/observer/dead/candidate = href_candidate
 	var/mob/target = href_target
@@ -89,7 +89,7 @@ CAPABILITIES(/datum/ghosttrap)
 #define GHOSTTRAP_OFFER_LIFETIME (5 MINUTES)
 
 /// Records that `candidate` was offered `target`.
-/datum/ghosttrap/proc/offer_record(mob/target, mob/candidate)
+/datum/ghosttrap/proc/offer_record(mob/target, mob/candidate) as null
 	var/target_key = handle_text(handle_of(target))
 	var/candidate_key = handle_text(handle_of(candidate))
 	if(isnull(target_key) || isnull(candidate_key))
@@ -101,26 +101,26 @@ CAPABILITIES(/datum/ghosttrap)
 	for_target[candidate_key] = TIME_NOW(CLOCK_OWN, src) + GHOSTTRAP_OFFER_LIFETIME
 
 /// TRUE when request_player() offered `target` to `candidate` and the offer has not lapsed.
-/datum/ghosttrap/proc/offer_open(mob/target, mob/candidate)
+/datum/ghosttrap/proc/offer_open(mob/target, mob/candidate) as num
 	var/target_key = handle_text(handle_of(target))
 	var/candidate_key = handle_text(handle_of(candidate))
 	if(isnull(target_key) || isnull(candidate_key))
 		return FALSE
-	var/list/for_target = offers?[target_key]
+	var/list/for_target /*: list(text = num) */ = offers?[target_key]
 	var/lapses = for_target?[candidate_key]
 	return isnum(lapses) && lapses > TIME_NOW(CLOCK_OWN, src)
 
 /// Withdraws every offer of `target` (it has a player now).
-/datum/ghosttrap/proc/offers_clear(mob/target)
+/datum/ghosttrap/proc/offers_clear(mob/target) as null
 	var/target_key = handle_text(handle_of(target))
 	if(!isnull(target_key))
 		LAZYREMOVE(offers, target_key)
 
 /// Drops lapsed offers.
-/datum/ghosttrap/proc/offers_prune()
+/datum/ghosttrap/proc/offers_prune() as null
 	var/now = TIME_NOW(CLOCK_OWN, src)
 	for(var/target_key in offers?.Copy())
-		var/list/for_target = offers[target_key]
+		var/list/for_target /*: list(text = num) */ = offers[target_key]
 		for(var/candidate_key in for_target.Copy())
 			if(for_target[candidate_key] <= now)
 				for_target -= candidate_key
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/ghosttrap)
 			LAZYREMOVE(offers, target_key)
 
 // Shunts the ckey/mind into the target mob.
-/datum/ghosttrap/proc/transfer_personality(mob/candidate, mob/target)
+/datum/ghosttrap/proc/transfer_personality(mob/candidate, mob/target) as num
 	if(!assess_candidate(candidate))
 		return 0
 	bind_player(target, candidate.ckey, as_ckey = TRUE)
@@ -140,7 +140,7 @@ CAPABILITIES(/datum/ghosttrap)
 	return 1
 
 // Fluff!
-/datum/ghosttrap/proc/welcome_candidate(mob/target)
+/datum/ghosttrap/proc/welcome_candidate(mob/target) as null
 	to_chat(target, span_infoplain(span_bold("You are a positronic brain, brought into existence on [station_name()].")))
 	to_chat(target, span_infoplain(span_bold("As a synthetic intelligence, you answer to all crewmembers, as well as the AI.")))
 	to_chat(target, span_infoplain(span_bold("Remember, the purpose of your existence is to serve the crew and the station. Above all else, do no harm.")))
@@ -155,10 +155,10 @@ CAPABILITIES(/datum/ghosttrap)
 	P.set_icon_state("posibrain-occupied")
 
 // Allows people to set their own name. May or may not need to be removed for posibrains if people are dumbasses.
-/datum/ghosttrap/proc/set_new_name(mob/target)
+/datum/ghosttrap/proc/set_new_name(mob/target) as null
 	open_request(src, /datum/prompt/text/ghosttrap_name, PROC_REF(ghosttrap_name_answered), answerer = target)
 
-/datum/ghosttrap/proc/ghosttrap_name_answered(datum/act/request/context)
+/datum/ghosttrap/proc/ghosttrap_name_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/target = context.answer.answerer
@@ -192,7 +192,7 @@ TYPE_TABLE(/datum/ghosttrap/plant, ghosttrap_ban_checks, list(JOB_DIONAEA))
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/text/ghosttrap_name/normalize(given)
+/datum/prompt/text/ghosttrap_name/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/text/ghosttrap_name/recheck_extra()

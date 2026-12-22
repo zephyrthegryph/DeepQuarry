@@ -19,14 +19,14 @@
 
 /obj/machinery/telecomms
 	icon = 'icons/obj/stationobjs.dmi'
-	var/list/links // list of machines this machine is linked to
+	var/list/links /* list of machines this machine is linked to */ //: list(/obj/machinery/telecomms)
 	var/traffic = 0 as num // value increases as traffic increases
 	var/netspeed = 5 as num // how much traffic to lose per tick (50 gigabytes/second * netspeed)
-	var/list/autolinkers // list of text/number values to link with
+	var/list/autolinkers /* list of text/number values to link with */ //: list(text)
 	var/id = "NULL" as text // identification string
 	var/network = "NULL" as text // the network of the machinery
 
-	var/list/freq_listening // list of frequencies to tune into: if none, will listen to all
+	var/list/freq_listening /* list of frequencies to tune into: if none, will listen to all */ //: list(/client|/datum|/file|null|num|path|text)
 	/// Copies of signals this machine is holding until a delayed handler runs (defer_signal()); it ends each one when the handler is done.
 	var/list/datum/signal/held_signals
 
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 	op("repair", stack(/obj/item/stack/nanopaste, 1), needs(req(PROC_REF(damaged))), says(MSG(tcomms/repaired)), then(PROC_REF(nanopaste_repair)))
 	default_parts()
 
-/obj/machinery/telecomms/proc/relay_information(datum/signal/signal, filter, copysig, amount = 20)
+/obj/machinery/telecomms/proc/relay_information(datum/signal/signal, filter /*: path */, copysig as num, amount = 20 as num) as num
 	// relay signal to all linked machinery that are of type [filter]. If signal has been sent [amount] times, stop sending
 
 	if(!running)
@@ -147,32 +147,32 @@ CAPABILITIES(/obj/machinery/telecomms)
 
 /// Runs `handler` on a copy of `signal` after `delay`. The signal in delivery ends when its delivery returns, so the machine keeps a copy it owns
 /// (dropped with the machine) and ends it when the handler is done.
-/obj/machinery/telecomms/proc/defer_signal(datum/signal/signal, delay, handler)
+/obj/machinery/telecomms/proc/defer_signal(datum/signal/signal, delay as num, handler as text) as null
 	PROC_SLOT(handler)
 	var/datum/signal/held = signal.duplicate()
-	held.data -= "original" // the original ends with its delivery
+	held.data?.Remove("original") // the original ends with its delivery
 	signal_keep(src, nameof(held_signals), held)
 	after(src, delay, PROC_REF(run_deferred_signal), with = list(held, handler))
 
-/obj/machinery/telecomms/proc/run_deferred_signal(datum/signal/held, handler)
+/obj/machinery/telecomms/proc/run_deferred_signal(datum/signal/held, handler /*: /proc|text */) as null
 	PROC_SLOT(handler)
 	PLANNED_CALL(src, handler)(held)
 	spent(held)
 
-/obj/machinery/telecomms/proc/relay_direct_information(datum/signal/signal, obj/machinery/telecomms/machine)
+/obj/machinery/telecomms/proc/relay_direct_information(datum/signal/signal, obj/machinery/telecomms/machine) as null
 	// send signal directly to a machine
 	machine.receive_information(signal, src)
 
-/obj/machinery/telecomms/proc/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from)
+/obj/machinery/telecomms/proc/receive_information(datum/signal/signal, obj/machinery/telecomms/machine_from) as null
 	// receive information from linked machinery
 	return
 
-/obj/machinery/telecomms/proc/receive_information_delayed(datum/signal/signal, obj/machinery/telecomms/machine_from)
+/obj/machinery/telecomms/proc/receive_information_delayed(datum/signal/signal, obj/machinery/telecomms/machine_from) as null
 	// The second half of receive_information(), called after the slowness delay from its first half.
 	PROTECTED_PROC(TRUE)
 	return
 
-/obj/machinery/telecomms/proc/is_freq_listening(datum/signal/signal)
+/obj/machinery/telecomms/proc/is_freq_listening(datum/signal/signal) as num
 	// return 1 if found, 0 if not found
 	if(!signal)
 		return 0
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/machinery/telecomms)
 REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 
 /// Sets its listening level and links the machines it names, once they all exist.
-/obj/machinery/telecomms/proc/autolink(datum/act/timer/A)
+/obj/machinery/telecomms/proc/autolink(datum/act/timer/A) as null
 	//Set the listening_level if there's none.
 	if(!listening_level)
 		//Defaults to our Z level!
@@ -194,7 +194,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	if(length(autolinkers))
 		// Links nearby machines
 		if(!long_range_link)
-			for(var/obj/machinery/telecomms/T in orange(TCOMMS_AUTOLINK_RANGE, src))
+			for(var/obj/machinery/telecomms/T in exterior_orange(TCOMMS_AUTOLINK_RANGE, src))
 				add_link(T)
 		else
 			for(var/obj/machinery/telecomms/T in REGISTRY_MEMBERS(REGISTRY_TELECOMMS))
@@ -205,7 +205,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 
 
 // Used in auto linking
-/obj/machinery/telecomms/proc/add_link(obj/machinery/telecomms/T)
+/obj/machinery/telecomms/proc/add_link(obj/machinery/telecomms/T) as null
 	var/pos_z = get_z(src)
 	var/tpos_z = get_z(T)
 	if((pos_z == tpos_z) || (src.long_range_link && T.long_range_link))
@@ -220,7 +220,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	look.state(running ? initial(icon_state) : "[initial(icon_state)]_off")
 
 /// Started or stopped: the hum, the heat it gives off and its look follow.
-/obj/machinery/telecomms/proc/running_changed(datum/act/A)
+/obj/machinery/telecomms/proc/running_changed(datum/act/A) as null
 	if(running)
 		soundloop?.start()
 	else
@@ -228,23 +228,23 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	update_heat_output()
 
 /// How long between thermal steps: `delay` + 1 machine frames.
-/obj/machinery/telecomms/proc/thermal_interval(datum/act/A)
+/obj/machinery/telecomms/proc/thermal_interval(datum/act/A) as num
 	return (initial(delay) + 1) * MACHINE_SERVICE_INTERVAL
 
 /// One thermal step of a running node: its traffic decays by its net speed, and its heat follows.
-/obj/machinery/telecomms/proc/thermal_step(datum/act/timer/A)
+/obj/machinery/telecomms/proc/thermal_step(datum/act/timer/A) as null
 	if(traffic > 0)
 		traffic = max(traffic - netspeed, 0)
 	update_heat_output()
 
 /// emp_disable()'s outage: 300 s over the severity, and weaker pulses only sometimes knock a telecomms machine out.
-/obj/machinery/telecomms/proc/emp_outage(severity)
+/obj/machinery/telecomms/proc/emp_outage(severity as num) as num
 	if(!prob(100 / max(severity, 1)))
 		return 0
 	return 300 SECONDS / max(severity, 1)
 
 /// A pulse knocked it out: the pulse sound.
-/obj/machinery/telecomms/proc/emp_state_changed(datum/act/A)
+/obj/machinery/telecomms/proc/emp_state_changed(datum/act/A) as null
 	if(emp_disabled(src))
 		play_sfx(src, SFX_MACHINES_TCOMMS_TCOMMS_PULSE)
 
@@ -296,7 +296,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 			if(!can_send)
 				relay_information(signal, /obj/machinery/telecomms/bus) // Send it to a bus instead, if it's linked to one
 
-/obj/machinery/telecomms/receiver/proc/check_receive_level(datum/signal/signal)
+/obj/machinery/telecomms/receiver/proc/check_receive_level(datum/signal/signal) as num
 	// If it's a direct message from a bluespace radio, we eat it and convert it into a subspace signal locally
 	if(signal.transmission_method == TRANSMISSION_BLUESPACE)
 		var/obj/item/radio/R = signal.data["radio"]
@@ -317,7 +317,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/telecomms, REGISTRY_TELECOMMS)
 	// We couldn't 'hear' it, maybe a relay linked to our hub can 'hear' it
 	if(!(signal.data["level"] in listening_levels))
 		for(var/obj/machinery/telecomms/hub/H in links)
-			var/list/relayed_levels = list()
+			var/list/relayed_levels /*: list(num) */ = list()
 			for(var/obj/machinery/telecomms/relay/R in H.links)
 				if(R.can_receive(signal))
 					relayed_levels |= R.listening_level
@@ -385,7 +385,7 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 	var/broadcasting = 1 as num
 	var/receiving = 1 as num
 
-/obj/machinery/telecomms/relay/forceMove(atom/destination, direction, movetime)
+/obj/machinery/telecomms/relay/forceMove(atom/destination, direction as num, movetime as num)
 	. = ..(destination, direction, movetime)
 	set_listening_level(z)
 
@@ -397,19 +397,19 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 
 // Checks to see if it can send/receive.
 
-/obj/machinery/telecomms/relay/proc/can(datum/signal/signal)
+/obj/machinery/telecomms/relay/proc/can(datum/signal/signal) as num
 	if(!running)
 		return 0
 	if(!is_freq_listening(signal))
 		return 0
 	return 1
 
-/obj/machinery/telecomms/relay/proc/can_send(datum/signal/signal)
+/obj/machinery/telecomms/relay/proc/can_send(datum/signal/signal) as num
 	if(!can(signal))
 		return 0
 	return broadcasting
 
-/obj/machinery/telecomms/relay/proc/can_receive(datum/signal/signal)
+/obj/machinery/telecomms/relay/proc/can_receive(datum/signal/signal) as num
 	if(!can(signal))
 		return 0
 	return receiving
@@ -454,7 +454,7 @@ CAPABILITIES(/obj/machinery/telecomms/hub)
 			src.receive_information(signal, src)
 
 		// Try sending it!
-		var/static/list/try_send = list(/obj/machinery/telecomms/server, /obj/machinery/telecomms/hub, /obj/machinery/telecomms/broadcaster, /obj/machinery/telecomms/bus)
+		var/static/list/try_send /*: list(path) */ = list(/obj/machinery/telecomms/server, /obj/machinery/telecomms/hub, /obj/machinery/telecomms/broadcaster, /obj/machinery/telecomms/bus)
 		var/i = 0
 		for(var/send in try_send)
 			if(i)
@@ -519,12 +519,12 @@ CAPABILITIES(/obj/machinery/telecomms/processor)
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	machinetype = 4
-	var/list/log_entries
-	var/list/stored_names
+	var/list/log_entries //: list(/datum/comm_log_entry)
+	var/list/stored_names //: list(text)
 	var/totaltraffic = 0 as num // gigabytes (if > 1024, divide by 1024 -> terrabytes)
 
 	// ALLOW(instance_list): d: telecomms server state
-	var/list/memory = list()	// stored memory
+	var/list/memory = list() /* stored memory */ //: list(text = json|path|/datum)
 	var/rawcode = "" as text	// the code to compile (raw text)
 	var/datum/TCS_Compiler/Compiler	// the compiler that compiles and runs the code
 	var/autoruncode = 0 as num		// 1 if the code is set to run every time a signal is picked up
@@ -546,7 +546,7 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/telecomms/server))
 
 /// The server's script compiler, held by it.
-/obj/machinery/telecomms/server/proc/make_compiler(datum/act/A)
+/obj/machinery/telecomms/server/proc/make_compiler(datum/act/A) as /datum/TCS_Compiler
 	var/datum/TCS_Compiler/C = new
 	rel_set(C, nameof(C.Holder), src)
 	return C
@@ -632,22 +632,22 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 			relay_signal(signal)
 
 /// Sends a processed signal on: to a hub, or straight to the broadcasters.
-/obj/machinery/telecomms/server/proc/relay_signal(datum/signal/signal)
+/obj/machinery/telecomms/server/proc/relay_signal(datum/signal/signal) as null
 	var/can_send = relay_information(signal, /obj/machinery/telecomms/hub)
 	if(!can_send)
 		relay_information(signal, /obj/machinery/telecomms/broadcaster)
 
-/obj/machinery/telecomms/server/proc/setcode(t)
+/obj/machinery/telecomms/server/proc/setcode(t as text) as null
 	if(t)
 		if(istext(t))
 			rawcode = t
 
-/obj/machinery/telecomms/server/proc/compile()
+/obj/machinery/telecomms/server/proc/compile() as /list /*returns: list(/datum/scriptError)*/
 	if(Compiler)
 		return Compiler.Compile(rawcode)
 
 /// A full log drops its oldest entry that may be collected (the count is the log's own length, so a deleted entry frees its place).
-/obj/machinery/telecomms/server/proc/update_logs()
+/obj/machinery/telecomms/server/proc/update_logs() as null
 	if(LAZYLEN(log_entries) < TCOMMS_SERVER_MAX_LOGS)
 		return
 	for(var/datum/comm_log_entry/L as anything in log_entries)
@@ -655,7 +655,7 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 			rel_remove(src, nameof(log_entries), L)
 			return
 
-/obj/machinery/telecomms/server/proc/add_entry(content, input)
+/obj/machinery/telecomms/server/proc/add_entry(content as text, input as text) as null
 	var/datum/comm_log_entry/log = new
 	var/identifier = num2text( rand(-1000,1000) + world.time )
 	log.name = "[input] ([md5(identifier)])"
@@ -668,13 +668,13 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 // Simple log entry datum
 
 /datum/comm_log_entry
-	var/parameters // lazily populated carbon-copy to signal.data[]
+	var/parameters /* lazily populated carbon-copy to signal.data[] */ //: list(text = json)|null
 	var/name = "data packet (#)" as text
 	var/garbage_collector = 1 as num // if set to 0, will not be garbage collected
 	var/input_type = "Speech File" as text
 
 //Generic telecomm connectivity test proc
-/proc/can_telecomm(atom/A, atom/B, ad_hoc = FALSE)
+/proc/can_telecomm(atom/A, atom/B, ad_hoc = FALSE as num) as num
 	if(!A || !B)
 		log_mapping("can_telecomm(): Undefined endpoints!")
 		return FALSE
@@ -684,8 +684,8 @@ CAPABILITIES(/obj/machinery/telecomms/server)
 		return FALSE
 
 	//Items don't have a Z when inside an object or mob
-	var/turf/src_z = get_z(A)
-	var/turf/dst_z = get_z(B)
+	var/src_z = get_z(A)
+	var/dst_z = get_z(B)
 
 	//Nullspace, probably.
 	if(!src_z || !dst_z)

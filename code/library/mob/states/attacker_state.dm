@@ -4,8 +4,8 @@
 /datum/attacker_state
 	var/lastattacker_key = "" as text
 	var/lastattacker_name = "" as text
-	var/lastattacker
-	var/LAssailant
+	var/lastattacker //: num|text|null
+	var/LAssailant //: num|text|null
 
 CAPABILITIES(/datum/attacker_state)
 	ref_one(nameof(lastattacker), /mob, weak = TRUE)

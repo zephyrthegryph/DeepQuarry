@@ -44,7 +44,7 @@
 	announce_delay_upper_bound = 40 SECONDS
 	var/announce_odds = 0 as num
 	var/doors_to_break = 1 as num
-	var/list/affected_areas
+	var/list/affected_areas //: list(/area)
 
 /datum/event2/event/airlock_failure/emag
 	announce_odds = 10 // To make people wonder if the emagged door was from a baddie or from this event.
@@ -58,7 +58,7 @@
 	announce_odds = 70
 
 /datum/event2/event/airlock_failure/start()
-	var/list/areas = find_random_areas()
+	var/list/areas /*: list(/area) */ = find_random_areas()
 	if(!LAZYLEN(areas))
 		log_game("Airlock Failure event could not find any areas. Aborting.")
 		abort()
@@ -86,13 +86,13 @@
 		Some airlocks may require servicing by a qualified technician.", "Electrical Alert")
 
 
-/datum/event2/event/airlock_failure/proc/can_break_door(obj/machinery/door/airlock/door)
+/datum/event2/event/airlock_failure/proc/can_break_door(obj/machinery/door/airlock/door) as num
 	if(istype(door, /obj/machinery/door/airlock/lift))
 		return FALSE
 	return door.power_systems_on()
 
 // Override this for door busting.
-/datum/event2/event/airlock_failure/proc/break_door(obj/machinery/door/airlock/door)
+/datum/event2/event/airlock_failure/proc/break_door(obj/machinery/door/airlock/door) as null
 
 /datum/event2/event/airlock_failure/emag/break_door(obj/machinery/door/airlock/door)
 	emag_target(door, 1)

@@ -1,7 +1,7 @@
 
 /// This is the custom_emote that you'll want to use if you want the mob to be able to input their emote.
 /// `typed`: the player typed this emote (a say or me entry, or the answer to its prompt), as against the game making the mob emote.
-/mob/proc/custom_emote(m_type = VISIBLE_MESSAGE, message, range = world.view, check_stat = TRUE, typed = FALSE)
+/mob/proc/custom_emote(m_type = VISIBLE_MESSAGE as num, message as text, range = world.view as num, check_stat = TRUE as num, typed = FALSE as num) as num
 
 	if((check_stat && (src && stat)) || is_paralyzed() || (!kind_of(src).use_me && typed))
 		to_chat(src, "You are unable to emote.")
@@ -17,12 +17,12 @@
 /// The question for a custom emote typed by its mob: what the emote was called with.
 /datum/prompt/text/custom_emote
 	timeout = 0
-	var/m_type
-	var/range
-	var/check_stat
+	var/m_type //: num|text|null
+	var/range //: num|null
+	var/check_stat //: num|null
 
 /// The emote the mob typed: custom_emote() runs again with it (its checks are made again).
-/mob/proc/custom_emote_answered(datum/act/request/A)
+/mob/proc/custom_emote_answered(datum/act/request/A) as null
 	var/datum/prompt/text/custom_emote/asked = A.answer
 	if(!asked || isnull(asked.value))
 		return
@@ -30,15 +30,15 @@
 
 /// This is the custom_emote that you'll want to use if you're forcing something to custom emote with no input from the mob.
 /// By default, we have a visible message, our range is world.view, and we do NOT check the stat.
-/mob/proc/automatic_custom_emote(m_type = VISIBLE_MESSAGE, message, range = world.view, check_stat = FALSE)
+/mob/proc/automatic_custom_emote(m_type = VISIBLE_MESSAGE as num, message as text, range = world.view as num, check_stat = FALSE as num) as null
 	if(check_stat && (src && stat) || is_paralyzed())
 		return
 	var/input = message
 	process_automatic_emote(m_type, message, input, range)
 
 //The actual meat and potatoes of the emote processing.
-/mob/proc/process_normal_emote(m_type = VISIBLE_MESSAGE, message, input, range = world.view)
-	var/list/formatted
+/mob/proc/process_normal_emote(m_type = VISIBLE_MESSAGE as num, message as text, input /*: text */, range = world.view as num) as null
+	var/list/formatted /*: list(text = null|text) */
 	var/runemessage
 	if(input)
 		formatted = format_emote(src, src, message)
@@ -53,8 +53,8 @@
 
 	log_the_emote(src, m_type, message, input, range, runemessage)
 
-/mob/proc/process_automatic_emote(m_type = VISIBLE_MESSAGE, message, input, range = world.view)
-	var/list/formatted
+/mob/proc/process_automatic_emote(m_type = VISIBLE_MESSAGE as num, message as text, input /*: text */, range = world.view as num) as null
+	var/list/formatted /*: list(text = null|text) */
 	var/runemessage
 	if(input)
 		formatted = format_emote(src, src, message)
@@ -69,11 +69,11 @@
 
 	build_the_emote(m_type, message, input, range, runemessage)
 
-/proc/log_the_emote(mob/source, m_type, message, input, range, runemessage)
+/proc/log_the_emote(mob/source, m_type as num, message as text, input /*: text */, range as num, runemessage /*: text */) as null
 	source.log_message(message, LOG_EMOTE) //Log before we add junk
 	source.build_the_emote(m_type, message, input, range, runemessage)
 
-/mob/proc/build_the_emote(m_type, message, input, range, runemessage)
+/mob/proc/build_the_emote(m_type as num, message as text, input, range as num, runemessage) as null
 	if(client)
 		message = span_emote(span_bold("[src]") + " [input]")
 		if(absorbed && isbelly(loc))
@@ -90,7 +90,7 @@
 	if(message)
 		send_the_emote(m_type, message, input, range, runemessage)
 
-/mob/proc/send_the_emote(m_type, message, input, range, runemessage)
+/mob/proc/send_the_emote(m_type as num, message as text, input, range as num, runemessage) as null
 
 	message = encode_html_emphasis(message)
 	var/turf/T = get_turf(src)
@@ -137,7 +137,7 @@
 /// Conjugates the leading verb of a bare phrase to the third person singular:
 /// "shudder" to "shudders", "wince at their arm" to "winces at their arm",
 /// "wipe their brow" to "wipes their brow", "clutch" to "clutches", "cry" to "cries".
-/proc/third_person_phrase(phrase)
+/proc/third_person_phrase(phrase as text) as text
 	var/split = findtext(phrase, " ")
 	var/verb_word = split ? copytext(phrase, 1, split) : phrase
 	var/rest = split ? copytext(phrase, split) : ""

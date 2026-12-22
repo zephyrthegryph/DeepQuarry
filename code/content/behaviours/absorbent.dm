@@ -6,10 +6,11 @@ CAPABILITY_TYPE(absorbent, CAP_ABSORBENT, /datum/capability/absorbent, key = NON
 /datum/capability/absorbent/entries()
 	return list(on_notice(/datum/notice/moved, then(CAP_PROC(absorb_step))))
 
-/datum/capability/absorbent/proc/absorb_step(datum/act/A)
-	var/mob/living/carbon/human/H = A.holder
-	if(!istype(H))
+/datum/capability/absorbent/proc/absorb_step(datum/act/A) as null
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = act_holder
 	var/turf/T = get_turf(H)
 	if(istype(T))
 		if(!(H.get_equipped_item(SLOT_ID_SHOES) || (H.get_equipped_item(SLOT_ID_SUIT) && (worn_of(H.get_equipped_item(SLOT_ID_SUIT)).covers & FEET))))

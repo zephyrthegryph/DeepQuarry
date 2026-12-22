@@ -16,7 +16,7 @@
 CAPABILITIES(/obj/machinery/chipmachine)
 	op("exchange", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Exchange"), then(PROC_REF(interaction_exchange)))
 
-/obj/machinery/chipmachine/proc/interaction_exchange(datum/act/op/A)
+/obj/machinery/chipmachine/proc/interaction_exchange(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/spacecash))
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/machinery/chipmachine)
 	var/note_seed = 0 as num
 
 /// Old attackby.
-/obj/item/spacecasinocash/proc/casino_combine(datum/act/op/A)
+/obj/item/spacecasinocash/proc/casino_combine(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/spacecasinocash))
@@ -104,11 +104,11 @@ CAPABILITIES(/obj/machinery/chipmachine)
 	look.identity(desc = "They are worth [worth] casino credits.")
 
 /// The chip image for the `index`th chip of this stack, laid out by the shared seeded note layouts.
-/obj/item/spacecasinocash/proc/chip_image(denomination, index)
+/obj/item/spacecasinocash/proc/chip_image(denomination as num, index as num) as /image
 	var/list/layouts = GLOB.spacecash_note_layouts
 	return look_overlay_image('icons/obj/casino.dmi', "spacecasinocash[denomination]", transform = layouts[((note_seed + index) % length(layouts)) + 1])
 
-/obj/item/spacecasinocash/proc/adjust_worth(adjust_worth = 0)
+/obj/item/spacecasinocash/proc/adjust_worth(adjust_worth = 0 as num) as num
 	set_worth(worth + adjust_worth)
 	if(worth > 0)
 		return worth
@@ -126,13 +126,13 @@ CAPABILITIES(/obj/item/spacecasinocash)
 		then(PROC_REF(casino_take)))
 	op("casino_combine", item(/obj/item), label("Use"), then(PROC_REF(casino_combine)))
 
-/obj/item/spacecasinocash/proc/casino_take_question(datum/act/op/A)
+/obj/item/spacecasinocash/proc/casino_take_question(datum/act/op/A) as text
 	return "How much credits worth of chips do you want to take? (0 to [src.worth])"
 
 /// Old attack_self.
-/obj/item/spacecasinocash/proc/casino_take(datum/act/op/A)
+/obj/item/spacecasinocash/proc/casino_take(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/amount = A.step_value("k142")
+	var/amount = num_or_null(A.step_value("k142"))
 	if(!src || QDELETED(src))
 		return OP_OK
 	amount = round(CLAMP(amount, 0, src.worth))
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/item/spacecasinocash)
 	desc = "It's worth 1000 credits."
 	worth = 1000
 
-/proc/spawn_casinochips(sum, spawnloc, mob/living/carbon/human/human_user as mob)
+/proc/spawn_casinochips(sum as num, spawnloc /*: /atom */, mob/living/carbon/human/human_user as mob) as null
 	var/obj/item/spacecasinocash/SC = new (spawnloc)
 
 	SC.set_worth(sum)
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/item/casino_platinum_chip)
 	configure(item_combat(force = 1.0))
 	op("flip", in_hand(), label("Flip chip"), then(PROC_REF(platinum_chip_flip_requested)))
 
-/obj/item/casino_platinum_chip/proc/platinum_chip_flip_requested(datum/act/op/A)
+/obj/item/casino_platinum_chip/proc/platinum_chip_flip_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/result = rand(1, sides)
 	var/comment = ""
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/casino_platinum_chip)
 	var/note_seed = 0 as num
 
 /// Old attackby.
-/obj/item/spacecasinocash_fake/proc/casino_fake_combine(datum/act/op/A)
+/obj/item/spacecasinocash_fake/proc/casino_fake_combine(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/spacecasinocash_fake))
@@ -276,11 +276,11 @@ CAPABILITIES(/obj/item/casino_platinum_chip)
 	look.identity(desc = "They are worth [worth] replica casino credits.")
 
 /// The chip image for the `index`th chip of this stack, laid out by the shared seeded note layouts.
-/obj/item/spacecasinocash_fake/proc/chip_image(denomination, index)
+/obj/item/spacecasinocash_fake/proc/chip_image(denomination as num, index as num) as /image
 	var/list/layouts = GLOB.spacecash_note_layouts
 	return look_overlay_image('icons/obj/casino.dmi', "spacecasinocash[denomination]", transform = layouts[((note_seed + index) % length(layouts)) + 1])
 
-/obj/item/spacecasinocash_fake/proc/adjust_worth(adjust_worth = 0)
+/obj/item/spacecasinocash_fake/proc/adjust_worth(adjust_worth = 0 as num) as num
 	set_worth(worth + adjust_worth)
 	if(worth > 0)
 		return worth
@@ -298,13 +298,13 @@ CAPABILITIES(/obj/item/spacecasinocash_fake)
 		then(PROC_REF(casino_fake_take)))
 	op("casino_fake_combine", item(/obj/item), label("Use"), then(PROC_REF(casino_fake_combine)))
 
-/obj/item/spacecasinocash_fake/proc/casino_fake_take_question(datum/act/op/A)
+/obj/item/spacecasinocash_fake/proc/casino_fake_take_question(datum/act/op/A) as text
 	return "How much credits worth of chips do you want to take? (0 to [src.worth])"
 
 /// Old attack_self.
-/obj/item/spacecasinocash_fake/proc/casino_fake_take(datum/act/op/A)
+/obj/item/spacecasinocash_fake/proc/casino_fake_take(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/amount = A.step_value("k323")
+	var/amount = num_or_null(A.step_value("k323"))
 	if(!src || QDELETED(src))
 		return OP_OK
 	amount = round(CLAMP(amount, 0, src.worth))

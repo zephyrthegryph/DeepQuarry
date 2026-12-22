@@ -49,6 +49,24 @@ import type {
 
 type ColorPickerData = ColorPickerModalData;
 
+// The server owns expiration. Animate only this progress bar between updates.
+function PickerCountdown({ remaining }: { remaining: number }) {
+  const [progress, setProgress] = useState(1);
+  const duration = useRef(remaining);
+  useEffect(() => {
+    const deadline = Date.now() + remaining * 100;
+    const timer = setInterval(() => {
+      const left = Math.max(0, deadline - Date.now());
+      setProgress(left / (duration.current * 100));
+      if (!left) {
+        clearInterval(timer);
+      }
+    }, 100);
+    return () => clearInterval(timer);
+  }, [remaining]);
+  return <Loader value={progress} />;
+}
+
 type ColorPickerModalProps = Record<never, never>;
 
 export const ColorPickerModal: React.FC<ColorPickerModalProps> = () => {
@@ -124,13 +142,14 @@ export const ColorPickerModal: React.FC<ColorPickerModalProps> = () => {
   }
   return (
     <Window
+      hideStatus
       fitPerOpen
       height={message ? 460 : 420}
       title={title}
       width={600}
       theme="generic"
     >
-      {!!timeout && <Loader value={timeout} />}
+      {!!timeout && <PickerCountdown remaining={timeout} />}
       <Window.Content>
         <Stack fill vertical>
           {!!autofocus && <Autofocus />}

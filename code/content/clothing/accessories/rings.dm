@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/clothing/accessory/ring)
 CAPABILITIES(/obj/item/clothing/accessory/ring/engagement)
 	op("present", in_hand(), label("Present"), then(PROC_REF(ring_presented)))
 
-/obj/item/clothing/accessory/ring/engagement/proc/ring_presented(datum/act/op/A)
+/obj/item/clothing/accessory/ring/engagement/proc/ring_presented(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_warning("You get down on one knee, presenting %T%.")), \
 		MSG_OTHERS(span_warning("%U% gets down on one knee, presenting %T%.")))
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/reagent/sleepy)
 //Seals and Signet Rings
 
 /obj/item/clothing/accessory/ring/seal
-	var/stamptext = null
+	var/stamptext = null //: text|null
 
 /obj/item/clothing/accessory/ring/seal/secgen
 	name = "Secretary-General's official seal"
@@ -108,13 +108,13 @@ MSG_DEF_SELF(signet/claimed, "it has already been claimed")
 CAPABILITIES(/obj/item/clothing/accessory/ring/seal/signet)
 	op("claim", in_hand(), label("Claim"), needs(req_is(nameof(nameset), FALSE, because = MSG(signet/claimed))), then(PROC_REF(ring_claimed)))
 
-/obj/item/clothing/accessory/ring/seal/signet/proc/ring_claimed(datum/act/op/A)
+/obj/item/clothing/accessory/ring/seal/signet/proc/ring_claimed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You claim the [src] as your own!"))
 	change_name(user)
 	set_nameset(TRUE)
 
-/obj/item/clothing/accessory/ring/seal/signet/proc/change_name(signet_name = "Unknown")
+/obj/item/clothing/accessory/ring/seal/signet/proc/change_name(signet_name /*: /mob|text */ = "Unknown") as null
 	name = "[signet_name]'s signet ring"
 	desc = "A signet ring belonging to [signet_name], for when you're too sophisticated to sign letters."
 
@@ -132,10 +132,10 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/wedding)
 	op("engrave", in_hand(), label("Engrave"),
 		asks(/datum/prompt/text, keeps = 0, fields = list("question" = "Would you like to change the holoengraving on the ring?", "title" = "Name your spouse", "default" = "Bae", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0)), then(PROC_REF(engraving_picked)))
 
-/obj/item/clothing/accessory/ring/wedding/proc/engraving_picked(datum/act/op/A)
-	var/datum/prompt/text/picked = A.answer
+/obj/item/clothing/accessory/ring/wedding/proc/engraving_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
 	if(picked.value)
-		set_partnername(picked.value)
+		set_partnername(text_or_null(picked.value))
 		name = "[initial(name)] - [partnername]"
 	return OP_OK
 
@@ -152,19 +152,19 @@ CAPABILITIES(/obj/item/clothing/accessory/ring/wedding)
 	icon_state = "material"
 	material_slowdown_multiplier = 0 //it's a ring, it's never gonna be heavy enough to matter
 
-TYPE_TABLE_DECLARE(/obj/item/clothing/accessory/ring/material, ring_forced_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/item/clothing/accessory/ring/material, ring_forced_material, as text, null)
 
 /// The material it is made of (derives(), at init, before find_material reads it): the type's forced one, else its default.
-/obj/item/clothing/accessory/ring/material/proc/forced_material()
+/obj/item/clothing/accessory/ring/material/proc/forced_material() as text
 	return TYPE_TABLE_GET(src, ring_forced_material) || default_material
 
 /// A material ring is made of its material (steel when it names none); one with no such material is discarded.
-/obj/item/clothing/accessory/ring/material/proc/find_material(mapload)
+/obj/item/clothing/accessory/ring/material/proc/find_material(mapload as num) as num
 	material = get_material_by_name(default_material || MAT_STEEL)
 	if(!istype(material))
 		return INITIALIZE_HINT_QDEL
 
-/obj/item/clothing/accessory/ring/material/proc/show_material_identity()
+/obj/item/clothing/accessory/ring/material/proc/show_material_identity() as null
 	name = "[material.display_name] ring"
 	desc = "A ring made from [material.display_name]."
 	set_color(material.icon_colour)

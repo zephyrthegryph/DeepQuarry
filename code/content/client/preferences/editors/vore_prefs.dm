@@ -6,13 +6,13 @@
 // The tab also holds the adult content settings (the player's own preferences, not the character's), changed through "toggle_adult".
 
 /// The adult content settings the Preferences tab holds: wire name -> the player preference.
-GLOBAL_LIST_INIT(adult_content_prefs, list(
+GLOBAL_LIST_INIT(adult_content_prefs, list( //: list(text = path)
 	"visible_tummies" = /datum/preference/toggle/tummy_sprites,
 	"micro_pickup" = /datum/preference/toggle/micro_pickup,
 ))
 
 /// The Vore Panel actions that change a preference: the ones this tab may send on.
-GLOBAL_LIST_INIT(vore_pref_actions, list(
+GLOBAL_LIST_INIT(vore_pref_actions, list( //: list(text)
 	"toggle_digest", "toggle_absorbable", "toggle_devour", "toggle_mobvore", "toggle_allowtemp", "toggle_feed", "toggle_healbelly",
 	"toggle_dropnom_prey", "toggle_dropnom_pred", "toggle_afk_prey", "toggle_afk_pred",
 	"toggle_drop_vore", "toggle_slip_vore", "toggle_stumble_vore", "toggle_throw_vore", "toggle_phase_vore", "toggle_food_vore",
@@ -40,7 +40,7 @@ GLOBAL_LIST_INIT(vore_pref_actions, list(
 UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micro_pickup = bool()), prefs = nullable(row())))
 
 /datum/preference_editor/vore_prefs/build_ui_data(datum/preferences/preferences)
-	var/list/adult = list()
+	var/list/adult /*: list(text = num) */ = list()
 	for(var/wire_name in GLOB.adult_content_prefs)
 		adult[wire_name] = preferences.read_preference(GLOB.adult_content_prefs[wire_name]) ? TRUE : FALSE
 	var/mob/M = preferences.client()?.mob
@@ -53,7 +53,7 @@ UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micr
 	)
 
 /// /datum/preference_editor/vore_prefs's actions: the Vore Panel's preference actions (GLOB.vore_pref_actions), arguments through the handlers' own schemas.
-/datum/preference_editor/vore_prefs/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/vore_prefs/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	if(action == "toggle_adult")
 		var/list/typed = payload_args(src, params, list("pref" = enum(assoc_to_keys(GLOB.adult_content_prefs))))
 		if(!typed)
@@ -71,7 +71,7 @@ UI_SCHEMA(pref_editor_vore_prefs, row(adult = row(visible_tummies = bool(), micr
 
 /// Runs one preference action on the user's own Vore Panel (its handler changes the live mob and the vore save's copy), then writes the
 /// mob's vore settings to the vore save.
-/datum/preference_editor/vore_prefs/proc/apply_action(mob/user, action, list/params)
+/datum/preference_editor/vore_prefs/proc/apply_action(mob/user, action as text, list/params /*: list(text = json) */) as num
 	var/datum/vore_look/panel = user.vore_panel_ensure()
 	var/was_unsaved = panel.unsaved_changes // the bellies may hold edits this change says nothing about
 	var/datum/op_result/result = op_ui_act(user, panel, action, params || list())

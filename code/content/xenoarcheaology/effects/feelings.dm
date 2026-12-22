@@ -6,9 +6,9 @@
 	name = "Feelings"
 	effect_type = EFFECT_FEELINGS
 	var/feeling_type = 1 as num //If we're good, bad, or cannibalistic feelings. Defaults to good. Changed in init.
-	var/list/messages = list() // ALLOW(instance_list): d: every feelings effect defines its messages
+	var/list/messages = list() /* ALLOW(instance_list): d: every feelings effect defines its messages */ //: list(text)
 
-	var/list/drastic_messages
+	var/list/drastic_messages //: list(text)
 
 	effect_state = "summoning"
 	effect_color = "#69008f"
@@ -110,7 +110,7 @@
 	var/atom/holder = get_master_holder()
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/carbon/human/H in range(src.effectrange,T))
+		for (var/mob/living/carbon/human/H in exterior_range(src.effectrange,T))
 			if(prob(5))
 				if(prob(75))
 					to_chat(H, span_red("[pick(messages)]"))
@@ -127,7 +127,7 @@
 	var/atom/holder = get_master_holder()
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/carbon/human/H in range(src.effectrange,T))
+		for (var/mob/living/carbon/human/H in exterior_range(src.effectrange,T))
 			if(prob(50))
 				if(prob(95))
 					to_chat(H, span_red("<font size='[num2text(rand(1,5))]'> " + span_bold("[pick(drastic_messages)]") + " </font>"))

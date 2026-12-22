@@ -1,5 +1,5 @@
 /datum/computer_file/data/waypoint
-	var/list/fields
+	var/list/fields //: record(name = text|null, x = num|null, y = num|null)
 	filetype = "WPT"
 
 /datum/computer_file/data/waypoint/New()
@@ -15,9 +15,9 @@ REGISTRY_MEMBERSHIP(/datum/computer_file/data/waypoint, REGISTRY_WAYPOINTS)
 	icon_keyboard = "teleport_key"
 	icon_screen = "helm"
 	COOLDOWN_DECLARE(map_refresh_cd)
-	var/list/known_sectors
-	var/dx		//desitnation
-	var/dy		//coordinates
+	var/list/known_sectors //: list(text = /datum/computer_file/data/waypoint)
+	var/dx		/* desitnation */ //: num|null
+	var/dy		/* coordinates */ //: num|null
 	var/speedlimit = 1/(20 SECONDS) as num //top speed for autopilot, 5
 	var/accellimit = 0.001 as num //manual limiter for acceleration
 	// req_one_access = list(ACCESS_PILOT) // // removed hard access locks.
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm)
 CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	configure(light_glow(color = "#70ffa0"))
 
-/obj/machinery/computer/ship/helm/proc/get_known_sectors()
+/obj/machinery/computer/ship/helm/proc/get_known_sectors() as null
 	// ALLOW(spatial): a deliberate whole-world search: the target is not tied to any holder or z-level index
 	var/area/overmap/map = locate() in world
 	for(var/obj/effect/overmap/visitable/S in area_contents_of_type(map, /obj/effect/overmap/visitable))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 			R.fields["y"] = S.y
 			rel_add(src, nameof(known_sectors), R, S.name)
 
-/obj/machinery/computer/ship/helm/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/ship/helm/proc/work_step(datum/act/timer/A) as num
 	if(!dx || !dy || !linked() || !using_map)
 		return PROCESS_KILL
 	var/turf/T = locate(dx,dy,using_map.overmap_z)
@@ -102,14 +102,14 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 		else if(speed + acceleration <= speedlimit)
 			linked().accelerate(direction, accellimit)
 
-/obj/machinery/computer/ship/helm/relaymove(mob/user, direction)
+/obj/machinery/computer/ship/helm/relaymove(mob/user, direction as num)
 	if(viewing_overmap(user) && linked())
 		linked().relaymove(user, direction, accellimit)
 		return 1
 
 
 
-/obj/machinery/computer/ship/helm/proc/update_map()
+/obj/machinery/computer/ship/helm/proc/update_map() as null
 	linked().update_screen()
 
 /obj/machinery/computer/ship/helm/tgui_close(mob/user)
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	return data
 
 /// /obj/machinery/computer/ship/helm's window data.
-/obj/machinery/computer/ship/helm/proc/ui_data_obj_machinery_computer_ship_helm(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/ship/helm/proc/ui_data_obj_machinery_computer_ship_helm(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	var/turf/T = get_turf(linked())
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	if(!linked())
 		return /datum/msg/req_silent
 
-/obj/machinery/computer/ship/helm/proc/ui_act_update_camera_view(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_update_camera_view(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!COOLDOWN_FINISHED(src, map_refresh_cd))
 		to_chat(user, span_warning("You cannot refresh the map so often."))
@@ -196,25 +196,25 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	helm_terminal_feedback(user)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/add_is_new(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/add_is_new(datum/act/op/A) as num
 	return A.args["add"] == "new"
 
-/obj/machinery/computer/ship/helm/proc/add_name_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/add_name_default(datum/act/op/A) as text
 	return "Sector #[length(known_sectors)]"
 
-/obj/machinery/computer/ship/helm/proc/add_x_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/add_x_default(datum/act/op/A) as num
 	return linked()?.x
 
-/obj/machinery/computer/ship/helm/proc/add_y_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/add_y_default(datum/act/op/A) as num
 	return linked()?.y
 
-/obj/machinery/computer/ship/helm/proc/map_max_x(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/map_max_x(datum/act/op/A) as num
 	return world.maxx
 
-/obj/machinery/computer/ship/helm/proc/map_max_y(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/map_max_y(datum/act/op/A) as num
 	return world.maxy
 
-/obj/machinery/computer/ship/helm/proc/ui_act_add(datum/act/op/A, add)
+/obj/machinery/computer/ship/helm/proc/ui_act_add(datum/act/op/A, add as text) as num
 	var/mob/user = A.actor
 	if(tgui_status(A.actor, tgui_state()) != STATUS_INTERACTIVE) // the answer counts while the console still lets its asker work it
 		return FALSE
@@ -243,32 +243,32 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	return TRUE
 
 /// The waypoint a handle names: one of this console's own entries.
-/obj/machinery/computer/ship/helm/proc/waypoint_of(handle)
-	var/list/entries = list()
+/obj/machinery/computer/ship/helm/proc/waypoint_of(handle as num|text) as /datum
+	var/list/entries /*: list(/datum/computer_file/data/waypoint|null) */ = list()
 	for(var/key in known_sectors)
 		entries += LAZYACCESS(known_sectors, key)
 	return ui_member(handle, entries, /datum/computer_file/data/waypoint)
 
-/obj/machinery/computer/ship/helm/proc/ui_act_remove(datum/act/op/A, remove)
+/obj/machinery/computer/ship/helm/proc/ui_act_remove(datum/act/op/A, remove as text) as num
 	var/datum/computer_file/data/waypoint/entry = waypoint_of(remove)
 	if(entry && LAZYACCESS(known_sectors, entry.fields["name"]) == entry) // only our own entries
 		rel_add(src, nameof(known_sectors), null, entry.fields["name"]) // disposes of the owned record
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/setcoord_x(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/setcoord_x(datum/act/op/A) as num
 	return !!A.args["setx"]
 
-/obj/machinery/computer/ship/helm/proc/setcoord_y(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/setcoord_y(datum/act/op/A) as num
 	return !!A.args["sety"]
 
-/obj/machinery/computer/ship/helm/proc/setcoord_x_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/setcoord_x_default(datum/act/op/A) as num
 	return dx
 
-/obj/machinery/computer/ship/helm/proc/setcoord_y_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/setcoord_y_default(datum/act/op/A) as num
 	return dy
 
-/obj/machinery/computer/ship/helm/proc/ui_act_setcoord(datum/act/op/A, setx, sety)
+/obj/machinery/computer/ship/helm/proc/ui_act_setcoord(datum/act/op/A, setx as num, sety as num) as num
 	if(tgui_status(A.actor, tgui_state()) != STATUS_INTERACTIVE) // the answer counts while the console still lets its asker work it
 		return FALSE
 	var/newx = setx ? A.step_value("x") : null
@@ -280,40 +280,40 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_setds(datum/act/op/A, x, y)
+/obj/machinery/computer/ship/helm/proc/ui_act_setds(datum/act/op/A, x as num, y as num) as num
 	set_dx(x)
 	set_dy(y)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_reset(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_reset(datum/act/op/A) as num
 	set_dx(0)
 	set_dy(0)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/speedlimit_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/speedlimit_default(datum/act/op/A) as num
 	return speedlimit * 1000
 
-/obj/machinery/computer/ship/helm/proc/accellimit_default(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/accellimit_default(datum/act/op/A) as num
 	return accellimit * 1000
 
-/obj/machinery/computer/ship/helm/proc/ui_act_speedlimit(datum/act/op/A)
-	var/newlimit = A.step_value("limit")
+/obj/machinery/computer/ship/helm/proc/ui_act_speedlimit(datum/act/op/A) as num
+	var/newlimit = num_or_null(A.step_value("limit"))
 	if(newlimit)
 		set_speedlimit(CLAMP(newlimit/1000, 0, 100))
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_accellimit(datum/act/op/A)
-	var/newlimit = A.step_value("limit")
+/obj/machinery/computer/ship/helm/proc/ui_act_accellimit(datum/act/op/A) as num
+	var/newlimit = num_or_null(A.step_value("limit"))
 	if(newlimit)
 		set_accellimit(max(newlimit/1000, 0))
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
 /// Apply the helm's fingerprint and actor-specific keyboard presentation together.
-/obj/machinery/computer/ship/helm/proc/helm_terminal_feedback(mob/user)
+/obj/machinery/computer/ship/helm/proc/helm_terminal_feedback(mob/user) as null
 	add_fingerprint(user)
 	if(!issilicon(user))
 		play_sfx(src, SFX_TERMINAL_TYPE)
@@ -323,7 +323,7 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	step = FALSE
 	timeout = 0
 
-/datum/prompt/number/helm_limit/normalize(given)
+/datum/prompt/number/helm_limit/normalize(given as num)
 	return isnum(given) ? given : null
 
 /datum/prompt/number/helm_limit/speed
@@ -336,17 +336,17 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	title = "Acceleration limit"
 	max_value = INFINITY
 
-/obj/machinery/computer/ship/helm/proc/ui_act_move(datum/act/op/A, dir)
+/obj/machinery/computer/ship/helm/proc/ui_act_move(datum/act/op/A, dir as num) as num
 	linked().relaymove(A.actor, dir, accellimit)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_brake(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_brake(datum/act/op/A) as num
 	linked().decelerate()
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_apilot(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_apilot(datum/act/op/A) as num
 	if(autopilot_disabled)
 		set_autopilot(FALSE)
 	else
@@ -354,15 +354,15 @@ CAPABILITIES(/obj/machinery/computer/ship/helm/adv)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_apilot_lock(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_apilot_lock(datum/act/op/A) as num
 	set_autopilot_disabled(!autopilot_disabled)
 	set_autopilot(FALSE)
 	helm_terminal_feedback(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/helm/proc/ui_act_manual(datum/act/op/A)
+/obj/machinery/computer/ship/helm/proc/ui_act_manual(datum/act/op/A) as num
 	var/mob/user = A.actor
-	if(get_dist(user, src) > 1 || user.blinded || !linked())
+	if(exterior_dist(user, src) > 1 || user.blinded || !linked())
 		return FALSE
 	else if(!viewing_overmap(user) && linked())
 		start_coordinated_remoteview(src, user, linked(), viewers, /datum/remote_view_config/overmap_ship_control)
@@ -383,7 +383,7 @@ CAPABILITIES(/obj/machinery/computer/ship/navigation)
 	owns_one(nameof(nav_tgui), starts = /datum/tgui_module/ship/nav)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/nav))
 
-/obj/machinery/computer/ship/navigation/proc/hook_navigation_module()
+/obj/machinery/computer/ship/navigation/proc/hook_navigation_module() as null
 	if(linked())
 		nav_tgui.attempt_hook_up(linked())
 
@@ -393,7 +393,7 @@ CAPABILITIES(/obj/machinery/computer/ship/navigation)
 		nav_tgui?.attempt_hook_up(sector)
 
 
-/obj/machinery/computer/ship/navigation/sync_linked(user)
+/obj/machinery/computer/ship/navigation/sync_linked(user /*: /mob */)
 	return nav_tgui?.sync_linked()
 
 

@@ -22,15 +22,15 @@ CAPABILITIES(/obj/machinery/fusion_fuel_compressor)
 	op("eject_sheet", inputs(hand(), menu()), ungated(), answers(INTENT_EJECT), label("Eject Supermatter Sheet"), wait(0), when(nameof(blitzprogress)), then(PROC_REF(sheet_ejected)))
 	default_parts()
 
-/obj/machinery/fusion_fuel_compressor/proc/dragged_compressed(datum/act/op/A)
+/obj/machinery/fusion_fuel_compressor/proc/dragged_compressed(datum/act/op/A) as num
 	do_special_fuel_compression(A.dragged, A.actor)
 	return OP_OK
 
-/obj/machinery/fusion_fuel_compressor/proc/container_compressed(datum/act/op/A)
+/obj/machinery/fusion_fuel_compressor/proc/container_compressed(datum/act/op/A) as num
 	do_special_fuel_compression(A.held, A.actor)
 	return OP_OK
 
-/obj/machinery/fusion_fuel_compressor/proc/do_special_fuel_compression(obj/item/thing, mob/user)
+/obj/machinery/fusion_fuel_compressor/proc/do_special_fuel_compression(obj/item/thing, mob/user) as num
 	if(istype(thing) && thing.reagents && thing.reagents.total_volume && thing.is_open_container())
 		if(thing.reagents.reagent_list.len > 1)
 			to_chat(user, span_warning("The contents of \the [thing] are impure and cannot be used as fuel."))
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_compressor)
 	return 0
 
 /// Sheets in: a fuel rod, a blitz rod started or finished, or what is missing.
-/obj/machinery/fusion_fuel_compressor/proc/sheets_compressed(datum/act/op/A)
+/obj/machinery/fusion_fuel_compressor/proc/sheets_compressed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/material/M = A.held
 	. = OP_OK
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_compressor)
 			to_chat(user, span_warning("A blitz rod is currently in progress! Either add 25 phoron sheets to complete it, or eject the supermatter sheet!"))
 
 /// The supermatter sheet of an unfinished blitz rod comes back out.
-/obj/machinery/fusion_fuel_compressor/proc/sheet_ejected(datum/act/op/A)
+/obj/machinery/fusion_fuel_compressor/proc/sheet_ejected(datum/act/op/A) as num
 	if(blitzprogress)
 		new/obj/item/stack/material/supermatter(get_turf(src))
 		set_blitzprogress(0)

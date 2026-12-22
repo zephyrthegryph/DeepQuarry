@@ -10,7 +10,7 @@
 /datum/reagent/serotrotium/venom
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/serotrotium/venom/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/serotrotium/venom/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(30))
 		if(prob(25))
 			M.emote(pick("shiver", "blink_r"))

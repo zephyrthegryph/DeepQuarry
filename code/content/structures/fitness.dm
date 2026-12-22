@@ -8,15 +8,16 @@
 	desc = "A punching bag."
 	icon_state = "punchingbag"
 	density = TRUE
-	var/static/list/hit_message = list("hit", "punch", "kick", "robust")
+	var/static/list/hit_message = list("hit", "punch", "kick", "robust") //: list(text)
 
 CAPABILITIES(/obj/structure/fitness/punchingbag)
 	op("hand", hand(), stance(I_HURT), label("Punch"), then(PROC_REF(interaction_hand)))
 
-/obj/structure/fitness/punchingbag/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/carbon/human/user = A.actor
-	if(!istype(user))
+/obj/structure/fitness/punchingbag/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/carbon/human))
 		return TRUE
+	var/mob/living/carbon/human/user = acting_mob
 	if(nutrition_of(user) < 70) // Set minimum nutrition_of(src) to be the same as in fitness_machines_vr.dm
 		to_chat(user, span_warning("You need more energy to use the punching bag. Go eat something."))
 	else if(STATE_GET(user, bodyweight, weight) < 70) // Add weight loss to old fitness equipment
@@ -36,14 +37,14 @@ CAPABILITIES(/obj/structure/fitness/punchingbag)
 	desc = "A machine used to lift weights."
 	icon_state = "weightlifter"
 	var/weight = 1 as num
-	var/static/list/qualifiers = list("with ease", "without any trouble", "with great effort")
+	var/static/list/qualifiers = list("with ease", "without any trouble", "with great effort") //: list(text)
 
 CAPABILITIES(/obj/structure/fitness/weightlifter)
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_UNIQUE))
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 	op("lift", hand(), label("Lift"), when(req_actor_kind(/mob/living/carbon/human)), needs(req(PROC_REF(can_lift))), claims(), begins(PROC_REF(lift_begins)), wait(PROC_REF(lift_time)), on_interrupt(PROC_REF(lift_interrupted)), then(PROC_REF(lifted)))
 
-/obj/structure/fitness/weightlifter/proc/wrench_used(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT, 1.5)
 	weight = ((weight) % qualifiers.len) + 1
@@ -51,11 +52,11 @@ CAPABILITIES(/obj/structure/fitness/weightlifter)
 	return OP_OK
 
 /// Requirement: the person can lift right now.
-/obj/structure/fitness/weightlifter/proc/can_lift(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/can_lift(datum/act/op/A) as text
 	return read_once(weightlift_refusal(A.actor)) // nutrition and weight are asked when the lift starts
 
 /// Why `user` can't use the weight machine now, or null: on it, fed, heavy enough, and nobody else on it.
-/obj/structure/fitness/weightlifter/proc/weightlift_refusal(mob/lifter)
+/obj/structure/fitness/weightlifter/proc/weightlift_refusal(mob/lifter) as text
 	var/mob/living/carbon/human/user = lifter
 	if(user.loc != loc)
 		return "You must be on the weight machine to use it."
@@ -66,18 +67,18 @@ CAPABILITIES(/obj/structure/fitness/weightlifter)
 	return null
 
 /// How long a lift takes: heavier weights take longer.
-/obj/structure/fitness/weightlifter/proc/lift_time(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/lift_time(datum/act/op/A) as num
 	return 3 SECONDS + (weight * 10)
 
 /// The start of a lift: the weights rise and the lifter faces the machine. It says nothing.
-/obj/structure/fitness/weightlifter/proc/lift_begins(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/lift_begins(datum/act/op/A) as null
 	var/mob/living/carbon/human/user = A.actor
 	play_sfx(src, SFX_EFFECTS_WEIGHTLIFTER)
 	user.set_dir(SOUTH)
 	flick("[icon_state]_[weight]", src)
 	return null
 
-/obj/structure/fitness/weightlifter/proc/lifted(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/lifted(datum/act/op/A) as null
 	var/mob/living/carbon/human/user = A.actor
 	play_sfx(src, SFX_EFFECTS_WEIGHTDROP)
 	user.adjust_nutrition(weight * -10)
@@ -85,7 +86,7 @@ CAPABILITIES(/obj/structure/fitness/weightlifter)
 	STATE_SET(user, bodyweight, weight, STATE_GET(user, bodyweight, weight) - (0.25 * weightloss_enhanced * (0.01 * STATE_GET(user, bodyweight, weight_loss))))
 	to_chat(user, span_notice("You lift the weights [qualifiers[weight]]."))
 
-/obj/structure/fitness/weightlifter/proc/lift_interrupted(datum/act/op/A)
+/obj/structure/fitness/weightlifter/proc/lift_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("Against your previous judgement, perhaps working out is not for you."))
 
 /obj/structure/fitness/boxing_ropes

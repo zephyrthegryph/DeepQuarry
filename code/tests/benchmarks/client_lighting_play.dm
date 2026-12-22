@@ -7,7 +7,7 @@
 	/// The light-move share of the last play() (the rest is door flips).
 	var/last_move_ms = 0
 
-/datum/benchmark/client_lighting_play/proc/doors(n)
+/datum/benchmark/client_lighting_play/proc/doors(n) as /list
 	. = list()
 	for(var/obj/machinery/door/airlock/A in world)
 		if(A.opacity && isturf(A.loc))
@@ -16,7 +16,7 @@
 				return
 
 /// One round: every door flips opacity twice (close/open as sight sees it) and every moved light steps east and back.
-/datum/benchmark/client_lighting_play/proc/play(list/doors, list/lights, rounds)
+/datum/benchmark/client_lighting_play/proc/play(list/doors, list/lights, rounds) as num
 	var/start = REALTIMEOFDAY
 	var/move_ds = 0
 	for(var/r in 1 to rounds)
@@ -39,7 +39,7 @@
 	last_move_ms = move_ds * 100
 	return (REALTIMEOFDAY - start) * 100
 
-/datum/benchmark/client_lighting_play/proc/contents_loop_ms()
+/datum/benchmark/client_lighting_play/proc/contents_loop_ms() as /list
 	var/start = REALTIMEOFDAY
 	var/n = 0
 	for(var/turf/T as anything in block(locate(1, 1, 1), locate(world.maxx, world.maxy, world.maxz)))
@@ -87,7 +87,7 @@
 
 /// Lights and walls for a floor fixture: a light every 6 turfs, a wall line every 8 with gaps. The event then destroys walls, and the lights'
 /// reaches and the opacity batching work for the explosion.
-/datum/benchmark/proc/client_lighting_fixture(list/turfs)
+/datum/benchmark/proc/client_lighting_fixture(list/turfs /*: list(/turf) */) as null
 	SSlighting.light_step(0, TRUE)
 	var/lights = 0
 	var/walls = 0
@@ -104,7 +104,7 @@
 		"refreshes" = GLOB.client_flat_light_refreshes)
 
 /// The counters the event moved.
-/datum/benchmark/proc/client_lighting_fixture_report()
+/datum/benchmark/proc/client_lighting_fixture_report() as null
 	if(!client_fixture)
 		return
 	metric("client_event_lights", client_fixture["lights"], "lights", "none")

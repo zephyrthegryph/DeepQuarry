@@ -5,7 +5,7 @@
 	complexity = 5
 	category_text = "Power - Passive"
 
-/obj/item/integrated_circuit/passive/power/proc/handle_passive_energy()
+/obj/item/integrated_circuit/passive/power/proc/handle_passive_energy() as num
 	return
 
 // For calculators.
@@ -82,7 +82,7 @@
 	complexity = 10
 	spawn_flags = IC_SPAWN_RESEARCH
 
-/obj/item/integrated_circuit/passive/power/metabolic_siphon/proc/test_validity(mob/living/carbon/human/host)
+/obj/item/integrated_circuit/passive/power/metabolic_siphon/proc/test_validity(mob/living/carbon/human/host) as num
 	if(!host || HAS_SYNTHETIC_BIOLOGY(host) || host.stat == DEAD || nutrition_of(host) <= 10)
 		return FALSE // Robots and dead people don't have a metabolism.
 	return TRUE
@@ -135,7 +135,7 @@
 	activators = list()
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	var/volume = 60 as num
-	var/static/list/fuel = list(REAGENT_ID_PHORON = 50000, REAGENT_ID_SLIMEJELLY = 25000, REAGENT_ID_FUEL = 15000, REAGENT_ID_CARBON = 10000, REAGENT_ID_ETHANOL= 10000, REAGENT_ID_NUTRIMENT = 8000, REAGENT_ID_BLOOD = 5000)
+	var/static/list/fuel = list(REAGENT_ID_PHORON = 50000, REAGENT_ID_SLIMEJELLY = 25000, REAGENT_ID_FUEL = 15000, REAGENT_ID_CARBON = 10000, REAGENT_ID_ETHANOL= 10000, REAGENT_ID_NUTRIMENT = 8000, REAGENT_ID_BLOOD = 5000) //: list(text = num)
 
 CAPABILITIES(/obj/item/integrated_circuit/passive/power/chemical_cell)
 	reagents(nameof(volume))

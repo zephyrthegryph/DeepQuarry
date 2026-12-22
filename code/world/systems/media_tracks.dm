@@ -3,19 +3,19 @@ SYSTEM_DEF(media_tracks)
 	init_stage = INITSTAGE_EARLY
 
 	/// Every track, including secret
-	var/list/all_tracks = list()
+	var/list/all_tracks = list() //: list(/datum/track)
 	/// Non-secret jukebox tracks
-	var/list/jukebox_tracks = list()
+	var/list/jukebox_tracks = list() //: list(/datum/track)
 	/// Lobby music tracks
-	var/list/lobby_tracks = list()
+	var/list/lobby_tracks = list() //: list(/datum/track)
 	/// Casino jukebox tracks.
-	var/list/casino_tracks = list()
+	var/list/casino_tracks = list() //: list(/datum/track)
 
 /datum/system/media_tracks/initialize()
 	load_tracks()
 	sort_tracks()
 
-/datum/system/media_tracks/proc/load_tracks()
+/datum/system/media_tracks/proc/load_tracks() as null
 	for(var/filename in CONFIG_GET(str_list/jukebox_track_files))
 		report_progress("Loading jukebox track: [filename]")
 
@@ -23,7 +23,7 @@ SYSTEM_DEF(media_tracks)
 			log_world("## ERROR File not found: [filename]")
 			continue
 
-		var/list/jsonData = json_decode(file2text(filename))
+		var/list/jsonData /*: json */ = json_decode(file2text(filename))
 
 		if(!istype(jsonData))
 			log_world("## ERROR Failed to read tracks from [filename], json_decode failed.")
@@ -57,7 +57,7 @@ SYSTEM_DEF(media_tracks)
 
 			rel_add(src, nameof(all_tracks), T)
 
-/datum/system/media_tracks/proc/sort_tracks()
+/datum/system/media_tracks/proc/sort_tracks() as null
 	report_progress("Sorting media tracks...")
 	sortTim(all_tracks, GLOBAL_PROC_REF(cmp_media_track_asc))
 
@@ -73,7 +73,7 @@ SYSTEM_DEF(media_tracks)
 		if(T.casino)
 			rel_add(src, nameof(casino_tracks), T)
 
-/datum/system/media_tracks/proc/manual_track_add(mob/user)
+/datum/system/media_tracks/proc/manual_track_add(mob/user) as null
 	if(!admin_require(user?.client, R_DEBUG|R_FUN, "check_rights in [callee?.proc]"))
 		return
 
@@ -84,11 +84,11 @@ SYSTEM_DEF(media_tracks)
 /// secret/lobby/casino marks. Each question is a request this record owns (the open request keeps it, and its answerer is the admin);
 /// a cancel, or an admin who lost the rights, ends it.
 /datum/media_track_add
-	var/url
-	var/title
-	var/duration
-	var/artist
-	var/genre
+	var/url //: text|null
+	var/title //: text|null
+	var/duration //: num|null
+	var/artist //: text|null
+	var/genre //: text|null
 	var/secret as num|null
 	var/lobby as num|null
 
@@ -106,14 +106,14 @@ SYSTEM_DEF(media_tracks)
 	rights = R_DEBUG|R_FUN
 	recheck_on_open = TRUE
 
-/datum/media_track_add/proc/ask_text(mob/user, handler, title, question, multiline = FALSE as num)
+/datum/media_track_add/proc/ask_text(mob/user, handler as text, title as text, question as text, multiline = FALSE as num) as null
 	open_request(src, /datum/prompt/text/media_track, handler, answerer = user, title = title, question = question, multiline = multiline)
 
-/datum/media_track_add/proc/ask_mark(mob/user, handler, title, question)
+/datum/media_track_add/proc/ask_mark(mob/user, handler as text, title as text, question as text) as null
 	open_request(src, /datum/prompt/choice/media_track, handler, answerer = user, title = title, question = question, choices = list("Yes", "Cancel", "No"))
 
-/datum/media_track_add/proc/url_entered(datum/act/request/A)
-	url = A.answer?.value
+/datum/media_track_add/proc/url_entered(datum/act/request/A) as null
+	url = text_or_null(A.answer?.value)
 	if(!url)
 		return
 	var/json
@@ -125,45 +125,45 @@ SYSTEM_DEF(media_tracks)
 		return
 	ask_text(A.request.answerer, PROC_REF(title_entered), "Track Title", "REQUIRED: Provide title for track")
 
-/datum/media_track_add/proc/title_entered(datum/act/request/A)
-	title = A.answer?.value
+/datum/media_track_add/proc/title_entered(datum/act/request/A) as null
+	title = text_or_null(A.answer?.value)
 	if(!title)
 		return
 	open_request(src, /datum/prompt/number, PROC_REF(duration_entered), answerer = A.request.answerer, title = "Track Duration", question = "REQUIRED: Provide duration for track (in deciseconds, aka seconds*10)", timeout = 0, rights = R_DEBUG|R_FUN, recheck_on_open = TRUE)
 
-/datum/media_track_add/proc/duration_entered(datum/act/request/A)
-	duration = A.answer?.value
+/datum/media_track_add/proc/duration_entered(datum/act/request/A) as null
+	duration = num_or_null(A.answer?.value)
 	if(!duration)
 		return
 	ask_text(A.request.answerer, PROC_REF(artist_entered), "Track Artist", "Optional: Provide artist for track")
 
-/datum/media_track_add/proc/artist_entered(datum/act/request/A)
+/datum/media_track_add/proc/artist_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	artist = A.answer.value
+	artist = text_or_null(A.answer.value)
 	ask_text(A.request.answerer, PROC_REF(genre_entered), "Track Genre", "Optional: Provide genre for track (try to match an existing one)")
 
-/datum/media_track_add/proc/genre_entered(datum/act/request/A)
+/datum/media_track_add/proc/genre_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	genre = A.answer.value
+	genre = text_or_null(A.answer.value)
 	ask_mark(A.request.answerer, PROC_REF(secret_chosen), "Track Secret", "Optional: Mark track as secret?")
 
-/datum/media_track_add/proc/secret_chosen(datum/act/request/A)
+/datum/media_track_add/proc/secret_chosen(datum/act/request/A) as null
 	var/choice = A.answer?.value
 	if(!choice || choice == "Cancel")
 		return
 	secret = (choice == "Yes")
 	ask_mark(A.request.answerer, PROC_REF(lobby_chosen), "Track Lobby", "Optional: Mark track as lobby music?")
 
-/datum/media_track_add/proc/lobby_chosen(datum/act/request/A)
+/datum/media_track_add/proc/lobby_chosen(datum/act/request/A) as null
 	var/choice = A.answer?.value
 	if(!choice || choice == "Cancel")
 		return
 	lobby = (choice == "Yes")
 	ask_mark(A.request.answerer, PROC_REF(casino_chosen), "Track Casino", "Optional: Mark track as casino music?")
 
-/datum/media_track_add/proc/casino_chosen(datum/act/request/A)
+/datum/media_track_add/proc/casino_chosen(datum/act/request/A) as null
 	var/choice = A.answer?.value
 	if(!choice || choice == "Cancel")
 		return
@@ -182,11 +182,11 @@ SYSTEM_DEF(media_tracks)
  * "lobby": plays in the lobby (true/false)
  * "casino": plays in the casino (true/false)
  */
-/datum/system/media_tracks/proc/manual_track_entered(mob/user, datum/media_track_add/answers, casino = FALSE as num)
+/datum/system/media_tracks/proc/manual_track_entered(mob/user, datum/media_track_add/answers, casino = FALSE as num) as null
 	var/url = answers.url
 	if(!url)
 		return
-	var/list/json
+	var/list/json /*: json */
 	try
 		json = json_decode(url)
 	catch // ALLOW(silent_catch): malformed input is the expected failure; the caller handles null
@@ -221,13 +221,13 @@ SYSTEM_DEF(media_tracks)
 	report_progress("New media track added by [user.client]: [title]")
 	sort_tracks()
 
-/datum/system/media_tracks/proc/manual_track_remove(mob/user)
+/datum/system/media_tracks/proc/manual_track_remove(mob/user) as null
 	if(!admin_require(user?.client, R_DEBUG|R_FUN, "check_rights in [callee?.proc]"))
 		return
 
 	open_request(src, /datum/prompt/text/media_track, PROC_REF(manual_track_removal_entered), answerer = user, title = "Remove Track", question = "Input track title or URL to remove (must be exact)")
 
-/datum/system/media_tracks/proc/manual_track_removal_entered(datum/act/request/A)
+/datum/system/media_tracks/proc/manual_track_removal_entered(datum/act/request/A) as null
 	var/mob/user = A.request.answerer
 	var/track = A.answer?.value
 	if(!track)
@@ -243,7 +243,7 @@ SYSTEM_DEF(media_tracks)
 
 	to_chat(user, span_warning("Couldn't find a track matching the specified parameters."))
 
-/datum/system/media_tracks/proc/add_track(mob/user, new_url, new_title, new_duration, new_artist, new_genre, new_secret, new_lobby)
+/datum/system/media_tracks/proc/add_track(mob/user, new_url as text, new_title as text, new_duration as num, new_artist as text, new_genre as text, new_secret as num, new_lobby as num) as null
 	if(!admin_require(user.client, R_DEBUG|R_FUN, "add_track", TRUE))
 		return
 	var/datum/track/T = new(new_url, new_title, new_duration, new_artist, new_genre, new_secret, new_lobby)
@@ -252,7 +252,7 @@ SYSTEM_DEF(media_tracks)
 	sort_tracks()
 	return
 
-/datum/system/media_tracks/proc/remove_track(mob/user, datum/track/T)
+/datum/system/media_tracks/proc/remove_track(mob/user, datum/track/T) as null
 	if(!admin_require(user.client, R_DEBUG|R_FUN, "remove_track", TRUE))
 		return
 
@@ -279,13 +279,13 @@ CAPABILITIES(/datum/system/media_tracks)
 	op("vv_add_track", topic_in(VV_TOPIC, "add_track"), then(PROC_REF(vv_topic_add_track)))
 	op("vv_remove_track", topic_in(VV_TOPIC, "remove_track"), then(PROC_REF(vv_topic_remove_track)))
 
-/datum/system/media_tracks/proc/vv_topic_add_track(datum/act/op/A)
+/datum/system/media_tracks/proc/vv_topic_add_track(datum/act/op/A) as num
 	var/mob/user = A.actor
 	manual_track_add(user)
 	user.client?.debug_variables(src)
 	return TRUE
 
-/datum/system/media_tracks/proc/vv_topic_remove_track(datum/act/op/A)
+/datum/system/media_tracks/proc/vv_topic_remove_track(datum/act/op/A) as num
 	var/mob/user = A.actor
 	manual_track_remove(user)
 	user.client?.debug_variables(src)

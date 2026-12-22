@@ -8,26 +8,26 @@
  */
 /datum/priority_queue
 	/// comparison function: a proc-ref slot field, set only from New()'s slot (the proc_slots lint), so no guard
-	var/comparison
+	var/comparison //: /proc|null
 	/// internal array
-	var/list/array
+	var/list/array //: list(nested(num|/turf|null))
 
-/datum/priority_queue/New(cmp)
+/datum/priority_queue/New(cmp /*: /proc */)
 	PROC_SLOT(cmp)
 	comparison = cmp
 	array = list()
 
-/datum/priority_queue/proc/is_empty()
+/datum/priority_queue/proc/is_empty() as num
 	return length(array) == 0
 
-/datum/priority_queue/proc/enqueue(entry)
+/datum/priority_queue/proc/enqueue(entry) as null
 	// Indexed append, not +=: an entry may itself be a list (a search node).
 	LAZYINITLIST(array)
 	array.len++
 	array[length(array)] = entry
 	bubble_up(length(array))
 
-/datum/priority_queue/proc/dequeue()
+/datum/priority_queue/proc/dequeue() as /list /*returns: nested(num|/turf|null)*/
 	if(length(array) == 0)
 		return null
 	. = LAZYACCESS(array, 1)
@@ -35,17 +35,17 @@
 	array.Cut(length(array))
 	bubble_down(1)
 
-/datum/priority_queue/proc/peek()
+/datum/priority_queue/proc/peek() as /list /*returns: nested(num|/turf|null)*/
 	return length(array)? LAZYACCESS(array, 1) : null
 
 // todo: define this
-/datum/priority_queue/proc/bubble_up(index)
+/datum/priority_queue/proc/bubble_up(index as num) as null
 	while(index >= 2 && PLANNED_CALL_GLOBAL(comparison)(LAZYACCESS(array, index), LAZYACCESS(array, index / 2)) < 0)
 		LAZYINITLIST(array); array.Swap(index, index / 2)
 		index /= 2
 
 // todo: define this
-/datum/priority_queue/proc/bubble_down(index)
+/datum/priority_queue/proc/bubble_down(index as num) as null
 	var/length = length(array)
 	var/next = index * 2
 	while(next <= length)
@@ -67,10 +67,10 @@
 /**
  * returns copy of list of entries in no particular order
  */
-/datum/priority_queue/proc/flattened()
+/datum/priority_queue/proc/flattened() as /list /*returns: list(nested(num|/turf|null))*/
 	return LAZYCOPY(array)
 
-/datum/priority_queue/proc/remove_index(index)
+/datum/priority_queue/proc/remove_index(index as num) as /list /*returns: nested(num|/turf|null)*/
 	var/length = length(array)
 	if(!index || index > length)
 		return
@@ -83,11 +83,11 @@
 	array.Cut(length(array))
 	bubble_down(index)
 
-/datum/priority_queue/proc/find(entry)
+/datum/priority_queue/proc/find(entry) as num
 	return LAZYFIND(array, entry)
 
-/datum/priority_queue/proc/remove_entry(entry)
+/datum/priority_queue/proc/remove_entry(entry) as /list /*returns: nested(num|/turf|null)*/
 	return remove_index(LAZYFIND(array, entry))
 
-/datum/priority_queue/proc/size()
+/datum/priority_queue/proc/size() as num
 	return length(array)

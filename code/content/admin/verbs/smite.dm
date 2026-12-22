@@ -1,4 +1,4 @@
-/client/proc/smite(mob/living/carbon/human/target in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
+/client/proc/smite(mob/living/carbon/human/target in REGISTRY_MEMBERS(REGISTRY_PLAYERS)) as null
 	set name = "Smite"
 	set desc = "Abuse a player with various 'special treatments' from a list."
 	set category = VERB_CAT_FUN_DO_NOT
@@ -16,7 +16,7 @@
 	if(!istype(target))
 		return
 
-	var/static/list/smite_types = list(SMITE_BREAKLEGS,SMITE_BLUESPACEARTILLERY,SMITE_SPONTANEOUSCOMBUSTION,SMITE_LIGHTNINGBOLT,
+	var/static/list/smite_types /*: list(text) */ = list(SMITE_BREAKLEGS,SMITE_BLUESPACEARTILLERY,SMITE_SPONTANEOUSCOMBUSTION,SMITE_LIGHTNINGBOLT,
 								SMITE_SHADEKIN_ATTACK,SMITE_SHADEKIN_NOMF,SMITE_AD_SPAM,SMITE_REDSPACE_ABDUCT,SMITE_AUTOSAVE,SMITE_AUTOSAVE_WIDE,SMITE_SPICEREQUEST,SMITE_PEPPERNADE,SMITE_TERROR,
 								SMITE_PIE, SMITE_SPICE, SMITE_HOTDOG) //pie, spicy air and hot dog
 
@@ -91,7 +91,7 @@
 			after(shadekin, 10 SECONDS, TYPE_PROC_REF(/mob, death))
 
 		if(SMITE_SHADEKIN_NOMF)
-			var/static/list/kin_types = list(
+			var/static/list/kin_types /*: list(text = path) */ = list(
 				"Red Eyes (Dark)" =	/mob/living/simple_mob/shadekin/red/dark,
 				"Red Eyes (Light)" = /mob/living/simple_mob/shadekin/red/white,
 				"Red Eyes (Brown)" = /mob/living/simple_mob/shadekin/red/brown,
@@ -202,7 +202,7 @@
 		else
 			return //Injection? Don't print any messages.
 
-/proc/bluespace_artillery(mob/living/target, user)
+/proc/bluespace_artillery(mob/living/target, user /*: /client|/mob */) as null
 	if(!istype(target))
 		return
 
@@ -228,14 +228,14 @@
 		target.status_at_least(STAT_WEAKENED, 20)
 		target.status_set(STAT_STUTTERING, 20)
 
-GLOBAL_VAR(redspace_abduction_z)
+GLOBAL_VAR(redspace_abduction_z) //: num|null
 
 /area/redspace_abduction
 	name = "Another Time And Place"
 	requires_power = FALSE
 	dynamic_lighting = FALSE
 
-/proc/redspace_abduction(mob/living/target, user)
+/proc/redspace_abduction(mob/living/target, user /*: /mob|/client */) as null
 	if(GLOB.redspace_abduction_z < 0)
 		to_chat(user,span_warning("The abduction z-level is already being created. Please wait."))
 		return
@@ -267,7 +267,7 @@ GLOBAL_VAR(redspace_abduction_z)
 	after(target, 1 SECOND, GLOBAL_PROC_REF(redspace_abduction_copy), with = list(target, user, size_of_square, halfbox))
 
 /// redspace_abduction() a second after the target freezes.
-/proc/redspace_abduction_copy(mob/living/target, user, size_of_square, halfbox)
+/proc/redspace_abduction_copy(mob/living/target, user /*: /mob */, size_of_square, halfbox) as null
 	//Lower left corner of a working box
 	var/llc_x = max(0,halfbox-target.x) + min(target.x+halfbox, world.maxx) - size_of_square
 	var/llc_y = max(0,halfbox-target.y) + min(target.y+halfbox, world.maxy) - size_of_square
@@ -328,13 +328,13 @@ GLOBAL_VAR(redspace_abduction_z)
 
 	target.set_transforming(FALSE)
 
-/proc/fake_autosave(mob/living/target, client/user, wide)
+/proc/fake_autosave(mob/living/target, client/user, wide as num) as null
 	if(!istype(target) || !target.client)
 		to_chat(user, span_warning("Skipping [target] because they are not a /mob/living or have no client."))
 		return
 
 	if(wide)
-		for(var/mob/living/L in orange(user.view, user.mob))
+		for(var/mob/living/L in exterior_orange(user.view, user.mob))
 			fake_autosave(L, user)
 		return
 
@@ -343,7 +343,7 @@ GLOBAL_VAR(redspace_abduction_z)
 	to_chat(target, "<span class='notice' style='font: small-caps bold large monospace!important'>Autosaving your progress, please wait...</span>")
 	target << 'sound/effects/ding.ogg'
 
-	var/static/list/bad_tips = list(
+	var/static/list/bad_tips /*: list(text) */ = list(
 		"Did you know that black shoes protect you from electrocution while hacking?",
 		"Did you know that airlocks always have a wire that disables ID checks?",
 		"You can always find at least 3 pairs of glowing purple gloves in maint!",
@@ -368,7 +368,7 @@ GLOBAL_VAR(redspace_abduction_z)
 	after(target, 10 SECONDS, GLOBAL_PROC_REF(smite_autosave_complete), with = list(target, loader))
 
 /// The autosave smite's second half: tell the victim it finished and take the disc off their screen.
-/proc/smite_autosave_complete(mob/target, atom/movable/screen/loader)
+/proc/smite_autosave_complete(mob/target, atom/movable/screen/loader) as null
 	if(!target)
 		return
 	to_chat(target, "<span class='notice' style='font: small-caps bold large monospace!important'>Autosave complete!</span>")
@@ -381,7 +381,7 @@ GLOBAL_VAR(redspace_abduction_z)
 
 /// The shadekin smite's show, a step per timer: turn, turn, turn, belch, then phase back in and
 /// either hand the shadekin to `controller_ckey` or take both away.
-/proc/shadekin_smite_step(mob/living/simple_mob/shadekin/shadekin, mob/living/target, controller_ckey, step)
+/proc/shadekin_smite_step(mob/living/simple_mob/shadekin/shadekin, mob/living/target, controller_ckey as text, step as num) as null
 	if(QDELETED(shadekin))
 		if(target)
 			target.set_transforming(FALSE)
@@ -417,20 +417,20 @@ GLOBAL_VAR(redspace_abduction_z)
 	after(shadekin, next_delay, GLOBAL_PROC_REF(shadekin_smite_step), with = list(shadekin, target, controller_ckey, step + 1))
 
 /// The shadekin smite's safety net: whatever became of the shadekin, the target moves again.
-/proc/shadekin_smite_release(mob/living/target)
+/proc/shadekin_smite_release(mob/living/target) as null
 	target.set_transforming(FALSE)
 
 /// The shadekin the smite made died mid-show: the target it was carrying moves again now, and the fallback timer is spent.
-/mob/living/proc/shadekin_smite_died(datum/act/notice/A)
+/mob/living/proc/shadekin_smite_died(datum/act/notice/A) as null
 	set_transforming(FALSE)
 	cancel_after(src, "shadekin_smite_release")
 
 /// The hot dog smite: a whistle, then two seconds later the costume, gone again after five.
-/proc/hotdog_smite(mob/living/target)
+/proc/hotdog_smite(mob/living/target) as null
 	play_sfx(target, SFX_EFFECTS_WHISTLE, extrarange = get_rand_frequency())
 	after(target, 2 SECONDS, GLOBAL_PROC_REF(hotdog_smite_dress), with = list(target))
 
-/proc/hotdog_smite_dress(mob/living/target)
+/proc/hotdog_smite_dress(mob/living/target) as null
 	target.status_at_least(STAT_STUNNED, 10)
 	if(!ishuman(target))
 		return
@@ -459,13 +459,13 @@ GLOBAL_VAR(redspace_abduction_z)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/client_smite/normalize(given)
+/datum/prompt/choice/client_smite/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/client_smite/refusal(given)
+/datum/prompt/choice/client_smite/refusal(given as text)
 	return null
 
-/client/proc/smite_answered(datum/act/request/A)
+/client/proc/smite_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	world.push_usr(A.request.answerer, new /datum/callback(src, PROC_REF(smite)), A.request.subject, A.answer)

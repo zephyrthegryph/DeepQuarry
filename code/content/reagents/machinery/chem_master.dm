@@ -8,7 +8,7 @@
 	use_power = USE_POWER_IDLE
 	var/obj/item/reagent_containers/beaker = null
 	var/obj/item/storage/pill_bottle/loaded_pill_bottle = null
-	var/list/pill_bottle_wrappers = null // Enable customizing pill bottle type
+	var/list/pill_bottle_wrappers = null /* Enable customizing pill bottle type */ //: list(text = text)
 	mode = 0
 	var/condi = 0 as num
 	var/useramount = 15 as num // Last used amount
@@ -24,11 +24,11 @@
 	look.state(beaker ? "mixer1" : "mixer0")
 
 /// A beaker slot is free.
-/obj/machinery/chem_master/proc/chem_master_no_beaker(datum/act/op/A)
+/obj/machinery/chem_master/proc/chem_master_no_beaker(datum/act/op/A) /*returns: path*/
 	return (!beaker) ? null : MSG(chem_master/beaker_loaded)
 
 /// The old attackby: a glass or a food container goes in.
-/obj/machinery/chem_master/proc/beaker_loaded(datum/act/op/A)
+/obj/machinery/chem_master/proc/beaker_loaded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/B = A.held
 	if(!move_into(src, nameof(src.beaker), B, user))
@@ -37,11 +37,11 @@
 	return OP_OK
 
 /// The pill bottle slot is free.
-/obj/machinery/chem_master/proc/chem_master_no_pill_bottle(datum/act/op/A)
+/obj/machinery/chem_master/proc/chem_master_no_pill_bottle(datum/act/op/A) /*returns: path*/
 	return (!loaded_pill_bottle) ? null : MSG(chem_master/pill_bottle_loaded)
 
 /// The old attackby: a pill bottle goes in the dispenser slot.
-/obj/machinery/chem_master/proc/pill_bottle_loaded(datum/act/op/A)
+/obj/machinery/chem_master/proc/pill_bottle_loaded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/storage/pill_bottle/PB = A.held
 	if(!move_into(src, nameof(src.loaded_pill_bottle), PB, user))
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/chem_master/proc/ui_data_part_chem_master(datum/act/eval/A)
+/obj/machinery/chem_master/proc/ui_data_part_chem_master(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 
@@ -148,8 +148,8 @@ CAPABILITIES(/obj/machinery/chem_master)
 	data["loaded_pill_bottle_storage_slots"] = loaded_pill_bottle ? loaded_pill_bottle.grid_w * loaded_pill_bottle.grid_h : null
 
 	data["beaker"] = !!beaker
-	var/list/beaker_reagents_list = list()
-	var/list/buffer_reagents_list = list()
+	var/list/beaker_reagents_list /*: list(list(text = null|num|text)) */ = list()
+	var/list/buffer_reagents_list /*: list(list(text = null|num|text)) */ = list()
 	if(beaker)
 		beaker_reagents_list = beaker.reagents ? beaker.reagents.ui_rows(describe = TRUE) : list()
 		buffer_reagents_list = reagents.ui_rows(describe = TRUE)
@@ -166,44 +166,44 @@ CAPABILITIES(/obj/machinery/chem_master)
 
 // ---- what the modals ask about (requirements read when the modal is opened and again when it is answered) ----
 
-/obj/machinery/chem_master/proc/has_pill_bottle(datum/act/op/A)
+/obj/machinery/chem_master/proc/has_pill_bottle(datum/act/op/A) /*returns: path*/
 	return (!!loaded_pill_bottle) ? null : /datum/msg/req_failed
 
-/obj/machinery/chem_master/proc/beaker_has_reagents(datum/act/op/A)
+/obj/machinery/chem_master/proc/beaker_has_reagents(datum/act/op/A) /*returns: path*/
 	return (beaker?.reagents?.total_volume > 0) ? null : /datum/msg/req_failed
 
-/obj/machinery/chem_master/proc/buffer_has_reagents(datum/act/op/A)
+/obj/machinery/chem_master/proc/buffer_has_reagents(datum/act/op/A) /*returns: path*/
 	return (reagents.total_volume > 0) ? null : /datum/msg/req_failed
 
-/obj/machinery/chem_master/proc/makes_condiments(datum/act/op/A)
+/obj/machinery/chem_master/proc/makes_condiments(datum/act/op/A) /*returns: path*/
 	return (condi && reagents.total_volume > 0) ? null : /datum/msg/req_failed
 
-/obj/machinery/chem_master/proc/makes_drugs(datum/act/op/A)
+/obj/machinery/chem_master/proc/makes_drugs(datum/act/op/A) /*returns: path*/
 	return (!condi && reagents.total_volume > 0) ? null : /datum/msg/req_silent
 
 /// The client passed a count (`arguments["num"]`, one by default) and there is something to make it from.
-/obj/machinery/chem_master/proc/makes_drugs_of_passed_count(datum/act/op/A)
+/obj/machinery/chem_master/proc/makes_drugs_of_passed_count(datum/act/op/A) /*returns: path*/
 	return (isnull(makes_drugs(A)) && passed_count(A) > 0) ? null : /datum/msg/req_failed
 
 /// The count the client passed with the modal (`arguments["num"]`), one when none.
-/obj/machinery/chem_master/proc/passed_count(datum/act/op/A)
+/obj/machinery/chem_master/proc/passed_count(datum/act/op/A) as num
 	var/list/arguments = A.args["arguments"]
 	return round(text2num(islist(arguments) ? arguments["num"] : null) || 1)
 
 /// The count of the thing to make: the answered count of a chained modal, else the passed one (two for the two-bottle button).
-/obj/machinery/chem_master/proc/make_count(datum/act/op/A)
+/obj/machinery/chem_master/proc/make_count(datum/act/op/A) as num
 	if(A.key == "create_bottle_two")
 		return 2
 	var/answered = A.step_value("count")
 	return isnull(answered) ? passed_count(A) : round(answered)
 
-/obj/machinery/chem_master/proc/master_reagent_name(datum/act/op/A)
+/obj/machinery/chem_master/proc/master_reagent_name(datum/act/op/A) as text
 	return reagents.get_master_reagent_name()
 
-/obj/machinery/chem_master/proc/removecustom_question(datum/act/op/A)
+/obj/machinery/chem_master/proc/removecustom_question(datum/act/op/A) as text
 	return "Please enter the amount to transfer to [mode ? "beaker" : "disposal"]:"
 
-/obj/machinery/chem_master/proc/pill_bottle_wrapper_list()
+/obj/machinery/chem_master/proc/pill_bottle_wrapper_list() as /list /*returns: list(text = text)*/
 	if(!pill_bottle_wrappers)
 		pill_bottle_wrappers = list(
 			"CLEAR" = "Default",
@@ -220,61 +220,61 @@ CAPABILITIES(/obj/machinery/chem_master)
 		)
 	return pill_bottle_wrappers
 
-/obj/machinery/chem_master/proc/wrapper_names(datum/act/op/A)
+/obj/machinery/chem_master/proc/wrapper_names(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
-	var/list/wrappers = pill_bottle_wrapper_list()
+	var/list/wrappers /*: list(text = text) */ = pill_bottle_wrapper_list()
 	for(var/col in wrappers)
 		. += wrappers[col]
 
-/obj/machinery/chem_master/proc/current_wrapper_name(datum/act/op/A)
-	var/list/wrappers = pill_bottle_wrapper_list()
+/obj/machinery/chem_master/proc/current_wrapper_name(datum/act/op/A) as text
+	var/list/wrappers /*: list(text = text) */ = pill_bottle_wrapper_list()
 	return wrappers[loaded_pill_bottle?.wrapper_color] || "Default"
 
-/obj/machinery/chem_master/proc/pill_name_question(datum/act/op/A)
+/obj/machinery/chem_master/proc/pill_name_question(datum/act/op/A) as text
 	var/num = make_count(A)
 	return "Please name your [num == 1 ? "new pill" : "[num] new pills"]:"
 
-/obj/machinery/chem_master/proc/pill_default_name(datum/act/op/A)
+/obj/machinery/chem_master/proc/pill_default_name(datum/act/op/A) as text
 	return "[reagents.get_master_reagent_name()] ([CLAMP(reagents.total_volume / max(1, make_count(A)), 0, MAX_UNITS_PER_PILL)]u)"
 
-/obj/machinery/chem_master/proc/patch_name_question(datum/act/op/A)
+/obj/machinery/chem_master/proc/patch_name_question(datum/act/op/A) as text
 	var/num = make_count(A)
 	return "Please name your [num == 1 ? "new patch" : "[num] new patches"]:"
 
-/obj/machinery/chem_master/proc/patch_default_name(datum/act/op/A)
+/obj/machinery/chem_master/proc/patch_default_name(datum/act/op/A) as text
 	return "[reagents.get_master_reagent_name()] ([CLAMP(reagents.total_volume / max(1, make_count(A)), 0, MAX_UNITS_PER_PATCH)]u)"
 
-/obj/machinery/chem_master/proc/bottle_name_question(datum/act/op/A)
+/obj/machinery/chem_master/proc/bottle_name_question(datum/act/op/A) as text
 	var/num = make_count(A)
 	return "Please name your [num == 1 ? "new bottle" : "[num] new bottles"] ([CLAMP(reagents.total_volume / max(1, num), 0, MAX_UNITS_PER_BOTTLE)]u in bottle):"
 
-/obj/machinery/chem_master/proc/bottle_default_count(datum/act/op/A)
+/obj/machinery/chem_master/proc/bottle_default_count(datum/act/op/A) as num
 	return pillamount / 5
 
-/obj/machinery/chem_master/proc/pill_style_choices(datum/act/op/A)
+/obj/machinery/chem_master/proc/pill_style_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i = 1 to MAX_PILL_SPRITE)
 		. += "chem_master32x32 pill[i]"
 
-/obj/machinery/chem_master/proc/pill_style_current(datum/act/op/A)
+/obj/machinery/chem_master/proc/pill_style_current(datum/act/op/A) as text
 	return "chem_master32x32 pill[pillsprite]"
 
-/obj/machinery/chem_master/proc/bottle_style_choices(datum/act/op/A)
+/obj/machinery/chem_master/proc/bottle_style_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i = 1 to MAX_BOTTLE_SPRITE)
 		. += "chem_master32x32 bottle-[i]"
 
-/obj/machinery/chem_master/proc/bottle_style_current(datum/act/op/A)
+/obj/machinery/chem_master/proc/bottle_style_current(datum/act/op/A) as text
 	return "chem_master32x32 bottle-[bottlesprite]"
 
 // ---- the modals' effects ----
 
 /// The analysis of one reagent, shown as a message modal (no question: the client draws it from the arguments).
-/obj/machinery/chem_master/proc/modal_analyze(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_analyze(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	arguments = islist(arguments) ? arguments.Copy() : list()
 	var/idx = text2num(arguments["idx"]) || 0
 	var/from_beaker = text2num(arguments["beaker"]) || FALSE
-	var/list/reagent_list = ((from_beaker && beaker) ? beaker.reagents : reagents).listed_reagents() // the order the window lists
+	var/list/reagent_list /*: list(/datum/reagent|/datum/reagent/contaminant) */ = ((from_beaker && beaker) ? beaker.reagents : reagents).listed_reagents() // the order the window lists
 	if(idx < 1 || idx > length(reagent_list))
 		return
 	var/datum/reagent/R = reagent_list[idx]
@@ -288,13 +288,13 @@ CAPABILITIES(/obj/machinery/chem_master)
 	tgui_modal_message(src, "analyze", "", arguments)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_pill_bottle_style(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_pill_bottle_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
 	if(!loaded_pill_bottle)
 		return
 	var/answer = A.step_value("wrapper")
 	var/color = "CLEAR"
-	var/list/wrappers = pill_bottle_wrapper_list()
+	var/list/wrappers /*: list(text = text) */ = pill_bottle_wrapper_list()
 	for(var/col in wrappers)
 		if(wrappers[col] == answer)
 			color = col
@@ -305,19 +305,19 @@ CAPABILITIES(/obj/machinery/chem_master)
 		loaded_pill_bottle.set_wrapper_color(null)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_addcustom(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_addcustom(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/amount = isgoodnumber(A.step_value("amount"))
 	if(!amount)
 		return
 	return ui_act_add(A, amount)
 
-/obj/machinery/chem_master/proc/modal_removecustom(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_removecustom(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/amount = isgoodnumber(A.step_value("amount"))
 	if(!amount)
 		return
 	return ui_act_remove(A, amount)
 
-/obj/machinery/chem_master/proc/modal_create_condi_pack(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_create_condi_pack(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
 	if(!condi || !reagents.total_volume)
 		return
@@ -331,7 +331,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	reagents.trans_to_obj(P, 10)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_create_pill(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_create_pill(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(condi || !reagents.total_volume)
@@ -360,16 +360,16 @@ CAPABILITIES(/obj/machinery/chem_master)
 			P.forceMove(loaded_pill_bottle)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_change_pill_style(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_change_pill_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
-	var/list/choices = pill_style_choices(A)
+	var/list/choices /*: list(text) */ = pill_style_choices(A)
 	var/new_style = CLAMP(choices.Find(A.step_value("style")), 0, MAX_PILL_SPRITE)
 	if(!new_style)
 		return
 	set_pillsprite(new_style)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_create_patch(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_create_patch(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(condi || !reagents.total_volume)
@@ -392,7 +392,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 		reagents.trans_to_obj(P, amount_per_patch)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_create_bottle(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_create_bottle(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(condi || !reagents.total_volume)
@@ -416,9 +416,9 @@ CAPABILITIES(/obj/machinery/chem_master)
 		reagents.trans_to_obj(P, amount_per_bottle)
 	return TRUE
 
-/obj/machinery/chem_master/proc/modal_change_bottle_style(datum/act/op/A, list/arguments)
+/obj/machinery/chem_master/proc/modal_change_bottle_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
-	var/list/choices = bottle_style_choices(A)
+	var/list/choices /*: list(text) */ = bottle_style_choices(A)
 	var/new_style = CLAMP(choices.Find(A.step_value("style")), 0, MAX_BOTTLE_SPRITE)
 	if(!new_style)
 		return
@@ -427,12 +427,12 @@ CAPABILITIES(/obj/machinery/chem_master)
 
 // ---- the buttons ----
 
-/obj/machinery/chem_master/proc/ui_act_toggle(datum/act/op/A)
+/obj/machinery/chem_master/proc/ui_act_toggle(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	set_mode(!mode)
 
-/obj/machinery/chem_master/proc/ui_act_ejectp(datum/act/op/A)
+/obj/machinery/chem_master/proc/ui_act_ejectp(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -442,13 +442,13 @@ CAPABILITIES(/obj/machinery/chem_master)
 			user.put_in_hands(loaded_pill_bottle)
 		rel_take(src, nameof(loaded_pill_bottle))
 
-/obj/machinery/chem_master/proc/ui_act_print(datum/act/op/A, from_beaker, idx)
+/obj/machinery/chem_master/proc/ui_act_print(datum/act/op/A, from_beaker, idx as num) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	if(printing || condi)
 		return
 
-	var/list/reagent_list = ((from_beaker && beaker) ? beaker.reagents : reagents).listed_reagents() // the order the window lists
+	var/list/reagent_list /*: list(/datum/reagent|/datum/reagent/contaminant) */ = ((from_beaker && beaker) ? beaker.reagents : reagents).listed_reagents() // the order the window lists
 	if(idx < 1 || idx > length(reagent_list))
 		return
 
@@ -471,7 +471,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	after(src, 5 SECONDS, PROC_REF(printing_done))
 
 /// Moves `amount` units of the beaker's mixture into the buffer: the whole mix, every reagent in the share it has in the beaker (no machine picks one chemical out).
-/obj/machinery/chem_master/proc/ui_act_add(datum/act/op/A, amount)
+/obj/machinery/chem_master/proc/ui_act_add(datum/act/op/A, amount as num) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	if(!beaker || !beaker.reagents)
@@ -483,7 +483,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 		log_world("CHEM: [src] moved [round(moved, 0.001)]u of the beaker's mixture into the buffer")
 
 /// Moves `amount` units of the buffer's mixture to the beaker (mode) or throws them away: the whole mix, as ui_act_add() does.
-/obj/machinery/chem_master/proc/ui_act_remove(datum/act/op/A, amount)
+/obj/machinery/chem_master/proc/ui_act_remove(datum/act/op/A, amount as num) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	if(!beaker)
@@ -498,7 +498,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	if(GLOB.chem_trace)
 		log_world("CHEM: [src] [mode ? "moved" : "discarded"] [round(moved, 0.001)]u of the buffer's mixture")
 
-/obj/machinery/chem_master/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/chem_master/proc/ui_act_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -510,7 +510,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	rel_take(src, nameof(beaker))
 	reagents.clear_reagents()
 
-/obj/machinery/chem_master/proc/ui_act_create_condi_bottle(datum/act/op/A)
+/obj/machinery/chem_master/proc/ui_act_create_condi_bottle(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	. = TRUE
 	if(!beaker)
@@ -520,7 +520,7 @@ CAPABILITIES(/obj/machinery/chem_master)
 	var/obj/item/reagent_containers/food/condiment/P = new(loc)
 	reagents.trans_to_obj(P, 50)
 
-/obj/machinery/chem_master/proc/isgoodnumber(num)
+/obj/machinery/chem_master/proc/isgoodnumber(num as num) as num
 	if(isnum(num))
 		if(num > 200)
 			num = 200
@@ -534,6 +534,6 @@ CAPABILITIES(/obj/machinery/chem_master)
 	name = "CondiMaster 3000"
 	condi = 1
 
-/obj/machinery/chem_master/proc/printing_done()
+/obj/machinery/chem_master/proc/printing_done() as null
 	set_printing(FALSE)
 

@@ -21,7 +21,7 @@
 	TEST_ASSERT(!mob_visuals_shows(H, worn_icon), "and no longer shows on the mob")
 
 /// TRUE when one of `A`'s overlays draws `drawn` (worn sprites are built icons with no state to tell them apart).
-/datum/unit_test/proc/mob_visuals_shows(atom/A, drawn)
+/datum/unit_test/proc/mob_visuals_shows(atom/A, drawn /*: /icon */) as num
 	for(var/overlay in A.overlays)
 		var/mutable_appearance/MA = new(overlay)
 		if(MA.icon == drawn)

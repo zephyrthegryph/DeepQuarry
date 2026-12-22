@@ -15,7 +15,7 @@ CAPABILITIES(/datum/rel_batch_source)
 	abstract_type = /datum/unit_test/rel_index_batch
 
 /// How the sources naming `target` read, sorted: "type.var" per row. The shape of the index without the identities.
-/datum/unit_test/rel_index_batch/proc/index_shape(datum/target)
+/datum/unit_test/rel_index_batch/proc/index_shape(datum/target) as /list
 	var/list/shape = list()
 	for(var/list/pair as anything in rel_sources(target))
 		var/datum/source = pair[1]

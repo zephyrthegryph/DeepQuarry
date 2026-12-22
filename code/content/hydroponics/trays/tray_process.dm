@@ -1,11 +1,11 @@
 /// One step of the tray's work (started_work(), tray.dm): a growth cycle when one is due; PROCESS_KILL parks it on its growth timer.
-/obj/machinery/portable_atmospherics/hydroponics/proc/work_step(datum/act/timer/A)
+/obj/machinery/portable_atmospherics/hydroponics/proc/work_step(datum/act/timer/A) as num
 	if(after_pending(src, "growth_timer"))
 		cancel_after(src, "growth_timer")
 
 	// Handle nearby smoke if any.
 	var/nearby_chemical_smoke = FALSE
-	for(var/obj/effect/effect/smoke/chem/smoke in view(1, src))
+	for(var/obj/effect/effect/smoke/chem/smoke in exterior_seen(1, src))
 		if(smoke.reagents.total_volume)
 			nearby_chemical_smoke = TRUE
 			smoke.reagents.trans_to_obj(src, 5, copy = 1)

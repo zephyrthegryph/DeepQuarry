@@ -71,7 +71,7 @@ CAPABILITIES(/obj/e2_bench_stack)
 	op("key29", item(/obj/item/e2_bench_key29), then(PROC_REF(note_use)))
 	op("key30", item(/obj/item/e2_bench_key30), then(PROC_REF(note_use)))
 
-/obj/e2_bench_stack/proc/note_use(datum/act/op/A)
+/obj/e2_bench_stack/proc/note_use(datum/act/op/A) as num
 	uses++
 	return OP_OK
 

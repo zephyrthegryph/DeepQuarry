@@ -92,16 +92,16 @@ CAPABILITIES(/obj/item/stack/material/log)
 	op("log_cut", item(/obj/item), when(req(PROC_REF(item_cuts))), wait(PROC_REF(cut_time)), then(PROC_REF(cut_planks_done)))
 
 /// The held item has a cutting edge and some force.
-/obj/item/stack/material/log/proc/item_cuts(datum/act/op/A)
+/obj/item/stack/material/log/proc/item_cuts(datum/act/op/A) /*returns: path*/
 	var/obj/item/W = A.held
 	return (read_once(istype(W) && combat_of(W).force > 0 && combat_of(W).sharp && combat_of(W).edge)) ? null : MSG(req_failed)
 
 /// A sharper, stronger blade cuts faster.
-/obj/item/stack/material/log/proc/cut_time(datum/act/op/A)
+/obj/item/stack/material/log/proc/cut_time(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	return (3 SECONDS / max(combat_of(W).force / 10, 1)) * tooling_of(W).speed
 
-/obj/item/stack/material/log/proc/cut_planks_done(datum/act/op/A)
+/obj/item/stack/material/log/proc/cut_planks_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/our_material_name = src.material.name
 	if(!use(1))

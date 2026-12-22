@@ -8,9 +8,9 @@
 	status_policies()
 
 /obj/item/fixture_d6_drop_probe
-	var/drop_actor_id
+	var/drop_actor_id //: text|null
 
-/obj/item/fixture_d6_drop_probe/dropped(mob/user, equipping, slot)
+/obj/item/fixture_d6_drop_probe/dropped(mob/user, equipping as num, slot as text)
 	drop_actor_id = REF(user)
 	return ..(user, equipping, slot)
 
@@ -25,7 +25,7 @@
 	TEST_ASSERT_EQUAL(I.loc, test_floor(), "The actual item reaches the requested destination")
 
 /obj/item/storage/fixture_d6_close_probe
-	var/close_actor_id
+	var/close_actor_id //: text|null
 
 /obj/item/storage/fixture_d6_close_probe/close(mob/user)
 	close_actor_id = REF(user)
@@ -42,7 +42,7 @@
 	TEST_ASSERT_EQUAL(B.close_actor_id, REF(actor), "The actual close HUD forwards its explicit click actor to storage")
 
 /obj/item/storage/secure/fixture_d6_secure_probe
-	var/inventory_actor_id
+	var/inventory_actor_id //: text|null
 
 /obj/item/storage/secure/fixture_d6_secure_probe/handle_inventory_drop(mob/user, obj/over_object)
 	inventory_actor_id = REF(user)
@@ -57,16 +57,16 @@
 	with_actor(ambient, GLOBAL_PROC, GLOBAL_PROC_REF(input_dispatch), list(S, actor, INPUT_DRAG_ONTO, null, actor))
 	TEST_ASSERT(S.locked, "The locked drag preserves the real storage lock")
 	TEST_ASSERT_NULL(S.forensic_data, "A genuine headless actor creates no fabricated forensic record")
-	TEST_ASSERT_NULL(actor.s_active, "The locked drag opens no storage window")
+	TEST_ASSERT_NULL(cell_grid_top(actor), "The locked drag opens no storage window")
 	TEST_ASSERT_NULL(S.inventory_actor_id, "The locked drag never delegates inventory handling")
 	S.set_locked(FALSE)
 	with_actor(ambient, GLOBAL_PROC, GLOBAL_PROC_REF(input_dispatch), list(S, actor, INPUT_DRAG_ONTO, null, actor))
 	TEST_ASSERT_EQUAL(S.inventory_actor_id, REF(actor), "The unlocked native override preserves the inherited storage callback and actor")
-	TEST_ASSERT_EQUAL(actor.s_active, S, "The unlocked real storage window is selected for the explicit actor")
-	TEST_ASSERT_NULL(ambient.s_active, "The ambient actor does not acquire the window")
+	TEST_ASSERT_EQUAL(cell_grid_top(actor), S, "The unlocked real storage window is selected for the explicit actor")
+	TEST_ASSERT_NULL(cell_grid_top(ambient), "The ambient actor does not acquire the window")
 
 /obj/item/gun/fixture_d6_firemode_probe
-	var/firemode_actor_id
+	var/firemode_actor_id //: text|null
 
 /obj/item/gun/fixture_d6_firemode_probe/switch_firemodes(mob/user)
 	firemode_actor_id = REF(user)
@@ -94,10 +94,10 @@
 	with_actor(ambient, GLOBAL_PROC, GLOBAL_PROC_REF(input_dispatch), list(Z, actor, INPUT_HOVER, "", null, FALSE))
 	TEST_ASSERT_NULL(Z.hovering_choice, "The same explicit actor clears the real hover on exit")
 
-/datum/unit_test/d6_actor_inputs/proc/current_actor_for_test()
+/datum/unit_test/d6_actor_inputs/proc/current_actor_for_test() as /mob
 	return input_actor()
 
-/datum/unit_test/d6_actor_inputs/proc/push_then_read(mob/actor, datum/callback/CB)
+/datum/unit_test/d6_actor_inputs/proc/push_then_read(mob/actor, datum/callback/CB) as /list
 	var/inside = world.PushUsr(actor, CB)
 	return list(inside, input_actor())
 
@@ -124,7 +124,7 @@
 /mob/living/carbon/human/fixture_d6_tip_actor
 
 /obj/item/fixture_d6_tip_probe
-	var/tip_actor_id
+	var/tip_actor_id //: text|null
 	var/tip_calls = 0
 
 /obj/item/fixture_d6_tip_probe/openTip(location, control, params, user, epoch)

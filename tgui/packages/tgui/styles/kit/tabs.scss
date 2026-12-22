@@ -172,3 +172,15 @@
     }
   }
 }
+
+.KitTabs.ChatTabs {
+  column-gap: 4px;
+  padding-inline: 4px;
+
+  .Tabs__list .Tab {
+    padding-inline: 6px;
+    max-width: 12em;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+}

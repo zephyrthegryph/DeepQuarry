@@ -6,19 +6,19 @@
 /mob/living/carbon/human/fixture_one_path_actor
 	var/list/path_seen
 
-/mob/living/carbon/human/fixture_one_path_actor/proc/path_note(what, atom/target, atom/extra = null)
+/mob/living/carbon/human/fixture_one_path_actor/proc/path_note(what as text, atom/target, atom/extra = null) as null
 	LAZYADD(path_seen, list(list(what, target, extra)))
 
-/mob/living/carbon/human/fixture_one_path_actor/op_compatibility_click(atom/target, params)
+/mob/living/carbon/human/fixture_one_path_actor/op_compatibility_click(atom/target, params as text)
 	path_note("default_click", target)
 
-/mob/living/carbon/human/fixture_one_path_actor/input_double_click(atom/target, params)
+/mob/living/carbon/human/fixture_one_path_actor/input_double_click(atom/target, params as text)
 	path_note("default_double", target)
 
-/mob/living/carbon/human/fixture_one_path_actor/input_hover(atom/target, params)
+/mob/living/carbon/human/fixture_one_path_actor/input_hover(atom/target, params as text)
 	path_note("default_hover", target)
 
-/mob/living/carbon/human/fixture_one_path_actor/input_client_mouse(kind, atom/target, atom/over, params)
+/mob/living/carbon/human/fixture_one_path_actor/input_client_mouse(kind as text, atom/target, atom/over, params as text)
 	path_note("default_[kind]", target, over)
 
 /// Something the probe is dragged onto.
@@ -37,26 +37,26 @@ CAPABILITIES(/obj/structure/fixture_one_path_probe)
 	drag_over(PROC_REF(probe_drag_over))
 	hover(PROC_REF(probe_hover))
 
-/obj/structure/fixture_one_path_probe/proc/path_note(what, mob/actor, atom/extra = null)
+/obj/structure/fixture_one_path_probe/proc/path_note(what as text, mob/actor, atom/extra = null) as null
 	LAZYADD(path_seen, list(list(what, actor, extra)))
 
-/obj/structure/fixture_one_path_probe/proc/probe_click(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/proc/probe_click(datum/act/input/A) as num
 	path_note("click", A.actor)
 	return TRUE
 
-/obj/structure/fixture_one_path_probe/proc/probe_double(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/proc/probe_double(datum/act/input/A) as num
 	path_note("double", A.actor)
 	return TRUE
 
-/obj/structure/fixture_one_path_probe/proc/probe_drag(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/proc/probe_drag(datum/act/input/A) as num
 	path_note("drag", A.actor, A.over)
 	return TRUE
 
-/obj/structure/fixture_one_path_probe/proc/probe_drag_over(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/proc/probe_drag_over(datum/act/input/A) as num
 	path_note("drag_over", A.actor, A.over)
 	return TRUE
 
-/obj/structure/fixture_one_path_probe/proc/probe_hover(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/proc/probe_hover(datum/act/input/A) as num
 	path_note(A.entered ? "hover_enter" : "hover_exit", A.actor)
 	return TRUE
 
@@ -68,15 +68,15 @@ CAPABILITIES(/obj/structure/fixture_one_path_probe/declining)
 	double_click_on(PROC_REF(declining_double))
 	drag_onto(PROC_REF(declining_drag), onto = /obj/structure/fixture_one_path_target)
 
-/obj/structure/fixture_one_path_probe/declining/proc/declining_click(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/declining/proc/declining_click(datum/act/input/A) as text
 	path_note("click", A.actor)
 	return INPUT_FALLTHROUGH
 
-/obj/structure/fixture_one_path_probe/declining/proc/declining_double(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/declining/proc/declining_double(datum/act/input/A) as text
 	path_note("double", A.actor)
 	return INPUT_FALLTHROUGH
 
-/obj/structure/fixture_one_path_probe/declining/proc/declining_drag(datum/act/input/A)
+/obj/structure/fixture_one_path_probe/declining/proc/declining_drag(datum/act/input/A) as text
 	path_note("drag", A.actor, A.over)
 	return INPUT_FALLTHROUGH
 
@@ -88,14 +88,14 @@ CAPABILITIES(/obj/structure/fixture_one_path_probe/declining)
 	abstract_type = /datum/unit_test/input_one_path
 
 /// Rows of `seen` with this first element.
-/datum/unit_test/input_one_path/proc/path_rows(list/seen, what)
+/datum/unit_test/input_one_path/proc/path_rows(list/seen, what as text) as /list
 	. = list()
 	for(var/list/row as anything in seen)
 		if(row[1] == what)
 			. += list(row)
 
 /// Hands `E` to the inbox: on the spot (`queued` FALSE), or waiting for the drain (the test checks it waited, then phase K serves it).
-/datum/unit_test/input_one_path/proc/path_send(mob/actor, datum/input_event/E, queued)
+/datum/unit_test/input_one_path/proc/path_send(mob/actor, datum/input_event/E, queued as num) as null
 	input_force_room(!queued)
 	input_submit(E)
 	if(!queued)

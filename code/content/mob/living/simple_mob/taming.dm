@@ -1,9 +1,9 @@
 
 /mob/living/simple_mob
 	// Assoc list of items that can be given to a mob to befriend it, and the percent success.
-	var/list/tame_items
+	var/list/tame_items //: list(path = num)
 	// Mobs who are 'friends' (a relation list: a friend going away drops out).
-	var/list/tamers
+	var/list/tamers //: list(/mob)
 
 
 /mob/living/simple_mob/IIsAlly(mob/living/L)
@@ -13,7 +13,7 @@
 		if(L in tamers)
 			return TRUE
 
-/mob/living/simple_mob/proc/can_tame(obj/O, mob/user)
+/mob/living/simple_mob/proc/can_tame(obj/O, mob/user) as num
 	if(!LAZYLEN(tame_items))
 		return FALSE
 
@@ -30,17 +30,17 @@
 	return FALSE
 
 /// Per-mob extra condition on a taming item (the old half-second wait is gone).
-/mob/living/simple_mob/proc/unique_tame_check(obj/O, mob/user)
+/mob/living/simple_mob/proc/unique_tame_check(obj/O, mob/user) as num
 	return TRUE
 
-/mob/living/simple_mob/proc/tame_prob(obj/O, mob/user)
+/mob/living/simple_mob/proc/tame_prob(obj/O, mob/user) as num
 	for(var/path in tame_items)
 		if(istype(O, path))
 			if(prob(tame_items[path]))
 				return TRUE
 	return FALSE
 
-/mob/living/simple_mob/proc/do_tame(obj/O, mob/user)
+/mob/living/simple_mob/proc/do_tame(obj/O, mob/user) as null
 	if(!user)
 		return
 
@@ -50,8 +50,8 @@
 		rel_add(src, nameof(tamers), user)
 	ai_brain.forget_everything()
 
-/mob/living/simple_mob/proc/handle_tame_item(obj/O, mob/user)
+/mob/living/simple_mob/proc/handle_tame_item(obj/O, mob/user) as null
 	consume(O, user)
 
-/mob/living/simple_mob/proc/fail_tame(obj/O, mob/user)
+/mob/living/simple_mob/proc/fail_tame(obj/O, mob/user) as null
 	consume(O, user)

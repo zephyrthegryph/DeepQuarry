@@ -29,6 +29,6 @@ CAPABILITIES(/obj/effect/temporary_effect/fire_blast)
 	configure(light_glow(range = 4, power = 5, color = "#FF6A00"))
 
 // the blast detonates when it expires.
-/obj/effect/temporary_effect/fire_blast/on_destroy(force)
+/obj/effect/temporary_effect/fire_blast/on_destroy(force as num)
 	explosion(get_turf(src), -1, 1, 2, 5, adminlog = 1)
 	..()

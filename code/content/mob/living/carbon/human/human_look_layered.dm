@@ -3,24 +3,24 @@
 // ---- tints and parts ----
 
 /// The `color` that does to a layer what `icon.Blend(colour, mode)` does to an icon: the colour itself for a multiply, a matrix whose constant row is the colour for an add.
-/proc/human_tint(colour, mode = ICON_MULTIPLY)
+/proc/human_tint(colour as text, mode = ICON_MULTIPLY as num) /*returns: text|list(num)*/
 	if(isnull(colour))
 		return null
 	if(mode != ICON_ADD)
 		return colour
-	var/list/channels = rgb2num(colour)
+	var/list/channels /*: list(num) */ = rgb2num(colour)
 	return list(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, channels[1] / 255, channels[2] / 255, channels[3] / 255, 0)
 
 // ---- colour matrices ----
 // A colour matrix is the 20 numbers a client colour takes: a row of four per input channel (red, green, blue, alpha) and then the constant row.
 
-GLOBAL_LIST_INIT(human_identity_matrix, list(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 0,0,0,0))
+GLOBAL_LIST_INIT(human_identity_matrix, list(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, 0,0,0,0)) //: list(num)
 
-/proc/human_matrix_identity()
+/proc/human_matrix_identity() as /list /*returns: list(num)*/
 	return GLOB.human_identity_matrix
 
 /// What `first` then `second` do to a colour, as one matrix.
-/proc/human_matrix_then(list/first, list/second)
+/proc/human_matrix_then(list/first /*: list(num) */, list/second /*: list(num) */) as /list /*returns: list(num)*/
 	READS_FROM()
 	var/list/result = new /list(20)
 	for(var/row in 0 to 3)
@@ -37,32 +37,32 @@ GLOBAL_LIST_INIT(human_identity_matrix, list(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1,
 	return result
 
 /// The matrix of `icon.Blend(colour, mode)` for a multiply or an add.
-/proc/human_tint_matrix(colour, mode = ICON_MULTIPLY)
+/proc/human_tint_matrix(colour as text, mode = ICON_MULTIPLY as num) as /list /*returns: list(num)*/
 	READS_FROM()
-	var/list/channels = rgb2num(colour)
+	var/list/channels /*: list(num) */ = rgb2num(colour)
 	if(mode == ICON_ADD)
 		return list(1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1, channels[1] / 255, channels[2] / 255, channels[3] / 255, 0)
 	return list(channels[1] / 255,0,0,0, 0,channels[2] / 255,0,0, 0,0,channels[3] / 255,0, 0,0,0,1, 0,0,0,0)
 
 /// A grey picture toned to `colour` (icon.ColorTone() then SetIntensity(intensity)): the luminance of each pixel, a mid grey showing the tone itself.
-/proc/human_tone_matrix(colour, intensity = 1)
+/proc/human_tone_matrix(colour as text, intensity = 1 as num) as /list /*returns: list(num)*/
 	READS_FROM()
-	var/list/channels = rgb2num(colour)
-	var/static/list/weights = list(0.3, 0.59, 0.11)
-	var/list/matrix = list()
+	var/list/channels /*: list(num) */ = rgb2num(colour)
+	var/static/list/weights /*: list(num) */ = list(0.3, 0.59, 0.11)
+	var/list/matrix /*: list(num) */ = list()
 	for(var/weight in weights)
 		matrix += list(weight * channels[1] / 127.5 * intensity, weight * channels[2] / 127.5 * intensity, weight * channels[3] / 127.5 * intensity, 0)
 	matrix += list(0,0,0,1, 0,0,0,0)
 	return matrix
 
 /// The see-through grey of a transparent limb (apply_colouration()).
-GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.588,0.588,0, 0.11,0.11,0.11,0, 0,0,0,1, 0,0,0,0))
+GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.588,0.588,0, 0.11,0.11,0.11,0, 0,0,0,1, 0,0,0,0)) //: list(num)
 
-/proc/human_glass_matrix()
+/proc/human_glass_matrix() as /list /*returns: list(num)*/
 	return GLOB.human_glass_matrix_values
 
 /// One part of a layered look: `state` of `file`, tinted, faded. Built inside a cache builder (human_look_icon()); the result is shared and never written again.
-/proc/human_part(file, state, colour = null, mode = ICON_MULTIPLY, alpha = 255)
+/proc/human_part(file /*: /file|/icon|text */, state as text, colour = null as text, mode = ICON_MULTIPLY as num, alpha = 255 as num) as /image
 	READS_FROM()
 	var/image/part = image(icon = file, icon_state = state)
 	if(!isnull(colour))
@@ -72,7 +72,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 
 /// `parts` as one picture on `layer`, offset and faded as a whole. A fade shows the parts through each other unless the group is rendered first, so a group
 /// that fades (or that `together` asks for: an inset layer needs the group's own surface) is KEEP_TOGETHER.
-/proc/human_part_group(list/parts, layer = FLOAT_LAYER, alpha = 255, pixel_x = 0, pixel_y = 0, together = FALSE, flags = null)
+/proc/human_part_group(list/parts /*: list(/image) */, layer = FLOAT_LAYER as num, alpha = 255 as num, pixel_x = 0 as num, pixel_y = 0 as num, together = FALSE as num, flags = null as num) as /image
 	READS_FROM()
 	// An explicit blank state: a group with no icon of its own would draw the icon of whatever it is flattened over (a composed body is the mob's own icon).
 	var/image/group = image(icon = 'icons/mob/human.dmi', icon_state = "blank", layer = layer)
@@ -86,7 +86,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	return look_composed_image(group, parts)
 
 /// The bake key of `state` of `file` reduced to `dirs` (the same picture a tail's facing split bakes, human_bake.dm).
-/proc/human_dirs_bake_key(file, state, list/dirs)
+/proc/human_dirs_bake_key(file /*: /icon */, state as text, list/dirs /*: list(num) */) as text
 	return "tail_dirs|[file]|[state]|[jointext(dirs, ",")]"
 
 /// `parts` drawn only facing `dirs`: each part's sprite reduced to those facings (a copy of the part, the same tint), as a tail is split by facing.
@@ -94,7 +94,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 /// The reduced sprites are baked off the main thread (human_bake.dm; body_dirs_bake_token() asks for them and names their state in the body's cache key):
 /// null while one is still baking, and a bake that failed is built the old way. `cut`: the taur's leg cutter takes its share of each sprite too (the legs a
 /// taur's lower half stands in for); that sprite is one per taur and built once.
-/mob/living/carbon/human/proc/human_dirs_parts(list/parts, list/dirs, cut = FALSE)
+/mob/living/carbon/human/proc/human_dirs_parts(list/parts /*: list(/image) */, list/dirs /*: list(num) */, cut = FALSE as num) as /list /*returns: list(/image)*/
 	READS_FROM()
 	. = list()
 	var/cutter = cut && body_taur_cuts()
@@ -116,17 +116,17 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		. += kept
 
 /// One state of `file` with only its `dirs` facings drawn, built on the spot: a taur's leg (cut by the cutter), or a bake that failed. A cache builder (human_dirs_parts()).
-/mob/living/carbon/human/proc/build_limb_dirs(file, state, list/dirs, cut)
+/mob/living/carbon/human/proc/build_limb_dirs(file, state, list/dirs /*: list(num) */, cut) as /icon
 	human_icon_op(3 + length(dirs))
 	var/icon/kept = icon_keep_dirs(icon(file, state), dirs)
-	var/list/cutter = cut ? body_taur_cutter() : null
+	var/list/cutter /*: list(/icon|num) */ = cut ? body_taur_cutter() : null
 	if(cutter)
 		kept.Blend(cutter[1], ICON_AND, x = cutter[2], y = cutter[3])
 	return kept
 
 /// Where the baked facings of the limbs the layered body splits by facing stand, one letter each (r ready, f failed, p pending), asking for those not asked
 /// yet. Part of the body's cache key, so the body is built again when a bake lands. A taur's cut legs are built on the spot and not named here.
-/mob/living/carbon/human/proc/body_dirs_bake_token(datum/look/look, skeleton, whole_transparent)
+/mob/living/carbon/human/proc/body_dirs_bake_token(datum/look/look, skeleton as num, whole_transparent as num) as text
 	. = ""
 	var/cut = body_taur_cuts()
 	for(var/obj/item/organ/external/part in organs)
@@ -141,7 +141,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 				. += got == HUMAN_BAKE_FAILED ? "f" : (got ? "r" : "p")
 
 /// The emissive blockers of `parts`: each part's shape, at `alpha`, shared by every colour of it.
-/proc/human_em_blocks(list/parts, alpha = 255)
+/proc/human_em_blocks(list/parts /*: list(/image) */, alpha = 255 as num) as /list /*returns: list(/mutable_appearance|null)*/
 	READS_FROM()
 	. = list()
 	for(var/image/part as anything in parts)
@@ -152,15 +152,15 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 /// A tail or a wing: its `parts` (faded as one picture when `alpha` is under 255), on `layer`. Its emissive blockers are not part of the group: a blocker
 /// nested in a group is drawn into the mob's own buffer (the mob is KEEP_TOGETHER), over the sprite, so a sprite that blocks light has them drawn by
 /// human_accessory_blockers() as overlays of the mob itself (ACCESSORY_BLOCKER_LAYER).
-/proc/human_accessory_image(list/parts, layer, alpha = 255, pixel_x = 0, pixel_y = 0)
+/proc/human_accessory_image(list/parts /*: list(/image) */, layer as num, alpha = 255 as num, pixel_x = 0 as num, pixel_y = 0 as num) as /image
 	READS_FROM()
-	var/list/shown = parts
+	var/list/shown /*: list(/image|null) */ = parts
 	if(alpha < 255)
 		shown = list(human_part_group(parts, alpha = alpha))
 	return human_part_group(shown, layer, pixel_x = pixel_x, pixel_y = pixel_y)
 
 /// The emissive blockers of an accessory's `parts`, offset as the accessory is: a list of the mob's own overlays (on the emissive plane, kept apart), each the shape of one part.
-/proc/human_accessory_blockers(list/parts, pixel_x = 0, pixel_y = 0, alpha = 255)
+/proc/human_accessory_blockers(list/parts /*: list(/image) */, pixel_x = 0 as num, pixel_y = 0 as num, alpha = 255 as num) as /list /*returns: list(/mutable_appearance)*/
 	READS_FROM()
 	. = list()
 	for(var/mutable_appearance/blocker as anything in human_em_blocks(parts, alpha))
@@ -171,7 +171,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 /// The emissive glow of `parts`: each part's shape again on the emissive plane (so it shows in the dark), at its own level (0-100, `levels` in step with
 /// `parts`; a part at 0 is left out), offset as the accessory is. A list of the mob's own overlays, kept apart from the mob's picture like the blockers
 /// (a mob that is drawn as one picture would otherwise take them into its own buffer). Built inside a cache builder; the result is shared.
-/proc/human_glow_overlays(list/parts, list/levels, pixel_x = 0, pixel_y = 0)
+/proc/human_glow_overlays(list/parts /*: list(/image) */, list/levels /*: list(num) */, pixel_x = 0 as num, pixel_y = 0 as num) as /list /*returns: list(/mutable_appearance)*/
 	READS_FROM()
 	. = list()
 	for(var/i in 1 to length(parts))
@@ -186,7 +186,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 
 /// The body as one blank image carrying a tinted overlay per limb part. A cache builder (body_look()): every input is in its key.
 /// `husk`: the body is toned grey-brown with the species' husk marks inset; `whole_transparent`: every limb is see-through, so the body is faded as one picture.
-/mob/living/carbon/human/proc/build_layered_body_look(template, hulk, skeleton, husk = FALSE, whole_transparent = FALSE)
+/mob/living/carbon/human/proc/build_layered_body_look(template /*: /file */, hulk as num, skeleton as num, husk = FALSE as num, whole_transparent = FALSE as num) as /list /*returns: tuple(/icon, /image)*/
 	var/list/parts = list()
 	var/list/under = list()
 	var/cut = body_taur_cuts()
@@ -199,8 +199,8 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 			// The far limb goes under the body: the left one facing east, the right one facing west. The near copy shows in the other three facings.
 			var/far_dir = (part.icon_position & LEFT) ? EAST : WEST
 			var/cut_part = cut && (part.organ_tag in list(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT))
-			var/list/far = human_dirs_parts(layered, list(far_dir), cut_part)
-			var/list/near = human_dirs_parts(layered, GLOB.cardinal - far_dir, cut_part)
+			var/list/far /*: list(/image) */ = human_dirs_parts(layered, list(far_dir), cut_part)
+			var/list/near /*: list(/image) */ = human_dirs_parts(layered, GLOB.cardinal - far_dir, cut_part)
 			if(far && near)
 				under = far + under
 				parts += near
@@ -232,15 +232,15 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	return list(icon(template, "blank"), body)
 
 /// This limb's parts as the body shows them: faded as one picture when it is see-through on a body that is not see-through as a whole.
-/obj/item/organ/external/proc/layered_shown_parts(skeleton, whole_transparent)
-	var/list/shown = layered_parts(skeleton)
+/obj/item/organ/external/proc/layered_shown_parts(skeleton as num, whole_transparent as num) as /list /*returns: list(/image|null)*/
+	var/list/shown /*: list(/image|null) */ = layered_parts(skeleton)
 	var/alpha = layered_alpha(skeleton, whole_transparent)
 	if(alpha < 255)
 		return list(human_part_group(shown, alpha = alpha))
 	return shown
 
 /// How opaque the limb is: a see-through one (not the head) shows through at 180, as get_icon() fades it.
-/obj/item/organ/external/proc/layered_alpha(skeleton, whole_transparent)
+/obj/item/organ/external/proc/layered_alpha(skeleton as num, whole_transparent as num) as num
 	if(!transparent || whole_transparent || istype(src, /obj/item/organ/external/head))
 		return 255
 	var/skip_forced_icon = skip_robo_icon || (digi_prosthetic && layered_digitigrade())
@@ -249,7 +249,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	return 255
 
 /// This limb's images, in drawing order: its sprite, its markings, then the body hair and nail polish.
-/obj/item/organ/external/proc/layered_parts(skeleton)
+/obj/item/organ/external/proc/layered_parts(skeleton as num) as /list /*returns: list(/image|null)*/
 	. = list()
 	var/image/base = layered_base(skeleton)
 	if(base)
@@ -258,11 +258,11 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	. += layered_surface_parts()
 
 /// Whether the limb's own sprite (a prosthetic's) stands in for the species' one.
-/obj/item/organ/external/proc/layered_forced_icon()
+/obj/item/organ/external/proc/layered_forced_icon() as num
 	return force_icon && !(skip_robo_icon || (digi_prosthetic && layered_digitigrade()))
 
 /// How many times get_icon() colours the limb's sprite: once for a species or robotic sprite, again for a prosthetic model.
-/obj/item/organ/external/proc/layered_tint_count(skeleton)
+/obj/item/organ/external/proc/layered_tint_count(skeleton as num) as num
 	. = 0
 	if(!layered_forced_icon() && !skeleton)
 		.++
@@ -270,7 +270,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		.++
 
 /// The colour of the limb's sprite after every apply_colouration() pass: a plain tint as the colour itself; a see-through, dead or doubly tinted limb as one matrix. Null for none.
-/obj/item/organ/external/proc/layered_base_color(skeleton)
+/obj/item/organ/external/proc/layered_base_color(skeleton as num) /*returns: text|list(num)*/
 	var/passes = layered_tint_count(skeleton)
 	if(!passes)
 		return null
@@ -296,7 +296,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 	return chain
 
 /// The limb's sprite in its colour (apply_colouration()), or null for a limb a marking blanks out.
-/obj/item/organ/external/proc/layered_base(skeleton)
+/obj/item/organ/external/proc/layered_base(skeleton as num) as /image
 	var/digitigrade = layered_digitigrade()
 	var/skip_forced_icon = skip_robo_icon || (digi_prosthetic && digitigrade)
 	var/base_file
@@ -321,12 +321,12 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		base.color = colour
 	return base
 
-/obj/item/organ/external/proc/layered_digitigrade()
+/obj/item/organ/external/proc/layered_digitigrade() as num
 	return (istype(src, /obj/item/organ/external/leg) || istype(src, /obj/item/organ/external/foot)) && owner.looks.digitigrade
 
 /// The limb's markings, tinted (a prosthetic's own sprite carries its own, unless `always`: the head draws its markings after the eyes and lips whatever it is made of).
 /// `glows`, when given, takes each part's marking glow level (0-100) in step with the parts.
-/obj/item/organ/external/proc/layered_marking_parts(always = FALSE, list/glows = null)
+/obj/item/organ/external/proc/layered_marking_parts(always = FALSE as num, list/glows = null) as /list /*returns: list(/image|null)*/
 	. = list()
 	if(!always && layered_forced_icon() && !(model && owner))
 		return
@@ -342,19 +342,19 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		glows?.Add(markings[M]["glow"] || 0)
 
 /// This limb's emissive glow: its sprite at the body's skin level and each marking at its own, added to `parts` and `levels` (human_glow_overlays()).
-/obj/item/organ/external/proc/layered_glow_parts(skeleton, skin_level, list/parts, list/levels)
+/obj/item/organ/external/proc/layered_glow_parts(skeleton as num, skin_level as num, list/parts /*: list(/image) */, list/levels /*: list(num) */) as null
 	if(skin_level)
 		var/image/base = layered_base(skeleton)
 		if(base)
 			parts += base
 			levels += skin_level * layered_alpha(skeleton, FALSE) / 255
 	var/list/marking_levels = list()
-	var/list/marks = layered_marking_parts(glows = marking_levels)
+	var/list/marks /*: list(/image|null) */ = layered_marking_parts(glows = marking_levels)
 	for(var/i in 1 to length(marks))
 		parts += marks[i]
 		levels += marking_levels[i]
 
-/obj/item/organ/external/proc/layered_surface_parts()
+/obj/item/organ/external/proc/layered_surface_parts() as /list /*returns: list(/image|null)*/
 	. = list()
 	if(body_hair && islist(h_col) && h_col.len >= 3)
 		. += human_part(data.get_species_icobase(owner), "[icon_name]_[body_hair]", rgb(h_col[1], h_col[2], h_col[3]))
@@ -362,7 +362,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		. += human_part(nail_polish.icon, nail_polish.icon_state, nail_polish.color)
 
 /// The head: its sprite, then eyes, lips and markings (the order get_icon() blends them in), with the eyes above the markings for a head that says so.
-/obj/item/organ/external/head/layered_parts(skeleton)
+/obj/item/organ/external/head/layered_parts(skeleton as num)
 	. = list()
 	var/image/base = layered_base(skeleton)
 	if(base)
@@ -378,7 +378,7 @@ GLOBAL_LIST_INIT(human_glass_matrix_values, list(0.302,0.302,0.302,0, 0.588,0.58
 		. += eyes_part
 
 /// The eyes the head draws on itself, tinted as get_icon() blends them, or null.
-/obj/item/organ/external/head/proc/layered_eyes_part()
+/obj/item/organ/external/head/proc/layered_eyes_part() as /image
 	if(!owner.species || !eye_icon)
 		return null
 	var/should_have_eyes = owner.should_have_organ(O_EYES)
@@ -402,7 +402,7 @@ ADMIN_VERB(spawn_look_test_crowd, R_DEBUG|R_SPAWN, "Spawn Look Test Crowd", "Put
 	if(!centre)
 		return
 	var/spawned = 0
-	for(var/turf/T in orange(3, centre))
+	for(var/turf/T in exterior_orange(3, centre))
 		if(spawned >= 20)
 			break
 		if(T.density)

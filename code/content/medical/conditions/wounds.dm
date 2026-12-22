@@ -72,7 +72,7 @@
 
 	// --- Defined by the wound type ---
 	/// Stage ladder: desc -> minimum damage, worst first.
-	var/list/stages
+	var/list/stages //: list(text = num)
 	/// Internal wounds (arterial bleeds) only heal through surgery.
 	var/internal = FALSE as num
 	/// Highest stage index that still bleeds.
@@ -82,9 +82,9 @@
 	/// Max per-wound damage that still autoheals.
 	var/autoheal_cutoff = 10 as num
 	/// The injury_category this wound reports while it carries damage.
-	var/wound_category
+	var/wound_category //: num|text|null
 
-/datum/affliction/wound/New(location, initial_damage = 0)
+/datum/affliction/wound/New(location /*: /obj/item/organ|null */, initial_damage = 0 as num)
 	..()
 	wound_category = injury_category
 	// The scheduler's time (world.time in play, the injected clock under a test): the clock the fade timer and its check read.
@@ -95,7 +95,7 @@
 	sync()
 
 // its limb recomputes integrity.
-/datum/affliction/wound/on_destroy(force)
+/datum/affliction/wound/on_destroy(force as num)
 	var/obj/item/organ/external/E = location
 	if(istype(E))
 		E.set_integrity_dirty(TRUE)
@@ -112,14 +112,14 @@
 		E.set_integrity_dirty(TRUE)
 
 /// Desc of stage `index`.
-/datum/affliction/wound/proc/stage_desc(index)
+/datum/affliction/wound/proc/stage_desc(index as num) as text
 	return stages[index]
 
 /// Minimum damage of stage `index`.
-/datum/affliction/wound/proc/stage_damage(index)
+/datum/affliction/wound/proc/stage_damage(index as num) as num
 	return stages[stages[index]]
 
-/datum/affliction/wound/proc/init_stage(initial_damage)
+/datum/affliction/wound/proc/init_stage(initial_damage as num) as null
 	if(!length(stages))
 		return
 	current_stage = length(stages)
@@ -127,14 +127,14 @@
 		current_stage--
 	apply_current_stage()
 
-/datum/affliction/wound/proc/apply_current_stage()
+/datum/affliction/wound/proc/apply_current_stage() as null
 	min_damage = stage_damage(current_stage)
 	set_desc(stage_desc(current_stage))
 	set_name(desc)
 
 /// Push the physical model into the affliction model: severity (for vitality
 /// readouts), load participation, and the limb's integrity cache.
-/datum/affliction/wound/proc/sync()
+/datum/affliction/wound/proc/sync() as null
 	var/obj/item/organ/external/E = location
 	var/scale = (istype(E) && E.max_damage) ? E.max_damage : 100
 	set_injury_category((damage > 0 && !internal) ? wound_category : null)
@@ -150,10 +150,10 @@
 	return internal ? 0 : damage
 
 /// Damage per merged wound.
-/datum/affliction/wound/proc/wound_damage()
+/datum/affliction/wound/proc/wound_damage() as num
 	return damage / amount
 
-/datum/affliction/wound/proc/can_autoheal()
+/datum/affliction/wound/proc/can_autoheal() as num
 	if(is_treated())
 		return TRUE
 	if(wound_damage() <= autoheal_cutoff)
@@ -163,13 +163,13 @@
 	return FALSE
 
 /// Has the wound been given the care its type needs?
-/datum/affliction/wound/proc/is_treated()
+/datum/affliction/wound/proc/is_treated() as num
 	if(damage_type == BURN)
 		return salved
 	return bandaged
 
 /// Can `other` be merged into src?
-/datum/affliction/wound/proc/can_merge(datum/affliction/wound/other)
+/datum/affliction/wound/proc/can_merge(datum/affliction/wound/other) as num
 	if(other.type != type)
 		return FALSE
 	if(other.current_stage != current_stage)
@@ -188,7 +188,7 @@
 		return FALSE
 	return TRUE
 
-/datum/affliction/wound/proc/merge_wound(datum/affliction/wound/other)
+/datum/affliction/wound/proc/merge_wound(datum/affliction/wound/other) as null
 	set_damage(damage + other.damage)
 	amount += other.amount
 	bleed_timer += other.bleed_timer
@@ -197,7 +197,7 @@
 	sync()
 
 /// Is the wound open to infection? Bigger untreated wounds are likelier.
-/datum/affliction/wound/proc/infection_check()
+/datum/affliction/wound/proc/infection_check() as num
 	if(damage < 10)
 		return FALSE
 	if(is_treated() && damage < 25)
@@ -217,18 +217,18 @@
 			return prob(dam_coef * 20)
 	return FALSE
 
-/datum/affliction/wound/proc/bandage()
+/datum/affliction/wound/proc/bandage() as null
 	bandaged = TRUE
 
-/datum/affliction/wound/proc/salve()
+/datum/affliction/wound/proc/salve() as null
 	salved = TRUE
 
-/datum/affliction/wound/proc/disinfect()
+/datum/affliction/wound/proc/disinfect() as null
 	disinfected = TRUE
 
 /// Heal `amount`; returns what's left over for other wounds. Internal wounds
 /// only heal with `heals_internal`.
-/datum/affliction/wound/proc/heal_damage(amount, heals_internal = FALSE)
+/datum/affliction/wound/proc/heal_damage(amount as num, heals_internal = FALSE as num) as num
 	if(internal && !heals_internal)
 		return amount
 	var/healed = min(damage, amount)
@@ -244,7 +244,7 @@
 	return amount
 
 /// Reopen the wound by `amount`.
-/datum/affliction/wound/proc/open_wound(amount)
+/datum/affliction/wound/proc/open_wound(amount as num) as null
 	set_damage(damage + amount)
 	bleed_timer += amount
 	if(length(stages))
@@ -255,7 +255,7 @@
 
 /// Can this wound absorb `amount` more of `type`? Keeps big hits from being
 /// trapped in small wounds.
-/datum/affliction/wound/proc/can_worsen(type, amount)
+/datum/affliction/wound/proc/can_worsen(type as text, amount as num) as num
 	if(damage_type != type)
 		return FALSE
 	if(src.amount > 1)
@@ -267,7 +267,7 @@
 		return FALSE
 	return TRUE
 
-/datum/affliction/wound/proc/bleeding()
+/datum/affliction/wound/proc/bleeding() as num
 	if(internal)
 		return FALSE // internal wounds bleed inside: internal_bleed_rate()
 	if(current_stage > max_bleeding_stage)
@@ -284,14 +284,14 @@
 
 /// Runs bleed_timer down by `cycles` Life cycles of body time spent bleeding (the body clock calls it with the time
 /// that passed; audit D17: never per call). Time not bleeding costs nothing.
-/datum/affliction/wound/proc/run_bleed(cycles, bleeding)
+/datum/affliction/wound/proc/run_bleed(cycles as num, bleeding as num) as null
 	if(bleeding && bleed_timer > 0 && cycles > 0)
 		bleed_timer = max(0, bleed_timer - cycles)
 
 // --- Affliction integration -------------------------------------------------
 
 /// A wound merged an injury routed straight to it (affliction = wound type).
-/datum/affliction/wound/receive_injury(amount, kind, atom/source)
+/datum/affliction/wound/receive_injury(amount as num, kind as num, datum/source)
 	open_wound(amount)
 	return amount
 
@@ -299,7 +299,7 @@
 /// Hemostatics run down the bleed; packing and occlusive seals dress the wound
 /// (one wound per point); every other mechanism heals damage.
 /// Returns the amount treated (bleed ticks, wounds dressed or damage).
-/datum/affliction/wound/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/wound/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(tag == TREAT_WOUND_PACKING || tag == TREAT_OCCLUSIVE_SEAL)
 		if(bandaged || internal || amount < 1)
 			return 0
@@ -335,7 +335,7 @@
 
 /// The wound affliction for `damage_type` (CUT/PIERCE/BRUISE/BURN) and
 /// `damage`, on an organic or synthetic limb.
-/proc/wound_affliction_type(damage_type, damage, synthetic = FALSE)
+/proc/wound_affliction_type(damage_type as text, damage as num, synthetic = FALSE as num) /*returns: path*/
 	if(synthetic)
 		switch(damage_type)
 			if(CUT, PIERCE)
@@ -430,7 +430,7 @@
 	damage_type = PIERCE
 	treated_by = list(TREAT_TISSUE_REPAIR = 1, TREAT_HEMOSTATIC = 1, TREAT_WOUND_PACKING = 1, TREAT_OCCLUSIVE_SEAL = 1)
 
-/datum/affliction/wound/puncture/can_worsen(type, amount)
+/datum/affliction/wound/puncture/can_worsen(type as text, amount as num)
 	return FALSE // punctures cannot be enlarged
 
 /datum/affliction/wound/puncture/small
@@ -507,14 +507,14 @@
 	treated_by = list(TREAT_VESSEL_REPAIR = 1)
 
 /// A strong hemostatic (myelamine) in the blood: the tear stops growing and bleeds slower.
-/datum/affliction/wound/internal_bleeding/proc/strongly_clotted()
-	var/list/levels = body?.treatment_levels()
+/datum/affliction/wound/internal_bleeding/proc/strongly_clotted() as num
+	var/list/levels /*: list(text = num) */ = body?.treatment_levels()
 	return (levels?[TREAT_HEMOSTATIC] || 0) >= IB_STRONG_HEMOSTATIC
 
 /// D18a: mechanisms, not reagent IDs. Unless it is small and dressed, strongly clotted, or held by a hemostatic backed by
 /// circulatory support (bicaridine + inaprovaline), the tear rips further over `cycles` Life cycles.
-/datum/affliction/wound/internal_bleeding/proc/arterial_advance(cycles)
-	var/list/levels = body?.treatment_levels()
+/datum/affliction/wound/internal_bleeding/proc/arterial_advance(cycles as num) as null
+	var/list/levels /*: list(text = num) */ = body?.treatment_levels()
 	var/hemostatic = levels?[TREAT_HEMOSTATIC] || 0
 	var/circulatory = levels?[TREAT_CIRCULATORY] || 0
 	if(can_autoheal() || strongly_clotted() || (hemostatic > 0 && circulatory > 0))
@@ -528,7 +528,7 @@
 
 /// `location` is the parent limb carrying the stump; `lost_limb` the limb
 /// that came off.
-/datum/affliction/wound/lost_limb/New(location, obj/item/organ/external/lost_limb, losstype, clean)
+/datum/affliction/wound/lost_limb/New(location /*: /obj/item/organ|null */, obj/item/organ/external/lost_limb, losstype as num, clean as num)
 	if(!istype(lost_limb)) // prototype / bare construction
 		return ..(location, 0)
 	var/damage_amt = lost_limb.max_damage

@@ -34,6 +34,9 @@ pub struct BuildRequest {
     pub cache_root: Option<PathBuf>,
     pub record_inputs: Option<PathBuf>,
     pub replay_inputs: Option<PathBuf>,
+    /// Development host's acknowledged image, archive and single-use delivery id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_base: Option<String>,
     pub artifact_directory: Option<PathBuf>,
     /// Force the shared request pipeline to use a one-shot host.
     pub no_daemon: bool,
@@ -46,6 +49,8 @@ pub struct BuildRequest {
     /// file (`cold/prepared/image.rs`). An output only: not part of build identity or reuse.
     #[serde(default)]
     pub emit_image: Option<PathBuf>,
+    #[serde(default)]
+    pub native_bundle: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -60,6 +65,8 @@ pub enum Command {
 
 #[derive(Debug, Serialize, Deserialize)]
 pub enum BuildOutcome {
+    LiveDelta,
+    NativeBundle { directory: PathBuf },
     Published {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         publication_proof: Option<crate::publication_proof::NativePublicationProof>,

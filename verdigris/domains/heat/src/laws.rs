@@ -160,6 +160,7 @@ impl<K: FieldKind<Value: Thermal>> ThermalField for K {}
 /// `(handle, temperature K, heat capacity J/K, reservoir)`. Main-owned (the
 /// FFI layer refreshes it each step); the exchange law reads its snapshot.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct MixtureProbes(pub Vec<(u32, f32, f32, bool)>);
 
 /// A mixture as a coupling's environment: what the body deposits into it is

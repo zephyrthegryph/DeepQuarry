@@ -406,192 +406,198 @@ pub fn lower_frontend_completed_input_on_execution<
         );
     }
     let _loop_timer = dm_profile::detail_timer("lowering.admission_loop_and_aggregate");
-    let mut outcomes: Vec<_> = (0..count).map(|_| None).collect();
-    // Bound live miss preparation to one worker-sized window. Cold requests
-    // must not retain every parsed body and proof ledger before producing code.
-    let window_size = chunk.saturating_mul(executor.workers().max(1)).max(1);
+    let mut batch = CompletedLoweringBatch::default();
+    let complete_all = positions.is_none();
+    // Kept units: the held vector is this request's, with the completed positions swapped in place.
+    let (mut kept_units, held_certs) = match held {
+        Some((units, certs)) => (Some(units), Some(certs)),
+        None => (None, None),
+    };
+    if complete_all {
+        batch.verify_kept = kept_units.take().map(|units| (units, verify_dirty.unwrap_or_default()));
+    }
+    // Whether every swapped position names the unit it named before (then the consumer's unit order still holds).
+    let mut same_identities = kept_units.is_some();
+    // Aggregate in source order as each bounded window finishes. A full
+    // replay never needs both a program-sized Result array and the unit vector.
+    if kept_units.is_none() {
+        batch.units.reserve_exact(count);
+    }
+    // Only executing workers hold a miss producer. The window now bounds
+    // completed results, allowing work stealing across several source groups.
+    let window_size = (chunk * 16).min(1024).saturating_mul(executor.workers().max(1));
     let progress_started = execution.progress_enabled.then(std::time::Instant::now);
     let mut last_progress = progress_started;
     let mut last_completed = 0usize;
-    let mut admission_elapsed = std::time::Duration::ZERO;
+    // A miss now stays with its admitting worker. Measure admission as
+    // worker time since the two phases no longer have disjoint windows.
+    let admission_ns = std::sync::atomic::AtomicU64::new(0);
+    let context = dm_profile::StageContext::capture();
     let mut lowering_elapsed = std::time::Duration::ZERO;
     for start in (0..count).step_by(window_size) {
         let end = start.saturating_add(window_size).min(count);
-        let window: Vec<_> = (start..end).map(|index| bodies.at(position_at(index))).collect();
-        // Current admission remains exhaustive. Only declined candidates enter the
-        // cold lowering queue; neither phase creates another cache or model.
-        let indexed: Vec<_> = window.iter().enumerate().collect();
-        let admission_started = progress_started.map(|_| std::time::Instant::now());
-        let admitted = memo::map_stage(executor, &indexed, chunk, &|(
-            local_position,
-            (body, prepared_body),
-        )| {
-            crate::daemon::control::checkpoint()
-                .map_err(|error| internal(body, error.to_string()))?;
-            // Fully qualified unchanged rows bypass key/ABI preparation. Current
-            // origins/helpers are still rebound through the same contribution core.
-            if let (Some(carry), Some(store), Some(roster), Some(row), Some(memo)) = (
-                carry.as_ref(),
-                memo.and_then(|memo| memo.symbolic.as_ref()),
-                local_inputs.as_ref(),
-                *prepared_body,
-                memo,
-            ) {
-                let position = position_at(start + *local_position);
-                if let Some(input) = store.carried_unit(
-                    carry,
-                    roster,
-                    candidate_roster.as_ref(),
-                    memo.facts_policy,
-                    host,
-                    frontend,
-                    row,
-                    position,
-                    execution.bodies,
-                ) {
-                    memo.counts
-                        .resident_hits
-                        .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    return Ok((Some(consume(position, Ok(input))), None));
-                }
-                carry.not_carried(position, row.source().identity);
-            }
-            if symbolic && !execution.capture_references && !execution.selections_only {
-                if let (Some(store), Some(roster), Some(candidates), Some(row), Some(memo)) = (
+        let lowering_started = progress_started.map(|_| std::time::Instant::now());
+        let indices: Vec<_> = (start..end).collect();
+        let outcomes = memo::map_stage(executor, &indices, chunk, &|&index| {
+            let _context = context.enter();
+            let _profile = dm_profile::stage("cold.procedure_lowering");
+            let position = position_at(index);
+            let (body, prepared_body) = bodies.at(position);
+            let since = progress_started.map(|_| std::time::Instant::now());
+            let attempt = (|| {
+                crate::daemon::control::checkpoint()
+                    .map_err(|error| internal(body, error.to_string()))?;
+                // Fully qualified unchanged rows bypass key/ABI preparation. Current
+                // origins/helpers are still rebound through the same contribution core.
+                if let (Some(carry), Some(store), Some(roster), Some(row), Some(memo)) = (
+                    carry.as_ref(),
                     memo.and_then(|memo| memo.symbolic.as_ref()),
                     local_inputs.as_ref(),
-                    candidate_roster.as_ref(),
-                    *prepared_body,
+                    prepared_body,
                     memo,
                 ) {
-                    if !memo.verification.enabled() {
+                    let position = position_at(index);
+                    if let Some(input) = store.carried_unit(
+                        carry,
+                        roster,
+                        candidate_roster.as_ref(),
+                        memo.facts_policy,
+                        host,
+                        frontend,
+                        row,
+                        position,
+                        execution.bodies,
+                    ) {
                         memo.counts
-                            .local_attempts
+                            .resident_hits
                             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let local_started = std::time::Instant::now();
-                        let local = store.lookup_unchanged_local(
-                            roster,
-                            candidates,
-                            memo.facts_policy,
-                            host,
-                            frontend,
-                            row,
-                            execution.bodies,
-                        );
-                        memo.counts.local_ns.fetch_add(
-                            local_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-                            std::sync::atomic::Ordering::Relaxed,
-                        );
-                        if let Some(input) = local {
+                        return Ok(memo::Admission::Admitted(input));
+                    }
+                    carry.not_carried(position, row.source().identity);
+                }
+                if symbolic && !execution.capture_references && !execution.selections_only {
+                    if let (Some(store), Some(roster), Some(candidates), Some(row), Some(memo)) = (
+                        memo.and_then(|memo| memo.symbolic.as_ref()),
+                        local_inputs.as_ref(),
+                        candidate_roster.as_ref(),
+                        prepared_body,
+                        memo,
+                    ) {
+                        if !memo.verification.enabled() {
                             memo.counts
-                                .resident_hits
+                                .local_attempts
                                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            memo.counts
-                                .local_hits
-                                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            return Ok((Some(consume(position_at(start + *local_position), Ok(input))), None));
+                            let local_started = std::time::Instant::now();
+                            let local = store.lookup_unchanged_local(
+                                roster,
+                                candidates,
+                                memo.facts_policy,
+                                host,
+                                frontend,
+                                row,
+                                execution.bodies,
+                            );
+                            memo.counts.local_ns.fetch_add(
+                                local_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+                                std::sync::atomic::Ordering::Relaxed,
+                            );
+                            if let Some(input) = local {
+                                memo.counts
+                                    .resident_hits
+                                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                memo.counts
+                                    .local_hits
+                                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                                return Ok(memo::Admission::Admitted(input));
+                            }
                         }
                     }
                 }
-            }
-            let keyed_started = std::time::Instant::now();
-            let keyed = memo::admit_one_input(
-                frontend,
-                body,
-                host,
-                request_admission,
-                candidate_roster.as_ref(),
-                local_inputs.as_ref(),
-                policy,
-                startup,
-                memo,
-                execution.bodies,
-                symbolic,
-                execution.capture_references,
-                execution.selections_only,
-                execution.disk_replay_bindings,
-                *prepared_body,
-            );
-            if let Some(memo) = memo {
-                memo.counts.keyed_ns.fetch_add(
-                    keyed_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-                    std::sync::atomic::Ordering::Relaxed,
+                let keyed_started = std::time::Instant::now();
+                let keyed = memo::admit_one_input(
+                    frontend,
+                    body,
+                    host,
+                    request_admission,
+                    candidate_roster.as_ref(),
+                    local_inputs.as_ref(),
+                    policy,
+                    startup,
+                    memo,
+                    execution.bodies,
+                    symbolic,
+                    execution.capture_references,
+                    execution.selections_only,
+                    execution.disk_replay_bindings,
+                    prepared_body,
                 );
+                if let Some(memo) = memo {
+                    memo.counts.keyed_ns.fetch_add(
+                        keyed_started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
+                        std::sync::atomic::Ordering::Relaxed,
+                    );
+                }
+                keyed
+            })();
+            if let Some(since) = since {
+                admission_ns.fetch_add(since.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
             }
-            keyed.map(|attempt| match attempt {
-                memo::Admission::Admitted(input) => {
-                    (Some(consume(position_at(start + *local_position), Ok(input))), None)
-                }
-                pending @ memo::Admission::NeedsLowering(_) => (None, Some(pending)),
-            })
-        });
-        let mut pending = Vec::new();
-        if let Some(started) = admission_started {
-            admission_elapsed += started.elapsed();
-        }
-        // `index` counts the positions this request completes; `position_at(index)` is the roster position.
-        for (local_position, input) in admitted.into_iter().enumerate() {
-            let index = start + local_position;
-            match input {
-                Some(Ok((Some(completed), None))) => outcomes[index] = Some(completed),
-                Some(Ok((None, Some(attempt)))) => {
-                    pending.push((index, std::sync::Mutex::new(Some(attempt))))
-                }
-                Some(Err(errors)) => outcomes[index] = Some(Err(errors)),
-                None | Some(Ok(_)) => {
-                    outcomes[index] = Some(Err(internal(
-                        bodies.at(position_at(index)).0,
-                        "procedure admission worker panicked".into(),
-                    )))
-                }
-            }
-        }
-        let lowering_started = progress_started.map(|_| std::time::Instant::now());
-        let produced = memo::map_stage(executor, &pending, chunk, &|(index, slot)| {
-            let _profile = dm_profile::stage("cold.procedure_lowering");
-            let position = &position_at(*index);
-            let attempt = slot
-                .lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .take()
-                .expect("each pending producer runs once");
-            let input = crate::daemon::control::checkpoint()
-                .map_err(|error| internal(bodies.at(*position).0, error.to_string()))
-                .and_then(|_| {
+            match attempt? {
+                memo::Admission::Admitted(input) => consume(position, Ok(input)),
+                pending => {
+                    crate::daemon::control::checkpoint()
+                        .map_err(|error| internal(body, error.to_string()))?;
                     let started = worker_elapsed.as_ref().map(|_| std::time::Instant::now());
-                    let produced = attempt.finish();
+                    let input = pending.finish();
                     if let (Some(started), Some((production, _))) = (started, &worker_elapsed) {
-                        production.fetch_add(
-                            started.elapsed().as_nanos().min(u64::MAX as u128) as u64,
-                            std::sync::atomic::Ordering::Relaxed,
-                        );
+                        production.fetch_add(started.elapsed().as_nanos() as u64, std::sync::atomic::Ordering::Relaxed);
                     }
-                    produced
-                });
-            consume(*position, input)
+                    consume(position, input)
+                }
+            }
         });
-        for ((index, _), result) in pending.into_iter().zip(produced) {
-            outcomes[index] = Some(result.unwrap_or_else(|| {
-                Err(internal(
-                    bodies.at(position_at(index)).0,
-                    "procedure lowering worker panicked".into(),
-                ))
-            }));
-        }
         if let Some(started) = lowering_started {
             lowering_elapsed += started.elapsed();
         }
+        let swap_timer = dm_profile::detail_timer("lowering.kept_units.swap");
+        for (index, outcome) in outcomes.into_iter().enumerate() {
+            let position = position_at(start + index);
+            match outcome.unwrap_or_else(|| {
+                Err(internal(
+                    bodies.at(position).0,
+                    "procedure lowering job did not complete".into(),
+                ))
+            }) {
+                Ok(Ok(unit)) => match kept_units.as_mut() {
+                    Some(units) => {
+                        same_identities &=
+                            units[position].identity == unit.identity && units[position].effective == unit.effective;
+                        units[position] = unit
+                    }
+                    None => batch.units.push(unit),
+                },
+                Ok(Err(error)) => {
+                    same_identities = false;
+                    batch.completion_errors.push(*error)
+                }
+                Err(errors) => {
+                    same_identities = false;
+                    batch.diagnostics.extend(errors)
+                }
+            }
+        }
+        drop(swap_timer);
         if let (Some(started), Some(previous)) = (progress_started, last_progress) {
             if end == count
                 || end.saturating_sub(last_completed) >= 1024
                 || previous.elapsed() >= std::time::Duration::from_secs(2)
             {
                 crate::daemon_eprintln!(
-                    "native procedure lowering completed={}/{} elapsed={:.3}s admission_windows={:.3}s lowering_windows={:.3}s production_worker_elapsed_sum={:.3}s completion_worker_elapsed_sum={:.3}s",
+                    "native procedure lowering completed={}/{} elapsed={:.3}s admission_worker_elapsed_sum={:.3}s fused_windows={:.3}s production_worker_elapsed_sum={:.3}s completion_worker_elapsed_sum={:.3}s",
                     end,
                     count,
                     started.elapsed().as_secs_f64(),
-                    admission_elapsed.as_secs_f64(),
+                    admission_ns.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e9,
                     lowering_elapsed.as_secs_f64(),
                     worker_elapsed.as_ref().map_or(0.0, |(production, _)| {
                         production.load(std::sync::atomic::Ordering::Relaxed) as f64 / 1e9
@@ -608,45 +614,7 @@ pub fn lower_frontend_completed_input_on_execution<
     if let (Some(carry), Some(store)) = (carry.as_ref(), memo.and_then(|memo| memo.symbolic.as_ref())) {
         store.finish_carry(carry);
     }
-    let mut batch = CompletedLoweringBatch::default();
-    let complete_all = positions.is_none();
-    // Kept units: the held vector is this request's, with the completed positions swapped in place.
-    let (mut kept_units, held_certs) = match held {
-        Some((units, certs)) => (Some(units), Some(certs)),
-        None => (None, None),
-    };
-    if complete_all {
-        batch.verify_kept = kept_units.take().map(|units| (units, verify_dirty.unwrap_or_default()));
-    }
     let finish_timer = dm_profile::detail_timer("lowering.kept_units.swap");
-    // Whether every swapped position names the unit it named before (then the consumer's unit order still holds).
-    let mut same_identities = kept_units.is_some();
-    for (index, outcome) in outcomes.into_iter().enumerate() {
-        let position = position_at(index);
-        match outcome.unwrap_or_else(|| {
-            Err(internal(
-                bodies.at(position).0,
-                "procedure lowering job did not complete".into(),
-            ))
-        }) {
-            Ok(Ok(unit)) => match kept_units.as_mut() {
-                Some(units) => {
-                    same_identities &=
-                        units[position].identity == unit.identity && units[position].effective == unit.effective;
-                    units[position] = unit
-                }
-                None => batch.units.push(unit),
-            },
-            Ok(Err(error)) => {
-                same_identities = false;
-                batch.completion_errors.push(*error)
-            }
-            Err(errors) => {
-                same_identities = false;
-                batch.diagnostics.extend(errors)
-            }
-        }
-    }
     // Under `DMB_LOWERING_VERIFY=1` every position was completed: the order holds when the walked units name the held
     // ones position by position, so the held order is used (and checked by `DMB_LINK_VERIFY=1`) in verify sessions too.
     if complete_all && same_identities_clean(&batch) {

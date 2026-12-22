@@ -73,7 +73,7 @@ Drinks Data
 */
 
 /datum/reagent
-	var/glass_icon_source = null // A way for us to have metaglass identify and decide which dmi it wants to grab sprites from - Jack
+	var/glass_icon_source = null /* A way for us to have metaglass identify and decide which dmi it wants to grab sprites from - Jack */ //: /file|/icon|null
 
 
 /datum/reagent/chloralhydrate/beer2

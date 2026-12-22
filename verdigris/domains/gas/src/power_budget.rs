@@ -14,8 +14,8 @@
 //! rate-limiting arithmetic that used to gate `filter_gas()`/`mix_gas()`.
 
 use crate::gas::constants::R_IDEAL_GAS_EQUATION;
-use crate::gas::ids::GAS_COUNT as N;
 use crate::gas::mixture::Mixture;
+use crate::gate::filter_matches;
 
 /// XGM's fallback "no gas here" entropy (`xgm_compat.dm`'s
 /// `SPECIFIC_ENTROPY_VACUUM`).
@@ -32,12 +32,12 @@ fn specific_entropy_gas(idx: usize, mix: &Mixture) -> f32 {
 	if temperature <= 0.0 || volume <= 0.0 {
 		return SPECIFIC_ENTROPY_VACUUM;
 	}
-	let n = mix.moles_array()[idx];
+	let n = mix.get_moles(idx);
 	if n <= 0.0 {
 		return SPECIFIC_ENTROPY_VACUUM;
 	}
 	let molar_mass = crate::gate::with(|g| g.gases.get(idx).map_or(0.0, |gas| gas.molar_mass));
-	let specific_heat = crate::cell::SPECIFIC_HEATS.get(idx).copied().unwrap_or(0.0);
+	let specific_heat = crate::gate::specific_heat(idx);
 	if molar_mass <= 0.0 || specific_heat <= 0.0 {
 		return R_IDEAL_GAS_EQUATION * ((volume / n).ln() + 1.5 * temperature.ln()) + 15.0;
 	}
@@ -50,14 +50,14 @@ fn specific_entropy_gas(idx: usize, mix: &Mixture) -> f32 {
 /// `xgm_compat.dm`'s `specific_entropy()`: `mix`'s whole-mixture specific
 /// entropy, the mole-weighted average of every gas's own.
 fn specific_entropy(mix: &Mixture) -> f32 {
-	let n_total = mix.moles_array().iter().sum::<f32>();
+	let n_total = mix.total_moles();
 	if n_total <= 0.0 {
 		return SPECIFIC_ENTROPY_VACUUM;
 	}
-	let moles = mix.moles_array();
-	let sum: f32 = (0..N)
-		.filter(|&i| moles[i] > 0.0)
-		.map(|i| moles[i] * specific_entropy_gas(i, mix))
+	let sum: f32 = mix
+		.iter_moles()
+		.filter(|(_, n)| *n > 0.0)
+		.map(|(i, n)| n * specific_entropy_gas(i, mix))
 		.sum();
 	sum / n_total
 }
@@ -137,8 +137,7 @@ pub fn filter_transfer(
 	efficiency: f32,
 	min_moles_to_filter: f32,
 ) -> Option<FilterTransfer> {
-	let moles = source.moles_array();
-	let source_total: f32 = moles.iter().sum();
+	let source_total: f32 = source.total_moles();
 	if source_total < min_moles_to_filter {
 		return None;
 	}
@@ -146,11 +145,11 @@ pub fn filter_transfer(
 	let mut total_specific_power = 0.0;
 	let mut filterable_moles = 0.0;
 	let mut unfilterable_moles = 0.0;
-	for (idx, &n) in moles.iter().enumerate() {
+	for (idx, n) in source.iter_moles() {
 		if n < min_moles_to_filter {
 			continue;
 		}
-		let filtered = filtering & (1 << idx) != 0;
+		let filtered = filtering != 0 && filter_matches(filtering, idx);
 		let sink = if filtered { sink_filtered } else { sink_clean };
 		let specific_power = specific_power_gas(idx, source, sink) / efficiency;
 		if filtered {
@@ -222,8 +221,7 @@ pub fn filter_transfer_multi(
 	efficiency: f32,
 	min_moles_to_filter: f32,
 ) -> Option<FilterMultiTransfer> {
-	let moles = source.moles_array();
-	let source_total: f32 = moles.iter().sum();
+	let source_total: f32 = source.total_moles();
 	if source_total < min_moles_to_filter {
 		return None;
 	}
@@ -231,12 +229,13 @@ pub fn filter_transfer_multi(
 	let mut total_specific_power = 0.0;
 	let mut output_moles = vec![0.0_f32; outputs.len()];
 	let mut clean_moles = 0.0;
-	for (idx, &n) in moles.iter().enumerate() {
+	for (idx, n) in source.iter_moles() {
 		if n < min_moles_to_filter {
 			continue;
 		}
-		let bit = 1_u32 << idx;
-		let matched = outputs.iter().position(|o| o.mask & bit != 0);
+		let matched = outputs
+			.iter()
+			.position(|o| o.mask != 0 && filter_matches(o.mask, idx));
 		let sink = matched.map_or(sink_clean, |i| outputs[i].sink);
 		let specific_power = specific_power_gas(idx, source, sink) / efficiency;
 		match matched {
@@ -304,7 +303,7 @@ pub fn mix_transfer(
 	let mut total_mixing_moles: Option<f32> = None;
 	let mut source_specific_power = Vec::with_capacity(sources.len());
 	for src in sources {
-		let source_total = src.mixture.moles_array().iter().sum::<f32>();
+		let source_total = src.mixture.total_moles();
 		if source_total < min_moles_to_filter {
 			return None;
 		}
@@ -469,12 +468,11 @@ pub fn scrub_plan(
 	if source_moles < min_moles {
 		return (None, Vec::new());
 	}
-	let moles = source.moles_array();
 	let mut trace = Vec::new();
 	let mut present: Vec<(usize, f32, f32)> = Vec::new(); // gas, moles, specific power
 	let mut total_filterable = 0.0;
-	for (g, &n) in moles.iter().enumerate() {
-		if filtering & (1 << g) == 0 || n <= 0.0 {
+	for (g, n) in source.iter_moles() {
+		if filtering == 0 || !filter_matches(filtering, g) || n <= 0.0 {
 			continue;
 		}
 		if n < min_moles {
@@ -528,7 +526,7 @@ mod tests {
 	use crate::gas::ids::{GAS_CARBON_DIOXIDE, GAS_OXYGEN, GAS_PLASMA};
 
 	fn air(o2: f32, co2: f32, plasma: f32, temperature: f32) -> Mixture {
-		let mut moles = [0.0_f32; N];
+		let mut moles = crate::gas::Moles::new();
 		moles[GAS_OXYGEN] = o2;
 		moles[GAS_CARBON_DIOXIDE] = co2;
 		moles[GAS_PLASMA] = plasma;

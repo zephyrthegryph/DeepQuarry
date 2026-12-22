@@ -9,13 +9,13 @@
 	var/base_state = null as text|null	// Used for stumps.
 	max_integrity = 200		// Used for chopping down trees.
 	var/shake_animation_degrees = 4 as num	// How much to shake the tree when struck.  Larger trees should have smaller numbers or it looks weird.
-	var/product = null	// What you get when chopping this tree down.  Generally it will be a type of wood.
+	var/product = null /* What you get when chopping this tree down.  Generally it will be a type of wood. */ //: path|null
 	var/product_amount = 10 as num // How much of a stack you get, if the above is defined.
 	var/is_stump = FALSE as num // If true, suspends damage tracking and most other effects.
 	var/indestructable = FALSE as num // If true, the tree cannot die.
 
 
-TYPE_TABLE_DECLARE(/obj/structure/flora/tree, winter_icon_suffix, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/structure/flora/tree, winter_icon_suffix, as num, FALSE)
 
 /// Rolled before init: the tree's look (a winter tree one of six, a pine one of three).
 /obj/structure/flora/tree/roll_icon_state(datum/roller/R)
@@ -30,7 +30,7 @@ TYPE_TABLE_DECLARE(/obj/structure/flora/tree, winter_icon_suffix, FALSE)
 	animate(src, transform = M, time = 10)
 
 // Override this for special icons.
-/obj/structure/flora/tree/proc/choose_icon_state(datum/roller/R)
+/obj/structure/flora/tree/proc/choose_icon_state(datum/roller/R) as text
 	return icon_state
 
 /obj/structure/flora/tree/can_harvest(obj/item/I)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(tree_blast))))
 
 /// Old attackby: harvest (flora's own harvest), dig up a stump, or take a hit.
-/obj/structure/flora/tree/proc/interaction_hit(datum/act/op/A)
+/obj/structure/flora/tree/proc/interaction_hit(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/W = A.held
 	if(can_harvest(W))
@@ -78,12 +78,12 @@ CAPABILITIES(/obj/structure/flora/tree)
 	user.do_attack_animation(src)
 	return OP_OK
 
-/obj/structure/flora/tree/proc/chop_done(datum/act/op/A)
+/obj/structure/flora/tree/proc/chop_done(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_infoplain(span_bold("%U%") + " digs up %T% stump with %I%."), item = A.held)
 	consume(src, A.actor)
 
 // Shakes the tree slightly, more or less stolen from lockers.
-/obj/structure/flora/tree/proc/hit_animation()
+/obj/structure/flora/tree/proc/hit_animation() as null
 	var/init_px = pixel_x
 	var/shake_dir = pick(-1, 1)
 	var/matrix/M = matrix()
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 
 // Used when the tree gets hurt.  amount is the (negative) health delta, kept for the
 // legacy callers and the product-degradation math.
-/obj/structure/flora/tree/proc/adjust_health(amount, damage_wood = FALSE)
+/obj/structure/flora/tree/proc/adjust_health(amount as num, damage_wood = FALSE as num) as null
 	if(is_stump || indestructable)
 		return
 
@@ -107,14 +107,14 @@ CAPABILITIES(/obj/structure/flora/tree)
 
 // Felling the tree at 0 integrity turns it into a persistent stump rather than
 // deleting it, so we handle it here instead of letting the base qdel the tree.
-/obj/structure/flora/tree/atom_destruction(damage_flag)
+/obj/structure/flora/tree/atom_destruction(damage_flag as num|text)
 	SHOULD_CALL_PARENT(FALSE)
 	if(is_stump || indestructable)
 		return
 	die()
 
 // Called when the tree loses all health, for whatever reason.
-/obj/structure/flora/tree/proc/die()
+/obj/structure/flora/tree/proc/die() as null
 	if(is_stump || indestructable)
 		return
 
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 	stump()
 
 // Makes the tree into a mostly non-interactive stump.
-/obj/structure/flora/tree/proc/stump()
+/obj/structure/flora/tree/proc/stump() as null
 	if(is_stump)
 		return
 
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 
 
 /// A blast tears into the tree through its own health, ruining some of the wood.
-/obj/structure/flora/tree/proc/tree_blast(datum/act/hit/explosion/A)
+/obj/structure/flora/tree/proc/tree_blast(datum/act/hit/explosion/A) as num
 	adjust_health(-(max_integrity / A.packet.severity), TRUE)
 	return TRUE
 
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/structure/flora/tree)
 	desc = "A wondrous decorated Christmas tree. It has presents!"
 	indestructable = TRUE
 	var/gift_type = /obj/item/a_gift //: path
-	var/list/ckeys_that_took
+	var/list/ckeys_that_took //: list(text)
 
 
 CAPABILITIES(/obj/structure/flora/tree/pine/xmas/presents)
@@ -195,18 +195,18 @@ CAPABILITIES(/obj/structure/flora/tree/pine/xmas/presents)
 	return "pinepresents"
 
 /// Requirement: one present per player.
-/obj/structure/flora/tree/pine/xmas/presents/proc/can_take_present(datum/act/op/A)
+/obj/structure/flora/tree/pine/xmas/presents/proc/can_take_present(datum/act/op/A) /*returns: path*/
 	return (!read_once(present_taken(A.actor))) ? null : MSG(xmas_presents/none_left) // a player's key is fixed while it plays
 
 /// Has `user`'s player already taken a present from this tree?
-/obj/structure/flora/tree/pine/xmas/presents/proc/present_taken(mob/user)
+/obj/structure/flora/tree/pine/xmas/presents/proc/present_taken(mob/user) as text
 	return user.ckey && LAZYACCESS(ckeys_that_took, user.ckey)
 
 MSG_DEF_SELF(xmas_presents/none_left, "There are no presents with your name on.")
 
 /// Old attack_hand: take a present, once per ckey.
-/obj/structure/flora/tree/pine/xmas/presents/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/flora/tree/pine/xmas/presents/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(!user.ckey)
 		return OP_OK
 

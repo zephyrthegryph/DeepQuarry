@@ -18,7 +18,7 @@
 	var/default_block_amount = 100 as num
 
 	//tool to what's fucked up
-	var/static/list/problem_descs = list(
+	var/static/list/problem_descs = list( //: list(text = text)
 		TOOL_CROWBAR = "a panel is dislodged.",
 		TOOL_MULTITOOL = "a light next to a dataport is flashing some errors.",
 		TOOL_SCREWDRIVER = "there's some loose screws inside.",
@@ -29,7 +29,7 @@
 	)
 
 	//tool to how we unfuck it
-	var/static/list/fix_descs = list(
+	var/static/list/fix_descs = list( //: list(text = text)
 		TOOL_CROWBAR = "you lodge the panel back in place.",
 		TOOL_MULTITOOL = "you reset the panel with the multitool.",
 		TOOL_SCREWDRIVER = "you tighten the loose screws.",
@@ -40,7 +40,7 @@
 	)
 
 	//what tools we need
-	var/list/active_repair_steps = list() // ALLOW(instance_list): d: event prop repair state
+	var/list/active_repair_steps = list() /* ALLOW(instance_list): d: event prop repair state */ //: list(text)
 
 REGISTRY_MEMBERSHIP(/obj/structure/event_collector_blocker, REGISTRY_EVENT_COLLECTOR_BLOCKERS)
 
@@ -49,7 +49,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector_blocker, REGISTRY_EVENT_COLLE
 	..()
 	look.state("[base_icon]_[block_amount ? "off" : "on"]")
 
-/obj/structure/event_collector_blocker/proc/induce_failure(intensity = -1) //progress to remove from the machine
+/obj/structure/event_collector_blocker/proc/induce_failure(intensity = -1 as num) as null //progress to remove from the machine
 	if(intensity == -1)
 		intensity = default_block_amount
 
@@ -59,11 +59,11 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector_blocker, REGISTRY_EVENT_COLLE
 		for(var/i in 1 to 4)
 			active_repair_steps += pick(list(TOOL_CROWBAR,TOOL_MULTITOOL,TOOL_SCREWDRIVER,TOOL_WRENCH,TOOL_CABLE_COIL,TOOL_WELDER)) //todo, make this a different list on the obj "Possible failures" or whatever.
 
-/obj/structure/event_collector_blocker/proc/fix()
+/obj/structure/event_collector_blocker/proc/fix() as null
 	set_block_amount(0)
 	active_repair_steps = list()
 
-/obj/structure/event_collector_blocker/examine(mob/user, infix, suffix)
+/obj/structure/event_collector_blocker/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(block_amount)
 		if(tools_to_fix)
@@ -76,7 +76,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector_blocker, REGISTRY_EVENT_COLLE
 	else
 		. += span_notice("Looks like it's functioning normally")
 
-/obj/structure/event_collector_blocker/proc/get_repair_message(mob/user)
+/obj/structure/event_collector_blocker/proc/get_repair_message(mob/user) as text
 	return "[user] repairs \the [src]!"
 
 CAPABILITIES(/obj/structure/event_collector_blocker)
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 	op("repair_step", ai(), takes("step_count"), wait(2 SECONDS), then(PROC_REF(repair_step_done)))
 
 /// Old attack_hand.
-/obj/structure/event_collector_blocker/proc/interaction_hand(datum/act/op/A)
+/obj/structure/event_collector_blocker/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!tools_to_fix && block_amount > 0)
 		user.visible_message(get_repair_message(user)) //swap this with a message var, or just change it to be suitable
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 	return OP_DECLINE
 
 
-/obj/structure/event_collector_blocker/proc/repair_step_done(datum/act/op/A)
+/obj/structure/event_collector_blocker/proc/repair_step_done(datum/act/op/A) as null
 	var/obj/item/O = A.held
 	var/mob/user = A.actor
 	var/step_count = A.arg("step_count")
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 		fix()
 
 /// Old attackby.
-/obj/structure/event_collector_blocker/proc/interaction_item(datum/act/op/A)
+/obj/structure/event_collector_blocker/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(tools_to_fix)
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 				to_chat(user,span_notice("this doesn't look like the right tool for the job..."))
 	return OP_PASS
 
-/obj/structure/event_collector_blocker/proc/pre_repair_handling(obj/item/O,toolType,mob/user) //can we use this tool?
+/obj/structure/event_collector_blocker/proc/pre_repair_handling(obj/item/O,toolType,mob/user) as num //can we use this tool?
 	switch(toolType)
 		if(TOOL_WELDER)
 			var/obj/item/weldingtool/welder = O.get_welder()
@@ -136,8 +136,8 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 				return FALSE
 
 		if(TOOL_CABLE_COIL)
-			var/obj/item/stack/cable_coil/coil = O
-			if(istype(coil))
+			if(istype(O, /obj/item/stack/cable_coil))
+				var/obj/item/stack/cable_coil/coil = O
 				if(coil.can_use(5))
 					return TRUE
 				else
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 					return FALSE
 	return TRUE
 
-/obj/structure/event_collector_blocker/proc/post_repair_handling(obj/item/O,toolType,mob/user)
+/obj/structure/event_collector_blocker/proc/post_repair_handling(obj/item/O,toolType /*: text */,mob/user) as null
 	switch(toolType) //snowflake code time
 		if(TOOL_WELDER)
 			var/obj/item/weldingtool/welder = O.get_welder()
@@ -154,8 +154,8 @@ CAPABILITIES(/obj/structure/event_collector_blocker)
 				playsound(src, sounds_of(welder).use, 50, 1)
 
 		if(TOOL_CABLE_COIL)
-			var/obj/item/stack/cable_coil/coil = O
-			if(istype(coil))
+			if(istype(O, /obj/item/stack/cable_coil))
+				var/obj/item/stack/cable_coil/coil = O
 				coil.use(5)
 
 /obj/structure/event_collector_blocker/breaker //for these, if you change the base_icon you'll be good to go. ae, base_icon = breaker or circuit or whatever

@@ -5,7 +5,7 @@
 	icon_state = "pclamp0"
 
 /// Projects a /obj/machinery/clamp onto a simple pipe, or takes one back off (its on_destroy reopens the pipe).
-/obj/item/dogborg/stasis_clamp/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/dogborg/stasis_clamp/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!proximity)
 		return
 

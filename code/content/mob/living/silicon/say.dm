@@ -1,4 +1,4 @@
-/mob/living/silicon/robot/handle_message_mode(message_mode, message, verb, speaking, used_radios)
+/mob/living/silicon/robot/handle_message_mode(message_mode as text, message as text, verb as text, speaking /*: /datum/language|list(/obj/item/radio) */, used_radios /*: list(/obj/item/radio) */)
 	..()
 	if(message_mode)
 		if(!is_component_functioning(ROBOT_SLOT_RADIO))
@@ -11,7 +11,7 @@
 /mob/living/silicon/speech_bubble_appearance()
 	return "synthetic"
 
-/mob/living/silicon/ai/handle_message_mode(message_mode, message, verb, speaking, used_radios)
+/mob/living/silicon/ai/handle_message_mode(message_mode as text, message as text, verb as text, speaking /*: /datum/language|list(/obj/item/radio) */, used_radios /*: list(/obj/item/radio) */)
 	..()
 	if(message_mode == "department")
 		return holopad_talk(message, verb, speaking)
@@ -23,14 +23,14 @@
 			message_mode = null
 		return aiRadio.talk_into(src,message,message_mode,verb,speaking)
 
-/mob/living/silicon/pai/handle_message_mode(message_mode, message, verb, speaking, used_radios)
+/mob/living/silicon/pai/handle_message_mode(message_mode as text, message as text, verb as text, speaking /*: /datum/language|list(/obj/item/radio) */, used_radios /*: list(/obj/item/radio) */)
 	..()
 	if(message_mode)
 		if(message_mode == "general")
 			message_mode = null
 		return radio.talk_into(src,message,message_mode,verb,speaking)
 
-/mob/living/silicon/say_quote(text)
+/mob/living/silicon/say_quote(text as text)
 	var/ending = copytext(text, length(text))
 
 	if (ending == "?")
@@ -44,7 +44,7 @@
 #define IS_ROBOT 2
 #define IS_PAI 3
 
-/mob/living/silicon/say_understands(other, datum/language/speaking = null)
+/mob/living/silicon/say_understands(other /*: /mob */, datum/language/speaking = null)
 	//These only pertain to common. Languages are handled by mob/say_understands()
 	if(!speaking)
 		if(iscarbon(other))
@@ -56,7 +56,7 @@
 	return ..()
 
 //For holopads only. Usable by AI.
-/mob/living/silicon/ai/proc/holopad_talk(list/message_pieces, verb)
+/mob/living/silicon/ai/proc/holopad_talk(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text) as num
 	log_talk("(HPAD) [multilingual_to_message(message_pieces)]", LOG_SAY)
 
 	var/obj/machinery/hologram/holopad/T = src.holo
@@ -79,7 +79,7 @@
 		return 0
 	return 1
 
-/mob/living/silicon/ai/proc/holopad_emote(message) //This is called when the AI uses the 'me' verb while using a holopad.
+/mob/living/silicon/ai/proc/holopad_emote(message as text) as num //This is called when the AI uses the 'me' verb while using a holopad.
 	message = trim(message)
 
 	if(!message)
@@ -112,7 +112,7 @@
 		return 0
 	return 1
 
-/mob/living/silicon/ai/emote(act, m_type, message, typed = FALSE)
+/mob/living/silicon/ai/emote(act as text, m_type as num, message as text, typed = FALSE as num)
 	var/obj/machinery/hologram/holopad/T = holo
 	if(T && LAZYACCESS(T.masters, src)) //Is the AI using a holopad?
 		. = holopad_emote(message)

@@ -57,7 +57,7 @@ GLOBAL_DATUM_INIT(rigsuit_ui_icon, /icon, 'icons/hud/rig/rig_ui_slots.dmi')
 	return data
 
 /// /obj/item/rig's window data.
-/obj/item/rig/proc/ui_data_obj_item_rig(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/rig/proc/ui_data_obj_item_rig(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	if(selected_module)
@@ -150,39 +150,39 @@ GLOBAL_DATUM_INIT(rigsuit_ui_icon, /icon, 'icons/hud/rig/rig_ui_slots.dmi')
 /*
  * tgui_act() is the TGUI equivelent of Topic(). It's responsible for all of the "actions" you can take in the UI.
  */
-/obj/item/rig/proc/ui_gate(datum/act/op/A)
+/obj/item/rig/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	return TRUE
 
-/obj/item/rig/proc/ui_act_toggle_seals(datum/act/op/A)
+/obj/item/rig/proc/ui_act_toggle_seals(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	toggle_seals(user)
 	. = TRUE
 
-/obj/item/rig/proc/ui_act_toggle_cooling(datum/act/op/A)
+/obj/item/rig/proc/ui_act_toggle_cooling(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	toggle_cooling(user) // cooling toggles have its own to_chats, tbf
 	. = TRUE
 
-/obj/item/rig/proc/ui_act_toggle_ai_control(datum/act/op/A)
+/obj/item/rig/proc/ui_act_toggle_ai_control(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_ai_override_enabled(!ai_override_enabled)
 	notify_ai("Synthetic suit control has been [ai_override_enabled ? "enabled" : "disabled"].")
 	. = TRUE
 
-/obj/item/rig/proc/ui_act_toggle_suit_lock(datum/act/op/A)
+/obj/item/rig/proc/ui_act_toggle_suit_lock(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_locked(!locked)
 	. = TRUE
 
-/obj/item/rig/proc/ui_act_toggle_piece(datum/act/op/A, piece)
+/obj/item/rig/proc/ui_act_toggle_piece(datum/act/op/A, piece as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -191,7 +191,7 @@ GLOBAL_DATUM_INIT(rigsuit_ui_icon, /icon, 'icons/hud/rig/rig_ui_slots.dmi')
 	toggle_piece(piece, user)
 	. = TRUE
 
-/obj/item/rig/proc/ui_act_interact_module(datum/act/op/A, charge_type, module_arg, module_mode)
+/obj/item/rig/proc/ui_act_interact_module(datum/act/op/A, charge_type, module_arg, module_mode) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -216,7 +216,7 @@ GLOBAL_DATUM_INIT(rigsuit_ui_icon, /icon, 'icons/hud/rig/rig_ui_slots.dmi')
 				module.set_charge_selected(charge_type)
 				. = TRUE
 
-/obj/item/rig/proc/ui_act_tank_settings(datum/act/op/A)
+/obj/item/rig/proc/ui_act_tank_settings(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

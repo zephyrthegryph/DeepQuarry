@@ -2,13 +2,13 @@
 	name = "forensic sample"
 	icon = 'icons/obj/forensics.dmi'
 	w_class = ITEMSIZE_TINY
-	var/list/evidence
+	var/list/evidence //: list(text = text)
 
 /// What the sample was taken from (its constructor param, dropped once copied).
 /obj/item/sample/var/tmp/atom/taken_from
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/sample/proc/copy_from(atom/supplied)
+/obj/item/sample/proc/copy_from(atom/supplied) as null
 	if(supplied && supplied.forensic_data)
 		copy_evidence(supplied)
 		name = "[initial(name)] (\the [supplied])"
@@ -19,13 +19,13 @@
 	if(length(evidence))
 		look.state("fingerprint1")
 
-/obj/item/sample/proc/copy_evidence(atom/supplied)
-	var/list/fibre_data = supplied.forensic_data.get_fibres()
+/obj/item/sample/proc/copy_evidence(atom/supplied) as null
+	var/list/fibre_data /*: list(text) */ = supplied.forensic_data.get_fibres()
 	if(fibre_data && fibre_data.len)
 		set_evidence(fibre_data.Copy())
 		supplied.forensic_data.clear_fibres()
 
-/obj/item/sample/proc/merge_evidence(obj/item/sample/supplied, mob/user)
+/obj/item/sample/proc/merge_evidence(obj/item/sample/supplied, mob/user) as num
 	if(!supplied.evidence || !length(supplied.evidence))
 		return 0
 	if(length(supplied.evidence)) include_evidence(supplied.evidence)
@@ -52,18 +52,18 @@ CAPABILITIES(/obj/item/sample)
 	param(nameof(taken_from), pos = 1, apply = PROC_REF(copy_from), keep = FALSE)
 
 /// Compiled DM type identities are immutable; this helper reads no mutable entity state.
-/proc/forensic_sample_same_type(obj/item/sample/target, obj/item/sample/donor)
+/proc/forensic_sample_same_type(obj/item/sample/target, obj/item/sample/donor) as num
 	READS_FROM()
 	return target.type == donor.type
 
-/obj/item/sample/proc/matching_sample(datum/act/op/A)
+/obj/item/sample/proc/matching_sample(datum/act/op/A) /*returns: path*/
 	return (forensic_sample_same_type(src, A.held)) ? null : MSG(req_failed)
 
-/obj/item/sample/proc/sample_releasable(datum/act/op/A)
+/obj/item/sample/proc/sample_releasable(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/why = read_once(A.held.loc?.release_refusal(A.held, A.actor)) // current donor custody is sampled immediately before its checked release
 	return isnull(why) ? null : (why || MSG(op/not_available))
 
-/obj/item/sample/proc/sample_merged(datum/act/op/A)
+/obj/item/sample/proc/sample_merged(datum/act/op/A) as num
 	var/obj/item/sample/donor = A.held
 	if(!A.actor.unEquip(donor))
 		return OP_REFUSED
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/sample/print)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), needs(req_actor_slot_empty(SLOT_ID_GLOVES, because = MSG(sample/take_gloves_off))), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/sample/print/proc/interaction_self(datum/act/op/A)
+/obj/item/sample/print/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(evidence && length(evidence))
 		return OP_OK
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/sample/print)
 	set_icon_state("fingerprint1")
 	return OP_OK
 
-/obj/item/sample/print/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/sample/print/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(!ishuman(M))
 		return ..()
@@ -144,7 +144,7 @@ CAPABILITIES(/obj/item/sample/print)
 	return ITEM_INTERACT_FAILURE
 
 /obj/item/sample/print/copy_evidence(atom/supplied)
-	var/list/print_data = supplied.forensic_data.get_prints()
+	var/list/print_data /*: list(text = text) */ = supplied.forensic_data.get_prints()
 	if(print_data && print_data.len)
 		for(var/print in print_data)
 			set_evidence_at(print, print_data[print])
@@ -158,14 +158,14 @@ CAPABILITIES(/obj/item/sample/print)
 	var/evidence_type = "fiber" as text
 	var/evidence_path = /obj/item/sample/fibers //: path
 
-/obj/item/forensics/sample_kit/proc/can_take_sample(mob/user, atom/supplied)
+/obj/item/forensics/sample_kit/proc/can_take_sample(mob/user, atom/supplied) as num
 	return supplied.forensic_data?.has_fibres()
 
-/obj/item/forensics/sample_kit/proc/take_sample(mob/user, atom/supplied)
+/obj/item/forensics/sample_kit/proc/take_sample(mob/user, atom/supplied) as null
 	var/obj/item/sample/S = new evidence_path(get_turf(user), supplied)
 	to_chat(user, span_notice("You transfer [length(S.evidence)] [length(S.evidence) > 1 ? "[evidence_type]s" : "[evidence_type]"] to \the [S]."))
 
-/obj/item/forensics/sample_kit/afterattack(atom/A, mob/user, proximity)
+/obj/item/forensics/sample_kit/afterattack(atom/A, mob/user, proximity as num)
 	if(!proximity)
 		return
 	add_fingerprint(user)

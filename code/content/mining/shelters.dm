@@ -393,10 +393,10 @@
 /datum/map_template/shelter
 	var/shelter_id as text|null
 	var/description as text|null
-	var/list/blacklisted_turfs
-	var/list/banned_areas
-	var/banned_objects
-	var/list/door_locations /// Where the door (or doors) are located in XY coordinates, so the capsule deploy preview can show where the doors will be.
+	var/list/blacklisted_turfs //: list(path)
+	var/list/banned_areas //: list(path)
+	var/banned_objects //: list(path)|null
+	var/list/door_locations /* / Where the door (or doors) are located in XY coordinates, so the capsule deploy preview can show where the doors will be. */ //: list(list(num))
 
 /datum/map_template/shelter/New()
 	. = ..()
@@ -405,7 +405,7 @@
 	banned_objects = list()
 
 /// Checks all turfs within the area of the given deploy location to see if it is a valid shelter area.
-/datum/map_template/shelter/proc/check_deploy(turf/deploy_location, is_ship)
+/datum/map_template/shelter/proc/check_deploy(turf/deploy_location, is_ship) as text
 	var/affected = get_affected_turfs(deploy_location, centered=TRUE)
 	for(var/turf/T in affected)
 		var/shelter_status = get_turf_deployability(T, is_ship)
@@ -414,7 +414,7 @@
 	return SHELTER_DEPLOY_ALLOWED
 
 /// Checks a single given turf to see if it is a valid turf to deploy a shelter onto.
-/datum/map_template/shelter/proc/get_turf_deployability(turf/T, is_ship)
+/datum/map_template/shelter/proc/get_turf_deployability(turf/T, is_ship) as text
 	var/area/A = get_area(T)
 	if(is_type_in_typecache(A, banned_areas) || (A.flags & AREA_BLOCK_INSTANT_BUILDING))
 		return SHELTER_DEPLOY_BAD_AREA
@@ -431,16 +431,16 @@
 			return SHELTER_DEPLOY_ANCHORED_OBJECTS
 	return SHELTER_DEPLOY_ALLOWED
 
-/datum/map_template/shelter/proc/add_roof(turf/deploy_location)
+/datum/map_template/shelter/proc/add_roof(turf/deploy_location) as null
 	var/affected = get_affected_turfs(deploy_location, centered=TRUE)
-	var/list/types = list()
+	var/list/types /*: list(/turf/simulated/open = path) */ = list()
 	for(var/turf/T in affected)
 		if(isopenspace(T))
 			types[T] = /turf/simulated/shuttle/floor/voidcraft
 	if(length(types))
 		place_turfs(types, clear = FALSE, label = "shelter roof")
 
-/datum/map_template/shelter/proc/annihilate_plants(turf/deploy_location)
+/datum/map_template/shelter/proc/annihilate_plants(turf/deploy_location) as null
 	var/deleted_atoms = 0
 	var/affected = get_affected_turfs(deploy_location, centered=TRUE)
 	for(var/turf/T in affected)

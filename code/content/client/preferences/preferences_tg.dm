@@ -5,11 +5,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/preferences)
 /datum/preferences
 
 	/// A list of keys that have been updated since the last save.
-	var/list/recently_updated_keys
+	var/list/recently_updated_keys //: list(path)
 
 	/// A cache of preference entries to values.
 	/// Used to avoid expensive READ_FILE every time a preference is retrieved.
-	var/list/value_cache
+	var/list/value_cache //: list(path = json|path|list(text = path)|list(path))
 
 	/// If set to TRUE, will update character_profiles on the next ui_data tick.
 	var/tainted_character_profiles = FALSE as num
@@ -20,7 +20,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/preferences)
 	var/list/datum/preference_middleware/middleware
 
 /// Applies all PREFERENCE_PLAYER preferences
-/datum/preferences/proc/apply_all_client_preferences()
+/datum/preferences/proc/apply_all_client_preferences() as null
 	for(var/datum/preference/preference as anything in get_preferences_in_priority_order())
 		if(preference.savefile_identifier != PREFERENCE_PLAYER)
 			continue

@@ -7,13 +7,13 @@
 /datum/engine_test_entity/var/km_ticks = 0
 
 /// The row of a km_report_systems() list for `key`, or null.
-/proc/km_test_row(list/rows, key)
+/proc/km_test_row(list/rows, key as text) as /list
 	for(var/list/row as anything in rows)
 		if(row["key"] == key)
 			return row
 
 /// Registers a test system and returns its index.
-/proc/km_test_system(key, kind = KM_KIND_SCHED, lane = LANE_SIMULATION)
+/proc/km_test_system(key as text, kind = KM_KIND_SCHED as num, lane = LANE_SIMULATION as num) as num
 	return km_systems().index_for(key, kind, lane)
 
 // ---------------------------------------------------------------- the system rule
@@ -433,7 +433,7 @@
 // ---------------------------------------------------------------- attribution inside sched_core / appearance_drain (attribution.dm)
 
 /// The row of `attr` for (a, b), or null.
-/proc/km_attr_test_row(datum/km_attr/attr, a, b)
+/proc/km_attr_test_row(datum/km_attr/attr, a /*: path */, b /*: /proc|text */)
 	var/list/by_a = attr.rows[a]
 	return by_a ? by_a[b] : null
 
@@ -693,7 +693,7 @@
 /// A work-item owner whose handler takes a couple of milliseconds, for a span the trace must name.
 /datum/test_work_owner/slow_burner
 
-/datum/test_work_owner/slow_burner/proc/burn(dt)
+/datum/test_work_owner/slow_burner/proc/burn(dt as num) as null
 	var/started = TICK_USAGE
 	while(TICK_USAGE_TO_MS(started) < 3)
 		continue

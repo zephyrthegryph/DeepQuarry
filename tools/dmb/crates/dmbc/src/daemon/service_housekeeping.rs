@@ -4,7 +4,7 @@ use super::*;
 #[path = "service_housekeeping_allocations.rs"]
 pub(super) mod allocations;
 
-const EXECUTOR_IDLE: Duration = Duration::from_secs(30);
+pub(super) const EXECUTOR_IDLE: Duration = Duration::from_secs(30);
 // A retained session is the next edit's resident state; developers iterate in
 // minutes but not always within ten, so the whole-session release waits an hour.
 pub(super) const SESSION_IDLE: Duration = Duration::from_secs(3600);
@@ -160,9 +160,11 @@ impl Shared {
                 }
                 // Queued requests keep their slot, but do not borrow host state.
                 // Exclude currently running hosts before bounding the candidates.
-                if matches!(slot.host.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
-                    continue;
-                }
+                let has_stash = match slot.host.try_lock() {
+                    Ok(host) => host.stashed_variants() != 0,
+                    Err(std::sync::TryLockError::WouldBlock) => continue,
+                    Err(std::sync::TryLockError::Poisoned(_)) => false,
+                };
                 let last = *slot.last.lock().unwrap_or_else(|e| e.into_inner());
                 let previous = slot.idle_tier.load(Ordering::Acquire);
                 let shielded = pressured && protected.as_ref() == Some(key) && !emergency;
@@ -172,7 +174,9 @@ impl Shared {
                     next = SESSION_RELEASE;
                     ROOT_GONE.store(true, Ordering::Release);
                 }
-                if next > previous {
+                // Shield the current edit, not every other variant parked
+                // beside it. Re-sample pressure after freeing just one.
+                if next > previous || (hard && has_stash) {
                     candidates.insert((last, key.clone()), (Arc::clone(slot), next));
                     if candidates.len() > RELEASES_PER_PASS {
                         candidates.pop_last();
@@ -213,7 +217,12 @@ impl Shared {
             if pressured && key.manifest.exists() && host.stashed_variants() > 0 {
                 drop(slots);
                 let before = transport::private_bytes();
-                let dropped = host.release_stashed_variants();
+                let dropped = if emergency {
+                    host.release_stashed_variants()
+                } else {
+                    usize::from(host.release_cold_variant())
+                };
+                dm_profile::reclaim_unused_allocator_pages();
                 super::super::emit_stderr(format_args!(
                     "dmbd idle release tier=stashed-variants dropped={dropped} project={} hard={hard} private-before={before:?} private-after={:?}",
                     key.manifest.display(),
@@ -367,6 +376,7 @@ mod tests {
             max_workers: 8,
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
+            waiters: Mutex::default(),
             connections: AtomicUsize::new(0),
             accepted: AtomicUsize::new(0),
         };
@@ -400,6 +410,7 @@ mod tests {
             max_workers: 8,
             soft_private_bytes: soft_memory::DEFAULT,
             capacity: Condvar::new(),
+            waiters: Mutex::default(),
             connections: AtomicUsize::new(0),
             accepted: AtomicUsize::new(0),
         };

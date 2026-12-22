@@ -2,7 +2,7 @@
 
 /// Why `predator` may not do `mechanic` (PREF_DEVOUR, PREF_DIGEST, PREF_ABSORB, PREF_HEAL, PREF_STRIP, PREF_AFFECT_WORN) to `prey`, or
 /// null. The prey's preferences come first and are never specific to the actor; the state refusals after them name the state.
-/proc/vore_consent_refusal(mechanic, mob/living/predator, mob/living/prey)
+/proc/vore_consent_refusal(mechanic as text, mob/living/predator, mob/living/prey) as text
 	if(!istype(prey))
 		return PREF_REFUSAL
 	var/refusal = pref_allows(prey, predator, mechanic, PREF_ROLE_PREY)
@@ -23,14 +23,14 @@
 	return null
 
 /// vore_consent_refusal() as a yes/no, for the effects that only need it.
-/proc/vore_consents(mechanic, mob/living/predator, mob/living/prey)
+/proc/vore_consents(mechanic as text, mob/living/predator, mob/living/prey) as num
 	return isnull(vore_consent_refusal(mechanic, predator, prey))
 
 /datum/digest_mode
 	/// The preference mechanic the prey must allow for this mode to work on it, or null.
 	var/consent as text|null
 
-/datum/digest_mode/proc/consent_refusal(obj/belly/B, mob/living/L)
+/datum/digest_mode/proc/consent_refusal(obj/belly/B, mob/living/L) as text
 	return consent ? vore_consent_refusal(consent, B.owner, L) : null
 
 /datum/digest_mode/digest
@@ -41,7 +41,7 @@
 	consent = PREF_HEAL
 
 /// Tells the predator why this mode will only hold the arriving prey.
-/obj/belly/proc/show_mode_refusal(mob/living/L)
+/obj/belly/proc/show_mode_refusal(mob/living/L) as null
 	var/datum/digest_mode/DM = GLOB.digest_modes["[digest_mode]"]
 	var/reason = DM?.consent_refusal(src, L)
 	if(reason && L.stat != DEAD && !L.absorbed)

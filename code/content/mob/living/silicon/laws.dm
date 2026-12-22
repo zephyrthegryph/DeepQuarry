@@ -1,17 +1,17 @@
 /mob/living/silicon
 	var/datum/ai_laws/laws = null
-	var/list/additional_law_channels
+	var/list/additional_law_channels //: list(text = text)
 	COOLDOWN_DECLARE(law_notification_cooldown) // Avoids receiving 5+ of them at once.
 
-/mob/living/silicon/proc/laws_sanity_check()
+/mob/living/silicon/proc/laws_sanity_check() as null
 	if (!src.laws)
 		rel_set(src, nameof(laws), new using_map.default_law_type)
 
-/mob/living/silicon/proc/has_zeroth_law()
+/mob/living/silicon/proc/has_zeroth_law() as num
 	return laws.zeroth_law != null
 
 /// `actor` is the mob that changed the laws (null: the game did, logged as an EVENT).
-/mob/living/silicon/proc/set_zeroth_law(law, law_borg, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/set_zeroth_law(law as text, law_borg as text, notify = TRUE as num, mob/actor) as null
 	throw_alert("newlaw", /atom/movable/screen/alert/newlaw)
 	laws_sanity_check()
 	laws.set_zeroth_law(law, law_borg)
@@ -20,12 +20,12 @@
 		notify_of_law_change(law||law_borg ? "NEW ZEROTH LAW: <b>[isrobot(src) && law_borg ? law_borg : law]</b>" : null)
 	log_and_message_admins("has given [src] the zeroth laws: [law]/[law_borg ? law_borg : "N/A"]", actor)
 
-/mob/living/silicon/robot/set_zeroth_law(law, law_borg, notify = TRUE, mob/actor)
+/mob/living/silicon/robot/set_zeroth_law(law as text, law_borg as text, notify = TRUE as num, mob/actor)
 	..()
 	if(tracking_entities)
 		to_chat(src, span_warning("Internal camera is currently being accessed."))
 
-/mob/living/silicon/proc/add_ion_law(law, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/add_ion_law(law as text, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.add_ion_law(law)
 	laws_changed()
@@ -33,7 +33,7 @@
 		notify_of_law_change("NEW \[!ERROR!\] LAW: <b>[law]</b>")
 	log_and_message_admins("has given [src] the ion law: [law]", actor)
 
-/mob/living/silicon/proc/add_inherent_law(law, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/add_inherent_law(law as text, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.add_inherent_law(law)
 	laws_changed()
@@ -41,7 +41,7 @@
 		notify_of_law_change("NEW CORE LAW: <b>[law]</b>")
 	log_and_message_admins("has given [src] the inherent law: [law]", actor)
 
-/mob/living/silicon/proc/add_supplied_law(number, law, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/add_supplied_law(number as num, law as text, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.add_supplied_law(number, law)
 	laws_changed()
@@ -50,7 +50,7 @@
 		notify_of_law_change("NEW \[[th]\] LAW: <b>[law]</b>")
 	log_and_message_admins("has given [src] the supplied law: [law]", actor)
 
-/mob/living/silicon/proc/delete_law(datum/ai_law/law, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/delete_law(datum/ai_law/law, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.delete_law(law)
 	laws_changed()
@@ -58,7 +58,7 @@
 		notify_of_law_change("LAW DELETED: <b>[law.law]</b>")
 	log_and_message_admins("has deleted a law belonging to [src]: [law.law]", actor)
 
-/mob/living/silicon/proc/clear_inherent_laws(silent = 0, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/clear_inherent_laws(silent = 0 as num, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.clear_inherent_laws()
 	laws_changed()
@@ -67,7 +67,7 @@
 	if(!silent)
 		log_and_message_admins("cleared the inherent laws of [src]", actor)
 
-/mob/living/silicon/proc/clear_ion_laws(silent = 0, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/clear_ion_laws(silent = 0 as num, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.clear_ion_laws()
 	laws_changed()
@@ -76,7 +76,7 @@
 	if(!silent)
 		log_and_message_admins("cleared the ion laws of [src]", actor)
 
-/mob/living/silicon/proc/clear_supplied_laws(silent = 0, notify = TRUE, mob/actor)
+/mob/living/silicon/proc/clear_supplied_laws(silent = 0 as num, notify = TRUE as num, mob/actor) as null
 	laws_sanity_check()
 	laws.clear_supplied_laws()
 	laws_changed()
@@ -89,10 +89,10 @@
 ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 
 /// Tell subscribers (slaved cyborgs) that this unit's laws changed.
-/mob/living/silicon/proc/laws_changed()
+/mob/living/silicon/proc/laws_changed() as null
 	PUBLISH(src, silicon_laws_changed)
 
-/mob/living/silicon/proc/notify_of_law_change(message)
+/mob/living/silicon/proc/notify_of_law_change(message as text) as null
 	throw_alert("newlaw", /atom/movable/screen/alert/newlaw)
 	if(!COOLDOWN_FINISHED(src, law_notification_cooldown))
 		return
@@ -101,7 +101,7 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 	window_flash(client)
 	to_chat(src, span_warning(message))
 
-/mob/living/silicon/proc/statelaws(datum/ai_laws/laws)
+/mob/living/silicon/proc/statelaws(datum/ai_laws/laws) as null
 	var/prefix = ""
 	if(MAIN_CHANNEL == lawchannel)
 		prefix = ";"
@@ -112,20 +112,20 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 
 	dostatelaws(lawchannel, prefix, laws)
 
-/mob/living/silicon/proc/dostatelaws(method, prefix, datum/ai_laws/laws)
+/mob/living/silicon/proc/dostatelaws(method, prefix /*: text */, datum/ai_laws/laws) as null
 	if(stating_laws[prefix])
 		to_chat(src, span_notice("[method]: Already stating laws using this communication method."))
 		return
 
 	stating_laws[prefix] = 1
 
-	var/list/lines = list("[prefix]Current Active Laws:")
+	var/list/lines /*: list(text) */ = list("[prefix]Current Active Laws:")
 	for(var/datum/ai_law/law in laws.laws_to_state())
 		lines += "[prefix][law.get_index()]. [law.law]"
 	state_law_line(method, prefix, lines, 1)
 
 /// Says one law line, then the next a second later.
-/mob/living/silicon/proc/state_law_line(method, prefix, list/lines, index)
+/mob/living/silicon/proc/state_law_line(method, prefix, list/lines /*: list(text) */, index as num) as null
 	if(!statelaw(lines[index]))
 		to_chat(src, span_danger("[method]: Unable to state laws. Communication method unavailable."), type = MESSAGE_TYPE_WARNING)
 		stating_laws[prefix] = 0
@@ -135,29 +135,29 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 		return
 	after(src, 1 SECOND, PROC_REF(state_law_line), with = list(method, prefix, lines, index + 1))
 
-/mob/living/silicon/proc/state_laws_done(prefix)
+/mob/living/silicon/proc/state_laws_done(prefix) as null
 	stating_laws[prefix] = 0
 
-/mob/living/silicon/proc/statelaw(law)
+/mob/living/silicon/proc/statelaw(law as text) as num
 	if(direct_say(law))
 		return 1
 
 	return 0
 
-/mob/living/silicon/proc/law_channels()
+/mob/living/silicon/proc/law_channels() as /list /*returns: list(text)*/
 	var/list/channels = new()
 	channels += MAIN_CHANNEL
 	channels += common_radio.channels
 	channels += additional_law_channels
 	return channels
 
-/mob/living/silicon/proc/lawsync()
+/mob/living/silicon/proc/lawsync() as null
 	laws_sanity_check()
 	laws.sort_laws()
 
 // Ripped out from events.
-/mob/living/silicon/proc/generate_ion_law(exclude_crew_names = FALSE)
-	var/list/players = list()
+/mob/living/silicon/proc/generate_ion_law(exclude_crew_names = FALSE as num) as text
+	var/list/players /*: list(text) */ = list()
 
 	for(var/mob/living/carbon/human/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!player.mind || SSantag.player_is_antag(player.mind, only_offstation_roles = 1) || player.client.inactivity > 10 MINUTES)
@@ -168,7 +168,7 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 	if(players.len && !exclude_crew_names)
 		random_player = pick(players)		//Random player's name, to be used in laws.
 
-	var/list/laws = list(	"You are a mouse.",
+	var/list/laws /*: list(text) */ = list(	"You are a mouse.",
 							"You must always lie.",
 							"Happiness is mandatory.",
 							"[random_player] is a lightbulb.",
@@ -228,5 +228,5 @@ ACTION(silicon_laws_changed, FIXED, notice = /datum/notice/silicon_laws_changed)
 	return pick(laws)
 
 
-/mob/living/silicon/proc/build_additional_law_channels()
+/mob/living/silicon/proc/build_additional_law_channels() as /list /*returns: list(text = text)*/
 	return list("State" = "")

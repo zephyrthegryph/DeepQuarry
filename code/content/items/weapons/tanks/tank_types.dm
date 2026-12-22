@@ -96,7 +96,7 @@ DECLARE_GAS(/obj/item/tank/vox, "air_contents", "volume", T20C, list(GAS_PHORON 
 DECLARE_GAS(/obj/item/tank/phoron/pressurized, "air_contents", "volume", T20C, list(GAS_PHORON = 10*ONE_ATMOSPHERE))
 
 /// Declared setup: scale pressurized tank, after its parents initialize.
-/obj/item/tank/phoron/pressurized/proc/scale_pressurized_tank()
+/obj/item/tank/phoron/pressurized/proc/scale_pressurized_tank() as null
 	adjust_scale(0.8)
 
 /*

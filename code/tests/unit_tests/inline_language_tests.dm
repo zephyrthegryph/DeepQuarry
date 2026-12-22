@@ -1,23 +1,23 @@
 /// A speaker whose radio step records what the say path decided, and whose autohiss marks the language it ran with.
 /mob/living/carbon/human/inline_language_speaker
 	var/list/heard_pieces
-	var/heard_mode
-	var/heard_whispering
+	var/heard_mode //: text|null
+	var/heard_whispering //: num|null
 
-/mob/living/carbon/human/inline_language_speaker/handle_message_mode(message_mode, list/message_pieces, verb, used_radios, whispering)
+/mob/living/carbon/human/inline_language_speaker/handle_message_mode(message_mode as text, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text, used_radios /*: list(/obj/item/radio) */, whispering as num)
 	heard_pieces = message_pieces
 	heard_mode = message_mode
 	heard_whispering = whispering
 	return 1
 
-/mob/living/carbon/human/inline_language_speaker/handle_autohiss(message, datum/language/L)
+/mob/living/carbon/human/inline_language_speaker/handle_autohiss(message as text, datum/language/L)
 	if(hiss_marks)
 		return "[L.name]/[message]"
 	return message
 
 /mob/living/carbon/human/inline_language_speaker/var/hiss_marks = FALSE
 
-/proc/inline_language_setup(mob/living/carbon/human/H)
+/proc/inline_language_setup(mob/living/carbon/human/H) as null
 	H.add_language(LANGUAGE_GALCOM)
 	H.add_language(LANGUAGE_SOL_COMMON)
 	H.add_language(LANGUAGE_SIIK)
@@ -39,7 +39,7 @@
 	var/static/list/labels = list(LANGUAGE_GALCOM = "default", LANGUAGE_SOL_COMMON = "s", LANGUAGE_SIIK = "k", LANGUAGE_AKHANI = "s2", LANGUAGE_GIBBERISH = "gibberish", LANGUAGE_HIVEMIND = "h", "Noise" = "n")
 	return labels[L?.name] || "?[L?.name]"
 
-/proc/inline_language_pieces_text(list/pieces)
+/proc/inline_language_pieces_text(list/pieces /*: list(/datum/multilingual_say_piece) */) /*returns: text|list*/
 	. = list()
 	for(var/datum/multilingual_say_piece/S in pieces)
 		. += "[inline_language_label(S.speaking)]=[S.message]"

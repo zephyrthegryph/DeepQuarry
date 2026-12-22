@@ -15,10 +15,10 @@ CAPABILITIES(/obj/item/storage/internal)
 
 /// Admission precedes the typed link: map-spawned internal storage has no item
 /// owner and is discarded without ever linking its turf as an item.
-/obj/item/storage/internal/proc/has_item_owner()
+/obj/item/storage/internal/proc/has_item_owner() as num
 	return istype(loc, /obj/item)
 
-/obj/item/storage/internal/proc/link_item_owner()
+/obj/item/storage/internal/proc/link_item_owner() as null
 	rel_set(src, nameof(master_item), loc)
 	name = master_item().name
 
@@ -33,7 +33,7 @@ CAPABILITIES(/obj/item/storage/internal)
 //items that use internal storage have the option of calling this to emulate default storage MouseDrop behaviour.
 //returns 1 if the master item's parent's MouseDrop() should be called, 0 otherwise. It's strange, but no other way of
 //doing it without the ability to call another proc's parent, really.
-/obj/item/storage/internal/proc/handle_mousedrop(mob/user, obj/over_object)
+/obj/item/storage/internal/proc/handle_mousedrop(mob/user, obj/over_object) as num
 	if (ishuman(user) || issmall(user)) //so monkeys can take off their backpacks -- Urist
 
 		if (istype(user.loc,/obj/mecha)) // stops inventory actions in a mech
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/storage/internal)
 //items that use internal storage have the option of calling this to emulate default storage attack_hand behaviour.
 //returns 1 if the master item's parent's attack_hand() should be called, 0 otherwise.
 //It's strange, but no other way of doing it without the ability to call another proc's parent, really.
-/obj/item/storage/internal/proc/handle_attack_hand(mob/user)
+/obj/item/storage/internal/proc/handle_attack_hand(mob/user) as num
 
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
@@ -82,8 +82,8 @@ CAPABILITIES(/obj/item/storage/internal)
 		src.open(user)
 		return 0
 
-	for(var/mob/M in range(1, master_item().loc))
-		if (M.s_active == src)
+	for(var/mob/M in exterior_range(1, master_item().loc))
+		if (cell_grid_view_of(src, M))
 			src.close(M)
 	return 1
 

@@ -1,25 +1,11 @@
-//! The session's query database (doc/incremental_core.md, migration step 1).
-//!
-//! One [`dm_query::Db`] per retained session. Each request is a revision: its inputs are the
-//! prepared source files (`source(path)`, content-hashed) and the project configuration
-//! (`project`). The derived `program` query reads every input in canonical order; it is green
-//! exactly when no input changed. Later steps hang the frontend, per-unit and output queries off
-//! these inputs and replace the per-stage stores.
-use dm_query::{Db, Key, Kind, Outcome, QueryError, Value};
-use std::collections::BTreeMap;
-use std::path::PathBuf;
+//! Immutable shared input revisions with checkout-local resolution and change history.
+#[path = "source_revisions.rs"]
+mod source_revisions;
+pub use source_revisions::disk as revision_disk;
+use std::path::{Path, PathBuf};
+#[cfg(test)]
 use dm_preprocess::regions::prepared_source::PreparedSource;
 use std::sync::{Arc, Mutex};
-
-const SOURCE: Kind = Kind(1);
-const PROJECT: Kind = Kind(2);
-const PROGRAM: Kind = Kind(3);
-
-fn source_key(path: &std::path::Path) -> Key {
-    Key::new(SOURCE, dm_query::hash_bytes(path.as_os_str().as_encoded_bytes()))
-}
-const PROJECT_KEY: Key = Key { kind: PROJECT, id: 0 };
-const PROGRAM_KEY: Key = Key { kind: PROGRAM, id: 0 };
 
 /// What one revision did.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,170 +16,50 @@ pub struct Revision {
     pub removed: usize,
     /// The program query revalidated without running (no input changed).
     pub green: bool,
+    /// Portable source set only. Never a program identity without the configuration.
+    pub source_root: u128,
+    pub reused_pages: usize,
 }
 
 pub struct QueryDb {
     /// Names this database inside a revision token (see `SourceChanges`): a token from another
     /// database, or from before a restart, is not one this log can answer for.
     id: u64,
-    db: Db,
+    history: Mutex<source_revisions::History>,
     /// Current answers of every query a stored unit read (see `answer` below).
     answers: Answers,
     /// Read lists of the stored lowering units, rebuilt only for new stored values.
     unit_proofs: UnitProofs,
     /// The answer table's reader index (`AnswerReaders`).
     readers: AnswerReaders,
-    /// Sources of the previous revision by path: key, the prepared owner (held, so an unchanged
-    /// capture is recognised by identity without rehashing) and its content hash.
-    sources: Mutex<BTreeMap<PathBuf, (Key, Arc<PreparedSource>, u128)>>,
-    /// What each recent revision changed, so a consumer that last saw revision `r` can ask which
-    /// sources differ now (`SourceChanges::changes_since`).
-    changes: Mutex<std::collections::VecDeque<RevisionChange>>,
-}
-/// The sources one request changed or removed, between two revisions of the database.
-struct RevisionChange {
-    before: u64,
-    after: u64,
-    paths: Arc<Vec<PathBuf>>,
 }
 /// Requests whose changes are kept; a consumer older than this asks for a full comparison.
 const CHANGE_LOG: usize = 64;
 impl Default for QueryDb {
     fn default() -> Self {
-        let db = Db::new();
-        db.define_input(SOURCE, "source");
-        db.define_input(PROJECT, "project");
-        db.define(PROGRAM, "program", |ctx, params| {
-            let keys = params
-                .downcast_ref::<Vec<Key>>()
-                .ok_or(QueryError::Missing(PROGRAM_KEY))?;
-            let mut hasher = xxhash_rust::xxh3::Xxh3::new();
-            hasher.update(&ctx.observe_input(PROJECT_KEY)?.to_le_bytes());
-            for key in keys {
-                hasher.update(&key.id.to_le_bytes());
-                hasher.update(&ctx.observe_input(*key)?.to_le_bytes());
-            }
-            let hash = hasher.digest128();
-            Ok(Outcome::new(hash, hash, 16))
-        });
         static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         Self {
             id: NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            db,
+            history: Mutex::default(),
             answers: Answers::default(),
             unit_proofs: UnitProofs::default(),
             readers: AnswerReaders::default(),
-            sources: Mutex::new(BTreeMap::new()),
-            changes: Mutex::new(std::collections::VecDeque::new()),
         }
     }
 }
 impl QueryDb {
-    pub fn db(&self) -> &Db {
-        &self.db
+    #[cfg(test)]
+    fn revise(&self, sources: &dm_preprocess::regions::prepared_source::PreparedSources, project: u128) -> Result<Revision, &'static str> {
+        self.revise_checkout(Path::new(""), sources, project)
     }
-    /// Advance to this request's inputs and revalidate the program query.
-    pub fn revise(
-        &self,
-        sources: &dm_preprocess::regions::prepared_source::PreparedSources,
-        project: u128,
-    ) -> Result<Revision, QueryError> {
-        let computed_before = self.db.stats(PROGRAM).computed;
-        let revision_before = self.db.revision();
-        let mut changed_paths = Vec::new();
-        // A new request: every answer is proven again (or carried) before it is used; the leaves the last one proved are
-        // entered in the reader index.
-        self.next_request();
-        // The previous revision's map is updated in place: a source whose prepared owner is the held one is unchanged
-        // without a lookup of its hash or a copy of its path, and a removal is looked for only when the walk did not
-        // account for every held path. `DMB_INPUTS_VERIFY=1` rehashes every source and compares with the held hashes.
-        let sources_timer = dm_profile::detail_timer("query_db.revise.sources");
-        let mut previous = self.sources.lock().unwrap_or_else(|error| error.into_inner());
-        let mut changed = 0;
-        let mut held = 0usize;
-        let mut added = 0usize;
-        let mut verify_differ = 0usize;
-        let verify = crate::input_snapshot::inputs_verify();
-        for (path, source) in sources.iter() {
-            match previous.get_mut(path) {
-                Some((key, owner, hash)) => {
-                    held += 1;
-                    if Arc::ptr_eq(owner, source) {
-                        if verify && dm_query::hash_bytes(source.original().as_str().as_bytes()) != *hash {
-                            verify_differ += 1;
-                        }
-                        continue;
-                    }
-                    *hash = dm_query::hash_bytes(source.original().as_str().as_bytes());
-                    *owner = Arc::clone(source);
-                    if self.db.set_input(*key, (), *hash) {
-                        changed += 1;
-                        changed_paths.push(path.clone());
-                    }
-                }
-                None => {
-                    added += 1;
-                    let key = source_key(path);
-                    let hash = dm_query::hash_bytes(source.original().as_str().as_bytes());
-                    if self.db.set_input(key, (), hash) {
-                        changed += 1;
-                        changed_paths.push(path.clone());
-                    }
-                    previous.insert(path.clone(), (key, Arc::clone(source), hash));
-                }
-            }
-        }
-        let mut removed = 0;
-        if held + added != previous.len() {
-            let current: std::collections::HashSet<&std::path::Path> =
-                sources.iter().map(|(path, _)| path.as_path()).collect();
-            let gone: Vec<PathBuf> =
-                previous.keys().filter(|path| !current.contains(path.as_path())).cloned().collect();
-            for path in gone {
-                if let Some((key, _, _)) = previous.remove(&path) {
-                    if self.db.remove(key) {
-                        removed += 1;
-                        changed_paths.push(path);
-                    }
-                }
-            }
-        }
-        if verify {
-            crate::daemon_eprintln!(
-                "native inputs verify: query db {} held sources rehashed, {verify_differ} differ{}",
-                held,
-                if verify_differ > 0 { " MISMATCH" } else { "" }
-            );
-        }
-        if self.db.set_input(PROJECT_KEY, (), project) {
-            // Defines and engine policy reach answers outside the declaration change set.
+    pub fn revise_checkout(&self, root: &Path, sources: &dm_preprocess::regions::prepared_source::PreparedSources, project: u128) -> Result<Revision, &'static str> {
+        let _timer = dm_profile::detail_timer("query_db.revise.sources");
+        let mut history = self.history.lock().unwrap_or_else(|error| error.into_inner());
+        let (revision, configuration_changed) = history.advance(root, sources, project)?;
+        if configuration_changed {
             self.answers.clear();
         }
-        let keys: Vec<Key> = previous.values().map(|(key, _, _)| *key).collect();
-        let count = keys.len();
-        drop(previous);
-        drop(sources_timer);
-        let _program_timer = dm_profile::detail_timer("query_db.revise.program");
-        let params: Value = Arc::new(keys);
-        self.db.hash(PROGRAM_KEY, params)?;
-        {
-            let mut log = self.changes.lock().unwrap_or_else(|error| error.into_inner());
-            log.push_back(RevisionChange {
-                before: revision_before,
-                after: self.db.revision(),
-                paths: Arc::new(changed_paths),
-            });
-            while log.len() > CHANGE_LOG {
-                log.pop_front();
-            }
-        }
-        Ok(Revision {
-            revision: self.db.revision(),
-            sources: count,
-            changed,
-            removed,
-            green: self.db.stats(PROGRAM).computed == computed_before,
-        })
+        Ok(revision)
     }
 }
 
@@ -201,7 +67,7 @@ impl QueryDb {
 const TOKEN_REVISION_BITS: u32 = 40;
 impl dm_preprocess::SourceChanges for QueryDb {
     fn revision(&self) -> u64 {
-        (self.id << TOKEN_REVISION_BITS) | self.db.revision()
+        (self.id << TOKEN_REVISION_BITS) | self.history.lock().unwrap_or_else(|error| error.into_inner()).sequence()
     }
     /// The sources changed or removed by every request after `revision`; `None` when the log no
     /// longer reaches back to it, or `revision` is not one this database has had.
@@ -210,25 +76,7 @@ impl dm_preprocess::SourceChanges for QueryDb {
             return None;
         }
         let revision = token & ((1 << TOKEN_REVISION_BITS) - 1);
-        let current = self.db.revision();
-        if revision > current {
-            return None;
-        }
-        if revision == current {
-            return Some(Arc::new(std::collections::BTreeSet::new()));
-        }
-        let log = self.changes.lock().unwrap_or_else(|error| error.into_inner());
-        let mut entries = log.iter().skip_while(|entry| entry.after <= revision);
-        let first = entries.next()?;
-        // The log must reach back to `revision`: its first later entry starts at or before it.
-        if first.before > revision {
-            return None;
-        }
-        let mut changed: std::collections::BTreeSet<PathBuf> = first.paths.iter().cloned().collect();
-        for entry in entries {
-            changed.extend(entry.paths.iter().cloned());
-        }
-        Some(Arc::new(changed))
+        self.history.lock().unwrap_or_else(|error| error.into_inner()).changes(revision)
     }
 }
 
@@ -268,7 +116,9 @@ impl Default for AnswerValues {
 }
 impl AnswerValues {
     fn intern(&self, id: u128, query: &dm_ir::ResolveQuery, meaning: &dm_ir::ResolvedMeaning) -> Arc<AnswerValue> {
-        let hash = answer_hash(meaning);
+        self.intern_hashed(id, query, meaning, answer_hash(meaning))
+    }
+    fn intern_hashed(&self, id: u128, query: &dm_ir::ResolveQuery, meaning: &dm_ir::ResolvedMeaning, hash: u128) -> Arc<AnswerValue> {
         let mut pooled = self.shards[(id as usize) % VALUE_SHARDS].lock().unwrap_or_else(|error| error.into_inner());
         use std::sync::atomic::Ordering::Relaxed;
         if let Some(held) = pooled.get(&(id as u64)).and_then(std::sync::Weak::upgrade) {
@@ -782,7 +632,19 @@ fn answer_reachable(
     }
 }
 pub(crate) fn answer_hash(answer: &dm_ir::ResolvedMeaning) -> u128 {
-    dm_query::hash_bytes(&answer.canonical_bytes())
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+    SCRATCH.with_borrow_mut(|bytes| {
+        bytes.clear();
+        answer.write_canonical_into(bytes);
+        let digest = dm_query::hash_bytes(bytes);
+        // Do not pin an oversized member list on every daemon worker.
+        if bytes.capacity() > 64 * 1024 {
+            *bytes = Vec::new();
+        }
+        digest
+    })
 }
 
 /// The parts of an answer version: the declarations' identity, the answer world and every
@@ -1079,8 +941,9 @@ struct AnswerReaders {
     queued: Vec<Mutex<Vec<NotedLeaf>>>,
     /// The `Answers::untracked` count the index follows: the epoch of everything it holds.
     synced: std::sync::atomic::AtomicU64,
-    /// Serializes `sync`, `flush` and `prune`.
-    serial: Mutex<()>,
+    /// Batches write independent shards concurrently. Invalidation, flush
+    /// and pruning need an exclusive view of both sides of every edge.
+    serial: std::sync::RwLock<()>,
     /// Units a change reached, with the change sequence that reached them last (`QueryDb::units_dirty_since`).
     dirty_units: Mutex<std::collections::HashMap<u128, u64>>,
     /// The leaves each batch of changes reached, by change sequence, oldest first (`QueryDb::leaves_reached_since`): a
@@ -1137,7 +1000,7 @@ impl Default for AnswerReaders {
             readers: (0..READER_SHARDS).map(|_| Mutex::new(Default::default())).collect(),
             queued: (0..READER_SHARDS).map(|_| Mutex::new(Vec::new())).collect(),
             synced: Default::default(),
-            serial: Mutex::new(()),
+            serial: std::sync::RwLock::new(()),
             dirty_units: Default::default(),
             reached_log: Default::default(),
             sequence: Default::default(),
@@ -1159,7 +1022,7 @@ impl AnswerReaders {
     /// become dirty; an untracked change empties the index (queued leaves included).
     fn sync(&self, answers: &Answers) {
         use std::sync::atomic::Ordering;
-        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let _serial = self.serial.write().unwrap_or_else(|error| error.into_inner());
         let untracked = answers.untracked.load(Ordering::SeqCst);
         if self.synced.load(Ordering::SeqCst) != untracked {
             for shard in &self.queued {
@@ -1262,14 +1125,23 @@ impl AnswerReaders {
             queue.len() >= QUEUE_BATCH
         };
         if full {
-            let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+            let shared = self.serial.read().unwrap_or_else(|error| error.into_inner());
             let batch = std::mem::take(&mut *self.queued[slot].lock().unwrap_or_else(|error| error.into_inner()));
             self.enter(batch);
+            drop(shared);
+            // Never upgrade in place. A concurrent flush or prune can have
+            // satisfied the bound while this writer waited.
+            if self.needs_prune() {
+                let _exclusive = self.serial.write().unwrap_or_else(|error| error.into_inner());
+                if self.needs_prune() {
+                    self.prune_held();
+                }
+            }
         }
     }
     /// Enter every queued leaf (a request's end: the next request finds them clean).
     fn flush(&self) {
-        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let _serial = self.serial.write().unwrap_or_else(|error| error.into_inner());
         self.enter_queued();
     }
     /// Enter every queued leaf; the caller holds `serial`.
@@ -1280,6 +1152,9 @@ impl AnswerReaders {
         }
         if !batch.is_empty() {
             self.enter(batch);
+            if self.needs_prune() {
+                self.prune_held();
+            }
         }
     }
     /// Enter proven leaves clean, each shard locked once per batch; the caller holds `serial`.
@@ -1336,9 +1211,11 @@ impl AnswerReaders {
                 shard.entry(id).or_default().push(address);
             }
         }
-        if self.held.fetch_add(added, Ordering::Relaxed) + added > 2 * self.kept.load(Ordering::Relaxed) {
-            self.prune_held();
-        }
+        self.held.fetch_add(added, Ordering::Relaxed);
+    }
+    fn needs_prune(&self) -> bool {
+        use std::sync::atomic::Ordering;
+        self.held.load(Ordering::Relaxed) > 2 * self.kept.load(Ordering::Relaxed)
     }
     /// Drop the leaves only the index holds, and reader entries naming no held leaf; the caller holds `serial`.
     fn prune_held(&self) {
@@ -1373,7 +1250,7 @@ impl AnswerReaders {
     /// Entries `mark` already saw are dropped: a reader asks with the mark of the last result it kept.
     fn units_dirty_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<u128>> {
         use std::sync::atomic::Ordering;
-        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let _serial = self.serial.write().unwrap_or_else(|error| error.into_inner());
         if self.synced.load(Ordering::SeqCst) != mark.epoch {
             return None;
         }
@@ -1385,7 +1262,7 @@ impl AnswerReaders {
     /// reaches back to `mark`. Asking prunes nothing: several readers ask with marks of their own.
     fn leaves_reached_since(&self, mark: ReaderMark) -> Option<std::collections::HashSet<usize>> {
         use std::sync::atomic::Ordering;
-        let _serial = self.serial.lock().unwrap_or_else(|error| error.into_inner());
+        let _serial = self.serial.write().unwrap_or_else(|error| error.into_inner());
         if self.synced.load(Ordering::SeqCst) != mark.epoch {
             return None;
         }
@@ -1777,19 +1654,21 @@ impl QueryDb {
     /// Reads a stage made outside the table this request (a freshly lowered unit's receipt): each enters the table under
     /// this request's pair with its recorded answer, so a later rebind (`carry_rebind`) proves it like any answer asked
     /// through the table, and a result kept by the reader index never rests on a read the table did not see. A held slot
-    /// that gave another value is reported changed (`Answers::changed`). Returns (entered, restamped).
-    pub(crate) fn note_reads(
-        &self,
+    /// that gave another value is reported changed (`Answers::changed`). Returns counts and the phase boundary for profiling.
+    pub(crate) fn publish_unit_reads(
+        &self, unit: u128,
         receipt: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
-    ) -> (usize, usize) {
+    ) -> (usize, usize, std::time::Instant) {
+        // Keep proofs alive across the two publication phases. The leaf pool
+        // is weak, so re-querying after recording answers can re-hash every
+        // query and answer in the unit. Readers must see all changes first.
+        let proofs: Vec<_> = receipt.leaves().map(|leaf| self.unit_proofs.leaves.proof(leaf)).collect();
         let current = self.answers.current.read().unwrap_or_else(|error| error.into_inner());
-        if current.world == 0 || current.tree.is_none() {
-            return (0, 0);
-        }
+        let active = current.world != 0 && current.tree.is_some();
         let (stamp, open) = (current.stamp, slot_request(current.request));
         let (mut entered, mut restamped, mut differed) = (0usize, 0usize, 0usize);
-        for leaf in receipt.leaves() {
-            let proof = self.unit_proofs.leaves.proof(leaf);
+        for proof in &proofs {
+            if !active { break; }
             for (read, (id, hash)) in proof.owner.iter().zip(proof.reads.iter()) {
                 let shard = &self.answers.shards[(*id as usize) % ANSWER_SHARDS];
                 let mut slots = shard.lock().unwrap_or_else(|error| error.into_inner());
@@ -1808,7 +1687,7 @@ impl QueryDb {
                             }
                         }
                         let prior = held.map(|slot| slot.clone());
-                        let value = self.answers.values.intern(*id, &read.query, &read.answer);
+                        let value = self.answers.values.intern_hashed(*id, &read.query, &read.answer, *hash);
                         if prior.as_ref().is_some_and(|prior| prior.value.hash != value.hash) {
                             self.answers.changed(*id);
                         }
@@ -1837,7 +1716,19 @@ impl QueryDb {
                 }
             }
         }
-        (entered, restamped)
+        drop(current);
+        let between = std::time::Instant::now();
+        for proof in proofs {
+            let leaf = &proof.owner;
+            self.readers.note(
+                Arc::as_ptr(leaf) as *const () as usize,
+                Box::new(Arc::clone(leaf)),
+                proof.reads.iter().map(|(id, _)| *id),
+                Some(unit),
+                &self.answers,
+            );
+        }
+        (entered, restamped, between)
     }
     /// The version of every answer the table holds now: the tree, the answer world and each
     /// resource search's current answer (None when the resolver does not version its answers).
@@ -1900,24 +1791,6 @@ impl QueryDb {
     /// world: a later change to an answer it read reaches it (`leaves_reached_since`).
     pub(crate) fn leaf_held_clean(&self, address: usize) -> bool {
         self.answers_versioned() && self.readers.clean(address, &self.answers)
-    }
-    /// Enter the record of the lowered unit `unit` in the reader index: each leaf of its receipt under the answers it read,
-    /// after `note_reads` made the table give those answers. A later change to one of them reaches the unit.
-    pub(crate) fn note_unit_reads(
-        &self,
-        unit: u128,
-        receipt: &dm_session::Receipt<dm_ir::ResolveQuery, dm_ir::ResolvedMeaning, dm_ir::ReadDomain>,
-    ) {
-        for leaf in receipt.leaves() {
-            let proof = self.unit_proofs.leaves.proof(leaf);
-            self.readers.note(
-                Arc::as_ptr(leaf) as *const () as usize,
-                Box::new(Arc::clone(leaf)),
-                proof.reads.iter().map(|(id, _)| *id),
-                Some(unit),
-                &self.answers,
-            );
-        }
     }
     /// (leaves the reader index holds, leaves a change reached since the daemon started).
     pub(crate) fn reader_counts(&self) -> (usize, usize) {
@@ -2312,6 +2185,31 @@ mod tests {
     use dm_preprocess::regions::prepared_source::PreparedSources;
 
     #[test]
+    fn parallel_batches_preserve_shared_and_distinct_readers() {
+        let answers = Answers::default();
+        let readers = AnswerReaders::default();
+        let leaves: Vec<_> = (0..QUEUE_BATCH).map(|_| Arc::new(0u8)).collect();
+        std::thread::scope(|scope| {
+            for unit in 0..4u128 {
+                let (leaves, answers, readers) = (&leaves, &answers, &readers);
+                scope.spawn(move || {
+                    for (i, leaf) in leaves.iter().enumerate() {
+                        readers.note(Arc::as_ptr(leaf) as usize, Box::new(leaf.clone()),
+                            [i as u128].into_iter(), Some(unit), answers);
+                    }
+                });
+            }
+        });
+        readers.flush();
+        let mark = readers.mark();
+        answers.changed(42);
+        for (i, leaf) in leaves.iter().enumerate() {
+            assert_eq!(readers.clean(Arc::as_ptr(leaf) as usize, &answers), i != 42);
+        }
+        assert_eq!(readers.units_dirty_since(mark), Some((0..4u128).collect()));
+    }
+
+    #[test]
     fn a_change_reaches_exactly_the_leaves_that_read_it() {
         let answers = Answers::default();
         let readers = AnswerReaders::default();
@@ -2377,6 +2275,17 @@ mod tests {
             (PathBuf::from(path), Arc::new(PreparedSource::new(Arc::from(*text))))
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn adding_nested_sources_invalidates_program_and_registers_new_reads() {
+        let db = QueryDb::default();
+        db.revise(&sources(&[("root.dm", "include")]), 1).unwrap();
+        let add = sources(&[("root.dm", "include"), ("nested.dm", "a")]);
+        assert!(!db.revise(&add, 1).unwrap().green);
+        assert!(db.revise(&add, 1).unwrap().green);
+        let edit = sources(&[("root.dm", "include"), ("nested.dm", "b")]);
+        assert!(!db.revise(&edit, 1).unwrap().green);
     }
 
     #[test]

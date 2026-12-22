@@ -14,18 +14,18 @@ MSG_DEF_SELF(admin_topic/jobban_no_target, "This can only be used on instances o
 MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more rights than you.")
 
 /// Where job-ban panel links look up their mob.
-/datum/admins/proc/topic_registered_mobs()
+/datum/admins/proc/topic_registered_mobs() as /list /*returns: list(/datum)*/
 	return REGISTRY_MEMBERS(REGISTRY_MOBS)
 
 /// Whether `actor` holds one of `rights`. An admin-authority call (a forced op, a test) holds them all, as req_rights() does.
-/proc/actor_admin_can(mob/actor, authority, rights)
+/proc/actor_admin_can(mob/actor, authority /*: /datum/authority_grant|num */, rights as num) as num
 	READS_FROM() // admin rights are an admin record, not round state
 	if(authority & AUTH_ADMIN)
 		return TRUE
 	return admin_can(actor?.client, rights)
 
 /// Whether `actor` may act on `M`'s admin standing: they hold admin rights and no more rights are held by `M` than by them.
-/proc/actor_outranks(mob/actor, authority, mob/M)
+/proc/actor_outranks(mob/actor, authority /*: /datum/authority_grant|num */, mob/M) as num
 	READS_FROM() // admin rights are an admin record, not round state
 	if(!M)
 		return FALSE
@@ -40,48 +40,48 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	return mine.check_if_greater_rights_than_holder(theirs)
 
 /// The server's mods-may-jobban setting.
-/proc/ban_mods_may_jobban()
+/proc/ban_mods_may_jobban() as num
 	READS_FROM() // server configuration, not round state
 	return !!CONFIG_GET(flag/mods_can_job_tempban)
 
 /// Whether the server bans through the legacy savefile system.
-/proc/ban_legacy_system_in_use()
+/proc/ban_legacy_system_in_use() as num
 	READS_FROM() // server configuration, not round state
 	return !!CONFIG_GET(flag/ban_legacy_system)
 
 /// Whether admins may jump and teleport.
-/proc/admin_jumping_allowed()
+/proc/admin_jumping_allowed() as num
 	READS_FROM() // server configuration, not round state
 	return !!CONFIG_GET(flag/allow_admin_jump)
 
 /// The rights check of a handler that audits a denial.
-/datum/admins/proc/ban_require(datum/act/op/A, rights, entry)
+/datum/admins/proc/ban_require(datum/act/op/A, rights as num, entry) as num
 	if(A.authority & AUTH_ADMIN)
 		return TRUE
 	return admin_require(A.actor?.client, rights, entry, TRUE)
 
 /// when: the "Temporary Ban?" step was answered Yes.
-/datum/admins/proc/ban_is_temporary(datum/act/op/A)
+/datum/admins/proc/ban_is_temporary(datum/act/op/A) as num
 	return A.step_value("temp") == "Yes"
 
 /// when: the "Temporary Ban?" step was answered Yes or No (not Cancel): a reason is needed.
-/datum/admins/proc/ban_needs_reason(datum/act/op/A)
+/datum/admins/proc/ban_needs_reason(datum/act/op/A) as num
 	var/answer = A.step_value("temp")
 	return answer == "Yes" || answer == "No"
 
 /// when: the "Temporary Ban?" step was answered No: a permanent ban.
-/datum/admins/proc/ban_is_permanent(datum/act/op/A)
+/datum/admins/proc/ban_is_permanent(datum/act/op/A) as num
 	return A.step_value("temp") == "No"
 
 // ---- unban ----
 
-/datum/admins/proc/unbanf_question(datum/act/op/A)
+/datum/admins/proc/unbanf_question(datum/act/op/A) as text
 	GLOB.banlist.cd = "/base/[A.args["unbanf"]]"
 	var/key = GLOB.banlist["key"]
 	GLOB.banlist.cd = "/base"
 	return "Are you sure you want to unban [key]?"
 
-/datum/admins/proc/topic_unbanf(datum/act/op/A, href_unbanf)
+/datum/admins/proc/topic_unbanf(datum/act/op/A, href_unbanf as text) as null
 	var/mob/user = A.actor
 	var/banfolder = href_unbanf
 	if(A.step_value("confirm") != "Yes")
@@ -90,21 +90,21 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		tgui_alert_async(user, "This ban has already been lifted / does not exist.", "Error")
 	unbanpanel()
 
-/datum/admins/proc/topic_warn(datum/act/op/A, href_warn)
+/datum/admins/proc/topic_warn(datum/act/op/A, href_warn as text) as null
 	var/mob/user = A.actor
 	user.client.warn(href_warn)
 
 // ---- edit a ban ----
 
 /// A ban folder's editable state: list(reason, temp, minutes, key).
-/datum/admins/proc/ban_edit_state(banfolder)
+/datum/admins/proc/ban_edit_state(banfolder) as /list /*returns: list(text = json)*/
 	UpdateTime()
 	GLOB.banlist.cd = "/base/[banfolder]"
 	var/list/state = list(GLOB.banlist["reason"], GLOB.banlist["temp"], GLOB.banlist["minutes"], GLOB.banlist["key"])
 	GLOB.banlist.cd = "/base"
 	return state
 
-/datum/admins/proc/unbane_default_minutes(datum/act/op/A)
+/datum/admins/proc/unbane_default_minutes(datum/act/op/A) as num
 	var/list/state = ban_edit_state(A.args["unbane"])
 	var/minutes = state[3]
 	var/mins = 0
@@ -112,11 +112,11 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		mins = minutes - GLOB.c_minutes
 	return mins ? mins : 1440
 
-/datum/admins/proc/unbane_default_reason(datum/act/op/A)
+/datum/admins/proc/unbane_default_reason(datum/act/op/A) as text
 	var/list/state = ban_edit_state(A.args["unbane"])
 	return state[1]
 
-/datum/admins/proc/topic_unbane(datum/act/op/A, href_unbane)
+/datum/admins/proc/topic_unbane(datum/act/op/A, href_unbane as text) as null
 	var/mob/user = A.actor
 	var/banfolder = href_unbane
 	var/list/state = ban_edit_state(banfolder)
@@ -156,7 +156,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 
 // ---- job bans ----
 
-/datum/admins/proc/topic_jobban2(datum/act/op/A, href_jobban2)
+/datum/admins/proc/topic_jobban2(datum/act/op/A, href_jobban2 /*: /mob */) as null
 	var/mob/user = A.actor
 	var/mob/M = href_jobban2
 	if(!M.ckey)	//sanity
@@ -170,9 +170,9 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	open_jobban_panel(M)
 
 /// The job titles a jobban3 href value names: a department key, or one job title.
-/datum/admins/proc/jobban_job_list(selection)
-	var/list/joblist = list()
-	var/list/departments
+/datum/admins/proc/jobban_job_list(selection as text) as /list /*returns: list(text)*/
+	var/list/joblist /*: list(text) */ = list()
+	var/list/departments /*: list(text) */
 	switch(selection)
 		if("commanddept")
 			departments = list(DEPARTMENT_COMMAND)
@@ -209,7 +209,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	return joblist
 
 /// The jobs of a jobban3 href that the target is not banned from.
-/datum/admins/proc/jobban3_unbanned_jobs(datum/act/op/A)
+/datum/admins/proc/jobban3_unbanned_jobs(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/M = A.args["jobban4"]
 	. = list()
 	if(!M || !SSjob)
@@ -219,7 +219,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 			. += job
 
 /// The jobs of a jobban3 href that the target is banned from.
-/datum/admins/proc/jobban3_banned_jobs(datum/act/op/A)
+/datum/admins/proc/jobban3_banned_jobs(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/M = A.args["jobban4"]
 	. = list()
 	if(!M || !SSjob)
@@ -229,48 +229,48 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 			. += job
 
 /// when: there is a job left to ban, so the ban questions are asked.
-/datum/admins/proc/jobban3_asks_ban(datum/act/op/A)
+/datum/admins/proc/jobban3_asks_ban(datum/act/op/A) as num
 	return length(jobban3_unbanned_jobs(A)) > 0
 
 /// when: every job is banned already and the legacy system can lift them one by one, so each is confirmed.
-/datum/admins/proc/jobban3_asks_unban(datum/act/op/A)
+/datum/admins/proc/jobban3_asks_unban(datum/act/op/A) as num
 	if(length(jobban3_unbanned_jobs(A)) || !ban_legacy_system_in_use())
 		return FALSE
 	return length(jobban3_banned_jobs(A)) > 0
 
 /// repeats: another banned job is left to confirm.
-/datum/admins/proc/jobban3_more_unbans(datum/act/op/A)
+/datum/admins/proc/jobban3_more_unbans(datum/act/op/A) as num
 	return length(A.step_values("unjob")) < length(jobban3_banned_jobs(A))
 
 /// The question of the next banned job to confirm.
-/datum/admins/proc/jobban3_unban_question(datum/act/op/A)
-	var/list/banned = jobban3_banned_jobs(A)
+/datum/admins/proc/jobban3_unban_question(datum/act/op/A) as text
+	var/list/banned /*: list(text) */ = jobban3_banned_jobs(A)
 	if(!length(banned))
 		return "Un-jobban?"
 	var/job = banned[min(length(A.step_values("unjob")) + 1, length(banned))]
 	var/mob/M = A.args["jobban4"]
 	return "Job: '[job]' Reason: '[jobban_isbanned(M, job)]' Un-jobban?"
 
-/datum/admins/proc/jobban3_has_rights(datum/act/op/A)
+/datum/admins/proc/jobban3_has_rights(datum/act/op/A) /*returns: path*/
 	return (actor_admin_can(A.actor, A.authority, R_MOD) || actor_admin_can(A.actor, A.authority, R_ADMIN)) ? null : MSG(admin_topic/jobban_no_rights)
 
-/datum/admins/proc/jobban3_mod_allowed(datum/act/op/A)
+/datum/admins/proc/jobban3_mod_allowed(datum/act/op/A) /*returns: path*/
 	return (!(actor_admin_can(A.actor, A.authority, R_MOD) && !actor_admin_can(A.actor, A.authority, R_ADMIN) && !ban_mods_may_jobban())) ? null : MSG(admin_topic/mod_jobban_disabled)
 
-/datum/admins/proc/jobban3_has_target(datum/act/op/A)
+/datum/admins/proc/jobban3_has_target(datum/act/op/A) /*returns: path*/
 	return (!!A.args["jobban4"]) ? null : MSG(admin_topic/jobban_no_target)
 
-/datum/admins/proc/jobban3_target_not_higher(datum/act/op/A)
+/datum/admins/proc/jobban3_target_not_higher(datum/act/op/A) /*returns: path*/
 	var/mob/M = A.args["jobban4"]
 	if(!M || M == A.actor || (A.authority & AUTH_ADMIN)) //we can jobban ourselves
 		return null
 	return (!admin_can(M.client, R_BAN)) ? null : MSG(admin_topic/ban_target_outranks) //they can ban too. So we can't ban them
 
-/datum/admins/proc/jobban3_ready(datum/act/op/A)
+/datum/admins/proc/jobban3_ready(datum/act/op/A) /*returns: path*/
 	return (!!SSjob) ? null : MSG(admin_topic/jobban_not_ready)
 
 /// Writes a job ban for each of `jobs` and tells the player. `mins` is -1 for a permanent ban.
-/datum/admins/proc/jobban_apply(mob/user, mob/M, list/jobs, mins, reason)
+/datum/admins/proc/jobban_apply(mob/user, mob/M, list/jobs /*: list(text) */, mins as num, reason as text) as null
 	var/msg
 	for(var/job in jobs)
 		if(mins > 0)
@@ -303,7 +303,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		to_chat(M, span_filter_system(span_red("Jobban can be lifted only upon request.")))
 
 /// Lifts the job bans of `jobs` from `M` and tells the player.
-/datum/admins/proc/jobban_lift(mob/user, mob/M, list/jobs)
+/datum/admins/proc/jobban_lift(mob/user, mob/M, list/jobs /*: list(text) */) as null
 	var/msg
 	for(var/job in jobs)
 		ban_unban_log_save("[key_name(user)] unjobbanned [key_name(M)] from [job]")
@@ -319,13 +319,13 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	message_admins(span_blue("[key_name_admin(user)] unbanned [key_name_admin(M)] from [msg]"), 1)
 	to_chat(M, span_filter_system(span_red(span_large("You have been un-jobbanned by [user.ckey] from [msg]."))))
 
-/datum/admins/proc/topic_jobban3(datum/act/op/A, href_jobban3, href_jobban4)
+/datum/admins/proc/topic_jobban3(datum/act/op/A, href_jobban3 as text, href_jobban4 /*: /mob */) as num
 	var/mob/user = A.actor
 	var/mob/M = href_jobban4
 	if(!M)
 		return
 
-	var/list/notbannedlist = jobban3_unbanned_jobs(A)
+	var/list/notbannedlist /*: list(text) */ = jobban3_unbanned_jobs(A)
 
 	//Banning comes first
 	if(notbannedlist.len) //at least 1 unbanned job exists in joblist so we have stuff to ban.
@@ -361,14 +361,14 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 
 	//Unbanning joblist
 	//all jobs in joblist are banned already OR we didn't give a reason (implying they shouldn't be banned)
-	var/list/banned = jobban3_banned_jobs(A)
+	var/list/banned /*: list(text) */ = jobban3_banned_jobs(A)
 	if(banned.len) //at least 1 banned job exists in joblist so we have stuff to unban.
 		if(!CONFIG_GET(flag/ban_legacy_system))
 			to_chat(user, span_filter_adminlog("Unfortunately, database based unbanning cannot be done through this panel"))
 			DB_ban_panel(user.client, M.ckey)
 			return
 		var/list/answers = A.step_values("unjob")
-		var/list/lifted = list()
+		var/list/lifted /*: list(text) */ = list()
 		for(var/i in 1 to min(length(answers), length(banned)))
 			if(answers[i] == "Yes")
 				lifted += banned[i]
@@ -377,10 +377,10 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		return 1
 	return 0 //we didn't do anything!
 
-/datum/admins/proc/removejobban_question(datum/act/op/A)
+/datum/admins/proc/removejobban_question(datum/act/op/A) as text
 	return "Do you want to unjobban [A.args["removejobban"]]?"
 
-/datum/admins/proc/topic_removejobban(datum/act/op/A, href_removejobban)
+/datum/admins/proc/topic_removejobban(datum/act/op/A, href_removejobban as text) as null
 	var/mob/user = A.actor
 	var/t = href_removejobban
 	if(!t)
@@ -390,7 +390,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	log_admin("[key_name(user)] removed [t]")
 	message_admins(span_blue("[key_name_admin(user)] removed [t]"), 1)
 	jobban_remove(t)
-	var/t_split = splittext(t, " - ")
+	var/list/t_split = splittext(t, " - ")
 	var/key = t_split[1]
 	var/job = t_split[2]
 	DB_ban_unban(ckey(key), BANTYPE_JOB_PERMA, job, user)
@@ -398,10 +398,10 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 // ---- kick ----
 
 /// A kick needs a target who does not hold more rights than the actor.
-/datum/admins/proc/boot_target_ok(datum/act/op/A)
+/datum/admins/proc/boot_target_ok(datum/act/op/A) /*returns: path*/
 	return (actor_outranks(A.actor, A.authority, A.args["boot2"])) ? null : MSG(admin_topic/boot_outranked)
 
-/datum/admins/proc/topic_boot2(datum/act/op/A, href_boot2)
+/datum/admins/proc/topic_boot2(datum/act/op/A, href_boot2 /*: /mob */) as null
 	var/mob/user = A.actor
 	var/mob/M = href_boot2
 	var/reason = A.step_value("reason")
@@ -416,20 +416,20 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 
 // ---- ban ----
 
-/datum/admins/proc/newban_has_rights(datum/act/op/A)
+/datum/admins/proc/newban_has_rights(datum/act/op/A) /*returns: path*/
 	return (actor_admin_can(A.actor, A.authority, R_MOD) || actor_admin_can(A.actor, A.authority, R_BAN)) ? null : MSG(admin_topic/ban_no_rights)
 
-/datum/admins/proc/newban_mod_allowed(datum/act/op/A)
+/datum/admins/proc/newban_mod_allowed(datum/act/op/A) /*returns: path*/
 	return (!(actor_admin_can(A.actor, A.authority, R_MOD) && !actor_admin_can(A.actor, A.authority, R_ADMIN) && !ban_mods_may_jobban())) ? null : MSG(admin_topic/mod_jobban_disabled)
 
-/datum/admins/proc/newban_target_ok(datum/act/op/A)
+/datum/admins/proc/newban_target_ok(datum/act/op/A) /*returns: path*/
 	var/mob/M = A.args["newban"]
 	if(!M)
 		return MSG(admin_topic/ban_target_admin)
 	return (!(M.client && admin_can(M.client, R_HOLDER))) ? null : MSG(admin_topic/ban_target_admin) //admins cannot be banned. Even if they could, the ban doesn't affect them anyway
 
 /// Writes a temporary ban of `M` for `mins` minutes and tells the player and the admins.
-/datum/admins/proc/ban_commit_temp(mob/user, mob/M, mins, reason)
+/datum/admins/proc/ban_commit_temp(mob/user, mob/M, mins as num, reason as text) as null
 	AddBan(M.ckey, STATE_GET(M, connection, computer_id), reason, user.ckey, 1, mins, user = user)
 	ban_unban_log_save("[user.ckey] has banned [M.ckey]. - Reason: [reason] - This will be removed in [mins] minutes.")
 	notes_add(M.ckey,"[user.ckey] has banned [M.ckey]. - Reason: [reason] - This will be removed in [mins] minutes.",user)
@@ -450,7 +450,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 	spent(M.client, user)
 
 /// Writes a permanent ban of `M` (with their address too when `ip_ban`) and tells the player and the admins.
-/datum/admins/proc/ban_commit_perm(mob/user, mob/M, reason, ip_ban)
+/datum/admins/proc/ban_commit_perm(mob/user, mob/M, reason as text, ip_ban as num) as null
 	if(ip_ban)
 		AddBan(M.ckey, STATE_GET(M, connection, computer_id), reason, user.ckey, 0, 0, STATE_GET(M, connection, lastKnownIP), user)
 	else
@@ -472,7 +472,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		T.Resolve(user)
 	spent(M.client, user)
 
-/datum/admins/proc/topic_newban(datum/act/op/A, href_newban)
+/datum/admins/proc/topic_newban(datum/act/op/A, href_newban /*: /mob */) as null
 	var/mob/user = A.actor
 	var/mob/M = href_newban
 	if(!M)
@@ -503,7 +503,7 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 				return
 			ban_commit_perm(user, M, reason, ip_answer == "Yes")
 
-/datum/admins/proc/topic_mute(datum/act/op/A, href_mute, href_mute_type)
+/datum/admins/proc/topic_mute(datum/act/op/A, href_mute /*: /mob */, href_mute_type as num) as null
 	var/mob/user = A.actor
 	var/mob/M = href_mute
 	if(!M.client)
@@ -523,10 +523,10 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		return "gone"
 	return null
 
-/datum/prompt/choice/admin_ban_topic/normalize(given)
+/datum/prompt/choice/admin_ban_topic/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_ban_topic/refusal(given)
+/datum/prompt/choice/admin_ban_topic/refusal(given as text)
 	return null
 
 /datum/prompt/number/admin_ban_topic
@@ -538,10 +538,10 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		return "gone"
 	return null
 
-/datum/prompt/number/admin_ban_topic/normalize(given)
+/datum/prompt/number/admin_ban_topic/normalize(given as num)
 	return isnum(given) ? given : null
 
-/datum/prompt/number/admin_ban_topic/refusal(given)
+/datum/prompt/number/admin_ban_topic/refusal(given as num)
 	return null
 
 /datum/prompt/text/admin_ban_topic
@@ -553,10 +553,10 @@ MSG_DEF_SELF(admin_topic/boot_outranked, "You cannot kick someone who holds more
 		return "gone"
 	return null
 
-/datum/prompt/text/admin_ban_topic/normalize(given)
+/datum/prompt/text/admin_ban_topic/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/text/admin_ban_topic/refusal(given)
+/datum/prompt/text/admin_ban_topic/refusal(given as text)
 	return null
 
 /datum/prompt/choice/unban_error_notification

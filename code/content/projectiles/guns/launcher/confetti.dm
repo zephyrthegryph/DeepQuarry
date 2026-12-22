@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)
 
 /obj/item/gun/launcher/confetti_cannon/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += span_blue("It's loaded with [confetti_charge] ball\s of confetti.")
 
 /// Old attackby. It never called ..(): any item stops here, but afterattack still follows.
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)
 		else
 			to_chat(user, span_red("[src] cannot hold more paper."))
 
-/obj/item/gun/launcher/confetti_cannon/proc/pump(mob/user)
+/obj/item/gun/launcher/confetti_cannon/proc/pump(mob/user) as null
 	play_sfx(user, SFX_WEAPONS_SHOTGUNPUMP)
 	if(!chambered)
 		if(confetti_charge)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)
 		to_chat(user, span_red("The [src] is already loaded!"))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/confetti_cannon/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/launcher/confetti_cannon/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)
 /obj/item/gun/launcher/confetti_cannon/robot/pump(mob/user)
 	return party_payload_stage(user)
 
-/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_stage(mob/user, settings_answer, settings_ready = FALSE)
+/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_stage(mob/user, settings_answer, settings_ready = FALSE as num) as null
 	play_sfx(user, SFX_WEAPONS_SHOTGUNPUMP)
 	if(!chambered)
 		if(!settings_ready)
@@ -127,12 +127,12 @@ CAPABILITIES(/obj/item/gun/launcher/confetti_cannon)
 	return chambered
 
 
-/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_answered(datum/act/request/context)
+/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	. = party_payload_apply(context)
 	SStgui.update_uis(src)
 
-/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_apply(datum/act/request/context)
+/obj/item/gun/launcher/confetti_cannon/robot/proc/party_payload_apply(datum/act/request/context) as null
 	var/datum/prompt/choice/weapon_setting_review/ask = context.answer
 	return party_payload_stage(ask.settings_operator, ask.value, TRUE)

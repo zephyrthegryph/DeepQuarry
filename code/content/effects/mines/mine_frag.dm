@@ -1,6 +1,6 @@
 /obj/effect/mine/frag
 	mineitemtype = /obj/item/mine/frag
-	var/fragment_types = list(/obj/item/projectile/bullet/pellet/fragment)
+	var/fragment_types = list(/obj/item/projectile/bullet/pellet/fragment) //: list(path /obj/item/projectile/bullet/pellet/fragment)
 	var/num_fragments = 20 as num  //total number of fragments produced by the grenade
 	//The radius of the circle used to launch projectiles. Lower values mean less projectiles are used but if set too low gaps may appear in the spread pattern
 	var/spread_range = 7 as num

@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/mass_spectrometer)
 
 /// Requirement: only a dexterous user can work the spectrometer.
 /// Requirement: answers null to allow or a reason.
-/obj/item/mass_spectrometer/proc/can_analyze_holds(datum/act/op/A)
+/obj/item/mass_spectrometer/proc/can_analyze_holds(datum/act/op/A) as text
 	if(A.actor.stat)
 		return null // the effect declines silently
 	if(!A.actor.IsAdvancedToolUser())
@@ -36,12 +36,13 @@ CAPABILITIES(/obj/item/mass_spectrometer)
 	return null
 
 /// Why can_analyze_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/item/mass_spectrometer/proc/interaction_self(datum/act/op/A)
+/obj/item/mass_spectrometer/proc/interaction_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if (user.stat)
 		return
 	if(reagents.total_volume)
-		var/list/blood_traces = list()
+		var/list/blood_traces /*: list(text = text) */ = list()
+		var/findings
 		for(var/datum/reagent/R in reagents.reagent_list)
 			if(R.id != REAGENT_ID_BLOOD)
 				reagents.clear_reagents()
@@ -49,16 +50,20 @@ CAPABILITIES(/obj/item/mass_spectrometer)
 				return
 			else
 				blood_traces = params2list(R.data["trace_chem"])
-				break
-		var/dat = "Trace Chemicals Found: "
-		for(var/R in blood_traces)
-			if(details)
-				dat += "[R] ([blood_traces[R]] units) "
-			else
-				dat += "[R] "
-		to_chat(user, "[dat]")
+				findings = R.data["lab_findings"]
+		to_chat(user, sample_report(blood_traces, findings))
 		reagents.clear_reagents()
 	return
+
+/obj/item/mass_spectrometer/proc/sample_report(list/traces /*: list(text = text) */, findings as text) as text
+	var/list/lines /*: list(text) */ = list()
+	for(var/id in traces)
+		var/label = html_encode("[id]")
+		lines += details ? "[label] ([text2num(traces[id])] units)" : label
+	var/report = length(lines) ? "Trace chemicals: [english_list(lines)]." : "No trace chemicals detected."
+	if(findings)
+		report += "<br>Blood analysis: [html_encode(findings)]."
+	return report
 
 /obj/item/mass_spectrometer/adv
 	name = "advanced mass spectrometer"

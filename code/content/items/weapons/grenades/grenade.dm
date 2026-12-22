@@ -17,7 +17,7 @@
 	var/special_handling = FALSE as num
 
 
-/obj/item/grenade/proc/clown_check(mob/living/user)
+/obj/item/grenade/proc/clown_check(mob/living/user) as num
 	if(CLUMSY_HARM_CHANCE(user))
 		to_chat(user, span_warning("Huh? How does this thing work?"))
 
@@ -29,7 +29,7 @@
 
 /obj/item/grenade/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) == 0)
+	if(exterior_dist(user, src) == 0)
 		if(det_time > 1)
 			. += "The timer is set to [det_time/10] seconds."
 		else if(det_time == null)
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/grenade)
 		stage_step(50, 1, tool(TOOL_SCREWDRIVER), label("Set the timer"), wait(0), says(MSG(grenade/timer_instant)), then(PROC_REF(timer_handled))))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_NORMAL), wait(0), then(PROC_REF(timer_handled)))
 
-/obj/item/grenade/proc/grenade_primed(datum/act/op/A)
+/obj/item/grenade/proc/grenade_primed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!active)
 		if(clown_check(user))
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/grenade)
 				C.throw_mode_on()
 	return OP_OK
 
-/obj/item/grenade/proc/activate(mob/user = null)
+/obj/item/grenade/proc/activate(mob/user = null) as null
 	if(active)
 		return
 
@@ -81,31 +81,31 @@ CAPABILITIES(/obj/item/grenade)
 
 	after(src, det_time, PROC_REF(detonate))
 
-/obj/item/grenade/proc/detonate()
+/obj/item/grenade/proc/detonate() as num
 	var/turf/T = get_turf(src)
 	if(T)
 		T.hotspot_expose(700,125)
 		SSmotiontracker.ping(src,100)
 
 /// The screwdriver leaves its user's prints.
-/obj/item/grenade/proc/timer_handled(datum/act/op/A)
+/obj/item/grenade/proc/timer_handled(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// Old attack_hand: stops any throw walk, then the touch goes on to the gate and pickup.
-/obj/item/grenade/proc/grenade_interaction_hand(datum/act/op/A)
+/obj/item/grenade/proc/grenade_interaction_hand(datum/act/op/A) as num
 	walk(src, null, null)
 	return OP_DECLINE
 
 /obj/item/grenade/vendor_action(obj/machinery/vending/V)
 	activate(V)
 
-/obj/item/grenade/proc/start_effect_sprayer(datum/effect/effect/system/spraying, duration, sound_play, start_data = null)
+/obj/item/grenade/proc/start_effect_sprayer(datum/effect/effect/system/spraying, duration as num, sound_play /*: /file */, start_data = null as text) as null
 	playsound(loc, sound_play, 50, 1, -3)
 	spraying.set_up(10, 0, loc)
 	effect_spraying(spraying, duration, start_data)
 
-/obj/item/grenade/proc/effect_spraying(datum/effect/effect/system/spraying, duration, start_data)
+/obj/item/grenade/proc/effect_spraying(datum/effect/effect/system/spraying, duration as num, start_data as text) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 

@@ -8,7 +8,7 @@
 /// Puts `who` into `holder`'s occupant slot `slot_id` directly (bypassing each
 /// machine's own do_after-gated entry verb, which is that machine's business,
 /// not the containment wiring under test) and checks the slot's own shape.
-/datum/unit_test/proc/c8a_check_occupant_slot(atom/holder, mob/living/who, slot_id)
+/datum/unit_test/proc/c8a_check_occupant_slot(atom/holder, mob/living/who, slot_id as text) as null
 	TEST_ASSERT(move_into(holder, slot_id, who), "[who] should be able to move into [holder]'s [slot_id] slot")
 	TEST_ASSERT_EQUAL(who.loc, holder, "[who] should be inside [holder]")
 	TEST_ASSERT(who in holder.slot_contents(slot_id), "[who] should be listed in [holder]'s [slot_id] slot")
@@ -21,7 +21,7 @@
 	TEST_ASSERT_EQUAL(who.loc, out, "[who] should land on [out] after leaving [holder]")
 
 /// Destroying an occupied holder spills the occupant instead of deleting them.
-/datum/unit_test/proc/c8a_check_occupant_spills_on_destroy(atom/movable/holder, mob/living/who, slot_id)
+/datum/unit_test/proc/c8a_check_occupant_spills_on_destroy(atom/movable/holder, mob/living/who, slot_id as text) as null
 	TEST_ASSERT(move_into(holder, slot_id, who), "[who] should be able to move into [holder]'s [slot_id] slot")
 	var/turf/T = get_turf(holder)
 	qdel(holder)

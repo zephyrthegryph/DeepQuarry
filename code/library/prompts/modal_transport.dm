@@ -16,12 +16,12 @@
 CAPABILITIES(/datum/tgui_modal/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_modal/prompt/New(datum/prompt/asked, id, list/arguments)
+/datum/tgui_modal/prompt/New(datum/prompt/asked, id, list/arguments /*: list(text = json|path|/datum) */)
 	..(id, asked.question, arguments)
 	rel_set(src, nameof(prompt), asked)
 	modal_type = asked.inline_type()
 
-/datum/tgui_modal/prompt/preprocess_answer(answer)
+/datum/tgui_modal/prompt/preprocess_answer(answer as text)
 	. = ..()
 	if(prompt)
 		. = prompt.inline_preprocess(.)
@@ -31,7 +31,7 @@ CAPABILITIES(/datum/tgui_modal/prompt)
 	var/datum/prompt/asked = prompt
 	return !asked || request_answerable_by(asked, user)
 
-/datum/tgui_modal/prompt/on_answer(answer)
+/datum/tgui_modal/prompt/on_answer(answer as text)
 	var/datum/prompt/asked = prompt
 	if(!asked || !asked.is_open())
 		return FALSE
@@ -78,5 +78,5 @@ CAPABILITIES(/datum/tgui_modal/prompt)
 	if(host && tgui_modal_current(host) == shown)
 		tgui_modal_clear(host)
 
-/datum/prompt/presentation_refused(mob/user, reason)
+/datum/prompt/presentation_refused(mob/user, reason as text)
 	to_chat(user, span_warning("[reason]"))

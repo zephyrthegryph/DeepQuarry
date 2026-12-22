@@ -26,6 +26,21 @@ use crate::sem::gen::{GenCx, GenOut, Generator};
 
 struct CallableProcs;
 
+/// Only complete path segments can match. Probe the ancestors rather than scanning
+/// every test type for every owner and parameter in the callable table.
+fn at_or_below(types: &std::collections::BTreeSet<String>, path: &str) -> bool {
+    types.contains(path) || path.match_indices('/').any(|(i, _)| types.contains(&path[..i]))
+}
+
+#[test]
+fn classified_path_matches_complete_segments() {
+    let types = std::collections::BTreeSet::from(["/datum/test".to_string()]);
+    assert!(at_or_below(&types, "/datum/test"));
+    assert!(at_or_below(&types, "/datum/test/child/deep"));
+    assert!(!at_or_below(&types, "/datum/testing"));
+    assert!(!at_or_below(&types, "/datum"));
+}
+
 type Sig = Vec<Option<String>>;
 
 impl Generator for CallableProcs {
@@ -49,10 +64,10 @@ impl Generator for CallableProcs {
         let (names, paths) = crate::dm::value_procs::callable_names(&sem);
         let test_types = crate::sem::gen::test_only_types(cx.tree);
         // A type defined only in test-only files, or below one.
-        let test_type = |path: &str| test_types.iter().any(|t| path == t || (path.starts_with(t.as_str()) && path.as_bytes().get(t.len()) == Some(&b'/')));
+        let test_type = |path: &str| at_or_below(&test_types, path);
         // The same for the benchmark scenarios' types, which only a benchmark build compiles.
         let bench_types = crate::sem::gen::bench_only_types(cx.tree);
-        let bench_type = |path: &str| bench_types.iter().any(|t| path == t || (path.starts_with(t.as_str()) && path.as_bytes().get(t.len()) == Some(&b'/')));
+        let bench_type = |path: &str| at_or_below(&bench_types, path);
         let sig_of = |v: &dreammaker::objtree::ProcValue| -> Sig {
             v.parameters
                 .iter()
@@ -214,15 +229,15 @@ impl Generator for CallableProcs {
             }
             let mut at = Some(owner.clone());
             while let Some(ty) = at {
-                let found = sem.ty(&ty).and_then(|t| t.get().procs.get(name.as_str()).and_then(|tp| tp.value.last().cloned()));
+                let found = sem.ty(&ty).and_then(|t| t.get().procs.get(name.as_str()).and_then(|tp| tp.value.last()));
                 if let Some(v) = found {
-                    let build = build_of(&v);
+                    let build = build_of(v);
                     if let (false, Some(Some(define))) = (v.location.is_builtins(), &build) {
                         let key = if owner == "/" { format!("/{kind}/{name}") } else { format!("{owner}/{kind}/{name}") };
-                        map_paths.entry(define.clone()).or_default().push(format!("	table[{key}] = list({})", fmt_sig(&sig_of(&v))));
+                        map_paths.entry(define.clone()).or_default().push(format!("	table[{key}] = list({})", fmt_sig(&sig_of(v))));
                     } else if !v.location.is_builtins() && build.is_some() {
-                        let sig = sig_of(&v);
-                        let class = class_of(*prod, owner, &v, &sig);
+                        let sig = sig_of(v);
+                        let class = class_of(*prod, owner, v, &sig);
                         let key = if owner == "/" { format!("/{kind}/{name}") } else { format!("{owner}/{kind}/{name}") };
                         let e = by_path.entry(key).or_insert((sig, class));
                         e.1 = e.1.min(class);
@@ -281,11 +296,24 @@ impl Generator for CallableProcs {
         out.blank();
         for (i, chunk) in chunks.iter().enumerate() {
             out.line(format!("/datum/controller/global_vars/proc/init_all_globals_part_{}()", i + 1));
+            // A trailing chunk can contain only conditional steps. Its timing
+            // locals are needed exactly when at least one step is compiled.
+            let conditional = chunk.iter().all(|(guard, _)| guard.is_some());
+            if conditional {
+                let guards: std::collections::BTreeSet<_> = chunk.iter()
+                    .filter_map(|(guard, _)| guard.as_deref())
+                    .map(|guard| guard.strip_prefix("#if ").expect("global initializer guard"))
+                    .collect();
+                out.line(format!("#if {}", guards.into_iter().collect::<Vec<_>>().join(" || ")));
+            }
             out.line("	var/start_tick");
             out.line("#if defined(BENCHMARK) || defined(SPACEMAN_DMM)");
             out.line("	var/started");
             out.line("	var/mb_before");
             out.line("#endif");
+            if conditional {
+                out.line("#endif");
+            }
             let mut open: Option<String> = None;
             for (guard, var) in chunk.iter() {
                 if *guard != open {
@@ -533,9 +561,18 @@ fn emit_table(out: &mut GenOut, name: &str, doc: &str, sections: Vec<(Option<Str
         }
     }
     out.doc(doc);
-    out.line(format!("/proc/{name}(key)"));
+    let (key, table) = if name == "callable_paths" {
+        ("key /*: path */", "list/table /*: list(path = list(path|null)) */")
+    } else {
+        ("key as text", "list/table /*: list(text = list(path|list(path|null))) */")
+    };
+    out.line(format!("/proc/{name}({key}, refresh = FALSE as num)"));
     out.line("	var/static/list/table = list()");
     out.line("	var/static/list/built");
+    out.line("	if(refresh)");
+    out.line("		table.Cut()");
+    out.line("		built = null");
+    out.line("		return");
     out.line("	if(!built)");
     out.line("		built = list()");
     out.line(format!("		built.len = {BUCKETS}"));
@@ -546,7 +583,7 @@ fn emit_table(out: &mut GenOut, name: &str, doc: &str, sections: Vec<(Option<Str
     out.line(format!("		{name}_bucket(at, table)"));
     out.line("	return table[key]");
     out.blank();
-    out.line(format!("/proc/{name}_bucket(at, list/table)"));
+    out.line(format!("/proc/{name}_bucket(at as num, {table})"));
     out.line("	switch(at)");
     for i in 1..=BUCKETS {
         out.line(format!("		if({i})"));
@@ -554,7 +591,7 @@ fn emit_table(out: &mut GenOut, name: &str, doc: &str, sections: Vec<(Option<Str
     }
     out.blank();
     for (i, lines) in parts.into_iter().enumerate() {
-        out.line(format!("/proc/{name}_part_{}(list/table)", i + 1));
+        out.line(format!("/proc/{name}_part_{}({table})", i + 1));
         let mut open: Option<String> = None;
         for (guard, l) in lines {
             if guard != open {

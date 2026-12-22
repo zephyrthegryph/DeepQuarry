@@ -1,9 +1,9 @@
 
 /// MED-6: someone with no phobias has nothing to fear. (A phobic mob keeps scanning its view.)
-/mob/living/carbon/human/proc/life_phobias_due()
+/mob/living/carbon/human/proc/life_phobias_due() as /list /*returns: list(text)*/
 	return src.phobias
 
-/mob/living/carbon/human/proc/life_phobias(datum/seq_frame/life/F)
+/mob/living/carbon/human/proc/life_phobias(datum/seq_frame/life/F) as null
 	if(!src.phobias)
 		return
 	if(src.phobias & NYCTOPHOBIA)
@@ -12,16 +12,16 @@
 		if(brightness < 0.2)
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 3), 102))
 	if(src.phobias & ARACHNOPHOBIA)
-		for (var/mob/living/simple_mob/animal/giant_spider/S in viewers(src, null))
+		for (var/mob/living/simple_mob/animal/giant_spider/S in exterior_viewers(src, null))
 			if(!istype(S) || S.stat)
 				continue
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 6), 102))
 	if(src.phobias & HEMOPHOBIA)
-		for(var/obj/effect/decal/cleanable/blood/B in view(7, src))
+		for(var/obj/effect/decal/cleanable/blood/B in exterior_seen(7, src))
 			if(istype(B, /obj/effect/decal/cleanable/blood/oil) || istype(B, /obj/effect/decal/cleanable/blood/tracks) || istype(B, /obj/effect/decal/cleanable/blood/gibs/robot))
 				continue
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 2), 102))
-		for(var/turf/simulated/floor/water/blood/T in view(7, src))
+		for(var/turf/simulated/floor/water/blood/T in exterior_seen(7, src))
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 2), 102))
 	if(src.phobias & THALASSOPHOBIA)
 		var/turf/T = get_turf(src)
@@ -36,15 +36,15 @@
 			if(!istype(src.loc,/obj/item/holder/micro))
 				src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 3), 102))
 	if(src.phobias & ANATIDAEPHOBIA)
-		for (var/mob/living/simple_mob/animal/space/goose/G in viewers(src, null))
+		for (var/mob/living/simple_mob/animal/space/goose/G in exterior_viewers(src, null))
 			if(!istype(G) || G.stat)
 				continue
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 3), 102))
-		for (var/mob/living/simple_mob/animal/sif/duck/D in viewers(src, null))
+		for (var/mob/living/simple_mob/animal/sif/duck/D in exterior_viewers(src, null))
 			if(!istype(D) || D.stat)
 				continue
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 3), 102))
-		for(var/obj/item/bikehorn/rubberducky/R in view(7, src))
+		for(var/obj/item/bikehorn/rubberducky/R in exterior_seen(7, src))
 			if(!istype(R))
 				continue
 			src.status_set(STAT_FEAR, min((src.status_units(STAT_FEAR) + 2), 102))

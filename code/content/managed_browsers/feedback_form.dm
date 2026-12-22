@@ -1,7 +1,7 @@
 /client
 	var/datum/managed_browser/feedback_form/feedback_form = null
 
-/client/can_vv_get(var_name)//no snooping but doesn't break shit
+/client/can_vv_get(var_name as text)//no snooping but doesn't break shit
 	if(var_name == NAMEOF(src, feedback_form))
 		return FALSE
 	return ..()
@@ -17,8 +17,8 @@ GENERAL_PROTECT_DATUM(/datum/managed_browser/feedback_form)
 	size_x = 480
 	size_y = 520
 	display_when_created = FALSE
-	var/feedback_topic = null
-	var/feedback_body = null
+	var/feedback_topic = null //: text|null
+	var/feedback_body = null //: text|null
 	var/feedback_hide_author = FALSE as num
 
 /datum/managed_browser/feedback_form/New(client/new_client)
@@ -27,7 +27,7 @@ GENERAL_PROTECT_DATUM(/datum/managed_browser/feedback_form)
 	display()
 
 // Privacy option is allowed if both the config allows it, and the pepper file exists and isn't blank.
-/datum/managed_browser/feedback_form/proc/can_be_private()
+/datum/managed_browser/feedback_form/proc/can_be_private() /*returns: num|text|null*/
 	return CONFIG_GET(flag/sqlite_feedback_privacy) && SSsqlite.get_feedback_pepper()
 
 // TGUI migration. Replaces the legacy /datum/browser
@@ -64,18 +64,18 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 	data["cooldown_days"] = CONFIG_GET(number/sqlite_feedback_cooldown)
 	return data
 
-/datum/managed_browser/feedback_form/proc/ui_gate(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/ui_gate(datum/act/op/A) as num
 	if(!my_client())
 		return FALSE
 	return TRUE
 
-/datum/managed_browser/feedback_form/proc/ui_act_edit_body(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/ui_act_edit_body(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	apply_feedback_body(A.step_value("body"))
 	return TRUE
 
-/datum/managed_browser/feedback_form/proc/ui_act_set_hide_author(datum/act/op/A, hide)
+/datum/managed_browser/feedback_form/proc/ui_act_set_hide_author(datum/act/op/A, hide as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!can_be_private())
@@ -84,13 +84,13 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 		set_feedback_hide_author(!!hide)
 	return TRUE
 
-/datum/managed_browser/feedback_form/proc/ui_act_choose_topic(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/ui_act_choose_topic(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	apply_feedback_topic(A.step_value("topic"))
 	return TRUE
 
-/datum/managed_browser/feedback_form/proc/ui_act_submit(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/ui_act_submit(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(length(feedback_body) > MAX_FEEDBACK_LENGTH)
@@ -105,17 +105,17 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 
 	return apply_feedback_submission(A.step_value("confirm"))
 
-/datum/managed_browser/feedback_form/proc/body_default(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/body_default(datum/act/op/A) as text
 	return feedback_body
 
-/datum/managed_browser/feedback_form/proc/topic_choices(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/topic_choices(datum/act/op/A) /*returns: json|path*/
 	return CONFIG_GET(str_list/sqlite_feedback_topics)
 
 /// The submission is confirmed only for a body that fits and says something (the handler tells the writer otherwise).
-/datum/managed_browser/feedback_form/proc/feedback_submittable(datum/act/op/A)
+/datum/managed_browser/feedback_form/proc/feedback_submittable(datum/act/op/A) as num
 	return length(feedback_body) && length(feedback_body) <= MAX_FEEDBACK_LENGTH
 
-/datum/managed_browser/feedback_form/proc/apply_feedback_submission(selected)
+/datum/managed_browser/feedback_form/proc/apply_feedback_submission(selected) as num
 	if(selected != "Yes")
 		return TRUE
 
@@ -134,10 +134,10 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 	return TRUE
 
 
-/datum/managed_browser/feedback_form/proc/apply_feedback_body(value)
+/datum/managed_browser/feedback_form/proc/apply_feedback_body(value) as null
 	set_feedback_body(value)
 
-/datum/managed_browser/feedback_form/proc/apply_feedback_topic(value)
+/datum/managed_browser/feedback_form/proc/apply_feedback_topic(value) as null
 	if(value)
 		set_feedback_topic(value)
 
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/managed_browser/feedback_form)
 	multiline = TRUE
 	timeout = 0
 
-/datum/prompt/text/feedback_body/normalize(given)
+/datum/prompt/text/feedback_body/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/feedback_topic

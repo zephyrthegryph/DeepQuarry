@@ -3,7 +3,7 @@
 	announceWhen	= 45	// Adjusted by setup
 	endWhen			= 75	// Adjusted by setup
 	var/carp_cap	= 10 as num
-	var/list/spawned_carp
+	var/list/spawned_carp //: list(/mob/living/simple_mob)
 
 CAPABILITIES(/datum/event/carp_migration)
 	owns_many(nameof(spawned_carp))
@@ -13,12 +13,13 @@ CAPABILITIES(/datum/event/carp_migration)
 		log_game("carp migration: event setup prob() failed, killing")
 		kill()
 		return
-	announceWhen = rand(30, 60) // 1 to 2 minutes
-	endWhen += severity * 25
+	set_announceWhen(rand(30, 60)) // 1 to 2 minutes
+	set_endWhen(endWhen + severity * 25)
 	carp_cap = 2 + 3 ** severity // No more than this many at once regardless of waves. (5, 11, 29)
 
 /datum/event/carp_migration/start()
-	affecting_z -= using_map.sealed_levels // Space levels only please!
+	if(affecting_z)
+		affecting_z -= using_map.sealed_levels // Space levels only please!
 	..()
 
 /datum/event/carp_migration/announce()
@@ -35,12 +36,12 @@ CAPABILITIES(/datum/event/carp_migration)
 	if(count_spawned_carps() < carp_cap)
 		spawn_fish(rand(3, 3 + severity * 2) - 1, 1, severity + 2)
 
-/datum/event/carp_migration/proc/spawn_fish(num_groups, group_size_min, group_size_max, dir)
+/datum/event/carp_migration/proc/spawn_fish(num_groups as num, group_size_min as num, group_size_max as num, dir as num) as null
 	if(isnull(dir))
 		dir = pick(GLOB.cardinal)
 
 	// Check if any landmarks exist!
-	var/list/spawn_locations = list()
+	var/list/spawn_locations /*: list(/atom) */ = list()
 	for(var/obj/effect/landmark/C in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(C.name == "carpspawn" && (C.z in affecting_z))
 			spawn_locations.Add(C.loc)
@@ -62,7 +63,7 @@ CAPABILITIES(/datum/event/carp_migration)
 		var/group_size = rand(group_size_min, group_size_max)
 		var/turf/map_center = locate(round(world.maxx/2), round(world.maxy/2), Z)
 		var/turf/group_center = pick_random_edge_turf(dir, Z, TRANSITIONEDGE + 2)
-		var/list/turfs = getcircle(group_center, 2)
+		var/list/turfs /*: list(/turf|null) */ = getcircle(group_center, 2)
 		for (var/j = 0, j < group_size, j++)
 			var/mob/living/simple_mob/animal/M = spawn_one_carp(turfs[(i % turfs.len) + 1])
 			// Ray trace towards middle of the map to find where they can stop just outside of structure/ship.
@@ -75,21 +76,21 @@ CAPABILITIES(/datum/event/carp_migration)
 		i++
 
 // Spawn a single carp at given location.
-/datum/event/carp_migration/proc/spawn_one_carp(loc) as /mob/living/simple_mob/animal
+/datum/event/carp_migration/proc/spawn_one_carp(loc /*: /atom */) as /mob/living/simple_mob/animal
 	var/mob/living/simple_mob/animal/carp_to_spawn = new /mob/living/simple_mob/animal/space/carp/event(loc)
 	observe(carp_to_spawn, /datum/notice/qdeleting, src, then(PROC_REF(on_carp_destruction)))
 	rel_add(src, nameof(spawned_carp), carp_to_spawn)
 	return carp_to_spawn
 
 // Counts living carp spawned by this event.
-/datum/event/carp_migration/proc/count_spawned_carps()
+/datum/event/carp_migration/proc/count_spawned_carps() as num
 	. = 0
 	for(var/mob/living/simple_mob/animal/M as anything in spawned_carp)
 		if(!QDELETED(M) && M.stat != DEAD)
 			. += 1
 
 // If carp is bomphed, remove it from the list.
-/datum/event/carp_migration/proc/on_carp_destruction(datum/act/notice/A)
+/datum/event/carp_migration/proc/on_carp_destruction(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/carp_to_remove = A.target
 	own_take_member(src, nameof(spawned_carp), carp_to_remove)

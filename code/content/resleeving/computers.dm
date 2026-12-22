@@ -7,10 +7,10 @@
 	icon_keyboard = "med_key"
 	icon_screen = "dna"
 	req_access = list(ACCESS_HEADS) //Only used for record deletion right now.
-	var/list/pods //Linked grower pods (REL_LIST).
-	var/list/spods //Linked synthfabs (REL_LIST).
-	var/list/sleevers //Linked resleeving booths (REL_LIST).
-	var/list/temp = null
+	var/list/pods /* Linked grower pods (REL_LIST). */ //: list(/obj/machinery/clonepod)
+	var/list/spods /* Linked synthfabs (REL_LIST). */ //: list(/obj/machinery/transhuman/synthprinter)
+	var/list/sleevers /* Linked resleeving booths (REL_LIST). */ //: list(/obj/machinery/transhuman/resleever)
+	var/list/temp = null //: list(text = text)
 	var/menu = MENU_MAIN as num //Which menu screen to display
 	var/can_grow_active = FALSE as num
 	var/can_sleeve_active = FALSE as num
@@ -26,20 +26,20 @@
 
 	// Resleeving database this machine interacts with. Blank for default database
 	// Needs a matching /datum/transcore_db with key defined in code
-	var/db_key
+	var/db_key //: text|null
 
 	var/gene_sequencing = FALSE as num // Traitgenes edit - create a dna injector for fixing dna, but don't let it be abusable
 
 // its pods are released.
-/obj/machinery/computer/transhuman/resleeving/on_destroy(force)
+/obj/machinery/computer/transhuman/resleeving/on_destroy(force as num)
 	releasepods()
 	..()
 
-/obj/machinery/computer/transhuman/resleeving/proc/updatemodules()
+/obj/machinery/computer/transhuman/resleeving/proc/updatemodules() as null
 	releasepods()
 	findpods()
 
-/obj/machinery/computer/transhuman/resleeving/proc/releasepods()
+/obj/machinery/computer/transhuman/resleeving/proc/releasepods() as null
 	for(var/obj/machinery/clonepod/transhuman/P in pods)
 		rel_clear(P, nameof(P.resleeving_console))
 		P.name = initial(P.name)
@@ -53,7 +53,7 @@
 		P.name = initial(P.name)
 	rel_clear(src, nameof(sleevers))
 
-/obj/machinery/computer/transhuman/resleeving/proc/findpods()
+/obj/machinery/computer/transhuman/resleeving/proc/findpods() as null
 	var/num = 1
 	var/area/A = get_area(src)
 	for(var/obj/machinery/clonepod/transhuman/P in A.get_contents())
@@ -72,7 +72,7 @@
 			P.name = "[initial(P.name)] #[num++]"
 
 /// Old attackby.
-/obj/machinery/computer/transhuman/resleeving/proc/resleeving_console_interaction_item(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/resleeving_console_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/disk/transcore) && !our_db().core_dumped)
@@ -93,7 +93,7 @@
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/machinery/computer/transhuman/resleeving/proc/multitool_used(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/multitool/multitool = tool
@@ -106,7 +106,7 @@
 	return OP_OK
 
 /// Old attack_hand.
-/obj/machinery/computer/transhuman/resleeving/proc/resleeving_console_interaction_hand(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/resleeving_console_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 
@@ -134,7 +134,7 @@
 	var/data[0]
 	data["menu"] = menu
 
-	var/list/clonepods = list()
+	var/list/clonepods /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/clonepod/transhuman/pod in pods)
 		var/status = "idle"
 		var/mob/living/occupant = pod.get_occupant()
@@ -151,7 +151,7 @@
 		))
 	data["pods"] = clonepods
 
-	var/list/synthpods = list()
+	var/list/synthpods /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/transhuman/synthprinter/spod in spods)
 		synthpods += list(list(
 			"spod" = handle_of(spod),
@@ -162,7 +162,7 @@
 		))
 	data["spods"] = synthpods
 
-	var/list/resleevers = list()
+	var/list/resleevers /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/transhuman/resleever/resleever in sleevers)
 		resleevers += list(list(
 			"sleever" = handle_of(resleever),
@@ -179,7 +179,7 @@
 	data["selected_printer"] = handle_of(selected_printer())
 	data["selected_sleever"] = handle_of(selected_sleever())
 
-	var/list/bodyrecords_list_ui = list()
+	var/list/bodyrecords_list_ui /*: list(list(text = null|num|text)) */ = list()
 	for(var/N in our_db().body_scans)
 		var/datum/transhuman/body_record/BR = our_db().body_scans[N]
 		bodyrecords_list_ui += list(list(
@@ -188,7 +188,7 @@
 		))
 	data["bodyrecords"] = bodyrecords_list_ui
 
-	var/list/mindrecords_list_ui = list()
+	var/list/mindrecords_list_ui /*: list(list(text = null|num|text)) */ = list()
 	for(var/N in our_db().backed_up)
 		var/datum/transhuman/mind_record/MR = our_db().backed_up[N]
 		mindrecords_list_ui += list(list(
@@ -222,7 +222,7 @@
 
 	return data
 
-/obj/machinery/computer/transhuman/resleeving/proc/eject_dump_disk()
+/obj/machinery/computer/transhuman/resleeving/proc/eject_dump_disk() as null
 	if(!disk())
 		return
 	visible_message(span_warning("\The [src] spits out \the [disk()]."))
@@ -230,40 +230,40 @@
 	disk().forceMove(get_turf(src))
 	rel_take(src, nameof(disk))
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_view_b_rec(datum/act/op/A, ref)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_view_b_rec(datum/act/op/A, ref as num) as num
 	view_b_rec(ref)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_clear_b_rec(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_clear_b_rec(datum/act/op/A) as num
 	rel_clear(src, nameof(src.current_br))
 	return OP_OK
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_view_m_rec(datum/act/op/A, ref)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_view_m_rec(datum/act/op/A, ref as num) as num
 	view_m_rec(ref)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_clear_m_rec(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_clear_m_rec(datum/act/op/A) as num
 	rel_clear(src, nameof(/obj/machinery/computer/transhuman/resleeving::current_mr))
 	return OP_OK
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_coredump(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_coredump(datum/act/op/A) as num
 	if(disk())
 		our_db().core_dump(disk())
 		after(src, 0.5 SECONDS, PROC_REF(eject_dump_disk))
 		. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_ejectdisk(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_ejectdisk(datum/act/op/A) as num
 	rel_clear(src, nameof(src.current_br))
 	if(disk())
 		disk().forceMove(get_turf(src))
 		rel_take(src, nameof(disk))
 	return OP_OK
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_create(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_create(datum/act/op/A) as num
 	resleeve_create_body()
 	return OP_OK
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectpod(datum/act/op/A, ref)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectpod(datum/act/op/A, ref as num) as num
 	var/obj/machinery/clonepod/selected = ui_member(ref, pods, /obj/machinery/clonepod)
 	if(!selected && !isnull(ref))
 		return FALSE
@@ -271,7 +271,7 @@
 		rel_set(src, nameof(selected_pod), selected)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectprinter(datum/act/op/A, ref)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectprinter(datum/act/op/A, ref as num) as num
 	var/obj/machinery/transhuman/synthprinter/selected = ui_member(ref, spods, /obj/machinery/transhuman/synthprinter)
 	if(!selected && !isnull(ref))
 		return FALSE
@@ -279,7 +279,7 @@
 		rel_set(src, nameof(/obj/machinery/computer/transhuman/resleeving::selected_printer), selected)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectsleever(datum/act/op/A, ref)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_selectsleever(datum/act/op/A, ref as num) as num
 	var/obj/machinery/transhuman/resleever/selected = ui_member(ref, sleevers, /obj/machinery/transhuman/resleever)
 	if(!selected && !isnull(ref))
 		return FALSE
@@ -287,20 +287,20 @@
 		rel_set(src, nameof(/obj/machinery/computer/transhuman/resleeving::selected_sleever), selected)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_menu(datum/act/op/A, num_arg)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_menu(datum/act/op/A, num_arg as num) as num
 	set_menu(num_arg)
 	. = TRUE
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_genereset(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_genereset(datum/act/op/A) as num
 	resleeve_gene_reset()
 	return OP_OK
 
-/obj/machinery/computer/transhuman/resleeving/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/computer/transhuman/resleeving/proc/ui_act_cleartemp(datum/act/op/A) as num
 	set_temp(null)
 	return OP_OK
 
 /// "create": grow or print the selected body record on the selected pod.
-/obj/machinery/computer/transhuman/resleeving/proc/resleeve_create_body()
+/obj/machinery/computer/transhuman/resleeving/proc/resleeve_create_body() as null
 	var/datum/transhuman/body_record/active_br = current_br
 	if(!istype(active_br))
 		show_temp("Error: Data corruption.", "danger")
@@ -318,7 +318,7 @@
 		grow_organic_body(active_br)
 
 /// Why the selected SynthFab can't print a body, or null when it can.
-/obj/machinery/computer/transhuman/resleeving/proc/synthprinter_error(obj/machinery/transhuman/synthprinter/spod)
+/obj/machinery/computer/transhuman/resleeving/proc/synthprinter_error(obj/machinery/transhuman/synthprinter/spod) as text
 	if(!istype(spod))
 		return "Error: No SynthFab selected."
 	if(spod.busy)
@@ -331,7 +331,7 @@
 		return "Error: SynthFab malfunction."
 	return null
 
-/obj/machinery/computer/transhuman/resleeving/proc/print_synthetic_body(datum/transhuman/body_record/active_br)
+/obj/machinery/computer/transhuman/resleeving/proc/print_synthetic_body(datum/transhuman/body_record/active_br) as null
 	var/obj/machinery/transhuman/synthprinter/spod = selected_printer()
 	var/error = synthprinter_error(spod)
 	if(error)
@@ -344,7 +344,7 @@
 	rel_clear(src, nameof(current_br))
 
 /// Why the selected growpod can't grow a body, or null when it can.
-/obj/machinery/computer/transhuman/resleeving/proc/growpod_error(obj/machinery/clonepod/transhuman/pod)
+/obj/machinery/computer/transhuman/resleeving/proc/growpod_error(obj/machinery/clonepod/transhuman/pod) as text
 	if(!istype(pod))
 		return "Error: No clonepod selected."
 	if(pod.get_occupant())
@@ -357,7 +357,7 @@
 		return "Error: Unable to initiate growing cycle."
 	return null
 
-/obj/machinery/computer/transhuman/resleeving/proc/grow_organic_body(datum/transhuman/body_record/active_br)
+/obj/machinery/computer/transhuman/resleeving/proc/grow_organic_body(datum/transhuman/body_record/active_br) as null
 	var/obj/machinery/clonepod/transhuman/pod = selected_pod()
 	var/error = growpod_error(pod)
 	if(error)
@@ -370,12 +370,12 @@
 
 /// "sleeve": put the selected mind record into the selected resleever's body (mode 1) or a card (mode 2).
 /// Prompts re-run the action with the same params.
-/obj/machinery/computer/transhuman/resleeving/proc/act_sleeve(datum/act/op/A, mode)
+/obj/machinery/computer/transhuman/resleeving/proc/act_sleeve(datum/act/op/A, mode as num) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	return sleeve_request_stage(ui, mode)
 
-/obj/machinery/computer/transhuman/resleeving/proc/sleeve_request_stage(datum/tgui/ui, mode, atom/selected_body, consent)
+/obj/machinery/computer/transhuman/resleeving/proc/sleeve_request_stage(datum/tgui/ui, mode as num, atom/selected_body, consent) as num
 	. = TRUE
 	var/datum/transhuman/mind_record/active_mr = current_mr
 	if(!istype(active_mr))
@@ -400,7 +400,7 @@
 				show_temp(error, "danger")
 				rel_clear(src, nameof(/obj/machinery/computer/transhuman/resleeving::current_mr))
 				return
-			var/list/subtargets = list()
+			var/list/subtargets /*: list(/mob/living/carbon/human) */ = list()
 			for(var/mob/living/carbon/human/H in sleever.get_occupant())
 				if(STATE_GET(H, human_misc, resleeve_lock) && active_mr.ckey != STATE_GET(H, human_misc, resleeve_lock))
 					continue
@@ -444,14 +444,14 @@
 	show_temp("Initiating resleeving...")
 	rel_clear(src, nameof(/obj/machinery/computer/transhuman/resleeving::current_mr))
 
-/datum/tgui/proc/resleeving_body_answered(datum/act/request/A)
+/datum/tgui/proc/resleeving_body_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/obj/machinery/computer/transhuman/resleeving/console = src_object()
 	if(console.sleeve_request_stage(src, A.answer.captured["mode"], A.answer.value, A.answer.captured["consent"]))
 		SStgui.update_uis(console)
 
-/datum/tgui/proc/resleeving_consent_answered(datum/act/request/A)
+/datum/tgui/proc/resleeving_consent_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/obj/machinery/computer/transhuman/resleeving/console = src_object()
@@ -463,10 +463,10 @@
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/resleeving_body/normalize(given)
+/datum/prompt/choice/resleeving_body/normalize(given as text)
 	return isatom(given) ? given : null
 
-/datum/prompt/choice/resleeving_body/refusal(given)
+/datum/prompt/choice/resleeving_body/refusal(given as text)
 	return null
 
 /datum/prompt/choice/resleeving_body/recheck_extra()
@@ -485,11 +485,11 @@
 	question = "Someone is attempting to restore a backup of your mind. Do you want to abandon this body, and move there? You MAY suffer memory loss! (Same rules as CMD apply)"
 	title = "Resleeving"
 
-/datum/prompt/choice/resleeving_consent/normalize(given)
+/datum/prompt/choice/resleeving_consent/normalize(given as text)
 	return istext(given) ? given : null
 
 /// Why `active_mr` can't be sleeved into the resleever's occupant, or null when it can.
-/obj/machinery/computer/transhuman/resleeving/proc/sleeve_body_error(obj/machinery/transhuman/resleever/sleever, datum/transhuman/mind_record/active_mr)
+/obj/machinery/computer/transhuman/resleeving/proc/sleeve_body_error(obj/machinery/transhuman/resleever/sleever, datum/transhuman/mind_record/active_mr) as text
 	var/mob/living/carbon/human/occupant = sleever.get_occupant()
 	if(!occupant)
 		return "Error: Resleeving pod is not occupied."
@@ -500,7 +500,7 @@
 	return null
 
 /// "genereset": synthesize a DNA injector that resets structural enzymes to the selected body record.
-/obj/machinery/computer/transhuman/resleeving/proc/resleeve_gene_reset()
+/obj/machinery/computer/transhuman/resleeving/proc/resleeve_gene_reset() as null
 	var/datum/transhuman/body_record/active_br = current_br
 	if(gene_sequencing)
 		show_temp("Sequencing Record... Please wait.")
@@ -520,7 +520,7 @@
 		after(src, 10 SECONDS, PROC_REF(dispense_injector), with = list(I), keeps_dead = TRUE)
 	rel_clear(src, nameof(current_br))
 
-/obj/machinery/computer/transhuman/resleeving/proc/dispense_injector(obj/item/dnainjector/I)
+/obj/machinery/computer/transhuman/resleeving/proc/dispense_injector(obj/item/dnainjector/I) as null
 	if(!I)
 		gene_sequencing = FALSE
 		show_temp("Injector synthesis cancelled...")
@@ -544,7 +544,7 @@ CAPABILITIES(/obj/item/cmo_disk_holder)
 	op("cmo_disk_holder_interaction_tear", in_hand(), label("Tear open"), then(PROC_REF(cmo_disk_holder_interaction_tear)))
 
 /// Old attack_self.
-/obj/item/cmo_disk_holder/proc/cmo_disk_holder_interaction_tear(datum/act/op/A)
+/obj/item/cmo_disk_holder/proc/cmo_disk_holder_interaction_tear(datum/act/op/A) as null
 	var/mob/user = A.actor
 	play_sfx(src, SFX_ITEMS_POSTER_RIPPED, 0.5, vary = FALSE)
 	to_chat(user, span_warning("You tear open \the [name]."))
@@ -576,14 +576,14 @@ CAPABILITIES(/obj/item/disk/transcore)
  * * text - Text to display, null/empty to clear the message from the UI
  * * style - The style of the message: (color name), info, success, warning, danger
  */
-/obj/machinery/computer/transhuman/resleeving/proc/show_temp(text = "", style = "info", update_now = FALSE)
+/obj/machinery/computer/transhuman/resleeving/proc/show_temp(text = "" as text, style = "info" as text, update_now = FALSE as num) as null
 	set_temp(list(text = text, style = style))
 	if(update_now)
 		SStgui.update_uis(src)
 
 /// The body record a handle names: one the window lists (the database's scans) or the one the console already has loaded (from a disk).
-/obj/machinery/computer/transhuman/resleeving/proc/body_record_of(ref)
-	var/list/listed = list()
+/obj/machinery/computer/transhuman/resleeving/proc/body_record_of(ref as num|text) as /datum
+	var/list/listed /*: list(/datum/transhuman/body_record) */ = list()
 	for(var/N in our_db().body_scans)
 		listed += our_db().body_scans[N]
 	if(current_br)
@@ -591,13 +591,13 @@ CAPABILITIES(/obj/item/disk/transcore)
 	return ui_member(ref, listed, /datum/transhuman/body_record)
 
 /// The mind record a handle names: one the window lists (the database's backups).
-/obj/machinery/computer/transhuman/resleeving/proc/mind_record_of(ref)
-	var/list/listed = list()
+/obj/machinery/computer/transhuman/resleeving/proc/mind_record_of(ref as num) as /datum
+	var/list/listed /*: list(/datum/transhuman/mind_record) */ = list()
 	for(var/N in our_db().backed_up)
 		listed += our_db().backed_up[N]
 	return ui_member(ref, listed, /datum/transhuman/mind_record)
 
-/obj/machinery/computer/transhuman/resleeving/proc/view_b_rec(ref)
+/obj/machinery/computer/transhuman/resleeving/proc/view_b_rec(ref as num|text) as null
 	if(isnull(ref))
 		return
 
@@ -627,7 +627,7 @@ CAPABILITIES(/obj/item/disk/transcore)
 	else
 		show_temp("Error: Record missing.", "danger")
 
-/obj/machinery/computer/transhuman/resleeving/proc/view_m_rec(ref)
+/obj/machinery/computer/transhuman/resleeving/proc/view_m_rec(ref as num) as null
 	if(isnull(ref))
 		return
 

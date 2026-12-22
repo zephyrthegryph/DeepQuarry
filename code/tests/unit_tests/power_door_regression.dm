@@ -3,7 +3,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// What the grid looks like from `door`, for a failure message.
-/proc/power_door_state(obj/machinery/door/door)
+/proc/power_door_state(obj/machinery/door/door) as text
 	var/area/A = get_area(door)
 	var/obj/machinery/power/apc/apc = A?.apc
 	var/area/served = door.power_area
@@ -63,10 +63,10 @@ CAPABILITIES(/obj/machinery/fixture_idle_redraw_probe)
 	every(1 SECOND, then(PROC_REF(probe_step)), when_proc = PROC_REF(probe_gate))
 
 /// The polling gate: a proc, so the every() keeps firing while it is false.
-/obj/machinery/fixture_idle_redraw_probe/proc/probe_gate(datum/act/A)
+/obj/machinery/fixture_idle_redraw_probe/proc/probe_gate(datum/act/A) as num
 	return operable()
 
-/obj/machinery/fixture_idle_redraw_probe/proc/probe_step(datum/act/timer/A)
+/obj/machinery/fixture_idle_redraw_probe/proc/probe_step(datum/act/timer/A) as null
 	steps++
 
 /obj/machinery/fixture_idle_redraw_probe/draw(datum/look/look)

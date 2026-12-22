@@ -14,7 +14,9 @@ pub mod radiation;
 pub mod ray;
 pub mod view;
 pub mod wavefront;
+pub mod window;
 
 pub use radiation::RadiationField;
 pub use ray::{Ray, RayHit, line_of_sight};
 pub use wavefront::{FloodLimits, FloodStop, Wavefront};
+pub use window::SeamWindow;

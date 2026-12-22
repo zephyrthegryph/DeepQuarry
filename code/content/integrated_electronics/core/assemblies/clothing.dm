@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/electronic_assembly/clothing)
 	look.effect(PROC_REF(sync_clothing_state), look.state_so_far(src))
 
 /// The worn clothing shows the assembly's sprite state. The mob sprite is not updated since it won't (and shouldn't) change.
-/obj/item/electronic_assembly/clothing/proc/sync_clothing_state(shown)
+/obj/item/electronic_assembly/clothing/proc/sync_clothing_state(shown) as null
 	if(clothing())
 		clothing().set_icon_state(shown)
 
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/clothing)
 	return IC.attackby(I, user)
 
 /// Old attack_self: work the integrated circuit. FALSE when there is none, so self-use falls through.
-/obj/item/clothing/proc/clothing_circuit_self(datum/act/op/A)
+/obj/item/clothing/proc/clothing_circuit_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/clothing)
 	return OP_DECLINE
 
 // Does most of the repeatative setup.
-/obj/item/clothing/proc/setup_integrated_circuit(new_type)
+/obj/item/clothing/proc/setup_integrated_circuit(new_type /*: path */) as null
 	// Set up the internal circuit holder.
 	rel_set(src, nameof(IC), new new_type(src))
 	rel_set(IC, nameof(IC.clothing), src)
@@ -135,14 +135,14 @@ CAPABILITIES(/obj/item/clothing/under/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/under/circuitry/proc/build_circuit()
+/obj/item/clothing/under/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing)
 
-/obj/item/clothing/under/circuitry/equipped(mob/user, slot) // Set wearer var when equiped.
+/obj/item/clothing/under/circuitry/equipped(mob/user, slot as text) // Set wearer var when equiped.
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/under/circuitry/dropped(mob/user, equipping, slot) // Remove wearer var.
+/obj/item/clothing/under/circuitry/dropped(mob/user, equipping as num, slot as text) // Remove wearer var.
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -158,14 +158,14 @@ CAPABILITIES(/obj/item/clothing/gloves/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/gloves/circuitry/proc/build_circuit()
+/obj/item/clothing/gloves/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/small)
 
-/obj/item/clothing/gloves/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/gloves/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/gloves/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/gloves/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -181,14 +181,14 @@ CAPABILITIES(/obj/item/clothing/glasses/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/glasses/circuitry/proc/build_circuit()
+/obj/item/clothing/glasses/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/small)
 
-/obj/item/clothing/glasses/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/glasses/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/glasses/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/glasses/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -204,14 +204,14 @@ CAPABILITIES(/obj/item/clothing/shoes/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/shoes/circuitry/proc/build_circuit()
+/obj/item/clothing/shoes/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/small)
 
-/obj/item/clothing/shoes/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/shoes/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/shoes/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/shoes/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -227,14 +227,14 @@ CAPABILITIES(/obj/item/clothing/head/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/head/circuitry/proc/build_circuit()
+/obj/item/clothing/head/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/small)
 
-/obj/item/clothing/head/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/head/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/head/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/head/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -250,16 +250,16 @@ CAPABILITIES(/obj/item/clothing/ears/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/ears/circuitry/proc/build_circuit()
+/obj/item/clothing/ears/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/small)
 	var/obj/item/integrated_circuit/built_in/earpiece_speaker/built_in_speaker = new(IC)
 	IC.force_add_circuit(built_in_speaker)
 
-/obj/item/clothing/ears/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/ears/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/ears/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/ears/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 
@@ -275,14 +275,14 @@ CAPABILITIES(/obj/item/clothing/suit/circuitry)
 	setup(PROC_REF(build_circuit))
 
 /// Its circuit holder and the action button that pulses it, once it is made (setup()).
-/obj/item/clothing/suit/circuitry/proc/build_circuit()
+/obj/item/clothing/suit/circuitry/proc/build_circuit() as null
 	setup_integrated_circuit(/obj/item/electronic_assembly/clothing/large)
 
-/obj/item/clothing/suit/circuitry/equipped(mob/user, slot)
+/obj/item/clothing/suit/circuitry/equipped(mob/user, slot as text)
 	rel_set(src, nameof(wearer), user)
 	..()
 
-/obj/item/clothing/suit/circuitry/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/circuitry/dropped(mob/user, equipping as num, slot as text)
 	rel_clear(src, nameof(wearer))
 	..()
 

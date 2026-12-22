@@ -28,7 +28,7 @@
 	if(!..())
 		return
 
-	var/objective_list = list(1,2,3,4)
+	var/list/objective_list = list(1,2,3,4)
 	for(var/i=rand(2,4),i>0,i--)
 		switch(pick(objective_list))
 			if(1)//Kill
@@ -116,7 +116,7 @@
 
 	after(player, 1 SECOND, TYPE_PROC_REF(/mob/living/carbon/human, ninja_internals_check))
 
-/datum/antagonist/ninja/proc/generate_ninja_directive(side)
+/datum/antagonist/ninja/proc/generate_ninja_directive(side as text) as text
 	var/directive = "[side=="face"?"[using_map.company_name]":"A criminal syndicate"] is your employer. "//Let them know which side they're on.
 	switch(rand(1,19))
 		if(1)
@@ -160,7 +160,7 @@
 			directive += "There are no special supplemental instructions at this time."
 	return directive
 
-/mob/living/carbon/human/proc/ninja_internals_check()
+/mob/living/carbon/human/proc/ninja_internals_check() as null
 	if(internal)
 		hud_used?.internals?.icon_state = "internal1"
 	else

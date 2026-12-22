@@ -8,14 +8,13 @@ CAPABILITIES(/obj/item/reagent_containers/glass/beaker/large/borg)
 	ref_one(nameof(R), /atom) // Initialize() binds loc.loc: the robot when a module builds it, any place when something else does
 
 /// Binds the robot (or place) holding the module and watches for being moved out of it (setup()).
-/obj/item/reagent_containers/glass/beaker/large/borg/proc/bind_robot()
-	rel_set(src, nameof(R), loc.loc)
+/obj/item/reagent_containers/glass/beaker/large/borg/proc/bind_robot() as null
+	rel_set(src, nameof(R), loc?.loc)
 	observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(check_loc)))
 
-/obj/item/reagent_containers/glass/beaker/large/borg/proc/check_loc(datum/act/notice/A)
+/obj/item/reagent_containers/glass/beaker/large/borg/proc/check_loc(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/movable_attempted_move/event = A
-	var/atom/old_loc = event.old_loc
+	var/atom/old_loc = A.old_loc
 	if(old_loc == R || old_loc == R.module)
 		rel_set(src, nameof(last_robot_loc), old_loc)
 	if(!istype(loc, /obj/machinery) && loc != R && loc != R.module)

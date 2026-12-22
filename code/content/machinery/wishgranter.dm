@@ -17,7 +17,7 @@
 CAPABILITIES(/obj/machinery/wish_granter)
 	op("wish_touch", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), asks(/datum/prompt/choice/wish_granter, fields = list("title" = "Wish", "question" = "You want...", "choices" = list("Power", "Wealth", "Immortality", "To Kill", "Peace"), "timeout" = 0), when_proc = PROC_REF(wish_ready)), then(PROC_REF(interaction_touch)))
 
-/obj/machinery/wish_granter/proc/interaction_touch(datum/act/op/A)
+/obj/machinery/wish_granter/proc/interaction_touch(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	if(A.answer)
 		return wish_chosen(A)
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/wish_granter)
 
 	return OP_OK
 
-/obj/machinery/wish_granter/proc/wish_chosen(datum/act/op/A)
+/obj/machinery/wish_granter/proc/wish_chosen(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/user = A.actor
@@ -73,25 +73,25 @@ CAPABILITIES(/obj/machinery/wish_granter)
 				F.set_stat(DEAD)
 				F.set_icon_state("faithless_dead")
 
-/obj/machinery/wish_granter/proc/gib_wisher(mob/living/carbon/human/user)
+/obj/machinery/wish_granter/proc/gib_wisher(mob/living/carbon/human/user) as null
 	if(user)
 		to_chat(user, span_bolddanger("Suddenly, you feel as though you are being torn to countless shreds! Your wish is coming true!"))
 		user.gib()
 
-/obj/machinery/wish_granter/proc/wish_ready(datum/act/op/A)
+/obj/machinery/wish_granter/proc/wish_ready(datum/act/op/A) as num
 	return chargesa > 0 && insistinga && ishuman(A.actor)
 
 /// The original second touch spends its charge when the question opens, even if cancelled.
 /datum/prompt/choice/wish_granter
 	var/selection_ready = FALSE as num
-	var/readiness_refusal
+	var/readiness_refusal //: text|null
 	recheck_on_open = TRUE
 
 /datum/prompt/choice/wish_granter/prepare(datum/act/A)
 	..()
-	var/obj/machinery/wish_granter/W = owner
-	if(!istype(W))
+	if(!istype(owner, /obj/machinery/wish_granter))
 		return
+	var/obj/machinery/wish_granter/W = owner
 	if(is_special_character(answerer))
 		readiness_refusal = "Even to a heart as dark as yours, you know nothing good will come of this.  Something instinctual makes you pull away."
 		return

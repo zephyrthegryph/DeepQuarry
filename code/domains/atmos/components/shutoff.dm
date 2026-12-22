@@ -1,6 +1,6 @@
 /// Tells the automatic shutoff valves that border `network` to look for leaks again, once the change that moved them has settled. With no network
 /// (a change whose network is not known yet, such as new construction) every valve looks. Several calls before the check runs make one check.
-/proc/wake_automatic_shutoff_valves(datum/pipe_network/network)
+/proc/wake_automatic_shutoff_valves(datum/pipe_network/network) as null
 	for(var/obj/machinery/atmospherics/valve/shutoff/V as anything in REGISTRY_MEMBERS(REGISTRY_SHUTOFF_VALVES))
 		if(!network || V.network_node1 == network || V.network_node2 == network)
 			V.leaks_changed()
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	op("manual", hand(), gesture(GESTURE_ALT), label("Manually toggle valve"), wait(0), when_proc(PROC_REF(actor_living)),
 		needs(req(PROC_REF(circuit_off))), says(PROC_REF(manual_message)), then(PROC_REF(manual_toggled)))
 
-/obj/machinery/atmospherics/valve/shutoff/proc/open_initial_valve()
+/obj/machinery/atmospherics/valve/shutoff/proc/open_initial_valve() as null
 	open()
 	hide(1)
 	leaks_changed()
@@ -52,13 +52,13 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 		check_leaks()
 	return OP_OK
 
-/obj/machinery/atmospherics/valve/shutoff/proc/circuit_message(datum/act/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/circuit_message(datum/act/A) /*returns: path*/
 	return close_on_leaks ? /datum/msg/shutoff/circuit_on : /datum/msg/shutoff/circuit_off
 
-/obj/machinery/atmospherics/valve/shutoff/proc/actor_living(datum/act/op/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/actor_living(datum/act/op/A) as num
 	return isliving(A.actor)
 
-/obj/machinery/atmospherics/valve/shutoff/proc/circuit_off(datum/act/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/circuit_off(datum/act/A) /*returns: path*/
 	return close_on_leaks ? /datum/msg/shutoff/automatic : null
 
 /obj/machinery/atmospherics/valve/shutoff/proc/manual_toggled(datum/act/op/A) as num
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 		open()
 	return OP_OK
 
-/obj/machinery/atmospherics/valve/shutoff/proc/manual_message(datum/act/A)
+/obj/machinery/atmospherics/valve/shutoff/proc/manual_message(datum/act/A) /*returns: path*/
 	return open ? /datum/msg/shutoff/opened : /datum/msg/shutoff/closed
 
 // A network change re-checks: the new network may already leak.
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	. = ..()
 	leaks_changed()
 
-/obj/machinery/atmospherics/valve/shutoff/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/valve/shutoff/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	leaks_changed()
 
@@ -85,13 +85,13 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	leaks_changed()
 
 /// Its networks or their leaks changed: it checks on the next timer pass, once the rebuild that moved it has finished.
-/obj/machinery/atmospherics/valve/shutoff/proc/leaks_changed()
+/obj/machinery/atmospherics/valve/shutoff/proc/leaks_changed() as null
 	if(QDELETED(src))
 		return
 	after(src, 0, PROC_REF(check_leaks), key = "leak_check")
 
 /// Closes on a leak it can see, reopens once both sides are sealed.
-/obj/machinery/atmospherics/valve/shutoff/proc/check_leaks()
+/obj/machinery/atmospherics/valve/shutoff/proc/check_leaks() as null
 	if(!network_node1 || !network_node2 || !node1 || !node2)
 		if(open && close_on_leaks)
 			close()
@@ -113,12 +113,12 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 				log_world("SHUTOFF_SEARCH: [src] at ([x],[y],[z]) reopened (both sides sealed) in [round(open_ms, 0.1)] ms")
 
 // Breadth-first search for any leaking pipes that we can directly see
-/obj/machinery/atmospherics/valve/shutoff/proc/find_leaks()
+/obj/machinery/atmospherics/valve/shutoff/proc/find_leaks() as null
 	var/list/obj/machinery/atmospherics/search = list()
 	// What the search has queued, as a keyed list: `search |= x` scanned the whole queue for every node it met, which on a network of thousands of
 	// pipes made the first check of a leaking network take a second (SLOW CALL check_leaks 1038 ms).
-	var/list/queued = list()
-	var/list/visited_lines = list() // pipelines already stood for (a pipe in one counts for all its members)
+	var/list/queued /*: list(/obj/machinery/atmospherics = num) */ = list()
+	var/list/visited_lines /*: list(/datum/pipeline = num) */ = list() // pipelines already stood for (a pipe in one counts for all its members)
 
 	// We're the leak!
 	if(!node1 || !node2)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 		var/obj/machinery/atmospherics/A = search[i]
 		if(!A)
 			continue
-		var/list/next // the nodes this one leads on to (null: a dead end)
+		var/list/next /*: list(/obj/machinery/atmospherics) */ // the nodes this one leads on to (null: a dead end)
 
 		if(istype(A, /obj/machinery/atmospherics/pipe))
 			var/obj/machinery/atmospherics/pipe/L = A
@@ -149,7 +149,9 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 			// leaking members, and the search leaves the line only through its edge pipes' nodes outside it. One step per line instead of one per
 			// pipe (a station loop of thousands of pipes made one check take 45-60 ms).
 			var/datum/pipeline/line = L.parent
-			if(line)
+			// Native lines wrap the whole gas region, including open automatic
+			// valves. Crossing one would close every valve on the station loop.
+			if(line && !line.network?.rust_authoritative)
 				if(visited_lines[line])
 					continue
 				visited_lines[line] = TRUE
@@ -188,21 +190,9 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 			else
 				next = list(T.node1, T.node3)
 
-		else if(istype(A, /obj/machinery/atmospherics/pipe/zpipe))
-			var/obj/machinery/atmospherics/pipe/zpipe/P = A
-			next = list(P.node1, P.node2)
-
-		else if(istype(A, /obj/machinery/atmospherics/pipe/simple))
+		else if(istype(A, /obj/machinery/atmospherics/pipe))
 			var/obj/machinery/atmospherics/pipe/P = A
-			next = list(P.node1, P.node2)
-
-		else if(istype(A, /obj/machinery/atmospherics/pipe/manifold))
-			var/obj/machinery/atmospherics/pipe/manifold/M = A
-			next = list(M.node1, M.node2, M.node3)
-
-		else if(istype(A, /obj/machinery/atmospherics/pipe/manifold4w))
-			var/obj/machinery/atmospherics/pipe/manifold4w/M = A
-			next = list(M.node1, M.node2, M.node3, M.node4)
+			next = P.pipeline_expansion()
 
 		// else continue, dead end
 		for(var/obj/machinery/atmospherics/node in next)
@@ -214,7 +204,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/shutoff)
 	return
 
 /// The nodes a pipe connects to, by its shape (the same per-type rule the leak search follows for a lone pipe).
-/proc/shutoff_search_pipe_nodes(obj/machinery/atmospherics/pipe/P)
+/proc/shutoff_search_pipe_nodes(obj/machinery/atmospherics/pipe/P) as /list /*returns: list(/obj/machinery/atmospherics)*/
 	if(istype(P, /obj/machinery/atmospherics/pipe/manifold4w))
 		var/obj/machinery/atmospherics/pipe/manifold4w/M4 = P
 		return list(M4.node1, M4.node2, M4.node3, M4.node4)

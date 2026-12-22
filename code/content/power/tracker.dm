@@ -33,20 +33,20 @@ CAPABILITIES(/obj/machinery/power/tracker)
 	connect_to_network()
 
 //set the control of the tracker to a given computer if closer than SOLAR_MAX_DIST
-/obj/machinery/power/tracker/proc/set_control(obj/machinery/power/solar_control/SC)
-	if(SC && (get_dist(src, SC) > SOLAR_MAX_DIST))
+/obj/machinery/power/tracker/proc/set_control(obj/machinery/power/solar_control/SC) as num
+	if(SC && (exterior_dist(src, SC) > SOLAR_MAX_DIST))
 		return 0
 	rel_set(src, nameof(control), SC)
 	return 1
 
 //set the control of the tracker to null and removes it from the previous control computer if needed
-/obj/machinery/power/tracker/proc/unset_control()
+/obj/machinery/power/tracker/proc/unset_control() as null
 	if(control())
 		rel_clear(control(), nameof(/obj/machinery/power/solar_control::connected_tracker))
 	rel_clear(src, nameof(control))
 
 //updates the tracker icon and the facing angle for the control computer
-/obj/machinery/power/tracker/proc/set_angle(angle)
+/obj/machinery/power/tracker/proc/set_angle(angle as num) as null
 	sun_angle = angle
 
 	//set icon dir to show sun illumination
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/machinery/power/tracker)
 		control().set_cdir(angle)
 
 /// The glass is off: an anchored tracker assembly and the sheets are left.
-/obj/machinery/power/tracker/proc/remove_glass_done(datum/act/op/A)
+/obj/machinery/power/tracker/proc/remove_glass_done(datum/act/op/A) as num
 	var/obj/item/solar_assembly/S = new(loc)
 	S.set_tracker(TRUE)
 	S.set_anchored(TRUE)

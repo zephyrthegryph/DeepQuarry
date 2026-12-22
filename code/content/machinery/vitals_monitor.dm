@@ -33,46 +33,26 @@
 		if(vitals_text)
 			. += span_notice(vitals_text)
 
-		var/brain_activity = "none"
-		var/breathing = "none"
-
-		if(victim().stat != DEAD && !(victim().status_flags & FAKEDEATH))
-			var/obj/item/organ/internal/brain/brain = victim().organ_in(O_BRAIN)
-			if(istype(brain))
-				if(victim().injury_load(INJURY_CATEGORY_NEURAL) || is_changeling(victim()) || has_trait(victim(), UNIQUE_MINDSTRUCTURE))
-					brain_activity = "anomalous"
-				else if(victim().stat == UNCONSCIOUS)
-					brain_activity = "weak"
-				else
-					brain_activity = "normal"
-
-			var/obj/item/organ/internal/lungs/lungs = victim().organ_in(O_LUNGS)
-			if(istype(lungs))
-				if(victim().breath_blocked())
-					breathing = "none"
-				else
-					breathing = breathing_band()
-
-		. += span_notice("Brain activity: [brain_activity]")
-		. += span_notice("Breathing: [breathing]")
+		. += span_notice("Brain activity: [brain_band()]")
+		. += span_notice("Breathing: [breathing_band()]")
 
 /// Tracks its patient while it has one (the declaration above).
-/obj/machinery/vitals_monitor/proc/work_step(datum/act/timer/A)
+/obj/machinery/vitals_monitor/proc/work_step(datum/act/timer/A) as null
 	if(!victim() || QDELETED(victim()))
 		rel_clear(src, nameof(victim))
 		set_use_power(USE_POWER_IDLE)
 	if(victim() && !Adjacent(victim()))
 		rel_clear(src, nameof(victim))
 		set_use_power(USE_POWER_IDLE)
-	if(beep && victim() && victim().pulse)
+	if(beep && victim() && victim().body.measured_pulse())
 		play_sfx(src, SFX_MACHINES_QUIET_BEEP, volume = 0)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/machinery/vitals_monitor/proc/drop_input(datum/act/input/A)
+/obj/machinery/vitals_monitor/proc/drop_input(datum/act/input/A) as num
 	drop_patient_with_actor(A.actor, A.over)
 	return TRUE
 
-/obj/machinery/vitals_monitor/proc/drop_patient_with_actor(mob/user, atom/over_object)
+/obj/machinery/vitals_monitor/proc/drop_patient_with_actor(mob/user, atom/over_object) as null
 	if(!CanMouseDrop(over_object, user))
 		return
 	if(victim())
@@ -92,51 +72,54 @@
 	if(!victim())
 		return
 
-	switch(victim().pulse)
-		if(PULSE_NONE)
-			look.overlay("pulse_flatline")
-			look.overlay("pulse_warning")
-		if(PULSE_SLOW, PULSE_NORM,)
-			look.overlay("pulse_normal")
-		if(PULSE_FAST, PULSE_2FAST)
-			look.overlay("pulse_veryfast")
-		if(PULSE_THREADY)
-			look.overlay("pulse_thready")
-			look.overlay("pulse_warning")
+	var/rate = victim().body.measured_pulse()
+	if(!rate)
+		look.overlay("pulse_flatline")
+		look.overlay("pulse_warning")
+	else if(rate >= 150)
+		look.overlay("pulse_thready")
+		look.overlay("pulse_warning")
+	else
+		look.overlay(rate >= 100 ? "pulse_veryfast" : "pulse_normal")
 
-	var/obj/item/organ/internal/brain/brain = victim().organ_in(O_BRAIN)
-	if(istype(brain) && victim().stat != DEAD && !(victim().status_flags & FAKEDEATH))
-		if(victim().injury_load(INJURY_CATEGORY_NEURAL))
+	switch(brain_band())
+		if("anomalous")
 			look.overlay("brain_verybad")
 			look.overlay("brain_warning")
-		else if(victim().stat == UNCONSCIOUS)
+		if("weak")
 			look.overlay("brain_bad")
-		else
+		if("normal")
 			look.overlay("brain_ok")
-	else
-		look.overlay("brain_warning")
+		else
+			look.overlay("brain_warning")
 
-	var/obj/item/organ/internal/lungs/lungs = victim().organ_in(O_LUNGS)
-	if(istype(lungs) && victim().stat != DEAD && !(victim().status_flags & FAKEDEATH))
-		switch(breathing_band())
-			if("erratic")
-				look.overlay("breathing_shallow")
-				look.overlay("breathing_warning")
-			if("shallow")
-				look.overlay("breathing_shallow")
-			else
-				look.overlay("breathing_normal")
-	else
-		look.overlay("breathing_warning")
+	switch(breathing_band())
+		if("none")
+			look.overlay("breathing_warning")
+		if("erratic", "rapid")
+			look.overlay("breathing_shallow")
+			look.overlay("breathing_warning")
+		if("shallow", "slow")
+			look.overlay("breathing_shallow")
+		else
+			look.overlay("breathing_normal")
 
-/// Breathing quality from the patient's oxygen saturation.
-/obj/machinery/vitals_monitor/proc/breathing_band()
-	var/saturation = victim().body?.oxygenation()
-	if(isnull(saturation) || saturation >= 93)
-		return "normal"
-	if(saturation >= 85)
-		return "shallow"
-	return "erratic"
+/obj/machinery/vitals_monitor/proc/brain_band() as text
+	var/mob/living/carbon/human/H = victim()
+	if(!H || H.body.reads_flat())
+		return "none"
+	var/obj/item/organ/internal/brain/brain = H.organ_in(O_BRAIN)
+	if(!istype(brain) || (brain.status & ORGAN_DEAD))
+		return "none"
+	if(H.injury_load(INJURY_CATEGORY_NEURAL) || is_changeling(H) || has_trait(H, UNIQUE_MINDSTRUCTURE))
+		return "anomalous"
+	return H.stat == UNCONSCIOUS ? "weak" : "normal"
+
+/obj/machinery/vitals_monitor/proc/breathing_band() as text
+	var/mob/living/carbon/human/H = victim()
+	if(!H)
+		return "none"
+	return H.body.breathing_quality()
 
 CAPABILITIES(/obj/machinery/vitals_monitor)
 	configure(uses_power(channel = EQUIP, idle = 10, active = 100))
@@ -147,7 +130,7 @@ CAPABILITIES(/obj/machinery/vitals_monitor)
 	ref_one(nameof(victim), /mob/living/carbon/human)
 
 /// Old verb "Toggle Monitor Beeping".
-/obj/machinery/vitals_monitor/proc/vitals_monitor_toggle_beep(datum/act/op/A)
+/obj/machinery/vitals_monitor/proc/vitals_monitor_toggle_beep(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!istype(user))
 		return

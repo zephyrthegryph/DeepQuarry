@@ -1,14 +1,14 @@
 
-GLOBAL_LIST_EMPTY(event_last_fired)
+GLOBAL_LIST_EMPTY(event_last_fired) //: list(path = num)
 
 //Always triggers an event when called, dynamically chooses events based on job population
-/proc/spawn_dynamic_event()
+/proc/spawn_dynamic_event() as num
 	if(!CONFIG_GET(flag/allow_random_events))
 		return
 
 	var/minutes_passed = world.time/600
 
-	var/list/active_with_role = number_active_with_role()
+	var/list/active_with_role /*: list(text = num) */ = number_active_with_role()
 
 	// Maps event names to event chances
 	// For each chance, 100 represents "normal likelihood", anything below 100 is "reduced likelihood", anything above 100 is "increased likelihood"
@@ -92,8 +92,8 @@ GLOBAL_LIST_EMPTY(event_last_fired)
 // Returns how many characters are currently active(not logged out, not AFK for more than 10 minutes)
 // with a specific role.
 // Note that this isn't sorted by department, because e.g. having a roboticist shouldn't make meteors spawn.
-/proc/number_active_with_role()
-	var/list/active_with_role = list()
+/proc/number_active_with_role() as /list /*returns: list(text = num)*/
+	var/list/active_with_role /*: list(text = num) */ = list()
 	active_with_role[DEPARTMENT_ENGINEERING] = 0
 	active_with_role[DEPARTMENT_MEDICAL] = 0
 	active_with_role[DEPARTMENT_SECURITY] = 0

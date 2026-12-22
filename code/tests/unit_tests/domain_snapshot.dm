@@ -5,7 +5,7 @@
  * initializing when a partner is missing, and nothing may link to a dying entity (ownership.md
  * 4.1), so the snapshot builds the partner first rather than sampling a deleted object.
  */
-/datum/unit_test/proc/snapshot_allocate(type, turf/T)
+/datum/unit_test/proc/snapshot_allocate(type, turf/T) as /datum
 	if(ispath(type, /obj/machinery/mineral/processing_unit_console))
 		allocate(/obj/machinery/mineral/processing_unit, T) // the console finds its machine in range
 		return allocate(type, T)

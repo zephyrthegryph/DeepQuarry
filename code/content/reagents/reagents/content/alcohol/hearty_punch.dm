@@ -8,7 +8,7 @@
 	glass_name = REAGENT_HEARTYPUNCH
 	glass_desc = "Aromatic beverage served piping hot. According to folk tales it can almost wake the dead."
 
-/datum/reagent/ethanol/hearty_punch/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/hearty_punch/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	// Only works on the critically injured, a gate a continuous tag can't express: mends directly.
 	if(M.is_critical())
 		M.mend(TREAT_TISSUE_REPAIR, 3 * removed)

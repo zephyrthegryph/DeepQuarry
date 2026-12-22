@@ -5,24 +5,24 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A beaker on the test floor, at `celsius`.
-/datum/unit_test/proc/blk_beaker(celsius = 20)
+/datum/unit_test/proc/blk_beaker(celsius = 20 as num) as /obj/item/reagent_containers/glass/beaker
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker/large, test_floor())
 	B.inherit_heat(T0C + celsius)
 	return B
 
 /// The compiled rule of a generated route.
-/proc/route_rule(datum/chem_route/route)
+/proc/route_rule(datum/chem_route/route) as /datum/xform
 	RETURN_TYPE(/datum/xform)
 	for(var/datum/xform/X as anything in GLOB.chem_route_rules)
 		if(X.route_id == route.id)
 			return X
 	return null
 
-/datum/unit_test/proc/blk_near(a, b, tolerance = 0.01)
+/datum/unit_test/proc/blk_near(a as num, b as num, tolerance = 0.01 as num) as num
 	return abs(a - b) <= tolerance
 
 /// A generator context over these structures (reagent id => structure): everything exists.
-/datum/unit_test/proc/blk_gen(list/structures)
+/datum/unit_test/proc/blk_gen(list/structures /*: list(text = /datum/chem_structure) */) as /datum/chem_gen
 	var/datum/chem_gen/G = new /datum/chem_gen
 	G.structures = structures
 	G.ids = list()
@@ -34,7 +34,7 @@
 	return G
 
 /// The keys of the structures a process makes of `S`.
-/datum/unit_test/proc/blk_made(process_id, datum/chem_structure/S, datum/chem_gen/G, id = "substrate")
+/datum/unit_test/proc/blk_made(process_id as text, datum/chem_structure/S, datum/chem_gen/G, id = "substrate" as text) as /list
 	var/list/keys = list()
 	var/list/made = chem_process_variants(process_id, id, S, G)
 	for(var/variant in made)
@@ -405,7 +405,7 @@
 // The chains run the real reaction and assert the product dominates; the sample and the sweep assert, for every route, that no residue route is stepped ahead of it.
 
 /// A beaker at `celsius` holding exactly the takes and catalysts of `R`, `scale` times over (scaled down to fit), settled once. Returns list(beaker, scale).
-/datum/unit_test/proc/chem_run_route(datum/chem_route/R, celsius, scale = 5)
+/datum/unit_test/proc/chem_run_route(datum/chem_route/R, celsius as num, scale = 5 as num) as /list
 	var/total = 0
 	for(var/take_id in R.takes)
 		total += R.takes[take_id]
@@ -426,7 +426,7 @@
 
 /// Runs a generated route at the middle of its ideal band with exact stoichiometric inputs and says how it went: null when the product is at least `share` of what
 /// the route makes, else a line naming what the beaker holds.
-/datum/unit_test/proc/chem_route_outcome(datum/chem_route/R, celsius = null, share = 0.8)
+/datum/unit_test/proc/chem_route_outcome(datum/chem_route/R, celsius = null, share = 0.8 as num) as text
 	if(isnull(celsius))
 		celsius = chem_ideal_celsius(R)
 	var/list/ran = chem_run_route(R, celsius)
@@ -441,7 +441,7 @@
 
 /// What a settle would step first in a beaker holding exactly what `R` takes (and its catalysts) at the middle of its ideal band: null when a route that makes a chemical
 /// goes first (or nothing in the route table does), else a line naming the residue route that would pre-empt it.
-/datum/unit_test/proc/chem_first_step(datum/chem_route/R)
+/datum/unit_test/proc/chem_first_step(datum/chem_route/R) as text
 	var/obj/item/reagent_containers/glass/beaker/B = blk_beaker(chem_ideal_celsius(R))
 	for(var/take_id in R.takes)
 		B.reagents.add_reagent(take_id, R.takes[take_id] * 4, safety = 1)
@@ -464,7 +464,7 @@
 	return result
 
 /// The routes with a product that a plain beaker can run: no solid catalyst, no clash, no electrode current.
-/datum/unit_test/proc/chem_plain_product_routes(prefix = null)
+/datum/unit_test/proc/chem_plain_product_routes(prefix = null) as /list
 	var/list/found = list()
 	for(var/route_id in GLOB.chem_routes)
 		var/datum/chem_route/R = GLOB.chem_routes[route_id]
@@ -606,7 +606,7 @@
 	TEST_ASSERT_EQUAL(installed, length(GLOB.chem_route_rules), "every route rule is in the transformation table")
 
 /// Fails the test for a bucket whose neighbours are out of rule order; returns 1 (a bucket checked).
-/datum/unit_test/proc/xform_bucket_out_of_order(list/bucket, where)
+/datum/unit_test/proc/xform_bucket_out_of_order(list/bucket, where as text) as num
 	for(var/i in 2 to length(bucket))
 		if(cmp_xform_asc(bucket[i - 1], bucket[i]) > 0)
 			TEST_FAIL("index bucket [where] is out of rule order at [i] of [length(bucket)]")

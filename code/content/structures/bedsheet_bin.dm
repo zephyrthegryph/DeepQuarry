@@ -19,7 +19,7 @@ TYPE_TABLE_DECLARE(/obj/item/bedsheet, bedsheet_dream_messages, list("white"))
 
 
 /// Old attack_self: lay the sheet out or pick its layer back up. A kind with its own use (a pillow) re-declares the op.
-/obj/item/bedsheet/proc/bedsheet_self(datum/act/op/A)
+/obj/item/bedsheet/proc/bedsheet_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.drop_item()
 	if(layer == initial(layer))
@@ -40,14 +40,14 @@ CAPABILITIES(/obj/item/bedsheet)
 
 MSG_DEF(bedsheet/cutting, span_notice("You begin cutting up %T% with %I%."), span_infoplain(span_bold("%U%") + " begins cutting up %T% with %I%."))
 
-/obj/item/bedsheet/proc/held_is_sharp(datum/act/op/A)
+/obj/item/bedsheet/proc/held_is_sharp(datum/act/op/A) /*returns: path*/
 	return (is_sharp(A.held)) ? null : MSG(req_failed)
 
-/obj/item/bedsheet/proc/cut_up(datum/act/op/A)
+/obj/item/bedsheet/proc/cut_up(datum/act/op/A) as num
 	return cut_into_rags(A.actor)
 
 /// The cutting itself: the sheet is consumed and rags are left in its place (FALSE when it can't be let go).
-/obj/item/bedsheet/proc/cut_into_rags(mob/user)
+/obj/item/bedsheet/proc/cut_into_rags(mob/user) as num
 	var/turf/T = drop_location()
 	var/message = span_notice("You cut [src] into pieces!")
 	if(!consume(src, user))
@@ -217,7 +217,7 @@ TYPE_TABLE(/obj/item/bedsheet/ian, bedsheet_dream_messages, list("a dog", "a cor
 	icon_state = "linenbin-full"
 	anchored = TRUE
 	var/amount = 20 as num
-	var/list/sheets = list() // ALLOW(instance_list): d: the bin's live stock
+	var/list/sheets = list() /* ALLOW(instance_list): d: the bin's live stock */ //: list(/obj/item)
 	var/obj/item/hidden
 
 
@@ -231,7 +231,7 @@ TYPE_TABLE(/obj/item/bedsheet/ian, bedsheet_dream_messages, list("a dog", "a cor
 	else
 		. += "There are [amount] bed sheets in the bin."
 
-/obj/structure/bedsheetbin/proc/appearance_fill()
+/obj/structure/bedsheetbin/proc/appearance_fill() as text
 	if(amount == 0)
 		return "empty"
 	if(amount <= (initial(amount) / 2))
@@ -252,7 +252,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 	ref_many(nameof(sheets))
 
 /// Old attackby: put a bedsheet in, or hide a small item among the sheets.
-/obj/structure/bedsheetbin/proc/interaction_item(datum/act/op/A)
+/obj/structure/bedsheetbin/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/bedsheet))
@@ -269,7 +269,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 	return TRUE
 
 /// Old attack_hand: take a bedsheet out (and anything hidden among them).
-/obj/structure/bedsheetbin/proc/interaction_hand(datum/act/op/A)
+/obj/structure/bedsheetbin/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(amount >= 1)
 		set_amount(amount - 1)
@@ -296,7 +296,7 @@ CAPABILITIES(/obj/structure/bedsheetbin)
 	return TRUE
 
 /// Old attack_tk: pull a sheet (and anything hidden among them) out at range.
-/obj/structure/bedsheetbin/proc/interaction_tk(datum/act/op/A)
+/obj/structure/bedsheetbin/proc/interaction_tk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(amount >= 1)
 		set_amount(amount - 1)

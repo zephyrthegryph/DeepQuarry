@@ -398,5 +398,5 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/grubshock/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/grubshock/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_ELECTRIC, removed * power * 0.2, source = src)

@@ -239,7 +239,7 @@ export type ContentData = {
   stat: number;
   ref: number;
   outside: BooleanLike;
-  icon: string;
+  icon?: string | null;
   our_type: string;
 };
 

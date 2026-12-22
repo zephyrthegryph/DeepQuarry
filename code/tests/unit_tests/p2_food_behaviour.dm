@@ -9,11 +9,11 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The person sets the amount of a condiment from the context menu, giving `value` when asked.
-/proc/fd_set_amount_menu(mob/actor, obj/item/reagent_containers/C, value)
+/proc/fd_set_amount_menu(mob/actor, obj/item/reagent_containers/C, value as num) as null
 	rc_set_amount_menu(actor, C, value)
 
 /// The person sets the amount of a condiment by alt-clicking it, giving `value` when asked.
-/proc/fd_set_amount_alt(mob/actor, obj/item/reagent_containers/C, value)
+/proc/fd_set_amount_alt(mob/actor, obj/item/reagent_containers/C, value as num) as null
 	actor.drop_item()
 	actor.set_use_stance(I_HELP)
 	STATE_SET(actor, cooldowns, next_click, 0)
@@ -22,7 +22,7 @@
 	test_time(10 SECONDS)
 
 /// The icon states of the overlays an item draws now, as plain text.
-/proc/fd_overlays(obj/item/C)
+/proc/fd_overlays(obj/item/C) as /list
 	. = list()
 	var/datum/look/L = new
 	C.draw(L)
@@ -34,21 +34,21 @@
 			. += I.icon_state
 
 /// The person empties a cooking container from the context menu.
-/proc/fd_empty_menu(mob/actor, obj/item/reagent_containers/cooking_container/C)
+/proc/fd_empty_menu(mob/actor, obj/item/reagent_containers/cooking_container/C) as null
 	test_menu(actor, C, "empty")
 	test_time(10 SECONDS)
 
 /// The solid things in a cooking container.
-/proc/fd_solids(obj/item/reagent_containers/cooking_container/C)
+/proc/fd_solids(obj/item/reagent_containers/cooking_container/C) as /list
 	. = list()
 	for(var/obj/O in C.contents)
 		. += O
 
 /// The icon states of a cooking container's overlays.
-/proc/fd_cooking_overlays(obj/item/reagent_containers/cooking_container/C)
+/proc/fd_cooking_overlays(obj/item/reagent_containers/cooking_container/C) as /list
 	return fd_overlays(C)
 
-/datum/unit_test/p2_reagents/proc/fd_condiment(type = /obj/item/reagent_containers/food/condiment/ketchup, turf/T)
+/datum/unit_test/p2_reagents/proc/fd_condiment(type /*: path */ = /obj/item/reagent_containers/food/condiment/ketchup, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -293,11 +293,11 @@
 // Cooking containers
 // ---------------------------------------------------------------------------------------------------------------------
 
-/datum/unit_test/p2_reagents/proc/fd_cooking(type = /obj/item/reagent_containers/cooking_container/oven, turf/T)
+/datum/unit_test/p2_reagents/proc/fd_cooking(type /*: path */ = /obj/item/reagent_containers/cooking_container/oven, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 /// A thing of `type` to put in.
-/datum/unit_test/p2_reagents/proc/fd_thing(type, turf/T)
+/datum/unit_test/p2_reagents/proc/fd_thing(type /*: path */, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 /datum/unit_test/p2_reagents/cooking_containers_start_as_declared
@@ -492,7 +492,7 @@
 	return 1000
 
 /// The person renames a food from the menu, giving `value` when asked.
-/proc/fd_rename(mob/actor, obj/item/reagent_containers/food/F, value)
+/proc/fd_rename(mob/actor, obj/item/reagent_containers/food/F, value as text) as null
 	test_menu(actor, F, "rename")
 	test_answer(actor, value)
 	test_time(10 SECONDS)

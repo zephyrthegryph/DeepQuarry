@@ -29,24 +29,24 @@ CAPABILITIES(/atom/movable/screen/movable)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm): the object moves to where
 /// it was dropped on the dragging player's screen.
-/atom/movable/screen/movable/proc/drop_input(datum/act/input/A)
+/atom/movable/screen/movable/proc/drop_input(datum/act/input/A) as num
 	move_to_drop(A.params, A.actor)
 	return TRUE
 
 /// Moves to the screen position a drop's params name, in `user`'s view. FALSE when locked or the params carry no position.
-/atom/movable/screen/movable/proc/move_to_drop(params, mob/user)
+/atom/movable/screen/movable/proc/move_to_drop(params, mob/user) as num
 	if(locked) // no! i am locked! begone!
 		return FALSE
 	var/position = mouse_params_to_position(params, user?.client?.view)
 	if(!position)
 		return FALSE
 	screen_loc = position
-	moved = screen_loc
+	moved = TRUE
 	return TRUE
 
 /// Takes mouse parmas as input, returns a string representing the appropriate mouse position
-/atom/movable/screen/movable/proc/mouse_params_to_position(params, view = null)
-	var/list/modifiers = params2list(params)
+/atom/movable/screen/movable/proc/mouse_params_to_position(params as text, view = null as text) as text
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 
 	//No screen-loc information? abort.
 	if(!LAZYACCESS(modifiers, SCREEN_LOC))
@@ -63,7 +63,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 	return offset_to_screen_loc(offset[1], offset[2], view)
 
 // Must stay for now, for subtypes
-/atom/movable/screen/movable/proc/encode_screen_X(X)
+/atom/movable/screen/movable/proc/encode_screen_X(X as num) as text
 	var/view_dist = world.view
 	if(X > view_dist+1)
 		. = "EAST-[view_dist *2 + 1-X]"
@@ -72,7 +72,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 	else
 		. = "CENTER"
 
-/atom/movable/screen/movable/proc/decode_screen_X(X)
+/atom/movable/screen/movable/proc/decode_screen_X(X as text) as num
 	var/view_dist = world.view
 	//Find EAST/WEST implementations
 	if(findtext(X,"EAST-"))
@@ -90,7 +90,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 	else
 		. = text2num(X)
 
-/atom/movable/screen/movable/proc/encode_screen_Y(Y)
+/atom/movable/screen/movable/proc/encode_screen_Y(Y as num) as text
 	var/view_dist = world.view
 	if(Y > view_dist+1)
 		. = "NORTH-[view_dist*2 + 1-Y]"
@@ -99,7 +99,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 	else
 		. = "CENTER"
 
-/atom/movable/screen/movable/proc/decode_screen_Y(Y)
+/atom/movable/screen/movable/proc/decode_screen_Y(Y as text) as num
 	var/view_dist = world.view
 	if(findtext(Y,"NORTH-"))
 		var/num = text2num(copytext(Y,7)) //Trim NORTH-
@@ -117,7 +117,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 		. = text2num(Y)
 
 //Debug procs
-/client/proc/movable_ui_position_answered(datum/act/request/A)
+/client/proc/movable_ui_position_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/screen_l = A.answer.value
@@ -135,7 +135,7 @@ CAPABILITIES(/atom/movable/screen/movable)
 	screen += M
 
 
-/client/proc/snap_ui_position_answered(datum/act/request/A)
+/client/proc/snap_ui_position_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/screen_l = A.answer.value

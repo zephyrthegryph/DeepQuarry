@@ -38,8 +38,8 @@
 	var/secure = FALSE as num
 	/// The chamber's gas watch reported a change since the last step.
 	var/chamber_heard = FALSE as num
-	var/tag_pump_out_internal
-	var/tag_pump_out_external
+	var/tag_pump_out_internal //: text|null
+	var/tag_pump_out_external //: text|null
 
 	// The devices, by relation (CAPABILITIES below).
 	var/list/obj/machinery/door/airlock/exterior_doors
@@ -58,7 +58,7 @@
 
 // Its relations and setup are in its one CAPABILITIES block (airlock_controllers.dm).
 /// The tags the map left out take their defaults from the console's id_tag, before the keyed relations link.
-/obj/machinery/embedded_controller/radio/airlock/proc/default_device_tags()
+/obj/machinery/embedded_controller/radio/airlock/proc/default_device_tags() as null
 	set_secure(tag_secure)
 	if(!id_tag)
 		return
@@ -78,17 +78,17 @@
 
 /// The chamber region: the turfs sharing air with the chamber sensor's turf (the pump's, else the console's), nearest first. It never
 /// crosses the airlock's own doors, so an open door does not take the room beyond into the chamber.
-/obj/machinery/embedded_controller/radio/airlock/proc/chamber_region()
+/obj/machinery/embedded_controller/radio/airlock/proc/chamber_region() as /list /*returns: list(/turf)*/
 	var/turf/start = get_turf(chamber_sensor)
 	if(!start)
 		var/atom/pump = LAZYACCESS(chamber_pumps, 1) || LAZYACCESS(chamber_dp_pumps, 1)
 		start = get_turf(pump || src)
 	if(!start)
 		return list()
-	var/list/door_turfs = list()
+	var/list/door_turfs /*: list(/turf = num) */ = list()
 	for(var/obj/machinery/door/airlock/D as anything in (exterior_doors || list()) + (interior_doors || list()))
 		door_turfs[get_turf(D)] = TRUE
-	var/list/region = list(start)
+	var/list/region /*: list(/turf) */ = list(start)
 	var/i = 1
 	while(i <= length(region) && length(region) < AIRLOCK_REGION_MAX)
 		var/turf/T = region[i++]
@@ -103,8 +103,8 @@
 /// The median, not one tile and not the mean: the vent drains or fills its own tile first, and the atmos sim can leave a tile or two of a
 /// pumped-down chamber holding a static pocket (21 kPa beside vacuum on Southern Cross's AEG stern airlocks), which held a mean out of the band
 /// forever while the chamber was empty.
-/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pressure()
-	var/list/airs = list()
+/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pressure() as num
+	var/list/airs /*: list(/datum/gas_mixture) */ = list()
 	for(var/turf/T as anything in chamber_region())
 		var/datum/gas_mixture/air = T.return_air()
 		if(air)
@@ -118,18 +118,18 @@
 	return (count % 2) ? readings[middle] : (readings[middle] + readings[middle + 1]) / 2
 
 /// Outside: what the exterior sensor reads (vacuum without one, as before).
-/obj/machinery/embedded_controller/radio/airlock/proc/external_pressure()
+/obj/machinery/embedded_controller/radio/airlock/proc/external_pressure() as num
 	var/datum/gas_mixture/air = exterior_sensor?.return_air()
 	return air ? air.return_pressure() : 0
 
 /// Inside: what the interior sensor reads (one atmosphere without one).
-/obj/machinery/embedded_controller/radio/airlock/proc/internal_pressure()
+/obj/machinery/embedded_controller/radio/airlock/proc/internal_pressure() as num
 	var/datum/gas_mixture/air = interior_sensor?.return_air()
 	return air ? air.return_pressure() : ONE_ATMOSPHERE
 
 /// A door set's state for the window and the door logic: list(state = "open"|"closed", lock = "locked"|"unlocked"). Open when any door is,
 /// locked only when every door is bolted; no door at all reads closed and locked.
-/proc/airlock_doors_status(list/doors)
+/proc/airlock_doors_status(list/doors /*: list(/obj/machinery/door/airlock) */) as /list /*returns: list(text = text)*/
 	var/open = FALSE
 	var/locked = TRUE
 	for(var/obj/machinery/door/airlock/D as anything in doors)
@@ -139,14 +139,14 @@
 			locked = FALSE
 	return list("state" = open ? "open" : "closed", "lock" = locked ? "locked" : "unlocked")
 
-/obj/machinery/embedded_controller/radio/airlock/proc/exterior_status()
+/obj/machinery/embedded_controller/radio/airlock/proc/exterior_status() as /list /*returns: list(text = text)*/
 	return airlock_doors_status(exterior_doors)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/interior_status()
+/obj/machinery/embedded_controller/radio/airlock/proc/interior_status() as /list /*returns: list(text = text)*/
 	return airlock_doors_status(interior_doors)
 
 /// Every pump the cycle drives.
-/obj/machinery/embedded_controller/radio/airlock/proc/all_pumps()
+/obj/machinery/embedded_controller/radio/airlock/proc/all_pumps() as /list /*returns: list(/obj/machinery/atmospherics)*/
 	. = list()
 	. += chamber_pumps || list()
 	. += chamber_dp_pumps || list()
@@ -154,7 +154,7 @@
 	. += pumps_out_external || list()
 
 /// A pump the cycle drives is moving gas.
-/obj/machinery/embedded_controller/radio/airlock/proc/pumps_running()
+/obj/machinery/embedded_controller/radio/airlock/proc/pumps_running() as num
 	for(var/obj/machinery/atmospherics/P as anything in all_pumps())
 		if(P.use_power)
 			return TRUE
@@ -163,24 +163,24 @@
 // ---- commanding the devices ----
 
 /// The chamber pumps on (`direction` 1 fills, 0 drains, toward `pressure`) or off. An unpowered vent takes nothing, as from its radio.
-/obj/machinery/embedded_controller/radio/airlock/proc/drive_pumps(list/pumps, power, direction = null, pressure = null)
+/obj/machinery/embedded_controller/radio/airlock/proc/drive_pumps(list/pumps /*: list(/obj/machinery/atmospherics/unary/vent_pump) */, power as num, direction = null as num, pressure = null as num) as null
 	for(var/obj/machinery/atmospherics/unary/vent_pump/V in pumps)
 		V.airlock_pump(power, direction, pressure)
 	for(var/obj/machinery/atmospherics/binary/dp_vent_pump/V in pumps)
 		V.airlock_pump(power, direction, pressure)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pump_list()
+/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pump_list() as /list /*returns: list(/obj/machinery/atmospherics)*/
 	. = list()
 	. += chamber_pumps || list()
 	. += chamber_dp_pumps || list()
 
-/obj/machinery/embedded_controller/radio/airlock/proc/stop_pumps()
+/obj/machinery/embedded_controller/radio/airlock/proc/stop_pumps() as null
 	drive_pumps(all_pumps(), 0)
 
 /// One command to a door set, from what the doors are now: "toggle", "open" or "close", bolted when `secure_doors`. Nothing is sent when
 /// the doors are already there.
-/obj/machinery/embedded_controller/radio/airlock/proc/toggle_doors(list/doors, secure_doors, command)
-	var/list/status = airlock_doors_status(doors)
+/obj/machinery/embedded_controller/radio/airlock/proc/toggle_doors(list/doors /*: list(/obj/machinery/door/airlock) */, secure_doors as num, command as text) as null
+	var/list/status /*: list(text = text) */ = airlock_doors_status(doors)
 	var/door_command = null
 	if(command == "toggle")
 		command = status["state"] == "open" ? "close" : "open"
@@ -214,20 +214,20 @@
 	if(door_command)
 		command_doors(doors, door_command)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/command_doors(list/doors, command)
+/obj/machinery/embedded_controller/radio/airlock/proc/command_doors(list/doors /*: list(/obj/machinery/door/airlock) */, command as text) as null
 	for(var/obj/machinery/door/airlock/D as anything in doors)
 		D.airlock_command(command)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/close_doors()
+/obj/machinery/embedded_controller/radio/airlock/proc/close_doors() as null
 	toggle_doors(interior_doors, TRUE, "close")
 	toggle_doors(exterior_doors, TRUE, "close")
 
-/obj/machinery/embedded_controller/radio/airlock/proc/open_doors()
+/obj/machinery/embedded_controller/radio/airlock/proc/open_doors() as null
 	toggle_doors(interior_doors, secure, "open")
 	toggle_doors(exterior_doors, secure, "open")
 
 /// At the end of a cycle (or from the access controller's buttons): the door toward the target opens, the other shuts.
-/obj/machinery/embedded_controller/radio/airlock/proc/cycle_doors(target)
+/obj/machinery/embedded_controller/radio/airlock/proc/cycle_doors(target as num) as null
 	if(dock_locked())
 		return
 	switch(target)
@@ -242,30 +242,30 @@
 			command_doors(exterior_doors, command)
 			command_doors(interior_doors, command)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/set_mech_regulation(on)
+/obj/machinery/embedded_controller/radio/airlock/proc/set_mech_regulation(on as num) as null
 	for(var/obj/machinery/mech_sensor/S as anything in (airlock_mech_sensors || list()) + (shuttle_mech_sensors || list()))
 		S.set_on(on)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/check_exterior_door_secured()
-	var/list/status = exterior_status()
+/obj/machinery/embedded_controller/radio/airlock/proc/check_exterior_door_secured() as num
+	var/list/status /*: list(text = text) */ = exterior_status()
 	return status["state"] == "closed" && status["lock"] == "locked"
 
-/obj/machinery/embedded_controller/radio/airlock/proc/check_interior_door_secured()
-	var/list/status = interior_status()
+/obj/machinery/embedded_controller/radio/airlock/proc/check_interior_door_secured() as num
+	var/list/status /*: list(text = text) */ = interior_status()
 	return status["state"] == "closed" && status["lock"] == "locked"
 
-/obj/machinery/embedded_controller/radio/airlock/proc/check_doors_secured()
+/obj/machinery/embedded_controller/radio/airlock/proc/check_doors_secured() as num
 	return check_exterior_door_secured() && check_interior_door_secured()
 
 // ---- the chamber watch ----
 
 /// Watches the chamber region's mixtures while it pumps; drops the watches otherwise.
-/obj/machinery/embedded_controller/radio/airlock/proc/watch_chamber(on)
+/obj/machinery/embedded_controller/radio/airlock/proc/watch_chamber(on as num) as null
 	if(!on)
 		if(chamber_watches)
 			gas_watch_many_clear(src, nameof(chamber_watches))
 		return
-	var/list/mixtures = list()
+	var/list/mixtures /*: list(/datum/gas_mixture) */ = list()
 	for(var/turf/T as anything in chamber_region())
 		var/datum/gas_mixture/air = T.return_air()
 		if(air)
@@ -273,13 +273,13 @@
 	gas_watch_many(src, nameof(chamber_watches), mixtures, GAS_DEPENDENCY_PRESSURE, PROC_REF(chamber_pressure_heard))
 
 /// The chamber's air changed: the step judges the cycle again.
-/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pressure_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/embedded_controller/radio/airlock/proc/chamber_pressure_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	chamber_heard = TRUE
 	work_start(src)
 
 // ---- commands ----
 
-/obj/machinery/embedded_controller/radio/airlock/user_command(command)
+/obj/machinery/embedded_controller/radio/airlock/user_command(command as text)
 	if(dock_locked())
 		return FALSE
 	. = TRUE
@@ -321,7 +321,7 @@
 
 /// The radio's external protocol: a button or a sensor names this console's id_tag with "cycle", "cycle_interior" or "cycle_exterior".
 /// Everything else on the frequency is ignored and wakes nothing.
-/obj/machinery/embedded_controller/radio/airlock/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/machinery/embedded_controller/radio/airlock/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	if(!signal || signal.encryption || !id_tag || signal.data["tag"] != id_tag)
 		return
 	var/access_only = istype(src, /obj/machinery/embedded_controller/radio/airlock/access_controller)
@@ -336,49 +336,49 @@
 			else
 				user_command("cycle_int")
 
-/obj/machinery/embedded_controller/radio/airlock/proc/set_cycle(new_state, new_target)
+/obj/machinery/embedded_controller/radio/airlock/proc/set_cycle(new_state as num, new_target as num) as null
 	if(cycle_state == new_state && target_state == new_target)
 		return
 	log_game("Airlock [id_tag] cycle [cycle_state] -> [target_state] now [new_state] -> [new_target]")
 	set_cycle_state(new_state)
 	set_target_state(new_target)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/set_purge(value)
+/obj/machinery/embedded_controller/radio/airlock/proc/set_purge(value as num) as null
 	if(purge == value)
 		return
 	purge = value
 	tracked_changed(src, nameof(purge))
 SETTER(/obj/machinery/embedded_controller/radio/airlock, purge)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/set_secure(value)
+/obj/machinery/embedded_controller/radio/airlock/proc/set_secure(value as num) as null
 	if(secure == value)
 		return
 	secure = value
 	tracked_changed(src, nameof(secure))
 SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/begin_cycle_in()
+/obj/machinery/embedded_controller/radio/airlock/proc/begin_cycle_in() as null
 	set_cycle(AIRLOCK_STATE_IDLE, AIRLOCK_TARGET_INOPEN)
 	set_purge(cycle_to_external_air)
 	work_start(src)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/begin_cycle_out()
+/obj/machinery/embedded_controller/radio/airlock/proc/begin_cycle_out() as null
 	set_cycle(AIRLOCK_STATE_IDLE, AIRLOCK_TARGET_OUTOPEN)
 	set_purge(cycle_to_external_air)
 	work_start(src)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/begin_dock_cycle()
+/obj/machinery/embedded_controller/radio/airlock/proc/begin_dock_cycle() as null
 	set_cycle(AIRLOCK_STATE_IDLE, AIRLOCK_TARGET_INOPEN)
 	work_start(src)
 
-/obj/machinery/embedded_controller/radio/airlock/proc/stop_cycling()
+/obj/machinery/embedded_controller/radio/airlock/proc/stop_cycling() as null
 	set_cycle(AIRLOCK_STATE_IDLE, AIRLOCK_TARGET_NONE)
 	work_start(src) // the idle step shuts the pumps and drops the watch
 
-/obj/machinery/embedded_controller/radio/airlock/proc/done_cycling()
+/obj/machinery/embedded_controller/radio/airlock/proc/done_cycling() as num
 	return cycle_state == AIRLOCK_STATE_IDLE && target_state == AIRLOCK_TARGET_NONE
 
-/obj/machinery/embedded_controller/radio/airlock/proc/cycling()
+/obj/machinery/embedded_controller/radio/airlock/proc/cycling() as num
 	return cycle_state != target_state
 
 // ---- the step ----
@@ -446,7 +446,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 				resume_pumping(FALSE, chamber) // pumped down, switched off, then gas came back before the doors cycled
 
 /// Doors shut and bolted: pick the direction from the chamber and the target, start the pumps and watch the chamber.
-/obj/machinery/embedded_controller/radio/airlock/proc/prepare_pumping()
+/obj/machinery/embedded_controller/radio/airlock/proc/prepare_pumping() as null
 	var/chamber = chamber_pressure()
 	var/pressure = target_pressure
 	if(purge)
@@ -482,7 +482,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 	chamber_heard = pumping
 
 /// The chamber reached its target: the doors toward the target open and the airlock rests.
-/obj/machinery/embedded_controller/radio/airlock/proc/finish_cycle(message)
+/obj/machinery/embedded_controller/radio/airlock/proc/finish_cycle(message as text) as null
 	var/target = target_state
 	watch_chamber(FALSE)
 	set_cycle(AIRLOCK_STATE_IDLE, AIRLOCK_TARGET_NONE)
@@ -492,7 +492,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 /// A cycle whose chamber left the target band after its pump stopped waited for a pressure it would never reach again (41348618ec): it
 /// pumps again, with the prepare step's own commands, aimed past the band the cycle ends in (aimed at the target itself, the vent idled at its
 /// bound with the reading just outside the band).
-/obj/machinery/embedded_controller/radio/airlock/proc/resume_pumping(pressurize, chamber)
+/obj/machinery/embedded_controller/radio/airlock/proc/resume_pumping(pressurize as num, chamber) as null
 	var/pressure = purge ? 0 : target_pressure * (pressurize ? 1.1 : 0.9)
 	log_game("Airlock [id_tag] resumes [pressurize ? "pressurizing" : "depressurizing"]: chamber [chamber] kPa, target [target_pressure] kPa, pump off")
 	if(pressurize)
@@ -512,7 +512,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. An unpowered vent ignores it,
 /// as its radio did; the area's air alarms hear its new status.
-/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power, direction as num, pressure)
+/obj/machinery/atmospherics/unary/vent_pump/proc/airlock_pump(power as num, direction as num, pressure as num) as null
 	if(!operable())
 		return
 	set_use_power(power)
@@ -524,7 +524,7 @@ SETTER(/obj/machinery/embedded_controller/radio/airlock, secure)
 
 /// The airlock console's command (it holds this vent by relation): on with a direction and a bound, or off. Direction 0 (siphon) and a
 /// bound of 0 (vacuum) are commands like any other: a depressurizing cycle needs both.
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power, direction as num, pressure)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/airlock_pump(power as num, direction as num, pressure as num) as null
 	set_use_power(power)
 	if(!isnull(direction))
 		set_pump_direction(direction)

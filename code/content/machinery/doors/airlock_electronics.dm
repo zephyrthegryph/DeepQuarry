@@ -7,12 +7,12 @@ MATERIAL_MIX(/obj/item/airlock_electronics, list(MAT_STEEL = 50,MAT_GLASS = 50))
 
 
 	req_one_access = list(ACCESS_ENGINE, ACCESS_TALON_ENGINEER) // Access to unlock the device, ignored if emagged // Add talon
-	var/static/list/apply_any_access = list(ACCESS_ENGINE) // Can apply any access, not just their own
+	var/static/list/apply_any_access = list(ACCESS_ENGINE) /* Can apply any access, not just their own */ //: list(num)
 
 	var/secure = 0 as num //if set, then wires will be randomized and bolts will drop if the door is broken
-	var/list/conf_access = null
+	var/list/conf_access = null //: list(num)
 	var/one_access = 0 as num|null //if set to 1, door would receive req_one_access instead of req_access
-	var/last_configurator = null
+	var/last_configurator = null as text|null
 	var/locked = 1 as num
 	var/emagged = 0 as num
 
@@ -36,18 +36,18 @@ CAPABILITIES(/obj/item/airlock_electronics)
 	extend(TAG_UI, needs(req(PROC_REF(ui_user_ok)), any_of(req_actor_kind(/mob/living/carbon/human, because = MSG(airlock_electronics/cant_use)), req_actor_kind(/mob/living/silicon, because = MSG(airlock_electronics/cant_use)))))
 	extend("ui_open", when(any_of(req_actor_kind(/mob/living/carbon/human), req_actor_kind(/mob/living/silicon/robot))))
 
-/obj/item/airlock_electronics/proc/ui_user_ok(datum/act/op/A)
+/obj/item/airlock_electronics/proc/ui_user_ok(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (!user.stat && !user.restrained()) ? null : MSG(airlock_electronics/cant_use)
 
-/obj/item/airlock_electronics/proc/logged_in(datum/act/A)
+/obj/item/airlock_electronics/proc/logged_in(datum/act/A) /*returns: path*/
 	return (!locked) ? null : MSG(airlock_electronics/logged_out)
 
-/obj/item/airlock_electronics/proc/not_hardened(datum/act/A)
+/obj/item/airlock_electronics/proc/not_hardened(datum/act/A) /*returns: path*/
 	return (!secure) ? null : MSG(airlock_electronics/hardened)
 
 /// A cryptographic sequencer removes the access restrictions (a hardened device cannot be bypassed).
-/obj/item/airlock_electronics/proc/emag_effect(datum/act/op/A)
+/obj/item/airlock_electronics/proc/emag_effect(datum/act/op/A) as num
 	emagged = 1
 	return OP_OK
 
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/airlock_electronics)
 	data["accesses"] = access_list
 	return data
 
-/obj/item/airlock_electronics/proc/ui_login(datum/act/op/A)
+/obj/item/airlock_electronics/proc/ui_login(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(emagged || (A.authority & AUTH_REMOTE_ACCESS))
 		set_locked(0)
@@ -91,28 +91,28 @@ CAPABILITIES(/obj/item/airlock_electronics)
 				set_last_configurator(id.registered_name)
 	return OP_OK
 
-/obj/item/airlock_electronics/proc/ui_logout(datum/act/op/A)
+/obj/item/airlock_electronics/proc/ui_logout(datum/act/op/A) as num
 	set_locked(1)
 	return OP_OK
 
-/obj/item/airlock_electronics/proc/ui_one_access(datum/act/op/A)
+/obj/item/airlock_electronics/proc/ui_one_access(datum/act/op/A) as num
 	set_one_access(!one_access)
 	return OP_OK
 
-/obj/item/airlock_electronics/proc/ui_access_all(datum/act/op/A)
+/obj/item/airlock_electronics/proc/ui_access_all(datum/act/op/A) as num
 	// Clears all access requirements; only allow users who may program any access.
 	var/list/available = get_available_accesses(A.actor)
 	if(length(available) && length(available) >= length(SSaccess.get_all_station_access()))
 		set_conf_access(null)
 	return OP_OK
 
-/obj/item/airlock_electronics/proc/ui_access(datum/act/op/A, access)
+/obj/item/airlock_electronics/proc/ui_access(datum/act/op/A, access as num) as num
 	// Re-validate the client-supplied access against what this user may actually program.
 	if(access in get_available_accesses(A.actor))
 		toggle_access(access)
 	return OP_OK
 
-/obj/item/airlock_electronics/proc/toggle_access(req)
+/obj/item/airlock_electronics/proc/toggle_access(req) as null
 	// Copy: conf_access may be a door's interned access list (intern_access_lists()).
 	var/list/access = conf_access ? conf_access.Copy() : list()
 
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/airlock_electronics)
 			access = null
 	set_conf_access(access)
 
-/obj/item/airlock_electronics/proc/get_available_accesses(mob/user)
+/obj/item/airlock_electronics/proc/get_available_accesses(mob/user) as /list /*returns: list(num)*/
 	var/obj/item/card/id/id = user?.airlock_programming_card()
 
 	// Nothing

@@ -23,7 +23,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(modify_event_collector, R_ADMIN, "Configure Collecto
 	to_chat(user, msg)
 
 
-	var/list/options = list(
+	var/list/options /*: list(text) */ = list(
 		"Cancel",
 		"Start New Recipe",
 		"Clear Current Recipe",
@@ -70,10 +70,10 @@ ADMIN_VERB_AND_CONTEXT_MENU(induce_malfunction, R_ADMIN, "Toggle Malfunction Sta
 	rights = R_ADMIN
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/admin_collector_configuration/normalize(given)
+/datum/prompt/choice/admin_collector_configuration/normalize(given as text)
 	return given
 
-/datum/prompt/choice/admin_collector_configuration/refusal(given)
+/datum/prompt/choice/admin_collector_configuration/refusal(given as text)
 	return null
 
 /datum/prompt/choice/admin_collector_configuration/recheck_extra()
@@ -81,7 +81,7 @@ ADMIN_VERB_AND_CONTEXT_MENU(induce_malfunction, R_ADMIN, "Toggle Malfunction Sta
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/admin_verb/modify_event_collector/proc/collector_configuration_answered(datum/act/request/A)
+/datum/admin_verb/modify_event_collector/proc/collector_configuration_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

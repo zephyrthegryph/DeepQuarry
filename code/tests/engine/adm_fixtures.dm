@@ -19,12 +19,12 @@ MSG_DEF_SELF(adm/dress_yourself, "Only its wearer may put it on.")
 CAPABILITIES(/obj/item/clothing/head/soft/adm_fixture)
 	extend(/datum/act/equip, needs(req(PROC_REF(dressed_by_wearer))))
 
-/obj/item/clothing/head/soft/adm_fixture/proc/dressed_by_wearer(datum/act/op/A)
+/obj/item/clothing/head/soft/adm_fixture/proc/dressed_by_wearer(datum/act/op/A) /*returns: path*/
 	return A.actor == A.target ? null : MSG(adm/dress_yourself)
 
 MSG_DEF_SELF(adm/papers_only, "Only paper goes in.")
 
 /// A requirement over a candidate that may be a type path (requirement_reason(), admission.md D2g).
-/obj/adm_fixture/proc/takes_paper_type(datum/act/op/A)
+/obj/adm_fixture/proc/takes_paper_type(datum/act/op/A) /*returns: path*/
 	var/candidate_type = ispath(A.target) ? A.target : A.target?.type
 	return ispath(candidate_type, /obj/item/paper) ? null : MSG(adm/papers_only)

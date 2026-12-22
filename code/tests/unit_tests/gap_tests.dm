@@ -8,11 +8,11 @@
 	run_gap()
 	test_driver_end()
 
-/datum/unit_test/gap/proc/run_gap()
+/datum/unit_test/gap/proc/run_gap() as null
 	return
 
 /// A conscious person with hands.
-/datum/unit_test/gap/proc/person(turf/T)
+/datum/unit_test/gap/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H

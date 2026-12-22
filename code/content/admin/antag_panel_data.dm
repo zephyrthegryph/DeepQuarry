@@ -6,11 +6,11 @@
 // lists; the React side renders proper components and dispatches
 // per-row actions via tgui_act.
 
-/datum/antagonist/proc/get_check_antag_data(datum/admins/requester)
+/datum/antagonist/proc/get_check_antag_data(datum/admins/requester) as /list /*returns: list(text = list(list(text = null|num|text))|list(list(text = null|text))|text)*/
 	if(!current_antagonists || !length(current_antagonists))
 		return null
 
-	var/list/members = list()
+	var/list/members /*: list(list(text = null|num|text)) */ = list()
 	for(var/datum/mind/player in current_antagonists)
 		var/mob/M = player.current
 		if(!M)
@@ -32,7 +32,7 @@
 			"mob_missing" = FALSE,
 		))
 
-	var/list/disks
+	var/list/disks /*: list(list(text = null|text)) */
 	if(flags & ANTAG_HAS_NUKE)
 		disks = list()
 		for(var/obj/item/disk/nuclear/N in REGISTRY_MEMBERS(REGISTRY_NUKE_DISKS))
@@ -55,7 +55,7 @@
 // Memory panel. extra_html is whatever get_extra_panel_options
 // returns (it's rare and the per-antag-type options aren't worth
 // structuring further at this layer).
-/datum/antagonist/proc/get_panel_data(datum/mind/player)
+/datum/antagonist/proc/get_panel_data(datum/mind/player) as /list /*returns: list(text = num|text)*/
 	return list(
 		"id" = id,
 		"role_text" = role_text,
@@ -65,7 +65,7 @@
 	)
 
 
-/datum/antagonist/proc/describe_disk_location(obj/item/disk/nuclear/N)
+/datum/antagonist/proc/describe_disk_location(obj/item/disk/nuclear/N) as text
 	var/atom/disk_loc = N.loc
 	var/result = ""
 	while(!istype(disk_loc, /turf))

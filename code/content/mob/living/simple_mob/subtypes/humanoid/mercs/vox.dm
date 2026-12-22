@@ -87,7 +87,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/merc/voxpirate/boarder)
 	op("voxboarder_item", item(/obj/item), then(PROC_REF(voxboarder_interaction_item)))
 
 /// Old attackby: sword block.
-/mob/living/simple_mob/humanoid/merc/voxpirate/boarder/proc/voxboarder_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/merc/voxpirate/boarder/proc/voxboarder_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK

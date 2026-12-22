@@ -1,5 +1,5 @@
-GLOBAL_VAR(antag_add_failed) // Used in antag type voting.
-GLOBAL_LIST_EMPTY(additional_antag_types)
+GLOBAL_VAR(antag_add_failed) /* Used in antag type voting. */ //: num|null
+GLOBAL_LIST_EMPTY(additional_antag_types) //: list(path)
 
 /datum/game_mode
 	var/name = "invalid" as text
@@ -10,19 +10,19 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 
 	var/required_players = 0 as num                 // Minimum players for round to start if voted in.
 	var/required_enemies = 0 as num                 // Minimum antagonists for round to start.
-	var/newscaster_announcements = null
+	var/newscaster_announcements = null //: path|null
 	var/end_on_antag_death = 0 as num               // Round will end when all antagonists are dead.
 	var/ert_disabled = 0 as num                     // ERT cannot be called.
 	var/deny_respawn = 0 as num	                 // Disable respawn during this round.
 
-	var/list/disabled_jobs           // Mostly used for Malf.  This check is performed in job_controller so it doesn't spawn a regular AI.
+	var/list/disabled_jobs /* Mostly used for Malf.  This check is performed in job_controller so it doesn't spawn a regular AI. */ //: list(text)
 
 	var/shuttle_delay = 1 as num                    // Shuttle transit time is multiplied by this.
 	var/auto_recall_shuttle = 0 as num              // Will the shuttle automatically be recalled?
 
-	var/list/antag_tags             // Core antag templates to spawn.
-	var/list/antag_templates                 // Extra antagonist types to include.
-	var/list/latejoin_templates
+	var/list/antag_tags /* Core antag templates to spawn. */ //: list(text)
+	var/list/antag_templates /* Extra antagonist types to include. */ //: list(/datum/antagonist)
+	var/list/latejoin_templates //: list(path)
 	var/round_autoantag = 0 as num                  // Will this round attempt to periodically spawn more antagonists?
 	var/antag_scaling_coeff = 5 as num              // Coefficient for scaling max antagonists to player count.
 	var/require_all_templates = 0 as num            // Will only start if all templates are checked and can spawn.
@@ -32,18 +32,18 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	var/waittime_l = 600 as num                     // Lower bound on time before intercept arrives (in tenths of seconds)
 	var/waittime_h = 1800 as num                    // Upper bound on time before intercept arrives (in tenths of seconds)
 
-	var/event_delay_mod_moderate             // Modifies the timing of random events.
-	var/event_delay_mod_major                // As above.
+	var/event_delay_mod_moderate as num|null // Modifies the timing of random events.
+	var/event_delay_mod_major as num|null // As above.
 
 /datum/game_mode/New()
 	..()
 
 
 /// Re-opens the game mode panel after a game mode href action.
-/datum/game_mode/proc/refresh_game_mode_panel(mob/user)
+/datum/game_mode/proc/refresh_game_mode_panel(mob/user) as null
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_game_mode)
 
-/datum/game_mode/proc/topic_toggle(datum/act/op/A, href_toggle)
+/datum/game_mode/proc/topic_toggle(datum/act/op/A, href_toggle as text) as null
 	var/mob/user = A.actor
 	var/option = href_toggle
 	switch(option)
@@ -59,17 +59,17 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	message_admins("Admin [key_name_admin(user)] toggled game mode option '[option]'.")
 	refresh_game_mode_panel(user)
 
-/datum/game_mode/proc/game_mode_option_question(datum/act/op/A)
+/datum/game_mode/proc/game_mode_option_question(datum/act/op/A) as text
 	return game_mode_option_prompt(A.args["set"])
 
-/datum/game_mode/proc/game_mode_option_max(datum/act/op/A)
+/datum/game_mode/proc/game_mode_option_max(datum/act/op/A) as num
 	return A.args["set"] == "shuttle_delay" ? 20 : 100
 
 /// An admin sets a numeric game mode option (`href_set` names it).
-/datum/game_mode/proc/topic_set(datum/act/op/A, href_set)
+/datum/game_mode/proc/topic_set(datum/act/op/A, href_set as text) as null
 	var/mob/user = A.actor
 	var/option = href_set
-	var/choice = A.step_value("value")
+	var/choice = num_or_null(A.step_value("value"))
 	switch(option)
 		if("shuttle_delay")
 			if(!choice || choice < 1 || choice > 20)
@@ -92,7 +92,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	message_admins("Admin [key_name_admin(user)] set game mode option '[option]' to [choice].")
 	refresh_game_mode_panel(user)
 
-/datum/game_mode/proc/topic_debug_antag(datum/act/op/A, href_debug_antag)
+/datum/game_mode/proc/topic_debug_antag(datum/act/op/A, href_debug_antag as text) as null
 	var/mob/user = A.actor
 	var/id = href_debug_antag
 	if(id == "self")
@@ -104,7 +104,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		message_admins("Admin [key_name_admin(user)] is debugging the [antag.role_text] template.")
 	refresh_game_mode_panel(user)
 
-/datum/game_mode/proc/topic_remove_antag_type(datum/act/op/A, href_remove_antag_type)
+/datum/game_mode/proc/topic_remove_antag_type(datum/act/op/A, href_remove_antag_type as text) as null
 	var/mob/user = A.actor
 	var/id = href_remove_antag_type
 	if(antag_tags && (id in antag_tags))
@@ -113,14 +113,15 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	var/datum/antagonist/antag = antag_all_antag_types()[id]
 	if(antag_templates && antag_templates.len && antag && (antag in antag_templates) && (antag.id in GLOB.additional_antag_types))
 		rel_remove(src, nameof(antag_templates), antag)
-		GLOB.additional_antag_types -= antag.id
+		if(GLOB.additional_antag_types)
+			GLOB.additional_antag_types -= antag.id
 		message_admins("Admin [key_name_admin(user)] removed [antag.role_text] template from game mode.")
 	refresh_game_mode_panel(user)
 
-/datum/game_mode/proc/antag_type_choices(datum/act/op/A)
+/datum/game_mode/proc/antag_type_choices(datum/act/op/A) as /list /*returns: list(text = /datum/antagonist)*/
 	return antag_all_antag_types()
 
-/datum/game_mode/proc/topic_add_antag_type(datum/act/op/A)
+/datum/game_mode/proc/topic_add_antag_type(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/antagonist/antag = antag_all_antag_types()[A.step_value("type")]
 	if(antag)
@@ -128,7 +129,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 			rel_add(ticker_mode(), nameof(/datum/game_mode::antag_templates), antag)
 		message_admins("Admin [key_name_admin(user)] added [antag.role_text] template to game mode.")
 
-/datum/game_mode/proc/game_mode_option_prompt(option)
+/datum/game_mode/proc/game_mode_option_prompt(option) as text
 	switch(option)
 		if("shuttle_delay")
 			return "Enter a new shuttle delay multiplier"
@@ -142,10 +143,10 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_ADMIN|R_SERVER
-	var/option
+	var/option //: text|null
 	var/window_max = INFINITY as num
 
-/datum/game_mode/proc/announce() //to be called when round starts
+/datum/game_mode/proc/announce() as null //to be called when round starts
 	to_chat(world, span_world("The current game mode is [capitalize(name)]!"))
 	if(round_description)
 		to_chat(world, span_filter_system("[round_description]"))
@@ -170,7 +171,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 
 ///can_start()
 ///Checks to see if the game can be setup and ran with the current number of players or whatnot.
-/datum/game_mode/proc/can_start(do_not_spawn)
+/datum/game_mode/proc/can_start(do_not_spawn) as num
 	var/playerC = 0
 	for(var/mob/new_player/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if((player.client)&&(player.ready))
@@ -188,7 +189,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 			var/datum/antagonist/antag = antag_all_antag_types()[antag_tag]
 			if(!antag)
 				continue
-			var/list/potential = list()
+			var/list/potential /*: list(/datum/mind) */ = list()
 			if(antag.flags & ANTAG_OVERRIDE_JOB)
 				potential = antag.pending_antagonists || list()
 			else
@@ -201,7 +202,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 					return 1
 	return 0
 
-/datum/game_mode/proc/refresh_event_modifiers()
+/datum/game_mode/proc/refresh_event_modifiers() as null
 	if(event_delay_mod_moderate || event_delay_mod_major)
 		SSevents.request_round_end_report()
 		if(event_delay_mod_moderate)
@@ -211,7 +212,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 			var/datum/event_container/EMajor = events_event_containers()[EVENT_LEVEL_MAJOR]
 			EMajor.delay_modifier = event_delay_mod_major
 
-/datum/game_mode/proc/pre_setup()
+/datum/game_mode/proc/pre_setup() as null
 	for(var/datum/antagonist/antag in antag_templates)
 		antag.build_candidate_list() //compile a list of all eligible candidates
 
@@ -220,7 +221,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 			antag.attempt_spawn() //select antags to be spawned
 
 ///post_setup()
-/datum/game_mode/proc/post_setup()
+/datum/game_mode/proc/post_setup() as num
 
 	refresh_event_modifiers()
 
@@ -245,15 +246,15 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	feedback_set_details("server_ip","[world.internet_address]:[world.port]")
 	return 1
 
-/datum/game_mode/proc/fail_setup()
+/datum/game_mode/proc/fail_setup() as null
 	for(var/datum/antagonist/antag in antag_templates)
 		antag.reset()
 
-/datum/game_mode/proc/announce_ert_disabled()
+/datum/game_mode/proc/announce_ert_disabled() as null
 	if(!ert_disabled)
 		return
 
-	var/list/reasons = list(
+	var/list/reasons /*: list(text) */ = list(
 		"political instability",
 		"quantum fluctuations",
 		"hostile raiders",
@@ -287,7 +288,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		)
 	GLOB.command_announcement.Announce("The presence of [pick(reasons)] in the region is tying up all available local emergency resources; emergency response teams cannot be called at this time, and post-evacuation recovery efforts will be substantially delayed.","Emergency Transmission")
 
-/datum/game_mode/proc/check_finished()
+/datum/game_mode/proc/check_finished() as num
 	if(SSemergency_shuttle.returned() || station_was_nuked)
 		return 1
 	if(end_on_antag_death && antag_templates && antag_templates.len)
@@ -300,14 +301,14 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		return 1
 	return 0
 
-/datum/game_mode/proc/cleanup()	//This is called when the round has ended but not the game, if any cleanup would be necessary in that case.
+/datum/game_mode/proc/cleanup() as null	//This is called when the round has ended but not the game, if any cleanup would be necessary in that case.
 	return
 
 /// One antagonist summary a second, then the completion declaration.
-/datum/game_mode/proc/declare_antag_goals()
+/datum/game_mode/proc/declare_antag_goals() as null
 	declare_antag_goal(antag_templates ? antag_templates.Copy() : list(), 1)
 
-/datum/game_mode/proc/declare_antag_goal(list/templates, index)
+/datum/game_mode/proc/declare_antag_goal(list/templates, index as num) as null
 	if(index > length(templates))
 		finish_antag_goals()
 		return
@@ -320,10 +321,10 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	else
 		finish_antag_goals()
 
-/datum/game_mode/proc/finish_antag_goals()
+/datum/game_mode/proc/finish_antag_goals() as null
 	after(src, 1 SECOND, PROC_REF(finish_completion_declatration))
 
-/datum/game_mode/proc/declare_completion()
+/datum/game_mode/proc/declare_completion() as num
 	var/is_antag_mode = LAZYLEN(antag_templates)
 	check_victory()
 	if(is_antag_mode)
@@ -331,7 +332,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		after(src, 1 SECOND, PROC_REF(declare_antag_goals))
 	return is_antag_mode SECONDS
 
-/datum/game_mode/proc/finish_completion_declatration()
+/datum/game_mode/proc/finish_completion_declatration() as null
 	var/clients = 0
 	var/surviving_humans = 0
 	var/surviving_total = 0
@@ -433,12 +434,12 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	if(escaped_on_cryopod > 0)
 		feedback_set("escaped_on_cryopod",escaped_on_cryopod)
 
-/datum/game_mode/proc/check_win() //universal trigger to be called at mob death, nuke explosion, etc. To be called from everywhere.
+/datum/game_mode/proc/check_win() as num //universal trigger to be called at mob death, nuke explosion, etc. To be called from everywhere.
 	return 0
 
-/datum/game_mode/proc/get_players_for_role(role, antag_id, ghosts_only)
-	var/list/players = list()
-	var/list/candidates = list()
+/datum/game_mode/proc/get_players_for_role(role, antag_id, ghosts_only) as /list /*returns: list(/datum/mind)*/
+	var/list/players /*: list(/mob) */ = list()
+	var/list/candidates /*: list(/datum/mind) */ = list()
 
 	var/datum/antagonist/antag_template = antag_all_antag_types()[antag_id]
 	if(!antag_template)
@@ -475,13 +476,13 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 							//			required_enemies if the number of people with that role set to yes is less than recomended_enemies,
 							//			Less if there are not enough valid players in the game entirely to make required_enemies.
 
-/datum/game_mode/proc/num_players()
+/datum/game_mode/proc/num_players() as num
 	. = 0
 	for(var/mob/new_player/P in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(P.client && P.ready)
 			. ++
 
-/datum/game_mode/proc/create_antagonists()
+/datum/game_mode/proc/create_antagonists() as null
 
 	if(!CONFIG_GET(flag/traitor_scaling))
 		set_antag_scaling_coeff(0)
@@ -501,13 +502,13 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 
 	newscaster_announcements = pick(GLOB.newscaster_standard_feeds)
 
-/datum/game_mode/proc/check_victory()
+/datum/game_mode/proc/check_victory() as null
 	return
 
 //////////////////////////
 //Reports player logouts//
 //////////////////////////
-/proc/display_roundstart_logout_report()
+/proc/display_roundstart_logout_report() as null
 	var/msg = span_bold("Roundstart logout report")
 	msg += "<br><br>"
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
@@ -564,8 +565,8 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		if(M.client && check_rights_for(M.client, R_HOLDER))
 			to_chat(M,msg)
 
-/proc/get_nt_opposed()
-	var/list/dudes = list()
+/proc/get_nt_opposed() as /mob/living/carbon/human
+	var/list/dudes /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/man in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(man.client)
 			var/econ_status = man.client.prefs.read_preference(/datum/preference/choiced/human/economic_status)
@@ -576,7 +577,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 	if(dudes.len == 0) return null
 	return pick(dudes)
 
-/proc/show_objectives(datum/mind/player)
+/proc/show_objectives(datum/mind/player) as null
 
 	if(!player || !player.current) return
 
@@ -586,7 +587,7 @@ GLOBAL_LIST_EMPTY(additional_antag_types)
 		to_chat(player.current, span_bold("Objective #[obj_count]") + ": [objective.explanation_text]")
 		obj_count++
 
-/mob/verb/check_round_info()
+/mob/verb/check_round_info() as null
 	set name = "Check Round Info"
 	set hidden = TRUE // the Menu page
 

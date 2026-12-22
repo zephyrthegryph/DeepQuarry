@@ -43,7 +43,7 @@
 /obj/machinery/atmospherics/pipe/vent/atmos_init()
 	var/connect_direction = dir
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,connect_direction))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,connect_direction))
 		if (can_be_node(target, 1))
 			rel_set(src, nameof(node1), target)
 			break
@@ -58,7 +58,7 @@
 
 	return null
 
-/obj/machinery/atmospherics/pipe/vent/hide(i) //to make the little pipe section invisible, the icon changes.
+/obj/machinery/atmospherics/pipe/vent/hide(i as num) //to make the little pipe section invisible, the icon changes.
 	if(node1)
 		set_icon_state("[i == 1 && istype(loc, /turf/simulated) ? "h" : "" ]intact")
 		set_dir(get_dir(src, node1))

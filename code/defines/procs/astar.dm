@@ -39,15 +39,15 @@ length to avoid portals or something i guess?? Not that they're counted right no
 
 /// AStar()'s open list, ordered by PathWeightCompare() (its one comparator, called directly).
 /datum/PriorityQueue
-	var/list/queue
+	var/list/queue //: list(/datum|num|text|path|list(json))
 
 /datum/PriorityQueue/New()
 	queue = list()
 
-/datum/PriorityQueue/proc/IsEmpty()
+/datum/PriorityQueue/proc/IsEmpty() as num
 	return !queue.len
 
-/datum/PriorityQueue/proc/Enqueue(data)
+/datum/PriorityQueue/proc/Enqueue(data) as null
 	// Indexed append, not Add(): the entry is a search node list.
 	queue.len++
 	queue[queue.len] = data
@@ -58,12 +58,12 @@ length to avoid portals or something i guess?? Not that they're counted right no
 		queue.Swap(index, index / 2)
 		index /= 2
 
-/datum/PriorityQueue/proc/Dequeue()
+/datum/PriorityQueue/proc/Dequeue() /*returns: num|text|path|/datum|nested(num|text|/turf|null)*/
 	if(!queue.len)
 		return 0
 	return Remove(1)
 
-/datum/PriorityQueue/proc/Remove(index)
+/datum/PriorityQueue/proc/Remove(index as num) /*returns: num|text|path|/datum|nested(num|text|/turf|null)*/
 	if(index > queue.len)
 		return 0
 
@@ -74,7 +74,7 @@ length to avoid portals or something i guess?? Not that they're counted right no
 		FixQueue(index)
 	return thing
 
-/datum/PriorityQueue/proc/FixQueue(index)
+/datum/PriorityQueue/proc/FixQueue(index as num) as null
 	var/child = 2 * index
 	var/item = queue[index]
 
@@ -89,13 +89,13 @@ length to avoid portals or something i guess?? Not that they're counted right no
 		child = 2 * index
 	queue[index] = item
 
-/datum/PriorityQueue/proc/List()
+/datum/PriorityQueue/proc/List() as /list /*returns: list(/datum|list(json)|num|path|text)*/
 	return queue.Copy()
 
-/datum/PriorityQueue/proc/Length()
+/datum/PriorityQueue/proc/Length() as num
 	return queue.len
 
-/datum/PriorityQueue/proc/RemoveItem(data)
+/datum/PriorityQueue/proc/RemoveItem(data) /*returns: num|text|path|/datum|nested(num|text|/turf|null)*/
 	var/index = queue.Find(data)
 	if(index)
 		return Remove(index)
@@ -110,10 +110,10 @@ length to avoid portals or something i guess?? Not that they're counted right no
 #define ASTAR_PATHNO_DEPTH 5
 #define ASTAR_PATHNO_NEW(pos, prev, known, cost, depth) list(pos, prev, (cost) + (known), (cost) + (known), depth)
 
-/proc/PathWeightCompare(list/a, list/b)
+/proc/PathWeightCompare(list/a /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num) */, list/b /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num) */) as num
 	return a[ASTAR_PATHNO_EST] - b[ASTAR_PATHNO_EST]
 
-/proc/AStar(start, end, adjacent, dist, max_nodes, max_node_depth = 30, min_target_dist = 0, min_node_dist, id, datum/exclude)
+/proc/AStar(start /*: /turf */, end /*: /turf */, adjacent /*: /proc|text */, dist /*: /proc|text */, max_nodes as num, max_node_depth = 30 as num, min_target_dist = 0 as num, min_node_dist /*: num */, id /*: /obj/item/electronic_assembly */, datum/exclude) /*returns: num|list(/turf)*/
 	PROC_SLOT(adjacent)
 	PROC_SLOT(dist)
 	PROC_SLOT(min_node_dist)

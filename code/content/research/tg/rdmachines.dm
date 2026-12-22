@@ -42,20 +42,20 @@ CAPABILITIES(/obj/machinery/rnd)
 	part_replacement()
 	extend(TAG_UI, needs(req_is(STAT_DISABLED, FALSE, because = MSG(rnd/disabled))))
 
-/obj/machinery/rnd/proc/machinery_rnd_setup()
+/obj/machinery/rnd/proc/machinery_rnd_setup() as null
 	if(!stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
 		on_connected_techweb()
 
 // the techweb logs the disconnection.
-/obj/machinery/rnd/on_destroy(force)
+/obj/machinery/rnd/on_destroy(force as num)
 	if(stored_research)
 		log_research("[src] disconnected from techweb [stored_research] (destroyed).")
 	..()
 
 ///Called when attempting to connect the machine to a techweb, forgetting the old.
-/obj/machinery/rnd/proc/connect_techweb(datum/techweb/new_techweb)
+/obj/machinery/rnd/proc/connect_techweb(datum/techweb/new_techweb) as null
 	if(stored_research)
 		log_research("[src] disconnected from techweb [stored_research] when connected to [new_techweb].")
 	set_stored_research(new_techweb)
@@ -63,16 +63,16 @@ CAPABILITIES(/obj/machinery/rnd)
 		on_connected_techweb()
 
 ///Called post-connection to a new techweb.
-/obj/machinery/rnd/proc/on_connected_techweb()
+/obj/machinery/rnd/proc/on_connected_techweb() as null
 	SHOULD_CALL_PARENT(FALSE)
 
 /// The panel was opened: whoever opened it sees the wires.
-/obj/machinery/rnd/proc/panel_toggled(datum/act/op/A)
+/obj/machinery/rnd/proc/panel_toggled(datum/act/op/A) as null
 	if(panel_open(src))
 		wires_open(src, A.actor)
 
 /// Freed or bolted down, its power follows.
-/obj/machinery/rnd/proc/anchor_moved(datum/act/A)
+/obj/machinery/rnd/proc/anchor_moved(datum/act/A) as null
 	power_change()
 
 /obj/machinery/rnd/dismantle()
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/machinery/rnd)
 
 // ---- the wires ----
 
-/obj/machinery/rnd/proc/wire_lights()
+/obj/machinery/rnd/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The red light is [disabled ? "off" : "on"].",
 		"The blue light is [hacked ? "off" : "on"].")

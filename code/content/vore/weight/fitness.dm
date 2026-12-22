@@ -4,8 +4,8 @@
 	icon = 'icons/obj/machines/fitness_machines_vr.dmi'
 	anchored = TRUE
 	use_power = USE_POWER_OFF
-	var/messages
-	var/workout_sounds
+	var/messages //: list(text)|null
+	var/workout_sounds //: list(/file)|null
 	var/cooldown = 10 as num
 	var/weightloss_power = 1 as num
 
@@ -15,7 +15,7 @@ CAPABILITIES(/obj/machinery/fitness)
 	op("fitness_workout_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Work out"), then(PROC_REF(fitness_workout_hand)))
 
 /// Old attack_hand: work out, burning nutrition and weight.
-/obj/machinery/fitness/proc/fitness_workout_hand(datum/act/op/A)
+/obj/machinery/fitness/proc/fitness_workout_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(nutrition_of(user) < 70)
 		to_chat(user, span_notice("You need more energy to workout with the [src]!"))
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/fitness)
 			"You hammer the clown right in it's face with your fist",
 			"A honk emits from the punching bag as you hit it")
 
-/obj/machinery/fitness/heavy/proc/wrench_used(datum/act/op/A)
+/obj/machinery/fitness/heavy/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	add_fingerprint(user)
@@ -75,8 +75,8 @@ CAPABILITIES(/obj/machinery/fitness/heavy)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 
 /// Old attack_hand: safety checks; FALSE goes on to the workout.
-/obj/machinery/fitness/heavy/proc/heavy_fitness_safety_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/fitness/heavy/proc/heavy_fitness_safety_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(!anchored)
 		to_chat(user, span_notice("For safety reasons, you are required to have this equipment wrenched down before using it!"))
 		return TRUE

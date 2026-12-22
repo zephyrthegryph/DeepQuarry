@@ -44,6 +44,7 @@ impl Hasher for CellHasher {
 pub type CellMap<V> = HashMap<u32, V, BuildHasherDefault<CellHasher>>;
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Entry<V> {
     value: V,
     seq: Seq,
@@ -56,6 +57,7 @@ const SLAB_CHUNK: usize = 1024;
 
 /// Cells written this tick (or earlier) that no pinned view includes yet.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Overlay<V> {
     index: CellMap<u32>,
     slab: Vec<Vec<Option<Entry<V>>>>,

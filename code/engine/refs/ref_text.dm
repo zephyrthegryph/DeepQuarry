@@ -1,6 +1,6 @@
 // REF(): the one primitive that builds a reference text, for a request-local href or a locate() in the same request. Never stored (lint ref_text).
 // \ref behaviour got changed in 512, so this replicates the old behaviour for tagged datums.
-/proc/REF(input)
+/proc/REF(input) as text
 	READS_FROM() // the text of a reference (its tag flag is bookkeeping for the text, not an input of a value)
 	if(istype(input, /datum))
 		var/datum/thing = input

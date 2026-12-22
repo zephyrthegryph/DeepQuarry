@@ -9,7 +9,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_RECDRUG
 
-/datum/reagent/drugs/nicotine/handle_addiction(mob/living/carbon/M, alien)
+/datum/reagent/drugs/nicotine/handle_addiction(mob/living/carbon/M, alien as num)
 	// A copy of the base with withdrawl, but with much less effects, such as vomiting.
 	var/current_addiction = M.get_addiction_to_reagent(id)
 	// slow degrade

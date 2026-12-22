@@ -4,14 +4,14 @@
 	var/account_number = 0 as num
 	var/remote_access_pin = 0 as num
 	var/money = 0 as num
-	var/list/transaction_log
+	var/list/transaction_log //: list(/datum/transaction)
 	var/suspended = 0 as num
 	var/security_level = 0 as num	//0 - auto-identify from worn ID, require only account number
 							//1 - require manual login / account number and pin
 							//2 - require card and manual login
 	var/offmap = FALSE as num //Should this account be hidden from station consoles?
 	/// Stable department key for station budget accounts; null for personal accounts.
-	var/department_id
+	var/department_id as text|null
 	/// Budget accounts may be selected by procurement and Command allocation UIs.
 	var/is_budget_account = FALSE as num
 	/// Department policy controls, meaningful only for budget accounts.
@@ -33,8 +33,8 @@
 	var/last_month_income = 0 as num
 	var/last_month_expenses = 0 as num
 	/// Current-period income grouped by payer/source for Command reporting.
-	var/list/monthly_income_sources
-	var/list/last_month_income_sources
+	var/list/monthly_income_sources //: list(text = num)
+	var/list/last_month_income_sources //: list(text = num)
 	var/export_share = 0.75 as num
 	var/service_subsidy = 0 as num
 	var/procurement_limit = 0 as num
@@ -45,7 +45,7 @@ CAPABILITIES(/datum/money_account)
 	owns_many(nameof(transaction_log))
 
 /// The account's login level. Hand-written because the station's own set_security_level() (the alert level) is a global proc of the same name.
-/datum/money_account/proc/set_security_level(value)
+/datum/money_account/proc/set_security_level(value as num) as num
 	if(TRACKED_UNCHANGED(security_level, value))
 		return FALSE
 	security_level = value
@@ -53,7 +53,7 @@ CAPABILITIES(/datum/money_account)
 	return TRUE
 SETTER(/datum/money_account, security_level)
 
-/datum/money_account/proc/record_transaction(target, purpose, amount, terminal_id)
+/datum/money_account/proc/record_transaction(target as text, purpose as text, amount as num, terminal_id as text) as null
 	var/datum/transaction/transaction = new
 	transaction.target_name = target
 	transaction.purpose = purpose
@@ -63,7 +63,7 @@ SETTER(/datum/money_account, security_level)
 	transaction.source_terminal = terminal_id
 	rel_add(src, nameof(transaction_log), transaction)
 
-/datum/money_account/proc/credit(amount, source_name, purpose, terminal_id = "Station budget ledger", external = TRUE, allow_suspended = FALSE)
+/datum/money_account/proc/credit(amount as num, source_name as text, purpose as text, terminal_id = "Station budget ledger" as text, external = TRUE as num, allow_suspended = FALSE as num) as num
 	if(!isnum(amount) || amount <= 0 || (suspended && !allow_suspended))
 		return FALSE
 	set_money(money + amount)
@@ -77,7 +77,7 @@ SETTER(/datum/money_account, security_level)
 		SSsupply?.record_currency_created(amount, source_name)
 	return TRUE
 
-/datum/money_account/proc/debit(amount, target_name, purpose, terminal_id = "Station budget ledger", external = TRUE)
+/datum/money_account/proc/debit(amount as num, target_name as text, purpose as text, terminal_id = "Station budget ledger" as text, external = TRUE as num) as num
 	if(!isnum(amount) || amount <= 0 || suspended)
 		return FALSE
 	var/available = available_funds()
@@ -95,16 +95,16 @@ SETTER(/datum/money_account, security_level)
 		SSsupply?.record_currency_destroyed(amount, target_name)
 	return TRUE
 
-/datum/money_account/proc/available_funds()
+/datum/money_account/proc/available_funds() as num
 	return money + (is_department_budget() ? savings : 0)
 
-/datum/money_account/proc/is_department_budget()
+/datum/money_account/proc/is_department_budget() as num|text
 	return is_budget_account && department_id && department_id != "Station" && department_id != "Vendor"
 
-/datum/money_account/proc/tracks_budget_period()
+/datum/money_account/proc/tracks_budget_period() as num|text
 	return is_budget_account && department_id && department_id != "Vendor"
 
-/datum/money_account/proc/roll_accounting_period()
+/datum/money_account/proc/roll_accounting_period() as num
 	if(!tracks_budget_period())
 		return FALSE
 	set_last_month_income(monthly_income)
@@ -115,7 +115,7 @@ SETTER(/datum/money_account, security_level)
 	set_monthly_income_sources(null)
 	return TRUE
 
-/datum/money_account/proc/roll_budget_period()
+/datum/money_account/proc/roll_budget_period() as num
 	if(!is_department_budget())
 		return FALSE
 	roll_accounting_period()
@@ -125,7 +125,7 @@ SETTER(/datum/money_account, security_level)
 		set_money(0)
 	return TRUE
 
-/proc/department_for_mob(mob/living/user)
+/proc/department_for_mob(mob/living/user) as text
 	READS_FROM(user)
 	if(!istype(user) || !user.job)
 		return
@@ -135,7 +135,7 @@ SETTER(/datum/money_account, security_level)
 
 /// Quotes a personal account for station services. A subsidy may cover part of
 /// the price, but the remaining amount must be available before checkout.
-/proc/department_service_quote(datum/money_account/customer, department, amount)
+/proc/department_service_quote(datum/money_account/customer, department as text, amount as num) as /list /*returns: list(text = num)*/
 	var/datum/money_account/provider = GLOB.department_accounts[department]
 	if(!customer || !provider || customer.suspended || provider.suspended || !isnum(amount) || amount <= 0 || customer == provider)
 		return
@@ -156,39 +156,66 @@ SETTER(/datum/money_account, security_level)
 		"personal" = remainder
 	)
 
-/proc/charge_department_service(datum/money_account/customer, department, amount, purpose, provider_name = "Station services", list/result)
+/proc/charge_department_service(datum/money_account/customer, department as text, amount as num, purpose as text, provider_name = "Station services" as text, list/result) as num
 	var/datum/money_account/provider = GLOB.department_accounts[department]
-	var/list/quote = department_service_quote(customer, department, amount)
+	var/list/quote /*: list(text = num) */ = department_service_quote(customer, department, amount)
 	if(!provider || !quote)
 		return FALSE
-	amount = quote["total"]
-	var/subsidy = quote["subsidy"]
+	var/subsidy = num_or_null(quote["subsidy"])
+	var/paid = num_or_null(quote["personal"])
+	var/datum/money_account/station = GLOB.station_account
+	if(!state_transaction(customer, TYPE_PROC_REF(/datum/money_account, settle_payment), list(provider, paid, purpose, provider_name, station, subsidy)))
+		return FALSE
 	if(subsidy > 0)
-		if(!transfer_account_funds(GLOB.station_account, provider, subsidy, "Subsidy: [purpose]", provider_name))
-			return FALSE
 		SSsupply.service_subsidies += subsidy
-	var/paid = quote["personal"]
-	if(paid > 0 && customer.debit(paid, provider.owner_name, purpose, provider_name, FALSE))
-		provider.credit(paid, customer.owner_name, purpose, provider_name, FALSE)
+		announce_account_transfer(station, provider, subsidy, "Subsidy: [purpose]", provider_name)
 	if(result)
 		result += quote
 	return TRUE
 
-/proc/charge_mob_for_department_service(mob/living/customer_mob, department, amount, purpose, provider_name)
+/proc/charge_mob_for_department_service(mob/living/customer_mob, department as text, amount as num, purpose as text, provider_name as text) as num
 	var/obj/item/card/id/id = customer_mob?.GetIdCard()
 	var/datum/money_account/customer = id ? get_account(id.associated_account_number) : customer_mob?.mind?.initial_account()
 	return charge_department_service(customer, department, amount, purpose, provider_name)
 
-/proc/transfer_account_funds(datum/money_account/source, datum/money_account/target, amount, purpose, terminal_id = "Station budget ledger")
-	if(!source || !target || source == target || !isnum(amount) || amount <= 0 || target.suspended)
+/proc/transfer_account_funds(datum/money_account/source, datum/money_account/target, amount as num, purpose as text, terminal_id = "Station budget ledger" as text) as num
+	if(!state_transaction(source, TYPE_PROC_REF(/datum/money_account, settle_payment), list(target, amount, purpose, terminal_id)))
 		return FALSE
-	if(!source.debit(amount, target.owner_name, purpose, terminal_id, FALSE))
+	announce_account_transfer(source, target, amount, purpose, terminal_id)
+	return TRUE
+
+/datum/money_account/proc/checkpoint_payment(list/undo) as null
+	state_undo(undo, src, PROC_REF(restore_payment), list(money, savings, total_revenue, total_expenses, monthly_income, monthly_expenses, monthly_income_sources?.Copy(), length(transaction_log)))
+
+/datum/money_account/proc/restore_payment(balance as num, reserve as num, revenue as num, expenses as num, income as num, spent as num, list/sources, rows as num) as null
+	set_money(balance)
+	set_savings(reserve)
+	set_total_revenue(revenue)
+	set_total_expenses(expenses)
+	set_monthly_income(income)
+	set_monthly_expenses(spent)
+	set_monthly_income_sources(sources)
+	while(length(transaction_log) > rows)
+		var/datum/transaction/entry = own_take_member(src, nameof(transaction_log), transaction_log[length(transaction_log)])
+		if(!entry)
+			CRASH("Failed to unwind ledger entry")
+		qdel(entry)
+
+/datum/money_account/proc/settle_payment(list/undo, datum/money_account/target, amount as num, purpose as text, terminal_id as text, datum/money_account/sponsor = null, subsidy = 0 as num) as num
+	if(QDELETED(target) || target == src || suspended || target.suspended || !isnum(amount) || amount < 0 || subsidy < 0 || amount + subsidy <= 0 || available_funds() < amount)
 		return FALSE
-	if(!target.credit(amount, source.owner_name, purpose, terminal_id, FALSE))
-		// Target state changed between checks. Restore the source and retain an
-		// auditable reversal rather than losing funds.
-		source.credit(amount, target.owner_name, "Reversal: [purpose]", terminal_id, FALSE)
+	if(subsidy && (QDELETED(sponsor) || sponsor == target || sponsor.suspended || sponsor.available_funds() < subsidy))
 		return FALSE
+	checkpoint_payment(undo)
+	target.checkpoint_payment(undo)
+	if(subsidy)
+		if(sponsor != src)
+			sponsor.checkpoint_payment(undo)
+		if(!sponsor.debit(subsidy, target.owner_name, "Subsidy: [purpose]", terminal_id, FALSE) || !target.credit(subsidy, sponsor.owner_name, "Subsidy: [purpose]", terminal_id, FALSE))
+			return FALSE
+	return !amount || (debit(amount, target.owner_name, purpose, terminal_id, FALSE) && target.credit(amount, owner_name, purpose, terminal_id, FALSE))
+
+/proc/announce_account_transfer(datum/money_account/source, datum/money_account/target, amount as num, purpose as text, terminal_id as text) as num
 	emit_contract_event(CONTRACT_EVENT_MONEY_TRANSFERRED, list(
 		"actor_account" = source.account_number,
 		"actor_name" = source.owner_name,
@@ -218,14 +245,14 @@ SETTER(/datum/money_account, security_level)
 REGISTRY_MEMBERSHIP(/datum/money_account, REGISTRY_MONEY_ACCOUNTS)
 
 /// A random account number no registered account already holds (two accounts sharing a number would answer each other's cards).
-/proc/unused_account_number()
+/proc/unused_account_number() as num
 	READS_FROM() // the account registry is asked when a number is drawn, never cached
 	var/number = rand(111111, 999999)
 	while(get_account(number))
 		number = rand(111111, 999999)
 	return number
 
-/proc/create_account(new_owner_name = "Default user", starting_funds = 0, obj/machinery/account_database/source_db, offmap = FALSE)
+/proc/create_account(new_owner_name = "Default user" as text, starting_funds = 0 as num, obj/machinery/account_database/source_db, offmap = FALSE as num) as /datum/money_account
 
 	//create a new account
 	var/datum/money_account/M = new()
@@ -287,7 +314,7 @@ REGISTRY_MEMBERSHIP(/datum/money_account, REGISTRY_MONEY_ACCOUNTS)
 /// Create an on-station account whose opening balance is transferred from the
 /// station budget. The debit happens first so a suspended or underfunded
 /// station account can never leave behind newly minted funds.
-/proc/create_station_funded_account(new_owner_name, starting_funds, obj/machinery/account_database/source_db)
+/proc/create_station_funded_account(new_owner_name as text, starting_funds as num, obj/machinery/account_database/source_db) as /datum/money_account
 	if(!source_db || !new_owner_name || !isnum(starting_funds) || starting_funds < 0)
 		return
 	starting_funds = round(starting_funds)
@@ -300,7 +327,7 @@ REGISTRY_MEMBERSHIP(/datum/money_account, REGISTRY_MONEY_ACCOUNTS)
 		GLOB.station_account?.credit(starting_funds, new_owner_name, "Reversal: new account activation", source_db.machine_id, FALSE, TRUE)
 	return account
 
-/proc/charge_to_account(attempt_account_number, source_name, purpose, terminal_id, amount)
+/proc/charge_to_account(attempt_account_number, source_name as text, purpose as text, terminal_id as text, amount as num) as num
 	for(var/datum/money_account/D in REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS))
 		if(D.account_number == attempt_account_number && !D.suspended)
 			if(amount > 0)
@@ -312,27 +339,27 @@ REGISTRY_MEMBERSHIP(/datum/money_account, REGISTRY_MONEY_ACCOUNTS)
 	return 0
 
 //this returns the first account datum that matches the supplied accnum/pin combination, it returns null if the combination did not match any account
-/proc/attempt_account_access(attempt_account_number, attempt_pin_number, security_level_passed = 0)
+/proc/attempt_account_access(attempt_account_number as num, attempt_pin_number as num, security_level_passed = 0 as num) as /datum/money_account
 	for(var/datum/money_account/D in REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS))
 		if(D.account_number == attempt_account_number)
 			if( D.security_level <= security_level_passed && (!D.security_level || D.remote_access_pin == attempt_pin_number) )
 				return D
 			break
 
-/proc/get_account(account_number)
+/proc/get_account(account_number as num) as /datum/money_account
 	READS_FROM() // the account registry is asked when an action is chosen, never cached
 	for(var/datum/money_account/D in REGISTRY_MEMBERS(REGISTRY_MONEY_ACCOUNTS))
 		if(D.account_number == account_number)
 			return D
 
 /// Whether paying with this card needs its account PIN (ask it before paying: purchase_with_id_card() takes it).
-/proc/id_card_needs_pin(obj/item/card/id/I)
+/proc/id_card_needs_pin(obj/item/card/id/I) as num
 	READS_FROM() // an account's security level is set when it is made and by its owner at a terminal: asked when a purchase is chosen, never cached
 	var/datum/money_account/customer_account = get_account(I?.associated_account_number)
 	return customer_account && customer_account.security_level != 0
 
 //Performing purchases by ID card. `pin` is the PIN the customer entered, when the account needs one.
-/proc/purchase_with_id_card(obj/item/card/id/I, mob/M, purchase_title = "Company", purchase_terminal = "Terminal", purchase_desc = "Purchase of Something", price = 0, datum/money_account/recipient, pin)
+/proc/purchase_with_id_card(obj/item/card/id/I, mob/M, purchase_title = "Company" as text, purchase_terminal = "Terminal" as text, purchase_desc = "Purchase of Something" as text, price = 0 as num, datum/money_account/recipient, pin as num) as num
 	// Check if account can pay at all
 	var/datum/money_account/customer_account = get_account(I.associated_account_number)
 	if(!customer_account)

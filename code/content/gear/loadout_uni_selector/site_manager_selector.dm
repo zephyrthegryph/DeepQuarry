@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/site_manager_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"uniform w/ dress"=/obj/item/clothing/under/dress/dress_cap,
 		"voidsuit underlayer"=/obj/item/clothing/under/undersuit/command,
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_captain),

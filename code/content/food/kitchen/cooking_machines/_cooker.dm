@@ -8,7 +8,7 @@
 /obj/machinery/appliance/cooker/needs_step(datum/act/A)
 	return cooker_needs_step()
 
-/obj/machinery/appliance/cooker/proc/cooker_needs_step()
+/obj/machinery/appliance/cooker/proc/cooker_needs_step() as num
 	return cooking || !has_condition() || !isnull(heat_body)
 
 /obj/machinery/appliance/cooker
@@ -40,15 +40,15 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 
 /obj/machinery/appliance/cooker/ui_data(datum/act/eval/A)
 	var/list/data = ..()
-	var/list/merged_1 = ui_data_obj_machinery_appliance_cooker(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_appliance_cooker(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/appliance/cooker's window data.
-/obj/machinery/appliance/cooker/proc/ui_data_obj_machinery_appliance_cooker(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/appliance/cooker/proc/ui_data_obj_machinery_appliance_cooker(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	var/temperature = get_temperature()
 	data["temperature"] = round(temperature - T0C, 0.1)
@@ -84,11 +84,11 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	else
 		to_chat(user, span_notice("It's empty."))
 
-/obj/machinery/appliance/cooker/proc/get_efficiency()
+/obj/machinery/appliance/cooker/proc/get_efficiency() as num
 	// to_world("Our cooking_power is [cooking_power] and our efficiency is [(cooking_power / optimal_power) * 100].") // Debug lines, uncomment if you need to test.
 	return (cooking_power / optimal_power) * 100
 
-/obj/machinery/appliance/cooker/proc/prepare_cooker_state()
+/obj/machinery/appliance/cooker/proc/prepare_cooker_state() as null
 	set_cooking(FALSE)
 
 /// The cooker's status light: idle, preheating, or off.
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	draw_lights(look)
 
 /// The lights a cooker shows; a type with lights of its own replaces this.
-/obj/machinery/appliance/cooker/proc/draw_lights(datum/look/look)
+/obj/machinery/appliance/cooker/proc/draw_lights(datum/look/look) as null
 	var/light = "light_off"
 	if(use_power == 1 && !has_condition())
 		light = "light_idle"
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	if(.)
 		work_start(src)
 
-/obj/machinery/appliance/cooker/proc/update_cooking_power()
+/obj/machinery/appliance/cooker/proc/update_cooking_power() as null
 	var/temp_scale = 0
 	var/temperature = get_temperature()
 	if(temperature > min_temp)
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 	// to_world("Our cooking_power is [cooking_power] after RefreshParts.") // Debug lines, uncomment if you need to test.
 
 /// Thermostat: the heat source runs below optimal_temp.
-/obj/machinery/appliance/cooker/proc/heat_up()
+/obj/machinery/appliance/cooker/proc/heat_up() as num
 	var/temperature = get_temperature()
 	if(temperature < optimal_temp)
 		if(use_power == 1 && ((optimal_temp - temperature) > 5))
@@ -162,12 +162,12 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 		return -1
 
 /// The cooker is losing heat to the room (its body's coupling does that): refresh the cooking power.
-/obj/machinery/appliance/cooker/proc/equalize_temperature()
+/obj/machinery/appliance/cooker/proc/equalize_temperature() as num
 	update_cooking_power()
 	return 1
 
 /// Turns the heat source on or off. The body is kept while the cooker is on.
-/obj/machinery/appliance/cooker/proc/set_heating(on)
+/obj/machinery/appliance/cooker/proc/set_heating(on as num) as null
 	if(on == heating && (!on || !isnull(heat_body)))
 		return
 	heating = on
@@ -187,14 +187,14 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 			release_contents_heat()
 
 /// Wakes the cooker when its body cools below the thermostat band.
-/obj/machinery/appliance/cooker/proc/arm_thermostat()
+/obj/machinery/appliance/cooker/proc/arm_thermostat() as num
 	if(!isnull(thermostat_watch))
 		return TRUE
 	rel_set(src, nameof(thermostat_watch), sense_heat(src, PROC_REF(on_thermostat), src, list(optimal_temp - COOKER_THERMOSTAT_BAND)))
 	return !isnull(thermostat_watch)
 
 /// Cooled below the thermostat band (thermostat_watch): heat again.
-/obj/machinery/appliance/cooker/proc/on_thermostat(band, was)
+/obj/machinery/appliance/cooker/proc/on_thermostat(band as num, was as num) as null
 	if(band)
 		return
 	rel_clear(src, nameof(thermostat_watch))
@@ -206,11 +206,11 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 /obj/machinery/appliance/cooker/thermal_properties()
 	return list(resistance * COOKER_SECONDS_PER_PROCESS, cooker_conductance(), THERMAL_EMISSIVITY_DEFAULT)
 
-/obj/machinery/appliance/cooker/proc/cooker_conductance()
+/obj/machinery/appliance/cooker/proc/cooker_conductance() as num
 	return COOKER_CONDUCTANCE
 
 /// Couples the cooking containers, and the food in them, to the cooker's body.
-/obj/machinery/appliance/cooker/proc/warm_contents()
+/obj/machinery/appliance/cooker/proc/warm_contents() as null
 	if(isnull(heat_body))
 		return
 	for(var/datum/cooking_item/CI as anything in cooking_objs)
@@ -222,14 +222,14 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 			cooker_couple(food, container.heat_body)
 
 /// Couples `thing` to `holder_body`, kept while the cooker heats.
-/obj/machinery/appliance/cooker/proc/cooker_couple(obj/item/thing, holder_body)
+/obj/machinery/appliance/cooker/proc/cooker_couple(obj/item/thing, holder_body /*: num */) as null
 	if(isnull(holder_body) || !thing.create_heat_body(TRUE))
 		return
 	heat_body_keep(thing.heat_body, TRUE)
 	heat_body_couple(thing.heat_body, 0, HEAT_TARGET_BODY, holder_body, COOKER_CONTENT_CONDUCTANCE)
 
 /// The cooker stopped heating: its contents may be released at equilibrium again.
-/obj/machinery/appliance/cooker/proc/release_contents_heat()
+/obj/machinery/appliance/cooker/proc/release_contents_heat() as null
 	for(var/datum/cooking_item/CI as anything in cooking_objs)
 		var/obj/item/container = CI?.container()
 		if(!container)
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker)
 		set_selected_option(null)
 
 /// The starting cooking slots (owns_many(starts =)): one container per slot.
-/obj/machinery/appliance/cooker/proc/make_cooking_objs(current)
+/obj/machinery/appliance/cooker/proc/make_cooking_objs(current /*: list(/datum|path)|null */) as /list /*returns: list(/datum/cooking_item)*/
 	. = list()
 	for(var/i in 1 to max_contents)
 		. += new /datum/cooking_item(new container_type(src))

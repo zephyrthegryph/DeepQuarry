@@ -31,7 +31,7 @@ CAPABILITIES(/transformation/spawn/aura)
 /// The subjects the delayed fixture handler was called on.
 GLOBAL_LIST_EMPTY(later_log)
 
-/proc/later_probe(atom/subject)
+/proc/later_probe(atom/subject) as null
 	GLOB.later_log += subject
 
 /transformation/spawn/later
@@ -83,7 +83,7 @@ CAPABILITIES(/transformation/spawn/dose)
 /obj/item/fixture_emp_probe
 	var/pulsed = 0
 
-/obj/item/fixture_emp_probe/emp_act(severity)
+/obj/item/fixture_emp_probe/emp_act(severity as num)
 	pulsed++
 	return ..()
 

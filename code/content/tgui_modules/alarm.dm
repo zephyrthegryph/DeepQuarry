@@ -3,7 +3,7 @@
 
 /// The particular list of alarm handlers this alarm monitor should present to the user. The handlers
 /// are global singletons, so each subtype names them per call instead of holding references.
-/datum/tgui_module/alarm_monitor/proc/alarm_handlers()
+/datum/tgui_module/alarm_monitor/proc/alarm_handlers() as /list /*returns: list(/datum/alarm_handler)*/
 	return list()
 
 /datum/tgui_module/alarm_monitor/all
@@ -50,33 +50,33 @@ CAPABILITIES(/datum/tgui_module/alarm_monitor/security/glasses)
 /datum/tgui_module/alarm_monitor/security/ntos
 	ntos = TRUE
 
-/datum/tgui_module/alarm_monitor/proc/register_alarm(object, procName)
+/datum/tgui_module/alarm_monitor/proc/register_alarm(object /*: /obj/machinery/computer/station_alert */, procName as text) as null
 	PROC_SLOT(procName)
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		AH.register_alarm(object, procName)
 
-/datum/tgui_module/alarm_monitor/proc/unregister_alarm(object)
+/datum/tgui_module/alarm_monitor/proc/unregister_alarm(object /*: /obj/machinery/computer/station_alert */) as null
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		AH.unregister_alarm(object)
 
-/datum/tgui_module/alarm_monitor/proc/all_alarms()
+/datum/tgui_module/alarm_monitor/proc/all_alarms() as /list /*returns: list(/datum/alarm)*/
 	var/z = get_z(tgui_host())
-	var/list/all_alarms = new()
+	var/list/all_alarms /*: list(/datum/alarm) */ = new()
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		all_alarms += AH.visible_alarms(z)
 
 	return all_alarms
 
-/datum/tgui_module/alarm_monitor/proc/major_alarms()
+/datum/tgui_module/alarm_monitor/proc/major_alarms() as /list /*returns: list(/datum/alarm)*/
 	var/z = get_z(tgui_host())
-	var/list/all_alarms = new()
+	var/list/all_alarms /*: list(/datum/alarm) */ = new()
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		all_alarms += AH.major_alarms(z)
 
 	return all_alarms
 
 // Modified version of above proc that uses slightly less resources, returns 1 if there is a major alarm, 0 otherwise.
-/datum/tgui_module/alarm_monitor/proc/has_major_alarms()
+/datum/tgui_module/alarm_monitor/proc/has_major_alarms() as num
 	var/z = get_z(tgui_host())
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		if(AH.has_major_alarms(z))
@@ -84,9 +84,9 @@ CAPABILITIES(/datum/tgui_module/alarm_monitor/security/glasses)
 
 	return 0
 
-/datum/tgui_module/alarm_monitor/proc/minor_alarms()
+/datum/tgui_module/alarm_monitor/proc/minor_alarms() as /list /*returns: list(/datum/alarm)*/
 	var/z = get_z(tgui_host())
-	var/list/all_alarms = new()
+	var/list/all_alarms /*: list(/datum/alarm) */ = new()
 	for(var/datum/alarm_handler/AH in alarm_handlers())
 		all_alarms += AH.minor_alarms(z)
 
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/tgui_module/alarm_monitor)
 	ui_shape(categories = list_of(row(category = schema_text(), alarms = list_of(row(name = schema_text(), origin_lost = bool(), has_cameras = int(), cameras = list_of(row(name = schema_text(), deact = bool(), camera = schema_text(), omni = bool(), x = int(), y = int(), z = int())), lost_sources = schema_text())))))
 	op("switchTo", ui_act("switchTo", arg("camera", schema_ref(/obj/machinery/camera))), needs(req_actor_kind(/mob/living/silicon/ai, because = /datum/msg/req_silent)), then(PROC_REF(ui_act_switchto)))
 
-/datum/tgui_module/alarm_monitor/proc/ui_act_switchto(datum/act/op/A, camera)
+/datum/tgui_module/alarm_monitor/proc/ui_act_switchto(datum/act/op/A, camera /*: /obj/machinery/camera */) as num
 	var/mob/user = A.actor
 	var/obj/machinery/camera/C = camera
 	if(!C)

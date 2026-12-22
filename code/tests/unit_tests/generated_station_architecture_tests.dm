@@ -1,6 +1,6 @@
 /datum/unit_test/generated_station_architecture_many_seeds
 
-/datum/unit_test/generated_station_architecture_many_seeds/proc/layer_count(html, attribute)
+/datum/unit_test/generated_station_architecture_many_seeds/proc/layer_count(html as text, attribute as text) as num
 	var/needle = "data-[attribute]='"
 	var/start = findtext(html, needle)
 	if(!start)
@@ -62,7 +62,7 @@
 
 /datum/unit_test/generated_station_semantic_layout_many_seeds
 
-/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/normalized_shape(list/tiles)
+/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/normalized_shape(list/tiles /*: list(text = num) */) as text
 	if(!length(tiles))
 		return "empty"
 	var/min_x = 1.0e31
@@ -85,7 +85,7 @@
 		rows += row
 	return "[max_x - min_x + 1]x[max_y - min_y + 1]:[jointext(rows, "/")]"
 
-/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/circulation_signature(datum/generated_station_spec/spec)
+/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/circulation_signature(datum/generated_station_spec/spec) as text
 	var/list/degrees = list(0, 0, 0, 0, 0)
 	for(var/key in spec.circulation_tiles)
 		var/list/parts = splittext(key, ",")
@@ -98,7 +98,7 @@
 		degrees[degree + 1]++
 	return jointext(degrees, ",")
 
-/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/layout_raster(datum/generated_station_spec/spec, seed)
+/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/layout_raster(datum/generated_station_spec/spec, seed as num) as text
 	var/list/cells = list()
 	for(var/key in spec.circulation_tiles)
 		cells[key] = "+"
@@ -121,7 +121,7 @@
 	return jointext(lines, "\n")
 
 /// Finds vacuum-like cells enclosed by the planned station footprint.
-/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/enclosed_gap(datum/generated_station_spec/spec)
+/datum/unit_test/generated_station_semantic_layout_many_seeds/proc/enclosed_gap(datum/generated_station_spec/spec) as text
 	var/list/occupied = spec.circulation_tiles.Copy()
 	for(var/key in spec.maintenance_tiles)
 		occupied[key] = TRUE
@@ -171,6 +171,9 @@
 		var/height = 80 + ((sample * 11) % 4) * 8
 		var/datum/generated_station_spec/spec = planner.plan(seed, width, height)
 		var/config = "sample=[sample] seed=[seed] size=[width]x[height] style=[spec?.architecture_style] faction=[spec?.faction_id] security=[spec?.security_tier]"
+		TEST_ASSERT_NOTNULL(spec, "The planner refused a station ([config]): [planner.error_message]")
+		if(!spec)
+			continue
 		for(var/key in spec.maintenance_tiles)
 			TEST_ASSERT(!spec.circulation_tiles[key] && !spec.structural_tiles[key], "Maintenance tile [key] overlaps another macro class ([config])")
 		for(var/key in spec.structural_tiles)

@@ -17,7 +17,7 @@
 /// Chance each tick that anthelmin kills a parasite growth in its host.
 #define ANTHELMIN_KILL_CHANCE 8
 
-/datum/reagent/anthelmin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/anthelmin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!ishuman(M))
 		return
 	var/mob/living/carbon/human/H = M

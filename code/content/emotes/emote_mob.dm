@@ -1,7 +1,7 @@
-/mob/proc/get_available_emotes()
+/mob/proc/get_available_emotes() as /list /*returns: list(path)*/
 	return GLOB.default_mob_emotes.Copy()
 
-/mob/proc/can_emote(emote_type)
+/mob/proc/can_emote(emote_type) as num
 	return (stat == CONSCIOUS)
 
 #define EMOTE_REFRESH_SPAM_COOLDOWN (5 SECONDS)
@@ -11,17 +11,17 @@
 /// The question for the text of a custom emote: what emote() was called with.
 /datum/prompt/text/emote_message
 	timeout = 0
-	var/act
-	var/m_type
+	var/act //: text|null
+	var/m_type //: num|text|null
 
 /// The question whether a custom emote is audible: what emote() was called with.
 /datum/prompt/choice/emote_audible
 	timeout = 0
-	var/act
-	var/message
+	var/act //: text|null
+	var/message //: text|null
 
 /// The text typed for a custom emote: emote() runs again with it (its checks are made again), reflecting too long messages.
-/mob/proc/emote_message_answered(datum/act/request/A)
+/mob/proc/emote_message_answered(datum/act/request/A) as null
 	var/datum/prompt/text/emote_message/asked = A.answer
 	if(!asked || isnull(asked.value))
 		return
@@ -31,14 +31,14 @@
 	emote(asked.act, asked.m_type, message, typed = TRUE)
 
 /// Whether the custom emote is audible: emote() runs again with the type (its checks are made again).
-/mob/proc/emote_audible_answered(datum/act/request/A)
+/mob/proc/emote_audible_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/emote_audible/asked = A.answer
 	if(!asked || isnull(asked.value))
 		return
 	emote(asked.act, asked.value == "Yes" ? AUDIBLE_MESSAGE : VISIBLE_MESSAGE, asked.message, typed = TRUE)
 
 /// `typed`: the player typed this emote (a say or me entry, or the answer to its prompt), as against the game making the mob emote.
-/mob/proc/emote(act, m_type, message, typed = FALSE)
+/mob/proc/emote(act as text, m_type as num, message as text, typed = FALSE as num) as num
 	set waitfor = FALSE // ALLOW(scheduler): waits on a prompt (custom emote tgui_input_text/tgui_alert)
 	// s-s-snowflake
 	if(src.stat == DEAD && act != "deathgasp")
@@ -62,7 +62,7 @@
 
 		if(act == "help")
 			if(COOLDOWN_FINISHED(cooldowns_view(src), next_emote_refresh))
-				var/list/usable_emotes = list()
+				var/list/usable_emotes /*: list(text = /datum/decl/emote) */ = list()
 				STATE_SET(src, cooldowns, next_emote_refresh, world.time + (EMOTE_REFRESH_SPAM_COOLDOWN))
 				for(var/emote in get_available_emotes())
 					var/datum/decl/emote/emote_datum = GLOB.decls_repository.get_decl(emote)
@@ -137,7 +137,7 @@
 
 #undef EMOTE_REFRESH_SPAM_COOLDOWN
 
-/proc/format_emote(mob/source, emoter = null, message = null)
+/proc/format_emote(mob/source, emoter /*: /mob */ = null, message = null as text) as /list /*returns: list(text = null|text)*/
 	var/pretext
 	var/subtext
 	var/nametext
@@ -193,7 +193,7 @@
 	return list("pretext" = pretext, "nametext" = nametext, "subtext" = subtext)
 
 // Specific mob type exceptions below.
-/mob/living/silicon/ai/emote(act, type, message, typed = FALSE)
+/mob/living/silicon/ai/emote(act as text, type, message as text, typed = FALSE as num)
 	var/obj/machinery/hologram/holopad/T = src.holo
 	if(T && LAZYACCESS(T.masters, src)) //Is the AI using a holopad?
 		src.holopad_emote(message)

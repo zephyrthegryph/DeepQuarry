@@ -15,11 +15,11 @@
 // panel does not offer it.
 
 /// The key of a grant or of an open question: the asking player and the mechanic.
-/proc/pref_ask_key(mob/actor, mechanic)
+/proc/pref_ask_key(mob/actor, mechanic as text) as text
 	return "[actor.ckey]|[mechanic]"
 
 /// The answer to an Ask setting for `actor`: yes while an earlier yes still holds, else no (and, when nobody is just testing, the owner is asked).
-/proc/pref_ask_resolve(mob/owner, atom/actor, datum/pref_mechanic/M, datum/record/vore_prefs/R, list/explain, prefix)
+/proc/pref_ask_resolve(mob/owner, atom/actor, datum/pref_mechanic/M, datum/record/vore_prefs/R, list/explain, prefix as text) as num
 	var/mob/asker = ismob(actor) ? actor : null
 	if(M.accidental || !asker?.ckey)
 		explain?.Add("[prefix]the setting is ask, which counts as no here: this does not happen on purpose by a player.")
@@ -40,7 +40,7 @@
 /// The input event `asker` is acting through right now, with the fingerprint of their situation (pref_ask_situation()), or null when
 /// there is none that is safe to replay: the check did not come from an input (a timer continuation, an AI), or the input is not a
 /// click, double click, drag, menu pick or window action of the asker's own, from the client that drives them now.
-/proc/pref_ask_pending_action(mob/asker, mob/owner)
+/proc/pref_ask_pending_action(mob/asker, mob/owner) as /list /*returns: list(text = /datum/input_event|list(text = /turf|null|num|text))*/
 	var/datum/input_event/E = input_resolving()
 	if(!E)
 		return null
@@ -50,14 +50,14 @@
 	return list("event" = E, "situation" = pref_ask_situation(asker, owner))
 
 /// The input kinds a yes may replay: a player's own deliberate act on something. A hover, the wheel, a mouse press, a chat link, say and point are not.
-/proc/pref_ask_replayable_kind(datum/input_event/E)
+/proc/pref_ask_replayable_kind(datum/input_event/E) as num
 	if(E.type == /datum/input_event/click || E.type == /datum/input_event/click/double)
 		return TRUE
 	return istype(E, /datum/input_event/drag) || istype(E, /datum/input_event/menu) || istype(E, /datum/input_event/ui_act)
 
 /// What must not have changed for a replay to be the same action: the actor's active-hand item, combat mode and attack variant, the
 /// targeted zone, and where the actor and the owner stood.
-/proc/pref_ask_situation(mob/actor, mob/owner)
+/proc/pref_ask_situation(mob/actor, mob/owner) as /list /*returns: list(text = /turf|null|num|text)*/
 	var/obj/item/held = actor.get_active_hand()
 	return list(
 		"held" = held ? REF(held) : null,
@@ -69,8 +69,8 @@
 	)
 
 /// Null when the situation of `actor` and `owner` still matches `was` (pref_ask_situation()), else what changed. Both may have moved one tile.
-/proc/pref_ask_situation_change(list/was, mob/actor, mob/owner)
-	var/list/now = pref_ask_situation(actor, owner)
+/proc/pref_ask_situation_change(list/was, mob/actor, mob/owner) as text
+	var/list/now /*: list(text = /turf|null|num|text) */ = pref_ask_situation(actor, owner)
 	if(now["held"] != was["held"])
 		return "the held item changed"
 	if(now["combat"] != was["combat"] || now["variant"] != was["variant"])
@@ -84,12 +84,12 @@
 	return null
 
 /// Whether turf `now` is within one tile of `was` on the same level.
-/proc/pref_ask_near(turf/was, turf/now)
-	return was && now && was.z == now.z && get_dist(was, now) <= 1
+/proc/pref_ask_near(turf/was, turf/now) as num
+	return was && now && exterior_deck_within(was, now, 1)
 
 /// Asks this mob (the owner) once per PREF_ASK_TIMEOUT for each player and mechanic. `pending` is the asker's action to replay on a yes
 /// (pref_ask_pending_action()), or null.
-/mob/proc/pref_ask_start(mob/asker, mechanic, list/pending)
+/mob/proc/pref_ask_start(mob/asker, mechanic as text, list/pending) as null
 	var/datum/record/vore_prefs/R = pref_record_of(src)
 	var/datum/pref_mechanic/M = GLOB.pref_mechanics[mechanic]
 	if(!R || !M || !ckey || asker == src)
@@ -108,7 +108,7 @@
 	log_vore("PREF ASK: [key_name(src)] asked about [mechanic] for [key_name(asker)] ([E ? "their [E.type] is kept for a replay" : "no input to replay"])")
 
 /// The owner's answer, or the question ending unanswered (timed out, or cancelled because someone left).
-/mob/proc/pref_ask_answered(datum/act/request/A)
+/mob/proc/pref_ask_answered(datum/act/request/A) as null
 	var/mob/asker = A.request.asker
 	var/mechanic = A.request.captured?["mechanic"]
 	var/list/pending = A.request.captured?["pending"]
@@ -135,7 +135,7 @@
 	input_submit(E)
 
 /// Null when the kept action may be replayed for `asker` now, else why not.
-/mob/proc/pref_ask_replay_refusal(mob/asker, list/pending)
+/mob/proc/pref_ask_replay_refusal(mob/asker, list/pending) as text
 	var/datum/input_event/E = pending?["event"]
 	if(!E)
 		return "no input of theirs ran the check (a timer, an AI or a non-replayable input)"

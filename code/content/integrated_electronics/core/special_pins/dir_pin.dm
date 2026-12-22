@@ -3,7 +3,7 @@
 	name = "dir pin"
 
 /datum/prompt/number/typed_pin_dir
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 
 /datum/prompt/number/typed_pin_dir/present(mob/user)
 	var/datum/tgui_input_number/prompt/box = new(user, question, title || "Number Input", default, isnull(max_value) ? INFINITY : max_value, isnull(min_value) ? 0 : min_value, timeout, !isnull(step), GLOB.tgui_always_state)
@@ -21,15 +21,16 @@
 		return
 	open_request(src, /datum/prompt/number/typed_pin_dir, PROC_REF(pin_input_entered), answerer = user, original_client_ckey = original_client_ckey, timeout = 0, question = "Please type in a valid dir number.  Valid dirs are;\nNorth/Fore = [NORTH],\nSouth/Aft = [SOUTH],\nEast/Starboard = [EAST],\nWest/Port = [WEST],\nNortheast = [NORTHEAST],\nNorthwest = [NORTHWEST],\nSoutheast = [SOUTHEAST],\nSouthwest = [SOUTHWEST],\nUp = [UP],\nDown = [DOWN]", title = "[src] dir writing", min_value = 0, max_value = INFINITY, step = 1)
 
-/datum/integrated_io/dir/proc/pin_input_entered(datum/act/request/A)
+/datum/integrated_io/dir/proc/pin_input_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_pin_input(A)
 	SStgui.update_uis(src)
 
-/datum/integrated_io/dir/proc/apply_pin_input(datum/act/request/A)
+/datum/integrated_io/dir/proc/apply_pin_input(datum/act/request/A) as null
 	var/datum/prompt/number/typed_pin_dir/request = A.request
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	if(!user)
 		return
 	var/new_data = A.answer.value
@@ -37,7 +38,7 @@
 		to_chat(user, span_notice("You input [new_data] into the pin."))
 		write_data_to_pin(new_data)
 
-/datum/integrated_io/dir/write_data_to_pin(new_data)
+/datum/integrated_io/dir/write_data_to_pin(new_data as num)
 	if(isnull(new_data) || (new_data in (GLOB.alldirs + list(UP, DOWN))))
 		set_data(new_data)
 		holder().on_data_written()

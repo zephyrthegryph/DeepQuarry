@@ -15,7 +15,7 @@
 	/// The name of the action
 	var/name = "Generic Action" as text
 	/// The description of what the action does, shown when the player hovers its button
-	var/desc
+	var/desc //: text|null
 	/// The datum the action is attached to (action_target()): if it is deleted, the action is as well. Set in New() via link_to().
 	/// PLEASE set a target if you're making an action.
 	var/datum/acts_for
@@ -49,21 +49,21 @@ CAPABILITIES(/datum/action)
 	return granted_to
 
 /// The owner link went: when the owner is the one being deleted, the action leaves it.
-/datum/action/proc/owner_unlinked(mob/owner)
+/datum/action/proc/owner_unlinked(mob/owner) as null
 	if(QDELETED(src) || QDELETED(owner))
 		Remove(owner)
 
 /// The action leaves its owner when it is deleted.
-/datum/action/on_destroy(force)
+/datum/action/on_destroy(force as num)
 	if(granted_to)
 		Remove(granted_to)
 	..()
 
-/datum/action/New(Target)
+/datum/action/New(Target /*: /datum */)
 	link_to(Target)
 
 /// Links the passed target to our action (the action_for relation: its deletion deletes us)
-/datum/action/proc/link_to(Target)
+/datum/action/proc/link_to(Target /*: /datum */) as null
 	if(Target)
 		rel_set(src, nameof(acts_for), Target)
 
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/action)
 ACTION(mob_granted_action, datum/action/action, FIXED, notice = /datum/notice/mob_granted_action)
 
 /// Grants the action to the passed mob, making it the owner: it joins the mob's ability list.
-/datum/action/proc/Grant(mob/grant_to)
+/datum/action/proc/Grant(mob/grant_to) as null
 	if(!grant_to)
 		Remove(action_owner())
 		return
@@ -92,7 +92,7 @@ ACTION(mob_granted_action, datum/action/action, FIXED, notice = /datum/notice/mo
 ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mob_removed_action)
 
 /// Remove the passed mob from being owner of our action: it leaves the mob's ability list.
-/datum/action/proc/Remove(mob/remove_from)
+/datum/action/proc/Remove(mob/remove_from) as null
 	SHOULD_CALL_PARENT(TRUE)
 
 	if(remove_from)
@@ -109,13 +109,13 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 
 /// Actually triggers the effects of the action.
 /// Called when the ability is used from the Abilities tab or its hotkey, for example.
-/datum/action/proc/Trigger(trigger_flags)
+/datum/action/proc/Trigger(trigger_flags /*: num */) as num
 	if(!IsAvailable())
 		return FALSE
 	return TRUE
 
 /// Whether our action is currently available to use or not
-/datum/action/proc/IsAvailable()
+/datum/action/proc/IsAvailable() as num
 	var/mob/owner = action_owner()
 	if(!owner)
 		return FALSE
@@ -134,7 +134,7 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 	return TRUE
 
 /// The state of the ability changed (a toggle flipped, a cooldown began, its icon changed): the owner's Abilities tab is told.
-/datum/action/proc/ability_changed()
+/datum/action/proc/ability_changed() as null
 	var/mob/owner = action_owner()
 	owner?.abilities_changed()
 
@@ -142,33 +142,33 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 
 /// The id that names this ability in a player's saved order and in the hotkey log: the same ability gets the same id every round.
 /// Two entries with one id (two flashlights) keep the order they were gained in.
-/datum/action/proc/ability_id()
+/datum/action/proc/ability_id() as text
 	var/datum/target = action_target()
 	return target ? "[ability_category]/[type]/[target.type]" : "[ability_category]/[type]"
 
 /// The hover text: the action's description, or its name.
-/datum/action/proc/ability_desc()
+/datum/action/proc/ability_desc() as text
 	return desc || name
 
 /// The cost to use it as short text ("40 energy"), or null.
-/datum/action/proc/ability_cost()
+/datum/action/proc/ability_cost() as text
 	return null
 
 /// Deciseconds until it can be used again, 0 when it is ready.
-/datum/action/proc/ability_cooldown_left()
+/datum/action/proc/ability_cooldown_left() as num
 	return 0
 
 /// Null when it is not a toggle, else whether it is on.
-/datum/action/proc/ability_toggled()
+/datum/action/proc/ability_toggled() as num
 	return null
 
 /// Progress (0 to 1) of what the ability is doing now when it is a channel in progress, or null.
-/datum/action/proc/ability_channel()
+/datum/action/proc/ability_channel() as null
 	return null
 
 /// Null when the ability can be used now, else why not (shown greyed on hover). `menu_rows`: the owner's op_menu() rows when the caller has
 /// them already (an op's entry reads its refusal there).
-/datum/action/proc/ability_refusal(list/menu_rows)
+/datum/action/proc/ability_refusal(list/menu_rows /*: list(record(key = text, label = text, enabled = num, reason = text|null, id = text, name = text, desc = text|null)) */) as text
 	var/mob/owner = action_owner()
 	if(!owner)
 		return "nobody has this ability"
@@ -188,15 +188,15 @@ ACTION(mob_removed_action, datum/action/action, FIXED, notice = /datum/notice/mo
 
 /// Whether the Abilities tab lists this entry now. An entry that is not listed is not shown, not numbered, and does not count in the player's
 /// order or hotkey slots, until it is listed again (ability_changed() and update_mob_action_buttons() refresh the tab when that may have changed).
-/datum/action/proc/ability_listed()
+/datum/action/proc/ability_listed() as num
 	return TRUE
 
 /// Whether the Abilities tab shows this entry (and so numbers it, orders it and gives it a hotkey slot): an ability that belongs to an item (an item action,
 /// a carried item's button op) is in the item's Inspect tab (inspect_actions.dm) and in the tab only when it opts in to a hotkey (ability_bindable(): the
 /// ones a player uses often), so the slot number it holds is seen. Every other ability, a mob's own, is in the tab.
-/datum/action/proc/ability_in_tab()
+/datum/action/proc/ability_in_tab() as num
 	return TRUE
 
 /// Whether this ability can have a hotkey: it opts in with `ability_hotkey` (an op: a menu(bind =) with a keybinding row, or menu(hotkey = TRUE)).
-/datum/action/proc/ability_bindable()
+/datum/action/proc/ability_bindable() as num
 	return ability_hotkey

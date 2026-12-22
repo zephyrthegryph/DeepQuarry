@@ -1,7 +1,7 @@
 // The pet customize panel (code/content/mob/living/simple_mob/pet_customize_panel.dm): the settings verbs of a simple mob in one window.
 
 /// The ids of the settings a pet panel lists now.
-/datum/unit_test/proc/pet_setting_ids(datum/pet_panel/panel)
+/datum/unit_test/proc/pet_setting_ids(datum/pet_panel/panel) as /list
 	var/list/ids = list()
 	for(var/list/row as anything in panel.ui_data(null)["settings"])
 		ids[row["id"]] = row

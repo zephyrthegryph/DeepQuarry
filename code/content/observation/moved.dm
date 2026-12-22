@@ -14,13 +14,13 @@
 * Movement Handling *
 ********************/
 // Entered() typically lifts the moved event, but in the case of null-space we'll have to handle it.
-/atom/movable/Move(atom/newloc, direct = 0, movetime)
+/atom/movable/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/old_loc = loc
 	. = ..()
 	if(. && !loc)
 		PUBLISH(src, movable_attempted_move, old_loc = old_loc, new_loc = null)
 
-/atom/movable/forceMove(atom/destination, direction, movetime) // pass movetime through
+/atom/movable/forceMove(atom/destination, direction as num, movetime as num) // pass movetime through
 	var/old_loc = loc
 	. = ..()
 	if(. && !loc)

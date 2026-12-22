@@ -19,5 +19,5 @@
 	// They shred the alveoli too.
 	factors = alist(STAT_GAS_EXCHANGE = 0.4)
 
-/datum/reagent/shredding_nanites/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/shredding_nanites/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_CUT, 4 * removed, source = src)

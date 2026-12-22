@@ -15,7 +15,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/toxin/zombiepowder/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/zombiepowder/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return
@@ -28,7 +28,7 @@
 	M.status_set(STAT_PARALYZED, max(M.status_units(STAT_PARALYZED), 10))
 
 // its mob wakes from fake death.
-/datum/reagent/toxin/zombiepowder/on_destroy(force)
+/datum/reagent/toxin/zombiepowder/on_destroy(force as num)
 	if(holder && holder.my_atom && ismob(holder.my_atom))
 		var/mob/M = holder.my_atom
 		M.set_status_flags(M.status_flags & ~FAKEDEATH)

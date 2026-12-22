@@ -9,12 +9,13 @@
 	charge_cost = 240
 	projectile_type = /obj/item/projectile/beam/mouselaser
 	battery_lock = 1
-	var/tf_type = /mob/living/simple_mob/animal/passive/mouse	//This type is what kind of mob it will try to turn people into!
+	/// The mob type this gun transforms its target into.
+	var/tf_type = /mob/living/simple_mob/animal/passive/mouse //: path /mob/living|null
 	var/cooldown = 0 as num											//automatically set when used
 	var/cooldown_time = 15 SECONDS as num								//the amount of time between shots
 	var/tf_admin_pref_override = FALSE as num							//Overrides pref checks
 	var/tf_allow_select = FALSE as num									//Toggles if the gun is able to pick between things in the 'tf_possible_types' variable
-	var/tf_possible_types = list(								//The different types of mob the gun can pick between
+	var/tf_possible_types = list( //: list(text=path /mob/living)
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,
 		"rat" = /mob/living/simple_mob/animal/passive/mouse/rat,
 		"dust jumper" = /mob/living/simple_mob/vore/alienanimals/dustjumper
@@ -28,28 +29,31 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	return TRUE
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()): pick a type to turn things into.
-/obj/item/gun/energy/mouseray/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/energy/mouseray/gun_operate(datum/act/op/A, callback as num)
 	. = ..()
 	if(. == OP_OK)
 		return OP_OK
 	if(tf_allow_select)
 		pick_type(A.actor)
 
-/obj/item/gun/energy/mouseray/proc/pick_type(mob/user)
-	var/list/offered_types = tf_possible_types
+/obj/item/gun/energy/mouseray/proc/pick_type(mob/user) as null
+	var/list/offered_types /*: list(text = path) */ = tf_possible_types
 	open_request(src, /datum/prompt/choice/mouseray_type, PROC_REF(type_picked), answerer = user, title = name, choices = offered_types?.Copy())
 
-/obj/item/gun/energy/mouseray/proc/type_picked(datum/act/request/context)
+/obj/item/gun/energy/mouseray/proc/type_picked(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/user = context.request.answerer
 	var/choice = context.answer.value
 	if(choice)
-		tf_type = tf_possible_types[choice]
+		var/chosen_type = tf_possible_types[choice]
+		if(!ispath(chosen_type, /mob/living))
+			return
+		tf_type = chosen_type
 		to_chat(user, span_notice("You selected [choice]."))
 	SStgui.update_uis(src)
 
-/obj/item/gun/energy/mouseray/Fire(atom/target, mob/living/user, clickparams, pointblank, reflex)
+/obj/item/gun/energy/mouseray/Fire(atom/target, mob/living/user, clickparams as text, pointblank as num, reflex as num)
 	if(!COOLDOWN_FINISHED(src, cooldown))
 		to_chat(user, span_warning("\The [src] isn't ready yet."))
 		return
@@ -75,7 +79,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	nodamage = 1
 	damage = 0
 	range = 7
-	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
+	var/tf_type = /mob/living/simple_mob/animal/passive/mouse //: path /mob/living|null
 	var/tf_admin_pref_override = FALSE as num
 
 	muzzle_type = /obj/effect/projectile/muzzle/laser_omni
@@ -83,9 +87,9 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 	impact_type = /obj/effect/projectile/impact/laser_omni
 
 /obj/item/projectile/beam/mouselaser/on_hit(atom/target)
-	var/mob/living/M = target
-	if(!istype(M))
+	if(!istype(target, /mob/living))
 		return
+	var/mob/living/M = target
 	if(istype(M,/mob/living/carbon) && !M.mind)
 		return
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
@@ -102,7 +106,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 
 		M.tf_into(new_mob)
 
-/obj/item/projectile/beam/mouselaser/proc/spawn_mob(mob/living/target)
+/obj/item/projectile/beam/mouselaser/proc/spawn_mob(mob/living/target) as /mob/living
 	if(!ispath(tf_type))
 		return
 	var/new_mob = new tf_type(get_turf(target))
@@ -152,9 +156,9 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 					continue //In case they have multiple voices through adminbus.
 		else
 			return
-	var/mob/living/M = target
-	if(!istype(M))
+	if(!istype(target, /mob/living))
 		return
+	var/mob/living/M = target
 	if(target != firer)	//If you shot yourself, you probably want to be TFed so don't bother with prefs.
 		if(!pref_allowed(M, firer, PREF_TRANSFORM) && !tf_admin_pref_override)
 			firer.visible_message(span_warning("\The [src] buzzes impolitely."))
@@ -263,7 +267,7 @@ CAPABILITIES(/obj/item/gun/energy/mouseray)
 CAPABILITIES(/obj/item/gun/energy/mouseray/metamorphosis/advanced/random)
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(multitool_used)))
 
-/obj/item/gun/energy/mouseray/metamorphosis/advanced/random/proc/multitool_used(datum/act/op/A)
+/obj/item/gun/energy/mouseray/metamorphosis/advanced/random/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(tf_allow_select)
 		to_chat(user, span_warning("You scramble the stored data on \the [src], making it less reliable."))

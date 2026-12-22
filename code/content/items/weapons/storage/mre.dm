@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/storage/mre)
 	op("tear_open", in_hand(), label("Open"), then(PROC_REF(tear_open)))
 
 /// Used in hand: it is torn open and shows what is inside.
-/obj/item/storage/mre/proc/tear_open(datum/act/op/A)
+/obj/item/storage/mre/proc/tear_open(datum/act/op/A) as num
 	open(A.actor)
 	return OP_OK
 
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/item/storage/mrebag)
 	op("tear_open", in_hand(), label("Open"), then(PROC_REF(tear_open)))
 
 /// Used in hand: it is torn open and shows what is inside.
-/obj/item/storage/mrebag/proc/tear_open(datum/act/op/A)
+/obj/item/storage/mrebag/proc/tear_open(datum/act/op/A) as num
 	open(A.actor)
 	return OP_OK
 
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/item/storage/box/tgmc_mre)
 	setup(PROC_REF(pickflavor))
 	configure(storage(max_size = 0))
 
-/obj/item/storage/box/tgmc_mre/proc/pickflavor()
+/obj/item/storage/box/tgmc_mre/proc/pickflavor() as null
 	var/entree = pick("boneless pork ribs", "grilled chicken", "pizza square", "spaghetti", "chicken tenders")
 	var/side = pick("meatballs", "cheese spread", "beef turnover", "mashed potatoes")
 	var/snack = pick("biscuit", "pretzels", "peanuts", "cracker")
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/item/storage/box/tgmc_mre)
 
 
 /// The first thing that moves in or out opens the wrapper.
-/obj/item/storage/box/tgmc_mre/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/item/storage/box/tgmc_mre/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	set_isopened(1)
 	return ..()
 
@@ -364,15 +364,15 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
 	param(nameof(flavor_at_make), pos = 1, apply = PROC_REF(pack_flavor))
 
 /// The flavour a component is made as (its constructor param).
-/obj/item/reagent_containers/food/snacks/tgmc_mre_component/var/flavor_at_make
+/obj/item/reagent_containers/food/snacks/tgmc_mre_component/var/flavor_at_make //: text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/pack_flavor(newflavor)
+/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/pack_flavor(newflavor as text) as null
 	determinetype(newflavor)
 	desc = "A packaged [flavor] from a Meal Ready-to-Eat, there is a lengthy list of [pick("obscure", "arcane", "unintelligible", "revolutionary", "sophisticated", "unspellable")] ingredients and addictives printed on the back."
 
 /// Declared setup: add initial seasoning, after its parents initialize.
-/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/add_initial_seasoning()
+/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/add_initial_seasoning() as null
 	if(seasoning)
 		reagents.add_reagent(seasoning, 1)
 
@@ -381,7 +381,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/tgmc_mre_component)
 	name = "\improper" + flavor
 	desc = "The contents of a standard issue CRS MRE. This one is " + flavor + "."
 
-/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/determinetype(newflavor)
+/obj/item/reagent_containers/food/snacks/tgmc_mre_component/proc/determinetype(newflavor as text) as null
 	name = "\improper MRE component" + " (" + newflavor + ")"
 	flavor = newflavor
 	var/static/tastes = list("something scrumptious","nothing","the usual grub","something mediocre","hell","heaven","tentalization","disgust","dog food","cat food","fish food","recycled pizza","junk","trash","rubbish","sawdust","nutraloafs","gourmand food","gourmet food","moistness","squalidness","old grub","actually good food","bleach","soap","sand","synthetic grub","blandness","prison food","Discount Dan's","Discount Dan's Special","Discount Dan's leftovers","yesterday leftovers","microwaved leftovers","leftovers","UPP rations","uncooked grub","overcooked grub","not-so-bad grub","pinapple pizza flavored grub","mystery food","burnt food","frozen food","lukewarm food","rancidness","processed grub","crunchiness","faux meat","something false","low-calorie food","high-carb food","transfat-free food","gluten-free food","delictableness","acid","mintiness","sauciness","saltiness","extreme saltiness","spiced grub","crispness","questionable grub","something untastable","bitterness","savoriness","sourness","sweetness","umami","chewing gum","shoe polish","the jungle","indigestion","oldberries","butter","lard","oil","grass","cough syrup","water","iron","rubber","lead","bronze","wood","paper","plastic","kevlar","cloth","buckshot","gunpowder","black powder","petroleum","gasoline","diesel","biofuel","paint","jelly","slime","sludge","tofu","dietetic food","counterfeit food","grossness","dryness","tartiness","cryogenic juice","the secret ingredient","the ninth element","compressed matter","deep-fried food","double-fried food","a culinary apocalypse","experimental post-modern cuisine","a disaster","muckiness","mustard","mordant","citruses","crayon dust")

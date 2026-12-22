@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	default_parts()
 
 
-/obj/machinery/power/tesla_coil/proc/zap_wire_pulsed(datum/act/A)
+/obj/machinery/power/tesla_coil/proc/zap_wire_pulsed(datum/act/A) as null
 	zap()
 
 /obj/machinery/power/tesla_coil/RefreshParts()
@@ -76,23 +76,23 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	look.state("[icontype][panel_open ? "_open" : ""][anchored]")
 
 /// Pulling someone: the empty hand buckles them.
-/proc/tesla_buckle_grabbing(datum/act/op/A)
+/proc/tesla_buckle_grabbing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	READS_FROM(user)
 	return !!user?.pulling_target()
 
-/obj/machinery/power/tesla_coil/proc/grabbing(datum/act/op/A)
+/obj/machinery/power/tesla_coil/proc/grabbing(datum/act/op/A) as num
 	return tesla_buckle_grabbing(A)
 
 /// A grab-intent hand buckles whoever the actor is pulling to it.
-/obj/machinery/power/tesla_coil/proc/buckle_pulled(datum/act/op/A)
+/obj/machinery/power/tesla_coil/proc/buckle_pulled(datum/act/op/A) as num
 	user_buckle_mob(A.actor?.pulling_target(), A.actor)
 	return OP_OK
 
 /// The multitool's answer: the coil is rebuilt as the chosen kind, with its parts.
-/obj/machinery/power/tesla_coil/proc/modified(datum/act/op/A)
+/obj/machinery/power/tesla_coil/proc/modified(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/modification_decision = R?.value
 	if(!modification_decision || QDELETED(src) || QDELETED(user))
 		return OP_OK
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	spent(src, user)
 	return OP_OK
 
-/obj/machinery/power/tesla_coil/proc/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/proc/coil_act(power as num, explosive as num, current_jumps as num) as null
 	var/power_produced = power / power_loss
 	add_avail(power_produced*input_power_multiplier)
 	flick("[icontype]hit", src)
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil)
 	tesla_zap(src, zap_range, power_produced, current_jumps = current_jumps)
 
 //Unused.
-/obj/machinery/power/tesla_coil/proc/zap(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/proc/zap(power as num, explosive, current_jumps as num) as num
 	if(!COOLDOWN_FINISHED(src, zap_cooldown_until) || !power_region)
 		return FALSE
 	COOLDOWN_START(src, zap_cooldown_until, zap_cooldown)
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil/relay)
 	input_power_multiplier = 1 //So we don't show the examine text further above.
 	relay_efficiency = 0.85 + get_part_rating(/obj/item/stock_parts/capacitor) * 0.05
 
-/obj/machinery/power/tesla_coil/relay/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/relay/coil_act(power as num, explosive as num, current_jumps as num)
 	var/diminishing_returns = 1 + ((current_jumps * 0.1)-0.1) //The more jumps, the less effective the amplifier is. At 10 jumps, it's only 1/2 as effective.
 	var/power_relayed = ((power * relay_efficiency) / diminishing_returns)
 	if(power_relayed < power && relay_efficiency >= 1)
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil/splitter)
 	..()
 	split_count = get_part_rating(/obj/item/stock_parts/capacitor)
 
-/obj/machinery/power/tesla_coil/splitter/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/splitter/coil_act(power as num, explosive as num, current_jumps as num)
 	var/power_per_bolt = power / (split_count + 1)
 	var/power_produced = power_per_bolt / power_loss
 	add_avail(power_produced * input_power_multiplier)
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil/amplifier)
 	amp_eff = 1.075 + (cap_rating * AMPLIFIER_STRENGTH) - (cap_count * AMPLIFIER_STRENGTH)
 	input_power_multiplier = 1 //no mult for you
 
-/obj/machinery/power/tesla_coil/amplifier/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/amplifier/coil_act(power as num, explosive as num, current_jumps as num)
 	var/diminishing_returns = 1 + ((current_jumps * 0.1)-0.1) //The more jumps, the less effective the amplifier is. At 10 jumps, it stops increasing power. Use something else!
 	var/power_produced = ((power * amp_eff) / diminishing_returns)
 	if(power_produced < power)
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil/recaster)
 	..()
 	zap_range = 5 + get_part_rating(/obj/item/stock_parts/capacitor)
 
-/obj/machinery/power/tesla_coil/recaster/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/recaster/coil_act(power as num, explosive as num, current_jumps as num)
 	var/power_relayed = power / power_loss
 	var/power_produced = power / (power_loss * 2)
 	add_avail(power_produced*input_power_multiplier)
@@ -309,7 +309,7 @@ CAPABILITIES(/obj/machinery/power/tesla_coil/collector)
 	if(input_power_multiplier == 1)
 		input_power_multiplier = 2
 
-/obj/machinery/power/tesla_coil/collector/coil_act(power, explosive, current_jumps)
+/obj/machinery/power/tesla_coil/collector/coil_act(power as num, explosive as num, current_jumps as num)
 	add_avail(power*input_power_multiplier)
 	flick("[icontype]hit", src)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGSHOCK)
@@ -331,15 +331,15 @@ CAPABILITIES(/obj/machinery/power/grounding_rod)
 	part_replacement()
 	op("buckle", hand(), label("Buckle"), when(req_empty_hand()), when_proc(PROC_REF(grabbing)), wait(0), then(PROC_REF(buckle_pulled)))
 
-/obj/machinery/power/grounding_rod/proc/grabbing(datum/act/op/A)
+/obj/machinery/power/grounding_rod/proc/grabbing(datum/act/op/A) as num
 	return tesla_buckle_grabbing(A)
 
 /// A grab-intent hand buckles whoever the actor is pulling to it.
-/obj/machinery/power/grounding_rod/proc/buckle_pulled(datum/act/op/A)
+/obj/machinery/power/grounding_rod/proc/buckle_pulled(datum/act/op/A) as num
 	user_buckle_mob(A.actor?.pulling_target(), A.actor)
 	return OP_OK
 
-/obj/machinery/power/grounding_rod/examine(user)
+/obj/machinery/power/grounding_rod/examine(user /*: /mob */)
 	. = ..()
 	if(anchored)
 		. += span_notice("It has been securely bolted down and is ready for operation.")

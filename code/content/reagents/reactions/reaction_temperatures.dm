@@ -15,7 +15,7 @@
 //   VIOLENT   explosives and their kin: a hot plate set high, and care                                                         85 .. 220     130 .. 170
 
 /// class => list(range low, ideal low, ideal high, range high), kelvin.
-GLOBAL_LIST_INIT(reaction_temperature_classes, list(
+GLOBAL_LIST_INIT(reaction_temperature_classes, list( //: list(text = list(num))
 	REACTION_TEMP_AMBIENT = list(T0C - 30, T0C - 10, T0C + 60, T0C + 120),
 	REACTION_TEMP_GENTLE = list(T0C, T0C + 15, T0C + 40, T0C + 75),
 	REACTION_TEMP_WARM = list(T0C + 25, T0C + 45, T0C + 65, T0C + 95),
@@ -24,7 +24,7 @@ GLOBAL_LIST_INIT(reaction_temperature_classes, list(
 ))
 
 /// class => the recipes filed under it: a rule type, which takes its subtypes with it. The first class naming a type (or one above it) wins.
-GLOBAL_LIST_INIT(reaction_temperature_assignments, list(
+GLOBAL_LIST_INIT(reaction_temperature_assignments, list( //: list(text = list(path))
 	REACTION_TEMP_VIOLENT = list(
 		/transformation/chem/instant/explosion_potassium,
 		/transformation/chem/instant/flash_powder,
@@ -77,10 +77,10 @@ GLOBAL_LIST_INIT(reaction_temperature_assignments, list(
 ))
 
 /// Recipes whose type path holds one of these words are AMBIENT too: the paints, the carpets and dyes, the virus foods (dozens of siblings, no common parent).
-GLOBAL_LIST_INIT(reaction_temperature_ambient_words, list("_paint", "carpet", "virus_food"))
+GLOBAL_LIST_INIT(reaction_temperature_ambient_words, list("_paint", "carpet", "virus_food")) //: list(text)
 
 /// The class a rule type is filed under.
-/proc/reaction_temperature_class(rule_type)
+/proc/reaction_temperature_class(rule_type /*: path */) as text
 	for(var/class in GLOB.reaction_temperature_assignments)
 		for(var/assigned_type in GLOB.reaction_temperature_assignments[class])
 			if(ispath(rule_type, assigned_type))
@@ -92,16 +92,16 @@ GLOBAL_LIST_INIT(reaction_temperature_ambient_words, list("_paint", "carpet", "v
 	return REACTION_TEMP_GENTLE
 
 /// The rule type => its band (list(range low, ideal low, ideal high, range high), K): every instant chemistry rule that exists.
-/proc/build_reaction_temperature_table()
-	var/list/table = list()
+/proc/build_reaction_temperature_table() as /list /*returns: list(path = list(num))*/
+	var/list/table /*: list(path = list(num)) */ = list()
 	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium == MEDIUM_REAGENTS && X.regime == REGIME_INSTANT && !X.route_id && ispath(X.rule_type, /transformation/chem))
 			table[X.rule_type] = GLOB.reaction_temperature_classes[reaction_temperature_class(X.rule_type)]
 	return table
 
-GLOBAL_TABLE(reaction_temperature_table, GLOBAL_PROC_REF(build_reaction_temperature_table))
+GLOBAL_TABLE(reaction_temperature_table, GLOBAL_PROC_REF(build_reaction_temperature_table)) //: list(text = list(path = list(num)))
 
 /// The band of a chemistry rule: list(range low, ideal low, ideal high, range high) in kelvin, or null (a rule that is not an instant chemistry recipe).
-/proc/reaction_temperature_profile(rule_type)
-	var/list/table = GLOBAL_TABLE_GET(reaction_temperature_table)
+/proc/reaction_temperature_profile(rule_type /*: path */) as /list /*returns: list(num)*/
+	var/list/table /*: list(path = list(num)) */ = GLOBAL_TABLE_GET(reaction_temperature_table)
 	return table[rule_type]

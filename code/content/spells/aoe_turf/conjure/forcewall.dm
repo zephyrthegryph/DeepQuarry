@@ -33,7 +33,7 @@
 	opacity = 0
 	density = TRUE
 
-/obj/effect/forcefield/bullet_act(obj/item/projectile/Proj, def_zone)
+/obj/effect/forcefield/bullet_act(obj/item/projectile/Proj, def_zone as text)
 	var/turf/T = get_turf(src.loc)
 	if(T)
 		for(var/mob/M in turf_contents_of_type(T, /mob))

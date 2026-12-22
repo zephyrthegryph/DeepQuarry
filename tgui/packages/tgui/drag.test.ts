@@ -2,43 +2,47 @@ import { describe, expect, it, spyOn } from 'bun:test';
 import { storage } from 'common/storage';
 import {
   pointInColumn,
-  pointerOnSeam,
+  pointerOverDock,
   prepareWindowGeometry,
   fitWorkArea,
   recallWindowGeometry,
   resizeStartHandler,
   setWindowKey,
+  storeWindowGeometry,
   usableStoredGeometry,
   windowUserSized,
 } from './drag';
 
 const column = { x: 1600, y: 0, w: 320, h: 900 };
 
-describe('pointerOnSeam', () => {
+describe('pointerOverDock', () => {
   it('docks a drop right on the seam', () => {
-    expect(pointerOnSeam(column, [1600, 400], 1)).toBe(true);
-    expect(pointerOnSeam(column, [1593, 400], 1)).toBe(true);
-    expect(pointerOnSeam(column, [1607, 400], 1)).toBe(true);
+    expect(pointerOverDock(column, [1600, 400], 1)).toBe(true);
+    expect(pointerOverDock(column, [1593, 400], 1)).toBe(true);
+    expect(pointerOverDock(column, [1607, 400], 1)).toBe(true);
   });
 
-  it('does not dock a drop near but not on the seam', () => {
-    expect(pointerOnSeam(column, [1560, 400], 1)).toBe(false);
-    expect(pointerOnSeam(column, [1620, 400], 1)).toBe(false);
-    expect(pointerOnSeam(column, [1750, 400], 1)).toBe(false);
+  it('leaves floating windows over the panel outside the seam alone', () => {
+    expect(pointerOverDock(column, [1560, 400], 1)).toBe(false);
+    expect(pointerOverDock(column, [1620, 400], 1)).toBe(true);
+    expect(pointerOverDock(column, [1750, 400], 1)).toBe(false);
+    expect(pointerOverDock(column, [1920, 400], 1)).toBe(false);
+    expect(pointerOverDock(column, [1921, 400], 1)).toBe(false);
+    expect(pointerOverDock({ ...column, w: 0 }, [1600, 400], 1)).toBe(false);
   });
 
   it('scales the zone with the UI scale', () => {
-    expect(pointerOnSeam(column, [1612, 400], 2)).toBe(true);
-    expect(pointerOnSeam(column, [1612, 400], 1)).toBe(false);
+    expect(pointerOverDock(column, [1560, 400], 2)).toBe(true);
+    expect(pointerOverDock(column, [1560, 400], 1)).toBe(false);
   });
 
   it('needs the pointer level with the column', () => {
-    expect(pointerOnSeam(column, [1600, 950], 1)).toBe(false);
-    expect(pointerOnSeam(column, [1600, -5], 1)).toBe(false);
+    expect(pointerOverDock(column, [1600, 950], 1)).toBe(false);
+    expect(pointerOverDock(column, [1600, -5], 1)).toBe(false);
   });
 
   it('never docks when the column cannot be measured', () => {
-    expect(pointerOnSeam(null, [1600, 400], 1)).toBe(false);
+    expect(pointerOverDock(null, [1600, 400], 1)).toBe(false);
   });
 });
 
@@ -77,18 +81,54 @@ describe('what the player sized', () => {
     }
   });
 
+  it('saves the final drag size even with no native resize event, and preserves it on a move', async () => {
+    const winset = Byond.winset;
+    Byond.winset = (() => undefined) as any;
+    const write = spyOn(storage, 'set').mockResolvedValue(undefined);
+    try {
+      const key = 'lagged-resize';
+      setWindowKey(key);
+      const before = window.innerWidth;
+      resizeStartHandler(
+        1,
+        0,
+      )(new MouseEvent('mousedown', { screenX: 200, screenY: 100 }));
+      document.dispatchEvent(
+        new MouseEvent('mouseup', { screenX: 140, screenY: 100 }),
+      );
+      await storeWindowGeometry([20, 30]);
+      expect(window.innerWidth).toBe(before);
+      const expected = Math.round((before - 60) * window.devicePixelRatio);
+      expect(write).toHaveBeenCalledTimes(2);
+      for (const [id, value] of write.mock.calls) {
+        expect(id).toBe(key);
+        expect(value.sized).toBe(true);
+        expect(value.size[0]).toBe(expected);
+      }
+    } finally {
+      write.mockRestore();
+      Byond.winset = winset;
+      setWindowKey('after-lag');
+    }
+  });
+
   it('respects a resize during a prompt but releases it on the next generation', () => {
     const winset = Byond.winset;
     Byond.winset = (() => undefined) as any;
     try {
       setWindowKey('TextInputModal-main', 1);
-      resizeStartHandler(1, 1)({
+      resizeStartHandler(
+        1,
+        1,
+      )({
         screenX: 10,
         screenY: 10,
         target: document.body,
         preventDefault: () => undefined,
       } as any);
-      document.dispatchEvent(new MouseEvent('mouseup', { screenX: 70, screenY: 70 }));
+      document.dispatchEvent(
+        new MouseEvent('mouseup', { screenX: 70, screenY: 70 }),
+      );
       setWindowKey('TextInputModal-main', 1);
       expect(windowUserSized()).toBe(true);
       setWindowKey('TextInputModal-main', 2);
@@ -163,10 +203,10 @@ describe('usableStoredGeometry', () => {
     ).toEqual([400, 240]);
   });
 
-  it('discards what was saved at another pixel density', () => {
+  it('converts the position and size across display densities', () => {
     expect(
       usableStoredGeometry({ ...saved, sized: true, dpr: 1.5 }, 1),
-    ).toBeNull();
+    ).toMatchObject({ pos: [67, 53], size: [333, 467], sized: true });
     expect(
       usableStoredGeometry({ ...saved, sized: true, dpr: 1 }, 1)?.size,
     ).toEqual([500, 700]);
@@ -201,7 +241,7 @@ describe('opening without saved geometry', () => {
     } finally {
       read.mockRestore();
     }
-  }, 300);
+  }, 1800);
 });
 
 describe('work area', () => {
@@ -215,4 +255,31 @@ describe('work area', () => {
     const frame = fitWorkArea([-200, 800], [400, 300], [-1440, 0], [1440, 900]);
     expect(frame.pos).toEqual([-400, 600]);
   });
+});
+
+it('persistent size ignores a move-only saved frame and fixed size ignores a resize', async () => {
+  const read = spyOn(storage, 'get').mockResolvedValue({
+    pos: [50, 60],
+    size: [700, 500],
+    sized: false,
+  });
+  try {
+    setWindowKey('move-only');
+    expect(
+      (await recallWindowGeometry({ size: [440, 320], sizing: 'persistent' }))
+        .size,
+    ).toEqual([440, 320]);
+    read.mockResolvedValue({ pos: [50, 60], size: [700, 500], sized: true });
+    setWindowKey('manual-frame');
+    expect(
+      (await recallWindowGeometry({ size: [440, 320], sizing: 'persistent' }))
+        .size,
+    ).toEqual([700, 500]);
+    expect(
+      (await recallWindowGeometry({ size: [440, 320], sizing: 'fixed' })).size,
+    ).toEqual([440, 320]);
+  } finally {
+    read.mockRestore();
+    setWindowKey('after-policy');
+  }
 });

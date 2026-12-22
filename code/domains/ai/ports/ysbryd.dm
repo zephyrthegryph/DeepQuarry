@@ -52,9 +52,10 @@ TYPE_TABLE(/mob/living/simple_mob/ysbryd, get_ai_behaviors, list( \
 	return AI_RESULT(2, Y)
 
 /datum/ai_behavior/ysbryd_haunt_bind/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/ysbryd/Y = brain.holder
-	if(!istype(Y))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/ysbryd))
 		return BEHAVIOR_DONE
+	var/mob/living/simple_mob/ysbryd/Y = controlled_mob
 	var/mob/living/threat = brain.primary_target()
 
 	if(threat)

@@ -1,7 +1,7 @@
 /obj/item/trash/material
 	icon = 'icons/obj/material_trash.dmi'
 	MATERIAL_NONE
-	var/list/matter_chances	//List of lists: list(mat_name, chance, amount)
+	var/list/matter_chances /* List of lists: list(mat_name, chance, amount) */ //: list(list(num|text))
 	/// The sprite family it rolls a variant of (rolls()): "[scrap_icon][0 to scrap_variants]".
 	var/scrap_icon as text|null
 	var/scrap_variants = 0 as num
@@ -11,12 +11,12 @@ CAPABILITIES(/obj/item/trash/material)
 	rolls(nameof(icon_state), PROC_REF(roll_scrap_icon), when = nameof(scrap_icon))
 
 /// Rolled before init (rolls()): one of the family's sprites.
-/obj/item/trash/material/proc/roll_scrap_icon(datum/roller/R)
+/obj/item/trash/material/proc/roll_scrap_icon(datum/roller/R) as text
 	return "[scrap_icon][R.number(0, scrap_variants)]"
 
 /// Declared setup: add scrap materials, after its parents initialize.
-/obj/item/trash/material/proc/add_scrap_materials()
-	for(var/list/L in matter_chances)
+/obj/item/trash/material/proc/add_scrap_materials() as null
+	for(var/list/L /*: list(num|text) */ in matter_chances)
 		if(prob(L[2]))
 			var/list/added = list()
 			added[L[1]] = max(0, L[3] + rand(-2,2))

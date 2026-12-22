@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/turf/space,/area/space)
+"ad" = (/turf/simulated/floor/tiled/white,/area/generated_station{name = "Aftercare"})
+"ae" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Aftercare"})
+"af" = (/obj/machinery/iv_drip{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Aftercare"})
+"ag" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Aftercare"})
+"ah" = (/obj/structure/sink{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Aftercare"})
+"ai" = (/obj/structure/bed/chair/comfy{dir = 1},/turf/simulated/floor/tiled/red,/area/generated_station{name = "Aftercare"})
+"aj" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Aftercare"})
+
+(1,1,1) = {"
+aaaaababababababaaaaac
+aaadadaeafagaeafadaaaa
+aaadadadadagadadadadaa
+aaadadadadagadadadadaa
+aaadadadadagadadadaeaa
+aaadadadadagadadadafaa
+aaahadaiaiagadadadajaa
+aaaaaaaaaaaaaaaaaaaaaa
+"}

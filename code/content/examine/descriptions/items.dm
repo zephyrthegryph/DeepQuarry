@@ -1,4 +1,4 @@
-/proc/describe_power(obj/item/source)
+/proc/describe_power(obj/item/source) as text
 	switch(combat_of(source).force)
 		if(0)
 			return "a negligable amount of"
@@ -21,7 +21,7 @@
 		if(101 to 2000)
 			return "a truly ruinous amount of"
 
-/proc/describe_throwpower(obj/item/source)
+/proc/describe_throwpower(obj/item/source) as text
 	switch(thrown_of(source).force)
 		if(0)
 			return "a negligable amount of"
@@ -44,7 +44,7 @@
 		if(101 to 2000)
 			return "a truly ruinous amount of"
 
-/proc/describe_penetration(obj/item/source)
+/proc/describe_penetration(obj/item/source) as text
 	switch(combat_of(source).armor_penetration)
 		if(0)
 			return "cannot pierce armor"
@@ -67,7 +67,7 @@
 		if(100 to 1000)
 			return "completely and utterly pierces all armor"
 
-/proc/describe_speed(obj/item/source)
+/proc/describe_speed(obj/item/source) as text
 	if(combat_of(source).attack_speed > DEFAULT_ATTACK_COOLDOWN)
 		return "a slow attack speed"
 	else if(combat_of(source).attack_speed < DEFAULT_ATTACK_COOLDOWN)
@@ -75,8 +75,8 @@
 	else
 		return "an average attack speed"
 
-/proc/examine_tags(atom/source)
-	var/list/info_stats = list()
+/proc/examine_tags(atom/source) as /list /*returns: list(text)*/
+	var/list/info_stats /*: list(text) */ = list()
 	if(source.abstract_type == source.type)
 		info_stats += span_hypnophrase("This is an abstract concept, you should report this to a strange entity called GITHUB!")
 
@@ -103,8 +103,8 @@
 //		.["holographic"] = "It looks like a hologram."
 
 
-/obj/item/get_mechanics_info(list/additional_information)
-	var/list/weapon_stats = list()
+/obj/item/get_mechanics_info(list/additional_information /*: list(text) */)
+	var/list/weapon_stats /*: list(text) */ = list()
 
 	if(LAZYLEN(additional_information))
 		weapon_stats += additional_information

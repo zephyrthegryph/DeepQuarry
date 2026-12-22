@@ -102,7 +102,7 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 	var/mob/threat = brain.primary_target()
 	if(!owner || !threat)
 		return null
-	if(get_dist(owner, threat) >= desired_distance)
+	if(exterior_dist(owner, threat) >= desired_distance)
 		return null
 	// Score above approach_threat (10) so it wins when the target is too close,
 	// but below the special attack so it never preempts a ready barrage.
@@ -112,7 +112,7 @@ TYPE_TABLE(/mob/living/simple_mob/mechanical/mecha/eclipse, get_ai_target_select
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target || QDELETED(target))
 		return BEHAVIOR_FAILED
-	if(get_dist(owner, target) >= desired_distance)
+	if(exterior_dist(owner, target) >= desired_distance)
 		return BEHAVIOR_DONE
 	var/turf/away = get_step_away(owner, target)
 	if(away && !away.density)

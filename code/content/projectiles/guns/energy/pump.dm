@@ -61,7 +61,7 @@
 		return OP_PASS
 	return ..()
 
-/obj/item/gun/energy/locked/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/item/gun/energy/locked/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	..()
 	if(lockable)
 		locked = !locked
@@ -112,7 +112,7 @@
 		set_recharging(0)
 
 /// One pump every second (a lap each) until full.
-/obj/item/gun/energy/locked/frontier/proc/pump_cycle(datum/act/op/A)
+/obj/item/gun/energy/locked/frontier/proc/pump_cycle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	play_sfx(src, SFX_ITEMS_CHANGE_DRILL)
 	user.hud_used?.update_ammo_hud(user, src)
@@ -120,10 +120,10 @@
 		set_recharging(0)
 
 /// Another pump follows while the last one was taken in full.
-/obj/item/gun/energy/locked/frontier/proc/pump_more(datum/act/op/A)
+/obj/item/gun/energy/locked/frontier/proc/pump_more(datum/act/op/A) as num
 	return recharging
 
-/obj/item/gun/energy/locked/frontier/proc/pump_end(datum/act/op/A)
+/obj/item/gun/energy/locked/frontier/proc/pump_end(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_recharging(0)
 	user?.hud_used?.update_ammo_hud(user, src) // Update one last time once we're finished!
@@ -136,7 +136,7 @@
 		look.state("[frontier_pump_base()]_pump")
 
 /// The base state the pump state is named after.
-/obj/item/gun/energy/locked/frontier/proc/frontier_pump_base()
+/obj/item/gun/energy/locked/frontier/proc/frontier_pump_base() as text
 	return initial(icon_state)
 
 CAPABILITIES(/obj/item/gun/energy/locked/frontier)
@@ -146,14 +146,14 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(frontier_emp_shield)))
 
 /// Rugged: the pulse reaches the internal cells two steps weaker.
-/obj/item/gun/energy/locked/frontier/proc/frontier_emp_shield(datum/act/A)
+/obj/item/gun/energy/locked/frontier/proc/frontier_emp_shield(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	for(var/atom/part as anything in contents)
 		part.emp_act(N.packet.severity + 2)
 
 /obj/item/gun/energy/locked/frontier/unlocked
 	desc = "An extraordinarily rugged laser weapon, built to last and requiring effectively no maintenance. Includes a built-in crank charger for recharging away from civilization."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/carbine)
 
 /obj/item/gun/energy/locked/frontier/carbine/unlocked
 	desc = "An ergonomically improved version of the venerable frontier phaser, the carbine is a fairly new weapon, and has only been produced in limited numbers so far. Includes a built-in crank charger for recharging away from civilization."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/carbine)
 
 /obj/item/gun/energy/locked/frontier/holdout/unlocked
 	desc = "An minaturized weapon designed for the purpose of expeditionary support to defend themselves on the field. Includes a built-in crank charger for recharging away from civilization."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/carbine)
 		list(mode_name="sniper", fire_delay=35, move_delay=4, projectile_type=/obj/item/projectile/beam/phaser/heavy, modifystate="riflekill", charge_cost = 100), // Reduced cost
 	)
 
-/obj/item/gun/energy/locked/frontier/rifle/ui_action_click(mob/user, actiontype)
+/obj/item/gun/energy/locked/frontier/rifle/ui_action_click(mob/user, actiontype /*: path */)
 	perform_scope_interaction(user, "frontier_rifle_verb_scope")
 
 CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
 	op("frontier_rifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(frontier_rifle_verb_scope_op)))
 
 /// The frontier_rifle_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/energy/locked/frontier/rifle/proc/frontier_rifle_verb_scope_op(datum/act/op/A)
+/obj/item/gun/energy/locked/frontier/rifle/proc/frontier_rifle_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -255,7 +255,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/energy/locked/frontier/rifle/proc/frontier_rifle_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/energy/locked/frontier/rifle/proc/frontier_rifle_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 /obj/item/gun/energy/locked/frontier/rifle/frontier_pump_base()
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
 
 /obj/item/gun/energy/locked/frontier/rifle/unlocked
 	desc = "A much larger, heavier weapon than the typical frontier-type weapons, this DMR can be fired both from the hip, and in scope. Includes a built-in crank charger for recharging away from civilization."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -286,6 +286,6 @@ CAPABILITIES(/obj/item/gun/energy/locked/frontier/rifle)
 
 /obj/item/gun/energy/locked/frontier/handbow/unlocked
 	desc = "An minaturized weapon that fires a bolt of engery. Includes a built-in crank charger for recharging away from civilization."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0

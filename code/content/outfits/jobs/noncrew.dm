@@ -16,9 +16,10 @@
 
 /datum/decl/hierarchy/outfit/noncrew/post_equip(mob/living/carbon/human/H)
 	..()
-	var/obj/item/spacecash/ewallet/wallet = H.get_equipped_item(SLOT_ID_POCKET_R)
-	if(istype(wallet))
-		wallet.owner_name = H.real_name
+	var/obj/item/equipped_item = H.get_equipped_item(SLOT_ID_POCKET_R)
+	if(istype(equipped_item, /obj/item/spacecash/ewallet))
+		var/obj/item/spacecash/ewallet/wallet = equipped_item
+		wallet.owner_name = text_or_null(H.real_name)
 		wallet.set_worth(1000)
 
 /datum/decl/hierarchy/outfit/noncrew/spacefarer
@@ -47,5 +48,5 @@
 	..()
 	var/obj/item/spacecash/ewallet/wallet = H.get_equipped_item(SLOT_ID_POCKET_R)
 	if(istype(wallet))
-		wallet.owner_name = H.real_name
+		wallet.owner_name = text_or_null(H.real_name)
 		wallet.set_worth(1000)

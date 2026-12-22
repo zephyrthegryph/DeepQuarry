@@ -15,14 +15,14 @@
 
 	//For SINGLE_CASING or SPEEDLOADER guns
 	var/max_shells = 0 as num			//the number of casings that will fit inside
-	var/ammo_type = null		//the type of ammo that the gun comes preloaded with
+	var/ammo_type = null		/* the type of ammo that the gun comes preloaded with */ //: path|text|null
 	// ALLOW(instance_list): d: guns spawn loaded; the chamber list is indexed everywhere
-	var/list/loaded = list()	//stored ammo
+	var/list/loaded = list() /* stored ammo */ //: list(/obj/item/ammo_casing)
 
 	//For MAGAZINE guns
-	var/magazine_type = null	//the type of magazine that the gun comes preloaded with
+	var/magazine_type = null	/* the type of magazine that the gun comes preloaded with */ //: path|null
 	var/obj/item/ammo_magazine/ammo_magazine = null //stored magazine
-	var/allowed_magazines		//determines list of which magazines will fit in the gun
+	var/allowed_magazines		/* determines list of which magazines will fit in the gun */ //: list(path)|null
 	var/auto_eject = 0 as num			//if the magazine should automatically eject itself when empty.
 	var/auto_eject_sound = null as text|null
 	//TODO generalize ammo icon states for guns
@@ -52,15 +52,17 @@ CAPABILITIES(/obj/item/gun/projectile)
 	op("chamber_round", ai(), takes("duration", "message"), wait(PROC_REF(chamber_time)), then(PROC_REF(chamber_round)))
 	owns_one(nameof(ammo_magazine), starts = PROC_REF(make_magazine), on_destroy = ON_DESTROY_CONTAINED)
 
-TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/item/gun/projectile, projectile_initial_transform, as num, FALSE)
 
 /// Whether the gun starts loaded (its constructor param).
 /obj/item/gun/projectile/var/starts_loaded = TRUE as num
 
-/obj/item/gun/projectile/proc/gun_projectile_setup()
+/obj/item/gun/projectile/proc/gun_projectile_setup() as null
 	if(starts_loaded)
 		if(ammo_magazine && (load_method & MAGAZINE))
-			allowed_magazines += /obj/item/ammo_magazine/smart
+			// A null whitelist allows every compatible magazine.
+			if(allowed_magazines)
+				LAZYADD(allowed_magazines, /obj/item/ammo_magazine/smart)
 			if(random_start_ammo)
 				var/ammo_cut = rand(0,ammo_magazine.max_ammo)
 				for(var/i in 1 to min(ammo_cut, length(ammo_magazine.stored_ammo)))
@@ -70,7 +72,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		update_transform()
 
 /// The starting rounds (owns_many(starts =)): a full load of loose rounds for a gun loaded by hand, some randomly short.
-/obj/item/gun/projectile/proc/make_loaded(current)
+/obj/item/gun/projectile/proc/make_loaded(current /*: list(/datum|path)|null */) as /list /*returns: list(path = num)*/
 	if(!starts_loaded || !ispath(ammo_type) || !(load_method & (SINGLE_CASING|SPEEDLOADER)))
 		return
 	var/count = max_shells
@@ -81,7 +83,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		.[ammo_type] = count
 
 /// The starting magazine (owns(starts =)) of a gun that takes one.
-/obj/item/gun/projectile/proc/make_magazine(current)
+/obj/item/gun/projectile/proc/make_magazine(current /*: /datum|path|null */) /*returns: path*/
 	if(starts_loaded && ispath(magazine_type) && (load_method & MAGAZINE))
 		return magazine_type
 
@@ -112,13 +114,14 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	if(!manual_chamber) // Manual Chambering
 		process_chambered() // Manual Chambering
 
-/obj/item/gun/projectile/proc/process_chambered()
+/obj/item/gun/projectile/proc/process_chambered() as null
 	if (!chambered) return
 
 	// Aurora forensics port, gunpowder residue.
 	if(chambered.leaves_residue)
-		var/mob/living/carbon/human/H = loc
-		if(istype(H))
+		var/atom/current_location = loc
+		if(istype(current_location, /mob/living/carbon/human))
+			var/mob/living/carbon/human/H = current_location
 			if(!istype(H.get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing))
 				H.add_gunshotresidue(chambered)
 			else
@@ -147,7 +150,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		M?.hud_used?.update_ammo_hud(M, src)
 
 //attempts to unload src. If allow_dump is set to 0, the speedloader unloading method will be disabled
-/obj/item/gun/projectile/proc/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/proc/unload_ammo(mob/user, allow_dump=1 as num) as null
 	if(manual_chamber && only_open_load && !bolt_open) // Manual Chambering
 		to_chat(user,span_warning("You must open the bolt to load or unload this gun!")) // Manual Chambering
 		return // Manual Chambering
@@ -188,7 +191,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	load_ammo(held, user)
 
 /// Old attack_self.
-/obj/item/gun/projectile/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -203,7 +206,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		unload_ammo(user)
 
 /// Old attack_hand: unload from the off hand. Subtypes override it with ..(); FALSE goes on to pickup.
-/obj/item/gun/projectile/proc/gun_hand(datum/act/op/A)
+/obj/item/gun/projectile/proc/gun_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		unload_ammo(user, allow_dump=0)
@@ -227,7 +230,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		. += "It has \a [ammo_magazine] loaded."
 	. += "It has [getAmmo()] round\s remaining."
 
-/obj/item/gun/projectile/proc/getAmmo()
+/obj/item/gun/projectile/proc/getAmmo() as num
 	var/bullets = 0
 	if(loaded)
 		bullets += length(loaded)
@@ -245,40 +248,40 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	if(load_method & MAGAZINE)
 		if(chambered) // Do we have an ammo casing chambered
 			var/obj/item/ammo_casing/A = chambered
-			var/obj/item/projectile/P = A.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = A.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty))
 		else if(ammo_magazine && length(ammo_magazine.stored_ammo)) // Do we have a mag, and have ammo in the mag, but nothing chambered?
 			var/obj/item/ammo_casing/A = ammo_magazine.stored_ammo[1]
-			var/obj/item/projectile/P = A.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = A.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty))
 		else if(src.projectile_type) // Else, we're entirely empty, and irregardless of the mag we have loaded (as it's empty, or it would've passed the length check above), return the DEFAULT projectile_type on the gun, if set.
-			var/obj/item/projectile/P = src.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = src.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty))
 		else
 			return list("unknown", "unknown") // Safety, this shouldn't happen, but just in case
 	else if(load_method & (SINGLE_CASING|SPEEDLOADER)) // Do we load with single casings OR speedloaders?
 		if(chambered) // Do we have an ammo casing loaded in the chamber? All casings still have a projectile_type var.
 			var/obj/item/ammo_casing/A = chambered
-			var/obj/item/projectile/P = A.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = A.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty)) // Return the casing's projectile_type ammo hud state
 		else if(length(loaded)) // Else, is the gun loaded, but no ammo casings in chamber currently?
 			var/obj/item/ammo_casing/A = loaded[1]
-			var/obj/item/projectile/P = A.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = A.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty)) // Return the ammunition loaded in the gun's hud_state
 		else if(src.projectile_type) // Else, we're entirely empty, and have nothing loaded in the gun, and nothing in the chamber. Return the DEFAULT projectile_type on the gun, if set.
-			var/obj/item/projectile/P = src.projectile_type
+			var/obj/item/projectile/P /*: path /obj/item/projectile */ = src.projectile_type
 			return list(initial(P.hud_state), initial(P.hud_state_empty))
 		else
 			return list("unknown", "unknown") // Safety, this shouldn't happen, but just in case
 	else if(src.projectile_type) // Failsafe if we somehow don't pass the above. Return the DEFAULT projectile_type on the gun, if set.
-		var/obj/item/projectile/P = src.projectile_type
+		var/obj/item/projectile/P /*: path /obj/item/projectile */ = src.projectile_type
 		return list(initial(P.hud_state), initial(P.hud_state_empty))
 	else  // Failsafe if we somehow fail all three methods
 		return list("unknown", "unknown")
 
 /obj/item/gun/projectile/get_ammo_count()
 	if(ammo_magazine) // Do we have a magazine loaded?
-		var/shots_left
+		var/shots_left /*: num */
 		if(chambered && chambered.BB) // Do we have a bullet in the currently-chambered casing, if any?
 			shots_left++
 		for(var/obj/item/ammo_casing/bullet in ammo_magazine.stored_ammo)
@@ -290,7 +293,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		else
 			return 0 // No ammo left or failsafe.
 	else if(loaded) // Do we use internal ammunition
-		var/shots_left
+		var/shots_left /*: num */
 		if(chambered && chambered.BB) // Do we have a bullet in the currently-chambered casing, if any?
 			shots_left++
 		for(var/obj/item/ammo_casing/bullet in loaded)
@@ -332,7 +335,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	var/sound_chamber = SFX_WEAPONS_BALLISTICS_PISTOL_CHAMBER as text
 	special_handling = TRUE
 
-/obj/item/gun/projectile/handle_post_fire(mob/user, atom/target, pointblank=0, reflex=0)
+/obj/item/gun/projectile/handle_post_fire(mob/user, atom/target, pointblank=0 as num, reflex=0 as num)
 	if(fire_anim)
 		flick(fire_anim, src)
 
@@ -373,7 +376,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 		bolt_toggle()
 
 /// Works the bolt; `stance` I_HURT slaps the release (flavour).
-/obj/item/gun/projectile/proc/bolt_handle(datum/act/op/A)
+/obj/item/gun/projectile/proc/bolt_handle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/stance = A.arg("stance")
 	var/previous_chambered = chambered
@@ -426,7 +429,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 					MSG_OTHERS(span_notice("%U% closes \the [bolt_name][casing_chambered].")))
 		user.hud_used?.update_ammo_hud(user, src)
 
-/obj/item/gun/projectile/proc/bolt_toggle(manual)
+/obj/item/gun/projectile/proc/bolt_toggle(manual as num) as num
 	if(!bolt_open)
 		if(auto_loading_type)
 			var/able_to_lock = (CHECK_BITFIELD(auto_loading_type,LOCK_OPEN_EMPTY) || (CHECK_BITFIELD(auto_loading_type,LOCK_MANUAL_LOCK) && manual))
@@ -492,7 +495,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 			if(chambering) output |= BOLT_CASING_CHAMBERED
 			return output
 
-/obj/item/gun/projectile/proc/chamber_bullet()
+/obj/item/gun/projectile/proc/chamber_bullet() as num
 	if(chambered)
 		return FALSE
 	var/obj/item/ammo_casing/to_chamber
@@ -512,7 +515,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 
 // Feeds rounds one at a time from a loose handful into a gun with an internal
 // store (revolver / shotgun / internal-mag), respecting capacity and bolt state.
-/obj/item/gun/projectile/proc/feed_from_handful(obj/item/ammo_magazine/handful/H, mob/user)
+/obj/item/gun/projectile/proc/feed_from_handful(obj/item/ammo_magazine/handful/H, mob/user) as null
 	if(!(load_method & (SINGLE_CASING|SPEEDLOADER)) || (misc_loading_flags & INTERNAL_MAG_SEPARATE))
 		to_chat(user, span_warning("You can't thumb loose rounds into \the [src]."))
 		return
@@ -534,22 +537,22 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	feed_done(H, user, 0)
 
 /// TRUE while the handful's next round fits and there is room for it.
-/obj/item/gun/projectile/proc/can_feed_from(obj/item/ammo_magazine/handful/H)
+/obj/item/gun/projectile/proc/can_feed_from(obj/item/ammo_magazine/handful/H) as num
 	if(QDELETED(H) || !length(H.stored_ammo) || length(loaded) >= max_shells)
 		return FALSE
 	var/obj/item/ammo_casing/rd = H.stored_ammo[length(H.stored_ammo)]
 	return rd.caliber == caliber
 
-/obj/item/gun/projectile/proc/feed_time(datum/act/op/A)
+/obj/item/gun/projectile/proc/feed_time(datum/act/op/A) as num
 	return reload_time
 
 /// Another round follows while the handful's next one fits and there is room for it.
-/obj/item/gun/projectile/proc/feed_more(datum/act/op/A)
+/obj/item/gun/projectile/proc/feed_more(datum/act/op/A) as num
 	var/obj/item/ammo_magazine/handful/H = A.held
 	return read_once(can_feed_from(H))
 
 /// One round fed per lap; re-validated after the wait, the handful may have shrunk or moved.
-/obj/item/gun/projectile/proc/feed_round(datum/act/op/A)
+/obj/item/gun/projectile/proc/feed_round(datum/act/op/A) as null
 	var/obj/item/ammo_magazine/handful/H = A.held
 	if(!can_feed_from(H))
 		return
@@ -561,10 +564,10 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	var/mob/user = A.actor
 	user.hud_used?.update_ammo_hud(user, src)
 
-/obj/item/gun/projectile/proc/feed_ended(datum/act/op/A)
+/obj/item/gun/projectile/proc/feed_ended(datum/act/op/A) as null
 	feed_done(A.held, A.actor, A.laps())
 
-/obj/item/gun/projectile/proc/feed_done(obj/item/ammo_magazine/handful/H, mob/user, count)
+/obj/item/gun/projectile/proc/feed_done(obj/item/ammo_magazine/handful/H, mob/user, count as num) as null
 	if(count && user)
 		act_message(user, src, MSG_SELF(span_notice("You load [count] round\s into %T%.")), MSG_OTHERS("%U% feeds [count] round\s into %T%."))
 	if(H && !QDELETED(H) && !length(H.stored_ammo))
@@ -575,7 +578,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 // and bolt mechanics keyed off auto_loading_type.
 /// Why magazine AM can't load into this gun now, or null: the magazine well's rules in order (admission.md D6: the well's accepts, then its
 /// state), a pure read the load and anything that asks first share. The loading method it would use is magazine_method().
-/obj/item/gun/projectile/proc/magazine_refusal(obj/item/ammo_magazine/AM)
+/obj/item/gun/projectile/proc/magazine_refusal(obj/item/ammo_magazine/AM) as /datum/msg/instance
 	if(!(load_method & AM.mag_type) || caliber != AM.caliber || allowed_magazines && !is_type_in_list(AM, allowed_magazines))
 		return msg_reason("[AM] won't load into [src]!")
 	switch(magazine_method(AM))
@@ -592,12 +595,12 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	return null
 
 /// How magazine AM loads: MAGAZINE (the well) or SPEEDLOADER (round by round); magazine when both apply.
-/obj/item/gun/projectile/proc/magazine_method(obj/item/ammo_magazine/AM)
+/obj/item/gun/projectile/proc/magazine_method(obj/item/ammo_magazine/AM) as num
 	. = AM.mag_type & load_method
 	if(. == (MAGAZINE & SPEEDLOADER))
 		. = MAGAZINE //Default to magazine if both are valid
 
-/obj/item/gun/projectile/proc/load_ammo(obj/item/A, mob/user)
+/obj/item/gun/projectile/proc/load_ammo(obj/item/A, mob/user) as null
 	if(istype(A, /obj/item/ammo_magazine/handful)) //loose-round stack: deliberate per-round feed
 		feed_from_handful(A, user)
 		return
@@ -675,7 +678,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 			return //incompatible
 
 		to_chat(user, span_notice("You start loading \the [src]."))
-		var/list/rounds = list()
+		var/list/rounds /*: list(/obj/item/ammo_casing) */ = list()
 		for(var/obj/item/ammo_casing/ammo in contents_of(storage))
 			if(caliber == ammo.caliber)
 				rounds += ammo
@@ -683,7 +686,7 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 
 
 /// Loads the next matching round from a box, one a second.
-/obj/item/gun/projectile/proc/load_from_storage(mob/user, list/rounds)
+/obj/item/gun/projectile/proc/load_from_storage(mob/user, list/rounds) as null
 	if(QDELETED(user))
 		return
 	var/obj/item/ammo_casing/ammo
@@ -702,14 +705,14 @@ TYPE_TABLE_DECLARE(/obj/item/gun/projectile, projectile_initial_transform, FALSE
 	after(src, 1 SECOND, PROC_REF(load_from_storage), with = list(user, rounds))
 
 /// Slides the casing into the chamber by hand: the wait is the time the way of doing it takes.
-/obj/item/gun/projectile/proc/chamber_by_hand(mob/user, obj/item/ammo_casing/C, duration, message)
+/obj/item/gun/projectile/proc/chamber_by_hand(mob/user, obj/item/ammo_casing/C, duration as num, message as text) as null
 	perform_op(user, src, "chamber_round", C, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("duration" = duration, "message" = message))
 
-/obj/item/gun/projectile/proc/chamber_time(datum/act/op/A)
+/obj/item/gun/projectile/proc/chamber_time(datum/act/op/A) as num
 	return A.arg("duration")
 
 /// A round slid into the chamber by hand.
-/obj/item/gun/projectile/proc/chamber_round(datum/act/op/A)
+/obj/item/gun/projectile/proc/chamber_round(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/ammo_casing/C = A.held
 	var/message = A.arg("message")

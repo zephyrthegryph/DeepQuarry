@@ -4,7 +4,7 @@
 
 /// The disposition rule the brain used before standings: the faction table, player_disposition for a client, and a simple mob that attacks on sight
 /// turning a NEUTRAL stranger HOSTILE.
-/proc/old_disposition(datum/ai_brain/B, mob/other)
+/proc/old_disposition(datum/ai_brain/B, mob/other) as num
 	var/datum/faction_data/data = faction_data_for(mob_rules_of(B.get_owner()).faction)
 	var/result
 	if(other.client)

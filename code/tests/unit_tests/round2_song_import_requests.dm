@@ -8,13 +8,13 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_song_import_multibyte/proc/repeat_text(value, count)
+/datum/unit_test/round2_song_import_multibyte/proc/repeat_text(value as text, count as num) as text
 	var/list/chunks = list()
 	for(var/i in 1 to count)
 		chunks += value
 	return jointext(chunks, "")
 
-/datum/unit_test/round2_song_import_multibyte/proc/exercise_import()
+/datum/unit_test/round2_song_import_multibyte/proc/exercise_import() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/instrument/violin/instrument = allocate(/obj/item/instrument/violin, surface)

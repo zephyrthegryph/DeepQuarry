@@ -19,14 +19,14 @@
 	var/tick_instability = 0 as num
 	var/percent_unstable = 0 as num
 	var/stable = 1 as num
-	var/id_tag
+	var/id_tag //: text|null
 	var/critical = 0 as num
 
 	var/obj/machinery/power/fusion_core/owned_core
-	var/list/dormant_reactant_quantities = list() // ALLOW(instance_list): d: live reactor state
-	var/list/particle_catchers
+	var/list/dormant_reactant_quantities = list() /* ALLOW(instance_list): d: live reactor state */ //: list(text = num)
+	var/list/particle_catchers //: list(/obj/effect/fusion_particle_catcher)
 
-	var/static/list/ignore_types = list(
+	var/static/list/ignore_types = list( //: list(path)
 		/obj/item/projectile,
 		/obj/effect,
 		/obj/structure/cable,
@@ -64,24 +64,24 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	list(-3, 0, 7), list(3, 0, 7), list(0, 3, 7), list(0, -3, 7)))
 
 /// The layout table (spawns_many(at =)).
-/obj/effect/fusion_em_field/proc/catcher_layout()
+/obj/effect/fusion_em_field/proc/catcher_layout() as /list /*returns: list(list(num))*/
 	return TYPE_TABLE_GET(src, fusion_catcher_layout)
 
 /// A catcher laid out around the core takes its size from its offset (spawns_many(each =)).
-/obj/effect/fusion_em_field/proc/catcher_placed(obj/effect/fusion_particle_catcher/catcher, list/offset)
+/obj/effect/fusion_em_field/proc/catcher_placed(obj/effect/fusion_particle_catcher/catcher, list/offset) as null
 	catcher.SetSize(offset[3])
 
 /// A field lives on its core (keeps_if()): a condition.
-/obj/effect/fusion_em_field/proc/has_core()
+/obj/effect/fusion_em_field/proc/has_core() as num
 	return !!owned_core
 
 /// The field answers to its core's id tag (derives()).
-/obj/effect/fusion_em_field/proc/core_tag()
+/obj/effect/fusion_em_field/proc/core_tag() as text
 	return owned_core?.id_tag
 
 /// The field's reaction (its core's step runs it): it takes fuel gas from the room, reacts, pays its heat to the grid (FUSION_ENERGY_PER_K W
 /// per K), loses 1% of its heat to radiation, checks its stability and radiates.
-/obj/effect/fusion_em_field/proc/field_react()
+/obj/effect/fusion_em_field/proc/field_react() as num
 	//make sure the field generator is still intact
 	if(!owned_core || QDELETED(owned_core))
 		spent(src)
@@ -151,7 +151,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	Radiate()
 	return 1
 
-/obj/effect/fusion_em_field/proc/check_instability()
+/obj/effect/fusion_em_field/proc/check_instability() as null
 	if(tick_instability > 0)
 		percent_unstable += (tick_instability*size)/10000
 		tick_instability = 0
@@ -208,14 +208,14 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 						after(src, 0.1 SECONDS, PROC_REF(emflare))
 					if(fuel_loss)
 						for(var/particle in dormant_reactant_quantities)
-							var/lost_fuel = dormant_reactant_quantities[particle]*percent_unstable
+							var/lost_fuel = num_or_null(dormant_reactant_quantities[particle]) * percent_unstable
 							radiation += lost_fuel
 							dormant_reactant_quantities[particle] -= lost_fuel
 							if(dormant_reactant_quantities[particle] <= 0)
 								dormant_reactant_quantities.Remove(particle)
 					Radiate()
 	return
-/obj/effect/fusion_em_field/proc/ChangeFieldStrength(new_strength)
+/obj/effect/fusion_em_field/proc/ChangeFieldStrength(new_strength as num) as null
 	var/calc_size = 1
 	if(new_strength <= 50)
 		calc_size = 1
@@ -228,7 +228,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	field_strength = new_strength
 	change_size(calc_size)
 
-/obj/effect/fusion_em_field/proc/AddEnergy(a_energy, a_plasma_temperature)
+/obj/effect/fusion_em_field/proc/AddEnergy(a_energy as num, a_plasma_temperature as num) as null
 	energy += a_energy
 	plasma_temperature += a_plasma_temperature
 	if(a_energy && percent_unstable > 0)
@@ -239,14 +239,14 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		energy -= 100
 		plasma_temperature += 1
 
-/obj/effect/fusion_em_field/proc/AddParticles(name, quantity = 1)
+/obj/effect/fusion_em_field/proc/AddParticles(name as text, quantity = 1 as num) as null
 	if(name in dormant_reactant_quantities)
 		dormant_reactant_quantities[name] += quantity
 	else if(name != "proton" && name != "electron" && name != "neutron")
 		dormant_reactant_quantities.Add(name)
 		dormant_reactant_quantities[name] = quantity
 
-/obj/effect/fusion_em_field/proc/RadiateAll(ratio_lost = 1)
+/obj/effect/fusion_em_field/proc/RadiateAll(ratio_lost = 1 as num) as null
 
 	// Create our plasma field and dump it into our environment.
 	var/turf/T = get_turf(src)
@@ -265,7 +265,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 
 	// Radiate all our unspent fuel and energy.
 	for(var/particle in dormant_reactant_quantities)
-		radiation += dormant_reactant_quantities[particle]
+		radiation += num_or_null(dormant_reactant_quantities[particle])
 
 		var/datum/material/Mat = get_material_by_name(particle)
 
@@ -294,10 +294,10 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		)
 	Radiate()
 
-/obj/effect/fusion_em_field/proc/Radiate()
+/obj/effect/fusion_em_field/proc/Radiate() as null
 	if(istype(loc, /turf))
 		var/empsev = max(1, min(3, CEILING(size/2, 1)))
-		for(var/atom/movable/AM in range(max(1,FLOOR(size/2, 1)), loc))
+		for(var/atom/movable/AM in exterior_range(max(1,FLOOR(size/2, 1)), loc))
 
 			if(AM == src || AM == owned_core || !atom_rules_of(AM).simulated)
 				continue
@@ -314,7 +314,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 			tick_instability += rand(15,30)
 			AM.emp_act(empsev)
 
-/obj/effect/fusion_em_field/proc/change_size(newsize = 1)
+/obj/effect/fusion_em_field/proc/change_size(newsize = 1 as num) as num
 	var/changed = 0
 	switch(newsize)
 		if(1)
@@ -354,7 +354,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	return changed
 
 //the !!fun!! part
-/obj/effect/fusion_em_field/proc/React()
+/obj/effect/fusion_em_field/proc/React() as null
 	//loop through the reactants in random order
 	var/list/react_pool = dormant_reactant_quantities.Copy()
 
@@ -384,7 +384,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 				possible_s_reacts.Remove(cur_p_react)
 
 			//loop through and work out all the possible reactions
-			var/list/possible_reactions = new/list
+			var/list/possible_reactions /*: list(/datum/xform) */ = new/list
 			for(var/cur_s_react in possible_s_reacts)
 				if(possible_s_reacts[cur_s_react] < 1)
 					continue
@@ -402,8 +402,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 				possible_reactions.Remove(cur_reaction)
 
 				//set the randmax to be the lower of the two involved reactants
-				var/max_num_reactants = react_pool[cur_reaction.reactant_a] > react_pool[cur_reaction.reactant_b] ? \
-				react_pool[cur_reaction.reactant_b] : react_pool[cur_reaction.reactant_a]
+				var/max_num_reactants = min(num_or_null(react_pool[cur_reaction.reactant_a]), num_or_null(react_pool[cur_reaction.reactant_b]))
 				if(max_num_reactants < 1)
 					continue
 
@@ -467,7 +466,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 			AddParticles(reactant, react_pool[reactant])
 
 // a collapsing field radiates everything it held.
-/obj/effect/fusion_em_field/on_destroy(force)
+/obj/effect/fusion_em_field/on_destroy(force as num)
 	RadiateAll()
 	..()
 
@@ -476,7 +475,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	return 0
 //All procs below this point are called in _core.dm, starting at line 41.
 //Stability monitoring. Gives radio annoucements if field stability is below 80%
-/obj/effect/fusion_em_field/proc/stability_monitor()
+/obj/effect/fusion_em_field/proc/stability_monitor() as null
 	var/warnpoint = 0.10 //start warning at 10% instability
 	var/warnmessage = "Warning! Field unstable! Instability at [percent_unstable * 100]%, plasma temperature at [plasma_temperature + 295]k."
 	var/stablemessage = "Containment field returning to stable conditions."
@@ -490,7 +489,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	return
 
 //Reaction radiation is fairly buggy and there's at least three procs dealing with radiation here, this is to ensure constant radiation output.
-/obj/effect/fusion_em_field/proc/radiation_scale()
+/obj/effect/fusion_em_field/proc/radiation_scale() as null
 	radiation_pulse(
 		src,
 		max_range = 5,
@@ -500,7 +499,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	)
 
 //Somehow fixing the radiation issue managed to break this, but moving it to it's own proc seemed to have fixed it. I don't know.
-/obj/effect/fusion_em_field/proc/temp_dump()
+/obj/effect/fusion_em_field/proc/temp_dump() as null
 	if(owned_core && owned_core.loc)
 		var/datum/gas_mixture/environment = owned_core.loc.return_air()
 		if(environment && environment.return_temperature() < (T0C+FUSION_MAX_ENVIRO_HEAT))
@@ -508,7 +507,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 			check_instability()
 
 //Temperature changes depending on color.
-/obj/effect/fusion_em_field/proc/temp_color()
+/obj/effect/fusion_em_field/proc/temp_color() as null
 	if(plasma_temperature > 60000) //high ultraviolet - magenta
 		set_light_color("#cc005f")
 		light_max_range = 25
@@ -531,7 +530,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		light_max_power = 5
 	return
 //moved the flare to a proc for various reasons. Called on line 225.
-/obj/effect/fusion_em_field/proc/emflare()
+/obj/effect/fusion_em_field/proc/emflare() as null
 		radiation += plasma_temperature/2
 		set_light_color("#ff0000")
 		light_max_power = 30
@@ -543,14 +542,14 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		return
 //Rupture() is no longer the end all be all. Fear the magnetic resonance cascade and quantum flux cascade
 
-/obj/effect/fusion_em_field/proc/Rupture()
+/obj/effect/fusion_em_field/proc/Rupture() as null
 	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_glow(src, GLOW(15, 15, "#CCCCFF"))
 	empulse(get_turf(src), CEILING(plasma_temperature/1000, 1), CEILING(plasma_temperature/300, 1))
 	GLOB.global_announcer.autosay("WARNING: FIELD RUPTURE IMMINENT!", "Containment Monitor")
 	RadiateAll()
-	var/list/things_in_range = range(10, owned_core)
-	var/list/turfs_in_range = list()
+	var/list/things_in_range /*: list(/atom) */ = exterior_range(10, owned_core)
+	var/list/turfs_in_range /*: list(/turf) */ = list()
 	for (var/turf/T in things_in_range)
 		turfs_in_range.Add(T)
 
@@ -561,12 +560,12 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 		after(owned_core, delay, GLOBAL_PROC_REF(fusion_rupture_blast), with = list(things_in_range))
 	return
 
-/obj/effect/fusion_em_field/proc/MRC() //spews electromagnetic pulses in an area around the core.
+/obj/effect/fusion_em_field/proc/MRC() as null //spews electromagnetic pulses in an area around the core.
 	visible_message(span_danger("\The [src] glows an extremely bright pink and flares out of existance!"), chat_type = MESSAGE_TYPE_WARNING)
 	GLOB.global_announcer.autosay("Warning! Magnetic Resonance Cascade detected! Brace for electronic system distruption.", "Field Stability Monitor")
 	set_glow(src, GLOW(15, 15, "#ff00d8"))
-	var/list/things_in_range = range(15, owned_core)
-	var/list/turfs_in_range = list()
+	var/list/things_in_range /*: list(/atom) */ = exterior_range(15, owned_core)
+	var/list/turfs_in_range /*: list(/turf) */ = list()
 	for (var/turf/T in things_in_range)
 		turfs_in_range.Add(T)
 	for(var/loopcount = 1 to 10)
@@ -574,10 +573,10 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	spent(src)
 	return
 
-/obj/effect/fusion_em_field/proc/QuantumFluxCascade() //spews hot phoron and oxygen in a radius around the RUST. Will probably set fire to things
+/obj/effect/fusion_em_field/proc/QuantumFluxCascade() as null //spews hot phoron and oxygen in a radius around the RUST. Will probably set fire to things
 	GLOB.global_announcer.autosay("Warning! Quantum fluxuation detected! Flammable gas release expected.", "Field Stability Monitor")
-	var/list/things_in_range = range(15, owned_core)
-	var/list/turfs_in_range = list()
+	var/list/things_in_range /*: list(/atom) */ = exterior_range(15, owned_core)
+	var/list/turfs_in_range /*: list(/turf) */ = list()
 	for (var/turf/T in things_in_range)
 		turfs_in_range.Add(T)
 	for(var/loopcount = 1 to 10)
@@ -594,7 +593,7 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	spent(src)
 	return
 
-/obj/effect/fusion_em_field/proc/MagneticQuench() //standard hard shutdown. dumps hot oxygen/phoron into the core's area and releases an EMP in the area around the core.
+/obj/effect/fusion_em_field/proc/MagneticQuench() as null //standard hard shutdown. dumps hot oxygen/phoron into the core's area and releases an EMP in the area around the core.
 	GLOB.global_announcer.autosay("Warning! Magnetic Quench event detected, engaging hard shutdown.", "Field Stability Monitor")
 	empulse(owned_core, 10, 15)
 	var/turf/TT = get_turf(owned_core)
@@ -611,14 +610,14 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 	spent(src)
 	return
 
-/obj/effect/fusion_em_field/proc/BluespaceQuenchEvent() //!!FUN!! causes a number of explosions in an area around the core. Will likely destory or heavily damage the reactor.
+/obj/effect/fusion_em_field/proc/BluespaceQuenchEvent() as null //!!FUN!! causes a number of explosions in an area around the core. Will likely destory or heavily damage the reactor.
 	visible_message(span_danger("\The [src] shudders like a dying animal before flaring to eye-searing brightness and rupturing!"), chat_type = MESSAGE_TYPE_WARNING)
 	set_glow(src, GLOW(15, 15, "#CCCCFF"))
 	empulse(get_turf(src), CEILING(plasma_temperature/1000, 1), CEILING(plasma_temperature/300, 1))
 	GLOB.global_announcer.autosay("WARNING: FIELD RUPTURE IMMINENT!", "Containment Monitor")
 	RadiateAll()
-	var/list/things_in_range = range(10, owned_core)
-	var/list/turfs_in_range = list()
+	var/list/things_in_range /*: list(/atom) */ = exterior_range(10, owned_core)
+	var/list/turfs_in_range /*: list(/turf) */ = list()
 	for (var/turf/T in things_in_range)
 		turfs_in_range.Add(T)
 	for(var/loopcount = 1 to 10)
@@ -633,9 +632,9 @@ TYPE_TABLE_DECLARE(/obj/effect/fusion_em_field, fusion_catcher_layout, list(
 #undef PLASMA_TEMP_RADIATION_DIVISIOR
 
 /// One of a rupture's trailing blasts, somewhere in `things_in_range`.
-/proc/fusion_rupture_blast(list/things_in_range)
+/proc/fusion_rupture_blast(list/things_in_range) as null
 	explosion(pick(things_in_range), -1, 5, 5, 5)
 
 /// One of a resonance cascade's trailing pulses, somewhere in `things_in_range`.
-/proc/fusion_cascade_pulse(list/things_in_range)
+/proc/fusion_cascade_pulse(list/things_in_range) as null
 	empulse(pick(things_in_range), 10, 15)

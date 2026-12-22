@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/wt550)
 	configure(item_worn(slots = SLOT_BELT))
 
 /// Declared icon_state suffix: rounded magazine count, or nothing when empty.
-/obj/item/gun/projectile/automatic/wt550/proc/appearance_mag_state()
+/obj/item/gun/projectile/automatic/wt550/proc/appearance_mag_state() as text
 	return ammo_magazine ? "-[round(length(ammo_magazine.stored_ammo), 4)]" : ""
 
 /*
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/z8)
 		return OP_OK
 	return ..()
 
-/obj/item/gun/projectile/automatic/z8/Fire(atom/target, mob/living/user, params, pointblank=0, reflex=0, stance = I_HURT)
+/obj/item/gun/projectile/automatic/z8/Fire(atom/target, mob/living/user, params as text, pointblank=0 as num, reflex=0 as num, stance = I_HURT as text)
 	if(use_launcher)
 		launcher.Fire(target, user, params, pointblank, reflex, stance)
 		if(!launcher.chambered())
@@ -267,12 +267,12 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/l6_saw)
 		return 0
 	return ..()
 
-/obj/item/gun/projectile/automatic/l6_saw/proc/toggle_cover(mob/user)
+/obj/item/gun/projectile/automatic/l6_saw/proc/toggle_cover(mob/user) as null
 	set_cover_open(!cover_open)
 	to_chat(user, span_notice("You [cover_open ? "open" : "close"] [src]'s cover."))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/automatic/l6_saw/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/automatic/l6_saw/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -305,7 +305,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/l6_saw)
 		return
 	..()
 
-/obj/item/gun/projectile/automatic/l6_saw/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/automatic/l6_saw/unload_ammo(mob/user, allow_dump=1 as num)
 	if(!cover_open)
 		to_chat(user, span_warning("You need to open the cover to unload [src]."))
 		return
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/as24)
 
 // Uzi tilting
 
-/obj/item/gun/projectile/automatic/mini_uzi/equipped(mob/living/user, slot)
+/obj/item/gun/projectile/automatic/mini_uzi/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -382,7 +382,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/as24)
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/projectile/automatic/mini_uzi/dropped(mob/user, equipping, slot)
+/obj/item/gun/projectile/automatic/mini_uzi/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	is_picked_up = FALSE
 	update_transform()
@@ -545,7 +545,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/p90)
 	configure(item_worn(slots = SLOT_BELT|SLOT_BACK))
 
 /// Declared icon_state suffix: rounded magazine count, or "empty".
-/obj/item/gun/projectile/automatic/p90/proc/appearance_mag_state()
+/obj/item/gun/projectile/automatic/p90/proc/appearance_mag_state() as num|text
 	return ammo_magazine ? round(length(ammo_magazine.stored_ammo), 6) : "empty"
 /// The look (the draw sweep: from its template).
 /obj/item/gun/projectile/automatic/p90/draw(datum/look/look)
@@ -792,12 +792,12 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/mg42)
 		return 0
 	return ..()
 
-/obj/item/gun/projectile/automatic/mg42/proc/toggle_cover(mob/user)
+/obj/item/gun/projectile/automatic/mg42/proc/toggle_cover(mob/user) as null
 	set_cover_open(!cover_open)
 	to_chat(user, span_notice("You [cover_open ? "open" : "close"] [src]'s cover."))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/automatic/mg42/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/automatic/mg42/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	if(cover_open)
 		toggle_cover(user) //close the cover
@@ -824,7 +824,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/mg42)
 		return
 	..()
 
-/obj/item/gun/projectile/automatic/mg42/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/automatic/mg42/unload_ammo(mob/user, allow_dump=1 as num)
 	if(!cover_open)
 		to_chat(user, span_warning("You need to open the cover to unload [src]."))
 		return

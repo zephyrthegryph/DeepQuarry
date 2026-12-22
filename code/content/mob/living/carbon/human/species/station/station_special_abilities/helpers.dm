@@ -1,11 +1,11 @@
-/mob/living/carbon/human/proc/hasnutriment()
+/mob/living/carbon/human/proc/hasnutriment() as num
 	if (bloodstr.has_reagent(REAGENT_ID_NUTRIMENT, 30) || src.bloodstr.has_reagent(REAGENT_ID_PROTEIN, 15)) //protein needs half as much. For reference, a steak contains 9u protein.
 		return TRUE
 	else if (ingested.has_reagent(REAGENT_ID_NUTRIMENT, 60) || src.ingested.has_reagent(REAGENT_ID_PROTEIN, 30)) //try forcefeeding them, why not. Less effective.
 		return TRUE
 	else return FALSE
 
-/mob/living/carbon/human/proc/quickcheckuninjured()
+/mob/living/carbon/human/proc/quickcheckuninjured() as num
 	if (is_injured() || current_pain()) //fails if they have any injury or pain
 		return FALSE
 	for (var/obj/item/organ/O in organs) //check their organs just in case they're being sneaky and somehow have organ damage but no health damage
@@ -16,13 +16,13 @@
 			return FALSE
 	return TRUE
 
-/mob/living/carbon/human/proc/getlightlevel() //easier than having the same code in like three places
+/mob/living/carbon/human/proc/getlightlevel() as num //easier than having the same code in like three places
 	if(isturf(src.loc)) //else, there's considered to be no light
 		var/turf/T = src.loc
 		return T.get_lumcount() * 5
 	else return 0
 
-/mob/living/carbon/human/proc/bloodsuck()
+/mob/living/carbon/human/proc/bloodsuck() as null
 	set name = "Partially Drain prey of blood"
 	set desc = "Bites prey and drains them of a significant portion of blood, feeding you in the process. You may only do this once per minute."
 
@@ -31,15 +31,15 @@
 		to_chat(src, "You cannot bite anyone in your current state!")
 		return
 
-	var/list/choices = list()
-	for(var/mob/living/carbon/human/M in view(1,src))
+	var/list/choices /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/M in exterior_seen(1,src))
 		if(!istype(M,/mob/living/silicon) && Adjacent(M))
 			choices += M
 
 
 	open_request(src, /datum/prompt/choice, PROC_REF(bloodsuck_target_chosen), answerer = src, title = "Suck Blood", question = "Who do you wish to bite? Select yourself to bring up configuration for privacy and bleeding. Beware! Configuration resets on new round!", choices = choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/carbon/human/proc/bloodsuck_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/bloodsuck_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/B = A.answer.value
@@ -74,22 +74,22 @@
 				bleed = TRUE
 	bloodsuck_begin(B, noise, bleed)
 
-/mob/living/carbon/human/proc/bloodsuck_mode_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/bloodsuck_mode_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/mode = A.answer.value
+	var/mode = text_or_null(A.answer.value)
 	rel_private(src, nameof(species)) // per-mob change: never mutate the shared species
 	species.bloodsucker_controlmode = mode
 	if(mode == "stance") //We are printing to chat for better readability
 		to_chat(src, span_notice("You've chosen to use your stance for blood draining.\n Combat mode off - Loud, No Bleeding\n Disarm held - Subtle, Causes bleeding\n Grab held - Subtle, No Bleeding\n Combat mode on - Loud, Causes Bleeding"))
 
-/mob/living/carbon/human/proc/bloodsuck_popup_subtle(datum/act/request/A)
+/mob/living/carbon/human/proc/bloodsuck_popup_subtle(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/bloodsuck/ask = A.request
 	open_request(src, /datum/prompt/choice/bloodsuck, PROC_REF(bloodsuck_popup_answered), answerer = src, question = "Do you want your target to keep bleeding?", title = "Continue Bleeding", target = ask.target, subtle = A.answer.value)
 
-/mob/living/carbon/human/proc/bloodsuck_popup_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/bloodsuck_popup_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/bloodsuck/ask = A.request
@@ -98,7 +98,7 @@
 		bloodsuck_begin(B, ask.subtle != "Yes", A.answer.value == "Yes")
 
 /// Whether we can bite B right now (next to us, not on cooldown, has blood); says why not.
-/mob/living/carbon/human/proc/bloodsuck_can(mob/living/carbon/human/B)
+/mob/living/carbon/human/proc/bloodsuck_can(mob/living/carbon/human/B) as num
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, "You cannot suck blood so quickly in a row!")
 		return FALSE
@@ -112,7 +112,7 @@
 		return FALSE
 	return TRUE
 
-/mob/living/carbon/human/proc/bloodsuck_begin(mob/living/carbon/human/B, noise, bleed)
+/mob/living/carbon/human/proc/bloodsuck_begin(mob/living/carbon/human/B, noise as num, bleed as num) as null
 	STATE_SET(src, cooldowns, last_special, world.time + (60 SECONDS))
 	if(noise)
 		act_message(src, B, others = span_infoplain(span_red(span_bold("%U% moves their head next to %T%'s neck, seemingly looking for something!"))))
@@ -125,7 +125,7 @@
 
 	perform_op(src, src, "bloodsuck", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = B, "noise" = noise, "bleed" = bleed, "from" = B.loc))
 
-/mob/living/carbon/human/proc/bloodsuck_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/bloodsuck_human_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/B = A.arg("victim")
 	var/noise = A.arg("noise")
 	var/bleed = A.arg("bleed")
@@ -161,7 +161,7 @@
 /// A drain through a grab (succubus_drain(), slime_feed()) runs in stages, five seconds of holding the target between one and the next: the "grab_drain"
 /// op is one repeating wait whose laps run the stages (code/library/mob/hands.dm).
 /// Runs stage `stage` of a drain now, and holds the grab for the next ones.
-/mob/living/carbon/human/proc/grab_drain_step(mob/living/carbon/human/T, obj/item/grab/G, stage, stage_proc, needed_grab, what)
+/mob/living/carbon/human/proc/grab_drain_step(mob/living/carbon/human/T, obj/item/grab/G, stage as num, stage_proc as text, needed_grab as num, what as text) as null
 	PROC_SLOT(stage_proc)
 	stage = PLANNED_CALL(src, stage_proc)(T, stage)
 	if(!stage)
@@ -169,7 +169,7 @@
 	perform_op(src, src, "grab_drain", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = T, "grab" = G, "stage" = stage, "stage_proc" = stage_proc, "needed_grab" = needed_grab, "what" = what))
 
 /// A lap of five seconds is over: the grab must still be the one the drain needs, and the next stage runs. A stage that returns 0 ends the series.
-/mob/living/carbon/human/proc/grab_drain_lap(datum/act/op/A)
+/mob/living/carbon/human/proc/grab_drain_lap(datum/act/op/A) as null
 	var/obj/item/grab/G = A.arg("grab")
 	var/needed_grab = A.arg("needed_grab")
 	if(QDELETED(G) || (needed_grab ? G.state != needed_grab : !G.state))
@@ -179,15 +179,15 @@
 	LAZYSET(A.args, "stage", call_named(src, A.arg("stage_proc"), A.arg("victim"), A.arg("stage") + 1))
 
 /// Another lap follows while the last stage named one.
-/mob/living/carbon/human/proc/grab_drain_more(datum/act/op/A)
+/mob/living/carbon/human/proc/grab_drain_more(datum/act/op/A) as num
 	return !!A.arg("stage")
 
-/mob/living/carbon/human/proc/grab_drain_interrupted(datum/act/op/A)
+/mob/living/carbon/human/proc/grab_drain_interrupted(datum/act/op/A) as null
 	to_chat(src, span_warning("Your [A.arg("what")] of [A.arg("victim")] has been interrupted!"))
 	STATE_SET(src, vore_fx, absorbing_prey, FALSE)
 
 //Welcome to the adapted changeling absorb code.
-/mob/living/carbon/human/proc/succubus_drain()
+/mob/living/carbon/human/proc/succubus_drain() as null
 	set name = "Drain prey of nutrition"
 	set desc = "Slowly drain prey of all the nutrition in their body, feeding you in the process. You may only do this to one person at a time."
 	if(!ishuman(src))
@@ -215,7 +215,7 @@
 	grab_drain_step(T, G, 1, PROC_REF(succubus_drain_stage), GRAB_NECK, "draining")
 
 /// Runs stage `stage`; returns the stage to continue from, or 0 when done.
-/mob/living/carbon/human/proc/succubus_drain_stage(mob/living/carbon/human/T, stage)
+/mob/living/carbon/human/proc/succubus_drain_stage(mob/living/carbon/human/T, stage as num) as num
 	var/mob/living/carbon/human/C = src
 	switch(stage)
 		if(1)
@@ -249,7 +249,7 @@
 			return 0
 	return stage
 
-/mob/living/carbon/human/proc/succubus_drain_lethal()
+/mob/living/carbon/human/proc/succubus_drain_lethal() as null
 	set name = "Lethally drain prey" //Provide a warning that THIS WILL KILL YOUR PREY.
 	set desc = "Slowly drain prey of all the nutrition in their body, feeding you in the process. Once prey run out of nutrition, you will begin to drain them lethally. You may only do this to one person at a time."
 	if(!ishuman(src))
@@ -277,7 +277,7 @@
 	grab_drain_step(T, G, 1, PROC_REF(succubus_drain_lethal_stage), GRAB_NECK, "draining")
 
 /// Runs stage `stage`; returns the stage to continue from, or 0 when done.
-/mob/living/carbon/human/proc/succubus_drain_lethal_stage(mob/living/carbon/human/T, stage)
+/mob/living/carbon/human/proc/succubus_drain_lethal_stage(mob/living/carbon/human/T, stage as num) as num
 	switch(stage)
 		if(1)
 			if(T.stat == DEAD)
@@ -345,7 +345,7 @@
 			return 0
 	return stage
 
-/mob/living/carbon/human/proc/slime_feed()
+/mob/living/carbon/human/proc/slime_feed() as null
 	set name = "Feed prey with self"
 	set desc = "Slowly feed prey with your body, draining you in the process. You may only do this to one person at a time."
 	if(!ishuman(src))
@@ -372,7 +372,7 @@
 	grab_drain_step(T, G, 1, PROC_REF(slime_feed_stage), 0, "feeding")
 
 /// Runs stage `stage`; returns the stage to continue from, or 0 when done.
-/mob/living/carbon/human/proc/slime_feed_stage(mob/living/carbon/human/T, stage)
+/mob/living/carbon/human/proc/slime_feed_stage(mob/living/carbon/human/T, stage as num) as num
 	var/mob/living/carbon/human/C = src
 	switch(stage)
 		if(1)
@@ -405,7 +405,7 @@
 			return 0
 	return stage
 
-/mob/living/carbon/human/proc/succubus_drain_finalize()
+/mob/living/carbon/human/proc/succubus_drain_finalize() as null
 	set name = "Drain/Feed Finalization"
 	set desc = "Toggle to allow for draining to be prolonged. Turn this on to make it so prey will be knocked out/die while being drained, or you will feed yourself to the prey's selected stomach if you're feeding them. Can be toggled at any time."
 
@@ -414,7 +414,7 @@
 	to_chat(C, span_notice("You will [STATE_GET(C, vore_fx, drain_finalized)?"now":"not"] finalize draining/feeding."))
 
 /// Why this mob cannot shred `target` now, or null when it can. It never prints and opens nothing: the shredding steps show the reason.
-/mob/living/proc/shred_refusal(mob/living/carbon/human/target)
+/mob/living/proc/shred_refusal(mob/living/carbon/human/target) as text
 	//Needs to have organs to be able to shred them.
 	if(!istype(target))
 		return "You can't shred that type of creature."
@@ -430,7 +430,7 @@
 	return null
 
 /// Who the shred verb aims at when this mob does not pick from those nearby: nobody, unless it holds someone (a person's neck grab).
-/mob/living/proc/shred_default_target()
+/mob/living/proc/shred_default_target() as /mob/living
 	return null
 
 /mob/living/carbon/human/shred_default_target()
@@ -447,7 +447,7 @@
 	return ..()
 
 //PAIs, borgs, and animals don't need a grab or anything: they pick someone next to them.
-/mob/living/proc/shred_picks_target()
+/mob/living/proc/shred_picks_target() as num
 	return FALSE
 
 /mob/living/silicon/pai/shred_picks_target()
@@ -460,8 +460,8 @@
 	return TRUE
 
 /// Asks who to shred; the pick goes on in shred_target_picked().
-/mob/living/proc/shred_pick_target()
-	var/list/choices = list()
+/mob/living/proc/shred_pick_target() as null
+	var/list/choices /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/M in oviewers(1))
 		choices += M
 	if(!choices.len)
@@ -469,7 +469,7 @@
 		return
 	open_request(src, /datum/prompt/choice, PROC_REF(shred_target_picked), answerer = src, title = "Damage/Remove Prey's Organ", question = "Who do you wish to target?", choices = choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/proc/shred_target_picked(datum/act/request/A)
+/mob/living/proc/shred_target_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/human/T = A.answer.value
@@ -479,7 +479,7 @@
 		return
 	shred_limb_begin(T)
 
-/mob/living/proc/shred_limb()
+/mob/living/proc/shred_limb() as null
 	set name = "Damage/Remove Prey's Organ"
 	set desc = "Severely damages prey's organ. If the limb is already severely damaged, it will be torn off."
 
@@ -494,7 +494,7 @@
 	shred_limb_begin(T)
 
 /// Asks which organs to shred (and where to swallow them), then starts on T.
-/mob/living/proc/shred_limb_begin(mob/living/carbon/human/T)
+/mob/living/proc/shred_limb_begin(mob/living/carbon/human/T) as null
 	var/datum/shred_limb_review/review = new
 	rel_set(review, nameof(review.actor), src)
 	rel_set(review, nameof(review.target), T)
@@ -519,12 +519,12 @@ CAPABILITIES(/datum/shred_limb_review)
 	ref_one(nameof(T_int), /obj/item/organ/internal)
 	ref_one(nameof(B), /obj/belly)
 
-/datum/shred_limb_review/proc/why_not()
+/datum/shred_limb_review/proc/why_not() as text
 	if(QDELETED(actor) || QDELETED(target) || (external_selected && QDELETED(T_ext)) || (internal_selected && QDELETED(T_int)))
 		return "gone"
 	return actor.stat != CONSCIOUS ? "not conscious" : null
 
-/datum/shred_limb_review/proc/start()
+/datum/shred_limb_review/proc/start() as null
 	if(why_not())
 		retire()
 		return
@@ -532,19 +532,19 @@ CAPABILITIES(/datum/shred_limb_review)
 	if(!result.ok)
 		failed_step("start", result.error)
 
-/datum/shred_limb_review/proc/start_step()
+/datum/shred_limb_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/shred_limb, PROC_REF(external_chosen), answerer = actor, asker = actor, question = "What do you wish to severely damage?", choices = target.organs, title = "Organ Choice")
 
-/datum/shred_limb_review/proc/failed_step(step, error)
+/datum/shred_limb_review/proc/failed_step(step as text, error as text) as null
 	stack_trace("shred limb step [step]: [error]")
 	retire()
 
-/datum/shred_limb_review/proc/external_chosen(datum/act/request/A)
+/datum/shred_limb_review/proc/external_chosen(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(external_chosen_step), A)
 	if(!result.ok)
 		failed_step("external", result.error)
 
-/datum/shred_limb_review/proc/external_chosen_step(datum/act/request/A)
+/datum/shred_limb_review/proc/external_chosen_step(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
@@ -558,7 +558,7 @@ CAPABILITIES(/datum/shred_limb_review)
 		return
 	ask_internal()
 
-/datum/shred_limb_review/proc/external_confirmed(datum/act/request/A)
+/datum/shred_limb_review/proc/external_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.request.value != TRUE)
 		retire()
 		return
@@ -566,19 +566,19 @@ CAPABILITIES(/datum/shred_limb_review)
 	if(!result.ok)
 		failed_step("external confirmation", result.error)
 
-/datum/shred_limb_review/proc/ask_internal()
+/datum/shred_limb_review/proc/ask_internal() as null
 	var/list/T_organs = T_ext.held_organs()
 	if(!length(T_organs))
 		ask_belly()
 		return
 	open_request(src, /datum/prompt/choice/shred_limb, PROC_REF(internal_chosen), answerer = actor, asker = actor, question = "Do you wish to severely damage an internal organ, as well? If not, click 'cancel'", choices = T_organs, title = "Organ Choice")
 
-/datum/shred_limb_review/proc/internal_chosen(datum/act/request/A)
+/datum/shred_limb_review/proc/internal_chosen(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(internal_chosen_step), A)
 	if(!result.ok)
 		failed_step("internal", result.error)
 
-/datum/shred_limb_review/proc/internal_chosen_step(datum/act/request/A)
+/datum/shred_limb_review/proc/internal_chosen_step(datum/act/request/A) as null
 	// Closing this optional question supplied an empty answer then rechecked the flow.
 	if(why_not() || (!A.answer && !isnull(A.request.value)))
 		retire()
@@ -593,7 +593,7 @@ CAPABILITIES(/datum/shred_limb_review)
 		return
 	ask_belly()
 
-/datum/shred_limb_review/proc/internal_confirmed(datum/act/request/A)
+/datum/shred_limb_review/proc/internal_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.request.value != TRUE)
 		retire()
 		return
@@ -601,15 +601,15 @@ CAPABILITIES(/datum/shred_limb_review)
 	if(!result.ok)
 		failed_step("internal confirmation", result.error)
 
-/datum/shred_limb_review/proc/ask_belly()
+/datum/shred_limb_review/proc/ask_belly() as null
 	open_request(src, /datum/prompt/choice/shred_limb, PROC_REF(belly_chosen), answerer = actor, asker = actor, question = "To where do you wish to swallow the organ if you tear if out? If not at all, click 'cancel'", choices = actor.vore_organs, title = "Organ Choice")
 
-/datum/shred_limb_review/proc/belly_chosen(datum/act/request/A)
+/datum/shred_limb_review/proc/belly_chosen(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(belly_chosen_step), A)
 	if(!result.ok)
 		failed_step("belly", result.error)
 
-/datum/shred_limb_review/proc/belly_chosen_step(datum/act/request/A)
+/datum/shred_limb_review/proc/belly_chosen_step(datum/act/request/A) as null
 	if(why_not() || (!A.answer && !isnull(A.request.value)))
 		retire()
 		return
@@ -620,7 +620,7 @@ CAPABILITIES(/datum/shred_limb_review)
 	actor.shred_limb_answered(target, T_ext, T_int, B)
 	retire()
 
-/mob/living/proc/shred_limb_answered(mob/living/carbon/human/T, obj/item/organ/external/T_ext, obj/item/organ/internal/T_int, obj/belly/B)
+/mob/living/proc/shred_limb_answered(mob/living/carbon/human/T, obj/item/organ/external/T_ext, obj/item/organ/internal/T_int, obj/belly/B) as null
 	if(shred_refusal(T) || T_ext.owner != T || (T_int && T_int.owner != T) || (B && B.owner != src))
 		to_chat(src,span_warning("Looks like you lost your chance..."))
 		return
@@ -631,10 +631,10 @@ CAPABILITIES(/datum/shred_limb_review)
 	perform_op(src, src, "shred_limb", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = T, "external" = T_ext, "internal" = T_int, "belly" = B))
 
 /// How long the shredding takes: the preparing mob's own pace.
-/mob/living/proc/shred_limb_time(datum/act/op/A)
+/mob/living/proc/shred_limb_time(datum/act/op/A) as num
 	return living_rules_of(src).vore_shred_time
 
-/mob/living/proc/shred_limb_living_done(datum/act/op/A)
+/mob/living/proc/shred_limb_living_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/T = A.arg("victim")
 	var/obj/item/organ/external/T_ext = A.arg("external")
 	var/obj/item/organ/internal/T_int = A.arg("internal")
@@ -683,12 +683,12 @@ CAPABILITIES(/datum/shred_limb_review)
 
 	add_attack_logs(src,T,"Shredded (hardvore)")
 
-/mob/living/proc/shred_limb_temp()
+/mob/living/proc/shred_limb_temp() as null
 	set name = "Damage/Remove Prey's Organ (beartrap)"
 	set desc = "Severely damages prey's organ. If the limb is already severely damaged, it will be torn off."
 	shred_limb()
 
-/mob/living/proc/flying_toggle()
+/mob/living/proc/flying_toggle() as null
 	set name = "Toggle Flight"
 	set desc = "While flying over open spaces, you will use up some nutrition. If you run out nutrition, you will fall."
 
@@ -707,7 +707,7 @@ CAPABILITIES(/datum/shred_limb_review)
 	update_floating()
 	to_chat(C, span_notice("You have [C.flying?"started":"stopped"] flying."))
 
-/mob/living/proc/flying_vore_toggle()
+/mob/living/proc/flying_vore_toggle() as null
 	set name = "Toggle Flight Vore"
 	set desc = "Allows you to engage in voracious misadventures while flying."
 
@@ -718,7 +718,7 @@ CAPABILITIES(/datum/shred_limb_review)
 		to_chat(src, "Flight vore disabled! You will no longer engage dropnoms while in flight.")
 
 //Proc to stop inertial_drift. Exchange nutrition in order to stop gliding around.
-/mob/living/proc/start_wings_hovering()
+/mob/living/proc/start_wings_hovering() as null
 	set name = "Hover"
 	set desc = "Allows you to stop gliding and hover. This will take a fair amount of nutrition to perform."
 
@@ -748,13 +748,13 @@ CAPABILITIES(/datum/shred_limb_review)
 	else
 		return
 
-/mob/living/proc/toggle_pass_table()
+/mob/living/proc/toggle_pass_table() as null
 	set name = "Toggle Agility" //Dunno a better name for this. You have to be pretty agile to hop over stuff!!!
 	set desc = "Allows you to start/stop hopping over things such as hydroponics trays, tables, and railings."
 	pass_flags ^= PASSTABLE //I dunno what this fancy ^= is but Aronai gave it to me.
 	to_chat(src, "You [pass_flags&PASSTABLE ? "will" : "will NOT"] move over tables/railings/trays!")
 
-/mob/living/carbon/human/proc/toggle_eye_glow()
+/mob/living/carbon/human/proc/toggle_eye_glow() as null
 	set name = "Toggle Eye Glowing"
 
 	// Off is level 0; on is the level the character was made with, or full for one made without a glow.
@@ -764,26 +764,26 @@ CAPABILITIES(/datum/shred_limb_review)
 MSG_DEF_SELF(human/cocoon_no_space, "You don't have enough space to spin a cocoon!")
 MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current state."))
 
-/mob/living/carbon/human/proc/enter_cocoon()
+/mob/living/carbon/human/proc/enter_cocoon() as null
 	set name = "Spin Cocoon"
 
 	perform_op(src, src, "enter_cocoon", null, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 
 /// Requirement: standing on a turf, not inside something.
-/mob/living/carbon/human/proc/cocoon_has_space(datum/act/op/A)
+/mob/living/carbon/human/proc/cocoon_has_space(datum/act/op/A) /*returns: path*/
 	return (read_once(isturf(loc))) ? null : /datum/msg/req_failed
 
 /// Requirement: awake, loose and rested (no tongue flicking while stunned).
-/mob/living/carbon/human/proc/cocoon_fit(datum/act/op/A)
+/mob/living/carbon/human/proc/cocoon_fit(datum/act/op/A) /*returns: path*/
 	return (!(src?.buckled_to() || stat || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || !read_once(COOLDOWN_FINISHED(cooldowns_view(src), last_special)))) ? null : /datum/msg/req_failed
 
-/mob/living/carbon/human/proc/enter_cocoon_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/enter_cocoon_human_done(datum/act/op/A) as null
 	var/obj/item/storage/vore_egg/bugcocoon/C = new(loc)
 	forceMove(C)
 
 	var/mob_holder_type = src.holder_type || /obj/item/holder
 	C.set_w_class(get_effective_size(FALSE) * 4) //Egg size and weight scaled to match occupant.
-	var/obj/item/holder/H = new mob_holder_type(C, src)
+	new mob_holder_type(C, src)
 	C.calibrate_size()
 	C.set_icon_scale_x(0.25 * C.w_class)
 	C.set_icon_scale_y(0.25 * C.w_class)
@@ -791,7 +791,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	var/datum/tgui_module/appearance_changer/cocoon/V = new(src, src)
 	V.tgui_interact(src)
 
-/mob/living/carbon/human/proc/water_stealth()
+/mob/living/carbon/human/proc/water_stealth() as null
 	set name = "Dive under water / Resurface"
 	set desc = "Dive under water, allowing for you to be stealthy and move faster."
 
@@ -822,7 +822,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 		to_chat(src, "There is no water for you to dive into!")
 		return
 
-/mob/living/carbon/human/proc/underwater_devour()
+/mob/living/carbon/human/proc/underwater_devour() as null
 	set name = "Devour From Water"
 	set desc = "Grab something in the water with you and devour them with your selected stomach."
 
@@ -850,9 +850,9 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	perform_op(src, src, "underwater_devour", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
 /// Whoever is in the water next to us and can be dragged under.
-/mob/living/carbon/human/proc/underwater_devour_targets()
-	var/list/targets = list() //Shameless copy and paste. If it ain't broke don't fix it!
-	for(var/turf/T in range(1, src))
+/mob/living/carbon/human/proc/underwater_devour_targets() as /list /*returns: list(/mob/living)*/
+	var/list/targets /*: list(/mob/living) */ = list() //Shameless copy and paste. If it ain't broke don't fix it!
+	for(var/turf/T in exterior_range(1, src))
 		if(istype(T, /turf/simulated/floor/water))
 			for(var/mob/living/L in contents_of(T))
 				if(L == src) //no eating yourself. 1984.
@@ -861,23 +861,23 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 					targets += L
 	return targets
 
-/mob/living/carbon/human/proc/underwater_devour_choices(datum/act/op/A)
+/mob/living/carbon/human/proc/underwater_devour_choices(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	return underwater_devour_targets()
 
 /// The victim is chosen: they are told, and where they stood is noted. The wait keeps them: it ends if they get away.
-/mob/living/carbon/human/proc/underwater_devour_started(datum/act/op/A)
+/mob/living/carbon/human/proc/underwater_devour_started(datum/act/op/A) as null
 	var/mob/living/target = A.answer_target()
 	to_chat(target, span_critical("Something begins to circle around you in the water!")) //Dun dun...
 	LAZYSET(A.args, "from", target.loc)
 
-/mob/living/carbon/human/proc/underwater_devour_escaped(datum/act/op/A)
+/mob/living/carbon/human/proc/underwater_devour_escaped(datum/act/op/A) as null
 	var/mob/living/target = A.answer_target()
 	if(QDELETED(target) || target.loc == A.arg("from"))
 		return // the hunter was stopped, not outrun
 	to_chat(target, span_warning("You got away from whatever that was..."))
 	to_chat(src, span_notice("They got away."))
 
-/mob/living/carbon/human/proc/underwater_devour_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/underwater_devour_human_done(datum/act/op/A) as null
 	var/mob/living/target = A.answer_target()
 	if(QDELETED(target))
 		return
@@ -889,7 +889,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	to_chat(src, span_vnotice("You successfully drag \the [target] into the water, slipping them into your [vore_selected_of(src).get_belly_name()]."))
 	vore_selected_of(src).nom_atom(target)
 
-/mob/living/carbon/human/proc/toggle_pain_module()
+/mob/living/carbon/human/proc/toggle_pain_module() as null
 	set name = "Toggle pain simulation."
 	set desc = "Turn on your pain simulation for that organic experience! Or turn it off for repairs, or if it's too much."
 
@@ -904,7 +904,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 //It involves projectiles (which means it can be VV'd onto a gun for shenanigans)
 //It can also be recolored via the proc, which persists between rounds.
 
-/mob/living/proc/long_vore() // Allows the user to tongue grab a creature in range. Made a /living proc so frogs can frog you.
+/mob/living/proc/long_vore() as null // Allows the user to tongue grab a creature in range. Made a /living proc so frogs can frog you.
 	set name = "Grab Prey With Appendage"
 	set desc = "Grab a target with any of your appendages!"
 
@@ -920,7 +920,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 
 	open_request(src, /datum/prompt/choice, PROC_REF(long_vore_chosen), answerer = src, title = "Selection List", question = "Do you wish to change the color of your appendage, use it, or change its functionality?", choices = list("Use it", "Color", "Functionality"), buttons = TRUE, timeout = 0)
 
-/mob/living/proc/long_vore_chosen(datum/act/request/A)
+/mob/living/proc/long_vore_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	switch(A.answer.value)
@@ -929,8 +929,8 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 		if("Functionality")
 			open_request(src, /datum/prompt/choice, PROC_REF(appendage_setting_chosen), answerer = src, title = "Functionality Setting", question = "Choose if you want to be pulled to the target or pull them to you!", choices = list("Pull target to self", "Pull self to target"), buttons = TRUE, timeout = 0)
 		if("Use it")
-			var/list/targets = list() //IF IT IS NOT BROKEN. DO NOT FIX IT.
-			for(var/mob/living/L in range(5, src))
+			var/list/targets /*: list(/mob/living) */ = list() //IF IT IS NOT BROKEN. DO NOT FIX IT.
+			for(var/mob/living/L in exterior_range(5, src))
 				if(L == src) //no eating yourself. 1984.
 					continue
 				if(pref_allowed(L, src, PREF_DEVOUR) && pref_allowed(L, src, PREF_THROW_VORE) && (pref_allowed(L, src, PREF_SPONT_PRED, PREF_ROLE_PRED) || pref_allowed(L, src, PREF_SPONT_PREY, PREF_ROLE_PREY)))
@@ -940,17 +940,17 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 				return
 			open_request(src, /datum/prompt/choice/victim, PROC_REF(long_vore_target_chosen), answerer = src, choices = targets)
 
-/mob/living/proc/appendage_color_chosen(datum/act/request/A)
+/mob/living/proc/appendage_color_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	set_appendage_color(A.answer.value)
 
-/mob/living/proc/appendage_setting_chosen(datum/act/request/A)
+/mob/living/proc/appendage_setting_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	STATE_SET(src, vore_fx, appendage_alt_setting, (A.answer.value != "Pull target to self"))
 
-/mob/living/proc/long_vore_target_chosen(datum/act/request/A)
+/mob/living/proc/long_vore_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/target = A.answer.value
@@ -962,7 +962,7 @@ MSG_DEF_SELF(human/cocoon_state, span_warning("You can't do that in your current
 	if(has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || is_incorporeal())
 		to_chat(src, span_warning("You can't do that in your current state."))
 		return
-	if (get_dist(src,target) >= 6)
+	if (exterior_dist(src,target) >= 6)
 		to_chat(src, span_warning("You need to be closer to do that."))
 		return
 
@@ -1014,7 +1014,7 @@ CAPABILITIES(/obj/item/projectile/beam/appendage)
 		return
 	if(isliving(target))
 		var/mob/living/M = target
-		var/throw_range = get_dist(firer,M)
+		var/throw_range = exterior_dist(firer,M)
 		if(isliving(firer)) //Let's check for any alt settings. Such as: User selected to be thrown at target.
 			var/mob/living/F = firer
 			if(STATE_GET(F, vore_fx, appendage_alt_setting) == 1)
@@ -1118,7 +1118,7 @@ CAPABILITIES(/obj/item/gun/energy/bfgtaser/tongue)
 CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 	configure(item_sounds(hit = SFX_VORE_SUNESOUND_PRED_SCHLORP))
 
-/mob/living/proc/target_lunge() //The leaper leap, but usable as an ability
+/mob/living/proc/target_lunge() as null //The leaper leap, but usable as an ability
 	set name = "Lunge At Prey"
 	set desc = "Dive atop your prey and gobble them up!"
 
@@ -1136,9 +1136,9 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 		return
 
 	else
-		var/list/targets = list() //IF IT IS NOT BROKEN. DO NOT FIX IT.
+		var/list/targets /*: list(/mob/living) */ = list() //IF IT IS NOT BROKEN. DO NOT FIX IT.
 
-		for(var/mob/living/L in range(5, src))
+		for(var/mob/living/L in exterior_range(5, src))
 			if(!isliving(L)) //Don't eat anything that isn't mob/living. Failsafe.
 				continue
 			if(L == src) //no eating yourself. 1984.
@@ -1152,7 +1152,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 
 		open_request(src, /datum/prompt/choice/victim/lunge, PROC_REF(target_lunge_chosen), answerer = src, choices = targets, leap_warmup = leap_warmup, leap_sound = leap_sound)
 
-/mob/living/proc/target_lunge_chosen(datum/act/request/A)
+/mob/living/proc/target_lunge_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/victim/lunge/ask = A.request
@@ -1165,7 +1165,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 	if(has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED))
 		to_chat(src, span_warning("You can't do that in your current state."))
 		return
-	if (get_dist(src,target) >= 6)
+	if (exterior_dist(src,target) >= 6)
 		to_chat(src, span_warning("You need to be closer to do that."))
 		return
 
@@ -1176,7 +1176,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 	do_windup_animation(target, leap_warmup)
 	after(src, leap_warmup, PROC_REF(target_lunge_leap), with = list(target, ask.leap_sound)) // For the telegraphing.
 
-/mob/living/proc/target_lunge_leap(mob/living/target, leap_sound)
+/mob/living/proc/target_lunge_leap(mob/living/target, leap_sound) as num
 	if(!target || target.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		return FALSE
 
@@ -1187,14 +1187,14 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 	playsound(src, leap_sound, 75, 1)
 	after(src, 0.5 SECONDS, PROC_REF(target_lunge_land), with = list(target), keeps_dead = TRUE) // For the throw to complete.
 
-/mob/living/proc/target_lunge_land(mob/living/target)
+/mob/living/proc/target_lunge_land(mob/living/target) as null
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
 
 	if(target && Adjacent(target))	//We leapt at them but we didn't manage to hit them, let's see if we're next to them
 		target.status_at_least(STAT_WEAKENED, 2)	//get knocked down, idiot
 
-/mob/living/proc/injection() // Allows the user to inject reagents into others somehow, like stinging, or biting.
+/mob/living/proc/injection() as null // Allows the user to inject reagents into others somehow, like stinging, or biting.
 	set name = "Injection"
 	set desc = "Inject another being with something!"
 
@@ -1204,7 +1204,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 
 	STATE_SET(src, cooldowns, last_special, world.time + (1 SECONDS)) //Anti-spam.
 
-	var/list/choices = list("Inject")
+	var/list/choices /*: list(text) */ = list("Inject")
 
 	var/list/injection_options = injection_reagent_choices()
 	if(LAZYLEN(injection_options) > 1) //Should never happen, but who knows!
@@ -1218,7 +1218,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 
 	open_request(src, /datum/prompt/choice, PROC_REF(injection_chosen), answerer = src, title = "Selection List", question = "Do you wish to inject somebody, or adjust settings?", choices = choices, buttons = TRUE, timeout = 0)
 
-/mob/living/proc/injection_reagent_chosen(datum/act/request/A)
+/mob/living/proc/injection_reagent_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/reagent_choice = A.answer.value
@@ -1226,19 +1226,19 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 		STATE_SET(src, trait_injection, trait_injection_selected, reagent_choice)
 	to_chat(src, span_notice("You prepare to inject [STATE_GET(src, trait_injection, trait_injection_amount)] units of [STATE_GET(src, trait_injection, trait_injection_selected) ? "[STATE_GET(src, trait_injection, trait_injection_selected)]" : "...nothing. Select a reagent before trying to inject anything."]"))
 
-/mob/living/proc/injection_amount_chosen(datum/act/request/A)
+/mob/living/proc/injection_amount_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	STATE_SET(src, trait_injection, trait_injection_amount, clamp(A.answer.value, 0, 5))
 	to_chat(src, span_notice("You prepare to inject [STATE_GET(src, trait_injection, trait_injection_amount)] units of [STATE_GET(src, trait_injection, trait_injection_selected) ? "[STATE_GET(src, trait_injection, trait_injection_selected)]" : "...nothing. Select a reagent before trying to inject anything."]"))
 
-/mob/living/proc/injection_verb_chosen(datum/act/request/A)
+/mob/living/proc/injection_verb_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	STATE_SET(src, trait_injection, trait_injection_verb, A.answer.value || "") // an unusable answer is stored as "" so injection_started still refuses with no means; null would clear the slot and read back "bite"
 	to_chat(src, span_notice("You will [STATE_GET(src, trait_injection, trait_injection_verb)] your targets."))
 
-/mob/living/proc/injection_chosen(datum/act/request/A)
+/mob/living/proc/injection_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/choice = A.answer.value
@@ -1294,8 +1294,8 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 		perform_op(src, src, "injection", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
 /// Whoever next to us can be injected with the selected reagent.
-/mob/living/proc/injection_targets()
-	var/list/targets = list() //IF IT IS NOT BROKEN. DO NOT FIX IT. AND KEEP COPYPASTING IT  (Pointing Rick Dalton: "That's my code!" ~CL)
+/mob/living/proc/injection_targets() as /list /*returns: list(/mob/living/carbon)*/
+	var/list/targets /*: list(/mob/living/carbon) */ = list() //IF IT IS NOT BROKEN. DO NOT FIX IT. AND KEEP COPYPASTING IT  (Pointing Rick Dalton: "That's my code!" ~CL)
 
 	for(var/mob/living/carbon/L in living_mobs(1, TRUE)) //Noncarbons don't even process reagents so don't bother listing others.
 		if(!istype(L, /mob/living/carbon))
@@ -1309,7 +1309,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser/tongue)
 		targets += L
 	return targets
 
-/mob/living/proc/injection_choices(datum/act/op/A)
+/mob/living/proc/injection_choices(datum/act/op/A) as /list /*returns: list(/mob/living/carbon)*/
 	return injection_targets()
 
 MSG_DEF_SELF(injection/state, "You can't do that in your current state.")
@@ -1318,7 +1318,7 @@ MSG_DEF_SELF(injection/reagent, "You need to select a reagent.")
 MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Select a verb!)")
 
 /// The victim is picked: the pick is checked again, and the onlookers are told.
-/mob/living/proc/injection_started(datum/act/op/A)
+/mob/living/proc/injection_started(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.answer_target()
 	if(QDELETED(target))
 		return /datum/msg/op/not_available
@@ -1332,7 +1332,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 		return /datum/msg/injection/means
 	act_message(src, target, others = span_warning("%U% is preparing to [STATE_GET(src, trait_injection, trait_injection_verb)] %T%!"))
 
-/mob/living/proc/injection_living_done(datum/act/op/A)
+/mob/living/proc/injection_living_done(datum/act/op/A) as null
 	var/mob/living/target = A.answer_target()
 	if(QDELETED(target))
 		return
@@ -1363,7 +1363,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	visible_message(span_warning(ourmsg))
 
 //succuby bite is back baby
-/mob/living/proc/succubus_bite()
+/mob/living/proc/succubus_bite() as null
 	set name = "Inject Prey"
 	set desc = "Bite prey and inject them with various toxins."
 
@@ -1394,7 +1394,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	STATE_SET(src, cooldowns, last_special, world.time + (60 SECONDS))
 	open_request(src, /datum/prompt/choice/succubus_bite, PROC_REF(succubus_bite_chosen), answerer = src, grab = G, target = T)
 
-/mob/living/proc/succubus_bite_chosen(datum/act/request/A)
+/mob/living/proc/succubus_bite_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/succubus_bite/ask = A.request
 	if(!A.answer)
 		if(!isnull(ask.value) && ask.last_error == "lost grip")
@@ -1407,7 +1407,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	perform_op(src, src, "succubus_bite", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = T, "choice" = choice, "from" = T.loc))
 
 /// The bite lands only on a victim who is still where they were when the choice was made.
-/mob/living/proc/succubus_bite_living_done(datum/act/op/A)
+/mob/living/proc/succubus_bite_living_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/T = A.arg("victim")
 	var/choice = A.arg("choice")
 	if(QDELETED(T) || T.loc != A.arg("from") || !Adjacent(T))
@@ -1439,7 +1439,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/succubi_aphrodisiac/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/succubi_aphrodisiac/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(3))
 		M.show_message(span_warning("You feel funny, and fall in love with the person in front of you"))
 		M.say(pick("!blushes", "!moans", "!giggles", "!turns visibly red")) //using mob say so we dont have to define this dumb one time use emote that equates to just blushing -shark
@@ -1456,7 +1456,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/succubi_numbing/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/succubi_numbing/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 
 
 	M.status_at_least(STAT_BLURRY, 10)
@@ -1476,7 +1476,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/succubi_paralize/affect_blood(mob/living/carbon/M, alien, removed) //will first keep it like that.  lets see what it changes. if nothing, than I will rework the effect again
+/datum/reagent/succubi_paralize/affect_blood(mob/living/carbon/M, alien as num, removed as num) //will first keep it like that.  lets see what it changes. if nothing, than I will rework the effect again
 
 	M.status_at_least(STAT_WEAKENED, 20)
 	M.status_at_least(STAT_BLURRY, 10)
@@ -1484,7 +1484,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 		M.show_message(span_warning("You lose sensation of your body."))
 	return
 
-/mob/living/proc/mobegglaying()
+/mob/living/proc/mobegglaying() as null
 	set name = "Egg laying"
 	set desc = "you can lay Eggs"
 
@@ -1495,7 +1495,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	// The op asks what to do, then takes thirty seconds over it (code/library/mob/living_abilities.dm).
 	perform_op(src, src, "egg_laying", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/mob/living/proc/mobegglaying_living_done(datum/act/op/A)
+/mob/living/proc/mobegglaying_living_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/C = src
 	var/choice = A.step_value("choice")
 	if(choice == "Make a Egg" && STATE_GET(src, vore_fx, eggs) > 5)
@@ -1520,19 +1520,19 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 		src.visible_message(span_warning("you dont have any eggs!"))
 		return //Should never happen
 
-/mob/living/proc/insect_sting()
+/mob/living/proc/insect_sting() as null
 	set name = "Insect Sting"
 	set desc = "Sting a target and inject a small amount of toxin"
 
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 
-	var/list/victims = list()
-	for(var/mob/living/carbon/C in oview(1))
+	var/list/victims /*: list(/mob/living/carbon) */ = list()
+	for(var/mob/living/carbon/C in exterior_oview(1))
 		victims += C
 	open_request(src, /datum/prompt/choice/insect_sting, PROC_REF(insect_sting_chosen), answerer = src, choices = victims)
 
-/mob/living/proc/insect_sting_chosen(datum/act/request/A)
+/mob/living/proc/insect_sting_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/carbon/T = A.answer.value
@@ -1548,15 +1548,15 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	T.bloodstr.add_reagent(REAGENT_ID_CONDENSEDCAPSAICINV,3)
 	STATE_SET(src, cooldowns, last_special, world.time + ((5 SECONDS))) // Many little jabs instead of one big one
 
-/mob/living/proc/absorb_devour()
+/mob/living/proc/absorb_devour() as null
 	if(!absorbed || !isbelly(loc))
 		return
 	if(!isliving(loc.loc))
 		return
 	var/mob/living/pred = loc.loc
 	var/obj/belly/belly = loc
-	var/list/targets = list()
-	for(var/mob/living/potentialtarget in range(1, pred))
+	var/list/targets /*: list(/mob/living) */ = list()
+	for(var/mob/living/potentialtarget in exterior_range(1, pred))
 		if(!isliving(potentialtarget)) //Don't eat anything that isn't mob/living. Failsafe.
 			continue
 		if(potentialtarget == pred)
@@ -1568,7 +1568,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 		return
 	open_request(src, /datum/prompt/choice/victim/absorbed, PROC_REF(absorb_devour_chosen), answerer = src, choices = targets, belly = belly)
 
-/mob/living/proc/absorb_devour_chosen(datum/act/request/A)
+/mob/living/proc/absorb_devour_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/target = A.answer.value
@@ -1579,7 +1579,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	if(!isliving(target)) //Safety.
 		to_chat(src, span_warning("You need to select a living target!"))
 		return
-	if (get_dist(src,target) >= 2)
+	if (exterior_dist(src,target) >= 2)
 		to_chat(src, span_warning("You need to be closer to do that."))
 		return
 	act_message(target, pred, MSG_SELF(span_vwarning("%T%'s [belly] threatens to [lowertext(belly.vore_verb)] you!")), \
@@ -1588,7 +1588,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	to_chat(pred, span_vwarning("You look for a chance to [lowertext(belly.vore_verb)] \the [target]."))
 	perform_op(src, src, "absorb_devour", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = target, "pred" = pred, "belly" = belly, "from" = target.loc))
 
-/mob/living/proc/absorb_devour_living_done(datum/act/op/A)
+/mob/living/proc/absorb_devour_living_done(datum/act/op/A) as num
 	var/mob/living/pred = A.arg("pred")
 	var/obj/belly/belly = A.arg("belly")
 	var/mob/living/target = A.arg("victim")
@@ -1605,7 +1605,7 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 	to_chat(target, span_vwarning("You are [lowertext(belly.vore_verb)]ed by \The [pred]'s [belly]!"))
 	return pred.begin_instant_nom(src, target, pred, belly, FALSE)
 
-/mob/living/proc/name_change_verb()
+/mob/living/proc/name_change_verb() as null
 	set name = "Change Name"
 	set desc = "Change your name. Notifies admins."
 
@@ -1614,10 +1614,10 @@ MSG_DEF_SELF(injection/means, "Somehow, you forgot your means of injecting. (Sel
 
 	open_request(src, /datum/prompt/text, PROC_REF(name_change_entered), answerer = src, title = "Name change", question = "What would you like your name to become?", default = name, max_len = MAX_NAME_LEN, name_text = TRUE, timeout = 0)
 
-/mob/living/proc/name_change_entered(datum/act/request/A)
+/mob/living/proc/name_change_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/chosen_name = A.answer.value
+	var/chosen_name = text_or_null(A.answer.value)
 	if(!length(chosen_name) || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
 

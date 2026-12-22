@@ -9,7 +9,7 @@
 	check_style(P, /datum/preference/text/human/f_style, "Shaved", GLOB.facial_hair_styles_list)
 	fdel(P.path)
 
-/datum/unit_test/style_choices_none_first/proc/check_style(datum/preferences/P, pref_type, none_key, list/styles)
+/datum/unit_test/style_choices_none_first/proc/check_style(datum/preferences/P, pref_type /*: path */, none_key as text, list/styles) as null
 	var/datum/preference/pref = GLOB.preference_entries[pref_type]
 	var/list/choices = pref.get_pref_choices(P)
 	TEST_ASSERT(length(choices), "[pref_type] offers choices")
@@ -25,6 +25,7 @@
 
 /datum/unit_test/marking_preview_own_body/Run()
 	var/datum/preferences/test_stub/P = palette_test_prefs()
+	defer_cleanup(null, GLOBAL_PROC_REF(release_preview_fixture), P)
 	P.update_preference_by_type(/datum/preference/choiced/species, SPECIES_HUMAN)
 	P.update_preference_by_type(/datum/preference/color/human/skin_color, "#123456")
 	var/datum/preference_editor/body_markings/editor = new
@@ -49,6 +50,7 @@
 
 /datum/unit_test/character_preview_requested_on_open/Run()
 	var/datum/preferences/test_stub/P = palette_test_prefs()
+	defer_cleanup(null, GLOBAL_PROC_REF(release_preview_fixture), P)
 	P.set_character_preview_b64(null)
 	TEST_ASSERT(P.ensure_character_preview("test"), "a window opened with no frames queues a render")
 	P.set_character_preview_b64(list("south" = "x"))
@@ -60,6 +62,7 @@
 
 /datum/unit_test/character_preview_resend_op/Run()
 	var/datum/preferences/test_stub/P = palette_test_prefs()
+	defer_cleanup(null, GLOBAL_PROC_REF(release_preview_fixture), P)
 	P.set_character_preview_b64(list("south" = "x"))
 	P.set_preview_unsent(FALSE)
 	P.ui_act_resend_preview(null)
@@ -86,9 +89,14 @@
 	fdel(human.path)
 	fdel(robot.path)
 
-/proc/test_group_names(datum/preference_middleware/character_setup/setup)
+/proc/test_group_names(datum/preference_middleware/character_setup/setup) as /list
 	var/list/names = list()
 	for(var/list/category as anything in setup.build_category_structure(null, FALSE))
 		for(var/list/group as anything in category["groups"])
 			names += group["group"]
 	return names
+
+/// Clientless preferences have no disconnect to cancel pending preview and save timers.
+/proc/release_preview_fixture(datum/preferences/P) as null
+	if(!QDELETED(P))
+		qdel(P, TRUE)

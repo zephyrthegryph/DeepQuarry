@@ -32,7 +32,7 @@
 			. += span_info(span_red("The EMF reader is reading extremely high interference, reading [emf]mG."))
 
 /// Senses every 2 s while carried; set down, the work stops.
-/obj/item/entrepreneur/emf/proc/emf_step(datum/act/A)
+/obj/item/entrepreneur/emf/proc/emf_step(datum/act/A) as null
 	if(!ismob(loc))
 		set_reading(FALSE)
 		return
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/entrepreneur/emf)
 	op("scan", in_hand(), label("Read EMF scanner"), then(PROC_REF(emf_scan_requested)))
 	rolls(nameof(emf), range_of(1, 100))
 
-/obj/item/entrepreneur/emf/proc/emf_scan_requested(datum/act/op/A)
+/obj/item/entrepreneur/emf/proc/emf_scan_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, scan_cooldown))
 		search_for_ghosts(user)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/entrepreneur/emf)
 		to_chat(user, span_warning("Your EMF scanner is recharging. The current reading is [emf]mG."))
 	return OP_OK
 
-/obj/item/entrepreneur/emf/proc/search_for_ghosts(mob/user)
+/obj/item/entrepreneur/emf/proc/search_for_ghosts(mob/user) as null
 	var/turf/our_turf = get_turf(src)
 	if(!our_turf)
 		return
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/entrepreneur/emf)
 
 	//Loop for the 'advanced' emfs, which detect actual ghosts/phasers.
 	if(advanced)
-		for(var/mob/entity in range(detection_range, our_turf))
+		for(var/mob/entity in exterior_range(detection_range, our_turf))
 			if(isobserver(entity))
 				var/mob/observer/dead/ghost = entity
 				if(ghost?.following_target() || !ghost.interact_with_world || ghost.admin_ghosted) //Ghosts orbiting us or someone else, or have opted out of interactions.
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/entrepreneur/emf)
 		to_chat(user, span_notice("You update the EMF scanner and check the reading. It reads [emf]mG!"))
 		COOLDOWN_START(src, scan_cooldown, 5 SECONDS)
 
-/obj/item/entrepreneur/emf/proc/appearance_level()
+/obj/item/entrepreneur/emf/proc/appearance_level() as num
 	if(emf <= 20)
 		return 0
 	if(emf <= 40)
@@ -109,6 +109,6 @@ CAPABILITIES(/obj/item/entrepreneur/emf)
 	look.state("emf-[appearance_level()]")
 
 /// Senses while carried (picking it up starts it); set down, it sleeps.
-/obj/item/entrepreneur/emf/equipped(mob/user, slot)
+/obj/item/entrepreneur/emf/equipped(mob/user, slot as text)
 	. = ..()
 	set_reading(TRUE)

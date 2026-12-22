@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/binoculars)
 	op("zoom", in_hand(), label("Zoom"),
 		needs(req(PROC_REF(view_available), because = MSG(binoculars/distracted))), then(PROC_REF(zoomed)))
 
-/obj/item/binoculars/proc/view_available(datum/act/op/A)
+/obj/item/binoculars/proc/view_available(datum/act/op/A) /*returns: path*/
 	var/client/C = A.actor?.client
 	if(!C || !C.mob || !C.eye)
 		return null
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/binoculars)
 	return (C.eye == C.mob) ? null : MSG(binoculars/distracted)
 
 /// The op context does not occupy zoom's offset and view-size arguments.
-/obj/item/binoculars/proc/zoomed(datum/act/op/A)
+/obj/item/binoculars/proc/zoomed(datum/act/op/A) as num
 	zoom(A.actor)
 	return OP_OK
 

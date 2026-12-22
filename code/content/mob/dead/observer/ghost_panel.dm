@@ -18,6 +18,7 @@
 #define GHOST_ACT_CALL_COMM "call_communicator"
 #define GHOST_ACT_PAI_ALERT "pai_alert"
 #define GHOST_ACT_SPRITE "choose_sprite"
+#define GHOST_SET_SPEED "incorporeal_speed"
 #define GHOST_SET_MEDHUD "toggle_medhud"
 #define GHOST_SET_SECHUD "toggle_sechud"
 #define GHOST_SET_ANTAGHUD "toggle_antaghud"
@@ -28,7 +29,7 @@
 #define GHOST_SET_DARKNESS "toggle_darkness"
 
 /// Open panels: ghost key -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(ghost_panels)
+GLOBAL_ALIST_EMPTY(ghost_panels) //: alist(num|text = num|text)
 
 /datum/ghost_panel
 	var/mob/observer/dead/ghost
@@ -40,7 +41,9 @@ GLOBAL_ALIST_EMPTY(ghost_panels)
 /datum/ghost_panel/lifecycle_dematerialize()
 	. = ..()
 	if(ghost)
-		GLOB.ghost_panels -= handle_of(ghost)
+		var/panel_key_id = handle_of(ghost)
+		if(GLOB.ghost_panels)
+			GLOB.ghost_panels -= panel_key_id
 
 CAPABILITIES(/datum/ghost_panel)
 	ref_one(nameof(ghost), /mob/observer/dead)
@@ -54,7 +57,7 @@ CAPABILITIES(/datum/ghost_panel)
 	return TRUE
 
 /// The buttons of the panel, by group: id, label and what it does. A ghost command is one more row here and one more case in run_action().
-GLOBAL_LIST_INIT(ghost_panel_actions, list(
+GLOBAL_LIST_INIT(ghost_panel_actions, list( //: list(list(list(list(text))|text))
 	list("Game", list(
 		list(GHOST_ACT_REENTER, "Re-enter Corpse", "Go back into your body, if you still have one."),
 		list(GHOST_ACT_TELEPORT, "Teleport", "Teleport to an area."),
@@ -79,11 +82,11 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 	)),
 ))
 
-/datum/ghost_panel/proc/action_groups()
+/datum/ghost_panel/proc/action_groups() as /list /*returns: list(list(list(list(text))|text))*/
 	return GLOB.ghost_panel_actions
 
 /// One toggle of the panel as the window reads it.
-/datum/ghost_panel/proc/toggle_row(id, label, desc, value, can = TRUE, why = null, text = null)
+/datum/ghost_panel/proc/toggle_row(id as text, label as text, desc as text, value as num, can = TRUE as num, why = null as text, text = null as text) as /list /*returns: list(text = num|text)*/
 	return list("id" = id, "label" = label, "desc" = desc, "value" = !!value, "can" = !!can, "why" = why, "text" = text)
 
 /// /datum/ghost_panel's window data.
@@ -107,7 +110,7 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 	data["groups"] = groups
 
 	var/antag_hud_open = CONFIG_GET(flag/antag_hud_allowed) || check_rights_for(ghost.client, R_HOLDER)
-	var/list/toggles = list()
+	var/list/toggles /*: list(list(text = num|text)) */ = list()
 	toggles += list(toggle_row(GHOST_SET_MEDHUD, "Medical HUD", "See how everyone is doing.", ghost.medHUD))
 	toggles += list(toggle_row(GHOST_SET_SECHUD, "Security HUD", "See people's displayed ID, job, wanted status and so on.", ghost.secHUD))
 	toggles += list(toggle_row(GHOST_SET_ANTAGHUD, "AntagHUD", "See who the antagonists are.", ghost.antagHUD, antag_hud_open, "Admins have disabled this for this round."))
@@ -115,12 +118,13 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 	toggles += list(toggle_row(GHOST_SET_VISIBILITY, "Visibility", "Turn (in)visible, almost at will.", ghost.plane == PLANE_WORLD, ghost.is_manifest, "You are not strong enough to pierce the veil."))
 	toggles += list(toggle_row(GHOST_SET_ANONSAY, "Anonymous Chat", "Hide your key in dead chat.", ghost.anonsay))
 	toggles += list(toggle_row(GHOST_SET_GHOSTSEE, "Ghost Vision", "See things only ghosts can see, like other ghosts.", ghost.ghostvision))
+	toggles += list(toggle_row(GHOST_SET_SPEED, "Incorporeal speed", "Set your ghost movement delay.", FALSE, TRUE, null, "Adjust"))
 	toggles += list(toggle_row(GHOST_SET_DARKNESS, "Darkness", "Cycle how much of the lighting darkness you see through.", ghost.lighting_alpha != 255, TRUE, null, ghost.darkness_label()))
 	data["toggles"] = toggles
 	return data
 
 /// The darkness level the toggle shows.
-/mob/observer/dead/proc/darkness_label()
+/mob/observer/dead/proc/darkness_label() as text
 	switch(lighting_alpha)
 		if(178)
 			return "30% removed"
@@ -130,11 +134,11 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 			return "None"
 	return "Normal"
 
-/datum/ghost_panel/proc/ui_act_ghost_do(datum/act/op/A, action)
+/datum/ghost_panel/proc/ui_act_ghost_do(datum/act/op/A, action as text) as num
 	return run_action(A.actor, action)
 
 /// Runs one panel action for the ghost that pressed it; FALSE when it is not this panel's ghost or the action is unknown.
-/datum/ghost_panel/proc/run_action(mob/user, action)
+/datum/ghost_panel/proc/run_action(mob/user, action as text) as num
 	if(!ghost || user != ghost)
 		return FALSE
 	switch(action)
@@ -170,6 +174,8 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 			ghost.paialert()
 		if(GHOST_ACT_SPRITE)
 			ghost.choose_ghost_sprite()
+		if(GHOST_SET_SPEED)
+			ghost.client?.set_incorporeal_speed()
 		if(GHOST_SET_MEDHUD)
 			ghost.toggle_medHUD()
 		if(GHOST_SET_SECHUD)
@@ -192,14 +198,14 @@ GLOBAL_LIST_INIT(ghost_panel_actions, list(
 	return TRUE
 
 /// The one ghost verb: opens the ghost panel.
-/mob/observer/dead/verb/ghost_panel()
+/mob/observer/dead/verb/ghost_panel() as null
 	set name = "Ghost Panel"
 	set desc = "Every ghost command in one window: teleport, follow, respawn, the HUDs and the settings."
 	set category = VERB_CAT_GHOST_GAME
 
 	open_ghost_panel()
 
-/mob/observer/dead/proc/open_ghost_panel()
+/mob/observer/dead/proc/open_ghost_panel() as null
 	var/key = handle_of(src)
 	var/datum/ghost_panel/panel = handle_get(ALAZYACCESS(GLOB.ghost_panels, key))
 	if(!panel)

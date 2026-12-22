@@ -1,4 +1,4 @@
-/mob/living/carbon/human/proc/strip_underwear_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/strip_underwear_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -16,7 +16,7 @@ MSG_DEF(strip/splints, null, span_danger("%U% is trying to remove %T%'s splints!
 MSG_DEF(strip/sensors, null, span_danger("%U% is trying to set %T%'s sensors!"))
 MSG_DEF(strip/internals, null, span_danger("%U% is trying to set %T%'s internals!"))
 
-/mob/living/carbon/human/proc/handle_strip(slot_to_strip,mob/living/user)
+/mob/living/carbon/human/proc/handle_strip(slot_to_strip as text,mob/living/user) as num
 
 	if(!slot_to_strip || !istype(user))
 		return
@@ -84,28 +84,28 @@ MSG_DEF(strip/internals, null, span_danger("%U% is trying to set %T%'s internals
 	perform_op(user, src, "strip_[slot_to_strip]", stripping ? null : held, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	return TRUE
 
-GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_POCKET_L, SLOT_ID_POCKET_R, SLOT_ID_UNIFORM, SLOT_ID_SUIT, SLOT_ID_SUIT_STORAGE, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_EYES, SLOT_ID_EAR_L, SLOT_ID_EAR_R, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_ID, SLOT_ID_HANDCUFFED, SLOT_ID_LEGCUFFED))
+GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK, SLOT_ID_BELT, SLOT_ID_POCKET_L, SLOT_ID_POCKET_R, SLOT_ID_UNIFORM, SLOT_ID_SUIT, SLOT_ID_SUIT_STORAGE, SLOT_ID_HEAD, SLOT_ID_MASK, SLOT_ID_EYES, SLOT_ID_EAR_L, SLOT_ID_EAR_R, SLOT_ID_GLOVES, SLOT_ID_SHOES, SLOT_ID_ID, SLOT_ID_HANDCUFFED, SLOT_ID_LEGCUFFED)) //: list(text)
 
 /// The slots the strip menu can work on: each has a "strip_<id>" op in the human's capabilities (strip_slot_ops()).
-/proc/strip_slot_list()
+/proc/strip_slot_list() as /list /*returns: list(text)*/
 	return GLOB.strip_slots
 
 /// One strip op per slot of strip_slot_list(), declared in the human's CAPABILITIES block (a plain proc returning entries).
-/proc/strip_slot_ops()
-	var/list/ops = list()
+/proc/strip_slot_ops() as /list /*returns: list(/datum/entry|null)*/
+	var/list/ops /*: list(/datum/entry|null) */ = list()
 	for(var/slot_id in strip_slot_list())
 		ops += list(op("strip_[slot_id]", ai(), begins(TYPE_PROC_REF(/mob/living/carbon/human, strip_slot_text)), wait(HUMAN_STRIP_DELAY), then(TYPE_PROC_REF(/mob/living/carbon/human, strip_slot_done))))
 	return ops
 
-/mob/living/carbon/human/proc/strip_slot_ids()
+/mob/living/carbon/human/proc/strip_slot_ids() as /list /*returns: list(text)*/
 	return strip_slot_list()
 
 /// The slot a "strip_<slot id>" op works on.
-/mob/living/carbon/human/proc/strip_op_slot(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_op_slot(datum/act/op/A) as text
 	return copytext(A.oplan.key, 7)
 
 /// What the others are shown when the slot job starts.
-/mob/living/carbon/human/proc/strip_slot_text(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_slot_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/held = A.held
 	if(isnull(held))
 		var/obj/item/target_slot = get_equipped_item(strip_op_slot(A))
@@ -118,7 +118,7 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 		return msg_text(null, span_danger("%U% is trying to put \a [put] in %T%'s mouth!"))
 	return msg_text(null, span_danger("%U% is trying to put \a [put] on %T%!"))
 
-/mob/living/carbon/human/proc/strip_slot_done(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_slot_done(datum/act/op/A) as null
 	var/slot_to_strip = strip_op_slot(A)
 	var/mob/living/user = A.actor
 	var/obj/item/held = A.held
@@ -151,32 +151,32 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 		if(held.loc != src)
 			user.put_in_hands(held)
 
-/mob/living/carbon/human/proc/strip_pockets_done(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_pockets_done(datum/act/op/A) as null
 	empty_pockets(A.actor)
 
-/mob/living/carbon/human/proc/strip_splints_done(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_splints_done(datum/act/op/A) as null
 	remove_splints(A.actor)
 
-/mob/living/carbon/human/proc/strip_sensors_done(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_sensors_done(datum/act/op/A) as null
 	toggle_sensors(A.actor)
 
-/mob/living/carbon/human/proc/strip_internals_done(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_internals_done(datum/act/op/A) as null
 	toggle_internals(A.actor)
 
 /// The accessory the tie job takes: the first one on the uniform, or null.
-/mob/living/carbon/human/proc/strip_tie_target()
+/mob/living/carbon/human/proc/strip_tie_target() as /obj/item/clothing/accessory
 	var/obj/item/clothing/under/suit = get_equipped_item(SLOT_ID_UNIFORM)
 	if(!istype(suit) || !LAZYLEN(suit.accessories))
 		return null
 	var/obj/item/clothing/accessory/A = suit.accessories[1]
 	return istype(A) ? A : null
 
-/mob/living/carbon/human/proc/strip_tie_text(datum/act/op/A)
+/mob/living/carbon/human/proc/strip_tie_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/clothing/accessory/tie = strip_tie_target()
 	return msg_text(null, span_danger("%U% is trying to remove %T%'s [tie?.name]!"))
 
-/mob/living/carbon/human/proc/strip_tie_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/carbon/human/proc/strip_tie_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/obj/item/clothing/under/suit = get_equipped_item(SLOT_ID_UNIFORM)
 	var/obj/item/clothing/accessory/tie = strip_tie_target()
 	if(!istype(suit) || !tie)
@@ -189,7 +189,7 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 	own_take_member(suit, nameof(suit.accessories), tie)
 
 // Empty out everything in the target's pockets.
-/mob/living/carbon/human/proc/empty_pockets(mob/living/user)
+/mob/living/carbon/human/proc/empty_pockets(mob/living/user) as null
 	if(!get_equipped_item(SLOT_ID_POCKET_R) && !get_equipped_item(SLOT_ID_POCKET_L))
 		to_chat(user, span_warning("\The [src] has nothing in their pockets."))
 		return
@@ -200,7 +200,7 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 	act_message(user, src, others = span_danger("%U% empties %T%'s pockets!"))
 
 // Modify the current target sensor level.
-/mob/living/carbon/human/proc/toggle_sensors(mob/living/user)
+/mob/living/carbon/human/proc/toggle_sensors(mob/living/user) as null
 	var/obj/item/clothing/under/suit = get_equipped_item(SLOT_ID_UNIFORM)
 	if(!suit)
 		to_chat(user, span_warning("\The [src] is not wearing a suit with sensors."))
@@ -212,7 +212,7 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 	suit.set_sensors(user)
 
 // Remove all splints.
-/mob/living/carbon/human/proc/remove_splints(mob/living/user)
+/mob/living/carbon/human/proc/remove_splints(mob/living/user) as null
 
 	var/can_reach_splints = 1
 	if(istype(get_equipped_item(SLOT_ID_SUIT),/obj/item/clothing/suit/space))
@@ -237,7 +237,7 @@ GLOBAL_LIST_INIT(strip_slots, list(SLOT_ID_HAND_L, SLOT_ID_HAND_R, SLOT_ID_BACK,
 			to_chat(user, span_warning("\The [src] has no splints to remove."))
 
 // Set internals on or off.
-/mob/living/carbon/human/proc/toggle_internals(mob/living/user)
+/mob/living/carbon/human/proc/toggle_internals(mob/living/user) as null
 	if(internal)
 		internal.add_fingerprint(user)
 		rel_clear(src, nameof(internal))

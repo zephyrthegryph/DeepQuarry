@@ -9,7 +9,7 @@
 	anchored = TRUE
 	plane = PLANE_GHOSTS
 	color = "#ff0000"
-	var/displayed_text
+	var/displayed_text as num|null
 	var/atom/attached_to
 
 /// Ticks its display every fast tick while started.
@@ -19,14 +19,14 @@ CAPABILITIES(/obj/effect/countdown)
 	ref_one(nameof(attached_to))
 	every(0.2 SECONDS, then(PROC_REF(countdown_step)), when = nameof(started))
 
-/obj/effect/countdown/proc/attach_initial_owner()
+/obj/effect/countdown/proc/attach_initial_owner() as null
 	attach(loc)
 
 /obj/effect/countdown/examine(mob/user)
 	. = ..()
 	. += "This countdown is displaying: [displayed_text]."
 
-/obj/effect/countdown/proc/attach(atom/A)
+/obj/effect/countdown/proc/attach(atom/A) as null
 	rel_set(src, nameof(attached_to), A)
 	var/turf/loc_turf = get_turf(A)
 	if(!loc_turf)
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/effect/countdown)
 	else
 		forceMove(loc_turf)
 
-/obj/effect/countdown/proc/retry_attach(datum/act/notice/A)
+/obj/effect/countdown/proc/retry_attach(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	var/turf/loc_turf = get_turf(attached_to)
@@ -43,19 +43,19 @@ CAPABILITIES(/obj/effect/countdown)
 	forceMove(loc_turf)
 	unobserve(attached_to, /datum/notice/moved, src)
 
-/obj/effect/countdown/proc/start()
+/obj/effect/countdown/proc/start() as null
 	set_started(TRUE)
 
-/obj/effect/countdown/proc/stop()
+/obj/effect/countdown/proc/stop() as null
 	if(started)
 		maptext = null
 		set_started(FALSE)
 
-/obj/effect/countdown/proc/get_value()
+/obj/effect/countdown/proc/get_value() as num
 	// Get the value from our atom
 	return
 
-/obj/effect/countdown/proc/countdown_step(datum/act/timer/A)
+/obj/effect/countdown/proc/countdown_step(datum/act/timer/A) as null
 	if(!attached_to || QDELETED(attached_to))
 		consume(src)
 		return
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/effect/countdown)
 	else
 		maptext = null
 
-/obj/effect/countdown/singularity_pull(atom/singularity, current_size)
+/obj/effect/countdown/singularity_pull(atom/singularity, current_size as num)
 	return
 
 /obj/effect/countdown/singularity_act()

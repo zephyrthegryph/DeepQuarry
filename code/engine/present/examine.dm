@@ -11,7 +11,7 @@
 // is converted: a type that computes text in code overrides examine_lines() as before, or declares an examine_line(PROC_REF(x)).
 
 /// examine_line(text | PROC_REF | CAP_PROC | MSG(x), when = condition): the holder's examine text gains this line while the condition holds.
-/proc/examine_line(text, when = null, list/reads = null, when_proc = null)
+/proc/examine_line(text /*: path|text */, when = null, list/reads /*: list(text) */ = null, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(isnull(text))
 		declare_report("examine_line(): give it a text, a MSG(x) or a PROC_REF")
@@ -24,16 +24,17 @@
 	var/datum/entry/entry
 	var/datum/capability/def
 	var/datum/activation/activation
-	var/list/whens
+	var/list/whens //: list(/datum/entry)
 
 /// The entries of `kind` that apply to `holder` now, in order: the compiled table's (a type-level capability's included), then the live,
 /// running activations that are not type-level, each with the capability that brought it. The when() blocks are not evaluated here.
-/proc/present_rows(datum/holder, kind)
+/proc/present_rows(datum/holder, kind as text) as /list /*returns: list(/datum/present_row)*/
 	. = list()
 	var/datum/type_table/T = table_of(holder)
 	for(var/datum/centry/C as anything in compiled_entries(T, kind))
 		var/datum/present_row/R = new
-		R.entry = C.item // ALLOW(ownership): a transient record of one collection: dropped with it
+		var/datum/entry/examined_entry = C.item
+		R.entry = examined_entry // ALLOW(ownership): a transient record of one collection: dropped with it
 		R.def = C.owner ? T.caps[C.owner] : null
 		R.whens = C.whens
 		. += R
@@ -41,8 +42,11 @@
 		if(A.dead || !A.runs || T.caps[A.def.key])
 			continue
 		for(var/datum/centry/C as anything in activation_plan(A.def))
-			var/datum/entry/E = C.item
-			if(!istype(E) || E.kind != kind)
+			var/datum/table_item = C.item
+			if(!istype(table_item, /datum/entry))
+				continue
+			var/datum/entry/E = table_item
+			if(E.kind != kind)
 				continue
 			var/datum/present_row/R = new
 			R.entry = E // ALLOW(ownership): a transient record of one collection: dropped with it
@@ -62,14 +66,14 @@
 	return A
 
 /// Do the when() blocks around a row and its own `when` argument all hold? Evaluated when read (a condition used for matching).
-/proc/present_row_holds(datum/holder, datum/present_row/R, datum/act/op/A)
+/proc/present_row_holds(datum/holder, datum/present_row/R, datum/act/op/A) as num
 	for(var/datum/entry/W as anything in R.whens)
 		if(!op_cond(A, W.args["cond"]))
 			return FALSE
 	return op_cond(A, R.entry.args["when"])
 
 /// The examine lines the engine adds to `holder` for `examiner`: a list of text, empty when nothing is declared.
-/proc/examine_collect(datum/holder, mob/examiner) as /list
+/proc/examine_collect(datum/holder, mob/examiner) as /list /*returns: list(text)*/
 	. = list()
 	if(!holder || QDELETED(holder))
 		return
@@ -83,7 +87,7 @@
 		A.release()
 
 /// Adds the text of one examine_line to `into`: a text, a declared message, or a handler's answer (text or a list of text).
-/proc/examine_row_text(datum/act/op/A, source, list/into)
+/proc/examine_row_text(datum/act/op/A, source, list/into) as null
 	if(isnull(source))
 		return
 	if(ispath(source, /datum/msg))

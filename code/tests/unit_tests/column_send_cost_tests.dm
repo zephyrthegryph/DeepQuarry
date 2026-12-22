@@ -4,10 +4,34 @@
 // COLUMN_SEND_COST lines are the measurement: the stat panel's Status update (every 0.8 s to every player on the Status tab) and a verb list.
 
 /// One send's encoding as tgui_window/send_message does it: the message string that leaves.
-/proc/test_tgui_encode(type, payload)
+/proc/test_tgui_encode(type as text, payload) as text
 	var/payload_json = json_encode(payload)
 	findtext(payload_json, HREF_TOKEN_PLACEHOLDER)
 	return "%7b%22type%22%3a%22[type]%22%2c%22payload%22%3a[url_encode(payload_json)]%7d"
+
+/datum/unit_test/station_ui_reload
+
+/datum/unit_test/station_ui_reload/Run()
+	var/datum/system/tgui/ui = new
+	var/token = "0123456789abcdef0123456789abcdef"
+	var/cdn = "http://127.0.0.1:18715/"
+	var/dir = "data/asset-store/rd-ui/[token]"
+	TEST_ASSERT(!ui.publish_station_ui("../bad", cdn), "Rejected marker traversal")
+	TEST_ASSERT(!ui.publish_station_ui(token, "https://example.com/"), "Station reload requires a local asset server")
+	TEST_ASSERT(!ui.publish_station_ui(token, cdn), "Incomplete generation must not publish")
+	for(var/file_name in list("tgui.bundle.js", "tgui.bundle.css", "tgui-panel.bundle.js", "tgui-panel.bundle.css"))
+		text2file("test", "[dir]/[file_name]")
+	text2file(json_encode(list("Demo" = list("a.chunk.js"))), "[dir]/tgui-chunk-manifest.json")
+	text2file(json_encode(list("Demo" = list("width" = 340, "height" = 420))), "[dir]/tgui-window-manifest.json")
+	TEST_ASSERT(ui.publish_station_ui(token, cdn), "Complete station generation publishes")
+	var/datum/tgui_asset_generation/live = ui.get_current_asset_generation()
+	TEST_ASSERT(live.get_chunk_base_url() == "[cdn]rd-ui/[token]/", "Shell and route chunks share the immutable URL")
+	TEST_ASSERT(live.get_default_geometry("Demo")?["width"] == 340, "Window geometry follows the build")
+	TEST_ASSERT(live.station_shell(get_asset_datum(/datum/asset/simple/tgui_panel)) == "tgui-panel", "Panel uses station bundle")
+	TEST_ASSERT(live.station_shell(get_asset_datum(/datum/asset/simple/tgui)) == "tgui", "Windows use station bundle")
+	TEST_ASSERT(!ui.publish_station_ui("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", cdn) && live == ui.get_current_asset_generation(), "Failed build preserves the active shell")
+	fdel("[dir]/")
+	qdel(ui)
 
 /datum/unit_test/column_initial_status
 
@@ -34,7 +58,7 @@
 	measure("status update", "update_stat", status)
 	measure("verb list", "update_verbs", list("verbs" = verbs))
 
-/datum/unit_test/column_send_cost/proc/measure(label, type, payload)
+/datum/unit_test/column_send_cost/proc/measure(label as text, type as text, payload) as null
 	var/n = 200
 	var/datum/tgui_window/native_window = new(null, "cost-native")
 	var/datum/tgui_window/column_part/part = new(null, "tgui-window-3")

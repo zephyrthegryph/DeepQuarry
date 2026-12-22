@@ -8,19 +8,19 @@
 
 /// Test helper: make an organ's integrity exactly `amount` by replacing its
 /// lesions with a single default lesion of that size.
-/proc/test_set_organ_damage(obj/item/organ/internal/O, amount)
+/proc/test_set_organ_damage(obj/item/organ/internal/O, amount as num) as null
 	O.clear_lesions()
 	if(amount > 0)
 		O.damage_to_at_least(amount)
 
 /// Test helper: exact organ harm through the injury pipeline (no
 /// resistances, no pain flash). `lesion_type` picks the lesion kind.
-/proc/test_injure_organ(mob/living/carbon/human/H, obj/item/organ/internal/O, amount, lesion_type = null)
+/proc/test_injure_organ(mob/living/carbon/human/H, obj/item/organ/internal/O, amount as num, lesion_type /*: path */ = null) as num
 	return H.injure(INJURY_BLUNT, amount, O, affliction = lesion_type, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
 
 /// Test helper: one tick of the shared affliction pipeline for every
 /// affliction located on `O` (a fresh treatment snapshot, like a Life tick).
-/proc/test_tick_organ(obj/item/organ/internal/O)
+/proc/test_tick_organ(obj/item/organ/internal/O) as null
 	var/datum/body/B = O.owner?.body
 	if(!B)
 		return

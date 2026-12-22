@@ -37,7 +37,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_hand.
-/obj/structure/cult/pylon/proc/interaction_hand(datum/act/op/A)
+/obj/structure/cult/pylon/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/M = A.actor
 	attackpylon(M, 5)
 	return TRUE
@@ -50,19 +50,19 @@ CAPABILITIES(/obj/structure/cult/pylon)
 	return OP_OK
 
 /// Old attackby.
-/obj/structure/cult/pylon/proc/interaction_item(datum/act/op/A)
+/obj/structure/cult/pylon/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	attackpylon(user, combat_of(W).force)
 	return OP_PASS
 
-/obj/structure/cult/pylon/take_damage(damage)
+/obj/structure/cult/pylon/take_damage(damage as num)
 	pylonhit(damage)
 
 /obj/structure/cult/pylon/bullet_act(obj/item/projectile/Proj)
 	pylonhit(Proj.get_structure_damage())
 
-/obj/structure/cult/pylon/proc/pylonhit(damage)
+/obj/structure/cult/pylon/proc/pylonhit(damage as num) as null
 	if(!isbroken)
 		if(prob(1+ damage * 5))
 			visible_message(span_danger("[shatter_message]"), chat_type = MESSAGE_TYPE_INFO)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 			set_icon_state("[initial(icon_state)]-broken")
 			set_glow(src, GLOW(0, null, null))
 
-/obj/structure/cult/pylon/proc/attackpylon(mob/user as mob, damage)
+/obj/structure/cult/pylon/proc/attackpylon(mob/user as mob, damage as num) as null
 	if(!isbroken)
 		if(prob(1+ damage * 5))
 			act_message(user, src, MSG_SELF(span_warning("You hit %T%, and its crystal breaks apart!")), \
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 			to_chat(user, "You hit \the [src]!")
 		playsound(src,impact_sound, 75, 1)
 
-/obj/structure/cult/pylon/proc/repair(mob/user as mob)
+/obj/structure/cult/pylon/proc/repair(mob/user as mob) as null
 	if(isbroken)
 		to_chat(user, "You repair \the [src].")
 		set_isbroken(FALSE)
@@ -104,12 +104,12 @@ CAPABILITIES(/obj/structure/cult/pylon)
 		set_glow(src, GLOW(5, null, null))
 
 // Returns 1 if the pylon does something special.
-/obj/structure/cult/pylon/proc/pylon_unique()
+/obj/structure/cult/pylon/proc/pylon_unique() as num
 	COOLDOWN_START(src, activation_cooldown_until, activation_cooldown)
 	return 0
 
 /// Acts only while a client is near (STAT_RELEVANCE, the proximity tracker); otherwise the every() parks until one comes near.
-/obj/structure/cult/pylon/proc/pylon_step(datum/act/timer/A)
+/obj/structure/cult/pylon/proc/pylon_step(datum/act/timer/A) as null
 	if(COOLDOWN_FINISHED(src, activation_cooldown_until) && pylon_unique())
 		flick("[initial(icon_state)]-surge",src)
 
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/structure/cult/pylon)
 	icon_state = "hole"
 	density = TRUE
 	anchored = TRUE
-	var/spawnable = null
+	var/spawnable = null //: list(path)|null
 
 CAPABILITIES(/obj/effect/gateway)
 	configure(movable_motion(unacidable = TRUE))
@@ -158,10 +158,10 @@ CAPABILITIES(/obj/effect/gateway/active)
 	after_init(PROC_REF(open_delay), then(PROC_REF(spawn_and_qdel)))
 
 /// An open gateway lets something through after 30 to 60 seconds.
-/obj/effect/gateway/active/proc/open_delay(datum/act/timer/A)
+/obj/effect/gateway/active/proc/open_delay(datum/act/timer/A) as num
 	return rand(30, 60) SECONDS
 
-/obj/effect/gateway/active/proc/spawn_and_qdel(datum/act/timer/A)
+/obj/effect/gateway/active/proc/spawn_and_qdel(datum/act/timer/A) as null
 	if(LAZYLEN(spawnable))
 		var/t = pick(spawnable)
 		new t(get_turf(src))

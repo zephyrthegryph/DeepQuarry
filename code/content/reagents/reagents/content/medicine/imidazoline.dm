@@ -14,12 +14,13 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_SPECIALDRUG
 
-/datum/reagent/imidazoline/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/imidazoline/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_BLURRY, -5)
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
-		var/obj/item/organ/internal/eyes/E = H.organ_in(O_EYES)
-		if(istype(E))
+		var/obj/item/organ/selected_organ = H.organ_in(O_EYES)
+		if(istype(selected_organ, /obj/item/organ/internal/eyes))
+			var/obj/item/organ/internal/eyes/E = selected_organ
 			if(E.is_robotic())
 				return
 			// Eye repair is imidazoline's TREAT_OCULAR tag (body/treatment.dm).

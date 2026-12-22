@@ -9,7 +9,7 @@
 
 	var/charge = 45 as num
 	var/repair = 0 as num
-	var/static/list/chargable_types = list(
+	var/static/list/chargable_types = list( //: list(path)
 		/obj/mecha,
 		/mob/living/silicon/robot/platform
 	)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/mech_recharger)
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 	default_parts()
 
-/obj/machinery/mech_recharger/proc/work_step(datum/act/timer/A)
+/obj/machinery/mech_recharger/proc/work_step(datum/act/timer/A) as null
 	if(!charging() || charging().loc != src.loc) // Could be qdel or teleport or something
 		rel_clear(src, nameof(charging))
 		return
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/machinery/mech_recharger)
 	if(done)
 		rel_clear(src, nameof(charging))
 
-/obj/machinery/mech_recharger/proc/start_charging(atom/movable/M)
+/obj/machinery/mech_recharger/proc/start_charging(atom/movable/M) as null
 
 	var/obj/mecha/mech = M
 	if(!operable())

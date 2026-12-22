@@ -60,7 +60,7 @@
 	damage = 5 // Getting hit with a launched syringe probably hurts, and makes it at least slightly relevant against synthetics.
 	var/piercing = FALSE as num // If true, ignores thick material.
 
-/obj/item/projectile/fake_syringe/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/fake_syringe/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	if(isliving(target))
 		var/mob/living/L = target
 		if(L.inject_refusal(null, def_zone, piercing))
@@ -73,7 +73,7 @@
 /obj/item/projectile/fake_syringe/poison
 
 /// About 30 toxin over a minute, as a lingering poisoning.
-/obj/item/projectile/fake_syringe/poison/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/fake_syringe/poison/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	. = ..()
 	if(. && isliving(target) && blocked < 100)
 		var/mob/living/L = target

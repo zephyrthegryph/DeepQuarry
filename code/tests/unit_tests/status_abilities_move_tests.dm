@@ -68,14 +68,14 @@
 CAPABILITIES(/obj/item/fixture_action_probe)
 	configure(item_rules(actions_types = list(/datum/action/item_action/test_probe_toggle)))
 
-/obj/item/fixture_action_probe/ui_action_click(mob/user, actiontype)
+/obj/item/fixture_action_probe/ui_action_click(mob/user, actiontype /*: path */)
 	clicked++
 
 /datum/action/item_action/test_probe_toggle
 	name = "Probe toggle"
 
 /// What the page sends for a click on an ability: the "Abilities-Act" payload, through JSON as the browser sends it.
-/datum/unit_test/proc/tab_click_params(datum/action/entry)
+/datum/unit_test/proc/tab_click_params(datum/action/entry) /*returns: num|text|list*/
 	return json_decode(json_encode(list("act" = "use", "ref" = handle_text(handle_of(entry)))))
 
 /// A click on an Abilities tab button runs the ability: an item action (the flashlight's, which opts in to a hotkey and so is in the tab) and a power of
@@ -180,6 +180,6 @@ CAPABILITIES(/obj/item/fixture_action_probe)
 	test_driver_end()
 
 /// The op entry of `M` for `key` acting for `source` that is on the Abilities tab, or null.
-/datum/unit_test/proc/op_entry_in_tab(mob/M, key, datum/source)
+/datum/unit_test/proc/op_entry_in_tab(mob/M, key as text, datum/source) as /datum/action/op_ability
 	var/datum/action/op_ability/entry = op_entry(M, key, source)
 	return (entry && (entry in ordered_abilities(M))) ? entry : null

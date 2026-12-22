@@ -10,7 +10,7 @@
 
 /// What `at` reaches through `segment`: a relation var's value, the container for `loc`, the turf or the area for the pseudo segments. Null
 /// where `at` has no such var (the container hop reaches whatever the thing lies in, which may not have it).
-/proc/hop_step(datum/at, segment)
+/proc/hop_step(datum/at, segment as text) /*returns: field(at,segment)|/atom*/
 	if(!isdatum(at))
 		return null
 	if(segment == HOP_TURF)
@@ -28,7 +28,7 @@
 
 /// The entities that reach `at` through `segment` (the reverse of hop_step()): what is in it for `loc`, everything standing on it at any depth
 /// (and the turf itself) for "turf", everything in it for "area", and the sources whose relation var names it.
-/proc/hop_sources(datum/at, segment) as /list
+/proc/hop_sources(datum/at, segment as text) as /list /*returns: list(/area|/atom|/atom/movable|/datum|/turf)*/
 	. = list()
 	if(!isdatum(at))
 		return
@@ -48,17 +48,17 @@
 	if(!(segment in rel_names_by_id))
 		return // no relation is declared under this name, so no view names `at` through it (rel_sources_via() would walk the index to say so)
 	BOOT_PHASE_BEGIN(bp_rel)
-	var/list/named_by = rel_sources_via(at, segment)
+	var/list/named_by /*: list(/datum) */ = rel_sources_via(at, segment)
 	BOOT_PHASE_END(bp_rel, "hop_sources: rel_sources of [segment]", at)
 	for(var/datum/source as anything in named_by)
 		. |= list(source)
 
 /// Everything inside `A` at any depth (not `A` itself).
-/proc/hop_nested_contents(atom/A) as /list
+/proc/hop_nested_contents(atom/A) as /list /*returns: list(/atom/movable)*/
 	. = list()
-	var/list/frontier = contents_of(A)
+	var/list/frontier /*: list(/atom) */ = contents_of(A)
 	while(length(frontier))
-		var/list/next = list()
+		var/list/next /*: list(/atom) */ = list()
 		for(var/atom/movable/AM as anything in frontier)
 			. += AM
 			if(length(AM.contents))
@@ -67,27 +67,27 @@
 
 /// TRUE when something reads the pseudo segment `segment` of anything: a stat input, a derived() hop, an on_change() path, a generated read.
 /// Asked on every move, so it is a few list lookups; the registries are filled while the world boots.
-/proc/hop_segment_read(segment)
+/proc/hop_segment_read(segment as text) as num
 	if(!GLOB.hop_segments_built && (length(GLOB.generated_read_names) || length(GLOB.generated_plans)))
 		GLOB.hop_segments_built = TRUE
 		for(var/name in list(HOP_TURF, HOP_AREA))
 			if(name in GLOB.generated_read_names)
 				GLOB.hop_segments_read[name] = TRUE
 		for(var/type in GLOB.generated_plans)
-			var/list/plan = GLOB.generated_plans[type]
+			var/list/plan /*: list(text = num) */ = GLOB.generated_plans[type]
 			for(var/name in list(HOP_TURF, HOP_AREA))
 				if(plan[name] & PLAN_DRAW)
 					GLOB.hop_segments_read[name] = TRUE
 	return GLOB.stat_input_keys?[segment] || GLOB.derived_read_vars?[segment] || GLOB.hop_segments_read[segment]
 
 /// Pseudo segments some generated read or draw crosses, by name (built from the generated tables on the first move after they exist).
-GLOBAL_LIST_EMPTY(hop_segments_read)
-GLOBAL_VAR_INIT(hop_segments_built, FALSE)
+GLOBAL_LIST_EMPTY(hop_segments_read) //: list(text = num)
+GLOBAL_VAR_INIT(hop_segments_built, FALSE) //: num|null
 
 /// A movable moved from `old_loc` (Moved(), doMove() into nullspace): its turf and area, and those of everything inside it, may have changed.
 /// Each changed segment is published on each thing whose reads cross it, through the one path a relation write takes (own_field_changed()).
 /// Nothing runs while nothing reads the segments.
-/proc/hop_moved(atom/movable/mover, atom/old_loc)
+/proc/hop_moved(atom/movable/mover, atom/old_loc) as null
 	var/turf_read = hop_segment_read(HOP_TURF)
 	var/area_read = hop_segment_read(HOP_AREA)
 	if(!turf_read && !area_read)
@@ -106,13 +106,13 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 		if(area_changed && hop_reads(mover, HOP_AREA))
 			own_field_changed(mover, HOP_AREA)
 		return
-	var/list/moved = list(mover) + hop_nested_contents(mover)
+	var/list/moved /*: list(/atom/movable) */ = list(mover) + hop_nested_contents(mover)
 	// Which of them read the hops is kept on the mover: it changes only with what it carries (the handles of `moved`, in order: a thing put in,
 	// taken out, deleted or reordered changes them) or with a reader of a hop coming or going anywhere (hop_reader_epoch). So a step asks each
 	// thing nothing; the answers are rebuilt when either changes. The handles are numbers, so the cache holds no reference to what it describes.
 	var/datum/rx_state/S = rx_of(mover)
-	var/list/gens = handle_gens
-	var/list/handles = list()
+	var/list/gens /*: list(num) */ = handle_gens
+	var/list/handles /*: list(num) */ = list()
 	for(var/atom/movable/AM as anything in moved)
 		var/id = AM.handle_slot
 		handles += id ? id + SLOT_SPAN * gens[id] : 0
@@ -135,11 +135,11 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 
 /// Does a change of the hop `segment` (turf or area) on AM reach a reader? Per thing, not per world: a stat somewhere reading the turf hop does not
 /// make each organ of a walking human a reader of it.
-/proc/hop_reads(atom/movable/AM, segment)
+/proc/hop_reads(atom/movable/AM, segment as text) as num
 	return GLOB.derived_read_vars?[segment] || stat_type_reads_key(AM, segment) || READERS(AM, segment)
 
 /// The positions in `moved` of the things that read `segment`: what hop_moved() publishes it on.
-/proc/hop_reader_positions(list/moved, segment)
+/proc/hop_reader_positions(list/moved /*: list(/atom/movable) */, segment as text) as /list /*returns: list(num)*/
 	. = list()
 	for(var/i in 1 to length(moved))
 		var/atom/movable/AM = moved[i]
@@ -148,7 +148,7 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 
 /// Asks each of `moved` again and keeps the answers on the mover's state S. Kept only once the tables that decide them are built (before that a
 /// reader probe answers TRUE without caching) and every thing has a handle (a thing given one now changes its handle from 0, so the next step rebuilds).
-/proc/hop_cache_build(datum/rx_state/S, list/moved, list/handles)
+/proc/hop_cache_build(datum/rx_state/S, list/moved /*: list(/atom/movable) */, list/handles /*: list(num) */) as null
 	GLOB.hop_cache_builds++
 	S.hop_cache_turf = hop_reader_positions(moved, HOP_TURF)
 	S.hop_cache_area = hop_reader_positions(moved, HOP_AREA)
@@ -161,33 +161,33 @@ GLOBAL_VAR_INIT(hop_segments_built, FALSE)
 	S.hop_cache_epoch = ready ? GLOB.hop_reader_epoch : 0
 
 /// Test builds (GLOB.hop_cache_verify, set by hop_cache_parity): the kept answers against the full walk, so a cache that misses a change shows.
-/proc/hop_cache_verify(list/moved, datum/rx_state/S)
-	var/list/turf_full = hop_reader_positions(moved, HOP_TURF)
-	var/list/area_full = hop_reader_positions(moved, HOP_AREA)
+/proc/hop_cache_verify(list/moved /*: list(/atom/movable) */, datum/rx_state/S) as null
+	var/list/turf_full /*: list(num) */ = hop_reader_positions(moved, HOP_TURF)
+	var/list/area_full /*: list(num) */ = hop_reader_positions(moved, HOP_AREA)
 	if(!(turf_full ~= S.hop_cache_turf) || !(area_full ~= S.hop_cache_area))
 		GLOB.hop_cache_mismatches++
 
 /// Something that decides whether a thing reads a hop changed (an observer of the turf or area key came or went, an on_change() hop path
 /// registered): every mover's kept answers are rebuilt on its next step. A null key: it may be any.
-/proc/hop_readers_changed(key)
+/proc/hop_readers_changed(key as text) as null
 	if(isnull(key) || key == HOP_TURF || key == HOP_AREA)
 		GLOB.hop_reader_epoch++
 
 /datum/rx_state
 	/// hop_moved()'s cache on a mover: the handles of what it moved with, in order, and the positions among them that read the turf and the area.
-	var/list/hop_cache_handles
-	var/list/hop_cache_turf
-	var/list/hop_cache_area
+	var/list/hop_cache_handles //: list(num)
+	var/list/hop_cache_turf //: list(num)
+	var/list/hop_cache_area //: list(num)
 	var/hop_cache_epoch = 0 as num
 
-GLOBAL_VAR_INIT(hop_reader_epoch, 1)
-GLOBAL_VAR_INIT(hop_cache_hits, 0)
-GLOBAL_VAR_INIT(hop_cache_builds, 0)
-GLOBAL_VAR_INIT(hop_cache_verify, FALSE)
-GLOBAL_VAR_INIT(hop_cache_mismatches, 0)
+GLOBAL_VAR_INIT(hop_reader_epoch, 1) //: num
+GLOBAL_VAR_INIT(hop_cache_hits, 0) //: num|null
+GLOBAL_VAR_INIT(hop_cache_builds, 0) //: num|null
+GLOBAL_VAR_INIT(hop_cache_verify, FALSE) //: num|null
+GLOBAL_VAR_INIT(hop_cache_mismatches, 0) //: num|null
 
 /// TRUE when `segment` is a hop E's reads can start with: a var of E, or (on an atom) a pseudo segment.
-/proc/hop_segment_known(datum/E, segment)
+/proc/hop_segment_known(datum/E, segment) as num
 	if(segment in E.vars)
 		return TRUE
 	return isatom(E) && (segment == HOP_TURF || segment == HOP_AREA)
@@ -198,11 +198,11 @@ GLOBAL_VAR_INIT(hop_cache_mismatches, 0)
 /// (`loc.cell.charge`): the chain is every segment before the var, in order from the reader. Each link is also a var some draw reads one hop shorter
 /// (`loc.cell`), so a change of a link republishes through its own publisher and lands here as a var of its own.
 /// Each entry is list(chain, read) where chain is the list of segments from the reader to the entity that holds the var.
-GLOBAL_LIST_EMPTY(draw_hop_vars)
-GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
+GLOBAL_LIST_EMPTY(draw_hop_vars) //: list(text = list(tuple(list(text), text)))
+GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE) //: num|null
 
 /// The chains some draw reads `var_name` through, or null: asked by every publish of a var, so after the first call it is one list lookup.
-/proc/draw_hop_reads_var(var_name)
+/proc/draw_hop_reads_var(var_name as text) as /list /*returns: list(tuple(list(text), text))*/
 	if(!GLOB.draw_hop_vars_built)
 		if(!length(GLOB.generated_plans))
 			return null
@@ -212,7 +212,7 @@ GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
 			if(!type)
 				continue // a test-only type in a production build
 			for(var/read in plan_keys(type, PLAN_DRAW_HOP))
-				var/list/segments = splittext(read, ".")
+				var/list/segments /*: list(text) */ = splittext(read, ".")
 				if(length(segments) < 2)
 					continue
 				var/name = segments[length(segments)]
@@ -225,14 +225,14 @@ GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
 	return GLOB.draw_hop_vars[var_name]
 
 /// What the draw of D's type (the nearest type with a draw) reads through a hop chain, as "<hop>.<link>...<var>", or null.
-/proc/draw_hop_reads_of(datum/D)
+/proc/draw_hop_reads_of(datum/D) as /list /*returns: list(text)*/
 	return plan_keys(D.type, PLAN_DRAW_HOP) // the change graph's plan (code/engine/change/plan.dm)
 
 /// `var_name` of E changed: every draw that reads it through a hop chain (an item drawing its holder's state, a light drawing its area's switch, a
 /// flash drawing the charge of the cell in the robot that carries it) is marked for a redraw. The chain is walked back from E one segment at a
 /// time with hop_sources(); E itself is not marked: its own draw hears its own vars. Inside draw_hop_batch_begin()/end() the vars are collected
 /// and walked at the end, once per chain for all of them.
-/proc/draw_hop_published(datum/E, var_name)
+/proc/draw_hop_published(datum/E, var_name as text) as null
 	if(!draw_hop_reads_var(var_name))
 		return
 	if(GLOB.draw_hop_batch_depth)
@@ -244,47 +244,49 @@ GLOBAL_VAR_INIT(draw_hop_vars_built, FALSE)
 		return
 	draw_hop_publish_vars(E, list(var_name))
 
-GLOBAL_VAR_INIT(draw_hop_batch_depth, 0)
+GLOBAL_VAR_INIT(draw_hop_batch_depth, 0) //: num|null
 
 /// The handles of the materialized movables whose type's draw reads a var one area hop away ("area.<var>": a vendor drawing its area's power):
 /// what an area's var change marks, instead of a walk of the area. Kept by hop_area_reader_join()/leave() on materialize and dematerialize.
-GLOBAL_LIST_EMPTY(area_hop_readers)
+GLOBAL_LIST_EMPTY(area_hop_readers) //: list(text = num)
 /// type -> TRUE or FALSE: whether the type's draw reads a var one area hop away.
-GLOBAL_LIST_EMPTY(area_hop_reader_types)
+GLOBAL_LIST_EMPTY(area_hop_reader_types) //: list(path = null|num)
 
 /// Whether `type`'s draw reads a var through the area hop alone ("area.<var>"), from the change plan; cached per type.
-/proc/draws_through_area_hop(type)
+/proc/draws_through_area_hop(type /*: path */) as num
 	var/cached = GLOB.area_hop_reader_types[type]
 	if(!isnull(cached))
 		return cached
 	. = FALSE
 	for(var/read in plan_keys(type, PLAN_DRAW_HOP))
-		var/list/segments = splittext(read, ".")
+		var/list/segments /*: list(text) */ = splittext(read, ".")
 		if(length(segments) == 2 && segments[1] == HOP_AREA)
 			. = TRUE
 			break
 	GLOB.area_hop_reader_types[type] = .
 
 /// A movable entered the world: if its draw reads its area's vars, an area change finds it in area_hop_readers.
-/proc/hop_area_reader_join(atom/movable/AM)
+/proc/hop_area_reader_join(atom/movable/AM) as null
 	if(draws_through_area_hop(AM.type))
 		GLOB.area_hop_readers[handle_text(handle_of(AM))] = TRUE
 
 /// A movable left the world: it is no area's reader any more.
-/proc/hop_area_reader_leave(atom/movable/AM)
+/proc/hop_area_reader_leave(atom/movable/AM) as null
 	// Dematerialize runs inside the destroy, where handle_of() answers null: the handle is read off the slot it still holds.
 	var/id = AM.handle_slot
 	if(id && GLOB.area_hop_reader_types[AM.type])
-		GLOB.area_hop_readers -= handle_text(id + SLOT_SPAN * handle_gens[id])
+		var/member_slot = handle_text(id + SLOT_SPAN * handle_gens[id])
+		if(GLOB.area_hop_readers)
+			GLOB.area_hop_readers -= member_slot
 /// E -> its changed var names (assoc), while a hop batch is open.
-GLOBAL_LIST_EMPTY(draw_hop_batch_pending)
+GLOBAL_LIST_EMPTY(draw_hop_batch_pending) //: list(/datum = list(text = num))
 
 /// Opens a hop batch: draw_hop_published() collects instead of walking (an area's three channel writes walk the area once, not three times).
-/proc/draw_hop_batch_begin()
+/proc/draw_hop_batch_begin() as null
 	GLOB.draw_hop_batch_depth++
 
 /// Closes a hop batch; the outermost close walks what was collected.
-/proc/draw_hop_batch_end()
+/proc/draw_hop_batch_end() as null
 	if(--GLOB.draw_hop_batch_depth > 0)
 		return
 	GLOB.draw_hop_batch_depth = 0
@@ -298,7 +300,7 @@ GLOBAL_LIST_EMPTY(draw_hop_batch_pending)
 
 /// The walk for E's changed vars `names`: the entries are grouped by chain (every type that reads `area.power_light` adds the same chain), so
 /// each chain is walked once and a reader on it is marked when its draw reads any of the group's reads.
-/proc/draw_hop_publish_vars(datum/E, list/names)
+/proc/draw_hop_publish_vars(datum/E, list/names /*: list(text) */) as null
 	// A datum that is not an atom has no loc, turf or area to hop through, and when nothing names it through a relation view there is no source to walk
 	// either (a reagent or a reagent holder being filled at construction): no reader can be reached, so the chains are not even built.
 	if(!isatom(E) && !_rel_index_of(E))

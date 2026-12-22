@@ -13,11 +13,11 @@ CAPABILITIES(/obj/item/bluespace_crystal)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(5))
 
 /// A crystal must be removable before crushing can teleport its holder.
-/obj/item/bluespace_crystal/proc/crystal_releasable(datum/act/op/A)
+/obj/item/bluespace_crystal/proc/crystal_releasable(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	return A.actor ? A.actor.release_refusal(src, A.actor) : /datum/msg/req_wrong_item
 
 /// Old attack_self.
-/obj/item/bluespace_crystal/proc/interaction_self(datum/act/op/A)
+/obj/item/bluespace_crystal/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.balloon_alert_visible("[user] crushes [src]!", "Crushed [src]!") // Balloon alert
 	fx_sparks(get_turf(src), 5)
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/bluespace_crystal)
 	consume(src, user)
 	return TRUE
 
-/obj/item/bluespace_crystal/proc/blink_mob(mob/living/L)
+/obj/item/bluespace_crystal/proc/blink_mob(mob/living/L) as null
 	do_teleport(L, get_turf(L), blink_range, asoundin = 'sound/effects/phasein.ogg')
 
 /obj/item/bluespace_crystal/throw_impact(atom/hit_atom)

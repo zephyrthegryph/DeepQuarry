@@ -3,7 +3,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// An action with a number a listener may change in flight and a flag word listeners OR into.
-ACTION(veto_strike, amount, protection, notice = /datum/notice/veto_struck)
+ACTION(veto_strike, amount as num, protection as num, notice = /datum/notice/veto_struck)
 
 /// What a listener observes.
 /obj/veto_fixture
@@ -16,19 +16,19 @@ ACTION(veto_strike, amount, protection, notice = /datum/notice/veto_struck)
 	var/ran = 0
 	var/ran_on_me = FALSE
 	var/target_was_observed = FALSE
-	var/blocking = TRUE
+	var/blocking = TRUE as num
 	/// What the handler answers (null: nothing, HOOK_DECLINE: not mine).
-	var/answer
+	var/answer //: num|text|null
 	/// The flag this listener ORs into A.protection.
 	var/flag = 0
 
 /// A gate: pure, answers whether the veto applies.
 
-/datum/veto_listener/proc/blocks(datum/act/A)
+/datum/veto_listener/proc/blocks(datum/act/A) as num
 	return blocking
 
 /// An instead handler: runs on the listener, answers `answer`.
-/datum/veto_listener/proc/take(datum/act/A)
+/datum/veto_listener/proc/take(datum/act/A) as num|text
 	ran++
 	ran_on_me = (A.holder == src)
 	var/datum/act/action/action = A
@@ -36,7 +36,7 @@ ACTION(veto_strike, amount, protection, notice = /datum/notice/veto_struck)
 	return answer
 
 /// An adjusts_with handler: ORs `flag` into the act's protection and adds one to the amount.
-/datum/veto_listener/proc/add_flag(datum/act/A)
+/datum/veto_listener/proc/add_flag(datum/act/A) as null
 	var/datum/act/veto_strike/strike = A
 	ran++
 	ran_on_me = (A.holder == src)

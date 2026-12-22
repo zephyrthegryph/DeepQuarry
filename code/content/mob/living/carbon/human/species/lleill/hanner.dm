@@ -97,11 +97,11 @@
 
 	valid_transform_species = list(SPECIES_HUMAN, SPECIES_HUMAN_VATBORN, SPECIES_UNATHI, SPECIES_TAJARAN, SPECIES_SKRELL, SPECIES_ALTEVIAN, SPECIES_TESHARI, SPECIES_MONKEY, SPECIES_LLEILL, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_RAPALA, SPECIES_NEVREAN, SPECIES_VASILISSAN, SPECIES_AKULA)
 
-	var/static/list/lleill_abilities = list(/datum/power/lleill/contact,
+	var/static/list/lleill_abilities = list(/datum/power/lleill/contact, //: list(path)
 									   /datum/power/lleill/alchemy,
 									   /datum/power/lleill/beastform_hanner)
 
-	var/list/lleill_ability_datums = list() // ALLOW(instance_list): d: New() fills it with this instance's power datums
+	var/list/lleill_ability_datums = list() /* ALLOW(instance_list): d: New() fills it with this instance's power datums */ //: list(/datum/power/lleill)
 
 CAPABILITIES(/datum/species/shapeshifter/hanner)
 	owns_many(nameof(lleill_ability_datums))
@@ -112,7 +112,7 @@ CAPABILITIES(/datum/species/shapeshifter/hanner)
 		var/datum/power/lleill/LP = new power(src)
 		rel_add(src, nameof(lleill_ability_datums), LP)
 
-/datum/species/shapeshifter/hanner/proc/add_lleill_abilities(mob/living/carbon/human/H)
+/datum/species/shapeshifter/hanner/proc/add_lleill_abilities(mob/living/carbon/human/H) as null
 	for(var/datum/power/lleill/P in lleill_ability_datums)
 		if(!(P.verbpath in H.verbs))
 			grant(H, granted_verb(P.verbpath), src)

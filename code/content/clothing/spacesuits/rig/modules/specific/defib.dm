@@ -13,7 +13,7 @@
 	desc = "Rig mounted defib. How are you seeing this? Stop that."
 	wielded = 1
 
-/obj/item/shockpaddles/standalone/rig/checked_use(charge_amt)
+/obj/item/shockpaddles/standalone/rig/checked_use(charge_amt as num)
 	return 1
 
 CAPABILITIES(/obj/item/shockpaddles/standalone/rig)
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/shockpaddles/standalone/rig)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/shockpaddles/standalone/rig/proc/interaction_self(datum/act/op/A)
+/obj/item/shockpaddles/standalone/rig/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	use_on_synthetic = !use_on_synthetic
 	to_chat(user, span_notice("You switch the [src] to [use_on_synthetic ? "FBP" : "organic"] compatibility."))

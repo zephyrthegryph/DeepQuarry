@@ -62,14 +62,14 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 
 /obj/machinery/appliance/cooker/fryer/ui_data(datum/act/eval/A)
 	var/list/data = ..()
-	var/list/merged_1 = ui_data_obj_machinery_appliance_cooker_fryer(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(text = null|num|text)) */ = ui_data_obj_machinery_appliance_cooker_fryer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/appliance/cooker/fryer's window data.
-/obj/machinery/appliance/cooker/fryer/proc/ui_data_obj_machinery_appliance_cooker_fryer(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/appliance/cooker/fryer/proc/ui_data_obj_machinery_appliance_cooker_fryer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(text = null|num|text))*/
 	. = list()
 	.["reagents"] = list("name" = oil.get_master_reagent_name(), "volume" = oil.total_volume, "max" = oil.maximum_volume)
 
@@ -196,12 +196,12 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 
 	perform_op(user, src, "fry_mob", null, ORIGIN_SYSTEM, with = list("victim" = victim))
 
-/obj/machinery/appliance/cooker/fryer/proc/cook_mob_stopped(datum/act/op/A)
+/obj/machinery/appliance/cooker/fryer/proc/cook_mob_stopped(datum/act/op/A) as null
 	set_cooking(FALSE)
 	set_icon_state(off_icon)
 	fry_loop.stop(src)
 
-/obj/machinery/appliance/cooker/fryer/proc/cook_mob_done(datum/act/op/A)
+/obj/machinery/appliance/cooker/fryer/proc/cook_mob_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/mob/living/victim = A.arg("victim")
 	if(QDELETED(victim) || !victim.Adjacent(user))
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 	fry_loop.stop()
 
 /// Old attackby: scooping or pouring oil, else the appliance's own handling.
-/obj/machinery/appliance/cooker/fryer/proc/fryer_interaction_oil(datum/act/op/A)
+/obj/machinery/appliance/cooker/fryer/proc/fryer_interaction_oil(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/reagent_containers) && !istype(I, /obj/item/reagent_containers/food) && I.reagents)
@@ -288,7 +288,7 @@ CAPABILITIES(/obj/machinery/appliance/cooker/fryer)
 	return OP_DECLINE
 
 /// The fryer's oil (owns_one(starts =)): a tank a quarter over its optimal fill, filled a little short of it.
-/obj/machinery/appliance/cooker/fryer/proc/make_oil(current)
+/obj/machinery/appliance/cooker/fryer/proc/make_oil(current /*: /datum|path|null */) as /datum/reagents/oil_reagents
 	var/datum/reagents/oil_reagents/fill = new(optimal_oil * 1.25, src)
 	fill.optimal_oil = optimal_oil
 	var/variance = rand()*0.15

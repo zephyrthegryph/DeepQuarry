@@ -21,7 +21,7 @@
 // move: /atom/proc/release_refusal() and /atom/proc/release_to() (mobs and storage below).
 
 /// TRUE when adopting `value` into holder.var_name must first move it into the holder.
-/proc/own_wants_transfer(datum/holder, var_name, datum/value, list/entry, mob/user, into, slot)
+/proc/own_wants_transfer(datum/holder, var_name as text, datum/value, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */, mob/user, into as num, slot) as num
 	if(!isatom(holder) || !ismovable(value))
 		return FALSE
 	var/atom/movable/thing = value
@@ -47,7 +47,7 @@
 
 /// Why `thing` can't be moved into `holder` (its slot `slot`, null: the default one), or null.
 /// Checks both sides; changes nothing.
-/proc/own_transfer_refusal(atom/holder, atom/movable/thing, slot, mob/user, units = null)
+/proc/own_transfer_refusal(atom/holder, atom/movable/thing, slot as text, mob/user, units = null as num|text) /*returns: text|path|/datum/msg*/
 	if(!ismovable(thing) || QDELETED(thing))
 		return "it is gone"
 	if(!isatom(holder) || QDELETED(holder))
@@ -66,7 +66,7 @@
 
 /// The transfer half of _own_set / _own_add / _own_put: TRUE when `value` may be adopted (it is in the
 /// holder now, or needs no move), FALSE when refused (and `user` was told why).
-/proc/own_bring_in(datum/holder, var_name, datum/value, list/entry, mob/user, into, slot, force)
+/proc/own_bring_in(datum/holder, var_name as text, datum/value, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */, mob/user, into as num, slot as text, force as num) as num
 	if(!own_wants_transfer(holder, var_name, value, entry, user, into, slot))
 		return TRUE
 	var/atom/movable/thing = value
@@ -82,7 +82,7 @@
 
 /// The move itself, already checked: the current place lets `thing` go through release_to() and it lands in
 /// `dest` (its ledger slot `slot`). FALSE, with `user` told, when it did not land (a bug in a release_to() override).
-/proc/own_transfer_land(atom/dest, var_name, atom/movable/thing, slot, mob/user, force)
+/proc/own_transfer_land(atom/dest, var_name as text, atom/movable/thing, slot as text, mob/user, force as num) as num
 	var/atom/place = thing.loc
 	if(place)
 		place.release_to(thing, dest, slot, user, force ? LEDGER_MOVE_FORCED : 0)
@@ -101,7 +101,7 @@
 	return TRUE
 
 /// Another holder's owned var naming `thing` lets it go: it is the new holder's now.
-/proc/own_release_previous(datum/holder, var_name, datum/thing)
+/proc/own_release_previous(datum/holder, var_name as text, datum/thing) as null
 	var/datum/previous = owner_of(thing)
 	if(previous && !(previous == holder && thing.own_slot == var_name))
 		var/previous_var = thing.own_slot
@@ -111,7 +111,7 @@
 
 /// A user's transfer is a dispatched call: the holder refreshes, is fingerprinted, and the log
 /// line is written at `log` (LOG_GAME / LOG_ADMIN / null).
-/proc/own_transfer_record(datum/holder, datum/value, mob/user, log)
+/proc/own_transfer_record(datum/holder, datum/value, mob/user, log as num) as null
 	state_changed(holder)
 	transfer_outputs().record(user, holder, "insert", log, isdatum(value) ? list("item" = "[value.type]") : null)
 
@@ -119,20 +119,20 @@
 
 /// Why `thing` can't leave this atom now (for `user`), or null. Default: the ledger slot's removal
 /// rules (a thing in no slot can always leave). Must not sleep or change anything.
-/atom/proc/release_refusal(atom/movable/thing, mob/user)
+/atom/proc/release_refusal(atom/movable/thing, mob/user) /*returns: text|path|/datum/msg*/
 	return ledger_removal_refusal(thing, user)
 
 /// Lets `thing` go into `destination` (its slot `slot`), already checked. Default: the ledger
 /// commit (slot bookkeeping, slot events, on_unslotted()); a plain move for a place without slots.
 /// Must not sleep: nothing may change between the checks and the commit.
-/atom/proc/release_to(atom/movable/thing, atom/destination, slot, mob/user, flags = 0 as num)
+/atom/proc/release_to(atom/movable/thing, atom/destination, slot as text, mob/user, flags = 0 as num) as num
 	return ledger_force_move(thing, destination, flags, slot)
 
 GLOBAL_DATUM(transfer_outputs, /datum/transfer_outputs)
 /datum/transfer_outputs
-/datum/transfer_outputs/proc/refusal(mob/user, text)
+/datum/transfer_outputs/proc/refusal(mob/user, text as text) as text
 	return UI_REFUSED
-/datum/transfer_outputs/proc/record(mob/user, datum/target, action, log, list/details)
+/datum/transfer_outputs/proc/record(mob/user, datum/target, action, log, list/details) as null
 	return
 
 /proc/transfer_outputs() as /datum/transfer_outputs

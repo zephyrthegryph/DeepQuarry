@@ -14,10 +14,10 @@ REGISTRY_MEMBERSHIP(/obj/structure/dark_portal/minion, REGISTRY_DARKPORTAL_MINIO
 CAPABILITIES(/obj/structure/dark_portal)
 	ref_one(nameof(locked), /atom)
 
-/obj/structure/dark_portal/proc/close_portal()
+/obj/structure/dark_portal/proc/close_portal() as null
 	return
 
-/obj/structure/dark_portal/proc/teleport(atom/movable/M as mob|obj)
+/obj/structure/dark_portal/proc/teleport(atom/movable/M as mob|obj) as null
 	if(!locked)
 		return
 	if(isliving(M))
@@ -39,8 +39,8 @@ CAPABILITIES(/obj/structure/dark_portal)
 /obj/structure/dark_portal/hub
 	icon_state = "hub_portal"
 	desc = "A large portal. Touching it without going through may alter the destination."
-	var/list/destination_station_areas // Override this in map files!
-	var/list/destination_wilderness_areas // Override this in map files!
+	var/list/destination_station_areas /* Override this in map files! */ //: list(/area)
+	var/list/destination_wilderness_areas /* Override this in map files! */ //: list(/area)
 
 /obj/structure/dark_portal/hub/close_portal()
 	rel_set(src, nameof(locked), src)
@@ -48,11 +48,11 @@ CAPABILITIES(/obj/structure/dark_portal)
 	precision = 1
 
 /// Old attack_hand.
-/obj/structure/dark_portal/hub/proc/interaction_hand(datum/act/op/A)
+/obj/structure/dark_portal/hub/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	return portal_hand_stage(user, A.held, list())
 
-/obj/structure/dark_portal/hub/proc/portal_hand_stage(mob/living/user, obj/item/held, list/answers)
+/obj/structure/dark_portal/hub/proc/portal_hand_stage(mob/living/user, obj/item/held, list/answers) as num
 	if(!isliving(user))
 		return TRUE
 	var/datum/shadekin/SK = user.get_shadekin_state()
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/structure/dark_portal)
 				return TRUE
 			if(!confirm || confirm == "Cancel")
 				return TRUE
-		var/list/L = list()
+		var/list/L /*: list(text = /obj/structure/dark_portal/hub|/obj/structure/dark_portal/minion) */ = list()
 		for(var/obj/structure/dark_portal/hub/H in REGISTRY_MEMBERS(REGISTRY_DARKPORTAL_HUBS))
 			if(H == src)
 				L["This Portal"] = H
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/structure/dark_portal)
 		if(!("a2" in answers))
 			open_request(src, /datum/prompt/choice/dark_portal_review, PROC_REF(portal_hand_answered), answerer = user, operator = user, held_item = held, answers = answers, answer_key = "a2", buttons = FALSE, question = "Please select a hub portal to connect to.", title = "Portal Menu", choices = L)
 			return TRUE
-		var/desc = answers["a2"]
+		var/desc = text_or_null(answers["a2"])
 		if(isnull(desc))
 			return TRUE
 		if(!desc)
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/structure/dark_portal)
 	else if(istype(user, /mob/living/carbon/human))
 		var/mob/living/carbon/human/H = user
 		if(H.job && H.job != JOB_OUTSIDER && LAZYLEN(destination_station_areas))
-			var/list/floors = list()
+			var/list/floors /*: list(/turf/simulated/floor) */ = list()
 			var/area/picked_area = pick(destination_station_areas)
 			for(var/turf/simulated/floor/floor in get_area_turfs(picked_area))
 				floors.Add(floor)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/structure/dark_portal)
 		to_chat(user, span_warning("The portal distorts for a moment, seemingly unable to determine where to send you."))
 		close_portal()
 		return TRUE
-	var/list/floors = list()
+	var/list/floors /*: list(/turf/simulated/floor) */ = list()
 	var/area/picked_area = pick(destination_wilderness_areas)
 	for(var/turf/simulated/floor/floor in get_area_turfs(picked_area))
 		floors.Add(floor)
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 	on_notice(/datum/notice/bumped, then(PROC_REF(bumped_into)))
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/dark_portal/hub/proc/bumped_into(datum/act/A)
+/obj/structure/dark_portal/hub/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/M = N.bumper
 	teleport(M)
@@ -163,11 +163,11 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 	set_icon_state("minion0")
 
 /// Old attack_hand.
-/obj/structure/dark_portal/minion/proc/interaction_hand(datum/act/op/A)
+/obj/structure/dark_portal/minion/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	return portal_hand_stage(user, A.held, list())
 
-/obj/structure/dark_portal/minion/proc/portal_hand_stage(mob/living/user, obj/item/held, list/answers)
+/obj/structure/dark_portal/minion/proc/portal_hand_stage(mob/living/user, obj/item/held, list/answers) as num
 	if(!isliving(user))
 		return TRUE
 	var/datum/shadekin/SK = user.get_shadekin_state()
@@ -204,13 +204,13 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 			set_icon_state("minion1")
 			after(src, 5 MINUTES, PROC_REF(check_to_close), with = list(target))
 			return TRUE
-		var/list/L = list()
+		var/list/L /*: list(text = /obj/structure/dark_portal/hub) */ = list()
 		for(var/obj/structure/dark_portal/hub/H in REGISTRY_MEMBERS(REGISTRY_DARKPORTAL_HUBS))
 			L[H.name] = H
 		if(!("a4" in answers))
 			open_request(src, /datum/prompt/choice/dark_portal_review, PROC_REF(portal_hand_answered), answerer = user, operator = user, held_item = held, answers = answers, answer_key = "a4", buttons = FALSE, question = "Please select a hub portal to connect to.", title = "Portal Menu", choices = L)
 			return TRUE
-		var/desc = answers["a4"]
+		var/desc = text_or_null(answers["a4"])
 		if(isnull(desc))
 			return TRUE
 		if(!desc)
@@ -228,40 +228,40 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 		to_chat(user, span_notice("You touch the portal, your hand able to pass through without harm."))
 	return TRUE
 
-/obj/structure/dark_portal/proc/check_to_close(obj/structure/dark_portal/target)
+/obj/structure/dark_portal/proc/check_to_close(obj/structure/dark_portal/target) as null
 	if(locked == target)
 		close_portal()
 
-/obj/structure/dark_portal/proc/check_to_close_desc(old_locked)
+/obj/structure/dark_portal/proc/check_to_close_desc(old_locked) as null
 	if(locked == old_locked)
 		close_portal()
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/dark_portal/minion/proc/bumped_into(datum/act/A)
+/obj/structure/dark_portal/minion/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/M = N.bumper
 	if(icon_state == "minion1")
 		teleport(M)
 	return
 
-/obj/structure/dark_portal/hub/proc/portal_hand_answered(datum/act/request/A)
+/obj/structure/dark_portal/hub/proc/portal_hand_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = portal_hand_apply(A)
 	SStgui.update_uis(src)
 
-/obj/structure/dark_portal/hub/proc/portal_hand_apply(datum/act/request/A)
+/obj/structure/dark_portal/hub/proc/portal_hand_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/dark_portal_review/ask = A.answer
 	ask.answers[ask.answer_key] = ask.value
 	return portal_hand_stage(ask.operator, ask.held_item, ask.answers)
 
-/obj/structure/dark_portal/minion/proc/portal_hand_answered(datum/act/request/A)
+/obj/structure/dark_portal/minion/proc/portal_hand_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = portal_hand_apply(A)
 	SStgui.update_uis(src)
 
-/obj/structure/dark_portal/minion/proc/portal_hand_apply(datum/act/request/A)
+/obj/structure/dark_portal/minion/proc/portal_hand_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/dark_portal_review/ask = A.answer
 	ask.answers[ask.answer_key] = ask.value
 	return portal_hand_stage(ask.operator, ask.held_item, ask.answers)
@@ -272,8 +272,8 @@ CAPABILITIES(/obj/structure/dark_portal/minion)
 	var/obj/item/held_item
 	var/operator_expected = FALSE as num
 	var/held_item_expected = FALSE as num
-	var/list/answers
-	var/answer_key
+	var/list/answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/answer_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/dark_portal_review)
 	ref_one(nameof(operator), /mob/living)

@@ -67,7 +67,7 @@
 	glass = TRUE
 	opacity = FALSE
 
-/obj/machinery/door/airlock/angled_tgmc/wide/proc/configure_wide_bounds()
+/obj/machinery/door/airlock/angled_tgmc/wide/proc/configure_wide_bounds() as null
 	SetBounds()
 	apply_opacity_to_my_turfs(opacity)
 
@@ -79,12 +79,12 @@
 	. = ..()
 	SetBounds()
 
-/obj/machinery/door/airlock/angled_tgmc/wide/proc/apply_opacity_to_my_turfs(new_opacity)
+/obj/machinery/door/airlock/angled_tgmc/wide/proc/apply_opacity_to_my_turfs(new_opacity as num) as null
 	for(var/turf/T in locs)
 		T.set_opacity(new_opacity)
 	update_nearby_tiles()
 
-/obj/machinery/door/airlock/angled_tgmc/wide/proc/SetBounds()
+/obj/machinery/door/airlock/angled_tgmc/wide/proc/SetBounds() as null
 	if(dir & 3)
 		bound_width = world.icon_size
 		bound_height = width * world.icon_size

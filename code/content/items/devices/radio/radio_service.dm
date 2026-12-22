@@ -69,7 +69,7 @@ SYSTEM_DEF(radio)
 	var/list/datum/radio_frequency/frequencies = list()
 	/// slot_of(device) (its identity, still readable while it is deleted) -> the frequency texts it listens on. The system owns the memberships: it watches each listening device once (not
 	/// once per frequency: a headset is on several) and a destroyed one leaves all of them, so no device unregisters in Destroy().
-	var/list/listening = list()
+	var/list/listening = list() //: list(text = list(/datum))
 
 CAPABILITIES(/datum/system/radio)
 	owns_many(nameof(frequencies), /datum/radio_frequency)
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/system/radio)
 
 /// Delivers `signal` to the frequency's listeners, then ends it: the sender hands the signal over and does not keep it. A receiver reads what it needs
 /// while it is delivered; one that must keep it adopts it (signal_keep()) and answers for its end.
-/datum/radio_frequency/proc/post_signal(obj/source as obj|null, datum/signal/signal, radio_filter = null as text|null, range = null as num|null)
+/datum/radio_frequency/proc/post_signal(obj/source as obj|null, datum/signal/signal, radio_filter = null as text|null, range = null as num|null) as num
 	CHURN_COUNT(signals, "[frequency] [source?.type]")
 	var/turf/start_point
 	if(range)
@@ -109,7 +109,7 @@ CAPABILITIES(/datum/system/radio)
 	signal_release(signal)
 
 //Sends a signal to all machines belonging to a given filter. Should be called by post_signal()
-/datum/radio_frequency/proc/send_to_filter(obj/source, datum/signal/signal, radio_filter, turf/start_point = null, range = null)
+/datum/radio_frequency/proc/send_to_filter(obj/source, datum/signal/signal, radio_filter, turf/start_point = null, range = null as num) as null
 	if (range && !start_point)
 		return
 
@@ -120,12 +120,12 @@ CAPABILITIES(/datum/system/radio)
 			var/turf/end_point = get_turf(device)
 			if(!end_point)
 				continue
-			if(start_point.z!=end_point.z || get_dist(start_point, end_point) > range)
+			if(!exterior_deck_within(start_point, end_point, range)) // one deck, across an exterior page seam too
 				continue
 
 		device.receive_signal(signal, TRANSMISSION_RADIO, frequency)
 
-/datum/radio_frequency/proc/add_listener(obj/device as obj, radio_filter as text|null)
+/datum/radio_frequency/proc/add_listener(obj/device as obj, radio_filter as text|null) as null
 	if (!radio_filter)
 		radio_filter = RADIO_DEFAULT
 	var/list/obj/devices_line = devices[radio_filter]
@@ -134,14 +134,14 @@ CAPABILITIES(/datum/system/radio)
 		devices[radio_filter] = devices_line
 	devices_line |= device // idempotent: on_materialize() may rejoin what Initialize() already joined
 
-/datum/radio_frequency/proc/remove_listener(obj/device)
+/datum/radio_frequency/proc/remove_listener(obj/device) as null
 	for (var/devices_filter in devices)
 		var/list/devices_line = devices[devices_filter]
 		devices_line-=device
 		while (null in devices_line)
 			devices_line -= null
 		if (!length(devices_line))
-			devices -= devices_filter
+			devices?.Remove(devices_filter)
 
 /datum/signal
 	var/obj/source
@@ -151,19 +151,19 @@ CAPABILITIES(/datum/system/radio)
 	//1 = radio transmission
 	//2 = subspace transmission
 
-	var/list/data = list() // ALLOW(instance_list): d: every signal carries data
-	var/encryption
+	var/list/data = list() /* ALLOW(instance_list): d: every signal carries data */ //: record(command = text|null, connection = /datum/radio_frequency|null, mob = /mob|null, vmask = num|null, vmessage = text|list(/datum/multilingual_say_piece)|null, radio = /obj/item/radio|null, name = text|null, realname = text|null, vname = text|null, compression = num|null, level = num|list(num)|null, verb = text|null, * = json|path|/datum|/client|/file|/icon)
+	var/encryption as num|null
 
 	var/frequency = ZERO_FREQ as num|null //: num
 
-/datum/signal/proc/copy_from(datum/signal/model)
+/datum/signal/proc/copy_from(datum/signal/model) as null
 	rel_set(src, nameof(source), model.source)
 	transmission_method = model.transmission_method
 	data = model.data.Copy()
 	encryption = model.encryption
 	frequency = model.frequency
 
-/datum/signal/proc/debug_print()
+/datum/signal/proc/debug_print() as text
 	var/obj/sender = source()
 	if (sender)
 		. = "signal = {source = '[sender]' ([sender.x],[sender.y],[sender.z])\n"
@@ -177,7 +177,7 @@ CAPABILITIES(/datum/system/radio)
 				. += "data\[\"[i]\"\] list has: [t]"
 
 /// A private copy of this signal, owned by nobody: the caller adopts it (signal_keep()) or releases it.
-/datum/signal/proc/duplicate()
+/datum/signal/proc/duplicate() as /datum/signal
 	var/datum/signal/copy = new
 	copy.copy_from(src)
 	return copy
@@ -186,17 +186,17 @@ CAPABILITIES(/datum/system/radio)
 /// delivery ends it with signal_release() when it returns. A holder that needs the signal past that point (a deferred broadcast, a sleeping script)
 /// takes it with signal_keep() into a relation it owns, which moves it from whatever owned it, and ends it itself when it is done. A signal that
 /// someone else owns is never ended by a release.
-/proc/signal_release(datum/signal/signal)
+/proc/signal_release(datum/signal/signal) as num
 	if(isnull(signal) || QDELETED(signal) || owner_of(signal))
 		return FALSE
 	return spent(signal)
 
 /// `holder` takes `signal` into its owned var `var_name` (its own copy or the one in delivery); it answers for ending it.
-/proc/signal_keep(datum/holder, var_name, datum/signal/signal)
+/proc/signal_keep(datum/holder, var_name as text, datum/signal/signal) as /datum
 	return own_move(signal, holder, var_name)
 
 //callback used by objects to react to incoming radio signals
-/obj/proc/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/proc/receive_signal(datum/signal/signal, receive_method as num, receive_param as num) as num
 	return null
 
 /// Relation view: the device that sent this signal (reads null once it is gone).

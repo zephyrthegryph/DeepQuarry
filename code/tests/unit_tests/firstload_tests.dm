@@ -20,7 +20,7 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 ))
 
 /// The turfs of `z` that have run their Initialize().
-/proc/firstload_initialized_turfs(z)
+/proc/firstload_initialized_turfs(z as num) as num
 	var/n = 0
 	for(var/turf/T as anything in block(locate(1, 1, z), locate(world.maxx, world.maxy, z)))
 		if(T.flags & ATOM_INITIALIZED)
@@ -28,7 +28,7 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 	return n
 
 /// A footprint-sized census line: turf and movable counts of a rectangle.
-/proc/firstload_rect_census(z, x1, y1, x2, y2)
+/proc/firstload_rect_census(z as num, x1, y1, x2, y2) as text
 	var/turfs = 0
 	var/atoms = 0
 	for(var/turf/T as anything in block(locate(x1, y1, z), locate(x2, y2, z)))
@@ -62,7 +62,7 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 	test_driver_end()
 
 /// A text digest of a rectangle of `z`, coordinates relative to its first corner (so it does not change with where the world puts the rectangle): each turf's type and area, and the sorted types of what stands on it.
-/proc/firstload_digest(z, x1, y1, x2, y2)
+/proc/firstload_digest(z as num, x1 as num, y1 as num, x2 as num, y2 as num) as /list
 	var/list/rows = list()
 	for(var/y in y1 to y2)
 		for(var/x in x1 to x2)
@@ -78,13 +78,13 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 	return rows
 
 /// md5 of a digest.
-/proc/firstload_hash(list/rows)
+/proc/firstload_hash(list/rows) as text
 	return md5(rows.Join("\n"))
 
 /// A fresh blank expedition z, and a building drawn on it from `seed`: the layout, rooms, corridors and their doors (no furniture, no
 /// entrances: what the furniture's and doors' own initialization draws from the random stream is not a function of the seed).
 /// Returns list(z, building).
-/proc/firstload_building(seed)
+/proc/firstload_building(seed as num) as /list
 	var/datum/map_template/expedition_site/template = new
 	var/z = template.load_new_z()
 	var/datum/expedition_building/B = new
@@ -95,7 +95,7 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 	return list(z, B)
 
 /// The building's digest, and then its digest with one entrance punched from a freshly seeded stream. list(layout rows, entrance rows).
-/proc/firstload_building_digests(seed, list/built)
+/proc/firstload_building_digests(seed as num, list/built) as /list
 	var/datum/expedition_building/B = built[2]
 	var/list/layout = firstload_digest(built[1], B.fx1 - 1, B.fy1 - 1, B.fx2 + 1, B.fy2 + 1)
 	rand_seed(seed)
@@ -106,7 +106,7 @@ GLOBAL_LIST_INIT(firstload_golden_building_entrance, list(
 /// What a building must be however it was built, as a list of failures: rooms and corridors are open floor, every room is reachable from every
 /// other, the footprint edge is wall (no entrance was punched), a door stands where a corridor breaches a room wall, and nothing outside a room or
 /// corridor is open.
-/proc/firstload_building_invariants(z, datum/expedition_building/B)
+/proc/firstload_building_invariants(z as num, datum/expedition_building/B) as /list
 	var/list/failures = list()
 	var/list/open_tiles = list()
 	for(var/list/r in B.rooms)

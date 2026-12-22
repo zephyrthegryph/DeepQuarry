@@ -8,11 +8,11 @@
 /datum/capability/disability/entries()
 	return list(every(LIFE_CYCLE, then(CAP_PROC(disability_run))))
 
-/datum/capability/disability/proc/disability_run(datum/act/timer/A)
+/datum/capability/disability/proc/disability_run(datum/act/timer/A) as null
 	if(istype(A.holder, required_type))
 		disability_tick(A.holder)
 
 /// One Life cycle of the disability on `owner`.
-/datum/capability/disability/proc/disability_tick(mob/living/owner)
+/datum/capability/disability/proc/disability_tick(mob/living/owner) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	return

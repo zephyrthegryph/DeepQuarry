@@ -23,13 +23,13 @@
 	if(Adjacent(user))
 		. += "It has [scanmod ? scanmod : "no scanner module"] installed."
 
-/obj/item/bluespace_harpoon/proc/update_fail_chance()
+/obj/item/bluespace_harpoon/proc/update_fail_chance() as null
 	if(scanmod)
 		failure_chance = initial(failure_chance) - (scanmod.rating * 5)
 	else
 		failure_chance = 75 // You can't even use it if there's no scanmod, but why not.
 
-/obj/item/bluespace_harpoon/proc/screwdriver_used(datum/act/op/A)
+/obj/item/bluespace_harpoon/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/tool = A.held
 	if(!istype(user))
@@ -57,12 +57,12 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 	owns_one(nameof(scanmod), starts = /obj/item/stock_parts/scanning_module, on_destroy = ON_DESTROY_CONTAINED)
 
 /// The harpoon_verb_fire_mode op: the verb's effect, as the old resolver ran it.
-/obj/item/bluespace_harpoon/proc/harpoon_verb_fire_mode_op(datum/act/op/A)
+/obj/item/bluespace_harpoon/proc/harpoon_verb_fire_mode_op(datum/act/op/A) as num
 	harpoon_verb_fire_mode(A.actor, A.held)
 	return OP_OK
 
 /// Old attackby.
-/obj/item/bluespace_harpoon/proc/interaction_item(datum/act/op/A)
+/obj/item/bluespace_harpoon/proc/interaction_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/I = A.held
 	if(!istype(user))
@@ -99,13 +99,13 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 		to_chat(user,span_warning("That's a little too solid to harpoon into!"))
 		return
 	var/turf/ownturf = get_turf(src)
-	if(ownturf.z != T.z || get_dist(T,ownturf) > world.view)
+	if(!exterior_deck_within(T, ownturf, world.view))
 		to_chat(user, span_warning("The target is out of range!"))
 		return
 	if((get_area(A).flag_check(BLUE_SHIELDED)) || (T.block_tele) || (ownturf.block_tele)) // consistency smh
 		to_chat(user, span_warning("The target area protected by bluespace shielding!"))
 		return
-	if(!(A in view(user, world.view)))
+	if(!(A in exterior_seen(user, world.view)))
 		to_chat(user, span_warning("Harpoon fails to lock on the obstructed target!"))
 		return
 
@@ -209,18 +209,18 @@ CAPABILITIES(/obj/item/bluespace_harpoon)
 
 
 /// Old attack_self: switch the fire mode.
-/obj/item/bluespace_harpoon/proc/interaction_fire_mode(datum/act/op/A)
+/obj/item/bluespace_harpoon/proc/interaction_fire_mode(datum/act/op/A) as num
 	var/mob/user = A.actor
 	harpoon_verb_fire_mode(user)
 	return TRUE
 
 /// Old Change Fire Mode verb.
-/obj/item/bluespace_harpoon/proc/harpoon_verb_fire_mode(mob/user, obj/item/held)
+/obj/item/bluespace_harpoon/proc/harpoon_verb_fire_mode(mob/user, obj/item/held) as null
 	set_mode(!mode)
 	to_chat(user,span_info("You change \the [src]'s mode to [mode ? "transmiting" : "receiving"]."))
 
 /// Old Toggle Spatial Rearrangement verb.
-/obj/item/bluespace_harpoon/proc/harpoon_verb_dropnom_mode(datum/act/op/A)
+/obj/item/bluespace_harpoon/proc/harpoon_verb_dropnom_mode(datum/act/op/A) as null
 	var/mob/user = A.actor
 	dropnoms_active = !dropnoms_active
 	to_chat(user,span_info("You switch \the [src]'s spatial rearrangement [dropnoms_active ? "on" : "off"]. (Telenoms [dropnoms_active ? "enabled" : "disabled"])"))

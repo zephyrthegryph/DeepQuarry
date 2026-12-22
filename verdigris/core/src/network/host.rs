@@ -41,7 +41,7 @@
 //! rebuild its wrapper": members, prior regions, retired), keyed by the
 //! region handle itself (exact as an `f32`), so no DM slot table exists.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::conservation::Conserved;
 use crate::entity::EntityId;
@@ -69,6 +69,8 @@ fn encode_entity(entity: Entity) -> u32 {
 
 /// Entity-keyed topology over one [`NetworkKind`] (`rust_architecture.md`
 /// §4.5). See the module docs.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "K::Node: serde::Serialize, K::Summary: serde::Serialize, K::Payload: serde::Serialize, K::Device: serde::Serialize", deserialize = "K::Node: serde::Deserialize<'de>, K::Summary: serde::Deserialize<'de>, K::Payload: serde::Deserialize<'de>, K::Device: serde::Deserialize<'de>")))]
 pub struct NetworkHost<K: NetworkKind> {
     net: Network<K>,
     /// Reused between binds. Only confirmed peers survive the occupancy scan.
@@ -92,6 +94,31 @@ pub struct NetworkHost<K: NetworkKind> {
     /// Payload a removed node released, not yet taken by DM, as `(entity,
     /// cell, payload)`.
     released: Vec<(Entity, u32, K::Payload)>,
+    /// Explicit pairs (a dock's matched cable ends) as `(token, owner, a,
+    /// b)`. An end that is rebound keeps its pair; deleting either end drops
+    /// it.
+    pairs: Vec<(u64, u32, Entity, Entity)>,
+    pair_clock: u64,
+    /// Cell pairs whose geometric connection is suppressed (an ownership
+    /// boundary), by owner, and how many owners cut each normalized pair.
+    cuts: HashMap<u32, Vec<(CellId, CellId)>>,
+    cut_count: HashMap<(CellId, CellId), u32>,
+    /// A non-geometric kind's explicit edges ([`NetworkHost::connect_entities`],
+    /// pipes' `CONNECT` ops) that a cut suppresses: an edge DM declared
+    /// across an ownership boundary in stored coordinates (a pipe running
+    /// from a ship's hull into its home berth while the ship is away). Kept,
+    /// not forgotten, and connected again when the cut lifts; DM stays the
+    /// one writer of these edges, the cut only decides whether they hold now.
+    held: Vec<(Entity, Entity)>,
+}
+
+/// The cell a non-geometric node binds at when it has no placement (every
+/// pipe port before ports carried their turf): no occupancy row, never cut.
+pub const NO_CELL: CellId = 0;
+
+/// A cell pair as [`NetworkHost::set_cuts`] keys it (order-free).
+const fn cut_key(a: CellId, b: CellId) -> (CellId, CellId) {
+    if a <= b { (a, b) } else { (b, a) }
 }
 
 /// One side of a device as [`NetworkHost::device_pair`] returns it: the
@@ -105,6 +132,7 @@ pub type DeviceEnd<K> = (
 /// A region as DM sees it after a commit: rebuild the wrapper keyed by
 /// `region` (a region handle, exact as an `f32`).
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Transition {
     /// The region's raw handle bits.
     pub region: u32,
@@ -136,6 +164,11 @@ impl<K: NetworkKind> NetworkHost<K> {
             device_rev: Vec::new(),
             clock: 0,
             released: Vec::new(),
+            pairs: Vec::new(),
+            pair_clock: 0,
+            cuts: HashMap::new(),
+            cut_count: HashMap::new(),
+            held: Vec::new(),
         }
     }
 
@@ -224,7 +257,8 @@ impl<K: NetworkKind> NetworkHost<K> {
         data: K::Node,
     ) -> Result<NodeId<K>, NetError> {
         if self.nodes.contains_key(&entity) {
-            self.unbind_node(entity);
+            // A rebind keeps the entity's explicit pairs.
+            self.remove_node(entity);
         }
         let group = K::link_group(&data);
         let node = self.net.add_node(
@@ -236,7 +270,10 @@ impl<K: NetworkKind> NetworkHost<K> {
         )?;
         self.nodes.insert(entity, node);
         self.by_index.insert(entity.index(), node);
-        if K::GEOMETRIC {
+        // A non-geometric node with a placement is indexed by its cell too
+        // (a dock finds the pipe ends on a face, a cut finds the declared
+        // edges across it), but never searched for candidates at bind.
+        if K::GEOMETRIC || cell != NO_CELL {
             self.occupants.entry(cell).or_default().push(entity);
         }
         if let Some(g) = group {
@@ -245,12 +282,29 @@ impl<K: NetworkKind> NetworkHost<K> {
         if K::GEOMETRIC || group.is_some() {
             self.connect_new_node(entity, node, cell);
         }
+        // Explicit pairs survive a rebind of either end.
+        for &(_, _, a, b) in &self.pairs {
+            let other = if a == entity {
+                b
+            } else if b == entity {
+                a
+            } else {
+                continue;
+            };
+            if let Some(&peer) = self.nodes.get(&other) {
+                self.peers.push(peer);
+            }
+        }
+        for peer in self.peers.drain(..) {
+            let _ = self.net.connect(node, peer);
+        }
         Ok(node)
     }
 
     fn connect_new_node(&mut self, entity: Entity, node: NodeId<K>, cell: CellId) {
         let data = &self.net.node(node).expect("just added").data;
-        let mut scan = |members: &[Entity]| {
+        let cuts = &self.cut_count;
+        let mut scan = |members: &[Entity], geometric: bool| {
             for &candidate in members {
                 if candidate == entity {
                     continue;
@@ -260,6 +314,9 @@ impl<K: NetworkKind> NetworkHost<K> {
                 };
                 if let Ok(other) = self.net.node(peer)
                     && K::connects((data, cell), (&other.data, other.pos))
+                    && !(geometric
+                        && other.pos != cell
+                        && cuts.contains_key(&cut_key(cell, other.pos)))
                 {
                     self.peers.push(peer);
                 }
@@ -271,20 +328,263 @@ impl<K: NetworkKind> NetworkHost<K> {
         K::visit_reach(data, cell, |c| {
             saw_cell |= c == cell;
             if let Some(occ) = self.occupants.get(&c) {
-                scan(occ);
+                scan(occ, true);
             }
         });
         if !saw_cell && let Some(occ) = self.occupants.get(&cell) {
-            scan(occ);
+            scan(occ, true);
         }
         if let Some(g) = K::link_group(data)
             && let Some(members) = self.groups.get(&g)
         {
-            scan(members);
+            scan(members, false);
         }
         for peer in self.peers.drain(..) {
             let _ = self.net.connect(node, peer);
         }
+    }
+
+    /// Whether `a` and `b` would connect without any cut or explicit pair:
+    /// a shared link group, or the kind's geometric rule across an uncut
+    /// cell pair.
+    fn connects_naturally(&self, a: Entity, b: Entity) -> bool {
+        let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) else {
+            return false;
+        };
+        let (Ok(x), Ok(y)) = (self.net.node(na), self.net.node(nb)) else {
+            return false;
+        };
+        let group = K::link_group(&x.data);
+        if group.is_some() && group == K::link_group(&y.data) {
+            return true;
+        }
+        K::GEOMETRIC
+            && (x.pos == y.pos || !self.cut_count.contains_key(&cut_key(x.pos, y.pos)))
+            && K::connects((&x.data, x.pos), (&y.data, y.pos))
+    }
+
+    /// Pairs `a` and `b` with one explicit edge on behalf of `owner` (a
+    /// dock's matched cable ends, a shore plug and its socket) until
+    /// [`NetworkHost::unpair`] names the returned token,
+    /// [`NetworkHost::unpair_owner`] names `owner`, or either end is
+    /// deleted. Rebinding an end keeps the pair. Takes effect at the next
+    /// [`NetworkHost::commit`]. `None` for a self pair.
+    pub fn pair(&mut self, owner: u32, a: Entity, b: Entity) -> Option<u64> {
+        if a == b {
+            return None;
+        }
+        self.pair_clock += 1;
+        let token = self.pair_clock;
+        self.pairs.push((token, owner, a, b));
+        if let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) {
+            let _ = self.net.connect(na, nb);
+        }
+        Some(token)
+    }
+
+    /// Removes the pair `token` named. Returns `false` (and changes
+    /// nothing) if it is already gone: removed before, or dropped with a
+    /// deleted end. The edge goes unless the two ends still connect another
+    /// way (geometry, a link group, another pair).
+    pub fn unpair(&mut self, token: u64) -> bool {
+        let Some(i) = self.pairs.iter().position(|p| p.0 == token) else {
+            return false;
+        };
+        let (_, _, a, b) = self.pairs.remove(i);
+        if !self.paired(a, b) && !self.connects_naturally(a, b) {
+            self.drop_edge(a, b);
+        }
+        true
+    }
+
+    /// Removes the graph edge between `a` and `b`, if any, without touching
+    /// the edges a cut holds ([`NetworkHost::disconnect_entities`] is DM's
+    /// own removal, which forgets a held edge too).
+    fn drop_edge(&mut self, a: Entity, b: Entity) {
+        if let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) {
+            let _ = self.net.disconnect(na, nb);
+        }
+    }
+
+    /// Whether an explicit edge between `a` and `b` crosses a cut now: two
+    /// placed nodes on different cells whose pair some owner cuts.
+    fn crosses_cut(&self, a: Entity, b: Entity) -> bool {
+        let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) else {
+            return false;
+        };
+        let (Ok(x), Ok(y)) = (self.net.node(na), self.net.node(nb)) else {
+            return false;
+        };
+        x.pos != NO_CELL
+            && y.pos != NO_CELL
+            && x.pos != y.pos
+            && self.cut_count.contains_key(&cut_key(x.pos, y.pos))
+    }
+
+    /// The explicit edges a cut holds now (non-geometric kinds), as `(a, b)`.
+    #[must_use]
+    pub fn held_edges(&self) -> &[(Entity, Entity)] {
+        &self.held
+    }
+
+    /// `entity`'s cell and kind, if it has a node here.
+    #[must_use]
+    pub fn node_site(&self, entity: Entity) -> Option<(CellId, u16)> {
+        let node = *self.nodes.get(&entity)?;
+        self.net.node(node).ok().map(|n| (n.pos, n.kind))
+    }
+
+    /// Moves `entity`'s node to `cell` with `kind` in place (a port
+    /// re-registered with its placement): no edge, region or payload
+    /// changes, unlike a rebind, which releases the node's share. Only the
+    /// cell index follows. A no-op without a node.
+    pub fn set_node_site(&mut self, entity: Entity, cell: CellId, kind: u16) {
+        let Some(&node) = self.nodes.get(&entity) else {
+            return;
+        };
+        let Ok(old) = self.net.node(node).map(|n| n.pos) else {
+            return;
+        };
+        if self.net.set_node_site(node, cell, kind).is_err() || old == cell {
+            return;
+        }
+        if let Some(occupants) = self.occupants.get_mut(&old) {
+            occupants.retain(|&e| e != entity);
+            if occupants.is_empty() {
+                self.occupants.remove(&old);
+            }
+        }
+        if K::GEOMETRIC || cell != NO_CELL {
+            self.occupants.entry(cell).or_default().push(entity);
+        }
+    }
+
+    /// Removes every pair `owner` holds (an undock, an abort, a deletion of
+    /// the owner); returns how many went. A second call finds none.
+    pub fn unpair_owner(&mut self, owner: u32) -> usize {
+        let tokens: Vec<u64> = self
+            .pairs
+            .iter()
+            .filter(|p| p.1 == owner)
+            .map(|p| p.0)
+            .collect();
+        tokens.into_iter().filter(|&t| self.unpair(t)).count()
+    }
+
+    fn paired(&self, a: Entity, b: Entity) -> bool {
+        self.pairs
+            .iter()
+            .any(|&(_, _, x, y)| (x, y) == (a, b) || (x, y) == (b, a))
+    }
+
+    /// The pairs still held, as `(token, owner, a, b)`.
+    #[must_use]
+    pub fn pairs(&self) -> &[(u64, u32, Entity, Entity)] {
+        &self.pairs
+    }
+
+    /// The entities with a node bound on `cell` (geometric kinds only).
+    #[must_use]
+    pub fn occupants(&self, cell: CellId) -> &[Entity] {
+        self.occupants.get(&cell).map_or(&[], Vec::as_slice)
+    }
+
+    /// `entity`'s node data, if it has a node here.
+    #[must_use]
+    pub fn node_data(&self, entity: Entity) -> Option<&K::Node> {
+        let node = *self.nodes.get(&entity)?;
+        self.net.node(node).ok().map(|n| &n.data)
+    }
+
+    /// Replaces `owner`'s cut cell pairs: nodes on the two cells of a cut
+    /// pair do not connect geometrically (link groups and explicit pairs
+    /// still do). Only the occupants of pairs that changed are revisited:
+    /// a new cut disconnects their geometric edges, a lifted cut connects
+    /// what the kind's rule accepts. An empty slice lifts `owner`'s cuts.
+    /// Takes effect at the next [`NetworkHost::commit`].
+    pub fn set_cuts(&mut self, owner: u32, pairs: &[(CellId, CellId)]) {
+        let new: HashSet<(CellId, CellId)> = pairs
+            .iter()
+            .filter(|(a, b)| a != b)
+            .map(|&(a, b)| cut_key(a, b))
+            .collect();
+        let old: HashSet<(CellId, CellId)> = self
+            .cuts
+            .remove(&owner)
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let mut lifted = Vec::new();
+        for &p in old.difference(&new) {
+            if let Some(n) = self.cut_count.get_mut(&p) {
+                *n -= 1;
+                if *n == 0 {
+                    self.cut_count.remove(&p);
+                    lifted.push(p);
+                }
+            }
+        }
+        let mut added = Vec::new();
+        for &p in new.difference(&old) {
+            let n = self.cut_count.entry(p).or_insert(0);
+            *n += 1;
+            if *n == 1 {
+                added.push(p);
+            }
+        }
+        if !new.is_empty() {
+            let mut kept: Vec<_> = new.into_iter().collect();
+            kept.sort_unstable();
+            self.cuts.insert(owner, kept);
+        }
+        lifted.sort_unstable();
+        added.sort_unstable();
+        let occupants = |host: &Self, c: CellId| host.occupants.get(&c).cloned().unwrap_or_default();
+        for (c1, c2) in added {
+            for a in occupants(self, c1) {
+                for b in occupants(self, c2) {
+                    if self.paired(a, b) || self.connects_naturally(a, b) {
+                        continue;
+                    }
+                    if K::GEOMETRIC {
+                        self.drop_edge(a, b);
+                    } else if let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b))
+                        && self.net.disconnect(na, nb).is_ok()
+                    {
+                        // A declared edge across the new boundary: held, not lost.
+                        self.held.push((a, b));
+                    }
+                }
+            }
+        }
+        if !K::GEOMETRIC && !lifted.is_empty() {
+            // Held edges whose boundary is gone hold again, as DM declared them.
+            let held = std::mem::take(&mut self.held);
+            for (a, b) in held {
+                if self.crosses_cut(a, b) {
+                    self.held.push((a, b));
+                } else if let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) {
+                    let _ = self.net.connect(na, nb);
+                }
+            }
+        }
+        for (c1, c2) in lifted {
+            for a in occupants(self, c1) {
+                for b in occupants(self, c2) {
+                    if self.connects_naturally(a, b)
+                        && let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b))
+                    {
+                        let _ = self.net.connect(na, nb);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `owner`'s cut cell pairs, normalized and sorted.
+    #[must_use]
+    pub fn cuts_of(&self, owner: u32) -> &[(CellId, CellId)] {
+        self.cuts.get(&owner).map_or(&[], Vec::as_slice)
     }
 
     /// Connects `a`'s and `b`'s nodes directly, bypassing
@@ -301,17 +601,24 @@ impl<K: NetworkKind> NetworkHost<K> {
             self.nodes.get(&a).ok_or(NetError::NoEdge)?,
             self.nodes.get(&b).ok_or(NetError::NoEdge)?,
         );
+        // An edge declared across a cut (a non-geometric kind's placed
+        // nodes) is held until the cut lifts, not connected now.
+        if !K::GEOMETRIC && self.crosses_cut(a, b) && !self.paired(a, b) {
+            if !self.held.iter().any(|&(x, y)| (x, y) == (a, b) || (x, y) == (b, a)) {
+                self.held.push((a, b));
+            }
+            return Ok(());
+        }
         self.net.connect(na, nb)?;
         Ok(())
     }
 
     /// Disconnects `a`'s and `b`'s nodes, the reverse of
-    /// [`NetworkHost::connect_entities`]. A no-op if either has no node
-    /// here or they were not connected.
+    /// [`NetworkHost::connect_entities`] (a held edge is forgotten too). A
+    /// no-op if either has no node here or they were not connected.
     pub fn disconnect_entities(&mut self, a: Entity, b: Entity) {
-        if let (Some(&na), Some(&nb)) = (self.nodes.get(&a), self.nodes.get(&b)) {
-            let _ = self.net.disconnect(na, nb);
-        }
+        self.held.retain(|&(x, y)| (x, y) != (a, b) && (x, y) != (b, a));
+        self.drop_edge(a, b);
     }
 
     /// Replaces `entity`'s node data in place (a machine's supply or served
@@ -332,8 +639,16 @@ impl<K: NetworkKind> NetworkHost<K> {
     /// Removes `entity`'s node. A no-op if it has none. Its share of the
     /// region payload is released at once
     /// ([`RegionEvent::Released`], resolved via [`decode_key`]); a possible
-    /// split waits for [`NetworkHost::commit`].
+    /// split waits for [`NetworkHost::commit`]. The entity is gone, so its
+    /// explicit pairs go too (a later [`NetworkHost::unpair`] of one finds
+    /// nothing).
     pub fn unbind_node(&mut self, entity: Entity) {
+        self.pairs.retain(|&(_, _, a, b)| a != entity && b != entity);
+        self.held.retain(|&(a, b)| a != entity && b != entity);
+        self.remove_node(entity);
+    }
+
+    fn remove_node(&mut self, entity: Entity) {
         let Some(node) = self.nodes.remove(&entity) else {
             return;
         };
@@ -824,6 +1139,53 @@ mod tests {
         host.unbind_node(c);
         host.commit();
         assert!(host.region_of(c).is_none());
+    }
+
+    #[test]
+    fn a_cut_holds_a_declared_edge_across_it_and_lifting_restores_it_once() {
+        let mut host: NetworkHost<Explicit> = NetworkHost::new();
+        let (a, b, c) = (entity(0), entity(1), entity(2));
+        host.bind_node(a, 10, 0, ()).unwrap();
+        host.bind_node(b, 11, 0, ()).unwrap();
+        host.bind_node(c, 10, 0, ()).unwrap();
+        assert_eq!(host.occupants(10), &[a, c], "placed nodes are indexed by cell");
+        host.connect_entities(a, b).unwrap();
+        host.connect_entities(a, c).unwrap();
+        host.commit();
+        *host.payload_mut(host.region_of(a).unwrap()).unwrap() = 30.0;
+        // The boundary between cells 10 and 11: a-b is held, a-c (same cell) stays.
+        host.set_cuts(7, &[(11, 10)]);
+        host.commit();
+        assert_eq!(host.held_edges(), &[(a, b)]);
+        assert_ne!(host.region_of(a), host.region_of(b));
+        assert_eq!(host.region_of(a), host.region_of(c));
+        // DM declares it again while cut: still held, once.
+        host.connect_entities(b, a).unwrap();
+        assert_eq!(host.held_edges().len(), 1);
+        // An explicit pair crosses the boundary anyway and goes with its owner.
+        let token = host.pair(7, a, b).unwrap();
+        host.commit();
+        assert_eq!(host.region_of(a), host.region_of(b));
+        assert!(host.unpair(token));
+        host.commit();
+        assert_ne!(host.region_of(a), host.region_of(b));
+        // Lifting restores it; the payload was conserved throughout.
+        host.set_cuts(7, &[]);
+        host.commit();
+        assert!(host.held_edges().is_empty());
+        assert_eq!(host.region_of(a), host.region_of(b));
+        assert!((*host.payload(host.region_of(a).unwrap()).unwrap() - 30.0).abs() < 1e-9);
+        // DM's own removal forgets a held edge: the next lift restores nothing.
+        host.set_cuts(7, &[(10, 11)]);
+        host.disconnect_entities(a, b);
+        host.set_cuts(7, &[]);
+        host.commit();
+        assert_ne!(host.region_of(a), host.region_of(b));
+        // A move re-indexes the node without touching its edges.
+        host.set_node_site(c, 12, 9);
+        assert_eq!(host.node_site(c), Some((12, 9)));
+        assert_eq!(host.occupants(10), &[a]);
+        assert_eq!(host.region_of(a), host.region_of(c));
     }
 
     #[test]

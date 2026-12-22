@@ -11,8 +11,8 @@
 	var/user_icon =       'icons/mob/robots_thinktank.dmi'
 	var/user_icon_state = "tachi" as text
 
-	var/list/decals
-	var/static/list/available_decals = list(
+	var/list/decals //: list(text = text)
+	var/static/list/available_decals = list( //: list(text = text)
 		"Stripe" = "stripe",
 		"Vertical Stripe" = "stripe_vertical"
 	)
@@ -26,15 +26,15 @@
 	return ..()
 
 /// A platform's own robot is the one that sets its eye colour: the robot carries the module.
-/mob/living/silicon/robot/proc/has_platform_module(datum/act/op/A)
+/mob/living/silicon/robot/proc/has_platform_module(datum/act/op/A) as num
 	return istype(module, /obj/item/robot_module/robot/platform)
 
 /// A cancel (or an empty answer) is the default colour.
-/mob/living/silicon/robot/proc/set_eye_colour_op(datum/act/op/A)
-	var/obj/item/robot_module/robot/platform/platform = module
-	if(!istype(platform))
+/mob/living/silicon/robot/proc/set_eye_colour_op(datum/act/op/A) as null
+	if(!istype(module, /obj/item/robot_module/robot/platform))
 		return
-	platform.set_pupil_color(A.step_value("colour") || initial(platform.pupil_color))
+	var/obj/item/robot_module/robot/platform/platform = module
+	platform.set_pupil_color(text_or_null(A.step_value("colour")) || initial(platform.pupil_color))
 
 /obj/item/robot_module/robot/platform/explorer
 	armor_color = "#528052"
@@ -69,7 +69,7 @@
 
 	rel_add(src, nameof(emag), new /obj/item/chainsaw(src))
 
-/obj/item/robot_module/robot/platform/explorer/respawn_consumable(mob/living/silicon/robot/R, rate)
+/obj/item/robot_module/robot/platform/explorer/respawn_consumable(mob/living/silicon/robot/R, rate as num)
 	. = ..()
 	for(var/obj/item/gun/energy/pew in modules)
 		if(pew.power_supply && pew.power_supply.charge < pew.power_supply.maxcharge)
@@ -94,7 +94,7 @@
 	rel_add(src, nameof(modules), new /obj/item/destTagger(src))
 	rel_add(src, nameof(emag), new /obj/item/stamp/denied)
 
-/obj/item/robot_module/robot/platform/cargo/respawn_consumable(mob/living/silicon/robot/R, rate)
+/obj/item/robot_module/robot/platform/cargo/respawn_consumable(mob/living/silicon/robot/R, rate as num)
 	. = ..()
 	var/obj/item/packageWrap/wrapper = locate_in_list(modules, /obj/item/packageWrap)
 	if(wrapper.amount < initial(wrapper.amount))

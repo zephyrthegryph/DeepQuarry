@@ -9,23 +9,24 @@
 	var/tmp/datum/techweb/stored_research_static
 	var/badmin = FALSE as num // old compatibility
 
-/obj/machinery/computer/rdservercontrol/proc/connect_initial_server_control()
+/obj/machinery/computer/rdservercontrol/proc/connect_initial_server_control() as null
 	if(!stored_research())
 		var/datum/techweb/connected_web
 		CONNECT_TO_RND_SERVER_ROUNDSTART(connected_web, src)
 		set_stored_research_static(connected_web)
 
-/obj/machinery/computer/rdservercontrol/proc/interaction_connect_techweb(datum/act/op/A)
+/obj/machinery/computer/rdservercontrol/proc/interaction_connect_techweb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/obj/item/multitool/tool = I.get_multitool()
 	if(tool)
-		if(!QDELETED(tool.buffer()) && istype(tool.buffer(), /datum/techweb))
-			set_stored_research_static(tool.buffer())
+		var/datum/target = tool.buffer()
+		if(!QDELETED(target) && istype(target, /datum/techweb))
+			set_stored_research_static(target)
 			balloon_alert(user, "techweb connected")
 	return OP_OK
 
-/obj/machinery/computer/rdservercontrol/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/rdservercontrol/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_emagged(TRUE)
 	play_sfx(src, SFX_SPARKS, 1.5)
@@ -74,12 +75,12 @@ CAPABILITIES(/obj/machinery/computer/rdservercontrol)
 	return data
 
 /// The window's buttons need the console's access (or an emagged console).
-/obj/machinery/computer/rdservercontrol/proc/controls_access_refusal(datum/act/op/A)
+/obj/machinery/computer/rdservercontrol/proc/controls_access_refusal(datum/act/op/A) /*returns: path*/
 	if(!allowed(A.actor) && !emagged())
 		return /datum/msg/rdservercontrol/denied
 	return null
 
-/obj/machinery/computer/rdservercontrol/proc/ui_act_lockdown_server(datum/act/op/A, selected_server)
+/obj/machinery/computer/rdservercontrol/proc/ui_act_lockdown_server(datum/act/op/A, selected_server as num) as num
 	var/mob/user = A.actor
 	var/obj/machinery/rnd/server/server_selected = ui_member(selected_server, ui_source_stored_research_techweb_servers(), /obj/machinery/rnd/server)
 	if(!server_selected)
@@ -87,7 +88,7 @@ CAPABILITIES(/obj/machinery/computer/rdservercontrol)
 	server_selected.toggle_disable(user)
 	return TRUE
 
-/obj/machinery/computer/rdservercontrol/proc/ui_act_lock_console(datum/act/op/A, selected_console)
+/obj/machinery/computer/rdservercontrol/proc/ui_act_lock_console(datum/act/op/A, selected_console as num) as num
 	var/obj/machinery/computer/rdconsole_tg/console_selected = ui_member(selected_console, ui_source_stored_research_consoles_accessing(), /obj/machinery/computer/rdconsole_tg)
 	if(!console_selected)
 		return FALSE
@@ -95,11 +96,11 @@ CAPABILITIES(/obj/machinery/computer/rdservercontrol)
 	return TRUE
 
 /// The list the window's console handles resolve in.
-/obj/machinery/computer/rdservercontrol/proc/ui_source_stored_research_consoles_accessing()
+/obj/machinery/computer/rdservercontrol/proc/ui_source_stored_research_consoles_accessing() as /list /*returns: list(/obj/machinery/computer/rdconsole_tg)*/
 	return stored_research()?.consoles_accessing
 
 /// The list the window's server handles resolve in.
-/obj/machinery/computer/rdservercontrol/proc/ui_source_stored_research_techweb_servers()
+/obj/machinery/computer/rdservercontrol/proc/ui_source_stored_research_techweb_servers() as /list /*returns: list(/obj/machinery/rnd/server)*/
 	return stored_research()?.techweb_servers
 
 /// A shared definition/flyweight (never cleared).

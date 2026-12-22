@@ -28,16 +28,18 @@
 //
 // Every placement decision is logged under "CELL_GRID:" (the automatic ones while GLOB.cell_grid_trace is on).
 
-GLOBAL_VAR_INIT(cell_grid_trace, FALSE)
+GLOBAL_VAR_INIT(cell_grid_trace, FALSE) //: num|null
+/// Compare placement against first_free() and trial packing without changing the ledger.
+GLOBAL_VAR_INIT(cell_grid_single_fill, TRUE) //: num|null
 
 /// The holder ops a grid window shows as buttons, stacked above its close button in this order: op key -> list(the button's text, its hover name).
-GLOBAL_LIST_INIT(cell_grid_button_ops, list(
+GLOBAL_LIST_INIT(cell_grid_button_ops, list( //: list(text = list(text))
 	"storage.empty" = list("Empty", "Empty contents"),
 	"storage.gather_mode" = list("Gather", "Switch gathering method"),
 	"quickdraw.switch" = list("Quick", "Switch quickdraw mode"),
 ))
 
-CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key = NONE, w = null, h = null, size = null, slot = null, holds = null, opens = TRUE, access = null)
+CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key = NONE, w /*: num|text|null */ = null, h /*: num|text|null */ = null, size /*: num|text|null */ = null, slot /*: text|null */ = null, holds /*: text|list(path)|null */ = null, opens /*: num|text */ = TRUE, access /*: /datum/entry/part|null */ = null)
 
 /datum/capability/lib/cell_grid
 
@@ -52,18 +54,21 @@ CAPABILITY_TYPE(cell_grid, CAP_CELL_GRID, /datum/capability/lib/cell_grid, key =
 		op("take_out", ai(), takes("thing"), access || list(), then(CAP_PROC(grid_take_op))),
 		op("put_in", ai(), takes("thing"), access || list(), then(CAP_PROC(grid_put_op))))
 	// Open windows follow the contents however they change: a ledger slot publishes its occupancy, a held var its own change.
+	. += on_notice(/datum/notice/moved, then(CAP_PROC(grid_moved)))
+	if(istext(opens))
+		. += on_change(opens, ANY, then(CAP_PROC(door_changed)))
 	if(slot)
 		. += on_change(cond_published(SLOT_OCCUPANCY_KEY), ANY, then(CAP_PROC(contents_changed)))
 	for(var/name in (islist(holds) ? holds : (holds ? list(holds) : list())))
 		. += on_change(name, ANY, then(CAP_PROC(contents_changed)))
 
 /// What the holder holds changed by some path (a machine's own op, a timer, another player): its open windows are drawn again.
-/datum/capability/lib/cell_grid/proc/contents_changed(datum/act/A)
+/datum/capability/lib/cell_grid/proc/contents_changed(datum/act/A) as null
 	cell_grid_refresh(A.holder)
 
 /// The open windows of one holder, one per viewer.
 /datum/cap_data/cell_grid
-	var/list/views
+	var/list/views //: list(/datum/cell_grid_view)
 
 CAPABILITIES(/datum/cap_data/cell_grid)
 	owns_many(nameof(views), /datum/cell_grid_view)
@@ -78,16 +83,16 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return holder ? cap_of(holder, CAP_CELL_GRID) : null
 
 /// A size: the number written in the declaration, or what the holder's var of that name says now.
-/datum/capability/lib/cell_grid/proc/setting(atom/holder, value, fallback)
+/datum/capability/lib/cell_grid/proc/setting(atom/holder, value as num|text, fallback as num) as num
 	if(istext(value))
 		value = holder.get_var_by_name(value)
 	return isnum(value) ? value : fallback
 
-/datum/capability/lib/cell_grid/proc/width(atom/holder)
+/datum/capability/lib/cell_grid/proc/width(atom/holder) as num
 	var/list/sized = size ? call_named(holder, size) : null
 	return clamp(sized ? sized[1] : setting(holder, w, 1), 1, CELL_GRID_MAX_W)
 
-/datum/capability/lib/cell_grid/proc/height(atom/holder)
+/datum/capability/lib/cell_grid/proc/height(atom/holder) as num
 	var/list/sized = size ? call_named(holder, size) : null
 	return clamp(sized ? sized[2] : setting(holder, h, 1), 1, CELL_GRID_MAX_H)
 
@@ -116,7 +121,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return OP_OK
 
 /// The name of the declared var (`holds`) of `holder` that keeps `thing`, or null (a slot's thing, or not held).
-/datum/capability/lib/cell_grid/proc/held_var_of(atom/holder, atom/movable/thing)
+/datum/capability/lib/cell_grid/proc/held_var_of(atom/holder, atom/movable/thing) as text
 	for(var/name in (islist(holds) ? holds : (holds ? list(holds) : list())))
 		var/value = holder.get_var_by_name(name)
 		if(value == thing || (islist(value) && (thing in value)))
@@ -124,7 +129,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return null
 
 /// The op "put_in" (its `access` passed): the thing named goes in, the holder's own way (grid_put_in()).
-/datum/capability/lib/cell_grid/proc/grid_put_op(datum/act/op/A)
+/datum/capability/lib/cell_grid/proc/grid_put_op(datum/act/op/A) as num
 	var/obj/holder = A.holder
 	var/atom/movable/thing = handle_get(A.arg("thing"))
 	if(!istype(thing))
@@ -132,7 +137,7 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 	return holder.grid_put_in(thing, A.actor) ? OP_OK : OP_REFUSED
 
 /// What the holder keeps in its grid, a fresh list.
-/datum/capability/lib/cell_grid/proc/things_in(atom/holder)
+/datum/capability/lib/cell_grid/proc/things_in(atom/holder) as /list /*returns: list(/atom/movable)*/
 	. = list()
 	if(slot)
 		// The slot's things as the ledger has them now, without syncing it: syncing from inside its own adoption (on_slot_changed() while it adopts a
@@ -151,19 +156,27 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 		else if(istype(value, /atom/movable))
 			. += value
 
+/// A named door gates even direct window and placement calls. Boolean FALSE
+/// only disables the menu for bags that open through their own op.
+/datum/capability/lib/cell_grid/proc/door_allows(atom/holder) as num
+	return !istext(opens) || holder.get_var_by_name(opens)
+
+/datum/capability/lib/cell_grid/proc/door_changed(datum/act/A) as null
+	if(!door_allows(A.holder))
+		cell_grid_close_all(A.holder)
+
 /// The menu entry "Look inside": the holder declares that the grid opens by itself (a storage item opens its own way).
-/datum/capability/lib/cell_grid/proc/opens_here(datum/act/op/A)
-	return !!opens
+/datum/capability/lib/cell_grid/proc/opens_here(datum/act/op/A) as num
+	return !!opens && door_allows(A.holder)
 
 /// Opening is a toggle: a right click (or "Look inside") on a holder whose grid the actor already has open closes it.
-/datum/capability/lib/cell_grid/proc/open_for(datum/act/op/A)
+/datum/capability/lib/cell_grid/proc/open_for(datum/act/op/A) as num
 	if(cell_grid_close_if_open(A.holder, A.actor))
 		return OP_OK
-	cell_grid_show(A.holder, A.actor)
-	return OP_OK
+	return cell_grid_show(A.holder, A.actor) ? OP_OK : OP_REFUSED
 
 /// Closes `holder`'s grid for `user` when it is open for them (the second half of a toggle: the right click that opened it, again). TRUE when it closed.
-/proc/cell_grid_close_if_open(atom/holder, mob/user)
+/proc/cell_grid_close_if_open(atom/holder, mob/user) as num
 	if(!holder || !user || !cell_grid_view_of(holder, user))
 		return FALSE
 	log_world("CELL_GRID: [key_name(user)] closed the grid of [holder] ([holder.type]) by opening it again")
@@ -173,33 +186,33 @@ MSG_DEF_SELF(cell_grid/not_there, "it doesn't fit there")
 // ---- footprints and placements ----
 
 /// The footprint of each w_class from tiny to huge, list(width, height); anything bigger takes CELL_FOOTPRINT_OVERSIZED (no container takes it).
-GLOBAL_LIST_INIT(cell_footprints, list(list(1, 1), list(1, 1), list(1, 2), list(2, 2), list(2, 3)))
-GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
+GLOBAL_LIST_INIT(cell_footprints, list(list(1, 1), list(1, 1), list(1, 2), list(2, 2), list(2, 3))) //: list(list(num))
+GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4)) //: list(num)
 
 /// The cells an item of w_class `size` takes, unrotated: list(width, height). A shared list: never change it.
-/proc/cell_footprint_of_size(size)
+/proc/cell_footprint_of_size(size as num) as /list /*returns: list(num)*/
 	if(isnum(size) && size >= ITEMSIZE_TINY && size <= ITEMSIZE_HUGE)
 		return GLOB.cell_footprints[size]
 	return GLOB.cell_footprint_oversized
 
 /// The cells `thing` takes, unrotated: list(width, height). A shared list: never change it.
-/proc/cell_footprint(atom/movable/thing)
+/proc/cell_footprint(atom/movable/thing) as /list /*returns: list(num)*/
 	return thing.grid_footprint()
 
 /// The cells this thing takes in a cell grid, unrotated (an item: its declared footprint, else its w_class's, /obj/item/grid_footprint()). A living
 /// thing takes a huge thing's cells, anything else a large thing's.
-/atom/movable/proc/grid_footprint()
+/atom/movable/proc/grid_footprint() /*returns: list(num)*/
 	return cell_footprint_of_size(isliving(src) ? ITEMSIZE_HUGE : ITEMSIZE_LARGE)
 
 /// The grid that holds `count` things of up to w_class `biggest` side by side, wrapped at the widest grid: list(width, height).
-/proc/cell_grid_size_for(count, biggest = ITEMSIZE_SMALL)
-	var/list/fp = cell_footprint_of_size(biggest)
+/proc/cell_grid_size_for(count as num, biggest = ITEMSIZE_SMALL as num) as /list /*returns: list(num)*/
+	var/list/fp /*: list(num) */ = cell_footprint_of_size(biggest)
 	count = max(1, count)
 	var/per_row = max(1, round(CELL_GRID_MAX_W / fp[1]))
 	return list(min(count, per_row) * fp[1], min(CELL_GRID_MAX_H, CEILING(count / per_row, 1) * fp[2]))
 
 /// How many cells of `holder`'s grid something takes.
-/proc/cell_grid_taken_cells(atom/holder)
+/proc/cell_grid_taken_cells(atom/holder) as num
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	. = 0
 	for(var/thing in C?.occupancy(holder))
@@ -207,7 +220,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 			.++
 
 /// How many cells of `holder`'s grid nothing takes.
-/proc/cell_grid_free_cells(atom/holder)
+/proc/cell_grid_free_cells(atom/holder) as num
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	. = 0
 	for(var/thing in C?.occupancy(holder))
@@ -215,13 +228,14 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 			.++
 
 /// The placement of `thing` in `holder`'s grid (CELL_MAKE()), or null when it has none there.
-/proc/cell_placement(atom/movable/thing, atom/holder)
-	if(STATE_REF(thing, movable_misc, grid_holder) != holder)
+/proc/cell_placement(atom/movable/thing, atom/holder) as num
+	var/datum/movable_misc_state/placement = movable_misc_peek(thing)
+	if(!placement || placement.grid_holder() != holder)
 		return null
-	return STATE_PEEK(thing, movable_misc, grid_cell) || null
+	return placement.grid_cell || null
 
 /// Sets (or with a null cell clears) where `thing` sits in `holder`'s grid.
-/proc/cell_place_set(atom/movable/thing, atom/holder, cell)
+/proc/cell_place_set(atom/movable/thing, atom/holder, cell as num) as null
 	if(!cell)
 		STATE_SET(thing, movable_misc, grid_cell, null)
 		STATE_REF_SET(thing, movable_misc, grid_holder, null)
@@ -230,22 +244,26 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	STATE_SET(thing, movable_misc, grid_cell, cell)
 
 /// Tells what reads the holder's grid (an admission's cache, a window) that a placement in it changed.
-/proc/cell_grid_changed(atom/holder)
+/proc/cell_grid_changed(atom/holder) as null
 	PUBLISH_CHANGE(holder, CELL_GRID_KEY)
 	PUBLISH_CHANGE(holder, SLOT_OCCUPANCY_KEY)
 
-/// The footprint of `thing` at placement `cell`: list(width, height), turned when the placement is.
-/proc/cell_extent(atom/movable/thing, cell)
-	var/list/fp = cell_footprint(thing)
-	return CELL_ROT(cell) ? list(fp[2], fp[1]) : list(fp[1], fp[2])
+/// The footprint of `thing` at placement `cell`: list(width, height), turned when the placement is. Like cell_footprint(), read only.
+/proc/cell_extent(atom/movable/thing, cell as num) as /list /*returns: list(num)*/
+	var/list/fp /*: list(num) */ = cell_footprint(thing)
+	return CELL_ROT(cell) ? list(fp[2], fp[1]) : fp
 
 /// Who takes each cell: a list of w*h entries (index x + (y - 1) * w), each the thing there or null. Only things held now with a valid placement
 /// count, in the order they are held; `except` is left out (a thing being moved within the grid). Reads only.
-/datum/capability/lib/cell_grid/proc/occupancy(atom/holder, atom/movable/except = null)
+/datum/capability/lib/cell_grid/proc/occupancy(atom/holder, atom/movable/except = null) as /list /*returns: list(/atom/movable|null)*/
+	BOOT_PHASE_COUNT("cell grid: occupancy builds")
 	var/gw = width(holder)
 	var/gh = height(holder)
 	var/list/occ = new /list(gw * gh)
-	for(var/atom/movable/AM as anything in things_in(holder))
+	var/list/residents = things_in(holder)
+	if(GLOB.boot_phase_on)
+		GLOB.boot_phase_counts["cell grid: resident scans"] += length(residents)
+	for(var/atom/movable/AM as anything in residents)
 		if(AM == except)
 			continue
 		var/cell = cell_placement(AM, holder)
@@ -258,29 +276,34 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return occ
 
 /// Whether a fw x fh rectangle at column x, row y lies on the grid and on free cells only.
-/datum/capability/lib/cell_grid/proc/cells_free(list/occ, gw, gh, x, y, fw, fh) as num
+/datum/capability/lib/cell_grid/proc/cells_free(list/occ /*: list(/atom/movable) */, gw as num, gh as num, x as num, y as num, fw, fh) as num
 	if(x < 1 || y < 1 || x + fw - 1 > gw || y + fh - 1 > gh)
 		return FALSE
+	if(fw == 1 && fh == 1)
+		return !occ[x + (y - 1) * gw]
 	for(var/row in y to y + fh - 1)
 		for(var/col in x to x + fw - 1)
 			if(occ[col + (row - 1) * gw])
 				return FALSE
 	return TRUE
 
-/datum/capability/lib/cell_grid/proc/cells_take(list/occ, gw, x, y, fw, fh, atom/movable/thing)
+/datum/capability/lib/cell_grid/proc/cells_take(list/occ /*: list(/atom/movable) */, gw as num, x as num, y as num, fw /*: num */, fh /*: num */, atom/movable/thing) as null
+	if(fw == 1 && fh == 1)
+		occ[x + (y - 1) * gw] = thing
+		return
 	for(var/row in y to y + fh - 1)
 		for(var/col in x to x + fw - 1)
 			occ[col + (row - 1) * gw] = thing
 
 /// Whether `thing` fits at `cell` against `occ`.
-/datum/capability/lib/cell_grid/proc/fits_at(atom/holder, atom/movable/thing, cell, list/occ)
+/datum/capability/lib/cell_grid/proc/fits_at(atom/holder, atom/movable/thing, cell as num, list/occ) as num
 	var/list/ext = cell_extent(thing, cell)
 	return cells_free(occ, width(holder), height(holder), CELL_X(cell), CELL_Y(cell), ext[1], ext[2])
 
 /// The placement `thing` lying `rot` takes when put at column `x`, row `y` (a cell of the grid): that cell as its top left, shifted back inside the
 /// grid where its footprint would hang off the right or bottom edge. It is never turned: a thing lies the way it lies, or the way the player turned
 /// it. Null when x, y is not a cell of the grid, or the footprint lying that way is bigger than the grid. Reads only.
-/datum/capability/lib/cell_grid/proc/anchor_at(atom/holder, atom/movable/thing, x, y, rot)
+/datum/capability/lib/cell_grid/proc/anchor_at(atom/holder, atom/movable/thing, x as num, y as num, rot as num) as num|null
 	var/gw = width(holder)
 	var/gh = height(holder)
 	if(x < 1 || y < 1 || x > gw || y > gh)
@@ -291,16 +314,17 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return CELL_MAKE(min(x, gw - ext[1] + 1), min(y, gh - ext[2] + 1), rot)
 
 /// Column `x`, row `y`: the placement there lying `rot` (anchor_at()) when its cells are free against `occ`, else null.
-/datum/capability/lib/cell_grid/proc/fit_at(atom/holder, atom/movable/thing, x, y, rot, list/occ)
+/datum/capability/lib/cell_grid/proc/fit_at(atom/holder, atom/movable/thing, x as num, y as num, rot as num, list/occ) as num
 	var/cell = anchor_at(holder, thing, x, y, rot)
 	return (cell && fits_at(holder, thing, cell, occ)) ? cell : null
 
 /// The first free placement for `thing`, row by row from the top left, as it lies and then turned; null when there is none. Only where nobody chose a
 /// cell (quick insert, a thing settled into a holder, a drop onto another holder's piece) may a thing be turned to find room.
-/datum/capability/lib/cell_grid/proc/first_free(atom/holder, atom/movable/thing, list/occ, trial_height = 0 as num)
+/datum/capability/lib/cell_grid/proc/first_free(atom/holder, atom/movable/thing, list/occ /*: list(/atom/movable) */, trial_height = 0 as num, list/fp = null) as num
 	var/gw = width(holder)
 	var/gh = trial_height || height(holder)
-	var/list/fp = cell_footprint(thing)
+	if(!fp)
+		fp = cell_footprint(thing)
 	for(var/rot in 0 to (fp[1] == fp[2] ? 0 : 1))
 		var/fw = rot ? fp[2] : fp[1]
 		var/fh = rot ? fp[1] : fp[2]
@@ -321,7 +345,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /// that way (shifted back inside the grid at an edge, anchor_at(); never turned), when the cells are free and, for a thing going in from elsewhere,
 /// the holder's slot takes it (its whole admission: kind, size, room, letting go); else null, refused. A holder that keeps things in declared vars
 /// (`holds`) decides the rest with its own ops when it is put in. Reads only.
-/datum/capability/lib/cell_grid/proc/placement_at(atom/holder, atom/movable/thing, x, y, rot, mob/user)
+/datum/capability/lib/cell_grid/proc/placement_at(atom/holder, atom/movable/thing, x as num, y as num, rot as num, mob/user) as num|null
 	var/cell = fit_at(holder, thing, x, y, rot, occupancy(holder, thing))
 	if(!cell || (thing in things_in(holder)))
 		return cell
@@ -331,7 +355,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// Where `thing` would go if it went in now: the cell asked for (a placement it carries for this holder while not in it yet), else the first free.
 /// Null when it has no room (or the cell asked for is taken). Reads only: a requirement asks it.
-/datum/capability/lib/cell_grid/proc/room_for(atom/holder, atom/movable/thing)
+/datum/capability/lib/cell_grid/proc/room_for(atom/holder, atom/movable/thing) as num
 	var/list/occ = occupancy(holder, thing)
 	var/asked = cell_placement(thing, holder)
 	if(asked && !(thing in things_in(holder)))
@@ -339,7 +363,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return first_free(holder, thing, occ)
 
 /// Why `thing` would not go in for want of room, or null. Reads only.
-/datum/capability/lib/cell_grid/proc/room_refusal(atom/holder, atom/movable/thing)
+/datum/capability/lib/cell_grid/proc/room_refusal(atom/holder, atom/movable/thing) /*returns: path*/
 	if(room_for(holder, thing))
 		return null
 	var/asked = cell_placement(thing, holder)
@@ -348,20 +372,28 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /// Gives every thing the holder holds a valid placement: one that has a valid placement keeps it, one that has none (just put in, loaded from a save
 /// without cells, or pushed off a grid that shrank) gets the first free cell. Returns the things that did not fit anywhere (left unplaced).
 /// During sizing a trial packs the same cells without publishing any change or reporting a temporary failure.
-/datum/capability/lib/cell_grid/proc/settle(atom/holder, trial_height = 0 as num, list/extra = null)
+/// A private kit may bound new placements per call. Null then means
+/// resume on the next step. Previously placed cells are retained in order.
+/// Trials and normal live placement always finish in one pass.
+/datum/capability/lib/cell_grid/proc/settle(atom/holder, trial_height = 0 as num, list/extra = null, max_placements = 0 as num) as /list /*returns: list(/atom/movable)*/
 	var/gw = width(holder)
 	var/gh = trial_height || height(holder)
-	var/list/occ = new /list(gw * gh)
+	var/list/occ /*: list(/atom/movable) */ = new /list(gw * gh)
 	var/list/pending = list()
 	var/changed = FALSE
-	for(var/atom/movable/AM as anything in things_in(holder))
-		var/cell = cell_placement(AM, holder)
-		if(!cell && !STATE_REF(AM, movable_misc, grid_holder))
-			// A placement saved with the thing outlives the weak reference to its holder: a reloaded bag keeps its layout.
-			cell = STATE_PEEK(AM, movable_misc, grid_cell)
+	var/list/residents = things_in(holder)
+	if(GLOB.boot_phase_on)
+		GLOB.boot_phase_counts[trial_height ? "cell grid: trials" : "cell grid: settlements"]++
+		GLOB.boot_phase_counts["cell grid: resident scans"] += length(residents) + (trial_height ? length(extra) : 0)
+	for(var/atom/movable/AM as anything in residents)
+		// Read both fields from one row. A saved cell can outlive the weak
+		// reference to its holder, so a reloaded bag keeps its layout.
+		var/datum/movable_misc_state/placement = movable_misc_peek(AM)
+		var/atom/placed_in = placement?.grid_holder()
+		var/cell = (!placed_in || placed_in == holder) ? placement?.grid_cell : null
 		var/list/saved = cell ? cell_extent(AM, cell) : null
 		if(saved && cells_free(occ, gw, gh, CELL_X(cell), CELL_Y(cell), saved[1], saved[2]))
-			if(!trial_height && cell_placement(AM, holder) != cell)
+			if(!trial_height && !placed_in)
 				cell_place_set(AM, holder, cell)
 				changed = TRUE
 			cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), saved[1], saved[2], AM)
@@ -370,23 +402,46 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	if(trial_height && length(extra))
 		pending += extra
 	. = list()
+	// Occupancy only grows during this pass. A later single-cell piece
+	// cannot use a cell we already skipped. Keep no cursor across moves.
+	var/cursor = 1
+	var/use_cursor = GLOB.cell_grid_single_fill && slot && !holds && !size && gw == round(gw) && gh == round(gh)
+	var/placed = 0
 	for(var/atom/movable/AM as anything in pending)
-		var/cell = first_free(holder, AM, occ, trial_height)
+		if(max_placements && !trial_height && placed >= max_placements)
+			cell_grid_changed(holder)
+			return null
+		var/list/footprint /*: list(num) */ = cell_footprint(AM)
+		var/single = use_cursor && footprint[1] == 1 && footprint[2] == 1
+		var/cell
+		if(single)
+			while(cursor <= length(occ) && occ[cursor])
+				cursor++
+			if(cursor <= length(occ))
+				cell = CELL_MAKE((cursor - 1) % gw + 1, round((cursor - 1) / gw) + 1, FALSE)
+				cursor++
+		else
+			cell = first_free(holder, AM, occ, trial_height, footprint)
 		if(!cell)
-			if(trial_height)
-				return list(AM)
-			cell_place_set(AM, null, null)
 			. += AM
+			if(trial_height)
+				return .
+			cell_place_set(AM, null, null)
 			// Expected while a holder is being made fuller than its grid (calibrate_size() grows it next); worth a line once it is in the world.
 			if(GLOB.cell_grid_trace || (holder.flags & ATOM_INITIALIZED))
-				var/list/fp = cell_footprint(AM)
+				var/list/fp /*: list(num) */ = cell_footprint(AM)
 				log_world("CELL_GRID: [holder] ([holder.type]) has no free cell for [AM] ([AM.type], [fp[1]]x[fp[2]]) on its [gw]x[gh] grid: left unplaced")
 			continue
 		if(!trial_height)
 			cell_place_set(AM, holder, cell)
+			placed++
 			changed = TRUE
-		var/list/ext = cell_extent(AM, cell)
-		cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), ext[1], ext[2], AM)
+		if(single)
+			occ[cursor - 1] = AM
+		else
+			// first_free used exactly this footprint. Rotation swaps its axes.
+			var/turned = CELL_ROT(cell)
+			cells_take(occ, gw, CELL_X(cell), CELL_Y(cell), footprint[turned ? 2 : 1], footprint[turned ? 1 : 2], AM)
 		if(!trial_height && GLOB.cell_grid_trace)
 			log_world("CELL_GRID: [holder] ([holder.type]) placed [AM] ([AM.type]) at [CELL_X(cell)],[CELL_Y(cell)][CELL_ROT(cell) ? " turned" : ""] (first free)")
 	if(changed)
@@ -394,11 +449,31 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// How many more rows the grid would need for every thing it holds (and `extra`, things about to go in) to have a place (a mapped or spawned bag
 /// that starts fuller than its grid, a closet taking in the loose things on its turf).
-/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra = null) as num
+/datum/capability/lib/cell_grid/proc/rows_short(atom/holder, list/extra /*: list(/obj/item) */ = null) as num
 	// A free area is not necessarily a free rectangle. Try the actual placement
 	// order, including retained positions, and commit only the final height.
 	var/current = height(holder)
-	for(var/candidate in current to CELL_GRID_MAX_H)
+	var/minimum = current
+	// A rotation never changes area. Skip heights that cannot possibly
+	// hold the pieces, then test real layouts for fragmentation as before.
+	if(GLOB.cell_grid_single_fill && slot && !holds && !size)
+		var/gw = width(holder)
+		if(gw > 0 && gw == round(gw) && current == round(current))
+			var/list/residents = things_in(holder)
+			if(length(extra))
+				residents += extra
+			var/cells = 0
+			var/singles = TRUE
+			for(var/atom/movable/AM as anything in residents)
+				BOOT_PHASE_COUNT("cell grid: sizing reads")
+				var/list/fp /*: list(num) */ = cell_footprint(AM)
+				cells += fp[1] * fp[2]
+				if(fp[1] != 1 || fp[2] != 1)
+					singles = FALSE
+			minimum = max(current, min(CELL_GRID_MAX_H, CEILING(cells / gw, 1)))
+			if(singles)
+				return minimum - current
+	for(var/candidate in minimum to CELL_GRID_MAX_H)
 		if(!length(settle(holder, candidate, extra)))
 			return candidate - current
 	return CELL_GRID_MAX_H - current
@@ -409,9 +484,9 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /// asking for that cell (from the hand, or from another holder). It lies as it lay, never turned by itself: where its footprint would hang off the
 /// grid's edge it is shifted back inside (anchor_at()), and where it still does not fit it is refused. TRUE when it ends up there.
 /// `turned`: lay it that way (TRUE across, FALSE upright) rather than as it lay (a drag turned with R or a right click, a held thing turned the same way).
-/proc/cell_grid_place(atom/holder, atom/movable/thing, x, y, mob/user, turned = null)
+/proc/cell_grid_place(atom/holder, atom/movable/thing, x as num, y as num, mob/user, turned = null as num) as num
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
-	if(!C || !thing || thing == holder)
+	if(!C || !C.door_allows(holder) || !thing || thing == holder || (user && !cell_grid_reachable(holder, user)))
 		return FALSE
 	var/rot = 0
 	var/before = STATE_PEEK(thing, movable_misc, grid_cell)
@@ -448,7 +523,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// Puts `thing` into `holder` through its grid's "put_in" op (the holder's `access` requirement, then its own way in: grid_put_in()), then draws its
 /// windows again. TRUE when it went in.
-/proc/cell_grid_insert(obj/holder, datum/capability/lib/cell_grid/C, atom/movable/thing, mob/user)
+/proc/cell_grid_insert(obj/holder, datum/capability/lib/cell_grid/C, atom/movable/thing, mob/user) as num
 	var/datum/op_result/result = perform_op(user, holder, "cell_grid.put_in", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("thing" = handle_of(thing)))
 	if(result?.outcome == ACT_REFUSED && user && result.reason)
 		to_chat(user, span_notice("\The [thing] won't go in \the [holder]: [reason_text(result.reason)]."))
@@ -456,7 +531,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return result && result.outcome != ACT_REFUSED && (thing in C.things_in(holder))
 
 /// Takes `thing` out of `holder` through its grid's "take_out" op for `user` (the holder's `access` requirement first). TRUE when it came out.
-/proc/cell_grid_take(obj/holder, atom/movable/thing, mob/user)
+/proc/cell_grid_take(obj/holder, atom/movable/thing, mob/user) as num
 	var/datum/op_result/result = perform_op(user, holder, "cell_grid.take_out", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("thing" = handle_of(thing)))
 	if(result?.outcome == ACT_REFUSED && user && result.reason)
 		to_chat(user, span_notice("You can't take \the [thing] out of \the [holder]: [reason_text(result.reason)]."))
@@ -466,21 +541,21 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 
 /// Takes `thing` out of this holder for `user`: by default it goes to the user (grid_receive(): a hand, else the floor). A storage item's things are
 /// taken by a click on them, as ever.
-/obj/proc/grid_take_out(atom/movable/thing, mob/user)
+/obj/proc/grid_take_out(atom/movable/thing, mob/user) /*returns: num|text|/datum/act_refusal*/
 	return user?.grid_receive(thing, src)
 
 /// What this mob would put into a cell grid by clicking a cell now (a mob with hands: what is in its active hand, /mob/grid_held_thing() in
 /// code/content/inventory/cell_grid_input.dm), or null. The placement preview shows it.
-/mob/proc/grid_held_thing()
+/mob/proc/grid_held_thing() as /obj/item
 	return null
 
 /// Receives `thing` taken out of `from` through a cell grid: a mob with hands takes it in one (/mob/living/grid_receive()).
-/mob/proc/grid_receive(atom/movable/thing, atom/from)
+/mob/proc/grid_receive(atom/movable/thing, atom/from) /*returns: num|text|/datum/act_refusal*/
 	return FALSE
 
 /// Puts `thing` into this holder of a cell grid for `user`. By default the holder's own ops decide, as a click of the thing (held by `user`) on the
 /// holder: a machine's rules for its beaker stay its own. A storage item puts it in through its own insertion (/obj/item/storage/grid_put_in()).
-/obj/proc/grid_put_in(atom/movable/thing, mob/user)
+/obj/proc/grid_put_in(atom/movable/thing, mob/user) /*returns: num|text|/datum/act_refusal*/
 	if(!user || thing.loc != user)
 		if(user)
 			to_chat(user, span_notice("Take \the [thing] in hand to put it in \the [src]."))
@@ -489,10 +564,10 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return TRUE
 
 /// Turns `thing` in place (a middle click on it): the other way round at the same top left cell, when that fits. TRUE when it turned.
-/proc/cell_grid_turn(atom/holder, atom/movable/thing, mob/user)
+/proc/cell_grid_turn(atom/holder, atom/movable/thing, mob/user) as num
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	var/cell = cell_placement(thing, holder)
-	if(!C || !cell)
+	if(!C || !C.door_allows(holder) || !cell || (user && !cell_grid_reachable(holder, user)))
 		return FALSE
 	var/turned = CELL_MAKE(CELL_X(cell), CELL_Y(cell), !CELL_ROT(cell))
 	if(!C.fits_at(holder, thing, turned, C.occupancy(holder, thing)))
@@ -518,7 +593,7 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 	return null
 
 /// Everyone looking into `holder`.
-/proc/cell_grid_viewers(atom/holder)
+/proc/cell_grid_viewers(atom/holder) as /list /*returns: list(/mob)*/
 	. = list()
 	var/datum/activation/act_state = cap_activation(holder, CAP_CELL_GRID, null)
 	var/datum/cap_data/cell_grid/D = act_state?.data
@@ -526,46 +601,89 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 		if(V.viewer)
 			. += V.viewer
 
-/// Opens `holder`'s grid for `user` (closing whatever else it had open). A viewer without a client is tracked the same way.
-/proc/cell_grid_show(atom/holder, mob/user)
-	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
-	if(!C || !user)
+/// Use physical touch range even when a menu or scripted call bypasses click resolution.
+/proc/cell_grid_reachable(atom/holder, mob/user) as num
+	if(!holder || !user || QDELETED(holder) || QDELETED(user))
 		return FALSE
-	if(user.s_active && user.s_active != holder)
-		cell_grid_close(user.s_active, user)
+	for(var/atom/A = holder.loc; A && !isturf(A); A = A.loc)
+		if(A == user)
+			return TRUE
+	return holder.Adjacent(user)
+
+/proc/cell_grid_top(mob/user) as /obj
+	var/list/views /*: list(/datum/cell_grid_view) */ = user?.mob_misc?.open_grids
+	for(var/i = length(views); i > 0; i--)
+		var/datum/cell_grid_view/V = views[i]
+		if(V?.holder)
+			return V.holder
+	return null
+
+/datum/capability/lib/cell_grid/proc/grid_moved(datum/act/A) as null
+	var/datum/activation/active = cap_activation(A.holder, CAP_CELL_GRID, null)
+	var/datum/cap_data/cell_grid/D = active?.data
+	for(var/datum/cell_grid_view/V as anything in D?.views?.Copy())
+		V.follow_anchor(V.holder)
+
+/// Move every screen atom by the same client-side glide. Keeping screen_loc
+/// fixed while walking also keeps hover targets and an ongoing drag intact.
+/datum/cell_grid_view/proc/follow_anchor(atom/movable/mover) as null
+	if(!cell_grid_reachable(holder, viewer))
+		cell_grid_close(holder, viewer)
+		return
+	if(hud_anchor != carried())
+		layout()
+		return
+	if(hud_anchor || !window_width)
+		return
+	var/old_x = origin_x
+	var/old_y = origin_y
+	position_window()
+	if(old_x == origin_x && old_y == origin_y)
+		return
+	var/diagonal = old_x != origin_x && old_y != origin_y
+	var/duration = mover.glide_size > 0 ? MOVE_GLIDE_CALC(mover.glide_size, diagonal) : 0.15 SECONDS
+	duration = clamp(duration, world.tick_lag, 0.4 SECONDS)
+	for(var/atom/movable/screen/S as anything in screen_atoms())
+		animate(S, pixel_x = (origin_x - base_x) * world.icon_size, pixel_y = (origin_y - base_y) * world.icon_size, time = duration, easing = LINEAR_EASING, flags = ANIMATION_END_NOW)
+
+/proc/cell_grid_show(atom/holder, mob/user) as num
+	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
+	if(!C || !cell_grid_reachable(holder, user) || !C.door_allows(holder))
+		return FALSE
 	var/datum/cell_grid_view/V = cell_grid_view_of(holder, user)
 	if(!V)
 		var/datum/activation/act_state = cap_activation_make(holder, CAP_CELL_GRID, null)
 		var/datum/cap_data/cell_grid/D = activation_data(act_state)
 		V = new /datum/cell_grid_view(holder, user)
 		rel_add(D, nameof(D.views), V)
-	rel_set(user, nameof(/mob::s_active), holder)
+		var/datum/mob_misc_state/state = mob_misc_of(user)
+		rel_add(state, nameof(state.open_grids), V)
 	C.settle(holder)
 	V.layout()
 	log_world("CELL_GRID: [key_name(user)] opened the [C.width(holder)]x[C.height(holder)] grid of [holder] ([holder.type]) [V.carried() ? "on the HUD" : "over it in the world"]")
 	return TRUE
 
 /// Closes `holder`'s grid for `user`.
-/proc/cell_grid_close(atom/holder, mob/user)
+/proc/cell_grid_close(atom/holder, mob/user) as null
 	if(!holder || !user)
 		return
 	var/datum/cell_grid_view/V = cell_grid_view_of(holder, user)
 	if(V)
 		V.unshow()
+		if(user.mob_misc)
+			rel_remove(user.mob_misc, nameof(/datum/mob_misc_state::open_grids), V)
 		var/datum/activation/act_state = cap_activation(holder, CAP_CELL_GRID, null)
 		var/datum/cap_data/cell_grid/D = act_state?.data
 		if(D)
 			rel_remove(D, nameof(D.views), V)
-	if(user.s_active == holder)
-		rel_clear(user, nameof(/mob::s_active))
 
 /// Closes `holder`'s grid for everyone.
-/proc/cell_grid_close_all(atom/holder)
+/proc/cell_grid_close_all(atom/holder) as null
 	for(var/mob/M as anything in cell_grid_viewers(holder))
 		cell_grid_close(holder, M)
 
 /// Lays every open window of `holder` out again (after something moved in, out or within it).
-/proc/cell_grid_refresh(atom/holder)
+/proc/cell_grid_refresh(atom/holder) as null
 	var/datum/activation/act_state = cap_activation(holder, CAP_CELL_GRID, null)
 	var/datum/cap_data/cell_grid/D = act_state?.data
 	if(!length(D?.views))
@@ -578,11 +696,19 @@ GLOBAL_LIST_INIT(cell_footprint_oversized, list(3, 4))
 /datum/cell_grid_view
 	var/obj/holder
 	var/mob/viewer
-	var/list/cells
-	var/list/pieces
+	/// Shared by every cell, item, control and hover preview for this layout.
+	var/origin_x = 0 as num
+	var/origin_y = 0 as num
+	var/hud_anchor = FALSE as num
+	var/window_width = 0 as num
+	var/window_height = 0 as num
+	var/base_x = 0 as num
+	var/base_y = 0 as num
+	var/list/cells //: list(/atom/movable/screen/grid_cell)
+	var/list/pieces //: list(/atom/movable/screen/grid_piece)
 	var/atom/movable/screen/close/closer
 	/// The buttons of the holder's ops (GLOB.cell_grid_button_ops) the viewer can run now, above the close button.
-	var/list/buttons
+	var/list/buttons //: list(/atom/movable/screen/grid_button)
 	/// The ghost of what the viewer would put down, over the cells it would take (made with the window, one per viewer's window).
 	var/atom/movable/screen/grid_preview/preview
 	/// The cell the mouse is over (hovered, or dragged over), or null.
@@ -622,7 +748,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	rel_set(src, nameof(preview), new /atom/movable/screen/grid_preview())
 
 /// Whether the viewer carries the holder (it is in the viewer, at any depth): the window is then drawn on the HUD, not over the holder.
-/datum/cell_grid_view/proc/carried()
+/datum/cell_grid_view/proc/carried() as num
 	for(var/atom/A = holder?.loc; A; A = A.loc)
 		if(A == viewer)
 			return TRUE
@@ -631,7 +757,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	return FALSE
 
 /// Every screen object of the window.
-/datum/cell_grid_view/proc/screen_atoms()
+/datum/cell_grid_view/proc/screen_atoms() as /list /*returns: list(/atom/movable/screen)*/
 	. = list()
 	if(cells)
 		. += cells
@@ -644,28 +770,87 @@ CAPABILITIES(/datum/cell_grid_view)
 	if(preview)
 		. += preview
 
-/// The screen_loc of the tile `dx`, `dy` tiles from where the window's bottom left cell is drawn (with a pixel offset).
-/datum/cell_grid_view/proc/loc_at(dx, dy, px = 16 as num, py = 16 as num)
-	if(carried())
-		return "[4 + dx]:[px],[2 + dy]:[py]"
-	// Over the holder in the world: the screen's centre is the viewer's eye, so the holder is (its tile - the eye's tile) from the centre. The grid
-	// stands on the tile above the holder, centred over it.
+/// Fit the complete rectangle once, including the side column. Carried grids
+/// keep their half-tile HUD offset unless the last tile would be clipped.
+/datum/cell_grid_view/proc/fit_window(gw as num, gh as num, actions as num, vw as num, vh as num, offset_x as num, offset_y as num) as null
+	var/last_x = max(0, vw - gw - 1)
+	var/last_y = max(0, vh - max(gh, actions + 1))
+	if(hud_anchor)
+		origin_x = min(3.5, last_x)
+		origin_y = min(1.5, last_y)
+		return
+	var/cx = round((vw - 1) / 2)
+	var/cy = round((vh - 1) / 2)
+	origin_x = clamp(offset_x - round((gw - 1) / 2), -cx, last_x - cx)
+	origin_y = clamp(offset_y + 1, -cy, last_y - cy)
+
+/// Compare rectangles in bottom-left screen coordinates, including controls.
+/datum/cell_grid_view/proc/overlap_at(left as num, bottom as num, cx as num, cy as num) as num
+	var/area_taken = 0
+	for(var/datum/cell_grid_view/V as anything in viewer?.mob_misc?.open_grids)
+		if(V == src || !V.window_width)
+			continue
+		var/x = V.origin_x + (V.hud_anchor ? 0 : cx)
+		var/y = V.origin_y + (V.hud_anchor ? 0 : cy)
+		area_taken += max(0, min(left + window_width, x + V.window_width) - max(left, x)) * max(0, min(bottom + window_height, y + V.window_height) - max(bottom, y))
+	return area_taken
+
+/datum/cell_grid_view/proc/position_window() as null
+	var/list/dims /*: list(num) */ = getviewsize(viewer?.client ? viewer.client.view : world.view)
 	var/turf/at = get_turf(holder)
 	var/turf/eye = get_turf(viewer?.client?.eye || viewer)
-	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
-	var/gw = C ? C.width(holder) : 1
-	var/ox = (at && eye ? at.x - eye.x : 0) - round((gw - 1) / 2) + dx
-	var/oy = (at && eye ? at.y - eye.y : 0) + 1 + dy
-	return "CENTER[ox >= 0 ? "+[ox]" : "[ox]"]:[px - 16],CENTER[oy >= 0 ? "+[oy]" : "[oy]"]:[py - 16]"
+	fit_window(window_width - 1, window_height, 0, dims[1], dims[2], at && eye ? at.x - eye.x : 0, at && eye ? at.y - eye.y : 0)
+	if(length(viewer?.mob_misc?.open_grids) < 2)
+		return
+	var/cx = round((dims[1] - 1) / 2)
+	var/cy = round((dims[2] - 1) / 2)
+	var/left = origin_x + (hud_anchor ? 0 : cx)
+	var/bottom = origin_y + (hud_anchor ? 0 : cy)
+	var/best = overlap_at(left, bottom, cx, cy)
+	if(!best)
+		return
+	// Prefer a clear rectangle, then the shortest displacement. If the
+	// viewport is too small, leave as much of both windows usable as possible.
+	var/distance = 0
+	for(var/x in 0 to max(0, dims[1] - window_width))
+		for(var/y in 0 to max(0, dims[2] - window_height))
+			var/d = abs(x - left) + abs(y - bottom)
+			if(!best && d >= distance)
+				continue
+			var/overlap = overlap_at(x, y, cx, cy)
+			if(overlap < best || (overlap == best && d < distance))
+				best = overlap
+				distance = d
+				origin_x = x - (hud_anchor ? 0 : cx)
+				origin_y = y - (hud_anchor ? 0 : cy)
+
+/datum/cell_grid_view/proc/loc_at(dx as num, dy as num) as text
+	var/ox = (on_screen ? base_x : origin_x) + dx
+	var/oy = (on_screen ? base_y : origin_y) + dy
+	if(hud_anchor)
+		return "[1 + round(ox)]:[ox == round(ox) ? 0 : 16],[1 + round(oy)]:[oy == round(oy) ? 0 : 16]"
+	return "CENTER[ox >= 0 ? "+[ox]" : "[ox]"]:0,CENTER[oy >= 0 ? "+[oy]" : "[oy]"]:0"
 
 /// Places the cells and the pieces, and puts on the viewer's screen what is new and takes off what is gone.
-/datum/cell_grid_view/proc/layout()
+/datum/cell_grid_view/proc/layout() as null
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
 	if(!C || QDELETED(holder))
 		return
 	var/list/before = screen_atoms()
 	var/gw = C.width(holder)
 	var/gh = C.height(holder)
+	var/list/wanted /*: list(text) */ = button_ops()
+	window_width = gw + 1
+	window_height = max(gh, length(wanted) + 1)
+	hud_anchor = !!src.carried()
+	position_window()
+	base_x = origin_x
+	base_y = origin_y
+	for(var/atom/movable/screen/S as anything in before)
+		if(S.pixel_x || S.pixel_y)
+			animate(S)
+			S.set_pixel_x(0)
+			S.set_pixel_y(0)
 	// The cells: kept while the grid keeps its size.
 	if(length(cells) != gw * gh)
 		for(var/atom/movable/screen/grid_cell/old as anything in cells?.Copy())
@@ -680,7 +865,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	for(var/atom/movable/screen/grid_cell/cell as anything in cells)
 		cell.screen_loc = loc_at(cell.cell_x - 1, gh - cell.cell_y)
 	// The pieces: one per placed thing, kept for a thing that is still held.
-	var/list/stale = pieces ? pieces.Copy() : list()
+	var/list/stale /*: list(/atom/movable/screen/grid_piece) */ = pieces ? pieces.Copy() : list()
 	for(var/atom/movable/AM as anything in C.things_in(holder))
 		var/placed_cell = cell_placement(AM, holder)
 		if(!placed_cell)
@@ -707,7 +892,7 @@ CAPABILITIES(/datum/cell_grid_view)
 	for(var/atom/movable/screen/grid_piece/gone as anything in stale)
 		rel_remove(src, nameof(pieces), gone)
 	closer.screen_loc = loc_at(gw, 0)
-	lay_buttons(gw)
+	lay_buttons(gw, wanted)
 	var/list/after = screen_atoms()
 	var/client/V = viewer?.client
 	if(V)
@@ -723,7 +908,7 @@ CAPABILITIES(/datum/cell_grid_view)
 
 /// The keys of the holder's button ops (GLOB.cell_grid_button_ops) the viewer can run now, with what they hold: an op the pick by key would offer
 /// them and not refuse (op_menu(), the rows the Inspect tab lists as available).
-/datum/cell_grid_view/proc/button_ops()
+/datum/cell_grid_view/proc/button_ops() as /list /*returns: list(text)*/
 	. = list()
 	if(!viewer || QDELETED(holder))
 		return
@@ -736,9 +921,8 @@ CAPABILITIES(/datum/cell_grid_view)
 			. += key
 
 /// Puts a button for each op of button_ops() above the close button (column `gw`), bottom up, and takes away the buttons of ops it no longer has.
-/datum/cell_grid_view/proc/lay_buttons(gw)
-	var/list/wanted = button_ops()
-	var/list/kept = list()
+/datum/cell_grid_view/proc/lay_buttons(gw as num, list/wanted) as null
+	var/list/kept /*: list(text = /atom/movable/screen/grid_button) */ = list()
 	for(var/atom/movable/screen/grid_button/old as anything in buttons?.Copy())
 		if(old.op_key in wanted)
 			kept[old.op_key] = old
@@ -762,11 +946,11 @@ CAPABILITIES(/datum/cell_grid_view)
 /// What layout() adds to the viewer's screen, given the window's screen objects before and after it laid them out: the new ones, and the first time
 /// the window goes on the screen all of them. The close button and the preview are made with the window, before its first layout: a difference
 /// against `before` alone never put them on the screen (no preview and no close button were ever seen in a client).
-/datum/cell_grid_view/proc/screen_additions(list/before, list/after)
+/datum/cell_grid_view/proc/screen_additions(list/before, list/after) as /list /*returns: list(/atom/movable/screen)*/
 	return on_screen ? (after - before) : after.Copy()
 
 /// The mouse is over `cell` of this window now (null: over none of its cells). The preview follows it; the same cell again changes nothing.
-/datum/cell_grid_view/proc/set_hovered_cell(atom/movable/screen/grid_cell/cell)
+/datum/cell_grid_view/proc/set_hovered_cell(atom/movable/screen/grid_cell/cell) as null
 	if(cell == hovered)
 		return
 	if(cell)
@@ -778,7 +962,7 @@ CAPABILITIES(/datum/cell_grid_view)
 /// What the viewer would put down on a cell now and how it would lie, list(thing, rot), or null: the piece it drags in this window (turned as the drag
 /// is), else what is in its active hand (lying as it last lay in a grid, the other way round when the viewer turned it: held_turned_for), as
 /// cell_grid_place() lays them.
-/datum/cell_grid_view/proc/preview_subject()
+/datum/cell_grid_view/proc/preview_subject() as /list /*returns: list(/atom/movable|num)*/
 	for(var/atom/movable/screen/grid_piece/P as anything in pieces)
 		if(P.dragged_by && P.dragged_by == viewer && P.thing)
 			return list(P.thing, P.drag_turned ? !CELL_ROT(P.laid_cell) : CELL_ROT(P.laid_cell))
@@ -791,7 +975,7 @@ CAPABILITIES(/datum/cell_grid_view)
 
 /// The way the held thing goes down on a cell of this window now (TRUE lying across, FALSE upright): how preview_subject() lays it, so the click puts
 /// it where the preview showed it. Null when the viewer holds nothing to put in.
-/datum/cell_grid_view/proc/held_rotation()
+/datum/cell_grid_view/proc/held_rotation() as num
 	var/atom/movable/held = viewer?.grid_held_thing()
 	if(!held || held == holder)
 		return null
@@ -809,28 +993,31 @@ CAPABILITIES(/datum/cell_grid_view)
 		rel_clear(src, nameof(held_turned_for))
 	else
 		rel_set(src, nameof(held_turned_for), held)
-	var/list/fp = cell_footprint(held)
+	var/list/fp /*: list(num) */ = cell_footprint(held)
 	log_input("Input: [key_name(viewer)] turned the held [held] ([held.type], [fp[1]]x[fp[2]]) over the grid of [holder] ([holder.type]): it will go in [held_rotation() ? "lying across" : "upright"]")
 	update_preview()
 	return TRUE
 
 /// The held thing went down (or out of the hand): a turn chosen for it is spent, the next thing held lies as it lies.
-/datum/cell_grid_view/proc/forget_held_turn()
+/datum/cell_grid_view/proc/forget_held_turn() as null
 	if(held_turned_for)
 		rel_clear(src, nameof(held_turned_for))
 
 /// Shows where what the viewer holds or drags would go on the hovered cell: its footprint there lying the way it lies (shifted inside the grid at an
 /// edge, never turned by itself), green when it would go, red when the placement would be refused (placement_at(), the answer the drop and the click
 /// get). Clears it when there is no cell or nothing to put.
-/datum/cell_grid_view/proc/update_preview()
+/datum/cell_grid_view/proc/update_preview() as null
 	var/datum/capability/lib/cell_grid/C = cell_grid_of(holder)
-	var/list/subject = (hovered && C && !QDELETED(holder)) ? preview_subject() : null
+	var/list/subject /*: list(/atom/movable|num) */ = (hovered && C && !QDELETED(holder)) ? preview_subject() : null
 	if(!subject)
 		clear_preview()
 		return
 	var/atom/movable/thing = subject[1]
 	var/target = C.placement_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2], viewer)
-	var/cell = target || C.anchor_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2]) || CELL_MAKE(hovered.cell_x, hovered.cell_y, subject[2])
+	var/cell = target || C.anchor_at(holder, thing, hovered.cell_x, hovered.cell_y, subject[2])
+	if(!cell)
+		clear_preview()
+		return
 	var/fits = !!target
 	if(preview?.screen_loc && preview_thing == thing && preview_cell == cell && preview_fits == fits)
 		return
@@ -844,7 +1031,7 @@ CAPABILITIES(/datum/cell_grid_view)
 		log_world("CELL_GRID: preview for [key_name(viewer)]: [thing] ([thing.type]) at [CELL_X(cell)],[CELL_Y(cell)][CELL_ROT(cell) ? " turned" : ""] of [holder] ([holder.type]): [fits ? "fits" : "refused"]")
 
 /// Takes the preview away (the mouse left the grid, the hand emptied, the drag ended).
-/datum/cell_grid_view/proc/clear_preview()
+/datum/cell_grid_view/proc/clear_preview() as null
 	if(!preview?.screen_loc)
 		return
 	preview.screen_loc = null
@@ -856,7 +1043,7 @@ CAPABILITIES(/datum/cell_grid_view)
 		log_world("CELL_GRID: preview for [key_name(viewer)] on [holder] ([holder?.type]) cleared")
 
 /// Takes the window off the viewer's screen.
-/datum/cell_grid_view/proc/unshow()
+/datum/cell_grid_view/proc/unshow() as null
 	var/client/V = viewer?.client
 	if(V)
 		V.screen -= screen_atoms()
@@ -877,7 +1064,7 @@ CAPABILITIES(/atom/movable/screen/grid_button)
 	click_on(PROC_REF(button_pressed))
 
 /// Runs the button's op on the holder for whoever pressed it, as a pick from the Inspect tab's actions would.
-/atom/movable/screen/grid_button/proc/button_pressed(datum/act/input/A)
+/atom/movable/screen/grid_button/proc/button_pressed(datum/act/input/A) as null
 	var/obj/holder = master_ref
 	if(!holder || !op_key)
 		return
@@ -932,14 +1119,14 @@ CAPABILITIES(/atom/movable/screen/grid_piece)
 	if(shown)
 		look.overlay(shown)
 
-/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated, fw as num, fh as num)
+/atom/movable/screen/grid_piece/proc/show_thing(atom/movable/AM, rotated as num, fw as num, fh as num) as null
 	set_shown(cell_grid_thing_appearance(AM, rotated, fw, fh))
 	set_outline_w(fw)
 	set_outline_h(fh)
 	draw_now(src)
 
 /// How `AM` is drawn over a fw x fh rectangle of cells from its bottom left cell: its appearance at the rectangle's middle, turned with it.
-/proc/cell_grid_thing_appearance(atom/movable/AM, rotated, fw, fh)
+/proc/cell_grid_thing_appearance(atom/movable/AM, rotated as num, fw as num, fh as num) as /mutable_appearance
 	var/mutable_appearance/MA = new(AM)
 	MA.plane = FLOAT_PLANE
 	MA.layer = FLOAT_LAYER
@@ -973,7 +1160,7 @@ CAPABILITIES(/atom/movable/screen/grid_preview)
 	if(ghost)
 		look.overlay(ghost)
 
-/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated, fw as num, fh as num, fits as num)
+/atom/movable/screen/grid_preview/proc/show(atom/movable/AM, rotated as num, fw as num, fh as num, fits as num) as null
 	var/mutable_appearance/MA = cell_grid_thing_appearance(AM, rotated, fw, fh)
 	MA.alpha = 140
 	MA.color = fits ? "#a0ffa0" : "#ffa0a0"
@@ -983,7 +1170,7 @@ CAPABILITIES(/atom/movable/screen/grid_preview)
 	set_preview_fits(fits)
 	draw_now(src)
 
-/atom/movable/screen/grid_preview/proc/clear()
+/atom/movable/screen/grid_preview/proc/clear() as null
 	set_ghost(null)
 	set_preview_w(0)
 	set_preview_h(0)
@@ -991,17 +1178,17 @@ CAPABILITIES(/atom/movable/screen/grid_preview)
 
 // ---- the rectangles: one shared image per kind and footprint size, never one per thing ----
 
-DECLARE_SHARED_CACHE_EX(cell_grid_rects, GLOBAL_PROC_REF(build_cell_grid_rect_image), SC_NEVER, 512, 0)
+DECLARE_SHARED_CACHE_EX(cell_grid_rects, GLOBAL_PROC_REF(build_cell_grid_rect_image), SC_NEVER, 512, 0) //: list(text = /image)
 
 /// The shared image of a fw x fh rectangle of cells drawn from its bottom left cell: one edge of the frame round a stored thing
 /// (CELL_GRID_RECT_TOP, _BOTTOM, _LEFT, _RIGHT) or the preview's fill (CELL_GRID_RECT_FITS, _REFUSED). Built once per kind and size.
-/proc/cell_grid_rect_image(kind, fw, fh)
+/proc/cell_grid_rect_image(kind as text, fw as num, fh as num) as /image
 	READS_FROM()
 	return CACHED_KEY(cell_grid_rects, "[kind]|[fw]|[fh]", kind, fw, fh)
 
 /// A plain white tile stretched over the rectangle (a 2 pixel line along one edge for a frame's edge), tinted. A transform scales and moves an
 /// overlay about its tile's middle, so a stretch of n tiles moves (n - 1) * 16 pixels to start at the bottom left cell.
-/proc/build_cell_grid_rect_image(kind, fw, fh)
+/proc/build_cell_grid_rect_image(kind, fw as num, fh as num) as /image
 	var/line = 2 / world.icon_size
 	var/matrix/M
 	var/colour = "#c8c8c8"

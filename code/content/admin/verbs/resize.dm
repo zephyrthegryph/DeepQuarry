@@ -7,17 +7,17 @@ ADMIN_VERB(mob_resize, (R_ADMIN|R_FUN|R_VAREDIT), "Resize Mob", "Resizes any liv
 		return
 	open_request(src, /datum/prompt/choice/admin_resize_target, PROC_REF(resize_target_selected), answerer = answerer, choices = REGISTRY_MEMBERS(REGISTRY_MOBS))
 
-/datum/admin_verb/mob_resize/proc/resize_target_selected(datum/act/request/A)
+/datum/admin_verb/mob_resize/proc/resize_target_selected(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	open_target_resize(A)
 
-/datum/admin_verb/mob_resize/proc/open_target_resize(datum/act/request/A)
+/datum/admin_verb/mob_resize/proc/open_target_resize(datum/act/request/A) as null
 	var/mob/target_mob = A.request.value
 	var/client/user = A.request.answerer.client
 	user.do_resize(target_mob)
 
-/client/proc/do_resize(mob/living/living_target, size_multiplier = null, answered = FALSE)
+/client/proc/do_resize(mob/living/living_target, size_multiplier = null as num, answered = FALSE as num) as null
 	if(!answered)
 		var/mob/answerer = mob
 		if(QDELETED(answerer))
@@ -49,6 +49,7 @@ ADMIN_VERB(mob_resize, (R_ADMIN|R_FUN|R_VAREDIT), "Resize Mob", "Resizes any liv
 	feedback_add_details("admin_verb","RESIZE")
 
 /datum/prompt/choice/admin_resize_target
+	value = null //: /mob|null
 	rights = R_ADMIN|R_FUN|R_VAREDIT
 	timeout = 0
 	question = "Select target to resize."
@@ -67,25 +68,25 @@ ADMIN_VERB(mob_resize, (R_ADMIN|R_FUN|R_VAREDIT), "Resize Mob", "Resizes any liv
 	var/mob/actor
 	var/mob/target
 	var/target_expected = FALSE as num
-	var/client_ckey
+	var/client_ckey as text|null
 
 CAPABILITIES(/datum/admin_resize_review)
 	ref_one(nameof(actor), /mob)
 	ref_one(nameof(target), /mob)
 
-/datum/admin_resize_review/proc/refusal()
+/datum/admin_resize_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "participant is gone"
 	return target_expected && QDELETED(target) ? "target is gone" : null
 
-/datum/admin_resize_review/proc/retire()
+/datum/admin_resize_review/proc/retire() as null
 	spent(src)
 
-/datum/admin_resize_review/proc/answered(datum/act/request/A)
+/datum/admin_resize_review/proc/answered(datum/act/request/A) as null
 	finish(A)
 	retire()
 
-/datum/admin_resize_review/proc/finish(datum/act/request/A)
+/datum/admin_resize_review/proc/finish(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = GLOB.directory[client_ckey]

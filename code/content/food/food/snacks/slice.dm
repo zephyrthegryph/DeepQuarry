@@ -6,7 +6,7 @@
  */
 /obj/item/reagent_containers/food/snacks/slice
 	name = "slice of... something"
-	var/whole_path  // path for the item from which this slice comes
+	var/whole_path /* path for the item from which this slice comes */ //: path|null
 	var/filled = FALSE as num  // should the slice spawn with any reagents
 
 /**
@@ -17,7 +17,7 @@
  *  whole item, transferring the reagents and deleting the whole item, which may
  *  have performance implications.
  */
-/obj/item/reagent_containers/food/snacks/slice/proc/fill_from_whole_food()
+/obj/item/reagent_containers/food/snacks/slice/proc/fill_from_whole_food() as null
 	if(filled)
 		var/obj/item/reagent_containers/food/snacks/whole = new whole_path()
 		if(whole && whole.slices_num)

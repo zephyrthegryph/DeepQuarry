@@ -109,7 +109,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/startreader)
 		src.flip_cooldown --
 		src.status_set(STAT_STUNNED, 2)
 
-/mob/living/simple_mob/vore/alienanimals/startreader/proc/handle_flip()
+/mob/living/simple_mob/vore/alienanimals/startreader/proc/handle_flip() as null
 	if(flipped)
 		set_armor(armor_none())
 		set_icon_living("startreader_flipped")

@@ -40,9 +40,9 @@
 /// What the hops read.
 /obj/cap_fixture/dx_deps_source
 	var/glow = FALSE
-	var/other = 0
+	var/other = 0 as num
 
-/obj/cap_fixture/dx_deps_source/proc/set_glow(value)
+/obj/cap_fixture/dx_deps_source/proc/set_glow(value as num) as num
 	if(TRACKED_UNCHANGED(glow, value))
 		return FALSE
 	glow = value
@@ -83,9 +83,9 @@ SETTER(/obj/cap_fixture/dx_deps_source, glow)
 /// heard = the feed's `other` through a hop. draw() reads total.
 /obj/cap_fixture/dx_deps_derive
 	icon_state = "fixture_base"
-	var/a = 1
-	var/b = 0
-	var/total = 0
+	var/a = 1 as num
+	var/b = 0 as num
+	var/total = 0 as num
 	var/twice = 0
 	var/heard = 0
 	var/obj/cap_fixture/dx_deps_source/feed
@@ -100,14 +100,14 @@ SETTER(/obj/cap_fixture/dx_deps_source, glow)
 	. += derive(nameof(heard), rel(nameof(feed), nameof(/obj/cap_fixture/dx_deps_source::other)))
 	. += drawn_from(nameof(total))
 
-/obj/cap_fixture/dx_deps_derive/proc/derive_total()
+/obj/cap_fixture/dx_deps_derive/proc/derive_total() as num
 	derive_calls++
 	return a + b
 
-/obj/cap_fixture/dx_deps_derive/proc/derive_twice()
+/obj/cap_fixture/dx_deps_derive/proc/derive_twice() as num
 	return total * 2
 
-/obj/cap_fixture/dx_deps_derive/proc/derive_heard()
+/obj/cap_fixture/dx_deps_derive/proc/derive_heard() as num
 	return feed ? feed.other : -1
 
 /obj/cap_fixture/dx_deps_derive/draw(datum/look/look)
@@ -153,7 +153,7 @@ STAT(/obj/cap_fixture/dx_deps_factor, dx_other, SUM)
 /obj/cap_fixture/dx_deps_sloppy
 	icon_state = "fixture_base"
 	var/shade = 0
-	var/other = 0
+	var/other = 0 as num
 
 
 /obj/cap_fixture/dx_deps_sloppy/derived()
@@ -194,7 +194,7 @@ STAT(/obj/cap_fixture/dx_deps_factor, dx_other, SUM)
 	var/spare = 0
 
 
-/obj/cap_fixture/dx_deps_cap/declared_capabilities(list/into)
+/obj/cap_fixture/dx_deps_cap/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += new /datum/capability/dx_deps_reads
 
@@ -411,7 +411,7 @@ STAT(/obj/cap_fixture/dx_deps_factor, dx_other, SUM)
 	TEST_ASSERT(length(GLOB.refresh_drift) > 0 && findtext(GLOB.refresh_drift[1], "shade"), "and named the likely undeclared read: [length(GLOB.refresh_drift) ? GLOB.refresh_drift[1] : "no report"]")
 	GLOB.refresh_drift.Cut()
 
-/obj/cap_fixture/dx_deps_writer/proc/set_tier(value)
+/obj/cap_fixture/dx_deps_writer/proc/set_tier(value as num) as num
 	if(TRACKED_UNCHANGED(tier, value))
 		return FALSE
 	tier = value
@@ -419,7 +419,7 @@ STAT(/obj/cap_fixture/dx_deps_factor, dx_other, SUM)
 	return TRUE
 SETTER(/obj/cap_fixture/dx_deps_writer, tier)
 
-/obj/cap_fixture/dx_deps_sloppy/proc/set_other(value)
+/obj/cap_fixture/dx_deps_sloppy/proc/set_other(value as num) as num
 	if(TRACKED_UNCHANGED(other, value))
 		return FALSE
 	other = value

@@ -4,7 +4,7 @@
 /// A person with a screen: the tgui state an href is checked against closes for a mind-less mob, and a test mob has no client.
 /mob/living/carbon/human/fixture_topic_user
 
-/mob/living/carbon/human/fixture_topic_user/shared_tgui_interaction(src_object)
+/mob/living/carbon/human/fixture_topic_user/shared_tgui_interaction(src_object /*: /datum */)
 	return STATUS_INTERACTIVE
 
 /datum/unit_test/topic_blueprints_legend

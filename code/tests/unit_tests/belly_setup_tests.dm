@@ -8,7 +8,7 @@
 	return test_vore_store || ..()
 
 /// A vore save with a scratch file, seeded with the bellies of a body that has the default Stomach and a "Gut".
-/proc/belly_setup_test_store(datum/unit_test/test)
+/proc/belly_setup_test_store(datum/unit_test/test) as /datum/vore_preferences
 	var/datum/vore_preferences/store = test.allocate(/datum/vore_preferences)
 	store.path = "data/belly_setup_tests/[world.realtime]_[rand(1, 99999)]/vore.json"
 	var/mob/living/carbon/human/seed = test.allocate(/mob/living/carbon/human, test.run_loc_floor_bottom_left)
@@ -20,14 +20,14 @@
 	return store
 
 /// The names of a body's bellies, in order.
-/proc/belly_setup_test_names(mob/M)
+/proc/belly_setup_test_names(mob/M) as /list
 	var/list/names = list()
 	for(var/obj/belly/B as anything in M.vore_organs)
 		names += B.name
 	return names
 
 /// The names of the bellies a vore save holds, in order (each blob loaded on a scratch body).
-/proc/belly_setup_test_saved_names(datum/unit_test/test, datum/vore_preferences/store)
+/proc/belly_setup_test_saved_names(datum/unit_test/test, datum/vore_preferences/store) as /list
 	var/mob/living/carbon/human/probe = test.allocate(/mob/living/carbon/human, test.run_loc_floor_bottom_left)
 	store.load_bellies_onto(probe)
 	return belly_setup_test_names(probe)
@@ -191,7 +191,7 @@
 	fdel(store.path)
 
 /// The names of the bellies in the Bellies tab's panel data, in order.
-/proc/belly_setup_test_tab_names(list/tab)
+/proc/belly_setup_test_tab_names(list/tab) as /list
 	var/list/names = list()
 	for(var/list/row in tab?["panel"]?["our_bellies"])
 		names += row["name"]

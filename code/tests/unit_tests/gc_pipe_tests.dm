@@ -122,13 +122,13 @@
 /datum/unit_test/map_atom_ends_like_new
 
 /// The ref text of the first map-placed lattice (the loop variable is gone when this returns, so no caller local holds it).
-/datum/unit_test/map_atom_ends_like_new/proc/map_lattice_key()
+/datum/unit_test/map_atom_ends_like_new/proc/map_lattice_key() as text
 	for(var/obj/structure/lattice/L in world)
 		return ref(L)
 	return null
 
 /// The references the datum named by `key` holds besides the one this proc and refcount() hold.
-/datum/unit_test/map_atom_ends_like_new/proc/refs_of(key)
+/datum/unit_test/map_atom_ends_like_new/proc/refs_of(key as text) as num
 	var/datum/D = locate(key)
 	if(!D)
 		return -1

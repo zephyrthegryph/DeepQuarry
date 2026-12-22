@@ -16,7 +16,7 @@
 	// Unathi: natural regeneration, robust biology. Tajara: highest metabolism.
 	species_strength = alist(IS_DIONA = 4, IS_SLIME = 1.3, IS_UNATHI = 0.6, IS_TAJARA = 0.5)
 
-/datum/reagent/immunosuprizine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/immunosuprizine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/strength_mod = species_mult(M) // * M.species.chem_strength_heal //Just removing the chem strength adjustment. It'd require division, which is best avoided.
 
 	if(ishuman(M))
@@ -24,7 +24,7 @@
 		if(!inert_for(H)) // inert_species (diona): no rejection toxin
 			H.injure(INJURY_TOXIN, (30 * strength_mod) * removed, source = src)
 
-		var/list/organtotal = list()
+		var/list/organtotal /*: list(/obj/item/organ) */ = list()
 		organtotal |= H.organs
 		organtotal |= H.internal_organ_list()
 

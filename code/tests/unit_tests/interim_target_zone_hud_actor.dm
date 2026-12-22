@@ -1,15 +1,15 @@
 /// Observes only helper entry, then executes the actual coordinate-selection implementation.
 /atom/movable/screen/zone_sel/interim_actor_probe
-	var/last_actor_ref
+	var/last_actor_ref //: text|null
 
-/atom/movable/screen/zone_sel/interim_actor_probe/click_with_actor(mob/user, location, control, params)
+/atom/movable/screen/zone_sel/interim_actor_probe/click_with_actor(mob/user, location /*: /atom|text */, control as text, params as text)
 	last_actor_ref = user ? REF(user) : null
 	return ..()
 
 /datum/unit_test/engine/interim_target_zone_hud_actor
 
 /// Real coordinates change the actual selected zone, appearance and exact actor notification.
-/datum/unit_test/engine/interim_target_zone_hud_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_target_zone_hud_actor/run_engine(list/made /*: list(/datum) */)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/observer/dead/observer = allocate(/mob/observer/dead, run_loc_floor_bottom_left)

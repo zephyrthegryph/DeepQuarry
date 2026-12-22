@@ -48,7 +48,7 @@ fn parser_enrichment_shares_expansion_receipts_and_preserves_legacy_wire() {
             input: 0,
             trace_set: 1,
         }]),
-        trace_tables: TraceTables {
+        trace_tables: Arc::new(TraceTables {
             names: Box::new([Arc::from("X")]),
             chains: Box::new([Arc::from([Arc::from("X")])]),
             sets: Box::new([Box::new([Trace {
@@ -57,7 +57,7 @@ fn parser_enrichment_shares_expansion_receipts_and_preserves_legacy_wire() {
                 start: 0,
                 end: 1,
             }])]),
-        },
+        }),
         diagnostics: Arc::new(vec![Error {
             input: 0,
             kind: DiagnosticKind::UserError,
@@ -109,6 +109,7 @@ fn parser_enrichment_shares_expansion_receipts_and_preserves_legacy_wire() {
     assert!(Arc::ptr_eq(&value.reads, &enriched.reads));
     assert!(Arc::ptr_eq(&value.locations, &enriched.locations));
     assert!(Arc::ptr_eq(&value.lines, &enriched.lines));
+    assert!(Arc::ptr_eq(&value.trace_tables, &enriched.trace_tables));
     assert!(Arc::ptr_eq(&value.diagnostics, &enriched.diagnostics));
     assert!(value.fragments.is_empty());
     assert_eq!(

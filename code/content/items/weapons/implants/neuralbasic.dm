@@ -3,7 +3,7 @@
 	desc = "A small metal casing with numerous wires stemming off of it."
 	initialize_loc = BP_HEAD
 	var/obj/item/organ/internal/brain/my_brain
-	var/target_state = null
+	var/target_state = null //: text|null
 	var/robotic_brain = FALSE as num
 
 /// TRUE while it assists a brain and watches for it being ripped out; a meltdown ends it.
@@ -27,12 +27,12 @@ CAPABILITIES(/obj/item/implant/neural)
 		set_monitoring_brain(TRUE)
 
 // the brain's owner feels it ripped away.
-/obj/item/implant/neural/on_destroy(force)
+/obj/item/implant/neural/on_destroy(force as num)
 	if(my_brain()?.owner)
 		to_chat(my_brain().owner, span_critical("You feel a pressure in your mind as something is ripped away."))
 	..()
 
-/obj/item/implant/neural/proc/neural_step(datum/act/timer/A)
+/obj/item/implant/neural/proc/neural_step(datum/act/timer/A) as num
 	if(my_brain() && part)
 		if(my_brain().loc != part.loc)
 			to_chat(my_brain().owner, span_critical("You feel a pressure in your mind as something is ripped away."))
@@ -56,7 +56,7 @@ Implant Specifics:<BR>"}
 	return dat
 
 /// An EMP makes the implant malfunction and hurt the brain it sits in.
-/obj/item/implant/neural/proc/neural_implant_emp(datum/act/hit/emp/A)
+/obj/item/implant/neural/proc/neural_implant_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(!my_brain() || malfunction)
 		return HOOK_DECLINE

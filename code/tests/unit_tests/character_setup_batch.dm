@@ -1,7 +1,7 @@
 // Character setup batch: the migrations and rules of the identity tab .
 
 /// Loads the fixture save with character1's keys overridden.
-/proc/test_load_character(list/overrides)
+/proc/test_load_character(list/overrides) as /datum/preferences/test_stub
 	var/path = test_write_character_save(overrides)
 	var/datum/preferences/test_stub/P = new()
 	P.load_and_save = TRUE
@@ -186,6 +186,7 @@
 
 /datum/unit_test/loadout_tab_preview_dressed/Run()
 	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN))
+	defer_cleanup(null, GLOBAL_PROC_REF(release_preview_fixture), P)
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 	P.dress_preview_mob(H)
 	TEST_ASSERT_NOTNULL(H.get_equipped_item(SLOT_ID_UNIFORM), "another tab shows the job outfit")
@@ -237,12 +238,14 @@
 /datum/unit_test/ooc_inspection_opens_panel/Run()
 	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "OOC_Notes" = "Likes cats."))
 	var/mob/living/carbon/human/viewer = allocate(/mob/living/carbon/human)
+	own(P)
 	var/datum/ooc_notes_panel/panel = P.open_ooc_inspection(viewer)
 	TEST_ASSERT_NOTNULL(panel, "the notes panel exists for the mannequin")
 	TEST_ASSERT_EQUAL(panel.host.identity().ooc_notes, "Likes cats.", "it shows this character's notes")
 	TEST_ASSERT_EQUAL(GLOB.tgui_always_state.can_use_topic(panel, viewer), STATUS_INTERACTIVE, "the state it is opened in keeps a distant viewer")
 	TEST_ASSERT(GLOB.tgui_default_state.can_use_topic(panel, viewer) < STATUS_INTERACTIVE, "where the default state would not (why it never opened)")
 	P = test_load_character(list("species" = SPECIES_HUMAN, "OOC_Notes" = ""))
+	own(P)
 	TEST_ASSERT_NOTNULL(P.open_ooc_inspection(viewer), "it opens with no notes too")
 
 /// Legs are one choice: Normal and Digitigrade set the digitigrade pref, a taur body is the tail style; an old digitigrade taur save keeps the taur.
@@ -271,6 +274,18 @@
 
 /// Examine, the More link and the OOC notes in chat style text the way the character setup previews it: emphasis markers and "||" spoilers.
 /datum/unit_test/flavor_and_notes_formatting
+
+/datum/unit_test/character_core_limbs
+
+/datum/unit_test/character_core_limbs/Run()
+	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "organ_data" = list(BP_HEAD = "amputated", BP_TORSO = "amputated", BP_L_HAND = "amputated")))
+	var/datum/preference_editor/organs/editor = GLOB.preference_editors_by_key["organs"]
+	var/list/saved = P.read_preference(/datum/preference/organ_data)
+	TEST_ASSERT_EQUAL(saved[BP_L_HAND], "amputated", "loading a slot keeps valid amputations")
+	for(var/limb in list(BP_HEAD, BP_TORSO))
+		TEST_ASSERT(!saved[limb], "loading a slot restores [limb]")
+		TEST_ASSERT_EQUAL(editor.ui_act_set_external_status(null, list("limb" = limb, "status" = "amputated"), P, null, null), PREF_UPDATE_REJECTED, "the editor refuses to amputate [limb]")
+	TEST_ASSERT_EQUAL(editor.ui_act_set_external_status(null, list("limb" = BP_HEAD, "status" = "cyborg"), P, null, null), PREF_UPDATE_ACCEPTED, "a cybernetic head is still allowed")
 
 /// A taur body has no legs or feet of its own: the limb list greys them, the editor refuses them, the other limbs stay editable.
 /datum/unit_test/taur_locks_leg_limbs
@@ -334,3 +349,24 @@
 	P = test_load_character(list("species" = SPECIES_HUMAN, "weight_vr" = 3))
 	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/numeric/human/weight_vr), WEIGHT_MIN, "a tiny saved weight is clamped")
 	TEST_ASSERT_EQUAL(sorted_note_lines("pears\nApples\n\nbananas\napples"), "Apples\napples\nbananas\npears", "sorted, case ignored, ties in written order")
+
+/// Preview uses a separate slot subtree even when an unrelated account write flushes the JSON tree.
+/datum/unit_test/character_slot_preview/Run()
+	var/datum/preferences/test_stub/P = test_load_character(list("species" = SPECIES_HUMAN, "age" = 30))
+	own(P)
+	var/owner = "[REF(P)]-[P.default_slot]"
+	TEST_ASSERT_EQUAL(P.ui_act_preview_slot(null, "stale", "begin"), OP_REFUSED, "wrong slot")
+	TEST_ASSERT_EQUAL(P.ui_act_preview_slot(null, owner, "begin"), OP_OK, "begin")
+	P.update_preference_by_type(/datum/preference/numeric/human/age, 42)
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/numeric/human/age), 42, "preview is visible")
+	P.save_preferences()
+	var/list/disk = json_decode(rustg_file_read(P.path))
+	TEST_ASSERT_EQUAL(disk["character1"]["age"], 30, "account writes leave the character intact")
+	TEST_ASSERT_EQUAL(P.ui_act_preview_slot(null, owner, "discard"), OP_OK, "discard")
+	TEST_ASSERT_EQUAL(P.read_preference(/datum/preference/numeric/human/age), 30, "restored")
+	TEST_ASSERT_EQUAL(P.ui_act_preview_slot(null, owner, "begin"), OP_OK, "second preview")
+	P.update_preference_by_type(/datum/preference/numeric/human/age, 45)
+	TEST_ASSERT_EQUAL(P.ui_act_preview_slot(null, owner, "save"), OP_OK, "commit")
+	disk = json_decode(rustg_file_read(P.path))
+	TEST_ASSERT_EQUAL(disk["character1"]["age"], 45, "committed to disk")
+	fdel(P.path)

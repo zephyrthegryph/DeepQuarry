@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/pipe)
 	name_prefix("empty")
 
 /// Using a lit pipe in the hand puts it out. The clothing's own self-use still follows, as the old ..() did.
-/obj/item/clothing/mask/smokable/pipe/proc/put_out(datum/act/op/A)
+/obj/item/clothing/mask/smokable/pipe/proc/put_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(lit == 1)
 		act_message(user, src, others = span_notice("%U% puts out %T%."))
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/clothing/mask/smokable/pipe)
 	return OP_DECLINE
 
 /// In the hurt stance the lit pipe is emptied on the floor.
-/obj/item/clothing/mask/smokable/pipe/proc/empty_out(datum/act/op/A)
+/obj/item/clothing/mask/smokable/pipe/proc/empty_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(lit == 1)
 		act_message(user, src, others = span_notice("%U% empties the lit [src] on the floor!."))

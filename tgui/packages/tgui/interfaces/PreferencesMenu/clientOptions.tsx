@@ -1,26 +1,14 @@
-// The game settings that are not saved preferences but the client's own display state or tools, shown in the Game options window
-// beside the preferences: the viewport (icon size, scaling, text mode, fit viewport) and the volume mixer tool (keybindings have their own Hotkeys window).
-// The escape menu used to hold them; it is now navigation only. The viewport controls run the same client commands as the side
-// panel's Menu page (tgui-panel/statpanel/menu.ts), which is where their options come from.
-import { type ReactNode, useEffect, useState } from 'react';
-import { Button, Stack } from 'tgui-core/components';
+import type { ReactNode } from 'react';
 import {
-  ICON_SIZES,
-  iconSizeCommand,
-  run,
-  textModeCommand,
-  ZOOM_MODES,
-  zoomModeCommand,
-} from 'tgui-panel/statpanel/menu';
+  type ConsoleSetting,
+  useConsoleSetting,
+} from 'tgui/layouts/consoleTheme';
+import { Button, Slider, Stack } from 'tgui-core/components';
+import { run } from 'tgui-panel/statpanel/menu';
 import type { OptionEntry } from './gameOptionsLayout';
 
 /** The tools the Game options window opens (the server's PREF_TOOL_* values). */
 export type OptionTool = 'volume';
-
-/** winget answers by property, or by element.property on some client builds. */
-function prop(props: Record<string, any> | undefined, name: string) {
-  return `${props?.[name] ?? props?.[`map.${name}`] ?? props?.[`mapwindow.map.${name}`] ?? ''}`;
-}
 
 function Row(props: { name: string; children: ReactNode }) {
   return (
@@ -35,59 +23,25 @@ function Row(props: { name: string; children: ReactNode }) {
   );
 }
 
-/** One row of choices for a map-control property; the window reads the current one when it opens. */
-function MapChoice(props: {
+function LocalSlider({
+  name,
+  setting,
+}: {
   name: string;
-  property: string;
-  choices: { label: string; value: string }[];
-  command: (value: string) => string;
+  setting: ConsoleSetting;
 }) {
-  const { name, property, choices, command } = props;
-  const [current, setCurrent] = useState('');
-  useEffect(() => {
-    Byond.winget('mapwindow.map', [property]).then((got: Record<string, any>) =>
-      setCurrent(prop(got, property)),
-    );
-  }, [property]);
+  const [value, save] = useConsoleSetting(setting);
   return (
     <Row name={name}>
-      <Stack wrap>
-        {choices.map((choice) => (
-          <Stack.Item key={choice.value}>
-            <Button
-              selected={current === choice.value}
-              onClick={() => {
-                setCurrent(choice.value);
-                run(command(choice.value));
-              }}
-            >
-              {choice.label}
-            </Button>
-          </Stack.Item>
-        ))}
-      </Stack>
-    </Row>
-  );
-}
-
-function TextMode() {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    Byond.winget('mapwindow.map', ['text-mode']).then(
-      (got: Record<string, any>) => setOn(prop(got, 'text-mode') === 'true'),
-    );
-  }, []);
-  return (
-    <Row name="Text mode">
-      <Button
-        selected={on}
-        onClick={() => {
-          setOn(!on);
-          run(textModeCommand(!on));
-        }}
-      >
-        {on ? 'On' : 'Off'}
-      </Button>
+      <Slider
+        minValue={0}
+        maxValue={100}
+        step={1}
+        stepPixelSize={2}
+        value={value ?? 100}
+        onChange={(_, next) => save(next)}
+        unit="%"
+      />
     </Row>
   );
 }
@@ -104,30 +58,23 @@ export function clientOptionEntries(
   ): OptionEntry<ReactNode> => ({ name, category, group, item });
   return [
     entry(
-      'Icon size',
+      'CRT intensity',
       'Interface',
-      'Viewport',
-      <MapChoice
-        key="icon-size"
-        name="Icon size"
-        property="icon-size"
-        choices={ICON_SIZES}
-        command={iconSizeCommand}
-      />,
+      'Display',
+      <LocalSlider key="crt" name="CRT intensity" setting="crt-strength" />,
     ),
     entry(
-      'Scaling',
-      'Interface',
-      'Viewport',
-      <MapChoice
-        key="zoom-mode"
-        name="Scaling"
-        property="zoom-mode"
-        choices={ZOOM_MODES}
-        command={zoomModeCommand}
-      />,
+      'Main menu volume',
+      'Sound',
+      'Music and media',
+      <LocalSlider key="menu" name="Main menu volume" setting="menu-volume" />,
     ),
-    entry('Text mode', 'Interface', 'Viewport', <TextMode key="text-mode" />),
+    entry(
+      'UI sounds',
+      'Sound',
+      'Music and media',
+      <LocalSlider key="ui" name="UI sounds" setting="ui-volume" />,
+    ),
     entry(
       'Fit viewport',
       'Interface',

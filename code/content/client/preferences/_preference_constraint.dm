@@ -8,18 +8,18 @@
 // Constraints should be small and single-purpose: one rule each. Compose by registering
 // multiple constraints on the same trigger.
 
-GLOBAL_LIST_INIT(preference_constraints, init_preference_constraints())
-GLOBAL_LIST_INIT(preference_constraints_by_trigger, init_preference_constraints_by_trigger())
+GLOBAL_LIST_INIT(preference_constraints, init_preference_constraints()) //: list(/datum/preference_constraint)
+GLOBAL_LIST_INIT(preference_constraints_by_trigger, init_preference_constraints_by_trigger()) //: list(path = list(/datum/preference_constraint))
 
-/proc/init_preference_constraints()
-	var/list/output = list()
-	for(var/datum/preference_constraint/constraint_type as anything in subtypesof(/datum/preference_constraint))
+/proc/init_preference_constraints() as /list /*returns: list(/datum/preference_constraint)*/
+	var/list/output /*: list(/datum/preference_constraint) */ = list()
+	for(var/datum/preference_constraint/constraint_type /*: path /datum/preference_constraint */ as anything in subtypesof(/datum/preference_constraint))
 		if(is_abstract(constraint_type))
 			continue
 		output += new constraint_type
 	return output
 
-/proc/init_preference_constraints_by_trigger()
+/proc/init_preference_constraints_by_trigger() as /list /*returns: list(path = list(/datum/preference_constraint))*/
 	var/list/output = list()
 	for(var/datum/preference_constraint/constraint as anything in GLOB.preference_constraints)
 		for(var/trigger_key in constraint.triggers)
@@ -32,11 +32,11 @@ GLOBAL_LIST_INIT(preference_constraints_by_trigger, init_preference_constraints_
 	abstract_type = /datum/preference_constraint
 
 	/// Pref keys (each a /datum/preference's savefile_key) that cause this constraint to fire.
-	var/list/triggers
+	var/list/triggers //: list(text)
 
 	/// Pref keys that this constraint may mutate as a result of firing. Used by the UI to
 	/// know which widgets to refresh after a triggering update. Optional but recommended.
-	var/list/affects
+	var/list/affects //: list(text)
 
 /// Called whenever a triggering pref is updated. `changed_key` is the key that triggered;
 /// `old_value` and `new_value` are the values before/after the change. The constraint
@@ -50,5 +50,5 @@ GLOBAL_LIST_INIT(preference_constraints_by_trigger, init_preference_constraints_
 /// stack-bombing. If you need to write a pref WITHOUT triggering further constraints
 /// (e.g. for a simple value clamp), call write_preference_by_type instead — it bypasses
 /// the cascade entirely.
-/datum/preference_constraint/proc/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/proc/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */) as null
 	return

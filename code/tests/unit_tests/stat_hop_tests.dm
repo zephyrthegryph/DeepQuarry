@@ -3,7 +3,7 @@
 // of its own type. The set reached must be exactly what the scan reached.
 
 /// The scan stat_notify_hops() did before: each entry, every reader of the relation, filtered by the entry's type.
-/proc/stat_hop_targets_oracle(datum/E, key)
+/proc/stat_hop_targets_oracle(datum/E, key as text) as /list
 	var/list/out = list()
 	for(var/list/entry as anything in GLOB.stat_hop_index[key])
 		var/reader_type = entry[1]

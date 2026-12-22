@@ -19,7 +19,7 @@
 	var/expected_base = null //: path /obj/item|null
 
 /// The icon_state suffix for the alembic's fill/bubbling stage.
-/obj/machinery/alembic/proc/appearance_stage()
+/obj/machinery/alembic/proc/appearance_stage() as text
 	if(!potion_reagent && !base_reagent) //Empty
 		return ""
 	if(!potion_reagent || !base_reagent) //Has only one of potion reagent / base
@@ -32,10 +32,10 @@
 	..()
 	look.state("alembic[appearance_stage()]")
 
-/obj/machinery/alembic/proc/alembic_no_reagent(datum/act/op/A)
+/obj/machinery/alembic/proc/alembic_no_reagent(datum/act/op/A) /*returns: path*/
 	return (!potion_reagent) ? null : MSG(alembic/alembic_no_reagent)
 
-/obj/machinery/alembic/proc/interaction_load_reagent(datum/act/op/A)
+/obj/machinery/alembic/proc/interaction_load_reagent(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/potion_material/O = A.held
 	src.expected_base = O.base_reagent
@@ -45,10 +45,10 @@
 	to_chat(user, span_notice("You place the [O] in the alembic."))
 	return TRUE
 
-/obj/machinery/alembic/proc/alembic_no_base(datum/act/op/A)
+/obj/machinery/alembic/proc/alembic_no_base(datum/act/op/A) /*returns: path*/
 	return (!base_reagent) ? null : MSG(alembic/alembic_no_base)
 
-/obj/machinery/alembic/proc/interaction_load_base(datum/act/op/A)
+/obj/machinery/alembic/proc/interaction_load_base(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	user.drop_item()
@@ -56,19 +56,19 @@
 	to_chat(user, span_notice("You place the [O] in the alembic."))
 	return TRUE
 
-/obj/machinery/alembic/proc/interaction_no_use(datum/act/op/A)
+/obj/machinery/alembic/proc/interaction_no_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("This item is no use in the alembic."))
 	return TRUE
 
-/obj/machinery/alembic/proc/brew_done(mob/user)
+/obj/machinery/alembic/proc/brew_done(mob/user) as null
 	set_bubbling(0)
 	to_chat(user, span_notice("The alembic finishes brewing the potion!"))
 	spawn_potion()
 	rel_clear(src, nameof(potion_reagent), OWN_DELETE) // boiled away into the potion
 	rel_clear(src, nameof(base_reagent), OWN_DELETE)
 
-/obj/machinery/alembic/proc/interaction_brew(datum/act/op/A)
+/obj/machinery/alembic/proc/interaction_brew(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!potion_reagent || !base_reagent) //If there is nothing in there
 		to_chat(user, span_warning("The alembic is not yet full!"))
@@ -83,7 +83,7 @@
 		return TRUE
 	return TRUE
 
-/obj/machinery/alembic/proc/interaction_take_reagent(datum/act/op/A)
+/obj/machinery/alembic/proc/interaction_take_reagent(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!potion_reagent)
 		to_chat(user, span_warning("There is nothing in the alembic!"))
@@ -99,7 +99,7 @@
 		return TRUE
 	return TRUE
 
-/obj/machinery/alembic/proc/spawn_potion()
+/obj/machinery/alembic/proc/spawn_potion() as null
 	if(istype(base_reagent,expected_base))
 		new product_potion(loc)
 	else

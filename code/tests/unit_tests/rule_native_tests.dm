@@ -18,14 +18,14 @@
 	return N
 
 
-/datum/unit_test/simulation_condition_native/proc/compiled(spec)
+/datum/unit_test/simulation_condition_native/proc/compiled(spec) as /datum/simulation_condition
 	var/datum/simulation_condition_compiler/C = new
 	var/datum/simulation_condition/N = C.compile(spec)
 	TEST_ASSERT(!length(C.errors), "Native spec compiles: [jointext(C.errors, "; ")]")
 	qdel(C)
 	return N
 
-/datum/unit_test/simulation_condition_native/proc/rejected(spec, text)
+/datum/unit_test/simulation_condition_native/proc/rejected(spec /*: /datum/entry */, text as text) as null
 	var/datum/simulation_condition_compiler/C = new
 	var/datum/simulation_condition/N = C.compile(spec)
 	TEST_ASSERT(length(C.errors), "Malformed spec rejects")
@@ -154,23 +154,23 @@
 // Private property-registry fixtures exercise dependency wakes and cumulative holds.
 
 /obj/item/fixture_rule_private
-	var/left = 0
-	var/right = 1
+	var/left = 0 as num
+	var/right = 1 as num
 	var/fires = 0
 	var/exits = 0
 	var/key_deliveries = 0
 CAPABILITIES(/obj/item/fixture_rule_private)
 	on_change(nameof(left), ANY, then(PROC_REF(left_changed)))
 	on_change(nameof(right), ANY, then(PROC_REF(right_changed)))
-/obj/item/fixture_rule_private/proc/left_changed(datum/act/A)
+/obj/item/fixture_rule_private/proc/left_changed(datum/act/A) as null
 	key_deliveries++
 	rule_binding_of(src)?.key_published(RULE_LEFT_KEY)
-/obj/item/fixture_rule_private/proc/right_changed(datum/act/A)
+/obj/item/fixture_rule_private/proc/right_changed(datum/act/A) as null
 	key_deliveries++
 	rule_binding_of(src)?.key_published(RULE_RIGHT_KEY)
-/obj/item/fixture_rule_private/proc/fired_rule(datum/rule/R)
+/obj/item/fixture_rule_private/proc/fired_rule(datum/rule/R) as null
 	fires++
-/obj/item/fixture_rule_private/proc/exited_rule(datum/rule/R)
+/obj/item/fixture_rule_private/proc/exited_rule(datum/rule/R) as null
 	exits++
 
 /datum/property_def/rule_left
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/item/fixture_rule_private)
 	hold_for = 2 SECONDS
 
 /// Wait for actual TRACKED notification and timer delivery, never invoke evaluation directly.
-/proc/rule_native_wait_key(obj/item/fixture_rule_private/I, datum/rule_binding/B, deliveries)
+/proc/rule_native_wait_key(obj/item/fixture_rule_private/I, datum/rule_binding/B, deliveries as num) as num
 	for(var/attempt in 1 to 300)
 		if(I.key_deliveries >= deliveries && !B.key_wake_pending)
 			return TRUE
@@ -222,7 +222,7 @@ CAPABILITIES(/obj/item/fixture_rule_private)
 	return FALSE
 
 /// A due hold may wait behind other deadlines; await delivery, not a guessed tick count.
-/proc/rule_native_wait_fires(obj/item/fixture_rule_private/I, count)
+/proc/rule_native_wait_fires(obj/item/fixture_rule_private/I, count as num) as num
 	for(var/attempt in 1 to 300)
 		if(I.fires >= count)
 			return TRUE

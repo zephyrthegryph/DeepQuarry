@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/fusion_coil)
 
 	look.glow(GLOW_OFF)
 
-/obj/item/fusion_coil/bullet_act(obj/item/projectile/P, def_zone)
+/obj/item/fusion_coil/bullet_act(obj/item/projectile/P, def_zone as text)
 	. = ..()
 
 	if(P.nodamage) //the projectile does no damage, abort!

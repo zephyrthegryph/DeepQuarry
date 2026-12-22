@@ -6,7 +6,7 @@
 	It is used for manipulating things at range, for example, opening and closing closets.
 	There are not a lot of defaults at this time, add more where appropriate.
 */
-/atom/proc/attack_self_tk(mob/user)
+/atom/proc/attack_self_tk(mob/user) as null
 	return
 
 /*
@@ -30,14 +30,14 @@
 	var/atom/movable/focus
 	var/mob/living/host
 
-/obj/item/tk_grab/dropped(mob/user, equipping, slot)
+/obj/item/tk_grab/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(focus() && user && loc != user && loc != user.loc) // drop_item() gets called when you tk-attack a table/closet with an item
 		if(focus().Adjacent(loc))
 			focus().forceMove(loc)
 
 //stops TK grabs being equipped anywhere but into hands
-/obj/item/tk_grab/equipped(mob/user, slot)
+/obj/item/tk_grab/equipped(mob/user, slot as text)
 	..()
 	if( (slot == SLOT_ID_HAND_L) || (slot== SLOT_ID_HAND_R) )	return
 	spent(src, user)
@@ -50,13 +50,13 @@ CAPABILITIES(/obj/item/tk_grab)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/tk_grab/proc/interaction_self(datum/act/op/A)
+/obj/item/tk_grab/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(focus())
 		focus().attack_self_tk(user)
 	return TRUE
 
-/obj/item/tk_grab/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity, click_parameters, stance = I_HURT)//TODO: go over this
+/obj/item/tk_grab/afterattack(atom/target as mob|obj|turf|area, mob/living/user as mob|obj, proximity as num, click_parameters as text, stance = I_HURT as text)//TODO: go over this
 	if(!target || !user)	return
 	if(!COOLDOWN_FINISHED(src, throw_cooldown))	return
 	if(!host() || host() != user)
@@ -72,9 +72,9 @@ CAPABILITIES(/obj/item/tk_grab)
 		to_chat(user, TK_DENIED_MESSAGE)
 		return
 
-	var/d = get_dist(user, target)
+	var/d = exterior_dist(user, target)
 	if(focus())
-		d = max(d, get_dist(user, focus())) // whichever is further
+		d = max(d, exterior_dist(user, focus())) // whichever is further
 	if(d > TK_MAXRANGE)
 		to_chat(user, TK_OUTRANGED_MESSAGE)
 		return
@@ -106,11 +106,11 @@ CAPABILITIES(/obj/item/tk_grab)
 					spent(src, user) // Drop TK
 	return
 
-/obj/item/tk_grab/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/tk_grab/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return ITEM_INTERACT_FAILURE
 
 
-/obj/item/tk_grab/proc/focus_object(obj/target, mob/living/user)
+/obj/item/tk_grab/proc/focus_object(obj/target, mob/living/user) as null
 	if(!istype(target,/obj))	return//Cant throw non objects atm might let it do mobs later
 	if(target.anchored || !isturf(target.loc))
 		consume(src, user)
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/tk_grab)
 	apply_focus_overlay()
 	return
 
-/obj/item/tk_grab/proc/apply_focus_overlay()
+/obj/item/tk_grab/proc/apply_focus_overlay() as null
 	if(!focus())	return
 	var/obj/effect/overlay/O = new /obj/effect/overlay(locate(focus().x,focus().y,focus().z))
 	O.name = "sparkles"

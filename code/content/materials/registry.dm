@@ -36,15 +36,15 @@
 */
 
 // Assoc list containing all material datums indexed by name.
-GLOBAL_LIST_INIT(name_to_material, populate_material_list())
+GLOBAL_LIST_INIT(name_to_material, populate_material_list()) //: list(text = /datum/material)
 
 //Returns the material the object is made of, if applicable.
 //Will we ever need to return more than one value here? Or should we just return the "dominant" material.
-/obj/proc/get_material()
+/obj/proc/get_material() as /datum/material
 	return null
 
 //mostly for convenience
-/obj/proc/get_material_name()
+/obj/proc/get_material_name() as text|null
 	var/datum/material/material = get_material()
 	if(material)
 		return material.name
@@ -61,7 +61,7 @@ GLOBAL_LIST_INIT(name_to_material, populate_material_list())
  * Arguments:
  * - breakdown_flags: A set of flags determining how exactly the materials are broken down. (unused)
  */
-/obj/item/proc/get_material_composition(breakdown_flags=NONE)
+/obj/item/proc/get_material_composition(breakdown_flags=NONE as num) as /list /*returns: list(/datum/material = num)*/
 	. = list()
 	var/list/item_matter = material_totals()
 	for(var/mat in item_matter)
@@ -79,7 +79,7 @@ GLOBAL_LIST_INIT(name_to_material, populate_material_list())
 			else
 				.[M] = item_matter[mat]
 
-/obj/item/proc/set_custom_materials(list/materials, multiplier = 1)
+/obj/item/proc/set_custom_materials(list/materials, multiplier = 1 as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(!LAZYLEN(materials))
@@ -96,9 +96,9 @@ GLOBAL_LIST_INIT(name_to_material, populate_material_list())
 
 
 // Builds the datum list above.
-/proc/populate_material_list()
-	var/list/materia_list = list()
-	for(var/type in subtypesof(/datum/material))
+/proc/populate_material_list() /*returns: list(text = /datum/material)*/
+	var/list/materia_list /*: list(text = /datum/material) */ = list()
+	for(var/type /*: path /datum/material */ in subtypesof(/datum/material))
 		var/datum/material/new_mineral = new type
 		if(!new_mineral.name)
 			continue
@@ -107,11 +107,11 @@ GLOBAL_LIST_INIT(name_to_material, populate_material_list())
 
 // Safety proc to make sure the material list exists before trying to grab from it.
 PROC_SUMMARY(/proc/get_material_by_name) // a registry lookup: a name maps to its material for good once registered, and a material's definition does not change
-/proc/get_material_by_name(name) as /datum/material
+/proc/get_material_by_name(name /*: text */) as /datum/material
 	READS_FROM()
 	return GLOB.name_to_material[name]
 
-/proc/material_display_name(name)
+/proc/material_display_name(name /*: /datum/material|text */) as text
 	if(istype(name, /datum/material)) //We were fed a datum.
 		var/datum/material/M = name
 		return M.display_name
@@ -132,7 +132,7 @@ PROC_SUMMARY(/proc/get_material_by_name) // a registry lookup: a name maps to it
  *       - If the material type is bespoke a text ID is generated from the arguments list and used to load a material datum from the cache.
  *   - The following elements are used to generate bespoke IDs
  */
-/proc/_GetMaterialRef(list/arguments)
+/proc/_GetMaterialRef(list/arguments) as /datum/material
 	var/datum/material/key = arguments[1]
 	if(istype(key))
 		return key // we want to convert anything we're given to a material
@@ -165,7 +165,7 @@ PROC_SUMMARY(/proc/get_material_by_name) // a registry lookup: a name maps to it
  * We assume that no one will pass in a named argument with a value of null
  **/
 /// A non-text, non-number argument as part of a bespoke material id: a datum by its handle, a list by its JSON, anything else (a path) by its text.
-/proc/material_argument_id(argument)
+/proc/material_argument_id(argument /*: /datum */) as num|text
 	if(isdatum(argument))
 		var/datum/thing = argument
 		return handle_of(thing) || "deleted-[thing.type]"
@@ -173,7 +173,7 @@ PROC_SUMMARY(/proc/get_material_by_name) // a registry lookup: a name maps to it
 		return json_encode(argument)
 	return "[argument]"
 
-/proc/GetIdFromArguments(list/arguments)
+/proc/GetIdFromArguments(list/arguments) as text
 	var/datum/material/mattype = arguments[1]
 	var/list/fullid = list("[initial(mattype.name) || mattype]")
 	var/list/named_arguments = list()

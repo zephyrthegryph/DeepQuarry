@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/omni_shield)
 	if(chassis && shields)
 		shields.update_shield_positions()
 
-/obj/item/mecha_parts/mecha_equipment/omni_shield/proc/toggle_shield()
+/obj/item/mecha_parts/mecha_equipment/omni_shield/proc/toggle_shield() as null
 	if(shields)
 		shields.set_on(!shields.active)
 		if(shields.active)
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/omni_shield)
 /obj/item/mecha_parts/mecha_equipment/omni_shield/equip_controls()
 	return list(list("key" = "toggle_omnishield", "label" = "[shields?.active ? "Deactivate" : "Activate"]"))
 
-/obj/item/mecha_parts/mecha_equipment/omni_shield/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/omni_shield/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_omnishield")
 		return FALSE
 	toggle_shield()
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/shield_projector/rectangle/mecha)
 	setup(PROC_REF(bind_to_mech))
 	ref_one(nameof(my_mech), on_other_deleted = OTHER_DELETE_ME)
 
-/obj/item/shield_projector/rectangle/mecha/proc/bind_to_mech()
+/obj/item/shield_projector/rectangle/mecha/proc/bind_to_mech() as null
 	if(!istype(loc, /obj/mecha)) // spawned loose (an admin, a sweep): my_mech is an /obj/mecha, and with none there is nothing to follow
 		return
 	rel_set(src, nameof(my_mech), loc)
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/shield_projector/rectangle/mecha)
 	add_recursive_move(my_mech())
 	update_shift(my_mech())
 
-/obj/item/shield_projector/rectangle/mecha/proc/update_shift(atom/movable/mech)
+/obj/item/shield_projector/rectangle/mecha/proc/update_shift(atom/movable/mech) as null
 	var/icon/my_icon = icon(mech.icon) //holy heck
 	var/x_dif = (my_icon.Width() - world.icon_size) / 2
 	shift_x = round(x_dif, 1)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/shield_projector/rectangle/mecha)
 		newshield.set_pixel_x(shift_x)
 		newshield.set_pixel_y(shift_y)
 
-/obj/item/shield_projector/rectangle/mecha/adjust_health(amount)
+/obj/item/shield_projector/rectangle/mecha/adjust_health(amount as num)
 	. = ..()
 	my_mech().use_power(OMNI_SHIELD_DRAIN)
 	if(!active && get_integrity() < shield_regen_amount)

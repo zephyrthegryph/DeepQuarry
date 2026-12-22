@@ -11,8 +11,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/global_hud)
 	var/atom/movable/screen/blurry
 	var/atom/movable/screen/whitense
 	var/atom/movable/screen/heavy_whitense
-	var/list/vimpaired
-	var/list/darkMask
+	var/list/vimpaired //: list(/atom/movable/screen)
+	var/list/darkMask //: list(/atom/movable/screen)
 	var/atom/movable/screen/centermarker
 	var/atom/movable/screen/darksight
 	var/atom/movable/screen/nvg
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/global_hud)
 	owns_one(nameof(thermal), /atom/movable/screen)
 	owns_one(nameof(whitense), /atom/movable/screen)
 
-/datum/global_hud/proc/setup_overlay(icon_state) as /atom/movable/screen
+/datum/global_hud/proc/setup_overlay(icon_state as text) as /atom/movable/screen
 	var/atom/movable/screen/screen = new /atom/movable/screen()
 	screen.set_alpha(30) // Adjut this if you want goggle overlays to be thinner or thicker. //
 	screen.screen_loc = "SOUTHWEST to NORTHEAST" // Will tile up to the whole screen, scaling beyond 15x15 if needed.
@@ -191,9 +191,9 @@ CAPABILITIES(/datum/global_hud)
 	/// The client's plane masters and what the mob sees through them; rebuilt by recalculate_vis() on login.
 	var/datum/plane_holder/plane_holder
 	/// Vision planes that should be graphically visible (their VIS_ indexes).
-	var/list/vis_enabled
+	var/list/vis_enabled //: list(num)
 	/// Atom planes that are logically visible/interactable (actual plane numbers).
-	var/list/planes_visible
+	var/list/planes_visible //: list(num)
 	/// The darksight overlay (a client image) that eases the mob's eyes into the dark; made by /mob/living/Login().
 	var/image/dsoverlay
 	var/atom/movable/screen/r_hand_hud_object
@@ -203,25 +203,25 @@ CAPABILITIES(/datum/global_hud)
 	var/atom/movable/screen/move_intent
 	var/atom/movable/screen/control_vtec
 
-	var/list/adding
+	var/list/adding //: list(/atom/movable)
 	/// Misc hud elements that are hidden when the hud is minimized
-	var/list/other
+	var/list/other //: list(/atom/movable)
 	/// Same, but always shown even when the hud is minimized
-	var/list/other_important
-	var/list/miniobjs
+	var/list/other_important //: list(/atom/movable)
+	var/list/miniobjs //: list(/atom/movable)
 	var/list/atom/movable/screen/hotkeybuttons
 
-	var/list/slot_info
+	var/list/slot_info //: list(text = text)
 
 	var/icon/ui_style
-	var/ui_color
-	var/ui_alpha
+	var/ui_color //: text|null
+	var/ui_alpha //: num|null
 
 	// TGMC Ammo HUD Port
 	/// Our ammo huds (owned), in screen order; each names its gun (our_gun). See ammo_hud_for().
 	var/list/atom/movable/screen/ammo/ammo_hud_list
 
-	var/list/minihuds
+	var/list/minihuds //: list(/atom/movable)
 
 CAPABILITIES(/datum/hud)
 	ref_one(nameof(r_hand_hud_object))
@@ -271,7 +271,13 @@ CAPABILITIES(/datum/hud)
 // are owned in a list; each names its gun through a relation view (our_gun).
 // The mob owns us as its hud_used; mymob is a plain relation back.
 
-/datum/hud/proc/hidden_inventory_update()
+/datum/hud/proc/set_visibility_channel(channel as num, enabled as num) as null
+	if(enabled)
+		LAZYADD(vis_enabled, channel)
+	else
+		vis_enabled?.Remove(channel)
+
+/datum/hud/proc/hidden_inventory_update() as null
 	if(!mymob()) return
 	if(ishuman(mymob()))
 		var/mob/living/carbon/human/H = mymob()
@@ -318,7 +324,7 @@ CAPABILITIES(/datum/hud)
 					if(SLOT_ID_MASK)
 						if(H.get_equipped_item(SLOT_ID_MASK)) H.get_equipped_item(SLOT_ID_MASK).screen_loc = null
 
-/datum/hud/proc/persistant_inventory_update()
+/datum/hud/proc/persistant_inventory_update() as null
 	if(!mymob())
 		return
 
@@ -355,7 +361,7 @@ CAPABILITIES(/datum/hud)
 					if(SLOT_ID_POCKET_R)
 						if(H.get_equipped_item(SLOT_ID_POCKET_R)) H.get_equipped_item(SLOT_ID_POCKET_R).screen_loc = null
 
-/datum/hud/proc/instantiate()
+/datum/hud/proc/instantiate() as num
 	if(!ismob(mymob()))
 		return 0
 
@@ -367,11 +373,12 @@ CAPABILITIES(/datum/hud)
 	mymob().reload_fullscreen() // Reload any fullscreen overlays this mob has.
 	reorganize_alerts()
 
-/mob/proc/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE)
+/mob/proc/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE as num) as num
 	if(!client)
 		return 0
 
-	HUD.set_ui_style(ui_style2icon(read_preference(/datum/preference/choiced/ui_style)))
+	var/icon/midnight = GLOB.all_ui_styles["Midnight"]
+	HUD.set_ui_style(midnight)
 	HUD.set_ui_color(COLOR_WHITE)
 	HUD.set_ui_alpha(255)
 	set_hud_used(HUD)
@@ -382,10 +389,10 @@ CAPABILITIES(/datum/hud)
 	READS_FROM(M)
 	return ismob(M) ? M.hud_used : null
 
-/mob/proc/set_hud_used(datum/hud/new_hud)
+/mob/proc/set_hud_used(datum/hud/new_hud) as null
 	rel_set(src, nameof(hud_used), new_hud)
 
-/mob/proc/update_ui_style(UI_style_new, UI_style_alpha_new, UI_style_color_new)
+/mob/proc/update_ui_style(UI_style_new, UI_style_alpha_new as num, UI_style_color_new) as null
 	if(!hud_used)
 		return
 
@@ -420,28 +427,31 @@ CAPABILITIES(/datum/hud)
 		I.set_color(UI_style_color_new)
 		I.set_alpha(UI_style_alpha_new)
 
-/datum/hud/proc/apply_minihud(datum/mini_hud/MH)
+/datum/hud/proc/apply_minihud(datum/mini_hud/MH) as null
 	if(MH in minihuds)
 		return
 	rel_add(src, nameof(minihuds), MH)
 	if(mymob().client)
 		client_screen_remove(mymob().client, miniobjs)
-	miniobjs += MH.get_screen_objs()
+	var/list/screen_objects /*: list(/atom/movable/screen) */ = MH.get_screen_objs()
+	LAZYADD(miniobjs, screen_objects)
 	if(mymob().client)
 		client_screen_add(mymob().client, miniobjs)
 
-/datum/hud/proc/remove_minihud(datum/mini_hud/MH)
+/datum/hud/proc/remove_minihud(datum/mini_hud/MH) as null
 	if(!(MH in minihuds))
 		return
 	rel_remove(src, nameof(minihuds), MH)
 	if(mymob().client)
 		client_screen_remove(mymob().client, miniobjs)
-	miniobjs -= MH.get_screen_objs()
+	var/list/screen_objects /*: list(/atom/movable/screen) */ = MH.get_screen_objs()
+	if(miniobjs)
+		miniobjs -= screen_objects
 	if(mymob().client)
 		client_screen_add(mymob().client, miniobjs)
 
 //Triggered when F12 is pressed (Unless someone changed something in the DMF)
-/mob/verb/button_pressed_F12(full = 0 as null)
+/mob/verb/button_pressed_F12(full = 0 as null) as num
 	set name = "F12"
 	set hidden = 1
 
@@ -455,7 +465,7 @@ CAPABILITIES(/datum/hud)
 
 	toggle_hud_vis(full)
 
-/mob/proc/toggle_hud_vis(full)
+/mob/proc/toggle_hud_vis(full as num) as num
 	if(!client)
 		return FALSE
 
@@ -495,7 +505,7 @@ CAPABILITIES(/datum/hud)
 	hud_used.reorganize_alerts()
 	return TRUE
 
-/mob/living/carbon/human/toggle_hud_vis(full)
+/mob/living/carbon/human/toggle_hud_vis(full as num)
 	if(!(. = ..()))
 		return FALSE
 
@@ -518,7 +528,7 @@ CAPABILITIES(/datum/hud)
 		client_screen_remove(client, hud_used?.zone_sel)	//zone_sel is a mob variable for some reason.
 
 //Similar to button_pressed_F12() but keeps zone_sel, gun_setting_icon, and healths.
-/mob/proc/toggle_zoom_hud()
+/mob/proc/toggle_zoom_hud() as null
 	if(!hud_used)
 		return
 	if(!ishuman(src))
@@ -555,16 +565,16 @@ CAPABILITIES(/datum/hud)
 	hud_used.hidden_inventory_update()
 	hud_used.persistant_inventory_update()
 
-/mob/proc/add_click_catcher()
+/mob/proc/add_click_catcher() as null
 	client_screen_add(client, GLOB.click_catcher)
 
 /mob/new_player/add_click_catcher()
 	return
 
-/mob/living/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE)
+/mob/living/create_mob_hud(datum/hud/HUD, apply_to_client = TRUE as num)
 	..()
 
-	var/list/hud_elements = list()
+	var/list/hud_elements /*: list(/atom/movable/screen/lleill|/atom/movable/screen/shadekin|/atom/movable/screen/xenochimera/danger_level) */ = list()
 	rel_set(hud_used, nameof(/datum/hud::shadekin_display), new /atom/movable/screen/shadekin())
 	hud_used?.shadekin_display?.screen_loc = ui_shadekin_display
 	hud_used?.shadekin_display?.icon_state = "shadekin"
@@ -591,7 +601,7 @@ CAPABILITIES(/datum/hud)
  * All these do is manage the amount of huds on screen and set the HUD.
 */
 ///Add an ammo hud to the user informing of the ammo count of G
-/datum/hud/proc/add_ammo_hud(mob/living/user, obj/item/gun/G)
+/datum/hud/proc/add_ammo_hud(mob/living/user, obj/item/gun/G) as null
 	if(length(ammo_hud_list) >= MAX_AMMO_HUD_POSSIBLE)
 		return
 	var/atom/movable/screen/ammo/ammo_hud = new
@@ -602,7 +612,7 @@ CAPABILITIES(/datum/hud)
 	ammo_hud.update_hud(user, G)
 
 ///Remove the ammo hud related to the gun G from the user
-/datum/hud/proc/remove_ammo_hud(mob/living/user, obj/item/gun/G)
+/datum/hud/proc/remove_ammo_hud(mob/living/user, obj/item/gun/G) as null
 	var/atom/movable/screen/ammo/ammo_hud = ammo_hud_for(G)
 	if(isnull(ammo_hud))
 		return
@@ -616,12 +626,12 @@ CAPABILITIES(/datum/hud)
 		i++
 
 ///Update the ammo hud related to the gun G
-/datum/hud/proc/update_ammo_hud(mob/living/user, obj/item/gun/G)
+/datum/hud/proc/update_ammo_hud(mob/user, obj/item/gun/G) as null
 	var/atom/movable/screen/ammo/ammo_hud = ammo_hud_for(G)
 	ammo_hud?.update_hud(user, G)
 
 /// Our ammo hud for gun G, or null.
-/datum/hud/proc/ammo_hud_for(obj/item/gun/G)
+/datum/hud/proc/ammo_hud_for(obj/item/gun/G) as /atom/movable/screen/ammo
 	if(!G)
 		return null
 	for(var/atom/movable/screen/ammo/ammo_hud as anything in ammo_hud_list)

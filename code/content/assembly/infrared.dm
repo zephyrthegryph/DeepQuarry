@@ -11,7 +11,7 @@ MATERIAL_MIX(/obj/item/assembly/infra, list(MAT_STEEL = 1000, MAT_GLASS = 500))
 	secured = 0
 
 	var/visible = 0 as num
-	var/list/i_beams = null
+	var/list/i_beams = null //: list(/obj/effect/beam/i_beam)
 
 CAPABILITIES(/obj/item/assembly/infra)
 	owns_many(nameof(i_beams))
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/assembly/infra)
 		toggle_state(FALSE)
 	return secured
 
-/obj/item/assembly/infra/proc/toggle_state(picked)
+/obj/item/assembly/infra/proc/toggle_state(picked as num) as num
 	if(!isnull(picked))
 		set_on(picked)
 	else
@@ -53,11 +53,11 @@ CAPABILITIES(/obj/item/assembly/infra)
 /obj/item/assembly/infra/holder_layers()
 	return on ? list("infrared_on") : null
 
-/obj/item/assembly/infra/proc/infra_step(datum/act/timer/A)
+/obj/item/assembly/infra/proc/infra_step(datum/act/timer/A) as null
 	if(!i_beams && (istype(loc, /turf) || (holder() && istype(holder().loc, /turf))))
 		create_beams()
 
-/obj/item/assembly/infra/proc/create_beams(limit = 8)
+/obj/item/assembly/infra/proc/create_beams(limit = 8 as num) as null
 	var/current_spot = get_turf(src)
 	for(var/i = 1 to limit)
 		var/obj/effect/beam/i_beam/I = new /obj/effect/beam/i_beam(current_spot)
@@ -71,16 +71,16 @@ CAPABILITIES(/obj/item/assembly/infra)
 		I.visible = visible
 
 /// Old attack_hand: clear the beams before falling through to normal pickup.
-/obj/item/assembly/infra/proc/interaction_hand(datum/act/op/A)
+/obj/item/assembly/infra/proc/interaction_hand(datum/act/op/A) as num
 	QDEL_LIST_NULL(i_beams)
 	return OP_DECLINE
 
-/obj/item/assembly/infra/Move(atom/newloc, direct = 0, movetime)
+/obj/item/assembly/infra/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/t = dir
 	. = ..()
 	set_dir(t)
 
-/obj/item/assembly/infra/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/assembly/infra/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	QDEL_LIST_NULL(i_beams)
 
@@ -90,13 +90,13 @@ CAPABILITIES(/obj/item/assembly/infra)
 	QDEL_LIST_NULL(i_beams)
 	return TRUE
 
-/obj/item/assembly/infra/proc/trigger_beam()
+/obj/item/assembly/infra/proc/trigger_beam() as num
 	if(!COOLDOWN_FINISHED(src, next_activate))
 		return FALSE
 	pulse(0)
 	QDEL_LIST_NULL(i_beams) //They will get recreated next process() if the situation is still appropriate
 	if(!holder())
-		visible_message("[icon2html(src,viewers(src))] *beep* *beep*")
+		visible_message("[icon2html(src,exterior_viewers(src))] *beep* *beep*")
 
 /obj/item/assembly/infra/ui_prepare(mob/user, datum/tgui/ui)
 	if(!secured)
@@ -105,16 +105,16 @@ CAPABILITIES(/obj/item/assembly/infra)
 	return TRUE
 
 /obj/item/assembly/infra/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["on"] = on
 	data["visible"] = visible
 	return data
 
-/obj/item/assembly/infra/proc/ui_act_state(datum/act/op/A)
+/obj/item/assembly/infra/proc/ui_act_state(datum/act/op/A) as num
 	toggle_state()
 	return TRUE
 
-/obj/item/assembly/infra/proc/ui_act_visible(datum/act/op/A)
+/obj/item/assembly/infra/proc/ui_act_visible(datum/act/op/A) as num
 	set_visible(!visible)
 	for(var/obj/effect/beam/i_beam/I as anything in i_beams)
 		I.visible = visible
@@ -131,11 +131,11 @@ CAPABILITIES(/obj/item/assembly/infra)
 	var/visible = 0 as num
 	anchored = TRUE
 
-/obj/effect/beam/i_beam/proc/hit()
+/obj/effect/beam/i_beam/proc/hit() as null
 	master()?.trigger_beam()
 	consume(src)
 
-/obj/effect/beam/i_beam/proc/i_beam_step(datum/act/timer/A)
+/obj/effect/beam/i_beam/proc/i_beam_step(datum/act/timer/A) as null
 	if(loc?.density || !master())
 		consume(src)
 		return
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/effect/beam/i_beam)
 	every(2 SECONDS, then(PROC_REF(i_beam_step)))
 
 /// Something walked into it (the bump action's notice).
-/obj/effect/beam/i_beam/proc/bumped_into(datum/act/A)
+/obj/effect/beam/i_beam/proc/bumped_into(datum/act/A) as null
 	hit()
 
 /obj/effect/beam/i_beam/Crossed(atom/movable/AM)

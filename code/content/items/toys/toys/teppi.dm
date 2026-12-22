@@ -11,7 +11,7 @@
 	icon_state = "teppialt"
 
 /// Old attack_self: the teppi noise, then the plushie's squeeze.
-/obj/item/toy/plushie/teppi/squeezed(mob/user, stance)
+/obj/item/toy/plushie/teppi/squeezed(mob/user, stance as text)
 	if(stance == I_HURT || stance == I_GRAB)
 		play_sfx(user, SFX_VOICE_TEPPI_ROAR)
 	else

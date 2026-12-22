@@ -12,7 +12,7 @@ CAPABILITIES(/datum/tgui_module/gyrotron_control)
 	op("set_str", ui_act("set_str", arg("gyro", schema_text(32)), arg("str", num())), then(PROC_REF(ui_act_set_str)))
 	op("set_rate", ui_act("set_rate", arg("gyro", schema_text(32)), arg("rate", num())), then(PROC_REF(ui_act_set_rate)))
 
-/datum/tgui_module/gyrotron_control/proc/ui_act_set_tag(datum/act/op/A)
+/datum/tgui_module/gyrotron_control/proc/ui_act_set_tag(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/new_ident = sanitize_text(A.answer.value)
@@ -22,14 +22,14 @@ CAPABILITIES(/datum/tgui_module/gyrotron_control)
 	return OP_OK
 
 /// The gyrotrons the window lists: those on this console's tag.
-/datum/tgui_module/gyrotron_control/proc/listed_gyros()
-	var/list/listed = list()
+/datum/tgui_module/gyrotron_control/proc/listed_gyros() as /list /*returns: list(/obj/machinery/power/emitter/gyrotron)*/
+	var/list/listed /*: list(/obj/machinery/power/emitter/gyrotron) */ = list()
 	for(var/obj/machinery/power/emitter/gyrotron/G in registry_all(REGISTRY_GYROTRONS, gyro_tag))
 		if(G.id_tag == gyro_tag)
 			listed += G
 	return listed
 
-/datum/tgui_module/gyrotron_control/proc/ui_act_toggle_active(datum/act/op/A, gyro)
+/datum/tgui_module/gyrotron_control/proc/ui_act_toggle_active(datum/act/op/A, gyro as text) as num
 	var/mob/user = A.actor
 	var/obj/machinery/power/emitter/gyrotron/G = ui_member(gyro, listed_gyros(), /obj/machinery/power/emitter/gyrotron)
 	if(!G)
@@ -37,14 +37,14 @@ CAPABILITIES(/datum/tgui_module/gyrotron_control)
 	G.activate(user)
 	return TRUE
 
-/datum/tgui_module/gyrotron_control/proc/ui_act_set_str(datum/act/op/A, gyro, str)
+/datum/tgui_module/gyrotron_control/proc/ui_act_set_str(datum/act/op/A, gyro as text, str as num) as num
 	var/obj/machinery/power/emitter/gyrotron/G = ui_member(gyro, listed_gyros(), /obj/machinery/power/emitter/gyrotron)
 	var/new_strength = str
 	if(new_strength && G)
 		G.set_beam_power(new_strength)
 	return TRUE
 
-/datum/tgui_module/gyrotron_control/proc/ui_act_set_rate(datum/act/op/A, gyro, rate)
+/datum/tgui_module/gyrotron_control/proc/ui_act_set_rate(datum/act/op/A, gyro as text, rate as num) as num
 	var/obj/machinery/power/emitter/gyrotron/G = ui_member(gyro, listed_gyros(), /obj/machinery/power/emitter/gyrotron)
 	var/new_delay = rate
 	if(new_delay && G)
@@ -52,8 +52,8 @@ CAPABILITIES(/datum/tgui_module/gyrotron_control)
 	return TRUE
 
 /datum/tgui_module/gyrotron_control/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/gyros = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
+	var/list/gyros /*: list(list(text = null|num|text)) */ = list()
 
 	for(var/obj/machinery/power/emitter/gyrotron/G in registry_all(REGISTRY_GYROTRONS, gyro_tag))
 		if(G.id_tag == gyro_tag)// && (get_dist(get_turf(G), get_turf(src)) <= scan_range))

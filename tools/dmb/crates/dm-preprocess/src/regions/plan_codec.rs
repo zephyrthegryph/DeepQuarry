@@ -603,7 +603,7 @@ pub fn restore_plan<P: SourceProvider>(bytes: &[u8], provider: &P) -> Result<Res
                 scope.spawn(move || {
                     for ((source, file), out) in sources.iter().zip(files).zip(out.iter_mut()) {
                         *out = source.as_ref().is_some_and(|source| {
-                            text_digest(source.original().as_str()) == u128::from_le_bytes(file.digest)
+                            source.content_hash() == u128::from_le_bytes(file.digest)
                         });
                     }
                 });

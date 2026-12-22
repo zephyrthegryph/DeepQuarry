@@ -8,7 +8,7 @@
 //			. += "The IV drip is [mode ? "injecting" : "taking blood"]."
 
 /// The state lines after the description. Override with `. = ..()` then `. += "..."`.
-/atom/proc/examine_lines(mob/user) as /list
+/atom/proc/examine_lines(mob/user) as /list /*returns: list(text)*/
 	SHOULD_CALL_PARENT(TRUE)
 	. = caps_examine(src, user)
 	. += examine_collect(src, user)

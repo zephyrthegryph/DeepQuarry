@@ -18,9 +18,9 @@ REGISTRY_MEMBERSHIP(/obj/structure/janitorialcart, REGISTRY_JANITORIAL_CARTS)
 	var/has_items = FALSE as num
 	var/dismantled = TRUE as num
 	var/signs = 0 as num	//maximum capacity hardcoded below
-	var/list/tgui_icons
+	var/list/tgui_icons //: list(text = text)
 
-	var/static/list/equippable_item_whitelist
+	var/static/list/equippable_item_whitelist //: list(path)
 
 
 CAPABILITIES(/obj/structure/janitorialcart)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Mount bucket"), then(PROC_REF(interaction_drag)))
 
-/obj/structure/janitorialcart/proc/equip_janicart_item(mob/user, obj/item/I)
+/obj/structure/janitorialcart/proc/equip_janicart_item(mob/user, obj/item/I) as num
 	if(!equippable_item_whitelist)
 		equippable_item_whitelist = typecacheof(list(
 			/obj/item/storage/bag/trash,
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	user.balloon_alert(user, "you put [I] into [src].")
 	return TRUE
 
-/obj/structure/janitorialcart/proc/setTguiIcon(key, atom/A)
+/obj/structure/janitorialcart/proc/setTguiIcon(key as text, atom/A) as null
 	if(!istype(A) || !key)
 		return
 
@@ -118,19 +118,19 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	set_tgui_icons_at("[key]", "'data:image/png;base64,[icon2base64(F)]'")
 	SStgui.update_uis(src)
 
-/obj/structure/janitorialcart/proc/nullTguiIcon(key)
+/obj/structure/janitorialcart/proc/nullTguiIcon(key as text) as null
 	if(!key)
 		return
 	remove_tgui_icons(key)
 	SStgui.update_uis(src)
 
-/obj/structure/janitorialcart/proc/clearTguiIcons()
+/obj/structure/janitorialcart/proc/clearTguiIcons() as null
 	clear_tgui_icons()
 	SStgui.update_uis(src)
 
 
 // drops its cached tgui icons.
-/obj/structure/janitorialcart/on_destroy(force)
+/obj/structure/janitorialcart/on_destroy(force as num)
 	clearTguiIcons()
 	..()
 
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	else
 		. += "[icon2html(src, user.client)] There is no bucket mounted on it!"
 
-/obj/structure/janitorialcart/proc/interaction_drag(datum/act/op/A)
+/obj/structure/janitorialcart/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/atom/movable/O = A.dragged
 	if (istype(O, /obj/structure/mopbucket) && !mybucket)
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/structure/janitorialcart/proc/interaction_item(datum/act/op/A)
+/obj/structure/janitorialcart/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/mop) || istype(I, /obj/item/reagent_containers/glass/rag) || istype(I, /obj/item/soap))
@@ -196,16 +196,16 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	return TRUE
 
 /// A cart that holds nothing can be taken apart.
-/obj/structure/janitorialcart/proc/empty_cart(datum/act/op/A)
+/obj/structure/janitorialcart/proc/empty_cart(datum/act/op/A) /*returns: path*/
 	return (!has_items) ? null : MSG(req_failed)
 
-/obj/structure/janitorialcart/proc/wrench_act_done(datum/act/op/A)
+/obj/structure/janitorialcart/proc/wrench_act_done(datum/act/op/A) as null
 	dismantle(A.actor)
 
 //New Altclick functionality!
 //Altclick the cart with a mop to stow the mop away
 //Altclick the cart with a reagent container to pour things into the bucket without putting the bottle in trash
-/obj/structure/janitorialcart/proc/interaction_alt(datum/act/op/A)
+/obj/structure/janitorialcart/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(user.incapacitated() || !Adjacent(user))	return TRUE
 	var/obj/I = user.get_active_hand()
@@ -216,13 +216,13 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		C.afterattack(mybucket, user, 1, null, I_HELP) // refilling from the bucket is a peaceful use
 	return TRUE
 
-/obj/structure/janitorialcart/proc/interaction_hand(datum/act/op/A)
+/obj/structure/janitorialcart/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
 
 /obj/structure/janitorialcart/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text = text)|null|text) */ = list()
 
 	data["mybag"] = mybag ? capitalize(mybag.name) : null
 	data["mybucket"] = mybucket ? capitalize(mybucket.name) : null
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	data["icons"] = (tgui_icons || list())
 	return data
 
-/obj/structure/janitorialcart/proc/ui_act_bag(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_bag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(mybag)
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		equip_janicart_item(user, I)
 	return TRUE
 
-/obj/structure/janitorialcart/proc/ui_act_mop(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_mop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(mymop)
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		equip_janicart_item(user, I)
 	return TRUE
 
-/obj/structure/janitorialcart/proc/ui_act_spray(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_spray(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(myspray)
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		equip_janicart_item(user, I)
 	return TRUE
 
-/obj/structure/janitorialcart/proc/ui_act_replacer(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_replacer(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(myreplacer)
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		equip_janicart_item(user, I)
 	return TRUE
 
-/obj/structure/janitorialcart/proc/ui_act_sign(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_sign(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = user.get_active_hand()
 	if(istype(I, /obj/item/clothing/suit/caution) && signs < 4)
@@ -299,7 +299,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		user.balloon_alert(user, "[src] doesn't have any signs left.")
 	return TRUE
 
-/obj/structure/janitorialcart/proc/ui_act_bucket(datum/act/op/A)
+/obj/structure/janitorialcart/proc/ui_act_bucket(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(mybucket)
 		mybucket.forceMove(get_turf(user))
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 	look.overlay("cart_sign[signs]", when = signs > 0)
 
 //This is called if the cart is caught in an explosion, or destroyed by weapon fire
-/obj/structure/janitorialcart/proc/spill(chance = 100)
+/obj/structure/janitorialcart/proc/spill(chance = 100 as num) as null
 	var/turf/dropspot = get_turf(src)
 	if (mymop && prob(chance))
 		mymop.forceMove(dropspot)
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/structure/janitorialcart)
 
 	clearTguiIcons()
 
-/obj/structure/janitorialcart/proc/dismantle(mob/user = null)
+/obj/structure/janitorialcart/proc/dismantle(mob/user = null) as null
 	if (!dismantled)
 		if (has_items)
 			spill()
@@ -376,6 +376,6 @@ CAPABILITIES(/obj/structure/janitorialcart)
 		replace_with(src, /obj/item/stack/rods, 20)
 
 /// A blast spills the gear before it lands; the hit goes on.
-/obj/structure/janitorialcart/proc/janicart_blast(datum/act/hit/explosion/A)
+/obj/structure/janitorialcart/proc/janicart_blast(datum/act/hit/explosion/A) as text
 	spill(100 / A.packet.severity)
 	return HOOK_DECLINE

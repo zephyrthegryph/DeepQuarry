@@ -1,5 +1,5 @@
 // Concrete world bridges for containment's engine-declared interfaces.
-/atom/create_spawn_line(path, value)
+/atom/create_spawn_line(path as text, value)
 	var/list/spec = resolve_spawn_value(value)
 	for(var/i in 1 to max(1, spec["count"]))
 		spawn_with_variant(path, src, spec["variant"])
@@ -10,20 +10,20 @@
 /atom/containment_drop_location()
 	return drop_location()
 
-/atom/containment_armor_share(key, penetration)
+/atom/containment_armor_share(key as text, penetration as num)
 	return armor_average_percent(get_armor().effective(key, penetration)) / 100
 
-/atom/containment_bay_share(datum/relation_definition/slot/def, effect)
+/atom/containment_bay_share(datum/relation_definition/slot/def, effect as num)
 	return bay_share(src, def, effect)
 
 /mob/living/containment_living()
 	return TRUE
 
-/atom/containment_slot_changed(slot_id, atom/movable/thing, inserted)
+/atom/containment_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	return occupant_pod_slot_changed(src, slot_id, thing, inserted)
 
 /atom/receive_containment_damage(datum/damage_packet/packet)
 	return receive_damage(packet)
 
-/atom/movable/containment_fire(temperature, volume)
+/atom/movable/containment_fire(temperature as num, volume as num)
 	return fire_act(temperature, volume)

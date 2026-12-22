@@ -26,7 +26,7 @@ GLOBAL_DATUM_INIT(tgui_not_incapacitated_turf_state, /datum/tgui_state/not_incap
 	..()
 	turf_check = no_turfs
 
-/datum/tgui_state/not_incapacitated_state/can_use_topic(src_object, mob/user)
+/datum/tgui_state/not_incapacitated_state/can_use_topic(src_object /*: /datum */, mob/user)
 	if(user.stat)
 		return STATUS_CLOSE
 	if(user.incapacitated() || (turf_check && !isturf(user.loc)))

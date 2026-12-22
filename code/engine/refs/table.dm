@@ -4,32 +4,32 @@
 // ---------------------------------------------------------------- declaring
 
 /// The (successor var, successor's var) of an OWN_HAND_OVER entry, or null: only an entry that declares one carries the tenth slot.
-/proc/own_entry_successor(list/entry)
+/proc/own_entry_successor(list/entry /*: tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null)|tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null, tuple(text, text)) */) as /list /*returns: tuple(text, text)*/
 	return length(entry) >= OWNE_TO ? entry[OWNE_TO] : null
 
 /// One declaration entry, made by owns()/shares()/proto()/rel_one()/rel_many()/rel_key(). Shared
 /// per type (never write one after it is returned).
 /datum/own_entry
 	/// The declared var (null for rel_key()).
-	var/var_name
+	var/var_name as text|null
 	/// The table entry list(kind, arg, partner, extra, is_list, watch, other_deleted, on_unlink), or
 	/// null for an annotation-only entry.
-	var/list/entry
+	var/list/entry //: tuple(num, num|text|/proc|null, text|null, num|tuple(path, text)|null, num, list(text|/datum/native_read)|null, num|null, text|/proc|null, path|null)|tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null, tuple(text, text))|tuple(num, num, text|null, tuple(path, text)|null, num, list(text|/datum/native_read)|null, num, text|/proc|null, path|null, null, null, num)|null
 	var/keep_after_destroy = FALSE as num
 	var/pool_reset = FALSE as num
 	var/forward = FALSE as num
 	/// rel_key(): instances are keyed targets found through this var.
-	var/keyed_key
+	var/keyed_key //: text|null
 	/// The starting occupant (owns()/rel_one()/rel_many(starts =)): a type path, a list of paths (or
 	/// list(path = count)) for a list var, or the name of a var holding either. Null: none.
-	var/starts
+	var/starts //: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null
 
 /// Interned: an identical declaration made anywhere in the tree (an ancestor's declaration that every
 /// subtype's per-type list repeats, such as /atom's light_sources and heat_subs) is ONE datum and one
 /// entry list, not one per type. Entries are read-only after they are returned, so sharing them is safe.
-/proc/_own_entry(var_name, list/entry, keep_after_destroy, pool_reset, forward, starts)
+/proc/_own_entry(var_name as text, list/entry /*: tuple(num, num|text|/proc|null, text|null, num|tuple(path, text)|null, num, list(text|/datum/native_read)|null, num|null, text|/proc|null, path|null)|tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null, tuple(text, text))|tuple(num, num, text|null, tuple(path, text)|null, num, list(text|/datum/native_read)|null, num, text|/proc|null, path|null, null, null, num)|null */, keep_after_destroy as num, pool_reset as num, forward as num, starts /*: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null */) as /datum/own_entry
 	var/static/list/interned = list()
-	var/list/parts = list("[var_name]", "[!!keep_after_destroy][!!pool_reset][!!forward]", starts_signature(starts))
+	var/list/parts /*: list(null|text) */ = list("[var_name]", "[!!keep_after_destroy][!!pool_reset][!!forward]", starts_signature(starts))
 	for(var/value in entry) // flat: numbers, text, paths, null, and flat lists (extra, watch)
 		parts += islist(value) ? "\[[jointext(value, ",")]\]" : "[value]"
 	// A list of starting occupants (list(path = count)) is not keyed here: such an entry is never shared.
@@ -72,7 +72,7 @@
  *   is made instead, an instance in it makes nothing. A PROC_REF decides everything: it is called with the var's current value and
  *   returns what the var starts with (a type, a list of types, instances it made, or key = instance for an associative owns_many).
  */
-/proc/owns(var_name, policy = OWN_DELETE, policy_proc = null, if_var = null, else_policy = OWN_DELETE, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, type = null, starts = null, is_list = FALSE as num, successor = null, successor_var = null)
+/proc/owns(var_name as text, policy = OWN_DELETE as num, policy_proc /*: /proc|text */ = null, if_var /*: text */ = null, else_policy = OWN_DELETE as num, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, type /*: path */ = null, starts /*: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null */ = null, is_list = FALSE as num, successor /*: text */ = null, successor_var /*: text */ = null) as /datum/own_entry
 	if(policy == OWN_PRIVATE_COPY)
 		if(!isnull(starts))
 			CRASH("owns([var_name]): OWN_PRIVATE_COPY holds a prototype or a private copy of one; it has no starting occupant")
@@ -104,7 +104,7 @@
 /// The OWN_PRIVATE_COPY entry (rel_one/owns(policy = OWN_PRIVATE_COPY)): var_name holds a registered prototype or a
 /// private copy the holder owns (proto_private / proto_set). Teardown deletes private copies only. Internal: write
 /// `rel_one(nameof(v), kind = RELK_OWNED, policy = OWN_PRIVATE_COPY)`.
-/proc/proto(var_name, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num)
+/proc/proto(var_name as text, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num) as /datum/own_entry
 	return _own_entry(var_name, list(OWNK_PROTO, null, null, null, FALSE, null, CLEAR, null, null), keep_after_destroy, pool_reset, forward)
 
 /**
@@ -123,13 +123,13 @@
  *   (draw, should_run, hidden_verbs, tgui_data, needs procs) read. While linked, a state_changed() of the
  *   target (every TRACKED setter raises one) marks the holder changed too.
  */
-/proc/rel_one(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
+/proc/rel_one(var_name as text, type /*: path */ = null, kind = null as num, back = null as text, other_deleted = CLEAR as num, on_unlink /*: /proc|text */ = null, keyed /*: text */ = null, keyed_target /*: path */ = null, list/watch /*: list(text|/datum/native_read) */ = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE as num, starts /*: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null */ = null) as /datum/own_entry
 	return _rel_kind_decl(var_name, FALSE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /// A list relation view: var_name lists any number of entities, each dropped when it dies. The
 /// options are rel_one()'s; with `back` naming this same var the membership is symmetric (linking
 /// A to B lists each in the other's var).
-/proc/rel_many(var_name, type = null, kind = null, back = null, other_deleted = CLEAR, on_unlink = null, keyed = null, keyed_target = null, list/watch = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE, starts = null)
+/proc/rel_many(var_name as text, type /*: path */ = null, kind = null as num, back = null as text, other_deleted = CLEAR as num, on_unlink /*: /proc|text */ = null, keyed /*: text */ = null, keyed_target /*: path */ = null, list/watch /*: list(text|/datum/native_read) */ = null, keep_after_destroy = FALSE as num, pool_reset = FALSE as num, forward = FALSE as num, policy = OWN_DELETE as num, starts /*: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null */ = null) as /datum/own_entry
 	return _rel_kind_decl(var_name, TRUE, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, watch, keep_after_destroy, pool_reset, forward, policy, starts)
 
 /**
@@ -144,7 +144,7 @@
  *                  rel_one(nameof(cell), /obj/item/cell, kind = RELK_OWNED, policy = OWN_SPILL, starts = nameof(cell_type))
  * Giving back = without a kind means RELK_PAIRED. Every write of a view publishes both ends.
  */
-/proc/_rel_kind_decl(var_name, is_list, type, kind, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, policy = OWN_DELETE, starts = null)
+/proc/_rel_kind_decl(var_name as text, is_list as num, type /*: path */, kind as num, back as text, other_deleted as num, on_unlink /*: /proc|text */, keyed /*: text */, keyed_target /*: path */, list/watch /*: list(text|/datum/native_read) */, keep_after_destroy as num, pool_reset as num, forward as num, policy = OWN_DELETE as num, starts /*: path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null */ = null) as /datum/own_entry
 	if(isnull(kind))
 		kind = back ? RELK_PAIRED : RELK_REF
 	if(!isnull(starts) && kind != RELK_OWNED)
@@ -164,12 +164,12 @@
 
 /// A keyed target: instances of this type are found by keyed relations (rel_one/rel_many with
 /// `keyed_target =` this type) through their var `key_var`.
-/proc/rel_key(key_var)
+/proc/rel_key(key_var /*: text */) as /datum/own_entry
 	var/datum/own_entry/E = new
 	E.keyed_key = key_var
 	return E
 
-/proc/_rel_decl(var_name, is_list, type, back, other_deleted, on_unlink, keyed, keyed_target, list/watch, keep_after_destroy, pool_reset, forward, unindexed = FALSE as num)
+/proc/_rel_decl(var_name as text, is_list as num, type /*: path */, back as text, other_deleted as num, on_unlink /*: /proc|text */, keyed /*: text */, keyed_target /*: path */, list/watch /*: list(text|/datum/native_read) */, keep_after_destroy as num, pool_reset as num, forward as num, unindexed = FALSE as num) as /datum/own_entry
 	var/shape = RELS_PLAIN
 	if(back)
 		shape = (is_list && back == var_name) ? RELS_SYMMETRIC : RELS_PAIR
@@ -187,21 +187,21 @@
 /// The declarations collected from one type's capabilities and its CAPABILITIES relation entries.
 /datum/own_decls
 	/// var name -> entry list(kind, arg, partner, extra, is_list, watch, other_deleted, on_unlink)
-	var/list/entries = list() // ALLOW(instance_list): one per declaring type, always filled by the collector and handed to the table
+	var/list/entries = list() /* ALLOW(instance_list): one per declaring type, always filled by the collector and handed to the table */ //: list(text = tuple(num, num|text|/proc|null, text|null, num|tuple(path, text)|null, num, list(text|/datum/native_read)|null, num|null, text|/proc|null, path|null)|tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null, tuple(text, text))|tuple(num, num, text|null, tuple(path, text)|null, num, list(text|/datum/native_read)|null, num, text|/proc|null, path|null, null, null, num))
 	/// "var: ..." lines for a var declared with two kinds across the hierarchy.
-	var/list/conflicts
+	var/list/conflicts //: list(text)
 	/// Annotations: keep_after_destroy / pool_reset / forward var names.
-	var/list/keep
-	var/list/pool_reset
-	var/list/forward
+	var/list/keep //: list(text)
+	var/list/pool_reset //: list(text)
+	var/list/forward //: list(text)
 	/// rel_key(): instances are keyed targets found through `key`.
-	var/keyed_key
+	var/keyed_key //: text|null
 	/// var name -> starting occupant spec (owns(starts =)); a later declaration (a subtype's) replaces an earlier one.
-	var/list/starts
+	var/list/starts //: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null)
 
 /// Records one declaration. One kind per var across the hierarchy: a subtype may change an own
 /// policy or a relation's options, never the kind. A conflict is reported when the table is built.
-/datum/own_decls/proc/add(datum/own_entry/E)
+/datum/own_decls/proc/add(datum/own_entry/E) as null
 	if(!istype(E))
 		LAZYADD(conflicts, "[E]: not an owns()/shares()/proto()/rel_one()/rel_many()/rel_key() entry")
 		return
@@ -222,10 +222,11 @@
 		return
 	var/list/old = entries[var_name]
 	if(old && old[OWNE_KIND] != entry[OWNE_KIND])
-		LAZYADD(conflicts, "[var_name]: declared [own_kind_name(old[OWNE_KIND])] by an ancestor and [own_kind_name(entry[OWNE_KIND])] here")
+		var/log_line = "[var_name]: declared [own_kind_name(old[OWNE_KIND])] by an ancestor and [own_kind_name(entry[OWNE_KIND])] here"
+		LAZYADD(conflicts, log_line)
 	entries[var_name] = entry
 
-/proc/own_kind_name(kind)
+/proc/own_kind_name(kind as num) as text
 	switch(kind)
 		if(OWNK_OWN)
 			return "OWN"
@@ -241,36 +242,38 @@
 
 /// One type's ownership table. Read-only after build.
 /datum/own_table
-	var/owner_type
+	var/owner_type //: path|null
+	/// Resolved after link refinement. Only singular fields with a shorter structural path.
+	var/list/write_paths //: list(text = num)
 	/// var name -> entry
-	var/list/entries
+	var/list/entries //: list(text = tuple(num, num|text|/proc|null, text|null, num|tuple(path, text)|null, num, list(text|/datum/native_read)|null, num|null, text|/proc|null, path|null)|tuple(num, num|text|/proc, text|null, num|null, num, null, num, null, path|null, tuple(text, text))|tuple(num, num, text, null, num, null, num, text|null, path|null, null, num)|tuple(num, num, text|null, tuple(path, text)|null, num, list(text|/datum/native_read)|null, num, text|/proc|null, path|null, null, null, num))
 	/// Var names by kind, in declaration order.
-	var/list/own_vars
-	var/list/ref_vars
-	var/list/proto_vars
-	var/list/shared_vars
+	var/list/own_vars //: list(text)
+	var/list/ref_vars //: list(text)
+	var/list/proto_vars //: list(text)
+	var/list/shared_vars //: list(text)
 	/// Keyed relation var names.
-	var/list/keyed_vars
+	var/list/keyed_vars //: list(text)
 	/// keep_after_destroy names.
-	var/list/keep_vars
+	var/list/keep_vars //: list(text)
 	/// TRUE when the type declares nothing to tear down (the fast path).
 	var/empty = TRUE as num
 	/// TRUE when materialize/dematerialize has keyed-link work (keyed views, or a keyed target).
 	var/materialize_work = FALSE as num
 	/// forward-annotated var names (rel_forward_state()), or null.
-	var/list/forward_vars
+	var/list/forward_vars //: list(text)
 	/// The key var when instances are keyed targets (rel_key()), or null.
-	var/keyed_key
+	var/keyed_key //: text|null
 	/// REL vars declared with watch =, or null.
-	var/list/watch_vars
+	var/list/watch_vars //: list(text)
 	/// var name -> starting occupant spec (owns(starts =)), made by own_init_starts() at init, or null.
-	var/list/start_vars
+	var/list/start_vars //: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null)
 	/// var name -> list(var = value) applied to each starting occupant once built (owns_*(starts_set =)), or null.
-	var/list/start_sets
+	var/list/start_sets //: list(text = list(text = json|path|/datum|/file|/icon|/proc|list(/datum|path)))
 	/// var name -> PROC_REF the holder runs with an occupant that left the var (owns_*(on_lost =)), or null.
-	var/list/lost_handlers
+	var/list/lost_handlers //: list(text = text|path)
 	/// var name -> TRUE for the starting occupants built before the Initialize() chain runs (owns_*(early = TRUE)), or null.
-	var/list/early_vars
+	var/list/early_vars //: list(text = num)
 	/// ENGINE_HOOK_*: the engine work the type's compiled declarations (code/engine/declare) ask for at init, or 0.
 	var/engine_hooks = 0 as num
 
@@ -281,9 +284,9 @@
 	// and keys that are not type paths (this one always is).
 	return _CACHED_KEY_FAST(own_table, D.type, D)
 
-DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
+DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER) //: list(path = /datum/own_table)
 
-/proc/build_own_table(datum/D)
+/proc/build_own_table(datum/D) as /datum/own_table
 	var/datum/own_table/T = new
 	T.owner_type = D.type
 	var/datum/own_decls/decl = new
@@ -370,12 +373,22 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 
 /// The kind x value matrix, per built table (boot and first use): the checks that need an
 /// instance. The static half (declared var types) is tools/ci/ownership_lint.py.
-/proc/own_validate_table(datum/D, datum/own_table/T)
+/proc/own_validate_table(datum/D, datum/own_table/T) as null
 	for(var/var_name in T.entries)
 		if(!(var_name in D.vars))
 			continue
 		var/list/entry = T.entries[var_name]
 		var/value = D.get_var_by_name(var_name)
+		// Compile against final inherited declarations, including capability parts and
+		// inverse links. Keep publication live: even a callback within this write can
+		// register a reader that must see its result.
+		if(!entry[OWNE_LIST])
+			if(entry[OWNE_KIND] == OWNK_OWN)
+				LAZYSET(T.write_paths, var_name, OWNK_OWN)
+			// on_unlink cannot run when inserting into an empty view. Clearing
+			// and replacement still use rel_view_set and deliver that callback.
+			else if(entry[OWNE_KIND] == OWNK_REL && entry[OWNE_ARG] == RELS_PLAIN && !entry[OWNE_PARTNER] && !entry[OWNE_EXTRA] && !entry[OWNE_WATCH] && GLOB?.list_states_built && !list_state_of(D, var_name))
+				LAZYSET(T.write_paths, var_name, OWNK_REL)
 		switch(entry[OWNE_KIND])
 			if(OWNK_OWN)
 				var/policy = entry[OWNE_ARG]
@@ -406,7 +419,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 /// an owned child disposed of, a proto swapped). Before the registry exists nothing listens.
 /// This is the one path a relation write marks what reads it: a list view written in place (a member added or removed) and a single ref come here alike, so a reader
 /// is marked once per write and a var nothing reads marks nothing (a bookkeeping list stays free to be written from anywhere).
-/proc/own_field_changed(datum/holder, var_name)
+/proc/own_field_changed(datum/holder, var_name as text) as null
+	if(!GLOB)
+		return // No observers or relation indexes exist before global setup.
 	if(!holder)
 		if(GLOB?.derived_read_vars?[var_name])
 			derived_var_touched(holder, var_name)
@@ -418,7 +433,9 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 	var/derived = GLOB?.derived_read_vars?[var_name]
 	var/hop_key = GLOB?.change_hop_keys?[var_name]
 	var/datum/rx_state/S = holder.rx
-	var/dynamic = S && (S.observed || S.worn_watched || S.hooks)
+	// Match rx_readers: a subscriber to a different key cannot consume this
+	// write. Worn looks still follow every field and hooks can follow hops.
+	var/dynamic = S && (S.observed?[var_name] || S.worn_watched || S.hooks)
 	var/stat_key = GLOB?.stat_input_keys?[var_name]
 	var/stat_global = stat_key && (GLOB.stat_hop_index?[var_name] || GLOB.stat_sys_vars?[var_name])
 	if(!bits && !derived && !hop_key && !dynamic && !stat_global)
@@ -493,24 +510,24 @@ DECLARE_SHARED_CACHE(own_table, GLOBAL_PROC_REF(build_own_table), SC_NEVER)
 	BOOT_PHASE_END(bp_all, "ofc full path total: [var_name]", holder)
 
 /// TRUE enters every part of own_field_changed() for every write (OFW_ALL: the parity test, debugging).
-GLOBAL_VAR_INIT(own_field_memo_off, FALSE)
+GLOBAL_VAR_INIT(own_field_memo_off, FALSE) //: num|null
 /// Writes own_field_changed() answered from the memo without entering any part (the boot bench reads it).
-GLOBAL_VAR_INIT(own_field_memo_spared, 0)
+GLOBAL_VAR_INIT(own_field_memo_spared, 0) //: num|null
 /// Writes that entered at least one part of own_field_changed() (the boot bench reads it: with own_field_memo_spared, the full-path share).
-GLOBAL_VAR_INIT(own_field_full_paths, 0)
+GLOBAL_VAR_INIT(own_field_full_paths, 0) //: num|null
 
 /// type -> var name -> OFW_* bits: which parts of own_field_changed() a static reader of the type gives work. A static, not a GLOB list: relation
 /// writes run while the globals are still being made.
-/proc/own_field_memo() as /list
+/proc/own_field_memo() as /list /*returns: list(path = list(text = num))*/
 	var/static/list/memo = list() // ALLOW(sys_static_getter): relation writes run while the globals are being made; the memo is a per-type fact table
 	return memo
 
 /// The OFW_* bits of what never changes for holder's type and var_name: a stat of the type that takes it as an input, a contribution or hop of the
 /// type it carries, a draw one hop away, a field channel, a reaction of the type, a lifecycle form or a type-level on_change. Memoized per
 /// (type, var) once every table it folds is built; before that every part is entered (OFW_ALL), as before the memo.
-/proc/own_field_static_work(datum/holder, var_name)
-	var/list/memo = own_field_memo()
-	var/list/by_var = memo[holder.type]
+/proc/own_field_static_work(datum/holder, var_name as text) as num
+	var/list/memo /*: list(path = list(text = num)) */ = own_field_memo()
+	var/list/by_var /*: list(text = num) */ = memo[holder.type]
 	if(by_var)
 		var/known = by_var[var_name]
 		if(!isnull(known))
@@ -525,10 +542,10 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 
 /// own_field_static_work()'s answer, unmemoized: the OFW_* bits of the static half of every part own_field_changed() enters. The dynamic half (the
 /// stat layer's hop index and system reads, derived reads, hop keys, holder.rx) is asked by own_field_changed() itself.
-/proc/own_field_static_readers(datum/holder, var_name)
+/proc/own_field_static_readers(datum/holder, var_name as text) as num
 	. = 0
 	if(GLOB?.stat_input_keys?[var_name])
-		var/datum/stat_type_info/I = stat_type_of(holder)
+		var/datum/stat_type_info/I /*: /datum/stat_type_info|num */ = stat_type_of(holder)
 		if(!I)
 			if(!islist(GLOB?.stat_type_index) || table_of(holder) == table_empty())
 				. |= OFW_STAT_REL | OFW_STAT_IN // the stat tables are not built yet: the stat layer is asked, as before the memo
@@ -549,7 +566,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 		. |= OFW_CHANNEL
 	var/bits = plan_reader_bits(var_name, holder.type)
 	if(bits & PLAN_READ_REACT)
-		var/datum/rx_table/T = GLOB.rx_tables?[holder.type]
+		var/datum/rx_table/T /*: /datum/rx_table|num */ = GLOB.rx_tables?[holder.type]
 		if(isnull(T))
 			T = rx_table_build(holder)
 		if(T && T.read_keys[var_name])
@@ -564,20 +581,20 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 			return . | OFW_READ
 
 // The bare name of a proc path (/obj/foo/proc/bar -> "bar").
-/proc/own_proc_name(proc_path)
+/proc/own_proc_name(proc_path /*: /proc|text */) as text
 	var/text = "[proc_path]"
 	var/slash = findlasttext(text, "/")
 	return slash ? copytext(text, slash + 1) : text
 
 /// The declaration entry for `var_name` on `holder`, or null.
-/proc/own_entry(datum/holder, var_name)
+/proc/own_entry(datum/holder, var_name as text) as /list /*returns: list(text = /datum|/proc|json|path)*/
 	return own_table_of(holder).entries[var_name]
 
 /// The entry for holder.var_name, which must be of `kind`. An undeclared var is reported and null returned: every written var is declared
 /// (owns_one / owns_many with `starts =` for a starting occupant, ref_one / ref_many, a links() end) in the type's CAPABILITIES block, and
 /// the `rel_write_undeclared` lint holds the line statically (doc/rewrite/proposals/relations.md D1). Nothing is learned from a write.
 /// A var of another kind is reported and null is returned.
-/proc/own_entry_of_kind(datum/holder, var_name, kind, is_list = FALSE as num)
+/proc/own_entry_of_kind(datum/holder, var_name as text, kind as num, is_list = FALSE as num) as /list /*returns: list(text = /datum|/proc|json|path)*/
 	var/datum/own_table/T = own_table_of(holder)
 	var/list/entry = T.entries[var_name]
 	if(!entry)
@@ -602,7 +619,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 /// Review 2 M8: an accessor write marks the holder state_changed (refresh.dm). Writes made while the
 /// globals are still being built (a global datum's New()) come before the refresh queue exists and
 /// before anything is drawn, so they mark nothing.
-/proc/own_mark_changed(datum/holder, var_name)
+/proc/own_mark_changed(datum/holder, var_name as text) as null
 	if(!islist(GLOB?.refresh_queue))
 		return
 	state_changed(holder, CHANGE_EXPLICIT, var_name)
@@ -610,7 +627,7 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 /// TRUE when `value` may be written to holder.var_name under `entry`: null, an untyped declaration, or an istype() of
 /// the declared `type` (rel_one/rel_many(type =)). A mismatch is reported (a stack_trace, which fails a test run)
 /// and the caller refuses the write. `entry` may be null (an undeclared view is untyped).
-/proc/own_type_ok(datum/holder, var_name, list/entry, value)
+/proc/own_type_ok(datum/holder, var_name as text, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */, value) as num
 	if(isnull(value) || !entry)
 		return TRUE
 	var/type = entry[OWNE_TYPE]
@@ -626,14 +643,14 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 
 /// The starting occupants in build order: each var after the one its starts_after = names (a cycle, or a name that builds nothing, is reported
 /// and falls back to declaration order).
-/proc/own_order_starts(datum/D, list/starts, list/after)
-	var/list/ordered = list()
-	var/list/visiting = list()
+/proc/own_order_starts(datum/D, list/starts /*: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null) */, list/after /*: list(text = text) */) as /list /*returns: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null)*/
+	var/list/ordered /*: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null) */ = list()
+	var/list/visiting /*: list(text = num) */ = list()
 	for(var/var_name in starts)
 		own_order_visit(D, var_name, starts, after, ordered, visiting)
 	return ordered
 
-/proc/own_order_visit(datum/D, var_name, list/starts, list/after, list/ordered, list/visiting)
+/proc/own_order_visit(datum/D, var_name as text, list/starts /*: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null) */, list/after /*: list(text = text) */, list/ordered /*: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null) */, list/visiting /*: list(text = num) */) as null
 	if(var_name in ordered)
 		return
 	if(visiting[var_name])
@@ -649,22 +666,22 @@ GLOBAL_VAR_INIT(own_field_full_paths, 0)
 	ordered[var_name] = starts[var_name]
 
 /// The open batch of relation writes: holder handle -> var name -> TRUE, or null when none is open (rel_write_batch_begin()).
-GLOBAL_LIST(rel_write_batch)
+GLOBAL_LIST(rel_write_batch) //: list(num|text = list(text = num))
 /// The open batch's nesting depth.
-GLOBAL_VAR_INIT(rel_write_batch_depth, 0)
+GLOBAL_VAR_INIT(rel_write_batch_depth, 0) //: num|null
 /// Writes a batch coalesced, and writes to an atom under construction whose stat work was spared (the boot bench reads both).
-GLOBAL_VAR_INIT(rel_writes_batched, 0)
-GLOBAL_VAR_INIT(rel_writes_construction_spared, 0)
+GLOBAL_VAR_INIT(rel_writes_batched, 0) //: num|null
+GLOBAL_VAR_INIT(rel_writes_construction_spared, 0) //: num|null
 
 /// Opens a batch of relation writes: until the matching rel_write_batch_commit(), what each write would publish (own_field_changed()) is noted once per
 /// (holder, var) instead, and published once at the commit. For a map-load step that links many things to the same holders (pipe nodes to a pipeline,
 /// ports to a machine): the views and the reverse index are written at once as always, only their publishing waits. Nests; the outermost commit publishes.
-/proc/rel_write_batch_begin()
+/proc/rel_write_batch_begin() as null
 	if(!GLOB.rel_write_batch_depth++)
 		GLOB.rel_write_batch = alist() // an alist: a handle is a number, which would index a plain list
 
 /// Closes the batch rel_write_batch_begin() opened: the outermost one publishes every noted (holder, var) once, in the order first written.
-/proc/rel_write_batch_commit()
+/proc/rel_write_batch_commit() as null
 	if(GLOB.rel_write_batch_depth <= 0)
 		stack_trace("rel_write_batch_commit() without rel_write_batch_begin()")
 		return
@@ -672,9 +689,24 @@ GLOBAL_VAR_INIT(rel_writes_construction_spared, 0)
 		return
 	var/list/batch = GLOB.rel_write_batch
 	GLOB.rel_write_batch = null
+	// A publication can delete its receiver or throw. Leave the next
+	// relation readable and report the original fault after the whole batch.
+	var/exception/first_fault
 	for(var/handle in batch)
-		var/datum/holder = handle_get(handle)
-		if(QDELETED(holder))
-			continue
 		for(var/var_name in batch[handle])
-			own_field_changed(holder, var_name)
+			var/datum/holder = handle_get(handle)
+			if(!holder || QDELING(holder))
+				break
+			var/prior_pure_depth = GLOB.op_pure_depth
+			var/prior_output_depth = GLOB.derived_evaluating
+			try
+				own_field_changed(holder, var_name)
+			catch(var/exception/fault)
+				GLOB.op_pure_depth = prior_pure_depth
+				GLOB.derived_evaluating = prior_output_depth
+				if(first_fault)
+					report_caught_exception(fault, "Additional relation batch publication fault")
+				else
+					first_fault = fault
+	if(first_fault)
+		throw first_fault

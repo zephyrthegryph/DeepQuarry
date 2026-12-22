@@ -9,34 +9,34 @@
 // The exhaustive tier sweeps every such type; the normal tier checks a fixed number of them.
 
 /// Set once the reference finder has run for a failing case of the teardown property.
-GLOBAL_VAR_INIT(prop_searched, FALSE)
+GLOBAL_VAR_INIT(prop_searched, FALSE) //: num|null
 
 /// A datum counted as the control for the extra-reference count.
 /datum/prop_control
 
 /// The references to the datum `ref_text` names, counted in a frame of its own (its local, plus whatever else holds it). 0 once it was freed.
-/proc/prop_refs(ref_text)
+/proc/prop_refs(ref_text as text) as num
 	var/datum/D = locate(ref_text)
 	if(!D)
 		return 0
 	return refcount(D)
 
 /// The reference count of a datum deleted the way the subjects are and held by nothing else: the most any subject may report.
-/proc/prop_control_refs()
+/proc/prop_control_refs() as num
 	var/ref_text = prop_control_delete()
 	return prop_refs(ref_text)
 
-/proc/prop_control_delete()
+/proc/prop_control_delete() as text
 	var/datum/prop_control/control = new
 	. = ref(control)
 	qdel(control)
 
 /// A concrete item type (not abstract, not a unit-test fixture) the sweep can make.
-/proc/prop_type_ok(path)
+/proc/prop_type_ok(path /*: /atom/movable */) as num
 	return !is_abstract(path) && ispath(path, /obj/item) && !findtext("[path]", "/fixture_")
 
 /// A concrete type the sweep can make for the declared relation target `path`: `path` itself or its first such subtype.
-/proc/prop_target_path(path)
+/proc/prop_target_path(path /*: path */) as /atom/movable
 	if(!ispath(path, /atom/movable))
 		return null
 	for(var/atom/movable/candidate as anything in typesof(path))
@@ -45,7 +45,7 @@ GLOBAL_VAR_INIT(prop_searched, FALSE)
 	return null
 
 /// The relation entries of `holder_path` the property covers: list(var name, target path), light relations to a type the sweep can make.
-/proc/prop_pairs(holder_path)
+/proc/prop_pairs(holder_path /*: /atom/movable */) as /list
 	. = list()
 	var/atom/movable/H = new_unmaterialized(holder_path, null)
 	if(!H)
@@ -61,14 +61,14 @@ GLOBAL_VAR_INIT(prop_searched, FALSE)
 	qdel(H, TRUE)
 
 /// TRUE when holder var `var_name` of `H` still names the datum `ref_text` names.
-/proc/prop_names(atom/movable/H, var_name, ref_text)
+/proc/prop_names(atom/movable/H, var_name as text, ref_text as text) as num
 	for(var/datum/member as anything in own_values(H, var_name))
 		if(ref(member) == ref_text)
 			return TRUE
 	return FALSE
 
 /// One case: link a holder to a target through `var_name`, delete `which` ("target" or "holder"), return the problems found.
-/proc/prop_case(holder_path, var_name, target_path, which, control_refs)
+/proc/prop_case(holder_path /*: /atom/movable */, var_name as text, target_path, which as text, control_refs as num) as /list
 	var/list/problems = list()
 	var/atom/movable/H = new_unmaterialized(holder_path, null)
 	var/atom/movable/T = new_unmaterialized(target_path, null)
@@ -125,7 +125,7 @@ GLOBAL_VAR_INIT(prop_searched, FALSE)
 	return problems
 
 /// The BYOND built-ins of a deleted movable: out of the world, nothing inside, nothing shown on it.
-/proc/prop_built_ins(atom/movable/D, where)
+/proc/prop_built_ins(atom/movable/D, where as text) as /list
 	. = list()
 	if(D.loc)
 		. += "[where]: the deleted [D.type] still has a loc ([D.loc.type])"
@@ -135,7 +135,7 @@ GLOBAL_VAR_INIT(prop_searched, FALSE)
 		. += "[where]: the deleted [D.type] still shows [length(D.vis_contents)] vis_contents"
 
 /// Item types that declare a covered relation, in type order, at most `limit` (0: all).
-/proc/prop_holder_types(limit = 0)
+/proc/prop_holder_types(limit = 0 as num) as /list
 	. = list()
 	for(var/atom/movable/path as anything in typesof(/atom/movable))
 		if(!prop_type_ok(path))
@@ -163,11 +163,11 @@ GLOBAL_VAR_INIT(prop_searched, FALSE)
 		TEST_FAIL("[length(problems)] problem(s) across [cases] case(s):\n[jointext(problems, "\n")]")
 
 /// How many holder types the run covers (0: all).
-/datum/unit_test/refs_teardown_property/proc/holder_limit()
+/datum/unit_test/refs_teardown_property/proc/holder_limit() as num
 	return 0
 
 /// The fewest cases a run must reach.
-/datum/unit_test/refs_teardown_property/proc/min_cases()
+/datum/unit_test/refs_teardown_property/proc/min_cases() as num
 	return 50
 
 /// Normal tier: the first holder types in type order.

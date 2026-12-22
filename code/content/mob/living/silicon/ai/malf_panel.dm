@@ -3,7 +3,7 @@
 // malfunctions, a hardware driver while that hardware is installed, a software command once its research is finished, and Destroy Station once
 // the system override has won.
 
-GLOBAL_LIST_INIT(malf_panel_commands, list(
+GLOBAL_LIST_INIT(malf_panel_commands, list( //: list(list(text = text))
 	panel_command("ai_self_destruct", "Destroy Core", "Activates or deactivates self destruct sequence of your physical mainframe.", "Hardware", TYPE_PROC_REF(/mob/living/silicon/ai, malf_ai_self_destruct), TYPE_PROC_REF(/mob/living/silicon/ai, malf_command_shown)),
 	panel_command("ai_toggle_apu", "Toggle APU Generator", "Activates or deactivates your APU generator, allowing you to operate even without power.", "Hardware", TYPE_PROC_REF(/mob/living/silicon/ai, malf_ai_toggle_apu), TYPE_PROC_REF(/mob/living/silicon/ai, malf_command_shown)),
 	panel_command("ai_destroy_station", "Destroy Station", "Activates or deactivates self destruct sequence of this station. Sequence takes two minutes, and if you are shut down before timer reaches zero it will be cancelled.", "Hardware", TYPE_PROC_REF(/mob/living/silicon/ai, malf_ai_destroy_station), TYPE_PROC_REF(/mob/living/silicon/ai, malf_command_shown)),
@@ -25,7 +25,7 @@ GLOBAL_LIST_INIT(malf_panel_commands, list(
 ))
 
 /// The one malfunction verb: opens the malfunction panel.
-/mob/living/silicon/ai/proc/malf_panel()
+/mob/living/silicon/ai/proc/malf_panel() as null
 	set name = "Malfunction Panel"
 	set desc = "Every malfunction hardware and software command in one window."
 	set category = VERB_CAT_HARDWARE
@@ -33,13 +33,13 @@ GLOBAL_LIST_INIT(malf_panel_commands, list(
 	command_panel_open(src, "malf", "Malfunction Panel", GLOB.malf_panel_commands, TYPE_PROC_REF(/mob/living/silicon/ai, malf_panel_blocked))
 
 /// Why the commands cannot be used: only while the AI malfunctions.
-/mob/living/silicon/ai/proc/malf_panel_blocked()
+/mob/living/silicon/ai/proc/malf_panel_blocked() as text
 	if(!malfunctioning)
 		return "You are not malfunctioning."
 	return null
 
 /// Does this AI have the malfunction command with this id?
-/mob/living/silicon/ai/proc/malf_command_shown(id)
+/mob/living/silicon/ai/proc/malf_command_shown(id) as num
 	if(!malfunctioning)
 		return FALSE
 	switch(id)

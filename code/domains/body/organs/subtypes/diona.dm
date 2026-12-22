@@ -1,4 +1,4 @@
-/proc/spawn_diona_nymph(turf/target)
+/proc/spawn_diona_nymph(turf/target) as num
 	if(!istype(target))
 		return 0
 
@@ -9,14 +9,14 @@
 
 	after(target, 0.1 SECONDS, GLOBAL_PROC_REF(diona_nymph_splits_off), with = list(target)) // So it has time to be thrown about by the gib() proc.
 
-/proc/diona_nymph_splits_off(turf/target)
+/proc/diona_nymph_splits_off(turf/target) as null
 	var/mob/living/carbon/alien/diona/D = new(target)
 	var/datum/ghosttrap/plant/P = get_ghost_trap("living plant")
 	P.request_player(D, "A diona nymph has split off from its gestalt. ")
 	after(D, 6 SECONDS, TYPE_PROC_REF(/mob/living/carbon/alien/diona, die_unless_claimed))
 
 /// A split-off nymph nobody took over dies.
-/mob/living/carbon/alien/diona/proc/die_unless_claimed()
+/mob/living/carbon/alien/diona/proc/die_unless_claimed() as null
 	if(!ckey || !client)
 		death()
 
@@ -154,7 +154,7 @@
 	if(prob(50) && !skip_nymph && spawn_diona_nymph(get_turf(src)))
 		replaced_by(src) // a nymph splits off in its place
 
-/obj/item/organ/internal/diona/organ_tick(cycles)
+/obj/item/organ/internal/diona/organ_tick(cycles as num)
 	return
 
 /obj/item/organ/internal/diona/strata
@@ -208,7 +208,7 @@
 CAPABILITIES(/obj/item/organ/internal/brain/cephalon)
 	after_init(0, then(PROC_REF(cephalon_vital_ready)))
 
-/obj/item/organ/internal/brain/cephalon/proc/cephalon_vital_ready(datum/act/timer/A)
+/obj/item/organ/internal/brain/cephalon/proc/cephalon_vital_ready(datum/act/timer/A) as null
 	if(!owner || !HAS_SYNTHETIC_BIOLOGY(owner))
 		set_vital(FALSE)
 

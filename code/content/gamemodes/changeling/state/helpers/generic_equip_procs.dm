@@ -1,5 +1,5 @@
 //This is a generic proc that should be called by other ling armor procs to equip them.
-/mob/proc/changeling_generic_armor(armor_type, helmet_type, boot_type, chem_cost)
+/mob/proc/changeling_generic_armor(armor_type /*: path */, helmet_type /*: path */, boot_type /*: path */, chem_cost as num) as num
 
 	if(!ishuman(src))
 		return 0
@@ -44,7 +44,7 @@
 	play_sfx(src, SFX_EFFECTS_BLOBATTACK)
 	return 1
 
-/mob/proc/changeling_generic_equip_all_slots(list/stuff_to_equip, cost)
+/mob/proc/changeling_generic_equip_all_slots(list/stuff_to_equip /*: list(text = path) */, cost as num) as num
 	var/datum/changeling/changeling = changeling_power(cost,1,100,CONSCIOUS)
 	if(!changeling)
 		return
@@ -124,7 +124,7 @@
 		return 1
 
 /// The pieces a changeling grows, in order: key in stuff_to_equip, slot id, slot, name, sound.
-GLOBAL_LIST_INIT(changeling_grown_pieces, list(
+GLOBAL_LIST_INIT(changeling_grown_pieces, list( //: list(tuple(text, text, text, text, /file))
 	list("head", SLOT_ID_HEAD, SLOT_ID_HEAD, "a helmet", 'sound/effects/blobattack.ogg'),
 	list("w_uniform", SLOT_ID_UNIFORM, SLOT_ID_UNIFORM, "a uniform", 'sound/effects/blobattack.ogg'),
 	list("gloves", SLOT_ID_GLOVES, SLOT_ID_GLOVES, "some gloves", 'sound/effects/splat.ogg'),
@@ -138,7 +138,7 @@ GLOBAL_LIST_INIT(changeling_grown_pieces, list(
 ))
 
 /// Grows the next missing piece from `index` on, one a second, then reports.
-/mob/proc/changeling_grow_piece(list/stuff_to_equip, index, list/grown_items_list)
+/mob/proc/changeling_grow_piece(list/stuff_to_equip /*: list(text = path) */, index as num, list/grown_items_list) as null
 	var/mob/living/carbon/human/M = src
 	var/list/pieces = GLOB.changeling_grown_pieces
 	for(var/i in index to length(pieces))
@@ -163,7 +163,7 @@ GLOBAL_LIST_INIT(changeling_grown_pieces, list(
 		changeling.chem_charges -= 10
 
 //This is a generic proc that should be called by other ling weapon procs to equip them.
-/mob/proc/changeling_generic_weapon(weapon_type, make_sound = 1, cost = 20)
+/mob/proc/changeling_generic_weapon(weapon_type /*: path */, make_sound = 1 as num, cost = 20 as num) as num
 	var/datum/changeling/changeling = changeling_power(cost,1,100,CONSCIOUS)
 	if(!changeling)
 		return

@@ -6,13 +6,13 @@
 /datum/gas_watch_test_ear
 	var/list/masks = list()
 
-/datum/gas_watch_test_ear/proc/heard(datum/native_watch/world/W, reason, source, source_kind)
+/datum/gas_watch_test_ear/proc/heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	masks += reason
 
 /// Delivers what the mixtures' writes published to their watches without letting time pass: two gas frames (a turf's field applies a DM write, and a
 /// heat write queued for it, in the first and evaluates every gas watch at the end of each), the native outbox, then the wakes it queued on each lane.
 /// The live kernel never runs in between, so no deadline or lane budget can race the test.
-/proc/gas_wakes_deliver()
+/proc/gas_wakes_deliver() as null
 	SSsense.flush(0) // the sensings queued since the last frame reach Rust before it steps
 	vg_world_run_steps(2)
 	// Rust hands DM a bounded number of wakes per drain on the normal and background lanes: a full map's machines have queued many, so drain until the
@@ -30,11 +30,11 @@
 			break
 
 /// Delivers what the mixtures' writes published to their watches (what the next frame would deliver).
-/proc/gas_watch_test_deliver()
+/proc/gas_watch_test_deliver() as null
 	gas_wakes_deliver()
 
 /// Arms a temperature-only watch on `air`, makes `change` (a proc ref on the test taking the mixture), delivers, and returns the masks heard.
-/datum/unit_test/proc/gas_watch_heard(datum/gas_mixture/air, mask, change)
+/datum/unit_test/proc/gas_watch_heard(datum/gas_mixture/air, mask as num, change as text) as /list
 	gas_watch_test_deliver()
 	var/datum/gas_watch_test_ear/ear = allocate(/datum/gas_watch_test_ear)
 	var/datum/native_watch/world/W = gas_world_watch(ear, air, mask, TYPE_PROC_REF(/datum/gas_watch_test_ear, heard))
@@ -45,10 +45,10 @@
 	. = ear.masks.Copy()
 	qdel(W)
 
-/datum/unit_test/proc/gas_watch_heat_up(datum/gas_mixture/air)
+/datum/unit_test/proc/gas_watch_heat_up(datum/gas_mixture/air) as null
 	heat_set(air, air.return_temperature() + 40, HEAT_SOURCE_OTHER)
 
-/datum/unit_test/proc/gas_watch_heat_move_in(datum/gas_mixture/air)
+/datum/unit_test/proc/gas_watch_heat_move_in(datum/gas_mixture/air) as null
 	heat_add(air, air.heat_capacity() * 40, HEAT_SOURCE_OTHER)
 
 /// A heat write to a mixture of each kind fires a temperature-only watch on it.
@@ -201,7 +201,7 @@
 	var/reads_before = GLOB.early_air_reads
 	var/datum/gas_mixture/early_air = T.return_air()
 	var/early_pressure = early_air.return_pressure()
-	var/early_arena_id = early_air.arena_id()
+	early_air.arena_id()
 	SSair.initialized = was_initialized
 	TEST_ASSERT_EQUAL(GLOB.early_air_reads, reads_before + 1, "an early read is counted")
 	TEST_ASSERT(early_pressure > 50, "an early read of a mapped floor's air reads its real pressure, not vacuum ([early_pressure])")

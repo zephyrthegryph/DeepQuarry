@@ -23,7 +23,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/hivebot)
 	configure(mob_rules(faction = FACTION_HIVEBOT))
 	configure(living_rules(say_list_type = /datum/say_list/hivebot, delete_on_death = TRUE))
 
-/mob/living/simple_mob/mechanical/hivebot/on_death(gibbed)
+/mob/living/simple_mob/mechanical/hivebot/on_death(gibbed as num)
 	..()
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% blows apart!")))
 	new /obj/effect/decal/cleanable/blood/gibs/robot(src.loc)

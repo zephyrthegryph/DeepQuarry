@@ -40,8 +40,8 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	return "Which type of critter do you wish to spawn as?"
 
 /// The ghost picked a critter (re-checked on the answer: still unused).
-/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/critter_type_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/critter_type_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/mob/observer/dead/user = A.actor
 	if(!R || !user.client)
 		return OP_OK
@@ -63,12 +63,12 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	registry_leave(REGISTRY_GHOST_PODS, src)
 	return OP_OK
 
-/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_simplemob(mob/M)
+/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_simplemob(mob/M) as null
 	set_used(TRUE)
 	registry_leave(REGISTRY_GHOST_PODS, src)
 	ask_maint_critter(M, "What type of critter do you want to play as?", "Critter Choice")
 
-/obj/structure/ghost_pod/ghost_activated/unified_hole/spawn_maint_critter(mob/M, choice)
+/obj/structure/ghost_pod/ghost_activated/unified_hole/spawn_maint_critter(mob/M, choice /*: path|text */)
 	if(needscharger)
 		new /obj/machinery/recharge_station/ghost_pod_recharger(src.loc)
 	var/mobtype = GLOB.maint_mob_pred_options[choice]
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	newPred.offer_load_bellies()
 	replace_with(src, newPred)
 
-/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_morph(mob/M)
+/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_morph(mob/M) as null
 	registry_leave(REGISTRY_GHOST_PODS, src)
 	var/mob/living/simple_mob/vore/morph/newMorph = new /mob/living/simple_mob/vore/morph(get_turf(src))
 	newMorph.set_voremob_loaded(TRUE) // On-demand belly loading.
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/structure/ghost_pod/ghost_activated/unified_hole)
 	newMorph.offer_load_bellies()
 	spent(src, M)
 
-/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_lurker(mob/M)
+/obj/structure/ghost_pod/ghost_activated/unified_hole/proc/create_lurker(mob/M) as null
 	if(!M?.client)
 		reset_ghostpod()
 		return

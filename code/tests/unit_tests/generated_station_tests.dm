@@ -39,6 +39,18 @@
 	hall.to_node_id = medical_node.id
 	hall.kind = GENERATED_STATION_EDGE_TRANSIT
 	hall.path = list(list(7, 4), list(8, 4), list(9, 4), list(10, 4), list(11, 4), list(12, 4))
+	// A department node owns its rectangle as territory, every tile of it classified (here all local
+	// circulation), and faces the hall from a tile of it: the validator requires all three
+	// (layout-node-territory, territory-unclassified, layout-node-frontage). The planner fills these; this fixture by hand.
+	for(var/datum/generated_station_layout_node/node as anything in list(engineering_node, medical_node))
+		for(var/tile_x in node.x to node.x + node.width - 1)
+			for(var/tile_y in node.y to node.y + node.height - 1)
+				node.territory["[tile_x],[tile_y]"] = 1
+				node.local_circulation["[tile_x],[tile_y]"] = 1
+	engineering_node.frontage_x = 7
+	engineering_node.frontage_y = 4
+	medical_node.frontage_x = 12
+	medical_node.frontage_y = 4
 	var/datum/generated_station_spec/spec = new
 	spec.maximum_area = 50
 	spec.grid_width = 20
@@ -52,7 +64,10 @@
 	own_clear(spec, nameof(spec.layout_edges), OWN_DELETE)
 	rel_add(spec, nameof(spec.layout_edges), hall)
 	var/datum/generated_station_validation_result/result = spec.validate()
-	TEST_ASSERT(result.is_valid(), "A complete station contract failed validation")
+	var/list/found /*: list(text) */ = list()
+	for(var/datum/generated_station_validation_issue/issue as anything in result.issues)
+		found += "[issue.severity]:[issue.code]:[issue.message]@[issue.subject_id]"
+	TEST_ASSERT(result.is_valid(), "A complete station contract failed validation: [json_encode(found)]")
 	qdel(result)
 	qdel(spec)
 	qdel(engineering)

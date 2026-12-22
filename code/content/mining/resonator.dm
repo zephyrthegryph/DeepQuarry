@@ -24,7 +24,7 @@
 	icon_state = "resonator_u"
 	fieldlimit = 5
 
-/obj/item/resonator/proc/CreateResonance(target, creator)
+/obj/item/resonator/proc/CreateResonance(target /*: /datum */, creator /*: /atom */) as null
 	var/turf/T = get_turf(target)
 	if(locate_on(T, /obj/effect/resonance))
 		return
@@ -88,8 +88,8 @@ CAPABILITIES(/obj/item/resonator)
 	op("resonate", at_target(), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Create resonance field"),
 		needs(req_adjacent(), req(PROC_REF(resonance_refusal))), then(PROC_REF(resonated)))
 
-/obj/item/resonator/proc/settings_picked(datum/act/op/A)
-	var/datum/prompt/choice/picked = A.answer
+/obj/item/resonator/proc/settings_picked(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
 	switch(picked.value)
 		if("Resonance Time")
 			if(burst_time == 5 SECONDS)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/resonator)
 	return OP_OK
 
 /// These native location queries are checked before instant creation; this operation never waits or prompts.
-/obj/item/resonator/proc/resonance_refusal(datum/act/op/A)
+/obj/item/resonator/proc/resonance_refusal(datum/act/op/A) /*returns: text|path*/
 	var/atom/target = A.target
 	if(!target || (src in target))
 		return MSG(op/not_available)
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/resonator)
 		return span_warning("You've exceeded the field limit! Wait for them to dissipate.")
 	return null
 
-/obj/item/resonator/proc/resonated(datum/act/op/A)
+/obj/item/resonator/proc/resonated(datum/act/op/A) as num
 	CreateResonance(A.target, A.actor)
 	return OP_OK
 
@@ -142,13 +142,13 @@ CAPABILITIES(/obj/effect/resonance)
 /obj/effect/resonance/var/timetoburst = 0 as num
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The field grows until it bursts.
-/obj/effect/resonance/proc/charge(delay)
+/obj/effect/resonance/proc/charge(delay as num) as null
 	// Start small and grow to big size as we are about to burst
 	transform = matrix()*0.75
 	animate(src, transform = matrix()*1.5, time = delay)
 	after(src, delay, PROC_REF(burst))
 
-/obj/effect/resonance/proc/burst()
+/obj/effect/resonance/proc/burst() as null
 	var/turf/T = get_turf(src)
 	if(!T)
 		return
@@ -182,14 +182,14 @@ CAPABILITIES(/obj/effect/resonance)
 	layer = ABOVE_MOB_LAYER
 	duration = 0.4 SECONDS
 
-/obj/effect/temp_visual/resonance_crush/proc/start_crush_animation()
+/obj/effect/temp_visual/resonance_crush/proc/start_crush_animation() as null
 	transform = matrix()*1.5
 	animate(src, transform = matrix()*0.1, alpha = 50, time = 0.4 SECONDS)
 
-/obj/item/resonator/proc/end_cascade()
+/obj/item/resonator/proc/end_cascade() as null
 	set_cascading(FALSE)
 
-/obj/item/resonator/proc/field_burst()
+/obj/item/resonator/proc/field_burst() as null
 	set_fieldsactive(fieldsactive - 1)
 
 CAPABILITIES(/obj/effect/temp_visual/resonance_crush)

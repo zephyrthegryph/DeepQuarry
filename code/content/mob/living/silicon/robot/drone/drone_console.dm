@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 	op("toggle_fab", ui_act("toggle_fab"), then(PROC_REF(ui_act_toggle_fab)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/drone_control)))
 
-/obj/machinery/computer/drone_control/proc/console_fingerprinted(datum/act/op/A)
+/obj/machinery/computer/drone_control/proc/console_fingerprinted(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
@@ -44,8 +44,8 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 	return data
 
 /// The drones the window lists: those on the levels this console reaches that are not foreign.
-/obj/machinery/computer/drone_control/proc/listed_drones()
-	var/list/listed = list()
+/obj/machinery/computer/drone_control/proc/listed_drones() as /list /*returns: list(/mob/living/silicon/robot/drone)*/
+	var/list/listed /*: list(/mob/living/silicon/robot/drone) */ = list()
 	for(var/mob/living/silicon/robot/drone/D in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		// multiz lol
 		if(!(D.z in using_map.get_map_levels(z, TRUE, 0)))
@@ -56,10 +56,10 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 	return listed
 
 /// /obj/machinery/computer/drone_control's window data.
-/obj/machinery/computer/drone_control/proc/ui_data_obj_machinery_computer_drone_control(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/drone_control/proc/ui_data_obj_machinery_computer_drone_control(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|num|text))|list(text)|num|text)*/
 	var/list/data = list()
 
-	var/list/drones = list()
+	var/list/drones /*: list(list(text = null|num|text)) */ = list()
 	for(var/mob/living/silicon/robot/drone/D in listed_drones())
 		drones.Add(list(list(
 			"name" = D.real_name,
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 
 	data["fabPower"] = !!dronefab?.produce_drones
 
-	var/list/areas = list()
+	var/list/areas /*: list(text) */ = list()
 	for(var/area in GLOB.tagger_locations)
 		areas += area
 	data["areas"] = areas
@@ -81,25 +81,25 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 
 	return data
 
-/obj/machinery/computer/drone_control/proc/ui_act_set_dcall_area(datum/act/op/A, area)
+/obj/machinery/computer/drone_control/proc/ui_act_set_dcall_area(datum/act/op/A, area as text) as null
 	var/t_area = area
 	if(!t_area || !(t_area in GLOB.tagger_locations))
 		return
 
 	set_drone_call_area(t_area)
 
-/obj/machinery/computer/drone_control/proc/ui_act_ping(datum/act/op/A)
+/obj/machinery/computer/drone_control/proc/ui_act_ping(datum/act/op/A) as null
 	for(var/mob/living/silicon/robot/drone/D in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(D.stat == CONSCIOUS)
 			to_chat(D, "-- Maintenance drone presence requested in: [drone_call_area].")
 
-/obj/machinery/computer/drone_control/proc/ui_act_resync(datum/act/op/A, ref)
+/obj/machinery/computer/drone_control/proc/ui_act_resync(datum/act/op/A, ref as text) as null
 	var/mob/living/silicon/robot/drone/D = ui_member(ref, listed_drones(), /mob/living/silicon/robot/drone)
 
 	if(D && D.stat != DEAD)
 		D.law_resync()
 
-/obj/machinery/computer/drone_control/proc/ui_act_shutdown(datum/act/op/A, ref)
+/obj/machinery/computer/drone_control/proc/ui_act_shutdown(datum/act/op/A, ref as text) as null
 	var/mob/user = A.actor
 	var/mob/living/silicon/robot/drone/D = ui_member(ref, listed_drones(), /mob/living/silicon/robot/drone)
 
@@ -108,12 +108,12 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 		log_game("[key_name(user)] issued kill order for [key_name(src)] from control console.")
 		D.shut_down()
 
-/obj/machinery/computer/drone_control/proc/ui_act_search_fab(datum/act/op/A)
+/obj/machinery/computer/drone_control/proc/ui_act_search_fab(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(dronefab)
 		return
 
-	for(var/obj/machinery/drone_fabricator/fab in oview(3,src))
+	for(var/obj/machinery/drone_fabricator/fab in exterior_oview(3,src))
 		if(fab.power_lost())
 			continue
 
@@ -122,12 +122,12 @@ CAPABILITIES(/obj/machinery/computer/drone_control)
 
 	to_chat(user, span_danger("Unable to locate drone fabricator."), type = MESSAGE_TYPE_WARNING)
 
-/obj/machinery/computer/drone_control/proc/ui_act_toggle_fab(datum/act/op/A)
+/obj/machinery/computer/drone_control/proc/ui_act_toggle_fab(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!dronefab)
 		return
 
-	if(get_dist(src,dronefab) > 3)
+	if(exterior_dist(src,dronefab) > 3)
 		rel_clear(src, nameof(/obj/machinery/computer/drone_control::dronefab))
 		to_chat(user, span_danger("Unable to locate drone fabricator."), type = MESSAGE_TYPE_WARNING)
 		return

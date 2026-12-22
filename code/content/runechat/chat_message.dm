@@ -25,9 +25,9 @@
  */
 
 // Cached runechat icon
-GLOBAL_LIST_EMPTY(runechat_image_cache) // ALLOW(cache): fixed startup-filled registry of two icon images, not a keyed build cache
+GLOBAL_LIST_EMPTY(runechat_image_cache) /* ALLOW(cache): fixed startup-filled registry of two icon images, not a keyed build cache */ //: list(text = /image)
 
-/hook/startup/proc/runechat_images()
+/hook/startup/proc/runechat_images() as num
 	var/image/radio_image = image('icons/UI_Icons/chat/chat_icons.dmi', icon_state = "radio")
 	GLOB.runechat_image_cache["radio"] = radio_image
 
@@ -44,15 +44,15 @@ GLOBAL_LIST_EMPTY(runechat_image_cache) // ALLOW(cache): fixed startup-filled re
 	/// The client who heard this message
 	var/client/owned_by
 	/// Contains the approximate amount of lines for height decay
-	var/approx_lines
+	var/approx_lines as num|null
 	/// If we are currently processing animation and cleanup at EOL
-	var/ending_life
+	var/ending_life //: num|null
 	/// When we started animating the message
 	var/animate_start = 0 as num
 	/// Our animation lifespan, how long this message will last
 	var/animate_lifespan = 0 as num
 	/// The row finish_image_generation() has on the runechat queue (SSrunechat.enqueue()), or null.
-	var/list/finish_queued
+	var/list/finish_queued //: list(/client|/mob)
 
 CAPABILITIES(/datum/chatmessage)
 	ref_one(nameof(message_loc))
@@ -68,7 +68,7 @@ CAPABILITIES(/datum/chatmessage)
  * * extra_classes - Extra classes to apply to the span that holds the text
  * * lifespan - The lifespan of the message in deciseconds
  */
-/datum/chatmessage/New(text, atom/target, mob/owner, list/extra_classes = null, lifespan = CHAT_MESSAGE_LIFESPAN)
+/datum/chatmessage/New(text as text, atom/target, mob/owner, list/extra_classes /*: list(text) */ = null, lifespan = CHAT_MESSAGE_LIFESPAN as num)
 	. = ..()
 	if(!istype(target))
 		CRASH("Invalid target given for chatmessage")
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/chatmessage)
  * * extra_classes - Extra classes to apply to the span that holds the text
  * * lifespan - The lifespan of the message in deciseconds
  */
-/datum/chatmessage/proc/generate_image(text, atom/target, mob/owner, list/extra_classes, lifespan)
+/datum/chatmessage/proc/generate_image(text as text, atom/target, mob/owner, list/extra_classes /*: list(text) */, lifespan /*: num */) as null
 
 	if(!target || !owner)
 		spent(src)
@@ -140,8 +140,8 @@ CAPABILITIES(/datum/chatmessage)
 
 	// If we heard our name, it's important
 	// Differnt from our own system of name emphasis, maybe unify
-	var/list/names = splittext(owner.name, " ")
-	var/list/parts = list(owner.name)
+	var/list/names /*: list(text) */ = splittext(owner.name, " ")
+	var/list/parts /*: list(text) */ = list(owner.name)
 
 	for(var/word in names)
 		if(length(word) > 3)
@@ -151,7 +151,7 @@ CAPABILITIES(/datum/chatmessage)
 
 	text = message_regex.Replace_char(text, span_bold("$1"))
 
-	var/list/prefixes
+	var/list/prefixes /*: list(text) */
 
 	// Append prefixes
 	if(extra_classes.Find("virtual-speaker"))
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/chatmessage)
 	dx_measure_text(src, owned_by(), complete_text, null, msgwidth, PROC_REF(text_measured), msgwidth, target, owner, complete_text, lifespan)
 
 /// dx_measure_text() callback: the text's size ("WxH") is known; build the image.
-/datum/chatmessage/proc/text_measured(measured, msgwidth, atom/target, mob/owner, complete_text, lifespan)
+/datum/chatmessage/proc/text_measured(measured, msgwidth as num, atom/target, mob/owner, complete_text, lifespan as num) as null
 	var/mheight
 	WXH_TO_HEIGHT(measured, mheight)
 
@@ -191,8 +191,12 @@ CAPABILITIES(/datum/chatmessage)
 
 	finish_queued = SSrunechat.enqueue(src, list(msgwidth, mheight, target, owner, complete_text, lifespan))
 
-/datum/chatmessage/proc/finish_image_generation(msgwidth, mheight, atom/target, mob/owner, complete_text, lifespan)
+/datum/chatmessage/proc/finish_image_generation(msgwidth as num, mheight as num, atom/target, mob/owner, complete_text, lifespan as num) as null
 	finish_queued = null
+	// Text measurement and delivery can straddle a turf replacement or deletion.
+	if(QDELETED(target) || QDELETED(owner) || !owner.client)
+		spent(src)
+		return
 	var/rough_time = REALTIMEOFDAY
 
 	approx_lines = max(1, mheight / CHAT_MESSAGE_APPROX_LHEIGHT)
@@ -200,10 +204,11 @@ CAPABILITIES(/datum/chatmessage)
 
 	// Translate any existing messages upwards, apply exponential decay factors to timers
 	rel_set(src, nameof(message_loc), target.runechat_holder(src))
-	if(!owned_by())
+	var/atom/anchor = message_loc()
+	if(QDELETED(anchor) || owned_by() != owner.client)
 		spent(src)
 		return
-	observe(message_loc(), /datum/notice/qdeleting, src, then(TYPE_PROC_REF(/datum, qdel_self)))
+	observe(anchor, /datum/notice/qdeleting, src, then(TYPE_PROC_REF(/datum, qdel_self)))
 	if(owned_by().seen_messages)
 		var/idx = 1
 		var/combined_height = approx_lines
@@ -258,13 +263,13 @@ CAPABILITIES(/datum/chatmessage)
 				continuing |= ANIMATION_CONTINUE
 
 	// Build message image
-	message = image(loc = message_loc(), layer = ABOVE_MOB_LAYER)
+	message = image(loc = anchor, layer = ABOVE_MOB_LAYER)
 	message.plane = PLANE_RUNECHAT
 	message.appearance_flags = APPEARANCE_UI_IGNORE_ALPHA | KEEP_APART
 	message.alpha = 0
 	message.maptext_width = msgwidth
 	message.maptext_height = mheight
-	message.pixel_x = message_loc().runechat_x_offset(msgwidth, mheight)
+	message.pixel_x = anchor.runechat_x_offset(msgwidth, mheight)
 	message.pixel_y = starting_height
 	message.maptext = complete_text
 
@@ -274,7 +279,7 @@ CAPABILITIES(/datum/chatmessage)
 	if(!owner)
 		spent(src)
 		return
-	if(owner.contains(target)) // Special case, holding an atom speaking (pAI, recorder...)
+	if(owner != target && owner.contains(target)) // Special case, holding an atom speaking (pAI, recorder...)
 		message.plane = PLANE_PLAYER_HUD_ABOVE
 
 	// View the message
@@ -293,7 +298,7 @@ CAPABILITIES(/datum/chatmessage)
 	// Register with the runechat SS to handle destruction
 	expire(lifespan + CHAT_MESSAGE_GRACE_PERIOD)
 
-/datum/chatmessage/proc/get_current_alpha(time_spent)
+/datum/chatmessage/proc/get_current_alpha(time_spent as num) as num
 	if(time_spent < CHAT_MESSAGE_SPAWN_TIME)
 		return (time_spent / CHAT_MESSAGE_SPAWN_TIME) * 255
 
@@ -312,7 +317,7 @@ CAPABILITIES(/datum/chatmessage)
  * * italics - Decides if this should be small or not, as generally italics text are for whisper/radio overhear
  * * existing_extra_classes - Additional classes to add to the message
  */
-/mob/proc/create_chat_message(atom/movable/speaker, message, italics, list/existing_extra_classes, audible = TRUE)
+/mob/proc/create_chat_message(atom/movable/speaker, message as text, italics as num, list/existing_extra_classes /*: list(text) */, audible = TRUE as num) as null
 	if(!client)
 		return
 
@@ -328,7 +333,7 @@ CAPABILITIES(/datum/chatmessage)
 	if(existing_extra_classes.Find("radio"))
 		return
 
-	var/list/extra_classes = list()
+	var/list/extra_classes /*: list(text) */ = list()
 	extra_classes += existing_extra_classes
 
 	if(italics)
@@ -336,7 +341,7 @@ CAPABILITIES(/datum/chatmessage)
 
 	extra_classes |= "black_outline"
 
-	var/dist = get_dist(src, speaker)
+	var/dist = exterior_dist(src, speaker)
 	switch (dist)
 		if(4 to 5)
 			extra_classes |= "small"
@@ -362,7 +367,7 @@ CAPABILITIES(/datum/chatmessage)
  * * sat_shift - A value between 0 and 1 that will be multiplied against the saturation
  * * lum_shift - A value between 0 and 1 that will be multiplied against the luminescence
  */
-/datum/chatmessage/proc/colorize_string(name, sat_shift = 1, lum_shift = 1)
+/datum/chatmessage/proc/colorize_string(name as text, sat_shift = 1 as num, lum_shift = 1 as num) as text
 	// seed to help randomness
 	var/static/rseed = rand(1,26)
 
@@ -403,7 +408,7 @@ CAPABILITIES(/datum/chatmessage)
 #undef CM_COLOR_LUM_MIN
 #undef CM_COLOR_LUM_MAX
 
-/atom/proc/runechat_message(message, range = world.view, italics, list/classes = list(), audible = TRUE, list/specific_viewers)
+/atom/proc/runechat_message(message as text, range = world.view as num, italics as num, list/classes = list(), audible = TRUE as num, list/specific_viewers /*: list(/mob/living|null) */) as null
 	var/hearing_mobs
 	if(islist(specific_viewers))
 		hearing_mobs = specific_viewers.Copy()
@@ -417,13 +422,13 @@ CAPABILITIES(/datum/chatmessage)
 		M.create_chat_message(src, message, italics, classes, audible)
 
 // Allows you to specify your desired offset for messages from yourself
-/atom/proc/runechat_x_offset(width, height)
+/atom/proc/runechat_x_offset(width as num, height as num) as num
 	return (width - world.icon_size) * -0.5
 
-/atom/proc/runechat_y_offset()
+/atom/proc/runechat_y_offset() as num
 	return initial(maptext_height)
 
-/atom/movable/runechat_x_offset(width, height)
+/atom/movable/runechat_x_offset(width as num, height as num)
 	return (width - bound_width) * -0.5 + get_oversized_icon_offsets()["x"]
 
 /atom/movable/runechat_y_offset()
@@ -438,7 +443,7 @@ CAPABILITIES(/datum/chatmessage)
 	return ..()*size_multiplier
 
 // Allows you to specify a different attachment point for messages from yourself
-/atom/proc/runechat_holder(datum/chatmessage/CM)
+/atom/proc/runechat_holder(datum/chatmessage/CM) as /atom
 	return src
 
 /mob/runechat_holder(datum/chatmessage/CM)

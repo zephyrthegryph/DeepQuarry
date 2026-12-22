@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/melee/cultblade)
 /obj/item/melee/cultblade/cultify()
 	return
 
-/obj/item/melee/cultblade/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/cultblade/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(iscultist(user) && !istype(user, /mob/living/simple_mob/construct))
 		return ..()
 

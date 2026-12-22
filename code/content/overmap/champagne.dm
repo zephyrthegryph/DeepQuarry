@@ -2,7 +2,7 @@
 // Champagne bottle for creating new landable ship shuttles in game from scratch.
 // Note: It depends on the area being sane.  In theory players could use this to make pretty much any room a shuttle.
 //
-/obj/item/champagne/get_mechanics_info(list/additional_information)
+/obj/item/champagne/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Creates a new overmap shuttle from scratch. The shuttle must already be constructed with a single area defined (use the blueprints).") + additional_information)
 
 /obj/item/champagne
@@ -23,18 +23,18 @@ CAPABILITIES(/obj/item/champagne)
 		then(PROC_REF(christen)))
 
 /// The bottle is only lifted over a console no shuttle is linked to.
-/obj/item/champagne/proc/christen_unlinked(datum/act/op/A)
+/obj/item/champagne/proc/christen_unlinked(datum/act/op/A) as text
 	var/obj/machinery/computer/shuttle_control/explore/comp = A.target
 	var/linked_tag = read_once(comp.shuttle_tag)
 	if(linked_tag)
 		return span_warning("[comp] is already configured to link with [linked_tag]")
 	return null
 
-/obj/item/champagne/proc/christen_started(datum/act/op/A)
+/obj/item/champagne/proc/christen_started(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_notice("%U% lifts %T% bottle over [A.target]!"))
 
 /// The shuttle's name is answered: the bottle goes over the console.
-/obj/item/champagne/proc/christen(datum/act/op/A)
+/obj/item/champagne/proc/christen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/machinery/computer/shuttle_control/explore/comp = A.target
 	var/shuttle_name = A.step_value("k30")
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/champagne)
 		to_chat(user, span_warning("[comp] is already in a shuttle."))
 		return OP_OK
 	// Count turfs in the area
-	var/list/turfs = get_current_area_turfs(my_area)
+	var/list/turfs /*: list(/turf) */ = get_current_area_turfs(my_area)
 	if(turfs.len > max_area_turfs)
 		to_chat(user, span_warning("The new shuttle area is too large."))
 		return OP_OK

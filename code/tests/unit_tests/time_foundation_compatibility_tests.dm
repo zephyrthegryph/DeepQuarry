@@ -3,7 +3,7 @@
 	data_type = /datum/runtime_storage_data
 
 /datum/runtime_storage_data
-	var/label
+	var/label //: text|null
 
 // Legacy carrier identities and global forwards share the actual time-engine state.
 /datum/unit_test/time_foundation_compatibility/Run()
@@ -30,7 +30,7 @@
 
 /datum/unit_test/engine/time_foundation_clock_callback
 
-/datum/unit_test/engine/time_foundation_clock_callback/run_engine(list/made)
+/datum/unit_test/engine/time_foundation_clock_callback/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/bio/owner = entity(made, /datum/engine_test_entity/bio)
 	TEST_ASSERT_EQUAL(owner.timer_clock(), CLOCK_BIO, "The migrated virtual callback selects the owner's biological clock")
 	TEST_ASSERT_EQUAL(owner.timer_clock(), owner.timer_clock(), "The old callback entry point forwards to the actual overridden clock")
@@ -149,7 +149,7 @@
 /obj/item/cell/fixture_capability_abort_fixture
 	var/abort_capability_cleanup = FALSE
 
-/obj/item/cell/fixture_capability_abort_fixture/on_destroy(force)
+/obj/item/cell/fixture_capability_abort_fixture/on_destroy(force as num)
 	if(abort_capability_cleanup)
 		CRASH("capability runtime abort fixture")
 	..()

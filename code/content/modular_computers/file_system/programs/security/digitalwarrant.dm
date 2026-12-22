@@ -1,5 +1,5 @@
 /datum/datacore
-	var/list/warrants
+	var/list/warrants //: list(/datum/data/record)
 
 /datum/data/record/warrant
 
@@ -60,11 +60,11 @@ CAPABILITIES(/datum/computer_file/program/digitalwarrant)
 
 	return data
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_back(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_back(datum/act/op/A) as num
 	rel_clear(src, nameof(/datum/computer_file/program/digitalwarrant::activewarrant_ref))
 	return OP_OK
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrant(datum/act/op/A, id)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrant(datum/act/op/A, id /*: /datum/data/record/warrant */) as num
 	. = TRUE
 	if(id in GLOB.data_core.warrants)
 		rel_set(src, nameof(/datum/computer_file/program/digitalwarrant::activewarrant_ref), id)
@@ -74,7 +74,7 @@ CAPABILITIES(/datum/computer_file/program/digitalwarrant)
 	// to someone who is to be arrested, which allows them to change the stuff there.
 
 /// The person holds an ID with security access (editing warrants needs one: anyone may view them).
-/datum/computer_file/program/digitalwarrant/proc/warrant_id_ok(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/warrant_id_ok(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user.GetIdCard()
 	return (istype(I) && I.registered_name && (ACCESS_SECURITY in I.GetAccess())) ? null : MSG(digitalwarrant/no_id)
@@ -82,25 +82,25 @@ CAPABILITIES(/datum/computer_file/program/digitalwarrant)
 MSG_DEF_SELF(digitalwarrant/no_id, "Authentication error: Unable to locate ID with appropriate access to allow this operation.")
 
 /// Only a head of security's ID may authorize a warrant.
-/datum/computer_file/program/digitalwarrant/proc/warrant_hos_ok(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/warrant_hos_ok(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user.GetIdCard()
 	return (istype(I) && (ACCESS_HOS in I.GetAccess())) ? null : MSG(digitalwarrant/no_hos)
 
 MSG_DEF_SELF(digitalwarrant/no_hos, "You don't have the access to do this!")
 
-/datum/computer_file/program/digitalwarrant/proc/general_names(datum/act/op/A)
-	var/namelist = list()
+/datum/computer_file/program/digitalwarrant/proc/general_names(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/namelist = list()
 	for(var/datum/data/record/t in GLOB.data_core.general)
 		namelist += t.fields["name"]
 	return namelist
 
-/datum/computer_file/program/digitalwarrant/proc/charges_default(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/charges_default(datum/act/op/A) as text
 	return activewarrant()?.fields["charges"]
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_addwarrant(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_addwarrant(datum/act/op/A) as num
 	. = TRUE
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/temp = P?.value
 	if(!temp || temp == "Cancel")
 		return
@@ -117,43 +117,43 @@ MSG_DEF_SELF(digitalwarrant/no_hos, "You don't have the access to do this!")
 		W.set_fields_at("arrestsearch", "search")
 	rel_set(src, nameof(/datum/computer_file/program/digitalwarrant::activewarrant_ref), W)
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_savewarrant(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_savewarrant(datum/act/op/A) as num
 	. = TRUE
 	rel_add(GLOB.data_core, nameof(/datum/datacore::warrants), activewarrant())
 	rel_clear(src, nameof(/datum/computer_file/program/digitalwarrant::activewarrant_ref))
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_deletewarrant(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_deletewarrant(datum/act/op/A) as num
 	. = TRUE
 	rel_remove(GLOB.data_core, nameof(/datum/datacore::warrants), activewarrant())
 	rel_clear(src, nameof(/datum/computer_file/program/digitalwarrant::activewarrant_ref))
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantname(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantname(datum/act/op/A) as num
 	. = TRUE
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/new_name = P?.value
 	if(!new_name || !activewarrant())
 		return
 	activewarrant().fields["namewarrant"] = new_name
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantnamecustom(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantnamecustom(datum/act/op/A) as num
 	. = TRUE
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/new_name = P?.value
 	if(!new_name || !activewarrant())
 		return
 	activewarrant().fields["namewarrant"] = new_name
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantcharges(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantcharges(datum/act/op/A) as num
 	. = TRUE
 	if(!activewarrant())
 		return
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/new_charges = P?.value
 	if(!new_charges || !activewarrant())
 		return
 	activewarrant().fields["charges"] = new_charges
 
-/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantauth(datum/act/op/A)
+/datum/computer_file/program/digitalwarrant/proc/ui_act_editwarrantauth(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = user.GetIdCard()
 	. = TRUE

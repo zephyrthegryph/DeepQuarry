@@ -31,7 +31,7 @@
 
 /// Severity drift this tick from the swarm's own state (positive worsens).
 /// The base progress() applies it with any continuous treatment.
-/datum/affliction/nanite/proc/state_drift()
+/datum/affliction/nanite/proc/state_drift() as num
 	return 0
 
 /datum/affliction/nanite/progress()
@@ -164,94 +164,125 @@
 // --- Symptoms ---------------------------------------------------------------------------------
 
 /datum/affliction_symptom/nanite
+	exam_local = TRUE
 	category = "Synthetic"
 	abstract_type = /datum/affliction_symptom/nanite
+	exam_local = TRUE
 
 /datum/affliction_symptom/nanite/sloughing
+	touch_line = "Fine grey particles come away on contact."
+	sound_line = "Loose particles rustle across the surface."
+	surface_wide = TRUE
 	name = "sloughing nanites"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Grey motes flake off their surface and drift to the floor."
+	examine_line = "grey debris"
 	clinical_description = "Loosely bonded nanites shed from the swarm."
 
 /datum/affliction_symptom/nanite/cohesion_warning
+	hud_weight = 1.35
+	patient_line = "a slipping sensation at the surface"
+	surface_wide = TRUE
 	name = "cohesion warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The swarm reports failing inter-nanite bonds."
-TYPE_TABLE(/datum/affliction_symptom/nanite/cohesion_warning, get_patient_messages, list("Your mass feels loose, as if it could run off you.", "Bond integrity warnings flicker through your swarm."))
 
 /datum/affliction_symptom/nanite/bond_density_low
+	response_line = "The indentation closes slowly and unevenly."
+	surface_wide = TRUE
 	name = "low bond density"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "inter-nanite bond density below nominal"
 	clinical_description = "Diagnostic readout of weakened swarm cohesion."
 
 /datum/affliction_symptom/nanite/thinning
+	touch_line = "The surface yields under light pressure."
+	exam_zone = BP_TORSO
 	name = "thinning mass"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Their body looks thin and translucent in places."
+	examine_line = "translucent patches"
 	clinical_description = "The swarm has consumed its own mass to stay whole."
 
 /datum/affliction_symptom/nanite/feedstock_warning
+	patient_line = "a low feedstock warning"
+	exam_zone = BP_TORSO
 	name = "feedstock warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The refactory reports an empty steel store."
-TYPE_TABLE(/datum/affliction_symptom/nanite/feedstock_warning, get_patient_messages, list("Your refactory is empty. You need steel.", "Your nanites are cannibalising one another."))
 
 /datum/affliction_symptom/nanite/refactory_stock_empty
+	response_line = "The surface fails to rebuild after pressure."
+	exam_zone = BP_TORSO
 	name = "refactory stock empty"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "refactory feedstock exhausted"
 	clinical_description = "Diagnostic readout of an empty refactory store."
 
 /datum/affliction_symptom/nanite/desync
+	response_line = "Adjacent patches move out of step."
+	sound_line = "The hum breaks into uneven pulses."
+	exam_zone = BP_HEAD
 	name = "desynchronised motion"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Parts of their body move a moment out of step with the rest."
+	examine_line = "desynchronized movement"
 	clinical_description = "The swarm's motion is visibly uncoordinated."
 
 /datum/affliction_symptom/nanite/control_errors
+	sensory_overlay = "noise"
+	patient_line = "delayed feedback from the swarm"
+	exam_zone = BP_HEAD
 	name = "control errors"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The orchestrator reports lost control packets."
-TYPE_TABLE(/datum/affliction_symptom/nanite/control_errors, get_patient_messages, list("Your swarm lags behind your intentions.", "Orchestrator fault: control packets dropped."))
 
 /datum/affliction_symptom/nanite/orchestrator_fault
+	response_line = "The swarm responds in disconnected waves."
+	exam_zone = BP_HEAD
 	name = "orchestrator fault"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "orchestrator module reporting faults"
 	clinical_description = "Diagnostic readout of a damaged orchestrator."
 
 /datum/affliction_symptom/nanite/discoloured_swarm
+	touch_line = "Small hard grains interrupt the smooth surface."
+	exam_zone = BP_TORSO
 	name = "discoloured swarm"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Streaks of foreign colour swirl through their body."
+	examine_line = "colour streaks"
 	clinical_description = "Contaminants visibly carried through the swarm."
 
 /datum/affliction_symptom/nanite/contaminant_warning
+	patient_line = "a foreign material warning"
+	exam_zone = BP_TORSO
 	name = "contaminant warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The refactory reports matter it cannot process."
-TYPE_TABLE(/datum/affliction_symptom/nanite/contaminant_warning, get_patient_messages, list("Something foreign is gumming up your nanites.", "Refactory warning: unprocessable matter detected."))
 
 /datum/affliction_symptom/nanite/foreign_matter
+	response_line = "Rigid specks remain in place as the swarm shifts."
+	exam_zone = BP_TORSO
 	name = "foreign matter"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "foreign matter detected in swarm"
 	clinical_description = "Diagnostic readout of contaminants in the swarm."
 
 /datum/affliction_symptom/nanite/wavering_shape
+	touch_line = "The outline shifts beneath your fingers."
+	surface_wide = TRUE
 	name = "wavering shape"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Their outline wavers, as if struggling to hold its shape."
+	examine_line = "unstable outline"
 	clinical_description = "The swarm visibly struggles to hold its form."
 
 /datum/affliction_symptom/nanite/strain_warning
+	patient_line = "strain while holding your shape"
+	surface_wide = TRUE
 	name = "strain warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The swarm reports structural fatigue."
-TYPE_TABLE(/datum/affliction_symptom/nanite/strain_warning, get_patient_messages, list("Holding this shape is getting harder.", "Your swarm aches to settle into its natural form."))
 
 /datum/affliction_symptom/nanite/structural_fatigue
+	response_line = "The surface reforms, then sags again."
+	surface_wide = TRUE
 	name = "structural fatigue"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "swarm structural fatigue"

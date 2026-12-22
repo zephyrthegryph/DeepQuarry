@@ -18,7 +18,7 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 	owns_one(nameof(part), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A wrench takes the kit out and leaves a plain chair.
-/obj/structure/bed/chair/e_chair/proc/back_to_chair(datum/act/op/A)
+/obj/structure/bed/chair/e_chair/proc/back_to_chair(datum/act/op/A) as num
 	var/obj/structure/bed/chair/C = new /obj/structure/bed/chair(loc)
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	C.set_dir(dir)
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 	replace_with(src, C)
 	return OP_OK
 
-/obj/structure/bed/chair/e_chair/proc/e_chair_toggle_effect(datum/act/op/A)
+/obj/structure/bed/chair/e_chair/proc/e_chair_toggle_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	if(on)
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/structure/bed/chair/e_chair)
 	to_chat(user, span_notice("You switch [on ? "on" : "off"] [src]."))
 	return
 
-/obj/structure/bed/chair/e_chair/proc/shock()
+/obj/structure/bed/chair/e_chair/proc/shock() as null
 	if(!on)
 		return
 	if(!COOLDOWN_FINISHED(src, shock_cooldown))

@@ -26,7 +26,7 @@ CAPABILITIES(/obj/machinery/fixture_maint_machine/panel_only)
 /datum/unit_test/machine_maintenance
 	abstract_type = /datum/unit_test/machine_maintenance
 
-/datum/unit_test/machine_maintenance/proc/tool(path, turf/T)
+/datum/unit_test/machine_maintenance/proc/tool(path /*: path */, turf/T) as /obj/item
 	var/obj/item/I = allocate(path, T)
 	return I
 

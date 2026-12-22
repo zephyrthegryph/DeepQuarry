@@ -58,7 +58,7 @@
 	var/laugh = SFX_MISC_DEMONLAUGH as text //Yknow maybe someone wants a custom laugh, you never know.
 	injury_enrages = TRUE
 
-	var/list/alt_demon_appearances
+	var/list/alt_demon_appearances //: list(text)
 
 /mob/living/simple_mob/vore/demon/load_default_bellies()
 	. = ..()
@@ -76,7 +76,7 @@
 		return FALSE
 	. = ..()
 
-/mob/living/simple_mob/vore/demon/zMove(direction)
+/mob/living/simple_mob/vore/demon/zMove(direction as num)
 	if(shifted_out)
 		var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
 		if(destination)
@@ -115,12 +115,12 @@
 			if(!L.inject_refusal(src, target_zone))
 				inject_poison(L, target_zone)
 
-/mob/living/simple_mob/vore/demon/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/vore/demon/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a tiny prick."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
 
-/mob/living/simple_mob/vore/demon/on_death(gibbed)
+/mob/living/simple_mob/vore/demon/on_death(gibbed as num)
 	laugh()
 	..()
 
@@ -140,29 +140,29 @@ CAPABILITIES(/mob/living/simple_mob/vore/demon)
 	on_notice(/datum/notice/hit, then(PROC_REF(laugh_at_thrown)))
 	op("demon_interaction_laugh", inputs(hand(), item(/obj/item)), ungated(), label("Demon interaction laugh"), then(PROC_REF(demon_interaction_laugh)))
 
-/mob/living/simple_mob/vore/demon/proc/laugh_at_hit(datum/act/A)
+/mob/living/simple_mob/vore/demon/proc/laugh_at_hit(datum/act/A) as null
 	laugh()
 
 /// A thrown thing is the generic hit: the laugh is for this entry alone.
-/mob/living/simple_mob/vore/demon/proc/laugh_at_thrown(datum/act/A)
+/mob/living/simple_mob/vore/demon/proc/laugh_at_thrown(datum/notice/hit/A) as null
 	var/datum/notice/hit/N = A
 	if(N.packet.entry == DAMAGE_ENTRY_THROWN)
 		laugh()
 
 /// Old attack_hand / attackby: laugh, then the touch or hit carries on as normal (FALSE).
-/mob/living/simple_mob/vore/demon/proc/demon_interaction_laugh(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/demon_interaction_laugh(datum/act/op/A) as num
 	laugh()
 	return OP_DECLINE
 //This below proc could be improved by 1. add a bool for overriding the check (if we directly call the proc for example)
 //and possibly adding a switch that checks a string given by the above procs so that we can have uniwue sounds if needed
-/mob/living/simple_mob/vore/demon/proc/laugh()
+/mob/living/simple_mob/vore/demon/proc/laugh() as null
 	if(!src.ckey || enable_autolaugh)
 		playsound(src, laugh, 50, 1)
 
 //Fire heals demons instead.
 //This should include all fire sources assuming they dont weirdly make their own damage handling.
 //Yes this also means that negative fire is bad for them...
-/mob/living/simple_mob/vore/demon/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0, affliction = null, flags = NONE)
+/mob/living/simple_mob/vore/demon/injure(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null, datum/source = null, armor_pen = 0 as num, affliction /*: path */ = null, flags = NONE as num)
 	if(kind != INJURY_BURN)
 		return ..()
 	if(amount <= 0 || in_godmode(src))
@@ -172,16 +172,16 @@ CAPABILITIES(/mob/living/simple_mob/vore/demon)
 	return 0
 
 
-/mob/living/simple_mob/vore/demon/proc/alt_appearance_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/alt_appearance_ready(datum/act/op/A) as text
 	return LAZYLEN(alt_demon_appearances) ? null : span_warning("There are no alternative apperances selectable!")
 
-/mob/living/simple_mob/vore/demon/proc/alt_appearance()
+/mob/living/simple_mob/vore/demon/proc/alt_appearance() as null
 	open_request(src, /datum/prompt/choice, PROC_REF(alt_appearance_chosen), answerer = src, title = "Variant Sprite", question = "Please select which alternate appearance you want to swap to.", choices = alt_demon_appearances, timeout = 0)
 
-/mob/living/simple_mob/vore/demon/proc/alt_appearance_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/alt_appearance_op(datum/act/op/A) as null
 	alt_appearance()
 
-/mob/living/simple_mob/vore/demon/proc/alt_appearance_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/demon/proc/alt_appearance_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/alternate_selection = A.answer.value
@@ -226,5 +226,5 @@ CAPABILITIES(/mob/living/simple_mob/vore/demon)
 
 // Tracked inputs of the Life presentation reactions (HUD, sight, canmove; living_systems.dm): their setters publish.
 
-/mob/living/simple_mob/vore/demon/proc/build_alt_demon_appearances()
+/mob/living/simple_mob/vore/demon/proc/build_alt_demon_appearances() as /list /*returns: list(text)*/
 	return list("boxfox","eater","engorge","wendigo","zellic","avarn","covern","ira","ire","laxel","lutra","brutola","ignia")

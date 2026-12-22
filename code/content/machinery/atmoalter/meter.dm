@@ -4,10 +4,10 @@
 	icon = 'icons/obj/meter.dmi'
 	icon_state = "meterX"
 	var/obj/machinery/atmospherics/pipe/target
-	var/list/pipes_on_turf
+	var/list/pipes_on_turf //: list(/obj/machinery/atmospherics/pipe)
 	anchored = TRUE
 	var/frequency = 0 as num
-	var/id
+	var/id //: num|text|null
 	var/open = FALSE as num
 	use_power = USE_POWER_IDLE
 	/// The mixture it reads (its pipe's, or a turf meter's turf's): what its gas watch is on.
@@ -40,12 +40,12 @@ CAPABILITIES(/obj/machinery/meter)
 	ref_one(nameof(target))
 	ref_many(nameof(pipes_on_turf))
 
-/obj/machinery/meter/proc/aim_at_pipe()
+/obj/machinery/meter/proc/aim_at_pipe() as null
 	set_target(target_ref() || select_target())
 
 /// Points the meter at `new_target`. The meter owns its lifetime watch on a
 /// pipe target: when the pipe is destroyed the meter comes off as an item.
-/obj/machinery/meter/proc/set_target(new_target)
+/obj/machinery/meter/proc/set_target(new_target) as null
 	if(istype(target_ref(), /obj/machinery/atmospherics/pipe))
 		unobserve(target_ref(), /datum/notice/qdeleting, src)
 	rel_set(src, nameof(target), new_target)
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/meter)
 		observe(target_ref(), /datum/notice/qdeleting, src, then(PROC_REF(on_target_deleted)))
 	refresh()
 
-/obj/machinery/meter/proc/on_target_deleted(datum/act/notice/A)
+/obj/machinery/meter/proc/on_target_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	rel_clear(src, nameof(target))
 	if(QDELETED(src))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/meter)
 	transfer_fingerprints_to(PM)
 	replace_with(src, PM)
 
-/obj/machinery/meter/proc/select_target()
+/obj/machinery/meter/proc/select_target() as /atom
 	var/obj/machinery/atmospherics/pipe/P
 	FOR_CONTENTS(P, loc)
 		if(!P.hides_under_flooring())
@@ -74,11 +74,11 @@ CAPABILITIES(/obj/machinery/meter)
 // ---- what it shows: the gas watch moves the needle; nothing polls ----
 
 /// The pipe's gas changed (its gas watch).
-/obj/machinery/meter/proc/gas_changed(list/observation, index)
+/obj/machinery/meter/proc/gas_changed(list/observation /*: list(num) */, index /*: num */) as null
 	refresh()
 
 /// Reads its gas again: the needle, and a radio meter's report when the kPa it sends changed. Follows the pipe to a new mixture (a rebuilt network).
-/obj/machinery/meter/proc/refresh()
+/obj/machinery/meter/proc/refresh() as null
 	var/datum/gas_mixture/environment = target_ref()?.return_air()
 	if(environment != watched_air)
 		atmos_air_set(src, nameof(watched_air), environment)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/machinery/meter)
 	if(.)
 		refresh()
 
-/obj/machinery/meter/proc/needle_moved(datum/act/A)
+/obj/machinery/meter/proc/needle_moved(datum/act/A) as null
 
 /obj/machinery/meter/draw(datum/look/look)
 	..()
@@ -110,7 +110,7 @@ CAPABILITIES(/obj/machinery/meter)
 	. += drawn_from(nameof(needle))
 
 /// Sends what it reads to its frequency.
-/obj/machinery/meter/proc/broadcast(kpa)
+/obj/machinery/meter/proc/broadcast(kpa as num) as null
 	var/datum/radio_frequency/radio_connection = SSradio.return_frequency(frequency)
 	if(!radio_connection)
 		return
@@ -143,9 +143,9 @@ CAPABILITIES(/obj/machinery/meter)
 	return "meter4"
 
 /// What the gauge says to someone near enough to read it.
-/obj/machinery/meter/proc/gauge_text(datum/act/eval/A)
+/obj/machinery/meter/proc/gauge_text(datum/act/eval/A) as text
 	var/mob/user = A.actor
-	if(user && get_dist(get_turf(user.client?.eye || user), src) > 3 && !isobserver(user)) // an AI reads it through its eye
+	if(user && exterior_dist(get_turf(user.client?.eye || user), src) > 3 && !isobserver(user)) // an AI reads it through its eye
 		return span_warning("You are too far away to read it.")
 	if(!operable())
 		return span_warning("The display is off.")
@@ -158,39 +158,39 @@ CAPABILITIES(/obj/machinery/meter)
 	return "The pressure gauge reads [round(environment.return_pressure(), 0.01)] kPa; [round(environment_temperature,0.01)]K ([round(environment_temperature-T0C,0.01)]&deg;C)"
 
 /// A hand (or an AI) reads the gauge.
-/obj/machinery/meter/proc/read_gauge(datum/act/op/A)
+/obj/machinery/meter/proc/read_gauge(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.examinate(src)
 	return OP_OK
 
-/obj/machinery/meter/proc/unfastened(datum/act/op/A)
+/obj/machinery/meter/proc/unfastened(datum/act/op/A) as num
 	replace_with(src, /obj/item/pipe_meter)
 	return OP_OK
 
-/obj/machinery/meter/proc/panel_message(datum/act/A)
+/obj/machinery/meter/proc/panel_message(datum/act/A) /*returns: path*/
 	return open ? /datum/msg/meter/panel_opened : /datum/msg/meter/panel_closed
 
-/obj/machinery/meter/proc/id_question(datum/act/A)
+/obj/machinery/meter/proc/id_question(datum/act/A) as text
 	return "Please insert an ID tag for [src], example 'exhaust_pipe'."
 
 /// The tag is set, and a multitool keeps the meter in its buffer.
-/obj/machinery/meter/proc/id_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
-	set_id(answer.value)
+/obj/machinery/meter/proc/id_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
+	set_id(text_or_null(answer.value))
 	var/obj/item/multitool/multitool = A.held?.get_multitool()
 	if(multitool)
 		rel_set(multitool, nameof(multitool.connectable), src)
 	return OP_OK
 
 /// Its panel is open (asked again when the tag is answered).
-/obj/machinery/meter/proc/panel_open_now(datum/act/A)
+/obj/machinery/meter/proc/panel_open_now(datum/act/A) /*returns: path*/
 	return (open) ? null : MSG(meter/panel_shut)
 
-/obj/machinery/meter/proc/pipe_here(datum/act/A)
+/obj/machinery/meter/proc/pipe_here(datum/act/A) /*returns: path*/
 	return (!!locate_within(loc, /obj/machinery/atmospherics/pipe)) ? null : MSG(meter/no_pipe)
 
 /// The multitool moves the meter to the next pipe on its tile.
-/obj/machinery/meter/proc/retargeted(datum/act/op/A)
+/obj/machinery/meter/proc/retargeted(datum/act/op/A) as num
 	for(var/obj/machinery/atmospherics/pipe/pipe in contents_of(loc))
 		rel_add(src, nameof(pipes_on_turf), pipe)
 	set_target(LAZYACCESS(pipes_on_turf, 1))

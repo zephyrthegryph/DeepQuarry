@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/buttonofnormal)
 	ref_one(nameof(capsuleowner), /mob/living)
 
 /// Old attack_self.
-/obj/item/buttonofnormal/proc/interaction_self(datum/act/op/A)
+/obj/item/buttonofnormal/proc/interaction_self(datum/act/op/A) as num
 	if(colorindex)
 		nonrandom()
 	after(src, 1 SECONDS, PROC_REF(do_size_effect), with = list(capsuleowner()))
@@ -34,15 +34,15 @@ CAPABILITIES(/obj/item/buttonofnormal)
 			nonrandom()
 		after(src, 0.5 SECONDS, PROC_REF(do_size_effect), with = list(A))
 
-/obj/item/buttonofnormal/proc/do_size_effect(atom/A)
-	var/mob/living/capsulehit = A
-	if(!istype(capsulehit))
+/obj/item/buttonofnormal/proc/do_size_effect(atom/A) as null
+	if(!istype(A, /mob/living))
 		return
+	var/mob/living/capsulehit = A
 	capsulehit.resize(sizetouse)
 	sizetouse = rand(25,200)/100 //randmization occurs after press
 
 /// Old attackby.
-/obj/item/buttonofnormal/proc/interaction_item(datum/act/op/A)
+/obj/item/buttonofnormal/proc/interaction_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/pen))
 		colorindex = (colorindex + 1) % 6
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/buttonofnormal)
 		rel_clear(src, nameof(capsuleowner))
 	return OP_DECLINE
 
-/obj/item/buttonofnormal/proc/nonrandom() //Secret ball randmoizer rig code
+/obj/item/buttonofnormal/proc/nonrandom() as null //Secret ball randmoizer rig code
 	switch(colorindex)
 		if(1)	sizetouse = RESIZE_HUGE
 		if(2)	sizetouse = RESIZE_BIG
@@ -68,14 +68,14 @@ CAPABILITIES(/obj/item/buttonofnormal)
 	var/luckynumber7 = 0 as num
 	var/colorindex = 1 as num
 
-	var/static/list/winitems = list(
+	var/static/list/winitems = list( //: list(path)
 				/obj/item/reagent_containers/food/snacks/sugarcookie,
 				/obj/item/spacecasinocash,
 				/obj/item/reagent_containers/syringe/drugs,
 	)
 
 /// Old attackby.
-/obj/item/daredevice/proc/interaction_item(datum/act/op/A)
+/obj/item/daredevice/proc/interaction_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/pen))
 		colorindex += 1
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/daredevice)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_self.
-/obj/item/daredevice/proc/interaction_self(datum/act/op/A)
+/obj/item/daredevice/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/capsuleowner = user
 	play_sfx(src, SFX_EFFECTS_SPLAT, 0.6)
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/daredevice)
 	after(src, 10 SECONDS, PROC_REF(capsule_result), with = list(capsuleowner, item))
 	return TRUE
 
-/obj/item/daredevice/proc/capsule_result(mob/living/capsuleowner, item)
+/obj/item/daredevice/proc/capsule_result(mob/living/capsuleowner, item) as null
 	if(capsuleowner)
 		switch(luckynumber7)
 			if(1)	capsuleowner.resize(RESIZE_TINY) //Loss Shrinking!
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/item/daredevice)
 	luckynumber7 = rand(0,10)
 	after(src, 10 SECONDS, PROC_REF(capsule_reset))
 
-/obj/item/daredevice/proc/capsule_reset()
+/obj/item/daredevice/proc/capsule_reset() as null
 	play_sfx(src.loc, SFX_MACHINES_SLOTMACHINE)
 
 //items literally just made for the above item spawner
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/daredevice)
 //
 /obj/item/projectile/beam/sizelaser/chaos //The Defintiely not advanced sizeguns laser.
 	name = "chaos size beam"
-	var/static/list/chaos_colors = list(
+	var/static/list/chaos_colors = list( //: list(text)
 					"#FF0000",
 					"#00FF00",
 					"#0000FF",

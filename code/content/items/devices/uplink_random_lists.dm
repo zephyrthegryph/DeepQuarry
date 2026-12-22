@@ -2,12 +2,12 @@ GLOBAL_DATUM_INIT(default_uplink_selection, /datum/uplink_random_selection/defau
 GLOBAL_DATUM_INIT(all_uplink_selection, /datum/uplink_random_selection/all, new)
 
 /datum/uplink_random_item
-	var/uplink_item				// The uplink item
-	var/keep_probability		// The probability we'll decide to keep this item if selected
-	var/reselect_probability	// Probability that we'll decide to keep this item if previously selected.
+	var/uplink_item				/* The uplink item */ //: /datum|null
+	var/keep_probability as num|null		// The probability we'll decide to keep this item if selected
+	var/reselect_probability	/* Probability that we'll decide to keep this item if previously selected. */ //: num|null
 								// Is done together with the keep_probability check. Being selected more than once does not affect this probability.
 
-/datum/uplink_random_item/New(uplink_item, keep_probability = 100, reselect_propbability = 33)
+/datum/uplink_random_item/New(uplink_item /*: /datum */, keep_probability = 100 as num, reselect_propbability = 33 as num)
 	..()
 	src.uplink_item = uplink_item
 	src.keep_probability = keep_probability
@@ -27,7 +27,7 @@ CAPABILITIES(/datum/uplink_random_selection)
 /datum/uplink_random_selection/New()
 	..()
 
-/datum/uplink_random_selection/proc/get_random_item(telecrystals, obj/item/uplink/U, list/bought_items, items_override = 0) as /datum/uplink_item
+/datum/uplink_random_selection/proc/get_random_item(telecrystals as num, obj/item/uplink/U, list/bought_items /*: list(/datum/uplink_item) */, items_override = 0 as num) as /datum/uplink_item
 	var/const/attempts = 50
 
 	for(var/i = 0; i < attempts; i++)

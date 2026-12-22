@@ -8,7 +8,7 @@
 	dview(0, test_floor())
 	status_policies()
 
-/datum/unit_test/decl_archaeological_find/proc/adopt_products(turf/T, list/before)
+/datum/unit_test/decl_archaeological_find/proc/adopt_products(turf/T, list/before) as /list
 	var/list/products
 	for(var/atom/movable/product as anything in contents_of(T, /atom/movable))
 		if(product in before)

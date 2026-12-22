@@ -7,8 +7,9 @@
 CAPABILITIES(/obj/item/instrument/piano_synth)
 	after_init(0, then(PROC_REF(allow_synth_instruments)))
 
-/obj/item/instrument/piano_synth/proc/allow_synth_instruments(datum/act/timer/A)
-	song.allowed_instrument_ids = SSinstruments.ready().synthesizer_instrument_ids
+/obj/item/instrument/piano_synth/proc/allow_synth_instruments(datum/act/timer/A) as null
+	SSinstruments.ready()
+	song.allowed_instrument_ids = SSinstruments.synthesizer_instrument_ids
 
 /obj/item/instrument/piano_synth/headphones
 	name = "headphones"
@@ -26,7 +27,7 @@ CAPABILITIES(/obj/item/instrument/piano_synth/headphones)
 /**
  * Called by a component signal when our song starts playing.
  */
-/obj/item/instrument/piano_synth/headphones/proc/start_playing(datum/act/notice/N)
+/obj/item/instrument/piano_synth/headphones/proc/start_playing(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	set_icon_state("[initial(icon_state)]_on")
@@ -34,7 +35,7 @@ CAPABILITIES(/obj/item/instrument/piano_synth/headphones)
 /**
  * Called by a component signal when our song stops playing.
  */
-/obj/item/instrument/piano_synth/headphones/proc/stop_playing(datum/act/notice/N)
+/obj/item/instrument/piano_synth/headphones/proc/stop_playing(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	set_icon_state("[initial(icon_state)]")

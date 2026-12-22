@@ -37,7 +37,7 @@
 
 /datum/gear/fake_coin/New()
 	..()
-	var/cointype = list()
+	var/list/cointype = list()
 	cointype["gold"] = /obj/item/fake_coin/gold
 	cointype["silver"] = /obj/item/fake_coin/silver
 	cointype["copper"] = /obj/item/fake_coin/copper
@@ -80,7 +80,7 @@
 /datum/gear/plushie/New()
 	..()
 	var/list/plushies = list()
-	var/list/blacklisted_types = list()
+	var/list/blacklisted_types /*: list(path) */ = list()
 	// look if theres a better way to do this im all ears
 	blacklisted_types += subtypesof(/obj/item/toy/plushie/therapy)
 	blacklisted_types += /obj/item/toy/plushie/borgplushie/drake // addition
@@ -98,7 +98,7 @@
 /datum/gear/figure/New()
 	..()
 	var/list/figures = list()
-	for(var/obj/item/toy/figure/figure_type as anything in subtypesof(/obj/item/toy/figure))
+	for(var/obj/item/toy/figure/figure_type /*: path /obj/item/toy/figure */ as anything in subtypesof(/obj/item/toy/figure))
 		figures[initial(figure_type.name)] = figure_type
 	var/list/figure_rows = variant_table_for(/obj/item/toy/figure)
 	for(var/key in figure_rows) // the figures that are rows of the variant table: picked by the name they had as types
@@ -148,9 +148,9 @@
 
 /datum/gear/lunchbox/New()
 	..()
-	var/list/lunchboxes = list()
-	for(var/lunchbox_type in typesof(/obj/item/storage/toolbox/lunchbox))
-		var/obj/item/storage/toolbox/lunchbox/lunchbox = lunchbox_type
+	var/list/lunchboxes /*: list(text = path) */ = list()
+	for(var/lunchbox_type /*: path /obj/item/storage/toolbox/lunchbox */ in typesof(/obj/item/storage/toolbox/lunchbox))
+		var/obj/item/storage/toolbox/lunchbox/lunchbox /*: path /obj/item/storage/toolbox/lunchbox */ = lunchbox_type
 		if(!initial(lunchbox.filled))
 			lunchboxes[initial(lunchbox.name)] = lunchbox_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(lunchboxes)))
@@ -191,7 +191,7 @@
 
 /datum/gear/coffeemug/New()
 	..()
-	var/list/coffeemugs = list()
+	var/list/coffeemugs /*: list(text = path) */ = list()
 	coffeemugs["plain coffee mug"] = /obj/item/reagent_containers/food/drinks/glass2/coffeemug
 	coffeemugs["SCG coffee mug"] = /obj/item/reagent_containers/food/drinks/glass2/coffeemug/sol
 	coffeemugs["Fleet coffee mug"] = /obj/item/reagent_containers/food/drinks/glass2/coffeemug/fleet
@@ -237,7 +237,7 @@
 /datum/gear/ball/New()
 	..()
 	var/list/balls = list()
-	for(var/obj/item/toy/tennis/ball_type as anything in typesof(/obj/item/toy/tennis/))
+	for(var/obj/item/toy/tennis/ball_type /*: path /obj/item/toy/tennis */ as anything in typesof(/obj/item/toy/tennis/))
 		balls[initial(ball_type.name)] = ball_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(balls)))
 
@@ -249,7 +249,7 @@
 /datum/gear/character/New()
 	..()
 	var/list/characters = list()
-	for(var/obj/item/toy/character/character_type as anything in subtypesof(/obj/item/toy/character))
+	for(var/obj/item/toy/character/character_type /*: path /obj/item/toy/character */ as anything in subtypesof(/obj/item/toy/character))
 		characters[initial(character_type.name)] = character_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(characters)))
 
@@ -261,13 +261,13 @@
 /datum/gear/mechtoy/New()
 	..()
 	var/list/mechs = list()
-	for(var/obj/item/toy/mecha/mech_type as anything in subtypesof(/obj/item/toy/mecha))
+	for(var/obj/item/toy/mecha/mech_type /*: path /obj/item/toy/mecha */ as anything in subtypesof(/obj/item/toy/mecha))
 		mechs[initial(mech_type.name)] = mech_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(mechs)))
 
 /datum/gear/toy/New()
 	..()
-	var/toytype = list()
+	var/list/toytype = list()
 	toytype["Blink toy"] = /obj/item/toy/blink
 	toytype["Foam dart crossbow"] = /obj/item/gun/projectile/revolver/toy/crossbow
 	toytype["Toy sword"] = /obj/item/toy/sword
@@ -299,7 +299,7 @@
 
 /datum/gear/chewtoy/New()
 	..()
-	var/toytype = list()
+	var/list/toytype = list()
 	toytype["Bone"] = /obj/item/toy/chewtoy
 	toytype["Classic"] = /obj/item/toy/chewtoy/tall
 	toytype["Mouse"] = /obj/item/toy/cat_toy
@@ -312,7 +312,7 @@
 
 /datum/gear/chewtoy_poly/New()
 	..()
-	var/toytype = list()
+	var/list/toytype = list()
 	toytype["Bone"] = /obj/item/toy/chewtoy/poly
 	toytype["Classic"] = /obj/item/toy/chewtoy/tall/poly
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(toytype))

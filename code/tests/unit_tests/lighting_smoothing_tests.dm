@@ -2,7 +2,7 @@
 // and the open turfs on its side of any wall.
 
 /// The screen objects client_glow_screen_objects() makes on first use: restored so the state guard sees no leak.
-/proc/smoothing_keep_screens(datum/unit_test/T)
+/proc/smoothing_keep_screens(datum/unit_test/T) as null
 	for(var/screen_var in list(nameof(GLOB.client_glow_base), nameof(GLOB.client_walls_plane_master), nameof(GLOB.client_spread_plane_master), nameof(GLOB.client_glow_spread_relay), nameof(GLOB.client_visible_plane_master), nameof(GLOB.client_floor_plane_master), nameof(GLOB.client_flat_plane_master)))
 		T.defer_cleanup(null, GLOBAL_PROC_REF(rel_set), GLOB, screen_var, GLOB.get_var_by_name(screen_var))
 	for(var/counter in list(nameof(GLOB.lighting_smooth_samples_taken), nameof(GLOB.lighting_smooth_samples_changed), nameof(GLOB.lighting_smooth_corner_updates), nameof(GLOB.lighting_smooth_redraws), nameof(GLOB.lighting_smooth_ms), nameof(GLOB.lighting_smooth_log_next), nameof(GLOB.lighting_smooth_logged_samples), nameof(GLOB.lighting_smooth_logged_corners), nameof(GLOB.lighting_smooth_logged_redraws), nameof(GLOB.lighting_smooth_logged_ms), nameof(GLOB.lighting_smooth_logged_at), nameof(GLOB.lighting_smooth_rust_ms), nameof(GLOB.lighting_smooth_apply_ms), nameof(GLOB.lighting_smooth_applied), nameof(GLOB.lighting_smooth_logged_rust_ms), nameof(GLOB.lighting_smooth_logged_apply_ms), nameof(GLOB.lighting_smooth_look_hits), nameof(GLOB.lighting_smooth_look_made), nameof(GLOB.lighting_smooth_dark_joined)))
@@ -12,7 +12,7 @@
 	corner_layer_clear() // the Rust layer's samples and queue start empty too
 
 /// Steps the lighting system until the corner layer has nothing left to sample or draw.
-/proc/smoothing_drain()
+/proc/smoothing_drain() as null
 	for(var/i in 1 to 400)
 		SSlighting.light_step(0, TRUE)
 		if(!length(GLOB.lighting_smooth_dirty) && !lighting_smooth_redraw_count())
@@ -193,6 +193,10 @@
 	// Mid-swing, before its floor gradient exists, the tile is still lit as a wall face: it never goes unlit between the two (the door swung black).
 	TEST_ASSERT(client_walls_tile() in door_turf.underlays, "an opening door keeps its walls tile until its floor gradient is drawn")
 	TEST_ASSERT(!GLOB.lighting_smooth_underlays[door_turf], "an opening door has no gradient yet")
+	// Simulate a stale redraw being drained before the new floor sample.
+	lighting_smooth_draw_batch(LIGHTING_SMOOTH_RENDERS_MAX)
+	lighting_smooth_release_walls()
+	TEST_ASSERT(client_walls_tile() in door_turf.underlays, "a previous redraw cannot release an unsampled opening")
 	SSlighting.light_step(0, TRUE)
 	smoothing_drain()
 	TEST_ASSERT(smoothing_underlay_level(behind) > 0.05, "open, the light goes through: the tile behind the door is lit ([smoothing_underlay_level(behind)])")

@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/flame/match)
 		location.hotspot_expose(700, 5)
 		return
 
-/obj/item/flame/match/dropped(mob/user, equipping, slot)
+/obj/item/flame/match/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	//If dropped, put ourselves out
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/flame/match)
 		after(src, 0, PROC_REF(burn_out_where_dropped))
 	return ..()
 
-/obj/item/flame/match/proc/light(mob/user)
+/obj/item/flame/match/proc/light(mob/user) as null
 	play_sfx(src, SFX_ITEMS_CIGS_LIGHTERS_MATCHSTICK_LIT)
 	set_lit(1)
 	set_injury_kind(INJURY_BURN)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/flame/match)
 	name = "burning match"
 	desc = "A match. This one is presently on fire."
 
-/obj/item/flame/match/proc/burn_out()
+/obj/item/flame/match/proc/burn_out() as null
 	set_lit(0)
 	burnt = 1
 	set_injury_kind(INJURY_BLUNT)
@@ -55,8 +55,9 @@ CAPABILITIES(/obj/item/flame/match)
 	desc = "A match. This one has seen better days."
 
 /// Lights up the turf the match landed on, then goes out.
-/obj/item/flame/match/proc/burn_out_where_dropped()
-	var/turf/location = loc
-	if(istype(location))
+/obj/item/flame/match/proc/burn_out_where_dropped() as null
+	var/atom/current_location = loc
+	if(istype(current_location, /turf))
+		var/turf/location = current_location
 		location.hotspot_expose(700, 5)
 	burn_out()

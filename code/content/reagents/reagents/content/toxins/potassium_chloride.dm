@@ -13,7 +13,7 @@
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_BURN = 2))
 
-/datum/reagent/toxin/potassium_chloride/overdose(mob/living/carbon/M, alien)
+/datum/reagent/toxin/potassium_chloride/overdose(mob/living/carbon/M, alien as num)
 	..()
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

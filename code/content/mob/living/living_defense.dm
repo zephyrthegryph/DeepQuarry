@@ -1,6 +1,6 @@
 
 // Clicking with an empty hand
-/mob/living/unarmed_touch(mob/living/L, stance = I_HELP)
+/mob/living/unarmed_touch(mob/living/L, stance = I_HELP as text)
 	..()
 	if(istype(L) && stance != I_HELP)
 		if(ai_brain) // A disarm, grab or harm touch is considered a hostile action to the mob's AI.
@@ -23,7 +23,7 @@
 		injure_flags |= INJURE_SILENT
 	if(packet.flags & DAMAGE_PACKET_IGNORE_RESISTANCE)
 		injure_flags |= INJURE_IGNORE_RESISTANCE
-	var/list/amounts = packet.amounts
+	var/list/amounts /*: list(num) */ = packet.amounts
 	var/atom/injury_source = packet.source || packet.weapon || packet.attacker
 	. = 0
 	for(var/kind in 1 to DAMAGE_KIND_COUNT)
@@ -32,13 +32,13 @@
 			. += injure(injury_kind_for_damage(kind), amount, packet.zone, injury_source, packet.penetration, null, injure_flags)
 
 /// Kinds the packet can't carry (asphyxia, cellular...) land directly.
-/mob/living/receive_internal_injury(datum/damage_packet/packet, injury_kind, alist/injury_kinds, amount)
+/mob/living/receive_internal_injury(datum/damage_packet/packet, injury_kind as num, alist/injury_kinds, amount as num)
 	var/injure_flags = (packet.flags & DAMAGE_PACKET_UNARMORED) ? NONE : INJURE_ARMORED
 	if(packet.flags & DAMAGE_PACKET_PROJECTILE)
 		injure_flags |= INJURE_PROJECTILE
 	return injure_split(injury_kind, injury_kinds, amount, packet.zone, packet.source || packet.weapon || packet.attacker, packet.penetration, injure_flags)
 
-/mob/living/bullet_act(obj/item/projectile/P, def_zone)
+/mob/living/bullet_act(obj/item/projectile/P, def_zone as text)
 	if(reflect_projectile(P)) // REFLECTS (systems.md section 12)
 		projectile_hit_end() // a human's bullet_act() may have started the hit action already
 		return PROJECTILE_CONTINUE
@@ -48,7 +48,7 @@
 	projectile_hit_end()
 
 /// The round's effects on a living target, after the declared reactions let it through.
-/mob/living/proc/resolve_projectile_hit(obj/item/projectile/P, def_zone)
+/mob/living/proc/resolve_projectile_hit(obj/item/projectile/P, def_zone as text) as num
 	// begin, re-adds stealth removed feature
 	if(istype(get_active_hand(),/obj/item/assembly/signaler))
 		var/obj/item/assembly/signaler/signaler = get_active_hand()
@@ -89,10 +89,10 @@
 
 
 /// A stun weapon hit this mob: its stun and agony amounts, the zone it hit, the weapon, and whether it was electric.
-ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, electric, FIXED, notice = /datum/notice/stun_effect)
+ACTION(stun_effect, stun_amount as num, agony_amount as num, def_zone as text, atom/used_weapon, electric as num, FIXED, notice = /datum/notice/stun_effect)
 
 //Handles the effects of "stun" weapons
-/mob/living/proc/stun_effect_act(stun_amount, agony_amount, def_zone, used_weapon=null, electric = FALSE)
+/mob/living/proc/stun_effect_act(stun_amount as num, agony_amount as num, def_zone as text, atom/used_weapon = null, electric = FALSE as num) as null
 	flash_pain()
 	PUBLISH(src, stun_effect, stun_amount = stun_amount, agony_amount = agony_amount, def_zone = def_zone, used_weapon = used_weapon, electric = electric)
 
@@ -107,10 +107,10 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 		apply_effect(STUTTER, agony_amount/10)
 		apply_effect(EYE_BLUR, agony_amount/10)
 
-/mob/living/proc/electrocute_act(shock_damage, obj/source, siemens_coeff = 1.0, def_zone = null, stun = 1)
+/mob/living/proc/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 1.0 as num, def_zone = null as text, stun = 1 as num) as num
 	  return 0 //only carbon liveforms have this proc
 
-/mob/living/emp_act(severity, recursive)
+/mob/living/emp_act(severity as num, recursive as num)
 	. = ..()
 	if (. & EMP_PROTECT_SELF || is_incorporeal()) // Can't emp shadekin in phase
 		return
@@ -130,7 +130,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 /// Explosion entry for mobs: each family's ladder (human, silicon, simple mob ...) chains here
 /// first and stops if this returns TRUE (a component ignored the blast, or a declared
 /// DAMAGE_EXPLOSION reaction blocked it).
-/mob/living/ex_act(severity)
+/mob/living/ex_act(severity as num)
 	if(..())
 		return TRUE
 	return react_to_entry(DAMAGE_ENTRY_EXPLOSION, severity)
@@ -142,7 +142,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 	var/damage = rand(30, 40)
 	var/armor_pen = 0
 	var/kind = INJURY_BLUNT
-	var/alist/kinds = null
+	var/alist/kinds /*: alist(num = num) */ = null
 	var/attack_message = "The blob attacks you!"
 	var/attack_verb = "attacks"
 	var/def_zone = pick(BP_HEAD, BP_TORSO, BP_GROIN, BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG)
@@ -167,11 +167,11 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 
 	receive_split(damage_packet(B, B?.overmind, null, def_zone, NONE, armor_pen, 0, null, DAMAGE_ENTRY_BLOB), kind, kinds, damage)
 
-/mob/living/proc/resolve_item_attack(obj/item/I, mob/living/user, target_zone, stance = I_HURT)
+/mob/living/proc/resolve_item_attack(obj/item/I, mob/living/user, target_zone as text, stance = I_HURT as text) as text
 	return target_zone
 
 //Called when the mob is hit with an item in combat, in `stance` (the swing's interaction stance). Returns the blocked result
-/mob/living/proc/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone, stance = I_HURT)
+/mob/living/proc/hit_with_weapon(obj/item/I, mob/living/user, effective_force as num, hit_zone as text, stance = I_HURT as text) as num
 	act_message(src, user, others = span_danger("%U% has been [LAZYLEN(combat_of(I).attack_verbs) ? pick(combat_of(I).attack_verbs) : "attacked"] with [I.name] by %T%!"))
 
 	if(ai_brain)
@@ -188,7 +188,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 	return blocked
 
 //returns 0 if the effects failed to apply for some reason, 1 otherwise.
-/mob/living/proc/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force, blocked, hit_zone, stance = I_HURT)
+/mob/living/proc/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force as num, blocked as num, hit_zone as text, stance = I_HURT as text) as num
 	if(!effective_force || blocked >= 100)
 		return 0
 	// Apply weapon damage: armour (and its chance to turn an edge) is applied in injure().
@@ -257,20 +257,20 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 					set_anchored(TRUE)
 					rel_add(src, nameof(pinned), O)
 
-/mob/living/proc/on_throw_vore_special(pred = TRUE, mob/living/target)
+/mob/living/proc/on_throw_vore_special(pred = TRUE as num, mob/living/target) as null
 	return
 
-/mob/living/proc/embed(obj/O, def_zone=null)
+/mob/living/proc/embed(obj/O, def_zone=null as text) as null
 	O.forceMove(src)
 	rel_add(src, nameof(embedded), O)
 	throw_alert("embeddedobject", /atom/movable/screen/alert/embeddedobject)
 
 //This is called when the mob is thrown into a dense turf
-/mob/living/proc/turf_collision(turf/T, speed)
+/mob/living/proc/turf_collision(turf/T, speed as num) as null
 	injure(INJURY_BLUNT, speed * 5, null, T) // A default of 25, spread across the body.
 	playsound(src, get_sfx(SFX_PUNCH), 50) //ouch sound
 
-/mob/living/proc/near_wall(direction,distance=1)
+/mob/living/proc/near_wall(direction as num,distance=1 as num) /*returns: num|/turf*/
 	var/turf/T = get_step(get_turf(src),direction)
 	var/turf/last_turf = src.loc
 	var/i = 1
@@ -286,7 +286,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 
 // End BS12 momentum-transfer code.
 
-/mob/living/proc/smashed_by(datum/act/hit/generic/A)
+/mob/living/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	var/attack_message = A.attack_verb
@@ -312,26 +312,26 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 
 /// What kind of wound a generic (usually animal) attack from `user` leaves:
 /// simple mobs declare their melee kind; anything else is a blunt blow.
-/mob/living/proc/generic_attack_injury_kind(mob/user)
+/mob/living/proc/generic_attack_injury_kind(mob/user) as num
 	return generic_attack_kind(user)
 
-/mob/living/proc/get_cold_protection()
+/mob/living/proc/get_cold_protection() as num
 	return 0
 
-/mob/living/proc/get_heat_protection()
+/mob/living/proc/get_heat_protection() as num
 	return 0
 
-/mob/living/proc/get_shock_protection()
+/mob/living/proc/get_shock_protection() as num
 	return 0
 
-/mob/living/proc/get_water_protection()
+/mob/living/proc/get_water_protection() as num
 	return 1 // Water won't hurt most things.
 
-/mob/living/proc/get_poison_protection()
+/mob/living/proc/get_poison_protection() as num
 	return 0
 
 //Finds the effective temperature that the mob is burning at.
-/mob/living/proc/fire_burn_temperature()
+/mob/living/proc/fire_burn_temperature() as num
 	if (fire_stacks_of(src) <= 0)
 		return 0
 
@@ -340,7 +340,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 	return max(2.25*round(FIRESUIT_MAX_HEAT_PROTECTION_TEMPERATURE*(fire_stacks_of(src)/FIRE_MAX_FIRESUIT_STACKS)**2), 700)
 
 // Called when struck by lightning.
-/mob/living/proc/lightning_act()
+/mob/living/proc/lightning_act() as null
 	// The actual damage/electrocution is handled by the tesla_zap() that accompanies this.
 	status_at_least(STAT_PARALYZED, 5)
 	status_at_least(STAT_SLEEPING, 5)
@@ -356,15 +356,15 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 	inflict_heat_damage(20) // Another 20, however this is instantly applied to unprotected mobs.
 	injure(INJURY_BURN, 10) // Lava cannot be 100% resisted with fire protection.
 
-/mob/living/proc/reagent_permeability()
+/mob/living/proc/reagent_permeability() as num
 	return 1
 
 
 // Returns a number to determine if something is harder or easier to hit than normal.
-/mob/living/proc/get_evasion()
+/mob/living/proc/get_evasion() as num
 	return evasion // The stat: the type's own base evasion (generally zero) plus body factors.
 
-/mob/living/proc/get_accuracy_penalty()
+/mob/living/proc/get_accuracy_penalty() as num
 	// Certain statuses make it harder to score a hit.
 	var/accuracy_penalty = 0
 	if(has_status(STAT_BLINDED))
@@ -377,29 +377,29 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 	return accuracy_penalty
 
 // Applies direct "cold" damage while checking protection against the cold.
-/mob/living/proc/inflict_cold_damage(amount)
+/mob/living/proc/inflict_cold_damage(amount as num) as null
 	amount *= 1 - get_cold_protection(50) // Within spacesuit protection.
 	if(amount > 0)
 		injure(INJURY_FROSTBITE, amount)
 
 // Ditto, but for "heat".
-/mob/living/proc/inflict_heat_damage(amount)
+/mob/living/proc/inflict_heat_damage(amount as num) as null
 	amount *= 1 - get_heat_protection(10000) // Within firesuit protection.
 	if(amount > 0)
 		injure(INJURY_BURN, amount)
 
 // and one for electricity because why not
-/mob/living/proc/inflict_shock_damage(amount)
+/mob/living/proc/inflict_shock_damage(amount as num) as null
 	electrocute_act(amount, null, 1 - get_shock_protection(), pick(BP_HEAD, BP_TORSO, BP_GROIN))
 
 // also one for water (most things resist it entirely, except for slimes)
-/mob/living/proc/inflict_water_damage(amount)
+/mob/living/proc/inflict_water_damage(amount as num) as null
 	amount *= 1 - get_water_protection()
 	if(amount > 0)
 		injure(INJURY_TOXIN, amount)
 
 // one for abstracted away ""poison"" (mostly because simplemobs shouldn't handle reagents)
-/mob/living/proc/inflict_poison_damage(amount)
+/mob/living/proc/inflict_poison_damage(amount as num) as null
 	amount *= 1 - get_poison_protection()
 	if(amount > 0)
 		injure(INJURY_TOXIN, amount)
@@ -410,7 +410,7 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 /// A lingering, self-resolving poisoning (the old /datum/body_effect/poisoned): `per_cycle` toxin a
 /// Life cycle for about `duration`, dealt as one lingering_poison affliction dose. Poison
 /// protection scales it; the affliction's biology keeps it off synthetics.
-/mob/living/proc/lingering_poison(per_cycle, duration, atom/source, paralytic = FALSE)
+/mob/living/proc/lingering_poison(per_cycle as num, duration as num, atom/source, paralytic = FALSE as num) as num
 	var/amount = per_cycle * max(duration, 0) / LINGERING_POISON_CYCLE
 	amount *= 1 - get_poison_protection()
 	if(amount <= 0)
@@ -419,20 +419,19 @@ ACTION(stun_effect, stun_amount, agony_amount, def_zone, atom/used_weapon, elect
 
 #undef LINGERING_POISON_CYCLE
 
-/mob/living/proc/get_organ_target()
+/mob/living/proc/get_organ_target() as text
 	var/mob/shooter = src
 	var/t = hud_of(shooter)?.zone_sel?.selecting
 	if ((t in list( O_EYES, O_MOUTH )))
 		t = BP_HEAD
-	var/obj/item/organ/external/def_zone = ran_zone(t)
-	return def_zone
+	return ran_zone(t)
 
-/mob/living/proc/restore_all_organs()
+/mob/living/proc/restore_all_organs() as null
 	return
 
-/mob/living/proc/is_mouth_covered(head_only = FALSE, mask_only = FALSE)
+/mob/living/proc/is_mouth_covered(head_only = FALSE as num, mask_only = FALSE as num) as num
 	return FALSE
 
-/mob/living/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run)
+/mob/living/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run as num)
 	. = ..()
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., get_contagions())

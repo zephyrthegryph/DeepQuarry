@@ -30,7 +30,7 @@ CAPABILITIES(/datum/computer_file/data/email_message)
 	dat.calculate_size()
 	return dat
 
-/datum/computer_file/data/email_message/proc/set_timestamp()
+/datum/computer_file/data/email_message/proc/set_timestamp() as null
 	timestamp = stationtime2text()
 	tracked_changed(src, nameof(timestamp))
 

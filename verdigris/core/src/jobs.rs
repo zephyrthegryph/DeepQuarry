@@ -24,6 +24,15 @@ use std::time::{Duration, Instant};
 
 use crate::metrics::{MS_BUCKETS, MetricsRegistry};
 
+/// [`set_synchronous`].
+static SYNCHRONOUS: AtomicBool = AtomicBool::new(false);
+
+/// Reproducible runs (a host's state digest): every [`JobRegistry::submit`] waits for its job to finish, so DM sees the same
+/// job states at the same points of its code on every run. Off by default (jobs never block their submitter).
+pub fn set_synchronous(on: bool) {
+    SYNCHRONOUS.store(on, Ordering::Relaxed);
+}
+
 /// A job's generation tag. Never reused within a registry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct JobId(pub u64);
@@ -222,7 +231,7 @@ impl JobRegistry {
         self.frame_busy.store(busy, Ordering::Relaxed);
     }
 
-    /// Starts `work` as job `name`. With a `key`, cancels the previous job
+    /// Starts `work` as job `name` ([`set_synchronous`]: and waits for it to finish). With a `key`, cancels the previous job
     /// submitted under the same key (its result will be dropped).
     pub fn submit<T, F>(&self, name: &str, key: Option<&str>, work: F) -> JobId
     where
@@ -332,10 +341,22 @@ impl JobRegistry {
             ctx.set_progress(1.0);
             let mut inner = lock(&inner);
             if let Some(entry) = inner.jobs.get_mut(&ctx.id.0) {
+                // Rollback can reuse an ID while a discarded worker is finishing.
+                if !Arc::ptr_eq(&entry.cancel, &ctx.cancel) {
+                    return;
+                }
                 entry.state = state;
                 inner.completed.push(ctx.id);
             }
         });
+        drop(pool);
+        // A reproducible run (`set_synchronous`): the job has finished before its submitter goes on, so every poll, progress read
+        // and completion sweep answers the same whatever the threads' timing.
+        if SYNCHRONOUS.load(Ordering::Relaxed) {
+            while matches!(self.poll(id), JobStatus::Pending { .. }) {
+                std::thread::yield_now();
+            }
+        }
         id
     }
 
@@ -395,6 +416,18 @@ impl JobRegistry {
         true
     }
 
+    /// A polling consumer has already seen this completion. Retire only its
+    /// notification, leaving the completion order for sweep consumers intact.
+    pub fn finish_polled(&self, id: JobId) -> bool {
+        let mut inner = lock(&self.inner);
+        let Some(entry) = remove(&mut inner, id) else {
+            return false;
+        };
+        entry.cancel.store(true, Ordering::Relaxed);
+        inner.completed.retain(|other| *other != id);
+        true
+    }
+
     /// Ids of jobs that finished (ready, failed or cancelled) since the last
     /// call, in completion order.
     pub fn drain_completed(&self) -> Vec<JobId> {
@@ -426,6 +459,76 @@ impl JobRegistry {
             .values()
             .filter(|e| matches!(e.state, State::Pending))
             .count()
+    }
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub struct JobImage {
+    next: u64,
+    completed: Vec<u64>,
+    by_key: HashMap<String, u64>,
+    rows: Vec<(u64, String, Option<String>, bool, u32, SavedResult)>,
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+enum SavedResult {
+    Ready(Vec<u8>),
+    Failed(String),
+    Cancelled,
+}
+
+#[cfg(feature = "serde")]
+impl JobRegistry {
+    /// The producer finishes off-thread before the boundary. Never serialize
+    /// closures, run a job twice or consume a completion to inspect it.
+    pub fn checkpoint_queue<T: Any>(&self, encode: impl Fn(&T) -> Result<Vec<u8>, String>) -> Result<JobImage, String> {
+        let start = std::time::Instant::now();
+        loop {
+            let inner = lock(&self.inner);
+            if inner.jobs.values().any(|entry| matches!(entry.state, State::Pending)) {
+                drop(inner);
+                if start.elapsed().as_secs() >= 30 { return Err("native job did not reach the save boundary".into()); }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                continue;
+            }
+            let mut rows = Vec::new();
+            for (&id, job) in &inner.jobs {
+                let result = match &job.state {
+                    State::Ready(value) => SavedResult::Ready(encode(value.downcast_ref::<T>().ok_or("unknown job codec")?)?),
+                    State::Failed(message) => SavedResult::Failed(message.clone()),
+                    State::Cancelled => SavedResult::Cancelled,
+                    State::Pending => unreachable!(),
+                };
+                rows.push((id, job.name.clone(), job.key.clone(), job.cancel.load(Ordering::Relaxed),
+                    job.progress.load(Ordering::Relaxed), result));
+            }
+            rows.sort_by_key(|row| row.0);
+            return Ok(JobImage { next: inner.next, completed: inner.completed.iter().map(|id| id.0).collect(),
+                by_key: inner.by_key.clone(), rows });
+        }
+    }
+
+    pub fn restore_queue<T: Any + Send>(&self, saved: JobImage, decode: impl Fn(&[u8]) -> Result<T, String>) -> Result<(), String> {
+        let mut jobs = HashMap::new();
+        for (id, name, key, cancelled, progress, result) in saved.rows {
+            let state = match result {
+                SavedResult::Ready(data) => State::Ready(Box::new(decode(&data)?)),
+                SavedResult::Failed(message) => State::Failed(message),
+                SavedResult::Cancelled => State::Cancelled,
+            };
+            if id >= saved.next || jobs.insert(id, Entry { name, key, state,
+                cancel: Arc::new(AtomicBool::new(cancelled)), progress: Arc::new(AtomicU32::new(progress)) }).is_some() {
+                return Err("invalid native job identity".into());
+            }
+        }
+        let mut inner = lock(&self.inner);
+        for entry in inner.jobs.values() {
+            entry.cancel.store(true, Ordering::Relaxed);
+        }
+        *inner = Inner { next: saved.next, jobs, by_key: saved.by_key, completed: saved.completed.into_iter().map(JobId).collect() };
+        Ok(())
     }
 }
 
@@ -491,11 +594,14 @@ mod tests {
     fn reset_forgets_the_last_round_and_keeps_counting() {
         let reg = JobRegistry::new(1).unwrap();
         let (tx, rx) = mpsc::channel::<()>();
+        let (started, ready) = mpsc::channel();
         let running = reg.submit("slow", Some("k"), move |ctx| {
+            started.send(()).unwrap();
             rx.recv().unwrap();
             ctx.checkpoint().map_err(|e| e.to_string())?;
             Ok(1u8)
         });
+        ready.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
         let done = reg.submit("done", None, |_| Ok(2u8));
         // The single job thread is busy with `slow`, so `done` is still queued behind it.
         reg.reset();
@@ -515,6 +621,56 @@ mod tests {
             );
             std::thread::yield_now();
         }
+        reg.shutdown();
+    }
+
+    #[test]
+    fn polling_one_station_preserves_other_completions() {
+        let reg = JobRegistry::new(2).unwrap();
+        let a = reg.submit("port", None, |_| Ok(1u32));
+        let b = reg.submit("port", None, |_| Ok(2u32));
+        assert_eq!(wait(&reg, a), JobStatus::Ready);
+        assert_eq!(wait(&reg, b), JobStatus::Ready);
+        assert!(reg.finish_polled(a));
+        assert!(!reg.finish_polled(a));
+        assert_eq!(reg.drain_completed(), vec![b]);
+        assert_eq!(reg.take_result::<u32>(b), Some(2));
+        reg.shutdown();
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn rollback_discards_late_completion_for_reused_id() {
+        let reg = JobRegistry::new(1).unwrap();
+        let saved = reg.checkpoint_queue::<Vec<u8>>(|data| Ok(data.clone())).unwrap();
+        let (started, ready) = mpsc::channel();
+        let (resume, paused) = mpsc::channel();
+        let old = reg.submit("old", None, move |_| {
+            started.send(()).unwrap();
+            paused.recv().unwrap();
+            Ok(1u8)
+        });
+        ready.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        reg.restore_queue::<Vec<u8>>(saved, |bytes| Ok(bytes.to_vec())).unwrap();
+        let new = reg.submit("new", None, |_| Ok(2u8));
+        assert_eq!(old, new);
+        resume.send(()).unwrap();
+        reg.shutdown();
+        assert_eq!(reg.drain_completed(), vec![new]);
+        assert_eq!(reg.take_result::<u8>(new), Some(2));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn checkpoint_preserves_pending_completion_once() {
+        let reg = JobRegistry::new(1).unwrap();
+        let id = reg.submit("layout", None, |_| Ok(vec![2u8, 7]));
+        let saved = reg.checkpoint_queue::<Vec<u8>>(|data| Ok(data.clone())).unwrap();
+        reg.restore_queue::<Vec<u8>>(saved, |bytes| Ok(bytes.to_vec())).unwrap();
+        assert_eq!(reg.drain_completed(), vec![id]);
+        assert!(reg.drain_completed().is_empty());
+        assert_eq!(reg.take_result::<Vec<u8>>(id), Some(vec![2, 7]));
+        assert_ne!(reg.submit("layout", None, |_| Ok(0u8)), id);
         reg.shutdown();
     }
 
@@ -554,11 +710,14 @@ mod tests {
     fn cancel_and_supersede_drop_results() {
         let reg = JobRegistry::new(2).unwrap();
         let (tx, rx) = mpsc::channel::<()>();
+        let (started, ready) = mpsc::channel();
         let first = reg.submit("plan", Some("station"), move |ctx| {
+            started.send(()).unwrap();
             rx.recv().unwrap();
             ctx.checkpoint().map_err(|e| e.to_string())?;
             Ok(1u8)
         });
+        ready.recv_timeout(Duration::from_secs(5)).unwrap();
         let second = reg.submit("plan", Some("station"), |_| Ok(2u8));
         assert_eq!(reg.poll(first), JobStatus::Cancelled);
         tx.send(()).unwrap();

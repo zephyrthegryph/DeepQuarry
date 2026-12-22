@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/bikehorn)
 	configure(item_combat(attack_verbs = list("HONKED")))
 	op("honk", in_hand(), label("Honk"), when(not(nameof(special_handling))), then(PROC_REF(honked)))
 
-/obj/item/bikehorn/proc/honked(datum/act/op/A)
+/obj/item/bikehorn/proc/honked(datum/act/op/A) as num
 	if(COOLDOWN_FINISHED(src, cooldown))
 		COOLDOWN_START(src, cooldown, 2 SECONDS)
 		play_sfx(src, honk_sound, volume = 50, vary = TRUE)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/disk)
 	desc = "Used to communicate, it appears."
 	icon = 'icons/obj/radio.dmi'
 	icon_state = "radio"
-	var/temp = null
+	var/temp = null //: text|null
 	var/uses = 4.0 as num
 	var/selfdestruct = 0.0 as num
 	var/traitor_frequency = 0.0 as num
@@ -186,26 +186,26 @@ CAPABILITIES(/obj/item/camera_bug)
 	op("use", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(has_bugged_cameras), because = MSG(camera_bug/none))), asks(/datum/prompt/choice, fields = list("question" = "Select the camera to observe", "title" = "Select Camera", "choices" = computed(PROC_REF(camera_choices)), "timeout" = 0), step = "k232"), then(PROC_REF(interaction_self)))
 
 /// The functioning bugged cameras.
-/obj/item/camera_bug/proc/bugged_cameras()
-	var/list/cameras = list()
+/obj/item/camera_bug/proc/bugged_cameras() as /list /*returns: list(/obj/machinery/camera)*/
+	var/list/cameras /*: list(/obj/machinery/camera) */ = list()
 	for (var/obj/machinery/camera/C in REGISTRY_MEMBERS(REGISTRY_CAMERAS))
 		if (C.bugged && C.status)
 			cameras.Add(C)
 	return cameras
 
 /// Requirement: some bugged camera works.
-/obj/item/camera_bug/proc/has_bugged_cameras(datum/act/op/A)
+/obj/item/camera_bug/proc/has_bugged_cameras(datum/act/op/A) /*returns: path*/
 	return (length(bugged_cameras()) > 0) ? null : MSG(camera_bug/none)
 
 /// The question's choices: the c_tags of the bugged cameras.
-/obj/item/camera_bug/proc/camera_choices(datum/act/op/A)
-	var/list/friendly_cameras = list()
+/obj/item/camera_bug/proc/camera_choices(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/friendly_cameras /*: list(text) */ = list()
 	for (var/obj/machinery/camera/C in bugged_cameras())
 		friendly_cameras.Add(C.c_tag)
 	return friendly_cameras
 
 /// Old attack_self, after the camera is chosen.
-/obj/item/camera_bug/proc/interaction_self(datum/act/op/A)
+/obj/item/camera_bug/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/target = A.step_value("k232")
 	if (!target)
@@ -265,16 +265,16 @@ MATERIAL_MIX(/obj/item/stock_parts/capacitor, list(MAT_STEEL = 50,MAT_GLASS = 50
 /// Stored charge; read by its holder's derived fields as "capacitor.charge" (magnetic guns).
 /obj/item/stock_parts/capacitor/var/charge = 0 as num
 
-/obj/item/stock_parts/capacitor/proc/scale_max_charge()
+/obj/item/stock_parts/capacitor/proc/scale_max_charge() as null
 	max_charge *= rating
 
 CAPABILITIES(/obj/item/stock_parts/capacitor)
 	setup(PROC_REF(scale_max_charge))
 
-/obj/item/stock_parts/capacitor/proc/charge(amount)
+/obj/item/stock_parts/capacitor/proc/charge(amount as num) as null
 	set_charge(min(charge + amount, max_charge))
 
-/obj/item/stock_parts/capacitor/proc/use(amount)
+/obj/item/stock_parts/capacitor/proc/use(amount as num) as null
 	if(charge)
 		set_charge(max(charge - amount, 0))
 

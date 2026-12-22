@@ -53,6 +53,7 @@ fn mode_of(v: f32) -> RegulatorMode {
 ///
 /// # Errors
 /// A non-numeric argument.
+/// @dm-signature (target: num, max_power: num, mode: num, carnot_fraction: num, max_cop: num, resistive_heating: num, deadband: num, controlled_capacity: num, controlled_temp: num, other_capacity: num, other_temp: num, dt: num) -> list
 #[auxmacros::bind("/proc/heat_regulator_step")]
 fn heat_regulator_step(
     target: HostValue,
@@ -107,6 +108,7 @@ fn heat_regulator_step(
 ///
 /// # Errors
 /// A non-numeric argument.
+/// @dm-signature (cold: num, hot: num, carnot_fraction: num, max_cop: num) -> num
 #[auxmacros::bind("/proc/heat_regulator_cooling_cop")]
 fn heat_regulator_cooling_cop(
     cold: HostValue,

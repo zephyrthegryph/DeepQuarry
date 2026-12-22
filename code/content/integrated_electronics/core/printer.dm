@@ -19,7 +19,7 @@
 	COOLDOWN_DECLARE(print_end_time) // World time when printing will finish
 	var/tmp/obj/item/electronic_assembly/queued_assembly	// The assembly being cloned.
 
-/obj/item/integrated_circuit_printer/proc/finish_printing()
+/obj/item/integrated_circuit_printer/proc/finish_printing() as null
 	if(!queued_assembly())
 		set_is_printing(FALSE)
 		return
@@ -47,7 +47,7 @@
 	debug = TRUE
 
 /// Old attack_robot: an adjacent cyborg opens the UI; otherwise the default.
-/obj/item/integrated_circuit_printer/proc/circuit_printer_robot_open(datum/act/op/A)
+/obj/item/integrated_circuit_printer/proc/circuit_printer_robot_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return OP_DECLINE
@@ -55,7 +55,7 @@
 	return TRUE
 
 /// Old attackby.
-/obj/item/integrated_circuit_printer/proc/interaction_item(datum/act/op/A)
+/obj/item/integrated_circuit_printer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O,/obj/item/stack/material))
@@ -77,7 +77,7 @@
 	if(istype(O,/obj/item/integrated_circuit))
 		to_chat(user, span_notice("You insert the circuit into \the [src]."))
 		user.unEquip(O)
-		set_metal(min(metal + O.w_class, max_metal))
+		set_metal(min(metal + num_or_null(O.w_class), max_metal))
 		consume(O, user)
 		attack_self(user)
 		return TRUE
@@ -112,7 +112,7 @@
 	return OP_DECLINE
 
 /// Old attack_self.
-/obj/item/integrated_circuit_printer/proc/interaction_self(datum/act/op/A)
+/obj/item/integrated_circuit_printer/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -146,16 +146,16 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 			var/can_build = TRUE
 
 			if(ispath(path, /obj/item/integrated_circuit))
-				var/obj/item/integrated_circuit/IC = path
+				var/obj/item/integrated_circuit/IC /*: path /obj/item/integrated_circuit */ = path
 				if((IC::spawn_flags & IC_SPAWN_RESEARCH) && (!(IC::spawn_flags & IC_SPAWN_DEFAULT)) && !upgraded)
 					can_build = FALSE
 
 			var/cost = 1
 			if(ispath(path, /obj/item/electronic_assembly))
-				var/obj/item/electronic_assembly/E = path
+				var/obj/item/electronic_assembly/E /*: path /obj/item/electronic_assembly */ = path
 				cost = round((E::max_complexity + E::max_components) / 4)
 			else
-				var/obj/item/I = path
+				var/obj/item/I /*: path /obj/item */ = path
 				cost = I::w_class
 
 			items.Add(list(list(
@@ -178,21 +178,21 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	data["max_metal"] = max_metal
 	data["metal_per_sheet"] = metal_per_sheet
 	data["upgraded"] = upgraded
-	var/list/merged_1 = ui_data_obj_item_integrated_circuit_printer(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_item_integrated_circuit_printer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/integrated_circuit_printer's window data.
-/obj/item/integrated_circuit_printer/proc/ui_data_obj_item_integrated_circuit_printer(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/integrated_circuit_printer/proc/ui_data_obj_item_integrated_circuit_printer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["can_clone"] = can_clone && !is_printing // Can not clone while printing
 
 	return data
 
-/obj/item/integrated_circuit_printer/proc/ui_act_import_circuit(datum/act/op/A)
+/obj/item/integrated_circuit_printer/proc/ui_act_import_circuit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	if(!can_clone)
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	handle_circuit_import(user)
 	return TRUE
 
-/obj/item/integrated_circuit_printer/proc/ui_act_build(datum/act/op/A, build)
+/obj/item/integrated_circuit_printer/proc/ui_act_build(datum/act/op/A, build /*: path /datum */) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	var/build_type = build
@@ -216,10 +216,10 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 	var/cost = 1
 
 	if(ispath(build_type, /obj/item/electronic_assembly))
-		var/obj/item/electronic_assembly/E = build_type
+		var/obj/item/electronic_assembly/E /*: path /obj/item/electronic_assembly */ = build_type
 		cost = round( (E::max_complexity + E::max_components ) / 4)
 	else
-		var/obj/item/I = build_type
+		var/obj/item/I /*: path /obj/item */ = build_type
 		cost = I::w_class
 
 	var/in_some_category = FALSE
@@ -251,17 +251,17 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
  * @param user The user importing the circuit
  * @param circuit_data JSON string containing the circuit data
  */
-/obj/item/integrated_circuit_printer/proc/check_interactivity(mob/user)
+/obj/item/integrated_circuit_printer/proc/check_interactivity(mob/user) as num
 	return user.Adjacent(src)
 
-/obj/item/integrated_circuit_printer/proc/handle_circuit_import(mob/user)
+/obj/item/integrated_circuit_printer/proc/handle_circuit_import(mob/user) as null
 	if(!user || user.stat || user.restrained() || !Adjacent(user))
 		return
 
 	open_request(src, /datum/prompt/file, PROC_REF(circuit_file_chosen), answerer = user, question = "Please choose a circuit JSON file to import.", title = "Import Circuit", max_bytes = 1048576 / 4, ask_flags = ASK_ADJACENT)
 
 /// The player's file arrived (the printer's import prompt): the import carries on from here.
-/obj/item/integrated_circuit_printer/proc/circuit_file_chosen(datum/act/request/A)
+/obj/item/integrated_circuit_printer/proc/circuit_file_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -312,7 +312,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 
 	import_circuit(user, input_data, FALSE, null)
 
-/obj/item/integrated_circuit_printer/proc/import_circuit(mob/user, circuit_data, override_type = FALSE, custom_type = null)
+/obj/item/integrated_circuit_printer/proc/import_circuit(mob/user, circuit_data as text, override_type = FALSE as num, custom_type = null) as num
 	if(!circuit_data)
 		to_chat(user, span_warning("No circuit data provided!"))
 		return
@@ -401,7 +401,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 
 		// Check if component requires upgrades
 		if(ispath(build_type, /obj/item/integrated_circuit))
-			var/obj/item/integrated_circuit/IC = build_type
+			var/obj/item/integrated_circuit/IC /*: path /obj/item/integrated_circuit */ = build_type
 			var/spawn_flags = IC::spawn_flags
 			// Component requires upgrades only if it has IC_SPAWN_RESEARCH but NOT IC_SPAWN_DEFAULT
 			if((spawn_flags & IC_SPAWN_RESEARCH) && !(spawn_flags & IC_SPAWN_DEFAULT) && !upgraded)
@@ -411,16 +411,16 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		// Calculate cost
 		var/cost = 1
 		if(ispath(build_type, /obj/item/electronic_assembly))
-			var/obj/item/electronic_assembly/E = build_type
+			var/obj/item/electronic_assembly/E /*: path /obj/item/electronic_assembly */ = build_type
 			cost = round((E::max_complexity + E::max_components) / 4)
 		else
-			var/obj/item/I = build_type
+			var/obj/item/I /*: path /obj/item */ = build_type
 			cost = I::w_class
 
 		// Calculate complexity for printing time
 		var/complexity = 1
 		if(ispath(build_type, /obj/item/integrated_circuit))
-			var/obj/item/integrated_circuit/IC = build_type
+			var/obj/item/integrated_circuit/IC /*: path /obj/item/integrated_circuit */ = build_type
 			complexity = IC::complexity
 
 		total_cost += cost
@@ -469,7 +469,7 @@ CAPABILITIES(/obj/item/integrated_circuit_printer)
 		return
 
 	// Add components to assembly
-	var/list/created_components = add_components_to_assembly(assembly, assembly_data, available_components)
+	var/list/created_components /*: list(text = /obj/item/integrated_circuit) */ = add_components_to_assembly(assembly, assembly_data, available_components)
 	if(!created_components || !LAZYLEN(created_components))
 		to_chat(user, span_warning("Failed to add components to assembly! No components were created."))
 		spent(assembly, user)

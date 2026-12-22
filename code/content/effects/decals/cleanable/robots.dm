@@ -20,7 +20,7 @@
 /obj/effect/decal/cleanable/blood/gibs/robot/dry()	//pieces of robots do not dry up like
 	return
 
-/obj/effect/decal/cleanable/blood/gibs/robot/streak(list/directions)
+/obj/effect/decal/cleanable/blood/gibs/robot/streak(list/directions /*: list(num) */)
 	streak_async(directions)
 
 /obj/effect/decal/cleanable/blood/gibs/robot/streak_splat()

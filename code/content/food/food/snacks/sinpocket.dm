@@ -13,10 +13,10 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket)
 
 MSG_DEF_SELF(snack/heat_spent, "The heating chemicals have already been spent.")
 
-/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/not_yet_heated(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/not_yet_heated(datum/act/op/A) /*returns: path*/
 	return (!has_been_heated) ? null : /datum/msg/snack/heat_spent
 
-/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/crushed(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/crushed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_has_been_heated(TRUE)
 	act_message(user, src, MSG_SELF("You crush %T% package and feel a comfortable heat build up. Now just to wait for it to be ready."), \
@@ -24,7 +24,7 @@ MSG_DEF_SELF(snack/heat_spent, "The heating chemicals have already been spent.")
 	after(src, 20 SECONDS, PROC_REF(self_heated), key = "self_heated", with = list(user))
 	return OP_OK
 
-/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/self_heated(mob/user)
+/obj/item/reagent_containers/food/snacks/donkpocket/sinpocket/proc/self_heated(mob/user) as null
 	if(!QDELETED(src))
 		if(src.loc == user)
 			to_chat(user, "You think \the [src] is ready to eat about now.")

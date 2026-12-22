@@ -45,10 +45,19 @@ impl PreparedCold {
         ))
     }
 
+    pub(crate) fn retained_statics(&self) -> Option<Arc<dm_tree::procedure_statics::StaticInventory>> {
+        self.startup.as_ref().map(|startup| Arc::clone(startup.static_inventory()))
+    }
+
     pub(crate) fn take_patch_records(
         &mut self,
     ) -> Option<(Vec<crate::symbolic::PreparedPatchRecord>, crate::retained_output::OutputWarnings)> {
         Some((std::mem::take(&mut self.patch_records), self.patch_warnings.take()?))
+    }
+
+    /// Native delivery has no DMB composition stage to consume these warnings.
+    pub fn into_image_warnings(self) -> Vec<crate::initializer_policy::warnings::InitializerWarning> {
+        self.warnings
     }
 
     pub fn domains(&self) -> crate::type_values::PreparedValueDomains {

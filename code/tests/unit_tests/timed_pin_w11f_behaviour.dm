@@ -9,7 +9,7 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// Two people side by side.
-/datum/unit_test/timed_pin_w11F/proc/pair()
+/datum/unit_test/timed_pin_w11F/proc/pair() as /list
 	var/mob/living/carbon/human/one = person()
 	var/mob/living/carbon/human/two = person(get_step(run_loc_floor_bottom_left, EAST))
 	return list(one, two)

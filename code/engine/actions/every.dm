@@ -13,7 +13,7 @@
 /// every(interval, then(...) | parts..., when = cond, phase =, lane =, members =): one entry. `interval` is deciseconds of the holder's clock, or a PROC_REF of a holder proc
 /// x(datum/act/A) answering them, asked again before every run (a flicker that waits a random while). It takes parts only: a system's kernel work
 /// item (handler(dt), STEP_YIELD, budget, `after` edges) is work_every(interval, PROC_REF(x), ...) in its reactions() (reactions.dm), a different engine.
-/proc/every(interval, p1, p2, p3, p4, when = null, members = null, phase = null, lane = null, when_proc = null)
+/proc/every(interval as num|text, p1 /*: /datum/entry|list(/datum/entry) */, p2 /*: /datum/entry|list(/datum/entry) */, p3 /*: /datum/entry|list(/datum/entry) */, p4 /*: /datum/entry|list(/datum/entry) */, when /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */ = null, members /*: path */ = null, phase = null as num, lane = null as num, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(!istype(p1, /datum/entry) && !islist(p1))
 		declare_report("every(): give it parts (every(interval, then(PROC_REF(x)))), got [isnull(p1) ? "null" : "[p1]"]; a system's kernel work item is work_every(interval, PROC_REF(x), ...)")
@@ -56,18 +56,18 @@
 	LAZYREMOVE(A.every_parked, E.sig)
 
 /// The timer key of one every() of one activation.
-/proc/activation_every_key(datum/activation/A, datum/entry/E)
+/proc/activation_every_key(datum/activation/A, datum/entry/E) as text
 	return "every:[A.serial]:[copytext(md5(E.sig), 1, 9)]"
 
 /// The deciseconds to the next run of an every() on `holder`: its interval, or what the holder proc the interval names answers now (never below one
 /// decisecond). The proc gets a real timer context (A is the activation, null for a type-level every()), like a handler. A runtime in it is logged and
 /// the every() keeps running on a one second fallback: one fault must not end the every() for the instance's life.
 PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/every_interval(datum/holder, datum/entry/E, datum/activation/A = null)
+/proc/every_interval(datum/holder, datum/entry/E, datum/activation/A = null) as num
 	var/interval = E.args["interval"]
 	if(!istext(interval))
 		return interval
-	var/datum/act/timer/T = every_context(holder, A, A ? A.source : holder, 0)
+	var/datum/act/timer/T = every_context(holder, A, 0)
 	var/answer = 1 SECOND
 	try
 		answer = call_named(holder, interval, T)
@@ -80,9 +80,9 @@ PROC_SUMMARY(/proc/every_interval) // vars[] / call() dispatcher: the walk canno
 /// Does the `when =` condition `cond` of an every() on `holder` hold? A runtime in it is logged and counts as "does not hold" this run (the next run is
 /// still armed by the caller).
 /// every_gate_faulted() says whether the last call hit a runtime: a gate that threw keeps polling instead of parking (nothing would wake it).
-GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
+GLOBAL_VAR_INIT(every_gate_faulted, FALSE) //: num|null
 
-/proc/every_gate_holds(datum/holder, cond, what)
+/proc/every_gate_holds(datum/holder, cond /*: num|text|/proc|list(text|num|/proc) */, what /*: path|text */) as num
 	var/held = FALSE
 	GLOB.every_gate_faulted = FALSE
 	try
@@ -93,24 +93,24 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 	return held
 
 /// The pooled timer context of one every() run: holder, the activation (null for a type-level every()), its source and the interval.
-/proc/every_context(datum/holder, datum/activation/A, source, dt)
+/proc/every_context(datum/holder, datum/activation/A, dt as num) as /datum/act/timer
 	var/datum/act/timer/T = take(/datum/act/timer)
 	T.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	T.cap = A?.def
 	T.activation = A // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
-	T.source = source // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
+	T.source = A ? A.source_entity() : holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	T.dt = dt
 	return T
 
 /// Arms the next run, an interval from now on the holder's clock.
-/proc/activation_every_arm(datum/activation/A, datum/entry/E)
+/proc/activation_every_arm(datum/activation/A, datum/entry/E) as null
 	var/datum/holder = A.holder()
 	if(!holder || QDELETED(holder) || A.dead)
 		return
 	after(holder, every_interval(holder, E, A), GLOBAL_PROC_REF(activation_every_fire), key = activation_every_key(A, E), with = list(A, E), keeps_dead = TRUE)
 
 /// One run of an every(): the handler (unless the activation is shadowed or its when fails), then the next arming unless the handler ended the activation.
-/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE as num)
+/proc/activation_every_fire(datum/activation/A, datum/entry/E, dispatched = FALSE as num) as null
 	if(!A || !E || A.dead)
 		return
 	var/datum/holder = A.holder()
@@ -139,7 +139,7 @@ GLOBAL_VAR_INIT(every_gate_faulted, FALSE)
 		every_members_start(holder, A, E)
 		return
 	if(gated)
-		var/datum/act/timer/T = every_context(holder, A, A.source, isnum(E.args["interval"]) ? E.args["interval"] : 0)
+		var/datum/act/timer/T = every_context(holder, A, isnum(E.args["interval"]) ? E.args["interval"] : 0)
 		var/depth = GLOB.act_depth
 		try
 			every_run_parts(T, E)
@@ -156,22 +156,22 @@ GLOBAL_COUNTER(every_activation_parks)
 
 /datum/activation
 	/// The signatures of the every() entries of this activation parked behind their false `when =` (no timer is pending for them).
-	var/list/every_parked
+	var/list/every_parked //: list(text)
 
 /// TRUE when the every() `E` of activation `A` can park: its `when =` is built only of state whose every write publishes (a stat, a capability
 /// key, a tracked var of the holder, or a tree of those). The answer is per holder type and entry.
-/proc/activation_every_parkable(datum/activation/A, datum/entry/E)
+/proc/activation_every_parkable(datum/activation/A, datum/entry/E) as num
 	var/cond = E.args["when"]
 	if(isnull(cond) || !A.holder())
 		return FALSE
-	var/static/list/known = list()
+	var/static/list/known /*: list(text = num) */ = list()
 	var/id = "[A.holder().type]|[E.sig]"
 	if(isnull(known[id]))
 		known[id] = activation_every_cond_published(A.holder(), cond) ? TRUE : FALSE
 	return known[id]
 
 /// type_every_cond_tracked() (which takes capability keys too: key_set() publishes every change of one, capability_key_changed()).
-/proc/activation_every_cond_published(datum/holder, cond)
+/proc/activation_every_cond_published(datum/holder, cond /*: num|text|/proc|list(text|num|/proc) */) as num|text
 	if(islist(cond))
 		var/list/tree = cond
 		if(length(tree) < 2)
@@ -183,8 +183,8 @@ GLOBAL_COUNTER(every_activation_parks)
 	return type_every_cond_tracked(holder, cond)
 
 /// The ENTER hook of a parkable activation every()'s gate, which wakes it. One flyweight per every() entry.
-/proc/activation_every_wake_entry(datum/entry/E)
-	var/static/list/made = list()
+/proc/activation_every_wake_entry(datum/entry/E) as /datum/entry
+	var/static/list/made /*: list(text = /datum/entry) */ = list()
 	var/datum/entry/known = made[E.sig]
 	if(!known)
 		known = entry_make(ENTRY_ON_CHANGE, null, list("cond" = E.args["when"], "edge" = ENTER), list(then(GLOBAL_PROC_REF(activation_every_wake))))
@@ -192,7 +192,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	return known
 
 /// The gate of a parked activation every() became true: each of the activation's parked entries whose gate holds is armed an interval from now.
-/proc/activation_every_wake(datum/act/A)
+/proc/activation_every_wake(datum/act/A) as null
 	var/datum/activation/act = A.activation
 	if(!act || act.dead || !length(act.every_parked))
 		return
@@ -205,7 +205,8 @@ GLOBAL_COUNTER(every_activation_parks)
 			continue
 		if(!every_gate_holds(holder, E.args["when"], act.def.key))
 			continue
-		act.every_parked -= E.sig
+		if(act.every_parked)
+			act.every_parked -= E.sig
 		activation_every_arm(act, E)
 	if(!length(act.every_parked))
 		act.every_parked = null
@@ -221,12 +222,12 @@ GLOBAL_COUNTER(every_activation_parks)
 
 /datum/rx_state
 	/// The type-level every() entries (by their number among the type's) parked because their `when =` is false: nothing is scheduled for them.
-	var/list/every_parked
+	var/list/every_parked //: list(num)
 	/// TRUE while an every_hop_watch follows the relation hops ("host.stat") the parked gates read (GLOB.every_hop_watches).
 	var/every_hop_on = FALSE as num
 
 /// Arms the type-level every() entries of `holder`, an interval from now on its clock. One whose `when =` is false now parks instead (see below).
-/proc/type_every_arm(datum/holder, datum/type_table/T)
+/proc/type_every_arm(datum/holder, datum/type_table/T) as null
 	var/index = 0
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_EVERY))
 		if(!isnull(C.owner))
@@ -243,7 +244,7 @@ GLOBAL_COUNTER(every_activation_parks)
 		type_every_schedule(holder, C, index, TRUE)
 
 /// The capability that owns the every() `C`, when it declares no state key (nothing but arming would ever make its type-level activation); else null.
-/proc/every_keyless_capability(datum/type_table/T, datum/centry/C)
+/proc/every_keyless_capability(datum/type_table/T, datum/centry/C) as /datum/capability
 	var/datum/capability/def = T.caps?[C.owner]
 	if(!def)
 		return null
@@ -254,7 +255,7 @@ GLOBAL_COUNTER(every_activation_parks)
 /// The first delay of a type-level every() of `interval`, spread: map load arms a type's instances on one tick and an exact interval would make them all
 /// run on one tick for the rest of the round (the burst ticks of an idle station). Intervals under TYPE_EVERY_PHASE_MIN are left alone. The phase
 /// comes from a golden-ratio sequence (an even spread, no random stream used); the run after the first keeps the interval, so the offset stays.
-/proc/type_every_phase(interval)
+/proc/type_every_phase(interval as num) as num
 	if(interval < TYPE_EVERY_PHASE_MIN)
 		return interval
 	var/static/phase = 0
@@ -262,7 +263,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	phase -= round(phase)
 	return max(1 TICKS, round(interval * (TYPE_EVERY_PHASE_FLOOR + (1 - TYPE_EVERY_PHASE_FLOOR) * phase), 1 TICKS))
 
-/proc/type_every_schedule(datum/holder, datum/centry/C, index, phased = FALSE as num)
+/proc/type_every_schedule(datum/holder, datum/centry/C, index as num, phased = FALSE as num) as null
 	var/datum/entry/E = C.item
 	var/delay = every_interval(holder, E)
 	if(phased)
@@ -273,19 +274,19 @@ GLOBAL_COUNTER(every_activation_parks)
 /// holder (nameof(var), not/all_of/any_of of those): every write of such a var publishes, so the every() PARKS while the condition is false (no timer
 /// runs at all) and wakes when it publishes true (doc section 3, section 7). Any other gate (a block, a proc, a stat, a relation hop: something a write might not
 /// announce) keeps the polling form: the timer runs and a gated run is skipped.
-/proc/type_every_parkable(datum/holder, datum/centry/C)
+/proc/type_every_parkable(datum/holder, datum/centry/C) as num
 	var/datum/entry/E = C.item
 	var/cond = E.args["when"]
 	if(isnull(cond) || length(C.whens))
 		return FALSE
-	var/static/list/known = list()
+	var/static/list/known /*: list(text = num) */ = list()
 	var/id = "[holder.type]|[E.sig]"
 	if(isnull(known[id]))
 		known[id] = type_every_cond_tracked(holder, cond) ? TRUE : FALSE
 	return known[id]
 
 /// Is `cond` a tracked var, a proc whose generated reads are all of the holder's own tracked vars, or a declared relation var (ref_one/ref_many/owns/link: rel_set() and the framework's clears publish its key) of `holder`, or a stat id (STAT_RELEVANCE), or a not/all_of/any_of tree of them?
-/proc/type_every_cond_tracked(datum/holder, cond)
+/proc/type_every_cond_tracked(datum/holder, cond /*: num|text|/proc|list(text|num|/proc) */) as num|text
 	if(islist(cond))
 		var/list/tree = cond
 		if(length(tree) < 2)
@@ -316,7 +317,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	return TRUE
 
 /// Does the `when =` of the every() `C` hold on the holder now?
-/proc/type_every_gate(datum/holder, datum/centry/C)
+/proc/type_every_gate(datum/holder, datum/centry/C) as num
 	var/datum/entry/E = C.item
 	var/cond = E.args["when"]
 	if(!op_whens_hold(holder, C.whens))
@@ -324,14 +325,14 @@ GLOBAL_COUNTER(every_activation_parks)
 	return isnull(cond) || !!change_condition(holder, cond)
 
 /// Parks the every() number `index` of `holder`: nothing is scheduled until type_every_wake() finds its condition true.
-/proc/type_every_park(datum/holder, index)
+/proc/type_every_park(datum/holder, index as num) as null
 	var/datum/rx_state/S = rx_of(holder)
 	LAZYOR(S.every_parked, index)
 	every_hop_ensure(holder)
 
 /// TRUE while a type-level every() of `holder` has a run scheduled (it is armed, not parked behind its `when =`): the readable state that
 /// replaces the old periodic-lane query.
-/proc/every_running(datum/holder)
+/proc/every_running(datum/holder) as num
 	var/index = 0
 	for(var/datum/centry/C as anything in compiled_entries(table_of(holder), ENTRY_EVERY))
 		if(!isnull(C.owner))
@@ -343,10 +344,10 @@ GLOBAL_COUNTER(every_activation_parks)
 
 /// The wake of every parked every(): the synthesized on_change hook of an every() with `when =` runs this when the condition becomes true. Each parked
 /// every() whose condition holds now is armed an interval from now.
-/proc/type_every_wake(datum/act/A)
+/proc/type_every_wake(datum/act/A) as null
 	type_every_wake_holder(A.holder)
 
-/proc/type_every_wake_holder(datum/holder)
+/proc/type_every_wake_holder(datum/holder) as null
 	if(!holder || QDELETED(holder))
 		return
 	var/datum/rx_state/S = holder.rx
@@ -359,14 +360,15 @@ GLOBAL_COUNTER(every_activation_parks)
 		index++
 		if(!(index in S.every_parked) || !type_every_gate(holder, C))
 			continue
-		S.every_parked -= index
+		if(S.every_parked)
+			S.every_parked -= index
 		type_every_schedule(holder, C, index)
 	if(!length(S.every_parked))
 		S.every_parked = null
 
 /// The change hook that wakes a parked every(): ENTER of its `when =`, running type_every_wake(). Built once per every() entry (hooks.dm asks for it).
-/proc/type_every_wake_entry(datum/entry/E)
-	var/static/list/made = list()
+/proc/type_every_wake_entry(datum/entry/E) as /datum/entry
+	var/static/list/made /*: list(text = /datum/entry) */ = list()
 	var/datum/entry/known = made[E.sig]
 	if(!known)
 		known = entry_make(ENTRY_ON_CHANGE, null, list("cond" = E.args["when"], "edge" = ENTER), list(then(GLOBAL_PROC_REF(type_every_wake))))
@@ -374,7 +376,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	return known
 
 /// One run of a type-level every(): the handler unless the gate fails, then the next arming. A parkable every() whose gate fails parks instead of re-arming.
-/proc/type_every_fire(datum/holder, datum/centry/C, index, dispatched = FALSE as num)
+/proc/type_every_fire(datum/holder, datum/centry/C, index as num, dispatched = FALSE as num) as null
 	if(!holder || QDELETED(holder) || !C)
 		return
 	var/datum/entry/E = C.item
@@ -402,7 +404,7 @@ GLOBAL_COUNTER(every_activation_parks)
 		every_members_start(holder, null, E, C, index)
 		return
 	if(gated)
-		var/datum/act/timer/T = every_context(holder, null, holder, isnum(E.args["interval"]) ? E.args["interval"] : 0)
+		var/datum/act/timer/T = every_context(holder, null, isnum(E.args["interval"]) ? E.args["interval"] : 0)
 		var/depth = GLOB.act_depth
 		try
 			every_run_parts(T, E)
@@ -414,15 +416,15 @@ GLOBAL_COUNTER(every_activation_parks)
 		type_every_schedule(holder, C, index)
 
 /// A memberless run still uses the same immediate hook protocol.
-/proc/every_run_parts(datum/act/timer/T, datum/entry/E)
+/proc/every_run_parts(datum/act/timer/T, datum/entry/E) as num
 	return hook_run_parts(null, T, E.children)
 
 /// One snapshot per interval, weakly naming its members. The next interval is
 /// armed only when this sweep closes: yielding cannot build a periodic backlog.
-/proc/every_members_start(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C = null, index = null)
+/proc/every_members_start(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C = null, index = null as num) as null
 	if(!istype(holder, /datum/system))
 		CRASH("every(members =): [holder.type] is not a system")
-	var/list/snapshot = list()
+	var/list/snapshot /*: list(null|num|text) */ = list()
 	for(var/datum/member as anything in members_of(E.args["members"]))
 		var/handle = handle_of(member)
 		if(handle)
@@ -431,7 +433,7 @@ GLOBAL_COUNTER(every_activation_parks)
 
 /// Capture the five entity/context parameters, then append the already-weak
 /// snapshot without repeatedly scanning it through capture_args().
-/proc/every_members_queue(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C, index, list/snapshot, cursor)
+/proc/every_members_queue(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C, index as num, list/snapshot /*: list(null|num|text) */, cursor as num) as null
 	var/list/captured = capture_args(list(holder, A, E, C, index), TRUE)
 	if(!captured)
 		return
@@ -442,7 +444,7 @@ GLOBAL_COUNTER(every_activation_parks)
 
 /// One member per queued continuation. The kernel work store yields between
 /// continuations, retaining this snapshot and cursor until the budget returns.
-/proc/every_members_fire(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C, index, list/snapshot, cursor)
+/proc/every_members_fire(datum/holder, datum/activation/A, datum/entry/E, datum/centry/C, index as num, list/snapshot, cursor as num) as null
 	if(!holder || QDELETED(holder) || !E || (!A && !C) || A?.dead)
 		return
 	var/gated = FALSE
@@ -463,7 +465,7 @@ GLOBAL_COUNTER(every_activation_parks)
 	if(cursor <= length(snapshot))
 		var/datum/member = handle_get(snapshot[cursor])
 		if(member && !QDELETED(member) && member_is(E.args["members"], member))
-			var/datum/act/timer/T = every_context(holder, A, A ? A.source : holder, isnum(E.args["interval"]) ? E.args["interval"] : 0)
+			var/datum/act/timer/T = every_context(holder, A, isnum(E.args["interval"]) ? E.args["interval"] : 0)
 			T.set_member_target(member)
 			var/depth = GLOB.act_depth
 			try
@@ -489,18 +491,18 @@ GLOBAL_COUNTER(every_activation_parks)
 // same dynamic-reader count and watch index (GLOB.op_watchers, op_reads_changed()) a waiting op uses. When the relation retargets it publishes, the watch
 // re-subscribes to the new target, and every parked every() whose gate now holds is woken.
 
-GLOBAL_LIST_EMPTY(every_hop_watches)
+GLOBAL_LIST_EMPTY(every_hop_watches) //: list(text = /datum/every_hop_watch)
 
 /datum/every_hop_watch
 	/// The holder (a relation view: cleared if it dies).
 	var/datum/holder
 	/// The dotted gate reads ("host.stat") of the holder's type-level every() entries.
-	var/list/keys
+	var/list/keys //: list(text)
 	/// The (datum, key) rows subscribed now.
-	var/list/rows
+	var/list/rows //: list(list(/datum|text))
 
 /// The dotted generated reads of the gates of `holder`'s type-level every() entries.
-/proc/every_hop_keys(datum/holder)
+/proc/every_hop_keys(datum/holder) as /list /*returns: list(text)*/
 	var/list/found = list()
 	for(var/datum/centry/C as anything in compiled_entries(table_of(holder), ENTRY_EVERY))
 		if(!isnull(C.owner))
@@ -509,7 +511,7 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 		every_hop_collect(holder, E.args["when"], found)
 	return found
 
-/proc/every_hop_collect(datum/holder, cond, list/found)
+/proc/every_hop_collect(datum/holder, cond /*: num|text|/proc|list(text|num|/proc) */, list/found) as null
 	if(islist(cond))
 		var/list/tree = cond
 		for(var/i in 2 to length(tree))
@@ -522,7 +524,7 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 			found |= read
 
 /// Makes sure `holder` has its watch when a gate of it reads through a hop.
-/proc/every_hop_ensure(datum/holder)
+/proc/every_hop_ensure(datum/holder) as null
 	var/datum/rx_state/S = rx_of(holder)
 	if(S.every_hop_on)
 		return
@@ -537,11 +539,11 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 	W.subscribe(holder)
 
 /// (Re)subscribes to every hop read along the holder's current relations.
-/datum/every_hop_watch/proc/subscribe(datum/holder)
+/datum/every_hop_watch/proc/subscribe(datum/holder) as null
 	unsubscribe()
-	var/list/wanted = list()
+	var/list/wanted /*: list(list(/datum|text)) */ = list()
 	for(var/key in keys)
-		var/list/segments = splittext(key, ".")
+		var/list/segments /*: list(text) */ = splittext(key, ".")
 		var/datum/at = holder
 		for(var/i in 1 to length(segments))
 			if(!isdatum(at) || QDELETED(at))
@@ -561,7 +563,7 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 			GLOB.op_watchers[index] = on
 		on |= src
 
-/datum/every_hop_watch/proc/unsubscribe()
+/datum/every_hop_watch/proc/unsubscribe() as null
 	for(var/list/pair as anything in rows)
 		var/datum/watched = pair[1]
 		if(!QDELETED(watched))
@@ -572,11 +574,12 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 			continue
 		on -= src
 		if(!length(on))
-			GLOB.op_watchers -= index
+			if(GLOB.op_watchers)
+				GLOB.op_watchers -= index
 	rows = null
 
 /// A hop read was published: follow the relation to its new target, then wake what now holds.
-/datum/every_hop_watch/proc/reads_changed()
+/datum/every_hop_watch/proc/reads_changed() as null
 	if(!holder || QDELETED(holder))
 		unsubscribe()
 		return
@@ -584,17 +587,19 @@ GLOBAL_LIST_EMPTY(every_hop_watches)
 	type_every_wake_holder(holder)
 
 /// The holder is going: the watch lets go of everything.
-/proc/every_hop_forget(datum/holder)
+/proc/every_hop_forget(datum/holder) as null
 	var/datum/every_hop_watch/W = GLOB.every_hop_watches["[REF(holder)]"]
 	if(!W)
 		return
-	GLOB.every_hop_watches -= "[REF(holder)]"
+	var/member_key = "[REF(holder)]"
+	if(GLOB.every_hop_watches)
+		GLOB.every_hop_watches -= member_key
 	W.unsubscribe()
 	spent(W)
 
 /// `holder` left what its every() entries worked on, and something arms them again if it ever returns (lifecycle_decls_init()): its type-level every() entries stop, parked
 /// or scheduled, and it leaves the watch index. A datum that is kept (a contagion taken out of a body, not deleted) would otherwise stay watched, and alive, for good.
-/proc/type_every_stop(datum/holder)
+/proc/type_every_stop(datum/holder) as null
 	var/datum/rx_state/S = holder.rx
 	if(!S)
 		return

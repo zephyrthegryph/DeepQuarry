@@ -1,11 +1,11 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
-GLOBAL_VAR_INIT(interim_stamp_choice_allocations, 0)
+GLOBAL_VAR_INIT(interim_stamp_choice_allocations, 0) //: num|null
 
 /obj/item/stamp/interim_choice_observer
 	name = "allocation observer rubber stamp"
 	icon_state = "stamp-qm"
 
-/obj/item/stamp/interim_choice_observer/Initialize(mapload)
+/obj/item/stamp/interim_choice_observer/Initialize(mapload as num)
 	GLOB.interim_stamp_choice_allocations++
 	return ..()
 

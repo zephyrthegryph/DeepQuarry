@@ -13,14 +13,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/planet_sunlight_handler)
 	/// The planetary sun this handler made for itself (a fake sun hands in its own).
 	var/datum/simple_sun/owned_sun
 	/// The sunlight handlers of this sun whose turf takes sunlight (overhead or in an opening's shade): the turfs a sun change relights (update_sun()).
-	var/list/sunlit
+	var/list/sunlit //: list(/datum/sunlight_handler)
 
 CAPABILITIES(/datum/planet_sunlight_handler)
 	ref_one(nameof(sun), /datum/simple_sun)
 	ref_many(nameof(sunlit))
 	owns_one(nameof(owned_sun), /datum/simple_sun)
 
-/datum/planet_sunlight_handler/New(planet)
+/datum/planet_sunlight_handler/New(planet /*: /datum/planet|/datum/simple_sun */)
 	. = ..()
 	var/datum/planet/P = planet
 	var/datum/simple_sun/S = planet
@@ -33,13 +33,13 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 
 /// Reads the sun again (brightness and colour, times the lighting system's sunlight scale); when its light changed, every sunlit turf is sampled again, budgeted with the
 /// rest of the smoothing work.
-/datum/planet_sunlight_handler/proc/update_sun()
+/datum/planet_sunlight_handler/proc/update_sun() as null
 	var/was_red = red
 	var/was_green = green
 	var/was_blue = blue
 	sun().update()
 	var/brightness = sun().brightness * SSlighting.sunlight_scale()
-	var/list/color = hex2rgb(sun().color)
+	var/list/color /*: list(num) */ = hex2rgb(sun().color)
 	red = brightness * (color[1] / 255.0)
 	green = brightness * (color[2] / 255.0)
 	blue = brightness * (color[3] / 255.0)
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/planet_sunlight_handler)
 
 //Called from planet_sunlight_handler.update_sun()
 //Should update brightness and color values
-/datum/simple_sun/proc/update()
+/datum/simple_sun/proc/update() as null
 	return //Do nothing. This is meant to be overridden.
 
 /datum/simple_sun/planetary

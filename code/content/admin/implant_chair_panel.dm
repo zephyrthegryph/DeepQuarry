@@ -1,6 +1,6 @@
 // Implant chair — structured TGUI.
 
-/obj/machinery/implantchair/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/implantchair/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	tgui_interact(user)
@@ -8,7 +8,7 @@
 
 /// /obj/machinery/implantchair's window data.
 /obj/machinery/implantchair/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	var/mob/living/carbon/occupant = slot_item_real(OCCUPANT_SLOT_IMPLANT_CHAIR)
 	data["has_occupant"] = !!occupant
 	if(occupant)
@@ -21,14 +21,12 @@
 	data["ready"] = !!ready
 	return data
 
-/obj/machinery/implantchair/proc/ui_act_implant(datum/act/op/A)
+/obj/machinery/implantchair/proc/ui_act_implant(datum/act/op/A) as num
 	var/mob/user = A.actor
 	start_implant(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/obj/machinery/implantchair/proc/ui_act_replenish(datum/act/op/A)
+/obj/machinery/implantchair/proc/ui_act_replenish(datum/act/op/A) as num
 	var/mob/user = A.actor
 	start_replenish(user)
-	SStgui.update_uis(src)
 	return TRUE

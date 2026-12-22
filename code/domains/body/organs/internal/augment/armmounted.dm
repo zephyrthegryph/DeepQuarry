@@ -24,7 +24,7 @@
 CAPABILITIES(/obj/item/organ/internal/augment/armmounted)
 	op("swap_mount", tool(TOOL_SCREWDRIVER), wait(0), label("Swap mount"), then(PROC_REF(swap_mount)))
 
-/obj/item/organ/internal/augment/armmounted/proc/swap_mount(datum/act/op/A)
+/obj/item/organ/internal/augment/armmounted/proc/swap_mount(datum/act/op/A) as null
 	var/mob/user = A.actor
 	switch(organ_tag)
 		if(O_AUG_L_FOREARM)
@@ -171,12 +171,12 @@ CAPABILITIES(/obj/item/organ/internal/augment/armmounted)
 	/// Tool path -> each stowed tool this augment carries (owned), built from
 	/// tool_types(). The deployed tool is owned by integrated_object instead, and moves back here
 	/// when another is picked (select_integrated_tool()).
-	var/list/integrated_tools
+	var/list/integrated_tools //: list(/obj/item)
 
 	/// Tool name -> its radial image; also the list of names augment_action() offers.
-	var/list/integrated_tool_images
+	var/list/integrated_tool_images //: list(text = /image)
 
-	var/list/synths
+	var/list/synths //: list(/datum/matter_synth)
 
 CAPABILITIES(/obj/item/organ/internal/augment/armmounted/shoulder/multiple)
 	setup(PROC_REF(configure_integrated_tools))
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/organ/internal/augment/armmounted/shoulder/multiple)
 	owns_many(nameof(integrated_tools), starts = PROC_REF(starting_tools))
 
 /// The stowed tools: tool path -> its instance, for every carried tool the deployed object is not already.
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/starting_tools()
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/starting_tools() as /list /*returns: list(path = /obj/item)*/
 	. = list()
 	for(var/path in TYPE_TABLE_GET(src, tool_types))
 		if(integrated_object_type && ispath(integrated_object_type, path))
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/organ/internal/augment/armmounted/shoulder/multiple)
 		.[path] = new path(src)
 
 /// The matter synthesizers feeding the stack tools.
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/starting_synths()
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/starting_synths() as /list /*returns: list(/datum/matter_synth)*/
 	. = list()
 	for(var/datumpath in TYPE_TABLE_GET(src, synth_types))
 		. += new datumpath
@@ -212,7 +212,7 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 /// Matter synthesizers feeding the augment's stack tools (constant per type).
 TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple, synth_types, list(/datum/matter_synth/wire))
 
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/configure_integrated_tools()
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/configure_integrated_tools() as null
 
 	var/list/tools = all_integrated_tools()
 	if(!length(tools))
@@ -235,13 +235,13 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 		integrated_tool_images[Tool.name] = image(icon = Tool.icon, icon_state = Tool.icon_state)
 
 /// Every tool this augment carries: the stowed ones and the deployed one.
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/all_integrated_tools()
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/all_integrated_tools() as /list /*returns: list(/obj/item)*/
 	. = own_values(src, nameof(integrated_tools))
 	if(integrated_object)
 		. |= integrated_object
 
 /// The carried tool called `tool_name`, or null.
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/integrated_tool_named(tool_name)
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/integrated_tool_named(tool_name as text) as /obj/item
 	for(var/obj/item/tool as anything in all_integrated_tools())
 		if(tool.name == tool_name)
 			return tool
@@ -249,7 +249,7 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 
 /// Deploys `tool` as the integrated object. The one put away moves back into integrated_tools
 /// (never disposed of), then the chosen one moves out of it into integrated_object.
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/select_integrated_tool(obj/item/tool)
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/select_integrated_tool(obj/item/tool) as null
 	if(!tool || integrated_object == tool)
 		return
 	var/tool_key = null
@@ -263,7 +263,7 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 		rel_move(src, nameof(integrated_object), src, nameof(integrated_tools), null, integrated_object.type)
 	rel_move(src, nameof(integrated_tools), src, nameof(integrated_object), tool_key)
 
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/handle_organ_proc_special(cycles as num)
 	..()
 
 	if(!owner || is_bruised() || !synths)
@@ -277,7 +277,7 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 	if(!owner)
 		return
 
-	var/list/options = list()
+	var/list/options /*: list(text = /image) */ = list()
 
 	for(var/Iname in integrated_tool_images)
 		options[Iname] = integrated_tool_images[Iname]
@@ -295,7 +295,7 @@ TYPE_TABLE_DECLARE(/obj/item/organ/internal/augment/armmounted/shoulder/multiple
 	open_request(src, /datum/prompt/choice, PROC_REF(integrated_tool_chosen), answerer = owner, choices = options, anchor = owner, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// Answer to augment_action(): set the picked tool and run the deploy (the old ..()).
-/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/integrated_tool_chosen(datum/act/request/A)
+/obj/item/organ/internal/augment/armmounted/shoulder/multiple/proc/integrated_tool_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(!owner || A.request.answerer != owner || is_broken())

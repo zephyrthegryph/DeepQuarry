@@ -23,7 +23,7 @@ export const VorePanel = () => {
   const { inside, unsaved_changes, setup } = data;
 
   return (
-    <Window width={1030} height={760} theme="abstract">
+    <Window hideStatus width={1200} height={880} theme="abstract">
       <Window.Content>
         <VoreSetupContext.Provider value={!!setup}>
           <Stack fill vertical>

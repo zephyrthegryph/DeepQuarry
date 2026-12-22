@@ -36,18 +36,18 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
 	if(anchored)
 		look.overlay(update_input_connection_overlays(look, "waste_intakes"))
 
-/obj/machinery/reagent_refinery/waste_processor/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/waste_processor/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_ALLIN, .)
 
 /// The old MouseDrop_T guard: actor able to act, adjacent to both, and (if dropping themself) able to move.
-/obj/machinery/reagent_refinery/waste_processor/proc/drag_actor_ok(mob/actor, atom/target, atom/movable/dropping)
+/obj/machinery/reagent_refinery/waste_processor/proc/drag_actor_ok(mob/actor, atom/target, atom/movable/dropping) as num
 	if(actor?.buckled_to() || actor.stat || actor.restrained() || !actor.Adjacent(target) || !actor.Adjacent(dropping) || !istype(dropping) || (actor == dropping && !actor.canmove))
 		return FALSE
 	return TRUE
 
-/obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_trolley(datum/act/op/A)
+/obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_trolley(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	var/obj/vehicle/train/trolley_tank/C = dropping
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste_processor)
 	act_message(user, C, others = "%U% drains %T% into \the [src].")
 	return OP_OK
 
-/obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_container(datum/act/op/A)
+/obj/machinery/reagent_refinery/waste_processor/proc/interaction_drain_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	var/atom/movable/C = dropping
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/waste)
 	without("reagent_refinery_set_transfer_amount")
 
 /// A waste processor does not feed anything.
-/obj/machinery/reagent_refinery/waste_processor/hub_intake(back)
+/obj/machinery/reagent_refinery/waste_processor/hub_intake(back as num)
 	return FALSE
 
 /obj/machinery/reagent_refinery/waste_processor/apply_default_parts(datum/act/timer/A)

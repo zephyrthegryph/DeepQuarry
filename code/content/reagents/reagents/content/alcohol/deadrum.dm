@@ -10,7 +10,7 @@
 	glass_name = "rum"
 	glass_desc = "Now you want to Pray for a pirate suit, don't you?"
 
-/datum/reagent/ethanol/deadrum/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/deadrum/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(inert_for(M))
 		return

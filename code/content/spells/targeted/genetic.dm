@@ -10,11 +10,11 @@ code\game\dna\genes\goon_powers.dm
 
 	var/disabilities = 0 as num //bits
 	// ALLOW(instance_list): d: every genetic spell defines its mutations
-	var/list/mutations = list() //mutation strings
+	var/list/mutations = list() /* mutation strings */ //: list(num)
 	duration = 100 //deciseconds
 
 
-/datum/spell/targeted/genetic/cast(list/targets)
+/datum/spell/targeted/genetic/cast(list/targets /*: list(/atom) */)
 	..()
 	for(var/mob/living/target in targets)
 		for(var/x in mutations)
@@ -64,7 +64,7 @@ code\game\dna\genes\goon_powers.dm
 	hud_state = "wiz_hulk"
 
 /// A genetic spell's mutations and disabilities wear off.
-/mob/living/proc/genetic_spell_wears_off(list/mutations, disabilities)
+/mob/living/proc/genetic_spell_wears_off(list/mutations, disabilities as num) as null
 	for(var/x in mutations)
 		remove_mutation(x)
 	src.remove_disabilities(disabilities)

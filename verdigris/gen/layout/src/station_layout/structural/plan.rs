@@ -35,14 +35,18 @@ pub(super) fn build_architectural_plan(
     };
     let center_x = side / 2;
     let center_y = side / 2;
-    // Keep a recognizable station grammar without making every seed the same
-    // four-wing cross.  The two offset-spine orientations are deliberately more
-    // common than the cross, matching the asymmetric circulation of authored maps.
-    let circulation_grammar = 1 + (hash64(request.settings.seed ^ 0x6d61_6372_6f5f_6772) % 2) as u8;
-    let bent_spine = true;
-    let transpose_bent_spine = circulation_grammar == 2;
-    let upper_spine_x = center_x.saturating_sub(3);
-    let lower_spine_x = center_x + 3;
+    // Funded wings take the long edge. A broader offset creates a larger
+    // flagship block and a narrower service wing across the public hall.
+    let lead = request.departments.iter().max_by_key(|d| d.weight);
+    let transpose_bent_spine =
+        hash64(request.settings.seed ^ lead.map_or(0, |d| u64::from(d.id))) & 1 == 1;
+    let offset = if side >= 25 {
+        1 + lead.map_or(2, |d| d.id % 3)
+    } else {
+        2
+    };
+    let upper_spine_x = center_x.saturating_sub(offset);
+    let lower_spine_x = center_x + offset;
     let jog_start = 3;
     let jog_end = upper_spine_x.saturating_sub(2).max(jog_start + 2);
     let jog_axis = if hash64(request.settings.seed ^ 0x636f_7272_6964_6f72) & 1 == 1 {
@@ -53,32 +57,28 @@ pub(super) fn build_architectural_plan(
     for point in plan.points().collect::<Vec<_>>() {
         if point.x == 0 || point.y == 0 || point.x + 1 == side || point.y + 1 == side {
             plan.set(point, Space::Exterior);
-        } else if (if bent_spine {
-            if transpose_bent_spine {
-                ((point.x == center_x
-                    && point.y >= 2
-                    && point.y + 2 < side
-                    && !(point.y > jog_start && point.y < jog_end))
-                    || (point.x == jog_axis && point.y >= jog_start && point.y <= jog_end)
-                    || ((point.y == jog_start || point.y == jog_end)
-                        && point.x >= center_x.min(jog_axis)
-                        && point.x <= center_x.max(jog_axis)))
-                    || (point.y == upper_spine_x && point.x >= 2 && point.x <= center_x)
-                    || (point.y == lower_spine_x && point.x >= center_x && point.x + 2 < side)
-            } else {
-                ((point.y == center_y
-                    && point.x >= 2
-                    && point.x + 2 < side
-                    && !(point.x > jog_start && point.x < jog_end))
-                    || (point.y == jog_axis && point.x >= jog_start && point.x <= jog_end)
-                    || ((point.x == jog_start || point.x == jog_end)
-                        && point.y >= center_y.min(jog_axis)
-                        && point.y <= center_y.max(jog_axis)))
-                    || (point.x == upper_spine_x && point.y >= 2 && point.y <= center_y)
-                    || (point.x == lower_spine_x && point.y >= center_y && point.y + 2 < side)
-            }
+        } else if (if transpose_bent_spine {
+            ((point.x == center_x
+                && point.y >= 2
+                && point.y + 2 < side
+                && !(point.y > jog_start && point.y < jog_end))
+                || (point.x == jog_axis && point.y >= jog_start && point.y <= jog_end)
+                || ((point.y == jog_start || point.y == jog_end)
+                    && point.x >= center_x.min(jog_axis)
+                    && point.x <= center_x.max(jog_axis)))
+                || (point.y == upper_spine_x && point.x >= 2 && point.x <= center_x)
+                || (point.y == lower_spine_x && point.x >= center_x && point.x + 2 < side)
         } else {
-            point.x == center_x || point.y == center_y
+            ((point.y == center_y
+                && point.x >= 2
+                && point.x + 2 < side
+                && !(point.x > jog_start && point.x < jog_end))
+                || (point.y == jog_axis && point.x >= jog_start && point.x <= jog_end)
+                || ((point.x == jog_start || point.x == jog_end)
+                    && point.y >= center_y.min(jog_axis)
+                    && point.y <= center_y.max(jog_axis)))
+                || (point.x == upper_spine_x && point.y >= 2 && point.y <= center_y)
+                || (point.x == lower_spine_x && point.y >= center_y && point.y + 2 < side)
         }) && point.x >= 2
             && point.y >= 2
             && point.x + 2 < side
@@ -88,125 +88,11 @@ pub(super) fn build_architectural_plan(
         }
     }
 
-    let low_min = 2;
-    let low_max_x = center_x - 1;
-    let high_min_x = center_x + 1;
-    let low_max_y = center_y - 1;
-    let high_min_y = center_y + 1;
-    let high_max = side - 3;
-    let mut quadrant_specs = vec![
-        (
-            low_min,
-            low_max_x,
-            high_min_y,
-            high_max,
-            BlockFrontage::South,
-        ),
-        (
-            high_min_x,
-            high_max,
-            high_min_y,
-            high_max,
-            BlockFrontage::South,
-        ),
-        (low_min, low_max_x, low_min, low_max_y, BlockFrontage::North),
-        (
-            high_min_x,
-            high_max,
-            low_min,
-            low_max_y,
-            BlockFrontage::North,
-        ),
-    ];
     let mut rng = Rng::new(request.settings.seed);
-    for index in (1..quadrant_specs.len()).rev() {
-        let other = rng.choose(index + 1);
-        quadrant_specs.swap(index, other);
-    }
-    let mut counts = [2usize, 2, 2, 1];
-    if rng.choose(2) == 1 {
-        counts.rotate_left(1);
-    }
-    let mut blocks = Vec::new();
-    for ((min_x, max_x, min_y, max_y, horizontal_frontage), count) in
-        quadrant_specs.into_iter().zip(counts)
-    {
-        let use_horizontal = rng.choose(2) == 0;
-        if count == 1 {
-            blocks.push(DepartmentBlock {
-                min_x,
-                max_x,
-                min_y,
-                max_y,
-                frontage: if use_horizontal {
-                    horizontal_frontage
-                } else if max_x < center_x {
-                    BlockFrontage::East
-                } else {
-                    BlockFrontage::West
-                },
-            });
-            continue;
-        }
-        if use_horizontal {
-            let midpoint = i16::try_from(min_x + (max_x - min_x) / 2).unwrap_or(0);
-            let margin = ((max_x - min_x).saturating_sub(2) / 2).min(5);
-            // Coordinates are station-grid sized (far below i16::MAX), but
-            // fall back to the unclamped midpoint rather than panic if a
-            // future caller ever passes near-u16::MAX bounds.
-            let lo = i16::try_from(min_x + margin).unwrap_or(midpoint);
-            let hi = i16::try_from(max_x - margin).unwrap_or(midpoint);
-            let separator = u16::try_from((midpoint + rng.signed(1)).clamp(lo.min(hi), lo.max(hi)))
-                .unwrap_or(min_x + (max_x - min_x) / 2);
-            blocks.push(DepartmentBlock {
-                min_x,
-                max_x: separator - 1,
-                min_y,
-                max_y,
-                frontage: horizontal_frontage,
-            });
-            blocks.push(DepartmentBlock {
-                min_x: separator + 1,
-                max_x,
-                min_y,
-                max_y,
-                frontage: horizontal_frontage,
-            });
-        } else {
-            let midpoint = i16::try_from(min_y + (max_y - min_y) / 2).unwrap_or(0);
-            let margin = ((max_y - min_y).saturating_sub(2) / 2).min(5);
-            // See the horizontal branch above: fall back rather than panic.
-            let lo = i16::try_from(min_y + margin).unwrap_or(midpoint);
-            let hi = i16::try_from(max_y - margin).unwrap_or(midpoint);
-            let separator = u16::try_from((midpoint + rng.signed(1)).clamp(lo.min(hi), lo.max(hi)))
-                .unwrap_or(min_y + (max_y - min_y) / 2);
-            let vertical_frontage = if max_x < center_x {
-                BlockFrontage::East
-            } else {
-                BlockFrontage::West
-            };
-            blocks.push(DepartmentBlock {
-                min_x,
-                max_x,
-                min_y,
-                max_y: separator - 1,
-                frontage: vertical_frontage,
-            });
-            blocks.push(DepartmentBlock {
-                min_x,
-                max_x,
-                min_y: separator + 1,
-                max_y,
-                frontage: vertical_frontage,
-            });
-        }
-    }
-    if bent_spine {
-        blocks =
-            bent_spine_department_blocks(side, center_y, upper_spine_x, lower_spine_x, &mut rng);
-        if transpose_bent_spine {
-            blocks = blocks.into_iter().map(transpose_department_block).collect();
-        }
+    let mut blocks =
+        bent_spine_department_blocks(side, center_y, upper_spine_x, lower_spine_x, &mut rng);
+    if transpose_bent_spine {
+        blocks = blocks.into_iter().map(transpose_department_block).collect();
     }
     blocks.truncate(request.departments.len());
     if blocks.len() != request.departments.len() {
@@ -237,12 +123,13 @@ pub(super) fn build_architectural_plan(
     // visibly different outlines.
     departments.sort_by_key(|department| {
         (
+            Reverse(department.weight),
             Reverse(department.desired_area),
             hash64(request.settings.seed ^ u64::from(department.id)),
         )
     });
     for (department, block) in departments.into_iter().zip(blocks) {
-        let block = shape_department_block(block, request.settings.seed, department.id);
+        let block = shape_department_block(block, request.settings.seed, department);
         pack_architectural_department(
             &mut plan,
             department,
@@ -817,10 +704,17 @@ pub(super) fn ensure_maintenance_component_portals(
 pub(super) fn shape_department_block(
     mut block: DepartmentBlock,
     seed: u64,
-    department: u16,
+    department: &DepartmentRequest,
 ) -> DepartmentBlock {
-    let hash = hash64(seed ^ u64::from(department) ^ 0x626c_6f63_6b5f_7368);
-    let depth_trim = 1 + (hash % 3) as u16;
+    let hash = hash64(seed ^ u64::from(department.id) ^ 0x626c_6f63_6b5f_7368);
+    let growth = department
+        .desired_area
+        .saturating_sub(department.minimum_area);
+    let depth_trim = match growth {
+        0..=7 => 3,
+        8..=19 => 2,
+        _ => 1,
+    };
     match block.frontage {
         BlockFrontage::East => {
             block.min_x = (block.min_x + depth_trim).min(block.max_x.saturating_sub(6));

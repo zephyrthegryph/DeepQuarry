@@ -4,7 +4,7 @@
 #define TRASH_REF VARIANT(/obj/item/trash/popcorn)
 
 /// Asserts that `thing` is the trash row `key` made: its parent type and the row's vars.
-/proc/trash_row_ok(datum/unit_test/test, obj/item/trash/thing, key)
+/proc/trash_row_ok(datum/unit_test/test, obj/item/trash/thing, key as text) as num
 	if(!istype(thing))
 		test.Fail("[key] did not make trash")
 		return FALSE
@@ -108,7 +108,7 @@
 	own_turf_contents(T)
 
 /// Checks one table and the tables nested in it; returns how many rows it looked at.
-/proc/loot_table_check(datum/unit_test/test, path, datum/loot_entry/sub/table)
+/proc/loot_table_check(datum/unit_test/test, path, datum/loot_entry/sub/table) as num
 	. = 0
 	if(length(table.entries) != length(table.weights))
 		test.Fail("[path]: a table has one weight per entry")

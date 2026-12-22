@@ -25,7 +25,7 @@ GLOBAL_VAR_CONST(MAX_CHICKENS, 50)	// How many chickens CAN we have?
 
 
 	var/eggsleft = 0 as num
-	var/body_color
+	var/body_color //: text|null
 
 // The population cap counts the chickens in the world.
 REGISTRY_MEMBERSHIP(/mob/living/simple_mob/animal/passive/chicken, REGISTRY_CHICKENS)
@@ -40,7 +40,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 	rolls(nameof(pixel_y), range_of(0, 10))
 
 /// Old attackby: feeding wheat.
-/mob/living/simple_mob/animal/passive/chicken/proc/chicken_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/chicken/proc/chicken_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -80,7 +80,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/chicken)
 /obj/item/reagent_containers/food/snacks/egg/var/tmp/growing = FALSE as num
 
 // This only starts normally if there are less than MAX_CHICKENS chickens
-/obj/item/reagent_containers/food/snacks/egg/proc/grow_step(datum/act/A)
+/obj/item/reagent_containers/food/snacks/egg/proc/grow_step(datum/act/A) as null
 	if(isturf(loc))
 		amount_grown += rand(1,2)
 		if(amount_grown >= 100)

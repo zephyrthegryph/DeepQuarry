@@ -11,7 +11,7 @@
 	var/last_power_usage = 0 as num								// Last tick power usage of this computer
 	var/last_battery_percent = 0 as num							// Used for deciding if battery percentage has chandged
 	var/last_world_time = "00:00" as text
-	var/list/last_header_icons
+	var/list/last_header_icons //: list(path = text)
 	var/computer_emagged = FALSE as num							// Whether the computer is emagged.
 	var/apc_powered = FALSE as num									// Set automatically. Whether the computer used APC power last tick.
 	var/base_active_power_usage = 50 as num						// Power usage when the computer is open (screen is active) and can be interacted with. Remember hardware can use power too.
@@ -23,7 +23,7 @@
 	// If you create a program which is limited to Laptops and Consoles you don't have to add it's icon_state overlay for Tablets too, for example.
 
 	icon = null												// This thing isn't meant to be used on it's own. Subtypes should supply their own icon.
-	var/overlay_icon = null									// Icon file used for overlays
+	var/overlay_icon = null									/* Icon file used for overlays */ //: /file|/icon|null
 	icon_state = null
 	var/icon_state_unpowered = null as text|null							// Icon state when the computer is turned off
 	var/icon_state_menu = "menu" as text							// Icon state overlay when the computer is turned on, but no program is loaded that would override the screen.
@@ -31,7 +31,7 @@
 	var/max_hardware_size = 0 as num								// Maximal hardware size. Currently, tablets have 1, laptops 2 and consoles 3. Limits what hardware types can be installed.
 	var/steel_sheet_cost = 5 as num								// Amount of steel sheets refunded when disassembling an empty frame of this computer.
 	var/light_strength = 0 as num									// Intensity of light this computer emits. Comparable to numbers light fixtures use.
-	var/list/idle_threads							// Idle programs on background (a relation list: the hard drive owns them). They still receive process calls but can't be interacted with.
+	var/list/idle_threads /* Idle programs on background (a relation list: the hard drive owns them). They still receive process calls but can't be interacted with. */ //: list(/datum/computer_file/program)
 
 	// The chassis uses integrity. Below integrity_failure the computer ceases to
 	// operate; at zero it breaks apart.
@@ -60,7 +60,7 @@
 	return active_program
 
 /// AI slot, an intellicard housing that allows modifications of AIs. (a relation view: null once that is deleted).
-/obj/item/modular_computer/proc/ai_slot()
+/obj/item/modular_computer/proc/ai_slot() as /datum
 	return ai_slot
 
 /// The stored_pen this refers to (a relation view: null once that is deleted).
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/item/modular_computer)
 	owns_one(nameof(tesla_link), /obj/item/computer_hardware/tesla_link)
 	every(2 SECONDS, then(PROC_REF(modular_computer_step)), when = nameof(enabled))
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
-	interface("NtosMain", autoupdate = TRUE)
+	interface("NtosMain")
 	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), login = row(IDName = nullable(schema_text()), IDJob = nullable(schema_text())), removable_media = list_of(schema_text()), programs = list_of(row(name = schema_text(), desc = schema_text(), icon = schema_text(), running = bool(), autorun = bool())))
 	// A welder repairs the casing: as long as the damage says, for the fuel the damage says, both fixed when the weld starts.
 	op("weld_repair", tool(TOOL_WELDER), label("Repair"), needs(req(PROC_REF(needs_repair), because = MSG(modular_computer/no_repairs))), begins(MSG(modular_computer/welding)), costs(RES_FUEL, PROC_REF(weld_fuel), locked = TRUE), wait(PROC_REF(weld_time)), says(MSG(modular_computer/welded)), then(PROC_REF(weld_repair_done)))

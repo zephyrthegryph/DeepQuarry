@@ -30,13 +30,13 @@
 	use_power = USE_POWER_OFF
 
 	/// What it is filled with when it is made: gas id -> share of a full load (start_pressure at 20 C). Over 1 is more than one load.
-	var/list/starts_with
+	var/list/starts_with //: list(text = num)
 	/// The temperature it is chilled to once filled (null: it stays at 20 C).
 	var/chilled_to as num|null
 	/// It empties itself into the room it is made in (the room filler).
 	var/empties_into_room = FALSE as num
 	/// Who opened and closed the valve: the newest CANISTER_RELEASE_LOG_MAX lines.
-	var/list/release_log
+	var/list/release_log //: list(text)
 
 	var/valve_open = FALSE as num
 	/// It has work each service interval: the valve is open, or its gas or its liner has something left to do.
@@ -53,6 +53,7 @@ MSG_DEF(canister/deconstructed, "You deconstruct %T%.", "%U% deconstructs %T%.")
 MSG_DEF(canister/jetpack, "You pulse-pressurize your jetpack from the tank.", "%U% pulse-pressurizes a jetpack from %T%.")
 
 CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
+	registry(REGISTRY_CANISTERS, by = REG_Z | REG_AREA)
 	configure(atom_rules(description_antag = "Canisters can be damaged, spilling their contents into the air, or you can just leave the release valve open."))
 	configure(machine_usage(interact_offline = 1))
 	setup(PROC_REF(fill_preset))
@@ -177,7 +178,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 
 
 /// Its preset gas (`starts_with`, chilled to `chilled_to`), emptied into the room when it is a room filler.
-/obj/machinery/portable_atmospherics/canister/proc/fill_preset()
+/obj/machinery/portable_atmospherics/canister/proc/fill_preset() as null
 	if(starts_with)
 		gas_fill(air_contents, starts_with, start_pressure)
 	if(!isnull(chilled_to))
@@ -186,12 +187,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 		gas_dump(air_contents, loc)
 	set_gauge_band(pressure_band())
 
-/obj/machinery/portable_atmospherics/canister/proc/effective_maximum_pressure()
+/obj/machinery/portable_atmospherics/canister/proc/effective_maximum_pressure() as num
 	var/internal_temperature = air_contents?.return_temperature() || T20C
 	return material_environment_pressure_limit(maximum_pressure, MATERIAL_CANISTER_REFERENCE_RADIUS, MATERIAL_CANISTER_REFERENCE_THICKNESS, internal_temperature)
 
 /// Returns TRUE while continued chemical exposure needs another sample.
-/obj/machinery/portable_atmospherics/canister/proc/process_material_vessel()
+/obj/machinery/portable_atmospherics/canister/proc/process_material_vessel() as num
 	material_liner_integrity = material_assembly_view(src).liner_integrity
 	return FALSE // Independent material service owns exposure and leak updates.
 
@@ -213,20 +214,20 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 /obj/machinery/portable_atmospherics/canister/return_air()
 	return air_contents
 
-/obj/machinery/portable_atmospherics/canister/proc/return_pressure()
+/obj/machinery/portable_atmospherics/canister/proc/return_pressure() as num
 	var/datum/gas_mixture/GM = src.return_air()
 	if(GM && GM.return_volume()>0)
 		return GM.return_pressure()
 	return 0
 
 /// Canisters are thick-walled: they catch half of a round.
-/obj/machinery/portable_atmospherics/canister/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/machinery/portable_atmospherics/canister/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return receive_projectile(P, def_zone, 0.5)
 
 // ---- its work ----
 
 /// The pressure gauge's band for `pressure` (its own gas's when null).
-/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null) as num
+/obj/machinery/portable_atmospherics/canister/proc/pressure_band(pressure = null as num) as num
 	if(isnull(pressure))
 		pressure = air_contents?.return_pressure() || 0
 	if(pressure < 10)
@@ -239,17 +240,17 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 
 /// Its gas changed (its gas watch): the gauge follows, and a canister standing alone wakes to let its gas react (a connected, closed one's gas is the
 /// pipe network's).
-/obj/machinery/portable_atmospherics/canister/proc/contents_changed()
+/obj/machinery/portable_atmospherics/canister/proc/contents_changed() as null
 	set_gauge_band(pressure_band())
 	if(valve_open || !connected_port())
 		set_working(TRUE)
 
 /// The valve opened or closed: the work follows.
-/obj/machinery/portable_atmospherics/canister/proc/valve_moved(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/valve_moved(datum/act/A) as null
 	set_working(TRUE)
 
 /// One service interval: the liner's exposure, the gas's reactions, the valve's release into the held tank or the room. It parks once nothing is left.
-/obj/machinery/portable_atmospherics/canister/proc/canister_step(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/canister_step(datum/act/A) as null
 	if(destroyed)
 		set_working(FALSE)
 		return
@@ -263,7 +264,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 	if(valve_open)
 		gas_release(air_contents, holding ? holding.air_contents : loc, release_pressure, release_flow_rate)
 	set_gauge_band(pressure_band())
-	set_working(valve_open || reaction_result != NO_REACTION || material_active)
+	set_working(valve_open || reaction_result != NO_REACTION || !!material_active)
 
 // ---- the look ----
 
@@ -289,7 +290,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 
 // At zero integrity the canister ruptures: it dumps its gas into the room, frees its port, drops its tank and becomes a wreck you can walk through (it
 // is not deleted).
-/obj/machinery/portable_atmospherics/canister/atom_destruction(damage_flag)
+/obj/machinery/portable_atmospherics/canister/atom_destruction(damage_flag as num|text)
 	if(!destroyed && isturf(loc))
 		disconnect()
 		gas_dump(air_contents, loc) // before the machine's own destruction lets go of its gas
@@ -304,13 +305,13 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 
 // ---- ops ----
 
-/obj/machinery/portable_atmospherics/canister/proc/no_liner(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/no_liner(datum/act/A) /*returns: path*/
 	return (!pressure_liner_material_id) ? null : MSG(canister/has_liner)
 
-/obj/machinery/portable_atmospherics/canister/proc/drained_for_liner(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/drained_for_liner(datum/act/A) /*returns: path*/
 	return (!destroyed && gas_pressure_of(air_contents) <= ONE_ATMOSPHERE * 0.1) ? null : MSG(canister/drain_first)
 
-/obj/machinery/portable_atmospherics/canister/proc/install_liner(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/install_liner(datum/act/op/A) as num
 	var/obj/item/stack/material/stock = A.held
 	var/datum/material/liner = stock.material
 	set_pressure_liner_material_id(liner.name)
@@ -323,20 +324,20 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 	return OP_OK
 
 /// A cyborg's module (its input carries its link's authority beside the gripper's).
-/obj/machinery/portable_atmospherics/canister/proc/actor_is_robot(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/actor_is_robot(datum/act/op/A) as num
 	return !!(A.authority & AUTH_REMOTE_ACCESS)
 
 /// A cyborg's jetpack takes half the pressure difference, up to ten atmospheres.
-/obj/machinery/portable_atmospherics/canister/proc/refill_jetpack(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/refill_jetpack(datum/act/op/A) as num
 	var/obj/item/tank/jetpack/J = A.held
 	var/datum/gas_mixture/jetpack_air = J.air_contents
 	gas_release(air_contents, jetpack_air, min(10 * ONE_ATMOSPHERE, (air_contents.return_pressure() + jetpack_air.return_pressure()) / 2))
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/canister/proc/empty_or_wrecked(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/empty_or_wrecked(datum/act/A) /*returns: path*/
 	return (destroyed || gas_pressure_of(air_contents) <= 1) ? null : MSG(canister/pressurized)
 
-/obj/machinery/portable_atmospherics/canister/proc/welded_apart(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/welded_apart(datum/act/op/A) as num
 	disconnect()
 	replace_with(src, /obj/item/stack/material/steel, 10)
 	return OP_OK
@@ -345,7 +346,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 
 /obj/machinery/portable_atmospherics/canister/ui_data(datum/act/eval/A)
 	var/pressure = air_contents.return_pressure()
-	var/list/data = list(
+	var/list/data /*: list(text = list(text = num|text)|null|num) */ = list(
 		"can_relabel" = isnull(can_relabel(A)) ? 1 : 0,
 		"connected" = connected_port() ? 1 : 0,
 		"pressure" = round(pressure || 0),
@@ -361,11 +362,11 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/canister)
 	return data
 
 /// It can be relabelled while it is empty (under one kilopascal).
-/obj/machinery/portable_atmospherics/canister/proc/can_relabel(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/can_relabel(datum/act/A) /*returns: path*/
 	return (!destroyed && gas_pressure_of(air_contents) < 1) ? null : MSG(canister/not_empty)
 
 /// The labels a canister can be given, each with the colour it paints the canister.
-GLOBAL_LIST_INIT(canister_label_colors, list(
+GLOBAL_LIST_INIT(canister_label_colors, list( //: list(text = text)
 	"\[N2O\]" = "redws",
 	"\[N2\]" = "red",
 	"\[O2\]" = "blue",
@@ -376,33 +377,33 @@ GLOBAL_LIST_INIT(canister_label_colors, list(
 	"\[CAUTION\]" = "yellow",
 ))
 
-/obj/machinery/portable_atmospherics/canister/proc/label_colors()
+/obj/machinery/portable_atmospherics/canister/proc/label_colors() as /list /*returns: list(text = text)*/
 	return GLOB.canister_label_colors
 
-/obj/machinery/portable_atmospherics/canister/proc/label_choices(datum/act/A)
+/obj/machinery/portable_atmospherics/canister/proc/label_choices(datum/act/A) as /list /*returns: list(text = text)*/
 	return label_colors()
 
-/obj/machinery/portable_atmospherics/canister/proc/label_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/machinery/portable_atmospherics/canister/proc/label_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/label = R?.value
-	var/list/colors = label_colors()
+	var/list/colors /*: list(text = text) */ = label_colors()
 	if(label && colors[label])
-		set_canister_color(colors[label])
+		set_canister_color(text_or_null(colors[label]))
 		name = "Canister: [label]"
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/canister/proc/ui_set_release_pressure(datum/act/op/A, pressure)
+/obj/machinery/portable_atmospherics/canister/proc/ui_set_release_pressure(datum/act/op/A, pressure as num) as num
 	set_release_pressure(clamp(round(pressure), ONE_ATMOSPHERE/10, 10*ONE_ATMOSPHERE))
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// A line of the release log, the oldest dropped beyond CANISTER_RELEASE_LOG_MAX.
-/obj/machinery/portable_atmospherics/canister/proc/log_release(text)
+/obj/machinery/portable_atmospherics/canister/proc/log_release(text as text) as null
 	LAZYADD(release_log, text)
 	if(length(release_log) > CANISTER_RELEASE_LOG_MAX)
 		release_log.Cut(1, length(release_log) - CANISTER_RELEASE_LOG_MAX + 1)
 
-/obj/machinery/portable_atmospherics/canister/proc/ui_toggle_valve(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/ui_toggle_valve(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/into = holding ? "the [holding]" : "the air"
 	if(valve_open)
@@ -416,7 +417,7 @@ GLOBAL_LIST_INIT(canister_label_colors, list(
 	return OP_OK
 
 /// The tank comes out onto the floor; an open valve closes first.
-/obj/machinery/portable_atmospherics/canister/proc/ui_eject(datum/act/op/A)
+/obj/machinery/portable_atmospherics/canister/proc/ui_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(holding)
 		if(valve_open)

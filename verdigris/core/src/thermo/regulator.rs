@@ -24,6 +24,7 @@ use crate::units::{HeatCapacity, Kelvin};
 
 /// Which directions a regulator may drive.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RegulatorMode {
     Heat,
     Cool,
@@ -32,6 +33,7 @@ pub enum RegulatorMode {
 
 /// A regulator's settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Regulator {
     /// K.
     pub target: f32,

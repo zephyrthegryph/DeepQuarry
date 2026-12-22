@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(brain_default_emotes, list(
+GLOBAL_LIST_INIT(brain_default_emotes, list( //: list(path)
 	/datum/decl/emote/audible/alarm,
 	/datum/decl/emote/audible/alert,
 	/datum/decl/emote/audible/notice,

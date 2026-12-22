@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(nymph_default_emotes, list(
+GLOBAL_LIST_INIT(nymph_default_emotes, list( //: list(path)
 	/datum/decl/emote/visible,
 	/datum/decl/emote/visible/scratch,
 	/datum/decl/emote/visible/drool,
@@ -46,20 +46,20 @@ GLOBAL_LIST_INIT(nymph_default_emotes, list(
 
 // A nymph shares the diona species prototype.
 /// Declared setup: prepare diona species, after the complete parent chain.
-/mob/living/carbon/alien/diona/proc/prepare_diona_species()
+/mob/living/carbon/alien/diona/proc/prepare_diona_species() as null
 	proto_set(src, nameof(species), GLOB.all_species[SPECIES_DIONA])
 
 /mob/living/carbon/alien/diona/put_in_hands(obj/item/W) // No hands.
 	W.forceMove(get_turf(src))
 	return 1
 
-/mob/living/carbon/alien/diona/proc/wear_hat(obj/item/new_hat)
+/mob/living/carbon/alien/diona/proc/wear_hat(obj/item/new_hat) as null
 	if(hat)
 		return
 	rel_set(src, nameof(hat), new_hat)
 	new_hat.forceMove(src)
 
-/mob/living/carbon/alien/diona/proc/npc_behaviour(mob/living/carbon/alien/diona/D)
+/mob/living/carbon/alien/diona/proc/npc_behaviour(mob/living/carbon/alien/diona/D) as null
 	if(D.stat != CONSCIOUS)
 		return
 	if(prob(33) && D.canmove && isturf(D.loc) && !D?.pulled_by_mob()) //won't move if being pulled

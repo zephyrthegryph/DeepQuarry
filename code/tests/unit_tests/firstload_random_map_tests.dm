@@ -21,7 +21,7 @@
 	finished = TRUE
 
 /// The open (non-dense) turfs of a rectangle that can be reached from `start` over open turfs, as a set.
-/proc/firstload_reachable(z, x1, y1, x2, y2, turf/start)
+/proc/firstload_reachable(z as num, x1 as num, y1 as num, x2 as num, y2 as num, turf/start) as /list
 	var/list/seen = list()
 	var/list/frontier = list(start)
 	seen[start] = TRUE

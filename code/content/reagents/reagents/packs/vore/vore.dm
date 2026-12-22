@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_ILLDRUG
 
-/datum/reagent/sorbitol/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/sorbitol/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_DIZZY, 1)
 
 	for(var/obj/belly/B as anything in M.vore_organs)
@@ -48,7 +48,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_GODTIER
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/macrocillin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/macrocillin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/new_size = clamp((M.size_multiplier + 0.01), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS)
 	M.resize(new_size, animate = FALSE, uncapped = M.has_large_resize_bounds()) //Incrrease 1% per tick. //don't do fancy animates. Unnecessary on 1% changes. Laggy.
 	return
@@ -66,7 +66,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_GODTIER
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/microcillin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/microcillin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/new_size = clamp((M.size_multiplier - 0.01), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS)
 	M.resize(new_size, animate = FALSE, uncapped = M.has_large_resize_bounds()) //Decrease 1% per tick. //don't do fancy animates. Unnecessary on 1% changes. Laggy.
 	return
@@ -85,7 +85,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_GODTIER
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/normalcillin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/normalcillin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.size_multiplier > RESIZE_NORMAL)
 		M.resize(M.size_multiplier-0.01, FALSE) //Decrease by 1% size per tick. //don't do fancy animates. Unnecessary on 1% changes. Laggy.
 	else if(M.size_multiplier < RESIZE_NORMAL)
@@ -104,7 +104,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PEAK
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/sizeoxadone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/sizeoxadone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_DIZZY, 1)
 	M.status_at_least(STAT_CONFUSED, 20)
 	return
@@ -123,7 +123,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_WEAPONS
 
-/datum/reagent/ickypak/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/ickypak/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_DIZZY, 1)
 	M.injure(INJURY_PAIN, 2, source = src)
 
@@ -148,7 +148,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/unsorbitol/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/unsorbitol/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_DIZZY, 1)
 	M.injure(INJURY_PAIN, 1, source = src)
 	M.status_set(STAT_CONFUSED, max(M.status_units(STAT_CONFUSED), 20))
@@ -178,7 +178,7 @@
 	taste_mult = 0.8 //You ARE going to taste this!
 	scannable = 1	//Sure! If you manage to milk a snake for some of this, go ahead and scan it and mass produce it. Your local club will love you!
 
-/datum/reagent/drugs/rainbow_toxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/rainbow_toxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/drug_strength = 20
 	if(M.species.chem_strength_tox > 0)
@@ -209,7 +209,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_WEAPONS
 
-/datum/reagent/paralysis_toxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/paralysis_toxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.status_units(STAT_WEAKENED) < 50 || M.status_units(STAT_STUNNED) <50 ) // Let's not leave them PERMA stuck, after all. // stun accounting for crawl
 		M.status_adjust(STAT_WEAKENED, 5) //Stand in for paralyze so you can still talk/emote/see
 		M.status_adjust(STAT_STUNNED, 5) // stun accounting for crawl
@@ -230,7 +230,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_WEAPONS
 
-/datum/reagent/pain_enzyme/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/pain_enzyme/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(0.01)) //1 in 10000 chance per tick. Extremely rare.
 		to_chat(M,span_warning("Your body feels as though it's on fire!"))
 
@@ -247,7 +247,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
 
-/datum/reagent/aphrodisiac/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/aphrodisiac/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!M)	return
 
 	if(prob(3))

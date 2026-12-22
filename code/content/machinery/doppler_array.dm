@@ -7,12 +7,12 @@
 
 	icon_state = "doppler"
 
-	var/list/detected_explosions
+	var/list/detected_explosions //: list(list(text = null|num|text))
 
 /// Its ordnance experiment handler, once it is made (setup()).
-/obj/machinery/doppler_array/proc/attach_experiment_handler()
+/obj/machinery/doppler_array/proc/attach_experiment_handler() as null
 	//Explosive analysis
-	var/static/list/explosive_events = list(
+	var/static/list/explosive_events /*: list(path = /datum/entry|null) */ = list(
 		/datum/notice/machinery_explosion_detected = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_ordinance_experiment)),
 	)
 	new /datum/experiment_handler(src, \
@@ -22,7 +22,7 @@
 		experiment_events = explosive_events, \
 	)
 
-/obj/machinery/doppler_array/proc/listen_for_explosions()
+/obj/machinery/doppler_array/proc/listen_for_explosions() as null
 	observe(WORLD_NOTICE_BUS, /datum/notice/world_explosion, src, then(PROC_REF(sense_explosion)))
 	add_trait(src, TRAIT_ALT_CLICK_BLOCKER, ROUNDSTART_TRAIT)
 
@@ -37,18 +37,17 @@ CAPABILITIES(/obj/machinery/doppler_array)
 	op("part_replacement_impl", inputs(item(/obj/item/storage/part_replacer), menu()), needs(req(/obj/item/storage/part_replacer, because = MSG(doppler/needs_parts)), req_adjacent(), req_capable()), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(PROC_REF(interaction_part_replacement_impl)))
 
 /obj/machinery/doppler_array/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
 	data["explosions"] = length(detected_explosions) ? detected_explosions : null
 	return data
 
-/obj/machinery/doppler_array/proc/sense_explosion(datum/act/notice/A)
+/obj/machinery/doppler_array/proc/sense_explosion(datum/notice/world_explosion/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/world_explosion/event = A
-	var/turf/epicenter = event.epicenter
-	var/devastation_range = event.devastation_range
-	var/heavy_impact_range = event.heavy_impact_range
-	var/light_impact_range = event.light_impact_range
-	var/seconds_taken = event.took
+	var/turf/epicenter = A.epicenter
+	var/devastation_range = A.devastation_range
+	var/heavy_impact_range = A.heavy_impact_range
+	var/light_impact_range = A.light_impact_range
+	var/seconds_taken = A.took
 
 	if(power_lost())
 		return
@@ -85,7 +84,7 @@ CAPABILITIES(/obj/machinery/doppler_array)
 	else
 		set_icon_state("[initial(icon_state)]_off")
 
-/obj/machinery/doppler_array/proc/interaction_part_replacement_impl(datum/act/op/A)
+/obj/machinery/doppler_array/proc/interaction_part_replacement_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	add_fingerprint(user)

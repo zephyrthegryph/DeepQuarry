@@ -16,7 +16,7 @@
 CAPABILITIES(/obj/machinery/holosign)
 	configure(uses_power(idle = 2, active = 4))
 
-/obj/machinery/holosign/proc/toggle()
+/obj/machinery/holosign/proc/toggle() as null
 	if(!operable())
 		return
 	set_lit(!lit)
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/button/holosign)
 /// Holosigns sharing our id (keyed).
 /obj/machinery/button/holosign/var/list/obj/machinery/holosign/controlled_signs
 
-/obj/machinery/button/holosign/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/button/holosign/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 

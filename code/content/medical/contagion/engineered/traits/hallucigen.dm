@@ -28,14 +28,11 @@ Bonus
 	symptom_delay_min = 10 SECONDS
 	symptom_delay_max = 70 SECONDS
 
-	var/fake_healthy = FALSE as num
-
 	prefixes = list("Narcotic ", "Narco", "Psycho-")
 	suffixes = list(" Psychosis")
 
 	threshold_descs = list(
-		"Stage Speed 7" = "Increases the amount of hallucinations.",
-		"Stealth 2" = "The virus mimics positive symptoms"
+		"Stage Speed 7" = "Increases the amount of hallucinations."
 	)
 
 /datum/viral_trait/hallucigen/severityset(datum/affliction/contagion/engineered/A)
@@ -46,9 +43,6 @@ Bonus
 /datum/viral_trait/hallucigen/Start(datum/affliction/contagion/engineered/A)
 	if(!..())
 		return
-	if(A.stealth >= 2)
-		fake_healthy = TRUE
-		base_message_chance = 50
 	if(A.stage_rate >= 7)
 		power = 2
 
@@ -58,29 +52,5 @@ Bonus
 	var/mob/living/carbon/M = A.host
 	if(M.stat == DEAD)
 		return
-	var/list/healthy_messages = list(
-		"Your lungs feel great.",
-		"You realize you haven't been breathing",
-		"You don't feel the need to breathe.",
-		"Your eyes feel great.",
-		"You are now blinking manually.",
-		"You don't feel the need to blnk."
-	)
-
-	switch(A.stage)
-		if(1, 2)
-			if(prob(base_message_chance))
-				if(!fake_healthy)
-					to_chat(M, span_notice(pick("Something appears in your peripheral vision, then winks out.", "You hear a faint whisper with no source.", "Your head aches.")))
-				else
-					to_chat(M, span_notice(pick(healthy_messages)))
-		if(3, 4)
-			if(prob(base_message_chance))
-				if(!fake_healthy)
-					to_chat(M, span_danger(pick("Something is following you.", "You are being watched.", "You hear a whisper in your ear.", "Thumping footsteps slam toward you from nowhere.")), type = MESSAGE_TYPE_WARNING)
-				else
-					to_chat(M, span_notice(pick(healthy_messages)))
-		else
-			if(prob(base_message_chance))
-				to_chat(M, span_userdanger(pick("Oh, your head...", "Your head pounds.", "They're everywhere! Run!", "Something is in the shadows...")))
-			M.status_adjust(STAT_HALLUCINATING, (25 * power))
+	if(A.stage >= 5)
+		M.status_adjust(STAT_HALLUCINATING, (25 * power))

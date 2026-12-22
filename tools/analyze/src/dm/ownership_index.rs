@@ -165,7 +165,8 @@ re!(
 re!(LOCAL_DECL, r"\bvar/(?:[\w]+/)*(\w+)");
 re!(OBJ_TOKEN, r#"(?<![\w."])(src|new|[A-Za-z_]\w*)(?![\w.\[(?:])"#);
 re_m!(NEW_VALUE, r"^\s*new\s*(/[\w/]+)?");
-re!(PARAM_NAME, r"(?:^|,)\s*(\w+)\s*(?:=|,|\)|$)");
+re!(PARAM_NAME, r"^\s*(\w+)\s*(?:as\b|=|$)");
+re!(PARTIAL_PARAM_NAME, r"(?:^|,)\s*(\w+)\s*(?:as\b|=|,|\)|$)");
 re!(CALL_ARGS, r"\b(?!new\b)[A-Za-z_]\w*\s*\([^()]*\)");
 
 pub fn related(a: &str, b: &str) -> bool {
@@ -683,8 +684,19 @@ pub fn proc_scopes(code: &View, mut f: impl FnMut(usize, &str, &str, &str, &Loca
                     for tm in TYPED_NAME.captures_iter(params) {
                         local_types.insert(tm.s(2).to_string(), Some(format!("/{}", tm.s(1).trim_start_matches('/'))));
                     }
-                    for am in PARAM_NAME.captures_iter(params) {
-                        local_types.entry(am.s(1).to_string()).or_insert(None);
+                    // A scalar formal can shadow an entity field. Read each
+                    // parameter separately, ignoring commas inside defaults.
+                    if let Some(spans) = super::dx::call_arg_spans(line, m.start(3) - 1) {
+                        for (start, end) in spans {
+                            if let Some(am) = PARAM_NAME.captures(&line[start..end]) {
+                                local_types.entry(am.s(1).to_string()).or_insert(None);
+                            }
+                        }
+                    } else {
+                        // The opening line of a multiline signature.
+                        for am in PARTIAL_PARAM_NAME.captures_iter(params) {
+                            local_types.entry(am.s(1).to_string()).or_insert(None);
+                        }
                     }
                 }
                 _ => {
@@ -768,6 +780,25 @@ pub fn puts_object(rhs: &str, local_types: &LocalTypes, registry_roots: &[String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scalar_formals_shadow_bare_fields_but_not_explicit_src() {
+        let f = SourceFile::from_text("code/a.dm", concat!(
+            "/datum/signal/proc/send(first, second, source as text, count = 1 as num, options = list(1, hidden)) as null\n",
+            "\tsource = first\n",
+            "\tsrc.source = second\n",
+        ));
+        let mut visited = 0;
+        proc_scopes(f.code(), |_, _, owner, _, locals| {
+            for name in ["first", "second", "source", "count", "options"] {
+                assert!(locals.contains_key(name), "{name}");
+            }
+            assert!(!locals.contains_key("hidden"));
+            assert_eq!(receiver_type(&Index::default(), "src.", owner, locals).as_deref(), Some("/datum/signal"));
+            visited += 1;
+        });
+        assert!(visited >= 2);
+    }
 
     #[test]
     fn parents_include_implicit_roots() {

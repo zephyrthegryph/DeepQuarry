@@ -2,7 +2,7 @@
 /// overrides of draw(), hidden_verbs()/granted_verbs() and push_to_rust()/on_state_changed() that `analyze gen plans` lists
 /// (GLOB.generated_look_overrides, generated_verb_overrides, generated_side_overrides). TYPE_DERIVES_PENDING only before the generated
 /// tables are built (very early boot): every output counts as possible and the verdict is not cached, so the next call decides again.
-/proc/type_derive_flags(atom/A)
+/proc/type_derive_flags(atom/A) as num
 	var/known = GLOB.type_derives_cache[A.type]
 	if(!isnull(known))
 		return known
@@ -30,7 +30,7 @@
 
 /// Whether `path` is or descends from a type listed in the generated owner table GLOB.<table_name> ("<type>" -> TRUE). Null while that
 /// table is not built yet. The parsed owner paths are kept per table.
-/proc/type_in_generated_owners(path, table_name)
+/proc/type_in_generated_owners(path /*: path */, table_name as text) as num
 	var/static/list/owners_by_table = list()
 	var/list/owners = owners_by_table[table_name]
 	if(isnull(owners))
@@ -50,7 +50,7 @@
 
 /// Whether A's type derives anything the refresh engine keeps up (a look or hidden verbs; unknown yet
 /// counts as yes).
-/proc/type_derives(atom/A)
+/proc/type_derives(atom/A) as num
 	return !!(type_derive_flags(A) & (TYPE_DERIVES_LOOK | TYPE_DERIVES_VERBS | TYPE_DERIVES_CAPS | TYPE_DERIVES_PENDING))
 
-GLOBAL_LIST_EMPTY(type_derives_cache) // ALLOW(cache): a per-type memo of derive flags, filled on first use and written in place as a type's capabilities change; shared caches hand out read-only values
+GLOBAL_LIST_EMPTY(type_derives_cache) /* ALLOW(cache): a per-type memo of derive flags, filled on first use and written in place as a type's capabilities change; shared caches hand out read-only values */ //: list(path = null|num)

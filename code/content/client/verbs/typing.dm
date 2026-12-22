@@ -3,10 +3,10 @@
 /client/var/commandbar_thinking = FALSE as num
 /client/var/commandbar_typing = FALSE as num
 
-/client/proc/initialize_commandbar_spy()
+/client/proc/initialize_commandbar_spy() as null
 	src << output('html/typing_indicator.html', SKIN_COMMANDBAR_SPY)
 
-/client/proc/handle_commandbar_typing(typed_verb, argument_length)
+/client/proc/handle_commandbar_typing(typed_verb as text, argument_length as num) as null
 	if(length(typed_verb) < 1 || !(lowertext(typed_verb) in IC_VERBS) || !(argument_length >= 1))
 		if(commandbar_typing)
 			commandbar_typing = FALSE
@@ -27,21 +27,21 @@
 
 
 /** Sets the mob as "thinking" - with indicator and the TRAIT_THINKING_IN_CHARACTER trait */
-/client/proc/start_thinking(channel)
+/client/proc/start_thinking(channel as text) as num
 	if(mob.status_flags & FAKEDEATH)
 		return FALSE
 	add_trait(mob, TRAIT_THINKING_IN_CHARACTER, CURRENTLY_TYPING_TRAIT)
 	mob.create_thinking_indicator()
 
 /** Removes typing/thinking indicators and flags the mob as not thinking */
-/client/proc/stop_thinking(channel)
+/client/proc/stop_thinking(channel) as null
 	mob?.remove_all_indicators()
 
 /**
  * Handles the user typing. After a brief period of inactivity,
  * signals the client mob to revert to the "thinking" icon.
  */
-/client/proc/start_typing(channel)
+/client/proc/start_typing(channel as text) as num
 	var/mob/client_mob = mob
 	client_mob.remove_thinking_indicator()
 	if(!has_trait(client_mob, TRAIT_THINKING_IN_CHARACTER))
@@ -53,7 +53,7 @@
  * Callback to remove the typing indicator after a brief period of inactivity.
  * If the user was typing IC, the thinking indicator is shown.
  */
-/client/proc/stop_typing(channel)
+/client/proc/stop_typing(channel) as num
 	if(isnull(mob))
 		return FALSE
 	var/mob/client_mob = mob

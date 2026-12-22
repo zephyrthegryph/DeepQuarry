@@ -23,7 +23,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 	setup(PROC_REF(prepare_pipe_renderer), early = TRUE) // the renderer's icon is set before the chain reads the sprite
 	ref_one(nameof(node3))
 
-/obj/machinery/atmospherics/pipe/manifold/proc/prepare_pipe_renderer()
+/obj/machinery/atmospherics/pipe/manifold/proc/prepare_pipe_renderer() as null
 	set_alpha(255)
 	set_icon(null)
 
@@ -67,7 +67,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 	else
 		set_leaking(TRUE)
 
-/obj/machinery/atmospherics/pipe/manifold/change_color(new_color)
+/obj/machinery/atmospherics/pipe/manifold/change_color(new_color as text)
 	..()
 	//for updating connected atmos device pipes (i.e. vents, manifolds, etc)
 	if(node1)
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 	var/turf/T = get_turf(src)
 
 	// Unfortunately our nodes are not in consistent directions (see atmos_init()) so do the dance...
-	var/list/directions = list(NORTH, SOUTH, EAST, WEST) // UN-connected directions
+	var/list/directions /*: list(num) */ = list(NORTH, SOUTH, EAST, WEST) // UN-connected directions
 	directions -= dir
 	if(node1)
 		var/node1_direction = get_dir(src, node1)
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 	for(var/D in directions)
 		add_underlay(T,,D,icon_connect_type)
 
-/obj/machinery/atmospherics/pipe/manifold/hide(i)
+/obj/machinery/atmospherics/pipe/manifold/hide(i as num)
 	..()
 	update_underlays()
 
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 
 	for(var/direction in GLOB.cardinal)
 		if(direction&connect_directions)
-			for(var/obj/machinery/atmospherics/target in get_step(src,direction))
+			for(var/obj/machinery/atmospherics/target in pipe_step(src,direction))
 				if (can_be_node(target, 1))
 					rel_set(src, nameof(node1), target)
 					connect_directions &= ~direction
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 
 	for(var/direction in GLOB.cardinal)
 		if(direction&connect_directions)
-			for(var/obj/machinery/atmospherics/target in get_step(src,direction))
+			for(var/obj/machinery/atmospherics/target in pipe_step(src,direction))
 				if (can_be_node(target, 2))
 					rel_set(src, nameof(node2), target)
 					connect_directions &= ~direction
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold)
 
 	for(var/direction in GLOB.cardinal)
 		if(direction&connect_directions)
-			for(var/obj/machinery/atmospherics/target in get_step(src,direction))
+			for(var/obj/machinery/atmospherics/target in pipe_step(src,direction))
 				if (can_be_node(target, 3))
 					rel_set(src, nameof(node3), target)
 					connect_directions &= ~direction

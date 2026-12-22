@@ -1,18 +1,18 @@
 // Shortcuts for above proc
-/mob/proc/visible_emote(act_desc)
+/mob/proc/visible_emote(act_desc as text) as null
 	custom_emote(VISIBLE_MESSAGE, act_desc)
 
-/mob/proc/audible_emote(act_desc)
+/mob/proc/audible_emote(act_desc as text) as null
 	custom_emote(AUDIBLE_MESSAGE, act_desc)
 
-/mob/proc/emote_dead_entered(datum/act/request/A)
+/mob/proc/emote_dead_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/message = sanitize_or_reflect(A.answer.value, src) // Reflect too long messages, within reason
 	if(message)
 		emote_dead(message)
 
-/mob/proc/emote_dead(message)
+/mob/proc/emote_dead(message as text) as null
 
 	if(client.prefs.muted & MUTE_DEADCHAT)
 		to_chat(src, span_danger("You cannot send deadchat emotes (muted)."), type = MESSAGE_TYPE_WARNING)

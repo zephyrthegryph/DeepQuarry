@@ -39,7 +39,7 @@ TYPE_TABLE(/mob/living/simple_mob/glitch_boss, get_ai_target_selectors, list(/da
 // ---------------------------------------------------------------------------
 
 /// Count live, non-illusion hostiles the boss can target.
-/proc/glitch_real_target_count(datum/ai_brain/brain)
+/proc/glitch_real_target_count(datum/ai_brain/brain) as num
 	. = 0
 	if(!brain.perceives())
 		return 0
@@ -49,9 +49,9 @@ TYPE_TABLE(/mob/living/simple_mob/glitch_boss, get_ai_target_selectors, list(/da
 		. += 1
 
 /// Count current /mob/living/simple_mob/glitch_boss_fake illusions in view.
-/proc/glitch_illusion_count(datum/ai_brain/brain)
+/proc/glitch_illusion_count(datum/ai_brain/brain) as num
 	. = 0
-	for(var/mob/living/simple_mob/glitch_boss_fake/F in view(brain.vision_range, brain.holder))
+	for(var/mob/living/simple_mob/glitch_boss_fake/F in exterior_seen(brain.vision_range, brain.holder))
 		. += 1
 
 // ---------------------------------------------------------------------------

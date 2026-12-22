@@ -96,8 +96,7 @@
 	)
 	min_symptoms = 1
 	max_symptoms = 3
-	spontaneous_emotes = list("twitch", "blink_r")
-	spontaneous_emote_prob = 4
+
 
 // --- Power fault ------------------------------------------------------------------
 /datum/affliction/synthetic/power_fault
@@ -119,73 +118,92 @@
 // --- Symptoms ------------------------------------------------------------------------
 
 /datum/affliction_symptom/synthetic
+	exam_local = TRUE
 	category = "Synthetic"
 	abstract_type = /datum/affliction_symptom/synthetic
+	exam_local = TRUE
 
 /datum/affliction_symptom/synthetic/coolant_drip
+	touch_line = "Cold liquid beads along a seam."
+	sound_line = "A faint hiss escapes the casing."
+	exam_zone = BP_TORSO
 	name = "coolant leaking"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Thin blue coolant is dripping from a seam in their chassis."
+	examine_line = "coolant leak"
 	clinical_description = "Visible coolant loss from a breached loop."
-	public_emote_chance = 3
-TYPE_TABLE(/datum/affliction_symptom/synthetic/coolant_drip, get_public_emotes, list("drips coolant onto the floor."))
 
 /datum/affliction_symptom/synthetic/overheat_warning
+	hud_weight = 1.35
+	patient_line = "a rising temperature warning"
+	exam_zone = BP_TORSO
 	name = "overheat warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "Internal diagnostics report rising core temperature."
-TYPE_TABLE(/datum/affliction_symptom/synthetic/overheat_warning, get_patient_messages, list("WARNING: core temperature rising.", "Thermal management reports reduced heat rejection."))
 
 /datum/affliction_symptom/synthetic/low_coolant_pressure
+	response_line = "The cooling pump pulses unevenly."
+	exam_zone = BP_TORSO
 	name = "low coolant pressure"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "coolant loop pressure below nominal"
 	clinical_description = "Diagnostic readout of reduced coolant loop pressure."
 
 /datum/affliction_symptom/synthetic/hot_chassis
+	touch_line = "The casing is uncomfortably hot."
+	exam_zone = BP_TORSO
 	name = "hot chassis"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "core temperature critical"
-	examine_line = "Heat shimmers off their chassis."
+	examine_line = "heat shimmer"
 	clinical_description = "The chassis is too hot to touch."
 
 /datum/affliction_symptom/synthetic/fan_whine
+	sound_line = "The fans whine at full speed."
+	patient_line = "constant fan noise"
+	exam_zone = BP_TORSO
 	name = "fans at maximum"
-	audiences = SYMPTOM_AUDIENCE_PUBLIC
+	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "Cooling fans running flat out, audibly."
-	public_emote_chance = 4
-TYPE_TABLE(/datum/affliction_symptom/synthetic/fan_whine, get_public_emotes, list("whirs loudly as their fans spin up."))
 
 /datum/affliction_symptom/synthetic/jerky_motion
+	response_line = "Movement catches, then jumps ahead."
+	exam_zone = BP_TORSO
 	name = "jerky movement"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Their movements are stiff and jerky."
+	examine_line = "jerky movement"
 	clinical_description = "Motion overshoots and corrects in visible steps."
 
 /datum/affliction_symptom/synthetic/servo_grind
+	sound_line = "A servo grinds as the joint moves."
+	touch_line = "A coarse vibration runs through the joint."
+	patient_line = "grinding feedback from a joint"
+	exam_zone = BP_TORSO
 	name = "grinding servos"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC | SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "Audible grinding from a misaligned joint."
-	public_emote_chance = 3
-TYPE_TABLE(/datum/affliction_symptom/synthetic/servo_grind, get_public_emotes, list("makes a faint grinding noise as they move."))
-TYPE_TABLE(/datum/affliction_symptom/synthetic/servo_grind, get_patient_messages, list("A joint grinds as it moves.", "Actuator feedback doesn't match the commanded position."))
 
 /datum/affliction_symptom/synthetic/calibration_offset
+	response_line = "The joint settles slightly off its starting position."
+	exam_zone = BP_TORSO
 	name = "calibration offset"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "actuator calibration offset detected"
 	clinical_description = "Diagnostic readout of an actuator out of calibration."
 
 /datum/affliction_symptom/synthetic/error_chatter
+	sensory_overlay = "noise"
+	patient_line = "repeated processing errors"
+	exam_zone = BP_HEAD
 	name = "error messages"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The unit's own diagnostics report memory and processing errors."
-TYPE_TABLE(/datum/affliction_symptom/synthetic/error_chatter, get_patient_messages, list("ERROR: segmentation fault in cognitive subroutine.", "Memory checksum mismatch. Retrying...", "A thought loops, stalls, and restarts."))
 
 /datum/affliction_symptom/synthetic/speech_glitch
+	sound_line = "Speech breaks into distorted syllables."
+	exam_zone = BP_HEAD
 	name = "speech glitches"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Their voice module crackles and skips."
+	examine_line = "voice distortion"
 	clinical_description = "Speech output stutters and repeats."
 /datum/affliction_symptom/synthetic/speech_glitch/tick(mob/living/M, datum/affliction/source)
 	..()
@@ -193,24 +211,33 @@ TYPE_TABLE(/datum/affliction_symptom/synthetic/error_chatter, get_patient_messag
 		M.status_at_least(STAT_STUTTERING, 3)
 
 /datum/affliction_symptom/synthetic/checksum_errors
+	response_line = "Repeated inputs produce inconsistent responses."
+	exam_zone = BP_HEAD
 	name = "checksum errors"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "memory checksum errors logged"
 	clinical_description = "Diagnostic log of memory integrity failures."
 
 /datum/affliction_symptom/synthetic/dimming_optics
+	response_line = "The optics dim under load."
+	exam_zone = BP_HEAD
 	name = "dimming optics"
 	audiences = SYMPTOM_AUDIENCE_PUBLIC
-	examine_line = "Their optics flicker and dim."
+	examine_line = "flickering optics"
 	clinical_description = "Optical sensors brown out under low voltage."
 
 /datum/affliction_symptom/synthetic/power_warning
+	sensory_overlay = "tunnel"
+	hud_weight = 1.35
+	patient_line = "intermittent power warnings"
+	exam_zone = BP_TORSO
 	name = "power warnings"
 	audiences = SYMPTOM_AUDIENCE_PATIENT
 	clinical_description = "The unit reports brownouts and low supply voltage."
-TYPE_TABLE(/datum/affliction_symptom/synthetic/power_warning, get_patient_messages, list("WARNING: supply voltage low.", "Your systems brown out for a moment."))
 
 /datum/affliction_symptom/synthetic/bus_voltage_low
+	response_line = "The mechanism briefly loses power under load."
+	exam_zone = BP_TORSO
 	name = "low bus voltage"
 	audiences = SYMPTOM_AUDIENCE_SCANNER
 	scanner_phrase = "power bus voltage below nominal"

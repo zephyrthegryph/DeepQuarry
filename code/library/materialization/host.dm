@@ -2,13 +2,13 @@
 /datum/materialization_host/map_loading()
 	return SSatoms?.map_loading()
 
-/datum/materialization_host/batch_defer(kind, atom/member)
+/datum/materialization_host/batch_defer(kind as num, atom/member)
 	return SSatoms?.batch_defer(kind, member)
 
 /datum/materialization_host/frame_running()
 	return !isnull(SSatoms?.active_batch)
 
-/datum/materialization_host/frame_note_index_row(new_target)
+/datum/materialization_host/frame_note_index_row(new_target as num)
 	var/datum/materialize_batch/batch = SSatoms?.active_batch
 	if(!batch)
 		return
@@ -16,7 +16,7 @@
 	if(new_target)
 		batch.owner.rel_index_targets++
 
-/datum/materialization_host/frame_note_stat_deferred(new_target)
+/datum/materialization_host/frame_note_stat_deferred(new_target as num)
 	var/datum/materialize_batch/batch = SSatoms?.active_batch
 	if(!batch)
 		return

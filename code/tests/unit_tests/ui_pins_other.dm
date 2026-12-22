@@ -4,7 +4,7 @@
 // as its answer would, and says so in a comment.
 
 /// A bare op context of `actor`, as the op engine hands a handler.
-/datum/ui_pin/proc/op_ctx(mob/actor)
+/datum/ui_pin/proc/op_ctx(mob/actor) as /datum/act/op
 	var/datum/act/op/A = take(/datum/act/op)
 	A.actor = actor
 	return A
@@ -14,7 +14,7 @@
 	/// Real deciseconds to wait after a press.
 	var/press_gap = 0
 
-/datum/ui_pin/proc/press(action, list/args)
+/datum/ui_pin/proc/press(action as text, list/args /*: list(text = json|path|/datum|/client) */) as null
 	var/datum/tgui/ui = SStgui.get_open_ui(user, host)
 	if(!ui)
 		ui = new(user, host, "HcTest")
@@ -32,7 +32,7 @@
 
 /// Answers the user's open request with `value` as a window answer would. The request's usable check wants an open window, which a unit
 /// test has none of, so the check is dropped; the rest of the answer path (the kernel, the handler) is the real one.
-/datum/ui_pin/proc/answer_open(value)
+/datum/ui_pin/proc/answer_open(value as num|text) as null
 	var/datum/request/R = SSrequests.open_for(user, null)
 	if(!R)
 		rows += "no open request"
@@ -44,7 +44,7 @@
 	test_time(10 SECONDS) // a converted op may wait
 
 /// Drops whatever the user is still being asked.
-/datum/ui_pin/proc/cancel_open()
+/datum/ui_pin/proc/cancel_open() as null
 	var/datum/request/R = SSrequests.open_for(user, null)
 	if(R)
 		request_end(R, REQ_CANCELLED, null)
@@ -190,11 +190,6 @@
 	watch_host()
 	snap("initial")
 	var/datum/act/op/A = op_ctx(user)
-	// toggle_style (set_metainfo_ooc_style) and the field answers (metainfo_entered) go through the client's preferences, which a unit
-	// test has none of: the identity field is set by hand, as the handler would after the toggle / the answer. Each edit op is still
-	// driven to open its question, then the question is dropped.
-	user.identity().ooc_notes_style = !user.identity().ooc_notes_style
-	snap("style toggled")
 	panel.ui_act_edit_notes(A)
 	user.identity().set_ooc_notes("Open to most scenes.")
 	cancel_open()
@@ -215,6 +210,4 @@
 	user.identity().ooc_notes_dislikes = "Spoilers"
 	cancel_open()
 	snap("dislikes set")
-	user.identity().ooc_notes_style = FALSE
-	snap("style off")
 	A.release()

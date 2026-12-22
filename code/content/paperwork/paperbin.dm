@@ -12,14 +12,14 @@
 	pressure_resistance = 10
 	layer = OBJ_LAYER - 0.1
 	var/amount = 30 as num					//How much paper is in the bin.
-	var/list/papers	//List of papers put in the bin for reference.
+	var/list/papers /* List of papers put in the bin for reference. */ //: list(/obj/item/paper)
 
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/paper_bin/proc/mousedrop_input(datum/act/input/A)
+/obj/item/paper_bin/proc/mousedrop_input(datum/act/input/A) as null
 	return pickup_with_actor(A.actor, A.over)
 
-/obj/item/paper_bin/proc/pickup_with_actor(mob/user, mob/destination)
+/obj/item/paper_bin/proc/pickup_with_actor(mob/user, mob/destination) as null
 	if(user && user == destination && !(user.restrained() || user.stat) && (user.contents.Find(src) || in_range(src, user)))
 		if(ishuman(user))
 			if( !user.get_active_hand() )		//if active hand is empty
@@ -50,27 +50,27 @@ CAPABILITIES(/obj/item/paper_bin)
 	ref_many(nameof(papers))
 
 /// The actor's using hand, when it is a limb that cannot be used (the old attack_hand refused it).
-/obj/item/paper_bin/proc/unusable_hand(mob/user)
-	var/mob/living/carbon/human/H = user
-	if(!istype(H))
+/obj/item/paper_bin/proc/unusable_hand(mob/user) as /obj/item/organ/external
+	if(!istype(user, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/H = user
 	var/obj/item/organ/external/temp = H.organs_by_name[BP_R_HAND]
 	if (H.hand)
 		temp = H.organs_by_name[BP_L_HAND]
 	return (temp && !temp.is_usable()) ? temp : null
 
-/obj/item/paper_bin/proc/hand_usable(datum/act/op/A)
+/obj/item/paper_bin/proc/hand_usable(datum/act/op/A) as text
 	var/obj/item/organ/external/temp = unusable_hand(A.actor)
 	if(isnull(temp))
 		return null
 	return "You try to move your [temp.name], but cannot!"
 
 /// The paper question is asked only when there is no custom paper on top.
-/obj/item/paper_bin/proc/no_custom_paper(datum/act/op/A)
+/obj/item/paper_bin/proc/no_custom_paper(datum/act/op/A) as num
 	return !length(papers)
 
 /// Old attack_hand.
-/obj/item/paper_bin/proc/interaction_hand(datum/act/op/A)
+/obj/item/paper_bin/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/response = ""
 	if(!length(papers) > 0)
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/paper_bin)
 
 
 /// Old attackby: a paper goes in the bin (the click goes on).
-/obj/item/paper_bin/proc/interaction_item(datum/act/op/A)
+/obj/item/paper_bin/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/paper/i = A.held
 	if(!own_bring_in(src, nameof(papers), i, null, user, TRUE, null, FALSE))

@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/material/butterfly)
 	op("flip", in_hand(), label("Open or conceal blade"), then(PROC_REF(blade_flipped)))
 
 /// Preserve the blade subtype's complete force and equipment update.
-/obj/item/material/butterfly/proc/blade_flipped(datum/act/op/A)
+/obj/item/material/butterfly/proc/blade_flipped(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_active(!active)
 	update_force()

@@ -1,20 +1,20 @@
 // per_type(nameof(var), PROC_REF(build)) (code/engine/lifeforms/per_type.dm): one lazily built, read-only table per type.
 
-GLOBAL_VAR_INIT(per_type_builds, 0)
+GLOBAL_VAR_INIT(per_type_builds, 0) //: num|null
 
 /obj/item/fixture_per_type_probe
 	name = "per_type probe"
-	var/list/menu = null
-	var/list/seen_at_init = null
+	var/list/menu = null //: list(text = num)
+	var/list/seen_at_init = null //: list(text = num)
 
 CAPABILITIES(/obj/item/fixture_per_type_probe)
 	per_type(nameof(menu), PROC_REF(build_menu))
 
-/obj/item/fixture_per_type_probe/Initialize(mapload)
+/obj/item/fixture_per_type_probe/Initialize(mapload as num)
 	. = ..()
 	seen_at_init = menu
 
-/obj/item/fixture_per_type_probe/proc/build_menu()
+/obj/item/fixture_per_type_probe/proc/build_menu() as /list
 	GLOB.per_type_builds++
 	return list("soup" = 2, "bread" = 1, "[type]" = 0)
 

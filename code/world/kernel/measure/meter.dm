@@ -19,17 +19,17 @@
 /// One set of accumulators: the live one, or a benchmark window.
 /datum/km_stats_set
 	/// System index -> /datum/system_stats, null until the system is first charged.
-	var/list/systems
+	var/list/systems //: list(/datum/system_stats|null)
 	var/ticks = 0 as num
 	var/overruns = 0 as num
 	var/max_streak = 0 as num
 	/// REALTIMEOFDAY (ds) and world.time when the set opened, for per-second rates. Null until the world runs:
 	/// the live set is built during global init, before REALTIMEOFDAY can be read.
-	var/started_real
+	var/started_real as num|null
 	var/started_time = 0 as num
 	var/datum/input_stats/input
 	/// The scheduler per-behaviour counters rolled up per system when the set opened; reports subtract it (km_rollup()).
-	var/list/rollup_base
+	var/list/rollup_base //: list(num)
 
 CAPABILITIES(/datum/km_stats_set)
 	owns_one(nameof(input), /datum/input_stats)
@@ -39,7 +39,7 @@ CAPABILITIES(/datum/km_stats_set)
 	rel_set(src, nameof(input), new /datum/input_stats)
 
 /// Stamps the moment the set started recording.
-/datum/km_stats_set/proc/mark_start()
+/datum/km_stats_set/proc/mark_start() as null
 	started_real = REALTIMEOFDAY
 	started_time = world.time // ALLOW(sys_world_time_write): the tick meter's own wall-clock stamp for rates and log spacing, not an entity expiry
 
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/km_stats_set)
 		return 0.1
 	return max((REALTIMEOFDAY - started_real) * 0.1, 0.1)
 
-/datum/km_stats_set/on_destroy(force)
+/datum/km_stats_set/on_destroy(force as num)
 	for(var/datum/system_stats/S as anything in systems)
 		ended_with(S, src)
 	systems = null
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/km_stats_set)
 	..()
 
 /// Clears every accumulator (the profiler's reset, and the start of a fresh window).
-/datum/km_stats_set/proc/reset()
+/datum/km_stats_set/proc/reset() as null
 	for(var/i in 1 to KM_MAX_SYSTEMS)
 		var/datum/system_stats/S = systems[i]
 		if(S)
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/km_stats_set)
 	input.reset()
 	rollup_base = null
 
-/datum/km_stats_set/proc/stats_for(idx) as /datum/system_stats
+/datum/km_stats_set/proc/stats_for(idx as num) as /datum/system_stats
 	var/datum/system_stats/S = systems[idx]
 	if(!S)
 		var/datum/km_systems/registry = km_systems()
@@ -106,7 +106,7 @@ CAPABILITIES(/datum/input_stats)
 	rel_set(src, nameof(verb_wait), new /datum/km_hist)
 	rel_set(src, nameof(depth), new /datum/km_depth_hist)
 
-/datum/input_stats/proc/reset()
+/datum/input_stats/proc/reset() as null
 	wait.reset()
 	click_wait.reset()
 	verb_wait.reset()
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/input_stats)
 	verbs_run = 0
 	queue_hwm = 0
 
-/datum/input_stats/proc/record(kind, wait_ms, depth_percent)
+/datum/input_stats/proc/record(kind as num, wait_ms as num, depth_percent as num) as null
 	wait.add(wait_ms)
 	depth.add(depth_percent)
 	if(kind == KM_INPUT_CLICK)
@@ -131,10 +131,10 @@ CAPABILITIES(/datum/input_stats)
 
 /datum/tick_meter
 	/// This tick's charges per system, and the worst scheduler lateness (ds) a slot of each started with.
-	var/list/tick_ms
-	var/list/tick_late
+	var/list/tick_ms //: list(num)
+	var/list/tick_late //: list(num)
 	/// Indices charged this tick, in the order they were first charged; the first n_touched are live.
-	var/list/touched
+	var/list/touched //: list(num)
 	var/n_touched = 0 as num
 	/// Everything charged this tick, for SSbehaviours to work out its own remainder.
 	var/tick_charged = 0 as num
@@ -153,16 +153,16 @@ CAPABILITIES(/datum/input_stats)
 	/// Index of the entry written last, and how many entries hold data.
 	var/ring_pos = 0 as num
 	var/ring_count = 0 as num
-	var/list/fr_tick
-	var/list/fr_time
-	var/list/fr_usage
-	var/list/fr_maptick
+	var/list/fr_tick //: list(num)
+	var/list/fr_time //: list(num)
+	var/list/fr_usage //: list(num)
+	var/list/fr_maptick //: list(num)
 	/// Percent of each tick spent before the kernel started (verbs, input, BYOND).
-	var/list/fr_pre
-	var/list/fr_input
-	var/list/fr_streak
-	var/list/fr_top_sys
-	var/list/fr_top_ms
+	var/list/fr_pre //: list(num)
+	var/list/fr_input //: list(num)
+	var/list/fr_streak //: list(num)
+	var/list/fr_top_sys //: list(num)
+	var/list/fr_top_ms //: list(num)
 
 	/// Consecutive overrun ticks so far, and the totals since boot.
 	var/streak = 0 as num
@@ -182,11 +182,11 @@ CAPABILITIES(/datum/input_stats)
 	var/suppressed_logs = 0 as num
 	/// The last overrun's line and top systems as list(list("key", "ms"), ...): built on overruns only.
 	var/last_overrun_line as text|null
-	var/list/last_overrun_top
+	var/list/last_overrun_top //: list(list(text = null|num|text))
 	var/last_overrun_usage = 0 as num
 	/// Real time of the last end_tick(), and the latest freezes (a verb or proc that holds the server between ticks charges no system).
 	var/last_end_real = 0 as num
-	var/list/stalls
+	var/list/stalls //: list(list(text = num|text))
 
 CAPABILITIES(/datum/tick_meter)
 	owns_one(nameof(attr), /datum/km_attr)
@@ -216,7 +216,7 @@ CAPABILITIES(/datum/tick_meter)
 	rel_set(src, nameof(attr), new /datum/km_attr)
 	rel_set(src, nameof(slow), new /datum/slow_tick)
 
-/datum/tick_meter/on_destroy(force)
+/datum/tick_meter/on_destroy(force as num)
 	for(var/datum/km_stats_set/S as anything in sets)
 		ended_with(S, src)
 	..()
@@ -231,18 +231,18 @@ CAPABILITIES(/datum/tick_meter)
 	return S
 
 /// Stops feeding `S` (its numbers stay readable). The caller qdels it when done.
-/datum/tick_meter/proc/close_set(datum/km_stats_set/S)
+/datum/tick_meter/proc/close_set(datum/km_stats_set/S) as null
 	if(S != live)
 		rel_remove(src, nameof(sets), S)
 
 /// The measured BYOND reserve: how much of a tick SendMaps has recently taken, in percent (see TICK_BYOND_RESERVE).
-/datum/tick_meter/proc/byond_reserve()
+/datum/tick_meter/proc/byond_reserve() as num
 	return map_peak
 
 // ---------------------------------------------------------------- charging
 
 /// Charges `ms` of work finished this tick to system `idx`. The hot call: fixed lists, no allocation.
-/datum/tick_meter/proc/charge(idx, ms as num)
+/datum/tick_meter/proc/charge(idx as num, ms as num) as null
 	if(idx <= 0)
 		idx = KM_SYS_OTHER
 	if(ms < KM_MIN_CHARGE_MS)
@@ -254,7 +254,7 @@ CAPABILITIES(/datum/tick_meter)
 	tick_charged += ms
 
 /// Notes that an scheduler slot of system `idx` started `late` deciseconds behind its schedule this tick.
-/datum/tick_meter/proc/note_late(idx, late)
+/datum/tick_meter/proc/note_late(idx as num, late as num) as null
 	if(idx <= 0)
 		idx = KM_SYS_OTHER
 	if(late > tick_late[idx])
@@ -265,14 +265,14 @@ CAPABILITIES(/datum/tick_meter)
 /// A click reached atom/Click at `entry_time` / `entry_usage` and is about to be handed to ClickOn(): the wait is
 /// how long it took to get there (its event emit), and `entry_usage` is how deep into the tick it ran. Returns
 /// the current usage for click_done().
-/datum/tick_meter/proc/click_dispatched(entry_time, entry_usage)
+/datum/tick_meter/proc/click_dispatched(entry_time as num, entry_usage as num) as num
 	var/now_usage = TICK_USAGE
 	record_input(KM_INPUT_CLICK, max((world.time - entry_time) * 100 + TICK_DELTA_TO_MS(now_usage - entry_usage), 0), entry_usage)
 	return now_usage
 
 /// The click's ClickOn() returned. Its cost is charged to the input system, unless it slept (the delta is then
 /// not its cost).
-/datum/tick_meter/proc/click_done(entry_time, dispatch_usage)
+/datum/tick_meter/proc/click_done(entry_time as num, dispatch_usage as num) as null
 	if(world.time != entry_time)
 		return
 	var/ms = TICK_USAGE_TO_MS(dispatch_usage)
@@ -282,7 +282,7 @@ CAPABILITIES(/datum/tick_meter)
 	input_ms += ms
 
 /// A verb was queued for a later tick; `queue_length` is its queue's length now.
-/datum/tick_meter/proc/verb_queued(queue_length as num)
+/datum/tick_meter/proc/verb_queued(queue_length as num) as null
 	for(var/datum/km_stats_set/S as anything in sets)
 		var/datum/input_stats/I = S.input
 		I.verbs_queued++
@@ -290,23 +290,23 @@ CAPABILITIES(/datum/tick_meter)
 			I.queue_hwm = queue_length
 
 /// TRY_QUEUE_VERB declined to queue a verb: it ran on the spot.
-/datum/tick_meter/proc/verb_direct()
+/datum/tick_meter/proc/verb_direct() as null
 	for(var/datum/km_stats_set/S as anything in sets)
 		S.input.verbs_direct++
 
 /// A queued verb is about to run: it was queued at `enqueue_time` / `enqueue_usage`.
-/datum/tick_meter/proc/verb_run(enqueue_time, enqueue_usage)
+/datum/tick_meter/proc/verb_run(enqueue_time, enqueue_usage) as null
 	var/now_usage = TICK_USAGE
 	record_input(KM_INPUT_VERB, max((world.time - enqueue_time) * 100 + TICK_DELTA_TO_MS(now_usage - enqueue_usage), 0), now_usage)
 
-/datum/tick_meter/proc/record_input(kind, wait_ms, depth_percent)
+/datum/tick_meter/proc/record_input(kind as num, wait_ms as num, depth_percent as num) as null
 	for(var/datum/km_stats_set/S as anything in sets)
 		S.input.record(kind, wait_ms, depth_percent)
 
 // ---------------------------------------------------------------- the tick
 
 /// Closes the tick: `usage` is its percent of a tick at the end of the MC's run, `maptick` is world.map_cpu.
-/datum/tick_meter/proc/end_tick(usage, maptick, pre_usage = 0 as num)
+/datum/tick_meter/proc/end_tick(usage as num, maptick as num, pre_usage = 0 as num) as null
 	var/overrun = usage > KM_OVERRUN_USAGE
 	total_ticks++
 	var/now_real = REALTIMEOFDAY
@@ -410,14 +410,15 @@ CAPABILITIES(/datum/tick_meter)
 	input_ms = 0
 
 /// The server was held for `gap_ms` of real time between two ticks: recorded and logged whether or not any system was charged.
-/datum/tick_meter/proc/note_stall(gap_ms, usage, pre_usage)
+/datum/tick_meter/proc/note_stall(gap_ms as num, usage as num, pre_usage as num) as null
 	var/worst
 	var/worst_ms = 0
 	for(var/i in 1 to n_touched)
 		if(tick_ms[touched[i]] > worst_ms)
 			worst_ms = tick_ms[touched[i]]
 			worst = km_systems().keys[touched[i]]
-	LAZYADD(stalls, list(list("gap_ms" = round(gap_ms), "usage" = round(usage), "pre" = round(pre_usage), "input_ms" = round(input_ms), "top" = worst, "top_ms" = round(worst_ms), "at" = time2text(world.timeofday, "hh:mm:ss"))))
+	var/list/queued_row /*: list(text = num|text) */ = list("gap_ms" = round(gap_ms), "usage" = round(usage), "pre" = round(pre_usage), "input_ms" = round(input_ms), "top" = worst, "top_ms" = round(worst_ms), "at" = time2text(world.timeofday, "hh:mm:ss"))
+	LAZYADD(stalls, list(queued_row))
 	if(length(stalls) > KM_STALL_KEEP)
 		stalls.Cut(1, 2)
 	if(log_overruns)
@@ -425,10 +426,10 @@ CAPABILITIES(/datum/tick_meter)
 
 /// An overrun tick: builds the record of what caused it (allocating is fine here, it is the exception) and, when
 /// enabled and not flooding, writes the admin-log line.
-/datum/tick_meter/proc/attribute_overrun(usage as num, maptick, top1, ms1, top2, ms2, top3, ms3, attr_text)
+/datum/tick_meter/proc/attribute_overrun(usage as num, maptick as num, top1 /*: num */, ms1 /*: num */, top2 /*: num */, ms2 /*: num */, top3 /*: num */, ms3 /*: num */, attr_text as text) as null
 	var/datum/km_systems/registry = km_systems()
-	var/list/top = list()
-	var/list/parts = list()
+	var/list/top /*: list(list(text = null|num|text)) */ = list()
+	var/list/parts /*: list(text) */ = list()
 	var/list/entries = list(list(top1, ms1), list(top2, ms2), list(top3, ms3))
 	for(var/list/entry as anything in entries)
 		var/idx = entry[1]
@@ -461,21 +462,21 @@ CAPABILITIES(/datum/tick_meter)
 // ---------------------------------------------------------------- reading the flight recorder
 
 /// Ring index of entry `n` (1 = oldest still held, ring_count = newest).
-/datum/tick_meter/proc/ring_index(n)
+/datum/tick_meter/proc/ring_index(n as num) as num
 	return (ring_pos - ring_count + n - 1 + ring_len) % ring_len + 1
 
 /// Every held entry as list(tick, world time, usage, maptick, input ms, streak, list(top keys), list(top ms)),
 /// oldest first. Allocates: for admin surfaces and tests, never the tick path.
-/datum/tick_meter/proc/recorded_entries(overruns_only = FALSE as num)
+/datum/tick_meter/proc/recorded_entries(overruns_only = FALSE as num) as /list /*returns: list(list(list(num)|list(text)|num))*/
 	var/datum/km_systems/registry = km_systems()
-	var/list/out = list()
+	var/list/out /*: list(list(list(num)|list(text)|num)) */ = list()
 	for(var/n in 1 to ring_count)
 		var/at = ring_index(n)
 		var/usage = fr_usage[at]
 		if(overruns_only && usage <= KM_OVERRUN_USAGE)
 			continue
-		var/list/keys = list()
-		var/list/mss = list()
+		var/list/keys /*: list(text) */ = list()
+		var/list/mss /*: list(num) */ = list()
 		var/base = (at - 1) * KM_TOP_N
 		for(var/k in 1 to KM_TOP_N)
 			var/idx = fr_top_sys[base + k]
@@ -488,8 +489,8 @@ CAPABILITIES(/datum/tick_meter)
 
 /// The top systems of the tick end_tick() just closed, as list(list("key", "ms"), ...). Allocates; for records built
 /// on the rare tick that sets a new worst or overruns.
-/datum/tick_meter/proc/latest_top_systems()
-	var/list/out = list()
+/datum/tick_meter/proc/latest_top_systems() as /list /*returns: list(list(text = num|text))*/
+	var/list/out /*: list(list(text = num|text)) */ = list()
 	if(!ring_count)
 		return out
 	var/datum/km_systems/registry = km_systems()
@@ -501,5 +502,5 @@ CAPABILITIES(/datum/tick_meter)
 	return out
 
 /// Total length of every input queue (the inbox: clicks, verbs, Topic, say, tgui actions).
-/proc/km_verb_queue_length()
+/proc/km_verb_queue_length() as num
 	return SSinput.queued_total()

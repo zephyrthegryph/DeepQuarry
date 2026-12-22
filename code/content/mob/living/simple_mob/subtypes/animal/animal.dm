@@ -21,16 +21,16 @@ TYPE_TABLE(/datum/decl/mob_organ_names/quadruped, mob_organ_hit_zones, list("hea
 /mob/living/simple_mob/animal/get_examine_desc()
 	return bio.flavor_text || desc
 
-/mob/living/simple_mob/animal/proc/set_flavour_text()
+/mob/living/simple_mob/animal/proc/set_flavour_text() as null
 	set name = "Set Flavour Text"
 	set desc = "Set your flavour text."
 	set src = usr
 	open_request(src, /datum/prompt/text, PROC_REF(flavour_text_entered), answerer = src, title = "Flavour Text", question = "Please describe yourself.", default = bio.flavor_text, multiline = TRUE, timeout = 0)
 
-/mob/living/simple_mob/animal/proc/flavour_text_entered(datum/act/request/A)
+/mob/living/simple_mob/animal/proc/flavour_text_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/new_flavour_text = A.answer.value
+	var/new_flavour_text = text_or_null(A.answer.value)
 	if(length(new_flavour_text))
 		bio.flavor_text = new_flavour_text
 		to_chat(src, span_notice("Your flavour text has been updated."))

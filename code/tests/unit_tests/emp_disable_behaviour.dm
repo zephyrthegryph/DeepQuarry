@@ -6,11 +6,11 @@
 // time can still set `live = TRUE`, which sleeps instead; none does.
 
 /// The holder is down from a pulse.
-/proc/p2e_emp_down(atom/A)
+/proc/p2e_emp_down(atom/A) as num
 	return emp_disabled(A)
 
 /// The second GPS sees the first one.
-/proc/p2e_gps_sees(obj/item/gps/watcher, obj/item/gps/other)
+/proc/p2e_gps_sees(obj/item/gps/watcher, obj/item/gps/other) as num
 	return watcher.can_track(other)
 
 /datum/unit_test/emp_disable
@@ -28,11 +28,11 @@
 	if(!live)
 		test_driver_end()
 
-/datum/unit_test/emp_disable/proc/run_gate()
+/datum/unit_test/emp_disable/proc/run_gate() as null
 	return
 
 /// Time passes: real time when live, the kernel clock otherwise.
-/datum/unit_test/emp_disable/proc/pass_time(t)
+/datum/unit_test/emp_disable/proc/pass_time(t as num) as null
 	if(live)
 		sleep(t)
 	else

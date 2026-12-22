@@ -21,8 +21,8 @@
 	var/scored = 0 as num
 
 	//for scoring
-	var/list/mineral_rocks
-	var/list/spawned_mobs
+	var/list/mineral_rocks //: list(/turf)
+	var/list/spawned_mobs //: list(/mob/living/simple_mob|null)
 	var/original_mobs = 0 as num
 
 	//in-use spawns from the area
@@ -30,7 +30,7 @@
 	var/list/obj/asteroid_spawner/rockspawns
 	var/list/obj/rogue_mobspawner/mobspawns
 
-/datum/rogue/zonemaster/New(area/A)
+/datum/rogue/zonemaster/New(area/asteroid/rogue/A)
 	ASSERT(A)
 	myarea = A
 	rel_set(src, nameof(myshuttle_landmark), locate_within(myarea(), /obj/effect/shuttle_landmark))
@@ -42,7 +42,7 @@
 ///// Utility Procs ///////////
 ///////////////////////////////
 
-/datum/rogue/zonemaster/proc/is_occupied()
+/datum/rogue/zonemaster/proc/is_occupied() as num
 	var/humans = 0
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(H.stat >= DEAD) //Conditions for exclusion here, like if disconnected people start blocking it.
@@ -55,11 +55,11 @@
 ///////////////////////////////
 ///// Asteroid Generation /////
 ///////////////////////////////
-/datum/rogue/zonemaster/proc/generate_asteroid(core_min = 2, core_max = 5)
+/datum/rogue/zonemaster/proc/generate_asteroid(core_min = 2 as num, core_max = 5 as num) as /datum/rogue/asteroid
 	//Chance for a predefined structure instead, more common later
 	if(prob(GLOB.rm_controller.diffstep*4))
 		GLOB.rm_controller.dbg("ZM(ga): Fell into prefab asteroid chance.")
-		var/prefab = pick(GLOB.rm_controller.prefabs["tier[GLOB.rm_controller.diffstep]"])
+		var/prefab /*: path /datum/rogue/asteroid/predef */ = pick(GLOB.rm_controller.prefabs["tier[GLOB.rm_controller.diffstep]"])
 		GLOB.rm_controller.dbg("ZM(ga): Picked [prefab] as the prefab.")
 		var/prefabinst = new prefab(null)
 		return prefabinst
@@ -113,7 +113,7 @@
 	GLOB.rm_controller.dbg("ZM(ga): Asteroid generation done.")
 	return A
 
-/datum/rogue/zonemaster/proc/place_asteroid(datum/rogue/asteroid/A,obj/asteroid_spawner/SP)
+/datum/rogue/zonemaster/proc/place_asteroid(datum/rogue/asteroid/A,obj/asteroid_spawner/SP) as null
 	ASSERT(SP && A)
 
 	GLOB.rm_controller.dbg("ZM(pa): Placing at point [SP.x],[SP.y],[SP.z].")
@@ -127,10 +127,10 @@
 	GLOB.rm_controller.dbg("ZM(pa): The asteroid has [A.map.len] X-lists.")
 
 	// The asteroid is planned as data (the final turf of each cell and what is created on it), then placed as one load.
-	var/list/types = list()
+	var/list/types /*: list(/turf = path) */ = list()
 	var/list/things = list()
 	for(var/Ix=1, Ix <= A.map.len, Ix++)
-		var/list/curr_x = A.map[Ix]
+		var/list/curr_x /*: list(list(path)) */ = A.map[Ix]
 		GLOB.rm_controller.dbg("ZM(pa): Now doing X:[Ix] which has [curr_x.len] Y-lists.")
 
 		for(var/Iy=1, Iy <= curr_x.len, Iy++)
@@ -159,7 +159,7 @@
 		if(placed.type == /turf/simulated/mineral/vacuum)
 			place_resources(placed)
 
-/datum/rogue/zonemaster/proc/place_resources(turf/simulated/mineral/M)
+/datum/rogue/zonemaster/proc/place_resources(turf/simulated/mineral/M) as null
 	#define XENOARCH_SPAWN_CHANCE 0.3
 	#define DIGSITESIZE_LOWER 4
 	#define DIGSITESIZE_UPPER 12
@@ -189,7 +189,7 @@
 
 	var/farEnough = 1
 	for(var/turf/T as anything in xenoarch_digsite_spawning_turfs())
-		if(T in range(5, M))
+		if(T in exterior_range(5, M))
 			farEnough = 0
 			break
 	if(!farEnough)
@@ -200,12 +200,12 @@
 	var/digsite = get_random_digsite_type()
 	var/target_digsite_size = rand(DIGSITESIZE_LOWER, DIGSITESIZE_UPPER)
 
-	var/list/processed_turfs = list()
-	var/list/turfs_to_process = list(M)
+	var/list/processed_turfs /*: list(/turf/simulated/mineral) */ = list()
+	var/list/turfs_to_process /*: list(/turf|/turf/simulated/mineral|null) */ = list(M)
 
-	var/list/viable_adjacent_turfs = list()
+	var/list/viable_adjacent_turfs /*: list(/turf) */ = list()
 	if(target_digsite_size > 1)
-		for(var/turf/simulated/mineral/T in orange(2, M))
+		for(var/turf/simulated/mineral/T in exterior_orange(2, M))
 			if(!T.density)
 				continue
 			if(T.finds)
@@ -248,8 +248,8 @@
 	while(length(xenoarch_artifact_spawning_turfs()) > num_artifacts_spawn)
 		rel_remove(SSxenoarch, nameof(/datum/system/xenoarch::artifact_spawning_turfs), pick(xenoarch_artifact_spawning_turfs()))
 
-	var/list/artifact_turfs = xenoarch_artifact_spawning_turfs()
-	var/list/artifacts_spawnturf_temp = length(artifact_turfs) ? artifact_turfs.Copy() : list()
+	var/list/artifact_turfs /*: list(/turf/simulated/mineral) */ = xenoarch_artifact_spawning_turfs()
+	var/list/artifacts_spawnturf_temp /*: list(/turf/simulated/mineral) */ = length(artifact_turfs) ? artifact_turfs.Copy() : list()
 	while(artifacts_spawnturf_temp.len > 0)
 		var/turf/simulated/mineral/artifact_turf = pop(artifacts_spawnturf_temp)
 		rel_set(artifact_turf, nameof(artifact_turf.artifact_find), new /datum/artifact_find())
@@ -265,7 +265,7 @@
 ///////////////////////////////
 
 //Overall 'prepare' proc (marks as ready)
-/datum/rogue/zonemaster/proc/prepare_zone()
+/datum/rogue/zonemaster/proc/prepare_zone() as /area/asteroid/rogue
 	GLOB.rm_controller.unmark_clean(src)
 	GLOB.rm_controller.dbg("ZM(p): Preparing zone with difficulty level [GLOB.rm_controller.diffstep].")
 
@@ -306,7 +306,7 @@
 	return myarea()
 
 //Randomize the landmarks that are enabled
-/datum/rogue/zonemaster/proc/randomize_spawns(chance = 50)
+/datum/rogue/zonemaster/proc/randomize_spawns(chance = 50 as num) as /area/asteroid/rogue
 	GLOB.rm_controller.dbg("ZM(rs): Previously [length(rockspawns)] rockspawns.")
 	rel_clear(src, nameof(rockspawns))
 	GLOB.rm_controller.dbg("ZM(rs): Now [length(rockspawns)] rockspawns.")
@@ -328,7 +328,7 @@
 ///////////////////////////////
 ///// Zone Cleaning ///////////
 ///////////////////////////////
-/datum/rogue/zonemaster/proc/score_zone(bonus = 10)
+/datum/rogue/zonemaster/proc/score_zone(bonus = 10 as num) as num
 	GLOB.rm_controller.dbg("ZM(sz): Scoring zone with area [myarea()].")
 	scored = 1
 	var/tally = bonus
@@ -336,8 +336,8 @@
 	//Ore-bearing rocks that were mined
 	for(var/turf/T in mineral_rocks)
 		var/has_minerals = 0
-		for(var/atom/I in contents_of(T))
-			if(istype(I,/obj/effect/mineral))
+		for(var/atom/contained_atom in contents_of(T))
+			if(istype(contained_atom,/obj/effect/mineral))
 				has_minerals++
 				break
 		if(has_minerals == 0)
@@ -364,7 +364,7 @@
 	return tally
 
 //Overall 'destroy' proc (marks as unready)
-/datum/rogue/zonemaster/proc/clean_zone(delay = 1)
+/datum/rogue/zonemaster/proc/clean_zone(delay = 1 as num) as /area/asteroid/rogue
 	GLOB.rm_controller.dbg("ZM(cz): Cleaning zone with area [myarea()].")
 	log_world("RM(stats): CLEAN start [myarea()] at [world.time] prepared at [prepared_at].") //DEBUG code for playtest stats gathering.
 	GLOB.rm_controller.unmark_ready(src)
@@ -380,8 +380,8 @@
 
 /// One cleaning pass: turfs to space at once, then the objects one per `delay`.
 /// The second pass catches what the first uncovered ("a deletion so nice that I give it twice").
-/datum/rogue/zonemaster/proc/clean_pass(delay, pass)
-	var/static/list/ignored = list(
+/datum/rogue/zonemaster/proc/clean_pass(delay as num, pass as num) as null
+	var/static/list/ignored /*: list(path) */ = list(
 	/obj/asteroid_spawner,
 	/obj/rogue_mobspawner,
 	/obj/effect/shuttle_landmark,
@@ -390,8 +390,8 @@
 	/obj/effect/step_trigger/teleporter/roguemine_loop/east,
 	/obj/effect/step_trigger/teleporter/roguemine_loop/west)
 
-	var/list/doomed = list()
-	var/list/to_space = list()
+	var/list/doomed /*: list(/atom) */ = list()
+	var/list/to_space /*: list(/turf = path) */ = list()
 	for(var/atom/I in myarea().contents)
 		if(I.type == /turf/space)
 			continue
@@ -408,7 +408,7 @@
 	clean_atom(doomed, 1, delay, pass)
 
 /// Cleans doomed[index], then the next one `delay` later; after the last, the next pass (or the end).
-/datum/rogue/zonemaster/proc/clean_atom(list/doomed, index, delay, pass)
+/datum/rogue/zonemaster/proc/clean_atom(list/doomed /*: list(/atom) */, index as num, delay as num, pass as num) as null
 	if(index <= length(doomed))
 		var/atom/I = doomed[index]
 		if(!QDELETED(I))
@@ -420,10 +420,10 @@
 	else
 		clean_done()
 
-/datum/rogue/zonemaster/proc/clean_second_pass()
+/datum/rogue/zonemaster/proc/clean_second_pass() as null
 	clean_pass(1, 2)
 
-/datum/rogue/zonemaster/proc/clean_done()
+/datum/rogue/zonemaster/proc/clean_done() as /area/asteroid/rogue
 	//Clean up vars
 	scored = 0
 	original_mobs = 0
@@ -441,7 +441,7 @@
 
 //Throw a meteor at a player in the zone
 
-/datum/rogue/zonemaster/proc/report_clean()
+/datum/rogue/zonemaster/proc/report_clean() as null
 	GLOB.rm_controller.mark_clean(src)
 
 /// Accessor for the myarea var.

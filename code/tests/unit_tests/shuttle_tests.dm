@@ -94,14 +94,14 @@
 
 /datum/unit_test/shuttle_repeated_moves_preserve_air
 
-/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/measure_oxygen(datum/shuttle/shuttle)
+/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/measure_oxygen(datum/shuttle/shuttle) as num
 	. = 0
 	for(var/area/A as anything in shuttle.shuttle_area)
 		for(var/turf/open/T in contents_of(A))
 			if(!T.blocks_air && T.turf_air())
 				. += T.turf_air().get_moles(/datum/gas/oxygen)
 
-/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/gas_diagnostics(datum/shuttle/shuttle)
+/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/gas_diagnostics(datum/shuttle/shuttle) as text
 	var/turf_count = 0
 	var/total_moles = 0
 	var/oxygen = 0
@@ -114,12 +114,12 @@
 			oxygen += T.turf_air().get_moles(/datum/gas/oxygen)
 	return "turfs=[turf_count], total=[total_moles], oxygen=[oxygen], location=[shuttle.current_location()?.landmark_tag] z=[shuttle.current_location()?.z]"
 
-/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/wait_for_atmos(cycles)
+/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/wait_for_atmos(cycles as num) as num
 	// Deterministic gas frames (the test hook), no wall-clock wait.
 	SSair.run_gas_frames(cycles)
 	return TRUE
 
-/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/find_space_leak(datum/shuttle/shuttle)
+/datum/unit_test/shuttle_repeated_moves_preserve_air/proc/find_space_leak(datum/shuttle/shuttle) as text
 	var/list/visited = list()
 	var/list/queue = list()
 	for(var/area/A as anything in shuttle.shuttle_area)
@@ -201,14 +201,14 @@
 
 /datum/unit_test/arrivals_shuttle_preserves_air
 
-/datum/unit_test/arrivals_shuttle_preserves_air/proc/measure_oxygen(datum/shuttle/shuttle)
+/datum/unit_test/arrivals_shuttle_preserves_air/proc/measure_oxygen(datum/shuttle/shuttle) as num
 	. = 0
 	for(var/area/A as anything in shuttle.shuttle_area)
 		for(var/turf/open/T in contents_of(A))
 			if(!T.blocks_air && T.turf_air())
 				. += T.turf_air().get_moles(/datum/gas/oxygen)
 
-/datum/unit_test/arrivals_shuttle_preserves_air/proc/wait_for_atmos(cycles)
+/datum/unit_test/arrivals_shuttle_preserves_air/proc/wait_for_atmos(cycles as num) as num
 	// Deterministic gas frames (the test hook), no wall-clock wait.
 	SSair.run_gas_frames(cycles)
 	return TRUE
@@ -343,20 +343,20 @@
 /datum/unit_test/shuttle_move_keeps_lighting
 
 /// The corner gradients among `underlay_list` (the floor plane's lighting tiles).
-/datum/unit_test/shuttle_move_keeps_lighting/proc/gradients(list/underlay_list)
+/datum/unit_test/shuttle_move_keeps_lighting/proc/gradients(list/underlay_list) as num
 	. = 0
 	for(var/mutable_appearance/U as anything in underlay_list)
 		if(U.icon == LIGHTING_ICON && U.plane == PLANE_CLIENT_FLOOR)
 			.++
 
 /// Every lighting tile among `underlay_list` (gradients, walls and white tiles).
-/datum/unit_test/shuttle_move_keeps_lighting/proc/lighting_tiles(list/underlay_list)
+/datum/unit_test/shuttle_move_keeps_lighting/proc/lighting_tiles(list/underlay_list) as num
 	. = 0
 	for(var/mutable_appearance/U as anything in underlay_list)
 		if(U.icon == LIGHTING_ICON)
 			.++
 
-/datum/unit_test/shuttle_move_keeps_lighting/proc/check_turf(turf/T, label)
+/datum/unit_test/shuttle_move_keeps_lighting/proc/check_turf(turf/T, label as text) as null
 	if(!T.has_dynamic_lighting())
 		TEST_ASSERT_EQUAL(gradients(T.underlays), 0, "[label]: non-dynamic [T.type] at [T.x],[T.y],[T.z] kept a corner gradient")
 		return
@@ -397,6 +397,34 @@
 /datum/unit_test/ferry_shuttle_start_tag_follows_location/Run()
 	TEST_ASSERT_EQUAL(shuttle_start_tag(/datum/shuttle/autodock/ferry/arrivals/southern_cross), "arrivals_offsite", "an offsite-start ferry must start at its offsite landmark")
 	TEST_ASSERT_EQUAL(shuttle_start_tag(/datum/shuttle/autodock/overmap/stargazer), "stargazer_dock", "a plain shuttle starts at its current_location_tag")
+
+/// Reproduce the Dock 1-E hit with enough energy to reach the third ring.
+/datum/unit_test/shuttle_impact_spread/Run()
+	var/datum/shuttle/autodock/ferry/F = allocate(/datum/shuttle/autodock/ferry/arrivals/unit_test)
+	var/turf/base = test_floor()
+	// Use untouched vacuum on the isolated test level, outside the 5x5 room.
+	var/turf/center = locate(run_loc_floor_top_right.x + 6, base.y + 3, base.z)
+	var/turf/opposing = locate(run_loc_floor_top_right.x + 15, base.y + 3, base.z)
+	TEST_ASSERT(center && opposing && opposing.x + 3 <= world.maxx && center.y + 3 <= world.maxy, "Impact fixture needs two disjoint seven tile squares")
+	var/list/original = list()
+	for(var/turf/contact as anything in list(center, opposing))
+		for(var/turf/T in range(3, contact))
+			if(abs(T.x - contact.x) + abs(T.y - contact.y) <= 3)
+				original[T] = T.type
+				T.ChangeTurf(/turf/simulated/shuttle/wall/dark)
+	var/start = TICK_USAGE_REAL
+	F.flight_impact(center, opposing, 16.0715, 46905.4)
+	log_world("SHUTTLE_GRID: spread fixture [TICK_DELTA_TO_MS(TICK_USAGE_REAL - start)] ms")
+	TEST_ASSERT(istype(center, /turf/simulated/floor/plating), "Contact must break synchronously")
+	TEST_ASSERT(!GLOB.turf_move_open, "The edit batch must close before control returns")
+	TEST_ASSERT(istype(opposing, /turf/simulated/floor/plating), "Opposing contact must break synchronously")
+	test_time(64)
+	var/breaches = 0
+	for(var/turf/T as anything in original)
+		if(istype(T, /turf/simulated/floor/plating))
+			breaches++
+		T.ChangeTurf(original[T])
+	TEST_ASSERT_EQUAL(breaches, 50, "All three rings should breach on each side")
 
 /// Use the same hull types as the Merchant on Southern Cross.
 /datum/unit_test/shuttle_impact_integrity

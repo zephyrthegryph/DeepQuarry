@@ -28,7 +28,7 @@
 */
 	var/status=0 as num
 	/// The value of the last return statement: a script value (number, text, list or null).
-	var/returnVal //: any
+	var/returnVal //: json|/datum|null
 
 	var/max_statements=1000 as num // maximum amount of statements that can be called in one execution. this is to prevent massive crashes and exploitation
 	var/cur_statements=0 as num    // current amount of statements called
@@ -47,13 +47,13 @@
 	its continuation in <resume_frames>, and Resume() carries on from there later. Nothing sleeps:
 	the owner runs Resume() as a task step (TCS_Compiler).
 */
-	var/yield_for
+	var/yield_for //: num|null
 /*
 	Var: resume_frames
 	A suspended run's continuation, outermost first: list("block", block, next index, scope),
 	list("while", stmt, next iteration) and list("func") (a script function's return handling).
 */
-	var/list/resume_frames
+	var/list/resume_frames //: list(tuple(text, /datum/node/BlockDefinition, num, /datum/scope)|tuple(text, /datum/node/statement/WhileLoop, num)|tuple(text))
 	/// Where the frames of the current unwind go (just after the frames still pending from before).
 	var/unwind_at as num|null
 
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/n_Interpreter)
 	Proc: RaiseError
 	Raises a runtime error.
 */
-/datum/n_Interpreter/proc/RaiseError(datum/runtimeError/e)
+/datum/n_Interpreter/proc/RaiseError(datum/runtimeError/e) as null
 	rel_set(e, nameof(e.stack), functions.Copy())
 	e.stack.Push(curFunction())
 	src.HandleError(e)
@@ -92,7 +92,7 @@ CAPABILITIES(/datum/n_Interpreter)
 	rel_set(src, nameof(curScope_ref), S)
 	return S
 
-/datum/n_Interpreter/proc/CreateGlobalScope()
+/datum/n_Interpreter/proc/CreateGlobalScope() as /datum/scope
 	scopes.Clear()
 	var/datum/scope/S = new(program, null)
 	rel_set(src, nameof(globalScope), S)
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/n_Interpreter)
 Proc: RunBlock
 Runs each statement in a block of code.
 */
-/datum/n_Interpreter/proc/RunBlock(datum/node/BlockDefinition/Block, datum/scope/scope = null)
+/datum/n_Interpreter/proc/RunBlock(datum/node/BlockDefinition/Block, datum/scope/scope = null) as null
 	var/is_global = istype(Block, /datum/node/BlockDefinition/GlobalBlock)
 	if(!is_global)
 		if(scope)
@@ -119,18 +119,18 @@ Runs each statement in a block of code.
 	rel_set(src, nameof(curScope_ref), scopes.Pop())
 
 /// The script's sleep(time): suspends the run after the current statement (see <yield_for>).
-/datum/n_Interpreter/proc/script_sleep(time)
+/datum/n_Interpreter/proc/script_sleep(time /*: num */) as null
 	yield_for = max(isnum(time) ? time : text2num(time), 0)
 	unwind_at = length(resume_frames) + 1
 
 /// Records one frame of the continuation while a suspended run unwinds (innermost first).
-/datum/n_Interpreter/proc/PushResume(list/frame)
+/datum/n_Interpreter/proc/PushResume(list/frame) as null
 	LAZYINITLIST(resume_frames)
 	resume_frames.Insert(unwind_at, null)
 	resume_frames[unwind_at] = frame
 
 /// Carries on a suspended run. TRUE when the script finished, FALSE when it sleeps again.
-/datum/n_Interpreter/proc/Resume()
+/datum/n_Interpreter/proc/Resume() as num
 	yield_for = null
 	while(length(resume_frames))
 		var/list/frame = resume_frames[length(resume_frames)]
@@ -150,11 +150,11 @@ Runs each statement in a block of code.
 	return TRUE
 
 /// TRUE while a run is suspended (its script sleeps).
-/datum/n_Interpreter/proc/IsSuspended()
+/datum/n_Interpreter/proc/IsSuspended() as num
 	return !isnull(yield_for) || length(resume_frames)
 
 /// Runs `Block`'s statements from `index` in the current scope; a sleep() leaves a "block" frame.
-/datum/n_Interpreter/proc/RunStatements(datum/node/BlockDefinition/Block, index)
+/datum/n_Interpreter/proc/RunStatements(datum/node/BlockDefinition/Block, index as num) as null
 	if(cur_statements < max_statements)
 
 		for(var/i in index to length(Block.statements))
@@ -219,7 +219,7 @@ Runs each statement in a block of code.
 Proc: RunFunction
 Runs a function block or a proc with the arguments specified in the script.
 */
-/datum/n_Interpreter/proc/RunFunction(datum/node/statement/FunctionCall/stmt)
+/datum/n_Interpreter/proc/RunFunction(datum/node/statement/FunctionCall/stmt) /*returns: json|/datum*/
 	//Note that anywhere /node/statement/FunctionCall/stmt is used so may /node/expression/FunctionCall
 
 	// If recursion gets too high (max 50 nested functions) throw an error
@@ -275,14 +275,14 @@ Runs a function block or a proc with the arguments specified in the script.
 Proc: RunIf
 Checks a condition and runs either the if block or else block.
 */
-/datum/n_Interpreter/proc/RunIf(datum/node/statement/IfStatement/stmt)
+/datum/n_Interpreter/proc/RunIf(datum/node/statement/IfStatement/stmt) as null
 	if(Eval(stmt.cond))
 		RunBlock(stmt.block)
 	else if(stmt.else_block)
 		RunBlock(stmt.else_block)
 
 /// A script function's return handling (after its block, or when a suspended run resumes).
-/datum/n_Interpreter/proc/FinishFunction()
+/datum/n_Interpreter/proc/FinishFunction() as null
 	status &= ~RETURNING
 	returnVal=null
 	rel_set(src, nameof(curFunction_ref), functions.Pop())
@@ -293,7 +293,7 @@ Proc: RunWhile
 Runs a while loop. `finishing`: resuming a run suspended in that iteration, which is accounted
 for before the loop carries on.
 */
-/datum/n_Interpreter/proc/RunWhile(datum/node/statement/WhileLoop/stmt, i = 1, finishing = 0)
+/datum/n_Interpreter/proc/RunWhile(datum/node/statement/WhileLoop/stmt, i = 1 as num, finishing = 0 as num) as null
 	if(!finishing || IterationDone(finishing))
 		while(Eval(stmt.cond) && Iterate(stmt.block, i++))
 			continue
@@ -306,14 +306,14 @@ for before the loop carries on.
 Proc:Iterate
 Runs a single iteration of a loop. Returns a value indicating whether or not to continue looping.
 */
-/datum/n_Interpreter/proc/Iterate(datum/node/BlockDefinition/block, count)
+/datum/n_Interpreter/proc/Iterate(datum/node/BlockDefinition/block, count as num) as num
 	RunBlock(block)
 	if(!isnull(yield_for))
 		return 0
 	return IterationDone(count)
 
 /// The checks after a loop iteration: FALSE ends the loop.
-/datum/n_Interpreter/proc/IterationDone(count)
+/datum/n_Interpreter/proc/IterationDone(count as num) as num
 	if(max_iterations > 0 && count >= max_iterations)
 		RaiseError(new/datum/runtimeError/IterationLimitReached())
 		return 0
@@ -326,7 +326,7 @@ Runs a single iteration of a loop. Returns a value indicating whether or not to 
 Proc: GetFunction
 Finds a function in an accessible scope with the given name. Returns a <FunctionDefinition>.
 */
-/datum/n_Interpreter/proc/GetFunction(name)
+/datum/n_Interpreter/proc/GetFunction(name as text) as /datum/node/statement/FunctionDefinition
 	var/datum/scope/S = curScope()
 	while(S)
 		if(S.has_function(name))
@@ -338,7 +338,7 @@ Finds a function in an accessible scope with the given name. Returns a <Function
 Proc: GetVariable
 Finds a variable in an accessible scope and returns its value.
 */
-/datum/n_Interpreter/proc/GetVariable(name)
+/datum/n_Interpreter/proc/GetVariable(name as text) as /datum/node/expression
 	var/datum/scope/S = curScope()
 	while(S)
 		if((name in S.variables))
@@ -346,7 +346,7 @@ Finds a variable in an accessible scope and returns its value.
 		S = S.parent()
 	RaiseError(new/datum/runtimeError/UndefinedVariable(name))
 
-/datum/n_Interpreter/proc/GetVariableScope(name) //needed for when you reassign a variable in a higher scope
+/datum/n_Interpreter/proc/GetVariableScope(name as text) as /datum/scope //needed for when you reassign a variable in a higher scope
 	var/datum/scope/S = curScope()
 	while(S)
 		if((name in S.variables))
@@ -354,7 +354,7 @@ Finds a variable in an accessible scope and returns its value.
 		S = S.parent()
 
 
-/datum/n_Interpreter/proc/IsVariableAccessible(name)
+/datum/n_Interpreter/proc/IsVariableAccessible(name as text) as num
 	var/datum/scope/S = curScope()
 	while(S)
 		if((name in S.variables))
@@ -372,7 +372,7 @@ name  - The name of the variable to assign.
 value - The value to assign to it.
 S     - The scope the variable resides in. If it is null, a scope with the variable already existing is found. If no scopes have a variable of the given name, the current scope is used.
 */
-/datum/n_Interpreter/proc/AssignVariable(name, datum/node/expression/value, datum/scope/S=null)
+/datum/n_Interpreter/proc/AssignVariable(name as text, datum/node/expression/value, datum/scope/S=null) as null
 	if(!S) S = GetVariableScope(name)
 	if(!S) S = curScope()
 	if(!S) S = globalScope

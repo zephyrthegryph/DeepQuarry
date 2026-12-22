@@ -3,7 +3,7 @@
 	mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 	appearance_flags = (RESET_COLOR|PIXEL_SCALE|KEEP_APART)
 
-/image/client_only/motion_echo/New(icon, loc, icon_state, layer, dir)
+/image/client_only/motion_echo/New(icon, loc /*: /atom */, icon_state as text, layer, dir as num)
 	. = ..()
 	expire_in(2 SECONDS)
 

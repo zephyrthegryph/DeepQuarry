@@ -1,4 +1,5 @@
 /datum/trait_state/gargoyle
+	owner = null //: /mob/living/carbon/human|null
 	var/energy = 100 as num
 	var/transformed = FALSE as num
 	var/paused = FALSE as num
@@ -53,23 +54,23 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 	else if(!transformed && isturf(gargoyle().loc))
 		gargoyle().gargoyle_transformation()
 
-/datum/trait_state/gargoyle/proc/unpause()
+/datum/trait_state/gargoyle/proc/unpause() as null
 	paused = FALSE
 	unobserve(gargoyle(), /datum/notice/moved, src)
 	return
 
-/datum/trait_state/gargoyle/proc/on_moved(datum/act/notice/A)
+/datum/trait_state/gargoyle/proc/on_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	unpause()
 
 //verbs or action buttons...?
-/mob/living/carbon/human/proc/gargoyle_transformation()
+/mob/living/carbon/human/proc/gargoyle_transformation() as null
 	set name = "Gargoyle - Petrification"
 	set desc = "Turn yourself into (or back from) being a gargoyle."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_transformation()
 
-/datum/trait_state/gargoyle/proc/gargoyle_transformation()
+/datum/trait_state/gargoyle/proc/gargoyle_transformation() as null
 	if(gargoyle().stat == DEAD)
 		return
 	if(energy <= 0 && isturf(gargoyle().loc))
@@ -83,13 +84,13 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 	else if(isturf(gargoyle().loc))
 		new /obj/structure/gargoyle(gargoyle().loc, gargoyle())
 
-/mob/living/carbon/human/proc/gargoyle_pause()
+/mob/living/carbon/human/proc/gargoyle_pause() as null
 	set name = "Gargoyle - Pause"
 	set desc = "Pause your energy while standing still, so you don't use up any more, though you will lose a small amount upon moving again."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_pause()
 
-/datum/trait_state/gargoyle/proc/gargoyle_pause()
+/datum/trait_state/gargoyle/proc/gargoyle_pause() as null
 	if(gargoyle().stat)
 		return
 
@@ -98,13 +99,13 @@ CAPABILITIES(/datum/trait_state/gargoyle)
 		observe(owner, /datum/notice/moved, src, then(PROC_REF(on_moved)))
 		to_chat(owner, span_notice("You start conserving your energy."))
 
-/mob/living/carbon/human/proc/gargoyle_checkenergy()
+/mob/living/carbon/human/proc/gargoyle_checkenergy() as null
 	set name = "Gargoyle - Check Energy"
 	set desc = "Check how much energy you have remaining as a gargoyle."
 	var/datum/trait_state/gargoyle/G = get_trait_state(/datum/trait_state/gargoyle)
 	G?.gargoyle_checkenergy()
 
-/datum/trait_state/gargoyle/proc/gargoyle_checkenergy()
+/datum/trait_state/gargoyle/proc/gargoyle_checkenergy() as null
 	to_chat(owner, span_notice("You have [round(energy,0.01)] energy remaining. It is currently [paused ? "stable" : (transformed ? "increasing" : "decreasing")]."))
 
 /// Trait system: gargoyle energy.

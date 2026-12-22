@@ -63,10 +63,10 @@
 		push_running(outlet_injector_input_running())
 
 /// The rate has no DM var, so it has one hand setter over the one write door. Rust clamps; the stored value is returned.
-/obj/machinery/atmospherics/unary/outlet_injector/proc/set_volume_rate(value)
+/obj/machinery/atmospherics/unary/outlet_injector/proc/set_volume_rate(value as num) as num
 	return native_write(src, NATIVE_OUTLETINJECTOR_VOLUME_RATE, value)
 
-/obj/machinery/atmospherics/unary/outlet_injector/rust_device_stepped(moles, power_w, target_reached)
+/obj/machinery/atmospherics/unary/outlet_injector/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	atmos_note_flow_rate(src, abs(moles))
 
 /// The edge is published again (once per frame) when the pipe comes or goes.
@@ -75,7 +75,7 @@
 	. += rust_push(nameof(node))
 	. += drawn_from(nameof(use_power))
 
-/obj/machinery/atmospherics/unary/outlet_injector/proc/inject()
+/obj/machinery/atmospherics/unary/outlet_injector/proc/inject() as num
 	if(injecting || (power_lost()))
 		return 0
 
@@ -90,8 +90,9 @@
 		use_power(power_used)
 		// same enroll-turf reason as in process().
 		if(isturf(loc))
-			var/turf/open/T = loc
-			if(istype(T))
+			var/atom/current_location = loc
+			if(istype(current_location, /turf/open))
+				var/turf/open/T = current_location
 				T.update_visuals()
 				T.air_update_turf(FALSE, FALSE)
 
@@ -99,13 +100,13 @@
 
 	flick("inject", src)
 
-/obj/machinery/atmospherics/unary/outlet_injector/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/unary/outlet_injector/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
 		rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency))
 
-/obj/machinery/atmospherics/unary/outlet_injector/proc/broadcast_status()
+/obj/machinery/atmospherics/unary/outlet_injector/proc/broadcast_status() as num
 	if(!radio_connection)
 		return 0
 
@@ -149,7 +150,7 @@
 
 	after(src, 0.2 SECONDS, PROC_REF(broadcast_status))
 
-/obj/machinery/atmospherics/unary/outlet_injector/hide(i)
+/obj/machinery/atmospherics/unary/outlet_injector/hide(i as num)
 	update_underlays()
 
 
@@ -178,14 +179,14 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/outlet_injector)
 /obj/machinery/atmospherics/unary/outlet_injector/pipe_device_idle(datum/act/A)
 	return null
 
-/obj/machinery/atmospherics/unary/outlet_injector/proc/toggled(datum/act/op/A)
+/obj/machinery/atmospherics/unary/outlet_injector/proc/toggled(datum/act/op/A) as num
 	injecting = !injecting
 	set_use_power(injecting ? USE_POWER_IDLE : USE_POWER_OFF)
 	return OP_OK
 
 /// A running injector can be put back to its default rate (the rate is the Rust component's, which nothing publishes to a requirement, so
 /// resetting a rate already at the default is allowed and changes nothing).
-/obj/machinery/atmospherics/unary/outlet_injector/proc/rate_resettable(datum/act/op/A)
+/obj/machinery/atmospherics/unary/outlet_injector/proc/rate_resettable(datum/act/op/A) as num
 	return use_power
 
 /obj/machinery/atmospherics/unary/outlet_injector/proc/rate_reset(datum/act/op/A) as num
@@ -193,9 +194,10 @@ CAPABILITIES(/obj/machinery/atmospherics/unary/outlet_injector)
 	return OP_OK
 
 /// The multitool's "-SAVE TO BUFFER-": the injector goes into the multitool's buffer (for linking).
-/obj/machinery/atmospherics/unary/outlet_injector/proc/save_to_buffer(datum/act/op/A)
-	var/obj/item/multitool/tool = A.held
-	if(istype(tool))
+/obj/machinery/atmospherics/unary/outlet_injector/proc/save_to_buffer(datum/act/op/A) as null
+	var/obj/held_object = A.held
+	if(istype(held_object, /obj/item/multitool))
+		var/obj/item/multitool/tool = held_object
 		rel_set(tool, nameof(tool.connectable), src)
 		to_chat(A.actor, span_notice("You copied the [src] into the [tool]'s buffer!"))
 

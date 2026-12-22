@@ -42,7 +42,7 @@
 	var/const/ROOM_ERR_TOOLARGE = -2
 	var/const/ROOM_ERR_FORBIDDEN = -3
 
-	var/list/areaColor_turfs
+	var/list/areaColor_turfs //: list(/turf)
 	var/legend = 0 as num //If viewing wires or not.
 
 /obj/item/areaeditor/examine(mob/user)
@@ -69,43 +69,43 @@ CAPABILITIES(/obj/item/areaeditor)
 	op("create_area", topic("create_area"), then(PROC_REF(topic_create_area)))
 	op("create_area_whole", topic("create_area_whole"), then(PROC_REF(topic_create_area_whole)))
 
-/obj/item/areaeditor/proc/verb_room_colors(datum/act/op/A)
+/obj/item/areaeditor/proc/verb_room_colors(datum/act/op/A) as num
 	seeRoomColors_effect(A.actor)
 	return OP_OK
 
-/obj/item/areaeditor/proc/verb_area_colors(datum/act/op/A)
+/obj/item/areaeditor/proc/verb_area_colors(datum/act/op/A) as num
 	seeAreaColors_effect(A.actor)
 	return OP_OK
 
-/obj/item/areaeditor/proc/verb_remove_colors(datum/act/op/A)
+/obj/item/areaeditor/proc/verb_remove_colors(datum/act/op/A) as num
 	seeAreaColors_remove_effect(A.actor)
 	return OP_OK
 
 /// The old attack_self: the editor's page (a plain area editor only builds it; the blueprints show theirs).
-/obj/item/areaeditor/proc/read_editor(datum/act/op/A)
+/obj/item/areaeditor/proc/read_editor(datum/act/op/A) as num
 	areaeditor_text(A.actor)
 	return OP_OK
 
 /// The number is asked when this editor is short of charges and the other is a limited one with charges to give.
-/obj/item/areaeditor/proc/asks_charges(datum/act/op/A)
+/obj/item/areaeditor/proc/asks_charges(datum/act/op/A) as num
 	var/obj/item/areaeditor/blueprint = A.held
 	return uses_charges && charges < initial_charges && !blueprint.station_master && blueprint.uses_charges && blueprint.charges
 
-/obj/item/areaeditor/proc/donor_title(datum/act/op/A)
+/obj/item/areaeditor/proc/donor_title(datum/act/op/A) as text
 	return "[A.held]"
 
-/obj/item/areaeditor/proc/charges_question(datum/act/op/A)
+/obj/item/areaeditor/proc/charges_question(datum/act/op/A) as text
 	return "How many charges do you want to add to the [src]?"
 
-/obj/item/areaeditor/proc/missing_charges(datum/act/op/A)
+/obj/item/areaeditor/proc/missing_charges(datum/act/op/A) as num
 	return initial_charges - charges
 
-/obj/item/areaeditor/proc/donor_charges(datum/act/op/A)
+/obj/item/areaeditor/proc/donor_charges(datum/act/op/A) as num
 	var/obj/item/areaeditor/blueprint = A.held
 	return blueprint.charges
 
 /// Old attackby: another editor adds material to a limited one.
-/obj/item/areaeditor/proc/interaction_item(datum/act/op/A)
+/obj/item/areaeditor/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/areaeditor/blueprint = A.held
 	if(!uses_charges || charges >= initial_charges) //Do we have a reason to add charges?
@@ -117,11 +117,11 @@ CAPABILITIES(/obj/item/areaeditor)
 	if(!blueprint.uses_charges || !blueprint.charges) // The item it's being hit by doesn't use charges OR doesn't have any charges.
 		to_chat(user, span_warning("You can't add find any suitable material to add from the [blueprint]!"))
 		return OP_PASS
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(isnull(R?.value))
 		to_chat(user, span_notice("You decide not to add any more material."))
 		return OP_PASS
-	var/to_add = min(R.value, initial_charges - charges)
+	var/to_add = min(num_or_null(R.value), initial_charges - charges)
 	if(blueprint.charges >= to_add)
 		to_chat(user, span_notice("You add some more writing material to the [src] with the [blueprint]!"))
 		blueprint.set_charges(blueprint.charges - to_add)
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/item/areaeditor)
 	return OP_PASS
 
 /// Old attack_self: builds the area editing page, which subtypes add to and show. Convert this to TGUI some time.
-/obj/item/areaeditor/proc/areaeditor_text(mob/user)
+/obj/item/areaeditor/proc/areaeditor_text(mob/user) as text
 	add_fingerprint(user)
 	. = "<BODY><HTML><head><title>[src]</title></head> \
 				<h2>[station_name()] [src.name]</h2>"
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/areaeditor)
 	if(user.restrained() || user.stat || user.get_active_hand() != src)
 		return MSG(op/topic_gate)
 
-/obj/item/areaeditor/proc/topic_create_area(datum/act/op/op_act)
+/obj/item/areaeditor/proc/topic_create_area(datum/act/op/op_act) as num
 	var/mob/user = op_act.actor
 	if(in_use)
 		return
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/item/areaeditor)
 	set_in_use(FALSE)
 	return TRUE
 
-/obj/item/areaeditor/proc/topic_create_area_whole(datum/act/op/A)
+/obj/item/areaeditor/proc/topic_create_area_whole(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(in_use)
 		return
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/wire_reader)
 	op("view_legend", topic("view_legend"), then(PROC_REF(topic_view_legend)))
 
 /// Old attack_self. Convert this to TGUI some time.
-/obj/item/wire_reader/proc/interaction_read_wires(datum/act/op/A)
+/obj/item/wire_reader/proc/interaction_read_wires(datum/act/op/A) as text
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = "<BODY><HTML><head><title>[src]</title></head> \
@@ -215,19 +215,19 @@ CAPABILITIES(/obj/item/wire_reader)
 	admin_report_html(user, "[src]", ., src)
 
 
-/obj/item/wire_reader/proc/topic_view_wireset(datum/act/op/A, href_view_wireset)
+/obj/item/wire_reader/proc/topic_view_wireset(datum/act/op/A, href_view_wireset as num) as num
 	var/mob/user = A.actor
 	legend = href_view_wireset
 	attack_self(user)
 	return TRUE
 
-/obj/item/wire_reader/proc/topic_view_legend(datum/act/op/A)
+/obj/item/wire_reader/proc/topic_view_legend(datum/act/op/A) as num
 	var/mob/user = A.actor
 	legend = TRUE
 	attack_self(user)
 	return TRUE
 
-/obj/item/wire_reader/proc/view_station_wire_devices(mob/user)
+/obj/item/wire_reader/proc/view_station_wire_devices(mob/user) as text
 	var/message = "<br>You examine the wire legend.<br>"
 	for(var/wireset in GLOB.wire_color_directory)
 		//if(wireset == "Grid Checker")//Uncomment this in if you want the grid checker minigame to not be revealed here.
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/item/wire_reader)
 	message += "</p>"
 	return message
 
-/obj/item/wire_reader/proc/view_station_wire_set(mob/user, wireset)
+/obj/item/wire_reader/proc/view_station_wire_set(mob/user, wireset as num) as text
 	//for some reason you can't use wireset directly as a derefencer so this is the next best :/
 	for(var/device in GLOB.wire_color_directory)
 		if("[device]" == wireset) //I know... don't change it...
@@ -269,7 +269,7 @@ CAPABILITIES(/obj/item/wire_reader)
 	interaction_read_blueprints(A.actor)
 	return OP_OK
 
-/obj/item/areaeditor/blueprints/proc/interaction_read_blueprints(mob/user)
+/obj/item/areaeditor/blueprints/proc/interaction_read_blueprints(mob/user) as text
 	. = areaeditor_text(user)
 	var/area/A = get_area(user)
 	if(!legend)
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 	op("view_legend", topic("view_legend"), then(PROC_REF(topic_view_legend)))
 	op("view_wireset", topic("view_wireset", arg("view_wireset", schema_text(MAX_NAME_LEN), optional = TRUE)), then(PROC_REF(topic_view_wireset)))
 
-/obj/item/areaeditor/blueprints/proc/topic_edit_area(datum/act/op/A)
+/obj/item/areaeditor/blueprints/proc/topic_edit_area(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(get_area_type(get_area(user))!=AREA_STATION)
 		return
@@ -307,20 +307,20 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 	attack_self(user)
 	return TRUE
 
-/obj/item/areaeditor/blueprints/proc/topic_exit_legend(datum/act/op/A)
+/obj/item/areaeditor/blueprints/proc/topic_exit_legend(datum/act/op/A) as num
 	var/mob/user = A.actor
 	legend = FALSE
 	attack_self(user)
 	return TRUE
 
-/obj/item/areaeditor/blueprints/proc/topic_view_legend(datum/act/op/A)
+/obj/item/areaeditor/blueprints/proc/topic_view_legend(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(wire_schematics) //No href hacks allow for you, my friend!
 		legend = TRUE
 	attack_self(user)
 	return TRUE
 
-/obj/item/areaeditor/blueprints/proc/topic_view_wireset(datum/act/op/A, href_view_wireset)
+/obj/item/areaeditor/blueprints/proc/topic_view_wireset(datum/act/op/A, href_view_wireset as num) as num
 	var/mob/user = A.actor
 	if(wire_schematics) //No href hacks allow for you, my friend!
 		legend = href_view_wireset
@@ -330,7 +330,7 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 //Code for viewing pipes or whatnot. Think t-ray scanner.
 //Code for viewing pipes or whatnot. Think t-ray scanner.
 //Code for viewing pipes or whatnot. Think t-ray scanner.
-/obj/item/areaeditor/blueprints/dropped(mob/user, equipping, slot)
+/obj/item/areaeditor/blueprints/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	..()
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 		seeAreaColors_remove_effect(user)
 	legend = FALSE
 
-/obj/item/areaeditor/proc/get_area_type(area/A)
+/obj/item/areaeditor/proc/get_area_type(area/A) as num
 	if(!A)
 		return 0
 	if(A.outdoors)
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 			return AREA_SPECIAL
 	return AREA_STATION
 
-/obj/item/areaeditor/blueprints/proc/view_wire_devices(mob/user)
+/obj/item/areaeditor/blueprints/proc/view_wire_devices(mob/user) as text
 	var/message = "<br>You examine the wire legend.<br>"
 	for(var/wireset in GLOB.wire_color_directory)
 		//if(wireset == "Grid Checker")//Uncomment this in if you want the grid checker minigame to not be revealed here.
@@ -362,7 +362,7 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 	message += "</p>"
 	return message
 
-/obj/item/areaeditor/blueprints/proc/view_wire_set(mob/user, wireset)
+/obj/item/areaeditor/blueprints/proc/view_wire_set(mob/user, wireset as num) as text
 	//for some reason you can't use wireset directly as a derefencer so this is the next best :/
 	for(var/device in GLOB.wire_color_directory)
 		if("[device]" == wireset) //I know... don't change it...
@@ -375,10 +375,10 @@ CAPABILITIES(/obj/item/areaeditor/blueprints)
 			return message
 	return ""
 
-/obj/item/areaeditor/proc/charges_not_added(mob/user)
+/obj/item/areaeditor/proc/charges_not_added(mob/user) as null
 	to_chat(user, span_notice("You decide not to add any more material to the [src]"))
 
-/obj/item/areaeditor/proc/edit_area(mob/user)
+/obj/item/areaeditor/proc/edit_area(mob/user) as null
 	var/area/A = get_area(user)
 	open_request(src, /datum/prompt/text/blueprint_rename_area, PROC_REF(area_renamed), answerer = user, area_to_rename = A)
 
@@ -404,7 +404,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 /datum/prompt/text/blueprint_rename_area/recheck_extra()
 	return QDELETED(area_to_rename) ? "gone" : null
 
-/obj/item/areaeditor/proc/area_renamed(datum/act/request/context)
+/obj/item/areaeditor/proc/area_renamed(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	var/datum/prompt/text/blueprint_rename_area/ask = context.answer
@@ -428,7 +428,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 
 //Blueprint Subtypes
 
-/proc/set_area_machinery(area/area, title, oldtitle)
+/proc/set_area_machinery(area/area, title as text, oldtitle as text) as null
 	if(!oldtitle) // or replacetext goes to infinite loop
 		return
 	for(var/obj/machinery/alarm/airpanel in area_contents_of_type(area, /obj/machinery/alarm))
@@ -448,13 +448,13 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	area.update_areasize()
 	//TODO: much much more. Unnamed airlocks, cameras, etc.
 
-/proc/detect_room(turf/origin, list/break_if_found, max_size=INFINITY)
+/proc/detect_room(turf/origin, list/break_if_found, max_size=INFINITY as num) /*returns: num|list(/turf)*/
 	if(origin.blocks_air)
 		return list(origin)
 
 	. = list()
 	var/list/checked_turfs = list()
-	var/list/found_turfs = list(origin)
+	var/list/found_turfs /*: list(/turf) */ = list(origin)
 	while(length(found_turfs))
 		var/turf/sourceT = found_turfs[1]
 		found_turfs.Cut(1, 2)
@@ -493,7 +493,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 			found_turfs += origin //If this isn't done, it just adds the 8 tiles around the user.
 		return found_turfs
 
-/proc/create_area(mob/creator, obj/item/areaeditor/AO)
+/proc/create_area(mob/creator, obj/item/areaeditor/AO) as null
 	if(AO && istype(AO,/obj/item/areaeditor))
 		if(AO.uses_charges && AO.charges < 1)
 			to_chat(creator, span_warning("You need more paper before you can even think of editing this area!"))
@@ -506,7 +506,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	if(length(turfs) > BP_MAX_ROOM_SIZE)
 		to_chat(creator, span_warning("The room you're in is too big. It is [length(turfs) >= BP_MAX_ROOM_SIZE *2 ? "more than 100" : ((length(turfs) / BP_MAX_ROOM_SIZE)-1)*100]% larger than allowed."))
 		return
-	var/list/areas = list("New Area" = /area)
+	var/list/areas /*: list(text = /area|path) */ = list("New Area" = /area)
 
 	for(var/i in 1 to length(turfs))
 		var/area/place = get_area(turfs[i])
@@ -518,7 +518,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 
 	open_request(AO, /datum/prompt/choice/blueprint_expand, TYPE_PROC_REF(/obj/item/areaeditor, create_area_chosen), answerer = creator, subject = get_turf(creator), choices = areas, editor = AO, turfs = turfs)
 
-/obj/item/areaeditor/proc/create_area_chosen(datum/act/request/context)
+/obj/item/areaeditor/proc/create_area_chosen(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_expand/ask = context.request
 	if(!context.answer)
 		if(isnull(ask.value) && ask.captures_live())
@@ -526,7 +526,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		return
 	create_area_chosen_apply(context)
 
-/obj/item/areaeditor/proc/create_area_chosen_apply(datum/act/request/context)
+/obj/item/areaeditor/proc/create_area_chosen_apply(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_expand/ask = context.request
 	var/area_choice = ask.choices[ask.value]
 	if(isarea(area_choice))
@@ -534,12 +534,12 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		return
 	open_request(src, /datum/prompt/text/blueprint_area_name, PROC_REF(create_area_named), answerer = ask.answerer, subject = ask.subject, editor = src, turfs = ask.turfs)
 
-/obj/item/areaeditor/proc/create_area_named(datum/act/request/context)
+/obj/item/areaeditor/proc/create_area_named(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	create_area_named_apply(context)
 
-/obj/item/areaeditor/proc/create_area_named_apply(datum/act/request/context)
+/obj/item/areaeditor/proc/create_area_named_apply(datum/act/request/context) as null
 	var/datum/prompt/text/blueprint_area_name/ask = context.request
 	var/mob/creator = ask.answerer
 	var/str = ask.value
@@ -559,7 +559,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	create_area_commit(creator, src, ask.turfs, newA, TRUE)
 
 /// The blueprint's area expansion, once the creator has picked (and maybe named) the area.
-/proc/create_area_commit(mob/creator, obj/item/areaeditor/AO, list/turfs, area/newA, annoy_admins = FALSE)
+/proc/create_area_commit(mob/creator, obj/item/areaeditor/AO, list/turfs /*: list(/turf) */, area/newA, annoy_admins = FALSE as num) as num
 	var/area/oldA = get_area(get_turf(creator))
 
 	for(var/i in 1 to length(turfs)) //Fix lighting. Praise the lord.
@@ -577,7 +577,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		if(AO.uses_charges)
 			AO.set_charges(AO.charges - (1))
 
-	var/list/zLevels = using_map.station_levels.Copy()
+	var/list/zLevels /*: list(num) */ = using_map.station_levels.Copy()
 	for(var/datum/planet/PL in planets_planets())
 		zLevels -= PL.expected_z_levels
 	for(var/obj/machinery/gravity_generator/main/GG in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -589,7 +589,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 // OLD CODE. DON'T TOUCH OR 100 RABID SQUIRRELS WILL DEVOUR YOU.
 // I say old code, but it truly isn't. It's a bastardization of the new create_area code and the old create_area code.
 // In essence, it does a few things: Ensure no blacklisted areas are nearby, get the nearby areas (to allow merging), and allow you to make a whole near area.
-/obj/item/areaeditor/proc/create_area_whole(mob/creator, override = 0) //Gets the entire enclosed space and makes a new area out of it. Can overwrite old areas.
+/obj/item/areaeditor/proc/create_area_whole(mob/creator, override /*: /obj/item/areaeditor|num */ = 0) as null //Gets the entire enclosed space and makes a new area out of it. Can overwrite old areas.
 	if(uses_charges && charges < 5)
 		to_chat(creator, span_warning("You need more paper before you can even think of editing this area!"))
 		return
@@ -615,7 +615,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 				return
 	var/list/turf/turfs = res
 
-	var/list/areas = list("New Area" = /area)	//The list of areas surrounding the user.
+	var/list/areas /*: list(text = /area|path) */ = list("New Area" = /area)	//The list of areas surrounding the user.
 	var/can_make_new_area = 1					//If they can make a new area here or not.
 
 	var/list/nearby_turfs_to_check = detect_room(get_turf(creator), GLOB.area_or_turf_fail_types, BP_MAX_ROOM_SIZE*2) //Get the nearby areas.
@@ -641,7 +641,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	//They can select an area they want to turn their current area into.
 	open_request(src, /datum/prompt/choice/blueprint_whole_area, PROC_REF(whole_area_chosen), answerer = creator, subject = get_turf(creator), choices = areas, turfs = turfs, can_make_new_area = can_make_new_area)
 
-/obj/item/areaeditor/proc/whole_area_chosen(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_chosen(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_whole_area/ask = context.request
 	if(!context.answer)
 		if(isnull(ask.value) && ask.captures_live())
@@ -649,7 +649,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		return
 	whole_area_chosen_apply(context)
 
-/obj/item/areaeditor/proc/whole_area_chosen_apply(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_chosen_apply(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_whole_area/ask = context.request
 	var/mob/creator = ask.answerer
 	var/area_choice = ask.choices[ask.value]
@@ -662,12 +662,12 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		return
 	open_request(src, /datum/prompt/text/blueprint_area_name, PROC_REF(whole_area_named), answerer = creator, subject = ask.subject, turfs = ask.turfs)
 
-/obj/item/areaeditor/proc/whole_area_named(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_named(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	whole_area_named_apply(context)
 
-/obj/item/areaeditor/proc/whole_area_named_apply(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_named_apply(datum/act/request/context) as null
 	var/datum/prompt/text/blueprint_area_name/ask = context.request
 	var/mob/creator = ask.answerer
 	var/str = ask.value
@@ -683,7 +683,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	var/area/oldA = get_area(get_turf(creator))
 	open_request(src, /datum/prompt/choice/blueprint_whole_confirm, PROC_REF(whole_area_confirmed), answerer = creator, subject = ask.subject, question = "Are you sure you want to change [oldA.name] into a new area named [str]?", turfs = ask.turfs, new_name = str)
 
-/obj/item/areaeditor/proc/whole_area_confirmed(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_confirmed(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_whole_confirm/ask = context.request
 	if(!context.answer || ask.value != "Yes")
 		if((isnull(ask.value) || ask.value == "No") && ask.captures_live())
@@ -691,7 +691,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		return
 	whole_area_confirmed_apply(context)
 
-/obj/item/areaeditor/proc/whole_area_confirmed_apply(datum/act/request/context)
+/obj/item/areaeditor/proc/whole_area_confirmed_apply(datum/act/request/context) as null
 	var/datum/prompt/choice/blueprint_whole_confirm/ask = context.request
 	var/mob/creator = ask.answerer
 	var/list/turf/turfs = ask.turfs
@@ -725,11 +725,11 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 	after(src, 0.5 SECONDS, PROC_REF(interact))
 	return
 
-/proc/move_turfs_to_area(list/turf/turfs, area/A)
+/proc/move_turfs_to_area(list/turf/turfs, area/A) as null
 	for(var/T in turfs)
 		ChangeArea(T, A)
 
-/obj/item/areaeditor/proc/detect_room_ex(turf/first, allowedAreas = AREA_SPACE, list/forbiddenAreas = list(), visual)
+/obj/item/areaeditor/proc/detect_room_ex(turf/first, allowedAreas = AREA_SPACE as num, list/forbiddenAreas = list(), visual as num) /*returns: num|list(/turf)*/
 	if(!istype(first))
 		return ROOM_ERR_LOLWAT
 	if(!visual && forbiddenAreas[first.loc.type] || forbiddenAreas[first.type]) //Is the area of the starting turf a banned area? Is the turf a banned area?
@@ -771,7 +771,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 
 //Nice verbs for the engineer to see where areas start/end.
 
-/obj/item/areaeditor/proc/seeRoomColors_effect(mob/user)
+/obj/item/areaeditor/proc/seeRoomColors_effect(mob/user) as null
 
 	// If standing somewhere we can expand from, use expand perms, otherwise create
 	var/canOverwrite = (get_area_type(get_area(user)) & can_expand_areas_in) ? can_expand_areas_into : can_create_areas_into
@@ -795,14 +795,14 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 		LAZYADD(areaColor_turfs, T)
 	to_chat(user, span_notice("The space covered by the new area is highlighted in green."))
 
-/obj/item/areaeditor/proc/seeAreaColors_effect(mob/user)
+/obj/item/areaeditor/proc/seeAreaColors_effect(mob/user) as null
 
 	// Remove any existing
 	seeAreaColors_remove_effect(user)
 
 	to_chat(user, span_notice("\The [src] shows nearby areas in different colors."))
 	var/i = 0
-	for(var/area/A in range(user))
+	for(var/area/A in exterior_range(user))
 		if(get_area_type(A) == AREA_SPACE)
 			continue // Don't overlay all of space!
 		var/icon/areaColor = new('icons/misc/debug_rebuild.dmi', "[++i]")
@@ -811,7 +811,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 			user << image(areaColor, T, "blueprints", TURF_LAYER)
 			LAZYADD(areaColor_turfs, T)
 
-/obj/item/areaeditor/proc/seeAreaColors_remove_effect(mob/user)
+/obj/item/areaeditor/proc/seeAreaColors_remove_effect(mob/user) as null
 
 	LAZYCLEARLIST(areaColor_turfs)
 	if(user?.client?.images.len)
@@ -830,7 +830,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_rename_area)
 MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an area.")
 
 /// The paper's "Create Area" verb (declared with the paper, paper.dm): one area per paper, and not too often.
-/obj/item/paper/proc/create_area_effect(datum/act/op/A)
+/obj/item/paper/proc/create_area_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!COOLDOWN_FINISHED(src, area_cooldown))
 		to_chat(user, span_warning("You recently used this paper to try to create an area, wait one minute before using it again."))
@@ -841,7 +841,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	add_fingerprint(user)
 	return OP_OK
 
-/proc/get_new_area_type(area/A) //1 = can build in. 0 = can not build in.
+/proc/get_new_area_type(area/A) as num //1 = can build in. 0 = can not build in.
 	if (!A)
 		return 0
 	if(A.outdoors) //ALWAYS able to build outdoors. This means if it's missed in GLOB.BUILDABLE_AREA_TYPES it's fine.
@@ -856,7 +856,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 			return 0
 	return 0 //If it's not a buildable area, don't let them build in it.
 
-/proc/detect_new_area(turf/first, user) //Heavily simplified version for creating an area yourself.
+/proc/detect_new_area(turf/first, user /*: /mob */) /*returns: num|list(/turf)*/ //Heavily simplified version for creating an area yourself.
 	if(!istype(first)) //Not on a turf.
 		to_chat(user, span_warning("You can not create a room here."))
 		return
@@ -898,7 +898,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	else
 		return 3
 
-/proc/create_new_area(mob/creator) //Heavily simplified version of the blueprint version.
+/proc/create_new_area(mob/creator) as null //Heavily simplified version of the blueprint version.
 	var/res = detect_new_area(get_turf(creator), creator)
 	if(!res)
 		to_chat(creator, span_warning("Something went wrong."))
@@ -938,9 +938,9 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	name_text = TRUE
 	encode = FALSE
 	timeout = 0
-	var/list/turfs
+	var/list/turfs //: list(/turf)
 
-/datum/prompt/text/blueprint_new_area/proc/captures_live()
+/datum/prompt/text/blueprint_new_area/proc/captures_live() as num
 	return !QDELETED(answerer) && !QDELETED(subject)
 
 /datum/prompt/text/blueprint_new_area/recheck_extra()
@@ -951,12 +951,12 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 		return "gone"
 	var/turf/at = get_turf(answerer)
 	var/turf/tt = get_turf(subject)
-	if(!at || !tt || at.z != tt.z || get_dist(at, tt) > 0)
+	if(!at || !tt || !exterior_deck_within(at, tt, 0))
 		return "too far away"
 	if(answerer.incapacitated())
 		return "not able to"
 
-/mob/proc/create_new_area_named(datum/act/request/context)
+/mob/proc/create_new_area_named(datum/act/request/context) as null
 	var/datum/prompt/text/blueprint_new_area/ask = context.request
 	if(!context.answer)
 		if(isnull(ask.value) && ask.captures_live())
@@ -964,7 +964,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 		return
 	create_new_area_named_apply(context)
 
-/mob/proc/create_new_area_named_apply(datum/act/request/context)
+/mob/proc/create_new_area_named_apply(datum/act/request/context) as null
 	var/datum/prompt/text/blueprint_new_area/ask = context.request
 	var/mob/creator = src
 	var/str = sanitizeSafe(ask.value, MAX_NAME_LEN)
@@ -998,7 +998,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	message_admins("[key_name(creator, creator.client)] just made a new area called [newA.name] ](<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminmoreinfo=[url_encode(handle_text(handle_of(creator)))]'>?</A>) at ([creator.x],[creator.y],[creator.z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[creator.x];Y=[creator.y];Z=[creator.z]'>JMP</a>)")
 	log_game("[key_name(creator, creator.client)] just made a new area called [newA.name]")
 
-	var/list/zLevels = using_map.station_levels.Copy()
+	var/list/zLevels /*: list(num) */ = using_map.station_levels.Copy()
 	for(var/datum/planet/PL in planets_planets())
 		zLevels -= PL.expected_z_levels
 	for(var/obj/machinery/gravity_generator/main/GG in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -1012,7 +1012,7 @@ MSG_DEF_SELF(paper/area_made, "This paper has already been used to create an are
 	title = "Area Expansion"
 	question = "Choose an area to expand or make a new area"
 	timeout = 0
-	var/list/turfs
+	var/list/turfs //: list(/turf)
 	var/tmp/obj/item/areaeditor/editor
 	var/editor_expected = FALSE as num
 
@@ -1026,7 +1026,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_expand)
 	rel_clear(src, nameof(editor))
 	rel_set(src, nameof(editor), captured_editor)
 
-/datum/prompt/choice/blueprint_expand/proc/captures_live()
+/datum/prompt/choice/blueprint_expand/proc/captures_live() as num
 	if(QDELETED(answerer) || QDELETED(subject))
 		return FALSE
 	if(editor_expected && QDELETED(editor))
@@ -1041,7 +1041,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_expand)
 		return "gone"
 	var/turf/at = get_turf(answerer)
 	var/turf/tt = get_turf(subject)
-	if(!at || !tt || at.z != tt.z || get_dist(at, tt) > 0)
+	if(!at || !tt || !exterior_deck_within(at, tt, 0))
 		return "too far away"
 	if(answerer.incapacitated())
 		return "not able to"
@@ -1050,7 +1050,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_expand)
 	title = "Blueprint Editing"
 	question = "New area name"
 	timeout = 0
-	var/list/turfs
+	var/list/turfs //: list(/turf)
 	max_len = MAX_NAME_LEN
 	name_text = TRUE
 	var/tmp/obj/item/areaeditor/editor
@@ -1066,7 +1066,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 	rel_clear(src, nameof(editor))
 	rel_set(src, nameof(editor), captured_editor)
 
-/datum/prompt/text/blueprint_area_name/proc/captures_live()
+/datum/prompt/text/blueprint_area_name/proc/captures_live() as num
 	if(QDELETED(answerer) || QDELETED(subject))
 		return FALSE
 	if(editor_expected && QDELETED(editor))
@@ -1081,7 +1081,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 		return "gone"
 	var/turf/at = get_turf(answerer)
 	var/turf/tt = get_turf(subject)
-	if(!at || !tt || at.z != tt.z || get_dist(at, tt) > 0)
+	if(!at || !tt || !exterior_deck_within(at, tt, 0))
 		return "too far away"
 	if(answerer.incapacitated())
 		return "not able to"
@@ -1090,10 +1090,10 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 	title = "Area Expansion"
 	question = "What area do you want to turn the area YOU ARE CURRENTLY STANDING IN to? Or do you want to make a new area?"
 	timeout = 0
-	var/list/turfs
-	var/can_make_new_area
+	var/list/turfs //: list(/turf)
+	var/can_make_new_area //: num|null
 
-/datum/prompt/choice/blueprint_whole_area/proc/captures_live()
+/datum/prompt/choice/blueprint_whole_area/proc/captures_live() as num
 	if(QDELETED(answerer) || QDELETED(subject))
 		return FALSE
 	return TRUE
@@ -1106,7 +1106,7 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 		return "gone"
 	var/turf/at = get_turf(answerer)
 	var/turf/tt = get_turf(subject)
-	if(!at || !tt || at.z != tt.z || get_dist(at, tt) > 0)
+	if(!at || !tt || !exterior_deck_within(at, tt, 0))
 		return "too far away"
 	if(answerer.incapacitated())
 		return "not able to"
@@ -1115,10 +1115,10 @@ CAPABILITIES(/datum/prompt/text/blueprint_area_name)
 	title = "READ CAREFULLY"
 	question = ""
 	timeout = 0
-	var/list/turfs
+	var/list/turfs //: list(/turf)
 	choices = list("No", "Yes")
 	buttons = TRUE
-	var/new_name
+	var/new_name //: text|null
 	var/tmp/area/chosen_area
 	var/chosen_area_expected = FALSE as num
 
@@ -1132,7 +1132,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_whole_confirm)
 	rel_clear(src, nameof(chosen_area))
 	rel_set(src, nameof(chosen_area), captured_chosen_area)
 
-/datum/prompt/choice/blueprint_whole_confirm/proc/captures_live()
+/datum/prompt/choice/blueprint_whole_confirm/proc/captures_live() as num
 	if(QDELETED(answerer) || QDELETED(subject))
 		return FALSE
 	if(chosen_area_expected && QDELETED(chosen_area))
@@ -1147,7 +1147,7 @@ CAPABILITIES(/datum/prompt/choice/blueprint_whole_confirm)
 		return "gone"
 	var/turf/at = get_turf(answerer)
 	var/turf/tt = get_turf(subject)
-	if(!at || !tt || at.z != tt.z || get_dist(at, tt) > 0)
+	if(!at || !tt || !exterior_deck_within(at, tt, 0))
 		return "too far away"
 	if(answerer.incapacitated())
 		return "not able to"

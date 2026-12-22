@@ -1,5 +1,5 @@
-GLOBAL_VAR(church_name)
-/proc/church_name()
+GLOBAL_VAR(church_name) //: text|null
+/proc/church_name() as text
 	if (GLOB.church_name)
 		return GLOB.church_name
 
@@ -15,18 +15,18 @@ GLOBAL_VAR(church_name)
 
 	return name
 
-/proc/command_name()
+/proc/command_name() as text
 	if(istype(using_map))
 		return using_map.boss_name
 
-/proc/change_command_name(name as text)
+/proc/change_command_name(name as text) as text
 
 	using_map.boss_name = name
 
 	return name
 
-GLOBAL_VAR(religion_name)
-/proc/religion_name()
+GLOBAL_VAR(religion_name) //: text|null
+/proc/religion_name() as text
 	if (GLOB.religion_name)
 		return GLOB.religion_name
 
@@ -37,10 +37,10 @@ GLOBAL_VAR(religion_name)
 
 	return capitalize(name)
 
-/proc/system_name()
+/proc/system_name() as text
 	return using_map.starsys_name
 
-/proc/station_name()
+/proc/station_name() as text
 	if (using_map.station_name)
 		return using_map.station_name
 
@@ -100,7 +100,7 @@ GLOBAL_VAR(religion_name)
 	return new_station_name
 
 // Is this even used?
-/proc/world_name(name as text)
+/proc/world_name(name as text) as text
 
 	using_map.station_name = name
 
@@ -111,8 +111,8 @@ GLOBAL_VAR(religion_name)
 
 	return name
 
-GLOBAL_VAR(syndicate_name)
-/proc/syndicate_name()
+GLOBAL_VAR(syndicate_name) //: text|null
+/proc/syndicate_name() as text
 	if (GLOB.syndicate_name)
 		return GLOB.syndicate_name
 

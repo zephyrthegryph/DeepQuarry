@@ -7,7 +7,7 @@
 /// A ghost who stands in for one with a client: the real tgui state checks run, only the "no client" close is skipped.
 /mob/observer/dead/fixture_topic4_ghost
 
-/mob/observer/dead/fixture_topic4_ghost/shared_tgui_interaction(src_object)
+/mob/observer/dead/fixture_topic4_ghost/shared_tgui_interaction(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	return STATUS_INTERACTIVE
@@ -15,7 +15,7 @@
 /// A cyborg who stands in for one with a client: the real tgui state checks run, only the "no client" close is skipped.
 /mob/living/silicon/robot/fixture_topic4_cyborg
 
-/mob/living/silicon/robot/fixture_topic4_cyborg/shared_tgui_interaction(src_object)
+/mob/living/silicon/robot/fixture_topic4_cyborg/shared_tgui_interaction(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	return STATUS_INTERACTIVE

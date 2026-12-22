@@ -10,7 +10,7 @@
 	var/obj/item/card/id/front_id
 
 
-	var/original_name // Due to loadout customizations and such
+	var/original_name as text|null // Due to loadout customizations and such
 
 
 CAPABILITIES(/obj/item/storage/wallet)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/storage/wallet)
 			rel_clear(src, nameof(front_id))
 			name = original_name || initial(name)
 
-/obj/item/storage/wallet/insert_item(obj/item/W, mob/user, prevent_warning = FALSE)
+/obj/item/storage/wallet/insert_item(obj/item/W, mob/user, prevent_warning = FALSE as num)
 	. = ..()
 	if(.)
 		if(!front_id() && istype(W, /obj/item/card/id))
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/storage/wallet)
 	look.overlay(id_overlay())
 
 /// The small picture of the ID at the front of the wallet, or null.
-/obj/item/storage/wallet/proc/id_overlay()
+/obj/item/storage/wallet/proc/id_overlay() as /image
 	var/obj/item/card/id/front = front_id()
 	if(!front)
 		return null
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/storage/wallet/random)
 	initial_contents(PROC_REF(roll_cash))
 
 /// Rolled contents (initial_contents()): one bundle of cash worth 100 to 200 (a triangular distribution).
-/obj/item/storage/wallet/random/proc/roll_cash(datum/roller/R)
+/obj/item/storage/wallet/random/proc/roll_cash(datum/roller/R) as /obj/item/spacecash
 	var/amount = R.number(50, 100) + R.number(50, 100)
 	var/obj/item/spacecash/SC = new
 	for(var/i in list(100, 50, 20, 10, 5, 1))
@@ -123,19 +123,19 @@ CAPABILITIES(/obj/item/storage/wallet/poly)
 	rolls(nameof(color), PROC_REF(roll_colour))
 
 /// Rolled before init (rolls()): any colour (get_random_colour()'s distribution).
-/obj/item/storage/wallet/poly/proc/roll_colour(datum/roller/R)
+/obj/item/storage/wallet/poly/proc/roll_colour(datum/roller/R) as text
 	return R.hex_colour()
 
 
 /// The picked colour becomes the wallet's.
-/obj/item/storage/wallet/poly/proc/recolored(datum/act/op/A)
-	var/datum/prompt/color/picked = A.answer
+/obj/item/storage/wallet/poly/proc/recolored(datum/act/op/A) as num
+	var/datum/request/picked = A.answer
 	if(picked.value != color)
 		set_color(picked.value)
 	return OP_OK
 
 /// An EMP glitches the wallet's colour display for a while.
-/obj/item/storage/wallet/poly/proc/poly_wallet_emp(datum/act/A)
+/obj/item/storage/wallet/poly/proc/poly_wallet_emp(datum/act/A) as null
 	var/original_state = icon_state
 	set_icon_state("wallet-emp")
 
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/item/storage/wallet/poly)
 	icon_state = "girl_wallet"
 	item_state_slots = list(slot_r_hand_str = "wowallet", slot_l_hand_str = "wowallet")
 
-/obj/item/storage/wallet/poly/proc/emp_recovered(original_state)
+/obj/item/storage/wallet/poly/proc/emp_recovered(original_state as text) as null
 	if(src)
 		set_icon_state(original_state)
 

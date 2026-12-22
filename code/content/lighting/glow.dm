@@ -15,7 +15,7 @@
 
 STATIC_ENTRY(light_glow)
 
-/proc/light_glow(range = null, power = null, color = null) as /datum/entry
+/proc/light_glow(range = null as num, power = null as num, color = null as text) as /datum/entry
 	return entry_make(ENTRY_LIGHT_GLOW, null, list("range" = range, "power" = power, "color" = color))
 
 /datum/type_trait/light_glow
@@ -45,7 +45,7 @@ READS_AS(/proc/glow_of, LIGHT_GLOW_KEY)
 	return type_trait_of(A, ENTRY_LIGHT_GLOW)
 
 /// The light a type declares (no instance): the old initial(light_range).
-/proc/glow_of_type(type) as /datum/type_trait/light_glow
+/proc/glow_of_type(type /*: path */) as /datum/type_trait/light_glow
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_LIGHT_GLOW)
 
@@ -54,15 +54,15 @@ READS_AS(/proc/glow_of, LIGHT_GLOW_KEY)
  * turns the light on and 0 turns it off; a range below MINIMUM_USEFUL_LIGHT_RANGE is raised to it. Returns TRUE when anything changed.
  */
 /// FALSE for an atom that never casts a light, whatever sets one (a fancy shuttle wall).
-/atom/proc/accepts_glow()
+/atom/proc/accepts_glow() as num
 	return TRUE
 
-/proc/set_glow(atom/A, list/glow, on = null)
+/proc/set_glow(atom/A, list/glow /*: list(num|text|null) */, on = null as num) as num
 	if(isnull(A) || QDELETED(A) || !islist(glow) || !A.accepts_glow())
 		return FALSE
-	var/range = length(glow) >= 1 ? glow[1] : null
-	var/power = length(glow) >= 2 ? glow[2] : null
-	var/color = length(glow) >= 3 ? glow[3] : null
+	var/range = length(glow) >= 1 ? num_or_null(glow[1]) : null
+	var/power = length(glow) >= 2 ? num_or_null(glow[2]) : null
+	var/color = length(glow) >= 3 ? text_or_null(glow[3]) : null
 	if(range > 0 && range < MINIMUM_USEFUL_LIGHT_RANGE)
 		range = MINIMUM_USEFUL_LIGHT_RANGE // just brighter than the soft light around players
 	if(isnull(on) && !isnull(range))

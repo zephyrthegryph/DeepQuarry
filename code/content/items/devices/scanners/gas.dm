@@ -29,22 +29,22 @@ CAPABILITIES(/obj/item/analyzer)
 	op("analyze", in_hand(), when(not(nameof(special_handling))), needs(req_conscious(), req(PROC_REF(can_analyze), because = MSG(analyzer/clumsy))), then(PROC_REF(interaction_self)))
 
 /// Requirement: only a dexterous user can work the analyzer.
-/obj/item/analyzer/proc/can_analyze(datum/act/op/A)
+/obj/item/analyzer/proc/can_analyze(datum/act/op/A) /*returns: path*/
 	return (advanced_tool_user(A.actor)) ? null : MSG(analyzer/clumsy)
 
 /// Can `user` work a dexterous tool (hands, a species that can)?
-/proc/advanced_tool_user(mob/user)
+/proc/advanced_tool_user(mob/user) as num
 	READS_FROM() // a body's dexterity is asked when the tool is used
 	return user.IsAdvancedToolUser()
 
 MSG_DEF_SELF(analyzer/clumsy, "You don't have the dexterity to do this.")
 
 /// Old attack_self: analyse the air around you.
-/obj/item/analyzer/proc/interaction_self(datum/act/op/A)
+/obj/item/analyzer/proc/interaction_self(datum/act/op/A) as num
 	analyze_gases_by(src, src, A.actor)
 	return OP_OK
 
-/obj/item/analyzer/afterattack(obj/O, mob/user, proximity)
+/obj/item/analyzer/afterattack(obj/O, mob/user, proximity as num)
 	if(proximity)
 		analyze_gases_by(src, O, user)
 	return

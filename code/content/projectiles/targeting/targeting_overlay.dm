@@ -28,14 +28,14 @@ CAPABILITIES(/obj/aiming_overlay)
 	ref_one(nameof(owner))
 
 /// An aiming overlay is made inside the mob that aims.
-/obj/aiming_overlay/proc/placed_on_mob()
+/obj/aiming_overlay/proc/placed_on_mob() as num
 	return istype(loc, /mob)
 
-/obj/aiming_overlay/proc/obj_aiming_overlay_setup()
+/obj/aiming_overlay/proc/obj_aiming_overlay_setup() as null
 	rel_set(src, nameof(owner), loc)
 	moveToNullspace()
 
-/obj/aiming_overlay/proc/toggle_permission(perm)
+/obj/aiming_overlay/proc/toggle_permission(perm as num) as null
 
 	if(target_permissions & perm)
 		target_permissions &= ~perm
@@ -87,17 +87,17 @@ CAPABILITIES(/obj/aiming_overlay)
 	if(aiming_at)
 		to_chat(aiming_at, "<span class='[use_span]'>You are [message].</span>")
 
-/obj/aiming_overlay/proc/aiming_step(datum/act/timer/A)
+/obj/aiming_overlay/proc/aiming_step(datum/act/timer/A) as null
 	if(!owner())
 		consume(src)
 		return
 	update_aiming()
 
 
-/obj/aiming_overlay/proc/update_aiming_deferred()
+/obj/aiming_overlay/proc/update_aiming_deferred() as null
 	after(src, 0, PROC_REF(update_aiming))
 
-/obj/aiming_overlay/proc/update_aiming()
+/obj/aiming_overlay/proc/update_aiming() as null
 
 	if(!owner())
 		consume(src)
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/aiming_overlay)
 		to_chat(owner(), span_warning("You must be conscious and standing to keep track of your target!"))
 	else if(aiming_at.alpha <= 50 || (aiming_at.invisibility > owner().see_invisible))
 		to_chat(owner(), span_warning("Your target has become invisible!"))
-	else if(get_dist(get_turf(owner()), get_turf(aiming_at)) > 7) // !(owner in viewers(aiming_at, 7))
+	else if(exterior_dist(get_turf(owner()), get_turf(aiming_at)) > 7) // !(owner in viewers(aiming_at, 7))
 		to_chat(owner(), span_warning("Your target is too far away to track!"))
 	else
 		cancel_aim = 0
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/aiming_overlay)
 	if(!owner().incapacitated() && owner().client)
 		owner().set_dir(get_dir(get_turf(owner()), get_turf(src)))
 
-/obj/aiming_overlay/proc/aim_at(mob/target, obj/thing)
+/obj/aiming_overlay/proc/aim_at(mob/target, obj/thing) as null
 
 	if(!owner())
 		return
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/aiming_overlay)
 	..()
 	look.state("[locked ? "locked" : "locking"]")
 
-/obj/aiming_overlay/proc/toggle_active(force_state = null)
+/obj/aiming_overlay/proc/toggle_active(force_state = null as num) as null
 	if(!isnull(force_state))
 		if(active == force_state)
 			return
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/aiming_overlay)
 			owner().client.remove_gun_icons()
 		hud_of(owner())?.gun_setting_icon?.icon_state = "gun[active]"
 
-/obj/aiming_overlay/proc/cancel_aiming(no_message = 0)
+/obj/aiming_overlay/proc/cancel_aiming(no_message = 0 as num) as null
 	if(!aiming_with() || !aiming_at)
 		return
 	if(istype(aiming_with(), /obj/item/gun))

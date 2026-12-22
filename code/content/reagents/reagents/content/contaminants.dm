@@ -22,7 +22,7 @@
 
 /// A contaminant does its harm silently (INJURE_SILENT), so the patient gets a mild unwell cue now and then. The scanner names the
 /// substance at the improved tier (scannable = SCANNABLE_ADVANCED); the cue never does.
-/datum/reagent/contaminant/proc/feel_unwell(mob/living/carbon/M)
+/datum/reagent/contaminant/proc/feel_unwell(mob/living/carbon/M) as null
 	if(M.stat != CONSCIOUS || !prob(10))
 		return
 	to_chat(M, span_warning(pick("You feel queasy.", "Your stomach turns for a moment.", "You feel a little off, as if something you took disagreed with you.")))
@@ -38,7 +38,7 @@
 	var/organ as text|null
 	var/rate = 0 as num
 
-/datum/reagent/contaminant/toxic/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/contaminant/toxic/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	var/amount = removed * rate
@@ -59,7 +59,7 @@
 	var/rate = 0 as num
 	var/burn_chance = 0 as num
 
-/datum/reagent/contaminant/reactive/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/contaminant/reactive/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	var/amount = removed * rate
@@ -76,7 +76,7 @@
 	var/rate = 0 as num
 	var/fever = 0 as num
 
-/datum/reagent/contaminant/biological/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/contaminant/biological/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	var/amount = removed * rate
@@ -259,16 +259,17 @@
 	filter_floor = 0.002
 	rate = 3
 
-/datum/reagent/contaminant/toxic/dioxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/contaminant/toxic/dioxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	var/amount = removed * rate
 	if(amount <= 0)
 		return
 	var/zone = null
-	var/mob/living/carbon/human/H = M
-	if(istype(H) && length(H.organs))
-		zone = pick(H.organs)
+	if(istype(M, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = M
+		if(length(H.organs))
+			zone = pick(H.organs)
 	M.injure(INJURY_CORROSIVE, amount, zone, src, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
 	feel_unwell(M)
 	if(GLOB.chem_trace)
@@ -285,7 +286,7 @@
 	filter_floor = 0.002
 	rate = 0.8
 
-/datum/reagent/contaminant/toxic/nitrosamine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/contaminant/toxic/nitrosamine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(inert_for(M))
 		return
 	var/amount = removed * rate

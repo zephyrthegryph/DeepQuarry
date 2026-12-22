@@ -8,7 +8,7 @@
 	issuer_faction = REPUTATION_FACTION_ECLIPSE
 	reward = 3200
 
-/datum/contract_definition/social/program/applied_chemistry/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/applied_chemistry/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.description = "Build useful equipment, sell it through the Research checkout, and have several departments put it into operational use. Eclipse pays for equipment that leaves the shelf and gets used."
 	add_social_role(contract, "designer", "Equipment designer", "Builds and prices equipment for an identified station need.", list(DEPARTMENT_RESEARCH), 1, 4)

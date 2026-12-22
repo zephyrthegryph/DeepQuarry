@@ -52,21 +52,21 @@ CAPABILITIES(/mob/living/simple_mob/vore/aggressive/frog)
 /mob/living/simple_mob/vore/aggressive/frog/var/rare = FALSE as num
 
 /// Rolled before init (rolls()): one frog in a million.
-/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare(datum/roller/R)
+/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare(datum/roller/R) as num
 	return R.number(1, 1000000) == 1
 
-/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare_name(datum/roller/R)
+/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare_name(datum/roller/R) as text
 	return rare ? "rare Pepe" : name
 
-/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare_desc(datum/roller/R)
+/mob/living/simple_mob/vore/aggressive/frog/proc/roll_rare_desc(datum/roller/R) as text
 	return rare ? "You found a rare Pepe. Screenshot for good luck." : desc
 
-/mob/living/simple_mob/vore/aggressive/frog/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/aggressive/frog/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	do_windup_animation(A, 20)
 	after(src, 2 SECONDS, PROC_REF(chargeend), with = list(A), keeps_dead = TRUE)
 
-/mob/living/simple_mob/vore/aggressive/frog/proc/chargeend(atom/A)
+/mob/living/simple_mob/vore/aggressive/frog/proc/chargeend(atom/A) as null
 	if(stat) //you are dead
 		ai_busy_end()
 		return

@@ -4,14 +4,14 @@
 /datum/io/sql/e6_scores
 	query = "SELECT name, score FROM scores WHERE who = :who AND kind = :kind AND who != :who"
 	row_type = /datum/io/sql/row/e6_score
-	var/who
-	var/kind
+	var/who //: text|null
+	var/kind //: text|null
 	/// What the fixture backend answers with: a list of rows, or null for a refusal.
-	var/list/canned
+	var/list/canned //: list(tuple(text, num))|null
 
 /datum/io/sql/row/e6_score
-	var/name
-	var/score
+	var/name //: text|null
+	var/score //: num|null
 
 TYPE_TABLE(/datum/io/sql/row/e6_score, sql_columns, list("name", "score"))
 
@@ -38,24 +38,24 @@ TYPE_TABLE(/datum/io/sql/row/e6_score, sql_columns, list("name", "score"))
 /datum/io/sql/e6_bump
 	query = "UPDATE scores SET score = score + 1 WHERE who = :who"
 	expects_rows = FALSE
-	var/who
+	var/who //: num|text|null
 
 /datum/io/sql/e6_scores/run_backend()
 	after(src, 1, TYPE_PROC_REF(/datum/io/sql/e6_scores, answer_canned))
 
-/datum/io/sql/e6_scores/proc/answer_canned()
+/datum/io/sql/e6_scores/proc/answer_canned() as null
 	sql_done(isnull(canned) ? null : list("rows" = canned, "affected" = 0, "last_insert_id" = null), isnull(canned) ? "boom" : null)
 
 /datum/io/sql/e6_bump/run_backend()
 	after(src, 1, TYPE_PROC_REF(/datum/io/sql/e6_bump, answer_canned))
 
-/datum/io/sql/e6_bump/proc/answer_canned()
+/datum/io/sql/e6_bump/proc/answer_canned() as null
 	sql_done(list("rows" = list(), "affected" = 2, "last_insert_id" = 7), null)
 
 /datum/e6_io_owner
 	var/list/outcomes = list()
 
-/datum/e6_io_owner/proc/done(datum/act/request/A)
+/datum/e6_io_owner/proc/done(datum/act/request/A) as null
 	outcomes += A.request.outcome
 
 /datum/unit_test/kernel_db_request
@@ -113,7 +113,7 @@ TYPE_TABLE(/datum/io/sql/row/e6_score, sql_columns, list("name", "score"))
 	TEST_ASSERT_EQUAL(down.last_error, "No connection!", "naming why")
 	TEST_ASSERT_EQUAL(sql_write("UPDATE x SET y = :y", list("y" = 1)), 0, "sql_write queues nothing without a connection")
 
-/proc/e6_db_forget_override()
+/proc/e6_db_forget_override() as null
 	SSdb.connected_override = null
 
 /datum/unit_test/kernel_path_request

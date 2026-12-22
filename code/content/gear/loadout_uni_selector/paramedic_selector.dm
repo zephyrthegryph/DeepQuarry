@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/paramedic_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"dark"=VARIANT(/obj/item/clothing/under/rank/paramedunidark),
 		"dark w/ skirt"=VARIANT(/obj/item/clothing/under/rank/parameduniskirtdark),
 		"light"=VARIANT(/obj/item/clothing/under/rank/paramedunilight),

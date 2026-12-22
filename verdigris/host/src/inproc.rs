@@ -34,6 +34,7 @@ const T_NUMBER: u8 = HostType::Number as u8;
 /// One DM value as the binds see it: a number, a string id, a typed reference or a list reference. Like `ByondValue`
 /// it is `Copy` and owns nothing; whatever a reference points at lives in the [`Host`].
 #[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct HostValue {
     kind: u8,
     bits: u32,
@@ -63,6 +64,7 @@ impl fmt::Debug for HostValue {
 
 /// What a host operation can fail with.
 #[derive(Debug)]
+#[derive(serde::Serialize, serde::Deserialize)]
 pub enum HostError {
     /// A bind ran on a thread with no [`Host`] installed (only plain numbers and null work then).
     NoHost,

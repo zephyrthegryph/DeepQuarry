@@ -15,7 +15,7 @@
 
 
 	// ALLOW(instance_list): d: filled in Initialize with the vendor stock and shuffled
-	var/list/product_datums = list() //assoc list of obj spawn type to datum
+	var/list/product_datums = list() /* assoc list of obj spawn type to datum */ //: list(/datum/maint_recycler_vendor_entry)
 	var/is_on = FALSE as num
 	var/light_range_on = 2 as num
 	var/light_power_on = 1 as num
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 /obj/machinery/maint_vendor/dismantle()
 	return FALSE //we don't want something as important as this to be able to be disassembled. it's a scene tool, technically.
 
-/obj/machinery/maint_vendor/proc/init_products()
+/obj/machinery/maint_vendor/proc/init_products() as null
 	for(var/t in subtypesof(/datum/maint_recycler_vendor_entry) - /datum/maint_recycler_vendor_entry)
 		var/datum/maint_recycler_vendor_entry/entry = new t()
 		entry.initialize()
@@ -55,12 +55,12 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 	shuffle_inplace(product_datums) //looks weird to have a billion carpet entries right next to eachother
 
 /// A mapped one moves to a marker, once the markers exist.
-/obj/machinery/maint_vendor/proc/move_after_init(datum/act/timer/A)
+/obj/machinery/maint_vendor/proc/move_after_init(datum/act/timer/A) as null
 	if(!A.mapload)
 		return
 	move_to_marker()
 
-/obj/machinery/maint_vendor/proc/move_to_marker()
+/obj/machinery/maint_vendor/proc/move_to_marker() as null
 	if(GLOB.recycler_vendor_locations.len > 0)
 		var/turf/spot = pick(GLOB.recycler_vendor_locations)
 		forceMove(spot)
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 		log_and_message_admins("[src] tried to move itself, but there was nowhere for it to go! (<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)", null)
 
 
-/obj/machinery/maint_vendor/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/maint_vendor/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 		set_on_state(TRUE)
 	return TRUE
 
-/obj/machinery/maint_vendor/proc/attempt_purchase(mob/user, datum/maint_recycler_vendor_entry/entry)
+/obj/machinery/maint_vendor/proc/attempt_purchase(mob/user, datum/maint_recycler_vendor_entry/entry) as null
 	if(!istype(entry))
 		return
 	if(entry.purchased_by == null)
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 	credit_user(user,-entry.item_cost)
 	entry.purchased_by[user.client.ckey] += 1
 
-/obj/machinery/maint_vendor/proc/purchase_failed(mob/user, reason)
+/obj/machinery/maint_vendor/proc/purchase_failed(mob/user, reason as text) as null
 	if(prob(95))
 		set_screen_state("screen_deny",10)
 	else
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 	play_sfx(src, SFX_RECYCLER_GENERALDENY)
 	return
 
-/obj/machinery/maint_vendor/proc/dispense_item_from_datum(mob/user, datum/maint_recycler_vendor_entry/used_entry)
+/obj/machinery/maint_vendor/proc/dispense_item_from_datum(mob/user, datum/maint_recycler_vendor_entry/used_entry) as null
 	if(!used_entry || !used_entry.object_type_to_spawn)
 		to_chat(user,span_warning("What the fuck?? this is a scam! Nothing happened!"))
 		return;
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 	else
 		set_screen_state("screen_happy",10)
 
-/obj/machinery/maint_vendor/proc/can_user_purchase(mob/user,datum/maint_recycler_vendor_entry/attempted_entry)
+/obj/machinery/maint_vendor/proc/can_user_purchase(mob/user,datum/maint_recycler_vendor_entry/attempted_entry) as num
 	if(!user_balance(user) || user_balance(user) < attempted_entry.item_cost)
 		purchase_failed(user, "Insufficent Balance")
 		return FALSE
@@ -141,12 +141,12 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 	..()
 	look.glow("passiveGlow", when = !power_lost())
 
-/obj/machinery/maint_vendor/proc/set_screen_state(state, duration = 10)
+/obj/machinery/maint_vendor/proc/set_screen_state(state as text, duration = 10 as num) as null
 	if(!is_on) return
 	monitor_screen.icon_state = state
 	after(src, duration, PROC_REF(reset_screen_state))
 
-/obj/machinery/maint_vendor/proc/reset_screen_state()
+/obj/machinery/maint_vendor/proc/reset_screen_state() as null
 	if(!is_on)
 		monitor_screen.icon_state = "screen_off"
 	else
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 		get_asset_datum(/datum/asset/spritesheet_batched/maint_vendor) //for the item icons
 	)
 
-/obj/machinery/maint_vendor/proc/ui_act_purchase(datum/act/op/A, index)
+/obj/machinery/maint_vendor/proc/ui_act_purchase(datum/act/op/A, index as num) as num
 	var/mob/user = A.actor
 	var/datum/maint_recycler_vendor_entry/entry = product_datums[index]
 	attempt_purchase(user,entry)
@@ -196,15 +196,15 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 
 //utility
 
-/obj/machinery/maint_vendor/proc/user_balance(mob/user)
+/obj/machinery/maint_vendor/proc/user_balance(mob/user) as num
 	return user.client?.prefs?.read_preference(/datum/preference/numeric/recycler_points)
 
-/obj/machinery/maint_vendor/proc/credit_user(mob/user, amount)
+/obj/machinery/maint_vendor/proc/credit_user(mob/user, amount as num) as null
 	if(!user || !user.client || !user.client.prefs) return
 	var/currentValue = 	user.client?.prefs?.read_preference(/datum/preference/numeric/recycler_points)
 	user.client?.prefs?.write_preference_by_type(/datum/preference/numeric/recycler_points, currentValue + amount)
 
-/obj/machinery/maint_vendor/proc/set_on_state(state)
+/obj/machinery/maint_vendor/proc/set_on_state(state as num) as null
 	if(is_on == state) return
 	is_on = state
 	if(is_on)
@@ -222,5 +222,5 @@ CAPABILITIES(/obj/machinery/maint_vendor)
 		set_on_state(FALSE)
 
 /// Shows the parts Initialize() built through this holder (the engine's vis_contents verb).
-/obj/machinery/maint_vendor/proc/show_vis_parts(datum/act/timer/A)
+/obj/machinery/maint_vendor/proc/show_vis_parts(datum/act/timer/A) as null
 	vis_add(src, monitor_screen)

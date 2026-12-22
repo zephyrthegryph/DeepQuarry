@@ -9,11 +9,7 @@ import { profileTransition } from '../../profiling/transitions';
 import type { PayloadFieldSample } from '../../profiling/types';
 import { resumeRenderer } from '../../renderer';
 import { hasRevealed, revealWindow } from '../../reveal';
-import {
-  acceptSnapshot,
-  awaitSnapshot,
-  installSnapshotAtom,
-} from '../snapshot';
+import { acceptSnapshot, awaitSnapshot, publishSnapshot } from '../snapshot';
 import { configAtom, store, suspendedAtom, suspendingAtom } from '../store';
 import type { BackendState } from '../types';
 
@@ -129,7 +125,17 @@ export function update(payload: UpdatePayload): void {
   // the shell as suspended. Unsuspending first allows React to mount one frame
   // with the previous interface's/default geometry before this payload lands,
   // which appears as a wrong-sized/positioned cold-open flash.
-  store.set(installSnapshotAtom, payload);
+  // Published HTTP chunks are independent of the per-window browse_rsc flush.
+  // Start only code loading here. Do not mount or reveal before the data arrives.
+  if (
+    payload.config?.opening &&
+    /^https?:\/\//i.test(payload.config.chunk_base_url ?? '')
+  ) {
+    void prepareRequestedInterface(interfaceName)?.catch((error) =>
+      logger.error('Opening module will retry with the data snapshot', error),
+    );
+  }
+  publishSnapshot(store, payload);
   if (payload.config?.opening && payload.generation)
     awaitSnapshot(store, payload.generation, (generation) =>
       Byond.sendMessage('snapshot/resync', { generation }),
@@ -144,7 +150,7 @@ export function update(payload: UpdatePayload): void {
     pendingResume = resumeState;
     // Start storage and route I/O together. Window.tsx will await the already
     // running geometry request once the route supplies its default dimensions.
-    prepareWindowGeometry(payload.config?.window?.key);
+    prepareWindowGeometry(payload.config?.window?.key, generation);
     // Only the bundled frame is safe until the asset acknowledgement.
     // Requesting the editor chunk now could cache a missing module.
     const preparation = payload.config?.opening
@@ -253,7 +259,7 @@ function payloadFieldBreakdown(
 /**
  * Failsafe delay (ms) before resume() reveals the window. The PRIMARY reveal is
  * done by <RevealWindow> in routes.tsx the moment the real interface content mounts
- * (after its lazy chunk loads and Window.tsx has set geometry) â€” that's what makes a
+ * (after its lazy chunk loads and Window.tsx has set geometry) — that's what makes a
  * window appear already-sized instead of flashing at default geometry then resizing.
  * This resume() reveal is kept only as a safety net: if RevealWindow somehow never
  * fires for a window (an unwrapped routing path), the window still becomes visible
@@ -261,11 +267,11 @@ function payloadFieldBreakdown(
  *
  * It MUST be longer than a worst-case COLD interface load (first use of a chunk in a
  * given window's runtime: fetch + script execute + mount), or the failsafe wins the
- * race and reveals the window empty-at-default-geometry before the content mounts â€”
+ * race and reveals the window empty-at-default-geometry before the content mounts —
  * which is exactly the cold-open flicker. A warm open mounts in a few ms; a cold open
  * is well under a couple seconds, so this is set generously. The only cost of a large
  * value is that a genuinely-broken interface (RevealWindow never fires) takes this
- * long to appear â€” an acceptable trade for never flickering and never stranding hidden.
+ * long to appear — an acceptable trade for never flickering and never stranding hidden.
  */
 const RESUME_REVEAL_FAILSAFE_MS = 2500;
 
@@ -278,7 +284,7 @@ export function resume(payload: Pick<UpdatePayload, 'config'>): void {
   // Setup drag
   setupDrag();
   const generation = payload.config?.window?.generation;
-  // Failsafe reveal â€” RevealWindow (routes.tsx) is the primary, content-timed reveal.
+  // Failsafe reveal — RevealWindow (routes.tsx) is the primary, content-timed reveal.
   setTimeout(() => {
     perf.mark('resume/start');
     // Doublecheck if we are not re-suspended.

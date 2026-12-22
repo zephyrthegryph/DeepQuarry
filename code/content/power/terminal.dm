@@ -19,12 +19,12 @@ CAPABILITIES(/obj/machinery/power/terminal)
 	setup(PROC_REF(conceal_under_plating))
 
 /// Under a floor tile it is hidden.
-/obj/machinery/power/terminal/proc/conceal_under_plating()
+/obj/machinery/power/terminal/proc/conceal_under_plating() as null
 	var/turf/T = src.loc
 	if(level==1) hide(!T.is_plating())
 
 // its master disconnects the terminal.
-/obj/machinery/power/terminal/on_destroy(force)
+/obj/machinery/power/terminal/on_destroy(force as num)
 	if(master())
 		master().disconnect_terminal(src)
 	..()

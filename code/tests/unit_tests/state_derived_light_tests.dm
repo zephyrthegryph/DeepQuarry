@@ -4,7 +4,7 @@
 /datum/unit_test/state_derived_light
 	abstract_type = /datum/unit_test/state_derived_light
 
-/datum/unit_test/state_derived_light/proc/lit(atom/A)
+/datum/unit_test/state_derived_light/proc/lit(atom/A) as num
 	return A.light_on && glow_of(A).range > 0
 
 /datum/unit_test/state_derived_light/flashlight

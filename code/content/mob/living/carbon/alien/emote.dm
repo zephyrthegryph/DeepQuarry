@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(alien_default_emotes, list(
+GLOBAL_LIST_INIT(alien_default_emotes, list( //: list(path)
 	/datum/decl/emote/visible,
 	/datum/decl/emote/visible/scratch,
 	/datum/decl/emote/visible/drool,

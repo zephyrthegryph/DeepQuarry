@@ -5,7 +5,7 @@
 	organ_tag = O_EYES
 	parent_organ = BP_HEAD
 	/// r, g, b; null until update_colour() (black).
-	var/list/eye_colour
+	var/list/eye_colour //: list(num)
 	var/innate_flash_protection = FLASH_PROTECTION_NONE as num
 
 /obj/item/organ/internal/eyes/robotize()
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/organ/internal/eyes/grey/colormatch)
 
 /// Robotic eyes let their owner pick the eye colour from the Abilities tab (the General section; no hotkey). The organ is the source, so
 /// the ability goes when the eyes are removed or stop being robotic.
-/obj/item/organ/internal/eyes/handle_organ_mod_special(removed = FALSE)
+/obj/item/organ/internal/eyes/handle_organ_mod_special(removed = FALSE as num)
 	..()
 	if(!istype(owner))
 		return
@@ -44,10 +44,10 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 			asks(/datum/prompt/color, fields = list("title" = "Eye Color", "question" = "Pick a new color for your eyes.", "default" = computed(TYPE_PROC_REF(/mob/living/carbon/human, ability_eye_color_now)), "timeout" = 0), step = "color"),
 			then(TYPE_PROC_REF(/mob/living/carbon/human, ability_change_eye_color))))
 
-/mob/living/carbon/human/proc/ability_has_eyes(datum/act/op/A)
+/mob/living/carbon/human/proc/ability_has_eyes(datum/act/op/A) /*returns: path*/
 	return istype(organ_in(O_EYES), /obj/item/organ/internal/eyes) ? null : /datum/msg/req_failed
 
-/mob/living/carbon/human/proc/ability_eye_color_now(datum/act/op/A)
+/mob/living/carbon/human/proc/ability_eye_color_now(datum/act/op/A) as text
 	var/obj/item/organ/internal/eyes/E = organ_in(O_EYES)
 	return istype(E) ? E.eye_rgb() : rgb(0, 0, 0)
 
@@ -62,7 +62,7 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 	return OP_OK
 
 /// Asks the owner for a new eye colour (the makeover kit opens this beside its appearance window).
-/obj/item/organ/internal/eyes/proc/change_eye_color()
+/obj/item/organ/internal/eyes/proc/change_eye_color() as null
 	if(!owner)
 		return
 	open_request(src, /datum/prompt/color/eye_color, PROC_REF(eye_color_picked), answerer = owner, default = eye_rgb())
@@ -81,17 +81,17 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 		return "no longer your eyes"
 	return null
 
-/obj/item/organ/internal/eyes/proc/eye_color_picked(datum/act/request/A)
+/obj/item/organ/internal/eyes/proc/eye_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_eye_color(A.answer.value)
 
 /// Sets the owner's eye colour to the hex colour `new_color` and syncs the organ's own colour list.
-/obj/item/organ/internal/eyes/proc/apply_eye_color(new_color)
+/obj/item/organ/internal/eyes/proc/apply_eye_color(new_color as text) as null
 	if(!new_color || !owner)
 		return
 	// input() supplies us with a hex color, which we can't use, so we convert it to rbg values.
-	var/list/new_color_rgb_list = hex2rgb(new_color)
+	var/list/new_color_rgb_list /*: list(num) */ = hex2rgb(new_color)
 	// First, update mob vars.
 	owner.looks.set_eyes_color(rgb(new_color_rgb_list[1], new_color_rgb_list[2], new_color_rgb_list[3]))
 	// Now sync the organ's eye_colour list.
@@ -105,21 +105,21 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 	..()
 
 /// The eye colour as a hex string.
-/obj/item/organ/internal/eyes/proc/eye_rgb()
+/obj/item/organ/internal/eyes/proc/eye_rgb() as text
 	return eye_colour ? rgb(eye_colour[1], eye_colour[2], eye_colour[3]) : rgb(0, 0, 0)
 
-/obj/item/organ/internal/eyes/proc/update_colour()
+/obj/item/organ/internal/eyes/proc/update_colour() as null
 	if(!owner)
 		return
 	eye_colour = hex2rgb(owner.looks.eyes_color)
 
-/obj/item/organ/internal/eyes/apply_lesion_damage(amount, lesion_type = null, silent = FALSE)
+/obj/item/organ/internal/eyes/apply_lesion_damage(amount as num, lesion_type /*: path */ = null, silent = FALSE as num)
 	var/oldbroken = is_broken()
 	. = ..()
 	if(is_broken() && !oldbroken && owner && !owner.stat)
 		to_chat(owner, span_danger("You go blind!"), type = MESSAGE_TYPE_WARNING)
 
-/obj/item/organ/internal/eyes/organ_tick(cycles) //Eye damage replaces the old eye_stat var.
+/obj/item/organ/internal/eyes/organ_tick(cycles as num) //Eye damage replaces the old eye_stat var.
 	..()
 	if(!owner) return
 
@@ -128,7 +128,7 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 	if(is_broken())
 		owner.status_at_least(STAT_BLINDED, 20)
 
-/obj/item/organ/internal/eyes/handle_germ_effects(cycles)
+/obj/item/organ/internal/eyes/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 
@@ -141,10 +141,10 @@ CAPABILITY_DEF(robotic_eyes, CAP_ROBOTIC_EYES, key = NONE)
 			owner.custom_pain("Your eyes are watering, making it harder to see clearly for a moment.",1)
 			owner.status_adjust(STAT_BLURRY, 10)
 
-/obj/item/organ/internal/eyes/proc/get_total_protection(flash_protection = FLASH_PROTECTION_NONE)
+/obj/item/organ/internal/eyes/proc/get_total_protection(flash_protection = FLASH_PROTECTION_NONE as num) as num
 	return (flash_protection + innate_flash_protection)
 
-/obj/item/organ/internal/eyes/proc/additional_flash_effects(intensity) as num
+/obj/item/organ/internal/eyes/proc/additional_flash_effects(intensity as num) as num
 	return -1
 
 /// Robotic eyes blur their owner's sight on a pulse.

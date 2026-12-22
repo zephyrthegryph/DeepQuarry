@@ -2,7 +2,7 @@
 // messages mean (speech, typing bubbles, the live preview's rules) is the client's, in code/content/client/chat_speech.dm.
 
 /// A long entry arrives in packets (tgui's sendMessage splits it); returns the whole payload once the last one is in, else null.
-/datum/tgui_panel/proc/handle_packets(id, total_packets, packet, mob/user)
+/datum/tgui_panel/proc/handle_packets(id as text, total_packets as text, packet as text, mob/user) /*returns: json*/
 	id = text2num(id)
 
 	var/total = text2num(total_packets)
@@ -34,5 +34,5 @@
 		return null
 	return json_decode(assembled_payload)
 
-/datum/tgui_panel/proc/clear_oversized_payload()
+/datum/tgui_panel/proc/clear_oversized_payload() as null
 	partial_packets = null

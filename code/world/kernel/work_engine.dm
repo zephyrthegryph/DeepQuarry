@@ -1,7 +1,7 @@
 /// The work-item engine: registration, the phase graph and the run loop (doc/rewrite/kernel.md sec 1.2).
 
 /// Adds `W` for `owner_type`. The same key again replaces the older item. Marks the phase graph stale.
-/datum/controller/kernel/proc/register_work(owner_type, datum/work_item/W)
+/datum/controller/kernel/proc/register_work(owner_type /*: path */, datum/work_item/W) as /datum/work_item
 	W.owner_type = owner_type
 	W.test_owned = !isnull(test_now)
 	if(!W.handler && !istype(W, /datum/work_item/stage))
@@ -38,7 +38,7 @@
 	return W
 
 /// Drops every item `owner_type` registered.
-/datum/controller/kernel/proc/unregister_work(owner_type)
+/datum/controller/kernel/proc/unregister_work(owner_type /*: path */) as null
 	for(var/datum/work_item/W as anything in work_by_owner[owner_type])
 		work_all -= W
 		work_by_key -= W.key
@@ -49,13 +49,13 @@
 	test_dirty = TRUE
 
 /// The items of `phase` in dependency order. Rebuilds and revalidates the graph when items changed.
-/datum/controller/kernel/proc/items_of_phase(phase)
+/datum/controller/kernel/proc/items_of_phase(phase as num) as /list /*returns: list(/datum/work_item)*/
 	if(work_dirty || !phase_items)
 		rebuild_work_graph()
 	return phase_items[phase]
 
 /// `member` left membership key `key`: the items that sweep the key forget its execution token.
-/datum/controller/kernel/proc/member_left(key, datum/member)
+/datum/controller/kernel/proc/member_left(key /*: path */, datum/member) as null
 	for(var/datum/work_item/W as anything in work_by_members[key])
 		W.forget(member)
 
@@ -63,24 +63,24 @@
 /// and orders each phase. Edges to an earlier phase are satisfied already; an edge to a later phase, a target
 /// that names nothing, and a cycle are recorded in work_errors. Items caught in a cycle still run, in
 /// registration order after the ordered ones: a bad graph must not silence gameplay, it must be caught by the test.
-/datum/controller/kernel/proc/rebuild_work_graph()
+/datum/controller/kernel/proc/rebuild_work_graph() as null
 	work_dirty = FALSE
 	work_due_reset()
 	work_errors = list()
 	phase_items = new /list(KERNEL_PHASE_COUNT)
-	var/list/missing = list()
-	var/list/deps = list()
-	var/list/scheduled = list()
+	var/list/missing /*: list(text) */ = list()
+	var/list/deps /*: list(/datum/work_item = list(/datum/work_item)) */ = list()
+	var/list/scheduled /*: list(/datum/work_item) */ = list()
 	// The live graph holds the live items and a test's graph the test-owned ones (test_enter() builds that one).
 	for(var/datum/work_item/W as anything in work_all)
 		if(!W.event && (W.test_owned == test_stepping || W.shared_graph))
 			scheduled += W
 	for(var/datum/work_item/W as anything in scheduled)
-		var/list/resolved = list()
+		var/list/resolved /*: list(/datum/work_item) */ = list()
 		if(W.phase < KERNEL_PHASE_K || W.phase > KERNEL_PHASE_G || W.phase == KERNEL_PHASE_U)
 			missing += "[W.key]: phase [W.phase] is not a phase work items run in"
 		for(var/target in W.after)
-			var/list/found = list()
+			var/list/found /*: list(/datum/work_item) */ = list()
 			if(ispath(target))
 				found = work_by_owner[target]
 			else
@@ -101,12 +101,12 @@
 		deps[W] = resolved
 	var/datum/graph_check/G = graph_validate(scheduled, deps, missing)
 	work_errors = G.errors
-	var/list/ordered = G.order
-	var/list/leftover = scheduled - ordered
+	var/list/ordered /*: list(/datum|/datum/work_item) */ = G.order
+	var/list/leftover /*: list(/datum/work_item) */ = scheduled - ordered
 	ordered += leftover
 	// The scheduler's pieces run ahead of the rest of their phase (stable: their own `after` order holds among themselves).
-	var/list/head = list()
-	var/list/rest = list()
+	var/list/head /*: list(/datum/work_item) */ = list()
+	var/list/rest /*: list(/datum/work_item) */ = list()
 	for(var/datum/work_item/W as anything in ordered)
 		// The input items (the inbox drain, then the held keys that move every player) lead phase K with the scheduler's pieces: the lighting step, tgui, the
 		// database and the ticker take whatever budget the tick has left, so none of them can spend it before a step is taken or a click is served.
@@ -130,7 +130,7 @@
 /// Runs the due items of `phase`, in order. `lane` (phase P) restricts the run to that lane. `limit_abs` is the
 /// absolute tick usage to stay under; an item that runs out of budget mid-sweep resumes next pass. Returns TRUE
 /// when nothing was left unfinished. `now` is the time due dates are compared against (tests inject it).
-/datum/controller/kernel/proc/work_run_phase(phase, limit_abs, lane = 0 as num, now as num) as num
+/datum/controller/kernel/proc/work_run_phase(phase as num, limit_abs as num, lane = 0 as num, now as num) as num
 	. = TRUE
 	if(work_dirty || !phase_items)
 		rebuild_work_graph()
@@ -139,7 +139,7 @@
 	if(now < phase_due[due_key])
 		return
 	// Phase P runs once per lane: each pass walks only that lane's items (rebuild_work_graph() files them).
-	var/list/items = (lane && phase == KERNEL_PHASE_P) ? phase_lane_items[lane] : phase_items[phase]
+	var/list/items /*: list(/datum/work_item|list(/datum/work_item)) */ = (lane && phase == KERNEL_PHASE_P) ? phase_lane_items[lane] : phase_items[phase]
 	var/soonest = INFINITY
 	for(var/datum/work_item/W as anything in items)
 		if(lane && W.lane != lane)
@@ -187,7 +187,7 @@
 
 /// Forgets every phase list's earliest due date, so each is walked again on its next pass: an item was woken, added
 /// or rescheduled from outside the walk.
-/datum/controller/kernel/proc/work_due_reset()
+/datum/controller/kernel/proc/work_due_reset() as null
 	// In place: the live graph and a test's graph each keep their list, and both forget.
 	if(length(phase_due) != KERNEL_PHASE_COUNT + LANE_COUNT)
 		phase_due = new /list(KERNEL_PHASE_COUNT + LANE_COUNT)
@@ -198,7 +198,7 @@
 		test_due[i] = 0
 
 /// Runs one item if it is due and its latency class is admitted. Returns FALSE when it ran out of budget with work left.
-/datum/controller/kernel/proc/run_item(datum/work_item/W, limit_abs as num, now as num)
+/datum/controller/kernel/proc/run_item(datum/work_item/W, limit_abs as num, now as num) as num
 	if(W.parked)
 		if(!W.fault_parked || W.next_run > now)
 			return TRUE
@@ -277,7 +277,7 @@
 	return done
 
 /// A memberless item: one call. Returns TRUE when done (a yield is not done).
-/datum/controller/kernel/proc/run_item_once(datum/work_item/W, datum/owner, now as num)
+/datum/controller/kernel/proc/run_item_once(datum/work_item/W, datum/owner, now as num) as num
 	// Only an urgent-capable item can have been run ahead of its cadence (kernel_urgent()); the rest skip the token read.
 	if(W.urgent && !W.yielded && W.token_current(null, now))
 		// An urgent run already covered this instant.
@@ -313,7 +313,7 @@
 /// A member item: one sweep over the members, resumed where it stopped when it ran out of budget. A member that
 /// already ran at this instant (an urgent run: its execution token is current) is skipped, so the elapsed time
 /// it covered is applied once.
-/datum/controller/kernel/proc/run_item_members(datum/work_item/W, datum/owner, limit_abs, now as num) as num
+/datum/controller/kernel/proc/run_item_members(datum/work_item/W, datum/owner, limit_abs as num, now as num) as num
 	var/list/members = members_of(W.members)
 	var/i = W.cursor || 1
 	W.cursor = 0
@@ -367,7 +367,7 @@
  * when it ran out of budget; a pass that ran its share leaves the sweep open (W.cursor) for the next pass.
  */
 // The kernel clock: a per-sweep timestamp of the scheduler itself, not a per-entity expiry
-/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs, now as num) as num
+/datum/controller/kernel/proc/run_item_spread(datum/work_item/W, datum/owner, limit_abs as num, now as num) as num
 	var/list/members = members_of(W.members)
 	var/count = length(members)
 	if(!W.cursor)

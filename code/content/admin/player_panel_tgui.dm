@@ -1,12 +1,7 @@
-// Structured TGUI player panel — replaces the legacy
-// /datum/admins/proc/player_panel_new() HTML+JS table. Each player
-// row ships as structured data; React renders a filterable list with
-// per-player action buttons (Edit / PM / Traitor?). No JS-driven
-// in-browser filter; React handles the filter natively.
-
+// Staff roster shared by the command browser and stat panel.
 /datum/player_panel
 	var/datum/admins/owner_admin
-	var/list/shown_players
+	var/list/shown_players //: list(list(text = null|num|text))
 
 /datum/player_panel/New(datum/admins/owner_admin)
 	..()
@@ -21,8 +16,8 @@ CAPABILITIES(/datum/player_panel)
 	op("admin_opts", ui_act("admin_opts", arg("ref", schema_ref(/mob))), then(PROC_REF(ui_act_admin_opts)))
 	op("private_message", ui_act("private_message", arg("ref", schema_ref(/mob))), then(PROC_REF(ui_act_private_message)))
 	op("traitor", ui_act("traitor", arg("ref", schema_ref(/mob))), then(PROC_REF(ui_act_traitor)))
-	op("check_antagonists", ui_act("check_antagonists", arg("ref", schema_ref(/mob))), then(PROC_REF(ui_act_check_antagonists)))
-	op("refresh", ui_act("refresh", arg("ref", schema_ref(/mob))), then(PROC_REF(ui_act_refresh)))
+	op("check_antagonists", ui_act("check_antagonists"), then(PROC_REF(ui_act_check_antagonists)))
+	op("refresh", ui_act("refresh"), then(PROC_REF(ui_act_refresh)))
 
 /datum/player_panel/ui_opening(mob/user, datum/tgui/ui)
 	snapshot_players()
@@ -31,8 +26,8 @@ CAPABILITIES(/datum/player_panel)
 	SStgui.close_uis(src)
 	spent(src, user)
 
-/datum/player_panel/proc/snapshot_players()
-	var/list/players = list()
+/datum/player_panel/proc/snapshot_players() as null
+	var/list/players /*: list(list(text = null|num|text)) */ = list()
 	for(var/mob/M in sort_mobs())
 		if(!M.ckey)
 			continue
@@ -84,12 +79,10 @@ CAPABILITIES(/datum/player_panel)
 /datum/player_panel/ui_data(datum/act/eval/A)
 	return list("players" = shown_players || list())
 
-/datum/player_panel/proc/ui_gate(datum/act/op/A)
-	if(!owner_admin)
-		return FALSE
-	return TRUE
+/datum/player_panel/proc/ui_gate(datum/act/op/A) as num
+	return !!owner_admin && admin_holder_of(A.actor?.client) == owner_admin && admin_can(A.actor.client, R_HOLDER)
 
-/datum/player_panel/proc/ui_act_admin_opts(datum/act/op/A, ref)
+/datum/player_panel/proc/ui_act_admin_opts(datum/act/op/A, ref /*: /mob */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -102,7 +95,7 @@ CAPABILITIES(/datum/player_panel)
 		SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_player_panel, target)
 	return TRUE
 
-/datum/player_panel/proc/ui_act_private_message(datum/act/op/A, ref)
+/datum/player_panel/proc/ui_act_private_message(datum/act/op/A, ref /*: /mob */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -115,7 +108,7 @@ CAPABILITIES(/datum/player_panel)
 		user.client.cmd_admin_pm(target)
 	return TRUE
 
-/datum/player_panel/proc/ui_act_traitor(datum/act/op/A, ref)
+/datum/player_panel/proc/ui_act_traitor(datum/act/op/A, ref /*: /mob */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -129,38 +122,26 @@ CAPABILITIES(/datum/player_panel)
 		return TRUE
 	if(user?.client)
 		SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_traitor_panel, target)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/player_panel/proc/ui_act_check_antagonists(datum/act/op/A, ref)
+/datum/player_panel/proc/ui_act_check_antagonists(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
-		return FALSE
-	if(isnull(ref))
-		return FALSE
-	var/mob/target = ref
-	if(!ismob(target))
 		return FALSE
 	owner_admin.open_round_status_panel(user)
 	return TRUE
 
-/datum/player_panel/proc/ui_act_refresh(datum/act/op/A, ref)
+/datum/player_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
-	if(isnull(ref))
-		return FALSE
-	var/mob/target = ref
-	if(!ismob(target))
-		return FALSE
 	snapshot_players()
-	SStgui.update_uis(src)
 	return TRUE
 
 /datum/admins
 	var/datum/player_panel/tgui_player_panel
 
-/datum/admins/proc/open_player_panel_tgui(client/user)
-	if(!check_rights_for(user, R_HOLDER))
+/datum/admins/proc/open_player_panel_tgui(client/user) as null
+	if(admin_holder_of(user) != src || !check_rights_for(user, R_HOLDER))
 		return
 	if(!tgui_player_panel)
 		rel_set(src, nameof(tgui_player_panel), new /datum/player_panel(src))

@@ -7,23 +7,23 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The person empties the spray bottle (the menu entry), answering yes to the question.
-/proc/rc_empty_spray(mob/actor, obj/item/reagent_containers/spray/S)
+/proc/rc_empty_spray(mob/actor, obj/item/reagent_containers/spray/S) as null
 	test_menu(actor, S, "empty")
 	test_answer(actor, TRUE)
 
 /// The person turns the hose nozzle's dial (an alt-click on it).
-/datum/unit_test/p2_reagents/proc/rc_dial(mob/living/carbon/human/H, obj/item/reagent_containers/spray/chemsprayer/hosed/S)
+/datum/unit_test/p2_reagents/proc/rc_dial(mob/living/carbon/human/H, obj/item/reagent_containers/spray/chemsprayer/hosed/S) as null
 	rc_alt_click(H, S, S)
 
 /// How many spray puffs of the world are around `where`.
-/datum/unit_test/p2_reagents/proc/rc_puffs(atom/where)
+/datum/unit_test/p2_reagents/proc/rc_puffs(atom/where) as num
 	var/count = 0
 	for(var/obj/effect/effect/water/W in range(8, where))
 		count++
 	return count
 
 /// The spray's reagents total.
-/proc/rc_units(obj/item/reagent_containers/C)
+/proc/rc_units(obj/item/reagent_containers/C) as num
 	return round(C.reagents.total_volume, 0.01)
 
 // ---------------------------------------------------------------------------------------------------------------------

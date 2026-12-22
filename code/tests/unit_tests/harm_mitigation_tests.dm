@@ -12,7 +12,7 @@
 	/// Amount entering injure()'s pipeline, keyed by kind, for the split-hit check.
 	var/list/split_shares
 
-/datum/unit_test/harm_kind_declarations/proc/on_split_explained(datum/act/notice/N)
+/datum/unit_test/harm_kind_declarations/proc/on_split_explained(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injury_explained/event = N
 	var/list/stages = event.stages
@@ -79,7 +79,7 @@
 /datum/unit_test/harm_armor_by_kind
 	var/list/explained
 
-/datum/unit_test/harm_armor_by_kind/proc/on_explained(datum/act/notice/N)
+/datum/unit_test/harm_armor_by_kind/proc/on_explained(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injury_explained/event = N
 	var/list/stages = event.stages
@@ -137,9 +137,9 @@
 /// records every stage for the living_injury_explained event.
 /datum/unit_test/harm_mitigation_pipeline
 	var/list/explained
-	var/explained_kind
+	var/explained_kind //: num|text|null
 
-/datum/unit_test/harm_mitigation_pipeline/proc/on_explained(datum/act/notice/N)
+/datum/unit_test/harm_mitigation_pipeline/proc/on_explained(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injury_explained/event = N
 	var/list/stages = event.stages

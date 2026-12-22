@@ -13,7 +13,7 @@
 
 /datum/capability/compartment
 	/// BAY_*: the bay this boundary belongs to.
-	var/bay
+	var/bay //: num|text|null
 	/// Shares (0..1) of each PATH_EFFECT_* that cross.
 	var/heat = 1 as num
 	var/damage = 1 as num
@@ -21,7 +21,7 @@
 	var/gas = TRUE as num
 
 /// The share (0..1) of `effect` (PATH_EFFECT_*) that crosses this boundary.
-/datum/capability/compartment/proc/transmission(effect)
+/datum/capability/compartment/proc/transmission(effect as num) as num
 	switch(effect)
 		if(PATH_EFFECT_HEAT)
 			return heat
@@ -34,7 +34,7 @@
 	return 1
 
 /// A's compartment for `bay`, or null when it declares none.
-/proc/compartment_of(atom/A, bay) as /datum/capability/compartment
+/proc/compartment_of(atom/A, bay as text) as /datum/capability/compartment
 	for(var/datum/capability/compartment/C as anything in caps_all(A))
 		if(istype(C) && C.bay == bay)
 			return C
@@ -42,7 +42,7 @@
 
 /// The share of `effect` a slot of `holder` that sits in a bay lets through that bay's boundary.
 /// 1 for a slot with no bay, or a bay the holder never declared (transmission fails open; ops fail closed).
-/proc/bay_share(atom/holder, datum/relation_definition/slot/def, effect)
+/proc/bay_share(atom/holder, datum/relation_definition/slot/def, effect as num) as num
 	if(!def.at)
 		return 1
 	var/datum/capability/compartment/C = compartment_of(holder, def.at)

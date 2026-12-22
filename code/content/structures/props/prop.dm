@@ -20,7 +20,7 @@
 	density = TRUE
 	anchored = TRUE
 	var/interaction_message = null as text|null
-	var/state
+	var/state //: num|text|null
 	/// The service panel of a prop that has one is open (change_state "panel_open" / "panel_closed").
 	var/panel_shown = FALSE as num
 
@@ -29,19 +29,20 @@ CAPABILITIES(/obj/structure/prop)
 	op("message", hand(), label("Use"), priority(OP_PRIORITY_DEFAULT), when(nameof(interaction_message)), then(PROC_REF(interaction_hand)))   // under whatever else a prop does with a hand
 
 /// Used to tell the player that this isn't useful for anything.
-/obj/structure/prop/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
-	if(!istype(user))
+/obj/structure/prop/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return OP_OK
+	var/mob/living/user = acting_mob
 	to_chat(user, interaction_message)
 	return OP_OK
 
-/obj/structure/prop/proc/change_state(state)
+/obj/structure/prop/proc/change_state(state /*: text */) as null
 	SHOULD_CALL_PARENT(TRUE)
 	set_state(state)
 
 /// Helper so admins can varedit the state easily.
-/obj/structure/prop/vv_edit_var(var_name, var_value)
+/obj/structure/prop/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	if(var_name == "state")
 		change_state(var_value)
 	else

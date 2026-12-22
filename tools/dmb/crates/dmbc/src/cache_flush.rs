@@ -4,7 +4,7 @@
 //! request replied, so the client waited for a write nothing in its reply depends on. The daemon now hands the finished spool
 //! to a flush thread and replies once the output is installed. Everything that could observe the difference waits for the
 //! flush first:
-//! * a later request of the same cache root, when it first opens the cache ([`wait`], called by `LazyDisk::writer`);
+//! * a later writer on the same root ([`wait`], called by `LazyDisk::writer`). Readers open committed segments independently.
 //! * a later flush of that root (flushes of one root run in order);
 //! * the daemon's cache budget pass and its exit (retire, idle exit, supersession: [`wait_all`]).
 //!

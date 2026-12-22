@@ -13,7 +13,7 @@
 /// (or needs no power). Machines under test must not depend on the map grid:
 /// the test map's APC cells drain over a long run, and an unpowered machine
 /// never reaches the state a test checks.
-/proc/test_powered_floor()
+/proc/test_powered_floor() as /turf/simulated/floor
 	for(var/turf/simulated/floor/candidate in world)
 		if(!candidate.turf_air() || candidate.blocks_air)
 			continue
@@ -27,19 +27,19 @@
 /datum/gas_dependency_probe
 	var/list/heard
 
-/datum/gas_dependency_probe/proc/on_dependency(datum/native_watch/world/watch, reason, source, source_kind)
+/datum/gas_dependency_probe/proc/on_dependency(datum/native_watch/world/watch, reason as text, source, source_kind as text) as null
 	LAZYADD(heard, source)
 
 /// Empty the gas wake pipeline before a focused wake assertion. A full-suite run can inherit
 /// thousands of wakes from earlier fixtures; bounding an assertion by an arbitrary number of
 /// scans then tests queue position rather than whether the new mutation wakes its device.
-/proc/atmos_test_drain_dependency_queue()
+/proc/atmos_test_drain_dependency_queue() as null
 	gas_wakes_deliver()
 
 /// Publish a synthetic fixture through the same Rust-authoritative port graph
 /// used by map setup. Allocate every port before queueing edges so fixture order
 /// cannot hide a missing reciprocal connection.
-/proc/atmos_test_publish_rust_pipenets(list/machines)
+/proc/atmos_test_publish_rust_pipenets(list/machines) as null
 	for(var/obj/machinery/atmospherics/machine as anything in machines)
 		machine.rust_allocate_pipe_ports()
 	for(var/obj/machinery/atmospherics/machine as anything in machines)
@@ -68,7 +68,7 @@
 /// mixture (the algae farm's `internal`), which is created at the same point.
 GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 
-/proc/make_preboot_gas_probe()
+/proc/make_preboot_gas_probe() as /datum/gas_mixture
 	var/datum/gas_mixture/probe = new(CELL_VOLUME)
 	probe.adjust_gas(GAS_O2, 42)
 	heat_set(probe, T20C, HEAT_SOURCE_OTHER)
@@ -1032,7 +1032,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 /// actually built by init_immediate_calculate_adjacent_turfs during world
 /// init. If init never ran or the proc skipped these turfs, the test that
 /// uses this pair won't be testable — but that's the bug we want to surface.
-/proc/atmos_test_find_floor_pair_with_real_adjacency()
+/proc/atmos_test_find_floor_pair_with_real_adjacency() as /list
 	// Restore walls so we don't return a walled-off turf from a prior test.
 	atmos_test_restore_walls()
 	for(var/turf/simulated/floor/cand in world)
@@ -1053,7 +1053,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 /// gas (FRAME_DT = 0.5 s simulated), and its events (reactions, visuals,
 /// spacewind) are dispatched as fire() would.
 #define ATMOS_TEST_MAX_WAIT (10 SECONDS)
-/proc/atmos_test_wait_real_ssair_ticks(ticks)
+/proc/atmos_test_wait_real_ssair_ticks(ticks as num) as num
 	SSair.run_gas_frames(ticks)
 	return ticks
 
@@ -1061,7 +1061,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 /// Runs up to `max_fires` gas frames, stopping early once no registered turf
 /// in the frames' events is still moving. Kept for callers that used to wait
 /// for the async worker to go idle; frames are deterministic now.
-/proc/unit_test_wait_air_until_quiescent(max_fires, settle_fires = 3)
+/proc/unit_test_wait_air_until_quiescent(max_fires as num, settle_fires = 3 as num) as num
 	SSair.run_gas_frames(max_fires)
 	return max_fires
 
@@ -1074,7 +1074,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 ///   2. Any floor pair with built adjacency anywhere on the map.
 /// Sealed-room pairs let mass-conservation tests check totals — the gas
 /// can't leak out because the walls really block it.
-/proc/atmos_test_find_floor_pair()
+/proc/atmos_test_find_floor_pair() as /list
 	// Restore any walls left by a previous test's isolate_pair so we don't
 	// hand back a turf that's been walled off.
 	atmos_test_restore_walls()
@@ -1100,7 +1100,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 /// Find a colinear line of `count` open floors, preferring the sealed test room
 /// (unit_test landmark) so the line is genuinely interior. Force-builds adjacency
 /// on the returned turfs so callers can rely on atmos_adjacent_turfs immediately.
-/proc/atmos_test_find_floor_line(count)
+/proc/atmos_test_find_floor_line(count as num) as /list
 	atmos_test_restore_walls()
 	var/list/seeds = list()
 	var/obj/effect/landmark/test_corner = locate_in_list(REGISTRY_MEMBERS(REGISTRY_LANDMARKS), /obj/effect/landmark/unit_test_bottom_left)
@@ -1162,7 +1162,7 @@ GLOBAL_DATUM(preboot_gas_probe, /datum/gas_mixture)
 /// single flat deck so find_floor_pair() happened to hand back clean 2-D pairs,
 /// but Southern Cross is multi-z and pipe-dense, so the tests must select their
 /// own clean substrate rather than trusting the generic adjacency finder.
-/proc/atmos_test_find_clear_pipe_run(count)
+/proc/atmos_test_find_clear_pipe_run(count as num) as /list
 	atmos_test_restore_walls()
 	// A room the map regulates (vents, scrubbers, freezers, heaters, air alarms) drifts as world time passes: the first pass keeps to quiet rooms, the second takes what is left.
 	for(var/pass in 1 to 2)
@@ -1211,14 +1211,14 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 /// A turf cell's temperature is its energy over its heat capacity, so an empty cell has none to set:
 /// temperature writes to it change nothing and wake no watch. Snapshot the air first
 /// (atmos_test_snapshot_air()) so restore_atmos() puts it back.
-/proc/atmos_test_fill_standard_air(turf/open/T, temperature = T20C)
+/proc/atmos_test_fill_standard_air(turf/open/T, temperature = T20C as num) as null
 	T.turf_air().clear()
 	T.turf_air().set_moles(/datum/gas/oxygen, MOLES_O2STANDARD)
 	T.turf_air().set_moles(/datum/gas/nitrogen, MOLES_N2STANDARD)
 	heat_set(T.turf_air(), temperature, HEAT_SOURCE_OTHER)
 
 /// Snapshots a turf and the turfs its gas spreads to, so a test that vents or heats one turf leaves the neighbourhood as it found it.
-/proc/atmos_test_snapshot_air_around(turf/open/T)
+/proc/atmos_test_snapshot_air_around(turf/open/T) as null
 	if(!istype(T))
 		return
 	atmos_test_snapshot_air(T)
@@ -1226,14 +1226,14 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 		atmos_test_snapshot_air(N)
 
 /// Snapshots the air of every open turf in the area of `T`, for a test that raises an alarm or drives the area's devices: they move gas on turfs the test never names.
-/proc/atmos_test_snapshot_area_air(turf/T)
+/proc/atmos_test_snapshot_area_air(turf/T) as null
 	var/area/room = get_area(T)
 	if(!room)
 		return
 	for(var/turf/open/N in room)
 		atmos_test_snapshot_air(N)
 
-/proc/atmos_test_snapshot_air(turf/open/T)
+/proc/atmos_test_snapshot_air(turf/open/T) as null
 	if(!istype(T) || !T.turf_air())
 		return
 	GLOB.current_test?.capture_ambient() // before the first floor is declared: the put-back covers every floor the test claims
@@ -1243,7 +1243,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 	GLOB.atmos_test_air_snapshots[T] = T.turf_air().copy()
 
 /// Per-test cleanup invoked by /datum/unit_test/restore_atmos().
-/proc/atmos_test_restore_state()
+/proc/atmos_test_restore_state() as null
 	atmos_test_restore_walls()
 	for(var/turf/open/T as anything in GLOB.atmos_test_air_snapshots)
 		var/datum/gas_mixture/original = GLOB.atmos_test_air_snapshots[T]
@@ -1262,7 +1262,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 /// This is not white-boxing: we use ChangeTurf (the production API), produce
 /// real wall turfs (the production type), and the engine respects them via
 /// the same blocks_air check it uses for mapped walls.
-/proc/atmos_test_isolate_pair(turf/open/A, turf/open/B)
+/proc/atmos_test_isolate_pair(turf/open/A, turf/open/B) as null
 	// Roll back walls from any previous isolate call so we always start clean.
 	atmos_test_restore_walls()
 	if(!istype(A) || !istype(B))
@@ -1299,7 +1299,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 	SSair.run_gas_frames(1)
 
 
-/proc/atmos_test_isolate_triple(turf/open/A, turf/open/B, turf/open/C)
+/proc/atmos_test_isolate_triple(turf/open/A, turf/open/B, turf/open/C) as null
 	atmos_test_restore_walls()
 	if(!istype(A) || !istype(B) || !istype(C))
 		return
@@ -1337,7 +1337,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 	SSair.run_gas_frames(1)
 
 
-/proc/atmos_test_restore_walls()
+/proc/atmos_test_restore_walls() as null
 	var/list/restored_turfs = list()
 	for(var/turf/T as anything in GLOB.atmos_test_walled_turfs)
 		var/original_type = GLOB.atmos_test_walled_turfs[T]
@@ -1363,7 +1363,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 /// Returns the created space turf, or null if no convertible neighbor existed.
 /// The original neighbor type is tracked in atmos_test_walled_turfs so
 /// atmos_test_restore_walls() rolls it back.
-/proc/atmos_test_open_to_space(turf/floor)
+/proc/atmos_test_open_to_space(turf/floor) as /turf/space
 	if(!isturf(floor))
 		return null
 	var/turf/fallback_neighbor
@@ -1410,7 +1410,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 	return null
 
 /// Legacy entry point — runs N gas frames (the list argument is ignored).
-/proc/atmos_test_drive_ticks(list/turfs, ticks)
+/proc/atmos_test_drive_ticks(list/turfs /*: list(/turf) */, ticks as num) as null
 	atmos_test_wait_real_ssair_ticks(ticks)
 
 
@@ -1892,7 +1892,7 @@ GLOBAL_LIST_EMPTY(atmos_test_air_snapshots)
 /// Takes the scratch column down: reverts its turfs to space and restores the
 /// connectivity table. (world.maxz can't shrink; the spare levels are left as
 /// inert space, which no later test's floor/open searches match.)
-/datum/unit_test/multiz_spread_through_open_turf/proc/teardown_scratch_column(lower_z, upper_z, cx, cy, old_connected)
+/datum/unit_test/multiz_spread_through_open_turf/proc/teardown_scratch_column(lower_z as num, upper_z, cx, cy, old_connected as num) as null
 	for(var/z in list(lower_z, upper_z))
 		var/turf/center = locate(cx, cy, z)
 		if(!center)
@@ -4221,6 +4221,12 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 		"air alarm did not register the matching vent status tag")
 	var/area/room = A.alarm_area_ref()
 	if(kept)
+		A.receive_signal(status)
+		TEST_ASSERT_EQUAL(LAZYACCESS(room.air_vent_info, tag), kept, "repeat delivery replaced the area's owned reading")
+		var/list/next_fields = status.data.Copy()
+		next_fields["power"] = 1
+		room.air_device_report(AREA_AIR_VENT, tag, next_fields)
+		TEST_ASSERT_EQUAL(kept.fields, next_fields, "the area did not publish the latest fields")
 		rel_remove(room, nameof(room.air_vent_info), kept)
 	LAZYREMOVE(A.alarm_area_ref().air_vent_names, tag)
 	qdel(status)
@@ -4462,7 +4468,7 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 /datum/unit_test/closed_firedoor_is_event_driven/Run()
 	run_firedoor_case()
 
-/datum/unit_test/closed_firedoor_is_event_driven/proc/run_firedoor_case()
+/datum/unit_test/closed_firedoor_is_event_driven/proc/run_firedoor_case() as null
 	atmos_test_drain_dependency_queue()
 	var/list/pair = atmos_test_find_clear_pipe_run(2)
 	TEST_ASSERT_NOTNULL(pair, "no adjacent floors for firedoor dependency test")
@@ -5562,6 +5568,9 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 	var/obj/machinery/atmospherics/unary/cryo_cell/C = new(T)
 	TEST_ASSERT_NOTNULL(C, "cryo_cell failed to construct")
 	TEST_ASSERT_NOTNULL(C.air_contents, "cryo air_contents null")
+	var/list/reservoir = C.interior_heat_reservoir()
+	TEST_ASSERT_EQUAL(reservoir, GLOB.heat_coupling_none, "the cryo occupant already has its own heat link")
+	TEST_ASSERT_EQUAL(reservoir[1], HEAT_TARGET_NONE, "the room must not supply another heat link")
 	qdel(C)
 
 
@@ -7639,7 +7648,7 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 /// air through toward the other (CANATMOSPASS). Vertical pairs also need the
 /// upper turf to be an opening and the z-levels to be linked. Used only as the
 /// reference the Rust adjacency must reproduce.
-/proc/atmos_test_pairwise_shares(turf/open/A, turf/open/B, direction)
+/proc/atmos_test_pairwise_shares(turf/open/A, turf/open/B, direction as num) as num
 	if(!istype(A) || !istype(B) || A.blocks_air || B.blocks_air || isnull(A.turf_air()) || isnull(B.turf_air()))
 		return FALSE
 	var/vertical = (direction & (UP|DOWN))
@@ -7664,7 +7673,7 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 	var/turfs_seen = 0
 
 /// Whether this run checks the faces of `T`: the sweep checks every open turf.
-/datum/unit_test/rust_adjacency_matches_pairwise_rule/proc/checks_turf(turf/open/T)
+/datum/unit_test/rust_adjacency_matches_pairwise_rule/proc/checks_turf(turf/open/T) as num
 	return TRUE
 
 /// Normal tier: every turf with a blocker on it or beside it (doors, windows, firedoors, directional blockers), every open-space turf (the vertical
@@ -7781,7 +7790,7 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 /datum/unit_test/atmos_devices_wake_only_when_actionable
 
 /// Drains dirty gas notifications until `M` has woken past `wakes`, or the queue runs dry.
-/datum/unit_test/atmos_devices_wake_only_when_actionable/proc/deliver(obj/machinery/M, wakes)
+/datum/unit_test/atmos_devices_wake_only_when_actionable/proc/deliver(obj/machinery/M, wakes) as null
 	// Observations are published synchronously by the mixture write; a few
 	// ticks of slack cover any deferred publish without spinning for minutes
 	// on the negative (no-wake) cases.
@@ -7917,3 +7926,21 @@ TEST_FOCUS(/datum/unit_test/air_alarm_receives_matching_status)
 	VP.set_overclocked(TRUE)
 	hooks_drain_changes()
 	TEST_ASSERT(VP.get_overclocked(), "lifting the limiter did not reach the volume pump's component")
+
+/// A sealed sample must not lose its aerosol through phantom deposition.
+/datum/unit_test/cleaner_aerosol_cycle/Run()
+	var/datum/gas_mixture/sample = new
+	sample.set_moles(GAS_CLEANER_VAPOUR, 1)
+	heat_set(sample, T20C)
+	sample.react(null)
+	TEST_ASSERT_EQUAL(sample.get_moles(GAS_CLEANER_MIST), 1, "cold vapour condensed into mist")
+	sample.react(null)
+	TEST_ASSERT_EQUAL(sample.total_moles(), 1, "sealed mist retained")
+	heat_set(sample, T0C + 110)
+	sample.react(null)
+	TEST_ASSERT_EQUAL(sample.get_moles(GAS_CLEANER_VAPOUR), 1, "hot mist returned to vapour")
+	heat_set(sample, T20C)
+	sample.react(null)
+	sample.react(test_floor())
+	TEST_ASSERT_EQUAL(sample.total_moles(), 0, "droplets settled on the floor")
+	qdel(sample)

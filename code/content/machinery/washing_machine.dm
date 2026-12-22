@@ -19,8 +19,8 @@
 	var/hacked = TRUE as num //Bleh, screw hacking, let's have it hacked by default.
 	var/gibs_ready = FALSE as num
 	var/obj/crayon
-	var/list/washing
-	var/static/list/disallowed_types = list(
+	var/list/washing //: list(/atom/movable)
+	var/static/list/disallowed_types = list( //: list(path)
 		/obj/item/clothing/suit/space,
 		/obj/item/clothing/head/helmet/space
 		)
@@ -52,17 +52,17 @@ CAPABILITIES(/obj/machinery/washing_machine)
 
 
 /// Both player entry points pass their actor into the cycle starter.
-/obj/machinery/washing_machine/proc/interaction_washing_machine_start(datum/act/op/A)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_start(datum/act/op/A) as num
 	var/mob/user = A.actor
 	start(user = user)
 	return TRUE
 
-/obj/machinery/washing_machine/proc/interaction_washing_machine_start_washing(datum/act/op/A)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_start_washing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	start(user = user)
 	return TRUE
 
-/obj/machinery/washing_machine/proc/start(force, damage_modifier, mob/user)
+/obj/machinery/washing_machine/proc/start(force as num, damage_modifier as num, mob/user) as null
 
 	if(!isliving(user) && !force)
 		return
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/washing_machine)
 
 	after(src, 2 SECONDS, PROC_REF(finish_wash), with = list(damage_modifier))
 
-/obj/machinery/washing_machine/proc/finish_wash(damage_modifier)
+/obj/machinery/washing_machine/proc/finish_wash(damage_modifier as num) as null
 	for(var/atom/A in washing)
 		A.wash(CLEAN_ALL)
 
@@ -110,23 +110,23 @@ CAPABILITIES(/obj/machinery/washing_machine)
 	else
 		set_state(FULL_CLOSED)
 
-/obj/machinery/washing_machine/proc/actor_inside(mob/actor, atom/target, obj/item/held)
+/obj/machinery/washing_machine/proc/actor_inside(mob/actor, atom/target, obj/item/held) as num
 	return actor.loc == target
 
-/obj/machinery/washing_machine/proc/washer_escape_duration(datum/act/op/A)
+/obj/machinery/washing_machine/proc/washer_escape_duration(datum/act/op/A) as num
 	if(state in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN))
 		return 2 SECONDS
 	if(state in list(EMPTY_CLOSED, FULL_CLOSED, BLOODY_CLOSED))
 		return 60 SECONDS
 	return 0
 
-/obj/machinery/washing_machine/proc/washer_escape_started(datum/act/op/A)
+/obj/machinery/washing_machine/proc/washer_escape_started(datum/act/op/A) as null
 	if(state in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN))
 		visible_message("[A.actor] begins to climb out of the [src]!")
 	else if(state in list(EMPTY_CLOSED, FULL_CLOSED, BLOODY_CLOSED))
 		visible_message("[src] begins to rattle and shake!")
 
-/obj/machinery/washing_machine/proc/interaction_washing_machine_climb_out(datum/act/op/A)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_climb_out(datum/act/op/A) as num
 	var/starting_state = A.captured(nameof(state))
 	if(starting_state in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN))
 		user_climb_out_timed_done(A.actor)
@@ -134,13 +134,13 @@ CAPABILITIES(/obj/machinery/washing_machine)
 		user_climb_out_timed_done2(A.actor)
 	return TRUE
 
-/obj/machinery/washing_machine/proc/user_climb_out_timed_done(mob/user)
+/obj/machinery/washing_machine/proc/user_climb_out_timed_done(mob/user) as null
 	if(!(state in list(EMPTY_CLOSED, FULL_CLOSED, BLOODY_CLOSED))) //Someone shut the door while we were trying to climb out!
 		user.forceMove(get_turf(src))
 		act_message(user, src, others = "%U% climbs out of %T%!")
 	else
 		to_chat(user, "Someone shut the door on you!")
-/obj/machinery/washing_machine/proc/user_climb_out_timed_done2(mob/user)
+/obj/machinery/washing_machine/proc/user_climb_out_timed_done2(mob/user) as null
 	act_message(user, src, others = "%U% climbs out of %T%!")
 	toggle_door(user, force = TRUE)
 
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/machinery/washing_machine)
 // Where the old body called a bare ..() and fell through to update_icon() below it (rather
 // than returning), the base attackby signal is approximated as a no-op: that fallback is a
 // generic atom hook with no other behavior on this type, but note it as an approximation.
-/obj/machinery/washing_machine/proc/interaction_washing_machine_use_item(datum/act/op/A)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_use_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/pen/crayon) || istype(W,/obj/item/stamp))
@@ -190,19 +190,19 @@ CAPABILITIES(/obj/machinery/washing_machine)
 	//else: old fell through to a bare ..() (approximated as a no-op)
 	return TRUE
 
-/obj/machinery/washing_machine/proc/washer_grab_meant(datum/act/op/A)
+/obj/machinery/washing_machine/proc/washer_grab_meant(datum/act/op/A) as num
 	var/obj/item/grab/G = A.held
 	return state == EMPTY_OPEN && read_once(hacked && ishuman(G?.grab_assailant()) && (iscorgi(G?.grab_target()) || ishuman(G?.grab_target())))
 
-/obj/machinery/washing_machine/proc/washer_grab_started(datum/act/op/A)
+/obj/machinery/washing_machine/proc/washer_grab_started(datum/act/op/A) as null
 	var/obj/item/grab/G = A.held
 	act_message(A.actor, src, MSG_SELF("You begin stuffing [G?.grab_target()] into %T%!"), MSG_OTHERS("%U% begins stuffing [G?.grab_target()] into %T%!"))
 
-/obj/machinery/washing_machine/proc/washer_grab_finished(datum/act/op/A)
+/obj/machinery/washing_machine/proc/washer_grab_finished(datum/act/op/A) as num
 	interaction_washing_machine_use_item_timed_done(A.actor, A.held)
 	return OP_OK
 
-/obj/machinery/washing_machine/proc/interaction_washing_machine_use_item_timed_done(mob/user, obj/item/grab/G)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_use_item_timed_done(mob/user, obj/item/grab/G) as null
 	if(state == EMPTY_OPEN) //Checking to make sure nobody closed it before we shoved em in it.
 		var/mob/grabbed = G?.grab_target()
 		act_message(user, grabbed, MSG_SELF("You stuff %T% into the [src] and shut the door!"), MSG_OTHERS("%U% stuffs %T% into the [src] and shuts the door!"))
@@ -213,17 +213,17 @@ CAPABILITIES(/obj/machinery/washing_machine)
 		to_chat(user, "You can't shove [G?.grab_target()] in unless the washer is empty and open!")
 
 /// Requirement for the cell grid: what is inside is reached with the door open (a shut door lets everything out at once, toggle_door()).
-/obj/machinery/washing_machine/proc/door_open(datum/act/op/A)
+/obj/machinery/washing_machine/proc/door_open(datum/act/op/A) /*returns: path*/
 	return (read_once(state) in list(EMPTY_OPEN, FULL_OPEN, BLOODY_OPEN)) ? null : MSG(washing_machine/door_shut)
 
 /// Maintenance only on an empty, shut machine (otherwise the tool's click is taken and nothing happens).
-/obj/machinery/washing_machine/proc/idle_and_empty(datum/act/op/A)
+/obj/machinery/washing_machine/proc/idle_and_empty(datum/act/op/A) /*returns: path*/
 	return (state == EMPTY_CLOSED && !LAZYLEN(washing)) ? null : MSG(req_failed)
 
-/obj/machinery/washing_machine/proc/interaction_washing_machine_use(datum/act/op/A)
+/obj/machinery/washing_machine/proc/interaction_washing_machine_use(datum/act/op/A) as num
 	return toggle_door(A.actor)
 
-/obj/machinery/washing_machine/proc/toggle_door(mob/user, force = FALSE)
+/obj/machinery/washing_machine/proc/toggle_door(mob/user, force = FALSE as num) as num
 	if(user.loc == src && !force)
 		return TRUE //No interacting with it from the inside!
 	switch(state)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/machinery/washing_machine)
 	return TRUE
 
 
-/obj/machinery/washing_machine/proc/actor_inside_holds(datum/act/op/A)
+/obj/machinery/washing_machine/proc/actor_inside_holds(datum/act/op/A) /*returns: path*/
 	return (A.actor && (A.actor in contents_of(src))) ? null : MSG(washing_machine/not_inside)
 
 #undef EMPTY_OPEN
@@ -277,7 +277,7 @@ CAPABILITIES(/obj/machinery/washing_machine)
 #undef BLOODY_RUNNING
 
 /// Return the separate dye item whenever the washer is opened.
-/obj/machinery/washing_machine/proc/eject_dye()
+/obj/machinery/washing_machine/proc/eject_dye() as null
 	var/obj/dye = crayon()
 	if(dye)
 		dye.forceMove(get_turf(src))

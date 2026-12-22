@@ -6,7 +6,7 @@
 	icon_state = "hand_tele"
 	w_class = ITEMSIZE_SMALL
 
-	var/cell_type = /obj/item/cell/device/weapon //: path
+	var/cell_type = /obj/item/cell/device/weapon //: path /obj/item/cell
 	var/obj/item/cell/power_source
 	var/charge_cost = 800 as num // cell/device/weapon has 2400
 	var/battery_lock = 0 as num	//If set, weapon cannot switch batteries
@@ -21,14 +21,14 @@
 	var/beacons_left = 3 as num
 	var/failure_chance = 5 as num //Percent
 	var/obj/item/perfect_tele_beacon/destination
-	var/list/warned_users
-	var/list/logged_events
+	var/list/warned_users //: list(text)
+	var/list/logged_events //: list(text = text)
 
-	var/list/radial_images
+	var/list/radial_images //: list(text = /image)
 
-	var/static/radial_plus = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_plus")
-	var/static/radial_set = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_set")
-	var/static/radial_seton = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_seton")
+	var/static/radial_plus = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_plus") //: /image|null
+	var/static/radial_set = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_set") //: /image|null
+	var/static/radial_seton = image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_seton") //: /image|null
 	flags = NOBLUDGEON
 
 
@@ -62,14 +62,14 @@ CAPABILITIES(/obj/item/perfect_tele)
 // no pair); each beacon names its maker one-sided (tele_hand), cleared when the maker dies.
 
 /// The beacon in `beacons` named `name`, or null.
-/obj/item/perfect_tele/proc/find_beacon(name)
+/obj/item/perfect_tele/proc/find_beacon(name as text) as /obj/item/perfect_tele_beacon
 	for(var/obj/item/perfect_tele_beacon/B as anything in beacons)
 		if(B.tele_name == name)
 			return B
 	return null
 
 /// Adds the premade beacons of our loc_network (consumed on first use).
-/obj/item/perfect_tele/proc/claim_network_beacons()
+/obj/item/perfect_tele/proc/claim_network_beacons() as null
 	if(!loc_network)
 		return
 	for(var/obj/item/perfect_tele_beacon/stationary/nb in REGISTRY_MEMBERS(REGISTRY_TELE_BEACONS_PREMADE))
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 
 	..()
 
-/obj/item/perfect_tele/proc/rebuild_radial_images()
+/obj/item/perfect_tele/proc/rebuild_radial_images() as null
 	LAZYCLEARLIST(radial_images)
 
 	var/index = 1
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 		var/image/I = look_composed_image(image(icon = 'icons/mob/radial_vr.dmi', icon_state = "tl_[index]"), list(radial_plus))
 		LAZYSET(radial_images, "New Beacon", I)
 
-/obj/item/perfect_tele/proc/interaction_hand(datum/act/op/A)
+/obj/item/perfect_tele/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		unload_ammo(user)
@@ -113,21 +113,21 @@ CAPABILITIES(/obj/item/perfect_tele)
 	return OP_DECLINE
 
 /// The radial's choices: our beacons (and the network's), and "New Beacon" while any are left.
-/obj/item/perfect_tele/proc/beacon_choices(datum/act/A)
+/obj/item/perfect_tele/proc/beacon_choices(datum/act/A) as /list /*returns: list(text = /image)*/
 	claim_network_beacons()
 	return radial_images
 
-/obj/item/perfect_tele/proc/beacon_name_question(datum/act/op/A)
+/obj/item/perfect_tele/proc/beacon_name_question(datum/act/op/A) as text
 	return "New [beacon_word]'s name (2-20 char):"
 
 /// The name step is asked after "New Beacon", while a beacon is left to make.
-/obj/item/perfect_tele/proc/asks_beacon_name(datum/act/op/A)
+/obj/item/perfect_tele/proc/asks_beacon_name(datum/act/op/A) as num
 	return A.step_value("beacon") == "New Beacon" && beacons_left > 0
 
-/obj/item/perfect_tele/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/perfect_tele/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	afterattack(M, user)
 
-/obj/item/perfect_tele/proc/unload_ammo(mob/user, ignore_inactive_hand_check = 0)
+/obj/item/perfect_tele/proc/unload_ammo(mob/user, ignore_inactive_hand_check = 0 as num) as null
 	if(battery_lock)
 		to_chat(user,span_notice("[src] does not have a battery port."))
 		return
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 	else
 		to_chat(user,span_notice("[src] does not have a power cell."))
 
-/obj/item/perfect_tele/proc/check_menu(mob/living/user)
+/obj/item/perfect_tele/proc/check_menu(mob/living/user) as num
 	if(!istype(user))
 		return FALSE
 	if(user.incapacitated() || !user.Adjacent(src))
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/item/perfect_tele)
 	return TRUE
 
 /// The chosen beacon becomes the destination; "New Beacon" makes one with the name given.
-/obj/item/perfect_tele/proc/beacon_chosen(datum/act/op/A)
+/obj/item/perfect_tele/proc/beacon_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(user.ckey in warned_users))
 		LAZYOR(warned_users, user.ckey)
@@ -190,7 +190,7 @@ This device records all warnings given and teleport events for admin review in c
 
 
 /// A cell goes in (with none in); one of our own beacons goes back in.
-/obj/item/perfect_tele/proc/interaction_item(datum/act/op/A)
+/obj/item/perfect_tele/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/W = A.held
 	if(istype(W,cell_type) && !power_source)
@@ -214,7 +214,7 @@ This device records all warnings given and teleport events for admin review in c
 		return OP_DECLINE
 	return OP_OK
 
-/obj/item/perfect_tele/proc/teleport_checks(mob/living/target,mob/living/user)
+/obj/item/perfect_tele/proc/teleport_checks(mob/living/target,mob/living/user) as num
 	//Uhhuh, need that power source
 	if(!power_source)
 		to_chat(user,span_warning("\The [src] has no power source!"))
@@ -273,7 +273,7 @@ This device records all warnings given and teleport events for admin review in c
 	//Seems okay to me!
 	return TRUE
 
-/obj/item/perfect_tele/afterattack(mob/living/target, mob/user, proximity_flag, click_parameters, stance = I_HURT, ignore_fail_chance = 0)
+/obj/item/perfect_tele/afterattack(mob/living/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text, ignore_fail_chance = 0 as num)
 	//No, you can't teleport people from over there.
 	if(!user.Adjacent(target) && !proximity_flag)
 		return
@@ -295,11 +295,11 @@ This device records all warnings given and teleport events for admin review in c
 	perform_op(user, src, "translocate", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "struggle" = struggle, "ignore_fail_chance" = ignore_fail_chance))
 
 /// How long the target struggles: nothing when it does not resist.
-/obj/item/perfect_tele/proc/translocate_wait(datum/act/op/A)
+/obj/item/perfect_tele/proc/translocate_wait(datum/act/op/A) as num
 	return A.arg("struggle")
 
 /// Sending the target to the chosen beacon: at once, or after a struggle with someone resisting.
-/obj/item/perfect_tele/proc/teleport_now(datum/act/op/A)
+/obj/item/perfect_tele/proc/teleport_now(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/user = A.actor
 	var/ignore_fail_chance = A.arg("ignore_fail_chance")
@@ -322,7 +322,7 @@ This device records all warnings given and teleport events for admin review in c
 	//Failure chance
 	if (!ignore_fail_chance)
 		if(prob(failure_chance) && length(beacons) >= 2)
-			var/list/wrong_choices = beacons - destination()
+			var/list/wrong_choices /*: list(/obj/item/perfect_tele_beacon) */ = beacons - destination()
 			rel_set(src, nameof(destination), pick(wrong_choices))
 			to_chat(user,span_warning("\The [src] malfunctions and sends you to the wrong beacon!"))
 
@@ -381,10 +381,10 @@ This device records all warnings given and teleport events for admin review in c
 	LAZYSET(logged_events, "[world.time]", "[user] teleported [target] to [real_dest] [televored ? "(Belly: [lowertext(real_dest.name)])" : null]")
 	return OP_OK
 
-/obj/item/perfect_tele/proc/translocator_ready()
+/obj/item/perfect_tele/proc/translocator_ready() as null
 	set_ready(TRUE)
 
-/obj/item/perfect_tele/proc/phase_out(mob/M,turf/T)
+/obj/item/perfect_tele/proc/phase_out(mob/M,turf/T) as null
 
 	if(!M || !T)
 		return
@@ -392,7 +392,7 @@ This device records all warnings given and teleport events for admin review in c
 	play_sfx(T, SFX_SPARKS)
 	anim(T,M,'icons/mob/mob.dmi',,"phaseout",,M.dir)
 
-/obj/item/perfect_tele/proc/phase_in(mob/M,turf/T)
+/obj/item/perfect_tele/proc/phase_in(mob/M,turf/T) as null
 
 	if(!M || !T)
 		return
@@ -409,11 +409,11 @@ This device records all warnings given and teleport events for admin review in c
 	icon_state = "motion2"
 	w_class = ITEMSIZE_TINY
 
-	var/tele_name
+	var/tele_name as text|null
 	var/obj/item/perfect_tele/tele_hand
-	var/creator
-	var/list/warned_users
-	var/tele_network = null
+	var/creator as text|null
+	var/list/warned_users //: list(text)
+	var/tele_network = null //: text|null
 	flags = NOBLUDGEON
 
 CAPABILITIES(/obj/item/perfect_tele_beacon)
@@ -429,11 +429,11 @@ CAPABILITIES(/obj/item/perfect_tele_beacon)
 	ref_one(nameof(tele_hand), /obj/item/perfect_tele)
 
 /// The warning is asked of someone who did not make the beacon and has not been warned.
-/obj/item/perfect_tele_beacon/proc/needs_warning(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/needs_warning(datum/act/op/A) as num
 	return tele_beacon_warns(src, A.actor)
 
 /// The OOC warning before first picking up someone else's beacon.
-/obj/item/perfect_tele_beacon/proc/warning_text(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/warning_text(datum/act/op/A) as text
 	return {"
 This device is a translocator beacon. Having it on your person may mean that anyone
 who teleports to this beacon gets teleported into your selected vore-belly. If you are prey-only
@@ -441,16 +441,16 @@ or don't wish to potentially have a random person teleported into you, it's sugg
 not carry this around."}
 
 /// Has `user` (who did not make `beacon`) still to be warned before picking it up?
-/proc/tele_beacon_warns(obj/item/perfect_tele_beacon/beacon, mob/user)
+/proc/tele_beacon_warns(obj/item/perfect_tele_beacon/beacon, mob/user) as num
 	READS_FROM() // who made the beacon and who was warned are asked when the hand reaches for it
 	return user.ckey != beacon.creator && !(user.ckey in beacon.warned_users)
 
-/obj/item/perfect_tele_beacon/proc/warning_answered(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/warning_answered(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!needs_warning(A))
 		return OP_DECLINE
 	LAZYOR(warned_users, user.ckey)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(R?.value == "Take It")
 		pick_up_by_hand(user) // the click this op answered: its own handler is running, so it cannot dispatch a second click
 	return OP_OK
@@ -464,14 +464,14 @@ not carry this around."}
 
 REGISTRY_MEMBERSHIP(/obj/item/perfect_tele_beacon/stationary, REGISTRY_TELE_BEACONS_PREMADE)
 
-/obj/item/perfect_tele_beacon/proc/asks_belly(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/asks_belly(datum/act/op/A) as num
 	return A.step_value("eat") == "Eat it!"
 
-/obj/item/perfect_tele_beacon/proc/belly_choices(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/belly_choices(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	var/mob/living/user = A.actor
 	return user.vore_organs
 
-/obj/item/perfect_tele_beacon/proc/belly_chosen(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/belly_chosen(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/belly/bellychoice = A.step_value("belly")
 	if(istype(bellychoice) && bellychoice.owner == user)
@@ -479,7 +479,7 @@ REGISTRY_MEMBERSHIP(/obj/item/perfect_tele_beacon/stationary, REGISTRY_TELE_BEAC
 		perform_op(user, src, "eat_wait", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("belly" = bellychoice))
 	return OP_OK
 
-/obj/item/perfect_tele_beacon/proc/attack_self_timed_done(datum/act/op/A)
+/obj/item/perfect_tele_beacon/proc/attack_self_timed_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/belly/bellychoice = A.arg("belly")
 	if(QDELETED(bellychoice))
@@ -535,7 +535,7 @@ CAPABILITIES(/obj/item/perfect_tele/frontier)
 	configure(movable_motion(unacidable = TRUE))
 	op("pump", ai(), wait(1 SECOND, repeats = proc_value(PROC_REF(pump_more)), after_step = PROC_REF(pump_stroke)), on_interrupt(PROC_REF(pump_done)), then(PROC_REF(pump_done)))
 
-/obj/item/perfect_tele/frontier/unload_ammo(mob/user, ignore_inactive_hand_check = 0)
+/obj/item/perfect_tele/frontier/unload_ammo(mob/user, ignore_inactive_hand_check = 0 as num)
 	if(recharging)
 		return
 	set_recharging(TRUE)
@@ -544,20 +544,20 @@ CAPABILITIES(/obj/item/perfect_tele/frontier)
 	pump_handle(user)
 
 /// One second of pumping the handle per call, until the cell is full or the user stops.
-/obj/item/perfect_tele/frontier/proc/pump_handle(mob/user)
+/obj/item/perfect_tele/frontier/proc/pump_handle(mob/user) as null
 	perform_op(user, src, "pump", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
 /// One second per stroke: a stroke gives the cell its charge, and the pumping stops when the cell is full.
-/obj/item/perfect_tele/frontier/proc/pump_stroke(datum/act/op/A)
+/obj/item/perfect_tele/frontier/proc/pump_stroke(datum/act/op/A) as null
 	play_sfx(src, SFX_ITEMS_CHANGE_DRILL)
 	if(!recharging || power_source.give(phase_power) < phase_power)
 		set_recharging(FALSE)
 
 /// Another stroke while the pumping goes on.
-/obj/item/perfect_tele/frontier/proc/pump_more(datum/act/op/A)
+/obj/item/perfect_tele/frontier/proc/pump_more(datum/act/op/A) as num
 	return recharging
 
-/obj/item/perfect_tele/frontier/proc/pump_done(datum/act/op/A)
+/obj/item/perfect_tele/frontier/proc/pump_done(datum/act/op/A) as null
 	set_recharging(FALSE)
 
 

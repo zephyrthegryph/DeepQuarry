@@ -48,62 +48,64 @@
 #define STALENESS_CHAIN_MAX 700
 
 /// TRUE in test builds: every check runs and a report fails the current test.
-GLOBAL_VAR_INIT(staleness_strict, STALENESS_STRICT_BUILD)
+GLOBAL_VAR_INIT(staleness_strict, STALENESS_STRICT_BUILD) //: num|null
 /// The sampled live mode: one check in this many (STALENESS_SAMPLE in the config), 0 for off.
-GLOBAL_VAR_INIT(staleness_sample, 0)
+GLOBAL_VAR_INIT(staleness_sample, 0) //: num|null
 /// Strict or sampled: the one flag the hot paths read.
-GLOBAL_VAR_INIT(staleness_on, STALENESS_STRICT_BUILD)
+GLOBAL_VAR_INIT(staleness_on, STALENESS_STRICT_BUILD) //: num|null
 /// A test that provokes a report on purpose sets this: reports are recorded and logged, but do not fail the test. Cleared at the end of each test.
-GLOBAL_VAR_INIT(staleness_expected, FALSE)
+GLOBAL_VAR_INIT(staleness_expected, FALSE) //: num|null
 /// Greater than 0 while a check recomputes: nested reads are not checked again (they are checked on their own).
-GLOBAL_VAR_INIT(staleness_depth, 0)
-GLOBAL_VAR_INIT(staleness_checks, 0)
+GLOBAL_VAR_INIT(staleness_depth, 0) //: num|null
+GLOBAL_VAR_INIT(staleness_checks, 0) //: num|null
 /// Checks that did not run: the value was legitimately pending (a marked stat, a queued redraw) or the fresh computation could not run.
-GLOBAL_VAR_INIT(staleness_skipped, 0)
-GLOBAL_VAR_INIT(staleness_found, 0)
+GLOBAL_VAR_INIT(staleness_skipped, 0) //: num|null
+GLOBAL_VAR_INIT(staleness_found, 0) //: num|null
 /// Every report text this run (the tests read it).
-GLOBAL_LIST_EMPTY(staleness_reports)
+GLOBAL_LIST_EMPTY(staleness_reports) //: list(text)
 /// "ref|kind|what" -> TRUE: one report per cached thing.
-GLOBAL_LIST_EMPTY(staleness_seen)
+GLOBAL_LIST_EMPTY(staleness_seen) //: list(text = num)
 /// "kind|type|what" -> how many holders were stale this run (the work list).
-GLOBAL_LIST_EMPTY(staleness_census)
+GLOBAL_LIST_EMPTY(staleness_census) //: list(text = num)
 /// ref -> ("kind|what" -> assoc input -> value at the last clean check) (strict only). Indexed by entity so staleness_forget() drops everything one holds.
-GLOBAL_LIST_EMPTY(staleness_good)
+GLOBAL_LIST_EMPTY(staleness_good) //: list(text = list(text = list(text = tuple(num|text|path|/datum|/file|/client|/icon|/proc|null|nested(num|text|path|/datum|/client|/file|/icon|/proc|null)))))
 /// ref -> list of var names written while the engine decided the draw reads none of them; checked at the next presentation drain.
-GLOBAL_LIST_EMPTY(staleness_served)
+GLOBAL_LIST_EMPTY(staleness_served) //: list(text = list(text))
 /// ref -> TRUE for every entity the sweep walks (stat holders and swept atoms). Refs, never the entities, so a deleted one is not kept alive.
-GLOBAL_LIST_EMPTY(stale_all)
+GLOBAL_LIST_EMPTY(stale_all) //: list(text = num)
 /// Refs added since the last test-end sweep.
-GLOBAL_LIST_EMPTY(stale_new)
-GLOBAL_VAR_INIT(stale_cursor, 1)
+GLOBAL_LIST_EMPTY(stale_new) //: list(null|text)
+GLOBAL_VAR_INIT(stale_cursor, 1) //: num|null
+/// Presentation drains whose strict sweep stopped at the lane's share of the tick and left the rest for the next drain (staleness_sweep() `sched`).
+GLOBAL_VAR_INIT(staleness_carried, 0) //: num
 /// Entities the last sweep visited (the new ones, the backlog slice, the rotating slice's budget): the test-end summary line prints it.
-GLOBAL_VAR_INIT(staleness_last_visited, 0)
+GLOBAL_VAR_INIT(staleness_last_visited, 0) //: num|null
 /// TRUE for a focused run's bounded test-end sweep (see staleness_suite_begin()); FALSE checks everything, as the full suite does.
-GLOBAL_VAR_INIT(staleness_bounded, FALSE)
+GLOBAL_VAR_INIT(staleness_bounded, FALSE) //: num|null
 /// TRUE in "periodic" mode: bounded test ends plus a full sweep every staleness_every tests and after the last one.
-GLOBAL_VAR_INIT(staleness_periodic, FALSE)
-GLOBAL_VAR_INIT(staleness_every, STALENESS_FULL_EVERY)
+GLOBAL_VAR_INIT(staleness_periodic, FALSE) //: num|null
+GLOBAL_VAR_INIT(staleness_every, STALENESS_FULL_EVERY) //: num|null
 /// Tests that ended since the last clean full sweep, in order (periodic mode): the range a full sweep's finding is attributed to.
-GLOBAL_LIST_EMPTY(staleness_since_full)
+GLOBAL_LIST_EMPTY(staleness_since_full) //: list(text)
 /// Full sweeps run this suite (periodic mode).
-GLOBAL_VAR_INIT(staleness_full_sweeps, 0)
+GLOBAL_VAR_INIT(staleness_full_sweeps, 0) //: num|null
 /// Text appended to a report filed while a periodic full sweep runs: which tests it may belong to.
-GLOBAL_VAR_INIT(staleness_range_note, "")
+GLOBAL_VAR_INIT(staleness_range_note, "") //: text|null
 /// Refs of the entities that existed when the suite started and were not yet checked (bounded mode only). Test-end sweeps consume it from the front.
-GLOBAL_LIST_EMPTY(stale_backlog)
+GLOBAL_LIST_EMPTY(stale_backlog) //: list(null|text)
 /// TRUE once the first test has parked the backlog.
-GLOBAL_VAR_INIT(staleness_parked, FALSE)
+GLOBAL_VAR_INIT(staleness_parked, FALSE) //: num|null
 /// ref -> TRUE for every entity that was waiting in the refresh queue when the first test began (bounded mode). The sweep first sees most of
 /// them later, when the kernel's drains reach them; staleness_track() sends those to the backlog, so a test's own set is only what it made.
-GLOBAL_LIST_EMPTY(stale_pretest)
+GLOBAL_LIST_EMPTY(stale_pretest) //: list(text = num)
 /// Entities sent to the backlog by staleness_track() since the last summary line.
-GLOBAL_VAR_INIT(staleness_late_parked, 0)
+GLOBAL_VAR_INIT(staleness_late_parked, 0) //: num|null
 /// All of them this run.
-GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
+GLOBAL_VAR_INIT(staleness_late_parked_total, 0) //: num|null
 
 /// Reads the config once it is loaded (world/ConfigLoaded()). The sampled live mode exists in debug and test builds only (LOOK_AUDIT): a production build
 /// compiles none of it, whatever the config says.
-/proc/staleness_configure()
+/proc/staleness_configure() as null
 #ifdef LOOK_AUDIT
 	GLOB.staleness_sample = max(0, round(CONFIG_GET(number/staleness_sample)))
 	GLOB.staleness_on = GLOB.staleness_strict || GLOB.staleness_sample > 0
@@ -112,7 +114,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 #endif
 
 /// Whether this read is checked: not while a check runs, not while a map loads, always in strict mode, one in N when sampled.
-/proc/staleness_gate()
+/proc/staleness_gate() as num
 	if(GLOB.staleness_depth)
 		return FALSE
 	if(materialization_host().map_loading())
@@ -126,7 +128,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 #endif
 
 /// The sweep walks E from now on (it has stats, or it is swept for its look).
-/proc/staleness_track(datum/E)
+/proc/staleness_track(datum/E) as null
 	if(!GLOB.staleness_on)
 		return
 	var/ref = REF(E)
@@ -135,28 +137,34 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	GLOB.stale_all[ref] = TRUE
 	if(GLOB.stale_pretest[ref])
 		// Created before the first test and only now drawn or inited by the kernel's drains: boot work, not the running test's.
-		GLOB.stale_pretest -= ref
-		GLOB.stale_backlog += ref
+		if(GLOB.stale_pretest)
+			GLOB.stale_pretest -= ref
+		LAZYADD(GLOB.stale_backlog, ref)
 		GLOB.staleness_late_parked++
 		return
-	GLOB.stale_new += ref
+	LAZYADD(GLOB.stale_new, ref)
 
 /// Drops a destroyed entity from the sweep's index. The sweep prunes a dead ref only when it reaches it, so without this a
 /// short-lived entity (anything with stats) leaves its ref in stale_all until then.
-/proc/staleness_forget(datum/E)
+/proc/staleness_forget(datum/E) as null
 	if(!GLOB.staleness_on)
 		return
 	var/ref = REF(E)
-	GLOB.stale_all -= ref
-	GLOB.stale_new -= ref
-	GLOB.stale_pretest -= ref
-	GLOB.staleness_good -= ref
-	GLOB.staleness_served -= ref
+	if(GLOB.stale_all)
+		GLOB.stale_all -= ref
+	if(GLOB.stale_new)
+		GLOB.stale_new -= ref
+	if(GLOB.stale_pretest)
+		GLOB.stale_pretest -= ref
+	if(GLOB.staleness_good)
+		GLOB.staleness_good -= ref
+	if(GLOB.staleness_served)
+		GLOB.staleness_served -= ref
 
 // ---------------------------------------------------------------- reporting
 
 /// The frames that led to the check, innermost first, as text.
-/proc/staleness_read_path()
+/proc/staleness_read_path() as text
 	var/chain = ""
 	for(var/callee/frame = caller; frame && length(chain) < STALENESS_CHAIN_MAX; frame = frame.caller)
 		chain += " <- [frame.proc]"
@@ -164,7 +172,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// Files one report. `what` names the cached thing (a stat, "draw", a derive var, an image key), `detail` what the fresh computation gave,
 /// `culprit` the inputs that moved without publishing (or the candidates when none was recorded).
-/proc/staleness_report(kind, datum/E, what, trigger, detail, culprit)
+/proc/staleness_report(kind as text, datum/E, what as text, trigger as text, detail as text, culprit as text) as null
 	GLOB.staleness_found++
 	var/census_key = "[kind]|[E ? E.type : "global"]|[what]"
 	GLOB.staleness_census[census_key] = (GLOB.staleness_census[census_key] || 0) + 1
@@ -174,7 +182,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	GLOB.staleness_seen[seen_key] = TRUE
 	var/path = staleness_read_path()
 	var/msg = "STALE [kind]: [E ? E.type : "global"] [what] served from cache by [trigger], a fresh computation gives [detail]; [culprit ? culprit : "no input was recorded"][path][GLOB.staleness_range_note]"
-	GLOB.staleness_reports += msg
+	LAZYADD(GLOB.staleness_reports, msg)
 	log_world("STALENESS|[kind]|[E ? E.type : "global"]|[what]|[trigger]|[staleness_flat(detail)]|[staleness_flat(culprit ? culprit : "-")]")
 	log_runtime(msg)
 	if(!GLOB.staleness_strict || GLOB.staleness_expected)
@@ -187,7 +195,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	stack_trace(msg)
 
 /// Text with the log line's separators and line breaks taken out, so a report stays one `|`-separated row.
-/proc/staleness_flat(text)
+/proc/staleness_flat(text as text) as text
 	text = replacetext("[text]", "|", "/")
 	text = replacetext(text, "\n", " ")
 	return copytext(text, 1, 300)
@@ -195,7 +203,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 // ---------------------------------------------------------------- input snapshots (strict mode names the culprit)
 
 /// TRUE when two input values are the same, lists by content.
-/proc/staleness_same(a, b)
+/proc/staleness_same(a, b) as num
 	if(islist(a) || islist(b))
 		if(!islist(a) || !islist(b))
 			return FALSE
@@ -210,14 +218,14 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	return a == b
 
 /// A list is copied so the snapshot does not follow an in-place change; anything else is itself.
-/proc/staleness_copy(value)
+/proc/staleness_copy(value) /*returns: param(value)|nested(num|text|path|/datum|/client|/file|/icon|null)*/
 	if(islist(value))
 		var/list/L = value
 		return L.Copy()
 	return value
 
 /// One input of a cached value: a var of the holder ("name"), or a var of what a single-valued link names ("link.name"). Null for anything else.
-/proc/staleness_input_value(datum/E, input)
+/proc/staleness_input_value(datum/E, input) /*returns: json|path|/datum|/client|/file|/icon*/
 	if(!istext(input))
 		return null
 	var/dot = findtext(input, ".")
@@ -238,7 +246,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	return null
 
 /// The inputs of a cached value as text, from the generated reads: a var or "link.var".
-/proc/staleness_input_names(list/inputs)
+/proc/staleness_input_names(list/inputs) as /list /*returns: list(text)*/
 	. = list()
 	for(var/input in inputs)
 		if(!istext(input))
@@ -248,7 +256,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		. |= input
 
 /// Records the inputs' values after a clean check, so the next mismatch can name the one that moved.
-/proc/staleness_snapshot(datum/E, snap_key, list/inputs)
+/proc/staleness_snapshot(datum/E, snap_key as text, list/inputs) as null
 	if(!GLOB.staleness_strict || !length(inputs))
 		return
 	var/list/snap = list()
@@ -262,9 +270,9 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	mine[snap_key] = snap
 
 /// The culprit text for a mismatch: the inputs whose value moved since the last clean check, else the candidates.
-/proc/staleness_culprit(datum/E, snap_key, list/inputs, extra)
+/proc/staleness_culprit(datum/E, snap_key as text, list/inputs, extra as text) as text
 	var/list/snap = GLOB.staleness_good[REF(E)]?[snap_key]
-	var/list/moved = list()
+	var/list/moved /*: list(text) */ = list()
 	if(snap)
 		for(var/input in snap)
 			var/list/box = snap[input]
@@ -286,13 +294,13 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// TRUE when a cached stat value and a fresh one are the same for every reader. null, "", 0 and FALSE are one value here: a stat var nothing has
 /// recomputed yet holds the var's own default, and every reader treats that as the falsy value it composes to. Lists and masks compare by content.
-/proc/staleness_stat_equal(cached, fresh)
+/proc/staleness_stat_equal(cached, fresh as num) as num
 	if(!islist(cached) && !islist(fresh) && !cached && !fresh)
 		return TRUE
 	return stat_values_equal(cached, fresh)
 
 /// The inputs of stat `def` on E, as text.
-/proc/staleness_stat_inputs(datum/E, datum/stat_def/def, datum/stat_type_info/I)
+/proc/staleness_stat_inputs(datum/E, datum/stat_def/def, datum/stat_type_info/I) as /list /*returns: list(text)*/
 	. = list()
 	if(def.is_formula && istext(def.formula))
 		. |= stat_generated_reads(E, def.formula)
@@ -307,13 +315,13 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	return staleness_input_names(.)
 
 /// TRUE while a stat on E may legitimately differ from its cache: a settle is running, or a marked drain has work queued.
-/proc/staleness_stat_pending(datum/E)
+/proc/staleness_stat_pending(datum/E) as num
 	if(GLOB.stat_settle_depth)
 		return TRUE
 	return length(GLOB.stat_marked) > 0
 
 /// A stat just served from its cache (`cached`): recomputes it from scratch and compares.
-/proc/staleness_check_stat(datum/E, datum/stat_def/def, datum/stat_type_info/I, cached, trigger)
+/proc/staleness_check_stat(datum/E, datum/stat_def/def, datum/stat_type_info/I, cached, trigger as text) as null
 	if(!staleness_gate())
 		return
 	if(QDELING(E))
@@ -353,11 +361,11 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	staleness_report("stat", E, def.name, trigger, "[islist(fresh) ? json_encode(fresh) : fresh] against the cached [islist(cached) ? json_encode(cached) : cached]", GLOB.staleness_strict ? staleness_culprit(E, snap_key, inputs, extra) : extra)
 
 /// Every cached stat of E against a fresh computation (the sweep).
-/proc/staleness_check_stats(datum/E, trigger)
+/proc/staleness_check_stats(datum/E, trigger as text) as null
 	var/datum/stat_record/rec = E.rx?.stats
 	if(!rec?.inited)
 		return
-	var/datum/stat_type_info/I = stat_type_of(E)
+	var/datum/stat_type_info/I /*: /datum/stat_type_info|num */ = stat_type_of(E)
 	if(!I)
 		return
 	for(var/datum/stat_def/def as anything in I.defs)
@@ -374,12 +382,12 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 // ---------------------------------------------------------------- draws and derive() values
 
 /// The holder vars the draw of A reads, as the build generated them.
-/proc/staleness_draw_inputs(atom/A)
+/proc/staleness_draw_inputs(atom/A) as /list /*returns: list(text)*/
 	return staleness_input_names(derived_generated_draw_reads(A))
 
 /// A's applied look against a dry draw now. `served` names the vars that were written while the engine said the draw reads none of them.
 /// `forced` skips the sampling roll (the entity was already picked).
-/proc/staleness_check_draw(atom/A, trigger, list/served, forced = FALSE as num)
+/proc/staleness_check_draw(atom/A, trigger as text, list/served, forced = FALSE as num) as null
 	if(QDELETED(A) || A.refresh_queued)
 		return
 	if(GLOB.derived_evaluating || GLOB.refresh_running || GLOB.refresh_applying)
@@ -407,7 +415,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return
 	GLOB.staleness_checks++
 	var/snap_key = "draw|draw"
-	var/list/inputs
+	var/list/inputs /*: list(text) */
 	if(GLOB.staleness_strict)
 		inputs = staleness_draw_inputs(A)
 	if(key == A.rx?.look_key)
@@ -420,7 +428,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 	staleness_report("draw", A, "draw", trigger, detail, GLOB.staleness_strict ? staleness_culprit(A, snap_key, inputs, extra) : extra)
 
 /// The derive() values of A against a fresh computation.
-/proc/staleness_check_derive(atom/A, trigger)
+/proc/staleness_check_derive(atom/A, trigger as text) as null
 	var/datum/derived_table/T = derived_table_of(A)
 	if(!T?.derived_vars || A.refresh_queued)
 		return
@@ -446,7 +454,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 			staleness_report("derive", A, V.name, trigger, "[islist(value) ? json_encode(value) : value] against the cached [islist(A.get_var_by_name(V.name)) ? json_encode(A.get_var_by_name(V.name)) : A.get_var_by_name(V.name)]", "reads: [jointext(V.local_reads, ", ")]")
 
 /// state_changed() wrote `var_name` on E and the dependency graph says no draw reads it: the cached look is served. The next drain checks that.
-/proc/staleness_note_served(datum/E, var_name)
+/proc/staleness_note_served(datum/E, var_name as text) as null
 	if(!isatom(E))
 		return
 	var/atom/A = E
@@ -460,7 +468,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 		return
 #endif
 	var/ref = REF(A)
-	var/list/names = GLOB.staleness_served[ref]
+	var/list/names /*: list(text) */ = GLOB.staleness_served[ref]
 	if(!names)
 		names = list()
 		GLOB.staleness_served[ref] = names
@@ -468,7 +476,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// The look-cache check of one entity: stats, draw, derive(), and in a strict (test) build the REFRESH DRIFT audit of its other outputs
 /// (hidden verbs, granted verbs, the periodic gate: refresh.dm), which is always on there.
-/proc/staleness_check_entity(datum/D, trigger)
+/proc/staleness_check_entity(datum/D, trigger as text) as null
 	if(!D || QDELETED(D))
 		return
 	if(D.rx?.stats)
@@ -480,7 +488,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 			staleness_check_drift(D)
 
 /// The strict build's always-on REFRESH DRIFT audit of A (the look itself was just checked by staleness_check_draw(), with the culprit named).
-/proc/staleness_check_drift(atom/A)
+/proc/staleness_check_drift(atom/A) as null
 	if(QDELETED(A) || A.refresh_queued)
 		return
 	if(GLOB.derived_evaluating || GLOB.refresh_running || GLOB.refresh_applying || GLOB.staleness_depth)
@@ -496,7 +504,7 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 // ---------------------------------------------------------------- keyed images
 
 /// A keyed shared image just served from its cache: rebuilt and compared. `rebuilt` is the builder's result for the same arguments.
-/proc/staleness_check_image(key, image/cached, image/rebuilt)
+/proc/staleness_check_image(key as text, image/cached, image/rebuilt) as null
 	if(!cached || !rebuilt)
 		return
 	GLOB.staleness_checks++
@@ -507,42 +515,65 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 // ---------------------------------------------------------------- the sweep
 
 /// Checks one entity by ref text, dropping a ref that no longer names it.
-/proc/staleness_check_ref(ref, trigger)
+/proc/staleness_check_ref(ref as text, trigger as text) as num
 	var/datum/D = locate(ref)
 	if(!D || QDELETED(D) || REF(D) != ref)
-		GLOB.stale_all -= ref
-		GLOB.staleness_served -= ref
-		GLOB.staleness_good -= ref
+		if(GLOB.stale_all)
+			GLOB.stale_all -= ref
+		if(GLOB.staleness_served)
+			GLOB.staleness_served -= ref
+		if(GLOB.staleness_good)
+			GLOB.staleness_good -= ref
 		return FALSE
 	staleness_check_entity(D, trigger)
 	return TRUE
 
 /// Brings the pending work to the state the next frame would: queued redraws run, marked stats drain. Used before a sweep so a value that is
 /// only waiting for its drain is not reported.
-/proc/staleness_settle()
+/proc/staleness_settle() as null
 	if(length(GLOB.refresh_queue) || length(GLOB.draw_buckets))
 		refresh_flush()
 	if(length(GLOB.stat_marked))
 		stat_drain_point()
 
 /// Checks the entities that appeared since the last sweep, every one that noted a served draw, and `old_budget` of the rest. Returns the reports it filed.
-/proc/staleness_sweep(trigger, settle = FALSE as num, old_budget = STALENESS_TEST_END_OLD, backlog_budget = null)
+/// With `sched` (the presentation lane's drain: background work) it stops once the lane's share of the tick is spent and leaves what it did not reach
+/// (served notes, new entities) for the next drain: a check reads the entity as it is then, so a later check is as good as an earlier one. Without it
+/// (a test end) it checks everything.
+/proc/staleness_sweep(trigger as text, settle = FALSE as num, old_budget = STALENESS_TEST_END_OLD as num, backlog_budget = null as num, datum/time_scheduler/sched = null) as num
 	if(!GLOB.staleness_on || GLOB.staleness_depth)
 		return 0
 	if(settle)
 		staleness_settle()
 	var/before = GLOB.staleness_found
-	var/list/served = GLOB.staleness_served
+	var/list/served /*: list(text = list(text)) */ = GLOB.staleness_served
 	GLOB.staleness_served = list()
-	for(var/ref in served)
+	var/served_count = length(served)
+	for(var/i in 1 to served_count)
+		if(sched?.over_tick_limit())
+			staleness_carry_served(served, i)
+			GLOB.staleness_carried++
+			return GLOB.staleness_found - before
+		var/ref = served[i]
 		var/datum/D = locate(ref)
 		if(isatom(D) && REF(D) == ref)
 			staleness_check_draw(D, trigger, served[ref], forced = TRUE)
-	var/list/fresh = GLOB.stale_new
+	var/list/fresh /*: list(text) */ = GLOB.stale_new
 	GLOB.stale_new = list()
 	var/visited = length(fresh)
-	for(var/ref in fresh)
-		staleness_check_ref(ref, trigger)
+	for(var/i in 1 to visited)
+		if(sched?.over_tick_limit())
+			// The unreached refs go back ahead of those noted since (a ref no longer naming its entity is dropped when checked).
+			fresh.Cut(1, i)
+			if(GLOB.stale_new)
+				fresh += GLOB.stale_new
+			GLOB.stale_new = fresh
+			GLOB.staleness_carried++
+			return GLOB.staleness_found - before
+		staleness_check_ref(fresh[i], trigger)
+	if(sched?.over_tick_limit())
+		GLOB.staleness_carried++
+		return GLOB.staleness_found - before
 	if(!isnull(backlog_budget))
 		// Bounded: the boot backlog in order, a fixed slice per sweep, then the rotating slice (old_budget, 0 for a bounded test end).
 		var/take = min(backlog_budget, length(GLOB.stale_backlog))
@@ -552,14 +583,28 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 			GLOB.stale_backlog.Cut(1, take + 1)
 		visited += take
 		old_budget = min(old_budget, STALENESS_BOUNDED_ROTATING)
-	staleness_sweep_older(trigger, old_budget)
+	staleness_sweep_older(trigger, old_budget, sched)
 	GLOB.staleness_last_visited = visited + old_budget
 	return GLOB.staleness_found - before
 
-/// `budget` entities from the rotating cursor over everything the sweep walks.
-/proc/staleness_sweep_older(trigger, budget)
-	var/list/all = GLOB.stale_all
+/// Puts the served notes from `served[from]` on back into GLOB.staleness_served (a sweep stopped at the tick's limit before it reached them), merged
+/// with any noted for the same entity since.
+/proc/staleness_carry_served(list/served /*: list(text = list(text)) */, from as num) as null
+	for(var/i in from to length(served))
+		var/ref = served[i]
+		var/list/names /*: list(text) */ = served[ref]
+		var/list/now /*: list(text) */ = GLOB.staleness_served[ref]
+		if(now)
+			now |= names
+		else
+			GLOB.staleness_served[ref] = names
+
+/// `budget` entities from the rotating cursor over everything the sweep walks (fewer when `sched`'s share of the tick runs out first).
+/proc/staleness_sweep_older(trigger as text, budget as num, datum/time_scheduler/sched = null) as null
+	var/list/all /*: list(text = num) */ = GLOB.stale_all
 	while(budget > 0 && length(all))
+		if(sched?.over_tick_limit())
+			return
 		budget--
 		if(GLOB.stale_cursor > length(all))
 			GLOB.stale_cursor = 1
@@ -569,13 +614,14 @@ GLOBAL_VAR_INIT(staleness_late_parked_total, 0)
 
 /// One presentation drain's share (appearance_drain()): the served draws noted since the last drain, then a slice of the rest. Sampled mode checks one
 /// entity in N per drain.
-/proc/staleness_drain_step()
+/// With `sched` the strict sweep stops at the lane's share of the tick (staleness_sweep()).
+/proc/staleness_drain_step(datum/time_scheduler/sched = null) as null
 	if(!GLOB.staleness_on)
 		return
 	if(GLOB.staleness_strict)
-		staleness_sweep("presentation drain", old_budget = STALENESS_SWEEP_BUDGET)
+		staleness_sweep("presentation drain", old_budget = STALENESS_SWEEP_BUDGET, sched = sched)
 		return
-	var/list/served = GLOB.staleness_served
+	var/list/served /*: list(text = list(text)) */ = GLOB.staleness_served
 	GLOB.staleness_served = list()
 	for(var/ref in served)
 		var/datum/D = locate(ref)

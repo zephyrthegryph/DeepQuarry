@@ -232,7 +232,7 @@ export function copyBackOutputs(root: string, worktree: string, stem: string): s
   // that size, the 200+ MB copy is skipped (an edit that changes the program leaves the resources alone).
   const sameArchive = sameResourceIdentity(path.join(root, receipt), path.join(worktree, receipt))
     && sizeOf(path.join(worktree, `${stem}.rsc`)) === sizeOf(path.join(root, `${stem}.rsc`));
-  for (const suffix of ['.dmb', '.rsc', '.dmb-pair.json']) {
+  for (const suffix of ['.dmb', '.rsc', '.dmb-delta', '.dmb-pair.json']) {
     const from = path.join(root, `${stem}${suffix}`);
     const to = path.join(worktree, `${stem}${suffix}`);
     if (!exists(from)) continue;

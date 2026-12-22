@@ -20,14 +20,14 @@
 
 
 /datum/event2/event/gas_leak
-	var/potential_gas_choices = list(GAS_CO2, GAS_N2O, GAS_PHORON, GAS_VOLATILE_FUEL, GAS_CH4)
-	var/chosen_gas = null
+	var/potential_gas_choices = list(GAS_CO2, GAS_N2O, GAS_PHORON, GAS_VOLATILE_FUEL, GAS_CH4) //: list(text)
+	var/chosen_gas = null //: text|null
 	var/tmp/turf/chosen_turf
 
 /datum/event2/event/gas_leak/set_up()
 	chosen_gas = pick(potential_gas_choices)
 
-	var/list/turfs = find_random_turfs()
+	var/list/turfs /*: list(/turf) */ = find_random_turfs()
 	if(!turfs.len)
 		log_game("Gas Leak event failed to find any available turfs to leak into. Aborting.")
 		abort()

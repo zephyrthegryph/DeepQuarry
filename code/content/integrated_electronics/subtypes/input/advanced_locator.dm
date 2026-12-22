@@ -29,8 +29,8 @@
 	var/datum/integrated_io/O = outputs[1]
 	O.set_data(null)
 	var/turf/T = get_turf(src)
-	var/list/nearby_things = range(radius, T)
-	var/list/valid_things = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(radius, T)
+	var/list/valid_things /*: list(/atom) */ = list()
 	if(ic_is_ref(I.data))
 		var/atom/A = ic_ref_resolve(I.data)
 		if(A)

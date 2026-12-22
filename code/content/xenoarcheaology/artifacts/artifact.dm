@@ -29,14 +29,14 @@ CAPABILITIES(/obj/machinery/artifact)
 	on_change(nameof(overheated), ENTER, then(PROC_REF(burst_in_heat)))
 
 /// The air's band at the break temperature changed.
-/obj/machinery/artifact/proc/heat_band_changed(band, was)
+/obj/machinery/artifact/proc/heat_band_changed(band as num, was as num) as null
 	set_overheated(band >= 1)
 
 /// Takes the band of the air it stands in now (a level the air already holds past counts at once).
-/obj/machinery/artifact/proc/settle_heat(datum/act/A)
+/obj/machinery/artifact/proc/settle_heat(datum/act/A) as null
 	set_overheated(sensed_band(src, "heat") >= 1)
 
-/obj/machinery/artifact/proc/burst_in_heat(datum/act/A)
+/obj/machinery/artifact/proc/burst_in_heat(datum/act/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	destroyed(src)
 
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/artifact)
 
 
 /// It makes its artifact state, then rolls its look and the trigger of its effect.
-/obj/machinery/artifact/proc/roll_artifact_look()
+/obj/machinery/artifact/proc/roll_artifact_look() as null
 	if(artifact_master_type)
 		make_artifact_master(src, artifact_master_type)
 
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/machinery/artifact)
 		my_effect.trigger = pick(TRIGGER_TOUCH, TRIGGER_HEAT, TRIGGER_COLD)
 	artifact_master.do_large_randomization()
 
-/obj/machinery/artifact/proc/appearance_active()
+/obj/machinery/artifact/proc/appearance_active() as num
 	return LAZYLEN(artifact_master?.get_active_effects()) ? 1 : 0
 
 /// The look (the draw sweep: from its template).

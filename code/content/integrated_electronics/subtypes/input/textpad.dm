@@ -20,15 +20,16 @@
 		return
 	open_request(src, /datum/prompt/text/circuit_textpad, PROC_REF(input_entered), answerer = user, original_client_ckey = original_client_ckey, question = "Enter some words, please.", title = "Text pad", default = get_pin_data(IC_OUTPUT, 1), timeout = 0, max_len = MAX_KEYPAD_INPUT_LEN, name_text = FALSE, encode = FALSE, multiline = FALSE)
 
-/obj/item/integrated_circuit/input/textpad/proc/input_entered(datum/act/request/A)
+/obj/item/integrated_circuit/input/textpad/proc/input_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_input(A)
 	SStgui.update_uis(src)
 
-/obj/item/integrated_circuit/input/textpad/proc/apply_input(datum/act/request/A)
+/obj/item/integrated_circuit/input/textpad/proc/apply_input(datum/act/request/A) as null
 	var/datum/prompt/text/circuit_textpad/request = A.request
-	var/mob/user = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : request.answerer
+	var/client/responder = request.original_client_ckey ? GLOB.directory[request.original_client_ckey] : null
+	var/mob/user = request.original_client_ckey ? responder?.mob : request.answerer
 	if(!user)
 		return
 	var/new_input = sanitizeSafe(A.answer.value, MAX_KEYPAD_INPUT_LEN, 0, 0)

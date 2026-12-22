@@ -1,5 +1,5 @@
 // User befriends the slime with this.
-/obj/item/slimepotion/friendship/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/friendship/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The slime or other animal needs to be alive for this to work. The slime this is applied to will consider the user \
 	their 'friend', and will never attack them. This might also work on other things besides slimes.") + additional_information)
 
@@ -8,7 +8,7 @@
 	desc = "A potent chemical mix that makes an animal deeply loyal to the the specific entity which feeds them this agent."
 	icon_state = "potlightpink"
 
-/obj/item/slimepotion/friendship/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/slimepotion/friendship/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/simple_mob))
 		to_chat(user, span_warning("The agent only works on creatures!"))
 		return ..()

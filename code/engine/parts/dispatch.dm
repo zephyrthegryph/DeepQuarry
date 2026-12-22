@@ -25,11 +25,11 @@
 #if defined(UNIT_TESTS) && !defined(BENCHMARK)
 GLOBAL_VAR_INIT(op_click_parity, TRUE)
 #else
-GLOBAL_VAR_INIT(op_click_parity, FALSE)
+GLOBAL_VAR_INIT(op_click_parity, FALSE) //: num|null
 #endif
 
 /// Compiled resolutions made (the bench counts them beside op_count_resolves).
-GLOBAL_VAR_INIT(op_count_compiled, 0)
+GLOBAL_VAR_INIT(op_count_compiled, 0) //: num|null
 
 // A compiled row: list(plan, binding, activation, intent rank, tier, collection index, needs the reach gate, binding specificity).
 #define FAST_PLAN 1
@@ -52,14 +52,14 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 /datum/op_resolution
 	/// The compiled walk's state while it has groups left: list(list(side, side table, next group), ...) in side order; null once spent or for a
 	/// full resolution.
-	var/list/fast_sides
+	var/list/fast_sides //: list(num)
 	/// TRUE for a compiled resolution.
 	var/fast = FALSE as num
 	/// The compiled survivors made so far, in resolution order: the row (list), its side, and its provider's place in `providers` (0: none).
 	/// Empty once they are records in `ordered` (a shape with a relative priority, the parity check).
-	var/list/fast_rows
-	var/list/fast_row_sides
-	var/list/fast_row_providers
+	var/list/fast_rows //: list(list(text|path|/datum|num))
+	var/list/fast_row_sides //: list(num)
+	var/list/fast_row_providers //: list(num)
 
 /datum/op_cand
 	/// The candidate's place among a compiled resolution's survivors (dispatch.dm), or 0.
@@ -67,7 +67,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The compiled resolution of a gestured input, or null when the compiled path does not take it (the caller resolves it with op_resolve()). Its
 /// survivors are made as op_resolution_winner() and op_resolution_next() walk it.
-/proc/op_click_resolution(mob/actor, atom/target, obj/held, origin, authority, gesture) as /datum/op_resolution
+/proc/op_click_resolution(mob/actor, atom/target, obj/held, origin as num, authority as num, gesture as text) as /datum/op_resolution
 	if(isnull(gesture) || origin == ORIGIN_SYSTEM || origin == ORIGIN_MENU || GLOB.op_resolver_legacy)
 		return null
 	if(actor_gate_reason(actor, origin, authority))
@@ -79,7 +79,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return R
 
 /// The compiled resolution itself. `whole`: every survivor made a record in R.ordered at once (the parity check's copy).
-/proc/op_click_build(mob/actor, atom/target, obj/held, origin, authority, gesture, whole = FALSE as num) as /datum/op_resolution
+/proc/op_click_build(mob/actor, atom/target, obj/held, origin as num, authority as num, gesture as text, whole = FALSE as num) as /datum/op_resolution
 	var/datum/op_resolution/R = op_resolution_new(actor, target, held, origin, authority, gesture)
 	R.fast = TRUE
 	R.fast_rows = list()
@@ -110,7 +110,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return R
 
 /// The holder a compiled survivor of `side` belongs to.
-/proc/op_fast_holder(datum/op_resolution/R, side)
+/proc/op_fast_holder(datum/op_resolution/R, side) as /atom
 	switch(side)
 		if(CAND_TARGET)
 			return R.target
@@ -121,7 +121,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 /// One holder's compiled table for an input shape on one side: list(rows, groups, has a relative priority, side). The rows are the shape rows
 /// (op_side_rows()) every gate the shape decides lets through, ordered by intent rank, then tier (highest first), then collection order; a group
 /// is a run of rows tying on rank and tier. Interned on the shape rows, so it goes when they do.
-/proc/op_fast_side(datum/holder, side, origin, authority, gesture, list/intents, held_type, stance)
+/proc/op_fast_side(datum/holder, side as num, origin as num, authority as num, gesture as text, list/intents /*: list(text) */, held_type /*: path */, stance as text) as /list /*returns: tuple(list(tuple(/datum/op_plan, /datum/entry/part/bind, /datum/activation|null, num, num, num, num, num, num)), list(tuple(num, num, num, num, num, num)), num, num)*/
 	var/datum/type_table/T = table_of(holder)
 	var/list/merged = op_side_rows(holder, T, side, origin, authority, gesture, intents, held_type)
 	var/list/by_stance = merged[3]
@@ -148,25 +148,31 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		var/needs_reach = op_reach_policy(P, B) != REACH_ANY || op_affordance(P, B, null)
 		// stable insertion by (rank, band, tier highest first); collection order breaks the rest
 		var/list/entry = list(P, B, acts[i], rank, P.tier, i, needs_reach, op_binding_specificity(B), P.band)
-		var/at = length(entries) + 1
-		for(var/j in 1 to length(entries))
+		// Find the upper bound so equal keys stay in declaration order.
+		var/at = 1
+		var/limit = length(entries) + 1
+		while(at < limit)
+			var/j = (at + limit) >> 1
 			var/list/other = entries[j]
 			if(rank < other[FAST_RANK] || (rank == other[FAST_RANK] && (P.band > other[FAST_BAND] || (P.band == other[FAST_BAND] && P.tier > other[FAST_TIER]))))
-				at = j
-				break
+				limit = j
+			else
+				at = j + 1
 		entries.Insert(at, list(entry))
 	var/list/groups = list()
 	var/start = 1
 	while(start <= length(entries))
 		var/list/first = entries[start]
 		var/stop = start
-		var/specific = 0
-		var/list/kinds = list()
+		var/first_kind = 0
+		var/mixed = FALSE
 		while(TRUE)
 			var/list/member = entries[stop]
 			if(member[FAST_SPECIFICITY])
-				specific++
-				kinds["[member[FAST_SPECIFICITY]]"] = TRUE
+				if(!first_kind)
+					first_kind = member[FAST_SPECIFICITY]
+				else if(first_kind != member[FAST_SPECIFICITY])
+					mixed = TRUE
 			if(stop >= length(entries))
 				break
 			var/list/following = entries[stop + 1]
@@ -174,7 +180,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 				break
 			stop++
 		// only a group with held-item bindings of different specificities is reordered (op_specificity_sort() is stable)
-		groups += list(list(start, stop, first[FAST_RANK], first[FAST_TIER], specific > 1 && length(kinds) > 1, first[FAST_BAND]))
+		groups += list(list(start, stop, first[FAST_RANK], first[FAST_TIER], mixed, first[FAST_BAND]))
 		start = stop + 1
 	table = list(entries, groups, relative, side)
 	by_stance[stance_key] = table
@@ -183,7 +189,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 /// The intent rank (1 first) at which (op, binding) answers a gestured input of this shape, or 0 when a gate the shape decides drops it: the
 /// origin, the authority, an actor-side binding that is not the actor's own, a binding chosen by key, the intents, stance() and gesture(). The
 /// same tests as op_silently_dropped() and op_cand_pass1() make of every input of the shape.
-/proc/op_fast_row_rank(datum/op_plan/P, datum/entry/part/bind/B, side, origin, authority, gesture, list/intents, stance)
+/proc/op_fast_row_rank(datum/op_plan/P, datum/entry/part/bind/B, side as num, origin as num, authority as num, gesture as text, list/intents /*: list(text) */, stance as text) as num
 	if(!op_accepts_origin(P, B, origin))
 		return 0
 	if(!op_accepts_authority(P, B, authority))
@@ -210,7 +216,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// Makes the next group of survivors: the group that comes first over the three sides by (rank, tier, side), its rows' instance gates asked
 /// (op_fast_row_reach()), its survivors ordered by binding specificity. TRUE when it added any; FALSE when no group is left.
-/proc/op_fast_more(datum/op_resolution/R)
+/proc/op_fast_more(datum/op_resolution/R) as num
 	while(R.fast_sides)
 		var/list/best = null
 		var/list/best_group = null
@@ -233,7 +239,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return FALSE
 
 /// Adds the survivors of one group of one side's table to R's flat survivors, in resolution order. How many it added.
-/proc/op_fast_group(datum/op_resolution/R, side, list/table, list/group)
+/proc/op_fast_group(datum/op_resolution/R, side, list/table, list/group) as num
 	var/list/entries = table[1]
 	var/before = length(R.fast_rows)
 	for(var/i in group[FAST_GROUP_FIRST] to group[FAST_GROUP_LAST])
@@ -258,7 +264,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The instance gates of one compiled row (what op_cand_pass1() asks once the shape's gates have passed): the binding's own input, then the
 /// providers and the reach gate. FALSE: dropped; TRUE: it answers with no provider; else the /datum/prov that performs it.
-/proc/op_fast_row_reach(datum/op_resolution/R, list/entry, side)
+/proc/op_fast_row_reach(datum/op_resolution/R, list/entry, side) /*returns: num|/datum/prov*/
 	var/datum/op_plan/P = entry[FAST_PLAN]
 	var/datum/entry/part/bind/B = entry[FAST_BINDING]
 	if(!op_binding_fits(B, R.actor, R.target, R.held, op_fast_holder(R, side), side))
@@ -276,12 +282,12 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// op_specificity_sort() on survivors first..last of one group (they tie on rank, tier and side): the held-item bindings, most specific first and
 /// stably, in the slots they already hold.
-/proc/op_fast_specificity_sort(datum/op_resolution/R, first, last)
-	var/list/slots = list()
+/proc/op_fast_specificity_sort(datum/op_resolution/R, first as num, last as num) as null
+	var/list/slots /*: list(num) */ = list()
 	var/list/rows = list()
-	var/list/providers = list()
+	var/list/providers /*: list(num) */ = list()
 	for(var/i in first to last)
-		var/list/entry = R.fast_rows[i]
+		var/list/entry /*: list(/datum|num|path|text) */ = R.fast_rows[i]
 		if(!entry[FAST_SPECIFICITY])
 			continue
 		slots += i
@@ -299,10 +305,10 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The record of compiled survivor `k`: what op_begin(), the pass-2 tests and a decline chain read.
 /proc/op_fast_cand(datum/op_resolution/R, k as num) as /datum/op_cand
-	var/list/entry = R.fast_rows[k]
+	var/list/entry /*: list(/datum|num|path|text) */ = R.fast_rows[k]
 	var/side = R.fast_row_sides[k]
 	var/datum/op_cand/C = op_cand_make(entry[FAST_PLAN], entry[FAST_BINDING], op_fast_holder(R, side), side, entry[FAST_ACTIVATION], entry[FAST_SEQ])
-	C.rank = entry[FAST_RANK]
+	C.rank = num_or_null(entry[FAST_RANK])
 	C.intent = R.intents[C.rank]
 	C.fast_index = k
 	var/at = R.fast_row_providers[k]
@@ -311,20 +317,20 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 	return C
 
 /// Makes every survivor a record in R.ordered (a shape with a relative priority, the parity check): the walk then reads the records.
-/proc/op_fast_materialize(datum/op_resolution/R)
+/proc/op_fast_materialize(datum/op_resolution/R) as null
 	if(isnull(R.fast_rows))
 		return // already records in R.ordered (a shape with a relative priority makes them when the resolution is built); making them again would empty R.ordered
 	while(op_fast_more(R))
 		pass()
-	var/list/made = list()
+	var/list/made /*: list(/datum/op_cand|null) */ = list()
 	for(var/k in 1 to length(R.fast_rows))
 		made += op_fast_cand(R, k)
 	R.ordered = made
 	R.fast_rows = null
 
 /// The when() test of compiled survivor `k` (op_cand_when() without a record).
-/proc/op_fast_when(datum/op_resolution/R, k)
-	var/list/entry = R.fast_rows[k]
+/proc/op_fast_when(datum/op_resolution/R, k as num) as num
+	var/list/entry /*: list(/datum|num|path|text) */ = R.fast_rows[k]
 	var/datum/op_plan/P = entry[FAST_PLAN]
 	if(!length(P.conds))
 		return TRUE
@@ -340,11 +346,16 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		var/datum/act/op/shared = R.menu_scratch[1]
 		var/datum/holder = op_fast_holder(R, side)
 		var/datum/capability/cap = granted_by ? granted_by.def : P.owner_def
-		var/row_key = op_menu_cond_key_of(R, holder, op_act_target(P, entry[FAST_BINDING], holder, side, R.actor, R.target), cap, granted_by)
+		var/row_key = null
 		var/filled = FALSE
-		var/list/answers = R.menu_cond_answers
-		for(var/cond in op_conds_cheapest_first(P))
-			if(answers && op_cond_shared(holder, cond))
+		var/list/answers /*: list(text = num) */ = R.menu_cond_answers
+		var/list/conditions /*: list(/datum/entry) */ = P.conds_ordered || op_conds_cheapest_first(P)
+		var/shared_left = P.holder_cond_count
+		for(var/cond in conditions)
+			var/share = shared_left-- > 0 && op_cond_shared(holder, cond)
+			if(share && isnull(row_key))
+				row_key = op_menu_cond_key_of(R, holder, op_act_target(P, entry[FAST_BINDING], holder, side, R.actor, R.target), cap, granted_by)
+			if(share && answers)
 				var/known = answers["[row_key]|[cond]"]
 				if(!isnull(known))
 					if(!known)
@@ -353,7 +364,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 			if(!filled)
 				op_act_set(shared, P, entry[FAST_BINDING], holder, side, granted_by, cap, V, R.actor, R.target, R.held, R.origin, R.authority)
 				filled = TRUE
-			if(!op_menu_cond(R, shared, cond, row_key))
+			if(!(share ? op_menu_cond(R, shared, cond, row_key, R.menu_scratch) : op_cond(shared, cond, R.menu_scratch)))
 				return FALSE
 		return TRUE
 	var/datum/act/op/A = op_act_fill(P, entry[FAST_BINDING], op_fast_holder(R, side), side, granted_by, granted_by ? granted_by.def : P.owner_def, V, R.actor, R.target, R.held, R.origin, R.authority)
@@ -371,11 +382,11 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// Runs `proc_name` (op_fast_winner_walk or op_fast_next_walk) with one op context for every row's when() test, released after: a click that walks
 /// a body's surgery steps fills one context, not one per step. The conditions' answers are kept for the walk only.
-/proc/op_fast_walk(datum/op_resolution/R, proc_name, datum/op_cand/after = null)
+/proc/op_fast_walk(datum/op_resolution/R, proc_name /*: /proc */, datum/op_cand/after = null) /*returns: global(proc_name)*/
 	PROC_SLOT(proc_name)
 	if(R.menu_scratch)
 		return PLANNED_CALL_GLOBAL(proc_name)(R, after)
-	R.menu_scratch = list(take(/datum/act/op))
+	R.menu_scratch = list(take(/datum/act/op), null)
 	try
 		. = PLANNED_CALL_GLOBAL(proc_name)(R, after)
 	catch(var/exception/fault)
@@ -383,7 +394,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		throw fault
 	op_fast_walk_end(R)
 
-/proc/op_fast_walk_end(datum/op_resolution/R)
+/proc/op_fast_walk_end(datum/op_resolution/R) as null
 	var/datum/act/op/shared = R.menu_scratch[1]
 	R.menu_scratch = null
 	R.menu_cond_answers = null
@@ -404,7 +415,7 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 			break
 		if(!op_fast_when(R, k))
 			continue
-		var/list/entry = R.fast_rows[k]
+		var/list/entry /*: list(/datum|num|path|text) */ = R.fast_rows[k]
 		var/datum/op_plan/P = entry[FAST_PLAN]
 		var/datum/entry/part/bind/B = entry[FAST_BINDING]
 		if(op_path_reason(R, P, R.fast_row_sides[k], op_fast_holder(R, R.fast_row_sides[k])))
@@ -444,11 +455,11 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 
 /// The unit-test check of a compiled resolution: a whole copy of it must order the same survivors as op_resolve() of the same input, the same way.
 /// (op_resolution_winner() checks the winner the walk itself finds.)
-/proc/op_click_parity_check(datum/op_resolution/R)
+/proc/op_click_parity_check(datum/op_resolution/R) as null
 	var/datum/op_resolution/whole = op_click_build(R.actor, R.target, R.held, R.origin, R.authority, R.gesture, TRUE)
 	var/datum/op_resolution/full = op_resolve(R.actor, R.target, R.held, R.origin, R.authority, R.gesture, null)
-	var/list/mine = whole.ordered
-	var/list/theirs = full.ordered
+	var/list/mine /*: list(/datum/op_cand|null) */ = whole.ordered
+	var/list/theirs /*: list(/datum/op_cand|null) */ = full.ordered
 	var/bad = length(mine) != length(theirs)
 	for(var/i in 1 to min(length(mine), length(theirs)))
 		if(bad)
@@ -460,18 +471,18 @@ GLOBAL_VAR_INIT(op_count_compiled, 0)
 		stack_trace("op_click_parity: the compiled click and op_resolve() differ for [R.actor?.type] on [R.target?.type] holding [R.held?.type] ([R.gesture]): compiled [op_cand_keys(mine)], full [op_cand_keys(theirs)]")
 
 /// The parity check of a compiled walk's winner: op_resolve()'s winner of the same input is the same candidate.
-/proc/op_click_parity_winner(datum/op_resolution/R, datum/op_cand/mine)
+/proc/op_click_parity_winner(datum/op_resolution/R, datum/op_cand/mine) as null
 	var/datum/op_cand/theirs = op_resolution_winner(op_resolve(R.actor, R.target, R.held, R.origin, R.authority, R.gesture, null))
 	if(isnull(mine) != isnull(theirs) || (mine && !op_cands_same(mine, theirs)))
 		stack_trace("op_click_parity: the compiled walk's winner differs for [R.actor?.type] on [R.target?.type] holding [R.held?.type] ([R.gesture]): compiled [mine ? op_cand_keys(list(mine)) : "none"], full [theirs ? op_cand_keys(list(theirs)) : "none"]")
 
 /// Are two candidate records the same candidate (op, binding, holder, grant, intent rank, provider)?
-/proc/op_cands_same(datum/op_cand/A, datum/op_cand/B)
+/proc/op_cands_same(datum/op_cand/A, datum/op_cand/B) as num
 	return A.oplan == B.oplan && A.binding == B.binding && A.holder == B.holder && A.activation == B.activation && A.rank == B.rank && A.provider?.entry == B.provider?.entry && A.provider?.source == B.provider?.source
 
 /// "key@side" of each candidate, for a parity report.
-/proc/op_cand_keys(list/cands)
-	var/list/keys = list()
+/proc/op_cand_keys(list/cands /*: list(/datum/op_cand) */) as text
+	var/list/keys /*: list(text) */ = list()
 	for(var/datum/op_cand/C as anything in cands)
 		keys += "[C.oplan.key]@[C.side]"
 	return jointext(keys, ", ")

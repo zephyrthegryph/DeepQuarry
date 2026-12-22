@@ -4,16 +4,16 @@
 /// such as Crop, Scale, and Blend (as blend_icon/blend_color).
 /datum/universal_icon
 	var/icon/icon_file
-	var/icon_state
-	var/dir
-	var/frame
+	var/icon_state as text|null
+	var/dir as num|null
+	var/frame //: num|null
 	var/datum/icon_transformer/transform
 
 CAPABILITIES(/datum/universal_icon)
 	owns_one(nameof(transform), /datum/icon_transformer)
 
 /// Don't instantiate these yourself, use uni_icon.
-/datum/universal_icon/New(icon/icon_file, icon_state="", dir=null, frame=null, datum/icon_transformer/transform=null, color=null)
+/datum/universal_icon/New(icon/icon_file, icon_state="" as text, dir=null as num, frame=null as num, datum/icon_transformer/transform=null, color=null as text)
 	src.icon_file = icon_file
 	src.icon_state = icon_state
 	src.dir = dir
@@ -34,61 +34,61 @@ CAPABILITIES(/datum/universal_icon)
 		rel_set(new_icon, nameof(new_icon.transform), src.transform.copy())
 	return new_icon
 
-/datum/universal_icon/proc/blend_color(color, blend_mode)
+/datum/universal_icon/proc/blend_color(color as text, blend_mode as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.blend_color(color, blend_mode)
 	return src
 
-/datum/universal_icon/proc/blend_icon(datum/universal_icon/icon_object, blend_mode, x=1 as num, y=1 as num)
+/datum/universal_icon/proc/blend_icon(datum/universal_icon/icon_object, blend_mode as num, x=1 as num, y=1 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.blend_icon(icon_object, blend_mode, x, y)
 	return src
 
-/datum/universal_icon/proc/scale(width, height)
+/datum/universal_icon/proc/scale(width as num, height as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.scale(width, height)
 	return src
 
-/datum/universal_icon/proc/crop(x1, y1, x2, y2)
+/datum/universal_icon/proc/crop(x1 as num, y1 as num, x2 as num, y2 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.crop(x1, y1, x2, y2)
 	return src
 
-/datum/universal_icon/proc/flip(dir)
+/datum/universal_icon/proc/flip(dir as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.flip(dir)
 	return src
 
-/datum/universal_icon/proc/rotate(angle)
+/datum/universal_icon/proc/rotate(angle as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.rotate(angle)
 	return src
 
-/datum/universal_icon/proc/shift(dir, offset, wrap=0 as num)
+/datum/universal_icon/proc/shift(dir as num, offset /*: num */, wrap=0 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.shift(dir, offset, wrap)
 	return src
 
-/datum/universal_icon/proc/swap_color(src_color, dst_color)
+/datum/universal_icon/proc/swap_color(src_color /*: text */, dst_color /*: text */) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.swap_color(src_color, dst_color)
 	return src
 
-/datum/universal_icon/proc/draw_box(color, x1, y1, x2=x1, y2=y1)
+/datum/universal_icon/proc/draw_box(color as text, x1 as num, y1 as num, x2=x1 as num, y2=y1 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.draw_box(color, x1, y1, x2, y2)
 	return src
 
-/datum/universal_icon/proc/map_colors_inferred(list/color_args)
+/datum/universal_icon/proc/map_colors_inferred(list/color_args /*: list(text|num) */) as null
 	var/num_args = length(color_args)
 	if(num_args >= 16 && num_args <= 20)
 		src.map_colors_rgba(arglist(color_args))
@@ -105,19 +105,19 @@ CAPABILITIES(/datum/universal_icon)
 	else if(num_args == 3)
 		src.map_colors_rgb_hex(arglist(color_args))
 
-/datum/universal_icon/proc/map_colors_rgba(rr, rg, rb, ra, gr, gg, gb, ga, br, bg, bb, ba, ar, ag, ab, aa, r0=0 as num, g0=0 as num, b0=0 as num, a0=0 as num)
+/datum/universal_icon/proc/map_colors_rgba(rr as num, rg as num, rb as num, ra as num, gr as num, gg as num, gb as num, ga as num, br as num, bg as num, bb as num, ba as num, ar as num, ag as num, ab as num, aa as num, r0=0 as num, g0=0 as num, b0=0 as num, a0=0 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.map_colors(rr, rg, rb, ra, gr, gg, gb, ga, br, bg, bb, ba, ar, ag, ab, aa, r0, g0, b0, a0)
 	return src
 
-/datum/universal_icon/proc/map_colors_rgb(rr, rg, rb, gr, gg, gb, br, bg, bb, r0=0 as num, g0=0 as num, b0=0 as num)
+/datum/universal_icon/proc/map_colors_rgb(rr as num, rg as num, rb as num, gr as num, gg as num, gb as num, br as num, bg as num, bb as num, r0=0 as num, g0=0 as num, b0=0 as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	transform.map_colors(rr, rg, rb, 0, gr, gg, gb, 0, br, bg, bb, 0, 0, 0, 0, 1, r0, g0, b0, 0)
 	return src
 
-/datum/universal_icon/proc/map_colors_rgb_hex(r_rgb, g_rgb, b_rgb, rgb0=rgb(0,0,0))
+/datum/universal_icon/proc/map_colors_rgb_hex(r_rgb as num, g_rgb as num, b_rgb as num, rgb0=rgb(0,0,0) as num) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	var/rr = hex2num(copytext(r_rgb, 2, 4)) / 255
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/universal_icon)
 	transform.map_colors(rr, rg, rb, 0, gr, gg, gb, 0, br, bg, bb, 0, 0, 0, 0, 1, r0, b0, g0, 0)
 	return src
 
-/datum/universal_icon/proc/map_colors_rgba_hex(r_rgba, g_rgba, b_rgba, a_rgba, rgba0="#00000000" as text)
+/datum/universal_icon/proc/map_colors_rgba_hex(r_rgba /*: text */, g_rgba /*: text */, b_rgba /*: text */, a_rgba /*: text */, rgba0="#00000000" as text) as /datum/universal_icon
 	if(!transform)
 		rel_set(src, nameof(transform), new /datum/icon_transformer)
 	var/rr = hex2num(copytext(r_rgba, 2, 4)) / 255
@@ -170,13 +170,13 @@ CAPABILITIES(/datum/universal_icon)
 	transform.map_colors(rr, rg, rb, ra, gr, gg, gb, ga, br, bg, bb, ba, ar, ag, ab, aa, r0, b0, g0, a0)
 	return src
 
-/datum/universal_icon/proc/to_list() as /list
+/datum/universal_icon/proc/to_list() as /list /*returns: list(text = json|/file|/icon)*/
 	// resolve_icon_dmi_path() handles the FluffStation Architecture-A case: repacked DMIs live
 	// in icons/gen/ and are NOT at their source path on disk. iconforge reads the real
 	// filesystem rather than the .rsc, so we must give it the resolved gen path.
 	return list("icon_file" = resolve_icon_dmi_path("[icon_file]"), "icon_state" = icon_state, "dir" = dir, "frame" = frame, "transform" = !isnull(transform) ? transform.to_list() : list())
 
-/proc/universal_icon_from_list(list/input_in) as /datum/universal_icon
+/proc/universal_icon_from_list(list/input_in /*: list(text = json) */) as /datum/universal_icon
 	var/list/input = input_in.Copy() // copy, since icon_transformer_from_list will mutate the list.
 	return uni_icon(input["icon_file"], input["icon_state"], input["dir"], input["frame"], icon_transformer_from_list(input["transform"]))
 
@@ -190,7 +190,7 @@ CAPABILITIES(/datum/universal_icon)
 	return self
 
 /datum/icon_transformer
-	var/list/transforms = null
+	var/list/transforms = null //: list(list(text = text|num|list(num)|/datum/universal_icon|null))
 
 /datum/icon_transformer/New()
 	transforms = list()
@@ -235,50 +235,51 @@ CAPABILITIES(/datum/universal_icon)
 	var/datum/icon_transformer/new_transformer = new()
 	new_transformer.transforms = list()
 	for(var/transform in src.transforms)
-		new_transformer.transforms += list(deep_copy_list_alt(transform))
+		var/list/transform_copy = list(deep_copy_list_alt(transform))
+		LAZYADD(new_transformer.transforms, transform_copy)
 	return new_transformer
 
-/datum/icon_transformer/proc/blend_color(color, blend_mode)
-	transforms += list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = color, "blend_mode" = blend_mode))
+/datum/icon_transformer/proc/blend_color(color /*: text|list(num) */, blend_mode /*: num */) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_BLEND_COLOR, "color" = color, "blend_mode" = blend_mode)))
 
-/datum/icon_transformer/proc/blend_icon(datum/universal_icon/icon_object, blend_mode, x=1 as num, y=1 as num)
+/datum/icon_transformer/proc/blend_icon(datum/universal_icon/icon_object, blend_mode /*: num */, x=1 as num, y=1 as num) as null
 	// A transform step is plain data (serialized by to_list); the embedded icon is a value, not a roster member.
-	var/list/blend_step = list("type" = RUSTG_ICONFORGE_BLEND_ICON, "icon" = icon_object, "blend_mode" = blend_mode, "x" = x, "y" = y)
-	transforms += list(blend_step)
+	var/list/blend_step /*: list(text = /datum/universal_icon|num|text) */ = list("type" = RUSTG_ICONFORGE_BLEND_ICON, "icon" = icon_object, "blend_mode" = blend_mode, "x" = x, "y" = y)
+	LAZYADD(transforms, list(blend_step))
 
-/datum/icon_transformer/proc/scale(width, height)
-	transforms += list(list("type" = RUSTG_ICONFORGE_SCALE, "width" = width, "height" = height))
+/datum/icon_transformer/proc/scale(width as num, height as num) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_SCALE, "width" = width, "height" = height)))
 
-/datum/icon_transformer/proc/crop(x1, y1, x2, y2)
-	transforms += list(list("type" = RUSTG_ICONFORGE_CROP, "x1" = x1, "y1" = y1, "x2" = x2, "y2" = y2))
+/datum/icon_transformer/proc/crop(x1 /*: num */, y1 /*: num */, x2 /*: num */, y2 /*: num */) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_CROP, "x1" = x1, "y1" = y1, "x2" = x2, "y2" = y2)))
 
-/datum/icon_transformer/proc/flip(dir)
-	transforms += list(list("type" = RUSTG_ICONFORGE_FLIP, "dir" = dir))
+/datum/icon_transformer/proc/flip(dir as num) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_FLIP, "dir" = dir)))
 
-/datum/icon_transformer/proc/rotate(angle)
-	transforms += list(list("type" = RUSTG_ICONFORGE_TURN, "angle" = angle))
+/datum/icon_transformer/proc/rotate(angle as num) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_TURN, "angle" = angle)))
 
-/datum/icon_transformer/proc/shift(dir, offset, wrap=FALSE as num)
-	transforms += list(list("type" = RUSTG_ICONFORGE_SHIFT, "dir" = dir, "offset" = offset, "wrap" = wrap))
+/datum/icon_transformer/proc/shift(dir as num, offset /*: num */, wrap=FALSE as num) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_SHIFT, "dir" = dir, "offset" = offset, "wrap" = wrap)))
 
-/datum/icon_transformer/proc/swap_color(src_color, dst_color)
-	transforms += list(list("type" = RUSTG_ICONFORGE_SWAP_COLOR, "src_color" = src_color, "dst_color" = dst_color))
+/datum/icon_transformer/proc/swap_color(src_color /*: text */, dst_color /*: text */) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_SWAP_COLOR, "src_color" = src_color, "dst_color" = dst_color)))
 
-/datum/icon_transformer/proc/draw_box(color, x1, y1, x2=x1, y2=y1)
-	transforms += list(list("type" = RUSTG_ICONFORGE_DRAW_BOX, "color" = color, "x1" = x1, "y1" = y1, "x2" = x2, "y2" = y2))
+/datum/icon_transformer/proc/draw_box(color as text, x1 as num, y1 as num, x2=x1 as num, y2=y1 as num) as null
+	LAZYADD(transforms, list(list("type" = RUSTG_ICONFORGE_DRAW_BOX, "color" = color, "x1" = x1, "y1" = y1, "x2" = x2, "y2" = y2)))
 
-/datum/icon_transformer/proc/map_colors(rr, rg, rb, ra, gr, gg, gb, ga, br, bg, bb, ba, ar, ag, ab, aa, r0=0 as num, g0=0 as num, b0=0 as num, a0=0 as num)
-	transforms += list(list(
+/datum/icon_transformer/proc/map_colors(rr as num, rg as num, rb as num, ra as num, gr as num, gg as num, gb as num, ga as num, br as num, bg as num, bb as num, ba as num, ar as num, ag as num, ab as num, aa as num, r0=0 as num, g0=0 as num, b0=0 as num, a0=0 as num) as null
+	LAZYADD(transforms, list(list(
 		"type" = RUSTG_ICONFORGE_MAP_COLORS,
 		"rr" = rr, "rg" = rg, "rb" = rb, "ra" = ra,
 		"gr" = gr, "gg" = gg, "gb" = gb, "ga" = ga,
 		"br" = br, "bg" = bg, "bb" = bb, "ba" = ba,
 		"ar" = ar, "ag" = ag, "ab" = ab, "aa" = aa,
 		"r0" = r0, "g0" = g0, "b0" = b0, "a0" = a0,
-	))
+	)))
 
 /// Recursively converts all contained [/datum/universal_icon]s and their associated [/datum/icon_transformer]s into list form so the transforms can be JSON encoded.
-/datum/icon_transformer/proc/to_list() as /list
+/datum/icon_transformer/proc/to_list() as /list /*returns: list(list(text = /datum/universal_icon|list(num)|list(text = json|/file|/icon)|null|num|text))*/
 	var/list/transforms_out = list()
 	var/list/transforms_original = src.transforms.Copy()
 	for(var/list/transform as anything in transforms_original)
@@ -294,7 +295,7 @@ CAPABILITIES(/datum/universal_icon)
 	return transforms_out
 
 /// Reverse operation of /datum/icon_transformer/to_list()
-/proc/icon_transformer_from_list(list/input) as /datum/icon_transformer
+/proc/icon_transformer_from_list(list/input /*: list(text = json) */) as /datum/icon_transformer
 	var/list/transforms = list()
 	for(var/list/transform as anything in input)
 		// don't mutate the input :(
@@ -307,7 +308,7 @@ CAPABILITIES(/datum/universal_icon)
 	return transformer
 
 /// Constructs a transformer, with optional color multiply pre-added.
-/proc/color_transform(color=null) as /datum/icon_transformer
+/proc/color_transform(color=null as text) as /datum/icon_transformer
 	var/datum/icon_transformer/transform = new()
 	if(color)
 		transform.blend_color(color, ICON_MULTIPLY)
@@ -317,7 +318,7 @@ CAPABILITIES(/datum/universal_icon)
 
 /// Gets the relevant universal icon for an atom, when displayed in TGUI. (see: icon_state_preview)
 /// Supports GAGS items and colored items.
-/proc/get_display_icon_for(atom/atom_path)
+/proc/get_display_icon_for(atom/atom_path) /*returns: num|/datum/universal_icon*/
 	if (!ispath(atom_path, /atom))
 		return FALSE
 	var/icon_file = atom_path::icon
@@ -326,7 +327,7 @@ CAPABILITIES(/datum/universal_icon)
 
 /// getFlatIcon for [/datum/universal_icon]s
 /// Still fairly slow for complex appearances due to filesystem operations. Try to avoid using it
-/proc/get_flat_uni_icon(image/appearance, defdir, deficon, defstate, defblend, start = TRUE as num, parentcolor)
+/proc/get_flat_uni_icon(image/appearance, defdir /*: num */, deficon /*: /icon|/file|text */, defstate /*: text */, defblend /*: num */, start = TRUE as num, parentcolor as text) as /datum/universal_icon
 	// Loop through the underlays, then overlays, sorting them into the layers list
 	#define PROCESS_OVERLAYS_OR_UNDERLAYS(flat, process, base_layer) \
 		for (var/i in 1 to process.len) { \

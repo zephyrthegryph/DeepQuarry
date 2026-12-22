@@ -2,7 +2,7 @@
 
 // TURFS
 
-/proc/updateVisibility(atom/A, opacity_check = 1)
+/proc/updateVisibility(atom/A, opacity_check = 1 as num) as null
 	if(SSticker)
 		for(var/datum/visualnet/VN in REGISTRY_MEMBERS(REGISTRY_VISUAL_NETS))
 			VN.updateVisibility(A, opacity_check)
@@ -19,7 +19,7 @@
 	updateVisibility(src)
 
 /// Freelook nets see the turf come, once it is made.
-/turf/simulated/proc/freelook_visibility_start()
+/turf/simulated/proc/freelook_visibility_start() as null
 	updateVisibility(src)
 
 // STRUCTURES
@@ -53,7 +53,7 @@
 // DOORS
 
 // Simply updates the visibility of the area when it opens/closes/destroyed.
-/obj/machinery/door/update_nearby_tiles(need_rebuild)
+/obj/machinery/door/update_nearby_tiles(need_rebuild as num)
 	. = ..(need_rebuild)
 	// Glass door glass = 1
 	// don't check then?

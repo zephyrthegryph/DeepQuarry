@@ -13,7 +13,7 @@
 /obj/item/integrated_circuit/input/colorpad/ask_for_input(mob/user)
 	open_request(src, /datum/prompt/color/circuit, PROC_REF(color_entered), answerer = user, title = "Color pad", question = "Enter a color, please.", default = get_pin_data(IC_OUTPUT, 1))
 
-/obj/item/integrated_circuit/input/colorpad/proc/color_entered(datum/act/request/A)
+/obj/item/integrated_circuit/input/colorpad/proc/color_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	set_pin_data(IC_OUTPUT, 1, A.answer.value)

@@ -49,7 +49,7 @@
 // an Initialize() that remains read it; when Initialize() has returned (an atom) or the init ran (a plain datum), the var goes back to its
 // compiled default, so the instance holds no reference to it.
 
-/proc/param(var_name, schema = null, default = null, required = FALSE as num, pos = null, apply = null, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num)
+/proc/param(var_name as text, schema /*: /datum/schema|path */ = null, default = null as num|text, required = FALSE as num, pos = null as num, apply = null as text, keep = TRUE as num, overrides = FALSE as num, early = FALSE as num) as /datum/entry
 	if(!istext(var_name))
 		declare_report("param(): the var is nameof(var), got [var_name]")
 		return null
@@ -63,17 +63,19 @@
 		early = FALSE
 	return entry_make(ENTRY_PARAM, "param:[var_name]", list("var" = var_name, "schema" = schema, "default" = default, "required" = !!required, "pos" = pos, "apply" = apply, "keep" = !!keep, "overrides" = !!overrides, "early" = !!early))
 
-/proc/built_from(var_name)
+/proc/built_from(var_name as text) as /datum/entry
 	return entry_make(ENTRY_BUILT_FROM, "built_from", list("var" = var_name))
 
 /// What a make() call hands the instance it makes: read in /atom/New() (or /datum/New()) before anything of the type runs.
 /datum/make_args
+	/// Only the private join factory requests a deferred child publication boundary.
+	var/private_root = FALSE as num
 	/// param name -> value (OWNER already resolved).
-	var/list/values
+	var/list/values //: list(text = json|path|/datum)
 	/// The creator: OWNER's value, and the stream the instance rolls from.
 	var/datum/by
 	/// built_from() parts.
-	var/list/parts
+	var/list/parts //: list(/obj/item)
 	/// The type make() was asked for: a plain datum's New() takes only a record of its own type.
 	var/made_type //: path /datum
 
@@ -84,7 +86,7 @@
 /datum/lifeform_no_loc
 
 /// `value` with OWNER replaced by `owner` (a list is copied, one level deep).
-/proc/owner_resolve(value, datum/owner)
+/proc/owner_resolve(value, datum/owner) /*returns: param(value)|/datum|nested(num|text|path|/datum|/client|/file|/icon|/proc|null)*/
 	if(value == OWNER)
 		return owner
 	if(islist(value))
@@ -100,13 +102,13 @@
 
 /// make_args(name = value, ...) for a starts_args: the named params of what starts = makes, with OWNER the holder. The generated make_args()
 /// has the same named parameters as make(); this is its body.
-/proc/make_args_build(list/given)
+/proc/make_args_build(list/given) as /datum/make_args
 	var/datum/make_args/M = new
 	M.values = given
 	return M
 
 /// The body of the generated make(): checks the names against the type's declaration, builds the record and creates the instance with it.
-/proc/make_build(type, at, datum/by, list/parts, list/given)
+/proc/make_build(type /*: path /datum */, at /*: /atom */, datum/by, list/parts /*: list(/obj/item) */, list/given) as /datum
 	if(istext(type))
 		// A VARIANT() reference: the parent type, with the row key as the `variant` param.
 		given = given ? given.Copy() : list()
@@ -127,29 +129,33 @@
 			return T?.replace_surface(type)
 		return new type(at, M)
 	M.made_type = type
-	GLOB.make_pending += M
+	LAZYADD(GLOB.make_pending, M)
 	var/datum/D
 	try
 		D = new type
 	catch(var/exception/fault)
-		GLOB.make_pending -= M // a stale record would be taken by the New() of every datum made after it
+		if(GLOB.make_pending)
+			GLOB.make_pending -= M // a stale record would be taken by the New() of every datum made after it
 		throw fault
-	GLOB.make_pending -= M
+	if(GLOB.make_pending)
+		GLOB.make_pending -= M
 	if(!QDELETED(D) && (table_of(D).hook_flags & ENGINE_HOOK_AFTER_INIT))
 		after_init_arm(D, FALSE) // a plain datum's init is complete when its whole New() chain has returned: params first, then every New()
 	return D
 
 /// make() records of plain datums being made now (innermost last): /datum/New() takes the top one for an instance of its type.
-GLOBAL_LIST_EMPTY(make_pending)
+GLOBAL_LIST_EMPTY(make_pending) //: list(/datum/make_args)
 /// instance -> param names a creator gave (make() or a positional argument), until its preinit checks them.
 /// A real global: atoms are made (and take positional params) while the globals are still being made.
-GLOBAL_REAL_VAR(list/param_given)
+GLOBAL_REAL_VAR(list/param_given) //: list(/datum = list(text))
 
 /// /atom/New(loc, ...) with more than a location: a make() record, or positional arguments a param(pos =) takes. Writes the values before init.
 /// Returns TRUE when it consumed a make() record (the caller drops it from the arguments Initialize() gets).
-/proc/lifeform_new_args(atom/A, list/new_args)
+/proc/lifeform_new_args(atom/A, list/new_args) as num
 	var/datum/make_args/M = new_args[2]
 	if(istype(M))
+		if(M.private_root && !A.loc)
+			A.datum_flags |= DF_PRIVATE_ROOT
 		make_apply(A, M)
 		return TRUE
 	var/datum/type_table/T = type_table_store?[A.type] || table_of(A)
@@ -158,7 +164,7 @@ GLOBAL_REAL_VAR(list/param_given)
 	var/datum/lifeform_plan/P = lifeform_plan_of(A)
 	if(!P.param_pos)
 		return FALSE
-	var/list/given = list()
+	var/list/given /*: list(text) */ = list()
 	for(var/i in 2 to length(new_args))
 		var/var_name = P.param_pos["[i - 1]"]
 		if(var_name && !isnull(new_args[i]))
@@ -170,7 +176,7 @@ GLOBAL_REAL_VAR(list/param_given)
 	return FALSE
 
 /// Writes a make() record's values onto the instance being made, before its init: params, then the built_from parts.
-/proc/make_apply(datum/D, datum/make_args/M)
+/proc/make_apply(datum/D, datum/make_args/M) as null
 	var/list/given = list()
 	for(var/name in M.values)
 		if(!(name in D.vars))
@@ -185,7 +191,7 @@ GLOBAL_REAL_VAR(list/param_given)
 			declare_report("make([D.type], parts = ...): the type declares no built_from()")
 		else
 			var/datum/entry/E = C.item
-			var/list/held = list()
+			var/list/held /*: list(/atom/movable) */ = list()
 			for(var/atom/movable/part in M.parts)
 				if(isatom(D))
 					part.move_for_construction(D)
@@ -203,10 +209,11 @@ GLOBAL_REAL_VAR(list/param_given)
 		param_given[D] = given
 
 /// At preinit: each param checked against its schema, defaulted when nothing gave it, and a missing required one reported.
-/proc/params_preinit(datum/holder, datum/lifeform_plan/P, mapload)
-	var/list/given = param_given?[holder]
+/proc/params_preinit(datum/holder, datum/lifeform_plan/P, mapload as num) as null
+	var/list/given /*: list(text) */ = param_given?[holder]
 	if(given)
-		param_given -= holder
+		if(param_given)
+			param_given -= holder
 	for(var/datum/centry/C as anything in P.params)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
@@ -237,7 +244,7 @@ GLOBAL_REAL_VAR(list/param_given)
 					declare_report("params.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 
 /// /datum/New() of a type declaring a form: the top make() record of its type, if one is pending.
-/proc/make_pending_for(datum/D)
+/proc/make_pending_for(datum/D) as /datum/make_args
 	for(var/i in length(GLOB.make_pending) to 1 step -1)
 		var/datum/make_args/M = GLOB.make_pending[i]
 		if(M.made_type != D.type)
@@ -251,7 +258,7 @@ GLOBAL_REAL_VAR(list/param_given)
 /// other var directly, as a map edit would.
 /// The relation write publishes, but nothing the forms joined exists yet (the plan's init has not run): param_writing tells
 /// lifeform_published() to stay out, and lifeform_init() computes and joins from the written value (a derives() recomputed here crashed).
-/proc/param_write(datum/D, var_name, value)
+/proc/param_write(datum/D, var_name as text, value) as null
 	if(own_table_of(D).entries?[var_name])
 		param_writing++
 		try
@@ -270,7 +277,7 @@ GLOBAL_REAL_VAR(param_writing) = 0 as num
 
 /// At init: each param declared with apply = is put into effect through its setter, with its value (given, defaulted or the compiled one).
 /// The keep = FALSE params are marked to drop when Initialize() returns (params_drop()).
-/proc/params_apply(datum/holder, datum/lifeform_plan/P)
+/proc/params_apply(datum/holder, datum/lifeform_plan/P) as null
 	for(var/datum/centry/C as anything in P.param_applies)
 		var/datum/entry/E = C.item
 		var/var_name = E.args["var"]
@@ -287,11 +294,11 @@ GLOBAL_REAL_VAR(param_writing) = 0 as num
 
 /// instance -> TRUE once phase 0 checked and defaulted its params (params_early()); lifeform_preinit() then does not repeat it. A real global:
 /// atoms initialize while the globals are still being made.
-GLOBAL_REAL_VAR(list/param_early_done)
+GLOBAL_REAL_VAR(list/param_early_done) //: list(/atom = num)
 
 /// Phase 0 (InitAtom(), after the early children, before the Initialize() chain): the params are checked and defaulted, then each param declared
 /// with early = TRUE is put into effect through its setter. Returns TRUE when it ran.
-/proc/params_early(atom/A, mapload)
+/proc/params_early(atom/A, mapload as num) as num
 	var/datum/lifeform_plan/P = lifeform_plan_of(A)
 	if(!P.param_early)
 		return FALSE
@@ -316,11 +323,12 @@ GLOBAL_REAL_VAR(list/param_early_done)
 
 /// instance -> TRUE while it holds keep = FALSE params to drop (InitAtom() drops them when Initialize() returns). A real global: atoms
 /// initialize while the globals are still being made.
-GLOBAL_REAL_VAR(list/param_drop_pending)
+GLOBAL_REAL_VAR(list/param_drop_pending) //: list(/datum = num)
 
 /// Drops `holder`'s keep = FALSE params: each var goes back to its compiled default.
-/proc/params_drop(datum/holder)
-	param_drop_pending -= holder
+/proc/params_drop(datum/holder) as null
+	if(param_drop_pending)
+		param_drop_pending -= holder
 	if(QDELETED(holder))
 		return
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
@@ -338,8 +346,8 @@ GLOBAL_REAL_VAR(list/param_drop_pending)
 				declare_report("params.dm: [holder.type].[E.args["var"]] refused the engine's value: it does not fit the var's declared type")
 
 /// Construction transport policies are provided by the world library.
-/turf/proc/replace_surface(type)
+/turf/proc/replace_surface(type) as /turf
 	return
 
-/atom/movable/proc/move_for_construction(atom/holder)
+/atom/movable/proc/move_for_construction(atom/holder) as num
 	return

@@ -9,7 +9,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_COMMON
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/vaccine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/vaccine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(islist(data))
 		for(var/thing in M.get_contagions())
 			var/datum/affliction/contagion/D = thing
@@ -17,10 +17,11 @@
 				D.cure()
 		M.add_contagion_immunities(data)
 
-/datum/reagent/vaccine/mix_data(newdata, newamount)
+/datum/reagent/vaccine/mix_data(newdata, newamount as num)
 	if(islist(newdata))
 		var/list/newdatalist = newdata
-		data |= newdatalist.Copy()
+		var/list/data_copy = newdatalist.Copy()
+		LAZYOR(data, data_copy)
 
 /datum/reagent/mutagen/mutagenvirusfood
 	name = REAGENT_MUTAGENVIRUSFOOD

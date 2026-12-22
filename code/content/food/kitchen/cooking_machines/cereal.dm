@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/appliance/mixer/cereal)
 
 /obj/machinery/appliance/mixer/cereal/combination_cook(datum/cooking_item/CI)
 
-	var/list/images = list()
+	var/list/images /*: list(text = /image) */ = list()
 	var/num = 0
 	for(var/obj/item/I in CI.container())
 		if (istype(I, /obj/item/reagent_containers/food/snacks/variable/cereal))
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/appliance/mixer/cereal)
 	result.set_color(result.filling_color)
 	if(istype(result, /obj/item/reagent_containers/food/snacks/variable/cereal))
 		var/obj/item/reagent_containers/food/snacks/variable/cereal/box = result
-		var/list/shown = list()
+		var/list/shown /*: list(/image) */ = list()
 		for(var/i in images)
 			shown += images[i]
 		box.set_box_images(shown)

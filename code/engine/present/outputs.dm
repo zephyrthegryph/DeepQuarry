@@ -37,19 +37,19 @@
 	var/output_hooks = 0 as num
 
 /// Draws the capability's own part of the holder's look (after its look_layer entries).
-/datum/capability/proc/on_draw(datum/act/eval/A, datum/look/look)
+/datum/capability/proc/on_draw(datum/act/eval/A, datum/look/look) as null
 	return
 
 /// Adds the capability's examine lines.
-/datum/capability/proc/on_examine(datum/act/eval/A, list/lines)
+/datum/capability/proc/on_examine(datum/act/eval/A, list/lines) as null
 	return
 
 /// Adds the capability's window data (merged under data["caps"][name] by present_ui_data()).
-/datum/capability/proc/on_ui_data(datum/act/eval/A, list/data)
+/datum/capability/proc/on_ui_data(datum/act/eval/A, list/data) as null
 	return
 
 /// The capabilities of the holder's table that override an output (type-level ones; a granted capability's outputs are not read).
-/proc/present_capabilities(datum/holder, hook)
+/proc/present_capabilities(datum/holder, hook as num) as /list /*returns: list(/datum/capability)*/
 	. = list()
 	var/datum/type_table/T = table_of(holder)
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_CAPABILITY))
@@ -64,7 +64,7 @@
 				. += def
 
 /// The look: the capability draws of the holder's table (the look_layer entries draw through look_layers_draw(), code/engine/present/look.dm). Called from /atom/draw().
-/proc/present_draw(atom/holder, datum/look/look)
+/proc/present_draw(atom/holder, datum/look/look) as null
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
 		return
@@ -76,7 +76,7 @@
 		A.release()
 
 /// The examine lines the capabilities' on_examine() add (the examine_line entries are examine_collect(), code/engine/present/examine.dm). Called from caps_examine().
-/proc/present_examine(atom/holder, mob/user)
+/proc/present_examine(atom/holder, mob/user) as /list /*returns: list(text)*/
 	. = list()
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
@@ -89,7 +89,7 @@
 		A.release()
 
 /// The window data of the holder's capabilities, merged under data["caps"][name]. Called from tgui_data().
-/proc/present_ui_data(datum/holder, list/data)
+/proc/present_ui_data(datum/holder, list/data /*: list(text = json) */) as null
 	var/list/caps
 	for(var/datum/capability/def as anything in present_capabilities(holder, OUTPUT_HOOK_UI))
 		var/datum/act/eval/A = take(/datum/act/eval)
@@ -121,7 +121,7 @@
 	return found
 
 /// The first live datum a holder's window forwards to (interface(forwards = nameof(v)): a var holding one, or a list), or null.
-/proc/present_forwarded_unit(datum/holder)
+/proc/present_forwarded_unit(datum/holder) as /datum
 	READS_FROM(holder)
 	var/datum/entry/declared = present_interface(holder)
 	var/where = declared?.args["forwards"]
@@ -137,17 +137,17 @@
 
 /// A type's own window data: the output of the standard name ui_data(datum/act/A). A.actor is the viewer. Base: no data. On /datum: a window's host
 /// need not be an atom (tgui modules, prompt windows, apps); only the reach rules of a window's ops are atom-specific.
-/datum/proc/ui_data(datum/act/eval/A)
+/datum/proc/ui_data(datum/act/eval/A) as /list /*returns: list(text = json|path|/datum|/icon|/file)*/
 	return list()
 
 /// A type's window data that changes rarely: the output of the standard name ui_static_data(datum/act/eval/A), sent when the window opens and
 /// resent (a full update) when something it reads changes: its reads are found like ui_data()'s and generated as ui_static_from() rows
 /// (doc/rewrite/proposals/ui_static_data.md). A.actor is the viewer. Base: an empty list, so an override extends ..().
-/datum/proc/ui_static_data(datum/act/eval/A)
+/datum/proc/ui_static_data(datum/act/eval/A) as /list /*returns: list(text = json|path|/datum|/icon|/file)*/
 	return list()
 
 /// The static window data of `holder` for `user`: its ui_static_data(A), or null.
-/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE as num)
+/proc/present_tgui_static_data(datum/holder, mob/user, observer = FALSE as num) as /list /*returns: list(text = json|path|/datum|/icon|/file)*/
 	if(!holder)
 		return null
 	var/datum/act/eval/A = present_eval_context(holder, user, observer)
@@ -158,11 +158,13 @@
 /// merged over `data`, and its capabilities' data under data["caps"]. A holder that declares neither adds nothing. A window that forwards
 /// (interface(forwards = nameof(v))) is its unit's panel: the first unit's data comes first and the holder's own goes over it, so the sleeper
 /// console shows its sleeper's data with no ui_data() of its own. `observer` is A.observer: the viewer is a ghost with the window read-only.
-/proc/present_tgui_data(datum/holder, mob/user, list/data, observer = FALSE as num, datum/lookup_read_scope/lookup_scope = null)
+/proc/present_tgui_data(datum/holder, mob/user, list/data /*: list(text = json) */, observer = FALSE as num, datum/lookup_read_scope/lookup_scope = null, output_window_id = null as text, output_full = FALSE as num) as null
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
 		return
 	var/datum/act/eval/A = present_eval_context(holder, user, observer)
+	A.output_window_id = output_window_id
+	A.output_full = output_full
 	var/datum/unit = present_forwarded_unit(holder)
 	if(unit)
 		A.holder = unit // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
@@ -185,7 +187,7 @@
 
 /// A window button the holder answers with an op that has a ui_act() binding: runs it as the player (origin ORIGIN_UI), its arguments through the
 /// schema boundary. Returns the op's /datum/op_result, or null when the holder has no op for the action (the legacy UI_ACT rows follow).
-/proc/present_ui_act(datum/holder, mob/user, action, list/params, datum/pressed_in = null) as /datum/op_result
+/proc/present_ui_act(datum/holder, mob/user, action as text, list/params /*: list(text = json) */, datum/pressed_in = null) as /datum/op_result
 	if(!user || !op_has_ops(holder))
 		return null
 	return op_ui_act(user, holder, action, params, pressed_in = pressed_in)
@@ -193,8 +195,8 @@
 // ---- what the outputs read: the carrier's read analysis ----
 
 /// The var names a condition (a var, a tree, an id) reads on `holder`: what a change of must redraw or refresh. Ids (stat, capability key) are
-/// not vars: a capability key's change marks every output (capability_key_changed()), a stat's change is its own var's.
-/proc/present_condition_reads(datum/holder, cond, list/into)
+/// not vars. A capability key defaults to all outputs unless explicitly listed. A stat publishes its own var.
+/proc/present_condition_reads(datum/holder, cond, list/into) as null
 	if(islist(cond))
 		var/list/tree = cond
 		for(var/i in 2 to length(tree))
@@ -205,7 +207,7 @@
 
 /// The implicit derived() entries of `holder`'s table: drawn_from() the vars its look_layer entries read (their `when` and `reads`), ui_from()
 /// the vars its capabilities' window data reads. They add reads and never make the holder exact (derived_entry_implicit).
-/proc/present_derived(atom/holder)
+/proc/present_derived(atom/holder) as /list /*returns: list(/datum/derived_entry|null)*/
 	. = list()
 	var/datum/type_table/T = table_of(holder)
 	if(!length(T.items))
@@ -220,43 +222,45 @@
 			for(var/datum/entry/W as anything in C.whens)
 				present_condition_reads(holder, W.args["cond"], into)
 			for(var/read in E.args["reads"])
-				if(read in holder.vars)
+				if((isnum(read) && read > CAPKEY_ID_BASE) || (read in holder.vars))
 					into |= read
 			continue
 		var/datum/capability/def = C.item
 		if(istype(def) && def.output_hooks)
 			for(var/read in def.output_reads(OUTPUT_HOOK_DRAW))
-				if(read in holder.vars)
+				if((isnum(read) && read > CAPKEY_ID_BASE) || (read in holder.vars))
 					drawn |= read
 			for(var/read in def.output_reads(OUTPUT_HOOK_UI))
-				if(read in holder.vars)
+				if((isnum(read) && read > CAPKEY_ID_BASE) || (read in holder.vars))
 					shown |= read
 	if(length(drawn))
 		. += derived_entry(DKIND_DRAWN, null, drawn, TRUE)
 	if(length(shown))
 		. += derived_entry(DKIND_UI, null, shown, TRUE)
 
-/// The holder vars this capability's on_draw() (OUTPUT_HOOK_DRAW) or on_ui_data() (OUTPUT_HOOK_UI) read, besides capability state keys.
-/datum/capability/proc/output_reads(hook)
+/// The holder vars and explicit capability keys this capability's on_draw() (OUTPUT_HOOK_DRAW) or on_ui_data() (OUTPUT_HOOK_UI) read. Include every affected output when declaring a key.
+/datum/capability/proc/output_reads(hook as num) as /list /*returns: list(text)*/
 	return list()
 
 /// Does the type's table draw anything: a look_layer entry, or a capability that overrides on_draw()? (type_derive_flags(): such a type is redrawn.)
-/proc/present_declares_look(atom/A)
+/proc/present_declares_look(atom/A) as num
 	var/datum/type_table/T = table_of(A)
 	for(var/datum/centry/C as anything in T.items)
-		var/datum/entry/E = C.item
-		if(istype(E) && E.kind == ENTRY_LOOK_LAYER)
-			return TRUE
+		var/datum/table_item = C.item
+		if(istype(table_item, /datum/entry))
+			var/datum/entry/E = table_item
+			if(E.kind == ENTRY_LOOK_LAYER)
+				return TRUE
 		var/datum/capability/def = C.item
 		if(istype(def) && (def.output_hooks & OUTPUT_HOOK_DRAW))
 			return TRUE
 	return FALSE
 
-/datum/proc/presentation_modal_data()
+/datum/proc/presentation_modal_data() as /list /*returns: list(text = json|path|/datum|/icon|/file)*/
 	return null
 
 /// A synchronous pooled output context. The caller releases it; scopes retain only weak roots.
-/proc/present_eval_context(datum/holder, mob/user, observer = FALSE as num)
+/proc/present_eval_context(datum/holder, mob/user, observer = FALSE as num) as /datum/act/eval
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	A.actor = user // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release

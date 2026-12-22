@@ -14,41 +14,41 @@
 	var/min_y_scale = 0.9 as num
 
 	var/removal_tool = /obj/item/shovel //: path
-	var/harvest_tool = null // The type of item used to harvest the plant.
+	var/harvest_tool = null /* The type of item used to harvest the plant. */ //: path|null
 	var/harvest_count = 0 as num
 	var/destroy_on_harvest = FALSE as num
 
 	var/randomize_harvest_count = TRUE as num
 	var/max_harvests = 0 as num
 	var/min_harvests = -1 as num
-	var/list/harvest_loot = null	// Should be an associative list for things to spawn, and their weights. An example would be a branch from a tree.
+	var/list/harvest_loot = null /* Should be an associative list for things to spawn, and their weights. An example would be a branch from a tree. */ //: list(path|text = num)
 
-TYPE_TABLE_DECLARE(/obj/structure/flora, initial_icon_variant_count, null)
+TYPE_TABLE_DECLARE_AS(/obj/structure/flora, initial_icon_variant_count, as num, null)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): one of the type's numbered looks, when it has several.
-/obj/structure/flora/proc/roll_icon_state(datum/roller/R)
+/obj/structure/flora/proc/roll_icon_state(datum/roller/R) as text
 	var/variants = TYPE_TABLE_GET(src, initial_icon_variant_count)
 	if(variants)
 		return "[initial(icon_state)][R.number(1, variants)]"
 	return icon_state
 
 /// Rolled before init (rolls()): a randomly sized plant is a little wider or narrower, and mirrored half the time.
-/obj/structure/flora/proc/roll_scale_x(datum/roller/R)
+/obj/structure/flora/proc/roll_scale_x(datum/roller/R) as num
 	if(!randomize_size)
 		return icon_scale_x
 	var/scale = R.number(min_x_scale * 100, max_x_scale * 100) / 100
 	return R.chance(50) ? -scale : scale
 
 /// Rolled before init (rolls()): a randomly sized plant's height.
-/obj/structure/flora/proc/roll_scale_y(datum/roller/R)
+/obj/structure/flora/proc/roll_scale_y(datum/roller/R) as num
 	return randomize_size ? R.number(min_y_scale * 100, max_y_scale * 100) / 100 : icon_scale_y
 
 /// Its own setup (setup()): it takes the scale it rolled.
-/obj/structure/flora/proc/apply_rolled_scale()
+/obj/structure/flora/proc/apply_rolled_scale() as null
 	update_transform()
 
 /// Rolled before init (rolls()): how many harvests it gives. A negative min_harvests weighs it toward none.
-/obj/structure/flora/proc/roll_harvests(datum/roller/R)
+/obj/structure/flora/proc/roll_harvests(datum/roller/R) as num
 	return max(0, R.number(min_harvests, max_harvests))
 
 
@@ -61,7 +61,7 @@ TYPE_TABLE_DECLARE(/obj/structure/flora, initial_icon_variant_count, null)
 			. += span_notice("\The [src] can be harvested with \a [initial(tool.name)].")
 
 	if(removal_tool)
-		var/obj/item/tool = removal_tool
+		var/obj/item/tool /*: path /obj/item */ = removal_tool
 		. += span_notice("\The [src] can be removed with \a [initial(tool.name)].")
 
 CAPABILITIES(/obj/structure/flora)
@@ -76,15 +76,15 @@ CAPABILITIES(/obj/structure/flora)
 MSG_DEF(flora/uprooting, span_warning("You start uprooting %T%..."), null)
 
 /// A shovel uproots it when its type can be removed that way (a fixed property of the type; the shovel is no harvest tool).
-/obj/structure/flora/proc/removable(datum/act/op/A)
+/obj/structure/flora/proc/removable(datum/act/op/A) as num
 	return !!read_once(removal_tool)
 
-/obj/structure/flora/proc/get_harvestable_desc()
+/obj/structure/flora/proc/get_harvestable_desc() as text
 	return span_notice("\The [src] seems to have something hanging from it.")
 
 /// Old attackby: harvest with the harvest tool.
-/obj/structure/flora/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/flora/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
 	if(can_harvest(W))
@@ -98,17 +98,17 @@ MSG_DEF(flora/uprooting, span_warning("You start uprooting %T%..."), null)
 
 	return OP_OK
 
-/obj/structure/flora/proc/uprooted(datum/act/op/A)
+/obj/structure/flora/proc/uprooted(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_notice("%U% uproots and discards %T%!"))
 	consume(src, A.actor)
 
-/obj/structure/flora/proc/can_harvest(obj/item/I)
+/obj/structure/flora/proc/can_harvest(obj/item/I) as num
 	. = FALSE
 	if(harvest_tool && istype(I, harvest_tool) && harvest_loot && harvest_loot.len && harvest_count < max_harvests)
 		. = TRUE
 	return .
 
-/obj/structure/flora/proc/spawn_harvest(path = null, mob/user = null)
+/obj/structure/flora/proc/spawn_harvest(path /*: path */ = null, mob/user = null) /*returns: num|/atom/movable*/
 	if(!ispath(path))
 		return 0
 
@@ -158,7 +158,7 @@ MSG_DEF(flora/uprooting, span_warning("You start uprooting %T%..."), null)
 	min_harvests = 1
 	max_harvests = 3
 
-/obj/structure/flora/ausbushes/spawn_harvest(path = null, mob/user = null)
+/obj/structure/flora/ausbushes/spawn_harvest(path /*: path */ = null, mob/user = null)
 	. = ..()
 	if(. && prob(15))
 		var/static/list/possibleseeds = list(
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/structure/flora/ausbushes)
 
 /// Rolled before init: one of the type's looks, else the one it was planted with (its param), else a first bush.
 /obj/structure/flora/ausbushes/roll_icon_state(datum/roller/R)
-	var/list/icon_choice = TYPE_TABLE_GET(src, ausbush_icon_choice)
+	var/list/icon_choice /*: list(num|text) */ = TYPE_TABLE_GET(src, ausbush_icon_choice)
 	if(icon_choice)
 		set_bush_icon("[icon_choice[1]]_[R.number(1, icon_choice[2])]")
 	return bush_icon || "firstbush_[R.number(1, 4)]"
@@ -307,30 +307,30 @@ CAPABILITIES(/obj/structure/flora/pottedplant)
 		. += span_filter_notice(span_italics("You can see something in there..."))
 
 /// Requirement: nothing is hidden in the pot yet.
-/obj/structure/flora/pottedplant/proc/pot_empty(datum/act/op/A)
+/obj/structure/flora/pottedplant/proc/pot_empty(datum/act/op/A) /*returns: path*/
 	return (!stored_item) ? null : MSG(pottedplant/full)
 
 MSG_DEF_SELF(pottedplant/full, "It won't fit in, there already appears to be something in here.")
 
 /// Hiding a tiny item in the pot (never a cyborg's module) takes a moment.
-/obj/structure/flora/pottedplant/proc/item_hidden(datum/act/op/A)
+/obj/structure/flora/pottedplant/proc/item_hidden(datum/act/op/A) as null
 	var/obj/item/I = A.held
 	var/mob/user = A.actor
 	if(!move_into(src, nameof(src.stored_item), I, user))
 		return
-	act_message(user, src, others = "[icon2html(src,viewers(src))] [icon2html(I,viewers(src))] %U% places [I] into %T%.")
+	act_message(user, src, others = "[icon2html(src,exterior_viewers(src))] [icon2html(I,exterior_viewers(src))] %U% places [I] into %T%.")
 
-/obj/structure/flora/pottedplant/proc/hide_interrupted(datum/act/op/A)
+/obj/structure/flora/pottedplant/proc/hide_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You refrain from putting things into the plant pot."))
 
 MSG_DEF_SELF(pottedplant/nothing, span_filter_notice(span_bold("You see nothing of interest in %T%...")))
 
 /// Requirement: something is hidden in the pot.
-/obj/structure/flora/pottedplant/proc/pot_full(datum/act/op/A)
+/obj/structure/flora/pottedplant/proc/pot_full(datum/act/op/A) /*returns: path*/
 	return (!!stored_item) ? null : MSG(pottedplant/nothing)
 
 /// Finding whatever is hidden in the pot.
-/obj/structure/flora/pottedplant/proc/item_found(datum/act/op/A)
+/obj/structure/flora/pottedplant/proc/item_found(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_filter_notice("You find [icon2html(stored_item, user.client)] [stored_item] in [src]!"))
 	stored_item.forceMove(get_turf(src))
@@ -641,18 +641,18 @@ TYPE_TABLE(/obj/structure/flora/sif/tendrils, initial_icon_variant_count, 3)
 		/obj/item/reagent_containers/food/snacks/frostbelle = 1
 	)
 
-	var/variantnum = null
+	var/variantnum = null //: num|null
 
 CAPABILITIES(/obj/structure/flora/sif/frostbelle)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/flora/frostbelle)))
 	rolls(nameof(variantnum), PROC_REF(roll_variantnum))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/flora/sif/frostbelle/proc/roll_variantnum(datum/roller/R)
+/obj/structure/flora/sif/frostbelle/proc/roll_variantnum(datum/roller/R) /*returns: num|list(num)*/
 	. = islist(variantnum) ? list() + variantnum : variantnum
 	. = R.number(1, 3)
 
-/obj/structure/flora/sif/frostbelle/proc/appearance_variant()
+/obj/structure/flora/sif/frostbelle/proc/appearance_variant() as num|text
 	if(max_harvests > 0 && harvest_count < max_harvests)
 		return variantnum
 	return ""

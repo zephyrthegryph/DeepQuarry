@@ -51,7 +51,7 @@ SOURCE_DEF(mutation_hulk)
 
 /// Blindness that is not a timed dose: a hold on STAT_BLINDED sourced SRC_SIGHT_STATE while `blind`, released otherwise. `blinded` is the status
 /// stat's own var, so it is never written directly (the served value would stop following the holds); a hold already in the wanted state raises no change.
-/mob/proc/set_blinded(blind)
+/mob/proc/set_blinded(blind as num) as null
 	if(!!held_by_source(src, STAT_BLINDED, SRC_SIGHT_STATE) == !!blind)
 		return
 	if(blind)
@@ -60,18 +60,18 @@ SOURCE_DEF(mutation_hulk)
 		release(src, STAT_BLINDED, SRC_SIGHT_STATE)
 
 /// Godmode's incapacitation immunities, for /mob's CAPABILITIES block (mob_defines.dm).
-/proc/godmode_immunities()
+/proc/godmode_immunities() as /list /*returns: list(/datum/entry|null)*/
 	return list(immune_to(STAT_STUNNED, when = STAT_GODMODE), immune_to(STAT_WEAKENED, when = STAT_GODMODE), immune_to(STAT_PARALYZED, when = STAT_GODMODE))
 
 /// The incapacitation immunities, for a type's CAPABILITIES block: mob types immune by nature.
-/proc/immune_to_incapacitation()
+/proc/immune_to_incapacitation() as /list /*returns: list(/datum/entry|null)*/
 	return list(immune_to(STAT_STUNNED), immune_to(STAT_WEAKENED), immune_to(STAT_PARALYZED))
 
 // ---------------------------------------------------------------- policies
 
 /// What a status does beyond its timed holds. One per status, built once.
 /datum/status_policy
-	var/id
+	var/id //: num|null
 	/// Units that wear off per LIFE_CYCLE (a mob's status_rate() may change it).
 	var/wear = 1 as num
 	/// The rate while the mob rests (status_resting()); 0: no difference.
@@ -81,19 +81,19 @@ SOURCE_DEF(mutation_hulk)
 	/// Increases pass through the mob's status_scale() (resistances).
 	var/scaled = FALSE as num
 	/// The generated publish proc of the notice an increase announces (amount), before it applies: remote view ends on it.
-	var/announce
+	var/announce //: /proc|null
 	/// A screen alert while active (category and type), and a status indicator (icon state).
-	var/alert
-	var/alert_type
-	var/indicator
+	var/alert //: text|null
+	var/alert_type //: path|null
+	var/indicator //: text|null
 	/// Procs on the mob called when the status starts, ends, or is increased.
-	var/on_start
-	var/on_end
-	var/on_increase
+	var/on_start //: text|null
+	var/on_end //: text|null
+	var/on_increase //: text|null
 
 /// A status's policy, as its row in GLOB.status_policies names it. `announce` (a global proc) and the hooks (procs of the mob) are proc-ref
 /// slots: their fields hold only what a row gave.
-/datum/status_policy/New(id, wear = 1 as num, wear_resting = 0 as num, max_units = 0 as num, scaled = FALSE as num, announce = null, alert = null, alert_type = null, indicator = null, on_start = null, on_end = null, on_increase = null)
+/datum/status_policy/New(id /*: num|null */, wear = 1 as num, wear_resting = 0 as num, max_units = 0 as num, scaled = FALSE as num, announce /*: /proc */ = null, alert = null as text, alert_type /*: path */ = null, indicator = null as text, on_start = null as text, on_end = null as text, on_increase = null as text)
 	PROC_SLOT(announce)
 	PROC_SLOT(on_start)
 	PROC_SLOT(on_end)
@@ -112,7 +112,7 @@ SOURCE_DEF(mutation_hulk)
 	src.on_increase = on_increase
 
 /// Status id -> /datum/status_policy, built once at global init from its rows: new /datum/status_policy(STAT_X, field = value, ...).
-GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
+GLOBAL_LIST_INIT(status_policies, status_policies_build(list( //: list(text = /datum/status_policy)
 		new /datum/status_policy(STAT_STUNNED, scaled = TRUE, announce = /proc/publish_living_status_stun, alert = "stunned", alert_type = /atom/movable/screen/alert/stunned, indicator = "stunned",
 			on_increase = /mob/proc/status_clear_facing, on_start = /mob/proc/status_incapacitation_changed, on_end = /mob/proc/status_incapacitation_changed),
 		new /datum/status_policy(STAT_WEAKENED, scaled = TRUE, announce = /proc/publish_living_status_weaken, alert = "weakened", alert_type = /atom/movable/screen/alert/weakened, indicator = "weakened",
@@ -139,17 +139,17 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 		new /datum/status_policy(STAT_JITTERY, wear = 3, wear_resting = 15, max_units = 1000, on_start = /mob/proc/status_jittery_started, on_end = /mob/proc/status_jittery_ended),
 )))
 
-/proc/status_policies_build(list/policies)
+/proc/status_policies_build(list/policies /*: list(/datum/status_policy) */) as /list /*returns: list(text = /datum/status_policy)*/
 	. = list()
 	for(var/datum/status_policy/P as anything in policies)
 		.["[P.id]"] = P
 
 /// Status id -> /datum/status_policy.
-/proc/status_policies()
+/proc/status_policies() as /list /*returns: list(text = /datum/status_policy)*/
 	return GLOB.status_policies
 
 /// The policy of status `id`.
-/proc/status_policy(id) as /datum/status_policy
+/proc/status_policy(id as num) as /datum/status_policy
 	var/datum/status_policy/P = status_policies()["[id]"]
 	if(!P)
 		CRASH("[id] is not a status")
@@ -160,39 +160,39 @@ GLOBAL_LIST_INIT(status_policies, status_policies_build(list(
 /// TRUE while status `id` is in effect (any source, timed or held), and no immunity zeroes it. A status starting or ending publishes
 /// MOB_KEY_STATUS (status_flipped()), which a reader of has_status() subscribes to.
 READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
-/mob/proc/has_status(id)
+/mob/proc/has_status(id as num) as num
 	var/value = stat_value(src, id)
 	return isnum(value) && value > 0
 
 /// TRUE while this entity is immune to status `id`.
-/mob/proc/status_immune(id)
+/mob/proc/status_immune(id as num) as num
 	return !!stat_value(src, STAT_IMMUNE(id))
 
 /// The own dose's hold row of `id`, or null.
-/mob/proc/status_dose(id)
+/mob/proc/status_dose(id as num) as /list /*returns: list(json|path|/datum)*/
 	return stat_hold_row_of(src, id, SRC_STATUS)
 
 /// Deciseconds of biological time until the own dose of `id` ends (0 when there is none). A hold from another source has no duration and
 /// doesn't count: read has_status() for "in effect at all".
-/mob/proc/status_remaining(id)
+/mob/proc/status_remaining(id as num) as num
 	var/list/row = status_dose(id)
 	if(!row || !row[H_EXPIRES])
 		return 0
 	return max(row[H_EXPIRES] - stat_clock_now(src, HOLD_CLOCK_BIO), 0)
 
 /// status_remaining() in units at the current rate, rounded up.
-/mob/proc/status_units(id)
+/mob/proc/status_units(id as num) as num
 	var/left = status_remaining(id)
 	return left ? CEILING(left * status_rate(id) / LIFE_CYCLE, 1) : 0
 
 /// status_remaining() in seconds, for readouts.
-/mob/proc/status_seconds(id)
+/mob/proc/status_seconds(id as num) as num
 	return status_remaining(id) / (1 SECONDS)
 
 // ---------------------------------------------------------------- writing
 
 /// "Can't go below": the own dose lasts at least `amount` units from now. Never shortens.
-/mob/proc/status_at_least(id, amount) as num
+/mob/proc/status_at_least(id as num, amount as num) as num
 	var/datum/status_policy/P = status_policy(id)
 	amount = status_increase(P, amount)
 	if(amount <= 0)
@@ -209,7 +209,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Exactly `amount` units from now for the own dose; 0 ends it (other sources' holds stay).
-/mob/proc/status_set(id, amount) as num
+/mob/proc/status_set(id as num, amount as num) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount <= 0)
 		release(src, id, SRC_STATUS)
@@ -225,7 +225,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 
 /// Adds `amount` units to the own dose; negative shortens it, and at or below now ends it. An increase is admitted and scaled like
 /// status_at_least(); a capped status never exceeds its cap.
-/mob/proc/status_adjust(id, amount) as num
+/mob/proc/status_adjust(id as num, amount as num) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(amount > 0)
 		amount = status_increase(P, amount)
@@ -244,12 +244,12 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Ends the own dose (other sources' holds stay).
-/mob/proc/status_end(id)
+/mob/proc/status_end(id as num) as null
 	release(src, id, SRC_STATUS)
 
 /// The rate of `id` may have changed (resting, a blindfold): what is left of the own dose is rescaled so the same number of units remains,
 /// worn off at the new rate from now on.
-/mob/proc/status_rate_check(id)
+/mob/proc/status_rate_check(id as num) as null
 	var/list/row = status_dose(id)
 	if(!row || !row[H_EXPIRES])
 		return
@@ -263,7 +263,7 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 // ---------------------------------------------------------------- admission, rates and hooks
 
 /// An increase: admitted, then scaled. Returns the units to add, 0 when refused.
-/mob/proc/status_increase(datum/status_policy/P, amount)
+/mob/proc/status_increase(datum/status_policy/P, amount as num) as num
 	if(amount <= 0 || !status_admit(P, amount))
 		return 0
 	if(P.scaled)
@@ -272,12 +272,12 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 		status_increased(P)
 	return amount
 
-/mob/proc/status_increased(datum/status_policy/P)
+/mob/proc/status_increased(datum/status_policy/P) as null
 	if(P.on_increase && ismob(src))
 		PLANNED_CALL(src, P.on_increase)()
 
 /// Admission of an increase: the immunity; an admitted one is announced (its notice) before it applies.
-/mob/proc/status_admit(datum/status_policy/P, amount) as num
+/mob/proc/status_admit(datum/status_policy/P, amount as num) as num
 	if(status_immune(P.id))
 		return FALSE
 	if(P.announce)
@@ -285,24 +285,24 @@ READS_AS(/mob/proc/has_status, MOB_KEY_STATUS)
 	return TRUE
 
 /// Units of status `id` that wear off per LIFE_CYCLE on this entity.
-/mob/proc/status_rate(id)
+/mob/proc/status_rate(id as num) as num
 	var/datum/status_policy/P = status_policy(id)
 	if(P.wear_resting && status_resting())
 		return P.wear_resting
 	return P.wear
 
 /// TRUE while this entity rests (statuses with a wear_resting wear off at it).
-/mob/proc/status_resting()
+/mob/proc/status_resting() as num
 	return FALSE
 
 /// Scales an increase of a `scaled` status (resistances).
-/mob/proc/status_scale(id, amount)
+/mob/proc/status_scale(id as num, amount as num) as num
 	return amount
 
 /// The stat layer: status `id` started (`active`) or ended on this entity. Its hooks run, its presentation follows, and the mob's status
 /// change is announced (MOB_KEY_STATUS).
 PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/mob/proc/status_flipped(id, active)
+/mob/proc/status_flipped(id as num, active as num) as null
 	var/datum/status_policy/P = status_policies()["[id]"]
 	if(!P)
 		return
@@ -317,13 +317,13 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	PUBLISH_CHANGE(src, MOB_KEY_STATUS)
 
 /// A status with an alert or indicator started (`active`) or ended.
-/mob/proc/status_shown(datum/status_policy/P, active)
+/mob/proc/status_shown(datum/status_policy/P, active) as null
 	return
 
 // ---------------------------------------------------------------- godmode and immunity sources
 
 /// TRUE while `M` is in godmode.
-/proc/in_godmode(datum/M)
+/proc/in_godmode(datum/M) as num
 	return !!stat_value(M, STAT_GODMODE)
 
 /// Puts the mob in godmode. FALSE if it already was.
@@ -334,18 +334,18 @@ PROC_SUMMARY(/mob/proc/status_flipped) // vars[] / call() dispatcher: the walk c
 	return TRUE
 
 /// Takes the mob out of godmode.
-/mob/proc/disable_godmode()
+/mob/proc/disable_godmode() as null
 	release(src, STAT_GODMODE, SRC_GODMODE)
 
 /// Mutation -> list(the source its immunities are held under, the statuses it makes the mob immune to while it has it).
-GLOBAL_LIST_INIT(mutation_immunities, list(
+GLOBAL_LIST_INIT(mutation_immunities, list( //: list(text = list(num))
 	"[HULK]" = list(SRC_MUTATION_HULK, STAT_STUNNED, STAT_WEAKENED, STAT_PARALYZED),
 ))
 
 /// Holds (or releases) the status immunities mutation `mut` grants. Called by add_mutation() and remove_mutation(); each mutation has its
 /// own source, so two sources never release each other.
-/mob/proc/update_mutation_immunities(mut)
-	var/list/row = GLOB.mutation_immunities["[mut]"]
+/mob/proc/update_mutation_immunities(mut as num) as null
+	var/list/row /*: list(num) */ = GLOB.mutation_immunities["[mut]"]
 	if(!row)
 		return
 	var/source = row[1]
@@ -364,7 +364,7 @@ MSG_DEF_SELF(living_action/paralyzed, "You are paralyzed.")
 MSG_DEF_SELF(living_action/sleeping, "You are asleep.")
 MSG_DEF_SELF(living_action/unconscious, "You are not conscious.")
 
-/proc/living_action_status_contributions()
+/proc/living_action_status_contributions() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		contributes(STAT_CAN_ACT, not(STAT_STUNNED), reason = MSG(living_action/stunned)),
 		contributes(STAT_CAN_ACT, not(STAT_WEAKENED), reason = MSG(living_action/weakened)),
@@ -373,5 +373,5 @@ MSG_DEF_SELF(living_action/unconscious, "You are not conscious.")
 		contributes(STAT_CAN_ACT, TYPE_PROC_REF(/mob/living, action_is_conscious), reason = MSG(living_action/unconscious), reads = list(nameof(/mob::stat))),
 	)
 
-/mob/living/proc/action_is_conscious()
+/mob/living/proc/action_is_conscious() as num
 	return stat == CONSCIOUS

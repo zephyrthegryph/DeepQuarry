@@ -45,10 +45,10 @@
 // Standard procs
 //-------------------------------------------
 
-/obj/vehicle/train/engine/proc/stop_initial_engine()
+/obj/vehicle/train/engine/proc/stop_initial_engine() as null
 	turn_off()	//so engine verbs are correctly set
 
-/obj/vehicle/train/engine/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/train/engine/Move(atom/newloc, direct = 0 as num, movetime as num)
 	if(on && cell.charge < charge_use)
 		turn_off()
 		update_stats()
@@ -67,7 +67,7 @@
 CAPABILITIES(/obj/vehicle/train/trolley)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 
-/obj/vehicle/train/trolley/proc/wirecutter_used(datum/act/op/A)
+/obj/vehicle/train/trolley/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!open || passenger_allowed)
 		return OP_OK
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	owns_one(nameof(cell), starts = /obj/item/cell/high, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Requirement (was REQ pred_engine_has_key): the legacy check answers TRUE to pass.
-/obj/vehicle/train/engine/proc/pred_engine_has_key_holds(datum/act/op/A)
+/obj/vehicle/train/engine/proc/pred_engine_has_key_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = pred_engine_has_key(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 
 /// Why pred_engine_has_key refuses: the legacy check text, else the clause reason.
 /// Old attackby: the key goes in the ignition (a key is always used up here, even with one already in).
-/obj/vehicle/train/engine/proc/interaction_engine_key(datum/act/op/A)
+/obj/vehicle/train/engine/proc/interaction_engine_key(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W, key_type))
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	if(src?.pulled_by_mob() == M) // Don't destroy people pulling vehicles up stairs
 		return
 
-	var/list/parts = list(BP_HEAD, BP_TORSO, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM)
+	var/list/parts /*: list(text) */ = list(BP_HEAD, BP_TORSO, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM)
 
 	M.apply_effects(5, 5)
 	for(var/i = 0, i < rand(1,3), i++)
@@ -165,7 +165,8 @@ CAPABILITIES(/obj/vehicle/train/engine)
 
 /obj/vehicle/train/trolley/RunOver(mob/living/M)
 	..()
-	attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	LAZYADD(attack_log, impact_note)
 
 /obj/vehicle/train/engine/RunOver(mob/living/M)
 	..()
@@ -175,14 +176,16 @@ CAPABILITIES(/obj/vehicle/train/engine)
 		to_chat(D, span_bolddanger("You ran over [M]!"))
 		visible_message(span_bolddanger("\The [src] ran over [M]!"))
 		add_attack_logs(D,M,"Ran over with [src.name]")
-		attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey]), driven by [D.name] ([D.ckey])")]")
+		var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey]), driven by [D.name] ([D.ckey])")]")
+		LAZYADD(attack_log, impact_note)
 	else
-		attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+		var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+		LAZYADD(attack_log, impact_note)
 
 //-------------------------------------------
 // Interaction procs
 //-------------------------------------------
-/obj/vehicle/train/engine/relaymove(mob/user, direction)
+/obj/vehicle/train/engine/relaymove(mob/user, direction as num)
 	if(user != load)
 		return 0
 	// Start
@@ -216,7 +219,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	return ..()
 
 /// Old click_alt: pull the key when adjacent.
-/obj/vehicle/train/engine/proc/interaction_engine_remove_key(datum/act/op/A)
+/obj/vehicle/train/engine/proc/interaction_engine_remove_key(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user))
 		return OP_DECLINE
@@ -224,10 +227,10 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	return OP_OK
 
 /// Old verb "Start engine".
-/obj/vehicle/train/engine/proc/engine_start_engine(datum/act/op/A)
+/obj/vehicle/train/engine/proc/engine_start_engine(datum/act/op/A) as null
 	return engine_start_for(A.actor)
 
-/obj/vehicle/train/engine/proc/engine_start_for(mob/user)
+/obj/vehicle/train/engine/proc/engine_start_for(mob/user) as null
 	if(!ishuman(user))
 		return
 
@@ -243,10 +246,10 @@ CAPABILITIES(/obj/vehicle/train/engine)
 			to_chat(user, "[src]'s engine won't start.")
 
 /// Old verb "Stop engine".
-/obj/vehicle/train/engine/proc/engine_stop_engine(datum/act/op/A)
+/obj/vehicle/train/engine/proc/engine_stop_engine(datum/act/op/A) as null
 	return engine_stop_for(A.actor)
 
-/obj/vehicle/train/engine/proc/engine_stop_for(mob/user)
+/obj/vehicle/train/engine/proc/engine_stop_for(mob/user) as null
 	if(!ishuman(user))
 		return
 
@@ -255,7 +258,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 		to_chat(user, "You stop [src]'s engine.")
 
 /// Old verb "Remove key".
-/obj/vehicle/train/engine/proc/engine_remove_key(datum/act/op/A)
+/obj/vehicle/train/engine/proc/engine_remove_key(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -303,7 +306,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 
 /// Loads the object "inside" the trolley, shown as an overlay: in the trolley's contents it cannot be interacted with until it is
 /// unloaded, and a move leaves it where it is (/obj/vehicle Move() carries only a load that sits on the turf).
-/obj/vehicle/train/trolley/proc/load_object(atom/movable/C)
+/obj/vehicle/train/trolley/proc/load_object(atom/movable/C) as num
 	if(!isturf(C.loc)) //To prevent loading things from someone's inventory, which wouldn't get handled properly.
 		return 0
 	if(load || C.anchored)
@@ -318,7 +321,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 		set_load_image(look_overlay_image(of = C, layer = layer, pixel_x = C.pixel_x + load_offset_x, pixel_y = C.pixel_y + load_offset_y))
 	return 1
 
-/obj/vehicle/train/trolley/unload(mob/user, direction)
+/obj/vehicle/train/trolley/unload(mob/user, direction /*: /mob|num */)
 	if(load?.loc == src)
 		set_load_image(null)
 	return ..()
@@ -354,7 +357,7 @@ CAPABILITIES(/obj/vehicle/train/engine)
 // more engines increases this limit by car_limit per
 // engine.
 //-------------------------------------------------------
-/obj/vehicle/train/engine/update_car(train_length, active_engines)
+/obj/vehicle/train/engine/update_car(train_length as num, active_engines as num)
 	src.train_length = train_length
 	src.active_engines = active_engines
 
@@ -364,10 +367,10 @@ CAPABILITIES(/obj/vehicle/train/engine)
 	else
 		move_delay = max(0, (-car_limit * active_engines) + train_length - active_engines)	//limits base overweight so you cant overspeed trains
 		move_delay *= (1 / max(1, active_engines)) * 2 										//overweight penalty (scaled by the number of engines)
-		move_delay += CONFIG_GET(number/run_speed) 											//base reference speed
+		move_delay += CONFIG_GET_NUMBER(run_speed) 											//base reference speed
 		move_delay *= speed_mod																//makes cargo trains 10% slower than running when not overweight
 
-/obj/vehicle/train/trolley/update_car(train_length, active_engines)
+/obj/vehicle/train/trolley/update_car(train_length as num, active_engines as num)
 	src.train_length = train_length
 	src.active_engines = active_engines
 
@@ -409,7 +412,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 		then(PROC_REF(relabelled)))
 	op("trolley_tank_drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Interaction trolley tank drag"), then(PROC_REF(interaction_trolley_tank_drag)))
 
-/obj/vehicle/train/trolley_tank/proc/register_tank_sale()
+/obj/vehicle/train/trolley_tank/proc/register_tank_sale() as null
 	make_sellable(/datum/sellable/trolley_tank)
 
 /obj/vehicle/train/trolley_tank/insert_cell(obj/item/cell/C, mob/living/carbon/human/H)
@@ -421,7 +424,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 	..()
 
 /// Old MouseDrop_T: climb, empty a beaker in, or latch another car (the only train drag it allows).
-/obj/vehicle/train/trolley_tank/proc/interaction_trolley_tank_drag(datum/act/op/A)
+/obj/vehicle/train/trolley_tank/proc/interaction_trolley_tank_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(C == user) // climbing is the climb capability's own drag
@@ -442,10 +445,11 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 
 /obj/vehicle/train/trolley_tank/RunOver(mob/living/M)
 	..()
-	attack_log += text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	var/impact_note = text("\[[time_stamp()]\] [span_red("ran over [M.name] ([M.ckey])")]")
+	LAZYADD(attack_log, impact_note)
 
 /// Old attackby: a beaker is filled from the tank.
-/obj/vehicle/train/trolley_tank/proc/fill_container(datum/act/op/A)
+/obj/vehicle/train/trolley_tank/proc/fill_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/G = A.held
 	if(reagents.total_volume <= 0)
@@ -460,17 +464,17 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 	return TRUE
 
 /// Old attackby: a multitool repaints it the answered colour.
-/obj/vehicle/train/trolley_tank/proc/repainted(datum/act/op/A)
-	var/new_paint = A.step_value("paint")
+/obj/vehicle/train/trolley_tank/proc/repainted(datum/act/op/A) as num
+	var/new_paint = text_or_null(A.step_value("paint"))
 	if(new_paint)
 		set_paint_color(new_paint)
 	return TRUE
 
-/obj/vehicle/train/trolley_tank/proc/label_title(datum/act/op/A)
+/obj/vehicle/train/trolley_tank/proc/label_title(datum/act/op/A) as text
 	return "[src.name]"
 
 /// Old attackby: a pen relabels it (an empty answer clears the label).
-/obj/vehicle/train/trolley_tank/proc/relabelled(datum/act/op/A)
+/obj/vehicle/train/trolley_tank/proc/relabelled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (user.get_active_hand() != A.held)
 		return TRUE
@@ -483,7 +487,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 		src.name = initial(name)
 	return TRUE
 
-/obj/vehicle/train/trolley_tank/update_car(train_length, active_engines)
+/obj/vehicle/train/trolley_tank/update_car(train_length as num, active_engines as num)
 	src.train_length = train_length
 	src.active_engines = active_engines
 
@@ -492,7 +496,7 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 	else
 		set_anchored(TRUE)
 
-/obj/vehicle/train/trolley_tank/examine(mob/user, infix, suffix)
+/obj/vehicle/train/trolley_tank/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u."
 
@@ -518,10 +522,10 @@ CAPABILITIES(/obj/vehicle/train/trolley_tank)
 
 
 /// Engine Menu requirements (old start/stop/remove_key verb toggling in turn_on/turn_off/key insert).
-/obj/vehicle/train/engine/proc/pred_engine_has_key(mob/actor, atom/target, obj/item/held)
+/obj/vehicle/train/engine/proc/pred_engine_has_key(mob/actor, atom/target, obj/item/held) as num
 	return !!key
 
-/obj/vehicle/train/trolley_tank/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/train/trolley_tank/Move(atom/newloc, direct = 0 as num, movetime as num)
 	. = ..()
 	if(.)
 		COOLDOWN_START(src, settle_cooldown, TROLLEY_TANK_SETTLE_TIME)

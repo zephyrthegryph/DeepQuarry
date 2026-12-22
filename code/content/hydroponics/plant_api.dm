@@ -13,7 +13,7 @@
 
 /// Files a registered copy of the private seed S as a new line (a numbered uid) and returns it.
 /// S stays with its holder, renamed to the line, so later harvests don't file it again.
-/datum/system/plants/proc/register_line(datum/seed/S)
+/datum/system/plants/proc/register_line(datum/seed/S) as /datum/seed
 	if(!S || is_registered(S))
 		return S
 	var/datum/seed/line = S.copy_line()
@@ -25,7 +25,7 @@
 	return line
 
 // Proc for creating a random seed type.
-/datum/system/plants/proc/create_random_seed(survive_on_station) as /datum/seed
+/datum/system/plants/proc/create_random_seed(survive_on_station as num) as /datum/seed
 	var/datum/seed/seed = make(/datum/seed)
 	seed.randomize()
 	seed.set_uid(length(seeds) + 1)
@@ -39,7 +39,7 @@
 			seed.set_consume_gasses_at(GAS_CO2, null)
 		if(seed.chems && !isnull(seed.chems[REAGENT_ID_PACID]))
 			seed.chems[REAGENT_ID_PACID] = null // Eating through the hull will make these plants completely inviable, albeit very dangerous.
-			seed.chems -= null // Setting to null does not actually remove the entry, which is weird.
+			seed.chems?.Remove(null) // Setting to null does not actually remove the entry, which is weird.
 		seed.set_trait(TRAIT_IDEAL_HEAT,293)
 		seed.set_trait(TRAIT_HEAT_TOLERANCE,20)
 		seed.set_trait(TRAIT_IDEAL_LIGHT,8)
@@ -48,11 +48,11 @@
 		seed.set_trait(TRAIT_HIGHKPA_TOLERANCE,200)
 	return seed
 
-/datum/system/plants/proc/add_plant(obj/effect/plant/plant)
+/datum/system/plants/proc/add_plant(obj/effect/plant/plant) as null
 	if(!QDELETED(plant))
 		registry_join(REGISTRY_GROWING_PLANTS, plant)
 		plant.set_growing(TRUE)
 
-/datum/system/plants/proc/remove_plant(obj/effect/plant/plant)
+/datum/system/plants/proc/remove_plant(obj/effect/plant/plant) as null
 	registry_leave(REGISTRY_GROWING_PLANTS, plant)
 	plant.set_growing(FALSE)

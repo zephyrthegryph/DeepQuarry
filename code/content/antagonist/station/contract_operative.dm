@@ -20,7 +20,7 @@
 /datum/antagonist/contract_operative/New()
 	..()
 
-/datum/antagonist/contract_operative/get_candidates(ghosts_only)
+/datum/antagonist/contract_operative/get_candidates(ghosts_only as num)
 	return list()
 
 /datum/antagonist/contract_operative/attempt_random_spawn()

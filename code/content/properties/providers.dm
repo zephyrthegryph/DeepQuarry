@@ -5,7 +5,7 @@
 	source = PROP_SOURCE_MATERIAL
 	applies_to = /obj/item
 
-/datum/property_provider/material/type_value(path, list/variant_vars)
+/datum/property_provider/material/type_value(path /*: path */, list/variant_vars /*: list(text = json|path) */)
 	return from_matter(property_type_matter(path))
 
 /datum/property_provider/material/instance_value(datum/D)
@@ -15,7 +15,7 @@
 
 /// Fold a matter list (material name -> amount) into a value: calls fold()
 /// once per known material.
-/datum/property_provider/material/proc/from_matter(list/matter)
+/datum/property_provider/material/proc/from_matter(list/matter /*: list(text = num) */) as num
 	if(!length(matter))
 		return null
 	. = null
@@ -25,12 +25,12 @@
 			continue
 		. = fold(M, matter[name], .)
 
-/datum/property_provider/material/proc/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/proc/fold(datum/material/M, amount as num, acc as num) as num
 	return acc
 
 /// A type's material totals from its declared blueprint and total, read without an
 /// instance. The one place per-type composition is read.
-/proc/property_type_matter(path)
+/proc/property_type_matter(path /*: path */) as /list /*returns: list(text = num)*/
 	return type_material_totals(path)
 
 // ---- Behaviours ----
@@ -42,7 +42,7 @@
 	return def?.property_value(D, property)
 
 /// A granted capability's contribution to property `id` on `E`, or null.
-/datum/capability/proc/property_value(datum/E, id)
+/datum/capability/proc/property_value(datum/E, id as text) as num
 	return null
 
 // ---- Equipment ----
@@ -56,7 +56,7 @@
 	var/mob/M = D
 	return property_aggregate(property, M.get_equipped_items())
 
-/datum/property_environment/variant_values(path, variant)
+/datum/property_environment/variant_values(path /*: path|text */, variant as text)
 	return variant_vars(path, variant)
 
 /datum/property_environment/validate_rules()

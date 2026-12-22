@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/organ/external/head/unathi)
 	icon_state = "unathi_liver"
 
 //Unathi liver acts as kidneys, too.
-/obj/item/organ/internal/liver/unathi/organ_tick(cycles)
+/obj/item/organ/internal/liver/unathi/organ_tick(cycles as num)
 	..()
 	if(!owner) return
 

@@ -93,12 +93,12 @@ CAPABILITIES(/obj/item/coin/uranium)
 	every(2 SECONDS, then(PROC_REF(uranium_coin_step)))
 
 /// Radiates only while a mob is close enough to be affected; with none near, the run does nothing.
-/obj/item/coin/uranium/proc/uranium_coin_step(datum/act/timer/A)
+/obj/item/coin/uranium/proc/uranium_coin_step(datum/act/timer/A) as null
 	if(!mob_near(world.view))
 		return
 	radiate()
 
-/obj/item/coin/uranium/proc/radiate()
+/obj/item/coin/uranium/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/coin/uranium)
 	MATERIAL_BULK(MAT_VERDANTIUM, 250)
 
 /// Old attackby.
-/obj/item/coin/proc/interaction_item(datum/act/op/A)
+/obj/item/coin/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/stack/cable_coil))
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/coin/uranium)
 	else
 		return OP_DECLINE
 
-/obj/item/coin/proc/wirecutter_used(datum/act/op/A)
+/obj/item/coin/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!string_attached)
 		return OP_DECLINE
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/item/coin)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 
-/obj/item/coin/proc/coin_flip_requested(datum/act/op/A)
+/obj/item/coin/proc/coin_flip_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/result = rand(1, sides)
 	var/comment = ""
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/aliencoin)
 	op("flip", in_hand(), label("Flip coin"), then(PROC_REF(alien_coin_flip_requested)))
 	rolls(ROLL_PIXEL, PIXEL_JITTER(PROC_REF(randpixel_range)))
 
-/obj/item/aliencoin/proc/alien_coin_flip_requested(datum/act/op/A)
+/obj/item/aliencoin/proc/alien_coin_flip_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/result = rand(1, sides)
 	var/comment = ""

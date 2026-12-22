@@ -10,7 +10,7 @@
 // directly, through its schema when it has one; a name that is not a var is refused (reported).
 
 /// Writes var `name` of E by name. Returns TRUE when it was written (or the override placed), FALSE when refused (reported).
-/proc/vars_write(datum/E, name, value, source = SRC_VV)
+/proc/vars_write(datum/E, name as text, value, source /*: num|text|/datum */ = SRC_VV) as num
 	if(!isdatum(E) || QDELETED(E) || !istext(name))
 		return FALSE
 	var/datum/stat_def/def = stat_def_named(name)
@@ -59,7 +59,7 @@
 
 /// The relation branch of vars_write(): a one is rel_set (null clears), a many is cleared and refilled member by member (an assoc key stays the key).
 /// Refused, with a report, when the value is not an entity (for a many: not null or a list of entities); nothing is changed on a refusal.
-/proc/vars_write_relation(datum/E, name, value)
+/proc/vars_write_relation(datum/E, name as text, value) as num
 	if(!rel_is_list_shaped(E, name))
 		if(!isnull(value) && !isdatum(value))
 			declare_report("vars_write([E.type], [name]): a relation holds an entity or null, not [value]")

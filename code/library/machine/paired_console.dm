@@ -14,7 +14,7 @@
 
 MSG_DEF_SELF(paired_console/missing, "It isn't connected to anything.")
 
-CAPABILITY_TYPE(paired_console, CAP_PAIRED_CONSOLE, /datum/capability/lib/paired_console, key = NONE, target_type = null, partner = null, faces = FALSE)
+CAPABILITY_TYPE(paired_console, CAP_PAIRED_CONSOLE, /datum/capability/lib/paired_console, key = NONE, target_type /*: path|null */ = null, partner /*: text|null */ = null, faces /*: num */ = FALSE)
 
 /datum/capability/lib/paired_console
 
@@ -22,9 +22,12 @@ CAPABILITY_TYPE(paired_console, CAP_PAIRED_CONSOLE, /datum/capability/lib/paired
 	return list(after_init(0, then(CAP_PROC(pair))))
 
 /// Pairs the console with the first `target_type` on a tile beside it, unless something already paired it.
-/datum/capability/lib/paired_console/proc/pair(datum/act/timer/A)
-	var/atom/holder = A.holder
-	if(!istype(holder) || QDELETED(holder) || !(partner in holder.vars) || holder.get_var_by_name(partner))
+/datum/capability/lib/paired_console/proc/pair(datum/act/timer/A) as null
+	var/datum/act_holder = A.holder
+	if(!istype(act_holder, /atom))
+		return
+	var/atom/holder = act_holder
+	if(QDELETED(holder) || !(partner in holder.vars) || holder.get_var_by_name(partner))
 		return
 	for(var/direction in GLOB.cardinal)
 		var/atom/found = locate_within(get_step(holder, direction), target_type)
@@ -37,5 +40,5 @@ CAPABILITY_TYPE(paired_console, CAP_PAIRED_CONSOLE, /datum/capability/lib/paired
 		return
 
 /// The console is paired: its `partner` var names a machine. Refused with "It isn't connected to anything."
-/proc/req_paired(partner)
+/proc/req_paired(partner as text) as /datum/entry/part
 	return req_full(partner, because = MSG(paired_console/missing))

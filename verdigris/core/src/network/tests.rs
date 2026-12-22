@@ -451,6 +451,19 @@ fn line(net: &mut Network<Pipes>, n: usize) -> Vec<NodeId<Pipes>> {
 }
 
 #[test]
+fn multiple_cuts_keep_largest_component_and_gas() {
+    let mut net = Network::<Pipes>::new();
+    let nodes = line(&mut net, 20);
+    let id = net.region_of(nodes[8]).unwrap();
+    net.disconnect(nodes[7], nodes[8]).unwrap();
+    net.disconnect(nodes[17], nodes[18]).unwrap();
+    net.commit();
+    assert_eq!(net.partition(), net.rebuild_partition());
+    assert_eq!(net.region_of(nodes[8]).unwrap(), id);
+    assert_eq!(*net.region(id).unwrap().payload(), [10.0, 20.0]);
+}
+
+#[test]
 fn merge_keeps_the_larger_region_and_split_keeps_the_open_side() {
     let mut net = Network::<Pipes>::new();
     let nodes = line(&mut net, 10);

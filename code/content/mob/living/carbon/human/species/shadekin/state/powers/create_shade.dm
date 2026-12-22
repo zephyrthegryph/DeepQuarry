@@ -3,11 +3,11 @@
 //////////////////////
 // Part of the shadekin_utility capability (regenerate_other.dm).
 
-/mob/living/proc/ability_can_afford_25(datum/act/op/A)
+/mob/living/proc/ability_can_afford_25(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && SK.shadekin_get_energy() >= 25) ? null : /datum/msg/req_failed
 
-/mob/living/proc/ability_create_shade(datum/act/op/A)
+/mob/living/proc/ability_create_shade(datum/act/op/A) as num
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return OP_FAILED

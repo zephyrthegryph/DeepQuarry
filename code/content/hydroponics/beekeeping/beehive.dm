@@ -8,7 +8,7 @@
 
 	var/closed = 0 as num
 	var/honeycombs = 0 as num // Percent
-	var/list/frames	// List of frames inside.
+	var/list/frames /* List of frames inside. */ //: list(/obj/item/honey_frame)
 	var/maxFrames = 5 as num
 
 
@@ -17,7 +17,7 @@
 /// Timer (machine steps).
 /obj/machinery/beehive/var/smoked = 0 as num
 /// Bees inside or smoke still clearing: the hive has something to tick.
-/obj/machinery/beehive/proc/hive_active()
+/obj/machinery/beehive/proc/hive_active() as num
 	return bee_count || smoked
 
 CAPABILITIES(/obj/machinery/beehive)
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/beehive)
 MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking the bees")
 
 /// The requirement returns null or its original refusal.
-/obj/machinery/beehive/proc/can_load_frame_holds(datum/act/op/A)
+/obj/machinery/beehive/proc/can_load_frame_holds(datum/act/op/A) as text
 	var/obj/item/honey_frame/held = A.held
 	if(closed)
 		return "you need to open \the [src] with a crowbar before inserting \the [held]"
@@ -73,7 +73,7 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 	return null
 
 /// The requirement returns null or its original refusal.
-/obj/machinery/beehive/proc/can_move_bees_holds(datum/act/op/A)
+/obj/machinery/beehive/proc/can_move_bees_holds(datum/act/op/A) as text
 	var/obj/item/bee_pack/held = A.held
 	if(held.full && bee_count)
 		return "\The [src] already has bees inside"
@@ -85,13 +85,13 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 		return "you need to open \the [src] with a crowbar before moving the bees"
 	return null
 
-/obj/machinery/beehive/proc/interaction_beehive_smoke(datum/act/op/A)
+/obj/machinery/beehive/proc/interaction_beehive_smoke(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_notice("You smoke the bees in %T%.")), MSG_OTHERS(span_notice("%U% smokes the bees in %T%.")))
 	set_smoked(30)
 	return OP_OK
 
-/obj/machinery/beehive/proc/interaction_beehive_load_frame(datum/act/op/A)
+/obj/machinery/beehive/proc/interaction_beehive_load_frame(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/honey_frame/held = A.held
 	act_message(user, src, MSG_SELF(span_notice("You load %I% into %T%.")), MSG_OTHERS(span_notice("%U% loads %I% into %T%.")), item = held)
@@ -100,7 +100,7 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 	rel_add(src, nameof(frames), held)
 	return OP_OK
 
-/obj/machinery/beehive/proc/interaction_beehive_bee_pack(datum/act/op/A)
+/obj/machinery/beehive/proc/interaction_beehive_bee_pack(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/bee_pack/held = A.held
 	if(held.full)
@@ -117,7 +117,7 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 		held.fill()
 	return OP_OK
 
-/obj/machinery/beehive/proc/interaction_beehive_scan(datum/act/op/A)
+/obj/machinery/beehive/proc/interaction_beehive_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Scan result of \the [src]..."))
 	to_chat(user, "Beehive is [bee_count ? "[round(bee_count)]% full" : "empty"].[bee_count > 90 ? " Colony is ready to split." : ""]")
@@ -131,7 +131,7 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 		to_chat(user, "The hive is smoked.")
 	return OP_OK
 
-/obj/machinery/beehive/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/beehive/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_closed(!closed)
 	act_message(user, src, MSG_SELF(span_notice("You [closed ? "close" : "open"] %T%.")), MSG_OTHERS(span_notice("%U% [closed ? "closes" : "opens"] %T%.")))
@@ -140,7 +140,7 @@ MSG_DEF_SELF(beehive/closed, "you need to open it with a crowbar before smoking 
 MSG_DEF(beehive/dismantling, span_notice("You start dismantling %T%..."), span_notice("%U% starts dismantling %T%."))
 
 /// Requirement: the hive holds no bees and no frames.
-/obj/machinery/beehive/proc/can_dismantle_holds(datum/act/op/A)
+/obj/machinery/beehive/proc/can_dismantle_holds(datum/act/op/A) as text
 	if(!bee_count && !length(frames))
 		return null
 	if(bee_count)
@@ -148,7 +148,7 @@ MSG_DEF(beehive/dismantling, span_notice("You start dismantling %T%..."), span_n
 	return span_notice("You can't dismantle the hive with [length(frames)] frames still inside!")
 
 /// Why can_dismantle_holds refuses: the bees, else the frames still inside.
-/obj/machinery/beehive/proc/dismantle_done(datum/act/op/A)
+/obj/machinery/beehive/proc/dismantle_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(bee_count || length(frames))
 		return
@@ -159,22 +159,22 @@ MSG_DEF(beehive/harvesting, span_notice("You start taking the honeycombs out of 
 MSG_DEF_SELF(beehive/no_combs, span_notice("There are no filled honeycombs."))
 MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the honeycombs out like this, smoke them first."))
 
-/obj/machinery/beehive/proc/hive_open(datum/act/op/A)
+/obj/machinery/beehive/proc/hive_open(datum/act/op/A) /*returns: path*/
 	return !closed ? null : /datum/msg/req_failed
 
 /// Only an open hive with a filled frame in it, and bees that are smoked or absent, is harvested.
-/obj/machinery/beehive/proc/harvest_started(datum/act/op/A)
+/obj/machinery/beehive/proc/harvest_started(datum/act/op/A) /*returns: path*/
 	if(honeycombs < 100)
 		return MSG(beehive/no_combs)
 	if(!smoked && bee_count)
 		return MSG(beehive/bees_angry)
 
 /// Another frame follows while there are filled honeycombs.
-/obj/machinery/beehive/proc/harvest_more(datum/act/op/A)
+/obj/machinery/beehive/proc/harvest_more(datum/act/op/A) as num
 	return honeycombs >= 100 && length(frames)
 
 /// One frame taken out.
-/obj/machinery/beehive/proc/harvest_frame(datum/act/op/A)
+/obj/machinery/beehive/proc/harvest_frame(datum/act/op/A) as null
 	if(honeycombs < 100 || !length(frames))
 		return
 	var/obj/item/honey_frame/H = frames[length(frames)]
@@ -183,21 +183,21 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	set_honeycombs(honeycombs - (100))
 	H.forceMove(get_turf(src))
 
-/obj/machinery/beehive/proc/harvest_finished(datum/act/op/A)
+/obj/machinery/beehive/proc/harvest_finished(datum/act/op/A) as null
 	if(honeycombs < 100)
 		to_chat(A.actor, span_notice("You take all filled honeycombs out."))
 
-/obj/machinery/beehive/proc/work_step(datum/act/timer/A)
+/obj/machinery/beehive/proc/work_step(datum/act/timer/A) as null
 	if(closed && !smoked && bee_count)
 		pollinate_flowers()
 	set_smoked(max(0, smoked - 1))
 	if(!smoked && bee_count)
 		set_bee_count(min(bee_count * 1.005, 100))
 
-/obj/machinery/beehive/proc/pollinate_flowers()
+/obj/machinery/beehive/proc/pollinate_flowers() as null
 	var/coef = bee_count / 100
 	var/trays = 0
-	for(var/obj/machinery/portable_atmospherics/hydroponics/H in view(7, src))
+	for(var/obj/machinery/portable_atmospherics/hydroponics/H in exterior_seen(7, src))
 		if(H.seed && !H.dead)
 			H.set_health(H.health + 0.05 * coef)
 			++trays
@@ -223,7 +223,7 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	if(Adjacent(user))
 		. += "It has [honey] units of honey in its storage tank."
 
-/obj/machinery/honey_extractor/proc/appearance_state()
+/obj/machinery/honey_extractor/proc/appearance_state() as text
 	if(power_lost())
 		return "[initial(icon_state)]_off"
 	if(processing)
@@ -238,7 +238,7 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 		look.overlay("centrifuge_panel")
 
 /// The requirement returns null or its original refusal.
-/obj/machinery/honey_extractor/proc/ready_for_item_holds(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/ready_for_item_holds(datum/act/op/A) as text
 	if(processing)
 		return "it's currently spinning, wait until it's finished"
 	if(power_lost())
@@ -248,7 +248,7 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 	return null
 
 /// The requirement returns null or its original refusal.
-/obj/machinery/honey_extractor/proc/can_extract_frame_holds(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/can_extract_frame_holds(datum/act/op/A) as text
 	var/obj/item/honey_frame/held = A.held
 	if(!held.honey)
 		return "\The [held] is empty, put it into a beehive"
@@ -256,7 +256,7 @@ MSG_DEF_SELF(beehive/bees_angry, span_notice("The bees won't let you take the ho
 
 MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 
-/obj/machinery/honey_extractor/proc/interaction_honey_extractor_load_frame(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/interaction_honey_extractor_load_frame(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/honey_frame/held = A.held
 	act_message(user, src, MSG_SELF(span_notice("You load %I% into %T% and turn it on.")), \
@@ -268,7 +268,7 @@ MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 	after(src, 5 SECONDS, PROC_REF(finish_extracting))
 	return OP_OK
 
-/obj/machinery/honey_extractor/proc/interaction_honey_extractor_collect(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/interaction_honey_extractor_collect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/held = A.held
 	var/transferred = min(held.reagents.maximum_volume - held.reagents.total_volume, honey)
@@ -296,7 +296,7 @@ MSG_DEF_SELF(honey_extractor/honey, "there is no honey in it")
 	var/honey = 0 as num
 
 
-/obj/item/honey_frame/proc/appearance_has_honey()
+/obj/item/honey_frame/proc/appearance_has_honey() as num
 	return honey > 0
 
 /// The look (the draw sweep: from its layers).
@@ -316,7 +316,7 @@ MSG_DEF_SELF(beehive_assembly/assembling, span_notice("You start assembling %T%.
 CAPABILITIES(/obj/item/beehive_assembly)
 	op("self", in_hand(), begins(MSG(beehive_assembly/assembling)), wait(3 SECONDS), then(PROC_REF(assemble_done)))
 
-/obj/item/beehive_assembly/proc/assemble_done(datum/act/op/A)
+/obj/item/beehive_assembly/proc/assemble_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!consume(src, user))
 		return
@@ -333,7 +333,7 @@ CAPABILITIES(/obj/item/beehive_assembly)
 	pass_color = TRUE
 	strict_color_stacking = TRUE
 
-/obj/item/stack/material/wax/proc/prepare_wax_recipes()
+/obj/item/stack/material/wax/proc/prepare_wax_recipes() as null
 	set_recipes(stack_own_recipes(STACK_RECIPES_WAX))
 
 /datum/material/wax
@@ -361,17 +361,17 @@ CAPABILITIES(/obj/item/beehive_assembly)
 		if("1")
 			look.overlay("beepack-full")
 
-/obj/item/bee_pack/proc/empty()
+/obj/item/bee_pack/proc/empty() as null
 	set_full(0)
 	name = "empty bee pack"
 	desc = "A stasis pack for moving bees. It's empty."
 
-/obj/item/bee_pack/proc/fill()
+/obj/item/bee_pack/proc/fill() as null
 	set_full(initial(full))
 	name = initial(name)
 	desc = initial(desc)
 
-/obj/machinery/honey_extractor/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/screwdriver_used(datum/act/op/A) as num
 	if(processing)
 		return OP_OK
 	return OP_DECLINE
@@ -389,12 +389,12 @@ CAPABILITIES(/obj/machinery/honey_extractor)
 	op("honey_extractor_load_frame", item(/obj/item/honey_frame), priority(OP_PRIORITY_DEFAULT - 1), label("Load frame"), needs(req(PROC_REF(ready_for_item_holds)), req(PROC_REF(can_extract_frame_holds))), then(PROC_REF(interaction_honey_extractor_load_frame)))
 	op("honey_extractor_collect", item(/obj/item/reagent_containers/glass), priority(OP_PRIORITY_DEFAULT - 1), label("Collect honey"), needs(req(PROC_REF(ready_for_item_holds)), req_is(nameof(honey), TRUE, because = MSG(honey_extractor/honey))), then(PROC_REF(interaction_honey_extractor_collect)))
 
-/obj/machinery/honey_extractor/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/honey_extractor/proc/crowbar_used(datum/act/op/A) as num
 	if(processing)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/honey_extractor/proc/finish_extracting()
+/obj/machinery/honey_extractor/proc/finish_extracting() as null
 	new /obj/item/stack/material/wax(loc)
 	set_honey(honey + processing)
 	set_processing(0)

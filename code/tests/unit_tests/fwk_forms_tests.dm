@@ -9,15 +9,15 @@
 	run_forms()
 	test_driver_end()
 
-/datum/unit_test/fwk_forms/proc/run_forms()
+/datum/unit_test/fwk_forms/proc/run_forms() as null
 	return
 
-/datum/unit_test/fwk_forms/proc/person(person_type = /mob/living/carbon/human)
+/datum/unit_test/fwk_forms/proc/person(person_type /*: path */ = /mob/living/carbon/human) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(person_type, run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
-/datum/unit_test/fwk_forms/proc/site()
+/datum/unit_test/fwk_forms/proc/site() as /datum
 	return allocate(/obj/fwk_site, run_loc_floor_bottom_left)
 
 // ---- K19: a repeating wait ----

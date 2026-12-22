@@ -111,9 +111,9 @@
 	var/calls = 0
 	var/list/first_arguments
 	var/list/latest_arguments
-	var/prior_call_marker
+	var/prior_call_marker //: num|null
 
-/datum/interim_ability_argument_observer/proc/observe(list/arguments)
+/datum/interim_ability_argument_observer/proc/observe(list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as null
 	calls++
 	if(calls == 1)
 		first_arguments = arguments

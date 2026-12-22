@@ -10,10 +10,10 @@
 
 /// Asks for a type: a typed filter, then a pick among the matches (a sole match is taken). `matches` is the name -> path table to pick from. The result is the path.
 /datum/ask_sequence/picker/type_pick
-	var/list/matches
-	var/filter
-	var/chosen
-	var/list/shown
+	var/list/matches //: list(path)
+	var/filter //: text|null
+	var/chosen //: num|text|/datum|null
+	var/list/shown //: list(text)
 
 /datum/ask_sequence/picker/type_pick/initial_steps()
 	return list(
@@ -21,7 +21,7 @@
 		ask_call(PROC_REF(choose_match)),
 		ask_call(PROC_REF(resolve_match)))
 
-/datum/ask_sequence/picker/type_pick/proc/choose_match()
+/datum/ask_sequence/picker/type_pick/proc/choose_match() /*returns: text|list(text = json|path|/datum|/client)*/
 	var/list/pool = matches
 	var/typed = trim("[filter]")
 	if(typed != "")
@@ -34,7 +34,7 @@
 		return null
 	return question_step("chosen", /datum/prompt/choice, question = "Select a type", title = "Pick Type", choices = pool)
 
-/datum/ask_sequence/picker/type_pick/proc/resolve_match()
+/datum/ask_sequence/picker/type_pick/proc/resolve_match() as text
 	if(!chosen || !(chosen in shown))
 		return ASK_STOP
 	set_result(shown[chosen])
@@ -42,13 +42,13 @@
 
 /// Asks whether to include the subtypes of `target_type` (no question when it has none). The result is TRUE to include them.
 /datum/ask_sequence/picker/subtype_pick
-	var/target_type
-	var/mode
+	var/target_type //: path|null
+	var/mode //: text|null
 
 /datum/ask_sequence/picker/subtype_pick/initial_steps()
 	return list(ask_call(PROC_REF(ask_mode)), ask_call(PROC_REF(read_mode)))
 
-/datum/ask_sequence/picker/subtype_pick/proc/ask_mode()
+/datum/ask_sequence/picker/subtype_pick/proc/ask_mode() /*returns: text|list(text = json|path|/datum|/client)*/
 	if(!ispath(target_type))
 		return ASK_STOP
 	if(!length(subtypesof(target_type)))
@@ -56,7 +56,7 @@
 		return ASK_FINISH
 	return question_step("mode", /datum/prompt/choice, question = "Strict object type detection?", title = "Type detection", choices = list("Strictly this type", "This type and subtypes", "Cancel"), buttons = TRUE)
 
-/datum/ask_sequence/picker/subtype_pick/proc/read_mode()
+/datum/ask_sequence/picker/subtype_pick/proc/read_mode() as text
 	switch(mode)
 		if("Strictly this type")
 			set_result(FALSE)
@@ -70,27 +70,27 @@
 
 /// Asks whether the [] in `source_text` are variables of the datum `source_w` (wrapped) to substitute. The result is the list of those var names (empty for none).
 /datum/ask_sequence/picker/parse_vars
-	var/source_w
-	var/source_text
-	var/parse
+	var/source_w //: num|text|null
+	var/source_text //: text|null
+	var/parse //: num|text|null
 
 /datum/ask_sequence/picker/parse_vars/initial_steps()
 	return list(ask_call(PROC_REF(ask_parse)), ask_call(PROC_REF(read_parse)))
 
-/datum/ask_sequence/picker/parse_vars/proc/ask_parse()
+/datum/ask_sequence/picker/parse_vars/proc/ask_parse() /*returns: text|list(text = json|path|/datum|/client)*/
 	set_result(list())
 	var/datum/source = rerun_unwrap(source_w)
 	if(!source || !findtext(source_text, "\["))
 		return ASK_FINISH
 	return question_step("parse", /datum/prompt/choice, question = "\[] detected in string, process as variables?", title = "Process Variables?", choices = list("Yes", "No"), buttons = TRUE)
 
-/datum/ask_sequence/picker/parse_vars/proc/read_parse()
+/datum/ask_sequence/picker/parse_vars/proc/read_parse() as null
 	if(parse == "Yes")
 		set_result(string2listofvars(source_text, rerun_unwrap(source_w)))
 	return null
 
 /// `text` with each [var] of `var_names` replaced by that var of `source`.
-/proc/vv_substitute_vars(text, list/var_names, datum/source)
+/proc/vv_substitute_vars(text as text, list/var_names, datum/source) as text
 	for(var/V in var_names)
 		text = replacetext(text, "\[[V]]", "[source.get_var_by_name(V)]")
 	return text
@@ -100,13 +100,13 @@
 /// Asks for an icon (from a file or by path) and offers to customize it (icon_state, dir, frame, moving). `pick_only` skips the customizing. The result is the icon.
 /datum/ask_sequence/picker/icon_pick
 	var/pick_only = FALSE as num
-	var/source_choice
-	var/icon_path
-	var/custom
-	var/icon_state_name
-	var/icon_dir
-	var/icon_frame
-	var/icon_moving
+	var/source_choice //: text|null
+	var/icon_path //: text|null
+	var/custom //: text|null
+	var/icon_state_name //: text|null
+	var/icon_dir //: num|null
+	var/icon_frame //: num|null
+	var/icon_moving //: num|null
 
 /datum/ask_sequence/picker/icon_pick/initial_steps()
 	return list(
@@ -116,7 +116,7 @@
 		ask_call(PROC_REF(ask_custom)),
 		ask_call(PROC_REF(ask_details)))
 
-/datum/ask_sequence/picker/icon_pick/proc/ask_source()
+/datum/ask_sequence/picker/icon_pick/proc/ask_source() /*returns: text|list(text = json|path|/datum|/client)*/
 	if(source_choice == "Yes")
 		var/icon/uploaded = input(actor(), "Pick icon:", "Icon") as null|icon // ALLOW(scheduler): file uploads need the BYOND file dialog
 		if(!uploaded)
@@ -127,7 +127,7 @@
 		return question_step("icon_path", /datum/prompt/text, question = "Pick icon path", title = "icon path")
 	return ASK_STOP
 
-/datum/ask_sequence/picker/icon_pick/proc/read_path()
+/datum/ask_sequence/picker/icon_pick/proc/read_path() as text
 	if(get("icon_result"))
 		return null
 	var/path = icon_path
@@ -140,13 +140,13 @@
 	put("icon_result", copied)
 	return null
 
-/datum/ask_sequence/picker/icon_pick/proc/ask_custom()
+/datum/ask_sequence/picker/icon_pick/proc/ask_custom() /*returns: text|list(text = json|path|/datum|/client)*/
 	if(!get_icon_dmi_path(get("icon_result")) || pick_only)
 		set_result(get("icon_result"))
 		return ASK_FINISH
 	return question_step("custom", /datum/prompt/choice, question = "Do you wish to specify any arguments for the icon?", title = "Customize Icon", choices = list("Yes", "No"), buttons = TRUE)
 
-/datum/ask_sequence/picker/icon_pick/proc/ask_details()
+/datum/ask_sequence/picker/icon_pick/proc/ask_details() as text
 	if(custom != "Yes")
 		set_result(get("icon_result"))
 		return ASK_FINISH
@@ -158,7 +158,7 @@
 		ask_call(PROC_REF(build_icon))))
 	return null
 
-/datum/ask_sequence/picker/icon_pick/proc/build_icon()
+/datum/ask_sequence/picker/icon_pick/proc/build_icon() as text
 	var/moving
 	switch(icon_moving)
 		if("Both")
@@ -179,26 +179,26 @@
 /// gives the class "finish" (ends a list being filled).
 /datum/ask_sequence/picker/vv_pick
 	var/class as text|null
-	var/default_class
-	var/current_value
-	var/list/restricted_classes
-	var/list/extra_classes
-	var/list/classes
-	var/var_name
+	var/default_class //: path|null
+	var/current_value //: json|path|/datum|/client|/file|/icon|/proc|null
+	var/list/restricted_classes //: list(text)
+	var/list/extra_classes //: list(text)
+	var/list/classes //: list(text)
+	var/var_name //: text|null
 	var/allow_finish = FALSE as num
-	var/value_type
+	var/value_type //: path|null
 	var/markstring as text|null
 	/// Tagged-datum choice text -> its place in the admin's tagged datums.
-	var/list/tag_places
-	var/list/ref_matches
-	var/ref_path
-	var/strict_subtypes
-	var/typed
+	var/list/tag_places //: list(text = num)
+	var/list/ref_matches //: list(text = /datum)
+	var/ref_path //: path|null
+	var/strict_subtypes //: num|null
+	var/typed //: json|path|/datum|/client|null
 	var/new_type //: path|null
-	var/locate_ref
-	var/populate
+	var/locate_ref //: text|null
+	var/populate //: num|null
 	var/item_count = 0 as num
-	var/list/item
+	var/list/item //: list(json|path|/datum|/client|/file|/icon|/proc)
 
 /datum/ask_sequence/picker/vv_pick/initial_steps()
 	return list(ask_call(PROC_REF(ask_class)), ask_call(PROC_REF(open_class)))
@@ -212,11 +212,11 @@
 	set_result(built)
 	return ..()
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_class()
+/datum/ask_sequence/picker/vv_pick/proc/ask_class() as /list /*returns: list(text = json|path|/datum)*/
 	if(!isnull(class))
 		return null
 	var/client/admin = actor()?.client
-	var/list/pool = classes ? classes.Copy() : list(
+	var/list/pool /*: list(text) */ = classes ? classes.Copy() : list(
 		VV_NUM,
 		VV_TEXT,
 		VV_MESSAGE,
@@ -267,7 +267,7 @@
 	return step
 
 /// The kind is known: the marked and tagged datums resolve at once, every other kind asks what it needs.
-/datum/ask_sequence/picker/vv_pick/proc/open_class()
+/datum/ask_sequence/picker/vv_pick/proc/open_class() as text
 	if(isnull(class))
 		class = "finish"
 		return ASK_FINISH
@@ -299,10 +299,12 @@
 				question_step("typed", /datum/prompt/text, question = "Enter type:", title = "Type", default = current_value),
 				ask_call(PROC_REF(read_typed))))
 		if(VV_ATOM_REFERENCE)
-			ref_matches = GLOBAL_TABLE_GET(get_fancy_list_of_atom_types)
+			var/list/cached_ref_matches_atom /*: list(text = path) */ = GLOBAL_TABLE_GET(get_fancy_list_of_atom_types)
+			ref_matches = cached_ref_matches_atom
 			add_reference_steps()
 		if(VV_DATUM_REFERENCE)
-			ref_matches = GLOBAL_TABLE_GET(get_fancy_list_of_datum_types)
+			var/list/cached_ref_matches_datum /*: list(text = path) */ = GLOBAL_TABLE_GET(get_fancy_list_of_datum_types)
+			ref_matches = cached_ref_matches_datum
 			add_reference_steps()
 		if(VV_MOB_REFERENCE)
 			ref_matches = make_types_fancy(typesof(/mob))
@@ -346,13 +348,13 @@
 			put("value", INFINITY)
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/need_value()
+/datum/ask_sequence/picker/vv_pick/proc/need_value() as text
 	if(isnull(get("value")))
 		return ASK_STOP
 	return null
 
 /// A type typed in by path; one that doesn't exist is refused.
-/datum/ask_sequence/picker/vv_pick/proc/read_typed()
+/datum/ask_sequence/picker/vv_pick/proc/read_typed() as text
 	if(!typed)
 		return ASK_STOP
 	var/path = text2type(typed)
@@ -364,29 +366,29 @@
 		put("value", path)
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/add_reference_steps()
+/datum/ask_sequence/picker/vv_pick/proc/add_reference_steps() as null
 	add_steps(list(ask_call(PROC_REF(ask_ref_path)), ask_call(PROC_REF(ask_ref_subtypes)), ask_call(PROC_REF(ask_ref_choice)), ask_call(PROC_REF(read_ref_choice))))
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_ref_path()
+/datum/ask_sequence/picker/vv_pick/proc/ask_ref_path() as text
 	return ask_child(/datum/ask_sequence/picker/type_pick, "ref_path", list("matches" = ref_matches))
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_ref_subtypes()
+/datum/ask_sequence/picker/vv_pick/proc/ask_ref_subtypes() as text
 	if(!ispath(ref_path))
 		return ASK_STOP
 	return ask_child(/datum/ask_sequence/picker/subtype_pick, "strict_subtypes", list("target_type" = ref_path))
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_ref_choice()
+/datum/ask_sequence/picker/vv_pick/proc/ask_ref_choice() as /list /*returns: list(text = json|path|/datum)*/
 	return question_step("value", /datum/prompt/choice, question = "Select reference:", title = "Reference", choices = vv_reference_list(ref_path, strict_subtypes), default = current_value)
 
-/datum/ask_sequence/picker/vv_pick/proc/read_ref_choice()
+/datum/ask_sequence/picker/vv_pick/proc/read_ref_choice() as text
 	var/picked = get("value")
-	var/list/things = vv_reference_list(ref_path, strict_subtypes)
+	var/list/things /*: list(text = /datum) */ = vv_reference_list(ref_path, strict_subtypes)
 	if(!picked || !things[picked])
 		return ASK_STOP
 	put("value", things[picked])
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_file()
+/datum/ask_sequence/picker/vv_pick/proc/ask_file() as text
 	var/file = input(actor(), "Pick file:", "File") as null|file // ALLOW(scheduler): file uploads need the BYOND file dialog
 	if(isnull(file))
 		return ASK_STOP
@@ -394,16 +396,16 @@
 	return null
 
 /// The call runs when its questions are answered; its return value is the value.
-/datum/ask_sequence/picker/vv_pick/proc/ask_proccall()
+/datum/ask_sequence/picker/vv_pick/proc/ask_proccall() as text
 	return ask_child(/datum/ask_sequence/admin/callproc, "value", list("want_result" = TRUE))
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_new_atom_type()
+/datum/ask_sequence/picker/vv_pick/proc/ask_new_atom_type() as text
 	return ask_child(/datum/ask_sequence/picker/type_pick, "new_type", list("matches" = GLOBAL_TABLE_GET(get_fancy_list_of_atom_types)))
 
-/datum/ask_sequence/picker/vv_pick/proc/ask_new_datum_type()
+/datum/ask_sequence/picker/vv_pick/proc/ask_new_datum_type() as text
 	return ask_child(/datum/ask_sequence/picker/type_pick, "new_type", list("matches" = GLOBAL_TABLE_GET(get_fancy_list_of_datum_types)))
 
-/datum/ask_sequence/picker/vv_pick/proc/make_new_atom()
+/datum/ask_sequence/picker/vv_pick/proc/make_new_atom() as text
 	if(!new_type)
 		return ASK_STOP
 	value_type = new_type
@@ -412,7 +414,7 @@
 	put("value", newguy)
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/make_new_datum()
+/datum/ask_sequence/picker/vv_pick/proc/make_new_datum() as text
 	if(!new_type)
 		return ASK_STOP
 	value_type = new_type
@@ -421,7 +423,7 @@
 	put("value", newguy)
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/make_new_typed()
+/datum/ask_sequence/picker/vv_pick/proc/make_new_typed() as null
 	value_type = new_type
 	var/datum/newguy = new new_type()
 	if(istype(newguy))
@@ -429,7 +431,7 @@
 	put("value", newguy)
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/read_populate()
+/datum/ask_sequence/picker/vv_pick/proc/read_populate() as text
 	put("value", list())
 	if(populate == "No")
 		return ASK_FINISH
@@ -437,11 +439,11 @@
 	return null
 
 /// One entry after another; closing the kind list finishes the list.
-/datum/ask_sequence/picker/vv_pick/proc/ask_item()
+/datum/ask_sequence/picker/vv_pick/proc/ask_item() as text
 	item_count++
 	return ask_child(/datum/ask_sequence/picker/vv_pick, "item", list("restricted_classes" = list(VV_RESTORE_DEFAULT), "allow_finish" = TRUE))
 
-/datum/ask_sequence/picker/vv_pick/proc/take_item()
+/datum/ask_sequence/picker/vv_pick/proc/take_item() as text
 	if(item["class"] == "finish")
 		return ASK_FINISH
 	if(!item["class"])
@@ -452,7 +454,7 @@
 		add_steps(list(ask_call(PROC_REF(ask_item)), ask_call(PROC_REF(take_item))))
 	return null
 
-/datum/ask_sequence/picker/vv_pick/proc/read_locate()
+/datum/ask_sequence/picker/vv_pick/proc/read_locate() as text
 	if(!locate_ref)
 		return ASK_STOP
 	var/datum/D = locate(locate_ref)
@@ -464,13 +466,13 @@
 	return null
 
 /// The things of `type` (and its subtypes when `subtypes`) a reference can be picked from, by name.
-/proc/vv_reference_list(type, subtypes)
+/proc/vv_reference_list(type /*: path */, subtypes as num) as /list /*returns: list(text = /datum)*/
 	. = list()
 	var/list/types = list(type)
 	if (subtypes)
 		types = typesof(type)
 
-	var/list/fancytypes = make_types_fancy(types)
+	var/list/fancytypes /*: list(text = path) */ = make_types_fancy(types)
 
 	for(var/fancytype in fancytypes) //swap the assoication
 		types[fancytypes[fancytype]] = fancytype
@@ -503,7 +505,7 @@
 	as_actor = TRUE
 
 /// Starts `sequence_type`'s questions of this client's mob. `steps` null: the type's initial_steps(). `kept` is the tool's own state for on_done (read back as sequence.kept).
-/client/proc/ask_admin(sequence_type, datum/subject, list/steps, on_done, list/params, list/kept)
+/client/proc/ask_admin(sequence_type /*: path */, datum/subject, list/steps /*: list(/datum/ask_call|null) */, on_done as text, list/params, list/kept /*: list(text = num|text) */) /*returns: text|/datum/ask_sequence*/
 	PROC_SLOT(on_done)
 	var/list/set_params = params ? params.Copy() : list()
 	if(kept)

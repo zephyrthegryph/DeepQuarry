@@ -8,7 +8,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A human with `reagent_id` in the blood, and the reagent instance (for the tests that give it a profile).
-/datum/unit_test/proc/_drug_core_dose(mob/living/carbon/human/H, reagent_id, amount = 5)
+/datum/unit_test/proc/_drug_core_dose(mob/living/carbon/human/H, reagent_id as text, amount = 5 as num) as /datum/reagent
 	H.bloodstr.add_reagent(reagent_id, amount)
 	var/datum/reagent/R = H.bloodstr.get_reagent(reagent_id)
 	TEST_ASSERT_NOTNULL(R, "setup: [reagent_id] is in the blood")
@@ -78,7 +78,7 @@
 	TEST_ASSERT(arm.is_fractured(), "the fracture is still on the body")
 	qdel(hidden)
 
-/datum/unit_test/proc/_drug_core_find_sign(datum/diagnosis/D, sign_name)
+/datum/unit_test/proc/_drug_core_find_sign(datum/diagnosis/D, sign_name as text) as /datum/diagnosis_finding
 	for(var/datum/diagnosis_finding/F as anything in D.findings)
 		if(F.kind == DIAG_FINDING_SIGN && F.name == sign_name)
 			return F
@@ -324,7 +324,7 @@
 	TEST_ASSERT_EQUAL(H.ingested.get_reagent_amount(REAGENT_ID_PARACETAMOL), 0, "the declared purge empties the stomach")
 
 /// Has the brain or the heart an ischemic lesion?
-/datum/unit_test/proc/_clot_lodged(mob/living/carbon/human/H)
+/datum/unit_test/proc/_clot_lodged(mob/living/carbon/human/H) as num
 	for(var/organ_tag in list(O_BRAIN, O_HEART))
 		var/obj/item/organ/internal/O = H.organ_in(organ_tag)
 		if(O?.find_lesion(/datum/affliction/lesion/ischemic_injury))

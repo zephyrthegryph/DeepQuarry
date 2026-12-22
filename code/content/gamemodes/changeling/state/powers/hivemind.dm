@@ -19,18 +19,18 @@
 
 // HIVE MIND UPLOAD/DOWNLOAD DNA
 /// Handles of the absorbed_dna datums channeled into the air (a changeling owns each DNA; the bank holds none strongly).
-GLOBAL_LIST_EMPTY(hivemind_bank)
+GLOBAL_LIST_EMPTY(hivemind_bank) //: list(num|text)
 
-/mob/proc/changeling_hiveupload()
+/mob/proc/changeling_hiveupload() as num
 
 	return changeling_hiveupload_review()
 
-/mob/proc/changeling_hiveupload_review(answered = FALSE, reply)
+/mob/proc/changeling_hiveupload_review(answered = FALSE as num, reply) as num
 	var/datum/changeling/changeling = changeling_power(10,1)
 	if(!changeling)
 		return
 
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/datum/absorbed_dna/DNA in changeling.absorbed_dna)
 		if(!(handle_of(DNA) in GLOB.hivemind_bank))
 			names += DNA.name
@@ -53,25 +53,27 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 		return
 
 	changeling.chem_charges -= 10
-	GLOB.hivemind_bank += handle_of(chosen_dna)
+	LAZYINITLIST(GLOB.hivemind_bank)
+	GLOB.hivemind_bank.Add(handle_of(chosen_dna))
 	to_chat(src, span_notice("We channel the DNA of [S] to the air."))
 	feedback_add_details("changeling_powers","HU")
 	return TRUE
 
-/mob/proc/changeling_hivedownload()
+/mob/proc/changeling_hivedownload() as num
 
 	return changeling_hivedownload_review()
 
-/mob/proc/changeling_hivedownload_review(answered = FALSE, reply)
+/mob/proc/changeling_hivedownload_review(answered = FALSE as num, reply) as num
 	var/datum/changeling/changeling = changeling_power(20,1)
 	if(!changeling)
 		return
 
-	var/list/names = list()
+	var/list/names /*: list(text = /datum/absorbed_dna) */ = list()
 	for(var/bank_handle in GLOB.hivemind_bank.Copy())
 		var/datum/absorbed_dna/DNA = handle_get(bank_handle)
 		if(!DNA)
-			GLOB.hivemind_bank -= bank_handle // the DNA was deleted with its changeling
+			if(GLOB.hivemind_bank)
+				GLOB.hivemind_bank -= bank_handle // the DNA was deleted with its changeling
 			continue
 		if(!(DNA in changeling.absorbed_dna))
 			names[DNA.name] = DNA
@@ -99,7 +101,7 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 	return TRUE
 
 /// Replay the current changeling state and choices after an accepted native answer.
-/mob/proc/changeling_hiveupload_answered(datum/act/request/context)
+/mob/proc/changeling_hiveupload_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	changeling_hiveupload_review(TRUE, context.answer.value)
@@ -107,7 +109,7 @@ GLOBAL_LIST_EMPTY(hivemind_bank)
 		SStgui.update_uis(src)
 
 /// Replay the current changeling state and choices after an accepted native answer.
-/mob/proc/changeling_hivedownload_answered(datum/act/request/context)
+/mob/proc/changeling_hivedownload_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	changeling_hivedownload_review(TRUE, context.answer.value)

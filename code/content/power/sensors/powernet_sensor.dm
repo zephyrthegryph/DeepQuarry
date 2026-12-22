@@ -19,14 +19,14 @@
 	var/name_tag = "#UNKN#" as text // ID tag displayed in list of powernet sensors. Each sensor should have it's own tag!
 	var/long_range = 0 as num		// If 1, sensor reading will show on all computers, regardless of Zlevel
 
-	var/list/history = list() // ALLOW(instance_list): the sensor's reading history: appended to on every update, always in use
+	var/list/history = list() /* ALLOW(instance_list): the sensor's reading history: appended to on every update, always in use */ //: list(text = list(num))
 	var/record_size = 60 as num
 	var/record_interval = 50 as num
 	/// When the next history sample is due.
 	var/next_record = 0 as num
 	/// The grid's supply and demand since its last change (null while unwired): every sample due until the next change holds them.
-	var/held_supply
-	var/held_demand
+	var/held_supply //: num|null
+	var/held_demand //: num|null
 
 // The sensor's history is one sample of its grid's supply and demand every record_interval. Nothing samples on a timer: the grid's readings
 // change only on a write, so a change (/datum/power_grid/reading_changed()) or a read (history_now()) fills the samples due since with the
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Parameters: None
 // Description: Automatically assigns name according to ID tag.
 /// Declared setup: prepare sensor history, after the complete parent chain.
-/obj/machinery/power/sensor/proc/prepare_sensor_history()
+/obj/machinery/power/sensor/proc/prepare_sensor_history() as null
 	if(name_tag == "#UNKN#")
 		name_tag = "Grid [z]-[x]-[y]"
 	auto_set_name()
@@ -50,13 +50,13 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Proc: auto_set_name()
 // Parameters: None
 // Description: Sets name of this sensor according to the ID tag.
-/obj/machinery/power/sensor/proc/auto_set_name()
+/obj/machinery/power/sensor/proc/auto_set_name() as null
 	name = "[name_tag] - Powernet Sensor"
 
 // Proc: check_grid_warning()
 // Parameters: None
 // Description: Checks connected powernet for warnings. If warning is found returns 1
-/obj/machinery/power/sensor/proc/check_grid_warning()
+/obj/machinery/power/sensor/proc/check_grid_warning() as num
 	connect_to_network()
 	if(power_region)
 		if(power_problem(power_region))
@@ -64,25 +64,25 @@ CAPABILITIES(/obj/machinery/power/sensor)
 	return 0
 
 /// It joined or left a grid (the power step keeps power_region current): the old grid's samples are closed and the new grid's reading held.
-/obj/machinery/power/sensor/power_network_changed(old_region, new_region)
+/obj/machinery/power/sensor/power_network_changed(old_region as num, new_region as num)
 	set_use_power(new_region ? USE_POWER_ACTIVE : USE_POWER_IDLE)
 	reading_changed()
 	power_monitors_recheck()
 
 /// Its grid's reading changed (or it changed grids): the samples due until now hold the old reading, and the new one is held from now.
-/obj/machinery/power/sensor/proc/reading_changed()
+/obj/machinery/power/sensor/proc/reading_changed() as null
 	record()
 	held_supply = power_region ? power_view_avail(power_region) : null
 	held_demand = power_region ? power_view_load(power_region) : null
 
 /// Its history up to now (what a monitor shows).
-/obj/machinery/power/sensor/proc/history_now()
+/obj/machinery/power/sensor/proc/history_now() as /list /*returns: list(text = list(num))*/
 	record()
 	return history
 
 /// What this monitor shows for the grid's load: the mean of the live ledger value and its last few history samples.
 /// The grid keeps no eased copy of its own (power_grid.dm); smoothing what a reading shows is the reader's.
-/obj/machinery/power/sensor/proc/shown_load()
+/obj/machinery/power/sensor/proc/shown_load() as num
 	var/total = power_load(power_region)
 	var/count = 1
 	var/list/demand = history_now()["demand"]
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // This tracks historical usage, for TGUI power monitors
 /// Every sample due by now, each holding the reading held since the last change. After a gap longer than the history only the newest
 /// record_size + 1 are written (the older ones would be cut anyway).
-/obj/machinery/power/sensor/proc/record()
+/obj/machinery/power/sensor/proc/record() as null
 	var/now = TIME_NOW(CLOCK_WORLD)
 	if(next_record > now)
 		return
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 		demand.Cut(1, demand.len - record_size + 1)
 
 /// The sensor's reading as the power monitor's window shows it (its focus): the sensor has no window of its own.
-/obj/machinery/power/sensor/proc/monitor_data(mob/user)
+/obj/machinery/power/sensor/proc/monitor_data(mob/user) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["name"] = name_tag
 	data["stored"] = record_size
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 	return data
 
 /// /obj/machinery/power/sensor's window data.
-/obj/machinery/power/sensor/proc/ui_data_obj_machinery_power_sensor(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/power/sensor/proc/ui_data_obj_machinery_power_sensor(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["interval"] = record_interval / 10
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Proc: reading_to_text()
 // Parameters: 1 (amount - Power in Watts to be converted to W, kW or MW)
 // Description: Helper proc that converts reading in Watts to kW or MW (returns string version of amount parameter)
-/obj/machinery/power/sensor/proc/reading_to_text(amount = 0)
+/obj/machinery/power/sensor/proc/reading_to_text(amount = 0 as num) as text
 	var/units = ""
 	// 10kW and less - Watts
 	if(amount < 10000)
@@ -181,11 +181,11 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Proc: find_apcs()
 // Parameters: None
 // Description: Searches powernet for APCs and returns them in a list.
-/obj/machinery/power/sensor/proc/find_apcs()
+/obj/machinery/power/sensor/proc/find_apcs() as /list /*returns: list(/obj/machinery/power/apc)*/
 	if(!power_region)
 		return
 
-	var/list/L = list()
+	var/list/L /*: list(/obj/machinery/power/apc) */ = list()
 	for(var/obj/machinery/power/terminal/term in power_grid_nodes(power_region))
 		if(istype(term.master(), /obj/machinery/power/apc))
 			var/obj/machinery/power/apc/A = term.master()
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Proc: return_reading_text()
 // Parameters: None
 // Description: Generates string which contains HTML table with reading data.
-/obj/machinery/power/sensor/proc/return_reading_text()
+/obj/machinery/power/sensor/proc/return_reading_text() as text
 	// No powernet. Try to connect to one first.
 	if(!power_region)
 		connect_to_network()
@@ -205,7 +205,7 @@ CAPABILITIES(/obj/machinery/power/sensor)
 		out = "# SYSTEM ERROR - NO POWERNET #"
 		return out
 
-	var/list/L = find_apcs()
+	var/list/L /*: list(/obj/machinery/power/apc) */ = find_apcs()
 	var/total_apc_load = 0
 	if(L.len <= 0) 	// No APCs found.
 		out = span_bold("No APCs located in connected powernet!")
@@ -214,8 +214,8 @@ CAPABILITIES(/obj/machinery/power/sensor)
 		out += "<table><tr><th>Name<th>EQUIP<th>LIGHT<th>ENVIRON<th>CELL<th>LOAD"
 
 		// These lists are used as replacement for number based APC settings
-		var/static/list/S = list("M-OFF","A-OFF","M-ON", "A-ON")
-		var/static/list/chg = list("N","C","F")
+		var/static/list/S /*: list(text) */ = list("M-OFF","A-OFF","M-ON", "A-ON")
+		var/static/list/chg /*: list(text) */ = list("N","C","F")
 
 		// Split to multiple lines to make it more readable
 		for(var/obj/machinery/power/apc/A in L)
@@ -242,27 +242,27 @@ CAPABILITIES(/obj/machinery/power/sensor)
 // Proc: return_reading_data()
 // Parameters: None
 // Description: Generates list containing all powernet data. Optimised for usage with NanoUI
-/obj/machinery/power/sensor/proc/return_reading_data()
+/obj/machinery/power/sensor/proc/return_reading_data() as /list /*returns: list(text = list(list(text = null|num|text))|null|num|text)*/
 	// No powernet. Try to connect to one first.
 	if(!power_region)
 		connect_to_network()
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))|null|num|text) */ = list()
 	data["name"] = name_tag
 	if(!power_region)
 		data["error"] = "# SYSTEM ERROR - NO POWERNET #"
 		data["alarm"] = 0 // Runtime Prevention
 		return data
 
-	var/list/L = find_apcs()
+	var/list/L /*: list(/obj/machinery/power/apc) */ = find_apcs()
 	var/total_apc_load = 0
-	var/list/APC_data = list()
+	var/list/APC_data /*: list(list(text = null|num|text)) */ = list()
 	if(L.len > 0)
 		// These lists are used as replacement for number based APC settings
-		var/static/list/S = list("M-OFF","A-OFF","M-ON", "A-ON")
-		var/static/list/chg = list("N","C","F")
+		var/static/list/S /*: list(text) */ = list("M-OFF","A-OFF","M-ON", "A-ON")
+		var/static/list/chg /*: list(text) */ = list("N","C","F")
 
 		for(var/obj/machinery/power/apc/A in L)
-			var/list/APC_entry = list()
+			var/list/APC_entry /*: list(text = null|num|text) */ = list()
 			// Channel Statuses
 			APC_entry["s_equipment"] = S[A.equipment+1]
 			APC_entry["s_lighting"] = S[A.lighting+1]

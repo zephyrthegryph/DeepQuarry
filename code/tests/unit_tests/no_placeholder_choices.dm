@@ -28,7 +28,7 @@
 	var/datum/preference/hair = GLOB.preference_entries[/datum/preference/text/human/h_style]
 	TEST_ASSERT(!hair.validate(P, DEVELOPER_WARNING_NAME), "h_style accepted the placeholder name as a saved value")
 
-/datum/unit_test/no_placeholder_choices/proc/check_list(label, list/L)
+/datum/unit_test/no_placeholder_choices/proc/check_list(label as text, list/L) as null
 	for(var/key in L)
 		if(isnull(key) || key == "")
 			TEST_FAIL("[label]: offers an empty entry")

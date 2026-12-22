@@ -44,16 +44,16 @@
 MSG_DEF_SELF(radiocarbon_spectrometer/scanning, "you can't do that while it's scanning")
 MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 
-/obj/machinery/radiocarbon_spectrometer/proc/interaction_use_item(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/interaction_use_item(datum/act/op/A) as num
 	return insert_scan_item(A.actor, A.held)
 
 /// An open container is asked what to do with.
-/obj/machinery/radiocarbon_spectrometer/proc/container_is_open(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/container_is_open(datum/act/op/A) as num
 	var/obj/item/reagent_containers/glass/G = A.held
 	return G.is_open_container()
 
 /// A container: water goes in or out of the machine as answered; "Scan container" (and a container with no question to ask) is put inside like any item.
-/obj/machinery/radiocarbon_spectrometer/proc/interaction_use_container(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/interaction_use_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/G = A.held
 	if(!G.is_open_container())
@@ -74,7 +74,7 @@ MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 	return insert_scan_item(user, G)
 
 /// `I` is put inside to be scanned.
-/obj/machinery/radiocarbon_spectrometer/proc/insert_scan_item(mob/user, obj/item/I)
+/obj/machinery/radiocarbon_spectrometer/proc/insert_scan_item(mob/user, obj/item/I) as num
 	if(scanned_item())
 		to_chat(user, span_warning("[src] already has \a [scanned_item()] inside!"))
 		return OP_OK
@@ -87,7 +87,7 @@ MSG_DEF_SELF(radiocarbon_spectrometer/no_item, "insert an item to scan")
 	return OP_OK
 
 
-/obj/machinery/radiocarbon_spectrometer/proc/interaction_use(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return OP_OK
@@ -121,15 +121,15 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	data["scanner_rpm_delta"] = scanner_rpm_delta
 	data["radiation"] = radiation
 	data["heat"] = heat
-	var/list/merged_1 = ui_data_obj_machinery_radiocarbon_spectrometer(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num|text) */ = ui_data_obj_machinery_radiocarbon_spectrometer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/radiocarbon_spectrometer's window data.
-/obj/machinery/radiocarbon_spectrometer/proc/ui_data_obj_machinery_radiocarbon_spectrometer(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/radiocarbon_spectrometer/proc/ui_data_obj_machinery_radiocarbon_spectrometer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num|text)*/
+	var/list/data /*: list(text = num|text) */ = list()
 
 	// this is the data which will be sent to the ui
 	data["scanned_item"] = (scanned_item() ? scanned_item().name : "")
@@ -156,7 +156,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 
 	return data
 
-/obj/machinery/radiocarbon_spectrometer/proc/ui_act_scanitem(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/ui_act_scanitem(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(scanning)
 		stop_scanning()
@@ -164,19 +164,19 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	start_scanning()
 	return TRUE
 
-/obj/machinery/radiocarbon_spectrometer/proc/ui_act_ejectitem(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/ui_act_ejectitem(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(scanned_item())
 		scanned_item().forceMove(loc)
 		rel_clear(src, nameof(/obj/machinery/radiocarbon_spectrometer::scanned_item))
 	return TRUE
 
-/obj/machinery/radiocarbon_spectrometer/proc/ui_act_set_scanner_rpm_delta(datum/act/op/A, delta)
+/obj/machinery/radiocarbon_spectrometer/proc/ui_act_set_scanner_rpm_delta(datum/act/op/A, delta as num) as num
 	add_fingerprint(A.actor)
 	set_scanner_rpm_delta(CLAMP(delta, -RPM_MAX_DELTA, RPM_MAX_DELTA))
 	return TRUE
 
-/obj/machinery/radiocarbon_spectrometer/proc/ui_act_inject_radiation(datum/act/op/A)
+/obj/machinery/radiocarbon_spectrometer/proc/ui_act_inject_radiation(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(!scanning)
 		set_radiation(0)
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 
 /obj/machinery/radiocarbon_spectrometer/var/scanning = FALSE as num
 /// Runs the scan while scanning (start_scanning() .. stop_scanning()).
-/obj/machinery/radiocarbon_spectrometer/proc/work_step(datum/act/timer/A)
+/obj/machinery/radiocarbon_spectrometer/proc/work_step(datum/act/timer/A) as null
 	if(!scanned_item() || scanned_item().loc != src)
 		rel_clear(src, nameof(scanned_item))
 		stop_scanning()
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	// Mechanics time
 	/************** HEAT *************/
 	if(heat > HEAT_FAILURE_THRESHOLD)
-		visible_message(span_danger("[icon2html(src, viewers(src))] buzzes unhappily. It has failed mid-scan!"), range = 2, chat_type = MESSAGE_TYPE_WARNING)
+		visible_message(span_danger("[icon2html(src, exterior_viewers(src))] buzzes unhappily. It has failed mid-scan!"), range = 2, chat_type = MESSAGE_TYPE_WARNING)
 		stop_scanning()
 		return
 	var/heat_gain = reagents.remove_reagent(REAGENT_ID_WATER, COOLANT_USAGE) ? -1 : HEAT_GAIN
@@ -228,7 +228,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	var/completion_delta = rpm_factor + radiation_factor
 	set_scan_progress(CLAMP(scan_progress + (completion_delta * COMPLETION_DELTA_MODIFIER), 0, 100))
 
-/obj/machinery/radiocarbon_spectrometer/proc/start_scanning()
+/obj/machinery/radiocarbon_spectrometer/proc/start_scanning() as null
 	set_icon_state("analyser_processing")
 	set_scanning(TRUE)
 	set_scan_progress(0)
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	set_radiation(0)
 	set_heat(0)
 
-/obj/machinery/radiocarbon_spectrometer/proc/stop_scanning()
+/obj/machinery/radiocarbon_spectrometer/proc/stop_scanning() as null
 	set_icon_state("analyser")
 	set_scanning(FALSE)
 	set_scan_progress(0)
@@ -246,9 +246,9 @@ CAPABILITIES(/obj/machinery/radiocarbon_spectrometer)
 	set_radiation(0)
 	set_heat(0)
 
-/obj/machinery/radiocarbon_spectrometer/proc/complete_scan()
+/obj/machinery/radiocarbon_spectrometer/proc/complete_scan() as null
 	stop_scanning()
-	visible_message(span_notice("[icon2html(src, viewers(src))] makes an insistent chime."), range = 2)
+	visible_message(span_notice("[icon2html(src, exterior_viewers(src))] makes an insistent chime."), range = 2)
 
 	if(!scanned_item())
 		return

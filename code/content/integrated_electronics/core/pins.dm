@@ -18,15 +18,15 @@ D [1]/  ||
 /datum/integrated_io
 	var/name = "input/output" as text
 	var/tmp/obj/item/integrated_circuit/holder
-	var/data = null // A reference is an IC ref (ic_ref(), an handle in a text wrapper), to reduce typecasts.  Note that oftentimes numbers and text may also occupy this.
-	var/list/linked // Lazy: most pins are never wired.
+	var/data = null /* A reference is an IC ref (ic_ref(), an handle in a text wrapper), to reduce typecasts.  Note that oftentimes numbers and text may also occupy this. */ //: json|path|/datum|/icon|/file|null
+	var/list/linked /* Lazy: most pins are never wired. */ //: list(/datum/integrated_io)
 	var/io_type = DATA_CHANNEL as text
 
 CAPABILITIES(/datum/integrated_io)
 	ref_one(nameof(holder), /obj/item/integrated_circuit)
 	ref_many(nameof(linked))
 
-/datum/integrated_io/New(newloc, name, new_data)
+/datum/integrated_io/New(newloc /*: /datum */, name as text, new_data /*: json|path|/datum|/icon|/file|null */)
 	..()
 	src.name = name
 	if(!isnull(new_data))
@@ -36,21 +36,21 @@ CAPABILITIES(/datum/integrated_io)
 		message_admins("ERROR: An integrated_io ([src.name]) spawned without a valid holder!  This is a bug.")
 
 // a pin disconnects from its linked pins.
-/datum/integrated_io/on_destroy(force)
+/datum/integrated_io/on_destroy(force as num)
 	disconnect()
 	..()
 
 /datum/integrated_io/tgui_host()
 	return holder().tgui_host()
 
-/datum/integrated_io/proc/data_as_type(as_type)
+/datum/integrated_io/proc/data_as_type(as_type /*: path */) as /datum
 	if(!ic_is_ref(data))
 		return
 	var/w = data
 	var/output = ic_ref_resolve(w)
 	return istype(output, as_type) ? output : null
 
-/datum/integrated_io/proc/display_data(input)
+/datum/integrated_io/proc/display_data(input) as text
 	if(isnull(input))
 		return "(null)" // Empty data means nothing to show.
 
@@ -89,13 +89,13 @@ list[](
 /datum/integrated_io/activate/display_data()
 	return "(\[pulse\])"
 
-/datum/integrated_io/proc/display_pin_type()
+/datum/integrated_io/proc/display_pin_type() as text
 	return IC_FORMAT_ANY
 
 /datum/integrated_io/activate/display_pin_type()
 	return IC_FORMAT_PULSE
 
-/datum/integrated_io/proc/scramble()
+/datum/integrated_io/proc/scramble() as null
 	if(isnull(data))
 		return
 	if(isnum(data))
@@ -107,31 +107,31 @@ list[](
 /datum/integrated_io/activate/scramble()
 	push_data()
 
-/datum/integrated_io/proc/write_data_to_pin(new_data)
+/datum/integrated_io/proc/write_data_to_pin(new_data /*: num|text|list(num|text|/datum|/client) */) as null
 	if(isnull(new_data) || isnum(new_data) || istext(new_data) || ic_is_ref(new_data)) // Anything else is a type we don't want.
 		if(istext(new_data) && !ic_is_ref(new_data))
 			new_data = sanitizeSafe(new_data, MAX_MESSAGE_LEN, 0, 0)
 		set_data(new_data)
 		holder().on_data_written()
 
-/datum/integrated_io/proc/push_data()
+/datum/integrated_io/proc/push_data() as null
 	for(var/datum/integrated_io/io in linked)
 		io.write_data_to_pin(data)
 
-/datum/integrated_io/activate/push_data(work_left = IC_MAX_PULSE_CIRCUITS)
+/datum/integrated_io/activate/push_data(work_left = IC_MAX_PULSE_CIRCUITS as num)
 	for(var/datum/integrated_io/io in linked)
 		io.holder().check_then_do_work(work_left = work_left)
 
-/datum/integrated_io/proc/pull_data()
+/datum/integrated_io/proc/pull_data() as null
 	for(var/datum/integrated_io/io in linked)
 		write_data_to_pin(io.data)
 
-/datum/integrated_io/proc/get_linked_to_desc()
+/datum/integrated_io/proc/get_linked_to_desc() as text
 	if(LAZYLEN(linked))
 		return "the [english_list(linked)]"
 	return "nothing"
 
-/datum/integrated_io/proc/disconnect()
+/datum/integrated_io/proc/disconnect() as null
 	//First we iterate over everything we are linked to.
 	for(var/datum/integrated_io/their_io in linked)
 		//While doing that, we iterate them as well, and disconnect ourselves from them.
@@ -147,14 +147,14 @@ list[](
 /datum/pin_value_review
 	var/mob/actor
 	var/datum/integrated_io/pin
-	var/type_name
-	var/value
-	var/default_scalar
+	var/type_name //: text|null
+	var/value //: json|path|/datum|/client|/file|list(/turf)|null
+	var/default_scalar //: num|text|null
 	var/datum/default_entity
 	var/default_entity_selected = FALSE as num
-	var/default_client_ckey
+	var/default_client_ckey as text|null
 	var/default_client_selected = FALSE as num
-	var/on_value
+	var/on_value as text|null
 
 CAPABILITIES(/datum/pin_value_review)
 	ref_one(nameof(actor), /mob)
@@ -205,7 +205,7 @@ CAPABILITIES(/datum/pin_value_review)
 	var/datum/pin_value_review/review = owner
 	return review.why_not()
 
-/datum/pin_value_review/proc/capture_default(default)
+/datum/pin_value_review/proc/capture_default(default) as null
 	if(istype(default, /client))
 		var/client/C = default
 		default_client_ckey = C.ckey
@@ -216,21 +216,21 @@ CAPABILITIES(/datum/pin_value_review)
 	else
 		default_scalar = default
 
-/datum/pin_value_review/proc/default_value()
+/datum/pin_value_review/proc/default_value() /*returns: num|text|/client|/datum*/
 	if(default_client_selected)
 		return GLOB.directory[default_client_ckey]
 	return default_entity_selected ? default_entity : default_scalar
 
-/datum/pin_value_review/proc/retire()
+/datum/pin_value_review/proc/retire() as null
 	spent(src)
 
-/datum/pin_value_review/proc/why_not()
+/datum/pin_value_review/proc/why_not() as text
 	if(QDELETED(actor) || QDELETED(pin) || (default_entity_selected && QDELETED(default_entity)))
 		return "gone"
 	if(default_client_selected && !default_value())
 		return "gone"
 
-/datum/pin_value_review/proc/start(list/allowed_data_types)
+/datum/pin_value_review/proc/start(list/allowed_data_types) as null
 	if(why_not())
 		retire()
 		return
@@ -239,10 +239,10 @@ CAPABILITIES(/datum/pin_value_review)
 		stack_trace("[type] start_step: [result.error]")
 		retire()
 
-/datum/pin_value_review/proc/start_step(list/allowed_data_types)
+/datum/pin_value_review/proc/start_step(list/allowed_data_types) as null
 	open_request(src, /datum/prompt/choice/pin_type, PROC_REF(type_entered), answerer = actor, asker = actor, title = "[pin] type setting", choices = allowed_data_types)
 
-/datum/pin_value_review/proc/run_review_step(step, datum/act/request/A)
+/datum/pin_value_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	if(!A.answer || why_not())
 		retire()
@@ -252,11 +252,11 @@ CAPABILITIES(/datum/pin_value_review)
 		stack_trace("Pin value step [step]: [result.error]")
 		retire()
 
-/datum/pin_value_review/proc/type_entered(datum/act/request/A)
+/datum/pin_value_review/proc/type_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(type_step), A)
 
-/datum/pin_value_review/proc/type_step(datum/act/request/A)
-	type_name = A.answer.value
+/datum/pin_value_review/proc/type_step(datum/act/request/A) as null
+	type_name = text_or_null(A.answer.value)
 	var/default = default_value()
 	switch(type_name)
 		if("string")
@@ -268,16 +268,16 @@ CAPABILITIES(/datum/pin_value_review)
 	pin.typed_value_entered(src)
 	retire()
 
-/datum/pin_value_review/proc/value_entered(datum/act/request/A)
+/datum/pin_value_review/proc/value_entered(datum/act/request/A) as null
 	run_review_step(PROC_REF(value_step), A)
 
-/datum/pin_value_review/proc/value_step(datum/act/request/A)
+/datum/pin_value_review/proc/value_step(datum/act/request/A) as null
 	value = A.answer.value
 	pin.typed_value_entered(src)
 	retire()
 
 /// Asks for a type and value; a caller may supply a specialized native review carrying its state.
-/datum/integrated_io/proc/ask_for_data_type(mob/user, default, list/allowed_data_types = list("string","number","null"), on_value, datum/pin_value_review/sequence)
+/datum/integrated_io/proc/ask_for_data_type(mob/user, default, list/allowed_data_types = list("string","number","null"), on_value as text, datum/pin_value_review/sequence) as null
 	PROC_SLOT(on_value)
 	if(istype(user, /client))
 		var/client/C = user
@@ -289,7 +289,7 @@ CAPABILITIES(/datum/pin_value_review)
 	review.capture_default(default)
 	review.start(allowed_data_types)
 
-/datum/integrated_io/proc/typed_value_entered(datum/pin_value_review/seq)
+/datum/integrated_io/proc/typed_value_entered(datum/pin_value_review/seq) as null
 	var/mob/user = seq.actor
 	if(!holder()?.check_interactivity(user))
 		return
@@ -312,14 +312,14 @@ CAPABILITIES(/datum/pin_value_review)
 	PLANNED_CALL(src, seq.on_value)(user, new_data, seq) // on_value is ask_for_data_type()'s proc-ref slot field
 
 // Basically a null check
-/datum/integrated_io/proc/is_valid()
+/datum/integrated_io/proc/is_valid() as num
 	return !isnull(data)
 
 // This proc asks for the data to write, then writes it.
-/datum/integrated_io/proc/ask_for_pin_data(mob/user, obj/item/I)
+/datum/integrated_io/proc/ask_for_pin_data(mob/user, obj/item/I) as null
 	ask_for_data_type(user, on_value = PROC_REF(pin_data_chosen))
 
-/datum/integrated_io/proc/pin_data_chosen(mob/user, new_data, datum/pin_value_review/seq)
+/datum/integrated_io/proc/pin_data_chosen(mob/user, new_data, datum/pin_value_review/seq) as null
 	write_data_to_pin(new_data)
 
 /datum/integrated_io/activate/ask_for_pin_data(mob/user) // This just pulses the pin.

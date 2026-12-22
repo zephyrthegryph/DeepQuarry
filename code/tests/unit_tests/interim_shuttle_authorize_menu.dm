@@ -22,7 +22,7 @@
 	TEST_ASSERT_NULL(SSrequests.open_for(H), "menu inspection does not open either existing launch consent")
 	TEST_ASSERT_EQUAL(length(S.authorized), 0, "inspection never changes actual authorization state")
 
-/datum/unit_test/hc_struct/shuttle_authorize_menu_parity/proc/authorize_row(mob/H, obj/machinery/computer/shuttle/S, obj/item/held)
+/datum/unit_test/hc_struct/shuttle_authorize_menu_parity/proc/authorize_row(mob/H, obj/machinery/computer/shuttle/S, obj/item/held) as /list
 	var/list/found
 	var/count = 0
 	for(var/list/row as anything in op_menu(H, S, held))

@@ -20,38 +20,38 @@
 /transformation/process_route
 
 /// A route's id => the route. In generation order.
-GLOBAL_LIST_EMPTY(chem_routes)
+GLOBAL_LIST_EMPTY(chem_routes) //: list(text = /datum/chem_route)
 /// Every compiled route rule (what chem_routes_install() puts into the transformation table).
-GLOBAL_LIST_EMPTY(chem_route_rules)
+GLOBAL_LIST_EMPTY(chem_route_rules) //: list(/datum/xform)
 
 /// A generated route, kept as the generator wrote it.
 /datum/chem_route
 	var/id as text|null
 	var/process_id as text|null
-	var/kind
+	var/kind //: text|null
 	/// The reagent the rule is filed under (the first substrate).
-	var/substrate_id
+	var/substrate_id //: text|null
 	/// The substrates, 1u each (the first is substrate_id).
-	var/list/from
+	var/list/from //: list(text)
 	/// reagent id => units taken, in order: the substrates, then what the process adds.
-	var/list/takes
-	var/list/catalysts
-	var/list/blocked
+	var/list/takes //: list(text = num)
+	var/list/catalysts //: list(text = num)
+	var/list/blocked //: list(text = num)
 	/// Rows of list(reagent id, units): the product first, then what else it makes.
-	var/list/makes
+	var/list/makes //: list(text = num)
 	/// The reagent ids of the products, in order.
-	var/list/products
+	var/list/products //: list(text = num)
 	/// TRUE when the product is a chemical that exists; FALSE: residue.
 	var/matched = TRUE as num
 	/// The band the route runs in before a solid catalyst moves it, kelvin.
-	var/list/band_base
+	var/list/band_base //: list(num)
 	var/fixed_band = FALSE as num
 	var/needs_current = FALSE as num
 	var/clean = FALSE as num
 	/// What a dissolved catalyst or an enzyme is spent into, or null.
 	var/catalyst_residue as text|null
 	/// reagent id => units left per unit of product by this variant (the poisons of its arm), beside the process's.
-	var/list/extra_fallout
+	var/list/extra_fallout //: list(text = num)
 	/// The key of the process chemical that runs it (an agent route: "reagent:process", GLOB.chem_agents), or null.
 	var/agent_key as text|null
 
@@ -66,7 +66,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 // ---- the generator ----
 
 /// Writes every route. `reagents` is reagent id => prototype (what exists).
-/proc/chem_routes_build(list/reagents)
+/proc/chem_routes_build(list/reagents /*: list(text = /datum/reagent) */) as null
 	GLOB.chem_routes = list()
 	GLOB.chem_route_rules = list()
 	chem_processes_build()
@@ -74,7 +74,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	G.structures = GLOB.chem_structures
 	G.reagents = reagents
 	G.condensed = list()
-	var/list/ids = list()
+	var/list/ids /*: list(text) */ = list()
 	for(var/structure_id in G.structures)
 		ids += structure_id
 	sortTim(ids, GLOBAL_PROC_REF(cmp_text_asc))
@@ -85,7 +85,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 		for(var/acid_id in ids)
 			if(istype(reagents[acid_id], /datum/reagent/contaminant))
 				continue
-			var/list/joins = condense.chem_variants(acid_id, G.structures[acid_id], G)
+			var/list/joins /*: list(/datum/chem_variant|null) */ = condense.chem_variants(acid_id, G.structures[acid_id], G)
 			for(var/join in joins)
 				var/datum/chem_variant/joined = join
 				var/datum/chem_structure/T = joined.products[1]
@@ -114,16 +114,16 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 		for(var/substrate_id in ids)
 			if(istype(reagents[substrate_id], /datum/reagent/contaminant))
 				continue
-			var/list/agent_variants = A.variants(substrate_id, G.structures[substrate_id], G)
+			var/list/agent_variants /*: list(/datum/chem_variant|null) */ = A.variants(substrate_id, G.structures[substrate_id], G)
 			for(var/variant in agent_variants)
 				agent_written += chem_route_emit(AP, variant, G, A)
 	var/clash_written = chem_clashes_build(G)
 	log_world("Chemistry routes: [written] generated from [length(GLOB.chem_processes)] processes over [length(ids)] structures; [agent_written] by process chemicals, [clash_written] clashes")
 
 /// Writes the routes of one variant (one per catalyst kind of its process). Returns how many were new.
-/proc/chem_route_emit(datum/chem_process/P, datum/chem_variant/V, datum/chem_gen/G, datum/chem_agent/A = null)
+/proc/chem_route_emit(datum/chem_process/P, datum/chem_variant/V, datum/chem_gen/G, datum/chem_agent/A = null) as num
 	var/list/matched_ids = list()
-	var/list/residue_ids = list()
+	var/list/residue_ids /*: list(text) */ = list()
 	for(var/entry in V.products)
 		if(istext(entry))
 			matched_ids += entry
@@ -163,9 +163,9 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 			return 0
 	var/list/products = matched_ids + residue_ids
 	var/written = 0
-	var/list/run_kinds = A ? list(CHEM_CATALYST_AGENT) : (V.kinds || P.kinds)
+	var/list/run_kinds /*: list(text) */ = A ? list(CHEM_CATALYST_AGENT) : (V.kinds || P.kinds)
 	for(var/kind in run_kinds)
-		var/list/catalysts
+		var/list/catalysts /*: list(text = num) */
 		var/residue
 		switch(kind)
 			if(CHEM_CATALYST_ACID)
@@ -185,7 +185,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 			continue
 		var/route_id = "[P.id]:[jointext(V.from, "+")]:[A ? "agent_[A.reagent_id]" : kind]>[jointext(products, "+")]"
 		if(GLOB.chem_routes[route_id])
-			var/list/agent_names = list()
+			var/list/agent_names /*: list(text) */ = list()
 			for(var/agent_name in V.agents)
 				agent_names += agent_name
 			route_id = "[route_id]~[jointext(agent_names, "+")]"
@@ -224,13 +224,13 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return written
 
 /// The title of a route's rule: "Condense: Kelotane + Ethanol -> Dermaline".
-/datum/chem_route/proc/title()
+/datum/chem_route/proc/title() as text
 	var/datum/chem_process/P = chem_process_of(process_id)
-	var/list/from_names = list()
+	var/list/from_names /*: list(text) */ = list()
 	for(var/from_id in from)
 		var/datum/reagent/from_reagent = SSchemistry.ready().chemical_reagents[from_id]
 		from_names += from_reagent ? from_reagent.name : from_id
-	var/list/to_names = list()
+	var/list/to_names /*: list(text) */ = list()
 	for(var/product_id in products)
 		var/datum/reagent/product_reagent = SSchemistry.ready().chemical_reagents[product_id]
 		to_names += product_reagent ? product_reagent.name : product_id
@@ -240,7 +240,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 
 /// Compiles every route into a rule and puts the rules into the transformation table. Idempotent: a rule already in the table is left; the table being rebuilt
 /// (xform_build()) puts the same rules back.
-/proc/chem_routes_install()
+/proc/chem_routes_install() as null
 	if(!length(GLOB.chem_routes) || !length(GLOB.xform_rules))
 		return // nothing generated yet, or the transformations are not compiled yet (they compile on first use): xform_build() calls this when they are
 	if(!length(GLOB.chem_route_rules))
@@ -256,13 +256,13 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 					continue
 				var/datum/xform/X = chem_route_compile(R, ++order)
 				if(X)
-					GLOB.chem_route_rules += X
-	var/touched = list()
+					LAZYADD(GLOB.chem_route_rules, X)
+	var/list/touched = list()
 	var/added = 0
 	for(var/datum/xform/X as anything in GLOB.chem_route_rules)
 		if(X in GLOB.xform_rules)
 			continue
-		GLOB.xform_rules += X
+		LAZYADD(GLOB.xform_rules, X)
 		xform_index_rule(X, touched)
 		added++
 	if(!added)
@@ -281,17 +281,17 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	log_world("Chemistry routes: [added] rule(s) installed in the transformation table")
 
 /// One route's rule, compiled like any recipe.
-/proc/chem_route_compile(datum/chem_route/R, order) as /datum/xform
-	var/list/take_terms = list()
+/proc/chem_route_compile(datum/chem_route/R, order as num) as /datum/xform
+	var/list/take_terms /*: list(/datum/entry|null) */ = list()
 	for(var/take_id in R.takes)
 		take_terms += reagent(take_id, R.takes[take_id])
-	var/list/catalyst_terms = list()
+	var/list/catalyst_terms /*: list(/datum/entry|null) */ = list()
 	for(var/catalyst_id in R.catalysts)
 		catalyst_terms += reagent(catalyst_id, R.catalysts[catalyst_id])
-	var/list/blocked_terms = list()
+	var/list/blocked_terms /*: list(/datum/entry|null) */ = list()
 	for(var/blocked_id in R.blocked)
 		blocked_terms += reagent(blocked_id, R.blocked[blocked_id])
-	var/list/make_terms = list()
+	var/list/make_terms /*: list(/datum/entry|null) */ = list()
 	for(var/list/row as anything in R.makes)
 		make_terms += reagent(row[1], row[2])
 	var/datum/entry/E = transformation(name = R.title(), id = R.id, takes = take_terms, catalysts = length(catalyst_terms) ? catalyst_terms : null, \
@@ -303,25 +303,25 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return X
 
 /// The generated routes as one sorted text line each: what the pin test compares. A route is its id, what it takes (with catalysts and blockers) and what it makes.
-/proc/chem_routes_dump()
-	var/list/lines = list()
+/proc/chem_routes_dump() as /list /*returns: list(text = text)*/
+	var/list/lines /*: list(text = text) */ = list()
 	for(var/route_id in GLOB.chem_routes)
 		var/datum/chem_route/R = GLOB.chem_routes[route_id]
-		var/list/takes = list()
+		var/list/takes /*: list(text) */ = list()
 		for(var/take_id in R.takes)
 			takes += "[take_id] [R.takes[take_id]]"
-		var/list/catalysts = list()
+		var/list/catalysts /*: list(text) */ = list()
 		for(var/catalyst_id in R.catalysts)
 			catalysts += "[catalyst_id] [R.catalysts[catalyst_id]]"
-		var/list/blocked = list()
+		var/list/blocked /*: list(text) */ = list()
 		for(var/blocked_id in R.blocked)
 			blocked += "[blocked_id]"
-		var/list/makes = list()
+		var/list/makes /*: list(text) */ = list()
 		for(var/list/row as anything in R.makes)
 			makes += "[row[1]] [row[2]]"
-		var/list/band = R.band_base
+		var/list/band /*: list(num) */ = R.band_base
 		var/band_text = band ? "[round(band[1] - T0C)]..[round(band[2] - T0C)]..[round(band[3] - T0C)]..[round(band[4] - T0C)] C" : "on contact"
-		var/list/fallout_text = list()
+		var/list/fallout_text /*: list(text) */ = list()
 		for(var/fallout_id in R.extra_fallout)
 			fallout_text += fallout_id
 		var/datum/chem_agent/runs = R.agent()
@@ -333,7 +333,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 // ---- the matcher, the gate and the step ask the route ----
 
 /// Does this route hold in `holder` now: a loose container, the catalyst kind there, a current if it needs one.
-/datum/chem_route/proc/can_run(datum/reagents/holder)
+/datum/chem_route/proc/can_run(datum/reagents/holder) as num
 	if(kind == CHEM_CATALYST_CONTACT)
 		return holder.clash_allowed()
 	if(!holder.temperature_gated())
@@ -353,11 +353,11 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return TRUE
 
 /// Does a solid catalyst of this kind run this route? Its own kind does, and a refractory metal (tungsten) also does everything a solid metal does.
-/datum/chem_route/proc/solid_runs(catalyst_kind)
+/datum/chem_route/proc/solid_runs(catalyst_kind as text) as num
 	return catalyst_kind == kind || (kind == CHEM_CATALYST_SOLID_METAL && catalyst_kind == CHEM_CATALYST_SOLID_REFRACTORY)
 
 /// The band the route runs in in `holder`, kelvin: its process's, moved down by a solid catalyst's effective activity.
-/datum/chem_route/proc/band_in(datum/reagents/holder)
+/datum/chem_route/proc/band_in(datum/reagents/holder) as /list /*returns: list(num)*/
 	if(fixed_band || (kind != CHEM_CATALYST_SOLID_METAL && kind != CHEM_CATALYST_SOLID_ACID && kind != CHEM_CATALYST_SOLID_REFRACTORY))
 		return band_base
 	var/list/solid = holder.solid_catalyst()
@@ -367,7 +367,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return list(band_base[1] - shift, band_base[2] - shift, band_base[3] - shift, band_base[4] - shift)
 
 /// The share (0..1) of a step's product that is clean: what ran it decides.
-/datum/chem_route/proc/selectivity(datum/reagents/holder)
+/datum/chem_route/proc/selectivity(datum/reagents/holder) as num
 	if(clean)
 		return 1
 	if(kind == CHEM_CATALYST_AGENT)
@@ -385,12 +385,12 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return CHEM_SELECTIVITY_NONE
 
 /// A step of this route made `produced` units: the catalyst is spent, the share that was not selective is residue, the process leaves its trace-potent contaminants.
-/datum/chem_route/proc/after_step(datum/reagents/holder, produced)
+/datum/chem_route/proc/after_step(datum/reagents/holder, produced as num) as null
 	if(produced <= 0)
 		return
 	var/datum/chem_process/P = chem_process_of(process_id)
 	var/temperature = holder.reaction_temperature()
-	var/list/parts = list()
+	var/list/parts /*: list(text) */ = list()
 	if(catalyst_residue)
 		for(var/catalyst_id in catalysts)
 			var/spent = min(produced * CHEM_CATALYST_RESIDUE_RATE, holder.get_reagent_amount(catalyst_id))
@@ -405,7 +405,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 		parts += "[round(residue, 0.001)]u organic residue from what the [kind] route was not selective for"
 	var/datum/chem_structure/S = chem_structure_of(substrate_id)
 	var/list/summed = list()
-	var/list/process_traces = P?.fallout(kind, S, temperature)
+	var/list/process_traces /*: list(text = num) */ = P?.fallout(kind, S, temperature)
 	for(var/trace_id in process_traces)
 		summed[trace_id] = (summed[trace_id] || 0) + process_traces[trace_id]
 	for(var/extra_id in extra_fallout)
@@ -414,7 +414,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	if(runs)
 		for(var/leave_id in runs.leaves)
 			summed[leave_id] = (summed[leave_id] || 0) + runs.leaves[leave_id]
-		var/list/agent_traces = runs.trace(S, temperature)
+		var/list/agent_traces /*: list(text = num) */ = runs.trace(S, temperature)
 		for(var/leave_id in agent_traces)
 			summed[leave_id] = (summed[leave_id] || 0) + agent_traces[leave_id]
 	var/list/traces = summed
@@ -430,7 +430,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 // ---- the holder's side ----
 
 /// The share (0..1) of the poison sulfur and the heavy metals make of the mixture, times CHEM_POISON_SCALE: the share of a metal catalyst's activity they take.
-/datum/reagents/proc/catalyst_poison()
+/datum/reagents/proc/catalyst_poison() as num
 	if(total_volume <= 0)
 		return 0
 	var/poisons = get_reagent_amount(REAGENT_ID_CONTAMINANT_SULFUR) + get_reagent_amount(REAGENT_ID_CONTAMINANT_HEAVY_METAL) + get_reagent_amount(REAGENT_ID_SULFUR) \
@@ -438,30 +438,30 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 	return clamp(poisons / total_volume * CHEM_POISON_SCALE, 0, 1)
 
 /// The share of the mixture that is heavy metal (the contaminant, mercury, lead): what an enzyme is poisoned by.
-/datum/reagents/proc/heavy_metal_share()
+/datum/reagents/proc/heavy_metal_share() as num
 	if(total_volume <= 0)
 		return 0
 	return (get_reagent_amount(REAGENT_ID_CONTAMINANT_HEAVY_METAL) + get_reagent_amount(REAGENT_ID_MERCURY) + get_reagent_amount(REAGENT_ID_LEAD)) / total_volume
 
 /// The solid catalyst in the container: list(its kind, its effective catalytic activity after poisoning), or null with none.
-/datum/reagents/proc/solid_catalyst()
-	var/obj/item/reagent_containers/glass/vessel = my_atom
-	if(!istype(vessel))
+/datum/reagents/proc/solid_catalyst() as /list /*returns: tuple(text, num)*/
+	if(!istype(my_atom, /obj/item/reagent_containers/glass))
 		return null
+	var/obj/item/reagent_containers/glass/vessel = my_atom
 	var/kind = vessel.catalyst_kind()
 	if(!kind)
 		return null
 	return list(kind, vessel.catalyst_activity() * (1 - catalyst_poison()))
 
 /// A current flows through the mixture: the container stands on a hot plate whose element is on and carries a clip-on electrode pair in the liquid.
-/datum/reagents/proc/current_flows()
+/datum/reagents/proc/current_flows() as num
 	var/obj/machinery/chem_hot_plate/plate = my_atom?.loc
 	var/obj/item/reagent_containers/glass/vessel = my_atom
 	return istype(plate) && plate.heating && istype(vessel) && !!vessel.electrode
 
 /// Do the clashes (reactions on contact by group, agents.dm) run in this holder: in a loose container, and in the stomach where swallowed doses mix. Never in the
 /// bloodstream or on the skin.
-/datum/reagents/proc/clash_allowed()
+/datum/reagents/proc/clash_allowed() as num
 	if(temperature_gated())
 		return TRUE
 	var/mob/living/carbon/body = my_atom
@@ -470,7 +470,7 @@ GLOBAL_LIST_EMPTY(chem_route_rules)
 // ---- peroxide ----
 
 /// The units of peroxide that would go off now: a loose container, hot enough, enough of it. 0 when none.
-/datum/reagents/proc/peroxide_hazard()
+/datum/reagents/proc/peroxide_hazard() as num
 	if(!temperature_gated())
 		return 0
 	var/units = get_reagent_amount(REAGENT_ID_CONTAMINANT_PEROXIDE)

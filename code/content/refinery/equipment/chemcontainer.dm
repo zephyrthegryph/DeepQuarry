@@ -14,7 +14,7 @@
 	amount_per_transfer_from_this = CARTRIDGE_VOLUME_LARGE
 	max_transfer_amount = null //Can be null as there was only one value set previously anyway
 
-	VAR_PROTECTED/loaded_reagent = null
+	VAR_PROTECTED/loaded_reagent = null //: text|null
 	VAR_PRIVATE/label = "" as text
 
 /obj/item/reagent_containers/chem_canister
@@ -26,13 +26,13 @@ CAPABILITIES(/obj/item/reagent_containers/chem_canister)
 	configure(reagents(contents_proc = PROC_REF(loaded_contents)))
 
 /// A canister loaded with a reagent starts full of it (reagents(contents_from =)).
-/obj/item/reagent_containers/chem_canister/proc/loaded_contents()
+/obj/item/reagent_containers/chem_canister/proc/loaded_contents() as /list /*returns: list(text = num)*/
 	if(loaded_reagent && SSchemistry.ready().chemical_reagents[loaded_reagent])
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[loaded_reagent]
 		. = list()
 		.[R.id] = volume
 
-/obj/item/reagent_containers/chem_canister/proc/identify_loaded_reagent()
+/obj/item/reagent_containers/chem_canister/proc/identify_loaded_reagent() as null
 	if(loaded_reagent)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[loaded_reagent]
 		if(R) // Sanity check the reagent
@@ -45,11 +45,11 @@ CAPABILITIES(/obj/item/reagent_containers/chem_canister)
 	else
 		. += "It contains [reagents.total_volume] units of liquid."
 
-/obj/item/reagent_containers/chem_canister/proc/set_canister(labl,reagent_id)
+/obj/item/reagent_containers/chem_canister/proc/set_canister(labl as text,reagent_id as text) as null
 	setLabel(labl)
 	loaded_reagent = reagent_id
 
-/obj/item/reagent_containers/chem_canister/proc/setLabel(L)
+/obj/item/reagent_containers/chem_canister/proc/setLabel(L as text) as null
 	PRIVATE_PROC(TRUE)
 	if(L)
 		label = L
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/reagent_containers/chem_canister)
 		label = ""
 		name = initial(name)
 
-/obj/item/reagent_containers/chem_canister/afterattack(obj/target, mob/user , flag)
+/obj/item/reagent_containers/chem_canister/afterattack(obj/target, mob/user , flag as num)
 	if (!flag)
 		return
 
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/reagent_containers/chem_canister)
 		return ..()
 
 /// Refills the cartridge of `DISP` that carries this canister's label (the dispenser's refill_cartridge op). TRUE when it poured.
-/obj/item/reagent_containers/chem_canister/proc/refill_dispenser(obj/machinery/chemical_dispenser/DISP, mob/user)
+/obj/item/reagent_containers/chem_canister/proc/refill_dispenser(obj/machinery/chemical_dispenser/DISP, mob/user) as num
 	DISP.add_fingerprint(user)
 	if(!reagents.total_volume)
 		to_chat(user, span_warning("\The [src] is empty."))

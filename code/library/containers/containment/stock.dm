@@ -45,7 +45,7 @@
 	machine.internals_spill(thing)
 
 /// How a holder with machine internals puts an occupant of them out when it is destroyed; a mech, which keeps its pilot in a slot of its own, puts out nothing.
-/atom/movable/proc/internals_spill(atom/movable/thing)
+/atom/movable/proc/internals_spill(atom/movable/thing) as null
 	return
 
 /// Stock: records plus real items with unique state. Spilled on destroy.
@@ -82,14 +82,14 @@
 		I.set_amount(0)
 
 /// Units a thing costs in a stock slot.
-/proc/stock_units(atom/movable/thing)
+/proc/stock_units(atom/movable/thing) as num
 	if(istype(thing, /obj/item/stack))
 		var/obj/item/stack/S = thing
 		return S.get_amount()
 	return 1
 
 /// The stock records of a holder, or null.
-/atom/proc/stock_records()
+/atom/proc/stock_records() as /list /*returns: list(/datum/stored_item|/datum/stored_item/vending_product)*/
 	return null
 
 /**
@@ -98,12 +98,12 @@
  * runs nothing (timers, processing).
  */
 /// The canonical delta hash of a freshly made `path` with `variant`. Cached.
-/proc/stock_pristine_hash(path, variant)
+/proc/stock_pristine_hash(path /*: path */, variant as text) as text
 	return CACHED2(stock_pristine_hash, path, variant)
 
-DECLARE_SHARED_CACHE(stock_pristine_hash, GLOBAL_PROC_REF(build_stock_pristine_hash), SC_NEVER)
+DECLARE_SHARED_CACHE(stock_pristine_hash, GLOBAL_PROC_REF(build_stock_pristine_hash), SC_NEVER) //: list(text = text)
 
-/proc/build_stock_pristine_hash(path, variant)
+/proc/build_stock_pristine_hash(path as text, variant as text) as text
 	var/atom/movable/sample = spawn_with_variant(path, null, variant)
 	var/list/blob = stock_blob(sample)
 	if(istype(sample) && !QDELETED(sample))

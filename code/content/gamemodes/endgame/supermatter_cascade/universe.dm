@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(universe_has_ended, 0)
+GLOBAL_VAR_INIT(universe_has_ended, 0) //: num|null
 
 
 /datum/universal_state/supermatter_cascade
@@ -64,19 +64,19 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 
 /datum/universal_state/supermatter_cascade/OverlayAndAmbientSet()
 	return
-/datum/universal_state/supermatter_cascade/proc/MiscSet()
+/datum/universal_state/supermatter_cascade/proc/MiscSet() as null
 	for (var/obj/machinery/firealarm/alm in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if (!alm.broken_now())
 			alm.ex_act(2)
 
-/datum/universal_state/supermatter_cascade/proc/APCSet()
+/datum/universal_state/supermatter_cascade/proc/APCSet() as null
 	for (var/obj/machinery/power/apc/APC in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if (!APC.broken_now() && !APC.is_critical)
 			APC.set_chargemode(0)
 			APC.set_cell_charge(0)
 			key_set(APC, EMAG_EMAGGED, TRUE)
 
-/datum/universal_state/supermatter_cascade/proc/PlayerSet()
+/datum/universal_state/supermatter_cascade/proc/PlayerSet() as null
 	for(var/mob/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		var/datum/mind/M = player.mind
 		if(!M)
@@ -90,7 +90,7 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 		SSantag.clear_antag_roles(M)
 
 /// The cascade announcement, then five minutes to get through the rift.
-/datum/universal_state/supermatter_cascade/proc/announce_cascade()
+/datum/universal_state/supermatter_cascade/proc/announce_cascade() as null
 	var/txt = {"
 				There's been a galaxy-wide electromagnetic pulse.  All of our systems are heavily damaged and many personnel are dead or dying. We are seeing increasing indications of the universe itself beginning to unravel.
 
@@ -109,7 +109,7 @@ GLOBAL_VAR_INIT(universe_has_ended, 0)
 			C.set_req_one_access(list())
 	after(src, 5 MINUTES, PROC_REF(universe_collapses))
 
-/datum/universal_state/supermatter_cascade/proc/universe_collapses()
+/datum/universal_state/supermatter_cascade/proc/universe_collapses() as null
 	play_cinematic(/datum/cinematic/nuke/self_destruct) // TODO: Custom cinematic. No longer sleeps: the blast is an after() timer.
 
 	// FIXME: Probably a better way

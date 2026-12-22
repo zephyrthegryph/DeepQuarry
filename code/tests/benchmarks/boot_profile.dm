@@ -44,7 +44,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 
 /// Marks once a second for `seconds`, naming the subsystems that fired
 /// since the previous mark and their cost, to place growth after round start.
-/proc/benchmark_mark_seconds(seconds)
+/proc/benchmark_mark_seconds(seconds) as null
 	// Keyed by subsystem type text: a deferred call's arguments may not hold datum assoc keys.
 	var/list/fired = list()
 	for(var/datum/system/S as anything in kernel_pure_systems())
@@ -52,7 +52,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	// A mark a second, on timers (nothing sleeps).
 	after(null, 1 SECONDS, GLOBAL_PROC_REF(benchmark_mark_second), with = list(list(fired), 1, seconds))
 
-/proc/benchmark_mark_second(list/fired_box, i, seconds)
+/proc/benchmark_mark_second(list/fired_box, i as num, seconds) as null
 	var/list/fired = fired_box[1]
 	var/list/names = list()
 	for(var/datum/system/S as anything in kernel_pure_systems())
@@ -65,7 +65,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	if(i < seconds)
 		after(null, 1 SECONDS, GLOBAL_PROC_REF(benchmark_mark_second), with = list(fired_box, i + 1, seconds))
 
-/proc/benchmark_rust_mark(name)
+/proc/benchmark_rust_mark(name as text) as null
 	var/list/heap = vg_verdigris_allocator_diagnostics()
 	if(!islist(heap))
 		return
@@ -95,13 +95,13 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	return d
 
 /// Marks the end of Initialize() inside a frame: list(elapsed_us, child_us so far).
-/proc/benchmark_init_frame_mark(d)
+/proc/benchmark_init_frame_mark(d) as /list
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	if(!S || !d)
 		return null
 	return list(rustg_time_microseconds("bench_init_[d]"), S.child_us[d])
 
-/proc/benchmark_init_frame_end(d, type, list/mark)
+/proc/benchmark_init_frame_end(d as num, type, list/mark) as null
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	if(!S || !d || !mark)
 		return
@@ -122,7 +122,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	if(d > 1)
 		S.child_us[d - 1] += total
 
-/proc/benchmark_late_frame_end(d, type)
+/proc/benchmark_late_frame_end(d as num, type) as null
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	if(!S || !d)
 		return
@@ -151,7 +151,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	S.qdel_phase_mark_ms[d] = 0
 	return d
 
-/proc/benchmark_qdel_frame_end(d, type_name, elapsed_ms)
+/proc/benchmark_qdel_frame_end(d as num, type_name, elapsed_ms) as null
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	if(!S || !d)
 		return
@@ -165,7 +165,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 		S.qdel_child_ms[d - 1] += elapsed_ms
 
 /// One destroy-transaction phase just ended in the current qdel frame.
-/proc/benchmark_qdel_phase(id, elapsed_ms)
+/proc/benchmark_qdel_phase(id, elapsed_ms) as null
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	if(!S)
 		return
@@ -181,7 +181,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 // ---- Helpers ----
 
 /// Top `count` keys of `table` by `value_proc(row)`, descending.
-/proc/benchmark_top_rows(list/table, index, count)
+/proc/benchmark_top_rows(list/table, index as num, count as num) as /list
 	var/list/keys = list()
 	for(var/key in table)
 		keys += key
@@ -198,7 +198,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	return top
 
 /// Decodes the current proc profile. Entries: name, self, total, real, over, calls.
-/proc/benchmark_proc_profile()
+/proc/benchmark_proc_profile() /*returns: num|text|list*/
 	var/text = world.Profile(PROFILE_REFRESH, format = "json")
 	if(!length(text))
 		return null
@@ -208,7 +208,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 		return null
 
 /// Summarises a proc profile: the top procs by self and by total time.
-/proc/benchmark_profile_summary(list/profile, count = 60)
+/proc/benchmark_profile_summary(list/profile, count = 60 as num) as /list
 	if(!islist(profile))
 		return null
 	var/list/by_self = list()
@@ -297,7 +297,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	record_init_types()
 
 /// Per-type init table (deep profile builds only).
-/datum/benchmark/boot_profile/proc/record_init_types()
+/datum/benchmark/boot_profile/proc/record_init_types() as null
 	var/datum/benchmark_init_stats/S = GLOB.bench_init_stats
 	var/list/table = S.by_type
 	if(!length(table))
@@ -339,7 +339,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 	detail("top_init_types_ms", top_init)
 	detail("init_types_by_count", format_rows(snapshot, benchmark_top_rows(snapshot, 1, 60)))
 
-/datum/benchmark/boot_profile/proc/format_rows(list/snapshot, list/keys)
+/datum/benchmark/boot_profile/proc/format_rows(list/snapshot, list/keys /*: list(text) */) as /list
 	var/list/out = list()
 	for(var/path in keys)
 		var/list/row = snapshot[path]
@@ -443,7 +443,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 /// The station turf whose (2r+1)^2 block holds the most furnishings (structures,
 /// items, non-atmos machinery), excluding
 /// blocks with a supermatter (it would chain into a delamination).
-/datum/benchmark/explosion_dense/proc/pick_center(radius)
+/datum/benchmark/explosion_dense/proc/pick_center(radius as num) as /turf
 	var/list/station_z = using_map.station_levels
 	var/list/station_areas = list()
 	for(var/area/A as anything in get_station_areas(list()))
@@ -501,7 +501,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 			CHECK_TICK
 	return best
 
-/datum/benchmark/explosion_dense/proc/block_census(turf/center, radius)
+/datum/benchmark/explosion_dense/proc/block_census(turf/center, radius as num) as /list
 	var/turfs = 0
 	var/walls = 0
 	var/movables = 0
@@ -519,14 +519,14 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 				machines++
 	return list("block_turfs" = turfs, "block_walls" = walls, "block_movables" = movables, "block_objs" = objs, "block_machines" = machines)
 
-/datum/benchmark/explosion_dense/proc/garbage_snapshot()
+/datum/benchmark/explosion_dense/proc/garbage_snapshot() as /list
 	var/list/snapshot = list()
 	for(var/path in garbage_items())
 		var/datum/qdel_item/item = garbage_items()[path]
 		snapshot[path] = list(item.qdels, item.destroy_time, item.phase_ms ? item.phase_ms.Copy() : null)
 	return snapshot
 
-/datum/benchmark/explosion_dense/proc/deep_copy_rows(list/table)
+/datum/benchmark/explosion_dense/proc/deep_copy_rows(list/table) as /list
 	var/list/copy = list()
 	for(var/key in table)
 		var/list/row = table[key]
@@ -536,7 +536,7 @@ GLOBAL_LIST_EMPTY(benchmark_rust_marks)
 /// qdel counts and inclusive destroy time per type over the explosion, plus
 /// per-phase inclusive totals for top-level-by-type (nested time counts in
 /// both parent and child: use destroy_phase_self_ms for exclusive numbers).
-/datum/benchmark/explosion_dense/proc/record_garbage_delta(list/before)
+/datum/benchmark/explosion_dense/proc/record_garbage_delta(list/before) as null
 	var/list/delta = list()
 	var/total_qdels = 0
 	for(var/path in garbage_items())

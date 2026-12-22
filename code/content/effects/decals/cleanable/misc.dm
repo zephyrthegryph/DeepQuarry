@@ -19,11 +19,12 @@ CAPABILITIES(/obj/effect/decal/cleanable/ash)
 	op("sift_ash", hand(), label("Sift"), then(PROC_REF(interaction_sift_ash)))
 
 /// Old attack_hand: the ash crumbles away into floor dirt.
-/obj/effect/decal/cleanable/ash/proc/interaction_sift_ash(datum/act/op/A)
+/obj/effect/decal/cleanable/ash/proc/interaction_sift_ash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("[src] sifts through your fingers."))
-	var/turf/simulated/floor/F = get_turf(src)
-	if (istype(F))
+	var/turf/base_turf = get_turf(src)
+	if(istype(base_turf, /turf/simulated/floor))
+		var/turf/simulated/floor/F = base_turf
 		F.dirt += 4
 	consume(src, user)
 	return TRUE
@@ -40,10 +41,10 @@ CAPABILITIES(/obj/effect/decal/cleanable/greenglow)
 	configure(light_glow(range = 1))
 	every(2 SECONDS, then(PROC_REF(greenglow_step)), when = STAT_RELEVANCE)
 
-/obj/effect/decal/cleanable/greenglow/proc/greenglow_step(datum/act/timer/A)
+/obj/effect/decal/cleanable/greenglow/proc/greenglow_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/effect/decal/cleanable/greenglow/proc/radiate()
+/obj/effect/decal/cleanable/greenglow/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -75,10 +76,10 @@ CAPABILITIES(/obj/effect/decal/cleanable/dirt)
 	setup(PROC_REF(settle_on_tile), mapload = TRUE)
 
 /// How dirty the tile becomes (its constructor param).
-/obj/effect/decal/cleanable/dirt/var/dirt_level
+/obj/effect/decal/cleanable/dirt/var/dirt_level //: num|null
 
 /// Dirt sets its tile's dirt level and merges with the dirt already there (setup hook): QDEL when another dirt took its place.
-/obj/effect/decal/cleanable/dirt/proc/settle_on_tile(mapload)
+/obj/effect/decal/cleanable/dirt/proc/settle_on_tile(mapload as num) as num
 	if(delete_me)
 		return INITIALIZE_HINT_QDEL
 	var/turf/simulated/our_turf = src.loc
@@ -172,7 +173,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/vomit/old)
 	return "[..()]-old"
 
 /// Old vomit often carries a random virus (owns_many(starts =)).
-/obj/effect/decal/cleanable/vomit/old/proc/make_old_virus(current)
+/obj/effect/decal/cleanable/vomit/old/proc/make_old_virus(current /*: list(/datum|path)|null */) as /list /*returns: list(/datum/affliction/contagion/engineered/random)*/
 	if(prob(65))
 		return list(new /datum/affliction/contagion/engineered/random(rand(2, 4), rand(7, 9), 4))
 
@@ -188,11 +189,11 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood/old)
 	setup(PROC_REF(age_blood))
 
 /// Old blood often carries a random virus (owns_many(starts =)).
-/obj/effect/decal/cleanable/blood/old/proc/make_old_virus(current)
+/obj/effect/decal/cleanable/blood/old/proc/make_old_virus(current /*: list(/datum|path)|null */) as /list /*returns: list(/datum/affliction/contagion/engineered/random)*/
 	if(prob(75))
 		return list(new /datum/affliction/contagion/engineered/random(rand(2, 4), rand(7, 9), 4))
 
-/obj/effect/decal/cleanable/blood/old/proc/age_blood()
+/obj/effect/decal/cleanable/blood/old/proc/age_blood() as null
 	set_basecolor(get_random_colour(rand(0, 1)))
 	dry()
 
@@ -249,6 +250,6 @@ MSG_DEF_SELF(confetti/pick_confetti_begins, span_notice("You start to meticulous
 CAPABILITIES(/obj/effect/decal/cleanable/confetti)
 	op("pick_confetti", hand(), label("Pick up"), begins(MSG(confetti/pick_confetti_begins)), wait(6 SECONDS), then(PROC_REF(attack_hand_timed_done)))
 
-/obj/effect/decal/cleanable/confetti/proc/attack_hand_timed_done(datum/act/op/A)
+/obj/effect/decal/cleanable/confetti/proc/attack_hand_timed_done(datum/act/op/A) as null
 	consume(src)
 

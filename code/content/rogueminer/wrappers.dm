@@ -1,11 +1,11 @@
-/obj/effect/step_trigger/teleporter/roguemine_loop/north/proc/set_loop_target()
+/obj/effect/step_trigger/teleporter/roguemine_loop/north/proc/set_loop_target() as null
 	teleport_x = x
 	set_teleport_z(z)
 
 CAPABILITIES(/obj/effect/step_trigger/teleporter/roguemine_loop/north)
 	setup(PROC_REF(set_loop_target))
 
-/obj/effect/step_trigger/teleporter/roguemine_loop/south/proc/set_loop_target()
+/obj/effect/step_trigger/teleporter/roguemine_loop/south/proc/set_loop_target() as null
 	teleport_x = x
 	teleport_y = world.maxy - 16
 	set_teleport_z(z)
@@ -13,7 +13,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/roguemine_loop/north)
 CAPABILITIES(/obj/effect/step_trigger/teleporter/roguemine_loop/south)
 	setup(PROC_REF(set_loop_target))
 
-/obj/effect/step_trigger/teleporter/roguemine_loop/west/proc/set_loop_target()
+/obj/effect/step_trigger/teleporter/roguemine_loop/west/proc/set_loop_target() as null
 	teleport_x = world.maxx - 16
 	teleport_y = y
 	set_teleport_z(z)
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/roguemine_loop/south)
 CAPABILITIES(/obj/effect/step_trigger/teleporter/roguemine_loop/west)
 	setup(PROC_REF(set_loop_target))
 
-/obj/effect/step_trigger/teleporter/roguemine_loop/east/proc/set_loop_target()
+/obj/effect/step_trigger/teleporter/roguemine_loop/east/proc/set_loop_target() as null
 	teleport_y = y
 	set_teleport_z(z)
 

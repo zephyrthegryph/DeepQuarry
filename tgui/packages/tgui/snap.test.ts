@@ -35,20 +35,29 @@ describe('snapToScreen', () => {
     ).toBe(140);
   });
 
-  it('has a generous snap distance', () => {
-    expect(SNAP_DISTANCE).toBeGreaterThanOrEqual(48);
+  it('allows deliberate placement a short distance from an edge', () => {
+    expect(snapToScreen([20, 40], size, screen)).toEqual([20, 40]);
   });
 
   it("rests flush against the right-hand panel's left edge", () => {
     // The panel starts at x 1900: a 500 wide window's right edge meets it at x 1400.
     expect(
-      snapToScreen([1430, 400], size, screen, SNAP_DISTANCE, [0, 0], [1900]),
+      snapToScreen([1410, 400], size, screen, SNAP_DISTANCE, [0, 0], [1900]),
     ).toEqual([1400, 400]);
     expect(
-      snapToScreen([1360, 400], size, screen, SNAP_DISTANCE, [0, 0], [1900])[0],
+      snapToScreen([1390, 400], size, screen, SNAP_DISTANCE, [0, 0], [1900])[0],
     ).toBe(1400);
     expect(
       snapToScreen([1300, 400], size, screen, SNAP_DISTANCE, [0, 0], [1900])[0],
     ).toBe(1300);
   });
+});
+
+it('aligns the top with the game client and prefers a closer screen edge', () => {
+  expect(snapToScreen([900, 47], size, screen, 14, [0, 0], [], [40])).toEqual([
+    900, 40,
+  ]);
+  expect(snapToScreen([0, 0], size, screen, 14, [0, 0], [508], [8])).toEqual([
+    0, 0,
+  ]);
 });

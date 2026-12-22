@@ -6,7 +6,7 @@
 	density = TRUE
 
 	/// Connections on hold from accessing materials (relation list, written by /datum/remote_materials).
-	var/list/holds
+	var/list/holds //: list(/datum/remote_materials)
 	/// Connections sharing ores with this silo (relation list, written by /datum/remote_materials).
 	var/list/datum/remote_materials/ore_connected_machines
 	/// Material Container
@@ -28,12 +28,12 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 
 /// The first silo the map places on the station becomes the default silo.
-/obj/machinery/ore_silo/proc/claim_default(mapload)
+/obj/machinery/ore_silo/proc/claim_default(mapload as num) as null
 	if(!GLOB.ore_silo_default && mapload && (z in using_map.station_levels))
 		rel_set(GLOB, nameof(GLOB.ore_silo_default), src)
 
 /// The starting material store (owns_one(starts =)): every material, unlimited.
-/obj/machinery/ore_silo/proc/make_materials(current)
+/obj/machinery/ore_silo/proc/make_materials(current /*: /datum|path|null */) as /datum/material_container
 	return new /datum/material_container( \
 		src, \
 		subtypesof(/datum/material), \
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 		rel_set(GLOB, nameof(GLOB.ore_silo_default), null)
 
 // connected machines disconnect.
-/obj/machinery/ore_silo/on_destroy(force)
+/obj/machinery/ore_silo/on_destroy(force as num)
 	for(var/datum/remote_materials/mats as anything in ore_connected_machines)
 		mats.disconnect()
 	..()
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	if(panel_open)
 		. += span_notice("The whole machine can be [span_bold("pried")] apart.")
 
-/obj/machinery/ore_silo/proc/on_item_consumed(datum/act/notice/N)
+/obj/machinery/ore_silo/proc/on_item_consumed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/matcontainer_item_consumed/event = N
 	var/obj/item/item_inserted = event.item
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 
 	silo_log(context, "deposited", amount_inserted, item_inserted.name, mats_consumed)
 
-/obj/machinery/ore_silo/proc/log_sheets_ejected(datum/act/notice/N)
+/obj/machinery/ore_silo/proc/log_sheets_ejected(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/matcontainer_stack_retrieved/event = N
 	var/obj/item/stack/material/sheets = event.new_stack
@@ -83,13 +83,13 @@ CAPABILITIES(/obj/machinery/ore_silo)
 
 	silo_log(context, "ejected", -sheets.amount, "[sheets.singular_name]", list(GET_MATERIAL_REF(sheets.default_type) = sheets.amount * SHEET_MATERIAL_AMOUNT))
 
-/obj/machinery/ore_silo/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/ore_silo/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/ore_silo/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/ore_silo/proc/crowbar_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/ore_silo/proc/multitool_used(datum/act/op/A)
+/obj/machinery/ore_silo/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/multitool/multitool = tool
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 
 	return data
 
-/obj/machinery/ore_silo/proc/ui_act_remove(datum/act/op/A, id)
+/obj/machinery/ore_silo/proc/ui_act_remove(datum/act/op/A, id as num) as num
 	var/index = id
 	if(isnull(index))
 		return
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	remote.disconnect()
 	return TRUE
 
-/obj/machinery/ore_silo/proc/ui_act_hold(datum/act/op/A, id)
+/obj/machinery/ore_silo/proc/ui_act_hold(datum/act/op/A, id as num) as num
 	var/index = id
 	if(isnull(index))
 		return
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
 	remote.toggle_holding()
 	return TRUE
 
-/obj/machinery/ore_silo/proc/ui_act_remove_mat(datum/act/op/A, amount_arg, id)
+/obj/machinery/ore_silo/proc/ui_act_remove_mat(datum/act/op/A, amount_arg as num, id as text) as num
 	var/datum/material/ejecting = GET_MATERIAL_REF(id)
 	if(!istype(ejecting))
 		return
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
  * - noun: Name of the object the action was performed with (sheet, units, ore...)
  * - [mats][list]: Assoc list in format (material datum = amount of raw materials). Wants the actual amount of raw (iron, glass...) materials involved in this action. If you have 10 metal sheets each worth 100 iron you would pass a list with the iron material datum = 1000
  */
-/obj/machinery/ore_silo/proc/silo_log(obj/machinery/M, action, amount, noun, list/mats)
+/obj/machinery/ore_silo/proc/silo_log(obj/machinery/M, action as text, amount as num, noun as text, list/mats /*: list(text = num) */) as null
 	if (!length(mats))
 		return
 
@@ -204,21 +204,21 @@ CAPABILITIES(/obj/machinery/ore_silo)
 ///The log entry for an ore silo action
 /datum/ore_silo_log
 	///The time of action
-	var/timestamp
+	var/timestamp //: num|text|null
 	///The name of the machine that remotely acted on the ore silo
-	var/machine_name
+	var/machine_name as text|null
 	///The area of the machine that remotely acted on the ore silo
 	var/area_name //: text
 	///The actual action performed by the machine
-	var/action
+	var/action //: text|null
 	///An short verb describing the action
-	var/noun
+	var/noun //: text|null
 	///The amount of items affected by this action e.g. print quantity, sheets ejected etc.
-	var/amount
+	var/amount //: num|null
 	///List of individual materials used in the action
-	var/list/materials
+	var/list/materials //: list(/datum/material = num)
 
-/datum/ore_silo_log/New(obj/machinery/M, _action, _amount, _noun, list/mats=list())
+/datum/ore_silo_log/New(obj/machinery/M, _action as text, _amount as num, _noun as text, list/mats=list())
 	timestamp = stationtime2text()
 	machine_name = M.name
 	area_name = get_area_name(M, TRUE)
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/machinery/ore_silo)
  *
  * * datum/ore_silo_log/other - the other silo entry we are trying to merge with this one
  */
-/datum/ore_silo_log/proc/merge(datum/ore_silo_log/other)
+/datum/ore_silo_log/proc/merge(datum/ore_silo_log/other) as num
 	if (other == src || action != other.action || noun != other.noun)
 		return FALSE
 	if (machine_name != other.machine_name || area_name != other.area_name)
@@ -265,8 +265,8 @@ CAPABILITIES(/obj/machinery/ore_silo)
  *
  * * separator - the string used to concatenate all entries in list/materials
  */
-/datum/ore_silo_log/proc/get_raw_materials(separator)
-	var/list/msg = list()
+/datum/ore_silo_log/proc/get_raw_materials(separator as text) as text
+	var/list/msg /*: list(text) */ = list()
 	for(var/key in materials)
 		var/datum/material/M = key
 		var/val = round(materials[key])

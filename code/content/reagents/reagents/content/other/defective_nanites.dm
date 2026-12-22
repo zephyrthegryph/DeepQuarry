@@ -16,7 +16,7 @@
 	// Clog the lungs' exchange surfaces.
 	factors = alist(STAT_GAS_EXCHANGE = 0.5)
 
-/datum/reagent/defective_nanites/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/defective_nanites/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure_many(alist(
 		INJURY_BLUNT = 2 * removed,
 		INJURY_BURN = 2 * removed,

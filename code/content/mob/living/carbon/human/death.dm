@@ -56,16 +56,16 @@
 		..()
 
 /// Species with their own ending (diona nymph split, shadekin retreat) take over here.
-/mob/living/carbon/human/replace_death(gibbed)
+/mob/living/carbon/human/replace_death(gibbed as num)
 	return species.handle_death(src)
 
-/mob/living/carbon/human/get_death_message(gibbed)
+/mob/living/carbon/human/get_death_message(gibbed as num)
 	return species.get_death_message(src)
 
 /mob/living/carbon/human/death_sound_volume()
 	return species.death_volume
 
-/mob/living/carbon/human/on_death(gibbed)
+/mob/living/carbon/human/on_death(gibbed as num)
 	. = ..()
 	// The defib window starts running down on the body clock now (audit D10).
 	var/obj/item/organ/internal/brain/brain = organ_in(O_BRAIN)
@@ -151,7 +151,7 @@
 		link_break(src, LK_VR_LINK)
 		to_chat(src, span_danger("Everything abruptly stops."), type = MESSAGE_TYPE_WARNING)
 
-/mob/living/carbon/human/proc/ChangeToHusk()
+/mob/living/carbon/human/proc/ChangeToHusk() as null
 	if(has_mutation(HUSK))	return
 
 	if(looks.facial_style)
@@ -164,12 +164,12 @@
 	remove_blood(blood_share(560)) // the whole blood capacity, at any scale
 	return
 
-/mob/living/carbon/human/proc/Drain()
+/mob/living/carbon/human/proc/Drain() as null
 	ChangeToHusk()
 	add_mutation(HUSK)
 	return
 
-/mob/living/carbon/human/proc/ChangeToSkeleton()
+/mob/living/carbon/human/proc/ChangeToSkeleton() as null
 	if(src.has_mutation(SKELETON))	return
 
 	if(looks.facial_style)

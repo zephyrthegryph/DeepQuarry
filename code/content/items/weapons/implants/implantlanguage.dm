@@ -6,7 +6,7 @@
 	name = "GalCom language implant"
 	desc = "An implant allowing someone to speak the range of frequencies used in Galactic Common, as well as produce any phonemes that they usually cannot. Only helps with producing sounds, not understanding them."
 	known_implant = TRUE
-	var/list/languages
+	var/list/languages //: list(text)
 	initialize_loc = BP_HEAD
 
 /obj/item/implant/language/post_implant(mob/M)	// Amends the mob's voice organ, then deletes itself
@@ -81,5 +81,5 @@
 CAPABILITIES(/obj/item/implant/language)
 	per_type(nameof(languages), PROC_REF(build_languages), copy_on_write = TRUE)
 
-/obj/item/implant/language/proc/build_languages()
+/obj/item/implant/language/proc/build_languages() as /list /*returns: list(text)*/
 	return list(LANGUAGE_GALCOM)

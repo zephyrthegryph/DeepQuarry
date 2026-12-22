@@ -9,19 +9,19 @@
 	/// What the Initialize() body saw of the hooks when it began.
 	var/hooks_seen_by_initialize = -1
 
-/obj/fixture_setup_early_probe/Initialize(mapload)
+/obj/fixture_setup_early_probe/Initialize(mapload as num)
 	hooks_seen_by_initialize = length(ran)
 	return ..()
 
-/obj/fixture_setup_early_probe/proc/early_first()
+/obj/fixture_setup_early_probe/proc/early_first() as null
 	if(!length(ran))
 		initialized_at_hook = !!(flags & ATOM_INITIALIZED)
 	LAZYADD(ran, "first")
 
-/obj/fixture_setup_early_probe/proc/early_second()
+/obj/fixture_setup_early_probe/proc/early_second() as null
 	LAZYADD(ran, "second")
 
-/obj/fixture_setup_early_probe/proc/early_child()
+/obj/fixture_setup_early_probe/proc/early_child() as null
 	LAZYADD(ran, "child")
 
 /obj/fixture_setup_early_probe/child

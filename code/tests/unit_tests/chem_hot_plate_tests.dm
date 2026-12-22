@@ -2,7 +2,7 @@
 // its real temperature.
 
 /// A bolted, powered plate with a large beaker of `units` water on it, on the kernel test clock.
-/datum/unit_test/proc/hp_plate(units = 60)
+/datum/unit_test/proc/hp_plate(units = 60 as num) as /obj/machinery/chem_hot_plate
 	test_driver_begin()
 	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
 	var/obj/machinery/chem_hot_plate/P = allocate(/obj/machinery/chem_hot_plate, test_floor())
@@ -14,7 +14,7 @@
 	return P
 
 /// Seconds the plate takes to boil its beaker dry at `celsius` (null: not within `limit`).
-/datum/unit_test/proc/hp_dry_time(celsius, units = 60, limit = 300)
+/datum/unit_test/proc/hp_dry_time(celsius as num, units = 60 as num, limit = 300 as num) as num
 	var/obj/machinery/chem_hot_plate/P = hp_plate(units)
 	var/obj/item/reagent_containers/glass/beaker/B = P.held_container
 	P.set_dial(T0C + celsius)

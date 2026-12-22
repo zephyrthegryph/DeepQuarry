@@ -2,7 +2,7 @@
 // path its type used to have, and a map that names that path loads the parent with the row's vars.
 
 /// The registered families this file guards: every table in the registry whose rows are keyed by var name.
-/proc/variant_alias_families()
+/proc/variant_alias_families() as /list
 	var/list/families = list()
 	for(var/parent in GLOB.variant_tables)
 		var/table = GLOB.get_var_by_name(GLOB.variant_tables[parent])

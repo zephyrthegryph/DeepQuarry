@@ -21,42 +21,42 @@
 /// Puts `amount` units of the stock `reagent_id` in, with the contaminants its source comes with (chem_source_profile(): units of each per unit of stock;
 /// nothing for a reagent that cannot carry impurities). As much as fits. Returns the units of stock added. The starting fill and the recharge of a
 /// dispenser or synthesizer both come through here, so they add contaminants in the same proportions and a recharge never raises purity.
-/obj/item/reagent_containers/chem_disp_cartridge/proc/add_stock(reagent_id, amount)
+/obj/item/reagent_containers/chem_disp_cartridge/proc/add_stock(reagent_id as text, amount as num) as num
 	if(!reagents)
 		return 0
 	return reagents.add_sourced_reagent(reagent_id, amount, chem_source_profile(reagent_id, source_key, source_grade))
 
 /// The starting stock: full, as stock and the contaminants of its source.
-/obj/item/reagent_containers/chem_disp_cartridge/proc/fill_stock()
+/obj/item/reagent_containers/chem_disp_cartridge/proc/fill_stock() as null
 	if(spawn_reagent)
 		add_stock(spawn_reagent, volume)
 
 /// Units the cartridge holds, traces included: what its fill gauge and the dispenser's grid show. A starting cartridge is full: its volume, whatever
 /// share of it is the source's trace impurities.
-/obj/item/reagent_containers/chem_disp_cartridge/proc/fill_volume()
+/obj/item/reagent_containers/chem_disp_cartridge/proc/fill_volume() as num
 	return round(reagents.total_volume, 0.01)
 
 /// Dispenses `units` of the mixture into `target` (an atom: a beaker): exactly that many units in all, the source's impurities taken out of them, never added to
 /// them. Returns the units moved (less when the cartridge or the target runs short).
-/obj/item/reagent_containers/chem_disp_cartridge/proc/dispense_to(atom/target, units)
+/obj/item/reagent_containers/chem_disp_cartridge/proc/dispense_to(atom/target, units as num) as num
 	var/moved = reagents.trans_to(target, units) || 0
 	if(GLOB.chem_trace)
 		log_world("CHEM: [src] dispensed [round(moved, 0.001)]u of [round(units, 0.001)]u asked into [target], contaminants [round(target.reagents?.contaminant_volume(), 0.001)]u of the beaker now")
 	return moved
 
 /// Dispenses `units` of the mixture into the holder `target`, as dispense_to() does. Returns the units moved.
-/obj/item/reagent_containers/chem_disp_cartridge/proc/dispense_to_holder(datum/reagents/target, units)
+/obj/item/reagent_containers/chem_disp_cartridge/proc/dispense_to_holder(datum/reagents/target, units as num) as num
 	var/moved = reagents.trans_to_holder(target, units) || 0
 	if(GLOB.chem_trace)
 		log_world("CHEM: [src] dispensed [round(moved, 0.001)]u of [round(units, 0.001)]u asked into a holder")
 	return moved
 
-/obj/item/reagent_containers/chem_disp_cartridge/proc/label_initial_chemical()
+/obj/item/reagent_containers/chem_disp_cartridge/proc/label_initial_chemical() as null
 	if(spawn_reagent)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[spawn_reagent]
 		setLabel(R.name)
 
-/obj/item/reagent_containers/chem_disp_cartridge/proc/setLabel(L, mob/user = null)
+/obj/item/reagent_containers/chem_disp_cartridge/proc/setLabel(L as text, mob/user = null) as null
 	if(L)
 		if(user)
 			to_chat(user, span_notice("You set the label on \the [src] to '[L]'."))
@@ -86,12 +86,12 @@ CAPABILITIES(/obj/item/reagent_containers/chem_disp_cartridge)
 	op("label", item(/obj/item/pen), label("Set Cartridge Label"), asks(/datum/prompt/text, fields = list("question" = "Label for it:")), then(PROC_REF(label_set)))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/reagent_containers/chem_disp_cartridge/proc/variant_table()
+/obj/item/reagent_containers/chem_disp_cartridge/proc/variant_table() as /list /*returns: list(text = list(text = num)|list(text = text))*/
 	return GLOB.variants_chem_cartridges
 
 /// The label the question was answered with.
-/obj/item/reagent_containers/chem_disp_cartridge/proc/label_set(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/reagent_containers/chem_disp_cartridge/proc/label_set(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	setLabel(R?.value, A.actor)
 	return OP_OK
 

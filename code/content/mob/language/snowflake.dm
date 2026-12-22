@@ -1,11 +1,11 @@
 
-/mob/proc/adjust_hive_range()
+/mob/proc/adjust_hive_range() as null
 	set name = "Adjust Special Language Range"
 	set desc = "Changes the range you will transmit your hive language to!"
 
 	open_request(src, /datum/prompt/choice, PROC_REF(hive_range_chosen), answerer = src, title = "Adjust special language range", question = "What range?", choices = list("Global","This Z level","Local", "Subtle"), buttons = TRUE, timeout = 0)
 
-/mob/proc/hive_range_chosen(datum/act/request/A)
+/mob/proc/hive_range_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	switch(A.answer.value)

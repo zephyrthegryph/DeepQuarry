@@ -4,7 +4,7 @@
 /// Calls an observe_reaction() listener's `handler` (a PROC_REF on `holder`, or a /proc path): handler(source, a). `handler` is a proc-ref slot
 /// (the listener record's, filled by observe_reaction()'s slot).
 PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/rx_call(datum/holder, handler, source, a)
+/proc/rx_call(datum/holder, handler as text, source /*: /datum */, a) /*returns: dispatch(holder,handler)*/
 	PROC_SLOT(handler)
 	if(deferred_proc_is_global(handler))
 		return PLANNED_CALL_GLOBAL(handler)(holder, source, a) // globals get the holder first (see reactions.dm)
@@ -12,7 +12,7 @@ PROC_SUMMARY(/proc/rx_call) // vars[] / call() dispatcher: the walk cannot enter
 
 /// rx_call() for an on_cross() trigger: handler(source, band, previous_band).
 PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/rx_call_band(datum/holder, handler, source, band, previous)
+/proc/rx_call_band(datum/holder, handler as text, source /*: /datum */, band as num, previous as num) /*returns: dispatch(holder,handler)*/
 	PROC_SLOT(handler)
 	if(deferred_proc_is_global(handler))
 		return PLANNED_CALL_GLOBAL(handler)(holder, source, band, previous)
@@ -25,38 +25,41 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
 	var/datum/reaction/trigger
 	var/listener_slot = 0 as num
 	/// A proc-ref slot field: observe_reaction()'s slot fills it.
-	var/handler
+	var/handler as text|null
 
 /// The observed datum, or null once it is deleted.
-/datum/rx_listener/proc/source()
+/datum/rx_listener/proc/source() as /datum
 	return slot_datum(source_slot)
 
 /// The listening datum, or null once it is deleted.
-/datum/rx_listener/proc/listener()
+/datum/rx_listener/proc/listener() as /datum
 	return slot_datum(listener_slot)
 
 /// Every listener record and the type it reads is torn down with either end (rx_teardown).
-/proc/rx_listener_remove(datum/rx_listener/L)
+/proc/rx_listener_remove(datum/rx_listener/L) as null
 	var/datum/source = L.source()
 	var/datum/listener = L.listener()
 	var/datum/reaction/R = L.trigger
 	if(source?.rx)
-		source.rx.listeners -= L
+		if(source.rx.listeners)
+			source.rx.listeners -= L
 		if(!length(source.rx.listeners))
 			source.rx.listeners = null
 		rx_observed_adjust(source, R, -1)
 		rx_ledger_remove(source, RELK_LISTENER, listener, R.sig)
-		GLOB.rx_pending_listeners -= L
+		if(GLOB.rx_pending_listeners)
+			GLOB.rx_pending_listeners -= L
 		if(source.rx.bands && R.kind == RXN_CROSS)
-			source.rx.bands -= "[R.sig]"
+			source.rx.bands?.Remove("[R.sig]")
 	if(listener?.rx)
-		listener.rx.listening -= L
+		if(listener.rx.listening)
+			listener.rx.listening -= L
 		if(!length(listener.rx.listening))
 			listener.rx.listening = null
 	L.source_slot = 0
 	L.listener_slot = 0
 
-/proc/rx_observed_adjust(datum/source, datum/reaction/R, delta)
+/proc/rx_observed_adjust(datum/source, datum/reaction/R, delta as num) as null
 	var/datum/rx_state/S = rx_of(source)
 	if(R.kind == RXN_CHANGE || R.kind == RXN_CROSS)
 		if(!S.observed)
@@ -66,7 +69,8 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
 			if(n > 0)
 				S.observed[key] = n
 			else
-				S.observed -= key
+				if(S.observed)
+					S.observed -= key
 			hop_readers_changed(key)
 		if(!length(S.observed))
 			S.observed = null
@@ -77,7 +81,8 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
 		if(n > 0)
 			S.notice_types[R.key] = n
 		else
-			S.notice_types -= R.key
+			if(S.notice_types)
+				S.notice_types -= R.key
 		if(!length(S.notice_types))
 			S.notice_types = null
 
@@ -87,7 +92,7 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
  * arguments after the source. Stored as a LISTENER relation on the source; both ends drop it when either
  * dies. Returns the record (the same one if it already exists). observe() is the notice and act form; this is the reaction form.
  */
-/proc/observe_reaction(datum/source, datum/reaction/trigger, datum/listener, handler)
+/proc/observe_reaction(datum/source, datum/reaction/trigger, datum/listener, handler as text) as /datum/rx_listener
 	PROC_SLOT(handler)
 	if(!istype(trigger))
 		declare_report("observe_reaction(): the trigger must be a reaction, got [isnull(trigger) ? "null" : "[trigger]"] (source [source], listener [listener]); arguments are observe_reaction(source, trigger, listener, handler)")
@@ -119,7 +124,7 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
 
 /// Removes the observations matching `trigger` (null: any trigger) and `listener` (null: any listener) on
 /// `source`. Returns how many were removed.
-/proc/unobserve_reaction(datum/source, datum/reaction/trigger, datum/listener)
+/proc/unobserve_reaction(datum/source, datum/reaction/trigger, datum/listener) as num
 	. = 0
 	for(var/datum/rx_listener/L as anything in source?.rx?.listeners?.Copy())
 		if(listener && L.listener_slot != SLOT_KNOWN(listener))
@@ -132,12 +137,12 @@ PROC_SUMMARY(/proc/rx_call_band) // vars[] / call() dispatcher: the walk cannot 
 // ---------------------------------------------------------------- change reactions
 
 /// (holder's handle (handle_of) -> (reaction or listener -> list of keys)) waiting for the drain.
-GLOBAL_ALIST(rx_pending) // null while nothing is queued: test the var, never length() (an alist's length counts its keys)
+GLOBAL_ALIST(rx_pending) /* null while nothing is queued: test the var, never length() (an alist's length counts its keys) */ //: alist(num|text = list(/datum/reaction|/datum/rx_listener = list(text)))
 /// Listener records with pending work (for cleanup on removal).
-GLOBAL_LIST_EMPTY(rx_pending_listeners)
-GLOBAL_VAR_INIT(rx_draining, FALSE)
+GLOBAL_LIST_EMPTY(rx_pending_listeners) //: list(/datum/rx_listener)
+GLOBAL_VAR_INIT(rx_draining, FALSE) //: num|null
 
-/proc/rx_pend(datum/E, target, key)
+/proc/rx_pend(datum/E, target /*: /datum/reaction|/datum/rx_listener */, key as text) as null
 	var/handle = handle_of(E)
 	var/list/per = ALAZYACCESS(GLOB.rx_pending, handle)
 	if(!per)
@@ -148,7 +153,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 		keys = list()
 		per[target] = keys
 		if(istype(target, /datum/rx_listener))
-			GLOB.rx_pending_listeners += target
+			LAZYADD(GLOB.rx_pending_listeners, target)
 	keys |= key
 
 /**
@@ -157,7 +162,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
  * that keeps re-queueing for one holder and reaction is reported and quarantined for that drain (RX_DRAIN_PASSES deliveries); the rest drain on. Called at the start of every
  * refresh drain, and by tests.
  */
-/proc/rx_drain()
+/proc/rx_drain() as null
 	if(GLOB.rx_draining || !(GLOB.rx_pending || length(GLOB.rx_cross_jobs)))
 		return
 	GLOB.rx_draining = TRUE
@@ -169,10 +174,10 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 	GLOB.rx_draining = FALSE
 
 /// The body of rx_drain(), run behind its latch (see there).
-/proc/rx_drain_run()
+/proc/rx_drain_run() as null
 	var/datum/km_attr/attr = km_meter().attr
 	while(length(GLOB.rx_cross_jobs))
-		var/list/job = GLOB.rx_cross_jobs[1]
+		var/list/job /*: list(/datum/reaction|/datum/rx_listener|null|num|text) */ = GLOB.rx_cross_jobs[1]
 		GLOB.rx_cross_jobs.Cut(1, 2)
 		var/datum/crossing = handle_get(job[1])
 		if(crossing) // a holder deleted before the drain gets no crossing (rx_deliver_cross ignored it anyway)
@@ -230,7 +235,7 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 
 /// A change reaction of `E` kept re-queueing itself past RX_DRAIN_PASSES deliveries in one drain: names the pair (the rest
 /// of the drain carries on without it).
-/proc/rx_drain_report_loop(datum/E, target)
+/proc/rx_drain_report_loop(datum/E, target) as null
 	var/handler = istype(target, /datum/reaction) ? "[target:handler]" : "observer [target:handler]"
 	var/message = "rx_drain: [E.type] [handler] still queued after [RX_DRAIN_PASSES] deliveries in one drain (a handler keeps changing what it reads?): quarantined for this drain, other holders carry on"
 	if(GLOB.rx_drain_loop_expected)
@@ -239,20 +244,20 @@ GLOBAL_VAR_INIT(rx_draining, FALSE)
 		stack_trace(message)
 
 /// Set by a test that provokes the loop on purpose.
-GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
+GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE) //: num|null
 
 /**
  * on_change(at_most =): TRUE when `R` may deliver to `E` now (its window since the last delivery is over), and then
  * `keys` also carries what was held. Otherwise the keys are held and one keyed timer delivers them, together, when
  * the window ends. Time is the scheduler's (world time; a test scheduler's injected time).
  */
-/proc/rx_at_most_admit(datum/E, datum/reaction/R, list/keys)
+/proc/rx_at_most_admit(datum/E, datum/reaction/R, list/keys /*: list(text) */) as num
 	var/datum/rx_state/S = rx_of(E)
 	var/now = time_scheduler().now()
 	var/sig = R.sig
 	var/last = S.at_most_last?[sig]
 	if(!isnull(last) && now < last + R.at_most)
-		var/list/held = S.at_most_held?[sig]
+		var/list/held /*: list(/datum|num|path|text) */ = S.at_most_held?[sig]
 		if(!held)
 			held = list()
 			LAZYSET(S.at_most_held, sig, held)
@@ -264,25 +269,27 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 			after(E, last + R.at_most - now, TYPE_PROC_REF(/datum, rx_at_most_release), key = timer_key, clock = CLOCK_WORLD, with = list(sig))
 		return FALSE
 	LAZYSET(S.at_most_last, sig, now)
-	var/list/held = S.at_most_held?[sig]
+	var/list/held /*: list(/datum|num|path|text) */ = S.at_most_held?[sig]
 	if(held)
 		// The window ended before its timer ran: this delivery takes what it held.
 		keys |= held
-		S.at_most_held -= sig
+		if(S.at_most_held)
+			S.at_most_held -= sig
 		if(!length(S.at_most_held))
 			S.at_most_held = null
 		cancel_after(E, "at_most:[sig]")
 	return TRUE
 
 /// An at_most window ended: what it held is queued for the next drain (the window is open again).
-/datum/proc/rx_at_most_release(sig)
+/datum/proc/rx_at_most_release(sig) as null
 	if(QDELETED(src))
 		return
 	var/datum/rx_state/S = rx
 	var/list/held = S?.at_most_held?[sig]
 	if(!held)
 		return
-	S.at_most_held -= sig
+	if(S.at_most_held)
+		S.at_most_held -= sig
 	if(!length(S.at_most_held))
 		S.at_most_held = null
 	if(S.at_most_last)
@@ -297,7 +304,7 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 // ---------------------------------------------------------------- band crossings
 
 /// The band of `value` among ascending `bands`: 0 below the first threshold, n at or above the n-th.
-/proc/rx_band_of(value, list/bands)
+/proc/rx_band_of(value, list/bands /*: list(num) */) as num
 	. = 0
 	if(!isnum(value))
 		return
@@ -308,7 +315,7 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 			break
 
 /// Re-evaluates an on_cross read of `E` (a static reaction, or the observer `L`'s) after it changed.
-/proc/rx_cross_check(datum/E, datum/reaction/R, datum/rx_listener/L)
+/proc/rx_cross_check(datum/E, datum/reaction/R, datum/rx_listener/L) as null
 	var/key = R.key
 	if(!(key in E.vars))
 		return
@@ -320,7 +327,7 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
  * the band the native watch reports). Delivers handler(band, previous) when the band differs from the last
  * one seen; urgent crossings are requested from the kernel (work.dm), others run at the next drain.
  */
-/proc/rx_crossed(datum/E, datum/reaction/R, band, datum/rx_listener/L)
+/proc/rx_crossed(datum/E, datum/reaction/R, band as num, datum/rx_listener/L) as null
 	var/datum/rx_state/S = rx_of(E)
 	var/bands_key = "[R.sig]"
 	if(!S.bands)
@@ -337,12 +344,13 @@ GLOBAL_VAR_INIT(rx_drain_loop_expected, FALSE)
 		if(L || !rx_request_cross(E, R, band, previous))
 			rx_deliver_cross(E, R, band, previous, L)
 	else
-		GLOB.rx_cross_jobs += list(list(handle_of(E), R, band, previous, L))
+		var/list/queued_row /*: list(/datum/reaction|/datum/rx_listener|null|num|text) */ = list(handle_of(E), R, band, previous, L)
+		LAZYADD(GLOB.rx_cross_jobs, list(queued_row))
 
 /// Non-urgent crossings waiting for the drain, in the order they happened (never coalesced): (holder handle, reaction, band, previous, listener).
-GLOBAL_LIST_EMPTY(rx_cross_jobs)
+GLOBAL_LIST_EMPTY(rx_cross_jobs) //: list(list(/datum/reaction|/datum/rx_listener|null|num|text))
 
-/proc/rx_deliver_cross(datum/E, datum/reaction/R, band, previous, datum/rx_listener/L)
+/proc/rx_deliver_cross(datum/E, datum/reaction/R, band as num, previous as num, datum/rx_listener/L) as null
 	if(QDELETED(E))
 		return
 	if(L)
@@ -356,7 +364,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 // ---------------------------------------------------------------- operations
 
 /// The reactions of `list_a` and (typed) `list_b` that match an op of `key` on capability `cap_type`.
-/proc/rx_op_matches(list/keyed, list/typed, key, cap_type)
+/proc/rx_op_matches(list/keyed /*: list(text = list(/datum/reaction)) */, list/typed /*: list(/datum/reaction) */, key as text, cap_type /*: path */) as /list /*returns: list(/datum/reaction)*/
 	. = list()
 	if(key && keyed[key])
 		. += keyed[key]
@@ -370,7 +378,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
  * ancestors), then observers'. Returns the first non-null return (a reason), which vetoes; null lets it
  * proceed. `ctx` is the operation context handed to each handler.
  */
-/proc/rx_before_op(datum/D, key, cap_type, ctx)
+/proc/rx_before_op(datum/D, key as text, cap_type /*: path */, ctx /*: /datum/guard_ctx */) /*returns: msg|/datum/msg|num|null*/
 	var/datum/rx_table/T = rx_table_of(D)
 	if(T)
 		for(var/datum/reaction/R as anything in rx_op_matches(T.before_keyed, T.before_typed, key, cap_type))
@@ -386,7 +394,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 	return null
 
 /// After an operation committed: runs the holder's after_op reactions, then observers'.
-/proc/rx_after_op(datum/D, key, cap_type, ctx)
+/proc/rx_after_op(datum/D, key as text, cap_type /*: path */, ctx as text) as null
 	var/datum/rx_table/T = rx_table_of(D)
 	if(T)
 		for(var/datum/reaction/R as anything in rx_op_matches(T.after_keyed, T.after_typed, key, cap_type))
@@ -396,9 +404,9 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 		if(R.kind == RXN_AFTER_OP && rx_op_listener_matches(R, key, cap_type) && L.listener() && !QDELETED(L.listener()))
 			rx_call(L.listener(), L.handler, D, ctx)
 
-/proc/rx_op_listener_matches(datum/reaction/R, key, cap_type)
+/proc/rx_op_listener_matches(datum/reaction/R, key as text, cap_type /*: path|null */) as num
 	if(ispath(R.key))
-		return cap_type && ispath(cap_type, R.key)
+		return !!cap_type && ispath(cap_type, R.key)
 	return R.key == key
 
 // ---------------------------------------------------------------- notices
@@ -412,24 +420,24 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 /datum/notice
 	/// The arguments PUBLISH passed (the default fill()). A notice is an act context (code/engine/actions/notices.dm), whose `source` is the
 	/// publisher for the legacy handlers and the activation's source for the hooks.
-	var/list/data
+	var/list/data //: nested(text|num|path|/datum|/client|/file|/icon|null)
 	/// A read-back notice (a request the handlers answer): the sender reads, after PUBLISH returns, what the handlers wrote into it (examine
 	/// lines, a shield's scaled amount, post-change callbacks). Delivery is synchronous, so the sender always reads the answers; the flag is what the
 	/// read_back lint looks for on every notice a handler writes into.
 	var/read_back = FALSE as num
 
 /// Sets the notice up from PUBLISH's arguments.
-/datum/notice/proc/fill(...)
+/datum/notice/proc/fill(...) as null
 	data = args.Copy()
 
 /// TRUE when a static reaction of E's type, or an observer of E, wants notices of `type`.
-/proc/rx_wants_notice(datum/E, type)
-	var/list/dynamic = E.rx?.notice_types
+/proc/rx_wants_notice(datum/E, type /*: path */) as num
+	var/list/dynamic /*: list(path = num) */ = E.rx?.notice_types
 	if(dynamic)
 		for(var/wanted in dynamic)
 			if(ispath(type, wanted))
 				return TRUE
-	var/datum/rx_table/T = GLOB.rx_tables?[E.type]
+	var/datum/rx_table/T /*: /datum/rx_table|num */ = GLOB.rx_tables?[E.type]
 	if(isnull(T))
 		T = rx_table_build(E)
 	if(!T || !length(T.notices))
@@ -445,7 +453,7 @@ GLOBAL_LIST_EMPTY(rx_cross_jobs)
 	return cached
 
 /// The legacy half of a delivery: E's on_notice() reactions and observers, without releasing N.
-/proc/rx_deliver_notice_to(datum/E, datum/notice/N)
+/proc/rx_deliver_notice_to(datum/E, datum/notice/N) as null
 	if(!QDELETED(E))
 		var/datum/rx_table/T = rx_table_of(E)
 		if(T)

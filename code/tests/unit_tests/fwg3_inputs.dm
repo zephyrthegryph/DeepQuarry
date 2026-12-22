@@ -9,36 +9,36 @@
 	run_fwg3()
 	test_driver_end()
 
-/datum/unit_test/fwg3/proc/run_fwg3()
+/datum/unit_test/fwg3/proc/run_fwg3() as null
 	return
 
 /// A conscious person with hands.
-/datum/unit_test/fwg3/proc/person(turf/T)
+/datum/unit_test/fwg3/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// The menu row of `target` labelled `label` for `actor`, picked from the final menu.
-/datum/unit_test/fwg3/proc/menu_pick(mob/actor, atom/target, label)
+/datum/unit_test/fwg3/proc/menu_pick(mob/actor, atom/target, label as text) as /datum/op_result
 	for(var/list/row in action_options(actor, target, actor.get_active_hand()))
 		if(row["label"] == label)
 			return test_menu(actor, target, row["key"])
 	TEST_FAIL("no menu row \"[label]\" on [target]")
 
-/datum/unit_test/fwg3/proc/menu_has(mob/actor, atom/target, label)
+/datum/unit_test/fwg3/proc/menu_has(mob/actor, atom/target, label as text) as num
 	for(var/list/row in action_options(actor, target, actor.get_active_hand()))
 		if(row["label"] == label)
 			return TRUE
 	return FALSE
 
 /// A player's drag (the adapter's path: ops first, then nothing).
-/datum/unit_test/fwg3/proc/player_drag(mob/actor, atom/dragged, atom/over)
+/datum/unit_test/fwg3/proc/player_drag(mob/actor, atom/dragged, atom/over) as null
 	var/datum/input_adapter/adapter = actor.input_adapter()
 	adapter.drag(actor, dragged, over, get_turf(dragged), get_turf(over), null, null, "")
 	test_time(1)
 
 /// A player's click (ClickOn: the telekinesis adapter at range, as a player's click reaches it).
-/datum/unit_test/fwg3/proc/player_click(mob/actor, atom/target)
+/datum/unit_test/fwg3/proc/player_click(mob/actor, atom/target) as null
 	STATE_SET(actor, cooldowns, next_click, 0)
 	input_submit(new /datum/input_event/click(actor, target, null, null, "left=1"))
 	test_time(1)

@@ -1,4 +1,4 @@
-/obj/effect/plant/HasProximity(turf/T, WF, old_loc)
+/obj/effect/plant/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -8,9 +8,9 @@
 	if(!is_mature() || seed().get_trait(TRAIT_SPREAD) != 2)
 		return
 
-	var/mob/living/M = AM
-	if(!istype(M))
+	if(!istype(AM, /mob/living))
 		return
+	var/mob/living/M = AM
 
 	if(M.is_incorporeal()) // Don't buckle phased entities.
 		return
@@ -20,7 +20,7 @@
 		//so we don't appear to teleport from two tiles away when moving into a turf adjacent to vines.
 		after(src, 0.1 SECONDS, PROC_REF(entangle), with = list(M))
 
-/obj/effect/plant/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/effect/plant/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(seed().get_trait(TRAIT_SPREAD)==2)
 		if(isturf(old_loc))
@@ -28,7 +28,7 @@
 		if(isturf(loc))
 			sense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity))
 
-/obj/effect/plant/proc/smashed_by(datum/act/hit/generic/A)
+/obj/effect/plant/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	manual_unbuckle(user)
 	return OP_OK
@@ -39,7 +39,7 @@
 	if(isliving(O))
 		trodden_on(O)
 
-/obj/effect/plant/proc/trodden_on(mob/living/victim)
+/obj/effect/plant/proc/trodden_on(mob/living/victim) as null
 	if(!is_mature())
 		return
 	var/mob/living/carbon/human/H = victim
@@ -53,11 +53,11 @@
 	if(seed().get_trait(TRAIT_SPORING) && prob(round(seed().get_trait(TRAIT_POTENCY)/2)))
 		seed().create_spores(get_turf(victim))
 
-/obj/effect/plant/proc/unbuckle()
+/obj/effect/plant/proc/unbuckle() as null
 	unbuckle_all_mobs(TRUE)
 	return
 
-/obj/effect/plant/proc/manual_unbuckle(mob/user as mob)
+/obj/effect/plant/proc/manual_unbuckle(mob/user as mob) as null
 	if(has_buckled_mobs())
 		var/chance = 20
 		if(seed())
@@ -83,7 +83,7 @@
 			check_health()
 			return
 
-/obj/effect/plant/proc/entangle(mob/living/victim)
+/obj/effect/plant/proc/entangle(mob/living/victim) as null
 
 	if(has_buckled_mobs())
 		return

@@ -13,7 +13,7 @@
 	validate_accessory_list(/datum/sprite_accessory/tail)
 	validate_accessory_list(/datum/sprite_accessory/wing)
 
-/datum/unit_test/sprite_accessories_shall_be_unique/proc/validate_accessory_list(path)
+/datum/unit_test/sprite_accessories_shall_be_unique/proc/validate_accessory_list(path /*: path */) as null
 	var/list/collection = list()
 	for(var/datum/sprite_accessory/accessory as anything in subtypesof(path))
 		if(accessory::name == DEVELOPER_WARNING_NAME)
@@ -33,7 +33,7 @@
 			// Check if valid icon
 			validate_icons(accessory)
 
-/datum/unit_test/sprite_accessories_shall_be_unique/proc/validate_icons(datum/sprite_accessory/accessory)
+/datum/unit_test/sprite_accessories_shall_be_unique/proc/validate_icons(datum/sprite_accessory/accessory) as null
 	var/actual_icon_state = accessory::icon_state
 
 	if(istype(accessory, /datum/sprite_accessory/hair))

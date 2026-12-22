@@ -36,7 +36,7 @@
 	else
 		set_glow(src, GLOW(light_range_on, light_power_on, null))
 
-/obj/machinery/computer/timeclock/proc/interaction_insert_id(datum/act/op/A)
+/obj/machinery/computer/timeclock/proc/interaction_insert_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/I = A.held
 	if(!card && move_into(src, nameof(src.card), I, user))
@@ -97,11 +97,11 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	return data
 
 /// Every button leaves the presser's fingerprints (the old window guard's side effect).
-/obj/machinery/computer/timeclock/proc/ui_touched(datum/act/op/A)
+/obj/machinery/computer/timeclock/proc/ui_touched(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/computer/timeclock/proc/ui_act_id(datum/act/op/A)
+/obj/machinery/computer/timeclock/proc/ui_act_id(datum/act/op/A) as num
 	if(card)
 		A.actor.put_in_hands(card)
 		rel_take(src, nameof(card))
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 			play_sfx(src, SFX_EFFECTS_INSERT_ID_CARD) // Timeclock beepboop. TODO: Make clocks delay reading the card for ~3 seconds to line up with quiet boops
 	return TRUE
 
-/obj/machinery/computer/timeclock/proc/ui_act_switch_to_onduty_rank(datum/act/op/A, assignment, rank)
+/obj/machinery/computer/timeclock/proc/ui_act_switch_to_onduty_rank(datum/act/op/A, assignment as text, rank as text) as num
 	if(checkFace(A.actor))
 		if(checkCardCooldown(A.actor))
 			makeOnDuty(rank, assignment, A.actor)
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 			play_sfx(src, SFX_EFFECTS_REMOVE_ID_CARD) // Timeclock beepboop. TODO: Make clocks delay reading the card for ~3 seconds to line up with quiet boops
 	return TRUE
 
-/obj/machinery/computer/timeclock/proc/ui_act_switch_to_offduty(datum/act/op/A)
+/obj/machinery/computer/timeclock/proc/ui_act_switch_to_offduty(datum/act/op/A) as num
 	if(checkFace(A.actor))
 		if(checkCardCooldown(A.actor))
 			makeOffDuty(A.actor)
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 			play_sfx(src, SFX_EFFECTS_REMOVE_ID_CARD) // Timeclock beepboop. TODO: Make clocks delay reading the card for ~3 seconds to line up with quiet boops
 	return TRUE
 
-/obj/machinery/computer/timeclock/proc/getOpenOnDutyJobs(mob/user, department)
+/obj/machinery/computer/timeclock/proc/getOpenOnDutyJobs(mob/user, department as text) as /list /*returns: list(text = list(text))*/
 	var/list/available_jobs = list()
 	for(var/datum/job/job in SSjob.occupation_snapshot())
 		if(isOpenOnDutyJob(user, department, job))
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 						available_jobs[job.title] += alt_job
 	return available_jobs
 
-/obj/machinery/computer/timeclock/proc/isOpenOnDutyJob(mob/user, department, datum/job/job)
+/obj/machinery/computer/timeclock/proc/isOpenOnDutyJob(mob/user, department as text, datum/job/job) as num
 	return job \
 		&& job.is_position_available() \
 		&& !job.whitelist_only \
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		&& !job.disallow_jobhop \
 		&& job.timeoff_factor > 0
 
-/obj/machinery/computer/timeclock/proc/makeOnDuty(newrank, newassignment, mob/user)
+/obj/machinery/computer/timeclock/proc/makeOnDuty(newrank as text, newassignment as text, mob/user) as null
 	var/datum/job/oldjob = SSjob.get_job(card.rank)
 	var/datum/job/newjob = SSjob.get_job(newrank)
 	if(!oldjob || !isOpenOnDutyJob(user, oldjob.pto_type, newjob))
@@ -173,14 +173,14 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		card.name = text("[card.registered_name]'s ID Card ([card.assignment])")
 		GLOB.data_core.manifest_modify(card.registered_name, card.assignment, card.rank)
 		STAMP(card, last_job_switch, CLOCK_WORLD)
-		newjob.current_positions++
+		newjob.set_current_positions(newjob.current_positions + 1)
 		var/mob/living/carbon/human/H = user
 		H.mind.set_assigned_role(card.rank)
 		H.mind.role_alt_title = card.assignment
 		announce.autosay("[card.registered_name] has moved On-Duty as [card.assignment].", "Employee Oversight", channel, zlevels = using_map.get_map_levels(get_z(src)))
 	return
 
-/obj/machinery/computer/timeclock/proc/makeOffDuty(mob/user)
+/obj/machinery/computer/timeclock/proc/makeOffDuty(mob/user) as null
 	var/datum/job/foundjob = SSjob.get_job(card.rank)
 	if(!foundjob)
 		return
@@ -201,11 +201,11 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		var/mob/living/carbon/human/H = user
 		H.mind.set_assigned_role(ptojob.title)
 		H.mind.role_alt_title = ptojob.title
-		foundjob.current_positions--
+		foundjob.set_current_positions(foundjob.current_positions - 1)
 		announce.autosay("[card.registered_name], [oldtitle], has moved Off-Duty.", "Employee Oversight", channel, zlevels = using_map.get_map_levels(get_z(src)))
 	return
 
-/obj/machinery/computer/timeclock/proc/checkCardCooldown(mob/user)
+/obj/machinery/computer/timeclock/proc/checkCardCooldown(mob/user) as num
 	if(!card)
 		return FALSE
 	var/time_left = getCooldown()
@@ -214,10 +214,10 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 		return FALSE
 	return TRUE
 
-/obj/machinery/computer/timeclock/proc/getCooldown()
+/obj/machinery/computer/timeclock/proc/getCooldown() as num
 	return 1 MINUTES - ELAPSED(card, last_job_switch, CLOCK_WORLD) // 10 minute wait down to 1 minute.
 
-/obj/machinery/computer/timeclock/proc/checkFace(mob/user)
+/obj/machinery/computer/timeclock/proc/checkFace(mob/user) as num
 	var/turf/location = get_turf(src) // Needed for admin logs.
 	if(!card)
 		to_chat(user, span_notice("No ID is inserted."))
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	var/can_configure = FALSE as num
 	var/configured = FALSE as num
 
-/obj/item/card/id/proc/stamp_job_switch()
+/obj/item/card/id/proc/stamp_job_switch() as null
 	STAMP(src, last_job_switch, CLOCK_WORLD)
 
 //
@@ -252,7 +252,7 @@ CAPABILITIES(/obj/machinery/computer/timeclock)
 	y_offset = 30
 	icon_override = 'icons/obj/machines/timeclock_vr.dmi'
 
-/datum/frame/frame_types/timeclock_terminal/get_icon_state(state)
+/datum/frame/frame_types/timeclock_terminal/get_icon_state(state as num)
 	return "timeclock_b[state]"
 
 //

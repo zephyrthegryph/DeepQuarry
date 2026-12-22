@@ -13,5 +13,5 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/dough)
 	configure(reagents(add = list(REAGENT_ID_PROTEIN = 1)))
 	op("flatten", item(/obj/item/material/kitchen/rollingpin), priority(OP_PRIORITY_PART + 1), label("Flatten it"), then(PROC_REF(flattened)))
 
-/obj/item/reagent_containers/food/snacks/dough/proc/flattened(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/dough/proc/flattened(datum/act/op/A) as num
 	return turn_into(A, /obj/item/reagent_containers/food/snacks/sliceable/flatdough, "You flatten the dough.")

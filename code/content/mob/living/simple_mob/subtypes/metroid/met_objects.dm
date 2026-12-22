@@ -32,18 +32,18 @@ CAPABILITIES(/obj/effect/metroid/egg)
 /obj/effect/metroid/egg/var/tmp/atom/laid_by
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/metroid/egg/proc/take_parent_look(atom/parent)
+/obj/effect/metroid/egg/proc/take_parent_look(atom/parent) as null
 	get_light_and_color(parent)
 
 /// after_init(): the hatch delay, from the egg's steps.
-/obj/effect/metroid/egg/proc/hatch_delay(datum/act/A)
+/obj/effect/metroid/egg/proc/hatch_delay(datum/act/A) as num
 	return egg_hatch_steps() * 2 SECONDS
 
-/obj/effect/metroid/egg/proc/hatch_due(datum/act/timer/A)
+/obj/effect/metroid/egg/proc/hatch_due(datum/act/timer/A) as null
 	hatch()
 
 /// Hatches (its growth timer).
-/obj/effect/metroid/egg/proc/hatch()
+/obj/effect/metroid/egg/proc/hatch() as null
 	if(QDELETED(src))
 		return
 	amount_grown = 100

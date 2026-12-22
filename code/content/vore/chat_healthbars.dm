@@ -1,7 +1,7 @@
 //Health bars in the game window would be pretty challenging and I don't know how to do that, so I thought this would be a good alternative
 
 // Generates the progress bar text
-/proc/chat_progress_bar(percentage, add_color = FALSE)
+/proc/chat_progress_bar(percentage as num, add_color = FALSE as num) as text
 	switch(percentage)
 		if(100)
 			. = "|▓▓▓▓▓▓▓▓▓▓|"
@@ -59,7 +59,7 @@
 			else
 				. = span_red(.)
 
-/mob/living/proc/chat_healthbar(mob/living/reciever, onExamine = FALSE, override = FALSE)
+/mob/living/proc/chat_healthbar(mob/living/reciever, onExamine = FALSE as num, override = FALSE as num) as null
 	if(!reciever)	//No one to send it to, don't bother
 		return
 	if(!reciever.client)	//No one is home, don't bother
@@ -107,7 +107,7 @@
 	else
 		to_chat(reciever,span_vnotice("[ourbar]"))
 
-/mob/living/proc/print_healthbars()
+/mob/living/proc/print_healthbars() as null
 	var/nuffin = TRUE
 
 	var/obj/belly/amprey = src.loc
@@ -137,5 +137,5 @@
 	if(nuffin)
 		to_chat(src, span_warning("There are no mobs within any of your bellies to print health bars for, and you are not in a belly yourself."))
 
-/mob/living/proc/print_healthbars_op(datum/act/op/A)
+/mob/living/proc/print_healthbars_op(datum/act/op/A) as null
 	print_healthbars()

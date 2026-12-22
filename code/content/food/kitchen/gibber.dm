@@ -11,7 +11,7 @@
 	var/operating = 0 as num //Is it on?
 	var/dirty = 0 as num // Does it need cleaning?
 	var/gib_time = 40 as num        // Time from starting until meat appears
-	var/gib_throw_dir = WEST // Direction to spit meat and gibs in.
+	var/gib_throw_dir = WEST as num|null // Direction to spit meat and gibs in.
 
 	use_power = USE_POWER_IDLE
 
@@ -19,13 +19,13 @@
 /obj/machinery/gibber/autogibber
 	var/tmp/turf/input_plate
 
-/obj/machinery/gibber/autogibber/proc/bind_gibber_input_plate()
+/obj/machinery/gibber/autogibber/proc/bind_gibber_input_plate() as null
 	for(var/i in GLOB.cardinal)
 		var/obj/machinery/mineral/input/input_obj = locate( /obj/machinery/mineral/input, get_step(src.loc, i) )
 		if(input_obj)
 			if(isturf(input_obj.loc))
 				rel_set(src, nameof(input_plate), input_obj.loc)
-				gib_throw_dir = i
+				gib_throw_dir = num_or_null(i)
 				spent(input_obj)
 				break
 
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/gibber/autogibber)
 	ref_one(nameof(input_plate))
 
 /// Something walked into it (the bump action's notice).
-/obj/machinery/gibber/autogibber/proc/bumped_into(datum/act/act)
+/obj/machinery/gibber/autogibber/proc/bumped_into(datum/notice/bumped/act) as null
 	var/datum/notice/bumped/N = act
 	var/atom/A = N.bumper
 	if(!input_plate()) return
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/gibber/autogibber)
 
 
 /// Appearance reader: which status light the gibber shows.
-/obj/machinery/gibber/proc/appearance_gibber_light()
+/obj/machinery/gibber/proc/appearance_gibber_light() as text
 	if(!operable())
 		return "off"
 	if(!slot_item(OCCUPANT_SLOT_GIBBER))
@@ -96,20 +96,22 @@ CAPABILITIES(/obj/machinery/gibber)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
 /// Requirement: the gibber isn't already running (an inoperable one is ignored silently by the effect).
-/obj/machinery/gibber/proc/can_start_gibbing(datum/act/op/A)
+/obj/machinery/gibber/proc/can_start_gibbing(datum/act/op/A) as text
 	if(operable() && operating)
 		return "the gibber is locked and running, wait for it to finish"
 	return null
 
 /// Requirement: a strong enough grip (only asked of grabs; other items fall through).
-/obj/machinery/gibber/proc/can_feed_grab(datum/act/op/A)
-	var/obj/item/grab/G = A.held
-	if(istype(G) && G.state < 2)
-		return "you need a better grip to do that"
+/obj/machinery/gibber/proc/can_feed_grab(datum/act/op/A) as text
+	var/obj/held_item = A.held
+	if(istype(held_item, /obj/item/grab))
+		var/obj/item/grab/G = held_item
+		if(G.state < 2)
+			return "you need a better grip to do that"
 	return null
 
 /// Old attack_hand.
-/obj/machinery/gibber/proc/gibber_interaction_hand(datum/act/op/A)
+/obj/machinery/gibber/proc/gibber_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -120,29 +122,29 @@ CAPABILITIES(/obj/machinery/gibber)
 	. = ..()
 	. += "The safety guard is [emagged() ? span_danger("disabled") : "enabled"]."
 
-/obj/machinery/gibber/proc/on_emag(datum/act/op/A)
+/obj/machinery/gibber/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_emagged(!emagged())
 	to_chat(user, span_danger("You [emagged() ? "disable" : "enable"] the gibber safety guard."), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
 /// Old attackby.
-/obj/machinery/gibber/proc/gibber_interaction_item(datum/act/op/A)
+/obj/machinery/gibber/proc/gibber_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(default_part_replacement(user, W))
 		return OP_PASS
 
-	var/obj/item/grab/G = W
-	if(!istype(G))
+	if(!istype(W, /obj/item/grab))
 		return OP_DECLINE
+	var/obj/item/grab/G = W
 
 	move_into_gibber(user,G?.grab_target())
 	// Grab() process should clean up the grab item, no need to del it.
 	return OP_PASS
 
 /// Old MouseDrop_T.
-/obj/machinery/gibber/proc/gibber_interaction_drag(datum/act/op/A)
+/obj/machinery/gibber/proc/gibber_interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/target = A.dragged
 	if(user.stat || user.restrained())
@@ -151,7 +153,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	return TRUE
 
 /// Why the victim cannot be put in the gibber now, or null.
-/obj/machinery/gibber/proc/stuffing_refusal(mob/living/victim)
+/obj/machinery/gibber/proc/stuffing_refusal(mob/living/victim) as text
 	var/mob/living/occupant = src?.slot_item(OCCUPANT_SLOT_GIBBER)
 
 	if(occupant)
@@ -171,32 +173,32 @@ CAPABILITIES(/obj/machinery/gibber)
 	return null
 
 /// The thing a grab in hand holds.
-/obj/machinery/gibber/proc/grab_victim(datum/act/op/A)
+/obj/machinery/gibber/proc/grab_victim(datum/act/op/A) as /mob/living
 	var/obj/item/grab/G = A.held
 	return istype(G) ? G.grab_target() : null
 
 /// Putting someone in takes three seconds; a refusal is answered at once by move_into_gibber().
-/obj/machinery/gibber/proc/grab_stuff_time(datum/act/op/A)
+/obj/machinery/gibber/proc/grab_stuff_time(datum/act/op/A) as num
 	var/mob/living/victim = grab_victim(A)
 	return victim && !stuffing_refusal(victim) ? 3 SECONDS : 0
 
-/obj/machinery/gibber/proc/drag_stuff_time(datum/act/op/A)
+/obj/machinery/gibber/proc/drag_stuff_time(datum/act/op/A) as num
 	var/mob/living/victim = A.dragged
 	if(A.actor.stat || A.actor.restrained() || !istype(victim) || stuffing_refusal(victim))
 		return 0
 	return 3 SECONDS
 
-/obj/machinery/gibber/proc/grab_stuff_begins(datum/act/op/A)
+/obj/machinery/gibber/proc/grab_stuff_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, span_danger("%U% starts to put [grab_victim(A)] into the gibber!"))
 
-/obj/machinery/gibber/proc/drag_stuff_begins(datum/act/op/A)
+/obj/machinery/gibber/proc/drag_stuff_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, span_danger("%U% starts to put [A.dragged] into the gibber!"))
 
-/obj/machinery/gibber/proc/stuff_started(datum/act/op/A)
+/obj/machinery/gibber/proc/stuff_started(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
 /// Puts the victim in: refused at once with the reason, or after the wait if the victim is still within reach.
-/obj/machinery/gibber/proc/move_into_gibber(mob/user,mob/living/victim)
+/obj/machinery/gibber/proc/move_into_gibber(mob/user,mob/living/victim) as null
 	var/refusal = stuffing_refusal(victim)
 	if(refusal)
 		to_chat(user, span_danger(refusal), type = MESSAGE_TYPE_WARNING)
@@ -208,7 +210,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	act_message(user, victim, others = span_danger("%U% stuffs %T% into the gibber!"))
 
 /// Old Empty Gibber verb.
-/obj/machinery/gibber/proc/gibber_verb_eject(datum/act/op/A)
+/obj/machinery/gibber/proc/gibber_verb_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (user.stat != 0)
 		return TRUE
@@ -216,7 +218,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	add_fingerprint(user)
 	return TRUE
 
-/obj/machinery/gibber/proc/go_out()
+/obj/machinery/gibber/proc/go_out() as null
 	var/mob/living/occupant = src?.slot_item(OCCUPANT_SLOT_GIBBER)
 	if(operating || !occupant)
 		return
@@ -225,7 +227,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	slot_remove(occupant, get_turf(src))
 	return
 
-/obj/machinery/gibber/proc/startgibbing(mob/user as mob)
+/obj/machinery/gibber/proc/startgibbing(mob/user as mob) as null
 	var/mob/living/occupant = src?.slot_item(OCCUPANT_SLOT_GIBBER)
 	if(src.operating)
 		return
@@ -242,7 +244,7 @@ CAPABILITIES(/obj/machinery/gibber)
 	var/slab_type = butchery_of(occupant).meat_type ? butchery_of(occupant).meat_type : /obj/item/reagent_containers/food/snacks/meat
 	var/slab_nutrition = nutrition_of(occupant) / 15
 
-	var/list/byproducts = butchery_of(occupant).butchery_loot?.Copy()
+	var/list/byproducts /*: list(path /obj/item = num) */ = butchery_of(occupant).butchery_loot?.Copy()
 
 	if(ishuman(occupant))
 		var/mob/living/carbon/human/H = occupant
@@ -268,7 +270,7 @@ CAPABILITIES(/obj/machinery/gibber)
 
 	after(src, gib_time, PROC_REF(finish_gibbing), with = list(byproducts))
 
-/obj/machinery/gibber/proc/finish_gibbing(list/byproducts)
+/obj/machinery/gibber/proc/finish_gibbing(list/byproducts) as null
 	// The occupant is whoever is still in the slot when the timer fires (a deleted one is simply gone).
 	var/mob/living/occupant = slot_item(OCCUPANT_SLOT_GIBBER)
 	occupant?.gib()

@@ -1,4 +1,4 @@
-/obj/proc/cultify()
+/obj/proc/cultify() as null
 	spent(src)
 
 /obj/effect/decal/cleanable/blood/cultify()
@@ -36,7 +36,7 @@
 	// We keep the number of cultified machines down by only converting those that are dense
 	// The alternative is to keep a separate file of exceptions.
 	if(density)
-		var/list/random_structure = list(
+		var/list/random_structure /*: list(path) */ = list(
 			/obj/structure/cult/talisman,
 			/obj/structure/cult/forge,
 			/obj/structure/cult/tome

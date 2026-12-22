@@ -23,8 +23,8 @@
 	virus_modifiers = BYPASSES_IMMUNITY | SPREAD_DEAD
 
 /// A random organ of the host (the old cached organ list held hard refs).
-/datum/affliction/contagion/roanoke/proc/pick_organ()
-	var/list/candidates = host.organs + host.internal_organ_list()
+/datum/affliction/contagion/roanoke/proc/pick_organ() as /obj/item/organ
+	var/list/candidates /*: list(/obj/item/organ) */ = host.organs + host.internal_organ_list()
 	return length(candidates) ? pick(candidates) : null
 /datum/affliction/contagion/roanoke/stage_act()
 	if(!..())
@@ -33,16 +33,10 @@
 	switch(stage)
 		if(2)
 			if(prob(1))
-				to_chat(M, span_notice("You feel a slight shiver through your spine..."))
-			if(prob(1))
-				to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
 				if(M.body_temperature() < BODYTEMP_HEAT_DAMAGE_LIMIT)
 					fever(M)
 		if(3)
 			if(prob(1))
-				to_chat(M, span_notice("You shiver a bit."))
-			if(prob(1))
-				to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
 				if(M.body_temperature() < BODYTEMP_HEAT_DAMAGE_LIMIT)
 					fever(M)
 			if(prob(1))
@@ -50,7 +44,6 @@
 				O?.adjust_germ_level(rand(5, 10))
 		if(4)
 			if(prob(1))
-				to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
 				if(M.body_temperature() < BODYTEMP_HEAT_DAMAGE_LIMIT)
 					fever(M)
 			if(prob(2))
@@ -58,7 +51,6 @@
 				O?.adjust_germ_level(rand(5, 10))
 		if(5)
 			if(prob(1))
-				to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
 				if(M.body_temperature() < BODYTEMP_HEAT_DAMAGE_LIMIT)
 					fever(M)
 			if(prob(2))
@@ -69,7 +61,6 @@
 				M.injure(INJURY_BLUNT, rand(1, 3), O)
 		if(6)
 			if(prob(1))
-				to_chat(M, span_warning(pick("You feel hot.", "You feel like you're burning.")))
 				if(M.body_temperature() < BODYTEMP_HEAT_DAMAGE_LIMIT)
 					fever(M)
 
@@ -92,6 +83,6 @@
 				cure()
 	return
 
-/datum/affliction/contagion/roanoke/proc/fever(mob/living/M, datum/affliction/contagion/D)
+/datum/affliction/contagion/roanoke/proc/fever(mob/living/M, datum/affliction/contagion/D) as num
 	M.adjust_bodytemperature((2 * stage), max_temp = BODYTEMP_HEAT_DAMAGE_LIMIT - 1)
 	return TRUE

@@ -34,14 +34,14 @@
 	var/patch_icon = 2 as num
 
 	// ALLOW(instance_list): d: saved recipes; many call sites
-	var/list/recipes = list() // This holds chemical recipes up to a maximum determined by SYNTHESIZER_MAX_RECIPES. Two-dimensional.
+	var/list/recipes = list() /* This holds chemical recipes up to a maximum determined by SYNTHESIZER_MAX_RECIPES. Two-dimensional. */ //: list(text = list(text|num))
 	// ALLOW(instance_list): d: synthesizer build queue, many call sites index it
-	var/list/queue = list() // This holds the recipe id's for queued up recipes.
-	var/list/catalyst_ids // This keeps track of the chemicals in the catalyst to remove before bottling.
+	var/list/queue = list() /* This holds the recipe id's for queued up recipes. */ //: list(text)
+	var/list/catalyst_ids /* This keeps track of the chemicals in the catalyst to remove before bottling. */ //: list(text)
 	// ALLOW(instance_list): d: cartridges are spawned into it at init
-	var/list/cartridges = list() // Associative, label -> cartridge
+	var/list/cartridges = list() /* Associative, label -> cartridge */ //: list(text = /obj/item/reagent_containers/chem_disp_cartridge)
 
-	var/static/list/spawn_cartridges = list(
+	var/static/list/spawn_cartridges = list( //: list(text)
 			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/hydrogen),
 			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/lithium),
 			VARIANT(/obj/item/reagent_containers/chem_disp_cartridge/carbon),
@@ -68,7 +68,7 @@
 		)
 
 	var/process_tick = 0 as num
-	var/list/dispense_reagents
+	var/list/dispense_reagents //: list(text)
 
 
 /obj/machinery/chemical_synthesizer/var/_recharge_reagents = TRUE as num
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	// ALLOW(door_gates): the synthesizer's screwdriver is the machine base's panel toggle on the same panel_open var; at(SPACE_PANEL) fails the declare check op_clash against machine_panel, so the var gates it
 	op("remove_cartridge", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), when(nameof(panel_open)), label("Remove cartridge"), asks(/datum/prompt/choice, fields = list("question" = "Which cartridge would you like to remove?", "title" = "Chemical Synthesizer", "choices" = computed(PROC_REF(cartridge_choices)), "timeout" = 0)), then(PROC_REF(cartridge_chosen)))
 
-/obj/machinery/chemical_synthesizer/proc/prepare_synthesizer_supplies()
+/obj/machinery/chemical_synthesizer/proc/prepare_synthesizer_supplies() as null
 
 	if(spawn_cartridges)
 		for(var/type in spawn_cartridges)
@@ -197,7 +197,7 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 		if(reagents.master_id)
 			look.underlay(look_overlay_image(icon, "synth_vessel", layer = -2, color = reagents.tint))
 
-/obj/machinery/chemical_synthesizer/proc/add_cartridge(obj/item/reagent_containers/chem_disp_cartridge/C, mob/user)
+/obj/machinery/chemical_synthesizer/proc/add_cartridge(obj/item/reagent_containers/chem_disp_cartridge/C, mob/user) as null
 	if(!panel_open)
 		if(user)
 			to_chat(user, span_warning("The panel is locked!"))
@@ -232,12 +232,12 @@ CAPABILITIES(/obj/machinery/chemical_synthesizer)
 	work_start(src)
 	SStgui.update_uis(src)
 
-/obj/machinery/chemical_synthesizer/proc/remove_cartridge(label)
+/obj/machinery/chemical_synthesizer/proc/remove_cartridge(label as text) as /datum
 	. = rel_take(src, nameof(cartridges), key = label)
 	SStgui.update_uis(src)
 
 /// The old attackby: a cartridge goes into a free slot under its label.
-/obj/machinery/chemical_synthesizer/proc/cartridge_added(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/cartridge_added(datum/act/op/A) as num
 	add_cartridge(A.held, A.actor)
 	return OP_OK
 
@@ -246,19 +246,19 @@ MSG_DEF_SELF(chemical_synthesizer/machine_down, "The clamp will not secure the c
 MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract reagents from %I%.")
 
 /// No catalyst is set. (No busy check: the catalyst slot must be occupied for the machine to work.)
-/obj/machinery/chemical_synthesizer/proc/no_catalyst(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/no_catalyst(datum/act/op/A) /*returns: path*/
 	return (!catalyst) ? null : /datum/msg/req_failed
 
 /// The machine works, so the clamp secures the catalyst.
-/obj/machinery/chemical_synthesizer/proc/clamp_works(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/clamp_works(datum/act/op/A) /*returns: path*/
 	return (operable()) ? null : MSG(chemical_synthesizer/machine_down)
 
 /// The held container must be open for reagents to be drawn from it.
-/obj/machinery/chemical_synthesizer/proc/can_extract_from(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/can_extract_from(datum/act/op/A) /*returns: path*/
 	return (A.held?.is_open_container()) ? null : MSG(chemical_synthesizer/not_open)
 
 /// The old attackby: the catalyst container is clamped on.
-/obj/machinery/chemical_synthesizer/proc/catalyst_set(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/catalyst_set(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/RC = A.held
 
@@ -267,7 +267,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	to_chat(user, span_notice("You set \the [RC] on \the [src]."))
 	return OP_OK
 
-/obj/machinery/chemical_synthesizer/proc/wrench_used(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/wrench_used(datum/act/op/A) as num
 	if(busy)
 		return OP_OK
 	return OP_DECLINE
@@ -275,7 +275,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 // More stolen chemical_dispenser code.
 /// Refills its cartridges every 15 frames while any is short; full (or not recharging) it sleeps
 /// until a cartridge is drawn from or added.
-/obj/machinery/chemical_synthesizer/proc/work_step(datum/act/timer/A)
+/obj/machinery/chemical_synthesizer/proc/work_step(datum/act/timer/A) as num
 	if(!operable())
 		return work_wait_for_power(src)
 	var/short = FALSE
@@ -320,17 +320,17 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/chemical_synthesizer/proc/ui_data_part_chemical_synthesizer(datum/act/eval/A)
+/obj/machinery/chemical_synthesizer/proc/ui_data_part_chemical_synthesizer(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 
-	var/list/tmp_queue = list()
+	var/list/tmp_queue /*: list(list(text = num|text)) */ = list()
 	for(var/i = 1, i <= queue.len, i++)
 		tmp_queue.Add(list(list("name" = queue[i], "index" = i))) // Thanks byond
 	data["queue"] = tmp_queue
 
 	// Convert the recipes list into an array of strings. The UI does not need the associative list attached to each string.
-	var/list/tmp_recipes = list()
+	var/list/tmp_recipes /*: list(list(text = text)) */ = list()
 	for(var/i = 1, i <= recipes.len, i++)
 		tmp_recipes.Add(list(list("name" = recipes[i])))
 	data["recipes"] = tmp_recipes
@@ -361,7 +361,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 	return data
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_start_queue(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_start_queue(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -369,7 +369,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(!busy)
 		start_queue(user)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_rem_queue(datum/act/op/A, q_index)
+/obj/machinery/chemical_synthesizer/proc/ui_act_rem_queue(datum/act/op/A, q_index as num) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -379,7 +379,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		return
 	remove_queue(queue[index])
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_clear_queue(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_clear_queue(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -392,7 +392,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		else
 			set_queue(list())
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_eject_catalyst(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_eject_catalyst(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -401,7 +401,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		catalyst.forceMove(get_turf(src))
 		rel_take(src, nameof(catalyst))
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_toggle_catalyst(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_toggle_catalyst(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -409,7 +409,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(!busy)
 		set_use_catalyst(!use_catalyst)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_emergency_stop(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_emergency_stop(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -417,7 +417,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(busy && A.step_value("a2") == "Yes")
 		stalled = TRUE
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_bottle_product(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_bottle_product(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -425,7 +425,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(!busy)
 		bottle_product()
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_panel_toggle(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_panel_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -433,14 +433,14 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(!busy)
 		set_panel_open(!panel_open)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_mode_toggle(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_mode_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
 	// Toggles production mode.
 	set_production_mode(!production_mode)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_add_recipe(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/ui_act_add_recipe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -453,7 +453,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	else
 		import_recipe(user)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_rem_recipe(datum/act/op/A, rm_index)
+/obj/machinery/chemical_synthesizer/proc/ui_act_rem_recipe(datum/act/op/A, rm_index as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -466,7 +466,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	else
 		to_chat(user, span_warning("You cannot remove recipes while the machine is running!"))
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_exp_recipe(datum/act/op/A, exp_index)
+/obj/machinery/chemical_synthesizer/proc/ui_act_exp_recipe(datum/act/op/A, exp_index as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -474,7 +474,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	var/index = exp_index
 	export_recipe(user, index)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_add_queue(datum/act/op/A, qa_index)
+/obj/machinery/chemical_synthesizer/proc/ui_act_add_queue(datum/act/op/A, qa_index as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -487,7 +487,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	if(index in recipes)
 		set_queue_at(++queue.len, index)
 
-/obj/machinery/chemical_synthesizer/proc/ui_act_drug_form(datum/act/op/A, drug_index)
+/obj/machinery/chemical_synthesizer/proc/ui_act_drug_form(datum/act/op/A, drug_index as num) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	. = TRUE
@@ -496,58 +496,58 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 
 /// The sprite choices of a style modal: `count` spritesheet classes "chem_master32x32 <prefix><n>".
-/obj/machinery/chemical_synthesizer/proc/style_choices(prefix, count)
+/obj/machinery/chemical_synthesizer/proc/style_choices(prefix as text, count as num) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i = 1 to count)
 		. += "chem_master32x32 [prefix][i]"
 
-/obj/machinery/chemical_synthesizer/proc/pill_style_choices(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/pill_style_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return style_choices("pill", MAX_PILL_SPRITE)
 
-/obj/machinery/chemical_synthesizer/proc/patch_style_choices(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/patch_style_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return style_choices("patch", MAX_PATCH_SPRITE)
 
-/obj/machinery/chemical_synthesizer/proc/bottle_style_choices(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/bottle_style_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return style_choices("bottle-", MAX_BOTTLE_SPRITE)
 
-/obj/machinery/chemical_synthesizer/proc/pill_style_current(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/pill_style_current(datum/act/op/A) as text
 	return "chem_master32x32 pill[pill_icon]"
 
-/obj/machinery/chemical_synthesizer/proc/patch_style_current(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/patch_style_current(datum/act/op/A) as text
 	return "chem_master32x32 patch[patch_icon]"
 
-/obj/machinery/chemical_synthesizer/proc/bottle_style_current(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/bottle_style_current(datum/act/op/A) as text
 	return "chem_master32x32 bottle-[bottle_icon]"
 
-/obj/machinery/chemical_synthesizer/proc/modal_change_pill_style(datum/act/op/A, list/arguments)
+/obj/machinery/chemical_synthesizer/proc/modal_change_pill_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
-	var/list/choices = pill_style_choices(A)
+	var/list/choices /*: list(text) */ = pill_style_choices(A)
 	var/new_style = CLAMP(choices.Find(A.step_value("style")), 0, MAX_PILL_SPRITE)
 	if(new_style)
 		set_pill_icon(new_style)
 	return TRUE
 
-/obj/machinery/chemical_synthesizer/proc/modal_change_patch_style(datum/act/op/A, list/arguments)
+/obj/machinery/chemical_synthesizer/proc/modal_change_patch_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
-	var/list/choices = patch_style_choices(A)
+	var/list/choices /*: list(text) */ = patch_style_choices(A)
 	var/new_style = CLAMP(choices.Find(A.step_value("style")), 0, MAX_PATCH_SPRITE)
 	if(new_style)
 		set_patch_icon(new_style)
 	return TRUE
 
-/obj/machinery/chemical_synthesizer/proc/modal_change_bottle_style(datum/act/op/A, list/arguments)
+/obj/machinery/chemical_synthesizer/proc/modal_change_bottle_style(datum/act/op/A, list/arguments /*: list(text = json) */) as num
 	add_fingerprint(A.actor)
-	var/list/choices = bottle_style_choices(A)
+	var/list/choices /*: list(text) */ = bottle_style_choices(A)
 	var/new_style = CLAMP(choices.Find(A.step_value("style")), 0, MAX_BOTTLE_SPRITE)
 	if(new_style)
 		set_bottle_icon(new_style)
 	return TRUE
 
 /// Requirement: the machine is idle (the old handlers asked only while it was).
-/obj/machinery/chemical_synthesizer/proc/is_busy(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/is_busy(datum/act/op/A) as num
 	return busy
 
-/obj/machinery/chemical_synthesizer/proc/is_idle(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/is_idle(datum/act/op/A) as num
 	return !busy
 /obj/machinery/chemical_synthesizer/ui_assets(mob/user)
 	return list(
@@ -555,10 +555,10 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	)
 
 // This proc is lets users create recipes step-by-step and exports a comma delineated list to chat. It's intended to teach how to use the machine.
-/obj/machinery/chemical_synthesizer/proc/babystep_recipe(mob/user)
+/obj/machinery/chemical_synthesizer/proc/babystep_recipe(mob/user) as null
 	return synth_babystep_recipe_stage(user, list())
 
-/obj/machinery/chemical_synthesizer/proc/synth_babystep_recipe_stage(mob/user, list/synth_answers)
+/obj/machinery/chemical_synthesizer/proc/synth_babystep_recipe_stage(mob/user, list/synth_answers) as null
 	// Each answer re-runs this proc; steps are keyed by their number.
 	if(!("name" in synth_answers))
 		open_request(src, /datum/prompt/text/synth_recipe_review, PROC_REF(synth_recipe_answered), answerer = user, synth_answers = synth_answers, synth_key = "name", synth_mode = SYNTH_REQUEST_GUIDED, question = "Name your recipe. Consider including the output volume.", title = "Recipe naming")
@@ -613,10 +613,10 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	return
 
 // This proc allows users to copy-paste a comma delineated list to create a recipe. The recipe will cause a stall() if formatted incorrectly.
-/obj/machinery/chemical_synthesizer/proc/import_recipe(mob/user)
+/obj/machinery/chemical_synthesizer/proc/import_recipe(mob/user) as null
 	return synth_import_recipe_stage(user, list())
 
-/obj/machinery/chemical_synthesizer/proc/synth_import_recipe_stage(mob/user, list/synth_answers)
+/obj/machinery/chemical_synthesizer/proc/synth_import_recipe_stage(mob/user, list/synth_answers) as null
 	if(!("a2" in synth_answers))
 		open_request(src, /datum/prompt/text/synth_recipe_review, PROC_REF(synth_recipe_answered), answerer = user, synth_answers = synth_answers, synth_key = "a2", synth_mode = SYNTH_REQUEST_IMPORT, question = "Name your recipe. Consider including the output volume.", title = "Recipe naming", max_len = MAX_NAME_LEN, name_text = TRUE)
 		return
@@ -639,7 +639,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		return
 
 	rec_input = trim(rec_input) // Sanitize.
-	var/list/new_rec = list() // This holds the actual recipe.
+	var/list/new_rec /*: list(num|text) */ = list() // This holds the actual recipe.
 	var/vol = FALSE // This tracks if the next step is a chemical name or a volume.
 	var/index = findtext(rec_input, ",") // This tracks the delineation index in the user-provided string. Should never be null at this point.
 	var/i = 1 // This tracks the index for new_rec, the actual list which gets added to recipes[rec_name].
@@ -662,7 +662,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	return
 
 // This proc exports stored recipes to the user's chatbox formatted as a comma delineated list for use with import_recpe()
-/obj/machinery/chemical_synthesizer/proc/export_recipe(mob/user, rec_name)
+/obj/machinery/chemical_synthesizer/proc/export_recipe(mob/user, rec_name as text) as null
 	var/list/export = recipes[rec_name]
 	if(!export)
 		return
@@ -670,7 +670,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	to_chat(user, "[display_txt]")
 
 // This proc handles adding the catalyst starting the synthesizer's queue.
-/obj/machinery/chemical_synthesizer/proc/start_queue(mob/user)
+/obj/machinery/chemical_synthesizer/proc/start_queue(mob/user) as null
 	if(stalled) // Incase SOMEHOW this var is true when the machine isn't running.
 		stalled = FALSE
 
@@ -708,7 +708,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 
 // This proc controls the timing for each step in a reaction. Step is the index for the current chem of our recipe, step + 1 is the volume of said chem.
-/obj/machinery/chemical_synthesizer/proc/follow_recipe(r_id, step as num)
+/obj/machinery/chemical_synthesizer/proc/follow_recipe(r_id as text, step as num) as null
 	if(stalled) // Emergency stop if() check.
 		stalled = FALSE
 		stall()
@@ -727,7 +727,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	after(src, step_volume * delay_modifier, PROC_REF(perform_reaction), with = list(r_id, step))
 
 // This proc carries out the actual steps in each reaction.
-/obj/machinery/chemical_synthesizer/proc/perform_reaction(r_id, step as num)
+/obj/machinery/chemical_synthesizer/proc/perform_reaction(r_id as text, step as num) as null
 	if(stalled) // Emergency stop if() check.
 		stalled = FALSE
 		stall()
@@ -787,7 +787,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 		follow_recipe(r_id, step)
 
 // Now that we're done, bottle up the product.
-/obj/machinery/chemical_synthesizer/proc/bottle_product(r_id)
+/obj/machinery/chemical_synthesizer/proc/bottle_product(r_id) as null
 	if(!operable())
 		stall()
 		return
@@ -849,7 +849,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 
 // What happens to the synthesizer if it breaks or loses power in the middle of running. Chemists must fix things manually.
-/obj/machinery/chemical_synthesizer/proc/stall()
+/obj/machinery/chemical_synthesizer/proc/stall() as null
 	set_busy(FALSE)
 	set_finishing(FALSE)
 	set_use_power(USE_POWER_IDLE)
@@ -864,13 +864,13 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 // Label -> installed cartridge (in contents); they go with the machine.
 
-/obj/machinery/chemical_synthesizer/proc/synth_recipe_answered(datum/act/request/context)
+/obj/machinery/chemical_synthesizer/proc/synth_recipe_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	. = synth_recipe_apply(context)
 	SStgui.update_uis(src)
 
-/obj/machinery/chemical_synthesizer/proc/synth_recipe_apply(datum/act/request/context)
+/obj/machinery/chemical_synthesizer/proc/synth_recipe_apply(datum/act/request/context) as null
 	var/list/synth_answers
 	var/synth_key
 	var/synth_mode
@@ -896,21 +896,21 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 
 /datum/prompt/text/synth_recipe_review
 	timeout = 0
-	var/list/synth_answers
-	var/synth_key
-	var/synth_mode
+	var/list/synth_answers //: list(text = json|path|/datum)
+	var/synth_key //: text|null
+	var/synth_mode //: num|text|null
 
 /datum/prompt/choice/synth_recipe_review
 	timeout = 0
-	var/list/synth_answers
-	var/synth_key
-	var/synth_mode
+	var/list/synth_answers //: list(text = json|path|/datum)
+	var/synth_key //: text|null
+	var/synth_mode //: num|text|null
 
 /datum/prompt/number/synth_recipe_review
 	timeout = 0
-	var/list/synth_answers
-	var/synth_key
-	var/synth_mode
+	var/list/synth_answers //: list(text = num|text|null)
+	var/synth_key //: text|null
+	var/synth_mode //: num|text|null
 	var/synth_min = 0 as num
 	var/synth_max = INFINITY as num
 
@@ -924,11 +924,11 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 #undef SYNTH_REQUEST_IMPORT
 
 /// The cartridges the screwdriver's question offers, by label.
-/obj/machinery/chemical_synthesizer/proc/cartridge_choices(datum/act/A)
+/obj/machinery/chemical_synthesizer/proc/cartridge_choices(datum/act/A) as /list /*returns: list(text = /obj/item/reagent_containers/chem_disp_cartridge)*/
 	return cartridges
 
 /// The screwdriver's answer: that cartridge comes out.
-/obj/machinery/chemical_synthesizer/proc/cartridge_chosen(datum/act/op/A)
+/obj/machinery/chemical_synthesizer/proc/cartridge_chosen(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	var/label = A.answer?.value
 	if(!label)
@@ -941,7 +941,7 @@ MSG_DEF_SELF(chemical_synthesizer/not_open, "You don't see how it could extract 
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/machinery/chemical_synthesizer/proc/build_dispense_reagents()
+/obj/machinery/chemical_synthesizer/proc/build_dispense_reagents() as /list /*returns: list(text)*/
 	return list(
 			REAGENT_ID_HYDROGEN, REAGENT_ID_LITHIUM, REAGENT_ID_CARBON, REAGENT_ID_NITROGEN, REAGENT_ID_OXYGEN, REAGENT_ID_FLUORINE, REAGENT_ID_SODIUM,
 			REAGENT_ID_ALUMINIUM, REAGENT_ID_SILICON, REAGENT_ID_PHOSPHORUS, REAGENT_ID_SULFUR, REAGENT_ID_CHLORINE, REAGENT_ID_POTASSIUM, REAGENT_ID_IRON,

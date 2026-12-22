@@ -22,7 +22,7 @@
 	TEST_ASSERT(!length(bad), "boards with a bad build_path:\n[jointext(bad, "\n")]")
 
 /// Why `build_path` is not a buildable machine, or null when it is (or the board builds nothing).
-/proc/board_build_path_problem(build_path)
+/proc/board_build_path_problem(build_path /*: path */) as text
 	if(isnull(build_path))
 		return null
 	// a few boards build wall devices that are items (the intercom, the wall geiger counter) through a display frame

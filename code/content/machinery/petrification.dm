@@ -14,7 +14,7 @@
 	var/able_to_unpetrify = TRUE as num
 	var/discard_clothes = TRUE as num
 	var/mob/living/carbon/human/target
-	var/list/remotes
+	var/list/remotes //: list(/obj/item)
 
 CAPABILITIES(/obj/machinery/petrification)
 	configure(movable_motion(unacidable = TRUE))
@@ -33,12 +33,12 @@ CAPABILITIES(/obj/machinery/petrification)
 	ref_one(nameof(target), /mob/living/carbon/human)
 
 /// Whoever presses a button leaves their prints on the machine.
-/obj/machinery/petrification/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/petrification/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/petrification/proc/get_viable_targets()
-	var/list/targets = list()
+/obj/machinery/petrification/proc/get_viable_targets() as /list /*returns: list(text = /mob/living/carbon/human)*/
+	var/list/targets /*: list(text = /mob/living/carbon/human) */ = list()
 	//dir is the opposite of whichever direction we want to scan
 	var/turf/center
 	center = get_step(src, turn(dir, 180))
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/petrification)
 				targets[option] = H
 	return targets
 
-/obj/machinery/petrification/proc/is_valid_target(mob/living/carbon/human/H)
+/obj/machinery/petrification/proc/is_valid_target(mob/living/carbon/human/H) as num
 	if (QDELETED(H) || !istype(H) || !H.client)
 		return FALSE
 	var/turf/T = H.loc
@@ -72,17 +72,17 @@ CAPABILITIES(/obj/machinery/petrification)
 	center = get_step(get_turf(src), turn(dir, 180))
 	if (!center)
 		return
-	if (T.z != z || T.x > center.x + 1 || T.x < center.x - 1 || T.y > center.y + 1 || T.y < center.y - 1)
+	if (!exterior_deck_within(T, center, 1)) // the 3x3 square in front, across an exterior page seam too
 		return FALSE
 	return TRUE
 
-/obj/machinery/petrification/proc/popup_msg(mob/user, message, notice = TRUE)
+/obj/machinery/petrification/proc/popup_msg(mob/user, message as text, notice = TRUE as num) as null
 	if (notice)
 		message = "A notice pops up on the interface: \"[message]\""
 	if (target_ref())
 		to_chat(user, span_notice("[message]"))
 
-/obj/machinery/petrification/proc/petrify(mob/user, obj/item/petrifier/petrifier = null)
+/obj/machinery/petrification/proc/petrify(mob/user, obj/item/petrifier/petrifier = null) as num
 	. = FALSE
 	var/mat = material
 	var/idt = identifier
@@ -119,14 +119,14 @@ CAPABILITIES(/obj/machinery/petrification)
 		var/turf/center = get_step(get_turf(src), turn(dir, 180))
 		if (!center)
 			return
-		if (T.z != z || T.x > center.x + 1 || T.x < center.x - 1 || T.y > center.y + 1 || T.y < center.y - 1)
+		if (!exterior_deck_within(T, center, 1))
 			popup_msg(user, "They are out of range. They must be standing within a 3x3 square in front of the machine.")
 			return
 	else
 		var/turf/center = get_turf(petrifier)
 		if (!center)
 			return
-		if (T.z != center.z || get_dist(center, T) > 4)
+		if (!exterior_deck_within(center, T, 4))
 			popup_msg(user, "They are out of range. They must be standing within 4 tiles of the device.")
 			return
 	var/datum/trait_state/gargoyle/comp = statue.get_trait_state(/datum/trait_state/gargoyle)
@@ -154,8 +154,8 @@ CAPABILITIES(/obj/machinery/petrification)
 	return TRUE
 
 /obj/machinery/petrification/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/h = rgb2num(tint)
+	var/list/data /*: list(text = null|num|text) */ = list()
+	var/list/h /*: list(num) */ = rgb2num(tint)
 	data["t"] = ((h[1]*0.299)+(h[2]*0.587)+(h[3]*0.114)) > 102 //0.4 luminance
 	data["target"] = "[target_ref() ? target_ref() : "None"]"
 	data["can_remote"] = is_valid_target(target_ref()) && istext(material) && istext(identifier) && istext(adjective) && istext(tint)
@@ -167,43 +167,43 @@ CAPABILITIES(/obj/machinery/petrification)
 	data["discard_clothes"] = discard_clothes
 	return data
 
-/obj/machinery/petrification/proc/set_input(option, mob/user)
-	var/static/list/only_these = list("tint","material","identifier","adjective","able_to_unpetrify","discard_clothes","target")
+/obj/machinery/petrification/proc/set_input(option as text, mob/user) as null
+	var/static/list/only_these /*: list(text) */ = list("tint","material","identifier","adjective","able_to_unpetrify","discard_clothes","target")
 	if (!(option in only_these))
 		return
 	switch(option)
 		if("able_to_unpetrify", "discard_clothes")
 			set_var_by_name(option, !get_var_by_name(option))
 		if("target")
-			var/list/targets = get_viable_targets()
+			var/list/targets /*: list(text = /mob/living/carbon/human) */ = get_viable_targets()
 			if (!length(targets))
 				popup_msg(user, "No targets within range. Make sure there is a humanoid being within a 3x3 metre square in front of the interface.")
 				return
 			open_request(src, /datum/prompt/choice/statue_target, PROC_REF(petrify_target_chosen), answerer = user, title = "Petrification Target", question = "Choose the target.", choices = targets)
 
 
-/obj/machinery/petrification/proc/choosing_tint(datum/act/op/A)
+/obj/machinery/petrification/proc/choosing_tint(datum/act/op/A) as num
 	return A.args["option"] == "tint"
 
-/obj/machinery/petrification/proc/choosing_text(datum/act/op/A)
+/obj/machinery/petrification/proc/choosing_text(datum/act/op/A) as num
 	return A.args["option"] in list("material", "identifier", "adjective")
 
-/obj/machinery/petrification/proc/tint_question(datum/act/op/A)
+/obj/machinery/petrification/proc/tint_question(datum/act/op/A) as text
 	return "Choose the color for the [identifier] to be:"
 
-/obj/machinery/petrification/proc/tint_default(datum/act/op/A)
+/obj/machinery/petrification/proc/tint_default(datum/act/op/A) as text
 	return tint
 
-/obj/machinery/petrification/proc/option_name(datum/act/op/A)
+/obj/machinery/petrification/proc/option_name(datum/act/op/A) as text
 	return A.args["option"]
 
-/obj/machinery/petrification/proc/option_title(datum/act/op/A)
+/obj/machinery/petrification/proc/option_title(datum/act/op/A) as text
 	return "Statue [A.args["option"]]"
 
-/obj/machinery/petrification/proc/option_question(datum/act/op/A)
+/obj/machinery/petrification/proc/option_question(datum/act/op/A) as text
 	return "What should the [A.args["option"]] be?"
 
-/obj/machinery/petrification/proc/option_default(datum/act/op/A)
+/obj/machinery/petrification/proc/option_default(datum/act/op/A) as text
 	switch(A.args["option"])
 		if("material")
 			return material
@@ -212,8 +212,8 @@ CAPABILITIES(/obj/machinery/petrification)
 		if("adjective")
 			return adjective
 
-/obj/machinery/petrification/proc/tint_chosen(datum/act/op/A)
-	var/value = A.step_value("tint")
+/obj/machinery/petrification/proc/tint_chosen(datum/act/op/A) as null
+	var/value = text_or_null(A.step_value("tint"))
 	if(value)
 		set_tint(value)
 
@@ -223,9 +223,9 @@ CAPABILITIES(/obj/machinery/petrification)
 	usable_state = "default"
 	recheck_on_open = TRUE
 	/// "material", "identifier" or "adjective".
-	var/option
+	var/option //: text|null
 
-/obj/machinery/petrification/proc/statue_text_entered(datum/act/op/A)
+/obj/machinery/petrification/proc/statue_text_entered(datum/act/op/A) as null
 	var/datum/prompt/text/statue_option/ask = A.step_answer("text")
 	if(!ask)
 		return
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/machinery/petrification)
 							input += "s"
 	set_var_by_name(option, input)
 
-/obj/machinery/petrification/proc/petrify_target_chosen(datum/act/request/A)
+/obj/machinery/petrification/proc/petrify_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/ask = A.answer
@@ -279,7 +279,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 /datum/prompt/choice/petrify_consent/recheck_extra()
 	return QDELETED(operator) ? "gone" : null
 
-/obj/machinery/petrification/proc/first_confirmed(datum/act/request/A)
+/obj/machinery/petrification/proc/first_confirmed(datum/act/request/A) as null
 	var/datum/prompt/choice/petrify_consent/ask = A.request
 	var/mob/living/carbon/human/H = ask.answerer
 	if(QDELETED(ask.operator) || !istype(H) || QDELETED(H))
@@ -289,7 +289,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 		return
 	open_request(src, /datum/prompt/choice/petrify_consent, PROC_REF(second_confirmed), answerer = H, operator = ask.operator, question = "This is your last warning, are you -certain-?")
 
-/obj/machinery/petrification/proc/second_confirmed(datum/act/request/A)
+/obj/machinery/petrification/proc/second_confirmed(datum/act/request/A) as null
 	var/datum/prompt/choice/petrify_consent/ask = A.request
 	var/mob/living/carbon/human/H = ask.answerer
 	if(QDELETED(ask.operator) || !istype(H) || QDELETED(H))
@@ -303,7 +303,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 	rel_set(src, nameof(target), H)
 	SStgui.update_uis(src)
 
-/obj/machinery/petrification/proc/ui_act_set_option(datum/act/op/A, option)
+/obj/machinery/petrification/proc/ui_act_set_option(datum/act/op/A, option as text) as num
 	var/mob/user = A.actor
 	if (option)
 		switch(option)
@@ -316,12 +316,12 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 		SStgui.update_uis(src)
 	return TRUE
 
-/obj/machinery/petrification/proc/ui_act_petrify(datum/act/op/A)
+/obj/machinery/petrification/proc/ui_act_petrify(datum/act/op/A) as num
 	var/mob/user = A.actor
 	petrify(user)
 	return TRUE
 
-/obj/machinery/petrification/proc/ui_act_remote(datum/act/op/A)
+/obj/machinery/petrification/proc/ui_act_remote(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (is_valid_target(target_ref()) && istext(material) && istext(identifier) && istext(adjective) && istext(tint))
 		var/obj/item/petrifier/PE = LAZYACCESS(remotes, target_ref())
@@ -353,7 +353,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 	usable_state = "default"
 	recheck_on_open = TRUE
 
-/datum/prompt/color/statue_tint/normalize(given)
+/datum/prompt/color/statue_tint/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/color/statue_tint/present(mob/user)
@@ -363,7 +363,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 	return picker
 
 /// The old name-text normalization stripped tokens without truncating raw submissions.
-/datum/prompt/text/statue_option/normalize(given)
+/datum/prompt/text/statue_option/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/choice/statue_target
@@ -372,7 +372,7 @@ CAPABILITIES(/datum/prompt/choice/petrify_consent)
 	recheck_on_open = TRUE
 
 /// The map did not offset it: it sits on the wall it faces.
-/obj/machinery/petrification/proc/roll_wall_offset(datum/roller/R)
+/obj/machinery/petrification/proc/roll_wall_offset(datum/roller/R) as /list /*returns: list(num)*/
 	if(pixel_x || pixel_y)
 		return list(pixel_x, pixel_y)
 	return list((dir & 3) ? 0 : (dir == 4 ? 26 : -26), (dir & 3) ? (dir == 1 ? 26 : -26) : 0)

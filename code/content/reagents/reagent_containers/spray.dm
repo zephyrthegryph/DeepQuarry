@@ -10,11 +10,11 @@ MATERIAL_MIX(/obj/item/reagent_containers/spray, list(MAT_GLASS = 300, MAT_STEEL
 	amount_per_transfer_from_this = 10
 	max_transfer_amount = 10 //Set to null instead of list, if there is only one.
 	var/spray_size = 3 as num
-	var/static/list/spray_sizes = list(1,3)
+	var/static/list/spray_sizes = list(1,3) //: list(num)
 	volume = 250
 	/// What it comes full of, reagent id => units (null: empty). This is the whole difference between a bottle of cleaner, of weed killer and of sterilizine: a spray bottle is
 	/// one refillable container, a starting fill and a label (doc/rewrite/proposals/chemistry_recipes.md section 11c). Empty it and fill it with anything else, and label it with a pen.
-	var/list/starting_fill
+	var/list/starting_fill //: list(text = num)
 	/// Whether it has a safety, worked in hand (the pepper spray's): while the safety is on nothing comes out.
 	var/safety_lock = FALSE as num
 	var/safety = FALSE as num
@@ -22,8 +22,8 @@ MATERIAL_MIX(/obj/item/reagent_containers/spray, list(MAT_GLASS = 300, MAT_STEEL
 	var/table_center_y = 10 as num
 	/// The label a pen wrote on it (empty: the bottle's own name stands).
 	var/label_text = "" as text
-	var/base_name
-	var/base_desc
+	var/base_name as text|null
+	var/base_desc //: text|null
 
 // The bottles of the spray family are rows of variants_spray (code/content/variants/spray.dm): variants() applies the row the instance's variant names.
 // A spray bottle sprays one amount at what it is clicked on, near or far (a puff of it at the floor and at the air, a splash over a dense thing next to
@@ -60,7 +60,7 @@ MSG_DEF_SELF(spray/safety_on, "The safety is on!")
 MSG_DEF_SELF(spray/no_safety, "It has no safety.")
 
 /// What a spray makes of one amount aimed at `target`: a splash over a dense thing next to the sprayer, else a puff of it travelling to the target.
-/obj/item/reagent_containers/spray/reagent_spray_at(atom/target, mob/user, amount)
+/obj/item/reagent_containers/spray/reagent_spray_at(atom/target, mob/user, amount as num)
 	play_sfx(src, SFX_EFFECTS_SPRAY2, 0.5)
 	if(target.density && user?.Adjacent(target))
 		act_message(user, target, others = "%U% sprays %T% with [src].")
@@ -74,7 +74,7 @@ MSG_DEF_SELF(spray/no_safety, "It has no safety.")
 		D.set_up(my_target, spray_size, 1 SECOND, user)
 
 /// A spray of a few reagents is told to the admins.
-/obj/item/reagent_containers/spray/proc/spray_logged(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/spray_logged(datum/act/op/A) as num
 	if(reagents.has_reagent(REAGENT_ID_SACID))
 		log_and_message_admins("fired sulphuric acid from \a [src].", A.actor)
 	if(reagents.has_reagent(REAGENT_ID_PACID))
@@ -84,42 +84,42 @@ MSG_DEF_SELF(spray/no_safety, "It has no safety.")
 	return OP_OK
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/reagent_containers/spray/proc/variant_table()
+/obj/item/reagent_containers/spray/proc/variant_table() as /list /*returns: list(text = list(text = text|num|list(text = num)))*/
 	return GLOB.variants_spray
 
 /// The sprite balances on a table at its row's height.
-/obj/item/reagent_containers/spray/proc/place_sprite()
+/obj/item/reagent_containers/spray/proc/place_sprite() as null
 	if(handling_of(src).center_y != table_center_y)
 		set_center_of_mass_y(table_center_y)
 
 /// The safety was switched, by whoever holds it.
-/obj/item/reagent_containers/spray/proc/safety_toggled(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/safety_toggled(datum/act/op/A) as num
 	balloon_alert(A.actor, "safety [safety ? "on" : "off"].")
 	if(GLOB.chem_trace)
 		log_world("CHEM: [A.actor] switched the safety of [src] [safety ? "on" : "off"]")
 	return OP_OK
 
 /// Whoever is next to it can see its safety, when it has one.
-/obj/item/reagent_containers/spray/proc/safety_text(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/safety_text(datum/act/op/A) as text
 	if(!safety_lock || !Adjacent(A.actor))
 		return null
 	return "The safety is [safety ? "on" : "off"]."
 
 /// The bottle's own name and description, which a label is written over.
-/obj/item/reagent_containers/spray/proc/remember_base_text()
+/obj/item/reagent_containers/spray/proc/remember_base_text() as null
 	base_name = name
 	base_desc = desc
 
 /// The label the pen wrote, cleaned the way it is kept (empty when it wrote nothing).
-/obj/item/reagent_containers/spray/proc/label_written(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/label_written(datum/act/op/A) as text
 	return sanitizeSafe("[A.step_value("label")]", MAX_NAME_LEN) || ""
 
 /// A label of more than 50 letters is refused (the same limit as a glass container's).
-/obj/item/reagent_containers/spray/proc/label_refusal(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/label_refusal(datum/act/op/A) /*returns: path*/
 	return length(label_written(A)) > 50 ? MSG(glass/label_too_long) : null
 
 /// The pen wrote a label: the bottle is named for it (the name shows 20 letters), or goes back to its own name when it is empty.
-/obj/item/reagent_containers/spray/proc/label_applied(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/label_applied(datum/act/op/A) as num
 	label_text = label_written(A)
 	if(label_text == "")
 		name = base_name
@@ -133,13 +133,13 @@ MSG_DEF_SELF(spray/no_safety, "It has no safety.")
 	return OP_OK
 
 /// How much is left, to whoever holds it.
-/obj/item/reagent_containers/spray/proc/units_left(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/units_left(datum/act/op/A) as text
 	if(loc != A.actor)
 		return null
 	return "[round(reagents.total_volume)] units left."
 
 /// The Empty verb: the whole bottle onto the floor under whoever does it.
-/obj/item/reagent_containers/spray/proc/emptied(datum/act/op/A)
+/obj/item/reagent_containers/spray/proc/emptied(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!isturf(user.loc))
 		return OP_REFUSED
@@ -177,13 +177,13 @@ CAPABILITIES(/obj/item/reagent_containers/spray/chemsprayer)
 	configure(item_thrown(force = 3))
 
 /// Three puffs in a click: at the target and to each side of it.
-/obj/item/reagent_containers/spray/chemsprayer/reagent_spray_at(atom/target, mob/user, amount)
+/obj/item/reagent_containers/spray/chemsprayer/reagent_spray_at(atom/target, mob/user, amount as num)
 	play_sfx(src, SFX_EFFECTS_SPRAY3, volume = rand(50,1))
 	var/direction = get_dir(src, target)
 	var/turf/T = get_turf(target)
 	var/turf/T1 = get_step(T,turn(direction, 90))
 	var/turf/T2 = get_step(T,turn(direction, -90))
-	var/list/the_targets = list(T, T1, T2)
+	var/list/the_targets /*: list(/turf) */ = list(T, T1, T2)
 
 	for(var/a = 1 to 3)
 		if(reagents.total_volume < 1) break
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/item/reagent_containers/spray/chemsprayer)
 	var/heavy_spray = FALSE as num
 	var/spray_particles = 3 as num
 
-/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/update_hose(datum/act/notice/A)
+/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/update_hose(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	for(var/datum/hose_connector/HC as anything in get_hose_connectors())
 		HC.update_hose_beam()
@@ -232,22 +232,22 @@ CAPABILITIES(/obj/item/reagent_containers/spray/chemsprayer/hosed)
 	op("dial", hand(), answers(INTENT_TOGGLE), label("Turn dial"), then(PROC_REF(dial_turned)))
 	op("heavy", in_hand(), gesture(GESTURE_CTRL), label("Switch the spray"), then(PROC_REF(spray_switched)))
 
-/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/dial_turned(datum/act/op/A)
+/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/dial_turned(datum/act/op/A) as num
 	if(++spray_particles > 3) spray_particles = 1
 
 	balloon_alert(A.actor, "dial turned to [spray_particles].")
 	return OP_OK
 
-/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/spray_switched(datum/act/op/A)
+/obj/item/reagent_containers/spray/chemsprayer/hosed/proc/spray_switched(datum/act/op/A) as num
 	heavy_spray = !heavy_spray
 	return OP_OK
 
-/obj/item/reagent_containers/spray/chemsprayer/hosed/reagent_spray_at(atom/target, mob/user, amount)
+/obj/item/reagent_containers/spray/chemsprayer/hosed/reagent_spray_at(atom/target, mob/user, amount as num)
 	var/direction = get_dir(src, target)
 	var/turf/T = get_turf(target)
 	var/turf/T1 = get_step(T,turn(direction, 90))
 	var/turf/T2 = get_step(T,turn(direction, -90))
-	var/list/the_targets = list(T, T1, T2)
+	var/list/the_targets /*: list(/turf) */ = list(T, T1, T2)
 
 	if(src.reagents.total_volume < 1)
 		balloon_alert(user, "\the [src] is empty.")

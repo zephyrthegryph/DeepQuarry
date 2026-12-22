@@ -100,7 +100,7 @@ CAPABILITIES(/obj/mecha/combat/phazon/janus)
 
 TYPE_TABLE(/obj/mecha/combat/phazon/janus, phazon_damage_absorption, list("brute"=0.6,"fire"=0.7,"bullet"=0.7,"laser"=0.9,"energy"=0.7,"bomb"=0.5))
 
-/obj/mecha/combat/phazon/janus/take_damage(amount, type="brute")
+/obj/mecha/combat/phazon/janus/take_damage(amount as num, type="brute" as text)
 	..()
 	if(phasing)
 		set_phasing(FALSE)
@@ -143,7 +143,7 @@ TYPE_TABLE(/obj/mecha/combat/phazon/janus, phazon_damage_absorption, list("brute
 /obj/mecha/combat/phazon/janus/query_damtype()
 	open_request(src, /datum/prompt/choice, PROC_REF(janus_damtype_chosen), answerer = src?.slot_item(MECHA_SLOT_PILOT), title = "Damage Type", question = "Gauntlet Phase Emitter Mode", choices = list("Force","Energy","Stun"), buttons = TRUE, ask_flags = ASK_INSIDE, timeout = 0)
 
-/obj/mecha/combat/phazon/janus/proc/janus_damtype_chosen(datum/act/request/A)
+/obj/mecha/combat/phazon/janus/proc/janus_damtype_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/new_damtype = A.answer.value
@@ -165,6 +165,6 @@ TYPE_TABLE(/obj/mecha/combat/phazon/janus, phazon_damage_absorption, list("brute
 CAPABILITIES(/obj/mecha/combat/phazon/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/combat/phazon/old/proc/wear_out()
+/obj/mecha/combat/phazon/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, (cell.charge/2)))

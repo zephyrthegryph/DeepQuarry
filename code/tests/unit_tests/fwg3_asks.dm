@@ -14,15 +14,15 @@
 		for(var/obj/item/I in T.contents.Copy())
 			qdel(I)
 
-/datum/unit_test/fwg3_ask/proc/run_fwg3()
+/datum/unit_test/fwg3_ask/proc/run_fwg3() as null
 	return
 
-/datum/unit_test/fwg3_ask/proc/person(turf/T)
+/datum/unit_test/fwg3_ask/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
-/datum/unit_test/fwg3_ask/proc/answer(mob/user, value)
+/datum/unit_test/fwg3_ask/proc/answer(mob/user, value) as null
 	p2cl_answer(user, value)
 	test_time(1)
 

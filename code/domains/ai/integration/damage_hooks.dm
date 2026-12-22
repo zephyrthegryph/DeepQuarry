@@ -6,7 +6,7 @@
 // hit regardless of the source (projectile, melee, generic attack,
 // environmental). Mobs without a brain pay nothing.
 
-/datum/ai_brain/proc/on_holder_injured(datum/act/notice/A)
+/datum/ai_brain/proc/on_holder_injured(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_injured/event = A
 	var/kind = event.kind
@@ -18,7 +18,7 @@
 
 /// Works out who is responsible for an injury source: a projectile's firer,
 /// the mob wielding a weapon, or the mob itself.
-/proc/resolve_attacker(atom/source)
+/proc/resolve_attacker(atom/source) as /atom
 	if(!istype(source))
 		return null
 	if(istype(source, /obj/item/projectile))

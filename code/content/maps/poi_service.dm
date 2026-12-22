@@ -2,7 +2,7 @@
 // The kernel loads the boot queue right after SSholomaps (needs; air and persistence boot after it). A POI loaded
 // mid-round is placed by the system's every() item, which parks while the queue is empty and wakes when a loader
 // enqueues. The API is in poi_api.dm.
-GLOBAL_LIST_EMPTY(global_used_pois)
+GLOBAL_LIST_EMPTY(global_used_pois) //: list(path = list(/datum/map_template))
 
 SYSTEM_DEF(pois)
 	name = "Points of Interest"
@@ -34,15 +34,15 @@ CAPABILITIES(/datum/system/pois)
 	log_world("System [name] initialized: [loaded] POI\s loaded.")
 	admin_notice(span_danger("Initializing POIs"), R_DEBUG)
 
-/datum/system/pois/stat_entry(msg)
+/datum/system/pois/stat_entry(msg as text)
 	return "[msg]Queued: [length(poi_queue)]"
 
 /// TRUE while there is queued work and no template load in flight.
-/datum/system/pois/proc/has_work()
+/datum/system/pois/proc/has_work() as num
 	return length(poi_queue) && !loading
 
 /// The kernel step: parks while there is nothing to place (enqueue() wakes it).
-/datum/system/pois/proc/place_pois(dt)
+/datum/system/pois/proc/place_pois(dt as num) as num
 	if(!has_work())
 		return STEP_PARK
 	// The queue drains one template load at a time: each load is a job (map_load.dm) whose completion
@@ -52,7 +52,7 @@ CAPABILITIES(/datum/system/pois)
 	return STEP_DONE
 
 /// Starts loading queued POIs until one becomes a pending job (poi_loaded() resumes the drain), or the queue is empty.
-/datum/system/pois/proc/drain_next()
+/datum/system/pois/proc/drain_next() as null
 	while(length(poi_queue))
 		var/pending = FALSE
 		try
@@ -64,27 +64,27 @@ CAPABILITIES(/datum/system/pois)
 	loading = FALSE
 
 /// A queued POI's template finished loading: place the next one.
-/datum/system/pois/proc/poi_loaded(ok)
+/datum/system/pois/proc/poi_loaded(ok) as null
 	drain_next()
 
 /// We select and fire the next PoI in the list, to completion (the boot load).
-/datum/system/pois/proc/load_next_poi()
+/datum/system/pois/proc/load_next_poi() as null
 	var/obj/effect/landmark/poi_loader/poi_to_load = poi_queue[1]
 	rel_remove(src, nameof(poi_queue), poi_to_load)
 	//We then fire it!
 	load_poi(poi_to_load)
 
 /// load_next_poi() as a job: TRUE when a template load is pending (poi_loaded() is then called when it finishes).
-/datum/system/pois/proc/load_next_poi_async()
+/datum/system/pois/proc/load_next_poi_async() as num
 	var/obj/effect/landmark/poi_loader/poi_to_load = poi_queue[1]
 	rel_remove(src, nameof(poi_queue), poi_to_load)
 	return load_poi_async(poi_to_load)
 
-/datum/system/pois/proc/get_turfs_to_clean(obj/effect/landmark/poi_loader/poi_to_load)
+/datum/system/pois/proc/get_turfs_to_clean(obj/effect/landmark/poi_loader/poi_to_load) as /list /*returns: list(/turf)*/
 	return block(locate(poi_to_load.x, poi_to_load.y, poi_to_load.z), locate((poi_to_load.x + poi_to_load.size_x - 1), (poi_to_load.y + poi_to_load.size_y - 1), poi_to_load.z))
 
-/datum/system/pois/proc/annihilate_bounds(obj/effect/landmark/poi_loader/poi_to_load)
-	var/list/turfs_to_clean = get_turfs_to_clean(poi_to_load)
+/datum/system/pois/proc/annihilate_bounds(obj/effect/landmark/poi_loader/poi_to_load) as null
+	var/list/turfs_to_clean /*: list(/turf) */ = get_turfs_to_clean(poi_to_load)
 	if(length(turfs_to_clean))
 		for(var/x in 1 to 2) // Requires two passes to get everything.
 			for(var/turf/T in turfs_to_clean)
@@ -133,7 +133,7 @@ CAPABILITIES(/datum/system/pois)
 	annihilate_bounds(poi_to_load)
 	return template_to_use
 
-/datum/system/pois/proc/load_poi(obj/effect/landmark/poi_loader/poi_to_load)
+/datum/system/pois/proc/load_poi(obj/effect/landmark/poi_loader/poi_to_load) as null
 	var/turf/T = get_turf(poi_to_load)
 	var/datum/map_template/template_to_use = prepare_poi(poi_to_load)
 	if(!template_to_use)
@@ -143,7 +143,7 @@ CAPABILITIES(/datum/system/pois)
 	spent(poi_to_load, src)
 
 /// load_poi() as a job. TRUE when the load is pending: poi_loaded() runs when it finishes.
-/datum/system/pois/proc/load_poi_async(obj/effect/landmark/poi_loader/poi_to_load)
+/datum/system/pois/proc/load_poi_async(obj/effect/landmark/poi_loader/poi_to_load) as num
 	var/turf/T = get_turf(poi_to_load)
 	var/datum/map_template/template_to_use = prepare_poi(poi_to_load)
 	if(!template_to_use)

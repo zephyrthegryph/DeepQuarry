@@ -33,21 +33,21 @@
 TYPE_TABLE_DECLARE(/datum/mech_body_plan, part_order, list(MECH_ARMOR, MECH_HULL, MECH_ACTUATOR, MECH_ELECTRIC, MECH_GAS))
 
 /// The affliction flyweights, keyed by their MECHA_INT_* flag as text.
-/proc/build_mech_affliction_flyweights()
-	var/list/table = list()
-	for(var/path in subtypesof(/datum/mech_affliction))
+/proc/build_mech_affliction_flyweights() as /list /*returns: list(text = /datum/mech_affliction)*/
+	var/list/table /*: list(text = /datum/mech_affliction) */ = list()
+	for(var/path /*: path /datum/mech_affliction */ in subtypesof(/datum/mech_affliction))
 		var/datum/mech_affliction/A = new path
 		if(A.flag)
 			table["[A.flag]"] = A
 	return table
 
-GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_flyweights))
+GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_flyweights)) //: list(text = list(text = /datum/mech_affliction))
 
-/datum/mech_body_plan/proc/affliction_for(flag)
+/datum/mech_body_plan/proc/affliction_for(flag as num) as /datum/mech_affliction
 	return GLOBAL_TABLE_GET(mech_affliction_flyweights)["[flag]"]
 
 /// A body part (installed component) by slot, or null.
-/datum/mech_body_plan/proc/part(obj/mecha/host, slot)
+/datum/mech_body_plan/proc/part(obj/mecha/host, slot as text) as /obj/item/mecha_parts/component
 	var/obj/item/mecha_parts/component/C = host.internal_components[slot]
 	return istype(C) ? C : null
 
@@ -67,7 +67,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 
 /// Penetration step for a hit that was not deflected: returns the multiplier (0 = the hit
 /// bounced off), and tells the occupant and onlookers what happened.
-/datum/mech_body_plan/proc/penetration_factor(obj/mecha/host, amount, penetration, atom/source)
+/datum/mech_body_plan/proc/penetration_factor(obj/mecha/host, amount as num, penetration as num, atom/source) as num
 	if(amount < host.damage_minimum)
 		host.occupant_message(span_notice("\The [source] bounces off the armor."))
 		host.visible_message("\The [source] bounces off \the [host] armor")
@@ -82,7 +82,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 /// The body sink. `armor_key` is an armour-table key (MELEE, BULLET, LASER, FIRE, ENERGY, BOMB, ...;
 /// BRUTE and BURN are accepted and mapped). Distributes the hit over the body parts, takes what
 /// is left off the chassis, and returns the chassis integrity lost.
-/datum/mech_body_plan/proc/injure(obj/mecha/host, amount, armor_key = BRUTE)
+/datum/mech_body_plan/proc/injure(obj/mecha/host, amount as num, armor_key = BRUTE as text) as num
 	if(!amount || QDELETED(host))
 		return 0
 	if(amount < 0)
@@ -133,7 +133,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 
 /// A round hitting the mech (the old dynbulletdamage). Deflection, equipment, penetration,
 /// then injure(); a hard hit may afflict the mech, and AP rounds can reach the pilot.
-/datum/mech_body_plan/proc/receive_projectile(obj/mecha/host, obj/item/projectile/P)
+/datum/mech_body_plan/proc/receive_projectile(obj/mecha/host, obj/item/projectile/P) as num
 	if(prob(deflect_chance(host)))
 		host.occupant_message(span_notice("The armor deflects incoming projectile."))
 		host.visible_message("The [host.name] armor deflects the projectile")
@@ -156,12 +156,12 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 		. = injure(host, pass_damage, injury_armor_key(combat_of(P).injury_kind))
 		if(QDELETED(host))
 			return
-		var/list/possible = list(MECHA_INT_FIRE, MECHA_INT_TEMP_CONTROL, MECHA_INT_TANK_BREACH, MECHA_INT_CONTROL_LOST, MECHA_INT_SHORT_CIRCUIT)
+		var/list/possible /*: list(num) */ = list(MECHA_INT_FIRE, MECHA_INT_TEMP_CONTROL, MECHA_INT_TANK_BREACH, MECHA_INT_CONTROL_LOST, MECHA_INT_SHORT_CIRCUIT)
 		if(pass_damage > host.internal_damage_minimum)
 			roll_affliction(host, possible, ignore_threshold)
 		// AP rounds can carry on inside.
 		if(P.penetrating)
-			var/distance = get_dist(P.starting, get_turf(host.loc))
+			var/distance = exterior_dist(P.starting, get_turf(host.loc))
 			var/hit_occupant = TRUE
 			for(var/i in 1 to min(P.penetrating, round(P.damage / 15)))
 				var/mob/living/pilot = host.slot_item(MECHA_SLOT_PILOT)
@@ -176,7 +176,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	P.on_hit(host)
 
 /// A thrown thing hitting the mech (the old dynhitby).
-/datum/mech_body_plan/proc/receive_thrown(obj/mecha/host, atom/movable/A)
+/datum/mech_body_plan/proc/receive_thrown(obj/mecha/host, atom/movable/A) as num
 	if(istype(A, /obj/item/mecha_parts/mecha_tracking))
 		A.forceMove(host)
 		host.visible_message("The [A] fastens firmly to [host].")
@@ -209,11 +209,11 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 // Strikes: deflection and penetration shared by every entry point.
 
 /// TRUE when a strike gets past the armour plates' deflection.
-/datum/mech_body_plan/proc/strike_lands(obj/mecha/host)
+/datum/mech_body_plan/proc/strike_lands(obj/mecha/host) as num
 	return !prob(deflect_chance(host))
 
 /// A hand-held weapon hitting the mech (the old dynattackby). Returns the chassis integrity lost.
-/datum/mech_body_plan/proc/receive_melee(obj/mecha/host, obj/item/W, mob/user)
+/datum/mech_body_plan/proc/receive_melee(obj/mecha/host, obj/item/W, mob/user) as num
 	if(!strike_lands(host))
 		host.occupant_message(span_notice("\The [W] bounces off [host.name]."))
 		to_chat(user, span_danger("\The [W] bounces off [host.name]."))
@@ -233,7 +233,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 		roll_affliction(host, list(MECHA_INT_TEMP_CONTROL, MECHA_INT_TANK_BREACH, MECHA_INT_CONTROL_LOST))
 
 /// Explosion severity after the plates had their chance to soften it (one step).
-/datum/mech_body_plan/proc/blast_severity(obj/mecha/host, severity)
+/datum/mech_body_plan/proc/blast_severity(obj/mecha/host, severity) as num
 	if(!strike_lands(host))
 		severity++
 		host.log_append_to_last("Armor saved, changing severity to [severity].")
@@ -243,14 +243,14 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 // Affliction state. Active afflictions live in the mech's lazylist `afflictions` as flyweights.
 
 /// TRUE when the mech has the affliction `id`, or any affliction when `id` is null.
-/datum/mech_body_plan/proc/has_affliction(obj/mecha/host, id = null)
+/datum/mech_body_plan/proc/has_affliction(obj/mecha/host, id = null as num) as num
 	if(isnull(id))
 		return LAZYLEN(host.afflictions) > 0
 	var/datum/mech_affliction/A = affliction_for(id)
 	return A && (A in host.afflictions)
 
 /// Gives the mech the affliction `id`. Returns TRUE when it was new.
-/datum/mech_body_plan/proc/afflict(obj/mecha/host, id)
+/datum/mech_body_plan/proc/afflict(obj/mecha/host, id as num) as num
 	var/datum/mech_affliction/A = affliction_for(id)
 	if(!A || (A in host.afflictions))
 		return FALSE
@@ -259,7 +259,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	return TRUE
 
 /// Clears the affliction `id`. Returns TRUE when the mech had it.
-/datum/mech_body_plan/proc/cure(obj/mecha/host, id)
+/datum/mech_body_plan/proc/cure(obj/mecha/host, id as num) as num
 	var/datum/mech_affliction/A = affliction_for(id)
 	if(!A || !(A in host.afflictions))
 		return FALSE
@@ -270,14 +270,14 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 /// A hit's chance of afflicting the mech: 30% to add one of `candidates` it lacks, else 10% to
 /// wreck a piece of equipment. Only below the internal-damage threshold unless ignore_threshold.
 /// Returns the affliction id added, or null.
-/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates, ignore_threshold = FALSE as num)
+/datum/mech_body_plan/proc/roll_affliction(obj/mecha/host, list/candidates /*: list(num) */, ignore_threshold = FALSE as num) as num
 	if(!length(candidates))
 		return null
 	var/below_threshold = ignore_threshold || (host.get_integrity() * 100 / host.max_integrity < host.internal_damage_threshold)
 	if(prob(30))
 		if(!below_threshold)
 			return null
-		var/list/fresh = list()
+		var/list/fresh /*: list(num) */ = list()
 		for(var/id in candidates)
 			if(!has_affliction(host, id))
 				fresh += id
@@ -291,7 +291,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	return null
 
 /// Runs each active affliction's effect. Stops the damage process when none remain.
-/datum/mech_body_plan/proc/tick(obj/mecha/host)
+/datum/mech_body_plan/proc/tick(obj/mecha/host) as null
 	if(!LAZYLEN(host.afflictions))
 		host.stop_process(MECHA_PROC_DAMAGE)
 		return
@@ -302,11 +302,11 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 			A.tick(host)
 
 /// The mech's active affliction datums, in a stable (id) order, for status panels.
-/datum/mech_body_plan/proc/active_afflictions(obj/mecha/host)
+/datum/mech_body_plan/proc/active_afflictions(obj/mecha/host) as /list /*returns: list(/datum/mech_affliction)*/
 	. = list()
 	if(!LAZYLEN(host.afflictions))
 		return
-	var/list/table = GLOBAL_TABLE_GET(mech_affliction_flyweights)
+	var/list/table /*: list(text = /datum/mech_affliction) */ = GLOBAL_TABLE_GET(mech_affliction_flyweights)
 	for(var/key in table)
 		var/datum/mech_affliction/A = table[key]
 		if(A in host.afflictions)
@@ -327,7 +327,7 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 	var/cleared_message as text|null
 
 /// Called when the mech gains the affliction.
-/datum/mech_affliction/proc/on_afflicted(obj/mecha/host)
+/datum/mech_affliction/proc/on_afflicted(obj/mecha/host) as null
 	host.start_process(MECHA_PROC_DAMAGE)
 	host.log_append_to_last("Internal damage of type [flag] ([name]).", 1)
 	var/mob/living/pilot = host.slot_item(MECHA_SLOT_PILOT)
@@ -335,12 +335,12 @@ GLOBAL_TABLE(mech_affliction_flyweights, GLOBAL_PROC_REF(build_mech_affliction_f
 		pilot << sound('sound/mecha/internaldmgalarm.ogg', volume = 50)
 
 /// Called when the affliction clears.
-/datum/mech_affliction/proc/on_cleared(obj/mecha/host)
+/datum/mech_affliction/proc/on_cleared(obj/mecha/host) as null
 	if(cleared_message)
 		host.occupant_message(span_infoplain(span_blue(span_bold(cleared_message))))
 
 /// Per-tick effect, run every other mech process tick (about a second).
-/datum/mech_affliction/proc/tick(obj/mecha/host)
+/datum/mech_affliction/proc/tick(obj/mecha/host) as null
 	return
 
 /datum/mech_affliction/fire

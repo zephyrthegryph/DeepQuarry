@@ -4,28 +4,28 @@
 // This is to avoid breaking any existing tools that rely on the old format, but should be removed in the future
 
 /// General logging for admin actions
-/proc/log_admin(text, list/data)
+/proc/log_admin(text as text, list/data) as null
 	GLOB.admin_activities.Add(text)
 	logger.Log(LOG_CATEGORY_ADMIN, text, data)
 	logger.Log(LOG_CATEGORY_COMPAT_GAME, "ADMIN: [text]")
 
 /// General logging for admin actions
-/proc/log_admin_private(text, list/data)
+/proc/log_admin_private(text as text, list/data) as null
 	GLOB.admin_activities.Add(text)
 	logger.Log(LOG_CATEGORY_ADMIN_PRIVATE, text, data)
 	logger.Log(LOG_CATEGORY_COMPAT_GAME, "ADMINPRIVATE: [text]")
 
 /// Logging for AdminSay (ASAY) messages
-/proc/log_adminsay(text, list/data)
+/proc/log_adminsay(text as text, list/data) as null
 	GLOB.admin_activities.Add(text)
 	logger.Log(LOG_CATEGORY_ADMIN_PRIVATE_ASAY, text, data)
 	logger.Log(LOG_CATEGORY_COMPAT_GAME, "ADMINPRIVATE: ASAY: [text]")
 
-/proc/log_modsay(text, list/data)
+/proc/log_modsay(text as text, list/data /*: list(text = /client) */) as null
 	logger.Log(LOG_CATEGORY_ADMIN_PRIVATE_MSAY, text, data)
 	logger.Log(LOG_CATEGORY_COMPAT_GAME, "ADMINPRIVATE: MODSAY: [text]")
 
-/proc/log_eventsay(text, list/data)
+/proc/log_eventsay(text as text, list/data /*: list(text = /client) */) as null
 	logger.Log(LOG_CATEGORY_ADMIN_PRIVATE_ESAY, text, data)
 	logger.Log(LOG_CATEGORY_COMPAT_GAME, "ADMINPRIVATE: EVENTSAY: [text]")
 
@@ -36,7 +36,7 @@
  * Mirrors this log entry to log_access when access_log_mirror is TRUE, so this proc
  * doesn't need to be used alongside log_access and can replace it where appropriate.
  */
-/proc/log_suspicious_login(text, list/data, access_log_mirror = TRUE as num)
+/proc/log_suspicious_login(text as text, list/data, access_log_mirror = TRUE as num) as null
 	logger.Log(LOG_CATEGORY_SUSPICIOUS_LOGIN, text)
 	if(access_log_mirror)
 		log_access(text)

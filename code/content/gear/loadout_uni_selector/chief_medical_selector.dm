@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/chief_medical_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/chief_medical_officer/skirt,
 		"TG&C jumpsuit"=/obj/item/clothing/under/rank/neo_cmo,
 		"TG&C jumpskirt"=/obj/item/clothing/under/rank/neo_cmo_skirt,

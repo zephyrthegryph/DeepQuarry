@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/integrated_circuit/transfer/multiplexer)
 	set_complexity(number_of_inputs)
 
 /// Once its pins are built the multiplexer says how many inputs it has.
-/obj/item/integrated_circuit/transfer/multiplexer/proc/describe_inputs()
+/obj/item/integrated_circuit/transfer/multiplexer/proc/describe_inputs() as null
 	desc += " It has [number_of_inputs] input pins."
 	extended_desc += " This multiplexer has a range from 1 to [inputs.len - 1]."
 
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/integrated_circuit/transfer/demultiplexer)
 	setup(PROC_REF(describe_outputs))
 
 /// Once its pins are built the demultiplexer says how many outputs it has.
-/obj/item/integrated_circuit/transfer/demultiplexer/proc/describe_outputs()
+/obj/item/integrated_circuit/transfer/demultiplexer/proc/describe_outputs() as null
 	desc += " It has [number_of_outputs] output pins."
 	extended_desc += " This demultiplexer has a range from 1 to [outputs.len]."
 
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/integrated_circuit/transfer/pulsedemultiplexer)
 	setup(PROC_REF(describe_pulse_outputs))
 
 /// Once its pins are built the pulse demultiplexer says how many outputs it has.
-/obj/item/integrated_circuit/transfer/pulsedemultiplexer/proc/describe_pulse_outputs()
+/obj/item/integrated_circuit/transfer/pulsedemultiplexer/proc/describe_pulse_outputs() as null
 	desc += " It has [number_of_outputs] output pins."
 	extended_desc += " This pulse demultiplexer has a range from 1 to [activators.len - 1]."
 

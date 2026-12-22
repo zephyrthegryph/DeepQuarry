@@ -1,34 +1,34 @@
-GLOBAL_LIST(construction_frame_wall)
-GLOBAL_LIST(construction_frame_floor)
+GLOBAL_LIST(construction_frame_wall) //: list(/datum/frame/frame_types)
+GLOBAL_LIST(construction_frame_floor) //: list(/datum/frame/frame_types)
 
-/proc/populate_frame_types()
+/proc/populate_frame_types() as null
 	//Create global frame type list if it hasn't been made already.
 	GLOB.construction_frame_wall = list()
 	GLOB.construction_frame_floor = list()
-	for(var/R in subtypesof(/datum/frame/frame_types))
+	for(var/R /*: path /datum/frame/frame_types */ in subtypesof(/datum/frame/frame_types))
 		var/datum/frame/frame_types/type = new R
 		if(type.frame_style == FRAME_STYLE_WALL)
-			GLOB.construction_frame_wall += type
+			LAZYADD(GLOB.construction_frame_wall, type)
 		else
-			GLOB.construction_frame_floor += type
+			LAZYADD(GLOB.construction_frame_floor, type)
 
 //////////////////////////////
 // Frame Type Datum - Describes the frame structures that can be created from a frame item.
 //////////////////////////////
 /datum/frame/frame_types
-	var/icon_override		// Icon to set on frame object when building. If null icon is unchanged.
-	var/name					// Name assigned to the frame object.
+	var/icon_override		/* Icon to set on frame object when building. If null icon is unchanged. */ //: /icon|text|null
+	var/name					/* Name assigned to the frame object. */ //: text|null
 	var/frame_size = 5 as num			// Sheets of metal required to build.
-	var/frame_class				// Determines construction method.  "machine", "computer", "alarm", or "display"
-	var/circuit					// Type path of the circuit board that comes built in with this frame. Null to require adding a circuit.
+	var/frame_class				/* Determines construction method.  "machine", "computer", "alarm", or "display" */ //: text|null
+	var/circuit					/* Type path of the circuit board that comes built in with this frame. Null to require adding a circuit. */ //: text|path|null
 	var/frame_style = FRAME_STYLE_FLOOR as text	// "floor" or "wall"
-	var/x_offset				// For wall frames: pixel_x
-	var/y_offset				// For wall frames: pixel_y
+	var/x_offset				/* For wall frames: pixel_x */ //: num|null
+	var/y_offset				/* For wall frames: pixel_y */ //: num|null
 
 /// A private copy of a frame type. A frame owns its frame_type, so a frame built from a shared
 /// entry (GLOB.construction_frame_*) or from a board's board_type (which the board owns) takes a copy.
 /// Some boards hold text ("other") instead of an instance: that passes through unchanged.
-/proc/frame_type_copy(value)
+/proc/frame_type_copy(value /*: /datum/frame/frame_types */) /*returns: param(value)|/datum/frame/frame_types*/
 	var/datum/frame/frame_types/source = value
 	if(!istype(source))
 		return value
@@ -44,7 +44,7 @@ GLOBAL_LIST(construction_frame_floor)
 	return copy
 
 // Get the icon state to use at a given state.  Default implementation is based on the frame's name
-/datum/frame/frame_types/proc/get_icon_state(state)
+/datum/frame/frame_types/proc/get_icon_state(state as num) as text
 	var/type = lowertext(name)
 	type = replacetext(type, " ", "_")
 	return "[type]_[state]"
@@ -307,9 +307,9 @@ SOURCE_DEF(frame_class)
 	var/need_circuit = TRUE as num
 	var/datum/frame/frame_types/frame_type = new /datum/frame/frame_types/machine
 
-	var/list/components
-	var/list/req_components = null
-	var/list/req_component_names = null
+	var/list/components //: list(/obj/item)
+	var/list/req_components = null //: list(path = num)
+	var/list/req_component_names = null //: list(path = text)
 
 CAPABILITIES(/obj/structure/frame)
 	setup(PROC_REF(prepare_placed_frame))
@@ -336,10 +336,10 @@ CAPABILITIES(/obj/structure/frame)
 	if(circuit)
 		. += "It has \a [circuit] installed."
 
-/obj/structure/frame/proc/update_desc()
+/obj/structure/frame/proc/update_desc() as null
 	var/D
 	if(req_components)
-		var/list/component_list = list()
+		var/list/component_list /*: list(text) */ = list()
 		for(var/I in req_components)
 			if(req_components[I] > 0)
 				component_list += "[num2text(req_components[I])] [req_component_names[I]]"
@@ -355,14 +355,14 @@ CAPABILITIES(/obj/structure/frame)
 		look.set_icon(frame_type.icon_override)
 	look.state(frame_type.get_icon_state(state))
 
-/obj/structure/frame/proc/check_components(mob/user as mob)
+/obj/structure/frame/proc/check_components(mob/user as mob) as null
 	rel_take_all(src, nameof(components))
 	req_components = circuit.req_components.Copy()
 	for(var/A in circuit.req_components)
 		req_components[A] = circuit.req_components[A]
 	req_component_names = circuit.req_components.Copy()
 	for(var/ct_path in req_components)
-		var/obj/ct = ct_path
+		var/obj/ct /*: path /obj */ = ct_path
 		req_component_names[ct_path] = initial(ct.name)
 
 /// Whether the frame is being placed, and its frame type (its constructor params).
@@ -370,7 +370,7 @@ CAPABILITIES(/obj/structure/frame)
 /obj/structure/frame/var/datum/frame/frame_types/type_at_make
 
 /// Placed-frame construction is one ordered job: copy, offsets, circuit, then graph seed.
-/obj/structure/frame/proc/prepare_placed_frame()
+/obj/structure/frame/proc/prepare_placed_frame() as null
 	if(building)
 		rel_set(src, nameof(frame_type), frame_type_copy(type_at_make))
 		set_state(FRAME_PLACED)
@@ -397,7 +397,7 @@ CAPABILITIES(/obj/structure/frame)
 // frame_construction.dm. Stock parts still go in here until C6.
 
 /// Old attackby.
-/obj/structure/frame/proc/interaction_item(datum/act/op/A)
+/obj/structure/frame/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/P = A.held
 	// A construction tool with no step here does nothing (it used to stop at its *_act hook).
@@ -434,7 +434,7 @@ CAPABILITIES(/obj/structure/frame)
 
 	return OP_PASS
 
-/obj/structure/frame/proc/install_part(mob/user, obj/item/P, defer_feedback = FALSE)
+/obj/structure/frame/proc/install_part(mob/user, obj/item/P, defer_feedback = FALSE as num) as num
 	var/installed_part = FALSE
 	for(var/I in req_components)
 		if(!istype(P, I) || (req_components[I] == 0))
@@ -469,7 +469,7 @@ CAPABILITIES(/obj/structure/frame)
 	to_chat(user, span_warning("You cannot add that component to the machine!"))
 	return FALSE
 
-/obj/structure/frame/proc/mass_install_parts(mob/user, obj/item/storage/S)
+/obj/structure/frame/proc/mass_install_parts(mob/user, obj/item/storage/S) as num
 	var/installed_part = FALSE
 	for(var/obj/item/P in contents_of(S))
 		installed_part |= install_part(user, P, TRUE)

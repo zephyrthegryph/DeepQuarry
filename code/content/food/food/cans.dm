@@ -16,13 +16,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans)
 	op("shake", in_hand(), stance(I_HURT), priority(OP_PRIORITY_NORMAL + 1), when(not(REAGENT_CONTAINER_LID_OPEN)), label("Shake it"), then(PROC_REF(shaken_up)))
 
 /// The unlucky sometimes shake a can without meaning to.
-/obj/item/reagent_containers/food/drinks/cans/proc/maybe_unlucky(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/cans/proc/maybe_unlucky(datum/act/op/A) as num
 	if(has_trait(A.actor, TRAIT_UNLUCKY) && prob(10)) // Because it's always funny
 		set_shaken(shaken + 10)
 	return OP_OK
 
 /// Shaken in a hostile stance.
-/obj/item/reagent_containers/food/drinks/cans/proc/shaken_up(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/cans/proc/shaken_up(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("You shake [src]."))
 	set_shaken(shaken + 3)
 	return OP_OK
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans)
 			consume(src, user)
 
 /// The can settles a little each step while it is shaken.
-/obj/item/reagent_containers/food/drinks/cans/proc/cans_step(datum/act/timer/A)
+/obj/item/reagent_containers/food/drinks/cans/proc/cans_step(datum/act/timer/A) as null
 	var/delta = 2 SECONDS
 	set_shaken(max(0, shaken - delta / (1 SECONDS)))
 
@@ -278,9 +278,9 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/cans/bodaplus)
 
 /obj/item/reagent_containers/food/drinks/cans/bodaplus
 	/// The surplus flavouring it rolled (rolls()): 15 units.
-	var/flavouring
+	var/flavouring //: text|null
 
-/obj/item/reagent_containers/food/drinks/cans/bodaplus/proc/flavouring_contents()
+/obj/item/reagent_containers/food/drinks/cans/bodaplus/proc/flavouring_contents() as /list /*returns: list(text = num)*/
 	return flavouring ? list("[flavouring]" = 15) : null
 
 /obj/item/reagent_containers/food/drinks/cans/redarmy

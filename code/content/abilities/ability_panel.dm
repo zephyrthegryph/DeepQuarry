@@ -25,7 +25,7 @@
 	savefile_key = "ability_order"
 	savefile_identifier = PREFERENCE_PLAYER
 
-/datum/preference/ability_order/is_valid(value)
+/datum/preference/ability_order/is_valid(value /*: list(text) */)
 	if(!islist(value))
 		return FALSE
 	for(var/id in value)
@@ -33,8 +33,8 @@
 			return FALSE
 	return TRUE
 
-/datum/preference/ability_order/pref_deserialize(input, datum/preferences/preferences)
-	var/list/cleaned = list()
+/datum/preference/ability_order/pref_deserialize(input /*: list(text) */, datum/preferences/preferences)
+	var/list/cleaned /*: list(text) */ = list()
 	if(!islist(input))
 		return cleaned
 	for(var/id in input)
@@ -50,7 +50,7 @@
 	return FALSE
 
 /// The categories in the order they are listed by default.
-/proc/ability_category_rank(category)
+/proc/ability_category_rank(category as text) as num
 	switch(category)
 		if(ABILITY_CATEGORY_ITEMS)
 			return 1
@@ -69,17 +69,17 @@
 /// The abilities of `user` that the tab lists now, in the player's order: the saved order, then what it does not place by category and gain order.
 /// An entry that is not listed (an item action the player cannot do now: ability_listed()) is left out, and so is an item's ability that has no hotkey
 /// (ability_in_tab(): it is in the item's Inspect tab).
-/proc/ordered_abilities(mob/user)
+/proc/ordered_abilities(mob/user) /*returns: list(/datum/action)*/
 	if(!user)
 		return list()
-	var/list/listed = list()
+	var/list/listed /*: list(/datum/action) */ = list()
 	for(var/datum/action/entry as anything in user.actions)
 		if(!QDELETED(entry) && entry.ability_in_tab() && entry.ability_listed())
 			listed += entry
 	return ability_order_sorted(listed, user.client?.prefs?.read_preference(/datum/preference/ability_order))
 
 /// The abilities that can have a hotkey (ability_bindable()), in the tab's order: the first ABILITY_HOTKEY_SLOTS of them stand in the number-key slots.
-/proc/bindable_abilities(mob/user)
+/proc/bindable_abilities(mob/user) /*returns: list(/datum/action)*/
 	. = list()
 	for(var/datum/action/entry as anything in ordered_abilities(user))
 		if(entry.ability_bindable())
@@ -87,9 +87,9 @@
 
 /// `abilities` in the order of `saved` (a list of ability ids): the ones it names first, in its order, then the rest by category and by the
 /// order they came in. An id that is not among the abilities is ignored; two abilities with one id keep the order they came in.
-/proc/ability_order_sorted(list/abilities, list/saved)
-	var/list/result = list()
-	var/list/keys = list()
+/proc/ability_order_sorted(list/abilities /*: list(/datum/action) */, list/saved /*: list(null|text) */) /*returns: list(/datum/action)*/
+	var/list/result /*: list(/datum/action) */ = list()
+	var/list/keys /*: list(num) */ = list()
 	var/index = 0
 	for(var/datum/action/entry as anything in abilities)
 		if(QDELETED(entry))
@@ -110,7 +110,7 @@
 
 /// The order to save when the player puts `picked` (abilities, in the new order) on the tab: their ids first, then the ids of `previous` (the order
 /// saved so far) that are not among them, so an ability the player does not have now keeps its place after the ones they do.
-/proc/ability_order_to_save(list/picked, list/previous)
+/proc/ability_order_to_save(list/picked /*: list(/datum/action) */, list/previous /*: list(text) */) as /list /*returns: list(text)*/
 	var/list/saved = list()
 	for(var/datum/action/entry as anything in picked)
 		saved |= entry.ability_id()
@@ -120,24 +120,27 @@
 
 /// The abilities of `user` that the refs of a reorder name, in that order, or null when they are not exactly the abilities `user` has now (each
 /// once): a message that names too few, too many, a stranger's or a repeated one is refused.
-/proc/ability_order_from_refs(mob/user, list/order)
+/proc/ability_order_from_refs(mob/user, list/order /*: list(null|text) */) as /list /*returns: list(/datum/action)*/
 	if(!islist(order))
 		return null
 	if(length(order) != length(ordered_abilities(user)))
 		return null
-	var/list/picked = list()
+	var/list/picked /*: list(/datum/action) */ = list()
 	for(var/ref in order)
-		var/datum/action/entry = handle_get(ref)
-		if(!istype(entry) || entry.action_owner() != user || (entry in picked))
+		var/datum/referent = handle_get(ref)
+		if(!istype(referent, /datum/action))
+			return null
+		var/datum/action/entry = referent
+		if(entry.action_owner() != user || (entry in picked))
 			return null
 		picked += entry
 	return picked
 
 /// The ability in hotkey slot `slot` (1 to ABILITY_HOTKEY_SLOTS) of `user`, or null: the slots are the first abilities of the list that opt in to a hotkey.
-/proc/ability_in_slot(mob/user, slot)
+/proc/ability_in_slot(mob/user, slot as num) as /datum/action
 	if(!isnum(slot) || slot < 1 || slot > ABILITY_HOTKEY_SLOTS)
 		return null
-	var/list/abilities = bindable_abilities(user)
+	var/list/abilities /*: list(/datum/action) */ = bindable_abilities(user)
 	if(slot > length(abilities))
 		return null
 	return abilities[slot]
@@ -145,22 +148,22 @@
 // ---- The mob side ----
 
 /// The mob's abilities (what is in the list, or what any of it shows) changed: its Abilities tab is sent again shortly.
-/mob/proc/abilities_changed()
+/mob/proc/abilities_changed() as null
 	if(!client)
 		return
 	ability_panel_of(client).queue_push()
 
 /// The state an ability depends on changed (an item was equipped, the mob fell, was cuffed): the tab is refreshed. Called by the items and states
 /// whose abilities become usable or not.
-/mob/proc/update_mob_action_buttons()
+/mob/proc/update_mob_action_buttons() as null
 	abilities_changed()
 
 /// The mob's stat or a status (stunned, ...) changed: an item action's availability depends on them (ability_listed()), so the tab is sent again.
 /// Only a mob with a player has a tab to refresh.
-/mob/proc/abilities_state_wanted(datum/act/A)
+/mob/proc/abilities_state_wanted(datum/act/A) as num
 	return !!client
 
-/mob/proc/abilities_state_changed(datum/act/A)
+/mob/proc/abilities_state_changed(datum/act/A) as null
 	log_input("Ability: [key_name(src)] state changed (stat or status): the Abilities tab is refreshed for what the player can do now.")
 	abilities_changed()
 
@@ -172,7 +175,7 @@
 	sync_op_abilities()
 
 /// Uses `entry` for this mob as from the tab (`via` = "tab") or a hotkey ("slot 3"): the entry's refusal is told to the player, the use is logged.
-/mob/proc/use_ability_entry(datum/action/entry, via)
+/mob/proc/use_ability_entry(datum/action/entry, via as text) as num
 	if(!entry || QDELETED(entry) || entry.action_owner() != src)
 		log_input("Input: [key_name(src)] tried to use an ability they do not have ([via]).")
 		return FALSE
@@ -188,7 +191,7 @@
 	return entry.Trigger() ? TRUE : FALSE
 
 /// Uses the ability in hotkey slot `slot` of this mob's list. FALSE when the slot is empty.
-/mob/proc/use_ability_slot(slot)
+/mob/proc/use_ability_slot(slot as num) as num
 	var/datum/action/entry = ability_in_slot(src, slot)
 	if(!entry)
 		log_input("Input: [key_name(src)] pressed ability slot [slot] with nothing in it.")
@@ -197,7 +200,7 @@
 
 /// The resources shown at the top of the tab: rows of list("name", "value", "max", "color") ("max" null for a number with no bar). A species, a
 /// state or a mob type adds its own.
-/mob/proc/ability_resources()
+/mob/proc/ability_resources() as /list /*returns: list(list(text = num|text))*/
 	return list()
 
 /mob/living/ability_resources()
@@ -206,11 +209,11 @@
 		. += list(shadekin.ability_resource())
 
 /// The shadekin's energy as a resource row.
-/datum/shadekin/proc/ability_resource()
+/datum/shadekin/proc/ability_resource() as /list /*returns: list(text = num|text)*/
 	return list("name" = "Energy", "value" = round(shadekin_get_energy()), "max" = round(shadekin_get_max_energy()), "color" = "#9b6bff")
 
 /// The shadekin's energy changed: the tab shows it (the push coalesces and waits a moment, so a steady gain is not a message per tick).
-/datum/shadekin/proc/energy_changed(datum/act/A)
+/datum/shadekin/proc/energy_changed(datum/act/A) as null
 	owner?.abilities_changed()
 
 // ---- The client's panel ----
@@ -238,31 +241,34 @@ CAPABILITIES(/datum/ability_panel)
 	return owner
 
 /// Sends the panel a moment from now; a push already waiting covers this one.
-/datum/ability_panel/proc/queue_push()
+/datum/ability_panel/proc/queue_push() as null
 	if(after_pending(src, "ability_push"))
 		return
 	after(src, ABILITY_PANEL_PUSH_DELAY, PROC_REF(push), key = "ability_push")
 
 /// Sends the panel's data to the client's stat panel.
-/datum/ability_panel/proc/push()
+/datum/ability_panel/proc/push() as null
 	var/client/player = owner()
 	if(!player?.stat_panel?.is_ready())
 		log_input("Input: Abilities tab data for [player ? key_name(player) : "nobody"] not sent (stat panel not ready).")
 		return
-	// The own ops a requirement hid or showed since the last push (sync_op_abilities()): the list is what the player can use now. A change
-	// queues one more push, which finds nothing to change.
+	// The own ops a requirement hid or showed since the last push.
 	var/mob/viewer = player.mob
+	var/list/menu_rows = viewer ? op_menu(viewer, viewer, null) : null
 	if(viewer)
-		viewer.sync_op_abilities(null, viewer.op_own_shown_keys())
+		viewer.sync_op_abilities(null, viewer.op_own_shown_keys(menu_rows))
+		// Grant and Remove queue a refresh. Their current list is about to
+		// be sent here. Changes during or after delivery can still schedule.
+		cancel_after(src, "ability_push")
 	// A push whose data is what the tab shows (a resource moved less than its shown rounding) is dropped by the window.
-	player.stat_panel.send_message("update_abilities", payload(player.mob), same_key = "update_abilities")
+	player.stat_panel.send_message("update_abilities", payload(viewer, menu_rows), same_key = "update_abilities")
 
 /// The panel's data: the entries in order, with the resources, for `user`.
-/datum/ability_panel/proc/payload(mob/user)
-	return ability_panel_data(user)
+/datum/ability_panel/proc/payload(mob/user, list/menu_rows /*: list(record(key = text, label = text, enabled = num, reason = text|null, id = text, name = text, desc = text|null)) */ = null) as /list /*returns: list(text = json)*/
+	return ability_panel_data(user, menu_rows)
 
 /// The stat panel's message for this panel (a button in the Abilities tab): `action` and its arguments.
-/datum/ability_panel/proc/act(action, list/params)
+/datum/ability_panel/proc/act(action as text, list/params /*: list(text = json) */) as num
 	var/mob/user = owner()?.mob
 	if(!user)
 		log_input("Input: Abilities tab action '[action]' from [owner() ? key_name(owner()) : "nobody"] who has no mob.")
@@ -271,7 +277,7 @@ CAPABILITIES(/datum/ability_panel)
 
 /// A message of this mob's Abilities tab: `action` ("use": the ability whose handle is `params["ref"]`; "reorder": the refs of the new order) and its
 /// parameters, as the page sent them (decoded JSON: a handle is text).
-/mob/proc/ability_tab_message(action, list/params)
+/mob/proc/ability_tab_message(action as text, list/params /*: list(text = json) */) as num
 	if(!islist(params))
 		log_input("Input: [key_name(src)] sent an Abilities tab action '[action]' with no parameters.")
 		return FALSE
@@ -288,8 +294,8 @@ CAPABILITIES(/datum/ability_panel)
 
 /// The tab dropped an ability into a new place: `order` is the refs of every ability in the new order. It must be exactly the mob's abilities.
 /// The order is saved by ability id (kept after the abilities the player does not have now) and logged.
-/datum/ability_panel/proc/act_reorder(mob/user, list/order)
-	var/list/picked = ability_order_from_refs(user, order)
+/datum/ability_panel/proc/act_reorder(mob/user, list/order) as num
+	var/list/picked /*: list(/datum/action) */ = ability_order_from_refs(user, order)
 	if(!picked)
 		log_input("Input: [key_name(user)] sent an ability order that is not their abilities.")
 		return FALSE
@@ -303,20 +309,21 @@ CAPABILITIES(/datum/ability_panel)
 	return TRUE
 
 /// The ability ids of a list of abilities, in its order.
-/proc/ability_ids_of(list/abilities)
+/proc/ability_ids_of(list/abilities /*: list(/datum/action) */) as /list /*returns: list(null|text)*/
 	. = list()
 	for(var/datum/action/entry as anything in abilities)
 		. += entry.ability_id()
 
 /// What the tab shows for `user`: "abilities" (the listed entries in the player's order), "resources" and "slots".
-/proc/ability_panel_data(mob/user)
+/proc/ability_panel_data(mob/user, list/menu_rows /*: list(record(key = text, label = text, enabled = num, reason = text|null, id = text, name = text, desc = text|null)) */ = null) as /list /*returns: list(text = json)*/
 	var/list/entries = list()
-	var/list/abilities = ordered_abilities(user)
+	var/list/abilities /*: list(/datum/action) */ = ordered_abilities(user)
 	// The op entries' refusals come from the mob's op menu: read once for the push, not once per entry.
-	var/list/menu_rows = null
-	for(var/datum/action/op_ability/op_entry in abilities)
-		menu_rows = op_menu(user, user, null)
-		break
+	if(isnull(menu_rows))
+		for(var/datum/action/op_ability/op_entry in abilities)
+			if(!op_entry.action_target())
+				menu_rows = op_menu(user, user, null)
+				break
 	// The hotkey slots go to the first abilities that opt in to a hotkey, not to whatever stands first.
 	var/slot = 0
 	for(var/datum/action/entry as anything in abilities)
@@ -329,14 +336,14 @@ CAPABILITIES(/datum/ability_panel)
 	return list("abilities" = entries, "resources" = user ? user.ability_resources() : list(), "slots" = ABILITY_HOTKEY_SLOTS)
 
 /// One entry's data: the fields the tab shows (no picture: the tab is text). `slot` is its hotkey slot, null when it has none.
-/proc/ability_entry_data(datum/action/entry, slot, list/menu_rows = null)
+/proc/ability_entry_data(datum/action/entry, slot as num, list/menu_rows /*: list(record(key = text, label = text, enabled = num, reason = text|null, id = text, name = text, desc = text|null)) */ = null) as /list /*returns: list(text = null|num|text)*/
 	var/toggled = entry.ability_toggled()
 	return list(
 		"ref" = handle_text(handle_of(entry)), // as text: a handle past a million does not survive a number in json
 		"id" = entry.ability_id(),
 		"name" = entry.name,
 		"desc" = entry.ability_desc(),
-		"category" = entry.ability_category,
+		"category" = entry.panel_group(),
 		"cost" = entry.ability_cost(),
 		"cooldown" = entry.ability_cooldown_left(),
 		"toggled" = isnull(toggled) ? null : (toggled ? TRUE : FALSE),
@@ -344,3 +351,33 @@ CAPABILITIES(/datum/ability_panel)
 		"refusal" = entry.ability_refusal(menu_rows),
 		"slot" = slot,
 	)
+
+/// Display grouping is distinct from source category, which is part of saved hotkey IDs.
+/datum/action/proc/panel_group() as text
+	return ability_category
+
+/datum/action/op_ability/panel_group()
+	if(ability_category != ABILITY_CATEGORY_GENERAL && ability_category != ABILITY_CATEGORY_SPECIES && ability_category != ABILITY_CATEGORY_ITEMS)
+		return ..()
+	switch(op_key)
+		if("alt_appearance", "customize_appearance", "pick_eye_color", "set_eye_colour", "squirrel_color", "toggle_eyeglow", "toggle_glowy_stomach", "toggle_gender_identity_vr", "pick_name", "change_name", "recolour", "toggle_decals", "reskin", "recolour_channels", "change_color")
+			return "Appearance"
+		if("message_mob", "screen_message", "set_mail_tag", "hang_up", "show_text_messages", "toggle_laugh", "manual_laugh", "mmi_verb_toggle_radio", "ghost_whisper", "pray", "rally_pack")
+			return "Communication"
+		if("vore_check_nutrition", "print_healthbars", "purge_nutrition", "toggle_devour", "holo_nom_menu", "nom", "bot_nom", "sizespell", "toggle_sizespell", "reenter_soulcatcher")
+			return "Feeding & Size"
+		if("blood_crawl", "dark_tunneling", "demonic_phase_shift", "mount", "toggle_vtec", "pai_hide", "hide", "shift", "fold_up", "fold_out", "transition", "return_to_body")
+			return "Movement"
+		if("cmd_show_laws", "allowmodification", "backup_ping", "break_bolt", "bond_brain", "ejectself", "paiInterface", "reset_record_view", "store_core", "wipe_software", "sensor_mode", "pick_shell", "toggle_module_1", "toggle_module_2", "toggle_module_3", "spark_plug", "refill_extinguisher")
+			return "Systems"
+		if("berserk", "do_flash", "do_strike", "fire_quill", "demon_bite", "blood_burst", "knockout_victim", "dark_maw", "clear_dark_maws", "toggle_defense_mode", "resist_control", "resist_control_dominate", "set_level", "strength")
+			return "Combat & Defense"
+		if("eject_cargo", "gripper_drop", "protean_removebag_verb", "protean_removerig_verb", "borrow_vac_self", "toggle_lights", "toggle_grabbability")
+			return "Equipment"
+		if("create_area", "xeno_build", "spawn_egg", "create_shade", "create_factory", "create_node", "create_resource", "create_shield_power", "expand_blob_power", "auto_attack", "auto_node", "auto_resource", "auto_factory")
+			return "Construction & Summoning"
+		if("feed_on_organ", "eat_space_weather", "evolve", "medicate_host", "regenerate_other", "secrete_chemicals", "infest_host", "inject_victim", "release_host", "uninfest", "dark_respite")
+			return "Biology"
+	if(findtext(op_key, "chameleon_change_verb") || findtext(op_key, "_shred_verb"))
+		return "Appearance"
+	return ..()

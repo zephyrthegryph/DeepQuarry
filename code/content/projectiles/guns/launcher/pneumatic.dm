@@ -13,7 +13,7 @@
 	fire_delay = 50
 	fire_sound = SFX_WEAPONS_GRENADE_LAUNCHER // Formerly tablehit1.ogg but I like this better -Ace
 
-	var/fire_pressure									// Used in fire checks/pressure checks.
+	var/fire_pressure as num|null									// Used in fire checks/pressure checks.
 	var/hopper_size = ITEMSIZE_NORMAL as num					// Hopper intake size.
 	/// How many hopper-sized things the hopper holds (its cell grid is sized for them).
 	var/hopper_count = 5 as num
@@ -21,7 +21,7 @@
 
 	var/obj/item/storage/item_storage
 	var/pressure_setting = 10 as num							// Percentage of the gas in the tank used to fire the projectile.
-	var/possible_pressure_amounts = list(5,10,20,25,50) // Possible pressure settings.
+	var/possible_pressure_amounts = list(5,10,20,25,50) /* Possible pressure settings. */ //: list(num)
 	var/force_divisor = 400 as num								// Force equates to speed. Speed/5 equates to a damage multiplier for whoever you hit.
 														// For reference, a fully pressurized oxy tank at 50% gas release firing a health
 														// analyzer with a force_divisor of 10 hit with a damage multiplier of 3000+.
@@ -37,18 +37,18 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 		then(PROC_REF(pneumatic_verb_set_pressure)))
 	ref_one(nameof(tank))
 
-/obj/item/gun/launcher/pneumatic/proc/configure_hopper()
+/obj/item/gun/launcher/pneumatic/proc/configure_hopper() as null
 	item_storage.name = "hopper"
 	item_storage.restrict_hold(null, hopper_size)
 	item_storage.size_grid_for(hopper_count, hopper_size)
 	item_storage.use_sound = null
 
 /// The pressure question's title.
-/obj/item/gun/launcher/pneumatic/proc/pressure_title(datum/act/op/A)
+/obj/item/gun/launcher/pneumatic/proc/pressure_title(datum/act/op/A) as text
 	return "[src]"
 
 /// Old Set Valve Pressure verb.
-/obj/item/gun/launcher/pneumatic/proc/pneumatic_verb_set_pressure(datum/act/op/A)
+/obj/item/gun/launcher/pneumatic/proc/pneumatic_verb_set_pressure(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/N = A.step_value("pressure")
 	if(N)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 		to_chat(user, "You dial the pressure valve to [pressure_setting]%.")
 	return OP_OK
 
-/obj/item/gun/launcher/pneumatic/proc/eject_tank(mob/user) //Remove the tank.
+/obj/item/gun/launcher/pneumatic/proc/eject_tank(mob/user) as null //Remove the tank.
 	if(!tank())
 		to_chat(user, "There's no tank in [src].")
 		return
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 	user.put_in_hands(tank())
 	rel_clear(src, nameof(tank))
 
-/obj/item/gun/launcher/pneumatic/proc/unload_hopper(mob/user)
+/obj/item/gun/launcher/pneumatic/proc/unload_hopper(mob/user) as null
 	if(contents_count(item_storage) > 0)
 		var/obj/item/removing = item_storage.contents[contents_count(item_storage)]
 		item_storage.remove_from_storage(removing, src.loc, user)
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 		to_chat(user, "There is nothing to remove in \the [src].")
 
 /// Old attack_hand.
-/obj/item/gun/launcher/pneumatic/proc/interaction_hand(datum/act/op/A)
+/obj/item/gun/launcher/pneumatic/proc/interaction_hand(datum/act/op/A) as num
 	if(A.actor.get_inactive_hand() == src)
 		unload_hopper(A.actor)
 	else
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 		item_storage.try_insert(W, user)
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/pneumatic/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/launcher/pneumatic/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/gun/launcher/pneumatic)
 
 /obj/item/gun/launcher/pneumatic/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += "The valve is dialed to [pressure_setting]%."
 		if(tank())
 			. += "The tank dial reads [tank().air_contents.return_pressure()] kPa."
@@ -210,12 +210,12 @@ CAPABILITIES(/obj/item/cannonframe)
 		stage_step(4, 5, item(/obj/item/transfer_valve), label("Install the transfer valve"), consumes(), wait(0), says(MSG(cannon_frame/valve))))
 	op("finish", lit_welder(fuel = 0), label("Weld the valve"), when(req_stage(nameof(buildstate), 5)), wait(0), says(MSG(cannon_frame/valve_welded)), then(PROC_REF(finished)))
 
-/obj/item/cannonframe/proc/tool_sounds(datum/act/op/A)
+/obj/item/cannonframe/proc/tool_sounds(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 100, 1)
 	return OP_OK
 
 /// The valve welded in, the frame is a pneumatic cannon.
-/obj/item/cannonframe/proc/finished(datum/act/op/A)
+/obj/item/cannonframe/proc/finished(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 100, 1)
 	replace_with(src, /obj/item/gun/launcher/pneumatic)
 	return OP_OK

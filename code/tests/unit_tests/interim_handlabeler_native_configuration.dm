@@ -3,7 +3,7 @@
 	exercise_configuration()
 	test_driver_end()
 
-/datum/unit_test/interim_handlabeler_native_configuration/proc/exercise_configuration()
+/datum/unit_test/interim_handlabeler_native_configuration/proc/exercise_configuration() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/hand_labeler/labeler = allocate(/obj/item/hand_labeler, T)

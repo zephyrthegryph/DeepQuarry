@@ -44,7 +44,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 // END RESEARCH DATUMS
 // BEGIN ABILITY VERBS
 
-/mob/living/silicon/ai/proc/malf_electrical_pulse()
+/mob/living/silicon/ai/proc/malf_electrical_pulse() as null
 	var/price = 15
 	var/mob/living/silicon/ai/user = src
 	if(!ability_prechecks(user, price) || !res_spend(user, RES_CPU, price, actor = user))
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 			AP.atom_break()
 
 
-/mob/living/silicon/ai/proc/malf_hack_camera()
+/mob/living/silicon/ai/proc/malf_hack_camera() as null
 	var/price = 100
 	var/mob/living/silicon/ai/user = src
 
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 
 	user.malf_pick_target(REGISTRY_MEMBERS(REGISTRY_CAMERAS), "Hack Camera", "Select the camera to hack:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_camera_picked))
 
-/mob/living/silicon/ai/proc/malf_camera_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_camera_picked(datum/act/request/A) as null
 	var/price = 100
 	if(!A.answer)
 		return
@@ -78,7 +78,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 	open_request_valid(src, /datum/prompt/choice, TYPE_PROC_REF(/mob/living/silicon/ai, malf_hack_camera_chosen), TYPE_PROC_REF(/mob/living/silicon/ai, malf_able), answerer = src, title = "Hack Camera", question = "Select required action:", choices = list("Reset", "Add X-Ray", "Add Motion Sensor", "Add EMP Shielding"), subject = target, costs = list("[RES_CPU]" = price), ask_flags = ASK_CONSCIOUS, timeout = 0)
 
 /// The pick is paid for only when it changed the camera (OP_REFUSED releases the CPU set aside).
-/mob/living/silicon/ai/proc/malf_hack_camera_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_hack_camera_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return OP_REFUSED
 	var/mob/living/silicon/ai/user = src
@@ -117,11 +117,11 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 			return OP_REFUSED
 	return OP_OK
 
-/mob/living/silicon/ai/proc/malf_emergency_forcefield()
+/mob/living/silicon/ai/proc/malf_emergency_forcefield() as null
 	var/mob/living/silicon/ai/user = src
 	user.malf_pick_target(user.malf_visible(/turf), "Emergency Forcefield", "Select where to project the forcefield:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_forcefield_picked))
 
-/mob/living/silicon/ai/proc/malf_forcefield_picked(datum/act/request/A)
+/mob/living/silicon/ai/proc/malf_forcefield_picked(datum/act/request/A) as null
 	var/price = 275
 	if(!A.answer)
 		return
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 	after(user, 2 SECONDS, TYPE_PROC_REF(/mob/living/silicon/ai, hacking_done))
 
 
-/mob/living/silicon/ai/proc/malf_machine_overload()
+/mob/living/silicon/ai/proc/malf_machine_overload() as null
 	var/price = 400
 	var/mob/living/silicon/ai/user = src
 
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 
 	user.malf_pick_target(user.malf_visible(/obj/machinery), "Machine Overload", "Select the machine to overload:", TYPE_PROC_REF(/mob/living/silicon/ai, malf_overload_picked))
 
-/mob/living/silicon/ai/proc/malf_overload_picked(datum/act/request/pick)
+/mob/living/silicon/ai/proc/malf_overload_picked(datum/act/request/pick) as null
 	var/price = 400
 	if(!pick.answer)
 		return
@@ -225,6 +225,6 @@ CAPABILITIES(/datum/malf_research_ability/manipulation/emergency_forcefield)
 // END ABILITY VERBS
 
 /// The end of a malfunctioning AI's machine overload.
-/obj/machinery/proc/malf_overload_boom(explosion_intensity)
+/obj/machinery/proc/malf_overload_boom(explosion_intensity as num) as null
 	explosion(get_turf(src), round(explosion_intensity/4),round(explosion_intensity/2),round(explosion_intensity),round(explosion_intensity * 2))
 	destroyed(src, null, "explosion")

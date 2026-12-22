@@ -14,9 +14,9 @@
 
 	wall_type = /turf/simulated/wall/titanium
 	floor_type = /turf/simulated/floor/reinforced
-	var/list/supplied_drop_types
+	var/list/supplied_drop_types //: list(/mob/living)
 	var/door_type = /obj/structure/droppod_door //: path
-	var/drop_type = /mob/living/simple_mob/animal/passive/bird/parrot //: path /atom/movable|text|/datum/supply_drop_loot
+	var/drop_type = /mob/living/simple_mob/animal/passive/bird/parrot //: path /atom/movable|path /datum/supply_drop_loot|null
 	var/auto_open_doors as num|null
 
 	var/placement_explosion_dev =   1 as num
@@ -24,13 +24,12 @@
 	var/placement_explosion_light = 6 as num
 	var/placement_explosion_flash = 4 as num
 
-/datum/random_map/droppod/New(seed, tx, ty, tz, tlx, tly, do_not_apply, do_not_announce, supplied_drop, list/supplied_drops, automated)
+/datum/random_map/droppod/New(seed /*: num|null */, tx, ty, tz, tlx, tly, do_not_apply as num, do_not_announce as num, datum/supply_drop_loot/supplied_drop, list/supplied_drops /*: list(/mob/living) */, automated as num)
 
 	if(supplied_drop)
-		drop_type = supplied_drop
+		drop_type = supplied_drop.type
 	else if(islist(supplied_drops) && supplied_drops.len)
 		supplied_drop_types = supplied_drops
-		drop_type = "custom"
 	if(automated)
 		auto_open_doors = 1
 
@@ -89,7 +88,7 @@
 			return
 	return ..()
 
-/datum/random_map/droppod/get_appropriate_path(value)
+/datum/random_map/droppod/get_appropriate_path(value /*: num */)
 	if(value == SD_FLOOR_TILE || value == SD_SUPPLY_TILE)
 		return floor_type
 	else if(value == SD_WALL_TILE)
@@ -110,7 +109,7 @@
 		return null
 	return get_dir(middle, target)
 
-/datum/random_map/droppod/get_additional_spawns(value, turf/T, spawn_dir)
+/datum/random_map/droppod/get_additional_spawns(value /*: num */, turf/T, spawn_dir as num)
 
 	// Splatter anything under us that survived the explosion.
 	if(value != SD_EMPTY_TILE && contents_count(T))
@@ -126,7 +125,7 @@
 	else if(value == SD_SUPPLY_TILE)
 		get_spawned_drop(T)
 
-/datum/random_map/droppod/proc/get_spawned_drop(turf/T)
+/datum/random_map/droppod/proc/get_spawned_drop(turf/T) as null
 	var/obj/structure/bed/chair/C = new(T)
 	set_glow(C, GLOW(3, null, "#CC0000"))
 	var/mob/living/drop
@@ -163,14 +162,14 @@
 ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on your location.", ADMIN_CATEGORY_FUN_DROP_POD)
 	ask_drop_pod_step(user.mob, list(), DROP_POD_PATH)
 
-/datum/admin_verb/call_drop_pod/proc/drop_pod_candidates()
-	var/list/candidates = list()
+/datum/admin_verb/call_drop_pod/proc/drop_pod_candidates() as /list /*returns: list(text = /client)*/
+	var/list/candidates /*: list(text = /client) */ = list()
 	for(var/client/player in GLOB.clients)
 		if(player.mob && isobserver(player.mob))
 			candidates[player.ckey] = player
 	return candidates
 
-/datum/admin_verb/call_drop_pod/proc/drop_pod_state_refusal(datum/request/R)
+/datum/admin_verb/call_drop_pod/proc/drop_pod_state_refusal(datum/request/R) as text
 	if(QDELETED(R.answerer) || !R.answerer.client)
 		return "gone"
 	var/list/state = R.captured
@@ -179,7 +178,7 @@ ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on
 	if(R.step_name == DROP_POD_COUNT && !isnull(R.value) && R.value <= 0)
 		return "invalid count"
 	if(state[DROP_POD_PLAYER] == "Yes")
-		var/list/candidates = drop_pod_candidates()
+		var/list/candidates /*: list(text = /client) */ = drop_pod_candidates()
 		if(!length(candidates))
 			return "no candidates"
 		if(R.step_name == DROP_POD_CKEY && !isnull(R.value) && !candidates[R.value])
@@ -188,7 +187,7 @@ ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on
 			return "candidate left"
 	return null
 
-/datum/admin_verb/call_drop_pod/proc/drop_pod_refusal_notice(mob/user, reason)
+/datum/admin_verb/call_drop_pod/proc/drop_pod_refusal_notice(mob/user, reason as text) as null
 	if(reason == "no candidates")
 		to_chat(user, "There are no candidates for a drop pod launch.")
 	else if(reason == "candidate left")
@@ -232,7 +231,7 @@ ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on
 	box.tgui_interact(user)
 	return box
 
-/datum/admin_verb/call_drop_pod/proc/ask_drop_pod_step(mob/user, list/state, step)
+/datum/admin_verb/call_drop_pod/proc/ask_drop_pod_step(mob/user, list/state, step as text) as null
 	switch(step)
 		if(DROP_POD_PATH)
 			open_request(src, /datum/prompt/choice/admin_drop_pod, PROC_REF(drop_pod_answered), answerer = user, captured = state.Copy(), step_name = step, question = "Select a mob type.", title = "Drop Pod Selection", choices = subtypesof(/mob/living))
@@ -247,7 +246,7 @@ ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on
 		if(DROP_POD_SURE)
 			open_request(src, /datum/prompt/choice/admin_drop_pod, PROC_REF(drop_pod_answered), answerer = user, captured = state.Copy(), step_name = step, question = "Are you SURE you wish to deploy this drop pod? It will cause a sizable explosion and gib anyone underneath it.", title = "Danger!", choices = list("No","Yes"), buttons = TRUE)
 
-/datum/admin_verb/call_drop_pod/proc/drop_pod_answered(datum/act/request/A)
+/datum/admin_verb/call_drop_pod/proc/drop_pod_answered(datum/act/request/A) as null
 	var/mob/actor = A.request.answerer
 	var/list/state = A.request.captured.Copy()
 	var/step = A.request.step_name
@@ -283,14 +282,14 @@ ADMIN_VERB(call_drop_pod, R_FUN, "Call Drop Pod", "Call an immediate drop pod on
 			if(state[DROP_POD_SURE] == "Yes")
 				launch_drop_pod(actor.client, state)
 
-/datum/admin_verb/call_drop_pod/proc/launch_drop_pod(client/user, list/state)
+/datum/admin_verb/call_drop_pod/proc/launch_drop_pod(client/user, list/state) as null
 	var/spawn_path = state[DROP_POD_PATH]
 	var/spawn_count = state[DROP_POD_COUNT] || 0
-	var/list/candidates = drop_pod_candidates()
+	var/list/candidates /*: list(text = /client) */ = drop_pod_candidates()
 	var/client/selected_player = candidates[state[DROP_POD_CKEY]]
 	var/antag_type = state[DROP_POD_ANTAG]
 	var/mob/living/spawned_mob
-	var/list/spawned_mobs = list()
+	var/list/spawned_mobs /*: list(/mob/living) */ = list()
 	if(selected_player)
 		// Spawn the mob in nullspace for now.
 		spawned_mob = new spawn_path()

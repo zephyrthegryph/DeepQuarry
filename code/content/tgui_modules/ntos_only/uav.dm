@@ -3,8 +3,8 @@
 	ntos = TRUE
 	var/tmp/obj/item/uav/current_uav	//The UAV we're watching
 	var/signal_strength = 0 as num //Our last signal strength report (cached for a few seconds)
-	var/list/viewers // Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed)
-	var/list/watchers //Who's viewing a UAV through us (a relation list, kept by look()/unlook())
+	var/list/viewers /* Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed) */ //: list(/mob)
+	var/list/watchers /* Who's viewing a UAV through us (a relation list, kept by look()/unlook()) */ //: list(/mob)
 	var/adhoc_range = 30 as num //How far we can operate on a UAV without NTnet
 
 CAPABILITIES(/datum/tgui_module/uav)
@@ -20,7 +20,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 	ref_many(nameof(watchers))
 
 /// Re-tests the link to the watched UAV; a UAV that is gone or out of range is dropped (what ui_data() used to do on every few refreshes).
-/datum/tgui_module/uav/proc/signal_check(datum/act/timer/A)
+/datum/tgui_module/uav/proc/signal_check(datum/act/timer/A) as null
 	if(!current_uav())
 		return
 	if(QDELETED(current_uav()))
@@ -39,16 +39,17 @@ CAPABILITIES(/datum/tgui_module/uav)
 	data["signal_strength"] = signal_strength ? signal_strength >= 2 ? "High" : "Low" : "None"
 	data["in_use"] = LAZYLEN(watchers)
 
-	var/list/paired_map = list()
-	var/obj/item/modular_computer/mc_host = tgui_host()
-	if(istype(mc_host))
+	var/list/paired_map /*: list(list(text = null|num|text)) */ = list()
+	var/datum/ui_host = tgui_host()
+	if(istype(ui_host, /obj/item/modular_computer))
+		var/obj/item/modular_computer/mc_host = ui_host
 		for(var/obj/item/uav/U in mc_host.paired_uavs) // a relation list: deleted UAVs leave it
 			paired_map.Add(list(list("name" = "[U.nickname]", "uavref" = handle_of(U))))
 
 	data["paired_uavs"] = paired_map
 	return data
 
-/datum/tgui_module/uav/proc/ui_act_switch_uav(datum/act/op/A, switch_uav)
+/datum/tgui_module/uav/proc/ui_act_switch_uav(datum/act/op/A, switch_uav as text) as num
 	var/mob/user = A.actor
 	var/obj/item/modular_computer/mc_host = tgui_host()
 	var/obj/item/uav/U = istype(mc_host) ? ui_member(switch_uav, mc_host.paired_uavs, /obj/item/uav) : null // the handle of a UAV this computer lists
@@ -63,11 +64,12 @@ CAPABILITIES(/datum/tgui_module/uav)
 	set_current(U)
 	return TRUE
 
-/datum/tgui_module/uav/proc/ui_act_del_uav(datum/act/op/A, del_uav)
+/datum/tgui_module/uav/proc/ui_act_del_uav(datum/act/op/A, del_uav as text) as num
 	var/refstring = del_uav
-	var/obj/item/modular_computer/mc_host = tgui_host()
-	if(!istype(mc_host))
+	var/datum/ui_host = tgui_host()
+	if(!istype(ui_host, /obj/item/modular_computer))
 		return TRUE
+	var/obj/item/modular_computer/mc_host = ui_host
 	//Deleted UAVs have already left the (relation) list; match on the handle the UI sent
 	for(var/obj/item/uav/U in mc_host.paired_uavs)
 		if(handle_get(refstring) == U)
@@ -76,7 +78,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 			rel_remove(mc_host, nameof(/obj/item/modular_computer::paired_uavs), U)
 	return TRUE
 
-/datum/tgui_module/uav/proc/ui_act_view_uav(datum/act/op/A)
+/datum/tgui_module/uav/proc/ui_act_view_uav(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!current_uav())
 		return FALSE
@@ -84,7 +86,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 	if(!current_uav().state)
 		to_chat(user,span_warning("The screen freezes for a moment, before returning to the UAV selection menu. It's not able to connect to that UAV."))
 	else
-		if(get_dist(user, tgui_host()) > 1 || user.blinded)
+		if(exterior_dist(user, tgui_host()) > 1 || user.blinded)
 			return FALSE
 		else if(!viewing_uav(user))
 			start_coordinated_remoteview(src, user, current_uav(), viewers, /datum/remote_view_config/uav_control)
@@ -92,14 +94,14 @@ CAPABILITIES(/datum/tgui_module/uav)
 			user.reset_perspective()
 	return TRUE
 
-/datum/tgui_module/uav/proc/ui_act_power_uav(datum/act/op/A)
+/datum/tgui_module/uav/proc/ui_act_power_uav(datum/act/op/A) as num
 	if(!current_uav())
 		return FALSE
 	else if(current_uav().toggle_power())
 		PUBLISH(src, remote_view_clear)
 		return TRUE
 
-/datum/tgui_module/uav/proc/set_current(obj/item/uav/U)
+/datum/tgui_module/uav/proc/set_current(obj/item/uav/U) as null
 	if(current_uav() == U)
 		return
 
@@ -111,7 +113,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 		observe(U, /datum/notice/movable_z_changed, src, then(PROC_REF(current_uav_changed_z)))
 	PUBLISH(src, remote_view_clear)
 
-/datum/tgui_module/uav/proc/clear_current()
+/datum/tgui_module/uav/proc/clear_current() as null
 	if(!current_uav())
 		return
 
@@ -120,7 +122,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 	rel_clear(src, nameof(current_uav))
 	PUBLISH(src, remote_view_clear)
 
-/datum/tgui_module/uav/proc/current_uav_changed_z(datum/act/notice/N)
+/datum/tgui_module/uav/proc/current_uav_changed_z(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	set_signal_strength(get_signal_to(current_uav()))
 	if(!signal_strength)
@@ -129,7 +131,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 ////
 //// Finding signal strength between us and the UAV
 ////
-/datum/tgui_module/uav/proc/get_signal_to(atom/movable/AM)
+/datum/tgui_module/uav/proc/get_signal_to(atom/movable/AM) as num
 	// Following roughly the ntnet signal levels
 	// 0 is none
 	// 1 is weak
@@ -179,7 +181,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 		return
 	user.reset_perspective()
 
-/datum/tgui_module/uav/proc/viewing_uav(mob/user)
+/datum/tgui_module/uav/proc/viewing_uav(mob/user) as num
 	return (user in watchers)
 
 /datum/tgui_module/uav/look(mob/user)
@@ -206,9 +208,9 @@ CAPABILITIES(/datum/tgui_module/uav)
 /datum/remote_view_config/uav_control
 	relay_movement = TRUE
 	override_health_hud = TRUE
-	var/original_health_hud_icon
+	var/original_health_hud_icon //: /file|/icon|null
 
-/datum/remote_view_config/uav_control/handle_relay_movement( datum/remote_view/owner_component, mob/host_mob, direction)
+/datum/remote_view_config/uav_control/handle_relay_movement( datum/remote_view/owner_component, mob/host_mob, direction as num)
 	var/datum/tgui_module/uav/tgui_owner = owner_component.get_coordinator()
 	if(tgui_owner?.current_uav())
 		return tgui_owner.current_uav().relaymove(host_mob, direction, tgui_owner.signal_strength)
@@ -218,7 +220,7 @@ CAPABILITIES(/datum/tgui_module/uav)
 	var/datum/tgui_module/uav/tgui_owner = owner_component.get_coordinator()
 	if(!tgui_owner)
 		return
-	if(get_dist(host_mob, tgui_owner.tgui_host()) > 1 || !tgui_owner.current_uav())
+	if(exterior_dist(host_mob, tgui_owner.tgui_host()) > 1 || !tgui_owner.current_uav())
 		host_mob.reset_perspective()
 		return
 	// Apply hud

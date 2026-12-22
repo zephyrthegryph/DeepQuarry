@@ -19,7 +19,7 @@
 	attack_message_synth = ", and the fluid wears down on your components"
 	attack_verb = "splashes"
 
-/datum/blob_type/pressurized_slime/on_attack(obj/structure/blob/B, mob/living/victim, def_zone)
+/datum/blob_type/pressurized_slime/on_attack(obj/structure/blob/B, mob/living/victim, def_zone as text)
 	victim.water_act(5)
 	// Drowning: slime forced past internals floods the airway for a few seconds.
 	victim.body?.add_restriction(B, STAT_AIRWAY, 0, 4 SECONDS)
@@ -27,22 +27,23 @@
 	if(T)
 		T.wet_floor()
 
-/datum/blob_type/pressurized_slime/on_received_damage(obj/structure/blob/B, damage, damage_type)
+/datum/blob_type/pressurized_slime/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text)
 	wet_surroundings(B, damage)
 	return ..()
 
 /datum/blob_type/pressurized_slime/on_pulse(obj/structure/blob/B)
-	var/turf/simulated/T = get_turf(B)
-	if(!istype(T))
+	var/turf/base_turf = get_turf(B)
+	if(!istype(base_turf, /turf/simulated))
 		return
+	var/turf/simulated/T = base_turf
 	T.wet_floor()
 
 /datum/blob_type/pressurized_slime/on_death(obj/structure/blob/B)
 	B.visible_message(span_danger("The blob ruptures, spraying the area with liquid!"))
 	wet_surroundings(B, 50)
 
-/datum/blob_type/pressurized_slime/proc/wet_surroundings(obj/structure/blob/B, probability = 50)
-	for(var/turf/simulated/T in range(1, get_turf(B)))
+/datum/blob_type/pressurized_slime/proc/wet_surroundings(obj/structure/blob/B, probability = 50 as num) as null
+	for(var/turf/simulated/T in exterior_range(1, get_turf(B)))
 		if(prob(probability))
 			T.wet_floor()
 		for(var/atom/movable/AM in contents_of(T))

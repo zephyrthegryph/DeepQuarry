@@ -27,15 +27,15 @@ CAPABILITIES(/obj/item/starcaster_news)
 
 
 
-/obj/item/starcaster_news/proc/reader_selected(datum/act/op/A)
+/obj/item/starcaster_news/proc/reader_selected(datum/act/op/A) as num
 	A.actor.set_machine(src)
 	return OP_OK
 
 /// /obj/item/starcaster_news's window data.
 /obj/item/starcaster_news/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = num|text))|list(text = text)|null|num) */ = list()
 
-	var/list/all_articles = list()
+	var/list/all_articles /*: list(list(text = num|text)) */ = list()
 	data["showing_archived"] = !!show_archived
 	data["article"] = null
 	if(loaded_article()) 	// Viewing an article.
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/starcaster_news)
 
 	return data
 
-/obj/item/starcaster_news/proc/ui_act_prg_openarticle(datum/act/op/A, uid)
+/obj/item/starcaster_news/proc/ui_act_prg_openarticle(datum/act/op/A, uid as num) as num
 	. = TRUE
 	if(loaded_article())
 		return TRUE
@@ -67,11 +67,11 @@ CAPABILITIES(/obj/item/starcaster_news)
 			rel_set(src, nameof(/obj/item/starcaster_news::loaded_article_owned), N.clone())
 			break
 
-/obj/item/starcaster_news/proc/ui_act_prg_reset(datum/act/op/A)
+/obj/item/starcaster_news/proc/ui_act_prg_reset(datum/act/op/A) as num
 	. = TRUE
 	rel_clear(src, nameof(/obj/item/starcaster_news::loaded_article_owned)) // our private clone
 
-/obj/item/starcaster_news/proc/ui_act_prg_toggle_archived(datum/act/op/A)
+/obj/item/starcaster_news/proc/ui_act_prg_toggle_archived(datum/act/op/A) as num
 	. = TRUE
 	set_show_archived(!show_archived)
 

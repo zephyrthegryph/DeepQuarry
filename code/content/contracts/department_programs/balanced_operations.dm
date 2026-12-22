@@ -10,7 +10,7 @@
 	expected_duration = 120 MINUTES
 	contract_type = /datum/contract/social/balanced_operations
 
-/datum/contract_definition/social/program/balanced_operations/configure_contract(datum/contract/social/balanced_operations/contract, list/context)
+/datum/contract_definition/social/program/balanced_operations/configure_contract(datum/contract/social/balanced_operations/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "executive", "Executive budget sponsor", "Sets allocations and accepts accountability for the closed cycle.", list(DEPARTMENT_COMMAND), 1, 2)
 	add_social_role(contract, "delegate", "Department budget delegate", "Represents operating and workforce needs.", list(DEPARTMENT_ENGINEERING, DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_SECURITY, DEPARTMENT_CARGO, DEPARTMENT_CIVILIAN, DEPARTMENT_SYNTHETIC), 5, 9)

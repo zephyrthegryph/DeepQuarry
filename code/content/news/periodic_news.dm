@@ -101,16 +101,16 @@
 	the riots. More on this at 6."}
 	round_time = 60 * 60
 
-GLOBAL_LIST_EMPTY(announced_news_types)
-/proc/check_for_newscaster_updates(type)
+GLOBAL_LIST_EMPTY(announced_news_types) //: list(path)
+/proc/check_for_newscaster_updates(type) as null
 	for(var/subtype in subtypesof(type))
 		var/datum/news_announcement/news = new subtype()
 		// ALLOW(cooldown): news items are scheduled by configured round time, in seconds
 		if(news.round_time * 10 <= world.time && !(subtype in GLOB.announced_news_types))
-			GLOB.announced_news_types += subtype
+			LAZYADD(GLOB.announced_news_types, subtype)
 			announce_newscaster_news(news)
 
-/proc/announce_newscaster_news(datum/news_announcement/news)
+/proc/announce_newscaster_news(datum/news_announcement/news) as null
 	var/datum/feed_channel/sendto
 	for(var/datum/feed_channel/FC in GLOB.news_network.network_channels)
 		if(FC.channel_name == news.channel_name)

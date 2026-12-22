@@ -18,7 +18,7 @@ CAPABILITIES(/obj/structure/largecrate/animal/bugsect)
 	rolls(nameof(starts_with), PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls()): which animal is in the crate.
-/obj/structure/largecrate/animal/bugsect/proc/roll_starts_with(datum/roller/R)
+/obj/structure/largecrate/animal/bugsect/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(null|path)*/
 	return list(R.choose(list(/mob/living/simple_mob/vore/sect_drone, /mob/living/simple_mob/vore/sect_queen)))
 
 /obj/structure/largecrate/animal/swoopie

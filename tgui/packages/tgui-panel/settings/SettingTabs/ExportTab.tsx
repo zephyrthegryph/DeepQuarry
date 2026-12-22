@@ -20,12 +20,13 @@ import {
 import { MESSAGE_TYPES } from '../../chat/constants';
 import { purgeMessageArchive } from '../../chat/helpers';
 import { chatRenderer } from '../../chat/renderer';
-import { gameAtom } from '../../game/atoms';
+import { gameAtom, staffFiltersAtom } from '../../game/atoms';
 import { exportChatSettings, importChatSettings } from '../settingsImExport';
 import { useSettings } from '../use-settings';
 
 export const ExportTab = (props) => {
   const game = useAtomValue(gameAtom);
+  const staff = useAtomValue(staffFiltersAtom);
   const { settings, updateSettings, toggleInObject } = useSettings();
   const [purgeButtonText, setPurgeButtonText] = useState(
     'Purge message archive',
@@ -136,22 +137,24 @@ export const ExportTab = (props) => {
           </LabeledList>
           <Section>
             <Collapsible mt={1} color="transparent" title="Messages to log">
-              {MESSAGE_TYPES.map((typeDef) => (
-                <Button.Checkbox
-                  key={typeDef.type}
-                  checked={settings.storedTypes[typeDef.type]}
-                  onClick={() =>
-                    updateSettings({
-                      storedTypes: toggleInObject(
-                        settings.storedTypes,
-                        typeDef.type,
-                      ),
-                    })
-                  }
-                >
-                  {typeDef.name}
-                </Button.Checkbox>
-              ))}
+              {MESSAGE_TYPES.filter((typeDef) => staff || !typeDef.admin).map(
+                (typeDef) => (
+                  <Button.Checkbox
+                    key={typeDef.type}
+                    checked={settings.storedTypes[typeDef.type]}
+                    onClick={() =>
+                      updateSettings({
+                        storedTypes: toggleInObject(
+                          settings.storedTypes,
+                          typeDef.type,
+                        ),
+                      })
+                    }
+                  >
+                    {typeDef.name}
+                  </Button.Checkbox>
+                ),
+              )}
             </Collapsible>
           </Section>
         </>

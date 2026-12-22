@@ -16,7 +16,7 @@ MSG_DEF_SELF(recharger/pai_panel, "That won't fit in the recharger with its pane
 MSG_DEF_SELF(recharger/pai_fine, "That boops... it doesn't need to be recharged!")
 MSG_DEF_SELF(recharger/pai_empty, "That doesn't have a personality!")
 
-GLOBAL_LIST_INIT(allowed_recharger_devices, list(
+GLOBAL_LIST_INIT(allowed_recharger_devices, list( //: list(path)
 	/obj/item/gun/energy,
 	/obj/item/gun/magnetic,
 	/obj/item/melee/baton,
@@ -38,7 +38,7 @@ GLOBAL_LIST_INIT(allowed_recharger_devices, list(
 	/obj/item/medigun_backpack
 	))
 
-GLOBAL_LIST_INIT(allowed_wallcharger_devices, list(
+GLOBAL_LIST_INIT(allowed_wallcharger_devices, list( //: list(path)
 	/obj/item/gun/energy,
 	/obj/item/gun/magnetic,
 	/obj/item/melee/baton,
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(allowed_wallcharger_devices, list(
 	/obj/item/cell/device
 	))
 
-GLOBAL_LIST_INIT(recharger_battery_exempt, list(
+GLOBAL_LIST_INIT(recharger_battery_exempt, list( //: list(path)
 	/obj/item/ammo_casing/microbattery,
 	/obj/item/paicard,
 	/obj/item/gun/projectile/cell_loaded,
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 // ---- the slot's conditions ----
 
 /// Whether the held (or dragged) item is a device this recharger (or wall charger) takes: insert and insert_drag ask it.
-/obj/machinery/recharger/proc/takes_device(datum/act/op/A)
+/obj/machinery/recharger/proc/takes_device(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held_provider()
 	if(!held)
 		return MSG(req_failed)
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	return MSG(req_failed)
 
 /// Why this device cannot go in now, or null.
-/obj/machinery/recharger/proc/device_refusal(datum/act/op/A)
+/obj/machinery/recharger/proc/device_refusal(datum/act/op/A) /*returns: path*/
 	var/obj/item/G = A.held_provider()
 	if(charging)
 		return /datum/msg/recharger/occupied
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	return null
 
 /// Devices that charge without a cell of their own (a pAI card, microbatteries).
-/obj/machinery/recharger/proc/battery_exempt(obj/item/G)
+/obj/machinery/recharger/proc/battery_exempt(obj/item/G) as num
 	for(var/type in GLOB.recharger_battery_exempt)
 		if(istype(G, type))
 			return TRUE
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 
 
 /// A device goes in by hand: an unlucky person sometimes puts it in backwards, and it lands on the floor.
-/obj/machinery/recharger/proc/insert_device(datum/act/op/A)
+/obj/machinery/recharger/proc/insert_device(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/G = A.held
 	if(has_trait(user, TRAIT_UNLUCKY) && prob(10))
@@ -197,17 +197,17 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	return put_device(user, G)
 
 /// A device dragged onto it goes in (no luck involved).
-/obj/machinery/recharger/proc/drag_in_device(datum/act/op/A)
+/obj/machinery/recharger/proc/drag_in_device(datum/act/op/A) as num
 	return put_device(A.actor, A.dragged)
 
-/obj/machinery/recharger/proc/put_device(mob/user, obj/item/G)
+/obj/machinery/recharger/proc/put_device(mob/user, obj/item/G) as num
 	if(!varslot_insert(src, nameof(charging), G, user))
 		return OP_REFUSED
 	act_message(user, src, MSG_SELF("You insert [G] into %T%."), MSG_OTHERS("%U% inserts [G] into %T%."))
 	return OP_OK
 
 /// The empty hand takes the device out. A cyborg takes it with its gripper.
-/obj/machinery/recharger/proc/take_device(datum/act/op/A)
+/obj/machinery/recharger/proc/take_device(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/device = charging
 	if(!device || !user)
@@ -220,11 +220,11 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 // ---- the charge loop ----
 
 /// Powered, whole and bolted down.
-/obj/machinery/recharger/proc/usable()
+/obj/machinery/recharger/proc/usable() as num
 	return operable() && anchored
 
 /// The power mode and look this recharger should have: off when it cannot work, idle with nothing to charge, active while it charges.
-/obj/machinery/recharger/proc/settle_power()
+/obj/machinery/recharger/proc/settle_power() as null
 	if(!usable())
 		set_use_power(USE_POWER_OFF)
 		set_charge_phase(RECHARGER_IDLE)
@@ -239,17 +239,17 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 		set_charge_phase(RECHARGER_CHARGING)
 
 /// A device went in or out, or it was bolted or unbolted, or its power or casing changed: the power mode and look follow.
-/obj/machinery/recharger/proc/charging_changed(datum/act/A)
+/obj/machinery/recharger/proc/charging_changed(datum/act/A) as null
 	settle_power()
 
 /// One machine frame.
-/obj/machinery/recharger/proc/charge_frame(datum/act/timer/A)
+/obj/machinery/recharger/proc/charge_frame(datum/act/timer/A) as null
 	if(usable() && charging && !charging_complete())
 		charge_step()
 	settle_power()
 
 /// One frame of charging.
-/obj/machinery/recharger/proc/charge_step()
+/obj/machinery/recharger/proc/charge_step() as null
 	if(istype(charging, /obj/item/paicard))
 		charge_pai(charging)
 		return
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	else if(istype(charging, /obj/item/ammo_casing/microbattery))
 		charge_microbattery(charging)
 
-/obj/machinery/recharger/proc/charging_complete()
+/obj/machinery/recharger/proc/charging_complete() as num
 	if(!charging || istype(charging, /obj/item/paicard))
 		return FALSE
 	if(istype(charging, /obj/item/ammo_casing/microbattery))
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 	return C?.fully_charged()
 
 ///Charges PAIs.
-/obj/machinery/recharger/proc/charge_pai(obj/item/paicard/pcard)
+/obj/machinery/recharger/proc/charge_pai(obj/item/paicard/pcard) as null
 	if(pcard.is_damage_critical())
 		varslot_take(src, nameof(charging), null)
 		return
@@ -305,14 +305,14 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 		pcard.pai.full_restore()
 
 ///Charges microbatteries. One projectile at a time.
-/obj/machinery/recharger/proc/charge_microbattery(obj/item/ammo_casing/microbattery/batt)
+/obj/machinery/recharger/proc/charge_microbattery(obj/item/ammo_casing/microbattery/batt) as null
 	if(batt.shots_left >= initial(batt.shots_left))
 		batt.set_shots_left(initial(batt.shots_left))
 	else
 		batt.set_shots_left(batt.shots_left + 1)
 
 ///Charges cell magazines, one projectile at a time.
-/obj/machinery/recharger/proc/charge_cell_magazine(obj/item/ammo_magazine/cell_mag/magazine)
+/obj/machinery/recharger/proc/charge_cell_magazine(obj/item/ammo_magazine/cell_mag/magazine) as null
 	if(LAZYLEN(magazine.stored_ammo))
 		for(var/obj/item/ammo_casing/microbattery/shot_to_charge in magazine)
 			if(shot_to_charge.shots_left >= initial(shot_to_charge.shots_left))
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 			return
 
 ///Charges cell guns. First charges the currently chambered battery, then the batteries in the magazine.
-/obj/machinery/recharger/proc/charge_cell_gun(obj/item/gun/projectile/cell_loaded/cellgun)
+/obj/machinery/recharger/proc/charge_cell_gun(obj/item/gun/projectile/cell_loaded/cellgun) as null
 	var/obj/item/ammo_magazine/magazine = cellgun.ammo_magazine //CAN BE NULL.
 	var/obj/item/ammo_casing/microbattery/batt = cellgun.chambered //CAN BE NULL.
 
@@ -350,11 +350,11 @@ CAPABILITIES(/obj/machinery/recharger/wallcharger)
 			look.state(icon_state_idle)
 
 /// Within a few tiles it says what it holds.
-/obj/machinery/recharger/proc/examine_contents(datum/act/op/A)
+/obj/machinery/recharger/proc/examine_contents(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/user = A.actor
-	if(!user || get_dist(user, src) > 5)
+	if(!user || exterior_dist(user, src) > 5)
 		return null
-	var/list/lines = list("[charging ? "[charging]" : "Nothing"] is in [src].")
+	var/list/lines /*: list(text) */ = list("[charging ? "[charging]" : "Nothing"] is in [src].")
 	if(charging)
 		var/obj/item/cell/C = charging.get_cell()
 		if(C) // Sometimes we get things without cells in it.

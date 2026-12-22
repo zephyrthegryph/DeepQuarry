@@ -26,7 +26,7 @@
  * The composed value of a stat from its contributions. `rows` is a flat list of (value, priority, serial) triples. A stat with no
  * contributions is its base. FORMULA is not composed here (the formula proc is the value).
  */
-/proc/stat_combine(datum/stat_def/def, list/rows)
+/proc/stat_combine(datum/stat_def/def, list/rows) /*returns: num|text|path|list(text = num)*/
 	var/count = round(length(rows) / SC_STRIDE)
 	var/rule = def.rule
 	if(!count)
@@ -94,7 +94,7 @@
 				. |= rows[i + SC_VALUE]
 
 /// The value a hold gives the stat's rule when the hold carries none: a veto on ALL (FALSE), a force on ANY (TRUE). null for a rule that needs a value.
-/proc/stat_forcing_value(datum/stat_def/def)
+/proc/stat_forcing_value(datum/stat_def/def) as num
 	if(def.rule == STAT_RULE_ALL)
 		return FALSE
 	if(def.rule == STAT_RULE_ANY)
@@ -102,7 +102,7 @@
 	return null
 
 /// TRUE when two composed values are the same, including lists and masks.
-/proc/stat_values_equal(a, b)
+/proc/stat_values_equal(a /*: num|text|path|list(text = num) */, b as num) as num
 	if(islist(a) || islist(b))
 		if(!islist(a) || !islist(b))
 			return FALSE

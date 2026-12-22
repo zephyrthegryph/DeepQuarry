@@ -10,11 +10,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/s1/proc/run_gate()
+/datum/unit_test/s1/proc/run_gate() as null
 	return
 
 /// How many of `M`'s providers (held `held`) give every bit of `aff`.
-/datum/unit_test/s1/proc/providers_giving(mob/M, aff, obj/item/held = null)
+/datum/unit_test/s1/proc/providers_giving(mob/M, aff as num, obj/item/held = null) as num
 	. = 0
 	for(var/datum/prov/V as anything in providers_for(M, held))
 		if((V.aff() & aff) == aff)

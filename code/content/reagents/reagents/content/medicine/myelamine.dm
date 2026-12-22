@@ -24,7 +24,7 @@
 /datum/reagent/myelamine
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/myelamine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/myelamine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_set(STAT_BLURRY, min(M.status_units(STAT_BLURRY) + (repair_strength * removed), 250))
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
@@ -39,7 +39,7 @@
 			H.mend(TREAT_TISSUE_REPAIR, wound_heal * 3.5, O)
 			H.mend(TREAT_VESSEL_REPAIR, sweet_zone ? REAGENT_KNIT_AMOUNT : wound_heal, O)
 
-/datum/reagent/myelamine/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/myelamine/overdose(mob/living/carbon/M, alien as num, removed as num)
 	//Heals slightly faster at the cost of high toxins. Honestly you should never do this, but whatever.
 	..()
 	if(ishuman(M))

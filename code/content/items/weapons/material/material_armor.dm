@@ -11,7 +11,7 @@
 	var/material_slowdown_multiplier = 0.5 as num
 
 /// Material clothing takes its material once its parents' init is done.
-/obj/item/clothing/proc/take_default_material()
+/obj/item/clothing/proc/take_default_material() as null
 	if(default_material) // May still be null if a material was not specified as a default.
 		set_material(default_material)
 
@@ -19,7 +19,7 @@
 	return material
 
 // Debating if this should be made an /obj/item/ proc.
-/obj/item/clothing/proc/set_material(new_material)
+/obj/item/clothing/proc/set_material(new_material as text) as null
 	material = get_material_by_name(new_material)
 	if(!material)
 		spent(src)
@@ -34,11 +34,11 @@
 		record_material_composition()
 
 /// How many sheets of its material this armour is made of (what it is worth when crushed or recycled).
-/obj/item/clothing/proc/material_sheets()
+/obj/item/clothing/proc/material_sheets() as num
 	return 2
 
 /// The armour is made of its material, so it breaks down into that material, not into the cloth of a plain garment: its sheets' worth of the material (an alloy's parts each in proportion).
-/obj/item/clothing/proc/record_material_composition()
+/obj/item/clothing/proc/record_material_composition() as null
 	var/list/matter = material.get_matter()
 	var/sheets = material_sheets()
 	for(var/material_id in matter)
@@ -50,11 +50,11 @@
 
 // This is called when someone wearing the object gets hit in some form (melee, bullet_act(), etc).
 // Note that this cannot change if someone gets hurt, as it merely reacts to being hit.
-/obj/item/clothing/proc/clothing_impact(obj/source, damage)
+/obj/item/clothing/proc/clothing_impact(obj/source, damage as num) as null
 	if(material && damage)
 		material_impact(source, damage)
 
-/obj/item/clothing/proc/material_impact(obj/source, damage)
+/obj/item/clothing/proc/material_impact(obj/source, damage as num) as null
 	if(!material || unbreakable)
 		return
 
@@ -87,12 +87,12 @@
 		repair_damage(-wear)
 
 /// Material armour worn out by hits shatters. Fire and acid destroy it outright.
-/obj/item/clothing/atom_destruction(damage_flag)
+/obj/item/clothing/atom_destruction(damage_flag as num|text)
 	if(!material || damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	shatter()
 
-/obj/item/clothing/proc/shatter()
+/obj/item/clothing/proc/shatter() as null
 	if(!material)
 		return
 	if(loc?.release_refusal(src))
@@ -110,7 +110,7 @@
 	consume(src)
 
 // Might be best to make ablative vests a material armor using a new material to cut down on this copypaste.
-/obj/item/clothing/suit/armor/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(!material) // No point checking for reflection.
 		return ..()
 
@@ -125,13 +125,13 @@
 	if(material.spatial_instability && prob(material.spatial_instability))
 		act_message(user, src, others = span_danger("%T% flashes %U% clear of [attack_text]!"))
 		var/list/turfs = new/list()
-		for(var/turf/T in orange(round(material.spatial_instability / 10) + 1, user))
+		for(var/turf/T in exterior_orange(round(material.spatial_instability / 10) + 1, user))
 			if(istype(T,/turf/space)) continue
 			if(T.density) continue
 			if(T.x>world.maxx-6 || T.x<6)	continue
 			if(T.y>world.maxy-6 || T.y<6)	continue
 			turfs += T
-		if(!turfs.len) turfs += pick(/turf in orange(6))
+		if(!turfs.len) turfs += pick(/turf in exterior_orange(6))
 		var/turf/picked = pick(turfs)
 		if(!isturf(picked)) return
 
@@ -166,7 +166,7 @@
 
 				return PROJECTILE_CONTINUE // complete projectile permutation
 
-/proc/calculate_material_armor(amount)
+/proc/calculate_material_armor(amount as num) as num
 	var/result = 1 - MATERIAL_ARMOR_COEFFICENT * amount / (1 + MATERIAL_ARMOR_COEFFICENT * abs(amount))
 	result = result * 100
 	result = abs(result - 100)
@@ -174,7 +174,7 @@
 
 #undef MATERIAL_ARMOR_COEFFICENT
 
-/obj/item/clothing/proc/update_armor()
+/obj/item/clothing/proc/update_armor() as null
 	if(material)
 		var/melee_armor = 0, bullet_armor = 0, laser_armor = 0, energy_armor = 0, bomb_armor = 0
 
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/material/armor_plating)
 	op("plate_item", item(/obj/item), priority(OP_PRIORITY_PART + 1), then(PROC_REF(armor_plating_item)))
 
 /// Old attackby: wire the plate, or join two plates into makeshift armour.
-/obj/item/material/armor_plating/proc/armor_plating_item(datum/act/op/A)
+/obj/item/material/armor_plating/proc/armor_plating_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/stack/cable_coil))
@@ -389,7 +389,7 @@ CAPABILITIES(/obj/item/material/armor_plating)
 				consume(src, user)
 				return OP_PASS
 
-/obj/item/material/armor_plating/insert/proc/welder_used(datum/act/op/A)
+/obj/item/material/armor_plating/insert/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/weldingtool/S = tool.get_welder()
@@ -406,7 +406,7 @@ CAPABILITIES(/obj/item/material/armor_plating/insert)
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), wait(0), then(PROC_REF(wirecutter_used)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
-/obj/item/material/armor_plating/insert/proc/wirecutter_used(datum/act/op/A)
+/obj/item/material/armor_plating/insert/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You split the plate down the middle, and joint it at the elbow."))
 	user.drop_from_inventory(src)
@@ -431,7 +431,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/bucket)
 	op("bucket_helmet_material", item(/obj/item/stack/material), label("Reinforce"), then(PROC_REF(bucket_helmet_material)))
 
 /// Old attackby: two sheets of material make a makeshift helmet.
-/obj/item/clothing/head/helmet/bucket/proc/bucket_helmet_material(datum/act/op/A)
+/obj/item/clothing/head/helmet/bucket/proc/bucket_helmet_material(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/material/S = A.held
 	if(S.use(2))

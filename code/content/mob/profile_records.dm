@@ -5,7 +5,7 @@
 /// The character's background, records, flavour text, nickname, starting kit choices and say verbs.
 /datum/record/identity
 	/// Age in years (pure fluff).
-	var/age = 30
+	var/age = 30 as num
 	var/home_system = "" as text
 	var/birthplace = "" as text
 	var/citizenship = "" as text
@@ -21,10 +21,10 @@
 	/// The one examine text of a mob without zones (robots, simple mobs); a human's is built from flavor_texts.
 	var/flavor_text = "" as text|null
 	/// A human's examine text by zone ("general", "head", ...). Lazy.
-	var/list/flavor_texts
-	var/nickname = null
+	var/list/flavor_texts //: list(text = text)
+	var/nickname = null //: text|null
 	/// A custom species name the character gives itself (shown in place of the species name); null for none.
-	var/custom_species = null
+	var/custom_species = null //: text|null
 	/// The headset, backpack and PDA kinds the player chose.
 	var/headset = 1 as num
 	var/backbag = 2 as num
@@ -32,10 +32,10 @@
 	/// The suit sensor setting a worn jumpsuit starts on (1 off ... 5 random).
 	var/sensorpref = 5 as num
 	var/custom_speech_bubble = "default" as text
-	var/custom_say = null
-	var/custom_ask = null
-	var/custom_whisper = null
-	var/custom_exclaim = null
+	var/custom_say = null //: text|null
+	var/custom_ask = null //: text|null
+	var/custom_whisper = null //: text|null
+	var/custom_exclaim = null //: text|null
 
 /mob
 	/// Who the character says they are (a profile record, built before init).

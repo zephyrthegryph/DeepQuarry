@@ -1,5 +1,5 @@
-/proc/quest_from_above(mob/target, specific_quest, mob/actor)
-	var/list/quests = list("Search",
+/proc/quest_from_above(mob/target, specific_quest, mob/actor) as null
+	var/list/quests /*: list(text) */ = list("Search",
 							"Collect",
 							"Drink",
 							"Eat",
@@ -7,12 +7,12 @@
 							"Clean",
 							"Wear",
 							"Pet")
-	var/list/searchables = list("Trash Piles",
+	var/list/searchables /*: list(text) */ = list("Trash Piles",
 								"Lockers",
 								"Backpacks",
 								"Trash Cans and Disposal Units",
 								"Co-worker's Pockets")
-	var/list/collectables = list("Rare Coins",
+	var/list/collectables /*: list(text) */ = list("Rare Coins",
 								"Figurines",
 								"Protein Shakes",
 								"Non-Lethal Weapons",
@@ -20,7 +20,7 @@
 								"Mega Nukies",
 								"Kinky Toys",
 								"Plushies")
-	var/list/locations = list("Redgate Locations",
+	var/list/locations /*: list(text) */ = list("Redgate Locations",
 								"High Security Areas",
 								"Medbay Rooms",
 								"Security Rooms",
@@ -29,7 +29,7 @@
 								"Engineering Rooms",
 								"Deep Space Locations",
 								"Research Rooms")
-	var/list/pets = list("Mice",
+	var/list/pets /*: list(text) */ = list("Mice",
 						"Mothroaches",
 						"Canines",
 						"Plushies",
@@ -51,13 +51,13 @@
 				number_of_times = rand(3,10)
 				complete_quest = "[chosen_one] [number_of_times] [chosen_two]!"
 			if("Drink")
-				var/list/drink_list = typesof(/obj/item/reagent_containers/food/drinks)
+				var/list/drink_list /*: list(path) */ = typesof(/obj/item/reagent_containers/food/drinks)
 				var/obj/item/reagent_containers/food/drinks/pick_drink = pick(drink_list)
 				chosen_two = pick_drink.name
 				number_of_times = rand(2,6)
 				complete_quest = "[chosen_one] [number_of_times] [chosen_two]s!"
 			if("Eat")
-				var/list/snack_list = typesof(/obj/item/reagent_containers/food/snacks)
+				var/list/snack_list /*: list(path) */ = typesof(/obj/item/reagent_containers/food/snacks)
 				var/obj/item/reagent_containers/food/snacks/pick_snack = pick(snack_list)
 				chosen_two = pick_snack.name
 				number_of_times = rand(2,6)
@@ -67,10 +67,10 @@
 				number_of_times = rand(2,8)
 				complete_quest = "[chosen_one] [number_of_times] [chosen_two]!"
 			if("Wear")
-				var/clothing_options = typesof(/obj/item/clothing)
-				var/obj/item/clothing/clothing_one = pick(clothing_options)
-				var/obj/item/clothing/clothing_two = pick(clothing_options)
-				var/obj/item/clothing/clothing_three = pick(clothing_options)
+				var/list/clothing_options = typesof(/obj/item/clothing)
+				var/obj/item/clothing/clothing_one /*: path /obj/item/clothing */ = pick(clothing_options)
+				var/obj/item/clothing/clothing_two /*: path /obj/item/clothing */ = pick(clothing_options)
+				var/obj/item/clothing/clothing_three /*: path /obj/item/clothing */ = pick(clothing_options)
 				complete_quest = "[chosen_one] as many of the following as you can find: [clothing_one.name], [clothing_two.name] and [clothing_three.name]!"
 			if("Pet")
 				chosen_two = pick(pets)

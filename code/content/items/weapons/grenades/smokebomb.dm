@@ -7,11 +7,11 @@
 	item_state = "flashbang"
 	hud_state = "grenade_smoke"
 	var/datum/effect/effect/system/smoke_spread/bad/smoke
-	var/smoke_color
+	var/smoke_color //: text|null
 	var/smoke_strength = 8 as num
 
 /// Declared setup: attach smoke, after its parents initialize.
-/obj/item/grenade/smokebomb/proc/attach_smoke()
+/obj/item/grenade/smokebomb/proc/attach_smoke() as null
 	smoke.attach(src)
 
 CAPABILITIES(/obj/item/grenade/smokebomb)
@@ -26,10 +26,10 @@ CAPABILITIES(/obj/item/grenade/smokebomb)
 	start_effect_sprayer(smoke, smoke_strength, 'sound/effects/smoke.ogg', smoke_color)
 
 /// Old attackby with a multitool: the smoke takes the chosen colour.
-/obj/item/grenade/smokebomb/proc/smoke_color_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/grenade/smokebomb/proc/smoke_color_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(R?.value)
-		smoke_color = R.value
+		smoke_color = text_or_null(R.value)
 	return OP_PASS
 
 /obj/item/grenade/smokebomb/primed

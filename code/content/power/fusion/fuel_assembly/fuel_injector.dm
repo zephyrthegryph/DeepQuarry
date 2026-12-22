@@ -11,7 +11,7 @@
 
 
 	var/fuel_usage = 30 as num
-	var/id_tag
+	var/id_tag //: text|null
 	var/obj/item/fuel_assembly/cur_assembly
 
 	/// It is firing its rod into the field (its console's switch).
@@ -58,29 +58,29 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	anchored = TRUE
 
 /// One step while it injects: it stops when it cannot work, else it fires.
-/obj/machinery/fusion_fuel_injector/proc/inject_step(datum/act/timer/A)
+/obj/machinery/fusion_fuel_injector/proc/inject_step(datum/act/timer/A) as null
 	if(!operable())
 		StopInjecting()
 		return
 	Inject()
 
-/obj/machinery/fusion_fuel_injector/proc/ident_entered(datum/act/op/A)
-	var/datum/prompt/text/answer = A.answer
+/obj/machinery/fusion_fuel_injector/proc/ident_entered(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value && A.actor?.Adjacent(src))
-		set_id_tag(answer.value)
+		set_id_tag(text_or_null(answer.value))
 	return OP_OK
 
-/obj/machinery/fusion_fuel_injector/proc/rod_inserted(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/rod_inserted(datum/act/op/A) as num
 	return swap_rod(A.actor, A.held)
 
-/obj/machinery/fusion_fuel_injector/proc/blitz_inserted(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/blitz_inserted(datum/act/op/A) as num
 	. = swap_rod(A.actor, A.held)
 	if(cur_assembly == A.held)
 		visible_message(span_warning("The fuel injector begins to shake and whirr violently as it tries to accept the blitz rod!"))
 		after(src, 3 SECONDS, PROC_REF(blitz_boom))
 
 /// The held rod goes in; the one it held comes out into the actor's hands.
-/obj/machinery/fusion_fuel_injector/proc/swap_rod(mob/user, obj/item/fuel_assembly/held)
+/obj/machinery/fusion_fuel_injector/proc/swap_rod(mob/user, obj/item/fuel_assembly/held) as num
 	if(cur_assembly)
 		act_message(user, src, others = span_infoplain(span_bold("%U%") + " swaps %T%'s [cur_assembly] for \a [held]."))
 	else
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 		user.put_in_hands(old_assembly)
 	return OP_OK
 
-/obj/machinery/fusion_fuel_injector/proc/rod_taken(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/rod_taken(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/fuel_assembly/removed = rel_take(src, nameof(cur_assembly))
 	removed.forceMove(get_turf(src))
@@ -102,43 +102,43 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	act_message(user, src, others = span_infoplain(span_bold("%U%") + " removes \the [removed] from %T%."))
 	return OP_OK
 
-/obj/machinery/fusion_fuel_injector/proc/maintenance_available(mob/user)
+/obj/machinery/fusion_fuel_injector/proc/maintenance_available(mob/user) as num
 	if(!injecting)
 		return TRUE
 	to_chat(user, span_warning("Shut \the [src] off first!"))
 	return FALSE
 
-/obj/machinery/fusion_fuel_injector/proc/wrench_used(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!maintenance_available(user))
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/fusion_fuel_injector/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!maintenance_available(user))
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/fusion_fuel_injector/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/fusion_fuel_injector/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!maintenance_available(user))
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/fusion_fuel_injector/proc/BeginInjecting()
+/obj/machinery/fusion_fuel_injector/proc/BeginInjecting() as null
 	if(!injecting && cur_assembly)
 		set_icon_state("injector1")
 		set_injecting(TRUE)
 		set_use_power(USE_POWER_IDLE)
 
-/obj/machinery/fusion_fuel_injector/proc/StopInjecting()
+/obj/machinery/fusion_fuel_injector/proc/StopInjecting() as null
 	if(injecting)
 		set_injecting(FALSE)
 		set_icon_state("injector0")
 		set_use_power(USE_POWER_OFF)
 
-/obj/machinery/fusion_fuel_injector/proc/Inject()
+/obj/machinery/fusion_fuel_injector/proc/Inject() as null
 	if(!injecting)
 		return
 	if(cur_assembly)
@@ -160,6 +160,6 @@ CAPABILITIES(/obj/machinery/fusion_fuel_injector)
 	else
 		StopInjecting()
 
-/obj/machinery/fusion_fuel_injector/proc/blitz_boom()
+/obj/machinery/fusion_fuel_injector/proc/blitz_boom() as null
 	explosion(loc,2,3,4,8)
 	spent(src)

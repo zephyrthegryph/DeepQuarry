@@ -15,7 +15,7 @@
 
 STATIC_ENTRY(obj_rules)
 
-/proc/obj_rules(tk_reach = null, redgate_allowed = null, micro_target = null, surgery_cleanliness = null, show_messages = null, sellable_type = null, broken_icon = null, show_examine = null, explosion_resistance = null, debris_entry = null, can_speak = null, insulation = null) as /datum/entry
+/proc/obj_rules(tk_reach = null as num, redgate_allowed = null as num, micro_target = null as num, surgery_cleanliness = null as num, show_messages = null as num, sellable_type /*: path */ = null, broken_icon = null as text, show_examine = null as num, explosion_resistance = null as num, debris_entry = null, can_speak = null as num, insulation = null as num) as /datum/entry
 	return entry_make(ENTRY_OBJ_RULES, null, list("tk_reach" = tk_reach, "redgate_allowed" = redgate_allowed, "micro_target" = micro_target, "surgery_cleanliness" = surgery_cleanliness, "show_messages" = show_messages, "sellable_type" = sellable_type, "broken_icon" = broken_icon, "show_examine" = show_examine, "explosion_resistance" = explosion_resistance, "debris_entry" = debris_entry, "can_speak" = can_speak, "insulation" = insulation))
 
 /datum/type_trait/obj_rules
@@ -24,12 +24,12 @@ STATIC_ENTRY(obj_rules)
 	var/redgate_allowed = TRUE as num
 	var/micro_target = FALSE as num
 	var/surgery_cleanliness = 0 as num
-	var/show_messages = null
-	var/sellable_type = null
-	var/broken_icon = null
+	var/show_messages = null //: num|null
+	var/sellable_type = null //: path|null
+	var/broken_icon = null //: text|null
 	var/show_examine = TRUE as num
 	var/explosion_resistance = 0 as num
-	var/list/debris_entry = null
+	var/list/debris_entry = null //: list(path = num)
 	var/can_speak = FALSE as num
 
 /datum/type_trait/obj_rules/copy_values(datum/type_trait/obj_rules/into)
@@ -60,39 +60,39 @@ READS_AS(/proc/rules_of, OBJ_RULES_KEY)
 	return type_trait_of(holder, ENTRY_OBJ_RULES)
 
 /// What a type declares (no instance): the old initial().
-/proc/rules_of_type(type) as /datum/type_trait/obj_rules
+/proc/rules_of_type(type /*: path */) as /datum/type_trait/obj_rules
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_OBJ_RULES)
 
-/obj/proc/set_tk_reach(value)
+/obj/proc/set_tk_reach(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "tk_reach", value)
 
-/obj/proc/set_redgate_allowed(value)
+/obj/proc/set_redgate_allowed(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "redgate_allowed", value)
 
-/obj/proc/set_micro_target(value)
+/obj/proc/set_micro_target(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "micro_target", value)
 
-/obj/proc/set_surgery_cleanliness(value)
+/obj/proc/set_surgery_cleanliness(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "surgery_cleanliness", value)
 
-/obj/proc/set_show_messages(value)
+/obj/proc/set_show_messages(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "show_messages", value)
 
-/obj/proc/set_sellable_type(value)
+/obj/proc/set_sellable_type(value /*: path */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "sellable_type", value)
 
-/obj/proc/set_broken_icon_state(value)
+/obj/proc/set_broken_icon_state(value /*: text */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "broken_icon", value)
 
-/obj/proc/set_show_examine(value)
+/obj/proc/set_show_examine(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "show_examine", value)
 
-/obj/proc/set_explosion_resistance(value)
+/obj/proc/set_explosion_resistance(value as num) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "explosion_resistance", value)
 
-/obj/proc/set_can_speak(value)
+/obj/proc/set_can_speak(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "can_speak", value)
 
-/obj/proc/set_insulation(value)
+/obj/proc/set_insulation(value /*: num */) as num
 	return set_trait(src, ENTRY_OBJ_RULES, "insulation", value)

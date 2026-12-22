@@ -21,7 +21,6 @@ REGISTRY_MEMBERSHIP(/obj/machinery/computer/security/telescreen/bodycamera, REGI
 /// Runs while it shows something. The camera view clearing alone (its bodycam destroyed) is handled
 /// in the step, which then stops showing, so the pinboard and `showing` are cleaned up too.
 CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
-	after_init(0, then(PROC_REF(show_vis_parts))) // the parts Initialize() built are shown once it returns (relations proposal D11)
 	configure(light_glow(color = "#FFEEDB"))
 	ref_one(nameof(showing), /atom)
 	started_work(step = PROC_REF(work_step), starts = TRUE, when = nameof(showing), wakes_on = list(nameof(showing)))
@@ -34,28 +33,25 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/telescreen/bodycamera))
 
 /// The pinboard the feed is shown on, cut to the screen, once it is made (setup(), before its radio is tuned).
-/obj/machinery/computer/security/telescreen/bodycamera/proc/make_pinboard()
-	var/static/icon/mask = icon('icons/obj/entertainment_monitor.dmi', "mask")
-
-	rel_set(src, nameof(bpinboard), add_vis_overlay(icon, "pinboard", layer = 0.1, alpha = 255, add_appearance_flags = KEEP_TOGETHER, add_vis_flags = VIS_INHERIT_ID|VIS_INHERIT_PLANE, unique = TRUE))
-	bpinboard.add_filter("screen cutter", 1, alpha_mask_filter(icon = mask))
+/obj/machinery/computer/security/telescreen/bodycamera/proc/make_pinboard() as null
+	rel_set(src, nameof(bpinboard), make_display_surface())
 
 /// The monitor's radio listens on the bodycam frequency once it is made.
-/obj/machinery/computer/security/telescreen/bodycamera/proc/tune_bodycam_radio()
+/obj/machinery/computer/security/telescreen/bodycamera/proc/tune_bodycam_radio() as null
 	bradio.listening = TRUE
 	bradio.broadcasting = FALSE
 	bradio.set_frequency(BDCM_FREQ)
-	bradio.canhear_range = world.view // Same as default sight range.
+	bradio.canhear_range = round(darksight_view_radius(world.view)) // Same as default sight range.
 	power_change()
 
 
 // stops showing its feed.
-/obj/machinery/computer/security/telescreen/bodycamera/on_destroy(force)
+/obj/machinery/computer/security/telescreen/bodycamera/on_destroy(force as num)
 	if(showing)
 		stop_showing()
 	..()
 
-/obj/machinery/computer/security/telescreen/bodycamera/proc/bodycam_toggle()
+/obj/machinery/computer/security/telescreen/bodycamera/proc/bodycam_toggle() as null
 	enabled = !enabled
 	if(!enabled)
 		stop_showing()
@@ -64,12 +60,12 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 		bradio?.on = TRUE
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/machinery/computer/security/telescreen/bodycamera/proc/click_input(datum/act/input/A)
+/obj/machinery/computer/security/telescreen/bodycamera/proc/click_input(datum/act/input/A) as text
 	if(!handle_click_with_actor(A.actor, A.params))
 		return INPUT_FALLTHROUGH
 
-/obj/machinery/computer/security/telescreen/bodycamera/proc/handle_click_with_actor(mob/user, params)
-	var/list/modifiers = params2list(params)
+/obj/machinery/computer/security/telescreen/bodycamera/proc/handle_click_with_actor(mob/user, params as text) as num
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	if(GLOB.input_router.click_is(modifiers, TYPE_TABLE_GET(GLOB.input_router, alternate_table), INPUT_ACTION_ALTERNATE))
 		if(isliving(user) && Adjacent(user) && !user.incapacitated())
 			bodycam_toggle()
@@ -82,13 +78,13 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 	return FALSE
 
 /// Follows the camera while it shows one; otherwise it sleeps until it is shown one.
-/obj/machinery/computer/security/telescreen/bodycamera/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/security/telescreen/bodycamera/proc/work_step(datum/act/timer/A) as null
 	var/atom/them = showing
 	var/obj/item/clothing/accessory/bodycam/bo_cam = the_camera
 	if(!bo_cam || get_turf(them) != get_turf(bo_cam))
 		stop_showing()
 
-/obj/machinery/computer/security/telescreen/bodycamera/proc/show_thing(atom/thing, obj/item/clothing/accessory/bodycam/other_thing)
+/obj/machinery/computer/security/telescreen/bodycamera/proc/show_thing(atom/thing, obj/item/clothing/accessory/bodycam/other_thing) as null
 	if(!enabled)
 		return
 	if(showing)
@@ -109,14 +105,14 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 	if(bpinboard)
 		vis_set(bpinboard, list(thing))
 
-/obj/machinery/computer/security/telescreen/bodycamera/proc/stop_showing()
+/obj/machinery/computer/security/telescreen/bodycamera/proc/stop_showing() as null
 	// Reverse of the above
 	if(bpinboard)
 		vis_set(bpinboard, null)
 	rel_clear(src, nameof(showing))
 	rel_clear(src, nameof(the_camera))
 
-/obj/machinery/computer/security/telescreen/bodycamera/proc/maybe_stop_showing(atom/thing)
+/obj/machinery/computer/security/telescreen/bodycamera/proc/maybe_stop_showing(atom/thing) as null
 	if(showing == thing)
 		stop_showing()
 
@@ -130,8 +126,5 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/bodycamera)
 
 /obj/machinery/computer/security/telescreen/bodycamera/draw(datum/look/look)
 	..()
+	look.state("screen")
 	look.overlay("glass")
-
-/// Shows the parts Initialize() built through this holder (the engine's vis_contents verb).
-/obj/machinery/computer/security/telescreen/bodycamera/proc/show_vis_parts(datum/act/timer/A)
-	vis_add(src, bpinboard)

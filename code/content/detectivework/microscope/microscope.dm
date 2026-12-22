@@ -14,13 +14,13 @@ MSG_DEF_SELF(microscope/sample, "there is already a slide in the microscope")
 MSG_DEF_SELF(microscope/no_sample, "the microscope has no sample to examine")
 
 /// A microscope sample must be releasable from its current holder before insertion.
-/obj/machinery/microscope/proc/can_insert_sample(mob/user, atom/target, obj/item/held)
+/obj/machinery/microscope/proc/can_insert_sample(mob/user, atom/target, obj/item/held) /*returns: num|text|path|/datum/msg*/
 	var/reason = held?.loc?.release_refusal(held, user)
 	if(reason)
 		return reason
 	return TRUE
 
-/obj/machinery/microscope/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/microscope/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(!istype(held, /obj/item/forensics/swab) && !istype(held, /obj/item/sample/fibers) && !istype(held, /obj/item/sample/print))
@@ -34,19 +34,19 @@ MSG_DEF_SELF(microscope/no_sample, "the microscope has no sample to examine")
 	to_chat(user, span_notice("You insert \the [held] into the microscope."))
 	return OP_OK
 
-/obj/machinery/microscope/proc/interaction_remove_sample(datum/act/op/A)
+/obj/machinery/microscope/proc/interaction_remove_sample(datum/act/op/A) as num
 	var/mob/user = A.actor
 	remove_sample(user)
 	return OP_OK
 
 /// The lines of the start name the sample.
-/obj/machinery/microscope/proc/examine_text(datum/act/op/A)
+/obj/machinery/microscope/proc/examine_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("The microscope whirrs as you examine \the [sample()]."))
 
-/obj/machinery/microscope/proc/examine_stopped(datum/act/op/A)
+/obj/machinery/microscope/proc/examine_stopped(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You stop examining \the [sample()]."))
 
-/obj/machinery/microscope/proc/examine_done(datum/act/op/A)
+/obj/machinery/microscope/proc/examine_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Printing findings now..."))
 	var/obj/item/paper/report = new(get_turf(src))
@@ -95,7 +95,7 @@ MSG_DEF_SELF(microscope/no_sample, "the microscope has no sample to examine")
 		if(report.info)
 			to_chat(user,report.info)
 
-/obj/machinery/microscope/proc/remove_sample(mob/living/remover)
+/obj/machinery/microscope/proc/remove_sample(mob/living/remover) as null
 	if(!istype(remover) || remover.incapacitated() || !Adjacent(remover))
 		return
 	if(!sample())
@@ -117,11 +117,11 @@ CAPABILITIES(/obj/machinery/microscope)
 	op("microscope_remove_sample", hand(), ungated(), gesture(GESTURE_ALT), priority(OP_PRIORITY_DEFAULT - 1), label("Remove sample"), passes(), then(PROC_REF(interaction_remove_sample)))
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/machinery/microscope/proc/mousedrop_input(datum/act/input/A)
+/obj/machinery/microscope/proc/mousedrop_input(datum/act/input/A) as text
 	if(!handle_sample_drop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
-/obj/machinery/microscope/proc/handle_sample_drop(mob/user, atom/other)
+/obj/machinery/microscope/proc/handle_sample_drop(mob/user, atom/other) as num
 	if(user != other)
 		return FALSE
 	remove_sample(user)

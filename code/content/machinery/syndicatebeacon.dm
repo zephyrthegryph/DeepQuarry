@@ -47,14 +47,14 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 		choices = list("Hang up")
 	question = message
 
-/obj/machinery/syndicate_beacon/proc/beacon_offer_answered(datum/act/op/A)
+/obj/machinery/syndicate_beacon/proc/beacon_offer_answered(datum/act/op/A) as null
 	if(!A.answer || A.answer.value == "Hang up")
 		return
 	var/mob/user = A.actor
 	betraitor(user, user)
 
 /// Offers `M` (who must be `user`) a traitor role; the beacon's accept path.
-/obj/machinery/syndicate_beacon/proc/betraitor(mob/user, mob/M)
+/obj/machinery/syndicate_beacon/proc/betraitor(mob/user, mob/M) as null
 	if(charges < 1)
 		return
 	if(!istype(M) || M != user) // self-only: nobody accepts for someone else
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 		message_admins("[N]/([N.ckey]) has accepted a traitor objective from a syndicate beacon.")
 
 
-/obj/machinery/syndicate_beacon/proc/selfdestruct()
+/obj/machinery/syndicate_beacon/proc/selfdestruct() as null
 	set_selfdestructing(1)
 	explosion(src.loc, 1, rand(1,3), rand(3,8), 10)
 
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	var/icontype = "beacon" as text
 
 /// Draws its (stealth) power while active.
-/obj/machinery/power/singularity_beacon/proc/Activate(mob/user = null)
+/obj/machinery/power/singularity_beacon/proc/Activate(mob/user = null) as null
 	if(surplus() < 1500)
 		if(user)
 			to_chat(user, span_notice("The connected wire doesn't have enough current."))
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	if(user)
 		to_chat(user, span_notice("You activate the beacon."))
 
-/obj/machinery/power/singularity_beacon/proc/Deactivate(mob/user = null)
+/obj/machinery/power/singularity_beacon/proc/Deactivate(mob/user = null) as null
 	for(var/obj/singularity/singulo in REGISTRY_MEMBERS(REGISTRY_SINGULARITIES))
 		if(singulo.target == src)
 			rel_clear(singulo, nameof(singulo.target))
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	if(user)
 		to_chat(user, span_notice("You deactivate the beacon."))
 
-/obj/machinery/power/singularity_beacon/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/power/singularity_beacon/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(anchored)
 		if(active)
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 		to_chat(user, span_danger("You need to screw the beacon to the floor first!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
-/obj/machinery/power/singularity_beacon/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/power/singularity_beacon/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(active)
@@ -153,7 +153,7 @@ CAPABILITIES(/obj/machinery/syndicate_beacon)
 	return OP_OK
 
 // an active beacon deactivates.
-/obj/machinery/power/singularity_beacon/on_destroy(force)
+/obj/machinery/power/singularity_beacon/on_destroy(force as num)
 	if(active)
 		Deactivate()
 	..()
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/machinery/power/singularity_beacon)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	op("toggle", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Toggle"), then(PROC_REF(interaction_toggle)))
 
-/obj/machinery/power/singularity_beacon/proc/work_step(datum/act/timer/A)
+/obj/machinery/power/singularity_beacon/proc/work_step(datum/act/timer/A) as null
 	if(draw_power(1500) < 1500)
 		Deactivate()
 

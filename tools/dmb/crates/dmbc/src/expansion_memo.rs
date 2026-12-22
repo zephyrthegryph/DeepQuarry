@@ -323,6 +323,33 @@ impl ExpansionMemo for DiskExpansionMemo {
             .fetch_add(records.len() as u64, Ordering::Relaxed);
         records
     }
+    fn insert_batch(&self, records: &[Arc<ExpansionRecord>], executor: &dm_exec::BuildExecutor) {
+        if self.read_only_disk {
+            return;
+        }
+        if records.len() < 8 || executor.workers() == 1 {
+            for record in records {
+                self.insert(Arc::clone(record));
+            }
+            return;
+        }
+        use rayon::prelude::*;
+        // Preserve variant order and the existing publisher's byte limits.
+        // Only wire encoding is independent of the queue and its error order.
+        let context = dm_profile::StageContext::capture();
+        let encoded = executor.install(|| {
+            records.par_iter().map(|record| {
+                let _context = context.enter();
+                record.to_bytes()
+            }).collect::<Vec<_>>()
+        });
+        for (record, result) in records.iter().zip(encoded) {
+            match result {
+                Ok(bytes) => self.queue_record(self.key(record.key()), bytes),
+                Err(error) => self.record_error(format!("cache record encoding failed: {error}")),
+            }
+        }
+    }
     fn insert(&self, record: Arc<ExpansionRecord>) {
         if self.read_only_disk {
             return;

@@ -111,7 +111,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	op("revert-mob-tf", ui_act("revert-mob-tf"), then(PROC_REF(ui_act_revert_mob_tf)))
 
 /datum/eventkit/player_effects/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = text) */ = list()
 
 	data["real_name"] = target().name;
 	data["player_ckey"] = target().ckey;
@@ -122,25 +122,26 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	title = "Reply"
 	timeout = 0
 	/// key_name() of the sending admin.
-	var/admin_name
+	var/admin_name //: text|null
 
-/datum/eventkit/player_effects/proc/popup_replied(datum/act/request/A)
+/datum/eventkit/player_effects/proc/popup_replied(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/datum/prompt/text/admin_popup/request = A.request
 	log_and_message_admins("replied to [request.admin_name]'s message: [A.answer.value].", request.answerer)
 
 /// Only somebody with the spawn right works a button, and every effect is logged once, as it is pressed.
-/datum/eventkit/player_effects/proc/ui_log_use(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_log_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	log_and_message_admins("used player effect: [A.oplan.key] on [target().ckey] playing [target().name]", user)
 	return OP_OK
 
-/datum/eventkit/player_effects/proc/ui_act_break_legs(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_break_legs(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/broken_legs = 0
 	var/obj/item/organ/external/left_leg = Tar.get_organ(BP_L_LEG)
 	if(left_leg && left_leg.fracture())
@@ -151,28 +152,30 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	if(!broken_legs)
 		to_chat(user,"[target()] didn't have any breakable legs, sorry.")
 
-/datum/eventkit/player_effects/proc/ui_act_bluespace_artillery(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_bluespace_artillery(datum/act/op/A) as null
 	var/mob/user = A.actor
 	bluespace_artillery(target(), user)
 
-/datum/eventkit/player_effects/proc/ui_act_spont_combustion(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_spont_combustion(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.adjust_fire_stacks(10)
 	Tar.ignite_mob()
 	Tar.visible_message(span_danger("[target()] bursts into flames!"), chat_type = MESSAGE_TYPE_WARNING)
 
-/datum/eventkit/player_effects/proc/ui_act_lightning_strike(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lightning_strike(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/turf/T = get_step(get_step(target(), NORTH), NORTH)
 	T.Beam(target(), icon_state="lightning[rand(1,12)]", time = 5)
 	Tar.electrocute_act(75,def_zone = BP_HEAD)
 	target().visible_message(span_danger("[target()] is struck by lightning!"), chat_type = MESSAGE_TYPE_WARNING)
 
-/datum/eventkit/player_effects/proc/ui_act_shadekin_attack(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_shadekin_attack(datum/act/op/A) as null
 	var/turf/Tt = get_turf(target()) //Turf for target
 
 	if(target().loc != Tt)
@@ -203,7 +206,7 @@ CAPABILITIES(/datum/eventkit/player_effects)
 	after(shadekin, 10 SECONDS, TYPE_PROC_REF(/mob, death))
 
 /// The kinds of shadekin the smite can make, by the name the question shows.
-GLOBAL_LIST_INIT(shadekin_smite_types, list(
+GLOBAL_LIST_INIT(shadekin_smite_types, list( //: list(text = path)
 		"Red Eyes (Dark)" =	/mob/living/simple_mob/shadekin/red/dark,
 		"Red Eyes (Light)" = /mob/living/simple_mob/shadekin/red/white,
 		"Red Eyes (Brown)" = /mob/living/simple_mob/shadekin/red/brown,
@@ -224,19 +227,19 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		"Orange Eyes (Brown)" = /mob/living/simple_mob/shadekin/orange/brown,
 		"Rivyr (Unique)" = /mob/living/simple_mob/shadekin/blue/rivyr))
 
-/datum/eventkit/player_effects/proc/kin_types()
+/datum/eventkit/player_effects/proc/kin_types() as /list /*returns: list(text = path)*/
 	return GLOB.shadekin_smite_types
 
-/datum/eventkit/player_effects/proc/kin_names(datum/act/op/A)
-	var/list/names = list()
+/datum/eventkit/player_effects/proc/kin_names(datum/act/op/A) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/name in kin_types())
 		names += name
 	return names
 
-/datum/eventkit/player_effects/proc/kin_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/kin_question(datum/act/op/A) as text
 	return "Select the type of shadekin for [target()] nomf"
 
-/datum/eventkit/player_effects/proc/ui_act_shadekin_vore(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_shadekin_vore(datum/act/op/A) as null
 	var/kin_name = answer_of(A, "kin")
 	if(!kin_name || !target())
 		return
@@ -265,53 +268,55 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	//For fun: a timed sequence (shadekin_smite_step), nothing sleeps.
 	shadekin_smite_step(shadekin, target(), myself == "Control" ? target().ckey : null, 1)
 
-/datum/eventkit/player_effects/proc/ui_act_redspace_abduct(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_redspace_abduct(datum/act/op/A) as null
 	var/mob/user = A.actor
 	redspace_abduction(target(), user)
 
-/datum/eventkit/player_effects/proc/ui_act_autosave(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_autosave(datum/act/op/A) as null
 	var/mob/user = A.actor
 	fake_autosave(target(), user)
 
-/datum/eventkit/player_effects/proc/ui_act_autosave2(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_autosave2(datum/act/op/A) as null
 	var/mob/user = A.actor
 	fake_autosave(target(), user, TRUE)
 
-/datum/eventkit/player_effects/proc/ui_act_adspam(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_adspam(datum/act/op/A) as null
 	if(target().client)
 		target().client.create_fake_ad_popup_multiple(/atom/movable/screen/popup/default, 15)
 
-/datum/eventkit/player_effects/proc/ui_act_peppernade(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_peppernade(datum/act/op/A) as null
 	var/obj/item/grenade/chem_grenade/teargas/grenade = new /obj/item/grenade/chem_grenade/teargas
 	grenade.forceMove(target().loc)
 	to_chat(target(),span_warning("GRENADE?!"))
 	grenade.detonate()
 
-/datum/eventkit/player_effects/proc/ui_act_spicerequest(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_spicerequest(datum/act/op/A) as null
 	var/obj/item/reagent_containers/food/condiment/spacespice/spice = new /obj/item/reagent_containers/food/condiment/spacespice
 	spice.forceMove(target().loc)
 	to_chat(target(),"A bottle of spices appears at your feet... be careful what you wish for!")
 
-/datum/eventkit/player_effects/proc/ui_act_terror(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_terror(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.status_set(STAT_FEAR, 200)
 
-/datum/eventkit/player_effects/proc/ui_act_terror_aoe(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_terror_aoe(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
-	for(var/mob/living/carbon/human/L in orange(Tar.client.view, Tar))
+	var/mob/living/carbon/human/Tar = target_mob
+	for(var/mob/living/carbon/human/L in exterior_orange(Tar.client.view, Tar))
 		L.status_set(STAT_FEAR, 200)
 	Tar.status_set(STAT_FEAR, 200)
 
 /// The loops and direction are asked only for a speed that spins.
-/datum/eventkit/player_effects/proc/spin_speed_ok(datum/act/op/A)
+/datum/eventkit/player_effects/proc/spin_speed_ok(datum/act/op/A) as num
 	var/speed = answer_of(A, "speed")
 	return isnum(speed) && speed >= 0.1
 
-/datum/eventkit/player_effects/proc/ui_act_spin(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_spin(datum/act/op/A) as null
 	var/speed = answer_of(A, "speed")
 	if(!spin_speed_ok(A))
 		return
@@ -326,7 +331,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		return
 	target().SpinAnimation(speed, loops, direction)
 
-/datum/eventkit/player_effects/proc/ui_act_squish(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_squish(datum/act/op/A) as null
 	var/is_squished = STATE_PEEK(target(), tf_xform, tf_scale_x) || STATE_PEEK(target(), tf_xform, tf_scale_y)
 	play_sfx(target(), SFX_ITEMS_HOOH)
 	if(!is_squished)
@@ -335,13 +340,13 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		target().ClearTransform()
 		target().update_transform()
 
-/datum/eventkit/player_effects/proc/ui_act_pie_splat(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_pie_splat(datum/act/op/A) as null
 	new/obj/effect/decal/cleanable/pie_smudge(get_turf(target()))
 	play_sfx(target(), SFX_EFFECTS_SLIME_SQUISH, 2, extrarange = get_rand_frequency(), falloff = 5)
 	target().status_at_least(STAT_WEAKENED, 1)
 	target().visible_message(span_danger("[target()] is struck by pie!"), chat_type = MESSAGE_TYPE_WARNING)
 
-/datum/eventkit/player_effects/proc/ui_act_spicy_air(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_spicy_air(datum/act/op/A) as null
 	to_chat(target(), span_warning("Spice spice baby!"))
 	target().status_at_least(STAT_BLURRY, 25)
 	target().status_at_least(STAT_BLINDED, 10)
@@ -349,19 +354,19 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	target().status_at_least(STAT_WEAKENED, 5)
 	play_sfx(target(), SFX_EFFECTS_SPRAY2, extrarange = get_rand_frequency(), falloff = 5)
 
-/datum/eventkit/player_effects/proc/ui_act_hot_dog(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_hot_dog(datum/act/op/A) as null
 	hotdog_smite(target())
 
-/datum/eventkit/player_effects/proc/living_types(datum/act/op/A)
+/datum/eventkit/player_effects/proc/living_types(datum/act/op/A) as /list /*returns: list(path)*/
 	return typesof(/mob/living)
 
-/datum/eventkit/player_effects/proc/ui_act_mob_tf(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_mob_tf(datum/act/op/A) as null
 	var/mob/living/M = target()
 
 	if(!istype(M))
 		return
 
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/chosen_beast = P?.value
 	if(!chosen_beast)
 		return
@@ -370,19 +375,19 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 
 	M.tf_into(new_mob)
 
-/datum/eventkit/player_effects/proc/item_tf_ready(datum/act/op/A)
+/datum/eventkit/player_effects/proc/item_tf_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/M = target()
 	return (istype(M) && M.ckey) ? null : /datum/msg/req_silent
 
 /// The types whose path contains the text of the first question.
-/datum/eventkit/player_effects/proc/typepath_matches(datum/act/op/A)
+/datum/eventkit/player_effects/proc/typepath_matches(datum/act/op/A) as /list /*returns: list(path)*/
 	var/typed = answer_of(A, "path")
 	return istext(typed) ? typepaths_matching(typed, /atom) : list()
 
-/datum/eventkit/player_effects/proc/typepath_ambiguous(datum/act/op/A)
+/datum/eventkit/player_effects/proc/typepath_ambiguous(datum/act/op/A) as num
 	return length(typepath_matches(A)) > 1
 
-/datum/eventkit/player_effects/proc/ui_act_item_tf(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_item_tf(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/mob/living/M = target()
 
@@ -404,20 +409,20 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		return
 
 	var/obj/item/spawned_obj = new spawning(M.loc)
-	var/obj/item/original_name = spawned_obj.name
+	var/original_name = spawned_obj.name
 
 	M.tf_into(spawned_obj, TRUE, original_name)
 
-/datum/eventkit/player_effects/proc/ui_act_elder_smite(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_elder_smite(datum/act/op/A) as null
 	if(!target().ckey)
 		return
 	target().overlay_fullscreen("scrolls", /atom/movable/screen/fullscreen/scrolls, 1)
 	after(target(), 20 SECONDS, TYPE_PROC_REF(/mob, clear_fullscreen), with = list("scrolls"))
 
-/datum/eventkit/player_effects/proc/wet_floors_other(datum/act/op/A)
+/datum/eventkit/player_effects/proc/wet_floors_other(datum/act/op/A) as num
 	return answer_of(A, "reagent") == "Other"
 
-/datum/eventkit/player_effects/proc/ui_act_wet_floors(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_wet_floors(datum/act/op/A) as null
 	var/chem
 	var/reagent_choice = answer_of(A, "reagent")
 	if(!reagent_choice || (reagent_choice == "Cancel"))
@@ -435,7 +440,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	if(!target())
 		return //Check target still exists after choices were made
 	var/turf/target_turf = get_turf(target())
-	for(var/turf/simulated/floor/surroundings in orange(1,target()))
+	for(var/turf/simulated/floor/surroundings in exterior_orange(1,target()))
 		if(target_turf == surroundings) //Don't put it directly on our turf, just neighbouring ones
 			continue
 		var/datum/reagents/our_chem = new /datum/reagents(30) //Create some reagents, move them over, and clean up the datum afterwards
@@ -445,38 +450,40 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 
 ////////MEDICAL//////////////
 
-/datum/eventkit/player_effects/proc/ui_act_health_scan(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_health_scan(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	var/datum/diagnosis/D = Tar.diagnose(/datum/diagnostic_profile/admin)
 	if(D)
 		to_chat(user, D.render_chat())
 		spent(D)
 
-/datum/eventkit/player_effects/proc/ui_act_appendicitis(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_appendicitis(datum/act/op/A) as null
 	var/mob/living/carbon/human/Tar = target()
 	if(istype(Tar))
 		Tar.appendicitis()
 
-/datum/eventkit/player_effects/proc/organ_chosen(datum/act/op/A)
+/datum/eventkit/player_effects/proc/organ_chosen(datum/act/op/A) as num
 	return !!answer_of(A, "organ")
 
-/datum/eventkit/player_effects/proc/effect_is_damage(datum/act/op/A)
+/datum/eventkit/player_effects/proc/effect_is_damage(datum/act/op/A) as num
 	return answer_of(A, "effect") == "Damage"
 
-/datum/eventkit/player_effects/proc/effect_is_heal(datum/act/op/A)
+/datum/eventkit/player_effects/proc/effect_is_heal(datum/act/op/A) as num
 	return answer_of(A, "effect") == "Heal"
 
-/datum/eventkit/player_effects/proc/organ_damage_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/organ_damage_question(datum/act/op/A) as text
 	var/obj/item/organ/our_organ = answer_of(A, "organ")
 	return "Add how much damage? It is currently at [our_organ?.damage]."
 
-/datum/eventkit/player_effects/proc/ui_act_damage_organ(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_damage_organ(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/obj/item/organ/our_organ = answer_of(A, "organ")
 	if(!our_organ)
 		return
@@ -494,22 +501,23 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	if(effect == "Bruise")
 		our_organ.bruise()
 
-/datum/eventkit/player_effects/proc/ui_act_assist_organ(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_assist_organ(datum/act/op/A) as null
 	var/obj/item/organ/our_organ = answer_of(A, "choice")
 	if(!our_organ)
 		return
 	our_organ.mechassist()
 
-/datum/eventkit/player_effects/proc/ui_act_robot_organ(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_robot_organ(datum/act/op/A) as null
 	var/obj/item/organ/our_organ = answer_of(A, "choice")
 	if(!our_organ)
 		return
 	our_organ.robotize()
 
-/datum/eventkit/player_effects/proc/ui_act_repair_organ(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_repair_organ(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/obj/item/organ/our_organ = answer_of(A, "organ")
 	if(!our_organ)
 		return
@@ -525,34 +533,36 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	if(effect == "Rejuvenate")
 		our_organ.rejuvenate()
 
-/datum/eventkit/player_effects/proc/ui_act_drop_organ(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_drop_organ(datum/act/op/A) as null
 	var/obj/item/organ/our_organ = answer_of(A, "choice")
 	if(!our_organ)
 		return
 	our_organ.removed()
 
-/datum/eventkit/player_effects/proc/ui_act_break_bone(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_break_bone(datum/act/op/A) as null
 	var/obj/item/organ/external/our_organ = answer_of(A, "choice")
 	if(!our_organ)
 		return
 	our_organ.fracture()
 
-/datum/eventkit/player_effects/proc/ui_act_stasis(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_stasis(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	if(Tar.has_stasis_from(null))
 		Tar.set_stasis(null, null)
 	else
 		Tar.set_stasis(/datum/body_effect/stasis/total, null)
 
-/datum/eventkit/player_effects/proc/chem_chosen(datum/act/op/A)
+/datum/eventkit/player_effects/proc/chem_chosen(datum/act/op/A) as num
 	return !!answer_of(A, "chem")
 
-/datum/eventkit/player_effects/proc/ui_act_give_chem(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_give_chem(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/datum/reagent/chemical = answer_of(A, "chem")
 	if(!chemical)
 		return
@@ -570,7 +580,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	if(location == "Skin")
 		Tar.touching.add_reagent(chem, amount)
 
-/datum/eventkit/player_effects/proc/ui_act_purge(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_purge(datum/act/op/A) as null
 	var/mob/living/carbon/Tar = target()
 	if(!istype(Tar))
 		return
@@ -578,53 +588,59 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	Tar.ingested.clear_reagents()
 	Tar.touching.clear_reagents()
 
-/datum/eventkit/player_effects/proc/ui_act_medical_issue(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_medical_issue(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.custom_medical_issue(user)
 
-/datum/eventkit/player_effects/proc/ui_act_clear_issue(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_clear_issue(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.clear_medical_issue(user)
 
 ////////ABILITIES//////////////
 
 // Admin-given powers have no natural source datum: the target mob is its own source (a
 // permanent self-grant, as if the power came with what it is).
-/datum/eventkit/player_effects/proc/ui_act_vent_crawl(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_vent_crawl(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/proc/ventcrawl), Tar)
 
-/datum/eventkit/player_effects/proc/darksight_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/darksight_question(datum/act/op/A) as text
 	var/mob/living/carbon/human/Tar = target()
 	return "What level do you wish to set their darksight to? It is currently [Tar?.species?.darksight]."
 
-/datum/eventkit/player_effects/proc/ui_act_darksight(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_darksight(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/change_sight = answer_of(A, "number")
 	if(change_sight)
 		var/datum/species/own_species = rel_private(Tar, nameof(/mob/living/carbon/human::species)) // PROTO: private copy
 		own_species.darksight = num_or_null(change_sight)
 
-/datum/eventkit/player_effects/proc/ui_act_cocoon(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_cocoon(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/enter_cocoon), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_transformation(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_transformation(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/shapeshifter_select_hair), Tar)
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/shapeshifter_select_hair_colors), Tar)
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/shapeshifter_select_gender), Tar)
@@ -634,24 +650,26 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_select_shape), Tar) //designed for non-shapeshifter mobs
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_select_colour), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_set_size(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_set_size(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/proc/set_size), Tar)
 
-/datum/eventkit/player_effects/proc/lleill_max_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/lleill_max_question(datum/act/op/A) as text
 	var/mob/living/carbon/human/Tar = target()
 	return "What should their max lleill energy be set to? It is currently [Tar?.species?.lleill_energy_max]."
 
-/datum/eventkit/player_effects/proc/lleill_now_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/lleill_now_question(datum/act/op/A) as text
 	var/mob/living/carbon/human/Tar = target()
 	return "What should their current lleill energy be set to? It is currently [Tar?.species?.lleill_energy]."
 
-/datum/eventkit/player_effects/proc/ui_act_lleill_energy(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lleill_energy(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/energy_max = answer_of(A, "max")
 	var/energy_new = answer_of(A, "now")
 	if(isnull(energy_max) || isnull(energy_new))
@@ -661,56 +679,64 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 	own_species = rel_private(Tar, nameof(/mob/living/carbon/human::species))
 	own_species.lleill_energy = num_or_null(energy_new)
 
-/datum/eventkit/player_effects/proc/ui_act_lleill_invisibility(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lleill_invisibility(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_invisibility), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_beast_form(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_beast_form(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_beast_form), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_lleill_transmute(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lleill_transmute(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_transmute), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_lleill_alchemy(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lleill_alchemy(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_alchemy), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_lleill_drain(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_lleill_drain(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/carbon/human/proc/lleill_contact), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_brutal_pred(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_brutal_pred(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/proc/shred_limb), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_trash_eater(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_trash_eater(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/proc/eat_trash), Tar)
 	grant(Tar, granted_verb(/mob/living/proc/toggle_trash_catching), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_active_cloaking(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_active_cloaking(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	grant(Tar, granted_verb(/mob/living/proc/toggle_active_cloaking), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_colormate(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_colormate(datum/act/op/A) as null
 	if(istype(target(),/mob/living/simple_mob))
 		var/mob/living/simple_mob/Tar = target()
 		grant(Tar, granted_verb(/mob/living/simple_mob/proc/ColorMate), Tar)
@@ -718,7 +744,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		var/mob/living/silicon/robot/Tar = target()
 		grant(Tar, robot_recolour(), Tar)
 
-/datum/eventkit/player_effects/proc/ui_act_be_event_invis(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_be_event_invis(datum/act/op/A) as null
 	var/mob/living/Tar = target()
 	if(!istype(Tar)) //Technically does not need this restriction, but prevents ghosts accidentally being placed in mob layer
 		return
@@ -726,30 +752,31 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		Tar.set_plane(PLANE_INVIS_EVENT)
 		if(!(VIS_EVENT_INVIS in hud_of(Tar)?.vis_enabled))
 			hud_of(Tar)?.plane_holder?.set_vis(VIS_EVENT_INVIS,TRUE)
-			hud_of(Tar)?.vis_enabled += VIS_EVENT_INVIS
+			hud_of(Tar)?.set_visibility_channel(VIS_EVENT_INVIS, TRUE)
 	else
 		Tar.set_plane(MOB_LAYER)
 		if(VIS_EVENT_INVIS in hud_of(Tar)?.vis_enabled)
 			hud_of(Tar)?.plane_holder?.set_vis(VIS_EVENT_INVIS,FALSE)
-			hud_of(Tar)?.vis_enabled -= VIS_EVENT_INVIS
+			hud_of(Tar)?.set_visibility_channel(VIS_EVENT_INVIS, FALSE)
 
-/datum/eventkit/player_effects/proc/ui_act_see_event_invis(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_see_event_invis(datum/act/op/A) as null
 	if(!(VIS_EVENT_INVIS in hud_of(target())?.vis_enabled))
 		hud_of(target())?.plane_holder?.set_vis(VIS_EVENT_INVIS,TRUE)
-		hud_of(target())?.vis_enabled += VIS_EVENT_INVIS
+		hud_of(target())?.set_visibility_channel(VIS_EVENT_INVIS, TRUE)
 	else if(VIS_EVENT_INVIS in hud_of(target())?.vis_enabled)
 		hud_of(target())?.plane_holder?.set_vis(VIS_EVENT_INVIS,FALSE)
-		hud_of(target())?.vis_enabled -= VIS_EVENT_INVIS
+		hud_of(target())?.set_visibility_channel(VIS_EVENT_INVIS, FALSE)
 
 ////////INVENTORY//////////////
 
-/datum/eventkit/player_effects/proc/drop_all_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/drop_all_question(datum/act/op/A) as text
 	return "Make [target()] drop everything?"
 
-/datum/eventkit/player_effects/proc/ui_act_drop_all(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_drop_all(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	if(!answer_of(A, "yes_no"))
 		return
 
@@ -758,36 +785,40 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 			continue
 		Tar.drop_from_inventory(W)
 
-/datum/eventkit/player_effects/proc/equipped_choices(datum/act/op/A)
+/datum/eventkit/player_effects/proc/equipped_choices(datum/act/op/A) as /list /*returns: list(/atom/movable)*/
 	var/mob/living/carbon/human/Tar = target()
 	return istype(Tar) ? Tar.get_equipped_items() : list()
 
-/datum/eventkit/player_effects/proc/ui_act_drop_specific(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_drop_specific(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/item_to_drop = answer_of(A, "choice")
 	if(item_to_drop)
 		Tar.drop_from_inventory(item_to_drop)
 
-/datum/eventkit/player_effects/proc/ui_act_drop_held(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_drop_held(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.drop_l_hand()
 	Tar.drop_r_hand()
 
-/datum/eventkit/player_effects/proc/ui_act_list_all(datum/act/op/A)
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_list_all(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	Tar.get_equipped_items()
 
-/datum/eventkit/player_effects/proc/ui_act_give_item(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_give_item(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	if(!check_rights_for(user.client, R_HOLDER))
 		return
 	var/obj/item/X = user.client.admin_datum().marked_datum()
@@ -795,11 +826,12 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 		return
 	Tar.put_in_hands(X)
 
-/datum/eventkit/player_effects/proc/ui_act_equip_item(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_equip_item(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	if(!check_rights_for(user.client, R_HOLDER))
 		return
 	var/obj/item/X = user.client.admin_datum().marked_datum()
@@ -813,7 +845,7 @@ GLOBAL_LIST_INIT(shadekin_smite_types, list(
 ////////ADMIN//////////////
 
 /// The target can take a NIF: a head, and none yet.
-/datum/eventkit/player_effects/proc/nif_target_ok(datum/act/op/A)
+/datum/eventkit/player_effects/proc/nif_target_ok(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/Tar = target()
 	if(!istype(Tar) || !Tar.get_organ(BP_HEAD))
 		return /datum/msg/player_effects/nif_unsuitable
@@ -823,29 +855,30 @@ MSG_DEF_SELF(player_effects/nif_unsuitable, "Target is unsuitable.")
 MSG_DEF_SELF(player_effects/nif_present, "Target already has a NIF.")
 
 /// A target without DNA gets the bioadaptive NIF without a question.
-/datum/eventkit/player_effects/proc/nif_needs_pick(datum/act/op/A)
+/datum/eventkit/player_effects/proc/nif_needs_pick(datum/act/op/A) as num
 	var/mob/living/carbon/human/Tar = target()
 	return istype(Tar) && !(Tar.species.flags & NO_DNA)
 
 /// The NIF types by capitalised name, sorted.
-/datum/eventkit/player_effects/proc/nif_types()
+/datum/eventkit/player_effects/proc/nif_types() as /list /*returns: list(text = path)*/
 	var/list/NIFs = list()
-	for(var/NIF_type in typesof(/obj/item/nif))
-		var/obj/item/nif/S = NIF_type
+	for(var/NIF_type /*: path /obj/item/nif */ in typesof(/obj/item/nif))
+		var/obj/item/nif/S /*: path /obj/item/nif */ = NIF_type
 		NIFs[capitalize(initial(S.name))] = NIF_type
 	return sortList(NIFs)
 
-/datum/eventkit/player_effects/proc/nif_choices(datum/act/op/A)
+/datum/eventkit/player_effects/proc/nif_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	var/list/names = list()
 	for(var/name in nif_types())
 		names += name
 	return names
 
-/datum/eventkit/player_effects/proc/ui_act_quick_nif(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_quick_nif(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/mob/living/carbon/human/Tar = target()
-	if(!istype(Tar))
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/Tar = target_mob
 	var/input_NIF
 	if(!Tar.get_organ(BP_HEAD))
 		to_chat(user,span_warning("Target is unsuitable."))
@@ -854,7 +887,7 @@ MSG_DEF_SELF(player_effects/nif_present, "Target already has a NIF.")
 		to_chat(user,span_warning("Target already has a NIF."))
 		return
 	if(Tar.species.flags & NO_DNA)
-		var/obj/item/nif/S = /obj/item/nif/bioadap
+		var/obj/item/nif/S /*: path /obj/item/nif */ = /obj/item/nif/bioadap
 		input_NIF = initial(S.name)
 		new /obj/item/nif/bioadap(Tar)
 	else
@@ -869,29 +902,29 @@ MSG_DEF_SELF(player_effects/nif_present, "Target already has a NIF.")
 			new /obj/item/nif(Tar)
 	log_and_message_admins("Quick NIF'd [Tar.real_name] with a [input_NIF].", user)
 
-/datum/eventkit/player_effects/proc/ui_act_resize(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_resize(datum/act/op/A) as null
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/resize, target())
 
-/datum/eventkit/player_effects/proc/teleport_to_mob(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_to_mob(datum/act/op/A) as num
 	return answer_of(A, "where") == "To Mob"
 
-/datum/eventkit/player_effects/proc/teleport_to_area(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_to_area(datum/act/op/A) as num
 	return answer_of(A, "where") == "To Area"
 
-/datum/eventkit/player_effects/proc/teleport_mob_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_mob_question(datum/act/op/A) as text
 	return "Select a mob to jump [target()] to:"
 
-/datum/eventkit/player_effects/proc/teleport_area_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_area_question(datum/act/op/A) as text
 	return "Pick an area to teleport [target()] to:"
 
-/datum/eventkit/player_effects/proc/teleport_mobs(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_mobs(datum/act/op/A) as /list /*returns: list(/datum)*/
 	return REGISTRY_MEMBERS(REGISTRY_MOBS)
 
-/datum/eventkit/player_effects/proc/teleport_areas(datum/act/op/A)
+/datum/eventkit/player_effects/proc/teleport_areas(datum/act/op/A) as /list /*returns: list(text = /area)*/
 	return return_sorted_areas()
 
-/datum/eventkit/player_effects/proc/ui_act_teleport(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_teleport(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/where = answer_of(A, "where")
 	if(!where || where == "Cancel")
@@ -913,40 +946,40 @@ MSG_DEF_SELF(player_effects/nif_present, "Target already has a NIF.")
 		target().forceMove(pick(get_area_turfs(where_to)))
 		log_admin("[key_name(user)] jumped [target()] to [where_to]")
 
-/datum/eventkit/player_effects/proc/destroy_question(datum/act/op/A)
+/datum/eventkit/player_effects/proc/destroy_question(datum/act/op/A) as text
 	return "Are you sure you want to destroy [target()]?"
 
-/datum/eventkit/player_effects/proc/ui_act_gib(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_gib(datum/act/op/A) as null
 	if(A.step_value("death") == "KILL")
 		target().gib()
 
-/datum/eventkit/player_effects/proc/ui_act_dust(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_dust(datum/act/op/A) as null
 	if(A.step_value("death") == "KILL")
 		target().dust()
 
-/datum/eventkit/player_effects/proc/ui_act_paralyse(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_paralyse(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(target()))
 		return
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/paralyze_mob, target())
 
-/datum/eventkit/player_effects/proc/ui_act_subtle_message(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_subtle_message(datum/act/op/A) as null
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/cmd_admin_subtle_message, target())
 
-/datum/eventkit/player_effects/proc/ui_act_direct_narrate(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_direct_narrate(datum/act/op/A) as null
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/cmd_admin_direct_narrate, target())
 
-/datum/eventkit/player_effects/proc/ui_act_player_panel(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_player_panel(datum/act/op/A) as null
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/show_player_panel, target())
 
-/datum/eventkit/player_effects/proc/ui_act_view_variables(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_view_variables(datum/act/op/A) as null
 	var/mob/user = A.actor
 	user.client.debug_variables(target())
 
-/datum/eventkit/player_effects/proc/ui_act_orbit(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_orbit(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!user.client.admin_datum().marked_datum())
 		return
@@ -954,19 +987,21 @@ MSG_DEF_SELF(player_effects/nif_present, "Target already has a NIF.")
 	X.orbit(target())
 
 /// A living mob nobody plays.
-/datum/eventkit/player_effects/proc/ai_target_ok(datum/act/op/A)
-	var/mob/living/L = target()
-	if(!istype(L))
+/datum/eventkit/player_effects/proc/ai_target_ok(datum/act/op/A) /*returns: path*/
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return /datum/msg/player_effects/ai_not_living
+	var/mob/living/L = target_mob
 	return mob_state_played(L) || L.teleop() ? /datum/msg/player_effects/ai_player : null
 
 MSG_DEF_SELF(player_effects/ai_not_living, "This can only be used on instances of type /mob/living")
 MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 
-/datum/eventkit/player_effects/proc/ui_act_ai(datum/act/op/A)
-	var/mob/living/L = target()
-	if(!istype(L))
+/datum/eventkit/player_effects/proc/ui_act_ai(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/L = target_mob
 	// Everything is asked first, so nothing changes until the last answer.
 	var/faction = answer_of(A, "faction")
 	if(isnull(faction))
@@ -981,19 +1016,19 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 	if(answer_of(A, "wake"))
 		L.status_adjust(STAT_SLEEPING, -100)
 
-/datum/eventkit/player_effects/proc/ui_act_cloaking(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_cloaking(datum/act/op/A) as null
 	if(get_cloaked(target()))
 		target().uncloak()
 	else if(!get_cloaked(target()))
 		target().cloak()
 
-/datum/eventkit/player_effects/proc/has_target(datum/act/op/A)
+/datum/eventkit/player_effects/proc/has_target(datum/act/op/A) /*returns: path*/
 	return target() ? null : /datum/msg/req_silent
 
-/datum/eventkit/player_effects/proc/quest_personalised(datum/act/op/A)
+/datum/eventkit/player_effects/proc/quest_personalised(datum/act/op/A) as num
 	return answer_of(A, "kind") == "Personalised"
 
-/datum/eventkit/player_effects/proc/ui_act_give_quest(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_give_quest(datum/act/op/A) as null
 	if(!target())
 		return
 	var/admin_quest = answer_of(A, "kind")
@@ -1009,13 +1044,14 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 
 ////////FIXES//////////////
 
-/datum/eventkit/player_effects/proc/ui_act_rejuvenate(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_rejuvenate(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	Tar.rejuvenate()
 
-/datum/eventkit/player_effects/proc/ui_act_popup_box(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_popup_box(datum/act/op/A) as null
 	var/message = A.step_value("message")
 	if(!message)
 		return
@@ -1024,23 +1060,24 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 	popup_message_target(user, message)
 
 /// The player answers in their own time; the reply doesn't need this panel (or the op that sent it) open, so this question is a request of its own.
-/datum/eventkit/player_effects/proc/popup_message_target(mob/user, message)
+/datum/eventkit/player_effects/proc/popup_message_target(mob/user, message as text) as null
 	open_request(src, /datum/prompt/text/admin_popup, PROC_REF(popup_replied), answerer = target(), question = "An admin has sent you a message: [message]", admin_name = key_name(user))
 
-/datum/eventkit/player_effects/proc/ui_act_stop_orbits(datum/act/op/A)
+/datum/eventkit/player_effects/proc/ui_act_stop_orbits(datum/act/op/A) as null
 	target().stop_orbiters()
 
-/datum/eventkit/player_effects/proc/ui_act_revert_mob_tf(datum/act/op/A)
-	var/mob/living/Tar = target()
-	if(!istype(Tar))
+/datum/eventkit/player_effects/proc/ui_act_revert_mob_tf(datum/act/op/A) as null
+	var/mob/target_mob = target()
+	if(!istype(target_mob, /mob/living))
 		return
+	var/mob/living/Tar = target_mob
 	Tar.revert_mob_tf()
 
 /// The target of the effects (a relation view: null once that is deleted).
 /// The target's organs (every organ a player effect may pick), for the organ questions.
-/datum/eventkit/player_effects/proc/organ_choices(datum/act/op/A)
+/datum/eventkit/player_effects/proc/organ_choices(datum/act/op/A) as /list /*returns: list(/obj/item/organ)*/
 	var/mob/living/carbon/human/Tar = target()
-	var/list/organs = list()
+	var/list/organs /*: list(/obj/item/organ) */ = list()
 	if(!istype(Tar))
 		return organs
 	for(var/obj/item/organ/I in Tar.organs)
@@ -1050,27 +1087,27 @@ MSG_DEF_SELF(player_effects/ai_player, "This cannot be used on player mobs!")
 	return organs
 
 /// The target's external organs (the bones), for the bone question.
-/datum/eventkit/player_effects/proc/bone_choices(datum/act/op/A)
+/datum/eventkit/player_effects/proc/bone_choices(datum/act/op/A) as /list /*returns: list(/obj/item/organ/external)*/
 	var/mob/living/carbon/human/Tar = target()
-	var/list/organs = list()
+	var/list/organs /*: list(/obj/item/organ/external) */ = list()
 	if(!istype(Tar))
 		return organs
 	for(var/obj/item/organ/external/E in Tar.organs)
 		organs |= E
 	return organs
 
-/datum/eventkit/player_effects/proc/reagent_types(datum/act/op/A)
+/datum/eventkit/player_effects/proc/reagent_types(datum/act/op/A) as /list /*returns: list(path)*/
 	return typesof(/datum/reagent)
 
 /// The step `name` of the op as the answer given, or null.
-/datum/eventkit/player_effects/proc/answer_of(datum/act/op/A, name)
+/datum/eventkit/player_effects/proc/answer_of(datum/act/op/A, name as text) /*returns: num|text|path|list(json|path|/datum|/client|/file|/icon)|/client|/datum|/file*/
 	var/datum/prompt/P = A.step_answer(name)
 	return P?.value
 
-/datum/eventkit/player_effects/proc/target_human(datum/act/op/A)
+/datum/eventkit/player_effects/proc/target_human(datum/act/op/A) /*returns: path*/
 	return istype(target(), /mob/living/carbon/human) ? null : /datum/msg/req_silent
 
-/datum/eventkit/player_effects/proc/target_living(datum/act/op/A)
+/datum/eventkit/player_effects/proc/target_living(datum/act/op/A) as num
 	return istype(target(), /mob/living)
 
 /datum/eventkit/player_effects/proc/target() as /mob

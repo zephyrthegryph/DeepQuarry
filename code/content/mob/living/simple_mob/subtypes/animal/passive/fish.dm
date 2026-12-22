@@ -31,7 +31,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish)
 	rolls(nameof(default_pixel_y), range_of(-6, 10), when = all_of(nameof(randomize_location), not(nameof(default_pixel_y))))
 
 // Makes the AI unable to willingly go on land.
-/mob/living/simple_mob/animal/passive/fish/IMove(turf/newloc, safety = TRUE)
+/mob/living/simple_mob/animal/passive/fish/IMove(turf/newloc, safety = TRUE as num)
 	if(is_type_in_list(newloc, GLOB.suitable_fish_turf_types))
 		return ..() // Procede as normal.
 	return MOVEMENT_FAILED // Don't leave the water!
@@ -170,7 +170,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/icebass)
 	rolls(nameof(belly_color), PROC_REF(roll_colour))
 
 /// A colour in its own channel ranges (rolls()).
-/mob/living/simple_mob/animal/passive/fish/icebass/proc/roll_colour(datum/roller/R)
+/mob/living/simple_mob/animal/passive/fish/icebass/proc/roll_colour(datum/roller/R) as text
 	return rgb(R.number(min_red, max_red), R.number(min_green, max_green), R.number(min_blue, max_blue))
 
 
@@ -225,7 +225,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/rockfish)
 	rolls(nameof(head_color), PROC_REF(roll_colour))
 
 /// A colour in its own channel ranges (rolls()).
-/mob/living/simple_mob/animal/passive/fish/rockfish/proc/roll_colour(datum/roller/R)
+/mob/living/simple_mob/animal/passive/fish/rockfish/proc/roll_colour(datum/roller/R) as text
 	return rgb(R.number(min_red, max_red), R.number(min_green, max_green), R.number(min_blue, max_blue))
 
 
@@ -313,19 +313,19 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/koi/poisonous)
 	op("koi_poisonous_hand_grab", hand(), stance(I_GRAB), label("Grab"), then(PROC_REF(koi_poisonous_interaction_hand_grab)))
 
 /// The help-stance input of koi_poisonous_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_help(datum/act/op/A) as num
 	return koi_poisonous_interaction_hand(A, I_HELP)
 
 /// The hurt-stance input of koi_poisonous_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_hurt(datum/act/op/A) as num
 	return koi_poisonous_interaction_hand(A, I_HURT)
 
 /// The disarm-stance input of koi_poisonous_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_disarm(datum/act/op/A) as num
 	return koi_poisonous_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of koi_poisonous_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand_grab(datum/act/op/A) as num
 	return koi_poisonous_interaction_hand(A, I_GRAB)
 
 /mob/living/simple_mob/animal/passive/fish/koi/poisonous/life_type_post_due()
@@ -338,7 +338,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/koi/poisonous)
 		src.sting(B.owner)
 
 /// Flops away from M, up to `steps` tiles, 0.3 s apart.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_flee(mob/living/M, steps)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_flee(mob/living/M, steps as num) as null
 	if(!M)
 		return
 	var/turf/T = get_step_away(src, M)
@@ -349,7 +349,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/koi/poisonous)
 		after(src, 0.3 SECONDS, PROC_REF(koi_flee), with = list(M, steps - 1))
 
 /// Old attack_hand: the normal touch, then the koi flails and stings.
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/koi_poisonous_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/L = A.actor
 	. = OP_OK
 	unarmed_touch(L, stance)
@@ -376,7 +376,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/fish/koi/poisonous)
 			return
 		koi_flee(M, 3)
 */
-/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/sting(mob/living/M)
+/mob/living/simple_mob/animal/passive/fish/koi/poisonous/proc/sting(mob/living/M) as num
 	if(!M.reagents)
 		return 0
 	M.reagents.add_reagent(REAGENT_ID_TOXIN, 2)

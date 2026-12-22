@@ -61,12 +61,7 @@ Bonus
 		if(!eyes)
 			return
 		switch(A.stage)
-			if(1, 2)
-				if(prob(base_message_chance) && !supress_warning && M.stat != DEAD)
-					to_chat(M, span_warning("Your eyes itch."))
 			if(3, 4)
-				if(M.stat != DEAD)
-					to_chat(M, span_boldwarning("Your eyes burn!"))
 				M.status_set(STAT_BLURRY, 20)
 				M.injure(INJURY_BLUNT, 1, eyes)
 			else
@@ -84,7 +79,3 @@ Bonus
 						act_message(M, null, MSG_SELF(span_userdanger("Your eyes out of their sockets!")), \
 							MSG_OTHERS(span_warning("%U%'s eyes fall out of their sockets!")))
 						eyes.forceMove(get_turf(M))
-
-				else
-					if(M.stat != DEAD)
-						to_chat(M, span_userdanger("Your eyes burn horrifically!"))

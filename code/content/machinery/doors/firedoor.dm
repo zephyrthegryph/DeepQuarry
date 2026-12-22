@@ -30,8 +30,8 @@
 	var/pdiff_alert = 0 as num
 	var/pdiff = 0 as num
 	var/nextstate = null as num|null
-	var/list/areas_added
-	var/sleeping_signature
+	var/list/areas_added //: list(/area)
+	var/sleeping_signature as num|null
 	/// The pressure differential the sleeping door last read: how far it is from the alarm limit sets how far a neighbour's pressure must move to matter.
 	var/sleeping_pdiff = 0 as num
 	var/datum/gas_mixture/dependency_air_0
@@ -40,17 +40,17 @@
 	var/datum/gas_mixture/dependency_air_3
 	var/datum/gas_mixture/dependency_air_4
 	/// Lazy list of names who opened this door during an alert.
-	var/list/users_to_open
+	var/list/users_to_open //: list(text)
 
 	var/hatch_open = 0 as num
 
 	use_power = USE_POWER_IDLE
 
 	/// Lazy: 4 cardinal dirs of FIREDOOR_ALERT_* bitflags, null while no direction alerts.
-	var/list/dir_alerts
+	var/list/dir_alerts //: list(num|text)
 
 	// MUST be in same order as FIREDOOR_ALERT_*
-	var/static/list/ALERT_STATES=list(
+	var/static/list/ALERT_STATES=list( //: list(text)
 		"hot",
 		"cold"
 	)
@@ -59,7 +59,7 @@
 
 
 /// Extra firedoors mapped onto one tile are discarded (keeps_if()).
-/obj/machinery/door/firedoor/proc/no_duplicate_firedoor()
+/obj/machinery/door/firedoor/proc/no_duplicate_firedoor() as num
 	for(var/obj/machinery/door/firedoor/F in contents_of(loc))
 		if(F != src)
 			log_mapping("Duplicate firedoors at [x],[y],[z]")
@@ -68,7 +68,7 @@
 
 /// The areas it guards: its own and each cardinal neighbour's, one relation written from both ends (areas_added here, the area's all_doors there). The
 /// map's areas exist before any atom initializes, so the door joins them as it is made.
-/obj/machinery/door/firedoor/proc/join_area_door_lists()
+/obj/machinery/door/firedoor/proc/join_area_door_lists() as null
 	var/area/A = get_area(src)
 	ASSERT(istype(A))
 
@@ -202,13 +202,13 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		needs(req(PROC_REF(pry_free), because = MSG(firedoor/motors_resist))), then(PROC_REF(tool_forced)))
 
 /// An op that only swallows the touch (a busy door, tape, a welded door's refusal): nothing happens.
-/obj/machinery/door/firedoor/proc/nothing_done(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/nothing_done(datum/act/op/A) as num
 	return OP_OK
 
 // ---- using it by hand ----
 
 /// A fire alarm in any area it guards, or its own lockdown.
-/obj/machinery/door/firedoor/proc/alarmed()
+/obj/machinery/door/firedoor/proc/alarmed() as num
 	if(lockdown)
 		return TRUE
 	for(var/area/A in areas_added)
@@ -217,24 +217,24 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return FALSE
 
 /// It is not a shut door with no power (a shut door with none must be forced; one that is open can still be closed).
-/obj/machinery/door/firedoor/proc/can_work(datum/act/A)
+/obj/machinery/door/firedoor/proc/can_work(datum/act/A) /*returns: path*/
 	return (!density || operable()) ? null : MSG(firedoor/dead)
 
 /// An alarm, a lockdown and no access keep a shut door shut (for whoever has no access).
-/obj/machinery/door/firedoor/proc/not_locked_out(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/not_locked_out(datum/act/op/A) /*returns: path*/
 	return (!(density && lockdown && alarmed() && !allowed(A.actor))) ? null : MSG(firedoor/locked_out)
 
 /// What is asked: to open or close it, with the warning that opening it in an alarm is on whoever does.
 /// The yes button names what it does.
-/obj/machinery/door/firedoor/proc/use_yes(datum/act/A)
+/obj/machinery/door/firedoor/proc/use_yes(datum/act/A) as text
 	return "Yes, [density ? "open" : "close"]"
 
-/obj/machinery/door/firedoor/proc/use_question(datum/act/A)
+/obj/machinery/door/firedoor/proc/use_question(datum/act/A) as text
 	var/doing = density ? "open" : "close"
 	return "Would you like to [doing] this [name]?[ alarmed() && density ? "\nNote that by doing so, you acknowledge any damages from opening this\n[name] as being your own fault, and you will be held accountable under the law." : ""]"
 
 /// The answer was yes: it opens (the one who opened it in an alarm is remembered and, unless a silicon, it closes again in five seconds) or closes.
-/obj/machinery/door/firedoor/proc/used(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	act_message(user, src, MSG_SELF("%T% [density ? "open" : "close"]s."), \
@@ -273,19 +273,19 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 // ---- forcing it ----
 
 /// A xeno's claws are on the hand.
-/obj/machinery/door/firedoor/proc/claws_force(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/claws_force(datum/act/op/A) as num
 	var/mob/living/carbon/human/X = A.actor
 	return !A.held && istype(X) && istype(X.species, /datum/species/xenos)
 
 /// Claws dig into a welded one for five seconds, force a shut one open for two and push an open one shut at once.
-/obj/machinery/door/firedoor/proc/claws_wait(datum/act/A)
+/obj/machinery/door/firedoor/proc/claws_wait(datum/act/A) as num
 	if(blocked)
 		return 5 SECONDS
 	if(density)
 		return 2 SECONDS
 	return 0
 
-/obj/machinery/door/firedoor/proc/claws_forced(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/claws_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(blocked)
 		act_message(user, src, others = span_alium("%U% digs into %T% internals!"))
@@ -315,11 +315,11 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		return OP_OK
 	return ..()
 
-/obj/machinery/door/firedoor/proc/generic_wait(datum/act/A)
+/obj/machinery/door/firedoor/proc/generic_wait(datum/act/A) as num
 	var/time_to_force = (2 + (2 * blocked)) * 5
 	return density ? time_to_force : time_to_force / 2
 
-/obj/machinery/door/firedoor/proc/generic_forced(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/generic_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(density)
 		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
@@ -331,17 +331,17 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return OP_OK
 
 /// A thing in hand that pries and is no crowbar tool (a fireaxe, a blade).
-/obj/machinery/door/firedoor/proc/prying_item(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/prying_item(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return istype(held) && tooling_of(held).pry == 1
 
 /// A fireaxe must be held in both hands to pry; anything else does not care.
-/obj/machinery/door/firedoor/proc/wielded_if_axe(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/wielded_if_axe(datum/act/op/A) /*returns: path*/
 	var/obj/item/material/twohanded/fireaxe/F = A.held
 	return (!istype(F) || F.wielded) ? null : MSG(firedoor/need_wield)
 
 /// An axe or a blade has forced it (a welded one too: the seam gives).
-/obj/machinery/door/firedoor/proc/item_forced(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/item_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/C = A.held
 	act_message(user, src, MSG_SELF("You force \the [ blocked ? "welded" : "" ] %T% [density ? "open" : "closed"] with %I%!"), \
@@ -355,10 +355,10 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return OP_OK
 
 /// A crowbar works a door with no power, or an open one.
-/obj/machinery/door/firedoor/proc/pry_free(datum/act/A)
+/obj/machinery/door/firedoor/proc/pry_free(datum/act/A) /*returns: path*/
 	return (!operable() || !density) ? null : MSG(firedoor/motors_resist)
 
-/obj/machinery/door/firedoor/proc/tool_forced(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/tool_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	act_message(user, src, MSG_SELF("You force %T% [density ? "open" : "closed"] with %I%!"), \
@@ -374,7 +374,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 // ---- the seam, the hatch, the electronics ----
 
 /// A welder welds it shut or frees it.
-/obj/machinery/door/firedoor/proc/weld_toggled(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/weld_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/weldingtool/welder = A.held.get_welder()
 	set_blocked(!blocked)
@@ -386,7 +386,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return OP_OK
 
 /// A screwdriver opens or closes the maintenance hatch of a shut door.
-/obj/machinery/door/firedoor/proc/hatch_toggled(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/hatch_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_hatch_open(!hatch_open)
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
@@ -395,11 +395,11 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return OP_OK
 
 /// The hatch is open on a shut door (the electronics can be reached).
-/obj/machinery/door/firedoor/proc/hatch_reachable(datum/act/A)
+/obj/machinery/door/firedoor/proc/hatch_reachable(datum/act/A) /*returns: path*/
 	return (blocked && density && hatch_open) ? null : MSG(firedoor/hatch_first)
 
 /// A crowbar takes the electronics out of a welded, shut door with its hatch open: an assembly stands where it was.
-/obj/machinery/door/firedoor/proc/electronics_out(datum/act/op/A)
+/obj/machinery/door/firedoor/proc/electronics_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 	act_message(user, src, MSG_SELF("You have removed the electronics from %T%."), MSG_OTHERS(span_danger("%U% has removed the electronics from %T%.")), chat_type = MESSAGE_TYPE_WARNING)
@@ -418,12 +418,12 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 // ---- the air it guards ----
 
 /// A door that shuts reads the air once and then waits on it: an open one watches nothing.
-/obj/machinery/door/firedoor/set_density(new_density)
+/obj/machinery/door/firedoor/set_density(new_density as num)
 	. = ..()
 	if(.)
 		density_changed()
 
-/obj/machinery/door/firedoor/proc/density_changed()
+/obj/machinery/door/firedoor/proc/density_changed() as null
 	if(density)
 		air_check()
 		hibernate_until_air_changes()
@@ -433,9 +433,9 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 /// A shut door reads its air once (its alert signature) and then senses it: temperature against the hot and cold limits and each neighbour's
 /// pressure against a window around where it is now. Rust compares the readings; DM hears only a reading leaving its band, and then recomputes
 /// the full signature and wakes the door if it actually crossed a pressure or temperature edge. A shut door never polls the air.
-/obj/machinery/door/firedoor/proc/hibernate_until_air_changes()
+/obj/machinery/door/firedoor/proc/hibernate_until_air_changes() as null
 	clear_gas_dependencies()
-	var/list/dependency_turfs = list(get_turf(src))
+	var/list/dependency_turfs /*: list(/turf) */ = list(get_turf(src))
 	for(var/direction in GLOB.cardinal)
 		dependency_turfs += get_step(src, direction)
 	var/turf/dependency_0 = dependency_turfs[1]
@@ -451,7 +451,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	sleeping_signature = take_atmos_signature()
 	sensed_rearm_all(src)
 
-/obj/machinery/door/firedoor/proc/clear_gas_dependencies()
+/obj/machinery/door/firedoor/proc/clear_gas_dependencies() as null
 	sleeping_signature = null
 	sensed_rearm_all(src) // a waking door senses nothing
 	rel_clear(src, nameof(dependency_air_0))
@@ -462,38 +462,38 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 
 /// The cold and hot limits a sleeping door senses its dependency air against (none while it is awake): a shut door's whole temperature cost is these
 /// and its pressure windows, since every firedoor on the station shuts in a large blast's alarm and they stay shut until someone opens them.
-/obj/machinery/door/firedoor/proc/temperature_limits(reading)
+/obj/machinery/door/firedoor/proc/temperature_limits(reading) as /list /*returns: tuple(list(num), list(num))*/
 	if(isnull(sleeping_signature))
 		return list(list(), list())
 	return list(list(convert_c2k(FIREDOOR_MIN_TEMP + 0.01), convert_c2k(FIREDOOR_MAX_TEMP - 0.01)), list(FALSE, FALSE))
 
 /// The window around a neighbour's pressure inside which the differential cannot reach the alarm limit from where it is: the differential is the
 /// spread of four pressures, so it moves by at most twice the largest single move, and half the distance to the limit is the safe move.
-/obj/machinery/door/firedoor/proc/pressure_window(datum/gas_mixture/air)
+/obj/machinery/door/firedoor/proc/pressure_window(datum/gas_mixture/air) as /list /*returns: tuple(list(num), list(num))*/
 	if(isnull(sleeping_signature) || !air)
 		return list(list(), list())
 	var/pressure = air.return_pressure()
 	var/slack = max(abs(FIREDOOR_MAX_PRESSURE_DIFF - sleeping_pdiff) / 2, FIREDOOR_MIN_PRESSURE_SLACK)
 	return list(list(pressure - slack, pressure + slack), list(FALSE, FALSE))
 
-/obj/machinery/door/firedoor/proc/pressure_limits_1(reading)
+/obj/machinery/door/firedoor/proc/pressure_limits_1(reading) as /list /*returns: tuple(list(num), list(num))*/
 	return pressure_window(dependency_air_1)
 
-/obj/machinery/door/firedoor/proc/pressure_limits_2(reading)
+/obj/machinery/door/firedoor/proc/pressure_limits_2(reading) as /list /*returns: tuple(list(num), list(num))*/
 	return pressure_window(dependency_air_2)
 
-/obj/machinery/door/firedoor/proc/pressure_limits_3(reading)
+/obj/machinery/door/firedoor/proc/pressure_limits_3(reading) as /list /*returns: tuple(list(num), list(num))*/
 	return pressure_window(dependency_air_3)
 
-/obj/machinery/door/firedoor/proc/pressure_limits_4(reading)
+/obj/machinery/door/firedoor/proc/pressure_limits_4(reading) as /list /*returns: tuple(list(num), list(num))*/
 	return pressure_window(dependency_air_4)
 
 /// A sensed reading left its band: the door recomputes its signature (a temperature edge or a pressure window was crossed).
-/obj/machinery/door/firedoor/proc/band_heard(band, was)
+/obj/machinery/door/firedoor/proc/band_heard(band as num, was as num) as null
 	if(density && !isnull(sleeping_signature))
 		reconsider_air_signature()
 
-/obj/machinery/door/firedoor/proc/reconsider_air_signature()
+/obj/machinery/door/firedoor/proc/reconsider_air_signature() as null
 	var/signature = take_atmos_signature()
 	if(signature != sleeping_signature)
 		sleeping_signature = signature
@@ -506,7 +506,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		sensed_relevel(src, "pressure_[i]")
 
 /// The air crossed a band edge: the door reads it and goes back to waiting.
-/obj/machinery/door/firedoor/proc/wake_from_air()
+/obj/machinery/door/firedoor/proc/wake_from_air() as null
 	clear_gas_dependencies()
 	if(density)
 		air_check()
@@ -514,11 +514,11 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 
 /// Reads the air around the door: its alert signature (a pressure differential past the limit, and the temperature band of each of the five dependency
 /// airs), and remembers the differential for the pressure windows.
-/obj/machinery/door/firedoor/proc/take_atmos_signature()
+/obj/machinery/door/firedoor/proc/take_atmos_signature() as num
 	sleeping_pdiff = getOPressureDifferential(src.loc)
 	var/signature = sleeping_pdiff >= FIREDOOR_MAX_PRESSURE_DIFF
 	// The five dependency airs' temperatures in one call (a null air reads as zero and is skipped below).
-	var/list/airs = list(dependency_air_0, dependency_air_1, dependency_air_2, dependency_air_3, dependency_air_4)
+	var/list/airs /*: list(/datum/gas_mixture) */ = list(dependency_air_0, dependency_air_1, dependency_air_2, dependency_air_3, dependency_air_4)
 	var/list/rows = read_gas_levels(airs)
 	for(var/i in 1 to length(airs))
 		var/band = airs[i] ? firedoor_temperature_band(GAS_LEVELS_AT(rows, i, GAS_LEVELS_HEADER, GAS_LEVEL_TEMPERATURE)) : 0
@@ -526,7 +526,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	return signature
 
 // The sensed airs are those of the turf the door sat on and its neighbours. After a move those mixtures are stale, so they are re-armed.
-/obj/machinery/door/firedoor/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/door/firedoor/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(!isnull(sleeping_signature))
 		hibernate_until_air_changes()
@@ -538,7 +538,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		hibernate_until_air_changes()
 
 /// Reads the air around a shut door: a pressure difference past the limit or a band of temperature on any side is an alert, and any alert is a lockdown.
-/obj/machinery/door/firedoor/proc/air_check(datum/act/A)
+/obj/machinery/door/firedoor/proc/air_check(datum/act/A) as null
 	set_lockdown(FALSE)
 	pdiff = getOPressureDifferential(src.loc)
 	var/new_pdiff_alert = pdiff >= FIREDOOR_MAX_PRESSURE_DIFF
@@ -547,7 +547,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		set_pdiff_alert(new_pdiff_alert)
 	var/list/tile_info = getCardinalAirInfo(src.loc, list("temperature", "pressure"))
 	var/any_alerts = FALSE
-	var/list/new_alerts
+	var/list/new_alerts /*: list(null|num|text) */
 	for(var/index = 1; index <= 4; index++)
 		var/list/tileinfo = tile_info[index]
 		var/alerts = tileinfo ? firedoor_temperature_band(tileinfo[1]) : 0
@@ -562,7 +562,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	else if(new_alerts)
 		set_dir_alerts(new_alerts)
 
-/obj/machinery/door/firedoor/proc/firedoor_temperature_band(temperature)
+/obj/machinery/door/firedoor/proc/firedoor_temperature_band(temperature as num) as num
 	// Auxmos publishes temperatures as 32-bit floats. Allow a tiny boundary
 	// tolerance so an exact configured threshold survives the FFI round trip.
 	var/celsius = convert_k2c(temperature)
@@ -575,7 +575,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 /// Area alarms can reverse while the motor is busy. Consume the last
 /// request once at rest, before starting another swing. A matching request
 /// needs no new animation, power draw or sound.
-/obj/machinery/door/firedoor/proc/latetoggle(datum/act/A)
+/obj/machinery/door/firedoor/proc/latetoggle(datum/act/A) as null
 	if(operating || !nextstate)
 		return
 	var/request = nextstate
@@ -588,13 +588,13 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 		close()
 
 /// Actor-driven force opens keep attribution even when a timed action finishes later.
-/obj/machinery/door/firedoor/proc/force_open_by(mob/user)
+/obj/machinery/door/firedoor/proc/force_open_by(mob/user) as num
 	if(user && user.ckey)
 		log_admin("[user]([user.ckey]) has forced open an emergency shutter.")
 		message_admins("[user]([user.ckey]) has forced open an emergency shutter.")
 	return open(TRUE)
 
-/obj/machinery/door/firedoor/open(forced = 0)
+/obj/machinery/door/firedoor/open(forced = 0 as num)
 	if(hatch_open)
 		set_hatch_open(0)
 		visible_message("The maintenance hatch of \the [src] closes.")
@@ -606,7 +606,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 			use_power(360)
 	return ..()
 
-/obj/machinery/door/firedoor/do_animate(animation)
+/obj/machinery/door/firedoor/do_animate(animation as text)
 	switch(animation)
 		if("opening")
 			flick("door_opening", src)
@@ -709,10 +709,10 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	open_sound = SFX_MACHINES_FIREWIDE1O
 	close_sound = SFX_MACHINES_FIREWIDE1C
 
-/obj/machinery/door/firedoor/border_only/can_pathfinding_exit(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/machinery/door/firedoor/border_only/can_pathfinding_exit(atom/movable/actor, dir as num, datum/pathfinding/search)
 	return (src.dir != dir) || ..()
 
-/obj/machinery/door/firedoor/border_only/can_pathfinding_enter(atom/movable/actor, dir, datum/pathfinding/search)
+/obj/machinery/door/firedoor/border_only/can_pathfinding_enter(atom/movable/actor, dir as num, datum/pathfinding/search)
 	return (src.dir != dir) || ..()
 
 /obj/machinery/door/firedoor/glass/hidden
@@ -739,7 +739,7 @@ CAPABILITIES(/obj/machinery/door/firedoor)
 	icon = 'icons/obj/doors/DoorHazardHidden_steel.dmi'
 
 /// Closes again after a manual open, if the fire alarm is still on.
-/obj/machinery/door/firedoor/proc/autoclose_check()
+/obj/machinery/door/firedoor/proc/autoclose_check() as null
 	var/alarmed = 0
 	for(var/area/A in areas_added)		//Just in case a fire alarm is turned off while the firedoor is going through an autoclose cycle
 		if(A.firedoors_closed)

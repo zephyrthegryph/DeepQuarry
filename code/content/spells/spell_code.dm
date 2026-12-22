@@ -26,8 +26,8 @@
 	var/tmp/atom/movable/holder	//where the spell is. Normally the user, can be an item
 	var/duration = 0 as num //how long the spell lasts
 
-	var/list/spell_levels
-	var/static/list/level_max = list(Sp_TOTAL = 4, Sp_SPEED = 4, Sp_POWER = 0) //maximum possible levels in each category. Total does cover both.
+	var/list/spell_levels //: list(num|text)
+	var/static/list/level_max = list(Sp_TOTAL = 4, Sp_SPEED = 4, Sp_POWER = 0) /* maximum possible levels in each category. Total does cover both. */ //: list(text = num)
 	var/cooldown_reduc = 0 as num		//If set, defines how much charge_max drops by every speed upgrade
 	var/delay_reduc = 0 as num
 	var/cooldown_min = 0 as num //minimum possible cooldown for a charging spell
@@ -73,11 +73,11 @@ CAPABILITIES(/datum/spell)
 	charge_counter = charge_max
 
 /// Starts recharging: a second's worth (10 charge) every second until full.
-/datum/spell/proc/start_recharge()
+/datum/spell/proc/start_recharge() as null
 	if(charge_counter < charge_max)
 		set_recharging(TRUE)
 
-/datum/spell/proc/recharge_tick(datum/act/timer/tick)
+/datum/spell/proc/recharge_tick(datum/act/timer/tick) as null
 	charge_counter = min(charge_counter + 10, charge_max)
 	if(charge_counter >= charge_max)
 		set_recharging(FALSE)
@@ -90,10 +90,10 @@ CAPABILITIES(/datum/spell)
 /////CASTING/////
 /////////////////
 
-/datum/spell/proc/choose_targets(mob/user) //depends on subtype - see targeted.dm, aoe_turf.dm, dumbfire.dm, or code in general folder
+/datum/spell/proc/choose_targets(mob/user) as /list /*returns: list(/atom)*/ //depends on subtype - see targeted.dm, aoe_turf.dm, dumbfire.dm, or code in general folder
 	return
 
-/datum/spell/proc/perform(mob/user, skipcharge = 0) //if recharge is started is important for the trigger spells
+/datum/spell/proc/perform(mob/user, skipcharge = 0 as num) as null //if recharge is started is important for the trigger spells
 	if(!holder())
 		rel_set(src, nameof(holder), user) //just in case
 	if(!cast_check(skipcharge, user))
@@ -103,15 +103,15 @@ CAPABILITIES(/datum/spell)
 		return
 	perform_cast(user, skipcharge)
 
-/datum/spell/proc/cast_time(datum/act/op/A)
+/datum/spell/proc/cast_time(datum/act/op/A) as num
 	return cast_delay
 
 /// The cast delay passed.
-/datum/spell/proc/cast_delayed(datum/act/op/A)
+/datum/spell/proc/cast_delayed(datum/act/op/A) as null
 	perform_cast(A.actor, A.arg("skipcharge"))
 
 /// The cast itself, after any cast delay. A spell that asks its caster for targets (target_questions()) casts when the questions are answered.
-/datum/spell/proc/perform_cast(mob/user, skipcharge)
+/datum/spell/proc/perform_cast(mob/user, skipcharge as num) as null
 	var/list/steps = target_questions(user)
 	if(length(steps))
 		var/started = ask_sequence_begin(src, /datum/ask_sequence/spell_cast, user, null, steps, PROC_REF(targets_answered), PROC_REF(targets_stopped), null, list("skipcharge" = skipcharge))
@@ -121,22 +121,22 @@ CAPABILITIES(/datum/spell)
 	cast_at_targets(user, skipcharge, choose_targets(user))
 
 /// The questions the caster answers before the cast: a list of question_step() specs or step procs (code/datums/prompts/sequence.dm), or null to ask nothing.
-/datum/spell/proc/target_questions(mob/user)
+/datum/spell/proc/target_questions(mob/user) as /list /*returns: list(list(text = json|path|/datum))*/
 	return null
 
 /// The targets once target_questions() were answered (`asked` holds the answers).
-/datum/spell/proc/targets_from_answers(mob/user, datum/ask_sequence/spell_cast/asked)
+/datum/spell/proc/targets_from_answers(mob/user, datum/ask_sequence/spell_cast/asked) as /list /*returns: list(/atom)*/
 	return choose_targets(user)
 
 /// All the questions are answered: cast.
-/datum/spell/proc/targets_answered(datum/ask_sequence/spell_cast/asked)
+/datum/spell/proc/targets_answered(datum/ask_sequence/spell_cast/asked) as null
 	var/mob/user = asked.actor()
 	if(!user)
 		return
 	cast_at_targets(user, asked.skipcharge, targets_from_answers(user, asked))
 
 /// The questions ended early. A spell that takes as many targets as the caster picks (casts_picked_on_stop()) casts with the ones picked; any other ending drops the cast.
-/datum/spell/proc/targets_stopped(datum/ask_sequence/spell_cast/asked, reason)
+/datum/spell/proc/targets_stopped(datum/ask_sequence/spell_cast/asked, reason as text) as null
 	log_game("spell: [name] target questions ended ([reason])")
 	if(reason != "stopped" || !casts_picked_on_stop())
 		return
@@ -146,11 +146,11 @@ CAPABILITIES(/datum/spell)
 	cast_at_targets(user, asked.skipcharge, targets_from_answers(user, asked))
 
 /// TRUE when closing a target question ends the picking and casts with the targets picked so far.
-/datum/spell/proc/casts_picked_on_stop()
+/datum/spell/proc/casts_picked_on_stop() as num
 	return FALSE
 
 /// Casts at `targets` (nothing happens without any).
-/datum/spell/proc/cast_at_targets(mob/user, skipcharge, list/targets)
+/datum/spell/proc/cast_at_targets(mob/user, skipcharge as num, list/targets) as null
 	log_game("spell: [name] cast by [key_name(user)] at [length(targets)] target(s)")
 	if(targets && targets.len)
 		invocation(user, targets)
@@ -166,17 +166,19 @@ CAPABILITIES(/datum/spell)
 
 /// The answers to a spell's target questions, and the cast's charge flag.
 /datum/ask_sequence/spell_cast
+	/// Rune Write asks for a word from the rune vocabulary when teleporting.
+	var/beacon as text|null
 	var/skipcharge = 0 as num
 
 
-/datum/spell/proc/cast(list/targets, mob/user) //the actual meat of the spell
+/datum/spell/proc/cast(list/targets /*: list(/atom) */, mob/user) as null //the actual meat of the spell
 	return
 
-/datum/spell/proc/critfail(list/targets, mob/user) //the wizman has fucked up somehow
+/datum/spell/proc/critfail(list/targets, mob/user) as null //the wizman has fucked up somehow
 	return
 
 /// Positive `amount` injures with `kind`; negative mends by each of `heal_tags`.
-/datum/spell/proc/spell_injure(mob/living/target, kind, amount, list/heal_tags)
+/datum/spell/proc/spell_injure(mob/living/target, kind as num, amount as num, list/heal_tags /*: list(text) */) as null
 	if(amount > 0)
 		target.injure(kind, amount, source = holder())
 	else if(amount < 0)
@@ -184,13 +186,13 @@ CAPABILITIES(/datum/spell)
 			target.mend(tag, -amount)
 
 /// Positive `amount` adds oxygen debt; negative oxygenates.
-/datum/spell/proc/spell_oxygen_debt(mob/living/target, amount)
+/datum/spell/proc/spell_oxygen_debt(mob/living/target, amount as num) as null
 	if(amount > 0)
 		target.add_oxygen_debt(amount, holder())
 	else if(amount < 0)
 		target.mend(TREAT_OXYGENATION, -amount)
 
-/datum/spell/proc/adjust_var(mob/living/target, type, amount) //handles the adjustment of the var when the spell is used. has some hardcoded types
+/datum/spell/proc/adjust_var(mob/living/target, type as text, amount as num) as null //handles the adjustment of the var when the spell is used. has some hardcoded types
 	switch(type)
 		if("trauma")
 			spell_injure(target, INJURY_BLUNT, amount, list(TREAT_TISSUE_REPAIR, TREAT_PLATING_REPAIR))
@@ -214,7 +216,7 @@ CAPABILITIES(/datum/spell)
 /////CASTING WRAPPERS//////
 ///////////////////////////
 
-/datum/spell/proc/before_cast(list/targets, mob/user)
+/datum/spell/proc/before_cast(list/targets /*: list(/atom) */, mob/user) as /list /*returns: list(/atom)*/
 	var/valid_targets[0]
 	for(var/atom/target in targets)
 		// Check range again (fixes long-range EI NATH)
@@ -237,7 +239,7 @@ CAPABILITIES(/datum/spell)
 			spell.expire(overlay_lifespan)
 	return valid_targets
 
-/datum/spell/proc/after_cast(list/targets)
+/datum/spell/proc/after_cast(list/targets /*: list(/atom) */) as null
 	for(var/atom/target in targets)
 		var/location = get_turf(target)
 		if(isliving(target) && message)
@@ -259,7 +261,7 @@ CAPABILITIES(/datum/spell)
 /////////////////////
 /*Checkers, cost takers, message makers, etc*/
 
-/datum/spell/proc/cast_check(skipcharge = 0,mob/user) //checks if the spell can be cast based on its settings; skipcharge is used when an additional cast_check is called inside the spell
+/datum/spell/proc/cast_check(skipcharge = 0 as num,mob/user) as num //checks if the spell can be cast based on its settings; skipcharge is used when an additional cast_check is called inside the spell
 
 	if(!(src in user.spell_list) && holder() == user)
 		log_world("## ERROR [user] utilized the spell '[src]' without having it.")
@@ -278,7 +280,7 @@ CAPABILITIES(/datum/spell)
 		return 0
 
 	if(spell_flags & CONSTRUCT_CHECK)
-		for(var/turf/T in range(holder(), 1))
+		for(var/turf/T in exterior_range(holder(), 1))
 			if(findNullRod(T))
 				return 0
 
@@ -308,7 +310,7 @@ CAPABILITIES(/datum/spell)
 
 	return 1
 
-/datum/spell/proc/check_charge(skipcharge, mob/user)
+/datum/spell/proc/check_charge(skipcharge, mob/user) as num
 	if(!skipcharge)
 		switch(charge_type)
 			if(Sp_RECHARGE)
@@ -321,7 +323,7 @@ CAPABILITIES(/datum/spell)
 					return 0
 	return 1
 
-/datum/spell/proc/take_charge(mob/user = user, skipcharge)
+/datum/spell/proc/take_charge(mob/user = user, skipcharge as num) as num
 	if(!skipcharge)
 		switch(charge_type)
 			if(Sp_RECHARGE)
@@ -339,7 +341,7 @@ CAPABILITIES(/datum/spell)
 		return 0
 	return 1
 
-/datum/spell/proc/invocation(mob/user, list/targets) //datum/spelling the spell out and setting it on recharge/reducing charges amount
+/datum/spell/proc/invocation(mob/user, list/targets) as null //datum/spelling the spell out and setting it on recharge/reducing charges amount
 
 	switch(invocation_type)
 		if(SpI_SHOUT)
@@ -359,7 +361,7 @@ CAPABILITIES(/datum/spell)
 ///UPGRADING PROCS///
 /////////////////////
 
-/datum/spell/proc/can_improve(upgrade_type)
+/datum/spell/proc/can_improve(upgrade_type as text) as num
 	if(level_max[Sp_TOTAL] <= ( spell_levels[Sp_SPEED] + spell_levels[Sp_POWER] )) //too many levels, can't do it
 		return 0
 
@@ -369,7 +371,7 @@ CAPABILITIES(/datum/spell)
 
 	return 1
 
-/datum/spell/proc/quicken_spell()
+/datum/spell/proc/quicken_spell() as num|text
 	if(!can_improve(Sp_SPEED))
 		return 0
 
@@ -413,5 +415,5 @@ CAPABILITIES(/datum/spell)
 /datum/spell/proc/holder() as /atom/movable
 	return holder
 
-/datum/spell/proc/build_spell_levels()
+/datum/spell/proc/build_spell_levels() as /list /*returns: list(text = num)*/
 	return list(Sp_SPEED = 0, Sp_POWER = 0)

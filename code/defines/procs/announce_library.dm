@@ -1,4 +1,4 @@
-/proc/announcer_library_get_voiceline(msg_key)
+/proc/announcer_library_get_voiceline(msg_key as text) /*returns: /file|null*/
 	// Silence bot
 	if(GLOB.current_announcer_voice == ANNOUNCER_VOICE_SILENT)
 		return null
@@ -25,20 +25,20 @@
 	return play_msg_sound
 
 // Replaces a bunch of directly sent sounds to clients
-/proc/play_simple_announcement(target, msg_key)
+/proc/play_simple_announcement(target /*: /world */, msg_key as text) as null
 	var/message_sound = announcer_library_get_voiceline(msg_key)
 	if(message_sound)
 		SEND_SOUND(target, message_sound)
 
 // Edit these for custom AI message start sounds
-/proc/announcer_message_preamble()
+/proc/announcer_message_preamble() as file
 	return 'sound/AI/preamble.ogg'
 
-/proc/announcer_message_preamble_delay()
+/proc/announcer_message_preamble_delay() as num
 	return 2.2 SECONDS // based on length of preamble.ogg + arbitrary delay
 
 // Airlocks are a bit snowflakey so they get special handling
-/proc/announcer_airlock_message(context)
+/proc/announcer_airlock_message(context as text) as file
 	switch(context)
 		if(AIRLOCK_MSG_IN)
 			return 'sound/AI/airlockin.ogg'

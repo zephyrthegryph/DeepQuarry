@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test';
-import { layerPlacements, makeLimiter } from './helper_components';
+import {
+  layerPlacements,
+  makeLimiter,
+  PreviewCache,
+} from './helper_components';
 
 describe('makeLimiter', () => {
   it('never runs more than the limit at once and runs everything', async () => {
@@ -53,5 +57,21 @@ describe('layerPlacements', () => {
       null,
       { x: 0, y: 0, w: 64, h: 64 },
     ]);
+  });
+});
+
+describe('PreviewCache', () => {
+  it('charges replacements, evicts the least recent entry and refuses oversize frames', () => {
+    const cache = new PreviewCache<string>(460);
+    cache.set('a', 'first', 100);
+    cache.set('b', 'second', 100);
+    expect(cache.get('a')).toBe('first');
+    cache.set('c', 'third', 100);
+    expect(cache.get('b')).toBeUndefined();
+    cache.set('c', 'replaced', 100);
+    expect(cache.get('a')).toBe('first');
+    cache.set('d', 'oversize', 500);
+    expect(cache.get('d')).toBeUndefined();
+    expect(cache.get('c')).toBe('replaced');
   });
 });

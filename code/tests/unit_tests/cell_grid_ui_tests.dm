@@ -2,7 +2,7 @@
 // window, the placement preview agrees with where the thing actually goes, and every stored thing is framed by its footprint. Fixtures:
 // cell_grid_tests.dm (cell_box(), cell_item()) and input_one_path_tests.dm (the actor that records the default click handling).
 
-/datum/unit_test/proc/grid_cell_at(datum/cell_grid_view/V, x, y)
+/datum/unit_test/proc/grid_cell_at(datum/cell_grid_view/V, x as num, y as num) as /atom/movable/screen/grid_cell
 	for(var/atom/movable/screen/grid_cell/C as anything in V?.cells)
 		if(C.cell_x == x && C.cell_y == y)
 			return C
@@ -22,7 +22,7 @@
 	TEST_ASSERT_NOTNULL(cell_grid_view_of(plate, user), "a right click opens the plate's grid at once")
 	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(plate, plate.loc, "mapwindow.map", "right=1"))
 	TEST_ASSERT_NULL(cell_grid_view_of(plate, user), "a second right click closes it")
-	TEST_ASSERT(user.s_active != plate, "and the viewer is no longer looking into it")
+	TEST_ASSERT(cell_grid_top(user) != plate, "and the viewer is no longer looking into it")
 	var/menus = 0
 	for(var/list/row as anything in user.path_seen)
 		if(row[1] == "default_click")
@@ -312,6 +312,30 @@
 	test_driver_end()
 
 /// One right click as a client sends it (the click itself; nothing follows it).
-/datum/unit_test/proc/right_click(mob/user, atom/target, location)
+/datum/unit_test/proc/right_click(mob/user, atom/target, location /*: /atom|text */) as null
 	with_actor(user, GLOBAL_PROC, GLOBAL_PROC_REF(test_input_Click), list(target, location, "mapwindow.map", "right=1"))
 	test_time(INPUT_DOUBLE_CLICK_WINDOW * 2)
+
+/datum/unit_test/cell_grid_multiple_windows/Run()
+	var/turf/T = containment_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/item/storage/box/bag = cell_box(T, 2, 2)
+	bag.forceMove(H)
+	var/obj/item/storage/box/nearby = cell_box(get_step(T, EAST), 2, 2)
+	var/obj/item/storage/box/far_box = cell_box(locate(T.x + 4, T.y, T.z), 2, 2)
+	TEST_ASSERT(cell_grid_show(bag, H), "open the carried bag")
+	TEST_ASSERT(cell_grid_show(nearby, H), "open a second grid in reach")
+	TEST_ASSERT(!cell_grid_show(far_box, H), "direct show cannot open a remote grid")
+	TEST_ASSERT_EQUAL(length(H.mob_misc.open_grids), 2, "opening a second grid keeps the first")
+	var/datum/cell_grid_view/V = cell_grid_view_of(nearby, H)
+	var/old_x = V.origin_x
+	nearby.forceMove(T)
+	TEST_ASSERT_EQUAL(V.origin_x, old_x - 1, "the window follows the holder onto the viewer tile")
+	TEST_ASSERT_EQUAL(H.escape_pressed(), ESCAPE_CANCELLED, "Escape consumes the latest grid")
+	TEST_ASSERT_NULL(cell_grid_view_of(nearby, H), "Escape closes the world window")
+	TEST_ASSERT_EQUAL(cell_grid_top(H), bag, "the older bag is still open")
+	cell_grid_show(nearby, H)
+	nearby.forceMove(get_turf(far_box))
+	TEST_ASSERT_NULL(cell_grid_view_of(nearby, H), "a holder moving out of reach closes its own window")
+	TEST_ASSERT_EQUAL(H.escape_pressed(), ESCAPE_CANCELLED, "Escape closes the carried window")
+	TEST_ASSERT_NULL(cell_grid_top(H), "there are no open windows")

@@ -1,10 +1,10 @@
 /// Observe callback arguments while chaining the actual client/eligibility refusals.
 /datum/ghost_query/interim_actor_probe
 	var/tmp/mob/observer/dead/reply_actor
-	var/reply_response
+	var/reply_response //: text|null
 	var/reply_calls = 0
 
-/datum/ghost_query/interim_actor_probe/get_reply(mob/observer/dead/D, response)
+/datum/ghost_query/interim_actor_probe/get_reply(mob/observer/dead/D, response as text)
 	rel_set(src, nameof(reply_actor), D)
 	reply_response = response
 	reply_calls++
@@ -14,7 +14,7 @@
 	var/datum/tgui_alert/async/alert
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_ghost_query_alert_probe/proc/probe_clicked(datum/act/input/A)
+/obj/interim_ghost_query_alert_probe/proc/probe_clicked(datum/act/input/A) as num
 	alert.set_choice("I'm Sure")
 	return TRUE
 

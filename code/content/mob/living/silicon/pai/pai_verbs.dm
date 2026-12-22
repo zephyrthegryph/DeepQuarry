@@ -1,5 +1,5 @@
 /// Change currently viewed camera
-/mob/living/silicon/pai/proc/switchCamera(obj/machinery/camera/C)
+/mob/living/silicon/pai/proc/switchCamera(obj/machinery/camera/C) as num
 	if (!C)
 		src.reset_perspective()
 		return 0
@@ -17,7 +17,7 @@
 	. = ..()
 	rel_clear(src, nameof(current))
 
-/mob/living/silicon/pai/proc/reset_record_view()
+/mob/living/silicon/pai/proc/reset_record_view() as null
 	rel_clear(src, nameof(securityActive1))
 	rel_clear(src, nameof(securityActive2))
 	set_security_cannotfind(0)
@@ -27,23 +27,23 @@
 	SStgui.update_uis(src)
 	to_chat(src, span_notice("You reset your record-viewing software."))
 
-/mob/living/silicon/pai/proc/reset_record_view_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/reset_record_view_op(datum/act/op/A) as null
 	reset_record_view()
 
-/mob/living/silicon/pai/proc/choose_verbs()
+/mob/living/silicon/pai/proc/choose_verbs() as null
 	set name = "Choose Speech Verbs"
 
 	open_request(src, /datum/prompt/choice, PROC_REF(speech_verbs_chosen), answerer = src, title = "Theme Choice", question = "What theme would you like to use for your speech verbs?", choices = GLOB.possible_say_verbs, timeout = 0)
 
-/mob/living/silicon/pai/proc/speech_verbs_chosen(datum/act/request/A)
+/mob/living/silicon/pai/proc/speech_verbs_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/list/sayverbs = GLOB.possible_say_verbs[A.answer.value]
-	speak_statement = sayverbs[1]
-	speak_exclamation = sayverbs[(sayverbs.len>1 ? 2 : sayverbs.len)]
-	speak_query = sayverbs[(sayverbs.len>2 ? 3 : sayverbs.len)]
+	speak_statement = text_or_null(sayverbs[1])
+	speak_exclamation = text_or_null(sayverbs[(sayverbs.len>1 ? 2 : sayverbs.len)])
+	speak_query = text_or_null(sayverbs[(sayverbs.len>2 ? 3 : sayverbs.len)])
 
-/mob/living/silicon/pai/proc/allowmodification()
+/mob/living/silicon/pai/proc/allowmodification() as null
 	if(idaccessible == 0)
 		set_idaccessible(1)
 		act_message(src, null, MSG_SELF(span_notice("You allow access modifications.")), MSG_OTHERS(span_notice("%U% clicks as their access modification slot opens.")), runemessage = "click")
@@ -51,29 +51,29 @@
 		set_idaccessible(0)
 		act_message(src, null, MSG_SELF(span_notice("You block access modfications.")), MSG_OTHERS(span_notice("%U% clicks as their access modification slot closes.")), runemessage = "click")
 
-/mob/living/silicon/pai/proc/allowmodification_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/allowmodification_op(datum/act/op/A) as null
 	allowmodification()
 
-/mob/living/silicon/pai/proc/toggle_gender_identity_vr()
+/mob/living/silicon/pai/proc/toggle_gender_identity_vr() as num
 	open_request(src, /datum/prompt/choice, PROC_REF(pai_gender_chosen), answerer = src, title = "Set Gender Identity", question = "Please select a gender Identity:", choices = list(FEMALE, MALE, NEUTER, PLURAL, HERM), timeout = 0)
 	return 1
 
-/mob/living/silicon/pai/proc/toggle_gender_identity_vr_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/toggle_gender_identity_vr_op(datum/act/op/A) as null
 	toggle_gender_identity_vr()
 
-/mob/living/silicon/pai/proc/pai_gender_chosen(datum/act/request/A)
+/mob/living/silicon/pai/proc/pai_gender_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	set_gender(A.answer.value)
 
-/mob/living/silicon/pai/proc/pai_hide()
+/mob/living/silicon/pai/proc/pai_hide() as null
 	hide()
 	set_hide_glow(!!(status_flags & HIDING))
 
-/mob/living/silicon/pai/proc/pai_hide_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/pai_hide_op(datum/act/op/A) as null
 	pai_hide()
 
-/mob/living/silicon/pai/proc/screen_message_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/screen_message_op(datum/act/op/A) as null
 	if(src.client && (client.prefs.muted & MUTE_IC))
 		to_chat(src, span_warning("You cannot speak in IC (muted)."))
 		return
@@ -84,7 +84,7 @@
 		return
 	show_screen_message(message)
 
-/mob/living/silicon/pai/proc/show_screen_message(message)
+/mob/living/silicon/pai/proc/show_screen_message(message as text) as null
 	message = sanitize_or_reflect(message,src)
 	if (!message)
 		return
@@ -127,7 +127,7 @@
 			if(check_rights_for(G.client, R_HOLDER))
 				to_chat(G, span_filter_say(span_cult("[src.name]'s screen prints, \"[message]\"")))
 
-/mob/living/silicon/pai/proc/pai_nom(mob/living/T)
+/mob/living/silicon/pai/proc/pai_nom(mob/living/T) as num
 	set name = "pAI Nom"
 	set desc = "Allows you to eat someone while unfolded. Can't be used while in card form."
 
@@ -135,40 +135,40 @@
 		return
 	return feed_grabbed_to_self(src,T)
 
-/mob/living/silicon/pai/proc/toggle_eyeglow_ready(datum/act/op/A)
+/mob/living/silicon/pai/proc/toggle_eyeglow_ready(datum/act/op/A) as text
 	if(!SSpai.chassis_data(chassis_name).has_eye_sprites)
 		return span_filter_notice("Your selected chassis cannot modify its eye glow!")
 	return null
 
-/mob/living/silicon/pai/proc/toggle_eyeglow()
+/mob/living/silicon/pai/proc/toggle_eyeglow() as null
 	if(eye_glow && !hide_glow)
 		set_eye_glow(FALSE)
 	else
 		set_eye_glow(TRUE)
 		set_hide_glow(FALSE)
 
-/mob/living/silicon/pai/proc/toggle_eyeglow_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/toggle_eyeglow_op(datum/act/op/A) as null
 	toggle_eyeglow()
 
-/mob/living/silicon/pai/proc/pick_eye_color_ready(datum/act/op/A)
+/mob/living/silicon/pai/proc/pick_eye_color_ready(datum/act/op/A) as text
 	if(!SSpai.chassis_data(chassis_name).has_eye_sprites)
 		return span_warning("Your selected chassis eye color can not be modified. The color you pick will only apply to supporting chassis and your card screen.")
 	return null
 
-/mob/living/silicon/pai/proc/pick_eye_color()
+/mob/living/silicon/pai/proc/pick_eye_color() as null
 	open_request(src, /datum/prompt/color, PROC_REF(pai_eye_color_chosen), answerer = src, title = "Eye Color", question = "Choose your character's eye color:", timeout = 0)
 
-/mob/living/silicon/pai/proc/pick_eye_color_op(datum/act/op/A)
+/mob/living/silicon/pai/proc/pick_eye_color_op(datum/act/op/A) as null
 	pick_eye_color()
 
-/mob/living/silicon/pai/proc/pai_eye_color_chosen(datum/act/request/A)
+/mob/living/silicon/pai/proc/pai_eye_color_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
-		set_eye_color(A.answer.value)
+		set_eye_color(text_or_null(A.answer.value))
 		card.setEmotion(card.current_emotion)
 
-/mob/living/silicon/pai/proc/hug(mob/living/silicon/pai/H, mob/living/target)
+/mob/living/silicon/pai/proc/hug(mob/living/silicon/pai/H, mob/living/target) as null
 
 	var/t_him = "them"
 	if(ishuman(target))

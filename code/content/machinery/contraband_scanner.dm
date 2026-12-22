@@ -21,7 +21,7 @@
 	var/trigger_message	=	"The contraband scanner has been tripped!" as text
 	var/trigger_sound	=	SFX_MACHINES_AIRALARM as text	//sound that plays when we're set off
 
-	var/static/list/contraband = list(/obj/item/melee,/obj/item/gun,/obj/item/material)
+	var/static/list/contraband = list(/obj/item/melee,/obj/item/gun,/obj/item/material) //: list(path)
 
 CAPABILITIES(/obj/machinery/contraband_scanner)
 	configure(uses_power(channel = EQUIP, idle = 10, active = 250))
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/machinery/contraband_scanner)
 
 	..()
 
-/obj/machinery/contraband_scanner/proc/auto_cancel_lockdown(area/A)
+/obj/machinery/contraband_scanner/proc/auto_cancel_lockdown(area/A) as null
 	if(close_blastdoors)
 		for(var/obj/machinery/door/blast/B in area_contents_of_type(A, /obj/machinery/door/blast))
 			if(B.density)

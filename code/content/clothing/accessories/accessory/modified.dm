@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/modified)
 	op("modified_collar_signaler", item(/obj/item/assembly/signaler), priority(OP_PRIORITY_DEFAULT - 1), label("Wire signaler"), then(PROC_REF(modified_collar_signaler)))
 
 /// Old attackby: already has a signaler.
-/obj/item/clothing/accessory/collar/shock/bluespace/modified/proc/modified_collar_signaler(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/bluespace/modified/proc/modified_collar_signaler(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("There is already a signaler wired to the [src]."))
 	return OP_PASS
@@ -30,19 +30,19 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/modified)
 
 /obj/item/clothing/accessory/collar/shock/bluespace/modified/ui_data(datum/act/eval/A)
 	var/list/data = ..()
-	var/list/merged_1 = ui_data_obj_item_clothing_accessory_collar_shock_bluespace_modified(A.actor, null, null)
+	var/list/merged_1 /*: list(text = text) */ = ui_data_obj_item_clothing_accessory_collar_shock_bluespace_modified(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/clothing/accessory/collar/shock/bluespace/modified's window data.
-/obj/item/clothing/accessory/collar/shock/bluespace/modified/proc/ui_data_obj_item_clothing_accessory_collar_shock_bluespace_modified(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/clothing/accessory/collar/shock/bluespace/modified/proc/ui_data_obj_item_clothing_accessory_collar_shock_bluespace_modified(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = text)*/
+	var/list/data /*: list(text = text) */ = list()
 	data["target_size"] = "code"
 	return data
 
-/obj/item/clothing/accessory/collar/shock/bluespace/modified/ui_act_size(datum/act/op/A, size)
+/obj/item/clothing/accessory/collar/shock/bluespace/modified/ui_act_size(datum/act/op/A, size as num)
 	return // no modifying size
 
 /obj/item/clothing/accessory/collar/shock/bluespace/modified/receive_signal(datum/signal/signal)
@@ -55,9 +55,9 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace/modified)
 			M = loc
 		if(ismob(loc.loc))
 			M = loc.loc // This is about as terse as I can make my solution to the whole 'collar won't work when attached as accessory' thing.
-		var/mob/living/carbon/human/H = M
-		if(!istype(H))
+		if(!istype(M, /mob/living/carbon/human))
 			return
+		var/mob/living/carbon/human/H = M
 		if(!pref_allowed(H, H, PREF_RESIZE))
 			act_message(H, null, MSG_SELF(span_notice("The space around you distorts but nothing happens to you.")), \
 				MSG_OTHERS(span_warning("The space around %U% compresses for a moment but then nothing happens.")))

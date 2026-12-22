@@ -103,7 +103,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/meowl)
 	op("meowl_interaction_feed", item(/obj/item/reagent_containers/food), label("Feed"), then(PROC_REF(meowl_interaction_feed)))
 
 /// Old attackby: hand-feeding. Food is never an attack, even on a dead meowl.
-/mob/living/simple_mob/vore/meowl/proc/meowl_interaction_feed(datum/act/op/A)
+/mob/living/simple_mob/vore/meowl/proc/meowl_interaction_feed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(stat == DEAD)
@@ -113,7 +113,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/meowl)
 	STAMP(src, well_fed, CLOCK_WORLD)
 	return TRUE
 
-/mob/living/simple_mob/vore/meowl/PounceTarget(mob/living/M, successrate = 100)
+/mob/living/simple_mob/vore/meowl/PounceTarget(mob/living/M, successrate = 100 as num)
 	COOLDOWN_START(src, vore_pounce_cooldown, 1 SECONDS) // don't attempt another pounce for a while
 	if(prob(max(successrate,33))) // pounce success!
 		M.status_at_least(STAT_WEAKENED, 5)

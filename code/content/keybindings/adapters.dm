@@ -38,7 +38,7 @@
 	return INPUT_ADAPTER(robot)
 
 /// Returns TRUE if the click should be routed. Handles cooldowns, click intercepts and buildmode.
-/datum/input_adapter/proc/accept_click(mob/user, atom/target, params)
+/datum/input_adapter/proc/accept_click(mob/user, atom/target, params as text) as num
 	if(!user.checkClickCooldown())
 		return FALSE
 	user.setClickCooldown(1)
@@ -50,12 +50,12 @@
 	return TRUE
 
 /// Click classification rows for this adapter (see /datum/input_router). Shared, read-only.
-TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLOB.input_router, standard_click_table))
+TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLOB.input_router, standard_click_table)) //: list(path = list(tuple(list(text), text)))
 
 /// The mob proc that runs a non-Use action, or null if the action does nothing.
 /// Each action is one mob proc named after it; mob types override the proc (AI, cyborgs, hardsuits).
-/datum/input_adapter/proc/handler_for(action)
-	var/static/list/handlers = list(
+/datum/input_adapter/proc/handler_for(action as text) as text
+	var/static/list/handlers /*: list(text = text) */ = list(
 		INPUT_ACTION_INSPECT = TYPE_PROC_REF(/mob, action_inspect),
 		INPUT_ACTION_POINT = TYPE_PROC_REF(/mob, action_point),
 		INPUT_ACTION_QUICK = TYPE_PROC_REF(/mob, action_quick),
@@ -68,7 +68,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 	)
 	return handlers[action]
 
-/datum/input_adapter/proc/perform(mob/user, atom/target, action, list/modifiers, params)
+/datum/input_adapter/proc/perform(mob/user, atom/target, action as text, list/modifiers /*: list(text = num|text) */, params as text) as num
 	switch(action)
 		if(INPUT_ACTION_USE)
 			return use(user, target, modifiers, params)
@@ -82,30 +82,30 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 		call_named(user, handler, target, params)
 
 /// Use through the op engine with nothing in hand. TRUE if an op answered.
-/datum/input_adapter/proc/use_interaction(mob/user, atom/target)
+/datum/input_adapter/proc/use_interaction(mob/user, atom/target) as num
 	return try_interaction(user, target, null, INPUT_ACTION_USE, null, TRUE) ? TRUE : FALSE
 
 /// The Use action.
-/datum/input_adapter/proc/use(mob/user, atom/target, list/modifiers, params)
+/datum/input_adapter/proc/use(mob/user, atom/target, list/modifiers /*: list(text = num|text) */, params as text) as num
 	return
 
 /// What this kind of actor's Use does when no op answers.
-/datum/input_adapter/proc/default_use(mob/user, atom/target)
+/datum/input_adapter/proc/default_use(mob/user, atom/target) as num
 	return FALSE
 
 /// actor_use(/datum/input_adapter/ai, user, target): use_as() on that adapter's singleton.
-/proc/actor_use(adapter_type, mob/user, atom/target)
+/proc/actor_use(adapter_type /*: path */, mob/user, atom/target) as num
 	var/datum/input_adapter/adapter = GLOB.input_adapters[adapter_type]
 	return adapter.use_as(user, target)
 
 /// actor_use_default(/datum/input_adapter/ghost, user, target): that adapter's default Use.
-/proc/actor_use_default(adapter_type, mob/user, atom/target)
+/proc/actor_use_default(adapter_type /*: path */, mob/user, atom/target) as num
 	var/datum/input_adapter/adapter = GLOB.input_adapters[adapter_type]
 	return adapter.default_use(user, target)
 
 /// Use `target` as this kind of actor, for code that makes an actor use something directly
 /// (an AI hotkey, a pAI reaching through a cable): its ops, then its default.
-/datum/input_adapter/proc/use_as(mob/user, atom/target)
+/datum/input_adapter/proc/use_as(mob/user, atom/target) as num
 	if(use_interaction(user, target))
 		return TRUE
 	return default_use(user, target)
@@ -114,29 +114,29 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
  * One Use run as a Disarm or Grab (use_attack_variant() has set the variant).
  * Only actors with hands have the variants; others do nothing.
  */
-/datum/input_adapter/proc/use_variant(mob/user, atom/target, variant)
+/datum/input_adapter/proc/use_variant(mob/user, atom/target, variant as text) as num
 	return FALSE
 
 /// The Self-use action: the held item used on itself.
-/datum/input_adapter/proc/self_use(mob/user, obj/item/held, list/modifiers)
+/datum/input_adapter/proc/self_use(mob/user, obj/item/held, list/modifiers /*: list(text = num|text) */) as null
 	held.attack_self(user, modifiers)
 
 /// The Drag action: the inbox resolves it (the target's ops see the dragged atom as the held one), and what no op answers is dropped.
-/datum/input_adapter/proc/drag(mob/user, atom/dragged, atom/over, src_location, over_location, src_control, over_control, params)
+/datum/input_adapter/proc/drag(mob/user, atom/dragged, atom/over, src_location /*: /turf */, over_location /*: /turf */, src_control, over_control, params as text) as null
 	if(!drag_reachable(user, dragged, over))
 		return
 	input_submit(new /datum/input_event/drag(user, dragged, over, list(src_location, over_location, src_control, over_control, params)))
 
 /// Can this actor drag `dragged` onto `over`: both within reach (no dragging through windows), and not incorporeal.
-/datum/input_adapter/proc/drag_reachable(mob/user, atom/dragged, atom/over)
-	if(!dragged.Adjacent(user) || !over.Adjacent(user))
+/datum/input_adapter/proc/drag_reachable(mob/user, atom/dragged, atom/over) as num
+	if((dragged != user && !dragged.Adjacent(user)) || !over.Adjacent(user))
 		return FALSE
 	if(user.is_incorporeal())
 		return FALSE
 	return TRUE
 
 /// A category key: the best interaction of that category on the target.
-/datum/input_adapter/proc/perform_category(mob/user, atom/target, category)
+/datum/input_adapter/proc/perform_category(mob/user, atom/target, category as text) as num
 	return try_interaction_category(user, target, category)
 
 // ---------------------------------------------------------------------------
@@ -148,7 +148,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 /// Throw mode selects a map destination. Resolve it before a table, door or other
 /// target can consume the click as an item interaction. Route through the usual
 /// hands adapter so cooldowns, restraints and click intercepts still apply.
-/mob/living/input_map_pick(atom/target, params)
+/mob/living/input_map_pick(atom/target, params as text)
 	if(..())
 		return TRUE
 	if(!STATE_GET(src, mob_misc, in_throw_mode) || !target || !(isturf(target) || isturf(target.loc)))
@@ -163,7 +163,7 @@ TYPE_TABLE_DECLARE(/datum/input_adapter, adapter_click_table, TYPE_TABLE_GET(GLO
 CAPABILITIES_PART(/turf, turf_throw)
 	drag_onto(PROC_REF(throw_drag), onto = /turf)
 
-/turf/proc/throw_drag(datum/act/input/A)
+/turf/proc/throw_drag(datum/act/input/A) as num|text
 	var/mob/living/user = A.actor
 	if(!istype(user) || user.client?.click_intercept() || !STATE_GET(user, mob_misc, in_throw_mode))
 		return INPUT_FALLTHROUGH
@@ -172,7 +172,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 	log_input("Input: [key_name(user)] aimed a throw by dragging from [AREACOORD(src)] to [AREACOORD(A.over)].")
 	return TRUE
 
-/datum/input_adapter/hands/accept_click(mob/user, atom/target, params)
+/datum/input_adapter/hands/accept_click(mob/user, atom/target, params as text)
 	if(!user.checkClickCooldown())
 		return FALSE
 	user.setClickCooldown(1)
@@ -183,7 +183,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 		return FALSE
 	return TRUE
 
-/datum/input_adapter/hands/use_variant(mob/user, atom/target, variant)
+/datum/input_adapter/hands/use_variant(mob/user, atom/target, variant as text)
 	// A Disarm or Grab from the Menu is one click as that variant: the target's ops answer it first (a cow's Tip over), exactly as a player's click does
 	// (input_resolve_click()); what no op takes goes on to the hands' use.
 	if(op_has_ops(target) || op_has_ops(user.held_for_ops()) || op_has_click_ops(user))
@@ -200,7 +200,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 	* item/afterattack(atom, user, adjacent, params) - ranged and adjacent
 	* mob/RangedAttack(atom, params) - ranged, no item: laser eyes and telekinesis
 */
-/datum/input_adapter/hands/use(mob/user, atom/A, list/modifiers, params)
+/datum/input_adapter/hands/use(mob/user, atom/A, list/modifiers /*: list(text = num|text) */, params as text)
 	if(user.intercept_use(A, params, user.input_stance()))
 		return
 
@@ -307,7 +307,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 
 /// Hook for mobs that take over a plain Use click before the hands chain runs
 /// (the swoopie's vacuum). Return TRUE if handled. Modifier clicks never get here.
-/mob/proc/intercept_use(atom/A, params, stance = I_HURT)
+/mob/proc/intercept_use(atom/A, params as text, stance = I_HURT as text) as num
 	return FALSE
 
 // ---------------------------------------------------------------------------
@@ -317,8 +317,8 @@ CAPABILITIES_PART(/turf, turf_throw)
 	name = "telekinesis"
 
 /// Use at range: grab or poke the target telekinetically.
-/datum/input_adapter/telekinesis/use(mob/user, atom/target, list/modifiers, params)
-	if(get_dist(user, target) > TK_MAXRANGE)
+/datum/input_adapter/telekinesis/use(mob/user, atom/target, list/modifiers /*: list(text = num|text) */, params as text)
+	if(exterior_dist(user, target) > TK_MAXRANGE)
 		to_chat(user, TK_OUTRANGED_MESSAGE)
 		return
 	if(user.stat)
@@ -360,7 +360,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 /// actor's actor_acts_via()), then attack_ghost, which on /obj opens the
 /// UI to view (so types no longer override it just to call tgui_interact).
 /// Checking config.ghost_interaction is the responsibility of attack_ghost overrides.
-/datum/input_adapter/ghost/use(mob/user, atom/target, list/modifiers, params)
+/datum/input_adapter/ghost/use(mob/user, atom/target, list/modifiers /*: list(text = num|text) */, params as text)
 	if(use_interaction(user, target))
 		return TRUE
 	default_use(user, target)
@@ -377,7 +377,7 @@ CAPABILITIES_PART(/turf, turf_throw)
 /datum/input_adapter/ai
 	name = "ai"
 
-/datum/input_adapter/ai/accept_click(mob/living/silicon/ai/user, atom/target, params)
+/datum/input_adapter/ai/accept_click(mob/living/silicon/ai/user, atom/target, params as text)
 	if(!user.checkClickCooldown())
 		return FALSE
 	user.setClickCooldown(1)
@@ -408,7 +408,7 @@ TYPE_TABLE(/datum/input_adapter/ai, adapter_click_table, list( \
 	list(list(RIGHT_CLICK), INPUT_ACTION_RIGHT_CLICK_BINDING), \
 ))
 
-/datum/input_adapter/ai/use(mob/living/silicon/ai/user, atom/target, list/modifiers, params)
+/datum/input_adapter/ai/use(mob/living/silicon/ai/user, atom/target, list/modifiers /*: list(text = num|text) */, params as text)
 	var/obj/effect/overlay/aiholo/hologram = user.holo ? LAZYACCESS(user.holo.masters, user) : null
 	if(istype(hologram))
 		hologram.set_dir(get_dir(get_turf(hologram), get_turf(target)))
@@ -442,7 +442,7 @@ TYPE_TABLE(/datum/input_adapter/ai, adapter_click_table, list( \
 			return O.attack_hand(user)
 	return actor_use_default(/datum/input_adapter/ai, user, target)
 
-/datum/input_adapter/robot/accept_click(mob/living/silicon/robot/user, atom/target, params)
+/datum/input_adapter/robot/accept_click(mob/living/silicon/robot/user, atom/target, params as text)
 	if(!user.checkClickCooldown())
 		return FALSE
 	if(user.check_click_intercept(params, target))
@@ -454,13 +454,13 @@ TYPE_TABLE(/datum/input_adapter/ai, adapter_click_table, list( \
 	return TRUE
 
 /// Non TG signals: from the base of /mob/living/silicon/robot/ClickOn(): (var/atom/A, var/params)
-ACTION(robot_item_attack, obj/item/item, mob/living/silicon/robot/user, params, FIXED, notice = /datum/notice/robot_item_attack)
+ACTION(robot_item_attack, obj/item/item, mob/living/silicon/robot/user, params /*: num|text */, FIXED, notice = /datum/notice/robot_item_attack)
 
 /*
 	Cyborgs have no range restriction on empty-gripper Use, because it is basically an
 	AI click. They do have a range restriction on item use.
 */
-/datum/input_adapter/robot/use(mob/living/silicon/robot/user, atom/A, list/modifiers, params)
+/datum/input_adapter/robot/use(mob/living/silicon/robot/user, atom/A, list/modifiers /*: list(text = num|text) */, params as text)
 	if(!user.can_click_act())
 		return
 
@@ -522,7 +522,7 @@ ACTION(robot_item_attack, obj/item/item, mob/living/silicon/robot/user, params, 
  * in a core) on the camera network, or (carded) within view range. The same
  * rule as the AI's tgui state (default_can_use_tgui_topic).
  */
-/mob/living/silicon/ai/proc/has_camera_sight(atom/target)
+/mob/living/silicon/ai/proc/has_camera_sight(atom/target) as num
 	var/turf/T = get_turf(target)
 	if(!T)
 		return FALSE
@@ -531,4 +531,4 @@ ACTION(robot_item_attack, obj/item/item, mob/living/silicon/robot/user, params, 
 		return TRUE
 	if(is_in_chassis())
 		return (GLOB.cameranet && GLOB.cameranet.checkTurfVis(T)) ? TRUE : FALSE
-	return get_dist(target, src) <= (isnum(range) ? range : world.view)
+	return exterior_dist(target, src) <= (isnum(range) ? range : world.view)

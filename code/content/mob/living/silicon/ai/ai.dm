@@ -1,12 +1,12 @@
 #define AI_CHECK_WIRELESS 1
 #define AI_CHECK_RADIO 2
 
-GLOBAL_LIST_INIT(ai_verbs_default, list(
+GLOBAL_LIST_INIT(ai_verbs_default, list( //: list(/proc)
 	/mob/living/silicon/ai/proc/ai_panel
 ))
 
 //Not sure why this is necessary...
-/proc/AutoUpdateAI(obj/subject)
+/proc/AutoUpdateAI(obj/subject) as num
 	var/is_in_use = 0
 	if (subject!=null)
 		for(var/mob/living/silicon/ai/M as anything in REGISTRY_MEMBERS(REGISTRY_AIS))
@@ -26,7 +26,7 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	density = TRUE
 	status_flags = CANPUSH
 	shouldnt_see = list(/mob/observer/eye, /obj/effect/rune)
-	var/list/network
+	var/list/network //: list(text)
 	var/obj/machinery/camera/camera = null
 	var/aiRestorePowerRoutine = 0 as num
 	/// Backup capacitor charge, 0..AI_BACKUP_CAPACITY. Drains while the core is
@@ -35,9 +35,9 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/viewalerts = 0 as num
 	var/icon/holo_icon				//Default is assigned when AI is created.
 	/// A hologram being drawn (request_holo_compound): list(dir -> landed picture, dir -> portrait key still drawing); null when none.
-	var/list/holo_compound
-	var/holo_color = null
-	var/list/connected_robots = list() // ALLOW(instance_list): d: per-mob connected_robots, filled at runtime; mobs are few
+	var/list/holo_compound //: list(list(text = /icon)|list(text = null|text))
+	var/holo_color = null //: text|null
+	var/list/connected_robots = list() /* ALLOW(instance_list): d: per-mob connected_robots, filled at runtime; mobs are few */ //: list(/mob/living/silicon/robot)
 	var/obj/item/pda/ai/aiPDA = null
 	var/obj/item/communicator/aiCommunicator = null
 	var/obj/item/multitool/aiMulti = null
@@ -54,7 +54,7 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/malfunctioning = 0 as num						// Master var that determines if AI is malfunctioning.
 	var/datum/malf_hardware/hardware = null		// Installed piece of hardware.
 	var/datum/malf_research/research = null		// Malfunction research datum.
-	var/list/hacked_apcs = null					// List of all hacked APCs
+	var/list/hacked_apcs = null /* List of all hacked APCs */ //: list(/obj/machinery/power/apc)
 	var/APU_power = 0 as num							// If set to 1 AI runs on APU power
 	var/hacking = 0 as num								// Set to 1 if AI is hacking APC, cyborg, other AI, or running system override.
 	var/system_override = 0 as num						// Set to 1 if system override is initiated, 2 if succeeded.
@@ -75,7 +75,7 @@ GLOBAL_LIST_INIT(ai_verbs_default, list(
 	var/multicam_allowed = TRUE as num
 	var/multicam_on = FALSE as num
 	var/atom/movable/screen/movable/pic_in_pic/ai/master_multicam
-	var/list/multicam_screens // REL_LIST (multicam.dm)
+	var/list/multicam_screens /* REL_LIST (multicam.dm) */ //: list(/atom/movable/screen/movable/pic_in_pic)
 	var/max_multicams = 6 as num
 
 	canmove = 0
@@ -171,11 +171,11 @@ CAPABILITIES(/mob/living/silicon/ai)
 	op("use_wrench", tool(TOOL_WRENCH), label("Bolt or unbolt"), needs(req(PROC_REF(shell_refusal))), starts(PROC_REF(bolting_started)), begins(PROC_REF(bolting_begins)), wait(4 SECONDS), then(PROC_REF(wrench_act_tool_done)), on_interrupt(PROC_REF(wrench_act_tool_failed)))
 	ref_many(nameof(connected_robots))
 
-/mob/living/silicon/ai/proc/add_ai_verbs()
+/mob/living/silicon/ai/proc/add_ai_verbs() as null
 	for(var/granted_path in GLOB.ai_verbs_default)
 		grant(src, granted_verb(granted_path), src)
 
-/mob/living/silicon/ai/proc/remove_ai_verbs()
+/mob/living/silicon/ai/proc/remove_ai_verbs() as null
 	for(var/granted_path in GLOB.ai_verbs_default)
 		revoke(src, granted_verb(granted_path), src)
 
@@ -185,19 +185,19 @@ CAPABILITIES(/mob/living/silicon/ai)
 /mob/living/silicon/ai/var/spawn_safety = FALSE as num
 
 /// An AI is kept when something makes it: a brain/player inside, or AIize() (spawn_safety). Else it leaves an empty core instead.
-/mob/living/silicon/ai/proc/ai_has_brain()
+/mob/living/silicon/ai/proc/ai_has_brain() /*returns: num|/obj/item/mmi*/
 	return spawn_safety || brain_at_make
 
 /// No player/brain inside: an empty terminal stays where the AI was made (keeps_if(instead =)).
-/mob/living/silicon/ai/proc/leave_empty_core()
+/mob/living/silicon/ai/proc/leave_empty_core() as null
 	registry_join(REGISTRY_EMPTY_AI_CORES, new/obj/structure/AIcore/deactivated(loc))
 
 /// Its common radio is an alias of the owned aiRadio (setup()).
-/mob/living/silicon/ai/proc/alias_common_radio()
+/mob/living/silicon/ai/proc/alias_common_radio() as null
 	rel_set(src, nameof(common_radio), aiRadio)
 
 /// An AI made from a brain takes its mind and greets it; one made by AIize() (spawn_safety) does neither (setup()).
-/mob/living/silicon/ai/proc/take_brain_mind()
+/mob/living/silicon/ai/proc/take_brain_mind() as null
 	if(spawn_safety)
 		return
 	var/datum/mind_host/host = get_mind_host(brain_at_make)
@@ -205,13 +205,13 @@ CAPABILITIES(/mob/living/silicon/ai)
 	on_mob_init()
 
 /// Its laws: those it was made with, else the map's default set (owns_one(starts =), before its parents' init).
-/mob/living/silicon/ai/proc/start_laws(current, mapload)
+/mob/living/silicon/ai/proc/start_laws(current /*: /datum|path|null */, mapload as num) /*returns: path|/datum*/
 	return current || using_map.default_law_type
 
 /// Its name: one of the AI names no other AI holds (rolls(); create_eyeobj() hands it to its PDA, communicator and announcements).
-/mob/living/silicon/ai/proc/roll_ai_name(datum/roller/R)
-	var/list/possibleNames = GLOB.ai_names.Copy()
-	var/list/taken = list()
+/mob/living/silicon/ai/proc/roll_ai_name(datum/roller/R) as text
+	var/list/possibleNames /*: list(text) */ = GLOB.ai_names.Copy()
+	var/list/taken /*: list(text) */ = list()
 	for(var/mob/living/silicon/ai/A in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		taken += A.real_name
 	while(length(possibleNames) > 1)
@@ -222,22 +222,22 @@ CAPABILITIES(/mob/living/silicon/ai)
 	return length(possibleNames) ? possibleNames[1] : name
 
 /// The law channels it can state laws on: a silicon's, and binary and the holopads (derives(), once at init).
-/mob/living/silicon/ai/proc/ai_law_channels(target)
+/mob/living/silicon/ai/proc/ai_law_channels(target) as /list /*returns: list(text = text)*/
 	. = additional_law_channels.Copy()
 	.["Binary"] = "#b"
 	.["Holopad"] = ":h"
 
 /// Its default hologram (derives(), once at init).
-/mob/living/silicon/ai/proc/default_holo_icon(target)
+/mob/living/silicon/ai/proc/default_holo_icon(target) as /icon
 	return getHologramIcon(icon('icons/mob/AI.dmi', "holo1"))
 
 /// An AI installed on the floor has its verbs; one made inside a card gets them when it is installed (setup()).
-/mob/living/silicon/ai/proc/verbs_if_installed()
+/mob/living/silicon/ai/proc/verbs_if_installed() as null
 	if(istype(loc, /turf))
 		add_ai_verbs(src)
 
-/mob/living/silicon/ai/proc/on_mob_init()
-	var/init_text = list(span_bold("You are playing the station's AI. The AI cannot move, but can interact with many objects while viewing them (through cameras)."),
+/mob/living/silicon/ai/proc/on_mob_init() as null
+	var/list/init_text = list(span_bold("You are playing the station's AI. The AI cannot move, but can interact with many objects while viewing them (through cameras)."),
 							span_bold("To look at other parts of the station, click on yourself to get a camera menu."),
 							span_bold("While observing through a camera, you can use most (networked) devices which you can see, such as computers, APCs, intercoms, doors, etc."),
 							"To use something, simply click on it.",
@@ -261,7 +261,6 @@ CAPABILITIES(/mob/living/silicon/ai)
 		identity().ooc_notes_dislikes = text_or_null(client.prefs.read_preference(/datum/preference/text/living/ooc_notes_dislikes))
 		identity().ooc_notes_favs = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_favs))
 		identity().ooc_notes_maybes = text_or_null(read_preference(/datum/preference/text/living/ooc_notes_maybes))
-		identity().ooc_notes_style = num_or_null(read_preference(/datum/preference/toggle/living/ooc_notes_style))
 
 	if (antag_malf() && !(mind in antag_malf().current_antagonists))
 		show_laws()
@@ -276,7 +275,7 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/ai, REGISTRY_AIS)
 
 // the AI's eyes go with it: the active one and any other still linked to it (the eye
 // create_eyeobj() made before another took over, multicam eyes). Unlinked, they outlived it.
-/mob/living/silicon/ai/on_destroy(force)
+/mob/living/silicon/ai/on_destroy(force as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	QDEL_NULL(eyeobj)
 	for(var/mob/observer/eye/other as anything in eyes_list())
@@ -306,13 +305,13 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/ai, REGISTRY_AIS)
 	else
 		. += "Systems nonfunctional"
 
-/mob/living/silicon/ai/proc/setup_icon()
+/mob/living/silicon/ai/proc/setup_icon() as null
 	var/file = file2text("config/custom_sprites.txt")
-	var/lines = splittext(file, "\n")
+	var/list/lines = splittext(file, "\n")
 
 	for(var/line in lines)
 	// split & clean up
-		var/list/Entry = splittext(line, ":")
+		var/list/Entry /*: list(null|text) */ = splittext(line, ":")
 		for(var/i = 1 to Entry.len)
 			Entry[i] = trim(Entry[i])
 
@@ -362,11 +361,11 @@ REGISTRY_MEMBERSHIP(/mob/living/silicon/ai, REGISTRY_AIS)
 	return nameof(powered_ai)
 
 /// It exists only for an AI, made inside it (keeps_if()).
-/obj/machinery/ai_powersupply/proc/made_in_an_ai()
+/obj/machinery/ai_powersupply/proc/made_in_an_ai() as num
 	return istype(loc, /mob/living/silicon/ai)
 
 /// It stands where its AI is (setup()): a nullspace announcer keeps it inside.
-/obj/machinery/ai_powersupply/proc/stand_by_ai()
+/obj/machinery/ai_powersupply/proc/stand_by_ai() as null
 	var/mob/living/silicon/ai/ai = loc
 	if(!istype(ai, /mob/living/silicon/ai/announcer))	//Don't try to get a loc for a nullspace announcer mob, just put it into it
 		forceMove(ai.loc)
@@ -380,7 +379,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	ref_one(nameof(powered_ai), /mob/living/silicon/ai)
 
-/obj/machinery/ai_powersupply/proc/work_step(datum/act/timer/A)
+/obj/machinery/ai_powersupply/proc/work_step(datum/act/timer/A) as null
 	if(!powered_ai || powered_ai.stat == DEAD)
 		spent(src)
 		return
@@ -397,7 +396,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(powered_ai.anchored)
 		set_use_power(USE_POWER_ACTIVE)
 
-/mob/living/silicon/ai/proc/pick_icon()
+/mob/living/silicon/ai/proc/pick_icon() as null
 	if(stat || aiRestorePowerRoutine)
 		return
 
@@ -405,16 +404,16 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		open_request_valid(src, /datum/prompt/choice, PROC_REF(ai_icon_chosen), PROC_REF(ai_icon_askable), answerer = src, title = "AI", question = "Select an icon!", choices = GLOB.ai_icons, timeout = 0)
 
 /// Re-checked on the answer: the AI is up, powered and has no custom sprite.
-/mob/living/silicon/ai/proc/ai_icon_askable(datum/request/R)
+/mob/living/silicon/ai/proc/ai_icon_askable(datum/request/R) as num
 	return !(stat || aiRestorePowerRoutine || custom_sprite)
 
-/mob/living/silicon/ai/proc/ai_icon_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/ai_icon_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	proto_set(src, nameof(selected_sprite), A.answer.value)
 
 /mob/living/silicon/ai/var/announcement_cooldown = 0 as num
-/mob/living/silicon/ai/proc/ai_announcement()
+/mob/living/silicon/ai/proc/ai_announcement() as null
 	if(check_unable(AI_CHECK_WIRELESS | AI_CHECK_RADIO))
 		return
 
@@ -424,26 +423,26 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	open_request_valid(src, /datum/prompt/text, PROC_REF(ai_announcement_entered), PROC_REF(ai_announcement_askable), answerer = src, title = "A.I. Announcement", question = "Please write a message to announce to the station crew.", timeout = 0)
 
 /// Re-checked on the answer: off cooldown, with wireless and radio.
-/mob/living/silicon/ai/proc/ai_announcement_askable(datum/request/R)
+/mob/living/silicon/ai/proc/ai_announcement_askable(datum/request/R) as num
 	return COOLDOWN_FINISHED(src, announcement_cooldown) && !check_unable(AI_CHECK_WIRELESS | AI_CHECK_RADIO)
 
-/mob/living/silicon/ai/proc/ai_announcement_entered(datum/act/request/A)
+/mob/living/silicon/ai/proc/ai_announcement_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	announcement.Announce(A.answer.value, actor = src)
 	COOLDOWN_START(src, announcement_cooldown, 1 MINUTE)
 
-/mob/living/silicon/ai/proc/ai_call_shuttle()
+/mob/living/silicon/ai/proc/ai_call_shuttle() as null
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
 
 	open_request_valid(src, /datum/prompt/yes_no, PROC_REF(ai_call_shuttle_confirmed), PROC_REF(ai_command_askable), answerer = src, title = "Confirm Shuttle Call", question = "Are you sure you want to call the shuttle?", timeout = 0)
 
 /// An AI station command's "are you sure?" is re-checked on the answer: the AI still has wireless.
-/mob/living/silicon/ai/proc/ai_command_askable(datum/request/R)
+/mob/living/silicon/ai/proc/ai_command_askable(datum/request/R) as num
 	return !check_unable(AI_CHECK_WIRELESS)
 
-/mob/living/silicon/ai/proc/ai_call_shuttle_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/ai_call_shuttle_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
@@ -453,21 +452,21 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(SSemergency_shuttle.online())
 		post_status(src, "shuttle", user = src)
 
-/mob/living/silicon/ai/proc/ai_recall_shuttle()
+/mob/living/silicon/ai/proc/ai_recall_shuttle() as null
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
 
 	open_request_valid(src, /datum/prompt/yes_no, PROC_REF(ai_recall_shuttle_confirmed), PROC_REF(ai_command_askable), answerer = src, title = "Confirm Shuttle Recall", question = "Are you sure you want to recall the shuttle?", timeout = 0)
 
-/mob/living/silicon/ai/proc/ai_recall_shuttle_confirmed(datum/act/request/A)
+/mob/living/silicon/ai/proc/ai_recall_shuttle_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	cancel_call_proc(src)
 
 /mob/living/silicon/ai/var/emergency_message_cooldown = 0 as num
 
-/mob/living/silicon/ai/proc/ai_emergency_message()
+/mob/living/silicon/ai/proc/ai_emergency_message() as null
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
@@ -477,10 +476,10 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	open_request_valid(src, /datum/prompt/text, PROC_REF(ai_emergency_message_entered), PROC_REF(ai_emergency_message_askable), answerer = src, title = "To abort, send an empty message.", question = "Please choose a message to transmit to [using_map.boss_short] via quantum entanglement.  Please be aware that this process is very expensive, and abuse will lead to... termination.  Transmission does not guarantee a response. There is a 30 second delay before you may send another message, be clear, full and concise.", timeout = 0)
 
 /// Re-checked on the answer: off cooldown, with wireless.
-/mob/living/silicon/ai/proc/ai_emergency_message_askable(datum/request/R)
+/mob/living/silicon/ai/proc/ai_emergency_message_askable(datum/request/R) as num
 	return COOLDOWN_FINISHED(src, emergency_message_cooldown) && !check_unable(AI_CHECK_WIRELESS)
 
-/mob/living/silicon/ai/proc/ai_emergency_message_entered(datum/act/request/A)
+/mob/living/silicon/ai/proc/ai_emergency_message_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/input = A.answer.value
@@ -492,22 +491,22 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 /mob/living/silicon/ai/restrained()
 	return 0
 
-/mob/living/silicon/ai/proc/emp_shell_disconnect(datum/act/A)
+/mob/living/silicon/ai/proc/emp_shell_disconnect(datum/act/A) as null
 	disconnect_shell("Disconnected from remote shell due to ionic interfe%*@$^___")
 	if (prob(30))
 		view_core()
 
 
 /// TOPIC_REF source: the camera network.
-/mob/living/silicon/ai/proc/topic_cameras()
+/mob/living/silicon/ai/proc/topic_cameras() as /list /*returns: list(/datum)*/
 	return REGISTRY_MEMBERS(REGISTRY_CAMERAS)
 
 // These links work only for the AI itself (others still reach the rows every mob has).
-/mob/living/silicon/ai/proc/topic_switchcamera(datum/act/op/A, href_switchcamera)
+/mob/living/silicon/ai/proc/topic_switchcamera(datum/act/op/A, href_switchcamera /*: /obj/machinery/camera */) as num
 	switchCamera(href_switchcamera)
 	return TRUE
 
-/mob/living/silicon/ai/proc/topic_jumptoholopad(datum/act/op/A, href_jumptoholopad)
+/mob/living/silicon/ai/proc/topic_jumptoholopad(datum/act/op/A, href_jumptoholopad /*: /obj/machinery/hologram/holopad */) as num
 	var/obj/machinery/hologram/holopad/H = href_jumptoholopad
 	if(stat == CONSCIOUS)
 		if(H)
@@ -516,7 +515,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 			to_chat(src, span_notice("Unable to locate the holopad."))
 	return TRUE
 
-/mob/living/silicon/ai/proc/topic_track(datum/act/op/A, href_track, href_trackname)
+/mob/living/silicon/ai/proc/topic_track(datum/act/op/A, href_track /*: /mob */, href_trackname as text) as num
 	var/mob/target = href_track
 	var/trackname = html_decode(href_trackname)
 	var/mob/living/carbon/human/H = target
@@ -526,7 +525,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		to_chat(src, span_filter_warning("[span_red("System error. Cannot locate [trackname].")]"))
 	return TRUE
 
-/mob/living/silicon/ai/proc/topic_trackbot(datum/act/op/A, href_trackbot)
+/mob/living/silicon/ai/proc/topic_trackbot(datum/act/op/A, href_trackbot /*: /mob/living/bot */) as num
 	var/mob/living/bot/target = href_trackbot
 	if(target)
 		ai_actual_track(target)
@@ -534,16 +533,16 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		to_chat(src, span_warning("Target is not on or near any active cameras on the station."))
 	return TRUE
 
-/mob/living/silicon/ai/proc/topic_open_door(datum/act/op/A, href_open)
+/mob/living/silicon/ai/proc/topic_open_door(datum/act/op/A, href_open /*: /mob */) as num
 	var/mob/target = href_open
 	if(target)
 		open_nearest_door(target)
 	return TRUE
 
-/mob/living/silicon/ai/proc/camera_visibility(mob/observer/eye/aiEye/moved_eye)
+/mob/living/silicon/ai/proc/camera_visibility(mob/observer/eye/aiEye/moved_eye) as null
 	GLOB.cameranet.visibility(moved_eye, client, src?.eyes_list())
 
-/mob/living/silicon/ai/forceMove(atom/destination, direction, movetime)
+/mob/living/silicon/ai/forceMove(atom/destination, direction as num, movetime as num)
 	. = ..()
 	if(.)
 		end_multicam()
@@ -567,7 +566,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		else
 			set_glow(new_eye, GLOW(0, null, null))
 
-/mob/living/silicon/ai/proc/switchCamera(obj/machinery/camera/C)
+/mob/living/silicon/ai/proc/switchCamera(obj/machinery/camera/C) as num
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if (!C || stat == DEAD) //C.can_use())
 		return 0
@@ -586,7 +585,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 //Replaces /mob/living/silicon/ai/verb/change_network() in ai.dm & camera.dm
 //Adds in /mob/living/silicon/ai/proc/ai_network_change() instead
 //Addition by Mord_Sith to define AI's network change ability
-/mob/living/silicon/ai/proc/get_camera_network_list()
+/mob/living/silicon/ai/proc/get_camera_network_list() as /list /*returns: list(text)*/
 	if(check_unable())
 		return
 
@@ -601,7 +600,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	cameralist = sortAssoc(cameralist)
 	return cameralist
 
-/mob/living/silicon/ai/proc/ai_network_change(network in get_camera_network_list())
+/mob/living/silicon/ai/proc/ai_network_change(network in get_camera_network_list()) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	unset_machine()
 
@@ -612,7 +611,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		view_core()
 		return
 
-	set_network(network)
+	set_network(list(network))
 
 	for(var/obj/machinery/camera/C in REGISTRY_MEMBERS(REGISTRY_CAMERAS))
 		if(!C.can_use())
@@ -623,7 +622,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	to_chat(src, span_notice("Switched to [network] camera network."))
 //End of code by Mord_Sith
 
-/mob/living/silicon/ai/proc/ai_statuschange()
+/mob/living/silicon/ai/proc/ai_statuschange() as null
 
 	if(check_unable(AI_CHECK_WIRELESS))
 		return
@@ -632,16 +631,16 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	return
 
 //I am the icon meister. Bow fefore me.	//>fefore
-/mob/living/silicon/ai/proc/hologram_from_dummy(mob/living/carbon/human/dummy/dummy)
+/mob/living/silicon/ai/proc/hologram_from_dummy(mob/living/carbon/human/dummy/dummy) as null
 	draw_now(dummy)
 	request_holo_compound(dummy) // its look is read now; the dummy can go
 	spent(dummy)
 
 /// The hologram of `A`: its four directions, animated, from the shared portrait cache (drawn off the tick, as getCompoundIcon drew them on
 /// it). The old hologram stays until all four land (holo_compound_landed); a newer request replaces an older one still drawing.
-/mob/living/silicon/ai/proc/request_holo_compound(atom/A)
-	var/list/pictures = list()
-	var/list/waiting = list()
+/mob/living/silicon/ai/proc/request_holo_compound(atom/A) as null
+	var/list/pictures /*: list(text = /icon) */ = list()
+	var/list/waiting /*: list(text = null|text) */ = list()
 	holo_compound = list(pictures, waiting)
 	for(var/dir in list(NORTH, SOUTH, EAST, WEST))
 		var/datum/portrait/P = portrait_request(A, dir, src, PROC_REF(holo_compound_landed), animated = TRUE)
@@ -652,7 +651,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if(!length(waiting))
 		holo_compound_finish()
 
-/mob/living/silicon/ai/proc/holo_compound_landed(datum/portrait/P)
+/mob/living/silicon/ai/proc/holo_compound_landed(datum/portrait/P) as null
 	if(!holo_compound)
 		return
 	var/list/pictures = holo_compound[1]
@@ -665,7 +664,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		holo_compound_finish()
 
 /// All four directions landed: the hologram is their compound icon (as getCompoundIcon built it), through getHologramIcon.
-/mob/living/silicon/ai/proc/holo_compound_finish()
+/mob/living/silicon/ai/proc/holo_compound_finish() as null
 	var/list/pictures = holo_compound[1]
 	holo_compound = null
 	var/icon/full = icon('icons/effects/effects.dmi', "icon_state" = "nothing") // starts blank, as getCompoundIcon does
@@ -675,7 +674,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	spent(holo_icon)
 	set_holo_icon(new_holo)
 
-/mob/living/silicon/ai/proc/ai_hologram_change()
+/mob/living/silicon/ai/proc/ai_hologram_change() as null
 
 	if(check_unable())
 		return
@@ -683,10 +682,10 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	open_request_valid(src, /datum/prompt/choice, PROC_REF(hologram_change_chosen), PROC_REF(ai_able_askable), answerer = src, title = "Modify Hologram", question = "Would you like to modify your hologram's model, or color?", choices = list("Model", "Color", "Cancel"), buttons = TRUE, timeout = 0)
 
 /// An AI settings choice is re-checked on the answer: the AI is able to act (check_unable()).
-/mob/living/silicon/ai/proc/ai_able_askable(datum/request/R)
+/mob/living/silicon/ai/proc/ai_able_askable(datum/request/R) as num
 	return !check_unable()
 
-/mob/living/silicon/ai/proc/hologram_change_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/hologram_change_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	switch(A.answer.value)
@@ -695,12 +694,12 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		if("Model")
 			open_request_valid(src, /datum/prompt/choice, PROC_REF(hologram_model_kind_chosen), PROC_REF(ai_able_askable), answerer = src, title = "Hologram Selection", question = "Would you like to select a hologram based on a (visible) crew member, switch to unique avatar, or load your character from your character slot?", choices = list("Crew Member", "Unique", "My Character"), buttons = TRUE, timeout = 0)
 
-/mob/living/silicon/ai/proc/hologram_color_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/hologram_color_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	holo_color = A.answer.value
+	holo_color = text_or_null(A.answer.value)
 
-/mob/living/silicon/ai/proc/hologram_model_kind_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/hologram_model_kind_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	switch(A.answer.value)
@@ -719,7 +718,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 			after(src, 1 SECOND, PROC_REF(hologram_from_dummy), with = list(dummy)) //Strange bug in preview code? Without this, certain things won't show up. Yay race conditions?
 
 		else //A premade from the dmi
-			var/icon_list[] = list(
+			var/icon_list[] /*: list(text) */ = list(
 				"default",
 				"floating face",
 				"singularity",
@@ -748,7 +747,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 			)
 			open_request(src, /datum/prompt/choice, PROC_REF(hologram_premade_chosen), answerer = src, title = "Hologram Choice", question = "Please select a hologram:", choices = icon_list, timeout = 0)
 
-/mob/living/silicon/ai/proc/hologram_crew_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/hologram_crew_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/input = A.answer.value
@@ -758,7 +757,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return
 	request_holo_compound(targets[input])
 
-/mob/living/silicon/ai/proc/hologram_premade_chosen(datum/act/request/A)
+/mob/living/silicon/ai/proc/hologram_premade_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	spent(holo_icon)
@@ -815,7 +814,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 			set_holo_icon(getHologramIcon(icon('icons/mob/pets.dmi',"fox2"))) // Fox holograms!
 
 //Toggles the luminosity and applies it by re-entereing the camera.
-/mob/living/silicon/ai/proc/toggle_camera_light()
+/mob/living/silicon/ai/proc/toggle_camera_light() as null
 	if(check_unable())
 		return
 
@@ -831,7 +830,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 // Handled camera lighting, when toggled.
 // It will get the nearest camera from the eyeobj, lighting it.
 
-/mob/living/silicon/ai/proc/lightNearbyCamera()
+/mob/living/silicon/ai/proc/lightNearbyCamera() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(camera_light_on && camera_light_on < REALTIMEOFDAY)
 		if(src.camera)
@@ -854,32 +853,32 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		camera_light_on = REALTIMEOFDAY + 1 * 20 // Update the light every 2 seconds.
 
 /// Old attackby: an intelliCard pulls the AI in.
-/mob/living/silicon/ai/proc/ai_interaction_card(datum/act/op/A)
+/mob/living/silicon/ai/proc/ai_interaction_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/aicard/card = A.held
 	card.grab_ai(src, user)
 	return TRUE
 
 /// Its own deployed shell cannot unbolt the core.
-/mob/living/silicon/ai/proc/shell_refusal(datum/act/op/A)
+/mob/living/silicon/ai/proc/shell_refusal(datum/act/op/A) as text
 	return A.actor == read_once(deployed_shell) ? "the shell's subsystems resist your efforts to tamper with your bolts" : null
 
-/mob/living/silicon/ai/proc/bolting_started(datum/act/op/A)
+/mob/living/silicon/ai/proc/bolting_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/mob/living/silicon/ai/proc/bolting_begins(datum/act/op/A)
+/mob/living/silicon/ai/proc/bolting_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, "\The [A.actor] starts to [anchored ? "unbolt" : "bolt"] \the [src] [anchored ? "from" : "to"] the plating...")
 
-/mob/living/silicon/ai/proc/wrench_act_tool_done(datum/act/op/A)
+/mob/living/silicon/ai/proc/wrench_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_anchored(!anchored)
 	act_message(user, src, others = span_notice("%U% finishes [anchored ? "fastening down" : "unfastening"] %T%!"))
 	return OP_OK
 
-/mob/living/silicon/ai/proc/wrench_act_tool_failed(datum/act/op/A)
+/mob/living/silicon/ai/proc/wrench_act_tool_failed(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_notice("%U% decides not to [anchored ? "unbolt" : "bolt"] %T%."))
 
-/mob/living/silicon/ai/proc/control_integrated_radio()
+/mob/living/silicon/ai/proc/control_integrated_radio() as null
 
 	if(check_unable(AI_CHECK_RADIO))
 		return
@@ -888,12 +887,12 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 	if (src.aiRadio)
 		src.aiRadio.interact(src)
 
-/mob/living/silicon/ai/proc/sensor_mode()
+/mob/living/silicon/ai/proc/sensor_mode() as null
 	sensor_type = !sensor_type
 	to_chat(src, "You [sensor_type ? "enable" : "disable"] your sensors.")
 	toggle_sensor_mode()
 
-/mob/living/silicon/ai/proc/toggle_hologram_movement()
+/mob/living/silicon/ai/proc/toggle_hologram_movement() as null
 
 	hologram_follow = !hologram_follow
 	// Required to stop movement because we use walk_to(wards) in hologram.dm
@@ -902,7 +901,7 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		walk(hologram, 0)
 	to_chat(src, span_filter_notice("Your hologram will [hologram_follow ? "follow" : "no longer follow"] you now."))
 
-/mob/living/silicon/ai/proc/check_unable(flags = NONE, feedback = 1)
+/mob/living/silicon/ai/proc/check_unable(flags = NONE as num, feedback = 1 as num) as num
 	if(stat == DEAD)
 		if(feedback)
 			to_chat(src, span_warning("You are dead!"))
@@ -923,10 +922,10 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		return 1
 	return 0
 
-/mob/living/silicon/ai/proc/is_in_chassis()
+/mob/living/silicon/ai/proc/is_in_chassis() as num
 	return istype(loc, /turf)
 
-/mob/living/silicon/ai/proc/open_nearest_door(mob/living/target) // Rykka ports AI opening doors
+/mob/living/silicon/ai/proc/open_nearest_door(mob/living/target) as null // Rykka ports AI opening doors
 	if(!istype(target))
 		return
 
@@ -934,11 +933,11 @@ CAPABILITIES(/obj/machinery/ai_powersupply)
 		var/obj/machinery/door/airlock/A = null
 
 		var/dist = -1
-		for(var/obj/machinery/door/airlock/D in range(3, target))
+		for(var/obj/machinery/door/airlock/D in exterior_range(3, target))
 			if(!D.density)
 				continue
 
-			var/curr_dist = get_dist(D, target)
+			var/curr_dist = exterior_dist(D, target)
 
 			if(dist < 0)
 				dist = curr_dist
@@ -967,7 +966,7 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 	ref_one(nameof(door), /obj/machinery/door/airlock)
 	ref_one(nameof(requester), /mob/living)
 
-/mob/living/silicon/ai/proc/open_door_request_answered(datum/act/request/A)
+/mob/living/silicon/ai/proc/open_door_request_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/yes_no/ai_door_request/asked = A.request
@@ -982,7 +981,7 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 		to_chat(src, span_warning("You deny the request."))
 
 /// A direct blast destroys the core outright; weaker ones go through the silicon ladder.
-/mob/living/silicon/ai/proc/core_blast(datum/act/hit/explosion/A)
+/mob/living/silicon/ai/proc/core_blast(datum/act/hit/explosion/A) as num|text
 	if(A.packet.severity != 1)
 		return HOOK_DECLINE
 	destroyed(src, null, "explosion")
@@ -1019,7 +1018,7 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 	// If that is ever fixed please update this proc.
 	return TRUE
 
-/mob/living/silicon/ai/handle_track(message, verb = "says", mob/speaker = null, speaker_name, hard_to_hear)
+/mob/living/silicon/ai/handle_track(message as text, verb = "says" as text, mob/speaker = null, speaker_name as text, hard_to_hear as num)
 	if(hard_to_hear)
 		return
 
@@ -1079,7 +1078,7 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 
 	return track // Feed variable back to AI
 
-/mob/living/silicon/ai/proc/relay_speech(mob/living/M, list/message_pieces, verb)
+/mob/living/silicon/ai/proc/relay_speech(mob/living/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text) as null
 	var/list/combined = combine_message(message_pieces, verb, M)
 	var/message = combined["formatted"]
 	var/name_used = M.GetVoice()
@@ -1087,10 +1086,10 @@ CAPABILITIES(/datum/prompt/yes_no/ai_door_request)
 	var/rendered = span_game(span_say(span_italics("Relayed Speech: [span_name(name_used)] [message]")))
 	show_message(rendered, 2)
 
-/mob/living/silicon/ai/proc/toggle_multicam_verb()
+/mob/living/silicon/ai/proc/toggle_multicam_verb() as null
 	toggle_multicam()
 
-/mob/living/silicon/ai/proc/add_multicam_verb()
+/mob/living/silicon/ai/proc/add_multicam_verb() as null
 	drop_new_multicam()
 
 //Special subtype kept around for global announcements. GLOB.autospeaker is made once at boot (SSradio) and nothing deletes it.
@@ -1103,7 +1102,7 @@ CAPABILITIES(/mob/living/silicon/ai/announcer)
 	configure(living_rules(life_set = LIFE_SET_DELIST))
 
 /// The announcer is in no mob registry.
-/mob/living/silicon/ai/announcer/skips_registry(registry_id)
+/mob/living/silicon/ai/announcer/skips_registry(registry_id as text)
 	return TRUE
 
 /mob/living/silicon/ai/announcer
@@ -1114,7 +1113,7 @@ CAPABILITIES(/mob/living/silicon/ai/announcer)
 #undef AI_CHECK_WIRELESS
 #undef AI_CHECK_RADIO
 
-/mob/AIize(move = TRUE)
+/mob/AIize(move = TRUE as num)
 	. = ..()
 	add_language(LANGUAGE_BIRDSONG,		1)
 	add_language(LANGUAGE_SAGARU,		1)
@@ -1130,22 +1129,22 @@ CAPABILITIES(/mob/living/silicon/ai/announcer)
 	return TRUE // made when an AI needs power
 
 /// A short system operation (an emergency forcefield) is over.
-/mob/living/silicon/ai/proc/hacking_done()
+/mob/living/silicon/ai/proc/hacking_done() as null
 	hacking = 0
 
 // A registered AI icon, or the AI's private custom icon (copy-on-write).
 
-/mob/living/silicon/ai/proc/hud_camera_choices(datum/act/A)
+/mob/living/silicon/ai/proc/hud_camera_choices(datum/act/A) as /list /*returns: list(text = /obj/machinery/camera)*/
 	return get_camera_list()
 
-/mob/living/silicon/ai/proc/hud_camera_chosen(datum/act/op/A)
+/mob/living/silicon/ai/proc/hud_camera_chosen(datum/act/op/A) as null
 	ai_camera_list(A.answer.value)
 
-/mob/living/silicon/ai/proc/hud_track_choices(datum/act/A)
+/mob/living/silicon/ai/proc/hud_track_choices(datum/act/A) as /list /*returns: list(text = text|num|null)*/
 	return trackable_mobs()
 
-/mob/living/silicon/ai/proc/hud_track_chosen(datum/act/op/A)
+/mob/living/silicon/ai/proc/hud_track_chosen(datum/act/op/A) as null
 	ai_camera_track(A.answer.value)
 
-/mob/living/silicon/ai/proc/build_network()
+/mob/living/silicon/ai/proc/build_network() as /list /*returns: list(text)*/
 	return list(NETWORK_DEFAULT)

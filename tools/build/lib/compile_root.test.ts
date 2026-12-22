@@ -104,6 +104,7 @@ test('outputs are copied back only after success, replacing the worktree files a
     expect(run.relativeManifest).toBe('fluffstation.dme');
     expect(fs.readFileSync(path.join(run.root, 'code/a.dm'), 'utf8')).toBe('A');
     fs.writeFileSync(path.join(run.root, 'fluffstation.dmb'), 'NEW');
+    fs.writeFileSync(path.join(run.root, 'fluffstation.dmb-delta'), 'PATCH');
     fs.writeFileSync(path.join(run.root, 'fluffstation.rsc'), 'NEWRSC');
     fs.writeFileSync(path.join(run.root, 'fluffstation.dmb-pair.json'), '{"pair":"1"}');
     return { code: 0 };
@@ -114,6 +115,7 @@ test('outputs are copied back only after success, replacing the worktree files a
   const ok = await withSharedCompileRoot(wt, manifest, (r: { code: number }) => r.code === 0, compile, undefined, env);
   expect(ok?.result.code).toBe(0);
   expect(fs.readFileSync(path.join(wt, 'fluffstation.dmb'), 'utf8')).toBe('NEW');
+  expect(fs.readFileSync(path.join(wt, 'fluffstation.dmb-delta'), 'utf8')).toBe('PATCH');
   expect(fs.readFileSync(path.join(wt, 'fluffstation.rsc'), 'utf8')).toBe('NEWRSC');
   expect(fs.readFileSync(path.join(wt, 'fluffstation.dmb-pair.json'), 'utf8')).toBe('{"pair":"1"}');
   // The root holds no link once the compile is over, and the worktree still has its sources.

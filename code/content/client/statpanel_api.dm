@@ -4,7 +4,7 @@
 //   SSstatpanels.set_examine_tab(client)            fill the client's Examine tab
 
 ///immediately update the active statpanel tab of the target client
-/datum/system/statpanels/proc/immediate_send_stat_data(client/target)
+/datum/system/statpanels/proc/immediate_send_stat_data(client/target) as num
 	if(!target.stat_panel.is_ready())
 		return FALSE
 
@@ -51,9 +51,9 @@
 	else if(REGISTRY_COUNT(REGISTRY_SDQL2_QUERIES) && target.stat_tab == "SDQL2")
 		set_SDQL2_tab(target)
 
-/datum/system/statpanels/proc/set_examine_tab(client/target)
+/datum/system/statpanels/proc/set_examine_tab(client/target) as null
 	var/description_holders = target.description_holders
-	var/list/examine_update = list()
+	var/list/examine_update /*: list(text) */ = list()
 
 	var/atom/atom_icon = handle_get(description_holders["icon"])
 	var/shown_icon = target.examine_icon()
@@ -94,7 +94,7 @@
 	target.stat_panel.send_message("update_examine", list("EX" = examine_update, "UPD" = FALSE))
 
 /// The portrait of what this mob's client is examining landed: the Examine tab swaps the placeholder for it in place (when it is still that atom).
-/mob/proc/examine_portrait_landed(datum/portrait/P)
+/mob/proc/examine_portrait_landed(datum/portrait/P) as null
 	if(!client || !P?.picture)
 		return
 	var/atom/shown = handle_get(client.description_holders["icon"])

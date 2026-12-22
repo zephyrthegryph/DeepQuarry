@@ -11,12 +11,12 @@
 	var/account_to_connect = null as text|null
 	/// The ticket, the sale and the window's buttons: one till the scanner owns.
 	var/datum/till/till
-	var/list/freight_form_paper
+	var/list/freight_form_paper //: list(/obj/item/paper)
 
 // Claim machine ID
 REGISTRY_MEMBERSHIP(/obj/item/retail_scanner, REGISTRY_TRANSACTION_DEVICES)
 
-/obj/item/retail_scanner/proc/set_up_scanner(datum/act/timer/A)
+/obj/item/retail_scanner/proc/set_up_scanner(datum/act/timer/A) as null
 	till.assign_machine_id()
 	if(locate_within(loc, /obj/structure/table))
 		set_pixel_y(3)
@@ -24,7 +24,7 @@ REGISTRY_MEMBERSHIP(/obj/item/retail_scanner, REGISTRY_TRANSACTION_DEVICES)
 		till.link_provider(GLOB.department_accounts[account_to_connect])
 
 // Always face the user when put on a table
-/obj/item/retail_scanner/afterattack(atom/movable/AM, mob/user, proximity)
+/obj/item/retail_scanner/afterattack(atom/movable/AM, mob/user, proximity as num)
 	if(!proximity)	return
 	if(istype(AM, /obj/structure/table))
 		set_pixel_y(3) // Shift it up slightly to look better on table
@@ -53,13 +53,13 @@ CAPABILITIES(/obj/item/retail_scanner)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 	ref_many(nameof(freight_form_paper))
 
-/obj/item/retail_scanner/proc/retail_scanner_controls_opened(datum/act/op/A)
+/obj/item/retail_scanner/proc/retail_scanner_controls_opened(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return OP_OK
 
 /// Old click_alt.
-/obj/item/retail_scanner/proc/interaction_alt(datum/act/op/A)
+/obj/item/retail_scanner/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(Adjacent(user))
 		tgui_interact(user)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/retail_scanner)
 	. += "Its freight printer contains [length(freight_form_paper)] blank sheet\s. Use it on a closed crate to certify a shipment."
 
 /// Old attackby.
-/obj/item/retail_scanner/proc/interaction_item(datum/act/op/A)
+/obj/item/retail_scanner/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/O = A.held
 	if(istype(O, /obj/item/paper))
@@ -104,10 +104,10 @@ CAPABILITIES(/obj/item/retail_scanner)
 	return OP_PASS
 
 /obj/item/retail_scanner/showoff(mob/user)
-	for (var/mob/M in view(user))
+	for (var/mob/M in exterior_seen(user))
 		M.show_message("[user] holds up [src]. <a HREF='byond://?src=[REF(M)];clickitem=[REF(src)]'>Swipe card or item.</a>",1)
 
-/obj/item/retail_scanner/proc/on_emag(datum/act/op/A)
+/obj/item/retail_scanner/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_danger("You stealthily swipe the cryptographic sequencer through \the [src]."), type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_SPARKS)

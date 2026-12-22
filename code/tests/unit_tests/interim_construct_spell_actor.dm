@@ -1,6 +1,6 @@
 /// Capture the repair actor while executing the real pylon restoration.
 /obj/structure/cult/pylon/interim_actor_probe
-	var/last_repair_actor_ref
+	var/last_repair_actor_ref //: text|null
 
 /obj/structure/cult/pylon/interim_actor_probe/repair(mob/user)
 	last_repair_actor_ref = user ? REF(user) : null

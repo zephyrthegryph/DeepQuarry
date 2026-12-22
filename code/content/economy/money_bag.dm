@@ -7,15 +7,15 @@
 	w_class = ITEMSIZE_LARGE
 
 /// Old attack_hand.
-/obj/item/moneybag/proc/interaction_hand(datum/act/op/A)
+/obj/item/moneybag/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// structured TGUI Moneybag (see
 	// code/modules/admin/moneybag_panel.dm).
 	tgui_interact(user)
 	return TRUE
 
-/obj/item/moneybag/proc/count_coins()
-	var/list/counts = list(
+/obj/item/moneybag/proc/count_coins() as /list /*returns: list(text = num)*/
+	var/list/counts /*: list(text = num) */ = list(
 		"gold" = 0,
 		"silver" = 0,
 		"iron" = 0,
@@ -39,7 +39,7 @@
 	return counts
 
 /// Old attackby.
-/obj/item/moneybag/proc/interaction_item(datum/act/op/A)
+/obj/item/moneybag/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(W, /obj/item/coin))
@@ -63,12 +63,12 @@ CAPABILITIES(/obj/item/moneybag/vault)
 	initial_contents(/obj/item/coin/gold, count = 2)
 
 /// Takes one coin of material `coin_type` out of the bag.
-/obj/item/moneybag/proc/moneybag_remove_coin(mob/living/user, coin_type)
+/obj/item/moneybag/proc/moneybag_remove_coin(mob/living/user, coin_type as text) as null
 	// Standard interaction gating: the actor must be a conscious, unrestrained mob
 	// adjacent to the bag before any contents can be moved.
 	if(!istype(user) || user.stat != CONSCIOUS || user.restrained() || !user.Adjacent(src))
 		return
-	var/static/list/coin_types = list(
+	var/static/list/coin_types /*: list(text = path) */ = list(
 		MAT_GOLD = /obj/item/coin/gold,
 		MAT_SILVER = /obj/item/coin/silver,
 		MAT_IRON = /obj/item/coin/iron,

@@ -25,7 +25,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/universal_state)
 	var/decay_rate = 0 as num
 
 // Actually decay the turf.
-/datum/universal_state/proc/DecayTurf(turf/T)
+/datum/universal_state/proc/DecayTurf(turf/T) as null
 	if(istype(T,/turf/simulated/wall))
 		var/turf/simulated/wall/W=T
 		W.melt()
@@ -40,32 +40,33 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/universal_state)
 		return
 
 // Return 0 to cause shuttle call to fail.
-/datum/universal_state/proc/OnShuttleCall(mob/user)
+/datum/universal_state/proc/OnShuttleCall(mob/user) as num
 	return 1
 
 // Processed per tick
-/datum/universal_state/proc/OnTurfTick(turf/T)
+/datum/universal_state/proc/OnTurfTick(turf/T) as null
 	if(decay_rate && prob(decay_rate))
 		DecayTurf(T)
 
 // Apply changes when exiting state
-/datum/universal_state/proc/OnExit()
+/datum/universal_state/proc/OnExit() as null
 	// Does nothing by default
 
 // Apply changes when entering state
-/datum/universal_state/proc/OnEnter()
+/datum/universal_state/proc/OnEnter() as null
 	// Does nothing by default
 
 // Apply changes to a new turf.
-/datum/universal_state/proc/OnTurfChange(turf/NT)
+/datum/universal_state/proc/OnTurfChange(turf/NT) as null
 	return
 
-/datum/universal_state/proc/OverlayAndAmbientSet()
+/datum/universal_state/proc/OverlayAndAmbientSet() as null
 	return
 
-/proc/SetUniversalState(newstate,on_exit=1, on_enter=1)
+/proc/SetUniversalState(newstate /*: path */,on_exit=1 as num, on_enter=1 as num) as null
 	if(on_exit)
 		GLOB.universe.OnExit()
-	GLOB.universe = new newstate
+	var/datum/universal_state/next_universe = new newstate
+	GLOB.universe = next_universe
 	if(on_enter)
 		GLOB.universe.OnEnter()

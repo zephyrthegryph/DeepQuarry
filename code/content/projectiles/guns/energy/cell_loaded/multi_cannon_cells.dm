@@ -12,7 +12,7 @@
 	var/ticks = 1 as num
 	var/ticks_to_charge = 3 as num // Reduced from 15 ticks to 3 for a faster recharge, which comes out to around 3 seconds on a localhost. These things are VERY rare.
 
-/obj/item/ammo_casing/macrobattery/var/charge = null
+/obj/item/ammo_casing/macrobattery/var/charge = null //: num|null
 /// Below full charge (kept in step with the charge by Initialize(), expend() and recharge()).
 /obj/item/ammo_casing/macrobattery/var/charge_short = FALSE as num
 /// Recharges while below full; full, it parks until a shot is expended.
@@ -20,11 +20,11 @@ CAPABILITIES(/obj/item/ammo_casing/macrobattery)
 	setup(PROC_REF(charge_initial_battery))
 	every(2 SECONDS, then(PROC_REF(macrobattery_step)), when = nameof(charge_short))
 
-/obj/item/ammo_casing/macrobattery/proc/charge_initial_battery()
+/obj/item/ammo_casing/macrobattery/proc/charge_initial_battery() as null
 	set_charge(max_charge)
 	set_charge_short(charge < max_charge)
 
-/obj/item/ammo_casing/macrobattery/proc/macrobattery_step(datum/act/timer/A)
+/obj/item/ammo_casing/macrobattery/proc/macrobattery_step(datum/act/timer/A) as null
 	ticks++
 	if(ticks%ticks_to_charge == 0)
 		recharge()
@@ -41,15 +41,16 @@ CAPABILITIES(/obj/item/ammo_casing/macrobattery)
 		// TGMC Ammo HUD - Update the HUD every time we expend/fire, given the Curabitur's method of handling firing.
 		if(istype(loc, /obj/item/gun/projectile/multi_cannon))
 			var/obj/item/gun/projectile/multi_cannon = loc
-			var/mob/living/user = multi_cannon.loc
-			if(istype(user))
+			var/atom/container_atom = multi_cannon.loc
+			if(istype(container_atom, /mob/living))
+				var/mob/living/user = container_atom
 				user?.hud_used?.update_ammo_hud(user, multi_cannon)
 		return
 	else
 		rel_clear(src, nameof(BB))
 		return null
 
-/obj/item/ammo_casing/macrobattery/proc/recharge()
+/obj/item/ammo_casing/macrobattery/proc/recharge() as null
 	if(charge < max_charge)
 		set_charge(charge + 1)
 		set_charge_short(charge < max_charge)
@@ -59,8 +60,9 @@ CAPABILITIES(/obj/item/ammo_casing/macrobattery)
 	// TGMC Ammo HUD - Update the HUD every time we're called to recharge.
 	if(istype(loc, /obj/item/gun/projectile/multi_cannon))
 		var/obj/item/gun/projectile/multi_cannon = loc
-		var/mob/living/user = multi_cannon.loc
-		if(istype(user))
+		var/atom/container_atom = multi_cannon.loc
+		if(istype(container_atom, /mob/living))
+			var/mob/living/user = container_atom
 			user?.hud_used?.update_ammo_hud(user, multi_cannon)
 
 //variants here, there's not many of them.

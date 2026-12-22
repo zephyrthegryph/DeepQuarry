@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/arrow)
 	configure(item_combat(sharp = TRUE, edge = FALSE))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_SWORD, pickup = SFX_ITEMS_PICKUP_SWORD))
 
-/obj/item/arrow/proc/removed() //Helper for metal rods falling apart.
+/obj/item/arrow/proc/removed() as null //Helper for metal rods falling apart.
 	return
 
 /obj/item/spike
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/arrow/quill)
 	var/max_tension = 5 as num                     // Highest possible tension.
 	var/release_speed = 5 as num                   // Speed per unit of tension.
 	var/tmp/obj/item/cell/cell	// Used for firing superheated rods.
-	var/current_user                        // A weak handle (read it with current_user()). Used to check if the crossbow has changed hands since being drawn.
+	var/current_user                        /* A weak handle (read it with current_user()). Used to check if the crossbow has changed hands since being drawn. */ //: num|text|null
 	w_class = ITEMSIZE_HUGE //.
 
 	///Var for attack_self chain
@@ -100,8 +100,8 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	..()
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/launcher/crossbow/gun_operate(datum/act/op/A, callback)
-	var/mob/living/user = A.actor
+/obj/item/gun/launcher/crossbow/gun_operate(datum/act/op/A, callback as num)
+	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
 		return OP_OK
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	else
 		draw_string(user)
 
-/obj/item/gun/launcher/crossbow/proc/draw_string(mob/user as mob)
+/obj/item/gun/launcher/crossbow/proc/draw_string(mob/user as mob) as null
 
 	if(!bolt)
 		to_chat(user, "You don't have anything nocked to [src].")
@@ -139,14 +139,14 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 		set_tension(0)
 
 /// The bolt is nocked and the string is drawn at all (the crossbow is the op's held item: leaving the hands that drew it stops the draw).
-/obj/item/gun/launcher/crossbow/proc/draw_holds(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/proc/draw_holds(datum/act/op/A) /*returns: path*/
 	return bolt && tension ? null : MSG(req_silent)
 
 /// Another notch follows while the string is short of its maximum tension.
-/obj/item/gun/launcher/crossbow/proc/draw_more(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/proc/draw_more(datum/act/op/A) as num
 	return tension < max_tension
 
-/obj/item/gun/launcher/crossbow/proc/draw_relaxed(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/proc/draw_relaxed(datum/act/op/A) as null
 	if(!tension)
 		return // fired or relaxed already: nothing left to let go of
 	act_message(A.actor, src, others = "%U% stops drawing and relaxes the string of %T%.", \
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	set_tension(0)
 
 /// One notch drawn.
-/obj/item/gun/launcher/crossbow/proc/draw_notch(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/proc/draw_notch(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_tension(tension + 1)
 
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	act_message(user, src, MSG_SELF(span_notice("You continue drawing back the string of %T%!")), MSG_OTHERS("%U% draws back the string of %T%!"))
 
 /// Its own screwdriver work, ahead of the gun's DNA lock removal.
-/obj/item/gun/launcher/crossbow/proc/screwdriver_worked(datum/act/op/A)
+/obj/item/gun/launcher/crossbow/proc/screwdriver_worked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(cell())
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	else
 		return ..()
 
-/obj/item/gun/launcher/crossbow/proc/superheat_rod(mob/user)
+/obj/item/gun/launcher/crossbow/proc/superheat_rod(mob/user) as null
 	if(!user || !cell() || !bolt) return
 	if(cell().charge < 500) return
 	if(thrown_of(bolt).force >= 15) return
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/gun/launcher/crossbow)
 	cell().use(500)
 
 /// Suffix for the declared icon_state: drawn, nocked or idle.
-/obj/item/gun/launcher/crossbow/proc/appearance_draw_suffix()
+/obj/item/gun/launcher/crossbow/proc/appearance_draw_suffix() as text
 	if(tension > 1)
 		return "-drawn"
 	if(bolt)
@@ -283,12 +283,12 @@ CAPABILITIES(/obj/item/crossbowframe)
 		stage_step(4, 5, stack(/obj/item/stack/cable_coil, 5), label("String the cable"), wait(0), says(MSG(crossbow_frame/strung))))
 	op("finish", tool(TOOL_SCREWDRIVER), label("Secure the parts"), when(req_stage(nameof(buildstate), 5)), wait(0), says(MSG(crossbow_frame/secured)), then(PROC_REF(finished)))
 
-/obj/item/crossbowframe/proc/tool_sounds(datum/act/op/A)
+/obj/item/crossbowframe/proc/tool_sounds(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	return OP_OK
 
 /// Secured, the frame is a crossbow.
-/obj/item/crossbowframe/proc/finished(datum/act/op/A)
+/obj/item/crossbowframe/proc/finished(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	replace_with(src, /obj/item/gun/launcher/crossbow)
 	return OP_OK

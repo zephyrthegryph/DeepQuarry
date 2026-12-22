@@ -33,7 +33,7 @@ CAPABILITY_TYPE(pollen_disability, CAP_DISABILITY_POLLEN, /datum/capability/disa
 		return
 
 	// Hand check
-	var/list/things = list()
+	var/list/things /*: list(/atom|/obj/item|null) */ = list()
 	if(prob(32))
 		if(!isnull(owner.get_equipped_item(SLOT_ID_HAND_R)))
 			things += owner.get_equipped_item(SLOT_ID_HAND_R)
@@ -43,7 +43,7 @@ CAPABILITY_TYPE(pollen_disability, CAP_DISABILITY_POLLEN, /datum/capability/disa
 	// terrain tests
 	things += owner.loc.contents
 	if(prob(25)) // ranged check
-		things += orange(2,owner.loc)
+		things += exterior_orange(2,owner.loc)
 
 	// scan irritants!
 	if(things.len)
@@ -63,6 +63,6 @@ CAPABILITY_TYPE(pollen_disability, CAP_DISABILITY_POLLEN, /datum/capability/disa
 				trigger_allergy(owner)
 				return
 
-/datum/capability/disability/pollen/proc/trigger_allergy(mob/living/carbon/human/owner)
+/datum/capability/disability/pollen/proc/trigger_allergy(mob/living/carbon/human/owner) as null
 	to_chat(owner, span_danger("[pick("The air feels itchy!","Your face feels uncomfortable!","Your body tingles!")]"), type = MESSAGE_TYPE_WARNING)
 	owner.apply_body_effect(/datum/body_effect/allergic_flare, 3 SECONDS)

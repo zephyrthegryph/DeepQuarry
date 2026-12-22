@@ -3,7 +3,7 @@
 /datum/after_owner_probe
 	var/fired = 0
 
-/datum/after_owner_probe/proc/fire()
+/datum/after_owner_probe/proc/fire() as null
 	fired++
 
 /// A non-datum owner is a programmer error: the call reports a runtime and schedules nothing, on both clocks.
@@ -101,7 +101,7 @@
 	TEST_ASSERT(isnull(read_unknown) && isnull(bad_every) && isnull(empty_extend) && isnull(no_edge), "and neither do the others")
 	TEST_ASSERT_EQUAL(length(reports), 9, "each dead form reports: [json_encode(reports)]")
 
-/datum/unit_test/declare_dead_forms_are_loud/proc/fire_never()
+/datum/unit_test/declare_dead_forms_are_loud/proc/fire_never() as null
 	return
 
 /// A relation whose entry names no type still has a typed var, which DM does not check: rel_var_type_note() holds the writes.
@@ -225,11 +225,11 @@
 /// What a map edits on the real loader path: the value reaches where the code reads it now.
 /datum/unit_test/map_edits_reach_their_home
 
-/datum/unit_test/map_edits_reach_their_home/proc/alist_of_edit(name, value)
+/datum/unit_test/map_edits_reach_their_home/proc/alist_of_edit(name as text, value as num) as /list
 	. = list()
 	.[name] = value
 
-/datum/unit_test/map_edits_reach_their_home/proc/placed(path, list/edits)
+/datum/unit_test/map_edits_reach_their_home/proc/placed(path /*: path */, list/edits) as /datum
 	set_global(nameof(GLOB._preloader_path), GLOB._preloader_path)
 	set_global(nameof(GLOB._preloader_attributes), GLOB._preloader_attributes)
 	world.preloader_setup(edits, path)

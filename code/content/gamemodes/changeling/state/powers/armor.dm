@@ -7,7 +7,7 @@
 	genomecost = 0 //Have a free spacesuit. It's not worth buying. If you want a special version, get the armor.
 	verbpath = /mob/proc/changeling_spacesuit
 
-/mob/proc/changeling_spacesuit()
+/mob/proc/changeling_spacesuit() as num
 	if(changeling_generic_armor(/obj/item/clothing/suit/space/changeling,/obj/item/clothing/head/helmet/space/changeling,/obj/item/clothing/shoes/magboots/changeling, 20))
 		return 1
 	return 0
@@ -20,7 +20,7 @@
 	genomecost = 3
 	verbpath = /mob/proc/changeling_spacearmor
 
-/mob/proc/changeling_spacearmor()
+/mob/proc/changeling_spacearmor() as num
 
 	if(changeling_generic_armor(/obj/item/clothing/suit/space/changeling/armored,/obj/item/clothing/head/helmet/space/changeling/armored,/obj/item/clothing/shoes/magboots/changeling/armored, 20))
 		return 1
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/changeling)
 	configure(item_worn(flags = THICKMATERIAL | DROPDEL | NOSTRIP))
 
 
-/obj/item/clothing/suit/space/changeling/proc/form_initial_suit()
+/obj/item/clothing/suit/space/changeling/proc/form_initial_suit() as null
 	if(ismob(loc))
 		loc.visible_message(span_warning("[loc.name]\'s flesh rapidly inflates, forming a bloated mass around their body!"),
 		span_warning("We inflate our flesh, creating a spaceproof suit!"),
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/changeling/armored)
 	configure(item_worn(covers = CHEST|LEGS|FEET|ARMS|HANDS))
 	configure(item_protection(siemens = 0.3, max_heat = FIRESUIT_MAX_HEAT_PROTECTION_TEMPERATURE))
 
-/obj/item/clothing/suit/space/changeling/armored/proc/form_initial_armor()
+/obj/item/clothing/suit/space/changeling/armored/proc/form_initial_armor() as null
 	if(ismob(loc))
 		loc.visible_message(span_warning("[loc.name]\'s flesh turns black, quickly transforming into a hard, chitinous mass!"),
 		span_warning("We harden our flesh, creating a suit of armor!"),

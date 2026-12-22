@@ -35,10 +35,10 @@ CAPABILITIES(/obj/item/storage/pouch)
 	return FALSE // the delay runs first; stalled_insert() retries the move
 
 /// How long the delayed insertion waits.
-/obj/item/storage/pouch/proc/insert_wait(datum/act/op/A)
+/obj/item/storage/pouch/proc/insert_wait(datum/act/op/A) as num
 	return insert_delay
 
-/obj/item/storage/pouch/proc/stalled_insert(datum/act/op/A)
+/obj/item/storage/pouch/proc/stalled_insert(datum/act/op/A) as num
 	stall_passed = TRUE
 	insert_item(A.held, A.actor)
 	stall_passed = FALSE
@@ -59,10 +59,10 @@ CAPABILITIES(/obj/item/storage/pouch)
 	return FALSE //Item was somehow already removed
 
 /// How long the delayed removal waits.
-/obj/item/storage/pouch/proc/remove_wait(datum/act/op/A)
+/obj/item/storage/pouch/proc/remove_wait(datum/act/op/A) as num
 	return remove_delay
 
-/obj/item/storage/pouch/proc/stalled_remove(datum/act/op/A)
+/obj/item/storage/pouch/proc/stalled_remove(datum/act/op/A) as num
 	var/obj/item/W = A.arg("item")
 	if(QDELETED(W))
 		return OP_REFUSED

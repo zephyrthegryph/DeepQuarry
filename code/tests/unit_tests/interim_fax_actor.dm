@@ -4,7 +4,7 @@
 	check_native_confirmation()
 	test_driver_end()
 
-/datum/unit_test/interim_fax_request_actor_cancel/proc/check_native_confirmation()
+/datum/unit_test/interim_fax_request_actor_cancel/proc/check_native_confirmation() as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/machinery/photocopier/faxmachine/fax = allocate(/obj/machinery/photocopier/faxmachine, T)

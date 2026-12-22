@@ -18,56 +18,56 @@ GLOBAL_DATUM(definition_store, /datum/definition_registry)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /datum/definition_registry
 	parent_type = /datum/core_definition
-	var/list/errors
+	var/list/errors //: list(text)
 	/// Collect errors without stack traces (tests of broken tables).
 	var/quiet = FALSE as num
 	/// Null: every non-skipped bundle/decl. Else only these (plus their includes).
-	var/list/only_bundles
+	var/list/only_bundles //: list(path)
 	/// Also build DEFs marked registry_skip (private test registries).
 	var/include_skipped = FALSE as num
 	var/built = FALSE as num
 
-	var/list/behaviours
-	var/list/behaviour_by_type
-	var/list/clocks
-	var/list/clock_by_id
-	var/list/relations
-	var/list/relation_by_type
+	var/list/behaviours //: list(/datum/scheduled_behaviour)
+	var/list/behaviour_by_type //: list(path /datum/scheduled_behaviour = /datum/scheduled_behaviour)
+	var/list/clocks //: list(/datum/clock_definition)
+	var/list/clock_by_id //: list(text = /datum/clock_definition)
+	var/list/relations //: list(/datum/relation_definition)
+	var/list/relation_by_type //: list(path = /datum/relation_definition)
 	/// Holder type (as slot_holder_key() returns it) -> ordered list of
 	/// /datum/relation_definition/slot instances declared for it (build_slot_holders()).
-	var/list/slot_groups_by_holder
+	var/list/slot_groups_by_holder //: list(path = list(/datum/relation_definition/slot))
 	/// Every declared holder type, longest-declared-path-first, so
 	/// slot_group_for() finds the most-derived match first.
-	var/list/slot_holder_types
-	var/list/derived
-	var/list/derived_by_name
-	var/list/checks_cache
-	var/list/named_checks
-	var/list/services
+	var/list/slot_holder_types //: list(path)
+	var/list/derived //: list(/datum/derived_definition)
+	var/list/derived_by_name //: list(path|text = /datum/derived_definition)
+	var/list/checks_cache //: list(text = /datum/requirement_definition)
+	var/list/named_checks //: list(text = list(text|path|/datum|num))
+	var/list/services //: list(/datum/service_definition)
 	/// Every stage type -> its def (categories included), and the pipelines in id order.
-	var/list/stage_by_type
-	var/list/pipelines
-	var/list/bundles
-	var/list/bundle_by_type
-	var/list/decls
+	var/list/stage_by_type //: list(path = /datum/work_stage)
+	var/list/pipelines //: list(/datum/work_pipeline)
+	var/list/bundles //: list(/datum/definition_bundle)
+	var/list/bundle_by_type //: list(path = /datum/definition_bundle)
+	var/list/decls //: list(/datum/definition_decl)
 	/// Every type some decl applies to (on_materialize checks this).
-	var/list/decl_typecache
+	var/list/decl_typecache //: list(path = num)
 	/// bundle type -> flattened list of bundles (includes first, then itself).
-	var/list/expansions
+	var/list/expansions //: list(path = list(/datum/definition_bundle))
 	/// entity type -> /datum/scheduler_type_table (lazy).
-	var/list/type_tables
+	var/list/type_tables //: list(path = /datum/scheduler_type_table)
 	/// Internal behaviours (timers).
 	var/datum/scheduled_behaviour/timer_behaviour
 
-/datum/definition_registry/proc/error(msg)
-	errors += msg
+/datum/definition_registry/proc/error(msg as text) as null
+	LAZYADD(errors, msg)
 	if(!quiet)
 		stack_trace("om registry: [msg]")
 
-/proc/definition_is_abstract(datum/core_definition/D)
+/proc/definition_is_abstract(datum/core_definition/D) as num
 	return D.abstract_type == D.type
 
-/datum/definition_registry/proc/build()
+/datum/definition_registry/proc/build() as null
 	if(built)
 		return
 	type_metadata_registry()
@@ -88,7 +88,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- bundles
 
-/datum/definition_registry/proc/bundle_instance(path) as /datum/definition_bundle
+/datum/definition_registry/proc/bundle_instance(path /*: path */) as /datum/definition_bundle
 	var/datum/definition_bundle/B = bundle_by_type[path]
 	if(B)
 		return B
@@ -97,7 +97,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		return null
 	B = new path
 	bundle_by_type[path] = B
-	bundles += B
+	LAZYADD(bundles, B)
 	if(istype(B, /datum/definition_decl))
 		var/datum/definition_decl/D = B
 		if(!definition_is_abstract(D))
@@ -109,10 +109,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			if(!ok)
 				error("[D.type]: `of` must be a type path or a list of them")
 			else
-				decls += D
+				LAZYADD(decls, D)
 	return B
 
-/datum/definition_registry/proc/build_bundles()
+/datum/definition_registry/proc/build_bundles() as null
 	var/list/roots
 	if(!isnull(only_bundles))
 		roots = only_bundles
@@ -134,7 +134,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 /// Flattened include list of `path`: every included bundle (depth first, each
 /// once), then `path` itself.
-/datum/definition_registry/proc/expand(path, list/stack)
+/datum/definition_registry/proc/expand(path /*: path */, list/stack /*: list(path) */) as /list /*returns: list(/datum/definition_bundle)*/
 	if(expansions[path])
 		return expansions[path]
 	if(path in stack)
@@ -143,7 +143,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	var/datum/definition_bundle/B = bundle_instance(path)
 	if(!B)
 		return list()
-	var/list/out = list()
+	var/list/out /*: list(/datum/definition_bundle) */ = list()
 	stack += path
 	for(var/inc in B.include)
 		for(var/datum/definition_bundle/sub as anything in expand(inc, stack))
@@ -155,13 +155,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- clocks
 
-/datum/definition_registry/proc/build_clocks()
-	var/list/rows = list(
+/datum/definition_registry/proc/build_clocks() as null
+	var/list/rows /*: list(text = list(text = num)) */ = list(
 		CLOCK_BIO = list("min" = 0, "max" = 10),
 	)
 	for(var/datum/definition_bundle/B as anything in bundles)
-		for(var/id in B.clocks)
-			rows[id] = B.clocks[id]
+		for(var/clock_id in B.clocks)
+			rows[clock_id] = B.clocks[clock_id]
 	for(var/id in rows)
 		var/list/row = rows[id]
 		var/datum/clock_definition/C = new
@@ -171,16 +171,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 				if(!(key in list("min", "max")))
 					error("clock [id]: unknown key [key]")
 			if(!isnull(row["min"]))
-				C.min_rate = row["min"]
+				C.min_rate = num_or_null(row["min"])
 			if(!isnull(row["max"]))
-				C.max_rate = row["max"]
-		clocks += C
+				C.max_rate = num_or_null(row["max"])
+		LAZYADD(clocks, C)
 		C.idx = length(clocks)
 		clock_by_id[id] = C
 
 // ---------------------------------------------------------------- checks
 
-/datum/definition_registry/proc/build_named_checks()
+/datum/definition_registry/proc/build_named_checks() as null
 	for(var/datum/definition_bundle/B as anything in bundles)
 		for(var/name in B.checks)
 			if(named_checks[name])
@@ -192,12 +192,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- relations
 
-/datum/definition_registry/proc/build_relations()
-	for(var/path in subtypesof(/datum/relation_definition))
+/datum/definition_registry/proc/build_relations() as null
+	for(var/path /*: path /datum/relation_definition */ in subtypesof(/datum/relation_definition))
 		var/datum/relation_definition/R = new path
 		if(definition_is_abstract(R) || (R.registry_skip && !include_skipped))
 			continue
-		relations += R
+		LAZYADD(relations, R)
 		R.id = length(relations)
 		relation_by_type[compatibility_type(path)] = R
 		switch(R.shape)
@@ -231,8 +231,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /// holder's slot list is the group whose key is the most-derived ancestor of
 /// slot_holder_key() among every declared key -- the same resolution a proc
 /// override chain would give, without one.
-/datum/definition_registry/proc/build_slot_holders()
-	var/list/order_serial = list()
+/datum/definition_registry/proc/build_slot_holders() as null
+	var/list/order_serial /*: list(/datum/relation_definition/slot = num) */ = list()
 	for(var/datum/relation_definition/R as anything in relations)
 		if(!istype(R, /datum/relation_definition/slot))
 			continue
@@ -245,7 +245,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			if(!group)
 				group = list()
 				slot_groups_by_holder[h] = group
-				slot_holder_types += h
+				LAZYADD(slot_holder_types, h)
 			group += S
 			order_serial[S] = length(order_serial) + 1
 	// Most-derived holder type first, so slot_group_for()'s first match wins.
@@ -254,7 +254,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		var/list/group = slot_groups_by_holder[h]
 		sortTim(group, /proc/cmp_slot_decl_order)
 
-/proc/cmp_slot_holder_type_derived(a, b)
+/proc/cmp_slot_holder_type_derived(a /*: path */, b /*: path */) as num
 	if(a == b)
 		return 0
 	if(ispath(a, b))
@@ -263,7 +263,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		return 1
 	return 0
 
-/proc/cmp_slot_decl_order(datum/relation_definition/slot/a, datum/relation_definition/slot/b)
+/proc/cmp_slot_decl_order(datum/relation_definition/slot/a, datum/relation_definition/slot/b) as num
 	if(a.order != b.order)
 		return a.order - b.order
 	return a.id - b.id
@@ -271,7 +271,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /// The slot decls declared for holder type (or key) `key`, or null: the group
 /// of the most-derived declared holder type that `key` is a subtype of (or
 /// equal to). Null when nothing was declared for it.
-/datum/definition_registry/proc/slot_group_for(key)
+/datum/definition_registry/proc/slot_group_for(key /*: path|text */) as /list /*returns: list(/datum/relation_definition/slot)*/
 	// The most-derived declared holder type `key` is (or is a subtype of). The list is sorted by a partial order only (unrelated types compare equal),
 	// so the first match is not always the deepest: pick the one no other match is a subtype of.
 	var/best = null
@@ -283,9 +283,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- behaviours
 
-/datum/definition_registry/proc/build_behaviours()
-	var/list/pending = list()
-	var/static/list/tick_keys
+/datum/definition_registry/proc/build_behaviours() as null
+	var/list/pending /*: list(/datum/scheduled_behaviour|/datum/scheduled_behaviour/inline) */ = list()
+	var/static/list/tick_keys /*: list(text) */
 	if(!tick_keys)
 		tick_keys = list("every", "clock", "lane", "max_interval", "max_dt", "relevance", "order_after", "requires", "step_interval", "max_catchup")
 	for(var/path in subtypesof(/datum/scheduled_behaviour))
@@ -316,7 +316,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			B.wake_on = mask
 			B.name = "[bundle.type]:[proc_path]"
 			pending += B
-			bundle.compiled_behaviours += B
+			LAZYADD(bundle.compiled_behaviours, B)
 		for(var/proc_path in bundle.ticks)
 			var/list/row = bundle.ticks[proc_path]
 			if(!islist(row))
@@ -336,17 +336,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			B.mode = "tick"
 			B.system_key = km_bundle_key(bundle)
 			B.call_path = proc_path
-			B.every = row["every"]
+			B.every = num_or_null(row["every"])
 			B.clock = row["clock"]
-			B.lane = row["lane"] || LANE_SIMULATION
-			B.max_interval = row["max_interval"] || 0
-			B.max_dt = row["max_dt"] || 0
-			B.relevance = row["relevance"]
-			B.order_after = row["order_after"]
-			B.requires = row["requires"]
+			B.lane = num_or_null(row["lane"]) || LANE_SIMULATION
+			B.max_interval = num_or_null(row["max_interval"]) || 0
+			B.max_dt = num_or_null(row["max_dt"]) || 0
+			var/list/declared_relevance = row["relevance"]
+			B.relevance = declared_relevance
+			var/list/declared_order_after = row["order_after"]
+			B.order_after = declared_order_after
+			var/list/declared_requires = row["requires"]
+			B.requires = declared_requires
 			B.name = "[bundle.type]:[proc_path]"
 			pending += B
-			bundle.compiled_behaviours += B
+			LAZYADD(bundle.compiled_behaviours, B)
 		for(var/path in bundle.behaviours)
 			if(!behaviour_by_type[path])
 				error("[bundle.type] behaviours: unknown behaviour [path]")
@@ -363,16 +366,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		B.id = i
 		if(B.step_interval)
 			B.step_idx = ++steps
-		var/datum/work_pipeline/P = B
-		if(istype(P))
-			pipelines += P
+		if(istype(B, /datum/work_pipeline))
+			var/datum/work_pipeline/P = B
+			LAZYADD(pipelines, P)
 			P.pipe_idx = length(pipelines)
 	km_bind_behaviours(behaviours)
 
 // ---------------------------------------------------------------- stages and pipelines
 
 /// Instantiates every stage type (flyweights) and finds each one's family root.
-/datum/definition_registry/proc/build_stages()
+/datum/definition_registry/proc/build_stages() as null
 	for(var/path in subtypesof(/datum/work_stage))
 		if(compatibility_type(path) == /datum/work_stage)
 			continue
@@ -386,7 +389,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		var/datum/work_stage/T = stage_by_type[path]
 		if(definition_stage_is_category(path, src))
 			continue
-		var/root = path
+		var/root /*: path */ = path
 		while(TRUE)
 			var/parent = type_parent_of(root)
 			if(compatibility_type(parent) == /datum/work_stage || definition_stage_is_category(parent, src))
@@ -406,21 +409,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 /// A grouping type sets `category` to its own path. Subtypes inherit a path that isn't theirs
 /// (the abstract_type idiom), so only the declaring type is a category.
-/proc/definition_stage_is_category(path, datum/definition_registry/reg)
+/proc/definition_stage_is_category(path /*: path */, datum/definition_registry/reg) as num
 	if(reg.compatibility_type(path) == /datum/work_stage)
 		return TRUE
 	var/datum/work_stage/T = reg.stage_by_type[path]
 	return T?.category == path
 
 /// Number of parent_type hops from `path` up to /datum.
-/proc/definition_type_depth(path)
+/proc/definition_type_depth(path /*: path */) as num
 	. = 0
 	while(path && path != /datum)
 		path = type_parent_of(path)
 		.++
 
 /// Orders a pipeline's stages, compiles run_if, facts and wake masks, and lists its variants.
-/datum/definition_registry/proc/compile_pipeline(datum/work_pipeline/P)
+/datum/definition_registry/proc/compile_pipeline(datum/work_pipeline/P) as null
 	P.reactive = !P.every && !P.step_interval
 	P.frame_hooks = compatibility_type(P.frame_type) != /datum/work_frame
 	P.variants = list()
@@ -444,8 +447,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		if(length(P.fact_procs) >= 24)
 			error("[P.name]: more than 24 facts")
 			break
-		P.fact_procs += row[1]
-		P.fact_deps += (length(row) > 1 ? row[2] : 0)
+		LAZYADD(P.fact_procs, row[1])
+		var/fact_dependencies = (length(row) > 1 ? row[2] : 0)
+		LAZYADD(P.fact_deps, fact_dependencies)
 		P.fact_index[fact_name] = length(P.fact_procs)
 	// Family roots: listed types, or every family under a listed category that belongs here.
 	for(var/listed in P.stages)
@@ -456,16 +460,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			for(var/path in stage_by_type)
 				var/datum/work_stage/T = stage_by_type[path]
 				if(T.family == path && !T.extra && T.pipeline == P.type && ispath(path, listed))
-					P.roots |= path
+					LAZYOR(P.roots, path)
 		else
 			var/datum/work_stage/T = stage_by_type[listed]
-			P.roots |= T.family
+			LAZYOR(P.roots, T.family)
 	// Every family this pipeline can run: its roots, plus extras and decl-listed stages naming it.
-	var/list/listed_by_decls = list()
+	var/list/listed_by_decls /*: list(path = num) */ = list()
 	for(var/datum/definition_bundle/B as anything in bundles)
 		for(var/path in B.stages)
 			listed_by_decls[path] = TRUE
-	var/list/families = P.roots.Copy()
+	var/list/families /*: list(path) */ = P.roots.Copy()
 	for(var/path in stage_by_type)
 		var/datum/work_stage/T = stage_by_type[path]
 		if(T.family == path && T.pipeline == P.type && (T.extra || listed_by_decls[path]))
@@ -515,7 +519,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 					succ[i] |= index_of[V]
 	var/list/order = definition_kahn(succ, n)
 	if(length(order) < n)
-		var/list/stuck = list()
+		var/list/stuck /*: list(text) */ = list()
 		for(var/i in 1 to n)
 			if(!(i in order))
 				var/datum/work_stage/T = nodes[i]
@@ -525,7 +529,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	P.stage_defs = list()
 	for(var/i in order)
 		var/datum/work_stage/T = nodes[i]
-		P.stage_defs += T
+		LAZYADD(P.stage_defs, T)
 		T.pos = length(P.stage_defs)
 	var/wake = P.wake_all
 	for(var/datum/work_stage/T as anything in P.stage_defs)
@@ -544,19 +548,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		| (!P.reactive && P.park_after ? PIPE_MODE_PARKS : 0)
 
 /// Deepest `of` first; between equal depths, the least derived stage type.
-/proc/cmp_stage_variant(datum/work_stage/a, datum/work_stage/b)
+/proc/cmp_stage_variant(datum/work_stage/a, datum/work_stage/b) as num
 	if(a.depth != b.depth)
 		return b.depth - a.depth
 	return definition_type_depth(a.type) - definition_type_depth(b.type)
 
-/proc/cmp_stage_order(datum/work_stage/a, datum/work_stage/b)
+/proc/cmp_stage_order(datum/work_stage/a, datum/work_stage/b) as num
 	if(a.order != b.order)
 		return a.order - b.order
 	return sorttext(b.type, a.type)
 
 /// run_if: a conjunction of facts compiles to two bit masks; anything else to a check whose
 /// target is the frame.
-/datum/definition_registry/proc/compile_run_if(datum/work_pipeline/P, datum/work_stage/T)
+/datum/definition_registry/proc/compile_run_if(datum/work_pipeline/P, datum/work_stage/T) as null
 	T.fact_req = 0
 	T.fact_forbid = 0
 	T.run_if_general = FALSE
@@ -576,10 +580,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		if(!P.fact_deps[i])
 			every_fact_raises = FALSE
 		fact_deps |= P.fact_deps[i]
-	var/list/masks = list(0, 0)
+	var/list/masks /*: list(num) */ = list(0, 0)
 	if(definition_run_if_masks(T.run_if, P, masks, FALSE))
-		T.fact_req = masks[1]
-		T.fact_forbid = masks[2]
+		T.fact_req = num_or_null(masks[1])
+		T.fact_forbid = num_or_null(masks[2])
 		T.run_if_deps = fact_deps
 	else
 		T.compiled_run_if = definition_check_get(T.run_if, src)
@@ -592,7 +596,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	T.skip_idles = every_fact_raises && T.run_if_deps && !(T.run_if_deps & ~T.wake_mask)
 
 /// Fills masks (req, forbid) from frame facts, a negated fact and an all-of of those. FALSE otherwise.
-/proc/definition_run_if_masks(spec, datum/work_pipeline/P, list/masks, negated)
+/proc/definition_run_if_masks(spec /*: nested(num|text|path|/datum/entry/part|/datum/requirement_definition|null) */, datum/work_pipeline/P, list/masks /*: list(num) */, negated as num) as num
 	if(!islist(spec))
 		return FALSE
 	var/list/L = spec
@@ -617,7 +621,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	return FALSE
 
 /// Fact names anywhere in a spec.
-/proc/definition_run_if_fact_names(spec, list/out)
+/proc/definition_run_if_fact_names(spec /*: nested(num|text|path|/datum/entry/part|/datum/requirement_definition|null) */, list/out /*: list(text) */) as null
 	if(!islist(spec))
 		return
 	var/list/L = spec
@@ -628,7 +632,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		if(islist(part))
 			definition_run_if_fact_names(part, out)
 
-/datum/definition_registry/proc/compile_behaviour(datum/scheduled_behaviour/B)
+/datum/definition_registry/proc/compile_behaviour(datum/scheduled_behaviour/B) as null
 	if(B.clock)
 		var/datum/clock_definition/C = clock_by_id[B.clock]
 		if(!C)
@@ -646,14 +650,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	if(B.requires)
 		B.compiled_requires = list()
 		for(var/spec in definition_spec_list(B.requires))
-			var/datum/requirement_definition/C = definition_check_get(spec, src)
-			if(!C)
+			var/datum/requirement_definition/requirement = definition_check_get(spec, src)
+			if(!requirement)
 				error("[B.name]: malformed requires entry")
 				continue
-			B.compiled_requires += C
-			B.requires_mask |= C.depends_on
+			LAZYADD(B.compiled_requires, requirement)
+			B.requires_mask |= requirement.depends_on
 	B.interest = B.wake_on | B.requires_mask
-	var/list/intervals = list(B.every, B.every, B.every, B.every)
+	var/list/intervals /*: list(num|text) */ = list(B.every, B.every, B.every, B.every)
 	if(B.relevance)
 		if(length(B.relevance) != 4)
 			error("[B.name]: relevance needs 4 entries (NONE, NEAR, VISIBLE, WATCHED)")
@@ -662,7 +666,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 				if(!isnull(B.relevance[i]))
 					intervals[i] = B.relevance[i]
 	B.compiled_intervals = intervals
-	B.compiled_max_interval = B.max_interval || (max(intervals) * 4)
+	B.compiled_max_interval = B.max_interval || (4 * max(intervals))
 	if(B.max_interval && B.every && B.max_interval < B.every)
 		error("[B.name]: max_interval below every")
 	for(var/path in B.order_after)
@@ -670,7 +674,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			error("[B.name]: order_after names unknown behaviour [path]")
 
 /// A spec list may be a single spec (typepath, name, combinator) or a list of specs.
-/proc/definition_spec_list(spec)
+/proc/definition_spec_list(spec /*: path|text|list(text|path|/datum|list(text|path|/datum)) */) as /list /*returns: list(path|text|list(text|path|/datum))*/
 	if(isnull(spec))
 		return list() // no requires: nothing to check
 	if(!islist(spec))
@@ -686,7 +690,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 /// Kahn's algorithm over order_after, deterministic by name. Cycles are boot
 /// errors. Producer -> consumer edges (produces & wake_on) are added where
 /// they don't create a cycle.
-/proc/definition_topo_order(list/nodes, datum/definition_registry/reg)
+/proc/definition_topo_order(list/nodes /*: list(/datum/scheduled_behaviour) */, datum/definition_registry/reg) as /list /*returns: list(/datum/scheduled_behaviour)*/
 	var/n = length(nodes)
 	var/list/index_of = list()
 	var/list/sorted_nodes = sortTim(nodes.Copy(), GLOBAL_PROC_REF(cmp_behaviour_name))
@@ -704,7 +708,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 				succ[index_of[A]] |= i
 	var/list/order = definition_kahn(succ, n)
 	if(length(order) < n)
-		var/list/stuck = list()
+		var/list/stuck /*: list(text) */ = list()
 		for(var/i in 1 to n)
 			if(!(i in order))
 				var/datum/scheduled_behaviour/B = sorted_nodes[i]
@@ -731,7 +735,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 	for(var/i in order)
 		. += sorted_nodes[i]
 
-/proc/definition_kahn(list/succ, n)
+/proc/definition_kahn(list/succ /*: list(list(num)) */, n as num) as /list /*returns: list(num)*/
 	var/list/indeg = new /list(n)
 	for(var/i in 1 to n)
 		indeg[i] = 0
@@ -756,8 +760,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 					pos++
 				ready.Insert(pos, j)
 
-/proc/definition_reaches(list/succ, start, goal)
-	var/list/seen = list()
+/proc/definition_reaches(list/succ /*: list(list(num)) */, start as num, goal as num) as num
+	var/list/seen /*: list(text = num) */ = list()
 	var/list/stack = list(start)
 	while(length(stack))
 		var/i = stack[length(stack)]
@@ -771,13 +775,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			stack += j
 	return FALSE
 
-/proc/cmp_behaviour_name(datum/scheduled_behaviour/a, datum/scheduled_behaviour/b)
+/proc/cmp_behaviour_name(datum/scheduled_behaviour/a, datum/scheduled_behaviour/b) as num
 	return sorttext(b.name, a.name)
 
 // ---------------------------------------------------------------- derived
 
-/datum/definition_registry/proc/build_derived()
-	for(var/path in subtypesof(/datum/derived_definition))
+/datum/definition_registry/proc/build_derived() as null
+	for(var/path /*: path /datum/derived_definition */ in subtypesof(/datum/derived_definition))
 		var/datum/derived_definition/D = new path
 		if(definition_is_abstract(D) || (D.registry_skip && !include_skipped))
 			continue
@@ -793,22 +797,22 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		compile_derived(D)
 	order_derived()
 
-/datum/definition_registry/proc/add_derived(datum/derived_definition/D, where)
+/datum/definition_registry/proc/add_derived(datum/derived_definition/D, where as text) as null
 	if(derived_by_name[D.name])
 		error("derived [D.name] defined twice (second in [where])")
 		return
-	derived += D
+	LAZYADD(derived, D)
 	D.idx = length(derived)
 	derived_by_name[D.name] = D
 	if(D.type != /datum/derived_definition)
 		derived_by_name[D.type] = D
 
-/datum/definition_registry/proc/parse_derived_row(row, datum/definition_bundle/B) as /datum/derived_definition
+/datum/definition_registry/proc/parse_derived_row(row /*: record(derive = text, name = text, expr = num|text|/datum/entry/part|null, channel = num|null, inputs = num|null, derived_inputs = list(text)|null, max_age = num|null) */, datum/definition_bundle/B) as /datum/derived_definition
 	if(!islist(row))
 		error("[B.type] derived: row must be a DERIVE*() list")
 		return null
 	var/list/L = row
-	var/static/list/allowed
+	var/static/list/allowed /*: list(text) */
 	if(!allowed)
 		allowed = list("derive", "name", "expr", "channel", "inputs", "derived_inputs", "max_age")
 	for(var/key in L)
@@ -821,10 +825,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		return null
 	var/datum/derived_definition/D = new /datum/derived_definition
 	D.name = L["name"]
-	D.channel = L["channel"] || 0
-	D.inputs = L["inputs"] || 0
-	D.derived_inputs = L["derived_inputs"]
-	D.max_age = L["max_age"] || 0
+	D.channel = num_or_null(L["channel"]) || 0
+	D.inputs = num_or_null(L["inputs"]) || 0
+	var/list/declared_derived_inputs = L["derived_inputs"]
+	D.derived_inputs = declared_derived_inputs
+	D.max_age = num_or_null(L["max_age"]) || 0
 	switch(kind)
 		if("check")
 			D.expr = L["expr"]
@@ -836,7 +841,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			return null
 	return D
 
-/datum/definition_registry/proc/compile_derived(datum/derived_definition/D)
+/datum/definition_registry/proc/compile_derived(datum/derived_definition/D) as null
 	if(D.expr)
 		D.compiled_expr = definition_check_get(D.expr, src)
 		if(!D.compiled_expr)
@@ -853,7 +858,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			D.inputs |= src_d.channel
 
 /// Orders derived values so inputs come first; a cycle is a boot error.
-/datum/definition_registry/proc/order_derived()
+/datum/definition_registry/proc/order_derived() as null
 	var/n = length(derived)
 	var/list/succ = new /list(n)
 	for(var/i in 1 to n)
@@ -865,7 +870,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 				succ[src_d.idx] |= D.idx
 	var/list/order = definition_kahn(succ, n)
 	if(length(order) < n)
-		var/list/stuck = list()
+		var/list/stuck /*: list(text) */ = list()
 		for(var/i in 1 to n)
 			if(!(i in order))
 				var/datum/derived_definition/D = derived[i]
@@ -876,7 +881,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		var/datum/derived_definition/D = derived[order[pos]]
 		D.order = pos
 
-/datum/definition_registry/proc/derived_def(name_or_type) as /datum/derived_definition
+/datum/definition_registry/proc/derived_def(name_or_type /*: text|path */) as /datum/derived_definition
 	var/datum/derived_definition/D = derived_by_name[name_or_type]
 	if(!D)
 		CRASH("om: unknown derived [name_or_type]")
@@ -884,19 +889,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 // ---------------------------------------------------------------- services
 
-/datum/definition_registry/proc/build_services()
-	for(var/path in subtypesof(/datum/service_definition))
+/datum/definition_registry/proc/build_services() as null
+	for(var/path /*: path /datum/service_definition */ in subtypesof(/datum/service_definition))
 		var/datum/service_definition/S = new path
 		if(definition_is_abstract(S) || (S.registry_skip && !include_skipped))
 			continue
-		services += S
+		LAZYADD(services, S)
 		S.id = length(services)
 
 // ---------------------------------------------------------------- per entity type
 
 /// The compiled table for `path`: every decl whose `of` is an ancestor,
 /// general first, with includes expanded. Built once per concrete type.
-/datum/definition_registry/proc/type_table(path) as /datum/scheduler_type_table
+/datum/definition_registry/proc/type_table(path /*: path */) as /datum/scheduler_type_table
 	var/datum/scheduler_type_table/T = type_tables[path]
 	if(T)
 		return T
@@ -912,8 +917,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		if(best >= 0)
 			applicable[D] = best
 	applicable = sortTim(applicable, GLOBAL_PROC_REF(cmp_numeric_asc), TRUE)
-	var/list/seen = list()
-	var/list/behaviour_set = list()
+	var/list/seen /*: list(/datum/definition_bundle = num) */ = list()
+	var/list/behaviour_set /*: list(/datum/scheduled_behaviour) */ = list()
 	for(var/datum/definition_decl/D as anything in applicable)
 		for(var/datum/definition_bundle/B as anything in expand(D.type, list()))
 			if(seen[B])
@@ -926,9 +931,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 				if(full)
 					behaviour_set |= full
 			for(var/stage_path in B.stages)
-				T.stages |= stage_path
+				LAZYOR(T.stages, stage_path)
 			for(var/row in B.ui)
-				T.ui += list(row)
+				LAZYADD(T.ui, list(row))
 	T.behaviours = sortTim(behaviour_set, GLOBAL_PROC_REF(cmp_behaviour_id))
 	for(var/datum/service_definition/S as anything in services)
 		var/mine = 0
@@ -941,13 +946,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 			LAZYADD(T.service_masks, mine)
 	T.derived_relays = scheduler_field_derived_relays_of(path)
 	for(var/i in 1 to length(T.derived_relays) step 2)
-		T.relay_mask |= scheduler_field_field_table(path)[T.derived_relays[i]]
+		T.relay_mask |= num_or_null(scheduler_field_field_table(path)[T.derived_relays[i]])
 	return T
 
-/proc/cmp_behaviour_id(datum/scheduled_behaviour/a, datum/scheduled_behaviour/b)
+/proc/cmp_behaviour_id(datum/scheduled_behaviour/a, datum/scheduled_behaviour/b) as num
 	return a.id - b.id
 
-/datum/definition_registry/proc/behaviour(path_or_def) as /datum/scheduled_behaviour
+/datum/definition_registry/proc/behaviour(path_or_def /*: path */) as /datum/scheduled_behaviour
 	if(istype(path_or_def, /datum/scheduled_behaviour))
 		return path_or_def
 	var/datum/scheduled_behaviour/B = behaviour_by_type[compatibility_type(path_or_def)]
@@ -955,7 +960,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 		CRASH("om: unknown behaviour [path_or_def]")
 	return B
 
-/datum/definition_registry/proc/relation(path) as /datum/relation_definition
+/datum/definition_registry/proc/relation(path /*: path */) as /datum/relation_definition
 	var/datum/relation_definition/R = relation_by_type[compatibility_type(path)]
 	if(!R)
 		CRASH("om: unknown relation [path]")
@@ -965,7 +970,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/definition_registry)
 
 
 /// A compatibility carrier may redirect an old abstract alias to its real singleton type.
-/datum/definition_registry/proc/compatibility_type(path)
+/datum/definition_registry/proc/compatibility_type(path /*: path */) /*returns: path*/
 	return path
 
 /// A synthesized callback carrier, overridable by compatibility presentation/profiling.

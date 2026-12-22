@@ -6,8 +6,8 @@
 	An error scanning or parsing the source code.
 */
 /datum/scriptError
-	var/message /// A message describing the problem.
-/datum/scriptError/New(msg=null)
+	var/message /* / A message describing the problem. */ //: text|null
+/datum/scriptError/New(msg /*: text */=null)
 	if(msg)message=msg
 
 /datum/scriptError/BadToken
@@ -42,7 +42,7 @@
 
 /datum/scriptError/ExpectedToken
 	message="Expected: '"
-/datum/scriptError/ExpectedToken/New(id, datum/token/T)
+/datum/scriptError/ExpectedToken/New(id /*: text */, datum/token/T)
 	if(T && T.line) message="[T.line]: [message]"
 	message+="[id]'. "
 	if(T)message+="Found '[T.value]'."
@@ -53,7 +53,7 @@
 
 /datum/scriptError/DuplicateFunction
 	message="Function defined twice."
-/datum/scriptError/DuplicateFunction/New(name, datum/token/t)
+/datum/scriptError/DuplicateFunction/New(name as text, datum/token/t)
 	message="Function '[name]' defined twice."
 
 /*
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/runtimeError)
  * Proc: ToString
  * Returns a description of the error suitable for showing to the user.
  */
-/datum/runtimeError/proc/ToString()
+/datum/runtimeError/proc/ToString() as text
 	. = "[name]: [message]"
 	if(!stack.Top()) return
 	.+="\nStack:"
@@ -82,7 +82,7 @@ CAPABILITIES(/datum/runtimeError)
 
 /datum/runtimeError/TypeMismatch
 	name="TypeMismatchError"
-/datum/runtimeError/TypeMismatch/New(op, a, b)
+/datum/runtimeError/TypeMismatch/New(op /*: text */, a /*: json|/datum */, b /*: json|/datum */)
 	message="Type mismatch: '[a]' [op] '[b]'"
 
 /datum/runtimeError/UnexpectedReturn
@@ -95,17 +95,17 @@ CAPABILITIES(/datum/runtimeError)
 
 /datum/runtimeError/UndefinedVariable
 	name="UndefinedVariableError"
-/datum/runtimeError/UndefinedVariable/New(variable)
+/datum/runtimeError/UndefinedVariable/New(variable /*: text */)
 	message="Variable '[variable]' has not been declared."
 
 /datum/runtimeError/UndefinedFunction
 	name="UndefinedFunctionError"
-/datum/runtimeError/UndefinedFunction/New(function)
+/datum/runtimeError/UndefinedFunction/New(function /*: text */)
 	message="Function '[function]()' has not been defined."
 
 /datum/runtimeError/DuplicateVariableDeclaration
 	name="DuplicateVariableError"
-/datum/runtimeError/DuplicateVariableDeclaration/New(variable)
+/datum/runtimeError/DuplicateVariableDeclaration/New(variable /*: text */)
 	message="Variable '[variable]' was already declared."
 
 /datum/runtimeError/IterationLimitReached

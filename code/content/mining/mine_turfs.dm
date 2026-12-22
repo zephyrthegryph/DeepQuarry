@@ -41,11 +41,11 @@
 
 	var/datum/geosample/geologic_data
 	var/excavation_level = 0 as num
-	var/list/finds
+	var/list/finds //: list(/datum/find)
 	var/next_rock = 0 as num
 	var/archaeo_overlay = "" as text|null
 	var/excav_overlay = "" as text
-	var/last_find_name
+	var/last_find_name as text|null
 	var/datum/artifact_find/artifact_find
 	var/ignore_mapgen as num|null
 	/// TRUE on blank generator-substrate turfs (expedition_blank.dmm): skips all
@@ -53,7 +53,7 @@
 	/// pass repaints the z-level immediately after load. See Initialize().
 	var/pregen_substrate = FALSE as num
 
-	var/static/list/ore_types = list(
+	var/static/list/ore_types = list( //: list(text = path)
 		ORE_HEMATITE = /obj/item/ore/iron,
 		ORE_URANIUM = /obj/item/ore/uranium,
 		ORE_GOLD = /obj/item/ore/gold,
@@ -117,7 +117,7 @@ CAPABILITIES(/turf/simulated/mineral)
 	op("mineral_touch", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), label("Touch"),
 		needs(req(PROC_REF(actor_dexterous_holds), because = MSG(mineral/clumsy))), then(PROC_REF(touched_with_item)))
 
-/turf/simulated/mineral/ChangeTurf(turf/N, tell_universe, force_lighting_update, preserve_outdoors)
+/turf/simulated/mineral/ChangeTurf(turf/N /*: path /turf */, tell_universe as num, force_lighting_update as num, preserve_outdoors as num)
 	clear_ore_effects()
 	. = ..()
 
@@ -141,7 +141,7 @@ CAPABILITIES(/turf/simulated/mineral)
 // Both return TRUE only when the turf actually changed state — the cave carver
 // uses this to skip the post-carve update_icon pass for the (majority of)
 // cells that were already the right type.
-/turf/simulated/mineral/proc/make_floor()
+/turf/simulated/mineral/proc/make_floor() as num
 	if(!density && !opacity)
 		return FALSE
 	set_density(FALSE)
@@ -153,7 +153,7 @@ CAPABILITIES(/turf/simulated/mineral)
 	update_general()
 	return TRUE
 
-/turf/simulated/mineral/proc/make_wall()
+/turf/simulated/mineral/proc/make_wall() as num
 	if(density && opacity)
 		return FALSE
 	set_density(TRUE)
@@ -168,7 +168,7 @@ CAPABILITIES(/turf/simulated/mineral)
 	update_general()
 	return TRUE
 
-/turf/simulated/mineral/proc/update_general()
+/turf/simulated/mineral/proc/update_general() as null
 	recalculate_directional_opacity()
 	if(SSticker && round_game_state() == GAME_STATE_PLAYING)
 		reconsider_lights()
@@ -176,7 +176,7 @@ CAPABILITIES(/turf/simulated/mineral)
 			SSair.mark_for_update(src)
 
 /// Rolls its ore and its rock detail per tile.
-/turf/simulated/mineral/proc/roll_ore_and_detail()
+/turf/simulated/mineral/proc/roll_ore_and_detail() as null
 	if(pregen_substrate)
 		// Blank generator substrate (expedition_blank.dmm): the cave carver
 		// re-rolls ore, repaints icons and re-details every touched cell right
@@ -230,7 +230,7 @@ CAPABILITIES(/turf/simulated/mineral)
 /// the adjacency index.
 /turf/simulated/mineral/var/rock_edges = 0 as num
 
-/turf/simulated/mineral/edges_changed(mask)
+/turf/simulated/mineral/edges_changed(mask /*: num */)
 	..()
 	var/edges = 0
 	for(var/direction in GLOB.cardinal)
@@ -249,7 +249,7 @@ CAPABILITIES(/turf/simulated/mineral)
 
 /// Rock is drilled out by a blast rather than losing integrity.
 // ALLOW(sys_entry_override): the blast sink of rock: it is drilled out (GetDrilled) instead of losing integrity (damage.md D-turf), so this is where the hit lands, not a reaction to it
-/turf/simulated/mineral/receive_explosion(severity)
+/turf/simulated/mineral/receive_explosion(severity as num)
 	if(resistance_flags & BOMB_PROOF)
 		return 0
 	if(react_to_entry(DAMAGE_ENTRY_EXPLOSION, severity)) // the ladder below is not a DAMAGE_ENTRY_EXPLOSION packet
@@ -267,7 +267,7 @@ CAPABILITIES(/turf/simulated/mineral)
 		after(src, 0.1 SECONDS, PROC_REF(expose_ore)) // Otherwise most of the ore is lost to the explosion, which makes this rather moot.
 
 /// After a blast: the ore lying under the sand spills out.
-/turf/simulated/mineral/proc/expose_ore()
+/turf/simulated/mineral/proc/expose_ore() as null
 	for(var/ore in resources)
 		var/amount_to_give = rand(CEILING(resources[ore]/2, 1), resources[ore])  // Should result in at least one piece of ore.
 		var/oretype = ore_types[ore]
@@ -295,7 +295,7 @@ CAPABILITIES(/turf/simulated/mineral)
 		update_archeo_overlays(Proj.excavation_amount)
 
 /// The bump notice: `AM` walked into it (was Bumped()).
-/turf/simulated/mineral/proc/bumped_by(datum/act/bump_act)
+/turf/simulated/mineral/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/movable/AM = N.bumper
 
@@ -305,8 +305,9 @@ CAPABILITIES(/turf/simulated/mineral)
 
 	if(ishuman(AM))
 		var/mob/living/carbon/human/H = AM
-		var/obj/item/pickaxe/P = H.get_inactive_hand()
-		if(istype(P))
+		var/obj/item/held_item = H.get_inactive_hand()
+		if(istype(held_item, /obj/item/pickaxe))
+			var/obj/item/pickaxe/P = held_item
 			src.attackby(P, H)
 
 	else if(istype(AM,/mob/living/silicon/robot))
@@ -319,7 +320,7 @@ CAPABILITIES(/turf/simulated/mineral)
 		if(istype(M.selected,/obj/item/mecha_parts/mecha_equipment/tool/drill))
 			M.selected.action(src)
 
-/turf/simulated/mineral/proc/MineralSpread()
+/turf/simulated/mineral/proc/MineralSpread() as null
 	if(mineral() && mineral().spread)
 		for(var/trydir in GLOB.cardinal)
 			if(prob(mineral().spread_chance))
@@ -330,7 +331,7 @@ CAPABILITIES(/turf/simulated/mineral)
 					target_turf.MineralSpread()
 
 
-/turf/simulated/mineral/proc/UpdateMineral()
+/turf/simulated/mineral/proc/UpdateMineral() as null
 	clear_ore_effects()
 	if(mineral())
 		new /obj/effect/mineral(src)
@@ -338,42 +339,42 @@ CAPABILITIES(/turf/simulated/mineral)
 MSG_DEF_SELF(mineral/clumsy, "you don't have the dexterity to do this")
 
 /// Requirement: the actor can use tools.
-/turf/simulated/mineral/proc/actor_dexterous_holds(datum/act/op/A)
+/turf/simulated/mineral/proc/actor_dexterous_holds(datum/act/op/A) /*returns: path*/
 	return (!!A.actor.IsAdvancedToolUser()) ? null : MSG(mineral/clumsy)
 
 MSG_DEF_SELF(mineral/already_dug, span_warning("This area has already been dug."))
 MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two hands to be used for mining!"))
 
 /// Requirement: the held tool digs sand (a shovel, or a pickaxe that digs sand).
-/turf/simulated/mineral/proc/held_digs_sand(datum/act/op/A)
+/turf/simulated/mineral/proc/held_digs_sand(datum/act/op/A) /*returns: path*/
 	if(istype(A.held, /obj/item/shovel))
 		return null // a shovel in grave mode is taken by the grave op above
 	var/obj/item/pickaxe/P = A.held
 	return (istype(P) && P.sand_dig) ? null : /datum/msg/req_silent
 
 /// Requirement: the actor stands on a turf (not inside a locker or a mech).
-/turf/simulated/mineral/proc/actor_on_turf(datum/act/op/A)
+/turf/simulated/mineral/proc/actor_on_turf(datum/act/op/A) /*returns: path*/
 	return isturf(A.actor.loc) ? null : /datum/msg/req_silent
 
 /// Requirement: the held shock maul is wielded in two hands.
-/turf/simulated/mineral/proc/held_maul_wielded(datum/act/op/A)
+/turf/simulated/mineral/proc/held_maul_wielded(datum/act/op/A) /*returns: path*/
 	var/obj/item/melee/shock_maul/S = A.held
 	return (istype(S) && S.wielded) ? null : MSG(mineral/maul_unwielded)
 
 /// A shovel in grave mode digs a grave; otherwise it declines to the hole op below.
-/turf/simulated/mineral/proc/dig_grave(datum/act/op/A)
+/turf/simulated/mineral/proc/dig_grave(datum/act/op/A) as num
 	var/obj/item/shovel/S = A.held
 	if(!S.grave_mode)
 		return OP_DECLINE
 	shovel_dig_grave(A.actor, S)
 	return OP_OK
 
-/turf/simulated/mineral/proc/dig_hole_started(datum/act/op/A)
+/turf/simulated/mineral/proc/dig_hole_started(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You start digging."))
 	play_sfx(A.actor, SFX_EFFECTS_RUSTLE1)
 
 /// A fossil bag in collection mode picks up a fossil lying here; otherwise (or with none here) it declines to touching the rock.
-/turf/simulated/mineral/proc/collect_fossil(datum/act/op/A)
+/turf/simulated/mineral/proc/collect_fossil(datum/act/op/A) as num
 	var/obj/item/storage/bag/fossils/S = A.held
 	var/obj/item/fossil/F = locate_within(src, /obj/item/fossil)
 	if(!S.collection_mode || !F)
@@ -381,32 +382,32 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 	F.attackby(S, A.actor)
 	return OP_OK
 
-/turf/simulated/mineral/proc/lay_floor(datum/act/op/A)
+/turf/simulated/mineral/proc/lay_floor(datum/act/op/A) as num
 	play_sfx(src, SFX_WEAPONS_GENHIT)
 	ChangeTurf(/turf/simulated/floor)
 	return OP_OK
 
 /// This lets us get a sample of the artifact core... This is JUST used for fluff.
-/turf/simulated/mineral/proc/core_sample(datum/act/op/A)
+/turf/simulated/mineral/proc/core_sample(datum/act/op/A) as num
 	geologic_data.UpdateNearbyArtifactInfo(src)
 	var/obj/item/core_sampler/C = A.held
 	C.sample_item(src, A.actor)
 	return OP_OK
 
-/turf/simulated/mineral/proc/depth_scan(datum/act/op/A)
+/turf/simulated/mineral/proc/depth_scan(datum/act/op/A) as num
 	var/obj/item/depth_scanner/C = A.held
 	C.scan_atom(A.actor, src)
 	return OP_OK
 
 /// The xenoarch multitool scans in scanning mode; in measuring mode it declines to the measure op below.
-/turf/simulated/mineral/proc/multitool_scan(datum/act/op/A)
+/turf/simulated/mineral/proc/multitool_scan(datum/act/op/A) as num
 	var/obj/item/xenoarch_multi_tool/C = A.held
 	if(!C.mode)
 		return OP_DECLINE
 	C.depth_scanner.scan_atom(A.actor, src)
 	return OP_OK
 
-/turf/simulated/mineral/proc/measure_started(datum/act/op/A)
+/turf/simulated/mineral/proc/measure_started(datum/act/op/A) as null
 	if(istype(A.held, /obj/item/xenoarch_multi_tool))
 		act_message(A.actor, src, MSG_SELF(span_notice("You extend %I% over %T%, a flurry of red beams scanning %T%'s surface!")), \
 			MSG_OTHERS(span_infoplain(span_bold("%U%") + " extends %I% over %T%, a flurry of red beams scanning %T%'s surface!")), \
@@ -417,7 +418,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		item = A.held)
 
 /// One maul blow: breaks finds dug too deep, deepens the excavation and drops debris, or mines the rock out.
-/turf/simulated/mineral/proc/maul_smash(datum/act/op/A)
+/turf/simulated/mineral/proc/maul_smash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/melee/shock_maul/S = A.held
 	var/newDepth = excavation_level + S.excavation_amount // Used commonly below
@@ -458,7 +459,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 	return OP_OK
 
 /// The pick stroke starts: the sound, and finds the stroke will dig past are broken now.
-/turf/simulated/mineral/proc/pick_started(datum/act/op/A)
+/turf/simulated/mineral/proc/pick_started(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/pickaxe/P = A.held
 	playsound(user, P.drill_sound, 20, 1)
@@ -472,11 +473,11 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 	user.balloon_alert(user, "you start [P.drill_verb][fail_message].")
 
 /// Any other item touches the rock, as a bare hand would.
-/turf/simulated/mineral/proc/touched_with_item(datum/act/op/A)
+/turf/simulated/mineral/proc/touched_with_item(datum/act/op/A) as num
 	return attack_hand(A.actor) ? OP_OK : OP_PASS
 
 /// How long the dig takes: the shovel's or the pickaxe's speed (forty when it is neither).
-/turf/simulated/mineral/proc/dig_hole_time(datum/act/op/A)
+/turf/simulated/mineral/proc/dig_hole_time(datum/act/op/A) as num
 	if(istype(A.held, /obj/item/shovel))
 		var/obj/item/shovel/S = A.held
 		return S.digspeed
@@ -485,21 +486,21 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		return P.digspeed
 	return 40
 
-/turf/simulated/mineral/proc/dig_hole_done(datum/act/op/A)
+/turf/simulated/mineral/proc/dig_hole_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You dug a hole."))
 	GetDrilled()
 
-/turf/simulated/mineral/proc/measure_done(datum/act/op/A)
+/turf/simulated/mineral/proc/measure_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("\The [src] has been excavated to a depth of [excavation_level]cm."))
 
 /// How long the pick takes: the pickaxe's dig speed.
-/turf/simulated/mineral/proc/pick_time(datum/act/op/A)
+/turf/simulated/mineral/proc/pick_time(datum/act/op/A) as num
 	if(istype(A.held, /obj/item/pickaxe))
 		var/obj/item/pickaxe/P = A.held
 		return P.digspeed
 	return 40
 
-/turf/simulated/mineral/proc/pick_done(datum/act/op/A)
+/turf/simulated/mineral/proc/pick_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!density || !istype(A.held, /obj/item/pickaxe))
 		return
@@ -533,7 +534,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		rel_set(O, nameof(O.geologic_data), geologic_data.copy())
 
 //THIS IS THE 'YOU HIT AN ARTIFACT AND ARE GOING TOO DEEP' PROC. This is NOT the 'you destroyed the turf' proc. For that, look at 'GetDrilled'
-/turf/simulated/mineral/proc/wreckfinds(destroy = FALSE)
+/turf/simulated/mineral/proc/wreckfinds(destroy = FALSE as num) as null
 	if(!destroy) //nondestructive methods have a chance of letting you step away to not trash things
 		if(prob(10))	//This is to keep  you from just running into an artifact turf over and over and over and over while also keeping a small % chance to cause a small rock to drop if you truly accidentally went too deep.
 						//Technically you CAN KEEP RUNNING INTO THE TILE but like, you're wasting so much time at that point. Just buy a pick set from the mining vendor.
@@ -542,7 +543,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		rel_remove(src, nameof(finds), finds[1])
 		artifact_debris()
 
-/turf/simulated/mineral/proc/update_archeo_overlays(excavation_amount = 0)
+/turf/simulated/mineral/proc/update_archeo_overlays(excavation_amount = 0 as num) as null
 	//archaeo overlays
 	if(!archaeo_overlay && finds && finds.len)
 		var/datum/find/F = finds[1]
@@ -571,12 +572,12 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 			excav_quadrant = 5
 		set_excav_overlay("overlay_excv[excav_quadrant]_[rand(1,3)]")
 
-/turf/simulated/mineral/proc/clear_ore_effects()
+/turf/simulated/mineral/proc/clear_ore_effects() as null
 	turf_resource_types &= ~(TURF_HAS_ORE | TURF_HAS_RARE_ORE)
 	for(var/obj/effect/mineral/M in contents)
 		consume(M)
 
-/turf/simulated/mineral/proc/DropMineral()
+/turf/simulated/mineral/proc/DropMineral() as /obj/item/ore
 	if(!mineral())
 		return
 	clear_ore_effects()
@@ -588,7 +589,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		rel_set(O, nameof(O.geologic_data), geologic_data.copy())
 	return O
 
-/turf/simulated/mineral/proc/excavate_turf()
+/turf/simulated/mineral/proc/excavate_turf() as null
 	var/obj/structure/boulder/B
 	if(artifact_find)
 		//boulder with an artifact inside
@@ -602,7 +603,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		GetDrilled(1)
 	return
 
-/turf/simulated/mineral/proc/GetDrilled(artifact_fail = 0)
+/turf/simulated/mineral/proc/GetDrilled(artifact_fail /*: /atom/movable|num */ = 0) as null
 
 	if(!density)
 		if(!sand_dug)
@@ -625,7 +626,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		var/pain = 0
 		if(prob(50))
 			pain = 1
-		for(var/mob/living/M in range(src, 5)) //Let's only hit people nearby us.
+		for(var/mob/living/M in exterior_range(src, 5)) //Let's only hit people nearby us.
 			to_chat(M, span_danger("[pick("A high-pitched [pick("keening","wailing","whistle")]","A rumbling noise like [pick("thunder","heavy machinery")]")] somehow penetrates your mind before fading away!"), type = MESSAGE_TYPE_WARNING)
 			if(pain)
 				flick("hud_used?.pain",hud_of(M)?.pain)
@@ -644,7 +645,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 
 	make_floor()
 
-/turf/simulated/mineral/proc/excavate_find(is_clean = 0, datum/find/F)
+/turf/simulated/mineral/proc/excavate_find(is_clean = 0 as num, datum/find/F) as null
 	//with skill and luck, players can cleanly extract finds
 	//otherwise, they come out inside a chunk of rock
 	rel_set(src, nameof(geologic_data), geosample_of(src))
@@ -675,7 +676,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 
 	rel_remove(src, nameof(finds), F)
 
-/turf/simulated/mineral/proc/artifact_debris(severity = 0)
+/turf/simulated/mineral/proc/artifact_debris(severity = 0 as num) as null
 	//cael's patented random limited drop componentized loot system!
 	//sky's patented non-mischievious overhaul!
 
@@ -699,7 +700,7 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 			if(7)
 				new /obj/item/stack/material/uranium(src, rand(5,25))
 
-/turf/simulated/mineral/proc/make_ore(rare_ore)
+/turf/simulated/mineral/proc/make_ore(rare_ore as num) as null
 	if(mineral() || ignore_mapgen || ignore_oregen)
 		return
 
@@ -711,7 +712,8 @@ MSG_DEF_SELF(mineral/maul_unwielded, span_warning("It must be wielded in two han
 		mineral_name = pickweight(list(ORE_MARBLE = 3, ORE_QUARTZ = 10, ORE_COPPER = 20, ORE_TIN = 15, ORE_BAUXITE = 15, ORE_URANIUM = 10, ORE_PLATINUM = 10, ORE_HEMATITE = 70, ORE_RUTILE = 15, ORE_CARBON = 70, ORE_DIAMOND = 2, ORE_GOLD = 10, ORE_SILVER = 10, ORE_PHORON = 20, ORE_LEAD = 3, ORE_VOPAL = 1, ORE_VERDANTIUM = 1, ORE_PAINITE = 1))
 
 	if(mineral_name && (mineral_name in GLOB.ore_data))
-		set_mineral_static(GLOB.ore_data[mineral_name])
+		var/datum/ore/mineral = GLOB.ore_data[mineral_name]
+		set_mineral_static(mineral)
 		UpdateMineral()
 
 // V5 turfs

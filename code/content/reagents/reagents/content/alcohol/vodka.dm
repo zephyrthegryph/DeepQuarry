@@ -11,7 +11,7 @@
 
 	allergen_type = ALLERGEN_GRAINS //Vodka is made from grains
 
-/datum/reagent/ethanol/vodka/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/vodka/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))
 		M.purge_radiation(1 * removed) // purges radiation; apply_effect(IRRADIATE) here added it back (P2-F8)

@@ -13,11 +13,11 @@ CAPABILITIES(/obj/item/pen/robopen)
 		asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Color Choice", "question" = "Which colour would you like to use?", "choices" = list("black", "blue", "red", "green", "yellow"), "timeout" = 0), step = "colour", when_proc = PROC_REF(robopen_wants_colour)),
 		then(PROC_REF(interaction_robopen)))
 
-/obj/item/pen/robopen/proc/robopen_wants_colour(datum/act/op/A)
+/obj/item/pen/robopen/proc/robopen_wants_colour(datum/act/op/A) as num
 	return A.step_value("what") == "Colour"
 
 /// Old attack_self: the colour or the mode the questions were answered with.
-/obj/item/pen/robopen/proc/interaction_robopen(datum/act/op/A)
+/obj/item/pen/robopen/proc/interaction_robopen(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/choice = A.step_value("what")
 	if(isnull(choice) || choice == "Cancel")
@@ -41,12 +41,12 @@ CAPABILITIES(/obj/item/pen/robopen)
 // Copied over from paper's rename verb
 // see code\modules\paperwork\paper.dm line 62
 
-/obj/item/pen/robopen/proc/RenamePaper(mob/user, obj/item/paper/paper)
+/obj/item/pen/robopen/proc/RenamePaper(mob/user, obj/item/paper/paper) as null
 	if ( !user || !paper )
 		return
 	open_request(src, /datum/prompt/text, PROC_REF(paper_label_entered), answerer = user, subject = paper, ask_flags = ASK_NEAR_SUBJECT | ASK_CAPABLE, title = "Paper Labelling", question = "What would you like to label the paper?", max_len = 32, encode = FALSE, name_text = TRUE, timeout = 0)
 
-/obj/item/pen/robopen/proc/paper_label_entered(datum/act/request/A)
+/obj/item/pen/robopen/proc/paper_label_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer

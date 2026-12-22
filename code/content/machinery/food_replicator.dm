@@ -14,7 +14,7 @@
 
 	var/obj/item/reagent_containers/container = null
 	var/printing = FALSE as num
-	var/list/products = list() // ALLOW(instance_list): d: the replicator menu, filled at init
+	var/list/products = list() /* ALLOW(instance_list): d: the replicator menu, filled at init */ //: list(text = path)
 
 /obj/machinery/food_replicator/dismantle()
 	var/turf/T = get_turf(src)
@@ -25,7 +25,7 @@
 	QDEL_NULL_LIST(products)
 	return ..()
 
-/obj/machinery/food_replicator/proc/interaction_use(datum/act/op/A)
+/obj/machinery/food_replicator/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -48,7 +48,7 @@
 	else
 		to_chat(user, span_warning("There is no food to replicate!"))
 
-/obj/machinery/food_replicator/proc/dish_chosen(datum/act/request/A)
+/obj/machinery/food_replicator/proc/dish_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -92,19 +92,19 @@
 		after(src, print_delay/speed, PROC_REF(print_done), with = list(foodItem), keeps_dead = TRUE)
 
 
-/obj/machinery/food_replicator/proc/interaction_scan(datum/act/op/A)
+/obj/machinery/food_replicator/proc/interaction_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	balloon_alert(user, "scanning...")
 	return TRUE
 
-/obj/machinery/food_replicator/proc/interaction_scan_timed_done(datum/act/op/A)
+/obj/machinery/food_replicator/proc/interaction_scan_timed_done(datum/act/op/A) as num
 	var/obj/item/reagent_containers/food/O = A.held
 	foodcheck(O)
 	return TRUE
 
 MSG_DEF_SELF(food_replicator/container, "There is already a reagent container inserted.")
 
-/obj/machinery/food_replicator/proc/interaction_insert_container(datum/act/op/A)
+/obj/machinery/food_replicator/proc/interaction_insert_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/O = A.held
 	if(!move_into(src, nameof(src.container), O, user))
@@ -112,7 +112,7 @@ MSG_DEF_SELF(food_replicator/container, "There is already a reagent container in
 	balloon_alert(user, "placed \the [O] in \the [src]")
 	return TRUE
 
-/obj/machinery/food_replicator/proc/foodcheck(obj/item/reagent_containers/food)
+/obj/machinery/food_replicator/proc/foodcheck(obj/item/reagent_containers/food) as null
 	var/mob/living/mob = locate_within(food, /mob/living)
 	if(mob)
 		playsound(src, "sound/machines/buzz-two.ogg", 25, 0)
@@ -129,10 +129,10 @@ MSG_DEF_SELF(food_replicator/container, "There is already a reagent container in
 
 	return
 
-/obj/machinery/food_replicator/proc/appearance_broken()
+/obj/machinery/food_replicator/proc/appearance_broken() as num
 	return broken_now() ? 1 : 0
 
-/obj/machinery/food_replicator/proc/appearance_nopower()
+/obj/machinery/food_replicator/proc/appearance_nopower() as num
 	return (power_lost() || emp_held()) ? 1 : 0
 
 /// The look (the draw sweep: from its template and its layers).
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/machinery/food_replicator)
 	default_parts()
 	owns_one(nameof(container), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/machinery/food_replicator/proc/work_step(datum/act/timer/A)
+/obj/machinery/food_replicator/proc/work_step(datum/act/timer/A) as num
 	if(!operable())
 		set_use_power(USE_POWER_OFF)
 		return PROCESS_KILL
@@ -183,13 +183,13 @@ CAPABILITIES(/obj/machinery/food_replicator)
 	speed = max(cap_rating, 1) / 2
 
 
-/obj/machinery/food_replicator/proc/interaction_eject_beaker(datum/act/op/A)
+/obj/machinery/food_replicator/proc/interaction_eject_beaker(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	remove_beaker()
 	return TRUE
 
-/obj/machinery/food_replicator/proc/print_done(obj/item/reagent_containers/foodItem)
+/obj/machinery/food_replicator/proc/print_done(obj/item/reagent_containers/foodItem) as null
 	ping()
 	set_use_power(USE_POWER_IDLE)
 	set_printing(FALSE)
@@ -200,14 +200,14 @@ CAPABILITIES(/obj/machinery/food_replicator)
 	if(foodItem)
 		foodItem.forceMove(get_turf(src))
 
-/obj/machinery/food_replicator/proc/remove_beaker()
+/obj/machinery/food_replicator/proc/remove_beaker() as num
 	if(container)
 		container.forceMove(get_turf(src))
 		rel_take(src, nameof(container))
 		return TRUE
 	return FALSE
 
-/obj/machinery/food_replicator/proc/self_destruct()
+/obj/machinery/food_replicator/proc/self_destruct() as null
 	visible_message(span_warning("Whirrs and spouts, starting to heat up!"))
 	play_sfx(src, SFX_SHATTER, volume = 50)
 
@@ -216,12 +216,12 @@ CAPABILITIES(/obj/machinery/food_replicator)
 
 	after(src, 6 SECONDS, PROC_REF(self_destruct_boom)) // GET OUT, GET OUT
 
-/obj/machinery/food_replicator/proc/self_destruct_boom()
+/obj/machinery/food_replicator/proc/self_destruct_boom() as null
 	atom_break()
 	explosion(src, 0, 0, 2)
 
 
-/obj/machinery/food_replicator/proc/actor_may_act(datum/act/op/A)
+/obj/machinery/food_replicator/proc/actor_may_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())

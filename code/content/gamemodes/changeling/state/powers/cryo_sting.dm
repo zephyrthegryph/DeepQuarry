@@ -8,10 +8,10 @@
 	genomecost = 1
 	verbpath = /mob/proc/changeling_cryo_sting
 
-/mob/proc/changeling_cryo_sting()
+/mob/proc/changeling_cryo_sting() as num
 	return changeling_cryo_sting_stage()
 
-/mob/proc/changeling_cryo_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_cryo_sting_stage(mob/living/carbon/selected_target) as num
 
 	var/datum/changeling/comp = is_changeling(src)
 	if(comp && comp.is_on_cooldown(CRYO_STING))
@@ -34,10 +34,10 @@
 	return TRUE
 
 
-/mob/proc/changeling_cryo_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_cryo_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_cryo_sting_stage(A.answer.value)
 
-/mob/proc/changeling_cryo_sting_ready()
+/mob/proc/changeling_cryo_sting_ready() as null
 	to_chat(src, span_notice("Our cryogenic string is ready to be used once more."))

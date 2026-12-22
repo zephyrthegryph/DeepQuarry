@@ -1,14 +1,14 @@
-/datum/proc/CanProcCall(procname)
+/datum/proc/CanProcCall(procname as text) as num
 	return TRUE
 
-/datum/proc/can_vv_get(var_name)
+/datum/proc/can_vv_get(var_name as text) as num
 	SHOULD_CALL_PARENT(TRUE)
 	if(var_name == NAMEOF(src, vars))
 		return FALSE
 	return TRUE
 
 /// Called when a var is edited with the new value to change to
-/datum/proc/vv_edit_var(var_name, var_value)
+/datum/proc/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */) as num|text
 	if(var_name == NAMEOF(src, vars))
 		return FALSE
 	datum_flags |= DF_VAR_EDITED
@@ -51,7 +51,7 @@
 	refresh_dispatched(src) // an admin's edit of a var nothing declares publishes to nobody: the outputs re-derive anyway
 	return TRUE
 
-/datum/proc/vv_get_var(var_name, mob/viewer)
+/datum/proc/vv_get_var(var_name as text, mob/viewer) as text
 	switch(var_name)
 		if (NAMEOF(src, vars))
 			return debug_variable(var_name, list(), 0, src, viewer = viewer)
@@ -69,7 +69,7 @@
  * When overriding, make sure to call . = ..() first and append to the result, that way parent items are always at the top and child items are further down.
  * Add separators by doing VV_DROPDOWN_OPTION("", "---")
  */
-/datum/proc/vv_get_dropdown()
+/datum/proc/vv_get_dropdown() as /list /*returns: list(text)*/
 	SHOULD_CALL_PARENT(TRUE)
 
 	. = list()
@@ -87,10 +87,10 @@
 // the type (code/defines/host/vv.dm); the low level ones are the admin holder's ops in
 // admin/view_variables/topic_basic.dm, in case the type's own code runtimes.
 
-/datum/proc/vv_get_header()
+/datum/proc/vv_get_header() as /list /*returns: list(text)*/
 	. = list()
 	if(("name" in vars) && !isatom(src))
 		. += span_bold("[vars["name"]]") + "<br>"
 
-/datum/proc/on_reagent_change(changetype = null)
+/datum/proc/on_reagent_change(changetype /*: num */ = null) as null
 	return

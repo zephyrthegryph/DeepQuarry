@@ -27,8 +27,8 @@
 	min_symptoms = 3
 	max_symptoms = 5
 	factors = alist(STAT_SLOWDOWN = 1, STAT_ACCURACY = -30, STAT_MOTOR_CONTROL = 0.97, STAT_ACTION_BLOCKS = ACTION_BLOCK_SURGERY, STAT_HEART_RATE = 15, STAT_BP_SYSTOLIC = 10)
-	spontaneous_emotes = list("stumble", "groan", "wince")
-	spontaneous_emote_prob = 5
+
+
 	// Damages the brain at moderate-to-high severity; once brain damage
 	// climbs past 40% the staged brain_damage condition appears, and
 	// past 80% it advances to its Critical stage.

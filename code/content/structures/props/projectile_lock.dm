@@ -7,15 +7,15 @@
 	icon_state = "lock"
 
 	var/enabled = 0 as num
-	var/lockID = null
+	var/lockID = null //: num|text|null
 
-	var/list/linked_objects
+	var/list/linked_objects //: list(/atom/movable)
 
 // many-to-many with puzzle doors: leaves each door's lock list.
 CAPABILITIES(/obj/structure/prop/lock)
 	links(/obj/structure/prop/lock::linked_objects, /obj/machinery/door/blast/puzzle::locks, a_many = TRUE, b_many = TRUE)
 
-/obj/structure/prop/lock/proc/toggle_lock()
+/obj/structure/prop/lock/proc/toggle_lock() as null
 	enabled = !enabled
 
 	if(enabled)

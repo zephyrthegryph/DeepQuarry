@@ -7,37 +7,38 @@
 	var/needs_crate = TRUE as num
 
 /// The shared profile singleton for sellable type `path`.
-/proc/get_sellable_profile(path)
-	var/static/list/profiles = list()
+/proc/get_sellable_profile(path /*: path /datum/sellable */) as /datum/sellable
+	var/static/list/profiles /*: list(path = /datum/sellable) */ = list()
 	. = profiles[path]
 	if(!.)
-		. = new path
-		profiles[path] = .
+		var/datum/sellable/fresh = new path
+		profiles[path] = fresh
+		. = fresh
 
 /// Makes this object sellable under profile `path`. The first profile wins.
-/obj/proc/make_sellable(path = /datum/sellable)
+/obj/proc/make_sellable(path /*: path */ = /datum/sellable) as null
 	if(rules_of(src).sellable_type)
 		return
 	set_sellable_type(path)
 
 /// Offered to the cargo shuttle: TRUE if sold (the crate record is filled in).
-/atom/proc/export_sale(datum/exported_crate/EC, in_crate)
+/atom/proc/export_sale(datum/exported_crate/EC, in_crate as num) as num
 	return FALSE
 
-/obj/export_sale(datum/exported_crate/EC, in_crate)
+/obj/export_sale(datum/exported_crate/EC, in_crate as num)
 	if(!rules_of(src).sellable_type)
 		return FALSE
 	var/datum/sellable/profile = get_sellable_profile(rules_of(src).sellable_type)
 	return profile.sell(src, EC, in_crate)
 
 /// The sale value a retail scanner reads, or null when not sellable.
-/obj/proc/scan_profit()
+/obj/proc/scan_profit() as num
 	if(!rules_of(src).sellable_type)
 		return null
 	var/datum/sellable/profile = get_sellable_profile(rules_of(src).sellable_type)
 	return profile.calculate_sell_value(src)
 
-/obj/examine(mob/user, infix = "", suffix = "")
+/obj/examine(mob/user, infix = "" as text, suffix = "" as text)
 	. = ..()
 	if(rules_of(src).sellable_type)
 		var/datum/sellable/profile = get_sellable_profile(rules_of(src).sellable_type)
@@ -45,17 +46,17 @@
 			. += span_notice(profile.sale_info)
 
 // Override this for sub profiles that need to do complex calculations when sold
-/datum/sellable/proc/sell_error(obj/source)
+/datum/sellable/proc/sell_error(obj/source) as text
 	return null // returns a string explaining why the item couldn't be sold. Otherwise null to allow it to be sold.
 
-/datum/sellable/proc/calculate_sell_value(obj/source)
+/datum/sellable/proc/calculate_sell_value(obj/source) as num
 	return 1
 
-/datum/sellable/proc/calculate_sell_quantity(obj/source)
+/datum/sellable/proc/calculate_sell_quantity(obj/source) as num|text
 	return 1
 // End overrides
 
-/datum/sellable/proc/sell(obj/source, datum/exported_crate/EC, in_crate)
+/datum/sellable/proc/sell(obj/source, datum/exported_crate/EC, in_crate as num) as num
 
 	if(needs_crate && !in_crate)
 		EC.set_rows(list("error" = "Error: Product was improperly packaged. Payment rendered null under terms of agreement."))
@@ -67,7 +68,7 @@
 		return FALSE
 
 	// The export's rows list (a tracked list var on the export datum).
-	var/list/export_row = list(
+	var/list/export_row /*: list(text = null|num|text) */ = list(
 		"object" = "\proper[source.name]",
 		"value" = calculate_sell_value(source),
 		"quantity" = calculate_sell_quantity(source)
@@ -76,7 +77,7 @@
 	SSsupply.apply_market_demand(source, EC, export_row)
 	EC.set_value(EC.value + export_row["value"])
 	if(EC.sales_ledger_valid && STATE_PEEK(source, economy, economic_department) == EC.sales_department)
-		EC.sales_eligible_value += export_row["value"]
+		EC.sales_eligible_value += num_or_null(export_row["value"])
 	else if(STATE_PEEK(source, economy, economic_department))
 		LAZYINITLIST(EC.revenue_by_department)
 		EC.revenue_by_department[STATE_PEEK(source, economy, economic_department)] += export_row["value"]
@@ -231,7 +232,7 @@
 	var/datum/reagent/R = tank.reagents.reagent_list[1]
 	return "[R.name] [tank.reagents.total_volume]u "
 
-/datum/sellable/trolley_tank/sell(obj/source, datum/exported_crate/EC, in_crate)
+/datum/sellable/trolley_tank/sell(obj/source, datum/exported_crate/EC, in_crate as num)
 	. = ..()
 	var/obj/vehicle/train/trolley_tank/tank = source
 	if(. && tank.reagents?.reagent_list?.len)
@@ -240,7 +241,7 @@
 		var/reagent_value = FLOOR(R.volume * R.supply_conversion_value, 1)
 		if(R.industrial_use)
 			if(isnull(GLOB.refined_chems_sold[R.industrial_use]))
-				var/list/data = list()
+				var/list/data /*: list(text = num) */ = list()
 				data["units"] = FLOOR(R.volume, 1)
 				data["value"] = reagent_value
 				GLOB.refined_chems_sold[R.industrial_use] = data

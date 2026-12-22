@@ -20,7 +20,7 @@
 	You are otherwise very weak offensively."
 
 /mob/living/simple_mob/mechanical/hivebot/support/commander/life_special(datum/seq_frame/life/F)
-	for(var/mob/living/L in range(4, src))
+	for(var/mob/living/L in exterior_range(4, src))
 		if(L == src)
 			continue // Don't buff ourselves.
 		if(src.IIsAlly(L) && HAS_SYNTHETIC_BIOLOGY(L)) // Don't buff enemies.
@@ -44,8 +44,8 @@
 CAPABILITIES(/mob/living/simple_mob/mechanical/hivebot/support/commander/autofollow)
 	after_init(0, then(PROC_REF(rally_followers))) // once the map around it has loaded
 
-/mob/living/simple_mob/mechanical/hivebot/support/commander/autofollow/proc/rally_followers(datum/act/timer/A)
-	for(var/mob/living/L in hearers(7, src))
+/mob/living/simple_mob/mechanical/hivebot/support/commander/autofollow/proc/rally_followers(datum/act/timer/A) as null
+	for(var/mob/living/L in exterior_hearers(7, src))
 		if(!L.ai_brain)
 			continue
 		if(mob_rules_of(L).faction != mob_rules_of(src).faction)
@@ -71,7 +71,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/hivebot/support/commander/autofol
 	if(!COOLDOWN_FINISHED(src, resupply_cooldown_until))
 		return // On cooldown.
 
-	for(var/mob/living/simple_mob/SM in hearers(src.resupply_range, src))
+	for(var/mob/living/simple_mob/SM in exterior_hearers(src.resupply_range, src))
 		if(SM == src)
 			continue // We don't use charges buuuuut in case that changes in the future...
 		if(src.IIsAlly(SM)) // Don't resupply enemies.
@@ -99,7 +99,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/hivebot/support/harry)
 	configure(mob_rules(faction = FACTION_STATION))
 	configure(living_rules(say_list_type = /datum/say_list/hivebot/harry, delete_on_death = TRUE))
 
-/mob/living/simple_mob/mechanical/hivebot/support/harry/on_death(gibbed)
+/mob/living/simple_mob/mechanical/hivebot/support/harry/on_death(gibbed as num)
 	..()
 	act_message(src, null, MSG_SELF(span_danger("%U% blows apart!")), MSG_OTHERS(span_warning("Connection... terminated... Sweet Release... obtained.")))
 	new /obj/effect/decal/cleanable/blood/gibs/robot(src.loc)

@@ -317,7 +317,7 @@
 	build_path = /obj/random/janusmodule
 
 /datum/design_techweb/mechfab/janusmodule/create_item(target)
-	var/path = pick(subtypesof(/obj/item/circuitboard/mecha/imperion))
+	var/path /*: path /obj/item/circuitboard/mecha/imperion */ = pick(subtypesof(/obj/item/circuitboard/mecha/imperion))
 	return new path(target)
 
 /datum/design_techweb/mechfab/janus/chassis

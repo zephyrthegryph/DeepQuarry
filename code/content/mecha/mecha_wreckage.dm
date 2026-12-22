@@ -11,9 +11,9 @@
 	anchored = FALSE
 	opacity = 0
 	/// What a welder can still cut out: rolled per wreck (roll_welder_salvage()) unless a type or the map gives the list.
-	var/list/welder_salvage
-	var/static/list/wirecutters_salvage = list(/obj/item/stack/cable_coil)
-	var/list/crowbar_salvage
+	var/list/welder_salvage //: list(path)
+	var/static/list/wirecutters_salvage = list(/obj/item/stack/cable_coil) //: list(path)
+	var/list/crowbar_salvage //: list(path)
 	var/salvage_num = 5 as num
 
 CAPABILITIES(/obj/effect/decal/mecha_wreckage)
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/effect/decal/mecha_wreckage)
 
 
 /// The stock a welder cuts from any wreck, plus up to two of the type's own parts (40% each).
-/obj/effect/decal/mecha_wreckage/proc/roll_welder_salvage(datum/roller/R)
+/obj/effect/decal/mecha_wreckage/proc/roll_welder_salvage(datum/roller/R) as /list /*returns: list(path /obj/item)*/
 	. = list(/obj/item/stack/material/plasteel, /obj/item/stack/material/steel, /obj/item/stack/rods)
 	var/list/parts = TYPE_TABLE_COPY(src, wreck_salvage_parts)
 	for(var/i in 1 to 2)

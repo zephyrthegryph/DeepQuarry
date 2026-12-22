@@ -1,9 +1,9 @@
 /// Observe the real successor before its existing zero-delay close timer drains.
 /datum/interim_windoor_completion_trace
 	var/prepared_open = FALSE
-	var/prepared_ref
+	var/prepared_ref //: text|null
 
-/datum/interim_windoor_completion_trace/proc/record(turf/T)
+/datum/interim_windoor_completion_trace/proc/record(turf/T) as null
 	var/obj/machinery/door/window/door = locate_within(T, /obj/machinery/door/window)
 	if(door)
 		prepared_open = !door.density

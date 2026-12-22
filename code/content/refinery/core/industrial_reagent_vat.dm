@@ -44,22 +44,22 @@
 			look.overlay("vat_dot_[amount_per_transfer_from_this > 0 ? "on" : "off"]")
 		look.overlay(update_input_connection_overlays(look, "vat_intakes"))
 
-/obj/machinery/reagent_refinery/vat/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/vat/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_SINGLEOUTPUT, .)
 
-/obj/machinery/reagent_refinery/vat/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/vat/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// no back/forth, filters don't use just their forward, they send the side too!
 	if(dir == GLOB.reverse_dir[source_forward_dir])
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
 /// The old MouseDrop_T's guard clause, shared by both drag branches.
-/obj/machinery/reagent_refinery/vat/proc/mousedrop_allowed(mob/user, atom/movable/C)
+/obj/machinery/reagent_refinery/vat/proc/mousedrop_allowed(mob/user, atom/movable/C) as num
 	return !(user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C) || !istype(C) || (user == C && !user.canmove))
 
-/obj/machinery/reagent_refinery/vat/proc/interaction_drain_trolley(datum/act/op/A)
+/obj/machinery/reagent_refinery/vat/proc/interaction_drain_trolley(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))
@@ -70,7 +70,7 @@
 	act_message(user, C, others = "%U% drains %T% into \the [src].")
 	return OP_OK
 
-/obj/machinery/reagent_refinery/vat/proc/interaction_drain_container(datum/act/op/A)
+/obj/machinery/reagent_refinery/vat/proc/interaction_drain_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	if(!mousedrop_allowed(user, dropping))

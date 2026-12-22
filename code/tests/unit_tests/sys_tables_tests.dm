@@ -1,6 +1,6 @@
 // TYPE_TABLE / COW_LIST (doc/rewrite/systems.md section 7).
 
-GLOBAL_VAR_INIT(tt_test_builds, 0)
+GLOBAL_VAR_INIT(tt_test_builds, 0) //: num|null
 
 /datum/tt_test
 	var/list/tt_test_cow
@@ -9,7 +9,7 @@ GLOBAL_VAR_INIT(tt_test_builds, 0)
 /datum/tt_test/child/grandchild
 /datum/tt_test/other
 
-/proc/tt_test_build_other()
+/proc/tt_test_build_other() as /list
 	GLOB.tt_test_builds++
 	return list("built")
 

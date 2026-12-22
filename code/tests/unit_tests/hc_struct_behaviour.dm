@@ -15,35 +15,35 @@
 		own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/hc_struct/proc/run_gate()
+/datum/unit_test/hc_struct/proc/run_gate() as null
 	return
 
-/datum/unit_test/hc_struct/proc/tile(dx, dy)
+/datum/unit_test/hc_struct/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
-/datum/unit_test/hc_struct/proc/settle()
+/datum/unit_test/hc_struct/proc/settle() as null
 	test_time(10 SECONDS)
 
-/datum/unit_test/hc_struct/proc/person(turf/T)
+/datum/unit_test/hc_struct/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || tile(2, 2))
 	H.enable_godmode()
 	return H
 
 /// A machine of `type` with power and in one piece.
-/datum/unit_test/hc_struct/proc/mach(type, turf/T)
+/datum/unit_test/hc_struct/proc/mach(type /*: path */, turf/T) as /obj/machinery
 	var/obj/machinery/M = allocate(type, T)
 	M.set_grid_power(TRUE)
 	M.set_broken_condition(FALSE)
 	return M
 
 /// A question is open for `actor`: an engine request, or a legacy prompt not yet answered.
-/datum/unit_test/hc_struct/proc/asked(mob/actor)
+/datum/unit_test/hc_struct/proc/asked(mob/actor) as num
 	if(SSrequests.open_for(actor))
 		return TRUE
 	return FALSE
 
 /// A window button pressed as `actor`, and time passes.
-/datum/unit_test/hc_struct/proc/press(mob/actor, datum/host, action, list/args)
+/datum/unit_test/hc_struct/proc/press(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	. = hc_ui(actor, host, action, args)
 	settle()
 

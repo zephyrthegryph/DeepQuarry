@@ -15,46 +15,46 @@
 	/// The action's length in deciseconds.
 	var/duration = 0
 	/// A text the start message contains (null: it says nothing).
-	var/began
+	var/began //: text|null
 	/// A text the finishing message contains (null: it says nothing).
-	var/finished
+	var/finished //: text|null
 	/// TRUE when dropping the held item cancels the action.
 	var/drop_cancels = FALSE
 	/// TRUE when deleting the target must be checked (its loss cancels).
 	var/loss_cancels = TRUE
 	/// The key of a context-menu op the scene starts (null: a click).
-	var/menu_key
+	var/menu_key //: text|null
 	/// TRUE for an item whose click is still the legacy afterattack() (no op answers it): the click goes through the mob's own ClickOn().
 	var/legacy_click = FALSE
 
 /// Builds a fresh actor, target and held item in `user`, `target` and `held`.
-/datum/unit_test/timed_pin_w8/proc/setup_scene()
+/datum/unit_test/timed_pin_w8/proc/setup_scene() as null
 	return
 
 /// TRUE once the action has had its effect.
-/datum/unit_test/timed_pin_w8/proc/is_done()
+/datum/unit_test/timed_pin_w8/proc/is_done() /*returns: num|/atom/movable*/
 	return FALSE
 
 /// What an action leaves on the floor (its products) belongs to the test, so the leak check does not count it.
-/datum/unit_test/timed_pin_w8/proc/tidy()
+/datum/unit_test/timed_pin_w8/proc/tidy() as null
 	for(var/turf/T in block(run_loc_floor_bottom_left, run_loc_floor_top_right))
 		own_turf_contents(T)
 	forget_ghosts()
 
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
-/datum/unit_test/timed_pin_w8/proc/forget_ghosts()
+/datum/unit_test/timed_pin_w8/proc/forget_ghosts() as null
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
 		bind_player(H, null, as_ckey = TRUE)
 
 /// Takes the scene down so the next one starts clean.
-/datum/unit_test/timed_pin_w8/proc/clear_scene()
+/datum/unit_test/timed_pin_w8/proc/clear_scene() as null
 	tidy()
 	if(target && !QDELETED(target))
 		qdel(target)
 	target = null
 
 /// Starts the action as the pin does: the held item (or a bare hand) clicked on the target, or the menu's op.
-/datum/unit_test/timed_pin_w8/proc/start_click()
+/datum/unit_test/timed_pin_w8/proc/start_click() as null
 	test_chat_clear()
 	if(menu_key)
 		test_menu(user, target, menu_key)
@@ -67,13 +67,13 @@
 	test_click(user, target, held)
 
 /// The held item of the scene, put in the actor's active hand.
-/datum/unit_test/timed_pin_w8/proc/hold(path, ...)
+/datum/unit_test/timed_pin_w8/proc/hold(path /*: path */, ...) as /obj/item
 	var/obj/item/I = allocate(path, run_loc_floor_bottom_left)
 	user.put_in_active_hand(I)
 	return I
 
 /// A second person on the actor's tile, for a patient or a victim.
-/datum/unit_test/timed_pin_w8/proc/other()
+/datum/unit_test/timed_pin_w8/proc/other() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
@@ -130,11 +130,11 @@
 	tidy()
 
 /// Pins of one type's own (a refusal, a second worker).
-/datum/unit_test/timed_pin_w8/proc/extra_pin()
+/datum/unit_test/timed_pin_w8/proc/extra_pin() as null
 	return
 
 /// A click that must start nothing: checks it and that `needle` was said (when given).
-/datum/unit_test/timed_pin_w8/proc/refused(needle = null)
+/datum/unit_test/timed_pin_w8/proc/refused(needle = null as text) as null
 	start_click()
 	TEST_ASSERT_NULL(running(user), "a refused click starts nothing")
 	if(needle)

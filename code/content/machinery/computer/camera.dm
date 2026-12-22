@@ -8,10 +8,10 @@
 	icon_screen = "cameras"
 
 	var/mapping = 0 as num//For the overview file, interesting bit of code.
-	var/list/network = list() // ALLOW(instance_list): d: camera console network filter; many call sites
+	var/list/network = list() /* ALLOW(instance_list): d: camera console network filter; many call sites */ //: list(text)
 
 	var/datum/tgui_module/camera/camera
-	var/camera_datum_type = /datum/tgui_module/camera //: path
+	var/camera_datum_type = /datum/tgui_module/camera //: path /datum/tgui_module/camera
 
 CAPABILITIES(/obj/machinery/computer/security)
 	configure(light_glow(color = "#a91515"))
@@ -22,18 +22,18 @@ CAPABILITIES(/obj/machinery/computer/security)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/security))
 
 /// The starting camera view (owns_one(starts =)): built for the networks the map gave it, else the default ones.
-/obj/machinery/computer/security/proc/make_camera(current)
+/obj/machinery/computer/security/proc/make_camera(current /*: /datum|path|null */) as /datum/tgui_module/camera
 	if(!LAZYLEN(network))
 		network = get_default_networks()
 	return new camera_datum_type(src, network)
 
-/obj/machinery/computer/security/proc/get_default_networks()
+/obj/machinery/computer/security/proc/get_default_networks() as /list /*returns: list(text)*/
 	. = using_map.station_networks.Copy()
 
 /obj/machinery/computer/security/ui_redirect(mob/user)
 	return camera
 
-/obj/machinery/computer/security/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/security/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -42,14 +42,14 @@ CAPABILITIES(/obj/machinery/computer/security)
 	return OP_OK
 
 /// Old attack_robot: a cyborg that isn't an AI shell uses it by hand; a shell interfaces as the AI.
-/obj/machinery/computer/security/proc/security_robot_use(datum/act/op/A)
+/obj/machinery/computer/security/proc/security_robot_use(datum/act/op/A) as num
 	var/mob/living/silicon/robot/R = A.actor // the op's when() admits cyborgs only
 	if(R.shell)
 		return OP_DECLINE
 	attack_hand(R)
 	return OP_OK
 
-/obj/machinery/computer/security/proc/set_network(list/new_network)
+/obj/machinery/computer/security/proc/set_network(list/new_network /*: list(text) */) as null
 	network = new_network
 	tracked_changed(src, nameof(network))
 	camera.network = network
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen)
 	density = FALSE
 	flags = WALL_ITEM
 
-/obj/machinery/computer/security/telescreen/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/computer/security/telescreen/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/computer/security/telescreen/entertainment
@@ -86,6 +86,7 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen)
 
 	var/obj/item/radio/radio = null
 	var/obj/effect/overlay/vis/pinboard
+	var/obj/item/tvcamera/broadcaster
 	var/atom/showing
 
 	var/enabled = TRUE as num // on or off
@@ -96,34 +97,42 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/entertainment)
 	configure(light_glow(color = "#FFEEDB"))
 	owns_one(nameof(radio), starts = /obj/item/radio)
 	click_on(PROC_REF(click_input))
+	ref_one(nameof(broadcaster), /obj/item/tvcamera)
 	ref_one(nameof(pinboard), /obj/effect/overlay/vis)
 	ref_one(nameof(showing), /atom)
 	setup(PROC_REF(make_pinboard))
 	setup(PROC_REF(tune_entertainment_radio))
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/security/telescreen/entertainment))
 
-/// The pinboard the feed is shown on, cut to the screen, once it is made (setup(), before its radio is tuned).
-/obj/machinery/computer/security/telescreen/entertainment/proc/make_pinboard()
-	var/static/icon/mask = icon('icons/obj/entertainment_monitor.dmi', "mask")
+/// The mask is a sibling, never part of the surface it clips. Each television
+/// gets its own offscreen target so adjacent screens cannot share silhouettes.
+/obj/machinery/computer/security/telescreen/proc/make_display_surface() as /obj/effect/overlay/vis
+	var/target = "*tv_mask_[REF(src)]"
+	var/obj/effect/overlay/vis/mask = add_vis_overlay(icon, "mask", layer = 0.1, alpha = 255, add_vis_flags = VIS_INHERIT_ID|VIS_INHERIT_PLANE, unique = TRUE)
+	mask.render_target = target
+	var/obj/effect/overlay/vis/surface = add_vis_overlay(icon, "pinboard", layer = 0.1, alpha = 255, add_appearance_flags = KEEP_TOGETHER, add_vis_flags = VIS_UNDERLAY|VIS_INHERIT_ID|VIS_INHERIT_PLANE, unique = TRUE)
+	surface.add_filter("screen cutter", 1, alpha_mask_filter(render_source = target))
+	return surface
 
-	rel_set(src, nameof(pinboard), add_vis_overlay(icon, "pinboard", layer = 0.1, alpha = 255, add_appearance_flags = KEEP_TOGETHER, add_vis_flags = VIS_INHERIT_ID|VIS_INHERIT_PLANE, unique = TRUE))
-	pinboard.add_filter("screen cutter", 1, alpha_mask_filter(icon = mask))
+/// The pinboard the feed is shown on, cut to the screen, once it is made (setup(), before its radio is tuned).
+/obj/machinery/computer/security/telescreen/entertainment/proc/make_pinboard() as null
+	rel_set(src, nameof(pinboard), make_display_surface())
 
 /// The monitor's radio listens on the entertainment frequency once it is made.
-/obj/machinery/computer/security/telescreen/entertainment/proc/tune_entertainment_radio()
+/obj/machinery/computer/security/telescreen/entertainment/proc/tune_entertainment_radio() as null
 	radio.listening = TRUE
 	radio.broadcasting = FALSE
 	radio.set_frequency(ENT_FREQ)
-	radio.canhear_range = world.view // Same as default sight range.
+	radio.canhear_range = round(darksight_view_radius(world.view)) // Same as default sight range.
 	power_change()
 
 // stops showing its feed.
-/obj/machinery/computer/security/telescreen/entertainment/on_destroy(force)
+/obj/machinery/computer/security/telescreen/entertainment/on_destroy(force as num)
 	if(showing)
 		stop_showing()
 	..()
 
-/obj/machinery/computer/security/telescreen/entertainment/proc/toggle()
+/obj/machinery/computer/security/telescreen/entertainment/proc/toggle() as null
 	enabled = !enabled
 	if(!enabled)
 		stop_showing()
@@ -132,12 +141,12 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/entertainment)
 		radio?.on = TRUE
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/machinery/computer/security/telescreen/entertainment/proc/click_input(datum/act/input/A)
+/obj/machinery/computer/security/telescreen/entertainment/proc/click_input(datum/act/input/A) as text
 	if(!handle_click_with_actor(A.actor, A.params))
 		return INPUT_FALLTHROUGH
 
-/obj/machinery/computer/security/telescreen/entertainment/proc/handle_click_with_actor(mob/user, params)
-	var/list/modifiers = params2list(params)
+/obj/machinery/computer/security/telescreen/entertainment/proc/handle_click_with_actor(mob/user, params as text) as num
+	var/list/modifiers /*: list(text = text) */ = params2list(params)
 	if(GLOB.input_router.click_is(modifiers, TYPE_TABLE_GET(GLOB.input_router, alternate_table), INPUT_ACTION_ALTERNATE))
 		if(isliving(user) && Adjacent(user) && !user.incapacitated())
 			toggle()
@@ -150,25 +159,27 @@ CAPABILITIES(/obj/machinery/computer/security/telescreen/entertainment)
 	return FALSE
 	// end
 
-/obj/machinery/computer/security/telescreen/entertainment/proc/show_thing(atom/thing)
+/obj/machinery/computer/security/telescreen/entertainment/proc/show_thing(atom/thing, obj/item/tvcamera/source) as null
 	if(!enabled)
 		return
 	if(showing)
 		stop_showing()
 	if(power_lost())
 		return
+	rel_set(src, nameof(broadcaster), source)
 	rel_set(src, nameof(showing), thing)
 	if(pinboard)
 		vis_set(pinboard, list(thing))
 
-/obj/machinery/computer/security/telescreen/entertainment/proc/stop_showing()
+/obj/machinery/computer/security/telescreen/entertainment/proc/stop_showing() as null
 	// Reverse of the above
 	if(pinboard)
 		vis_set(pinboard, null)
 	rel_clear(src, nameof(showing))
+	rel_clear(src, nameof(broadcaster))
 
-/obj/machinery/computer/security/telescreen/entertainment/proc/maybe_stop_showing(atom/thing)
-	if(showing == thing)
+/obj/machinery/computer/security/telescreen/entertainment/proc/maybe_stop_showing(obj/item/tvcamera/source) as null
+	if(broadcaster == source)
 		stop_showing()
 
 /obj/machinery/computer/security/telescreen/entertainment/power_change()
@@ -265,4 +276,5 @@ CAPABILITIES(/obj/machinery/computer/security/xenobio)
 
 /obj/machinery/computer/security/telescreen/entertainment/draw(datum/look/look)
 	..()
-	look.overlay(MAT_GLASS)
+	look.state("screen")
+	look.overlay("glass")

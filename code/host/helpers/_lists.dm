@@ -48,13 +48,13 @@
 #define LAZYCOPY(L) (L ? L.Copy() : list())
 
 /// Returns the top (last) element from the list, does not remove it from the list. Stack functionality.
-/proc/peek(list/target_list)
+/proc/peek(list/target_list /*: list(T) */) /*returns: element(target_list)*/
 	var/list_length = length(target_list)
 	if(list_length != 0)
 		return target_list[list_length]
 
 //Returns a list in plain english as a string
-/proc/english_list(list/input, nothing_text = "nothing", and_text = " and ", comma_text = ", ", final_comma_text = ",")
+/proc/english_list(list/input /*: list(T) */, nothing_text = "nothing" as text, and_text = " and " as text, comma_text = ", " as text, final_comma_text = "," as text) as text
 	// this proc cannot be merged with counting_english_list to maintain compatibility
 	// with shoddy use of this proc for code logic and for cases that require original order
 	switch(length(input))
@@ -70,7 +70,7 @@
 #define DET_AUTO		0x04
 
 //Returns list element or null. Should prevent "index out of bounds" error.
-/proc/listgetindex(list/list,index)
+/proc/listgetindex(list/list /*: list(T) */,index as num|text) /*returns: text|list(/datum)*/
 	if(istype(list) && list.len)
 		if(isnum(index))
 			if(InRange(index,1,list.len))
@@ -80,19 +80,19 @@
 	return
 
 //Return either pick(list) or null if list is not of type /list or is empty
-/proc/safepick(list/list)
+/proc/safepick(list/list /*: list(T) */) /*returns: element(list)*/
 	if(!islist(list) || !list.len)
 		return
 	return pick(list)
 
 //Checks if the list is empty
-/proc/isemptylist(list/list)
+/proc/isemptylist(list/list /*: list(T) */) as num
 	if(!list.len)
 		return 1
 	return 0
 
 //Checks for specific types in a list
-/proc/is_type_in_list(atom/A, list/L)
+/proc/is_type_in_list(atom/A, list/L /*: list(path) */) as num
 	READS_FROM() // the type of a thing against a list of types: nothing that changes
 	for(var/type in L)
 		if(istype(A, type))
@@ -106,7 +106,7 @@
  * L : A list of typepath to check A against
  * zebra: Wether to use the value of the path in the list instead of just returning TRUE when a match is found
  */
-/proc/is_path_in_list(atom/A, list/L, zebra = FALSE)
+/proc/is_path_in_list(A /*: path */, list/L /*: list(path) */, zebra = FALSE as num) /*returns: num|path*/
 	for(var/path in L)
 		if(ispath(A, path))
 			return !zebra || L[path]
@@ -117,26 +117,26 @@
 //////////////////////////////////////////////////////
 
 //Checks for specific types in specifically structured (Assoc "type" = TRUE) lists ('typecaches')
-/proc/is_type_in_typecache(atom/A, list/L)
+/proc/is_type_in_typecache(datum/A /*: /datum|path */, list/L /*: list(path = num) */) as num
 	if(!LAZYLEN(L) || !A)
 		return FALSE
-	return L[A.type]
+	return L[ispath(A) ? A : A.type]
 
 //returns a new list with only atoms that are in typecache L
-/proc/typecache_filter_list(list/atoms, list/typecache)
+/proc/typecache_filter_list(list/atoms /*: list(/atom) */, list/typecache /*: list(path = num) */) as /list /*returns: list(/atom)*/
 	. = list()
 	for(var/atom/A as anything in atoms)
 		if(typecache[A.type])
 			. += A
 
-/proc/typecache_filter_multi_list_exclusion(list/atoms, list/typecache_include, list/typecache_exclude)
+/proc/typecache_filter_multi_list_exclusion(list/atoms /*: list(/atom) */, list/typecache_include /*: list(path = num) */, list/typecache_exclude /*: list(path = num) */) as /list /*returns: list(/atom)*/
 	. = list()
 	for(var/atom/A as anything in atoms)
 		if(typecache_include[A.type] && !typecache_exclude[A.type])
 			. += A
 
 //Like typesof() or subtypesof(), but returns a typecache instead of a list
-/proc/typecacheof(path, ignore_root_path, only_root_path = FALSE)
+/proc/typecacheof(path /*: path|list(path) */, ignore_root_path as num, only_root_path = FALSE as num) as /list /*returns: list(path = num)*/
 	if(ispath(path))
 		var/list/types = list()
 		if(only_root_path)
@@ -166,7 +166,7 @@
 //////////////////////////////////////////////////////
 
 //Removes any null entries from the list
-/proc/listclearnulls(list/list)
+/proc/listclearnulls(list/list /*: list(T) */) as null
 	if(istype(list))
 		while(null in list)
 			list -= null
@@ -177,7 +177,7 @@
  * If skiprep = 1, repeated elements are treated as one.
  * If either of arguments is not a list, returns null
  */
-/proc/difflist(list/first, list/second, skiprep=0)
+/proc/difflist(list/first /*: list(T) */, list/second /*: list(T) */, skiprep=0 as num) as /list /*returns: list(T)*/
 	if(!islist(first) || !islist(second))
 		return
 	var/list/result = list()
@@ -193,14 +193,14 @@
  * Removes any null entries from the list
  * Returns TRUE if the list had nulls, FALSE otherwise
 **/
-/proc/list_clear_nulls(list/list_to_clear)
+/proc/list_clear_nulls(list/list_to_clear /*: list(T) */) as num
 	return (list_to_clear.RemoveAll(null) > 0)
 
 /*
 Two lists may be different (A!=B) even if they have the same elements.
 This actually tests if they have the same entries and values.
 */
-/proc/same_entries(list/first, list/second)
+/proc/same_entries(list/first /*: list(T) */, list/second /*: list(T) */) as num
 	if(!islist(first) || !islist(second))
 		return 0
 	if(length(first) != length(second))
@@ -213,7 +213,7 @@ This actually tests if they have the same entries and values.
 /*
 Checks if a list has the same entries and values as an element of big.
 */
-/proc/in_as_list(list/little, list/big)
+/proc/in_as_list(list/little /*: list(T) */, list/big /*: list(T) */) as num
 	if(!islist(big))
 		return 0
 	for(var/element in big)
@@ -223,7 +223,7 @@ Checks if a list has the same entries and values as an element of big.
 
 /// Picks a key of an assoc list by weight. A null weight (a plain list entry) counts as 1; a weight of 0 or below is never picked. The list is
 /// only read, never written. An empty list, or one whose weights are all 0 or below, returns null.
-/proc/pickweight(list/L)
+/proc/pickweight(list/L /*: list(T) */) /*returns: element(L)*/
 	var/total = 0
 	for(var/item in L)
 		var/weight = L[item]
@@ -249,7 +249,7 @@ Checks if a list has the same entries and values as an element of big.
 	return last // float rounding at the top of the range
 
 //Pick a random element from the list and remove it from the list.
-/proc/pick_n_take(list/listfrom)
+/proc/pick_n_take(list/listfrom /*: list(T) */) /*returns: element(listfrom)*/
 	if (listfrom.len > 0)
 		var/picked = pick(listfrom)
 		listfrom -= picked
@@ -257,7 +257,7 @@ Checks if a list has the same entries and values as an element of big.
 	return null
 
 //Returns the top(last) element from the list and removes it from the list (typical stack function)
-/proc/pop(list/listfrom)
+/proc/pop(list/listfrom /*: list(T) */) /*returns: element(listfrom)*/
 	if (listfrom.len > 0)
 		var/picked = listfrom[listfrom.len]
 		listfrom.len--
@@ -265,7 +265,7 @@ Checks if a list has the same entries and values as an element of big.
 	return null
 
 //Returns the next element in parameter list after first appearance of parameter element. If it is the last element of the list or not present in list, returns first element.
-/proc/next_in_list(element, list/L)
+/proc/next_in_list(element /*: T */, list/L /*: list(T) */) /*returns: element(L)*/
 	for(var/i = 1, i <= L.len, i++)
 		if(L[i] == element)
 			// Wrap around to the first element when element is in the last slot.
@@ -277,7 +277,7 @@ Checks if a list has the same entries and values as an element of big.
  */
 
 //Randomize: Return the list in a random order
-/proc/shuffle(list/L)
+/proc/shuffle(list/L /*: list(T) */) as /list /*returns: list(T)*/
 	if(!L)
 		return
 
@@ -288,7 +288,7 @@ Checks if a list has the same entries and values as an element of big.
 	return L
 
 //same, but returns nothing and acts on list in place
-/proc/shuffle_inplace(list/L)
+/proc/shuffle_inplace(list/L /*: list(T) */) as null
 	if(!L)
 		return
 
@@ -296,7 +296,7 @@ Checks if a list has the same entries and values as an element of big.
 		L.Swap(i,rand(i,L.len))
 
 //same, but returns nothing and acts on list in place (also handles associated values properly)
-/proc/uniqueList_inplace(list/L)
+/proc/uniqueList_inplace(list/L /*: list(T) */) as null
 	var/temp = L.Copy()
 	L.len = 0
 	for(var/key in temp)
@@ -306,7 +306,7 @@ Checks if a list has the same entries and values as an element of big.
 			L[key] = temp[key]
 
 // Return a list of the values in an assoc list (including null)
-/proc/list_values(list/L)
+/proc/list_values(list/L /*: list(/turf = /turf) */) as /list /*returns: list(/turf)*/
 	var/list/V  = list()
 	V.len = L.len // Preallocate!
 	for(var/i in 1 to L.len)
@@ -314,17 +314,17 @@ Checks if a list has the same entries and values as an element of big.
 	return V
 
 //Mergesort: divides up the list into halves to begin the sort
-/proc/sortKey(list/client/L, order = 1)
+/proc/sortKey(list/client/L, order = 1 as num) as /list /*returns: list(/client)*/
 	if(isnull(L) || L.len < 2)
 		return L
 	var/middle = L.len / 2 + 1
 	return mergeKey(sortKey(L.Copy(0,middle)), sortKey(L.Copy(middle)), order)
 
 //Mergsort: does the actual sorting and returns the results back to sortAtom
-/proc/mergeKey(list/client/L, list/client/R, order = 1)
+/proc/mergeKey(list/client/L, list/client/R, order = 1 as num) as /list /*returns: list(/client)*/
 	var/Li=1
 	var/Ri=1
-	var/list/result = new()
+	var/list/result /*: list(/client) */ = new()
 	while(Li <= L.len && Ri <= R.len)
 		var/client/rL = L[Li]
 		var/client/rR = R[Ri]
@@ -338,28 +338,28 @@ Checks if a list has the same entries and values as an element of big.
 	return (result + R.Copy(Ri, 0))
 
 //any value in a list
-/proc/sortList(list/L, cmp=/proc/cmp_text_asc)
+/proc/sortList(list/L /*: list(T) */, cmp /*: /proc */=/proc/cmp_text_asc) as /list /*returns: list(T)*/
 	PROC_SLOT(cmp)
 	return sortTim(L.Copy(), cmp)
 
 //Mergsorge: uses sortList() but uses the var's name specifically. This should probably be using mergeAtom() instead
-/proc/sortNames(list/L)
-	var/list/Q = new()
+/proc/sortNames(list/L /*: list(/atom) */) as /list /*returns: list(text = /atom)*/
+	var/list/Q /*: list(text = /atom) */ = new()
 	for(var/atom/x in L)
 		Q[x.name] = x
 	return sortList(Q)
 
 // List of lists, sorts by element[key] - for things like crew monitoring computer sorting records by name.
-/proc/sortByKey(list/L, key)
+/proc/sortByKey(list/L /*: list(list(text = json|/datum)) */, key as text) as /list /*returns: list(list(text = json|/datum))*/
 	if(L.len < 2)
 		return L
 	var/middle = L.len / 2 + 1
 	return mergeKeyedLists(sortByKey(L.Copy(0, middle), key), sortByKey(L.Copy(middle), key), key)
 
-/proc/mergeKeyedLists(list/L, list/R, key)
+/proc/mergeKeyedLists(list/L /*: list(list(text = json|/datum)) */, list/R /*: list(list(text = json|/datum)) */, key as text) as /list /*returns: list(list(text = json|/datum))*/
 	var/Li=1
 	var/Ri=1
-	var/list/result = new()
+	var/list/result /*: list(list(text = json|/datum)|text) */ = new()
 	while(Li <= L.len && Ri <= R.len)
 		if(sorttext(L[Li][key], R[Ri][key]) < 1)
 			// Works around list += list2 merging lists; it's not pretty but it works
@@ -374,13 +374,13 @@ Checks if a list has the same entries and values as an element of big.
 	return (result + R.Copy(Ri, 0))
 
 //Mergesort: any value in a list, preserves key=value structure
-/proc/sortAssoc(list/L)
+/proc/sortAssoc(list/L /*: list(T) */) as /list /*returns: list(T)*/
 	if(L.len < 2)
 		return L
 	var/middle = L.len / 2 + 1 // Copy is first,second-1
 	return mergeAssoc(sortAssoc(L.Copy(0,middle)), sortAssoc(L.Copy(middle))) //second parameter null = to end of list
 
-/proc/mergeAssoc(list/L, list/R)
+/proc/mergeAssoc(list/L /*: list(T) */, list/R /*: list(T) */) as /list /*returns: list(T)*/
 	var/Li=1
 	var/Ri=1
 	var/list/result = new()
@@ -401,7 +401,7 @@ Checks if a list has the same entries and values as an element of big.
 #define BITFLIP(bitfield,index)  (bitfield)  ^=  (1 << (index))
 
 // Returns the key based on the index
-/proc/get_key_by_index(list/L, index)
+/proc/get_key_by_index(list/L /*: list(T) */, index as num) /*returns: element(L)*/
 	var/i = 1
 	for(var/key in L)
 		if(index == i)
@@ -410,22 +410,22 @@ Checks if a list has the same entries and values as an element of big.
 	return null
 
 // Returns the key based on the index
-/proc/get_key_by_value(list/L, value)
+/proc/get_key_by_value(list/L /*: list(T) */, value) /*returns: element(L)*/
 	for(var/key in L)
 		if(L[key] == value)
 			return key
 
 //Don't use this on lists larger than half a dozen or so
-/proc/dd_sortedObjectList(list/L, cache=list())
+/proc/dd_sortedObjectList(list/L /*: list(/datum) */, cache /*: list(/datum = num|text) */=list()) as /list /*returns: list(/datum)*/
 	if(L.len < 2)
 		return L
 	var/middle = L.len / 2 + 1 // Copy is first,second-1
 	return dd_mergeObjectList(dd_sortedObjectList(L.Copy(0,middle), cache), dd_sortedObjectList(L.Copy(middle), cache), cache) //second parameter null = to end of list
 
-/proc/dd_mergeObjectList(list/L, list/R, list/cache)
+/proc/dd_mergeObjectList(list/L /*: list(/datum) */, list/R /*: list(/datum) */, list/cache /*: list(/datum = num|text) */) as /list /*returns: list(/datum)*/
 	var/Li=1
 	var/Ri=1
-	var/list/result = new()
+	var/list/result /*: list(/datum) */ = new()
 	while(Li <= L.len && Ri <= R.len)
 		var/LLi = L[Li]
 		var/RRi = R[Ri]
@@ -447,7 +447,7 @@ Checks if a list has the same entries and values as an element of big.
 	return (result + R.Copy(Ri, 0))
 
 // Insert an object into a sorted list, preserving sortedness
-/proc/dd_insertObjectList(list/L, O)
+/proc/dd_insertObjectList(list/L /*: list(/datum) */, O /*: /datum */) as null
 	var/min = 1
 	var/max = L.len
 	var/Oval = O:dd_SortValue()
@@ -470,7 +470,7 @@ Checks if a list has the same entries and values as an element of big.
 			min = mid+1
 
 /*
-/proc/dd_sortedObjectList(list/incoming)
+/proc/dd_sortedObjectList(list/incoming) as /list /*returns: list(/datum)*/
 	/*
 	   Use binary search to order by dd_SortValue().
 	   This works by going to the half-point of the list, seeing if the node in
@@ -528,7 +528,7 @@ Checks if a list has the same entries and values as an element of big.
 	return sorted_list
 */
 
-/proc/dd_sortedtextlist(list/incoming, case_sensitive = 0)
+/proc/dd_sortedtextlist(list/incoming /*: list(text) */, case_sensitive = 0 as num) as /list /*returns: list(text)*/
 	// Returns a new list with the text values sorted.
 	// Use binary search to order by sortValue.
 	// This works by going to the half-point of the list, seeing if the node in question is higher or lower cost,
@@ -586,15 +586,15 @@ Checks if a list has the same entries and values as an element of big.
 		sorted_text += list_bottom
 	return sorted_text
 
-/datum/proc/dd_SortValue()
+/datum/proc/dd_SortValue() as num|text
 	return "[src]"
 
-/proc/subtypesof(prototype)
+/proc/subtypesof(prototype /*: /datum|path */) as /list /*returns: list(path)*/
 	return (typesof(prototype) - prototype)
 
 //creates every subtype of prototype (excluding prototype) and adds it to list L.
 //if no list/L is provided, one is created.
-/proc/init_subtypes(prototype, list/L)
+/proc/init_subtypes(prototype /*: path */, list/L /*: list(/datum) */) as /list /*returns: list(/datum)*/
 	if(!istype(L))	L = list()
 	for(var/path in subtypesof(prototype))
 		L += new path()
@@ -608,7 +608,7 @@ Checks if a list has the same entries and values as an element of big.
 //In other words, it's as if the range [fromIndex,toIndex) have been rotated using a <<< operation common to other languages.
 //fromIndex and toIndex must be in the range [1,L.len+1]
 //This will preserve associations ~Carnie
-/proc/moveElement(list/L, fromIndex, toIndex)
+/proc/moveElement(list/L /*: list(T) */, fromIndex as num, toIndex as num) as null
 	if(fromIndex == toIndex || fromIndex+1 == toIndex)	//no need to move
 		return
 	if(fromIndex > toIndex)
@@ -621,7 +621,7 @@ Checks if a list has the same entries and values as an element of big.
 //Move elements [fromIndex,fromIndex+len) to [toIndex-len, toIndex)
 //Same as moveElement but for ranges of elements
 //This will preserve associations ~Carnie
-/proc/moveRange(list/L, fromIndex, toIndex, len=1)
+/proc/moveRange(list/L /*: list(T) */, fromIndex as num, toIndex as num, len=1 as num) as null
 	var/distance = abs(toIndex - fromIndex)
 	if(len >= distance)	//there are more elements to be moved than the distance to be moved. Therefore the same result can be achieved (with fewer operations) by moving elements between where we are and where we are going. The result being, our range we are moving is shifted left or right by dist elements
 		if(fromIndex <= toIndex)
@@ -642,7 +642,7 @@ Checks if a list has the same entries and values as an element of big.
 			L.Cut(fromIndex, fromIndex+1)
 
 //replaces reverseList ~Carnie
-/proc/reverse_range(list/inserted_list, start = 1, end = 0)
+/proc/reverse_range(list/inserted_list /*: list(T) */, start = 1 as num, end = 0 as num) as /list /*returns: list(T)*/
 	if(inserted_list.len)
 		start = start % inserted_list.len
 		end = end % (inserted_list.len + 1)
@@ -659,7 +659,7 @@ Checks if a list has the same entries and values as an element of big.
 
 //Copies a list, and all lists inside it recusively
 //Does not copy any other reference type
-/proc/deepCopyList(list/l)
+/proc/deepCopyList(list/l /*: list(T) */) as /list /*returns: list(T)*/
 	if(!islist(l))
 		return l
 	. = l.Copy()
@@ -668,25 +668,25 @@ Checks if a list has the same entries and values as an element of big.
 			.[i] = .(.[i])
 
 //Return a list with no duplicate entries
-/proc/uniqueList(list/L)
+/proc/uniqueList(list/L /*: list(T) */) as /list /*returns: list(T)*/
 	. = list()
 	for(var/i in L)
 		. |= i
 
 #define listequal(A, B) (A.len == B.len && !length(A^B))
 
-/proc/popleft(list/L)
+/proc/popleft(list/L /*: list(T) */) /*returns: element(L)*/
 	if(L.len)
 		. = L[1]
 		L.Cut(1,2)
 
 //generates a list used to randomize transit animations so they aren't in lockstep
-/proc/get_cross_shift_list(size)
+/proc/get_cross_shift_list(size as num) as /list /*returns: list(num)*/
 	var/list/result = list()
 
 	result += rand(0, 14)
 	for(var/i in 2 to size)
-		var/shifts = list(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
+		var/list/shifts = list(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14)
 		shifts -= result[i - 1] //consecutive shifts should not be equal
 		if(i == size)
 			shifts -= result[1] //because shift list is a ring buffer
@@ -694,14 +694,14 @@ Checks if a list has the same entries and values as an element of big.
 
 	return result
 
-DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NEVER, 1024, 0)
+DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NEVER, 1024, 0) //: list(text = json)
 
-/proc/build_json_decoded(json_to_decode)
+/proc/build_json_decoded(json_to_decode /*: json */) /*returns: json*/
 	return json_decode(json_to_decode)
 
 //takes an input_key, as text, and the list of keys already used, outputting a replacement key in the format of "[input_key] ([number_of_duplicates])" if it finds a duplicate
 //use this for lists of things that might have the same name, like mobs or objects, that you plan on giving to a player as input
-/proc/avoid_assoc_duplicate_keys(input_key, list/used_key_list)
+/proc/avoid_assoc_duplicate_keys(input_key as text, list/used_key_list /*: list(text = num) */) as text
 	if(!input_key || !istype(used_key_list))
 		return
 	if(used_key_list[input_key])
@@ -760,7 +760,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 	} while(FALSE)
 
 /// A version of deep_copy_list that actually supports associative list nesting: list(list(list("a" = "b"))) will actually copy correctly.
-/proc/deep_copy_list_alt(list/inserted_list)
+/proc/deep_copy_list_alt(list/inserted_list /*: list(T) */) as /list /*returns: list(T)*/
 	if(!islist(inserted_list))
 		return inserted_list
 	var/copied_list = inserted_list.Copy()
@@ -775,14 +775,14 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 		copied_list[key_or_value] = new_value
 
 /// Turns an associative list into a flat list of keys
-/proc/assoc_to_keys(list/input)
+/proc/assoc_to_keys(list/input /*: list(T) */) as /list /*returns: list(T)*/
 	var/list/keys = list()
 	for(var/key in input)
 		UNTYPED_LIST_ADD(keys, key)
 	return keys
 
 ///compare two lists, returns TRUE if they are the same
-/proc/compare_list(list/l,list/d)
+/proc/compare_list(list/l /*: list(T) */,list/d /*: list(T) */) as num
 	if(!islist(l) || !islist(d))
 		return FALSE
 
@@ -797,11 +797,11 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 
 //TG sort_list
 ///uses sort_list() but uses the var's name specifically. This should probably be using mergeAtom() instead
-/proc/sort_names(list/list_to_sort, order=1)
+/proc/sort_names(list/list_to_sort /*: list(T) */, order=1 as num) as /list /*returns: list(T)*/
 	return sortTim(list_to_sort.Copy(), order >= 0 ? GLOBAL_PROC_REF(cmp_name_asc) : GLOBAL_PROC_REF(cmp_name_dsc))
 
 /// Compares 2 lists, returns TRUE if they are the same
-/proc/deep_compare_list(list/list_1, list/list_2)
+/proc/deep_compare_list(list/list_1 /*: list(T) */, list/list_2 /*: list(T) */) as num
 	if(list_1 == list_2)
 		return TRUE
 
@@ -838,7 +838,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
  * * to_flatten - The alist with sequential numeric keys to extract values from into a normal list.
  * * assert - Whether to assert every key is numeric and in bounds.
  */
-/proc/flatten_numeric_alist(alist/to_flatten, assert=TRUE) as /list
+/proc/flatten_numeric_alist(alist/to_flatten /*: alist(num = num) */, assert=TRUE as num) as /list /*returns: list(num)*/
 
 	var/count = length(to_flatten)
 	if(assert)
@@ -846,12 +846,12 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 			if(!isnum(key) || key < 1 || key > count)
 				CRASH("flatten_numeric_alist not possible for alist: [json_encode(to_flatten)]")
 
-	var/list/retval = list()
+	var/list/retval /*: list(num) */ = list()
 	for(var/i in 1 to count)
 		retval += to_flatten[i]
 	return retval
 
-/proc/pick_weight(list/list_to_pick)
+/proc/pick_weight(list/list_to_pick /*: list(T) */) /*returns: element(list_to_pick)*/
 	var/total = 0
 	var/item
 	for(item in list_to_pick)
@@ -867,8 +867,8 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 
 	return null
 
-/proc/bitfield_to_list(bitfield = 0, list/wordlist)
-	var/list/return_list = list()
+/proc/bitfield_to_list(bitfield = 0 as num, list/wordlist /*: list(text) */) as /list /*returns: list(num|text)*/
+	var/list/return_list /*: list(num|text) */ = list()
 	if(islist(wordlist))
 		var/max = min(wordlist.len, 24)
 		var/bit = 1
@@ -887,7 +887,7 @@ DECLARE_SHARED_CACHE_EX(json_decoded, GLOBAL_PROC_REF(build_json_decoded), SC_NE
 /// TRUE when every element of L is null or a `type`: the by-name boundary's test before it stores a copy of L into a `var/list/T`
 /// (tools/analyze/src/gens/var_setters.rs), so a typed list's elements hold their type without a check anywhere else. An association's
 /// value is not an element and is not tested.
-/proc/list_elements_are(list/L, type) as num
+/proc/list_elements_are(list/L /*: list(T) */, type /*: path */) as num
 	READS_FROM() // reads the list it is given, nothing that changes
 	for(var/x in L)
 		if(!isnull(x) && !istype(x, type))

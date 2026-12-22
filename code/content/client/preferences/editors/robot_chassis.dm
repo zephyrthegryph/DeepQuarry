@@ -42,14 +42,14 @@ UI_SCHEMA(pref_editor_robot_chassis_static, row(all_modules = list_of(schema_tex
 			"chassis_by_module" = list(),
 			"chassis_thumbs" = list(),
 		)
-	var/list/all_modules = list()
-	var/list/chassis_by_module = list()
+	var/list/all_modules /*: list(text) */ = list()
+	var/list/chassis_by_module /*: list(text = list(text)) */ = list()
 	// {chassis_name -> {icon: REF, icon_state: state}}
-	var/list/chassis_thumbs = list()
+	var/list/chassis_thumbs /*: list(text = list(text = text)) */ = list()
 	for(var/module_name in GLOB.robot_modules)
 		all_modules += module_name
-		var/list/chassis_names = list()
-		var/list/sprites = robot_sprites_cyborg_sprites_by_module()[module_name]
+		var/list/chassis_names /*: list(text) */ = list()
+		var/list/sprites /*: list(/datum/robot_sprite) */ = robot_sprites_cyborg_sprites_by_module()[module_name]
 		if(islist(sprites))
 			for(var/datum/robot_sprite/RS as anything in sprites)
 				chassis_names += RS.name
@@ -69,7 +69,7 @@ UI_SCHEMA(pref_editor_robot_chassis_static, row(all_modules = list_of(schema_tex
 		"chassis_thumbs" = chassis_thumbs,
 	)
 
-/datum/preference_editor/robot_chassis/proc/ui_act_set_module(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/robot_chassis/proc/ui_act_set_module(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/value = params["value"]
 	if(value && !(value in GLOB.robot_modules))
 		return PREF_UPDATE_REJECTED
@@ -79,12 +79,12 @@ UI_SCHEMA(pref_editor_robot_chassis_static, row(all_modules = list_of(schema_tex
 	preferences.update_preference_by_type(/datum/preference/text/human/robot_chassis, "")
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/robot_chassis/proc/ui_act_set_chassis(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/robot_chassis/proc/ui_act_set_chassis(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	preferences.update_preference_by_type(/datum/preference/text/human/robot_chassis, params["value"] || "")
 	return PREF_UPDATE_ACCEPTED
 
 /// /datum/preference_editor/robot_chassis's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/robot_chassis/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/robot_chassis/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_module")

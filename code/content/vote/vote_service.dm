@@ -13,7 +13,7 @@ CAPABILITIES(/datum/system/vote)
 	. = ..()
 	. += work_every(1 SECOND, PROC_REF(tick_vote), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/vote/proc/tick_vote(dt)
+/datum/system/vote/proc/tick_vote(dt as num) as num
 	if(!active_vote)
 		return STEP_PARK
 	active_vote.tick()

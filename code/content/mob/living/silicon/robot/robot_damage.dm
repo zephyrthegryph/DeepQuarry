@@ -12,7 +12,7 @@
 		. += C.max_damage - initial(C.max_damage)
 
 /// Parts that are damaged, faulted, switched off or unpowered.
-/mob/living/silicon/robot/proc/get_faulted_components(include_destroyed = FALSE)
+/mob/living/silicon/robot/proc/get_faulted_components(include_destroyed = FALSE as num) as /list /*returns: list(/datum/robot_component)*/
 	var/list/datum/robot_component/parts = list()
 	for(var/datum/robot_component/C as anything in components)
 		if(C.installed == ROBOT_PART_DESTROYED)
@@ -25,7 +25,7 @@
 			parts += C
 	return parts
 
-/mob/living/silicon/robot/proc/get_armour()
+/mob/living/silicon/robot/proc/get_armour() as /datum/robot_component
 	var/datum/robot_component/C = get_component(ROBOT_SLOT_ARMOUR)
 	if(C?.installed == ROBOT_PART_INSTALLED)
 		return C
@@ -33,7 +33,7 @@
 
 /// Combat shielding absorbs a percentage of physical and thermal injury
 /// directly into the cell.
-/mob/living/silicon/robot/proc/absorb_injury_with_shield(datum/act/notice/A)
+/mob/living/silicon/robot/proc/absorb_injury_with_shield(datum/act/notice/A) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_shield_injury/event = A
 	var/kind = event.kind
@@ -58,7 +58,7 @@
 /// pulses contents and applies the power-fault injury) runs exactly once.
 /// The cell is shielded from content recursion (set_cell()) and drained here
 /// through the ledger instead.
-/mob/living/silicon/robot/emp_act(severity, recursive)
+/mob/living/silicon/robot/emp_act(severity as num, recursive as num)
 	if(in_godmode(src))
 		return EMP_PROTECT_SELF
 	. = ..()
@@ -67,7 +67,7 @@
 	uneq_all()
 	emp_drain_cell(severity)
 
-/mob/living/silicon/robot/proc/emp_drain_cell(severity)
+/mob/living/silicon/robot/proc/emp_drain_cell(severity as num) as null
 	if(!cell || severity <= 0)
 		return
 	var/resistance = 1 - cell.material_emp_resistance / 100

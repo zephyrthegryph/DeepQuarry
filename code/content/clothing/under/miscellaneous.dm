@@ -982,7 +982,7 @@ CAPABILITIES(/obj/item/clothing/under/medigown)
 	rolled_down = 0
 	rolled_sleeves = 0
 
-/obj/item/clothing/under/color/ranger/proc/apply_ranger_uniform_name()
+/obj/item/clothing/under/color/ranger/proc/apply_ranger_uniform_name() as null
 	if(icon_state == "ranger_uniform") //allows for custom items
 		name = "[unicolor] ranger uniform"
 
@@ -1281,11 +1281,11 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber)
 	op("hyperfiber_toggle_fibers_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(hyperfiber_toggle_fibers_verb)))
 
 /// Old verb "Adjust Bluespace Fibers".
-/obj/item/clothing/under/hyperfiber/proc/hyperfiber_toggle_fibers_verb(datum/act/op/A)
+/obj/item/clothing/under/hyperfiber/proc/hyperfiber_toggle_fibers_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	adjust_fibers(user)
 
-/obj/item/clothing/under/hyperfiber/proc/adjust_fibers(mob/user)
+/obj/item/clothing/under/hyperfiber/proc/adjust_fibers(mob/user) as null
 	if(hides_bulges == FALSE)
 		hides_bulges = TRUE
 		to_chat(user, "You tense the suit fibers, hiding your stomach(s) and weight.")
@@ -1306,11 +1306,11 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	op("bluespace_resize_verb", menu(button = "Adjust Bluespace Fibers"), label("Adjust Bluespace Fibers"), needs(carried()), then(PROC_REF(bluespace_resize_verb)))
 
 /// Old verb "Adjust Bluespace Fibers".
-/obj/item/clothing/under/hyperfiber/bluespace/proc/bluespace_resize_verb(datum/act/op/A)
+/obj/item/clothing/under/hyperfiber/bluespace/proc/bluespace_resize_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	bluespace_size(user)
 
-/obj/item/clothing/under/hyperfiber/bluespace/proc/bluespace_size(mob/user, answered_size = null, answered_large_bounds = FALSE)
+/obj/item/clothing/under/hyperfiber/bluespace/proc/bluespace_size(mob/user, answered_size = null, answered_large_bounds = FALSE as num) as null
 	if (!ishuman(user))
 		return
 
@@ -1356,7 +1356,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 			MSG_OTHERS(span_warning("The space around %U% distorts as they change size!")))
 
 /// Taking it off restores the wearer's size: an effect of the removal, not of the check that asks whether it may come off.
-/obj/item/clothing/under/hyperfiber/bluespace/dropped(mob/M, equipping, slot)
+/obj/item/clothing/under/hyperfiber/bluespace/dropped(mob/M, equipping as num, slot as text)
 	. = ..()
 	if(ishuman(M) && original_size)
 		var/mob/living/carbon/human/H = M
@@ -1377,7 +1377,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 	var/emagged = FALSE as num
 	var/target_size = 1 as num
 
-/obj/item/proc/equip_special()
+/obj/item/proc/equip_special() as null
 	return
 
 /obj/item/clothing/gloves/bluespace/equip_special()
@@ -1398,7 +1398,7 @@ CAPABILITIES(/obj/item/clothing/under/hyperfiber/bluespace)
 			log_admin("Admin [key_name(M)]'s size was altered by a bluespace bracelet.")
 
 /// Taking it off restores the wearer's size: an effect of the removal, not of the check that asks whether it may come off.
-/obj/item/clothing/gloves/bluespace/dropped(mob/M, equipping, slot)
+/obj/item/clothing/gloves/bluespace/dropped(mob/M, equipping as num, slot as text)
 	. = ..()
 	if(ishuman(M) && original_size)
 		var/mob/living/carbon/human/H = M
@@ -1425,7 +1425,7 @@ CAPABILITIES(/obj/item/clothing/gloves/bluespace)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
 
-/obj/item/clothing/gloves/bluespace/proc/on_emag(datum/act/op/A)
+/obj/item/clothing/gloves/bluespace/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/emag_source = A.held
 	emagged = TRUE
@@ -1457,11 +1457,11 @@ CAPABILITIES(/obj/item/clothing/gloves/bluespace/deluxe)
 	op("deluxe_turn_dial_verb", inputs(hand(), menu(button = "Adjust Bluespace Dial")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Bluespace Dial"), when(carried()), then(PROC_REF(deluxe_turn_dial_verb)))
 
 /// Old verb "Adjust Bluespace Dial".
-/obj/item/clothing/gloves/bluespace/deluxe/proc/deluxe_turn_dial_verb(datum/act/op/A)
+/obj/item/clothing/gloves/bluespace/deluxe/proc/deluxe_turn_dial_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	bluespace_size(user)
 
-/obj/item/clothing/gloves/bluespace/deluxe/proc/bluespace_size(mob/user, answered_size = null, answered_large_bounds = FALSE) //Taken from HYPER suit
+/obj/item/clothing/gloves/bluespace/deluxe/proc/bluespace_size(mob/user, answered_size = null as num, answered_large_bounds = FALSE as num) as null //Taken from HYPER suit
 	if(!ishuman(user))
 		return
 
@@ -1855,23 +1855,23 @@ CAPABILITIES(/obj/item/clothing/under/gestalt)
 CAPABILITIES(/obj/item/clothing/under/gestalt/sleeveless)
 	configure(item_worn(covers = CHEST|LEGS))
 
-/obj/item/clothing/under/hyperfiber/bluespace/proc/uniform_size_chosen(datum/act/request/A)
+/obj/item/clothing/under/hyperfiber/bluespace/proc/uniform_size_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_uniform_size(A)
 	SStgui.update_uis(src)
 
-/obj/item/clothing/under/hyperfiber/bluespace/proc/apply_uniform_size(datum/act/request/A)
+/obj/item/clothing/under/hyperfiber/bluespace/proc/apply_uniform_size(datum/act/request/A) as null
 	var/datum/prompt/number/bluespace_clothing_size/request = A.request
 	return bluespace_size(request.answerer, A.answer.value, request.large_bounds)
 
-/obj/item/clothing/gloves/bluespace/deluxe/proc/bracelet_size_chosen(datum/act/request/A)
+/obj/item/clothing/gloves/bluespace/deluxe/proc/bracelet_size_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	apply_bracelet_size(A)
 	SStgui.update_uis(src)
 
-/obj/item/clothing/gloves/bluespace/deluxe/proc/apply_bracelet_size(datum/act/request/A)
+/obj/item/clothing/gloves/bluespace/deluxe/proc/apply_bracelet_size(datum/act/request/A) as null
 	var/datum/prompt/number/bluespace_clothing_size/request = A.request
 	return bluespace_size(request.answerer, A.answer.value, request.large_bounds)
 

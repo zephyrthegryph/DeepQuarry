@@ -20,5 +20,5 @@
 		return 0
 	return ..()
 
-/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/mortar/get_mechanics_info(list/additional_information)
+/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/mortar/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This weapon cannot be fired indoors, underground, or on-station.") + additional_information)

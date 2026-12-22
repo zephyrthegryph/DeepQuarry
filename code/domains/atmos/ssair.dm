@@ -17,7 +17,7 @@ SYSTEM_DEF(air)
 	/// Set once the turfs are registered in the Rust arena (setup_allturfs()): gas watches armed before wait for it (defer_gas_watch()).
 	var/turfs_registered = FALSE as num
 	/// Rows list(the watch's handle, the mixture's entity handle, channel bits) of the gas world watches armed before the turfs registered.
-	var/list/early_gas_watches = list()
+	var/list/early_gas_watches = list() //: list(list(null|num|text))
 	/// The last run stopped for budget in the middle of `currentpart`: the next run resumes it.
 	var/resuming = FALSE as num
 
@@ -57,26 +57,24 @@ SYSTEM_DEF(air)
 	var/gas_pressure_last = 0 as num
 
 	// hotspots stays as a registry (counts, admin panel); they burn as kernel work items (LINDA_fire.dm). networks stays
-	// (pipe network wrappers). The rebuild/expansion queues below are unchanged.
+	// (pipe network wrappers).
 	var/list/datum/pipe_network/networks = list()
-	var/list/rebuild_queue = list()
-	//Subservient to rebuild queue
-	var/list/expansion_queue = list()
 	/// Turfs that requested a high-pressure spacewind push this tick
 	/// (consider_pressure_difference, from GAS_EVENT_PRESSURE); the DM
 	/// high-pressure step drains it.
-	var/list/high_pressure_delta = list()
+	var/list/high_pressure_delta = list() //: list(/turf/open)
 
-	var/list/pipe_init_dirs_cache = list()
 	//atmos singletons
 	/// The reaction registry the Rust arena reads at hook_init (it looks this var up by name). Left empty: the reactions run in DM from gas_rules.
-	var/list/gas_reactions = list()
+	var/list/gas_reactions = list() //: list(/datum)
 	/// The compiled gas reactions (xform_rules_in(MEDIUM_GAS, REGIME_GAS)), in the order they run; filled at init.
-	var/list/gas_rules = list()
-	var/list/atmos_gen
-	var/list/planetary = list() //Lets cache static planetary mixes
+	var/list/gas_rules = list() //: list(/datum/xform)
+	/// Deposition rule index (one-based) to the reagent it returns to the surface.
+	var/list/phase_residue //: list(list(text = num)|null)
+	var/list/atmos_gen //: list(text = /datum/atmosphere)
+	var/list/planetary = list() /* Lets cache static planetary mixes */ //: list(text = /datum/gas_mixture/immutable/planetary)
 	/// List of gas string -> canonical gas mixture
-	var/list/strings_to_mix = list()
+	var/list/strings_to_mix = list() //: list(text = /datum/gas_mixture)
 
 
 	//Special functions lists
@@ -85,19 +83,19 @@ SYSTEM_DEF(air)
 	// high_pressure_delta moved up next to the auxmos tunables (auxmos appends to it).
 	// atom_process removed; see cost_atoms comment.
 	/// Reactions which will contribute to a hotspot's size.
-	var/list/hotspot_reactions
+	var/list/hotspot_reactions //: list(path)
 
 	/// A cache of objects that perisists between processing runs when resumed == TRUE. Dangerous, qdel'd objects not cleared from this may cause runtimes on processing.
-	var/list/currentrun = list()
+	var/list/currentrun = list() //: list(/datum/pipe_network)
 	var/currentpart = SSAIR_PIPENETS as num
 
 	var/map_loading = TRUE as num
-	var/list/queued_for_activation
+	var/list/queued_for_activation //: list(/turf/open = /turf/open)
 	var/display_all_groups = FALSE as num
 
 
 
-/datum/system/air/stat_entry(msg)
+/datum/system/air/stat_entry(msg as text)
 	var/list/diag = vg_auxmos_diagnostics()
 	var/list/stats = vg_gas_stats()
 	msg += "\n  Cost:{"
@@ -115,9 +113,9 @@ SYSTEM_DEF(air)
 
 
 /// Milliseconds per Initialize() phase (name -> ms), for the boot profile.
-/datum/system/air/var/list/init_phase_ms
+/datum/system/air/var/list/init_phase_ms //: list(text = num)
 
-/datum/system/air/proc/init_phase_mark(name)
+/datum/system/air/proc/init_phase_mark(name as text) as null
 	init_phase_ms[name] = rustg_time_milliseconds("ssair_init_phase")
 	rustg_time_reset("ssair_init_phase")
 
@@ -152,6 +150,7 @@ SYSTEM_DEF(air)
 	init_phase_mark("gas_overlays")
 
 	gas_rules = xform_rules_in(MEDIUM_GAS, REGIME_GAS)
+	install_gas_transformations()
 	hotspot_reactions = init_hotspot_reactions()
 	init_phase_mark("reactions")
 
@@ -183,7 +182,7 @@ SYSTEM_DEF(air)
 	. = ..()
 	. += work_every(0.5 SECONDS, PROC_REF(atmos_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_N, lane = LANE_SIMULATION)
 
-/datum/system/air/proc/atmos_step(dt)
+/datum/system/air/proc/atmos_step(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	var/timer = TICK_USAGE_REAL
@@ -258,7 +257,7 @@ SYSTEM_DEF(air)
 /// Test hook: runs `frames` gas frames to completion, deterministically (no
 /// wall clock), and dispatches their events like the frame does (the native
 /// system's drain()).
-/datum/system/air/proc/run_gas_frames(frames = 1 as num)
+/datum/system/air/proc/run_gas_frames(frames = 1 as num) as null
 	gas_events_last = 0
 	gas_reactions_last = 0
 	gas_visuals_last = 0
@@ -276,7 +275,7 @@ SYSTEM_DEF(air)
 		// The pipe devices step inside the frame (a period on it), not here.
 		src.currentrun = networks.Copy()
 	//cache for sanic speed (lists are references anyways)
-	var/list/currentrun = src.currentrun
+	var/list/currentrun /*: list(/datum/pipe_network) */ = src.currentrun
 	while(currentrun.len)
 		var/datum/pipe_network/thing = currentrun[currentrun.len]
 		currentrun.len--
@@ -326,7 +325,7 @@ SYSTEM_DEF(air)
 
 ///Legacy API: a turf's air changed and should be reconsidered. Pushes its air
 ///ref to the Rust arena. (Was: add to the DM active-turf list.)
-/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE as num)
+/datum/system/air/proc/add_to_active(turf/open/activate, blockchanges = FALSE as num) as null
 	if(!activate)
 		return
 	// During mapload we can't register turfs whose air isn't set up yet; queue
@@ -342,7 +341,7 @@ SYSTEM_DEF(air)
 
 ///Legacy API: remove a turf's air from arena processing (Read: it became a wall
 ///or is being torn down). flag < 0 unregisters.
-/datum/system/air/proc/remove_from_active(turf/open/T)
+/datum/system/air/proc/remove_from_active(turf/open/T) as null
 	if(!T)
 		return
 	T.update_air_ref(-1)
@@ -365,7 +364,7 @@ SYSTEM_DEF(air)
 /// on to Rust, which only links turfs vertically across linked z-levels.
 /// No-op on single-z maps, where HasAbove/HasBelow return 0 for every z.
 /// Re-runnable when the z-level layout changes.
-/datum/system/air/proc/build_multiz_atmos_levels()
+/datum/system/air/proc/build_multiz_atmos_levels() as null
 	if(!SSmapping)
 		return
 	if(length(mapping_multiz_levels()) < world.maxz)
@@ -374,7 +373,7 @@ SYSTEM_DEF(air)
 		// Z_LEVEL_UP / Z_LEVEL_DOWN are the numeric direction constants UP (16)
 		// and DOWN (32); the per-z list is read POSITIONALLY, so it must be at
 		// least Z_LEVEL_DOWN entries long. Slot 16 = up-connected, 32 = down.
-		var/list/traits = new /list(Z_LEVEL_DOWN)
+		var/list/traits /*: list(num) */ = new /list(Z_LEVEL_DOWN)
 		traits[Z_LEVEL_UP] = HasAbove(z) ? TRUE : FALSE
 		traits[Z_LEVEL_DOWN] = HasBelow(z) ? TRUE : FALSE
 		SSmapping.set_multiz_level_traits(z, traits)
@@ -383,48 +382,94 @@ SYSTEM_DEF(air)
 /// Update only a newly-added dynamic level and its immediate boundary. A full
 /// rebuild is appropriate during round initialization, but mid-round template
 /// loads must not replace authored traits on unrelated shuttle/sector levels.
-/datum/system/air/proc/update_dynamic_multiz_atmos_level(z)
+/datum/system/air/proc/update_dynamic_multiz_atmos_level(z as num) as null
 	if(!SSmapping || z < 1 || z > world.maxz)
 		return
 	if(length(mapping_multiz_levels()) < world.maxz)
 		SSmapping.set_multiz_level_count(world.maxz)
+	// The level, its numeric neighbours (a link that was z + 1) and its linked decks (which need not be numeric neighbours: link_decks()).
+	var/list/touched /*: list(num) */ = list()
 	for(var/level in max(1, z - 1) to min(world.maxz, z + 1))
-		var/list/traits = new /list(Z_LEVEL_DOWN)
+		touched |= level
+	for(var/linked in list(SSmapping.deck_above(z), SSmapping.deck_below(z)))
+		if(isnum(linked))
+			touched |= linked
+	for(var/level in touched)
+		var/list/traits /*: list(num) */ = new /list(Z_LEVEL_DOWN)
 		traits[Z_LEVEL_UP] = HasAbove(level) ? TRUE : FALSE
 		traits[Z_LEVEL_DOWN] = HasBelow(level) ? TRUE : FALSE
 		SSmapping.set_multiz_level_traits(level, traits)
 	push_z_links()
 
-/// Sends Rust one UP|DOWN link mask per z-level from SSmapping.multiz_levels.
-/// Rust re-syncs vertical adjacency across the whole map, so call it only when
-/// the z-level layout changes.
-/datum/system/air/proc/push_z_links()
-	var/list/links = new /list(world.maxz)
+/// Sends Rust every z-level's vertical links: for each level whose atmos traits (SSmapping.multiz_levels) open UP or DOWN, the linked deck
+/// (SSmapping.deck_above()/deck_below(), which need not be the next level) and the link's shift (deck_shift(): a deck whose origin is not the one
+/// below it), six numbers a level (vg_set_z_link_table()). Rust re-syncs vertical adjacency across the whole map, so call it only when the
+/// z-level layout changes.
+/datum/system/air/proc/push_z_links() as null
+	var/list/links /*: list(num) */ = new /list(world.maxz * 6)
+	var/shifted = 0
 	for(var/z in 1 to world.maxz)
+		var/at = (z - 1) * 6
+		for(var/i in 1 to 6)
+			links[at + i] = 0
 		var/list/traits = length(mapping_multiz_levels()) >= z ? mapping_multiz_levels()[z] : null
 		if(!traits)
-			links[z] = NONE
 			continue
-		links[z] = (traits[Z_LEVEL_UP] ? UP : NONE) | (traits[Z_LEVEL_DOWN] ? DOWN : NONE)
-	vg_set_z_links(links)
+		if(traits[Z_LEVEL_UP])
+			var/up /*: num|null */ = SSmapping.deck_above(z)
+			if(isnum(up))
+				var/list/shift /*: list(num) */ = SSmapping.deck_shift(z, UP)
+				links[at + 1] = up
+				links[at + 2] = shift[1]
+				links[at + 3] = shift[2]
+				if(shift[1] || shift[2] || up != z + 1)
+					shifted++
+		if(traits[Z_LEVEL_DOWN])
+			var/down /*: num|null */ = SSmapping.deck_below(z)
+			if(isnum(down))
+				var/list/shift /*: list(num) */ = SSmapping.deck_shift(z, DOWN)
+				links[at + 4] = down
+				links[at + 5] = shift[1]
+				links[at + 6] = shift[2]
+	// The exterior route's pages one deck over another (SSmapping.route_z_links()): their backing levels have no deck links, and a level a deck
+	// link already holds keeps it.
+	var/list/routed /*: list(num) */ = SSmapping.route_z_links()
+	for(var/i in 0 to length(routed) / 4 - 1)
+		var/lower = routed[i * 4 + 1]
+		var/upper = routed[i * 4 + 2]
+		var/low_at = (lower - 1) * 6
+		var/up_at = (upper - 1) * 6
+		if(lower < 1 || upper < 1 || lower > world.maxz || upper > world.maxz || links[low_at + 1] || links[up_at + 4])
+			log_world("AIR_Z_LINKS: route link z[lower] up to z[upper] skipped: a level is outside the world or already linked")
+			continue
+		links[low_at + 1] = upper
+		links[low_at + 2] = routed[i * 4 + 3]
+		links[low_at + 3] = routed[i * 4 + 4]
+		links[up_at + 4] = lower
+		links[up_at + 5] = -routed[i * 4 + 3]
+		links[up_at + 6] = -routed[i * 4 + 4]
+		shifted++
+	if(shifted)
+		log_world("AIR_Z_LINKS: [shifted] level(s) linked up to a deck that is not the next level or is shifted (SSmapping.link_decks())")
+	vg_set_z_link_table(links)
 
 /// Air reads and gas watches made before the turfs registered (they read, and watch, the right air: see /turf/open/return_air()); logged so a rise is seen.
-GLOBAL_VAR_INIT(early_air_reads, 0)
-GLOBAL_VAR_INIT(early_air_made, 0)
+GLOBAL_VAR_INIT(early_air_reads, 0) //: num|null
+GLOBAL_VAR_INIT(early_air_made, 0) //: num|null
 
-/datum/system/air/proc/early_air_report()
+/datum/system/air/proc/early_air_report() as null
 	log_world("AIR_EARLY_READS: [GLOB.early_air_reads] turf air reads and [length(early_gas_watches)] gas watches before the turfs registered ([GLOB.early_air_made] turfs had their air made by an early read)")
 
 /// A gas world watch armed before the turfs registered (gas_world_watch()): its mixture moves into the turf's field cell when the turf registers, so
 /// Rust is told of the watch then, on the mixture's handle as it is by that time.
-/datum/system/air/proc/defer_gas_watch(datum/native_watch/world/W, datum/gas_mixture/mixture, channels)
+/datum/system/air/proc/defer_gas_watch(datum/native_watch/world/W, datum/gas_mixture/mixture, channels as num) as null
 	early_gas_watches += list(list(W.handle, handle_of(mixture), channels))
 
 /// The turfs are registered: the watches armed before are registered with Rust on the handles their mixtures hold now, and later ones go straight in.
-/datum/system/air/proc/gas_turfs_registered()
+/datum/system/air/proc/gas_turfs_registered() as null
 	turfs_registered = TRUE
 	SSsense.air_ready()
-	var/list/rows = early_gas_watches
+	var/list/rows /*: list(list(null|num|text)) */ = early_gas_watches
 	early_gas_watches = list()
 	for(var/list/row as anything in rows)
 		var/datum/native_watch/world/W = kernel_native_native_watch_of(row[1])
@@ -436,14 +481,14 @@ GLOBAL_VAR_INIT(early_air_made, 0)
 			continue
 		world_watch_attach(W, list(VG_GAS_HANDLES, id), row[3])
 
-/datum/system/air/proc/setup_allturfs()
+/datum/system/air/proc/setup_allturfs() as null
 	set_times_fired(times_fired + 1)
 
 	// Round-start turf init: the Rust atmos core walks every turf itself (vg_hook_register_world_turfs(): air cell, air-block
 	// mask with the z rule from air_z_open, solid-heat cell), one call. DM is asked only for the objects that decide air
 	// passage in a proc (windows, doors, firedoors): their turfs' masks are recomputed here and republished.
 	var/list/asking = vg_hook_register_world_turfs(world.maxx, world.maxy, world.maxz)
-	var/list/turf_masks = list()
+	var/list/turf_masks /*: list(/turf/open = null|num) */ = list()
 	for(var/turf/open/open_setup as anything in asking)
 		turf_masks[open_setup] = open_setup.air_block_mask()
 	if(length(turf_masks))
@@ -452,10 +497,17 @@ GLOBAL_VAR_INIT(early_air_made, 0)
 
 /// A z-level made while the round runs (/world/proc/increment_max_z()): the atmos core registers its turfs in one call, as
 /// setup_allturfs() does the map's; DM asks only the objects that decide air passage in a proc.
-/datum/system/air/proc/register_level_turfs(z)
+/datum/system/air/proc/register_level_turfs(z as num) as null
 	GLOB.air_bulk_levels["[z]"] = TRUE
-	var/list/asking = vg_hook_register_level_turfs(z, world.maxx, world.maxy)
-	var/list/turf_masks = list()
+	register_level_exceptions(vg_hook_register_level_turfs(z, world.maxx, world.maxy))
+
+/datum/system/air/proc/register_vacuum_rows(z as num, first_row as num, count as num) as null
+	register_level_exceptions(vg_hook_register_vacuum_rows(z, world.maxx, world.maxy, first_row, count))
+	if(first_row + count > world.maxy)
+		GLOB.air_bulk_levels["[z]"] = TRUE
+
+/datum/system/air/proc/register_level_exceptions(list/asking) as null
+	var/list/turf_masks /*: list(/turf/open = null|num) */ = list()
 	for(var/turf/open/open_setup as anything in asking)
 		turf_masks[open_setup] = open_setup.air_block_mask()
 	if(length(turf_masks))
@@ -472,7 +524,7 @@ GLOBAL_VAR_INIT(early_air_made, 0)
 // /obj/machinery, and /obj/machinery/Initialize populates it during SSatoms.
 // SSair runs after SSatoms (mapping/atoms deps), so by the time this fires
 // every atmos device exists with init_dir() done; it's safe to wire nodes.
-/datum/system/air/proc/setup_atmos_machinery()
+/datum/system/air/proc/setup_atmos_machinery() as null
 	var/started = REALTIMEOFDAY
 	var/count = 0
 	var/ended = 0
@@ -492,15 +544,15 @@ GLOBAL_VAR_INIT(early_air_made, 0)
 
 // setup_pipenets removed — see Initialize() comment.
 
-GLOBAL_LIST_EMPTY(colored_turfs)
-GLOBAL_LIST_EMPTY(colored_images)
+GLOBAL_LIST_EMPTY(colored_turfs) //: list(list(/obj/effect/overlay/atmos_excited))
+GLOBAL_LIST_EMPTY(colored_images) //: list(/image)
 /// The debug overlay images (one set per contrast colour and plane offset), built the first time an admin switches the overlay on.
-/datum/system/air/proc/debug_overlay_images()
+/datum/system/air/proc/debug_overlay_images() as /list /*returns: list(/image)*/
 	if(length(GLOB.colored_images))
 		return GLOB.colored_images
 	for(var/sharp_color in GLOB.contrast_colors)
-		var/list/add_to = list()
-		GLOB.colored_turfs += list(add_to)
+		var/list/add_to /*: list(/obj/effect/overlay/atmos_excited) */ = list()
+		LAZYADD(GLOB.colored_turfs, list(add_to))
 		for(var/offset in 0 to mapping_max_plane_offset())
 			var/obj/effect/overlay/atmos_excited/suger_high = new()
 			SET_PLANE_W_SCALAR(suger_high, HIGH_GAME_PLANE, offset)
@@ -508,25 +560,21 @@ GLOBAL_LIST_EMPTY(colored_images)
 			var/image/shiny = new('icons/effects/effects.dmi', suger_high, "atmos_top")
 			SET_PLANE_W_SCALAR(shiny, HIGH_GAME_PLANE, offset)
 			shiny.color = sharp_color
-			GLOB.colored_images += shiny
+			LAZYADD(GLOB.colored_images, shiny)
 	return GLOB.colored_images
 
 // setup_template_machinery removed — no callers, /tg/-style pipenet init not used.
 
 
-// /tg/'s SSair.get_init_dirs(type, dir, init_dir) removed — FLUFF pipe
-// construction caches via SSmachines.get_init_dirs (game/machinery/pipe/
-// construction.dm:226) and atmospherics.dm's /obj/machinery/atmospherics/get_init_dirs.
-// LINDA's variant was unused.
 
-/datum/system/air/proc/generate_atmos()
+/datum/system/air/proc/generate_atmos() as null
 	atmos_gen = list()
-	for(var/T in subtypesof(/datum/atmosphere))
-		var/datum/atmosphere/atmostype = T
+	for(var/T /*: path /datum/atmosphere */ in subtypesof(/datum/atmosphere))
+		var/datum/atmosphere/atmostype /*: path /datum/atmosphere */ = T
 		atmos_gen[initial(atmostype.id)] = new atmostype // ALLOW(ownership): scratch list of the air system, written only by its own procs and emptied each pass
 
 /// Takes a gas string, returns the matching mutable gas_mixture
-/datum/system/air/proc/parse_gas_string(gas_string, gastype = /datum/gas_mixture)
+/datum/system/air/proc/parse_gas_string(gas_string as text, gastype /*: path */ = /datum/gas_mixture) as /datum/gas_mixture
 	var/cache_key = "[gas_string]-[gastype]"
 	var/datum/gas_mixture/cached = strings_to_mix[cache_key]
 
@@ -544,7 +592,7 @@ GLOBAL_LIST_EMPTY(colored_images)
 	// setters (set_moles stringifies the gas path per the get_strid contract;
 	// set_temperature clamps + refreshes the DM mirror). immutable mixtures parse
 	// through their own parse_string_immutable path instead.
-	var/list/gas = gas_string_to_list(gas_string)
+	var/list/gas /*: list(text = text) */ = gas_string_to_list(gas_string)
 	if(gas["TEMP"])
 		heat_set(canonical_mix, text2num(gas["TEMP"]))
 		gas -= "TEMP"
@@ -560,7 +608,7 @@ GLOBAL_LIST_EMPTY(colored_images)
 		return canonical_mix
 	return canonical_mix.copy()
 
-/datum/system/air/proc/preprocess_gas_string(gas_string)
+/datum/system/air/proc/preprocess_gas_string(gas_string as text) as text
 	if(!atmos_gen)
 		generate_atmos()
 	if(!atmos_gen[gas_string])
@@ -569,8 +617,8 @@ GLOBAL_LIST_EMPTY(colored_images)
 	return mix.gas_string
 
 /// Parses the semicolon-delimited mapping format without URL-decoding its values.
-/datum/system/air/proc/gas_string_to_list(gas_string)
-	var/list/parsed = list()
+/datum/system/air/proc/gas_string_to_list(gas_string as text) as /list /*returns: list(text = text)*/
+	var/list/parsed /*: list(text = text) */ = list()
 	for(var/entry in splittext(gas_string, ";"))
 		var/separator = findtext(entry, "=")
 		if(!separator)
@@ -619,7 +667,7 @@ CAPABILITIES(/datum/system/air)
 	data["showing_user"] = user?.hud_used?.atmos_debug_overlays ? TRUE : FALSE
 	return data
 
-/datum/system/air/proc/ui_move_to_target(datum/act/op/A, spot) as num
+/datum/system/air/proc/ui_move_to_target(datum/act/op/A, spot as text) as num
 	var/turf/target = locate(spot)
 	if(!istype(target))
 		return OP_FAILED
@@ -643,3 +691,86 @@ CAPABILITIES(/datum/system/air)
 	else
 		client_images_remove(user.client, GLOB.colored_images)
 	return OP_OK
+
+/// Worker wake conditions come from the actual transformation declarations.
+/// No references to DM objects or gameplay callbacks cross to the worker.
+/datum/system/air/proc/install_gas_transformations() as null
+	var/list/wakes /*: list(list(list(null|num|path|text)|null|num)) */ = list()
+	for(var/datum/xform/rule as anything in gas_rules)
+		if(!length(rule.gas_takes))
+			continue
+		var/list/needs /*: list(null|num|path|text) */ = list()
+		for(var/gas_type in rule.gas_takes)
+			needs += list(GAS_IDX(gas_type), rule.gas_takes[gas_type])
+		wakes += list(list(rule.min_temp ? rule.min_temp : null, rule.max_temp ? rule.max_temp : null, needs))
+	var/list/phases = list()
+	phase_residue = list()
+	// Phase entries use moles and joules. Heat capacity matches the reagent
+	// holder's units so evaporation, transport and settling use the same scale.
+	var/heat_capacity = REAGENT_SPECIFIC_HEAT_DEFAULT / CHEM_GAS_MOLES_PER_UNIT
+	var/vapour = register_gas_substance(GAS_CLEANER_VAPOUR, "Cleaner vapour", heat_capacity, 0.074, XGM_GAS_CONTAMINANT)
+	var/mist = register_gas_substance(GAS_CLEANER_MIST, "Cleaner mist", heat_capacity, 0.074, XGM_GAS_CONTAMINANT | XGM_GAS_AEROSOL, /datum/gas/water_vapor)
+	if(isnull(vapour) || isnull(mist))
+		CRASH("Failed to register cleaner phase substances")
+	// Single ingredients and cleaner use the same hysteresis and phase ordering.
+	var/list/ingredients /*: list(text) */ = list(REAGENT_ID_CLEANER)
+	for(var/key in GLOB.gas_data.custom_keys)
+		if(findtext(key, CHEM_VAPOUR_KEY) == 1)
+			var/list/recipe = gas_recipe(key)
+			var/id = recipe?["reagent"]
+			if(istext(id) && key == airborne_key(id))
+				ingredients.Add(id)
+	for(var/id in ingredients)
+		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[id]
+		var/boiling = R ? R.boiling_point_k() : GLOB.reagent_boiling_points[id]
+		var/dew = max(0, boiling - CHEM_DEW_GAP)
+		vapour = GAS_IDX(airborne_key(id))
+		mist = GAS_IDX(airborne_key(id, TRUE))
+		phases += list(list(GAS_PHASE_CONDENSATION, list(vapour, 1), list(mist, 1), 0, dew, 1, 40))
+		phases += list(list(GAS_PHASE_EVAPORATION, list(mist, 1), list(vapour, 1), boiling, 1e30, 1, -40))
+		phases += list(list(GAS_PHASE_DEPOSITION, list(mist, 1), list(), 0, dew, id == REAGENT_ID_CLEANER ? 1 : CHEM_SETTLE_SHARE, 0))
+		phase_residue.len = length(phases)
+		phase_residue[length(phases)] = list((id) = 1)
+	for(var/key in gas_discoveries())
+		var/list/recipe = gas_recipe(key)
+		var/list/formula = mist_formula(key, recipe)
+		if(!formula)
+			continue
+		// A sealed mix transports the aerosol. In the open it settles
+		// below the recipe dew point, returning its original reagents.
+		phases += list(list(GAS_PHASE_DEPOSITION, list(GAS_IDX(key), 1), list(), 0, recipe["dewpoint"], CHEM_SETTLE_SHARE, 0))
+		LAZYINITLIST(phase_residue)
+		phase_residue.Add(list(formula))
+	if(!vg_install_gas_rules(wakes, phases))
+		CRASH("Failed to install gas reaction and phase rules")
+	if(GLOB.chem_trace)
+		log_world("CHEM: installed [length(wakes)] worker gas wake rules and [length(phases)] phase recipes")
+
+/// The native pass only permits deposition when DM can deliver the residue.
+/// Clouds in sealed tanks can therefore be carried, heated and evaporated.
+/datum/system/air/proc/apply_gas_phases(datum/gas_mixture/air, datum/holder) as num
+	var/turf/open/surface = istype(holder, /turf/open) ? holder : null
+	var/list/events = vg_apply_gas_phases(air, !isnull(surface))
+	if(!length(events))
+		return NO_REACTION
+	gas_touched(air)
+	for(var/i = 1, i <= length(events), i += 4)
+		var/index = events[i]
+		var/outcome = events[i+1]
+		var/moles = events[i+2]
+		if(GLOB.chem_trace)
+			log_world("CHEM: gas phase [outcome] rule [index], [moles] mol at [holder]")
+		if(outcome != GAS_PHASE_DEPOSITION)
+			continue
+		var/units = moles / CHEM_GAS_MOLES_PER_UNIT
+		var/datum/reagents/deposit = new /datum/reagents(units)
+		var/list/formula /*: list(text = num) */ = phase_residue[index]
+		var/parts = 0
+		for(var/id in formula)
+			parts += formula[id]
+		for(var/id in formula)
+			deposit.add_reagent(id, units * formula[id] / parts, safety = TRUE)
+		deposit.carried_temperature = events[i+3]
+		deposit.touch_turf(surface, units)
+		spent(deposit)
+	return REACTING

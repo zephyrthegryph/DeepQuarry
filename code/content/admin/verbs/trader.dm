@@ -1,7 +1,7 @@
 //Based on the ERT setup
 
-GLOBAL_VAR_INIT(send_beruang, FALSE)
-GLOBAL_VAR_INIT(can_call_traders, TRUE)
+GLOBAL_VAR_INIT(send_beruang, FALSE) //: num|null
+GLOBAL_VAR_INIT(can_call_traders, TRUE) //: num|null
 
 ADMIN_VERB(trader_ship, R_ADMIN|R_EVENT, "Dispatch Beruang Trader Ship", "Invite players to join the Beruang.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	if(QDELETED(user.mob))
@@ -13,37 +13,37 @@ ADMIN_VERB(trader_ship, R_ADMIN|R_EVENT, "Dispatch Beruang Trader Ship", "Invite
 
 /datum/admin_trader_dispatch_review
 	var/tmp/mob/actor
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 0 as num
-	var/dispatch_answer
-	var/alert_answer
+	var/dispatch_answer //: json|path|/datum|/client|/file|list(/turf)|null
+	var/alert_answer //: text|null
 
 CAPABILITIES(/datum/admin_trader_dispatch_review)
 	ref_one(nameof(actor), /mob)
 
-/datum/admin_trader_dispatch_review/proc/refusal()
+/datum/admin_trader_dispatch_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "The requesting administrator is no longer available."
 
-/datum/admin_trader_dispatch_review/proc/run_step()
+/datum/admin_trader_dispatch_review/proc/run_step() as null
 	var/datum/result/result = safe_call(PROC_REF(replay))
 	if(!result.ok)
 		stack_trace("om flow trader_ship continuation: [result.error]")
 	if(!result.ok || result.value != TRUE)
 		retire()
 
-/datum/admin_trader_dispatch_review/proc/answered(datum/act/request/context)
+/datum/admin_trader_dispatch_review/proc/answered(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
 	if(stage == 0)
 		dispatch_answer = context.request.value
 	else
-		alert_answer = context.request.value
+		alert_answer = text_or_null(context.request.value)
 	stage++
 	run_step()
 
-/datum/admin_trader_dispatch_review/proc/replay()
+/datum/admin_trader_dispatch_review/proc/replay() as num
 	var/client/user = GLOB.directory[client_ckey]
 	if(!user || QDELETED(user.mob))
 		return
@@ -79,7 +79,7 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 	log_admin("[key_name(user)] used Dispatch Beruang Trader Ship.")
 	trigger_trader_visit()
 
-/datum/admin_trader_dispatch_review/proc/retire()
+/datum/admin_trader_dispatch_review/proc/retire() as null
 	spent(src)
 
 /datum/prompt/choice/admin_trader_dispatch
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 	parent_type = /datum/prompt/choice/admin_trader_dispatch
 	question = "The station is in red alert. Do you still want to send traders?"
 
-/proc/trigger_trader_visit()
+/proc/trigger_trader_visit() as null
 	if(!GLOB.can_call_traders)
 		return
 	if(GLOB.send_beruang)
@@ -118,15 +118,15 @@ CAPABILITIES(/datum/admin_trader_dispatch_review)
 
 	after(null, 300 SECONDS, GLOBAL_PROC_REF(close_trader_visit))
 
-/proc/trader_load_finished(z)
+/proc/trader_load_finished(z as num) as null
 	log_and_message_admins("Loaded the trade shuttle just now.", null)
 
-/proc/close_trader_visit()
+/proc/close_trader_visit() as null
 	GLOB.send_beruang = FALSE // Can no longer join the traders.
 
-GLOBAL_VAR(trader_loaded)
+GLOBAL_VAR(trader_loaded) //: num|null
 
-/proc/consider_trader_load()
+/proc/consider_trader_load() as null
 	if(!GLOB.trader_loaded)
 		GLOB.trader_loaded = TRUE
 		var/datum/map_template/MT = mapping_map_templates()["Special Area - Salamander Trader"] //was: "Special Area - Trader"

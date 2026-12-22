@@ -7,9 +7,9 @@ use nom::multi::{many1_count, separated_list0};
 use nom::number::complete::float;
 use nom::sequence::separated_pair;
 
-//parses gas id, must be an alphanumeric
+//parses gas id, including canonical runtime keys
 fn parse_gas_id(input: &str) -> IResult<&str, &str> {
-    recognize(many1_count(alt((alphanumeric1, tag("_")))))(input)
+    recognize(many1_count(alt((alphanumeric1, tag("_"), tag("-"), tag(":"), tag(".")))))(input)
 }
 
 //parses moles in floating point form

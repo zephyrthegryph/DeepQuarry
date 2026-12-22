@@ -5,16 +5,16 @@
 	parent_type = /datum/lazy_state
 	/// base_vars wave 3
 	var/cleaving = FALSE as num
-	var/clothing_channel_colors
+	var/clothing_channel_colors //: text|null
 	var/d_mult_old = 1 as num
-	var/digest_stage
+	var/digest_stage //: num|null
 	var/item_tf_spawn_allowed = FALSE as num
-	var/tether_path
+	var/tether_path //: path|null
 	var/trash_eatable = TRUE as num
-	var/worn_layer
+	var/worn_layer //: num|null
 	/// / TRUE while the item is held up to zoom (a scope, binoculars): set and cleared by the item_zoom remote view.
 	var/zoom = FALSE as num
-	var/list/ckeys_allowed_itemspawn
-	var/list/user_vars_remembered
-	var/list/user_vars_to_edit
-	var/list/warned_of_possession
+	var/list/ckeys_allowed_itemspawn //: list(text)
+	var/list/user_vars_remembered //: list(text = json|path|/datum|/client|/file|/icon)
+	var/list/user_vars_to_edit //: list(text = json|path|/datum|/client|/file|/icon)
+	var/list/warned_of_possession //: list(text)

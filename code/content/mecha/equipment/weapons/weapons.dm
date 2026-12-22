@@ -3,7 +3,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 	desc = "An exosuit weapon, mounted in a weapon slot."
 	name = "mecha weapon"
 	range = RANGED
-	var/projectile //Type of projectile fired.
+	var/projectile /* Type of projectile fired. */ //: path|null
 	var/projectiles = 1 as num //Amount of projectiles loaded.
 	var/projectiles_per_shot = 1 as num //Amount of projectiles fired per single shot.
 	var/deviation = 0 as num //Inaccuracy of shots.
@@ -22,7 +22,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 		return 0
 	return ..()
 
-/obj/item/mecha_parts/mecha_equipment/weapon/proc/burst_fire(obj/item/projectile/P, atom/target, params)
+/obj/item/mecha_parts/mecha_equipment/weapon/proc/burst_fire(obj/item/projectile/P, atom/target, params as text) as null
 	if(QDELETED(P))
 		return
 	var/atom/movable/pilot
@@ -33,7 +33,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 		return
 	Fire(P, target, params)
 
-/obj/item/mecha_parts/mecha_equipment/weapon/action(atom/target, params)
+/obj/item/mecha_parts/mecha_equipment/weapon/action(atom/target, params as text)
 	if(!action_checks(target))
 		return
 	var/turf/curloc = chassis.loc
@@ -57,7 +57,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 		var/turf/projectile_turf
 		if(chassis.locs && chassis.locs.len)	// Multi tile.
 			for(var/turf/Tloc in chassis.locs)
-				if(get_dist(Tloc, aimloc) < get_dist(loc, aimloc))
+				if(exterior_dist(Tloc, aimloc) < exterior_dist(loc, aimloc))
 					projectile_turf = get_turf(Tloc)
 		if(!projectile_turf)
 			projectile_turf = get_turf(curloc)
@@ -80,7 +80,7 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 
 	return
 
-/obj/item/mecha_parts/mecha_equipment/weapon/proc/Fire(atom/A, atom/target, params)
+/obj/item/mecha_parts/mecha_equipment/weapon/proc/Fire(atom/A, atom/target, params as text) as null
 	if(istype(A, /obj/item/projectile))	// Sanity.
 		var/obj/item/projectile/P = A
 		P.dispersion = deviation
@@ -90,10 +90,10 @@ MATERIAL_MIX(/obj/item/mecha_parts/mecha_equipment/weapon, list(MAT_STEEL = 6000
 		var/atom/movable/AM = A
 		AM.throw_at(target, 7, 1, chassis)
 
-/obj/item/mecha_parts/mecha_equipment/weapon/proc/process_accuracy(obj/projectile, mob/living/user, atom/target)
-	var/obj/item/projectile/P = projectile
-	if(!istype(P))
+/obj/item/mecha_parts/mecha_equipment/weapon/proc/process_accuracy(obj/projectile, mob/living/user, atom/target) as null
+	if(!istype(projectile, /obj/item/projectile))
 		return
+	var/obj/item/projectile/P = projectile
 
 	P.accuracy -= user.get_accuracy_penalty()
 

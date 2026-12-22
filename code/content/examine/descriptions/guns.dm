@@ -1,4 +1,4 @@
-/obj/item/gun/proc/describe_firepower()
+/obj/item/gun/proc/describe_firepower() as text
 	var/obj/item/projectile/P
 	var/created_projectile = FALSE
 	if(istype(src, /obj/item/gun/energy))
@@ -39,7 +39,7 @@
 		if(81 to 2000)
 			return "a ruinous amount of"
 
-/obj/item/gun/proc/describe_proj_penetration()
+/obj/item/gun/proc/describe_proj_penetration() as text
 	var/obj/item/projectile/P
 	var/created_projectile = FALSE
 	if(istype(src, /obj/item/gun/energy))
@@ -84,7 +84,7 @@
 		if(100 to 1000)
 			return "completely and utterly pierces all armor"
 
-/obj/item/gun/proc/describe_firerate()
+/obj/item/gun/proc/describe_firerate() as text
 	switch(fire_delay)
 		if(0)
 			return "no delay"
@@ -105,12 +105,12 @@
 		if(51 to 100)
 			return "an extremely long delay"
 
-/obj/item/gun/get_mechanics_info(list/additional_information)
+/obj/item/gun/get_mechanics_info(list/additional_information /*: list(text) */)
 	var/is_loaded
 	var/non_lethal
-	var/non_lethal_list = list(/obj/item/gun/energy/medigun,/obj/item/gun/energy/mouseray,/obj/item/gun/energy/temperature,/obj/item/gun/energy/sizegun,/obj/item/gun/projectile/shotgun/pump/toy,/obj/item/gun/projectile/revolver/toy,/obj/item/gun/projectile/pistol/toy,/obj/item/gun/projectile/automatic/toy)
+	var/list/non_lethal_list = list(/obj/item/gun/energy/medigun,/obj/item/gun/energy/mouseray,/obj/item/gun/energy/temperature,/obj/item/gun/energy/sizegun,/obj/item/gun/projectile/shotgun/pump/toy,/obj/item/gun/projectile/revolver/toy,/obj/item/gun/projectile/pistol/toy,/obj/item/gun/projectile/automatic/toy)
 	var/less_lethal
-	var/less_lethal_list = list(/obj/item/gun/energy/taser,/obj/item/gun/energy/stunrevolver,/obj/item/gun/energy/plasmastun,/obj/item/gun/energy/bfgtaser)
+	var/list/less_lethal_list = list(/obj/item/gun/energy/taser,/obj/item/gun/energy/stunrevolver,/obj/item/gun/energy/plasmastun,/obj/item/gun/energy/bfgtaser)
 	var/weapon_stats = "\
 	<br>"
 	if(istype(src, /obj/item/gun/energy))
@@ -157,10 +157,10 @@
 
 /// The casing an examine reads firepower from: the chambered one, else the first in the magazine, else the first loose one.
 /// Null when the gun is empty (an empty magazine has no contents[1]).
-/obj/item/gun/projectile/proc/first_loaded_casing()
+/obj/item/gun/projectile/proc/first_loaded_casing() as /obj/item/ammo_casing
 	if(istype(chambered))
 		return chambered
-	var/list/pool = ammo_magazine ? ammo_magazine.stored_ammo : loaded
+	var/list/pool /*: list(/obj/item/ammo_casing) */ = ammo_magazine ? ammo_magazine.stored_ammo : loaded
 	for(var/obj/item/ammo_casing/casing in pool)
 		return casing
 	return null

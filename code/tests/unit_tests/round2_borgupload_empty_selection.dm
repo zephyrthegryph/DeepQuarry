@@ -36,8 +36,8 @@
 	request_end(src, REQ_ANSWERED, "first")
 
 /obj/round2_sync_ask_fixture
-	var/first_value
-	var/second_value
+	var/first_value //: num|text|null
+	var/second_value //: num|text|null
 	var/effects = 0
 
 CAPABILITIES(/obj/round2_sync_ask_fixture)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/round2_sync_ask_fixture)
 		asks(/datum/prompt/choice, fields = list("choices" = list("second"), "timeout" = REQUEST_NO_TIMEOUT), step = "second"),
 		then(PROC_REF(record_answers)))
 
-/obj/round2_sync_ask_fixture/proc/record_answers(datum/act/op/A)
+/obj/round2_sync_ask_fixture/proc/record_answers(datum/act/op/A) as num
 	first_value = A.step_value("first")
 	second_value = A.step_value("second")
 	effects++

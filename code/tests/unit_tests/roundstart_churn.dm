@@ -45,7 +45,7 @@
 	for(var/kind in after)
 		TEST_ASSERT_EQUAL(after[kind] - (before[kind] || 0), 0, "an idle world redrew turfs ([kind]): [refresh_look_stats_text(12)]")
 
-/datum/unit_test/idle_turfs_not_redrawn/proc/moved_after_settle(list/before)
+/datum/unit_test/idle_turfs_not_redrawn/proc/moved_after_settle(list/before) as num
 	var/list/now = turf_look_counts()
 	for(var/kind in now)
 		if(now[kind] != (before[kind] || 0))
@@ -53,7 +53,7 @@
 	return FALSE
 
 /// Applied turf looks so far, by kind.
-/datum/unit_test/idle_turfs_not_redrawn/proc/turf_look_counts()
+/datum/unit_test/idle_turfs_not_redrawn/proc/turf_look_counts() as /list
 	. = list()
 	for(var/key in GLOB.refresh_look_stats)
 		var/space = findtext(key, " ")
@@ -100,7 +100,7 @@
 		log_world("REFRESH DRIFT (initial render): [jointext(rows, "; ")]")
 	TEST_ASSERT_EQUAL(length(rows), 0, "atoms whose look was never applied: [jointext(rows, "; ")]")
 
-/datum/unit_test/initial_render_complete/proc/check_atom(atom/A, list/seen, list/unrendered)
+/datum/unit_test/initial_render_complete/proc/check_atom(atom/A, list/seen, list/unrendered) as null
 	if(QDELETED(A) || A.refresh_queued)
 		return
 	if((seen[A.type] || 0) >= 25)

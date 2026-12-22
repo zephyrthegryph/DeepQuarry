@@ -161,9 +161,10 @@
 	var/obj/machinery/alarm/listed = allocate(/obj/machinery/alarm, get_step(T, NORTH))
 	var/obj/machinery/alarm/stray = allocate(/obj/machinery/alarm, get_step(T, SOUTH))
 	rel_add(window, nameof(/datum/tgui_module/atmos_control::monitored_alarms), listed)
-	var/list/static_data = present_tgui_static_data(window, user)
+	var/list/live_data = list()
+	present_tgui_data(window, user, live_data)
 	var/found = FALSE
-	for(var/list/row in static_data["alarms"])
+	for(var/list/row in live_data["alarms"])
 		if(row["ref"] == handle_of(listed))
 			found = TRUE
 		TEST_ASSERT(row["ref"] != handle_of(stray), "an alarm the monitor does not watch is not listed")
@@ -549,9 +550,9 @@
 
 /// A ghost that records the virtual reality landmark the menu sent it to (a test world has no client to build an avatar for).
 /mob/observer/dead/fixture_topic5_ghost
-	var/entered_landmark = null
+	var/entered_landmark = null //: /obj/effect/landmark|null
 
-/mob/observer/dead/fixture_topic5_ghost/shared_tgui_interaction(src_object)
+/mob/observer/dead/fixture_topic5_ghost/shared_tgui_interaction(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	return STATUS_INTERACTIVE
@@ -559,7 +560,7 @@
 /mob/observer/dead/fixture_topic5_ghost/MayRespawn()
 	return TRUE
 
-/mob/observer/dead/fixture_topic5_ghost/fake_enter_vr(landmark)
+/mob/observer/dead/fixture_topic5_ghost/fake_enter_vr(landmark /*: /datum */)
 	entered_landmark = landmark
 
 /// A drone fabricator that records the player it was asked to make a drone for.

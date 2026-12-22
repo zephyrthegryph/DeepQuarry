@@ -17,6 +17,12 @@ MSG_DEF(unit_test/pry, "You pry %T% open with %I%.", "%U% pries %T% open.")
 	TEST_ASSERT_EQUAL(msg_fill("%T% creaks.", H, box, bar), "The [box.name] creaks.", "a leading token is capitalised")
 	TEST_ASSERT_EQUAL(msg_fill("<span class='notice'>%I% bends.</span>", H, box, bar), "<span class='notice'>The [bar.name] bends.</span>", "capitalised after leading tags")
 	TEST_ASSERT_EQUAL(msg_fill("%U% braces %THEMSELVES% on %THEIR% knee.", H, box, bar), "Alice Test braces herself on her knee.", "pronoun tokens")
+	var/datum/decl/emote/audible/snap/snap = new
+	TEST_ASSERT_EQUAL(snap.replace_user_tokens(snap.emote_message_3p, H), "snaps her fingers.", "lowercase mid-emote")
+	TEST_ASSERT_EQUAL(msg_fill("%Their% glove is %THEIRS%.", H), "Her glove is hers.", "capital then lowercase")
+	TEST_ASSERT_EQUAL(H.REPLACE_PRONOUNS("%PRONOUN_Their glove is %PRONOUN_theirs.", H), "Her glove is hers.", "mixed pronouns")
+	H.set_gender(MALE)
+	TEST_ASSERT_EQUAL(snap.replace_user_tokens(snap.emote_message_3p, H), "snaps his fingers.", "male possessive")
 	TEST_ASSERT_EQUAL(msg_fill("100% sure", H, box, bar), "100% sure", "a lone percent sign is left alone")
 	TEST_ASSERT_NULL(msg_fill(null, H, box, bar), "null stays null")
 

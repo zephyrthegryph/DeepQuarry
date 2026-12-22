@@ -24,14 +24,14 @@ SYSTEM_DEF(behaviours)
 
 /// The audit (pipelines and sequences, sched_items.dm audit_step()) runs in unit test and TESTING builds always; on
 /// servers only with the PIPELINE_AUDIT config flag or the admin verb (it is a debugging aid, not a feature).
-/datum/system/behaviours/proc/audit_enabled()
+/datum/system/behaviours/proc/audit_enabled() /*returns: json|path*/
 #if defined(UNIT_TESTS) || defined(TESTING)
 	return TRUE
 #else
 	return audit_forced || CONFIG_GET(flag/pipeline_audit)
 #endif
 
-/datum/system/behaviours/stat_entry(msg)
+/datum/system/behaviours/stat_entry(msg as text)
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	if(sched)
 		msg = "[round(sched.last_run_ms, 0.01)]ms[last_done ? "" : " (behind)"] E:[length(sched.errors)]"
@@ -48,10 +48,10 @@ ADMIN_VERB(toggle_pipeline_audit, R_DEBUG, "Toggle Pipeline Audit", "Turns the m
 	. = ..()
 	. += work_every(PIPE_AUDIT_INTERVAL, PROC_REF(audit_step), when_proc = PROC_REF(audit_ready), phase = KERNEL_PHASE_G, lane = LANE_BACKGROUND)
 
-/datum/system/behaviours/proc/audit_ready()
+/datum/system/behaviours/proc/audit_ready() /*returns: json|path*/
 	return initialized && audit_enabled()
 
-/datum/system/behaviours/proc/audit_step(dt) as num
+/datum/system/behaviours/proc/audit_step(dt as num) as num
 	var/datum/time_scheduler/sched = Kernel?.sched
 	if(!sched)
 		return STEP_DONE

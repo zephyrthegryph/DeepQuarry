@@ -27,7 +27,7 @@
 		battery.set_stored_charge(max(0, battery.stored_charge-250)) //Slow your roll. This takes a LOT of energy.
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/M in range(src.effectrange,T))
+		for (var/mob/living/M in exterior_range(src.effectrange,T))
 			var/weakness = GetAnomalySusceptibility(M)
 			if(prob(100 * weakness))
 				to_chat(M, span_red("You are displaced by a strange force!"))
@@ -47,7 +47,7 @@
 		battery.set_stored_charge(max(0, battery.stored_charge-500)) //Slow your roll. This takes a LOT of energy.
 	if(holder)
 		var/turf/T = get_turf(holder)
-		for (var/mob/living/M in range(src.effectrange, T))
+		for (var/mob/living/M in exterior_range(src.effectrange, T))
 			var/weakness = GetAnomalySusceptibility(M)
 			if(prob(100 * weakness))
 				to_chat(M, span_red("You are displaced by a strange force!"))

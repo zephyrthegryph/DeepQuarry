@@ -8,7 +8,7 @@
 	impact_sound = SFX_EFFECTS_GLASSHIT
 	shatter_sound = SFX_EFFECTS_PHASEIN
 
-	var/list/active_beams
+	var/list/active_beams //: list(/datum/beam)
 
 CAPABILITIES(/obj/structure/cult/pylon/swarm)
 	configure(light_glow(color = "#00B2B2"))
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 			return TRUE
 	return ..()
 
-/obj/structure/cult/pylon/swarm/pylonhit(damage)
+/obj/structure/cult/pylon/swarm/pylonhit(damage as num)
 	if(!isbroken)
 		if(prob(1 + damage * 3))
 			visible_message(span_danger("[shatter_message]"))
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 			set_icon_state("[initial(icon_state)]-broken")
 			set_glow(src, GLOW(0, null, null))
 
-/obj/structure/cult/pylon/swarm/attackpylon(mob/user as mob, damage)
+/obj/structure/cult/pylon/swarm/attackpylon(mob/user as mob, damage as num)
 	if(!isbroken)
 		if(prob(1 + damage * 3))
 			act_message(user, src, MSG_SELF(span_warning("You hit %T%, and its crystal breaks apart!")), \
@@ -75,7 +75,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 /obj/structure/cult/pylon/swarm/zp_well/pylon_unique()
 	. = ..()
 
-	for(var/mob/living/silicon/robot/drone/swarm/S in view(3, src))
+	for(var/mob/living/silicon/robot/drone/swarm/S in exterior_seen(3, src))
 		var/has_beam = FALSE
 		for(var/datum/beam/B in active_beams)
 			if(B.target() == S)
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 	icon_state = "barricade"
 
 
-/obj/structure/cult/pylon/swarm/defender/pylonhit(damage)
+/obj/structure/cult/pylon/swarm/defender/pylonhit(damage as num)
 	if(!isbroken)
 		if(prob(1 + damage * 3) && damage >= 25)
 			visible_message(span_danger("[shatter_message]"))
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/structure/cult/pylon/swarm)
 			set_icon_state("[initial(icon_state)]-broken")
 			set_glow(src, GLOW(0, null, null))
 
-/obj/structure/cult/pylon/swarm/defender/attackpylon(mob/user as mob, damage)
+/obj/structure/cult/pylon/swarm/defender/attackpylon(mob/user as mob, damage as num)
 	if(!isbroken)
 		if(prob(1 + damage * 2) && damage >= 15)
 			act_message(user, src, MSG_SELF(span_warning("You hit %T%, and its crystal breaks apart!")), \

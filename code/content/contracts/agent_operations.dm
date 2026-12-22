@@ -2,7 +2,7 @@
 /// faction doctrine supplies the departments, authoritative gameplay events,
 /// evidence pressure, and IC framing. No operation requires a bespoke machine.
 
-/proc/agent_approach_name(approach)
+/proc/agent_approach_name(approach as text) as text
 	switch(approach)
 		if(AGENT_APPROACH_REGISTERED)
 			return "registered partnership"
@@ -12,7 +12,7 @@
 			return "deniable hostile mandate"
 	return "unselected approach"
 
-/proc/agent_discovery_name(stage)
+/proc/agent_discovery_name(stage as num) as text
 	switch(stage)
 		if(AGENT_DISCOVERY_SUSPECTED)
 			return "suspicion"
@@ -24,7 +24,7 @@
 			return "operation proven"
 	return "clean"
 
-GLOBAL_LIST_INIT(agent_faction_departments, list(
+GLOBAL_LIST_INIT(agent_faction_departments, list( //: list(text = list(text))
 	REPUTATION_FACTION_NANOTRASEN = list(DEPARTMENT_COMMAND, DEPARTMENT_RESEARCH, DEPARTMENT_CARGO),
 	REPUTATION_FACTION_SOLGOV = list(DEPARTMENT_SECURITY, DEPARTMENT_MEDICAL, DEPARTMENT_COMMAND),
 	REPUTATION_FACTION_XION = list(DEPARTMENT_ENGINEERING, DEPARTMENT_CARGO, DEPARTMENT_RESEARCH),
@@ -35,13 +35,13 @@ GLOBAL_LIST_INIT(agent_faction_departments, list(
 	REPUTATION_FACTION_WORKERS_UNION = list(DEPARTMENT_ENGINEERING, DEPARTMENT_CIVILIAN, DEPARTMENT_CARGO),
 	REPUTATION_FACTION_VEYMED = list(DEPARTMENT_MEDICAL, DEPARTMENT_RESEARCH, DEPARTMENT_CARGO),
 ))
-GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
+GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO)) //: list(text)
 
 /// Shared table entry for `faction_id` (read-only; Copy() before editing).
-/proc/agent_faction_departments(faction_id) as /list
+/proc/agent_faction_departments(faction_id as text) as /list /*returns: list(text)*/
 	return GLOB.agent_faction_departments[faction_id] || GLOB.agent_faction_departments_default
 
-/proc/agent_faction_operation_brief(faction_id, operation_family)
+/proc/agent_faction_operation_brief(faction_id as text, operation_family as text) as text
 	var/objective = "a measurable station outcome"
 	switch(operation_family)
 		if(AGENT_OPERATION_SOURCING)
@@ -75,7 +75,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			return "VeyMed requests [objective] supported by treatment outcomes, body-scanner records, and controlled clinical handling."
 	return "The principal requests [objective]."
 
-/datum/contract/faction_agent/proc/configure_operation(operation_family)
+/datum/contract/faction_agent/proc/configure_operation(operation_family as text) as null
 	operation_kind = operation_family
 	stakeholder_departments = agent_faction_departments(agent_faction).Copy()
 	department = stakeholder_departments[1]
@@ -97,7 +97,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		if(AGENT_OPERATION_INFLUENCE)
 			configure_influence_operation(profile_id)
 
-/datum/contract/faction_agent/proc/add_agent_count(event_type, target, requirement_name, requirement_description, value_field = null, unique_field = null, list/exact_values, list/numeric_checks)
+/datum/contract/faction_agent/proc/add_agent_count(event_type as text, target as num, requirement_name as text, requirement_description as text, value_field = null as text, unique_field = null as text, list/exact_values, list/numeric_checks /*: list(list(text = num|text)) */) as /datum/contract_requirement/event_count
 	var/datum/contract_requirement/event_count/requirement = new(event_type, target, exact_values, value_field, TRUE, CONTRACT_EVIDENCE_SCOPE_ANY)
 	requirement.name = requirement_name
 	requirement.description = requirement_description
@@ -107,7 +107,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 	add_requirement(requirement)
 	return requirement
 
-/datum/contract/faction_agent/proc/add_agent_portfolio(event_type, target, category_field, value_field, category_target, requirement_name, requirement_description, list/exact_values)
+/datum/contract/faction_agent/proc/add_agent_portfolio(event_type as text, target as num, category_field as text, value_field as text, category_target as num, requirement_name as text, requirement_description as text, list/exact_values /*: list(text = text) */) as /datum/contract_requirement/fact_portfolio
 	var/datum/contract_requirement/fact_portfolio/requirement = new(event_type, target, category_field, value_field, category_target, CONTRACT_EVIDENCE_SCOPE_ANY)
 	requirement.name = requirement_name
 	requirement.description = requirement_description
@@ -116,7 +116,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 	add_requirement(requirement)
 	return requirement
 
-/datum/contract/faction_agent/proc/add_agent_sustained(event_type, entity_field, numeric_field, comparator, threshold, duration, target, requirement_name, requirement_description, list/exact_values, list/numeric_checks)
+/datum/contract/faction_agent/proc/add_agent_sustained(event_type, entity_field, numeric_field, comparator, threshold, duration as num, target, requirement_name as text, requirement_description as text, list/exact_values, list/numeric_checks) as /datum/contract_requirement/sustained_event
 	var/datum/contract_requirement/sustained_event/requirement = new(event_type, entity_field, numeric_field, comparator, threshold, duration, target, CONTRACT_EVIDENCE_SCOPE_ANY)
 	requirement.name = requirement_name
 	requirement.description = requirement_description
@@ -127,11 +127,11 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 	add_requirement(requirement)
 	return requirement
 
-/datum/contract/faction_agent/proc/configure_sourcing_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_sourcing_operation(profile_id) as null
 	add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 2400, "origin_department", "value", 2, "Multi-department portfolio", "Negotiate and route matching production from at least two departments through the authenticated operation.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
 	add_agent_count(CONTRACT_EVENT_ITEM_PRODUCED, 3, "Local production partners", "Have three distinct station-made product types produced by participating departments.", null, "item_type")
 
-/datum/contract/faction_agent/proc/configure_demonstration_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_demonstration_operation(profile_id) as null
 	switch(agent_faction)
 		if(REPUTATION_FACTION_VEYMED)
 			add_agent_count(CONTRACT_EVENT_MEDICAL_TREATMENT_OUTCOME, 120, "Measured clinical outcome", "Deliver substantial measurable improvement across participating patients.", "improvement")
@@ -143,7 +143,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			add_agent_count(CONTRACT_EVENT_RESEARCH_MILESTONE, 2, "Research validation", "Complete two distinct research milestones during the commission.", null, "node_id")
 			add_agent_portfolio(CONTRACT_EVENT_ITEM_PRODUCED, 1200, "item_type", "value", 3, "Demonstration outputs", "Produce 1,200 Thalers of station equipment across three product types.", list())
 
-/datum/contract/faction_agent/proc/configure_service_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_service_operation(profile_id) as null
 	switch(agent_faction)
 		if(REPUTATION_FACTION_TRADERS_GUILD)
 			add_agent_count(CONTRACT_EVENT_SERVICE_PERIOD_SETTLED, 700, "Verified station commerce", "Close Civilian service accounting with 700 Thalers of verified crew purchases.", "verified_amount", null, list("rollup" = "department", "department" = DEPARTMENT_CIVILIAN))
@@ -158,7 +158,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			add_agent_count(CONTRACT_EVENT_ITEM_PRODUCED, 4, "Service outputs", "Produce four distinct useful station products.", null, "item_type")
 			add_agent_count(CONTRACT_EVENT_SERVICE_PERIOD_SETTLED, 500, "Operational adoption", "Close 500 Thalers of crew purchases for station-made products or services.", "verified_amount")
 
-/datum/contract/faction_agent/proc/configure_custody_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_custody_operation(profile_id as text) as null
 	switch(agent_faction)
 		if(REPUTATION_FACTION_SOLGOV)
 			add_agent_count(CONTRACT_EVENT_SECURITY_DISPOSITION_CHANGED, 4, "Controlled disposition docket", "Resolve four custodial Security cases concerning identifiable people.", null, "record_id", list("physical_custody_verified" = TRUE))
@@ -169,7 +169,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		else
 			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 2200, "item_type", "value", 3, "Authenticated asset transfer", "Transfer three distinct matching asset types under the operation's signed custody terms.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
 
-/datum/contract/faction_agent/proc/configure_influence_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_influence_operation(profile_id) as null
 	required_endorsements = 2
 	add_agent_portfolio(CONTRACT_EVENT_AGENT_ENDORSEMENT_SIGNED, 2, "actor_department", null, 2, "Departmental mandate", "Secure department-head signatures from two distinct stakeholder departments on the physical operation charter.", list("operation_key" = offer_key))
 	switch(agent_faction)
@@ -183,7 +183,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			add_agent_portfolio(CONTRACT_EVENT_ITEM_PRODUCED, 1000, "department", "value", 2, "Endorsed departmental output", "Produce 1,000 Thalers of useful output across two participating departments.", list())
 
 /// A red operation uses faction doctrine to choose its actual gameplay loop.
-/datum/contract/faction_agent/proc/configure_red_operation(profile_id)
+/datum/contract/faction_agent/proc/configure_red_operation(profile_id as text) as null
 	minimum_contact_risk = 2
 	switch(agent_faction)
 		if(REPUTATION_FACTION_NANOTRASEN)
@@ -213,7 +213,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		else
 			add_agent_portfolio(CONTRACT_EVENT_CARGO_MARKET_EXPORT, 5000, "item_type", "value", 3, "Deniable exfiltration portfolio", "Exfiltrate 5,000 Thalers across three matching item types.", list("faction_id" = agent_faction, "profile_id" = profile_id, "market_contract_key" = offer_key))
 
-/datum/contract/faction_agent/proc/select_operation_approach(obj/item/paper/paper, mob/living/user, selected_approach, evidence_id)
+/datum/contract/faction_agent/proc/select_operation_approach(obj/item/paper/paper, mob/living/user, selected_approach as text, evidence_id) as num
 	if(state != CONTRACT_ACTIVE || approach)
 		return FALSE
 	var/datum/money_account/account = contract_account_for_mob(user)
@@ -255,7 +255,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 	to_chat(user, span_notice("You signed the [agent_approach_name(approach)]. Its award distribution and exposure consequences are now binding."))
 	return TRUE
 
-/datum/contract/faction_agent/proc/advance_discovery(new_stage, detail, exposure = 0)
+/datum/contract/faction_agent/proc/advance_discovery(new_stage as num, detail as text, exposure = 0 as num) as num
 	if(new_stage <= discovery_stage)
 		return FALSE
 	discovery_stage = clamp(new_stage, AGENT_DISCOVERY_CLEAN, AGENT_DISCOVERY_PROVEN)
@@ -269,7 +269,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		to_chat(contact, span_warning("Your contact work on [title] has advanced to [agent_discovery_name(discovery_stage)]."))
 	return TRUE
 
-/datum/contract/faction_agent/proc/current_operation_ratio()
+/datum/contract/faction_agent/proc/current_operation_ratio() as num
 	var/ratio = 1
 	var/has_required = FALSE
 	for(var/datum/contract_requirement/requirement in requirements)
@@ -279,7 +279,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		ratio = min(ratio, requirement.grade_progress())
 	return has_required ? clamp(ratio, 0, 1) : 0
 
-/datum/contract/faction_agent/proc/operation_grade_for_ratio(ratio)
+/datum/contract/faction_agent/proc/operation_grade_for_ratio(ratio as num) as text
 	if(ratio >= CONTRACT_GRADE_EXCEPTIONAL_RATIO)
 		return CONTRACT_OUTCOME_EXCEPTIONAL
 	if(ratio >= CONTRACT_GRADE_SUCCESS_RATIO)
@@ -288,7 +288,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 		return CONTRACT_OUTCOME_MINIMUM
 	return CONTRACT_OUTCOME_UNRATED
 
-/datum/contract/faction_agent/proc/discovery_reward_multiplier()
+/datum/contract/faction_agent/proc/discovery_reward_multiplier() as num
 	switch(discovery_stage)
 		if(AGENT_DISCOVERY_SUSPECTED)
 			return 0.95
@@ -300,7 +300,7 @@ GLOBAL_LIST_INIT(agent_faction_departments_default, list(DEPARTMENT_CARGO))
 			return 0.5
 	return 1
 
-/datum/contract/faction_agent/proc/finalize_operation(actor_name = "Automatic settlement")
+/datum/contract/faction_agent/proc/finalize_operation(actor_name = "Automatic settlement" as text) as num
 	if(outcome_finalized || !(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	var/ratio = current_operation_ratio()

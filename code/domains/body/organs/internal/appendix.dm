@@ -6,12 +6,12 @@
 	var/inflamed = 0 as num
 	var/inflame_progress = 0 as num
 
-/mob/living/carbon/human/proc/appendicitis()
+/mob/living/carbon/human/proc/appendicitis() as num
 	// The template is detached and unreferenced once the body holds its copy.
 	return force_contagion(new /datum/affliction/contagion/appendicitis)
 
 /*
-/obj/item/organ/internal/appendix/organ_tick(cycles)
+/obj/item/organ/internal/appendix/organ_tick(cycles as num)
 	..()
 
 	if(!inflamed || !owner)
@@ -21,21 +21,14 @@
 		++inflamed
 		inflame_progress = 0
 
-	if(inflamed == 1)
-		if(prob(5))
-			to_chat(owner, span_warning("You feel a stinging pain in your abdomen!"))
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces slightly.", check_stat = TRUE)
 	if(inflamed > 1)
 		if(prob(3))
-			to_chat(owner, span_warning("You feel a stabbing pain in your abdomen!"))
-			owner.automatic_custom_emote(VISIBLE_MESSAGE, "winces painfully.", check_stat = TRUE)
 			owner.injure(INJURY_TOXIN, 1, flags = INJURE_SILENT)
 	if(inflamed > 2)
 		if(prob(1))
 			owner.vomit()
 	if(inflamed > 3)
 		if(prob(1))
-			to_chat(owner, span_danger("Your abdomen is a world of pain!"), type = MESSAGE_TYPE_WARNING)
 			owner.status_at_least(STAT_WEAKENED, 10)
 
 			var/obj/item/organ/external/groin = owner.get_organ(BP_GROIN)

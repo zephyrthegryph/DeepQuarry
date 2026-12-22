@@ -1,5 +1,5 @@
 //Orders mobs by type then by name
-/proc/sort_mobs()
+/proc/sort_mobs() as /list /*returns: list(/mob)*/
 	var/list/moblist = list()
 	var/list/sortmob = sort_names(REGISTRY_MEMBERS(REGISTRY_MOBS))
 	var/list/after_simplemob_minded = list()
@@ -28,7 +28,7 @@
 			after_simplemob_minded.Add(M)
 			continue
 		moblist.Add(M)
-	var/list/delaylist = list()
+	var/list/delaylist /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/M in sortmob)
 		if(living_rules_of(M).low_sorting_priority && !M.client)
 			delaylist.Add(M)
@@ -64,12 +64,12 @@
 		moblist += M
 	return moblist
 
-/proc/observe_list_format(input_list)
+/proc/observe_list_format(input_list) as /list /*returns: list(text = /atom)*/
 	if(!islist(input_list))
 		return
-	var/list/names = list()
-	var/list/output_list = list()
-	var/list/namecounts = list()
+	var/list/names /*: list(text) */ = list()
+	var/list/output_list /*: list(text = /atom) */ = list()
+	var/list/namecounts /*: list(text = num) */ = list()
 	var/name
 	for(var/atom/A in input_list)
 		name = A.name
@@ -93,5 +93,5 @@
 	return output_list
 
 //Returns a list of all mobs with their name
-/proc/getmobs()
+/proc/getmobs() as /list /*returns: list(text = /atom)*/
 	return observe_list_format(sort_mobs())

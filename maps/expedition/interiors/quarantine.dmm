@@ -1,0 +1,11 @@
+"a" = (/turf/simulated/floor,/area/space)
+"b" = (/obj/machinery/iv_drip,/turf/simulated/floor,/area/space)
+"c" = (/obj/structure/closet/secure_closet/medical1,/turf/simulated/floor,/area/space)
+"d" = (/obj/structure/table/standard,/turf/simulated/floor,/area/space)
+"e" = (/obj/structure/sink,/turf/simulated/floor,/area/space)
+
+(1,1,1) = {"
+caeb
+aaaa
+daad
+"}

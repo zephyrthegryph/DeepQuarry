@@ -6,15 +6,15 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A beaker on the test floor.
-/datum/unit_test/proc/pur_beaker(type = /obj/item/reagent_containers/glass/beaker/large)
+/datum/unit_test/proc/pur_beaker(type /*: path */ = /obj/item/reagent_containers/glass/beaker/large) as /datum
 	return allocate(type, test_floor())
 
 /// Puts the container (and so its contents) at `celsius`.
-/datum/unit_test/proc/pur_set_temp(obj/item/reagent_containers/B, celsius)
+/datum/unit_test/proc/pur_set_temp(obj/item/reagent_containers/B, celsius as num) as null
 	B.inherit_heat(T0C + celsius)
 
 /// A holder of the rule's reactants, `scale` times its minimum each, in a container at `celsius` (null: room temperature), not yet reacted.
-/datum/unit_test/proc/pur_fill_for(obj/item/reagent_containers/B, rule_type, scale = 10, celsius = null)
+/datum/unit_test/proc/pur_fill_for(obj/item/reagent_containers/B, rule_type /*: path */, scale = 10 as num, celsius = null as num) as /datum/xform
 	var/datum/xform/X = xform_of(rule_type)
 	for(var/id in X.reagent_takes)
 		B.reagents.add_reagent(id, X.reagent_takes[id] * scale, safety = 1)
@@ -22,11 +22,11 @@
 		pur_set_temp(B, celsius)
 	return X
 
-/datum/unit_test/proc/pur_near(a, b, tolerance = 0.01)
+/datum/unit_test/proc/pur_near(a as num, b as num, tolerance = 0.01 as num) as num
 	return abs(a - b) <= tolerance
 
 /// The mixture with the contaminants a pour should filter: stock and one of each class.
-/datum/unit_test/proc/pur_dirty_source(stock = 50, each = 5)
+/datum/unit_test/proc/pur_dirty_source(stock = 50 as num, each = 5 as num) as /obj/item/reagent_containers/glass/beaker/bluespace
 	var/obj/item/reagent_containers/glass/beaker/bluespace/source = allocate(/obj/item/reagent_containers/glass/beaker/bluespace, test_floor())
 	source.reagents.add_reagent(REAGENT_ID_DEXALIN, stock, safety = 1)
 	for(var/id in list(REAGENT_ID_CONTAMINANT_INERT_FILLER, REAGENT_ID_CONTAMINANT_OILY_RESIDUE, REAGENT_ID_CONTAMINANT_ORGANIC_RESIDUE, REAGENT_ID_CONTAMINANT_HEAVY_METAL, REAGENT_ID_CONTAMINANT_SULFUR, REAGENT_ID_CONTAMINANT_REACTIVE, REAGENT_ID_CONTAMINANT_BIOLOGICAL))
@@ -34,11 +34,11 @@
 	return source
 
 /// The contaminant classes of pur_dirty_source().
-/datum/unit_test/proc/pur_classes()
+/datum/unit_test/proc/pur_classes() as /list
 	return list(REAGENT_ID_CONTAMINANT_INERT_FILLER, REAGENT_ID_CONTAMINANT_OILY_RESIDUE, REAGENT_ID_CONTAMINANT_ORGANIC_RESIDUE, REAGENT_ID_CONTAMINANT_HEAVY_METAL, REAGENT_ID_CONTAMINANT_SULFUR, REAGENT_ID_CONTAMINANT_REACTIVE, REAGENT_ID_CONTAMINANT_BIOLOGICAL)
 
 /// A funnel with `filter` in it, fitted on a fresh beaker (the slots filled the way the ops fill them).
-/datum/unit_test/proc/pur_funnelled_beaker(obj/item/chem_filter/filter)
+/datum/unit_test/proc/pur_funnelled_beaker(obj/item/chem_filter/filter) as /obj/item/reagent_containers/glass/beaker/bluespace
 	var/obj/item/reagent_containers/glass/beaker/bluespace/target = allocate(/obj/item/reagent_containers/glass/beaker/bluespace, test_floor())
 	var/obj/item/chem_funnel/funnel = allocate(/obj/item/chem_funnel, test_floor())
 	if(filter)
@@ -47,7 +47,7 @@
 	return target
 
 /// A material for the filters and catalysts: registered under `name` with the given stats, removed by pur_forget_material().
-/datum/unit_test/proc/pur_material(name, porosity = 0, catalysis = 0, antimicrobial = 0)
+/datum/unit_test/proc/pur_material(name as text, porosity = 0 as num, catalysis = 0 as num, antimicrobial = 0 as num) as /datum/material
 	var/datum/material/M = new /datum/material/processed_alloy
 	M.set_name(name)
 	M.set_display_name(name)
@@ -61,7 +61,7 @@
 	GLOB.name_to_material[name] = M
 	return M
 
-/datum/unit_test/proc/pur_forget_material(name)
+/datum/unit_test/proc/pur_forget_material(name as text) as null
 	GLOB.name_to_material -= name
 
 // ---- the hot plate ----

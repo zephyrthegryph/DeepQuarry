@@ -51,7 +51,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/seagull)
 	on_change(nameof(vore_fullness), ANY, then(PROC_REF(fullness_changed)))
 
 /// A full gull is slow: past two fullness steps it drags its feet, and speeds up again when it empties.
-/mob/living/simple_mob/vore/seagull/proc/fullness_changed(datum/act/A)
+/mob/living/simple_mob/vore/seagull/proc/fullness_changed(datum/act/A) as null
 	if(vore_fullness >= 2)
 		movement_cooldown = 10
 	else if(movement_cooldown == 10)

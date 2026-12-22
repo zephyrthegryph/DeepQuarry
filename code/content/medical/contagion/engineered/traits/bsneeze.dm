@@ -42,15 +42,15 @@ Bonus
 		else
 			SneezeTeleport(A, A.host)
 
-/datum/viral_trait/bsneeze/proc/SneezeTeleport(datum/affliction/contagion/engineered/A, mob/living/mob)
-	var/list/destination = list()
+/datum/viral_trait/bsneeze/proc/SneezeTeleport(datum/affliction/contagion/engineered/A, mob/living/mob) as num
+	var/list/destination /*: list(/obj/belly|/turf|null) */ = list()
 	var/place
 
-	for(var/mob/living/carbon/human/B in range(A.stage, mob))
+	for(var/mob/living/carbon/human/B in exterior_range(A.stage, mob))
 		if(can_spontaneous_vore(B, mob))
 			destination += vore_selected_of(B)
 
-	for(var/turf/T in range(A.stage, mob))
+	for(var/turf/T in exterior_range(A.stage, mob))
 		if(istype(T, /turf/space)) // No danger, this is just a fun/vore symptom
 			continue
 		destination += T

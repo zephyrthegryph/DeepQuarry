@@ -8,7 +8,7 @@
 	use_power = USE_POWER_IDLE
 	layer = ON_WINDOW_LAYER
 	on = 0
-	var/id_tag = null
+	var/id_tag = null //: text|null
 
 	/// Without it the feedback becomes horribly spammy.
 	COOLDOWN_DECLARE(feedback_cooldown)
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/machinery/mech_sensor)
 		return FALSE
 	return TRUE
 
-/obj/machinery/mech_sensor/proc/is_blocked(O as obj)
+/obj/machinery/mech_sensor/proc/is_blocked(O as obj) as num
 	if(istype(O, /obj/mecha/medical/odysseus))
 		var/obj/mecha/medical/odysseus/M = O
 		for(var/obj/item/mecha_parts/mecha_equipment/ME in M.equipment)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/mech_sensor)
 
 	return istype(O, /obj/mecha) || istype(O, /obj/vehicle)
 
-/obj/machinery/mech_sensor/proc/give_feedback(O as obj)
+/obj/machinery/mech_sensor/proc/give_feedback(O as obj) as null
 	var/block_message = span_warning("Movement control overridden. Area denial active.")
 	if(!COOLDOWN_FINISHED(src, feedback_cooldown))
 		return
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/mech_sensor)
 
 	COOLDOWN_START(src, feedback_cooldown, 5 SECONDS)
 
-/obj/machinery/mech_sensor/proc/enabled()
+/obj/machinery/mech_sensor/proc/enabled() as num
 	return on && !power_lost()
 
 /// The look (the draw sweep: from its template).

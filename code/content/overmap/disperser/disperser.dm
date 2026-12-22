@@ -13,7 +13,7 @@
 	if(panel_open)
 		. += "The maintenance panel is open."
 
-/obj/machinery/disperser/proc/wrench_used(datum/act/op/A)
+/obj/machinery/disperser/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!panel_open)
@@ -26,7 +26,7 @@
 	play_sfx(src, SFX_ITEMS_JAWS_PRY)
 	return OP_OK
 
-/obj/machinery/disperser/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/disperser/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
 CAPABILITIES(/obj/machinery/disperser)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/disperser)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 	default_parts()
 
-/obj/machinery/disperser/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/disperser/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(default_part_replacement(user, tool))

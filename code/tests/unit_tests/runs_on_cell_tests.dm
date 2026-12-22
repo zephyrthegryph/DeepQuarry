@@ -13,7 +13,7 @@
 	TEST_ASSERT(light.cell_powered, "a floodlight with a charged cell starts with cell power")
 	check()
 
-/datum/unit_test/runs_on_cell/proc/check()
+/datum/unit_test/runs_on_cell/proc/check() as null
 	return
 
 /datum/unit_test/runs_on_cell/steps_drain_without_crossing

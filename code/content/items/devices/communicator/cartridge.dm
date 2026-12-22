@@ -9,16 +9,16 @@
 	item_state = "electronic"
 	w_class = ITEMSIZE_TINY
 
-	var/list/internal_devices // Devices that can be toggled on to trigger on attack()
-	var/list/active_devices   // Devices that will be triggered on attack()
+	var/list/internal_devices /* Devices that can be toggled on to trigger on attack() */ //: list(/obj/item)
+	var/list/active_devices /* Devices that will be triggered on attack() */ //: list(/obj/item)
 	// ALLOW(instance_list): d: per-card UI state keyed by dynamic strings; few communicators
-	var/list/internal_data = list()	   // Data that shouldn't be updated every time nanoUI updates, or needs to persist between updates
+	var/list/internal_data = list() /* Data that shouldn't be updated every time nanoUI updates, or needs to persist between updates */ //: list(text = json|path|/datum)
 
 CAPABILITIES(/obj/item/commcard)
 	owns_many(nameof(internal_devices))
 
-/obj/item/commcard/proc/get_device_status()
-	var/list/L = list()
+/obj/item/commcard/proc/get_device_status() as /list /*returns: list(list(text = num|text))*/
+	var/list/L /*: list(list(text = num|text)) */ = list()
 	var/i = 1
 	for(var/obj/I in internal_devices)
 		if(I in active_devices)
@@ -30,11 +30,11 @@ CAPABILITIES(/obj/item/commcard)
 // cartridge.get_data() returns a list of tuples:
 // The field element is the tag used to access the information by the template
 // The value element is the actual data, and can take any form necessary for the template
-/obj/item/commcard/proc/get_data()
+/obj/item/commcard/proc/get_data() as /list /*returns: list(text = json)*/
 	return list()
 
 // Receives updates by external devices to the status displays
-/obj/item/commcard/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/item/commcard/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	internal_data["stat_display_special"] = signal.data["command"]
 	switch(signal.data["command"])
 		if("message")
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/item/commcard/engineering)
 	after_init(0, then(PROC_REF(find_grid_sensors)))
 
 /// Finds the power sensors, once the map has them.
-/obj/item/commcard/engineering/proc/find_grid_sensors(datum/act/timer/A)
+/obj/item/commcard/engineering/proc/find_grid_sensors(datum/act/timer/A) as null
 	internal_data["grid_sensors"] = find_powernet_sensors()
 	internal_data["powernet_target"] = ""
 
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/commcard/signal)
 
 /obj/item/commcard/supply/get_data()
 	// Supply records data
-	var/list/shuttle_status = get_supply_shuttle_status()
+	var/list/shuttle_status /*: list(text = null|num|text) */ = get_supply_shuttle_status()
 	var/list/orders = get_supply_orders()
 	var/list/receipts = get_supply_receipts()
 	var/list/misc_supply_data = get_misc_supply_data() // Packaging this stuff externally so it's less hardcoded into the specific cartridge
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/item/commcard/head)
 	setup(PROC_REF(join_status_radio))
 
 /// Its setup hook: registers the commcard with the Radio controller to receive updates to the status displays.
-/obj/item/commcard/head/proc/join_status_radio()
+/obj/item/commcard/head/proc/join_status_radio() as null
 	SSradio.add_object(src, 1435)
 
 /obj/item/commcard/head/get_data()
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/item/commcard/head)
 	data[++data.len] = list("field" = "sec_records", "value" = get_sec_records())
 
 	// Supply records data
-	var/list/shuttle_status = get_supply_shuttle_status()
+	var/list/shuttle_status /*: list(text = null|num|text) */ = get_supply_shuttle_status()
 	var/list/orders = get_supply_orders()
 	var/list/receipts = get_supply_receipts()
 	var/list/misc_supply_data = get_misc_supply_data() // Packaging this stuff externally so it's less hardcoded into the specific cartridge
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/item/commcard/head/ce)
 	after_init(0, then(PROC_REF(find_grid_sensors)))
 
 /// Finds the power sensors, once the map has them.
-/obj/item/commcard/head/ce/proc/find_grid_sensors(datum/act/timer/A)
+/obj/item/commcard/head/ce/proc/find_grid_sensors(datum/act/timer/A) as null
 	internal_data["grid_sensors"] = find_powernet_sensors()
 	internal_data["powernet_target"] = ""
 
@@ -418,7 +418,7 @@ CAPABILITIES(/obj/item/commcard/head/captain)
 	data[++data.len] = list("field" = "powernet_target", "value" = get_powernet_target(internal_data["powernet_target"]))
 
 	// Supply records data
-	var/list/shuttle_status = get_supply_shuttle_status()
+	var/list/shuttle_status /*: list(text = null|num|text) */ = get_supply_shuttle_status()
 	var/list/orders = get_supply_orders()
 	var/list/receipts = get_supply_receipts()
 	var/list/misc_supply_data = get_misc_supply_data() // Packaging this stuff externally so it's less hardcoded into the specific cartridge
@@ -455,7 +455,7 @@ CAPABILITIES(/obj/item/commcard/head/captain)
 	internal_data = list("shuttle_door_code" = "smindicate") // Copied from PDA code
 
 /// Declared setup: prepare shuttle doors, after its parents initialize.
-/obj/item/commcard/mercenary/proc/prepare_shuttle_doors()
+/obj/item/commcard/mercenary/proc/prepare_shuttle_doors() as null
 	internal_data["shuttle_doors"] = find_blast_doors()
 
 /obj/item/commcard/mercenary/get_data()

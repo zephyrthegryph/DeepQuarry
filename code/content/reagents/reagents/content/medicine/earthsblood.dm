@@ -18,7 +18,7 @@
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 	scannable = SCANNABLE_BENEFICIAL
 
-/datum/reagent/earthsblood/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/earthsblood/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// The healing is the treatment_tags profile; the Tithe is paid here.
 	M.status_at_least(STAT_DRUGGED, 20)
 	M.status_at_least(STAT_HALLUCINATING, 3)

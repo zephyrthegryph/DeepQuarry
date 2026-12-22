@@ -6,6 +6,6 @@
  * * ID: An ID card that decides if we can gain access to doors that would otherwise block a turf
  * * simulated_only: Do we only worry about turfs with simulated atmos, most notably things that aren't space?
 */
-/turf/proc/LinkBlockedWithAccess(turf/destination_turf, proc_caller, ID)
+/turf/proc/LinkBlockedWithAccess(turf/destination_turf, proc_caller, ID) as num
 	var/static/datum/pathfinding/whatever = new
 	return !global.default_pathfinding_adjacency(src, destination_turf, GLOB.generic_pathfinding_actor, whatever)

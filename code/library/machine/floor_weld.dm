@@ -20,7 +20,7 @@ MSG_DEF_SELF(floor_weld/loose_examine, "It is not secured in place!")
 MSG_DEF_SELF(floor_weld/bolted_examine, "It has been bolted down securely, but not welded into place.")
 MSG_DEF_SELF(floor_weld/welded_examine, "It has been bolted down securely and welded down into place.")
 
-CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, key = NONE, busy = null, weld_time = 2 SECONDS, changed = null)
+CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, key = NONE, busy /*: text|null */ = null, weld_time /*: num */ = 2 SECONDS, changed /*: text|null */ = null)
 
 /datum/capability/lib/floor_weld
 
@@ -33,11 +33,11 @@ CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, ke
 			needs(req(CAP_PROC(not_loose))), then(CAP_PROC(weld_toggled)), says(CAP_PROC(weld_message))),
 		examine_line(CAP_PROC(examine_rung)))
 
-/datum/capability/lib/floor_weld/proc/not_welded(datum/act/A)
+/datum/capability/lib/floor_weld/proc/not_welded(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return (M.floor_weld_state() != FLOOR_WELD_WELDED) ? null : MSG(floor_weld/needs_unwelding)
 
-/datum/capability/lib/floor_weld/proc/not_loose(datum/act/A)
+/datum/capability/lib/floor_weld/proc/not_loose(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return (M.floor_weld_state() != FLOOR_WELD_LOOSE) ? null : MSG(floor_weld/needs_bolting)
 
@@ -52,26 +52,26 @@ CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, ke
 	return OP_OK
 
 /// The holder's own reaction to the rung's move, when it named one.
-/datum/capability/lib/floor_weld/proc/rung_moved(datum/act/op/A)
+/datum/capability/lib/floor_weld/proc/rung_moved(datum/act/op/A) as null
 	if(changed)
 		call_named(A.holder, changed, A)
 
-/datum/capability/lib/floor_weld/proc/bolt_message(datum/act/A)
+/datum/capability/lib/floor_weld/proc/bolt_message(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return M.floor_weld_state() == FLOOR_WELD_BOLTED ? /datum/msg/floor_weld/bolted : /datum/msg/floor_weld/unbolted
 
 /// The welder: a bolted machine is welded down, a welded one is cut free.
-/datum/capability/lib/floor_weld/proc/weld_toggled(datum/act/op/A)
+/datum/capability/lib/floor_weld/proc/weld_toggled(datum/act/op/A) as num
 	var/obj/machinery/M = A.holder
 	M.floor_weld_set_state(M.floor_weld_state() == FLOOR_WELD_BOLTED ? FLOOR_WELD_WELDED : FLOOR_WELD_BOLTED)
 	rung_moved(A)
 	return OP_OK
 
-/datum/capability/lib/floor_weld/proc/weld_message(datum/act/A)
+/datum/capability/lib/floor_weld/proc/weld_message(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	return M.floor_weld_state() == FLOOR_WELD_WELDED ? /datum/msg/floor_weld/welded : /datum/msg/floor_weld/cut_free
 
-/datum/capability/lib/floor_weld/proc/examine_rung(datum/act/A)
+/datum/capability/lib/floor_weld/proc/examine_rung(datum/act/A) /*returns: path*/
 	var/obj/machinery/M = A.holder
 	switch(M.floor_weld_state())
 		if(FLOOR_WELD_LOOSE)
@@ -81,10 +81,10 @@ CAPABILITY_TYPE(floor_weld, CAP_FLOOR_WELD, /datum/capability/lib/floor_weld, ke
 	return /datum/msg/floor_weld/welded_examine
 
 /// The shared ladder uses the concrete holder's saved rung; unrelated machines own no rung.
-/obj/machinery/proc/floor_weld_state()
+/obj/machinery/proc/floor_weld_state() as num
 	READS_FROM()
 	CRASH("floor_weld: [type] does not implement its rung reader")
 READS_AS(/obj/machinery/proc/floor_weld_state, state)
 
-/obj/machinery/proc/floor_weld_set_state(rung)
+/obj/machinery/proc/floor_weld_set_state(rung as num) as num
 	CRASH("floor_weld: [type] does not implement its rung setter")

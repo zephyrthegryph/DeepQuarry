@@ -1,4 +1,4 @@
-/datum/antagonist/proc/equip(mob/living/carbon/human/player)
+/datum/antagonist/proc/equip(mob/living/carbon/human/player) as num
 
 	if(!istype(player))
 		return 0
@@ -11,7 +11,7 @@
 				spent(thing)
 	return 1
 
-/datum/antagonist/proc/unequip(mob/living/carbon/human/player)
+/datum/antagonist/proc/unequip(mob/living/carbon/human/player) as num
 	if(!istype(player))
 		return 0
 	return 1

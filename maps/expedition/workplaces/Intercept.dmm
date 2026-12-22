@@ -1,0 +1,20 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/wall/glass,/area/generated_station)
+"ad" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+"ae" = (/obj/machinery/computer/communications{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+"af" = (/obj/machinery/telecomms/server{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+"ag" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+"ah" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+"ai" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Intercept"})
+
+(1,1,1) = {"
+aaaaaaababacacacababaa
+ababababadaeadaeadabab
+abafafadadagadagadadab
+abadadadadadadadadadab
+abadadahadahadahadadab
+abadadadadadadadadadab
+abafafadadaiadaiadabab
+ababababababababababaa
+"}

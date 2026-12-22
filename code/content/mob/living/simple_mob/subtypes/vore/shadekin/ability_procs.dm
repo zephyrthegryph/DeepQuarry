@@ -14,7 +14,7 @@
 
 	return ..()
 
-/mob/living/simple_mob/shadekin/zMove(direction)
+/mob/living/simple_mob/shadekin/zMove(direction as num)
 	if(shadekin.in_phase)
 		var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
 		if(destination)

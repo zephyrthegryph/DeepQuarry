@@ -14,7 +14,7 @@ REGISTRY_MEMBERSHIP(/obj/item/organ/internal/brain, REGISTRY_BRAIN_ORGANS)
 	/// through defib_window_left(); sync_defib_window() charges it on the body clock.
 	var/defib_elapsed = 0 as num
 	/// clock_now(CLOCK_BIO) of the last sync, or null before the first.
-	var/tmp/defib_clock_at
+	var/tmp/defib_clock_at as num|null
 	/// Whether that reading came from the owner's clock (TRUE) or the loose brain's own.
 	var/tmp/defib_clock_on_owner = FALSE as num
 	/// Whether the window was running down (dead or loose, not preserved) since the last sync.
@@ -37,18 +37,18 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 #undef BRAIN_NATURAL_HEAL_FRACTION
 
 /// The whole defibrillation window, deciseconds of biological time (config minutes).
-/proc/defib_window_length()
+/proc/defib_window_length() as num
 	return CONFIG_GET(number/defib_timer) MINUTES
 
 /// The last part of the window, deciseconds, in which a revival costs brain damage.
-/proc/defib_braindamage_length()
+/proc/defib_braindamage_length() as num
 	return min(defib_window_length(), CONFIG_GET(number/defib_braindamage_timer) MINUTES)
 
 /// Charge the defib window for the biological time since the last sync: it runs down while the
 /// brain is dead or loose (unless preserved) and recovers while its owner lives. Time is read
 /// from the owner's CLOCK_BIO (stasis stops it) or, loose, the brain's own. Idempotent, so any
 /// reader may call it; death, revival, removal and insertion call it at the transition.
-/obj/item/organ/internal/brain/proc/sync_defib_window()
+/obj/item/organ/internal/brain/proc/sync_defib_window() as null
 	var/on_owner = !!owner
 	var/now = clock_now(owner || src, CLOCK_BIO)
 	if(!isnull(defib_clock_at) && on_owner == defib_clock_on_owner && now > defib_clock_at)
@@ -67,20 +67,20 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 	return max(0, defib_window_length() - defib_elapsed)
 
 /// A fresh window (revival restore, a new brain).
-/obj/item/organ/internal/brain/proc/reset_defib_window()
+/obj/item/organ/internal/brain/proc/reset_defib_window() as null
 	defib_elapsed = 0
 	defib_clock_at = null
 	sync_defib_window()
 
 /// Close the window outright.
-/obj/item/organ/internal/brain/proc/expire_defib_window()
+/obj/item/organ/internal/brain/proc/expire_defib_window() as null
 	defib_elapsed = defib_window_length()
 	defib_clock_at = null
 	sync_defib_window()
 
 /// Neural injury a revival now should leave (CPR and defib share it): none while more than the
 /// brain-damage stretch of the window is left, rising linearly to max_damage as it closes.
-/obj/item/organ/internal/brain/proc/revival_brain_damage(current_neural) as num
+/obj/item/organ/internal/brain/proc/revival_brain_damage(current_neural as num) as num
 	var/stretch = defib_braindamage_length()
 	var/left = defib_window_left()
 	if(stretch <= 0 || left >= stretch)
@@ -90,10 +90,10 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 	var/target = LERP(max_damage, current_neural, freshness)
 	return max(0, between(current_neural, target, max_damage) - current_neural)
 
-/obj/item/organ/internal/brain/proc/can_assist()
+/obj/item/organ/internal/brain/proc/can_assist() as num
 	return can_assist
 
-/obj/item/organ/internal/brain/proc/implant_assist(targ_icon_state = null)
+/obj/item/organ/internal/brain/proc/implant_assist(targ_icon_state = null as text) as null
 	name = "[owner.real_name]'s assisted [initial(name)]"
 	if(targ_icon_state)
 		set_icon_state(targ_icon_state)
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 /obj/item/organ/internal/brain/digitize()
 	replace_self_with(/obj/item/organ/internal/mmi_holder/robot)
 
-/obj/item/organ/internal/brain/handle_germ_effects(cycles)
+/obj/item/organ/internal/brain/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 
@@ -126,21 +126,21 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 			owner.custom_pain("Your feel very dizzy for a moment!",0)
 			owner.status_at_least(STAT_CONFUSED, 2)
 
-/obj/item/organ/internal/brain/proc/replace_self_with(replace_path)
+/obj/item/organ/internal/brain/proc/replace_self_with(replace_path /*: path */) as null
 	var/mob/living/carbon/human/tmp_owner = owner
 	replaced_by(src)
 	if(tmp_owner)
 		new replace_path(tmp_owner, 1) // takes the freed brain slot
 		tmp_owner = null
 
-/obj/item/organ/internal/brain/proc/prepare_brain_host()
+/obj/item/organ/internal/brain/proc/prepare_brain_host() as null
 	sync_defib_window()
 	make_mind_host(src)
 
 /// THE brain-death decision. A brain at 100% damage, or a dead organ, cannot
 /// be defibrillated or treated back: the person needs a resleeve. Defib,
 /// the humanoid body plan, scanners, MMIs and the brain view all ask this.
-/obj/item/organ/internal/brain/proc/is_brain_dead()
+/obj/item/organ/internal/brain/proc/is_brain_dead() as num
 	return (status & ORGAN_DEAD) || (max_damage && damage >= max_damage)
 
 /// A brain-dead brain is not repaired back: revival goes through resleeving.
@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/organ/internal/brain)
 /// Brain-slot interface (audit P2-D9): whatever organ sits in O_BRAIN (a brain, an MMI holder,
 /// a posibrain) answers how well it still runs the body, 0..1 in tenths. Callers type the slot's
 /// occupant as /obj/item/organ/internal and ask this; no occupant duck-types brain procs.
-/obj/item/organ/internal/proc/get_control_efficiency()
+/obj/item/organ/internal/proc/get_control_efficiency() as num
 	return max_damage ? max(0, 1 - round(damage / max_damage, 0.1)) : 1
 
 /obj/item/organ/internal/brain/pariah_brain
@@ -232,11 +232,11 @@ CAPABILITIES(/obj/item/organ/internal/brain/slime)
 	on_notice(/datum/notice/transformed/promethean_revival, then(PROC_REF(revival_reacted)))
 
 /// Matches the core to the Promethean's starting colour, once the body has placed it.
-/obj/item/organ/internal/brain/slime/proc/match_core_color(datum/act/timer/A)
+/obj/item/organ/internal/brain/slime/proc/match_core_color(datum/act/timer/A) as null
 	//Match the core to the Promethean's starting color.
 	if(ishuman(owner)) // placed in its limb by now
 		var/mob/living/carbon/human/H = owner
-		var/list/skin = hex2rgb(H.looks.skin_color)
+		var/list/skin /*: list(num) */ = hex2rgb(H.looks.skin_color)
 		set_color(rgb(min(skin[1] + 40, 255), min(skin[2] + 40, 255), min(skin[3] + 40, 255)))
 
 /obj/item/organ/internal/brain/slime/proc/reviveBody() as num
@@ -293,7 +293,7 @@ CAPABILITIES(/transformation/chem/instant/promethean_brain_revival)
 /// Phoron revived a promethean core: the core regrows its body (brain/slime/revival_reacted()).
 /datum/notice/transformed/promethean_revival
 
-/obj/item/organ/internal/brain/slime/proc/revival_reacted(datum/act/notice/A)
+/obj/item/organ/internal/brain/slime/proc/revival_reacted(datum/act/notice/A) as null
 	if(reviveBody())
 		visible_message(span_notice("[src] bubbles, surrounding itself with a rapidly expanding mass of slime!"))
 	else
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/grey/colormatch)
 // organ, and its questions are answered from the organ. The organ keeps every
 // lesion across body -> view -> MMI -> body, so damage and treatment carry on.
 
-/mob/living/carbon/brain/injure(kind, amount, zone = null, atom/source = null, armor = 0, affliction = null, flags = NONE)
+/mob/living/carbon/brain/injure(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null, datum/source = null, armor = 0 as num, affliction /*: path */ = null, flags = NONE as num)
 	var/obj/item/organ/internal/brain/tissue = host_tissue()
 	if(!tissue)
 		return ..()
@@ -333,7 +333,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/grey/colormatch)
 	. = tissue.apply_lesion_damage(amount, lesion_type, TRUE)
 	refresh_host_status()
 
-/mob/living/carbon/brain/mend(tag, amount, target = null)
+/mob/living/carbon/brain/mend(tag as text, amount as num, target /*: text|/obj/item/organ */ = null)
 	var/obj/item/organ/internal/brain/tissue = host_tissue()
 	if(!tissue)
 		return ..()
@@ -350,7 +350,7 @@ CAPABILITIES(/obj/item/organ/internal/brain/grey/colormatch)
 		return 1
 	return clamp(1 - tissue.damage / tissue.max_damage, 0, 1)
 
-/mob/living/carbon/brain/injury_load(category)
+/mob/living/carbon/brain/injury_load(category as num)
 	var/obj/item/organ/internal/brain/tissue = host_tissue()
 	if(!tissue)
 		return ..()

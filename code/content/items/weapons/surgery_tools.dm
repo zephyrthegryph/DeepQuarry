@@ -23,7 +23,7 @@ CAPABILITIES(/obj/item/surgical)
 	configure(item_handling(cavity_implantable = FALSE))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_WELDINGTOOL, pickup = SFX_ITEMS_PICKUP_WELDINGTOOL))
 
-/obj/item/surgical/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/surgical/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(stance == I_HELP)	//A tad messy, but this should stop people from smacking their patients in surgery
 		return NONE
 	..()

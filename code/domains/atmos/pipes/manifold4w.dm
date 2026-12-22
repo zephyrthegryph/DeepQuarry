@@ -25,7 +25,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold4w)
 	ref_one(nameof(node3))
 	ref_one(nameof(node4))
 
-/obj/machinery/atmospherics/pipe/manifold4w/proc/prepare_pipe_renderer()
+/obj/machinery/atmospherics/pipe/manifold4w/proc/prepare_pipe_renderer() as null
 	set_alpha(255)
 	set_icon(null)
 
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold4w)
 	else
 		set_leaking(TRUE)
 
-/obj/machinery/atmospherics/pipe/manifold4w/change_color(new_color)
+/obj/machinery/atmospherics/pipe/manifold4w/change_color(new_color as text)
 	..()
 	//for updating connected atmos device pipes (i.e. vents, manifolds, etc)
 	if(node1)
@@ -97,28 +97,28 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe/manifold4w)
 	add_underlay(T, node3, EAST, icon_connect_type)
 	add_underlay(T, node4, WEST, icon_connect_type)
 
-/obj/machinery/atmospherics/pipe/manifold4w/hide(i)
+/obj/machinery/atmospherics/pipe/manifold4w/hide(i as num)
 	..()
 	update_underlays()
 
 /obj/machinery/atmospherics/pipe/manifold4w/atmos_init()
 
-	for(var/obj/machinery/atmospherics/target in get_step(src, NORTH))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, NORTH))
 		if (can_be_node(target, 1))
 			rel_set(src, nameof(node1), target)
 			break
 
-	for(var/obj/machinery/atmospherics/target in get_step(src, SOUTH))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, SOUTH))
 		if (can_be_node(target, 2))
 			rel_set(src, nameof(node2), target)
 			break
 
-	for(var/obj/machinery/atmospherics/target in get_step(src, EAST))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, EAST))
 		if (can_be_node(target, 3))
 			rel_set(src, nameof(node3), target)
 			break
 
-	for(var/obj/machinery/atmospherics/target in get_step(src, WEST))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, WEST))
 		if (can_be_node(target, 4))
 			rel_set(src, nameof(node4), target)
 			break

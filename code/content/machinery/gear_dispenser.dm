@@ -8,23 +8,21 @@
 #define GD_UNLIMITED	8		// will not deplete amount when gear is taken
 #define GD_UNIQUE		16		// each instance of this will allow people to take 1 thing
 
-GLOBAL_LIST_EMPTY(dispenser_presets)
-
 // Standard generic item list
 /datum/gear_disp
 	var/name = "gear" as text
-	var/list/to_spawn
+	var/list/to_spawn //: list(path)
 	var/amount = 0 as num
-	var/list/req_one_access
+	var/list/req_one_access //: list(num)
 
-/datum/gear_disp/proc/allowed(mob/living/carbon/human/user)
+/datum/gear_disp/proc/allowed(mob/living/carbon/human/user) as num
 	if(LAZYLEN(req_one_access))
 		var/accesses = user.GetAccess()
 		return has_access(null, req_one_access, accesses)
 
 	return 1
 
-/datum/gear_disp/proc/spawn_gear(turf/T, mob/living/carbon/human/user)
+/datum/gear_disp/proc/spawn_gear(turf/T, mob/living/carbon/human/user) as /list /*returns: list(/obj/item)*/
 	var/list/spawned = list()
 	for(var/O in to_spawn)
 		spawned += new O(T)
@@ -34,8 +32,8 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 /datum/gear_disp/custom
 	name = "custom"
 	// Can do either/or of these
-	var/ckey_allowed
-	var/character_allowed
+	var/ckey_allowed //: text|null
+	var/character_allowed //: text|null
 
 /datum/gear_disp/custom/allowed(mob/living/carbon/human/user)
 	if(ckey_allowed && user.ckey != ckey_allowed)
@@ -54,8 +52,8 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 // Voidsuits can have bits jammed onto them
 /datum/gear_disp/voidsuit
 	//var/list/to_spawn // Put other stuff that ISN'T one of the below
-	var/voidsuit_type
-	var/voidhelmet_type
+	var/voidsuit_type //: path|null
+	var/voidhelmet_type //: path|null
 	var/magboots_type //: path|null
 	var/life_support = TRUE as num // try to spawn a tank or suit cooler
 	var/refit = TRUE as num // should we adapt this to the user's species
@@ -77,7 +75,7 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	var/obj/item/clothing/head/helmet/space/void/voidhelmet
 	var/obj/item/clothing/shoes/magboots/magboots
 
-	var/spawned = list()
+	var/list/spawned = list()
 
 	voidsuit = new voidsuit_type(T)
 	spawned += voidsuit // We only add the voidsuit so the game doesn't try to put the tank/helmet/boots etc into their hands
@@ -129,8 +127,8 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 /datum/gear_disp/voidsuit/custom
 	name = "custom voidsuit"
 	// Can do either/or of these
-	var/ckey_allowed
-	var/character_allowed
+	var/ckey_allowed //: text|null
+	var/character_allowed //: text|null
 
 /datum/gear_disp/voidsuit/custom/allowed(mob/living/carbon/human/user)
 	if(ckey_allowed && user.ckey != ckey_allowed)
@@ -149,12 +147,12 @@ GLOBAL_LIST_EMPTY(dispenser_presets)
 	icon_state = "geardispenser"
 	anchored = TRUE
 	density = TRUE
-	var/list/dispenses
+	var/list/dispenses //: list(path /datum/gear_disp)
 	var/datum/gear_disp/one_setting
 	/// The type one_setting starts as (owns_one(starts = nameof(one_setting_type))).
 	var/one_setting_type = null //: path /datum/gear_disp|null
 	var/dispenser_flags = GD_NOGREED|GD_UNLIMITED as num
-	var/list/unique_dispense_list
+	var/list/unique_dispense_list //: list(text)
 	var/needs_power = 0 as num
 	//req_one_access = list(whatever) // Note that each gear datum can have access, too.
 
@@ -173,11 +171,11 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	return msg_reason("Your moral standards prevent you from emagging this machine!")
 
 /// Why the dispenser can't be emagged, or null.
-/obj/machinery/gear_dispenser/proc/emag_refusal(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	return null
 
-/obj/machinery/gear_dispenser/proc/make_gear_entries()
-	var/list/real_gear_list = list()
+/obj/machinery/gear_dispenser/proc/make_gear_entries() as null
+	var/list/real_gear_list /*: list(text = /datum/gear_disp) */ = list()
 	for(var/gear in dispenses)
 		var/datum/gear_disp/S = new gear
 		real_gear_list[S.name] = S
@@ -185,7 +183,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 
 
 
-/obj/machinery/gear_dispenser/proc/interaction_use(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/interaction_use(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	if(dispenser_flags & GD_ONEITEM)
 		if(can_use(user))
@@ -198,11 +196,11 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	return OP_OK
 
 /// The dispenser is busy while the list is open; a cancel or a failed re-check frees it.
-/obj/machinery/gear_dispenser/proc/dispense_cancelled()
+/obj/machinery/gear_dispenser/proc/dispense_cancelled() as null
 	set_dispenser_flags(dispenser_flags & ~GD_BUSY)
 
 
-/obj/machinery/gear_dispenser/proc/can_use(mob/living/carbon/human/user)
+/obj/machinery/gear_dispenser/proc/can_use(mob/living/carbon/human/user) as num
 	var/list/used_by = GLOB.gear_distributed_to["[type]"]
 	if(needs_power && !operable())
 		to_chat(user,span_warning("The machine does not respond to your prodding."))
@@ -237,18 +235,18 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 		play_sfx(src, SFX_MACHINES_BUZZ_SIGH, 2)
 		return 0
 
-/obj/machinery/gear_dispenser/proc/get_gear_list(mob/living/carbon/human/user)
+/obj/machinery/gear_dispenser/proc/get_gear_list(mob/living/carbon/human/user) as /list /*returns: list(path = /datum/gear_disp)*/
 	if(emagged())
 		return dispenses
 
-	var/list/choices = list()
+	var/list/choices /*: list(path = /datum/gear_disp) */ = list()
 	for(var/choice in dispenses)
 		var/datum/gear_disp/G = dispenses[choice]
 		if(G.allowed(user))
 			choices[choice] = G
 	return choices
 
-/obj/machinery/gear_dispenser/proc/dispense(datum/gear_disp/S,mob/living/carbon/human/user,greet=TRUE)
+/obj/machinery/gear_dispenser/proc/dispense(datum/gear_disp/S,mob/living/carbon/human/user,greet=TRUE as num) as num
 	if(!S.amount && !(dispenser_flags & GD_UNLIMITED))
 		to_chat(user,span_warning("There are no more [S.name]s left!"))
 		set_dispenser_flags(dispenser_flags & ~GD_BUSY)
@@ -264,7 +262,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	after(src, dispense_anim_time, PROC_REF(dispense_finish), with = list(S, user, greet), keeps_dead = TRUE)
 
 /// The dispensing animation is over: hand the gear out.
-/obj/machinery/gear_dispenser/proc/dispense_finish(datum/gear_disp/S, mob/living/carbon/human/user, greet)
+/obj/machinery/gear_dispenser/proc/dispense_finish(datum/gear_disp/S, mob/living/carbon/human/user, greet) as num
 	set_dispenser_flags(dispenser_flags & ~GD_BUSY)
 	var/turf/T = get_turf(src)
 	if(!(S && T)) // in case we got destroyed while we slept
@@ -280,16 +278,16 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 /// Deciseconds animate_dispensing() takes; dispense() hands the gear out after it.
 /obj/machinery/gear_dispenser/var/dispense_anim_time = 45 as num
 
-/obj/machinery/gear_dispenser/proc/animate_dispensing()
+/obj/machinery/gear_dispenser/proc/animate_dispensing() as null
 	flick("[icon_state]-scan",src)
 	visible_message("\The [src] scans its user.", runemessage = "hums")
 	after(src, 3 SECONDS, PROC_REF(animate_dispensing_flick))
 
-/obj/machinery/gear_dispenser/proc/animate_dispensing_flick()
+/obj/machinery/gear_dispenser/proc/animate_dispensing_flick() as null
 	flick("[icon_state]-dispense",src)
 	set_dispenser_flags(dispenser_flags | GD_BUSY)
 
-/obj/machinery/gear_dispenser/proc/on_emag(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/on_emag(datum/act/op/A) as num
 	set_emagged(TRUE)
 	act_message(A.actor, src, others = span_warning("%U% slides a weird looking ID into %T%!"), \
 		blind = span_warning("You temporarily short the safety mechanisms."))
@@ -316,7 +314,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser)
 	/// The scanner is working while the gear is being dispensed (drawn as the "working" layer).
 	var/dispense_working = FALSE as num
 
-/obj/machinery/gear_dispenser/suit_fancy/proc/create_display_door()
+/obj/machinery/gear_dispenser/suit_fancy/proc/create_display_door() as null
 	rel_set(src, nameof(door), add_vis_overlay("closed", layer = 4, unique = TRUE)) // the vis overlay service owns it
 
 
@@ -345,7 +343,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/suit_fancy)
 	ref_one(nameof(door), /obj/effect/overlay/vis)
 	ref_one(nameof(held_gear_disp), /datum/gear_disp)
 
-/obj/machinery/gear_dispenser/suit_fancy/proc/interaction_take(datum/act/op/A)
+/obj/machinery/gear_dispenser/suit_fancy/proc/interaction_take(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	if(held_gear_disp())
 		var/turf/T = get_turf(user)
@@ -358,7 +356,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/suit_fancy)
 		return TRUE
 	return OP_DECLINE
 
-/obj/machinery/gear_dispenser/suit_fancy/dispense(datum/gear_disp/S,mob/living/carbon/human/user,greet=TRUE)
+/obj/machinery/gear_dispenser/suit_fancy/dispense(datum/gear_disp/S,mob/living/carbon/human/user,greet=TRUE as num)
 	if(!S.amount && !(dispenser_flags & GD_UNLIMITED))
 		to_chat(user,span_warning("There are no more [S.name]s left!"))
 		set_dispenser_flags(dispenser_flags & ~GD_BUSY)
@@ -394,10 +392,10 @@ CAPABILITIES(/obj/machinery/gear_dispenser/suit_fancy)
 	flick("anim_open", door)
 	after(src, 1.05 SECONDS, PROC_REF(animate_dispensing_lit))
 
-/obj/machinery/gear_dispenser/suit_fancy/proc/animate_dispensing_lit()
+/obj/machinery/gear_dispenser/suit_fancy/proc/animate_dispensing_lit() as null
 	set_dispense_working(FALSE)
 
-/obj/machinery/gear_dispenser/suit_fancy/proc/animate_close()
+/obj/machinery/gear_dispenser/suit_fancy/proc/animate_close() as null
 	door.icon_state = "closed"
 	flick("anim_close", door)
 
@@ -409,7 +407,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	derives(nameof(dispenses), PROC_REF(custom_gear))
 
 /// Every custom gear set there is (derives(), at init, before make_gear_entries() reads it).
-/obj/machinery/gear_dispenser/custom/proc/custom_gear(target)
+/obj/machinery/gear_dispenser/custom/proc/custom_gear(target) as /list /*returns: list(path)*/
 	return subtypesof(/datum/gear_disp/custom)
 
 ////////////////////////////// ERT SUIT DISPENSERS ///////////////////////////
@@ -661,16 +659,16 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 	VV_DROPDOWN_OPTION("admin_add", "Add New Gear")
 
 
-/obj/machinery/gear_dispenser/proc/vv_topic_admin_add(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/vv_topic_admin_add(datum/act/op/A) as num
 	gear_pack_load(A.actor, A.answer?.value)
 	A.actor.client?.debug_variables(src)
 	return OP_OK
 
-/obj/machinery/gear_dispenser/proc/gear_pack_load(mob/user, input)
+/obj/machinery/gear_dispenser/proc/gear_pack_load(mob/user, input) as null
 	if(isnull(input))
 		return
 
-	var/list/parsed = json_decode(input)
+	var/list/parsed /*: json */ = json_decode(input)
 
 	if(!islist(parsed))
 		return
@@ -680,7 +678,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/custom)
 		if(!islist(entry))
 			continue
 		var/list/this_entry = entry
-		var/option_name = this_entry["menuoption"]
+		var/option_name = text_or_null(this_entry["menuoption"])
 		var/list/types = this_entry["gearlist"]
 		var/list/access = this_entry["req_one_access"]
 
@@ -855,10 +853,10 @@ CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 /obj/machinery/gear_dispenser/adventure_box/var/discarded = FALSE as num
 
 /// Rolled before init (rolls()): whether this box is one of those removed.
-/obj/machinery/gear_dispenser/adventure_box/proc/roll_discarded(datum/roller/R)
+/obj/machinery/gear_dispenser/adventure_box/proc/roll_discarded(datum/roller/R) as num
 	return R.chance(chance_to_delete)
 
-/obj/machinery/gear_dispenser/adventure_box/proc/discard_rolled(datum/act/A)
+/obj/machinery/gear_dispenser/adventure_box/proc/discard_rolled(datum/act/A) as null
 	if(discarded)
 		spent(src)
 
@@ -929,7 +927,7 @@ CAPABILITIES(/obj/machinery/gear_dispenser/adventure_box)
 		/datum/gear_disp/adventure_box/weapon
 		)
 
-/obj/machinery/gear_dispenser/proc/gear_has_selection(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/gear_has_selection(datum/act/op/A) as num
 	return !(dispenser_flags & GD_ONEITEM)
 
 /// The prompt owns the dispenser's temporary busy state; every end path dismisses it.
@@ -975,7 +973,7 @@ CAPABILITIES(/datum/prompt/choice/gear_dispenser)
 /obj/machinery/gear_dispenser/suit_fancy/proc/held_gear_disp() as /datum/gear_disp
 	return held_gear_disp
 
-/obj/machinery/gear_dispenser/proc/gear_pack_example(datum/act/op/A)
+/obj/machinery/gear_dispenser/proc/gear_pack_example(datum/act/op/A) as text
 	return @{"[
 	{
 		"menuoption": "Cool suit one",
@@ -988,11 +986,11 @@ CAPABILITIES(/datum/prompt/choice/gear_dispenser)
 	}
 ]"}
 
-/obj/machinery/gear_dispenser/proc/register_distribution_bucket()
+/obj/machinery/gear_dispenser/proc/register_distribution_bucket() as null
 	if(!GLOB.gear_distributed_to["[type]"] && (dispenser_flags & GD_NOGREED))
 		GLOB.gear_distributed_to["[type]"] = list()
 
 #undef GD_NOGREED
 
-/obj/machinery/gear_dispenser/proc/build_dispenses()
+/obj/machinery/gear_dispenser/proc/build_dispenses() as /list /*returns: list(path /datum/gear_disp/trash)*/
 	return list(/datum/gear_disp/trash)

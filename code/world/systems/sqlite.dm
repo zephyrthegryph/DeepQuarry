@@ -15,7 +15,7 @@ SYSTEM_DEF(sqlite)
 		init_schema(sqlite_db)
 	return
 
-/datum/system/sqlite/proc/connect()
+/datum/system/sqlite/proc/connect() as null
 	if(!CONFIG_GET(flag/sqlite_enabled))
 		return
 
@@ -30,7 +30,7 @@ SYSTEM_DEF(sqlite)
 		log_sql("Sqlite database connected.")
 
 // Makes the tables, if they do not already exist in the sqlite file.
-/datum/system/sqlite/proc/init_schema(database/sqlite_object)
+/datum/system/sqlite/proc/init_schema(database/sqlite_object) as null
 	// Feedback table.
 	// Note that this is for direct feedback from players using the in-game feedback system and NOT for stat tracking.
 	// Player ckeys are not stored in this table as a unique key due to a config option to hash the keys to encourage more honest feedback.
@@ -64,7 +64,7 @@ SYSTEM_DEF(sqlite)
 // General error checking for SQLite.
 // Returns true if something went wrong. Also writes a log.
 // The desc parameter should be unique for each call, to make it easier to track down where the error occured.
-/datum/system/sqlite/proc/sqlite_check_for_errors(database/query/query_used, desc) as num
+/datum/system/sqlite/proc/sqlite_check_for_errors(database/query/query_used, desc as text) as num
 	if(query_used && query_used.ErrorMsg())
 		log_sql("SQLite Error: [desc] : [query_used.ErrorMsg()]")
 		return TRUE
@@ -77,7 +77,7 @@ SYSTEM_DEF(sqlite)
 
 // Inserts data into the feedback table in a painless manner.
 // Returns TRUE if no issues happened, FALSE otherwise.
-/datum/system/sqlite/proc/insert_feedback(author, topic, content, database/sqlite_object)
+/datum/system/sqlite/proc/insert_feedback(author as text, topic as text, content as text, database/sqlite_object) as num
 	if(!author || !topic || !content)
 		CRASH("One or more parameters was invalid.")
 
@@ -122,7 +122,7 @@ SYSTEM_DEF(sqlite)
 
 
 // Returns how many days someone has to wait, to submit more feedback, or 0 if they can do so right now.
-/datum/system/sqlite/proc/get_feedback_cooldown(player_ckey, cooldown, database/sqlite_object) as num
+/datum/system/sqlite/proc/get_feedback_cooldown(player_ckey as text, cooldown as num, database/sqlite_object) as num
 	player_ckey = sql_sanitize_text(ckey(lowertext(player_ckey)))
 	var/potential_hashed_ckey = sql_sanitize_text(md5(player_ckey + SSsqlite.get_feedback_pepper()))
 
@@ -170,7 +170,7 @@ SYSTEM_DEF(sqlite)
 // If the file is properly protected, it can only be viewed/copied by sys-admins generating a log, which is much more conspicious than accessing/copying a DB.
 // This stops mods/admins/etc from guessing the author by shoving names in an MD5 hasher until they pick the right one.
 // Don't use this for things needing actual security.
-/datum/system/sqlite/proc/get_feedback_pepper()
+/datum/system/sqlite/proc/get_feedback_pepper() as text
 	var/pepper_file = world.file2list("config/sqlite_feedback_pepper.txt")
 	var/pepper = null
 	for(var/line in pepper_file)
@@ -185,5 +185,5 @@ SYSTEM_DEF(sqlite)
 			break
 	return pepper
 
-/datum/system/sqlite/CanProcCall(procname)
+/datum/system/sqlite/CanProcCall(procname as text)
 	return procname != "get_feedback_pepper"

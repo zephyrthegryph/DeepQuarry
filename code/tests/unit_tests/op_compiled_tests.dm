@@ -26,7 +26,7 @@
 	TEST_ASSERT(GLOB.op_count_compiled > compiled_before, "the clicks went through the compiled path")
 
 /// The compiled resolution of an input orders the same survivors as op_resolve() and picks the same winner.
-/datum/unit_test/proc/op_compiled_compare(mob/actor, atom/target, obj/held, gesture, what)
+/datum/unit_test/proc/op_compiled_compare(mob/actor, atom/target, obj/held, gesture as text, what as text) as null
 	var/authority = actor_authority(actor)
 	var/datum/op_resolution/compiled = op_click_resolution(actor, target, held, ORIGIN_CLICK, authority, gesture)
 	TEST_ASSERT(compiled?.fast, "[what]: the compiled path takes the click")
@@ -51,6 +51,18 @@
 	TEST_ASSERT(length(state?.activations), "a human holds grants (its body, its species)")
 	TEST_ASSERT(state.op_dispatch_memo, "the actor's merged rows are kept after a click")
 	TEST_ASSERT(state.op_provider_memo, "the actor's providers are kept after a click")
+	// A shape with no responding grants must reuse the type's compiled rows.
+	// A shape with grants must never carry another human's activation.
+	var/shared_shapes = 0
+	for(var/gesture in list(GESTURE_SHIFT, GESTURE_CLICK))
+		var/list/intents = list(INTENT_USE)
+		var/list/left = op_side_rows(A, table_of(A), CAND_TARGET, ORIGIN_CLICK, actor_authority(A), gesture, intents, null)
+		var/list/right = op_side_rows(B, table_of(B), CAND_TARGET, ORIGIN_CLICK, actor_authority(A), gesture, intents, null)
+		if(left == right)
+			shared_shapes++
+		for(var/datum/activation/granted in right[2])
+			TEST_ASSERT(granted.holder() == B, "a merged row must belong to its own holder")
+	TEST_ASSERT(shared_shapes, "humans can reuse target tables when no grant answers")
 	var/list/kept = state.op_dispatch_memo
 	state.set_capability_generation(state.capability_generation + 1)
 	TEST_ASSERT_NULL(state.op_provider_memo, "a moved capability generation drops the providers")
@@ -80,3 +92,53 @@
 	TEST_ASSERT(imp.handle_implant(A), "the actor takes an implant")
 	op_menu(A, B, null)
 	TEST_ASSERT(GLOB.op_menu_builds > builds, "an implant in the actor makes the menu read again")
+
+/// Changing places must re-check reach without keeping dead readers on every step.
+/datum/unit_test/op_menu_moving_pair
+/datum/unit_test/op_menu_moving_pair/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/A = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/B = allocate(/mob/living/carbon/human, T)
+	op_menu_cache_clear()
+	var/key = "[SHARED_CACHE_UID(A)]|[SHARED_CACHE_UID(B)]|-"
+	var/list/first = op_menu(A, B, null)
+	var/list/entry = GLOB.op_menu_cache[key]
+	TEST_ASSERT(entry, "the pair has a cached read")
+	B.forceMove(get_step(T, NORTH))
+	op_menu(A, B, null)
+	var/list/moved = GLOB.op_menu_cache[key]
+	TEST_ASSERT(moved && moved != entry, "moving replaces the pair's menu in place")
+	TEST_ASSERT(moved[7] != entry[7], "the place generation invalidated the old shape")
+	B.forceMove(T)
+	TEST_ASSERT_EQUAL(json_encode(op_menu(A, B, null)), json_encode(first), "returning to the tile restores the original choices")
+	op_menu_cache_clear()
+
+/// Compare uncached menu admission with the full gates, including hints and order.
+/datum/unit_test/op_menu_admission_parity
+/datum/unit_test/op_menu_admission_parity/Run()
+	var/turf/T = run_loc_floor_bottom_left
+	var/mob/living/carbon/human/A = allocate(/mob/living/carbon/human, T)
+	var/mob/living/carbon/human/B = allocate(/mob/living/carbon/human, T)
+	var/obj/item/flashlight/light = allocate(/obj/item/flashlight, T)
+	var/obj/machinery/door/airlock/D = allocate(/obj/machinery/door/airlock, get_step(T, EAST))
+	var/authority = actor_authority(A)
+	TEST_ASSERT(A.put_in_active_hand(light), "hold the light")
+	for(var/pass in 1 to 2)
+		var/obj/item/held = pass == 1 ? light : null
+		if(!held)
+			A.drop_from_inventory(light, T)
+		for(var/atom/target as anything in list(A, B, D, light, T))
+			set_global(nameof(GLOB.op_resolver_legacy), TRUE)
+			var/datum/op_resolution/full = op_resolve(A, target, held, ORIGIN_MENU, authority, near_misses = FALSE)
+			set_global(nameof(GLOB.op_resolver_legacy), FALSE)
+			var/datum/op_resolution/fast = op_resolve(A, target, held, ORIGIN_MENU, authority, near_misses = FALSE)
+			TEST_ASSERT_EQUAL(length(fast.all), length(full.all), "same candidates including hints on [target.type]")
+			TEST_ASSERT_EQUAL(length(fast.ordered), length(full.ordered), "same survivor count on [target.type]")
+			for(var/i in 1 to length(full.all))
+				var/datum/op_cand/L = full.all[i]
+				var/datum/op_cand/R = fast.all[i]
+				TEST_ASSERT(op_cands_same(L, R) && L.dropped_by == R.dropped_by, "gate mismatch on [target.type] row [i]")
+			for(var/i in 1 to length(full.ordered))
+				var/datum/op_cand/L = full.ordered[i]
+				var/datum/op_cand/R = fast.ordered[i]
+				TEST_ASSERT(op_cands_same(L, R), "order mismatch on [target.type] row [i]")

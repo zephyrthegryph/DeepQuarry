@@ -11,7 +11,7 @@
 // Single-entity checks read `target` when given, else `actor`. Actor-side
 // checks (holding, wearing, stat_at_most, ...) always read the actor.
 
-/proc/definition_check_get(spec, datum/definition_registry/reg)
+/proc/definition_check_get(spec /*: nested(num|text|path|/datum/entry/part|/datum/requirement_definition|null) */, datum/definition_registry/reg) as /datum/requirement_definition
 	reg = reg || definition_registry()
 	if(isnull(spec))
 		return null
@@ -29,7 +29,8 @@
 		// Guard against a name referring to itself.
 		reg.checks_cache[key] = new /datum/requirement_definition/combinator
 		C = definition_check_get(reg.named_checks[spec], reg)
-		reg.checks_cache -= key
+		if(reg.checks_cache)
+			reg.checks_cache -= key
 		if(!C)
 			return null
 		reg.checks_cache[key] = C
@@ -38,15 +39,16 @@
 		C = new spec
 	else if(islist(spec))
 		var/list/L = spec
-		if(length(L) && istext(L[1]) && (L[1] in list("all", "any", "not")))
+		var/check_op = length(L) ? L[1] : null
+		if(istext(check_op) && (check_op in list("all", "any", "not")))
 			var/datum/requirement_definition/combinator/combo = new
-			combo.op = L[1]
+			combo.op = check_op
 			combo.parts = list()
 			for(var/i in 2 to length(L))
 				var/datum/requirement_definition/part = definition_check_get(L[i], reg)
 				if(!part)
 					return null
-				combo.parts += part
+				LAZYADD(combo.parts, part)
 				combo.depends_on |= part.depends_on
 			if(!length(combo.parts) || (combo.op == "not" && length(combo.parts) != 1))
 				return null
@@ -64,7 +66,7 @@
 	return C
 
 /// A value key for a spec: equal specs get equal keys.
-/proc/definition_spec_key(spec, datum/definition_registry/reg)
+/proc/definition_spec_key(spec /*: nested(num|text|path|/datum/entry/part|/datum/requirement_definition|null) */, datum/definition_registry/reg) as text
 	if(istext(spec))
 		return "name:[spec]"
 	if(ispath(spec))
@@ -73,7 +75,7 @@
 		return null
 	var/list/L = spec
 	if(length(L) && istext(L[1]) && (L[1] in list("all", "any", "not")))
-		var/list/parts = list()
+		var/list/parts /*: list(null|text) */ = list()
 		for(var/i in 2 to length(L))
 			var/part = definition_spec_key(L[i], reg)
 			if(!part)
@@ -86,8 +88,8 @@
 	return null
 
 /datum/requirement_definition/combinator
-	var/op
-	var/list/parts
+	var/op //: text|null
+	var/list/parts //: list(/datum/requirement_definition)
 
 /datum/requirement_definition/combinator/why_not(datum/actor, datum/target)
 	switch(op)
@@ -111,9 +113,9 @@
 	return "malformed check"
 
 /// The parameter, resolved against the actor (FROM_VAR etc).
-/datum/requirement_definition/proc/param(datum/actor)
+/datum/requirement_definition/proc/param(datum/actor) /*returns: json|path|/datum*/
 	return definition_read(actor, arg)
 
 /// The one entity a single-entity check reads.
-/datum/requirement_definition/proc/subject(datum/actor, datum/target)
+/datum/requirement_definition/proc/subject(datum/actor, datum/target) as /datum
 	return target || actor

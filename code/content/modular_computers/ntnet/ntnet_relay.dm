@@ -9,7 +9,7 @@
 	var/tmp/datum/ntnet/NTNet_static	// This is mostly for backwards reference and to allow varedit modifications from ingame.
 	var/enabled = 1 as num				// Set to 0 if the relay was turned off
 	var/dos_failure = 0 as num			// Set to 1 if the relay failed due to (D)DoS attack
-	var/list/dos_sources	// DoS programs attacking us (a relation list)
+	var/list/dos_sources /* DoS programs attacking us (a relation list) */ //: list(/datum/computer_file/program)
 
 	// Denial of Service attack variables
 	var/dos_overload = 0 as num		// Amount of DoS "packets" in this relay's buffer
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 	ref_many(nameof(dos_sources))
 
 // TODO: Implement more logic here. For now it's only a placeholder.
-/obj/machinery/ntnet_relay/operable(additional_flags = 0)
+/obj/machinery/ntnet_relay/operable(additional_flags = 0 as num)
 	if(!..())
 		return 0
 	if(dos_failure)
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 	look.effect(PROC_REF(look_effect_noise), operable())
 
 /// The relay hums while it works: its sound loop follows the look, outside the draw.
-/obj/machinery/ntnet_relay/proc/look_effect_noise(working)
+/obj/machinery/ntnet_relay/proc/look_effect_noise(working) as null
 	if(working)
 		if(!noisy)
 			soundloop.start()
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 		soundloop.stop()
 		noisy = FALSE
 
-/obj/machinery/ntnet_relay/proc/work_step(datum/act/timer/A)
+/obj/machinery/ntnet_relay/proc/work_step(datum/act/timer/A) as null
 	if(operable())
 		set_use_power(USE_POWER_ACTIVE)
 	else
@@ -82,30 +82,30 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 		GLOB.ntnet_global.add_log("Quantum relay switched from overload recovery mode to normal operation mode.")
 
 /obj/machinery/ntnet_relay/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["enabled"] = enabled
 	data["dos_capacity"] = dos_capacity
 	data["dos_overload"] = dos_overload
 	data["dos_crashed"] = dos_failure
 	return data
 
-/obj/machinery/ntnet_relay/proc/ui_act_restart(datum/act/op/A)
+/obj/machinery/ntnet_relay/proc/ui_act_restart(datum/act/op/A) as num
 	set_dos_overload(0)
 	set_dos_failure(0)
 	GLOB.ntnet_global.add_log("Quantum relay manually restarted from overload recovery mode to normal operation mode.")
 	. = TRUE
 
-/obj/machinery/ntnet_relay/proc/ui_act_toggle(datum/act/op/A)
+/obj/machinery/ntnet_relay/proc/ui_act_toggle(datum/act/op/A) as num
 	set_enabled(!enabled)
 	GLOB.ntnet_global.add_log("Quantum relay manually [enabled ? "enabled" : "disabled"].")
 	. = TRUE
 
-/obj/machinery/ntnet_relay/proc/ui_act_purge(datum/act/op/A)
+/obj/machinery/ntnet_relay/proc/ui_act_purge(datum/act/op/A) as num
 	LAZYCLEARLIST(GLOB.ntnet_global.banned_nids)
 	GLOB.ntnet_global.add_log("Manual override: Network blacklist cleared.")
 	. = TRUE
 
-/obj/machinery/ntnet_relay/proc/register_initial_relay()
+/obj/machinery/ntnet_relay/proc/register_initial_relay() as null
 	assign_uid()
 	default_apply_parts()
 	if(GLOB.ntnet_global)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/machinery/ntnet_relay)
 // list themselves in our dos_sources relation list. Both leave on their own when either end dies.
 
 // NTNet logs the lost relay and DoS programs report it.
-/obj/machinery/ntnet_relay/on_destroy(force)
+/obj/machinery/ntnet_relay/on_destroy(force as num)
 	if(NTNet())
 		NTNet().add_log("Quantum relay connection severed. Current amount of linked relays: [length(NTNet().relays) - (src in NTNet().relays ? 1 : 0)]")
 	for(var/datum/computer_file/program/ntnet_dos/D in dos_sources)

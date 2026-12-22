@@ -1,8 +1,8 @@
 ADMIN_VERB(inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract state, evidence, contributions, and audit history.", ADMIN_CATEGORY_DEBUG)
 	return contract_inspect_stage(user, list())
 
-/datum/admin_verb/inspect_contract/proc/contract_inspect_stage(client/user, list/inspect_answers)
-	var/list/options = list()
+/datum/admin_verb/inspect_contract/proc/contract_inspect_stage(client/user, list/inspect_answers /*: list(text = /client|/datum|/file|json|list(/turf)|null|path) */) as null
+	var/list/options /*: list(text = /datum/contract) */ = list()
 	for(var/id in contracts_contracts_by_id())
 		var/datum/contract/contract = contracts_contracts_by_id()[id]
 		options["[contract.id] — [contract.title] ([contract.state])"] = contract
@@ -17,8 +17,8 @@ ADMIN_VERB(inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract stat
 	var/datum/contract/contract = options[selection]
 	if(!contract)
 		return
-	var/list/evidence = SScontracts.evidence_summary(contract.id)
-	var/list/event_stats = SScontracts.event_observability()
+	var/list/evidence /*: list(text = num) */ = SScontracts.evidence_summary(contract.id)
+	var/list/event_stats /*: list(text = num) */ = SScontracts.event_observability()
 	var/html = "<h2>[html_encode(contract.id)] — [html_encode(contract.title)]</h2>"
 	html += "<b>State:</b> [html_encode(contract.state)]<br><b>Issuer:</b> [html_encode(contract.issuer_name)]<br><b>Scope:</b> [html_encode(contract.scope)] / [html_encode(contract.department || "none")]<br>"
 	html += "<b>Offer lifecycle:</b> [html_encode(contract.offer_kind)] / [html_encode(contract.offer_key || "direct")] on [html_encode(contract.board_key || "unmanaged")]<br><b>Closure:</b> [html_encode(contract.closure_code || "open")]<br>"
@@ -41,8 +41,8 @@ ADMIN_VERB(inspect_contract, R_ADMIN, "Inspect Contract", "Inspect contract stat
 	admin_report_html(user.mob, "Contract: [contract.id]", html) // a pooled tgui window: docks and floats like every other (window_system.md)
 
 ADMIN_VERB(inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspect offer queues, limits, cooldowns, and lifecycle outcomes.", ADMIN_CATEGORY_DEBUG)
-	var/list/summary = SScontracts.lifecycle_summary()
-	var/list/opportunity_summary = SScontracts.opportunity_observability()
+	var/list/summary /*: list(text = num) */ = SScontracts.lifecycle_summary()
+	var/list/opportunity_summary /*: list(text = num) */ = SScontracts.opportunity_observability()
 	var/html = "<h2>Contract Offer Lifecycle</h2>"
 	html += "<b>Current:</b> [summary["candidates"]] queued, [summary["offered"]] offered, [summary["active"]] active, [summary["grace"]] in grace, [summary["closed"]] closed.<br>"
 	html += "<b>Outcomes:</b> [summary["materialized"]] materialized, [summary["declined"]] declined, [summary["expired"]] expired, [summary["withdrawn"]] ineligible withdrawals.<br>"
@@ -61,7 +61,7 @@ ADMIN_VERB(inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspect o
 	html += "</table><h3>Recent opportunity triggers</h3><table border='1' cellspacing='0' cellpadding='4'><tr><th>Time</th><th>Rule</th><th>Bucket</th><th>Offer</th><th>Trigger event</th><th>Signal snapshot</th></tr>"
 	for(var/index = length(contracts_opportunity_history()), index >= 1, index--)
 		var/datum/contract_opportunity_history_entry/opportunity = contracts_opportunity_history()[index]
-		var/list/signal_parts = list()
+		var/list/signal_parts /*: list(text) */ = list()
 		for(var/signal_id in opportunity.snapshots)
 			var/list/snapshot = opportunity.snapshots[signal_id]
 			signal_parts += "[signal_id]: [round(snapshot["value"], 0.1)] value / [snapshot["facts"]] facts / [snapshot["actors"]] actors"
@@ -84,14 +84,14 @@ ADMIN_VERB(inspect_contract_board, R_ADMIN, "Inspect Contract Board", "Inspect o
 	if(!admin_can(answerer?.client, 0))
 		return "no admin rights"
 
-/proc/contract_inspector_advanced_call(mob/actor)
+/proc/contract_inspector_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/inspect_contract/proc/contract_inspect_answered(datum/act/request/context)
+/datum/admin_verb/inspect_contract/proc/contract_inspect_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/client/user = context.request.answerer?.client

@@ -11,11 +11,11 @@
 	var/colour = "#FFFFFF" as text
 	var/open = FALSE as num
 
-/obj/item/nailpolish/proc/describe_polish_color()
+/obj/item/nailpolish/proc/describe_polish_color() as null
 	desc = "<font color='[colour]'>Nail polish,</font> " + initial(desc)
 
 SETTER(/obj/item/nailpolish, colour)
-/obj/item/nailpolish/proc/set_colour(_colour)
+/obj/item/nailpolish/proc/set_colour(_colour as text) as num
 	if(TRACKED_UNCHANGED(colour, _colour))
 		return FALSE
 	colour = _colour
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/nailpolish)
 		needs(req(PROC_REF(polish_is_open), silent = TRUE)), starts(PROC_REF(paint_started)), wait(PROC_REF(paint_time)), on_interrupt(PROC_REF(paint_failed)), then(PROC_REF(paint_done)))
 
 /// Old attack_self.
-/obj/item/nailpolish/proc/interaction_self(datum/act/op/A)
+/obj/item/nailpolish/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_open(!open)
 	to_chat(user, span_notice("You [open ? "open" : "close"] \the [src]."))
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/nailpolish)
 	look.underlay(look_overlay_image(icon = icon, icon_state = "color[suffix]", color = colour))
 	look.underlay(look_overlay_image(icon, "top[suffix]"))
 
-/obj/item/organ/external/proc/get_polish(colour)
+/obj/item/organ/external/proc/get_polish(colour as text) /*returns: num|/datum/nail_polish*/
 	var/static/forbidden_parts = BP_ALL - list(BP_L_HAND, BP_R_HAND, BP_L_FOOT, BP_R_FOOT)
 	if(organ_tag in forbidden_parts)
 		return FALSE
@@ -71,12 +71,12 @@ MSG_DEF_SELF(nailpolish/already_polished, "%T% already has nail polish on that l
 MSG_DEF_SELF(nailpolish/no_nails, "You can't find any nails on that limb to paint.")
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/nailpolish/proc/polish_is_open(datum/act/op/A)
+/obj/item/nailpolish/proc/polish_is_open(datum/act/op/A) /*returns: path*/
 	return (open) ? null : MSG(req_failed)
 
 /// The limb aimed at must be there, bare and have nails to paint; it and the polish are fixed now.
-/obj/item/nailpolish/proc/paint_started(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/nailpolish/proc/paint_started(datum/act/op/A) /*returns: path*/
+	var/mob/user = A.actor
 	var/mob/living/target = A.target
 	var/obj/item/organ/external/body_part = target.get_organ(hud_of(user)?.zone_sel?.selecting)
 	if(!body_part)
@@ -90,14 +90,14 @@ MSG_DEF_SELF(nailpolish/no_nails, "You can't find any nails on that limb to pain
 	LAZYSET(A.args, "polish", polish)
 
 /// Painting yourself is at once; painting someone else takes two seconds.
-/obj/item/nailpolish/proc/paint_time(datum/act/op/A)
+/obj/item/nailpolish/proc/paint_time(datum/act/op/A) as num
 	return A.actor == A.target ? 0 : 2 SECONDS
 
-/obj/item/nailpolish/proc/paint_failed(datum/act/op/A)
+/obj/item/nailpolish/proc/paint_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("Both you and [A.target] must stay still!"))
 
-/obj/item/nailpolish/proc/paint_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/nailpolish/proc/paint_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/target = A.target
 	var/obj/item/organ/external/body_part = A.arg("limb")
 	var/datum/nail_polish/polish = A.arg("polish")
@@ -111,7 +111,7 @@ MSG_DEF_SELF(nailpolish/no_nails, "You can't find any nails on that limb to pain
 			MSG_OTHERS(span_infoplain(span_bold("%U%") + " paints %T%'s nails with \the [src].")))
 	body_part.set_polish(polish)
 
-/obj/item/organ/external/proc/set_polish(datum/nail_polish/polish)
+/obj/item/organ/external/proc/set_polish(datum/nail_polish/polish) as null
 	rel_set(src, nameof(nail_polish), polish)
 
 /obj/item/nailpolish_remover
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/nailpolish_remover)
 		needs(req(PROC_REF(remover_is_open), silent = TRUE)), starts(PROC_REF(remove_started)), wait(PROC_REF(remove_time)), on_interrupt(PROC_REF(remove_failed)), then(PROC_REF(remove_done)))
 
 /// Old attack_self.
-/obj/item/nailpolish_remover/proc/interaction_self(datum/act/op/A)
+/obj/item/nailpolish_remover/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_open(!open)
 	to_chat(user, span_notice("You [open ? "open" : "close"] \the [src]."))
@@ -144,12 +144,12 @@ MSG_DEF_SELF(nailpolish/remover_missing_limb, "%T% is missing that limb!")
 MSG_DEF_SELF(nailpolish/nothing_to_remove, "%T% has no nail polish to remove on that limb!")
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/nailpolish_remover/proc/remover_is_open(datum/act/op/A)
+/obj/item/nailpolish_remover/proc/remover_is_open(datum/act/op/A) /*returns: path*/
 	return (open) ? null : MSG(req_failed)
 
 /// The limb aimed at must be there and carry polish; it is fixed now.
-/obj/item/nailpolish_remover/proc/remove_started(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/nailpolish_remover/proc/remove_started(datum/act/op/A) /*returns: path*/
+	var/mob/user = A.actor
 	var/mob/living/target = A.target
 	var/obj/item/organ/external/body_part = target.get_organ(hud_of(user)?.zone_sel?.selecting)
 	if(!body_part)
@@ -159,14 +159,14 @@ MSG_DEF_SELF(nailpolish/nothing_to_remove, "%T% has no nail polish to remove on 
 	LAZYSET(A.args, "limb", body_part)
 
 /// Removing your own is at once; someone else's takes two seconds.
-/obj/item/nailpolish_remover/proc/remove_time(datum/act/op/A)
+/obj/item/nailpolish_remover/proc/remove_time(datum/act/op/A) as num
 	return A.actor == A.target ? 0 : 2 SECONDS
 
-/obj/item/nailpolish_remover/proc/remove_failed(datum/act/op/A)
+/obj/item/nailpolish_remover/proc/remove_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("Both you and [A.target] must stay still!"))
 
-/obj/item/nailpolish_remover/proc/remove_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/nailpolish_remover/proc/remove_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/target = A.target
 	var/obj/item/organ/external/body_part = A.arg("limb")
 	if(QDELETED(body_part))
@@ -180,11 +180,11 @@ MSG_DEF_SELF(nailpolish/nothing_to_remove, "%T% has no nail polish to remove on 
 	body_part.set_polish(null)
 
 /datum/nail_polish
-	var/icon = 'icons/obj/nailpolish_vr.dmi'
-	var/icon_state
-	var/color
+	var/icon/icon = 'icons/obj/nailpolish_vr.dmi'
+	var/icon_state //: text|null
+	var/color //: list(num)|text|null
 
-/datum/nail_polish/New(_icon, _icon_state, _color)
+/datum/nail_polish/New(icon/_icon, _icon_state as text, _color /*: list(num)|text|null */)
 	icon = _icon
 	icon_state = _icon_state
 	color = _color

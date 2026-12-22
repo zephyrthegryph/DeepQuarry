@@ -15,9 +15,9 @@
 	COOLDOWN_DECLARE(tick_interval)
 	tick_interval = 1 SECONDS
 	///If our tick intervals are set to be a dynamic value within a range, the lowerbound of said range
-	var/tick_interval_lowerbound
+	var/tick_interval_lowerbound //: num|null
 	///If our tick intervals are set to be a dynamic value within a range, the upperbound of said range
-	var/tick_interval_upperbound
+	var/tick_interval_upperbound //: num|null
 	/// The mob affected by the status effect.
 	VAR_FINAL/mob/living/owner
 	/// How many of the effect can be on one mob, and/or what happens when you try to add a duplicate.
@@ -47,7 +47,7 @@ CAPABILITIES(/datum/status_effect)
 /// Called from New() with any supplied status effect arguments.
 /// Not guaranteed to exist by the end.
 /// Returning FALSE from on_apply will stop on_creation and self-delete the effect.
-/datum/status_effect/proc/on_creation(mob/living/new_owner, ...)
+/datum/status_effect/proc/on_creation(mob/living/new_owner, ...) as num
 	if(new_owner)
 		rel_set(src, nameof(owner), new_owner)
 	if(QDELETED(owner) || !on_apply())
@@ -89,14 +89,14 @@ CAPABILITIES(/datum/status_effect)
 // alerts own the alert).
 
 // the effect leaves its mob: alert cleared, on_remove() run.
-/datum/status_effect/on_destroy(force)
+/datum/status_effect/on_destroy(force as num)
 	if(owner)
 		owner.clear_alert(id)
 		on_remove()
 	..()
 
 /// Updates the status effect alert's maptext (if possible)
-/datum/status_effect/proc/update_shown_duration()
+/datum/status_effect/proc/update_shown_duration() as null
 	PRIVATE_PROC(TRUE)
 	if(!linked_alert || !show_duration)
 		return
@@ -106,7 +106,7 @@ CAPABILITIES(/datum/status_effect)
 // Status effect process. Handles adjusting its duration and ticks.
 // If you're adding processed effects, put them in [proc/tick]
 // instead of extending / overriding the process() proc.
-/datum/status_effect/proc/effect_step(delta)
+/datum/status_effect/proc/effect_step(delta as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	if(QDELETED(owner))
@@ -132,12 +132,12 @@ CAPABILITIES(/datum/status_effect)
 
 /// Called whenever the effect is applied in on_created
 /// Returning FALSE will cause it to delete itself during creation instead.
-/datum/status_effect/proc/on_apply()
+/datum/status_effect/proc/on_apply() as num
 	return TRUE
 
 /// Gets and formats examine text associated with our status effect.
 /// Return 'null' to have no examine text appear (default behavior).
-/datum/status_effect/proc/get_examine_text()
+/datum/status_effect/proc/get_examine_text() as text
 	return null
 
 /**
@@ -150,20 +150,20 @@ CAPABILITIES(/datum/status_effect)
  * This is a constant value based upon the initial tick interval set on the status effect.
  * It is similar to seconds_per_tick, from processing itself, but adjusted to the status effect's tick interval.
  */
-/datum/status_effect/proc/tick(seconds_between_ticks)
+/datum/status_effect/proc/tick(seconds_between_ticks as num) as num
 	return
 
 /// Called whenever the buff expires or is removed (qdeleted)
 /// Note that at the point this is called, it is out of the
 /// owner's status_effects list, but owner is not yet null
-/datum/status_effect/proc/on_remove()
+/datum/status_effect/proc/on_remove() as null
 	return
 
 /// Called instead of on_remove when a status effect
 /// of status_type STATUS_EFFECT_REPLACE is replaced by itself,
 /// or when a status effect with on_remove_on_mob_delete
 /// set to FALSE has its mob deleted
-/datum/status_effect/proc/be_replaced()
+/datum/status_effect/proc/be_replaced() as null
 	rel_clear(src, nameof(linked_alert))
 	owner.clear_alert(id)
 	own_take_member(owner, nameof(owner.status_effects), src)
@@ -172,19 +172,19 @@ CAPABILITIES(/datum/status_effect)
 
 /// Called before being fully removed (before on_remove)
 /// Returning FALSE will cancel removal
-/datum/status_effect/proc/before_remove()
+/datum/status_effect/proc/before_remove() as num
 	return TRUE
 
 /// Called when a status effect of status_type STATUS_EFFECT_REFRESH
 /// has its duration refreshed in apply_status_effect - is passed New() args
-/datum/status_effect/proc/refresh(effect, ...)
+/datum/status_effect/proc/refresh(effect, ...) as null
 	var/original_duration = initial(duration)
 	if(original_duration == STATUS_EFFECT_PERMANENT)
 		return
 	COOLDOWN_START(src, duration, original_duration)
 
 /// /datum/notice/living_aheal handler: removes us on a full heal
-/datum/status_effect/proc/remove_effect_on_heal(datum/act/notice/A)
+/datum/status_effect/proc/remove_effect_on_heal(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 
 	if(!remove_on_fullheal)
@@ -193,7 +193,7 @@ CAPABILITIES(/datum/status_effect)
 	spent(src)
 
 /// Remove [seconds] of duration from the status effect, qdeling / ending if we eclipse the current world time.
-/datum/status_effect/proc/remove_duration(seconds)
+/datum/status_effect/proc/remove_duration(seconds as num) as num
 	if(duration == STATUS_EFFECT_PERMANENT) // Infinite duration
 		return FALSE
 
@@ -209,11 +209,11 @@ CAPABILITIES(/datum/status_effect)
  * Updates the particles for the status effects
  * Should be handled by subtypes!
  */
-/datum/status_effect/proc/update_particles()
+/datum/status_effect/proc/update_particles() as null
 	SHOULD_CALL_PARENT(FALSE)
 	return
 
-/datum/status_effect/vv_edit_var(var_name, var_value)
+/datum/status_effect/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	. = ..()
 	if(!.)
 		return

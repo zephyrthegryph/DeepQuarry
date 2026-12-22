@@ -113,15 +113,8 @@ impl HeapCensus {
 }
 fn finish(census: HeapCensus, private_indexes: usize, envelope: usize) -> Option<usize> {
     let encounters = census.buffer_encounters;
-    let report = census.finish();
-    if report.unknown_capacity_payload_bytes != 0
-        || report.owners.iter().any(|owner| !owner.unknown.is_empty())
-    {
-        return None;
-    }
     Some(
-        usize::try_from(report.unique_known_capacity_bytes)
-            .ok()?
+        census.admission_capacity(true)?
             .saturating_add(private_indexes)
             .saturating_add(encounters.saturating_mul(64))
             .saturating_add(envelope)
@@ -129,7 +122,7 @@ fn finish(census: HeapCensus, private_indexes: usize, envelope: usize) -> Option
     )
 }
 pub(crate) fn plan_weight(plan: &MapPlan, key: &Arc<[u8]>) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_map_parse_admission");
+    let mut census = HeapCensus::for_admission();
     census.slice("retained_maps.key", key, true);
     let private_indexes = census.retained_map_plan(plan);
     finish(census, private_indexes, size_of::<MapPlan>())
@@ -140,7 +133,7 @@ pub(crate) fn geometry_weight(
     key: &Arc<[u8]>,
     reads: &Vec<ResolverRead>,
 ) -> Option<usize> {
-    let mut census = HeapCensus::new("resident_map_geometry_admission");
+    let mut census = HeapCensus::for_admission();
     census.slice("retained_maps.key", key, true);
     census.slice("retained_maps.plans", plans, true);
     let mut private_indexes = 0usize;

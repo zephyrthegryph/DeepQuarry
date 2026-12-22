@@ -12,7 +12,7 @@ CAPABILITIES(/obj/machinery/computer/shutoff_monitor)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/shutoff_monitor)))
 
 
-/obj/machinery/computer/shutoff_monitor/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/shutoff_monitor/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	monitor.tgui_interact(user)
 	return TRUE

@@ -1,13 +1,13 @@
-/client/verb/tcssave()
+/client/verb/tcssave() as null
 	set hidden = 1
 	// The code is read from the client (a winget round trip): DX-exec answers tcssave_code().
 	dx_winget(src, src, "tcscode", "text", PROC_REF(tcssave_code))
 
 /// dx_winget() callback for the tcssave verb: re-checks the machine, then acts on the code.
-/client/proc/tcssave_code(tcscode)
+/client/proc/tcssave_code(tcscode as text) as null
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || issilicon(mob))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || issilicon(mob))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() != mob)
 				return
@@ -30,16 +30,16 @@
 		src << output(span_red("Failed to save: Unable to locate machine. (Back up your code before exiting the window!)"), "tcserror")
 
 
-/client/verb/tcscompile()
+/client/verb/tcscompile() as null
 	set hidden = 1
 	// The code is read from the client (a winget round trip): DX-exec answers tcscompile_code().
 	dx_winget(src, src, "tcscode", "text", PROC_REF(tcscompile_code))
 
 /// dx_winget() callback for the tcscompile verb: re-checks the machine, then acts on the code.
-/client/proc/tcscompile_code(code)
+/client/proc/tcscompile_code(code as text) as null
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() != mob)
 				return
@@ -87,16 +87,16 @@
 		src << output(null, "tcserror")
 		src << output(span_red("Failed to compile: Unable to locate machine. (Back up your code before exiting the window!)"), "tcserror")
 
-/client/verb/tcsrun()
+/client/verb/tcsrun() as null
 	set hidden = 1
 	// The code is read from the client (a winget round trip): DX-exec answers tcsrun_code().
 	dx_winget(src, src, "tcscode", "text", PROC_REF(tcsrun_code))
 
 /// dx_winget() callback for the tcsrun verb: re-checks the machine, then acts on the code.
-/client/proc/tcsrun_code(code)
+/client/proc/tcsrun_code(code as text) as null
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() != mob)
 				return
@@ -137,7 +137,8 @@
 					var/datum/signal/signal = new()
 					signal.data["message"] = ""
 					if(length(Server.freq_listening) > 0)
-						signal.frequency = LAZYACCESS(Server.freq_listening, 1)
+						var/listening_frequency = num_or_null(LAZYACCESS(Server.freq_listening, 1))
+						signal.frequency = listening_frequency
 					else
 						signal.frequency = PUB_FREQ
 					signal.data["name"] = ""
@@ -160,16 +161,16 @@
 		src << output(span_red("Failed to run: Unable to locate machine. (Back up your code before exiting the window!)"), "tcserror")
 
 
-/client/verb/exittcs()
+/client/verb/exittcs() as null
 	set hidden = 1
 	// The code is read from the client (a winget round trip): DX-exec answers exittcs_code().
 	dx_winget(src, src, "tcscode", "text", PROC_REF(exittcs_code))
 
 /// dx_winget() callback for the exittcs verb: re-checks the machine, then acts on the code.
-/client/proc/exittcs_code(code)
+/client/proc/exittcs_code(code /*: text */) as null
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() == mob)
 				Machine.storedcode = "[code]"
@@ -178,11 +179,11 @@
 				if(mob in Machine.viewingcode)
 					rel_remove(Machine, nameof(Machine.viewingcode), mob)
 
-/client/verb/tcsrevert()
+/client/verb/tcsrevert() as null
 	set hidden = 1
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() != mob)
 				return
@@ -208,11 +209,11 @@
 		src << output(span_red("Failed to revert: Unable to locate machine."), "tcserror")
 
 
-/client/verb/tcsclearmem()
+/client/verb/tcsclearmem() as null
 	set hidden = 1
 	var/obj/machine = mob.get_current_machine()
 	if(machine || issilicon(mob))
-		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in view(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
+		if((istype(machine, /obj/machinery/computer/telecomms/traffic) && (machine in exterior_seen(1, mob))) || (issilicon(mob) && istype(machine, /obj/machinery/computer/telecomms/traffic) ))
 			var/obj/machinery/computer/telecomms/traffic/Machine = machine
 			if(Machine.editingcode() != mob)
 				return

@@ -106,7 +106,7 @@ Class Procs:
 	var/tmp/power_seen = TRUE as num // ALLOW(base_vars): the has_power reading power_change() last acted on; about 144 hand calls of power_change() across types reach it besides the on_change hook, so it dedups on every machine type, not one capability
 	/// The part objects adopt_parts() found in CONTAINER_SLOT_INTERNALS:
 	/// null until then. The circuit board is not in this list; see `circuit`.
-	var/list/component_parts = null
+	var/list/component_parts = null //: list(/obj/item)
 	var/tmp/uid //: num
 	/// The board itself, made from machine_rules_of(src).circuit_type (a mapped machine makes it on first use: board()).
 	var/obj/item/circuitboard/circuit = null
@@ -142,7 +142,9 @@ CAPABILITIES(/obj/machinery)
 	contributes(STAT_OPERABLE, STAT_HAS_POWER, key = "power_operable")
 	// A flip of has_power, whatever wrote it (the area's channel, an override's contribution, a hold): the machine acts on it. The stat reads the
 	// area's tracked channel vars, so a channel write reaches every machine on it through this hook at the next drain; nothing walks the area.
-	on_change(STAT_HAS_POWER, ANY, then(PROC_REF(has_power_changed)))
+	// The hook runs on every publish of the stat, not on a difference from a value of its own: power_change() also acts by hand (an area's
+	// after_init, a move), so power_seen is the one record of what the machine last acted on and power_change() compares against it.
+	on_change(cond_published("stat:[STAT_HAS_POWER]"), ANY, then(PROC_REF(has_power_changed)))
 	// The machine's draw is a contribution to its area's demand on the channel it is on (doc/rewrite/power_grid.md): no tally to keep.
 	links(/obj/machinery::power_area, /area::power_machines, b_many = TRUE)
 	// Keyed so that a machine that never draws (unpowered_machine(), a pipe) drops them and never joins its area's power at all.
@@ -177,7 +179,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// A machine's board and default parts are made with it (owns_one(circuit, starts =)): the board is the one machine_rules(circuit_type =) names (a path or a
 /// VARIANT() reference; an instance a map put in `circuit` is kept). The board is made inside the machine, then the parts default_parts() lists.
 /// A machine the map makes keeps its board as data (the machinery_misc stock_circuit field) until board() is asked for it; its default parts are still made.
-/obj/machinery/proc/start_circuit(current, mapload)
+/obj/machinery/proc/start_circuit(current /*: /obj/item/circuitboard */, mapload as num) as /datum
 	if(isdatum(current))
 		return current
 	current = machine_rules_of(src).circuit_type
@@ -194,7 +196,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 	return board
 
 /// The machine's board, made from stock_circuit the first time it is needed (a mapped machine's board is data until then).
-/obj/machinery/proc/board()
+/obj/machinery/proc/board() as /obj/item/circuitboard
 	var/stock = circuit ? null : STATE_PEEK(src, machinery_misc, stock_circuit)
 	if(stock)
 		STATE_SET(src, machinery_misc, stock_circuit, null)
@@ -204,12 +206,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 	return circuit
 
 /// Whether the machine has a board, real or still data.
-/obj/machinery/proc/holds_board(datum/act/A)
+/obj/machinery/proc/holds_board(datum/act/A) as num
 	return !!(circuit || STATE_PEEK(src, machinery_misc, stock_circuit))
 
 /// What a machine is made with besides its board, as a spawn list: the board's req_components. A type whose board declares none lists its parts itself.
 /// `board` is the board or the path / VARIANT() it is made from.
-/obj/machinery/proc/default_parts(board)
+/obj/machinery/proc/default_parts(board /*: /obj/item/circuitboard */) as /list /*returns: list(path = num)*/
 	var/list/parts = list()
 	var/list/req = type_var_lookup(board, "req_components")
 	for(var/comp_path in req)
@@ -219,10 +221,10 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 	return parts
 
 /// The facing a machine is built with (its constructor param).
-/obj/machinery/var/dir_at_make // ALLOW(base_vars): the param() var for new /obj/machinery/x(loc, dir) (pos = 1); a param is a var of the type that declares it, read once by machine_start's set_dir() and reset (keep = FALSE)
+/obj/machinery/var/dir_at_make /* ALLOW(base_vars): the param() var for new /obj/machinery/x(loc, dir) (pos = 1); a param is a var of the type that declares it, read once by machine_start's set_dir() and reset (keep = FALSE) */ //: num|null
 
 /// A machine faces the way it is built, may start switched off or broken and, made after the map, checks its power once it is made.
-/obj/machinery/proc/machine_start(mapload)
+/obj/machinery/proc/machine_start(mapload as num) as null
 	if(starts_switched_off())
 		set_switched_on(FALSE)
 	if(starts_broken())
@@ -236,9 +238,9 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// by the core /atom/movable Destroy(). An occupant left in the internals is put out by the destroy transaction's contents phase instead
 /// (machine_internals spills, stock.dm): a human is moved to where the machine is and has its view reset, which no slot policy does.
 /obj/machinery/internals_spill(atom/movable/thing)
-	var/mob/living/carbon/human/H = thing
-	if(!istype(H))
+	if(!istype(thing, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = thing
 	if(loc)
 		ledger_force_move(H, loc, LEDGER_MOVE_FORCED | LEDGER_MOVE_DESTROYING)
 	else
@@ -248,12 +250,12 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// One-off power draw from the machine's area. The library's machine capabilities (fabricators) pay through these; the draw channel
 /// is the machine's own (`power_of`, code/content/machinery/machinery_power.dm).
 // DEPRECATED! - USE use_power_oneoff() instead!
-/obj/machinery/proc/use_power(amount, chan = -1 as num) // defaults to power_channel
+/obj/machinery/proc/use_power(amount as num, chan = -1 as num) as num // defaults to power_channel
 	return src.use_power_oneoff(amount, chan);
 
 // This will have this machine have its area eat this much power next tick, and not afterwards. Do not use for continued power draw.
 // Returns actual amount drawn (In theory this could be less than the amount asked for. In pratice it won't be FOR NOW)
-/obj/machinery/proc/use_power_oneoff(amount, chan = CURRENT_CHANNEL)
+/obj/machinery/proc/use_power_oneoff(amount as num, chan = CURRENT_CHANNEL as num) as num
 	var/area/A = get_area(src)		// make sure it's in an area
 	if(!A)
 		return
@@ -264,26 +266,26 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 // Check if we CAN use a given amount of extra power as a one off. Returns amount we could use without actually using it.
 // For backwards compatibilty this returns true if the channel is powered. This is consistant with pre-static-power
 // behavior of APC powerd machines, but at some point we might want to make this a bit cooler.
-/obj/machinery/proc/can_use_power_oneoff(amount, chan = CURRENT_CHANNEL)
+/obj/machinery/proc/can_use_power_oneoff(amount as num, chan = CURRENT_CHANNEL as num) as num
 	if(powered(chan))
 		return amount // If channel is powered then you can do it.
 	return 0
 
 /// What this machine draws while active (its own value once one was set at run time). The library's machine capabilities (fabricators)
 /// price a run by it without naming the power trait (`power_of`, code/content/machinery/machinery_power.dm).
-/obj/machinery/proc/active_power_draw()
+/obj/machinery/proc/active_power_draw() as num
 	return power_of(src).active
 
 /// What a machine type declares it draws while active (no instance).
-/proc/active_power_draw_of_type(type)
+/proc/active_power_draw_of_type(type /*: path */) as num
 	return power_of_type(type).active
 
 /// TRUE for a type that is made with its own switch off (cookers).
-/obj/machinery/proc/starts_switched_off()
+/obj/machinery/proc/starts_switched_off() as num
 	return FALSE
 
 /// TRUE for a type that is made broken (a wreck placed as a warning).
-/obj/machinery/proc/starts_broken()
+/obj/machinery/proc/starts_broken() as num
 	return FALSE
 
 /// The declared start condition of a machine's started work (started_work(starts = PROC_REF(step_start_condition))): TRUE when it has work
@@ -291,10 +293,10 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 // Inspectable material makeup retained from the frame and installed parts: lazy state field material_component_manifest (a list).
 // Whole-machine EMP rejection supplied by insulating component materials: lazy state field material_emp_resistance (default 0).
 
-/obj/machinery/proc/step_start_condition()
+/obj/machinery/proc/step_start_condition() as num
 	return FALSE
 
-/obj/machinery/emp_act(severity, recursive)
+/obj/machinery/emp_act(severity as num, recursive as num)
 	var/emp_resistance = STATE_PEEK(src, machinery_misc, material_emp_resistance)
 	if(emp_resistance && prob(emp_resistance))
 		return EMP_PROTECT_ALL
@@ -312,7 +314,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 		pulse2.set_dir(pick(GLOB.cardinal))
 		pulse2.expire(1 SECOND)
 
-/obj/machinery/vv_edit_var(var_name, new_value)
+/obj/machinery/vv_edit_var(var_name as text, new_value as num|text)
 	if(var_name == NAMEOF(src, use_power))
 		set_use_power(new_value)
 		return TRUE
@@ -337,7 +339,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery, REGISTRY_MACHINES)
 /// for subtype access; this reads the same data through a real instance and
 /// the built-in per-datum `vars` list instead, which is always dynamic.
 PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/type_var_lookup(path, var_name)
+/proc/type_var_lookup(path /*: /obj/item/circuitboard|path */, var_name as text) /*returns: json|path|/datum|/file|/icon*/
 	// A caller may already hold an instance (the board) rather than a bare
 	// path: read it
 	// directly, since it already IS "a real instance" of its own exact type.
@@ -367,26 +369,26 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Returns the sum of the rating values of all installed parts that are
 /// subtypes of part_type (roadmap C6): the parts in CONTAINER_SLOT_INTERNALS.
-/obj/machinery/proc/total_component_rating_of_type(part_type) as num
+/obj/machinery/proc/total_component_rating_of_type(part_type /*: path */) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
 			. += P.rating
 
 /// Alias of total_component_rating_of_type(), named to match get_part_count().
-/obj/machinery/proc/get_part_rating(part_type)
+/obj/machinery/proc/get_part_rating(part_type /*: path */) as num
 	return total_component_rating_of_type(part_type)
 
 /// Returns how many installed parts are subtypes of part_type, in
 /// CONTAINER_SLOT_INTERNALS (roadmap C6).
-/obj/machinery/proc/get_part_count(part_type) as num
+/obj/machinery/proc/get_part_count(part_type /*: path */) as num
 	. = 0
 	for(var/obj/item/stock_parts/P in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(istype(P, part_type))
 			.++
 
 /// What the machine holds besides its board and its parts (the things put into it).
-/obj/machinery/proc/loose_contents()
+/obj/machinery/proc/loose_contents() as /list /*returns: list(/atom)*/
 	return (contents - (component_parts || list())) - circuit
 
 /// Adopts what is in CONTAINER_SLOT_INTERNALS: the board becomes `circuit` if
@@ -394,7 +396,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 /// component_parts is already a list, so it's safe to call defensively before
 /// anything that reads or moves the parts: deconstruction, an RPED swap, admin
 /// var edits.
-/obj/machinery/proc/adopt_parts()
+/obj/machinery/proc/adopt_parts() as null
 	if(component_parts)
 		return
 	rel_take_all(src, nameof(component_parts))
@@ -402,7 +404,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 
 /// Takes every unowned item in CONTAINER_SLOT_INTERNALS as the board (when none is held) or a part. Things put in later (a microwave's
 /// ingredients) arrive after this and stay loose.
-/obj/machinery/proc/adopt_internals()
+/obj/machinery/proc/adopt_internals() as null
 	for(var/obj/item/I in slot_contents(CONTAINER_SLOT_INTERNALS))
 		if(owner_of(I)) // already held by a var (an APC's cell, a camera's assembly): not a loose part
 			continue
@@ -431,7 +433,7 @@ PROC_SUMMARY(/proc/type_var_lookup) // vars[] / call() dispatcher: the walk cann
 /// only while that holds, so it doesn't compete with a machine's own silicon interactions.
 /// machinery_maintenance.dm declares the machine's other interactions.
 
-/obj/machinery/proc/robot_remote_blocked(datum/act/op/A)
+/obj/machinery/proc/robot_remote_blocked(datum/act/op/A) /*returns: path*/
 	// Sample the current input actor; menu samples are rebuilt rather than cached.
 	return (read_once(A.actor.is_remote_viewing())) ? null : /datum/msg/req_failed
 
@@ -469,7 +471,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 /obj/machinery/op_hand_refusal(datum/act/op/A)
 	return hand_refusal(A)
 
-/obj/machinery/proc/hand_refusal(datum/act/op/A)
+/obj/machinery/proc/hand_refusal(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(!operable())
 		return /datum/msg/machine/not_working
@@ -480,14 +482,14 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	return null
 
 /// The parts changed: a machine recomputes what its parts rate (until the machine track turns this into components(slots)).
-/obj/machinery/proc/RefreshParts()
+/obj/machinery/proc/RefreshParts() as null
 	return
 
 /// Finalize the physical machine from its real installed parts. Individual
 /// machines still calculate functional ratings in RefreshParts(); this common
 /// pass retains their materials and supplies chassis/EMP behavior.
 /obj/machinery/proc/finalize_material_assembly() as num
-	var/list/manifest = list()
+	var/list/manifest /*: list(text) */ = list()
 	var/total_integrity = 0
 	var/total_dielectric = 0
 	var/part_count = 0
@@ -515,21 +517,21 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 	if(length(manifest))
 		. += span_notice("Installed material parts: [jointext(manifest, "; ")].")
 
-/obj/machinery/proc/assign_uid()
+/obj/machinery/proc/assign_uid() as null
 	set_uid(next_serial(machinery))
 
-/obj/machinery/proc/state(msg)
-	for(var/mob/O in hearers(src, null))
+/obj/machinery/proc/state(msg as text) as null
+	for(var/mob/O in exterior_hearers(src, null))
 		O.show_message("[icon2html(src,O.client)] " + span_notice("[msg]"), 2)
 
-/obj/machinery/proc/ping(text=null)
+/obj/machinery/proc/ping(text=null as text) as null
 	if(!text)
 		text = "\The [src] pings."
 
 	state(text, "blue")
 	play_sfx(src, SFX_MACHINES_PING)
 
-/obj/machinery/proc/shock(mob/user, prb)
+/obj/machinery/proc/shock(mob/user, prb as num) as num
 	if(!operable())
 		return 0
 	if(!prob(prb))
@@ -548,7 +550,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 
 /// Kept for the ~85 existing call sites in individual machines' Initialize().
 /// The board and its default parts were made with the machine (start_circuit()).
-/obj/machinery/proc/default_apply_parts()
+/obj/machinery/proc/default_apply_parts() as null
 	rel_take_all(src, nameof(component_parts))
 	adopt_internals() // the default parts are the machine's from the start, so loose_contents() never counts them as things put in
 	RefreshParts()
@@ -566,7 +568,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 		RefreshParts()
 		return C
 
-/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R) as num
+/obj/machinery/proc/default_part_replacement(mob/user, obj/item/storage/part_replacer/R /*: /atom/movable */) as num
 	var/parts_replaced = FALSE
 	if(!istype(R))
 		return 0
@@ -602,7 +604,7 @@ MSG_DEF_SELF(machine/no_dexterity, "You don't have the dexterity.")
 
 // This is it's own proc so it can be more easily found when looking for machines that can upgrade themselves from mapped parts
 // Called from a mapped machine's after_init() pass
-/obj/machinery/proc/apply_mapped_upgrades()
+/obj/machinery/proc/apply_mapped_upgrades() as null
 	return
 
 /// Focused-hook implementation for monitor-style machines that dismantle directly
@@ -611,14 +613,14 @@ MSG_DEF_SELF(machine/display_disconnecting, "You start disconnecting the monitor
 
 /// A wall display's screwdriver (status displays, holopads, newscasters, account terminals): after 2 s the monitor comes off its board.
 /// With no board the click is taken and nothing happens. Declared by each display: op("disconnect_display", ...) below.
-/proc/display_disconnect_op()
+/proc/display_disconnect_op() as /datum/entry
 	return op("disconnect_display", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(2 SECONDS), label("Disconnect monitor"),
 		needs(req(TYPE_PROC_REF(/obj/machinery, has_board), silent = TRUE)), begins(MSG(machine/display_disconnecting)), then(TYPE_PROC_REF(/obj/machinery, display_disconnected)))
 
-/obj/machinery/proc/has_board(datum/act/op/A)
+/obj/machinery/proc/has_board(datum/act/op/A) /*returns: path*/
 	return holds_board() ? null : /datum/msg/req_silent
 
-/obj/machinery/proc/display_disconnected(datum/act/op/A)
+/obj/machinery/proc/display_disconnected(datum/act/op/A) as num
 	if(broken_now())
 		to_chat(A.actor, span_notice("The broken glass falls out."))
 		new /obj/item/material/shard(loc)
@@ -627,9 +629,9 @@ MSG_DEF_SELF(machine/display_disconnecting, "You start disconnecting the monitor
 	return dismantle() ? OP_OK : OP_DECLINE
 
 /// /obj signals from base of obj/deconstruct(): (disassembled)
-ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstruct)
+ACTION(obj_deconstruct, disassembled as num, FIXED, notice = /datum/notice/obj_deconstruct)
 
-/obj/machinery/proc/dismantle()
+/obj/machinery/proc/dismantle() as num
 	PUBLISH(src, obj_deconstruct, disassembled = FALSE)
 	play_sfx(src, SFX_ITEMS_CROWBAR)
 	for(var/obj/I in contents)
@@ -688,18 +690,22 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
  * bookkeeping references first so Destroy() neither deletes the salvaged parts
  * nor reports them as stale component_parts.
  */
-/obj/machinery/atom_deconstruct(disassembled = TRUE)
+/obj/machinery/atom_deconstruct(disassembled = TRUE as num)
 	board() // a board still data is salvage too
 	adopt_parts()
 	rel_take_all(src, nameof(component_parts))
 	rel_take(src, nameof(circuit))
 	return ..()
 
-/obj/machinery/atom_destruction(damage_flag)
+/obj/machinery/atom_destruction(damage_flag as num|text)
 	if(destroy_effects_once(src)) // one per turf per blast (lifecycle/batch.dm)
+		var/effects_started = TICK_USAGE
 		play_sfx(src, SFX_MACHINES_MACHINE_DIE_SHORT)
 		fx_sparks(src, 5, FALSE)
-	return ..()
+		KM_SLOW_INNER(effects_started, "machine destruction effects [type]")
+	var/salvage_started = TICK_USAGE
+	. = ..()
+	KM_SLOW_INNER(salvage_started, "machine debris and deconstruction [type]")
 
 /**
  * The one machinery break (damage.md §6), and the only writer of BROKEN: the integrity state (G8). Sets BROKEN,
@@ -707,7 +713,7 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
  * already broken. Subtypes with real behaviour call this first and act on the result; an override that only sets
  * flags is forbidden (tools/ci/check_breakpoints.sh).
  */
-/obj/machinery/atom_break(damage_flag)
+/obj/machinery/atom_break(damage_flag as num|text)
 	var/flipped = set_broken_condition(TRUE) // publishes the broken condition
 	..()
 	if(!flipped)
@@ -726,16 +732,16 @@ ACTION(obj_deconstruct, disassembled, FIXED, notice = /datum/notice/obj_deconstr
 
 /// Who is in the machine's sealed occupant slot `slot_id` (a /datum/relation_definition/slot/occupant), or null. The accessor requirements read: the slot
 /// publishes OCCUPANT_KEY when someone gets in or out (code/datums/containment/occupant_slot.dm), so a cached menu follows it.
-/obj/machinery/proc/slot_occupant(slot_id)
+/obj/machinery/proc/slot_occupant(slot_id as text) as /atom/movable
 	return slot_item(slot_id)
 
 READS_AS(/obj/machinery/proc/slot_occupant, OCCUPANT_KEY)
 
 /// The machine's maintenance panel is shut (a legacy machine panel, maintenance_flags; not a capability door): the requirement of an op
 /// that must not reach into an open machine.
-/obj/machinery/proc/maintenance_panel_shut(datum/act/op/A)
+/obj/machinery/proc/maintenance_panel_shut(datum/act/op/A) /*returns: path*/
 	return !panel_open ? null : MSG(interaction/maintenance_panel/opened)
 
 /// The machine's maintenance panel is open (a legacy machine panel): an op that works on what is behind it.
-/obj/machinery/proc/maintenance_panel_open(datum/act/op/A)
+/obj/machinery/proc/maintenance_panel_open(datum/act/op/A) /*returns: path*/
 	return panel_open ? null : MSG(interaction/maintenance_panel/closed)

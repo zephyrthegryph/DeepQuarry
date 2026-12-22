@@ -8,11 +8,11 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// Adapter: takes the implant out of an implanter the way its verb does (the verb is a menu entry: only its handler is reachable here).
-/proc/hcic_remove_implant(mob/user, obj/item/implanter/I)
+/proc/hcic_remove_implant(mob/user, obj/item/implanter/I) as null
 	test_op_handler(I, "remove_implant_effect", user)
 
 /// Adapter: one step of the generator's periodic work.
-/proc/hcic_generator_step(obj/item/implant/reagent_generator/G)
+/proc/hcic_generator_step(obj/item/implant/reagent_generator/G) as null
 	G.reagent_step(null)
 
 /datum/unit_test/hc_items/c_implanter_in_hand_toggles_and_compliance_asks_laws

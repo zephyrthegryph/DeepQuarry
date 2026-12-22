@@ -22,7 +22,7 @@
 	return data
 
 /// /obj/item/destTagger's window data.
-/obj/item/destTagger/proc/ui_data_obj_item_destTagger(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/destTagger/proc/ui_data_obj_item_destTagger(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = alist(text = list(num)|null))*/
 	var/list/data = list()
 
 	data["taggerLocs"] = GLOB.tagger_locations
@@ -39,12 +39,12 @@ CAPABILITIES(/obj/item/destTagger)
 	op("new_tag", ui_act("new_tag", arg("tag", schema_text(4096))), then(PROC_REF(ui_act_new_tag)))
 
 /// Old attack_self.
-/obj/item/destTagger/proc/interaction_self(datum/act/op/A)
+/obj/item/destTagger/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
 
-/obj/item/destTagger/proc/ui_act_set_tag(datum/act/op/A, tag)
+/obj/item/destTagger/proc/ui_act_set_tag(datum/act/op/A, tag as text) as num
 	add_fingerprint(A.actor)
 	var/new_tag = tag
 	if(!(new_tag in GLOB.tagger_locations))
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/destTagger)
 	set_currTag(new_tag)
 	return TRUE
 
-/obj/item/destTagger/proc/ui_act_new_tag(datum/act/op/A, tag)
+/obj/item/destTagger/proc/ui_act_new_tag(datum/act/op/A, tag as text) as num
 	add_fingerprint(A.actor)
 	var/dest_tag = sanitizeName(tag, allow_numbers = TRUE)
 	if(!istext(dest_tag) || length(dest_tag) < 3)

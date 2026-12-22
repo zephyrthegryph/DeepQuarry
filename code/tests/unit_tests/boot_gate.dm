@@ -16,7 +16,7 @@
 
 /// Logs how many handle slots are live after boot and how many entities hold a scheduler record (and how many of those have a slot already): the
 /// records name their owners by handle, so this is the slot cost of that against SLOT_MAX (doc/rewrite/proposals/reference_storage.md).
-/proc/slot_boot_census()
+/proc/slot_boot_census() as null
 	var/live = 0
 	var/retired = 0
 	for(var/id in 1 to length(handle_types))
@@ -47,7 +47,7 @@
 			break
 
 /// A flag only the state-guard test writes: the guard's control case (a 0/1 flag a test leaves changed is a leak).
-GLOBAL_VAR_INIT(state_guard_probe, 0)
+GLOBAL_VAR_INIT(state_guard_probe, 0) //: num|null
 
 /// The midnight rollover is the wall clock's own state (/datum/wall_clock), not a scalar global: a midnight crossing during a test
 /// leaves nothing for the state guard to report (28 October: gr/bumped-notices was bounced for boot_gate at 00:00:05), while a

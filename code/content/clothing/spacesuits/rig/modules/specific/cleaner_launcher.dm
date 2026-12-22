@@ -39,7 +39,7 @@
 	accepted_item.set_charges(accepted_item.charges + 1)
 	return 1
 
-/obj/item/rig_module/cleaner_launcher/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/cleaner_launcher/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0

@@ -15,13 +15,13 @@
 				"volchannel" = VOLUME_CHANNEL_SPECIES_SOUNDS
 			)
 
-/datum/decl/emote/audible/scream/get_emote_message_1p(atom/user, atom/target, extra_params)
+/datum/decl/emote/audible/scream/get_emote_message_1p(atom/user, atom/target, extra_params as text)
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		return "You [H.species.scream_verb_1p]!"
 	. = ..()
 
-/datum/decl/emote/audible/scream/get_emote_message_3p(atom/user, atom/target, extra_params)
+/datum/decl/emote/audible/scream/get_emote_message_3p(atom/user, atom/target, extra_params as text)
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		return "[H.species.scream_verb_3p]!"

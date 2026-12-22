@@ -17,31 +17,31 @@
 	/// The material name, ore name or reagent id it is the source of (TRACE_SOURCE_DEFAULT for the fallback).
 	var/id as text|null
 	/// Contaminant reagent id => relative strength (1 when a list is given as plain ids): always carried.
-	var/list/signature
+	var/list/signature //: list(text)
 	/// Contaminant reagent id => weight: what an extra may be.
-	var/list/extras
+	var/list/extras //: list(text = num)
 	/// How many extras a roll picks, station stock; a lot picks one more (never more than the pool).
 	var/extras_min = 0 as num
 	var/extras_max = 1 as num
 
 /// id => the one instance of each source, built once.
-GLOBAL_LIST_INIT(trace_sources, build_trace_sources())
+GLOBAL_LIST_INIT(trace_sources, build_trace_sources()) //: list(text = /datum/trace_source)
 
-/proc/build_trace_sources()
-	var/list/table = list()
-	for(var/type in subtypesof(/datum/trace_source))
+/proc/build_trace_sources() as /list /*returns: list(text = /datum/trace_source)*/
+	var/list/table /*: list(text = /datum/trace_source) */ = list()
+	for(var/type /*: path /datum/trace_source */ in subtypesof(/datum/trace_source))
 		var/datum/trace_source/source = new type
 		if(source.id)
 			table[source.id] = source
 	return table
 
 /// The source of `source_id`, or the default source when it has none of its own.
-/proc/trace_source_of(source_id) as /datum/trace_source
+/proc/trace_source_of(source_id as text) as /datum/trace_source
 	return GLOB.trace_sources[source_id] || GLOB.trace_sources[TRACE_SOURCE_DEFAULT]
 
 /// The one place a roll is made. `scope` is TRACE_SCOPE_ROUND (key TRACE_KEY_STATION) or TRACE_SCOPE_LOT (key: the lot: a vein, a shipment, a site). Returns
 /// contaminant id => strength, cached for the round seed: asking twice gives the same list (shared, read-only).
-/proc/trace_roll(source_id, scope = TRACE_SCOPE_ROUND, key = TRACE_KEY_STATION)
+/proc/trace_roll(source_id as text, scope = TRACE_SCOPE_ROUND as text, key = TRACE_KEY_STATION as text) as /list /*returns: list(text = num)*/
 	var/cache_key = "[round_seed()]|[scope]|[source_id]|[key]"
 	if(cache_key in GLOB.trace_rolls)
 		return GLOB.trace_rolls[cache_key]
@@ -73,11 +73,11 @@ GLOBAL_LIST_INIT(trace_sources, build_trace_sources())
 	return result
 
 /// Rolls made this round: cache key => the roll.
-GLOBAL_LIST_EMPTY(trace_rolls)
+GLOBAL_LIST_EMPTY(trace_rolls) //: list(text = list(text = num))
 
 /// The lines an assay of a roll prints: "Sulfur compounds 0.8: poisons metal catalysts, ...".
-/proc/trace_roll_lines(list/roll)
-	var/list/lines = list()
+/proc/trace_roll_lines(list/roll) as /list /*returns: list(text)*/
+	var/list/lines /*: list(text) */ = list()
 	for(var/contaminant_id in roll)
 		var/datum/reagent/contaminant/def = contaminant_def(contaminant_id)
 		var/tax = GLOB.trace_route_taxes[contaminant_id]
@@ -87,17 +87,17 @@ GLOBAL_LIST_EMPTY(trace_rolls)
 // ---- lots: what a thing made now was rolled with ----
 
 /// The shipment being unpacked right now (the supply system sets it around the spawn of a crate's contents), or null.
-GLOBAL_VAR(trace_current_lot)
+GLOBAL_VAR(trace_current_lot) //: text|null
 
 /// A shipment is being unpacked: everything created until trace_lot_end() belongs to the lot `key`.
-/proc/trace_lot_begin(key)
+/proc/trace_lot_begin(key as text) as null
 	GLOB.trace_current_lot = key
 
-/proc/trace_lot_end()
+/proc/trace_lot_end() as null
 	GLOB.trace_current_lot = null
 
 /// The lot of something created at `where`: the shipment being unpacked, else the expedition site the level belongs to, else null (station stock, rolled once for the round).
-/proc/trace_lot_at(atom/where)
+/proc/trace_lot_at(atom/where) as text
 	if(GLOB.trace_current_lot)
 		return GLOB.trace_current_lot
 	var/turf/here = get_turf(where)

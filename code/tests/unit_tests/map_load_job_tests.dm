@@ -2,7 +2,7 @@
 // what the synchronous drive does, loads queue one at a time, and a failed load still reports.
 
 /// type text -> count of every turf and atom on `z`.
-/proc/z_census(z)
+/proc/z_census(z as num) as /list
 	var/list/census = list()
 	for(var/turf/T as anything in block(locate(1, 1, z), locate(world.maxx, world.maxy, z)))
 		census["[T.type]"]++
@@ -15,11 +15,11 @@
 	/// Completions in the order they arrived: list(tag, result).
 	var/list/completions = list()
 
-/datum/unit_test/map_load_job/proc/done(tag, result)
+/datum/unit_test/map_load_job/proc/done(tag, result) as null
 	completions += list(list(tag, result))
 
 /// Runs the kernel until `count` completions arrived (or a generous number of passes went by).
-/datum/unit_test/map_load_job/proc/await_loads(count)
+/datum/unit_test/map_load_job/proc/await_loads(count as num) as null
 	for(var/pass in 1 to 4000)
 		if(length(completions) >= count)
 			return

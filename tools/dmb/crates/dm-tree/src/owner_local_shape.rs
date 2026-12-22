@@ -241,7 +241,7 @@ impl RetainedOwnerShapes {
             let selectors: Arc<[_]> = selectors.into();
             let payload = self.store.insert_with_owned(
                 key(*owner),
-                ledger.reads(),
+                ledger.into_reads(),
                 0,
                 || LocalOwner {
                     rows,

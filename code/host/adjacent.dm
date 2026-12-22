@@ -10,7 +10,7 @@
 	Note that in all cases the neighbor is handled simply; this is usually the user's mob, in which case it is up to you
 	to check that the mob is not inside of something
 */
-/atom/proc/Adjacent(atom/neighbor) // basic inheritance, unused
+/atom/proc/Adjacent(atom/neighbor) as num // basic inheritance, unused
 	return 0
 
 // Not a sane use of the function and (for now) indicative of an error elsewhere
@@ -29,6 +29,12 @@
 	var/turf/T0 = get_turf(neighbor)
 	if(T0 == src)
 		return 1
+	// Continuous exterior space (code/world/systems/mapping_exterior.dm): across a page seam reach is decided on the canonical cells, with the
+	// same border rules; a seam itself is not a place. Null leaves it to the rule below (always, with no live route).
+	if(T0 && length(GLOB.exterior_route_levels))
+		var/through = exterior_reach(src, T0, target)
+		if(!isnull(through))
+			return through
 	if(get_dist(src,T0) > 1)
 		return 0
 	// A cardinal dock seam can connect two different backing levels. Never accept a
@@ -66,12 +72,12 @@ Quick adjacency (to turf):
 * If you are in the same turf, always true
 * If you are not adjacent, then false
 */
-/turf/proc/AdjacentQuick(atom/neighbor, atom/target = null)
+/turf/proc/AdjacentQuick(atom/neighbor, atom/target = null) as num
 	var/turf/T0 = get_turf(neighbor)
 	if(T0 == src)
 		return 1
 
-	if(get_dist(src,T0) > 1)
+	if(exterior_dist(src,T0) > 1)
 		return 0
 
 	return 1
@@ -93,7 +99,7 @@ Quick adjacency (to turf):
 	return 0
 
 /// Whether nothing on this turf blocks reaching across it in target_dir. The engine calls it through Adjacent(); content implements it.
-/turf/proc/ClickCross(target_dir, border_only, target_atom = null)
+/turf/proc/ClickCross(target_dir /*: num */, border_only /*: num */, target_atom /*: /atom */ = null) as num
 	return TRUE
 
 /*
@@ -116,7 +122,7 @@ Quick adjacency (to turf):
  * - If you're vertically/horizontally adjacent, ensure there's no border obects
  * - If you're diagonally adjacent, ensure you can pass to it with mutually adjacent squares
  */
-/turf/proc/TurfAdjacency(turf/neighbor_turf, atom/target, atom/movable/mover)
+/turf/proc/TurfAdjacency(turf/neighbor_turf, atom/target, atom/movable/mover) as num
 	if(neighbor_turf == src)
 		return TRUE
 	if(get_dist(src, neighbor_turf) > 1 || z != neighbor_turf.z)

@@ -11,11 +11,11 @@ CAPABILITIES(/turf/simulated/floor/weird_things/dark)
 	setup(PROC_REF(prepare_initial_glow))
 
 /// Finish the original post-parent glow decision before the newly made tile is returned.
-/turf/simulated/floor/weird_things/dark/proc/prepare_initial_glow()
+/turf/simulated/floor/weird_things/dark/proc/prepare_initial_glow() as null
 	if(prob(5))
 		add_glow()
 
-/turf/simulated/floor/weird_things/dark/Crossed(O)
+/turf/simulated/floor/weird_things/dark/Crossed(O /*: /mob/living/carbon/human */)
 	. = ..()
 	if(!isliving(O))
 		return
@@ -42,7 +42,7 @@ CAPABILITIES(/turf/simulated/floor/weird_things/dark)
 /// The glowing overlay state this tile shows (null: none).
 /turf/simulated/floor/weird_things/dark/var/glow_state as text|null
 
-/turf/simulated/floor/weird_things/dark/proc/add_glow()
+/turf/simulated/floor/weird_things/dark/proc/add_glow() as null
 	set_glow_state("overlay-[rand(1,6)]")
 
 /turf/simulated/floor/weird_things/dark/draw(datum/look/look)

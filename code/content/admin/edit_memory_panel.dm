@@ -12,7 +12,7 @@
 /datum/edit_memory_panel
 	var/datum/mind/target_mind
 	var/tmp/mob/admin_user
-	var/list/shown_antag_blocks
+	var/list/shown_antag_blocks //: list(text)
 
 /datum/edit_memory_panel/New(datum/mind/target_mind, mob/admin_user)
 	..()
@@ -46,12 +46,12 @@ CAPABILITIES(/datum/edit_memory_panel)
 /datum/edit_memory_panel/ui_title(mob/user)
 	return "Edit Memory: [target_mind?.name]"
 
-/datum/edit_memory_panel/proc/snapshot_antag_blocks()
-	var/list/blocks = list()
+/datum/edit_memory_panel/proc/snapshot_antag_blocks() as null
+	var/list/blocks /*: list(list(text = num|text)) */ = list()
 	if(target_mind && antag_all_antag_types())
 		for(var/antag_type in antag_all_antag_types())
 			var/datum/antagonist/A = antag_all_antag_types()[antag_type]
-			var/list/entry = A?.get_panel_data(target_mind)
+			var/list/entry /*: list(text = num|text) */ = A?.get_panel_data(target_mind)
 			if(entry)
 				blocks += list(entry)
 	set_shown_antag_blocks(blocks)
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 	data["memory"] = target_mind.memory || ""
 
 	// Objectives
-	var/list/objectives = list()
+	var/list/objectives /*: list(list(text = null|num|text)) */ = list()
 	var/num = 1
 	if(target_mind.objectives)
 		for(var/datum/objective/O in target_mind.objectives)
@@ -92,20 +92,20 @@ CAPABILITIES(/datum/edit_memory_panel)
 	data["antag_blocks"] = shown_antag_blocks || list()
 	return data
 
-/datum/edit_memory_panel/proc/ui_gate(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!target_mind)
 		return FALSE
 	if(!admin_can(A.actor?.client, R_ADMIN|R_FUN|R_EVENT))
 		return FALSE
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_edit_role_a1_choices(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_role_a1_choices(datum/act/op/A) as /list /*returns: list(text = /datum/job)*/
 	return job_occupations_by_name()
 
-/datum/edit_memory_panel/proc/ui_act_edit_role_a1_default(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_role_a1_default(datum/act/op/A) as text
 	return target_mind.assigned_role
 
-/datum/edit_memory_panel/proc/ui_act_edit_role(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_role(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_role = A.step_value("a1")
@@ -113,10 +113,10 @@ CAPABILITIES(/datum/edit_memory_panel)
 		target_mind.assigned_role = text_or_null(new_role)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_edit_memory_a2_default(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_memory_a2_default(datum/act/op/A) as text
 	return target_mind.memory
 
-/datum/edit_memory_panel/proc/ui_act_edit_memory(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_memory(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_memo = A.step_value("a2")
@@ -124,10 +124,10 @@ CAPABILITIES(/datum/edit_memory_panel)
 		target_mind.memory = text_or_null(new_memo)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_edit_ambitions_a3_default(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_ambitions_a3_default(datum/act/op/A) as text
 	return target_mind.ambitions
 
-/datum/edit_memory_panel/proc/ui_act_edit_ambitions(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_edit_ambitions(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_amb = A.step_value("a3")
@@ -139,7 +139,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 	log_and_message_admins("made [key_name(target_mind.current)]'s ambitions be '[target_mind.ambitions]'.", A.actor)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_obj_toggle_complete(datum/act/op/A, ref)
+/datum/edit_memory_panel/proc/ui_act_obj_toggle_complete(datum/act/op/A, ref /*: /datum/objective */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in ui_source_target_mind_objectives()))
@@ -149,7 +149,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 		O.set_completed(!O.completed)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_obj_delete(datum/act/op/A, ref)
+/datum/edit_memory_panel/proc/ui_act_obj_delete(datum/act/op/A, ref /*: /datum/objective */) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!isnull(ref) && !(ref in ui_source_target_mind_objectives()))
@@ -159,7 +159,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 		rel_remove(target_mind, nameof(target_mind.objectives), O)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_obj_announce(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_obj_announce(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(target_mind.current)
@@ -170,20 +170,20 @@ CAPABILITIES(/datum/edit_memory_panel)
 			obj_count++
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_obj_add(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_obj_add(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	target_mind.begin_objective_add(user)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_refresh_antags(datum/act/op/A)
+/datum/edit_memory_panel/proc/ui_act_refresh_antags(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	snapshot_antag_blocks()
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_antag_add(datum/act/op/A, id)
+/datum/edit_memory_panel/proc/ui_act_antag_add(datum/act/op/A, id as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -193,7 +193,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 	snapshot_antag_blocks()
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_antag_remove(datum/act/op/A, id)
+/datum/edit_memory_panel/proc/ui_act_antag_remove(datum/act/op/A, id as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/antagonist/A2 = antag_all_antag_types()[id]
@@ -202,7 +202,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 	snapshot_antag_blocks()
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_antag_equip(datum/act/op/A, id)
+/datum/edit_memory_panel/proc/ui_act_antag_equip(datum/act/op/A, id as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/antagonist/A2 = antag_all_antag_types()[id]
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 		A2.equip(target_mind.current)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_antag_unequip(datum/act/op/A, id)
+/datum/edit_memory_panel/proc/ui_act_antag_unequip(datum/act/op/A, id as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/antagonist/A2 = antag_all_antag_types()[id]
@@ -218,7 +218,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 		A2.unequip(target_mind.current)
 	return TRUE
 
-/datum/edit_memory_panel/proc/ui_act_antag_move_to_spawn(datum/act/op/A, id)
+/datum/edit_memory_panel/proc/ui_act_antag_move_to_spawn(datum/act/op/A, id as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/antagonist/A2 = antag_all_antag_types()[id]
@@ -227,7 +227,7 @@ CAPABILITIES(/datum/edit_memory_panel)
 	return TRUE
 
 /// The list the UI_ARG_REF rows resolve refs in.
-/datum/edit_memory_panel/proc/ui_source_target_mind_objectives()
+/datum/edit_memory_panel/proc/ui_source_target_mind_objectives() as /list /*returns: list(/datum/objective)*/
 	return target_mind.objectives
 
 /datum/mind

@@ -24,6 +24,7 @@ use crate::sem::gen::{GenCx, GenOut, Generator};
 const RESERVED: &[&str] = &["holder", "cap", "activation", "source", "target", "actor", "origin", "provider", "authority", "rolled", "outcome", "reason", "args", "key", "held", "reply"];
 
 struct Action {
+    contracts: BTreeMap<String, String>,
     name: String,
     /// (declared type text, name) in order, the parent's first.
     fields: Vec<(String, String)>,
@@ -33,6 +34,24 @@ struct Action {
     parent: Option<String>,
     rel: String,
     line: u32,
+}
+
+impl Action {
+    fn var(&self, ty: &str, name: &str) -> String {
+        let mut line = var_line(ty, name);
+        if let Some(contract) = self.contracts.get(name) {
+            line.push_str(&format!(" //: {contract}"));
+        }
+        line
+    }
+
+    fn param(&self, ty: &str, name: &str) -> String {
+        let mut line = param(ty, name);
+        if let Some(contract) = self.contracts.get(name) {
+            line.push_str(&format!(" /*: {contract} */"));
+        }
+        line
+    }
 }
 
 pub(crate) fn split_notice_opt(arg: &str) -> Option<String> {
@@ -84,6 +103,9 @@ fn field_name(field: &str) -> String {
 /// The declared name of a field as written, with `origin` renamed.
 fn dm_field(field: &str) -> (String, String) {
     let f = field.trim();
+    if let Some((name, kind @ ("num" | "text"))) = f.split_once(" as ") {
+        return (kind.to_owned(), name.trim().to_owned());
+    }
     let name = field_name(f);
     let ty = if f.contains('/') { f[..f.len() - name.len() - 1].to_string() } else { String::new() };
     let dm_name = if name == "origin" { "origin_turf".to_string() } else { name };
@@ -91,7 +113,9 @@ fn dm_field(field: &str) -> (String, String) {
 }
 
 fn var_line(ty: &str, name: &str) -> String {
-    if ty.is_empty() {
+    if matches!(ty, "num" | "text") {
+        format!("\tvar/{name} as {ty}")
+    } else if ty.is_empty() {
         format!("\tvar/{}", name)
     } else {
         format!("\tvar/{}/{}", ty, name)
@@ -99,7 +123,9 @@ fn var_line(ty: &str, name: &str) -> String {
 }
 
 fn param(ty: &str, name: &str) -> String {
-    if ty.is_empty() {
+    if matches!(ty, "num" | "text") {
+        format!("{name} as {ty}")
+    } else if ty.is_empty() {
         name.to_string()
     } else {
         format!("{}/{}", ty, name)
@@ -129,7 +155,9 @@ impl Generator for Actions {
             let mut fixed = false;
             let mut query = false;
             let mut notice = None;
-            for a in &m.args[1..] {
+            let mut contracts = BTreeMap::new();
+            let offsets = super::declare::arg_offsets(&m.body, &m.args);
+            for (a, offset) in m.args.iter().zip(offsets).skip(1) {
                 if a == "QUERY" {
                     query = true;
                 } else if a == "FIXED" {
@@ -138,6 +166,18 @@ impl Generator for Actions {
                     notice = Some(n);
                 } else if a.chars().next().map(|c| c.is_alphabetic()).unwrap_or(false) {
                     let (ty, nm) = dm_field(a);
+                    // Keep list element and union contracts on the ACTION
+                    // marker. They describe both the parameter and the copy.
+                    if let Some((contract, _)) = cx.tree.get(&m.rel)
+                        .and_then(|file| file.text().get(m.body_offset + offset + a.len()..))
+                        .and_then(|rest| rest.trim_start().strip_prefix("/*:"))
+                        .and_then(|s| s.split_once("*/")) {
+                        if let Err(err) = crate::sem::field_annotation::parse(contract.trim()) {
+                            out.diag(&m.rel, m.line, format!("action {name} field {nm}: {err}"));
+                        } else {
+                            contracts.insert(nm.clone(), contract.trim().to_string());
+                        }
+                    }
                     if RESERVED.contains(&nm.as_str()) && name != "op" {
                         out.diag(&m.rel, m.line, format!("action `{}`: field `{}` is a field every act carries; pick another name", name, nm));
                         malformed = true;
@@ -172,17 +212,19 @@ impl Generator for Actions {
             if fixed && name.contains('/') {
                 out.diag(&m.rel, m.line, format!("action `{}`: a FIXED action has no subtypes", name));
             }
-            acts.insert(name.clone(), Action { name, fields, fixed, query, notice, parent, rel: m.rel.clone(), line: m.line });
+            acts.insert(name.clone(), Action { name, contracts, fields, fixed, query, notice, parent, rel: m.rel.clone(), line: m.line });
         }
         // A subtype inherits its parent's fields.
         let names: Vec<String> = acts.keys().cloned().collect();
         for n in &names {
             let mut chain = Vec::new();
+            let mut contracts = acts[n].contracts.clone();
             let mut cur = acts[n].parent.clone();
             while let Some(p) = cur {
                 match acts.get(&p) {
                     Some(pa) => {
                         chain.push(pa.fields.clone());
+                        contracts.extend(pa.contracts.clone());
                         cur = pa.parent.clone();
                     }
                     None => {
@@ -198,6 +240,7 @@ impl Generator for Actions {
             }
             all.extend(acts[n].fields.clone());
             acts.get_mut(n).unwrap().fields = all;
+            acts.get_mut(n).unwrap().contracts = contracts;
         }
         let (tests, content): (Vec<&Action>, Vec<&Action>) = acts.values().partition(|a| crate::sem::gen::test_only(&a.rel));
         emit(cx, out, &content, &acts, "action_notice_types");
@@ -212,7 +255,7 @@ impl Generator for Actions {
 
 /// The ownership annotation of an assignment of a typed (entity) field into a pooled act or notice, which holds it for one trigger.
 fn owned(ty: &str) -> &'static str {
-    if ty.is_empty() {
+    if matches!(ty, "" | "num" | "text") {
         ""
     } else {
         " // ALLOW(ownership): a pooled act or notice holds its entities for one trigger and is reset on release"
@@ -236,7 +279,7 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
         }
     }
     if !registry.is_empty() {
-        out.line(format!("GLOBAL_LIST_INIT({}, list(", registry_name));
+        out.line(format!("GLOBAL_LIST_INIT({}, list( //: list(path = path /datum/notice)", registry_name));
         for (i, (act, notice)) in registry.iter().enumerate() {
             out.line(format!("	{} = {}{}", act, notice, if i + 1 == registry.len() { "" } else { "," }));
         }
@@ -254,7 +297,7 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
                 out.line(if a.query { "	parent_type = /datum/act/op" } else { "	parent_type = /datum/act/action" });
             }
             for (ty, nm) in &own_fields {
-                if !a.query { out.line(var_line(ty, nm)); }
+                if !a.query { out.line(a.var(ty, nm)); }
             }
         }
         if a.query {
@@ -266,10 +309,10 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
         out.line(a.notice.clone());
         for (ty, nm) in &own_fields {
             if !elsewhere.contains(nm) {
-                out.line(var_line(ty, nm));
+                out.line(a.var(ty, nm));
             }
         }
-        let params: Vec<String> = std::iter::once("datum/holder".to_string()).chain(a.fields.iter().map(|(t, n)| param(t, n))).collect();
+        let params: Vec<String> = std::iter::once("datum/holder".to_string()).chain(a.fields.iter().map(|(t, n)| a.param(t, n))).collect();
         if !a.fixed && !is_op {
             out.blank();
             out.line(format!("{}/make_notice()", path_of(&a.name)));
@@ -280,7 +323,7 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
             }
             out.line("	return N");
             out.blank();
-            out.line(format!("/proc/act_{}({}, act_answer = FALSE)", proc_name(&a.name), params.join(", ")));
+            out.line(format!("/proc/act_{}({}, act_answer = FALSE as num)", proc_name(&a.name), params.join(", ")));
             out.line(format!("	RETURN_TYPE({})", path_of(&a.name)));
             out.line(format!("	if(!act_wanted(holder, {}))", path_of(&a.name)));
             out.line("		return ACT_PASS");
@@ -309,8 +352,8 @@ fn emit(cx: &GenCx, out: &mut GenOut, list: &[&Action], all: &BTreeMap<String, A
 /// Query constructors only bind private pooled invocation fields; they are not world events.
 fn emit_query(out: &mut GenOut, a: &Action) {
     let mut params = vec!["datum/holder".to_string(), "atom/movable/target".to_string(), "mob/actor".to_string()];
-    params.extend(a.fields.iter().map(|(t, n)| param(t, n)));
-    params.push(format!("query_type = {}", path_of(&a.name)));
+    params.extend(a.fields.iter().map(|(t, n)| a.param(t, n)));
+    params.push(format!("query_type /*: path /datum/act */ = {}", path_of(&a.name)));
     out.line(format!("/proc/query_{}({}) as {}", proc_name(&a.name), params.join(", "), path_of(&a.name)));
     out.line(format!("\tif(!ispath(query_type, {}))", path_of(&a.name)));
     out.line("\t\tCRASH(\"query binder needs its declared pooled act type\")");
@@ -408,7 +451,7 @@ ACTION(body_status, notice = /datum/notice/body_status_changed)
 	var/mob/living/landed_on"), "{}", text);
         assert!(text.contains("/datum/notice/fell
 	var/turf/landing"), "the notice is the past tense: {}", text);
-        assert!(text.contains("/proc/act_fall(datum/holder, turf/landing, mob/living/landed_on, act_answer = FALSE)"), "{}", text);
+        assert!(text.contains("/proc/act_fall(datum/holder, turf/landing, mob/living/landed_on, act_answer = FALSE as num)"), "{}", text);
         assert!(text.contains("	return act_resolve(A, act_answer)"), "{}", text);
         assert!(text.contains("/datum/act/move
 	parent_type = /datum/act/action
@@ -418,7 +461,7 @@ ACTION(body_status, notice = /datum/notice/body_status_changed)
     #[test]
     fn a_slash_name_inherits_and_a_fixed_action_has_no_act() {
         let (text, _) = gen(SRC);
-        assert!(text.contains("/proc/act_hit_projectile(datum/holder, datum/damage_packet/packet, act_answer = FALSE)"), "{}", text);
+        assert!(text.contains("/proc/act_hit_projectile(datum/holder, datum/damage_packet/packet, act_answer = FALSE as num)"), "{}", text);
         assert!(text.contains("/datum/notice/hit/projectile"), "{}", text);
         assert!(!text.contains("/datum/act/slash"), "a FIXED action has no act type: {}", text);
         assert!(text.contains("/proc/publish_slash(datum/holder, mob/living/slasher)"), "{}", text);

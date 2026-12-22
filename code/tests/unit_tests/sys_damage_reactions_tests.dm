@@ -13,13 +13,13 @@ CAPABILITIES(/obj/machinery/fixture_reaction_probe)
 	extend(/datum/act/hit/projectile, instead(then(PROC_REF(on_projectile))))
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(on_blast)))
 
-/obj/machinery/fixture_reaction_probe/proc/on_projectile(datum/act/hit/projectile/A)
+/obj/machinery/fixture_reaction_probe/proc/on_projectile(datum/act/hit/projectile/A) as num|text
 	projectile_seen++
 	if(block_projectiles)
 		return OP_OK
 	return HOOK_DECLINE
 
-/obj/machinery/fixture_reaction_probe/proc/on_blast(datum/act/A)
+/obj/machinery/fixture_reaction_probe/proc/on_blast(datum/act/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	blast_seen = packet.severity
@@ -33,17 +33,17 @@ CAPABILITY(/obj/structure/fixture_reflect_probe, reflects(list(/obj/item/project
 
 /// Reflects only burn, with a chance answered by a holder proc.
 /obj/structure/fixture_reflect_probe/burn_only
-	var/reflect_chance = 100
+	var/reflect_chance = 100 as num
 
 CAPABILITY(/obj/structure/fixture_reflect_probe/burn_only, reflects(list(BURN), chance_proc = PROC_REF(current_reflect_chance)))
 
-/obj/structure/fixture_reflect_probe/burn_only/proc/current_reflect_chance()
+/obj/structure/fixture_reflect_probe/burn_only/proc/current_reflect_chance() as num
 	return reflect_chance
 
 /datum/unit_test/sys_damage_reactions
 	abstract_type = /datum/unit_test/sys_damage_reactions
 
-/datum/unit_test/sys_damage_reactions/proc/projectile(injury_kind, damage)
+/datum/unit_test/sys_damage_reactions/proc/projectile(injury_kind as num, damage as num) as /obj/item/projectile
 	var/obj/item/projectile/P = allocate(/obj/item/projectile, run_loc_floor_bottom_left)
 	P.set_injury_kind(injury_kind)
 	P.damage = damage

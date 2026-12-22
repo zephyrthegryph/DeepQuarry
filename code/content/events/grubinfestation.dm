@@ -2,11 +2,11 @@
 	announceWhen	= 90
 	endWhen			= 200
 	var/spawncount = 1 as num
-	var/list/vents
+	var/list/vents //: list(/obj/machinery)
 	var/give_positions = 0 as num
 
 /datum/event/grub_infestation/setup()
-	announceWhen = rand(announceWhen, announceWhen + 60)
+	set_announceWhen(rand(announceWhen, announceWhen + 60))
 
 	spawncount = rand(2 * severity, 6 * severity)
 
@@ -31,7 +31,7 @@
 	rel_clear(src, nameof(vents))
 
 /datum/event/grub_infestation/end()
-	var/list/area_names = list()
+	var/list/area_names /*: list(text) */ = list()
 	for(var/mob/living/G as anything in REGISTRY_MEMBERS(REGISTRY_SOLARGRUBS))
 		if(!G || G.stat == DEAD)
 			continue

@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(gurgled_overlays, list(
+GLOBAL_LIST_INIT(gurgled_overlays, list( //: list(text = /image)
 								"green" = image('icons/effects/sludgeoverlay_vr.dmi', icon_state = "green"),
 								"white" = image('icons/effects/sludgeoverlay_vr.dmi', icon_state = "white"),
 								"black" = image('icons/effects/sludgeoverlay_vr.dmi', icon_state = "black"),
@@ -16,7 +16,7 @@ GLOBAL_LIST_INIT(gurgled_overlays, list(
 								"pink" = image('icons/effects/sludgeoverlay_vr.dmi', icon_state = "pink")
 								))
 
-/obj/item/proc/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
+/obj/item/proc/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic" as text, contamination_color = "green" as text) as num
 	if(!can_gurgle())
 		return FALSE
 
@@ -26,7 +26,7 @@ GLOBAL_LIST_INIT(gurgled_overlays, list(
 	if(!gurgled)
 		set_gurgled(TRUE)
 		set_gurgled_color(contamination_color)
-		var/list/pickfrom = GLOB.contamination_flavors[contamination_flavor]
+		var/list/pickfrom /*: list(text) */ = GLOB.contamination_flavors[contamination_flavor]
 		var/gurgleflavor = pick(pickfrom)
 		STATE_SET(src, item_clean, cleanname, src.name)
 		STATE_SET(src, item_clean, cleandesc, src.desc)
@@ -34,7 +34,7 @@ GLOBAL_LIST_INIT(gurgled_overlays, list(
 		desc = "[STATE_PEEK(src, item_clean, cleandesc)] It seems to be covered in ominously foul residue and needs a wash."
 		return TRUE
 
-/obj/item/proc/can_gurgle()
+/obj/item/proc/can_gurgle() as num
 	if(flags & PHORONGUARD)
 		return FALSE
 	else if(motion_of(src).unacidable)
@@ -46,11 +46,11 @@ MSG_DEF_SELF(sink/washing_gurgled, span_notice("You start washing %I%."))
 MSG_DEF(sink/washed_gurgled, span_notice("You wash %I% using %T%."), span_notice("%U% washes %I% using %T%."))
 
 /// The held thing is soggy: the wash op takes it before the sink's other item ops.
-/obj/structure/sink/proc/holding_gurgled(datum/act/op/A)
+/obj/structure/sink/proc/holding_gurgled(datum/act/op/A) /*returns: path*/
 	var/obj/item/I = A.held
 	return istype(I) && I.gurgled ? null : /datum/msg/req_failed
 
-/obj/structure/sink/proc/wash_gurgled_done(datum/act/op/A)
+/obj/structure/sink/proc/wash_gurgled_done(datum/act/op/A) as null
 	var/obj/item/I = A.held
 	I.wash(CLEAN_SCRUB)
 
@@ -92,19 +92,19 @@ MSG_DEF(sink/washed_gurgled, span_notice("You wash %I% using %T%."), span_notice
 		desc = "This soggy box is about to fall apart any time."
 
 //Storages that contaminate contents
-/obj/item/storage/backpack/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
+/obj/item/storage/backpack/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic" as text, contamination_color = "green" as text)
 	if(contents)
 		for(var/obj/item/O in contents)
 			O.gurgle_contaminate(item_storage, contamination_flavor, contamination_color)
 	..()
 
-/obj/item/storage/belt/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
+/obj/item/storage/belt/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic" as text, contamination_color = "green" as text)
 	if(contents)
 		for(var/obj/item/O in contents)
 			O.gurgle_contaminate(item_storage, contamination_flavor, contamination_color)
 	..()
 
-/obj/item/clothing/suit/storage/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic", contamination_color = "green")
+/obj/item/clothing/suit/storage/gurgle_contaminate(atom/movable/item_storage = null, contamination_flavor = "Generic" as text, contamination_color = "green" as text)
 	if(pockets)
 		if(pockets.contents)
 			for(var/obj/item/O in contents_of(pockets))

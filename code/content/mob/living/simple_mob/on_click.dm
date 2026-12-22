@@ -1,7 +1,7 @@
 /*
 	Animals
 */
-/mob/living/simple_mob/UnarmedAttack(atom/A, proximity, stance = I_HURT)
+/mob/living/simple_mob/UnarmedAttack(atom/A, proximity as num, stance = I_HURT as text)
 	if(!(. = ..()))
 		return
 
@@ -48,7 +48,7 @@
 			else
 				attack_target(A, stance)
 
-/mob/living/simple_mob/RangedAttack(atom/A, params, stance = I_HURT)
+/mob/living/simple_mob/RangedAttack(atom/A, params as text, stance = I_HURT as text)
 
 	if(can_special_attack(A) && special_attack_target(A, stance))
 		return

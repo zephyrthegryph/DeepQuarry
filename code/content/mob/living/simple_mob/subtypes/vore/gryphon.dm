@@ -31,7 +31,7 @@
 	can_buckle = TRUE
 
 	var/random_skin = TRUE as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 	special_attack_min_range = 2
 	special_attack_max_range = 4
@@ -85,7 +85,7 @@
 	"A sudden pressure presses down across your body as the gryphon gives its gut a squeeze.",
 	"Sitting in the hot, stewing guts of the gryphon you wonder when someone will finally notice that you've disappeared."))
 
-/mob/living/simple_mob/vore/gryphon/do_special_attack(atom/A, stance)	//Mostly copied from cryptdrake.dm
+/mob/living/simple_mob/vore/gryphon/do_special_attack(atom/A, stance as num|text)	//Mostly copied from cryptdrake.dm
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -100,7 +100,7 @@
 	after(src, leap_warmup, PROC_REF(do_special_attack_1), with = list(L), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/gryphon/proc/do_special_attack_1(mob/living/L)
+/mob/living/simple_mob/vore/gryphon/proc/do_special_attack_1(mob/living/L) as num
 
 	if(!L || L.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		ai_busy_end()
@@ -114,7 +114,7 @@
 
 	after(src, 0.5 SECONDS, PROC_REF(do_special_attack_2), with = list(L)) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/vore/gryphon/proc/do_special_attack_2(mob/living/L)
+/mob/living/simple_mob/vore/gryphon/proc/do_special_attack_2(mob/living/L) as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
@@ -206,7 +206,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/gryphon)
 	belly_fullscreen = "VBOanim_belly1"
 	vore_sound = "Stomach Move"
 
-/mob/living/simple_mob/vore/gryphon/proc/build_skins()
+/mob/living/simple_mob/vore/gryphon/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"gryphon"
 		)

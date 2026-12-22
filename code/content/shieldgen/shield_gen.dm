@@ -6,7 +6,7 @@
 	active = 0
 	var/field_radius = 3 as num
 	var/max_field_radius = 150 as num
-	var/list/field
+	var/list/field //: list(/obj/effect/energy_field)
 	density = TRUE
 	locked = 0
 	var/average_field_strength = 0 as num
@@ -15,14 +15,14 @@
 	var/dissipation_rate = 0.030 as num	//the percentage of the shield strength that needs to be replaced each second
 	var/min_dissipation = 0.01 as num		//will dissipate by at least this rate in renwicks per field tile (otherwise field would never dissipate completely as dissipation is a percentage)
 	var/powered = 0 as num
-	var/list/capacitors
+	var/list/capacitors //: list(/obj/machinery/shield_capacitor)
 	var/target_field_strength = 10 as num
 	var/max_field_strength = 10 as num
 	var/time_since_fail = 100 as num
 	var/energy_conversion_rate = 0.0006 as num	//how many renwicks per watt?  Higher numbers equals more effiency.
 	var/z_range = 0 as num // How far 'up and or down' to extend the shield to, in z-levels.  Only works on MultiZ supported z-levels.
 	use_power = USE_POWER_OFF	//doesn't use APC power
-	var/id //for button usage
+	var/id /* for button usage */ //: text|null
 	var/datum/looping_sound/shield_generator/shield_hum
 
 CAPABILITIES(/obj/machinery/shield_gen)
@@ -52,18 +52,18 @@ CAPABILITIES(/obj/machinery/shield_gen)
 	energy_conversion_rate = 0.0012
 
 /// The capacitors beside a bolted-down generator that face it feed it (two-sided with each capacitor's owned_gen), once it is made (setup()).
-/obj/machinery/shield_gen/proc/link_capacitors()
+/obj/machinery/shield_gen/proc/link_capacitors() as null
 	if(anchored)
-		for(var/obj/machinery/shield_capacitor/cap in range(1, src))
+		for(var/obj/machinery/shield_capacitor/cap in exterior_range(1, src))
 			if(!cap.anchored)
 				continue
 			if(cap.owned_gen())
 				continue
-			if(get_dir(cap, src) == cap.dir)
+			if(exterior_get_dir(cap, src) == cap.dir)
 				rel_set(cap, nameof(cap.owned_gen), src)
 
 /// Maintains its field while on (toggle() raises it and drops the whole field when switched off).
-/obj/machinery/shield_gen/proc/on_emag(datum/act/op/A)
+/obj/machinery/shield_gen/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_DECLINE
 	if(prob(75))
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/shield_gen)
 		. = OP_OK
 	fx_sparks(src, 5)
 
-/obj/machinery/shield_gen/proc/interaction_swipe_id(datum/act/op/A)
+/obj/machinery/shield_gen/proc/interaction_swipe_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/id/C = A.held
 	if((ACCESS_CAPTAIN in C.GetAccess()) || (ACCESS_SECURITY in C.GetAccess()) || (ACCESS_ENGINE in C.GetAccess()))
@@ -82,37 +82,37 @@ CAPABILITIES(/obj/machinery/shield_gen)
 		to_chat(user, span_red("Access denied."))
 	return OP_OK
 
-/obj/machinery/shield_gen/proc/wrench_used(datum/act/op/A)
+/obj/machinery/shield_gen/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	set_anchored(!anchored)
 	playsound(src, sounds_of(W).use, 75, 1)
-	act_message(user, src, others = span_blue("[icon2html(src,viewers(src))] %T% has been [anchored?"bolted to the floor":"unbolted from the floor"] by %U%."))
+	act_message(user, src, others = span_blue("[icon2html(src,exterior_viewers(src))] %T% has been [anchored?"bolted to the floor":"unbolted from the floor"] by %U%."))
 
 	if(active)
 		toggle()
 	if(anchored)
-		for(var/obj/machinery/shield_capacitor/cap in range(1, src))
+		for(var/obj/machinery/shield_capacitor/cap in exterior_range(1, src))
 			if(cap.owned_gen())
 				continue
-			if(get_dir(cap, src) == cap.dir && src.anchored)
+			if(exterior_get_dir(cap, src) == cap.dir && src.anchored)
 				rel_set(cap, nameof(cap.owned_gen), src)
 	else
 		rel_clear(src, nameof(capacitors))
 	return OP_OK
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/shield_gen/proc/shield_gen_not_broken_holds(datum/act/op/A)
+/obj/machinery/shield_gen/proc/shield_gen_not_broken_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = shield_gen_not_broken(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why shield_gen_not_broken_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/shield_gen/proc/shield_gen_not_broken(mob/actor, atom/target, obj/item/held)
+/obj/machinery/shield_gen/proc/shield_gen_not_broken(mob/actor, atom/target, obj/item/held) as num
 	return !broken_now()
 
-/obj/machinery/shield_gen/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/shield_gen/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return OP_OK
@@ -124,11 +124,11 @@ CAPABILITIES(/obj/machinery/shield_gen)
 
 /// /obj/machinery/shield_gen's window data.
 /obj/machinery/shield_gen/ui_data(datum/act/eval/A)
-	var/list/lockedData = null
+	var/list/lockedData /*: list(text = list(list(text = num))|num) */ = null
 
 	if(!locked)
 		lockedData = list()
-		var/list/caps = list()
+		var/list/caps /*: list(list(text = num)) */ = list()
 		for(var/obj/machinery/shield_capacitor/C in capacitors)
 			caps.Add(list(list(
 				"active" = C.active,
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/machinery/shield_gen)
 
 	return list("locked" = locked, "lockedData" = lockedData)
 
-/obj/machinery/shield_gen/proc/work_step(datum/act/timer/A)
+/obj/machinery/shield_gen/proc/work_step(datum/act/timer/A) as null
 	if (!anchored)
 		toggle()
 		return
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/machinery/shield_gen)
 		//figure out how much energy we need to draw from the capacitor
 		if(active && length(capacitors))
 			// Get a list of active capacitors to drain from.
-			var/list/active_capacitors = list()
+			var/list/active_capacitors /*: list(/obj/machinery/shield_capacitor) */ = list()
 			for(var/obj/machinery/shield_capacitor/capacitor in capacitors) // Some capacitors might be off.  Exclude them.
 				if(capacitor.active && capacitor.stored_charge > 0)
 					active_capacitors |= capacitor
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/machinery/shield_gen)
 	else
 		set_average_field_strength(0)
 
-/obj/machinery/shield_gen/proc/ui_act_toggle(datum/act/op/A)
+/obj/machinery/shield_gen/proc/ui_act_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (!active && !anchored)
 		to_chat(user, span_red("The [src] needs to be firmly secured to the floor first."))
@@ -222,33 +222,33 @@ CAPABILITIES(/obj/machinery/shield_gen)
 	toggle()
 	. = TRUE
 
-/obj/machinery/shield_gen/proc/ui_act_change_radius(datum/act/op/A, val)
+/obj/machinery/shield_gen/proc/ui_act_change_radius(datum/act/op/A, val as num) as num
 	set_field_radius(clamp(val, 0, max_field_radius))
 	. = TRUE
 
-/obj/machinery/shield_gen/proc/ui_act_strengthen_rate(datum/act/op/A, val)
+/obj/machinery/shield_gen/proc/ui_act_strengthen_rate(datum/act/op/A, val as num) as num
 	set_strengthen_rate(clamp(val, 0, max_strengthen_rate))
 	. = TRUE
 
-/obj/machinery/shield_gen/proc/ui_act_target_field_strength(datum/act/op/A, val)
+/obj/machinery/shield_gen/proc/ui_act_target_field_strength(datum/act/op/A, val as num) as num
 	set_target_field_strength(clamp(val, 1, max_field_strength))
 	. = TRUE
 
-/obj/machinery/shield_gen/proc/ui_act_z_range(datum/act/op/A, val)
+/obj/machinery/shield_gen/proc/ui_act_z_range(datum/act/op/A, val as num) as num
 	set_z_range(val)
 	. = TRUE
 
 
 /// A blast trips a running generator off.
-/obj/machinery/shield_gen/proc/shield_gen_blast_trip(datum/act/A)
+/obj/machinery/shield_gen/proc/shield_gen_blast_trip(datum/act/A) as null
 	if(active)
 		toggle()
 
-/obj/machinery/shield_gen/proc/toggle()
+/obj/machinery/shield_gen/proc/toggle() as null
 	set background = 1
 	set_active(!active)
 	if(active)
-		var/list/covered_turfs = get_shielded_turfs()
+		var/list/covered_turfs /*: list(/turf) */ = get_shielded_turfs()
 		var/turf/T = get_turf(src)
 		if(T in covered_turfs)
 			covered_turfs.Remove(T)
@@ -256,24 +256,24 @@ CAPABILITIES(/obj/machinery/shield_gen)
 			rel_add(src, nameof(field), new /obj/effect/energy_field(O, src))
 		covered_turfs = null
 
-		for(var/mob/M in view(5,src))
+		for(var/mob/M in exterior_seen(5,src))
 			to_chat(M, "[icon2html(src, M.client)] You hear heavy droning start up.")
 		shield_hum.start()
 	else
 		rel_clear(src, nameof(field))
 
-		for(var/mob/M in view(5,src))
+		for(var/mob/M in exterior_seen(5,src))
 			to_chat(M, "[icon2html(src, M.client)] You hear heavy droning fade out.")
 		shield_hum.stop()
 
-/obj/machinery/shield_gen/proc/fill_diffused()
+/obj/machinery/shield_gen/proc/fill_diffused() as null
 	if(active)
-		var/list/covered_turfs = get_shielded_turfs()
+		var/list/covered_turfs /*: list(/turf) */ = get_shielded_turfs()
 		var/turf/T = get_turf(src)
 		if(T in covered_turfs)
 			covered_turfs.Remove(T)
 		for(var/turf/O in covered_turfs)
-			if(locate(/obj/effect/energy_field, O) || locate(/obj/machinery/pointdefense, orange(2, O)))
+			if(locate(/obj/effect/energy_field, O) || locate(/obj/machinery/pointdefense, exterior_orange(2, O)))
 				continue
 			rel_add(src, nameof(field), new /obj/effect/energy_field(O, src))
 
@@ -292,12 +292,12 @@ CAPABILITIES(/obj/machinery/shield_gen)
 			look.glow(GLOW_OFF)
 
 /// An effect of the look (the draw sweep): run once the look is applied, not while it is drawn.
-/obj/machinery/shield_gen/proc/look_effect_shield_hum_stop()
+/obj/machinery/shield_gen/proc/look_effect_shield_hum_stop() as null
 	shield_hum?.stop()
 
 //grab the border tiles in a circle around this machine
-/obj/machinery/shield_gen/proc/get_shielded_turfs()
-	var/list/out = list()
+/obj/machinery/shield_gen/proc/get_shielded_turfs() as /list /*returns: list(/turf)*/
+	var/list/out /*: list(/turf) */ = list()
 
 	var/turf/T = get_turf(src)
 	if (!T)
@@ -324,8 +324,8 @@ CAPABILITIES(/obj/machinery/shield_gen)
 
 	return out
 
-/obj/machinery/shield_gen/proc/get_shielded_turfs_on_z_level(turf/gen_turf)
-	var/list/out = list()
+/obj/machinery/shield_gen/proc/get_shielded_turfs_on_z_level(turf/gen_turf) as /list /*returns: list(/turf)*/
+	var/list/out /*: list(/turf) */ = list()
 
 	if (!gen_turf)
 		return

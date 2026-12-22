@@ -18,28 +18,69 @@
 /datum/handle_sentinel
 
 /// A turf's plain handle (its key, the z-level never released) -> its position packed as x + 512 * (y + 512 * z), read by handle_get().
-/// A level too big to pack (x or y over 511, z over 63) is parsed each time instead.
-GLOBAL_ALIST_EMPTY(handle_turf_pos)
-/// A turf's packed position -> its key text, made once.
-GLOBAL_ALIST_EMPTY(handle_turf_texts)
+/// A position too big to pack exactly (x or y over 511, z over 63) is parsed each time instead (counted in handle_turf_pos_uncached).
+GLOBAL_ALIST_EMPTY(handle_turf_pos) //: alist(text = num)
+/// Per z-level: the handles handle_turf_pos holds for that level, so a release drops exactly those (handle_turf_release_level()) and
+/// visits nothing else. Detached (null) by the release; a released level's plain handles never resolve, so it is never refilled.
+GLOBAL_LIST_EMPTY(handle_turf_pos_keys) //: list(list(text)|null)
+/// Per z-level: that level's turf key texts, keyed by HANDLE_TURF_XY(x, y), each made once. A position at or past HANDLE_TURF_XY_SPAN is
+/// not cached (counted in handle_turf_key_uncached). A key text names a position only, so a release keeps it.
+GLOBAL_LIST_EMPTY(handle_turf_texts) //: list(alist(num = text)|null)
+
+// Counters, always on (handle_metrics() reads them; the metrics service samples them, relation_drop_z() logs them).
+/// Turf key texts cached by handle_turf_key_at().
+GLOBAL_VAR_INIT(handle_turf_texts_cached, 0) //: num
+/// handle_turf_key_at() calls for a position outside the cache's span, whose text is made each time.
+GLOBAL_VAR_INIT(handle_turf_key_uncached, 0) //: num
+/// The highest x, y and z a turf key text was cached for: the range the forward cache spans.
+GLOBAL_VAR_INIT(handle_turf_max_x, 0) //: num
+GLOBAL_VAR_INIT(handle_turf_max_y, 0) //: num
+GLOBAL_VAR_INIT(handle_turf_max_z, 0) //: num
+/// Plain turf handles handle_turf_pos holds now.
+GLOBAL_VAR_INIT(handle_turf_pos_live, 0) //: num
+/// Plain turf handle resolutions whose position handle_turf_pos cannot pack, so the key is parsed each time.
+GLOBAL_VAR_INIT(handle_turf_pos_uncached, 0) //: num
 
 /// The last connection number a client handle took (handle_of() of a client).
-GLOBAL_VAR_INIT(client_handle_gen, 0)
+GLOBAL_VAR_INIT(client_handle_gen, 0) //: num
 
 /// This connection's number in its handle, 0 until handle_of() is first called on it: a reconnect is a new /client with a new number.
 /client/var/tmp/handle_gen = 0 as num
 
 /// A turf's key text: "<scramble>t<x>:<y>:<z>", the scramble first so BYOND's string table spreads the keys of neighbouring turfs.
-/proc/handle_turf_key(turf/T)
-	var/packed = T.x + 512 * (T.y + 512 * T.z)
-	. = GLOB.handle_turf_texts[packed]
-	if(.)
-		return
-	. = "[(T.x * 31 + T.y * 7 + T.z) % 997]t[T.x]:[T.y]:[T.z]"
-	GLOB.handle_turf_texts[packed] = .
+/proc/handle_turf_key(turf/T) as text
+	return handle_turf_key_at(T.x, T.y, T.z)
+
+/// The key text of the turf at x, y, z (handle_turf_key()), cached per z-level under HANDLE_TURF_XY(x, y): exact for every level count and
+/// every x and y below HANDLE_TURF_XY_SPAN. Past the span the text is made each time (counted), never filed under a key another position shares.
+/proc/handle_turf_key_at(x as num, y as num, z as num) as text
+	if(x < 1 || y < 1 || z < 1 || x >= HANDLE_TURF_XY_SPAN || y >= HANDLE_TURF_XY_SPAN)
+		GLOB.handle_turf_key_uncached++
+		return "[(x * 31 + y * 7 + z) % 997]t[x]:[y]:[z]"
+	var/list/levels /*: list(alist(num = text)|null) */ = GLOB.handle_turf_texts
+	var/alist/texts = z <= length(levels) ? levels[z] : null
+	var/xy = HANDLE_TURF_XY(x, y)
+	if(texts)
+		. = texts[xy]
+		if(.)
+			return
+	else
+		if(length(levels) < z)
+			levels.len = z
+		texts = alist()
+		levels[z] = texts
+	. = "[(x * 31 + y * 7 + z) % 997]t[x]:[y]:[z]"
+	texts[xy] = .
+	GLOB.handle_turf_texts_cached++
+	if(x > GLOB.handle_turf_max_x)
+		GLOB.handle_turf_max_x = x
+	if(y > GLOB.handle_turf_max_y)
+		GLOB.handle_turf_max_y = y
+	if(z > GLOB.handle_turf_max_z)
+		GLOB.handle_turf_max_z = z
 
 /// The turf a handle_turf_key() names, or null.
-/proc/handle_turf_locate(key)
+/proc/handle_turf_locate(key as text) as /turf
 	var/turf_at = findtext(key, "t")
 	if(!turf_at)
 		return null
@@ -50,12 +91,12 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// The handle of a turf or a client, which have no slot to take: text. A turf's is its key (handle_turf_key()), with "#<generation>" once its
 /// z-level has been released and reused: turfs are never deleted and a turf's position survives ChangeTurf() (which resets the turf's vars).
 /// A client's is "@ckey#connection", resolved through GLOB.directory and null for any other connection of that ckey.
-/proc/handle_keyed_of(datum/D)
+/proc/handle_keyed_of(datum/D) as text
 	READS_FROM() // a handle is the datum's stable id: the slot table it reads is identity bookkeeping, not state a draw or condition depends on
 	if(isturf(D))
 		var/turf/T = D
 		var/key = "[handle_turf_key(T)]" // said as text, so the result is plainly text to the untyped lint
-		var/gen = relation_z_generation(T.z)
+		var/gen = relation_turf_generation(T) // the level's, and on a split level (backing slots) its slot's too
 		return gen ? "[key]#[gen]" : key
 	if(isclient(D))
 		var/client/C = D
@@ -68,7 +109,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// The handle `D` already has, even while `D` is being deleted (until phase 5 releases it), or null
 /// if it never had one. Never allocates. For taking a dying datum out of a handle-keyed list.
-/proc/entity_handle_of(datum/D)
+/proc/entity_handle_of(datum/D) as num|text
 	READS_FROM() // the same identity bookkeeping as handle_of()
 	if(isturf(D) || isclient(D))
 		return handle_keyed_of(D)
@@ -83,7 +124,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// releases its slot). A handle accessor (`owner()` = handle_get(owner_handle))
 /// reads null once its target is QDELETED, so `owner() == src` is FALSE inside
 /// src's own teardown: compare with entity_handle_is(owner_handle, src) there.
-/proc/entity_handle_is(h, datum/D)
+/proc/entity_handle_is(h as num, datum/D) as num
 	if(!h || !D)
 		return FALSE
 	return h == entity_handle_of(D)
@@ -91,13 +132,19 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// The datum slot `id` names, or null when it was deleted or freed. A slot whose datum BYOND collected without qdel() is freed and
 /// reported (a handle is not a reference: when it was the only thing naming its target, BYOND freed the target at once -- that var owns what it
 /// names).
-/proc/slot_resolve(id)
+/proc/slot_resolve(id as num) as /datum
 	READS_FROM() // the slot lookup behind handle_get(): identity bookkeeping, not reactive state
 	var/datum/D = slot_datum(id)
 	if(!D)
 		if(!slot_taken(id))
 			return null
-		var/list/types = handle_types
+		// A committed bulk retirement nulls the table before DM can drop
+		// reverse rows. Keep these slots reserved until engine_forget_slot().
+		if(world.params["rustydream-region-retire"] == "1")
+			var/retire = RUNTIME_API("region_retire")
+			if(RUSTG_CALL(retire)("pending_slot", id))
+				return null
+		var/list/types /*: list(path) */ = handle_types
 		var/target_type = id <= length(types) ? types[id] : null
 		if(!ispath(target_type, /datum/handle_sentinel))
 			entity_handle_collected_report(target_type)
@@ -109,7 +156,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// The handles that are not slot texts: a turf's (its key, then "#generation" once its z-level was released), a client's ("@ckey") and the older
 /// "[0x...]" turf ref. Anything else (a stale slot text, junk) names nothing.
-/proc/resolve_handle_keyed(h)
+/proc/resolve_handle_keyed(h as text) as /datum
 	READS_FROM() // the keyed form of handle_get(): identity bookkeeping, not reactive state
 	switch(text2ascii(h))
 		if(91) // "[": a turf's ref and its z-level's generation
@@ -117,7 +164,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 			var/turf/ref_turf = locate(ref_hash ? copytext(h, 1, ref_hash) : h)
 			if(!isturf(ref_turf))
 				return null
-			if(ref_hash && text2num(copytext(h, ref_hash + 1)) != relation_z_generation(ref_turf.z))
+			if(ref_hash && text2num(copytext(h, ref_hash + 1)) != relation_turf_generation(ref_turf))
 				return null
 			return ref_turf
 		if(64) // "@ckey#n": a client's ckey and connection
@@ -141,28 +188,93 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	// A released and recycled z-level bumps its generation: an old turf handle stops
 	// resolving instead of naming a turf of whatever site reuses the level.
 	var/gen = hash ? text2num(copytext(h, hash + 1)) : 0
-	if(gen != relation_z_generation(T.z))
+	if(gen != relation_turf_generation(T))
 		return null
-	if(!hash && T.x <= 511 && T.y <= 511 && T.z <= 63)
-		GLOB.handle_turf_pos[h] = T.x + 512 * (T.y + 512 * T.z)
+	if(!hash)
+		handle_turf_pos_cache(h, T)
 	return T
+
+/// Files plain turf handle `h` (seen for the first time, its level never released) under T's packed position, and indexes it under T's level so
+/// a release drops it. A position the 512 packing cannot hold exactly (x or y over 511, z over 63) is not cached: it is parsed each time (counted).
+/proc/handle_turf_pos_cache(h as text, turf/T) as null
+	var/z = T.z
+	if(T.x > 511 || T.y > 511 || z > 63)
+		GLOB.handle_turf_pos_uncached++
+		return
+	GLOB.handle_turf_pos[h] = T.x + 512 * (T.y + 512 * z)
+	var/list/levels /*: list(list(text)|null) */ = GLOB.handle_turf_pos_keys
+	if(length(levels) < z)
+		levels.len = z
+	var/list/keys /*: list(text) */ = levels[z]
+	if(!keys)
+		keys = list()
+		levels[z] = keys
+	keys += h
+	GLOB.handle_turf_pos_live++
+
+/// A z-level's release, the handle half (relation_drop_z()): drops the cached positions of the level's plain turf handles, which stop resolving
+/// once its generation moved on, and detaches the level's index. Visits only the handles cached for the level. Returns how many it dropped.
+/proc/handle_turf_release_level(z as num) as num
+	var/list/levels /*: list(list(text)|null) */ = GLOB.handle_turf_pos_keys
+	if(z < 1 || z > length(levels))
+		return 0
+	var/list/keys /*: list(text) */ = levels[z]
+	levels[z] = null
+	if(!keys)
+		return 0
+	var/alist/pos = GLOB.handle_turf_pos
+	if(pos)
+		for(var/key in keys)
+			pos -= key
+	. = length(keys)
+	GLOB.handle_turf_pos_live -= .
+
+/// The handle tables' counters, for the metrics service and the release log: the turf key caches (entries, range, lookups they could not
+/// cache) and the datum slot table's churn (live, free, retired; made, reused, freed since boot), and the z-level releases (count, entries visited,
+/// time). Cheap: counters and list lengths only, no scan.
+/proc/handle_metrics() as /list /*returns: list(text = num)*/
+	var/total = length(handle_gens)
+	var/free = length(handle_free)
+	var/retired = slot_retired_total
+	return list(
+		"turf_texts_cached" = GLOB.handle_turf_texts_cached,
+		"turf_key_uncached" = GLOB.handle_turf_key_uncached,
+		"turf_max_x" = GLOB.handle_turf_max_x,
+		"turf_max_y" = GLOB.handle_turf_max_y,
+		"turf_max_z" = GLOB.handle_turf_max_z,
+		"turf_pos_live" = GLOB.handle_turf_pos_live,
+		"turf_pos_uncached" = GLOB.handle_turf_pos_uncached,
+		"slots_total" = total,
+		"slots_live" = total - free - retired,
+		"slots_free" = free,
+		"slots_retired" = retired,
+		"slots_made" = slot_made_total,
+		"slots_reused" = slot_reused_total,
+		"slots_freed" = slot_freed_total,
+		"z_releases" = GLOB.z_releases,
+		"z_release_refused" = GLOB.z_release_refused,
+		"z_release_visited_total" = GLOB.z_release_visited_total,
+		"z_release_ms_total" = GLOB.z_release_ms_total,
+		"z_release_last_visited" = GLOB.z_release_last_visited,
+		"z_release_last_ms" = GLOB.z_release_last_ms
+	)
 
 /// A handle's target was freed by BYOND without going through qdel() (a
 /// qdel'd datum releases its slot in phase 5, so it never gets here): the var
 /// holding the handle was its only owner. Reported once per type, with a stack
 /// trace naming the reader; a runtime, so a test run fails.
-/proc/entity_handle_collected_report(target_type)
+/proc/entity_handle_collected_report(target_type /*: path */) as null
 	lifecycle_report("HANDLE TARGET COLLECTED WITHOUT QDEL: a handle to [target_type || "an unknown type"] outlived its target, which was freed without qdel() -- the var holding it must be an owns_one()/owns_many() or ref_one()/ref_many() relation, not a handle (see the stack for the reader)")
 
 /// TRUE if `h` is shaped like a handle: a whole number, or the text of a turf's or a client's. Says nothing about whether it still resolves.
-/proc/is_entity_handle(h)
+/proc/is_entity_handle(h as num|text) as num
 	var/static/regex/shape = regex(@"^(\d+t\d+:\d+:\d+(#\d+)?|\[0x[0-9a-fA-F]+\](#\d+)?|@\w+)$")
 	if(isnum(h))
 		return h > 0 && h == round(h)
 	return istext(h) && shape.Find(h)
 
 /// qdel()s whatever handle `h` names, if it still exists (QDEL_IN's deferred form).
-/proc/qdel_handle(h)
+/proc/qdel_handle(h as num|text) as null
 	var/datum/D = handle_get(h)
 	if(D)
 		spent(D)
@@ -188,9 +300,9 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 /// Captures `call_args`' datums as handles, deeply. Returns list(captured, positions): positions
 /// are the argument indexes holding a handle or a list with handles in it. Null when an argument
 /// is already deleted or can't be captured (a datum assoc key).
-/proc/capture_args(list/call_args, nulls_for_gone = FALSE as num)
+/proc/capture_args(list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, nulls_for_gone = FALSE as num) as /list /*returns: tuple(list(json|path|/datum|/client|/proc|/icon|/file)|null, list(num)|null)*/
 	var/list/captured = call_args ? call_args.Copy() : null
-	var/list/positions = null
+	var/list/positions /*: list(num) */ = null
 	for(var/i in 1 to length(captured))
 		var/list/result = capture_value(captured[i], 0, nulls_for_gone)
 		if(!result)
@@ -201,7 +313,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	return list(captured, positions)
 
 /// list(captured value, changed) for one value, or null when it can't be captured.
-/proc/capture_value(value, depth, nulls_for_gone = FALSE as num)
+/proc/capture_value(value, depth as num, nulls_for_gone = FALSE as num) as /list /*returns: tuple(json|path|/datum|/client|/proc|/icon|/file, num)*/
 	if(isdatum(value))
 		var/h = handle_of(value)
 		if(isnull(h))
@@ -242,7 +354,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 
 /// Resolves captured handles in place. FALSE if any is gone (or, with `nulls_for_gone`, passes
 /// null for it instead: cleanup that must still run). The record keeps its own copy.
-/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE as num)
+/proc/resolve_captured(list/captured, list/positions, nulls_for_gone = FALSE as num) as num
 	for(var/i in positions)
 		var/list/result = resolve_captured_value(captured[i], nulls_for_gone)
 		if(!result)
@@ -251,7 +363,7 @@ GLOBAL_VAR_INIT(client_handle_gen, 0)
 	return TRUE
 
 /// list(resolved value) for one captured value, or null when a handle no longer resolves.
-/proc/resolve_captured_value(value, nulls_for_gone)
+/proc/resolve_captured_value(value, nulls_for_gone as num) as /list /*returns: list(json|path|/datum|/client|/file|/icon|/proc)*/
 	if(!islist(value))
 		return list(value)
 	var/list/L = value

@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"ad" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"ae" = (/obj/machinery/computer/power_monitor{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"af" = (/obj/machinery/autolathe{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"ag" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"ah" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"ai" = (/obj/structure/closet/crate{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Breakers"})
+"aj" = (/turf/space,/area/space)
+
+(1,1,1) = {"
+aaaaaaabababaaaaaaaaaaaaaa
+aaacadadaeadadaaadadafafaa
+aaadadadagadadaaadadadadaa
+aaadadadadadadaaadadahahaa
+aaadadadadadadadadadadadaa
+aaadadahahadadaaadadaiaiaa
+aaaaaaababaaaaaaadadadadaa
+ajajajajajajajaaaaaaaaaaaa
+"}

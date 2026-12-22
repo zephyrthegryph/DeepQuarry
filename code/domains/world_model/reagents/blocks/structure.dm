@@ -10,12 +10,12 @@
 // system builds them (chem_blocks_build(), called from initialize_chemical_reagents()), and every generated route is built from them (routes.dm).
 
 /// reagent id => its /datum/chem_structure, for every reagent that declares one. Built by chem_blocks_build().
-GLOBAL_LIST_EMPTY(chem_structures)
+GLOBAL_LIST_EMPTY(chem_structures) //: list(text = /datum/chem_structure)
 /// structure key => the ids of the chemistry reagents that have it (contaminants never are a product), sorted by id.
-GLOBAL_LIST_EMPTY(chem_structure_index)
+GLOBAL_LIST_EMPTY(chem_structure_index) //: list(text = list(text))
 
 /// atoms of a core: symbol => count (hydrogen included, as the unsubstituted core has it).
-GLOBAL_LIST_INIT(chem_core_atoms, list(
+GLOBAL_LIST_INIT(chem_core_atoms, list( //: list(text = list(text = num))
 	CHEM_CORE_SHORT_CHAIN = list("C" = 2, "H" = 6),
 	CHEM_CORE_LONG_CHAIN = list("C" = 12, "H" = 26),
 	CHEM_CORE_RING = list("C" = 6, "H" = 6),
@@ -38,10 +38,10 @@ GLOBAL_LIST_INIT(chem_core_atoms, list(
 ))
 
 /// The exotic cores: what a creature, a slime or an expedition gives. A chemical with one is gated on it, and no process turns one core into another.
-GLOBAL_LIST_INIT(chem_exotic_cores, list(CHEM_CORE_FIRE, CHEM_CORE_DEATH, CHEM_CORE_LIFE, CHEM_CORE_VENOM, CHEM_CORE_SLIME, CHEM_CORE_VOLT, CHEM_CORE_RELIC, CHEM_CORE_VOID))
+GLOBAL_LIST_INIT(chem_exotic_cores, list(CHEM_CORE_FIRE, CHEM_CORE_DEATH, CHEM_CORE_LIFE, CHEM_CORE_VENOM, CHEM_CORE_SLIME, CHEM_CORE_VOLT, CHEM_CORE_RELIC, CHEM_CORE_VOID)) //: list(text)
 
 /// atoms a group adds to the core it hangs on (a group takes the place of a hydrogen, so a negative count takes hydrogen away).
-GLOBAL_LIST_INIT(chem_group_atoms, list(
+GLOBAL_LIST_INIT(chem_group_atoms, list( //: list(text = list(text = num))
 	CHEM_GROUP_HYDROXYL = list("O" = 1),
 	CHEM_GROUP_CARBONYL = list("O" = 1, "H" = -2),
 	CHEM_GROUP_CARBOXYL = list("C" = 1, "O" = 2),
@@ -55,13 +55,13 @@ GLOBAL_LIST_INIT(chem_group_atoms, list(
 ))
 
 /// atoms a link adds (it joins two parts, each of which gave up a hydrogen).
-GLOBAL_LIST_INIT(chem_link_atoms, list(
+GLOBAL_LIST_INIT(chem_link_atoms, list( //: list(text = list(text = num))
 	CHEM_LINK_ESTER = list("C" = 1, "O" = 2, "H" = -2),
 	CHEM_LINK_AMIDE = list("C" = 1, "O" = 1, "N" = 1, "H" = -1),
 ))
 
 /// ion => list(symbol, valence, is a compound ion that takes brackets when there are several).
-GLOBAL_LIST_INIT(chem_ion_symbols, list(
+GLOBAL_LIST_INIT(chem_ion_symbols, list( //: list(text = list(num|text))
 	CHEM_ION_HYDROGEN = list("H", 1, FALSE),
 	CHEM_ION_SODIUM = list("Na", 1, FALSE),
 	CHEM_ION_POTASSIUM = list("K", 1, FALSE),
@@ -86,21 +86,21 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 
 /// A structure: cores, groups, links, or a cation and anion. Never written after chem_structure_make().
 /datum/chem_structure
-	var/list/cores
-	var/list/groups
-	var/list/links
+	var/list/cores //: list(text)
+	var/list/groups //: list(text)
+	var/list/links //: list(text)
 	/// An inorganic's cation; an organic that carries a metal centre names the metal here (an organometallic: iron on a lattice, sodium on a phosphate).
-	var/cation
-	var/anion
+	var/cation as text|null
+	var/anion as text|null
 	/// The reagent that declares this structure (set when it is registered, chem_blocks_build()); null for one a process made along the way.
-	var/reagent_id
+	var/reagent_id //: text|null
 	/// The canonical text of the structure: two structures are the same chemical when their keys are.
 	var/key = "" as text
 	/// The derived tags (CHEM_TAG_*).
-	var/list/tags
+	var/list/tags //: list(text)
 
 /// A structure of these blocks, sorted into its canonical form with its key and tags. The lists given are copied.
-/proc/chem_structure_make(list/core_list, list/group_list, list/link_list, cation = null, anion = null) as /datum/chem_structure
+/proc/chem_structure_make(list/core_list /*: list(text) */, list/group_list /*: list(text) */, list/link_list /*: list(text) */, cation = null as text, anion = null as text) as /datum/chem_structure
 	var/datum/chem_structure/S = new /datum/chem_structure
 	S.cores = core_list ? core_list.Copy() : list()
 	S.groups = group_list ? group_list.Copy() : list()
@@ -115,30 +115,30 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return S
 
 /// The structure of the reagent with this id, or null.
-/proc/chem_structure_of(reagent_id) as /datum/chem_structure
+/proc/chem_structure_of(reagent_id as text) as /datum/chem_structure
 	return GLOB.chem_structures[reagent_id]
 
 /// The chemistry reagent that has exactly this structure (the first by id), or null.
-/proc/chem_structure_match(datum/chem_structure/S)
+/proc/chem_structure_match(datum/chem_structure/S) as text
 	var/list/ids = GLOB.chem_structure_index[S.key]
 	return length(ids) ? ids[1] : null
 
-/datum/chem_structure/proc/is_ionic()
+/datum/chem_structure/proc/is_ionic() as num
 	return !!cation && !!anion
 
-/datum/chem_structure/proc/is_organic()
+/datum/chem_structure/proc/is_organic() as num
 	return length(cores) > 0
 
-/datum/chem_structure/proc/count_of(list/where, what)
+/datum/chem_structure/proc/count_of(list/where /*: list(text) */, what as text) as num
 	. = 0
 	for(var/item in where)
 		if(item == what)
 			.++
 
-/datum/chem_structure/proc/has_group(group)
+/datum/chem_structure/proc/has_group(group as text) as num
 	return (group in groups) ? TRUE : FALSE
 
-/datum/chem_structure/proc/has_core(core)
+/datum/chem_structure/proc/has_core(core as text) as num
 	return (core in cores) ? TRUE : FALSE
 
 /// Does it carry an exotic core (one that cannot be made on the station)?
@@ -149,11 +149,11 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return FALSE
 
 /// An acid: a hydrogen cation on an anion that is not hydroxide (water is neither acid nor base) or peroxide (a peroxide is an oxidiser, not an acid).
-/datum/chem_structure/proc/is_acid()
+/datum/chem_structure/proc/is_acid() as num|text
 	return cation == CHEM_ION_HYDROGEN && anion && anion != CHEM_ION_HYDROXIDE && anion != CHEM_ION_PEROXIDE
 
 /// A base: a hydroxide or a carbonate on a cation that is not hydrogen, or an organic amine that is nothing else.
-/datum/chem_structure/proc/is_base()
+/datum/chem_structure/proc/is_base() as num|text
 	if(anion == CHEM_ION_HYDROXIDE)
 		return cation && cation != CHEM_ION_HYDROGEN
 	if(anion == CHEM_ION_CARBONATE)
@@ -161,38 +161,38 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return is_organic() && has_group(CHEM_GROUP_AMINE) && !has_group(CHEM_GROUP_CARBOXYL) && !has_group(CHEM_GROUP_PHOSPHATE)
 
 /// A copy with `from` (a group) replaced by `replacement` once; null when it does not have `from`. `replacement` null takes the group away.
-/datum/chem_structure/proc/swap_group(from, replacement) as /datum/chem_structure
+/datum/chem_structure/proc/swap_group(from as text, replacement as text) as /datum/chem_structure
 	if(!(from in groups))
 		return null
-	var/list/made = groups.Copy()
+	var/list/made /*: list(text) */ = groups.Copy()
 	made -= from // removes one
 	if(replacement)
 		made += replacement
 	return chem_structure_make(cores, made, links, cation, anion)
 
 /// A copy with a metal centre of this metal (a cation) bound on: null when it already has one.
-/datum/chem_structure/proc/with_metal(metal) as /datum/chem_structure
+/datum/chem_structure/proc/with_metal(metal as text) as /datum/chem_structure
 	if(has_group(CHEM_GROUP_METAL_CENTRE) || is_ionic() || !is_organic())
 		return null
-	var/list/made = groups.Copy()
+	var/list/made /*: list(text) */ = groups.Copy()
 	made += CHEM_GROUP_METAL_CENTRE
 	return chem_structure_make(cores, made, links, metal, null)
 
 /// The metal bound to this organic's metal centre, or null.
-/datum/chem_structure/proc/bound_metal()
+/datum/chem_structure/proc/bound_metal() as text
 	return (is_organic() && has_group(CHEM_GROUP_METAL_CENTRE)) ? cation : null
 
 /// A copy with a group added.
-/datum/chem_structure/proc/with_group(group) as /datum/chem_structure
-	var/list/made = groups.Copy()
+/datum/chem_structure/proc/with_group(group as text) as /datum/chem_structure
+	var/list/made /*: list(text) */ = groups.Copy()
 	made += group
 	return chem_structure_make(cores, made, links, cation, anion)
 
 /// A copy with `from` (a core) replaced by `replacement` once; null when it does not have `from`.
-/datum/chem_structure/proc/swap_core(from, replacement) as /datum/chem_structure
+/datum/chem_structure/proc/swap_core(from as text, replacement as text) as /datum/chem_structure
 	if(!(from in cores))
 		return null
-	var/list/made = cores.Copy()
+	var/list/made /*: list(text) */ = cores.Copy()
 	made -= from
 	made += replacement
 	return chem_structure_make(made, groups, links, cation, anion)
@@ -200,7 +200,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 // ---- derived: formula ----
 
 /// The formula as text: carbon, hydrogen, then the rest by symbol, or the ions of an inorganic.
-/datum/chem_structure/proc/formula()
+/datum/chem_structure/proc/formula() as num|text
 	if(!length(cores))
 		return is_ionic() ? ionic_formula() : (cation ? chem_ion_symbol(cation) : "?")
 	var/list/atoms = list()
@@ -233,8 +233,8 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 
 /// "NaOH", "H2SO4", "Ca(OH)2": each ion as many times as the other's valence asks.
 /datum/chem_structure/proc/ionic_formula() as text
-	var/list/cation_row = GLOB.chem_ion_symbols[cation]
-	var/list/anion_row = GLOB.chem_ion_symbols[anion]
+	var/list/cation_row /*: list(num|text) */ = GLOB.chem_ion_symbols[cation]
+	var/list/anion_row /*: list(num|text) */ = GLOB.chem_ion_symbols[anion]
 	if(!cation_row || !anion_row)
 		return "[cation][anion]"
 	var/cation_valence = cation_row[2]
@@ -243,30 +243,30 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return "[chem_ion_text(cation_row, anion_valence / divisor)][chem_ion_text(anion_row, cation_valence / divisor)]"
 
 /// An ion `count` times: "Na2", "(OH)2", "SO4".
-/proc/chem_ion_text(list/row, count)
+/proc/chem_ion_text(list/row /*: list(num|text) */, count as num) as num|text
 	if(count <= 1)
 		return row[1]
 	return row[3] ? "([row[1]])[count]" : "[row[1]][count]"
 
-/proc/chem_gcd(a, b)
+/proc/chem_gcd(a as num, b as num) as num
 	while(b)
 		var/rest = a % b
 		a = b
 		b = rest
 	return max(a, 1)
 
-/proc/chem_ion_symbol(ion)
-	var/list/row = GLOB.chem_ion_symbols[ion]
+/proc/chem_ion_symbol(ion as text) as num|text
+	var/list/row /*: list(num|text) */ = GLOB.chem_ion_symbols[ion]
 	return row ? row[1] : "[ion]"
 
-/proc/chem_atoms_add(list/atoms, list/add)
+/proc/chem_atoms_add(list/atoms /*: list(/atom) */, list/add /*: list(text = num) */) as null
 	for(var/symbol in add)
 		atoms[symbol] = (atoms[symbol] || 0) + add[symbol]
 
 // ---- derived: class ----
 
 /// What the structure is called: the first block that decides it.
-/datum/chem_structure/proc/class_name()
+/datum/chem_structure/proc/class_name() as text
 	if(is_ionic())
 		if(cation == CHEM_ION_HYDROGEN && anion == CHEM_ION_HYDROXIDE)
 			return "water"
@@ -318,8 +318,8 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 // ---- derived: tags ----
 
 /// The tags a structure has: what filters take by and the book lists.
-/datum/chem_structure/proc/derive_tags()
-	var/list/made = list()
+/datum/chem_structure/proc/derive_tags() as /list /*returns: list(text)*/
+	var/list/made /*: list(text) */ = list()
 	if(length(cores))
 		made += CHEM_TAG_ORGANIC
 	if(is_ionic())
@@ -350,10 +350,10 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 // ---- the registry ----
 
 /// Builds the structure tables from the declarations and the reagent prototypes (reagent id => prototype). Idempotent: a second call rebuilds.
-/proc/chem_blocks_build(list/reagents)
+/proc/chem_blocks_build(list/reagents /*: list(text = /datum/reagent) */) as null
 	GLOB.chem_structures = list()
 	GLOB.chem_structure_index = list()
-	var/list/ids = list()
+	var/list/ids /*: list(text) */ = list()
 	for(var/reagent_id in reagents)
 		ids += reagent_id
 	sortTim(ids, GLOBAL_PROC_REF(cmp_text_asc))
@@ -373,8 +373,8 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	chem_routes_install()
 
 /// The tags of a reagent: its structure's, and `solid` when it is a solid.
-/proc/chem_tags_of(datum/reagent/R)
-	var/list/made = list()
+/proc/chem_tags_of(datum/reagent/R) as /list /*returns: list(text)*/
+	var/list/made /*: list(text) */ = list()
 	var/datum/chem_structure/S = GLOB.chem_structures[R.id]
 	if(S)
 		made += S.tags
@@ -383,7 +383,7 @@ GLOBAL_LIST_INIT(chem_ion_symbols, list(
 	return made
 
 /// The formula, class and tags of a reagent, as the book reads them, or null for a reagent with no structure.
-/proc/chem_structure_summary(reagent_id)
+/proc/chem_structure_summary(reagent_id) as /list /*returns: list(text = list(text)|null|num|text)*/
 	var/datum/chem_structure/S = GLOB.chem_structures[reagent_id]
 	if(!S)
 		return null

@@ -21,17 +21,11 @@
 	if(M.stat == DEAD)
 		return
 	switch(A.stage)
-		if(2)
-			if(prob(base_message_chance))
-				to_chat(M, span_notice("You feel a tingle down your spine..."))
 		if(3)
-			if(prob(base_message_chance))
-				to_chat(M, span_notice("You feel a tingle down your spine..."))
 			if(prob(5))
 				M.visible_emote("taps their foot rhythmically.")
 		if(4, 5)
 			if(prob(base_message_chance))
-				to_chat(M, span_notice("You feel like giving it all out there!"))
 				M.emote("whistle")
 			/*
 			if(prob(5))
@@ -39,7 +33,7 @@
 			*/
 			if(prob(5))
 				penguin_dance(M)
-/datum/viral_trait/dance/proc/penguin_dance(mob/living/M)
+/datum/viral_trait/dance/proc/penguin_dance(mob/living/M) as null
 	if(!M)
 		return
 

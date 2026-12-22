@@ -2,18 +2,18 @@
 
 /// Starts a sequence and keeps what it hands back.
 /datum/ask_probe
-	var/result
+	var/result //: num|text|null
 	var/finished = FALSE
-	var/stopped
+	var/stopped //: text|null
 
-/datum/ask_probe/proc/begin(mob/user, sequence, list/params)
+/datum/ask_probe/proc/begin(mob/user, sequence /*: path */, list/params) /*returns: text|/datum/ask_sequence*/
 	return ask_sequence_begin(src, sequence, user, null, null, PROC_REF(done), PROC_REF(halted), null, params)
 
-/datum/ask_probe/proc/done(datum/ask_sequence/asked)
+/datum/ask_probe/proc/done(datum/ask_sequence/asked) as null
 	result = asked.get("result")
 	finished = TRUE
 
-/datum/ask_probe/proc/halted(datum/ask_sequence/asked, reason)
+/datum/ask_probe/proc/halted(datum/ask_sequence/asked, reason as text) as null
 	stopped = reason
 
 /datum/unit_test/flow_ask_vv_number/Run()

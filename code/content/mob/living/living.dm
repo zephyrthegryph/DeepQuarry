@@ -1,4 +1,4 @@
-/mob/living/proc/get_visible_name()
+/mob/living/proc/get_visible_name() /*returns: num|text|path|list(json|path|/datum)|/client|/datum*/
 	// A hook on the mob may name it (shadekin phase hiding); nothing is allocated when nothing hooks it.
 	var/datum/act/name_visible/shown = ACT_ATTEMPT(src, name_visible)
 	if(ACT_REFUSED_BY(shown))
@@ -11,7 +11,7 @@
 		return name
 
 // the base living mob: Life, body effects, soul links, nest, transformed holder and organs.
-/mob/living/on_destroy(force)
+/mob/living/on_destroy(force as num)
 	life_leave_z()
 	clear_body_effects(TRUE)
 	// The owned dna is deleted with the body (phase 4). The identity names it by
@@ -63,7 +63,7 @@
 //mob verbs are faster than object verbs. See mob/verb/examine.
 /// Pull: the target named (ctrl-click, the context menu's Pull, a hardsuit's control click) is pulled at once, with no question. The bare verb (the Pull
 /// keybind, which names nothing) pulls what is in front of the mob, else the first mob, else the first object within reach.
-/mob/living/verb/pulled()
+/mob/living/verb/pulled() as null
 	set name = "Pull"
 	set hidden = TRUE
 
@@ -72,11 +72,11 @@
 		pull_target(AM)
 
 /// What the bare Pull verb pulls: the mob or object in front of the mob, else the first adjacent mob, else the first adjacent object.
-/mob/living/proc/pull_candidate()
+/mob/living/proc/pull_candidate() as /atom/movable
 	var/turf/ahead = get_step(src, dir)
 	var/atom/movable/first_obj
 	var/atom/movable/first_mob
-	for(var/atom/movable/candidate in oview(1, src))
+	for(var/atom/movable/candidate in exterior_oview(1, src))
 		if(!ismob(candidate) && !isobj(candidate))
 			continue
 		if(candidate.anchored)
@@ -90,7 +90,7 @@
 	return first_mob || first_obj
 
 /// Pulls `AM` if it is in reach.
-/mob/living/proc/pull_target(atom/movable/AM)
+/mob/living/proc/pull_target(atom/movable/AM) as null
 	if(istype(AM) && AM != src && AM.Adjacent(src))
 		start_pulling(AM)
 
@@ -108,7 +108,7 @@
 
 	act_message(src, pointing_at, MSG_SELF(span_info("You point at %T%.")), MSG_OTHERS(span_info(span_bold("%U%") + " points at %T%.")))
 
-/mob/living/verb/succumb()
+/mob/living/verb/succumb() as null
 	set name = "Succumb to death"
 	set hidden = TRUE
 	set desc = "Press this button if you are in crit and wish to die. Use this sparingly (ending a scene, no medical, etc.)"
@@ -119,8 +119,8 @@
 	timeout = 0
 	buttons = TRUE
 
-/mob/living/proc/succumb_ask_again(datum/act/request/A)
-	var/datum/prompt/choice/succumb/ask = A.request
+/mob/living/proc/succumb_ask_again(datum/act/request/A) as null
+	var/datum/request/ask = A.request
 	if(!A.answer || ask.value != "Yes")
 		if(A.answer || (ask.outcome == REQ_CANCELLED && isnull(ask.value)))
 			to_chat(src, span_blue("You chose to live another day."))
@@ -128,8 +128,8 @@
 	//Swapped answers to protect from accidental double clicks.
 	open_request(src, /datum/prompt/choice/succumb, PROC_REF(succumb_answered), answerer = src, choices = list("Yes", "No"), title = "Are you sure?", question = "Pressing this buttom will really kill you, no going back")
 
-/mob/living/proc/succumb_answered(datum/act/request/A)
-	var/datum/prompt/choice/succumb/ask = A.request
+/mob/living/proc/succumb_answered(datum/act/request/A) as null
+	var/datum/request/ask = A.request
 	if(!A.answer || ask.value != "Yes")
 		if(A.answer || (ask.outcome == REQ_CANCELLED && isnull(ask.value)))
 			to_chat(src, span_blue("You chose to live another day."))
@@ -143,7 +143,7 @@
 		else
 			to_chat(src, span_blue("You are not injured enough to succumb to death!"))
 
-/mob/living/verb/toggle_afk()
+/mob/living/verb/toggle_afk() as null
 	set name = "Toggle AFK"
 	set hidden = TRUE // a keybinding and auto-AFK reach it
 	set desc = "Mark yourself as Away From Keyboard, or clear that status!"
@@ -160,11 +160,11 @@
 
 //This proc is used for mobs which are affected by pressure to calculate the amount of pressure that actually
 //affects them once clothing is factored in. ~Errorage
-/mob/living/proc/calculate_affecting_pressure(pressure)
+/mob/living/proc/calculate_affecting_pressure(pressure as num) as num
 	return
 
 //sort of a legacy burn method for /electrocute, /shock, and the e_chair
-/mob/living/proc/burn_skin(burn_amount)
+/mob/living/proc/burn_skin(burn_amount as num) as num
 	if(ishuman(src))
 		if(src.has_mutation(mShock)) //shockproof
 			return 0
@@ -176,7 +176,7 @@
 	else if(isAI(src))
 		return 0
 
-/mob/living/proc/adjustBodyTemp(actual, desired, incrementboost)
+/mob/living/proc/adjustBodyTemp(actual as num, desired as num, incrementboost) as num
 	var/temperature = actual
 	var/difference = abs(actual-desired)	//get difference
 	var/increments = difference/10 //find how many increments apart they are
@@ -196,7 +196,7 @@
 
 // ++++ROCKDTBEN++++ MOB PROCS //END
 
-/mob/proc/get_contents()
+/mob/proc/get_contents() as /list /*returns: list(/obj/item)*/
 
 //Recursive function to find everything a mob is holding.
 /mob/living/get_contents(obj/item/storage/Storage = null)
@@ -242,7 +242,7 @@
 
 		return L
 
-/mob/living/proc/check_contents_for(A)
+/mob/living/proc/check_contents_for(A) as num
 	var/list/L = src.get_contents()
 
 	for(var/obj/B in L)
@@ -251,11 +251,11 @@
 	return 0
 
 /// Revives a body using the client's preferences if human
-/mob/living/proc/revive()
+/mob/living/proc/revive() as null
 	revival_healing_action()
 
 /// Performs the actual healing of Aheal, seperate from revive() because it does not use client prefs. Will not heal everything, and expects to be called through revive() or with a bodyrecord doing a respawn/revive.
-/mob/living/proc/revival_healing_action()
+/mob/living/proc/revival_healing_action() as null
 	rejuvenate()
 	var/obj/buckled = src?.buckled_to()
 	if(buckled)
@@ -274,7 +274,7 @@
 	PUBLISH(src, human_dna_finalized)
 	PUBLISH(src, living_aheal)
 
-/mob/living/proc/rejuvenate()
+/mob/living/proc/rejuvenate() as null
 	if(reagents)
 		reagents.clear_reagents()
 
@@ -327,15 +327,15 @@
 	return
 
 /// Biological state a rejuvenate resets. Body plans without that biology (borgs) override it.
-/mob/living/proc/rejuvenate_physiology()
+/mob/living/proc/rejuvenate_physiology() as null
 	clear_radiation()
 	set_nutrition(400)
 	set_bodytemperature(T20C)
 
-/mob/living/proc/UpdateDamageIcon()
+/mob/living/proc/UpdateDamageIcon() as null
 	return
 
-/mob/living/proc/do_examine_ooc(mob/user)
+/mob/living/proc/do_examine_ooc(mob/user) as null
 	//Makes it so SSD people have prefs with fallback to original style.
 	if(CONFIG_GET(flag/allow_metadata))
 		if(identity().ooc_notes)
@@ -350,7 +350,7 @@
 
 	return
 
-/mob/living/verb/resist()
+/mob/living/verb/resist() as null
 	set name = "Resist"
 	set hidden = TRUE
 
@@ -363,7 +363,7 @@
 			var/obj/belly/B = loc
 			B.relay_absorbed_resist(src)
 
-/mob/living/proc/process_resist()
+/mob/living/proc/process_resist() as num
 
 	if(istype(src.loc, /mob/living/silicon/robot/platform))
 		var/mob/living/silicon/robot/platform/R = src.loc
@@ -386,7 +386,7 @@
 		else
 			resist_restraints()
 
-/mob/living/proc/resist_buckle()
+/mob/living/proc/resist_buckle() as null
 	var/obj/buckled = src?.buckled_to()
 	if(buckled)
 		if(istype(buckled, /obj/vehicle))
@@ -395,7 +395,7 @@
 		else
 			buckled.user_unbuckle_mob(src, src)
 
-/mob/living/proc/resist_grab()
+/mob/living/proc/resist_grab() as null
 	var/resisting = 0
 	for(var/obj/item/grab/G in src?.grabbed_by_list())
 		resisting++
@@ -403,13 +403,13 @@
 	if(resisting)
 		act_message(src, null, others = span_danger("%U% resists!"), chat_type = MESSAGE_TYPE_INFO)
 
-/mob/living/proc/resist_fire()
+/mob/living/proc/resist_fire() as num
 	return
 
-/mob/living/proc/resist_restraints()
+/mob/living/proc/resist_restraints() as null
 	return
 
-/mob/living/verb/lay_down()
+/mob/living/verb/lay_down() as null
 	set name = "Rest"
 	set hidden = TRUE
 
@@ -418,10 +418,12 @@
 	update_canmove()
 
 //called when the mob receives a bright flash
-/mob/living/flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = FALSE, visual = FALSE, type = /atom/movable/screen/fullscreen/flash)
+/mob/living/flash_eyes(intensity = FLASH_PROTECTION_MODERATE as num, override_blindness_check = FALSE as num, affect_silicon = FALSE as num, visual = FALSE as num, type /*: path */ = /atom/movable/screen/fullscreen/flash)
 	if(override_blindness_check || !(disabilities() & BLIND))
-		overlay_fullscreen("flash", type)
-		after(src, 2.5 SECONDS, TYPE_PROC_REF(/mob, clear_fullscreen), with = list("flash", 2.5 SECONDS))
+		// Unowned NPCs have no screen. Preserve the flash status and offline player overlays.
+		if(client || key || mind || !istype(src, /mob/living/simple_mob))
+			overlay_fullscreen("flash", type)
+			after(src, 2.5 SECONDS, TYPE_PROC_REF(/mob, clear_fullscreen), with = list("flash", 2.5 SECONDS))
 		if(flash_vulnerability > 1)
 			// Eyes made sensitive (imidazoline) are blinded for longer by the same flash.
 			var/extra = round(FLASH_VULNERABILITY_BLIND * (flash_vulnerability - 1))
@@ -430,25 +432,25 @@
 				log_world("CHEM: flash blinds [src] for [extra] extra (flash_vulnerability [flash_vulnerability])")
 		return 1
 
-/mob/living/proc/cannot_use_vents()
+/mob/living/proc/cannot_use_vents() /*returns: num|text|/mob/living/carbon/human*/
 	if(get_effective_size(FALSE) > MOB_CLASS_SIZE(MOB_SMALL))
 		return "You can't fit into that vent."
 	return null
 
-/mob/living/proc/has_brain()
+/mob/living/proc/has_brain() as num
 	return 1
 
 /// Is this mob brain dead (needs a resleeve)? See /mob/living/carbon/human/is_brain_dead().
-/mob/living/proc/is_brain_dead()
+/mob/living/proc/is_brain_dead() as num
 	return FALSE
 
-/mob/living/proc/has_eyes()
+/mob/living/proc/has_eyes() as num
 	return 1
 
-/mob/living/proc/has_lungs()
+/mob/living/proc/has_lungs() as num
 	return TRUE
 
-/mob/living/proc/get_restraining_bolt()
+/mob/living/proc/get_restraining_bolt() as num
 	var/obj/item/implant/restrainingbolt/RB = locate_within(src, /obj/item/implant/restrainingbolt)
 	if(RB)
 		if(!RB.malfunction)
@@ -456,65 +458,73 @@
 
 	return FALSE
 
-/mob/living/proc/slip(slipped_on,stun_duration=8)
+/mob/living/proc/slip(slipped_on as text,stun_duration=8 as num) as num
 	return 0
 
 /mob/living/carbon/drop_from_inventory(obj/item/W, atom/target = null)
 	return !has_internal_organ(W) && ..()
 
-/mob/living/proc/drop_both_hands()
+/mob/living/proc/drop_both_hands() as null
 	if(get_equipped_item(SLOT_ID_HAND_L))
 		unEquip(get_equipped_item(SLOT_ID_HAND_L))
 	if(get_equipped_item(SLOT_ID_HAND_R))
 		unEquip(get_equipped_item(SLOT_ID_HAND_R))
 	return
 
+/// The nuclear objective's restraint: TRUE when this body may not leave the station because it carries an authentication disk in a nuclear
+/// round (a clientless or dead body is treated as any other container). The map edge (touch_map_edge()) and the exterior route's deck edge
+/// (exterior_route.departure_refusal()) both ask it.
+/mob/living/proc/nuke_disk_holds() as num
+	if(!client || stat == DEAD)
+		return FALSE
+	if(!SSticker || !istype(ticker_mode(), /datum/game_mode/nuclear)) //only really care if the game mode is nuclear
+		return FALSE
+	var/datum/game_mode/nuclear/G = ticker_mode()
+	return !!G.check_mob(src)
+
 /mob/living/touch_map_edge()
 
 	//check for nuke disks
-	if(client && stat != DEAD) //if they are clientless and dead don't bother, the parent will treat them as any other container
-		if(SSticker && istype(ticker_mode(), /datum/game_mode/nuclear)) //only really care if the game mode is nuclear
-			var/datum/game_mode/nuclear/G = ticker_mode()
-			if(G.check_mob(src))
-				if(x <= TRANSITIONEDGE)
-					STATE_SET(src, mob_misc, inertia_dir, 4)
-				else if(x >= world.maxx -TRANSITIONEDGE)
-					STATE_SET(src, mob_misc, inertia_dir, 8)
-				else if(y <= TRANSITIONEDGE)
-					STATE_SET(src, mob_misc, inertia_dir, 1)
-				else if(y >= world.maxy -TRANSITIONEDGE)
-					STATE_SET(src, mob_misc, inertia_dir, 2)
-				to_chat(src, span_warning("Something you are carrying is preventing you from leaving."))
-				return
+	if(nuke_disk_holds())
+		if(x <= TRANSITIONEDGE)
+			STATE_SET(src, mob_misc, inertia_dir, 4)
+		else if(x >= world.maxx -TRANSITIONEDGE)
+			STATE_SET(src, mob_misc, inertia_dir, 8)
+		else if(y <= TRANSITIONEDGE)
+			STATE_SET(src, mob_misc, inertia_dir, 1)
+		else if(y >= world.maxy -TRANSITIONEDGE)
+			STATE_SET(src, mob_misc, inertia_dir, 2)
+		to_chat(src, span_warning("Something you are carrying is preventing you from leaving."))
+		return
 
 	..()
 
 //damage/heal the mob ears and adjust the deaf amount
-/mob/living/adjustEarDamage(damage, deaf)
+/mob/living/adjustEarDamage(damage as num, deaf as num)
 	set_ear_damage(max(0, ear_damage + damage))
 	if(deaf)
 		status_adjust(STAT_DEAFENED, deaf)
 
 //pass a negative argument to skip one of the variable
-/mob/living/setEarDamage(damage as num, deaf)
+/mob/living/setEarDamage(damage as num, deaf as num)
 	if(damage >= 0)
 		set_ear_damage(damage)
 	if(deaf >= 0)
 		status_set(STAT_DEAFENED, deaf)
 
 
-/mob/living/proc/vomit(lost_nutrition = 10, blood = FALSE, stun = 5, distance = 1, message = TRUE, toxic = VOMIT_TOXIC, purge = FALSE)
+/mob/living/proc/vomit(lost_nutrition = 10 as num, blood = FALSE as num, stun = 5 as num, distance = 1 as num, message = TRUE as num, toxic = VOMIT_TOXIC as num, purge = FALSE as num) as null
 	if(!STATE_GET(src, vore_fx, vomiting))
 		STATE_SET(src, vore_fx, vomiting, TRUE)
-		to_chat(src, span_warning("You feel nauseous..."))
-		after(src, 15 SECONDS, GLOBAL_PROC_REF(to_chat), with = list(src, span_warning("You feel like you're about to throw up!")))
+		medical_notice("nausea", span_warning("You feel nauseated."))
+		after(src, 15 SECONDS, PROC_REF(medical_notice), with = list("retch", span_warning("You feel like you're about to throw up!")))
 		after(src, 25 SECONDS, PROC_REF(do_vomit), with = list(lost_nutrition, blood, stun, distance, message, toxic, purge))
 
 /// after() target: able to vomit again.
-/mob/living/proc/puke_recovered()
+/mob/living/proc/puke_recovered() as null
 	STATE_SET(src, vore_fx, vomiting, null)
 
-/mob/living/proc/do_vomit(lost_nutrition = 10, blood = FALSE, stun = 5, distance = 1, message = TRUE, toxic = VOMIT_TOXIC, purge = FALSE)
+/mob/living/proc/do_vomit(lost_nutrition = 10 as num, blood = FALSE as num, stun = 5 as num, distance = 1 as num, message = TRUE as num, toxic = VOMIT_TOXIC as num, purge = FALSE as num) as num
 
 	if(!check_has_mouth())
 		return TRUE
@@ -527,6 +537,8 @@
 				after(src, rand(30 SECONDS, 2 MINUTES), PROC_REF(puke_recovered))
 			return FALSE
 
+	if(message && body && !body.admit_medical_notice(blood ? "vomit_blood" : "vomit", TRUE))
+		message = FALSE
 	if(nutrition_of(src) < 100 && !blood)
 		if(message)
 			act_message(src, null, MSG_SELF(span_userdanger("You try to throw up, but there's nothing in your stomach!")), \
@@ -615,7 +627,7 @@
 
 /mob/living/proc/check_vomit_goal() as /obj
 	PRIVATE_PROC(TRUE)
-	var/obj_list = list(/obj/machinery/disposal,/obj/structure/toilet,/obj/structure/sink,/obj/structure/urinal)
+	var/list/obj_list = list(/obj/machinery/disposal,/obj/structure/toilet,/obj/structure/sink,/obj/structure/urinal)
 	for(var/type in obj_list)
 		// check standing on
 		var/turf/T = get_turf(src)
@@ -711,26 +723,26 @@
 	return canmove
 
 // Mob holders in these slots will be spilled if the mob goes prone.
-/mob/living/proc/get_mob_riding_slots()
+/mob/living/proc/get_mob_riding_slots() as /list /*returns: list(/obj/item|null)*/
 	return list(get_equipped_item(SLOT_ID_BACK))
 
 // Adds overlays for specific modifiers.
 // You'll have to add your own implementation for non-humans currently, just override this proc.
-/mob/living/proc/update_modifier_visuals()
+/mob/living/proc/update_modifier_visuals() as null
 	return
 
 
-/mob/living/proc/can_feel_pain(check_organ)
+/mob/living/proc/can_feel_pain(check_organ /*: /obj/item/organ */) as num
 	if(HAS_SYNTHETIC_BIOLOGY(src))
 		return FALSE
 	return TRUE
 
 // Called by job_controller.
-/mob/living/proc/equip_post_job()
+/mob/living/proc/equip_post_job() as null
 	return
 
 // Used to check if something is capable of thought, in the traditional sense.
-/mob/living/proc/is_sentient()
+/mob/living/proc/is_sentient() as num
 	return TRUE
 
 /mob/living/get_icon_scale_x()
@@ -739,7 +751,7 @@
 /mob/living/get_icon_scale_y()
 	return ..() * src.scale_mult_y
 
-/mob/living/update_transform(instant = FALSE)
+/mob/living/update_transform(instant = FALSE as num)
 	// First, get the correct size.
 	var/desired_scale_x = size_multiplier * icon_scale_x
 	var/desired_scale_y = size_multiplier * icon_scale_y
@@ -814,7 +826,7 @@
 		I.in_inactive_hand(src)	//This'll do specific things, determined by the item
 	return
 
-/mob/living/proc/activate_hand(selhand) //0 or "r" or "right" for right hand; 1 or "l" or "left" for left hand.
+/mob/living/proc/activate_hand(selhand as text) as null //0 or "r" or "right" for right hand; 1 or "l" or "left" for left hand.
 
 	if(istext(selhand))
 		selhand = lowertext(selhand)
@@ -834,7 +846,7 @@
 			if(I)
 				I.in_inactive_hand(src)
 
-/mob/living/throw_item(atom/target, stance = I_HURT)
+/mob/living/throw_item(atom/target, stance = I_HURT as text)
 	if(incapacitated() || !target || istype(target, /atom/movable/screen) || is_incorporeal())
 		return FALSE
 
@@ -912,7 +924,7 @@
 	item.throw_at(target, throw_range, motion_of(item).throw_speed, src)
 	return TRUE
 
-/mob/living/get_sound_env(spot, pressure_factor)
+/mob/living/get_sound_env(spot /*: /atom */, pressure_factor as num)
 	if (has_status(STAT_HALLUCINATING))
 		return SOUND_ENVIRONMENT_PSYCHOTIC
 	else if (has_status(STAT_DRUGGED))
@@ -928,44 +940,44 @@
 
 /// Puts `I` (a new image, or the one grab_hud() gave back after an edit) in HUD slot `cache_index` and publishes the change: the draw shows a
 /// frozen copy of every HUD image (look.live_image()), so an image edited in place reaches the viewers only through this call.
-/mob/living/proc/apply_hud(cache_index, image/I)
+/mob/living/proc/apply_hud(cache_index as num, image/I) as /image
 	if(I)
 		rel_add(src, nameof(hud_list), I, cache_index) // the mob owns its HUD images; a replaced one is deleted
 	tracked_changed(src, nameof(hud_list))
 	return hud_list[cache_index]
 
 /// The image in HUD slot `cache_index`, to edit; it stays owned in its slot and apply_hud() publishes the edit.
-/mob/living/proc/grab_hud(cache_index)
+/mob/living/proc/grab_hud(cache_index as num) as /image
 	return hud_list[cache_index]
 
 /// The HUD images this mob carries, drawn on their own planes: a viewer sees one only while its plane master is shown (the viewer's HUD).
-/mob/living/proc/look_hud_images(datum/look/look)
+/mob/living/proc/look_hud_images(datum/look/look) as null
 	for(var/image/hud as anything in hud_list)
 		look.live_image(hud)
 
-/mob/living/proc/make_hud_overlays()
+/mob/living/proc/make_hud_overlays() as null
 	return
 
-/mob/living/proc/has_vision()
+/mob/living/proc/has_vision() as num
 	return !(has_status(STAT_BLINDED) || (disabilities() & BLIND) || stat || blinded)
 
-/mob/living/proc/dirties_floor()	// If we ever decide to add fancy conditionals for making dirty floors (floating, etc), here's the proc.
+/mob/living/proc/dirties_floor() as num	// If we ever decide to add fancy conditionals for making dirty floors (floating, etc), here's the proc.
 	return movement_of(src).makes_dirt
 
 /// Affected by airborne agents (smoke, choking): a breathing, non-synthetic body (P2-S7: breathes()).
-/mob/living/proc/needs_to_breathe()
+/mob/living/proc/needs_to_breathe() as num
 	return breathes() && !HAS_SYNTHETIC_BIOLOGY(src)
 
 /// Shift nutrition by `amount`, clamped to [0, max_nutrition]. With
 /// set_nutrition(), the ONLY writers of `nutrition` (P2-S11).
-/mob/living/proc/adjust_nutrition(amount)
+/mob/living/proc/adjust_nutrition(amount as num) as num
 	if(!amount || !isnum(amount))
 		return 0
 	return set_nutrition(nutrition_of(src) + amount)
 
 /// Set nutrition to `value`, clamped to [0, max_nutrition]: nutrition's only writer. It lives in the body's metabolism and publishes
 /// MOB_KEY_NUTRITION (the HUD and anything reading nutrition_of() follow). Returns the change.
-/mob/living/proc/set_nutrition(value)
+/mob/living/proc/set_nutrition(value as num) as num
 	if(!isnum(value) || !body)
 		return 0
 	value = between(0, value, living_rules_of(src).max_nutrition)
@@ -978,34 +990,34 @@
 
 /// A living mob's nutrition (its body's metabolism); 0 for anything else or before the body exists.
 READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
-/proc/nutrition_of(mob/living/L)
+/proc/nutrition_of(mob/living/L) as num
 	READS_FROM(L)
 	return isliving(L) ? (L.body?.food_energy || 0) : 0
 
 /// How fast the mob's body burns nutrition.
-/proc/hunger_rate_of(mob/living/L)
+/proc/hunger_rate_of(mob/living/L) as num
 	READS_FROM(L)
 	return isliving(L) && L.body ? L.body.hunger_rate : DEFAULT_HUNGER_FACTOR
 
 /// Sets how fast the mob's body burns nutrition (a species' hunger factor). Nothing before the body exists.
-/proc/set_hunger_rate(mob/living/L, rate as num)
+/proc/set_hunger_rate(mob/living/L, rate as num) as null
 	if(L?.body)
 		L.body.hunger_rate = rate
 
 /// The nutrition a new body of this mob type starts with.
-/mob/living/proc/starting_nutrition()
+/mob/living/proc/starting_nutrition() as num
 	return 400
 
 /// Marks the HUD-list entry `index` (ID_HUD, HEALTH_HUD, ...) stale: the HUD reaction redraws it (MOB_KEY_HUD_FLAGS).
 /// The only producer of hud_updateflag bits (the HUD clears them as it draws).
-/mob/living/proc/flag_hud_update(index)
+/mob/living/proc/flag_hud_update(index as num) as null
 	var/bit = 1 << index
 	if(hud_updateflag & bit)
 		return
 	set_hud_updateflag(hud_updateflag | bit)
 	PUBLISH_CHANGE(src, MOB_KEY_HUD_FLAGS)
 
-/mob/living/proc/nutrition_percent()
+/mob/living/proc/nutrition_percent() as num
 	return 100 * nutrition_of(src) / living_rules_of(src).max_nutrition
 
 /mob/living/vv_get_header()
@@ -1017,11 +1029,11 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 
 /// The questions of the VV body editor, owned by the mob it works on: the answers are read back with get(key).
 /datum/ask_sequence/admin/body_adjust
-	var/action
+	var/action //: text|null
 
 /// The VV body editor: injure with a chosen kind, mend with a chosen tag, add or remove an affliction, or set oxygen debt. Asks what the action needs and applies it when
 /// the questions are answered; every check is made again then, as the mob may be gone.
-/mob/living/proc/vv_adjust_body(client/C, action)
+/mob/living/proc/vv_adjust_body(client/C, action) as null
 	var/list/steps
 	switch(action)
 		if("injure")
@@ -1038,56 +1050,56 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 			return
 	ask_sequence_begin(src, /datum/ask_sequence/admin/body_adjust, C.mob, null, steps, PROC_REF(body_adjust_answered), null, null, list("action" = action))
 
-/mob/living/proc/body_ask_injure_kind(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_injure_kind(datum/ask_sequence/admin/body_adjust/asked) as /list /*returns: list(text = json|path|/datum)*/
 	var/list/kinds = list()
 	for(var/kind in 1 to INJURY_KIND_COUNT)
 		kinds[injury_kind_name(kind)] = kind
 	asked.put("kinds", kinds)
 	return question_step("kind", /datum/prompt/choice, question = "Injury kind", title = "Injure [src]", choices = kinds)
 
-/mob/living/proc/body_ask_injure_amount(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_injure_amount(datum/ask_sequence/admin/body_adjust/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/choice = asked.get("kind")
 	if(!choice || QDELETED(src))
 		return ASK_STOP
 	return question_step("amount", /datum/prompt/number, question = "How much [choice]?", title = "Injure [src]", default = 10, min_value = 0, round_entry = FALSE)
 
-/mob/living/proc/body_ask_injure_zone(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_injure_zone(datum/ask_sequence/admin/body_adjust/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	if(!asked.get("amount") || QDELETED(src))
 		return ASK_STOP
-	var/static/list/zones = list("whole body") + BP_ALL
+	var/static/list/zones /*: list(text) */ = list("whole body") + BP_ALL
 	return question_step("zone", /datum/prompt/choice, question = "Where? (systemic kinds ignore this)", title = "Injure [src]", choices = zones, default = "whole body")
 
-/mob/living/proc/body_ask_mend_tag(datum/ask_sequence/admin/body_adjust/asked)
-	var/list/names = GLOB.treatment_tag_names
-	var/list/tags = list()
+/mob/living/proc/body_ask_mend_tag(datum/ask_sequence/admin/body_adjust/asked) as /list /*returns: list(text = json|path|/datum)*/
+	var/list/names /*: list(text = text) */ = GLOB.treatment_tag_names
+	var/list/tags /*: list(text = text) */ = list()
 	for(var/tag in names)
 		tags[names[tag]] = tag
 	asked.put("tags", tags)
 	return question_step("tag", /datum/prompt/choice, question = "Treatment tag", title = "Mend [src]", choices = tags)
 
-/mob/living/proc/body_ask_mend_amount(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_mend_amount(datum/ask_sequence/admin/body_adjust/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/choice = asked.get("tag")
 	if(!choice || QDELETED(src))
 		return ASK_STOP
 	return question_step("amount", /datum/prompt/number, question = "How much [choice]?", title = "Mend [src]", default = 10, min_value = 0, round_entry = FALSE)
 
-/mob/living/proc/body_ask_afflict_type(datum/ask_sequence/admin/body_adjust/asked)
-	var/list/affliction_types = list()
-	for(var/path in subtypesof(/datum/affliction))
+/mob/living/proc/body_ask_afflict_type(datum/ask_sequence/admin/body_adjust/asked) as /list /*returns: list(text = json|path|/datum)*/
+	var/list/affliction_types /*: list(text = path) */ = list()
+	for(var/path /*: path /datum/affliction */ in subtypesof(/datum/affliction))
 		affliction_types["[path]"] = path
 	asked.put("affliction_types", affliction_types)
 	return question_step("affliction", /datum/prompt/choice, question = "Affliction", title = "Afflict [src]", choices = affliction_types)
 
-/mob/living/proc/body_ask_afflict_severity(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_afflict_severity(datum/ask_sequence/admin/body_adjust/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/list/affliction_types = asked.get("affliction_types")
 	var/affliction_type = affliction_types[asked.get("affliction")]
 	if(!affliction_type || QDELETED(src) || !body)
 		return ASK_STOP
 	return question_step("severity", /datum/prompt/number, question = "Severity (0-[AFFLICTION_SEVERITY_TERMINAL])", title = "Afflict [src]", default = 30, max_value = AFFLICTION_SEVERITY_TERMINAL, min_value = 0, round_entry = FALSE)
 
-/mob/living/proc/body_ask_cure(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_ask_cure(datum/ask_sequence/admin/body_adjust/asked) /*returns: text|list(text = json|path|/datum|/client)*/
 	var/client/C = asked.actor()?.client
-	var/list/choices = list()
+	var/list/choices /*: list(text = /datum/affliction) */ = list()
 	for(var/datum/affliction/A as anything in body.afflictions)
 		choices["[A.name][A.location ? " ([A.location_name()])" : ""] - severity [round(A.severity, 0.1)] [REF(A)]"] = A
 	if(!length(choices))
@@ -1097,7 +1109,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	return question_step("cure", /datum/prompt/choice, question = "Remove which affliction?", title = "Cure [src]", choices = choices)
 
 /// The questions are answered: does the action and tells the admin's client what was done.
-/mob/living/proc/body_adjust_answered(datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_adjust_answered(datum/ask_sequence/admin/body_adjust/asked) as null
 	var/client/C = asked.actor()?.client
 	if(!C)
 		return
@@ -1107,7 +1119,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 	C.vv_body_adjusted(src, log_msg)
 
 /// Applies the answers. Returns the log line (what was done), or null when nothing was.
-/mob/living/proc/body_adjust_apply(client/C, datum/ask_sequence/admin/body_adjust/asked)
+/mob/living/proc/body_adjust_apply(client/C, datum/ask_sequence/admin/body_adjust/asked) as text
 	switch(asked.action)
 		if("injure")
 			var/list/kinds = asked.get("kinds")
@@ -1156,7 +1168,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 			return "changed oxygen debt by [amount]"
 	return null
 
-/mob/living/update_gravity(has_gravity)
+/mob/living/update_gravity(has_gravity as num)
 	if(!SSticker)
 		return
 	if(has_gravity)
@@ -1166,7 +1178,7 @@ READS_AS(/proc/nutrition_of, MOB_KEY_NUTRITION)
 
 // Tries to turn off things that let you see through walls, like mesons.
 // Each mob does vision a bit differently so this is just for inheritence and also so overrided procs can make the vision apply instantly if they call `..()`.
-/mob/living/proc/disable_spoiler_vision()
+/mob/living/proc/disable_spoiler_vision() as null
 	PUBLISH_CHANGE(src, MOB_KEY_VIEW) // the sight reaction re-reads it
 
 /**
@@ -1193,28 +1205,29 @@ CAPABILITIES(/datum/character_setup_button)
 		create_mob_button(owner)
 
 // owned state datum (was a component): its button leaves the owner's screen and HUD.
-/datum/character_setup_button/on_destroy(force)
+/datum/character_setup_button/on_destroy(force as num)
 	if(screen_icon)
 		client_screen_remove(owner.client, screen_icon)
-		var/datum/hud/button_hud = owner_of(screen_icon)
-		if(istype(button_hud))
+		var/datum/holder = owner_of(screen_icon)
+		if(istype(holder, /datum/hud))
+			var/datum/hud/button_hud = holder
 			own_remove(button_hud, nameof(button_hud.other_important), screen_icon)
 	..()
 
 /// Gives the mob its character setup HUD button if it has none.
-/mob/living/proc/add_character_setup_button()
+/mob/living/proc/add_character_setup_button() as /datum/character_setup_button
 	var/datum/character_setup_button/button = character_setup_button()
 	if(!button)
 		button = new /datum/character_setup_button(src)
 		link_make(src, LK_SETUP_BUTTON, button)
 	return button
 
-/datum/character_setup_button/proc/on_client_login(datum/act/notice/A)
+/datum/character_setup_button/proc/on_client_login(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	create_mob_button(source)
 
-/datum/character_setup_button/proc/create_mob_button(mob/user)
+/datum/character_setup_button/proc/create_mob_button(mob/user) as null
 	var/datum/hud/HUD = user.hud_used
 	// The hud owns the button (other_important); a new hud's button is made afresh
 	// (the old hud deleted its own, which cleared this relation).
@@ -1234,10 +1247,9 @@ CAPABILITIES(/datum/character_setup_button)
 		screen_icon.screen_loc = ui_ai_pda_send
 	client_screen_add(user.client, screen_icon)
 
-/datum/character_setup_button/proc/character_setup_click(datum/act/notice/A)
+/datum/character_setup_button/proc/character_setup_click(datum/notice/click/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/click/event = A
-	var/mob/clicker = event.user
+	var/mob/clicker = A.user
 	if(clicker?.client?.prefs)
 		clicker.client.prefs.ShowChoices(clicker)
 
@@ -1250,45 +1262,37 @@ CAPABILITIES(/datum/character_setup_button)
 	icon_state = "character"
 	screen_loc = ui_smallquad
 
-/mob/living/set_dir(new_dir)
+/mob/living/set_dir(new_dir /*: num */)
 	. = ..()
 	if(size_multiplier != 1 || icon_scale_x != DEFAULT_ICON_SCALE_X && center_offset > 0)
 		update_transform(TRUE)
 
-/mob/living/proc/set_metainfo_favs(mob/user, reopen = TRUE)
+/mob/living/proc/set_metainfo_favs(mob/user, reopen = TRUE as num) as null
 	if(user != src)
 		return
 	ask_metainfo(src, "favs", reopen)
 
-/mob/living/proc/set_metainfo_maybes(mob/user, reopen = TRUE)
+/mob/living/proc/set_metainfo_maybes(mob/user, reopen = TRUE as num) as null
 	if(user != src)
 		return
 	ask_metainfo(src, "maybes", reopen)
 
-/mob/living/proc/set_metainfo_ooc_style(mob/user, reopen = TRUE)
-	if(user != src)
-		return
-	identity().ooc_notes_style = !identity().ooc_notes_style
-	client.prefs.update_preference_by_type(/datum/preference/toggle/living/ooc_notes_style, identity().ooc_notes_style)
-	if(reopen)
-		ooc_notes_window(user)
-
 /// Its HUD slot table, for the types that have HUDs (a setup() hook of the living capabilities).
-/mob/living/proc/prime_hud_list()
+/mob/living/proc/prime_hud_list() as null
 	if(living_rules_of(src).has_huds)
 		rel_clear(src, nameof(hud_list))
 		hud_list = new /list(TOTAL_HUDS) // ALLOW(ownership): a fresh slot table (nulls only); its images are adopted through own_put()
 		make_hud_overlays()
 
 /// rolls(nameof(name), PROC_REF(roll_numbered_name)): "mouse" becomes "mouse (417)". The roll is skipped for a renamed or map-named instance.
-/mob/living/proc/roll_numbered_name(datum/roller/R)
+/mob/living/proc/roll_numbered_name(datum/roller/R) as text
 	return "[name] ([R.number(1, 1000)])"
 
 /// rolls(nameof(real_name), PROC_REF(roll_real_name), from = list(nameof(name))): the real name follows the (rolled) name.
-/mob/living/proc/roll_real_name(datum/roller/R)
+/mob/living/proc/roll_real_name(datum/roller/R) as text
 	return name
 
-/mob/living/proc/handle_vorefootstep(m_intent, turf/T) // Moved from living_ch.dm
+/mob/living/proc/handle_vorefootstep(m_intent, turf/T) as num // Moved from living_ch.dm
 	return FALSE
 
 /mob/living/Check_Shoegrip()
@@ -1296,23 +1300,23 @@ CAPABILITIES(/datum/character_setup_button)
 		return 1
 	..()
 
-/mob/living/proc/set_metainfo_panel(mob/user)
+/mob/living/proc/set_metainfo_panel(mob/user) as null
 	if(user != src)
 		return
 	ask_metainfo(src, "notes")
 
-/mob/living/proc/set_metainfo_likes(mob/user, reopen = TRUE)
+/mob/living/proc/set_metainfo_likes(mob/user, reopen = TRUE as num) as null
 	if(user != src)
 		return
 	ask_metainfo(src, "likes", reopen)
 
-/mob/living/proc/set_metainfo_dislikes(mob/user, reopen = TRUE)
+/mob/living/proc/set_metainfo_dislikes(mob/user, reopen = TRUE as num) as null
 	if(user != src)
 		return
 	ask_metainfo(src, "dislikes", reopen)
 
 /// OOC note fields: field => list(identity var, preference type, what the question calls the preferences).
-GLOBAL_LIST_INIT(metainfo_fields, list(
+GLOBAL_LIST_INIT(metainfo_fields, list( //: list(text = list(text|path))
 	"notes" = list("ooc_notes", /datum/preference/text/living/ooc_notes, null),
 	"likes" = list("ooc_notes_likes", /datum/preference/text/living/ooc_notes_likes, "LIKED"),
 	"dislikes" = list("ooc_notes_dislikes", /datum/preference/text/living/ooc_notes_dislikes, "DISLIKED"),
@@ -1321,12 +1325,12 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 ))
 
 /// An OOC note field (shared, read-only), or null for an unknown field.
-/mob/living/proc/metainfo_field(field)
+/mob/living/proc/metainfo_field(field as text) as /list /*returns: list(path|text)*/
 	return istext(field) ? GLOB.metainfo_fields[field] : null
 
-/// Asks for one OOC note field; `chain` lists the fields asked next (and "style", which toggles the note style).
-/mob/living/proc/ask_metainfo(mob/user, field, reopen = TRUE, list/chain)
-	var/list/F = metainfo_field(field)
+/// Asks for one OOC note field; `chain` lists the fields asked next.
+/mob/living/proc/ask_metainfo(mob/user, field as text, reopen = TRUE as num, list/chain) as null
+	var/list/F /*: list(path|text) */ = metainfo_field(field)
 	var/message = F[3] ? "Enter any information you'd like others to see relating to your [F[3]] roleplay preferences. This will not be saved permanently unless you click save in the OOC notes panel! Type \"!clear\" to empty." : "Enter any information you'd like others to see, such as Roleplay-preferences. This will not be saved permanently unless you click save in the OOC notes panel!"
 	open_request(src, /datum/prompt/text/metainfo, PROC_REF(metainfo_entered), answerer = src, question = message, default = html_decode(identity().get_var_by_name(F[1])), field = field, reopen = reopen, chain = chain)
 
@@ -1335,18 +1339,18 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	timeout = 0
 	title = "Game Preference"
 	multiline = TRUE
-	var/field
+	var/field //: num|text|null
 	var/reopen = TRUE as num
-	var/list/chain
+	var/list/chain //: list(/datum/entry)
 
-/mob/living/proc/metainfo_entered(datum/act/request/A)
+/mob/living/proc/metainfo_entered(datum/act/request/A) as null
 	var/datum/prompt/text/metainfo/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && isnull(ask.value))
 			metainfo_skipped(ask)
 		return
 	var/field = ask.field
-	var/list/F = metainfo_field(field)
+	var/list/F /*: list(path|text) */ = metainfo_field(field)
 	var/new_metadata = strip_html_simple(ask.value)
 	if(new_metadata && CanUseTopic(src))
 		if(F[3] && new_metadata == "!clear")
@@ -1360,16 +1364,13 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	metainfo_skipped(ask)
 
 /// Asks the next field of the chain, if any.
-/mob/living/proc/metainfo_skipped(datum/prompt/text/metainfo/ask)
-	var/list/chain = ask.chain
+/mob/living/proc/metainfo_skipped(datum/prompt/text/metainfo/ask) as null
+	var/list/chain /*: list(/datum/entry) */ = ask.chain
 	if(!length(chain))
-		return
-	if(chain[1] == "style")
-		set_metainfo_ooc_style(src, FALSE)
 		return
 	ask_metainfo(src, chain[1], FALSE, chain.Copy(2))
 
-/mob/living/proc/save_ooc_panel(mob/user)
+/mob/living/proc/save_ooc_panel(mob/user) as null
 	if(user != src)
 		return
 	if(client.prefs.read_preference(/datum/preference/name/real_name) != real_name)
@@ -1379,17 +1380,17 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 		to_chat(src, span_filter_notice("Character preferences saved."))
 
 /// An OOC list (favourites, likes, maybes, dislikes): one entry per line, sorted alphabetically ignoring case, ties in written order.
-/proc/sorted_note_lines(text)
+/proc/sorted_note_lines(text as text) as text
 	if(!text)
 		return text
-	var/list/lines = list()
+	var/list/lines /*: list(text) */ = list()
 	for(var/line in splittext(text, "\n"))
 		if(length(trim(line)))
 			lines += line
 	sortTim(lines, GLOBAL_PROC_REF(cmp_text_asc)) // stable
 	return jointext(lines, "\n")
 
-/mob/living/proc/print_ooc_notes_chat(mob/user)
+/mob/living/proc/print_ooc_notes_chat(mob/user) as null
 	if(!identity().ooc_notes)
 		return
 	var/msg = encode_html_emphasis(identity().ooc_notes) // the chat's emphasis markers, as the notes window shows them
@@ -1438,12 +1439,12 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	to_chat(user, span_chatexport("<b>[src]'s Metainfo:</b><br>[msg]"))
 
 /// after() target: the mob's AI picks up where it paused.
-/mob/living/proc/ai_brain_resume()
+/mob/living/proc/ai_brain_resume() as null
 	ai_busy_end()
 
 
 /// The images other things hang on this mob (a marker spell, a worn effect); each is drawn over its sprite until its owner takes it off.
-/mob/living/var/list/attached_overlays
+/mob/living/var/list/attached_overlays //: list(/image|null)
 
 /mob/living/draw(datum/look/look)
 	..()
@@ -1460,11 +1461,11 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 
 /// Whether this mob's left (`left` TRUE) or right hand exists and works: its hand slot is declared and usable (the limb is there and not a
 /// stump, the species and the mob allow it). A body may add more (a human's hand must not be dead or mutated).
-/mob/living/proc/hand_works(left)
+/mob/living/proc/hand_works(left as num) as num
 	return body_slot_usable(left ? SLOT_ID_HAND_L : SLOT_ID_HAND_R)
 
 /// Keeps the active hand on a hand that works: the current one if it still does, else the right, else the left, else none (null).
-/mob/living/proc/settle_active_hand()
+/mob/living/proc/settle_active_hand() as null
 	if(!isnull(hand) && hand_works(hand ? TRUE : FALSE))
 		return
 	var/next = null
@@ -1482,7 +1483,7 @@ GLOBAL_LIST_INIT(metainfo_fields, list(
 	update_hand_hud()
 
 /// Shows which hand is active on the HUD; neither when no hand is.
-/mob/living/proc/update_hand_hud()
+/mob/living/proc/update_hand_hud() as null
 	if(!hud_used?.l_hand_hud_object || !hud_used.r_hand_hud_object)
 		return
 	hud_used.l_hand_hud_object.set_icon_state((!isnull(hand) && hand) ? "l_hand_active" : "l_hand_inactive")

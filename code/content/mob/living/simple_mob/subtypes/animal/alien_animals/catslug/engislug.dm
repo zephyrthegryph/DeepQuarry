@@ -28,7 +28,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug/custom/engislug)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/catslug/custom/engislug)))
 	configure(living_rules(say_list_type = /datum/say_list/catslug/custom/engislug))
 
-/mob/living/simple_mob/vore/alienanimals/catslug/custom/engislug/catslug_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/alienanimals/catslug/custom/engislug/catslug_interaction_hand(datum/act/op/A, stance as text)
 	var/mob/living/carbon/human/M = A.actor
 	. = OP_OK
 

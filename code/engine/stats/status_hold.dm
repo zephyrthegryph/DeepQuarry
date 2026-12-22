@@ -8,7 +8,7 @@
 // It belongs to a granted or slotted activation (a while_slotted() entry, an op's grants()): a type's own CAPABILITIES list has no activation to scope
 // it to, and is refused.
 
-/proc/holds_status(status_id)
+/proc/holds_status(status_id as num) as /datum/entry
 	return entry_make("holds_status", null, list("status" = status_id))
 
 /datum/entry_engine/status_hold
@@ -33,6 +33,8 @@
 
 /// The source a status hold of activation A is placed under: the activation's own source when it is a datum (a slot's other side, a granting
 /// item), else the activation itself.
-/proc/status_hold_source(datum/activation/A)
-	var/datum/source = A.source
-	return (isdatum(source) && !QDELETED(source)) ? source : A
+/proc/status_hold_source(datum/activation/A) as /datum
+	var/datum/source /*: /datum|num|null */ = A.source
+	if(isdatum(source) && !QDELETED(source))
+		return source
+	return A

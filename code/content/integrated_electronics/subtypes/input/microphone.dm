@@ -18,7 +18,7 @@
 
 DECLARE_REGISTRY(/obj/item/integrated_circuit/input/microphone, REGISTRY_LISTENING_OBJECTS)
 
-/obj/item/integrated_circuit/input/microphone/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/integrated_circuit/input/microphone/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/msg = multilingual_to_message(message_pieces, requires_machine_understands = TRUE)
 
 	var/translated = FALSE

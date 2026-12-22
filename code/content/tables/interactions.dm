@@ -4,8 +4,8 @@
 /obj/structure/table/CanPass(atom/movable/mover, turf/target)
 	if(istype(mover,/obj/item/projectile))
 		return (check_cover(mover,target))
-	if(mover.z > z)
-		return TRUE //This allows mobs to drop down onto tables from above
+	if(deck_dz_of(src, mover) > 0)
+		return TRUE //This allows mobs to drop down onto tables from above (through the deck links)
 	if(flipped == 1)
 		if(get_dir(mover, target) == GLOB.reverse_dir[dir]) // From elsewhere to here, can't move against our dir
 			return !density
@@ -25,7 +25,7 @@
 	return TRUE
 
 //checks if projectile 'P' from turf 'from' can hit whatever is behind the table. Returns 1 if it can, 0 if bullet stops.
-/obj/structure/table/proc/check_cover(obj/item/projectile/P, turf/from)
+/obj/structure/table/proc/check_cover(obj/item/projectile/P, turf/from) as num
 	var/turf/cover
 	if(flipped==1)
 		cover = get_turf(src)
@@ -33,7 +33,7 @@
 		cover = get_step(loc, get_dir(from, loc))
 	if(!cover)
 		return 1
-	if (get_dist(P.starting, loc) <= 1) //Tables won't help you if people are THIS close
+	if (exterior_dist(P.starting, loc) <= 1) //Tables won't help you if people are THIS close
 		return 1
 	if (get_turf(P.original()) == cover)
 		var/chance = 20
@@ -58,11 +58,11 @@
 // ---- putting things on the table ----
 
 /// The held item is in the actor's hands (or a cyborg's module): not something mounted elsewhere.
-/obj/structure/table/proc/held_is_carried(datum/act/op/A)
+/obj/structure/table/proc/held_is_carried(datum/act/op/A) /*returns: path*/
 	return (A.held.loc == A.actor) ? null : MSG(table/not_in_hand)
 
 /// A held item goes onto the table (a click): a cyborg's gripper sets down what it carries; anything else the actor lets go of, aligned to where they clicked.
-/obj/structure/table/proc/place_held(datum/act/op/A)
+/obj/structure/table/proc/place_held(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!user.lets_go_of_held())
@@ -80,7 +80,7 @@
 	return OP_OK
 
 /// An energy blade or a changeling's arm blade cuts the table apart.
-/obj/structure/table/proc/sliced_apart(datum/act/op/A)
+/obj/structure/table/proc/sliced_apart(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(A.held, /obj/item/melee/energy/blade))
 		fx_sparks(src.loc, 5, FALSE)
@@ -92,8 +92,8 @@
 
 /// A drag onto the table is the reinforcing of a plated one with a steel stack held in hand: the build ladder's edge takes that drag when it can, and
 /// otherwise, with the stack held in hand, the table says why it cannot be reinforced and nothing is put down.
-/obj/structure/table/proc/reinforce_refusal(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/table/proc/reinforce_refusal(datum/act/op/A) /*returns: path*/
+	var/mob/user = A.actor
 	if(!(can_reinforce && isliving(user) && istype(A.dragged, /obj/item/stack/material) && A.dragged.loc == user))
 		return null
 	if(reinforced())
@@ -105,7 +105,7 @@
 	return null
 
 /// A thing dragged onto the table (an old MouseDrop_T): an item from the hand is let go onto it; a small one lying beside it is pushed on.
-/obj/structure/table/proc/place_dragged(datum/act/op/A)
+/obj/structure/table/proc/place_dragged(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/O = A.dragged
 	if(user.stat)
@@ -133,16 +133,16 @@
 // ---- a person on the table, or against it ----
 
 /// The held thing is a grab on somebody, with the grabber at the table.
-/obj/structure/table/proc/person_grabbed(datum/act/op/A)
+/obj/structure/table/proc/person_grabbed(datum/act/op/A) /*returns: path*/
 	var/obj/item/grab/G = A.held
-	return (get_dist(src, A.actor) < 2 && isliving(G?.grab_target())) ? null : /datum/msg/req_failed
+	return (exterior_dist(src, A.actor) < 2 && isliving(G?.grab_target())) ? null : /datum/msg/req_failed
 
 /// A grab that can put its person on the table: nothing in the way (the person must also be at the grabber's side: the effect asks).
-/obj/structure/table/proc/person_can_go_on(datum/act/op/A)
+/obj/structure/table/proc/person_can_go_on(datum/act/op/A) /*returns: path*/
 	return can_climb_turf(src) ? /datum/msg/table/in_the_way : null
 
 /// A firm grab sets the person on the table and knocks them down; a loose one lets go of them (the grab is used up either way).
-/obj/structure/table/proc/put_person_on(datum/act/op/A)
+/obj/structure/table/proc/put_person_on(datum/act/op/A) as num
 	var/obj/item/grab/G = A.held
 	var/mob/living/M = G?.grab_target()
 	if(!A.actor.Adjacent(M))
@@ -157,15 +157,15 @@
 	return OP_OK
 
 /// The slam applies to a loose grab on somebody in reach with nothing in the way: a firmer grab puts the person on the table instead.
-/obj/structure/table/proc/slam_applies(datum/act/op/A)
+/obj/structure/table/proc/slam_applies(datum/act/op/A) /*returns: path*/
 	var/obj/item/grab/G = A.held
 	var/mob/living/M = G?.grab_target()
-	if(get_dist(src, A.actor) >= 2 || G.state >= 2)
+	if(exterior_dist(src, A.actor) >= 2 || G.state >= 2)
 		return /datum/msg/req_failed
 	return (isliving(M) && !can_climb_turf(src)) ? null : /datum/msg/req_failed
 
 /// A loosely grabbed person's face is slammed against the table (combat mode only).
-/obj/structure/table/proc/slam_face(datum/act/op/A)
+/obj/structure/table/proc/slam_face(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/grab/G = A.held
 	var/mob/living/M = G?.grab_target()
@@ -180,7 +180,7 @@
 		play_sfx(src, SFX_WEAPONS_TABLEHIT1, 2, extrarange = 0)
 	last_break_shards = null
 	take_damage(rand(1,5), BRUTE, MELEE)
-	var/list/L = last_break_shards
+	var/list/L /*: list(/obj/item/material/shard) */ = last_break_shards
 	last_break_shards = null
 	// Shards. Extra damage, plus potentially the fact YOU LITERALLY HAVE A PIECE OF GLASS/METAL/WHATEVER IN YOUR FACE
 	for(var/obj/item/material/shard/S in L)

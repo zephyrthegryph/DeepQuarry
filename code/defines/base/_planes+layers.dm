@@ -238,11 +238,11 @@ What is the naming convention for planes or layers?
 
 
 //////////////////////////
-/atom/proc/hud_layerise()
+/atom/proc/hud_layerise() as null
 	set_plane(PLANE_PLAYER_HUD_ITEMS)
 	set_layer(LAYER_HUD_ITEM)
 
-/atom/proc/reset_plane_and_layer()
+/atom/proc/reset_plane_and_layer() as null
 	set_plane(initial(plane))
 	set_layer(initial(layer))
 

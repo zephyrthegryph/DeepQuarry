@@ -45,14 +45,14 @@ CAPABILITIES(/obj/machinery/photocopier)
 	var/list/data = ..()
 	data["current_toner"] = toner
 	data["num_copies"] = copies
-	var/list/computed = ui_data_obj_machinery_photocopier(A.actor, null, null)
+	var/list/computed /*: list(text = num) */ = ui_data_obj_machinery_photocopier(A.actor, null, null)
 	for(var/key in computed)
 		data[key] = computed[key]
 	return data
 
 /// The computed part of the window data (ui_data()).
-/obj/machinery/photocopier/proc/ui_data_obj_machinery_photocopier(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/photocopier/proc/ui_data_obj_machinery_photocopier(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["has_item"] = !!(copyitem || has_buckled_mobs()) // Ass copying
 	data["isAI"] = !!ui_viewer_fact(user, "silicon")
@@ -62,11 +62,11 @@ CAPABILITIES(/obj/machinery/photocopier)
 
 	return data
 
-/obj/machinery/photocopier/proc/ui_act_make_copy(datum/act/op/A)
+/obj/machinery/photocopier/proc/ui_act_make_copy(datum/act/op/A) as num
 	after(src, 0, PROC_REF(copy_operation), with = list(A.actor))
 	return OP_OK
 
-/obj/machinery/photocopier/proc/ui_act_remove(datum/act/op/A)
+/obj/machinery/photocopier/proc/ui_act_remove(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(copyitem)
 		copyitem.forceMove(user.loc)
@@ -76,29 +76,32 @@ CAPABILITIES(/obj/machinery/photocopier)
 		to_chat(src?.buckled_mob_list()[1], span_notice("You feel a slight pressure on your ass.")) // It can't eject your asscheeks, but it'll try.
 	return TRUE
 
-/obj/machinery/photocopier/proc/ui_act_set_copies(datum/act/op/A, num_copies)
+/obj/machinery/photocopier/proc/ui_act_set_copies(datum/act/op/A, num_copies as num) as num
 	set_copies(clamp(num_copies, 1, maxcopies))
 	return TRUE
 
 /// The camera album of the AI working the copier, or null (anyone else, or a silicon with no camera).
-/obj/machinery/photocopier/proc/ai_album(datum/act/op/A)
-	var/mob/living/silicon/tempAI = A.actor
-	if(!istype(tempAI) || !tempAI.aiCamera)
+/obj/machinery/photocopier/proc/ai_album(datum/act/op/A) as /obj/item/camera/siliconcam
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/silicon))
+		return null
+	var/mob/living/silicon/tempAI = acting_mob
+	if(!tempAI.aiCamera)
 		return null
 	return tempAI.aiCamera.getsource(tempAI)
 
 /// The AI's photo print asks for a picture when the copier can print one and the album has one.
-/obj/machinery/photocopier/proc/album_ready(datum/act/op/A)
+/obj/machinery/photocopier/proc/album_ready(datum/act/op/A) as num
 	var/mob/living/silicon/tempAI = A.actor
 	return istype(tempAI) && toner >= 5 && length(tempAI.aiCamera?.aipictures)
 
-/obj/machinery/photocopier/proc/album_names(datum/act/op/A)
+/obj/machinery/photocopier/proc/album_names(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	var/obj/item/camera/siliconcam/source_cam = ai_album(A)
 	for(var/obj/item/photo/photo in source_cam?.aipictures)
 		. += photo.name
 
-/obj/machinery/photocopier/proc/ui_act_ai_photo(datum/act/op/A)
+/obj/machinery/photocopier/proc/ui_act_ai_photo(datum/act/op/A) as num
 	var/mob/living/silicon/tempAI = A.actor
 	var/obj/item/camera/siliconcam/source_cam = ai_album(A)
 	if(!source_cam || !operable() || toner < 5)
@@ -123,14 +126,14 @@ CAPABILITIES(/obj/machinery/photocopier)
 	return TRUE
 
 /// Makes `copies` copies, one after another (each a few steps on the machine's timers).
-/obj/machinery/photocopier/proc/copy_operation(mob/user)
+/obj/machinery/photocopier/proc/copy_operation(mob/user) as num
 	if(copying)
 		return FALSE
 	copying = TRUE
 	copy_next(user, copies)
 
 /// Starts the next copy, `left` to go.
-/obj/machinery/photocopier/proc/copy_next(mob/user, left)
+/obj/machinery/photocopier/proc/copy_next(mob/user, left as num) as null
 	if(left <= 0 || toner <= 0)
 		copying = FALSE
 		return
@@ -149,7 +152,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		playsound(src, "sound/machines/buzz-two.ogg", 100)
 		copying = FALSE
 
-/obj/machinery/photocopier/proc/copy_print(mob/user, left, copy_type)
+/obj/machinery/photocopier/proc/copy_print(mob/user, left, copy_type) as null
 	if(!copyitem || copyitem.type != copy_type) // removed/swapped during the wait
 		copying = FALSE
 		return
@@ -164,17 +167,17 @@ CAPABILITIES(/obj/machinery/photocopier)
 		finish_delay = 1.1 SECONDS * length(B?.pages)
 	after(src, finish_delay, PROC_REF(copy_finished), with = list(user, left))
 
-/obj/machinery/photocopier/proc/copy_ass_scan(mob/user, left)
+/obj/machinery/photocopier/proc/copy_ass_scan(mob/user, left) as null
 	copyass(user)
 	after(src, 1.5 SECONDS, PROC_REF(copy_finished), with = list(user, left))
 
-/obj/machinery/photocopier/proc/copy_finished(mob/user, left)
+/obj/machinery/photocopier/proc/copy_finished(mob/user, left) as null
 	audible_message(span_notice("You can hear [src] whirring as it finishes printing."), runemessage = "whirr")
 	playsound(src, "sound/machines/buzzbeep.ogg", 30)
 	use_power(power_of(src).active)
 	copy_next(user, left - 1)
 
-/obj/machinery/photocopier/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/photocopier/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(!copyitem)
@@ -187,7 +190,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		to_chat(user, span_notice("There is already something in \the [src]."))
 	return OP_OK
 
-/obj/machinery/photocopier/proc/interaction_insert_toner(datum/act/op/A)
+/obj/machinery/photocopier/proc/interaction_insert_toner(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/toner/O = A.held
 	if(toner <= 10) //allow replacing when low toner is affecting the print darkness
@@ -204,21 +207,21 @@ CAPABILITIES(/obj/machinery/photocopier)
 		play_sfx(loc, SFX_MACHINES_BUZZ_TWO, 1.5, vary = TRUE)
 	return OP_OK
 
-/obj/machinery/photocopier/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/photocopier/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/photocopier/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/photocopier/proc/crowbar_used(datum/act/op/A) as num
 	return OP_DECLINE
 
 /// A blast can burst the toner out onto the floor.
-/obj/machinery/photocopier/proc/photocopier_blast_spill(datum/act/A)
+/obj/machinery/photocopier/proc/photocopier_blast_spill(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(packet.severity >= 2 && prob(50) && toner > 0)
 		new /obj/effect/decal/cleanable/blood/oil(get_turf(src))
 		set_toner(0)
 
-/obj/machinery/photocopier/proc/copy(obj/item/paper/copy, need_toner=1)
+/obj/machinery/photocopier/proc/copy(obj/item/paper/copy, need_toner=1 as num) as /obj/item/paper
 	var/obj/item/paper/c = new /obj/item/paper (loc)
 	if(toner > 10)	//lots of toner, make it dark
 		c.set_info("<font color = #101010>")
@@ -237,7 +240,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 	if(evidence_id)
 		c.attach_contract_evidence(evidence_id)
 	var/list/grey_marks //Iterates through the stamps and puts a matching
-	for(var/list/mark in copy.stamp_marks) //gray mark onto the copy
+	for(var/list/mark /*: list(num|text) */ in copy.stamp_marks) //gray mark onto the copy
 		var/grey_state
 		if(findtext(mark[1], "cap") || findtext(mark[1], "cent"))
 			grey_state = "paper_stamp-circle"
@@ -257,7 +260,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 		visible_message(span_notice("A [span_red("red")] light on \the [src] flashes, indicating that it is out of toner."))
 	return c
 
-/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1) as /obj/item/photo
+/obj/machinery/photocopier/proc/photocopy(obj/item/photo/photocopy, need_toner=1 as num) as /obj/item/photo
 	var/obj/item/photo/p = photocopy.copy()
 	p.forceMove(src.loc)
 
@@ -280,7 +283,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 
 	return p
 
-/obj/machinery/photocopier/proc/copyass(mob/user)
+/obj/machinery/photocopier/proc/copyass(mob/user) as /obj/item/photo
 	var/icon/temp_img
 	if(!has_buckled_mobs()) // Are there no mobs src?.buckled_to() to the photocopier?
 		return
@@ -357,7 +360,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 // Stop
 
 //If need_toner is 0, the copies will still be lightened when low on toner, however it will not be prevented from printing. TODO: Implement print queues for fax machines and get rid of need_toner
-/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1) as /obj/item/paper_bundle
+/obj/machinery/photocopier/proc/bundlecopy(obj/item/paper_bundle/bundle, need_toner=1 as num) as /obj/item/paper_bundle
 	var/obj/item/paper_bundle/p = new /obj/item/paper_bundle (src)
 	for(var/obj/item/W in bundle.pages)
 		if(toner <= 0 && need_toner)
@@ -381,7 +384,7 @@ CAPABILITIES(/obj/machinery/photocopier)
 
 // Rykka
 
-/obj/machinery/photocopier/buckle_refusal(mob/living/M, authority = null, can_do_spont_vore = FALSE)
+/obj/machinery/photocopier/buckle_refusal(mob/living/M, authority /*: num|/datum/authority_grant */ = null, can_do_spont_vore = FALSE as num)
 	. = ..()
 	if(.)
 		return .

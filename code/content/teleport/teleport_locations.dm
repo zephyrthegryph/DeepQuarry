@@ -1,5 +1,5 @@
 //Returns location. Returns null if no location was found.
-/proc/get_teleport_loc(turf/location,mob/target,distance = 1, density = FALSE, errorx = 0, errory = 0, eoffsetx = 0, eoffsety = 0)
+/proc/get_teleport_loc(turf/location,mob/target,distance = 1 as num, density = FALSE as num, errorx = 0 as num, errory = 0 as num, eoffsetx = 0 as num, eoffsety = 0 as num) as /turf
 /*
 Location where the teleport begins, target that will teleport, distance to go, density checking 0/1(yes/no).
 Random error in tile placement x, error in tile placement y, and block offset.
@@ -61,7 +61,7 @@ Turf and target are seperate in case you want to teleport some distance from a t
 
 	if(destination)//If there is a destination.
 		if(errorx||errory)//If errorx or y were specified.
-			var/destination_list[] = list()//To add turfs to list.
+			var/destination_list[] /*: list(/turf) */ = list()//To add turfs to list.
 			/*This will draw a block around the target turf, given what the error is.
 			Specifying the values above will basically draw a different sort of block.
 			If the values are the same, it will be a square. If they are different, it will be a rectengle.

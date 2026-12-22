@@ -17,41 +17,42 @@
 /// A group of recipes shown under one title (the old /datum/stack_recipe_list).
 /datum/xform_group
 	var/title = "ERROR" as text
-	var/list/recipes
+	var/list/recipes //: list(/datum/xform|/datum/xform_group)
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform_group)
 
 /// The rest of a stack recipe (everything but the cost and the result). An interned entry nested in a transformation()'s `chosen` argument.
-/proc/chosen(title = null, subject = null, max_made = null, build_time = null, one_per_turf = null, on_floor = null, material = null, pass_color = null, recycle = null, group = null, replaces = null, drops = null) as /datum/entry
+/proc/chosen(title = null as text, subject /*: path|text */ = null, max_made = null as num, build_time = null as num, one_per_turf = null as num, on_floor = null as num, material = null as text, pass_color = null as num, recycle = null as text, group = null as text, replaces = null as num, drops /*: list(text) */ = null) as /datum/entry
 	return entry_make(ENTRY_XCHOSEN, null, list("title" = title, "subject" = subject, "max_made" = max_made, "build_time" = build_time, "one_per_turf" = one_per_turf, \
 		"on_floor" = on_floor, "material" = material, "pass_color" = pass_color, "recycle" = recycle, "group" = group, "replaces" = replaces, "drops" = drops))
 
 /// Reads a rule's `chosen` entry into its flyweight.
-/proc/xform_compile_chosen(datum/xform/X, datum/entry/chosen)
+/proc/xform_compile_chosen(datum/xform/X, datum/entry/chosen) as null
 	var/list/arguments = chosen.args
 	X.set_title(arguments["title"])
 	X.subject = arguments["subject"]
-	X.set_max_made(arguments["max_made"] || 1)
-	X.build_time = arguments["build_time"] || 0
-	X.one_per_turf = arguments["one_per_turf"] || 0
-	X.on_floor = arguments["on_floor"] || 0
+	X.set_max_made(num_or_null(arguments["max_made"] || 1))
+	X.build_time = num_or_null(arguments["build_time"] || 0)
+	X.one_per_turf = num_or_null(arguments["one_per_turf"] || 0)
+	X.on_floor = num_or_null(arguments["on_floor"] || 0)
 	X.use_material = arguments["material"]
 	X.pass_color = arguments["pass_color"]
 	X.matter_material = arguments["recycle"] || X.use_material
 	X.group = arguments["group"]
 	X.replaces = !!arguments["replaces"]
-	X.drops = arguments["drops"]
+	var/list/drops_arg = arguments["drops"]
+	X.drops = drops_arg
 	if(length(X.takes))
-		X.set_cost(X.takes[1][3])
+		X.set_cost(num_or_null(X.takes[1][3]))
 	if(length(X.makes))
 		var/list/made = X.makes[1]
 		X.result = made[2]
-		X.set_result_amount(made[3])
+		X.set_result_amount(num_or_null(made[3]))
 	if(!X.title)
 		X.set_title("ERROR")
 
 /// This rule's recipe for `material` (null for a stack's own list): a copy with the material's names written into the text.
-/datum/xform/proc/expand_for(datum/material/material)
+/datum/xform/proc/expand_for(datum/material/material) as /datum/xform
 	RETURN_TYPE(/datum/xform)
 	var/datum/xform/copy = new
 	copy.rule_type = rule_type
@@ -81,13 +82,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/xform_group)
 	return copy
 
 /// subject type => its rules, in declaration order. Built on first use.
-GLOBAL_LIST_EMPTY(stack_rules_by_subject)
+GLOBAL_LIST_EMPTY(stack_rules_by_subject) //: list(path|text = list(/datum/xform))
 /// material name => the stack recipes of the material (a list of /datum/xform and /datum/xform_group), built on first use and kept off the frozen material.
-GLOBAL_LIST_EMPTY(stack_recipes_of_material)
+GLOBAL_LIST_EMPTY(stack_recipes_of_material) //: list(text = list(/datum/xform|/datum/xform_group))
 /// stack type => the stack recipes of a stack that has a list of its own.
-GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
+GLOBAL_LIST_EMPTY(stack_recipes_of_stack) //: list(path|text = list(/datum/xform|/datum/xform_group))
 
-/proc/stack_rules_for(subject) as /list
+/proc/stack_rules_for(subject /*: path|text */) as /list /*returns: list(/datum/xform)*/
 	if(!length(GLOB.stack_rules_by_subject))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_CHOSEN))
 			LAZYADD(GLOB.stack_rules_by_subject[rule.subject], rule)
@@ -95,7 +96,7 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 
 /// Adds `recipe` to `into` (a list of recipes and groups): to its group when it has one (a path of group titles joined with ::; a group is made where its
 /// first recipe is), else on its own.
-/proc/stack_recipe_add(list/into, datum/xform/recipe)
+/proc/stack_recipe_add(list/into, datum/xform/recipe) as null
 	if(!recipe.group)
 		into += recipe
 		return
@@ -108,14 +109,14 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 				break
 		if(!found)
 			found = new
-			found.set_title(title)
+			found.set_title(text_or_null(title))
 			found.set_recipes(list())
 			into_list += found
 		into_list = found.recipes
 	into_list += recipe
 
 /// The stack recipes of a material: the rules of every level of its type from the top down that hold for it, in order.
-/proc/stack_material_recipes(datum/material/material)
+/proc/stack_material_recipes(datum/material/material) as /list /*returns: list(/datum/xform|/datum/xform_group)*/
 	RETURN_TYPE(/list)
 	var/list/cached = GLOB.stack_recipes_of_material[material.name]
 	if(islist(cached))
@@ -125,8 +126,8 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 		levels.Insert(1, level_type)
 	var/list/recipes = list()
 	for(var/level_type in levels)
-		var/list/rules = stack_rules_for(level_type)
-		var/list/dropped = list()
+		var/list/rules /*: list(/datum/xform) */ = stack_rules_for(level_type)
+		var/list/dropped /*: list(path) */ = list()
 		for(var/datum/xform/rule as anything in rules)
 			if(rule.replaces)
 				recipes = list()
@@ -147,7 +148,7 @@ GLOBAL_LIST_EMPTY(stack_recipes_of_stack)
 	return recipes
 
 /// The stack recipes of a stack with a list of its own (rods, sandbags, wax, a cyborg's recycler): the rules whose subject is the stack type.
-/proc/stack_own_recipes(stack_type) as /list
+/proc/stack_own_recipes(stack_type /*: path|text */) as /list /*returns: list(/datum/xform|/datum/xform_group)*/
 	var/list/cached = GLOB.stack_recipes_of_stack[stack_type]
 	if(islist(cached))
 		return cached
@@ -164,13 +165,13 @@ CAPABILITIES(/transformation/stack)
 	transformation(medium = MEDIUM_CONTENTS, regime = REGIME_CHOSEN)
 
 /// Materials sturdy enough for furniture and doors.
-/transformation/stack/proc/sturdy(datum/material/material)
+/transformation/stack/proc/sturdy(datum/material/material) as num
 	return material.toughness >= 25
 
 /// Sturdy materials whose icons are the solid wall set.
-/transformation/stack/proc/solid(datum/material/material)
+/transformation/stack/proc/solid(datum/material/material) as num
 	return material.toughness >= 25 && material.icon_base == "solid"
 
 /// Materials hard enough for blades and cutlery.
-/transformation/stack/proc/hard(datum/material/material)
+/transformation/stack/proc/hard(datum/material/material) as num
 	return material.strength > 50

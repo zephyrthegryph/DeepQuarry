@@ -46,13 +46,13 @@ REGISTRY_DECLARE_CONDITIONAL(forms_cond, REGISTRY_FORMS_COND)
 /// reagents() + configure(reagents(add = | starts = | volume =)) + without(CAP_REAGENTS) (code/library/reagents/reagents.dm).
 /obj/item/fixture_forms_flask
 	name = "forms flask"
-	var/volume = 40
+	var/volume = 40 as num
 
 CAPABILITIES(/obj/item/fixture_forms_flask)
 	reagents(volume_proc = PROC_REF(flask_volume), starts = list(REAGENT_ID_WATER = 10))
 
 /// The volume per instance: a holder proc (reagents(volume_proc = PROC_REF(...))).
-/obj/item/fixture_forms_flask/proc/flask_volume()
+/obj/item/fixture_forms_flask/proc/flask_volume() as num
 	return volume
 
 CAPABILITIES(/obj/item/fixture_forms_flask/spiked)
@@ -92,10 +92,10 @@ CAPABILITIES(/obj/item/fixture_forms_flask/from_var)
 	var/units = 4
 	var/list/taste = list("forms" = 1)
 
-/obj/item/fixture_forms_flask/computed/proc/blood_units()
+/obj/item/fixture_forms_flask/computed/proc/blood_units() as num
 	return 6
 
-/obj/item/fixture_forms_flask/computed/proc/blood_data()
+/obj/item/fixture_forms_flask/computed/proc/blood_data() as /list
 	return list("blood_type" = "O-")
 
 CAPABILITIES(/obj/item/fixture_forms_flask/computed)
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/fixture_forms_flask/distilling)
 	name = "forms tank"
 	var/datum/gas_mixture/air_contents
 
-/obj/item/fixture_forms_tank/declared_capabilities(list/into)
+/obj/item/fixture_forms_tank/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += gas_store(nameof(air_contents), 70, T20C, list(GAS_O2 = ONE_ATMOSPHERE))
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/fixture_forms_flask/distilling)
 /obj/item/fixture_forms_member
 	name = "forms member"
 
-/obj/item/fixture_forms_member/declared_capabilities(list/into)
+/obj/item/fixture_forms_member/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += membership(joins = list(REGISTRY_FORMS_PLAIN, REGISTRY_FORMS_COND))
 
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/fixture_forms_flask/distilling)
 CAPABILITIES(/obj/item/fixture_forms_timer)
 	after_init(nameof(fuse), then(PROC_REF(go_off)))
 
-/obj/item/fixture_forms_timer/proc/go_off(datum/act/A)
+/obj/item/fixture_forms_timer/proc/go_off(datum/act/A) as null
 	fired++
 
 /// type_verb(..., login = TRUE).
@@ -147,11 +147,11 @@ CAPABILITIES(/obj/item/fixture_forms_timer)
 	. += type_verb(/mob/living/simple_mob/fixture_forms_login/proc/forms_player_verb, login = TRUE)
 	. += /mob/living/simple_mob/fixture_forms_login/proc/forms_always_verb
 
-/mob/living/simple_mob/fixture_forms_login/proc/forms_player_verb()
+/mob/living/simple_mob/fixture_forms_login/proc/forms_player_verb() as null
 	set name = "FluffStation forms player verb"
 	return
 
-/mob/living/simple_mob/fixture_forms_login/proc/forms_always_verb()
+/mob/living/simple_mob/fixture_forms_login/proc/forms_always_verb() as null
 	set name = "FluffStation forms always verb"
 	return
 
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/item/fixture_forms_timer)
 /obj/item/fixture_forms_keeps
 	name = "forms keeps"
 
-/obj/item/fixture_forms_keeps/proc/on_a_mob()
+/obj/item/fixture_forms_keeps/proc/on_a_mob() as num
 	return ismob(loc)
 
 CAPABILITIES(/obj/item/fixture_forms_keeps)
@@ -381,10 +381,10 @@ CAPABILITIES(/obj/item/fixture_forms_keeps)
 	TEST_ASSERT(!init_discard_pending?[held], "and leaves no mark")
 
 /// Counts how many were made (its keeps_if() always holds).
-GLOBAL_VAR_INIT(forms_keeps_children_made, 0)
+GLOBAL_VAR_INIT(forms_keeps_children_made, 0) //: num|null
 /obj/item/fixture_forms_keeps_child
 
-/obj/item/fixture_forms_keeps_child/proc/count_made()
+/obj/item/fixture_forms_keeps_child/proc/count_made() as num
 	GLOB.forms_keeps_children_made++
 	return TRUE
 
@@ -395,7 +395,7 @@ CAPABILITIES(/obj/item/fixture_forms_keeps_child)
 /obj/item/fixture_forms_keeps_parent
 	var/obj/item/fixture_forms_keeps_child/child
 
-/obj/item/fixture_forms_keeps_parent/proc/on_a_mob()
+/obj/item/fixture_forms_keeps_parent/proc/on_a_mob() as num
 	return ismob(loc)
 
 CAPABILITIES(/obj/item/fixture_forms_keeps_parent)
@@ -418,14 +418,14 @@ CAPABILITIES(/obj/item/fixture_forms_keeps_parent)
 	var/tuned = 0
 	var/via_setter = 0
 
-/obj/item/fixture_forms_set_child/proc/set_via_setter(value)
+/obj/item/fixture_forms_set_child/proc/set_via_setter(value as num) as null
 	via_setter = value * 10
 
 /obj/item/fixture_forms_set_holder
 	var/obj/item/fixture_forms_set_child/child
 	var/lost_count = 0
 
-/obj/item/fixture_forms_set_holder/proc/child_lost(obj/item/fixture_forms_set_child/C)
+/obj/item/fixture_forms_set_holder/proc/child_lost(obj/item/fixture_forms_set_child/C) as null
 	lost_count++
 
 CAPABILITIES(/obj/item/fixture_forms_set_holder)
@@ -471,7 +471,7 @@ CAPABILITIES(/obj/item/fixture_forms_spawn_child)
 	var/list/children
 	var/obj/item/fixture_forms_spawn_child/neighbour
 
-/obj/item/fixture_forms_spawner/proc/child_placed(obj/item/fixture_forms_spawn_child/C, list/offset)
+/obj/item/fixture_forms_spawner/proc/child_placed(obj/item/fixture_forms_spawn_child/C, list/offset) as null
 	C.size = offset[3]
 
 CAPABILITIES(/obj/item/fixture_forms_spawner)
@@ -504,13 +504,13 @@ CAPABILITIES(/obj/item/fixture_forms_finder)
 	name = "probe"
 	var/list/order
 
-/obj/item/fixture_forms_setup/proc/first_hook()
+/obj/item/fixture_forms_setup/proc/first_hook() as null
 	LAZYADD(order, "first")
 
-/obj/item/fixture_forms_setup/proc/second_hook()
+/obj/item/fixture_forms_setup/proc/second_hook() as null
 	LAZYADD(order, "second")
 
-/obj/item/fixture_forms_setup/Initialize(mapload)
+/obj/item/fixture_forms_setup/Initialize(mapload as num)
 	. = ..()
 	LAZYADD(order, "init")
 
@@ -528,21 +528,21 @@ CAPABILITIES(/obj/item/fixture_forms_setup)
 /obj/item/fixture_forms_hint
 	name = "hint probe"
 	var/list/order
-	var/saw_mapload
-	var/want_hint = INITIALIZE_HINT_NORMAL
+	var/saw_mapload //: num|null
+	var/want_hint = INITIALIZE_HINT_NORMAL as num
 
-/obj/item/fixture_forms_hint/proc/plain_a()
+/obj/item/fixture_forms_hint/proc/plain_a() as null
 	LAZYADD(order, "plain_a")
 
-/obj/item/fixture_forms_hint/proc/hinted(mapload)
+/obj/item/fixture_forms_hint/proc/hinted(mapload as num) as num
 	LAZYADD(order, "hinted")
 	saw_mapload = mapload ? TRUE : FALSE
 	return want_hint
 
-/obj/item/fixture_forms_hint/proc/plain_b()
+/obj/item/fixture_forms_hint/proc/plain_b() as null
 	LAZYADD(order, "plain_b")
 
-/obj/item/fixture_forms_hint/Initialize(mapload)
+/obj/item/fixture_forms_hint/Initialize(mapload as num)
 	. = ..()
 	LAZYADD(order, "init")
 
@@ -558,7 +558,7 @@ CAPABILITIES(/obj/item/fixture_forms_hint)
 /obj/item/fixture_forms_hint/child
 
 /// Made with a map (mapload TRUE) or at runtime (FALSE), a type's hint hook is handed what Initialize() got.
-/datum/unit_test/proc/forms_hint_make(type, mapload)
+/datum/unit_test/proc/forms_hint_make(type /*: path /atom */, mapload as num)
 	if(!mapload)
 		return new type(containment_floor())
 	var/list/made = list()

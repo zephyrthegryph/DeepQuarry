@@ -23,7 +23,7 @@
 	organ_rel_size = 70
 	base_miss_chance = 10
 
-/obj/item/organ/external/chest/robotize(company, skip_prosthetics = 0, keep_organs = 0)
+/obj/item/organ/external/chest/robotize(company as num|text, skip_prosthetics = 0 as num, keep_organs = 0 as num)
 	if(..() && owner)
 		if(!is_nanoform())
 			// Give them fancy new organs (each takes its place in its limb).
@@ -114,12 +114,12 @@ CAPABILITIES(/obj/item/organ/external/leg)
 	owner.status_at_least(STAT_WEAKENED, 5)
 
 /obj/item/organ/external/leg/is_usable() // We only do legs, otherwise the stance_damage will be 8 instead of 4, meaning crutches do nothing as they only negate 4
-	if(is_organic() && owner.sdisabilities & SPINE)
+	if(is_organic() && owner?.sdisabilities & SPINE)
 		return FALSE
 	. = ..()
 
 /obj/item/organ/external/leg/organ_can_feel_pain()
-	if(!is_robotic() && owner.sdisabilities & SPINE)
+	if(!is_robotic() && owner?.sdisabilities & SPINE)
 		return FALSE
 	. = ..()
 
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/organ/external/foot)
 	owner.status_at_least(STAT_WEAKENED, 5)
 
 /obj/item/organ/external/foot/organ_can_feel_pain()
-	if(!is_robotic() && owner.sdisabilities & SPINE)
+	if(!is_robotic() && owner?.sdisabilities & SPINE)
 		return FALSE
 	. = ..()
 
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/item/organ/external/hand)
 	var/can_intake_reagents = 1 as num
 	var/head_offset = 0 as num
 	var/eye_icon = "eyes_s" as text
-	var/eye_icon_location = 'icons/mob/human_face.dmi' //: any
+	var/eye_icon_location = 'icons/mob/human_face.dmi' //: /file|null
 	var/eye_icon_override = FALSE as num		// if true, we dont reset our icon back to default
 	var/eyes_over_markings = FALSE as num
 	/// A head whose gib protection does not depend on the server setting.
@@ -239,16 +239,16 @@ CAPABILITIES(/obj/item/organ/external/hand)
 
 
 /// Setup before the head is first used: a server that allows head gibbing lets it gib.
-/obj/item/organ/external/head/proc/head_setup()
+/obj/item/organ/external/head/proc/head_setup() as null
 	if(CONFIG_GET(flag/allow_headgibs) && !headgib_exempt)
 		cannot_gib = FALSE
 
-/obj/item/organ/external/head/disfigure(type = "brute")
+/obj/item/organ/external/head/disfigure(type = "brute" as text)
 	if(cannot_disfigure)
 		return
 	..()
 
-/obj/item/organ/external/head/robotize(company, skip_prosthetics, keep_organs)
+/obj/item/organ/external/head/robotize(company as num|text, skip_prosthetics as num, keep_organs as num)
 	. = ..(company, skip_prosthetics, 1)
 	if(model)
 		var/datum/robolimb/robohead = GLOB.all_robolimbs[model]
@@ -271,7 +271,7 @@ CAPABILITIES(/obj/item/organ/external/hand)
 		name = "[victim.real_name]'s head"
 	return ..()
 
-/obj/item/organ/external/head/apply_wound_damage(brute, burn, sharp, edge, used_weapon = null, list/forbidden_limbs = null, permutation, projectile)
+/obj/item/organ/external/head/apply_wound_damage(brute as num, burn as num, sharp as num, edge as num, used_weapon /*: /datum */ = null, list/forbidden_limbs = null, permutation as num, projectile as num)
 	. = ..(brute, burn, sharp, edge, used_weapon, forbidden_limbs, permutation, projectile)
 	if (!disfigured)
 		if (get_trauma() > 40)
@@ -293,14 +293,14 @@ CAPABILITIES(/obj/item/organ/external/head)
 	op("kiss_plushie", item(/obj/item/toy/plushie), label("Kiss"), then(PROC_REF(head_kissed)))
 	op("kiss_head", item(/obj/item/organ/external/head), label("Kiss"), then(PROC_REF(head_kissed)))
 
-/obj/item/organ/external/head/proc/head_kissed(datum/act/op/A)
+/obj/item/organ/external/head/proc/head_kissed(datum/act/op/A) as null
 	act_message(A.actor, src, MSG_SELF(span_notice("You make %I% kiss %T%!.")), MSG_OTHERS(span_notice("%U% makes %I% kiss %T%!.")), item = A.held)
 
-/obj/item/organ/external/head/get_icon(skeletal, can_apply_transparency = TRUE, item_layers = TRUE)
+/obj/item/organ/external/head/get_icon(skeletal as num, can_apply_transparency = TRUE as num, item_layers = TRUE as num)
 	..()
 
 	//The layers are not drawn on the mob, they are used for if the head is removed and becomes an item
-	var/list/layers
+	var/list/layers /*: list(/icon|/image|null) */
 
 	//Every 'addon' below requires information from species
 	if(!iscarbon(owner) || !owner.species)

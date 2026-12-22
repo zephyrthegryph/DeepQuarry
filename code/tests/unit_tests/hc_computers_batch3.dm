@@ -1,7 +1,7 @@
 // Computers, batch 3: the medical, security and employment records consoles. See hc_computers_base.dm for the rules.
 
 /// A person holding a card with `access`, standing by the console.
-/datum/unit_test/hc_computers/proc/hc_records_user(list/access)
+/datum/unit_test/hc_computers/proc/hc_records_user(list/access /*: list(num) */) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = hc_actor()
 	var/obj/item/card/id/I = allocate(/obj/item/card/id, hc_side())
 	I.set_registered_name("Records Reader")
@@ -11,12 +11,12 @@
 	return H
 
 /// Scans the held card and logs in with it.
-/datum/unit_test/hc_computers/proc/hc_records_login(mob/H, datum/console)
+/datum/unit_test/hc_computers/proc/hc_records_login(mob/H, datum/console) as null
 	press(H, console, "scan")
 	press(H, console, "login", list("login_type" = LOGIN_TYPE_NORMAL))
 
 /// A general record with a name and id, kept for the test to clean up.
-/datum/unit_test/hc_computers/proc/hc_general_record(name, id)
+/datum/unit_test/hc_computers/proc/hc_general_record(name as text, id as text) as /datum/data/record
 	var/datum/data/record/G = GLOB.data_core.CreateGeneralRecord(null, id)
 	G.set_fields_at("name", name)
 	LAZYADD(hc_records, G)

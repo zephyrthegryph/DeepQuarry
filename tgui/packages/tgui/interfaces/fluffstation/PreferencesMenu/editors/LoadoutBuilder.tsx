@@ -1,4 +1,5 @@
-// FluffAdd — Unified loadout panel. Integrates the gear catalog, starting-kit defaults
+import { dispatchOptimistic, type Settle } from 'tgui/events/snapshot';
+// Unified loadout panel. Integrates the gear catalog, starting-kit defaults
 // and underwear picker into one place
 // so the player has a single Loadout tab instead of three sibling sections.
 //
@@ -181,29 +182,8 @@ export const LoadoutBuilder = ({
     defaultSlot != null ? String(defaultSlot) : 'uniform',
   );
 
-  // Always reset to the "_default" loadout when this panel mounts — switching tabs and
-  // coming back shouldn't strand the editor on a per-job loadout the user no longer cares
-  // about. Fires once per mount; CategoryPage unmounts the editor when the user navigates
-  // to another tab, so re-entering the Loadout tab re-fires this.
-  useEffect(() => {
-    sendTo(act, 'loadout', 'set_loadout_key', { key: '_default' });
-  }, []);
-
-  // Optimistic ops — drop each op once the server reflects its intended outcome.
+  // The server owns the selected loadout. A remount must not change it.
   const [pending, setPending] = useState<OptimisticOp[]>([]);
-  const lastServerRef = useRef<string>('');
-  useEffect(() => {
-    const sig = JSON.stringify(serverData.by_body_slot);
-    if (sig === lastServerRef.current) return;
-    lastServerRef.current = sig;
-    setPending((cur) =>
-      cur.filter((op) => {
-        const cur_slot = serverData.by_body_slot?.[op.slot] ?? [];
-        const present = cur_slot.includes(op.item.name);
-        return op.kind === 'add' ? !present : present;
-      }),
-    );
-  }, [serverData.by_body_slot]);
 
   // s.categories is static data (server identity stable across polls); memo so we
   // don't rebuild the flattened catalog every render. ~1000 items × ~1Hz polls = a lot
@@ -254,10 +234,10 @@ export const LoadoutBuilder = ({
 
   const otherOccupants = d.by_body_slot?.other ?? [];
 
-  const queueOp = useCallback(
-    (op: OptimisticOp) => setPending((cur) => [...cur, op]),
-    [],
-  );
+  const queueOp = useCallback((op: OptimisticOp): Settle => {
+    setPending((cur) => [...cur, op]);
+    return () => setPending((cur) => cur.filter((item) => item !== op));
+  }, []);
 
   // Full-window datum picker state — used for the underwear selector. `null` = closed.
   const [pickerCategory, setPickerCategory] = useState<string | null>(null);
@@ -895,7 +875,7 @@ const TweakRow = ({
     case 'choice': {
       const choices = tweak.choices ?? [];
       const opts = choices.map((c) => ({ value: c, displayText: c }));
-      const cur = String(rawValue ?? choices[0] ?? '');
+      const cur = String(rawValue ?? '');
       const curLabel = opts.find((o) => o.value === cur)?.displayText ?? cur;
       return (
         <Stack mb={0.25} align="center">
@@ -906,7 +886,7 @@ const TweakRow = ({
             <Dropdown
               width="100%"
               selected={cur}
-              displayText={curLabel || '—'}
+              displayText={curLabel || 'Default'}
               options={opts}
               onSelected={(v) => dispatchValue(String(v))}
             />
@@ -1115,7 +1095,7 @@ const CatalogScrollList = ({
   visibleItems: CatalogItem[];
   data: LoadoutData;
   bodySlots: BodySlot[];
-  onOp: (op: OptimisticOp) => void;
+  onOp: (op: OptimisticOp) => Settle;
   filterSlot: string;
   loadoutKey: string;
 }) => {
@@ -1203,7 +1183,7 @@ const CatalogRow = memo(
     item: CatalogItem;
     data: LoadoutData;
     bodySlots: BodySlot[];
-    onOp: (op: OptimisticOp) => void;
+    onOp: (op: OptimisticOp) => Settle;
   }) => <CatalogRowView {...props} />,
   (prev, next) =>
     prev.item === next.item &&
@@ -1222,7 +1202,7 @@ const CatalogRowView = ({
   item: CatalogItem;
   data: LoadoutData;
   bodySlots: BodySlot[];
-  onOp: (op: OptimisticOp) => void;
+  onOp: (op: OptimisticOp) => Settle;
 }) => {
   const { act } = useBackend();
   const bs = bodySlots.find((b) => bodySlotKey(b) === item.body_slot);
@@ -1243,20 +1223,24 @@ const CatalogRowView = ({
         : 'Equip in this slot';
 
   const onAction = () => {
-    if (alreadyOn) {
-      onOp({ kind: 'remove', item, slot: item.body_slot });
-      sendTo(act, 'loadout', 'toggle_gear', { gear: item.name });
-      return;
-    }
-    onOp({ kind: 'add', item, slot: item.body_slot });
-    if (bs && bs.id !== 'other') {
-      sendTo(act, 'loadout', 'set_body_slot', {
-        body_slot: bs.id,
-        gear: item.name,
-      });
-    } else {
-      sendTo(act, 'loadout', 'toggle_gear', { gear: item.name });
-    }
+    const replace = !alreadyOn && bs && bs.id !== 'other';
+    const settle = onOp({
+      kind: alreadyOn ? 'remove' : 'add',
+      item,
+      slot: item.body_slot,
+    });
+    dispatchOptimistic(
+      act,
+      'editor_action',
+      {
+        editor: 'loadout',
+        action: replace ? 'set_body_slot' : 'toggle_gear',
+        params: replace
+          ? { body_slot: bs.id, gear: item.name }
+          : { gear: item.name },
+      },
+      settle,
+    );
   };
 
   // Customize panel is always visible when the item is equipped — no toggle gate.

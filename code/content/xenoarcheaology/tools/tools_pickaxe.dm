@@ -171,15 +171,15 @@ CAPABILITIES(/obj/item/pickaxe/excavationdrill)
 	configure(item_combat(force = 5, attack_verbs = list("drilled")))
 	op("depth", in_hand(), label("Set excavation depth"), then(PROC_REF(depth_used)))
 
-/obj/item/pickaxe/excavationdrill/proc/depth_used(datum/act/op/A)
+/obj/item/pickaxe/excavationdrill/proc/depth_used(datum/act/op/A) as num
 	depth_request_open(A.actor, A.held)
 	return OP_OK
 
-/obj/item/pickaxe/excavationdrill/proc/depth_request_open(mob/user, obj/item/held)
+/obj/item/pickaxe/excavationdrill/proc/depth_request_open(mob/user, obj/item/held) as num
 	open_request(src, /datum/prompt/number/excavation_depth, PROC_REF(excavation_depth_entered), answerer = user, captured_item = held, item_expected = !isnull(held), question = "Put the desired depth (1-60 centimeters).", title = "Set Depth", default = excavation_amount, max_value = 60, min_value = 1, timeout = 0)
 	return TRUE
 
-/obj/item/pickaxe/excavationdrill/proc/excavation_depth_entered(datum/act/request/A)
+/obj/item/pickaxe/excavationdrill/proc/excavation_depth_entered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	var/datum/prompt/number/excavation_depth/request = A.request
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/pickaxe/excavationdrill)
 	. = apply_excavation_depth(A.request.answerer, A.answer.value)
 	SStgui.update_uis(src)
 
-/obj/item/pickaxe/excavationdrill/proc/apply_excavation_depth(mob/user, depth)
+/obj/item/pickaxe/excavationdrill/proc/apply_excavation_depth(mob/user, depth as num) as num
 	if(isnull(depth))
 		return TRUE
 	if(depth>60 || depth<1)
@@ -253,7 +253,7 @@ CAPABILITIES(/datum/prompt/number/excavation_depth)
 	rel_clear(src, nameof(captured_item))
 	rel_set(src, nameof(captured_item), item)
 
-/datum/prompt/number/excavation_depth/proc/captures_gone()
+/datum/prompt/number/excavation_depth/proc/captures_gone() as num
 	return QDELETED(answerer) || (item_expected && QDELETED(captured_item))
 
 /datum/prompt/number/excavation_depth/recheck_extra()

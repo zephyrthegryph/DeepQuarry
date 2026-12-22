@@ -733,6 +733,94 @@ fn a_field_runs_in_the_sim_with_commands_takes_and_watches() {
     );
 }
 
+// ------------------------------------------------- rotated connections
+
+/// Heat moved from a hot cell `a` to a cold cell `b` over `steps` steps when
+/// `a`'s face `fa` is connected to `b`'s face `fb` (any two planar faces, in
+/// different chunks), with each cell's displaced backing neighbour a node
+/// too. Returns (energy `b` gained, whether both displaced neighbours kept
+/// their energy exactly, conserved totals before and after).
+fn linked_exchange(fa: Face, fb: Face, b_mask: Dir, steps: u32) -> (f32, bool, f64, f64) {
+    use vg_core::grid::{Endpoint, FaceLink, Grid};
+    let dims = GridDims::new(40, 40, 1).unwrap();
+    let mut w = World::<HeatToy>::new(
+        dims,
+        FieldConfig {
+            dt: 1.0,
+            max_substeps: 16,
+        },
+    );
+    let a = dims.index(10, 10, 0).unwrap();
+    let b = dims.index(25, 26, 0).unwrap();
+    let da = dims.neighbor(a, fa).unwrap();
+    let db = dims.neighbor(b, fb).unwrap();
+    for (cell, t) in [(a, 400.0), (b, 280.0), (da, 280.0), (db, 400.0)] {
+        w.geom.set(cell, Geom::cell(2.0));
+        w.cells.set(cell, HeatCell::at(2.0, t));
+    }
+    let mut grid = Grid::new(dims);
+    grid.set_blocked(HeatToy::BLOCK, b, b_mask);
+    let end = |cell, face| Endpoint {
+        cell,
+        face,
+        generation: 1,
+    };
+    let revision = grid
+        .set_connection(
+            9,
+            &[FaceLink {
+                near: end(a, fa),
+                far: Some(end(b, fb)),
+            }],
+            false,
+        )
+        .unwrap();
+    assert_eq!(grid.connection(9).unwrap().span, 1);
+    assert_eq!(grid.connection(9).unwrap().revision, revision);
+    let before = w.conserved()[0];
+    let (eb, eda, edb) = (w.cell(b).energy, w.cell(da).energy, w.cell(db).energy);
+    let pool = pool(2);
+    for _ in 0..steps {
+        pool.install(|| w.field.step(&mut w.cells, &w.geom, Some(&grid)));
+    }
+    let after = w.conserved()[0];
+    let displaced_kept = w.cell(da).energy == eda && w.cell(db).energy == edb;
+    (w.cell(b).energy - eb, displaced_kept, before, after)
+}
+
+#[test]
+fn every_planar_face_pair_exchanges_once_like_the_aligned_pair() {
+    let planar = [Face::North, Face::South, Face::East, Face::West];
+    let (aligned, kept, before, after) = linked_exchange(Face::East, Face::West, Dir::NONE, 3);
+    assert!(aligned > 0.0, "the aligned remote pair conducts");
+    assert!(kept);
+    assert!((before - after).abs() < 1e-3 * before.abs());
+    for fa in planar {
+        for fb in planar {
+            let (moved, kept, before, after) = linked_exchange(fa, fb, Dir::NONE, 3);
+            assert!(
+                (moved - aligned).abs() <= 1e-4 * aligned.abs(),
+                "{fa:?} to {fb:?} moved {moved}, the aligned pair {aligned}: one edge, owned once"
+            );
+            assert!(kept, "{fa:?} to {fb:?}: displaced backing neighbours are sealed");
+            assert!(
+                (before - after).abs() < 1e-3 * before.abs(),
+                "{fa:?} to {fb:?} conserves: {before} vs {after}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_rotated_pair_reads_the_far_mask_on_the_far_face() {
+    // North meets West: the far cell's West face closes it, its South (the
+    // face an index-space opposite would read) does not.
+    let (moved, ..) = linked_exchange(Face::North, Face::West, Dir::WEST, 3);
+    assert_eq!(moved, 0.0, "sealed on the far face: no exchange");
+    let (moved, ..) = linked_exchange(Face::North, Face::West, Dir::SOUTH, 3);
+    assert!(moved > 0.0, "the opposite face is not the one that meets");
+}
+
 // ------------------------------------------------------- z-links
 
 #[test]

@@ -46,7 +46,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/carrier)
 	icon_scale_x = 1.2
 	icon_scale_y = 1.2
 
-/mob/living/simple_mob/animal/giant_spider/carrier/on_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/carrier/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U%'s abdomen splits as it rolls over, spiderlings crawling from the wound.")))
 	after(src, 0.1 SECONDS, PROC_REF(burst_into_spiderlings))
 	return ..()
@@ -68,8 +68,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/carrier/recursive)
 
 /mob/living/simple_mob/animal/giant_spider/carrier/event
 
-/mob/living/simple_mob/animal/giant_spider/carrier/proc/burst_into_spiderlings()
-	var/list/new_spiders = list()
+/mob/living/simple_mob/animal/giant_spider/carrier/proc/burst_into_spiderlings() as null
+	var/list/new_spiders /*: list(/mob/living/simple_mob/animal/giant_spider) */ = list()
 	for(var/i = 1 to spiderling_count)
 		if(prob(swarmling_prob) && src)
 			var/mob/living/simple_mob/animal/giant_spider/swarmling = new swarmling_type(src.loc)

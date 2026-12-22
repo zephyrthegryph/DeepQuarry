@@ -29,6 +29,9 @@ use crate::outbox::{Outbox, OutboxSlot, TakeResult};
 use crate::overlay::{CellMap, Overlay};
 use crate::slot::Handle;
 
+#[cfg(feature = "serde")]
+pub mod checkpoint;
+
 /// A simulation domain: the value type of one cell and the commands DM can
 /// send it. The physics lives in frame tasks; this trait only fixes how a
 /// command changes one cell, which both the worker and the overlay use, so
@@ -147,6 +150,7 @@ impl<D: Domain> fmt::Debug for DomainKey<D> {
 /// An immutable snapshot of a domain after a frame (§3.3). Shares every
 /// unchanged chunk with the live store and with older views.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct View<V> {
     store: CowStore<V>,
     version: u64,
@@ -386,6 +390,7 @@ impl std::error::Error for PortError {}
 /// frames simulate a snapshot and return deltas, and the main thread applies
 /// them one piece (chunk) at a time within a budget, rejecting any piece DM
 /// wrote since the snapshot.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Fallback<V> {
     live: CowStore<V>,
     /// The snapshot the in-flight frame started from.
@@ -756,6 +761,13 @@ impl<D: Domain> MainPort<D> {
         })
     }
 
+    pub(crate) fn pin_if_pending(&mut self) {
+        if self.inbox.is_full() {
+            let mut budget = usize::MAX;
+            self.begin_tick(&mut budget);
+        }
+    }
+
     /// Start of tick: pin the newest view, drop overlay entries it includes;
     /// on the fallback path, turn a finished frame into pieces and apply
     /// what fits in `budget` cells.
@@ -774,6 +786,23 @@ impl<D: Domain> MainPort<D> {
             if let Some(view) = new_view {
                 self.pinned = view;
                 self.overlay.prune(self.pinned.applied_through);
+                // Pending commands may have been computed on the preceding
+                // snapshot while transport was still moving their source.
+                // Once every outstanding write is local, rebase those writes
+                // so the next transaction sees exactly the owner's inventory.
+                if !self.commands.is_empty()
+                    && self.pinned.applied_through.0 + self.commands.len() as u64
+                        == self.commands.last_issued().0
+                {
+                    let mut overlay = Overlay::new();
+                    for cmd in self.commands.pending() {
+                        let value = overlay.write(cmd.target, cmd.seq, || {
+                            self.pinned.get(cmd.target).unwrap_or_default()
+                        });
+                        apply_op::<D>(value, &cmd.op);
+                    }
+                    self.overlay = overlay;
+                }
             }
             return;
         };

@@ -8,7 +8,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_glass_window_choice/proc/exercise_window()
+/datum/unit_test/round2_glass_window_choice/proc/exercise_window() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/stack/material/glass/sheets = allocate(/obj/item/stack/material/glass, surface, 5)

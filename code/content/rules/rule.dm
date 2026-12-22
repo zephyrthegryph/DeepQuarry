@@ -28,9 +28,9 @@
 /datum/rule
 	var/name as text|null
 	/// Types this rule applies to, with their subtypes.
-	var/list/applies_to
+	var/list/applies_to //: list(path)
 	/// Subtrees of applies_to it does not apply to.
-	var/list/excludes
+	var/list/excludes //: list(path)
 	/// Owned compiled holder-only simulation condition.
 	var/datum/simulation_condition/compiled_condition
 	/// Temporary compilers are owned until compilation cleanup, including a crashing visit.
@@ -38,11 +38,11 @@
 	var/datum/rule_compiler/trigger_compiler
 	var/effect_kind = RULE_EFFECT_BEHAVIOUR as num
 	/// Behaviour: proc on the object, called with (rule).
-	var/effect_proc
+	var/effect_proc //: /proc|null
 	/// Behaviour: proc on the object when a fired rule stops holding. Needs once = FALSE.
-	var/exit_proc
+	var/exit_proc //: /proc|null
 	/// Data: list of RULE_* ops.
-	var/list/transform
+	var/list/transform //: list(/datum/xform)
 	/// Deciseconds the condition must hold, in total, before the effect.
 	var/hold_for = 0 as num
 	/// Fire at most once per object, then drop the subscriptions.
@@ -50,7 +50,7 @@
 	/// Test fixtures: skipped by the type index and boot validation.
 	var/test_only = FALSE as num
 	/// Concrete types the generated threshold test instantiates; default applies_to.
-	var/list/test_types
+	var/list/test_types //: list(path)
 	/// Skips the generated threshold test (rule_thresholds) entirely: for
 	/// rules whose effect has consequences the synchronous quiet/across/further
 	/// check can't safely contain on a shared test turf (a delayed explosion,
@@ -66,8 +66,8 @@
 
 	// Compiled
 	/// /datum/rule_trigger list.
-	var/list/triggers
-	var/list/errors
+	var/list/triggers //: list(/datum/rule_trigger)
+	var/list/errors //: list(text)
 
 CAPABILITIES(/datum/rule)
 	owns_one(nameof(compiled_condition), /datum/simulation_condition)
@@ -75,24 +75,24 @@ CAPABILITIES(/datum/rule)
 	owns_one(nameof(trigger_compiler), /datum/rule_compiler)
 	owns_many(nameof(triggers))
 
-/datum/rule/proc/compile(datum/property_registry/property_registry = null)
+/datum/rule/proc/compile(datum/property_registry/property_registry = null) as num
 	errors = list()
 	if(!length(applies_to) && !test_only)
-		errors += "applies to no types"
+		LAZYADD(errors, "applies to no types")
 	switch(effect_kind)
 		if(RULE_EFFECT_BEHAVIOUR)
 			if(!effect_proc)
-				errors += "a behaviour rule needs an effect_proc"
+				LAZYADD(errors, "a behaviour rule needs an effect_proc")
 		if(RULE_EFFECT_DATA)
 			if(!length(transform))
-				errors += "a data rule needs a transform"
+				LAZYADD(errors, "a data rule needs a transform")
 			for(var/list/op in transform)
 				if(!(op[1] in list(RULE_OP_SET, RULE_OP_SWAP, RULE_OP_REMOVE)))
-					errors += "unknown transform op [op[1]]"
+					LAZYADD(errors, "unknown transform op [op[1]]")
 		else
-			errors += "unknown effect kind [effect_kind]"
+			LAZYADD(errors, "unknown effect kind [effect_kind]")
 	if(exit_proc && once)
-		errors += "exit_proc needs once = FALSE"
+		LAZYADD(errors, "exit_proc needs once = FALSE")
 	rel_clear(src, nameof(compiled_condition))
 	rel_clear(src, nameof(triggers))
 	var/spec = rule_condition()
@@ -104,10 +104,10 @@ CAPABILITIES(/datum/rule)
 		// The returned root is owned immediately, before any validation branch.
 		rel_set(src, nameof(compiled_condition), native_compiler.compile(spec))
 		if(length(native_compiler.errors))
-			errors += native_compiler.errors
+			LAZYADD(errors, native_compiler.errors)
 		rel_clear(src, nameof(native_compiler))
 		if(!compiled_condition && !length(errors))
-			errors += "condition compiler produced no root"
+			LAZYADD(errors, "condition compiler produced no root")
 		if(length(errors) || !compiled_condition)
 			rel_clear(src, nameof(compiled_condition))
 		else
@@ -116,10 +116,10 @@ CAPABILITIES(/datum/rule)
 			// Transfer each trigger before deleting its temporary compiler owner.
 			for(var/datum/rule_trigger/trigger as anything in trigger_compiler.triggers?.Copy())
 				rel_add(src, nameof(triggers), rel_take(trigger_compiler, nameof(trigger_compiler.triggers), trigger))
-			errors += trigger_compiler.errors
+			LAZYADD(errors, trigger_compiler.errors)
 			rel_clear(src, nameof(trigger_compiler))
 			if(!length(triggers))
-				errors += "has no trigger: no clause reads a channel-backed or DM-owned property"
+				LAZYADD(errors, "has no trigger: no clause reads a channel-backed or DM-owned property")
 			heat_only = length(triggers) > 0
 			for(var/datum/rule_trigger/trigger as anything in triggers)
 				if(trigger.kind == RULE_TRIGGER_KEY)
@@ -135,21 +135,21 @@ CAPABILITIES(/datum/rule)
 	return !errors
 
 /// Thresholds a generated test must cover.
-/datum/rule/proc/thresholds()
+/datum/rule/proc/thresholds() as /list /*returns: list(/datum/rule_trigger)*/
 	. = list()
 	for(var/datum/rule_trigger/trigger as anything in triggers)
 		if(trigger.is_threshold())
 			. += trigger
 
 /// Called by the binding when the rule fires on `thing`.
-/datum/rule/proc/fire(atom/thing)
+/datum/rule/proc/fire(atom/thing) as null
 	rule_record_fire(thing, src)
 	if(effect_kind == RULE_EFFECT_BEHAVIOUR)
 		call_named(thing, effect_proc, src)
 	else
 		rule_apply_transform(thing, transform)
 
-/datum/rule/proc/exit(atom/thing)
+/datum/rule/proc/exit(atom/thing) as null
 	if(exit_proc)
 		call_named(thing, exit_proc, src)
 
@@ -159,38 +159,38 @@ CAPABILITIES(/datum/rule)
 	var/datum/property_registry/registry_static
 	/// RULE_TRIGGER_*.
 	var/kind as text|null
-	var/property
+	var/property //: text|null
 	/// The domain provider, for channel-backed triggers.
 	var/datum/property_provider/domain/provider
 	/// Thresholds: SIM_COMPARE_* with NOT applied.
-	var/op
+	var/op //: text|null
 	/// Literal level, or null when it comes from value_property.
-	var/value
+	var/value //: num|text|null
 	/// A static property on the same object giving the level.
-	var/value_property
+	var/value_property //: text|null
 	/// Bands.
-	var/lo
-	var/hi
+	var/lo //: num|text|null
+	var/hi //: num|text|null
 	/// Difference: the second side.
-	var/property_b
+	var/property_b //: text|null
 	var/datum/property_provider/domain/provider_b
 	/// Key triggers.
-	var/key_kind
+	var/key_kind as num|null
 
-/datum/rule_trigger/proc/is_threshold()
+/datum/rule_trigger/proc/is_threshold() as num
 	return !isnull(op) && op != SIM_COMPARE_EQ && op != SIM_COMPARE_NE
 
 /// Whether the condition passes above the level (for > and >=).
-/datum/rule_trigger/proc/fires_above()
+/datum/rule_trigger/proc/fires_above() as num
 	return op == SIM_COMPARE_GT || op == SIM_COMPARE_GTE
 
 /// The threshold level for `thing`, or null if it has none.
-/datum/rule_trigger/proc/level_for(atom/thing)
+/datum/rule_trigger/proc/level_for(atom/thing) as num|text
 	if(!registry_static || QDELETED(registry_static))
 		return null
 	return isnull(value_property) ? value : registry_static.read_value(thing, value_property)
 
-/datum/rule_trigger/proc/describe()
+/datum/rule_trigger/proc/describe() as text
 	switch(kind)
 		if(RULE_TRIGGER_BAND)
 			return "[property] in [lo]..[hi]"
@@ -202,8 +202,8 @@ CAPABILITIES(/datum/rule)
 
 /datum/rule_compiler
 	var/datum/property_registry/registry_static
-	var/list/triggers = list() // ALLOW(instance_list): per-rule compiler output: filled while the rule compiles and read for the rule's whole life
-	var/list/errors = list() // ALLOW(instance_list): per-rule compiler output: filled while the rule compiles and read for the rule's whole life
+	var/list/triggers = list() /* ALLOW(instance_list): per-rule compiler output: filled while the rule compiles and read for the rule's whole life */ //: list(/datum/rule_trigger)
+	var/list/errors = list() /* ALLOW(instance_list): per-rule compiler output: filled while the rule compiles and read for the rule's whole life */ //: list(text)
 
 CAPABILITIES(/datum/rule_compiler)
 	owns_many(nameof(triggers))
@@ -213,11 +213,11 @@ CAPABILITIES(/datum/rule_compiler)
 	..()
 	rel_set(src, nameof(registry_static), property_registry ? property_registry : property_registry())
 
-/datum/rule_compiler/proc/error(text)
+/datum/rule_compiler/proc/error(text as text) as null
 	errors += "[text]"
 
 /// The domain provider answering `id` on the rule's types, or null.
-/datum/rule_compiler/proc/domain_provider(id) as /datum/property_provider/domain
+/datum/rule_compiler/proc/domain_provider(id as text) as /datum/property_provider/domain
 	var/datum/property_provider/domain/found
 	for(var/datum/property_provider/provider as anything in registry().base_providers[id])
 		if(provider.source != PROP_SOURCE_DOMAIN)
@@ -228,11 +228,11 @@ CAPABILITIES(/datum/rule_compiler)
 		found = provider
 	return found
 
-/datum/rule_compiler/proc/dm_key(id)
+/datum/rule_compiler/proc/dm_key(id as text) as num
 	var/datum/property_def/def = registry().defs[id]
 	return def?.dm_key_kind
 
-/datum/rule_compiler/proc/visit(datum/simulation_condition/node)
+/datum/rule_compiler/proc/visit(datum/simulation_condition/node) as null
 	if(node.kind == SIM_CONDITION_GROUP)
 		for(var/datum/simulation_condition/child as anything in node.children)
 			visit(child)
@@ -284,7 +284,7 @@ CAPABILITIES(/datum/rule_compiler)
 
 
 /// A comparison of `property` (op) a literal `value` or a static `value_property`.
-/datum/rule_compiler/proc/add_measure(property, op, value, value_property)
+/datum/rule_compiler/proc/add_measure(property as text, op as text, value as num|text, value_property as text) as null
 	var/datum/property_provider/domain/provider = domain_provider(property)
 	var/key_kind = dm_key(property)
 	if(!provider && !key_kind)
@@ -304,7 +304,7 @@ CAPABILITIES(/datum/rule_compiler)
 		error("[property] compared with == or !=; a watch needs a threshold or a band")
 	rel_add(src, nameof(triggers), trigger)
 
-/datum/rule_compiler/proc/add_key(property)
+/datum/rule_compiler/proc/add_key(property as text) as null
 	var/key_kind = dm_key(property)
 	if(!key_kind)
 		return
@@ -319,7 +319,7 @@ CAPABILITIES(/datum/rule_compiler)
 	rel_add(src, nameof(triggers), trigger)
 
 /// a op b  <=>  b (mirror op) a.
-/proc/rule_mirror_cmp(op)
+/proc/rule_mirror_cmp(op as text) as text
 	switch(op)
 		if(SIM_COMPARE_GT)
 			return SIM_COMPARE_LT
@@ -336,11 +336,11 @@ CAPABILITIES(/datum/rule_compiler)
 /// Every compiled rule singleton: type -> /datum/rule.
 GLOBAL_TABLE(rule_table, GLOBAL_PROC_REF(build_rules))
 
-/proc/build_rules()
-	var/list/rules
+/proc/build_rules() as /list /*returns: list(path = /datum/rule)*/
+	var/list/rules /*: list(path = /datum/rule) */
 	rules = list()
-	for(var/path in subtypesof(/datum/rule))
-		var/datum/rule/proto = path
+	for(var/path /*: path /datum/rule */ in subtypesof(/datum/rule))
+		var/datum/rule/proto /*: path /datum/rule */ = path
 		// A test fixture or an abstract parent is never a singleton: it is not made, since nothing would own it.
 		if(initial(proto.test_only) || path == initial(proto.abstract_type))
 			continue
@@ -352,8 +352,8 @@ GLOBAL_TABLE(rule_table, GLOBAL_PROC_REF(build_rules))
 	return rules
 
 /// A compiled test-only rule singleton.
-/proc/rule_fixture(path)
-	var/static/list/fixtures = list()
+/proc/rule_fixture(path /*: path */) as /datum/rule
+	var/static/list/fixtures /*: list(path = /datum/rule) */ = list()
 	. = fixtures[path]
 	if(!.)
 		var/datum/rule/rule = new path
@@ -363,14 +363,14 @@ GLOBAL_TABLE(rule_table, GLOBAL_PROC_REF(build_rules))
 		. = rule
 
 /// The rules on `path`: a shared list, or null. Cached per type.
-/proc/rules_for_type(path)
+/proc/rules_for_type(path /*: path */) /*returns: num|list(/datum/rule)*/
 	return CACHED(rules_for_type, path) || null
 
-DECLARE_SHARED_CACHE(rules_for_type, GLOBAL_PROC_REF(build_rules_for_type), SC_NEVER)
+DECLARE_SHARED_CACHE(rules_for_type, GLOBAL_PROC_REF(build_rules_for_type), SC_NEVER) //: list(path = num|list(/datum))
 
-/proc/build_rules_for_type(path)
-	var/list/found
-	var/list/rules = GLOBAL_TABLE_GET(rule_table)
+/proc/build_rules_for_type(path) /*returns: num|list(/datum/rule)*/
+	var/list/found /*: list(/datum/rule) */
+	var/list/rules /*: list(path = /datum/rule) */ = GLOBAL_TABLE_GET(rule_table)
 	for(var/rule_path in rules)
 		var/datum/rule/rule = rules[rule_path]
 		if(!rule_applies(rule, path))
@@ -380,19 +380,19 @@ DECLARE_SHARED_CACHE(rules_for_type, GLOBAL_PROC_REF(build_rules_for_type), SC_N
 
 /// Whether every rule on `path` watches only its heat node: such objects
 /// subscribe when they first get a heat body (rules_heat_body_created()).
-/proc/rules_heat_deferred(path)
+/proc/rules_heat_deferred(path /*: path */) as num
 	return CACHED(rules_heat_deferred, path)
 
-DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_deferred), SC_NEVER)
+DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_deferred), SC_NEVER) //: list(path = num)
 
-/proc/build_rules_heat_deferred(path)
+/proc/build_rules_heat_deferred(path /*: path */) as num
 	. = TRUE
 	for(var/datum/rule/rule as anything in rules_for_type(path))
 		if(!rule.heat_only)
 			. = FALSE
 			break
 
-/proc/rule_applies(datum/rule/rule, path)
+/proc/rule_applies(datum/rule/rule, path /*: path */) as num
 	for(var/root in rule.applies_to)
 		if(ispath(path, root))
 			for(var/excluded in rule.excludes)
@@ -403,15 +403,15 @@ DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_defer
 
 /// Per-type filter under applies_to, read from type vars once and cached with
 /// the type index. A type it rejects has no binding and costs nothing.
-/datum/rule/proc/applies_to_type(path)
+/datum/rule/proc/applies_to_type(path /*: path */) as num
 	return TRUE
 
 /// Boot validation: every declared rule compiles, and every applies_to is a type.
-/proc/rules_validate()
+/proc/rules_validate() as /list /*returns: list(text)*/
 	. = list()
-	var/list/compiled = GLOBAL_TABLE_GET(rule_table)
-	for(var/path in subtypesof(/datum/rule))
-		var/datum/rule/proto = path
+	var/list/compiled /*: list(path = /datum/rule) */ = GLOBAL_TABLE_GET(rule_table)
+	for(var/path /*: path /datum/rule */ in subtypesof(/datum/rule))
+		var/datum/rule/proto /*: path /datum/rule */ = path
 		if(initial(proto.test_only) || path == initial(proto.abstract_type))
 			continue
 		var/datum/rule/rule = compiled[path]
@@ -425,19 +425,19 @@ DECLARE_SHARED_CACHE(rules_heat_deferred, GLOBAL_PROC_REF(build_rules_heat_defer
 // ---- Fire log (generated tests) ----
 
 /// While a test records: "[ref]|[rule type]" -> fire count.
-GLOBAL_LIST_EMPTY(rule_fire_log)
-GLOBAL_VAR_INIT(rule_recording, FALSE)
+GLOBAL_LIST_EMPTY(rule_fire_log) //: list(text = num)
+GLOBAL_VAR_INIT(rule_recording, FALSE) //: num|null
 
-/proc/rule_record_fire(datum/thing, datum/rule/rule)
+/proc/rule_record_fire(datum/thing, datum/rule/rule) as null
 	if(GLOB.rule_recording)
 		var/key = "[handle_text(handle_of(thing))]|[rule.type]"
 		GLOB.rule_fire_log[key] = (GLOB.rule_fire_log[key] || 0) + 1
 
-/proc/rule_fire_count(datum/thing, datum/rule/rule)
+/proc/rule_fire_count(datum/thing, datum/rule/rule) as num
 	return rule_fire_count_of(handle_of(thing), rule)
 
 /// The fire count of the object whose handle_of() was `token` (a deleted object has no token any more).
-/proc/rule_fire_count_of(token, datum/rule/rule)
+/proc/rule_fire_count_of(token as num|text, datum/rule/rule) as num
 	return GLOB.rule_fire_log["[handle_text(token)]|[rule.type]"] || 0
 
 /// The domain provider for channel-backed triggers (a relation view).
@@ -454,7 +454,7 @@ GLOBAL_VAR_INIT(rule_recording, FALSE)
 
 
 
-/datum/rule/proc/rule_condition()
+/datum/rule/proc/rule_condition() as /datum/entry
 	return null
 
 CAPABILITIES(/datum/rule_trigger)

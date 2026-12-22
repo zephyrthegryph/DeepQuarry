@@ -9,7 +9,7 @@
 	var/handset_path = /obj/item/radio/bluespacehandset/linked //: path
 
 /// Its setup hook: the pack makes its handset.
-/obj/item/bluespaceradio/proc/tether_handset()
+/obj/item/bluespaceradio/proc/tether_handset() as null
 	make_tethered(handset_path)
 
 CAPABILITIES(/obj/item/bluespaceradio)
@@ -22,18 +22,18 @@ CAPABILITIES(/obj/item/bluespaceradio)
 	drag_onto(PROC_REF(drop_input))
 
 /// See important note in code/datums/behaviours/tethered_item.dm
-/obj/item/bluespaceradio/proc/interaction_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/bluespaceradio/proc/interaction_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(tether_swap(user))
 		return TRUE
 	return OP_DECLINE
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). The worn pack is dragged into its wearer's hands.
-/obj/item/bluespaceradio/proc/drop_input(datum/act/input/A)
+/obj/item/bluespaceradio/proc/drop_input(datum/act/input/A) as num
 	drag_backpack_with_actor(A.actor)
 	return TRUE
 
-/obj/item/bluespaceradio/proc/drag_backpack_with_actor(mob/user)
+/obj/item/bluespaceradio/proc/drag_backpack_with_actor(mob/user) as null
 	if(ismob(loc))
 		if(!CanMouseDrop(src, user))
 			return
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/bluespaceradio)
 CAPABILITIES(/obj/item/radio/bluespacehandset)
 	configure(item_worn(slots = TRAIT_NONE, flags = NOSTRIP))
 
-/obj/item/radio/bluespacehandset/linked/receive_range(freq, list/level)
+/obj/item/radio/bluespacehandset/linked/receive_range(freq as num, list/level /*: num|list(num) */)
 	//Only care about megabroadcasts or things that are targeted at us
 	if(!(0 in level))
 		return -1

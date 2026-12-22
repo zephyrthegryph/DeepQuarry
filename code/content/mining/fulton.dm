@@ -5,7 +5,7 @@
 	icon_state = "extraction_pack"
 	w_class = ITEMSIZE_NORMAL
 	var/tmp/obj/structure/extraction_point/beacon
-	var/static/list/beacon_networks = list("station")
+	var/static/list/beacon_networks = list("station") //: list(text)
 	var/uses_left = 3 as num
 	var/can_use_indoors = TRUE as num // Can be used anywhere.
 	var/safe_for_living_creatures = 1 as num
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 
 /// Requirement: the pack is linked to a beacon and the target can be sent (anything else is refused, some of it silently).
 /// Why the pack cannot be attached to the target: a text, the silent message for a target that is simply not eligible, or null.
-/obj/item/extraction_pack/proc/attach_refusal(datum/act/op/A)
+/obj/item/extraction_pack/proc/attach_refusal(datum/act/op/A) /*returns: path|/datum/msg/instance*/
 	var/atom/movable/target = A.target
 	if(!read_once(beacon()))
 		return msg_reason("[src] is not linked to a beacon, and cannot be used.")
@@ -38,27 +38,27 @@ CAPABILITIES(/obj/item/extraction_pack)
 		return /datum/msg/req_silent
 	return null
 
-/obj/item/extraction_pack/proc/attach_begins(datum/act/op/A)
+/obj/item/extraction_pack/proc/attach_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You start attaching the pack to [A.target]..."))
 
 /// The extraction beacons on this pack's networks.
-/obj/item/extraction_pack/proc/possible_beacons()
-	var/list/possible_beacons = list()
+/obj/item/extraction_pack/proc/possible_beacons() as /list /*returns: list(/obj/structure/extraction_point)*/
+	var/list/possible_beacons /*: list(/obj/structure/extraction_point) */ = list()
 	for(var/obj/structure/extraction_point/EP as anything in REGISTRY_MEMBERS(REGISTRY_EXTRACTION_BEACONS))
 		if(EP.beacon_network in beacon_networks)
 			possible_beacons += EP
 	return possible_beacons
 
 /// The beacons the question offers.
-/obj/item/extraction_pack/proc/possible_beacon_choices(datum/act/op/A)
+/obj/item/extraction_pack/proc/possible_beacon_choices(datum/act/op/A) as /list /*returns: list(/obj/structure/extraction_point)*/
 	return possible_beacons()
 
 /// The question is asked only when there is a beacon to choose.
-/obj/item/extraction_pack/proc/has_possible_beacons(datum/act/op/A)
+/obj/item/extraction_pack/proc/has_possible_beacons(datum/act/op/A) as num
 	return length(possible_beacons()) > 0
 
 /// Old attack_self: link the pack to a beacon.
-/obj/item/extraction_pack/proc/interaction_self(datum/act/op/A)
+/obj/item/extraction_pack/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!length(possible_beacons()))
 		to_chat(user, "There are no extraction beacons in existence!")
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 	return OP_OK
 
 /// The pack is on: the balloon lifts `A` off (a sequence of steps on the holder, fulton_*()).
-/obj/item/extraction_pack/proc/attach_done(datum/act/op/Op)
+/obj/item/extraction_pack/proc/attach_done(datum/act/op/Op) as num
 	var/mob/user = Op.actor
 	var/atom/movable/A = Op.target
 	if(!beacon() || A.anchored || !isturf(A.loc))
@@ -87,8 +87,8 @@ CAPABILITIES(/obj/item/extraction_pack)
 	else
 		A.set_anchored(TRUE)
 		A.set_density(FALSE)
-	var/list/flooring_near_beacon = list()
-	for(var/turf/simulated/floor/floor in orange(1, beacon()))
+	var/list/flooring_near_beacon /*: list(/turf/simulated/floor) */ = list()
+	for(var/turf/simulated/floor/floor in exterior_orange(1, beacon()))
 		flooring_near_beacon += floor
 	var/turf/landing = length(flooring_near_beacon) ? pick(flooring_near_beacon) : get_turf(beacon())
 	var/obj/effect/extraction_holder/holder_obj = new(A.loc)
@@ -109,11 +109,11 @@ CAPABILITIES(/obj/item/extraction_pack)
 	if(balloon_state)
 		look.overlay(look_overlay_image('icons/obj/fulton_balloon.dmi', balloon_state, pixel_y = 10, appearance_flags = RESET_COLOR | RESET_ALPHA | RESET_TRANSFORM))
 
-/obj/effect/extraction_holder/proc/fulton_expand(atom/movable/A, turf/landing)
+/obj/effect/extraction_holder/proc/fulton_expand(atom/movable/A, turf/landing) as null
 	set_balloon_state("fulton_expand")
 	after(src, 0.4 SECONDS, PROC_REF(fulton_inflate), with = list(A, landing), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_inflate(atom/movable/A, turf/landing)
+/obj/effect/extraction_holder/proc/fulton_inflate(atom/movable/A, turf/landing) as null
 	set_balloon_state("fulton_balloon")
 	play_sfx(src, SFX_ITEMS_FULEXT_DEPLOY)
 	animate(src, pixel_z = 10, time = 20)
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 	animate(pixel_z = 10, time = 10)
 	after(src, 6 SECONDS, PROC_REF(fulton_launch), with = list(A, landing), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_launch(atom/movable/A, turf/landing)
+/obj/effect/extraction_holder/proc/fulton_launch(atom/movable/A, turf/landing) as null
 	play_sfx(src, SFX_ITEMS_FULTEXT_LAUNCH)
 	animate(src, pixel_z = 1000, time = 30)
 	if(ishuman(A))
@@ -132,18 +132,18 @@ CAPABILITIES(/obj/item/extraction_pack)
 		L.status_set(STAT_DROWSY, 0)
 	after(src, 3 SECONDS, PROC_REF(fulton_arrive), with = list(A, landing), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_arrive(atom/movable/A, turf/landing)
+/obj/effect/extraction_holder/proc/fulton_arrive(atom/movable/A, turf/landing) as null
 	forceMove(landing)
 	animate(src, pixel_z = 10, time = 50)
 	animate(pixel_z = 15, time = 10)
 	animate(pixel_z = 10, time = 10)
 	after(src, 7 SECONDS, PROC_REF(fulton_retract), with = list(A), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_retract(atom/movable/A)
+/obj/effect/extraction_holder/proc/fulton_retract(atom/movable/A) as null
 	set_balloon_state("fulton_retract")
 	after(src, 0.4 SECONDS, PROC_REF(fulton_land), with = list(A), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_land(atom/movable/A)
+/obj/effect/extraction_holder/proc/fulton_land(atom/movable/A) as null
 	set_balloon_state(null)
 	if(A)
 		A.set_anchored(FALSE) // An item has to be unanchored to be extracted in the first place.
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/item/extraction_pack)
 	animate(src, pixel_z = 0, time = 0.5 SECONDS)
 	after(src, 0.5 SECONDS, PROC_REF(fulton_release), with = list(A), keeps_dead = TRUE)
 
-/obj/effect/extraction_holder/proc/fulton_release(atom/movable/A)
+/obj/effect/extraction_holder/proc/fulton_release(atom/movable/A) as null
 	if(A)
 		A.forceMove(loc)
 	consume(src)
@@ -170,10 +170,10 @@ CAPABILITIES(/obj/item/fulton_core)
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), needs(req(PROC_REF(actor_on_turf_holds))), wait(1.5 SECONDS), then(PROC_REF(deploy_done)))
 
 /// Requirement: the actor stands on a real turf.
-/obj/item/fulton_core/proc/actor_on_turf_holds(datum/act/op/A)
+/obj/item/fulton_core/proc/actor_on_turf_holds(datum/act/op/A) /*returns: path*/
 	return (!!get_turf(A.actor)) ? null : MSG(fulton/needs_ground)
 
-/obj/item/fulton_core/proc/deploy_done(datum/act/op/A)
+/obj/item/fulton_core/proc/deploy_done(datum/act/op/A) as null
 	replace_with(src, /obj/structure/extraction_point)
 
 /obj/structure/extraction_point
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/structure/extraction_point)
 	rolls(nameof(name), PROC_REF(roll_name))
 
 /// Rolled before init (rolls()): the beacon's number, and where it was set up.
-/obj/structure/extraction_point/proc/roll_name(datum/roller/R)
+/obj/structure/extraction_point/proc/roll_name(datum/roller/R) as text
 	return "[name] ([R.number(100, 999)]) ([get_area_name(src, TRUE)])"
 
 /obj/effect/extraction_holder
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/structure/extraction_point)
 	desc = "you shouldn't see this"
 	var/tmp/atom/movable/stored_obj
 
-/obj/item/extraction_pack/proc/check_for_living_mobs(atom/A)
+/obj/item/extraction_pack/proc/check_for_living_mobs(atom/A) as num
 	if(isliving(A))
 		var/mob/living/L = A
 		if(L.stat != DEAD)

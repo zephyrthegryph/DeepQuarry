@@ -1,4 +1,4 @@
-/obj/item/mapping_unit/get_mechanics_info(list/additional_information)
+/obj/item/mapping_unit/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The device shows other powered-on mapping units and activated mapping beacons, but only of the same 'type': \
 	normal units show normal beacons and units, ERT units show ERT ones, etc.") + additional_information)
 
@@ -13,16 +13,16 @@
 	//Holomap stuff
 	var/marker_prefix = "basic" as text
 	var/base_prefix = "basic" as text
-	var/map_color = null
+	var/map_color = null //: text|null
 	var/mapper_filter = HOLOMAP_FILTER_STATIONMAP as num
 
-	var/list/prefix_update_head
-	var/list/prefix_update_rig
+	var/list/prefix_update_head //: list(text=text)
+	var/list/prefix_update_rig //: list(text=text)
 
 	// These are local because they are different for every holochip.
 	// The maps and icons are all pixel_x and pixel_y'd so we're in the center.
-	var/list/map_image_cache
-	var/list/icon_image_cache
+	var/list/map_image_cache //: list(text = /atom/movable/screen/mapper/map)
+	var/list/icon_image_cache //: list(text = /atom/movable/screen/mapper/marker)
 
 	var/pinging = FALSE as num
 	var/global/icon/mask_icon
@@ -33,12 +33,12 @@
 	var/atom/movable/screen/movable/mapper_holder/hud_item
 
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/device //: path
+	var/cell_type = /obj/item/cell/device //: path /obj/item/cell
 	var/power_usage = 0.5 as num // Usage per map scan (doubled for ping mode)
 	var/uses_power = 1 as num // If it uses power at all
 
-	var/list/debug_mappers_list
-	var/list/debug_beacons_list
+	var/list/debug_mappers_list //: list(/obj/item/mapping_unit)
+	var/list/debug_beacons_list //: list(/obj/item/holomap_beacon)
 
 
 CAPABILITIES(/obj/item/mapping_unit)
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/mapping_unit)
 		"/obj/item/rig/ert/medical" = "ertm"
 	)
 
-/obj/item/mapping_unit/proc/prepare_mapper_images()
+/obj/item/mapping_unit/proc/prepare_mapper_images() as null
 	base_prefix = marker_prefix
 
 	if(!mask_icon)
@@ -105,22 +105,24 @@ CAPABILITIES(/obj/item/mapping_unit)
 	rel_add(src, nameof(map_image_cache), tmp, "bad")
 
 
-	debug_mappers_list = REGISTRY_MEMBERS(REGISTRY_MAPPING_UNITS)
-	debug_beacons_list = REGISTRY_MEMBERS(REGISTRY_MAPPING_BEACONS)
+	var/list/mappers /*: list(/datum) */ = REGISTRY_MEMBERS(REGISTRY_MAPPING_UNITS)
+	debug_mappers_list = mappers
+	var/list/beacons /*: list(/datum) */ = REGISTRY_MEMBERS(REGISTRY_MAPPING_BEACONS)
+	debug_beacons_list = beacons
 
 
 // its map display is torn down.
-/obj/item/mapping_unit/on_destroy(force)
+/obj/item/mapping_unit/on_destroy(force as num)
 	last_run()
 	..()
 
-/obj/item/mapping_unit/dropped(mob/user, equipping, slot)
+/obj/item/mapping_unit/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(loc != user) // Not just a juggle
 		hide_device()
 
 /// Requirement: a humanoid user (an unconscious one is ignored silently by the effect).
-/obj/item/mapping_unit/proc/can_use_mapper(mob/user, atom/target, obj/item/held)
+/obj/item/mapping_unit/proc/can_use_mapper(mob/user, atom/target, obj/item/held) as num|text
 	if(user.stat != CONSCIOUS)
 		return TRUE
 	if(!ishuman(user))
@@ -129,14 +131,14 @@ CAPABILITIES(/obj/item/mapping_unit)
 
 /// Old attack_self.
 /// Requirement: answers null to allow or a reason.
-/obj/item/mapping_unit/proc/can_use_mapper_holds(datum/act/op/A)
+/obj/item/mapping_unit/proc/can_use_mapper_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_use_mapper(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_use_mapper_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/item/mapping_unit/proc/interaction_self(datum/act/op/A)
+/obj/item/mapping_unit/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat != CONSCIOUS)
 		return TRUE
@@ -155,7 +157,7 @@ CAPABILITIES(/obj/item/mapping_unit)
 	return TRUE
 
 /// Old attack_hand.
-/obj/item/mapping_unit/proc/interaction_hand(datum/act/op/A)
+/obj/item/mapping_unit/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(cell && user.get_inactive_hand() == src) // click with empty off hand
 		to_chat(user,span_notice("You eject \the [cell] from \the [src]."))
@@ -168,7 +170,7 @@ CAPABILITIES(/obj/item/mapping_unit)
 	return TRUE
 
 /// Old attackby.
-/obj/item/mapping_unit/proc/interaction_item(datum/act/op/A)
+/obj/item/mapping_unit/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/W = A.held
 	if(istype(W,cell_type) && !cell)
@@ -177,11 +179,11 @@ CAPABILITIES(/obj/item/mapping_unit)
 		to_chat(user,span_notice("You insert \the [cell] into \the [src]."))
 	return OP_PASS
 
-/obj/item/mapping_unit/proc/first_run(mob/user)
+/obj/item/mapping_unit/proc/first_run(mob/user) as null
 	rel_set(src, nameof(hud_datum), new /datum/mini_hud/mapper(user.hud_used, src))
 	rel_set(src, nameof(hud_item), hud_datum.screenobjs[1])
 
-/obj/item/mapping_unit/proc/show_device(mob/user)
+/obj/item/mapping_unit/proc/show_device(mob/user) as null
 	if(!hud_datum)
 		first_run(user)
 	else
@@ -192,30 +194,30 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 /// Showing and refreshing its map (start_updates()/stop_updates()).
 /obj/item/mapping_unit/var/updating = FALSE as num
 
-/obj/item/mapping_unit/proc/start_updates()
+/obj/item/mapping_unit/proc/start_updates() as null
 	registry_join(REGISTRY_MAPPING_UNITS, src)
 	set_updating(TRUE)
 	refresh_map()
 
-/obj/item/mapping_unit/proc/stop_updates()
+/obj/item/mapping_unit/proc/stop_updates() as null
 	registry_leave(REGISTRY_MAPPING_UNITS, src)
 	set_updating(FALSE)
 	if(hud_item)
 		hud_item.off(FALSE)
 
-/obj/item/mapping_unit/proc/hide_device()
+/obj/item/mapping_unit/proc/hide_device() as null
 	hud_datum?.unapply_to_hud()
 
-/obj/item/mapping_unit/proc/last_run()
+/obj/item/mapping_unit/proc/last_run() as null
 	stop_updates()
 	rel_clear(src, nameof(hud_item))
 	rel_clear(src, nameof(hud_datum)) // its holder screen object goes with it
 
-/obj/item/mapping_unit/proc/mapping_unit_step(datum/act/timer/A)
+/obj/item/mapping_unit/proc/mapping_unit_step(datum/act/timer/A) as null
 	refresh_map()
 
 /// One refresh of the map: power, the hud's parts, then the map itself.
-/obj/item/mapping_unit/proc/refresh_map()
+/obj/item/mapping_unit/proc/refresh_map() as null
 	if(uses_power && !cell)
 		stop_updates()
 		return
@@ -240,7 +242,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 #define HOLOMAP_OTHER	2
 #define HOLOMAP_DEAD	3
 
-/obj/item/mapping_unit/proc/update_holomap()
+/obj/item/mapping_unit/proc/update_holomap() as null
 	var/turf/T = get_turf(src)
 	if(!T)//nullspace begone!
 		stop_updates()
@@ -251,7 +253,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 	var/T_z = T.z
 
 	var/atom/movable/screen/mapper/map/bgmap
-	var/list/extras = list()
+	var/list/extras /*: list(/atom/movable/screen/mapper/marker|/obj) */ = list()
 
 	var/map_cache_key = "[T_z]"
 	var/badmap = FALSE
@@ -276,7 +278,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 			map_app.icon = icon(holomaps_holoMiniMaps()[T.z])
 
 			// Apply markers
-			var/list/marker_images = list()
+			var/list/marker_images /*: list(/image) */ = list()
 			for(var/marker in GLOB.holomap_markers)
 				var/datum/holomap_marker/holomarker = GLOB.holomap_markers[marker]
 				if(holomarker.z == T_z && holomarker.filter & mapper_filter)
@@ -394,7 +396,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 
 	hud_item.update(bgmap, extras_holder, badmap ? FALSE : pinging)
 
-/obj/item/mapping_unit/proc/update_marker()
+/obj/item/mapping_unit/proc/update_marker() as null
 	marker_prefix = base_prefix
 	if (prefix_update_head)
 		if(ishuman(loc))
@@ -411,7 +413,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 				marker_prefix = prefix_update_rig["[rig.type]"]
 				return
 
-/obj/item/mapping_unit/proc/handle_marker(atom/movable/marker,TU_x,TU_y)
+/obj/item/mapping_unit/proc/handle_marker(atom/movable/marker,TU_x as num,TU_y as num) as null
 	marker.set_pixel_x(TU_x - 8) //16x16 icons, so to center.
 	marker.set_pixel_y(TU_y - 8)
 	animate(marker, alpha = 0, time = 5, easing = SINE_EASING)
@@ -427,7 +429,7 @@ REGISTRY_MEMBERSHIP(/obj/item/mapping_unit, REGISTRY_MAPPING_UNITS)
 
 REGISTRY_MEMBERSHIP(/obj/item/holomap_beacon, REGISTRY_MAPPING_BEACONS)
 
-/obj/item/holomap_beacon/proc/join_mapped_beacon(datum/act/timer/A)
+/obj/item/holomap_beacon/proc/join_mapped_beacon(datum/act/timer/A) as null
 	if(in_list) // mapped in turned on
 		in_list = TRUE
 		registry_join(REGISTRY_MAPPING_BEACONS, src)
@@ -438,7 +440,7 @@ CAPABILITIES(/obj/item/holomap_beacon)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/holomap_beacon/proc/interaction_self(datum/act/op/A)
+/obj/item/holomap_beacon/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!in_list)
 		in_list = TRUE
@@ -466,6 +468,6 @@ CAPABILITIES(/obj/item/holomap_beacon)
 #undef HOLOMAP_DEAD
 
 /// The starting cell (owns_one(starts =)) of a powered mapper.
-/obj/item/mapping_unit/proc/make_cell(current)
+/obj/item/mapping_unit/proc/make_cell(current /*: /datum|path|null */) /*returns: path*/
 	if(uses_power && cell_type)
 		return cell_type

@@ -21,12 +21,12 @@
 	attack_verb = "blasts"
 	var/exploding = FALSE as num
 
-/datum/blob_type/explosive_lattice/on_attack(obj/structure/blob/B, mob/living/victim, def_zone) // This doesn't use actual bombs since they're too strong and it would hurt the blob.
+/datum/blob_type/explosive_lattice/on_attack(obj/structure/blob/B, mob/living/victim, def_zone as text) // This doesn't use actual bombs since they're too strong and it would hurt the blob.
 	if(exploding) // We're busy, don't infinite loop us.
 		return
 
 	exploding = TRUE
-	for(var/mob/living/L in range(get_turf(victim), 1)) // We don't use orange(), in case there is more than one mob on the target tile.
+	for(var/mob/living/L in exterior_range(get_turf(victim), 1)) // We don't use orange(), in case there is more than one mob on the target tile.
 		if(L == victim) // Already hit.
 			continue
 		if(mob_rules_of(L).faction == faction) // No friendly fire
@@ -43,7 +43,8 @@
 	play_sfx(T, SFX_EXPLOSION) // Local sound.
 
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_PLAYERS)) // For everyone else.
-		if(M.z == T.z && get_dist(M, T) > world.view && !M.has_status(STAT_DEAFENED) && !istype(M.loc,/turf/space))
+		var/apart = exterior_deck_dist(M, T) // one deck, across an exterior page seam too
+		if(!isnull(apart) && apart > world.view && !M.has_status(STAT_DEAFENED) && !istype(M.loc,/turf/space))
 			M << 'sound/effects/explosionfar.ogg'
 
 	exploding = FALSE
@@ -53,5 +54,5 @@
 	if(!T)
 		return
 
-	for(var/mob/living/L in view(1, T))
+	for(var/mob/living/L in exterior_seen(1, T))
 		L.apply_body_effect(/datum/body_effect/blastshield, 30 SECONDS)

@@ -80,9 +80,10 @@
 #define DISPOSAL_SORT_UNTAGGED 2
 #define DISPOSAL_SORT_BODIES 3
 
-// Macro for easy use of boilerplate code for searching for a valid node connection.
+// Macro for easy use of boilerplate code for searching for a valid node connection: the stored neighbour (pipe_step()), never a
+// turf a dock seam resolves to, so door density never decides pipe connectivity.
 #define STANDARD_ATMOS_CHOOSE_NODE(node_num, direction) \
-	for(var/obj/machinery/atmospherics/target in get_step(src, direction)) { \
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, direction)) { \
 		if(can_be_node(target, node_num)) { \
 			rel_set(src, nameof(node##node_num), target); \
 			break; \
@@ -98,7 +99,7 @@
  * - [target][obj/item/stack]: the stack to split
  * - [amount]: amount to split by
  */
-/proc/fast_split_stack(obj/item/stack/target, amount)
+/proc/fast_split_stack(obj/item/stack/target, amount as num) as /obj/item/stack
 	if(!target.use(amount))
 		return null
 

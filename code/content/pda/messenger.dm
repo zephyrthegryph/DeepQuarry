@@ -6,25 +6,25 @@
 	template = "pda_messenger"
 
 	var/toff = 0 as num //If 1, messenger disabled
-	var/list/tnote  //Current Texts
+	var/list/tnote /* Current Texts */ //: list(list(text = json))
 	COOLDOWN_DECLARE(text_cooldown) //No text spamming
 
 	var/m_hidden = 0 as num // Is the PDA hidden from the PDA list?
-	var/active_conversation = null // New variable that allows us to only view a single conversation.
-	var/list/conversations    // For keeping up with who we have PDA messsages from.
-	var/list/fakepdas //So that fake PDAs show up in conversations for props. Namedlist of "fakeName" = fakeRef
+	var/active_conversation = null /* New variable that allows us to only view a single conversation. */ //: num|text|null
+	var/list/conversations /* For keeping up with who we have PDA messsages from. */ //: list(num|text)
+	var/list/fakepdas /* So that fake PDAs show up in conversations for props. Namedlist of "fakeName" = fakeRef */ //: list(text = text)
 
 /datum/data/pda/app/messenger/start()
 	. = ..()
 	unnotify()
 
-/datum/data/pda/app/messenger/update_ui(mob/user, list/data)
+/datum/data/pda/app/messenger/update_ui(mob/user, list/data /*: list(text = json) */)
 	data["silent"] = notify_silent						// does the pda make noise when it receives a message?
 	data["toff"] = toff									// is the messenger function turned off?
 	data["active_conversation"] = active_conversation	// Which conversation are we following right now?
 	data["enable_message_embeds"] = TRUE
 
-	set_has_back(active_conversation)
+	set_has_back(!!active_conversation)
 	if(active_conversation)
 		data["messages"] = (tnote || list())
 		for(var/c in tnote)
@@ -33,8 +33,8 @@
 				data["convo_job"] = sanitize(c["job"])
 				break
 	else
-		var/list/convopdas = list()
-		var/list/pdas = list()
+		var/list/convopdas /*: list(list(text = null|num|text)|list(text = text)) */ = list()
+		var/list/pdas /*: list(list(text = null|num|text)) */ = list()
 		for(var/obj/item/pda/P as anything in REGISTRY_MEMBERS(REGISTRY_PDAS))
 			var/datum/data/pda/app/messenger/PM = P.find_program(/datum/data/pda/app/messenger)
 
@@ -59,7 +59,7 @@
 		if(pda().cartridge)
 			data["charges"] = pda().cartridge.charges ? pda().cartridge.charges : 0
 
-/datum/data/pda/app/messenger/proc/ui_gate(datum/act/op/A)
+/datum/data/pda/app/messenger/proc/ui_gate(datum/act/op/A) as num
 	unnotify()
 	return TRUE
 
@@ -74,17 +74,17 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	op("Messenger Plugin", ui_act("Messenger Plugin", arg("plugin", schema_ref(/datum/data/pda/messenger_plugin)), arg("target", schema_ref(/obj/item/pda))), then(PROC_REF(ui_act_messenger_plugin)))
 	op("choice_Message", topic("choice=Message", arg("target", schema_ref(/obj/item/pda), optional = TRUE)), then(PROC_REF(topic_message)))
 
-/datum/data/pda/app/messenger/proc/ui_act_toggle_messenger(datum/act/op/A)
+/datum/data/pda/app/messenger/proc/ui_act_toggle_messenger(datum/act/op/A) as num
 	unnotify()
 	set_toff(!toff)
 	return OP_OK
 
-/datum/data/pda/app/messenger/proc/ui_act_toggle_ringer(datum/act/op/A)
+/datum/data/pda/app/messenger/proc/ui_act_toggle_ringer(datum/act/op/A) as num
 	unnotify()
 	set_notify_silent(!notify_silent)
 	return OP_OK
 
-/datum/data/pda/app/messenger/proc/ui_act_clear(datum/act/op/A, option)
+/datum/data/pda/app/messenger/proc/ui_act_clear(datum/act/op/A, option as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	. = TRUE
@@ -101,7 +101,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 
 	set_active_conversation(null)
 
-/datum/data/pda/app/messenger/proc/ui_act_message(datum/act/op/A, target)
+/datum/data/pda/app/messenger/proc/ui_act_message(datum/act/op/A, target /*: /obj/item/pda */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -114,7 +114,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	if(target_ref in conversations)            // Need to make sure the message went through, if not welp.
 		set_active_conversation(target_ref)
 
-/datum/data/pda/app/messenger/proc/ui_act_select_conversation(datum/act/op/A, target)
+/datum/data/pda/app/messenger/proc/ui_act_select_conversation(datum/act/op/A, target) as num
 	if(!ui_gate(A))
 		return FALSE
 	. = TRUE
@@ -123,7 +123,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 		if(P == n)
 			set_active_conversation(P)
 
-/datum/data/pda/app/messenger/proc/ui_act_messenger_plugin(datum/act/op/A, plugin_arg, target)
+/datum/data/pda/app/messenger/proc/ui_act_messenger_plugin(datum/act/op/A, plugin_arg /*: /datum/data/pda/messenger_plugin */, target /*: /obj/item/pda */) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -140,7 +140,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 		rel_set(plugin, nameof(/datum/data/pda/messenger_plugin::messenger), src)
 		plugin.user_act(user, P)
 
-/datum/data/pda/app/messenger/proc/ui_act_back(datum/act/op/A)
+/datum/data/pda/app/messenger/proc/ui_act_back(datum/act/op/A) as num
 	unnotify()
 	set_active_conversation(null)
 	return OP_OK
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 /datum/data/pda/app/messenger/op_topic_actor_ok(mob/actor)
 	return pda()?.can_use(actor)
 
-/datum/data/pda/app/messenger/proc/topic_message(datum/act/op/A, href_target)
+/datum/data/pda/app/messenger/proc/topic_message(datum/act/op/A, href_target /*: /obj/item/pda */) as num
 	var/mob/user = A.actor
 	unnotify()
 	var/obj/item/pda/P = href_target
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	return TRUE
 
 
-/datum/data/pda/app/messenger/proc/create_message(mob/living/U, obj/item/pda/P)
+/datum/data/pda/app/messenger/proc/create_message(mob/living/U, obj/item/pda/P) as null
 	open_request(src, /datum/prompt/text/pda_message, PROC_REF(message_entered), answerer = U, subject = P, target_expected = !isnull(P), title = name)
 
 /datum/prompt/text/pda_message
@@ -195,7 +195,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	if(!sender.can_use(answerer))
 		return "not sent"
 
-/datum/data/pda/app/messenger/proc/message_entered(datum/act/request/A)
+/datum/data/pda/app/messenger/proc/message_entered(datum/act/request/A) as null
 	if(isnull(A.request.value) || A.request.last_error == "gone")
 		return
 	SStgui.update_uis(src)
@@ -204,7 +204,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 		var/datum/data/pda/app/messenger/PM = P.find_program(/datum/data/pda/app/messenger)
 		send_message_answered(A.request.answerer, P, PM, readd_quotes(A.answer.value))
 
-/datum/data/pda/app/messenger/proc/send_message_answered(mob/living/U, obj/item/pda/P, datum/data/pda/app/messenger/PM, t)
+/datum/data/pda/app/messenger/proc/send_message_answered(mob/living/U, obj/item/pda/P, datum/data/pda/app/messenger/PM, t as text) as null
 	COOLDOWN_START(src, text_cooldown, 0.5 SECONDS)
 	// check if telecomms I/O route 1459 is stable
 	//var/telecomms_intact = telecomms_process(P.owner, owner, t)
@@ -247,10 +247,10 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 		to_chat(U, span_notice("ERROR: Messaging server is not responding.\n\n\
 			However, your message has been saved: ") + t)
 
-/datum/data/pda/app/messenger/proc/can_receive()
+/datum/data/pda/app/messenger/proc/can_receive() as num|text
 	return pda().owner && !toff && !hidden
 
-/datum/data/pda/app/messenger/proc/receive_message(list/data, ref)
+/datum/data/pda/app/messenger/proc/receive_message(list/data, ref as num|text) as null
 	add_tnote(list(data))
 	if(!LAZYFIND(conversations, ref))
 		add_conversations(ref)
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 		notify(span_bold("Message from [owner] ([job]), ") + "\"[message]\" (<a href='byond://?src=[REF(src)];choice=Message;target=[handle_text(ref)]'>Reply</a>)")
 
 /datum/data/pda/app/messenger/multicast
-/datum/data/pda/app/messenger/multicast/receive_message(list/data, ref)
+/datum/data/pda/app/messenger/multicast/receive_message(list/data, ref as num|text)
 	. = ..()
 
 	var/obj/item/pda/multicaster/M = pda()
@@ -272,7 +272,7 @@ CAPABILITIES(/datum/data/pda/app/messenger)
 	modified_message["owner"] = modified_message["owner"] + " \[Relayed]"
 	modified_message["target"] = handle_of(M)
 
-	var/list/targets = list()
+	var/list/targets /*: list(/obj/item/pda) */ = list()
 	for(var/obj/item/pda/pda in REGISTRY_MEMBERS(REGISTRY_PDAS))
 		if(pda.cartridge && pda.owner && is_type_in_list(pda.cartridge, M.cartridges_to_send_to))
 			targets |= pda
@@ -287,7 +287,7 @@ Generalized proc to handle GM fake prop messages, or future fake prop messages f
 We need a separate proc for this due to the "target" component and creation of a fake conversation entry.
 Invoked by /obj/item/pda/proc/createPropFakeConversation_admin(var/mob/M)
 */
-/datum/data/pda/app/messenger/proc/createFakeMessage(fakeName, fakeRef, fakeJob, sent, message)
+/datum/data/pda/app/messenger/proc/createFakeMessage(fakeName /*: text */, fakeRef as num|text, fakeJob /*: text */, sent as num, message as text) as null
 	receive_message(list("sent" = sent, "owner" = "[fakeName]", "job" = "[fakeJob]", "message" = "[message]", "target" = "[fakeRef]"), fakeRef)
 	if(!LAZYACCESS(fakepdas, fakeRef))
 		set_fakepdas_at(fakeRef, fakeName)

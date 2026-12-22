@@ -31,7 +31,7 @@ CAPABILITIES(/datum/antagonist/xenos/borer)
 	op("move_to_spawn", topic("move_to_spawn", arg("move_to_spawn", schema_ref(/mob/living), optional = TRUE)), needs(req_rights(R_ADMIN|R_EVENT)), then(PROC_REF(topic_move_to_spawn)))
 
 /// The panel's [put in host] link: nothing answered it.
-/datum/antagonist/xenos/borer/proc/topic_move_to_spawn(datum/act/op/A, mob/living/href_mob)
+/datum/antagonist/xenos/borer/proc/topic_move_to_spawn(datum/act/op/A, mob/living/href_mob) as null
 	if(istype(href_mob))
 		place_mob(href_mob)
 
@@ -48,8 +48,8 @@ CAPABILITIES(/datum/antagonist/xenos/borer)
 	player.add_objective(new /datum/objective/escape())
 
 /datum/antagonist/borer/place_mob(mob/living/mob)
-	var/mob/living/simple_mob/animal/borer/borer = mob
-	if(istype(borer))
+	if(istype(mob, /mob/living/simple_mob/animal/borer))
+		var/mob/living/simple_mob/animal/borer/borer = mob
 		var/mob/living/carbon/human/host
 		for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_MOBS))
 			if(H.stat != DEAD && !H.has_brain_worms())
@@ -72,8 +72,8 @@ CAPABILITIES(/datum/antagonist/xenos/borer)
 /datum/antagonist/borer/attempt_random_spawn()
 	if(CONFIG_GET(flag/aliens_allowed)) ..()
 
-/datum/antagonist/borer/proc/get_vents()
-	var/list/vents = list()
+/datum/antagonist/borer/proc/get_vents() as /list /*returns: list(/obj/machinery/atmospherics/unary/vent_pump)*/
+	var/list/vents /*: list(/obj/machinery/atmospherics/unary/vent_pump) */ = list()
 	for(var/obj/machinery/atmospherics/unary/vent_pump/temp_vent in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		if(!is_welded(temp_vent) && temp_vent.network && (temp_vent.loc.z in using_map.station_levels))
 			if(temp_vent.network.normal_members.len > 50)

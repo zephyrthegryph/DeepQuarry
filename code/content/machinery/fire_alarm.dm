@@ -16,7 +16,7 @@ FIRE ALARM
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	panel_open = FALSE
-	var/seclevel
+	var/seclevel as text|null
 	var/alarms_hidden = FALSE as num //If the alarms from this machine are visible on consoles
 
 	var/datum/looping_sound/alarm/fire_alarm/soundloop // Soundloops
@@ -68,17 +68,17 @@ CAPABILITIES(/obj/machinery/firealarm)
 	. = ..()
 	. += "Current security level: [seclevel]"
 
-/obj/machinery/firealarm/proc/sync_initial_security_level()
+/obj/machinery/firealarm/proc/sync_initial_security_level() as null
 	if(z in using_map.contact_levels)
 		set_security_level(GLOB.security_level ? get_security_level() : "green")
 
 
 // a sounding alarm is reset for its area.
-/obj/machinery/firealarm/on_destroy(force)
+/obj/machinery/firealarm/on_destroy(force as num)
 	reset()
 	..()
 
-/obj/machinery/firealarm/proc/offset_alarm()
+/obj/machinery/firealarm/proc/offset_alarm() as null
 	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? 26 : -26))
 	set_pixel_y((dir & 3) ? (dir == 1 ? -26 : 26) : 0)
 
@@ -106,47 +106,47 @@ CAPABILITIES(/obj/machinery/firealarm)
 		look.glow(level_glow(seclevel))
 
 /// The light of a security level on a detecting alarm.
-/obj/machinery/firealarm/proc/level_glow(level)
+/obj/machinery/firealarm/proc/level_glow(level as text) as /list /*returns: list(num|text)*/
 	switch(level)
 		if("blue")
-			return GLOW(2, 0.25, "#1024A9")
+			return GLOW(1.5, 1, "#1024A9")
 		if("delta")
 			return GLOW(4, 0.9, "#FF6633")
 		if("green")
-			return GLOW(2, 0.25, "#00ff00")
+			return GLOW(1.5, 1, "#00ff00")
 		if("orange")
-			return GLOW(2, 0.25, "#ff9900")
+			return GLOW(1.5, 1, "#ff9900")
 		if("red")
 			return GLOW(4, 0.9, "#ff0000")
 		if("violet")
-			return GLOW(2, 0.25, "#9933ff")
+			return GLOW(1.5, 1, "#9933ff")
 		if("yellow")
-			return GLOW(2, 0.25, "#ffff00")
+			return GLOW(1.5, 1, "#ffff00")
 	return null
 
 /// Heat behaviour rule: the detector trips above 200 C.
-/obj/machinery/firealarm/proc/rule_heat_alarm(datum/rule/rule)
+/obj/machinery/firealarm/proc/rule_heat_alarm(datum/rule/rule) as null
 	if(detecting)
 		alarm()
 
 /// Getting shot sets the alarm off (before the hit lands; the hit goes on).
-/obj/machinery/firealarm/proc/firealarm_shot(datum/act/hit/projectile/A)
+/obj/machinery/firealarm/proc/firealarm_shot(datum/act/hit/projectile/A) as text
 	alarm()
 	return HOOK_DECLINE
 
 /// An EMP may set the alarm off for a while (before the hit lands; the hit goes on).
-/obj/machinery/firealarm/proc/firealarm_emp(datum/act/hit/emp/A)
+/obj/machinery/firealarm/proc/firealarm_emp(datum/act/hit/emp/A) as text
 	var/severity = A.packet.severity
 	if(prob(50 / severity))
 		alarm(rand(30 / severity, 60 / severity))
 	return HOOK_DECLINE
 
-/obj/machinery/firealarm/proc/interaction_firealarm_trigger(datum/act/op/A)
+/obj/machinery/firealarm/proc/interaction_firealarm_trigger(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	alarm()
 	return OP_OK
 
-/obj/machinery/firealarm/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/firealarm/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	playsound(src, sounds_of(tool).use, 50, TRUE)
@@ -155,14 +155,14 @@ CAPABILITIES(/obj/machinery/firealarm)
 	return OP_OK
 
 /// The wirecutters behind the open panel: the wires come out and the alarm comes off the wall.
-/obj/machinery/firealarm/proc/wires_cut_out(datum/act/op/A)
+/obj/machinery/firealarm/proc/wires_cut_out(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	act_message(A.actor, src, MSG_SELF("You have cut the wires inside %T%."), MSG_OTHERS(span_warning("%U% has cut the wires inside %T%!")))
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	new /obj/item/stack/cable_coil(get_turf(src), 5)
 	return dismantle() ? OP_OK : OP_DECLINE
 
-/obj/machinery/firealarm/proc/multitool_used(datum/act/op/A)
+/obj/machinery/firealarm/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		return OP_OK
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 /// One interval of the lockdown countdown (started_work): nothing in this fork starts it on a plain firealarm (only /obj/machinery/partyalarm has
 /// a live caller), so an idle alarm costs nothing; a powered one counts down while `timing` and trips the alarm at zero. Hotspots reach an alarm
 /// through its heat rule, not a poll.
-/obj/machinery/firealarm/proc/work_step(datum/act/timer/A)
+/obj/machinery/firealarm/proc/work_step(datum/act/timer/A) as num
 	if(time > 0)
 		time = max(time - (MACHINE_SERVICE_INTERVAL / 10), 0)
 	if(time <= 0)
@@ -192,11 +192,11 @@ CAPABILITIES(/obj/machinery/firealarm)
 	if(!after_pending(src, "power_settle"))
 		after(src, rand(0 SECONDS,1.5 SECONDS), PROC_REF(power_change_settle), key = "power_settle")
 
-/obj/machinery/firealarm/proc/firealarm_use_ready(datum/act/op/A)
+/obj/machinery/firealarm/proc/firealarm_use_ready(datum/act/op/A) /*returns: path*/
 	return (!A.actor.stat && operable()) ? null : MSG(req_failed)
 
 
-/obj/machinery/firealarm/proc/interaction_firealarm_use(datum/act/op/A)
+/obj/machinery/firealarm/proc/interaction_firealarm_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	add_fingerprint(user)
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 		alarm(0, user)
 	return OP_OK
 
-/obj/machinery/firealarm/proc/reset(mob/user)
+/obj/machinery/firealarm/proc/reset(mob/user) as null
 	if(!(working))
 		return
 	var/area/area = get_area(src)
@@ -218,12 +218,12 @@ CAPABILITIES(/obj/machinery/firealarm)
 	if(user)
 		log_game("[user] reset a fire alarm at [COORD(src)]")
 
-/obj/machinery/firealarm/proc/alarm(duration = 0, mob/user)
+/obj/machinery/firealarm/proc/alarm(duration = 0 as num, mob/user) as null
 	if(!(working))
 		return
 	var/area/area = get_area(src)
 	if(!firewarn && !alarms_hidden)
-		GLOB.global_announcer.autosay("Tripped [area]", "Fire Alarm Monitor", DEPARTMENT_ENGINEERING)
+		GLOB.global_announcer.autosay("Fire alarm triggered in [strip_improper(area.name)].", "Fire Alarm Monitor", DEPARTMENT_ENGINEERING)
 	for(var/obj/machinery/firealarm/FA in area_contents_of_type(area, /obj/machinery/firealarm))
 		GLOB.fire_alarm.triggerAlarm(loc, FA, duration, hidden = alarms_hidden)
 		FA.soundloop?.start() // Mapped alarms may be triggered before Initialize creates this.
@@ -232,7 +232,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 	if(user)
 		log_game("[user] triggered a fire alarm at [COORD(src)]")
 
-/obj/machinery/firealarm/proc/set_security_level(newlevel)
+/obj/machinery/firealarm/proc/set_security_level(newlevel as text) as null
 	set_seclevel(newlevel)
 
 /obj/machinery/partyalarm
@@ -251,7 +251,7 @@ CAPABILITIES(/obj/machinery/firealarm)
 // TGUI migration. PartyAlarm.tsx handles both clear-text
 // (humans/AI) and scrambled (everyone else) display via a data flag.
 
-/obj/machinery/partyalarm/proc/interaction_partyalarm_use(datum/act/op/A)
+/obj/machinery/partyalarm/proc/interaction_partyalarm_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || !operable())
 		return OP_OK
@@ -273,13 +273,13 @@ CAPABILITIES(/obj/machinery/partyalarm)
 MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 
 /// The button answers someone who is awake, and only while it works.
-/obj/machinery/partyalarm/proc/button_usable(datum/act/op/A)
+/obj/machinery/partyalarm/proc/button_usable(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (!user.stat && operable()) ? null : MSG(partyalarm/unusable)
 
 /obj/machinery/partyalarm/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	var/area/here = get_area(src)
 	data["party_on"] = !!here?.party
 	data["timing"] = !!timing
@@ -287,7 +287,7 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	data["time"] = time
 	return data
 
-/obj/machinery/partyalarm/proc/reset()
+/obj/machinery/partyalarm/proc/reset() as null
 	if(!(working))
 		return
 	var/area/A = get_area(src)
@@ -295,7 +295,7 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	A.partyreset()
 	return
 
-/obj/machinery/partyalarm/proc/alarm()
+/obj/machinery/partyalarm/proc/alarm() as null
 	if(!(working))
 		return
 	var/area/A = get_area(src)
@@ -303,25 +303,25 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 	A.partyalert()
 	return
 
-/obj/machinery/partyalarm/proc/ui_act_reset(datum/act/op/A)
+/obj/machinery/partyalarm/proc/ui_act_reset(datum/act/op/A) as num
 	reset()
 	return TRUE
 
-/obj/machinery/partyalarm/proc/ui_act_alarm(datum/act/op/A)
+/obj/machinery/partyalarm/proc/ui_act_alarm(datum/act/op/A) as num
 	alarm()
 	return TRUE
 
-/obj/machinery/partyalarm/proc/ui_act_time(datum/act/op/A, value)
+/obj/machinery/partyalarm/proc/ui_act_time(datum/act/op/A, value as num) as num
 	set_timing(value)
 	return TRUE
 
-/obj/machinery/partyalarm/proc/ui_act_tp(datum/act/op/A, value)
+/obj/machinery/partyalarm/proc/ui_act_tp(datum/act/op/A, value as num) as num
 	var/tp = value
 	set_time(time + tp)
 	set_time(min(max(round(time), 0), 120))
 	return TRUE
 
-/obj/machinery/firealarm/proc/power_change_settle()
+/obj/machinery/firealarm/proc/power_change_settle() as null
 	// Looping Red/Violet/Orange Alarms
 	if(!soundloop)
 		return
@@ -341,14 +341,14 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 			causality.start()
 
 /// A wall-mounted fire alarm the map did not offset sits on the wall it faces.
-/obj/machinery/firealarm/proc/roll_wall_offset(datum/roller/R)
+/obj/machinery/firealarm/proc/roll_wall_offset(datum/roller/R) as /list /*returns: list(num)*/
 	if(!pixel_x && !pixel_y)
 		offset_alarm()
 	return list(pixel_x, pixel_y)
 
 /// Starts or stops one of the supermatter alarm loops ("eng", "crit" or "causality") on this alarm; the warn flag lets
 /// power_change_settle() resume it after a blackout.
-/obj/machinery/firealarm/proc/set_sm_alarm(kind, on)
+/obj/machinery/firealarm/proc/set_sm_alarm(kind as text, on as num) as null
 	var/datum/looping_sound/loop
 	switch(kind)
 		if("eng")
@@ -368,7 +368,7 @@ MSG_DEF_SELF(partyalarm/unusable, "You can't work the button.")
 		loop.stop()
 
 /// Every fire alarm in an engineering area on a station level: the ones the supermatter sounds.
-/proc/engineering_fire_alarms()
+/proc/engineering_fire_alarms() as /list /*returns: list(/obj/machinery/firealarm)*/
 	. = list()
 	for(var/type, area in GLOB.areas_by_type)
 		if(!istype(area, /area/engineering))

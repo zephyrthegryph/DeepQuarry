@@ -21,7 +21,7 @@
 	return data
 
 /// /datum/song's window data.
-/datum/song/proc/ui_data_datum_song(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/song/proc/ui_data_datum_song(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["using_instrument"] = using_instrument()?.name || "No instrument loaded!"
 	data["octaves"] = round(note_shift / 12, 0.01)
@@ -39,7 +39,7 @@
 	data["instrument_ready"] = using_instrument()?.ready()
 	data["bpm"] = round(60 SECONDS / tempo)
 	data["lines"] = list()
-	var/linecount
+	var/linecount /*: num */
 	for(var/line in lines)
 		linecount++
 		data["lines"] += list(list(
@@ -65,13 +65,13 @@
 	data["max_lines"] = MUSIC_MAXLINES
 	return data
 
-/datum/song/proc/ui_gate(datum/act/op/A)
+/datum/song/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!istype(user))
 		return FALSE
 	return TRUE
 
-/datum/song/proc/ui_act_play_music(datum/act/op/A)
+/datum/song/proc/ui_act_play_music(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -81,7 +81,7 @@
 		stop_playing()
 	return TRUE
 
-/datum/song/proc/ui_act_set_instrument_id(datum/act/op/A, id_arg)
+/datum/song/proc/ui_act_set_instrument_id(datum/act/op/A, id_arg) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_id = reject_bad_name(LOWER_TEXT(id_arg), max_length = 20, allow_numbers = TRUE, cap_after_symbols = FALSE)
@@ -89,7 +89,7 @@
 		set_id(new_id)
 	return TRUE
 
-/datum/song/proc/ui_act_change_instrument(datum/act/op/A, new_instrument_arg)
+/datum/song/proc/ui_act_change_instrument(datum/act/op/A, new_instrument_arg) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_instrument = new_instrument_arg
@@ -101,7 +101,7 @@
 	set_instrument(new_instrument)
 	return TRUE
 
-/datum/song/proc/ui_act_tempo(datum/act/op/A, tempo_change)
+/datum/song/proc/ui_act_tempo(datum/act/op/A, tempo_change) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/move_direction = tempo_change
@@ -115,17 +115,17 @@
 
 //SONG MAKING
 
-/datum/song/proc/song_title(datum/act/op/A)
+/datum/song/proc/song_title(datum/act/op/A) as text
 	return name
 
-/datum/song/proc/instrument_title(datum/act/op/A)
+/datum/song/proc/instrument_title(datum/act/op/A) as text
 	return parent()?.name
 
 /// An import as long as the editor holds asks whether to keep editing it (a "Yes" to one over the limit ends the import: press it again to paste anew).
-/datum/song/proc/import_too_long(datum/act/op/A)
+/datum/song/proc/import_too_long(datum/act/op/A) as num
 	return length_char(A.step_value("song")) >= MUSIC_MAXLINES * MUSIC_MAXLINECHARS
 
-/datum/song/proc/ui_act_import_song(datum/act/op/A)
+/datum/song/proc/ui_act_import_song(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/song_text = A.step_value("song")
@@ -142,7 +142,7 @@
 	multiline = TRUE
 	timeout = 0
 
-/datum/prompt/text/song_import/normalize(given)
+/datum/prompt/text/song_import/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/choice/song_import_continue
@@ -152,13 +152,13 @@
 	buttons = TRUE
 	timeout = 0
 
-/datum/song/proc/ui_act_start_new_song(datum/act/op/A)
+/datum/song/proc/ui_act_start_new_song(datum/act/op/A) as num
 	name = ""
 	set_lines(list())
 	set_tempo(sanitize_tempo(5)) // default 120 BPM
 	return OP_OK
 
-/datum/song/proc/ui_act_add_new_line(datum/act/op/A)
+/datum/song/proc/ui_act_add_new_line(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/value = A.step_value("line")
@@ -167,7 +167,7 @@
 	append_answered_line(value)
 	return TRUE
 
-/datum/song/proc/ui_act_delete_line(datum/act/op/A, line_deleted)
+/datum/song/proc/ui_act_delete_line(datum/act/op/A, line_deleted) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/line_to_delete = line_deleted
@@ -177,14 +177,14 @@
 	return TRUE
 
 /// The line a modify button names is one of the song's.
-/datum/song/proc/line_exists(datum/act/op/A)
+/datum/song/proc/line_exists(datum/act/op/A) as num
 	var/line = A.args["line_editing"]
 	return isnum(line) && line >= 1 && line <= length(lines)
 
-/datum/song/proc/edited_line(datum/act/op/A)
+/datum/song/proc/edited_line(datum/act/op/A) as text
 	return lines[A.args["line_editing"]]
 
-/datum/song/proc/ui_act_modify_line(datum/act/op/A, line_editing)
+/datum/song/proc/ui_act_modify_line(datum/act/op/A, line_editing as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(line_editing > lines.len || line_editing < 1 || !in_range(parent(), A.actor))
@@ -194,7 +194,7 @@
 
 //MODE STUFF
 
-/datum/song/proc/ui_act_set_sustain_mode(datum/act/op/A, new_mode_arg)
+/datum/song/proc/ui_act_set_sustain_mode(datum/act/op/A, new_mode_arg as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_mode = new_mode_arg
@@ -203,7 +203,7 @@
 	set_sustain_mode(new_mode)
 	return TRUE
 
-/datum/song/proc/ui_act_set_note_shift(datum/act/op/A, amount_arg)
+/datum/song/proc/ui_act_set_note_shift(datum/act/op/A, amount_arg) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/amount = amount_arg
@@ -212,7 +212,7 @@
 	set_note_shift(clamp(amount, note_shift_min, note_shift_max))
 	return TRUE
 
-/datum/song/proc/ui_act_set_volume(datum/act/op/A, amount)
+/datum/song/proc/ui_act_set_volume(datum/act/op/A, amount as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/new_volume = amount
@@ -221,7 +221,7 @@
 	set_volume(new_volume)
 	return TRUE
 
-/datum/song/proc/ui_act_set_dropoff_volume(datum/act/op/A, amount)
+/datum/song/proc/ui_act_set_dropoff_volume(datum/act/op/A, amount as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/dropoff_threshold = amount
@@ -230,11 +230,11 @@
 	set_dropoff_volume(dropoff_threshold)
 	return TRUE
 
-/datum/song/proc/ui_act_toggle_sustain_hold_indefinitely(datum/act/op/A)
+/datum/song/proc/ui_act_toggle_sustain_hold_indefinitely(datum/act/op/A) as num
 	set_full_sustain_held_note(!full_sustain_held_note)
 	return OP_OK
 
-/datum/song/proc/ui_act_set_repeat_amount(datum/act/op/A, amount)
+/datum/song/proc/ui_act_set_repeat_amount(datum/act/op/A, amount as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(playing)
@@ -245,7 +245,7 @@
 	set_repeats(repeat_amount)
 	return TRUE
 
-/datum/song/proc/ui_act_edit_sustain_mode(datum/act/op/A, amount)
+/datum/song/proc/ui_act_edit_sustain_mode(datum/act/op/A, amount as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	var/sustain_amount = amount
@@ -260,9 +260,12 @@
 /**
  * Parses a song the user has input into lines and stores them.
  */
-/datum/song/proc/ParseSong(mob/user, new_song)
+/datum/song/proc/ParseSong(mob/user, new_song as text) as null
 	//split into lines
-	set_lines(islist(new_song) ? new_song : splittext(new_song, "\n"))
+	if(islist(new_song))
+		set_lines(new_song)
+	else
+		set_lines(splittext(new_song, "\n"))
 	if(lines.len)
 		var/bpm_string = "BPM: "
 		if(findtext(lines[1], bpm_string, 1, length(bpm_string) + 1))
@@ -284,7 +287,7 @@
 			else
 				linenum++
 
-/datum/song/proc/append_answered_line(value)
+/datum/song/proc/append_answered_line(value as text) as null
 	if(length(value) > MUSIC_MAXLINECHARS)
 		value = copytext(value, 1, MUSIC_MAXLINECHARS)
 	add_lines(value)
@@ -293,7 +296,7 @@
 	max_len = MUSIC_MAXLINECHARS
 	timeout = 0
 
-/datum/prompt/text/song_line/normalize(given)
+/datum/prompt/text/song_line/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/song_line/add

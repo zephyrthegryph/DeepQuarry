@@ -1,10 +1,10 @@
 /datum/locations
 	var/name as text|null
 	var/desc as text|null
-	var/list/children = list() // ALLOW(instance_list): d: location tree children
-	var/parent
+	var/list/children = list() /* ALLOW(instance_list): d: location tree children */ //: list(/datum/locations)
+	var/parent //: /datum|null
 
-/datum/locations/New(creator)
+/datum/locations/New(creator /*: /datum */)
 	if(creator)
 		parent = creator
 

@@ -4,7 +4,6 @@ import {
   Button,
   ColorBox,
   Dropdown,
-  Image,
   Input,
   LabeledList,
   Section,
@@ -150,7 +149,6 @@ export const VoreContentsPanel = (props: {
                   <Stack.Item color="label">Destination:</Stack.Item>
                   <Stack.Item>
                     <Dropdown
-                      searchInput
                       onSelected={(value) => onTargetBely(value)}
                       options={bellyDropdownNames!}
                       selected={bellyValueToName(targetBelly)}
@@ -266,10 +264,15 @@ export const VoreContentsPanel = (props: {
                           }
                         }}
                       >
-                        <Image
-                          src={`data:image/jpeg;base64,${thing.icon}`}
-                          width="64px"
-                          height="64px"
+                        <img
+                          alt=""
+                          src={
+                            thing.icon
+                              ? `data:image/png;base64,${thing.icon}`
+                              : undefined
+                          }
+                          width={64}
+                          height={64}
                           style={{
                             marginLeft: '-5px',
                           }}

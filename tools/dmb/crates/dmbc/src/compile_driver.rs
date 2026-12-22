@@ -5,9 +5,14 @@ use crate::{cold, driver_facts, engine::EngineSnapshot, lowering::LoweringConfig
 use dm_ir::Resolver;
 use dm_tree::frontend::ColdFrontend;
 
+pub struct BuildLock {
+    _destination: std::fs::File,
+    _checkout: std::fs::File,
+}
+
 /// Hold this handle through capture, compilation and installation. Independent
 /// worktrees have distinct locks; two processes targeting one manifest serialize.
-pub fn acquire_build_lock(project: &std::path::Path) -> std::io::Result<std::fs::File> {
+pub fn acquire_build_lock(project: &std::path::Path) -> std::io::Result<BuildLock> {
     let directory = project
         .parent()
         .ok_or_else(|| {
@@ -21,8 +26,22 @@ pub fn acquire_build_lock(project: &std::path::Path) -> std::io::Result<std::fs:
         .create(true)
         .truncate(false)
         .open(directory.join("build.lock"))?;
-    crate::request_lease::acquire(&file)?;
-    Ok(file)
+    // Old daemons take the checkout lock exclusively. New requests can
+    // coexist until they target the same DMB/RSC pair, regardless of defines.
+    let started = std::time::Instant::now();
+    crate::request_lease::acquire_shared(&file)?;
+    let stem = project.file_stem().ok_or_else(|| {
+        std::io::Error::new(std::io::ErrorKind::InvalidInput, "manifest has no output stem")
+    })?.to_string_lossy().to_lowercase();
+    let id = xxhash_rust::xxh3::xxh3_128(stem.as_bytes());
+    let destination = std::fs::OpenOptions::new()
+        .read(true).write(true).create(true).truncate(false)
+        .open(directory.join(format!("build-{id:032x}.lock")))?;
+    crate::request_lease::acquire(&destination)?;
+    if started.elapsed().as_millis() >= 250 {
+        crate::daemon_eprintln!("native build lease: {} waited {:.3}s", project.display(), started.elapsed().as_secs_f64());
+    }
+    Ok(BuildLock { _destination: destination, _checkout: file })
 }
 
 /// Resolve source scalar constants once, using the same backend spelling rules
@@ -305,6 +324,7 @@ pub fn prepare_revision_observed_with_memo_on_executor<R: Resolver>(
     observer: Option<&cold::ColdObserver<'_>>,
     memo: Option<&crate::lowering_memo::ProcedureMemo>,
     retained: Option<crate::retained_output::RetainedOutput<'_>>,
+    backend: cold::Backend,
 ) -> Result<cold::Prepared, cold::ColdError> {
     prepare_observed_input(
         frontend,
@@ -322,6 +342,7 @@ pub fn prepare_revision_observed_with_memo_on_executor<R: Resolver>(
         Some(frontend),
         Some(executor),
         retained,
+        backend,
     )
 }
 
@@ -367,6 +388,7 @@ fn compile_observed_input<R: Resolver>(
         revision,
         Some(executor),
         None,
+        cold::Backend::Compatibility,
     )?
     .into_full()?
     .compose_borrowed(engine_bytes, frontend, values, stage, executor, observer)
@@ -389,6 +411,7 @@ fn prepare_observed_input<R: Resolver>(
     revision: Option<&dm_tree::frontend::FrontendRevision>,
     executor: Option<&dm_exec::BuildExecutor>,
     retained: Option<crate::retained_output::RetainedOutput<'_>>,
+    backend: cold::Backend,
 ) -> Result<cold::Prepared, cold::ColdError> {
     let owned_executor;
     let executor = match executor {
@@ -443,5 +466,21 @@ fn prepare_observed_input<R: Resolver>(
         revision,
         executor,
         retained,
+        backend,
     )
+}
+
+#[test]
+fn independent_manifests_can_compile_concurrently() {
+    let dir = crate::test_scratch::root().join(format!("manifest-locks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let first = acquire_build_lock(&dir.join("test.dme")).unwrap();
+    let second = acquire_build_lock(&dir.join("rtbench.dme")).unwrap();
+    let id = xxhash_rust::xxh3::xxh3_128(b"test");
+    let contender = std::fs::OpenOptions::new().read(true).write(true)
+        .open(dir.join(format!(".dmbc/build-{id:032x}.lock"))).unwrap();
+    assert!(fs2::FileExt::try_lock_exclusive(&contender).is_err());
+    drop(first);
+    fs2::FileExt::try_lock_exclusive(&contender).unwrap();
+    drop(second);
 }

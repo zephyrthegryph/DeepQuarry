@@ -3,7 +3,7 @@
 // user per action, the look's full coverage, and the self-mark detector.
 
 /datum/capability/dx_review
-	var/label
+	var/label //: text|null
 
 /datum/capability/dx_review/examine(atom/holder, mob/user)
 	return list(label)
@@ -15,7 +15,7 @@
 /datum/capability/dx_review/b
 /datum/capability/dx_review/c
 
-/proc/dx_review_cap(path, label, layer_order, examine_order)
+/proc/dx_review_cap(path /*: path */, label as text, layer_order as num, examine_order as num) as /datum/capability/dx_review
 	var/datum/capability/dx_review/C = new path
 	C.set_label(label)
 	C.layer_order = layer_order
@@ -27,13 +27,13 @@
 	var/timed_flag = FALSE
 
 
-/obj/cap_fixture/dx_review/declared_capabilities(list/into)
+/obj/cap_fixture/dx_review/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += dx_review_cap(/datum/capability/dx_review/a, "a")
 	into += dx_review_cap(/datum/capability/dx_review/b, "b", layer_order = 100, examine_order = -1)
 	into += dx_review_cap(/datum/capability/dx_review/c, "c")
 
-/obj/cap_fixture/dx_review/replaced/declared_capabilities(list/into)
+/obj/cap_fixture/dx_review/replaced/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	var/list/kept = replace(into, /datum/capability/dx_review/a, dx_review_cap(/datum/capability/dx_review/a, "a2"))
 	into.Cut()

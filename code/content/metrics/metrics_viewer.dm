@@ -7,7 +7,7 @@
 // tools/admin-viewer/src/auth.ts verifies the same construction.
 
 /// The signed token for `user`, or null when the viewer isn't configured.
-/proc/metrics_viewer_token(client/user)
+/proc/metrics_viewer_token(client/user) as text
 	var/secret = CONFIG_GET(string/metrics_viewer_secret)
 	if(!secret || !admin_can(user, 0))
 		return null
@@ -21,7 +21,7 @@
 	return "[payload]|[signature]"
 
 /// The viewer URL with `user`'s token, or null when the viewer isn't configured.
-/proc/metrics_viewer_link(client/user, page = "")
+/proc/metrics_viewer_link(client/user, page = "" as text) as text
 	var/base = CONFIG_GET(string/metrics_viewer_url)
 	var/token = metrics_viewer_token(user)
 	if(!base || !token)

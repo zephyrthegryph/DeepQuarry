@@ -38,31 +38,31 @@ CAPABILITIES(/obj/tf_site)
 	return null
 
 /// Requirement: the actor wears no mask (a slot read: the ledger publishes every change of a slot).
-/obj/tf_site/proc/mask_off(datum/act/op/A)
+/obj/tf_site/proc/mask_off(datum/act/op/A) /*returns: path*/
 	var/mob/M = A.actor
 	return M.get_equipped_item(SLOT_ID_MASK) ? MSG(tf/masked) : null
 
-/obj/tf_site/proc/never_ok(datum/act/op/A)
+/obj/tf_site/proc/never_ok(datum/act/op/A) /*returns: path*/
 	return MSG(tf/masked)
 
 /// Requirement over a tracked var that the op's own start handler writes.
-/obj/tf_site/proc/under_limit(datum/act/op/A)
+/obj/tf_site/proc/under_limit(datum/act/op/A) /*returns: path*/
 	return amount < 5 ? null : MSG(tf/masked)
 
-/obj/tf_site/proc/bump_amount(datum/act/op/A)
+/obj/tf_site/proc/bump_amount(datum/act/op/A) as null
 	set_amount(amount + 1)
 
-/obj/tf_site/proc/on_start(datum/act/op/A)
+/obj/tf_site/proc/on_start(datum/act/op/A) as null
 	started++
 
-/obj/tf_site/proc/dyn_text(datum/act/op/A)
+/obj/tf_site/proc/dyn_text(datum/act/op/A) as /list
 	return msg_text("You heft the [name] for [A.actor.name] to see.")
 
-/obj/tf_site/proc/finished(datum/act/op/A)
+/obj/tf_site/proc/finished(datum/act/op/A) as num
 	done++
 	return OP_OK
 
-/obj/tf_site/proc/hold_ended()
+/obj/tf_site/proc/hold_ended() as null
 	ended++
 
 #endif

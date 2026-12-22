@@ -24,9 +24,9 @@
 	///Our local copy of (non-priority) overlays without byond magic. Use procs in SSoverlays to manipulate
 	///Overlays that should remain on top and not normally removed when using cut_overlay functions, like c4.
 	/// A list, or a single overlay when there is only one (see add_overlay()).
-	var/tmp/priority_overlays
+	var/tmp/priority_overlays //: list(/image|/mutable_appearance)|null
 	///vis overlays managed by SSvis_overlays to automaticaly turn them like other overlays
-	var/tmp/list/managed_vis_overlays
+	var/tmp/list/managed_vis_overlays //: list(/obj/effect)
 
 	// Track if we are already had initialize() called to prevent double-initialization.
 	//var/initialized = FALSE // using the atom flags
@@ -69,7 +69,7 @@
 	if (length(overlays))
 		overlays.Cut()
 	if (islist(priority_overlays))
-		var/list/prio = priority_overlays
+		var/list/prio /*: list(/image|/mutable_appearance) */ = priority_overlays
 		prio.Cut()
 	set_priority_overlays(null)
 	if (length(managed_vis_overlays))
@@ -78,28 +78,28 @@
 
 /// An atom's surface germ count: a lazy field (atom_misc), GERM_LEVEL_AMBIENT while unset.
 /// Organs keep their own infection var and override germs() and set_germs().
-/atom/proc/germs()
+/atom/proc/germs() as num
 	var/held = STATE_PEEK(src, atom_misc, surface_germs)
 	return isnull(held) ? GERM_LEVEL_AMBIENT : held
 
-/atom/proc/set_germs(value)
+/atom/proc/set_germs(value as num) as null
 	STATE_SET(src, atom_misc, surface_germs, value == GERM_LEVEL_AMBIENT ? null : value)
 
 /// Shift this atom's surface germ count (never below 0). Organs override it
 /// with their infection clamp. The one writer for reagents and cleaning (P2-K5).
-/atom/proc/adjust_germ_level(amount)
+/atom/proc/adjust_germ_level(amount as num) as null
 	set_germs(max(0, germs() + amount))
 
-/atom/proc/reveal_blood()
+/atom/proc/reveal_blood() as null
 	return
 
-/atom/proc/assume_air(datum/gas_mixture/giver)
+/atom/proc/assume_air(datum/gas_mixture/giver) as num
 	return null
 
-/atom/proc/remove_air(amount)
+/atom/proc/remove_air(amount as num) as /datum/gas_mixture
 	return null
 
-/atom/proc/return_air()
+/atom/proc/return_air() as /datum/gas_mixture
 	if(loc)
 		return loc.return_air()
 	else
@@ -108,7 +108,7 @@
 // Convenience proc to see if a container is open for chemistry handling
 // returns true if open
 // false if closed
-/atom/proc/is_open_container()
+/atom/proc/is_open_container() as num
 	var/datum/capability/lib/reagent_container/C = cap_of(src, CAP_REAGENT_CONTAINER)
 	if(C)
 		return !C.sealed && (!C.lid || reagent_container_lid_open(src))
@@ -116,12 +116,12 @@
 
 /// Whether a container without the reagent_container capability is open: its OPENCONTAINER flag. The flag bits of an atom are not tracked (lifecycle
 /// bits change inside a draw), so a flag that changes while the thing lives goes through set_open_by_flag(), which publishes this key.
-/atom/proc/open_by_flag()
+/atom/proc/open_by_flag() as num
 	return !!(flags & OPENCONTAINER)
 READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 
 /// Opens or closes a container that is open by its flag and tells what draws it.
-/atom/proc/set_open_by_flag(open)
+/atom/proc/set_open_by_flag(open as num) as null
 	var/was = open_by_flag()
 	if(open)
 		flags |= OPENCONTAINER
@@ -141,38 +141,37 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 
 // Used to be for the PROXMOVE flag, but that was terrible, so instead it's just here as a stub for
 // all the atoms that still have the proc, but get events other ways.
-/atom/proc/HasProximity(turf/T, atom/movable/arrived, old_loc) // arrived: the atom itself (not a handle)
+/atom/proc/HasProximity(turf/T, atom/movable/arrived, old_loc /*: /atom */) as num // arrived: the atom itself (not a handle)
 	SHOULD_NOT_SLEEP(TRUE)
 	return
 
 /// Hooked on the turfs sense_proximity() watches: something entered one of them.
-/atom/proc/on_proximity_turf_entered(datum/act/notice/A)
+/atom/proc/on_proximity_turf_entered(datum/notice/observer_turf_entered/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/turf/source = A.target
-	var/datum/notice/observer_turf_entered/event = A
-	HasProximity(source, event.arrived, event.old_loc)
+	HasProximity(source, A.arrived, A.old_loc)
 
 //Register listeners on turfs in a certain range. Entries call HasProximity(turf, arrived, old_loc);
 // `callback` is kept for the callers' readability and must be HasProximity.
-/atom/proc/sense_proximity(range = 1 as num, callback)
+/atom/proc/sense_proximity(range = 1 as num, callback as text) as null
 	ASSERT(callback)
 	ASSERT(isturf(loc))
-	var/list/turfs = trange(range, src)
+	var/list/turfs /*: list(/turf) */ = trange(range, src)
 	for(var/turf/T as anything in turfs)
 		observe(T, /datum/notice/observer_turf_entered, src, then(PROC_REF(on_proximity_turf_entered)))
 
 //Unregister from prox listening in a certain range. You should do this BEFORE you move, but if you
 // really can't, then you can set the center where you moved from.
-/atom/proc/unsense_proximity(range = 1 as num, callback, center)
+/atom/proc/unsense_proximity(range = 1 as num, callback as text, center /*: /turf */) as null
 	ASSERT(isturf(center) || isturf(loc))
-	var/list/turfs = trange(range, center ? center : src)
+	var/list/turfs /*: list(/turf) */ = trange(range, center ? center : src)
 	for(var/turf/T as anything in turfs)
 		unobserve(T, /datum/notice/observer_turf_entered, src)
 
 
 /atom
 
-/atom/proc/emp_act(severity, recursive)
+/atom/proc/emp_act(severity as num, recursive as num) as num
 	SHOULD_CALL_PARENT(TRUE)
 	recursive++
 	if(recursive > 5) //After a certain depth, we're just going to assume that it's too insulated to be EMP'd.
@@ -194,7 +193,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 	PUBLISH(src, atom_emp_act, severity = severity, protection = protection)
 	return protection
 
-/atom/proc/bullet_act(obj/item/projectile/P, def_zone)
+/atom/proc/bullet_act(obj/item/projectile/P, def_zone as text) as num|null
 	var/datum/act/shoot/round = ACT_ATTEMPT(src, shoot, P, def_zone)
 	if(ACT_REFUSED_BY(round))
 		return
@@ -209,14 +208,14 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 
 /// The projectile adapter: how much of a round this atom catches. Types whose
 /// shape changes that (grilles, girders, barricades) override this, not bullet_act().
-/atom/proc/projectile_damage(obj/item/projectile/P, def_zone)
+/atom/proc/projectile_damage(obj/item/projectile/P, def_zone as text) as num
 	return receive_projectile(P, def_zone)
 
 // Called when a blob expands onto the tile the atom occupies.
-/atom/proc/blob_act(obj/structure/blob/B)
+/atom/proc/blob_act(obj/structure/blob/B) as num
 	receive_blob(B)
 
-/atom/proc/in_contents_of(container)//can take class or object instance as argument
+/atom/proc/in_contents_of(container /*: path */) as num//can take class or object instance as argument
 	if(ispath(container))
 		if(istype(loc, container))
 			return 1
@@ -235,7 +234,7 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
  * RETURNS: list of found atoms
  */
 
-/atom/proc/search_contents_for(path,list/filter_path=null)
+/atom/proc/search_contents_for(path /*: path */,list/filter_path=null) as /list /*returns: list(/atom)*/
 	var/list/found = list()
 	for(var/atom/A in contents_of(src))
 		if(istype(A, path))
@@ -250,11 +249,11 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 			found += A.search_contents_for(path,filter_path)
 	return found
 
-/atom/proc/get_examine_desc()
+/atom/proc/get_examine_desc() as text
 	return desc
 
 //All atoms
-/atom/proc/examine(mob/user, infix = "" as text, suffix = "" as text)
+/atom/proc/examine(mob/user, infix = "" as text, suffix = "" as text) as /list /*returns: list(text)*/
 	SHOULD_CALL_PARENT(TRUE)
 	//This reformat names to get a/an properly working on item descriptions when they are bloody
 	var/f_name = "\a [src][infix]."
@@ -289,16 +288,16 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 	return output
 
 // Don't make these call bicon or anything, these are what bicon uses. They need to return an icon.
-/atom/proc/examine_icon()
+/atom/proc/examine_icon() as /datum
 	return src // 99% of the time just returning src will be sufficient. More complex examine icon things are available where they are needed
 
 // called by mobs when e.g. having the atom as their machine, pulledby, loc (AKA mob being inside the atom) or buckled var set.
 // see code/modules/mob/mob_movement.dm for more.
-/atom/proc/relaymove()
+/atom/proc/relaymove() as num
 	return
 
 //called to set the atom's dir and used to add behaviour to dir-changes
-/atom/proc/set_dir(new_dir)
+/atom/proc/set_dir(new_dir /*: num */) as null
 	SHOULD_CALL_PARENT(TRUE)
 	if(new_dir != dir && WANTS(src, /datum/notice/atom_dir_change)) // a turn that changes nothing tells nobody (every step of a mob sets its dir)
 		PUBLISH(src, atom_dir_change, old_dir = dir, new_dir = new_dir)
@@ -311,23 +310,23 @@ READS_AS(/atom/proc/open_by_flag, REAGENT_OPEN_FLAG_KEY)
 SETTER(/atom, dir)
 
 /// The engine's look applies a dir through this (the engine does not reach the atom layer): set_dir() on every atom.
-/atom/look_set_dir(new_dir)
+/atom/look_set_dir(new_dir as num)
 	set_dir(new_dir)
 
 /// The engine's look applies a base icon_state through this: set_icon_state() publishes it.
-/atom/look_set_icon_state(new_state)
+/atom/look_set_icon_state(new_state as text)
 	set_icon_state(new_state)
 
 /// The engine's look applies a base icon file through this: set_icon() publishes it.
-/atom/look_set_icon(new_icon)
+/atom/look_set_icon(new_icon /*: /icon|text */)
 	set_icon(new_icon)
 
 /// The engine's look applies an invisibility level through this: set_invisibility() publishes it.
-/atom/look_set_invisibility(new_invisibility)
+/atom/look_set_invisibility(new_invisibility as num)
 	set_invisibility(new_invisibility)
 
 /// Density is a tracked base var (G8): this is its only writer. A change publishes nameof(density) to its readers.
-/atom/proc/set_density(new_density)
+/atom/proc/set_density(new_density as num) as num
 	new_density = !!new_density // Sanitize to be strictly 0 or 1
 	if(density == new_density)
 		return FALSE
@@ -337,7 +336,7 @@ SETTER(/atom, dir)
 SETTER(/atom, density)
 
 // Called to set the atom's invisibility and usd to add behavior to invisibility changes.
-/atom/proc/set_invisibility(new_invisibility)
+/atom/proc/set_invisibility(new_invisibility as num) as num
 	if(invisibility == new_invisibility)
 		return FALSE
 	invisibility = new_invisibility
@@ -346,7 +345,7 @@ SETTER(/atom, density)
 	return TRUE
 SETTER(/atom, invisibility)
 
-/atom/proc/ex_act(strength = 3 as num)
+/atom/proc/ex_act(strength = 3 as num) as num
 	var/datum/act/explode/blast = ACT_ATTEMPT(src, explode, strength)
 	if(ACT_REFUSED_BY(blast))
 		return COMPONENT_IGNORE_EXPLOSION
@@ -358,14 +357,14 @@ SETTER(/atom, invisibility)
  *
  * Default behaviour is to publish /datum/notice/atom_fire_act and return
  */
-/atom/proc/fire_act(exposed_temperature, exposed_volume)
+/atom/proc/fire_act(exposed_temperature as num, exposed_volume as num) as num
 	PUBLISH(src, atom_fire_act, exposed_temperature = exposed_temperature, exposed_volume = exposed_volume)
 	return FALSE
 
 /**
  * Puts out a fire on this atom. Overrides (a burning object's) end their burning state and call the parent.
  */
-/atom/proc/extinguish()
+/atom/proc/extinguish() as num
 	SHOULD_CALL_PARENT(TRUE)
 	PUBLISH(src, atom_extinguish)
 	return NONE
@@ -373,29 +372,29 @@ SETTER(/atom, invisibility)
 // Returns an assoc list of RCD information.
 // Example would be: list(RCD_VALUE_MODE = RCD_DECONSTRUCT, RCD_VALUE_DELAY = 50, RCD_VALUE_COST = RCD_SHEETS_PER_MATTER_UNIT * 4)
 // This occurs before rcd_act() is called, and it won't be called if it returns FALSE.
-/atom/proc/rcd_values(mob/living/user, obj/item/rcd/the_rcd, passed_mode)
+/atom/proc/rcd_values(mob/living/user, obj/item/rcd/the_rcd, passed_mode as text) /*returns: num|list(text = num|text)*/
 	return FALSE
 
-/atom/proc/rcd_act(mob/living/user, obj/item/rcd/the_rcd, passed_mode)
+/atom/proc/rcd_act(mob/living/user, obj/item/rcd/the_rcd, passed_mode as text) as num
 	return
 
-/atom/proc/occult_act(mob/living/user)
+/atom/proc/occult_act(mob/living/user) as num
 	return
 
-/atom/proc/melt()
+/atom/proc/melt() as null
 	return
 
-/atom/proc/hitby(atom/movable/source, datum/thrownthing/throwingdatum)
+/atom/proc/hitby(atom/movable/source, datum/thrownthing/throwingdatum) as null
 	PUBLISH(src, hitby, source_ = source, throwingdatum = throwingdatum)
 	thrown_damage(source, throwingdatum)
 
 /// The thrown-impact adapter. Types whose shape changes how hard a throw lands
 /// (reinforced windows, low walls) override this, not hitby().
-/atom/proc/thrown_damage(atom/movable/source, datum/thrownthing/throwingdatum)
+/atom/proc/thrown_damage(atom/movable/source, datum/thrownthing/throwingdatum) as num
 	return receive_thrown(source, throwingdatum)
 
 //returns 1 if made bloody, returns 0 otherwise
-/atom/proc/add_blood(mob/living/carbon/human/M as mob)
+/atom/proc/add_blood(mob/living/carbon/human/M as mob) as num
 
 	if(flags & NOBLOODY)
 		return 0
@@ -412,11 +411,11 @@ SETTER(/atom, invisibility)
 	. = 1
 	return 1
 
-/atom/proc/on_rag_wipe(obj/item/reagent_containers/glass/rag/R)
+/atom/proc/on_rag_wipe(obj/item/reagent_containers/glass/rag/R) as null
 	wash(CLEAN_WASH)
 	R.reagents.splash(src, 1)
 
-/atom/proc/get_global_map_pos()
+/atom/proc/get_global_map_pos() /*returns: num|list(text = num)*/
 	if(!islist(GLOB.global_map) || isemptylist(GLOB.global_map)) return
 	var/cur_x = null
 	var/cur_y = null
@@ -431,10 +430,10 @@ SETTER(/atom, invisibility)
 	else
 		return 0
 
-/atom/proc/checkpass(passflag)
+/atom/proc/checkpass(passflag as num) as num
 	return (pass_flags&passflag)
 
-/proc/isinspace(atom/source)
+/proc/isinspace(atom/source) as num
 	if(istype(get_turf(source), /turf/space))
 		return 1
 	else
@@ -444,7 +443,7 @@ SETTER(/atom, invisibility)
 // Use for objects performing visible actions
 // message is output to anyone who can see, e.g. "The [src] does something!"
 // blind_message (optional) is what blind people will hear e.g. "You hear something!"
-/atom/proc/visible_message(message, blind_message, list/exclude_mobs, range = world.view, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type)
+/atom/proc/visible_message(message as text, blind_message as num|text, list/exclude_mobs /*: list(/mob) */, range = world.view as num, runemessage = "<span style='font-size: 1.5em'>👁</span>" as text, chat_type as text) as null
 
 	var/list/see
 	if(isbelly(loc))
@@ -473,7 +472,7 @@ SETTER(/atom, invisibility)
 // message is the message output to anyone who can hear.
 // deaf_message (optional) is what deaf people will see.
 // hearing_distance (optional) is the range, how many tiles away the message can be heard.
-/atom/proc/audible_message(message, deaf_message, hearing_distance, radio_message, runemessage, chat_type)
+/atom/proc/audible_message(message /*: /obj/machinery/atmospherics/unary/engine|text */, deaf_message as num|text, hearing_distance as num, radio_message, runemessage as text, chat_type as text) as null
 
 	var/range = hearing_distance || world.view
 	var/list/hear = get_mobs_and_objs_in_view_fast(get_turf(src),range,remote_ghosts = FALSE)
@@ -494,7 +493,7 @@ SETTER(/atom, invisibility)
 		if(runemessage != -1)
 			M.create_chat_message(src, "[runemessage || message]", FALSE, list("emote"))
 
-/atom/movable/proc/dropInto(atom/destination)
+/atom/movable/proc/dropInto(atom/destination) as num
 	while(istype(destination))
 		var/atom/drop_destination = destination.onDropInto(src)
 		if(!istype(drop_destination) || drop_destination == destination)
@@ -502,13 +501,13 @@ SETTER(/atom, invisibility)
 		destination = drop_destination
 	return moveToNullspace()
 
-/atom/proc/onDropInto(atom/movable/AM)
+/atom/proc/onDropInto(atom/movable/AM) as /atom
 	return // If onDropInto returns null, then dropInto will forceMove AM into us.
 
 /atom/movable/onDropInto(atom/movable/AM)
 	return loc // If onDropInto returns something, then dropInto will attempt to drop AM there.
 
-/atom/proc/get_gravity(turf/T)
+/atom/proc/get_gravity(turf/T) as num
 	if(!T || !isturf(T))
 		T = get_turf(src)
 	if(istype(T, /turf/space)) // Turf never has gravity
@@ -518,28 +517,28 @@ SETTER(/atom, invisibility)
 		return TRUE
 	return FALSE
 
-/atom/proc/is_incorporeal()
+/atom/proc/is_incorporeal() as num
 	return FALSE
 
-/atom/proc/drop_location()
+/atom/proc/drop_location() as /atom
 	var/atom/L = loc
 	if(!L)
 		return null
 	return read_once(L.AllowDrop() ? L : L.drop_location()) // where a thing may be dropped is asked of the containers when it is dropped
 
-/atom/proc/AllowDrop()
+/atom/proc/AllowDrop() as num
 	return FALSE
 
-/atom/proc/get_nametag_name(mob/user)
+/atom/proc/get_nametag_name(mob/user) as text
 	return name
 
-/atom/proc/get_nametag_desc(mob/user)
+/atom/proc/get_nametag_desc(mob/user) as text
 	return "" //Desc itself is often too long to use
 
-/atom/proc/atom_say(message)
+/atom/proc/atom_say(message as text) as null
 	if(!message)
 		return
-	var/list/speech_bubble_hearers = list()
+	var/list/speech_bubble_hearers /*: list(/client) */ = list()
 	for(var/mob/M in get_mobs_in_view(7, src))
 		// was [atom_say_verb], inlined since no subtype ever overrode it
 		M.show_message(span_npc_say(span_name("[src]") + " says, \"[message]\""), 2, null, 1)
@@ -551,7 +550,7 @@ SETTER(/atom, invisibility)
 		I.appearance_flags = APPEARANCE_UI_IGNORE_ALPHA
 		flick_overlay(I, speech_bubble_hearers, 30)
 
-/atom/proc/speech_bubble(bubble_state = "" as text, bubble_loc = src, list/bubble_recipients = list())
+/atom/proc/speech_bubble(bubble_state = "" as text, bubble_loc = src, list/bubble_recipients = list()) as null
 	return
 
 /atom/Entered(atom/movable/AM, atom/old_loc)
@@ -579,7 +578,7 @@ SETTER(/atom, invisibility)
 		look_neighbour_moved(src, AM)
 	RANGE_WATCH(src, RANGE_EXITED, AM, new_loc)
 
-/atom/proc/interact(mob/user)
+/atom/proc/interact(mob/user) /*returns: num|/datum/tgui*/
 	return
 
 // Purpose: Determines if the object can pass this atom.
@@ -596,7 +595,7 @@ SETTER(/atom, invisibility)
 
 STATIC_ENTRY(passable)
 
-/proc/passable(pass_flags = null) as /datum/entry
+/proc/passable(pass_flags = null as num) as /datum/entry
 	return entry_make(ENTRY_PASSABLE, null, list("pass_flags" = pass_flags))
 
 /datum/type_trait/passable
@@ -620,7 +619,7 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 	return type_trait_of(A, ENTRY_PASSABLE)
 
 /// A mover whose pass_flags share a bit with the atom's passable() pass flags goes through it, dense or not.
-/atom/proc/CanPass(atom/movable/mover, turf/target)
+/atom/proc/CanPass(atom/movable/mover, turf/target) as num|null
 	if(!density)
 		return TRUE
 	var/needs = passable_of(src)?.pass_flags
@@ -637,7 +636,7 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 /// Adds an instance of colour_type to the atom's atom_colours list
 /// atom_colours is interned (intern_list): atoms with the same colours share one
 /// read-only list, so every change builds a new list.
-/atom/proc/add_atom_colour(coloration, colour_priority)
+/atom/proc/add_atom_colour(coloration, colour_priority as num) as null
 	if(!coloration)
 		return
 	if(colour_priority > COLOUR_PRIORITY_AMOUNT)
@@ -651,7 +650,7 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 	update_atom_colour()
 
 /// Removes an instance of colour_type from the atom's atom_colours list
-/atom/proc/remove_atom_colour(colour_priority, coloration)
+/atom/proc/remove_atom_colour(colour_priority as num, coloration as text) as null
 	var/list/colours = STATE_PEEK(src, atom_misc, atom_colours)
 	if(!colours) // Nothing to remove; don't allocate the priority list just to find that out.
 		update_atom_colour()
@@ -666,7 +665,7 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 	update_atom_colour()
 
 /// Resets the atom's color to null, and then sets it to the highest priority colour available
-/atom/proc/update_atom_colour()
+/atom/proc/update_atom_colour() as null
 	set_color(null)
 	for(var/C in STATE_PEEK(src, atom_misc, atom_colours))
 		if(islist(C))
@@ -680,11 +679,11 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 
 ///Passes Stat Browser Panel clicks to the game and calls client click on an atom
 
-/atom/proc/topic_statpanel_click(datum/act/op/A, href_statpanel_item_click, href_statpanel_item_shiftclick, href_statpanel_item_ctrlclick, href_statpanel_item_altclick)
+/atom/proc/topic_statpanel_click(datum/act/op/A, href_statpanel_item_click as text, href_statpanel_item_shiftclick as text, href_statpanel_item_ctrlclick as text, href_statpanel_item_altclick as text) as num
 	var/mob/user = A.actor
 	if(!user?.client)
 		return
-	var/list/paramslist = list()
+	var/list/paramslist /*: list(text = text) */ = list()
 	switch(href_statpanel_item_click)
 		if("left")
 			paramslist["left"] = "1"
@@ -704,10 +703,10 @@ READS_AS(/proc/passable_of, PASSABLE_KEY)
 	return TRUE
 
 /// get_oversized_icon_offsets() for an unshifted atom (shared; callers only read it).
-GLOBAL_LIST_INIT(zero_icon_offsets, list("x" = 0, "y" = 0))
+GLOBAL_LIST_INIT(zero_icon_offsets, list("x" = 0, "y" = 0)) //: list(text = num)
 
 PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message is placed over a shifted atom when it is placed, not a value that follows the atom's pixel offset
-/atom/proc/get_oversized_icon_offsets()
+/atom/proc/get_oversized_icon_offsets() /*returns: list(text = num)*/
 	if (pixel_x == 0 && pixel_y == 0)
 		return GLOB.zero_icon_offsets
 	var/list/icon_dimensions = get_icon_dimensions(icon)
@@ -719,7 +718,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 	)
 
 /// Returns the src and all recursive contents as a list.
-/atom/proc/get_all_contents(ignore_flag_1)
+/atom/proc/get_all_contents(ignore_flag_1) as /list /*returns: list(/atom)*/
 	. = list(src)
 	var/i = 0
 	while(i < length(.))
@@ -729,8 +728,8 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 		. += checked_atom.contents
 
 /// Identical to get_all_contents but returns a list of atoms of the type passed in the argument.
-/atom/proc/get_all_contents_type(type)
-	var/list/processing_list = list(src)
+/atom/proc/get_all_contents_type(type /*: path */) as /list /*returns: list(/atom)*/
+	var/list/processing_list /*: list(/atom) */ = list(src)
 	. = list()
 	var/i = 0
 	while(i < length(processing_list))
@@ -747,7 +746,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 *	Returns a list of viruses in the atom.
 *	Include EXTRAPOLATOR_SPECIAL_HANDLED in the list if the extrapolation act has been handled by this proc or a signal, and should not be handled by the extrapolator itself.
 */
-/atom/proc/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE as num)
+/atom/proc/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE as num) as /list /*returns: list(text = json|list(/datum/affliction/contagion))*/
 	. = list(EXTRAPOLATOR_RESULT_DISEASES = list()) // ALLOW(sys_const_list_alloc): fresh result container that overrides fill via EXTRAPOLATOR_ACT_ADD_DISEASES(., ...)
 
 /**
@@ -758,7 +757,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 *	Arguments:
 *	clean_types: any of the CLEAN_ constants
 */
-/atom/proc/wash(clean_types)
+/atom/proc/wash(clean_types as num) as num
 	SHOULD_CALL_PARENT(TRUE)
 
 	. = FALSE
@@ -774,7 +773,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 	assign_fluorescent(src, 0)
 
 /// Its icon state (after() target for a state that reverts, like a flash of a sprite).
-/atom/proc/set_icon_state(new_state)
+/atom/proc/set_icon_state(new_state as text) as null
 	if(icon_state == new_state)
 		return
 	icon_state = new_state
@@ -782,7 +781,7 @@ PROC_SUMMARY(/atom/proc/get_oversized_icon_offsets) // sampled: where a message 
 		tracked_changed(src, nameof(icon_state))
 SETTER(/atom, icon_state)
 
-/atom/proc/set_icon(new_icon)
+/atom/proc/set_icon(new_icon /*: /file|/icon|text|/atom */) as null
 	if(icon == new_icon)
 		return
 	icon = new_icon
@@ -791,7 +790,7 @@ SETTER(/atom, icon_state)
 SETTER(/atom, icon)
 
 /// Its base colour, under any colour layers (a debug or effect tint that reverts later).
-/atom/set_base_color(new_color)
+/atom/set_base_color(new_color as text)
 	set_color(new_color)
 
 CAPABILITIES(/atom)

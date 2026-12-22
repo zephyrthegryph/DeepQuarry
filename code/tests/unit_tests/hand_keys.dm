@@ -10,11 +10,11 @@ CAPABILITIES(/obj/item/fixture_hand_key_alt)
 	op("hand_key_alt", hand(), ungated(), gesture(GESTURE_ALT), then(PROC_REF(hand_key_alt_ran)))
 	op("hand_key_use", in_hand(), then(PROC_REF(hand_key_use_ran)))
 
-/obj/item/fixture_hand_key_alt/proc/hand_key_alt_ran(datum/act/op/A)
+/obj/item/fixture_hand_key_alt/proc/hand_key_alt_ran(datum/act/op/A) as num
 	alt_ran++
 	return OP_OK
 
-/obj/item/fixture_hand_key_alt/proc/hand_key_use_ran(datum/act/op/A)
+/obj/item/fixture_hand_key_alt/proc/hand_key_use_ran(datum/act/op/A) as num
 	use_ran++
 	return OP_OK
 
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/fixture_hand_key_alt)
 CAPABILITIES(/obj/item/fixture_hand_key_plain)
 	op("hand_key_plain_use", in_hand(), then(PROC_REF(hand_key_plain_ran)))
 
-/obj/item/fixture_hand_key_plain/proc/hand_key_plain_ran(datum/act/op/A)
+/obj/item/fixture_hand_key_plain/proc/hand_key_plain_ran(datum/act/op/A) as num
 	use_ran++
 	return OP_OK
 
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/fixture_hand_key_plain)
 	TEST_ASSERT_EQUAL(floor_item.alt_ran, 0, "a click on an item on the floor does not run its alt action")
 
 /// The screen column offset from CENTER of a HUD screen_loc ("CENTER-1:16,SOUTH:5" is -1).
-/proc/hand_keys_column(screen_loc)
+/proc/hand_keys_column(screen_loc as text) as num
 	var/column = splittext(screen_loc, ",")[1]
 	var/offset = 0
 	var/at = findtext(column, "CENTER")

@@ -375,7 +375,7 @@ CAPABILITIES(/turf/simulated/floor/wood/alt/parquet/broken)
 	icon = 'icons/turf/outdoors.dmi'
 	icon_state = "snow"
 	initial_flooring = /datum/decl/flooring/snow
-	var/list/crossed_dirs
+	var/list/crossed_dirs //: list(text = num)
 
 
 // TODO: Move foortprints to a datum-component signal so they can actually be applied to other turf types, like sand, or mud

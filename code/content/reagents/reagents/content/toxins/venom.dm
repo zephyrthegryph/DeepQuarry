@@ -11,7 +11,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_UNWANTED
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/thermite/venom/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/thermite/venom/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_BURN, 3 * removed, source = src)
 	if(fire_stacks_of(M) <= 1.5)
 		M.adjust_fire_stacks(0.15)

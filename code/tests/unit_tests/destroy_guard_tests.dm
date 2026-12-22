@@ -18,10 +18,10 @@ CAPABILITIES(/datum/guard_test_holder)
 	owns_one(nameof(species), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
 
 
-/datum/guard_test_holder/proc/on_tick()
+/datum/guard_test_holder/proc/on_tick() as null
 	fired++
 
-/datum/guard_test_holder/proc/on_event()
+/datum/guard_test_holder/proc/on_event() as null
 	return
 
 /datum/guard_test_child
@@ -38,7 +38,7 @@ CAPABILITIES(/datum/guard_test_holder)
 /obj/item/storage/box/empty_guard_test
 	starts_with = null
 
-/datum/unit_test/ownership_teardown_guard/proc/contents_case(inside)
+/datum/unit_test/ownership_teardown_guard/proc/contents_case(inside as num) as null
 	for(var/dying_end in list("holder", "target"))
 		var/obj/item/storage/box/holder = allocate(/obj/item/storage/box/empty_guard_test, run_loc_floor_bottom_left)
 		var/obj/item/tool/wrench/thing = allocate(/obj/item/tool/wrench, run_loc_floor_bottom_left)
@@ -64,7 +64,7 @@ CAPABILITIES(/datum/guard_test_holder)
 
 /// A holder in its own contents step (phase 3) still adopts what is moved in.
 /// From its links phase on it refuses (above).
-/datum/unit_test/ownership_teardown_guard/proc/contents_phase_case()
+/datum/unit_test/ownership_teardown_guard/proc/contents_phase_case() as null
 	var/obj/item/storage/box/holder = allocate(/obj/item/storage/box/empty_guard_test, run_loc_floor_bottom_left)
 	var/obj/item/tool/wrench/thing = allocate(/obj/item/tool/wrench, run_loc_floor_bottom_left)
 	TEST_ASSERT_NOTNULL(ledger_probe(holder), "the box keeps a ledger")
@@ -112,7 +112,7 @@ CAPABILITIES(/datum/guard_test_holder)
 	qdel(box)
 	TEST_ASSERT_EQUAL(box.destroy_phase, LIFECYCLE_PHASE_SLOTS_RELEASED, "a finished destroy transaction released the datum's slot after the scrub phase")
 
-/datum/unit_test/destroy_step_sequence/proc/count_in(list/L, value)
+/datum/unit_test/destroy_step_sequence/proc/count_in(list/L, value) as num
 	. = 0
 	for(var/item in L)
 		if(item == value)

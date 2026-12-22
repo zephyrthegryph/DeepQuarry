@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A walkable floor next to `T` (cardinal), in the same area: no dense thing on it.
-/proc/gameplay_free_floor_beside(turf/T)
+/proc/gameplay_free_floor_beside(turf/T) as /turf/simulated/floor
 	for(var/dir in GLOB.cardinal)
 		var/turf/simulated/floor/F = get_step(T, dir)
 		if(!istype(F) || F.density || get_area(F) != get_area(T))
@@ -126,7 +126,7 @@
 	TEST_ASSERT(!D.density, "the door opens again once the power is back")
 
 /// Puts the mapped APC back as the scenario found it.
-/datum/unit_test/gameplay/power_cut_stops_doors/proc/restore_apc(was_operating, was_locked)
+/datum/unit_test/gameplay/power_cut_stops_doors/proc/restore_apc(was_operating, was_locked) as null
 	if(QDELETED(apc))
 		return
 	if(apc.operating != was_operating)

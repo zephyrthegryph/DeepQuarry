@@ -102,7 +102,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/oregrub/lava)
 		if(!L.inject_refusal(src, target_zone))
 			inject_poison(L, target_zone)
 
-/mob/living/simple_mob/vore/oregrub/on_death(gibbed)
+/mob/living/simple_mob/vore/oregrub/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% shudders and collapses, expelling the ores it had devoured!")))
 	var/i = rand(min_ore,max_ore)
 	while(i>1)
@@ -122,7 +122,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/oregrub/lava)
 	else if(src.is_dead())
 		src.set_glow_override(FALSE)
 
-/mob/living/simple_mob/vore/oregrub/lava/on_death(gibbed)
+/mob/living/simple_mob/vore/oregrub/lava/on_death(gibbed as num)
 	set_glow(src, GLOW(0, null, null))
 	var/p = rand(lava_min_ore,lava_max_ore)
 	while(p>1)
@@ -132,7 +132,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/oregrub/lava)
 	..()
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/vore/oregrub/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/vore/oregrub/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel fire running through your veins!"))
 		L.reagents.add_reagent(poison_type, poison_per_bite)

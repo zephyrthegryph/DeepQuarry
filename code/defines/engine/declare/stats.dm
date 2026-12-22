@@ -92,9 +92,9 @@
 /// TRUE for a key a lookup read publishes under.
 #define IS_LOOKUP_READ_KEY(key) (findtext(key, LOOKUP_READ_KEY_PREFIX) == 1)
 
-/// What the next marked evaluation is expected to cost, for the budget check before it runs: a fixed charge in test builds (TEST_EVAL_COST), an estimate in
+/// What the next marked evaluation is expected to cost, for the budget check before it runs: a fixed charge in deterministic tests (TEST_EVAL_COST), an estimate in
 /// microseconds otherwise.
-#if defined(UNIT_TESTS)
+#if defined(UNIT_TESTS) && !defined(BENCHMARK)
 #define STAT_EVAL_CHARGE TEST_EVAL_COST
 #else
 #define STAT_EVAL_CHARGE 20

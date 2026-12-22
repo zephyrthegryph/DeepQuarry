@@ -14,7 +14,7 @@ CAPABILITIES(/obj/machinery/transportpod/dx_b2)
 /obj/machinery/transportpod/dx_b2/ask_to_launch(datum/act/A)
 	entered++
 
-/obj/machinery/transportpod/dx_b2/proc/count_exit(datum/act/A)
+/obj/machinery/transportpod/dx_b2/proc/count_exit(datum/act/A) as null
 	exited++
 
 /// Entering and leaving by every path: the reads, the notices, the refusals, the ops and the destroy spill.

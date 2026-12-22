@@ -2,12 +2,12 @@
 // so these tests need no database, network or connected client.
 
 /datum/io/test_transport
-	var/payload
+	var/payload //: num|text|null
 
 /datum/io/test_transport/begin()
 	io_job(src, /datum/io_backend/test, payload, PROC_REF(received))
 
-/datum/io/test_transport/proc/received(value, error)
+/datum/io/test_transport/proc/received(value, error) as null
 	if(!is_open())
 		return
 	if(error)
@@ -16,11 +16,11 @@
 	else
 		request_end(src, REQ_ANSWERED, value)
 
-/datum/io_test_entity/proc/start_two_reads(tag)
+/datum/io_test_entity/proc/start_two_reads(tag as text) as /datum/request
 	LAZYADD(log, "start:[tag]")
 	return open_request(src, /datum/io/test_transport, PROC_REF(first_read), payload = "first", captured = list("tag" = tag))
 
-/datum/io_test_entity/proc/first_read(datum/act/request/A)
+/datum/io_test_entity/proc/first_read(datum/act/request/A) as null
 	if(!A.answer)
 		LAZYADD(log, "error:[A.request.last_error]")
 		return
@@ -28,7 +28,7 @@
 	LAZYADD(log, "first:[A.answer.value]")
 	open_request(src, /datum/io/test_transport, PROC_REF(second_read), payload = tag == "fail" ? "fail" : "second", captured = list("first" = A.answer.value))
 
-/datum/io_test_entity/proc/second_read(datum/act/request/A)
+/datum/io_test_entity/proc/second_read(datum/act/request/A) as null
 	if(!A.answer)
 		LAZYADD(log, "error:[A.request.last_error]")
 		return
@@ -72,7 +72,7 @@
 	TEST_ASSERT(!io_job_count(), "the orphaned transport answer is drained")
 
 /// dx_exec callback for the tests.
-/datum/io_test_entity/proc/dx_done(result, tag, datum/io_test_entity/context)
+/datum/io_test_entity/proc/dx_done(result, tag, datum/io_test_entity/context) as null
 	LAZYADD(log, "[tag]:[result]")
 	if(context)
 		LAZYADD(context.log, "[tag] via")

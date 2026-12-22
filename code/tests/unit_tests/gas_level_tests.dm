@@ -6,26 +6,26 @@
 /// gas wakes (the observation stream), the world's crossings on every lane, and the marked drain that runs the holder's reactions. The live
 /// kernel never runs in between (nothing sleeps), so no deadline, retire or lane budget of its own can race the test: a wait of a few ticks
 /// for the live loop to deliver the wake was the flake (the loop skips ticks under load, and runs unrelated work on the holder meanwhile).
-/proc/gas_level_test_deliver()
+/proc/gas_level_test_deliver() as null
 	SSair.run_gas_frames(2)
 	gas_wakes_deliver()
 	kernel_drain_now()
 
 /// A machine that sleeps on a gas watch is woken once at creation, as its first wake does (materialize_wakes()); a holder with no started work needs
 /// nothing.
-/proc/gas_level_test_first_wake(obj/machinery/M)
+/proc/gas_level_test_first_wake(obj/machinery/M) as null
 	if(cap_of(M, CAP_STARTED_WORK))
 		work_start(M)
 
 /// Runs `M`'s started work once if it is started, as the kernel's interval would.
-/proc/gas_level_test_step(obj/machinery/M)
+/proc/gas_level_test_step(obj/machinery/M) as null
 	if(QDELETED(M) || !cap_of(M, CAP_STARTED_WORK) || !work_started(M) || !hascall(M, "work_step"))
 		return
 	if(call(M, "work_step")(null) == PROCESS_KILL && !QDELETED(M))
 		work_stop(M)
 
 /// A floor with sealed standard air, snapshotted so the test's restore puts it back.
-/datum/unit_test/proc/gas_level_test_room()
+/datum/unit_test/proc/gas_level_test_room() as /turf/simulated/floor
 	var/list/pair = atmos_test_find_clear_pipe_run(1)
 	TEST_ASSERT_NOTNULL(pair, "no clear floor for the gas level test")
 	var/turf/simulated/floor/T = pair[1]

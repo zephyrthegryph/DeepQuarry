@@ -1,17 +1,17 @@
 // Content-aware message rendering and delivery.
 
 /// The lines for this call as list(self, others, blind), still holding tokens.
-/datum/msg/proc/texts(atom/user, atom/target, obj/item/item)
+/datum/msg/proc/texts(atom/user, atom/target, obj/item/item) as /list /*returns: list(text)*/
 	return list(self, others, blind)
 
 /// Wraps text in a span class, or leaves it as is.
-/proc/msg_span(text, span_class)
+/proc/msg_span(text as text, span_class as text) as text
 	if(!text || !span_class)
 		return text
 	return "<span class='[span_class]'>[text]</span>"
 
 /// The \the / \The form of an atom's name.
-/proc/msg_name(atom/A, capital)
+/proc/msg_name(atom/A, capital as num) as text
 	if(isnull(A))
 		return ""
 	if(!isatom(A))
@@ -19,7 +19,7 @@
 	return capital ? "\The [A]" : "\the [A]"
 
 /// The stand-in for a literal % inside a line (a private-use character); msg_fill() restores it.
-/proc/msg_percent_mark()
+/proc/msg_percent_mark() as text
 	var/static/mark = ascii2text(0xE025)
 	return mark
 
@@ -28,13 +28,13 @@
  * as typed instead of being filled. Use it through MSG_LITERAL(), and only in the text arguments
  * of act_message(): msg_fill() is what turns the marks back into `%`.
  */
-/proc/msg_literal(text)
+/proc/msg_literal(text as text) as text
 	if(!istext(text) || !findtext(text, "%"))
 		return text
 	return replacetext(text, "%", msg_percent_mark())
 
 /// Turns msg_literal()'s marks back into %.
-/proc/msg_unmark(text)
+/proc/msg_unmark(text as num|text) as num|text
 	if(!istext(text))
 		return text
 	var/mark = msg_percent_mark()
@@ -43,7 +43,7 @@
 	return replacetext(text, mark, "%")
 
 /// The limb of `target` that `user` aims at (their zone selection), or null when the target has no such limb or the user aims at nothing.
-/proc/msg_aimed_limb(atom/user, atom/target)
+/proc/msg_aimed_limb(atom/user, atom/target) as /obj/item/organ/external
 	if(!ismob(user) || !ishuman(target))
 		return null
 	var/zone = hud_of(user)?.zone_sel?.selecting
@@ -53,7 +53,7 @@
 	return H.get_organ(zone)
 
 /// The text for one token name (the part between the %s), or null when it is not a token.
-/proc/msg_token(token, atom/user, atom/target, obj/item/item, capital)
+/proc/msg_token(token, atom/user, atom/target, obj/item/item, capital as num) as text
 	switch(token)
 		if("U")
 			return msg_name(user, capital)
@@ -99,7 +99,7 @@
  * pronoun) is never scanned again, so a name holding "%T%" stays as it is. A U/T/I token that
  * opens the line (after any tags or spaces) is capitalised. MSG_LITERAL() marks become % last.
  */
-/proc/msg_fill(text, atom/user, atom/target, obj/item/item)
+/proc/msg_fill(text as num|text, atom/user, atom/target, obj/item/item) as num|text
 	if(!text)
 		return text
 	if(!findtext(text, "%"))
@@ -130,7 +130,7 @@
  * null keeps the default (none for a mob, the eye glyph for anything else). `chat_type` is the MESSAGE_TYPE_* the chat panel files every line under
  * (null: the panel sorts the line by its span class, so a danger line lands in the Combat Log).
  */
-/proc/act_message(atom/user, atom/target, self, others, blind, range = world.view, obj/item/item, list/exclude, runemessage, chat_type)
+/proc/act_message(atom/user, atom/target, self as num|text, others as text, blind as text, range = world.view as num, obj/item/item, list/exclude /*: list(/mob/living/carbon/human) */, runemessage as text, chat_type as text) as null
 	op_pure_guard("an act message was spoken")
 	if(!user)
 		return
@@ -153,19 +153,19 @@
 		user.visible_message(others, blind, exclude ? exclude.Copy() : null, range, chat_type = chat_type)
 
 /// act_message() with a declared template (a /datum/msg type). Null msg_type sends nothing.
-/proc/act_message_t(atom/user, atom/target, msg_type, obj/item/item, range)
+/proc/act_message_t(atom/user, atom/target, msg_type /*: /datum/msg|path */, obj/item/item, range) as null
 	op_pure_guard("an act message was spoken")
 	if(!msg_type || !user)
 		return
 	var/datum/msg/def = msg_def(msg_type)
-	var/list/lines = def.texts(user, target, item)
+	var/list/lines /*: list(text) */ = def.texts(user, target, item)
 	act_message(user, target, msg_span(lines[1], def.span_class), msg_span(lines[2], def.span_class), \
 		msg_span(lines[3], def.span_class), range || def.range || world.view, item, chat_type = def.chat_type)
 
 /// The op engine's act messages (a /datum/msg with the part's own others / blind lines, and a message built at run time) are shown through act_message().
-/mob/op_feedback_message_lines(atom/target, msg, obj/held, others, blind)
+/mob/op_feedback_message_lines(atom/target, msg /*: path */, obj/held, others, blind)
 	var/datum/msg/def = msg_def(msg)
-	var/list/lines = def.texts(src, target, held)
+	var/list/lines /*: list(text) */ = def.texts(src, target, held)
 	return act_message(src, target, msg_span(lines[1], def.span_class), msg_span(others || lines[2], def.span_class), msg_span(blind || lines[3], def.span_class), def.range || world.view, held, chat_type = def.chat_type)
-/mob/op_feedback_lines(atom/target, self, others, blind, obj/held, chat_type)
+/mob/op_feedback_lines(atom/target, self as num|text, others as text, blind as text, obj/held, chat_type as text)
 	return act_message(src, target, self, others, blind, item = held, chat_type = chat_type)

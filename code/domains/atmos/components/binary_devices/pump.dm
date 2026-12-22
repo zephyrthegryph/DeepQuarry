@@ -43,13 +43,13 @@ Thus, the two variables affect pump operation are set in New():
 	var/max_pressure_setting = 15000 as num	//kPa
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null //: text|null
 	var/datum/radio_frequency/radio_connection
 
 /// The pump's flow law is its own Pump component (rust_bindings.md section 14): the device edge is the pump's entity, and the
 /// native staging reads target_pressure, power_rating, on and operable from it. rust_bind_pipe_port fires once per port, after
 /// that port's region exists in Rust, so the edge is registered once the second port is bound.
-/obj/machinery/atmospherics/binary/pump/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/binary/pump/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 2)
 		rust_set_device(1, 2)
@@ -59,17 +59,17 @@ Thus, the two variables affect pump operation are set in New():
 
 /// The three Rust-owned config fields have no DM var (rust_bindings.md section 1), so each has one hand
 /// setter: write the field (native_write(), the one write door). Rust clamps the value; the stored value is returned.
-/obj/machinery/atmospherics/binary/pump/proc/set_target_pressure(value)
+/obj/machinery/atmospherics/binary/pump/proc/set_target_pressure(value as num) as num
 	return native_write(src, NATIVE_PUMP_TARGET_PRESSURE, value)
 
-/obj/machinery/atmospherics/binary/pump/proc/set_power_rating(value)
+/obj/machinery/atmospherics/binary/pump/proc/set_power_rating(value as num) as num
 	return native_write(src, NATIVE_PUMP_POWER_RATING, value)
 
-/obj/machinery/atmospherics/binary/pump/proc/set_on(value)
+/obj/machinery/atmospherics/binary/pump/proc/set_on(value as num) as num
 	return native_write(src, NATIVE_PUMP_ON, value)
 
 /// The machine's own operability (power, maintenance, emp) changed: the Pump's operable input follows.
-/obj/machinery/atmospherics/binary/pump/proc/operable_changed(datum/act/A)
+/obj/machinery/atmospherics/binary/pump/proc/operable_changed(datum/act/A) as null
 	if(vg_entity)
 		push_operable(pump_input_operable())
 
@@ -80,13 +80,13 @@ Thus, the two variables affect pump operation are set in New():
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/pump/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/binary/pump/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
 		rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, radio_filter = RADIO_ATMOSIA))
 
-/obj/machinery/atmospherics/binary/pump/proc/broadcast_status()
+/obj/machinery/atmospherics/binary/pump/proc/broadcast_status() as num
 	if(!radio_connection)
 		return 0
 
@@ -109,7 +109,7 @@ Thus, the two variables affect pump operation are set in New():
 /// The window's data.
 /obj/machinery/atmospherics/binary/pump/ui_data(datum/act/eval/A)
 	// this is the data which will be sent to the ui
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 
 	data = list(
 		"on" = use_power,
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/pump)
 		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Pressure control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_pressure_setting), "timeout" = 0), step = "k231", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_act_set_press)))
 
-/obj/machinery/atmospherics/binary/pump/proc/power_switched(datum/act/op/A)
+/obj/machinery/atmospherics/binary/pump/proc/power_switched(datum/act/op/A) as num
 	toggle_power()
 	return OP_OK
 
@@ -173,20 +173,20 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/pump)
 	set_on(!!use_power)
 
 /// The alt-click's highest output.
-/obj/machinery/atmospherics/binary/pump/proc/max_output_set(datum/act/op/A)
+/obj/machinery/atmospherics/binary/pump/proc/max_output_set(datum/act/op/A) as num
 	set_target_pressure(max_pressure_setting)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/pump/proc/press_is_set(datum/act/op/A)
+/obj/machinery/atmospherics/binary/pump/proc/press_is_set(datum/act/op/A) as num
 	return A.args["press"] == "set"
 
-/obj/machinery/atmospherics/binary/pump/proc/set_press_question(datum/act/op/A)
+/obj/machinery/atmospherics/binary/pump/proc/set_press_question(datum/act/op/A) as text
 	return "Enter new output pressure (0-[max_pressure_setting]kPa)"
 
-/obj/machinery/atmospherics/binary/pump/proc/set_press_default(datum/act/op/A)
+/obj/machinery/atmospherics/binary/pump/proc/set_press_default(datum/act/op/A) as num
 	return get_target_pressure()
 
-/obj/machinery/atmospherics/binary/pump/proc/ui_act_set_press(datum/act/op/A, press)
+/obj/machinery/atmospherics/binary/pump/proc/ui_act_set_press(datum/act/op/A, press as text) as num
 	switch(press)
 		if("min")
 			set_target_pressure(0)
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/pump)
 	look.state("[base_icon]-[running_state()]")
 
 /// "on" while it works and runs, else "off".
-/obj/machinery/atmospherics/binary/pump/proc/running_state()
+/obj/machinery/atmospherics/binary/pump/proc/running_state() as text
 	return (operable() && use_power) ? "on" : "off"
 
 /obj/machinery/atmospherics/binary/pump/update_underlays()
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/pump)
 	add_underlay(T, node1, turn(dir, -180), node1?.icon_connect_type)
 	add_underlay(T, node2, dir, node2?.icon_connect_type)
 
-/obj/machinery/atmospherics/binary/pump/hide(i)
+/obj/machinery/atmospherics/binary/pump/hide(i as num)
 	update_underlays()
 
 // process() and its hibernate/gas-dependency machinery are deleted (M2,

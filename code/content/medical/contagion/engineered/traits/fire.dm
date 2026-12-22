@@ -59,30 +59,25 @@ Bonus
 		return
 	var/mob/living/M = A.host
 	switch(A.stage)
-		if(3)
-			if(prob(base_message_chance) && !supress_warning && M.stat != DEAD)
-				to_chat(M, span_warning(pick("You feel hot.", "You hear a crackling noise.", "You smell smoke.")))
 		if(4)
 			Firestacks_stage_4(M, A)
 			M.ignite_mob()
 			to_chat(M, span_userdanger("Your skin bursts into flames!"))
-			M.emote("scream")
 		if(5)
 			Firestacks_stage_5(M, A)
 			M.ignite_mob()
 			if(M.stat != DEAD)
 				to_chat(M, span_userdanger("Your skin erupts into an inferno!"))
-				M.emote("scream")
 	return
 
-/datum/viral_trait/fire/proc/Firestacks_stage_4(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/fire/proc/Firestacks_stage_4(mob/living/M, datum/affliction/contagion/engineered/A) as num
 	M.adjust_fire_stacks(1 * power)
 	M.injure(INJURY_BURN, 2 * power)
 	if(infective && !(A.spread_flags & DISEASE_SPREAD_FALTERED))
 		act_message(M, null, others = span_danger("%U% bursts into flames, spreading burning sparks about the area!"), chat_type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
-/datum/viral_trait/fire/proc/Firestacks_stage_5(mob/living/M, datum/affliction/contagion/engineered/A)
+/datum/viral_trait/fire/proc/Firestacks_stage_5(mob/living/M, datum/affliction/contagion/engineered/A) as num
 	M.adjust_fire_stacks(3 * power)
 	M.injure(INJURY_BURN, 5 * power)
 	if(infective && !(A.spread_flags & DISEASE_SPREAD_FALTERED))

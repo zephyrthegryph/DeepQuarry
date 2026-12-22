@@ -39,11 +39,6 @@ export const ViewCharacter = (props: {
       <Section title="Event Pref">
         <Box>{overlay.eventtag}</Box>
       </Section>
-      <Section title="Character Ad">
-        <Box style={{ wordBreak: 'break-all' }} preserveWhitespace>
-          {overlay.character_ad || 'Unset.'}
-        </Box>
-      </Section>
       <Section title="OOC Notes">
         <Box style={{ wordBreak: 'break-all' }} preserveWhitespace>
           {overlay.ooc_notes || 'Unset.'}

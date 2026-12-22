@@ -6,7 +6,7 @@
 	var/list/gravity_before
 	var/obj/machinery/gravity_generator/main/fixture_generator
 
-/datum/unit_test/round2_gravity_teardown/proc/generator_with_parts()
+/datum/unit_test/round2_gravity_teardown/proc/generator_with_parts() as /obj/machinery/gravity_generator/main
 	var/turf/bottom_left = test_floor()
 	var/turf/T = locate(bottom_left.x + 2, bottom_left.y + 1, bottom_left.z)
 	TEST_ASSERT(T, "the main fits within the actual five-by-five fixture block")
@@ -26,7 +26,7 @@
 	TEST_ASSERT(get_area(T).has_gravity, "the real generator initially supplies gravity")
 	return G
 
-/datum/unit_test/round2_gravity_teardown/proc/cleanup_generator()
+/datum/unit_test/round2_gravity_teardown/proc/cleanup_generator() as null
 	// No captured datum args: cleanup must run even when the test destroyed its generator.
 	var/obj/machinery/gravity_generator/main/G = fixture_generator
 	fixture_generator = null

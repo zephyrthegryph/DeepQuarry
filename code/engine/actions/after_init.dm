@@ -25,7 +25,7 @@
 
 /// after_init(delay, parts...): `delay` is deciseconds, nameof() a holder var read per instance when it is armed, or PROC_REF(x) of a holder
 /// proc x(datum/act/timer/A) answering it then (a random wait).
-/proc/after_init(delay, p1, p2, p3, p4)
+/proc/after_init(delay as num|text, p1 /*: /datum/entry */, p2 /*: /datum/entry|list(/datum/entry) */, p3 /*: /datum/entry|list(/datum/entry) */, p4 /*: /datum/entry|list(/datum/entry) */) as /datum/entry
 	if(!(istext(delay) && length(delay)) && (!isnum(delay) || delay < 0))
 		declare_report("after_init(): the delay must be a number of deciseconds (0 or more) or nameof() a holder var, got [isnull(delay) ? "null" : "[delay]"]")
 		return null
@@ -37,11 +37,11 @@
 
 /// The engine's init found after_init() entries on an atom (engine_holder_init()): it waits for its Initialize() to return (the atoms system keeps
 /// it). A plain datum never comes here: make() arms it (make_build()).
-/proc/after_init_note(atom/holder, mapload)
+/proc/after_init_note(atom/holder, mapload as num) as null
 	materialization_host().after_init_wait(holder)
 
 /// Arms every after_init() entry of `holder`'s type table: a delay of 0 runs now, a positive one is an after() from now.
-/proc/after_init_arm(datum/holder, mapload)
+/proc/after_init_arm(datum/holder, mapload as num) as null
 	var/datum/type_table/T = table_of(holder)
 	var/index = 0
 	for(var/datum/centry/C as anything in compiled_entries(T, ENTRY_AFTER_INIT))
@@ -60,7 +60,7 @@
 /// One after_init() is due: its parts run on the holder (unless an enclosing when() is false now). `direct` is a fire made at once by
 /// after_init_arm(), not carried by a timer: inside another timed call (a shuttle move that makes turfs) its cost belongs to that call, so it
 /// leaves the attribution slot alone; naming itself there made the whole enclosing call show up as this after_init() in PERF_PROFILE.
-/proc/after_init_fire(datum/holder, datum/centry/C, mapload, direct = FALSE as num)
+/proc/after_init_fire(datum/holder, datum/centry/C, mapload as num, direct = FALSE as num) as null
 	if(!holder || QDELETED(holder) || !C)
 		return
 	if(!op_whens_hold(holder, C.whens))
@@ -72,7 +72,7 @@
 		GLOB.km_attr_entry = E
 	// A fire made at once (delay 0, the close of the map load) is not inside a timer: it charges itself, as the settle record needs it.
 	var/attr_start = GLOB.km_attr_depth ? null : TICK_USAGE
-	var/datum/act/timer/T = every_context(holder, null, holder, 0)
+	var/datum/act/timer/T = every_context(holder, null, 0)
 	T.mapload = !!mapload
 	if(!isnull(C.owner))
 		T.cap = table_of(holder).caps?[C.owner]

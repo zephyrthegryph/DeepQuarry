@@ -32,8 +32,8 @@
 
 	var/obj/item/inserted_item
 
-	var/list/hostile_towards //we remember mean people. do NOT recycle scugs. list of user keys
-	var/list/granted_points //assoc list. key to points given
+	var/list/hostile_towards /* we remember mean people. do NOT recycle scugs. list of user keys */ //: list(text)
+	var/list/granted_points /* assoc list. key to points given */ //: list(text = num)
 
 	var/is_on = FALSE as num
 	var/light_range_on = 2 as num
@@ -49,7 +49,7 @@
 	var/point_cap = 150 as num //with the "baseline" for a scene item being about 50, this is 3 scene items per round. fair enough for me I think
 	var/default_value = 5 as num //if something doesn't have a value, it's put to this. considering we use the whitelist to figure this out, it SHOULD never happen, but you never know.
 
-	var/static/list/item_whitelist = list(
+	var/static/list/item_whitelist = list( //: list(path = num)
 		/obj/item/holder/mouse = 1, //easy to get, and mostly just for comedic effect/justified mouse murder anyway
 		/mob/living = 1, //default for all mobs tbh
 		/obj/item/holder/micro = 1,
@@ -78,12 +78,12 @@
 		/obj/item/material/fishing_net/butterfly_net = 10
 	)
 
-	var/static/list/item_blacklist_general = list(
+	var/static/list/item_blacklist_general = list( //: list(path)
 		/obj/item/card/id,
 
 	) //anything that's passively blacklisted - even if they're part of the above, they'll be denied. this is in case you want to say, allow mice getting recycled, but not brown mice because that's racist
 
-	var/static/list/item_blacklist_hostile = list(
+	var/static/list/item_blacklist_hostile = list( //: list(path)
 		/obj/item/holder/catslug, //no scugs
 		/obj/item/holder/cat, //no murdering jones or runtime
 		/obj/item/organ/internal/brain, //posibrain murder
@@ -94,7 +94,7 @@
 		/obj/item/perfect_tele
 	) //an active list of things that'll make the machine mad at you. Will refuse service, make an annoucement over sec comms (akin to the tipped medibot over med comms), and blast with a stun or two. no recycling scugs. Think of this as a super high priority no-touchy list.
 
-	var/static/list/success_sounds = list(
+	var/static/list/success_sounds = list( //: list(/file)
 		'code/content/maint_recycler/sfx/voice/thankyou/reduce-reuse-recycle.ogg',
 		'code/content/maint_recycler/sfx/voice/thankyou/thankyouforkeepingclean.ogg',
 		'code/content/maint_recycler/sfx/voice/thankyou/the-ecosystem-thanks-you.ogg'
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 /obj/machinery/maint_recycler/dismantle()
 	return FALSE //we don't want something as important as this to be able to be disassembled. it's a scene tool, technically.
 
-/obj/machinery/maint_recycler/proc/init_hatch()
+/obj/machinery/maint_recycler/proc/init_hatch() as null
 	//init hatch
 	hatch.icon = 'code/content/maint_recycler/icons/maint_recycler.dmi'
 	hatch.icon_state = "door closed"
@@ -148,12 +148,12 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	//the monitor and door are objects of their own because they animate. The item inside and the underlay are drawn by draw().
 
 /// A mapped one moves to a marker, once the markers exist.
-/obj/machinery/maint_recycler/proc/move_after_init(datum/act/timer/A)
+/obj/machinery/maint_recycler/proc/move_after_init(datum/act/timer/A) as null
 	if(!A.mapload)
 		return
 	move_to_marker()
 
-/obj/machinery/maint_recycler/proc/move_to_marker()
+/obj/machinery/maint_recycler/proc/move_to_marker() as null
 	if(GLOB.recycler_locations.len > 0)
 		var/turf/spot = pick(GLOB.recycler_locations)
 		forceMove(spot)
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 	else
 		log_and_message_admins("[src] tried to move itself, but there was nowhere for it to go! (<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)", null)
 
-/obj/machinery/maint_recycler/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(door_open)
 		return OP_DECLINE
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/maint_recycler)
 
 MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 
-/obj/machinery/maint_recycler/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	switch(get_item_whitelist(O))
@@ -198,7 +198,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 			to_chat(user, span_notice("You hold \the [O] over \the [src]'s processing compartment..."))
 		to_chat(user, span_notice("You put \the [O] into \the [src]'s processing compartment!"))
 		if(consent)
-			if(user in range(1,src))
+			if(user in exterior_range(1,src))
 				m.set_dir(SOUTH) //the disposal bins do that and it simply doesn't work.
 				move_into(src, nameof(src.inserted_item), m, user)
 			else
@@ -211,11 +211,11 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 
 	return OP_DECLINE
 
-/obj/machinery/maint_recycler/proc/consent_question(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/consent_question(datum/act/op/A) as text
 	return "Do you want to be put in \The [src]? Industrial machinery is pretty damn deadly, you'll probably die. to death. A fine paste."
 
 /// A held mob with a player in it is asked (the op's "consent" step); a logged-out player refuses, a mindless mob never minds.
-/obj/machinery/maint_recycler/proc/recycler_consent(mob/probable_victim, datum/act/op/A)
+/obj/machinery/maint_recycler/proc/recycler_consent(mob/probable_victim, datum/act/op/A) as num
 	if(probable_victim.key)
 		if(probable_victim.client)
 			return A.step_value("consent") == "OSHA is for chumps"
@@ -223,15 +223,18 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	return TRUE //mindless mobs that've never felt the gentle touch of a client are fine
 
 /// The held item is a mob holder the recycler accepts, with a logged-in player inside: that player is asked.
-/obj/machinery/maint_recycler/proc/holder_needs_consent(datum/act/op/A)
-	var/obj/item/holder/h = A.held
-	if(!istype(h) || get_item_whitelist(h) != RECYCLER_ALLOWED)
+/obj/machinery/maint_recycler/proc/holder_needs_consent(datum/act/op/A) /*returns: num|text|/client*/
+	var/obj/held_item = A.held
+	if(!istype(held_item, /obj/item/holder))
+		return FALSE
+	var/obj/item/holder/h = held_item
+	if(get_item_whitelist(h) != RECYCLER_ALLOWED)
 		return FALSE
 	var/mob/m = h.held_mob
 	return m && m.key && m.client
 
 /// The player inside the held holder is the one asked: sanity check to make sure they are alright with getting squished to death.
-/obj/machinery/maint_recycler/proc/holder_victim(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/holder_victim(datum/act/op/A) as /mob/living
 	var/obj/item/holder/h = A.held
 	return h.held_mob
 
@@ -253,7 +256,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 
 	visible_message("\The [source] bounces off of the rim of \the [src]'s processing compartment!")
 
-/obj/machinery/maint_recycler/proc/deny_act(obj/item/O,mob/user)
+/obj/machinery/maint_recycler/proc/deny_act(obj/item/O,mob/user) as null
 	set_screen_state("screen_deny",10)
 	to_chat(user, span_warning("\The [src] rejects \the [O]!"))
 	if(prob(99))
@@ -263,7 +266,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 		play_sfx(src, SFX_RECYCLER_DENIED)
 
 //add people to the evil list, and be mean to them
-/obj/machinery/maint_recycler/proc/evil_act(obj/item/O,mob/user)
+/obj/machinery/maint_recycler/proc/evil_act(obj/item/O,mob/user) as null
 	var/isRepeat = is_user_hostile(user)
 	if(!isRepeat && user.key)
 		LAZYOR(hostile_towards, user.key)
@@ -283,21 +286,21 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 
 	credit_user(user,-10) //get fucked
 
-/obj/machinery/maint_recycler/proc/close_door(mob/user)
+/obj/machinery/maint_recycler/proc/close_door(mob/user) as null
 	if(!door_open || door_locked) return
 	door_moving = TRUE
 	flick("door closing",hatch)
 	play_sfx(src, SFX_RECYCLER_HATCHCLOSE)
 	after(src, 1 SECOND, PROC_REF(door_finished_moving), with = list(FALSE))
 
-/obj/machinery/maint_recycler/proc/open_door(mob/user)
+/obj/machinery/maint_recycler/proc/open_door(mob/user) as null
 	if(door_open || door_locked) return
 	door_moving = TRUE
 	flick("door opening",hatch)
 	play_sfx(src, SFX_RECYCLER_HATCHOPEN)
 	after(src, 1 SECOND, PROC_REF(door_finished_moving), with = list(TRUE))
 
-/obj/machinery/maint_recycler/proc/door_finished_moving(open)
+/obj/machinery/maint_recycler/proc/door_finished_moving(open as num) as null
 	door_moving = FALSE
 	set_door_open(open)
 	if(open)
@@ -305,12 +308,12 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	else
 		hatch.icon_state = "door closed"
 
-/obj/machinery/maint_recycler/proc/shoot_at(mob/victim, burst = 3)
+/obj/machinery/maint_recycler/proc/shoot_at(mob/victim, burst = 3 as num) as null
 	if(victim == null) return
 	for(var/i = 1 to burst)
 		after(src, (0.3 * i SECONDS), PROC_REF(shoot), with = list(victim))
 
-/obj/machinery/maint_recycler/proc/shoot(mob/victim)
+/obj/machinery/maint_recycler/proc/shoot(mob/victim) as null
 	if(!victim)
 		return
 	var/projectile = /obj/item/projectile/beam/stun
@@ -322,7 +325,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 /obj/machinery/maint_recycler/container_resist(mob/living)
 	eject_item(living) //100% chance. don't sweat it.
 
-/obj/machinery/maint_recycler/proc/eject_item(mob/user)
+/obj/machinery/maint_recycler/proc/eject_item(mob/user) as null
 	if(inserted_item)
 		if(!door_open)
 			open_door(user)
@@ -330,7 +333,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 		else
 			eject_item_act(user)
 
-/obj/machinery/maint_recycler/proc/eject_item_act(mob/user)
+/obj/machinery/maint_recycler/proc/eject_item_act(mob/user) as null
 	var/atom/movable/ejected = rel_take(src, nameof(inserted_item))
 	if(!ejected)
 		return
@@ -338,7 +341,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	visible_message(span_warning("[src] ejects \the [ejected] from its recycling chamber!"))
 	ejected.throw_at(get_step(src,SOUTH),5,1,src)
 
-/obj/machinery/maint_recycler/proc/start_recycling(mob/user)
+/obj/machinery/maint_recycler/proc/start_recycling(mob/user) as null
 	if(inserted_item)
 		if(door_open)
 			close_door(user)
@@ -346,7 +349,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 		else
 			recycle_act(user)
 
-/obj/machinery/maint_recycler/proc/recycle_act(mob/user)
+/obj/machinery/maint_recycler/proc/recycle_act(mob/user) as null
 	if(!inserted_item)
 		to_chat(user, span_warning("\The [src] doesn't have anything to recycle!"))
 		return //sanity check
@@ -355,7 +358,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	set_screen_state("screen_recycle",20)
 	after(src, 2 SECONDS, PROC_REF(post_recycle), with = list(user))
 
-/obj/machinery/maint_recycler/proc/post_recycle(mob/user)
+/obj/machinery/maint_recycler/proc/post_recycle(mob/user) as null
 	var/value = try_get_obj_value(inserted_item)
 	credit_user(user,value)
 	var/recycled = rel_take(src, nameof(inserted_item))
@@ -384,7 +387,7 @@ MSG_DEF_SELF(maint_recycler/door_open, "its door isn't open")
 	else
 		look.overlay(look_overlay_image(layer = initial(layer) - 0.1, plane = initial(plane), pixel_x = item_offset_x, pixel_y = item_offset_y, transform = scaled, of = inserted_item, appearance_flags = KEEP_TOGETHER | LONG_GLIDE | PASS_MOUSE))
 
-/obj/machinery/maint_recycler/proc/interaction_use(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -399,7 +402,7 @@ TGUI PROCS
 /// /obj/machinery/maint_recycler's window data.
 /obj/machinery/maint_recycler/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["heldItemName"] = inserted_item?.name
 	data["heldItemValue"] = try_get_obj_value(inserted_item)
 	data["userName"] = user.name
@@ -417,7 +420,7 @@ TGUI PROCS
 	return data
 
 /// The inserted item's picture landed: the window shows it.
-/obj/machinery/maint_recycler/proc/item_picture_landed(datum/portrait/P)
+/obj/machinery/maint_recycler/proc/item_picture_landed(datum/portrait/P) as null
 	SStgui.update_uis(src)
 
 /obj/machinery/maint_recycler/ui_assets(mob/user)
@@ -425,13 +428,13 @@ TGUI PROCS
 		get_asset_datum(/datum/asset/simple/maint_recycler)
 	)
 
-/obj/machinery/maint_recycler/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/ui_act_eject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	eject_item(user)
 	. = TRUE
 
-/obj/machinery/maint_recycler/proc/ui_act_recycle(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/ui_act_recycle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	if(canRecycle(user, try_get_obj_value(inserted_item)))
@@ -441,13 +444,13 @@ TGUI PROCS
 		to_chat(user,span_warning("You have reached your daily RecyclePoints(tm) Allowance!"))
 	. = TRUE
 
-/obj/machinery/maint_recycler/proc/ui_act_close(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/ui_act_close(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	close_door(user)
 	. = TRUE
 
-/obj/machinery/maint_recycler/proc/ui_act_open(datum/act/op/A)
+/obj/machinery/maint_recycler/proc/ui_act_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	open_door(user)
@@ -462,7 +465,7 @@ TGUI PROCS
 UTILITY PROCS
 */
 
-/obj/machinery/maint_recycler/proc/credit_user(mob/user, amount)
+/obj/machinery/maint_recycler/proc/credit_user(mob/user, amount as num) as null
 	if(!user || !user.client || !user.client.prefs) return
 	var/currentValue = 	user.client?.prefs?.read_preference(/datum/preference/numeric/recycler_points)
 	user.client?.prefs?.write_preference_by_type(/datum/preference/numeric/recycler_points, min(currentValue + amount,999))
@@ -471,18 +474,18 @@ UTILITY PROCS
 	else
 		LAZYSET(granted_points, user.key, amount)
 
-/obj/machinery/maint_recycler/proc/user_balance(mob/user)
+/obj/machinery/maint_recycler/proc/user_balance(mob/user) as num
 	return user.client?.prefs?.read_preference(/datum/preference/numeric/recycler_points)
 
-/obj/machinery/maint_recycler/proc/canRecycle(mob/user, potentialValue)
+/obj/machinery/maint_recycler/proc/canRecycle(mob/user, potentialValue as num) as num
 	if(!user.key) return FALSE
 	if(LAZYACCESS(granted_points, user.key)+potentialValue > point_cap) return FALSE
 	return TRUE
 
-/obj/machinery/maint_recycler/proc/is_user_hostile(mob/user) //negative points modifier for getting more.
+/obj/machinery/maint_recycler/proc/is_user_hostile(mob/user) as num //negative points modifier for getting more.
 	return (user.key in hostile_towards)
 
-/obj/machinery/maint_recycler/proc/try_get_obj_value(obj/candidate)
+/obj/machinery/maint_recycler/proc/try_get_obj_value(obj/candidate) as num
 	if(candidate == null) return null //default
 	var/init_price = 0
 	init_price = item_whitelist[candidate.type]
@@ -499,7 +502,7 @@ UTILITY PROCS
 
 	return init_price
 
-/obj/machinery/maint_recycler/proc/get_item_whitelist(obj/whitelistCandidate)
+/obj/machinery/maint_recycler/proc/get_item_whitelist(obj/whitelistCandidate) as num
 
 	. = RECYCLER_FORBIDDEN //default state
 
@@ -518,18 +521,18 @@ UTILITY PROCS
 	if(power_lost())
 		set_on_state(FALSE)
 
-/obj/machinery/maint_recycler/proc/set_screen_state(state, duration = 10)
+/obj/machinery/maint_recycler/proc/set_screen_state(state as text, duration = 10 as num) as null
 	if(!is_on) return
 	monitor_screen.icon_state = state
 	after(src, duration, PROC_REF(reset_screen_state))
 
-/obj/machinery/maint_recycler/proc/reset_screen_state()
+/obj/machinery/maint_recycler/proc/reset_screen_state() as null
 	if(!is_on)
 		monitor_screen.icon_state = "screen_off"
 	else
 		monitor_screen.icon_state = "screen_default"
 
-/obj/machinery/maint_recycler/proc/set_on_state(state)
+/obj/machinery/maint_recycler/proc/set_on_state(state as num) as null
 	if(is_on == state) return
 	is_on = state
 	if(is_on)
@@ -546,6 +549,6 @@ UTILITY PROCS
 #undef RECYCLER_EVIL
 
 /// Shows the parts Initialize() built through this holder (the engine's vis_contents verb).
-/obj/machinery/maint_recycler/proc/show_vis_parts(datum/act/timer/A)
+/obj/machinery/maint_recycler/proc/show_vis_parts(datum/act/timer/A) as null
 	vis_add(src, hatch)
 	vis_add(src, monitor_screen)

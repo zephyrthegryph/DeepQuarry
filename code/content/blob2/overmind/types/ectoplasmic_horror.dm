@@ -22,17 +22,17 @@
 	factory_type = /obj/structure/blob/factory/sluggish
 	spore_type = /mob/living/simple_mob/blob/spore/weak
 
-	var/list/active_beams
+	var/list/active_beams //: list(/datum/beam)
 
 /datum/blob_type/ectoplasmic_horror/on_pulse(obj/structure/blob/B)
-	if(B.type == /obj/structure/blob && (locate_in_list(oview(2, get_turf(B)), /obj/structure/blob/node)))
+	if(B.type == /obj/structure/blob && (locate_in_list(exterior_oview(2, get_turf(B)), /obj/structure/blob/node)))
 		B.visible_message(span_alien("The [name] quakes, before hardening."))
 		replace_with(B, /obj/structure/blob/shield, B.overmind)
 
 	if(istype(B, /obj/structure/blob/factory))
 		listclearnulls(active_beams)
 		var/atom/movable/beam_origin = B
-		for(var/mob/living/L in oview(world.view, B))
+		for(var/mob/living/L in exterior_oview(world.view, B))
 			if(L.stat == DEAD || mob_rules_of(L).faction == faction)
 				continue
 			if(prob(5))
@@ -50,7 +50,7 @@
 					rel_add(src, nameof(active_beams), drain_beam)
 					after(B, 9 SECONDS, TYPE_PROC_REF(/obj/structure/blob, ectoplasm_siphon), with = list(L, drain_beam), key = "siphon:[REF(drain_beam)]")
 
-/datum/blob_type/ectoplasmic_horror/on_received_damage(obj/structure/blob/B, damage, damage_type)
+/datum/blob_type/ectoplasmic_horror/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text)
 	if(prob(round(damage * 0.5)))
 		B.visible_message(span_alien("\The [B] shimmers, distorting through some unseen dimension."))
 		var/initial_alpha = B.alpha
@@ -65,8 +65,8 @@
 	if(!carrier)
 		return
 
-	var/list/nearby_mobs = list()
-	for(var/mob/living/L in oview(world.view, carrier))
+	var/list/nearby_mobs /*: list(/mob/living) */ = list()
+	for(var/mob/living/L in exterior_oview(world.view, carrier))
 		if(L.stat != DEAD)
 			nearby_mobs |= L
 
@@ -85,20 +85,20 @@
 							break
 
 				if(!beamtarget_exists && GetAnomalySusceptibility(L) >= 0.5)
-					carrier.visible_message(span_danger("[icon2html(B,viewers(carrier))] \The [B] lashes out at \the [L]!"))
+					carrier.visible_message(span_danger("[icon2html(B,exterior_viewers(carrier))] \The [B] lashes out at \the [L]!"))
 					var/datum/beam/drain_beam = carrier.Beam(L, icon_state = "drain_life", time = 10 SECONDS)
 					rel_add(src, nameof(active_beams), drain_beam)
 					after(B, 9 SECONDS, TYPE_PROC_REF(/obj/item/blobcore_chunk, chunk_siphon), with = list(carrier, L, drain_beam), key = "siphon:[REF(drain_beam)]")
 
 /// The end of an ectoplasmic lash: the blob siphons energy through the beam.
-/obj/structure/blob/proc/ectoplasm_siphon(mob/living/L, datum/beam/drain_beam)
+/obj/structure/blob/proc/ectoplasm_siphon(mob/living/L, datum/beam/drain_beam) as null
 	if(L && overmind)
 		visible_message(span_alien("\The [src] siphons energy from \the [L]"))
 		L.apply_body_effect(/datum/body_effect/berserk_exhaustion, 60 SECONDS)
 		overmind.add_points(rand(10,30))
 	spent(drain_beam, L)
 
-/obj/item/blobcore_chunk/proc/chunk_siphon(mob/living/carrier, mob/living/L, datum/beam/drain_beam)
+/obj/item/blobcore_chunk/proc/chunk_siphon(mob/living/carrier, mob/living/L, datum/beam/drain_beam) as null
 	var/obj/item/blobcore_chunk/B = src
 	if(B && drain_beam)
 		if(carrier && L)

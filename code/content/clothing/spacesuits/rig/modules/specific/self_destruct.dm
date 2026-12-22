@@ -18,13 +18,13 @@ CAPABILITIES(/obj/item/rig_module/self_destruct)
 	setup(PROC_REF(attach_smoke_system))
 	owns_one(nameof(smoke), /datum/effect/effect/system/smoke_spread/bad, starts = /datum/effect/effect/system/smoke_spread/bad)
 
-/obj/item/rig_module/self_destruct/proc/attach_smoke_system()
+/obj/item/rig_module/self_destruct/proc/attach_smoke_system() as null
 	smoke.attach(src)
 
-/obj/item/rig_module/self_destruct/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/self_destruct/activate(skip_engage = 0 as num, mob/user)
 	return
 
-/obj/item/rig_module/self_destruct/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/self_destruct/deactivate(forced = FALSE as num, mob/user)
 	return
 
 /obj/item/rig_module/self_destruct/module_tick()
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/rig_module/self_destruct)
 	if(holder.wearer().stat == 2)
 		engage(1)
 
-/obj/item/rig_module/self_destruct/engage(skip_check, notify_ai = FALSE, mob/user)
+/obj/item/rig_module/self_destruct/engage(skip_check as num, notify_ai = FALSE as num, mob/user)
 	// The automatic no-user call could not open the old rerun question either.
 	if(!ismob(user))
 		return
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/rig_module/self_destruct)
 		return "gone"
 	return null
 
-/obj/item/rig_module/self_destruct/proc/self_destruct_answered(datum/act/request/A)
+/obj/item/rig_module/self_destruct/proc/self_destruct_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/rig_self_destruct/ask = A.request
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/rig_module/self_destruct)
 		self_destruct_detonate()
 	SStgui.update_uis(src)
 
-/obj/item/rig_module/self_destruct/proc/self_destruct_detonate()
+/obj/item/rig_module/self_destruct/proc/self_destruct_detonate() as null
 	if(holder && holder.wearer())
 		smoke.set_up(10, 0, holder.loc)
 		for(var/i = 1 to smoke_strength)

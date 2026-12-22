@@ -15,18 +15,18 @@
 
 /// Perform `step_type` on `H` at `zone` as `surgeon`, on `work_target`
 /// (default: the limb).
-/datum/unit_test/proc/_surgery_perform(step_type, mob/living/carbon/human/surgeon, mob/living/carbon/human/H, zone, obj/item/tool = null, atom/work_target = null)
+/datum/unit_test/proc/_surgery_perform(step_type /*: path */, mob/living/carbon/human/surgeon, mob/living/carbon/human/H, zone as text, obj/item/tool = null, atom/work_target = null) as null
 	var/datum/surgical_step/S = surgical_step(step_type)
 	var/obj/item/organ/external/part = H.get_organ(zone)
 	S.perform(surgeon, H, part, tool, work_target || part)
 
 /// Make `step_type` fail on `H` at `zone` (its complication).
-/datum/unit_test/proc/_surgery_fail(step_type, mob/living/carbon/human/surgeon, mob/living/carbon/human/H, zone, obj/item/tool = null, atom/work_target = null)
+/datum/unit_test/proc/_surgery_fail(step_type /*: path */, mob/living/carbon/human/surgeon, mob/living/carbon/human/H, zone as text, obj/item/tool = null, atom/work_target = null) as null
 	var/datum/surgical_step/S = surgical_step(step_type)
 	var/obj/item/organ/external/part = H.get_organ(zone)
 	S.complicate(surgeon, H, part, tool, work_target || part)
 
-/datum/unit_test/proc/_has_affliction_type(mob/living/carbon/human/H, affliction_type)
+/datum/unit_test/proc/_has_affliction_type(mob/living/carbon/human/H, affliction_type /*: path */) as num
 	for(var/datum/affliction/A in H.get_afflictions())
 		if(istype(A, affliction_type))
 			return TRUE

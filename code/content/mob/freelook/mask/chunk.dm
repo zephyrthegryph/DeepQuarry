@@ -9,12 +9,12 @@
 /datum/chunk/cult
 	obfuscation = new /datum/obfuscation/cult()
 
-/datum/chunk/cult/acquireVisibleTurfs(list/visible)
+/datum/chunk/cult/acquireVisibleTurfs(list/visible /*: list(/turf = /turf) */)
 	for(var/mob/living/L in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 		for(var/turf/t in L.seen_cult_turfs())
 			visible[t] = t
 
-/mob/living/proc/seen_cult_turfs()
+/mob/living/proc/seen_cult_turfs() as /list /*returns: list(/turf)*/
 	return seen_turfs_in_range(src, 3)
 
 /mob/living/carbon/human/seen_cult_turfs()
@@ -31,6 +31,6 @@
 /mob/living/simple_mob/construct/shade/seen_cult_turfs()
 	return view(2, src)
 
-/proc/seen_turfs_in_range(source, range)
+/proc/seen_turfs_in_range(source, range as num) as /list /*returns: list(/atom)*/
 	var/turf/pos = get_turf(source)
 	return hear(range, pos)

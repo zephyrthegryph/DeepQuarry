@@ -2,7 +2,7 @@
 
 // ABILITIES //
 
-/mob/living/carbon/human/proc/plant_weak()
+/mob/living/carbon/human/proc/plant_weak() as null
 	set name = "Plant Weeds (150)"
 	set desc = "Plants some alien weeds."
 
@@ -12,7 +12,7 @@
 		play_sfx(src, SFX_EFFECTS_BLOBATTACK, volume = 40)
 	return
 
-/mob/living/carbon/human/proc/check_plasma_amount()
+/mob/living/carbon/human/proc/check_plasma_amount() as num
 	set name = "Check Plasma Reserves"
 
 	var/obj/item/organ/internal/xenos/plasmavessel/I = organ_in(O_PLASMA)
@@ -23,7 +23,7 @@
 	to_chat(src, "Our plasma reserves are at [I.stored_plasma]/[I.max_plasma].")
 	return 0
 
-/mob/living/carbon/human/proc/resin_weak() // Technically stronger in some aspects.
+/mob/living/carbon/human/proc/resin_weak() as null // Technically stronger in some aspects.
 	set name = "Secrete Resin (25)"
 	set desc = "Secrete tough, malleable resin in front of us."
 
@@ -34,7 +34,7 @@
 	open_request(src, /datum/prompt/choice, PROC_REF(resin_weak_chosen), answerer = src, choices = options, anchor = src, radius = 42, require_near = TRUE, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// Radial answer: secrete the picked resin structure in front of us.
-/mob/living/carbon/human/proc/resin_weak_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/resin_weak_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/choice = A.answer.value

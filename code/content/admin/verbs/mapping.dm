@@ -19,8 +19,8 @@
 //- Identify how hard it is to break into the area and where the weak points are
 //- Check if the area has too much empty space. If so, make it smaller and replace the rest with maintenance tunnels.
 
-GLOBAL_VAR_INIT(camera_range_display_status, FALSE)
-GLOBAL_VAR_INIT(intercom_range_display_status, FALSE)
+GLOBAL_VAR_INIT(camera_range_display_status, FALSE) //: num|null
+GLOBAL_VAR_INIT(intercom_range_display_status, FALSE) //: num|null
 
 REGISTRY_MEMBERSHIP(/obj/effect/debugging, REGISTRY_DEBUGGING_EFFECTS)
 
@@ -34,7 +34,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/debugging, REGISTRY_DEBUGGING_EFFECTS)
 	icon = 'icons/turf/areas.dmi'
 	icon_state = "yellow"
 
-/obj/effect/debugging/marker/Move(atom/newloc, direct = 0, movetime)
+/obj/effect/debugging/marker/Move(atom/newloc, direct = 0 as num, movetime as num)
 	return 0
 
 ADMIN_VERB_VISIBILITY(camera_view, ADMIN_VERB_VISIBLITY_FLAG_LOCALHOST)
@@ -104,9 +104,9 @@ ADMIN_VERB(intercom_view, R_DEBUG, "Intercom Range Display", "Displays the inter
 
 	if(GLOB.intercom_range_display_status)
 		for(var/obj/item/radio/intercom/I in REGISTRY_MEMBERS(REGISTRY_MACHINES))
-			for(var/turf/T in orange(7,I))
+			for(var/turf/T in exterior_orange(7,I))
 				var/obj/effect/debugging/marker/F = new/obj/effect/debugging/marker(T)
-				if (!(F in view(7,I.loc)))
+				if (!(F in exterior_seen(7,I.loc)))
 					spent(F)
 	feedback_add_details("admin_verb","mIRD") //If you are copy-pasting this, ensure the 2nd parameter is unique to the new proc!
 
@@ -125,18 +125,18 @@ ADMIN_VERB(count_objects_on_z_level, R_DEBUG, "Count Objects On Level", "Counts 
 		return
 	open_request(src, /datum/prompt/text/admin_count_level, PROC_REF(level_answered), answerer = answerer)
 
-/datum/admin_verb/count_objects_on_z_level/proc/level_answered(datum/act/request/A)
+/datum/admin_verb/count_objects_on_z_level/proc/level_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	count_level(A.request.answerer.client, A.request.value)
 
-/datum/admin_verb/count_objects_on_z_level/proc/path_answered(datum/act/request/A)
+/datum/admin_verb/count_objects_on_z_level/proc/path_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/admin_count_level/type_path/ask = A.request
 	count_level(ask.answerer.client, ask.level, ask.value, TRUE)
 
-/datum/admin_verb/count_objects_on_z_level/proc/count_level(client/user, level, type_text = null, answered = FALSE)
+/datum/admin_verb/count_objects_on_z_level/proc/count_level(client/user, level as num, type_text = null, answered = FALSE as num) as null
 	if(!level)
 		return
 	var/num_level = text2num(level)
@@ -184,12 +184,12 @@ ADMIN_VERB(count_objects_all, R_DEBUG, "Count Objects All", "Count all objects b
 		return
 	open_request(src, /datum/prompt/text/admin_count_type, PROC_REF(count_type_answered), answerer = answerer)
 
-/datum/admin_verb/count_objects_all/proc/count_type_answered(datum/act/request/A)
+/datum/admin_verb/count_objects_all/proc/count_type_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	count_selected_type(A)
 
-/datum/admin_verb/count_objects_all/proc/count_selected_type(datum/act/request/answer)
+/datum/admin_verb/count_objects_all/proc/count_selected_type(datum/act/request/answer) as null
 	var/type_text = answer.request.value
 	if(!type_text)
 		return
@@ -222,7 +222,7 @@ ADMIN_VERB(count_objects_all, R_DEBUG, "Count Objects All", "Count all objects b
 /datum/prompt/text/admin_count_level/type_path
 	question = "Which type path?"
 	title = "Path?"
-	var/level
+	var/level //: num|null
 
 /datum/prompt/choice/mapping_camera_notification
 	timeout = 0

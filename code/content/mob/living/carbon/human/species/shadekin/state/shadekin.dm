@@ -32,7 +32,7 @@
 	///Chance to break lights on phase-in
 	var/flicker_break_chance = 0 as num
 	///Color that lights will flicker to on phase-in. Off by default.
-	var/flicker_color
+	var/flicker_color //: text|null
 	///Time that lights will flicker on phase-in. Default is 10 times.
 	var/flicker_time = 10 as num
 	///Range that we flicker lights. Default is 10.
@@ -84,7 +84,7 @@
 	dark_energy_infinite = TRUE
 	normal_phase = FALSE
 
-/datum/shadekin/New(mob/living/new_owner, manual = FALSE)
+/datum/shadekin/New(mob/living/new_owner, manual = FALSE as num)
 	..()
 	if(!isliving(new_owner) || issilicon(new_owner))
 		log_runtime("SHADEKIN: [type] created for incompatible [new_owner] ([new_owner?.type]); ignoring.")
@@ -120,7 +120,7 @@
 /mob/living/var/datum/shadekin/shadekin
 
 /// Gives this mob shadekin state of `path` (or returns the existing one, like LoadComponent did).
-/mob/living/proc/add_shadekin(path = /datum/shadekin, manual = FALSE) as /datum/shadekin
+/mob/living/proc/add_shadekin(path /*: path */ = /datum/shadekin, manual = FALSE as num) as /datum/shadekin
 	if(shadekin)
 		return shadekin
 	var/datum/shadekin/SK = new path(src, manual)
@@ -130,7 +130,7 @@
 	return SK
 
 /// Removes this mob's shadekin state, if any.
-/mob/living/proc/remove_shadekin()
+/mob/living/proc/remove_shadekin() as null
 	rel_clear(src, nameof(shadekin))
 
 // revokes its granted abilities, trait stage and verbs; hides the owner's energy hud.
@@ -146,12 +146,12 @@
 	if(!QDELING(owner) && hud_of(owner)?.shadekin_display)
 		hud_of(owner)?.shadekin_display?.invisibility = INVISIBILITY_ABSTRACT
 
-/datum/shadekin/proc/recalc_values()
+/datum/shadekin/proc/recalc_values() as null
 	set_shadekin_eyecolor() //Gets what eye color we are.
 	set_eye_energy() //Sets the energy values based on our eye color.
 
 ///Handles the shadekin ticking (species_components stage for humans, trait stage for mobs).
-/datum/shadekin/proc/handle_comp()
+/datum/shadekin/proc/handle_comp() as null
 	if(QDELETED(owner))
 		return
 	if(owner.stat == DEAD) //dead, don't process.
@@ -159,7 +159,7 @@
 	handle_shade()
 
 ///Handles the shadekin's energy gain and loss.
-/datum/shadekin/proc/handle_shade()
+/datum/shadekin/proc/handle_shade() as null
 	//Shifted kin don't gain/lose energy (and save time if we're at the cap)
 	var/darkness = 1
 	var/dark_gains = 0
@@ -203,7 +203,7 @@
 	//Update huds
 	update_shadekin_hud()
 
-/datum/shadekin/proc/calculate_stun()
+/datum/shadekin/proc/calculate_stun() as num
 	var/stun_time = 3
 	if(flicker_time > 0)
 		stun_time -= min(flicker_time / 5, 1)
@@ -214,14 +214,14 @@
 	return stun_time
 
 ///Sees if the savefile we have selected in CHARACTER SETUP is the same as our ACTIVE CHARACTER savefile.
-/datum/shadekin/proc/correct_savefile_selected()
+/datum/shadekin/proc/correct_savefile_selected() as num
 	if(owner.client.prefs.default_slot == owner.mind.loaded_from_slot)
 		return TRUE
 	return FALSE
 
 /// /datum/shadekin's window data.
 /datum/shadekin/ui_data(datum/act/eval/A)
-	var/data = list(
+	var/list/data = list(
 		"stun_time" = calculate_stun(),
 		"flicker_time" = flicker_time,
 		"flicker_color" = flicker_color,
@@ -240,7 +240,7 @@
 	SScharacter_setup.queue_preferences_save(user?.client?.prefs)
 	. = ..()
 
-/datum/shadekin/proc/ui_act_adjust_time(datum/act/op/A, val)
+/datum/shadekin/proc/ui_act_adjust_time(datum/act/op/A, val as num) as num
 	var/mob/user = A.actor
 	var/new_time = val
 	new_time = CLAMP(new_time, 2, 20)
@@ -250,18 +250,18 @@
 	user.write_preference_directly(/datum/preference/numeric/living/flicker_time, new_time, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 	return TRUE
 
-/datum/shadekin/proc/flicker_color_default(datum/act/op/A)
+/datum/shadekin/proc/flicker_color_default(datum/act/op/A) as text
 	return flicker_color
 
-/datum/shadekin/proc/ui_act_adjust_color(datum/act/op/A)
+/datum/shadekin/proc/ui_act_adjust_color(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/picked = A.step_value("color")
+	var/picked = text_or_null(A.step_value("color"))
 	if(picked)
 		set_flicker_color(picked)
 		user.write_preference_directly(/datum/preference/color/living/flicker_color, picked, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 	return TRUE
 
-/datum/shadekin/proc/ui_act_adjust_break(datum/act/op/A, val)
+/datum/shadekin/proc/ui_act_adjust_break(datum/act/op/A, val as num) as num
 	var/mob/user = A.actor
 	var/new_break_chance = val
 	new_break_chance = CLAMP(new_break_chance, 0, 25)
@@ -271,7 +271,7 @@
 	user.write_preference_directly(/datum/preference/numeric/living/flicker_break_chance, new_break_chance, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 	return TRUE
 
-/datum/shadekin/proc/ui_act_adjust_distance(datum/act/op/A, val)
+/datum/shadekin/proc/ui_act_adjust_distance(datum/act/op/A, val as num) as num
 	var/mob/user = A.actor
 	var/new_distance = val
 	new_distance = CLAMP(new_distance, 4, 10)
@@ -281,33 +281,33 @@
 	user.write_preference_directly(/datum/preference/numeric/living/flicker_distance, new_distance, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 	return TRUE
 
-/datum/shadekin/proc/ui_act_toggle_retreat(datum/act/op/A)
+/datum/shadekin/proc/ui_act_toggle_retreat(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_retreat = !no_retreat
 	set_no_retreat(!no_retreat)
 	user.write_preference_directly(/datum/preference/toggle/living/dark_retreat_toggle, new_retreat, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 
-/datum/shadekin/proc/ui_act_toggle_nutrition(datum/act/op/A)
+/datum/shadekin/proc/ui_act_toggle_nutrition(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_retreat = !nutrition_energy_conversion
 	set_nutrition_energy_conversion(!nutrition_energy_conversion)
 	user.write_preference_directly(/datum/preference/toggle/living/shadekin_nutrition_conversion, new_retreat, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 
-/datum/shadekin/proc/ui_act_toggle_voice(datum/act/op/A)
+/datum/shadekin/proc/ui_act_toggle_voice(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/new_voice_hide = !hide_voice_in_phase
 	set_hide_voice_in_phase(!hide_voice_in_phase)
 	user.write_preference_directly(/datum/preference/toggle/living/shadekin_hide_voice_in_phase, new_voice_hide, WRITE_PREF_MANUAL, save_to_played_slot = TRUE)
 
 /// The voice answer of GetVoice(): phase-shifted shadekin who hide their voice are "Something". The handler's value is the voice (the act's reply).
-/datum/shadekin/proc/on_get_voice(datum/act/name_voice/voice)
+/datum/shadekin/proc/on_get_voice(datum/act/name_voice/voice) as text
 	SHOULD_NOT_SLEEP(TRUE)
 	if(in_phase && hide_voice_in_phase)
 		return "Something"
 	return HOOK_DECLINE
 
 /// The alt name answer of GetAltName(): no alt name while hidden in phase, and none for shadekin with voice changers or no identification.
-/datum/shadekin/proc/on_get_alt_name(datum/act/name_alt/alt)
+/datum/shadekin/proc/on_get_alt_name(datum/act/name_alt/alt) as text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/source = alt.target
 	if(in_phase && hide_voice_in_phase)
@@ -319,13 +319,13 @@
 	return HOOK_DECLINE
 
 /// The visible name answer of get_visible_name().
-/datum/shadekin/proc/on_get_visible_name(datum/act/name_visible/shown)
+/datum/shadekin/proc/on_get_visible_name(datum/act/name_visible/shown) as text
 	SHOULD_NOT_SLEEP(TRUE)
 	if(in_phase && hide_voice_in_phase)
 		return "Something"
 	return HOOK_DECLINE
 
-/mob/living/proc/shadekin_control_panel()
+/mob/living/proc/shadekin_control_panel() as num
 	set name = "Shadekin Control Panel"
 	set desc = "Allows you to adjust the settings of various shadekin settings!"
 
@@ -342,7 +342,7 @@
 		return null
 	return list(seq_step(PROC_REF(life_trait_shadekin), after = list(LIFE_INPUT, "life_type_pre"), key = "life_trait_shadekin"))
 
-/datum/shadekin/proc/life_trait_shadekin(mob/living/holder, datum/seq_frame/life/F)
+/datum/shadekin/proc/life_trait_shadekin(mob/living/holder, datum/seq_frame/life/F) as null
 	handle_comp()
 
 CAPABILITIES(/datum/shadekin)
@@ -361,7 +361,7 @@ CAPABILITIES(/datum/shadekin)
 	op("toggle_voice", ui_act("toggle_voice"), then(PROC_REF(ui_act_toggle_voice)))
 
 /// The ability capabilities this kind of shadekin grants its owner: phase shift, then regenerate other and create shade.
-/datum/shadekin/proc/ability_capabilities()
+/datum/shadekin/proc/ability_capabilities() as /list /*returns: list(/datum/capability/def/shadekin_dark|/datum/capability/def/shadekin_phase|/datum/capability/def/shadekin_utility|null)*/
 	return list(shadekin_phase(), shadekin_utility())
 
 /datum/shadekin/phase_only/ability_capabilities()
@@ -371,7 +371,7 @@ CAPABILITIES(/datum/shadekin)
 	return list(shadekin_phase(), shadekin_utility(), shadekin_dark())
 
 /// Phased in or out: the owner's visible name answer (on_get_visible_name()) changes with it (MOB_KEY_IDENTITY).
-/datum/shadekin/proc/set_in_phase(value)
+/datum/shadekin/proc/set_in_phase(value as num) as num
 	if(TRACKED_UNCHANGED(in_phase, value))
 		return FALSE
 	in_phase = value
@@ -382,7 +382,7 @@ CAPABILITIES(/datum/shadekin)
 SETTER(/datum/shadekin, in_phase)
 
 /// Whether phasing hides the name: the owner's visible name answer follows it (MOB_KEY_IDENTITY).
-/datum/shadekin/proc/set_hide_voice_in_phase(value)
+/datum/shadekin/proc/set_hide_voice_in_phase(value as num) as num
 	if(TRACKED_UNCHANGED(hide_voice_in_phase, value))
 		return FALSE
 	hide_voice_in_phase = value

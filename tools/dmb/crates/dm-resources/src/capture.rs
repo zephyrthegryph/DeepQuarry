@@ -241,8 +241,20 @@ impl std::error::Error for CaptureError {}
 /// A provider returns a snapshot payload or a genuine negative candidate.
 /// Permission/decoding/storage errors must be Err, never negative or Unsupported.
 pub trait CaptureProvider {
+    /// Optional metadata batch for one ordered search wave. A candidate
+    /// still needs a recorded positive or negative lookup when requested.
+    fn prepare_candidates(&self, _paths: &[PathBuf]) {}
     fn read_candidate(&self, path: &Path) -> io::Result<Option<SharedBytes>>;
 }
+impl<P: CaptureProvider + ?Sized> CaptureProvider for &P {
+    fn prepare_candidates(&self, paths: &[PathBuf]) {
+        (**self).prepare_candidates(paths);
+    }
+    fn read_candidate(&self, path: &Path) -> io::Result<Option<SharedBytes>> {
+        (**self).read_candidate(path)
+    }
+}
+
 pub struct FileSystemCapture;
 impl CaptureProvider for FileSystemCapture {
     fn read_candidate(&self, path: &Path) -> io::Result<Option<SharedBytes>> {

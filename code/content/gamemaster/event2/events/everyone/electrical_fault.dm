@@ -20,8 +20,8 @@
 	length_upper_bound = 40 SECONDS
 	var/max_apcs_per_tick = 6 as num
 
-	var/list/valid_apcs = null
-	var/list/valid_z_levels = null
+	var/list/valid_apcs = null //: list(/obj/machinery/power/apc)
+	var/list/valid_z_levels = null //: list(num)
 
 	var/apcs_disabled = 0 as num
 	var/apcs_overloaded = 0 as num
@@ -35,7 +35,7 @@
 
 /datum/event2/event/electrical_fault/set_up()
 	valid_z_levels = get_location_z_levels()
-	valid_z_levels -= using_map.sealed_levels // Space levels only please!
+	valid_z_levels?.Remove(using_map.sealed_levels) // Space levels only please!
 
 	rel_clear(src, nameof(valid_apcs))
 	for(var/obj/machinery/power/apc/A in REGISTRY_MEMBERS(REGISTRY_APCS))
@@ -64,7 +64,7 @@
 	log_game("Electrical Fault event caused [apcs_disabled] APC\s to shut off, \
 	[apcs_overloaded] APC\s to overload lighting, and [apcs_emagged] APC\s to be emagged.")
 
-/datum/event2/event/electrical_fault/proc/affect_apc(obj/machinery/power/apc/A)
+/datum/event2/event/electrical_fault/proc/affect_apc(obj/machinery/power/apc/A) as null
 	// Main breaker is turned off or is Special(tm). Consider it protected.
 	// Important APCs like the AI or the engine core shouldn't get shut off by this event.
 	if((!A.operating || A.failure_left()) || A.is_critical)

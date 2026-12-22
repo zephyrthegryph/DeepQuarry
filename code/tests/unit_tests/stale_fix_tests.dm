@@ -5,7 +5,7 @@
 	abstract_type = /datum/unit_test/stale_fix
 
 /// Null when the stat's served value and its fresh composition are one value, else what differs.
-/proc/stale_fix_difference(datum/E, stat_id, what)
+/proc/stale_fix_difference(datum/E, stat_id as num, what as text) as text
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	var/served = stat_value(E, stat_id)
 	var/fresh = stat_compute(E, def, stat_type_of(E), E.rx?.stats)
@@ -14,7 +14,7 @@
 	return "[what]: [E.type] [def.name] serves [served] but composes to [fresh]"
 
 /// The stat's holds as text, for a failure message.
-/proc/stale_fix_holds(datum/E, stat_id)
+/proc/stale_fix_holds(datum/E, stat_id as num) as text
 	var/list/out = list()
 	for(var/list/row as anything in E.rx?.stats?.holds)
 		if(row[H_STAT] == stat_id)
@@ -22,13 +22,13 @@
 	return jointext(out, ", ")
 
 /// A human with seeing eyes: a bare human has no vision organ, and Life keeps one without eyes blind with a fresh dose each frame.
-/proc/stale_fix_sighted_human(datum/unit_test/test)
+/proc/stale_fix_sighted_human(datum/unit_test/test) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = test.allocate(/mob/living/carbon/human)
 	if(!H.organ_in(H.species.vision_organ))
 		H.species.create_organs(H)
 	return H
 
-/datum/unit_test/stale_fix/proc/assert_fresh(datum/E, stat_id, what)
+/datum/unit_test/stale_fix/proc/assert_fresh(datum/E, stat_id as num, what as text) as null
 	var/difference = stale_fix_difference(E, stat_id, what)
 	TEST_ASSERT(!difference, difference)
 

@@ -238,7 +238,7 @@
 
 /// Return info about us for reference searching purposes
 /// Will be logged as a representation of this datum if it's a part of a search chain
-/datum/proc/ref_search_details()
+/datum/proc/ref_search_details() as text
 	return text_ref(src)
 
 /datum/callback/ref_search_details()

@@ -19,6 +19,7 @@ thread_local! {
 /// `x, y, z, mask` (`mask` is BYOND directions, `ALL_CARDINALS` for a fully
 /// opaque turf). Returns how many cells were written; a cell outside the grid
 /// (not configured yet, or a z-level it has not grown to) is skipped.
+/// @dm-signature (cells: list(num)) -> num
 #[auxmacros::bind("/proc/sight_set_cells")]
 fn sight_set_cells(cells: HostValue) -> Result<HostValue> {
     let values = crate::arg::numbers(&cells)?;
@@ -51,8 +52,9 @@ fn sight_set_cells(cells: HostValue) -> Result<HostValue> {
 
 /// The turfs a viewer standing on `center` (a turf) sees within `range`
 /// through the opacity layer, as a list of turfs on its z-level (the grid cell
-/// index is BYOND's turf reference id, so no coordinates cross back). Empty
-/// off the grid.
+/// index is BYOND's turf reference id, so no coordinates cross back), or past
+/// a seam on the level it leads to. Empty off the grid.
+/// @dm-signature (center: /turf, range: num) -> list
 #[auxmacros::bind("/proc/sight_view")]
 fn sight_view(center: HostValue, range: HostValue) -> Result<HostValue> {
     let cell = center.get_ref()?;
@@ -83,7 +85,8 @@ fn margin_text(margin: &HostValue) -> Result<String> {
 
 /// What [`sight_view`] returns and the light's shape key in one walk: a list whose first entry is the key (`"margin|dx,dy,...|blocked dx,dy,..."`,
 /// exactly what `shape_key` builds from the cells seen) and whose other entries are the turfs seen, the centre first. A light that is off the grid
-/// gets an empty list.
+/// gets an empty list. Beside a seam the turfs are the real cells past it and the key has a fourth section, each turf's window offset in order.
+/// @dm-signature (center: /turf, range: num, margin: num) -> list
 #[auxmacros::bind("/proc/sight_view_keyed")]
 fn sight_view_keyed(center: HostValue, range: HostValue, margin: HostValue) -> Result<HostValue> {
     let cell = center.get_ref()?;
@@ -95,7 +98,7 @@ fn sight_view_keyed(center: HostValue, range: HostValue, margin: HostValue) -> R
     let keyed = with_world(|w| {
         let grid = w.grid().map_err(|e| eyre!("{e}"))?;
         Ok(SIGHT.with_borrow_mut(|s| {
-            s.keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin, |_, _| {})
+            s.keyed_view(&grid, BlockKind::Opacity, cell, range as u32, &margin, |_, _, _| {})
         }))
     })?;
     let Some((key, cells)) = keyed else {

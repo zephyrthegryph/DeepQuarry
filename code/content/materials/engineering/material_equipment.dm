@@ -3,7 +3,7 @@
 /// Pump devices declare the pump template; this upgrades a pressure device that
 /// gains a drive at runtime. Its pressure-envelope overrides carry over, and the
 /// drive train adds three sheets to its total.
-/obj/machinery/proc/ensure_pump_materials(notify = TRUE)
+/obj/machinery/proc/ensure_pump_materials(notify = TRUE as num) as null
 	if(material_template == /datum/material_template/pump)
 		return
 	set_material_total(get_material_total() + 3 * SHEET_MATERIAL_AMOUNT)
@@ -11,7 +11,7 @@
 	if(notify)
 		material_service_changed()
 
-/obj/machinery/proc/material_pump_efficiency()
+/obj/machinery/proc/material_pump_efficiency() as num
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR)
 	var/datum/material/bearings = material_for_role(MATERIAL_ROLE_BEARINGS)
 	var/datum/material/reference = get_material_by_name(MAT_COPPER)
@@ -20,7 +20,7 @@
 	var/mechanical = bearings ? (bearings.strength + bearings.toughness) / max(steel.strength + steel.toughness, 1) : 1
 	return clamp(0.8 * sqrt(max(electrical * mechanical, 0)), 0.05, 0.95)
 
-/obj/machinery/proc/material_pump_power(rated_power)
+/obj/machinery/proc/material_pump_power(rated_power as num) as num
 	if(isnull(rated_power))
 		return null
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR)
@@ -38,13 +38,13 @@
 			available = min(available, portable.cell ? max(0, portable.cell.material_available_output((available + portable.power_losses) * CELLRATE) / CELLRATE - portable.power_losses) : 0)
 	return available
 
-/obj/machinery/proc/material_service_work_rating()
+/obj/machinery/proc/material_service_work_rating() as num
 	return 0
 
 /obj/machinery/atmospherics/material_service_work_rating()
 	return power_rating
 
-/obj/machinery/portable_atmospherics/powered/proc/pay_material_pump_energy(pump_energy)
+/obj/machinery/portable_atmospherics/powered/proc/pay_material_pump_energy(pump_energy as num) as num
 	var/paid = cell ? cell.use(max(pump_energy, power_losses) * CELLRATE) / CELLRATE : 0
 	// Compression and its motor losses were accounted at the gas transfer.
 	// The remaining idle-drive draw becomes heat, never additional gas work.
@@ -53,7 +53,7 @@
 		service.record_work(paid - pump_energy, 0)
 	return paid
 
-/obj/machinery/proc/record_material_pumping(input_energy, datum/gas_mixture/destination, actual_moles)
+/obj/machinery/proc/record_material_pumping(input_energy as num, datum/gas_mixture/destination, actual_moles as num) as null
 	if(input_energy <= 0 || actual_moles <= 0)
 		return
 	var/useful = input_energy * material_pump_efficiency()
@@ -83,7 +83,7 @@
 	var/last_work_time = 0 as num
 	var/last_work_duration = 0 as num
 
-/datum/material_service/proc/record_work(input_energy, useful_energy, elapsed = 1)
+/datum/material_service/proc/record_work(input_energy as num, useful_energy as num, elapsed = 1 as num) as null
 	input_energy = max(input_energy, 0)
 	useful_energy = clamp(useful_energy, 0, input_energy)
 	input_joules += input_energy
@@ -105,7 +105,7 @@
 	var/material_last_charge = 0 as num
 	var/material_beam_joules = 0 as num
 
-/obj/machinery/power/emitter/proc/emitter_efficiency()
+/obj/machinery/power/emitter/proc/emitter_efficiency() as num
 	var/datum/material/element = material_for_role(MATERIAL_ROLE_EMITTER)
 	var/datum/material/optics = material_for_role(MATERIAL_ROLE_OPTICAL)
 	var/datum/material/reference = get_material_by_name(MAT_GLASS)
@@ -114,7 +114,7 @@
 	var/factor = (element.quality() + optics.quality()) / max(reference.quality() * 2, 1)
 	return clamp(0.8 * factor, 0.1, 0.97)
 
-/obj/machinery/power/emitter/proc/emitter_output_limit()
+/obj/machinery/power/emitter/proc/emitter_output_limit() as num
 	var/datum/material/element = material_for_role(MATERIAL_ROLE_EMITTER)
 	var/datum/material/conductor = material_for_role(MATERIAL_ROLE_CONDUCTOR)
 	var/datum/material/reference = get_material_by_name(MAT_GLASS)
@@ -125,7 +125,7 @@
 	var/thermal_limit = service ? clamp((0.95 - service.last_stress) / 0.15, 0, 1) : 1
 	return clamp(min(optical_limit, electrical_limit), 0.1, 3) * thermal_limit
 
-/obj/machinery/power/emitter/proc/charge_emitter()
+/obj/machinery/power/emitter/proc/charge_emitter() as null
 	var/elapsed = !material_last_charge ? 0 : max(ELAPSED(src, material_last_charge, CLOCK_WORLD), 0) / 10
 	STAMP(src, material_last_charge, CLOCK_WORLD)
 	if(elapsed <= 0)

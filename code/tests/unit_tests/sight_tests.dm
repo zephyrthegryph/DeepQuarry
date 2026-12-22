@@ -79,7 +79,7 @@
 		log_test("SIGHT DIFF SAMPLE [line]")
 	TEST_ASSERT(compared > 100, "too few views compared ([compared])")
 
-/datum/unit_test/sight_view_diff_report/proc/offsets(list/turfs, x, y)
+/datum/unit_test/sight_view_diff_report/proc/offsets(list/turfs /*: list(/turf) */, x as num, y as num) as text
 	var/list/out = list()
 	for(var/turf/T as anything in turfs)
 		out += "([T.x - x],[T.y - y][T.directional_opacity ? " wall" : ""])"

@@ -9,7 +9,7 @@ import features from './preferences/features';
 import { FeatureValueInput } from './preferences/features/base';
 
 export const GamePreferencesPage = (props: {
-  /** The tab on show (the window sizes itself to it) and how it changes; held by the window. */
+  /** The active tab is held by the window. */
   category: string;
   setCategory: (category: string) => void;
 }) => {
@@ -22,40 +22,41 @@ export const GamePreferencesPage = (props: {
 
   const entries: OptionEntry<ReactNode>[] = Object.entries(
     data.character_preferences?.game_preferences ?? {},
-  ).map(([featureId, value]) => {
-    const feature = features[featureId];
-    const name = feature?.name || featureId;
-    return {
-      name,
-      category: feature?.category || 'ERROR',
-      group: feature?.group || 'Other',
-      item: (
-        <Stack align="center" key={featureId} py={0.5}>
-          <Stack.Item grow basis={0} pr={2}>
-            {name}
-          </Stack.Item>
-          <Stack.Item grow basis={0}>
-            {(feature && (
-              <FeatureValueInput
-                feature={feature}
-                featureId={featureId}
-                value={value}
-                act={act}
-              />
-            )) || (
-              <Box as="b" color="red">
-                ...is not filled out properly!!!
-              </Box>
-            )}
-          </Stack.Item>
-        </Stack>
-      ),
-    };
-  });
+  )
+    // A hot-reloaded panel can still receive the retired keys from the previous game image.
+    .filter(([key]) => key !== 'UI_style' && key !== 'ui_scale')
+    .map(([featureId, value]) => {
+      const feature = features[featureId];
+      const name = feature?.name || featureId;
+      return {
+        name,
+        category: feature?.category || 'ERROR',
+        group: feature?.group || 'Other',
+        item: (
+          <Stack align="center" key={featureId} py={0.5}>
+            <Stack.Item grow basis={0} pr={2}>
+              {name}
+            </Stack.Item>
+            <Stack.Item grow basis={0}>
+              {(feature && (
+                <FeatureValueInput
+                  feature={feature}
+                  featureId={featureId}
+                  value={value}
+                  act={act}
+                />
+              )) || (
+                <Box as="b" color="red">
+                  ...is not filled out properly!!!
+                </Box>
+              )}
+            </Stack.Item>
+          </Stack>
+        ),
+      };
+    });
 
-  entries.push(
-    ...clientOptionEntries((tool) => act('open_tool', { tool })),
-  );
+  entries.push(...clientOptionEntries((tool) => act('open_tool', { tool })));
 
   const [search, setSearch] = useState<string>('');
   const [searchVisible, setSearchVisible] = useState(false);

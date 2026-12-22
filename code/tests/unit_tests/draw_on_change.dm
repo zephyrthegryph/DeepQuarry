@@ -16,7 +16,7 @@
 /obj/fixture_draw_probe/effect
 	var/effects = 0
 
-/obj/fixture_draw_probe/effect/on_state_changed(bits)
+/obj/fixture_draw_probe/effect/on_state_changed(bits as num)
 	..()
 	effects++
 
@@ -27,7 +27,7 @@
 
 /// The state every test of this file starts from: the draw queue, the refresh queue and the gaze registry are empty and private to the test (the world's
 /// are put back when it ends).
-/datum/unit_test/proc/draw_isolate()
+/datum/unit_test/proc/draw_isolate() as null
 	set_global(nameof(GLOB.refresh_queue), list())
 	set_global(nameof(GLOB.refresh_queue_at), alist())
 	set_global(nameof(GLOB.refresh_queue_base), 0)
@@ -40,7 +40,7 @@
 	set_global(nameof(GLOB.gaze_anchors), alist())
 
 /// A turf `chunks` chunks east of `T` (west when the map ends), or null when the map is too small.
-/datum/unit_test/proc/draw_chunks_from(turf/T, chunks)
+/datum/unit_test/proc/draw_chunks_from(turf/T, chunks as num) as /turf
 	var/dx = chunks * GAZE_CHUNK
 	if(T.x + dx <= world.maxx)
 		return locate(T.x + dx, T.y, T.z)
@@ -49,7 +49,7 @@
 	return null
 
 /// Makes `count` probes on `T`, drawn and quiet.
-/datum/unit_test/proc/draw_probes(turf/T, count)
+/datum/unit_test/proc/draw_probes(turf/T, count as num) as /list
 	var/list/probes = list()
 	for(var/i in 1 to count)
 		probes += new /obj/fixture_draw_probe(T)
@@ -57,14 +57,14 @@
 	draw_flush()
 	return probes
 
-/datum/unit_test/proc/draw_clean(list/probes)
+/datum/unit_test/proc/draw_clean(list/probes) as null
 	for(var/obj/fixture_draw_probe/probe as anything in probes)
 		qdel(probe)
 	refresh_flush()
 	draw_flush()
 
 /// Whether `A` shows what a fresh draw of it makes.
-/datum/unit_test/proc/draw_is_current(atom/A)
+/datum/unit_test/proc/draw_is_current(atom/A) as num
 	return refresh_look(A, FALSE) == A.rx?.look_key
 
 /// A look change files the atom (not the refresh queue), nothing is drawn until the drain, and what the drain draws is current.
@@ -133,13 +133,11 @@
 	var/drawn = GLOB.draw_n["drawn"]
 	var/builds = GLOB.look_builds
 	var/passes = GLOB.draw_n["drain_calls"]
-	var/steps = 0
 	for(var/step in 1 to 40)
 		var/turf/at = locate(clamp(T.x + step, 1, world.maxx), T.y, T.z)
 		gaze_view_set("draw-walker", at, at, world.view)
 		GLOB.gaze_at["draw-walker"] = at
 		TEST_ASSERT(draw_drain(null), "the drain has nothing to do")
-		steps++
 	TEST_ASSERT_EQUAL(GLOB.refresh_marks_raised, marks, "walking marks nothing")
 	TEST_ASSERT_EQUAL(GLOB.draw_n["dirtied"], dirtied, "dirties nothing")
 	TEST_ASSERT_EQUAL(GLOB.draw_n["drawn"], drawn, "draws nothing")

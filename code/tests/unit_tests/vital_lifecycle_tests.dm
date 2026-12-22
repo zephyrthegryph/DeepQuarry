@@ -9,26 +9,26 @@
 	var/finals = 0
 	var/revivals = 0
 	var/datum/last_revive_source
-	var/last_revive_reason
+	var/last_revive_reason //: num|text|null
 	/// stat seen when mob_death arrived (the transition must already have happened).
-	var/stat_at_death
+	var/stat_at_death //: num|null
 
-/datum/vital_listener/proc/watch(mob/living/L)
+/datum/vital_listener/proc/watch(mob/living/L) as null
 	observe(L, /datum/notice/mob_death, src, then(PROC_REF(on_death)))
 	observe(L, /datum/notice/living_death_final, src, then(PROC_REF(on_final)))
 	observe(L, /datum/notice/living_revived, src, then(PROC_REF(on_revived)))
 
-/datum/vital_listener/proc/on_death(datum/act/notice/N)
+/datum/vital_listener/proc/on_death(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/source = N.target
 	deaths++
 	stat_at_death = source.stat
 
-/datum/vital_listener/proc/on_final(datum/act/notice/N)
+/datum/vital_listener/proc/on_final(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	finals++
 
-/datum/vital_listener/proc/on_revived(datum/act/notice/N)
+/datum/vital_listener/proc/on_revived(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/living_revived/event = N
 	revivals++

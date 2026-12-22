@@ -37,7 +37,7 @@ MSG_DEF(body_scanner/buffered, "You store %T% in your multitool's buffer.", "")
 	var/scan_level = SCANNABLE_DIFFICULT as num //By default, we start with level 2 scanning level.
 	/// What the scan shows: BODY_SCAN_EMPTY, BODY_SCAN_DEAD, BODY_SCAN_CRITICAL or the occupant's vitality. Worked out when someone gets in or out and
 	/// when the power changes (scan()), so the look reads a tracked var and redraws when it moves.
-	var/scan_ratio = BODY_SCAN_EMPTY
+	var/scan_ratio = BODY_SCAN_EMPTY as num|null
 
 
 CAPABILITIES(/obj/machinery/bodyscanner)
@@ -66,23 +66,28 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 		set_scan_level(scan_level + (max(0, (P.rating - 2)))) //We require T3 parts or higher to actually increase our scan level.
 
 /// Someone got in: the scan beeps and reads them.
-/obj/machinery/bodyscanner/proc/occupant_entered(datum/act/A)
+/obj/machinery/bodyscanner/proc/occupant_entered(datum/act/A) as null
 	play_sfx(src, SFX_MACHINES_MEDBAYSCANNER1, vary = FALSE) // Beepboop you're being scanned. <3
 	scan(A)
 
 /// Reads the occupant (or nobody) into scan_ratio, and the console's screen follows.
-/obj/machinery/bodyscanner/proc/scan(datum/act/A)
+/obj/machinery/bodyscanner/proc/scan(datum/act/A) as null
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	var/ratio = BODY_SCAN_EMPTY
 	if(occupant)
 		ratio = occupant.is_critical() ? BODY_SCAN_CRITICAL : occupant.vitality()
 		if(occupant.stat == DEAD || (occupant.status_flags & FAKEDEATH))
 			ratio = BODY_SCAN_DEAD //shows up dead
+	var occupancy_changed = isnull(scan_ratio) != isnull(ratio)
 	set_scan_ratio(ratio)
 	console?.set_scan_ratio(ratio)
+	if(occupancy_changed)
+		draw_now(src)
+		if(console)
+			draw_now(console)
 
 /// The window's eject button.
-/obj/machinery/bodyscanner/proc/eject_from_window(datum/act/op/A)
+/obj/machinery/bodyscanner/proc/eject_from_window(datum/act/op/A) as num
 	if(!length(occupant_eject(src)))
 		return OP_FAILED
 	add_fingerprint(A.actor)
@@ -96,7 +101,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	return build_tgui_data()
 
 /// The window's print button: a sheet with the scan, registered as contract evidence when a person was scanned.
-/obj/machinery/bodyscanner/proc/print_report(datum/act/op/A)
+/obj/machinery/bodyscanner/proc/print_report(datum/act/op/A) as num
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	var/atom/target = console ? console : src
 	visible_message(span_notice("[target] rattles and prints out a sheet of paper."))
@@ -138,11 +143,11 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 
 /// The printed report: the body scanner diagnosis (paper renderer) plus the
 /// patient details a printout carries (species, reagents, allergens, implants).
-/obj/machinery/bodyscanner/proc/generate_printing_text()
+/obj/machinery/bodyscanner/proc/generate_printing_text() as text
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	if(!istype(occupant))
 		return span_blue(span_bold("Occupant Statistics:")) + "<br>\The [src] is empty."
-	var/list/dat = list(span_blue(span_bold("Occupant Statistics:")))
+	var/list/dat /*: list(null|text) */ = list(span_blue(span_bold("Occupant Statistics:")))
 	if(occupant.bio.custom_species)
 		if(occupant.species.name == SPECIES_CUSTOM)
 			dat += span_blue("Sapient Species: [occupant.bio.custom_species]")
@@ -150,57 +155,35 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 			dat += span_blue("Sapient Species: [occupant.bio.custom_species] \[Similar biology to [occupant.species.name]\]")
 	var/datum/diagnosis/D = occupant.diagnose(/datum/diagnostic_profile/body_scanner, src, TRUE) // D9: a printed scan is an explicit scan
 	dat += D.render_chat()
+	for(var/list/part as anything in D.parts)
+		var/list/implants = part["implants"]
+		if(length(implants))
+			dat += "[capitalize(part["name"])] implants: [english_list(implants)]"
 	spent(D)
 	dat += "<hr>"
-	if(occupant.has_status(STAT_PARALYZED) && !(occupant.status_flags & FAKEDEATH))
-		dat += "Paralysis: [round(occupant.status_seconds(STAT_PARALYZED))] seconds left."
-	var/list/allergen_list = assembly_allergy_list(occupant.species.allergens, occupant.species.medallergens)
-	if(length(allergen_list))
-		dat += "Allergens: [english_list(allergen_list)]"
-	if(occupant.has_brain_worms())
-		dat += "Large growth detected in frontal lobe, possibly cancerous. Surgical removal is recommended."
-	for(var/datum/reagent/R as anything in occupant.reagents?.reagent_list)
-		if(R.scannable > scan_level)
-			continue
-		dat += "Reagent: [R.name], Amount: [R.volume]"
-	for(var/datum/reagent/R as anything in occupant.ingested?.reagent_list)
-		if(R.scannable > scan_level)
-			continue
-		dat += "Stomach: [R.name], Amount: [R.volume]"
-	for(var/obj/item/organ/external/E as anything in occupant.organs)
-		var/unknown_body = 0
-		for(var/obj/thing in E.implants)
-			var/obj/item/implant/I = thing
-			var/obj/item/nif/N = thing
-			if(istype(I) && I.known_implant)
-				dat += "[capitalize(E.name)]: [I] implanted."
-			else if(istype(N) && N.known_implant)
-				dat += "[capitalize(E.name)]: [N] implanted."
-			else
-				unknown_body++
-		if(unknown_body)
-			dat += "[capitalize(E.name)]: unknown body present."
-	for(var/obj/item/organ/internal/malignant/M in occupant.internal_organ_list())
-		var/obj/item/organ/external/parent = LAZYACCESS(occupant.organs_by_name, M.parent_organ)
-		var/growth = istype(M, /obj/item/organ/internal/malignant/tumor) ? "Abnormal tissue mass" : istype(M, /obj/item/organ/internal/malignant/parasite) ? "Parasitic organism" : "Unidentified growth"
-		dat += span_red("[growth] detected[parent ? " in the [parent.name]" : ""], surgical removal indicated!")
-	for(var/organ_tag in occupant.species.has_organ)
-		if(!occupant.organ_in(organ_tag))
-			var/obj/item/organ/O = occupant.species.has_organ[organ_tag]
-			dat += span_red("[capitalize(initial(O.name))]: MISSING")
-	if(occupant.sdisabilities & BLIND)
-		dat += span_red("Cataracts detected.")
-	if(occupant.is_nearsighted())
-		dat += span_red("Retinal misalignment detected.")
-	for(var/addic in occupant.get_all_addictions())
-		var/level = occupant.get_addiction_to_reagent(addic)
-		if(level > 0 && level < 80 && !occupant.reading_hidden(HIDE_SYMPTOM_SUPPRESSION))
-			var/datum/reagent/R = SSchemistry.ready().chemical_reagents[addic]
-			dat += span_red("Experiencing withdrawal symptoms: [R.name]")
-			break
+	var/list/details = list()
+	emit_vitals(occupant, details)
+	emit_abnormalities(occupant, details)
+	emit_reagents(occupant, details)
+	if(details["paralysisSeconds"])
+		dat += "Paralysis: [details["paralysisSeconds"]] seconds left."
+	if(details["hasAllergens"])
+		dat += "Allergens: [english_list(details["allergens"])]"
+	if(details["hasBorer"])
+		dat += "Abnormal activity detected in the frontal lobe."
+	for(var/list/entry as anything in details["reagents"])
+		dat += "Reagent: [entry["name"]], Amount: [entry["amount"]]"
+	for(var/list/entry as anything in details["ingested"])
+		dat += "Stomach: [entry["name"]], Amount: [entry["amount"]]"
+	if(details["blind"])
+		dat += span_red("Visual function absent.")
+	if(details["nearsighted"])
+		dat += span_red("Reduced distance vision detected.")
+	if(details["hasWithdrawl"])
+		dat += span_red("Signs of chemical withdrawal detected.")
 	return dat.Join("<br>")
 
-/obj/machinery/bodyscanner/proc/get_vored_occupant_data(list/incoming, mob/living/carbon/human/H)
+/obj/machinery/bodyscanner/proc/get_vored_occupant_data(list/incoming, mob/living/carbon/human/H) as /list /*returns: list(text = json)*/
 	var/humanprey = 0
 	var/livingprey = 0
 	var/objectprey = 0
@@ -242,7 +225,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 		look.glow(BODY_SCAN_LIGHT_RANGE, BODY_SCAN_LIGHT_POWER, body_scan_color(scan_ratio))
 
 /// The gradient state a reading tints the scanner with.
-/proc/body_scan_gradient(ratio)
+/proc/body_scan_gradient(ratio as num) as text
 	if(ratio == BODY_SCAN_HEALTHY)
 		return "gradient_green"
 	if(isnum(ratio) && ratio > BODY_SCAN_CRITICAL && ratio < BODY_SCAN_HEALTHY)
@@ -250,7 +233,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	return "gradient_red"
 
 /// The colour of the scanner's glow for a reading.
-/proc/body_scan_color(ratio)
+/proc/body_scan_color(ratio as num) as text
 	if(ratio == BODY_SCAN_HEALTHY)
 		return COLOR_LIME
 	if(isnum(ratio) && ratio > BODY_SCAN_CRITICAL && ratio < BODY_SCAN_HEALTHY)
@@ -268,7 +251,7 @@ CAPABILITIES(/obj/machinery/bodyscanner)
 	anchored = TRUE
 	var/obj/machinery/bodyscanner/scanner
 	/// The reading its scanner last showed (the scanner's scan_ratio, mirrored by scan()).
-	var/scan_ratio = BODY_SCAN_EMPTY
+	var/scan_ratio = BODY_SCAN_EMPTY as num|null
 
 
 CAPABILITIES(/obj/machinery/body_scanconsole)
@@ -282,14 +265,15 @@ CAPABILITIES(/obj/machinery/body_scanconsole)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/scanner_console)))
 
 /// The scanner it works is closed up (an open maintenance panel keeps the console's window shut).
-/obj/machinery/body_scanconsole/proc/scanner_panel_closed(datum/act/op/A)
+/obj/machinery/body_scanconsole/proc/scanner_panel_closed(datum/act/op/A) /*returns: path*/
 	return (!scanner?.panel_open) ? null : MSG(body_scanner/close_scanner_panel)
 
 /// A multitool links the console to the scanner in its buffer, or stores the console in the buffer for the scanner to come.
-/obj/machinery/body_scanconsole/proc/multitool_link(datum/act/op/A)
-	var/obj/item/multitool/multitool = A.held
-	if(!istype(multitool))
+/obj/machinery/body_scanconsole/proc/multitool_link(datum/act/op/A) as num
+	var/obj/held_object = A.held
+	if(!istype(held_object, /obj/item/multitool))
 		return OP_REFUSED
+	var/obj/item/multitool/multitool = held_object
 	var/obj/machinery/bodyscanner/body_scanner = multitool.connectable()
 	if(istype(body_scanner))
 		rel_set(src, nameof(scanner), body_scanner)

@@ -7,6 +7,7 @@ ADMIN_VERB(change_human_appearance_self, R_FUN, "Change Mob Appearance - Self", 
 	open_request(src, /datum/prompt/choice/admin_self_appearance_target, PROC_REF(self_appearance_target_answered), answerer = user.mob, title = "Change Mob Appearance - Self", choices = REGISTRY_MEMBERS(REGISTRY_HUMANS))
 
 /datum/prompt/choice/admin_self_appearance_target
+	value = null //: /mob/living/carbon/human|null
 	parent_type = /datum/prompt/choice/admin_appearance_target
 
 /datum/prompt/choice/admin_self_appearance_target/recheck_extra()
@@ -19,7 +20,7 @@ ADMIN_VERB(change_human_appearance_self, R_FUN, "Change Mob Appearance - Self", 
 	if(!human_target.client)
 		return "The selected human has no client."
 
-/datum/admin_verb/change_human_appearance_self/proc/self_appearance_target_answered(datum/act/request/context)
+/datum/admin_verb/change_human_appearance_self/proc/self_appearance_target_answered(datum/act/request/context) as null
 	var/mob/living/carbon/human/human_target = context.request.value
 	if(!context.answer)
 		if(!isnull(context.request.value) && istype(human_target) && !QDELETED(human_target) && !human_target.client)
@@ -47,7 +48,7 @@ ADMIN_VERB(change_human_appearance_self, R_FUN, "Change Mob Appearance - Self", 
 	if(!human_target.client)
 		return "The selected human has no client."
 
-/datum/admin_verb/change_human_appearance_self/proc/self_appearance_whitelist_answered(datum/act/request/context)
+/datum/admin_verb/change_human_appearance_self/proc/self_appearance_whitelist_answered(datum/act/request/context) as null
 	var/mob/living/carbon/human/human_target = context.request.subject
 	if(!context.answer)
 		if(!isnull(context.request.value) && istype(human_target) && !QDELETED(human_target) && !human_target.client)
@@ -75,29 +76,29 @@ ADMIN_VERB(editappear, R_FUN, "Edit Appearance", "Edit a human's apperance.", AD
 /datum/admin_edit_appearance_review
 	var/mob/actor
 	var/mob/living/carbon/human/target
-	var/client_ckey
+	var/client_ckey as text|null
 	var/stage = 0 as num
-	var/new_facial
-	var/new_hair
-	var/new_eyes
-	var/new_skin
-	var/new_hstyle
-	var/new_fstyle
-	var/new_gender
+	var/new_facial as text|null
+	var/new_hair as text|null
+	var/new_eyes as text|null
+	var/new_skin as text|null
+	var/new_hstyle as text|null
+	var/new_fstyle as text|null
+	var/new_gender //: text|null
 
 CAPABILITIES(/datum/admin_edit_appearance_review)
 	ref_one(nameof(actor), /mob)
 	ref_one(nameof(target), /mob/living/carbon/human)
 
-/datum/admin_edit_appearance_review/proc/refusal()
+/datum/admin_edit_appearance_review/proc/refusal() as text
 	if(QDELETED(actor) || !GLOB.directory[client_ckey])
 		return "participant is gone"
 	return stage && QDELETED(target) ? "target is gone" : null
 
-/datum/admin_edit_appearance_review/proc/retire()
+/datum/admin_edit_appearance_review/proc/retire() as null
 	spent(src)
 
-/datum/admin_edit_appearance_review/proc/ask_next()
+/datum/admin_edit_appearance_review/proc/ask_next() as null
 	var/client/user = GLOB.directory[client_ckey]
 	rel_set(src, nameof(actor), user.mob)
 	switch(stage)
@@ -120,13 +121,13 @@ CAPABILITIES(/datum/admin_edit_appearance_review)
 		if(8)
 			open_request(src, /datum/prompt/choice/admin_edit_new_gender, PROC_REF(answered), answerer = actor)
 
-/datum/admin_edit_appearance_review/proc/answered(datum/act/request/context)
+/datum/admin_edit_appearance_review/proc/answered(datum/act/request/context) as null
 	var/datum/result/result = safe_call(PROC_REF(continue_edit), context)
 	if(!result.ok)
 		stack_trace("[type] continue_edit: [result.error]")
 		retire()
 
-/datum/admin_edit_appearance_review/proc/continue_edit(datum/act/request/context)
+/datum/admin_edit_appearance_review/proc/continue_edit(datum/act/request/context) as null
 	if(!context.answer)
 		retire()
 		return
@@ -138,19 +139,19 @@ CAPABILITIES(/datum/admin_edit_appearance_review)
 				retire()
 				return
 		if(2)
-			new_facial = context.request.value
+			new_facial = text_or_null(context.request.value)
 		if(3)
-			new_hair = context.request.value
+			new_hair = text_or_null(context.request.value)
 		if(4)
-			new_eyes = context.request.value
+			new_eyes = text_or_null(context.request.value)
 		if(5)
-			new_skin = context.request.value
+			new_skin = text_or_null(context.request.value)
 		if(6)
-			new_hstyle = context.request.value
+			new_hstyle = text_or_null(context.request.value)
 		if(7)
-			new_fstyle = context.request.value
+			new_fstyle = text_or_null(context.request.value)
 		if(8)
-			new_gender = context.request.value
+			new_gender = text_or_null(context.request.value)
 	stage++
 	replay_prefix()
 	if(stage < 10)
@@ -159,7 +160,7 @@ CAPABILITIES(/datum/admin_edit_appearance_review)
 	finish_edit()
 	retire()
 
-/datum/admin_edit_appearance_review/proc/replay_prefix()
+/datum/admin_edit_appearance_review/proc/replay_prefix() as null
 	var/mob/living/carbon/human/target_human = target
 	if(stage >= 3 && new_facial)
 		target_human.looks.set_facial_color(new_facial)
@@ -185,11 +186,12 @@ CAPABILITIES(/datum/admin_edit_appearance_review)
 		target_human.set_biological_gender(new_gender)
 
 
-/datum/admin_edit_appearance_review/proc/finish_edit()
+/datum/admin_edit_appearance_review/proc/finish_edit() as null
 	var/mob/living/carbon/human/target_human = target
 	target_human.update_dna(target_human)
 
 /datum/prompt/choice/admin_edit_target
+	value = null //: /mob/living/carbon/human|null
 	rights = R_FUN
 	timeout = 0
 	question = "Select mob."
@@ -324,12 +326,12 @@ CAPABILITIES(/datum/admin_edit_appearance_review)
 	var/datum/admin_edit_appearance_review/review = owner
 	return review.refusal()
 
-/datum/admin_verb/change_human_appearance_admin/proc/appearance_target_answered(datum/act/request/context)
+/datum/admin_verb/change_human_appearance_admin/proc/appearance_target_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	open_appearance_editor(context)
 
-/datum/admin_verb/change_human_appearance_admin/proc/open_appearance_editor(datum/act/request/context)
+/datum/admin_verb/change_human_appearance_admin/proc/open_appearance_editor(datum/act/request/context) as null
 	var/mob/living/carbon/human/target_human = context.request.value
 	var/mob/user = context.request.answerer
 	log_and_message_admins("is altering the appearance of [target_human].", user)

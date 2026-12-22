@@ -73,7 +73,7 @@
 	///If we use a toony glow instead of a more emmissive one.
 	var/toony = FALSE as num
 
-/datum/trait_state/radiation_effects/setup(glows, radiation_glow_minor_threshold, contamination, contamination_strength, radiation_color, intensity_mod, range_mod, radiation_immunity, radiation_healing, radiation_dissipation, radiation_nutrition, radiation_nutrition_cap, glow_toggle, nutrition_toggle, toony)
+/datum/trait_state/radiation_effects/setup(glows as num, radiation_glow_minor_threshold, contamination as num, contamination_strength as num, radiation_color as text, intensity_mod as num, range_mod as num, radiation_immunity as num, radiation_healing as num, radiation_dissipation as num, radiation_nutrition as num, radiation_nutrition_cap as num, glow_toggle as num, nutrition_toggle as num, toony as num)
 
 	if(!isliving(owner))
 		return FALSE
@@ -140,7 +140,7 @@
 /datum/trait_state/radiation_effects/life_tick()
 	process_glow()
 
-/datum/trait_state/radiation_effects/proc/process_glow()
+/datum/trait_state/radiation_effects/proc/process_glow() as null
 	var/mob/living/living_guy = owner
 	if(!glows)
 		if(living_guy.glow_override) //Toggled glow off while we were still actively glowing.
@@ -165,12 +165,12 @@
 			if(!filter)
 				create_toony_glow()
 
-/datum/trait_state/radiation_effects/proc/on_handle_radiation(datum/act/live_radiation/tick)
+/datum/trait_state/radiation_effects/proc/on_handle_radiation(datum/act/live_radiation/tick) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	return process_component() ? TRUE : HOOK_DECLINE
 
 ///Handles the radiation removal, immunity, and healing effects.
-/datum/trait_state/radiation_effects/proc/process_component()
+/datum/trait_state/radiation_effects/proc/process_component() as num
 	var/mob/living/living_guy = owner
 	if(QDELETED(owner))
 		return
@@ -237,11 +237,11 @@
 
 		return COMPONENT_BLOCK_LIVING_RADIATION
 
-/datum/trait_state/radiation_effects/proc/on_irradiate_effect(datum/act/irradiate/dose)
+/datum/trait_state/radiation_effects/proc/on_irradiate_effect(datum/act/irradiate/dose) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	return handle_irradiate_effect(dose.target, dose.effect, IRRADIATE, dose.blocked, dose.check_protection, dose.rad_protection) ? TRUE : HOOK_DECLINE
 
-/datum/trait_state/radiation_effects/proc/handle_irradiate_effect(mob/living/living_guy, effect, effecttype, blocked, check_protection, rad_protection)
+/datum/trait_state/radiation_effects/proc/handle_irradiate_effect(mob/living/living_guy, effect as num, effecttype as text, blocked as num, check_protection as num, rad_protection as num) as num
 	///If we're not contaminating, don't worry about this. Proceed like normal.
 	if(!contamination || (contamination && living_guy.radiation < contamination_threshold))
 		return
@@ -271,7 +271,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 	op("toggle_glow", ui_act("toggle_glow"), then(PROC_REF(ui_act_toggle_glow)))
 	op("toggle_nutrition", ui_act("toggle_nutrition"), then(PROC_REF(ui_act_toggle_nutrition)))
 
-/mob/living/proc/radiation_control_panel()
+/mob/living/proc/radiation_control_panel() as num
 	set name = "Radiation Control Panel"
 	set desc = "Allows you to adjust the settings of various radioactive settings!"
 
@@ -285,7 +285,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 /// /datum/trait_state/radiation_effects's window data.
 /datum/trait_state/radiation_effects/ui_data(datum/act/eval/A)
 	var/mob/living/living_guy = owner
-	var/data = list(
+	var/list/data = list(
 		"glowing" = glows,
 		"radiation_color" = radiation_color,
 		"glowtoggle" = glow_toggle,
@@ -297,26 +297,26 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 
 	return data
 
-/datum/trait_state/radiation_effects/proc/radiation_color_default(datum/act/op/A)
+/datum/trait_state/radiation_effects/proc/radiation_color_default(datum/act/op/A) as text
 	return radiation_color
 
 /// The colour the question was answered with becomes the glow's.
-/datum/trait_state/radiation_effects/proc/ui_act_toggle_color(datum/act/op/A)
-	var/datum/prompt/color/ask = A.answer
+/datum/trait_state/radiation_effects/proc/ui_act_toggle_color(datum/act/op/A) as num
+	var/datum/request/ask = A.answer
 	if(ask?.value)
-		set_radiation_color(ask.value)
+		set_radiation_color(text_or_null(ask.value))
 	SStgui.update_uis(src)
 	return FALSE
 
-/datum/trait_state/radiation_effects/proc/ui_act_toggle_glow(datum/act/op/A)
+/datum/trait_state/radiation_effects/proc/ui_act_toggle_glow(datum/act/op/A) as num
 	set_glows(!glows)
 	return FALSE
 
-/datum/trait_state/radiation_effects/proc/ui_act_toggle_nutrition(datum/act/op/A)
+/datum/trait_state/radiation_effects/proc/ui_act_toggle_nutrition(datum/act/op/A) as num
 	set_radiation_nutrition(!radiation_nutrition)
 	return FALSE
 
-/datum/trait_state/radiation_effects/proc/create_toony_glow()
+/datum/trait_state/radiation_effects/proc/create_toony_glow() as null
 	var/atom/movable/parent_movable = owner
 	if (!istype(parent_movable))
 		return
@@ -324,7 +324,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 	parent_movable.add_filter("rad_glow", 2, list("type" = "outline", "color" = "#39ff1430", "size" = 2))
 	after(src, rand(0.1 SECONDS, 1.9 SECONDS), PROC_REF(toony_glow_loop), with = list(parent_movable)) // Things should look uneven
 
-/datum/trait_state/radiation_effects/proc/toony_glow_loop(atom/movable/parent_movable)
+/datum/trait_state/radiation_effects/proc/toony_glow_loop(atom/movable/parent_movable) as null
 	var/filter = parent_movable.get_filter("rad_glow")
 	if (!filter)
 		return
@@ -332,7 +332,7 @@ CAPABILITIES(/datum/trait_state/radiation_effects)
 	animate(filter, alpha = 110, time = 1.5 SECONDS, loop = -1)
 	animate(alpha = 40, time = 2.5 SECONDS)
 
-/datum/trait_state/radiation_effects/proc/on_geiger_counter_scan(datum/act/geiger_scan/scan)
+/datum/trait_state/radiation_effects/proc/on_geiger_counter_scan(datum/act/geiger_scan/scan) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/living_source = scan.target
 	var/mob/user = scan.user

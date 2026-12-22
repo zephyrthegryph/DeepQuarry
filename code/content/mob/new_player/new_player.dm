@@ -21,7 +21,7 @@
 
 	anchored = TRUE	//  don't get pushed around
 
-	var/created_for
+	var/created_for as text|null
 
 
 /mob/new_player/get_status_tab_items()
@@ -59,7 +59,7 @@
 			if(player.ready)totalPlayersReady++
 
 
-/mob/new_player/proc/handle_server_news()
+/mob/new_player/proc/handle_server_news() as null
 	if(!client)
 		return
 	var/savefile/F = client.get_server_news()
@@ -84,7 +84,7 @@
 		// structured TGUI AdminReport.
 		admin_report_html(src, "Server News", dat)
 
-/mob/proc/time_till_respawn()
+/mob/proc/time_till_respawn() as num
 	if(!ckey)
 		return RESPAWN_NEVER // What?
 
@@ -112,7 +112,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 
 /// Why this player can't join as `rank` now, or null (admission.md D7: the join's gates in order, each with its own reason, where the
 /// old isnull(job_join_refusal()) answered 0 and the caller showed "not available").
-/mob/new_player/proc/job_join_refusal(rank)
+/mob/new_player/proc/job_join_refusal(rank as text) /*returns: path*/
 	var/datum/job/job = SSjob.get_job(rank)
 	if(!job)
 		return /datum/msg/join/no_such_job
@@ -140,14 +140,14 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 			return .
 	return null
 
-/mob/new_player/proc/AttemptLateSpawn(rank, mob/user, list/answers = null)
+/mob/new_player/proc/AttemptLateSpawn(rank as text, mob/user, list/answers = null) as num
 	if (src != user)
 		return 0
 	return do_late_spawn(rank, answers)
 
 /// Joins as `rank`. Vore and item spawnpoints ask the joiner first (the join op's `answers`), then the pred, prey or carrier:
 /// that answer (`consent`) runs this again, so every check below is re-made before the joiner spawns.
-/mob/new_player/proc/do_late_spawn(rank, list/answers = null, consent = null)
+/mob/new_player/proc/do_late_spawn(rank as text, list/answers = null, consent = null) as num
 	if(client?.login_hold_refuses())
 		return 0
 	if(spawning || preparing_join || QDELETED(src))
@@ -187,12 +187,20 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		return commit_late_spawn(rank, join_props, spawn_point_ms)
 	preparing_join = TRUE
 	close_spawn_windows()
-	job_cursor(src, PROC_REF(prepare_join_slice), list(rank, join_props, spawn_point_ms, client.prefs.default_slot, list()))
+	job_cursor(src, PROC_REF(prepare_join_slice), list(rank, join_props, spawn_point_ms, client.prefs.default_slot, list(), null), one_per_pass = TRUE)
 	return TRUE
 
 /// Prepare in nullspace like round-start humans. The lobby owns the
 /// uncommitted body so disconnect/deletion cancels both work and body.
-/mob/new_player/proc/prepare_join_slice(list/state)
+/mob/new_player/proc/prepare_join_slice(list/state) as /list /*returns: list(json|/datum|path|list(text = json|/datum|path))*/
+	try
+		return advance_join(state)
+	catch(var/exception/e)
+		if(preparing_join && !QDELETED(src))
+			cancel_join_build()
+		throw e
+
+/mob/new_player/proc/advance_join(list/state) as /list /*returns: list(json|/datum|path|list(text = json|/datum|path))*/
 	var/rank = state[1]
 	var/list/join_props = state[2]
 	var/list/times = state[5]
@@ -212,22 +220,54 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		apply_join_preferences(join_body)
 		times["prefs copy_to"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 		return state
+	// This copies physical preferences only. Trait effects, organ synchronization and
+	// the finalized notice require the committed body and stay after mind transfer.
+	if(length(times) == 2)
+		prepare_join_dna(join_body)
+		times["dna inputs"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
+		return state
+	// A custom loadout gets first choice of slots. Leave those joins and custom equip overrides in their original order.
+	var/datum/job/J = SSjob.get_job(rank)
+	var/list/plan = state[6]
+	var/datum/decl/hierarchy/outfit/prepared
+	if(J?.private_join_wear && !length(client.prefs.get_loadout_for_job(rank)))
+		var/alt = SSjob.get_player_alt_title(src, rank)
+		prepared = J.get_outfit(join_body, alt)
+		if(!plan && prepared)
+			plan = list("type" = prepared.type, "alt" = alt, "rows" = prepared.base_wear_plan(join_body), "next" = 1)
+			state[6] = plan
+		if(plan && (plan["type"] != prepared?.type || plan["alt"] != alt))
+			cancel_join_build()
+			return null
+	if(plan)
+		if(!prepared)
+			cancel_join_build()
+			return null
+		var/list/rows = plan["rows"]
+		if(plan["next"] <= length(rows))
+			prepared.wear_next(join_body, rows, plan["next"], src)
+			plan["next"]++
+			var/cost = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
+			times["private wear"] += cost
+			times["peak wear slice"] = max(times["peak wear slice"], cost)
+			return state
+		log_world("JOIN_TIMING_STAGED: [rank] [length(rows)] slots in [times["private wear"]] ms, peak [times["peak wear slice"]] ms")
 	// Other joiners may have filled the job while we yielded.
 	if(job_join_refusal(rank) || !spawn_checks_vr(rank))
 		cancel_join_build()
 		return null
 	preparing_join = FALSE
-	commit_late_spawn(rank, join_props, state[3], times)
+	commit_late_spawn(rank, join_props, state[3], times, prepared)
 	return null
 
-/mob/new_player/proc/cancel_join_build()
+/mob/new_player/proc/cancel_join_build() as null
 	preparing_join = FALSE
 	rel_clear(src, nameof(join_body))
 	if(client && !spawning)
 		to_chat(src, span_warning("Unable to finish this join. Please select an available role again."))
 		LateChoices()
 
-/mob/new_player/proc/commit_late_spawn(rank, list/join_props, spawn_point_ms, list/times = null)
+/mob/new_player/proc/commit_late_spawn(rank as text, list/join_props, spawn_point_ms as num, list/times = null, datum/decl/hierarchy/outfit/prepared = null) as num
 	var/join_started = TICK_USAGE_REAL
 	var/turf/T = join_props["turf"]
 	var/join_message = join_props["msg"]
@@ -264,10 +304,10 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 
 	var/phase_started = TICK_USAGE_REAL
 	var/mob/living/character = create_character(T, times)	//creates the human and transfers vars and mind
-	var/create_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started) + (times ? times["new human"] + times["prefs copy_to"] : 0)
+	var/create_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started) + (times ? times["new human"] + times["prefs copy_to"] + times["dna inputs"] : 0)
 	phase_started = TICK_USAGE_REAL
-	character = SSjob.equip_rank(character, rank, 1)					//equips the human
-	var/equip_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started)
+	character = SSjob.equip_rank(character, rank, 1, TRUE, prepared, prepared ? times["private wear"] : 0)					//equips the human
+	var/equip_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - phase_started) + (prepared ? times["private wear"] : 0)
 	UpdateFactionList(character)
 	SSshuttles.body_placed(character)
 
@@ -361,7 +401,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	spent(src) // Delete new_player mob
 
 /// The part of a join that follows a tick after the body is placed: the arrival announcement and the manifest record, timed (LATEJOIN_REGISTER).
-/proc/latejoin_register(mob/living/carbon/human/character, rank, join_message, channel, zlevel)
+/proc/latejoin_register(mob/living/carbon/human/character, rank as text, join_message as text, channel as text, zlevel as num) as null
 	if(QDELETED(character) || !character.mind)
 		return
 	var/started = TICK_USAGE_REAL
@@ -371,7 +411,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	log_world("LATEJOIN_REGISTER: [character.real_name]: announcement [round(announced_ms, 0.1)] ms, manifest record [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) - announced_ms, 0.1)] ms")
 
 /// The pred, prey or carrier answered (or, with its no-warning pref, let the question lapse): the join goes on with that answer.
-/mob/new_player/proc/late_spawn_consented(datum/act/request/A)
+/mob/new_player/proc/late_spawn_consented(datum/act/request/A) as null
 	var/datum/prompt/choice/late_spawn_consent/asked = A.request
 	if(!asked || QDELETED(asked.answerer))
 		return
@@ -380,7 +420,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		return
 	do_late_spawn(asked.rank, asked.answers, consent)
 
-/mob/new_player/proc/AnnounceCyborg(mob/living/character, rank, join_message, channel, zlevel)
+/mob/new_player/proc/AnnounceCyborg(mob/living/character, rank as text, join_message as text, channel as num|text, zlevel as num) as null
 	if (ticker_current_state() == GAME_STATE_PLAYING)
 		var/list/zlevels = zlevel ? using_map.get_map_levels(zlevel, TRUE, overmap_range = DEFAULT_OVERMAP_RANGE) : null
 		if(character.mind.role_alt_title)
@@ -388,10 +428,19 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 		// can't use their name here, since cyborg namepicking is done post-spawn, so we'll just say "A new Cyborg has arrived"/"A new Android has arrived"/etc.
 		GLOB.global_announcer.autosay("A new[rank ? " [rank]" : " visitor" ] [join_message ? join_message : "has arrived on the station"].", "Arrivals Announcement Computer", channel, zlevels)
 
-/mob/new_player/proc/LateChoices()
+/mob/new_player/proc/LateChoices() as null
 	if(!late_choices_dialog)
 		rel_set(src, nameof(late_choices_dialog), new /datum/tgui_module/late_choices(src))
 	late_choices_dialog.tgui_interact(src)
+
+/// The staged join owns the only root authorized to publish a private part tree.
+/proc/private_join_body(species_name as text) as /mob/living/carbon/human
+	var/datum/make_args/args_record = species_name ? make_args(species_at_make = species_name) : make_args()
+	args_record.private_root = TRUE
+	var/mob/living/carbon/human/H = new(null, args_record)
+	if(H)
+		H.datum_flags &= ~DF_PRIVATE_ROOT
+	return H
 
 /mob/new_player/proc/build_join_body(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/new_character
@@ -405,19 +454,23 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	if(chosen_species && use_species_name)
 		// Have to recheck admin due to no usr at roundstart. Latejoins are fine though.
 		if(isnull(alien_whitelist_refusal(src.client, chosen_species)))
-			new_character = new(T, use_species_name)
+			new_character = T ? new /mob/living/carbon/human(T, use_species_name) : private_join_body(use_species_name)
 
 	if(!new_character)
-		new_character = new(T)
+		new_character = T ? new /mob/living/carbon/human(T) : private_join_body()
 
 	return new_character
 
-/mob/new_player/proc/apply_join_preferences(mob/living/carbon/human/new_character)
+/mob/new_player/proc/apply_join_preferences(mob/living/carbon/human/new_character) as null
 	if(CONFIG_GET(flag/force_random_names))
 		new_character.set_gender(pick(MALE, FEMALE))
 		client.prefs.update_preference_by_type(/datum/preference/name/real_name, random_name(new_character.gender))
 	else
 		client.prefs.copy_to(new_character, icon_updates = TRUE)
+
+/mob/new_player/proc/prepare_join_dna(mob/living/carbon/human/new_character) as null
+	new_character.dna.ready_dna(new_character)
+	new_character.dna.set_b_type(text_or_null(client.prefs.read_preference(/datum/preference/text/human/b_type))) // migrated pref
 
 /mob/new_player/proc/create_character(turf/T, list/prepared = null) as /mob/living/carbon/human
 	SHOULD_NOT_SLEEP(TRUE)
@@ -452,8 +505,8 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	client.init_verbs()
 	step_ms["mind transfer, verbs"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	step_started = TICK_USAGE_REAL
-	new_character.dna.ready_dna(new_character)
-	new_character.dna.set_b_type(text_or_null(client.prefs.read_preference(/datum/preference/text/human/b_type))) // migrated pref
+	if(!prepared)
+		prepare_join_dna(new_character)
 	new_character.sync_dna_traits(TRUE) // Traitgenes Sync traits to genetics if needed
 	new_character.sync_organ_dna()
 	new_character.sync_addictions() // Handle round-start addictions
@@ -462,7 +515,7 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	step_ms["dna, traits, organ dna, vessel"] = TICK_DELTA_TO_MS(TICK_USAGE_REAL - step_started)
 	step_started = TICK_USAGE_REAL
 	// migrated language prefs to /datum/preference
-	var/list/_alt_languages = client.prefs.read_preference(/datum/preference/alternate_languages)
+	var/list/_alt_languages /*: list(text) */ = client.prefs.read_preference(/datum/preference/alternate_languages)
 	for(var/lang in _alt_languages)
 		var/datum/language/chosen_language = GLOB.all_languages[lang]
 		if(chosen_language)
@@ -495,15 +548,15 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 
 	return new_character
 
-/mob/new_player/proc/ViewManifest()
+/mob/new_player/proc/ViewManifest() as null
 	if(!manifest_dialog)
 		rel_set(src, nameof(manifest_dialog), new /datum/tgui_module/crew_manifest/new_player(src))
 	manifest_dialog.tgui_interact(src)
 
-/mob/new_player/Move(atom/newloc, direct = 0, movetime)
+/mob/new_player/Move(atom/newloc, direct = 0 as num, movetime as num)
 	return 0
 
-/mob/new_player/proc/close_spawn_windows()
+/mob/new_player/proc/close_spawn_windows() as null
 	manifest_dialog?.close_ui()
 	late_choices_dialog?.close_ui()
 	// legacy browse() cleanup for latechoices/preferences/News;
@@ -531,14 +584,14 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	return ready && ..()
 
 // Prevents lobby players from seeing say, even with ghostears
-/mob/new_player/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null)
+/mob/new_player/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null)
 	return
 
-/mob/new_player/hear_holopad_talk(list/message_pieces, verb = "says", mob/speaker = null)
+/mob/new_player/hear_holopad_talk(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, mob/speaker = null)
 	return
 
 // Prevents lobby players from seeing emotes, even with ghosteyes
-/mob/new_player/show_message(msg, type, alt, alt_type, chat_type)
+/mob/new_player/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	return
 
 /mob/new_player/hear_radio()
@@ -548,8 +601,8 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	return TRUE
 
 /// Whether the joiner may spawn as `rank`; `quiet` checks without telling them why (the join op asks no question of someone who will be refused).
-/mob/new_player/proc/spawn_checks_vr(rank, quiet = FALSE)
-	var/list/problems = spawn_check_problems(rank)
+/mob/new_player/proc/spawn_checks_vr(rank as text, quiet = FALSE as num) as num
+	var/list/problems /*: list(text) */ = spawn_check_problems(rank)
 	if(!length(problems))
 		return TRUE
 	if(!quiet)
@@ -559,8 +612,8 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	return FALSE
 
 /// Why the joiner may not spawn as `rank`: one message per problem, or null when they may. Reads only; the caller tells them.
-/mob/new_player/proc/spawn_check_problems(rank)
-	var/list/problems
+/mob/new_player/proc/spawn_check_problems(rank as text) as /list /*returns: list(text)*/
+	var/list/problems /*: list(text) */
 	var/pass = TRUE
 	var/datum/job/J = SSjob.get_job(rank)
 
@@ -645,8 +698,8 @@ MSG_DEF_SELF(join/wrong_play_mode, "Your play mode doesn't allow that job.")
 	//ition Begin
 	// migrated neu_traits
 	if(_neu_traits)
-		for(var/T in _neu_traits)
-			var/datum/trait/instance = GLOB.all_traits[T]
+		for(var/trait_key in _neu_traits)
+			var/datum/trait/instance = GLOB.all_traits[trait_key]
 			if(client.prefs.read_preference(/datum/preference/choiced/species) in instance.banned_species)
 				pass = FALSE
 				LAZYADD(problems, span_warning("One of your traits, [instance.name], is not available for your species! Please fix this conflict and then try again."))

@@ -5,7 +5,7 @@
 // (`table_init_overrides`); rerun the tool to drop it from this list.
 // Read by build_init_from_table_types() (code/content/atom/atom_type_table.dm).
 
-GLOBAL_LIST_INIT(init_from_table_generated, list(
+GLOBAL_LIST_INIT(init_from_table_generated, list( //: list(path = num)
 	/obj/effect/abstract/light_spot = TRUE,
 	/obj/effect/ant_structure = TRUE,
 	/obj/effect/begin = TRUE,

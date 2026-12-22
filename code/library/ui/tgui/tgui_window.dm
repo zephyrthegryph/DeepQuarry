@@ -4,9 +4,9 @@
  */
 
 /datum/tgui_window
-	var/id
+	var/id //: text|null
 	var/tmp/client/client
-	var/pooled
+	var/pooled as num|null
 	var/pool_index as num|null
 	var/status = TGUI_WINDOW_CLOSED as num
 	var/locked = FALSE as num
@@ -43,25 +43,25 @@
 	var/payload_chunks_this_window = 0 as num
 	var/tmp/datum/tgui/locked_by
 	var/tmp/datum/subscriber_object
-	var/subscriber_delegate
+	var/subscriber_delegate as text|null
 	var/fatally_errored = FALSE as num
-	var/message_queue
-	var/sent_assets
+	var/message_queue //: list(text)|null
+	var/sent_assets //: list(/datum/asset)|null
 	// Vars passed to initialize proc (and saved for later)
-	var/initial_strict_mode
-	var/initial_fancy
-	var/initial_assets
-	var/initial_inline_html
-	var/initial_inline_js
-	var/initial_inline_css
+	var/initial_strict_mode //: num|null
+	var/initial_fancy //: num|null
+	var/initial_assets //: list(/datum/asset)|null
+	var/initial_inline_html //: text|null
+	var/initial_inline_js //: text|null
+	var/initial_inline_css //: text|null
 	/// Times the ready watch opened this window's page again because it said nothing (ready_watch()); a ready resets it. It sets the
 	/// watch's next delay (ready_watch_delay()).
 	var/ready_watch_rounds = 0 as num
 
-	var/list/oversized_payloads
+	var/list/oversized_payloads //: list(text = record(type = text, count = num, chunks = list(text)))
 	/// The JSON of the last message sent under each skip-same key (send_message's `same_key`), so a push that would hand the page what it
 	/// already shows is dropped. Forgotten whenever the page may have lost it: a new page, a close, another UI taking the window.
-	var/tmp/list/last_sent
+	var/tmp/list/last_sent //: list(text = null|text)
 	/// State messages dropped because the page already showed them (send_message's same_key), for the trace and the tests.
 	var/tmp/unchanged_skipped = 0 as num
 
@@ -73,7 +73,7 @@
  * required client /client
  * required id string A unique window identifier.
  */
-/datum/tgui_window/New(client/client, id, pooled = FALSE)
+/datum/tgui_window/New(client/client, id as text, pooled = FALSE as num)
 	src.id = id
 	rel_set(src, nameof(client), client)
 	var/client/owner = src.client()
@@ -100,19 +100,19 @@
  * optional inline_css string - Custom CSS to inject.
  */
 /datum/tgui_window/proc/initialize(
-		strict_mode = FALSE,
-		fancy = FALSE,
-		assets = list(),
-		inline_html = "",
-		inline_js = "",
-		inline_css = "")
+		strict_mode /*: num */ = FALSE,
+		fancy /*: num */ = FALSE,
+		assets /*: list(/datum/asset) */ = list(),
+		inline_html /*: text */ = "",
+		inline_js /*: text */ = "",
+		inline_css /*: text */ = "") as null
 	#ifdef TGUI_DEBUGGING
 	log_tgui(client(), "[id]/initiailize ([src])")
 	#endif
 	if(!reachable())
 		return
 	rel_set(src, nameof(asset_generation), SStgui.get_current_asset_generation())
-	var/list/resolved_assets = list()
+	var/list/resolved_assets /*: list(/datum/asset|/datum/asset/simple|null) */ = list()
 	var/include_tgui_shell = FALSE
 	for(var/datum/asset/asset in assets)
 		if(asset == get_asset_datum(/datum/asset/simple/tgui) || istype(asset, /datum/asset/simple/tgui_live_generation))
@@ -137,12 +137,13 @@
 	document_id = "[id]-[world.time]-[++document_sequence]"
 	// Send assets in dependency order before publishing the page.
 	for(var/datum/asset/asset in resolved_assets)
-		asset.send(client())
+		if(!asset_generation()?.station_shell(asset))
+			asset.send(client())
 	log_tgui_lifecycle(client(), "open started ([document_id]).", window = src)
 	open_browse()
 
 /// Publish the page to its predeclared skin control without a client round trip.
-/datum/tgui_window/proc/open_browse()
+/datum/tgui_window/proc/open_browse() as null
 	// Build window options
 	var/options = "file=[id].html;can_minimize=0;auto_format=0;"
 	// Remove titlebar and resize handles for a fancy window
@@ -167,7 +168,13 @@
 	// Inject assets
 	var/inline_assets_str = ""
 	for(var/datum/asset/asset in initial_assets)
-		var/mappings = asset.get_url_mappings()
+		var/stem = asset_generation()?.station_shell(asset)
+		var/list/mappings
+		if(stem)
+			var/url_root = asset_generation().station_url
+			mappings = list("[stem].bundle.js" = "[url_root][stem].bundle.js", "[stem].bundle.css" = "[url_root][stem].bundle.css")
+		else
+			mappings = asset.get_url_mappings()
 		for(var/name in mappings)
 			var/url = mappings[name]
 			// Not encoding since asset strings are considered safe
@@ -189,7 +196,7 @@
 	var/document_shim = "<script>\n(function(){var documentId=\"[document_id]\";Byond.documentId=documentId;if(Byond.crumb){Byond.crumb(\"document\",documentId);}var topic=Byond.topic;Byond.topic=function(params){if(params&&params.tgui){params.document_id=documentId;}return topic.call(Byond,params);};})();\n</script>\n"
 	// A cold shell can receive session/open on its very first ready, before
 	// the game thread has processed that event. No player data goes inline.
-	var/list/offer = lobby_shell_offer()
+	var/list/offer /*: list(text = num|path|text) */ = lobby_shell_offer()
 	if(offer)
 		var/offer_json = replacetextEx(json_encode(offer), "<", "\\u003c")
 		document_shim += "<script>Byond.lobbyShell=[offer_json];</script>\n"
@@ -213,13 +220,13 @@
 	log_tgui_lifecycle(client(), "open finished ([document_id]): is_browser=[!native_shell] native_shell=[native_shell] queued=[length(message_queue)] status=[status].", window = src)
 
 /// The watch's delay after `rounds` resends: TGUI_READY_WATCH, doubled each round, then TGUI_READY_WATCH_MAX for good (3, 6, 12, 30, 30 s...).
-/proc/tgui_ready_watch_delay(rounds)
+/proc/tgui_ready_watch_delay(rounds as num) as num
 	return rounds >= 3 ? TGUI_READY_WATCH_MAX : TGUI_READY_WATCH * (2 ** rounds)
 
 /// Arms the silent-page watch for the current document of a dedicated window (replacing any pending one). On the world clock, never
 /// the window's own: it runs while the player sits in the lobby. BYOND timers count server ticks, so while the server is still booting
 /// (ticks overrun for minutes) it fires late; the log line says how late.
-/datum/tgui_window/proc/arm_ready_watch()
+/datum/tgui_window/proc/arm_ready_watch() as null
 	if(pooled)
 		return
 	var/delay = tgui_ready_watch_delay(ready_watch_rounds)
@@ -228,7 +235,7 @@
 /// The kernel can be draining older deadline buckets during startup. The client
 /// maintenance pass may claim an already due watch. Cancelling the exact timer
 /// first leaves the wheel nothing to replay after the page has been replaced.
-/datum/tgui_window/proc/recover_overdue_ready_watch()
+/datum/tgui_window/proc/recover_overdue_ready_watch() as null
 	if(pooled || status != TGUI_WINDOW_LOADING || !after_pending(src, "ready_watch") || after_left(src, "ready_watch") > 0)
 		return
 	if(!reachable() || !cancel_after(src, "ready_watch"))
@@ -239,7 +246,7 @@
 /// A dedicated window's page has said nothing since it opened: logged, and opened again. A dedicated page (the chat column, the lobby,
 /// the media panel) is watched until it reports ready or the window closes: no cap on rounds, the delay backs off to one page per
 /// TGUI_READY_WATCH_MAX. The watch is the only thing that sends a page again.
-/datum/tgui_window/proc/ready_watch(for_document, delay, armed_at_realtime)
+/datum/tgui_window/proc/ready_watch(for_document as text, delay as num, armed_at_realtime as num) as null
 	if(for_document != document_id || status != TGUI_WINDOW_LOADING || !reachable())
 		return
 	var/real_wait = isnum(armed_at_realtime) ? DisplayTimeText(REALTIMEOFDAY - armed_at_realtime) : "unknown"
@@ -254,7 +261,7 @@
 /// A `ready` from a document this window has left arrived. That is the normal case (a page replaced within moments of being sent
 /// always gets far enough to say ready), not evidence that the current load failed: resending on it would supersede the page that is
 /// loading and so make the next stale ready. Nothing is sent here; the silent-page watch is made sure of for the current document.
-/datum/tgui_window/proc/stale_ready(reported_document)
+/datum/tgui_window/proc/stale_ready(reported_document as text) as null
 	if(pooled || status != TGUI_WINDOW_LOADING || !reachable())
 		return
 	if(after_pending(src, "ready_watch"))
@@ -263,11 +270,11 @@
 	arm_ready_watch()
 
 /// Whether there is a client to talk to (a seam: the tests give a window a stand-in transport).
-/datum/tgui_window/proc/reachable()
+/datum/tgui_window/proc/reachable() as num
 	return !!client()
 
 /// Writes one encoded message to the page. The only place a message leaves the window.
-/datum/tgui_window/proc/deliver(message)
+/datum/tgui_window/proc/deliver(message as text) as null
 	client() << output(message, !native_shell \
 		? "[id]:update" \
 		: "[id].browser:update")
@@ -277,7 +284,7 @@
  *
  * Reinitializes the panel with previous data used for initialization.
  */
-/datum/tgui_window/proc/reinitialize()
+/datum/tgui_window/proc/reinitialize() as null
 	// A window that was never given a page has nothing to reopen. Doing it anyway sent a bare page (no assets) to the chat column at
 	// login (a preference applied in client/New() refreshes every window before the panel's own initialize()), and that page's late
 	// ready then made the real page be sent again.
@@ -302,7 +309,7 @@
  *
  * return bool
  */
-/datum/tgui_window/proc/is_ready()
+/datum/tgui_window/proc/is_ready() as num
 	return status == TGUI_WINDOW_READY
 
 /**
@@ -312,7 +319,7 @@
  *
  * return bool
  */
-/datum/tgui_window/proc/can_be_suspended()
+/datum/tgui_window/proc/can_be_suspended() as num
 	return !fatally_errored \
 		&& pooled \
 		&& pool_index > 0 \
@@ -330,7 +337,7 @@
  *
  * optional ui /datum/tgui
  */
-/datum/tgui_window/proc/acquire_lock(datum/tgui/ui, list/default_geometry)
+/datum/tgui_window/proc/acquire_lock(datum/tgui/ui, list/default_geometry) as null
 	// The page owns layout and visibility. An ordered suspend for the old
 	// generation precedes any snapshot for the next owner.
 	#ifdef TGUI_DEV_DIAGNOSTICS
@@ -352,7 +359,7 @@
  *
  * Release the window lock.
  */
-/datum/tgui_window/proc/release_lock()
+/datum/tgui_window/proc/release_lock() as null
 	// Clean up assets sent by tgui datum which requested the lock
 	if(locked)
 		sent_assets = null
@@ -369,7 +376,7 @@
  * is simpler and therefore faster. If necessary, this can be rewritten
  * to support multiple subscribers.
  */
-/datum/tgui_window/proc/subscribe_messages(datum/object, delegate)
+/datum/tgui_window/proc/subscribe_messages(datum/object, delegate as text) as null
 	PROC_SLOT(delegate)
 	rel_set(src, nameof(subscriber_object), object)
 	subscriber_delegate = delegate
@@ -379,7 +386,7 @@
  *
  * Unsubscribes the datum. Do not forget to call this when cleaning up.
  */
-/datum/tgui_window/proc/unsubscribe(datum/object)
+/datum/tgui_window/proc/unsubscribe(datum/object) as null
 	rel_clear(src, nameof(subscriber_object))
 	subscriber_delegate = null
 
@@ -390,7 +397,7 @@
  *
  * optional can_be_suspended bool
  */
-/datum/tgui_window/proc/close(can_be_suspended = TRUE as num)
+/datum/tgui_window/proc/close(can_be_suspended = TRUE as num) as null
 	cancel_after(src, "ready_watch")
 	last_sent = null
 	if(!reachable())
@@ -431,7 +438,7 @@
  * required payload list Message payload
  * optional force bool Send regardless of the ready status.
  */
-/datum/tgui_window/proc/send_message(type, payload, force, same_key)
+/datum/tgui_window/proc/send_message(type as text, payload, force as num, same_key as text) as null
 	if(!reachable())
 		return
 	// The one point every tgui push to a client goes through: the HREF_TOKEN_PLACEHOLDER of an admin link in the payload (ui_data text that
@@ -449,7 +456,7 @@
 			last_sent = list()
 		last_sent[same_key] = payload_json
 	else if(last_sent && (type in last_sent))
-		last_sent -= type
+		last_sent?.Remove(type)
 	// Keep the dedup key independent of the sequence. Add two numeric fields to
 	// the already encoded object so a large UI snapshot is serialized only once.
 	if(type == "update" && locked && islist(payload) && islist(payload["config"]))
@@ -468,20 +475,20 @@
 	deliver(message)
 
 /// The message string a page gets for `type` with its JSON payload, url-encoded once (TGUI_CREATE_MESSAGE's format).
-/datum/tgui_window/proc/encode_message(type, payload_json)
+/datum/tgui_window/proc/encode_message(type as text, payload_json as text) as text
 	return wrap_message(type, url_encode(payload_json))
 
 /// The message string for `type` around a payload already JSON- and url-encoded (a cached one: asset mappings).
-/datum/tgui_window/proc/wrap_message(type, encoded_payload)
+/datum/tgui_window/proc/wrap_message(type as text, encoded_payload as text) as text
 	return "%7b%22type%22%3a%22[type]%22%2c%22payload%22%3a[encoded_payload]%7d"
 
 /// Sends `type` with a payload already encoded (wrap_message()): no JSON or url encoding, no admin-link scan (the payload is the server's
 /// own, never ui_data text).
-/datum/tgui_window/proc/send_encoded(type, encoded_payload, force)
+/datum/tgui_window/proc/send_encoded(type as text, encoded_payload as text, force as num) as null
 	send_raw_message(wrap_message(type, encoded_payload), force)
 
 /// Forgets what was last sent under `same_key`: the page dropped that state (a tab it removed), so the next message under it goes out.
-/datum/tgui_window/proc/forget_sent(same_key)
+/datum/tgui_window/proc/forget_sent(same_key as text) as null
 	if(last_sent)
 		last_sent -= same_key
 
@@ -493,7 +500,7 @@
  * required message string JSON+urlencoded blob to send.
  * optional force bool Send regardless of the ready status.
  */
-/datum/tgui_window/proc/send_raw_message(message, force)
+/datum/tgui_window/proc/send_raw_message(message as text, force as num) as null
 	if(!reachable())
 		return
 	// Place into queue if window is still loading
@@ -513,7 +520,7 @@
  *
  * return bool - TRUE if any assets had to be sent to the client
  */
-/datum/tgui_window/proc/send_asset(datum/asset/asset)
+/datum/tgui_window/proc/send_asset(datum/asset/asset) /*returns: num|list(text|list(text))*/
 	if(!client() || !asset)
 		return
 	LAZYOR(sent_assets, list(asset))
@@ -531,7 +538,7 @@
  *
  * Sends queued messages if the queue wasn't empty.
  */
-/datum/tgui_window/proc/flush_message_queue()
+/datum/tgui_window/proc/flush_message_queue() as null
 	if(!reachable() || !message_queue || status != TGUI_WINDOW_READY)
 		return
 	for(var/message in message_queue)
@@ -545,31 +552,31 @@
  *
  * required inline_html string HTML to inject
  */
-/datum/tgui_window/proc/replace_html(inline_html = "" as text)
+/datum/tgui_window/proc/replace_html(inline_html = "" as text) as null
 	client() << output(url_encode(inline_html), !native_shell \
 		? "[id]:replaceHtml" \
 		: "[id].browser:replaceHtml")
 
 /// Offer one future shell generation. No character, jobs or permission data
 /// crosses this boundary. The pool reclaims both slots when the actor changes.
-/datum/tgui_window/proc/lobby_shell_offer() as /list
+/datum/tgui_window/proc/lobby_shell_offer() as /list /*returns: list(text = num|path|text)*/
 	var/mob/owner = client()?.mob
-	if(!isnewplayer(owner) || locked || !pooled || (pool_index != TGUI_LOBBY_PREFERENCES && pool_index != TGUI_LOBBY_JOBS))
+	if(!owner?.is_lobby_viewer() || locked || !pooled || (pool_index != TGUI_LOBBY_PREFERENCES && pool_index != TGUI_LOBBY_JOBS))
 		return
 	return list(
 		"generation" = generation + 1,
-		"layout" = owner.read_preference(/datum/preference/choiced/tgui_layout),
-		"scale" = owner.read_preference(/datum/preference/toggle/ui_scale),
+		"layout" = client()?.session?.window_layout(),
+		"scale" = FALSE,
 	)
 
-/datum/tgui_window/proc/offer_lobby_shell()
-	var/list/offer = lobby_shell_offer()
+/datum/tgui_window/proc/offer_lobby_shell() as null
+	var/list/offer /*: list(text = num|path|text) */ = lobby_shell_offer()
 	if(offer)
 		send_message("session/standby", offer)
 
 /// Retire a pending lobby frame when an action refused to bind an interface.
 /// A delayed close can only target this reservation, never the next acquisition.
-/datum/tgui_window/proc/decline_lobby_shell(reoffer = TRUE as num)
+/datum/tgui_window/proc/decline_lobby_shell(reoffer = TRUE as num) as null
 	if(locked || !pooled || status == TGUI_WINDOW_CLOSED)
 		return
 	generation++
@@ -578,8 +585,8 @@
 		offer_lobby_shell()
 
 /** Verify an idle pooled native shell (prewarmed, or released by its UI) is not visible on the client. */
-/datum/tgui_window/proc/audit_prewarmed_hidden()
-	if(!client() || locked || !pooled || !native_shell || (isnewplayer(client().mob) && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
+/datum/tgui_window/proc/audit_prewarmed_hidden() as null
+	if(!client() || locked || !pooled || !native_shell || (client().mob?.is_lobby_viewer() && (pool_index == TGUI_LOBBY_PREFERENCES || pool_index == TGUI_LOBBY_JOBS)))
 		return
 	if(status == TGUI_WINDOW_READY)
 		send_message("session/idle", list("generation" = generation))
@@ -587,7 +594,7 @@
 /// Generation checks prevent delayed browser messages from crossing acquisitions.
 /// The bitset permits bounded reordering when a large action finishes chunking.
 /// No authorization depends on the sequence. Gameplay still checks the actor.
-/datum/tgui_window/proc/accept_command(list/payload)
+/datum/tgui_window/proc/accept_command(list/payload /*: list(text = json) */) as num
 	if(!islist(payload) || payload["__window_generation"] != generation)
 		return FALSE
 	var/sequence = payload["__window_request"]
@@ -608,10 +615,10 @@
 	return TRUE
 
 /// Window is fully visible and we can make fragile calls
-ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_visible)
+ACTION(tgui_window_visible, client/client, FIXED, notice = /datum/notice/tgui_window_visible)
 
 /// The page reported in: the window is READY and what it was sent while loading goes out.
-/datum/tgui_window/proc/became_ready()
+/datum/tgui_window/proc/became_ready() as null
 	if(status != TGUI_WINDOW_LOADING)
 		return
 	status = TGUI_WINDOW_READY
@@ -622,7 +629,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
  *
  * Callback for handling incoming tgui messages.
  */
-/datum/tgui_window/proc/on_message(type, payload, href_list)
+/datum/tgui_window/proc/on_message(type as text, payload /*: json */, href_list /*: list(text = text) */) as null
 	// Drop messages from a page this window has since replaced. Without this a
 	// superseded page's late `ready` would flip the window READY and flush the new
 	// page's queued first update into the old document, where it is lost. Logs are
@@ -723,7 +730,8 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 				log_tgui_lifecycle(client(), "Ignored stale reveal for generation [reported_generation]; current generation is [generation].", window = src)
 				return
 			if(pooled && !visible)
-				log_tgui_lifecycle(client(), "Reveal acknowledged for [locked_by()?.interface] generation [generation] in [id] native_shell=[native_shell].", window = src)
+				var/timing = isnum(payload?["layout_ms"]) && isnum(payload?["reveal_ms"]) ? " layout_ms=[payload["layout_ms"]] reveal_ms=[payload["reveal_ms"]]" : ""
+				log_tgui_lifecycle(client(), "Reveal acknowledged for [locked_by()?.interface] generation [generation] in [id] native_shell=[native_shell].[timing]", window = src)
 			visible = TRUE
 			PUBLISH(src, tgui_window_visible, client = client())
 		if("perf/flicker")
@@ -789,7 +797,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	return TRUE
 
 /// Bounds a browser telemetry payload before it is written to the log.
-/datum/tgui_window/proc/truncated_perf_payload(payload)
+/datum/tgui_window/proc/truncated_perf_payload(payload /*: json */) as text
 	var/encoded_payload = json_encode(payload)
 	if(length(encoded_payload) > 8000)
 		encoded_payload = copytext(encoded_payload, 1, 8001)
@@ -815,10 +823,10 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	payload_chunks_this_window++
 	return TRUE
 
-/datum/tgui_window/vv_edit_var(var_name, var_value)
+/datum/tgui_window/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	return var_name != NAMEOF(src, id) && ..()
 
-/datum/tgui_window/proc/create_oversized_payload(payload_id, message_type, chunk_count)
+/datum/tgui_window/proc/create_oversized_payload(payload_id as text, message_type as text, chunk_count as num) as null
 	if(LAZYACCESS(oversized_payloads, payload_id))
 		stack_trace("Attempted to create oversized tgui payload with duplicate ID.")
 		return
@@ -829,7 +837,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	)
 	after(src, 10 SECONDS, PROC_REF(remove_oversized_payload), key = "payload_timeout:[payload_id]", with = list(payload_id))
 
-/datum/tgui_window/proc/append_payload_chunk(payload_id, chunk)
+/datum/tgui_window/proc/append_payload_chunk(payload_id, chunk) as null
 	var/list/payload = LAZYACCESS(oversized_payloads, payload_id)
 	if(!payload)
 		return
@@ -847,7 +855,7 @@ ACTION(tgui_window_visible, client, FIXED, notice = /datum/notice/tgui_window_vi
 	else
 		after(src, 10 SECONDS, PROC_REF(remove_oversized_payload), key = "payload_timeout:[payload_id]", with = list(payload_id))
 
-/datum/tgui_window/proc/remove_oversized_payload(payload_id)
+/datum/tgui_window/proc/remove_oversized_payload(payload_id) as null
 	LAZYREMOVE(oversized_payloads, payload_id)
 
 /// The asset_generation this refers to (a relation view: null once that is deleted).
@@ -871,3 +879,8 @@ CAPABILITIES(/datum/tgui_window)
 	ref_one(nameof(client))
 	ref_one(nameof(locked_by))
 	ref_one(nameof(subscriber_object))
+
+/// Runs an asset flush's continuation `proc_ref` on `target` with `call_args`.
+/proc/asset_waiter_run(datum/target, proc_ref /*: /proc|text */, list/call_args /*: list(text = json|path|/datum) */) as null
+	PROC_SLOT(proc_ref)
+	PLANNED_CALL(target, proc_ref)(arglist(call_args))

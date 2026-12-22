@@ -5,7 +5,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_spellbook_immediate_speed_upgrade/proc/exercise_upgrade()
+/datum/unit_test/round2_spellbook_immediate_speed_upgrade/proc/exercise_upgrade() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/obj/item/spellbook/book = allocate(/obj/item/spellbook, surface)

@@ -9,7 +9,7 @@
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "tgmc_console1"
 
-/obj/structure/prop/machine/tgmc_console1/change_state(state)
+/obj/structure/prop/machine/tgmc_console1/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

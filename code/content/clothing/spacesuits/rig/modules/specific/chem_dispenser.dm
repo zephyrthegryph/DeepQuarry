@@ -53,7 +53,7 @@
 		return 0
 
 	// The reservoir takes a container whole or not at all: one holding anything it cannot store, or more than it has room for, is refused.
-	var/list/to_store = list()
+	var/list/to_store /*: list(/datum/rig_charge = num) */ = list()
 	for(var/datum/reagent/R in input_item.reagents.reagent_list)
 		var/datum/rig_charge/charge
 		for(var/chargetype in charges)
@@ -71,13 +71,13 @@
 
 	var/total_transferred = 0
 	for(var/datum/rig_charge/charge as anything in to_store)
-		charge.set_charges(charge.charges + to_store[charge])
+		charge.set_charges(charge.charges + num_or_null(to_store[charge]))
 		total_transferred += to_store[charge]
 	input_item.reagents.clear_reagents()
 	to_chat(user, span_blue("You transfer [total_transferred] units into the suit reservoir."))
 	return 1
 
-/obj/item/rig_module/chem_dispenser/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/chem_dispenser/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0

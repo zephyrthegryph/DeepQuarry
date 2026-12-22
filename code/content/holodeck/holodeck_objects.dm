@@ -70,7 +70,7 @@ CAPABILITIES(/turf/simulated/floor/holofloor)
 	look.overlay(space_dust())
 
 /// The dust of the skybox over this tile: one of its cached pieces, picked by where the tile is.
-/turf/simulated/floor/holofloor/space/proc/space_dust()
+/turf/simulated/floor/holofloor/space/proc/space_dust() as /mutable_appearance
 	var/datum/system/skybox/sky = SSskybox.ready()
 	return sky.dust_appearance("[((x + y) ^ ~(x * y) + z) % 25]")
 
@@ -115,12 +115,12 @@ CAPABILITIES(/turf/simulated/floor/holofloor)
 	initial_flooring = null
 
 /// Rolled before init (rolls()): the rocks this tile shows, one tile in ten ("asteroid0" to "asteroid9"), else null.
-/turf/simulated/floor/holofloor/desert/var/rocks
+/turf/simulated/floor/holofloor/desert/var/rocks //: list(num)|null
 
 CAPABILITIES(/turf/simulated/floor/holofloor/desert)
 	rolls(nameof(rocks), PROC_REF(roll_rocks))
 
-/turf/simulated/floor/holofloor/desert/proc/roll_rocks(datum/roller/R)
+/turf/simulated/floor/holofloor/desert/proc/roll_rocks(datum/roller/R) as text
 	if(R.chance(10))
 		return "asteroid[R.number(0, 9)]"
 
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/clothing/gloves/boxing/hologlove)
 	sparring_variant_type = /datum/unarmed_attack/holopugilism
 	is_punch = TRUE
 
-/datum/unarmed_attack/holopugilism/unarmed_override(mob/living/carbon/human/user,mob/living/carbon/human/target,zone)
+/datum/unarmed_attack/holopugilism/unarmed_override(mob/living/carbon/human/user,mob/living/carbon/human/target,zone as text)
 	user.do_attack_animation(src)
 	var/damage = rand(0, 9)
 	if(!damage)
@@ -198,12 +198,12 @@ CAPABILITIES(/obj/structure/window/reinforced/holowindow)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_PART + 5), wait(0), needs(req(PROC_REF(holo_refusal))))
 
 /// Old attackby: slam a grabbed mob against it, or take a hit; then the window's own handling.
-/obj/structure/window/reinforced/holowindow/proc/holowindow_interaction_item(datum/act/op/A)
+/obj/structure/window/reinforced/holowindow/proc/holowindow_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(W))
 		return OP_PASS
-	if (istype(W, /obj/item/grab) && get_dist(src,user)<2)
+	if (istype(W, /obj/item/grab) && exterior_dist(src,user)<2)
 		var/obj/item/grab/G = W
 		if(isliving(G?.grab_target()))
 			var/mob/living/M = G?.grab_target()
@@ -239,7 +239,7 @@ CAPABILITIES(/obj/structure/window/reinforced/holowindow)
 	return OP_DECLINE
 
 /// A holowindow refuses every physical tool: unfastening, prying and dismantling.
-/obj/structure/window/reinforced/holowindow/proc/holo_refusal(datum/act/op/A)
+/obj/structure/window/reinforced/holowindow/proc/holo_refusal(datum/act/op/A) as text
 	var/obj/item/tool = A.held
 	if(tool?.has_tool_quality(TOOL_SCREWDRIVER))
 		return "it's a holowindow, you can't unfasten it"
@@ -247,14 +247,14 @@ CAPABILITIES(/obj/structure/window/reinforced/holowindow)
 		return "it's a holowindow, you can't pry it"
 	return "it's a holowindow, you can't dismantle it"
 
-/obj/structure/window/reinforced/holowindow/shatter(display_message = 1)
+/obj/structure/window/reinforced/holowindow/shatter(display_message = 1 as num)
 	play_sfx(src, SFX_SHATTER)
 	if(display_message)
 		visible_message("[src] fades away as it shatters!")
 	consume(src)
 	return
 
-/obj/machinery/door/window/holowindoor/shatter(display_message = 1)
+/obj/machinery/door/window/holowindoor/shatter(display_message = 1 as num)
 	set_density(FALSE)
 	play_sfx(src, SFX_SHATTER)
 	if(display_message)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/holo)
 /obj/item/holo/esword/red
 	lcolor = "#FF0000"
 
-/obj/item/holo/esword/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/holo/esword/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(active && default_parry_check(user, attacker, damage_source) && prob(50))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/item/holo/esword)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attack_self.
-/obj/item/holo/esword/proc/interaction_self(datum/act/op/A)
+/obj/item/holo/esword/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_active(!active)
 	if (active)
@@ -333,7 +333,7 @@ CAPABILITIES(/obj/item/holo/esword)
 	return TRUE
 
 /// Old attackby.
-/obj/item/holo/esword/proc/interaction_item(datum/act/op/A)
+/obj/item/holo/esword/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_MULTITOOL) && !active)
@@ -376,10 +376,10 @@ CAPABILITIES(/obj/structure/holohoop)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/structure/holohoop/proc/interaction_item(datum/act/op/A)
+/obj/structure/holohoop/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
-	if (istype(W, /obj/item/grab) && get_dist(src,user)<2)
+	if (istype(W, /obj/item/grab) && exterior_dist(src,user)<2)
 		var/obj/item/grab/G = W
 		if(G.state<2)
 			to_chat(user, span_warning("You need a better grip to do that!"))
@@ -390,7 +390,7 @@ CAPABILITIES(/obj/structure/holohoop)
 		visible_message(span_warning("[G?.grab_assailant()] dunks [grabbed] into the [src]!"), 3)
 		consume(W, user)
 		return OP_PASS
-	else if (istype(W, /obj/item) && get_dist(src,user)<2)
+	else if (istype(W, /obj/item) && exterior_dist(src,user)<2)
 		user.drop_item(src.loc)
 		act_message(user, src, others = span_notice("%U% dunks [W] into %T%!"))
 		return OP_PASS
@@ -430,29 +430,29 @@ CAPABILITIES(/obj/machinery/readybutton)
 	op("readybutton_press", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 3), label("Press"), needs(req(PROC_REF(can_press_holds))), then(PROC_REF(interaction_press)))
 
 /// Old attack_ai: refuse silicons.
-/obj/machinery/readybutton/proc/readybutton_silicon_refuse(datum/act/op/A)
+/obj/machinery/readybutton/proc/readybutton_silicon_refuse(datum/act/op/A) as num
 	to_chat(A.actor, "The station AI is not to interact with these devices!")
 	return OP_OK
 
 /// Old attackby: always refused.
-/obj/machinery/readybutton/proc/interaction_touch(datum/act/op/A)
+/obj/machinery/readybutton/proc/interaction_touch(datum/act/op/A) as num
 	to_chat(A.actor, "The device is a solid button, there's nothing you can do with it!")
 	return OP_OK
 
 /// Requirement: the button is powered (and the presser conscious).
-/obj/machinery/readybutton/proc/can_press(mob/user, atom/target, obj/item/held)
+/obj/machinery/readybutton/proc/can_press(mob/user, atom/target, obj/item/held) as num|text
 	if(user.stat || !operable())
 		return "this device is not powered"
 	return TRUE
 
-/obj/machinery/readybutton/proc/can_press_holds(datum/act/op/A)
+/obj/machinery/readybutton/proc/can_press_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_press(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Old attack_hand: never called ..().
-/obj/machinery/readybutton/proc/interaction_press(datum/act/op/A)
+/obj/machinery/readybutton/proc/interaction_press(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.IsAdvancedToolUser())
 		return OP_OK
@@ -489,7 +489,7 @@ CAPABILITIES(/obj/machinery/readybutton)
 		else
 			look.state("auth_off")
 
-/obj/machinery/readybutton/proc/begin_event()
+/obj/machinery/readybutton/proc/begin_event() as null
 
 	eventstarted = 1
 
@@ -517,11 +517,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holodeck)
 	configure(butchery_rules(meat_type = TRAIT_NONE, meat_amount = 0))
 	after_init(0, then(PROC_REF(init_hologram_light)))
 
-/mob/living/simple_mob/animal/space/carp/holodeck/proc/init_hologram_light(datum/act/timer/A)
+/mob/living/simple_mob/animal/space/carp/holodeck/proc/init_hologram_light(datum/act/timer/A) as null
 	set_glow(src, GLOW(2, null, null)) //hologram lighting
 
 
-/mob/living/simple_mob/animal/space/carp/holodeck/proc/set_safety(safe)
+/mob/living/simple_mob/animal/space/carp/holodeck/proc/set_safety(safe as num) as null
 	if (safe)
 		set_faction(FACTION_NEUTRAL)
 		set_melee_damage_lower(0)
@@ -534,11 +534,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/carp/holodeck)
 /mob/living/simple_mob/animal/space/carp/holodeck/gib()
 	derez() //holograms can't gib
 
-/mob/living/simple_mob/animal/space/carp/holodeck/on_death(gibbed)
+/mob/living/simple_mob/animal/space/carp/holodeck/on_death(gibbed as num)
 	..()
 	derez()
 
-/mob/living/simple_mob/animal/space/carp/holodeck/proc/derez()
+/mob/living/simple_mob/animal/space/carp/holodeck/proc/derez() as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " fades away!"))
 	consume(src)
 

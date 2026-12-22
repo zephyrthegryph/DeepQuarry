@@ -13,7 +13,7 @@
 	startWhen = 5			// Nobody will actually be in the room, but still give a bit of warning.
 	var/tmp/area/target_area	// Chosen target area
 	var/tmp/area/target_turf	// Chosen target turf in target_area
-	var/gas_type			// Chosen gas to release
+	var/gas_type			/* Chosen gas to release */ //: text|null
 	// Exclude these types and sub-types from targeting eligibilty
 	var/static/list/area/excluded = list(
 		/area/shuttle,
@@ -25,7 +25,7 @@
 
 // Decide which area will be targeted!
 /datum/event/atmos_leak/setup()
-	var/gas_choices = list(GAS_CO2, GAS_N2O) // Annoying
+	var/list/gas_choices = list(GAS_CO2, GAS_N2O) // Annoying
 	if(severity >= EVENT_LEVEL_MODERATE)
 		gas_choices += GAS_PHORON // Dangerous
 		gas_choices += GAS_CH4
@@ -42,7 +42,7 @@
 			log_game("atmos_leak event: Rejected [A] because it is occupied.")
 			continue
 		// A good area, great! Lets try and pick a turf
-		var/list/turfs = list()
+		var/list/turfs /*: list(/turf/simulated/floor) */ = list()
 		for(var/turf/simulated/floor/F in area_contents_of_type(A, /turf/simulated/floor))
 			if(turf_clear(F))
 				turfs += F

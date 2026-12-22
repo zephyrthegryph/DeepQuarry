@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/flame/lighter/supermatter/syndismzippo)
 		set_glow(src, GLOW(0, null, null))
 	return OP_OK
 
-/obj/item/flame/lighter/supermatter/syndismzippo/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/flame/lighter/supermatter/syndismzippo/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(lit == 1)
 		M.ignite_mob()
 		add_attack_logs(user,M,"Lit on fire with [src]")

@@ -36,12 +36,12 @@
 	//2: Do not pass input_pressure_min
 	//4: Do not pass output_pressure_max
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/prepare_vent_renderer()
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/prepare_vent_renderer() as null
 
 	set_icon(null)
 
 /// Its turf is the device's other side: a new one is a new edge.
-/obj/machinery/atmospherics/binary/dp_vent_pump/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/atmospherics/binary/dp_vent_pump/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	rust_device_dirty()
 
@@ -82,7 +82,7 @@
 		else
 			add_underlay(T, node2, dir)
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/hide(i)
+/obj/machinery/atmospherics/binary/dp_vent_pump/hide(i as num)
 	update_underlays()
 
 /// The vent's flow law is its own DpVentPump component (rust_bindings.md section 14): releasing it pushes port 1's gas out to the turf, siphoning it
@@ -119,20 +119,20 @@
 		push_running(dp_vent_pump_input_running())
 
 /// The settings have no DM var, so each has one hand setter over the one write door. Rust clamps; the stored value is returned.
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_external_pressure_bound(value)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_external_pressure_bound(value as num) as num
 	return native_write(src, NATIVE_DPVENTPUMP_EXTERNAL_PRESSURE_BOUND, value)
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_input_pressure_min(value)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_input_pressure_min(value as num) as num
 	return native_write(src, NATIVE_DPVENTPUMP_INPUT_PRESSURE_MIN, value)
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_output_pressure_max(value)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_output_pressure_max(value as num) as num
 	return native_write(src, NATIVE_DPVENTPUMP_OUTPUT_PRESSURE_MAX, value)
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_pressure_checks(value)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_pressure_checks(value as num) as num
 	return native_write(src, NATIVE_DPVENTPUMP_PRESSURE_CHECKS, value)
 
 /// A step's result: the flow and the power it drew, billed.
-/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles, power_w as num, target_reached)
+/obj/machinery/atmospherics/binary/dp_vent_pump/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	atmos_note_flow_rate(src, abs(moles))
 	set_last_power_draw(power_w)
 	if(power_w > 0)
@@ -147,13 +147,13 @@
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
 		rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, radio_filter = RADIO_ATMOSIA))
 
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/broadcast_status()
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/broadcast_status() as num
 	if(!radio_connection)
 		return 0
 
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/dp_vent_pump)
 	examine_line(PROC_REF(gauge_text))
 
 /// The gauge, to someone beside it.
-/obj/machinery/atmospherics/binary/dp_vent_pump/proc/gauge_text(datum/act/eval/A)
+/obj/machinery/atmospherics/binary/dp_vent_pump/proc/gauge_text(datum/act/eval/A) as text
 	var/mob/viewer = A.actor
 	if(viewer && Adjacent(viewer))
 		return "A small gauge in the corner reads [round(last_flow_rate, 0.1)] L/s; [round(last_power_draw)] W"

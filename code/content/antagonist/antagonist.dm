@@ -1,9 +1,9 @@
 /datum/antagonist
 
 	// Text shown when becoming this antagonist.
-	var/list/restricted_jobs   // Jobs that cannot be this antagonist (depending on config)
-	var/list/protected_jobs   // As above.
-	var/list/roundstart_restricted	//Jobs that can be this antag, but not at roundstart
+	var/list/restricted_jobs /* Jobs that cannot be this antagonist (depending on config) */ //: list(text)
+	var/list/protected_jobs /* As above. */ //: list(text)
+	var/list/roundstart_restricted /* Jobs that can be this antag, but not at roundstart */ //: list(text)
 	var/avoid_silicons = FALSE as num				// If we won't hand this antag role to silicons (AI, borg, etc)
 
 	// Strings.
@@ -30,7 +30,7 @@
 	// Faction data.
 	var/faction_role_text as text|null                   // Role for sub-antags. Mandatory for faction role.
 	var/faction_descriptor as text|null                  // Description of the cause. Mandatory for faction role.
-	var/faction_verb                        // Verb added when becoming a member of the faction, if any.
+	var/faction_verb                        /* Verb added when becoming a member of the faction, if any. */ //: /proc|null
 	var/faction_welcome as text|null                     // Message shown to faction members.
 
 	// Spawn values (autotraitor and game mode)
@@ -46,32 +46,32 @@
 
 	// Misc.
 	var/landmark_id as text|null                         // Spawn point identifier.
-	var/mob_path = /mob/living/carbon/human // Mobtype this antag will use if none is provided.
+	var/mob_path = /mob/living/carbon/human /* Mobtype this antag will use if none is provided. */ //: path|null
 	var/feedback_tag = "traitor_objective" as text  // End of round
 	var/bantype = JOB_SYNDICATE as text             // Ban to check when spawning this antag.
 	var/minimum_player_age = 7 as num            	// Players need to be at least minimum_player_age days old before they are eligable for auto-spawning
 	var/flags = NONE as num                           // Various runtime options.
 
 	// Used for setting appearance.
-	var/static/list/valid_species =       list(SPECIES_UNATHI,SPECIES_TAJARAN,SPECIES_SKRELL,SPECIES_HUMAN,SPECIES_DIONA,SPECIES_TESHARI)
+	var/static/list/valid_species =       list(SPECIES_UNATHI,SPECIES_TAJARAN,SPECIES_SKRELL,SPECIES_HUMAN,SPECIES_DIONA,SPECIES_TESHARI) //: list(text)
 
 	// Runtime vars.
 	var/datum/mind/leader                   // Current leader, if any.
 	var/cur_max = 0 as num                         // Autotraitor current effective maximum.
 	var/spawned_nuke as text|null                        // Has a bomb been spawned?
-	var/nuke_spawn_loc                      // If so, where should it be placed?
-	var/list/current_antagonists   // All marked antagonists for this type.
-	var/list/pending_antagonists   // Candidates that are awaiting finalized antag status.
-	var/list/starting_locations   // Spawn points.
+	var/nuke_spawn_loc                      /* If so, where should it be placed? */ //: path|text|null
+	var/list/current_antagonists /* All marked antagonists for this type. */ //: list(/datum/mind)
+	var/list/pending_antagonists /* Candidates that are awaiting finalized antag status. */ //: list(/datum/mind)
+	var/list/starting_locations /* Spawn points. */ //: list(/turf|/obj)
 	var/list/datum/objective/global_objectives   // Universal objectives if any (owned; members share them through mind.shared_objectives).
 	// ALLOW(instance_list): d: antagonist template state; filled every roundstart selection
-	var/list/candidates =          list()   // Potential candidates.
-	var/list/faction_members   // Semi-antags (in-round revs, borer thralls)
+	var/list/candidates =          list() /* Potential candidates. */ //: list(/datum/mind)
+	var/list/faction_members /* Semi-antags (in-round revs, borer thralls) */ //: list(/datum/mind)
 
 	var/allow_latejoin = 0 as num					//Determines whether or not the game mode will allow for the template to spawn try_latespawn
 
 	// ID card stuff.
-	var/list/default_access
+	var/list/default_access //: list(num)
 	var/id_type = /obj/item/card/id //: path
 
 	var/antag_text = "You are an antagonist! Within the rules, \
@@ -108,10 +108,10 @@ CAPABILITIES(/datum/antagonist)
 		if(role_text) GLOB.hud_icon_reference[role_text] = antaghud_indicator
 		if(faction_role_text) GLOB.hud_icon_reference[faction_role_text] = antaghud_indicator
 
-/datum/antagonist/proc/tick()
+/datum/antagonist/proc/tick() as num
 	return 1
 
-/datum/antagonist/proc/get_candidates(ghosts_only)
+/datum/antagonist/proc/get_candidates(ghosts_only as num) as /list /*returns: list(/datum/mind)*/
 	set_candidates(list()) // Clear.
 
 	// Prune restricted status. Broke it up for readability.
@@ -139,16 +139,16 @@ CAPABILITIES(/datum/antagonist)
 
 	return candidates
 
-/datum/antagonist/proc/attempt_random_spawn()
+/datum/antagonist/proc/attempt_random_spawn() as num
 	build_candidate_list(flags & (ANTAG_OVERRIDE_MOB|ANTAG_OVERRIDE_JOB))
 	attempt_spawn()
 	finalize_spawn()
 
-/datum/antagonist/proc/attempt_late_spawn(datum/mind/player)
+/datum/antagonist/proc/attempt_late_spawn(datum/mind/player) as num
 	if(!can_late_spawn())
 		return 0
 	if(!istype(player))
-		var/list/players = get_candidates(is_latejoin_template())
+		var/list/players /*: list(/datum/mind) */ = get_candidates(is_latejoin_template())
 		if(players && players.len)
 			player = pick(players)
 	if(!istype(player))
@@ -162,7 +162,7 @@ CAPABILITIES(/datum/antagonist)
 		add_antagonist(player,0,0,0,1,1)
 	return 1
 
-/datum/antagonist/proc/build_candidate_list(ghosts_only)
+/datum/antagonist/proc/build_candidate_list(ghosts_only as num) as null
 	// Get the raw list of potential players.
 	update_current_antag_max()
 	set_candidates(get_candidates(ghosts_only))
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/antagonist)
 //Attempting to spawn an antag role with ANTAG_OVERRIDE_JOB should be done before jobs are assigned,
 //so that they do not occupy regular job slots. All other antag roles should be spawned after jobs are
 //assigned, so that job restrictions can be respected.
-/datum/antagonist/proc/attempt_spawn(rebuild_candidates = 1)
+/datum/antagonist/proc/attempt_spawn(rebuild_candidates = 1 as num) as num
 
 	// Update our boundaries.
 	if(!candidates.len)
@@ -186,7 +186,7 @@ CAPABILITIES(/datum/antagonist)
 
 	return 1
 
-/datum/antagonist/proc/draft_antagonist(datum/mind/player)
+/datum/antagonist/proc/draft_antagonist(datum/mind/player) as num
 	//Check if the player can join in this antag role, or if the player has already been given an antag role.
 	if(!can_become_antag(player) || (player.assigned_role in roundstart_restricted))
 		log_game("[player.key] was selected for [role_text] by lottery, but is not allowed to be that role.")
@@ -211,7 +211,7 @@ CAPABILITIES(/datum/antagonist)
 	return 1
 
 //Spawns all pending_antagonists. This is done separately from attempt_spawn in case the game mode setup fails.
-/datum/antagonist/proc/finalize_spawn()
+/datum/antagonist/proc/finalize_spawn() as null
 	if(!pending_antagonists)
 		return
 
@@ -220,7 +220,7 @@ CAPABILITIES(/datum/antagonist)
 		add_antagonist(player,0,0,1)
 
 //Resets all pending_antagonists, clearing their special_role (and assigned_role if ANTAG_OVERRIDE_JOB is set)
-/datum/antagonist/proc/reset()
+/datum/antagonist/proc/reset() as null
 	for(var/datum/mind/player in pending_antagonists)
 		if(flags & ANTAG_OVERRIDE_JOB)
 			player.set_assigned_role(null)

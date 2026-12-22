@@ -1,6 +1,6 @@
-GLOBAL_LIST_INIT(digest_modes, list())
+GLOBAL_LIST_INIT(digest_modes, list()) //: list(text = /datum/digest_mode)
 /// The process_mob() result asking for a vore panel update. Shared, read-only.
-GLOBAL_LIST_INIT(digest_result_update, list("to_update" = TRUE))
+GLOBAL_LIST_INIT(digest_result_update, list("to_update" = TRUE)) //: list(text = num)
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode
@@ -14,17 +14,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
  * where to_update is whether or not a updateVorePanel() call is necessary,
  * and soundToPlay will play the given sound at the end of the process tick.
  */
-/datum/digest_mode/proc/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/proc/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num) as /list /*returns: record(to_update = num, soundToPlay = /sound)*/
 	return null
 
-/datum/digest_mode/proc/handle_atoms(obj/belly/B, list/touchable_atoms)
+/datum/digest_mode/proc/handle_atoms(obj/belly/B, list/touchable_atoms /*: list(/atom) */) /*returns: num|list(text = num)*/
 	return FALSE
 
 /datum/digest_mode/digest
 	id = DM_DIGEST
 	noise_chance = 50
 
-/datum/digest_mode/digest/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/digest/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	var/oldstat = L.stat
 	//Pref protection! (vore_consent.dm)
 	if(consent_refusal(B, L))
@@ -104,7 +104,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	id = DM_ABSORB
 	noise_chance = 10
 
-/datum/digest_mode/absorb/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/absorb/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	if(consent_refusal(B, L))
 		return null
 
@@ -122,7 +122,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode/unabsorb
 	id = DM_UNABSORB
 
-/datum/digest_mode/unabsorb/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/unabsorb/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	if(L.absorbed)
 		if(nutrition_of(B.owner) >= 100)
 			B.owner.adjust_nutrition(-100)
@@ -138,7 +138,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	id = DM_DRAIN
 	noise_chance = 10
 
-/datum/digest_mode/drain/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/drain/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	var/old_nutrition = nutrition_of(L)
 	B.steal_nutrition(L, delta_factor)
 	consider_healthbar(L, old_nutrition, B.owner)
@@ -146,7 +146,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode/drain/shrink
 	id = DM_SHRINK
 
-/datum/digest_mode/drain/shrink/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/drain/shrink/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	if(L.size_multiplier > B.shrink_grow_size)
 		L.resize(L.size_multiplier - (0.01 * delta_factor)) // Shrink by 1% per baseline tick
 		if(L.size_multiplier <= B.shrink_grow_size) // Adds some feedback so the pred knows their prey has stopped shrinking.
@@ -158,7 +158,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	id = DM_GROW
 	noise_chance = 10
 
-/datum/digest_mode/grow/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/grow/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	if(L.size_multiplier < B.shrink_grow_size)
 		L.resize(L.size_multiplier + (0.01 * delta_factor)) // Grow by 1% per baseline tick
 		if(L.size_multiplier >= B.shrink_grow_size) // Adds some feedback so the pred knows their prey has stopped growing.
@@ -168,7 +168,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 /datum/digest_mode/drain/sizesteal
 	id = DM_SIZE_STEAL
 
-/datum/digest_mode/drain/sizesteal/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/drain/sizesteal/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	if(L.size_multiplier > B.shrink_grow_size && B.owner.size_multiplier < RESIZE_MAXIMUM) //Grow until either pred is large or prey is small.
 		B.owner.resize(B.owner.size_multiplier + (0.01 * delta_factor)) //Grow by 1% per baseline tick.
 		if(B.owner.size_multiplier >= RESIZE_MAXIMUM) // Adds some feedback so the pred knows they can't grow anymore.
@@ -183,7 +183,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	id = DM_HEAL
 	noise_chance = 50 //Wet heals! The secret is you can leave this on for gurgle noises for fun.
 
-/datum/digest_mode/heal/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/heal/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	var/oldstat = L.stat
 	if(consent_refusal(B, L)) //healpref check; can't heal the dead with healbelly
 		return null
@@ -230,7 +230,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 		B.egg_cycles ++
 		return
 	B.egg_cycles = 0
-	var/list/egg_contents = list()
+	var/list/egg_contents /*: list(/mob/living|/obj/item) */ = list()
 	for(var/E in touchable_atoms)
 		if(istype(E, /mob/observer))
 			continue
@@ -253,8 +253,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 			egg_contents += E
 	if(egg_contents.len)
 		if(!B.ownegg())
-			if(B.egg_type in GLOB.tf_vore_egg_types)
-				B.egg_path = GLOB.tf_vore_egg_types[B.egg_type]
+			var/selected_egg = GLOB.tf_vore_egg_types[B.egg_type]
+			if(ispath(selected_egg, /obj/item/storage/vore_egg))
+				B.egg_path = selected_egg
 			rel_set(B, nameof(B.ownegg), new B.egg_path(B))
 			if(B.ownegg() && B.egg_name)
 				B.ownegg().set_egg_name(B.egg_name)
@@ -285,7 +286,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 				B.ownegg().set_w_class(B.ownegg().w_class + M.get_effective_size(FALSE) * 4) //Egg size and weight scaled to match occupant.
 				if(M.size_multiplier > scale_clamp)
 					scale_clamp = M.size_multiplier
-				var/obj/item/holder/H = new mob_holder_type(B.ownegg(), M)
+				new mob_holder_type(B.ownegg(), M)
 				egg_contents -= M
 		B.ownegg().calibrate_size()
 		cell_grid_refresh(B.ownegg())
@@ -308,7 +309,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 	noise_chance = 50
 
 
-/datum/digest_mode/selective/process_mob(obj/belly/B, mob/living/L, delta_factor = 1)
+/datum/digest_mode/selective/process_mob(obj/belly/B, mob/living/L, delta_factor = 1 as num)
 	var/datum/digest_mode/tempmode = GLOB.digest_modes[DM_HOLD]			// Default to Hold in case of big oof fallback
 	//if not absorbed, see if they're food
 	switch(L.vore_prefs.selective_preference)										// First, we respect prey prefs
@@ -342,7 +343,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 						tempmode = GLOB.digest_modes[DM_DRAIN]			// Otherwise drain.
 	return tempmode.process_mob(B, L, delta_factor)
 
-/datum/digest_mode/selective/proc/get_selective_mode(obj/belly/B, mob/living/L)
+/datum/digest_mode/selective/proc/get_selective_mode(obj/belly/B, mob/living/L) as text
 	var/tempmode = DM_HOLD			// Default to Hold in case of big oof fallback
 	//if not absorbed, see if they're food
 	switch(L.vore_prefs.selective_preference)										// First, we respect prey prefs
@@ -376,24 +377,24 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 						tempmode = DM_DRAIN			// Otherwise drain.
 	return tempmode
 
-/datum/digest_mode/proc/consider_healthbar()
+/datum/digest_mode/proc/consider_healthbar() as null
 	return
 
 /// Shows the healthbar of the prey to its owner and itself when a percentage falls through one of the marks (95, 75, 50, 25, 0).
-/datum/digest_mode/proc/announce_falling_through_marks(mob/living/L, old_percent, new_percent, mob/living/reciever)
+/datum/digest_mode/proc/announce_falling_through_marks(mob/living/L, old_percent as num, new_percent as num, mob/living/reciever) as null
 	for(var/mark in list(95, 75, 50, 25, 0))
 		if(new_percent <= mark && old_percent > mark)
 			L.chat_healthbar(reciever)
 			L.chat_healthbar(L)
 			return
 
-/datum/digest_mode/digest/consider_healthbar(mob/living/L, old_vitality, mob/living/reciever)
+/datum/digest_mode/digest/consider_healthbar(mob/living/L, old_vitality as num, mob/living/reciever)
 	var/new_vitality = L.vitality()
 	if(old_vitality <= new_vitality)
 		return
 	announce_falling_through_marks(L, old_vitality * 100, new_vitality * 100, reciever)
 
-/datum/digest_mode/heal/consider_healthbar(mob/living/L, old_vitality, mob/living/reciever)
+/datum/digest_mode/heal/consider_healthbar(mob/living/L, old_vitality as num, mob/living/reciever)
 	var/new_vitality = L.vitality()
 	if(old_vitality >= new_vitality)
 		return
@@ -406,12 +407,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/digest_mode)
 			L.chat_healthbar(L)
 			return
 
-/datum/digest_mode/absorb/consider_healthbar(mob/living/L, old_nutrition, mob/living/reciever)
+/datum/digest_mode/absorb/consider_healthbar(mob/living/L, old_nutrition as num, mob/living/reciever)
 	if(old_nutrition <= nutrition_of(L))
 		return
 	announce_falling_through_marks(L, ((old_nutrition - 100) / 500) * 100, ((nutrition_of(L) - 100) / 500) * 100, reciever)
 
-/datum/digest_mode/drain/consider_healthbar(mob/living/L, old_nutrition, mob/living/reciever)
+/datum/digest_mode/drain/consider_healthbar(mob/living/L, old_nutrition as num, mob/living/reciever)
 	if(old_nutrition <= nutrition_of(L))
 		return
 	announce_falling_through_marks(L, ((old_nutrition - 100) / 500) * 100, ((nutrition_of(L) - 100) / 500) * 100, reciever)

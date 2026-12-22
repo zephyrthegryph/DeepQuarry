@@ -8,6 +8,8 @@ import {
   cancelRecovery,
   commandNoticeAtom,
   commandResult,
+  dispatchOptimistic,
+  publishSnapshot,
   installSnapshotAtom,
   releaseCommands,
   staleGenerationAtom,
@@ -236,4 +238,93 @@ test('a missing result requests a snapshot once and never retries input', () => 
     clock.mockRestore();
     timer.mockRestore();
   }
+});
+
+test('setup retains consecutive sparse answers before rendering, isolated by slot and shell', () => {
+  const owner = createStore();
+  const answer = (
+    revision: number,
+    patch: Record<string, unknown>,
+    generation = 1,
+  ) => {
+    const snapshot = full(generation, revision);
+    snapshot.config.interface.name = 'PreferencesMenu';
+    publishSnapshot(owner, {
+      ...snapshot,
+      data: { catalog_cache_key: 'slot A', structure_version: 1, ...patch },
+    });
+  };
+  answer(1, {
+    editor_data: { occupation: { job: 'Doctor' } },
+    editor_static_patch: { occupation: { choices: ['Doctor'] } },
+    editor_versions: { occupation: 1 },
+    current_values: { color: 'red' },
+    category_patch: { jobs: {} },
+  });
+  const first = owner.get(gameDataAtom);
+  answer(2, {
+    editor_data: { occupation: null, loadout: { items: ['hat'] } },
+    current_values: { age: 33 },
+  });
+  expect(owner.get(gameDataAtom).editor_data).toEqual({
+    occupation: { job: 'Doctor' },
+    loadout: { items: ['hat'] },
+  });
+  expect(first.editor_data.loadout).toBeUndefined();
+  answer(3, {
+    editor_data: { occupation: {} },
+    editor_versions: { occupation: 2 },
+    current_values: { color: null },
+    gone_categories: ['jobs'],
+  });
+  expect(owner.get(gameDataAtom).editor_data.occupation).toEqual({});
+  expect(
+    owner.get(gameDataAtom).editor_static_patch.occupation,
+  ).toBeUndefined();
+  expect(owner.get(gameDataAtom).category_patch.jobs).toBeUndefined();
+  expect(owner.get(gameDataAtom).current_values).toEqual({
+    age: 33,
+    color: null,
+  });
+  answer(4, { catalog_cache_key: 'slot B' });
+  expect(owner.get(gameDataAtom).editor_data).toBeUndefined();
+  answer(5, { editor_data: { occupation: {} } });
+  answer(1, {}, 2);
+  expect(owner.get(gameDataAtom).editor_data).toBeUndefined();
+});
+test('optimistic commands settle independently on refusal or the first data after commit', () => {
+  const owner = createStore();
+  const completed: string[] = [];
+  const start = full(1, 1);
+  acceptSnapshot(owner, start, () => {});
+  publishSnapshot(owner, start);
+  for (const request of [1, 2, 3]) {
+    dispatchOptimistic(
+      (_action, payload) => {
+        expect(JSON.stringify(payload)).toEqual('{}');
+        if (request !== 3)
+          trackCommand(owner, 1, request, () => {}, { ...payload });
+      },
+      'edit',
+      {},
+      (result) => completed.push(request + result),
+    );
+  }
+  commandResult(owner, {
+    generation: 1,
+    request: 2,
+    state: 'refused',
+    revision: 1,
+  });
+  commandResult(owner, {
+    generation: 1,
+    request: 1,
+    state: 'committed',
+    revision: 1,
+  });
+  publishSnapshot(owner, { generation: 1, revision: 2 });
+  expect(completed).toEqual(['3cancelled', '2refused']);
+  publishSnapshot(owner, full(1, 3));
+  expect(completed).toEqual(['3cancelled', '2refused', '1published']);
+  releaseCommands(owner);
 });

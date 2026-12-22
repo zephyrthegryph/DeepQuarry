@@ -50,7 +50,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/fossiltank)
 		src.regenration()
 	..()
 
-/mob/living/simple_mob/vore/fossiltank/proc/regenration()
+/mob/living/simple_mob/vore/fossiltank/proc/regenration() as null
 	if(regenration_rate < 0) // Negative = healing per tick.
 		mend(TREAT_TISSUE_REPAIR, -regenration_rate)
 		mend(TREAT_BURN_CARE, -regenration_rate)
@@ -82,8 +82,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/fossiltank)
 		set_icon_state("rex")
 		set_icon_living("rex")
 
-/mob/living/simple_mob/vore/fossiltank/do_special_attack(atom/A, stance)
-	for(var/mob/living/L in orange(src, 14))
+/mob/living/simple_mob/vore/fossiltank/do_special_attack(atom/A, stance as num|text)
+	for(var/mob/living/L in exterior_orange(src, 14))
 		if(L.stat != DEAD && !IIsAlly(L))
 			L.adjust_fire_stacks(9)
 			L.ignite_mob()
@@ -146,7 +146,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 	every(4 SECONDS, then(PROC_REF(chain_attack)), when = nameof(chain_number))
 
 /// A dash or a puddle summon at the target (its every() runs while attacks remain in the chain).
-/mob/living/simple_mob/vore/boss_jellyfish/proc/chain_attack(datum/act/timer_act)
+/mob/living/simple_mob/vore/boss_jellyfish/proc/chain_attack(datum/act/timer_act) as null
 	var/atom/A = chain_target
 	if(!A)
 		set_chain_number(0)
@@ -163,7 +163,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 		set_icon_living("jellyfish_red")
 		summon_puddles(A)
 
-/mob/living/simple_mob/vore/boss_jellyfish/on_death(gibbed)
+/mob/living/simple_mob/vore/boss_jellyfish/on_death(gibbed as num)
 	..()
 
 /mob/living/simple_mob/vore/boss_jellyfish/load_default_bellies()
@@ -185,7 +185,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 			L.adjust_nutrition(-leech)
 			adjust_nutrition(leech)
 
-/mob/living/simple_mob/vore/boss_jellyfish/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/boss_jellyfish/do_special_attack(atom/A, stance as num|text)
 	if(nutrition_of(src) > 500)
 		Beam(A, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
 		after(src, 4 SECONDS, PROC_REF(sniper_shot), with = list(A))
@@ -217,7 +217,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 			set_icon_living("jellyfish_red")
 			after(src, 4 SECONDS, PROC_REF(summon_puddles), with = list(A))
 
-/mob/living/simple_mob/vore/boss_jellyfish/proc/dash_attack(atom/A) //spider dash attack
+/mob/living/simple_mob/vore/boss_jellyfish/proc/dash_attack(atom/A) as null //spider dash attack
 	ai_busy_begin()
 	if(!A)
 		ai_busy_end()
@@ -230,7 +230,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 	after(src, 0.5 SECONDS, PROC_REF(dash_attack_1), with = list(A), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
 
-/mob/living/simple_mob/vore/boss_jellyfish/proc/dash_attack_1(atom/A)
+/mob/living/simple_mob/vore/boss_jellyfish/proc/dash_attack_1(atom/A) as num
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.
@@ -263,12 +263,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 		set_icon_state("jellyfish")
 		set_icon_living("jellyfish")
 
-/mob/living/simple_mob/vore/boss_jellyfish/proc/sniper_shot(atom/target)
+/mob/living/simple_mob/vore/boss_jellyfish/proc/sniper_shot(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/beam/nutrition_gigabeam(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/vore/boss_jellyfish/proc/summon_puddles(atom/A)
-	for(var/mob/living/L in view(src, 7))
+/mob/living/simple_mob/vore/boss_jellyfish/proc/summon_puddles(atom/A) as null
+	for(var/mob/living/L in exterior_seen(src, 7))
 		if(L.stat != DEAD || !IIsAlly(L))
 			L.apply_body_effect(/datum/body_effect/mmo_drop/jelly_fish, 3, src)
 	if(!chain_number)
@@ -281,13 +281,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/boss_jellyfish)
 CAPABILITIES(/obj/item/projectile/beam/nutrition_gigabeam)
 	configure(item_combat(armor_penetration = 90))
 
-/mob/living/simple_mob/vore/boss_jellyfish/proc/astral_sea_warp(atom/target)
+/mob/living/simple_mob/vore/boss_jellyfish/proc/astral_sea_warp(atom/target) as num
 	if(!target)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(3, target)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(3, target)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)

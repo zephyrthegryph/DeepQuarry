@@ -65,7 +65,7 @@
 	assign_cloaked(src, FALSE)
 
 // Check if cloaking if possible.
-/mob/living/simple_mob/animal/giant_spider/lurker/proc/can_cloak()
+/mob/living/simple_mob/animal/giant_spider/lurker/proc/can_cloak() as num
 	if(stat)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, uncloak_cooldown))
@@ -89,7 +89,7 @@
 
 
 // Applies bonus base damage if get_cloaked(src).
-/mob/living/simple_mob/animal/giant_spider/lurker/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/animal/giant_spider/lurker/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(get_cloaked(src))
 		return damage_amount + cloaked_bonus_damage
 	return ..()
@@ -110,6 +110,6 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/lurker)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/giant_spider/lurker_spider)))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(hit_breaks_cloak)))
 
-/mob/living/simple_mob/animal/giant_spider/lurker/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/animal/giant_spider/lurker/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	. = ..()
 	break_cloak()

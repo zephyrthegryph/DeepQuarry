@@ -46,7 +46,7 @@
 
 	//This is copypastad from protean code, hope it isnt too painful lol
 	// ALLOW(instance_list): d: per-instance colours, rolled at spawn and repainted by the player
-	var/list/goia_overlays = list( //all 10 overlays, in order
+	var/list/goia_overlays = list( /* all 10 overlays, in order */ //: list(text = text)
 		"zorgoia_belly" = "#FFFFFF",
 		"zorgoia_main" = "#FFFFFF",
 		"zorgoia_ears" = "#FFFFFF",
@@ -59,52 +59,52 @@
 		"zorgoia_spike" = "#FFFFFF"
 	)
 
-	var/static/list/ear_styles = list(
+	var/static/list/ear_styles = list( //: list(text)
 		"null",
 		"zorgoia_ears",
 		"zorgoia_ears2"
 	)
-	var/static/list/spots_styles = list(
+	var/static/list/spots_styles = list( //: list(text)
 		"null",
 		"zorgoia_spots",
 		"zorgoia_stripes",
 		"zorgoia_backline",
 		"zorgoia_stars"
 	)
-	var/static/list/claws_styles = list(
+	var/static/list/claws_styles = list( //: list(text)
 		"null",
 		"zorgoia_claws",
 		"zorgoia_justfangs",
 		"zorgoia_feetpaws"
 	)
-	var/static/list/spines_styles = list(
+	var/static/list/spines_styles = list( //: list(text)
 		"null",
 		"zorgoia_spines",
 		"zorgoia_tailfade"
 	)
-	var/static/list/fluff_styles = list(
+	var/static/list/fluff_styles = list( //: list(text)
 		"null",
 		"zorgoia_fluff",
 		"zorgoia_fullhead"
 	)
-	var/static/list/underbelly_styles = list(
+	var/static/list/underbelly_styles = list( //: list(text)
 		"zorgoia_underbelly",
 		"zorgoia_underbellystripe",
 		"null"
 	)
-	var/static/list/eyes_styles = list(
+	var/static/list/eyes_styles = list( //: list(text)
 		"zorgoia_eyes",
 		"zorgoia_eyes2"
 	)
-	var/static/list/spiky_styles = list(
+	var/static/list/spiky_styles = list( //: list(text)
 		"zorgoia_spike",
 		"zorgoia_spike2"
 	)
-	var/static/list/belly_styles = list(
+	var/static/list/belly_styles = list( //: list(text)
 		"zorgoia_belly"
 	)
 
-/mob/living/simple_mob/vore/zorgoia/proc/recolor() //Base sprite wont need a radical menu selection
+/mob/living/simple_mob/vore/zorgoia/proc/recolor() as null //Base sprite wont need a radical menu selection
 	set name = "Change Color"
 	set desc = "Change your main color."
 	open_request(src, /datum/prompt/color/goia_overlay, PROC_REF(overlay_color_picked), answerer = src, question = "Pick new colors:", title = "Color", default = goia_overlays["zorgoia_main"], overlay = "zorgoia_main")
@@ -114,13 +114,13 @@
 	ask_flags = ASK_CAPABLE
 	timeout = 0
 	/// The goia_overlays key holding the colour ("zorgoia_ears", ...).
-	var/overlay
+	var/overlay //: text|null
 	/// The goia_overlays key holding the style ("ears", ...); null: colour only.
-	var/style_key
+	var/style_key //: text|null
 	/// The style picked.
-	var/style
+	var/style //: text|null
 
-/mob/living/simple_mob/vore/zorgoia/proc/overlay_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/zorgoia/proc/overlay_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/goia_overlay/ask = A.answer
@@ -130,7 +130,7 @@
 		goia_set(ask.style_key, ask.style)
 	goia_set(ask.overlay, ask.value)
 
-/mob/living/simple_mob/vore/zorgoia/proc/appearance_switch() //This is just copypastas of the radial menu code, each block of code is the options for each bit of customisation... all 9 of them
+/mob/living/simple_mob/vore/zorgoia/proc/appearance_switch() as null //This is just copypastas of the radial menu code, each block of code is the options for each bit of customisation... all 9 of them
 	set name = "Adjust Mob Markings"
 	set desc = "Change your markings and mob colors."
 
@@ -140,7 +140,7 @@
 	open_request(src, /datum/prompt/choice, PROC_REF(appearance_part_chosen), answerer = src, choices = options, anchor = src, radius = 60, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// First radial answer: offer the styles of the picked part.
-/mob/living/simple_mob/vore/zorgoia/proc/appearance_part_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/zorgoia/proc/appearance_part_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/part = A.answer.value
@@ -181,9 +181,9 @@
 	radial = TRUE
 	autopick_single_option = TRUE
 	timeout = 0
-	var/part
+	var/part //: num|text|null
 
-/mob/living/simple_mob/vore/zorgoia/proc/appearance_style_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/zorgoia/proc/appearance_style_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/goia_style/ask = A.answer
@@ -235,11 +235,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/zorgoia)
 TYPE_TABLE(/mob/living/simple_mob/vore/zorgoia, injection_reagent_table, list(REAGENT_ID_MICROCILLIN, REAGENT_ID_MACROCILLIN, REAGENT_ID_NORMALCILLIN, REAGENT_ID_NUMBENZYME, REAGENT_ID_ANDROROVIR, REAGENT_ID_GYNOROVIR, REAGENT_ID_ANDROGYNOROVIR, REAGENT_ID_STOXIN, REAGENT_ID_RAINBOWTOXIN, REAGENT_ID_PARALYSISTOXIN, REAGENT_ID_PAINENZYME))
 
 /// The help-stance input of zorgoia_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand_help(datum/act/op/A) as num
 	return zorgoia_interaction_hand(A, I_HELP)
 
 /// The grab-stance input of zorgoia_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand_grab(datum/act/op/A) as num
 	return zorgoia_interaction_hand(A, I_GRAB)
 
 /// The zorgoia is all overlays: one tinted layer per body part, stacked in this order (the belly last, on top).
@@ -262,11 +262,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/zorgoia, injection_reagent_table, list(RE
 
 /// Sets one entry of the overlay table; the table is replaced whole so the tracked write is seen.
 /// Each spawned zorgoia looks its own (rolls()): a style for each part, its body colour on most layers, its spine colour on two.
-/mob/living/simple_mob/vore/zorgoia/proc/roll_look(datum/roller/R)
-	var/static/list/goia_colors = list("#1a00ff", "#6c5bff", "#ff00fe", "#ff0000", "#00d3ff", "#00ff7c", "#00ff35", "#e1ff00", "#ff9f00", "#393939")
+/mob/living/simple_mob/vore/zorgoia/proc/roll_look(datum/roller/R) as /list /*returns: list(text = null|text)*/
+	var/static/list/goia_colors /*: list(text) */ = list("#1a00ff", "#6c5bff", "#ff00fe", "#ff0000", "#00d3ff", "#00ff7c", "#00ff35", "#e1ff00", "#ff9f00", "#393939")
 	var/bodycolor = R.choose(goia_colors)
 	var/spines = R.choose(goia_colors)
-	var/list/table = goia_overlays.Copy()
+	var/list/table /*: list(text = null|text) */ = goia_overlays.Copy()
 	table["main"] = "zorgoia_main"
 	table["zorgoia_main"] = bodycolor
 	table["ears"] = R.choose(ear_styles)
@@ -289,13 +289,13 @@ TYPE_TABLE(/mob/living/simple_mob/vore/zorgoia, injection_reagent_table, list(RE
 	table["zorgoia_belly"] = bodycolor
 	return table
 
-/mob/living/simple_mob/vore/zorgoia/proc/goia_set(key, value)
-	var/list/table = goia_overlays.Copy()
+/mob/living/simple_mob/vore/zorgoia/proc/goia_set(key as text, value as text) as null
+	var/list/table /*: list(text = text) */ = goia_overlays.Copy()
 	table[key] = value
 	set_goia_overlays(table)
 
 /// Old attack_hand (ran before the gate): help pets/tames, grab is refused while alive and AI-run. FALSE = default touch.
-/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/zorgoia/proc/zorgoia_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/human/M = A.actor
 	switch(stance)
 		if(I_HELP)
@@ -335,13 +335,13 @@ TYPE_TABLE(/mob/living/simple_mob/vore/zorgoia, injection_reagent_table, list(RE
 		rel_set(src, nameof(riding_datum), new /datum/riding/simple_mob(src))
 	movement_cooldown = 0
 
-/mob/living/simple_mob/vore/zorgoia/on_death(gibbed) //are they going to be ok?
+/mob/living/simple_mob/vore/zorgoia/on_death(gibbed as num) //are they going to be ok?
 	. = ..()
 
 /mob/living/simple_mob/vore/zorgoia/tamed
 	tamed = TRUE
 
-/mob/living/simple_mob/vore/zorgoia/proc/export_style()
+/mob/living/simple_mob/vore/zorgoia/proc/export_style() as null
 	set name = "Export style string"
 	set desc = "Export a string of text that can be used to instantly get the current style back using the import style verb"
 	var/output_style = jointext(list(
@@ -367,12 +367,12 @@ TYPE_TABLE(/mob/living/simple_mob/vore/zorgoia, injection_reagent_table, list(RE
 		goia_overlays["belly"]), ";")
 	to_chat(src, span_notice("Exported style string is \" [output_style] \". Use this to get the same style in the future with import style"))
 
-/mob/living/simple_mob/vore/zorgoia/proc/import_style()
+/mob/living/simple_mob/vore/zorgoia/proc/import_style() as null
 	set name = "Import style string"
 	set desc = "Import a string of text that was made using the import style verb to get back that style"
 	open_request(src, /datum/prompt/text, PROC_REF(import_style_entered), answerer = src, title = "Style loading", question = "Paste the style string you exported with Export Style.", max_len = 250, timeout = 0)
 
-/mob/living/simple_mob/vore/zorgoia/proc/import_style_entered(datum/act/request/A)
+/mob/living/simple_mob/vore/zorgoia/proc/import_style_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/input_style = A.answer.value

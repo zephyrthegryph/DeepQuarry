@@ -10,14 +10,14 @@ CAPABILITIES(/datum/tgui_module/rustfuel_control)
 	op("set_tag", ui_act("set_tag"), asks(/datum/prompt/text, fields = list("title" = "Gyrotron Control", "question" = "Enter a new ident tag.", "default" = nameof(fuel_tag), "timeout" = 0)), then(PROC_REF(ui_act_set_tag)))
 
 /// The injectors the window lists: those on this console's tag.
-/datum/tgui_module/rustfuel_control/proc/listed_fuels()
-	var/list/listed = list()
+/datum/tgui_module/rustfuel_control/proc/listed_fuels() as /list /*returns: list(/obj/machinery/fusion_fuel_injector)*/
+	var/list/listed /*: list(/obj/machinery/fusion_fuel_injector) */ = list()
 	for(var/obj/machinery/fusion_fuel_injector/FI in registry_all(REGISTRY_FUEL_INJECTORS, fuel_tag))
 		if(FI.id_tag == fuel_tag)
 			listed += FI
 	return listed
 
-/datum/tgui_module/rustfuel_control/proc/ui_act_toggle_active(datum/act/op/A, fuel)
+/datum/tgui_module/rustfuel_control/proc/ui_act_toggle_active(datum/act/op/A, fuel as text) as num
 	var/obj/machinery/fusion_fuel_injector/FI = ui_member(fuel, listed_fuels(), /obj/machinery/fusion_fuel_injector)
 	if(!FI)
 		return FALSE
@@ -29,7 +29,7 @@ CAPABILITIES(/datum/tgui_module/rustfuel_control)
 
 	return TRUE
 
-/datum/tgui_module/rustfuel_control/proc/ui_act_set_tag(datum/act/op/A)
+/datum/tgui_module/rustfuel_control/proc/ui_act_set_tag(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/new_ident = sanitize_text(A.answer.value)
@@ -39,8 +39,8 @@ CAPABILITIES(/datum/tgui_module/rustfuel_control)
 	return OP_OK
 
 /datum/tgui_module/rustfuel_control/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/fuels = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
+	var/list/fuels /*: list(list(text = null|num|text)) */ = list()
 
 	for(var/obj/machinery/fusion_fuel_injector/FI in registry_all(REGISTRY_FUEL_INJECTORS, fuel_tag))
 		if(FI.id_tag == fuel_tag)

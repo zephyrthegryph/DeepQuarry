@@ -9,7 +9,7 @@
 	TEST_ASSERT_EQUAL(length(bare.equipment), 0, "the unloaded gunpod constructs no mounted equipment")
 	TEST_ASSERT_EQUAL(length(bare.slot_contents(MECHA_SLOT_EQUIPMENT)), 0, "the unloaded gunpod hardpoints remain empty")
 
-/datum/unit_test/interim_fighter_loadout_contract/proc/assert_loadout(obj/mecha/combat/fighter/F, list/expected_types)
+/datum/unit_test/interim_fighter_loadout_contract/proc/assert_loadout(obj/mecha/combat/fighter/F, list/expected_types) as null
 	TEST_ASSERT(!QDELETED(F), "the canonical fighter completes real construction")
 	TEST_ASSERT_EQUAL(length(F.equipment), 2, "the configured fighter has exactly its two original equipment pieces")
 	var/list/hardpoints = F.slot_contents(MECHA_SLOT_EQUIPMENT)

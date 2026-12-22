@@ -25,11 +25,11 @@
 	COOLDOWN_DECLARE(gravity_long_cooldown)
 
 	var/projection_area = /area/holodeck/alphadeck //: path
-	var/current_program
+	var/current_program //: text|null
 	var/powerdown_program = "Turn Off" as text
 	var/default_program = "Empty Court" as text
 
-	var/static/list/supported_programs = list(
+	var/static/list/supported_programs = list( //: list(text = /datum/holodeck_program)
 	"Empty Court" 		= new/datum/holodeck_program(/area/holodeck/source_emptycourt, list('sound/music/THUNDERDOME.ogg')),
 	"Boxing Ring" 		= new/datum/holodeck_program(/area/holodeck/source_boxingcourt, list('sound/music/THUNDERDOME.ogg')),
 	"Basketball" 		= new/datum/holodeck_program(/area/holodeck/source_basketball, list('sound/music/THUNDERDOME.ogg')),
@@ -69,7 +69,7 @@
 	"Turn Off" 			= new/datum/holodeck_program(/area/holodeck/source_plating, list())
 	)
 
-	var/static/list/restricted_programs = list(
+	var/static/list/restricted_programs = list( //: list(text = /datum/holodeck_program)
 	"Burnoff Test Simulation"	= new/datum/holodeck_program(/area/holodeck/source_burntest, list()),
 	"Wildlife Simulation" 		= new/datum/holodeck_program(/area/holodeck/source_wildlife, list())
 	)
@@ -92,10 +92,10 @@
 	return data
 
 /// /obj/machinery/computer/HolodeckControl's window data.
-/obj/machinery/computer/HolodeckControl/proc/ui_data_obj_machinery_computer_HolodeckControl(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/HolodeckControl/proc/ui_data_obj_machinery_computer_HolodeckControl(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
-	var/list/program_list = list()
-	var/list/restricted_program_list = list()
+	var/list/program_list /*: list(text) */ = list()
+	var/list/restricted_program_list /*: list(text) */ = list()
 
 	for(var/P in supported_programs)
 		program_list.Add(P)
@@ -114,14 +114,14 @@
 
 	return data
 
-/obj/machinery/computer/HolodeckControl/proc/ui_act_program(datum/act/op/A, program)
+/obj/machinery/computer/HolodeckControl/proc/ui_act_program(datum/act/op/A, program as text) as num
 	var/prog = program
 	if(prog in (supported_programs + restricted_programs))
 		if(loadProgram(prog))
 			set_current_program(prog)
 	return TRUE
 
-/obj/machinery/computer/HolodeckControl/proc/ui_act_aioverride(datum/act/op/A)
+/obj/machinery/computer/HolodeckControl/proc/ui_act_aioverride(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(A.authority & AUTH_REMOTE_ACCESS))
 		return
@@ -139,11 +139,11 @@
 		log_game("[key_name(user)] restored the holodeck's safeties")
 	return TRUE
 
-/obj/machinery/computer/HolodeckControl/proc/ui_act_gravity(datum/act/op/A)
+/obj/machinery/computer/HolodeckControl/proc/ui_act_gravity(datum/act/op/A) as num
 	toggleGravity(linkedholodeck())
 	return TRUE
 
-/obj/machinery/computer/HolodeckControl/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/HolodeckControl/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_EFFECTS_SPARKS4)
 	rel_set(src, nameof(last_to_emag), user) //emag again to change the owner
@@ -157,7 +157,7 @@
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/computer/HolodeckControl/proc/update_projections()
+/obj/machinery/computer/HolodeckControl/proc/update_projections() as null
 	if (safety_disabled)
 		item_power_usage = 2500
 		for(var/obj/item/holo/esword/H in linkedholodeck())
@@ -173,9 +173,10 @@
 			rel_clear(C, nameof(C.friends))
 			rel_add(C, nameof(C.friends), last_to_emag())
 
-/obj/machinery/computer/HolodeckControl/proc/link_projection_area()
+/obj/machinery/computer/HolodeckControl/proc/link_projection_area() as null
 	set_current_program(powerdown_program)
-	set_linkedholodeck(locate(projection_area)) // an area: a plain var
+	var/area/projection = locate(projection_area)
+	set_linkedholodeck(projection) // an area: a plain var
 	if(!linkedholodeck())
 		to_chat(world, span_danger("Holodeck computer at [x],[y],[z] failed to locate projection area."), type = MESSAGE_TYPE_WARNING)
 
@@ -197,13 +198,13 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(holodeck_blast_shutdown)))
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
-/obj/machinery/computer/HolodeckControl/on_destroy(force)
+/obj/machinery/computer/HolodeckControl/on_destroy(force as num)
 	emergencyShutdown()
 	..()
 
 
 /// A blast shuts the holodeck down.
-/obj/machinery/computer/HolodeckControl/proc/holodeck_blast_shutdown(datum/act/A)
+/obj/machinery/computer/HolodeckControl/proc/holodeck_blast_shutdown(datum/act/A) as null
 	emergencyShutdown()
 
 /obj/machinery/computer/HolodeckControl/power_change()
@@ -213,7 +214,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 
 /// Watches its holograms (and draws power for them) while a program runs or holograms exist;
 /// otherwise it sleeps until a program loads (its UI).
-/obj/machinery/computer/HolodeckControl/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/HolodeckControl/proc/work_step(datum/act/timer/A) as num
 	if(!active && !length(holographic_objs) && !length(holographic_mobs))
 		return PROCESS_KILL
 	for(var/item in holographic_objs) // do this first, to make sure people don't take items out when power is down.
@@ -235,7 +236,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 			loadProgram(powerdown_program, 0)
 			set_active(0)
 			set_use_power(USE_POWER_IDLE)
-			for(var/mob/M in range(10,src))
+			for(var/mob/M in exterior_range(10,src))
 				M.show_message("The holodeck overloads!")
 
 			for(var/turf/T in linkedholodeck())
@@ -244,7 +245,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 				T.ex_act(3)
 				T.hotspot_expose(1000,500,1)
 
-/obj/machinery/computer/HolodeckControl/proc/derez(obj/obj , silent = 1)
+/obj/machinery/computer/HolodeckControl/proc/derez(obj/obj , silent = 1 as num) as null
 	rel_remove(src, nameof(holographic_objs), obj)
 
 	if(obj == null)
@@ -260,7 +261,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 		visible_message("The [oldobj.name] fades away!")
 	spent(obj)
 
-/obj/machinery/computer/HolodeckControl/proc/checkInteg(area/A)
+/obj/machinery/computer/HolodeckControl/proc/checkInteg(area/A) as num
 	for(var/turf/T in area_contents_of_type(A, /turf))
 		if(istype(T, /turf/space))
 			return 0
@@ -268,7 +269,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 	return 1
 
 //Why is it called toggle if it doesn't toggle?
-/obj/machinery/computer/HolodeckControl/proc/loadProgram(prog, check_delay = 1)
+/obj/machinery/computer/HolodeckControl/proc/loadProgram(prog as text, check_delay = 1 as num) as num
 	if(!prog)
 		return
 
@@ -288,7 +289,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 		if(COOLDOWN_TIMELEFT(src, change_long_cooldown))
 			if(COOLDOWN_TIMELEFT(src, change_short_cooldown))//To prevent super-spam clicking, reduced process size and annoyance -Sieve
 				return 0
-			for(var/mob/M in range(3,src))
+			for(var/mob/M in exterior_range(3,src))
 				M.show_message(span_warningplain(span_bold("ERROR. Recalibrating projection apparatus.")))
 				start_change_cooldowns()
 				return 0
@@ -353,15 +354,15 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 	return 1
 
 /// Starts both tiers of the program-change throttle together.
-/obj/machinery/computer/HolodeckControl/proc/start_change_cooldowns()
+/obj/machinery/computer/HolodeckControl/proc/start_change_cooldowns() as null
 	COOLDOWN_START(src, change_short_cooldown, 1.5 SECONDS)
 	COOLDOWN_START(src, change_long_cooldown, 2.5 SECONDS)
 
-/obj/machinery/computer/HolodeckControl/proc/toggleGravity(area/A)
+/obj/machinery/computer/HolodeckControl/proc/toggleGravity(area/A) as null
 	if(COOLDOWN_TIMELEFT(src, gravity_long_cooldown))
 		if(COOLDOWN_TIMELEFT(src, gravity_short_cooldown))//To prevent super-spam clicking
 			return
-		for(var/mob/M in range(3,src))
+		for(var/mob/M in exterior_range(3,src))
 			M.show_message(span_warningplain(span_bold("ERROR. Recalibrating gravity field.")))
 			start_change_cooldowns()
 			return
@@ -376,7 +377,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 	else
 		A.gravitychange(1)
 
-/obj/machinery/computer/HolodeckControl/proc/emergencyShutdown()
+/obj/machinery/computer/HolodeckControl/proc/emergencyShutdown() as null
 	//Turn it back to the regular non-holographic room
 	loadProgram(powerdown_program, 0)
 
@@ -386,7 +387,7 @@ CAPABILITIES(/obj/machinery/computer/HolodeckControl)
 	set_active(0)
 	set_use_power(USE_POWER_IDLE)
 
-/obj/machinery/computer/HolodeckControl/proc/atmos_test_ignite(turf/T)
+/obj/machinery/computer/HolodeckControl/proc/atmos_test_ignite(turf/T) as null
 	fx_sparks(T, 2)
 	if(T)
 		heat_set_solid(T, 5000)  // arena-authoritative; not the stale DM mirror

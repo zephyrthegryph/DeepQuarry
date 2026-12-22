@@ -15,7 +15,7 @@
 /datum/reagent/toxin/neurotoxic_protein
 	immune_species_blood = SPECIES_TAG_BIT(IS_CHIMERA) // P2-S13
 
-/datum/reagent/toxin/neurotoxic_protein/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/neurotoxic_protein/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(!inert_for(M))
 		if(M.canmove && !M.restrained() && istype(M.loc, /turf/space))

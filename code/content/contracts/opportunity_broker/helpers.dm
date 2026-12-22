@@ -7,20 +7,21 @@
 /// can never satisfy the resulting contract.
 
 /datum/contract_opportunity_observation
-	var/fact_key
+	var/fact_key //: text|null
 	var/revision = 0 as num
 	var/occurred_at = 0 as num
 	var/value = 0 as num //: num
-	var/actor_key
-	var/list/diversity_values
+	var/actor_key //: text|null
+	var/list/diversity_values //: list(text = json)
 
-/datum/contract_opportunity_observation/New(_fact_key, datum/contract_event/event, datum/contract_opportunity_signal/signal)
+/datum/contract_opportunity_observation/New(_fact_key as text, datum/contract_event/event, datum/contract_opportunity_signal/signal)
 	. = ..()
 	fact_key = _fact_key
 	revision = event.fact_revision
 	occurred_at = event.occurred_at
 	value = signal.event_value(event)
-	actor_key = event.value(signal.actor_field) || event.source_ref || event.value("producer_id")
+	var/actor = event.value(signal.actor_field) || event.source_ref || event.value("producer_id")
+	actor_key = actor ? handle_text(actor) : null
 	diversity_values = list()
 	for(var/field in signal.diversity_targets)
 		diversity_values[field] = event.value(field)
@@ -29,10 +30,10 @@
 /// unrelated systems (for example, production plus real crew sales) without a
 /// bespoke callback or polling loop.
 /datum/contract_opportunity_signal
-	var/id
-	var/event_type
+	var/id //: num|text|null
+	var/event_type //: text|null
 	var/target = 1 as num
-	var/value_field
+	var/value_field //: text|null
 	var/aggregation = CONTRACT_OPPORTUNITY_AGGREGATE_SUM as text
 	var/minimum_facts = 1 as num
 	var/actor_field = "actor_account" as text
@@ -42,12 +43,12 @@
 	var/require_station_source = FALSE as num
 	var/datum/contract_event_filter/filter
 	/// field -> minimum number of distinct values
-	var/list/diversity_targets
+	var/list/diversity_targets //: list(text = num)
 
 CAPABILITIES(/datum/contract_opportunity_signal)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_opportunity_signal/New(_id, _event_type, _target = 1, _value_field = null)
+/datum/contract_opportunity_signal/New(_id as num|text, _event_type as text, _target = 1 as num, _value_field = null as text)
 	. = ..()
 	id = _id
 	event_type = _event_type
@@ -56,22 +57,22 @@ CAPABILITIES(/datum/contract_opportunity_signal)
 	rel_set(src, nameof(filter), new /datum/contract_event_filter)
 	diversity_targets = list()
 
-/datum/contract_opportunity_signal/proc/require_value(key, expected)
+/datum/contract_opportunity_signal/proc/require_value(key as text, expected as num|text) as num
 	return filter.require_value(key, expected)
 
-/datum/contract_opportunity_signal/proc/forbid_value(key, forbidden)
+/datum/contract_opportunity_signal/proc/forbid_value(key as text, forbidden as num|text) as num
 	return filter.forbid_value(key, forbidden)
 
-/datum/contract_opportunity_signal/proc/require_number(key, comparator, expected)
+/datum/contract_opportunity_signal/proc/require_number(key as text, comparator as text, expected as num) as num
 	return filter.require_number(key, comparator, expected)
 
-/datum/contract_opportunity_signal/proc/require_diversity(field, count)
+/datum/contract_opportunity_signal/proc/require_diversity(field as text, count as num) as num
 	if(!istext(field) || !length(field) || !isnum(count) || count < 1)
 		return FALSE
 	diversity_targets[field] = round(count)
 	return TRUE
 
-/datum/contract_opportunity_signal/proc/event_matches(datum/contract_event/event)
+/datum/contract_opportunity_signal/proc/event_matches(datum/contract_event/event) as num
 	if(event?.event_type != event_type)
 		return FALSE
 	if(require_station_source)
@@ -91,7 +92,7 @@ CAPABILITIES(/datum/contract_opportunity_signal)
 			return FALSE
 	return TRUE
 
-/datum/contract_opportunity_signal/proc/event_value(datum/contract_event/event)
+/datum/contract_opportunity_signal/proc/event_value(datum/contract_event/event) as num
 	var/measured = value_field ? event.value(value_field) : 1
 	if(!isnum(measured) || measured <= 0)
 		return 0
@@ -102,14 +103,14 @@ CAPABILITIES(/datum/contract_opportunity_signal)
 /// A bucket is normally station-wide. Rules may instead bucket by a stable
 /// event field, such as the principal account behind covert market activity.
 /datum/contract_opportunity_window
-	var/key
-	var/bucket
+	var/key //: num|text|null
+	var/bucket //: num|text|null
 	var/created_at = 0 as num
 	var/last_event_at = 0 as num
 	var/latched = FALSE as num
-	var/list/facts_by_signal
+	var/list/facts_by_signal //: list(text|num = list(/datum/contract_opportunity_observation))
 	/// Owns the records indexed by facts_by_signal; the nested maps retain their lookup order.
-	var/list/observations
+	var/list/observations //: list(/datum/contract_opportunity_observation)
 	/// The last event that revised this window during an open batch (a relation; damage_batch.dm).
 	var/datum/contract_event/batch_event
 
@@ -117,7 +118,7 @@ CAPABILITIES(/datum/contract_opportunity_window)
 	ref_one(nameof(batch_event), /datum/contract_event)
 	owns_many(nameof(observations), /datum/contract_opportunity_observation)
 
-/datum/contract_opportunity_window/New(_key, _bucket, datum/contract_opportunity_rule/rule)
+/datum/contract_opportunity_window/New(_key as num|text, _bucket as num|text, datum/contract_opportunity_rule/rule)
 	. = ..()
 	key = _key
 	bucket = _bucket
@@ -128,14 +129,14 @@ CAPABILITIES(/datum/contract_opportunity_window)
 		facts_by_signal[signal.id] = list()
 
 // its facts (nested per signal) go with it.
-/datum/contract_opportunity_window/on_destroy(force)
+/datum/contract_opportunity_window/on_destroy(force as num)
 	for(var/signal_id in facts_by_signal)
 		var/list/facts = facts_by_signal[signal_id]
 		for(var/fact_key in facts)
 			rel_remove(src, nameof(observations), facts[fact_key])
 	..()
 
-/datum/contract_opportunity_window/proc/prune(datum/contract_opportunity_rule/rule)
+/datum/contract_opportunity_window/proc/prune(datum/contract_opportunity_rule/rule) as null
 	var/cutoff = world.time - rule.window_duration
 	for(var/datum/contract_opportunity_signal/signal in rule.signals)
 		var/list/facts = facts_by_signal[signal.id]
@@ -146,7 +147,7 @@ CAPABILITIES(/datum/contract_opportunity_window)
 			facts -= fact_key
 			rel_remove(src, nameof(observations), observation)
 
-/datum/contract_opportunity_window/proc/revise(datum/contract_opportunity_signal/signal, datum/contract_event/event)
+/datum/contract_opportunity_window/proc/revise(datum/contract_opportunity_signal/signal, datum/contract_event/event) as num
 	var/stable_fact_id = event.fact_id || event.occurrence_id
 	if(!stable_fact_id)
 		return FALSE
@@ -177,7 +178,7 @@ CAPABILITIES(/datum/contract_opportunity_window)
 		rel_remove(src, nameof(observations), expired)
 	return TRUE
 
-/datum/contract_opportunity_window/proc/signal_snapshot(datum/contract_opportunity_signal/signal)
+/datum/contract_opportunity_window/proc/signal_snapshot(datum/contract_opportunity_signal/signal) as /list /*returns: list(text = json)*/
 	var/list/facts = facts_by_signal[signal.id]
 	var/list/actor_totals = list()
 	var/anonymous_total = 0
@@ -189,7 +190,7 @@ CAPABILITIES(/datum/contract_opportunity_window)
 		var/datum/contract_opportunity_observation/observation = facts[fact_key]
 		maximum_value = max(maximum_value, observation.value)
 		if(observation.actor_key)
-			actor_totals["[handle_text(observation.actor_key)]"] = (actor_totals["[handle_text(observation.actor_key)]"] || 0) + observation.value
+			actor_totals[observation.actor_key] = (actor_totals[observation.actor_key] || 0) + observation.value
 		else
 			anonymous_total += observation.value
 		for(var/field in signal.diversity_targets)
@@ -203,7 +204,7 @@ CAPABILITIES(/datum/contract_opportunity_window)
 		aggregate += signal.maximum_actor_value > 0 ? min(actor_value, signal.maximum_actor_value) : actor_value
 	if(signal.aggregation == CONTRACT_OPPORTUNITY_AGGREGATE_MAX)
 		aggregate = maximum_value
-	var/list/distinct_counts = list()
+	var/list/distinct_counts /*: list(text = num) */ = list()
 	var/list/distinct_values = list()
 	var/diversity_satisfied = TRUE
 	for(var/field in signal.diversity_targets)
@@ -232,9 +233,9 @@ CAPABILITIES(/datum/contract_opportunity_window)
 	var/reset_ratio = CONTRACT_OPPORTUNITY_RESET_RATIO as num
 	var/bucket_field as text|null
 	var/priority = 70 as num
-	var/list/signals
+	var/list/signals //: list(/datum/contract_opportunity_signal)
 	/// event field -> offer-context field
-	var/list/context_fields
+	var/list/context_fields //: list(text = text)
 
 CAPABILITIES(/datum/contract_opportunity_rule)
 	owns_many(nameof(signals))
@@ -245,10 +246,10 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 	context_fields = list()
 	configure()
 
-/datum/contract_opportunity_rule/proc/configure()
+/datum/contract_opportunity_rule/proc/configure() as null
 	return
 
-/datum/contract_opportunity_rule/proc/add_signal(datum/contract_opportunity_signal/signal)
+/datum/contract_opportunity_rule/proc/add_signal(datum/contract_opportunity_signal/signal) as /datum/contract_opportunity_signal
 	if(!signal?.id || !signal.event_type)
 		spent(signal)
 		return null
@@ -259,26 +260,26 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 	rel_add(src, nameof(signals), signal)
 	return signal
 
-/datum/contract_opportunity_rule/proc/forward_context(event_field, context_field = null)
+/datum/contract_opportunity_rule/proc/forward_context(event_field as text, context_field = null) as num
 	if(!istext(event_field) || !length(event_field))
 		return FALSE
 	context_fields[event_field] = context_field || event_field
 	return TRUE
 
-/datum/contract_opportunity_rule/proc/bucket_for(datum/contract_event/event)
+/datum/contract_opportunity_rule/proc/bucket_for(datum/contract_event/event) as text
 	var/bucket_value = bucket_field ? event.value(bucket_field) : "station"
 	return isnull(bucket_value) ? null : "[bucket_value]"
 
-/datum/contract_opportunity_rule/proc/window_key(bucket)
+/datum/contract_opportunity_rule/proc/window_key(bucket as text) as text
 	return "[id]|[bucket]"
 
-/datum/contract_opportunity_rule/proc/snapshots(datum/contract_opportunity_window/window)
+/datum/contract_opportunity_rule/proc/snapshots(datum/contract_opportunity_window/window) as /list /*returns: list(text = list(text = json))*/
 	var/list/result = list()
 	for(var/datum/contract_opportunity_signal/signal in signals)
 		result[signal.id] = window.signal_snapshot(signal)
 	return result
 
-/datum/contract_opportunity_rule/proc/is_ready(list/signal_snapshots)
+/datum/contract_opportunity_rule/proc/is_ready(list/signal_snapshots) as num
 	if(!length(signals))
 		return FALSE
 	for(var/datum/contract_opportunity_signal/signal in signals)
@@ -287,14 +288,14 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 			return FALSE
 	return TRUE
 
-/datum/contract_opportunity_rule/proc/should_reset(list/signal_snapshots)
+/datum/contract_opportunity_rule/proc/should_reset(list/signal_snapshots) as num
 	for(var/datum/contract_opportunity_signal/signal in signals)
 		var/list/snapshot = signal_snapshots[signal.id]
 		if((snapshot?["value"] || 0) < signal.target * reset_ratio)
 			return TRUE
 	return FALSE
 
-/datum/contract_opportunity_rule/proc/trigger(datum/system/contracts/controller, datum/contract_opportunity_window/window, datum/contract_event/event, list/signal_snapshots)
+/datum/contract_opportunity_rule/proc/trigger(datum/system/contracts/controller, datum/contract_opportunity_window/window, datum/contract_event/event, list/signal_snapshots) as num
 	var/list/context = list(
 		"offer_kind" = CONTRACT_OFFER_OPPORTUNITY,
 		"opportunity_rule" = id,
@@ -322,10 +323,10 @@ CAPABILITIES(/datum/contract_opportunity_rule)
 /datum/contract_opportunity_history_entry
 	var/time = 0 as num
 	var/rule_id as text|null
-	var/bucket
+	var/bucket //: num|text|null
 	var/event_id as text|null
 	var/offer_key as text|null
-	var/list/snapshots
+	var/list/snapshots //: list(text = json)
 
 /datum/contract_opportunity_history_entry/New(datum/contract_opportunity_rule/rule, datum/contract_opportunity_window/window, datum/contract_event/event, list/_snapshots)
 	. = ..()

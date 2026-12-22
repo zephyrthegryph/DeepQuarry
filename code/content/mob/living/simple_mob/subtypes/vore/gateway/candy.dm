@@ -209,8 +209,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 		src.buff_aura()
 	..()
 
-/mob/living/simple_mob/vore/candy/bluecabold/proc/buff_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/vore/candy/bluecabold/proc/buff_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/candy_blue, null, src)
@@ -227,7 +227,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 	melee_damage_lower = 15
 	melee_damage_upper = 25
 
-/mob/living/simple_mob/vore/candy/redcabold/apply_melee_effects(atom/A, stance = I_HURT)
+/mob/living/simple_mob/vore/candy/redcabold/apply_melee_effects(atom/A, stance = I_HURT as text)
 	..()
 
 	if(isliving(A) && stance == I_HURT)
@@ -258,8 +258,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 		src.buff_aura()
 	..()
 
-/mob/living/simple_mob/vore/candy/yellowcabold/proc/buff_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/vore/candy/yellowcabold/proc/buff_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/candy_yellow, null, src)
@@ -279,8 +279,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 		src.buff_aura()
 	..()
 
-/mob/living/simple_mob/vore/candy/orangecabold/proc/buff_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/vore/candy/orangecabold/proc/buff_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/candy_orange, null, src)
@@ -300,8 +300,8 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 		src.buff_aura()
 	..()
 
-/mob/living/simple_mob/vore/candy/purplecabold/proc/buff_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/vore/candy/purplecabold/proc/buff_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/candy_purple, null, src)
@@ -346,12 +346,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/marshmellowserpent)
 			/obj/item/melee/cullingcane = 30
 			)
 
-/mob/living/simple_mob/vore/candy/marshmellowserpent/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/candy/marshmellowserpent/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	do_windup_animation(A, 20)
 	after(src, 2 SECONDS, PROC_REF(chargeend), with = list(A), keeps_dead = TRUE)
 
-/mob/living/simple_mob/vore/candy/marshmellowserpent/proc/chargeend(atom/A)
+/mob/living/simple_mob/vore/candy/marshmellowserpent/proc/chargeend(atom/A) as null
 	if(stat) //you are dead
 		ai_busy_end()
 		return
@@ -443,11 +443,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/ouroboros)
 	configure(mob_kind(mob_class = MOB_CLASS_ABERRATION))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(shed_critter)))
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/shed_critter(datum/act/A)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/shed_critter(datum/act/A) as null
 	if(prob(50))
 		new /obj/random/mob/candycritter (src.loc)
 
-/mob/living/simple_mob/vore/candy/ouroboros/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/candy/ouroboros/do_special_attack(atom/A, stance as num|text)
 	switch(stance)
 		if(I_GRAB)
 			summon_combo(A)
@@ -456,21 +456,21 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/ouroboros)
 		if(I_DISARM)
 			debuff_combo(A)
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo(atom/target)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo(atom/target) as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% calls for help!")))
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)
 	after(src, 2.0 SECONDS, PROC_REF(summon_combo_1))
 
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_1()
+/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_1() as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% calls for help!")))
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)
 	after(src, 1.5 SECONDS, PROC_REF(summon_combo_2))
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_2()
+/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_2() as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% calls for help!")))
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)
@@ -478,7 +478,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/ouroboros)
 	new /obj/random/mob/candycritter (src.loc)
 	after(src, 1.0 SECONDS, PROC_REF(summon_combo_3))
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_3()
+/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_3() as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% calls for help!")))
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)
@@ -488,19 +488,19 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/ouroboros)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% begins to heal!")))
 	after(src, 3.5 SECONDS, PROC_REF(summon_combo_4))
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_4()
+/mob/living/simple_mob/vore/candy/ouroboros/proc/summon_combo_4() as null
 	mend(TREAT_TISSUE_REPAIR, 35)
 	mend(TREAT_BURN_CARE, 35)
 	mend(TREAT_ANTITOXIN, 35)
 	mend(TREAT_OXYGENATION, 35)
 	mend(TREAT_GENETIC_REPAIR, 35)
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/barrage_combo(atom/target)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/barrage_combo(atom/target) as null
 	var/first = prob(50) ? /obj/item/projectile/arc/fragmentation/cherrybomb : /obj/item/projectile/bullet/cmblast
 	var/second = prob(50) ? "critters" : (first == /obj/item/projectile/bullet/cmblast ? /obj/item/projectile/arc/fragmentation/cherrybomb : /obj/item/projectile/bullet/cmblast)
 	after(src, 0.5 SECONDS, PROC_REF(barrage_shot), with = list(target, first, second), keeps_dead = TRUE)
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/barrage_shot(atom/target, shot, next_shot)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/barrage_shot(atom/target, shot, next_shot) as null
 	if(shot == "critters")
 		new /obj/random/mob/candycritter (src.loc)
 		new /obj/random/mob/candycritter (src.loc)
@@ -511,14 +511,14 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/ouroboros)
 	if(next_shot)
 		after(src, 0.5 SECONDS, PROC_REF(barrage_shot), with = list(target, next_shot, null), keeps_dead = TRUE)
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/debuff_combo(atom/target)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/debuff_combo(atom/target) as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% prepares to let out a thunderous roar!")))
 	after(src, 2.5 SECONDS, PROC_REF(debuff_roar), with = list(target))
 
-/mob/living/simple_mob/vore/candy/ouroboros/proc/debuff_roar(atom/target)
+/mob/living/simple_mob/vore/candy/ouroboros/proc/debuff_roar(atom/target) as null
 	var/obj/item/grenade/G = new grenade_type(get_turf(src))
 	if(istype(G))
-		G.throw_at(motion_of(G).throw_range, motion_of(G).throw_speed, src)
+		G.throw_at(target, motion_of(G).throw_range, motion_of(G).throw_speed, src)
 		G.set_det_time(grenade_timer)
 		G.activate(src)
 	if(prob(25))
@@ -629,7 +629,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/peppermint)
 	verb_entry(/mob/living/proc/toggle_rider_reins, login = TRUE) // TGPanel
 
 /// Old attackby: the shell deflects most hits; forceless items only tap it. FALSE = the hit lands (hit_with_item).
-/mob/living/simple_mob/vore/candy/peppermint/proc/peppermint_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/vore/candy/peppermint/proc/peppermint_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(combat_of(O).force)
@@ -657,7 +657,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/candy/peppermint)
 	endurance = 60
 
 
-/mob/living/simple_mob/vore/candy/worm/on_death(gibbed)
+/mob/living/simple_mob/vore/candy/worm/on_death(gibbed as num)
 	. = ..()
 	new /obj/random/mob/candycritter (src.loc)
 	new /obj/random/mob/candycritter (src.loc)

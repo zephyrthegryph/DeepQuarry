@@ -49,8 +49,8 @@
 	var/our_size_multiplier = 1 as num
 	/// The morph's own mind while it wears a prey's body.
 	var/datum/mind/original_mind
-	var/chosen_color
-	var/static/list/blacklist_typecache = typecacheof(list(
+	var/chosen_color //: text|null
+	var/static/list/blacklist_typecache = typecacheof(list( //: list(path = num)
 	/atom/movable/screen,
 	/obj/singularity,
 	/mob/living/simple_mob/vore/morph,
@@ -78,17 +78,17 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 	after_init(0, then(PROC_REF(end_if_no_prey)))
 
 /// A node made with no prey ends when its init is complete: ending it from the param's apply would delete it while the init above it still writes owned refs.
-/mob/living/simple_mob/vore/morph/dominated_prey/proc/end_if_no_prey(datum/act/timer/A)
+/mob/living/simple_mob/vore/morph/dominated_prey/proc/end_if_no_prey(datum/act/timer/A) as null
 	if(!prey_mind)
 		spent(src)
 
-/mob/living/simple_mob/vore/morph/proc/allowed(atom/movable/A)
+/mob/living/simple_mob/vore/morph/proc/allowed(atom/movable/A) as num
 	return !is_type_in_typecache(A, blacklist_typecache) && (isobj(A) || ismob(A))
 
 /mob/living/simple_mob/vore/morph/examine(mob/user)
 	if(morphed)
 		. = form.examine(user)
-		if(get_dist(user, src) <= 3 && !resting)
+		if(exterior_dist(user, src) <= 3 && !resting)
 			. += span_warning("[form] doesn't look quite right...")
 	else
 		. = ..()
@@ -106,11 +106,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 	else
 		..()
 
-/mob/living/simple_mob/vore/morph/proc/assume(atom/movable/target)
-	var/mob/living/carbon/human/humantarget = target
-	if(istype(humantarget) && !pref_allowed(humantarget, src, PREF_MIMICRY))
-		to_chat(src, span_warning("[target] cannot be impersonated!"))
-		return
+/mob/living/simple_mob/vore/morph/proc/assume(atom/movable/target) as null
+	if(istype(target, /mob/living/carbon/human))
+		var/mob/living/carbon/human/humantarget = target
+		if(!pref_allowed(humantarget, src, PREF_MIMICRY))
+			to_chat(src, span_warning("[target] cannot be impersonated!"))
+			return
 	if(morphed)
 		to_chat(src, span_warning("You must restore to your original form first!"))
 		return
@@ -148,7 +149,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 	return
 
-/mob/living/simple_mob/vore/morph/proc/restore(silent = FALSE)
+/mob/living/simple_mob/vore/morph/proc/restore(silent = FALSE as num) as null
 	if(!morphed)
 		to_chat(src, span_warning("You're already in your normal form!"))
 		return
@@ -188,7 +189,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 
 	COOLDOWN_START(src, morph_time, MORPH_COOLDOWN)
 
-/mob/living/simple_mob/vore/morph/on_death(gibbed)
+/mob/living/simple_mob/vore/morph/on_death(gibbed as num)
 	if(morphed)
 		act_message(src, null, null, MSG_OTHERS(span_warning("%U% twists and dissolves into a pile of flesh!")))
 		restore(TRUE)
@@ -197,7 +198,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 /mob/living/simple_mob/vore/morph/will_show_tooltip()
 	return (!morphed)
 
-/mob/living/simple_mob/vore/morph/resize(new_size, animate = TRUE, uncapped = FALSE, ignore_prefs = FALSE, aura_animation = FALSE, allow_stripping = FALSE) // Disable aura_animation. Too expensive for something you can't even see.
+/mob/living/simple_mob/vore/morph/resize(new_size as num, animate = TRUE as num, uncapped = FALSE as num, ignore_prefs = FALSE as num, aura_animation = FALSE as num, allow_stripping = FALSE as num) // Disable aura_animation. Too expensive for something you can't even see.
 	if(morphed && !ismob(form))
 		return
 	return ..()
@@ -215,7 +216,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 			set_plane(MOB_PLANE)
 			to_chat(src,span_notice("Your form quivers back to life, allowing you to move again!"))
 			if(pref_allowed(src, src, PREF_SPONT_PRED)) //Toggleable in vore panel
-				var/list/potentials = living_mobs(0)
+				var/list/potentials /*: list(/mob/living) */ = living_mobs(0)
 				if(potentials.len)
 					var/mob/living/target = pick(potentials)
 					if(can_spontaneous_vore(src, target))
@@ -244,25 +245,25 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 	else
 		..()
 
-/mob/living/simple_mob/vore/morph/proc/morph_color()
+/mob/living/simple_mob/vore/morph/proc/morph_color() as null
 	set name = "Pick Color"
 	set desc = "You can set your color!"
 	open_request(src, /datum/prompt/color, PROC_REF(morph_color_picked), answerer = src, question = "Choose a color.", default = color, timeout = 0)
 
-/mob/living/simple_mob/vore/morph/proc/morph_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/morph/proc/morph_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
 		set_color(A.answer.value)
-		chosen_color = A.answer.value
+		chosen_color = text_or_null(A.answer.value)
 
-/mob/living/simple_mob/vore/morph/proc/take_over_prey()
+/mob/living/simple_mob/vore/morph/proc/take_over_prey() as null
 	set name = "Take Over Prey"
 	set desc = "Take command of your prey's body."
 	if(morphed)
 		to_chat(src, span_warning("You must restore to your original form first!"))
 		return
-	var/list/possible_mobs = list()
+	var/list/possible_mobs /*: list(/mob/living) */ = list()
 	for(var/obj/belly/B in src.vore_organs)
 		for(var/mob/living/H in B)
 			if((ishuman(H) || isrobot(H)) && H.ckey)
@@ -277,7 +278,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/morph/dominated_prey)
 /datum/control_transfer_review/morph_takeover
 	var/mob/living/prey
 	var/prey_selected = FALSE as num
-	var/list/choices
+	var/list/choices //: list(/mob/living)
 
 CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	ref_one(nameof(prey), /mob/living)
@@ -295,13 +296,13 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 /datum/control_transfer_review/morph_takeover/start_step(datum/act/request/A)
 	open_request(src, /datum/prompt/choice/control_transfer_target/morph_takeover, PROC_REF(target_entered), answerer = actor, asker = actor, choices = choices)
 
-/datum/control_transfer_review/morph_takeover/proc/target_entered(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/target_entered(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
 	run_review_step(PROC_REF(target_step), A)
 
-/datum/control_transfer_review/morph_takeover/proc/target_step(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/target_step(datum/act/request/A) as null
 	var/mob/living/selected = A.answer.value
 	if(!istype(selected) || QDELETED(selected))
 		retire()
@@ -317,28 +318,28 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 		return
 	ask(PROC_REF(sure_entered), "Take Over Prey", "You selected [prey] to attempt to take over. Are you sure?")
 
-/datum/control_transfer_review/morph_takeover/proc/sure_entered(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/sure_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(offer_step))
 
-/datum/control_transfer_review/morph_takeover/proc/offer_step(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/offer_step(datum/act/request/A) as null
 	log_admin("[key_name_admin(actor)] offered [prey] to swap bodies as a morph.")
 	ask(PROC_REF(offer_entered), "Allow Morph To Take Over", "\The [actor] has elected to attempt to take over your body and control you. Is this something you will allow to happen?", prey, "declined your request for control.")
 
-/datum/control_transfer_review/morph_takeover/proc/offer_entered(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/offer_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(final_offer_step))
 
-/datum/control_transfer_review/morph_takeover/proc/final_offer_step(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/final_offer_step(datum/act/request/A) as null
 	ask(PROC_REF(final_entered), "Allow Morph To Take Over", "Are you sure? The only way to undo this on your own is to OOC Escape.", prey, "declined your request for control.")
 
-/datum/control_transfer_review/morph_takeover/proc/final_entered(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/final_entered(datum/act/request/A) as null
 	review_confirmed(A, PROC_REF(finish_step))
 
-/datum/control_transfer_review/morph_takeover/proc/finish_step(datum/act/request/A)
+/datum/control_transfer_review/morph_takeover/proc/finish_step(datum/act/request/A) as null
 	var/mob/living/simple_mob/vore/morph/operator = actor
 	operator.take_over_agreed(src)
 	retire()
 
-/mob/living/simple_mob/vore/morph/proc/take_over_agreed(datum/control_transfer_review/morph_takeover/seq)
+/mob/living/simple_mob/vore/morph/proc/take_over_agreed(datum/control_transfer_review/morph_takeover/seq) as null
 	var/mob/living/L = seq.prey
 	if(morphed || !isbelly(L.loc) || L.loc.loc != src)
 		return
@@ -354,12 +355,12 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(LAZYLEN(L?.buckled_mob_list()))
 		for(var/p_buckledmob in L?.buckled_mob_list())
 			L.riding_datum.force_dismount(p_buckledmob)
-	var/mob/self_puller = src?.pulled_by_mob()
+	var/atom/movable/self_puller = src?.pulled_by_mob()
 	if(self_puller)
-		self_puller.stop_pulling()
-	var/mob/L_puller = L?.pulled_by_mob()
+		self_puller.release_pull()
+	var/atom/movable/L_puller = L?.pulled_by_mob()
 	if(L_puller)
-		L_puller.stop_pulling()
+		L_puller.release_pull()
 	stop_pulling()
 	rel_set(src, nameof(original_mind), ensure_mind())
 	log_and_message_admins("has swapped bodies with [key_name_admin(L)] as a morph at [get_area(src)] - [COORD(src)].", src)
@@ -376,7 +377,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	vore_active = FALSE
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The morph and its prey swap seats.
-/mob/living/simple_mob/vore/morph/dominated_prey/proc/swap_made(prey)
+/mob/living/simple_mob/vore/morph/dominated_prey/proc/swap_made(prey) as null
 	if(!prey_mind)
 		return
 	prey_body.forceMove(get_turf(parent_morph))
@@ -390,11 +391,11 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	name = "[prey_body.name]"
 	to_chat(prey_body, span_notice("You have completely assumed the form of [prey_body]. Your form is now unable to change anymore until you restore control back to them. You can do this by 'ejecting' them from your [vore_selected_of(prey_body)]. This will not actually release them from your body in this state, but instead return control to them, and restore you to your original form."))
 
-/mob/living/simple_mob/vore/morph/dominated_prey/on_death(gibbed)
+/mob/living/simple_mob/vore/morph/dominated_prey/on_death(gibbed as num)
 	. = ..()
 	undo_prey_takeover(FALSE)
 
-/mob/living/simple_mob/vore/morph/dominated_prey/proc/undo_prey_takeover(ooc_escape)
+/mob/living/simple_mob/vore/morph/dominated_prey/proc/undo_prey_takeover(ooc_escape as num) as null
 	var/obj/buckled = src?.buckled_to()
 	if(buckled)
 		buckled.unbuckle_mob()
@@ -407,12 +408,12 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	if(LAZYLEN(prey_body?.buckled_mob_list()))
 		for(var/p_buckledmob in prey_body?.buckled_mob_list())
 			prey_body.riding_datum.force_dismount(p_buckledmob)
-	var/mob/self_puller = src?.pulled_by_mob()
+	var/atom/movable/self_puller = src?.pulled_by_mob()
 	if(self_puller)
-		self_puller.stop_pulling()
-	var/mob/prey_puller = prey_body?.pulled_by_mob()
+		self_puller.release_pull()
+	var/atom/movable/prey_puller = prey_body?.pulled_by_mob()
 	if(prey_puller)
-		prey_puller.stop_pulling()
+		prey_puller.release_pull()
 	stop_pulling()
 
 	if(ooc_escape)
@@ -428,7 +429,7 @@ CAPABILITIES(/datum/control_transfer_review/morph_takeover)
 	dissolved(src)
 
 /// Each mind goes home: the morph's into the morph, the prey's into its body.
-/mob/living/simple_mob/vore/morph/dominated_prey/proc/return_bodies()
+/mob/living/simple_mob/vore/morph/dominated_prey/proc/return_bodies() as null
 	move_player_mind(parent_morph.original_mind, parent_morph, "morph released [prey_body]")
 	move_player_mind(prey_mind, prey_body, "returned to own body from morph [parent_morph]")
 	rel_clear(parent_morph, nameof(parent_morph.original_mind))

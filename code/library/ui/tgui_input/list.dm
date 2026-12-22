@@ -10,7 +10,7 @@
  * * default - If an option is already preselected on the UI. Current values, etc.
  * * timeout - The timeout of the input box, after which the menu will close and qdel itself. Set to zero for no timeout.
  */
-/proc/tgui_input_list(mob/user, message, title = "Select" as text, list/items, default, timeout = 0 as num, ui_state = GLOB.tgui_always_state)
+/proc/tgui_input_list(mob/user, message as text, title = "Select" as text, list/items, default, timeout = 0 as num, ui_state = GLOB.tgui_always_state) as text
 	if(!length(items))
 		return null
 	if (!istype(user))
@@ -41,21 +41,21 @@
  */
 /datum/tgui_list_input
 	/// The title of the TGUI window
-	var/title
+	var/title as text|null
 	/// The textual body of the TGUI window
-	var/message
+	var/message //: text|null
 	/// The list of items (responses) provided on the TGUI window
-	var/list/items
+	var/list/items //: list(text|null)
 	/// Buttons (strings specifically) mapped to the actual value (e.g. a mob or a verb)
-	var/list/items_map
+	var/list/items_map //: list(text = json|path|/datum|/client)
 	/// The button that the user has pressed, null if no selection has been made
-	var/choice
+	var/choice as text|null
 	/// The default button to be selected
-	var/default
+	var/default //: json|path|/datum|/client|null
 	/// The time at which the tgui_list_input was created, for displaying timeout progress.
 	var/start_time = 0 as num
 	/// The lifespan of the tgui_list_input, after which the window will close and delete itself.
-	var/timeout
+	var/timeout //: num|null
 	/// Boolean field describing if the tgui_list_input was closed by the user.
 	var/closed as num|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
@@ -63,7 +63,7 @@
 	/// Whether the tgui list input is invalid or not (i.e. due to all list entries being null)
 	var/invalid = FALSE as num
 
-/datum/tgui_list_input/New(mob/user, message, title, list/items, default, timeout, datum/tgui_state/ui_state)
+/datum/tgui_list_input/New(mob/user, message as text, title as text, list/items /*: list(text|null) */, default /*: json|path|/datum|/client|null */, timeout as num, datum/tgui_state/ui_state)
 	src.title = title
 	src.message = message
 	src.items = list()
@@ -79,7 +79,7 @@
 		var/string_key = whitelistedWords.Replace("[i]", "")
 		//avoids duplicated keys E.g: when areas have the same name
 		string_key = avoid_assoc_duplicate_keys(string_key, repeat_items)
-		src.items += string_key
+		LAZYADD(src.items, string_key)
 		src.items_map[string_key] = i
 
 	if(length(src.items) == 0)
@@ -93,7 +93,7 @@
  * Waits for a user's response to the tgui_list_input's prompt before returning. Returns early if
  * the window was closed by the user.
  */
-/datum/tgui_list_input/proc/wait()
+/datum/tgui_list_input/proc/wait() as null
 	while (!choice && !closed)
 		stoplag(1) // ALLOW(scheduler): tgui_input is the blocking prompt API itself: it waits on the player by design
 
@@ -122,13 +122,13 @@ CAPABILITIES(/datum/tgui_list_input)
 
 /// /datum/tgui_list_input's window data.
 /datum/tgui_list_input/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["timeout"] = null
 	if(timeout)
 		data["timeout"] = clamp((timeout - (world.time - start_time) - 1 SECONDS) / (timeout - 1 SECONDS), 0, 1)
 	return data
 
-/datum/tgui_list_input/proc/ui_act_submit(datum/act/op/A, entry)
+/datum/tgui_list_input/proc/ui_act_submit(datum/act/op/A, entry) as num
 	if (!(entry in items))
 		return
 	set_choice(items_map[entry])
@@ -136,12 +136,12 @@ CAPABILITIES(/datum/tgui_list_input)
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_list_input/proc/ui_act_cancel(datum/act/op/A)
+/datum/tgui_list_input/proc/ui_act_cancel(datum/act/op/A) as num
 	closed = TRUE
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_list_input/proc/set_choice(choice)
+/datum/tgui_list_input/proc/set_choice(choice as text) as null
 	src.choice = choice
 	tracked_changed(src, nameof(choice))
 

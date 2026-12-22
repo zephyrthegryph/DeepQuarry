@@ -1,13 +1,13 @@
 GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 
 /datum/decl/overmap_event_handler
-	var/list/hazard_by_turf
+	var/list/hazard_by_turf //: list(/turf = list(/obj/effect/overmap/event))
 
 // Populates overmap with random events!  Should be called once at startup at some point.
-/datum/decl/overmap_event_handler/proc/create_events(z_level, overmap_size, number_of_events)
+/datum/decl/overmap_event_handler/proc/create_events(z_level as num, overmap_size as num, number_of_events as num) as null
 	// Acquire the list of not-yet utilized overmap turfs on this Z-level
-	var/list/overmap_turfs = block(locate(OVERMAP_EDGE, OVERMAP_EDGE, z_level), locate(overmap_size - OVERMAP_EDGE, overmap_size - OVERMAP_EDGE, z_level))
-	var/list/candidate_turfs = list()
+	var/list/overmap_turfs /*: list(/turf) */ = block(locate(OVERMAP_EDGE, OVERMAP_EDGE, z_level), locate(overmap_size - OVERMAP_EDGE, overmap_size - OVERMAP_EDGE, z_level))
+	var/list/candidate_turfs /*: list(/turf) */ = list()
 	for(var/turf/T as anything in overmap_turfs)
 		if(!(locate_within(T, /obj/effect/overmap/visitable)))
 			candidate_turfs += T
@@ -28,7 +28,7 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 
 		spent(datum_spawn)//idk help how do I do this better?
 
-/datum/decl/overmap_event_handler/proc/acquire_event_turfs(number_of_turfs, distance_from_origin, list/candidate_turfs, continuous = TRUE)
+/datum/decl/overmap_event_handler/proc/acquire_event_turfs(number_of_turfs as num, distance_from_origin as num, list/candidate_turfs /*: list(/turf) */, continuous = TRUE as num) as /list /*returns: list(/turf)*/
 	number_of_turfs = min(number_of_turfs, candidate_turfs.len)
 	candidate_turfs = candidate_turfs.Copy() // Not this proc's responsibility to adjust the given lists
 
@@ -51,7 +51,7 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 
 	return selected_turfs
 
-/datum/decl/overmap_event_handler/proc/get_random_neighbour(turf/origin_turf, list/candidate_turfs, continuous = TRUE, range)
+/datum/decl/overmap_event_handler/proc/get_random_neighbour(turf/origin_turf, list/candidate_turfs, continuous = TRUE as num, range as num) as /turf
 	var/fitting_turfs
 	if(continuous)
 		fitting_turfs = origin_turf.CardinalTurfs(FALSE)
@@ -62,7 +62,7 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 		if(T in candidate_turfs)
 			return T
 
-/datum/decl/overmap_event_handler/proc/start_hazard(obj/effect/overmap/visitable/ship/ship, obj/effect/overmap/event/hazard)//make these accept both hazards or events
+/datum/decl/overmap_event_handler/proc/start_hazard(obj/effect/overmap/visitable/ship/ship, obj/effect/overmap/event/hazard) as null//make these accept both hazards or events
 	if(QDELETED(ship))
 		return
 
@@ -71,24 +71,24 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 			continue
 		var/datum/event_meta/EM = new(hazard.difficulty, "Overmap event - [hazard.name]", event_type, add_to_queue = FALSE, is_one_shot = TRUE)
 		var/datum/event/E = new event_type(EM)
-		E.startWhen = 0
-		E.endWhen = INFINITY
+		E.set_startWhen(0)
+		E.set_endWhen(INFINITY)
 		// TODO - Leshana - Note: event.setup() is called before these are set!
 		E.affecting_z = ship.map_z.Copy()
 		rel_set(E, nameof(E.victim), ship)
 
-/datum/decl/overmap_event_handler/proc/stop_hazard(obj/effect/overmap/visitable/ship/ship, obj/effect/overmap/event/hazard)
+/datum/decl/overmap_event_handler/proc/stop_hazard(obj/effect/overmap/visitable/ship/ship, obj/effect/overmap/event/hazard) as null
 	for(var/event_type in hazard.events)
 		var/datum/event/E = is_event_active(ship, event_type, hazard.difficulty)
 		if(E)
 			E.kill()
 
-/datum/decl/overmap_event_handler/proc/is_event_active(ship, event_type, severity)
+/datum/decl/overmap_event_handler/proc/is_event_active(ship /*: /obj/effect/overmap/visitable/ship */, event_type /*: path */, severity as num) as /datum/event
 	for(var/datum/event/E as anything in ship_events_of(ship))
 		if(E.type == event_type && E.severity == severity)
 			return E
 
-/datum/decl/overmap_event_handler/proc/on_turf_entered(turf/new_loc, obj/effect/overmap/visitable/ship/ship, old_loc)
+/datum/decl/overmap_event_handler/proc/on_turf_entered(turf/new_loc, obj/effect/overmap/visitable/ship/ship, old_loc /*: /atom */) as null
 	if(!istype(ship))
 		return
 	if(new_loc == old_loc)
@@ -97,7 +97,7 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 	for(var/obj/effect/overmap/event/E in LAZYACCESS(hazard_by_turf, new_loc))
 		start_hazard(ship, E)
 
-/datum/decl/overmap_event_handler/proc/on_turf_exited(turf/old_loc, obj/effect/overmap/visitable/ship/ship, new_loc)
+/datum/decl/overmap_event_handler/proc/on_turf_exited(turf/old_loc, obj/effect/overmap/visitable/ship/ship, new_loc /*: /atom */) as null
 	if(!istype(ship))
 		return
 	if(new_loc == old_loc)
@@ -108,11 +108,11 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 			continue // If new turf has the same event as well... keep it going!
 		stop_hazard(ship, E)
 
-/datum/decl/overmap_event_handler/proc/update_hazards(turf/T)//catch all updater
+/datum/decl/overmap_event_handler/proc/update_hazards(turf/T) as null//catch all updater
 	if(!istype(T))
 		return
 
-	var/list/active_hazards = list()
+	var/list/active_hazards /*: list(/obj/effect/overmap/event) */ = list()
 	for(var/obj/effect/overmap/event/E in turf_contents_of_type(T, /obj/effect/overmap/event))
 		if(is_event_included(active_hazards, E, TRUE))
 			continue
@@ -133,12 +133,12 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 		for(var/obj/effect/overmap/event/E in active_hazards)
 			start_hazard(ship, E)
 
-/datum/decl/overmap_event_handler/proc/is_event_in_turf(datum/event/E, turf/T)
+/datum/decl/overmap_event_handler/proc/is_event_in_turf(datum/event/E, turf/T) as num
 	for(var/obj/effect/overmap/event/hazard in LAZYACCESS(hazard_by_turf, T))
 		if((E in hazard.events) && E.severity == hazard.difficulty)
 			return TRUE
 
-/datum/decl/overmap_event_handler/proc/is_event_included(list/hazards, obj/effect/overmap/event/E, equal_or_better)//this proc is only used so it can break out of 2 loops cleanly
+/datum/decl/overmap_event_handler/proc/is_event_included(list/hazards /*: list(/obj/effect/overmap/event) */, obj/effect/overmap/event/E, equal_or_better as num) as num//this proc is only used so it can break out of 2 loops cleanly
 	for(var/obj/effect/overmap/event/A in hazards)
 		if(istype(A, E.type) || istype(E, A.type))
 			if(same_entries(A.events, E.events))
@@ -153,7 +153,7 @@ GLOBAL_DATUM_INIT(overmap_event_handler, /datum/decl/overmap_event_handler, new)
 
 /// The running hazard events acting on `ship`: each names its ship through the event's victim
 /// relation view, so a destroyed ship has none and nothing here keys by the ship.
-/datum/decl/overmap_event_handler/proc/ship_events_of(obj/effect/overmap/visitable/ship/ship)
+/datum/decl/overmap_event_handler/proc/ship_events_of(obj/effect/overmap/visitable/ship/ship) as /list /*returns: list(/datum/event)*/
 	. = list()
 	if(!ship)
 		return

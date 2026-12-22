@@ -54,7 +54,7 @@
 		completed++
 	TEST_ASSERT_EQUAL(completed, 4, "all four actual native configuration families were exercised")
 
-/datum/unit_test/round2_ai_module_configuration/proc/configured_value(obj/item/aiModule/module)
+/datum/unit_test/round2_ai_module_configuration/proc/configured_value(obj/item/aiModule/module) as text
 	if(istype(module, /obj/item/aiModule/safeguard))
 		var/obj/item/aiModule/safeguard/board = module
 		return board.targetName

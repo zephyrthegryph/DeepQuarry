@@ -714,7 +714,7 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     // Every name a `var/list/T` declares, and every name a `var/list` declares.
     let mut names: HashSet<String> = HashSet::new();
     let mut lists: BTreeSet<String> = BTreeSet::new();
-    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for t in sem.objtree.iter_types() {
         for (n, v) in &t.get().vars {
             if let Some(d) = &v.declaration {
                 match super::decl_of_vartype(&d.var_type, d.var_type.input_type) {
@@ -786,7 +786,7 @@ pub fn name_facts(sem: &Sem) -> NameFacts {
     let carrying = carrying_from(&plain, &names);
     let (callable, _) = crate::dm::value_procs::callable_names(sem);
     let mut var_names: HashSet<String> = HashSet::new();
-    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for t in sem.objtree.iter_types() {
         var_names.extend(t.get().vars.keys().cloned());
     }
     let guarded = guarded_names(&summaries, &locs, &|n| callable.contains_key(n), &|n| var_names.contains(n), &|a, b| {
@@ -816,7 +816,7 @@ pub fn fresh_value(v: &dreammaker::objtree::VarValue, builtin: &dyn Fn(&str) -> 
 /// A value in a test-only file is left out, as its stores are ([`name_facts`]).
 fn unfresh_values(sem: &Sem, lists: &BTreeSet<String>, builtin: &dyn Fn(&str) -> bool) -> HashMap<String, Vec<String>> {
     let mut out: HashMap<String, Vec<String>> = HashMap::new();
-    for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
+    for t in sem.objtree.iter_types() {
         for (n, v) in &t.get().vars {
             if !lists.contains(n) || fresh_value(&v.value, builtin) {
                 continue;
@@ -986,8 +986,15 @@ fn guarded_names(
 /// Proc name -> the parameter names of each of its definitions.
 fn params_of<'s>(summaries: impl Iterator<Item = &'s ProcSummary>) -> HashMap<&'s str, Vec<&'s [String]>> {
     let mut out: HashMap<&str, Vec<&[String]>> = HashMap::new();
+    // All consumers join by (proc name, parameter) and translate through the
+    // parameter list. Identical signatures give the same result even for
+    // unrelated owners. Keep the first occurrence in declaration order.
+    let mut seen = HashSet::new();
     for s in summaries {
-        out.entry(s.proc_name.as_str()).or_default().push(&s.params);
+        let key = (s.proc_name.as_str(), s.params.as_slice());
+        if seen.insert(key) {
+            out.entry(key.0).or_default().push(key.1);
+        }
     }
     out
 }
@@ -1181,6 +1188,17 @@ mod guarded_names_tests {
 
     fn def(name: &str, params: &[&str]) -> ProcSummary {
         ProcSummary { proc_name: name.to_string(), params: params.iter().map(|p| p.to_string()).collect(), ..Default::default() }
+    }
+
+    #[test]
+    fn gen_keeps_distinct_parameter_orders_once_per_name() {
+        let defs = [def("f", &["a", "b"]), def("f", &["a", "b"]), def("f", &["b", "a"]), def("g", &["a", "b"])];
+        let po = params_of(defs.iter());
+        let named = targets(&po, "f", &Pos::Named("a".into())).unwrap();
+        assert_eq!(named.len(), 2);
+        assert_eq!(named[0].0[0], "a");
+        assert_eq!(named[1].0[0], "b");
+        assert_eq!(targets(&po, "g", &Pos::At(1)).unwrap().len(), 1);
     }
 
     fn call(callee: &str, recv: Recv) -> Site {

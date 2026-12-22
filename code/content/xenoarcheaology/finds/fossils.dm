@@ -31,7 +31,7 @@ CAPABILITIES(/obj/item/fossil/skull)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/fossil/skull/proc/interaction_item(datum/act/op/A)
+/obj/item/fossil/skull/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/fossil/bone))
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/fossil/skull)
 	var/bstate = 0 as num
 	var/plaque_contents = "Unnamed alien creature" as text
 
-/obj/skeleton/proc/prepare_missing_bones()
+/obj/skeleton/proc/prepare_missing_bones() as null
 	breq = rand(6)+3
 	desc = "An incomplete skeleton, looks like it could use [breq-bnum] more bones."
 
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/skeleton)
 		then(PROC_REF(skeleton_plaque)))
 
 /// Old attackby: add bones until complete.
-/obj/skeleton/proc/skeleton_bone(datum/act/op/A)
+/obj/skeleton/proc/skeleton_bone(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/fossil/bone))
@@ -91,10 +91,10 @@ CAPABILITIES(/obj/skeleton)
 	return OP_OK
 
 /// Old attackby with a pen: relabel the plaque.
-/obj/skeleton/proc/skeleton_plaque(datum/act/op/A)
+/obj/skeleton/proc/skeleton_plaque(datum/act/op/A) as num
 	var/mob/user = A.actor
 	plaque_contents = text_or_null(A.step_value("plaque"))
-	act_message(user, src, MSG_SELF("You relabel the plaque on the base of [icon2html(src,viewers(src))] %T%."), \
+	act_message(user, src, MSG_SELF("You relabel the plaque on the base of [icon2html(src,exterior_viewers(src))] %T%."), \
 		MSG_OTHERS("%U% writes something on the base of %T%."))
 	if(src.contents.Find(/obj/item/fossil/skull/horned))
 		src.desc = "A creature made of [src.contents.len-1] assorted bones and a horned skull. The plaque reads \'[plaque_contents]\'."
@@ -118,6 +118,6 @@ CAPABILITIES(/obj/item/fossil/plant)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/fossil/plant/proc/roll_icon_state(datum/roller/R)
+/obj/item/fossil/plant/proc/roll_icon_state(datum/roller/R) as text
 	return "plant[R.number(1, 4)]"
 

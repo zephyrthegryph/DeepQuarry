@@ -10,7 +10,7 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/menu_wave_items/proc/run_gate()
+/datum/unit_test/menu_wave_items/proc/run_gate() as null
 	return
 
 /// A worn coat's buttons are an ability, and Alt-click does them; with an accessory pinned on, Alt-click takes the accessory off first.
@@ -186,7 +186,14 @@
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/obj/mecha/working/ripley/ripley = allocate(/obj/mecha/working/ripley, T)
-	TEST_ASSERT_NULL(op_plan_for(ripley, "mecha_enter", list()), "there is no separate Enter Exosuit entry")
-	var/datum/op_result/result = test_drag(H, H, ripley)
+	var/datum/input_event/drag/drop = new(H, H, ripley, list(T, T, "mapwindow.map", "mapwindow.map", "left=1"), TRUE)
+	var/datum/op_result/result = input_resolve_drag(drop)
 	TEST_ASSERT(result && findtext(result.key, "mecha_drag"), "dragging yourself onto the exosuit is its enter op: [result?.key]")
 	TEST_ASSERT_EQUAL(test_actor_busy(H), 1, "and the climb in has started")
+
+/datum/unit_test/menu_wave_items/mech_inspect_enter/run_gate()
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/mecha/working/ripley/ripley = allocate(/obj/mecha/working/ripley, T)
+	test_menu(H, ripley, "mecha_enter")
+	TEST_ASSERT_EQUAL(test_actor_busy(H), 1, "Inspect starts the same pilot climb as a self-drag")

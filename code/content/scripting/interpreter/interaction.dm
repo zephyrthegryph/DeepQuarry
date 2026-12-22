@@ -15,7 +15,7 @@
 	Parameters:
 	program - A <GlobalBlock> object which represents the script's global scope.
 */
-/datum/n_Interpreter/proc/Load(datum/node/BlockDefinition/GlobalBlock/program)
+/datum/n_Interpreter/proc/Load(datum/node/BlockDefinition/GlobalBlock/program) as null
 	ASSERT(program)
 	rel_set(src, nameof(program), program)
 	CreateGlobalScope()
@@ -24,7 +24,7 @@
 	Proc: Run
 	Runs the script.
 */
-/datum/n_Interpreter/proc/Run()
+/datum/n_Interpreter/proc/Run() as null
 	cur_recursion = 0 // reset recursion
 	cur_statements = 0 // reset CPU tracking
 	alertadmins = 0
@@ -43,7 +43,7 @@
 	See Also:
 	- <Block.SetVar()>
 */
-/datum/n_Interpreter/proc/SetVar(name, value)
+/datum/n_Interpreter/proc/SetVar(name as text, value /*: /datum/node/expression|/datum/signal|num */) as null
 	if(!istext(name))
 		return
 	AssignVariable(name, value)
@@ -58,7 +58,7 @@
 	object	- (Optional) An object which will the be target of a function call.
 	params 	- Only required if object is not null, a list of the names of parameters the proc takes.
 */
-/datum/n_Interpreter/proc/SetProc(name, path, object=null, list/params=null)
+/datum/n_Interpreter/proc/SetProc(name as text, path /*: /proc|text */, object /*: /datum */=null, list/params /*: list(text) */=null) as null
 	if(!istext(name))
 		return
 	if(!object)
@@ -82,14 +82,14 @@
 	Proc: VarExists
 	Checks whether a global variable with the specified name exists.
 */
-/datum/n_Interpreter/proc/VarExists(name)
+/datum/n_Interpreter/proc/VarExists(name as text) as num
 	return (name in globalScope.variables) //convert to 1/0 first?
 
 /*
 	Proc: ProcExists
 	Checks whether a global function with the specified name exists.
 */
-/datum/n_Interpreter/proc/ProcExists(name)
+/datum/n_Interpreter/proc/ProcExists(name as text) as num
 	return globalScope.has_function(name)
 
 /*
@@ -99,7 +99,7 @@
 	See Also:
 	- <VarExists()>
 */
-/datum/n_Interpreter/proc/GetVar(name)
+/datum/n_Interpreter/proc/GetVar(name as text) /*returns: json|/datum*/
 	if(!VarExists(name))
 		return
 	var/x = LAZYACCESS(globalScope.variables, name)
@@ -113,7 +113,7 @@
 	See Also:
 	- <ProcExists()>
 */
-/datum/n_Interpreter/proc/CallProc(name, params[]=null)
+/datum/n_Interpreter/proc/CallProc(name as text, params[]=null) /*returns: json|/datum*/
 	if(!ProcExists(name))
 		return
 	var/datum/node/statement/FunctionDefinition/func = globalScope.find_function(name)
@@ -134,4 +134,4 @@
 	See Also:
 	- <runtimeError>
 */
-/datum/n_Interpreter/proc/HandleError(datum/runtimeError/e)
+/datum/n_Interpreter/proc/HandleError(datum/runtimeError/e) as null

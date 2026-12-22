@@ -7,7 +7,7 @@
 // states a direction and a bound, not a legacy constant.
 
 /// An isolated two-tile room of standard air at `kelvin`: list(machine tile, other tile), or null.
-/proc/heat_bt_room(kelvin)
+/proc/heat_bt_room(kelvin as num) as /list
 	var/list/pair = atmos_test_find_clear_pipe_run(2)
 	if(!pair)
 		return null
@@ -21,12 +21,12 @@
 	return pair
 
 /// `seconds` of game time: the kernel's machines and the heat network's edges (the test clock advances both).
-/proc/heat_bt_run(seconds)
+/proc/heat_bt_run(seconds as num) as null
 	for(var/i in 1 to seconds)
 		test_time(1 SECOND)
 
 /// Thermal energy of the air of some turfs, J.
-/proc/heat_bt_air_energy(list/turfs)
+/proc/heat_bt_air_energy(list/turfs /*: list(/turf) */) as num
 	. = 0
 	for(var/turf/T as anything in turfs)
 		var/datum/gas_mixture/air = T.return_air()
@@ -42,7 +42,7 @@
 	test_driver_end()
 	atmos_test_restore_walls()
 
-/datum/unit_test/heat_bt/proc/run_bt()
+/datum/unit_test/heat_bt/proc/run_bt() as null
 	return
 
 /// A space heater warms a cold room toward its thermostat, and the heat the air gains is the energy its cell gave (resistive heating).

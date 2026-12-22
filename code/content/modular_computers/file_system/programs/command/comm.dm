@@ -32,12 +32,12 @@ CAPABILITIES(/datum/computer_file/program/comm)
 General message handling stuff
 */
 
-/proc/get_comm_message_id()
+/proc/get_comm_message_id() as num
 	GLOB.last_message_id = GLOB.last_message_id + 1
 	return GLOB.last_message_id
 
-/proc/post_comm_message(message_title, message_text)
-	var/list/message = list()
+/proc/post_comm_message(message_title as text, message_text as text) as null
+	var/list/message /*: list(text = null|num|text) */ = list()
 	message["id"] = get_comm_message_id()
 	message["title"] = message_title
 	message["contents"] = message_text
@@ -46,7 +46,7 @@ General message handling stuff
 		l.Add(message)
 
 /datum/comm_message_listener
-	var/list/messages
+	var/list/messages //: list(list(text = json))
 
 /// The station-wide listener (GLOB.global_message_listener): nothing may delete it. A program's own listener is an owned part and goes with it.
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/comm_message_listener/global_listener)
@@ -59,8 +59,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/comm_message_listener/global_listener)
 
 REGISTRY_MEMBERSHIP(/datum/comm_message_listener, REGISTRY_COMM_MESSAGE_LISTENERS)
 
-/datum/comm_message_listener/proc/Add(list/message)
+/datum/comm_message_listener/proc/Add(list/message /*: list(text = null|num|text) */) as null
 	messages[++messages.len] = message
 
-/datum/comm_message_listener/proc/Remove(list/message)
-	messages -= list(message)
+/datum/comm_message_listener/proc/Remove(list/message) as null
+	if(messages)
+		messages -= list(message)

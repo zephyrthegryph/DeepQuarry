@@ -4,21 +4,21 @@
 // Helpers reused from construction_unit_tests.dm: materials_on, materials_equal, fast_tool, fueled_welder.
 
 /// The chassis type whose blueprint is `blueprint_path`, or null.
-/datum/unit_test/proc/mech_chassis_type_for(blueprint_path)
+/datum/unit_test/proc/mech_chassis_type_for(blueprint_path /*: /datum/mecha_blueprint|path */) as /obj/item/mecha_parts
 	for(var/obj/item/mecha_parts/path as anything in subtypesof(/obj/item/mecha_parts))
 		if(initial(path.blueprint) == blueprint_path)
 			return path
 	return null
 
 /// A snapshot of materials_on() as text, for a failure message.
-/proc/materials_text(list/materials)
+/proc/materials_text(list/materials) as text
 	var/list/parts = list()
 	for(var/type in materials)
 		parts += "[type] x[materials[type]]"
 	return jointext(parts, ", ")
 
 /// One of each tool quality the mecha ladders use, sitting on `T`, zero-speed and fuelled.
-/datum/unit_test/proc/mech_make_tools(turf/T)
+/datum/unit_test/proc/mech_make_tools(turf/T) as /list
 	. = list()
 	.[TOOL_WELDER] = fueled_welder(T)
 	.[TOOL_WRENCH] = fast_tool(/obj/item/tool/wrench, T)
@@ -27,7 +27,7 @@
 	.[TOOL_CROWBAR] = fast_tool(/obj/item/tool/crowbar, T)
 
 /// The actor takes `held` into the active hand, ready to click.
-/datum/unit_test/proc/mech_take(mob/living/carbon/human/actor, obj/item/held)
+/datum/unit_test/proc/mech_take(mob/living/carbon/human/actor, obj/item/held) as null
 	if(actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -35,14 +35,14 @@
 	STATE_SET(actor, cooldowns, next_click, 0)
 
 /// The actor uses `held` on `target` and the time it takes passes.
-/datum/unit_test/proc/mech_use(mob/living/carbon/human/actor, atom/target, obj/item/held)
+/datum/unit_test/proc/mech_use(mob/living/carbon/human/actor, atom/target, obj/item/held) as null
 	mech_take(actor, held)
 	test_click(actor, target, held)
 	test_time(10 SECONDS)
 
 /// The actor takes the stage they stand at back with `held`, picking the undo from the chassis's menu: the tool that undoes a step is often the one that
 /// builds the next, and a click gives that build first (a player takes the way back from the menu then).
-/datum/unit_test/proc/mech_undo(mob/living/carbon/human/actor, atom/target, obj/item/held)
+/datum/unit_test/proc/mech_undo(mob/living/carbon/human/actor, atom/target, obj/item/held) as null
 	mech_take(actor, held)
 	test_menu(actor, target, "construction.undo:[stage_key(graph_current(target))]")
 	test_time(10 SECONDS)
@@ -56,14 +56,14 @@
 	return allocate(key, T)
 
 /// Attaches every part of `blueprint` to `chassis`.
-/datum/unit_test/proc/mech_attach_all_parts(mob/living/carbon/human/actor, obj/item/mecha_parts/chassis, datum/mecha_blueprint/blueprint, turf/T)
+/datum/unit_test/proc/mech_attach_all_parts(mob/living/carbon/human/actor, obj/item/mecha_parts/chassis, datum/mecha_blueprint/blueprint, turf/T) as null
 	for(var/part_type in blueprint.mecha_parts)
 		var/before = chassis.parts_mask
 		mech_use(actor, chassis, allocate(part_type, T))
 		TEST_ASSERT(chassis.parts_mask != before, "[blueprint.id]: attaching [part_type] succeeds")
 
 /// Builds a fresh chassis for `blueprint_path`, attaches its parts, and returns it (a finished shell).
-/datum/unit_test/proc/mech_fresh_shell(mob/living/carbon/human/actor, blueprint_path, turf/T)
+/datum/unit_test/proc/mech_fresh_shell(mob/living/carbon/human/actor, blueprint_path /*: /datum/mecha_blueprint|path */, turf/T) as /obj/item/mecha_parts
 	var/chassis_type = mech_chassis_type_for(blueprint_path)
 	if(!chassis_type)
 		return null
@@ -72,7 +72,7 @@
 	return chassis
 
 /// Walks the first `steps` forward steps (all of them when null). Returns the number taken.
-/datum/unit_test/proc/mech_walk_forward(mob/living/carbon/human/actor, obj/item/mecha_parts/chassis, datum/mecha_blueprint/blueprint, list/tools, turf/T, steps)
+/datum/unit_test/proc/mech_walk_forward(mob/living/carbon/human/actor, obj/item/mecha_parts/chassis, datum/mecha_blueprint/blueprint, list/tools, turf/T, steps) as num
 	var/count = length(blueprint.ladder)
 	var/taken = 0
 	for(var/i in 1 to (isnull(steps) ? count : steps))
@@ -88,7 +88,7 @@
 
 // ---- Full builds: parts, then every forward ladder step, to the finished mecha ----
 
-/datum/unit_test/proc/mech_full_build(blueprint_path)
+/datum/unit_test/proc/mech_full_build(blueprint_path /*: path */) as null
 	test_driver_begin()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
@@ -120,7 +120,7 @@
 
 // ---- Round trips: forward some steps, then the same steps back, same materials and state ----
 
-/datum/unit_test/proc/mech_round_trip(blueprint_path, steps_down)
+/datum/unit_test/proc/mech_round_trip(blueprint_path /*: path */, steps_down as num) as null
 	test_driver_begin()
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)

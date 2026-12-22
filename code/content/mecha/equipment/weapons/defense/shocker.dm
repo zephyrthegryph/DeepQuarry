@@ -11,11 +11,11 @@
 	range = RANGED
 
 	var/shock_damage = 15 as num
-	var/active
+	var/active //: num|null
 
 	equip_type = EQUIP_HULL
 
-/obj/item/mecha_parts/mecha_equipment/shocker/handle_melee_contact(obj/item/W, mob/living/user, inc_damage = null)
+/obj/item/mecha_parts/mecha_equipment/shocker/handle_melee_contact(obj/item/W, mob/living/user, inc_damage = null as num)
 	if(!action_checks(user) || !active)
 		return
 

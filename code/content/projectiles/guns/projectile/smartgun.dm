@@ -2,7 +2,7 @@
  * The gun itself
  */
 MATERIAL_MIX(/obj/item/gun/projectile/smartgun, list(MAT_STEEL = 6000, MAT_DIAMOND = 2000, MAT_URANIUM = 2000))
-/obj/item/gun/projectile/smartgun/get_mechanics_info(list/additional_information)
+/obj/item/gun/projectile/smartgun/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The rifle can't be unloaded while ready, and takes a few seconds to get ready before firing.") + additional_information)
 
 /obj/item/gun/projectile/smartgun
@@ -28,7 +28,7 @@ MATERIAL_MIX(/obj/item/gun/projectile/smartgun, list(MAT_STEEL = 6000, MAT_DIAMO
 	var/closed = TRUE as num
 	var/cycling = FALSE as num
 
-/obj/item/gun/projectile/smartgun/make_worn_icon(body_type, slot_name, inhands, default_icon, default_layer, icon/clip_mask, mob/living/carbon/human/wearer = null)
+/obj/item/gun/projectile/smartgun/make_worn_icon(body_type as text, slot_name as text, inhands as num, default_icon /*: /file */, default_layer as num, icon/clip_mask, mob/living/carbon/human/wearer = null)
 	var/image/I = ..()
 	if(I)
 		I.pixel_x = -16
@@ -48,7 +48,7 @@ MATERIAL_MIX(/obj/item/gun/projectile/smartgun, list(MAT_STEEL = 6000, MAT_DIAMO
 		return
 	return ..()
 
-/obj/item/gun/projectile/smartgun/unload_ammo(mob/user, allow_dump=0)
+/obj/item/gun/projectile/smartgun/unload_ammo(mob/user, allow_dump=0 as num)
 	if(closed)
 		to_chat(user, span_warning("[src] can't be unloaded until you un-ready it. (Alt-click)"))
 		return
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/gun/projectile/smartgun)
 	configure(item_worn(slots = SLOT_BACK))
 	op("ready", hand(), answers(INTENT_TOGGLE), label("Ready or unready rifle"), then(PROC_REF(readiness_toggled)))
 
-/obj/item/gun/projectile/smartgun/proc/readiness_toggled(datum/act/op/A)
+/obj/item/gun/projectile/smartgun/proc/readiness_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ishuman(user) && !user.incapacitated() && Adjacent(user))
 		if(cycling)
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/item/gun/projectile/smartgun)
 		after(src, 2 SECONDS, PROC_REF(toggle_real_state), key = "smartgun_cycle")
 	return OP_OK
 
-/obj/item/gun/projectile/smartgun/proc/toggle_real_state()
+/obj/item/gun/projectile/smartgun/proc/toggle_real_state() as null
 	set_cycling(FALSE)
 	set_closed(!closed)
 
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/gun/projectile/smartgun)
 CAPABILITIES(/obj/item/projectile/bullet/smartgun)
 	configure(item_combat(embed_chance = 0))
 
-/obj/item/projectile/bullet/smartgun/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread)
+/obj/item/projectile/bullet/smartgun/launch_projectile(atom/target, target_zone as text, atom/movable/user, params, angle_override as num, forced_spread as num)
 	. = ..()
 	if(ismob(target))
 		Beam(get_turf(target), icon_state = "sniper_beam", time = 0.25 SECONDS, maxdistance = 15)

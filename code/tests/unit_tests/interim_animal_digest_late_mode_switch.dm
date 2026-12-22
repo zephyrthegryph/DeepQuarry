@@ -3,7 +3,7 @@
 	check_late_mode_switch()
 	test_driver_end()
 
-/datum/unit_test/interim_animal_digest_late_mode_switch/proc/check_late_mode_switch()
+/datum/unit_test/interim_animal_digest_late_mode_switch/proc/check_late_mode_switch() as null
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, test_floor())
 	var/mob/living/simple_mob/animal = allocate(/mob/living/simple_mob, test_floor())
 	var/mob/living/simple_mob/control = allocate(/mob/living/simple_mob, test_floor())

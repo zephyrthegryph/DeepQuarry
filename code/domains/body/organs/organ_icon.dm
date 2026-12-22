@@ -1,16 +1,16 @@
-GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, conditional overwrite on empty key
+GLOBAL_LIST_EMPTY(limb_icon_cache) /* ALLOW(cache): mutable /icon values, conditional overwrite on empty key */ //: list(text = /icon)
 
 /// What the limb shows as an item (a dropped limb, a head on the floor): the icons of the layers it is built from, drawn over its own icon. Tracked: the draw
 /// reads it, so a limb that rebuilds its icon shows the new layers with no redraw call.
-/obj/item/organ/external/var/list/shown_layers
+/obj/item/organ/external/var/list/shown_layers //: list(/icon|/image|null)
 
 /obj/item/organ/external/draw(datum/look/look)
 	..()
 	for(var/layer in shown_layers)
 		look.overlay(layer)
 
-/obj/item/organ/external/proc/compile_icon()
-	var/list/layers
+/obj/item/organ/external/proc/compile_icon() as null
+	var/list/layers /*: list(/icon) */
 	// This is a kludge, only one icon has more than one generation of children though.
 	for(var/obj/item/organ/external/organ as anything in slot_contents(SLOT_ID_PART_CHILD))
 		if(organ.children && organ.children.len)
@@ -19,7 +19,7 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 		LAZYADD(layers, organ.mob_icon)
 	set_shown_layers(layers)
 
-/obj/item/organ/external/proc/sync_colour_to_human(mob/living/carbon/human/human)
+/obj/item/organ/external/proc/sync_colour_to_human(mob/living/carbon/human/human) as null
 	set_s_col(null)
 	set_h_col(null)
 	if(is_robotic())
@@ -34,7 +34,7 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 		set_s_col(hex2rgb(human.looks.skin_color))
 	set_h_col(hex2rgb(human.looks.hair_color))
 
-/obj/item/organ/external/proc/sync_colour_to_dna()
+/obj/item/organ/external/proc/sync_colour_to_dna() as null
 	set_s_col(null)
 	set_h_col(null)
 	if(is_robotic())
@@ -54,9 +54,9 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 		var/obj/item/organ/internal/eyes/eyes = owner.organ_in(O_EYES)
 		if(eyes) eyes.update_colour()
 
-/obj/item/organ/external/head/proc/get_hair_icon()
+/obj/item/organ/external/head/proc/get_hair_icon() as /image
 	var/image/res = image('icons/mob/human_face.dmi',"bald_s")
-	var/list/face_parts
+	var/list/face_parts /*: list(/icon) */
 	//Facial hair
 	if(owner.looks.facial_style)
 		var/datum/sprite_accessory/facial_hair_style = GLOB.facial_hair_styles_list[owner.looks.facial_style]
@@ -86,9 +86,9 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 /// Builds the limb's picture on a body (mob_icon, icon_cache_key) and returns it. `item_layers` also writes the layers the limb shows as an item (shown_layers):
 /// the body's own icon builder runs inside the human's draw, where nothing may write tracked state, so it passes FALSE; the limb gets them when it is made
 /// and when it leaves the body (removed()), which is the only time they are seen.
-/obj/item/organ/external/proc/get_icon(skeletal, can_apply_transparency = TRUE as num, item_layers = TRUE as num)
+/obj/item/organ/external/proc/get_icon(skeletal as num, can_apply_transparency = TRUE as num, item_layers = TRUE as num) as /icon
 	var/digitigrade = 0
-	var/list/layers // what the limb shows when it is not on a body (shown_layers)
+	var/list/layers /*: list(/icon) */ // what the limb shows when it is not on a body (shown_layers)
 	// preferentially take digitigrade value from owner if available, THEN DNA.
 	// this allows limbs to be set properly when being printed in the bioprinter without an owner
 	// this also allows the preview mannequin to update properly because customisation topic calls don't call a DNA check
@@ -185,12 +185,12 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 
 /// The sheet a prosthetic's `state` is drawn from: the model's own, or the generic robotic sheet when the model's sheet has no such state (a monitor head's
 /// sheet holds heads only). A state missing from the sheet draws nothing at all, so the limb would be invisible.
-/obj/item/organ/external/proc/forced_icon_file(state)
+/obj/item/organ/external/proc/forced_icon_file(state as text) /*returns: /file|/icon*/
 	if(force_icon && icon_exists(force_icon, state))
 		return force_icon
 	return 'icons/mob/human_races/robotic.dmi'
 
-/obj/item/organ/external/proc/apply_colouration(icon/applying)
+/obj/item/organ/external/proc/apply_colouration(icon/applying) as /icon
 
 	if(transparent)
 		applying.MapColors("#4D4D4D","#969696","#1C1C1C", "#000000")
@@ -220,10 +220,10 @@ GLOBAL_LIST_EMPTY(limb_icon_cache) // ALLOW(cache): mutable /icon values, condit
 // damage amount to represent the pain of the injuries involved.
 
 // Global scope, used in code below.
-GLOBAL_LIST_INIT(flesh_hud_colours, list("#02BA08","#9ECF19","#DEDE10","#FFAA00","#FF0000","#AA0000","#660000"))
-GLOBAL_LIST_INIT(robot_hud_colours, list("#CFCFCF","#AFAFAF","#8F8F8F","#6F6F6F","#4F4F4F","#2F2F2F","#000000"))
+GLOBAL_LIST_INIT(flesh_hud_colours, list("#02BA08","#9ECF19","#DEDE10","#FFAA00","#FF0000","#AA0000","#660000")) //: list(text)
+GLOBAL_LIST_INIT(robot_hud_colours, list("#CFCFCF","#AFAFAF","#8F8F8F","#6F6F6F","#4F4F4F","#2F2F2F","#000000")) //: list(text)
 
-/obj/item/organ/external/proc/get_damage_hud_image(min_dam_state)
+/obj/item/organ/external/proc/get_damage_hud_image(min_dam_state as num, symptom_band = 0 as num) as /image
 
 	// The greyscale base is built once per limb and kept as the composed image below (an appearance, not a raw icon in a global cache).
 	// item_layers = FALSE: a HUD draw writes no tracked state.
@@ -251,6 +251,10 @@ GLOBAL_LIST_INIT(robot_hud_colours, list("#CFCFCF","#AFAFAF","#8F8F8F","#6F6F6F"
 	if(!isnull(min_dam_state) && dam_state < min_dam_state)
 		dam_state = min_dam_state
 	// Apply colour and return product.
-	var/list/hud_colours = (!is_robotic()) ? GLOB.flesh_hud_colours : GLOB.robot_hud_colours
-	hud_damage_image.color = hud_colours[max(1,min(CEILING(dam_state*hud_colours.len, 1),hud_colours.len))]
+	var/list/hud_colours /*: list(text) */ = (!is_robotic()) ? GLOB.flesh_hud_colours : GLOB.robot_hud_colours
+	var/damage_index = clamp(CEILING(dam_state*hud_colours.len, 1), 1, hud_colours.len)
+	if(symptom_band && (is_robotic() || symptom_band > damage_index))
+		hud_damage_image.color = GLOB.flesh_hud_colours[max(symptom_band, damage_index)]
+	else
+		hud_damage_image.color = hud_colours[damage_index]
 	return hud_damage_image

@@ -38,6 +38,8 @@ fn next_session_id() -> u64 {
 /// One semantic session's retained artifacts and bounded executor. A long-lived
 /// caller reuses this owner across requests without retaining a publication lease.
 pub struct BuildHost {
+    #[cfg(feature = "rd-native-compiler")]
+    pub(crate) native_revision: Option<Box<crate::request_runner::NativeRevision>>,
     // Diagnostic lifecycle markers, never semantic cache admission or output identity.
     session_id: u64,
     /// Serves one request (an opted-in one-shot compile): its memo keeps lowered units on disk only.
@@ -99,6 +101,7 @@ const MAX_STASHED_VARIANTS: usize = 3;
 const SPILL_WORKERS: usize = 2;
 
 struct VariantState {
+    parked_at: std::time::Instant,
     engine: Arc<RetainedEngine>,
     procedures: Option<(u128, ProcedureValues)>,
     semantic: Option<dm_tree::frontend::RetainedSemanticTree>,
@@ -145,6 +148,8 @@ impl std::ops::Deref for RetainedEngine {
 impl Default for BuildHost {
     fn default() -> Self {
         Self {
+            #[cfg(feature = "rd-native-compiler")]
+            native_revision: None,
             session_id: next_session_id(),
             request_local_memo: false,
             query_db: Default::default(),
@@ -243,6 +248,14 @@ impl BuildHost {
             census.finish()
         })
     }
+    /// Keep the lookup owner and its graph claim together. The housekeeping
+    /// pass may otherwise prune the engine while the new host waits for RAM,
+    /// leaving the leased declarations in an unreachable store.
+    pub(crate) fn graph_handoff(&self) -> Option<impl Send + Sync + use<>> {
+        let graph = self.semantic.as_ref()?.graph_handoff()?;
+        let owner = self.engine.as_ref()?.abi_engine_owner();
+        Some((owner, graph))
+    }
     pub(crate) fn semantic_state(&self) -> Option<&dm_tree::frontend::RetainedSemanticTree> {
         self.semantic.as_ref()
     }
@@ -290,6 +303,8 @@ impl BuildHost {
     /// CLI adapter: no resident candidates or memo-record construction without disk.
     pub fn one_shot() -> Self {
         Self {
+            #[cfg(feature = "rd-native-compiler")]
+            native_revision: None,
             session_id: next_session_id(),
             request_local_memo: false,
             query_db: Default::default(),
@@ -859,6 +874,7 @@ impl BuildHost {
         let leaving = self.engine.take().expect("a retained engine is being left");
         let semantic_enabled = self.semantic.is_some();
         let stash = VariantState {
+            parked_at: std::time::Instant::now(),
             engine: Arc::clone(&leaving),
             procedures: self.procedures.take(),
             semantic: self.semantic.take(),
@@ -881,11 +897,8 @@ impl BuildHost {
         // A bounded number of variants stay: the session is "this tree under a few define sets" (production, test, bench).
         // The variant being entered leaves the stash below, so it is never the one dropped here.
         while self.variants.len() > MAX_STASHED_VARIANTS + usize::from(self.variants.contains_key(&configuration)) {
-            let Some(victim) = self.variants.keys().find(|key| **key != configuration).cloned() else {
+            if !self.release_oldest_variant(Some(&configuration)) {
                 break;
-            };
-            if let Some(state) = self.variants.remove(&victim) {
-                Self::spill_generation(state.generation.as_ref());
             }
         }
         let retained = if let Some(state) = self.variants.remove(&configuration) {
@@ -927,7 +940,21 @@ impl BuildHost {
         self.engine = Some(Arc::clone(&retained));
         retained
     }
-    /// How many other variants this session keeps stashed.
+    /// Spill the least recently parked variant, keeping the current edit resident.
+    pub(crate) fn release_cold_variant(&mut self) -> bool {
+        self.release_oldest_variant(None)
+    }
+
+    fn release_oldest_variant(&mut self, except: Option<&EngineConfiguration>) -> bool {
+        let Some(key) = self.variants.iter()
+            .filter(|(key, _)| Some(*key) != except)
+            .min_by_key(|(_, state)| state.parked_at)
+            .map(|(key, _)| key.clone()) else { return false };
+        let state = self.variants.remove(&key).expect("chosen stashed variant");
+        Self::spill_generation(state.generation.as_ref());
+        true
+    }
+
     pub(crate) fn stashed_variants(&self) -> usize {
         self.variants.len()
     }
@@ -962,6 +989,16 @@ impl BuildHost {
         if let Some((_, generation)) = self.generation.as_ref() {
             generation.spill_patch_base_after_whole_compile(SPILL_WORKERS);
         }
+    }
+    /// An incoming build needs this session's space. The optional link cache
+    /// can be written from the same bounded snapshot used by idle housekeeping.
+    /// Do not retain even that snapshot in a memory emergency.
+    pub(crate) fn spill_for_admission(&self, emergency: bool) {
+        if !emergency {
+            self.store_link_session_in_background();
+        }
+        Self::spill_generation(self.generation.as_ref());
+        self.spill_stashed_patch_bases();
     }
     /// Store the patch base of the active variant and of every stashed one, before the session or its compiler artifacts
     /// are released. A base already stored is not written again.
@@ -1112,6 +1149,21 @@ mod tests {
         let b_memo = b.procedure_memo(1, 1, None, true).unwrap();
         assert!(!Arc::ptr_eq(&a_memo.values, &b_memo.values));
     }
+    #[test]
+    fn pressure_spills_one_old_variant_and_preserves_the_active_and_recent_variants() {
+        let mut host = BuildHost::with_shared_engines(Arc::new(EnginePayloads::default()));
+        let defines = |name: &str| BTreeMap::from([(name.to_string(), "1".to_string())]);
+        let old = capture(&mut host, defines("Z_OLD"));
+        let recent = capture(&mut host, defines("A_RECENT"));
+        let current = capture(&mut host, defines("LIVE"));
+        host.variants.get_mut(&old.configuration).unwrap().parked_at -= std::time::Duration::from_secs(1);
+        assert!(host.release_cold_variant());
+        assert_eq!(host.stashed_variants(), 1);
+        assert!(Arc::ptr_eq(&current, &capture(&mut host, defines("LIVE"))));
+        assert!(Arc::ptr_eq(&recent, &capture(&mut host, defines("A_RECENT"))));
+        assert!(!Arc::ptr_eq(&old, &capture(&mut host, defines("Z_OLD"))));
+    }
+
     #[test]
     fn a_variant_switch_keeps_each_variants_state_and_shares_the_engine_payload() {
         let mut host = BuildHost::with_shared_engines(Arc::new(EnginePayloads::default()));

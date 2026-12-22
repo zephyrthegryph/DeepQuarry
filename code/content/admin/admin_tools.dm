@@ -2,7 +2,7 @@ ADMIN_VERB_ONLY_CONTEXT_MENU(cmd_admin_check_player_logs, R_ADMIN|R_MOD, "Check 
 	user.show_cmd_admin_check_player_logs(STATE_GET(player, mob_misc, logging), player.name, player.ckey, player.mind?.special_role)
 
 //Views specific attack logs belonging to one player.
-/client/proc/show_cmd_admin_check_player_logs(list/mob_data, target_name, target_ckey, target_special, is_client)
+/client/proc/show_cmd_admin_check_player_logs(list/mob_data, target_name as text, target_ckey /*: /mob/living|text */, target_special as text, is_client as num) as null
 	var/datum/player_log_viwer/log_view = new(mob_data, target_name, target_ckey, target_special, is_client)
 	log_view.tgui_interact(mob)
 
@@ -12,10 +12,10 @@ ADMIN_VERB(persistent_client_logs, R_ADMIN|R_MOD, "Check Player Logs", "Displays
 		return
 	open_request(src, /datum/prompt/choice/admin_persistent_logs, PROC_REF(persistent_logs_chosen), answerer = answerer, choices = persistent_clients_by_ckey())
 
-/datum/admin_verb/persistent_client_logs/proc/persistent_logs_chosen(datum/act/request/A)
+/datum/admin_verb/persistent_client_logs/proc/persistent_logs_chosen(datum/act/request/A) as null
 	persistent_logs_answered(A)
 
-/datum/admin_verb/persistent_client_logs/proc/persistent_logs_answered(datum/act/request/A)
+/datum/admin_verb/persistent_client_logs/proc/persistent_logs_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
@@ -37,18 +37,18 @@ ADMIN_VERB(persistent_client_logs, R_ADMIN|R_MOD, "Check Player Logs", "Displays
 	recheck_on_open = TRUE
 
 /datum/player_log_viwer
-	var/list/log_data
-	var/target_name
-	var/target_ckey
-	var/special_role
+	var/list/log_data //: list(text = list(list(text = text|num|null)))
+	var/target_name as text|null
+	var/target_ckey as text|null
+	var/special_role //: text|null
 	var/last_refresh = 0 as num
-	var/client_view
+	var/client_view //: num|null
 
 /datum/player_log_viwer/tgui_close(mob/user)
 	. = ..()
 	set_log_data(null)
 
-/datum/player_log_viwer/New(list/data, name, ckey, special, is_client)
+/datum/player_log_viwer/New(list/data /*: list(text = list(list(text = text|num|null))) */, name as text, ckey as text, special as text, is_client as num)
 	. = ..()
 	log_data = data
 	target_name = name
@@ -82,14 +82,14 @@ CAPABILITIES(/datum/player_log_viwer)
 		"all_clients" = assoc_to_keys(persistent_clients_by_ckey()),
 	)
 
-/datum/player_log_viwer/proc/ui_act_refresh(datum/act/op/A)
+/datum/player_log_viwer/proc/ui_act_refresh(datum/act/op/A) as num
 	if(refresh_cooldown())
 		return FALSE
 	refresh_data()
 	STAMP(src, last_refresh, CLOCK_WORLD)
 	return TRUE
 
-/datum/player_log_viwer/proc/ui_act_select_client(datum/act/op/A, ckey)
+/datum/player_log_viwer/proc/ui_act_select_client(datum/act/op/A, ckey as text) as num
 	if(refresh_cooldown())
 		return FALSE
 	var/new_ckey = ckey
@@ -105,18 +105,18 @@ CAPABILITIES(/datum/player_log_viwer)
 	STAMP(src, last_refresh, CLOCK_WORLD)
 	return TRUE
 
-/datum/player_log_viwer/proc/refresh_cooldown()
+/datum/player_log_viwer/proc/refresh_cooldown() as num
 	return (ELAPSED(src, last_refresh, CLOCK_WORLD) < 5 SECONDS)
 
 /// Adds the player's logged dialog from the database (io_job: the rows arrive later and the
 /// window's static data is resent then).
-/datum/player_log_viwer/proc/refresh_data()
+/datum/player_log_viwer/proc/refresh_data() as null
 	if(!CONFIG_GET(flag/database_logging))
 		return
 	sql_view(src, "dialog", "SELECT mid,time,ckey,mob,area,color,type,message from erro_dialog WHERE ckey = :t_ckey", list("t_ckey" = target_ckey), PROC_REF(sql_rows_arrived))
 
-/datum/player_log_viwer/proc/sql_rows_arrived(list/result, error, key)
-	var/list/rows = sql_view_rows(result, error, key, src)
+/datum/player_log_viwer/proc/sql_rows_arrived(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text) as null
+	var/list/rows /*: list(list(num|text|list(num)|null)) */ = sql_view_rows(result, error, key, src)
 	if(!length(open_tguis)) // closed meanwhile
 		return
 	if(error)

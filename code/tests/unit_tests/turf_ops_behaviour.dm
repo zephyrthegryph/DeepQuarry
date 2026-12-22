@@ -5,7 +5,7 @@
 /datum/unit_test/turf_ops
 	abstract_type = /datum/unit_test/turf_ops
 	var/list/tile_at
-	var/tile_type
+	var/tile_type //: path|null
 
 /datum/unit_test/turf_ops/Run()
 	set_global(nameof(GLOB.turf_change_calls), GLOB.turf_change_calls) // the builds change turfs: teardown restores the count
@@ -13,11 +13,11 @@
 	run_ops()
 	test_driver_end()
 
-/datum/unit_test/turf_ops/proc/run_ops()
+/datum/unit_test/turf_ops/proc/run_ops() as null
 	return
 
 /// `held` in the active hand of `user`, and a click on `target` with it.
-/datum/unit_test/turf_ops/proc/click_with(mob/living/user, atom/target, obj/item/held)
+/datum/unit_test/turf_ops/proc/click_with(mob/living/user, atom/target, obj/item/held) as /datum/op_result
 	if(user.get_active_hand() != held)
 		if(user.get_active_hand())
 			user.drop_item()
@@ -26,30 +26,30 @@
 	return test_click(user, target, held)
 
 /// A bare space turf of the test map: no lattice, nothing on it.
-/datum/unit_test/turf_ops/proc/bare_space()
+/datum/unit_test/turf_ops/proc/bare_space() as /turf/space
 	RETURN_TYPE(/turf/space)
 	for(var/turf/space/S in world)
 		if(S.x > 2 && S.y > 2 && S.x < world.maxx - 2 && S.y < world.maxy - 2 && !contents_count(S) && !S.edge)
 			return S
 	return null
 
-/datum/unit_test/turf_ops/proc/take_tile()
+/datum/unit_test/turf_ops/proc/take_tile() as null
 	var/turf/T = get_step(test_floor(), EAST)
 	TEST_ASSERT(istype(T, /turf/simulated), "the test map has a simulated tile east of the test floor")
 	tile_at = list(T.x, T.y, T.z)
 	tile_type = T.type
 
-/datum/unit_test/turf_ops/proc/tile()
+/datum/unit_test/turf_ops/proc/tile() as /turf
 	RETURN_TYPE(/turf)
 	return locate(tile_at[1], tile_at[2], tile_at[3])
 
-/datum/unit_test/turf_ops/proc/make_tile(type)
+/datum/unit_test/turf_ops/proc/make_tile(type /*: path */) as /turf
 	RETURN_TYPE(/turf)
 	var/turf/made = tile().ChangeTurf(type)
 	stat_drain_point()
 	return made
 
-/datum/unit_test/turf_ops/proc/put_tile_back()
+/datum/unit_test/turf_ops/proc/put_tile_back() as null
 	for(var/obj/O in tile())
 		qdel(O)
 	make_tile(tile_type)

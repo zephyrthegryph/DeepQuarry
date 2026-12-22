@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/blobcore_chunk)
 /// The blob type the chunk comes from (its constructor param, dropped once set up).
 /obj/item/blobcore_chunk/var/tmp/datum/blob_type/parent_blob_type
 
-/obj/item/blobcore_chunk/proc/setup_blobtype(datum/blob_type/parentblob = null)
+/obj/item/blobcore_chunk/proc/setup_blobtype(datum/blob_type/parentblob = null) as null
 	if(!parentblob)
 		name = "inert [initial(name)]"
 
@@ -58,14 +58,14 @@ CAPABILITIES(/obj/item/blobcore_chunk)
 
 		blob_type.chunk_setup(src)
 
-/obj/item/blobcore_chunk/proc/call_chunk_unique(datum/act/notice/A)
+/obj/item/blobcore_chunk/proc/call_chunk_unique(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	if(blob_type)
 		blob_type.chunk_unique(src, list(source))
 	return
 
-/obj/item/blobcore_chunk/proc/get_carrier(atom/target)
+/obj/item/blobcore_chunk/proc/get_carrier(atom/target) /*returns: num|/atom*/
 	var/atom/A = target ? target.loc : src
 
 	if(isturf(A) || isarea(A))	// Something has gone horribly wrong if the second is true.
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/blobcore_chunk)
 	return
 
 /// Old attack_self.
-/obj/item/blobcore_chunk/proc/interaction_self(datum/act/op/A)
+/obj/item/blobcore_chunk/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(blob_type && COOLDOWN_FINISHED(src, active_use_cooldown))
 		COOLDOWN_START(src, active_use_cooldown, active_ability_cooldown)
@@ -94,13 +94,13 @@ CAPABILITIES(/obj/item/blobcore_chunk)
 	return TRUE
 
 /// Every 2 s while `should_tick`: the blob type's passive ability, on its own cooldown.
-/obj/item/blobcore_chunk/proc/chunk_passive_step(datum/act/A)
+/obj/item/blobcore_chunk/proc/chunk_passive_step(datum/act/A) as null
 	if(blob_type && should_tick && COOLDOWN_FINISHED(src, passive_use_cooldown))
 		COOLDOWN_START(src, passive_use_cooldown, passive_ability_cooldown)
 		blob_type.on_chunk_tick(src)
 
 /// Old click_alt.
-/obj/item/blobcore_chunk/proc/interaction_alt(datum/act/op/A)
+/obj/item/blobcore_chunk/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	if(blob_type && blob_type.chunk_active_type == BLOB_CHUNK_TOGGLE)
 		set_should_tick(!should_tick)
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/item/blobcore_chunk)
 			to_chat(user, span_alien("\The [src] stills, returning to a death-like state."))
 	return TRUE
 
-/obj/item/blobcore_chunk/proc/regen(newfaction = null)
+/obj/item/blobcore_chunk/proc/regen(newfaction = null as text) as num
 	if(istype(blob_type))
 		if(newfaction)
 			blob_type.faction = newfaction
@@ -140,17 +140,17 @@ CAPABILITIES(/transformation/chem/instant/blob_reconstitution)
 /datum/notice/transformed/blob_domination
 
 /// The chunk grows a new blob of `faction` (null: its own) once; a spent chunk only shifts.
-/obj/item/blobcore_chunk/proc/genesis(faction = null)
+/obj/item/blobcore_chunk/proc/genesis(faction = null as text) as null
 	if(can_genesis && regen(faction))
 		visible_message(span_notice("[src] bubbles, surrounding itself with a rapidly expanding mass of [blob_type.name]!"))
 		can_genesis = FALSE
 	else
 		visible_message(span_warning("[src] shifts strangely, but falls still."))
 
-/obj/item/blobcore_chunk/proc/revival_reacted(datum/act/notice/A)
+/obj/item/blobcore_chunk/proc/revival_reacted(datum/act/notice/A) as null
 	genesis()
 
-/obj/item/blobcore_chunk/proc/domination_reacted(datum/act/notice/A)
+/obj/item/blobcore_chunk/proc/domination_reacted(datum/act/notice/A) as null
 	genesis("neutral")
 
 /transformation/chem/instant/blob_reconstitution/domination

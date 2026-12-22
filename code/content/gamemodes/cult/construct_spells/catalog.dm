@@ -184,7 +184,7 @@
 
 	charge_max = 600
 
-/datum/spell/targeted/fortify/cast(list/targets, mob/living/user)
+/datum/spell/targeted/fortify/cast(list/targets /*: list(/atom) */, mob/living/user)
 	if(findNullRod(user) || user.has_body_effect(/datum/body_effect/fortify))
 		charge_counter = 400
 		return
@@ -206,7 +206,7 @@
 
 	charge_max = 600
 
-/datum/spell/targeted/occult_repair_aura/cast(list/targets, mob/living/user)
+/datum/spell/targeted/occult_repair_aura/cast(list/targets /*: list(/atom) */, mob/living/user)
 	if(findNullRod(user) || user.has_body_effect(/datum/body_effect/repair_aura))
 		charge_counter = 300
 		return
@@ -234,9 +234,9 @@
 
 	charge_max = 10
 
-	var/spell_obj = null //This is the var that determines what Technomancer-style spell is put into their hands.
+	var/spell_obj = null /* This is the var that determines what Technomancer-style spell is put into their hands. */ //: path|null
 
-/datum/spell/targeted/construct_advanced/cast(list/targets, mob/living/user)
+/datum/spell/targeted/construct_advanced/cast(list/targets /*: list(/atom) */, mob/living/user)
 	if(!findNullRod(user))
 		user.place_spell_in_hand(spell_obj)
 
@@ -343,7 +343,7 @@
 
 	charge_max = 600
 
-/datum/spell/targeted/purity_repair_aura/cast(list/targets, mob/living/user)
+/datum/spell/targeted/purity_repair_aura/cast(list/targets /*: list(/atom) */, mob/living/user)
 	if(findNullRod(user) || user.has_body_effect(/datum/body_effect/repair_aura))
 		charge_counter = 300
 		return

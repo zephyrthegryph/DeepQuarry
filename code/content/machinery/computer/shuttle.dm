@@ -4,7 +4,7 @@
 	icon_keyboard = "tech_key"
 	icon_screen = "shuttle"
 	var/auth_need = 3.0 as num
-	var/list/authorized = list(  ) // ALLOW(instance_list): d: per-console authorisation state
+	var/list/authorized = list(  ) /* ALLOW(instance_list): d: per-console authorisation state */ //: list(text)
 
 
 
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/machinery/computer/shuttle)
 CAPABILITIES(/datum/prompt/choice/shuttle_authorization)
 	ref_one(nameof(card), /obj/item/card)
 
-/obj/machinery/computer/shuttle/proc/authorization_chosen(datum/act/op/A)
+/obj/machinery/computer/shuttle/proc/authorization_chosen(datum/act/op/A) as num
 	if(!A.answer)
 		var/obj/item/card/id/card = A.held_provider()
 		if(operable() && SSticker && !SSemergency_shuttle.location() && istype(card) && !(ACCESS_HEADS in card.access))
@@ -70,7 +70,7 @@ CAPABILITIES(/datum/prompt/choice/shuttle_authorization)
 CAPABILITIES(/datum/prompt/yes_no/shuttle_emag_launch)
 	ref_one(nameof(card), /obj/item/card)
 
-/obj/machinery/computer/shuttle/proc/emag_launch_chosen(datum/act/op/A)
+/obj/machinery/computer/shuttle/proc/emag_launch_chosen(datum/act/op/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	if(!emagged() && !SSemergency_shuttle.location())
@@ -78,15 +78,15 @@ CAPABILITIES(/datum/prompt/yes_no/shuttle_emag_launch)
 		SSemergency_shuttle.set_launch_countdown(10)
 		set_emagged(1)
 
-/obj/machinery/computer/shuttle/proc/shuttle_held_card(datum/act/op/A)
+/obj/machinery/computer/shuttle/proc/shuttle_held_card(datum/act/op/A) as /atom/movable
 	return A.held_provider()
 
-/obj/machinery/computer/shuttle/proc/shuttle_can_authorize(datum/act/op/A)
+/obj/machinery/computer/shuttle/proc/shuttle_can_authorize(datum/act/op/A) as num
 	var/obj/item/card/id/card = A.held_provider()
 	return operable() && SSticker && !SSemergency_shuttle.location() && A.actor && istype(card) && (ACCESS_HEADS in card.access)
 
 
-/obj/machinery/computer/shuttle/proc/shuttle_can_emag_launch(datum/act/op/A)
+/obj/machinery/computer/shuttle/proc/shuttle_can_emag_launch(datum/act/op/A) as num
 	return operable() && SSticker && !SSemergency_shuttle.location() && A.actor && !emagged()
 
 /datum/prompt/choice/shuttle_authorization/prepare(datum/act/A)

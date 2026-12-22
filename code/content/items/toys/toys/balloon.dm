@@ -7,12 +7,12 @@
 	icon = 'icons/obj/toy.dmi'
 	icon_state = "waterballoon-e"
 
-/obj/item/toy/balloon/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/toy/balloon/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return NONE
 
-/obj/item/toy/balloon/afterattack(atom/A as mob|obj, mob/user as mob, proximity)
+/obj/item/toy/balloon/afterattack(atom/A as mob|obj, mob/user as mob, proximity as num)
 	if(!proximity) return
-	if (istype(A, /obj/structure/reagent_dispensers/watertank) && get_dist(src,A) <= 1)
+	if (istype(A, /obj/structure/reagent_dispensers/watertank) && exterior_dist(src,A) <= 1)
 		A.reagents.trans_to_obj(src, 10)
 		to_chat(user, span_notice("You fill the balloon with the contents of [A]."))
 		src.desc = "A translucent balloon with some form of liquid sloshing around in it."
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/item/toy/balloon)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/toy/balloon/proc/interaction_item(datum/act/op/A)
+/obj/item/toy/balloon/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/O = A.held
 	if(istype(O, /obj/item/reagent_containers/glass))

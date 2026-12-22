@@ -20,7 +20,7 @@ TYPE_TABLE_DECLARE(/obj/item/projectile/energy/blob, blob_projectile_chems, list
 CAPABILITIES(/obj/item/projectile/energy/blob/splattering)
 	reagents(nameof(splatter_volume)) // the cloud it bursts into
 
-/obj/item/projectile/energy/blob/proc/prepare_blob_chemicals()
+/obj/item/projectile/energy/blob/proc/prepare_blob_chemicals() as null
 	if(splatter)
 		ready_chemicals()
 
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/projectile/energy/blob/splattering)
 		S.start()
 	..()
 
-/obj/item/projectile/energy/blob/proc/ready_chemicals()
+/obj/item/projectile/energy/blob/proc/ready_chemicals() as null
 	if(reagents)
 		var/reagent_vol = (round((splatter_volume / length(TYPE_TABLE_GET(src, blob_projectile_chems))) * 100) / 100) //Cut it at the hundreds place, please.
 		for(var/reagent in TYPE_TABLE_GET(src, blob_projectile_chems))

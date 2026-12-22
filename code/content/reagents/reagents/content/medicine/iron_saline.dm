@@ -18,7 +18,7 @@
 /// Blood added to the vessel per unit of iron saline metabolised, for a standard body (blood_share() takes this body's share).
 #define IRON_SALINE_BLOOD_PER_UNIT 2
 
-/datum/reagent/iron_saline/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/iron_saline/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!ishuman(M) || HAS_SYNTHETIC_BIOLOGY(M))
 		return
 	var/mob/living/carbon/human/H = M

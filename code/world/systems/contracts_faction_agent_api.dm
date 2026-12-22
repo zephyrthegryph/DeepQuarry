@@ -1,19 +1,19 @@
 // Contract-system operations moved from code/modules/contracts/faction_agent_contracts.dm.
 
-/datum/system/contracts/proc/agent_contract_definition_ids(datum/faction_agent_record/record) as /list
-	var/static/list/base_definition_ids = list(
+/datum/system/contracts/proc/agent_contract_definition_ids(datum/faction_agent_record/record) as /list /*returns: list(text)*/
+	var/static/list/base_definition_ids /*: list(text) */ = list(
 		"agent_cross_department_portfolio",
 		"agent_reciprocal_trade",
 		"agent_rush_brokerage",
 		"agent_confidential_brokerage",
 		"agent_department_endorsement",
 	)
-	var/list/definition_ids = base_definition_ids.Copy()
+	var/list/definition_ids /*: list(text) */ = base_definition_ids.Copy()
 	if(record?.tier >= FACTION_AGENT_TIER_TRUSTED)
 		definition_ids += "agent_red_exfiltration"
 	return definition_ids
 
-/datum/system/contracts/proc/queue_agent_vetting(account_number, faction_id)
+/datum/system/contracts/proc/queue_agent_vetting(account_number as num, faction_id as text) /*returns: num|/datum/contract*/
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(account_number)
 	if(!record || record.faction_id != faction_id || record.tier != FACTION_AGENT_TIER_CANDIDATE)
 		return FALSE
@@ -27,7 +27,7 @@
 		"offer_kind" = CONTRACT_OFFER_OPPORTUNITY,
 	), "Authenticated candidate vetting", "agent-vetting:[faction_id]:[account_number]:[sequence]", 120)
 
-/datum/system/contracts/proc/queue_agent_offers(account_number, faction_id) as num
+/datum/system/contracts/proc/queue_agent_offers(account_number as num, faction_id as text) as num
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(account_number)
 	if(!record || record.faction_id != faction_id || record.tier < FACTION_AGENT_TIER_ACCREDITED)
 		return FALSE
@@ -38,13 +38,13 @@
 		if(grace_contract.owner_account_number == account_number)
 			return FALSE
 	var/live_offers = 0
-	var/list/live_definitions = list()
+	var/list/live_definitions /*: list(text) */ = list()
 	for(var/datum/contract/faction_agent/offered_contract in offered_contracts)
 		if(offered_contract.owner_account_number != account_number)
 			continue
 		live_offers++
 		live_definitions |= offered_contract.definition_id
-	var/list/available_definitions = agent_contract_definition_ids(record)
+	var/list/available_definitions /*: list(text) */ = agent_contract_definition_ids(record)
 	available_definitions -= live_definitions
 	var/offers_to_create = min(CARGO_MARKET_AGENT_OFFERS - live_offers, length(available_definitions))
 	for(var/offer_index in 1 to offers_to_create)
@@ -58,7 +58,7 @@
 		), "Confidential commission for an accredited faction agent", "agent:[faction_id]:[account_number]:[sequence]", 100)
 	return TRUE
 
-/datum/system/contracts/proc/queue_covert_market_investigation(suspect_account)
+/datum/system/contracts/proc/queue_covert_market_investigation(suspect_account) /*returns: num|/datum/contract*/
 	if(!suspect_account)
 		return FALSE
 	for(var/datum/contract/contract in offered_contracts + active_contracts + grace_contracts)
@@ -70,7 +70,7 @@
 		"offer_kind" = CONTRACT_OFFER_OPPORTUNITY,
 	), "Forensic threshold reached in encrypted market telemetry", "covert-investigation:[suspect_account]", 90)
 
-/datum/system/contracts/proc/handle_covert_market_investigation_closed(datum/contract/contract)
+/datum/system/contracts/proc/handle_covert_market_investigation_closed(datum/contract/contract) as null
 	var/suspect_account = contract.offer_context?["suspect_account"]
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(suspect_account)
 	if(!record)
@@ -87,7 +87,7 @@
 			agent_contract.advance_discovery(AGENT_DISCOVERY_PROVEN, "Security completed a correlated investigation and burned the route.", 20)
 			agent_contract.fail("Security correlated the principal and freight contact, burning the authenticated market route.")
 
-/datum/system/contracts/proc/handle_agent_contract_closed(datum/contract/faction_agent/contract)
+/datum/system/contracts/proc/handle_agent_contract_closed(datum/contract/faction_agent/contract) as null
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(contract.owner_account_number)
 	if(!record || record.faction_id != contract.agent_faction)
 		return

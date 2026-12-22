@@ -16,36 +16,36 @@
 	var/overmapdir = 0 as num
 
 	var/caldigit = 4 as num //number of digits that needs calibration
-	var/list/calibration //what it is
-	var/list/calexpected //what is should be
+	var/list/calibration /* what it is */ //: list(null|num)
+	var/list/calexpected /* what is should be */ //: list(num)
 
 	var/range = 1 as num //range of the explosion
 	var/strength = 1 as num //strength of the explosion
 	var/next_shot = 0 as num //round time where the next shot can start from
 	var/const/coolinterval = 2 MINUTES //time to wait between safe shots in deciseconds
 
-/obj/machinery/computer/ship/disperser/proc/prepare_disperser_parts()
+/obj/machinery/computer/ship/disperser/proc/prepare_disperser_parts() as null
 	link_parts()
 	reset_calibration()
 
 // releases its linked parts.
-/obj/machinery/computer/ship/disperser/on_destroy(force)
+/obj/machinery/computer/ship/disperser/on_destroy(force as num)
 	release_links()
 	..()
 
-/obj/machinery/computer/ship/disperser/proc/link_parts()
+/obj/machinery/computer/ship/disperser/proc/link_parts() as num
 	if(is_valid_setup())
 		return TRUE
 
 	for(var/obj/machinery/disperser/front/F in REGISTRY_MEMBERS(REGISTRY_MACHINES))
-		if(get_dist(src, F) >= link_range)
+		if(exterior_dist(src, F) >= link_range)
 			continue
 		var/backwards = turn(F.dir, 180)
 		var/obj/machinery/disperser/middle/M = locate_within(get_step(F, backwards), /obj/machinery/disperser/middle)
-		if(!M || get_dist(src, M) >= link_range)
+		if(!M || exterior_dist(src, M) >= link_range)
 			continue
 		var/obj/machinery/disperser/back/B = locate_within(get_step(M, backwards), /obj/machinery/disperser/back)
-		if(!B || get_dist(src, B) >= link_range)
+		if(!B || exterior_dist(src, B) >= link_range)
 			continue
 		rel_set(src, nameof(front), F)
 		rel_set(src, nameof(middle), M)
@@ -56,19 +56,19 @@
 			return TRUE
 	return FALSE
 
-/obj/machinery/computer/ship/disperser/proc/is_valid_setup()
+/obj/machinery/computer/ship/disperser/proc/is_valid_setup() as num
 	if(front() && middle() && back())
-		var/everything_in_range = (get_dist(src, front()) < link_range) && (get_dist(src, middle()) < link_range) && (get_dist(src, back()) < link_range)
+		var/everything_in_range = (exterior_dist(src, front()) < link_range) && (exterior_dist(src, middle()) < link_range) && (exterior_dist(src, back()) < link_range)
 		var/everything_in_order = (middle().Adjacent(front()) && middle().Adjacent(back())) && (front().dir == middle().dir && middle().dir == back().dir)
 		return everything_in_order && everything_in_range
 	return FALSE
 
-/obj/machinery/computer/ship/disperser/proc/release_links()
+/obj/machinery/computer/ship/disperser/proc/release_links() as null
 	rel_clear(src, nameof(front))
 	rel_clear(src, nameof(middle))
 	rel_clear(src, nameof(back))
 
-/obj/machinery/computer/ship/disperser/proc/get_calibration()
+/obj/machinery/computer/ship/disperser/proc/get_calibration() as /list /*returns: list(num)*/
 	var/list/calresult[caldigit]
 	for(var/i = 1 to caldigit)
 		if(calibration[i] == calexpected[i])
@@ -79,33 +79,33 @@
 			calresult[i] = 0
 	return calresult
 
-/obj/machinery/computer/ship/disperser/proc/reset_calibration()
+/obj/machinery/computer/ship/disperser/proc/reset_calibration() as null
 	set_calexpected(new /list(caldigit))
 	set_calibration(new /list(caldigit))
 	for(var/i = 1 to caldigit)
 		set_calexpected_at(i, rand(0,9))
 		set_calibration_at(i, 0)
 
-/obj/machinery/computer/ship/disperser/proc/cal_accuracy()
+/obj/machinery/computer/ship/disperser/proc/cal_accuracy() as num
 	var/top = 0
 	var/divisor = caldigit * 2 //maximum possible value, aka 100% accuracy
 	for(var/i in get_calibration())
 		top += i
 	return round(top * 100 / divisor)
 
-/obj/machinery/computer/ship/disperser/proc/get_next_shot_seconds()
+/obj/machinery/computer/ship/disperser/proc/get_next_shot_seconds() as num
 	return max(0, (next_shot - world.time) / 10)
 
-/obj/machinery/computer/ship/disperser/proc/cool_failchance()
+/obj/machinery/computer/ship/disperser/proc/cool_failchance() as num
 	return get_next_shot_seconds() * 1000 / coolinterval
 
-/obj/machinery/computer/ship/disperser/proc/get_charge_type()
+/obj/machinery/computer/ship/disperser/proc/get_charge_type() as num
 	var/obj/structure/ship_munition/disperser_charge/B = locate_within(get_turf(back()), /obj/structure/ship_munition/disperser_charge)
 	if(B)
 		return B.chargetype
 	return OVERMAP_WEAKNESS_NONE
 
-/obj/machinery/computer/ship/disperser/proc/get_charge()
+/obj/machinery/computer/ship/disperser/proc/get_charge() as /obj/structure/ship_munition/disperser_charge
 	var/obj/structure/ship_munition/disperser_charge/B = locate_within(get_turf(back()), /obj/structure/ship_munition/disperser_charge)
 	if(B)
 		return B
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 
 /// The window data.
 /obj/machinery/computer/ship/disperser/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(null|num)|null|num|text) */ = list()
 	data["faillink"] = FALSE
 	data["calibration"] = null
 	data["overmapdir"] = null
@@ -180,25 +180,25 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 	if(!linked())
 		return /datum/msg/req_silent
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_choose(datum/act/op/A, dir)
+/obj/machinery/computer/ship/disperser/proc/ui_act_choose(datum/act/op/A, dir as num) as num
 	set_overmapdir(sanitize_integer(dir, 0, 9, 0))
 	reset_calibration()
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_calibration(datum/act/op/A, calibration_index)
+/obj/machinery/computer/ship/disperser/proc/ui_act_calibration(datum/act/op/A, calibration_index as num|text) as num
 	var/calnum = sanitize_integer(calibration_index, 0, caldigit)
 	set_calibration_at(calnum + 1, sanitize_integer(A.step_value("value"), 0, 9, 0))
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_skill_calibration(datum/act/op/A)
+/obj/machinery/computer/ship/disperser/proc/ui_act_skill_calibration(datum/act/op/A) as num
 	for(var/i = 1 to 2)
 		set_calibration_at(i, calexpected[i])
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_strength(datum/act/op/A)
+/obj/machinery/computer/ship/disperser/proc/ui_act_strength(datum/act/op/A) as num
 	var/value = A.step_value("value")
 	if(value)
 		set_strength(sanitize_integer(value, 1, 5, 1))
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_range(datum/act/op/A)
+/obj/machinery/computer/ship/disperser/proc/ui_act_range(datum/act/op/A) as num
 	var/value = A.step_value("value")
 	if(value)
 		set_range(sanitize_integer(value, 1, 5, 1))
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/disperser/proc/ui_act_burn(datum/act/op/A)
+/obj/machinery/computer/ship/disperser/proc/ui_act_burn(datum/act/op/A) as num
 	fire(A.actor)
 	terminal_typed(A.actor)
 	return TRUE
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/machinery/computer/ship/disperser)
 	var/display_min = 0 as num
 	var/display_max = 9 as num
 
-/datum/prompt/number/disperser_setting/normalize(given)
+/datum/prompt/number/disperser_setting/normalize(given as num)
 	return isnum(given) ? given : null
 
 /datum/prompt/number/disperser_setting/present(mob/user)

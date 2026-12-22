@@ -802,13 +802,17 @@ fn batch_binding_survives_request_drop_and_replacement_releases_old_binding() {
 
 #[test]
 fn abi_disk_transport_rebinds_current_body_and_rejects_signature_change() {
-    disk_roundtrip("value=7", "value=9,other=2");
+    disk_roundtrip("value=7", "value=9,other=2", true);
 }
 #[test]
 fn abi_disk_helper_transport_reissues_current_expression_and_rejects_change() {
-    disk_roundtrip("value in list(1,2)", "value in list(1,3)");
+    disk_roundtrip("value in list(1,2)", "value in list(1,3)", true);
 }
-fn disk_roundtrip(signature: &str, changed_signature: &str) {
+#[test]
+fn plain_signature_is_rebuilt_without_disk_records() {
+    disk_roundtrip("value", "value=2", false);
+}
+fn disk_roundtrip(signature: &str, changed_signature: &str, persisted: bool) {
     let root = crate::test_scratch::root().join(format!(
         "{}-{}",
         std::process::id(),
@@ -842,7 +846,12 @@ fn disk_roundtrip(signature: &str, changed_signature: &str) {
         &prepared(&first, engine, Some(&first_store)),
         &prepared(&first, engine, None),
     );
-    assert!(first_disk.finish_batch().unwrap().records >= 2);
+    let records = first_disk.finish_batch().unwrap().records;
+    if persisted {
+        assert!(records >= 2);
+    } else {
+        assert_eq!(records, 0);
+    }
     // Drop every process-issued store and request binding before loading again.
     drop(first_store);
     drop(first_disk);
@@ -856,10 +865,7 @@ fn disk_roundtrip(signature: &str, changed_signature: &str) {
         &prepared(&shifted, engine, Some(&second_store)),
         &prepared(&shifted, engine, None),
     );
-    assert!(
-        second_store.totals().0 > 0,
-        "source-neutral disk ABI must be admitted"
-    );
+    assert_eq!(second_store.totals().0 > 0, persisted);
     drop(second_store);
     drop(second_disk);
     let third_store = AbiArtifacts::with_disk(

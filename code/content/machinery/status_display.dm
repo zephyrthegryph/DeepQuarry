@@ -27,7 +27,7 @@
 					// 3 = alert picture
 					// 4 = Supply shuttle timer
 
-	var/picture_state	// icon_state of alert picture
+	var/picture_state as text|null	// icon_state of alert picture
 	var/message1 = "" as text	// message line 1
 	var/message2 = "" as text	// message line 2
 	var/index1 as num|null			// display index for scrolling messages or 0 if non-scrolling
@@ -55,16 +55,16 @@
 	/// scrolling message); the shuttle schedule watched in shuttle modes (SHUTTLE_SCHEDULE_*, 0
 	/// for none) and the entity whose shuttle_schedule_changed notice it observes.
 	var/tmp/refresh_at = 0 as num
-	var/tmp/shuttle_key_token
+	var/tmp/shuttle_key_token //: text|null
 	var/tmp/shuttle_key_id = 0 as num
 
-/obj/machinery/status_display/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/status_display/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	attack_hand(user)
 	return TRUE
 
 // register for radio system
-/obj/machinery/status_display/proc/connect_display_radio()
+/obj/machinery/status_display/proc/connect_display_radio() as null
 	if(SSradio)
 		SSradio.add_object(src, frequency)
 	refresh()
@@ -74,7 +74,7 @@
 // a scrolling message). It never polls.
 
 /// Deciseconds until the display must redraw with no new input, or 0 while it is static.
-/obj/machinery/status_display/proc/next_refresh_delay()
+/obj/machinery/status_display/proc/next_refresh_delay() as num
 	if(friendc && !ignore_friendc)
 		return 0
 	switch(mode)
@@ -91,11 +91,11 @@
 	return 0
 
 /// The SHUTTLE_SCHEDULE_* schedule this display shows, or 0.
-/obj/machinery/status_display/proc/watched_shuttle()
+/obj/machinery/status_display/proc/watched_shuttle() as num
 	return mode == STATUS_DISPLAY_TRANSFER_SHUTTLE_TIME ? SHUTTLE_SCHEDULE_EVAC : 0
 
 /// The entity that publishes shuttle_schedule_changed for schedule `id`.
-/proc/shuttle_schedule_source(id)
+/proc/shuttle_schedule_source(id as num) as /datum/system
 	switch(id)
 		if(SHUTTLE_SCHEDULE_EVAC)
 			return SSemergency_shuttle
@@ -104,19 +104,19 @@
 	return null
 
 /// A watched shuttle schedule changed.
-/obj/machinery/status_display/proc/shuttle_schedule_seen(datum/act/A)
+/obj/machinery/status_display/proc/shuttle_schedule_seen(datum/act/A) as null
 	if(!QDELETED(src))
 		refresh()
 
 /// Redraws now and schedules the next redraw.
-/obj/machinery/status_display/proc/refresh()
+/obj/machinery/status_display/proc/refresh() as null
 	if(power_lost())
 		remove_display()
 	else
 		update()
 	schedule_refresh()
 
-/obj/machinery/status_display/proc/schedule_refresh()
+/obj/machinery/status_display/proc/schedule_refresh() as null
 	var/powered = !power_lost()
 	var/want_shuttle = powered ? watched_shuttle() : 0
 	if(want_shuttle != shuttle_key_id)
@@ -140,7 +140,7 @@
 		sleep_audit_join(src)
 		after(src, delay, PROC_REF(refresh_timer_fired), key = "refresh_token")
 
-/obj/machinery/status_display/proc/refresh_timer_fired()
+/obj/machinery/status_display/proc/refresh_timer_fired() as null
 	refresh_at = 0
 	refresh()
 
@@ -170,14 +170,14 @@ CAPABILITIES(/obj/machinery/status_display)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/status_display)))
 
 /// An EMP blue-screens a working display.
-/obj/machinery/status_display/proc/status_display_emp(datum/act/hit/emp/A)
+/obj/machinery/status_display/proc/status_display_emp(datum/act/hit/emp/A) as text
 	if(!operable())
 		return HOOK_DECLINE
 	set_picture("ai_bsod")
 	return HOOK_DECLINE
 
 // set what is displayed
-/obj/machinery/status_display/proc/update()
+/obj/machinery/status_display/proc/update() as num
 	remove_display()
 	if(friendc && !ignore_friendc)
 		set_picture("ai_friend")
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	if(mode != STATUS_DISPLAY_BLANK && mode != STATUS_DISPLAY_ALERT)
 		. += "The display says:<br>\t[sanitize(message1)]<br>\t[sanitize(message2)]"
 
-/obj/machinery/status_display/proc/set_message(m1, m2)
+/obj/machinery/status_display/proc/set_message(m1 as text, m2 as text) as null
 	if(m1)
 		index1 = (length(m1) > CHARS_PER_LINE)
 		message1 = m1
@@ -260,22 +260,22 @@ CAPABILITIES(/obj/machinery/status_display)
 		message2 = ""
 		index2 = 0
 
-/obj/machinery/status_display/proc/display_alert(newlevel)
+/obj/machinery/status_display/proc/display_alert(newlevel as text) as null
 	remove_display()
 	if(seclevel != newlevel)
 		set_seclevel(newlevel)
 	switch(seclevel)
-		if("green")	set_glow(src, GLOW(2, 0.25, "#00ff00"))
-		if("yellow")	set_glow(src, GLOW(2, 0.25, "#ffff00"))
-		if("violet")	set_glow(src, GLOW(2, 0.25, "#9933ff"))
-		if("orange")	set_glow(src, GLOW(2, 0.25, "#ff9900"))
-		if("blue")	set_glow(src, GLOW(2, 0.25, "#1024A9"))
+		if("green")	set_glow(src, GLOW(1.5, 1, "#00ff00"))
+		if("yellow")	set_glow(src, GLOW(1.5, 1, "#ffff00"))
+		if("violet")	set_glow(src, GLOW(1.5, 1, "#9933ff"))
+		if("orange")	set_glow(src, GLOW(1.5, 1, "#ff9900"))
+		if("blue")	set_glow(src, GLOW(1.5, 1, "#1024A9"))
 		if("red")	set_glow(src, GLOW(4, 0.9, "#ff0000"))
 		if("delta")	set_glow(src, GLOW(4, 0.9, "#FF6633"))
 	set_picture("status_display_[seclevel]")
 
 // Called when the alert level is changed.
-/obj/machinery/status_display/proc/on_alert_changed(new_level)
+/obj/machinery/status_display/proc/on_alert_changed(new_level as text) as null
 	// On most alerts, this will change to a flashing alert picture in a specific color.
 	// Doing that for green alert automatically doesn't really make sense, but it is still available on the comm consoles/PDAs.
 	if(seclevel2num(new_level) == SEC_LEVEL_GREEN)
@@ -287,7 +287,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	display_alert(new_level)
 	schedule_refresh()
 
-/obj/machinery/status_display/proc/set_picture(state)
+/obj/machinery/status_display/proc/set_picture(state as text) as null
 	remove_display()
 	set_picture_state(state)
 
@@ -296,7 +296,7 @@ CAPABILITIES(/obj/machinery/status_display)
 	..()
 	look.overlay(picture_state)
 
-/obj/machinery/status_display/proc/update_display(line1, line2)
+/obj/machinery/status_display/proc/update_display(line1 as text, line2 as text) as null
 	var/new_text = {"<div style="font-size:[FONT_SIZE];color:[FONT_COLOR];font:'[FONT_STYLE]';text-align:center;" valign="top">[line1]<br>[line2]</div>"}
 	if(maptext != new_text)
 		maptext = new_text
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/machinery/status_display)
 		return ""
 	return "[add_zero(num2text((timeleft / 60) % 60),2)]:[add_zero(num2text(timeleft % 60), 2)]"
 
-/obj/machinery/status_display/proc/get_supply_shuttle_timer()
+/obj/machinery/status_display/proc/get_supply_shuttle_timer() as text
 	var/datum/shuttle/autodock/ferry/supply/shuttle = SSsupply.cargo_shuttle()
 	if(!shuttle)
 		return "Error"
@@ -329,7 +329,7 @@ CAPABILITIES(/obj/machinery/status_display)
 		return "[add_zero(num2text((timeleft / 60) % 60),2)]:[add_zero(num2text(timeleft % 60), 2)]"
 	return ""
 
-/obj/machinery/status_display/proc/remove_display()
+/obj/machinery/status_display/proc/remove_display() as null
 	set_picture_state(null)
 	if(maptext)
 		maptext = ""

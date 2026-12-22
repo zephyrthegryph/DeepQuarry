@@ -3,14 +3,14 @@
 	name = "Plant Rejuvenation"
 	effect_type = EFFECT_GAIA
 
-	var/list/my_glitterflies
+	var/list/my_glitterflies //: list(/mob/living)
 
 	effect_color = "#8cd448"
 
 CAPABILITIES(/datum/artifact_effect/gaia)
 	owns_many(nameof(my_glitterflies))
 
-/datum/artifact_effect/gaia/proc/age_plantlife(obj/machinery/portable_atmospherics/hydroponics/Tray = null)
+/datum/artifact_effect/gaia/proc/age_plantlife(obj/machinery/portable_atmospherics/hydroponics/Tray = null) as null
 	if(istype(Tray) && Tray.seed)
 		Tray.set_health(Tray.health + rand(1,3) * HYDRO_SPEED_MULTIPLIER)
 		Tray.set_age(Tray.age + 1)
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/artifact_effect/gaia)
 /datum/artifact_effect/gaia/DoEffectTouch(mob/user)
 	var/atom/holder = get_master_holder()
 	to_chat(user, span_alien("You feel the presence of something long forgotten."))
-	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in view(world.view,get_turf(holder)))
+	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in exterior_seen(world.view,get_turf(holder)))
 		age_plantlife(Tray)
 		if(prob(30))
 			var/mob/living/simple_mob/animal/sif/glitterfly/G = new(get_turf(Tray))
@@ -45,12 +45,12 @@ CAPABILITIES(/datum/artifact_effect/gaia)
 
 			G.ai_brain.returns_home = TRUE
 
-	for(var/obj/effect/plant/P in view(world.view,get_turf(holder)))
+	for(var/obj/effect/plant/P in exterior_seen(world.view,get_turf(holder)))
 		age_plantlife(P)
 
 /datum/artifact_effect/gaia/DoEffectAura()
 	var/atom/holder = get_master_holder()
-	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in view(effectrange,holder))
+	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in exterior_seen(effectrange,holder))
 		age_plantlife(Tray)
 		if(prob(2))
 			var/mob/living/simple_mob/animal/sif/glitterfly/G = new(get_turf(Tray))
@@ -59,12 +59,12 @@ CAPABILITIES(/datum/artifact_effect/gaia)
 
 			G.ai_brain.returns_home = TRUE
 
-	for(var/obj/effect/plant/P in view(effectrange,get_turf(holder)))
+	for(var/obj/effect/plant/P in exterior_seen(effectrange,get_turf(holder)))
 		age_plantlife(P)
 
 /datum/artifact_effect/gaia/DoEffectPulse()
 	var/atom/holder = get_master_holder()
-	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in view(effectrange,holder))
+	for(var/obj/machinery/portable_atmospherics/hydroponics/Tray in exterior_seen(effectrange,holder))
 		age_plantlife(Tray)
 		if(prob(10))
 			var/mob/living/simple_mob/animal/sif/glitterfly/G = new(get_turf(Tray))
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/artifact_effect/gaia)
 
 			G.ai_brain.returns_home = TRUE
 
-	for(var/obj/effect/plant/P in view(effectrange,get_turf(holder)))
+	for(var/obj/effect/plant/P in exterior_seen(effectrange,get_turf(holder)))
 		age_plantlife(P)
 
 /datum/artifact_effect/gaia/effect_tick()

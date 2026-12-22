@@ -14,7 +14,7 @@
 // body while the sensing lives.
 
 /// The band of `value` among the increasing `levels`: how many of them are at or under it.
-/proc/watched_band(value, list/levels, strict = FALSE as num)
+/proc/watched_band(value as num, list/levels /*: list(num) */, strict = FALSE as num) as num
 	READS_FROM()
 	. = 0
 	for(var/level in levels)
@@ -27,7 +27,7 @@
 READS_AS(/proc/watched, WATCHED_KEY)
 /// `strict`: a level counts only once the value is above it (`value > level`, the old strict comparison of a reader that refused "above 1%");
 /// by default a value on a level is in the band above it.
-/proc/watched(atom/A, source, list/levels, strict = FALSE as num)
+/proc/watched(atom/A, source as text, list/levels /*: list(num) */, strict = FALSE as num) as num
 	READS_FROM(A)
 	if(!A || !length(levels))
 		return 0
@@ -56,7 +56,7 @@ READS_AS(/proc/watched, WATCHED_KEY)
 	return watched_band(value, levels, strict)
 
 /// TRUE when `A` already has the band watch `watched()` would arm for these levels.
-/proc/watched_armed(atom/A, source, list/levels)
+/proc/watched_armed(atom/A, source as text, list/levels /*: list(num) */) as num
 	if(source == WATCH_LUM)
 		var/turf/T = A
 		var/list/rows = SSwatched.lum_rows(T)
@@ -70,22 +70,23 @@ READS_AS(/proc/watched, WATCHED_KEY)
 SYSTEM_DEF(watched)
 	name = "Watched bands"
 	/// Rows list(atom handle, source, levels) waiting to be armed, oldest first (a handle: an atom deleted while it waits is skipped).
-	VAR_PRIVATE/list/pending = list()
+	VAR_PRIVATE/list/pending = list() //: list(tuple(num|text, text, list(num)))
 	/// Turf handles whose lighting changed since the last pass (lum_changed()), each once.
-	VAR_PRIVATE/list/lum_pending = list()
+	VAR_PRIVATE/list/lum_pending = list() //: list(text = num)
 	/// Turf handle -> "levels" -> list(levels, band last published): the lum bands watched (lum_arm()).
-	VAR_PRIVATE/list/client_lum_watch = list()
+	VAR_PRIVATE/list/client_lum_watch = list() //: list(text = list(text = tuple(list(num),num)))
 
 /datum/system/watched/reactions()
 	. = ..()
 	. += work_every(1, PROC_REF(arm_pending), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
 /// Queues a heat sensing on `A`'s `source` over `levels`.
-/datum/system/watched/proc/request(atom/A, source, list/levels)
-	pending += list(list(handle_of(A), source, levels.Copy()))
+/datum/system/watched/proc/request(atom/A, source as text, list/levels /*: list(num) */) as null
+	LAZYINITLIST(pending)
+	pending.Add(list(list(handle_of(A), source, levels.Copy())))
 	wake_work_item(PROC_REF(arm_pending))
 
-/datum/system/watched/proc/arm_pending(dt) as num
+/datum/system/watched/proc/arm_pending(dt as num) as num
 	if(length(lum_pending))
 		lum_publish()
 	if(!length(pending))
@@ -112,35 +113,35 @@ SYSTEM_DEF(watched)
 
 /// Lum bands are DM's own (the lighting engine): the rows live here, keyed by the turf's handle (each band a reader asked for and the band it last published).
 /// A light's reach rebuild reports the turfs it covered and covers (client_shadow.dm), and a sun change its sunlit turfs (client_sun_changed()).
-/datum/system/watched/proc/lum_arm(turf/T, list/levels)
-	var/handle = handle_of(T)
+/datum/system/watched/proc/lum_arm(turf/T, list/levels /*: list(num) */) as null
+	var/handle = handle_keyed_of(T)
 	var/list/rows = client_lum_watch[handle]
 	if(!rows)
 		rows = client_lum_watch[handle] = list()
 	rows[jointext(levels, ",")] = list(levels, watched_band(T.get_lumcount(), levels))
 
 /// The lum band rows watched on `T`, or null.
-/datum/system/watched/proc/lum_rows(turf/T)
-	return client_lum_watch[handle_of(T)]
+/datum/system/watched/proc/lum_rows(turf/T) as /list /*returns: list(text = tuple(list(num), num))*/
+	return client_lum_watch[handle_keyed_of(T)]
 
 /// TRUE when any turf's lum is watched (a reach rebuild skips the per-turf checks otherwise).
-/datum/system/watched/proc/client_lum_watching()
+/datum/system/watched/proc/client_lum_watching() as num
 	return length(client_lum_watch) > 0
 
 /// TRUE when a reader watches `T`'s lum (a reach rebuild reports such turfs).
-/datum/system/watched/proc/client_lum_watched(turf/T)
-	return !!client_lum_watch[handle_of(T)]
+/datum/system/watched/proc/client_lum_watched(turf/T) as num
+	return !!client_lum_watch[handle_keyed_of(T)]
 
 /// `T`'s lighting changed this tick: checked once at the next pass (coalesced per turf).
-/datum/system/watched/proc/lum_changed(turf/T)
-	var/handle = handle_of(T)
+/datum/system/watched/proc/lum_changed(turf/T) as null
+	var/handle = handle_keyed_of(T)
 	if(lum_pending[handle])
 		return
 	lum_pending[handle] = TRUE
 	wake_work_item(PROC_REF(arm_pending))
 
 /// Publishes WATCHED_KEY on each pending turf whose lum left a band a reader watches.
-/datum/system/watched/proc/lum_publish()
+/datum/system/watched/proc/lum_publish() as null
 	var/list/turfs = lum_pending
 	lum_pending = list()
 	for(var/handle in turfs)
@@ -160,7 +161,7 @@ SYSTEM_DEF(watched)
 			PUBLISH_CHANGE(T, WATCHED_KEY)
 
 /// A watched band moved: what reads the watched value re-evaluates.
-/atom/proc/watched_band_heard(band, was)
+/atom/proc/watched_band_heard(band as num, was as num) as null
 	PUBLISH_CHANGE(src, WATCHED_KEY)
 
 /// A heat sensing a reactive read asked for (watched()); the atom is its own owner.

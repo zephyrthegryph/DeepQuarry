@@ -1,7 +1,7 @@
 // Tool work on walls (cutting, the reinforced layers, repair) is the wall
 // construction graph and its interactions: wall_construction.dm.
 
-/turf/simulated/wall/proc/toggle_open(mob/user)
+/turf/simulated/wall/proc/toggle_open(mob/user) as null
 
 	if(can_open == WALL_OPENING)
 		return
@@ -29,7 +29,7 @@
 
 	can_open = WALL_CAN_OPEN
 
-/turf/simulated/wall/proc/update_air()
+/turf/simulated/wall/proc/update_air() as null
 	if(!SSair)
 		return
 
@@ -37,7 +37,7 @@
 		update_thermal(turf)
 		SSair.mark_for_update(turf)
 
-/turf/simulated/wall/proc/update_thermal(turf/simulated/source)
+/turf/simulated/wall/proc/update_thermal(turf/simulated/source) as null
 	if(istype(source))
 		if(density && opacity)
 			source.thermal_conductivity = WALL_HEAT_TRANSFER_COEFFICIENT
@@ -45,7 +45,7 @@
 			source.thermal_conductivity = initial(source.thermal_conductivity)
 		source.update_heat_cell()
 
-/turf/simulated/wall/proc/fail_smash(mob/user)
+/turf/simulated/wall/proc/fail_smash(mob/user) as num
 	var/damage_lower = 25
 	var/damage_upper = 75
 	if(isanimal(user))
@@ -60,7 +60,7 @@
 	user.do_attack_animation(src)
 	receive_generic_attack(user, rand(damage_lower,damage_upper))
 
-/turf/simulated/wall/proc/success_smash(mob/user)
+/turf/simulated/wall/proc/success_smash(mob/user) as null
 	to_chat(user, span_danger("You smash through the wall!"))
 	user.do_attack_animation(src)
 	if(isanimal(user))
@@ -68,7 +68,7 @@
 		playsound(src, S.attack_sound, 75, 1)
 	after(src, 0.1 SECONDS, PROC_REF(dismantle_wall), with = list(1))
 
-/turf/simulated/wall/proc/try_touch(mob/user, rotting)
+/turf/simulated/wall/proc/try_touch(mob/user, rotting /*: /atom/movable */) as num
 
 	if(rotting)
 		if(reinf_material)
@@ -87,7 +87,7 @@
 	return 0
 
 /// Old attack_hand: touch the wall (a hulk smashes it). The turf's own touch never follows.
-/turf/simulated/wall/proc/wall_hand(datum/act/op/A)
+/turf/simulated/wall/proc/wall_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	radiate()
@@ -104,7 +104,7 @@
 	try_touch(user, rotting)
 	return OP_OK
 
-/turf/simulated/wall/proc/smashed_by(datum/act/hit/generic/A)
+/turf/simulated/wall/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	radiate()
@@ -129,7 +129,7 @@
 	return OP_OK
 
 /// Old attackby: mounting, roofing, crumbling a rotten wall, thermite and frames; anything else touches it.
-/turf/simulated/wall/proc/wall_item(datum/act/op/A)
+/turf/simulated/wall/proc/wall_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 

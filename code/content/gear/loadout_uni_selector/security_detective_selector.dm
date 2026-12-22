@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/security_detective_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"skirt"=/obj/item/clothing/under/det/skirt,
 		"corporate"=/obj/item/clothing/under/det/corporate
 	)

@@ -7,7 +7,7 @@
 
 /// The player inputs a plan has besides a plain menu(): a list of texts (empty: none). `named_by_input` holds the op keys an input entry of the type
 /// (click_on(), double_click_on(), drag_onto(), hover()) names as its handler.
-/proc/menu_op_inputs(datum/op_plan/P, list/named_by_input)
+/proc/menu_op_inputs(datum/op_plan/P, list/named_by_input) as /list
 	. = list()
 	if(named_by_input[P.key])
 		. += "an input entry names it"
@@ -26,7 +26,7 @@
 				. += B.bind_kind
 
 /// Which opt-ins a plan's menu() bindings write: list("inspect_only" = TRUE, "by_key" = TRUE) as set.
-/proc/menu_op_opt_ins(datum/op_plan/P)
+/proc/menu_op_opt_ins(datum/op_plan/P) as /list
 	. = list()
 	for(var/datum/entry/part/bind/B as anything in P.bindings)
 		if(B.bind_kind != BIND_MENU)
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/fixture_orphan_probe)
 	op("scripted", inputs(ai(), menu()), label("Scripted"), then(PROC_REF(probe_done)))
 	double_click_on("named")
 
-/obj/fixture_orphan_probe/proc/probe_done(datum/act/op/A)
+/obj/fixture_orphan_probe/proc/probe_done(datum/act/op/A) as num
 	return OP_OK
 
 /datum/unit_test/menu_orphan_guard_probe

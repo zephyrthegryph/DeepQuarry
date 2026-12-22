@@ -6,8 +6,8 @@
 	reagent_state = LIQUID
 	color = "#a754de"
 	scannable = 1
-	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
-	var/tf_possible_types = list(
+	var/tf_type = /mob/living/simple_mob/animal/passive/mouse //: path /mob/living|null
+	var/tf_possible_types = list( //: list(text=path /mob/living)
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,
 		"rat" = /mob/living/simple_mob/animal/passive/mouse/rat,
 		"giant rat" = /mob/living/simple_mob/vore/aggressive/rat,
@@ -61,7 +61,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED // bonus
 	industrial_use = REFINERYEXPORT_REASON_WEAPONS
 
-/datum/reagent/polymorph/affect_blood(mob/living/carbon/target, removed)
+/datum/reagent/polymorph/affect_blood(mob/living/carbon/target, removed as num)
 	var/mob/living/M = target
 	if(!istype(M))
 		return
@@ -80,10 +80,8 @@
 	target.ingested.clear_reagents()
 	target.touching.clear_reagents()
 
-/datum/reagent/polymorph/proc/spawn_mob(mob/living/target)
+/datum/reagent/polymorph/proc/spawn_mob(mob/living/target) as /mob/living
 	var/choice = pick(tf_possible_types)
 	tf_type = tf_possible_types[choice]
-	if(!ispath(tf_type))
-		return
 	var/new_mob = new tf_type(get_turf(target))
 	return new_mob

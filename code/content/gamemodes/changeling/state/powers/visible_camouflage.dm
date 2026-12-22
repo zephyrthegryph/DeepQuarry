@@ -9,7 +9,7 @@
 	verbpath = /mob/proc/changeling_visible_camouflage
 
 //Hide us from anyone who would do us harm.
-/mob/proc/changeling_visible_camouflage()
+/mob/proc/changeling_visible_camouflage() as num
 	var/datum/changeling/changeling = changeling_power(0,0,100,CONSCIOUS)
 	if(!changeling)
 		return
@@ -51,7 +51,7 @@
 /datum/body_effect/changeling_camouflage/recursive
 	must_walk = FALSE
 
-/datum/body_effect/changeling_camouflage/can_apply(mob/living/L, suppress_failure = FALSE)
+/datum/body_effect/changeling_camouflage/can_apply(mob/living/L, suppress_failure = FALSE as num)
 	return !!L.get_changeling_state()
 
 /datum/body_effect/changeling_camouflage/on_start(mob/living/L)
@@ -62,7 +62,7 @@
 	comp.chem_recharge_rate = 0
 	animate(L,alpha = 255, alpha = 10, time = 10)
 
-/datum/body_effect/changeling_camouflage/on_end(mob/living/L, expired)
+/datum/body_effect/changeling_camouflage/on_end(mob/living/L, expired as num)
 	var/datum/changeling/comp = L.get_changeling_state()
 	animate(L,alpha = 10, alpha = 255, time = 10)
 	L.set_invisibility(initial(L.invisibility))
@@ -71,7 +71,7 @@
 	L.set_m_intent(I_RUN)
 	if(comp)
 		assign_cloaked(comp, FALSE)
-		comp.chem_recharge_rate = L.body_effect_state(type) || 0
+		comp.chem_recharge_rate = num_or_null(L.body_effect_state(type)) || 0
 
 /datum/body_effect/changeling_camouflage/on_tick(mob/living/L)
 	var/datum/changeling/comp = L.get_changeling_state()

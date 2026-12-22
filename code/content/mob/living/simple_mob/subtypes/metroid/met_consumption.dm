@@ -1,6 +1,6 @@
 // Handles hunger, starvation, growth, and eatting humans.
 
-/mob/living/simple_mob/metroid/juvenile/adjust_nutrition(input, heal = 1)
+/mob/living/simple_mob/metroid/juvenile/adjust_nutrition(input as num, heal = 1 as num)
 	..(input)
 
 	if(input > 0)
@@ -20,14 +20,14 @@
 			mend(TREAT_GENETIC_REPAIR, heal_amount)
 
 
-/mob/living/simple_mob/metroid/juvenile/proc/handle_consumption()
+/mob/living/simple_mob/metroid/juvenile/proc/handle_consumption() as null
 	if(victim && !stat)
 		if(istype(victim) && consume(victim, 20))
 			if(prob(25))
 				to_chat(src, span_notice("You continue absorbing \the [victim]."))
 
 		else
-			var/list/feedback = list(
+			var/list/feedback /*: list(text) */ = list(
 				"This subject is incompatable",
 				"This subject does not have a life energy",
 				"This subject is empty",
@@ -43,7 +43,7 @@
 	else
 		stop_consumption()
 
-/mob/living/simple_mob/metroid/juvenile/proc/start_consuming(mob/living/L)
+/mob/living/simple_mob/metroid/juvenile/proc/start_consuming(mob/living/L) as null
 	if(!is_juvenile)
 		return
 	var/refusal = consume_refusal(L)
@@ -67,7 +67,7 @@
 			span_critical("\The [src] latches onto you!")
 			)
 
-/mob/living/simple_mob/metroid/juvenile/proc/stop_consumption(mob/living/L)
+/mob/living/simple_mob/metroid/juvenile/proc/stop_consumption(mob/living/L) as null
 	if(!victim)
 		return
 	play_sfx(src, SFX_METROID_METROIDDETACH)
@@ -81,7 +81,7 @@
 	after(src, 3 SECONDS, PROC_REF(ai_brain_resume)) // Resume normal operations.
 
 /// Why this mob cannot feed on L now, or null when it can. Silent: the AI asks it every attack and consume() every bite; start_consuming() tells the player.
-/mob/living/simple_mob/metroid/juvenile/proc/consume_refusal(mob/living/L)
+/mob/living/simple_mob/metroid/juvenile/proc/consume_refusal(mob/living/L) as text
 	if(!L || !istype(L))
 		return "This subject is incomparable..."
 	if(harmless)
@@ -117,7 +117,7 @@
 // 25 nutrition for the slime.
 // 2 points of damage healed on the slime (as a result of the nutrition).
 // 50% of giving +1 charge to the slime (same as above).
-/mob/living/simple_mob/metroid/juvenile/proc/consume(mob/living/victim, amount)
+/mob/living/simple_mob/metroid/juvenile/proc/consume(mob/living/victim, amount as num) as num
 	if(!consume_refusal(victim))
 		var/armor_modifier = abs((victim.injury_armor(INJURY_TOXIN, null) / 100) - 1)
 		var/damage_done = amount * armor_modifier

@@ -30,6 +30,7 @@ const PACKED_MASK: u32 = (1 << (INDEX_BITS + GENERATION_BITS)) - 1;
 
 /// An untyped handle: index in bits 0..20, generation in bits 20..24.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RawHandle(u32);
 
 impl RawHandle {
@@ -87,6 +88,8 @@ impl RawHandle {
 
 /// A handle to a `T`. The type parameter only prevents mixing handles of
 /// different stores; the representation is a [`RawHandle`].
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "", deserialize = "")))]
 pub struct Handle<T> {
     raw: RawHandle,
     _marker: PhantomData<fn() -> T>,

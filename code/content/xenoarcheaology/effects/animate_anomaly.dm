@@ -7,7 +7,7 @@
 	effect_state = "pulsing"
 	effect_color = "#00c3ff"
 
-/datum/artifact_effect/animate_anomaly/ToggleActivate(reveal_toggle = 1)
+/datum/artifact_effect/animate_anomaly/ToggleActivate(reveal_toggle = 1 as num)
 	..()
 	find_target()
 
@@ -15,23 +15,23 @@
 	..()
 	effectrange = max(3, effectrange)
 
-/datum/artifact_effect/animate_anomaly/proc/find_target(obj/item/anodevice/utilizer)
+/datum/artifact_effect/animate_anomaly/proc/find_target(obj/item/anodevice/utilizer) as null
 	var/atom/masterholder = get_master_holder()
 	if(utilizer) //We are in an artifact utilizer! Just run from whoever touched us last!
 		masterholder = utilizer
 		rel_set(src, nameof(target), utilizer.last_user_touched())
 		return
 
-	if(!target() || target().z != masterholder.z || get_dist(target(), masterholder) > effectrange)
+	if(!target() || !exterior_deck_within(target(), masterholder, effectrange))
 		var/mob/living/ClosestMob = null
-		for(var/mob/living/L in range(effectrange, get_turf(masterholder)))
+		for(var/mob/living/L in exterior_range(effectrange, get_turf(masterholder)))
 			if(!L.mind)
 				continue
 			if(!ClosestMob)
 				ClosestMob = L
 				continue
 			if(!L.stat)
-				if(get_dist(masterholder, L) < get_dist(masterholder, ClosestMob))
+				if(exterior_dist(masterholder, L) < exterior_dist(masterholder, ClosestMob))
 					ClosestMob = L
 
 		rel_set(src, nameof(target), ClosestMob)
@@ -89,7 +89,7 @@
 	O.set_dir(get_dir(O, target()))
 
 	if(isturf(O.loc))
-		if(get_dist(O.loc, target().loc) > 1)
+		if(exterior_dist(O.loc, target().loc) > 1)
 			O.Move(get_step_to(O, target()))
 			O.visible_message(span_alien("\The [O] lurches toward [target()]"))
 

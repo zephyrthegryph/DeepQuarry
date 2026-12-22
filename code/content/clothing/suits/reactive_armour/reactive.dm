@@ -29,13 +29,13 @@ CAPABILITIES(/obj/item/clothing/suit/armor/reactive)
 	op("toggle", in_hand(), label("Toggle"), then(PROC_REF(reactive_toggled)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(reactive_emp_glitch)))
 
-/obj/item/clothing/suit/armor/reactive/proc/reactive_toggled(datum/act/op/A)
+/obj/item/clothing/suit/armor/reactive/proc/reactive_toggled(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_active(!active)
 	to_chat(user, span_notice("[src] is now [active ? "active" : "inactive"]."))
 	add_fingerprint(user)
 
-/obj/item/clothing/suit/armor/reactive/handle_shield(mob/user, damage, atom/damage_source, mob/attacker, def_zone, attack_text)
+/obj/item/clothing/suit/armor/reactive/handle_shield(mob/user, damage as num, atom/damage_source, mob/attacker, def_zone as text, attack_text as text)
 	if(!active || !prob(hit_reaction_chance))
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, reactivearmor_cooldown))
@@ -46,19 +46,19 @@ CAPABILITIES(/obj/item/clothing/suit/armor/reactive)
 	else
 		return reactive_activation(user, damage_source, attack_text, damage)
 
-/obj/item/clothing/suit/armor/reactive/proc/cooldown_activation(mob/living/carbon/human/owner)
+/obj/item/clothing/suit/armor/reactive/proc/cooldown_activation(mob/living/carbon/human/owner) as null
 	owner.visible_message(cooldown_message)
 
-/obj/item/clothing/suit/armor/reactive/proc/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/proc/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num) as num
 	owner.visible_message(span_danger("The reactive armor doesn't do much! No surprises here."))
 	return TRUE
 
-/obj/item/clothing/suit/armor/reactive/proc/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/proc/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num) as num
 	owner.visible_message(span_danger("The reactive armor doesn't do much, despite being emp'd! Besides giving off a special message, of course."))
 	return TRUE
 
 /// A pulse makes active armour act up (at most once per cooldown).
-/obj/item/clothing/suit/armor/reactive/proc/reactive_emp_glitch(datum/act/A)
+/obj/item/clothing/suit/armor/reactive/proc/reactive_emp_glitch(datum/act/A) as null
 	if(!COOLDOWN_FINISHED(src, bad_effect) || !active)
 		return
 	visible_message(emp_message)

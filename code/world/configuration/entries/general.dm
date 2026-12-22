@@ -186,7 +186,7 @@
 /datum/config_entry/flag/allow_holidays/ValidateAndSet()
 	. = ..()
 	if(.)
-		GLOB.Holiday = config_entry_value
+		GLOB.Holiday = config_entry_value ? list() : null
 
 /datum/config_entry/number/minute_topic_limit
 	config_entry_value = 250
@@ -227,7 +227,7 @@
 	max_val = 100 //byond will start crapping out at 50, so this is just ridic
 	var/sync_validate = FALSE as num
 
-/datum/config_entry/number/fps/ValidateAndSet(str_val)
+/datum/config_entry/number/fps/ValidateAndSet(str_val as text)
 	. = ..()
 	if(.)
 		sync_validate = TRUE
@@ -241,11 +241,11 @@
 	var/sync_validate = FALSE as num
 
 /datum/config_entry/number/ticklag/New() //ticklag weirdly just mirrors fps
-	var/datum/config_entry/CE = /datum/config_entry/number/fps
+	var/datum/config_entry/CE /*: path /datum/config_entry */ = /datum/config_entry/number/fps
 	default = 10 / initial(CE.default)
 	..()
 
-/datum/config_entry/number/ticklag/ValidateAndSet(str_val)
+/datum/config_entry/number/ticklag/ValidateAndSet(str_val as text)
 	. = text2num(str_val) > 0 && ..()
 	if(.)
 		sync_validate = TRUE
@@ -302,7 +302,7 @@
 /datum/config_entry/string/respawn_message
 	default = span_boldnotice("Make sure to play a different character, and please roleplay correctly!")
 
-/datum/config_entry/string/respawn_message/ValidateAndSet(str_val)
+/datum/config_entry/string/respawn_message/ValidateAndSet(str_val as text)
 	return span_boldnotice("[str_val]")
 
 /datum/config_entry/flag/guest_jobban
@@ -456,6 +456,10 @@
 	default = TRUE
 
 /datum/config_entry/flag/generate_map
+
+/// Continuous exterior space (doc/rewrite/proposals/continuous_space.md step 2): the map's exterior route (/datum/map exterior_route_type) replaces
+/// the old map edge on its anchor deck. Off by default until the route is proven in a client.
+/datum/config_entry/flag/continuous_exterior
 
 /datum/config_entry/flag/no_click_cooldown
 
@@ -632,7 +636,7 @@
 /datum/config_entry/flag/loadout_whitelist
 	default = LOADOUT_WHITELIST_LAX
 
-/datum/config_entry/flag/loadout_whitelist/ValidateAndSet(str_val)
+/datum/config_entry/flag/loadout_whitelist/ValidateAndSet(str_val as text)
 	if(!VASProcCallGuard(str_val))
 		return FALSE
 	var/val_as_num = text2num(str_val)
@@ -766,14 +770,14 @@
 /datum/config_entry/number/mc_tick_rate
 	abstract_type = /datum/config_entry/number/mc_tick_rate
 
-/datum/config_entry/number/mc_tick_rate/ValidateAndSet(str_val)
+/datum/config_entry/number/mc_tick_rate/ValidateAndSet(str_val as text)
 	. = ..()
 	if (.)
 		Kernel.UpdateTickRate()
 
 /datum/config_entry/flag/resume_after_initializations
 
-/datum/config_entry/flag/resume_after_initializations/ValidateAndSet(str_val)
+/datum/config_entry/flag/resume_after_initializations/ValidateAndSet(str_val as text)
 	. = ..()
 	if(. && KERNEL_RUNNING())
 		world.sleep_offline = !config_entry_value

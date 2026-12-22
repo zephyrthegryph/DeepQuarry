@@ -9,7 +9,7 @@
 
 /obj/item/toy/monster_bait/afterattack(atom/A, mob/user)
 	var/mob/living/simple_mob/M = A
-	if(M.z != user.z || get_dist(user,M) > 1)
+	if(!exterior_deck_within(user, M, 1))
 		to_chat(user, span_notice("You need to stand right next to \the [M] to bait it."))
 		return
 	if(!istype(M))

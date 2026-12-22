@@ -1,5 +1,5 @@
 /*****************Marker Beacons**************************/
-GLOBAL_LIST_INIT(marker_beacon_colors, list(
+GLOBAL_LIST_INIT(marker_beacon_colors, list( //: list(text=text)
 	"Burgundy" = LIGHT_COLOR_FLARE,
 	"Bronze" = LIGHT_COLOR_ORANGE,
 	"Yellow" = LIGHT_COLOR_YELLOW,
@@ -60,7 +60,7 @@ MSG_DEF_SELF(marker_beacon/already_there, "There is already a marker beacon here
 	return "[icon_base][lowertext(picked_color)]"
 
 /// Placing needs open floor with no beacon on it already.
-/obj/item/stack/marker_beacon/proc/can_place(datum/act/op/A)
+/obj/item/stack/marker_beacon/proc/can_place(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(!isturf(user.loc))
 		return /datum/msg/marker_beacon/no_space
@@ -70,7 +70,7 @@ MSG_DEF_SELF(marker_beacon/already_there, "There is already a marker beacon here
 
 /// Why it cannot be placed: no floor to stand on, or a beacon already there.
 /// Using the stack in the hand places a beacon.
-/obj/item/stack/marker_beacon/proc/marker_beacon_self(datum/act/op/A)
+/obj/item/stack/marker_beacon/proc/marker_beacon_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(use(1))
 		to_chat(user, span_notice("You activate and anchor [amount ? "a":"the"] [singular_name] in place."))
@@ -80,25 +80,25 @@ MSG_DEF_SELF(marker_beacon/already_there, "There is already a marker beacon here
 	return OP_OK
 
 /// The colours a beacon can take, and "Random", which is not a true colour and picks one.
-/proc/marker_beacon_color_choices()
-	var/list/options = list()
+/proc/marker_beacon_color_choices() as /list /*returns: list(text)*/
+	var/list/options /*: list(text) */ = list()
 	for(var/color_name in GLOB.marker_beacon_colors)
 		options += color_name
 	options += "Random"
 	return options
 
 /// The alt-click asks which colour the beacons should be, from within reach.
-/obj/item/stack/marker_beacon/proc/recolor_askable(datum/act/op/A)
+/obj/item/stack/marker_beacon/proc/recolor_askable(datum/act/op/A) as num
 	return in_range(src, A.actor)
 
-/obj/item/stack/marker_beacon/proc/color_choices(datum/act/op/A)
+/obj/item/stack/marker_beacon/proc/color_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return marker_beacon_color_choices()
 
 /// The colour the question was answered with.
-/obj/item/stack/marker_beacon/proc/recolor_asked(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/item/stack/marker_beacon/proc/recolor_asked(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(answer?.value)
-		set_picked_color(answer.value)
+		set_picked_color(text_or_null(answer.value))
 	return OP_OK
 
 /obj/structure/marker_beacon
@@ -109,9 +109,9 @@ MSG_DEF_SELF(marker_beacon/already_there, "There is already a marker beacon here
 	anchored = TRUE
 	var/icon_base = "marker" as text
 	var/remove_speed = 15 as num
-	var/picked_color
+	var/picked_color as text|null
 	var/perma = FALSE as num
-	var/mapped_in_color
+	var/mapped_in_color as text|null
 
 
 CAPABILITIES(/obj/structure/marker_beacon)
@@ -124,10 +124,10 @@ CAPABILITIES(/obj/structure/marker_beacon)
 	param(nameof(color_at_make), pos = 1, apply = PROC_REF(light_beacon))
 
 /// The colour a beacon is set down with (its constructor param).
-/obj/structure/marker_beacon/var/color_at_make
+/obj/structure/marker_beacon/var/color_at_make //: list(num)|text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A beacon set down takes its colour, or the one it was mapped with.
-/obj/structure/marker_beacon/proc/light_beacon(set_color)
+/obj/structure/marker_beacon/proc/light_beacon(set_color as text) as null
 	if(set_color)
 		set_picked_color(set_color)
 	else if(mapped_in_color)
@@ -152,16 +152,16 @@ CAPABILITIES(/obj/structure/marker_beacon)
 MSG_DEF_SELF(marker_beacon/picking_up, span_notice("You start picking %T% up..."))
 
 /// Requirement: a permanent beacon stays.
-/obj/structure/marker_beacon/proc/removable(datum/act/op/A)
+/obj/structure/marker_beacon/proc/removable(datum/act/op/A) /*returns: path*/
 	return (!read_once(perma)) ? null : /datum/msg/req_silent // a beacon is permanent from the day it is made
 
 /// How long picking the beacon up takes.
-/obj/structure/marker_beacon/proc/remove_wait(datum/act/op/A)
+/obj/structure/marker_beacon/proc/remove_wait(datum/act/op/A) as num
 	return remove_speed
 
 /// An empty hand takes the beacon up after a wait (a permanent one stays).
-/obj/structure/marker_beacon/proc/picked_up_by_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/marker_beacon/proc/picked_up_by_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/stack/marker_beacon/M = new(loc)
 	M.set_picked_color(picked_color)
 	transfer_fingerprints_to(M)
@@ -173,7 +173,7 @@ MSG_DEF_SELF(marker_beacon/picking_up, span_notice("You start picking %T% up..."
 	return OP_OK
 
 /// A beacon stack held against a placed beacon takes it back into the stack after a wait (a permanent one stays).
-/obj/structure/marker_beacon/proc/picked_up_into_stack(datum/act/op/A)
+/obj/structure/marker_beacon/proc/picked_up_into_stack(datum/act/op/A) as num
 	var/obj/item/stack/marker_beacon/M = A.held
 	if(!(M.get_amount() + 1 <= M.max_amount))
 		return OP_OK
@@ -183,18 +183,18 @@ MSG_DEF_SELF(marker_beacon/picking_up, span_notice("You start picking %T% up..."
 	return OP_OK
 
 /// The alt-click asks which colour the beacon should be, from within reach (a permanent one ignores it silently).
-/obj/structure/marker_beacon/proc/recolor_askable(datum/act/op/A)
+/obj/structure/marker_beacon/proc/recolor_askable(datum/act/op/A) as num
 	return !perma && in_range(src, A.actor)
 
-/obj/structure/marker_beacon/proc/color_choices(datum/act/op/A)
+/obj/structure/marker_beacon/proc/color_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return marker_beacon_color_choices()
 
 /// The colour the question was answered with.
-/obj/structure/marker_beacon/proc/recolor_asked(datum/act/op/A)
-	var/datum/prompt/answer = A.answer
+/obj/structure/marker_beacon/proc/recolor_asked(datum/act/op/A) as num
+	var/datum/request/answer = A.answer
 	if(!answer?.value)
 		return OP_OK
 	var/chosen = answer.value
 	if(!GLOB.marker_beacon_colors[chosen]) // "Random" is not a true colour: it picks one
 		chosen = pick(GLOB.marker_beacon_colors)
-	set_picked_color(chosen)
+	set_picked_color(text_or_null(chosen))

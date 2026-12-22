@@ -15,7 +15,7 @@
 	property = PROP_STRENGTH
 	unit = PROP_UNIT_RATIO
 
-/datum/property_provider/material/strength/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/strength/fold(datum/material/M, amount as num, acc as num)
 	return isnull(acc) ? M.strength : min(acc, M.strength)
 
 /datum/property_def/toughness
@@ -30,5 +30,5 @@
 	property = PROP_TOUGHNESS
 	unit = PROP_UNIT_RATIO
 
-/datum/property_provider/material/toughness/fold(datum/material/M, amount, acc)
+/datum/property_provider/material/toughness/fold(datum/material/M, amount as num, acc as num)
 	return isnull(acc) ? M.toughness : min(acc, M.toughness)

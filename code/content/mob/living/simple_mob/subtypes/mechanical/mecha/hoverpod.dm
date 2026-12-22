@@ -37,7 +37,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/hoverpod)
 /mob/living/simple_mob/mechanical/mecha/hoverpod/manned
 	pilot_type = /mob/living/simple_mob/humanoid/merc/ranged
 
-/mob/living/simple_mob/mechanical/mecha/hoverpod/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/mechanical/mecha/hoverpod/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /datum/decl/mob_organ_names/hoverpod

@@ -7,21 +7,21 @@
 // recorded entry in doc/rewrite/intended_changes.md.
 
 /// One Life cycle of body time: the injected clock moves LIFE_CYCLE and whatever the body runs on its own runs.
-/proc/body_pin_frame(mob/living/carbon/human/H)
+/proc/body_pin_frame(mob/living/carbon/human/H) as null
 	test_time(LIFE_CYCLE)
 
 /// Pins report the measured number so a recalibration reads it from the log.
-/proc/body_pin_log(name, value)
+/proc/body_pin_log(name as text, value as num|text) as null
 	log_test("BODY PIN [name] = [value]")
 
-/proc/body_pin_blood(mob/living/carbon/human/H)
+/proc/body_pin_blood(mob/living/carbon/human/H) as num
 	return H.vessel.get_reagent_amount(REAGENT_ID_BLOOD)
 
-/proc/body_pin_close(a, b)
+/proc/body_pin_close(a as num, b as num) as num
 	return abs(a - b) < 0.01
 
 /// Within one cycle's worth: where the clock's first step lands against the frames depends on when its work item armed.
-/proc/body_pin_near(a, b, one_cycle)
+/proc/body_pin_near(a as num, b as num, one_cycle as num) as num
 	return abs(a - b) <= one_cycle + 0.01
 
 /datum/unit_test/body_pin
@@ -36,7 +36,7 @@
 	for(var/obj/effect/decal/cleanable/B in range(1, H))
 		qdel(B)
 
-/datum/unit_test/body_pin/proc/pin(mob/living/carbon/human/H)
+/datum/unit_test/body_pin/proc/pin(mob/living/carbon/human/H) as null
 	return
 
 /// A dressed 8-point cut on an arm closes on its own. (Life still runs: a random regenerative mutation can mend a little more.)
@@ -147,7 +147,7 @@
 
 // --- Slice 2: external limbs (stance, grasp, fractures, splints) -------------------------------------------------
 
-/proc/body_pin_fracture(obj/item/organ/external/E)
+/proc/body_pin_fracture(obj/item/organ/external/E) as null
 	E.fracture()
 	E.owner?.body?.invalidate(BODY_DIRTY_ORGANS)
 
@@ -282,7 +282,7 @@
 	TEST_ASSERT(findtext(H.body.last_pain_message, "leg"), "a hurt leg sends a pain message (got '[H.body.last_pain_message]')")
 
 /// Runs the pain messaging once.
-/proc/body_pin_pain_step(mob/living/carbon/human/H)
+/proc/body_pin_pain_step(mob/living/carbon/human/H) as null
 	H.pain_step()
 
 // --- Slice 5: surgery --------------------------------------------------------------------------------------------
@@ -344,8 +344,8 @@
 	TEST_ASSERT(!body_pin_ticks_loose(L), "a dead loose organ stops ticking")
 	qdel(L)
 
-/proc/body_pin_ticks_loose(obj/item/organ/O)
+/proc/body_pin_ticks_loose(obj/item/organ/O) as num
 	return O.organ_ticks_loose()
 
-/proc/body_pin_loose_tick(obj/item/organ/O)
+/proc/body_pin_loose_tick(obj/item/organ/O) as null
 	O.loose_tick()

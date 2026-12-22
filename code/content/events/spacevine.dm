@@ -1,4 +1,4 @@
-GLOBAL_VAR_INIT(spacevines_spawned, 0)
+GLOBAL_VAR_INIT(spacevines_spawned, 0) //: num|null
 
 /datum/event/spacevine
 	announceWhen	= 60

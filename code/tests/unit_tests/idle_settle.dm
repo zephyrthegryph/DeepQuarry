@@ -2,7 +2,7 @@
 // (doc: perf/idle-drain-storm; the 11-07 idle server held 35k marked turfs and logged a spent budget thousands of times).
 
 /// The marked (holder, hook) pairs now, as "type handler" -> count.
-/proc/idle_mark_census()
+/proc/idle_mark_census() as /list
 	. = list()
 	var/alist/marks = GLOB.hook_change_pending
 	if(!marks)
@@ -15,7 +15,7 @@
 			var/kind = "[E.type] [H.entry ? copytext(H.entry.sig, 1, 80) : H.type]"
 			.[kind] = (.[kind] || 0) + 1
 
-/proc/idle_census_text(list/census, limit = 8)
+/proc/idle_census_text(list/census, limit = 8 as num) as text
 	var/list/rows = list()
 	for(var/kind in census)
 		rows += "[kind] x[census[kind]]"

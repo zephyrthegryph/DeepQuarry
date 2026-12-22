@@ -3,8 +3,8 @@
 /// Squeaky footsteps/handling for shoes. An owned state datum held in the shoes' `squeak` var
 ///; add it with /obj/item/clothing/shoes/proc/make_squeaky().
 /datum/squeak
-	var/static/list/default_squeak_sounds = list('sound/items/bikehorn.ogg'=1, 'sound/voice/quack.ogg'=1)
-	var/list/override_squeak_sounds
+	var/static/list/default_squeak_sounds = list('sound/items/bikehorn.ogg'=1, 'sound/voice/quack.ogg'=1) //: list(/file = num)
+	var/list/override_squeak_sounds //: list(/file = num)
 	var/mob/holder
 
 	var/squeak_chance = 100 as num
@@ -34,12 +34,12 @@ CAPABILITIES(/datum/squeak)
 
 /// Gives these shoes a squeak (was LoadComponent(/datum/component/squeak, ...)): returns the
 /// existing one when they already squeak.
-/obj/item/clothing/shoes/proc/make_squeaky(custom_sounds, volume_override, chance_override, step_delay_override, use_delay_override, extrarange) as /datum/squeak
+/obj/item/clothing/shoes/proc/make_squeaky(custom_sounds, volume_override as num, chance_override, step_delay_override, use_delay_override, extrarange) as /datum/squeak
 	if(!squeak)
 		rel_set(src, nameof(squeak), new /datum/squeak(src, custom_sounds, volume_override, chance_override, step_delay_override, use_delay_override, extrarange))
 	return squeak
 
-/datum/squeak/New(obj/item/clothing/shoes/owner, custom_sounds, volume_override, chance_override, step_delay_override, use_delay_override, extrarange)
+/datum/squeak/New(obj/item/clothing/shoes/owner, list/custom_sounds /*: list(/file = num) */, volume_override as num, chance_override as num, step_delay_override as num, use_delay_override as num, extrarange as num)
 	..()
 	rel_set(src, nameof(owner), owner)
 	observe(owner, /datum/notice/atom_entered, src, then(PROC_REF(on_squeak_event)))
@@ -62,23 +62,22 @@ CAPABILITIES(/datum/squeak)
 	if(isnum(extrarange))
 		sound_extra_range = extrarange
 
-/datum/squeak/proc/on_squeak_event(datum/act/notice/N)
+/datum/squeak/proc/on_squeak_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	play_squeak()
 
-/datum/squeak/proc/play_squeak(volume_mod = 1)
+/datum/squeak/proc/play_squeak(volume_mod = 1 as num) as null
 	if(prob(squeak_chance))
 		if(!override_squeak_sounds)
 			playsound(owner, pick_weight(default_squeak_sounds), volume * volume_mod, TRUE, sound_extra_range)
 		else
 			playsound(owner, pick_weight(override_squeak_sounds), volume * volume_mod, TRUE, sound_extra_range)
 
-/datum/squeak/proc/on_step(datum/act/notice/A)
+/datum/squeak/proc/on_step(datum/notice/shoes_step/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/shoes_step/N = A
-	step_squeak(owner, N.m_intent)
+	step_squeak(owner, A.m_intent)
 
-/datum/squeak/proc/step_squeak(obj/item/clothing/shoes/source, running)
+/datum/squeak/proc/step_squeak(obj/item/clothing/shoes/source, running as num) as num
 	if(running == I_WALK)
 		running = 0.25
 	else
@@ -90,22 +89,21 @@ CAPABILITIES(/datum/squeak)
 		steps++
 	return 1
 
-/datum/squeak/proc/on_attack_self(datum/act/notice/N)
+/datum/squeak/proc/on_attack_self(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	use_squeak()
 
-/datum/squeak/proc/use_squeak()
+/datum/squeak/proc/use_squeak() as null
 	if(COOLDOWN_FINISHED(src, use_cooldown))
 		COOLDOWN_START(src, use_cooldown, use_delay)
 		play_squeak()
 
-/datum/squeak/proc/on_equip(datum/act/notice/A)
+/datum/squeak/proc/on_equip(datum/notice/item_equipped/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/item_equipped/event = A
 	// The relation view clears once the holder is deleted, so no deletion hook is needed.
-	rel_set(src, nameof(holder), event.equipper)
+	rel_set(src, nameof(holder), A.equipper)
 
-/datum/squeak/proc/on_drop(datum/act/notice/A)
+/datum/squeak/proc/on_drop(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	rel_clear(src, nameof(holder))
 

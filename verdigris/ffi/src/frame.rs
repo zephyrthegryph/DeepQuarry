@@ -61,6 +61,12 @@ pub const REC_SENSED: u32 = 4;
 /// @dm-define NATIVE_NOTICE_PIPE_DEVICE
 pub const NOTICE_PIPE_DEVICE: u32 = 0x00FF_0001;
 
+/// The notice a dock transaction raises when it moved pipe regions outside a
+/// DM commit (pipe ends paired or split, edges held or restored): no entity,
+/// no fields. DM commits its pipe wrappers and reads `vg_pipe_dock_ends()`.
+/// @dm-define NATIVE_NOTICE_PIPE_DOCK
+pub const NOTICE_PIPE_DOCK: u32 = 0x00FF_0002;
+
 /// Seconds of one World step, which is the period of the pipe devices' flow law (`PipeDeviceStep`, one run per
 /// step).
 /// @dm-define NATIVE_PIPE_DEVICE_PERIOD
@@ -75,6 +81,7 @@ pub const MAX_PACE_SECONDS: f64 = 2.0;
 /// @dm-define NATIVE_CROSSED_SET_DETAIL
 pub const CROSSED_SET_DETAIL: u32 = 2;
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Clock {
     /// Seconds per wheel tick (`world.tick_lag / 10`).
     tick_seconds: f64,
@@ -93,8 +100,14 @@ thread_local! {
     };
 }
 
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    CLOCK: Clock,
+}
+
 /// Tells the frame how long a wheel tick is: `tick_lag` in deciseconds
 /// (`world.tick_lag`). Call at boot and whenever it changes.
+/// @dm-signature (tick_lag: num) -> null
 #[auxmacros::bind("/proc/frame_set_tick_lag")]
 fn frame_set_tick_lag(tick_lag: HostValue) -> Result<HostValue> {
     let lag = f64::from(num(&tick_lag)?);
@@ -106,6 +119,7 @@ fn frame_set_tick_lag(tick_lag: HostValue) -> Result<HostValue> {
 }
 
 /// The frames run since boot (tests, the profiler).
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/frame_count")]
 fn frame_count() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
@@ -119,6 +133,7 @@ pub(crate) fn note_steps(n: u64) {
 }
 
 /// The world steps run by hand since boot (tests: whether native world time passed during one).
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/world_steps_run")]
 fn world_steps_run() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
@@ -128,6 +143,7 @@ fn world_steps_run() -> Result<HostValue> {
 /// Test hook: makes the next frame step the world once, so the pipe devices' law
 /// runs for a full [`PIPE_DEVICE_PERIOD`] (a deterministic step for a DM test that
 /// built a device by hand).
+/// @dm-signature () -> null
 #[auxmacros::bind("/proc/frame_force_devices")]
 fn frame_force_devices() -> Result<HostValue> {
     CLOCK.with_borrow_mut(|c| c.force_step = true);
@@ -138,6 +154,7 @@ fn frame_force_devices() -> Result<HostValue> {
 /// last frame (`0`: no pacing, just drain: a test that ran steps by hand),
 /// `budget` how many normal/background wakes to take (urgent ones are never
 /// limited). Returns the outbox page.
+/// @dm-signature (elapsed: num, budget: num) -> list
 #[auxmacros::bind("/proc/frame")]
 fn frame(elapsed: HostValue, budget: HostValue) -> Result<HostValue> {
     let elapsed = whole(&elapsed, "elapsed")?;
@@ -209,6 +226,14 @@ pub(crate) fn run(elapsed: u32, budget: usize) -> Result<Vec<f32>> {
             NOTICE_PIPE_DEVICE as f32,
             &[r[1], r[2], r[3]],
         );
+    }
+
+    // Services a failed dock edit left behind follow their connection again (none: free).
+    world::settle_dock_services();
+    // A dock pass moved pipe regions since the last frame: one notice.
+    if crate::pipes::take_dock_topology() {
+        #[allow(clippy::cast_precision_loss)]
+        record(&mut out, REC_NOTICE, 0.0, NOTICE_PIPE_DOCK as f32, &[]);
     }
 
     // Wakes: a plain channel change is CHANGED, everything else CROSSED.
@@ -421,33 +446,78 @@ fn publish_address_space() {
     }
 }
 
-/// A fragmented 64-bit host can spend hundreds of milliseconds walking regions.
-/// Keep process counters independent of the slower address walk. Never wait for
-/// fragmentation telemetry. The worker lives only in the executable host.
-#[cfg(all(windows, feature = "inproc"))]
-fn request_address_space_sample() {
-    use std::sync::{OnceLock, mpsc};
-    static WORKER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
-    let worker = WORKER.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel(1);
-        std::thread::Builder::new()
+/// Walking a fragmented address space can take longer than a whole tick.
+/// The world owns one worker. Coalesce requests and wake it immediately
+/// on shutdown so no callback can run after the DLL is unloaded.
+#[cfg(windows)]
+struct AddressSampler {
+    latest: std::sync::Arc<std::sync::Mutex<Option<OsReading>>>,
+    requests: std::sync::mpsc::SyncSender<()>,
+    worker: std::thread::JoinHandle<()>,
+}
+
+#[cfg(windows)]
+static ADDRESS_SAMPLER: std::sync::Mutex<Option<AddressSampler>> = std::sync::Mutex::new(None);
+
+#[cfg(windows)]
+fn request_address_space_sample() -> Option<OsReading> {
+    use std::sync::mpsc;
+    let mut slot = ADDRESS_SAMPLER.try_lock().ok()?;
+    if slot.is_none() {
+        let (requests, rx) = mpsc::sync_channel(1);
+        let latest = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let output = latest.clone();
+        let worker = std::thread::Builder::new()
             .name("vg-memory-sample".into())
             .spawn(move || {
+                let mut scanned: Option<std::time::Instant> = None;
                 while rx.recv().is_ok() {
+                    // The DLL must also keep Windows process queries off the game
+                    // thread. Publish before scanning and never hold the result
+                    // lock across either OS call. Dropping requests wakes recv.
                     let start = std::time::Instant::now();
-                    publish_address_space();
+                    let reading = os_reading();
+                    if let Ok(mut value) = output.lock() {
+                        *value = Some(reading);
+                    }
                     crate::metrics::registry()
-                        .gauge("process.virtual_scan_ms")
+                        .gauge("process.machine_sample_ms")
                         .set(start.elapsed().as_secs_f64() * 1000.0);
-                    std::thread::sleep(OS_READING_PERIOD.saturating_sub(start.elapsed()));
+                    if scanned.is_none_or(|at| at.elapsed() >= OS_READING_PERIOD) {
+                        let at = std::time::Instant::now();
+                        scanned = Some(at);
+                        publish_address_space();
+                        crate::metrics::registry()
+                            .gauge("process.virtual_scan_ms")
+                            .set(at.elapsed().as_secs_f64() * 1000.0);
+                    }
+                    while let Some(left) = std::time::Duration::from_millis(250).checked_sub(start.elapsed()) {
+                        match rx.recv_timeout(left) {
+                            Ok(()) => (),
+                            Err(mpsc::RecvTimeoutError::Timeout) => break,
+                            Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                        }
+                    }
                 }
-            })
-            .map_err(|err| eprintln!("cannot start address space sampler: {err}"))
-            .ok()
-            .map(|_| tx)
-    });
-    if let Some(tx) = worker {
-        let _ = tx.try_send(());
+            });
+        match worker {
+            Ok(worker) => *slot = Some(AddressSampler { latest, requests, worker }),
+            Err(err) => eprintln!("cannot start address space sampler: {err}"),
+        }
+    }
+    let sampler = slot.as_ref()?;
+    let _ = sampler.requests.try_send(());
+    sampler.latest.try_lock().ok().and_then(|v| *v)
+}
+
+#[cfg(windows)]
+pub(crate) fn stop_address_sampler() {
+    let mut slot = ADDRESS_SAMPLER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(AddressSampler { requests, worker, .. }) = slot.take() {
+        drop(requests);
+        if worker.join().is_err() {
+            eprintln!("address space sampler panicked");
+        }
     }
 }
 
@@ -525,10 +595,6 @@ fn os_reading() -> OsReading {
                     .set(memory.sizes[6] as f64);
             }
         }
-        #[cfg(not(feature = "inproc"))]
-        publish_address_space();
-        #[cfg(feature = "inproc")]
-        request_address_space_sample();
         let mut io = IoCounters::default();
         if GetProcessIoCounters(process, &mut io) != 0 {
             reading.io_ops = io.read_ops + io.write_ops + io.other_ops;
@@ -612,38 +678,12 @@ thread_local! {
     static OS_LAST: std::cell::Cell<Option<(std::time::Instant, OsReading)>> = const { std::cell::Cell::new(None) };
 }
 
-// A machine-wide OS query can itself block for hundreds of milliseconds
-// after the frame timer stopped. The executable host consumes completed
-// readings only. Demand is coalesced and a pending read never blocks play.
-// A dynamically unloaded library must not leave a sampler thread behind.
-#[cfg(all(windows, feature = "inproc"))]
-fn latest_machine_reading() -> Option<OsReading> {
-    use std::sync::{Mutex, OnceLock, mpsc};
-    static LATEST: Mutex<Option<OsReading>> = Mutex::new(None);
-    static SAMPLER: OnceLock<Option<mpsc::SyncSender<()>>> = OnceLock::new();
-    let tx = SAMPLER.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel(1);
-        std::thread::Builder::new().name("vg-machine-sample".into()).spawn(move || {
-            while rx.recv().is_ok() {
-                let at = std::time::Instant::now();
-                let reading = os_reading();
-                if let Ok(mut slot) = LATEST.lock() {
-                    *slot = Some(reading);
-                }
-                crate::metrics::registry().gauge("process.machine_sample_ms")
-                    .set(at.elapsed().as_secs_f64() * 1000.);
-                std::thread::sleep(std::time::Duration::from_millis(250).saturating_sub(at.elapsed()));
-            }
-        }).map_err(|err| eprintln!("cannot start OS sampler: {err}")).ok().map(|_| tx)
-    }).as_ref()?;
-    let _ = tx.try_send(());
-    LATEST.try_lock().ok().and_then(|slot| *slot)
-}
-
+// Read only completed samples on both Windows hosts. The first request
+// can return None, and a busy sampler never delays simulation.
 fn frame_os_reading() -> Option<OsReading> {
-    #[cfg(all(windows, feature = "inproc"))]
-    { latest_machine_reading() }
-    #[cfg(not(all(windows, feature = "inproc")))]
+    #[cfg(windows)]
+    { request_address_space_sample() }
+    #[cfg(not(windows))]
     { Some(os_reading()) }
 }
 
@@ -661,21 +701,30 @@ fn os_reading_recent(now: std::time::Instant) -> OsReading {
 
 thread_local! {
     /// Every lap of the frame in progress (the nested `pace_*` ones too): `(phase, microseconds)`.
-    static TRACE: std::cell::RefCell<Vec<(String, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TRACE: std::cell::RefCell<Vec<(&'static str, u64)>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// Adds one lap to the cumulative counter and to the trace of the frame in progress.
-pub(crate) fn trace_lap(phase: &str, us: u64) {
-    crate::metrics::registry()
-        .counter(&format!("frame.us.{phase}"))
-        .add(us);
-    // The worst single lap of each phase (`frame.max_us.*`): a spike every few seconds hides in the cumulative counters.
-    let worst = crate::metrics::registry().gauge(&format!("frame.max_us.{phase}"));
-    #[allow(clippy::cast_precision_loss)]
-    if us as f64 > worst.get() {
-        worst.set(us as f64);
+pub(crate) fn trace_lap(phase: &'static str, us: u64) {
+    // Every lap name is static. Resolve its registry handles once per thread,
+    // avoiding two formatted keys and two registry locks per phase per tick.
+    use vg_core::metrics::{Counter, Gauge};
+    thread_local! {
+        static LAPS: std::cell::RefCell<std::collections::HashMap<&'static str, (Counter, Gauge)>> =
+            std::cell::RefCell::new(std::collections::HashMap::new());
     }
-    TRACE.with_borrow_mut(|t| t.push((phase.to_owned(), us)));
+    LAPS.with_borrow_mut(|laps| {
+        let (total, worst) = laps.entry(phase).or_insert_with(|| {
+            let registry = crate::metrics::registry();
+            (registry.counter(&format!("frame.us.{phase}")), registry.gauge(&format!("frame.max_us.{phase}")))
+        });
+        total.add(us);
+        #[allow(clippy::cast_precision_loss)]
+        if us as f64 > worst.get() {
+            worst.set(us as f64);
+        }
+    });
+    TRACE.with_borrow_mut(|t| t.push((phase, us)));
 }
 
 impl PhaseTimer {
@@ -694,7 +743,7 @@ impl PhaseTimer {
         timer
     }
 
-    fn lap(&mut self, phase: &str) {
+    fn lap(&mut self, phase: &'static str) {
         let now = std::time::Instant::now();
         #[allow(clippy::cast_possible_truncation)]
         let us = (now - self.at).as_micros() as u64;
@@ -798,6 +847,19 @@ mod tests {
         out
     }
 
+    #[test]
+    fn static_phase_handles_keep_totals_and_reset_frame_trace() {
+        let registry = crate::metrics::registry();
+        let _ = PhaseTimer::start();
+        trace_lap("test_phase", 19);
+        let _ = PhaseTimer::start();
+        trace_lap("test_phase", 7);
+        assert_eq!(registry.counter("frame.us.test_phase").get(), 26);
+        assert_eq!(registry.gauge("frame.max_us.test_phase").get(), 19.0);
+        TRACE.with_borrow(|t| assert_eq!(t.last(), Some(&("test_phase", 7))));
+        TRACE.with_borrow(|t| assert_eq!(t.iter().filter(|(p, _)| *p == "test_phase").count(), 1));
+    }
+
     /// A slow frame files its wall time split into the CPU it used and the time it did not run: the two always add up to the frame. Fixed durations and a
     /// private registry: nothing here depends on how loaded the machine is or on what another test files.
     #[test]
@@ -884,6 +946,25 @@ mod tests {
             20,
             "I/O operations issued"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn address_sampler_restarts_after_world_shutdown() {
+        for _ in 0..2 {
+            let _ = request_address_space_sample();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+            while frame_os_reading().is_none() {
+                assert!(std::time::Instant::now() < deadline, "no completed machine reading");
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let output = ADDRESS_SAMPLER.lock().unwrap().as_ref().unwrap().latest.clone();
+            let guard = output.lock().unwrap();
+            assert!(frame_os_reading().is_none(), "a locked sample must be skipped");
+            drop(guard);
+            stop_address_sampler();
+            assert!(ADDRESS_SAMPLER.lock().unwrap().is_none());
+        }
     }
 
     /// The Windows readings are live, which also proves the structs handed to the API are the size it expects: a process that has run, touched memory and

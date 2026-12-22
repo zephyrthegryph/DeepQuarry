@@ -210,33 +210,33 @@ CAPABILITIES(/mob/living/simple_mob/vore/woof/cass)
 	op("cass_hand_hurt", hand(), ungated(), stance(I_HURT), label("Hit"), then(PROC_REF(cass_interaction_hand_hurt)))
 
 /// The help-stance input of cass_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_help(datum/act/op/A) as num
 	return cass_interaction_hand(A, I_HELP)
 
 /// The disarm-stance input of cass_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_disarm(datum/act/op/A) as num
 	return cass_interaction_hand(A, I_DISARM)
 
 /// The grab-stance input of cass_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_grab(datum/act/op/A) as num
 	return cass_interaction_hand(A, I_GRAB)
 
 /// The hurt-stance input of cass_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_hurt(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand_hurt(datum/act/op/A) as num
 	return cass_interaction_hand(A, I_HURT)
 
 /// Old attack_hand: while playing dead, only a long help-pet revives her (the cass_revive op); any other touch is swallowed. Alive, the normal touch.
-/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/woof/cass/proc/cass_interaction_hand(datum/act/op/A, stance as text) as num
 	if(stat != DEAD)
 		return OP_DECLINE
 	return OP_OK
 
 MSG_DEF(cass/petting, null, "%U% pets %T%.")
 
-/mob/living/simple_mob/vore/woof/cass/proc/playing_dead(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/playing_dead(datum/act/op/A) as num
 	return stat == DEAD
 
-/mob/living/simple_mob/vore/woof/cass/proc/stops_playing_dead(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/stops_playing_dead(datum/act/op/A) as null
 	var/mob/living/carbon/human/M = A.actor
 	set_faction(mob_rules_of(M).faction)
 	revive()
@@ -245,17 +245,17 @@ MSG_DEF(cass/petting, null, "%U% pets %T%.")
 	see_invisible = initial(see_invisible)
 	act_message(src, null, null, MSG_OTHERS("%U% stops playing dead."), runemessage = "%U% stops playing dead")
 
-/mob/living/simple_mob/vore/woof/cass/proc/petting_interrupted(datum/act/op/A)
+/mob/living/simple_mob/vore/woof/cass/proc/petting_interrupted(datum/act/op/A) as null
 	act_message(A.actor, null, null, MSG_OTHERS("The petting was interrupted!!!"), runemessage = "The petting was interrupted")
 
-GLOBAL_VAR_INIT(woof_maximum, 0)
-GLOBAL_VAR_INIT(woof_current, 0)
+GLOBAL_VAR_INIT(woof_maximum, 0) //: num|null
+GLOBAL_VAR_INIT(woof_current, 0) //: num|null
 /mob/living/simple_mob/vore/woof/hostile/aweful
 	endurance = 100
 	var/static/killswitch = FALSE as num
 
 /// Declared setup: join woof population, after the complete parent chain.
-/mob/living/simple_mob/vore/woof/hostile/aweful/proc/join_woof_population()
+/mob/living/simple_mob/vore/woof/hostile/aweful/proc/join_woof_population() as null
 	var/thismany = (rand(25,500)) / 100
 	resize(thismany, animate = FALSE, uncapped = TRUE, ignore_prefs = TRUE)
 	if(!GLOB.woof_current) //all our previous brothers have gone to valhallah
@@ -269,13 +269,13 @@ GLOBAL_VAR_INIT(woof_current, 0)
 
 /mob/living/simple_mob/vore/woof/hostile/aweful
 
-/mob/living/simple_mob/vore/woof/hostile/aweful/on_death(gibbed)
+/mob/living/simple_mob/vore/woof/hostile/aweful/on_death(gibbed as num)
 	. = ..()
 	var/thismany = rand(0,3)
 	if(!thismany || killswitch || GLOB.woof_maximum >= 20)
 		act_message(src, null, null, MSG_OTHERS(span_notice("%U% evaporates into nothing...")))
 		return
-	var/list/possiblewoofs = list(/mob/living/simple_mob/vore/woof/hostile/aweful/melee, /mob/living/simple_mob/vore/woof/hostile/aweful/ranged)
+	var/list/possiblewoofs /*: list(path) */ = list(/mob/living/simple_mob/vore/woof/hostile/aweful/melee, /mob/living/simple_mob/vore/woof/hostile/aweful/ranged)
 	for(var/i = 1 to thismany)
 		var/mob/living/simple_mob/vore/woof/hostile/aweful/woof = pick(possiblewoofs)
 		new woof(loc, src)

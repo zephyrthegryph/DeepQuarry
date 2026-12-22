@@ -11,19 +11,19 @@
 	var/ask_verb = "asks" as text             // Used when sentence ends in a ?
 	var/exclaim_verb = "exclaims" as text     // Used when sentence ends in a !
 	var/whisper_verb as text|null                  // Optional. When not specified speech_verb + quietly/softly is used instead.
-	var/signlang_verb = list("signs", "gestures") // list of emotes that might be displayed if this language has NONVERBAL or SIGNLANG flags
-	var/signlang_verb_understood = list("signs")  // snowflake bs, used only for echo
+	var/signlang_verb = list("signs", "gestures") /* list of emotes that might be displayed if this language has NONVERBAL or SIGNLANG flags */ //: list(text)
+	var/signlang_verb_understood = list("signs") /* snowflake bs, used only for echo */ //: list(text)
 	var/colour = "body" as text               // CSS style to use for strings in this language.
 	var/key = "x" as text                     // Character used to speak in language eg. :o for Unathi.
 	var/flags = NONE as num                     // Various language flags.
-	var/native                        // If set, non-native speakers will have trouble speaking.
-	var/list/syllables                // Used when scrambling text for a non-speaker.
+	var/native                        /* If set, non-native speakers will have trouble speaking. */ //: text|null
+	var/list/syllables /* Used when scrambling text for a non-speaker. */ //: list(text)
 	var/space_chance = 55 as num        // Likelihood of getting a space in the random scramble string
 	var/machine_understands = 1 as num		  // Whether machines can parse and understand this language
-	var/list/partial_understanding	  // List of languages that can /somehwat/ understand it, format is: name = chance of understanding a word
+	var/list/partial_understanding /* List of languages that can /somehwat/ understand it, format is: name = chance of understanding a word */ //: list(text = num)
 	var/ignore_adverb = FALSE as num 		  // For inaudible languages that we dont want adverb for
 
-/datum/language/proc/get_random_name(gender, name_count=2, syllable_count=4, syllable_divisor=2)
+/datum/language/proc/get_random_name(gender as text, name_count=2 as num, syllable_count=4 as num, syllable_divisor=2 as num) as text
 	if(!syllables || !syllables.len)
 		if(gender==FEMALE)
 			return capitalize(pick(GLOB.first_names_female)) + " " + capitalize(pick(GLOB.last_names))
@@ -42,12 +42,12 @@
 	return "[trim(full_name)]"
 
 /// Language name -> its list of remembered scrambles. Kept outside the language singletons: those are frozen definitions, this fills as languages are heard.
-DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scramble_cache), SC_NEVER)
+DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scramble_cache), SC_NEVER) //: list(text = list(text = text))
 
-/proc/build_language_scramble_cache(language_name)
+/proc/build_language_scramble_cache(language_name) as /list /*returns: list(text = text)*/
 	return list()
 
-/datum/language/proc/get_scramble_cache()
+/datum/language/proc/get_scramble_cache() as /list /*returns: list(text = text)*/
 	return CACHED(language_scramble_cache, name)
 
 /* moved to its own file because it was edited so much.
@@ -123,20 +123,20 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 	return scrambled_text
 */
 
-/datum/language/proc/format_message(message, verb)
+/datum/language/proc/format_message(message as text, verb as text) as text
 	return span_message("<span class='[colour]'>[message]</span>")
 
-/datum/language/proc/format_message_plain(message, verb)
+/datum/language/proc/format_message_plain(message as text, verb as text) as text
 	return "[capitalize(message)]"
 
-/datum/language/proc/format_message_radio(message, verb)
+/datum/language/proc/format_message_radio(message as text, verb as text) as text
 	return "<span class='[colour]'>[capitalize(message)]</span>"
 
-/datum/language/proc/get_talkinto_msg_range(message)
+/datum/language/proc/get_talkinto_msg_range(message as text) as num
 	// if you yell, you'll be heard from two tiles over instead of one
 	return (copytext(message, length(message)) == "!") ? 2 : 1
 
-/datum/language/proc/broadcast(mob/living/speaker,message,speaker_mask)
+/datum/language/proc/broadcast(mob/living/speaker,message as text,speaker_mask as text) as null
 	speaker.log_talk("(HIVE) [message]", LOG_SAY)
 
 	grant(speaker, granted_verb(/mob/proc/adjust_hive_range), src)
@@ -153,30 +153,30 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 		var/turf/t = get_turf(speaker)
 		for(var/mob/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			var/turf/b = get_turf(player)
-			if(get_dist(t,b) <= STATE_GET(speaker, mob_misc, hive_lang_range))
+			if(exterior_dist(t,b) <= STATE_GET(speaker, mob_misc, hive_lang_range))
 				player.hear_broadcast(src, speaker, speaker_mask, message)
 	else
 		for(var/mob/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			player.hear_broadcast(src, speaker, speaker_mask, message)
 
-/mob/proc/hear_broadcast(datum/language/language, mob/speaker, speaker_name, message)
+/mob/proc/hear_broadcast(datum/language/language, mob/speaker, speaker_name as text, message as text) as null
 	if((language in languages) && language.check_special_condition(src))
 		var/msg = span_hivemind("[language.name], " + span_name("[speaker_name]") + " [message]")
 		to_chat(src,msg)
 
-/mob/new_player/hear_broadcast(datum/language/language, mob/speaker, speaker_name, message)
+/mob/new_player/hear_broadcast(datum/language/language, mob/speaker, speaker_name as text, message as text)
 	return
 
-/mob/observer/dead/hear_broadcast(datum/language/language, mob/speaker, speaker_name, message)
+/mob/observer/dead/hear_broadcast(datum/language/language, mob/speaker, speaker_name as text, message as text)
 	if(speaker.name == speaker_name || antagHUD)
 		to_chat(src, span_hivemind("[language.name], " + span_name("[speaker_name]") + " ([ghost_follow_link(speaker, src)]) [message]"))
 	else
 		to_chat(src, span_hivemind("[language.name], " + span_name("[speaker_name]") + " [message]"))
 
-/datum/language/proc/check_special_condition(mob/other)
+/datum/language/proc/check_special_condition(mob/other) as num
 	return 1
 
-/datum/language/proc/get_spoken_verb(msg_end)
+/datum/language/proc/get_spoken_verb(msg_end as text) as text
 	switch(msg_end)
 		if("!")
 			return exclaim_verb
@@ -184,7 +184,7 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 			return ask_verb
 	return speech_verb
 
-/datum/language/proc/can_speak_special(mob/speaker)
+/datum/language/proc/can_speak_special(mob/speaker) /*returns: num|/obj/item/organ/external/hand*/
 	. = TRUE
 	if(name != "Noise")	// Audible Emotes
 		if(ishuman(speaker))
@@ -202,7 +202,7 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 						. = TRUE
 
 // Language handling.
-/mob/proc/add_language(language)
+/mob/proc/add_language(language as text) as num
 
 	var/datum/language/new_language = GLOB.all_languages[language]
 
@@ -216,7 +216,7 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 
 	return 1
 
-/mob/proc/remove_language(rem_language)
+/mob/proc/remove_language(rem_language as text) as num
 	var/datum/language/L = GLOB.all_languages[rem_language]
 	. = (L in languages)
 	var/prefix = get_custom_prefix_by_lang(src, L)
@@ -226,19 +226,19 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 	sync_language_state()
 
 /// Brings the MOB_STATE_KNOWS_LANGUAGE key in line with the languages list (call after any write to the list).
-/mob/proc/sync_language_state()
+/mob/proc/sync_language_state() as null
 	var/knows = length(languages) > 0
 	if(mob_state_knows_language(src) != knows)
 		key_set(src, MOB_STATE_KNOWS_LANGUAGE, knows)
 
-/mob/living/remove_language(rem_language)
+/mob/living/remove_language(rem_language /*: /datum/language|text */)
 	var/datum/language/L = GLOB.all_languages[rem_language]
 	if(default_language == L)
 		rel_set(src, nameof(default_language), null)
 	return ..()
 
 // Can we speak this language, as opposed to just understanding it?
-/mob/proc/can_speak(datum/language/speaking)
+/mob/proc/can_speak(datum/language/speaking) as num
 //Prevents someone from speaking a null language.
 	if(!speaking)
 		log_runtime("[src] attempted to speak a null language.")
@@ -260,12 +260,12 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 	return 0
 
 /// What a language is spoken with unless a character edits it: the one prefix it has by default.
-/proc/language_default_prefix(datum/language/L)
+/proc/language_default_prefix(datum/language/L) as text
 	return ",[L.key]"
 
 /// Why a string can't be a language prefix, or null when it can. A prefix is 2 to 4 characters typed at the start of a word, so it must not
 /// read as a word, a radio key (; : .), a say mode (! * ^) or formatting (+ | _). tgui's languageKeyProblem applies the same rule.
-/proc/language_prefix_problem(prefix)
+/proc/language_prefix_problem(prefix as text) as text
 	if(!istext(prefix))
 		return "a language prefix is text"
 	var/size = length_char(prefix)
@@ -279,7 +279,7 @@ DECLARE_SHARED_CACHE(language_scramble_cache, GLOBAL_PROC_REF(build_language_scr
 	return null
 
 /// A saved key from before prefixes were whole strings is one character: it was typed after a comma.
-/proc/language_migrate_prefix(saved)
+/proc/language_migrate_prefix(saved as text) as text
 	return length_char(saved) == 1 ? ",[saved]" : saved
 
 /// Re-checked on the answer: the answerer still knows the language.
@@ -308,7 +308,7 @@ CAPABILITIES(/datum/prompt/text/language_key)
 		return "gone"
 	return (language in answerer.languages) ? null : "language lost"
 
-/proc/transfer_languages(mob/source, mob/target, except_flags)
+/proc/transfer_languages(mob/source, mob/target, except_flags as num) as null
 	for(var/datum/language/L in source.languages)
 		if(L.flags & except_flags)
 			continue
@@ -318,7 +318,7 @@ CAPABILITIES(/datum/prompt/text/language_key)
 				if(!(key in target.language_keys))
 					target.set_language_keys_at(key, L)
 
-/proc/get_custom_prefix_by_lang(mob/our_mob, language)
+/proc/get_custom_prefix_by_lang(mob/our_mob, language /*: /datum/language */) as text
 	if(!our_mob || !our_mob.language_keys.len || !language)
 		return
 
@@ -332,19 +332,19 @@ CAPABILITIES(/datum/prompt/text/language_key)
 #define SCRAMBLE_CACHE_LEN 40
 //basically, how many words can it store that it remembers to use? Upped from 20 to 40, because 20 is very s m a l l
 
-/datum/language/proc/partial_scramble(input, capitalize = FALSE)
+/datum/language/proc/partial_scramble(input as text, capitalize = FALSE as num) as text
 	if(!syllables || !syllables.len)
 		return capitalize ? capitalize(input) : input
 
 	var/static/regex/punctuation = new/regex(@"([.,?!-]+)$")
 	var/static/regex/prefixpunct = new/regex(@"^([.,?!-]+)")
 	var/found = punctuation.Find(input)
-	var/input_ending = ""
+	var/input_ending /*: text */ = ""
 	if (found)
 		input_ending = punctuation.match
 		input = copytext_char(input, 1, found)
 	var/foundprefix = prefixpunct.Find(input)
-	var/input_start = ""
+	var/input_start /*: text */ = ""
 	if (foundprefix)
 		input_start = prefixpunct.match
 		input = copytext_char(input, 1+length(prefixpunct.match))
@@ -361,7 +361,7 @@ CAPABILITIES(/datum/prompt/text/language_key)
 
 	return input_start + input + input_ending
 
-/datum/language/proc/scramble(input, list/known_languages)
+/datum/language/proc/scramble(input as text, list/known_languages /*: list(/datum/language) */) as text
 	var/understand_chance = 0
 	for(var/datum/language/L in known_languages)
 		if(partial_understanding && partial_understanding[L.name])
@@ -369,7 +369,7 @@ CAPABILITIES(/datum/prompt/text/language_key)
 		if(L.partial_understanding && L.partial_understanding[name])
 			understand_chance += L.partial_understanding[name] * 0.5
 	var/scrambled_text = ""
-	var/list/words = splittext(input, " ")
+	var/list/words /*: list(text) */ = splittext(input, " ")
 	for(var/w in words)
 		if(w == "") continue
 		var/nword = w
@@ -392,7 +392,7 @@ CAPABILITIES(/datum/prompt/text/language_key)
 
 	return scrambled_text
 
-/datum/language/proc/scramble_word(input, capitalize = FALSE)
+/datum/language/proc/scramble_word(input as text, capitalize = FALSE as num) as text
 	var/list/scramble_cache = get_scramble_cache()
 	if(!syllables || !syllables.len)
 		return capitalize ? capitalize(stars(input)) : stars(input)
@@ -400,12 +400,12 @@ CAPABILITIES(/datum/prompt/text/language_key)
 	var/static/regex/punctuation = new/regex(@"([.,?!-]+)$")
 	var/static/regex/prefixpunct = new/regex(@"^([.,?!-]+)")
 	var/found = punctuation.Find(input)
-	var/input_ending = ""
+	var/input_ending /*: text */ = ""
 	if (found)
 		input_ending = punctuation.match
 		input = copytext_char(input, 1, found)
 	var/foundprefix = prefixpunct.Find(input)
-	var/input_start = ""
+	var/input_start /*: text */ = ""
 	if (foundprefix)
 		input_start = prefixpunct.match
 		input = copytext_char(input, 1+length(prefixpunct.match))

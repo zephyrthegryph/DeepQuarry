@@ -49,7 +49,7 @@ MSG_DEF_SELF(custom_items/these_dont_look_like_they, "these don't look like they
 	var/to_helmet_cost = -1 as num
 	var/to_suit_cost = -2 as num
 
-	var/owner_ckey = null		//ckey of the kit owner as a string
+	var/owner_ckey = null		/* ckey of the kit owner as a string */ //: text|null
 	var/skip_content_check = FALSE as num	//can we skip the contents check? we generally shouldn't, but this is necessary for rigs/coats with hoods/etc.
 	var/transfer_contents = FALSE as num	//should we transfer the contents across before deleting? we generally shouldn't, esp. in the case of rigs/coats with hoods/etc. note this does nothing if skip is FALSE.
 	var/can_repair = FALSE as num		//can we be used to repair damaged voidsuits when converting them?
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/item/sword/fluff/joanaria)
 	configure(item_combat(force = 15, sharp = TRUE, edge = TRUE))
 	configure(item_sounds(hit = SFX_WEAPONS_BLADESLICE))
 
-/obj/item/sword/fluff/joanaria/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/sword/fluff/joanaria/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 
 	if(default_parry_check(user, attacker, damage_source) && prob(75))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/sword/fluff/joanaria)
 	name = "tactical Knife"
 	desc = "A tactical knife with a small butterly engraved on the blade."
 
-/obj/item/material/knife/tacknife/combatknife/fluff/katarina/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/material/knife/tacknife/combatknife/fluff/katarina/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 
 	if(default_parry_check(user, attacker, damage_source) && prob(75))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
@@ -236,14 +236,14 @@ CAPABILITIES(/obj/item/card/id/centcom/station/fluff/joanbadge)
 	op("joanbadge_flash_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Show"), then(PROC_REF(joanbadge_flash_self)))
 
 /// Old attack_self: flash the badge.
-/obj/item/card/id/centcom/station/fluff/joanbadge/proc/joanbadge_flash_self(datum/act/op/A)
+/obj/item/card/id/centcom/station/fluff/joanbadge/proc/joanbadge_flash_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isliving(user))
 		act_message(user, null, MSG_SELF(span_warning("You display the faded badge.\nIt reads: NT Security.")), \
 			MSG_OTHERS(span_warning("%U% flashes their golden security badge.\nIt reads:NT Security.")))
 	return OP_OK
 
-/obj/item/card/id/centcom/station/fluff/joanbadge/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/card/id/centcom/station/fluff/joanbadge/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	act_message(user, M, MSG_SELF(span_warning("You invade %T%'s personal space, thrusting [src] into their face insistently.")), \
 		MSG_OTHERS(span_warning("%U% invades %T%'s personal space, thrusting [src] into their face insistently.")))
 	return ITEM_INTERACT_SUCCESS
@@ -312,12 +312,12 @@ CAPABILITIES(/obj/item/flag)
 	op("flag_wave_self", in_hand(), label("Wave"), then(PROC_REF(flag_wave_self)))
 
 /// Old attack_self: wave the banner.
-/obj/item/flag/proc/flag_wave_self(datum/act/op/A)
+/obj/item/flag/proc/flag_wave_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(isliving(user))
 		act_message(user, null, MSG_SELF(span_warning("You wave your Banner around.")), MSG_OTHERS(span_warning("%U% waves their Banner around!")))
 
-/obj/item/flag/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/flag/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	act_message(user, M, MSG_SELF(span_warning("You invade %T%'s personal space, thrusting [src] into their face insistently.")), \
 		MSG_OTHERS(span_warning("%U% invades %T%'s personal space, thrusting [src] into their face insistently.")))
 	return ITEM_INTERACT_SUCCESS
@@ -444,7 +444,7 @@ CAPABILITIES(/obj/item/card/id/centcom/station/fluff/aronai)
 	op("show_or_configure", in_hand(), label("Show or configure"), then(PROC_REF(aronai_card_self)))
 
 /// Old attack_self: the card's own "Show" first (as the old ..() did); an unconfigured card takes the user's details.
-/obj/item/card/id/centcom/station/fluff/aronai/proc/aronai_card_self(datum/act/op/A)
+/obj/item/card/id/centcom/station/fluff/aronai/proc/aronai_card_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	if(show_id_card(user))
@@ -532,7 +532,7 @@ CAPABILITIES(/obj/item/clothing/suit/fluff/purp_robes)
 	op("purp_robes_toggle_verb", inputs(hand(), menu(button = "Toggle coat buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle coat buttons"), when(carried()), then(PROC_REF(purp_robes_toggle_verb)))
 
 /// Old verb "Toggle coat buttons".
-/obj/item/clothing/suit/fluff/purp_robes/proc/purp_robes_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/fluff/purp_robes/proc/purp_robes_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return 0
@@ -575,11 +575,11 @@ CAPABILITIES(/obj/item/clothing/head/fluff/pink_tiara)
 	var/state = 0 as num //0 - New, 1 - Paired, 2 - Breaking, 3 - Broken (same as iconstates)
 	special_collar = TRUE
 
-/obj/item/clothing/accessory/collar/khcrystal/proc/show_initial_state()
+/obj/item/clothing/accessory/collar/khcrystal/proc/show_initial_state() as null
 	update_state(0)
 
 // an active crystal finishes its step.
-/obj/item/clothing/accessory/collar/khcrystal/on_destroy(force) //Waitwaitwait
+/obj/item/clothing/accessory/collar/khcrystal/on_destroy(force as num) //Waitwaitwait
 	if(state == 1)
 		crystal_step(null) //Nownownow
 	..()
@@ -595,14 +595,14 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 /obj/item/clothing/accessory/collar/khcrystal/var/tmp/watching = FALSE as num
 
 /// Watches its owner every 2 s once paired; a broken crystal or a lost owner stops it.
-/obj/item/clothing/accessory/collar/khcrystal/proc/crystal_step(datum/act/A)
+/obj/item/clothing/accessory/collar/khcrystal/proc/crystal_step(datum/act/A) as null
 	check_owner()
 	if((state > 1) || !owner)
 		set_watching(FALSE)
 
 
 /// Old attack_self: pair the crystal to its user, once. special_collar: the inherited collar tag self-use steps aside.
-/obj/item/clothing/accessory/collar/khcrystal/proc/khcrystal_pair_self(datum/act/op/A)
+/obj/item/clothing/accessory/collar/khcrystal/proc/khcrystal_pair_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(state > 0) //Can't re-pair, one time only, for security reasons.
 		to_chat(user, span_notice("The [name] doesn't do anything."))
@@ -614,14 +614,14 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 	set_watching(TRUE)
 	return OP_OK
 
-/obj/item/clothing/accessory/collar/khcrystal/proc/check_owner()
+/obj/item/clothing/accessory/collar/khcrystal/proc/check_owner() as null
 	//He's dead, jim
 	if((state == 1) && owner && (owner.stat == DEAD))
 		update_state(2)
 		visible_message(span_warning("The [name] begins flashing red."))
 		after(src, 3 SECONDS, PROC_REF(shatter_into_dust))
 
-/obj/item/clothing/accessory/collar/khcrystal/proc/shatter_into_dust()
+/obj/item/clothing/accessory/collar/khcrystal/proc/shatter_into_dust() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	visible_message(span_warning("The [name] shatters into dust!"))
@@ -631,7 +631,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/khcrystal)
 	name = "broken [initial(name)]"
 	desc = "This seems like a necklace, but the actual pendant is missing."
 
-/obj/item/clothing/accessory/collar/khcrystal/proc/update_state(tostate)
+/obj/item/clothing/accessory/collar/khcrystal/proc/update_state(tostate as num) as null
 	state = tostate
 	set_icon_state("[initial(icon_state)][tostate]")
 
@@ -756,7 +756,7 @@ CAPABILITIES(/obj/item/fluff/dragor_dot)
 	op("dragor_dot_self", in_hand(), then(PROC_REF(dragor_dot_self)))
 
 /// Old attack_self: its owner gains the gender shapeshift verb.
-/obj/item/fluff/dragor_dot/proc/dragor_dot_self(datum/act/op/A)
+/obj/item/fluff/dragor_dot/proc/dragor_dot_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(user.ckey == "pontifexminimus")
 		grant(user, granted_verb(/mob/living/carbon/human/proc/shapeshifter_select_gender), user)
@@ -846,7 +846,7 @@ CAPABILITIES(/obj/item/clothing/accessory/flops)
 	icon_state = "hisstective_badge"
 	fluff_badge = TRUE
 
-/obj/item/clothing/accessory/badge/holo/detective/ruda/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/clothing/accessory/badge/holo/detective/ruda/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	act_message(user, M, MSG_SELF(span_danger("You invade %T%'s personal space, thrusting [src] into their face with an insistent huff.")), \
 		MSG_OTHERS(span_danger("%U% invades %T%'s personal space, thrusting [src] into their face with an insistent huff.")), chat_type = MESSAGE_TYPE_INFO)
 	user.do_attack_animation(M)
@@ -858,7 +858,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/detective/ruda)
 	op("ruda_badge_self", in_hand(), priority(OP_PRIORITY_DEFAULT), label("Display"), then(PROC_REF(ruda_badge_self)))
 
 /// Old attack_self: polish or display the badge.
-/obj/item/clothing/accessory/badge/holo/detective/ruda/proc/ruda_badge_self(datum/act/op/A)
+/obj/item/clothing/accessory/badge/holo/detective/ruda/proc/ruda_badge_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!stored_name)
 		to_chat(user, "You huff along the front of your badge, then rub your sleeve on it to polish it up.")
@@ -894,7 +894,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/detective/ruda)
 	name = "Lesser Form Injector"
 	desc = "Turn the user into their lesser, more primal form."
 
-/obj/item/fluff/injector/monkey/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/fluff/injector/monkey/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(user == M) //Is the person using it on theirself?
 		if(ishuman(M)) //If so, monkify them.
@@ -911,7 +911,7 @@ CAPABILITIES(/obj/item/clothing/accessory/badge/holo/detective/ruda)
 	name = "Numbing Venom Injector"
 	desc = "Injects the user with a high dose of some type of chemical, causing any chemical glands they have to kick into overdrive and create the production of a numbing enzyme that is injected via bites.."
 
-/obj/item/fluff/injector/numb_bite/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/fluff/injector/numb_bite/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(user == M) //Is the person using it on theirself?
 		if(ishuman(M)) //Give them numbing bites.
@@ -972,7 +972,7 @@ CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 		name = "[base_name]"
 	..()
 
-/obj/item/melee/baton/fluff/stunstaff/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/baton/fluff/stunstaff/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(wielded && default_parry_check(user, attacker, damage_source) && prob(30))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		play_sfx(src, SFX_WEAPONS_PUNCHMISS, 2, extrarange = 0)
@@ -988,7 +988,7 @@ CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/melee/baton/fluff/stunstaff/dropped(mob/user, equipping, slot)
+/obj/item/melee/baton/fluff/stunstaff/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(wielded)
 		set_wielded(FALSE)
@@ -997,7 +997,7 @@ CAPABILITIES(/obj/item/melee/baton/fluff/stunstaff)
 // special_handling: the inherited baton "Toggle" steps aside for this.
 
 /// Old attack_self: switch the staff on or off.
-/obj/item/melee/baton/fluff/stunstaff/proc/stunstaff_toggle_self(datum/act/op/A)
+/obj/item/melee/baton/fluff/stunstaff/proc/stunstaff_toggle_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(bcell && bcell.charge > hitcost)
 		set_status(!status)
@@ -1042,7 +1042,7 @@ CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
 	var/active_w_class as num|null
 	var/active_embed_chance = 0 as num
 
-/obj/item/melee/fluffstuff/proc/activate(mob/living/user)
+/obj/item/melee/fluffstuff/proc/activate(mob/living/user) as null
 	if(active)
 		return
 	active = 1
@@ -1054,7 +1054,7 @@ CAPABILITIES(/obj/item/storage/backpack/fluff/stunstaff)
 	set_w_class(active_w_class)
 	play_sfx(src, SFX_WEAPONS_SPARKLE)
 
-/obj/item/melee/fluffstuff/proc/deactivate(mob/living/user)
+/obj/item/melee/fluffstuff/proc/deactivate(mob/living/user) as null
 	if(!active)
 		return
 	play_sfx(src, SFX_WEAPONS_SPARKLE)
@@ -1071,7 +1071,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff)
 	op("fluffstuff_toggle_self", in_hand(), label("Toggle"), then(PROC_REF(fluffstuff_toggle_self)))
 
 /// Old attack_self: activate or deactivate the blade.
-/obj/item/melee/fluffstuff/proc/fluffstuff_toggle_self(datum/act/op/A)
+/obj/item/melee/fluffstuff/proc/fluffstuff_toggle_self(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	if (active)
 		if (CLUMSY_HARM_CHANCE(user))
@@ -1108,7 +1108,7 @@ CAPABILITIES(/obj/item/melee/fluffstuff/wolfgirlsword)
 	configure(item_combat(force = 1))
 
 
-/obj/item/melee/fluffstuff/wolfgirlsword/dropped(mob/user, equipping, slot)
+/obj/item/melee/fluffstuff/wolfgirlsword/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(!istype(loc,/mob))
 		deactivate(user)
@@ -1240,14 +1240,14 @@ CAPABILITIES(/obj/item/rig/nikki)
 	op("nikki_rig_module_item", item(/obj/item/rig_module), label("Install module"), then(PROC_REF(nikki_rig_module_item)))
 
 /// Requirement: with the panel open, only mounted size guns go in.
-/obj/item/rig/nikki/proc/accepts_module(mob/user, atom/target, obj/item/held)
+/obj/item/rig/nikki/proc/accepts_module(mob/user, atom/target, obj/item/held) as num|text
 	if(open && !istype(held, /obj/item/rig_module/mounted/sizegun))
 		return "it only accepts mounted size gun modules"
 	return TRUE
 
 /// Old attackby: this thing accepts ONLY mounted sizeguns (the requirement). Accepted modules fall through to the rig's own install.
 
-/obj/item/rig/nikki/proc/nikki_rig_module_item(datum/act/op/A)
+/obj/item/rig/nikki/proc/nikki_rig_module_item(datum/act/op/A) as num
 	var/refusal = accepts_module(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -1386,9 +1386,9 @@ CAPABILITIES(/obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette
 	setup(PROC_REF(stock_loops))
 
 /// Its knife and vial loops, with a knife and a vial in them (setup()).
-/obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette/proc/stock_loops()
+/obj/item/clothing/accessory/storage/ritualharness/fluff/antoinette/proc/stock_loops() as null
 	hold.size_grid_for(2, ITEMSIZE_SMALL)
-	var/static/list/holds = list(/obj/item/material/knife, /obj/item/reagent_containers/glass/bottle)
+	var/static/list/holds /*: list(path) */ = list(/obj/item/material/knife, /obj/item/reagent_containers/glass/bottle)
 	hold.restrict_hold(holds)
 
 	new /obj/item/material/knife/machete/hatchet/unathiknife/fluff/antoinette(hold)
@@ -1504,7 +1504,7 @@ CAPABILITIES(/obj/item/toy/plushie/fluff/lemonplush)
 	pokephrase = "Gecker!"
 	special_handling = TRUE
 
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/search_done(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/search_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!stored_item)
 		return
@@ -1522,23 +1522,23 @@ CAPABILITIES(/obj/item/toy/plushie/fluff/seona_mofuorb)
 	op("mofuorb_punch", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Punch"), then(PROC_REF(mofuorb_punch)))
 
 /// Old attack_self: search it, or hug, punch, strangle or poke it.
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_hug(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_hug(datum/act/op/A) as num
 	return mofuorb_squeeze(A.actor, I_HELP)
 
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_poke(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_poke(datum/act/op/A) as num
 	return mofuorb_squeeze(A.actor, I_DISARM)
 
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_strangle(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_strangle(datum/act/op/A) as num
 	return mofuorb_squeeze(A.actor, I_GRAB)
 
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_punch(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_punch(datum/act/op/A) as num
 	return mofuorb_squeeze(A.actor, I_HURT)
 
 /// Something is stored in the opened plushie to find.
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/search_ready(datum/act/op/A)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/search_ready(datum/act/op/A) /*returns: path*/
 	return stored_item && read_once(opened) ? null : /datum/msg/req_failed
 
-/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_squeeze(mob/user, stance)
+/obj/item/toy/plushie/fluff/seona_mofuorb/proc/mofuorb_squeeze(mob/user, stance as text) as num
 	if(ELAPSED(src, last_message, CLOCK_WORLD) <= 5 SECONDS)
 		return OP_OK
 	if(stance == I_HELP)

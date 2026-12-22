@@ -1,4 +1,4 @@
-/datum/objective/capture/proc/gen_amount_goal()
+/datum/objective/capture/proc/gen_amount_goal() as num
 	target_amount = rand(5,10)
 	set_explanation_text("Accumulate [target_amount] capture points.")
 	return target_amount

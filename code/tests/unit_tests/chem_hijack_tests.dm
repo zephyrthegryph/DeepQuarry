@@ -6,7 +6,7 @@
 
 /// What stands in the way of `R` in a beaker holding exactly what it takes (and its catalysts), a few times over, at the middle of its ideal band: null when no declared
 /// recipe holds there and none fires in the settle, else a line naming the recipe or what the beaker holds.
-/datum/unit_test/proc/chem_hijack_of(datum/chem_route/R)
+/datum/unit_test/proc/chem_hijack_of(datum/chem_route/R) as text
 	var/celsius = chem_ideal_celsius(R)
 	var/obj/item/reagent_containers/glass/beaker/B = blk_beaker(celsius)
 	for(var/take_id in R.takes)
@@ -45,7 +45,7 @@
 	is_sweep_test = TRUE
 
 /// The routes this run checks.
-/datum/unit_test/chem_no_recipe_hijacks_sweep/proc/routes_to_check()
+/datum/unit_test/chem_no_recipe_hijacks_sweep/proc/routes_to_check() as /list
 	return chem_plain_product_routes()
 
 /datum/unit_test/chem_no_recipe_hijacks_sweep/Run()
@@ -74,7 +74,7 @@
 	return found
 
 /// The declared reagent rule with this id, or null.
-/datum/unit_test/proc/chem_declared_rule(rule_id)
+/datum/unit_test/proc/chem_declared_rule(rule_id as text) as /datum/xform
 	for(var/datum/xform/X as anything in xform_all_rules())
 		if(X.medium == MEDIUM_REAGENTS && !X.route_id && X.id == rule_id)
 			return X

@@ -13,14 +13,14 @@
 
 
 /// The name and the epitaph are asked, then carved.
-/obj/item/material/gravemarker/proc/name_question(datum/act/A)
+/obj/item/material/gravemarker/proc/name_question(datum/act/A) as text
 	return "Who is \the [src.name] for?"
 
-/obj/item/material/gravemarker/proc/epitaph_question(datum/act/A)
+/obj/item/material/gravemarker/proc/epitaph_question(datum/act/A) as text
 	return "What message should \the [src.name] have?"
 
 /// The answers are carved in.
-/obj/item/material/gravemarker/proc/carved(datum/act/op/A)
+/obj/item/material/gravemarker/proc/carved(datum/act/op/A) as num
 	var/datum/prompt/name_answer = A.step_answer("name")
 	var/datum/prompt/epitaph_answer = A.step_answer("epitaph")
 	var/carving_1 = sanitizeSafe(name_answer?.value, MAX_NAME_LEN)
@@ -34,16 +34,16 @@
 		set_epitaph(epitaph + carving_2)
 	return OP_OK
 
-/obj/item/material/gravemarker/proc/wrench_started(datum/act/op/A)
+/obj/item/material/gravemarker/proc/wrench_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/item/material/gravemarker/proc/wrench_begins(datum/act/op/A)
+/obj/item/material/gravemarker/proc/wrench_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start carving \the [src.name].", "[A.actor] starts carving \the [src.name].")
 
-/obj/item/material/gravemarker/proc/wrench_duration(datum/act/op/A)
+/obj/item/material/gravemarker/proc/wrench_duration(datum/act/op/A) as num
 	return material.strength
 
-/obj/item/material/gravemarker/proc/wrench_act_tool_done(datum/act/op/A)
+/obj/item/material/gravemarker/proc/wrench_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/material/refund_material = material
 	var/turf/location = get_turf(src)
@@ -55,9 +55,9 @@
 
 /obj/item/material/gravemarker/examine(mob/user)
 	. = ..()
-	if(grave_name && get_dist(src, user) < 4)
+	if(grave_name && exterior_dist(src, user) < 4)
 		. += "Here Lies [grave_name]"
-	if(epitaph && get_dist(src, user) < 2)
+	if(epitaph && exterior_dist(src, user) < 2)
 		. += epitaph
 
 /obj/item/material/gravemarker/draw(datum/look/look)
@@ -86,14 +86,14 @@ MSG_DEF_SELF(gravemarker/placing, "You begin to place %T%.")
 MSG_DEF_SELF(gravemarker/occupied, "There's already something there.")
 
 /// Requirement: the actor stands on a turf.
-/obj/item/material/gravemarker/proc/on_turf(datum/act/op/A)
+/obj/item/material/gravemarker/proc/on_turf(datum/act/op/A) /*returns: path*/
 	return (read_once(isturf(A.actor.loc))) ? null : /datum/msg/req_silent // where the actor stands is asked when the click is made
 
 /// Requirement: no marker stands where the actor does.
-/obj/item/material/gravemarker/proc/spot_free(datum/act/op/A)
+/obj/item/material/gravemarker/proc/spot_free(datum/act/op/A) /*returns: path*/
 	return (!read_once(locate(/obj/structure/gravemarker, A.actor.loc))) ? null : MSG(gravemarker/occupied) // what stands where the actor does is asked when the click is made
 
-/obj/item/material/gravemarker/proc/place_done(datum/act/op/A)
+/obj/item/material/gravemarker/proc/place_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!isturf(user.loc) || locate(/obj/structure/gravemarker, user.loc))
 		return OP_OK

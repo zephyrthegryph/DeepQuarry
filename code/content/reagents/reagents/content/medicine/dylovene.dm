@@ -16,7 +16,7 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 	species_strength = alist(IS_SLIME = 0.66)
 
-/datum/reagent/dylovene/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/dylovene/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 	// Kept: a dose-gated status effect, not a factor or a strength.
 	if(alien == IS_SLIME && dose >= 15)

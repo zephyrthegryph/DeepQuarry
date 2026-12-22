@@ -11,7 +11,7 @@ CAPABILITIES(/obj/item/pack/spaceball)
 	owns_many(nameof(cards), starts = PROC_REF(starting_cards))
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/pack/spaceball/proc/starting_cards()
+/obj/item/pack/spaceball/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/P
 	var/i
 	var/year = 300 + text2num(time2text(world.timeofday, "YYYY"))

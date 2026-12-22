@@ -52,12 +52,12 @@ CAPABILITIES(/datum/exonet_log_panel)
 	return data
 
 // Show Text Messages verb now opens a structured TGUI panel.
-/mob/observer/dead/proc/show_text_messages()
+/mob/observer/dead/proc/show_text_messages() as null
 	if(!exonet_log_panel_cache)
 		rel_set(src, nameof(exonet_log_panel_cache), new /datum/exonet_log_panel(src))
 	exonet_log_panel_cache.tgui_interact(src)
 
-/mob/observer/dead/proc/show_text_messages_op(datum/act/op/A)
+/mob/observer/dead/proc/show_text_messages_op(datum/act/op/A) as null
 	show_text_messages()
 
 /// The host this refers to (a relation view: null once that is deleted).

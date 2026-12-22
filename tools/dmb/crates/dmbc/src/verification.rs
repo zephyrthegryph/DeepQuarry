@@ -20,6 +20,13 @@ pub fn run_cli(arguments: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     }) {
         return Err("--verify cannot be combined with internal capture/replay options".into());
     }
+    // A background comparison may finish after another edit. It must never
+    // install its captured image over the active checkout.
+    let expected = arguments
+        .iter()
+        .find_map(|arg| arg.strip_prefix("--verify-pair="))
+        .map(|id| u128::from_str_radix(id, 16))
+        .transpose()?;
     let mut path = None;
     let mut skip = false;
     for arg in arguments.iter().skip(1) {
@@ -46,13 +53,34 @@ pub fn run_cli(arguments: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         .join(".dmbc/verification")
         .join(format!("{}-{nonce}", std::process::id()));
     fs::create_dir_all(&directory)?;
+    let _guard = if expected.is_some() {
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(directory.parent().unwrap().join("background.lock"))?;
+        match file.try_lock() {
+            Ok(()) => Some(file),
+            Err(std::fs::TryLockError::WouldBlock) => {
+                eprintln!("verification skipped: another background comparison is running");
+                fs::remove_dir(&directory)?;
+                return Ok(());
+            }
+            Err(err) => return Err(err.into()),
+        }
+    } else {
+        None
+    };
     let journal = directory.join("inputs");
     let incremental = directory.join("incremental");
     let cold = directory.join("cold");
     let deadline = Instant::now() + Duration::from_secs(285);
     let mut base: Vec<String> = arguments
         .iter()
-        .filter(|arg| !matches!(arg.as_str(), "--verify" | "--progress"))
+        .filter(|arg| {
+            !arg.starts_with("--verify-pair=") && !matches!(arg.as_str(), "--verify" | "--progress")
+        })
         .cloned()
         .collect();
     base.extend([
@@ -64,7 +92,10 @@ pub fn run_cli(arguments: &[String]) -> Result<(), Box<dyn std::error::Error>> {
     let first = run_child(&base, &directory.join("incremental.log"), deadline)?;
     let mut fresh: Vec<String> = arguments
         .iter()
-        .filter(|arg| !matches!(arg.as_str(), "--verify" | "--progress" | "--no-cache"))
+        .filter(|arg| {
+            !arg.starts_with("--verify-pair=")
+                && !matches!(arg.as_str(), "--verify" | "--progress" | "--no-cache")
+        })
         .cloned()
         .collect();
     if let Some(index) = fresh.iter().position(|argument| argument == "--trace") {
@@ -124,6 +155,13 @@ pub fn run_cli(arguments: &[String]) -> Result<(), Box<dyn std::error::Error>> {
         let pair: crate::publish::OutputPair = serde_json::from_slice(&fs::read(
             incremental.join(filename).with_extension("dmb-pair.json"),
         )?)?;
+        if let Some(expected) = expected {
+            if pair.id != expected {
+                return Err(format!("verification produced pair {} instead of requested {expected}; check for concurrent edits; evidence {}", pair.id, directory.display()).into());
+            }
+            eprintln!("native verification passed: incremental, cold and requested pair {expected} agree; evidence {}", directory.display());
+            return Ok(());
+        }
         let explicit_store = arguments
             .windows(2)
             .find(|args| args[0] == "--output-store")
@@ -158,6 +196,28 @@ struct MeasurementPolicy {
     prefixes: Vec<String>,
 }
 fn is_measurement(line: &str) -> bool {
+    // The cached capture reports reuse counters which a no-cache replay
+    // cannot produce. Exclude only known telemetry, not arbitrary native
+    // messages or source diagnostics.
+    if [
+        "native change set: frontend ",
+        "native retention: policy=",
+        "native dependency index: offered=",
+        "native answer diff: request ",
+        "native answer kinds (resolved/carried):",
+        "native answer readers:",
+        "native accumulated:",
+        "native body digests: held=",
+        "native prepared merge: flushes=",
+        "native publication admission: early=",
+        "native source checks:",
+        "native fs watch: directory proofs cached=",
+    ].iter().any(|prefix| line.starts_with(prefix))
+        || line.starts_with("native publication recheck: files=")
+        || line.starts_with("dmbd memory admission:")
+    {
+        return true;
+    }
     static POLICY: std::sync::OnceLock<MeasurementPolicy> = std::sync::OnceLock::new();
     let policy = POLICY.get_or_init(|| {
         let policy: MeasurementPolicy =

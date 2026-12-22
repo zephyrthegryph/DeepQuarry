@@ -15,6 +15,7 @@ use crate::arg::num;
 
 /// How far one step of a reaction goes, in reaction units (`vg_chem::reaction::progress`; DM's `calc_reaction_progress()`).
 /// `reactants` is a flat list `have, ratio, ...`. The caller still takes `min(limit, progress)`.
+/// @dm-signature (limit: num, rate: num, multiplier: num, yield_: num, result_amount: num, product_have: num, min_reaction: num, reactants: list(num)) -> num
 #[auxmacros::bind("/proc/chem_reaction_progress")]
 fn chem_reaction_progress(
     limit: HostValue,
@@ -73,6 +74,7 @@ pub const CHEM_CYCLE_OUT: usize = 5;
 /// One Life cycle of a metabolism holder (`vg_chem::metabolism::cycle`). `args` is flat, 7 values per reagent:
 /// `volume, rate, dose, max_dose, overdose_at, overdose, overdose_mod`. Returns a flat list, 5 per reagent in the same order:
 /// `removed, dose, max_dose, overdosing (0/1), overdose_injury`.
+/// @dm-signature (args_ref: list(num)) -> list
 #[auxmacros::bind("/proc/chem_metabolism_cycle")]
 fn chem_metabolism_cycle(args: HostValue) -> Result<HostValue> {
     let flat = args.held_list()?;
@@ -103,6 +105,7 @@ fn chem_metabolism_cycle(args: HostValue) -> Result<HostValue> {
 }
 
 /// The base overdose injury of one uptake (`vg_chem::metabolism::overdose_injury`), for an overdose() called outside a holder's cycle.
+/// @dm-signature (removed: num, overdose_mod: num, volume: num, overdose: num) -> num
 #[auxmacros::bind("/proc/chem_overdose_injury")]
 fn chem_overdose_injury(
     removed: HostValue,

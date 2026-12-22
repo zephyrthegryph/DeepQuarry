@@ -9,10 +9,10 @@ CAPABILITIES(/obj/item/clothing/suit/armor/reactive_armor_shell)
 	op("reactive_shell_insert_core", item(/obj/item/assembly/signaler/anomaly), label("Insert anomaly core"), then(PROC_REF(reactive_shell_insert_core)))
 
 /// Old attackby: install an anomaly core.
-/obj/item/clothing/suit/armor/reactive_armor_shell/proc/reactive_shell_insert_core(datum/act/op/A)
+/obj/item/clothing/suit/armor/reactive_armor_shell/proc/reactive_shell_insert_core(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
-	var/static/list/anomaly_armour_types = list(
+	var/static/list/anomaly_armour_types /*: list(path = path) */ = list(
 		/obj/effect/anomaly/grav = /obj/item/clothing/suit/armor/reactive/repulse,
 		/obj/effect/anomaly/flux = /obj/item/clothing/suit/armor/reactive/tesla,
 		/obj/effect/anomaly/bluespace = /obj/item/clothing/suit/armor/reactive/teleport,

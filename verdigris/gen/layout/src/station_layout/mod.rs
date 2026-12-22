@@ -3,9 +3,11 @@
 mod content;
 mod contract;
 mod error;
+pub mod expedition;
 mod jobs;
 mod model;
 mod program;
+mod purpose;
 mod render;
 mod structural;
 

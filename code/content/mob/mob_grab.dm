@@ -3,7 +3,7 @@
 ///Process_Grab()
 ///Called by client/Move()
 ///Checks to see if you are grabbing or being grabbed by anything and if moving will affect your grab.
-/client/proc/Process_Grab()
+/client/proc/Process_Grab() as null
 	//if we are being grabbed
 	if(isliving(mob))
 		var/mob/living/L = mob
@@ -37,12 +37,12 @@
 /obj/item/grab/var/tmp/mob/victim_at_make
 
 /// The grab link broke: the victim's shift and layer go back.
-/mob/living/proc/grab_released(obj/item/grab/G)
+/mob/living/proc/grab_released(obj/item/grab/G) as null
 	animate(src, pixel_x = initial(pixel_x), pixel_y = initial(pixel_y), 4, 1, LINEAR_EASING)
 	reset_plane_and_layer()
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The grab links its holder to the victim, or is spent.
-/obj/item/grab/proc/grab_made(mob/living/victim)
+/obj/item/grab/proc/grab_made(mob/living/victim) as null
 	var/mob/living/carbon/human/assailant = loc
 
 	if(!istype(assailant) || !istype(victim) || victim.anchored || !assailant.Adjacent(victim))
@@ -86,7 +86,7 @@
 	return null
 
 //This makes sure that the grab screen object is displayed in the correct hand.
-/obj/item/grab/proc/synch() //why is this needed?
+/obj/item/grab/proc/synch() as null //why is this needed?
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	if(QDELETED(src))
 		return
@@ -97,7 +97,7 @@
 		else
 			hud.screen_loc = ui_lhand
 
-/obj/item/grab/proc/grab_tick()
+/obj/item/grab/proc/grab_tick() as num
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	if(QDELETED(src)) // GC is trying to delete us, we'll kill our processing so we can cleanly GC
 		return PROCESS_KILL
@@ -166,7 +166,7 @@
 
 	adjust_position()
 
-/obj/item/grab/proc/handle_eye_mouth_covering(mob/living/carbon/target, mob/user, target_zone)
+/obj/item/grab/proc/handle_eye_mouth_covering(mob/living/carbon/target, mob/user, target_zone as num) as null
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	var/mob/living/affecting = src?.grab_target()
 	var/announce = (target_zone != last_hit_zone) //only display messages when switching between different target zones
@@ -195,24 +195,20 @@ CAPABILITIES(/obj/item/grab)
 	ref_one(nameof(victim_at_make), /mob)
 	configure(item_worn(flags = DROPDEL | NOSTRIP))
 	op("tighten", in_hand(), label("Tighten grip"), then(PROC_REF(interaction_tighten)))
-	// The hands-on inspection of a grabbed limb (mob_grab_specials.dm): each step starts the next, an interrupted one goes on to the next as well.
-	op("inspect_organ", ai(), begins(PROC_REF(inspect_organ_text)), wait(1 SECOND), on_interrupt(PROC_REF(inspect_organ_grab_failed)), then(PROC_REF(inspect_organ_grab_done)))
-	op("inspect_bones", ai(), wait(2 SECONDS), on_interrupt(PROC_REF(inspect_bones_failed)), then(PROC_REF(inspect_bones_done)))
-	op("inspect_skin", ai(), wait(1 SECOND), on_interrupt(PROC_REF(inspect_skin_failed)), then(PROC_REF(inspect_skin_done)))
+	op("inspect_organ", ai(), takes("zone"), needs(req_capable(), req_adjacent()), begins(PROC_REF(inspect_organ_text)), wait(3 SECONDS), on_interrupt(PROC_REF(inspect_organ_grab_failed)), then(PROC_REF(inspect_organ_grab_done)))
 	// Forcing the grabbed one to the ground (mob_grab_specials.dm): two seconds, the victim staying where they were.
 	op("pin_down", ai(), takes("victim", "from"), wait(2 SECONDS), then(PROC_REF(pin_down_grab_done)))
-	op("inspect_internal", ai(), wait(5 SECONDS), on_interrupt(PROC_REF(inspect_internal_failed)), then(PROC_REF(inspect_internal_done)))
 	owns_one(nameof(hud), starts = /atom/movable/screen/grab)
 	param(nameof(victim_at_make), pos = 1, apply = PROC_REF(grab_made), keep = FALSE)
 
 /// Old attack_self: upgrade the grab.
-/obj/item/grab/proc/interaction_tighten(datum/act/op/A)
+/obj/item/grab/proc/interaction_tighten(datum/act/op/A) as num
 	s_click(hud)
 	return TRUE
 
 //Updating pixelshift, position and direction
 //Gets called on process, when the grab gets upgraded or the assailant moves
-/obj/item/grab/proc/adjust_position()
+/obj/item/grab/proc/adjust_position() as null
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	var/mob/living/affecting = src?.grab_target()
 	if(!affecting)
@@ -259,7 +255,7 @@ CAPABILITIES(/obj/item/grab)
 		if(EAST)
 			animate(affecting, pixel_x =-shift, pixel_y = initial(affecting.pixel_y), 5, 1, LINEAR_EASING)
 
-/obj/item/grab/proc/s_click(atom/movable/screen/S)
+/obj/item/grab/proc/s_click(atom/movable/screen/S) as null
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	if(QDELETED(src))
 		return
@@ -315,7 +311,7 @@ CAPABILITIES(/obj/item/grab)
 	adjust_position()
 
 //This is used to make sure the victim hasn't managed to yackety sax away before using the grab.
-/obj/item/grab/proc/confirm()
+/obj/item/grab/proc/confirm() as num
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	var/mob/living/affecting = src?.grab_target()
 	if(!assailant || !affecting)
@@ -323,13 +319,13 @@ CAPABILITIES(/obj/item/grab)
 		return 0
 
 	if(affecting)
-		if(!isturf(assailant.loc) || ( !isturf(affecting.loc) || assailant.loc != affecting.loc && get_dist(assailant, affecting) > 1) )
+		if(!isturf(assailant.loc) || ( !isturf(affecting.loc) || assailant.loc != affecting.loc && exterior_dist(assailant, affecting) > 1) )
 			spent(src)
 			return 0
 
 	return 1
 
-/obj/item/grab/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/grab/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	if(QDELETED(src))
 		return ITEM_INTERACT_FAILURE
@@ -374,7 +370,7 @@ CAPABILITIES(/obj/item/grab)
 			return ITEM_INTERACT_SUCCESS
 	return ITEM_INTERACT_FAILURE
 
-/obj/item/grab/proc/reset_kill_state()
+/obj/item/grab/proc/reset_kill_state() as null
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	var/mob/living/affecting = src?.grab_target()
 	if(state == GRAB_KILL)
@@ -382,12 +378,12 @@ CAPABILITIES(/obj/item/grab)
 		hud.icon_state = "kill"
 		set_state(GRAB_NECK)
 
-/obj/item/grab/proc/handle_resist()
+/obj/item/grab/proc/handle_resist() as null
 	var/mob/living/carbon/human/assailant = src?.grab_assailant()
 	var/mob/living/affecting = src?.grab_target()
 	var/grab_name
 	var/break_strength = 1
-	var/list/break_chance_table = list(100)
+	var/list/break_chance_table /*: list(num) */ = list(100)
 	switch(state)
 
 		if(GRAB_AGGRESSIVE)
@@ -430,12 +426,12 @@ CAPABILITIES(/obj/item/grab)
 		spent(src)
 
 //returns the number of size categories between affecting and assailant, rounded. Positive means A is larger than B
-/obj/item/grab/proc/size_difference(mob/A, mob/B)
+/obj/item/grab/proc/size_difference(mob/A, mob/B) as num
 	return mob_size_difference(A.get_effective_size(FALSE), B.get_effective_size(TRUE))
 
 #undef UPGRADE_KILL_TIMER
 
 /// Starts both grab action cooldowns (upgrade and special-move) together.
-/obj/item/grab/proc/note_action()
+/obj/item/grab/proc/note_action() as null
 	COOLDOWN_START(src, upgrade_cooldown, UPGRADE_COOLDOWN)
 	COOLDOWN_START(src, action_cooldown, 2 SECONDS)

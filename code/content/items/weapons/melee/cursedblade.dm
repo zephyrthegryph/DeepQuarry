@@ -3,7 +3,7 @@
 	desc = "The red crystal blade's polished surface glints in the light, giving off a faint glow."
 	icon_state = "soulblade"
 	w_class = ITEMSIZE_NORMAL
-	var/list/voice_mobs //The curse of the sword is that it has someone trapped inside.
+	var/list/voice_mobs /* The curse of the sword is that it has someone trapped inside. */ //: list(/mob/living)
 
 CAPABILITIES(/obj/item/melee/cursedblade)
 	configure(item_combat(injury_kind = INJURY_CUT))
@@ -15,14 +15,14 @@ CAPABILITIES(/obj/item/melee/cursedblade)
 	owns_many(nameof(voice_mobs))
 
 
-/obj/item/melee/cursedblade/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/cursedblade/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(default_parry_check(user, attacker, damage_source) && prob(50))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		play_sfx(src, SFX_WEAPONS_PUNCHMISS, 2, extrarange = 0)
 		return 1
 	return 0
 
-/obj/item/melee/cursedblade/proc/ghost_inhabit(mob/candidate)
+/obj/item/melee/cursedblade/proc/ghost_inhabit(mob/candidate) as null
 	if(!isobserver(candidate))
 		return
 	//Handle moving the ghost into the new shell.

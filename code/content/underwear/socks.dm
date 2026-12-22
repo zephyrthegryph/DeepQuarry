@@ -215,7 +215,7 @@
 	icon_state = "pantyhose-stir"
 
 
-/datum/category_item/underwear/socks/generate_image(list/metadata, layer = FLOAT_LAYER, digitigrade = FALSE)
+/datum/category_item/underwear/socks/generate_image(list/metadata, layer = FLOAT_LAYER as num, digitigrade = FALSE as num)
 	if(!icon_state)
 		return
 

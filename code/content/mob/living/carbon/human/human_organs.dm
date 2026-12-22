@@ -1,4 +1,4 @@
-/mob/living/carbon/human/proc/handle_grasp()
+/mob/living/carbon/human/proc/handle_grasp() as null
 	if(!get_equipped_item(SLOT_ID_HAND_L) && !get_equipped_item(SLOT_ID_HAND_R))
 		return
 
@@ -61,14 +61,14 @@
 				fx_sparks(src, 5, FALSE)
 
 //Handles chem traces
-/mob/living/carbon/human/proc/handle_trace_chems()
+/mob/living/carbon/human/proc/handle_trace_chems() as null
 	//New are added for reagents to random organs.
 	for(var/datum/reagent/A in reagents.reagent_list)
 		var/obj/item/organ/O = pick(organs)
 		LAZYSET(O.trace_chemicals, A.name, 100)
 
 // Traitgenes Init genes based on the traits currently active
-/mob/living/carbon/human/proc/sync_dna_traits(refresh_traits, hide_message = TRUE)
+/mob/living/carbon/human/proc/sync_dna_traits(refresh_traits as num, hide_message = TRUE as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE) //Don't. Even. /Think/. About. It.
 	if(!dna || !species)
 		return
@@ -92,13 +92,13 @@
 		flgs |= MUTCHK_HIDEMSG
 	domutcheck( src, null, flgs)
 
-/mob/living/carbon/human/proc/sync_organ_dna()
+/mob/living/carbon/human/proc/sync_organ_dna() as null
 	var/list/all_bits = internal_organ_list()|organs
 	for(var/obj/item/organ/O in all_bits)
 		O.set_dna(dna)
 
 /// A human's biological gender and the DNA that records it (set_gender() on its own changes only the var).
-/mob/living/carbon/human/proc/set_biological_gender(g)
+/mob/living/carbon/human/proc/set_biological_gender(g as text) as null
 	set_gender(g)
 
 	if(dna.GetUIState(DNA_UI_GENDER) != (gender == FEMALE)) // the DNA gender bit disagrees with the gender var
@@ -107,7 +107,7 @@
 
 /// The limbs that are hurt or need care: damage, wounds, a fracture, germs, or a cut-away, bleeding, destroyed, dead or
 /// mutated part. A query over the limbs.
-/mob/living/carbon/human/proc/damaged_limbs() as /list
+/mob/living/carbon/human/proc/damaged_limbs() as /list /*returns: list(/obj/item/organ/external)*/
 	. = list()
 	for(var/obj/item/organ/external/E as anything in organs)
 		if((E.status & (ORGAN_CUT_AWAY|ORGAN_BLEEDING|ORGAN_DESTROYED|ORGAN_DEAD|ORGAN_MUTATED)) || E.is_fractured() || E.germ_level || length(E.get_wounds()))

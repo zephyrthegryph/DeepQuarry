@@ -12,18 +12,18 @@ CAPABILITIES(/obj/effect/fusion_particle_catcher)
 	configure(light_glow(color = COLOR_BLUE))
 	ref_one(nameof(parent), /obj/effect/fusion_em_field)
 
-/obj/effect/fusion_particle_catcher/proc/SetSize(newsize)
+/obj/effect/fusion_particle_catcher/proc/SetSize(newsize as num) as null
 	name = "collector [newsize]"
 	mysize = newsize
 	UpdateSize()
 
-/obj/effect/fusion_particle_catcher/proc/AddParticles(name, quantity = 1)
+/obj/effect/fusion_particle_catcher/proc/AddParticles(name as text, quantity = 1 as num) as num
 	if(parent && parent.size >= mysize)
 		parent.AddParticles(name, quantity)
 		return 1
 	return 0
 
-/obj/effect/fusion_particle_catcher/proc/UpdateSize()
+/obj/effect/fusion_particle_catcher/proc/UpdateSize() as null
 	if(parent.size >= mysize)
 		set_density(TRUE)
 		name = "collector [mysize] ON"

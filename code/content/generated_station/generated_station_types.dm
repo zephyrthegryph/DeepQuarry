@@ -1,11 +1,11 @@
 /// Authored department contract shared by generated station specifications.
 /datum/generated_station_department_definition
-	var/id
+	var/id //: text|null
 	var/name = "Unnamed department" as text
 	var/minimum_area = 1 as num
 	var/maximum_area = 0 as num
-	var/list/requirements
-	var/list/provisions
+	var/list/requirements //: list(/datum/generated_station_capability_requirement)
+	var/list/provisions //: list(/datum/generated_station_capability_provision)
 	var/critical = FALSE as num
 
 CAPABILITIES(/datum/generated_station_department_definition)
@@ -21,11 +21,11 @@ CAPABILITIES(/datum/generated_station_department_definition)
 /// A capability consumed by a department. Providers may be implemented later
 /// by rooms, machinery, networks, or another department.
 /datum/generated_station_capability_requirement
-	var/capability_id
+	var/capability_id //: text|null
 	var/amount = 1 as num
 	var/optional = FALSE as num
 
-/datum/generated_station_capability_requirement/New(new_capability_id, new_amount = 1, new_optional = FALSE)
+/datum/generated_station_capability_requirement/New(new_capability_id as text, new_amount = 1 as num, new_optional = FALSE as num)
 	..()
 	capability_id = new_capability_id
 	amount = new_amount
@@ -33,10 +33,10 @@ CAPABILITIES(/datum/generated_station_department_definition)
 
 /// A capability made available to the station dependency graph.
 /datum/generated_station_capability_provision
-	var/capability_id
+	var/capability_id //: text|null
 	var/amount = 1 as num
 
-/datum/generated_station_capability_provision/New(new_capability_id, new_amount = 1)
+/datum/generated_station_capability_provision/New(new_capability_id as text, new_amount = 1 as num)
 	..()
 	capability_id = new_capability_id
 	amount = new_amount
@@ -47,7 +47,7 @@ CAPABILITIES(/datum/generated_station_department_definition)
 	/// Relation view: this department's definition (owned by the spec's department_definitions).
 	var/tmp/datum/generated_station_department_definition/definition_static
 	var/desired_area = 1 as num
-	var/layout_node_id
+	var/layout_node_id //: text|null
 
 CAPABILITIES(/datum/generated_station_department_instance)
 	ref_one(nameof(definition_static), /datum/generated_station_department_definition)
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/generated_station_department_instance)
 /datum/generated_station_layout_node
 	var/id as text|null
 	var/kind = GENERATED_STATION_NODE_DEPARTMENT as num
-	var/department_instance_id
+	var/department_instance_id //: text|null
 	var/desired_area = 1 as num
 	var/x = 0 as num
 	var/y = 0 as num
@@ -65,22 +65,20 @@ CAPABILITIES(/datum/generated_station_department_instance)
 	/// Circulation-facing tile selected before this department claims any floor area.
 	var/frontage_x = 0 as num
 	var/frontage_y = 0 as num
-	/// Two-wide local-spine strip reserved before territory exclusions are applied.
-	var/list/frontage_reservation
 	var/frontage_spine_vertical = FALSE as num
 	var/frontage_spine_coordinate = 0 as num
 	/// Sparse set of planner-local tiles owned by this department.
-	var/list/territory
+	var/list/territory //: list(text = num)
 	/// Walkable department-local circulation. These cells never belong to a room.
-	var/list/local_circulation
+	var/list/local_circulation //: list(text = num)
 	/// One-cell structural partitions between rooms and local circulation.
-	var/list/partition_walls
+	var/list/partition_walls //: list(text = num)
 	/// Door sockets connecting the department to public circulation.
-	var/list/frontage_sockets
+	var/list/frontage_sockets //: list(/datum/generated_station_door_socket)
 	/// Exterior EVA vestibules reserved before room partitioning.
-	var/list/eva_vestibules
+	var/list/eva_vestibules //: list(/datum/generated_station_eva_vestibule)
 	/// Semantic rooms partitioned from the remaining usable territory.
-	var/list/room_program
+	var/list/room_program //: list(/datum/generated_station_room_allocation)
 
 CAPABILITIES(/datum/generated_station_layout_node)
 	owns_many(nameof(eva_vestibules))
@@ -90,7 +88,6 @@ CAPABILITIES(/datum/generated_station_layout_node)
 /datum/generated_station_layout_node/New()
 	..()
 	territory = list()
-	frontage_reservation = list()
 	local_circulation = list()
 	partition_walls = list()
 	rel_take_all(src, nameof(frontage_sockets))
@@ -98,36 +95,36 @@ CAPABILITIES(/datum/generated_station_layout_node)
 	rel_take_all(src, nameof(room_program))
 
 
-/datum/generated_station_layout_node/proc/owns_tile(x, y)
+/datum/generated_station_layout_node/proc/owns_tile(x, y) as num
 	return territory["[x],[y]"]
 
 /// A room allocation is geometry owned by the planner, not a live-map carving instruction.
 /datum/generated_station_room_allocation
 	var/id as text|null
 	/// Native numeric identifier used by the Rust content blueprint.
-	var/rust_room_id
+	var/rust_room_id //: num|null
 	var/department_node_id as text|null
-	var/role
+	var/role //: text|null
 	/// Exact authored program selected by Rust for this footprint.
-	var/definition_id
-	var/frontage_x
-	var/frontage_y
+	var/definition_id //: text|null
+	var/frontage_x //: num|null
+	var/frontage_y //: num|null
 	/// Walkable room cells; walls and door cells are represented separately.
-	var/list/tiles
+	var/list/tiles //: list(text = num)
 	/// Openings through the room boundary into department-local circulation.
-	var/list/door_sockets
+	var/list/door_sockets //: list(/datum/generated_station_door_socket)
 	/// Exact content program emitted by Rust. DM materialization must not
 	/// re-solve these positions.
-	var/selected_variant
-	var/area_name
-	var/aesthetic_id
-	var/floor_style
-	var/accent_style
-	var/activity_center_x
-	var/activity_center_y
-	var/list/content_circulation
-	var/list/fixture_ids
-	var/occupancy_micros
+	var/selected_variant //: text|null
+	var/area_name //: text|null
+	var/aesthetic_id as text|null
+	var/floor_style //: num|text|null
+	var/accent_style //: num|text|null
+	var/activity_center_x //: num|null
+	var/activity_center_y //: num|null
+	var/list/content_circulation //: list(text = num)
+	var/list/fixture_ids //: list(num)
+	var/occupancy_micros as num|null
 
 CAPABILITIES(/datum/generated_station_room_allocation)
 	owns_many(nameof(door_sockets))
@@ -142,18 +139,18 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 
 /// One exact Rust-authored furnishing or service endpoint.
 /datum/generated_station_fixture_placement
-	var/id
-	var/fixture_id
-	var/x
-	var/y
-	var/direction
-	var/layer
-	var/department_numeric_id
-	var/room_numeric_id
-	var/network_id
-	var/variant
+	var/id //: num|null
+	var/fixture_id as text|null
+	var/x //: num|null
+	var/y //: num|null
+	var/direction as num|null
+	var/layer //: text|null
+	var/department_numeric_id //: num|null
+	var/room_numeric_id //: num|null
+	var/network_id //: text|null
+	var/variant //: num|null
 	var/blocks_movement = FALSE as num
-	var/list/required_access
+	var/list/required_access //: list(text = num)
 
 /datum/generated_station_fixture_placement/New()
 	..()
@@ -161,10 +158,10 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 
 /// Exact utility topology emitted with the Rust content blueprint.
 /datum/generated_station_network_blueprint
-	var/id
-	var/kind
-	var/list/backbone
-	var/list/endpoint_fixture_ids
+	var/id //: text|null
+	var/kind //: text|null
+	var/list/backbone //: list(list(num))
+	var/list/endpoint_fixture_ids //: list(num)
 
 /datum/generated_station_network_blueprint/New()
 	..()
@@ -173,14 +170,14 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 
 /// Planner-owned opening through a structural boundary.
 /datum/generated_station_door_socket
-	var/x
-	var/y
-	var/direction
+	var/x //: num|null
+	var/y //: num|null
+	var/direction //: num|null
 	var/kind = "room" as text
-	var/from_zone_id
-	var/to_zone_id
+	var/from_zone_id //: text|null
+	var/to_zone_id //: text|null
 
-/datum/generated_station_door_socket/New(new_x, new_y, new_direction, new_kind = "room", new_from_zone_id = null, new_to_zone_id = null)
+/datum/generated_station_door_socket/New(new_x as num, new_y as num, new_direction as num, new_kind = "room" as text, new_from_zone_id = null as text, new_to_zone_id = null as text)
 	..()
 	x = new_x
 	y = new_y
@@ -191,12 +188,12 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 
 /// Semantic maintenance opening emitted by the authoritative layout planner.
 /datum/generated_station_maintenance_door
-	var/direction
-	var/owner_node_id
-	var/from_zone_id
-	var/to_zone_id
+	var/direction //: num|null
+	var/owner_node_id //: text|null
+	var/from_zone_id //: text|null
+	var/to_zone_id //: text|null
 
-/datum/generated_station_maintenance_door/New(new_direction, new_owner_node_id, new_from_zone_id, new_to_zone_id)
+/datum/generated_station_maintenance_door/New(new_direction as num, new_owner_node_id as text, new_from_zone_id as text, new_to_zone_id as text)
 	..()
 	direction = new_direction
 	owner_node_id = new_owner_node_id
@@ -205,10 +202,10 @@ CAPABILITIES(/datum/generated_station_room_allocation)
 
 /// Reserved pressure-safe transition at an exterior-facing department boundary.
 /datum/generated_station_eva_vestibule
-	var/id
+	var/id //: text|null
 	var/department_node_id as text|null
-	var/list/tiles
-	var/list/door_sockets
+	var/list/tiles //: list(text = num)
+	var/list/door_sockets //: list(/datum/generated_station_door_socket)
 
 CAPABILITIES(/datum/generated_station_eva_vestibule)
 	owns_many(nameof(door_sockets))
@@ -221,16 +218,16 @@ CAPABILITIES(/datum/generated_station_eva_vestibule)
 
 /// Abstract relationship between two layout vertices.
 /datum/generated_station_layout_edge
-	var/id
-	var/from_node_id
-	var/to_node_id
+	var/id //: text|null
+	var/from_node_id //: text|null
+	var/to_node_id //: text|null
 	var/kind = GENERATED_STATION_EDGE_ADJACENT as num
-	var/service_id
+	var/service_id //: text|null
 	var/minimum_width = 1 as num
 	var/required = TRUE as num
 	/// Public circulation hierarchy used by materialization and diagnostics.
 	var/corridor_class = "connector" as text
-	var/list/path
+	var/list/path //: list(list(num))
 
 /datum/generated_station_layout_edge/New()
 	..()
@@ -239,11 +236,11 @@ CAPABILITIES(/datum/generated_station_eva_vestibule)
 /// One actionable validation finding.
 /datum/generated_station_validation_issue
 	var/severity = GENERATED_STATION_ISSUE_ERROR as num
-	var/code
-	var/message
-	var/subject_id
+	var/code //: text|null
+	var/message //: text|null
+	var/subject_id //: text|null
 
-/datum/generated_station_validation_issue/New(new_severity, new_code, new_message, new_subject_id)
+/datum/generated_station_validation_issue/New(new_severity as num, new_code as text, new_message as text, new_subject_id as text)
 	..()
 	severity = new_severity
 	code = new_code
@@ -252,7 +249,7 @@ CAPABILITIES(/datum/generated_station_eva_vestibule)
 
 /// Immutable-by-convention result returned by station specification validation.
 /datum/generated_station_validation_result
-	var/list/issues
+	var/list/issues //: list(/datum/generated_station_validation_issue)
 
 CAPABILITIES(/datum/generated_station_validation_result)
 	owns_many(nameof(issues))
@@ -262,16 +259,16 @@ CAPABILITIES(/datum/generated_station_validation_result)
 	rel_take_all(src, nameof(issues))
 
 
-/datum/generated_station_validation_result/proc/add(severity, code, message, subject_id = null)
+/datum/generated_station_validation_result/proc/add(severity as num, code as text, message as text, subject_id = null as text) as null
 	rel_add(src, nameof(issues), new /datum/generated_station_validation_issue(severity, code, message, subject_id))
 
-/datum/generated_station_validation_result/proc/is_valid()
+/datum/generated_station_validation_result/proc/is_valid() as num
 	for(var/datum/generated_station_validation_issue/issue in issues)
 		if(issue.severity == GENERATED_STATION_ISSUE_ERROR)
 			return FALSE
 	return TRUE
 
-/datum/generated_station_validation_result/proc/count_severity(severity)
+/datum/generated_station_validation_result/proc/count_severity(severity as num) as num
 	var/count = 0
 	for(var/datum/generated_station_validation_issue/issue in issues)
 		if(issue.severity == severity)
@@ -280,9 +277,13 @@ CAPABILITIES(/datum/generated_station_validation_result)
 
 /// Complete declarative input to a future station layout/materialization pass.
 /datum/generated_station_spec
-	var/id
+	var/list/workplace_cells //: list(text = list(json))
+	var/list/workplace_anchors //: list(text = list(num))
+	var/list/workplace_history //: list(text = json)
+	var/list/workplace_fixtures //: list(list(json))
+	var/id //: text|null
 	var/name = "Generated Station" as text
-	var/seed
+	var/seed as num|null
 	var/maximum_area = 0 as num
 	var/grid_width = 0 as num
 	var/grid_height = 0 as num
@@ -294,25 +295,25 @@ CAPABILITIES(/datum/generated_station_validation_result)
 	var/layout_archetype = "offset_loop" as text
 	/// Unitless quality score used for diagnostics and deterministic candidate selection.
 	var/layout_aesthetic_score = 0 as num
-	var/list/department_definitions
-	var/list/departments
-	var/list/layout_nodes
-	var/list/layout_edges
+	var/list/department_definitions //: list(/datum/generated_station_department_definition)
+	var/list/departments //: list(/datum/generated_station_department_instance)
+	var/list/layout_nodes //: list(/datum/generated_station_layout_node)
+	var/list/layout_edges //: list(/datum/generated_station_layout_edge)
 	/// Immutable-by-convention public circulation mask established before departments.
-	var/list/circulation_tiles
+	var/list/circulation_tiles //: list(text = num)
 	/// Back-of-house walkable topology, physically distinct from public halls.
-	var/list/maintenance_tiles
+	var/list/maintenance_tiles //: list(text = num)
 	/// Maintenance floor coordinates containing access airlocks.
-	var/list/maintenance_doors
+	var/list/maintenance_doors //: list(text = /datum/generated_station_maintenance_door)
 	/// Interstitial coordinates deliberately classified as structural mass.
-	var/list/structural_tiles
+	var/list/structural_tiles //: list(text = num)
 	/// Rust-authored exact furnishing and service network instructions.
-	var/list/fixture_blueprint
-	var/list/network_blueprint
-	var/list/content_quality
+	var/list/fixture_blueprint //: list(/datum/generated_station_fixture_placement)
+	var/list/network_blueprint //: list(/datum/generated_station_network_blueprint)
+	var/list/content_quality //: list(text = json)
 	/// Stable Rust fixture ID -> compile-time DM type path. This registry never
 	/// crosses JSON; it is rebuilt from the authored catalog on the DM side.
-	var/list/fixture_type_registry
+	var/list/fixture_type_registry //: list(text = path)
 
 CAPABILITIES(/datum/generated_station_spec)
 	owns_many(nameof(department_definitions))
@@ -338,13 +339,13 @@ CAPABILITIES(/datum/generated_station_spec)
 	fixture_type_registry = list()
 
 
-/datum/generated_station_spec/proc/validate()
+/datum/generated_station_spec/proc/validate() as /datum/generated_station_validation_result
 	var/datum/generated_station_validation_result/result = new
-	var/list/department_ids = list()
-	var/list/node_ids = list()
-	var/list/edge_ids = list()
+	var/list/department_ids /*: list(text = num) */ = list()
+	var/list/node_ids /*: list(text = num) */ = list()
+	var/list/edge_ids /*: list(text = num) */ = list()
 	var/list/provided_capabilities = list()
-	var/list/territory_owners = list()
+	var/list/territory_owners /*: list(text = text) */ = list()
 	var/total_area = 0
 	for(var/datum/generated_station_department_instance/department in departments)
 		if(!department.id || department_ids[department.id])
@@ -375,8 +376,8 @@ CAPABILITIES(/datum/generated_station_spec)
 			result.add(GENERATED_STATION_ISSUE_ERROR, "layout-node-territory", "Department node has no spatial territory.", node.id)
 		if(!node.owns_tile(node.frontage_x, node.frontage_y))
 			result.add(GENERATED_STATION_ISSUE_ERROR, "layout-node-frontage", "Department frontage is not owned by its territory.", node.id)
-		var/list/room_owners = list()
-		var/list/classified_tiles = list()
+		var/list/room_owners /*: list(text = text) */ = list()
+		var/list/classified_tiles /*: list(text = text) */ = list()
 		for(var/tile_key in node.local_circulation)
 			if(!node.territory[tile_key])
 				result.add(GENERATED_STATION_ISSUE_ERROR, "circulation-outside-territory", "Department circulation leaves its territory at [tile_key].", node.id)
@@ -435,10 +436,10 @@ CAPABILITIES(/datum/generated_station_spec)
 			result.add(GENERATED_STATION_ISSUE_ERROR, "layout-edge-self", "Layout edge cannot connect a node to itself.", edge.id)
 		if(edge.kind == GENERATED_STATION_EDGE_TRANSIT && !length(edge.path))
 			result.add(GENERATED_STATION_ISSUE_ERROR, "layout-edge-route", "Transit edge has no routed corridor path.", edge.id)
-	var/list/reachable = list()
+	var/list/reachable /*: list(text = num) */ = list()
 	if(length(layout_nodes))
 		var/datum/generated_station_layout_node/start = layout_nodes?[1]
-		var/list/frontier = list(start.id)
+		var/list/frontier /*: list(text) */ = list(start.id)
 		reachable[start.id] = TRUE
 		while(length(frontier))
 			var/current = frontier[1]

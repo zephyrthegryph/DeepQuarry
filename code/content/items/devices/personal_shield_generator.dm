@@ -28,7 +28,7 @@
 	var/generator_hit_cost = 100 as num							// Power used when a special effect (such as a bullet being blocked) is performed! Could also be expanded to other things.
 	var/generator_active_cost = 10 as num							// Power used when turned on.
 	var/damage_cost = 25 as num									// 40 damage absorbed per 1000 charge.
-	var/modifier_type = /datum/body_effect/shield_projection	// What type of modifier will it add? Used for variant modifiers!
+	var/modifier_type = /datum/body_effect/shield_projection /* What type of modifier will it add? Used for variant modifiers! */ //: path|null
 
 	var/has_weapon = 1 as num										// Backpack units generally have weapons.
 	var/effect_color = "#99FFFF" as text							// Allows for changing shield colors. Default cyan.
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 /obj/item/personal_shield_generator/get_cell()
 	return bcell
 
-/obj/item/personal_shield_generator/proc/make_active_weapon()
+/obj/item/personal_shield_generator/proc/make_active_weapon() as null
 	if(has_weapon)
 		if(ispath(active_weapon))
 			rel_set(src, nameof(active_weapon), new active_weapon(src, src))
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 			. += "A red flashing 'WARNING' is visible on the display, noting that the cell is unstable and requires replacement."
 
 /// An EMP on a running shield may burn or corrupt its cell (on_notice in its CAPABILITIES).
-/obj/item/personal_shield_generator/proc/shield_generator_emp(datum/act/A)
+/obj/item/personal_shield_generator/proc/shield_generator_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/severity = N.packet.severity
 	if(bcell && shield_active)
@@ -131,42 +131,42 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 				if(prob(25))
 					bcell.emp_act(severity)
 
-/obj/item/personal_shield_generator/ui_action_click(mob/user, actiontype)
+/obj/item/personal_shield_generator/ui_action_click(mob/user, actiontype /*: path */)
 	toggle_shield_effect(user)
 
 /// The toggle_shield_effect op: the verb's effect, as the old resolver ran it.
-/obj/item/personal_shield_generator/proc/toggle_shield_effect_op(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/toggle_shield_effect_op(datum/act/op/A) as num
 	toggle_shield_effect(A.actor, A.held)
 	return OP_OK
 
 /// Requirement: answers null to allow or a reason.
-/obj/item/personal_shield_generator/proc/pred_has_weapon_holds(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/pred_has_weapon_holds(datum/act/op/A) as text
 	return has_weapon ? null : "it has no gun"
 
 /// Why pred_has_weapon_holds refuses: the legacy check's text, else the clause's own reason.
 /// The weapon_toggle_effect op: the verb's effect, as the old resolver ran it.
-/obj/item/personal_shield_generator/proc/weapon_toggle_effect_op(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/weapon_toggle_effect_op(datum/act/op/A) as num
 	weapon_toggle_effect(A.actor, A.held)
 	return OP_OK
 
-/obj/item/personal_shield_generator/proc/interaction_hand(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(loc == user)
 		toggle_shield_effect(user)
 		return TRUE
 	return OP_DECLINE
 
-/obj/item/personal_shield_generator/proc/interaction_alt(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/personal_shield_generator/proc/interaction_alt(datum/act/op/A) as num
+	var/mob/user = A.actor
 	weapon_toggle_effect(user)
 	return TRUE
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). The worn pack is dragged into its wearer's hands.
-/obj/item/personal_shield_generator/proc/drop_input(datum/act/input/A)
+/obj/item/personal_shield_generator/proc/drop_input(datum/act/input/A) as num
 	drag_backpack_with_actor(A.actor)
 	return TRUE
 
-/obj/item/personal_shield_generator/proc/drag_backpack_with_actor(mob/user)
+/obj/item/personal_shield_generator/proc/drag_backpack_with_actor(mob/user) as null
 	if(ismob(src.loc))
 		if(!CanMouseDrop(src, user))
 			return
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 		src.add_fingerprint(user)
 		M.put_in_any_hand_if_possible(src)
 
-/obj/item/personal_shield_generator/proc/interaction_item(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W == active_weapon)
@@ -198,17 +198,17 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 	return TRUE
 
 /// Requirement for the cell grid: the cell comes out with a screwdriver, and the parry cell not at all, as the screwdriver op has it.
-/obj/item/personal_shield_generator/proc/cell_reachable(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/cell_reachable(datum/act/op/A) /*returns: path*/
 	if(istype(grid_taken(A), /obj/item/cell/device/shield_generator/parry))
 		return MSG(shield_generator/no_cell)
 	return grid_screwdriver_held(A)
 
 /// A built-in shield cell (not the parry one): taking it out destroys it.
-/obj/item/personal_shield_generator/proc/cell_builtin(datum/act/A)
+/obj/item/personal_shield_generator/proc/cell_builtin(datum/act/A) /*returns: path*/
 	return (istype(bcell, /obj/item/cell/device/shield_generator) && !istype(bcell, /obj/item/cell/device/shield_generator/parry)) ? null : MSG(shield_generator/no_cell)
 
 /// The screwdriver takes an ordinary cell out; the parry cell stays.
-/obj/item/personal_shield_generator/proc/screwdriver_used(datum/act/op/A)
+/obj/item/personal_shield_generator/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!bcell)
 		return OP_OK
@@ -226,8 +226,8 @@ CAPABILITIES(/obj/item/personal_shield_generator)
 MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 /// "Remove": the built-in cell comes out and is destroyed (re-checked on the answer: still a built-in one, still beside it).
-/obj/item/personal_shield_generator/proc/destroy_cell_answered(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/personal_shield_generator/proc/destroy_cell_answered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(R?.value != "Remove")
 		return OP_OK
 	var/mob/user = A.actor
@@ -240,10 +240,10 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 	return OP_OK
 
 /// The multitool sets the shield's colour.
-/obj/item/personal_shield_generator/proc/shield_color_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/personal_shield_generator/proc/shield_color_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(R?.value)
-		effect_color = R.value
+		effect_color = text_or_null(R.value)
 	return OP_OK
 
 // TODO: EMAG ACT
@@ -255,7 +255,7 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 //Gun stuff
 
-/obj/item/personal_shield_generator/proc/toggle_shield_effect(mob/living/carbon/human/user, obj/item/held)
+/obj/item/personal_shield_generator/proc/toggle_shield_effect(mob/living/carbon/human/user, obj/item/held) as null
 
 	if(!COOLDOWN_FINISHED(cooldowns_view(user), last_special))
 		return
@@ -281,7 +281,7 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 			user.apply_body_effect(modifier_type)
 			play_sfx(src, SFX_WEAPONS_SABERON) //Shield turning off! PLACEHOLDER
 
-/obj/item/personal_shield_generator/proc/weapon_toggle_effect(mob/living/carbon/human/user, obj/item/held) //Make this work on Alt-Click
+/obj/item/personal_shield_generator/proc/weapon_toggle_effect(mob/living/carbon/human/user, obj/item/held) as null //Make this work on Alt-Click
 
 	if(!COOLDOWN_FINISHED(cooldowns_view(user), last_special))
 		return
@@ -305,7 +305,7 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 		if(!user.put_in_hands(active_weapon)) //Detach the gun into the user's hands
 			to_chat(user, span_warning("You need a free hand to hold the gun!"))
 
-/obj/item/personal_shield_generator/proc/personal_shield_generator_step(datum/act/timer/A)
+/obj/item/personal_shield_generator/proc/personal_shield_generator_step(datum/act/timer/A) as null
 	if(!bcell) //They removed the battery midway.
 		if(ishuman(loc)) //We on someone? Tell them it turned off.
 			var/mob/living/carbon/human/user = loc
@@ -344,10 +344,10 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 		return
 
 //checks that the base unit is in the correct slot to be used
-/obj/item/personal_shield_generator/proc/slot_check()
-	var/mob/M = loc
-	if(!istype(M))
+/obj/item/personal_shield_generator/proc/slot_check() as num
+	if(!istype(loc, /mob))
 		return 0 //not equipped
+	var/mob/M = loc
 
 	if(HAS_TAG(src, TAG_WEAR_BACK) && M.get_equipped_item(SLOT_ID_BACK) == src)
 		return 1
@@ -361,11 +361,11 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 
 	return 0
 
-/obj/item/personal_shield_generator/dropped(mob/user, equipping, slot)
+/obj/item/personal_shield_generator/dropped(mob/user, equipping as num, slot as text)
 	..()
 	reattach_gun(user) //A gun attached to a base unit should never exist outside of their base unit or the mob equipping the base unit
 
-/obj/item/personal_shield_generator/proc/reattach_gun(mob/user)
+/obj/item/personal_shield_generator/proc/reattach_gun(mob/user) as null
 	if(!active_weapon) return
 
 	if(ismob(active_weapon.loc))
@@ -400,24 +400,24 @@ MSG_DEF_SELF(shield_generator/no_cell, "There is no removable cell.")
 	var/wielded = 0 as num
 	var/cooldown = 0 as num
 
-/obj/item/gun/energy/gun/generator/proc/link_generator_cell()
+/obj/item/gun/energy/gun/generator/proc/link_generator_cell() as null
 	rel_set(src, nameof(power_supply), shield_generator()?.bcell)
 
-/obj/item/gun/energy/gun/generator/dropped(mob/user, equipping, slot)
+/obj/item/gun/energy/gun/generator/dropped(mob/user, equipping as num, slot as text)
 	..() //update twohanding
 	if(shield_generator())
 		shield_generator().reattach_gun(user)
 
-/obj/item/gun/energy/proc/check_charge(charge_amt) //In case using any other guns.
+/obj/item/gun/energy/proc/check_charge(charge_amt as num) as num //In case using any other guns.
 	return 0
 
-/obj/item/gun/energy/proc/checked_use(charge_amt) //In case using any other guns.
+/obj/item/gun/energy/proc/checked_use(charge_amt as num) as num //In case using any other guns.
 	return 0
 
-/obj/item/gun/energy/gun/generator/check_charge(charge_amt)
+/obj/item/gun/energy/gun/generator/check_charge(charge_amt as num)
 	return (shield_generator().bcell && shield_generator().bcell.check_charge(charge_amt))
 
-/obj/item/gun/energy/gun/generator/checked_use(charge_amt)
+/obj/item/gun/energy/gun/generator/checked_use(charge_amt as num)
 	return (shield_generator().bcell && shield_generator().bcell.checked_use(charge_amt))
 
 //VARIANTS.
@@ -470,7 +470,7 @@ CAPABILITIES(/obj/item/personal_shield_generator/belt)
 CAPABILITIES(/obj/item/personal_shield_generator/belt/mining)
 	op("upgrade", item(/obj/item/borg/upgrade/shield_upgrade), label("Upgrade"), then(PROC_REF(interaction_upgrade)))
 
-/obj/item/personal_shield_generator/belt/mining/proc/interaction_upgrade(datum/act/op/A)
+/obj/item/personal_shield_generator/belt/mining/proc/interaction_upgrade(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/borg/upgrade/shield_upgrade/W = A.held
 	if(modifier_type == /datum/body_effect/shield_projection/mining/strong)

@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/organ/internal/xenos/eggsac/grey/colormatch)
 		/mob/living/carbon/human/proc/transfer_plasma
 		)
 
-/obj/item/organ/internal/xenos/plasmavessel/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/xenos/plasmavessel/handle_organ_proc_special(cycles as num)
 	if(!istype(owner))
 		return
 
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/organ/internal/xenos/eggsac/grey/colormatch)
 
 	adjust_plasma(passive_plasma)
 
-/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0 as num)
+/obj/item/organ/internal/xenos/plasmavessel/proc/adjust_plasma(amount = 0 as num) as null
 	stored_plasma = CLAMP(stored_plasma + amount, 0, max_plasma)
 
 /obj/item/organ/internal/xenos/plasmavessel/grey

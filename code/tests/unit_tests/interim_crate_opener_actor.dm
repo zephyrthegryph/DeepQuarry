@@ -1,10 +1,10 @@
 /// A body nobody plays is put to sleep by its life while the test's clock runs: a controller keeps it awake.
-/datum/unit_test/proc/interim_keep_awake(mob/living/carbon/human/H)
+/datum/unit_test/proc/interim_keep_awake(mob/living/carbon/human/H) as null
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, run_loc_floor_bottom_left)
 	STATE_REF_SET(H, mob_misc, teleop, controller)
 
 /// Assemble the actual wired/electropack trap through its normal item effects.
-/datum/unit_test/proc/interim_rig_crate(obj/structure/closet/crate/crate, mob/living/carbon/human/installer)
+/datum/unit_test/proc/interim_rig_crate(obj/structure/closet/crate/crate, mob/living/carbon/human/installer) as num
 	interim_keep_awake(installer)
 	var/obj/item/stack/cable_coil/cable = allocate(/obj/item/stack/cable_coil, get_turf(crate), 1)
 	TEST_ASSERT(installer.put_in_active_hand(cable), "the installer holds one real cable segment")

@@ -10,7 +10,7 @@
 	var/tmp/obj/machinery/mineral/input
 	var/tmp/obj/machinery/mineral/output
 
-/obj/machinery/mineral/unloading_machine/proc/bind_unloading_markers()
+/obj/machinery/mineral/unloading_machine/proc/bind_unloading_markers() as null
 	for(var/dir in GLOB.cardinal)
 		rel_set(src, nameof(input), locate(/obj/machinery/mineral/input, get_step(src, dir)))
 		if(input_marker())
@@ -26,7 +26,7 @@
 	. = ..()
 	unwatch_input(input_marker())
 
-/obj/machinery/mineral/unloading_machine/proc/toggle_speed(forced)
+/obj/machinery/mineral/unloading_machine/proc/toggle_speed(forced as num) as null
 	if(forced)
 		set_speed_process(forced)
 	else
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/machinery/mineral/unloading_machine)
 	ref_one(nameof(input))
 	ref_one(nameof(output))
 
-/obj/machinery/mineral/unloading_machine/proc/work_step(datum/act/timer/A)
+/obj/machinery/mineral/unloading_machine/proc/work_step(datum/act/timer/A) as num
 	if(!output_marker() || !input_marker() || !(locate_within(input_marker().loc, /obj/structure/ore_box)) && !(locate_within(input_marker().loc, /obj/item)))
 		return PROCESS_KILL
 	if (src.output_marker() && src.input_marker())

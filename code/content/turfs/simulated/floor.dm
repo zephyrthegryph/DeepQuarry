@@ -18,11 +18,11 @@
 	var/base_icon = 'icons/turf/flooring/plating.dmi'
 	var/base_icon_state = "plating" as text
 
-	var/list/old_decals = null
+	var/list/old_decals = null //: list(/icon|/image)
 
 	// Flooring data.
 	/// The icon_state a flooring with a range of variants (has_base_range) was rolled to, rolled once when the flooring is laid; null: the flooring's own.
-	var/flooring_override
+	var/flooring_override as text|null
 	/// Which of the four damaged-plating sprites (dmg1-4) this floor shows once broken or burnt, rolled when it is damaged.
 	var/plating_damage_state = 1 as num
 	var/initial_flooring //: path|null
@@ -39,10 +39,10 @@
 	return (!flooring || flooring.is_plating)
 
 /// The flooring a floor is made with (its constructor param), or its initial one.
-/turf/simulated/floor/var/floortype_at_make // ALLOW(base_vars): the param() var (floor_acts.dm, pos = 1) naming the flooring a floor is made with; read in this type's init as floortype_at_make || initial_flooring
+/turf/simulated/floor/var/floortype_at_make /* ALLOW(base_vars): the param() var (floor_acts.dm, pos = 1) naming the flooring a floor is made with; read in this type's init as floortype_at_make || initial_flooring */ //: path|text|null
 
 /// A floor lays its flooring and may start dirty once it is made.
-/turf/simulated/floor/proc/floor_start()
+/turf/simulated/floor/proc/floor_start() as null
 	var/floortype = floortype_at_make || initial_flooring
 	if(floortype)
 		BOOT_PHASE_BEGIN(bp_lay)
@@ -59,20 +59,20 @@
 /turf/simulated/floor/runtime_after_init()
 	return !!flooring
 
-/turf/simulated/floor/proc/swap_with_old_decals()
+/turf/simulated/floor/proc/swap_with_old_decals() as null
 	var/current_decals = decals
 	set_decals(old_decals)
 	old_decals = current_decals
 
 /// The sprite a flooring with a range of variants is laid with: its base (and the season's) with one of its variant numbers.
-/turf/simulated/floor/proc/rolled_flooring_state()
+/turf/simulated/floor/proc/rolled_flooring_state() as text
 	var/state = flooring.icon_base
 	if(flooring.check_season)
 		state = "[state]-[GLOB.world_time_season]"
 	return "[state][rand(0, flooring.has_base_range)]"
 
 /// Lays `newflooring` on the tile (its tracked flooring, the variant it rolls and the decals that go with the surface). The draw follows by itself.
-/turf/simulated/floor/proc/install_flooring(datum/decl/flooring/newflooring, initializing)
+/turf/simulated/floor/proc/install_flooring(datum/decl/flooring/newflooring, initializing as num) as null
 	if(is_plating() && !initializing) // Plating -> Flooring
 		swap_with_old_decals()
 	BOOT_PHASE_BEGIN(bp_rel)
@@ -92,7 +92,7 @@
 
 //This proc will set the flooring to its plating (or to nothing) and the draw shows the result.
 //The edges of the grass tiles around follow through the adjacency index.
-/turf/simulated/floor/proc/make_plating(place_product)
+/turf/simulated/floor/proc/make_plating(place_product as num) as null
 	for(var/obj/effect/decal/writing/W in turf_contents_of_type(src, /obj/effect/decal/writing))
 		spent(W)
 
@@ -125,7 +125,7 @@
 /turf/simulated/floor/can_engrave()
 	return (!flooring || flooring.can_engrave)
 
-/turf/simulated/floor/proc/cause_slip(mob/living/M)
+/turf/simulated/floor/proc/cause_slip(mob/living/M) as null
 	PROTECTED_PROC(TRUE)
 	return
 
@@ -135,7 +135,7 @@
 	return TRUE
 
 /// Old click_alt: graffiti with the held item; otherwise the default alt-click.
-/turf/simulated/floor/proc/floor_graffiti_alt(datum/act/op/A)
+/turf/simulated/floor/proc/floor_graffiti_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isliving(user))
 		var/mob/living/livingUser = user

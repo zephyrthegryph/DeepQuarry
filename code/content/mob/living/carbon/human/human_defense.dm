@@ -8,7 +8,7 @@ emp_act
 
 */
 
-/mob/living/carbon/human/bullet_act(obj/item/projectile/P, def_zone)
+/mob/living/carbon/human/bullet_act(obj/item/projectile/P, def_zone as text)
 
 	def_zone = check_zone(def_zone)
 	if(!has_organ(def_zone))
@@ -31,7 +31,7 @@ emp_act
 		organ.add_autopsy_data("[P.name]", P.damage)
 
 	// Tell clothing we're wearing that it got hit by a bullet/laser/etc
-	var/list/clothing = get_clothing_list_organ(organ)
+	var/list/clothing /*: list(/obj/item/clothing) */ = get_clothing_list_organ(organ)
 	for(var/obj/item/clothing/C in clothing)
 		C.clothing_impact(P, P.damage)
 
@@ -53,7 +53,7 @@ emp_act
 
 	return (..(P , def_zone))
 
-/mob/living/carbon/human/stun_effect_act(stun_amount, agony_amount, def_zone, used_weapon=null, electric = FALSE)
+/mob/living/carbon/human/stun_effect_act(stun_amount as num, agony_amount as num, def_zone as text, atom/used_weapon = null, electric = FALSE as num)
 	var/obj/item/organ/external/affected = get_organ(check_zone(def_zone))
 	var/siemens_coeff = get_siemens_coefficient_organ(affected)
 	if(fire_stacks_of(src) < 0) // Water makes you more conductive.
@@ -86,7 +86,7 @@ emp_act
 
 /// Worn armour on the struck part, from the body's worn protection cache.
 /// No part given: every part's covering, weighted by its size.
-/mob/living/carbon/human/injury_armor_set(zone = null)
+/mob/living/carbon/human/injury_armor_set(zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null)
 	if(zone)
 		var/obj/item/organ/external/affecting = zone_to_external(zone)
 		if(affecting)
@@ -98,7 +98,7 @@ emp_act
 			var/obj/item/organ/external/organ = organs_by_name[organ_name]
 			if(organ)
 				var/weight = GLOB.organ_rel_size[organ_name]
-				var/list/values = body.worn_armor_set(organ.body_part).raw_values()
+				var/list/values /*: list(text = num) */ = body.worn_armor_set(organ.body_part).raw_values()
 				for(var/key in values)
 					sum[key] += values[key] * weight
 				total += weight
@@ -110,7 +110,7 @@ emp_act
 
 /// The external limb a zone refers to: a BP_* zone, a limb, or an internal
 /// organ (its parent limb).
-/mob/living/carbon/human/proc/zone_to_external(zone)
+/mob/living/carbon/human/proc/zone_to_external(zone as text) as /obj/item/organ/external
 	if(istype(zone, /obj/item/organ/external))
 		return zone
 	if(istype(zone, /obj/item/organ/internal))
@@ -121,14 +121,14 @@ emp_act
 	return null
 
 //this proc returns the Siemens coefficient of electrical resistivity for a particular external organ.
-/mob/living/carbon/human/proc/get_siemens_coefficient_organ(obj/item/organ/external/def_zone)
+/mob/living/carbon/human/proc/get_siemens_coefficient_organ(obj/item/organ/external/def_zone) as num
 	if (!def_zone)
 		return 1.0
 	// What covers the part: the body's worn protection cache (code/modules/body/worn_protection.dm).
 	return max(species.siemens_coefficient, 0) * body.worn_siemens(def_zone.body_part) * src.siemens
 
 // Similar to above but is for the mob's overall protection, being the average of all slots.
-/mob/living/carbon/human/proc/get_siemens_coefficient_average()
+/mob/living/carbon/human/proc/get_siemens_coefficient_average() as num
 	var/siemens_value = 0
 	var/total = 0
 	for(var/organ_name in organs_by_name)
@@ -149,9 +149,9 @@ emp_act
 	return min(1 - get_siemens_coefficient_average(), 1) // Don't go above 1, but negatives are fine.
 
 // Returns a list of clothing that is currently covering def_zone.
-/mob/living/carbon/human/proc/get_clothing_list_organ(obj/item/organ/external/def_zone, type)
-	var/list/results = list()
-	var/list/clothing_items = list(get_equipped_item(SLOT_ID_HEAD), get_equipped_item(SLOT_ID_MASK), get_equipped_item(SLOT_ID_SUIT), get_equipped_item(SLOT_ID_UNIFORM), get_equipped_item(SLOT_ID_GLOVES), get_equipped_item(SLOT_ID_SHOES))
+/mob/living/carbon/human/proc/get_clothing_list_organ(obj/item/organ/external/def_zone, type) as /list /*returns: list(/obj/item/clothing)*/
+	var/list/results /*: list(/obj/item/clothing) */ = list()
+	var/list/clothing_items /*: list(/obj/item|null) */ = list(get_equipped_item(SLOT_ID_HEAD), get_equipped_item(SLOT_ID_MASK), get_equipped_item(SLOT_ID_SUIT), get_equipped_item(SLOT_ID_UNIFORM), get_equipped_item(SLOT_ID_GLOVES), get_equipped_item(SLOT_ID_SHOES))
 	for(var/obj/item/clothing/C in clothing_items)
 		if(istype(C) && (worn_of(C).covers & def_zone.body_part))
 			results.Add(C)
@@ -160,37 +160,37 @@ emp_act
 /// Worn armour points on one external limb for a worn-armour list key
 /// ("melee", "bullet", ...; see injury_armor_key()), from the body's worn
 /// protection cache (code/modules/body/worn_protection.dm).
-/mob/living/carbon/human/proc/worn_armor_organ(obj/item/organ/external/def_zone, key)
+/mob/living/carbon/human/proc/worn_armor_organ(obj/item/organ/external/def_zone, key as text) as num
 	if(!key || !def_zone)
 		return 0
 	return body.worn_armor(def_zone.body_part, key)
 
 // Checked in borer code
-/mob/living/carbon/human/proc/check_head_coverage()
+/mob/living/carbon/human/proc/check_head_coverage() as num
 	var/obj/item/organ/external/H = organs_by_name[BP_HEAD]
-	var/list/body_parts = H.get_covering_clothing(EYES)
+	var/list/body_parts /*: list(/obj/item/clothing|/obj/item/clothing/accessory) */ = H.get_covering_clothing(EYES)
 	if(LAZYLEN(body_parts))
 		return 1
 	return 0
 
 //Used to check if they can be fed food/drinks/pills
-/mob/living/carbon/human/proc/check_mouth_coverage()
+/mob/living/carbon/human/proc/check_mouth_coverage() as /obj/item
 	var/obj/item/organ/external/H = organs_by_name[BP_HEAD]
-	var/list/protective_gear = H.get_covering_clothing(FACE)
+	var/list/protective_gear /*: list(/obj/item/clothing|/obj/item/clothing/accessory) */ = H.get_covering_clothing(FACE)
 	for(var/obj/item/gear in protective_gear)
 		if(istype(gear) && (worn_of(gear).covers & FACE) && !(worn_of(gear).flags & FLEXIBLEMATERIAL))
 			return gear
 	return null
 
-/mob/living/carbon/human/proc/check_mouth_coverage_survival()
+/mob/living/carbon/human/proc/check_mouth_coverage_survival() as /obj/item
 	var/obj/item/organ/external/H = organs_by_name[BP_HEAD]
-	var/list/protective_gear = H.get_covering_clothing(FACE)
+	var/list/protective_gear /*: list(/obj/item/clothing|/obj/item/clothing/accessory) */ = H.get_covering_clothing(FACE)
 	for(var/obj/item/gear in protective_gear)
 		if(istype(gear) && (worn_of(gear).covers & FACE) && !(worn_of(gear).flags & FLEXIBLEMATERIAL) && !(worn_of(gear).flags & ALLOW_SURVIVALFOOD))
 			return gear
 	return null
 
-/mob/living/carbon/human/resolve_item_attack(obj/item/I, mob/living/user, target_zone, stance = I_HURT)
+/mob/living/carbon/human/resolve_item_attack(obj/item/I, mob/living/user, target_zone as text, stance = I_HURT as text)
 	if(check_neckgrab_attack(I, user, target_zone, stance))
 		return null
 
@@ -215,7 +215,7 @@ emp_act
 
 	return hit_zone
 
-/mob/living/carbon/human/hit_with_weapon(obj/item/I, mob/living/user, effective_force, hit_zone, stance = I_HURT)
+/mob/living/carbon/human/hit_with_weapon(obj/item/I, mob/living/user, effective_force as num, hit_zone as text, stance = I_HURT as text)
 	var/obj/item/organ/external/affecting = get_organ(hit_zone)
 	if(!affecting)
 		return //should be prevented by attacked_with_item() but for sanity.
@@ -228,14 +228,14 @@ emp_act
 
 	return blocked
 
-/mob/living/carbon/human/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force, blocked, hit_zone, stance = I_HURT)
+/mob/living/carbon/human/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force as num, blocked as num, hit_zone as text, stance = I_HURT as text)
 	var/obj/item/organ/external/affecting = get_organ(hit_zone)
 	if(!affecting)
 		return 0
 
 	// Allow clothing to respond to being hit.
 	// This is done up here so that clothing damage occurs even if fully blocked.
-	var/list/clothing = get_clothing_list_organ(affecting)
+	var/list/clothing /*: list(/obj/item/clothing) */ = get_clothing_list_organ(affecting)
 	for(var/obj/item/clothing/C in clothing)
 		C.clothing_impact(I, effective_force)
 
@@ -269,7 +269,7 @@ emp_act
 				location.add_blood(src)
 			if(ishuman(user))
 				var/mob/living/carbon/human/H = user
-				if(get_dist(H, src) <= 1) //people with TK won't get smeared with blood
+				if(exterior_dist(H, src) <= 1) //people with TK won't get smeared with blood
 					H.bloody_body(src)
 					H.bloody_hands(src)
 
@@ -295,7 +295,7 @@ emp_act
 
 	return 1
 
-/mob/living/carbon/human/proc/attack_joint(obj/item/organ/external/organ, obj/item/W, effective_force, dislocate_mult, blocked)
+/mob/living/carbon/human/proc/attack_joint(obj/item/organ/external/organ, obj/item/W, effective_force as num, dislocate_mult as num, blocked as num) as num
 	if(!organ || (organ.dislocated == 1) || (organ.dislocated == -1) || blocked >= 100) // Bugfix
 		return 0
 
@@ -311,7 +311,7 @@ emp_act
 	return 0
 
 /// Why the targeted limb can't be sabotaged, or null.
-/mob/living/carbon/human/proc/emag_refusal(datum/act/op/A)
+/mob/living/carbon/human/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	var/obj/item/organ/external/affecting = get_organ(hud_of(A.actor)?.zone_sel?.selecting)
 	if(!affecting || !(affecting.is_robotic()))
 		return msg_reason("That limb isn't robotic.")
@@ -320,7 +320,7 @@ emp_act
 	return null
 
 /// A sequencer on a robotic limb sabotages it (the emag capability in CAPABILITIES(/mob/living/carbon/human), code/library/mob/hands.dm).
-/mob/living/carbon/human/proc/on_emag(datum/act/op/A)
+/mob/living/carbon/human/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/organ/external/affecting = get_organ(hud_of(user)?.zone_sel?.selecting)
 	to_chat(user, span_notice("You sneakily slide [A.held] into the dataport on [src]'s [affecting.name] and short out the safeties."))
@@ -366,7 +366,7 @@ emp_act
 		//check if we hit
 		var/miss_chance = 15
 		if (movable_throw_source(thrown_object))
-			var/distance = get_dist(movable_throw_source(thrown_object), loc)
+			var/distance = exterior_dist(movable_throw_source(thrown_object), loc)
 			miss_chance = max(15*(distance-2), 0)
 		zone = get_zone_with_miss_chance(zone, src, miss_chance, ranged_attack=1, attacker = thrower)
 
@@ -433,7 +433,7 @@ emp_act
 					rel_add(src, nameof(pinned), thrown_object)
 
 // This does a prob check to catch the thing flying at you, with a minimum of 1%
-/mob/living/carbon/human/proc/can_catch(obj/item/O)
+/mob/living/carbon/human/proc/can_catch(obj/item/O) as num
 	if(!isitem(O))
 		return FALSE
 	if(!get_active_hand())	// If active hand is empty
@@ -460,7 +460,7 @@ emp_act
 		return TRUE
 	return FALSE
 
-/mob/living/carbon/human/embed(obj/O, def_zone=null)
+/mob/living/carbon/human/embed(obj/O, def_zone=null as text)
 	if(!def_zone) ..()
 
 	var/obj/item/organ/external/affecting = get_organ(def_zone)
@@ -468,7 +468,7 @@ emp_act
 		affecting.embed(O)
 
 
-/mob/living/carbon/human/proc/bloody_hands(mob/living/source, amount = 2)
+/mob/living/carbon/human/proc/bloody_hands(mob/living/source, amount = 2 as num) as null
 	if (istype(get_equipped_item(SLOT_ID_GLOVES), /obj/item/clothing/gloves))
 		var/obj/item/clothing/gloves/gl = get_equipped_item(SLOT_ID_GLOVES)
 		gl.add_blood(source)
@@ -477,7 +477,7 @@ emp_act
 		add_blood(source)
 		STATE_SET(src, mob_misc, bloody_hands, amount)
 
-/mob/living/carbon/human/proc/bloody_body(mob/living/source)
+/mob/living/carbon/human/proc/bloody_body(mob/living/source) as null
 	if(get_equipped_item(SLOT_ID_SUIT))
 		get_equipped_item(SLOT_ID_SUIT).add_blood(source)
 	if(get_equipped_item(SLOT_ID_UNIFORM))
@@ -485,7 +485,7 @@ emp_act
 
 /// Human post-injury reactions: rig soak / suit breaches, damage overlays,
 /// agony screams and burn husking of corpses.
-/mob/living/carbon/human/on_injured(kind, amount, zone, atom/source, flags)
+/mob/living/carbon/human/on_injured(kind as num, amount as num, zone as text, datum/source, flags as num)
 	var/category = injury_category(kind)
 	if(category == INJURY_CATEGORY_PHYSICAL || category == INJURY_CATEGORY_THERMAL)
 		handle_suit_punctures(kind, amount, zone)
@@ -502,7 +502,7 @@ emp_act
 	return ..()
 
 /// Physical and thermal hits may soak into a rig or breach a spacesuit.
-/mob/living/carbon/human/proc/handle_suit_punctures(kind, damage, def_zone)
+/mob/living/carbon/human/proc/handle_suit_punctures(kind as num, damage as num, def_zone as text) as null
 	var/category = injury_category(kind)
 	// Only physical and thermal injuries matter to suits.
 	if(category != INJURY_CATEGORY_PHYSICAL && category != INJURY_CATEGORY_THERMAL)
@@ -526,7 +526,7 @@ emp_act
 /mob/living/carbon/human/reagent_permeability()
 	. = 0
 	var/list/worn = get_equipped_items()
-	var/alist/weights = part_thermal_weights()
+	var/alist/weights /*: alist(num = num) */ = part_thermal_weights()
 	for(var/part in weights)
 		var/through = weights[part]
 		for(var/obj/item/clothing/C in worn)
@@ -546,14 +546,14 @@ emp_act
 	converted_protection *= perm
 	return CLAMP(1-converted_protection, 0, 1)
 
-/mob/living/carbon/human/water_act(amount)
+/mob/living/carbon/human/water_act(amount as num)
 	adjust_wet_stacks(amount * 5)
 	for(var/atom/movable/AM in contents)
 		AM.water_act(amount)
 
 	species.handle_water_damage(src, amount)
 
-/mob/living/carbon/human/shank_attack(obj/item/W, obj/item/grab/G, mob/user, hit_zone)
+/mob/living/carbon/human/shank_attack(obj/item/W, obj/item/grab/G, mob/user, hit_zone as text)
 
 	if(!..())
 		return 0
@@ -562,11 +562,11 @@ emp_act
 	perform_op(user, src, "shank_twist", W, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	return TRUE
 
-/mob/living/carbon/human/proc/shank_twist_text(datum/act/op/A)
+/mob/living/carbon/human/proc/shank_twist_text(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/W = A.held
 	return msg_text(null, span_danger("%U% begins to twist [W] around inside %T%'s [get_organ(BP_TORSO)]!"))
 
-/mob/living/carbon/human/proc/shank_attack_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/shank_attack_human_done(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
 	var/obj/item/grab/G = grab_held_by(user)
@@ -586,7 +586,7 @@ emp_act
 
 	return 1
 
-/mob/living/carbon/human/is_mouth_covered(head_only, mask_only)
+/mob/living/carbon/human/is_mouth_covered(head_only as num, mask_only as num)
 	if(!check_has_mouth())
 		return TRUE
 
@@ -596,5 +596,5 @@ emp_act
 	return FALSE
 
 ///Get all the clothing on a specific body part
-/mob/living/carbon/human/proc/get_clothing_on_part(obj/item/organ/external/def_zone)
+/mob/living/carbon/human/proc/get_clothing_on_part(obj/item/organ/external/def_zone) as /list /*returns: list(/obj/item/clothing|/obj/item/clothing/accessory)*/
 	return covering_items(def_zone.body_part)

@@ -48,7 +48,7 @@
 
 // ### PROCS ###
 // Whether the turfs in the area should be drawn onto the "base" holomap.
-/area/proc/holomapAlwaysDraw()
+/area/proc/holomapAlwaysDraw() as num
 	return TRUE
 /area/shuttle/holomapAlwaysDraw()
 	return FALSE

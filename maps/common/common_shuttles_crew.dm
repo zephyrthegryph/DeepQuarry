@@ -2,7 +2,7 @@
 // Shuttle 3, Sif-bound exploration shuttle for the exploration outpost, Hangar 3, and the wilderness.
 //Created so pilots stop stealing the autopilot shuttles and making station-planet travel more burdensome.
 
-GLOBAL_LIST_EMPTY(shuttdisp_list)
+GLOBAL_LIST_EMPTY(shuttdisp_list) //: list(/obj/machinery/status_display/shuttle_display)
 
 /obj/machinery/computer/shuttle_control/web/shuttle3
 	name = "shuttle control console"
@@ -11,7 +11,7 @@ GLOBAL_LIST_EMPTY(shuttdisp_list)
 /datum/shuttle/autodock/web_shuttle/shuttle3
 	name = "Shuttle 3"
 	warmup_time = 0
-	shuttle_area = /area/shuttle/shuttle3/start
+	shuttle_area = list(/area/shuttle/shuttle3/start)
 	current_location_tag = "exphangar_1"
 	docking_controller_tag = "shuttle3_shuttle"
 	web_master_type = /datum/shuttle_web_master/shuttle3
@@ -102,23 +102,24 @@ GLOBAL_LIST_EMPTY(shuttdisp_list)
 	. = ..()
 	. += "[shuttle_tag] is currently [location_desc]."
 
-/obj/machinery/status_display/shuttle_display/proc/register_shuttle_display()
-	GLOB.shuttdisp_list |= src //Populates the global list for the roundstart hook.
+/obj/machinery/status_display/shuttle_display/proc/register_shuttle_display() as null
+	LAZYOR(GLOB.shuttdisp_list, src) //Populates the global list for the roundstart hook.
 	get_my_shuttle()
 	update()
 
-/hook/roundstart/proc/shuttdisp_connect() //Initialize (and LateInitialize) call before the shuttle datums exist so this is needed to make shuttle displays work when mapped in
+/hook/roundstart/proc/shuttdisp_connect() as num //Initialize (and LateInitialize) call before the shuttle datums exist so this is needed to make shuttle displays work when mapped in
 	for(var/obj/machinery/status_display/shuttle_display/SD in GLOB.shuttdisp_list)
 		SD.get_my_shuttle()
 	return TRUE
 
-/obj/machinery/status_display/shuttle_display/proc/get_my_shuttle() //Links the displays to their shuttles. Must be called after the shuttle datums exist.
-	var/datum/shuttle/autodock/shuttle = shuttles_shuttles()[shuttle_tag]
+/obj/machinery/status_display/shuttle_display/proc/get_my_shuttle() as null //Links the displays to their shuttles. Must be called after the shuttle datums exist.
+	var/datum/shuttle/autodock/web_shuttle/shuttle = shuttles_shuttles()[shuttle_tag]
 	if(!shuttle)
 		log_mapping("Shuttle display could not find its shuttle!")
 	else
 		my_shuttle = shuttle
-		GLOB.shuttdisp_list -= src //Remove the displays from the global list to reduce memory usage because it's only needed before shuttles initialize.
+		if(GLOB.shuttdisp_list)
+			GLOB.shuttdisp_list -= src //Remove the displays from the global list to reduce memory usage because it's only needed before shuttles initialize.
 
 /obj/machinery/status_display/shuttle_display/update() //Location tracking.
 	if(!..() && mode == STATUS_DISPLAY_CUSTOM)
@@ -139,7 +140,7 @@ GLOBAL_LIST_EMPTY(shuttdisp_list)
 
 		else if(my_shuttle.current_location().z == GLOB.map_templates_loaded[Z_NAME_ALIAS_SURFACE])
 			message2 = "Outp"
-			last_z = GLOB.map_templates_loaded[Z_NAME_ALIAS_SURFACE]
+			last_z = num_or_null(GLOB.map_templates_loaded[Z_NAME_ALIAS_SURFACE])
 			location_desc =	"docked on the outpost"
 
 		else

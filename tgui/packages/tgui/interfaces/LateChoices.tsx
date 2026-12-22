@@ -108,7 +108,7 @@ export const LateChoices = () => {
   return (
     // The job list fills the available space. Measuring its empty loading
     // state would shrink the native frame to the heading and search box.
-    <Window width={300} height={660} autoFit={false}>
+    <Window hideStatus width={300} height={660} autoFit={false}>
       <Window.Content>
         <Stack fill vertical>
           <Stack.Item>
@@ -136,31 +136,17 @@ export const LateChoices = () => {
             />
           </Stack.Item>
           <Stack.Item grow style={{ minHeight: 0 }}>
-            <Section title="Choose a position" fill scrollable>
-              {!opening && !visible.length && (
-                <Box color="label">
-                  {query ? 'No matching positions.' : 'No positions available.'}
-                </Box>
-              )}
-              {favorites.length ? (
-                <Section title={<DepartmentTitle department="Favorites" />}>
-                  {favorites.map((job) => (
-                    <JobButton
-                      key={job.title}
-                      job={job}
-                      requestJoin={requestJoin}
-                    />
-                  ))}
-                </Section>
-              ) : null}
-              {Object.entries(departments)
-                .sort((a, b) => a[0].localeCompare(b[0]))
-                .map(([dept, jobs]) => (
-                  <Section
-                    title={<DepartmentTitle department={dept} />}
-                    key={dept}
-                  >
-                    {jobs.map((job) => (
+            <div className="LateChoices__positions">
+              <h2>Choose a position</h2>
+              <div className="LateChoices__jobs">
+                {!opening && !visible.length && (
+                  <Box color="label">
+                    {query ? 'No matching positions.' : 'No positions available.'}
+                  </Box>
+                )}
+                {favorites.length ? (
+                  <Section title={<DepartmentTitle department="Favorites" />}>
+                    {favorites.map((job) => (
                       <JobButton
                         key={job.title}
                         job={job}
@@ -168,8 +154,25 @@ export const LateChoices = () => {
                       />
                     ))}
                   </Section>
-                ))}
-            </Section>
+                ) : null}
+                {Object.entries(departments)
+                  .sort((a, b) => a[0].localeCompare(b[0]))
+                  .map(([dept, jobs]) => (
+                    <Section
+                      title={<DepartmentTitle department={dept} />}
+                      key={dept}
+                    >
+                      {jobs.map((job) => (
+                        <JobButton
+                          key={job.title}
+                          job={job}
+                          requestJoin={requestJoin}
+                        />
+                      ))}
+                    </Section>
+                  ))}
+              </div>
+            </div>
           </Stack.Item>
         </Stack>
       </Window.Content>

@@ -1,5 +1,5 @@
 /// The Autowhisper HUD button: whether you automatically whisper/subtle.
-/mob/living/proc/toggle_autowhisper()
+/mob/living/proc/toggle_autowhisper() as null
 	STATE_SET(src, connection, autowhisper, !STATE_GET(src, connection, autowhisper))
 	if(hud_used?.autowhisper_display)
 		hud_used?.autowhisper_display?.icon_state = "[STATE_GET(src, connection, autowhisper) ? "autowhisper1" : "autowhisper"]"
@@ -18,10 +18,10 @@
 		balloon_alert(src, "autowhisper [STATE_GET(src, connection, autowhisper) ? "enabled" : "disabled"]")
 
 /// The Autowhisper Mode HUD button: the mode your emotes default to while Autowhisper is on.
-/mob/living/proc/autowhisper_mode()
+/mob/living/proc/autowhisper_mode() as null
 	open_request(src, /datum/prompt/choice, PROC_REF(autowhisper_mode_chosen), answerer = src, title = "Custom Subtle Mode", question = "Select Custom Subtle Mode", choices = list("Adjacent Turfs (Default)", "My Turf", "My Table", "Current Belly (Prey)", "Specific Belly (Pred)", "Specific Person", "Psay/Pme"), timeout = 0)
 
-/mob/living/proc/autowhisper_mode_chosen(datum/act/request/A)
+/mob/living/proc/autowhisper_mode_chosen(datum/act/request/A) as null
 	var/choice
 	if(A.answer)
 		choice = A.answer.value

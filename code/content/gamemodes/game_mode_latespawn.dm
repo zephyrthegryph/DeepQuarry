@@ -5,8 +5,8 @@
 /// The round is playing: the mode's every() (mode_step) runs while this holds. SSticker sets it at round start and clears it when the round ends.
 /datum/game_mode/var/mode_running = FALSE as num
 
-/datum/game_mode/proc/get_usable_templates(list/supplied_templates)
-	var/list/usable_templates = list()
+/datum/game_mode/proc/get_usable_templates(list/supplied_templates /*: list(/datum/antagonist) */) as /list /*returns: list(/datum/antagonist)*/
+	var/list/usable_templates /*: list(/datum/antagonist) */ = list()
 	for(var/datum/antagonist/A in supplied_templates)
 		if(A.can_late_spawn())
 			message_admins("[uppertext(name)]: [A.id] selected for spawn attempt.")
@@ -14,20 +14,20 @@
 	return usable_templates
 
 /// every(): the mode's periodic work every 2 s while mode_running (the round plays).
-/datum/game_mode/proc/mode_step(datum/act/timer/A)
+/datum/game_mode/proc/mode_step(datum/act/timer/A) as null
 	// Slow this down a bit so latejoiners have a chance of being antags.
 	process_count++
 	if(process_count >= 10)
 		process_count = 0
 		try_latespawn()
 
-/datum/game_mode/proc/latespawn(mob/living/carbon/human/character)
+/datum/game_mode/proc/latespawn(mob/living/carbon/human/character) as num
 	if(!character.mind)
 		return
 	try_latespawn(character.mind)
 	return 0
 
-/datum/game_mode/proc/try_latespawn(datum/mind/player, latejoin_only)
+/datum/game_mode/proc/try_latespawn(datum/mind/player, latejoin_only) as null
 
 	if(emergency_shuttle_departed() || !round_autoantag)
 		return
@@ -47,7 +47,7 @@
 
 	message_admins("[uppertext(name)]: Attempting spawn.")
 
-	var/list/usable_templates
+	var/list/usable_templates /*: list(/datum/antagonist) */
 	if(latejoin_only && length(latejoin_templates))
 		usable_templates = get_usable_templates(latejoin_templates)
 	else if (antag_templates && antag_templates.len)

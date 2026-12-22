@@ -1,12 +1,12 @@
 /// The native boundary supplies an unrelated ambient caller while invoking automatic ban cleanup.
 /obj/interim_remove_ban_actor_probe
-	var/result
+	var/result //: num|null
 
 CAPABILITIES(/obj/interim_remove_ban_actor_probe)
 	click_on(PROC_REF(probe_clicked))
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_remove_ban_actor_probe/proc/probe_clicked(datum/act/input/A)
+/obj/interim_remove_ban_actor_probe/proc/probe_clicked(datum/act/input/A) as num
 	result = RemoveBan("expiredfixture", null)
 	return TRUE
 

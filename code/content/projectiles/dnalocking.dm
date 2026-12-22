@@ -5,19 +5,21 @@
 	desc = "A state of the art technological chip that can be installed in a firearm. It allows the user to store their DNA and lock the gun's use from unwanted users."
 	w_class = ITEMSIZE_TINY
 
-	var/list/stored_dna	//list of the dna stored in the gun, used to allow users to use it or not
+	var/list/stored_dna /* list of the dna stored in the gun, used to allow users to use it or not */ //: list(text)
 	var/safety_level = 0 as num			//either 0 or 1, at 0 the game buzzes and tells the user they can't use it, at 1 it self destructs after 10 seconds
 	var/controller_dna = null as text|null		//The dna of the person who is the primary controller of the gun
 	var/controller_lock = 0 as num			//whether or not the gun is locked by the primar controller, 0 or 1, at 1 it is locked and does not allow
 	var/exploding = 0 as num
 
 /// Requirement for the DNA lock Menu entries: replaces the verbs gun.dm added and removed with the lock.
-/obj/item/gun/proc/pred_has_dna_lock_holds(datum/act/op/A)
+/obj/item/gun/proc/pred_has_dna_lock_holds(datum/act/op/A) /*returns: path*/
 	return (dna_lock && attached_lock) ? null : MSG(gun/no_dna_lock)
 
-/obj/item/gun/proc/get_dna(mob/user)
+/obj/item/gun/proc/get_dna(mob/user) as num
+	if(!istype(user, /mob/living))
+		return FALSE
 	var/mob/living/M = user
-	if(!istype(M) || !M.dna)
+	if(!M.dna)
 		return FALSE
 	if(!attached_lock.controller_lock)
 
@@ -41,11 +43,11 @@
 		return FALSE
 
 /// Old Give DNA verb.
-/obj/item/gun/proc/gun_verb_give_dna(datum/act/op/A)
+/obj/item/gun/proc/gun_verb_give_dna(datum/act/op/A) as num
 	get_dna(A.actor)
 	return OP_OK
 
-/obj/item/gun/proc/clear_dna(mob/user)
+/obj/item/gun/proc/clear_dna(mob/user) as num
 	var/mob/living/M = user
 	if(!attached_lock.controller_lock)
 		if(!authorized_user(M))
@@ -64,11 +66,11 @@
 		return FALSE
 
 /// Old Remove DNA verb.
-/obj/item/gun/proc/gun_verb_remove_dna(datum/act/op/A)
+/obj/item/gun/proc/gun_verb_remove_dna(datum/act/op/A) as num
 	clear_dna(A.actor)
 	return OP_OK
 
-/obj/item/gun/proc/toggledna(mob/user)
+/obj/item/gun/proc/toggledna(mob/user) as null
 	var/mob/living/M = user
 	if(authorized_user(M) && user.dna.unique_enzymes == attached_lock.controller_dna)
 		if(!attached_lock.controller_lock)
@@ -81,11 +83,11 @@
 		to_chat(M, span_warning("\The [src] buzzes and displays an invalid user symbol."))
 
 /// Old Toggle DNA Samples Allowance verb.
-/obj/item/gun/proc/gun_verb_allow_dna(datum/act/op/A)
+/obj/item/gun/proc/gun_verb_allow_dna(datum/act/op/A) as num
 	toggledna(A.actor)
 	return OP_OK
 
-/obj/item/gun/proc/authorized_user(mob/user)
+/obj/item/gun/proc/authorized_user(mob/user) as num
 	if(!attached_lock.stored_dna || !length(attached_lock.stored_dna))
 		return TRUE
 	if(!(user.dna.unique_enzymes in attached_lock.stored_dna))

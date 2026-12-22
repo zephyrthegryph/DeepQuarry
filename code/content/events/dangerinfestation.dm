@@ -51,7 +51,7 @@
 			if(!blocked)
 				turfs += F
 
-	var/list/spawn_types = list()
+	var/list/spawn_types /*: list(path) */ = list()
 	var/min_number
 	var/max_number
 	danger = rand(0,2)

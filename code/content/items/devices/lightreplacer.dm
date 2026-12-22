@@ -56,7 +56,7 @@
 
 /obj/item/lightreplacer/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += "It has [uses] lights remaining."
 
 /// The replacer is declared (doc/rewrite/conversion_guide.md): glass and lights fill it, a light fixture is its target, an emag card
@@ -83,20 +83,20 @@ MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
 	look.state("lightreplacer[emagged]")
 
 /// Reinforced glass is no glass for the replacer.
-/obj/item/lightreplacer/proc/plain_glass(datum/act/op/A)
+/obj/item/lightreplacer/proc/plain_glass(datum/act/op/A) /*returns: path*/
 	return (!istype(A.held, /obj/item/stack/material/glass/reinforced)) ? null : MSG(lightreplacer/bad_glass)
 
-/obj/item/lightreplacer/proc/has_room(datum/act/op/A)
+/obj/item/lightreplacer/proc/has_room(datum/act/op/A) /*returns: path*/
 	return (uses < max_uses) ? null : MSG(lightreplacer/full)
 
 /// A sheet of glass makes sixteen lights.
-/obj/item/lightreplacer/proc/glass_in(datum/act/op/A)
+/obj/item/lightreplacer/proc/glass_in(datum/act/op/A) as num
 	add_uses(16) //Autolathe converts 1 sheet into 16 lights.
 	to_chat(A.actor, span_notice("You insert a piece of glass into \the [src.name]. You have [uses] light\s remaining."))
 	return OP_OK
 
 /// A light goes in: a working one is a light, a broken or burned one is glass for the shards.
-/obj/item/lightreplacer/proc/light_in(datum/act/op/A)
+/obj/item/lightreplacer/proc/light_in(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/light/L = A.held
 	var/new_bulbs = 0
@@ -117,7 +117,7 @@ MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
 	return OP_OK
 
 /// A box of lights refills it from the lights in the box.
-/obj/item/lightreplacer/proc/fill_from_box(datum/act/op/A)
+/obj/item/lightreplacer/proc/fill_from_box(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/storage/S = A.held
 	var/found_lightbulbs = FALSE
@@ -151,35 +151,35 @@ MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
 	return OP_OK
 
 /// The replacer used on a fixture.
-/obj/item/lightreplacer/proc/replace_light_at(datum/act/op/A)
+/obj/item/lightreplacer/proc/replace_light_at(datum/act/op/A) as num
 	if(isliving(A.actor))
 		ReplaceLight(A.target, A.actor)
 	return OP_OK
 
 /// Using it in the hand says how many lights it has and asks for the colour of the lights it makes.
-/obj/item/lightreplacer/proc/colour_asked(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/lightreplacer/proc/colour_asked(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(R?.value)
-		set_selected_color(R.value)
+		set_selected_color(text_or_null(R.value))
 		to_chat(A.actor, "The light color has been changed.")
 	return OP_OK
 
-/obj/item/lightreplacer/proc/say_uses(datum/act/op/A)
+/obj/item/lightreplacer/proc/say_uses(datum/act/op/A) as num
 	return !special_handling
 
 /// The cyborg variant (dogborg/dog_modules.dm) says what its own use in the hand does: it asks for the reserves or the colour instead.
 
-/obj/item/lightreplacer/proc/Use(mob/user)
+/obj/item/lightreplacer/proc/Use(mob/user) as num
 
 	play_sfx(src, SFX_MACHINES_CLICK)
 	add_uses(-1)
 	return 1
 
 // Negative numbers will subtract
-/obj/item/lightreplacer/proc/add_uses(amount = 1)
+/obj/item/lightreplacer/proc/add_uses(amount = 1 as num) as null
 	set_uses(min(max(uses + amount, 0), max_uses))
 
-/obj/item/lightreplacer/proc/AddShards(amount = 1)
+/obj/item/lightreplacer/proc/AddShards(amount = 1 as num) as num
 	bulb_shards += amount
 	var/new_bulbs = round(bulb_shards / shards_required)
 	if(new_bulbs > 0)
@@ -187,13 +187,13 @@ MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
 	bulb_shards = bulb_shards % shards_required
 	return new_bulbs
 
-/obj/item/lightreplacer/proc/Charge(mob/user, amount = 1)
+/obj/item/lightreplacer/proc/Charge(mob/user, amount = 1 as num) as null
 	charge += amount
 	if(charge > 6)
 		add_uses(1)
 		charge = 0
 
-/obj/item/lightreplacer/proc/ReplaceLight(obj/machinery/light/target, mob/living/U)
+/obj/item/lightreplacer/proc/ReplaceLight(obj/machinery/light/target, mob/living/U) as null
 
 	if(target.status != LIGHT_OK)
 		if(CanUse(U))
@@ -226,14 +226,14 @@ MSG_DEF_SELF(lightreplacer/full, "The light replacer is full.")
 		return
 
 /// The emag card turns the replacer on and off.
-/obj/item/lightreplacer/proc/on_emag(datum/act/op/A)
+/obj/item/lightreplacer/proc/on_emag(datum/act/op/A) as num
 	set_emagged(!emagged)
 	play_sfx(src, SFX_SPARKS, 2)
 	return OP_OK
 
 //Can you use it?
 
-/obj/item/lightreplacer/proc/CanUse(mob/living/user)
+/obj/item/lightreplacer/proc/CanUse(mob/living/user) as num
 	src.add_fingerprint(user)
 	//Not sure what else to check for. Maybe if clumsy?
 	if(uses > 0)
@@ -263,7 +263,7 @@ MATERIAL_MIX(/obj/item/lightpainter, list(MAT_STEEL = 5000,MAT_GLASS = 1500))
 
 /obj/item/lightpainter/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		if(resetmode)
 			. += "It is currently resetting light colors."
 		else
@@ -275,17 +275,17 @@ CAPABILITIES(/obj/item/lightpainter)
 	op("use", in_hand(), wait(0), asks(/datum/prompt/color, fields = list("question" = "Choose Light Color", "default" = nameof(setcolor)), when_proc = PROC_REF(not_painting)), then(PROC_REF(used_in_hand)))
 
 /// The painter used on a fixture.
-/obj/item/lightpainter/proc/paint_light(datum/act/op/A)
+/obj/item/lightpainter/proc/paint_light(datum/act/op/A) as num
 	if(isliving(A.actor))
 		ColorLight(A.target, A.actor)
 	return OP_OK
 
 /// Using the painter in the hand: while it paints it goes back to reset mode; in reset mode it asks for the colour it paints.
-/obj/item/lightpainter/proc/not_painting(datum/act/A)
+/obj/item/lightpainter/proc/not_painting(datum/act/A) as num
 	return !!resetmode
 
-/obj/item/lightpainter/proc/used_in_hand(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/lightpainter/proc/used_in_hand(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R)
 		set_resetmode(1)
 		to_chat(A.actor, span_infoplain("Painter reset."))
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/item/lightpainter)
 	if(!R.value)
 		return OP_OK
 	set_setcolor(sanitize_hexcolor(R.value))
-	var/list/setcolorRGB = hex2rgb(setcolor)
+	var/list/setcolorRGB /*: list(num) */ = hex2rgb(setcolor)
 	var/setcolorR = num2hex(setcolorRGB[1] * dimming, 2)
 	var/setcolorG = num2hex(setcolorRGB[2] * dimming, 2)
 	var/setcolorB = num2hex(setcolorRGB[3] * dimming, 2)
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/item/lightpainter)
 	to_chat(A.actor, span_infoplain("Painter color set."))
 	return OP_OK
 
-/obj/item/lightpainter/proc/ColorLight(obj/machinery/light/target, mob/living/U)
+/obj/item/lightpainter/proc/ColorLight(obj/machinery/light/target, mob/living/U) as null
 
 	src.add_fingerprint(U)
 

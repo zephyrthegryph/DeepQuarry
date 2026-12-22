@@ -11,13 +11,13 @@
 #define CASINO_PRIZE(n, o, r, p, l) n = new /datum/data/casino_prize(n, o, r, p, l)
 
 /datum/data/casino_prize
-	var/equipment_path = null
+	var/equipment_path = null //: path|null
 	var/equipment_amt = 1 as num
 	var/cost = 0 as num
-	var/category = null
-	var/restriction = null
+	var/category = null //: text|null
+	var/restriction = null //: num|text|null
 
-/datum/data/casino_prize/New(name, path, amt, cost, restriction)
+/datum/data/casino_prize/New(name as text, path /*: path|null */, amt as num, cost as num, restriction as num|text)
 	src.name = name
 	src.equipment_path = path
 	src.equipment_amt = amt
@@ -33,7 +33,7 @@
 	anchored = 1
 	density = 1
 	opacity = 0
-	var/list/item_list
+	var/list/item_list //: list(text = list(text = /datum/data/casino_prize))
 
 	var/vending_sound = "machines/vending/vending_drop.ogg" as text
 
@@ -44,7 +44,7 @@
 	// Vending-related
 	var/tmp/datum/data/casino_prize/currently_vending	// What we're requesting payment for right now
 	// ALLOW(instance_list): d: machine log (generic name, too many ambiguous call sites)
-	var/list/log = list() //Log only SS13 staff is allowed to look at, CKEYS are listed here for record keeping of prizes and players for events!
+	var/list/log = list() /* Log only SS13 staff is allowed to look at, CKEYS are listed here for record keeping of prizes and players for events! */ //: list(text)
 
 	var/category_weapons	 = 1 as num	//For listing categories, if false then prizes of this categories cant be obtained nor bought for post-shift enjoyment
 	var/category_gear		 = 1 as num	//If 1 prizes will be only logged
@@ -57,7 +57,7 @@
 	var/category_event		 = 1 as num	//For special events, holidays, etc
 
 /// The prize table, one per dispenser type (per_type()).
-/obj/machinery/casino_prize_dispenser/proc/build_item_list()
+/obj/machinery/casino_prize_dispenser/proc/build_item_list() as /list /*returns: list(text = list(text = /datum/data/casino_prize))*/
 	. = list()
 	.["Weapons"] = list(
 		CASINO_PRIZE("Scepter", /obj/item/scepter, 1, 500, "weapons"),
@@ -235,7 +235,7 @@
 		else
 			after(src, rand(0 SECONDS, 1.5 SECONDS), TYPE_PROC_REF(/atom, set_icon_state), with = list("[initial(icon_state)]-off"))
 
-/obj/machinery/casino_prize_dispenser/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/casino_prize_dispenser/proc/interaction_attackby(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(currently_vending())
@@ -250,14 +250,14 @@
 		return TRUE
 	return OP_DECLINE
 
-/obj/machinery/casino_prize_dispenser/proc/interaction_use(datum/act/op/A)
+/obj/machinery/casino_prize_dispenser/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
 	tgui_interact(user)
 	return TRUE
 
-/obj/machinery/casino_prize_dispenser/proc/pay_with_chips(obj/item/spacecasinocash/cashmoney, mob/user, price)
+/obj/machinery/casino_prize_dispenser/proc/pay_with_chips(obj/item/spacecasinocash/cashmoney, mob/user, price as num) as num
 	//"cashmoney_:[cashmoney] user:[user] currently_vending:[currently_vending]"
 	if(price > cashmoney.worth)
 		to_chat(user, "[icon2html(cashmoney, user.client)] " + span_warning("That is not enough chips."))
@@ -277,7 +277,7 @@
 
 	data["items"] = list()
 	for(var/cat in item_list)
-		var/list/cat_items = list()
+		var/list/cat_items /*: list(text = list(text = num|text)) */ = list()
 		for(var/prize_name in item_list[cat])
 			var/datum/data/casino_prize/prize = item_list[cat][prize_name]
 			cat_items[prize_name] = list("name" = prize_name, "price" = prize.cost, "restriction" = prize.restriction)
@@ -297,7 +297,7 @@ CAPABILITIES(/obj/machinery/casino_prize_dispenser)
 	op("attackby", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_attackby)))
 	op("use", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_use)))
 
-/obj/machinery/casino_prize_dispenser/proc/ui_act_purchase(datum/act/op/A, cat, name_arg, price_arg, restriction)
+/obj/machinery/casino_prize_dispenser/proc/ui_act_purchase(datum/act/op/A, cat as text, name_arg as text, price_arg as num, restriction as text) as num
 	var/mob/user = A.actor
 	. = TRUE
 	var/paid = FALSE
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/machinery/casino_prize_dispenser)
 	else
 		to_chat(user, span_warning("Payment failure: unable to process payment."))
 
-/obj/machinery/casino_prize_dispenser/proc/vend(datum/data/casino_prize/bi, mob/user)
+/obj/machinery/casino_prize_dispenser/proc/vend(datum/data/casino_prize/bi, mob/user) as num
 	SStgui.update_uis(src)
 
 	if(ispath(bi.equipment_path, /obj/item/stack))
@@ -383,19 +383,19 @@ CAPABILITIES(/obj/machinery/casino_prize_dispenser)
 	flick("[icon_state]-vend",src)
 
 
-/obj/machinery/casino_prize_dispenser/proc/do_logging(item, mob/user, datum/data/casino_prize/bi)
+/obj/machinery/casino_prize_dispenser/proc/do_logging(item /*: /datum/data/casino_prize */, mob/user, datum/data/casino_prize/bi) as null
 	var/prize_log = "{ckey:[user.ckey]character_name:[user.name]item_path: [bi.equipment_path]}"
 	log[++log.len] = prize_log
 	//Currently doesnt have an ingame way to show. Can only be viewed through View-Variables, to ensure theres no chance of players ckeys exposed - Jack
 
-/obj/machinery/casino_prize_dispenser/proc/speak(message)
+/obj/machinery/casino_prize_dispenser/proc/speak(message as text) as null
 	if(power_lost())
 		return
 
 	if(!message)
 		return
 
-	for(var/mob/O in hearers(src, null))
+	for(var/mob/O in exterior_hearers(src, null))
 		O.show_message(span_npc_say(span_name("\The [src]") + " beeps, \"[message]\""),2)
 	return
 

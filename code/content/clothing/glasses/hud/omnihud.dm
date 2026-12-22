@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 	op("omnihud_toggle_ar_planes_verb", inputs(hand(), menu(button = "Toggle AR Heads-Up Display")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle AR Heads-Up Display"), when(carried()), then(PROC_REF(omnihud_toggle_ar_planes_verb)))
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(omnihud_emp_disconnect)))
 
-/obj/item/clothing/glasses/omnihud/dropped(mob/user, equipping, slot)
+/obj/item/clothing/glasses/omnihud/dropped(mob/user, equipping as num, slot as text)
 	if(tgarscreen)
 		SStgui.close_uis(src)
 	..()
@@ -40,12 +40,12 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 		. += "\n " + span_notice("The HUD indicator reads OFF.")
 
 /// after() target: the AR screen comes back after an EMP.
-/obj/item/clothing/glasses/omnihud/proc/reconnect_tgar()
+/obj/item/clothing/glasses/omnihud/proc/reconnect_tgar() as null
 	if(offline_tgarscreen && !tgarscreen)
 		rel_move(src, nameof(offline_tgarscreen), src, nameof(tgarscreen))
 
 /// A pulse drops the AR link for a while (and can glitch the lenses).
-/obj/item/clothing/glasses/omnihud/proc/omnihud_emp_disconnect(datum/act/A)
+/obj/item/clothing/glasses/omnihud/proc/omnihud_emp_disconnect(datum/act/A) as null
 	if(tgarscreen)
 		SStgui.close_uis(src)
 	if(tgarscreen && !offline_tgarscreen)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 			if(ishuman(loc))
 				to_chat(loc, span_warning("The lenses of your [src.name] malfunction!"))
 
-/obj/item/clothing/glasses/omnihud/proc/flashed()
+/obj/item/clothing/glasses/omnihud/proc/flashed() as null
 	if(flash_prot && ishuman(loc))
 		to_chat(loc, span_warning("Your [src.name] darken to try and protect your eyes!"))
 
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 		set_icon_state("[initial(icon_state)]")
 
 /// Old attack_self: show the AR display. FALSE where the old body fell through or returned nothing.
-/obj/item/clothing/glasses/omnihud/proc/omnihud_display_self(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/proc/omnihud_display_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return OP_DECLINE
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 
 //cosmetic shading, doesn't enhance eye protection
 /// Old verb "Toggle AR Glasses Shading".
-/obj/item/clothing/glasses/omnihud/proc/omnihud_chromatize_verb(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/proc/omnihud_chromatize_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 		to_chat(user, "It doesn't seem possible to do that with \the [src].")
 
 /// Old verb "Toggle AR Heads-Up Display".
-/obj/item/clothing/glasses/omnihud/proc/omnihud_toggle_ar_planes_verb(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/proc/omnihud_toggle_ar_planes_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	//We do not check if user can move or not, since this system is inspired to help see chat bubbles during scenes primarily.
 	//Preventing turning off the HUD could get in the way of scene flow.
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud)
 	user.update_mob_action_buttons()
 	user.recalculate_vis()
 
-/obj/item/clothing/glasses/omnihud/proc/ar_interact(mob/living/carbon/human/user)
+/obj/item/clothing/glasses/omnihud/proc/ar_interact(mob/living/carbon/human/user) as num
 	return 0 //The base models do nothing.
 
 /obj/item/clothing/glasses/omnihud/visor

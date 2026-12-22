@@ -21,7 +21,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lore/news)
 	else
 		newsindex = news_codex.newsindex
 
-/datum/lore/news/proc/fill_codex_news()
+/datum/lore/news/proc/fill_codex_news() as num
 	if(!GLOB.news_network)
 		log_runtime("Load: Could not find newscaster network.")
 		return
@@ -36,7 +36,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lore/news)
 
 	return 1
 
-/datum/lore/news/proc/find_station_newspaper()
+/datum/lore/news/proc/find_station_newspaper() as null
 	for(var/datum/feed_channel/F in GLOB.news_network.network_channels)
 		if(F.channel_name == "Vir News Network")
 			rel_set(src, nameof(station_newspaper), F)

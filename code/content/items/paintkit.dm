@@ -4,27 +4,27 @@
 	w_class = ITEMSIZE_SMALL
 	var/new_name = "custom item" as text
 	var/new_desc = "A custom item." as text
-	var/new_icon
-	var/new_icon_file
-	var/new_icon_override_file
+	var/new_icon as text|null
+	var/new_icon_file //: /icon|null
+	var/new_icon_override_file //: /icon|null
 	var/uses = 1 as num        // Uses before the kit deletes itself.
-	var/list/allowed_types
+	var/list/allowed_types //: list(null|path|text)
 
 /obj/item/kit/examine()
 	. = ..()
 	. += "It has [uses] use\s left."
 
-/obj/item/kit/proc/use(amt, mob/user)
+/obj/item/kit/proc/use(amt as num, mob/user) as null
 	uses -= amt
 	play_sfx(src, SFX_ITEMS_SCREWDRIVER)
 	if(uses<1)
 		user.drop_item()
 		consume(src, user)
 
-/obj/item/kit/proc/can_customize(obj/item/I)
+/obj/item/kit/proc/can_customize(obj/item/I) as num
 	return is_type_in_list(I, allowed_types)
 
-/obj/item/kit/proc/set_info(kit_name, kit_desc, kit_icon, kit_icon_file = CUSTOM_ITEM_OBJ, kit_icon_override_file = CUSTOM_ITEM_MOB, additional_data)
+/obj/item/kit/proc/set_info(kit_name as text, kit_desc as text, kit_icon as text, kit_icon_file /*: /icon */ = CUSTOM_ITEM_OBJ, kit_icon_override_file /*: /icon */ = CUSTOM_ITEM_MOB, additional_data as text) as null
 	new_name = kit_name
 	new_desc = kit_desc
 	new_icon = kit_icon
@@ -32,9 +32,10 @@
 	new_icon_override_file = kit_icon_override_file
 
 	for(var/path in splittext(additional_data, ", "))
-		LAZYOR(allowed_types, text2type(path))
+		var/allowed_path = text2type(path)
+		LAZYOR(allowed_types, allowed_path)
 
-/obj/item/kit/proc/customize(obj/item/I, mob/user)
+/obj/item/kit/proc/customize(obj/item/I, mob/user) as null
 	if(can_customize(I))
 		I.name = new_name ? new_name : I.name
 		I.desc = new_desc ? new_desc : I.desc
@@ -42,8 +43,8 @@
 		I.set_icon_override(new_icon_override_file ? new_icon_override_file : I.icon_override)
 		if(new_icon)
 			I.set_icon_state(new_icon)
-		var/obj/item/clothing/under/U = I
-		if(istype(U))
+		if(istype(I, /obj/item/clothing/under))
+			var/obj/item/clothing/under/U = I
 			U.worn_state = I.icon_state
 			U.update_rolldown_status()
 		use(1, user)
@@ -54,8 +55,8 @@
  * except on suits whose own handling ran first and could refuse it (a worn voidsuit,
  * a protean rig): there it goes last.
  */
-/obj/item/proc/kit_goes_last(datum/act/A)
-	var/static/list/kit_last_types = list(
+/obj/item/proc/kit_goes_last(datum/act/A) /*returns: path*/
+	var/static/list/kit_last_types /*: list(path) */ = list(
 		/obj/item/clothing/head/helmet/space/void,
 		/obj/item/clothing/suit/space/void,
 		/obj/item/clothing/suit/storage/hooded,
@@ -67,11 +68,11 @@
 	return /datum/msg/req_failed
 
 /// Requirement: the kit goes ahead of the item's other uses (everything but the suits above).
-/obj/item/proc/kit_goes_first(datum/act/A)
+/obj/item/proc/kit_goes_first(datum/act/A) /*returns: path*/
 	return isnull(kit_goes_last(A)) ? /datum/msg/req_failed : null
 
 /// Old attackby: a kit customises the item if it can. Either way nothing else handles the kit.
-/obj/item/proc/interaction_kit_customize(datum/act/op/A)
+/obj/item/proc/interaction_kit_customize(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/kit/K = A.held
 	K.customize(src, user)
@@ -83,15 +84,15 @@
 	name = "voidsuit modification kit"
 	desc = "A kit for modifying a voidsuit."
 	uses = 2
-	var/new_light_overlay
+	var/new_light_overlay as text|null
 
 /obj/item/kit/suit/can_customize(obj/item/I)
 	return istype(I, /obj/item/clothing/head/helmet/space/void) || istype(I, /obj/item/clothing/suit/space/void) || istype(I, /obj/item/clothing/suit/storage/hooded)
 
-/obj/item/kit/suit/set_info(kit_name, kit_desc, kit_icon, kit_icon_file = CUSTOM_ITEM_OBJ, kit_icon_override_file = CUSTOM_ITEM_MOB, additional_data)
+/obj/item/kit/suit/set_info(kit_name as text, kit_desc as text, kit_icon as text, kit_icon_file /*: /icon */ = CUSTOM_ITEM_OBJ, kit_icon_override_file /*: /icon */ = CUSTOM_ITEM_MOB, additional_data as text)
 	..()
 
-	new_light_overlay = additional_data
+	new_light_overlay = text_or_null(additional_data)
 
 /obj/item/kit/suit/customize(obj/item/I, mob/user)
 	if(can_customize(I))
@@ -137,8 +138,8 @@
 			if(new_icon_override_file)
 				suit.set_icon_override(new_icon_override_file)
 			to_chat(user, "You set about modifying the suit into [suit].")
-			var/mob/living/carbon/human/H = user
-			if(istype(H))
+			if(istype(user, /mob/living/carbon/human))
+				var/mob/living/carbon/human/H = user
 				suit.restrict_fit(list(H.species.get_bodytype(H)))
 		use(1,user)
 
@@ -193,7 +194,7 @@
 /obj/item/kit/paint
 	name = "mecha customisation kit"
 	desc = "A kit containing all the needed tools and parts to repaint a mech."
-	var/removable = null
+	var/removable = null //: num|null
 
 /obj/item/kit/paint/can_customize(obj/mecha/M)
 	if(!istype(M))
@@ -203,7 +204,7 @@
 		if(type == M.mecha_base_state())
 			return 1
 
-/obj/item/kit/paint/set_info(kit_name, kit_desc, kit_icon, kit_icon_file = CUSTOM_ITEM_OBJ, kit_icon_override_file = CUSTOM_ITEM_MOB, additional_data)
+/obj/item/kit/paint/set_info(kit_name as text, kit_desc as text, kit_icon as text, kit_icon_file /*: /icon */ = CUSTOM_ITEM_OBJ, kit_icon_override_file /*: /icon */ = CUSTOM_ITEM_MOB, additional_data as text)
 	..()
 
 	allowed_types = splittext(additional_data, ", ")
@@ -233,7 +234,7 @@
 	use(1, user)
 
 /// Old /obj/mecha/attackby override: a paint kit customises the mech. Declared in mecha.dm.
-/obj/mecha/proc/interaction_mecha_paint_kit(mob/user, obj/item/W)
+/obj/mecha/proc/interaction_mecha_paint_kit(mob/user, obj/item/W) as num
 	if(!istype(W, /obj/item/kit/paint))
 		return FALSE
 	var/obj/item/kit/paint/P = W

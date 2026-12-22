@@ -38,7 +38,7 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 /obj/item/weldingtool/var/always_process = FALSE as num
 
 /// Whether the periodic burn/regeneration runs: lit, or a welder that always processes (the every() gate, polled; a subtype overrides it).
-/obj/item/weldingtool/proc/burner_active(datum/act/A)
+/obj/item/weldingtool/proc/burner_active(datum/act/A) as num
 	return welding || always_process
 
 
@@ -50,7 +50,7 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 	if(max_fuel && loc == user)
 		. += "It contains [get_fuel()]/[src.max_fuel] units of fuel!"
 
-/obj/item/weldingtool/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/weldingtool/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(ishuman(M) && stance == I_HELP)
 		var/mob/living/carbon/human/H = M
 		var/obj/item/organ/external/S = H.organs_by_name[hud_of(user)?.zone_sel?.selecting]
@@ -83,12 +83,12 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 	return ..()
 
 /// A robotic limb repair with this welder finished.
-/obj/item/weldingtool/proc/robo_repair_used(mob/living/user)
+/obj/item/weldingtool/proc/robo_repair_used(mob/living/user) as null
 	remove_fuel(1, user)
 
 /// Old attackby.
-/obj/item/weldingtool/proc/interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/weldingtool/proc/interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_SCREWDRIVER))
 		if(welding)
@@ -114,7 +114,7 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 	return OP_DECLINE
 
 /// Burns fuel (or regenerates it, for always_process welders) every 2 s while lit (every(), CAPABILITIES(/obj/item/weldingtool)).
-/obj/item/weldingtool/proc/weldingtool_step(datum/act/timer/A)
+/obj/item/weldingtool/proc/weldingtool_step(datum/act/timer/A) as null
 	if(welding)
 		if(!no_passive_burn)
 			++burned_fuel_for
@@ -131,9 +131,9 @@ MATERIAL_MIX(/obj/item/weldingtool, list(MAT_STEEL = 25, MAT_GLASS = 10))
 			if (istype(location, /turf))
 				location.hotspot_expose(700, 5)
 
-/obj/item/weldingtool/afterattack(obj/O as obj, mob/user as mob, proximity)
+/obj/item/weldingtool/afterattack(obj/O as obj, mob/user as mob, proximity as num)
 	if(!proximity) return
-	if (istype(O, /obj/structure/reagent_dispensers/fueltank) && get_dist(src,O) <= 1)
+	if (istype(O, /obj/structure/reagent_dispensers/fueltank) && exterior_dist(src,O) <= 1)
 		if(!welding && max_fuel)
 			O.reagents.trans_to_obj(src, max_fuel)
 			to_chat(user, span_notice("Welder refueled"))
@@ -172,20 +172,20 @@ CAPABILITIES(/obj/item/weldingtool)
 	reagents(nameof(max_fuel), starts = list(REAGENT_ID_FUEL = nameof(max_fuel)))
 
 /// Old attack_self.
-/obj/item/weldingtool/proc/interaction_self(datum/act/op/A)
+/obj/item/weldingtool/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	setWelding(!welding, user)
 	return TRUE
 
 //Returns the amount of fuel in the welder
-/obj/item/weldingtool/proc/get_fuel()
+/obj/item/weldingtool/proc/get_fuel() as num
 	return reagents.get_reagent_amount(REAGENT_ID_FUEL)
 
-/obj/item/weldingtool/proc/get_max_fuel()
+/obj/item/weldingtool/proc/get_max_fuel() as num
 	return max_fuel
 
 //Removes fuel from the welding tool. If a mob is passed, it will perform an eyecheck on the mob. This should probably be renamed to use()
-/obj/item/weldingtool/proc/remove_fuel(amount = 1, mob/M = null)
+/obj/item/weldingtool/proc/remove_fuel(amount = 1 as num, mob/M = null) as num
 	if(!welding)
 		return 0
 	if(amount)
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/item/weldingtool)
 		return 0
 
 //Returns whether or not the welding tool is currently on.
-/obj/item/weldingtool/proc/isOn()
+/obj/item/weldingtool/proc/isOn() as num
 	return welding
 
 /// The look: the flame and the fuel counter over the body, the flame's light, and the in-hand state while it burns.
@@ -214,7 +214,7 @@ CAPABILITIES(/obj/item/weldingtool)
 		look.glow(GLOW_OFF)
 
 /// The flame overlay, the fuel counter and the in-hand state (a subtype with a body of its own draws none of them).
-/obj/item/weldingtool/proc/welder_overlays(datum/look/look)
+/obj/item/weldingtool/proc/welder_overlays(datum/look/look) as null
 	if(welding)
 		look.overlay("[initial(icon_state)]-on")
 		look.held_state("[initial(item_state)]1")
@@ -229,7 +229,7 @@ CAPABILITIES(/obj/item/weldingtool)
 
 //Sets the welding state of the welding tool. If you see W.welding = 1 anywhere, please change it to W.setWelding(1)
 //so that the welding tool updates accordingly
-/obj/item/weldingtool/proc/setWelding(set_welding, mob/M)
+/obj/item/weldingtool/proc/setWelding(set_welding as num, mob/M) as null
 	if(!status)	return
 
 	var/turf/T = get_turf(src)
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/item/weldingtool)
 
 //Decides whether or not to damage a player's eyes based on what they're wearing as protection
 //Note: This should probably be moved to mob
-/obj/item/weldingtool/proc/eyecheck(mob/living/carbon/user)
+/obj/item/weldingtool/proc/eyecheck(mob/living/carbon/user) as num
 	if(!istype(user))
 		return 1
 	var/safety = user.eyecheck()
@@ -318,6 +318,11 @@ MATERIAL_MIX(/obj/item/weldingtool/largetank, list(MAT_STEEL = 70, MAT_GLASS = 6
 	desc = "A slightly larger welder with a larger tank."
 	icon_state = "indwelder"
 	max_fuel = 40
+
+/obj/item/weldingtool/largetank/longhaul
+	name = "long-haul hull welder"
+	desc = "A depot refit with a 60-unit fuel reservoir for extended hull repairs."
+	max_fuel = 60
 
 MATERIAL_MIX(/obj/item/weldingtool/hugetank, list(MAT_STEEL = 25, MAT_GLASS = 15))
 /obj/item/weldingtool/hugetank
@@ -434,10 +439,10 @@ CAPABILITIES(/obj/item/weldingtool/experimental/hybrid)
 	always_process = FALSE
 
 /// A pack's nozzle exists only on its pack (keeps_if()).
-/obj/item/weldingtool/tubefed/proc/on_a_pack()
+/obj/item/weldingtool/tubefed/proc/on_a_pack() as num
 	return istype(loc, /obj/item/weldpack)
 
-/obj/item/weldingtool/tubefed/proc/bind_mounted_pack()
+/obj/item/weldingtool/tubefed/proc/bind_mounted_pack() as null
 	if(istype(loc, /obj/item/weldpack))
 		var/obj/item/weldpack/holder = loc
 		rel_set(src, nameof(mounted_pack), holder)
@@ -468,7 +473,7 @@ CAPABILITIES(/obj/item/weldingtool/experimental/hybrid)
 
 	..()
 
-/obj/item/weldingtool/tubefed/dropped(mob/user, equipping, slot)
+/obj/item/weldingtool/tubefed/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(loc != user)
 		mounted_pack.return_nozzle()
@@ -496,7 +501,7 @@ CAPABILITIES(/obj/item/weldingtool/tubefed/survival)
 	item_state = "ewelder"
 	var/obj/item/cell/power_supply //What type of power cell this uses
 	var/charge_cost = 24 as num	//The rough equivalent of 1 unit of fuel, based on us wanting 10 welds per battery
-	var/cell_type = /obj/item/cell/device //: path|null
+	var/cell_type = /obj/item/cell/device //: path /obj/item/cell|null
 	var/use_external_power = 0 as num	//If in a borg or hardsuit, this needs to = 1
 	flame_color = "#00CCFF"  // Blue-ish, to set it apart from the gas flames.
 	acti_sound = SFX_EFFECTS_SPARKS4
@@ -535,7 +540,7 @@ CAPABILITIES(/obj/item/weldingtool/tubefed/survival)
 		return power_supply.maxcharge
 	return 0
 
-/obj/item/weldingtool/electric/remove_fuel(amount = 1, mob/M = null)
+/obj/item/weldingtool/electric/remove_fuel(amount = 1 as num, mob/M = null)
 	if(!welding)
 		return 0
 	if(get_fuel() >= amount)
@@ -558,7 +563,7 @@ CAPABILITIES(/obj/item/weldingtool/electric)
 	owns_one(nameof(power_supply), starts = nameof(cell_type), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: the hand on one held in the other hand takes its cell out (anything else is the pick up).
-/obj/item/weldingtool/electric/proc/interaction_hand(datum/act/op/A)
+/obj/item/weldingtool/electric/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(power_supply)
@@ -572,7 +577,7 @@ CAPABILITIES(/obj/item/weldingtool/electric)
 		return OP_DECLINE
 
 /// Old attackby: a device cell goes in (the click goes on).
-/obj/item/weldingtool/electric/proc/electric_interaction_item(datum/act/op/A)
+/obj/item/weldingtool/electric/proc/electric_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -589,7 +594,7 @@ CAPABILITIES(/obj/item/weldingtool/electric)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/weldingtool/electric/proc/get_external_power_supply()
+/obj/item/weldingtool/electric/proc/get_external_power_supply() as /obj/item/cell
 	if(isrobotmultibelt(src.loc)) //We are in a multibelt
 		if(istype(src.loc.loc, /mob/living/silicon/robot))  //We are in a multibelt that is in a robot! This is sanity in case someone spawns a multibelt in via admin commands.
 			var/mob/living/silicon/robot/R = src.loc.loc
@@ -624,7 +629,7 @@ CAPABILITIES(/obj/item/weldingtool/electric/mounted/exosuit)
 	setup(PROC_REF(bind_equip_mount))
 	ref_one(nameof(equip_mount), /obj/item/mecha_parts/mecha_equipment)
 
-/obj/item/weldingtool/electric/mounted/exosuit/proc/bind_equip_mount()
+/obj/item/weldingtool/electric/mounted/exosuit/proc/bind_equip_mount() as null
 	if(istype(loc, /obj/item/mecha_parts/mecha_equipment))
 		rel_set(src, nameof(equip_mount), loc)
 
@@ -652,7 +657,7 @@ CAPABILITIES(/obj/item/weldingtool/electric/mounted/exosuit)
 /obj/item/weldingtool/dummy/get_fuel()
 	return get_max_fuel()
 
-/obj/item/weldingtool/dummy/remove_fuel(amount = 1, mob/M = null)
+/obj/item/weldingtool/dummy/remove_fuel(amount = 1 as num, mob/M = null)
 	return TRUE
 
 /obj/item/weldingtool/dummy/isOn()

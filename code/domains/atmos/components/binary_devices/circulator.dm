@@ -72,19 +72,19 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/circulator)
 		update_run_state()
 		return removed
 
-/obj/machinery/atmospherics/binary/circulator/proc/return_stored_energy()
+/obj/machinery/atmospherics/binary/circulator/proc/return_stored_energy() as num
 	last_stored_energy_transferred = stored_energy
 	stored_energy = 0
 	return last_stored_energy_transferred
 
-/obj/machinery/atmospherics/binary/circulator/proc/expire_transfer_display()
+/obj/machinery/atmospherics/binary/circulator/proc/expire_transfer_display() as null
 	if(!recent_moles_transferred || ELAPSED(src, last_worldtime_transfer, CLOCK_WORLD) < 5 SECONDS)
 		return
 	recent_moles_transferred = 0
 	update_run_state()
 
 /// What its turbine shows, from its last circulation.
-/obj/machinery/atmospherics/binary/circulator/proc/update_run_state()
+/obj/machinery/atmospherics/binary/circulator/proc/update_run_state() as null
 	if(last_pressure_delta > 0 && recent_moles_transferred > 0)
 		set_run_state(last_pressure_delta > 5*ONE_ATMOSPHERE ? "run" : "slow")
 	else
@@ -106,11 +106,11 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/circulator)
 	. = ..()
 	. += drawn_from(nameof(run_state), nameof(temperature_overlay), nameof(anchored))
 
-/obj/machinery/atmospherics/binary/circulator/proc/anchor_message(datum/act/A)
+/obj/machinery/atmospherics/binary/circulator/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/circulator/secured : /datum/msg/circulator/unsecured
 
 /// The wrench bolts it down (joining its pipes) or frees it; the generators beside it look for their circulators again.
-/obj/machinery/atmospherics/binary/circulator/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/binary/circulator/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	if(anchored)
 		set_temperature_overlay(null)
@@ -137,10 +137,10 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/circulator)
 		rel_clear(src, nameof(node1))
 		rel_clear(src, nameof(node2))
 
-	for(var/obj/machinery/power/generator/generator in range(1, src))
+	for(var/obj/machinery/power/generator/generator in exterior_range(1, src))
 		generator.reconnect()
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/circulator/examine(mob/user, infix, suffix)
+/obj/machinery/atmospherics/binary/circulator/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += span_infoplain("Its outlet port is to the [dir2text(dir)].")

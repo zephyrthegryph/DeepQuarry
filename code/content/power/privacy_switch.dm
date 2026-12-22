@@ -21,7 +21,7 @@ CAPABILITIES(/obj/structure/privacyswitch)
 		asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(toggle_question)), "title" = "Toggle ghost vision?", "choices" = list("Yes", "No"), "buttons" = TRUE), when_proc = PROC_REF(has_area)), then(PROC_REF(interaction_hand)))
 
 /// Old attack_hand.
-/obj/structure/privacyswitch/proc/interaction_hand(datum/act/op/action)
+/obj/structure/privacyswitch/proc/interaction_hand(datum/act/op/action) as num
 	var/mob/user = action.actor
 	var/area/A = get_area(src)
 	if(!A)
@@ -43,12 +43,12 @@ CAPABILITIES(/obj/structure/privacyswitch)
 	set_use_cooldown(world.time + 5 MINUTES)
 	return TRUE
 
-/obj/structure/privacyswitch/proc/cooled_down_holds(datum/act/op/A)
+/obj/structure/privacyswitch/proc/cooled_down_holds(datum/act/op/A) /*returns: path*/
 	return (COOLDOWN_FINISHED(src, use_cooldown)) ? null : MSG(privacy_switch/cooling_down)
 
-/obj/structure/privacyswitch/proc/has_area(datum/act/op/A)
+/obj/structure/privacyswitch/proc/has_area(datum/act/op/A) as num
 	return !!get_area(src)
 
-/obj/structure/privacyswitch/proc/toggle_question(datum/act/op/A)
+/obj/structure/privacyswitch/proc/toggle_question(datum/act/op/A) as text
 	var/area/here = get_area(src)
 	return "Do you want to toggle ghost vision for this area [here?.flag_check(AREA_BLOCK_GHOST_SIGHT) ? "on" : "off"]?"

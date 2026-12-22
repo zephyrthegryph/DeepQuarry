@@ -12,24 +12,24 @@ CAPABILITIES(/obj/structure/fixture_glow_batch_probe)
 	on_notice(/datum/notice/atom_update_light_color, then(PROC_REF(hear_color)))
 	on_notice(/datum/notice/atom_update_light_on, then(PROC_REF(hear_on)))
 
-/obj/structure/fixture_glow_batch_probe/proc/hear_power(datum/act/notice/A)
+/obj/structure/fixture_glow_batch_probe/proc/hear_power(datum/act/notice/A) as null
 	var/datum/notice/atom_update_light_power/N = A
 	LAZYADD(heard, "power:[N.old_power]")
 
-/obj/structure/fixture_glow_batch_probe/proc/hear_range(datum/act/notice/A)
+/obj/structure/fixture_glow_batch_probe/proc/hear_range(datum/act/notice/A) as null
 	var/datum/notice/atom_update_light_range/N = A
 	LAZYADD(heard, "range:[N.old_range]")
 
-/obj/structure/fixture_glow_batch_probe/proc/hear_color(datum/act/notice/A)
+/obj/structure/fixture_glow_batch_probe/proc/hear_color(datum/act/notice/A) as null
 	var/datum/notice/atom_update_light_color/N = A
 	LAZYADD(heard, "color:[N.old_color]")
 
-/obj/structure/fixture_glow_batch_probe/proc/hear_on(datum/act/notice/A)
+/obj/structure/fixture_glow_batch_probe/proc/hear_on(datum/act/notice/A) as null
 	var/datum/notice/atom_update_light_on/N = A
 	LAZYADD(heard, "on:[N.old_value]")
 
 /// The old set_glow(): the four setters one after another.
-/proc/glow_legacy_set(atom/A, list/glow, on = null)
+/proc/glow_legacy_set(atom/A, list/glow, on = null as num) as num
 	var/range = length(glow) >= 1 ? glow[1] : null
 	var/power = length(glow) >= 2 ? glow[2] : null
 	var/color = length(glow) >= 3 ? glow[3] : null

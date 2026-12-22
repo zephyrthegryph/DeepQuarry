@@ -6,18 +6,18 @@
 	anchored = TRUE
 	use_power = USE_POWER_IDLE
 	var/const/limit = 50
-	VAR_PRIVATE/list/holdingitems
+	VAR_PRIVATE/list/holdingitems //: list(/obj/item)
 
 
 /// Requirement: has_room returns null to allow, or a refusal reason.
-/obj/machinery/reagent_refinery/grinder/proc/has_room_holds(datum/act/op/A)
+/obj/machinery/reagent_refinery/grinder/proc/has_room_holds(datum/act/op/A) as text
 	return has_room(A.actor, src, A.held)
 
 /// Requirement: the grinder holds at most `limit` items.
-/obj/machinery/reagent_refinery/grinder/proc/has_room(mob/user, atom/target, obj/item/held)
+/obj/machinery/reagent_refinery/grinder/proc/has_room(mob/user, atom/target, obj/item/held) as text
 	return length(holdingitems) >= limit ? "the machine cannot hold any more items" : null
 
-/obj/machinery/reagent_refinery/grinder/proc/interaction_insert(datum/act/op/A)
+/obj/machinery/reagent_refinery/grinder/proc/interaction_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	// Botany/Chemistry gameplay
@@ -103,7 +103,7 @@
 		var/image/dot = image(icon, icon_state = "grinder_dot_[length(holdingitems) ? "on" : "off" ]")
 		look.overlay(dot)
 
-/obj/machinery/reagent_refinery/grinder/proc/conveyor_load(atom/movable/AM as mob|obj)
+/obj/machinery/reagent_refinery/grinder/proc/conveyor_load(atom/movable/AM as mob|obj) as num
 	if(!AM || QDELETED(AM))
 		return FALSE
 	if(length(holdingitems) >= limit)
@@ -115,13 +115,13 @@
 	move_into(src, nameof(src.holdingitems), AM)
 	return TRUE
 
-/obj/machinery/reagent_refinery/grinder/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/grinder/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The intake cache shows [length(holdingitems)] / [limit] grindable items."
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	tutorial(REFINERY_TUTORIAL_NOINPUT, .)
 
-/obj/machinery/reagent_refinery/grinder/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/grinder/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// Grinder forbids input
 	return 0
 

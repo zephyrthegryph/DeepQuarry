@@ -19,12 +19,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	var/overruns_total = 0 as num
 	/// key (a lane number or a system type) -> world.time of that key's last L3 pass admitted while shedding
 	/// (its floor). One floor per key, so a slow L3 system is not starved by a busy one.
-	var/list/floor_pass = list() // ALLOW(instance_list): one kernel latency datum; an assoc table written on every admitted pass
+	var/list/floor_pass = list() /* ALLOW(instance_list): one kernel latency datum; an assoc table written on every admitted pass */ //: list(text = num)
 	/// Per class (index = LATENCY_L0 + 1): times L3 work was refused.
-	var/list/shed_by_class = list(0, 0, 0, 0) // ALLOW(instance_list): one kernel latency datum; a fixed per-class counter table mutated on every shed
+	var/list/shed_by_class = list(0, 0, 0, 0) /* ALLOW(instance_list): one kernel latency datum; a fixed per-class counter table mutated on every shed */ //: list(num)
 	var/shed_events = 0 as num
 	/// Input latency: ticks an input waited before it ran (the inbox, code/engine/kernel/inbox.dm). Bin i counts i ticks; the last bin is "or more".
-	var/list/input_bins
+	var/list/input_bins //: list(num)
 	var/input_immediate = 0 as num
 	var/input_queued = 0 as num
 	var/input_dropped = 0 as num
@@ -41,7 +41,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	return state
 
 /// The latency class of a scheduler lane.
-/proc/kernel_lane_class(lane)
+/proc/kernel_lane_class(lane as num) as num
 	switch(lane)
 		if(LANE_URGENT)
 			return LATENCY_L1
@@ -50,7 +50,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	return LATENCY_L3
 
 /// One finished tick's usage, from the MC loop. Drives the overrun streak and the shed switch.
-/datum/kernel_latency/proc/note_tick(usage)
+/datum/kernel_latency/proc/note_tick(usage as num) as null
 	if(usage > 100)
 		overruns_total++
 		overrun_streak++
@@ -68,7 +68,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 
 /// TRUE when work of `latency_class` may run this pass. L0-L2 always run. L3 is refused while shedding,
 /// except once per KERNEL_SHED_FLOOR for each `key` (a lane, a system) so none starves and each can catch up.
-/datum/kernel_latency/proc/admit(latency_class, key = "l3" as text)
+/datum/kernel_latency/proc/admit(latency_class as num, key = "l3" as text) as num
 	if(latency_class < LATENCY_L3 || !enabled || !shedding)
 		return TRUE
 	if(world.time - (floor_pass[key] || -1e9) >= KERNEL_SHED_FLOOR)
@@ -78,11 +78,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	return FALSE
 
 /// TRUE while `lane` is being shed (does not spend the floor pass).
-/datum/kernel_latency/proc/sheds_lane(lane)
+/datum/kernel_latency/proc/sheds_lane(lane as num) as num
 	return enabled && shedding && kernel_lane_class(lane) == LATENCY_L3
 
 /// Convenience for a scheduler lane.
-/proc/kernel_admit_lane(lane)
+/proc/kernel_admit_lane(lane as num) as num
 	var/datum/kernel_latency/latency = kernel_latency()
 	// Every lane is admitted unless shedding: one var read on the scheduler's per-lane path, not two more calls.
 	if(!latency.shedding)
@@ -91,18 +91,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	return latency.admit(kernel_lane_class(lane), "lane [lane]")
 
 /// TRUE when this system's work may run now: its own latency class, and its own floor when shedding.
-/datum/system/proc/admitted()
+/datum/system/proc/admitted() as num
 	return kernel_latency().admit(latency_class, type)
 
 // ---- input
 
 /// Records a click that waited `ticks` ticks (0: it ran on arrival).
-/datum/kernel_latency/proc/record_input(ticks)
+/datum/kernel_latency/proc/record_input(ticks as num) as null
 	var/bin = clamp(round(ticks) + 1, 1, KERNEL_LATENCY_BINS)
 	input_bins[bin]++
 
 /// The tick count at percentile `pct` (0-100) of recorded input latency, from one pass over the bins.
-/datum/kernel_latency/proc/input_percentile(pct)
+/datum/kernel_latency/proc/input_percentile(pct as num) as num
 	var/total = 0
 	for(var/n in input_bins)
 		total += n
@@ -117,7 +117,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_latency)
 	return KERNEL_LATENCY_BINS - 1
 
 /// Telemetry: shedding state, per-class refusals and the L0 latency percentiles.
-/datum/kernel_latency/proc/metrics()
+/datum/kernel_latency/proc/metrics() as /list /*returns: list(text = null|num)*/
 	return alist(
 		"shedding" = shedding, "overrun_streak" = overrun_streak, "overruns" = overruns_total,
 		"shed_events" = shed_events, "shed_l3" = shed_by_class[LATENCY_L3 + 1],

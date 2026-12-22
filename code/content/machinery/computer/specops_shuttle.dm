@@ -4,32 +4,32 @@
 #define SPECOPS_DOCK_AREATYPE "/area/shuttle/specops/centcom"	//Type of the spec ops shuttle area for dock
 #define SPECOPS_RETURN_DELAY 600 //Time between the shuttle is capable of moving.
 
-GLOBAL_VAR_INIT(specops_shuttle_moving_to_station, 0)
-GLOBAL_VAR_INIT(specops_shuttle_moving_to_centcom, 0)
-GLOBAL_VAR_INIT(specops_shuttle_at_station, 0)
-GLOBAL_VAR_INIT(specops_shuttle_can_send, 1)
-GLOBAL_VAR_INIT(specops_shuttle_time, 0)
-GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
+GLOBAL_VAR_INIT(specops_shuttle_moving_to_station, 0) //: num|null
+GLOBAL_VAR_INIT(specops_shuttle_moving_to_centcom, 0) //: num|null
+GLOBAL_VAR_INIT(specops_shuttle_at_station, 0) //: num|null
+GLOBAL_VAR_INIT(specops_shuttle_can_send, 1) //: num|null
+GLOBAL_VAR_INIT(specops_shuttle_time, 0) //: num|null
+GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0) //: num|null
 
 /obj/machinery/computer/specops_shuttle
 	name = "special operations shuttle control console"
 	icon_keyboard = "security_key"
 	icon_screen = "syndishuttle"
 	req_access = list(ACCESS_CENT_SPECOPS)
-	var/temp = null
+	var/temp = null //: num|text|null
 	var/hacked = 0 as num
 	var/allowedtocall = 0 as num
 	COOLDOWN_DECLARE(specops_shuttle_timereset)
 
-/proc/specops_release_announcer(obj/item/radio/intercom/announcer)
+/proc/specops_release_announcer(obj/item/radio/intercom/announcer) as null
 	if(!SSshuttles.release_specops_announcer(announcer))
 		spent(announcer)
 
-/proc/specops_return(mob/user)
+/proc/specops_return(mob/user) as null
 	var/obj/item/radio/intercom/announcer = SSshuttles.hold_specops_announcer(new /obj/item/radio/intercom(null)) // The countdown radio speaks as A.L.I.C.E.
 	announcer.config(list(CHANNEL_RESPONSE_TEAM = 0))
 
-	var/message_tracker[] = list(0,1,2,3,5,10,30,45)//Create a a list with potential time values.
+	var/message_tracker[] /*: list(num) */ = list(0,1,2,3,5,10,30,45)//Create a a list with potential time values.
 	var/message = "\"THE SPECIAL OPERATIONS SHUTTLE IS PREPARING TO RETURN\""//Initial message shown.
 	if(announcer)
 		announcer.autosay(message, "A.L.I.C.E.", CHANNEL_RESPONSE_TEAM)
@@ -37,7 +37,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	specops_countdown(message_tracker, announcer, GLOBAL_PROC_REF(specops_return_arrive), user)
 
 /// Arrival half of the countdown (runs when it hits zero).
-/proc/specops_return_arrive(obj/item/radio/intercom/announcer, mob/user)
+/proc/specops_return_arrive(obj/item/radio/intercom/announcer, mob/user) as null
 	GLOB.specops_shuttle_moving_to_station = 0
 	GLOB.specops_shuttle_moving_to_centcom = 0
 
@@ -46,7 +46,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	var/area/start_location = locate(/area/shuttle/specops/station)
 	var/area/end_location = locate(/area/shuttle/specops/centcom)
 
-	var/list/dstturfs = list()
+	var/list/dstturfs /*: list(/turf) */ = list()
 	var/throwy = world.maxy
 
 	for(var/turf/T in area_contents_of_type(end_location, /turf))
@@ -82,11 +82,11 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 
 	specops_release_announcer(announcer)
 
-/proc/specops_process(mob/user)
+/proc/specops_process(mob/user) as null
 	var/obj/item/radio/intercom/announcer = SSshuttles.hold_specops_announcer(new /obj/item/radio/intercom(null)) // The countdown radio speaks as A.L.I.C.E.
 	announcer.config(list(CHANNEL_RESPONSE_TEAM = 0))
 
-	var/message_tracker[] = list(0,1,2,3,5,10,30,45)//Create a a list with potential time values.
+	var/message_tracker[] /*: list(num) */ = list(0,1,2,3,5,10,30,45)//Create a a list with potential time values.
 	var/message = "\"THE SPECIAL OPERATIONS SHUTTLE IS PREPARING FOR LAUNCH\""//Initial message shown.
 	if(announcer)
 		announcer.autosay(message, "A.L.I.C.E.", CHANNEL_RESPONSE_TEAM)
@@ -96,7 +96,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	specops_countdown(message_tracker, announcer, GLOBAL_PROC_REF(specops_launch), user)
 
 /// Arrival half of the countdown (runs when it hits zero).
-/proc/specops_launch(obj/item/radio/intercom/announcer, mob/user)
+/proc/specops_launch(obj/item/radio/intercom/announcer, mob/user) as null
 	GLOB.specops_shuttle_moving_to_station = 0
 	GLOB.specops_shuttle_moving_to_centcom = 0
 
@@ -113,7 +113,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	var/area/start_location = locate(/area/shuttle/specops/centcom)
 	var/area/end_location = locate(/area/shuttle/specops/station)
 
-	var/list/dstturfs = list()
+	var/list/dstturfs /*: list(/turf) */ = list()
 	var/throwy = world.maxy
 
 	for(var/turf/T in area_contents_of_type(end_location, /turf))
@@ -143,7 +143,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 
 /// Counts the shuttle timer down in half-second steps, announcing on the way,
 /// then calls `done_proc(announcer, user)`.
-/proc/specops_countdown(list/message_tracker, obj/item/radio/intercom/announcer, done_proc, mob/user)
+/proc/specops_countdown(list/message_tracker, obj/item/radio/intercom/announcer, done_proc /*: /proc */, mob/user) as null
 	PROC_SLOT(done_proc)
 	var/ticksleft = GLOB.specops_shuttle_time - world.timeofday
 	if(ticksleft <= 0)
@@ -163,7 +163,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 			message_tracker -= rounded_time_left//Remove the number from the list so it won't be called again next cycle.
 	after(null, 0.5 SECONDS, GLOBAL_PROC_REF(specops_countdown), with = list(message_tracker, announcer, done_proc, user), keeps_dead = TRUE)
 
-/proc/specops_can_move()
+/proc/specops_can_move() as num
 	if(GLOB.specops_shuttle_moving_to_station || GLOB.specops_shuttle_moving_to_centcom)
 		return 0
 	for(var/obj/machinery/computer/specops_shuttle/S in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -172,13 +172,13 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	return 1
 
 /// The console can't be emagged: its systems are far too advanced for it.
-/obj/machinery/computer/specops_shuttle/proc/emag_refusal(datum/act/op/A)
+/obj/machinery/computer/specops_shuttle/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	return msg_reason("The electronic systems in this console are far too advanced for your primitive hacking peripherals.")
 
 // structured TGUI Specops Shuttle (see
 // code/modules/admin/specops_shuttle_panel.dm).
 
-/obj/machinery/computer/specops_shuttle/proc/specops_send_to_dock(mob/user)
+/obj/machinery/computer/specops_shuttle/proc/specops_send_to_dock(mob/user) as null
 	if(!GLOB.specops_shuttle_at_station|| GLOB.specops_shuttle_moving_to_station || GLOB.specops_shuttle_moving_to_centcom)
 		return
 
@@ -200,7 +200,7 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 	GLOB.specops_shuttle_time = world.timeofday + SPECOPS_MOVETIME
 	specops_return(user)
 
-/obj/machinery/computer/specops_shuttle/proc/specops_send_to_station(mob/user)
+/obj/machinery/computer/specops_shuttle/proc/specops_send_to_station(mob/user) as null
 	if(GLOB.specops_shuttle_at_station || GLOB.specops_shuttle_moving_to_station || GLOB.specops_shuttle_moving_to_centcom)
 		return
 
@@ -228,4 +228,4 @@ GLOBAL_VAR_INIT(specops_shuttle_timeleft, 0)
 #undef SPECOPS_RETURN_DELAY
 
 /// Assault pod launch order: door and driver ASSAULTn goes (n+1) seconds into its phase.
-GLOBAL_LIST_INIT(specops_assault_stagger, list("ASSAULT0" = 1 SECOND, "ASSAULT1" = 2 SECONDS, "ASSAULT2" = 3 SECONDS, "ASSAULT3" = 4 SECONDS))
+GLOBAL_LIST_INIT(specops_assault_stagger, list("ASSAULT0" = 1 SECOND, "ASSAULT1" = 2 SECONDS, "ASSAULT2" = 3 SECONDS, "ASSAULT3" = 4 SECONDS)) //: list(text = num)

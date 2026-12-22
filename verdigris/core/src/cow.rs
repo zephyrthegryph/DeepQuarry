@@ -15,11 +15,41 @@ use std::sync::Arc;
 
 use crate::grid::{CHUNK_CELLS, CHUNK_EDGE, GridDims};
 
+#[cfg(feature = "serde")]
+impl serde::Serialize for crate::grid::Dir {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.0)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for crate::grid::Dir {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        serde::Deserialize::deserialize(decoder).map(Self)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl serde::Serialize for GridDims {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serde::Serialize::serialize(&(self.max_x(), self.max_y(), self.max_z()), serializer)
+    }
+}
+
+#[cfg(feature = "serde")]
+impl<'de> serde::Deserialize<'de> for GridDims {
+    fn deserialize<D: serde::Deserializer<'de>>(decoder: D) -> Result<Self, D::Error> {
+        let (x, y, z) = serde::Deserialize::deserialize(decoder)?;
+        Self::new(x, y, z).ok_or_else(|| serde::de::Error::custom("invalid chunk dimensions"))
+    }
+}
+
 /// Slots per chunk for [`ChunkLayout::linear`] (arena-shaped stores).
 pub const LINEAR_CHUNK: u32 = 4096;
 
 /// How cell indices map onto chunks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ChunkLayout {
     /// Indices `0..len` in runs of `chunk_len` (arenas, network regions).
     Linear { len: u32, chunk_len: u32 },
@@ -158,9 +188,11 @@ impl ChunkLayout {
 /// Keep the tag beside the allocated payload. The map's large, mostly
 /// empty address space then costs one nullable pointer per chunk per snapshot.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Slot<T>(Option<Arc<Payload<T>>>);
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum Payload<T> {
     Uniform(T),
     Dense(Vec<T>),
@@ -297,6 +329,7 @@ impl CowMemory {
 ///
 /// [`snapshot`]: CowStore::snapshot
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CowStore<T> {
     layout: ChunkLayout,
     chunks: Vec<Slot<T>>,
@@ -304,11 +337,21 @@ pub struct CowStore<T> {
     default: Arc<T>,
     /// Which store this is (a snapshot keeps its source's), and how many mutating calls it has had: two stores
     /// with the same pair are a snapshot and its unchanged source ([`unchanged_since`](Self::unchanged_since)).
+    #[cfg_attr(feature = "serde", serde(deserialize_with = "decode_lineage"))]
     lineage: u64,
     writes: u64,
 }
 
 static NEXT_LINEAGE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+// Fresh stores allocated after a disk restore must not compare equal to saved stores.
+#[cfg(feature = "serde")]
+fn decode_lineage<'de, D: serde::Deserializer<'de>>(decoder: D) -> Result<u64, D::Error> {
+    let id = <u64 as serde::Deserialize>::deserialize(decoder)?;
+    let next = id.checked_add(1).ok_or_else(|| serde::de::Error::custom("invalid store lineage"))?;
+    NEXT_LINEAGE.fetch_max(next, std::sync::atomic::Ordering::Relaxed);
+    Ok(id)
+}
 
 impl<T: Clone + Default> CowStore<T> {
     #[must_use]
@@ -660,23 +703,36 @@ impl<T: Clone + Default + Send + Sync> CowStore<T> {
     ) {
         use rayon::prelude::*;
         let len = self.layout.chunk_len();
-        let mut listed = vec![false; self.chunks.len()];
-        let mut touched = false;
-        for &c in chunks {
-            if let Some(flag) = listed.get_mut(c) {
-                touched = true;
-                *flag = true;
+        // A station may reserve 65,536 slots while a substep only writes a
+        // handful. Split out disjoint slots in increasing order without a
+        // bitmap, a full scan or any unsafe pointer arithmetic.
+        let mut sorted;
+        let indices = if chunks.is_sorted() {
+            chunks
+        } else {
+            sorted = chunks.to_vec();
+            sorted.sort_unstable();
+            &sorted
+        };
+        let mut rest = self.chunks.as_mut_slice();
+        let mut start = 0;
+        let mut listed = Vec::with_capacity(indices.len().min(rest.len()));
+        for &i in indices {
+            if i < start {
+                continue; // duplicate
             }
+            let Some(tail) = rest.get_mut(i - start..) else { break };
+            let Some((slot, tail)) = tail.split_first_mut() else { break };
+            listed.push((i, slot));
+            rest = tail;
+            start = i + 1;
         }
-        if !touched {
-            return;
+        if !listed.is_empty() {
+            self.writes += 1;
+            listed.into_par_iter().for_each(|(i, slot)| {
+                f(i, Self::dense_mut(slot, len).as_mut_slice());
+            });
         }
-        self.writes += 1;
-        self.chunks
-            .par_iter_mut()
-            .enumerate()
-            .filter(|(i, _)| listed[*i])
-            .for_each(|(i, slot)| f(i, Self::dense_mut(slot, len).as_mut_slice()));
     }
 }
 
@@ -721,6 +777,17 @@ mod tests {
         assert_eq!(base.get(10), Some(7));
         assert_eq!(store.get(0), Some(7));
         assert_eq!(store.get(10), Some(8));
+    }
+
+    #[test]
+    fn sparse_unsorted_disjoint_chunks_are_visited_once() {
+        let mut store = CowStore::<u32>::new(ChunkLayout::linear_with_chunk(5000, 10));
+        store.par_for_listed_chunks_mut(&[499, 499, usize::MAX, 17, 0, 0, 500], |_, cells| {
+            cells[0] += 1;
+        });
+        for i in 0..500 {
+            assert_eq!(store.get(i * 10), Some(u32::from(matches!(i, 0 | 17 | 499))));
+        }
     }
 
     #[test]

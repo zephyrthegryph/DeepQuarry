@@ -6,18 +6,18 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Diagnose `M` through `profile_type` and return the report (caller qdels).
-/datum/unit_test/proc/_diagnose(mob/living/M, profile_type)
+/datum/unit_test/proc/_diagnose(mob/living/M, profile_type /*: path */) as /datum/diagnosis
 	var/datum/diagnosis/D = M.diagnose(profile_type)
 	TEST_ASSERT_NOTNULL(D, "[M] ([M.type]) produced no diagnosis through [profile_type]")
 	return D
 
 /// qdel every report passed.
-/datum/unit_test/proc/_qdel_reports(...)
+/datum/unit_test/proc/_qdel_reports(...) as null
 	for(var/datum/diagnosis/D as anything in args)
 		qdel(D)
 
 /// A human with a visible limb wound and a hidden organ lesion.
-/datum/unit_test/proc/_diagnosis_patient()
+/datum/unit_test/proc/_diagnosis_patient() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
 	H.injure(INJURY_CUT, 25, BP_L_ARM, flags = INJURE_IGNORE_RESISTANCE | INJURE_SILENT)
 	var/obj/item/organ/internal/liver = H.organ_in(O_LIVER)
@@ -215,3 +215,38 @@
 			TEST_FAIL("[path] builds a readout from a legacy injury load: [legacy.match]")
 
 #endif
+
+/datum/unit_test/medical_shared_readings
+
+/datum/unit_test/medical_shared_readings/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
+	H.set_ear_damage(30)
+	var/datum/diagnosis/D = _diagnose(H, /datum/diagnostic_profile/health_analyzer)
+	var/report = D.render_chat()
+	TEST_ASSERT(findtext(report, "ear damage") && !findtext(report, "No abnormalities"), "hearing findings belong to the scan before its all-clear")
+	H.set_ear_damage(0)
+	TEST_ASSERT_EQUAL(report, D.render_chat(), "the report is a snapshot")
+	H.apply_body_effect(/datum/body_effect/withdrawal_tachycardia, 10 SECONDS)
+	var/datum/diagnosis/M = _diagnose(H, /datum/diagnostic_profile/vitals_monitor)
+	TEST_ASSERT(M.heart_rate > 120, "withdrawal must change measured BPM")
+	TEST_ASSERT_EQUAL(H.body.pulse_band(), PULSE_2FAST, "withdrawal pulse agrees with monitor")
+	TEST_ASSERT_EQUAL(H.medical_temperature_band(H.medical_heat_limit() + 0.1), 1, "sleeper shows early heat exposure")
+	TEST_ASSERT_EQUAL(H.medical_temperature_band(H.medical_cold_limit() - 0.1), -1, "sleeper shows early cold exposure")
+	H.set_status_flags(H.status_flags | FAKEDEATH)
+	H.status_at_least(STAT_PARALYZED, 20)
+	var/obj/machinery/bodyscanner/B = allocate(/obj/machinery/bodyscanner)
+	var/list/data = list()
+	B.emit_vitals(H, data)
+	TEST_ASSERT_EQUAL(data["paralysisSeconds"], 0, "neither scanner output reveals masked paralysis")
+	TEST_ASSERT_EQUAL(H.body.pulse_band(), PULSE_NONE, "the public band respects a feigned death")
+	_qdel_reports(D, M)
+
+/datum/unit_test/medical_triage_supply
+
+/datum/unit_test/medical_triage_supply/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human)
+	var/datum/diagnosis/D = _diagnose(H, /datum/diagnostic_profile/automation/kiosk)
+	D.advise("Bleeding", DIAG_BAND_MODERATE, TREAT_HEMOSTATIC)
+	D.advise("Second wound", DIAG_BAND_SEVERE, TREAT_HEMOSTATIC)
+	TEST_ASSERT_EQUAL(length(D.first_aid), 1, "duplicate indications share one supply")
+	_qdel_reports(D)

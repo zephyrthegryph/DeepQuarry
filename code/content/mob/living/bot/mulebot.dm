@@ -14,7 +14,7 @@
 	/// Last accountable operator for generic automation-contract attribution.
 	var/contract_operator_account as num|null
 	var/contract_operator_name as text|null
-	var/contract_operator_department
+	var/contract_operator_department as text|null
 	anchored = TRUE
 	density = TRUE
 	endurance = 150
@@ -32,14 +32,14 @@
 	var/auto_return = 1 as num
 	var/safety = 1 as num
 
-	var/targetName
+	var/targetName //: text|null
 	var/turf/home
-	var/homeName
+	var/homeName //: text|null
 
 	var/global/amount = 0 as num
 
 /// Declared setup: prepare home and name, after the complete parent chain.
-/mob/living/bot/mulebot/proc/prepare_home_and_name()
+/mob/living/bot/mulebot/proc/prepare_home_and_name() as null
 
 	var/turf/T = get_turf(loc)
 	var/obj/machinery/navbeacon/N = locate_on(T, /obj/machinery/navbeacon)
@@ -54,13 +54,13 @@
 	name = "Mulebot #[suffix]"
 
 /// Old MouseDrop_T: load the dropped thing. Takes every drop (the old override never reached the drag-buckle).
-/mob/living/bot/mulebot/proc/mulebot_interaction_drag(datum/act/op/A)
+/mob/living/bot/mulebot/proc/mulebot_interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(user.stat)
 		return OP_OK
 
-	if(!istype(C) || C.anchored || get_dist(user, src) > 1 || get_dist(src, C) > 1 )
+	if(!istype(C) || C.anchored || exterior_dist(user, src) > 1 || exterior_dist(src, C) > 1 )
 		return OP_OK
 
 	load(C)
@@ -106,7 +106,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	data["issilicon"] = !!(A.authority & AUTH_REMOTE_ACCESS) // the window offers a silicon the controls its link may use
 	return data
 
-/mob/living/bot/mulebot/proc/ui_act_power(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_power(datum/act/op/A) as num
 	if(on)
 		turn_off()
 	else
@@ -114,76 +114,76 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	act_message(src, null, others = "[A.actor] switches [on ? "on" : "off"] %U%.")
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_stop(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_stop(datum/act/op/A) as num
 	obeyCommand(A.actor, "Stop")
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_go(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_go(datum/act/op/A) as num
 	obeyCommand(A.actor, "GoTD")
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_home(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_home(datum/act/op/A) as num
 	obeyCommand(A.actor, "Home")
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_destination(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_destination(datum/act/op/A) as num
 	obeyCommand(A.actor, "SetD")
 	. = TRUE
 
 /// The question's choices: the destination beacons there are.
-/mob/living/bot/mulebot/proc/beacon_choices(datum/act/op/A)
+/mob/living/bot/mulebot/proc/beacon_choices(datum/act/op/A) as /list /*returns: list(text = /obj/machinery/navbeacon)*/
 	return GetBeaconList()
 
-/mob/living/bot/mulebot/proc/has_beacons(datum/act/op/A)
+/mob/living/bot/mulebot/proc/has_beacons(datum/act/op/A) as num
 	return length(GetBeaconList()) > 0
 
-/mob/living/bot/mulebot/proc/beacon_title_text(datum/act/op/A)
+/mob/living/bot/mulebot/proc/beacon_title_text(datum/act/op/A) as text
 	return beacon_prompt_title()
 
 /// The home tag the question was answered with (or, with no beacon to choose, the alert).
-/mob/living/bot/mulebot/proc/ui_act_sethome(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_sethome(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!has_beacons(A))
 		tgui_alert_async(user, "No destination beacons available.")
 		return TRUE
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	var/obj/machinery/navbeacon/beacon = answer ? GetBeaconList()[answer.value] : null
 	if(beacon)
 		rel_set(src, nameof(home), get_turf(beacon))
-		homeName = answer.value
+		homeName = text_or_null(answer.value)
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_unload(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_unload(datum/act/op/A) as num
 	unload()
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_autoret(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_autoret(datum/act/op/A) as num
 	set_auto_return(!auto_return)
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_cargotypes(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_cargotypes(datum/act/op/A) as num
 	set_crates_only(!crates_only)
 	. = TRUE
 
-/mob/living/bot/mulebot/proc/ui_act_safety(datum/act/op/A)
+/mob/living/bot/mulebot/proc/ui_act_safety(datum/act/op/A) as num
 	set_safety(!safety)
 	. = TRUE
 
 /// The title of a beacon question: the bot's own.
-/mob/living/bot/mulebot/proc/beacon_prompt_title(datum/act/A = null)
+/mob/living/bot/mulebot/proc/beacon_prompt_title(datum/act/A = null) as text
 	return "Mulebot [suffix ? "([suffix])" : ""]"
 
 /// Re-checked on the answer of a beacon question: the asker can still work the bot's window.
-/mob/living/bot/mulebot/proc/beacon_prompt_usable(datum/request/R)
+/mob/living/bot/mulebot/proc/beacon_prompt_usable(datum/request/R) as num
 	return GLOB.tgui_default_state.can_use_topic(src, R.answerer) >= STATUS_INTERACTIVE
 
 /// The beacon a beacon question's answer names, or null when it is gone.
-/mob/living/bot/mulebot/proc/beacon_of_answer(datum/act/request/A)
+/mob/living/bot/mulebot/proc/beacon_of_answer(datum/act/request/A) as /obj/machinery/navbeacon
 	if(!A.answer)
 		return null
 	return GetBeaconList()[A.answer.value]
 
-/mob/living/bot/mulebot/proc/obeyCommand(mob/user, command)
+/mob/living/bot/mulebot/proc/obeyCommand(mob/user, command as text) as null
 	var/mob/living/living_user = user
 	var/datum/money_account/operator_account = contract_account_for_mob(living_user)
 	if(operator_account)
@@ -206,15 +206,15 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		if("Stop")
 			set_paused(1)
 
-/mob/living/bot/mulebot/proc/destination_tag_chosen(datum/act/request/A)
+/mob/living/bot/mulebot/proc/destination_tag_chosen(datum/act/request/A) as null
 	var/obj/machinery/navbeacon/beacon = beacon_of_answer(A)
 	if(!beacon)
 		return
 	resetTarget()
 	rel_set(src, nameof(target), get_turf(beacon))
-	targetName = A.answer.value
+	targetName = text_or_null(A.answer.value)
 
-/mob/living/bot/mulebot/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/mob/living/bot/mulebot/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	set_locked(!locked)
 	to_chat(user, span_notice("You [locked ? "lock" : "unlock"] the mulebot's controls!"))
 	flick("mulebot-emagged", src)
@@ -236,7 +236,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	if(!safety && prob(1))
 		flick("mulebot-emagged", src)
 
-/mob/living/bot/mulebot/handleFrustrated(has_target)
+/mob/living/bot/mulebot/handleFrustrated(has_target as num)
 	automatic_custom_emote(AUDIBLE_MESSAGE, "makes a sighing buzz.")
 	play_sfx(src, SFX_MACHINES_BUZZ_SIGH)
 	..()
@@ -294,7 +294,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		M.status_at_least(STAT_WEAKENED, 5)
 	..()
 
-/mob/living/bot/mulebot/proc/runOver(mob/living/M)
+/mob/living/bot/mulebot/proc/runOver(mob/living/M) as null
 	if(istype(M)) // At this point, MULEBot has somehow crossed over onto your tile with you still on it. CRRRNCH.
 		visible_message(span_warning("[src] drives over [M]!"))
 		play_sfx(src, SFX_EFFECTS_SPLAT)
@@ -309,7 +309,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 
 		blood_splatter(src, M, 1)
 
-/mob/living/bot/mulebot/relaymove(mob/user, direction)
+/mob/living/bot/mulebot/relaymove(mob/user, direction as num)
 	if(load == user)
 		unload(direction)
 
@@ -329,7 +329,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	new /obj/effect/decal/cleanable/blood/oil(Tsec)
 	..()
 
-/mob/living/bot/mulebot/proc/GetBeaconList()
+/mob/living/bot/mulebot/proc/GetBeaconList() as /list /*returns: list(text = /obj/machinery/navbeacon)*/
 	var/list/beaconlist = list()
 	for(var/obj/machinery/navbeacon/N in REGISTRY_MEMBERS(REGISTRY_NAVBEACONS))
 		if(!LAZYACCESS(N.codes, "delivery"))
@@ -338,8 +338,8 @@ CAPABILITIES(/mob/living/bot/mulebot)
 		beaconlist[N.location] = N
 	return beaconlist
 
-/mob/living/bot/mulebot/proc/load(atom/movable/C)
-	if(bot_busy() || load || get_dist(C, src) > 1 || !isturf(C.loc))
+/mob/living/bot/mulebot/proc/load(atom/movable/C) as null
+	if(bot_busy() || load || exterior_dist(C, src) > 1 || !isturf(C.loc))
 		return
 
 	for(var/obj/structure/plasticflaps/P in src.loc)//Takes flaps into account
@@ -361,7 +361,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	C.forceMove(loc)
 	after(src, 0.2 SECONDS, PROC_REF(load_finish), with = list(C))
 
-/mob/living/bot/mulebot/proc/load_finish(atom/movable/C)
+/mob/living/bot/mulebot/proc/load_finish(atom/movable/C) as null
 	if(!C || C.loc != loc) //To prevent you from going onto more than one bot.
 		return
 	move_into(src, nameof(src.load), C)
@@ -370,7 +370,7 @@ CAPABILITIES(/mob/living/bot/mulebot)
 	if(C.layer < layer)
 		C.set_layer(layer + 0.1)
 
-/mob/living/bot/mulebot/proc/unload(dirn = 0)
+/mob/living/bot/mulebot/proc/unload(dirn = 0 as num) as null
 	if(!load || bot_busy())
 		return
 

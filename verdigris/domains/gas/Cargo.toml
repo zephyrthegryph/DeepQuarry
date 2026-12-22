@@ -10,6 +10,7 @@ authors = ["Putnam <putnam3145@gmail.com>"]
 edition = "2021"
 
 [features]
+checkpoint = ["dep:serde", "vg-core/serde"]
 default = ["turf_processing"]
 turf_processing = []
 
@@ -19,6 +20,7 @@ turf_processing = []
 crate-type = ["rlib"]
 
 [dependencies]
+serde = { version = "1", features = ["derive", "rc"], optional = true }
 eyre = { workspace = true }
 vg-core = { path = "../../core" }
 itertools = "0.14.0"

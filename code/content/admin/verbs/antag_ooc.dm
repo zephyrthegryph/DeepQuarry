@@ -1,4 +1,4 @@
-/client/proc/aooc(msg as text)
+/client/proc/aooc(msg as text) as null
 	set category = VERB_CAT_OOC_CHAT
 	set name = "AOOC"
 	set desc = "Antagonist OOC"
@@ -27,7 +27,7 @@ ADMIN_VERB(admin_aooc, R_ADMIN|R_MOD|R_EVENT, "Admin AOOC", "Send a message to a
 
 	user.perform_aooc(msg)
 
-/client/proc/perform_aooc(msg)
+/client/proc/perform_aooc(msg as text) as null
 	// Name shown to admins.
 	var/display_name = src.key
 	if(holder?.fakekey)

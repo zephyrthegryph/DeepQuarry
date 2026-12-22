@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/cargo_miner_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = text) */ = list(
 		"TG&C miner's uniform"=VARIANT(/obj/item/clothing/under/rank/neo_miner),
 		"TG&C hunter's uniform"=VARIANT(/obj/item/clothing/under/rank/neo_miner_fauna)
 	)

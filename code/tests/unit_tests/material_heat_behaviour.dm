@@ -9,7 +9,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Lets `seconds` pass for a material service (its sample) and for the native world (gas, solids and heat links).
-/proc/material_heat_elapse(datum/material_service/service, seconds)
+/proc/material_heat_elapse(datum/material_service/service, seconds as num) as null
 	for(var/i in 1 to seconds)
 		service.last_update -= 1 SECONDS
 		service.advance()
@@ -20,7 +20,7 @@
 	return material_service_temperature(service) * service.thermal_mass() + material_service_buffer(service)
 
 /// A clear floor with standard room air, isolated in a sealed two-tile room.
-/proc/material_heat_room()
+/proc/material_heat_room() as /list
 	var/list/pair = atmos_test_find_clear_pipe_run(2)
 	if(!pair)
 		return null
@@ -40,7 +40,7 @@
 	run_material_heat()
 	body_heat_room_restore()
 
-/datum/unit_test/material_heat/proc/run_material_heat()
+/datum/unit_test/material_heat/proc/run_material_heat() as null
 	return
 
 /// A hot cell's assembly gives its heat to the room's air, and the air gains what the assembly lost.

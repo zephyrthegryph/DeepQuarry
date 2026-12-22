@@ -13,16 +13,16 @@
 // extract react as they always did. Every refusal and every off-ideal step is written to the world log under GLOB.chem_trace.
 
 /// Is this holder's chemistry gated by temperature: does it sit in a loose reagent container?
-/datum/reagents/proc/temperature_gated()
+/datum/reagents/proc/temperature_gated() as num
 	return istype(my_atom, /obj/item/reagent_containers)
 
 /// The temperature the contents react at, K.
-/datum/reagents/proc/reaction_temperature()
+/datum/reagents/proc/reaction_temperature() as num
 	return get_temperature()
 
 /// The temperatures at which this holder's instant recipes change state (the edges of the working range and the ideal band of every recipe its reagents could
 /// take part in), increasing. A container senses its own temperature against them (code/content/reagents/reagent_containers/reaction_watch.dm).
-/datum/reagents/proc/reaction_band_edges()
+/datum/reagents/proc/reaction_band_edges() as /list /*returns: list(num)*/
 	var/list/edges = list()
 	for(var/datum/reagent/R as anything in reagent_list)
 		for(var/datum/xform/X as anything in xform_candidates(MEDIUM_REAGENTS, REGIME_INSTANT, R.id))
@@ -41,7 +41,7 @@
 
 /// How the holder's temperature stands against `X`'s band: list(REACTION_TEMP_STATE_*, deviation 0..1), or null when the rule is not gated here (another regime,
 /// an ungated holder, or a recipe with no band).
-/datum/reagents/proc/reaction_temperature_state(datum/xform/X)
+/datum/reagents/proc/reaction_temperature_state(datum/xform/X) as /list /*returns: tuple(text|num, num)*/
 	if(X.regime != REGIME_INSTANT || !temperature_gated())
 		return null
 	var/list/band
@@ -74,7 +74,7 @@
 	return FALSE
 
 /// A step of `X` made `produced` units: off the ideal band it also makes contaminants and (hot) loses some of the product.
-/datum/reagents/proc/apply_temperature_effects(datum/xform/X, produced)
+/datum/reagents/proc/apply_temperature_effects(datum/xform/X, produced as num) as null
 	var/list/state = reaction_temperature_state(X)
 	if(!state || state[1] == REACTION_TEMP_STATE_IDEAL || state[1] == REACTION_TEMP_STATE_OUT || produced <= 0)
 		return

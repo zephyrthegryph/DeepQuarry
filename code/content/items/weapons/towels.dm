@@ -5,7 +5,7 @@
 	w_class = ITEMSIZE_NORMAL
 	desc = "A soft cotton towel."
 
-/obj/item/towel/equipped(M, slot)
+/obj/item/towel/equipped(M, slot as text)
 	..()
 	switch(slot)
 		if(SLOT_ID_HEAD)
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/towel)
 	op("wipe", in_hand(), label("Towel yourself off"), then(PROC_REF(toweled_off)))
 
 /// The towel keeps the same wiping effect on its actual actor.
-/obj/item/towel/proc/toweled_off(datum/act/op/A)
+/obj/item/towel/proc/toweled_off(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	act_message(user, src, others = span_notice("%U% uses %T% to towel themselves off."))
 	play_sfx(src, SFX_WEAPONS_TOWELWIPE)
@@ -34,6 +34,6 @@ CAPABILITIES(/obj/item/towel/random)
 	rolls(nameof(color), PROC_REF(roll_color))
 
 /// Rolled before init (rolls()): any colour (get_random_colour()'s distribution).
-/obj/item/towel/random/proc/roll_color(datum/roller/R)
+/obj/item/towel/random/proc/roll_color(datum/roller/R) as text
 	return R.hex_colour()
 

@@ -15,7 +15,7 @@
 * @param grow_to Relative to the size of the icon, how big the halo grows while fading (don't use negatives for inward halos, use < 1)
 * @param pixel_scale If you'd like the halo to use pixel scale or the default 'fuzzy' scale
 */
-/proc/animate_aura(atom/A, simple_icons, color = "#00FF22" as text, anim_duration = 5 as num, offset = 1 as num, loops = 1 as num, grow_to = 2 as num, pixel_scale = FALSE as num)
+/proc/animate_aura(atom/A, simple_icons /*: num|null */, color = "#00FF22" as text, anim_duration = 5 as num, offset = 1 as num, loops = 1 as num, grow_to = 2 as num, pixel_scale = FALSE as num) as null
 	ASSERT(A)
 
 	//Take a guess at this, if they didn't set it
@@ -86,12 +86,12 @@
  * * sourceonly - if TRUE, only generate the asset and send back the asset url, instead of tags that display the icon to players
  * * extra_clases - string of extra css classes to use when returning the icon string
  */
-/proc/icon2html(atom/thing, client/target, icon_state, dir = SOUTH, frame = 1 as num, moving = FALSE as num, sourceonly = FALSE as num, extra_classes = null)
+/proc/icon2html(atom/thing /*: /atom|/image|/icon */, client/target /*: /mob|/client|list(/mob|/client)|/world */, icon_state as text, dir = SOUTH as num, frame = 1 as num, moving = FALSE as num, sourceonly = FALSE as num, extra_classes = null as text) as text
 	if (!thing)
 		return
 
 	var/key
-	var/icon/icon2collapse = thing
+	var/icon/icon2collapse
 
 	if (!target)
 		return
@@ -110,7 +110,7 @@
 	//for asset generation to get around byond limitations
 	var/icon_path = get_icon_dmi_path(thing)
 
-	if (!isicon(icon2collapse))
+	if (!isicon(thing))
 		if (isfile(thing)) //special snowflake
 			var/name = SANITIZE_FILENAME("[generate_asset_name(thing)].png")
 			if (!SSassets.cached_asset(name))
@@ -142,6 +142,7 @@
 			icon2collapse.Insert(temp, dir = SOUTH)
 			dir = SOUTH
 	else
+		icon2collapse = thing
 		if (isnull(dir))
 			dir = SOUTH
 		if (isnull(icon_state))
@@ -164,11 +165,11 @@
 	return "<img class='[extra_classes] icon icon-[icon_state]' src='[SSassets.get_asset_url(key)]'>"
 
 /// Asset keys of states of compiled-in icon files: "file|state|dir" -> the registered asset's name (build_icon_file_asset()).
-DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC_NEVER)
+DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC_NEVER) //: list(text = text)
 
 /// Cuts state `icon_state` facing `dir` out of `icon_file`, copies it into the rsc, hashes it and registers it as an asset: what icon2html()
 /// does on every call. Returns the asset's name.
-/proc/build_icon_file_asset(icon_file, icon_state, dir)
+/proc/build_icon_file_asset(icon_file /*: /icon */, icon_state as text, dir as num) as text
 	var/icon_path = get_icon_dmi_path(icon_file)
 	var/list/name_and_ref = generate_and_hash_rsc_file(icon(icon_file, icon_state, dir, 1, FALSE), icon_path)
 	var/key = "[name_and_ref[3]].png"
@@ -179,7 +180,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 /// icon2html(sourceonly = TRUE) for state `icon_state` (facing `dir`) of `icon_file`: the asset's url, the asset sent to `viewer`. A
 /// compiled-in file's picture is built once for the life of the world (it never changes); a runtime /icon has no stable identity and goes
 /// through icon2html() each time.
-/proc/icon_file_asset_url(icon_file, icon_state, client/viewer, dir = SOUTH)
+/proc/icon_file_asset_url(icon_file /*: /icon */, icon_state as text, client/viewer, dir = SOUTH as num) as text
 	if(!viewer || !icon_file)
 		return null
 	if(!isicon(icon_file) || !isfile(icon_file))
@@ -188,10 +189,10 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 	SSassets.send_assets(viewer, key)
 	return SSassets.get_asset_url(key)
 
-/proc/icon2base64html(target, custom_classes = "" as text)
+/proc/icon2base64html(target /*: /image|/obj */, custom_classes = "" as text) as text
 	if (!target)
 		return
-	var/static/list/bicon_cache = list() // ALLOW(cache): hot icon2html path, keys include refs of runtime icons
+	var/static/list/bicon_cache /*: list(text = null|num|text) */ = list() // ALLOW(cache): hot icon2html path, keys include refs of runtime icons
 	if (isicon(target))
 		var/icon/target_icon = target
 		var/icon_base64 = icon2base64(target_icon)
@@ -225,7 +226,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 /// Returns null if the argument is not a filepath or icon backed by a valid DMI file.
 /// If the file does not exist at its source path, retries against icons/gen/ via resolve_icon_dmi_path().
 /// Crashes with a stack trace if the file cannot be found at either location.
-/proc/icon_metadata(file)
+/proc/icon_metadata(file /*: /icon|/file|text|/datum/universal_icon */) as /list /*returns: list(text = json)*/
 	if(istype(file, /datum/universal_icon))
 		var/datum/universal_icon/u_icon = file
 		file = u_icon.icon_file
@@ -235,7 +236,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 	return CACHED(icon_dmi_metadata, file_string)
 
 /// Returns a list containing the width and height of an icon file. Shared for files: never written.
-/proc/get_icon_dimensions(icon_path)
+/proc/get_icon_dimensions(icon_path /*: /icon|/file|text|/datum/universal_icon */) as /list /*returns: record(width = num, height = num)*/
 	if(istype(icon_path, /datum/universal_icon))
 		var/datum/universal_icon/u_icon = icon_path
 		icon_path = u_icon.icon_file
@@ -246,7 +247,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 		return build_icon_size_pure(icon_path)
 	return CACHED_KEY(icon_size, "[icon_path]", icon_path)
 //Costlier version of icon2html() that uses getFlatIcon() to account for overlays, underlays, etc. Use with extreme moderation, ESPECIALLY on mobs.
-/proc/costly_icon2html(thing, target, sourceonly = FALSE as num, force_south = FALSE as num)
+/proc/costly_icon2html(thing /*: /atom|/image */, target /*: /client|/mob/living */, sourceonly = FALSE as num, force_south = FALSE as num) as text
 	if (!thing)
 		return
 
@@ -257,7 +258,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 	return icon2html(I, target, sourceonly = sourceonly)
 
 /// A file's states and their direction counts (state name -> dirs), from its DMI metadata. Null when it has none.
-/proc/build_icon_state_dir_counts(file)
+/proc/build_icon_state_dir_counts(file /*: /file|text */) as /list /*returns: list(text = num)*/
 	var/list/metadata = icon_metadata(file)
 	if(!islist(metadata) || !islist(metadata["states"]))
 		return null
@@ -265,7 +266,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 	for(var/list/state_data as anything in metadata["states"])
 		.[state_data["name"]] = state_data["dirs"]
 
-/proc/build_icon_state_names(file)
+/proc/build_icon_state_names(file /*: /icon|/file|text */) as /list /*returns: list(text)*/
 	. = list()
 	// Try to use rustg first
 	var/list/metadata = icon_metadata(file)
@@ -276,7 +277,7 @@ DECLARE_SHARED_CACHE(icon_file_asset, GLOBAL_PROC_REF(build_icon_file_asset), SC
 		for(var/istate in icon_states(file))
 			. += istate
 
-/proc/build_icon_size(icon_path)
+/proc/build_icon_size(icon_path /*: /icon|/file|text */) as /list /*returns: record(width = num, height = num)*/
 	// Used cached icon metadata
 	var/list/metadata = icon_metadata(icon_path)
 	if(islist(metadata) && isnum(metadata["width"]) && isnum(metadata["height"]))

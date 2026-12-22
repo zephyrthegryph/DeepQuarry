@@ -132,11 +132,22 @@ impl FragmentRecord {
 /// A caller-owned memo, optionally backed by validated disk records. No hidden
 /// process cache or filesystem access exists in the preprocessor.
 pub trait ExpansionMemo: Sync {
+    /// Serialize identical misses between concurrent compilations. Implementors
+    /// may stripe locks. No expansion can recursively request another region.
+    fn expansion_guard(&self, _key: u128) -> Option<std::sync::MutexGuard<'_, ()>> {
+        None
+    }
     fn input_admissions(&self) -> Option<&super::ExpansionInputs> {
         None
     }
     fn candidates(&self, key: u128) -> Vec<Arc<ExpansionRecord>>;
     fn insert(&self, record: Arc<ExpansionRecord>);
+    /// Publish independent updates in caller order, even when encoding in parallel.
+    fn insert_batch(&self, records: &[Arc<ExpansionRecord>], _executor: &dm_exec::BuildExecutor) {
+        for record in records {
+            self.insert(Arc::clone(record));
+        }
+    }
     /// Acceptance is determined by the consumer's complete current-context validation.
     fn visit_candidates(
         &self,
@@ -393,7 +404,8 @@ pub struct ExpansionRecord {
     locations: Arc<Vec<(usize, bool, String)>>,
     lines: Arc<Vec<Line>>,
     /// The names and chains `lines`' traces index into.
-    trace_tables: TraceTables,
+    // Enriching a receipt with syntax fragments must not clone every macro chain.
+    trace_tables: Arc<TraceTables>,
     diagnostics: Arc<Vec<Error>>,
     fragments: Vec<ParseFragment>,
     /// Output rows sessions hydrated from this record, one per distinct set of rows (see [`RowsPool`]). Not part of
@@ -465,7 +477,7 @@ impl<'de> Deserialize<'de> for ExpansionRecord {
             reads: wire.reads,
             locations: wire.locations,
             lines: Arc::new(lines),
-            trace_tables: interner.finish(),
+            trace_tables: Arc::new(interner.finish()),
             diagnostics: wire.diagnostics,
             fragments: wire.fragments,
             rows: Default::default(),
@@ -639,7 +651,9 @@ impl ExpansionRecord {
         self.text.clone()
     }
 }
-type RecordedMacroReads = BTreeMap<(usize, String), Option<Arc<Macro>>>;
+// Each segment owns a fixed macro environment. Record each distinct lookup
+// once, including negative dependencies, then sort at publication.
+type RecordedMacroReads = BTreeMap<usize, std::collections::HashMap<String, Option<Arc<Macro>>>>;
 #[derive(Default)]
 pub(super) struct Recorder {
     reads: RefCell<RecordedMacroReads>,
@@ -653,11 +667,20 @@ pub(super) struct RecordingLookup<'a> {
 }
 impl MacroLookup for RecordingLookup<'_> {
     fn get_key_value(&self, name: &str) -> Option<(&str, &Macro)> {
-        self.recorder
-            .reads
-            .borrow_mut()
-            .entry((self.segment, name.to_owned()))
-            .or_insert_with(|| self.env.shared_definition(name));
+        let mut all = self.recorder.reads.borrow_mut();
+        let seen = all.entry(self.segment).or_default();
+        match seen.get(name) {
+            Some(None) => return None,
+            Some(Some(_)) => {}
+            None => {
+                let definition = self.env.shared_definition(name);
+                let missing = definition.is_none();
+                seen.insert(name.to_owned(), definition);
+                if missing {
+                    return None;
+                }
+            }
+        }
         self.env.get_key_value(name)
     }
     fn location_read(&self, file: bool) {
@@ -706,6 +729,9 @@ pub(super) fn expand(
     let Some((source, control, key)) = context(plan, index) else {
         return super::expansion::expand_region(plan, index, None);
     };
+    // Do not hold this across hydration of an accepted result or any call
+    // into the scheduling pool. Every waiter still checks its own context.
+    let mut guard = memo.expansion_guard(key);
     let input = inputs(plan, index);
     let mut accepted = None;
     memo.visit_candidates(key, &mut |record| {
@@ -744,6 +770,7 @@ pub(super) fn expand(
         if let Some(admissions) = memo.input_admissions() {
             admissions.insert(plan, index, Arc::clone(record));
         }
+        drop(guard.take());
         accepted = Some(hydrate(plan, index, &input, record));
         true
     });
@@ -752,28 +779,32 @@ pub(super) fn expand(
     }
     let recorder = Recorder::default();
     let output = super::expansion::expand_region(plan, index, Some(&recorder));
-    let ordinals: BTreeMap<_, _> = input
-        .iter()
-        .enumerate()
-        .map(|(ordinal, (_, line))| {
-            (
-                (
-                    line.source_line,
-                    line.source_span.start,
-                    line.source_span.end,
-                ),
-                ordinal,
-            )
-        })
-        .collect();
+    // Normal input spans are strictly ordered. Reuse their positions directly
+    // and keep last-wins lookup for repeated spans or generated input.
+    let key_at = |i: usize| {
+        let line = &input[i].1;
+        (line.source_line, line.source_span.start, line.source_span.end)
+    };
+    let fallback = (!(1..input.len()).all(|i| key_at(i - 1) < key_at(i))).then(|| {
+        (0..input.len()).map(|i| (key_at(i), i)).collect::<BTreeMap<_, _>>()
+    });
+    let mut next = 0;
     let mut interner = TraceInterner::default();
     let lines = output
         .lines
         .iter()
         .map(|(span, line, source_span, traces)| {
-            let ordinal = ordinals
-                .get(&(line, source_span.start, source_span.end))
-                .copied()?;
+            let key = (line, source_span.start, source_span.end);
+            let ordinal = if let Some(map) = &fallback {
+                *map.get(&key)?
+            } else if next < input.len() && key_at(next) == key {
+                next
+            } else {
+                input.binary_search_by_key(&key, |(_, row)| {
+                    (row.source_line, row.source_span.start, row.source_span.end)
+                }).ok()?
+            };
+            next = ordinal + 1;
             Some(Line {
                 output_start: u32::try_from(span.start).ok()?,
                 output_end: u32::try_from(span.end).ok()?,
@@ -831,6 +862,11 @@ pub(super) fn expand(
         .reads
         .into_inner()
         .into_iter()
+        .flat_map(|(segment, names)| {
+            let mut sorted: Vec<_> = names.into_iter().collect();
+            sorted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+            sorted.into_iter().map(move |(name, definition)| ((segment, name), definition))
+        })
         .map(|((segment, name), definition)| MacroRead {
             segment,
             name: super::intern_wire::name(&name),
@@ -845,7 +881,7 @@ pub(super) fn expand(
         reads: Arc::new(reads),
         locations: Arc::new(locations),
         lines: Arc::new(lines),
-        trace_tables: interner.finish(),
+        trace_tables: Arc::new(interner.finish()),
         diagnostics: Arc::new(diagnostics),
         fragments: Vec::new(),
         rows: Default::default(),

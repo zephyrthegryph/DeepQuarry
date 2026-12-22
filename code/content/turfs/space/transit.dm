@@ -1,6 +1,6 @@
 /turf/space/transit
 	can_build_into_floor = FALSE
-	var/pushdirection // push things that get caught in the transit tile this direction
+	var/pushdirection as num|null // push things that get caught in the transit tile this direction
 
 //Overwrite because we dont want people building rods in space.
 // Old attackby: no building rods in transit space.
@@ -8,7 +8,7 @@ CAPABILITIES(/turf/space/transit)
 	setup(PROC_REF(point_transit_animation))
 	op("pass_item", item(/obj/item), label("Nothing"), passes())
 
-/turf/space/transit/proc/point_transit_animation()
+/turf/space/transit/proc/point_transit_animation() as null
 	toggle_transit(GLOB.reverse_dir[pushdirection])
 
 //------------------------

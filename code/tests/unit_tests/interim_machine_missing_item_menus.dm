@@ -31,7 +31,7 @@
 	TEST_ASSERT_NULL(C.slot_item(OCCUPANT_SLOT_RECHARGE_STATION), "inspection leaves the actual occupant bay empty")
 	TEST_ASSERT_EQUAL(H.get_active_hand(), R, "inspection preserves the exact tool")
 
-/datum/unit_test/hc_struct/proc/item_menu_row(mob/H, atom/C, obj/item/held, key)
+/datum/unit_test/hc_struct/proc/item_menu_row(mob/H, atom/C, obj/item/held, key as text) as /list
 	var/list/found
 	var/count = 0
 	for(var/list/row as anything in op_menu(H, C, held))
@@ -41,13 +41,13 @@
 	TEST_ASSERT_EQUAL(count, 1, "the actual [key] op appears exactly once")
 	return found
 
-/datum/unit_test/hc_struct/proc/missing_item_row(mob/H, atom/C, key, reason)
+/datum/unit_test/hc_struct/proc/missing_item_row(mob/H, atom/C, key as text, reason as text) as null
 	var/list/row = item_menu_row(H, C, null, key)
 	TEST_ASSERT(!row?["enabled"], "the original [key] row is disabled with no held participant")
 	TEST_ASSERT_EQUAL(row?["reason"], reason, "[key] retains the exact original missing-item refusal")
 
 /// The row `key` is not offered to `H` with an empty hand and is in the Menu's hidden view: a generic type match with nothing held.
-/datum/unit_test/hc_struct/proc/hidden_item_row(mob/H, atom/C, key)
+/datum/unit_test/hc_struct/proc/hidden_item_row(mob/H, atom/C, key as text) as null
 	var/list/hidden = list()
 	for(var/list/row as anything in op_menu(H, C, null, hidden))
 		TEST_ASSERT(row["key"] != key, "an empty hand is not offered [key]")

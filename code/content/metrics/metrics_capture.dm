@@ -6,7 +6,7 @@
 
 /// The "call stack:" lines of a runtime's desc, trimmed: at most METRICS_RUNTIME_STACK_LINES lines of at
 /// most 160 characters. An empty list when the desc has none.
-/proc/metrics_runtime_stack(desc)
+/proc/metrics_runtime_stack(desc as text) as /list /*returns: list(text)*/
 	. = list()
 	var/at = findtext(desc, "call stack:")
 	if(!at)
@@ -23,7 +23,7 @@
 
 /datum/system/server_metrics
 	/// The profile capture running: list("reason", "from_t", "spike" = the tick record that started it, or null).
-	var/list/profile_capture
+	var/list/profile_capture //: record(reason = text, from_t = num, spike = list(text = json)|null)
 	/// REALTIMEOFDAY the last spike capture started, for METRICS_PROFILE_COOLDOWN.
 	var/last_spike_capture = -INFINITY as num
 	/// REALTIMEOFDAY the next steady-play capture is due (maybe_profile_steady()); 0 before the round starts or once
@@ -32,7 +32,7 @@
 
 /// A tick went far over budget (note_overrun()): unless a capture is running or one ran recently, profile
 /// the next few seconds, so a recurring cause is stored with the procs behind it.
-/datum/system/server_metrics/proc/spike_seen(list/tick_record)
+/datum/system/server_metrics/proc/spike_seen(list/tick_record) as null
 	var/list/spike = tick_record.Copy()
 	spike["t"] = now_t()
 	if(profile_capture)
@@ -48,7 +48,7 @@
 
 /// The round has started: profile its first minute (METRICS_PROFILE_ROUND_START), when the post-setup work
 /// of the round start runs. A freeze in that window is stored with its procs (the capture keeps it).
-/datum/system/server_metrics/proc/profile_round_start()
+/datum/system/server_metrics/proc/profile_round_start() as null
 	var/seconds = CONFIG_GET(number/metrics_profile_round_start)
 	if(seconds)
 		start_profile_capture("round start", seconds SECONDS)
@@ -57,11 +57,11 @@
 /// Each sample: once the round has run METRICS_PROFILE_STEADY_FIRST, and then every metrics_profile_steady_every
 /// minutes, profile metrics_profile_steady seconds of ordinary play. Idle cost spread thinly over many procs never
 /// starts a spike capture; this stores it anyway. Waits for a running capture to finish.
-/datum/system/server_metrics/proc/maybe_profile_steady()
+/datum/system/server_metrics/proc/maybe_profile_steady() as null
 	if(!next_steady_profile || REALTIMEOFDAY < next_steady_profile || profile_capture)
 		return
 	var/seconds = CONFIG_GET(number/metrics_profile_steady)
-	var/every = CONFIG_GET(number/metrics_profile_steady_every)
+	var/every = CONFIG_GET_NUMBER(metrics_profile_steady_every)
 	next_steady_profile = (seconds && every) ? REALTIMEOFDAY + every MINUTES : 0
 	if(seconds)
 		start_profile_capture("steady", seconds SECONDS)
@@ -69,7 +69,7 @@
 /// Clears and starts BYOND's proc profiler for `duration`, then finish_profile_capture() records the procs
 /// that took the most time as a METRICS_EVENT_PROFILE event. Does nothing while AUTO_PROFILE owns the
 /// profiler or another capture runs.
-/datum/system/server_metrics/proc/start_profile_capture(reason, duration, list/spike)
+/datum/system/server_metrics/proc/start_profile_capture(reason as text, duration as num, list/spike) as num
 	if(profile_capture || !wants_recording() || CONFIG_GET(flag/auto_profile))
 		return FALSE
 	if(Kernel?.init_stage_completed < INITSTAGE_MAX)
@@ -83,20 +83,20 @@
 	after(null, duration, GLOBAL_PROC_REF(metrics_finish_profile_capture))
 	return TRUE
 
-/proc/metrics_finish_profile_capture()
+/proc/metrics_finish_profile_capture() as null
 	SSserver_metrics?.finish_profile_capture()
 
-/datum/system/server_metrics/proc/finish_profile_capture()
+/datum/system/server_metrics/proc/finish_profile_capture() as null
 	if(!profile_capture)
 		return
 	var/list/capture = profile_capture
 	profile_capture = null
-	var/list/rows = json_decode(world.Profile(PROFILE_REFRESH, format = "json"))
+	var/list/rows /*: json */ = json_decode(world.Profile(PROFILE_REFRESH, format = "json"))
 	if(!CONFIG_GET(flag/auto_profile))
 		world.Profile(PROFILE_STOP)
 	var/list/top = metrics_profile_top(rows, METRICS_PROFILE_TOP)
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
-	var/list/type_costs = sched?.type_costs
+	var/list/type_costs /*: list(text = num) */ = sched?.type_costs
 	if(sched)
 		sched.type_costs = null
 	var/self_total = 0
@@ -122,7 +122,7 @@
 
 /// The `count` costliest entries of a scheduler type_costs table ("behaviour|type" -> tick usage), as
 /// list(list("behaviour", "type", "ms")), most first.
-/proc/metrics_type_costs_top(list/type_costs, count)
+/proc/metrics_type_costs_top(list/type_costs /*: list(text = num) */, count as num) as /list /*returns: list(list(text = num|text))*/
 	. = list()
 	if(!length(type_costs))
 		return
@@ -135,7 +135,7 @@
 
 /// The `count` procs of a world.Profile() JSON table with the most self time, as list(list("name", "self",
 /// "total", "real", "calls")) with times in ms, most first.
-/proc/metrics_profile_top(list/rows, count)
+/proc/metrics_profile_top(list/rows /*: list(list(text = num|text)) */, count as num) as /list /*returns: list(list(text = num|text)|null)*/
 	var/list/top = list()
 	for(var/list/row as anything in rows)
 		var/self = row["self"]
@@ -186,7 +186,7 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 
 /// Called by /world/Tick with TICK_USAGE: every DM proc due this tick has run, SendMaps has not. Must stay
 /// cheap: it runs every tick.
-/datum/tick_frame/proc/frame_end(usage)
+/datum/tick_frame/proc/frame_end(usage as num) as null
 	ticks++
 	map += world.map_cpu
 	var/before
@@ -211,9 +211,9 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 
 /// A tick whose time outside the MC alone went over budget, which the MC's record of the tick does not show
 /// (it ran before the time after it, or not at all). Recorded as an overrun caused by PERF_OUTSIDE_MC.
-/datum/tick_frame/proc/outside_overrun(usage, before, after)
+/datum/tick_frame/proc/outside_overrun(usage as num, before as num, after as num) as null
 	outside_overruns++
-	var/list/breakdown = list(list("name" = PERF_OUTSIDE_MC, "usage" = before + after))
+	var/list/breakdown /*: list(list(text = num|text)) */ = list(list("name" = PERF_OUTSIDE_MC, "usage" = before + after))
 	if(Kernel?.perf_tick_end_time == world.time)
 		breakdown += list(list("name" = "MC", "usage" = max(usage - before - after, 0)))
 	SSserver_metrics?.note_overrun(list(
@@ -229,7 +229,7 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 	))
 
 /// ms per second of each part since the last call, then starts over. `dt` is seconds.
-/datum/tick_frame/proc/take_rates(dt)
+/datum/tick_frame/proc/take_rates(dt as num) as /list /*returns: list(text = num)*/
 	var/factor = world.tick_lag / dt // percent of a tick summed over ticks -> ms per second
 	. = list(
 		"pre_mc" = pre * factor,
@@ -255,8 +255,8 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 /// callbacks are the parts of it that can be named, the rest is resumed sleeping procs and verbs.
 /datum/metrics_source/frame
 
-/datum/metrics_source/frame/collect(datum/system/server_metrics/M, dt)
-	var/list/rates = GLOB.tick_frame.take_rates(dt)
+/datum/metrics_source/frame/collect(datum/system/server_metrics/M, dt as num)
+	var/list/rates /*: list(text = num) */ = GLOB.tick_frame.take_rates(dt)
 	for(var/part in list("pre_mc", "mc", "post_mc", "world_tick_callbacks", "topic", "maptick"))
 		M.gauge("frame/[part]/ms_per_s", rates[part], METRICS_CAT_SERVER, "frame", "ms/s")
 	M.gauge("frame/outside_overruns", rates["outside_overruns"], METRICS_CAT_SERVER, "frame", "ticks")
@@ -264,7 +264,7 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 /// Times every Topic call for the tick frame. This wraps the client's Topic in client procs.dm (compiled
 /// earlier, so ..() runs it). A call that slept is not counted: its delta is not its cost.
 // ALLOW(sys_topic_override): measurement wrapper around BYOND's href entry; it dispatches nothing itself.
-/client/Topic(href, href_list, hsrc)
+/client/Topic(href as text, href_list, hsrc)
 	var/started = TICK_USAGE
 	var/started_time = world.time
 	. = ..()
@@ -276,7 +276,7 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 /// behaviour sources this includes sched_core and native_step, which no behaviour owns.
 /datum/metrics_source/systems
 
-/datum/metrics_source/systems/collect(datum/system/server_metrics/M, dt)
+/datum/metrics_source/systems/collect(datum/system/server_metrics/M, dt as num)
 	var/datum/km_stats_set/live = km_meter().live
 	if(!live)
 		return
@@ -293,16 +293,16 @@ GLOBAL_DATUM_INIT(tick_frame, /datum/tick_frame, new)
 /// (Read through rust-g: procfs files report size 0, which file2text() takes as empty.)
 /datum/metrics_source/host
 
-/datum/metrics_source/host/collect(datum/system/server_metrics/M, dt)
+/datum/metrics_source/host/collect(datum/system/server_metrics/M, dt as num)
 	if(world.system_type != UNIX)
 		return
-	var/list/sched = splittext(trim(rustg_file_read("/proc/self/schedstat")), " ")
+	var/list/sched /*: list(text) */ = splittext(trim(rustg_file_read("/proc/self/schedstat")), " ")
 	if(length(sched) >= 2)
 		var/run_ms = rate("run", text2num(sched[1]) / 1e6, dt)
 		var/wait_ms = rate("wait", text2num(sched[2]) / 1e6, dt)
 		if(!isnull(run_ms))
 			M.gauge("host/main_thread_run/ms_per_s", run_ms, METRICS_CAT_SERVER, "host", "ms/s")
 			M.gauge("host/main_thread_wait/ms_per_s", wait_ms, METRICS_CAT_SERVER, "host", "ms/s")
-	var/list/load = splittext(rustg_file_read("/proc/loadavg"), " ")
+	var/list/load /*: list(text) */ = splittext(rustg_file_read("/proc/loadavg"), " ")
 	if(length(load))
 		M.gauge("host/load_1m", text2num(load[1]), METRICS_CAT_SERVER, "host", "load")

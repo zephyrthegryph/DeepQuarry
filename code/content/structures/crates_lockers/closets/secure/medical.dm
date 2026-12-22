@@ -246,8 +246,8 @@ CAPABILITIES(/obj/structure/closet/secure_closet/chief_medical_officer)
 		/obj/item/clothing/mask/breath/medical = 3)
 
 /// Rolled contents (initial_contents()): one set of scrubs and the matching cap, in a random colour.
-/obj/structure/closet/secure_closet/proc/roll_scrubs(datum/roller/R)
-	var/static/list/sets = list(
+/obj/structure/closet/secure_closet/proc/roll_scrubs(datum/roller/R) as /list /*returns: list(path)*/
+	var/static/list/sets /*: list(list(path)) */ = list(
 		list(/obj/item/clothing/under/rank/medical/scrubs, /obj/item/clothing/head/surgery/blue),
 		list(/obj/item/clothing/under/rank/medical/scrubs/green, /obj/item/clothing/head/surgery/green),
 		list(/obj/item/clothing/under/rank/medical/scrubs/purple, /obj/item/clothing/head/surgery/purple),

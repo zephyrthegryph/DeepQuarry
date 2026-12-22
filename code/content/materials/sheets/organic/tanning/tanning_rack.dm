@@ -16,7 +16,7 @@ CAPABILITIES(/obj/structure/tanning_rack)
 	op("item", item(/obj/item), then(PROC_REF(interaction_item)))
 
 /// Dries its leather while it holds wet leather.
-/obj/structure/tanning_rack/proc/tanning_rack_step(datum/act/timer/A)
+/obj/structure/tanning_rack/proc/tanning_rack_step(datum/act/timer/A) as null
 	if(QDELETED(drying()))
 		rel_clear(src, nameof(drying))
 		return
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/structure/tanning_rack)
 			look.overlay("leather_dry")
 
 /// Old attackby.
-/obj/structure/tanning_rack/proc/interaction_item(datum/act/op/A)
+/obj/structure/tanning_rack/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(istype(held, /obj/item/stack/wetleather))
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/structure/tanning_rack)
 	return OP_DECLINE
 
 /// Old attack_hand.
-/obj/structure/tanning_rack/proc/interaction_hand(datum/act/op/A)
+/obj/structure/tanning_rack/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(drying())
 		var/obj/item/stack/S = drying()

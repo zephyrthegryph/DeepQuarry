@@ -3,7 +3,7 @@
 	exercise_label()
 	test_driver_end()
 
-/datum/unit_test/interim_parcel_native_label/proc/exercise_label()
+/datum/unit_test/interim_parcel_native_label/proc/exercise_label() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/pen/pen = allocate(/obj/item/pen, T)

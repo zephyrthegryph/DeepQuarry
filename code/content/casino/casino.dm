@@ -21,7 +21,7 @@ CAPABILITIES(/obj/structure/casino_table)
 	op("interaction_place", item(/obj/item), label("Place"), then(PROC_REF(interaction_place)))
 
 /// Old attackby: put the held item on the table.
-/obj/structure/casino_table/proc/interaction_place(datum/act/op/A)
+/obj/structure/casino_table/proc/interaction_place(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!item_place)
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 		. += "It doesn't have a ball."
 
 /// Requirement: TRUE, or why the wheel can't be spun.
-/obj/structure/casino_table/roulette_table/proc/can_spin(mob/user, atom/target, obj/item/held)
+/obj/structure/casino_table/roulette_table/proc/can_spin(mob/user, atom/target, obj/item/held) as num|text
 	if(work_busy(src))
 		return "you cannot spin now, the roulette is already spinning"
 	if(!ball)
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	return TRUE
 
 /// Requirement: TRUE, or why the ball can't be removed (the effect's silent guards pass here).
-/obj/structure/casino_table/roulette_table/proc/can_remove_ball(mob/user, atom/target, obj/item/held)
+/obj/structure/casino_table/roulette_table/proc/can_remove_ball(mob/user, atom/target, obj/item/held) as num|text
 	if(!user || !isturf(user.loc) || user.stat || user.restrained())
 		return TRUE
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || isobserver(user))
@@ -77,14 +77,14 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 
 /// Old attack_hand.
 /// Requirement: answers null to allow or a reason.
-/obj/structure/casino_table/roulette_table/proc/can_spin_holds(datum/act/op/A)
+/obj/structure/casino_table/roulette_table/proc/can_spin_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_spin(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_spin_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/structure/casino_table/roulette_table/proc/interaction_hand(datum/act/op/A)
+/obj/structure/casino_table/roulette_table/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, null, others = span_notice("%U% spins the roulette and throws [ball.get_ball_desc()] into it."))
 	play_sfx(src.loc, SFX_MACHINES_ROULETTE)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	return TRUE
 
 /// Old attackby: load a ball into an empty wheel; with one already in, it goes on the table.
-/obj/structure/casino_table/roulette_table/proc/interaction_insert_ball(datum/act/op/A)
+/obj/structure/casino_table/roulette_table/proc/interaction_insert_ball(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(ball)
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	to_chat(user, span_notice("You insert [W] into [src]."))
 	return OP_PASS
 
-/obj/structure/casino_table/roulette_table/proc/roulette_table_remove_ball_effect(datum/act/op/A)
+/obj/structure/casino_table/roulette_table/proc/roulette_table_remove_ball_effect(datum/act/op/A) as num
 	var/refusal = can_remove_ball(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -170,13 +170,13 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 
 	var/cheatball = FALSE as num
 
-/obj/item/roulette_ball/proc/get_cheated_result()
+/obj/item/roulette_ball/proc/get_cheated_result() as num
 	return rand(0,36) // No cheating by default //
 
-/obj/item/roulette_ball/proc/get_ball_desc()
+/obj/item/roulette_ball/proc/get_ball_desc() as text
 	return ball_desc
 
-/obj/item/roulette_ball/proc/on_spin()
+/obj/item/roulette_ball/proc/on_spin() as null
 	return
 
 /obj/item/roulette_ball/gold
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 	return
 
 /// Old attackby.
-/obj/item/roulette_ball/hollow/proc/interaction_item(datum/act/op/A)
+/obj/item/roulette_ball/hollow/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/holder))
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/structure/casino_table/roulette_table)
 MSG_DEF_SELF(casino/ball_full, "this ball already has something trapped in it")
 
 /// Old attack_self.
-/obj/item/roulette_ball/hollow/proc/interaction_self(datum/act/op/A)
+/obj/item/roulette_ball/hollow/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!trapped)
 		to_chat(user, span_notice("\The [src] is empty!"))
@@ -411,8 +411,8 @@ CAPABILITIES(/obj/item/roulette_ball/hollow)
 	var/lottery_sale = "disabled" as text
 	var/lottery_price = 100 as num
 	var/lottery_entries = 0 as num
-	var/list/lottery_tickets
-	var/list/lottery_tickets_ckeys
+	var/list/lottery_tickets //: list(text)
+	var/list/lottery_tickets_ckeys //: list(text)
 
 	var/datum/effect/effect/system/confetti_spread
 	var/confetti_strength = 15 as num
@@ -436,37 +436,37 @@ MSG_DEF_SELF(casino/invalid_price, "Invalid price.")
 MSG_DEF_SELF(casino/public_spin_disabled, "The Wheel makes a sad beep, public spins are not enabled right now...")
 
 /// Requirement: the wheel isn't mid-spin.
-/obj/machinery/wheel_of_fortune/proc/not_spinning(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/not_spinning(datum/act/op/A) /*returns: path*/
 	// The old hand operation ended before its question; later answers did not recheck busy.
 	if(A.started)
 		return null
 	return (!work_busy(src)) ? null : MSG(casino/wheel_spinning)
 
-/obj/machinery/wheel_of_fortune/proc/wheel_operator_ready(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_operator_ready(datum/act/op/A) as text
 	return A.actor.incapacitated() ? "you can't do that right now" : null
 
-/obj/machinery/wheel_of_fortune/proc/wheel_interval_requested(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_interval_requested(datum/act/op/A) as num
 	return A.step_value("wheel_choice") == "Set the interval"
 
-/obj/machinery/wheel_of_fortune/proc/wheel_interval_valid(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_interval_valid(datum/act/op/A) /*returns: path*/
 	var/answer = A.step_value("wheel_interval")
 	if(!isnull(answer) && (!isnum(answer) || answer < 1 || answer > 1000))
 		return MSG(casino/invalid_interval)
 	return null
 
-/obj/machinery/wheel_of_fortune/proc/wheel_interval_admission(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_interval_admission(datum/act/op/A) /*returns: text|path|/datum/msg|null*/
 	// Preserve the independent menu's initial admission without adding a resumed range check.
 	if(A.started)
 		return null
 	var/datum/entry/part/req/admission = all_of(req_adjacent(), req_capable())
 	return admission.check(A)
 
-/obj/machinery/wheel_of_fortune/proc/wheel_spin_allowed(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_spin_allowed(datum/act/op/A) /*returns: path*/
 	if(A.step_value("wheel_choice") == "Spin the Wheel! (Not Lottery)" && public_spin == 0)
 		return MSG(casino/public_spin_disabled)
 	return null
 
-/obj/machinery/wheel_of_fortune/proc/wheel_use_done(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_use_done(datum/act/op/A) as num
 	switch(A.step_value("wheel_choice"))
 		if("Spin the Wheel! (Not Lottery)")
 			to_chat(A.actor, span_notice("You spin the wheel!"))
@@ -475,18 +475,18 @@ MSG_DEF_SELF(casino/public_spin_disabled, "The Wheel makes a sad beep, public sp
 			wheel_interval_done(A)
 	return OP_OK
 
-/obj/machinery/wheel_of_fortune/proc/wheel_interval_done(datum/act/op/A)
-	var/answer = A.step_value("wheel_interval")
+/obj/machinery/wheel_of_fortune/proc/wheel_interval_done(datum/act/op/A) as num
+	var/answer = num_or_null(A.step_value("wheel_interval"))
 	if(!isnull(answer))
 		set_interval(answer)
 		to_chat(A.actor, span_notice("You set the interval to [interval]"))
 	return OP_OK
 
 /// Requirement: the swiped card carries management access.
-/obj/machinery/wheel_of_fortune/proc/can_manage(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/can_manage(datum/act/op/A) /*returns: path*/
 	return (!!check_access(A.held)) ? null : MSG(casino/access_denied)
 
-/obj/machinery/wheel_of_fortune/proc/not_busy_and_actor_able(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/not_busy_and_actor_able(datum/act/op/A) as text
 	if(!work_busy(src) && !A.actor.incapacitated())
 		return null
 	if(work_busy(src))
@@ -494,11 +494,11 @@ MSG_DEF_SELF(casino/public_spin_disabled, "The Wheel makes a sad beep, public sp
 	return "you can't do that right now"
 
 /// Question gate: the manager chose to reset the lottery.
-/obj/machinery/wheel_of_fortune/proc/wheel_reset_requested(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/wheel_reset_requested(datum/act/op/A) as num
 	return A.step_value("k445") == "Reset Lottery"
 
 /// The management menu; the questions are the op's (asks k445, k469), so a busy wheel or a lost card refuses before any answer applies.
-/obj/machinery/wheel_of_fortune/proc/interaction_id(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/interaction_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("Proper access, allowed staff controls."))
 	switch(A.step_value("k445"))
@@ -533,7 +533,7 @@ MSG_DEF_SELF(casino/public_spin_disabled, "The Wheel makes a sad beep, public sp
 
 MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 
-/obj/machinery/wheel_of_fortune/proc/interaction_cash(datum/act/op/A)
+/obj/machinery/wheel_of_fortune/proc/interaction_cash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/spacecasinocash/C = A.held
 	if(!user.client)
@@ -545,7 +545,7 @@ MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 	insert_chip(C, user)
 	return OP_OK
 
-/obj/machinery/wheel_of_fortune/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user)
+/obj/machinery/wheel_of_fortune/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user) as null
 	if(!user.client)
 		return
 	if (work_busy(src))
@@ -565,7 +565,7 @@ MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 	LAZYADD(lottery_tickets, "Number.[lottery_entries] [user.name]")
 	LAZYADD(lottery_tickets_ckeys, user.client.ckey)
 
-/obj/machinery/wheel_of_fortune/proc/spin_the_wheel(mode)
+/obj/machinery/wheel_of_fortune/proc/spin_the_wheel(mode as text) as null
 	var/result = 0
 
 	if(mode == "not_lottery")
@@ -600,8 +600,8 @@ MSG_DEF_SELF(casino/lottery_disabled, "lottery sales are currently disabled")
 
 	var/casinosentientprize_sale = "disabled" as text
 	var/casinosentientprize_price = 100 as num
-	var/list/collar_list
-	var/list/sentientprizes_ckeys_list //Same trick as lottery, to keep life simple
+	var/list/collar_list //: list(/obj/item/clothing/accessory/collar/casinosentientprize)
+	var/list/sentientprizes_ckeys_list /* Same trick as lottery, to keep life simple */ //: list(text)
 	var/obj/item/clothing/accessory/collar/casinosentientprize/selected_collar = null
 
 CAPABILITIES(/obj/machinery/casinosentientprize_handler)
@@ -618,16 +618,16 @@ MSG_DEF_SELF(casino/spasm_disabled, "the SPASM is disabled")
 
 
 /// The collars a prize can be picked from.
-/obj/machinery/casinosentientprize_handler/proc/spasm_prize_choices(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_prize_choices(datum/act/op/A) as /list /*returns: list(/obj/item/clothing/accessory/collar/casinosentientprize)*/
 	return collar_list || list()
 
 /// Question gate: the user chose to select a prize.
-/obj/machinery/casinosentientprize_handler/proc/spasm_use_selecting(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_use_selecting(datum/act/op/A) as num
 	return A.step_value("k604") == "Select Prize"
 
 /// Question gate: the user chose to become a prize and may (has a client, has no collar yet).
-/obj/machinery/casinosentientprize_handler/proc/spasm_use_becoming(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/casinosentientprize_handler/proc/spasm_use_becoming(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(A.step_value("k604") != "Become Prize (Please examine yourself first)")
 		return FALSE
 	if(!user.client)
@@ -635,11 +635,11 @@ MSG_DEF_SELF(casino/spasm_disabled, "the SPASM is disabled")
 	return !(user.client.ckey in sentientprizes_ckeys_list)
 
 /// Question gate: the user confirmed becoming a prize.
-/obj/machinery/casinosentientprize_handler/proc/spasm_use_becoming_confirmed(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_use_becoming_confirmed(datum/act/op/A) as num
 	return spasm_use_becoming(A) && A.step_value("k639") == "Yes"
 
 /// The SPASM's use.
-/obj/machinery/casinosentientprize_handler/proc/interaction_use(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/interaction_use(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/_answer_k604 = A.step_value("k604")
 	switch(_answer_k604)
@@ -709,10 +709,10 @@ MSG_DEF_SELF(casino/prizes_disabled, "sentient prize sales are currently disable
 MSG_DEF_SELF(casino/select_prize_first, "select a prize first")
 MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 
-/obj/machinery/casinosentientprize_handler/proc/actor_not_incapacitated(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/actor_not_incapacitated(datum/act/op/A) /*returns: path*/
 	return (!A.actor.incapacitated()) ? null : MSG(casino/incapacitated)
 
-/obj/machinery/casinosentientprize_handler/proc/interaction_cash(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/interaction_cash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!selected_collar.ownername)
 		if(!user.client)
@@ -727,16 +727,16 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	return OP_OK
 
 /// Question gate: only the prize's owner is asked to release it.
-/obj/machinery/casinosentientprize_handler/proc/spasm_collar_owner(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_collar_owner(datum/act/op/A) as num
 	var/obj/item/clothing/accessory/collar/casinosentientprize/C = A.held
 	return read_once(A.actor.name) == C.ownername
 
-/obj/machinery/casinosentientprize_handler/proc/spasm_collar_question(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_collar_question(datum/act/op/A) as text
 	var/obj/item/clothing/accessory/collar/casinosentientprize/C = A.held
 	return "Are you sure you want to wipe [C.sentientprizename] entry?"
 
 /// Releasing a prize collar.
-/obj/machinery/casinosentientprize_handler/proc/interaction_collar(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/interaction_collar(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/clothing/accessory/collar/casinosentientprize/C = A.held
 	if(user.name != C.sentientprizename && user.name != C.ownername)
@@ -762,18 +762,18 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	return OP_OK
 
 /// Requirement: the swiped card carries management access.
-/obj/machinery/casinosentientprize_handler/proc/can_manage(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/can_manage(datum/act/op/A) /*returns: path*/
 	return (!!check_access(A.held)) ? null : MSG(casino/access_denied)
 
 /// Question gate: the manager chose to wipe the selected entry, and one is selected.
-/obj/machinery/casinosentientprize_handler/proc/spasm_id_wiping(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_id_wiping(datum/act/op/A) as num
 	return A.step_value("k743") == "Wipe Selected Prize Entry" && selected_collar && !QDELETED(selected_collar)
 
-/obj/machinery/casinosentientprize_handler/proc/spasm_wipe_question(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/spasm_wipe_question(datum/act/op/A) as text
 	return "Are you sure you want to wipe [selected_collar.sentientprizename] entry?"
 
 /// The management menu.
-/obj/machinery/casinosentientprize_handler/proc/interaction_id(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/interaction_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("Proper access, allowed staff controls."))
 	var/_answer_k743 = A.step_value("k743")
@@ -822,19 +822,22 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	return OP_OK
 
 /// The prize customises the item they become (each question optional), then is transformed.
-/obj/machinery/casinosentientprize_handler/proc/do_item_tf(mob/living/sentient_prize, target_item_name)
+/obj/machinery/casinosentientprize_handler/proc/do_item_tf(mob/living/sentient_prize, target_item_name) as null
 	var/item_type = GLOB.item_tf_options[target_item_name]
 	if(!ispath(item_type))
 		return
-	var/obj/item/item_path = item_type
+	var/obj/item/item_path /*: path /obj/item */ = item_type
 	var/datum/prompt/text/casino_item_tf/ask = open_request(src, /datum/prompt/text/casino_item_tf, PROC_REF(item_tf_text_entered), answerer = sentient_prize, tf_type = item_type, question = "Choose your item name for \the [initial(item_path.name)] (Leave blank or cancel to use its default name)", title = "TF Item Name")
 	if(ask?.is_open())
 		ask.tf_opened = TRUE
 
 /// A genuine close supplies the old optional default; rejection before opening does not.
-/proc/casino_item_tf_continues(datum/act/request/A, opened)
-	var/mob/living/prize = A.request.answerer
-	if(!istype(prize) || QDELETED(prize))
+/proc/casino_item_tf_continues(datum/act/request/A, opened) as num
+	var/mob/answering_mob = A.request.answerer
+	if(!istype(answering_mob, /mob/living))
+		return FALSE
+	var/mob/living/prize = answering_mob
+	if(QDELETED(prize))
 		return FALSE
 	if(A.answer)
 		return TRUE
@@ -842,7 +845,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 		return FALSE
 	return isnull(request_recheck(A.request))
 
-/proc/casino_item_tf_refusal(datum/request/R)
+/proc/casino_item_tf_refusal(datum/request/R) as text
 	var/mob/living/prize = R.answerer
 	if(!istype(prize) || QDELETED(prize) || !R.owner || QDELETED(R.owner))
 		return "gone"
@@ -851,24 +854,24 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 /datum/prompt/text/casino_item_tf
 	timeout = 0
 	recheck_on_open = TRUE
-	var/tf_type
-	var/tf_name
+	var/tf_type //: path|null
+	var/tf_name //: text|null
 	var/tf_description = FALSE as num
 	var/tf_opened = FALSE as num
 
 /datum/prompt/text/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
 
-/datum/prompt/text/casino_item_tf/normalize(given)
+/datum/prompt/text/casino_item_tf/normalize(given as text)
 	return istext(given) ? given : null
 
-/obj/machinery/casinosentientprize_handler/proc/item_tf_text_entered(datum/act/request/A)
+/obj/machinery/casinosentientprize_handler/proc/item_tf_text_entered(datum/act/request/A) as null
 	var/datum/prompt/text/casino_item_tf/ask = A.request
 	if(!casino_item_tf_continues(A, ask.tf_opened))
 		return
 	var/text = A.answer ? ask.value : ""
 	if(!ask.tf_description)
-		var/obj/item/item_path = ask.tf_type
+		var/obj/item/item_path /*: path /obj/item */ = ask.tf_type
 		var/datum/prompt/text/casino_item_tf/description_request = open_request(src, /datum/prompt/text/casino_item_tf, PROC_REF(item_tf_text_entered), answerer = ask.answerer, tf_type = ask.tf_type, tf_name = text, tf_description = TRUE, title = "TF Item Description", question = "Choose your item description for \the [initial(item_path.name)] (Leave blank or cancel to use its default description)")
 		if(description_request?.is_open())
 			description_request.tf_opened = TRUE
@@ -882,22 +885,22 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	recheck_on_open = TRUE
 	buttons = TRUE
 	choices = list("Yes", "No")
-	var/tf_type
-	var/tf_name
-	var/tf_desc
+	var/tf_type //: path|null
+	var/tf_name //: text|null
+	var/tf_desc //: text|null
 	var/tf_opened = FALSE as num
 
 /datum/prompt/choice/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
 
-/obj/machinery/casinosentientprize_handler/proc/item_tf_recolor_answered(datum/act/request/A)
+/obj/machinery/casinosentientprize_handler/proc/item_tf_recolor_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/casino_item_tf/ask = A.request
 	if(!casino_item_tf_continues(A, ask.tf_opened))
 		return
 	if(!A.answer || ask.value != "Yes")
 		item_tf_transform(ask.answerer, ask.tf_type, ask.tf_name, ask.tf_desc, null)
 		return
-	var/obj/item/item_path = ask.tf_type
+	var/obj/item/item_path /*: path /obj/item */ = ask.tf_type
 	var/datum/prompt/color/casino_item_tf/next = open_request(src, /datum/prompt/color/casino_item_tf, PROC_REF(item_tf_color_picked), answerer = ask.answerer, tf_type = ask.tf_type, tf_name = ask.tf_name, tf_desc = ask.tf_desc, title = "Item TF Color", question = "Choose the color for your item.", default = initial(item_path.color) || "#000000")
 	if(next?.is_open())
 		next.tf_opened = TRUE
@@ -905,18 +908,18 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 /datum/prompt/color/casino_item_tf
 	timeout = 0
 	recheck_on_open = TRUE
-	var/tf_type
-	var/tf_name
-	var/tf_desc
+	var/tf_type //: path|null
+	var/tf_name //: text|null
+	var/tf_desc //: text|null
 	var/tf_opened = FALSE as num
 
 /datum/prompt/color/casino_item_tf/recheck_extra()
 	return casino_item_tf_refusal(src)
 
-/datum/prompt/color/casino_item_tf/normalize(given)
+/datum/prompt/color/casino_item_tf/normalize(given as text)
 	return given
 
-/datum/prompt/color/casino_item_tf/refusal(given)
+/datum/prompt/color/casino_item_tf/refusal(given as text)
 	return null
 
 /datum/prompt/color/casino_item_tf/present(mob/user)
@@ -925,13 +928,13 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	picker.tgui_interact(user)
 	return picker
 
-/obj/machinery/casinosentientprize_handler/proc/item_tf_color_picked(datum/act/request/A)
+/obj/machinery/casinosentientprize_handler/proc/item_tf_color_picked(datum/act/request/A) as null
 	var/datum/prompt/color/casino_item_tf/ask = A.request
 	if(!casino_item_tf_continues(A, ask.tf_opened))
 		return
 	item_tf_transform(ask.answerer, ask.tf_type, ask.tf_name, ask.tf_desc, A.answer ? ask.value : "")
 
-/obj/machinery/casinosentientprize_handler/proc/item_tf_transform(mob/living/sentient_prize, item_type, item_name, item_desc, item_color)
+/obj/machinery/casinosentientprize_handler/proc/item_tf_transform(mob/living/sentient_prize, item_type /*: path */, item_name as text, item_desc as text, item_color as text) as null
 	var/obj/item/newitem = new item_type(get_turf(sentient_prize)) // This might be a bad idea, but if the prize is in something/someone it would be potentially diastrous to use loc. Better to move 'em out than move it in!
 	if(LAZYLEN(item_name))
 		newitem.name = item_name
@@ -941,10 +944,10 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 		newitem.set_color(item_color)
 	sentient_prize.tf_into(newitem, TRUE, item_name)
 
-/obj/machinery/casinosentientprize_handler/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user, buystate)
+/obj/machinery/casinosentientprize_handler/proc/insert_chip(obj/item/spacecasinocash/cashmoney, mob/user, buystate as text) as null
 	insert_chip_stage(cashmoney, user, buystate, list())
 
-/obj/machinery/casinosentientprize_handler/proc/insert_chip_stage(obj/item/spacecasinocash/cashmoney, mob/user, buystate, list/purchase_answers)
+/obj/machinery/casinosentientprize_handler/proc/insert_chip_stage(obj/item/spacecasinocash/cashmoney, mob/user, buystate as text, list/purchase_answers) as null
 	// Snapshot the shared instance var: it can be reassigned/nulled by another user's
 	// interaction while this purchase sleeps on a dialog, so work off a stable local.
 	var/obj/item/clothing/accessory/collar/casinosentientprize/collar = selected_collar
@@ -1035,17 +1038,17 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 		if(selected_collar == collar)
 			rel_clear(src, nameof(selected_collar))
 
-/obj/machinery/casinosentientprize_handler/proc/setprice(mob/living/user)
+/obj/machinery/casinosentientprize_handler/proc/setprice(mob/living/user) as /datum/op_result
 	// The legacy management flow delegates its leaf transaction to this script binding.
 	return perform_op(user, src, "casino_set_price", origin = ORIGIN_SYSTEM)
 
-/obj/machinery/casinosentientprize_handler/proc/price_valid(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/price_valid(datum/act/op/A) /*returns: path*/
 	var/answer = A.step_value("price")
 	if(!isnull(answer) && (!isnum(answer) || answer < 1 || answer > 1000))
 		return MSG(casino/invalid_price)
 	return null
 
-/obj/machinery/casinosentientprize_handler/proc/price_done(datum/act/op/A)
+/obj/machinery/casinosentientprize_handler/proc/price_done(datum/act/op/A) as num
 	var/answer = A.step_value("price")
 	if(!isnull(answer))
 		casinosentientprize_price = num_or_null(answer)
@@ -1066,7 +1069,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	box.tgui_interact(user)
 	return box
 
-/obj/structure/casino_table/roulette_table/proc/roulette_stops(result, color)
+/obj/structure/casino_table/roulette_table/proc/roulette_stops(result, color as num|text) as null
 	set_icon_state(initial(icon_state))
 
 	if(color=="gold") // Happy celebrations!
@@ -1078,7 +1081,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 		visible_message(span_notice("The roulette stops spinning, the ball landing on [result], [color]."))
 
 /// The wheel stops: the result, confetti, and the wheel is free again.
-/obj/machinery/wheel_of_fortune/proc/wheel_stops(message)
+/obj/machinery/wheel_of_fortune/proc/wheel_stops(message) as null
 	visible_message(span_notice(message))
 	rel_set(src, nameof(confetti_spread), new /datum/effect/effect/system/confetti_spread())
 	confetti_spread.attach(src) //If somehow people start dragging slot machine
@@ -1090,8 +1093,8 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 /datum/prompt/choice/casino_purchase
 	timeout = 0
 	recheck_on_open = TRUE
-	var/buy_mode
-	var/answer_key
+	var/buy_mode //: num|text|null
+	var/answer_key //: text|null
 	var/purchase_opened = FALSE as num
 
 /datum/prompt/choice/casino_purchase/recheck_extra()
@@ -1099,10 +1102,10 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 		return "gone"
 	return null
 
-/datum/prompt/choice/casino_purchase/normalize(given)
+/datum/prompt/choice/casino_purchase/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/casino_purchase/refusal(given)
+/datum/prompt/choice/casino_purchase/refusal(given as text)
 	return null
 
 /datum/prompt/choice/casino_purchase/confirmation
@@ -1117,7 +1120,7 @@ MSG_DEF_SELF(casino/incapacitated, "you cannot do that right now")
 	title = "Choose Sentient Prize Item"
 	answer_key = "k861"
 
-/obj/machinery/casinosentientprize_handler/proc/casino_purchase_answered(datum/act/request/A)
+/obj/machinery/casinosentientprize_handler/proc/casino_purchase_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/casino_purchase/ask = A.request
 	if(!A.answer)
 		// Only a genuine close of the optional item question means a normal purchase.

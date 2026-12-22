@@ -3,12 +3,12 @@
 /// Observe real radio delivery without replacing the sender or radio service.
 /obj/interim_pda_signal_receiver
 	var/received_count = 0
-	var/message_seen
-	var/encryption_seen
-	var/source_ref_seen
+	var/message_seen //: text|null
+	var/encryption_seen //: num|null
+	var/source_ref_seen //: text|null
 	var/datum/signal/last_signal
 
-/obj/interim_pda_signal_receiver/receive_signal(datum/signal/signal, receive_method, receive_param)
+/obj/interim_pda_signal_receiver/receive_signal(datum/signal/signal, receive_method as num, receive_param as num)
 	received_count++
 	message_seen = signal.data["message"]
 	encryption_seen = signal.encryption
@@ -16,9 +16,9 @@
 	rel_set(src, nameof(last_signal), signal)
 
 /obj/item/radio/integrated/signal/interim_actor_probe
-	var/actor_ref_seen
+	var/actor_ref_seen //: text|null
 
-/obj/item/radio/integrated/signal/interim_actor_probe/send_signal(message = "ACTIVATE", mob/user)
+/obj/item/radio/integrated/signal/interim_actor_probe/send_signal(message = "ACTIVATE" as text, mob/user)
 	actor_ref_seen = user ? REF(user) : null
 	return ..()
 

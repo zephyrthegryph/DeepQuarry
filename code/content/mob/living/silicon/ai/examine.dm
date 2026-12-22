@@ -27,7 +27,7 @@
 
 	user.showLaws(src)
 
-/mob/proc/showLaws(mob/living/silicon/S)
+/mob/proc/showLaws(mob/living/silicon/S) as null
 	return
 
 /mob/observer/dead/showLaws(mob/living/silicon/S)

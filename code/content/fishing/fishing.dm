@@ -2,20 +2,20 @@
  * Fishing! Contains normal fishing rods and nets.
  */
 
-GLOBAL_LIST_INIT(generic_fishing_rare_list, list(
+GLOBAL_LIST_INIT(generic_fishing_rare_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/fish/solarfish = 1,
 		/mob/living/simple_mob/animal/passive/fish/icebass = 5,
 		/mob/living/simple_mob/animal/passive/fish/koi = 3
 		))
 
-GLOBAL_LIST_INIT(generic_fishing_uncommon_list, list(
+GLOBAL_LIST_INIT(generic_fishing_uncommon_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/fish/salmon = 6,
 		/mob/living/simple_mob/animal/passive/fish/pike = 10,
 		/mob/living/simple_mob/animal/passive/fish/javelin = 3,
 		/mob/living/simple_mob/animal/passive/crab/sif = 1
 		))
 
-GLOBAL_LIST_INIT(generic_fishing_common_list, list(
+GLOBAL_LIST_INIT(generic_fishing_common_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/fish/bass = 10,
 		/mob/living/simple_mob/animal/passive/fish/trout = 8,
 		/mob/living/simple_mob/animal/passive/fish/perch = 6,
@@ -24,12 +24,12 @@ GLOBAL_LIST_INIT(generic_fishing_common_list, list(
 		/mob/living/simple_mob/animal/passive/crab = 1
 		))
 
-GLOBAL_LIST_INIT(generic_fishing_junk_list, list(
+GLOBAL_LIST_INIT(generic_fishing_junk_list, list( //: list(path = num)
 		/obj/item/clothing/shoes/boots/cowboy = 1,
 		/obj/random/fishing_junk = 10
 		))
 
-GLOBAL_LIST_INIT(generic_fishing_pool_list, list(
+GLOBAL_LIST_INIT(generic_fishing_pool_list, list( //: list(path = num)
 		/obj/item/bikehorn/rubberducky = 5,
 		/obj/item/toy/plushie/carp = 20,
 		/obj/random/junk = 80,
@@ -46,20 +46,20 @@ GLOBAL_LIST_INIT(generic_fishing_pool_list, list(
 #define FISHING_JUNK     "junk"
 #define FISHING_NOTHING  "nothing"
 
-GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 15, FISHING_COMMON = 30, FISHING_JUNK = 30, FISHING_NOTHING = 40))
+GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 15, FISHING_COMMON = 30, FISHING_JUNK = 30, FISHING_NOTHING = 40)) //: list(text = num)
 
 /turf/simulated/floor/water
 	var/has_fish = TRUE as num //If the water has fish or not.
 
-	var/list/rare_fish_list	// Rare list.
+	var/list/rare_fish_list /* Rare list. */ //: list(path = num)
 
-	var/list/uncommon_fish_list	// Uncommon list.
+	var/list/uncommon_fish_list /* Uncommon list. */ //: list(path = num)
 
-	var/list/common_fish_list	// Common list.
+	var/list/common_fish_list /* Common list. */ //: list(path = num)
 
-	var/list/junk_list	// Junk item list.
+	var/list/junk_list /* Junk item list. */ //: list(path = num)
 
-	var/list/fishing_loot	// Chance list.
+	var/list/fishing_loot /* Chance list. */ //: list(text = num)
 
 	var/fishing_cooldown = 30 SECONDS as num
 	COOLDOWN_DECLARE(fishing_cooldown_until)
@@ -69,7 +69,7 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 	var/max_fishing_time = 90 as num
 
 
-/turf/simulated/floor/water/proc/handle_fish()	// Subtypes should over-ride this, and supply their own GLOB lists for maximum Mix and Match power.
+/turf/simulated/floor/water/proc/handle_fish() as null	// Subtypes should over-ride this, and supply their own GLOB lists for maximum Mix and Match power.
 	if(has_fish)
 		rare_fish_list = GLOB.generic_fishing_rare_list
 		uncommon_fish_list = GLOB.generic_fishing_uncommon_list
@@ -93,7 +93,7 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 
 
 /// Explosive fishing: a blast may kill a fish and float it up.
-/turf/simulated/floor/water/proc/explosive_fishing(datum/act/A)
+/turf/simulated/floor/water/proc/explosive_fishing(datum/act/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(prob(5 * packet.severity))
@@ -105,7 +105,7 @@ GLOBAL_LIST_INIT(generic_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNC
 				L.death()
 	has_fish = FALSE
 
-/turf/simulated/floor/water/proc/pick_fish()
+/turf/simulated/floor/water/proc/pick_fish() as null
 	if(has_fish)
 		var/table = pickweight(fishing_loot)
 		if(table == FISHING_RARE && rare_fish_list.len)
@@ -125,7 +125,7 @@ MSG_DEF_SELF(fishing/no_line, span_notice("It is hard to go fishing without any 
 MSG_DEF_SELF(fishing/already_cast, span_notice("You can only cast one line at a time!"))
 
 /// A fishing rod cast into water that has fish (the "water_fishing" op in water.dm): the line must be strung and not already out. Spec in water.dm.
-/turf/simulated/floor/water/proc/fishing_cast(datum/act/op/A)
+/turf/simulated/floor/water/proc/fishing_cast(datum/act/op/A) /*returns: path*/
 	var/obj/item/material/fishing_rod/R = A.held
 	if(!R.strung)
 		return MSG(fishing/no_line)
@@ -136,17 +136,17 @@ MSG_DEF_SELF(fishing/already_cast, span_notice("You can only cast one line at a 
 	R.cast = TRUE
 
 /// How long the line stays in the water before something bites.
-/turf/simulated/floor/water/proc/fishing_wait_time(datum/act/op/A)
+/turf/simulated/floor/water/proc/fishing_wait_time(datum/act/op/A) as num
 	var/obj/item/material/fishing_rod/R = A.held
 	return rand(min_fishing_time SECONDS,max_fishing_time SECONDS) * tooling_of(R).speed
 
 /// A line in the water until something bites; the water is busy meanwhile.
-/turf/simulated/floor/water/proc/fishing_ended(datum/act/op/A)
+/turf/simulated/floor/water/proc/fishing_ended(datum/act/op/A) as null
 	var/obj/item/material/fishing_rod/R = A.held
 	if(R)
 		R.cast = FALSE
 
-/turf/simulated/floor/water/proc/fishing_done(datum/act/op/A)
+/turf/simulated/floor/water/proc/fishing_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/material/fishing_rod/R = A.held
 	var/obj/item/P = R
@@ -221,8 +221,8 @@ CAPABILITIES(/obj/random/fishing_junk)
 #define FISHING_JUNK     "junk"
 #define FISHING_NOTHING  "nothing"
 
-GLOBAL_LIST_INIT(indoor_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 20, FISHING_COMMON = 30, FISHING_JUNK = 5, FISHING_NOTHING = 50))
-GLOBAL_LIST_INIT(indoor_fishing_junk_list, list(
+GLOBAL_LIST_INIT(indoor_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 20, FISHING_COMMON = 30, FISHING_JUNK = 5, FISHING_NOTHING = 50)) //: list(text = num)
+GLOBAL_LIST_INIT(indoor_fishing_junk_list, list( //: list(path = num)
 		/obj/random/junk = 15,
 		/obj/random/maintenance/clean = 1
 		))
@@ -258,18 +258,18 @@ GLOBAL_LIST_INIT(indoor_fishing_junk_list, list(
 		fishing_loot = GLOB.indoor_fishing_chance_list
 
 // Ocean fishing
-GLOBAL_LIST_INIT(ocean_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 20, FISHING_COMMON = 30, FISHING_JUNK = 40, FISHING_NOTHING = 5)) // the ocean is teeming with life... and junk
-GLOBAL_LIST_INIT(ocean_fishing_rare_list, list(
+GLOBAL_LIST_INIT(ocean_fishing_chance_list, list(FISHING_RARE = 5, FISHING_UNCOMMON = 20, FISHING_COMMON = 30, FISHING_JUNK = 40, FISHING_NOTHING = 5)) /* the ocean is teeming with life... and junk */ //: list(text = num)
+GLOBAL_LIST_INIT(ocean_fishing_rare_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/fish/solarfish = 1,
 		/mob/living/simple_mob/animal/passive/fish/measelshark = 10
 		))
 
-GLOBAL_LIST_INIT(ocean_fishing_uncommon_list, list(
+GLOBAL_LIST_INIT(ocean_fishing_uncommon_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/crab/sif = 1,
 		/obj/item/reagent_containers/food/snacks/sliceable/monkfish = 10
 		))
 
-GLOBAL_LIST_INIT(ocean_fishing_common_list, list(
+GLOBAL_LIST_INIT(ocean_fishing_common_list, list( //: list(path = num)
 		/mob/living/simple_mob/animal/passive/fish/rockfish = 5,
 		/mob/living/simple_mob/animal/passive/crab = 1,
 		/obj/item/reagent_containers/food/snacks/cuttlefish = 10,

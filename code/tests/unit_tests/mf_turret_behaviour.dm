@@ -6,22 +6,22 @@
 // ---- adapters: today's accessors (only these bodies change with the conversion) ----
 
 /// The turret's on switch (the setting a person chose).
-/proc/mft_enabled(obj/machinery/porta_turret/T)
+/proc/mft_enabled(obj/machinery/porta_turret/T) as num
 	return !!T.enabled
 
 /// Turns the turret on or off as a setting (a mapper's or the panel's).
-/proc/mft_set_enabled(obj/machinery/porta_turret/T, on)
+/proc/mft_set_enabled(obj/machinery/porta_turret/T, on as num) as null
 	T.set_enabled(on)
 
 /// The turret's lock (the ID lock over its window).
-/proc/mft_locked(obj/machinery/T)
+/proc/mft_locked(obj/machinery/T) as num
 	return !!lock_locked(T)
 
-/proc/mft_set_locked(obj/machinery/T, on)
+/proc/mft_set_locked(obj/machinery/T, on as num) as null
 	cap_key_set(T, LOCK_LOCKED, on, null)
 
 /// How far the frame is built (0 an unbolted frame, 8 done).
-/proc/mft_frame_step(obj/machinery/porta_turret_construct/F)
+/proc/mft_frame_step(obj/machinery/porta_turret_construct/F) as num
 	var/n = 0
 	for(var/stage in list(STAGE_TURRET_FRAME_BOLTED, STAGE_TURRET_FRAME_PLATED, STAGE_TURRET_FRAME_SECURED, STAGE_TURRET_FRAME_ARMED, STAGE_TURRET_FRAME_SENSING, STAGE_TURRET_FRAME_SHUT, STAGE_TURRET_FRAME_ARMOURED, STAGE_TURRET_FRAME_DONE))
 		if(built(F, stage))
@@ -30,21 +30,21 @@
 
 
 /// The turret is emagged.
-/proc/mft_emagged(obj/machinery/T)
+/proc/mft_emagged(obj/machinery/T) as num
 	return !!emag_emagged(T)
 
 /// The turret works now: powered, whole, not knocked out by a pulse.
-/proc/mft_operable(obj/machinery/porta_turret/T)
+/proc/mft_operable(obj/machinery/porta_turret/T) as num
 	return !!stat_value(T, STAT_OPERABLE)
 
 /// The window data `user` is sent.
-/proc/mft_data(datum/host, mob/user)
+/proc/mft_data(datum/host, mob/user) as /list
 	var/list/data = list()
 	present_tgui_data(host, user, data)
 	return data
 
 /// The area of the block went dark or lit again (its equipment channel), and the machines in it heard.
-/proc/mft_area_power(area/A, on)
+/proc/mft_area_power(area/A, on as num) as null
 	A.set_requires_power(TRUE)
 	A.power_change() // the machines of the area learn of it, as a holodeck switch does
 	A.set_power_equip(on)
@@ -56,8 +56,8 @@
 /datum/unit_test/hc_struct/mft
 	abstract_type = /datum/unit_test/hc_struct/mft
 	var/area/mft_area
-	var/mft_requires
-	var/mft_equip
+	var/mft_requires //: num|null
+	var/mft_equip //: num|null
 
 /datum/unit_test/hc_struct/mft/Run()
 	mft_area = get_area(run_loc_floor_bottom_left)
@@ -72,11 +72,11 @@
 	mft_area.set_power_equip(mft_equip)
 
 /// A turret placed and working.
-/datum/unit_test/hc_struct/mft/proc/turret(type = /obj/machinery/porta_turret, turf/T)
+/datum/unit_test/hc_struct/mft/proc/turret(type /*: path */ = /obj/machinery/porta_turret, turf/T) as /obj/machinery
 	return mach(type, T || tile(3, 3))
 
 /// A card with `access` in `H`'s hand (and nothing worn).
-/datum/unit_test/hc_struct/mft/proc/card_in_hand(mob/living/carbon/human/H, list/access)
+/datum/unit_test/hc_struct/mft/proc/card_in_hand(mob/living/carbon/human/H, list/access /*: list(num) */) as /obj/item/card/id
 	var/obj/item/card/id/C = allocate(/obj/item/card/id, get_turf(H))
 	C.set_access(access ? access.Copy() : list())
 	H.drop_item()
@@ -84,7 +84,7 @@
 	return C
 
 /// A card with `access` worn on `H`.
-/datum/unit_test/hc_struct/mft/proc/card_worn(mob/living/carbon/human/H, list/access)
+/datum/unit_test/hc_struct/mft/proc/card_worn(mob/living/carbon/human/H, list/access /*: list(num) */) as /obj/item/card/id
 	var/obj/item/card/id/C = allocate(/obj/item/card/id, get_turf(H))
 	C.set_access(access ? access.Copy() : list())
 	if(!H.get_equipped_item(SLOT_ID_UNIFORM))
@@ -93,7 +93,7 @@
 	return C
 
 /// The actor clicks the target with what they hold (a real click, its cooldown reset), and time passes.
-/datum/unit_test/hc_struct/mft/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/hc_struct/mft/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	hci_click(H, target, held)
 	settle()
 

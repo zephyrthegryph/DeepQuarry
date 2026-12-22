@@ -10,7 +10,7 @@
 	var/real = 0 as num
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/toy/snake_popper/proc/roll_real(datum/roller/R)
+/obj/item/toy/snake_popper/proc/roll_real(datum/roller/R) as num
 	return R.chance(0.1) ? 1 : real
 
 CAPABILITIES(/obj/item/toy/snake_popper)
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/toy/snake_popper)
 	rolls(nameof(real), PROC_REF(roll_real))
 
 /// Old attack_self.
-/obj/item/toy/snake_popper/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/snake_popper/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!popped)
 		to_chat(user, span_warning("A snake popped out of [src]!"))
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/toy/snake_popper)
 	return TRUE
 
 /// Old attackby.
-/obj/item/toy/snake_popper/proc/interaction_item(datum/act/op/A)
+/obj/item/toy/snake_popper/proc/interaction_item(datum/act/op/A) as num
 	var/obj/O = A.held
 	if(istype(O, /obj/item/toy/plushie/snakeplushie) || !real)
 		if(popped && !real)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/toy/snake_popper)
 			set_icon_state("tastybread")
 	return OP_PASS
 
-/obj/item/toy/snake_popper/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/toy/snake_popper/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(ishuman(M))
 		if(!popped)
 			to_chat(user, span_warning("A snake popped out of [src]!"))
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/toy/snake_popper)
 		return ITEM_INTERACT_FAILURE
 	return NONE
 
-/obj/item/toy/snake_popper/proc/on_emag(datum/act/op/A)
+/obj/item/toy/snake_popper/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(real != 2)
 		set_real(2)

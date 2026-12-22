@@ -4,22 +4,22 @@ SYSTEM_DEF(robot_sprites)
 	needs = list(
 		/datum/system/garbage
 	)
-	var/list/all_cyborg_sprites = list()
-	var/list/cyborg_sprites_by_module = list()
-	var/list/whitelisted_sprites_by_module = list()
-	var/list/all_test_sprites = list()
+	var/list/all_cyborg_sprites = list() //: list(/datum/robot_sprite)
+	var/list/cyborg_sprites_by_module = list() //: list(text = list(/datum/robot_sprite))
+	var/list/whitelisted_sprites_by_module = list() //: list(text = list(/datum/robot_sprite))
+	var/list/all_test_sprites = list() //: list(/datum/robot_sprite)
 
 /datum/system/robot_sprites/initialize()
 	initialize_borg_sprites()
 	load_test_sprites()
 
-/datum/system/robot_sprites/proc/initialize_borg_sprites()
+/datum/system/robot_sprites/proc/initialize_borg_sprites() as null
 
-	var/list/all_paths = typesof(/datum/robot_sprite)
+	var/list/all_paths /*: list(path) */ = typesof(/datum/robot_sprite)
 
 	//Let's sort this a little
-	var/list/dogborg_paths = typesof(/datum/robot_sprite/dogborg)
-	var/list/tallborg_paths = typesof(/datum/robot_sprite/dogborg/tall)
+	var/list/dogborg_paths /*: list(path) */ = typesof(/datum/robot_sprite/dogborg)
+	var/list/tallborg_paths /*: list(path) */ = typesof(/datum/robot_sprite/dogborg/tall)
 	all_paths -= dogborg_paths
 	dogborg_paths -= tallborg_paths
 	all_paths |= dogborg_paths
@@ -59,7 +59,7 @@ SYSTEM_DEF(robot_sprites)
 					cyborg_sprites_by_module[RS.module_type] = list()
 				cyborg_sprites_by_module[RS.module_type] |= RS
 
-/datum/system/robot_sprites/proc/get_module_sprites(module, mob/living/silicon/robot/wlcheck)
+/datum/system/robot_sprites/proc/get_module_sprites(module /*: /obj/item/robot_module|text */, mob/living/silicon/robot/wlcheck) as /list /*returns: list(/datum/robot_sprite)*/
 	. = list()
 
 	if(!module || !(module in cyborg_sprites_by_module))
@@ -72,11 +72,11 @@ SYSTEM_DEF(robot_sprites)
 
 	return
 
-/datum/system/robot_sprites/proc/get_module_sprites_len(module, mob/living/silicon/robot/wlcheck) as num
+/datum/system/robot_sprites/proc/get_module_sprites_len(module /*: /obj/item/robot_module|text */, mob/living/silicon/robot/wlcheck) as num
 	if(!module || (!(module in cyborg_sprites_by_module) && !(module in whitelisted_sprites_by_module)))
 		return 0
 
-	var/list/sprite_list = cyborg_sprites_by_module[module]
+	var/list/sprite_list /*: list(/datum/robot_sprite) */ = cyborg_sprites_by_module[module]
 
 	if(wlcheck && istype(wlcheck))
 		sprite_list |= get_whitelisted_sprites(wlcheck.ckey, wlcheck.sprite_name, module)
@@ -86,9 +86,9 @@ SYSTEM_DEF(robot_sprites)
 
 	return length(sprite_list)
 
-/datum/system/robot_sprites/proc/get_default_module_sprite(module)
+/datum/system/robot_sprites/proc/get_default_module_sprite(module as text) as /datum/robot_sprite
 
-	var/list/module_sprites = get_module_sprites(module)
+	var/list/module_sprites /*: list(/datum/robot_sprite) */ = get_module_sprites(module)
 
 	if(!module_sprites || !length(module_sprites))
 		return
@@ -103,7 +103,7 @@ SYSTEM_DEF(robot_sprites)
 
 	return chosen_sprite
 
-/datum/system/robot_sprites/proc/get_whitelisted_sprites(ckey, spritename, module)
+/datum/system/robot_sprites/proc/get_whitelisted_sprites(ckey as text, spritename as text, module /*: /obj/item/robot_module|text */) as /list /*returns: list(/datum/robot_sprite)*/
 	. = list()
 
 	ckey = null
@@ -118,8 +118,8 @@ SYSTEM_DEF(robot_sprites)
 	return
 
 // This is mostly for sprite testing, don't use it in active productions!
-/datum/system/robot_sprites/proc/load_test_sprites()
-	var/list/test_sprites = list()
+/datum/system/robot_sprites/proc/load_test_sprites() as null
+	var/list/test_sprites /*: list(text = /icon) */ = list()
 	// file name must be robot_xxy.dmi -> testborg_64x32
 	var/path = "icons/mob/robot/testdir/"
 	for(var/f in flist(path))
@@ -144,25 +144,25 @@ SYSTEM_DEF(robot_sprites)
 		for(var/icon in icon_states)
 			// testing whitelist functionality ckey-...
 			if(findtext(icon, regex("ckey-")))
-				var/list/owner = splittext(icon, "-")
+				var/list/owner /*: list(text) */ = splittext(icon, "-")
 				RS.whitelist_ckey = owner[2]
 				RS.is_whitelisted = TRUE
 				continue
 			// testing module types slots modules-...
 			if(findtext(icon, regex("modules-")))
-				var/list/jobs = splittext(icon, "-")
+				var/list/jobs /*: list(text) */ = splittext(icon, "-")
 				jobs -= "modules"
 				RS.module_type = jobs
 				continue
 			// special overlays that also can be used as decals, as some names have - in them, seperated by _
 			if(findtext(icon, regex("^decals")))
-				var/list/decals = splittext(icon, "_")
+				var/list/decals /*: list(text) */ = splittext(icon, "_")
 				decals -= "decals"
 				RS.include_sprite_decals(decals)
 				continue
 			// special overlays that also can be used as animations, as some names have - in them, seperated by _
 			if(findtext(icon, regex("^animations")))
-				var/list/animations = splittext(icon, "_")
+				var/list/animations /*: list(text) */ = splittext(icon, "_")
 				animations -= "animations"
 				LAZYOR(RS.sprite_animations, animations)
 				continue
@@ -231,7 +231,7 @@ SYSTEM_DEF(robot_sprites)
 				RS.set_has_vore_belly_resting_sprites(TRUE)
 				continue
 			if(findtext(icon, regex("-\\d-\[a-z\]$")))
-				var/list/belly = splittext(icon, "-")
+				var/list/belly /*: list(text) */ = splittext(icon, "-")
 				var/capacity = text2num(belly[3])
 				if(!RS.belly_light_list)
 					RS.set_belly_light_list(list())
@@ -242,7 +242,7 @@ SYSTEM_DEF(robot_sprites)
 						RS.set_belly_light_list_at(belly[2], capacity)
 				continue
 			if(findtext(icon, regex("-\\d$")))
-				var/list/belly = splittext(icon, "-")
+				var/list/belly /*: list(text) */ = splittext(icon, "-")
 				var/capacity = text2num(belly[3])
 				if(!RS.belly_capacity_list)
 					RS.belly_capacity_list = list()
@@ -298,7 +298,7 @@ SYSTEM_DEF(robot_sprites)
 					cyborg_sprites_by_module[RS.module_type] = list()
 				cyborg_sprites_by_module[RS.module_type] |= RS
 
-/datum/system/robot_sprites/proc/clear_test_sprites()
+/datum/system/robot_sprites/proc/clear_test_sprites() as null
 	// Clears all our test sprites, allows spriters to reload the dmis after edits ingame
 	for(var/datum/robot_sprite/RS in all_test_sprites)
 		if(islist(RS.module_type))
@@ -319,6 +319,6 @@ SYSTEM_DEF(robot_sprites)
 		all_test_sprites -= RS
 		spent(RS)
 
-/datum/system/robot_sprites/proc/reload_test_sprites()
+/datum/system/robot_sprites/proc/reload_test_sprites() as null
 	clear_test_sprites()
 	load_test_sprites()

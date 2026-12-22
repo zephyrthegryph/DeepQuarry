@@ -12,7 +12,7 @@
  * @param	type_path The full assembly type path
  * @return	The shortened path without the common prefix
  */
-/obj/item/electronic_assembly/proc/strip_assembly_prefix(type_path)
+/obj/item/electronic_assembly/proc/strip_assembly_prefix(type_path as text) as text
 	if(!type_path)
 		return ""
 	var/type_string = "[type_path]"
@@ -25,7 +25,7 @@
  * @param	type_path The full circuit type path
  * @return	The shortened path without the common prefix
  */
-/obj/item/electronic_assembly/proc/strip_circuit_prefix(type_path)
+/obj/item/electronic_assembly/proc/strip_circuit_prefix(type_path as text) as text
 	if(!type_path)
 		return ""
 	var/type_string = "[type_path]"
@@ -38,7 +38,7 @@
  * @param	shortened_path The shortened assembly path
  * @return	The full assembly type path
  */
-/obj/item/integrated_circuit_printer/proc/restore_assembly_prefix(shortened_path)
+/obj/item/integrated_circuit_printer/proc/restore_assembly_prefix(shortened_path) as text
 	if(!shortened_path)
 		return ""
 	var/path_string = "[shortened_path]"
@@ -53,7 +53,7 @@
  * @param	shortened_path The shortened circuit path
  * @return	The full circuit type path
  */
-/obj/item/integrated_circuit_printer/proc/restore_circuit_prefix(shortened_path)
+/obj/item/integrated_circuit_printer/proc/restore_circuit_prefix(shortened_path) as text
 	if(!shortened_path)
 		return ""
 	var/path_string = "[shortened_path]"
@@ -68,7 +68,7 @@
  *
  * @return	JSON string representation of the assembly
  */
-/obj/item/electronic_assembly/proc/serialize_electronic_assembly()
+/obj/item/electronic_assembly/proc/serialize_electronic_assembly() as text
 	if(!istype(src))
 		return "Invalid assembly"
 
@@ -99,7 +99,7 @@
 			component_data["n"] = IC.displayed_name  // Shortened key: name
 
 		// Include position data if available
-		for(var/list/pos_data in component_positions)
+		for(var/list/pos_data /*: list(text = null|num|text) */ in component_positions)
 			if(pos_data["ref"] == handle_of(IC))
 				component_data["x"] = pos_data["x"]  // x position
 				component_data["y"] = pos_data["y"]  // y position
@@ -154,7 +154,7 @@
 		component_index++
 
 	// Second pass: serialize connections using the component indices (avoid duplicates by only processing outputs)
-	var/list/recorded_connections = list()  // Track connections to avoid duplicates
+	var/list/recorded_connections /*: list(text) */ = list()  // Track connections to avoid duplicates
 
 	for(var/obj/item/integrated_circuit/IC in contents)
 		var/source_component_index = component_indices[handle_of(IC)]
@@ -241,7 +241,7 @@
  * @param	json_data The JSON string to deserialize
  * @return	List of information needed to recreate the assembly
  */
-/obj/item/integrated_circuit_printer/proc/deserialize_electronic_assembly(json_data)
+/obj/item/integrated_circuit_printer/proc/deserialize_electronic_assembly(json_data as text) as /list /*returns: list(text = json)*/
 	if(!json_data)
 		return null
 
@@ -256,7 +256,7 @@
 	if(copytext(json_data, 1, 2) != "{" || copytext(json_data, length(json_data)) != "}")
 		return null
 
-	var/list/assembly_data
+	var/list/assembly_data /*: json */
 	try
 		// Use built-in html_decode to handle all HTML entities
 		var/cleaned_json = html_decode(json_data)
@@ -286,15 +286,15 @@
 #define CIRCUIT_JSON_MAX_POSITION 20000
 
 /// True when value is a whole number from 1 to CIRCUIT_JSON_MAX_INDEX (JSON can carry anything).
-/proc/circuit_json_index_ok(value)
+/proc/circuit_json_index_ok(value as num) as num
 	return isnum(value) && value == round(value) && value >= 1 && value <= CIRCUIT_JSON_MAX_INDEX
 
 /// True when value is a finite number inside the position range.
-/proc/circuit_json_position_ok(value)
+/proc/circuit_json_position_ok(value as num) as num
 	return isnum(value) && value >= -CIRCUIT_JSON_MAX_POSITION && value <= CIRCUIT_JSON_MAX_POSITION
 
 /// The assembly size class an uploaded file asks for: ITEMSIZE_SMALL when it names none, null when the value is not a whole size class.
-/proc/circuit_json_size_class(value)
+/proc/circuit_json_size_class(value) as num
 	if(isnull(value))
 		return ITEMSIZE_SMALL
 	if(!isnum(value) || value != round(value) || value < ITEMSIZE_TINY || value > ITEMSIZE_HUGE)
@@ -302,7 +302,7 @@
 	return value
 
 /// Why an uploaded circuit's numbers cannot be trusted, or null when they can.
-/proc/circuit_data_refusal(list/assembly_data)
+/proc/circuit_data_refusal(list/assembly_data) as text
 	if(isnull(circuit_json_size_class(assembly_data["w_class"])))
 		return "w_class [json_encode(assembly_data["w_class"])] is not a size class from [ITEMSIZE_TINY] to [ITEMSIZE_HUGE]"
 	return null
@@ -315,7 +315,7 @@
  * @param	custom_type Custom assembly type path if overriding
  * @return	The created assembly or null if failed
  */
-/obj/item/integrated_circuit_printer/proc/create_assembly_from_data(list/assembly_data, override_type = FALSE, custom_type = null) as /obj/item/electronic_assembly
+/obj/item/integrated_circuit_printer/proc/create_assembly_from_data(list/assembly_data, override_type = FALSE as num, custom_type /*: path|text */ = null) as /obj/item/electronic_assembly
 	if(!assembly_data || !islist(assembly_data))
 		return null
 
@@ -347,7 +347,7 @@
 	if(assembly_data["d"])  // "d" for desc
 		assembly.desc = assembly_data["d"]
 	if(assembly_data["c"])  // "c" for color
-		assembly.set_detail_color(assembly_data["c"])
+		assembly.set_detail_color(text_or_null(assembly_data["c"]))
 
 	// Open assembly for component insertion
 	assembly.set_opened(TRUE)
@@ -362,11 +362,11 @@
  * @param	available_components List of component types available for creation
  * @return	List of created components indexed by their original index
  */
-/obj/item/integrated_circuit_printer/proc/add_components_to_assembly(obj/item/electronic_assembly/assembly, list/assembly_data, list/available_components)
+/obj/item/integrated_circuit_printer/proc/add_components_to_assembly(obj/item/electronic_assembly/assembly, list/assembly_data, list/available_components) as /list /*returns: list(text = /obj/item/integrated_circuit)*/
 	if(!assembly || !assembly_data || !assembly_data["components"])
 		return null
 
-	var/list/created_components = list()
+	var/list/created_components /*: list(text = /obj/item/integrated_circuit) */ = list()
 	var/list/components_list = assembly_data["components"]
 
 	// Create each component
@@ -392,7 +392,7 @@
 		var/obj/item/integrated_circuit/IC = new component_type_path()
 
 		if(component_data["n"])
-			IC.set_displayed_name(component_data["n"])
+			IC.set_displayed_name(text_or_null(component_data["n"]))
 
 		// Set pin data - use shortened key "p" for pins (both inputs and outputs)
 		if(component_data["p"] && islist(component_data["p"]))
@@ -426,20 +426,22 @@
 		// Store position data if available
 		if(circuit_json_position_ok(component_data["x"]) && circuit_json_position_ok(component_data["y"]))
 			// Store position in assembly for later UI restoration
-			UNTYPED_LIST_ADD(assembly.component_positions, list(
+			var/list/saved_position = list(
 				"ref" = handle_of(IC),
 				"x" = component_data["x"],
 				"y" = component_data["y"]
-			))
+			)
+			assembly.add_component_positions(list(saved_position))
 		else
 			// Set default positions in a grid layout if no position data
 			var/default_x = ((component_index - 1) % 4) * 200 + 50  // 4 components per row, 200px apart
 			var/default_y = ((component_index - 1) / 4) * 150 + 50  // 150px between rows
-			UNTYPED_LIST_ADD(assembly.component_positions, list(
+			var/list/default_position /*: list(text = null|num|text) */ = list(
 				"ref" = handle_of(IC),
 				"x" = default_x,
 				"y" = default_y
-			))
+			)
+			assembly.add_component_positions(list(default_position))
 
 		// Store component by its original index for wiring
 		created_components["[component_data["i"]]"] = IC
@@ -452,7 +454,7 @@
  * @param	assembly_data The deserialized assembly data
  * @param	created_components List of created components indexed by original index
  */
-/obj/item/integrated_circuit_printer/proc/restore_component_wiring(list/assembly_data, list/created_components)
+/obj/item/integrated_circuit_printer/proc/restore_component_wiring(list/assembly_data, list/created_components) as null
 	if(!assembly_data["connections"] || !islist(assembly_data["connections"]))
 		return
 

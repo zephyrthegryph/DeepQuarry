@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(human_default_emotes, list(
+GLOBAL_LIST_INIT(human_default_emotes, list( //: list(path)
 	/datum/decl/emote/visible/blink,
 	/datum/decl/emote/audible/synth,
 	/datum/decl/emote/audible/synth/beep,
@@ -199,7 +199,7 @@ GLOBAL_LIST_INIT(human_default_emotes, list(
 	
 ))
 
-GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
+GLOBAL_LIST_INIT(simple_mob_default_emotes, list( //: list(path)
 	/datum/decl/emote/visible/blink,
 	/datum/decl/emote/visible/nod,
 	/datum/decl/emote/visible/shake,
@@ -365,7 +365,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	. = GLOB.simple_mob_default_emotes.Copy()
 
 /// The Set Pose HUD button: a description shown when someone examines you.
-/mob/living/carbon/human/proc/pose()
+/mob/living/carbon/human/proc/pose() as null
 	// An empty pose (or a cancel) clears it.
 	open_request(src, /datum/prompt/text/pose, PROC_REF(pose_entered), answerer = src, question = "This is [src]. [p_they()]...")
 
@@ -381,13 +381,13 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	choices = list("Cancel Pose on Movement", "Disable Pose Icon", "Quiet Pose")
 	min_picks = 0
 	timeout = 0
-	var/pose
+	var/pose //: text|null
 
-/mob/living/carbon/human/proc/pose_cleared()
+/mob/living/carbon/human/proc/pose_cleared() as null
 	STATE_SET(src, posing, pose, null)
 	remove_pose_indicator()
 
-/mob/living/carbon/human/proc/pose_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/pose_entered(datum/act/request/A) as null
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
 			pose_cleared()
@@ -398,7 +398,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 		return
 	open_request(src, /datum/prompt/checklist/pose_options, PROC_REF(pose_options_chosen), answerer = src, pose = new_pose)
 
-/mob/living/carbon/human/proc/pose_options_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/pose_options_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/checklist/pose_options/prompt = A.answer
@@ -423,7 +423,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	if(!quiet_pose)
 		act_message(src, null, others = "%U% [new_pose]")
 
-/mob/living/carbon/human/proc/add_pose_indicator()
+/mob/living/carbon/human/proc/add_pose_indicator() as null
 	if(pose_indicator)
 		return  //No duplicating
 
@@ -443,13 +443,13 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 
 	set_pose_indicator(pose_icon)
 
-/mob/living/carbon/human/proc/remove_pose_indicator()
+/mob/living/carbon/human/proc/remove_pose_indicator() as null
 	if(!pose_indicator)
 		return
 
 	set_pose_indicator(null)
 
-/mob/living/carbon/human/proc/toggle_tail(setting,message = 0)
+/mob/living/carbon/human/proc/toggle_tail(setting as num,message = 0 as num) as num
 	if(!tail_style || !tail_style.ani_state)
 		if(message)
 			to_chat(src, span_warning("You don't have a tail that supports this."))
@@ -460,7 +460,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 		set_wagging(new_wagging)
 	return 1
 
-/mob/living/carbon/human/proc/toggle_wing(setting,message = 0)
+/mob/living/carbon/human/proc/toggle_wing(setting as num,message = 0 as num) as num
 	if(!wing_style || !wing_style.ani_state)
 		if(message)
 			to_chat(src, span_warning("You don't have a wingtype that supports this."))
@@ -472,7 +472,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	return 1
 
 
-/mob/living/carbon/human/proc/handle_flip_vr()
+/mob/living/carbon/human/proc/handle_flip_vr() as null
 	var/original_density = density
 	var/added_passtable = FALSE
 
@@ -515,27 +515,27 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 
 	after(src, 0.7 SECONDS, PROC_REF(flip_end), with = list(original_density, added_passtable))
 
-/mob/living/carbon/human/proc/flip_end(original_density, added_passtable)
+/mob/living/carbon/human/proc/flip_end(original_density as num, added_passtable) as null
 	if(!lying)
 		set_density(original_density)
 	if(added_passtable)
 		pass_flags &= ~PASSTABLE
 
 /// The Set Gender Identity entry of the right-click menu on yourself: the pronouns shown when examined and in emotes.
-/mob/living/carbon/human/proc/toggle_gender_identity_vr_op(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_gender_identity_vr_op(datum/act/op/A) as num
 	toggle_gender_identity_vr()
 	return OP_OK
 
-/mob/living/carbon/human/proc/toggle_gender_identity_vr()
+/mob/living/carbon/human/proc/toggle_gender_identity_vr() as num
 	open_request(src, /datum/prompt/choice, PROC_REF(gender_identity_chosen), answerer = src, title = "Set Gender Identity", question = "Please select a gender Identity:", choices = list(FEMALE, MALE, NEUTER, PLURAL, HERM), timeout = 0)
 	return 1
 
-/mob/living/carbon/human/proc/gender_identity_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/gender_identity_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	change_gender_identity(A.answer.value)
 
-/mob/living/carbon/human/proc/hide_wings_vr()
+/mob/living/carbon/human/proc/hide_wings_vr() as null
 	set name = "Show/Hide wings"
 	set desc = "Hide your wings, or show them if you already hid them."
 	set_wings_hidden(!wings_hidden)
@@ -546,7 +546,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 		message = "hides their wings."
 	act_message(src, null, others = span_filter_notice("%U% [message]"))
 
-/mob/living/carbon/human/proc/hide_tail_vr()
+/mob/living/carbon/human/proc/hide_tail_vr() as null
 	set name = "Show/Hide tail"
 	set desc = "Hide your tail, or show it if you already hid it."
 	if(!tail_style) //Just some checks.
@@ -569,7 +569,7 @@ GLOBAL_LIST_INIT(simple_mob_default_emotes, list(
 	act_message(src, null, others = span_filter_notice("%U% [message]"))
 
 
-/mob/living/carbon/human/proc/toggle_speech_sounds()
+/mob/living/carbon/human/proc/toggle_speech_sounds() as num
 	set name = "Toggle Species Speech Sounds"
 	set desc = "Toggle if your species defined speech sound has a chance of playing on a Say"
 

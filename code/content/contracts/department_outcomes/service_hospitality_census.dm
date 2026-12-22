@@ -10,9 +10,9 @@
 	issuer_faction = REPUTATION_FACTION_TRADERS_GUILD
 	reward = 1900
 
-/datum/contract_definition/outcome/service_hospitality_census/configure_contract(datum/contract/outcome/contract, list/context)
-	contract.primary_target = context?["revenue_target"] || pick(800, 1000, 1200, 1500)
-	contract.secondary_target = context?["customer_target"] || pick(4, 5, 6)
+/datum/contract_definition/outcome/service_hospitality_census/configure_contract(datum/contract/outcome/contract, list/context /*: list(text = json|path|/datum) */)
+	contract.primary_target = num_or_null(context?["revenue_target"]) || pick(800, 1000, 1200, 1500)
+	contract.secondary_target = num_or_null(context?["customer_target"]) || pick(4, 5, 6)
 	contract.description = "Close one 15-minute accounting period with at least [contract.primary_target] Thalers in paid Civilian services for [contract.secondary_target] distinct customers. Refunded, anonymous, and self-paid invoices do not qualify."
 	contract.station_reputation_reward = 7
 	contract.department_reputation_reward = 22

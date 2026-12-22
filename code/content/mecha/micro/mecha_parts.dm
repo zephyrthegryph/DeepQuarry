@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/mecha_parts/micro/chassis)
 	op("hand", hand(), ungated(), label("Use"), then(PROC_REF(interaction_hand)))
 
 /// Old attack_hand.
-/obj/item/mecha_parts/micro/chassis/proc/interaction_hand(datum/act/op/A)
+/obj/item/mecha_parts/micro/chassis/proc/interaction_hand(datum/act/op/A) as num
 	return TRUE
 
 //Gopher

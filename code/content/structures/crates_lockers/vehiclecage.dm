@@ -25,7 +25,7 @@
 	if(my_vehicle())
 		. += span_notice("It seems to contain \the [my_vehicle()].")
 
-/obj/structure/vehiclecage/proc/gather_mapped_vehicle()
+/obj/structure/vehiclecage/proc/gather_mapped_vehicle() as null
 	if(my_vehicle_type)
 		for(var/obj/I in get_turf(src))
 			if(I.density || I.anchored || I == src || !atom_rules_of(I).simulated || !istype(I, my_vehicle_type))
@@ -43,13 +43,13 @@ CAPABILITIES(/obj/structure/vehiclecage)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 	op("drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Load vehicle"), then(PROC_REF(interaction_drag)))
 
-/obj/structure/vehiclecage/proc/interaction_hand(datum/act/op/A)
+/obj/structure/vehiclecage/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You need a wrench to take this apart!"))
 	return TRUE
 
 /// The wrench or the cutters, after their wait: the cage comes apart.
-/obj/structure/vehiclecage/proc/taken_apart(datum/act/op/A)
+/obj/structure/vehiclecage/proc/taken_apart(datum/act/op/A) as num
 	disassemble(A.held, A.actor)
 	return OP_OK
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/structure/vehiclecage)
 	for(var/obj/vehicle/V as anything in look.things_in(src, CONTAINER_SLOT_VEHICLE_CAGE, /obj/vehicle))
 		look.show_copy_of(V, layer = initial(layer) - 0.1)
 
-/obj/structure/vehiclecage/proc/interaction_drag(datum/act/op/A)
+/obj/structure/vehiclecage/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(user && (user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C)))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/structure/vehiclecage)
 		load_vehicle(V, user)
 	return OP_PASS
 
-/obj/structure/vehiclecage/proc/load_vehicle(obj/vehicle/V, mob/user as mob)
+/obj/structure/vehiclecage/proc/load_vehicle(obj/vehicle/V, mob/user as mob) as null
 	if(user)
 		act_message(user, V, MSG_SELF(span_notice("You load %T% into \the [src].")), \
 			MSG_OTHERS(span_notice("%U% loads %T% into \the [src].")), \
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/structure/vehiclecage)
 
 	set_paint_color(V.paint_color)
 
-/obj/structure/vehiclecage/proc/disassemble(obj/item/W as obj, mob/user as mob)
+/obj/structure/vehiclecage/proc/disassemble(obj/item/W as obj, mob/user as mob) as null
 	var/turf/T = get_turf(src)
 	new /obj/item/stack/material/steel(src.loc, 5)
 

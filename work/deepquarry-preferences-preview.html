@@ -1,0 +1,298 @@
+<div id="dq-preview">
+<style>
+@scope (#dq-preview) {
+
+*{box-sizing:border-box} [hidden]{display:none!important}
+#dq-shell{color-scheme:dark;--ink:#e8eef4;--muted:#a7b5c2;--blue:#9acbff;--line:#394f64;--button:#30485e;--green:#2c623d;--well:#10151b}
+#dq-shell{margin:0;height:100dvh;overflow:hidden;background:#0c1015;color:var(--ink);font:14px system-ui,sans-serif;display:grid;place-items:center}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:0;min-width:0}
+button{background:var(--button);cursor:pointer;padding:5px 9px;font:600 13px ui-monospace,Consolas,monospace;white-space:nowrap}
+button:hover{filter:brightness(1.22)} button:disabled{opacity:.55;cursor:default} :focus-visible{outline:2px solid #a7d5ff;outline-offset:2px}
+input,select,textarea{background:var(--well);padding:5px 8px} input[type=range],input[type=checkbox]{accent-color:#78a9d6} input[type=color]{padding:1px;width:40px}
+h1,h2,h3,p{margin:0} h1,h2,h3,.mono{font-family:ui-monospace,Consolas,monospace} h1{font-size:16px} h2{font-size:22px} h3{font-size:14px;color:var(--blue);border-bottom:1px solid var(--line);padding-bottom:5px;margin-bottom:8px} small,.hint{color:var(--muted);font-size:12px}
+#window{width:min(100%,1320px);height:min(100%,820px);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;border:1px solid var(--line);background:#191b1e;box-shadow:0 15px 65px #0008}
+header{display:flex;align-items:center;gap:12px;padding:10px 14px;background:repeating-linear-gradient(0deg,#ffffff03 0 1px,transparent 1px 4px),#22282e;border-bottom:1px solid var(--line)}
+.brand{color:var(--blue);font:bold 17px monospace}.spacer{flex:1} #search{width:min(26vw,245px)} .actions{display:flex;gap:5px}
+#categories{display:flex;gap:3px;padding:5px 12px 0;background:#151a20;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#categories button{background:#242e38;border-color:transparent;color:#c4d0da} #categories [aria-current=true]{background:var(--button);border-bottom:2px solid var(--blue);color:white}
+main{display:grid;grid-template-columns:164px minmax(0,1fr) minmax(190px,25%);min-height:0}
+nav,aside{background:#151a20;padding:13px 10px;min-height:0} nav{border-right:1px solid var(--line)} aside{border-left:1px solid var(--line);display:flex;flex-direction:column;gap:8px}
+nav h3{margin:0 0 8px} nav button{width:100%;text-align:left;margin-bottom:4px;background:#222d37;border-color:transparent} nav [aria-current=true]{background:var(--button);border-left:3px solid var(--blue)}
+#editor{padding:15px 17px;min-width:0;min-height:0;display:flex;flex-direction:column}
+.intro{margin-bottom:14px}.intro p{margin-top:4px}.page{min-height:0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}.full{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:3px;margin-bottom:6px}.field:last-child{margin-bottom:0}.row{display:flex;gap:6px;align-items:center}.wrap{flex-wrap:wrap}.grow{flex:1}.active,[aria-pressed=true]{background:var(--green)} .value{min-width:42px;text-align:right;color:var(--blue)}
+.species{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:center}.species p{margin-top:3px}
+#sprite{width:100%;flex:1;min-height:0;max-height:380px;object-fit:contain;image-rendering:pixelated;background-color:#293039;background-image:linear-gradient(#ffffff14 1px,transparent 1px),linear-gradient(90deg,#ffffff14 1px,transparent 1px);background-size:24px 24px;border:1px solid var(--line)}
+#angles{display:grid;grid-template-columns:repeat(4,1fr);gap:3px} #angles button{padding-inline:2px;font-size:11px} aside h3{margin-bottom:0}
+footer{display:flex;justify-content:space-between;gap:10px;padding:6px 12px;border-top:1px solid var(--line);background:#151a20}
+.list{display:grid;gap:3px;margin-top:6px}.list div,.known{display:flex;align-items:center;gap:7px;background:#202832;padding:3px 7px}.known{margin:6px 0}.list button{margin-left:auto}.list button,.pager button{padding-block:3px}.pager{margin-top:7px;justify-content:space-between}.text-edit{width:100%;height:clamp(65px,17vh,150px);resize:none;margin:8px 0}.notes .text-edit{height:clamp(55px,14vh,115px)}
+dialog{background:#191f25;color:var(--ink);border:1px solid #6b8ca8;width:min(460px,95vw);padding:16px} dialog::backdrop{background:#0009} dialog p{margin:12px 0;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}
+@media(max-width:940px){main{grid-template-columns:132px minmax(0,1fr) 180px}#editor{padding-inline:10px}button{padding-inline:6px}.grid{gap:8px 10px}}
+@media(max-width:720px){main{grid-template-columns:1fr 135px;grid-template-rows:auto minmax(0,1fr)}nav{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px;padding:4px}nav h3{display:none}nav button{width:auto;margin:0}aside{grid-column:2;grid-row:2}#editor{grid-row:2}header{gap:5px;flex-wrap:wrap}#angles{grid-template-columns:repeat(2,1fr)}}
+@media(max-height:0px){#editor{padding-top:8px}.intro{margin-bottom:8px}h2{font-size:18px}.field{margin-bottom:4px}.grid{row-gap:7px}h3{margin-bottom:5px}}
+
+/* A single canvas, with two reading columns and a fixed preview. */
+#dq-shell{font-size:13px}
+#window{width:min(100%,1500px);height:min(100%,850px)}
+main{grid-template-columns:minmax(0,1fr) clamp(175px,21%,310px);grid-template-rows:minmax(0,1fr)}
+#editor{grid-row:auto;padding:10px 12px;position:relative}
+aside{grid-column:auto;grid-row:auto;padding:10px;min-width:0}
+.intro{margin-bottom:8px}.intro h2{font-size:19px;color:#e6eef8}.intro p{margin-top:2px}
+.board{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:10px;align-content:start}
+.column{display:grid;align-content:start;gap:8px;min-width:0}
+.page{padding:7px 8px;background:#1e242b;border:1px solid #344658;outline:2px solid transparent;outline-offset:-1px}
+.page h3{margin:0 0 5px;padding-bottom:4px}
+.page h3 small{font:11px system-ui,sans-serif;margin-left:5px}
+.grid{gap:4px 8px}
+.grid>h3.full{margin-bottom:0}
+#profile>div>h3{font-size:11px;border:0;padding:0;margin:0 0 3px;color:#c4d1de}
+#profile>div.full{border-top:1px solid var(--line);padding-top:4px}
+.field{gap:2px;margin-bottom:4px}
+input,select,textarea{padding:3px 5px}
+button{padding:4px 6px;font-size:12px}
+#profile .row{gap:3px}.species{gap:5px}.species p,.species small{font-size:10px;line-height:1.15}
+#directory>div{display:grid;grid-template-columns:1fr 1fr;gap:4px 7px}
+#directory h3{grid-column:1/-1}#directory .field{margin:0}
+#directory .field:nth-child(3){grid-row:2;grid-column:1}
+#directory .field:nth-child(2){grid-row:2;grid-column:2}
+#voice .field{margin:0 0 4px}
+#voice input[type=range]{margin:0}
+.known{margin:4px 0}.known code{color:#c7e5ff}.known .mono{color:#a3d7ae}
+.language-help{justify-content:space-between;margin:4px 0}
+#chosen{min-height:24px}#chosen button{padding:2px 4px}
+.list{margin-top:4px;gap:2px}.list div{padding:1px 5px}.list button,.pager button{padding-block:2px}.pager{margin-top:4px}
+.text-edit,.notes .text-edit{display:block;height:clamp(41px,9vh,85px);margin:4px 0}
+#search-results{position:absolute;z-index:3;top:8px;left:12px;width:min(340px,95%);display:grid;gap:3px;padding:7px;border:1px solid #6a8bad;background:#131b24;box-shadow:0 8px 22px #0009}
+#search-results button{text-align:left}
+#sprite{max-height:none}
+@media(max-width:1050px){#editor{padding-inline:7px}.board{gap:6px}.page{padding-inline:5px}#profile [data-options] button{padding-inline:3px} #profile .species{grid-template-columns:1fr 1fr}.page h3 small{display:none}}
+@media(max-height:0px){header{padding:5px 10px}#editor{padding-top:5px}.intro{margin-bottom:5px}.intro p{display:none}.column{gap:4px}.page{padding-block:4px}.field{margin-bottom:3px}.text-edit,.notes .text-edit{height:43px}footer{padding-block:3px}}
+
+#dq-shell{height:auto;overflow:visible;display:block;background:transparent}
+#window{width:100%;height:auto;min-height:590px}
+#sprite{max-height:390px}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr) 145px} .board{grid-template-columns:1fr} aside{min-height:300px;align-self:start} #sprite{flex:auto;height:190px}}
+@media(max-width:460px){main{grid-template-columns:minmax(0,1fr)}aside{grid-column:1;grid-row:2}#search{width:125px}}
+
+}
+</style>
+<div id="dq-shell">
+<div id="window">
+<header><span class="brand" aria-hidden="true">◩</span><h1>Preferences</h1><div class="actions"><button data-demo="Load character">Load</button><button data-demo="Copy character">Copy</button></div><input id="search" aria-controls="search-results" type="search" aria-label="Find a setting" placeholder="Find a setting…"><span class="spacer"></span><button data-demo="Game Options">Game Options</button></header>
+<div id="categories" aria-label="Preference categories"></div>
+<main>
+<div id="editor">
+<div class="intro"><h2>Identity</h2><p class="hint">Set up who you are, how you appear, and what other players can see.</p></div><div class="board"><div class="column"><section class="page grid" id="profile" aria-labelledby="profile-title"><h3 id="profile-title" class="full">Profile</h3>
+<div><h3>Name &amp; Details</h3>
+<label class="field">Character name<input id="name" value="Nick Price"></label>
+<label class="field">Age<input type="number" min="0" value="100"></label>
+<div class="field">Gender<div class="row wrap" data-options role="group" aria-label="Gender"></div></div>
+<div class="field">Birthday<div class="row"><select id="month" aria-label="Birth month"></select><select id="day" aria-label="Birth day"></select></div></div>
+</div>
+<div><h3>Blood &amp; Arrival</h3>
+<label class="field">Blood type<select id="blood"></select></label>
+<label class="field">Blood color<span class="row"><input id="color" type="color" value="#a10808"><output id="hex" class="mono">#a10808</output></span></label>
+<label class="field">Spawn point<select><option>Teleporter</option><option>Shuttle</option></select></label>
+</div>
+<div class="full"><h3>Species</h3><div class="species"><div><div class="row"><strong>Human</strong><button data-demo="Change species">Change</button></div><p class="hint">Humans originated in the Sol system and spread across a wide swathe of space.</p></div><label class="field">Display name <small>Optional · shown to other players in place of your species</small><input placeholder="Human"></label></div></div>
+</section>
+<section class="page grid" id="voice" aria-labelledby="voice-title"><h3 class="full" id="voice-title">Voice &amp; Size</h3>
+<div><label class="field">Voice frequency<span class="row"><input class="grow" type="range" min="18000" max="96000" step="100" value="27500"><output class="mono value">27500</output></span></label><label class="field">Voice sound<select><option>goon speak 1</option><option>goon speak 2</option></select></label></div>
+<div><label class="field">Body weight<span class="row"><input class="grow" type="range" min="80" max="500" value="286"><output class="mono value">286</output></span></label><label class="field">Body size<span class="row"><input class="grow" type="range" min=".5" max="2" step=".01" value="1.75"><output class="mono value">1.75</output></span></label></div>
+</section>
+<section class="page" id="directory" aria-labelledby="directory-title">
+<div><h3 id="directory-title">Directory <small>Character listing</small></h3><label class="row field" style="flex-direction:row"><input type="checkbox" checked> Show in Vore Directory</label><label class="field">Directory ad<input placeholder="Short listing description"></label><label class="field">Vore tag<select><option>Unset</option></select></label><label class="field">ERP tag<select><option>Unset</option></select></label></div></section></div><div class="column"><section class="page" id="languages" aria-labelledby="language-title"><h3 id="language-title">Languages</h3>
+
+<div class="known"><strong>Galactic Common</strong><span class="spacer"></span><small>Chat prefix</small><code title="Type this before your message to speak the language">,0</code><span class="mono">Default</span></div>
+<div id="chosen" class="row wrap" aria-live="polite"></div>
+<div class="row language-help"><small>Choose up to 3 extra languages.</small><strong id="count" class="mono"></strong></div>
+<input id="language-search" type="search" aria-label="Search languages" placeholder="Search languages…" style="width:100%">
+<div class="list" id="language-list"></div>
+<div class="row pager"><button id="prev" aria-label="Previous languages">‹</button><small id="page-number"></small><button id="next" aria-label="Next languages">›</button></div>
+</section>
+<section class="page" id="flavor" aria-labelledby="flavor-title">
+<h3 id="flavor-title">Examine Text <small>Shown when someone examines you</small></h3><div class="row wrap"><div class="row" data-editor-tabs></div><span class="spacer"></span><button data-preview>Preview in chat</button></div><textarea class="text-edit" aria-label="General flavor text" placeholder="Describe what someone notices when they examine your character…"></textarea>
+</section>
+<section class="page notes" id="notes" aria-labelledby="notes-title"><h3 id="notes-title">OOC Notes <small>For other players</small></h3><div class="row wrap" data-editor-tabs></div><textarea class="text-edit" aria-label="General OOC notes" placeholder="Write notes for other players…"></textarea><div class="row wrap"><label class="row"><input type="checkbox" checked> Use stylized display</label><span class="spacer"></span><button data-preview>Preview</button></div>
+</section></div></div><div id="search-results" hidden aria-label="Setting matches"></div>
+</div>
+<aside aria-label="Character preview"><h3>Character Preview</h3><strong id="preview-name">Nick Price</strong><canvas id="sprite" width="32" height="40" role="img" aria-label="Front view of sample character"></canvas><div id="angles" aria-label="Preview direction"></div><button id="background">↻ Cycle Background</button></aside>
+</main>
+<footer><small>Identity prototype · changes stay in this session</small><small>Character Setup / Identity</small></footer>
+</div>
+<dialog id="dialog"><h3 id="dialog-title"></h3><p id="dialog-content"></p><form method="dialog"><button autofocus>Close</button></form></dialog>
+</div>
+</div>
+<script>
+(() => {
+
+const root = document.getElementById('dq-preview');
+const get = id => root.querySelector('#' + id);
+const button = (label, handler) => {
+  const control = document.createElement('button');
+  control.textContent = label;
+  control.onclick = handler;
+  return control;
+};
+function modal(title,content){
+  get('dialog-title').textContent = title;
+  get('dialog-content').textContent = content;
+  get('dialog').showModal();
+}
+const placeholder = title => modal(title,'This prototype demonstrates the Identity editor. This action is shown for context.');
+['Identity','Looks','Loadout','Jobs','Traits','Mind & Body','Factions','More'].forEach(label => {
+  const control = button(label, () => {
+    if (label !== 'Identity') return placeholder(label);
+    get('search').value = '';
+    get('search-results').hidden = true;
+  });
+  if(label === 'Identity') control.setAttribute('aria-current', 'true');
+  get('categories').append(control);
+});
+root.querySelectorAll('[data-demo]').forEach(control => control.onclick = () => placeholder(control.dataset.demo));
+function options(id,items,selected){
+  items.forEach(item => get(id).add(new Option(item,item,false,item===selected)));
+}
+options('month',['January','February','March','April','May','June','July','August','September','October','November','December'],'April');
+function updateDays(){
+  const day = get('day').value || '3';
+  const days = new Date(2000,get('month').selectedIndex+1,0).getDate();
+  get('day').replaceChildren();
+  options('day',Array.from({length:days},(_,i)=>String(i+1)),String(Math.min(days,Number(day))));
+}
+get('month').onchange = updateDays;
+updateDays();
+options('blood',['A+','A−','B+','B−','AB+','AB−','O+','O−'],'A+');
+get('color').oninput = () => get('hex').value = get('color').value;
+get('name').oninput = () => get('preview-name').textContent = get('name').value || 'Unnamed character';
+function segments(container, labels, choose){
+  labels.forEach((label,index) => {
+    const control = button(label, () => {
+      container.querySelectorAll('button').forEach(peer => peer.setAttribute('aria-pressed',peer===control));
+      choose(label);
+    });
+    control.setAttribute('aria-pressed', index===0);
+    container.append(control);
+  });
+}
+segments(root.querySelector('[data-options]'),['Male','Female','Plural','Neuter'],()=>{});
+root.querySelectorAll('input[type=range]').forEach(control => control.oninput = () => control.nextElementSibling.value = control.value);
+const languages = ['Akhani','Birdsong','Canilunzt','Common Skrellian','D’Rudak’Ar','Daemon','Echo Song','Ecureuilian'];
+const selected = new Set();
+let languagePage=0;
+function renderLanguages(){
+  const query = get('language-search').value.trim().toLowerCase();
+  const matches = languages.filter(name => name.toLowerCase().includes(query));
+  const size = 3;
+  const pageCount = Math.max(1, Math.ceil(matches.length/size));
+  get('count').textContent = selected.size + ' / 3 added';
+  get('chosen').replaceChildren(...[...selected].map(name => {
+    const remove = button(name + ' ×', () => { selected.delete(name); renderLanguages(); get('language-search').focus(); });
+    remove.setAttribute('aria-label','Remove '+name);
+    return remove;
+  }));
+  get('language-list').replaceChildren(...matches.slice(languagePage*size,(languagePage+1)*size).map(name => {
+    const row = document.createElement('div');
+    const picked = selected.has(name);
+    const action = button(picked ? 'Remove' : '+ Add', () => {
+      if(picked) selected.delete(name); else if(selected.size<3) selected.add(name);
+      renderLanguages();
+      const replacement = Array.from(get('language-list').querySelectorAll('button')).find(control => control.dataset.language === name);
+      if (replacement && !replacement.disabled) replacement.focus();
+      else get('language-search').focus();
+    });
+    action.disabled = !picked && selected.size>=3;
+    action.dataset.language = name;
+    action.setAttribute('aria-label',(picked ? 'Remove ' : 'Add ')+name);
+    row.append(name,action);
+    return row;
+  }));
+  if(!matches.length) get('language-list').textContent = 'No matching languages.';
+  get('prev').disabled = languagePage===0;
+  get('next').disabled = languagePage+1>=pageCount;
+  get('page-number').textContent = matches.length ? 'Page '+(languagePage+1)+' of '+pageCount : '0 matches';
+}
+get('language-search').oninput = () => { languagePage=0; renderLanguages(); };
+get('prev').onclick = () => { languagePage--; renderLanguages(); };
+get('next').onclick = () => { languagePage++; renderLanguages(); };
+renderLanguages();
+[['flavor',['General','Face','Body']],['notes',['General','Likes','Dislikes','Maybes','Favorites']]].forEach(([id,labels]) => {
+  const section = get(id);
+  const area = section.querySelector('textarea');
+  const values = {};
+  let active = labels[0];
+  segments(section.querySelector('[data-editor-tabs]'),labels,label => {
+    values[active]=area.value;
+    active=label;
+    area.value=values[active] || '';
+    area.setAttribute('aria-label',active+(id==='flavor' ? ' examine text' : ' OOC notes'));
+  });
+  section.querySelector('[data-preview]').onclick = () => modal(active+' preview', area.value.trim() || 'There is no text in this category yet.');
+});
+const settings = {
+ profile:['Character name','Age','Gender','Birthday','Blood type','Blood color','Spawn point','Species','Display name'],
+ languages:['Languages','Galactic Common','Chat prefix'],
+ voice:['Voice frequency','Voice sound','Body weight','Body size'],
+ flavor:['Examine text','Flavor text','Face description','Body description'],
+ directory:['Directory ad','Show in Vore Directory','Vore tag','ERP tag'],
+ notes:['OOC Notes','Likes','Dislikes','Maybes','Favorites','Use stylized display']
+};
+const search = get('search');
+const results = get('search-results');
+search.oninput = () => {
+  const query = search.value.trim().toLowerCase();
+  results.hidden = !query;
+  const matches = Object.entries(settings).flatMap(([id,names]) => names.filter(name => name.toLowerCase().includes(query)).map(name => [id,name]));
+  results.replaceChildren(...matches.slice(0,7).map(([id,name]) => button(name, () => {
+    search.value = '';
+    results.hidden = true;
+    const section = get(id);
+    const heading = get(section.getAttribute('aria-labelledby'));
+    const field = Array.from(section.querySelectorAll('label')).find(label => label.textContent.trim().toLowerCase().startsWith(name.toLowerCase()));
+    const target = field?.querySelector('input,select,textarea') || heading;
+    target.tabIndex = target === heading ? -1 : target.tabIndex;
+    target.focus({preventScroll:true});
+    section.animate([{outlineColor:'#a7d5ff'},{outlineColor:'transparent'}],{duration:1200});
+  })));
+  if(!matches.length) results.textContent = 'No matching settings in Identity.';
+};
+document.addEventListener('keydown', event => {
+  if(event.key === 'Escape' && !results.hidden){results.hidden=true;search.focus();}
+  if(event.key === 'ArrowDown' && document.activeElement===search && !results.hidden){
+    const first=results.querySelector('button');
+    if(first){event.preventDefault();first.focus();}
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if(event.target !== search && !results.contains(event.target)) results.hidden=true;
+});
+const canvas=get('sprite');
+const ctx=canvas.getContext('2d');
+function draw(direction){
+  const side=direction==='Left'||direction==='Right';
+  const back=direction==='Back';
+  ctx.clearRect(0,0,32,40);
+  ctx.save();
+  if(direction==='Right'){ctx.translate(32,0);ctx.scale(-1,1);}
+  const rect=(color,x,y,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,y,w,h);};
+  if(side){rect('#ad657d',4,19,7,11);rect('#e0a123',3,17,7,8);rect('#e0a123',7,21,5,11);}
+  rect('#8c5616',9,22,15,12);rect('#d7901b',10,22,12,11);
+  rect('#712c55',10,31,5,5);rect('#a53068',8,34,7,3);rect('#712c55',18,31,5,5);rect('#a53068',18,34,7,3);
+  rect('#441a46',10,13,12,11);rect('#6d2aa4',12,14,8,10);
+  rect('#6e111e',5,15,6,8);rect('#cf1c25',5,15,5,6);rect('#6e111e',21,15,6,8);rect('#e02a2b',22,15,5,6);
+  rect('#ffe04b',4,21,3,3);rect('#ffe04b',25,21,3,3);
+  if(back){rect('#161820',10,14,12,9);rect('#727786',12,15,2,7);rect('#727786',18,15,2,7);}
+  rect('#54248b',11,5,11,11);rect('#8d45d8',12,4,9,9);rect('#9c54f1',14,3,5,2);
+  if(!back){rect('#eba819',side?18:14,8,side?6:7,5);rect('#762d84',side?21:15,9,2,2);if(!side)rect('#762d84',19,9,2,2);}
+  rect('#7531b0',11,8,3,9);rect('#622696',13,13,6,4);
+  ctx.restore();
+  canvas.setAttribute('aria-label',direction+' view of sample character');
+}
+segments(get('angles'),['Front','Back','Left','Right'],draw);
+draw('Front');
+const backdrops=['#293039','#34373c','#222c3f','#302936'];
+let backdrop=0;
+get('background').onclick=()=>{backdrop=(backdrop+1)%backdrops.length;canvas.style.backgroundColor=backdrops[backdrop];};
+
+})();
+</script>

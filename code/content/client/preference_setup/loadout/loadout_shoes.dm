@@ -5,7 +5,7 @@
 
 /datum/gear/shoes/mech_shoes/New()
 	..()
-	var/list/mechshoes = list(
+	var/list/mechshoes /*: list(text = path) */ = list(
 	"heavy mech shoes" = /obj/item/clothing/shoes/mech_shoes,
 	"light mech shoes" = /obj/item/clothing/shoes/mech_shoes/light,
 	"extra large jackboots" = /obj/item/clothing/shoes/mech_shoes/mister_x,

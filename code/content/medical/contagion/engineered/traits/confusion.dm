@@ -55,10 +55,5 @@ Bonus
 	var/mob/living/L = A.host
 	if(L.stat == DEAD)
 		return
-	switch(A.stage)
-		if(1 to 4)
-			if(prob(base_message_chance) && !supress_warning)
-				to_chat(L, span_warning(pick("Your head hurts", "Your mind blanks for a moment.")))
-		else
-			to_chat(L, span_userdanger("You can't think straight!"))
-			L.status_set(STAT_CONFUSED, min(50 * power, L.status_units(STAT_CONFUSED)+8))
+	if(A.stage >= 5)
+		L.status_set(STAT_CONFUSED, min(50 * power, L.status_units(STAT_CONFUSED)+8))

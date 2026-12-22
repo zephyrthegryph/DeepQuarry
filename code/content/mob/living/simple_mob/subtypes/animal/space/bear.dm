@@ -41,8 +41,8 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/bear)
 			src.berserk()
 
 // So players can use it too.
-/mob/living/simple_mob/animal/space/bear/proc/berserk()
+/mob/living/simple_mob/animal/space/bear/proc/berserk() as null
 	apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
 
-/mob/living/simple_mob/animal/space/bear/proc/berserk_op(datum/act/op/A)
+/mob/living/simple_mob/animal/space/bear/proc/berserk_op(datum/act/op/A) as null
 	berserk()

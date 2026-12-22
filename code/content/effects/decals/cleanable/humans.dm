@@ -25,7 +25,7 @@
 
 
 /// The colour of the blood when wet ("rainbow" is a random one, chosen here). A change is drawn.
-/obj/effect/decal/cleanable/blood/proc/set_basecolor(value)
+/obj/effect/decal/cleanable/blood/proc/set_basecolor(value as text) as num
 	if(value == "rainbow")
 		value = get_random_colour(1)
 	if(basecolor == value)
@@ -40,7 +40,7 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 		assign_fluorescent(src, 1)
 		set_basecolor(COLOR_LUMINOL)
 
-/obj/effect/decal/cleanable/blood/wash(clean_types)
+/obj/effect/decal/cleanable/blood/wash(clean_types as num)
 	. = ..()
 	assign_fluorescent(src, 0)
 	if(invisibility != INVISIBILITY_MAXIMUM)
@@ -48,14 +48,14 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 		set_amount(0)
 
 /// Blood another pool already marked is deleted; fresh blood gets its drying delay (setup hook, before merge_with_tile).
-/obj/effect/decal/cleanable/blood/proc/settle_pool(mapload)
+/obj/effect/decal/cleanable/blood/proc/settle_pool(mapload as num) as num
 	if(delete_me)
 		return INITIALIZE_HINT_QDEL
 	if(!mapload)
 		set_dry_delay(DRYING_TIME * (amount+1)) // fresh blood dries (after_init()); mapped blood is dry already
 
 /// Plain blood joins the blood already on its tile (setup hook; not run for a discarded instance).
-/obj/effect/decal/cleanable/blood/proc/merge_with_tile()
+/obj/effect/decal/cleanable/blood/proc/merge_with_tile() as null
 	if(src.type == /obj/effect/decal/cleanable/blood)
 		if(src.loc && isturf(src.loc))
 			for(var/obj/effect/decal/cleanable/blood/B in src.loc)
@@ -67,15 +67,15 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 						consume(B)
 
 /// The colour it is drawn with: its blood, or white for a decal whose picture carries its own colours; darker once it has dried.
-/obj/effect/decal/cleanable/blood/proc/shown_color()
+/obj/effect/decal/cleanable/blood/proc/shown_color() as text
 	return dried ? adjust_brightness(wet_color(), -50) : wet_color()
 
 /// The colour of the decal while it is wet.
-/obj/effect/decal/cleanable/blood/proc/wet_color()
+/obj/effect/decal/cleanable/blood/proc/wet_color() as text
 	return basecolor
 
 /// A dried decal goes by its dried name, whatever it was.
-/obj/effect/decal/cleanable/blood/proc/dried_look(datum/look/look)
+/obj/effect/decal/cleanable/blood/proc/dried_look(datum/look/look) as null
 	if(dried)
 		look.identity(name = dryname, desc = drydesc)
 
@@ -105,8 +105,9 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 	if((!l_foot || l_foot.is_stump()) && (!r_foot || r_foot.is_stump()))
 		hasfeet = 0
 	if(perp.get_equipped_item(SLOT_ID_SHOES) && !perp?.buckled_to())//Adding blood to shoes
-		var/obj/item/clothing/shoes/S = perp.get_equipped_item(SLOT_ID_SHOES)
-		if(istype(S))
+		var/obj/item/equipped_item = perp.get_equipped_item(SLOT_ID_SHOES)
+		if(istype(equipped_item, /obj/item/clothing/shoes))
+			var/obj/item/clothing/shoes/S = equipped_item
 			assign_blood_color(S, basecolor)
 			S.track_blood = max(amount,S.track_blood)
 			transfer_blooddna_to(S)
@@ -130,10 +131,10 @@ SETTER(/obj/effect/decal/cleanable/blood, basecolor)
 /// How long after init fresh blood dries, or 0 for mapped blood (after_init()).
 /obj/effect/decal/cleanable/blood/var/dry_delay = 0 as num
 
-/obj/effect/decal/cleanable/blood/proc/dry_after_init(datum/act/A)
+/obj/effect/decal/cleanable/blood/proc/dry_after_init(datum/act/A) as null
 	dry()
 
-/obj/effect/decal/cleanable/blood/proc/dry()
+/obj/effect/decal/cleanable/blood/proc/dry() as null
 	set_dried(TRUE)
 	set_amount(0)
 
@@ -144,7 +145,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	op("touch_blood", hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_touch_blood)))
 
 /// Old attack_hand: bare hands pick up some of the blood (and any touch-spread disease).
-/obj/effect/decal/cleanable/blood/proc/interaction_touch_blood(datum/act/op/A)
+/obj/effect/decal/cleanable/blood/proc/interaction_touch_blood(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	if (amount && istype(user))
 		add_fingerprint(user)
@@ -177,9 +178,9 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	icon_state = "1"
 	random_icon_states = list("1","2","3","4","5")
 	amount = 0
-	var/list/drips
+	var/list/drips //: list(text)
 
-/obj/effect/decal/cleanable/blood/drip/proc/record_initial_drip()
+/obj/effect/decal/cleanable/blood/drip/proc/record_initial_drip() as null
 	include_drips(icon_state)
 
 /// The drips merged onto this tile are drawn over its own sprite.
@@ -194,11 +195,11 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	gender = NEUTER
 	random_icon_states = list("writing1","writing2","writing3","writing4","writing5")
 	amount = 0
-	var/message
+	var/message //: text|null
 
 /// Rolled before init: a writing sprite no other writing on the tile shows yet (all taken: the first).
 /obj/effect/decal/cleanable/blood/writing/roll_icon_state(datum/roller/R)
-	var/list/free = random_icon_states.Copy()
+	var/list/free /*: list(text) */ = random_icon_states.Copy()
 	for(var/obj/effect/decal/cleanable/blood/writing/W in contents_of(loc))
 		if(W != src)
 			free -= W.icon_state
@@ -220,7 +221,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/blood)
 	var/fleshcolor = "#FFFFFF" as text
 
 /// The colour of the flesh in the gibs (an empty or "rainbow" one is a random colour, chosen here). A change is drawn.
-/obj/effect/decal/cleanable/blood/gibs/proc/set_fleshcolor(value)
+/obj/effect/decal/cleanable/blood/gibs/proc/set_fleshcolor(value as text) as num
 	if(!value || value == "rainbow")
 		value = get_random_colour(1)
 	if(fleshcolor == value)
@@ -252,14 +253,14 @@ SETTER(/obj/effect/decal/cleanable/blood/gibs, fleshcolor)
 /obj/effect/decal/cleanable/blood/gibs/core
 	random_icon_states = list("gibmid1", "gibmid2", "gibmid3")
 
-/obj/effect/decal/cleanable/blood/gibs/proc/streak(list/directions)
+/obj/effect/decal/cleanable/blood/gibs/proc/streak(list/directions /*: list(num) */) as null
 	streak_async(directions)
 
-/obj/effect/decal/cleanable/blood/gibs/proc/streak_async(list/directions)
-	after(src, 0.3 SECONDS, PROC_REF(streak_step), with = list(pick(directions), 0, pick(1, 200; 2, 150; 3, 50; 4)))
+/obj/effect/decal/cleanable/blood/gibs/proc/streak_async(list/directions /*: list(num) */, elapsed = 0 as num) as null
+	after(src, max(0, 0.3 SECONDS - elapsed), PROC_REF(streak_step), with = list(pick(directions), 0, pick(1, 200; 2, 150; 3, 50; 4)))
 
 /// One streak step every 0.3 s: splatter behind (after the first), slide on.
-/obj/effect/decal/cleanable/blood/gibs/proc/streak_step(direction, i, steps)
+/obj/effect/decal/cleanable/blood/gibs/proc/streak_step(direction as num, i as num, steps) as null
 	if (i > 0)
 		streak_splat()
 	if (step_to(src, get_step(src, direction), 0))
@@ -267,7 +268,7 @@ SETTER(/obj/effect/decal/cleanable/blood/gibs, fleshcolor)
 	if (i + 1 < steps)
 		after(src, 0.3 SECONDS, PROC_REF(streak_step), with = list(direction, i + 1, steps))
 
-/obj/effect/decal/cleanable/blood/gibs/proc/streak_splat()
+/obj/effect/decal/cleanable/blood/gibs/proc/streak_splat() as null
 	var/obj/effect/decal/cleanable/blood/b = new /obj/effect/decal/cleanable/blood/splatter(src.loc)
 	b.set_basecolor(basecolor)
 
@@ -289,7 +290,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/mucus/mapped)
 	owns_many(nameof(viruses), /datum/affliction/contagion, starts = PROC_REF(make_mapped_virus))
 
 /// Mapped mucus carries a random virus (owns_many(starts =)).
-/obj/effect/decal/cleanable/mucus/mapped/proc/make_mapped_virus(current)
+/obj/effect/decal/cleanable/mucus/mapped/proc/make_mapped_virus(current /*: list(/datum|path)|null */) as /list /*returns: list(/datum/affliction/contagion/engineered/random)*/
 	return list(new /datum/affliction/contagion/engineered/random(rand(3, 6), 9, 4, infected = src))
 
 /obj/effect/decal/cleanable/mucus/Crossed(mob/living/carbon/human/perp)
@@ -307,7 +308,7 @@ CAPABILITIES(/obj/effect/decal/cleanable/mucus)
 	op("touch_mucus", hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_touch_contagion)))
 
 /// Old mucus/vomit attack_hand: touching it can pass on its contagious diseases.
-/obj/effect/decal/cleanable/proc/interaction_touch_contagion(datum/act/op/A)
+/obj/effect/decal/cleanable/proc/interaction_touch_contagion(datum/act/op/A) as num
 	var/mob/living/carbon/human/perp = A.actor
 	if(perp.is_incorporeal())
 		return OP_OK

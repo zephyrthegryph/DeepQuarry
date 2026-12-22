@@ -18,7 +18,7 @@
 	var/sound_global = FALSE as num // If true, sounds will not be distorted due to the current area's 'sound environment'.
 	// It DOES NOT make the sound have a constant volume or z-level wide range, despite the misleading name.
 
-	var/sound_frequency = null // Sets a specific custom frequency. sound_frequency_variance must be true as well.
+	var/sound_frequency = null /* Sets a specific custom frequency. sound_frequency_variance must be true as well. */ //: num|null
 	// If sound_frequency is null, but sound_frequency_variance is true, a semi-random frequency will be chosen to the sound each time.
 
 	var/sound_channel = 0 as num // BYOND allows a sound to play in 1 through 1024 sound channels.
@@ -28,10 +28,10 @@
 
 	var/sound_ignore_walls = TRUE as num // If false, walls will completely muffle the sound.
 
-	var/sound_preference = null // Player preference to check before playing this sound to them, if any.
+	var/sound_preference = null /* Player preference to check before playing this sound to them, if any. */ //: num|null
 
 // List containing sound files or strings of sound groups.
-TYPE_TABLE_DECLARE(/obj/effect/map_effect/interval/sound_emitter, sound_emitter_sounds, list(null))
+TYPE_TABLE_DECLARE(/obj/effect/map_effect/interval/sound_emitter, sound_emitter_sounds, list(null)) //: list(path = list(/file|text|null))
 
 /obj/effect/map_effect/interval/sound_emitter/trigger()
 	playsound(

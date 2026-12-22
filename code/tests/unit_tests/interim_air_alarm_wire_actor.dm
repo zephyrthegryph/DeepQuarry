@@ -1,9 +1,9 @@
 /obj/machinery/alarm/interim_wire_actor_probe
-	var/shock_actor_ref
-	var/shock_chance
+	var/shock_actor_ref //: text|null
+	var/shock_chance //: num|null
 	var/shock_calls = 0
 
-/obj/machinery/alarm/interim_wire_actor_probe/shock(mob/user, prb)
+/obj/machinery/alarm/interim_wire_actor_probe/shock(mob/user, prb as num)
 	shock_actor_ref = user ? REF(user) : null
 	shock_chance = prb
 	shock_calls++

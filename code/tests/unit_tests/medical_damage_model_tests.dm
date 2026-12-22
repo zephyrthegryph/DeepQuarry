@@ -418,16 +418,16 @@
 /// Counts signals for the body-core tests.
 /datum/test_signal_counter
 	var/severity_changes = 0
-	var/last_old_severity
+	var/last_old_severity //: num|null
 	var/removals = 0
 
-/datum/test_signal_counter/proc/on_severity_changed(datum/act/notice/N)
+/datum/test_signal_counter/proc/on_severity_changed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/affliction_severity_changed/event = N
 	severity_changes++
 	last_old_severity = event.old_severity
 
-/datum/test_signal_counter/proc/on_afflictions_changed(datum/act/notice/N)
+/datum/test_signal_counter/proc/on_afflictions_changed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/body_afflictions_changed/event = N
 	if(!event.added)

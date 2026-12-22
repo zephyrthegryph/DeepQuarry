@@ -9,7 +9,7 @@
 	supported_upgrades = list(/obj/item/borg/upgrade/restricted/tasercooler, /obj/item/borg/upgrade/restricted/bellycapupgrade)
 	pto_type = PTO_SECURITY
 
-/obj/item/robot_module/robot/security/respawn_consumable(mob/living/silicon/robot/R, amount)
+/obj/item/robot_module/robot/security/respawn_consumable(mob/living/silicon/robot/R, amount as num)
 	..()
 	var/obj/item/flash/F = locate_in_list(src.modules, /obj/item/flash)
 	if(F && F.broken)

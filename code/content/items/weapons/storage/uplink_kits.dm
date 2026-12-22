@@ -2,8 +2,8 @@ CAPABILITIES(/obj/item/storage/box/syndicate)
 	initial_contents(PROC_REF(roll_bundle))
 
 /// Rolled contents (initial_contents()): one of nine equally likely bundles.
-/obj/item/storage/box/syndicate/proc/roll_bundle(datum/roller/R)
-	var/static/list/bundles = list(
+/obj/item/storage/box/syndicate/proc/roll_bundle(datum/roller/R) as /list /*returns: list(path)*/
+	var/static/list/bundles /*: list(text = list(path)) */ = list(
 		"bloodyspai" = list(/obj/item/clothing/under/chameleon, /obj/item/clothing/mask/gas/voice, /obj/item/card/id/syndicate, /obj/item/clothing/shoes/syndigaloshes),
 		"stealth" = list(/obj/item/gun/energy/crossbow, /obj/item/pen/reagent/paralysis, /obj/item/chameleon),
 		"screwed" = list(/obj/effect/spawner/newbomb/timer/syndicate, /obj/effect/spawner/newbomb/timer/syndicate, /obj/item/powersink, /obj/item/clothing/suit/space/syndicate, /obj/item/clothing/head/helmet/space/syndicate, /obj/item/clothing/mask/gas/syndicate, /obj/item/tank/emergency/oxygen/double),

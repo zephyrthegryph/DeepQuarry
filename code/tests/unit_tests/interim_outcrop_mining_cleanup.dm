@@ -11,7 +11,7 @@
 	minimum = 2
 	maximum = 4
 
-/datum/unit_test/engine/interim_outcrop_mining_cleanup/run_engine(list/made)
+/datum/unit_test/engine/interim_outcrop_mining_cleanup/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()
@@ -37,7 +37,7 @@
 	TEST_ASSERT(!QDELETED(actor) && actor.loc == T && !actor.incapacitated(), "The actual completed mining preserves the original capable actor")
 	TEST_ASSERT_EQUAL(actor.get_active_hand(), tool, "Actual completed mining preserves the original held pickaxe")
 
-/datum/unit_test/engine/interim_outcrop_maul_cleanup/run_engine(list/made)
+/datum/unit_test/engine/interim_outcrop_maul_cleanup/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	actor.enable_godmode()

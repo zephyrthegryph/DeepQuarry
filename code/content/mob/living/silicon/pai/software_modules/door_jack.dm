@@ -13,7 +13,7 @@ CAPABILITIES(/datum/pai_software/door_jack)
 
 /datum/pai_software/door_jack/ui_data(datum/act/eval/A)
 	var/mob/living/silicon/pai/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 
 	data["cable"] = user.cable != null
 	data["machine"] = !!user.cable?.machine()
@@ -24,7 +24,7 @@ CAPABILITIES(/datum/pai_software/door_jack)
 
 	return data
 
-/datum/pai_software/door_jack/proc/ui_act_jack(datum/act/op/A)
+/datum/pai_software/door_jack/proc/ui_act_jack(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/pai/P = user
 	if(P.cable && P.cable.machine())
@@ -32,19 +32,19 @@ CAPABILITIES(/datum/pai_software/door_jack)
 		P.hackloop()
 	return 1
 
-/datum/pai_software/door_jack/proc/ui_act_cancel(datum/act/op/A)
+/datum/pai_software/door_jack/proc/ui_act_cancel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/pai/P = user
 	rel_clear(P, nameof(/mob/living/silicon/pai::hackdoor))
 	return 1
 
-/datum/pai_software/door_jack/proc/ui_act_cable(datum/act/op/A)
+/datum/pai_software/door_jack/proc/ui_act_cable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/pai/P = user
 	var/turf/T = get_turf(P)
 	P.set_hack_aborted(0)
 	rel_set(P, nameof(/mob/living/silicon/pai::cable), new /obj/item/pai_cable(T))
-	for(var/mob/M in viewers(T))
+	for(var/mob/M in exterior_viewers(T))
 		M.show_message(span_warning("A port on [P] opens to reveal [P.cable], which promptly falls to the floor."), 3,
 						span_warning("You hear the soft click of something light and hard falling to the ground."), 2)
 	return 1

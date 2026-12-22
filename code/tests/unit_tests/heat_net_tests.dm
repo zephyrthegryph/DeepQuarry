@@ -2,7 +2,7 @@
 // scope.
 
 /// Total energy of gas mixtures, J.
-/proc/heat_test_energy(list/mixtures)
+/proc/heat_test_energy(list/mixtures /*: list(/datum/gas_mixture) */) as num
 	. = 0
 	for(var/datum/gas_mixture/M as anything in mixtures)
 		. += M.heat_capacity() * M.return_temperature()
@@ -16,7 +16,7 @@
 	run_heat()
 	test_driver_end()
 
-/datum/unit_test/heat_net/proc/run_heat()
+/datum/unit_test/heat_net/proc/run_heat() as null
 	return
 
 /// heat_move() between two gases conserves; from outside it adds exactly what it says and books it; it never passes the floor.

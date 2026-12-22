@@ -11,7 +11,7 @@
 // Each subtype overrides the `get_relationships` type table (TYPE_TABLE),
 // giving a per-subtype shared table with no per-instance cost.
 
-GLOBAL_LIST_EMPTY(faction_data_row)
+GLOBAL_LIST_EMPTY(faction_data_row) //: list(text = /datum/faction_data)
 GLOBAL_DATUM_INIT(faction_data_default, /datum/faction_data, new())
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/faction_data)
@@ -42,28 +42,28 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/faction_data)
 	/// Members per target under PACK_SPREAD.
 	var/spread_cap = 2 as num
 	/// This faction's own set of brain states (states/states.dm): list("calm", "alert", "engaged", "fleeing", "regroup" => state capability type); null is the default set.
-	var/list/states = null
+	var/list/states = null //: list(list(num|text|/datum))
 
 /// Per-subtype type table of faction_key (string) => DISPOSITION_*.
 /// Override with TYPE_TABLE(); one shared table per subtype, no per-instance allocation.
 TYPE_TABLE_DECLARE(/datum/faction_data, get_relationships, list())
 
-/datum/faction_data/proc/disposition_to_faction(other_faction_key)
+/datum/faction_data/proc/disposition_to_faction(other_faction_key as text) as num
 	if(other_faction_key == faction_key)
 		return DISPOSITION_ALLY
 	if(!other_faction_key)
 		return unknown_disposition
-	var/list/table = TYPE_TABLE_GET(src, get_relationships)
+	var/list/table /*: list(text = num) */ = TYPE_TABLE_GET(src, get_relationships)
 	var/result = table[other_faction_key]
 	if(isnull(result))
 		return default_disposition
 	return result
 
 /// Builds the global registry. Runs on the first lookup (it used to be SSdq_combat_ai's init).
-/proc/build_faction_registry()
+/proc/build_faction_registry() as null
 	GLOB.faction_data_row.Cut()
-	for(var/T in typesof(/datum/faction_data))
-		var/datum/faction_data/template = T
+	for(var/T /*: path /datum/faction_data */ in typesof(/datum/faction_data))
+		var/datum/faction_data/template /*: path /datum/faction_data */ = T
 		var/key = initial(template.faction_key)
 		if(!key)
 			continue
@@ -72,7 +72,7 @@ TYPE_TABLE_DECLARE(/datum/faction_data, get_relationships, list())
 		GLOB.faction_data_row[key] = new T()
 
 /// Convenience lookup used by the brain.
-/proc/faction_data_for(faction_string) as /datum/faction_data
+/proc/faction_data_for(faction_string as text) as /datum/faction_data
 	if(!length(GLOB.faction_data_row))
 		build_faction_registry()
 	if(!faction_string)

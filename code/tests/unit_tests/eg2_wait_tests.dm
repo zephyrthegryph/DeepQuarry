@@ -8,7 +8,7 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/eg2_wait/proc/run_gate()
+/datum/unit_test/eg2_wait/proc/run_gate() as null
 	return
 
 /datum/unit_test/eg2_wait/a_timed_wait_draws_a_progress_bar

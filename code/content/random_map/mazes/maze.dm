@@ -1,9 +1,9 @@
 /datum/random_map/maze
 	descriptor = "maze"
 	initial_wall_cell = 100
-	var/list/checked_coord_cache
-	var/list/openlist
-	var/list/closedlist
+	var/list/checked_coord_cache //: list(text = num)
+	var/list/openlist //: list(/datum/maze_cell)
+	var/list/closedlist //: list(text = num)
 
 CAPABILITIES(/datum/random_map/maze)
 	owns_many(nameof(openlist))
@@ -59,7 +59,7 @@ CAPABILITIES(/datum/random_map/maze)
 	rel_clear(src, nameof(openlist))
 	LAZYCLEARLIST(closedlist)
 
-/datum/random_map/maze/proc/add_to_openlist(tx, ty, nx, ny)
+/datum/random_map/maze/proc/add_to_openlist(tx as num, ty as num, nx as num, ny as num) as num
 	if(tx < 1 || ty < 1 || tx > limit_x || ty > limit_y || !isnull(LAZYACCESS(checked_coord_cache, "[tx]-[ty]")))
 		return 0
 	LAZYSET(checked_coord_cache, "[tx]-[ty]", 1)

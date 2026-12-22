@@ -11,7 +11,7 @@
 /obj/effect/dark/var/check_glow = FALSE as num
 
 /// Dark growth that may glow does so one time in twenty (setup hook).
-/obj/effect/dark/proc/maybe_glow()
+/obj/effect/dark/proc/maybe_glow() as null
 	if(check_glow && prob(5))
 		add_glow()
 
@@ -19,7 +19,7 @@
 /obj/effect/dark/var/glow_state as text|null
 /obj/effect/dark/var/glow_extra_state as text|null
 
-/obj/effect/dark/proc/add_glow()
+/obj/effect/dark/proc/add_glow() as null
 	var/flip = rand(1,2)
 	var/choice
 	var/choiceb
@@ -40,7 +40,7 @@
 	look.overlay(look_overlay_image('icons/turf/flooring/weird_vr.dmi', glow_state, plane = PLANE_LIGHTING_ABOVE), when = !isnull(glow_state))
 	look.overlay(glow_extra_state, when = !isnull(glow_extra_state), icon = 'icons/turf/flooring/weird_vr.dmi')
 
-/obj/effect/dark/Crossed(O)
+/obj/effect/dark/Crossed(O /*: /mob/living/carbon/human */)
 	. = ..()
 	if(!isliving(O))
 		return
@@ -65,7 +65,7 @@
 			to_chat(L, span_danger("The darkness seethes under your feet..."), type = MESSAGE_TYPE_WARNING)
 			L.status_adjust(STAT_HALLUCINATING, 50)
 
-/obj/effect/dark/proc/light_check()
+/obj/effect/dark/proc/light_check() as null
 	var/turf/T = get_turf(src)
 	if(!istype(T))
 		health = 0
@@ -85,11 +85,11 @@
 	plane = TURF_PLANE
 	layer = ABOVE_TURF_LAYER
 
-/obj/effect/dark/proc/unlinked()
+/obj/effect/dark/proc/unlinked() as null
 	rel_clear(src, nameof(linked_node)) // the pair takes us out of the node's children_effects
 	after(src, rand(2 SECONDS, 7 SECONDS), PROC_REF(perform_unlink))
 
-/obj/effect/dark/proc/perform_unlink()
+/obj/effect/dark/proc/perform_unlink() as null
 	PRIVATE_PROC(TRUE)
 	if(!linked_node)
 		consume(src)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/effect/dark/floor)
 	derives(nameof(check_glow), PROC_REF(off_space))
 
 /// Floor growth does not grow in space (keeps_if()), and glows only off it (derives(), at init, before the base reads check_glow).
-/obj/effect/dark/floor/proc/off_space()
+/obj/effect/dark/floor/proc/off_space() as num
 	return !isspace(loc)
 
 /obj/structure/prop/dark_node
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/effect/dark/floor)
 	icon = 'icons/obj/props/decor.dmi'
 	icon_state = "bsc"
 
-	var/list/children_effects
+	var/list/children_effects //: list(/obj/effect/dark)
 	var/until_full_process = 0 as num
 
 	var/node_range = 9 as num
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/structure/prop/dark_node)
 	every(2 SECONDS, then(PROC_REF(dark_node_step)))
 
 // its dark tiles unlink and wither.
-/obj/structure/prop/dark_node/on_destroy(force)
+/obj/structure/prop/dark_node/on_destroy(force as num)
 	for(var/obj/effect/dark/dark_tile in children_effects)
 		dark_tile.unlinked()
 	..()
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/effect/dark)
 	param(nameof(check_glow), pos = 1)
 	setup(PROC_REF(maybe_glow))
 
-/obj/effect/dark/proc/do_process()
+/obj/effect/dark/proc/do_process() as null
 	//set background = 1
 	var/turf/U = get_turf(src)
 
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/effect/dark)
 	if(!linked_node)
 		return
 
-	if(get_dist(linked_node, src) > linked_node.node_range)
+	if(exterior_dist(linked_node, src) > linked_node.node_range)
 		return
 
 	var/turf/T1 = get_turf(src)
@@ -161,14 +161,14 @@ CAPABILITIES(/obj/effect/dark)
 				continue
 			// its Initialize linked it (the pair adds it to children_effects)
 
-/obj/structure/prop/dark_node/proc/dark_node_step(datum/act/timer/A)
+/obj/structure/prop/dark_node/proc/dark_node_step(datum/act/timer/A) as null
 	//set background = 1
 
 	if(!(locate_within(get_turf(src), /obj/effect/dark)))
 		new /obj/effect/dark/floor(get_turf(src), null, src) // its Initialize links it (the pair adds it to children_effects)
 
 	if(until_full_process-- <= 0)
-		for(var/obj/effect/dark/dark_tile in orange(node_range, src))
+		for(var/obj/effect/dark/dark_tile in exterior_orange(node_range, src))
 			if(QDELETED(dark_tile))
 				continue
 			if(dark_tile.linked_node)

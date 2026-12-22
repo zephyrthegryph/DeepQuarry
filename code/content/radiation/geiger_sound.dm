@@ -3,7 +3,7 @@
 /datum/geiger_sound
 	/// The geiger counter we belong to.
 	var/atom/owner
-	var/last_parent = null
+	var/atom/last_parent
 	var/wall_mounted = FALSE as num
 
 /// The geiger loop, owned: deleted with this datum.
@@ -11,6 +11,7 @@
 
 CAPABILITIES(/datum/geiger_sound)
 	ref_one(nameof(owner))
+	ref_one(nameof(last_parent))
 	owns_one(nameof(sound), /datum/looping_sound/geiger)
 
 
@@ -25,7 +26,7 @@ CAPABILITIES(/datum/geiger_sound)
 	rel_set(src, nameof(owner), new_owner)
 	attach()
 
-/datum/geiger_sound/proc/attach()
+/datum/geiger_sound/proc/attach() as null
 	if(!wall_mounted)
 		rel_set(src, nameof(sound), new /datum/looping_sound/geiger(list(owner), TRUE))
 
@@ -38,7 +39,7 @@ CAPABILITIES(/datum/geiger_sound)
 		observe(owner, /datum/notice/moved, src, then(PROC_REF(on_moved)))
 		register_to_loc(atom_parent.loc)
 
-/datum/geiger_sound/proc/detach()
+/datum/geiger_sound/proc/detach() as null
 	if(!owner)
 		return
 	unobserve(owner, /datum/notice/moved, src)
@@ -50,9 +51,9 @@ CAPABILITIES(/datum/geiger_sound)
 /datum/geiger_sound/lifecycle_prerelease()
 	..()
 	detach() // reads owner, which phase 4 nulls
-	last_parent = null
+	rel_set(src, nameof(last_parent), null)
 
-/datum/geiger_sound/proc/on_pre_potential_irradiation(datum/act/notice/N)
+/datum/geiger_sound/proc/on_pre_potential_irradiation(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = N.target
 	var/datum/notice/in_range_of_irradiation/event = N
@@ -64,12 +65,12 @@ CAPABILITIES(/datum/geiger_sound)
 
 	after(sound, TIME_WITHOUT_RADIATION_BEFORE_RESET, TYPE_PROC_REF(/datum/looping_sound, stop), key = "geiger_sound_stop")
 
-/datum/geiger_sound/proc/on_moved(datum/act/notice/A)
+/datum/geiger_sound/proc/on_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/source = A.target
 	register_to_loc(source.loc)
 
-/datum/geiger_sound/proc/register_to_loc(new_loc)
+/datum/geiger_sound/proc/register_to_loc(atom/new_loc) as null
 	if(last_parent == new_loc)
 		return
 
@@ -77,7 +78,7 @@ CAPABILITIES(/datum/geiger_sound)
 		sound.stop(last_parent)
 		unobserve(last_parent, /datum/notice/in_range_of_irradiation, src)
 
-	last_parent = new_loc
+	rel_set(src, nameof(last_parent), new_loc)
 
 	if(!isnull(new_loc))
 		observe(new_loc, /datum/notice/in_range_of_irradiation, src, then(PROC_REF(on_pre_potential_irradiation)))
@@ -93,13 +94,13 @@ CAPABILITIES(/datum/geiger_sound)
 	volume = 25
 
 	var/tmp/datum/radiation_pulse_information/last_radiation_pulse_ref
-	var/last_insulation_to_target
+	var/last_insulation_to_target //: num|null
 	var/wall_mounted = FALSE as num
 
 CAPABILITIES(/datum/looping_sound/geiger)
 	ref_one(nameof(last_radiation_pulse_ref))
 
-/datum/looping_sound/geiger/get_sound(starttime, _mid_sounds, danger)
+/datum/looping_sound/geiger/get_sound(starttime as num, _mid_sounds, danger as num)
 	if(wall_mounted) //Child does all the work.
 		return ..(starttime, mid_sounds[danger])
 
@@ -115,7 +116,7 @@ CAPABILITIES(/datum/looping_sound/geiger)
 
 	return ..(starttime, mid_sounds[danger])
 
-/datum/looping_sound/geiger/stop(null_parent = FALSE)
+/datum/looping_sound/geiger/stop(null_parent = FALSE as num)
 	. = ..()
 
 	rel_clear(src, nameof(last_radiation_pulse_ref))
@@ -131,7 +132,7 @@ CAPABILITIES(/datum/looping_sound/geiger)
 /datum/looping_sound/geiger/wall
 	wall_mounted = TRUE
 
-/datum/looping_sound/geiger/wall/get_sound(starttime, _mid_sounds)
+/datum/looping_sound/geiger/wall/get_sound(starttime as num, _mid_sounds)
 	if (isnull(last_radiation_pulse()))
 		return null
 

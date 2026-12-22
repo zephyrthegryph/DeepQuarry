@@ -2,7 +2,7 @@ GLOBAL_DATUM_INIT(uniqueness_repository, /datum/repository/unique, new)
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/repository/unique)
 /datum/repository/unique
-	var/list/generators
+	var/list/generators //: list(path = /datum/uniqueness_generator)
 
 CAPABILITIES(/datum/repository/unique)
 	owns_many(nameof(generators))
@@ -10,8 +10,7 @@ CAPABILITIES(/datum/repository/unique)
 /datum/repository/unique/New()
 	..()
 
-/datum/repository/unique/proc/Generate()
-	var/generator_type = args[1]
+/datum/repository/unique/proc/Generate(generator_type /*: path /datum/uniqueness_generator */) /*returns: num|text|list(num)*/
 	var/datum/uniqueness_generator/generator = generators?[generator_type]
 	if(!generator)
 		generator = new generator_type()
@@ -20,7 +19,7 @@ CAPABILITIES(/datum/repository/unique)
 	generator_args -= generator_type
 	return generator.Generate(arglist(generator_args))
 
-/datum/uniqueness_generator/proc/Generate()
+/datum/uniqueness_generator/proc/Generate() /*returns: num|text|list(num)*/
 	return
 
 /// The sequential_id(key) numbers: one run per key, from 100.
@@ -32,7 +31,7 @@ SERIAL_DEF(sequential_id, 100, FALSE)
 	return next_serial_keyed(sequential_id, key)
 
 /datum/uniqueness_generator/id_random
-	var/list/ids_by_key
+	var/list/ids_by_key //: list(text = list(num|text))
 
 /datum/uniqueness_generator/id_random/New()
 	..()

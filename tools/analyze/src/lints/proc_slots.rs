@@ -52,17 +52,20 @@ pub fn declared_slots(tree: &Tree, sem: &crate::sem::Sem) -> BTreeMap<String, Sl
 /// [`declared_slots`] with the files' text from `text_of` (the typed-locations sidecar reads them from disk: it has no lint context).
 pub fn declared_slots_in(sem: &crate::sem::Sem, text_of: &dyn Fn(&str) -> Option<String>) -> BTreeMap<String, SlotProc> {
     let mut out: BTreeMap<String, SlotProc> = BTreeMap::new();
-    let mut texts: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
+    // A generated file can contain tens of thousands of definitions and no slot.
+    // Read and test each file once, keeping only the lines of candidate files.
+    let mut lines_by_file: std::collections::HashMap<&str, Vec<String>> = std::collections::HashMap::new();
     for t in std::iter::once(sem.objtree.root()).chain(sem.objtree.iter_types()) {
         let path = t.get().path.clone();
         for (pname, tp) in &t.get().procs {
             for v in tp.value.iter().filter(|v| !v.location.is_builtins()) {
                 let Some(file) = sem.file_of(v.location) else { continue };
-                let Some(text) = texts.entry(file.to_string()).or_insert_with(|| text_of(file)).as_deref() else { continue };
-                if !text.contains("PROC_SLOT(") {
-                    continue;
-                }
-                let lines: Vec<&str> = text.lines().collect();
+                let lines = lines_by_file.entry(file).or_insert_with(|| {
+                    text_of(file)
+                        .filter(|text| text.contains("PROC_SLOT("))
+                        .map(|text| text.lines().map(str::to_owned).collect())
+                        .unwrap_or_default()
+                });
                 let mut i = v.location.line as usize; // the line after the definition (1-based line -> 0-based next)
                 let mut found: Vec<(usize, String)> = Vec::new();
                 // A signature over several lines closes with a `)` line of its own.

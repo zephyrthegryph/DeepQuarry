@@ -25,7 +25,7 @@
 /obj/structure/closet/statue/var/tmp/mob/living/statue_of
 
 /// Setup: a statue holds the mob it petrifies, shielded from harm, until it releases them.
-/obj/structure/closet/statue/proc/petrify()
+/obj/structure/closet/statue/proc/petrify() as null
 	var/mob/living/L = statue_of
 	if(L && (ishuman(L) || L.isMonkey() || iscorgi(L)))
 		if(L?.buckled_to())
@@ -52,16 +52,16 @@
 
 
 /// A statue is made around a human, a monkey or a corgi (keeps_if()); without one it is discarded.
-/obj/structure/closet/statue/proc/has_subject()
+/obj/structure/closet/statue/proc/has_subject() as num
 	var/mob/living/L = statue_of
 	return L && (ishuman(L) || L.isMonkey() || iscorgi(L))
 
 /// The old countdown, one step per 2 s (derives(), at init; read by its after_init()).
-/obj/structure/closet/statue/proc/timer_delay()
+/obj/structure/closet/statue/proc/timer_delay() as num
 	return timer * 2 SECONDS
 
 /// The petrification wears off (its timer): the statue frees whoever is inside.
-/obj/structure/closet/statue/proc/release(datum/act/A)
+/obj/structure/closet/statue/proc/release(datum/act/A) as null
 	if(QDELETED(src))
 		return
 	timer = 0
@@ -82,14 +82,14 @@
 		M.reset_perspective() // Fixes a blackscreen flicker
 
 // the statue's mob is released unmuted and unregistered.
-/obj/structure/closet/statue/ending_consequences(cause, datum/by)
+/obj/structure/closet/statue/ending_consequences(cause as text, datum/by)
 	// Release the mob properly (unmuted, unregistered) before the base
 	// Destroy() spills the interior.
 	dump_contents()
 	..()
 
 /// Go-go gadget stasis field: the encased mob can't be hurt while it's rock.
-/obj/structure/closet/statue/proc/stasis_holds(datum/act/injure/hit)
+/obj/structure/closet/statue/proc/stasis_holds(datum/act/injure/hit) as num
 	var/mob/living/victim = hit.target
 	return victim.loc == src
 
@@ -103,7 +103,7 @@
 	return
 
 // Reaching 0 integrity shatters the statue, dusting the trapped mob.
-/obj/structure/closet/statue/atom_destruction(damage_flag)
+/obj/structure/closet/statue/atom_destruction(damage_flag as num|text)
 	for(var/mob/M in slot_contents())
 		shatter(M)
 	return ..()
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/structure/closet/statue)
 	derives(nameof(release_delay), PROC_REF(timer_delay))
 
 /// A held thing strikes the statue.
-/obj/structure/closet/statue/proc/statue_struck(datum/act/op/A)
+/obj/structure/closet/statue/proc/statue_struck(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	user.do_attack_animation(src)
@@ -147,7 +147,7 @@ CAPABILITIES(/obj/structure/closet/statue)
 	if(statue_shape)
 		look.state(statue_shape)
 
-/obj/structure/closet/statue/proc/shatter(mob/user as mob)
+/obj/structure/closet/statue/proc/shatter(mob/user as mob) as null
 	if (user)
 		user.dust()
 	dump_contents()

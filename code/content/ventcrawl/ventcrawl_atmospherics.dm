@@ -29,12 +29,12 @@
 		STATE_SET(L, vent_crawl, ventcrawl_layer, layer)
 	. = ..()
 
-/obj/machinery/atmospherics/relaymove(mob/living/user, direction)
+/obj/machinery/atmospherics/relaymove(mob/living/user, direction as num)
 	if(user.loc != src || !(direction & initialize_directions) || !IS_CARDINAL(direction)) //can't go in a way we aren't connecting to
 		return
 	ventcrawl_to(user,findConnecting(direction, STATE_GET(user, vent_crawl, ventcrawl_layer)),direction)
 
-/obj/machinery/atmospherics/proc/ventcrawl_to(mob/living/user, obj/machinery/atmospherics/target_move, direction)
+/obj/machinery/atmospherics/proc/ventcrawl_to(mob/living/user, obj/machinery/atmospherics/target_move, direction as num) as null
 	if(target_move)
 		if(is_type_in_list(target_move, GLOB.ventcrawl_machinery) && target_move.can_crawl_through())
 			user.remove_ventcrawl()
@@ -66,7 +66,7 @@
 			act_message(user, null, MSG_SELF("You climb out the ventilation system."), MSG_OTHERS("You hear something squeezing through the pipes."))
 	user.setMoveCooldown(1)
 
-/obj/machinery/atmospherics/proc/can_crawl_through()
+/obj/machinery/atmospherics/proc/can_crawl_through() as num
 	return 1
 
 /obj/machinery/atmospherics/unary/can_crawl_through()
@@ -75,13 +75,13 @@
 
 	. = ..()
 
-/obj/machinery/atmospherics/proc/findConnecting(direction)
-	for(var/obj/machinery/atmospherics/target in get_step(src,direction))
+/obj/machinery/atmospherics/proc/findConnecting(direction as num) as /obj/machinery/atmospherics
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,direction))
 		if(target.initialize_directions & get_dir(target,src))
 			if(isConnectable(target) && target.isConnectable(src))
 				return target
 
-/obj/machinery/atmospherics/proc/isConnectable(obj/machinery/atmospherics/target)
+/obj/machinery/atmospherics/proc/isConnectable(obj/machinery/atmospherics/target) as num
 	return (target == node1 || target == node2)
 
 /obj/machinery/atmospherics/pipe/manifold/isConnectable(obj/machinery/atmospherics/target)

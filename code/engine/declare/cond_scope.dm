@@ -10,12 +10,12 @@
 // table_cond_gates() adds to the type; a change re-applies the scope, so the entry always has the current values.
 
 /// The holder initialized: every condition-scoped entry of its type whose conditions hold is applied.
-/proc/activations_cond_init(datum/holder, datum/type_table/T)
+/proc/activations_cond_init(datum/holder, datum/type_table/T) as null
 	for(var/datum/centry/C as anything in cond_scoped_entries(T))
 		cond_scope_apply(holder, C)
 
 /// The type-level entries of condition-scoped kinds of a compiled table.
-/proc/cond_scoped_entries(datum/type_table/T)
+/proc/cond_scoped_entries(datum/type_table/T) as /list /*returns: list(/datum/centry)*/
 	. = list()
 	for(var/datum/centry/C as anything in T.items)
 		var/datum/entry/E = C.item
@@ -23,7 +23,7 @@
 			. += C
 
 /// Attaches one condition-scoped entry to `holder` when its when() conditions hold.
-/proc/cond_scope_apply(datum/holder, datum/centry/C)
+/proc/cond_scope_apply(datum/holder, datum/centry/C) as null
 	if(QDELETED(holder))
 		return
 	if(length(C.whens) && !op_whens_hold(holder, C.whens))
@@ -31,14 +31,14 @@
 	activation_attach(holder, hook_capability_of(list(C.item), FALSE), holder, null, SCOPE_COND, C, null)
 
 /// Ends what one condition-scoped entry gave `holder`.
-/proc/cond_scope_end(datum/holder, datum/centry/C)
+/proc/cond_scope_end(datum/holder, datum/centry/C) as null
 	for(var/datum/activation/A as anything in holder.rx?.activations?.Copy())
 		if(!A.dead && A.scope == SCOPE_COND && A.scope_data == C)
 			activation_end(A)
 
 /// An input of a condition-scoped entry of `holder`'s type changed: each such entry is re-applied, so its condition and its read values are the
 /// current ones.
-/proc/activations_cond_regate(datum/holder)
+/proc/activations_cond_regate(datum/holder) as null
 	if(QDELETED(holder))
 		return
 	for(var/datum/centry/C as anything in cond_scoped_entries(table_of(holder)))
@@ -46,12 +46,12 @@
 		cond_scope_apply(holder, C)
 
 /// The on_change handler table_cond_gates() gives a type.
-/proc/activations_cond_regate_hook(datum/act/A)
+/proc/activations_cond_regate_hook(datum/act/A) as null
 	activations_cond_regate(A.holder)
 
 /// The inputs a condition-scoped entry is re-applied on: its when() conditions (and the bits the stats in them read), and the holder vars the
 /// entry's own args name (reads = list(...) on the entry).
-/proc/cond_scope_inputs(datum/centry/C, datum/type_table/T)
+/proc/cond_scope_inputs(datum/centry/C, datum/type_table/T) as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/entry/W as anything in C.whens)
 		. |= list(W.args["cond"])
@@ -64,7 +64,7 @@
 
 /// One on_change hook per input of the type's condition-scoped entries (each added once: a subtype's table, copied from its parent's, already
 /// carries its parent's).
-/proc/table_cond_gates(datum/type_table/T)
+/proc/table_cond_gates(datum/type_table/T) as null
 	var/list/have = null
 	for(var/datum/centry/C as anything in T.items)
 		if(istext(C.eff_key) && findtext(C.eff_key, "cond_gate:") == 1)

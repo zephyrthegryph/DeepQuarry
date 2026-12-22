@@ -19,27 +19,27 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	/// Display name for the profiler; defaults to the handler.
 	var/name as text|null
 	/// "[owner_type]:[handler]", set by kernel_register_work(). `after` may name it.
-	var/key
+	var/key as text|null
 	/// The tick ledger category the item's runs are charged to (measure/ledger.dm), set when it is registered.
 	/// The tick ledger category a run is charged to is assigned from a table lookup at registration (kernel/measure/ledger.dm).
 	var/ledger_cat = KM_CAT_SYSTEM as num //: int
 	/// The datum type whose handler this is: a /datum/system type (its singleton is the owner), or any type with a
 	/// global singleton the caller resolves through `owner_resolver`.
-	var/owner_type
+	var/owner_type //: path|null
 	/// Deciseconds between runs (WORK_EVERY_TICK: every tick). Re-armed from the end of the run.
 	var/interval = WORK_EVERY_TICK as num
 	/// What the item runs: the proc (PROC_REF) its type's perform() calls (a reaction's handler, a test fixture's), or the name of the work its
 	/// type does itself (a sequence's "run_member", a scheduler piece). The item's key and profiler name.
-	var/handler
+	var/handler //: text|/proc|null
 	/// Optional proc on the owner (New()'s proc-ref slot `when_proc`): the item runs only while it returns TRUE. A FALSE answer costs one call.
-	var/run_when
+	var/run_when //: /proc|text|null
 	/// A capability or system type: the item runs once per member (membership.dm), not once. Null: runs once.
-	var/members
+	var/members //: path|null
 	/// KERNEL_PHASE_* the item runs in. U is reserved for urgent requests.
 	var/phase = KERNEL_PHASE_P as num
 	/// What runs before this item in its phase: owner types (every item of that owner) or item keys. A target in an
 	/// earlier phase is satisfied already; a target in a later phase is a validation error.
-	var/list/after
+	var/list/after //: list(text)
 	/// Percent of a tick one run may take before it yields (0: the phase's own limit).
 	var/budget = 0 as num
 	/// LANE_* whose share pays for the item in phase P, and whose latency class governs shedding.
@@ -63,7 +63,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/clock = CLOCK_WORLD as num
 	/// Declared reads (a list of field/channel names): what makes runnable() worth re-asking. Informational for
 	/// direct items; the stage adapter fills it from the stage.
-	var/list/reads
+	var/list/reads //: list(list(text)|text)
 
 	// ---- runtime state (kernel-owned)
 	/// world.time the item is next due.
@@ -87,9 +87,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	/// Fault parks in a row (a revived item that faults again parks for twice as long). Cleared by a clean run.
 	var/fault_parks = 0 as num
 	/// The member's handle (handle_of) -> its runtimes in a row (only members that faulted are listed).
-	var/alist/member_faults
+	var/alist/member_faults //: alist(num|text = num)
 	/// The member's handle -> the time its quarantine ends: a member that faulted KERNEL_MEMBER_QUARANTINE runs in a row is skipped until then.
-	var/alist/member_quarantine
+	var/alist/member_quarantine //: alist(num|text = num)
 	/// Members quarantined over the item's life (telemetry).
 	var/quarantines = 0 as num
 	/// Wakes refused while fault-parked (the first is logged).
@@ -107,19 +107,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/work_item)
 	var/member_runs = 0 as num
 	/// member (or owner for a memberless item) -> world.time of its last run: the execution token. A cadence pass
 	/// and an urgent run share it, so an elapsed stretch of time is applied once, never twice.
-	var/list/last_at
+	var/list/last_at //: list(/datum = num)
 	/// Pending urgent requests: the member's slot ("owner" for a memberless item) -> /datum/urgent_request. Dedup lives here.
-	var/alist/urgent_pending
+	var/alist/urgent_pending //: alist(num|text = /datum/urgent_request)
 	/// The membership store's list for `members` (members_of(members), kept: the store never replaces a key's list),
 	/// so the engine can see an empty sweep without a call. Null for a memberless item.
-	var/list/member_list
+	var/list/member_list //: list(/datum)
 	/// owner()'s system singleton, kept (re-resolved if it is ever deleted).
 	var/datum/owner_cache
 
 CAPABILITIES(/datum/work_item)
 	ref_one(nameof(owner_cache))
 
-/datum/work_item/New(handler, interval = WORK_EVERY_TICK as num, when_proc = null, members = null, phase = KERNEL_PHASE_P as num, list/after = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
+/datum/work_item/New(handler /*: /proc|text */, interval = WORK_EVERY_TICK as num, when_proc /*: /proc|text */ = null, members /*: path */ = null, phase = KERNEL_PHASE_P as num, list/after /*: list(text) */ = null, budget = 0 as num, lane = LANE_SIMULATION as num, urgent = FALSE as num, clock = CLOCK_WORLD as num)
 	PROC_SLOT(when_proc)
 	..()
 	src.handler = handler
@@ -134,11 +134,11 @@ CAPABILITIES(/datum/work_item)
 	src.clock = clock
 
 /// The key the item is filed under: "[owner_type]:[handler]". Adapters and reactions override it.
-/datum/work_item/proc/item_key(owner_type)
+/datum/work_item/proc/item_key(owner_type /*: path */) as text
 	return "[owner_type]:[handler]"
 
 /// Adds one run's cost to the item (an event item, whose declarer runs the handler itself).
-/datum/work_item/proc/account(ms as num, faulted = FALSE as num)
+/datum/work_item/proc/account(ms as num, faulted = FALSE as num) as null
 	runs++
 	total_ms += ms
 	cost = cost ? KERNEL_AVERAGE_FAST(cost, ms) : ms
@@ -146,7 +146,7 @@ CAPABILITIES(/datum/work_item)
 		faults++
 
 /// `member` left the item's membership key: its execution token goes with it (a token holds a reference).
-/datum/work_item/proc/forget(datum/member)
+/datum/work_item/proc/forget(datum/member) as null
 	last_at?.Remove(member)
 	if(member_faults || member_quarantine)
 		var/handle = handle_of(member)
@@ -155,23 +155,25 @@ CAPABILITIES(/datum/work_item)
 			member_quarantine_drop(handle)
 
 /// Ends the fault streak filed under member handle `handle`.
-/datum/work_item/proc/member_faults_drop(handle)
+/datum/work_item/proc/member_faults_drop(handle as num|text) as null
 	if(!member_faults)
 		return
-	member_faults -= handle
+	if(member_faults)
+		member_faults -= handle
 	if(!length(member_faults))
 		member_faults = null
 
 /// Ends the quarantine filed under member handle `handle`.
-/datum/work_item/proc/member_quarantine_drop(handle)
+/datum/work_item/proc/member_quarantine_drop(handle as num|text) as null
 	if(!member_quarantine)
 		return
-	member_quarantine -= handle
+	if(member_quarantine)
+		member_quarantine -= handle
 	if(!length(member_quarantine))
 		member_quarantine = null
 
 /// TRUE while `member` sits out a quarantine at `now`. A member whose rest is over is let back in (logged).
-/datum/work_item/proc/member_held(datum/member, now) as num
+/datum/work_item/proc/member_held(datum/member, now as num) as num
 	var/handle = handle_of(member)
 	var/until = ALAZYACCESS(member_quarantine, handle)
 	if(isnull(until))
@@ -185,7 +187,7 @@ CAPABILITIES(/datum/work_item)
 
 /// Counts a runtime against `member`: logged with the item and member; KERNEL_MEMBER_QUARANTINE in a row quarantine it
 /// (it is skipped until the rest ends; the rest of the sweep runs). Returns the fault line, for the caller's report.
-/datum/work_item/proc/member_fault(datum/controller/kernel/K, datum/member, exception/e, now)
+/datum/work_item/proc/member_fault(datum/controller/kernel/K, datum/member, exception/e, now as num) as text
 	faults++
 	var/handle = handle_of(member)
 	// Rows of members that are gone (deleted without leaving) are dropped here, on the fault path, so the tables never grow.
@@ -212,26 +214,26 @@ CAPABILITIES(/datum/work_item)
 	message_admins(msg)
 
 /// A member's step ran clean: its fault streak (if any) ends.
-/datum/work_item/proc/member_clean(datum/member)
+/datum/work_item/proc/member_clean(datum/member) as null
 	member_faults_drop(handle_of(member))
 
 /// The datum whose handler runs: the singleton of `owner_type`. Overridden by adapters.
-/datum/work_item/proc/owner()
+/datum/work_item/proc/owner() as /datum
 	if(owner_cache && !QDELETED(owner_cache))
 		return owner_cache
 	rel_set(src, nameof(owner_cache), system(owner_type))
 	return owner_cache
 
 /// The latency class of this item's lane.
-/datum/work_item/proc/latency_class()
+/datum/work_item/proc/latency_class() as num
 	return kernel_lane_class(lane)
 
 /// Whether the item may run at all this pass (a whole-item gate, asked before any member: run levels, say).
-/datum/work_item/proc/admitted_now()
+/datum/work_item/proc/admitted_now() as num
 	return TRUE
 
 /// Whether the item (or one member) should run now. The default asks `run_when` on the owner.
-/datum/work_item/proc/runnable(datum/owner, datum/member)
+/datum/work_item/proc/runnable(datum/owner, datum/member) as num
 	if(!run_when)
 		return TRUE
 	if(member)
@@ -241,13 +243,13 @@ CAPABILITIES(/datum/work_item)
 /// Does the work for one invocation (`member` null for a memberless item). Returns the step protocol. Every item type does its own work: a
 /// reaction calls its handler (work.dm), a sequence runs its frames, a stage its pipeline, a scheduler piece its pass (sweep()); nothing is
 /// called by name here.
-/datum/work_item/proc/perform(datum/owner, datum/member, dt)
+/datum/work_item/proc/perform(datum/owner, datum/member, dt as num) as num
 	return STEP_DONE
 
 /// Deciseconds since this item last ran for `member` (or on its own), on the item's clock, and stamps now as
 /// the last run. Returns 0 when it already ran at this instant (a urgent run and the cadence in one tick):
 /// nothing to apply twice.
-/datum/work_item/proc/take_dt(datum/member, now)
+/datum/work_item/proc/take_dt(datum/member, now as num) as num
 	var/token = member || src
 	now = work_clock_now(clock, member, now)
 	var/prev = last_at?[token]
@@ -257,20 +259,20 @@ CAPABILITIES(/datum/work_item)
 	return max(now - prev, 0)
 
 /// TRUE when this member already ran at the current instant on its clock (its execution token is current).
-/datum/work_item/proc/token_current(datum/member, now)
+/datum/work_item/proc/token_current(datum/member, now as num) as num
 	var/prev = last_at?[member || src]
 	return !isnull(prev) && prev >= work_clock_now(clock, member, now)
 
 /// One run of the item on kernel `K`: a member sweep (spread or whole) or one call. Returns TRUE when done. An item
 /// type with its own member loop (a sequence: kernel/sequence.dm) overrides it; the protocol is run_item_spread()'s.
-/datum/work_item/proc/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now)
+/datum/work_item/proc/sweep(datum/controller/kernel/K, datum/owner, limit_abs as num, now as num) as num
 	if(members)
 		return spread ? K.run_item_spread(src, owner, limit_abs, now) : K.run_item_members(src, owner, limit_abs, now)
 	return K.run_item_once(src, owner, now)
 
 /// Puts an idle-parked item back on the schedule. A fault-parked item stays parked (logged): only reset_fault() revives it.
 /// Returns TRUE when the item is on the schedule afterwards.
-/datum/work_item/proc/wake()
+/datum/work_item/proc/wake() as num
 	if(fault_parked)
 		refused_wakes++
 		if(refused_wakes == 1) // once per fault park: a dispatch item may be woken many times a tick
@@ -296,7 +298,7 @@ CAPABILITIES(/datum/work_item)
 	return TRUE
 
 /// The explicit admin/reset path: clears a fault park and puts the item back on the schedule. `by` names who reset it, for the log.
-/datum/work_item/proc/reset_fault(by)
+/datum/work_item/proc/reset_fault(by as text) as num
 	var/was_faulted = fault_parked
 	fault_parked = FALSE
 	fault_parks = 0
@@ -308,14 +310,14 @@ CAPABILITIES(/datum/work_item)
 	return wake()
 
 /// Telemetry for the profiler (Kernel.metrics()).
-/datum/work_item/proc/metrics()
+/datum/work_item/proc/metrics() as /list /*returns: alist(text = num|text|list(text = num))*/
 	return alist("key" = key, "phase" = phase, "lane" = lane, "interval" = interval, "runs" = runs, "skips" = skips, "faults" = faults, "member_runs" = member_runs, "total_ms" = total_ms, "cost" = cost, "parked" = parked, "fault_parked" = fault_parked, "fault_parks" = fault_parks, "quarantined" = length(member_quarantine), "quarantines" = quarantines)
 
 // ---- clocks are sources
 
 /// Now on `clock`, for `member`. CLOCK_WORLD is world.time; an entity clock is the member's own (clock_now()),
 /// which stands still while the member is paused. A member without that clock reads world time.
-/proc/work_clock_now(clock, datum/member, now)
+/proc/work_clock_now(clock as num, datum/member, now as num) as num
 	if(clock == CLOCK_WORLD || !member)
 		return now
 	return clock_now(member, clock) || now
@@ -326,12 +328,12 @@ CAPABILITIES(/datum/work_item)
 /// adapters. Registering the same key again replaces the earlier item (a type re-declared through a refinement).
 /// A capability type named in `members` is remembered so its holders join the membership store when they
 /// initialize (caps_init); register before atoms initialize, or call kernel_backfill_members().
-/proc/kernel_register_work(owner_type, datum/work_item/W)
+/proc/kernel_register_work(owner_type /*: path */, datum/work_item/W) as /datum/work_item
 	var/datum/controller/kernel/K = kernel()
 	return K.register_work(owner_type, W)
 
 /// Wakes a parked item.
-/proc/kernel_wake_work(key)
+/proc/kernel_wake_work(key as text) as num
 	var/datum/controller/kernel/K = kernel()
 	var/datum/work_item/W = K.work_by_key[key]
 	W?.wake()
@@ -341,22 +343,22 @@ CAPABILITIES(/datum/work_item)
 
 /// The stage vocabulary of the work-item model, on every existing stage: it should run while it is not idle.
 /// Stages keep idle()/wake_on/rewake_delay; this is the inverted, declared-reads form the kernel asks.
-/datum/work_stage/proc/should_step(datum/E)
+/datum/work_stage/proc/should_step(datum/E) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	return !idle(E)
 
 /// The declared reads of a stage: its `reads` fields, plus its wake channels as a mask (`wake_mask`).
-/datum/work_stage/proc/declared_reads()
+/datum/work_stage/proc/declared_reads() as /list /*returns: list(list(text)|text)*/
 	return reads ? reads.Copy() : list()
 
 /// A work item that runs one stage (a family root or variant type) on every entity that has it in `members`:
 /// runnable() is the stage's own (!idle), and the work is pipeline_stage_run_now(). The stage stays where it is.
 /datum/work_item/stage
 	/// The stage family type.
-	var/stage_type
+	var/stage_type //: path|null
 
 /// Builds the adapter for `stage_type`. `owner_type` is what kernel_register_work() files it under.
-/proc/stage_work_item(stage_type, members = null, interval = 1 SECONDS, phase = KERNEL_PHASE_P)
+/proc/stage_work_item(stage_type /*: path */, members /*: path */ = null, interval = 1 SECONDS as num, phase = KERNEL_PHASE_P as num) as /datum/work_item/stage
 	var/datum/work_stage/T = definition_registry().stage_by_type[stage_type]
 	if(!T)
 		CRASH("stage_work_item: [stage_type] is not a stage")
@@ -373,7 +375,7 @@ CAPABILITIES(/datum/work_item)
 	var/datum/work_stage/T = definition_registry().stage_by_type[stage_type]
 	return T && (!member || T.should_step(member))
 
-/datum/work_item/stage/perform(datum/owner, datum/member, dt)
+/datum/work_item/stage/perform(datum/owner, datum/member, dt as num)
 	if(!member)
 		return STEP_DONE
 	pipeline_stage_run_now(member, stage_type)

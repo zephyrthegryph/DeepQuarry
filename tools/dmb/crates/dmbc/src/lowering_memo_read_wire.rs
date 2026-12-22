@@ -5,7 +5,7 @@ use std::borrow::Cow;
 #[derive(Serialize, Deserialize)]
 pub(crate) struct ReadWire<'a> {
     pub(crate) query: ResolveQuery,
-    #[serde(borrow)]
+    #[serde(borrow, serialize_with = "dm_wire::serialize_bytes")]
     pub(crate) answer: Cow<'a, [u8]>,
 }
 pub(super) trait CanonicalRead {

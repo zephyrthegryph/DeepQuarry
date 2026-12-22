@@ -4,29 +4,29 @@
 // is the source of truth for per-line diff context.
 
 /datum/plantgene
-	var/genetype    // Label used when applying trait.
-	var/list/values // Values to copy into the target seed datum (numbers, texts, paths and lists, by trait).
+	var/genetype    /* Label used when applying trait. */ //: text|null
+	var/list/values /* Values to copy into the target seed datum (numbers, texts, paths and lists, by trait). */ //: record(mob_product = path /mob|null, item_product = path /obj|null, * = json|path)
 
 /datum/seed
 	//Tracking.
-	var/uid                        // Unique identifier.
-	var/name                       // Index for global list.
-	var/seed_name                  // Plant name for seed packet.
+	var/uid                        /* Unique identifier. */ //: num|text|null
+	var/name                       /* Index for global list. */ //: text|null
+	var/seed_name                  /* Plant name for seed packet. */ //: text|null
 	var/seed_noun = "seeds" as text        // Descriptor for packet.
-	var/display_name               // Prettier name.
-	var/roundstart                 // If set, seed will not display variety number.
+	var/display_name               /* Prettier name. */ //: text|null
+	var/roundstart                 /* If set, seed will not display variety number. */ //: num|null
 	var/mysterious as num|null                 // Only used for the random seed packets.
 	var/can_self_harvest = 0 as num       // Mostly used for living mobs.
 	var/growth_stages = 0 as num          // Number of stages the plant passes through before it is mature.
-	var/list/trait_values // Built by default_traits() when the seed is made (the param below)
-	var/list/mutants               // Possible predefined mutant varieties, if any.
-	var/list/chems                 // Chemicals that plant produces in products/injects into victim.
-	var/list/consume_gasses        // The plant will absorb these gasses during its life.
-	var/list/exude_gasses          // The plant will exude these gasses during its life.
-	var/kitchen_tag                // Used by the reagent grinder.
-	var/trash_type                 // Garbage item produced when eaten.
-	var/splat_type = /obj/effect/decal/cleanable/fruit_smudge // Graffiti decal.
-	var/has_mob_product            // Mob products. (Dionaea, Walking Mushrooms, Angry Tomatoes)
+	var/list/trait_values /* Built by default_traits() when the seed is made (the param below) */ //: record(35 = num|text|null, 39 = num|text|null, * = json|path)
+	var/list/mutants /* Possible predefined mutant varieties, if any. */ //: list(text)
+	var/list/chems /* Chemicals that plant produces in products/injects into victim. */ //: list(text = list(num))
+	var/list/consume_gasses /* The plant will absorb these gasses during its life. */ //: list(text = null|num)
+	var/list/exude_gasses /* The plant will exude these gasses during its life. */ //: list(text = num)
+	var/kitchen_tag                /* Used by the reagent grinder. */ //: text|null
+	var/trash_type                 /* Garbage item produced when eaten. */ //: path|null
+	var/splat_type = /obj/effect/decal/cleanable/fruit_smudge /* Graffiti decal. */ //: path|null
+	var/has_mob_product            /* Mob products. (Dionaea, Walking Mushrooms, Angry Tomatoes) */ //: path /mob|null
 	var/apply_color_to_mob = TRUE as num  // Do we color the mob to match the plant?
 	/// Item products. (Eggy)
 	var/has_item_product //: path /obj
@@ -35,9 +35,11 @@
 	var/wiki_flag = 0 as num
 
 // Making the assumption anything in HYDRO-ponics is capable of processing water, and nutrients commonly associated with it, leaving us with the below to be tweaked.
-	var/list/beneficial_reagents   // Reagents considered uniquely 'beneficial' by a plant.
-	var/list/mutagenic_reagents    // Reagents considered uniquely 'mutagenic' by a plant.
-	var/list/toxic_reagents        // Reagents considered uniquely 'toxic' by a plant.
+	// Reagents considered uniquely 'beneficial' by a plant.
+	var/list/beneficial_reagents //: list(text=list(num))
+	var/list/mutagenic_reagents /* Reagents considered uniquely 'mutagenic' by a plant. */ //: list(text = num)
+	// Reagents considered uniquely 'toxic' by a plant.
+	var/list/toxic_reagents //: list(text=num)
 
 	var/ai_mob_product = 0 as num //This variable determines whether or not a mob product is meant to be ai-controlled. If set to 0, mob products die without a player to control them.
 
@@ -46,11 +48,11 @@ CAPABILITIES(/datum/seed)
 	// The growth stages follow the plant icon, which a subtype's default_traits() sets: read once the seed is made (make() arms it).
 	after_init(0, then(PROC_REF(seed_ready)))
 
-/datum/seed/proc/seed_ready(datum/act/timer/A)
+/datum/seed/proc/seed_ready(datum/act/timer/A) as null
 	update_growth_stages()
 
 /// The seed's traits when it is made: each subtype sets its own after `. = ..()`. Returns the trait table.
-/datum/seed/proc/default_traits()
+/datum/seed/proc/default_traits() as /list /*returns: list(text = json|path)*/
 	set_trait(TRAIT_IMMUTABLE,            0)            // If set, plant will never mutate. If -1, plant is highly mutable.
 	set_trait(TRAIT_HARVEST_REPEAT,       0)            // If 1, this plant will fruit repeatedly.
 	set_trait(TRAIT_PRODUCES_POWER,       0)            // Can be used to make a battery.
@@ -93,19 +95,19 @@ CAPABILITIES(/datum/seed)
 
 	return trait_values
 
-/datum/seed/proc/get_trait(trait)
+/datum/seed/proc/get_trait(trait as num) /*returns: json|path*/
 	return trait_values["[trait]"]
 
-/datum/seed/proc/get_trash_type()
+/datum/seed/proc/get_trash_type() /*returns: path*/
 	return trash_type
 
-/datum/seed/proc/set_trait(trait,nval,ubound,lbound, degrade)
+/datum/seed/proc/set_trait(trait as num,nval /*: json|path */,ubound as num,lbound as num, degrade as num) as null
 	if(!isnull(degrade)) nval *= degrade
 	if(!isnull(ubound))  nval = min(nval,ubound)
 	if(!isnull(lbound))  nval = max(nval,lbound)
 	set_trait_values_at("[trait]", nval)
 
-/datum/seed/proc/create_spores(turf/T)
+/datum/seed/proc/create_spores(turf/T) as null
 	if(!T)
 		return
 	if(!istype(T))
@@ -125,7 +127,7 @@ CAPABILITIES(/datum/seed)
 	S.start()
 
 // Does brute damage to a target.
-/datum/seed/proc/do_thorns(mob/living/carbon/human/target, obj/item/fruit, target_limb)
+/datum/seed/proc/do_thorns(mob/living/carbon/human/target, obj/item/fruit, target_limb) as null
 
 	if(!get_trait(TRAIT_CARNIVOROUS))
 		return
@@ -167,7 +169,7 @@ CAPABILITIES(/datum/seed)
 			target.injure(INJURY_PIERCE, damage, source = fruit)
 
 // Adds reagents to a target.
-/datum/seed/proc/do_sting(mob/living/carbon/human/target, obj/item/fruit)
+/datum/seed/proc/do_sting(mob/living/carbon/human/target, obj/item/fruit) as null
 	if(!get_trait(TRAIT_STINGS))
 		return
 	if(chems && chems.len)
@@ -193,7 +195,7 @@ CAPABILITIES(/datum/seed)
 					fruit.reagents.remove_reagent(chem, injecting)
 
 //Splatter a turf.
-/datum/seed/proc/splatter(turf/T,obj/item/thrown)
+/datum/seed/proc/splatter(turf/T,obj/item/thrown) as null
 	if(splat_type && !(locate_on(T, /obj/effect/plant)))
 		var/obj/effect/plant/splat = new splat_type(T, src)
 		if(!istype(splat)) // Plants handle their own stuff.
@@ -223,15 +225,15 @@ CAPABILITIES(/datum/seed)
 			if(!body_coverage)
 				continue
 			var/datum/reagents/R = M.reagents
-			var/mob/living/carbon/human/H = M
-			if(istype(H))
+			if(istype(M, /mob/living/carbon/human))
+				var/mob/living/carbon/human/H = M
 				R = H.touching
 			if(istype(R))
 				for(var/chem in chems)
 					R.add_reagent(chem,min(5,max(1,get_trait(TRAIT_POTENCY)/3)))
 
 //Applies an effect to a target atom.
-/datum/seed/proc/thrown_at(obj/item/thrown,atom/target, force_explode)
+/datum/seed/proc/thrown_at(obj/item/thrown,atom/target, force_explode) as null
 
 	var/splatted
 	var/turf/origin_turf = get_turf(target)
@@ -241,9 +243,9 @@ CAPABILITIES(/datum/seed)
 		create_spores(origin_turf)
 
 		var/flood_dist = min(10,max(1,get_trait(TRAIT_POTENCY)/15))
-		var/list/open_turfs = list()
-		var/list/closed_turfs = list()
-		var/list/valid_turfs = list()
+		var/list/open_turfs /*: list(/turf) */ = list()
+		var/list/closed_turfs /*: list(/turf) */ = list()
+		var/list/valid_turfs /*: list(/turf) */ = list()
 		open_turfs |= origin_turf
 
 		// Flood fill to get affected turfs.
@@ -298,7 +300,7 @@ CAPABILITIES(/datum/seed)
 			origin_turf.visible_message(span_danger("The [thrown.name] splatters against [target]!"))
 		destroyed(thrown, null, BRUTE)
 
-/datum/seed/proc/handle_environment(turf/current_turf, datum/gas_mixture/environment, light_supplied, check_only)
+/datum/seed/proc/handle_environment(turf/current_turf, datum/gas_mixture/environment, light_supplied as num, check_only) as num
 
 	var/health_change = 0
 	// Handle gas consumption.
@@ -348,7 +350,7 @@ CAPABILITIES(/datum/seed)
 
 	return health_change
 
-/datum/seed/proc/apply_special_effect(mob/living/target,obj/item/thrown)
+/datum/seed/proc/apply_special_effect(mob/living/target,obj/item/thrown) as num
 
 	var/impact = 1
 	do_sting(target,thrown)
@@ -361,10 +363,10 @@ CAPABILITIES(/datum/seed)
 		var/outer_teleport_radius = get_trait(TRAIT_POTENCY)/5
 		var/inner_teleport_radius = get_trait(TRAIT_POTENCY)/15
 
-		var/list/turfs = list()
+		var/list/turfs /*: list(/turf) */ = list()
 		if(inner_teleport_radius > 0)
-			for(var/turf/T in orange(target,outer_teleport_radius))
-				if(get_dist(target,T) >= inner_teleport_radius)
+			for(var/turf/T in exterior_orange(target,outer_teleport_radius))
+				if(exterior_dist(target,T) >= inner_teleport_radius)
 					turfs |= T
 
 		if(turfs.len)
@@ -378,13 +380,13 @@ CAPABILITIES(/datum/seed)
 
 	return impact
 
-/datum/seed/proc/generate_name()
+/datum/seed/proc/generate_name() as null
 	var/prefix = ""
 	var/name = ""
 	if(prob(50)) //start with a prefix.
 		//These are various plant/mushroom genuses.
 		//I realize these might not be entirely accurate, but it could facilitate RP.
-		var/list/possible_prefixes
+		var/list/possible_prefixes /*: list(text) */
 		if(seed_noun == "cuttings" || seed_noun == "seeds" || (seed_noun == "nodes" && prob(50)))
 			possible_prefixes = list("amelanchier", "saskatoon",
 										"magnolia", "angiosperma", "osmunda", "scabiosa", "spigelia", "psydrax", "chastetree",
@@ -404,7 +406,7 @@ CAPABILITIES(/datum/seed)
 		prefix = pick(possible_prefixes)
 
 	var/num = rand(2,5)
-	var/list/possible_name = list("rhon", "cus", "quam", "met", "eget", "was", "reg", "zor", "fra", "rat", "sho", "ghen", "pa",
+	var/list/possible_name /*: list(text) */ = list("rhon", "cus", "quam", "met", "eget", "was", "reg", "zor", "fra", "rat", "sho", "ghen", "pa",
 								"eir", "lip", "sum", "lor", "em", "tem", "por", "invi", "dunt", "ut", "la", "bore", "mag", "na",
 								"al", "i", "qu", "yam", "er", "at", "sed", "di", "am", "vol", "up", "tua", "at", "ve", "ro", "eos",
 								"et", "ac", "cus")
@@ -419,7 +421,7 @@ CAPABILITIES(/datum/seed)
 	display_name = name
 
 //Creates a random seed. MAKE SURE THE LINE HAS DIVERGED BEFORE THIS IS CALLED.
-/datum/seed/proc/randomize()
+/datum/seed/proc/randomize() as null
 
 	roundstart = 0
 	mysterious = 1
@@ -568,12 +570,12 @@ CAPABILITIES(/datum/seed)
 	generate_name()
 
 //Returns a key corresponding to an entry in the global seed list.
-/datum/seed/proc/get_mutant_variant()
+/datum/seed/proc/get_mutant_variant() as num|text
 	if(!mutants || !mutants.len || get_trait(TRAIT_IMMUTABLE) > 0) return 0
 	return pick(mutants)
 
 //Mutates the plant overall (randomly).
-/datum/seed/proc/mutate(degree,turf/source_turf)
+/datum/seed/proc/mutate(degree as num,turf/source_turf) as null
 
 	if(!degree || get_trait(TRAIT_IMMUTABLE) > 0) return
 
@@ -665,7 +667,7 @@ CAPABILITIES(/datum/seed)
 	return
 
 //Mutates a specific trait/set of traits.
-/datum/seed/proc/apply_gene(datum/plantgene/gene)
+/datum/seed/proc/apply_gene(datum/plantgene/gene) as null
 
 	if(!gene || !gene.values || get_trait(TRAIT_IMMUTABLE) > 0) return
 
@@ -737,11 +739,11 @@ CAPABILITIES(/datum/seed)
 	update_growth_stages()
 
 //Returns a list of the desired trait values.
-/datum/seed/proc/get_gene(genetype)
+/datum/seed/proc/get_gene(genetype) /*returns: num|/datum/plantgene*/
 
 	if(!genetype) return 0
 
-	var/list/traits_to_copy
+	var/list/traits_to_copy /*: list(num) */
 	var/datum/plantgene/P = new()
 	P.set_genetype(genetype)
 	P.values = list()
@@ -782,7 +784,7 @@ CAPABILITIES(/datum/seed)
 	return (P ? P : 0)
 
 //Place the plant products at the feet of the user.
-/datum/seed/proc/harvest(mob/user,yield_mod,harvest_sample,force_amount,reagent_mod,reagent_mod_amount)
+/datum/seed/proc/harvest(mob/user,yield_mod as num,harvest_sample as num,force_amount as num,reagent_mod as text,reagent_mod_amount as num) as null
 
 	if(!user)
 		return
@@ -836,7 +838,7 @@ CAPABILITIES(/datum/seed)
 			if (get_trait(TRAIT_PRODUCT_COLOUR))
 				if (istype(product,/obj/item/reagent_containers/food))
 					var/obj/item/reagent_containers/food/food = product
-					food.set_filling_color(get_trait(TRAIT_PRODUCT_COLOUR))
+					food.set_filling_color(text_or_null(get_trait(TRAIT_PRODUCT_COLOUR)))
 
 			if(reagent_mod && reagent_mod_amount)
 				product.reagents.add_reagent(reagent_mod,reagent_mod_amount)
@@ -931,21 +933,22 @@ CAPABILITIES(/datum/seed)
 
 /// A seed several holders may point at: the registered line itself, or (for a holder's private
 /// copy) the registered line filed for it. Spreading vines and spawned soil share it.
-/proc/seed_shareable(datum/seed/S)
+/proc/seed_shareable(datum/seed/S) as /datum/seed
 	if(!S || is_registered(S))
 		return S
 	return SSplants.register_line(S)
 
 /// Points dest.dest_var (a PROTO seed var) at source.source_var's seed. A registered seed is shared; a
 /// private copy moves over (source is left empty), since a private copy has exactly one holder.
-/proc/seed_hand_over(datum/source, source_var, datum/dest, dest_var)
+/proc/seed_hand_over(datum/source, source_var as text, datum/dest, dest_var as text) as /datum
 	var/datum/seed/S = source.get_var_by_name(source_var)
 	if(!S || is_registered(S))
 		return proto_set(dest, dest_var, S)
 	return proto_set(dest, dest_var, proto_replace(source, source_var, null))
 
-/datum/seed/proc/update_growth_stages()
-	if(get_trait(TRAIT_PLANT_ICON))
-		set_growth_stages(SSplants.plant_sprites[get_trait(TRAIT_PLANT_ICON)])
+/datum/seed/proc/update_growth_stages() as null
+	var/sprite_name = text_or_null(get_trait(TRAIT_PLANT_ICON))
+	if(sprite_name)
+		set_growth_stages(SSplants.plant_sprites[sprite_name])
 	else
 		set_growth_stages(0)

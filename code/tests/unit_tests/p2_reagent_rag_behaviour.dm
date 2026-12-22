@@ -15,15 +15,15 @@
 	wiped++
 
 /// The rag's name now (dry, damp or burning).
-/proc/rc_rag_name(obj/item/reagent_containers/glass/rag/R)
+/proc/rc_rag_name(obj/item/reagent_containers/glass/rag/R) as text
 	return R.name
 
 /// Whether the rag burns.
-/proc/rc_rag_lit(obj/item/reagent_containers/glass/rag/R)
+/proc/rc_rag_lit(obj/item/reagent_containers/glass/rag/R) as num
 	return !!R.rag_lit
 
 /// A rag holding `amount` units of `id` (a fresh dry one for 0).
-/datum/unit_test/p2_reagents/proc/rc_rag(amount = 0, id = REAGENT_ID_WATER)
+/datum/unit_test/p2_reagents/proc/rc_rag(amount = 0 as num, id = REAGENT_ID_WATER as text) as /obj/item/reagent_containers/glass/rag
 	var/obj/item/reagent_containers/glass/rag/R = allocate(/obj/item/reagent_containers/glass/rag)
 	if(amount > 0)
 		R.reagents.add_reagent(id, amount)

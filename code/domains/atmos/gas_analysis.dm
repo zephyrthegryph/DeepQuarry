@@ -1,9 +1,9 @@
-/proc/analyze_gases_by(obj/tool, atom/A, mob/user)
+/proc/analyze_gases_by(obj/tool, atom/A, mob/user) as num
 	if(tool != A)
 		act_message(user, tool, others = span_notice("%U% has used %T% on \the [A]"))
 
 	A.add_fingerprint(user)
-	var/list/result = A.atmosanalyze(user)
+	var/list/result /*: list(text) */ = A.atmosanalyze(user)
 	if(result && result.len)
 		to_chat(user, span_notice("Results of the analysis[tool == A ? "" : " of \the [A]"]"))
 		for(var/line in result)
@@ -13,17 +13,18 @@
 	to_chat(user, span_warning("Your [tool] flashes a red light as it fails to analyze \the [A]."))
 	return 0
 
-/proc/atmosanalyzer_scan(atom/target, datum/gas_mixture/mixture, mob/user)
-	var/list/results = list()
+/proc/atmosanalyzer_scan(atom/target, datum/gas_mixture/mixture, mob/user) as /list /*returns: list(text)*/
+	var/list/results /*: list(text) */ = list()
 
-	if(mixture && mixture.total_moles() > 0)
-		var/pressure = mixture.return_pressure()
-		var/total_moles = mixture.total_moles()
+	var/datum/gas_sample/S = gas_sample(mixture)
+	if(S.total_moles > 0)
+		var/pressure = S.pressure
+		var/total_moles = S.total_moles
 		results += span_notice("Pressure: [round(pressure,0.1)] kPa")
-		for(var/mix in mixture.gas_ids()) // mixture.gas (XGM) → mixture.gas_ids()
-			results += span_notice("[GLOB.gas_data.name[mix]]: [round((LINDA_GAS_AMT(mixture, mix) / total_moles) * 100)]% ([round(LINDA_GAS_AMT(mixture, mix), 0.01)] moles)")
-		results += span_notice("Temperature: [round(mixture.return_temperature()-T0C)]&deg;C")
-		results += span_notice("Heat Capacity: [round(mixture.heat_capacity(),0.1)]")
+		for(var/mix in S.gas_ids())
+			results += span_notice("[GLOB.gas_data.name[mix]]: [round((S.moles(mix) / total_moles) * 100)]% ([round(S.moles(mix), 0.01)] moles)")
+		results += span_notice("Temperature: [round(S.temperature-T0C)]&deg;C")
+		results += span_notice("Heat Capacity: [round(S.heat_capacity,0.1)]")
 	else
 		results += span_notice("\The [target] is empty!")
 
@@ -32,7 +33,7 @@
 /turf/atmosanalyze(mob/user)
 	return atmosanalyzer_scan(src, src.return_air(), user) // XGM src.air → LINDA return_air()
 
-/atom/proc/atmosanalyze(mob/user)
+/atom/proc/atmosanalyze(mob/user) as /list /*returns: list(text)*/
 	return
 
 /obj/item/tank/atmosanalyze(mob/user)

@@ -36,7 +36,7 @@
 	holder_type = /obj/item/holder/drone
 
 
-	var/spell_setup = list(
+	var/spell_setup = list( //: list(path /datum/spell/aoe_turf)
 		/datum/spell/aoe_turf/conjure/swarmer,
 		/datum/spell/aoe_turf/conjure/forcewall/swarm,
 		/datum/spell/aoe_turf/conjure/zeropointwell,
@@ -57,7 +57,7 @@ CAPABILITIES(/mob/living/silicon/robot/drone/swarm)
 	knows(LANGUAGE_SWARMBOT)
 
 /// Declared setup: prepare swarm spells, after the complete parent chain.
-/mob/living/silicon/robot/drone/swarm/proc/prepare_swarm_spells()
+/mob/living/silicon/robot/drone/swarm/proc/prepare_swarm_spells() as null
 	for(var/spell in spell_setup)
 		src.add_spell(new spell)
 

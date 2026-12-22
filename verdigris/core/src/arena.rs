@@ -18,6 +18,7 @@ pub const CHUNK_SLOTS: usize = 4096;
 
 /// What to do when a slot's 4-bit generation is exhausted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GenerationPolicy {
     /// Wrap back to generation 0 and keep reusing the slot.
     #[default]
@@ -49,11 +50,13 @@ impl fmt::Display for ArenaError {
 
 impl std::error::Error for ArenaError {}
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Slot<T> {
     generation: u8,
     value: Option<T>,
 }
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Arena<T> {
     chunks: Vec<Vec<Slot<T>>>,
     /// Freed slots, oldest first (FIFO): a slot is reused only after every slot freed before it, so a stale handle

@@ -7,12 +7,12 @@
 
 
 
-/obj/item/clothing/gloves/telekinetic/proc/has_grip_power()
+/obj/item/clothing/gloves/telekinetic/proc/has_grip_power() as num
 	if(cell && cell.charge >= use_power_amount)
 		return TRUE
 	return FALSE
 
-/obj/item/clothing/gloves/telekinetic/proc/use_grip_power(mob/user,play_sound)
+/obj/item/clothing/gloves/telekinetic/proc/use_grip_power(mob/user,play_sound as num) as null
 	if(cell)
 		cell.checked_use(use_power_amount)
 		user?.tk_refresh() // the power left may be too little for the next reach
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/clothing/gloves/telekinetic)
 	owns_one(nameof(cell), starts = /obj/item/cell/device, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: take the cell out while holding the gloves in the other hand.
-/obj/item/clothing/gloves/telekinetic/proc/telekinetic_remove_cell_hand(datum/act/op/A)
+/obj/item/clothing/gloves/telekinetic/proc/telekinetic_remove_cell_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src)
 		if(cell)
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/clothing/gloves/telekinetic)
 	return OP_DECLINE
 
 /// Old attackby: install a device cell.
-/obj/item/clothing/gloves/telekinetic/proc/telekinetic_insert_cell(datum/act/op/A)
+/obj/item/clothing/gloves/telekinetic/proc/telekinetic_insert_cell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell/device))

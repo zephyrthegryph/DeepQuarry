@@ -927,6 +927,8 @@ type       := alt ("|" alt)*
 alt        := "num" | "int" | "bool" | "text" | "msg" | "null" | "any"
             | "path" [abs_path]                     a type path, below abs_path when given
             | abs_path                              an instance of that type (or a subtype)
+            | "json"                                JSON scalar, array or text-keyed object
+            | "tuple" "(" type ("," type)* ")"     one type per position of a fixed-width list
             | "list" ["(" elem ")"]                 a list; elem is its element type, or key = value
             | "alist" "(" type "=" type ")"         an alist with key and value types
             | "enum" "(" literal ("," literal)* ")" one of these values
@@ -1000,3 +1002,7 @@ really hold "a value of whatever kind" are the seven `SCHEMA(..., schema_any())`
 Two nested `schema_any()` sit inside window shapes (`pref_rule_row.a`, `pref_editor_organs_static.doll_regions`), and the admin var-edit
 buffer goes through `set_var_by_name()`, which needs no field. With unions, `any` is needed by **three fields** (the interpreter's
 return value, the hook reply and, until its subtypes are annotated, the config value). The `any` ratchet starts at that count.
+
+### Named result records
+
+A closed named row uses `record(label = text, count = num)`. Field names are distinct identifiers. A literal key read preserves that slot's type. A key omitted from the declaration is not evidence for a value type. `schema_record` checks the field set and each value, independent of key order. For raw SQL rows, use `list(list(num|text|list(num)|null))`, where `list(num)` is a binary column and the outer two lists represent rows and cells. See `code/engine/io/db.dm` and `runtime/third_party/rust-g/src/sql.rs`.

@@ -148,10 +148,6 @@ impl Generator for VarSetters {
                     Some(declared)
                 };
                 let list_check = check.as_deref().is_some_and(|c| c == "/list" || c.starts_with(LIST_OF));
-                let check = match check {
-                    Some(c) if list_check && sem.name_facts().refuses_null(&sem, &path, name) => Some(format!("{NOT_NULL}{c}")),
-                    c => c,
-                };
                 // Test-only: the type is, or the declaration is in a test-only file or in the test branch of a conditional (a
                 // `#if defined(UNIT_TESTS)` global in a production file, a generated test fixture's ACTION variables): a production
                 // compile has no such variable, so its branch would be "undefined var" there.
@@ -166,6 +162,13 @@ impl Generator for VarSetters {
                                     .copied()
                                     .unwrap_or(false)
                         }));
+                // The production store census excludes test files. A bare test-only list
+                // starts null, so absence of a recorded null write proves nothing here.
+                let nullable_fixture = test && v.value.expression.is_none();
+                let check = match check {
+                    Some(c) if list_check && !nullable_fixture && sem.name_facts().refuses_null(&sem, &path, name) => Some(format!("{NOT_NULL}{c}")),
+                    c => c,
+                };
                 let e = rows.entry(path.clone()).or_default();
                 if test {
                     e.1.push((name.clone(), check));
@@ -247,7 +250,7 @@ impl Generator for VarSetters {
                 .map(|(name, _)| format!("\"{name}\""))
                 .collect();
             if !required.is_empty() {
-                out.line(format!("{ty}/requires_list_by_name(name)"));
+                out.line(format!("{ty}/requires_list_by_name(name as text)"));
                 out.line("\tswitch(name)");
                 for group in required.chunks(PART_BRANCHES) {
                     out.line(format!("\t\tif({})", group.join(", ")));
@@ -257,7 +260,7 @@ impl Generator for VarSetters {
                 out.blank();
             }
             if branches.len() <= PART_BRANCHES {
-                out.line(format!("{}/set_var_by_name(name, value)", ty));
+                out.line(format!("{}/set_var_by_name(name as text, value /*: field(name) */)", ty));
                 out.line("	switch(name)");
                 for (name, check) in branches {
                     branch(out, name, check.as_deref());
@@ -267,7 +270,7 @@ impl Generator for VarSetters {
                 return;
             }
             let parts: Vec<_> = branches.chunks(PART_BRANCHES).collect();
-            out.line(format!("{}/set_var_by_name(name, value)", ty));
+            out.line(format!("{}/set_var_by_name(name as text, value /*: field(name) */)", ty));
             for i in 1..=parts.len() {
                 out.line(format!("	. = set_var_by_name{}_part{}(name, value)", tag, i));
                 out.line("	if(!isnull(.))");
@@ -276,7 +279,7 @@ impl Generator for VarSetters {
             out.line("	return ..()");
             out.blank();
             for (i, part) in parts.iter().enumerate() {
-                out.line(format!("{}/proc/set_var_by_name{}_part{}(name, value)", ty, tag, i + 1));
+                out.line(format!("{}/proc/set_var_by_name{}_part{}(name as text, value /*: field(name) */)", ty, tag, i + 1));
                 out.line("	switch(name)");
                 for (name, check) in part.iter() {
                     branch(out, name, check.as_deref());
@@ -285,11 +288,11 @@ impl Generator for VarSetters {
             }
         };
         out.doc("The by-name writer's base: no variable of that name (tools/analyze/src/gens/var_setters.rs). TRUE when written, FALSE when refused.");
-        out.line("/datum/proc/set_var_by_name(name, value)");
+        out.line("/datum/proc/set_var_by_name(name as text, value /*: field(name) */)");
         out.line("	return FALSE");
         out.blank();
         out.doc("Whether set_var_by_name requires a list even when a relation is empty.");
-        out.line("/datum/proc/requires_list_by_name(name)");
+        out.line("/datum/proc/requires_list_by_name(name as text)");
         out.line("\treturn FALSE");
         out.blank();
         for (ty, (prod, _)) in &rows {

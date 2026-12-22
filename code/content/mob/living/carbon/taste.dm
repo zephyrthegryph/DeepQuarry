@@ -1,4 +1,4 @@
-/mob/living/carbon/proc/ingest(datum/reagents/from, datum/reagents/target, amount = 1, multiplier = 1, copy = 0) //we kind of 'sneak' a proc in here for ingesting stuff so we can play with it.
+/mob/living/carbon/proc/ingest(datum/reagents/from, datum/reagents/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num) as num //we kind of 'sneak' a proc in here for ingesting stuff so we can play with it.
 	if(COOLDOWN_FINISHED(cooldowns_view(src), taste_cooldown))
 		var/datum/reagents/temp = new(amount) //temporary holder used to analyse what gets transfered.
 		from.trans_to_holder(temp, amount, multiplier, 1)
@@ -20,13 +20,13 @@
 catalogue the 'taste strength' of each one
 calculate text size per text.
 */
-/datum/reagents/proc/generate_taste_message(mob/living/carbon/taster = null)
+/datum/reagents/proc/generate_taste_message(mob/living/carbon/taster = null) as text
 	var/minimum_percent = 15
 	if(ishuman(taster))
 		var/mob/living/carbon/human/H = taster
 		minimum_percent = round(15/(H.species.taste_sensitivity)) // Rule of fun! Synths can taste fine!
 
-	var/list/out = list()
+	var/list/out /*: list(text) */ = list()
 	var/list/tastes = list() //descriptor = strength
 	if(minimum_percent <= 100)
 		for(var/datum/reagent/R in reagent_list)

@@ -9,10 +9,10 @@
 	name = "solid rock"
 	desc = "This rock seems dense, impossible to drill."
 
-DECLARE_SHARED_CACHE(rock_border_overlays, GLOBAL_PROC_REF(build_rock_border_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(rock_border_overlays, GLOBAL_PROC_REF(build_rock_border_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for rock_border_overlays: the lip a rock wall shows toward an open tile on `direction`, one shared image per sprite and direction.
-/proc/build_rock_border_overlay(border_state, direction, offset)
+/proc/build_rock_border_overlay(border_state, direction as num, offset) as /image
 	var/image/new_cached_image = image(border_state, dir = direction, layer = ABOVE_TURF_LAYER)
 	switch(direction)
 		if(NORTH)
@@ -26,11 +26,11 @@ DECLARE_SHARED_CACHE(rock_border_overlays, GLOBAL_PROC_REF(build_rock_border_ove
 	return new_cached_image
 
 /// The prefix of the sprites of the rock's connections ("rock", "mossyrock").
-/turf/simulated/wall/solidrock/proc/rock_connection_prefix()
+/turf/simulated/wall/solidrock/proc/rock_connection_prefix() as text
 	return "rock"
 
 /// The sprite of its lip toward an open tile.
-/turf/simulated/wall/solidrock/proc/rock_border_state()
+/turf/simulated/wall/solidrock/proc/rock_border_state() as text
 	return rock_side
 
 /// A rock wall draws the connections it has with the rock around it and, on each side that is open (open_mask, kept by the adjacency index), a lip.
@@ -47,7 +47,7 @@ DECLARE_SHARED_CACHE(rock_border_overlays, GLOBAL_PROC_REF(build_rock_border_ove
 /// The cardinal sides of this rock that are open (a neighbour that is not dense), written by the adjacency index (code/game/turfs/turf_edges.dm).
 /turf/simulated/wall/solidrock/var/open_mask = 0 as num
 
-/turf/simulated/wall/solidrock/edges_changed(mask)
+/turf/simulated/wall/solidrock/edges_changed(mask /*: num */)
 	..()
 	var/open_sides = 0
 	for(var/direction in GLOB.cardinal)

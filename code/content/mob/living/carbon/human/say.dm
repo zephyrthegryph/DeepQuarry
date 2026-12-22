@@ -13,13 +13,13 @@
 
 	return ..()
 
-/mob/living/carbon/human/proc/forcesay(list/append)
+/mob/living/carbon/human/proc/forcesay(list/append /*: list(text) */) as null
 	if(stat == CONSCIOUS && client)
 		// The typed text is read from the client (a round trip): DX-exec answers forcesay_text().
 		dx_winget(src, client, "input", "text", PROC_REF(forcesay_text), append)
 
 /// dx_winget() callback for forcesay(): blurts out what was being typed, if still conscious.
-/mob/living/carbon/human/proc/forcesay_text(temp, list/append)
+/mob/living/carbon/human/proc/forcesay_text(temp as text, list/append) as null
 	if(stat == CONSCIOUS)
 		if(client)
 			var/virgin = 1	//has the text been modified yet?
@@ -137,16 +137,16 @@
 	return real_name
 
 
-/mob/living/carbon/human/proc/SetSpecialVoice(new_voice)
+/mob/living/carbon/human/proc/SetSpecialVoice(new_voice) as null
 	if(new_voice)
 		STATE_SET(src, human_misc, special_voice, new_voice)
 	return
 
-/mob/living/carbon/human/proc/UnsetSpecialVoice()
+/mob/living/carbon/human/proc/UnsetSpecialVoice() as null
 	STATE_SET(src, human_misc, special_voice, "")
 	return
 
-/mob/living/carbon/human/proc/GetSpecialVoice()
+/mob/living/carbon/human/proc/GetSpecialVoice() as text
 	return STATE_GET(src, human_misc, special_voice)
 
 /mob/living/carbon/human/handle_speech_problems(list/message_data)
@@ -182,11 +182,11 @@
 
 	. = ..(message_data)
 
-/mob/living/carbon/human/handle_message_mode(message_mode, list/message_pieces, verb, used_radios)
+/mob/living/carbon/human/handle_message_mode(message_mode as text, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text, used_radios /*: list(/obj/item/radio) */)
 	switch(message_mode)
 		if("intercom")
 			if(!restrained())
-				for(var/obj/item/radio/intercom/I in view(1))
+				for(var/obj/item/radio/intercom/I in exterior_seen(1))
 					I.talk_into(src, message_pieces, null, verb)
 					I.add_fingerprint(src)
 					used_radios += I

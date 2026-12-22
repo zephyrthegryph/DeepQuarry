@@ -35,18 +35,18 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 // verb list of every wild simple_mob in the round.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/on_holder_login_event(datum/act/notice/A)
+/datum/ai_brain/proc/on_holder_login_event(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/source = A.target
 	on_holder_login(source)
 
-/datum/ai_brain/proc/on_holder_login(mob/source)
+/datum/ai_brain/proc/on_holder_login(mob/source) as null
 	// A player-controlled mob is out of its pack (unless it is on autopilot): the pack never perceives or targets for it.
 	if(!autopilot)
 		leave_pack("player took over")
 
 /// The player left the mob: it goes back to an AI pack.
-/datum/ai_brain/proc/on_holder_logout_event(datum/act/notice/A)
+/datum/ai_brain/proc/on_holder_logout_event(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!pack && holder && !holder.client)
 		seek_pack()
@@ -56,12 +56,11 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 
 #define COMBAT_MOVE_ANSWER "move"
 #define COMBAT_TARGET_ANSWER "target"
-#define COMBAT_LATE_REFUSAL "late_refusal"
 #define COMBAT_SILENT_REFUSAL "selection unavailable"
 // ---------------------------------------------------------------------------
 
 /// The Use Combat Move menu entry shows on a player controlled mob that has an AI brain (a wild critter has no player to offer it to).
-/mob/living/proc/combat_move_ready(datum/act/op/A)
+/mob/living/proc/combat_move_ready(datum/act/op/A) /*returns: path*/
 	if(!ai_brain || !client)
 		return MSG(req_silent)
 	return null
@@ -71,10 +70,10 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 	return OP_OK
 
 /// Trigger one of your AI mob's special moves.
-/mob/living/proc/use_combat_move()
+/mob/living/proc/use_combat_move() as null
 	combat_move_stage(list())
 
-/mob/living/proc/combat_move_stage(list/state, datum/request/request)
+/mob/living/proc/combat_move_stage(list/state, datum/request/request) as null
 	var/reason = combat_actor_refusal(src)
 	if(reason)
 		combat_refusal_notice(src, reason)
@@ -86,7 +85,7 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 	var/list/options = list()  // label => list("type" = btype, "source" = source)
 	for(var/btype in ai_brain.effective_behaviors)
 		var/datum/ai_behavior/B = get_behavior(btype)
-		var/list/info = TYPE_TABLE_GET(B, get_player_verb_info)
+		var/list/info /*: list(text = num|text) */ = TYPE_TABLE_GET(B, get_player_verb_info)
 		if(!info)
 			continue
 		if(!B.applicable_to(src))
@@ -114,7 +113,7 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 
 	// Re-verify the source item is still held — the player may have dropped or
 	// swapped it during the tgui prompt.
-	var/list/held_items
+	var/list/held_items /*: list(/obj/item) */
 	if(B.requires_held_source && source)
 		held_items = get_all_held_items()
 	reason = combat_late_check(request, combat_source_refusal(B, source, held_items))
@@ -164,14 +163,14 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 /// prompt. Some behaviors have max_range = INFINITY; cap to client viewport.
 #define PLAYER_PROMPT_MAX_RANGE 14
 
-/proc/prompt_player_for_target(mob/living/user, datum/ai_behavior/B, atom/source, list/state, datum/request/request)
+/proc/prompt_player_for_target(mob/living/user, datum/ai_behavior/B, atom/source, list/state, datum/request/request) as /atom
 	if(!state)
 		state = list()
 	var/scan_range = min(B.max_range, PLAYER_PROMPT_MAX_RANGE)
 	switch(B.target_kind)
 		if(TARGET_MOB)
-			var/list/candidates = list()
-			for(var/mob/living/M in view(scan_range, user))
+			var/list/candidates /*: list(text = /mob/living|/obj/item) */ = list()
+			for(var/mob/living/M in exterior_seen(scan_range, user))
 				if(M == user || M.stat == DEAD)
 					continue
 				// Anti-grief: don't let a player-piloted mob fire its combat
@@ -180,7 +179,7 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 				// and ALLY (2) are filtered out.
 				if(user.ai_brain && user.ai_brain.disposition_to(M) >= DISPOSITION_FRIENDLY)
 					continue
-				candidates["[M] ([get_dist(user, M)] tiles)"] = M
+				candidates["[M] ([exterior_dist(user, M)] tiles)"] = M
 			var/reason = combat_late_check(request, combat_candidates_refusal(candidates, "No valid targets in range."))
 			if(reason)
 				combat_refusal_notice(user, reason)
@@ -203,9 +202,9 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 				return null
 			return result["target"]
 		if(TARGET_ITEM)
-			var/list/candidates = list()
-			for(var/obj/item/I in view(scan_range, user))
-				candidates["[I] ([get_dist(user, I)] tiles)"] = I
+			var/list/candidates /*: list(text = /mob/living|/obj/item) */ = list()
+			for(var/obj/item/I in exterior_seen(scan_range, user))
+				candidates["[I] ([exterior_dist(user, I)] tiles)"] = I
 			var/reason = combat_late_check(request, combat_candidates_refusal(candidates, "No valid items in range."))
 			if(reason)
 				combat_refusal_notice(user, reason)
@@ -233,17 +232,16 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 	var/reason = combat_actor_refusal(user)
 	if(reason)
 		return reason
-	return captured[COMBAT_LATE_REFUSAL]
+	return late_refusal
 
-/proc/open_combat_choice(mob/living/user, list/state, step, question, title, list/options)
+/proc/open_combat_choice(mob/living/user, list/state, step as text, question as text, title as text, list/options) as null
 	var/list/answers = state.Copy()
-	answers[COMBAT_LATE_REFUSAL] = null
 	var/list/labels = list()
 	for(var/label in options)
 		labels += label
 	open_request(user, /datum/prompt/choice/player_combat_move, TYPE_PROC_REF(/mob/living, combat_move_answered), answerer = user, captured = answers, step_name = step, question = question, title = title, choices = labels)
 
-/mob/living/proc/combat_move_answered(datum/act/request/A)
+/mob/living/proc/combat_move_answered(datum/act/request/A) as null
 	if(isnull(A.request.value) || A.request.last_error == "gone")
 		return
 	SStgui.update_uis(src)
@@ -255,13 +253,13 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 	combat_move_stage(state, A.request)
 
 /// Effect routing: records only the scalar result of a pure synchronous requirement.
-/proc/combat_late_check(datum/request/request, reason)
+/proc/combat_late_check(datum/request/request, reason as text) as text
 	if(!request)
 		return reason
-	request.captured[COMBAT_LATE_REFUSAL] = reason
+	request.late_refusal = reason
 	return request_recheck(request)
 
-/proc/combat_actor_refusal(mob/living/user)
+/proc/combat_actor_refusal(mob/living/user) as text
 	if(QDELETED(user))
 		return "gone"
 	if(!user.ai_brain)
@@ -270,34 +268,33 @@ TYPE_TABLE_DECLARE(/datum/ai_behavior, get_player_verb_info, null)
 		return "You can't move."
 	return null
 
-/proc/combat_options_refusal(list/options, picked)
+/proc/combat_options_refusal(list/options, picked) as text
 	if(!length(options))
 		return "You have no combat moves ready right now."
 	if(!isnull(picked) && (!picked || !options[picked]))
 		return COMBAT_SILENT_REFUSAL
 	return null
 
-/proc/combat_source_refusal(datum/ai_behavior/B, atom/source, list/held_items)
+/proc/combat_source_refusal(datum/ai_behavior/B, atom/source, list/held_items) as text
 	if(B.requires_held_source && (!source || !(source in held_items)))
 		return "[B.name]: you're no longer holding the required item."
 	return null
 
-/proc/combat_candidates_refusal(list/candidates, empty_reason)
+/proc/combat_candidates_refusal(list/candidates, empty_reason as text) as text
 	return length(candidates) ? null : empty_reason
 
-/proc/combat_target_refusal(mob/living/user, datum/ai_behavior/B, atom/target)
+/proc/combat_target_refusal(mob/living/user, datum/ai_behavior/B, atom/target) as text
 	if(QDELETED(target))
 		return COMBAT_SILENT_REFUSAL
-	var/dist = get_dist(user, target)
+	var/dist = exterior_dist(user, target)
 	if(dist < B.min_range || dist > B.max_range)
 		return "[B.name]: out of range ([dist] tiles)."
 	return null
 
-/proc/combat_refusal_notice(mob/living/user, reason)
+/proc/combat_refusal_notice(mob/living/user, reason as text) as null
 	if(reason && reason != "gone" && reason != COMBAT_SILENT_REFUSAL)
 		to_chat(user, span_warning(reason))
 
 #undef COMBAT_MOVE_ANSWER
 #undef COMBAT_TARGET_ANSWER
-#undef COMBAT_LATE_REFUSAL
 #undef COMBAT_SILENT_REFUSAL

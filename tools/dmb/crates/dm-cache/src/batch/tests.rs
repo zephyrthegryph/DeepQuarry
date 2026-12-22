@@ -213,3 +213,46 @@ fn compressed_streamed_segment_matches_the_encoder_and_retained_stages_stay_verb
         expected_bytes
     );
 }
+
+#[test]
+fn producer_packing_matches_serial_spool_and_preserves_errors() {
+    let directory = Directory::new();
+    let cache = directory.cache();
+    let framed = crate::encode_variants(&[vec![42; 16384]]).unwrap();
+    let multi = crate::encode_variants(&[vec![8; 2048], vec![10; 2048]]).unwrap();
+    let records = [record(1, &framed), record(2, &multi), record(3, &[9; 8192])];
+    let mut serial = cache.batch_spool().unwrap();
+    let mut parallel = cache.batch_spool().unwrap();
+    for value in records {
+        serial.append(value.clone()).unwrap();
+        parallel.append_prepared(PreparedAppend::new(value)).unwrap();
+    }
+    assert_eq!(serial.finish().unwrap().segment, parallel.finish().unwrap().segment);
+    let mut broken = cache.batch_spool().unwrap();
+    assert!(broken.append_prepared(PreparedAppend::new(record(4, b"DMCVAR01"))).is_err());
+    assert!(broken.append(record(5, b"later")).is_err());
+}
+
+#[test]
+fn queued_blocks_are_drained_before_comparison_direct_writes_and_publication() {
+    let directory = Directory::new();
+    let cache = directory.cache();
+    let mut spool = cache.batch_spool().unwrap();
+    let mut first = None;
+    for n in 0..48 {
+        let extent = spool.write(&vec![n; BLOCK / 2]).unwrap();
+        first.get_or_insert(extent);
+    }
+    assert!(spool.equal(first.unwrap(), &vec![0; BLOCK / 2]).unwrap());
+    let a = spool.write(&vec![42; BLOCK - 1]).unwrap();
+    let b = spool.write(&vec![43; BLOCK + 1]).unwrap();
+    assert!(spool.equal(a, &vec![42; BLOCK - 1]).unwrap());
+    assert!(spool.equal(b, &vec![43; BLOCK + 1]).unwrap());
+    for n in 0..8 {
+        spool.write(&vec![n; BLOCK / 2]).unwrap();
+    }
+    spool.append(record(99, b"last")).unwrap();
+    assert_eq!(spool.finish().unwrap().records, 1);
+    let snapshot = cache.snapshot().unwrap();
+    assert_eq!(snapshot.get(record(99, b"").key, |_, _| Ok(())).unwrap().payload, b"last");
+}

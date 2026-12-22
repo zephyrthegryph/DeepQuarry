@@ -1,7 +1,7 @@
 /mob/living/silicon/ai
 
 /// Death is decided by the AI machine plan; this is the one pass that follows it.
-/mob/living/silicon/ai/on_death(gibbed)
+/mob/living/silicon/ai/on_death(gibbed as num)
 	. = ..()
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(deployed_shell)
@@ -19,7 +19,7 @@
 
 	set_density(TRUE)
 
-/mob/living/silicon/ai/on_revived(reason, datum/source)
+/mob/living/silicon/ai/on_revived(reason as text, datum/source)
 	. = ..()
 	add_ai_verbs(src)
 	GLOB.cameranet.updateVisibility(src, 0)

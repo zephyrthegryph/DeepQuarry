@@ -78,7 +78,7 @@ async function floatOut(nextUpdateAfterMs: number) {
   store.set(suspendedAtom, false);
   store.set(configAtom, config('554,723'));
   render(
-    <Window title="Chat" width={520} height={640}>
+    <Window title="Chat" width={520} height={640} sizing="persistent">
       <Window.Content>chat</Window.Content>
     </Window>,
   );

@@ -5,7 +5,7 @@
 /datum/unit_test/engine/interim_illusionary_fall_cleanup/empty
 	with_victim = FALSE
 
-/datum/unit_test/engine/interim_illusionary_fall_cleanup/run_engine(list/made)
+/datum/unit_test/engine/interim_illusionary_fall_cleanup/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/victim
 	if(with_victim)

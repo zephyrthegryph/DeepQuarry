@@ -1,6 +1,6 @@
-GLOBAL_LIST_EMPTY(archive_diseases)
+GLOBAL_LIST_EMPTY(archive_diseases) //: list(text = /datum/affliction/contagion/engineered)
 
-GLOBAL_LIST_INIT(advance_cures, list(
+GLOBAL_LIST_INIT(advance_cures, list( //: list(list(text))
 	list(REAGENT_ID_WATER, REAGENT_ID_NUTRIMENT, REAGENT_ID_IRON),
 	list(REAGENT_ID_ETHANOL, REAGENT_ID_RADIUM, REAGENT_ID_POTASSIUM, REAGENT_ID_LITHIUM),
 	list(REAGENT_ID_SODIUMCHLORIDE, REAGENT_ID_NICOTINE, REAGENT_ID_BLISS),
@@ -27,12 +27,12 @@ GLOBAL_LIST_INIT(advance_cures, list(
 	// lists the engineered family through its traits, not per subtype.
 	catalogued = FALSE
 
-	var/resistance
-	var/stealth
-	var/stage_rate
-	var/transmission
-	var/threat
-	var/speed
+	var/resistance as num|null
+	var/stealth //: num|null
+	var/stage_rate as num|null
+	var/transmission //: num|null
+	var/threat //: num|null
+	var/speed //: num|null
 
 	var/mutability = 1 as num
 	var/keepid = FALSE as num
@@ -41,7 +41,7 @@ GLOBAL_LIST_INIT(advance_cures, list(
 	/// The strain's composition: /datum/viral_trait instances (each carries
 	/// its per-strain state: neutered, power, thresholds). This is the
 	/// strain's variant data; GetDiseaseID() is derived from it.
-	var/list/symptoms = list() // ALLOW(instance_list): d: every engineered strain has traits
+	var/list/symptoms = list() /* ALLOW(instance_list): d: every engineered strain has traits */ //: list(/datum/viral_trait)
 
 	var/s_processing = FALSE as num
 	var/id = "" as text|null //: text
@@ -49,7 +49,7 @@ GLOBAL_LIST_INIT(advance_cures, list(
 CAPABILITIES(/datum/affliction/contagion/engineered)
 	owns_many(nameof(symptoms))
 
-/datum/affliction/contagion/engineered/New(process = TRUE, datum/affliction/contagion/engineered/D)
+/datum/affliction/contagion/engineered/New(process = TRUE as num, datum/affliction/contagion/engineered/D)
 	if(istype(D))
 		for(var/datum/viral_trait/S in D.symptoms)
 			rel_add(src, nameof(symptoms), new S.type)
@@ -61,7 +61,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	return
 
 // ends the strain's running traits and deletes the traits it owns.
-/datum/affliction/contagion/engineered/on_destroy(force)
+/datum/affliction/contagion/engineered/on_destroy(force as num)
 	if(s_processing)
 		for(var/datum/viral_trait/S in symptoms)
 			S.End(src)
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 		S.OnDeath(src)
 	..()
 
-/datum/affliction/contagion/engineered/OnStageChange(old_stage)
+/datum/affliction/contagion/engineered/OnStageChange(old_stage as num|text)
 	for(var/datum/viral_trait/S as anything in symptoms)
 		S.OnStageChange(src)
 
@@ -128,23 +128,23 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	A.Refresh()
 	return A
 
-/datum/affliction/contagion/engineered/proc/Mix(datum/affliction/contagion/engineered/D)
+/datum/affliction/contagion/engineered/proc/Mix(datum/affliction/contagion/engineered/D) as null
 	if(!(IsSame(D)))
-		var/list/possible_symptoms = shuffle(D.symptoms)
+		var/list/possible_symptoms /*: list(/datum/viral_trait) */ = shuffle(D.symptoms)
 		for(var/datum/viral_trait/S in possible_symptoms)
 			AddSymptom(S.Copy())
 
-/datum/affliction/contagion/engineered/proc/HasSymptom(datum/viral_trait/S)
+/datum/affliction/contagion/engineered/proc/HasSymptom(datum/viral_trait/S) as num
 	for(var/datum/viral_trait/symp in symptoms)
 		if(symp.id == S.id)
 			return 1
 	return 0
 
-/datum/affliction/contagion/engineered/proc/GenerateSymptomsBySeverity(sev_min, sev_max, amount = 1)
+/datum/affliction/contagion/engineered/proc/GenerateSymptomsBySeverity(sev_min as num, sev_max as num, amount = 1 as num) as /list /*returns: list(/datum/viral_trait)*/
 
-	var/list/generated = list()
+	var/list/generated /*: list(/datum/viral_trait) */ = list()
 
-	var/list/possible_symptoms = list()
+	var/list/possible_symptoms /*: list(/datum/viral_trait) */ = list()
 	for(var/symp in GLOB.viral_trait_types)
 		var/datum/viral_trait/S = proto_of(symp)
 		if(S.threat >= sev_min && S.threat <= sev_max)
@@ -163,12 +163,12 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 
 	return generated
 
-/datum/affliction/contagion/engineered/proc/GenerateSymptoms(level_min, level_max, amount_get = 0)
+/datum/affliction/contagion/engineered/proc/GenerateSymptoms(level_min as num, level_max as num, amount_get = 0 as num) as /list /*returns: list(/datum/viral_trait)*/
 
-	var/list/generated = list()
+	var/list/generated /*: list(/datum/viral_trait) */ = list()
 
 	// Generate symptoms. By default, we only choose non-deadly symptoms.
-	var/list/possible_symptoms = list()
+	var/list/possible_symptoms /*: list(/datum/viral_trait) */ = list()
 	for(var/symp in GLOB.viral_trait_types)
 		var/datum/viral_trait/S = proto_of(symp)
 		if(S.level >= level_min && S.level <= level_max)
@@ -194,7 +194,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 
 	return generated
 
-/datum/affliction/contagion/engineered/proc/Refresh(new_name = FALSE, archive = FALSE)
+/datum/affliction/contagion/engineered/proc/Refresh(new_name = FALSE as num, archive = FALSE as num) as null
 	GenerateProperties()
 	AssignProperties()
 	if(s_processing && length(symptoms))
@@ -231,7 +231,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 			set_name(actual_name)
 
 
-/datum/affliction/contagion/engineered/proc/GenerateProperties()
+/datum/affliction/contagion/engineered/proc/GenerateProperties() as null
 	resistance = 0
 	stealth = 0
 	stage_rate = 0
@@ -266,7 +266,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 
 	threat += (max(c2sev, c3sev) + c1sev)
 
-/datum/affliction/contagion/engineered/proc/AssignProperties()
+/datum/affliction/contagion/engineered/proc/AssignProperties() as null
 
 	if(global_flag_check(virus_modifiers, DORMANT) || stealth >= 2)
 		set_visibility_flags(visibility_flags | HIDDEN_SCANNER)
@@ -285,7 +285,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	// longer to fight them off on their own.
 	immunogenicity = clamp(1 - (0.05 * resistance), 0.25, 1.5)
 
-/datum/affliction/contagion/engineered/proc/SetSpread()
+/datum/affliction/contagion/engineered/proc/SetSpread() as null
 	if(global_flag_check(virus_modifiers, FALTERED))
 		set_spread_flags(DISEASE_SPREAD_FALTERED)
 		set_spread_text("Intentional Injection")
@@ -304,7 +304,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 				set_spread_flags(DISEASE_SPREAD_BLOOD | DISEASE_SPREAD_FLUIDS | DISEASE_SPREAD_CONTACT)
 				set_spread_text("On Contact")
 
-/datum/affliction/contagion/engineered/proc/SetDanger(level_sev)
+/datum/affliction/contagion/engineered/proc/SetDanger(level_sev as num) as null
 
 	switch(level_sev)
 
@@ -329,7 +329,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 		else
 			danger = "Unknown"
 
-/datum/affliction/contagion/engineered/proc/GenerateCure()
+/datum/affliction/contagion/engineered/proc/GenerateCure() as null
 	if(GLOB.archive_diseases[id])
 		var/datum/affliction/contagion/engineered/archived = GLOB.archive_diseases[id]
 		cures = archived.cures
@@ -345,7 +345,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	return
 
 // Randomly generate a symptom, has a chance to lose or gain a symptom.
-/datum/affliction/contagion/engineered/proc/Evolve(min_level, max_level, ignore_mutable = FALSE)
+/datum/affliction/contagion/engineered/proc/Evolve(min_level as num, max_level as num, ignore_mutable = FALSE as num) as null
 	if(global_flag_check(virus_modifiers, IMMUTABLE) && !ignore_mutable)
 		return
 	var/s = safepick(GenerateSymptoms(min_level, max_level, 1))
@@ -355,7 +355,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	return
 
 // Randomly generates a symptom from a given list, has a chance to lose or gain a symptom.
-/datum/affliction/contagion/engineered/proc/PickyEvolve(list/datum/viral_trait/D, ignore_mutable = FALSE)
+/datum/affliction/contagion/engineered/proc/PickyEvolve(list/datum/viral_trait/D, ignore_mutable = FALSE as num) as null
 	if(global_flag_check(virus_modifiers, IMMUTABLE) && !ignore_mutable)
 		return
 	var/s = safepick(D)
@@ -365,7 +365,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	return
 
 // Randomly remove a symptom.
-/datum/affliction/contagion/engineered/proc/Devolve(ignore_mutable = FALSE)
+/datum/affliction/contagion/engineered/proc/Devolve(ignore_mutable = FALSE as num) as null
 	if(global_flag_check(virus_modifiers, IMMUTABLE) && !ignore_mutable)
 		return
 	if(length(symptoms) > 1)
@@ -376,7 +376,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	return
 
 // Randomly neuter a symptom.
-/datum/affliction/contagion/engineered/proc/Neuter(ignore_mutable = FALSE)
+/datum/affliction/contagion/engineered/proc/Neuter(ignore_mutable = FALSE as num) as null
 	if(global_flag_check(virus_modifiers, IMMUTABLE) && !ignore_mutable)
 		return
 	if(length(symptoms))
@@ -385,7 +385,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 			NeuterSymptom(s)
 
 // Falter the disease, making it non-spreadable.
-/datum/affliction/contagion/engineered/proc/Falter()
+/datum/affliction/contagion/engineered/proc/Falter() as null
 	if(global_flag_check(virus_modifiers, FALTERED))
 		return
 	else
@@ -394,7 +394,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 		set_spread_text("Intentional Injection")
 
 // Name the disease.
-/datum/affliction/contagion/engineered/proc/AssignName(new_name = "Unknown")
+/datum/affliction/contagion/engineered/proc/AssignName(new_name = "Unknown" as text) as null
 	Refresh()
 	var/datum/affliction/contagion/engineered/A = GLOB.archive_diseases[GetDiseaseID()]
 	A.set_name(new_name)
@@ -415,13 +415,13 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 		id = result
 	return id
 
-/datum/affliction/contagion/engineered/proc/Finalize()
+/datum/affliction/contagion/engineered/proc/Finalize() as null
 	for(var/datum/viral_trait/S in symptoms)
 		S.OnAdd(src)
 
 // Add a symptom, if it is over the limit (with a small chance to be able to go over)
 // we take a random symptom away and add the new one.
-/datum/affliction/contagion/engineered/proc/AddSymptom(datum/viral_trait/S)
+/datum/affliction/contagion/engineered/proc/AddSymptom(datum/viral_trait/S) as null
 
 	if(HasSymptom(S))
 		return
@@ -434,19 +434,19 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	Refresh()
 
 // Simply removes the symptom.
-/datum/affliction/contagion/engineered/proc/RemoveSymptom(datum/viral_trait/S)
+/datum/affliction/contagion/engineered/proc/RemoveSymptom(datum/viral_trait/S) as null
 	own_take_member(src, nameof(symptoms), S)
 	return
 
 // Neuters a symptom, allowing it only for stats.
-/datum/affliction/contagion/engineered/proc/NeuterSymptom(datum/viral_trait/S)
+/datum/affliction/contagion/engineered/proc/NeuterSymptom(datum/viral_trait/S) as null
 	if(!S.neutered)
 		S.neutered = TRUE
 		S.name += " (neutered)"
 		S.OnRemove(src)
 
-/datum/affliction/contagion/engineered/try_infect(mob/living/infectee, make_copy = TRUE)
-	var/list/advance_diseases = list()
+/datum/affliction/contagion/engineered/try_infect(mob/living/infectee, make_copy = TRUE as num)
+	var/list/advance_diseases /*: list(/datum/affliction/contagion/engineered) */ = list()
 	var/channel = check_channel()
 	for(var/datum/affliction/contagion/engineered/disease in infectee.get_contagions())
 		var/other_channel = disease.check_channel()
@@ -468,7 +468,7 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 		return FALSE
 	return infect(infectee, make_copy)
 
-/datum/affliction/contagion/engineered/proc/check_channel()
+/datum/affliction/contagion/engineered/proc/check_channel() as num
 	switch(threat)
 		if(-INFINITY to 0)
 			return 1
@@ -480,9 +480,9 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 			return 2
 
 // Mix a list of advance diseases and return the mixed result.
-/proc/Advance_Mix(list/D_list)
+/proc/Advance_Mix(list/D_list /*: list(/datum/affliction/contagion/engineered) */) as /datum/affliction/contagion
 
-	var/list/diseases = list()
+	var/list/diseases /*: list(/datum/affliction/contagion|null) */ = list()
 
 	for(var/datum/affliction/contagion/engineered/A in D_list)
 		if(global_flag_check(A.virus_modifiers, IMMUTABLE))
@@ -512,9 +512,9 @@ CAPABILITIES(/datum/affliction/contagion/engineered)
 	to_return.Refresh(new_name = TRUE)
 	return to_return
 
-/proc/SetViruses(datum/reagent/R, list/data)
+/proc/SetViruses(datum/reagent/R, list/data) as null
 	if(data)
-		var/list/preserve = list()
+		var/list/preserve /*: list(/datum/affliction/contagion|null) */ = list()
 		if(istype(data) && data["viruses"])
 			for(var/datum/affliction/contagion/A in data["viruses"])
 				preserve += A.Copy()
@@ -540,14 +540,14 @@ CAPABILITIES(/datum/admin_virus_creation)
 	owns_one(nameof(strain), /datum/affliction/contagion/engineered)
 	owns_one(nameof(candidate), /datum/viral_trait)
 
-/datum/admin_virus_creation/proc/prepare_strain()
+/datum/admin_virus_creation/proc/prepare_strain() as /datum/affliction/contagion/engineered
 	if(!strain)
 		rel_set(src, nameof(strain), new /datum/affliction/contagion/engineered(0, null))
 		own_clear(strain, nameof(strain.symptoms), OWN_DELETE)
 	return strain
 
 /// The request schema provides a trait path. Duplicate answers never spend a slot or loop internally.
-/datum/admin_virus_creation/proc/select_symptom(symptom_type)
+/datum/admin_virus_creation/proc/select_symptom(symptom_type /*: path */) as num
 	if(QDELETED(strain) || remaining <= 0 || !ispath(symptom_type, /datum/viral_trait))
 		return FALSE
 	rel_set(src, nameof(candidate), new symptom_type)
@@ -558,7 +558,7 @@ CAPABILITIES(/datum/admin_virus_creation)
 	remaining -= 1
 	return TRUE
 
-/datum/admin_virus_creation/proc/retire()
+/datum/admin_virus_creation/proc/retire() as null
 	spent(src)
 
 /datum/prompt/choice/admin_virus_creation
@@ -587,15 +587,15 @@ CAPABILITIES(/datum/admin_virus_creation)
 	var/datum/admin_virus_creation/creation = owner
 	return QDELETED(creation.strain) ? "draft is gone" : null
 
-/datum/admin_virus_creation/proc/ask_symptom(client/user)
+/datum/admin_virus_creation/proc/ask_symptom(client/user) as null
 	var/mob/answerer = user?.mob
 	if(QDELETED(answerer))
 		retire()
 		return
-	var/list/options = list("Done") + GLOB.viral_trait_types.Copy()
+	var/list/options /*: list(path|text) */ = list("Done") + GLOB.viral_trait_types.Copy()
 	open_request(src, /datum/prompt/choice/admin_virus_creation, PROC_REF(symptom_chosen), answerer = answerer, question = "Choose a symptom to add ([remaining] remaining)", title = "Choose a Symptom", choices = options)
 
-/datum/admin_virus_creation/proc/symptom_chosen(datum/act/request/A)
+/datum/admin_virus_creation/proc/symptom_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
@@ -619,7 +619,7 @@ CAPABILITIES(/datum/admin_virus_creation)
 		return
 	open_request(src, /datum/prompt/text/admin_virus_creation, PROC_REF(name_chosen), answerer = answerer)
 
-/datum/admin_virus_creation/proc/name_chosen(datum/act/request/A)
+/datum/admin_virus_creation/proc/name_chosen(datum/act/request/A) as null
 	if(!A.answer || !A.request.value)
 		retire()
 		return
@@ -637,7 +637,7 @@ CAPABILITIES(/datum/admin_virus_creation)
 		return
 	open_request(src, /datum/prompt/choice/admin_virus_creation, PROC_REF(infectee_chosen), answerer = answerer, question = "Choose infectee", title = "Infectees", choices = REGISTRY_MEMBERS(REGISTRY_HUMANS))
 
-/datum/admin_virus_creation/proc/infectee_chosen(datum/act/request/A)
+/datum/admin_virus_creation/proc/infectee_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
@@ -649,14 +649,14 @@ CAPABILITIES(/datum/admin_virus_creation)
 	var/datum/affliction/contagion/engineered/D = strain
 	if(!H.has_contagion(D))
 		H.force_contagion(D)
-	var/list/name_symptoms = list()
+	var/list/name_symptoms /*: list(text) */ = list()
 	for(var/datum/viral_trait/S in D.symptoms)
 		name_symptoms += S.name
 	message_admins("[key_name_admin(user)] has triggered a custom virus outbreak of [D.name]! It has these symptoms: [english_list(name_symptoms)]")
 	log_admin("[key_name_admin(user)] infected [key_name_admin(H)] with [D.name]. It has these symptoms: [english_list(name_symptoms)]")
 	retire()
 
-/datum/affliction/contagion/engineered/infect(mob/living/infectee, make_copy = TRUE)
+/datum/affliction/contagion/engineered/infect(mob/living/infectee, make_copy = TRUE as num)
 	var/datum/affliction/contagion/engineered/A = make_copy ? Copy() : src
 	if(!initial && !global_flag_check(A.virus_modifiers, IMMUTABLE) && (spread_flags & DISEASE_SPREAD_FLUIDS))
 		var/minimum = 1
@@ -678,7 +678,7 @@ CAPABILITIES(/datum/admin_virus_creation)
 /*
 *	Generates a random name for a disease, depending on where it comes from
 */
-/datum/affliction/contagion/engineered/proc/random_disease_name(atom/diseasesource)
+/datum/affliction/contagion/engineered/proc/random_disease_name(atom/diseasesource) as text
 
 	if(length(symptoms) == 1)
 		var/datum/viral_trait/main_symptom = symptoms[1]
@@ -686,10 +686,10 @@ CAPABILITIES(/datum/admin_virus_creation)
 			return main_symptom.name
 
 	// Prefixes. These need a space right after.
-	var/list/prefixes = list("Spacer's ", "Space ", "Infectious ","Viral ", "The ", "[capitalize(prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female))]'s ", "[capitalize(pick(GLOB.last_names))]'s ", "Acute ")
-	var/list/bodies = list(pick("[capitalize(prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female))]", "[pick(GLOB.last_names)]"), "Space", "Disease", "Noun", "Cold", "Germ", "Virus")
+	var/list/prefixes /*: list(text) */ = list("Spacer's ", "Space ", "Infectious ","Viral ", "The ", "[capitalize(prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female))]'s ", "[capitalize(pick(GLOB.last_names))]'s ", "Acute ")
+	var/list/bodies /*: list(text) */ = list(pick("[capitalize(prob(50) ? pick(GLOB.first_names_male) : pick(GLOB.first_names_female))]", "[pick(GLOB.last_names)]"), "Space", "Disease", "Noun", "Cold", "Germ", "Virus")
 	// These might need some space before the word, depends on what you want to add.
-	var/list/suffixes = list("ism", "itis", "osis", "itosis", " #[rand(1,10000)]", "-[rand(1,100)]", "s", "y", " Virus", " Bug", " Infection", " Disease", " Complex", " Syndrome", " Sickness")
+	var/list/suffixes /*: list(text) */ = list("ism", "itis", "osis", "itosis", " #[rand(1,10000)]", "-[rand(1,100)]", "s", "y", " Virus", " Bug", " Infection", " Disease", " Complex", " Syndrome", " Sickness")
 
 	if(stealth >=2)
 		prefixes += "Crypto "

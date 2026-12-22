@@ -48,7 +48,7 @@
 	var/is_default = FALSE as num           // Should this entry be considered the default for its type?
 	var/icon = 'icons/mob/human.dmi' // Which icon to get the underwear from
 	var/icon_state as text|null                   // And the particular item state
-	var/list/tweaks         // Underwear customizations.
+	var/list/tweaks /* Underwear customizations. */ //: list(/datum/gear_tweak/color)
 	var/has_color = FALSE as num
 
 /datum/category_item/underwear/New()
@@ -60,10 +60,10 @@
 		return "~"+name
 	return name
 
-/datum/category_item/underwear/proc/is_default(gender)
+/datum/category_item/underwear/proc/is_default(gender as text) as num
 	return is_default
 
-/datum/category_item/underwear/proc/generate_image(list/metadata, layer = FLOAT_LAYER, digitigrade = FALSE)
+/datum/category_item/underwear/proc/generate_image(list/metadata, layer = FLOAT_LAYER as num, digitigrade = FALSE as num) as /image
 	if(!icon_state)
 		return
 

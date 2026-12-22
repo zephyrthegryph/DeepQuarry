@@ -4,20 +4,20 @@
 // its caches on first use (SSskybox.ready()). The API is in skybox_api.dm.
 SYSTEM_DEF(skybox)
 	name = "Space skybox"
-	var/static/list/skybox_cache = list() // ALLOW(cache): service-owned appearance tables with paired index lists
+	var/static/list/skybox_cache = list() /* ALLOW(cache): service-owned appearance tables with paired index lists */ //: list(text = /image|null)
 
 	var/static/mutable_appearance/normal_space
-	var/static/list/dust_cache = list() // ALLOW(cache): service-owned appearance tables with paired index lists
+	var/static/list/dust_cache = list() /* ALLOW(cache): service-owned appearance tables with paired index lists */ //: list(text = /mutable_appearance)
 	/// dust_cache as a flat list: dust_by_index[n + 1] is dust_cache["[n]"]. Space turfs
 	/// pick one each at map load, so the index skips building a string key per turf.
-	var/static/list/dust_by_index = list()
-	var/static/list/speedspace_cache = list() // ALLOW(cache): service-owned appearance tables
-	var/static/list/mapedge_cache = list() // ALLOW(cache): service-owned appearance tables
-	var/static/list/phase_shift_by_x = list()
-	var/static/list/phase_shift_by_y = list()
+	var/static/list/dust_by_index = list() //: list(/mutable_appearance)
+	var/static/list/speedspace_cache = list() /* ALLOW(cache): service-owned appearance tables */ //: list(text = /mutable_appearance)
+	var/static/list/mapedge_cache = list() /* ALLOW(cache): service-owned appearance tables */ //: list(text = /mutable_appearance)
+	var/static/list/phase_shift_by_x = list() //: list(num)
+	var/static/list/phase_shift_by_y = list() //: list(num)
 	/// The starlight config value (number/starlight), read once for every space turf a map load makes; null until read. Dropped when the config
 	/// loads or the entry is set (starlight_forget()).
-	var/starlight
+	var/starlight //: num|null
 
 /datum/system/skybox/OnConfigLoad()
 	starlight_forget()
@@ -104,10 +104,10 @@ SYSTEM_DEF(skybox)
 
 		mapedge_cache["[dir]"] = MA
 
-/datum/system/skybox/proc/generate_skybox(z)
+/datum/system/skybox/proc/generate_skybox(z as num) as /image
 	var/datum/skybox_settings/settings = using_map.get_skybox_datum(z)
 
-	var/new_overlays = list()
+	var/list/new_overlays = list()
 
 	var/image/res = image(settings.icon)
 	res.appearance_flags = KEEP_TOGETHER

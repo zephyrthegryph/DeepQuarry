@@ -16,7 +16,7 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 	species_strength = alist(IS_SLIME = 0.15) // threshold ~1/6; evens to 3 as they are 'small' for flaps
 
-/datum/reagent/soporific/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/soporific/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/threshold = 1
 	if(M.species.chem_strength_tox > 0) //Closer to 0 means they're more resistant to toxins. Higher than 1 means they're weaker to toxins.
 		threshold /= M.species.chem_strength_tox

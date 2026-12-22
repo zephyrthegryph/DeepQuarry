@@ -20,10 +20,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 /// The values of one trait kind for one type (shared, read-only) or one holder (its override).
 /datum/type_trait
 	/// The entry kind this trait is declared by.
-	var/kind
+	var/kind //: text|null
 
 /// Sets the values an entry names (null arguments are left as they are: inherited, or the datum's default).
-/datum/type_trait/proc/apply_args(list/named)
+/datum/type_trait/proc/apply_args(list/named) as null
 	for(var/name in named)
 		if(isnull(named[name]))
 			continue // not named: inherited
@@ -35,11 +35,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 			declare_report("type_traits.dm: [src.type].[name] refused the engine's value: it does not fit the var's declared type")
 
 /// Writes this trait's values into `into` (a fresh one of the same type). A subtype copies its own vars.
-/datum/type_trait/proc/copy_values(datum/type_trait/into)
+/datum/type_trait/proc/copy_values(datum/type_trait/into) as null
 	return
 
 /// A copy the holder may write (type_trait_own()).
-/datum/type_trait/proc/copy()
+/datum/type_trait/proc/copy() as /datum/type_trait
 	var/datum/type_trait/made = new type
 	made.kind = kind
 	copy_values(made)
@@ -55,7 +55,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 	/// The base type the kind is declared on (a holder outside it has no such trait).
 	var/base_type = /datum //: path
 	/// Old var name -> field: the base-type vars the trait replaced, which a map edit or VV may still name ("active_power_usage" = "active").
-	var/list/var_names
+	var/list/var_names //: list(text = text)
 
 /// A subtype's configure(kind(...)) over the inherited declaration: what it does not name stays.
 /datum/entry_engine/type_trait/merge(datum/entry/old, datum/entry/changes)
@@ -75,20 +75,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_trait)
 
 /// Interned declaring entry's signature (its kind included) => the type trait built from it: built the first time a table holding the entry is read,
 /// never invalidated (entries are immutable).
-DECLARE_SHARED_CACHE(type_traits_of_entry, GLOBAL_PROC_REF(type_trait_build), SC_NEVER)
+DECLARE_SHARED_CACHE(type_traits_of_entry, GLOBAL_PROC_REF(type_trait_build), SC_NEVER) //: list(text = /datum/type_trait)
 
 /// The type_traits_of_entry builder: a trait of `trait_type` holding entry `E`'s arguments.
-/proc/type_trait_build(datum/entry/E, trait_type) as /datum/type_trait
+/proc/type_trait_build(datum/entry/E, trait_type /*: path */) as /datum/type_trait
 	var/datum/type_trait/made = new trait_type
 	made.kind = E.kind
 	made.apply_args(E.args)
 	return made
 
 /// kind -> the trait a type with no declaration reads (the datum's defaults).
-GLOBAL_LIST_EMPTY(type_trait_defaults)
+GLOBAL_LIST_EMPTY(type_trait_defaults) //: list(text = /datum/type_trait)
 
 /// The trait of `kind` that `holder` reads: its own override, else its type's declaration, else the kind's defaults. Read only.
-/proc/type_trait_of(datum/holder, kind) as /datum/type_trait
+/proc/type_trait_of(datum/holder, kind as text) as /datum/type_trait
 	READS_FROM() // the domain's reader names the key it reads as (READS_AS), and its setters publish it
 	if(isnull(holder))
 		return type_trait_default(kind) // a read through an empty slot (worn?.x): the kind's defaults
@@ -105,21 +105,21 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 	return type_trait_default(kind)
 
 /// The trait of `kind` that `type` declares (no instance), or the kind's defaults.
-/proc/type_trait_of_type(type, kind) as /datum/type_trait
+/proc/type_trait_of_type(type /*: path */, kind as text) as /datum/type_trait
 	READS_FROM() // declared per type: constant once built
 	return type_trait_shared(type, kind) || type_trait_default(kind)
 
 /// The shared trait of `kind` that `type`'s table declares, or null.
-/proc/type_trait_shared(type, kind) as /datum/type_trait
+/proc/type_trait_shared(type /*: path */, kind as text) as /datum/type_trait
 	return static_built_of(static_table_of(type), kind)
 
 /// The kind's defaults (a type under no declaration).
-/proc/type_trait_default(kind) as /datum/type_trait
+/proc/type_trait_default(kind as text) as /datum/type_trait
 	var/datum/type_trait/known = GLOB.type_trait_defaults[kind]
 	if(known)
 		return known
 	var/trait_type = /datum/type_trait
-	for(var/datum/entry_engine/type_trait/engine_type as anything in subtypesof(/datum/entry_engine/type_trait))
+	for(var/datum/entry_engine/type_trait/engine_type /*: path /datum/entry_engine/type_trait */ as anything in subtypesof(/datum/entry_engine/type_trait))
 		if(engine_type::kind == kind)
 			trait_type = engine_type::trait_type
 			break
@@ -129,7 +129,7 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 	return made
 
 /// `holder`'s own copy of its trait of `kind`, made on first use (copy on write): the one a domain's setter writes.
-/proc/type_trait_own(datum/holder, kind) as /datum/type_trait
+/proc/type_trait_own(datum/holder, kind as text) as /datum/type_trait
 	var/datum/type_trait/own = per_type_copy_peek(holder, kind)
 	if(own && !GLOB.type_trait_interned[own])
 		return own
@@ -142,10 +142,10 @@ GLOBAL_LIST_EMPTY(type_trait_defaults)
 /// follow. Returns TRUE when the value changed. The domain setters (set_active_power_usage(), set_hitsound()) are this with a fixed field.
 /// trait -> field -> value text -> the interned variant trait that write makes of that trait (set_trait()); and variant -> TRUE. Round-long: a variant is a
 /// flyweight like the type's own trait, and the table stays as small as the set of distinct writes.
-GLOBAL_LIST_EMPTY(type_trait_variants)
-GLOBAL_LIST_EMPTY(type_trait_interned)
+GLOBAL_LIST_EMPTY(type_trait_variants) //: list(/datum/type_trait = list(text = list(text = /datum/type_trait)))
+GLOBAL_LIST_EMPTY(type_trait_interned) //: list(/datum/type_trait = num)
 
-/proc/set_trait(datum/holder, kind, field, value)
+/proc/set_trait(datum/holder, kind as text, field as text, value) as num
 	var/datum/type_trait/now = type_trait_of(holder, kind)
 	if(!(field in now.vars))
 		stack_trace("set_trait: [kind] has no field [field]")
@@ -186,25 +186,25 @@ GLOBAL_LIST_EMPTY(type_trait_interned)
 	return TRUE
 
 /// The engine of a trait kind (its trait type, published key, base type and old var names).
-/proc/type_trait_engine(kind) as /datum/entry_engine/type_trait
+/proc/type_trait_engine(kind as text) as /datum/entry_engine/type_trait
 	return entry_engine_for(kind)
 
 /// Every trait kind's engine.
-/proc/type_trait_engines()
+/proc/type_trait_engines() as /list /*returns: list(/datum/entry_engine/type_trait)*/
 	var/list/engines = GLOB.type_trait_engine_list
 	if(!engines.len)
-		for(var/datum/entry_engine/type_trait/engine_type as anything in subtypesof(/datum/entry_engine/type_trait))
+		for(var/datum/entry_engine/type_trait/engine_type /*: path /datum/entry_engine/type_trait */ as anything in subtypesof(/datum/entry_engine/type_trait))
 			var/datum/entry_engine/type_trait/E = entry_engine_for(engine_type::kind)
 			if(E)
 				engines += E
 	return engines
 
 /// Every trait kind's engine (type_trait_engines(), filled on first use).
-GLOBAL_LIST_EMPTY(type_trait_engine_list)
+GLOBAL_LIST_EMPTY(type_trait_engine_list) //: list(/datum/entry_engine/type_trait)
 
 /// The trait field an old base-type var name now lives in, for `holder`: list(kind, field), or null. What the map loader and VV use to route a
 /// write of a var that left the base type (a map's `active_power_usage = 7500` on a mixer) through set_trait().
-/proc/type_trait_field_for_var(datum/holder, var_name)
+/proc/type_trait_field_for_var(datum/holder, var_name as text) as /list /*returns: list(text)*/
 	for(var/datum/entry_engine/type_trait/E as anything in type_trait_engines())
 		if(!istype(holder, E.base_type))
 			continue
@@ -214,7 +214,7 @@ GLOBAL_LIST_EMPTY(type_trait_engine_list)
 	return null
 
 /// Resolves a by-name write to a trait field: `@kind.field` (what VV lists) or an old base-type var name. list(kind, field), or null.
-/proc/type_trait_field_named(datum/holder, name)
+/proc/type_trait_field_named(datum/holder, name as text) as /list /*returns: list(text)*/
 	if(!istext(name))
 		return null
 	if(copytext(name, 1, 2) == "@")
@@ -230,7 +230,7 @@ GLOBAL_LIST_EMPTY(type_trait_engine_list)
 	return type_trait_field_for_var(holder, name)
 
 /// Every trait field `holder` has, for VV: list("@kind.field" = value, ...).
-/proc/type_trait_fields_of(datum/holder)
+/proc/type_trait_fields_of(datum/holder) as /list /*returns: list(text = json|path|/datum|/file|/icon|/proc)*/
 	var/list/out = list()
 	for(var/datum/entry_engine/type_trait/E as anything in type_trait_engines())
 		if(!istype(holder, E.base_type))
@@ -244,7 +244,7 @@ GLOBAL_LIST_EMPTY(type_trait_engine_list)
 	return out
 
 /// The vars every trait datum has (type, kind, ...): not trait fields.
-/proc/type_trait_plain_vars()
+/proc/type_trait_plain_vars() as /list /*returns: list(text)*/
 	var/list/out = GLOB.type_trait_plain_var_names
 	if(!out.len)
 		var/datum/type_trait/plain = new
@@ -253,4 +253,4 @@ GLOBAL_LIST_EMPTY(type_trait_engine_list)
 	return out
 
 /// The vars of a bare /datum/type_trait (type_trait_plain_vars(), filled on first use).
-GLOBAL_LIST_EMPTY(type_trait_plain_var_names)
+GLOBAL_LIST_EMPTY(type_trait_plain_var_names) //: list(text)

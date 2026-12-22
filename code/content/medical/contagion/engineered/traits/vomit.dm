@@ -57,12 +57,8 @@ Bonus
 	var/mob/living/M = A.host
 	if(M.stat == DEAD)
 		return
-	switch(A.stage)
-		if(1 to 4)
-			if(prob(base_message_chance) && !supress_warning)
-				to_chat(M, span_warning(pick("You feel nauseated.", "You feel like you're going to throw up!")))
-		else
-			vomit(M)
+	if(A.stage >= 5)
+		vomit(M)
 
-/datum/viral_trait/vomit/proc/vomit(mob/living/carbon/M)
+/datum/viral_trait/vomit/proc/vomit(mob/living/carbon/M) as null
 	M.vomit(20, vomit_blood, stun = 2, distance = proj_vomit)

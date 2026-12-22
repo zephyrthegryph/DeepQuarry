@@ -1,11 +1,11 @@
-/mob/living/proc/reveal(silent, message = span_warning("You have been revealed! You are no longer hidden."))
+/mob/living/proc/reveal(silent as num|text, message = span_warning("You have been revealed! You are no longer hidden.") as text) as null
 	if(status_flags & HIDING)
 		set_status_flags(status_flags & ~HIDING)
 		reset_plane_and_layer()
 		if(!silent && message)
 			to_chat(src, message)
 
-/mob/living/proc/hide()
+/mob/living/proc/hide() as null
 	set name = "Hide"
 	set desc = "Allows to hide beneath tables or certain items. Toggled on or off."
 
@@ -21,14 +21,14 @@
 		to_chat(src,span_notice("You are now hiding."))
 
 /// The Allow Self Surgery menu entry: toggles the 'safeties' on self-surgery.
-/mob/living/proc/toggle_selfsurgery_chosen(datum/act/op/A)
+/mob/living/proc/toggle_selfsurgery_chosen(datum/act/op/A) as num
 	set_allow_self_surgery(!kind_of(src).self_surgery)
 
 	to_chat(src, span_notice("You will [kind_of(src).self_surgery ? "now" : "no longer"] attempt to operate upon yourself."))
 	log_admin("DEBUG \[[world.timeofday]\]: [src.ckey ? "[src.name]:([src.ckey])" : "[src.name]"] has [kind_of(src).self_surgery ? "Enabled" : "Disabled"] self surgery.")
 	return OP_OK
 
-/mob/living/proc/toggle_patting_defence()
+/mob/living/proc/toggle_patting_defence() as null
 	set name = "Toggle Reflexive Biting"
 	set desc = "Toggles the automatic biting for if someone pats you on the head or boops your nose."
 
@@ -39,7 +39,7 @@
 		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PATTING_DEFENCE))
 		to_chat(src,span_notice("You will now bite hands who pat or boop you."))
 
-/mob/living/proc/toggle_personal_space()
+/mob/living/proc/toggle_personal_space() as null
 	set name = "Toggle Personal Space"
 	set desc = "Toggles dodging any attempts to hug or pat you."
 
@@ -50,7 +50,7 @@
 		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PERSONAL_BUBBLE))
 		to_chat(src,span_notice("You will now dodge all attempts at hugging, patting, booping, licking, smelling and hand shaking."))
 
-/mob/living/proc/toggle_pickup_dodge()
+/mob/living/proc/toggle_pickup_dodge() as null
 	set name = "Toggle Pickup Dodge"
 	set desc = "Toggles dodging any attempts to pick you up."
 
@@ -61,7 +61,7 @@
 	STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_PICKUP_DODGE))
 	to_chat(src, span_notice("You will now dodge pickup attempts."))
 
-/mob/living/proc/toggle_thorns()
+/mob/living/proc/toggle_thorns() as null
 	set name = "Toggle Thorns"
 	set desc = "Toggles defensive thorns across your body."
 
@@ -72,7 +72,7 @@
 		STATE_SET(src, living_misc, touch_reaction_flags, STATE_GET(src, living_misc, touch_reaction_flags) | (SPECIES_TRAIT_THORNS))
 		to_chat(src,span_notice("You will now be covered in defensive thorns that may hurt those who touch you."))
 
-/mob/living/proc/toggle_sparkles()
+/mob/living/proc/toggle_sparkles() as null
 	set name = "Toggle Sparkles"
 	set desc = "Toggle fancy glowing sparkles!"
 
@@ -98,7 +98,7 @@
 	if(!L.glow_toggle || L.stat)
 		L.end_body_effect(type)
 
-/mob/living/proc/healing_rainbows()
+/mob/living/proc/healing_rainbows() as num
 	set name = "Firin Mah Lazor"
 	set desc = "Fire a glowing beam of rainbows at another person to heal them!"
 
@@ -115,20 +115,21 @@
 	return TRUE
 
 /// Everyone in sight who can be healed with a rainbow.
-/mob/living/proc/rainbow_targets()
+/mob/living/proc/rainbow_targets() as /list /*returns: list(/mob/living/carbon/human)*/
 	. = list()
-	for(var/mob/living/carbon/human/M in oview(7, src))
-		if(M.z != src.z || get_dist(src, M) > 7)
+	for(var/mob/living/carbon/human/M in exterior_oview(7, src))
+		if(!exterior_deck_within(src, M, 7))
 			continue
 		if(src == M)
 			continue
 		. |= M
 
-/mob/living/proc/rainbow_choices(datum/act/op/A)
+/mob/living/proc/rainbow_choices(datum/act/op/A) as /list /*returns: list(/mob/living/carbon/human)*/
 	return rainbow_targets()
 
 /// Re-checked on the answer: still conscious, and next to the one picked.
 /datum/prompt/choice/rainbow_target
+	value = null //: /mob/living/carbon/human|null
 	title = "Rainbow"
 	question = "Who do you wish to shoot rainbows at?"
 	timeout = 0
@@ -146,12 +147,12 @@
 	return answerer.Adjacent(selected) ? null : "too far away"
 
 /// The charge begins: the onlookers are told.
-/mob/living/proc/rainbows_started(datum/act/op/A)
+/mob/living/proc/rainbows_started(datum/act/op/A) as null
 	act_message(src, null, others = span_warning("%U% begins chargin' their lazor!"))
 
-/mob/living/proc/healing_rainbows_living_done(datum/act/op/A)
+/mob/living/proc/healing_rainbows_living_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/chosen_target = A.answer_target()
-	if(!istype(chosen_target) || chosen_target.z != src.z || get_dist(src,chosen_target) > 7)
+	if(!istype(chosen_target) || !exterior_deck_within(src, chosen_target, 7))
 		return
 	act_message(src, chosen_target, others = span_warning("%U% fires their lazor at %T%!"))
 	var/obj/item/projectile/P = new /obj/item/projectile/beam/sparkledog(get_turf(src))

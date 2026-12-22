@@ -16,7 +16,7 @@
 	phoron = 0
 	initial_temperature = T20C
 
-/turf/open/fixed/wall/planetary/proc/register_planetary_turf()
+/turf/open/fixed/wall/planetary/proc/register_planetary_turf() as null
 	SSplanets.addTurf(src)
 
 /// Phase 2: leaves its planet's turf set.

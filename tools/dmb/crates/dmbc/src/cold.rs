@@ -151,6 +151,14 @@ pub struct CapturedDeclarationInputs<'a> {
     pub source_allocation_roster:
         Option<&'a std::sync::Arc<crate::type_creation_order::AllocationRoster>>,
 }
+/// The requested executable representation is independent of cache policy.
+/// Native pages take symbolic inputs directly, with no DMB procedure images.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Backend {
+    Compatibility,
+    NativePages,
+}
+
 pub struct CapturedLinkInputs<'a> {
     /// Same pinned bytes used to seed the declaration model.
     pub engine_bytes: &'a [u8],
@@ -291,6 +299,7 @@ pub(crate) fn compile_captured_classified_with_pinned_abi_memo_revision<R: Resol
         revision,
         executor,
         None,
+        Backend::Compatibility,
     )?
     .into_full()?
     .compose_borrowed(engine_bytes, frontend, types, non_text, executor, observer)
@@ -310,6 +319,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     revision: Option<&dm_tree::frontend::FrontendRevision>,
     executor: &dm_exec::BuildExecutor,
     retained: Option<crate::retained_output::RetainedOutput<'_>>,
+    backend: Backend,
 ) -> Result<Prepared, ColdError> {
     let total = Instant::now();
     let measurement = StageMeasurement::new(observer, ColdStage::StartupCapture);
@@ -341,8 +351,10 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
     dm_profile::request_mark("cold.startup_captured");
     begin_answers(memo, frontend, resolver, &startup);
     let measurement = StageMeasurement::new(observer, ColdStage::AbiPreparation);
-    let prepared =
-        crate::driver_facts::prepare_pinned_source_abi_with_startup_on_executor_with_artifacts(
+    // Cold daemon: disk decoding needs only the text and declaration keys.
+    // Overlap it with signature preparation. Admission below still checks all
+    // inputs, the image hash, the answer world and resource observations.
+    let prepare = || crate::driver_facts::prepare_pinned_source_abi_with_startup_on_executor_with_artifacts(
             frontend,
             links.engine,
             resolver,
@@ -351,7 +363,25 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
             executor,
             memo.and_then(|memo| memo.abi.as_deref()),
         )
-        .map_err(|error| ColdError::AbiPreparation(error.to_string()))?;
+        .map_err(|error| ColdError::AbiPreparation(error.to_string()));
+    let prepared = if let Some(base) = retained.as_ref().filter(|r| r.generation.patch_base().is_none()) {
+        let generation = base.generation;
+        let text = base.shape.text_key();
+        let declarations = frontend.snapshot.tree.declaration_identity();
+        std::thread::scope(|scope| {
+            let read = std::thread::Builder::new().name("patch-base-read".into()).stack_size(8 << 20)
+                .spawn_scoped(scope, move || generation.restore_patch_base(text, declarations));
+            let result = prepare();
+            if let Ok(task) = read {
+                if task.join().unwrap_or_else(|error| std::panic::resume_unwind(error)) {
+                    crate::daemon_eprintln!("native incremental output: restored patch base alongside ABI preparation");
+                }
+            }
+            result
+        })?
+    } else {
+        prepare()?
+    };
     dm_profile::request_mark("cold.abi_units_prepared");
     if !prepared.prepared.diagnostics.is_empty() {
         return Err(ColdError::Lowering(
@@ -419,6 +449,7 @@ pub(crate) fn prepare_captured_classified_with_pinned_abi_memo_revision<R: Resol
         bodies,
         Some(&prepared.prepared),
         Some(&roster),
+        backend,
     )?;
     output.query_abi = Some(std::sync::Arc::clone(prepared.prepared.units_owner()));
     output.timings.abi_preparation = abi_preparation;
@@ -547,6 +578,12 @@ fn incremental_output<'f, R: Resolver, P: AbiPolicy>(
         crate::retained_output::statics::plan(
             &units,
             &startup.facts(),
+            admitted.base.statics.as_deref().filter(|_| {
+                admitted.base.answers.is_some()
+                    && admitted.base.answers == db.and_then(|db| db.answers_version())
+                    && admitted.base.answers_context == db.and_then(|db| db.answers_context())
+                    && admitted.base.archive == retained.archive
+            }),
             &admitted.link.tables,
             &evaluator,
             symbols.as_ref(),
@@ -652,6 +689,7 @@ fn compile_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         bodies,
         None,
         None,
+        Backend::Compatibility,
     )?
     .compose_borrowed(engine_bytes, frontend, types, non_text, executor, observer)
 }
@@ -673,6 +711,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     bodies: dm_tree::frontend::BodyArena<'frontend>,
     prepared_abi: Option<&crate::driver_facts::PreparedSourceAbi>,
     prepared_roster: Option<&crate::lowering::PreparedBodyRoster<'frontend>>,
+    backend: Backend,
 ) -> Result<PreparedCold, ColdError> {
     startup
         .validate_for(frontend)
@@ -1059,7 +1098,8 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
     let contributions = || units.iter().map(|unit| &unit.value);
     // Body-edit patch base: Arc-only copies of each unit's link footprint inputs. Only a patcher reads it
     // (`request_runner` takes it with the patch source shape), so with the patchers off none is built.
-    let patch_base = crate::retained_output::patchers_enabled();
+    let patch_base = crate::retained_output::patchers_enabled()
+        && backend == Backend::Compatibility;
     let patch_records: Vec<_> = if patch_base {
         contributions()
             .map(crate::symbolic::PreparedContribution::patch_record)
@@ -1214,6 +1254,7 @@ fn prepare_with_startup<'frontend, R: Resolver, P: AbiPolicy>(
         memo.and_then(|memo| memo.link_bindings.as_deref()),
         Some(&composition_strings),
         &mut unit_order,
+        backend,
     )
     .map_err(ColdError::Linking)?;
     if let Some(store) = memo.and_then(|memo| memo.symbolic.as_ref()) {

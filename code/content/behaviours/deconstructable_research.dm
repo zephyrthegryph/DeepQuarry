@@ -7,7 +7,7 @@
 	///Used by R&D to determine what point type the item gives, if any
 	var/techweb_point_type = TECHWEB_POINT_TYPE_GENERIC as text
 
-/obj/proc/make_deconstructable_research(techweb_points, techweb_point_type)
+/obj/proc/make_deconstructable_research(techweb_points as num, techweb_point_type as text) as null
 	if(!isnull(techweb_points))
 		set_techweb_points(techweb_points)
 	if(!isnull(techweb_point_type))

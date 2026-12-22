@@ -8,19 +8,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	var/cost = 0 as num
 	var/sort = TRAIT_SORT_NORMAL as num	// Sort order, 1 before 2 before 3 etc. Alphabetical is used for same-group traits.
 	var/category = TRAIT_TYPE_NEUTRAL as num	// What category this trait is. -1 is Negative, 0 is Neutral, 1 is Positive
-	var/list/var_changes			// A list to apply to the custom species vars.
-	var/alist/factors				// Body factors (stat id -> value) this trait grants the species. See code/modules/body/factors.dm.
-	var/list/var_changes_pref		// A list to apply to the preference vars.
-	var/list/excludes				// Store a list of paths of traits to exclude, but done automatically if they change the same vars.
+	var/list/var_changes /* A list to apply to the custom species vars. */ //: list(text = num|text|path|list(path /datum/unarmed_attack)|list(text)|list(text = list(text)))
+	var/alist/factors /* Body factors (stat id -> value) this trait grants the species. See code/modules/body/factors.dm. */ //: alist(num = num)
+	var/list/var_changes_pref /* A list to apply to the preference vars. */ //: list(text = num)
+	var/list/excludes /* Store a list of paths of traits to exclude, but done automatically if they change the same vars. */ //: list(path)
 	var/can_take = ORGANICS|SYNTHETICS as num	// Can freaking synths use those.
-	var/list/banned_species			// A list of species that can't take this trait
-	var/list/allowed_species		// A list of species that CAN take this trait, use this if only a few species can use it. -shark
+	var/list/banned_species /* A list of species that can't take this trait */ //: list(path|text)
+	var/list/allowed_species /* A list of species that CAN take this trait, use this if only a few species can use it. -shark */ //: list(text)
 	var/custom_only = TRUE as num			// Trait only available for custom species
 	var/varchange_type = TRAIT_VARCHANGE_ALWAYS_OVERRIDE as num	//Mostly used for non-custom species.
-	var/has_preferences //if set, should be a list of the preferences for this trait in the format: list("identifier/name of var to edit" = list(typeofpref, "text to display in prefs", TRAIT_NO_VAREDIT_TARGET/TRAIT_VAREDIT_TARGET_SPECIES/etc, (optional: default value)), etc) typeofpref should follow the defines in _traits.dm (eg. TRAIT_PREF_TYPE_BOOLEAN)
+	var/has_preferences /* if set, should be a list of the preferences for this trait in the format: list("identifier/name of var to edit" = list(typeofpref, "text to display in prefs", TRAIT_NO_VAREDIT_TARGET/TRAIT_VAREDIT_TARGET_SPECIES/etc, (optional: default value)), etc) typeofpref should follow the defines in _traits.dm (eg. TRAIT_PREF_TYPE_BOOLEAN) */ //: list(text = json)|null
 	var/special_env = FALSE as num
-	var/added_component_path		//What per-mob state (a /datum/trait_state path, see species_state_add()) this trait applies, if any.
-	var/added_capability		//What capability (a /datum/capability path: a disability, absorbent, slip prone) this trait grants, with itself as the source.
+	var/added_component_path /* What per-mob state (a /datum/trait_state path, see species_state_add()) this trait applies, if any. */ //: path|null
+	var/added_capability /* What capability (a /datum/capability path: a disability, absorbent, slip prone) this trait grants, with itself as the source. */ //: path|null
 
 
 	// Traitgenes Traits can toggle mutations and disabilities
@@ -33,7 +33,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	var/is_genetrait = FALSE as num // When their trait's datum is init, it will be added to the library of genes a carbon can be mutated to have or not have
-	var/list/activity_bounds = DNA_DEFAULT_BOUNDS // Activation requirement for trait to turn on/off. Dna is automatically configured for this when first spawned
+	var/list/activity_bounds = DNA_DEFAULT_BOUNDS /* Activation requirement for trait to turn on/off. Dna is automatically configured for this when first spawned */ //: list(num)
 	var/hidden = FALSE as num  // If a trait does not show on the list, only useful for genetics only traits that cannot be taken at character creation
 	var/mutation = 0 as num 	// Mutation to give (or 0)
 	var/disability = 0 as num 	// Disability to give (or 0)
@@ -41,17 +41,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 	var/addiction = null as text|null // Addiction reagent, null otherwise
 	var/activation_message = null as text|null // If not null, shows a message when activated as a gene
 	var/deactivation_message = null as text|null // If not null, shows a message when deactivated as a gene
-	var/list/primitive_expression_messages // Monkey's custom emote when they have this gene!
+	var/list/primitive_expression_messages /* Monkey's custom emote when they have this gene! */ //: list(text)
 
 	var/datum/gene/trait/linked_gene = null // Internal use, do not assign.
 
-	var/list/multiple_choice
+	var/list/multiple_choice //: list(text)
 
 
 
 
 //Proc can be overridden lower to include special changes, make sure to call up though for the vars changes
-/datum/trait/proc/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/proc/apply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null) as null
 	ASSERT(S)
 	if(factors)
 		S.grant_factors(factors)
@@ -95,21 +95,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/trait)
 
 /// Verbs a mob has while its species carries this trait (read by human granted_verbs()). Pure. A trait
 /// sets its own with TYPE_TABLE(/datum/trait/x, granted_verb_list, list(/mob/living/proc/y)). Shared and read-only.
-TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
+TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null) //: list(path = list(text))
 
-/datum/trait/proc/granted_verbs()
+/datum/trait/proc/granted_verbs() as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, granted_verb_list)
 
 /mob/living/carbon/human/granted_verbs()
 	. = ..()
 	for(var/trait_type in species?.traits)
 		var/datum/trait/T = GLOB.all_traits[trait_type]
-		var/list/verbs_of_trait = T?.granted_verbs()
+		var/list/verbs_of_trait /*: list(text) */ = T?.granted_verbs()
 		if(verbs_of_trait)
 			. |= verbs_of_trait
 
 // Traitgenes Disabling traits, genes can be turned off after all!
-/datum/trait/proc/unapply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null)
+/datum/trait/proc/unapply(datum/species/S,mob/living/carbon/human/H, trait_prefs = null) as null
 	ASSERT(S)
 	if(factors)
 		S.revoke_factors(factors)
@@ -159,7 +159,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 			species_state_remove(H, added_component_path)
 	return
 
-/datum/trait/proc/send_message(mob/living/carbon/human/H, enabled)
+/datum/trait/proc/send_message(mob/living/carbon/human/H, enabled as num) as null
 	if(enabled)
 		if(!activation_message)
 			return
@@ -170,7 +170,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 		to_chat(H,deactivation_message)
 
 //Applying trait to preferences rather than just us.
-/datum/trait/proc/apply_pref(datum/preferences/P)
+/datum/trait/proc/apply_pref(datum/preferences/P) as null
 	ASSERT(P)
 	if(var_changes_pref)
 		// route through /datum/preference when the key has been migrated
@@ -183,12 +183,12 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 	return
 
 //Similar to the above, but for removing. Probably won't be called often/ever.
-/datum/trait/proc/remove(datum/species/S)
+/datum/trait/proc/remove(datum/species/S) as null
 	ASSERT(S)
 	return
 
 //Similar to the above, but for removing.
-/datum/trait/proc/remove_pref(datum/preferences/P)
+/datum/trait/proc/remove_pref(datum/preferences/P) as null
 	ASSERT(P)
 	if(var_changes_pref)
 		// reset migrated keys to their /datum/preference default
@@ -200,16 +200,16 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 				P.set_var_by_name(V, P.initial_var_by_name(V))
 	return
 
-/datum/trait/proc/get_default_prefs()
+/datum/trait/proc/get_default_prefs() as /list /*returns: list(text = json)*/
 	if (!LAZYLEN(has_preferences))
 		return null
-	var/prefs = list()
+	var/list/prefs = list()
 	for (var/j in has_preferences)
 		var/default = default_value_for_pref(j)
 		prefs[j] = default
 	return prefs
 
-/datum/trait/proc/default_value_for_pref(pref)
+/datum/trait/proc/default_value_for_pref(pref as text) as num|text
 	if (length(has_preferences[pref]) > 3) //custom default
 		return has_preferences[pref][4]
 	switch(has_preferences[pref][1])
@@ -223,7 +223,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 			return ""
 	return
 
-/datum/trait/proc/apply_sanitization_to_string(pref, input)
+/datum/trait/proc/apply_sanitization_to_string(pref, input) as num|text
 	if (has_preferences[pref][1] != TRAIT_PREF_TYPE_STRING || length(input) <= 0)
 		return default_value_for_pref(pref)
 	input = sanitizeSafe(input, MAX_NAME_LEN)
@@ -231,7 +231,7 @@ TYPE_TABLE_DECLARE(/datum/trait, granted_verb_list, null)
 		return default_value_for_pref(pref)
 	return input
 
-/datum/trait/proc/environment_effects(mob/living/carbon/human/H)
+/datum/trait/proc/environment_effects(mob/living/carbon/human/H) as null
 	return
 
 CAPABILITIES(/datum/trait)

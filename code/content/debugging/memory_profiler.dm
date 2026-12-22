@@ -4,11 +4,11 @@
 /world
 	loop_checks = 0
 #endif
-/proc/cmp_numeric_desc(a,b)
+/proc/cmp_numeric_desc(a as num, b as num) as num
 	return b - a
 
 /// `user` is the admin asking (proc-called from the admin call-proc window); with no client behind it the profile runs at once.
-/proc/profile_memory(mob/user)
+/proc/profile_memory(mob/user) as null
 	if(user?.client)
 		open_request(user, /datum/prompt/yes_no/profile_memory, TYPE_PROC_REF(/mob, profile_memory_confirmed), answerer = user)
 		return
@@ -23,17 +23,17 @@
 	recheck_on_open = TRUE
 
 /// The debug admin confirmed the memory profile.
-/mob/proc/profile_memory_confirmed(datum/act/request/A)
+/mob/proc/profile_memory_confirmed(datum/act/request/A) as null
 	if(A.answer?.value)
 		profile_memory_run()
 
-/proc/profile_memory_run()
+/proc/profile_memory_run() as null
 	var/list/types_count = list()
 	var/list/mem_count = list()
 	var/list/by_variable = list()
 	var/list/list_of_lists = list()
 	var/list/list_count = list()
-	var/list/exclude_vars = list("overlays","underlays","vis_contents","vis_locs","contents","vars","verbs")
+	var/list/exclude_vars /*: list(text) */ = list("overlays","underlays","vis_contents","vis_locs","contents","vars","verbs")
 	world.log << "Counting memory for atoms"
 	var/i = 0
 	var/total_time = 0
@@ -124,12 +124,12 @@
 
 	world.log << "Finished in [total_time/1000] seconds"
 
-/proc/prune_list(list/list_of_lists)
+/proc/prune_list(list/list_of_lists) as null
 	if(!list_of_lists.len) return
 	for(var/list/L in list_of_lists)
 		if(list_of_lists[L] == 1 && refcount(L) < 10) list_of_lists.Remove(list(L))
 
-/proc/mem_and_lists(datum/thing,list/list_of_lists,list/list_count,list/exclude_vars,list/mem_count,list/by_variable)
+/proc/mem_and_lists(datum/thing,list/list_of_lists,list/list_count,list/exclude_vars /*: list(text) */,list/mem_count,list/by_variable) as null
 	mem_count[thing.type] += 24
 	for(var/variable in thing.vars)
 		if(variable == "vars") continue
@@ -153,7 +153,7 @@
 			mem_count[thing.type] += 16
 			by_variable[variable] += 16
 
-/proc/list_memory_size(list/L,list/list_of_lists,list/recursed_from)
+/proc/list_memory_size(list/L,list/list_of_lists,list/recursed_from) as num
 	if((L in recursed_from) || LAZYLEN(recursed_from) > 64 || (LAZYLEN(recursed_from) && (L in list_of_lists))) return 0
 	if(LAZYLEN(recursed_from) && refcount(L) > 4)
 		if(L in list_of_lists) list_of_lists[L]++
@@ -175,7 +175,7 @@
 	return total
 
 //This feels like it shouldn't work but it does
-/proc/is_associative(list/L)
+/proc/is_associative(list/L) as num
 	try
 		for(var/item in L)
 			if(!isnum(item) && L[item]) return TRUE
@@ -183,19 +183,19 @@
 	catch // ALLOW(silent_catch): probing whether a list is associative; a runtime means it is not
 		return FALSE
 
-/proc/add_types(datum/thing, list/L)
+/proc/add_types(datum/thing, list/L) as null
 	var/type = thing::type
 	var/p_type = thing::parent_type
 	if(type in L) L[type]++
 	else L[type] = 1
 	if(p_type) add_types(p_type, L)
 
-/proc/add_types_val(datum/thing, list/L, val)
+/proc/add_types_val(datum/thing, list/L, val) as null
 	var/type = thing::type
 	var/p_type = thing::parent_type
 	L[type] += val
 	if(p_type) add_types_val(p_type, L, val)
-/proc/display_bytes(num_bytes)
+/proc/display_bytes(num_bytes as num) as text
 	if(num_bytes > 10000000)
 		return "[num_bytes/1000000] mb"
 	if(num_bytes > 10000)

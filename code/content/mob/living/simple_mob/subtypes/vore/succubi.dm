@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(succubus_safewords, list(
+GLOBAL_LIST_INIT(succubus_safewords, list( //: list(text)
 	"pineapple",
 	"red",
 	"snuggletime",
@@ -33,8 +33,8 @@ GLOBAL_LIST_INIT(succubus_safewords, list(
 
 
 	var/random_skin = 1 as num
-	var/list/skins
-	var/safeword
+	var/list/skins //: list(text)
+	var/safeword //: text|null
 
 
 CAPABILITIES(/mob/living/simple_mob/vore/succubus)
@@ -46,7 +46,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/succubus)
 	look_from(nameof(icon_living), rest = "*asleep", dead = "*-dead", only_if = nameof(random_skin))
 
 /// Its safeword (rolls()).
-/mob/living/simple_mob/vore/succubus/proc/roll_safeword(datum/roller/R)
+/mob/living/simple_mob/vore/succubus/proc/roll_safeword(datum/roller/R) as text
 	return R.choose(GLOB.succubus_safewords)
 
 // Activate Noms!
@@ -127,7 +127,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/succubus)
 		"Unfortunately, %pred seems to have absolutely no intention of letting you go, and your futile effort goes nowhere.",
 		"Strain as you might, you can't keep up the effort long enough before you sink back into %pred's %belly."))
 
-/mob/living/simple_mob/vore/succubus/hear_say(list/message_pieces, verb, italics, mob/speaker, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/succubus/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text, italics as num, mob/speaker, sound/speech_sound, sound_vol as num)
 	. = ..()
 
 	// Don't do this if we have a player
@@ -155,7 +155,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/succubus)
 	if((ai_brain != null))
 		whisper("Remember cutie, the safeword is \"[safeword]\"~")
 
-/mob/living/simple_mob/vore/succubus/proc/build_skins()
+/mob/living/simple_mob/vore/succubus/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"succubus",
 			"succubusbob",

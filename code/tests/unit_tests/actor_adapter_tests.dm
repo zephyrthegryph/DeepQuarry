@@ -17,21 +17,21 @@ CAPABILITIES(/obj/fixture_actor_probe)
 	op("actor_handless", inputs(hand(), remote()), then(PROC_REF(note_handless)))
 	op("actor_tool", tool(TOOL_SCREWDRIVER), then(PROC_REF(note_tool)))
 
-/obj/fixture_actor_probe/proc/note_observe(datum/act/op/A)
+/obj/fixture_actor_probe/proc/note_observe(datum/act/op/A) as num
 	GLOB.actor_calls += "actor_observe"
 	return OP_OK
 
-/obj/fixture_actor_probe/proc/note_handless(datum/act/op/A)
+/obj/fixture_actor_probe/proc/note_handless(datum/act/op/A) as num
 	GLOB.actor_calls += "actor_handless"
 	return OP_OK
 
-/obj/fixture_actor_probe/proc/note_tool(datum/act/op/A)
+/obj/fixture_actor_probe/proc/note_tool(datum/act/op/A) as num
 	GLOB.actor_calls += "actor_tool"
 	return OP_OK
 
 /// The keys of the ops `actor` could pick from `target`'s menu now (the refused ones left out), sorted and comma-separated.
 /// The op `key` performed by `actor` on `target` as its click would (ORIGIN_CLICK): the handlers it recorded.
-/datum/unit_test/proc/actor_op(mob/actor, atom/target, key)
+/datum/unit_test/proc/actor_op(mob/actor, atom/target, key as text) as text
 	GLOB.actor_calls.Cut()
 	var/datum/op_result/R = perform_op(actor, target, key, origin = ORIGIN_CLICK, authority = actor.click_authority())
 	test_time(1 SECONDS)
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/fixture_actor_probe)
 		return "refused: [R?.reason]"
 	return jointext(GLOB.actor_calls, ",")
 
-/datum/unit_test/proc/actor_offered(mob/actor, atom/target, obj/item/held)
+/datum/unit_test/proc/actor_offered(mob/actor, atom/target, obj/item/held) as text
 	var/list/keys = list()
 	for(var/list/row as anything in op_menu(actor, target, held))
 		if(row["enabled"])
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/fixture_actor_probe)
 /// Clicks `target` through the router as `user`; returns what ran, comma-separated.
 /// `ops_first` FALSE: the click's ops have had their say already (as after the inbox), so the adapter's own handling shows (the parity tests of the deleted
 /// forwarding overrides read it).
-/datum/unit_test/proc/actor_click(mob/user, atom/target, params = "left=1", ops_first = TRUE)
+/datum/unit_test/proc/actor_click(mob/user, atom/target, params = "left=1" as text, ops_first = TRUE as num) as text
 	GLOB.actor_calls.Cut()
 	STATE_SET(user, cooldowns, next_click, 0)
 	if(ops_first)
@@ -234,3 +234,17 @@ CAPABILITIES(/obj/fixture_actor_probe)
 	telekinesis.use(H, allocate(/obj/machinery/button/fixture_actor_probe, T))
 	GLOB.op_click_resolved -= handle_of(H)
 	TEST_ASSERT_EQUAL(jointext(GLOB.actor_calls, ","), "attack_hand", "button: telekinesis presses it with an unarmed attack")
+
+/datum/unit_test/airlock_deice_menu/Run()
+	var/turf/T = test_floor()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
+	var/obj/machinery/door/airlock/D = allocate(/obj/machinery/door/airlock, T)
+	var/obj/item/tool/crowbar/C = allocate(/obj/item/tool/crowbar, T)
+	H.put_in_hands(C)
+	TEST_ASSERT(!findtext(actor_offered(H, D, C), "deice"), "A thawed door offers no deicing action")
+	D.set_frozen(TRUE)
+	// Both handlers share one label, so the menu keeps just the winning key.
+	var/offered = actor_offered(H, D, C)
+	TEST_ASSERT(findtext(offered, "deice"), "Freezing the same door enables deicing with the crowbar held (frozen=[D.frozen], offered=[offered])")
+	D.set_frozen(FALSE)
+	TEST_ASSERT(!findtext(actor_offered(H, D, C), "deice"), "Thawing removes both actions")

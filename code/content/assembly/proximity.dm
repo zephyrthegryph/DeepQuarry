@@ -27,7 +27,7 @@ MATERIAL_MIX(/obj/item/assembly/prox_sensor, list(MAT_STEEL = 800, MAT_GLASS = 2
 		set_timing(FALSE)
 	return secured
 
-/obj/item/assembly/prox_sensor/HasProximity(turf/T, WF, old_loc)
+/obj/item/assembly/prox_sensor/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -40,19 +40,19 @@ MATERIAL_MIX(/obj/item/assembly/prox_sensor, list(MAT_STEEL = 800, MAT_GLASS = 2
 	if (!isobserver(AM) && ELAPSED(AM, l_move_time, CLOCK_WORLD) < 1.2 SECONDS)
 		sense()
 
-/obj/item/assembly/prox_sensor/proc/sense()
+/obj/item/assembly/prox_sensor/proc/sense() as num
 	if((!holder() && !secured) || !scanning || !COOLDOWN_FINISHED(src, next_activate))
 		return FALSE
 	var/turf/mainloc = get_turf(src)
 	pulse(0)
 	if(!holder())
-		mainloc.visible_message("[icon2html(src,viewers(src))] *beep* *beep*", "*beep* *beep*")
+		mainloc.visible_message("[icon2html(src,exterior_viewers(src))] *beep* *beep*", "*beep* *beep*")
 
-/obj/item/assembly/prox_sensor/proc/prox_sensor_step(datum/act/timer/A)
+/obj/item/assembly/prox_sensor/proc/prox_sensor_step(datum/act/timer/A) as null
 	if(scanning)
 		var/turf/mainloc = get_turf(src)
 		// Any living mob in range (the old per-mob move_speed gate, the gap between its last two steps, passed for anything at walking pace or that never moved).
-		for(var/mob/living/L in range(range,mainloc))
+		for(var/mob/living/L in exterior_range(range,mainloc)) // through an exterior page seam (range() with no live route)
 			sense()
 			break
 
@@ -63,18 +63,18 @@ MATERIAL_MIX(/obj/item/assembly/prox_sensor, list(MAT_STEEL = 800, MAT_GLASS = 2
 		toggle_scan()
 		set_time(initial(time))
 
-/obj/item/assembly/prox_sensor/dropped(mob/user, equipping, slot)
+/obj/item/assembly/prox_sensor/dropped(mob/user, equipping as num, slot as text)
 	..()
 	sense()
 
-/obj/item/assembly/prox_sensor/proc/toggle_scan()
+/obj/item/assembly/prox_sensor/proc/toggle_scan() as num
 	if(!secured)
 		return FALSE
 	set_scanning(!scanning)
 
 
 /obj/item/assembly/prox_sensor/holder_layers()
-	var/list/layers
+	var/list/layers /*: list(text) */
 	if(timing)
 		LAZYADD(layers, "prox_timing")
 	if(scanning)
@@ -82,12 +82,12 @@ MATERIAL_MIX(/obj/item/assembly/prox_sensor, list(MAT_STEEL = 800, MAT_GLASS = 2
 	return layers
 
 /// A grenade this sensor primes follows its scanning.
-/obj/item/assembly/prox_sensor/proc/scanning_changed(datum/act/A)
+/obj/item/assembly/prox_sensor/proc/scanning_changed(datum/act/A) as null
 	if(holder() && istype(holder().loc,/obj/item/grenade/chem_grenade))
 		var/obj/item/grenade/chem_grenade/grenade = holder().loc
 		grenade.primed(scanning)
 
-/obj/item/assembly/prox_sensor/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/assembly/prox_sensor/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(isturf(old_loc))
 		unsense_proximity(range = range, callback = TYPE_PROC_REF(/atom,HasProximity), center = old_loc)
@@ -119,40 +119,40 @@ CAPABILITIES(/obj/item/assembly/prox_sensor)
 	data["timing"] = timing
 	data["range"] = range
 	data["scanning"] = scanning
-	var/list/merged_1 = ui_data_obj_item_assembly_prox_sensor(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_item_assembly_prox_sensor(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/assembly/prox_sensor's window data.
-/obj/item/assembly/prox_sensor/proc/ui_data_obj_item_assembly_prox_sensor(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/assembly/prox_sensor/proc/ui_data_obj_item_assembly_prox_sensor(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["maxRange"] = 5
 
 	return data
 
-/obj/item/assembly/prox_sensor/proc/ui_act_scanning(datum/act/op/A)
+/obj/item/assembly/prox_sensor/proc/ui_act_scanning(datum/act/op/A) as num
 	toggle_scan()
 	return TRUE
 
-/obj/item/assembly/prox_sensor/proc/ui_act_timing(datum/act/op/A)
+/obj/item/assembly/prox_sensor/proc/ui_act_timing(datum/act/op/A) as num
 	set_timing(!timing)
 	return TRUE
 
-/obj/item/assembly/prox_sensor/proc/ui_act_set_time(datum/act/op/A, time_arg)
+/obj/item/assembly/prox_sensor/proc/ui_act_set_time(datum/act/op/A, time_arg as num) as num
 	var/real_new_time = 0
 	var/new_time = time_arg
 	if(isnum(new_time))
 		real_new_time = new_time
 	else
-		var/list/L = splittext(new_time, ":")
+		var/list/L /*: list(text) */ = splittext(new_time, ":")
 		for(var/i in 1 to LAZYLEN(L))
 			real_new_time += text2num(L[i]) * (60 ** (LAZYLEN(L) - i))
 	set_time(clamp(real_new_time, 0, 600))
 	return TRUE
 
-/obj/item/assembly/prox_sensor/proc/ui_act_range(datum/act/op/A, range_arg)
+/obj/item/assembly/prox_sensor/proc/ui_act_range(datum/act/op/A, range_arg as num) as num
 	set_range(clamp(range_arg, 1, 5))
 	return TRUE

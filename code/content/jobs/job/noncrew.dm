@@ -65,13 +65,13 @@
 		-----We encourage outsiders to take on exploration content as a group, staff will not help you for any hardships of solo play.
 		-----Notice: The outsider role is relatively new; if you encounter bugs, please notify a staff member and avoid using exploits."}
 
-/datum/job/shadekin/is_species_banned(species_name, brain_type)
+/datum/job/shadekin/is_species_banned(species_name as text, brain_type /*: text|path */)
 	if(species_name != SPECIES_SHADEKIN)
 		return TRUE
 	else
 		return FALSE
 
-/datum/job/shadekin/update_limit(comperator)
+/datum/job/shadekin/update_limit(comperator as num)
 	var/current_limit = spawn_positions + round(comperator / 50)
 	if(current_limit > total_positions)
-		total_positions = current_limit
+		set_total_positions(current_limit)

@@ -71,7 +71,9 @@ export const FlightOperations = () => {
     FlightOperationsActions
   >();
   const destinations = data.destinations ?? [];
+  const stations = destinations.filter((body) => body.kind === 'station');
   const system = destinations.find((body) => body.kind === 'system');
+  const [band, setBand] = useState('Low');
   const [focusId, setFocusId] = useState('system-vir');
   const [selectedId, setSelectedId] = useState<string>();
   const focus = destinations.find((body) => body.id === focusId);
@@ -195,11 +197,58 @@ export const FlightOperations = () => {
                   </Button.Confirm>
                 </Section>
               )}
+              {stations.length > 0 && (
+                <Section mt={2} title="Station directory">
+                  {stations.map((station) => (
+                    <Button
+                      key={station.id}
+                      fluid
+                      selected={station.id === selectedId}
+                      icon={station.is_current ? 'location-dot' : 'satellite'}
+                      tooltip={station.description}
+                      onClick={() => {
+                        setSelectedId(station.id);
+                        setFocusId(station.id);
+                      }}
+                    >
+                      {station.name}
+                    </Button>
+                  ))}
+                </Section>
+              )}
+              {!!data.contracts?.length && (
+                <Section title="Expedition contracts">
+                  {['Low', 'Medium', 'High'].map((level) => (
+                    <Button key={level} selected={band === level} onClick={() => setBand(level)}>
+                      {level}
+                    </Button>
+                  ))}
+                  {data.contracts.map((offer) => (
+                    <Box key={offer.title} mt={1}>
+                      <Button fluid onClick={() => act('contract', { choice: offer.title, band })}>
+                        {offer.title} · {offer.base ? (band === 'Low' ? offer.base : band === 'Medium' ? offer.medium : offer.high) + ' Th' : 'Trade'}
+                      </Button>
+                      <Label>{offer.briefing}</Label>
+                    </Box>
+                  ))}
+                </Section>
+              )}
               {data.expedition && (
-                <Section mt={2} title="Surface Contract">
-                  <Box bold>{data.expedition.name}</Box>
-                  <Box mt={1}>{data.expedition.objective}</Box>
-                  <Label>{data.expedition.progress}</Label>
+                <Section mt={2} title="Expedition">
+                  <Box bold>{data.expedition.title} · {data.expedition.payout} Th</Box>
+                  <Box>{data.expedition.name}</Box>
+                  <Label>{data.expedition.phase}</Label>
+                  <Box mt={1}>Crew · {data.expedition.roster}</Box>
+                  <Button onClick={() => act('crew')}>Join crew</Button>
+                  <Button onClick={() => act('abandon_expedition')}>Close assignment</Button>
+                  {!data.expedition.tasks?.length && <Box>{data.expedition.objective}</Box>}
+                  {data.expedition.tasks?.map((task) => (
+                    <Box key={task.text} mt={1} color={task.state === 2 ? 'good' : task.state === 3 ? 'bad' : 'label'}>
+                      {task.required ? 'Required' : '+' + task.bonus + ' Th'} · {task.text}
+                      <Box>{task.state === 3 ? 'Failed' : task.progress}</Box>
+                    </Box>
+                  ))}
+                  <Box mt={1}>Check in at arrivals. Hand tagged goods to field dispatch or pull evacuees alongside and use an empty hand.</Box>
                   {data.expedition.infrastructure && (
                     <Box mt={1} color="average">
                       {data.expedition.infrastructure}

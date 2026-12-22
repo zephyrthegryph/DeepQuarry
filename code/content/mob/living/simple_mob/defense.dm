@@ -8,7 +8,7 @@
 
 
 // When someone clicks us with an empty hand
-/mob/living/simple_mob/unarmed_touch(mob/living/L, stance = I_HELP)
+/mob/living/simple_mob/unarmed_touch(mob/living/L, stance = I_HELP as text)
 	if(reaction_sound)
 		playsound(src, reaction_sound, 50, 1)
 	..()
@@ -82,7 +82,7 @@
 
 
 // When somoene clicks us with an item in hand
-/mob/living/simple_mob/hit_with_item(obj/item/O, mob/user, attack_modifier = 1, stance = I_HURT)
+/mob/living/simple_mob/hit_with_item(obj/item/O, mob/user, attack_modifier = 1 as num, stance = I_HURT as text)
 	if(reaction_sound)
 		playsound(src, reaction_sound, 50, 1)
 	if(istype(O, /obj/item/stack/medical))
@@ -120,7 +120,7 @@
 
 
 // Handles the actual harming by a melee weapon.
-/mob/living/simple_mob/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	effective_force = combat_of(O).force
 
 	//Animals can't be stunned(?)
@@ -138,19 +138,21 @@
 
 // Exploding.
 /// A blast on a simple mob (the explosion hit hook): the severity ladder below.
-/mob/living/simple_mob/proc/simple_mob_blast(datum/act/hit/explosion/A)
+/mob/living/simple_mob/proc/simple_mob_blast(datum/act/hit/explosion/A) as num
+	var/started = TICK_USAGE
 	simple_mob_blast_ladder(blast_severity(A.packet.severity))
+	KM_SLOW_INNER(started, "simple mob blast [type]")
 	return OP_OK
 
 /// A blast on a type that ignores blasts: an empty instead() takes nothing, so the next hook (simple_mob_blast) would still run.
-/mob/living/simple_mob/proc/blast_shrugged(datum/act/hit/explosion/A)
+/mob/living/simple_mob/proc/blast_shrugged(datum/act/hit/explosion/A) as num
 	return OP_OK
 
 /// The severity a blast lands at before the mob's explosion shift: a type that turns blasts aside makes it less severe.
-/mob/living/simple_mob/proc/blast_severity(severity)
+/mob/living/simple_mob/proc/blast_severity(severity as num) as num
 	return severity
 
-/mob/living/simple_mob/proc/simple_mob_blast_ladder(severity)
+/mob/living/simple_mob/proc/simple_mob_blast_ladder(severity as num) as null
 	if(is_incorporeal()) // Can't explode shadekin in phase
 		return
 
@@ -178,7 +180,9 @@
 	injure(INJURY_BLUNT, bombdam * (100 - armor_against(ARMOR_BLAST)) / 100)
 
 	if(bombdam > get_endurance())
+		var/started = TICK_USAGE
 		gib()
+		KM_SLOW_INNER(started, "disintegrate [type]")
 
 // Cold stuff.
 /mob/living/simple_mob/get_cold_protection()
@@ -204,7 +208,7 @@
 	. = min(., 1.0)
 
 // Electricity
-/mob/living/simple_mob/electrocute_act(shock_damage, obj/source, siemens_coeff = 1.0, def_zone = null, stun = 1)
+/mob/living/simple_mob/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 1.0 as num, def_zone = null as text, stun = 1 as num)
 	shock_damage *= siemens_coeff
 	if(shock_damage < 1)
 		return 0
@@ -226,7 +230,7 @@
 	. = min(., 1.0)
 
 // Shot with taser/stunvolver
-/mob/living/simple_mob/stun_effect_act(stun_amount, agony_amount, def_zone, used_weapon=null, electric = FALSE)
+/mob/living/simple_mob/stun_effect_act(stun_amount as num, agony_amount as num, def_zone as text, atom/used_weapon = null, electric = FALSE as num)
 	if(taser_kill)
 		var/stunDam = 0
 		var/agonyDam = 0
@@ -241,15 +245,15 @@
 
 
 // Electromagnetism
-/mob/living/simple_mob/proc/synthetic_emp_surge(datum/act/A)
+/mob/living/simple_mob/proc/synthetic_emp_surge(datum/act/A) as null
 	if(!(biology & BIOLOGY_SYNTHETIC))
 		return
 	var/datum/notice/hit/emp/N = A
 	var/severity = N.packet.severity
 	var/endurance_scale = get_endurance()
 	// Scaled to endurance: weak mobs always take two direct EMP hits to kill; stronger ones may take more.
-	var/static/list/cap_by_severity = list(60, 30, 15, 7)
-	var/static/list/share_by_severity = list(0.5, 0.25, 0.125, 0.0625)
+	var/static/list/cap_by_severity /*: list(num) */ = list(60, 30, 15, 7)
+	var/static/list/share_by_severity /*: list(num) */ = list(0.5, 0.25, 0.125, 0.0625)
 	var/band = round(severity)
 	if(band >= 1 && band <= length(cap_by_severity))
 		deal_damage(DAMAGE_IONIC, min(cap_by_severity[band], endurance_scale * share_by_severity[band]), flags = DAMAGE_PACKET_UNARMORED)
@@ -285,7 +289,7 @@
 			ash()
 
 // Injections.
-/mob/living/simple_mob/inject_refusal(mob/user, target_zone, ignore_thickness, method = INJECT_METHOD_NEEDLE)
+/mob/living/simple_mob/inject_refusal(mob/user, target_zone as text, ignore_thickness as num, method = INJECT_METHOD_NEEDLE as num)
 	if(ignore_thickness || !thick_armor)
 		return null
 	return "\The [src]'s hide is too thick to inject."
@@ -295,11 +299,11 @@
 	var/reaction_sound as text|null
 
 /// A thrown thing is the generic hit: the sound is for this entry alone.
-/mob/living/simple_mob/proc/thrown_reaction_sound(datum/act/A)
+/mob/living/simple_mob/proc/thrown_reaction_sound(datum/act/A) as null
 	var/datum/notice/hit/N = A
 	if(N.packet?.entry == DAMAGE_ENTRY_THROWN)
 		play_reaction_sound(A)
 
-/mob/living/simple_mob/proc/play_reaction_sound(datum/act/A)
+/mob/living/simple_mob/proc/play_reaction_sound(datum/act/A) as null
 	if(reaction_sound)
 		playsound(src, reaction_sound, 50, 1)

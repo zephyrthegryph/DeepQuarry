@@ -21,15 +21,15 @@
 
 STATIC_ENTRY(map_resolver)
 
-/proc/map_resolver(resolver = null, reads = null) as /datum/entry
+/proc/map_resolver(resolver /*: /proc */ = null, reads /*: list(text) */ = null) as /datum/entry
 	PROC_SLOT(resolver)
 	return entry_make(ENTRY_MAP_RESOLVER, null, list("resolver" = resolver, "reads" = reads))
 
 /// What the cache holds for a resolvable type: the resolver proc and the vars its family reads.
 /datum/map_resolver_info
-	var/resolver
+	var/resolver //: text|/proc|null
 	/// The vars the entry names (besides MAP_RESOLVER_COMMON_VARS), in the order they were written.
-	var/list/reads
+	var/list/reads //: list(text)
 
 /datum/entry_engine/map_resolver
 	kind = ENTRY_MAP_RESOLVER
@@ -47,7 +47,8 @@ STATIC_ENTRY(map_resolver)
 	if(!E?.args["resolver"])
 		return null
 	var/datum/map_resolver_info/info = new
-	info.resolver = E.args["resolver"]
-	var/list/named = E.args["reads"]
+	var/list/resolver_args = E.args
+	info.resolver = resolver_args["resolver"]
+	var/list/named /*: list(text) */ = resolver_args["reads"]
 	info.reads = named ? named.Copy() : list()
 	return info

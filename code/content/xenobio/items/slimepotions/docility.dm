@@ -1,5 +1,5 @@
 // Makes the slime friendly forever.
-/obj/item/slimepotion/docility/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/docility/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The target needs to be alive, not already passive, and be an animal or slime type entity.") + additional_information)
 
 /obj/item/slimepotion/docility
@@ -8,7 +8,7 @@
 	icon_state = "potlightpink"
 	var/currently_using = FALSE as num						// To avoid same potion being usable multiple times
 
-/obj/item/slimepotion/docility/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/slimepotion/docility/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/simple_mob))
 		to_chat(user, span_warning("The agent only works on creatures!"))
 		return ..()
@@ -59,7 +59,7 @@
 	open_request(src, /datum/prompt/text/slime_docility_name, PROC_REF(docility_name_entered), answerer = user, subject = M, default = M.name, question = "Would you like to give \the [M] a name?")
 	return TRUE
 
-/obj/item/slimepotion/docility/proc/docility_name_entered(datum/act/request/A)
+/obj/item/slimepotion/docility/proc/docility_name_entered(datum/act/request/A) as null
 	if(isnull(A.request.value) || A.request.last_error == "gone")
 		return
 	SStgui.update_uis(src)

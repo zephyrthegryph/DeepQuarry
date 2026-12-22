@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/bell)
 	op("bell_jinglebell_verb", menu(button = "Jingle Bell"), label("Jingle Bell"), needs(carried()), then(PROC_REF(bell_jinglebell_verb)))
 
 /// Old verb "Jingle Bell".
-/obj/item/clothing/accessory/collar/bell/proc/bell_jinglebell_verb(datum/act/op/A)
+/obj/item/clothing/accessory/collar/bell/proc/bell_jinglebell_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -22,5 +22,5 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/bell)
 		after(src, 5 SECONDS, PROC_REF(jingledreset))
 	return
 
-/obj/item/clothing/accessory/collar/bell/proc/jingledreset()
+/obj/item/clothing/accessory/collar/bell/proc/jingledreset() as null
 	jingled = 0

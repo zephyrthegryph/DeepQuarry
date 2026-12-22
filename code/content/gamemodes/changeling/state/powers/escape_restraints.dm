@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_escape_restraints
 
 //Escape Cuffs. By design this does not escape from straight jackets
-/mob/proc/changeling_escape_restraints()
+/mob/proc/changeling_escape_restraints() as num
 
 	var/escape_cooldown = 5 MINUTES		//This is used later to prevent spamming
 	var/mob/living/carbon/human/C = src
@@ -43,5 +43,5 @@
 	feedback_add_details("changeling_powers","ESR")
 	return TRUE
 
-/mob/proc/changeling_escape_restraints_ready()
+/mob/proc/changeling_escape_restraints_ready() as null
 	to_chat(src, span_notice("We are able to escape our restraints once more."))

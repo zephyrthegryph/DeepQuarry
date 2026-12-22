@@ -4,7 +4,7 @@
 	exercise_links()
 	test_driver_end()
 
-/datum/unit_test/round2_owned_soul_link_retirement/proc/exercise_links()
+/datum/unit_test/round2_owned_soul_link_retirement/proc/exercise_links() as null
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/owner = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/sharer = allocate(/mob/living/carbon/human, T)

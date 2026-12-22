@@ -8,7 +8,7 @@
 	var/chaos_eff = 1 as num
 
 /// Unpowered: the rift spills loot only while it has no power.
-/obj/machinery/paradoxrift/proc/unpowered()
+/obj/machinery/paradoxrift/proc/unpowered() as num
 	return power_lost()
 
 /obj/machinery/paradoxrift/RefreshParts()
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/machinery/paradoxrift)
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(unpowered), wakes_on = list(STAT_OPERABLE), unpowered = TRUE)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/paradoxrift)))
 
-/obj/machinery/paradoxrift/proc/work_step(datum/act/timer/A)
+/obj/machinery/paradoxrift/proc/work_step(datum/act/timer/A) as null
 	if(prob(0.5*build_eff))
 		if(prob(3*loot_eff))
 			new /obj/random/greaterportalloot (src.loc)

@@ -370,6 +370,7 @@ pub fn link_prepared_artifact_tables(
         None,
         None,
         None,
+        crate::cold::Backend::Compatibility,
     )
 }
 pub fn link_prepared_artifact_tables_on_executor(
@@ -390,6 +391,7 @@ pub fn link_prepared_artifact_tables_on_executor(
         None,
         None,
         None,
+        crate::cold::Backend::Compatibility,
     )
 }
 #[allow(clippy::too_many_arguments)]
@@ -413,6 +415,7 @@ pub fn link_prepared_artifact_tables_on_executor_with_bindings(
         bindings,
         strings,
         None,
+        crate::cold::Backend::Compatibility,
     )
 }
 /// As `link_prepared_artifact_tables_on_executor_with_bindings`, reading the completed units in place: cold compilation
@@ -428,6 +431,7 @@ pub(crate) fn link_prepared_units_on_executor_with_bindings(
     bindings: Option<&dm_link::RetainedBindings>,
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
     order: &mut Option<Arc<super::freezing::UnitOrder>>,
+    backend: crate::cold::Backend,
 ) -> Result<FrozenBatch, IntegrationError> {
     link_prepared_execution(
         units.iter().map(|unit| &unit.value),
@@ -439,6 +443,7 @@ pub(crate) fn link_prepared_units_on_executor_with_bindings(
         bindings,
         strings,
         Some(order),
+        backend,
     )
 }
 #[allow(clippy::too_many_arguments)]
@@ -452,6 +457,7 @@ fn link_prepared_execution<'c>(
     bindings: Option<&dm_link::RetainedBindings>,
     strings: Option<&crate::class_projection::string_demands::CompositionStrings<'_>>,
     mut order: Option<&mut Option<Arc<super::freezing::UnitOrder>>>,
+    backend: crate::cold::Backend,
 ) -> Result<FrozenBatch, IntegrationError> {
     let setup_timer = dm_profile::detail_timer("link.setup");
     let mut units = Vec::with_capacity(contributions.len());
@@ -591,6 +597,7 @@ fn link_prepared_execution<'c>(
         executor,
         bindings,
         strings,
+        backend,
     )
 }
 

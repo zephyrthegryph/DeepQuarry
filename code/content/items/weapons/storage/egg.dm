@@ -12,7 +12,7 @@
 	w_class = ITEMSIZE_SMALL
 	allow_quick_empty = TRUE
 	use_sound = SFX_ITEMS_DROP_FLESH
-	var/egg_name = null
+	var/egg_name = null as text|null
 
 
 CAPABILITIES(/obj/item/storage/vore_egg)
@@ -28,12 +28,12 @@ CAPABILITIES(/obj/item/storage/vore_egg)
 	set_icon_state("[initial(icon_state)]_open")
 	..()
 
-/obj/item/storage/vore_egg/proc/hatch(mob/living/user as mob)
+/obj/item/storage/vore_egg/proc/hatch(mob/living/user as mob) as null
 	visible_message(span_danger("\The [src] begins to shake as something pushes out from within!"), chat_type = MESSAGE_TYPE_INFO)
 	animate_shake()
 	perform_op(user, src, "hatch", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/obj/item/storage/vore_egg/proc/hatch_timed_done(datum/act/op/A)
+/obj/item/storage/vore_egg/proc/hatch_timed_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(use_sound)
 		playsound(src, src.use_sound, 50, 0, -5)

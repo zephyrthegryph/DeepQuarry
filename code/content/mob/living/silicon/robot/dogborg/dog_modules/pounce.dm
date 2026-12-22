@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/dogborg/pounce)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/dogborg/pounce/proc/interaction_self(datum/act/op/A)
+/obj/item/dogborg/pounce/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/robot/R = user
 	R.leap(bluespace)

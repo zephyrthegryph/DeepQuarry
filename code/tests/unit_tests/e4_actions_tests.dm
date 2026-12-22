@@ -16,7 +16,7 @@
 	GLOB.act_report_capture = null
 	test_driver_end()
 
-/datum/unit_test/e4/proc/run_e4()
+/datum/unit_test/e4/proc/run_e4() as null
 	return
 
 /datum/unit_test/e4/action_instead_adjusts_on_notice
@@ -276,7 +276,7 @@
 
 /datum/unit_test/engine/e4_twins_deliver_both_ways
 
-/datum/unit_test/engine/e4_twins_deliver_both_ways/run_engine(list/made)
+/datum/unit_test/engine/e4_twins_deliver_both_ways/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/e4_twin/listener = entity(made, /datum/engine_test_entity/e4_twin)
 	var/obj/e4_fixture/plain/bumped_thing = new
 	made += bumped_thing

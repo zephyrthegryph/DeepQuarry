@@ -21,7 +21,7 @@
 	/// world.time it was cinched on, or null while loose.
 	var/applied_at = 0 as num|null
 	/// Limbs a tourniquet can go on.
-	var/static/list/applicable_zones = list(BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG)
+	var/static/list/applicable_zones = list(BP_L_ARM, BP_R_ARM, BP_L_LEG, BP_R_LEG) //: list(text)
 
 /obj/item/tourniquet/examine(mob/user)
 	. = ..()
@@ -42,15 +42,15 @@ MSG_BALLOON(tourniquet/wrong_limb, "a tourniquet goes on an arm or a leg!")
 MSG_BALLOON(tourniquet/no_flow, "there's no blood flow to stop in that!")
 MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 
-/obj/item/tourniquet/proc/target_is_human(datum/act/op/A)
+/obj/item/tourniquet/proc/target_is_human(datum/act/op/A) /*returns: path*/
 	return ishuman(A.target) ? null : MSG(tourniquet/wont_fit)
 
-/obj/item/tourniquet/proc/user_is_dexterous(datum/act/op/A)
+/obj/item/tourniquet/proc/user_is_dexterous(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	return user.IsAdvancedToolUser() ? null : MSG(tourniquet/clumsy)
 
 /// The limb being cinched: the one the user was aiming at when the cinch began, else the one they aim at now.
-/obj/item/tourniquet/proc/cinch_limb(datum/act/op/A)
+/obj/item/tourniquet/proc/cinch_limb(datum/act/op/A) as /obj/item/organ/external
 	var/obj/item/organ/external/E = A.arg("limb")
 	if(E)
 		return E
@@ -59,7 +59,7 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 	return istype(H) ? H.get_organ(hud_of(user)?.zone_sel?.selecting) : null
 
 /// The cinch begins: the limb aimed at must take a tourniquet (a balloon says why not), it is fixed now, and everyone around sees it.
-/obj/item/tourniquet/proc/cinch_started(datum/act/op/A)
+/obj/item/tourniquet/proc/cinch_started(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/organ/external/E = cinch_limb(A)
@@ -72,10 +72,10 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 	LAZYSET(A.args, "limb", E)
 	user.balloon_alert_visible("[user] starts cinching \a [src] around [H == user ? "their" : "[H]'s"] [E.name].", "cinching \the [src] around the [E.name].")
 
-/obj/item/tourniquet/proc/cinch_failed(datum/act/op/A)
+/obj/item/tourniquet/proc/cinch_failed(datum/act/op/A) as null
 	balloon_alert(A.actor, "hold still to cinch the tourniquet!")
 
-/obj/item/tourniquet/proc/cinch_done(datum/act/op/A)
+/obj/item/tourniquet/proc/cinch_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	var/obj/item/organ/external/E = A.arg("limb")
@@ -104,7 +104,7 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 		release_lost_tourniquet()
 
 /// Clear a tourniquet that is no longer physically on this limb, restoring flow.
-/obj/item/organ/external/proc/release_lost_tourniquet()
+/obj/item/organ/external/proc/release_lost_tourniquet() as null
 	var/obj/item/tourniquet/T = tourniquet
 	rel_take(src, nameof(tourniquet))
 	if(T)
@@ -113,14 +113,16 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 	if(!QDELETED(src))
 		update_damages()
 
-/obj/item/tourniquet/on_destroy(force)
-	var/obj/item/organ/external/E = loc
-	if(istype(E) && E.tourniquet == src)
-		E.release_lost_tourniquet()
+/obj/item/tourniquet/on_destroy(force as num)
+	var/atom/container_atom = loc
+	if(istype(container_atom, /obj/item/organ/external))
+		var/obj/item/organ/external/E = container_atom
+		if(E.tourniquet == src)
+			E.release_lost_tourniquet()
 	..()
 
 /// Is blood flow into this limb cut off by a tourniquet here or on a limb above it?
-/obj/item/organ/external/proc/flow_occluded()
+/obj/item/organ/external/proc/flow_occluded() as num
 	var/obj/item/organ/external/E = src
 	while(E)
 		if(E.tourniquet)
@@ -129,7 +131,7 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 	return FALSE
 
 /// Cinch `T` on this limb. Flow stops at once; ischemia starts.
-/obj/item/organ/external/proc/apply_tourniquet(obj/item/tourniquet/T, mob/user)
+/obj/item/organ/external/proc/apply_tourniquet(obj/item/tourniquet/T, mob/user) as num
 	if(tourniquet || !istype(T))
 		return FALSE
 	if(!move_into(src, nameof(tourniquet), T, user))
@@ -144,10 +146,10 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 
 /// Ischemia on this limb and every limb distal to it: flow_occluded() starves them all, so each
 /// one grows its own ischemia (audit D15b: only the cinched limb used to).
-/obj/item/organ/external/proc/afflict_ischemia_below()
+/obj/item/organ/external/proc/afflict_ischemia_below() as null
 	if(!owner?.body)
 		return
-	var/list/queue = list(src)
+	var/list/queue /*: list(/obj/item/organ/external) */ = list(src)
 	while(length(queue))
 		var/obj/item/organ/external/E = queue[length(queue)]
 		queue.len--
@@ -175,39 +177,39 @@ MSG_BALLOON(tourniquet/limb_taken, "that limb already has a tourniquet!")
 	return T
 
 /// The tourniquets on this person, limb name -> limb.
-/mob/living/carbon/human/proc/cinched_limbs() as /list
-	var/list/cinched = list()
+/mob/living/carbon/human/proc/cinched_limbs() as /list /*returns: list(text = /obj/item/organ/external)*/
+	var/list/cinched /*: list(text = /obj/item/organ/external) */ = list()
 	for(var/obj/item/organ/external/limb as anything in organs)
 		if(limb.tourniquet)
 			cinched[limb.name] = limb
 	return cinched
 
 /// The Loosen Tourniquet menu op is offered while somebody has a tourniquet on; the refusal says so.
-/mob/living/carbon/human/proc/loosen_tourniquet_pick_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/loosen_tourniquet_pick_ready(datum/act/op/A) as text
 	for(var/obj/item/organ/external/limb as anything in organs)
 		if(limb.tourniquet)
 			return null
 	return span_warning("[src == A.actor ? "You have" : "[src] has"] no tourniquet on.")
 
-/mob/living/carbon/human/proc/loosen_tourniquet_choices(datum/act/op/A)
+/mob/living/carbon/human/proc/loosen_tourniquet_choices(datum/act/op/A) as /list /*returns: list(text = /obj/item/organ/external)*/
 	return cinched_limbs()
 
 /// The picked tourniquet is loosened by the timed op below, which keeps the actor next to the wearer.
-/mob/living/carbon/human/proc/loosen_tourniquet_picked(datum/act/op/A)
-	var/list/cinched = cinched_limbs()
+/mob/living/carbon/human/proc/loosen_tourniquet_picked(datum/act/op/A) as null
+	var/list/cinched /*: list(text = /obj/item/organ/external) */ = cinched_limbs()
 	var/obj/item/organ/external/E = cinched[A.step_value("limb")]
 	if(!E)
 		return
 	perform_op(A.actor, src, "loosen_tourniquet", null, ORIGIN_SYSTEM, with = list("limb" = E))
 
 /// The line said when the loosening starts.
-/mob/living/carbon/human/proc/loosen_tourniquet_begins(datum/act/op/A)
+/mob/living/carbon/human/proc/loosen_tourniquet_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/organ/external/E = A.arg("limb")
 	return msg_text(span_notice("You start loosening the tourniquet on the [E.name]."), span_notice("%U% starts loosening the tourniquet on [src == A.actor ? "their" : "%T%'s"] [E.name]."))
 
 /// Re-validate after the delay (the limb is still there and still tied).
-/mob/living/carbon/human/proc/loosen_tourniquet_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/mob/living/carbon/human/proc/loosen_tourniquet_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/obj/item/organ/external/E = A.arg("limb")
 	if(QDELETED(E) || E.owner != src || !E.tourniquet)
 		return

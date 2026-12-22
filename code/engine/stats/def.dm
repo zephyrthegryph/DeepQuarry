@@ -10,7 +10,7 @@
 // type has no such var is virtual, and its value is read with stat_value(E, STAT_X).
 
 /// Registration rows of STAT: list(type, list(name, rule, options)).
-/datum/stat_decl/proc/spec()
+/datum/stat_decl/proc/spec() as /list /*returns: tuple(path, list(text|num|list(text = json|path|/proc)))*/
 	return null
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
@@ -21,8 +21,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 	var/skey as text|null
 	/// "stat:[id]": the key this stat publishes under and other stats read it by.
 	var/stat_key as text|null
-	var/name
-	var/rule
+	var/name as text|null
+	var/rule //: text|null
 	/// TRUE for the SUM_PER_KEY rule: the value is a key -> sum list and every hold names a key.
 	var/keyed = FALSE as num
 	/// TRUE for a boolean (ALL, ANY) stat.
@@ -33,22 +33,22 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 	var/fast = FALSE as num
 	/// bounds = list(lo, hi): the composed value of a numeric stat is clamped to them (before an override replaces it). A bound the declaration leaves
 	/// infinite stays null, so an unbounded side costs nothing. `clamps` is TRUE when either side is set.
-	var/bound_lo
-	var/bound_hi
+	var/bound_lo //: num|null
+	var/bound_hi //: num|null
 	var/clamps = FALSE as num
 	/// What the stat is with nothing contributing: the rule's own, or base =.
-	var/base
+	var/base //: num|text|null
 	var/reapply = REAPPLY_MAX as num
 	/// Deciseconds one unit of a status lasts (units =), or null for a plain stat.
-	var/units
+	var/units //: num|null
 	/// FORMULA: the holder proc (a name) the stat is the result of.
-	var/formula
+	var/formula //: text|null
 	/// The declared reads of a FORMULA stat (hand-written until E5's generated reads replace them).
-	var/list/formula_reads
+	var/list/formula_reads //: list(text|list(text|path))
 	/// X5: the kind and range of the base and of every contribution.
 	var/datum/schema/schema
 	/// The types that declare it.
-	var/list/types
+	var/list/types //: list(path)
 	/// A status's companion immunity stat (STAT_<NAME>_IMMUNE) points at its status.
 	var/datum/stat_def/immune_of
 	/// Ranks come from the reads graph: one above the highest rank of any stat it reads on the same entity.
@@ -57,13 +57,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/stat_def)
 CAPABILITIES(/datum/stat_def)
 	ref_one(nameof(immune_of)) // a definition lives for the round; the link names the status an immunity stat belongs to
 
-GLOBAL_LIST_EMPTY(stat_defs) // "[id]" -> /datum/stat_def
-GLOBAL_LIST_EMPTY(stat_defs_by_name) // name -> /datum/stat_def
-GLOBAL_VAR_INIT(stat_defs_built, FALSE)
-GLOBAL_LIST_EMPTY(stat_type_index) // type -> /datum/stat_type_info
+GLOBAL_LIST_EMPTY(stat_defs) /* "[id]" -> /datum/stat_def */ //: list(text = /datum/stat_def)
+GLOBAL_LIST_EMPTY(stat_defs_by_name) /* name -> /datum/stat_def */ //: list(text = /datum/stat_def)
+GLOBAL_VAR_INIT(stat_defs_built, FALSE) //: num|null
+GLOBAL_LIST_EMPTY(stat_type_index) /* type -> /datum/stat_type_info */ //: list(path = /datum/stat_type_info|num)
 
 /// The base a rule has with nothing contributing when the declaration gives none.
-/proc/stat_rule_base(rule)
+/proc/stat_rule_base(rule /*: text */) as num
 	switch(rule)
 		if(STAT_RULE_ALL)
 			return TRUE
@@ -78,18 +78,18 @@ GLOBAL_LIST_EMPTY(stat_type_index) // type -> /datum/stat_type_info
 	return null
 
 /// TRUE for the rules whose value is not one number (a keyed list, a formula's result): they take no bounds.
-/proc/def_keyed_or_formula(rule)
+/proc/def_keyed_or_formula(rule /*: text */) as num
 	return rule == STAT_RULE_SUM_PER_KEY || rule == STAT_RULE_FORMULA
 
 /// TRUE for a rule that takes no value from a contribution (a boolean stat).
-/proc/stat_rule_is_boolean(rule)
+/proc/stat_rule_is_boolean(rule as text) as num
 	return rule == STAT_RULE_ALL || rule == STAT_RULE_ANY
 
 /// Builds the registry from the STAT lines. Called on first use.
 PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/stat_defs_build()
+/proc/stat_defs_build() as null
 	GLOB.stat_defs_built = TRUE
-	for(var/decl_type in subtypesof(/datum/stat_decl))
+	for(var/decl_type /*: path /datum/stat_decl */ in subtypesof(/datum/stat_decl))
 		var/datum/stat_decl/D = new decl_type
 		var/list/row = D.spec()
 		if(!length(row))
@@ -98,7 +98,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		stat_def_register(row[1], made[1], made[2], made[3])
 
 /// One STAT line.
-/proc/stat_def_register(type, name, rule, list/opts)
+/proc/stat_def_register(type, name as text, rule as text, list/opts) as null
 	var/id = opts["id"]
 	if(!isnum(id) || id < STAT_ID_BASE)
 		declare_report("STAT([type], [name]): id = must be a number from STAT_ID_BASE up (STAT_[uppertext(name)]), got [id]")
@@ -114,7 +114,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		if(known.id != id)
 			declare_report("STAT([type], [name]): id [id] differs from the id [known.id] of the same name")
 			return
-		known.types += type
+		LAZYADD(known.types, type)
 		return
 	if(GLOB.stat_defs["[id]"])
 		var/datum/stat_def/clash = GLOB.stat_defs["[id]"]
@@ -140,13 +140,15 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 			def.bound_hi = (isnum(bounds[2]) && bounds[2] < INFINITY) ? bounds[2] : null
 			def.clamps = !isnull(def.bound_lo) || !isnull(def.bound_hi)
 	if(!isnull(opts["reapply"]))
-		def.reapply = opts["reapply"]
+		def.reapply = num_or_null(opts["reapply"])
 	if(def.keyed)
 		def.reapply = REAPPLY_REPLACE // a key's hold is its latest count, not the stronger of two
 	def.units = opts["units"]
 	def.formula = opts["formula"]
-	def.formula_reads = opts["reads"]
-	def.schema = opts["schema"] // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
+	var/list/declared_formula_reads = opts["reads"]
+	def.formula_reads = declared_formula_reads
+	var/datum/schema/declared_schema = opts["schema"]
+	def.schema = declared_schema // ALLOW(ownership): a flyweight the declaration engine builds once per type and never mutates
 	def.types = list(type)
 	if(rule == STAT_RULE_FORMULA && !def.formula)
 		declare_report("STAT([type], [name]): a FORMULA stat needs formula = PROC_REF(x)")
@@ -170,7 +172,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		GLOB.stat_defs_by_name[immune.name] = immune
 
 /// The declared stat with this id, or null.
-/proc/stat_def_of(id) as /datum/stat_def
+/proc/stat_def_of(id as num|text) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)
@@ -178,7 +180,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 	return GLOB.stat_defs["[id]"]
 
 /// The declared stat of this name, or null.
-/proc/stat_def_named(name) as /datum/stat_def
+/proc/stat_def_named(name as text) as /datum/stat_def
 	if(!islist(GLOB?.stat_defs))
 		return null
 	if(!GLOB.stat_defs_built)
@@ -187,7 +189,7 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 
 /// The stats declared on `type` or one of its ancestors, as def -> TRUE, or null when there are none. Reads an index
 /// of declaring type -> defs, built once from the registry (rebuilt if the registry grew).
-/proc/stat_defs_declared_under(type)
+/proc/stat_defs_declared_under(type /*: path */) as /list /*returns: list(/datum/stat_def = num)*/
 	var/static/list/by_declaring_type
 	var/static/indexed_count = -1
 	if(!GLOB.stat_defs_built)
@@ -210,17 +212,17 @@ PROC_SUMMARY(/proc/stat_defs_build) // vars[] / call() dispatcher: the walk cann
 		if(!.)
 			. = list()
 		var/list/defs = by_declaring_type[declared]
-		for(var/def in defs)
-			.[def] = TRUE
+		for(var/stat_definition in defs)
+			.[stat_definition] = TRUE
 
 /// TRUE when `type` (or an ancestor) declares the stat.
-/proc/stat_declared_on(type, datum/stat_def/def)
+/proc/stat_declared_on(type /*: path */, datum/stat_def/def) as num
 	for(var/declared in def.types)
 		if(ispath(type, declared))
 			return TRUE
 	return FALSE
 
 /// The text of a stat id for reports: "operable (100001)".
-/proc/stat_label(id)
+/proc/stat_label(id as num) as text
 	var/datum/stat_def/def = stat_def_of(id)
 	return def ? "[def.name]" : "stat [id]"

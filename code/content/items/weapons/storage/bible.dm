@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(biblenames, list(
+GLOBAL_LIST_INIT(biblenames, list( //: list(text)
 	"Bible", "Koran", "Scrapbook",
 	"Pagan", "White Bible", "Holy Light",
 	"Athiest", "Tome", "The King in Yellow",
@@ -6,13 +6,13 @@ GLOBAL_LIST_INIT(biblenames, list(
 	"Necronomicon", "Orthodox", "Torah"))
 //If you get these two lists not matching in size, there will be runtimes and I will hurt you in ways you couldn't even begin to imagine
 // if your bible has no custom itemstate, use one of the existing ones
-GLOBAL_LIST_INIT(biblestates, list(
+GLOBAL_LIST_INIT(biblestates, list( //: list(text)
 	"bible", "koran", "scrapbook",
 	"shadows", "white", "holylight",
 	"athiest", "tome", "kingyellow",
 	"ithaqua", "scientology", "melted",
 	"necronomicon", "orthodoxy", "torah"))
-GLOBAL_LIST_INIT(bibleitemstates, list(
+GLOBAL_LIST_INIT(bibleitemstates, list( //: list(text)
 	"bible", "koran", "scrapbook",
 	"syringe_kit", "syringe_kit", "syringe_kit",
 	"syringe_kit", "syringe_kit", "kingyellow",
@@ -47,32 +47,32 @@ CAPABILITIES(/obj/item/storage/bible)
 
 /// What a bible asks of its user: 0 not a chaplain with a religion, 1 a religion whose bible is not yet chosen, 2 one that has it. The role and the religion
 /// are the mind's own state, read when the op resolves.
-/proc/chaplain_state(mob/living/carbon/human/user)
+/proc/chaplain_state(mob/living/carbon/human/user) as num
 	READS_FROM()
 	if(!istype(user) || user.mind?.assigned_role != JOB_CHAPLAIN || isnull(user.mind.my_religion))
 		return 0
 	return user.mind.my_religion.configured ? 2 : 1
 
 /// A chaplain with a religion whose bible is not yet chosen.
-/obj/item/storage/bible/proc/chaplain_unconfigured(datum/act/op/A)
+/obj/item/storage/bible/proc/chaplain_unconfigured(datum/act/op/A) /*returns: path*/
 	return (chaplain_state(A.actor) == 1) ? null : /datum/msg/req_failed
 
 /// A chaplain whose religion has its bible.
-/obj/item/storage/bible/proc/chaplain_configured(datum/act/op/A)
+/obj/item/storage/bible/proc/chaplain_configured(datum/act/op/A) /*returns: path*/
 	return (chaplain_state(A.actor) == 2) ? null : /datum/msg/req_failed
 
 /// The ring's choices: each bible's name with its picture.
-/obj/item/storage/bible/proc/skin_choices(datum/act/op/A)
-	var/list/skins = list()
+/obj/item/storage/bible/proc/skin_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
+	var/list/skins /*: list(text = /image) */ = list()
 	for(var/i in 1 to GLOB.biblestates.len)
 		var/image/bible_image = image(icon = 'icons/obj/storage.dmi', icon_state = GLOB.biblestates[i])
 		skins += list("[GLOB.biblenames[i]]" = bible_image)
 	return skins
 
 /// The chosen skin becomes the religion's bible, and the bible takes it.
-/obj/item/storage/bible/proc/skin_chosen(datum/act/op/A)
+/obj/item/storage/bible/proc/skin_chosen(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
-	var/datum/prompt/choice/picked = A.answer
+	var/datum/request/picked = A.answer
 	var/bible_index = GLOB.biblenames.Find(picked.value)
 	if(!bible_index)
 		return OP_FAILED
@@ -83,18 +83,18 @@ CAPABILITIES(/obj/item/storage/bible)
 	return OP_OK
 
 /// A later use: the bible takes the religion's name and look.
-/obj/item/storage/bible/proc/invoke_religion(datum/act/op/A)
+/obj/item/storage/bible/proc/invoke_religion(datum/act/op/A) as num
 	apply_religion(A.actor)
 	return OP_OK
 
-/obj/item/storage/bible/proc/apply_religion(mob/living/carbon/human/user)
+/obj/item/storage/bible/proc/apply_religion(mob/living/carbon/human/user) as null
 	deity_name = user.mind.my_religion.deity
 	name = user.mind.my_religion.bible_name
 	set_icon_state(user.mind.my_religion.bible_icon_state)
 	set_item_state(user.mind.my_religion.bible_item_state)
 	to_chat(user, span_notice("You invoke [user.mind.my_religion.deity] and prepare a copy of [src]."))
 
-/obj/item/storage/bible/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/storage/bible/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!proximity) return
 	if(user.mind && (user.mind.assigned_role == JOB_CHAPLAIN))
 		if(A.reagents && A.reagents.has_reagent(REAGENT_ID_WATER)) //blesses all the water in the holder
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/storage/bible)
 			A.reagents.add_reagent(REAGENT_ID_HOLYWATER,water2holy)
 
 /// The page-turn sound.
-/obj/item/storage/bible/proc/turn_page(datum/act/op/A)
+/obj/item/storage/bible/proc/turn_page(datum/act/op/A) as num
 	if (src.use_sound)
 		playsound(src, src.use_sound, 50, 1, -5)
 	return OP_OK

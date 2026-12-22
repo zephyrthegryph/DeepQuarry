@@ -88,7 +88,7 @@
 		qdel(D)
 
 /// The least mean ms over 5 batches of 40 of one kind of step between two turfs: 1 the AI's step op, 2 step_to(), 3 forceMove(), 4 the op's resolution alone.
-/datum/unit_test/proc/idle_cost_step_best(datum/ai_brain/B, mob/living/M, turf/a, turf/b, kind)
+/datum/unit_test/proc/idle_cost_step_best(datum/ai_brain/B, mob/living/M, turf/a, turf/b, kind as num) as num
 	var/best = INFINITY
 	for(var/batch in 1 to 5)
 		var/t0 = TICK_USAGE_REAL

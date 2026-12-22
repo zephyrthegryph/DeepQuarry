@@ -13,31 +13,31 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The cells inside the rack, in the order they went in.
-/proc/p2_rack_cells(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_cells(obj/machinery/power/smes/batteryrack/R) as /list
 	return R.internal_cells ? R.internal_cells.Copy() : list()
 
 /// How many cells the rack takes at once.
-/proc/p2_rack_max_cells(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_max_cells(obj/machinery/power/smes/batteryrack/R) as num
 	return R.max_cells
 
 /// The rack's transfer limit (set by its capacitors).
-/proc/p2_rack_transfer_rate(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_transfer_rate(obj/machinery/power/smes/batteryrack/R) as num
 	return R.max_transfer_rate
 
 /// The rack's mode (0 off, 1 output, 2 input, 3 both).
-/proc/p2_rack_mode(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_mode(obj/machinery/power/smes/batteryrack/R) as num
 	return R.mode
 
 /// The rack is set to equalise its cells.
-/proc/p2_rack_equalising(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_equalising(obj/machinery/power/smes/batteryrack/R) as num
 	return !!R.equalise
 
 /// The window's data as a viewer is sent it.
-/proc/p2_rack_data(obj/machinery/power/smes/batteryrack/R, mob/user)
+/proc/p2_rack_data(obj/machinery/power/smes/batteryrack/R, mob/user) as /list
 	return R.tgui_data(user)
 
 /// Presses a window button as the actor: the engine's op if the rack has one for the action, else today's tgui_act().
-/proc/p2_rack_ui(mob/actor, obj/machinery/power/smes/batteryrack/R, action, list/args)
+/proc/p2_rack_ui(mob/actor, obj/machinery/power/smes/batteryrack/R, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, R, action, args)
 	if(result)
 		return result
@@ -47,31 +47,31 @@
 	qdel(ui)
 
 /// The window was opened for `user` (a test mob has no client, so the type records the open).
-/proc/p2_rack_interface_opened(obj/machinery/power/smes/batteryrack/R, mob/user)
+/proc/p2_rack_interface_opened(obj/machinery/power/smes/batteryrack/R, mob/user) as num
 	var/obj/machinery/power/smes/batteryrack/p2_test/P = R
 	return istype(P) && (user in P.p2_opened)
 
 /// The overlay keys the rack draws.
-/proc/p2_rack_overlays(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_overlays(obj/machinery/power/smes/batteryrack/R) as /list
 	var/datum/look/look = new
 	R.draw(look)
 	return look.overlays.Copy()
 
 /// One frame of the rack's own charge work (it reads its cells back and balances them).
-/proc/p2_rack_power_step(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_power_step(obj/machinery/power/smes/batteryrack/R) as null
 	R.power_step()
 	refresh_flush()
 
 /// The rack's stored charge in SMES units.
-/proc/p2_rack_stored(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_stored(obj/machinery/power/smes/batteryrack/R) as num
 	return R.stored_charge()
 
 /// The rack's capacity in SMES units.
-/proc/p2_rack_capacity(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_capacity(obj/machinery/power/smes/batteryrack/R) as num
 	return R.capacity
 
 /// The rack is broken.
-/proc/p2_rack_broken(obj/machinery/power/smes/batteryrack/R)
+/proc/p2_rack_broken(obj/machinery/power/smes/batteryrack/R) as num
 	return !!R.broken_now()
 
 /// The test rack: a real one, except that a test mob has no client and the type records who opened its window.
@@ -90,23 +90,23 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A rack on the SMES's spot (it keeps no terminals), a person beside it.
-/datum/unit_test/p2_smes/proc/p2_rack(type = /obj/machinery/power/smes/batteryrack/p2_test)
+/datum/unit_test/p2_smes/proc/p2_rack(type /*: path */ = /obj/machinery/power/smes/batteryrack/p2_test) as /obj/machinery/power/smes/batteryrack
 	var/obj/machinery/power/smes/batteryrack/R = allocate(type, p2_smes_spot())
 	LAZYADD(p2_smeses, R)
 	return R
 
 /// A cell with `percent` of its charge, on a tile beside the rack.
-/datum/unit_test/p2_smes/proc/p2_rack_cell(percent = 100, type = /obj/item/cell/high)
+/datum/unit_test/p2_smes/proc/p2_rack_cell(percent = 100 as num, type /*: path */ = /obj/item/cell/high) as /obj/item/cell
 	var/obj/item/cell/C = allocate(type, p2_side_spot())
 	C.set_charge(C.maxcharge * percent / 100)
 	return C
 
 /// The actor clicks a cell onto the rack and waits.
-/datum/unit_test/p2_smes/proc/p2_rack_put(mob/living/carbon/human/H, obj/machinery/power/smes/batteryrack/R, obj/item/cell/C)
+/datum/unit_test/p2_smes/proc/p2_rack_put(mob/living/carbon/human/H, obj/machinery/power/smes/batteryrack/R, obj/item/cell/C) as null
 	touch(H, R, C)
 
 /// A rack with `n` cells of the given charges, put in by hand. Returns the rack; the cells are in order in p2_rack_cells().
-/datum/unit_test/p2_smes/proc/p2_rack_loaded(mob/living/carbon/human/H, list/percents)
+/datum/unit_test/p2_smes/proc/p2_rack_loaded(mob/living/carbon/human/H, list/percents /*: list(num) */) as /obj/machinery/power/smes/batteryrack
 	var/obj/machinery/power/smes/batteryrack/R = p2_rack()
 	for(var/percent in percents)
 		p2_rack_put(H, R, p2_rack_cell(percent))

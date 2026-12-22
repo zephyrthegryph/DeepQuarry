@@ -81,7 +81,7 @@ export const VorePanelImport = () => {
   }
 
   return (
-    <Window width={520} height={700} theme="abstract">
+    <Window hideStatus width={520} height={700} theme="abstract">
       <Window.Content>
         <Stack fill vertical>
           <Stack.Item>

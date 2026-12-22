@@ -1,0 +1,623 @@
+[
+  {
+    "id": "customs",
+    "width": 4,
+    "height": 3,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 1,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "security_console",
+        "dx": 2,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "plant",
+        "dx": 4,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "display_case",
+        "dx": 4,
+        "dy": 3,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "customs.docking",
+    "width": 3,
+    "height": 2,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "display_case",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 2,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "supply_crate",
+        "dx": 3,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "customs.security",
+    "width": 5,
+    "height": 4,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "security_console",
+        "dx": 1,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 2,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 3,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "plant",
+        "dx": 5,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "display_case",
+        "dx": 5,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "security_console",
+        "dx": 5,
+        "dy": 4,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "freight",
+    "width": 4,
+    "height": 3,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "pallet",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "supply_crate",
+        "dx": 1,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 2,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 3,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 4,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 4,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "freight.docking",
+    "width": 3,
+    "height": 2,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "supply_crate",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 2,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 3,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "freight.logistics",
+    "width": 5,
+    "height": 4,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 1,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 2,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 4,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "supply_crate",
+        "dx": 5,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 5,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "supply_crate",
+        "dx": 5,
+        "dy": 4,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "listening.ai",
+    "width": 5,
+    "height": 4,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "plant",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "power_monitor",
+        "dx": 1,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "crew_monitor",
+        "dx": 2,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "crew_monitor",
+        "dx": 4,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "display_case",
+        "dx": 5,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 5,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "power_monitor",
+        "dx": 5,
+        "dy": 4,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "listening.command",
+    "width": 3,
+    "height": 2,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "crew_monitor",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 2,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "plant",
+        "dx": 3,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "listening",
+    "width": 3,
+    "height": 3,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "filing_cabinet",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "power_monitor",
+        "dx": 1,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "crew_monitor",
+        "dx": 2,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "plant",
+        "dx": 3,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "power_monitor",
+        "dx": 3,
+        "dy": 3,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "quarantine",
+    "width": 4,
+    "height": 3,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "medical_locker",
+        "dx": 1,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "sink",
+        "dx": 3,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 4,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "iv_drip",
+        "dx": 4,
+        "dy": 3,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "quarantine.medical",
+    "width": 5,
+    "height": 4,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "iv_drip",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "medical_locker",
+        "dx": 1,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "plant",
+        "dx": 2,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "sink",
+        "dx": 4,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 5,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "iv_drip",
+        "dx": 5,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "medical_locker",
+        "dx": 5,
+        "dy": 4,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "quarantine.security",
+    "width": 3,
+    "height": 2,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "plant",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "filing_cabinet",
+        "dx": 2,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "security_console",
+        "dx": 3,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "salvage",
+    "width": 3,
+    "height": 3,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "supply_crate",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 1,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 2,
+        "dy": 3,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 3,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "air_canister",
+        "dx": 3,
+        "dy": 3,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "salvage.engineering",
+    "width": 5,
+    "height": 4,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "supply_crate",
+        "dx": 1,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 1,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "air_canister",
+        "dx": 2,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "power_monitor",
+        "dx": 4,
+        "dy": 4,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "pallet",
+        "dx": 5,
+        "dy": 1,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "table",
+        "dx": 5,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 5,
+        "dy": 4,
+        "placement_kind": "floor"
+      }
+    ]
+  },
+  {
+    "id": "salvage.logistics",
+    "width": 3,
+    "height": 2,
+    "anchor_kind": "wall",
+    "allow_rotation": true,
+    "features": [
+      {
+        "id": "pallet",
+        "dx": 1,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "shelf",
+        "dx": 2,
+        "dy": 2,
+        "placement_kind": "floor"
+      },
+      {
+        "id": "supply_crate",
+        "dx": 3,
+        "dy": 2,
+        "placement_kind": "floor"
+      }
+    ]
+  }
+]

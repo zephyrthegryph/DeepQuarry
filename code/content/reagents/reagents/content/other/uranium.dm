@@ -9,10 +9,10 @@
 	supply_conversion_value = 2 SHEET_TO_REAGENT_EQUIVILENT // has sheet value
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/uranium/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/uranium/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	affect_ingest(M, alien, removed)
 
-/datum/reagent/uranium/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/uranium/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.apply_effect(5 * removed, IRRADIATE, 0)
 
 /datum/reagent/uranium/touch_turf(turf/T)

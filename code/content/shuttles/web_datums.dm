@@ -12,7 +12,7 @@
 	var/travel_time = 0 as num							// How long it takes to move from start to end, or end to start.  Set to 0 for instant travel.
 	var/one_way = FALSE as num							// If true, you can't travel from end to start.
 
-/datum/shuttle_route/New(_start, _end, _interim, _time = 0, _oneway = FALSE)
+/datum/shuttle_route/New(_start /*: /datum */, _end /*: /datum */, _interim /*: /obj/effect/shuttle_landmark|text */, _time = 0 as num, _oneway = FALSE as num)
 	rel_set(src, nameof(start), _start)
 	rel_set(src, nameof(end), _end)
 	if(_interim)
@@ -20,14 +20,14 @@
 	travel_time = _time
 	one_way = _oneway
 
-/datum/shuttle_route/proc/get_other_side(datum/shuttle_destination/PoV)
+/datum/shuttle_route/proc/get_other_side(datum/shuttle_destination/PoV) as /datum/shuttle_destination
 	if(PoV == start())
 		return end()
 	if(PoV == end())
 		return start()
 	return null
 
-/datum/shuttle_route/proc/display_route(datum/shuttle_destination/PoV)
+/datum/shuttle_route/proc/display_route(datum/shuttle_destination/PoV) as text
 	var/datum/shuttle_destination/target = null
 	if(PoV == start())
 		target = end()
@@ -48,7 +48,7 @@
 	var/tmp/obj/effect/shuttle_landmark/my_landmark	// Where the shuttle will move to when it actually arrives.
 	var/my_landmark_tag as text|null	// the tag it starts as; resolved into my_landmark at init
 	var/tmp/datum/shuttle_web_master/master	// The datum that does the coordination with the actual shuttle datum.
-	var/list/routes			// Routes that are connected to this destination.
+	var/list/routes /* Routes that are connected to this destination. */ //: list(/datum/shuttle_route)
 	var/preferred_interim_tag = null as text|null	// When building a new route, use interim landmark with this tag.
 	var/skip_me = FALSE as num					// We will not autocreate this one. Some map must be doing it.
 
@@ -57,13 +57,13 @@
 
 	// When this destination is instantiated, it will go and instantiate other destinations in this assoc list and build routes between them.
 	// The list format is '/datum/shuttle_destination/subtype = 1 MINUTES'
-	var/list/destinations_to_create
+	var/list/destinations_to_create //: list(path /datum/shuttle_destination = num|null)
 
 	// When the web_master finishes creating all the destinations, it will go and build routes between this and them if they're on this list.
 	// The list format is '/datum/shuttle_destination/subtype = 1 MINUTES'
-	var/list/routes_to_make
+	var/list/routes_to_make //: list(path = num)
 
-/datum/shuttle_destination/New(new_master)
+/datum/shuttle_destination/New(new_master /*: /datum */)
 	var/landmark_tag = my_landmark_tag // Subtypes set the tag string; resolve it to the landmark obj.
 	rel_set(src, nameof(my_landmark), SSshuttles.get_landmark(landmark_tag))
 	if(!my_landmark())
@@ -73,7 +73,7 @@
 
 
 // This builds destination instances connected to this instance, recursively.
-/datum/shuttle_destination/proc/build_destinations(list/already_made = list())
+/datum/shuttle_destination/proc/build_destinations(list/already_made = list()) as /list /*returns: list(path)*/
 	already_made += src.type
 	to_chat(world, "SHUTTLES: [name] is going to build destinations.  already_made list is \[[english_list(already_made)]\]")
 	for(var/type_to_make in destinations_to_create)
@@ -94,16 +94,16 @@
 	to_chat(world, "SHUTTLES: [name] has finished building destinations.  already_made list is \[[english_list(already_made)]\].")
 	return already_made
 
-/datum/shuttle_destination/proc/enter(datum/shuttle_destination/old_destination)
+/datum/shuttle_destination/proc/enter(datum/shuttle_destination/old_destination) as null
 	announce_arrival()
 
-/datum/shuttle_destination/proc/exit(datum/shuttle_destination/new_destination)
+/datum/shuttle_destination/proc/exit(datum/shuttle_destination/new_destination) as null
 	announce_departure()
 
-/datum/shuttle_destination/proc/get_departure_message()
+/datum/shuttle_destination/proc/get_departure_message() as text
 	return null
 
-/datum/shuttle_destination/proc/announce_departure()
+/datum/shuttle_destination/proc/announce_departure() as null
 	if(isnull(get_departure_message()) || master().my_shuttle().cloaked)
 		return
 
@@ -112,10 +112,10 @@
 	else
 		GLOB.global_announcer.autosay(get_departure_message(),(announcer ? announcer : "[using_map.boss_name]"))
 
-/datum/shuttle_destination/proc/get_arrival_message()
+/datum/shuttle_destination/proc/get_arrival_message() as text
 	return null
 
-/datum/shuttle_destination/proc/announce_arrival()
+/datum/shuttle_destination/proc/announce_arrival() as null
 	if(isnull(get_arrival_message()) || master().my_shuttle().cloaked)
 		return
 
@@ -124,7 +124,7 @@
 	else
 		GLOB.global_announcer.autosay(get_arrival_message(),(announcer ? announcer : "[using_map.boss_name]"))
 
-/datum/shuttle_destination/proc/link_destinations(datum/shuttle_destination/other_place, interim_tag, travel_time = 0)
+/datum/shuttle_destination/proc/link_destinations(datum/shuttle_destination/other_place, interim_tag as text, travel_time = 0 as num) as null
 	// First, check to make sure this doesn't cause a duplicate route.
 	for(var/datum/shuttle_route/R in routes)
 		if(R.start() == other_place || R.end() == other_place)
@@ -139,7 +139,7 @@
 // What happens depends on where the shuttle is.  If it's in space, it just can't move until its fixed.
 // If it's flying in Sif, however, things get interesting.
 // Returns a /datum/shuttle_route connecting this destination to origin, if one exists.
-/datum/shuttle_destination/proc/get_route_to(origin_type)
+/datum/shuttle_destination/proc/get_route_to(origin_type) as /datum/shuttle_route
 	for(var/datum/shuttle_route/R in routes)
 		if(R.start().type == origin_type || R.end().type == origin_type)
 			return R
@@ -155,14 +155,14 @@
 	var/tmp/datum/shuttle/autodock/web_shuttle/my_shuttle	// Ref to the shuttle this datum is coordinating with.
 	var/tmp/datum/shuttle_destination/current_destination	// Where the shuttle currently is.  Bit of a misnomer.
 	var/tmp/datum/shuttle_destination/future_destination	// Where it will be in the near future.
-	var/starting_destination = null	// Where the shuttle will start at, generally at the home base.
+	var/starting_destination = null /* Where the shuttle will start at, generally at the home base. */ //: path|null
 	// ALLOW(instance_list): d: web shuttle destinations, built at init
-	var/list/destinations = list()								// List of currently instanced destinations.
-	var/destination_class = null								// Type to use in typesof(), to build destinations.
+	var/list/destinations = list() /* List of currently instanced destinations. */ //: list(/datum/shuttle_destination)
+	var/destination_class = null								/* Type to use in typesof(), to build destinations. */ //: path|null
 
 	var/tmp/datum/shuttle_autopath/autopath	// Datum used to direct an autopilot.
-	var/list/autopaths									// Potential autopaths the autopilot can use. The autopath's start var must equal current_destination to be viable.
-	var/autopath_class = null									// Similar to destination_class, used for typesof().
+	var/list/autopaths /* Potential autopaths the autopilot can use. The autopath's start var must equal current_destination to be viable. */ //: list(/datum/shuttle_autopath)
+	var/autopath_class = null /* Similar to destination_class, used for typesof(). */ //: path|null
 
 CAPABILITIES(/datum/shuttle_web_master)
 	owns_many(nameof(autopaths))
@@ -172,7 +172,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 	ref_one(nameof(future_destination))
 	ref_one(nameof(my_shuttle))
 
-/datum/shuttle_web_master/New(new_shuttle, new_destination_class = null)
+/datum/shuttle_web_master/New(new_shuttle /*: /datum */, new_destination_class /*: path */ = null)
 	rel_set(src, nameof(my_shuttle), new_shuttle)
 	if(new_destination_class)
 		destination_class = new_destination_class
@@ -181,7 +181,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 	build_autopaths()
 
 
-/datum/shuttle_web_master/proc/build_destinations()
+/datum/shuttle_web_master/proc/build_destinations() as null
 	// First, instantiate all the destination subtypes relevant to this datum.
 	var/list/destination_types = subtypesof(destination_class)
 	for(var/new_type in destination_types)
@@ -207,27 +207,27 @@ CAPABILITIES(/datum/shuttle_web_master)
 			var/travel_delay = LAZYACCESS(D.routes_to_make, type_to_link)
 			D.link_destinations(other, D.preferred_interim_tag, travel_delay)
 
-/datum/shuttle_web_master/proc/on_shuttle_departure()
+/datum/shuttle_web_master/proc/on_shuttle_departure() as null
 	current_destination().exit()
 
-/datum/shuttle_web_master/proc/on_shuttle_arrival()
+/datum/shuttle_web_master/proc/on_shuttle_arrival() as null
 	if(future_destination())
 		future_destination().enter()
 		rel_set(src, nameof(current_destination), future_destination())
 		rel_clear(src, nameof(future_destination))
 
-/datum/shuttle_web_master/proc/get_available_routes()
+/datum/shuttle_web_master/proc/get_available_routes() as /list /*returns: list(/datum/shuttle_route)*/
 	if(current_destination())
 		return LAZYCOPY(current_destination().routes)
 
 /datum/shuttle_web_master/proc/get_current_destination() as /datum/shuttle_destination
 	return current_destination()
 
-/datum/shuttle_web_master/proc/get_destination_by_type(type_to_get)
+/datum/shuttle_web_master/proc/get_destination_by_type(type_to_get /*: path */) as /datum
 	return locate_in_list(destinations, type_to_get)
 
 // Autopilot stuff.
-/datum/shuttle_web_master/proc/build_autopaths()
+/datum/shuttle_web_master/proc/build_autopaths() as null
 	for(var/datum/shuttle_autopath/built as anything in init_subtypes(autopath_class))
 		rel_add(src, nameof(autopaths), built)
 	for(var/datum/shuttle_autopath/P in autopaths)
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 			log_mapping("Web shuttle autopath [P.type] pruned: references a destination with no landmark on this map.")
 			rel_remove(src, nameof(autopaths), P)
 
-/datum/shuttle_web_master/proc/choose_path()
+/datum/shuttle_web_master/proc/choose_path() as null
 	if(!length(autopaths) || !current_destination())
 		return
 	for(var/datum/shuttle_autopath/path in autopaths)
@@ -252,10 +252,10 @@ CAPABILITIES(/datum/shuttle_web_master)
 			rel_set(src, nameof(autopath), path)
 			break
 
-/datum/shuttle_web_master/proc/path_finished(datum/shuttle_autopath/path)
+/datum/shuttle_web_master/proc/path_finished(datum/shuttle_autopath/path) as null
 	rel_clear(src, nameof(autopath))
 
-/datum/shuttle_web_master/proc/walk_path(target_type)
+/datum/shuttle_web_master/proc/walk_path(target_type /*: /datum/shuttle_destination */) as num
 	if(!current_destination())
 		return FALSE
 	var/datum/shuttle_route/R = current_destination().get_route_to(target_type)
@@ -275,7 +275,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 		my_shuttle().short_jump(future_destination().my_landmark())
 	return TRUE // Note this will return before the shuttle actually arrives.
 
-/datum/shuttle_web_master/proc/process_autopath()
+/datum/shuttle_web_master/proc/process_autopath() as null
 	if(!autopath()) // If we don't have a path, get one.
 		if(!length(autopaths))
 			// No flyable route exists from anywhere (e.g. every autopath was pruned
@@ -298,7 +298,7 @@ CAPABILITIES(/datum/shuttle_web_master)
 		rel_clear(src, nameof(autopath))
 
 // Call this to reset everything related to autopiloting.
-/datum/shuttle_web_master/proc/reset_autopath()
+/datum/shuttle_web_master/proc/reset_autopath() as null
 	rel_clear(src, nameof(autopath))
 	my_shuttle().autopilot = FALSE
 
@@ -310,21 +310,21 @@ CAPABILITIES(/datum/shuttle_web_master)
 /datum/shuttle_autopath
 	var/tmp/datum/shuttle_web_master/master
 	var/start = null //: path|null
-	var/list/path_nodes
+	var/list/path_nodes //: list(path)
 	var/index = 1 as num
 
-/datum/shuttle_autopath/proc/reset_path()
+/datum/shuttle_autopath/proc/reset_path() as null
 	index = 1
 
-/datum/shuttle_autopath/proc/get_next_node()
+/datum/shuttle_autopath/proc/get_next_node() /*returns: path*/
 	return LAZYACCESS(path_nodes, index)
 
-/datum/shuttle_autopath/proc/walk_path()
+/datum/shuttle_autopath/proc/walk_path() as null
 	index++
 	if(index > length(path_nodes))
 		finish_path()
 
-/datum/shuttle_autopath/proc/finish_path()
+/datum/shuttle_autopath/proc/finish_path() as null
 	reset_path()
 	master().path_finished(src)
 

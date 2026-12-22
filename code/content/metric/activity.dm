@@ -1,6 +1,6 @@
 // This checks an individual player's activity level.  People who have been afk for a few minutes aren't punished as much as those
 // who were afk for hours, as they're most likely gone for good.
-/datum/metric/proc/assess_player_activity(mob/M)
+/datum/metric/proc/assess_player_activity(mob/M) as num
 	. = 100
 	if(!M)
 		. = 0
@@ -22,7 +22,7 @@
 	. = max(. , 0) // No negative numbers, or else people could drag other, non-afk players down.
 
 // This checks a whole department's collective activity.
-/datum/metric/proc/assess_department(department)
+/datum/metric/proc/assess_department(department) as num
 	if(!department)
 		return
 	var/departmental_activity = 0
@@ -36,7 +36,7 @@
 		departmental_activity = departmental_activity / departmental_size // Average it out.
 	return departmental_activity
 
-/datum/metric/proc/assess_all_departments(cutoff_number = 3, list/department_blacklist = list())
+/datum/metric/proc/assess_all_departments(cutoff_number = 3 as num, list/department_blacklist /*: list(text) */ = list()) as /list /*returns: list(text)*/
 	var/list/activity = list()
 	for(var/department in departments)
 		activity[department] = assess_department(department)
@@ -60,7 +60,7 @@
 		//todo: finish
 	return most_active_departments
 
-/datum/metric/proc/assess_all_dead_mobs() // Ditto.
+/datum/metric/proc/assess_all_dead_mobs() as num // Ditto.
 	. = 0
 	var/num = 0
 	for(var/mob/observer/dead/O in REGISTRY_MEMBERS(REGISTRY_PLAYERS))

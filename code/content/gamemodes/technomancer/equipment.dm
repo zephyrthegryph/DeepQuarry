@@ -193,7 +193,7 @@ CAPABILITIES(/obj/item/scepter)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/scepter/proc/interaction_self(datum/act/op/A)
+/obj/item/scepter/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/carbon/human/user = A.actor
 	var/obj/item/item_to_test = user.get_other_hand(src)
 	if(istype(item_to_test, /obj/item/spell))
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/item/scepter)
 		S.on_scepter_use_cast(user)
 	return TRUE
 
-/obj/item/scepter/afterattack(atom/target, mob/living/carbon/human/user, proximity_flag, click_parameters)
+/obj/item/scepter/afterattack(atom/target, mob/living/carbon/human/user, proximity_flag as num, click_parameters as text)
 	if(proximity_flag)
 		return ..()
 	var/obj/item/item_to_test = user.get_other_hand(src)

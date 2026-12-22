@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 	ref_one(nameof(interfaced_with), /atom)
 	ref_one(nameof(drain_loc), /atom)
 
-/obj/item/rig_module/power_sink/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/power_sink/deactivate(forced = FALSE as num, mob/user)
 
 	if(interfaced_with())
 		if(holder && holder.wearer())
@@ -30,12 +30,12 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 	total_power_drained = 0
 	return ..()
 
-/obj/item/rig_module/power_sink/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/power_sink/activate(skip_engage = 0 as num, mob/user)
 	rel_clear(src, nameof(interfaced_with))
 	total_power_drained = 0
 	return ..()
 
-/obj/item/rig_module/power_sink/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/power_sink/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/rig_module/power_sink)
 
 	return
 
-/obj/item/rig_module/power_sink/proc/drain_complete(mob/living/M)
+/obj/item/rig_module/power_sink/proc/drain_complete(mob/living/M) as null
 
 	if(!interfaced_with())
 		if(M)

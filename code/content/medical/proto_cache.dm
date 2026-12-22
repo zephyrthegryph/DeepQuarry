@@ -16,16 +16,16 @@
 // mutate it. The cache is keyed by typepath so subtypes added at
 // runtime (admin spawn?) work as expected.
 
-DECLARE_SHARED_CACHE(proto_of, GLOBAL_PROC_REF(build_proto), SC_NEVER)
+DECLARE_SHARED_CACHE(proto_of, GLOBAL_PROC_REF(build_proto), SC_NEVER) //: list(path = /datum)
 
-/proc/build_proto(typepath)
+/proc/build_proto(typepath /*: path /datum */) as /datum /*returns: instance(typepath)*/
 	return new typepath()
 
 /// Return a long-lived prototype instance of the given /datum typepath.
 /// Useful for reading instance-default vars (`name`, list literals,
 /// etc) without paying for an alloc+free on every call. NEVER mutate
 /// the returned proto — it is shared across every caller.
-/proc/proto_of(typepath)
+/proc/proto_of(typepath /*: /datum/medical_scenario|path */) as /datum /*returns: instance(typepath)*/
 	if(!typepath)
 		return null
 	return CACHED(proto_of, typepath)

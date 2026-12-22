@@ -28,7 +28,7 @@
 	pilot_type = null
 
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase1/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase1/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -38,7 +38,7 @@
 		if(I_GRAB) // Micro-singulo
 			launch_microsingularity(A)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase2/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase2/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -48,7 +48,7 @@
 		if(I_GRAB) // Micro-singulo
 			launch_microsingularity(A)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase4/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase4/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -58,7 +58,7 @@
 		if(I_GRAB) // Micro-singulo
 			launch_microsingularity(A)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(stance)
 		if(I_DISARM) // Side gun
@@ -84,7 +84,7 @@
 	special_attack_max_range = 9
 	special_attack_cooldown = 15 SECONDS
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/electric_defense(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -92,11 +92,11 @@
 	play_sfx(src, SFX_EFFECTS_TURRET_MOVE1)
 	rocket_volley(target, /obj/item/projectile/arc/explosive_rocket, 3, "\The [src] retracts the missile rack.")
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/launch_rockets(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/energy/excavate(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase1/proc/launch_microsingularity(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/bullet/pistol/medium/hp(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
@@ -115,7 +115,7 @@
 	special_attack_max_range = 9
 	special_attack_cooldown = 15 SECONDS
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/electric_defense(atom/target) as null
 	var/turf/T = get_turf(target)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% fires an energetic sphere into the air!")))
 	play_sfx(src, SFX_WEAPONS_LASER)
@@ -124,11 +124,11 @@
 	sphere.old_style_target(T, src)
 	sphere.fire()
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/launch_rockets(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/arc/spore(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase2/proc/launch_microsingularity(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/ion/small(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 
@@ -147,14 +147,14 @@
 	special_attack_max_range = 14 //this thing will not let you recover during phase 3. It blitz you down, or you blitz it down.
 	special_attack_cooldown = 2 SECONDS
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase3/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase3/do_special_attack(atom/A, stance as num|text)
 	// Teleport attack.
 	if(!A)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(1, A)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(1, A)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)
@@ -203,7 +203,7 @@
 	special_attack_cooldown = 12 SECONDS
 	melee_attack_delay = 2 SECOND
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/electric_defense(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -211,13 +211,13 @@
 	play_sfx(src, SFX_EFFECTS_TURRET_MOVE1)
 	rocket_volley(target, /obj/item/projectile/arc/explosive_rocket, 3, "\The [src] retracts the missile rack.")
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/launch_rockets(atom/target) as num
 	if(!target)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(1, target)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(1, target)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)
@@ -249,7 +249,7 @@
 	target_turf.visible_message(span_warning("\The [src] appears!"))
 	fx_sparks(target_turf, 5)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase4/proc/launch_microsingularity(atom/target) as null
 	var/turf/T = get_turf(target)
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U% fires an energetic sphere into the air!")))
 	play_sfx(src, SFX_WEAPONS_LASER)
@@ -308,7 +308,7 @@
 			/obj/item/gun/energy/medigun = 60
 			)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/electric_defense(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/electric_defense(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/bullet/imperionblaster(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 	if(prob(50))
@@ -319,22 +319,22 @@
 		A.launch_projectile(target, BP_TORSO, src)
 
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/bullet/imperionblaster(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 	after(src, 1.5 SECONDS, PROC_REF(launch_rockets_1), with = list(target))
 
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets_1(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets_1(atom/target) as null
 	var/obj/item/projectile/B = new /obj/item/projectile/bullet/imperionspear(get_turf(src))
 	B.launch_projectile(target, BP_TORSO, src)
 	after(src, 1.5 SECONDS, PROC_REF(launch_rockets_2), with = list(target))
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets_2(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_rockets_2(atom/target) as null
 	var/obj/item/projectile/A = new /obj/item/projectile/bullet/imperiontesla(get_turf(src))
 	A.launch_projectile(target, BP_TORSO, src)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_microsingularity(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/launch_microsingularity(atom/target) as null
 
 	// Telegraph our next move.
 	Beam(target, icon_state = "sat_beam", time = 3.5 SECONDS, maxdistance = INFINITY)
@@ -342,12 +342,12 @@
 	play_sfx(src, SFX_EFFECTS_TURRET_MOVE1)
 	rocket_volley(target, /obj/item/projectile/arc/explosive_rocket, 3, "\The [src] retracts the missile rack.", PROC_REF(microsingularity_followup))
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/microsingularity_followup(atom/target)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/microsingularity_followup(atom/target) as null
 	var/obj/item/projectile/P = new /obj/item/projectile/bullet/imperiontesla(get_turf(src))
 	P.launch_projectile(target, BP_TORSO, src)
 	after(src, 0.15 SECONDS, PROC_REF(microsingularity_second), with = list(target, prob(50) ? /obj/item/projectile/bullet/imperionblaster : /obj/item/projectile/bullet/imperionspear))
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/microsingularity_second(atom/target, shot_type)
+/mob/living/simple_mob/mechanical/mecha/imperion/phase5/proc/microsingularity_second(atom/target, shot_type) as null
 	var/obj/item/projectile/B = new shot_type(get_turf(src))
 	B.launch_projectile(target, BP_TORSO, src)
 
@@ -447,7 +447,7 @@ CAPABILITIES(/obj/item/projectile/energy/imperiontesla)
 	icon_state = "atrocket"
 	damage = 40
 
-/obj/item/projectile/energy/homing_bolt/missile/on_hit(atom/target, blocked=0)
+/obj/item/projectile/energy/homing_bolt/missile/on_hit(atom/target, blocked=0 as num)
 	explosion(target, 0, 0, 2, 4)//No need to have a question.
 	return 1
 
@@ -502,8 +502,8 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/imperion)
 		L.injure(INJURY_BLUNT, 0.1, flags = INJURE_SILENT)
 		L.injure(INJURY_BURN, 0.1, flags = INJURE_SILENT)
 
-/mob/living/simple_mob/mechanical/mecha/imperion/phase3/proc/heal_aura()
-	for(var/mob/living/L in view(src, 28))
+/mob/living/simple_mob/mechanical/mecha/imperion/phase3/proc/heal_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 28))
 		if(L.stat == DEAD)
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/despair, null, src)

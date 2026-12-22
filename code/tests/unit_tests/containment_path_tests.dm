@@ -11,7 +11,7 @@
 	var/list/damage_taken
 	var/hottest_fire = 0
 
-/obj/item/fixture_path_probe/Initialize(mapload)
+/obj/item/fixture_path_probe/Initialize(mapload as num)
 	. = ..()
 	damage_taken = new /list(DAMAGE_KIND_COUNT)
 	for(var/i in 1 to DAMAGE_KIND_COUNT)
@@ -22,7 +22,7 @@
 		damage_taken[i] += packet.amounts[i]
 	return 0
 
-/obj/item/fixture_path_probe/proc/note_fire(datum/act/A)
+/obj/item/fixture_path_probe/proc/note_fire(datum/act/A) as null
 	var/datum/notice/atom_fire_act/N = A
 	hottest_fire = max(hottest_fire, N.exposed_temperature)
 

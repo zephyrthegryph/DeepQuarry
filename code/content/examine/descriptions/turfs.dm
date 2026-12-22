@@ -1,5 +1,5 @@
 /turf/simulated/wall/get_description_interaction(mob/viewer)
-	var/list/results = list()
+	var/list/results /*: list(text) */ = list()
 	if(get_integrity_damage())
 		results += "[desc_panel_image("welder", viewer)]to repair."
 
@@ -29,7 +29,7 @@
 				results += "[desc_panel_image("crowbar", viewer)]to finish deconstruction."
 	return results
 
-/turf/simulated/floor/get_mechanics_info(list/additional_information)
+/turf/simulated/floor/get_mechanics_info(list/additional_information /*: list(text) */)
 	. = ..()
 	if(broken || burnt)
 		. += "It is broken."

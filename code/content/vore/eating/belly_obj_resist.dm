@@ -1,6 +1,6 @@
 //Handle a mob struggling
 // Called from /mob/living/carbon/relaymove()
-/obj/belly/proc/relay_resist(mob/living/living_prey, obj/item/prey_item)
+/obj/belly/proc/relay_resist(mob/living/living_prey, obj/item/prey_item) as null
 	if (!(living_prey in contents))
 		if(!prey_item)
 			return  // User is not in this belly
@@ -65,7 +65,7 @@
 	to_chat(living_prey, struggle_user_message)
 	to_chat(owner, span_vwarning("Your prey appears to be unable to make any progress in escaping your [lowertext(name)]."))
 
-/obj/belly/proc/resist_default_escape(mob/living/living_prey, obj/item/prey_item)
+/obj/belly/proc/resist_default_escape(mob/living/living_prey, obj/item/prey_item) as null
 	var/escape_attempt_owner_message = span_vwarning(belly_format_string(escape_attempt_messages_owner, living_prey))
 	var/escape_attempt_prey_message = span_vwarning(belly_format_string(escape_attempt_messages_prey, living_prey))
 	escape_attempt_prey_message = span_vwarning("[escape_attempt_prey_message] (will take around [escapetime/10] seconds.)")
@@ -76,20 +76,20 @@
 
 /// The prey (the actor) works its way out of the belly with the op `key`, with `prey_item` (the held thing) if it is one. The wait only keeps the
 /// prey where it started: a prey that is out cold or whose belly walks off goes on, as the old escape did.
-/obj/belly/proc/start_escape(mob/living/living_prey, key, obj/item/prey_item = null)
+/obj/belly/proc/start_escape(mob/living/living_prey, key as text, obj/item/prey_item = null) as null
 	var/datum/op_result/started = perform_op(living_prey, src, key, prey_item, ORIGIN_SYSTEM, AUTH_PHYSICAL)
 	if(started?.outcome == ACT_REFUSED)
 		log_game("belly: [key_name(living_prey)] could not start [key] in [src]: [started.reason]")
 
 /// How long the escape takes.
-/obj/belly/proc/escape_time(datum/act/op/A)
+/obj/belly/proc/escape_time(datum/act/op/A) as num
 	return escapetime
 
 /// Prey (the actor) working its way out of a belly, with `prey_item` (the held thing) if it is one.
-/obj/belly/proc/escape_interrupted(datum/act/op/A)
+/obj/belly/proc/escape_interrupted(datum/act/op/A) as null
 	escape_failed(A.actor)
 
-/obj/belly/proc/default_escape_done(datum/act/op/A)
+/obj/belly/proc/default_escape_done(datum/act/op/A) as null
 	var/mob/living/living_prey = A.actor
 	var/obj/item/prey_item = A.held
 	if((owner.stat || escapable)) //Can still escape?
@@ -106,22 +106,22 @@
 	//Belly became inescapable or mob revived
 	escape_failed(living_prey)
 
-/obj/belly/proc/escape_failed(mob/living/living_prey)
+/obj/belly/proc/escape_failed(mob/living/living_prey) as null
 	if(!living_prey)
 		return
 	to_chat(living_prey, span_vnotice(belly_format_string(escape_fail_messages_prey, living_prey)))
 	to_chat(owner, span_vwarning(belly_format_string(escape_fail_messages_owner, living_prey)))
 
-/obj/belly/proc/resist_struggle_outside(mob/living/living_prey)
+/obj/belly/proc/resist_struggle_outside(mob/living/living_prey) as null
 	var/struggle_outer_message = span_valert(belly_format_string(struggle_messages_outside, living_prey))
 	if(private_struggle)
 		to_chat(owner, struggle_outer_message)
 		return
 
-	for(var/mob/M in hearers(4, owner))
+	for(var/mob/M in exterior_hearers(4, owner))
 		M.show_message(struggle_outer_message, 2) // hearable
 
-/obj/belly/proc/resist_play_sound()
+/obj/belly/proc/resist_play_sound() as null
 	if(is_wet)
 		var/sound/struggle_snuggle
 		if(!fancy_vore)
@@ -133,7 +133,7 @@
 	var/sound/struggle_rustle = sound(get_sfx(SFX_RUSTLE))
 	playsound(src, struggle_rustle, vary = 1, vol = 75, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq, volume_channel = VOLUME_CHANNEL_VORE)
 
-/obj/belly/proc/resist_check_escapechance(mob/living/living_prey, obj/item/prey_item)
+/obj/belly/proc/resist_check_escapechance(mob/living/living_prey, obj/item/prey_item) as num
 	if(!prob(escapechance)) //Let's have it check to see if the prey escapes first.
 		return FALSE
 
@@ -144,7 +144,7 @@
 	start_escape(living_prey, "belly_escape_rolled", prey_item)
 	return TRUE
 
-/obj/belly/proc/chance_escape_done(datum/act/op/A)
+/obj/belly/proc/chance_escape_done(datum/act/op/A) as num
 	var/mob/living/living_prey = A.actor
 	var/obj/item/prey_item = A.held
 	if(escapable && prey_item)
@@ -156,7 +156,7 @@
 		to_chat(living_prey, escape_item_prey_message)
 		to_chat(owner, escape_item_owner_message)
 		if(!private_struggle)
-			for(var/mob/M in hearers(4, owner))
+			for(var/mob/M in exterior_hearers(4, owner))
 				M.show_message(escape_item_outside_message, 2)
 		return TRUE
 
@@ -169,7 +169,7 @@
 		to_chat(living_prey, escape_prey_message)
 		to_chat(owner, escape_owner_message)
 		if(!private_struggle)
-			for(var/mob/M in hearers(4, owner))
+			for(var/mob/M in exterior_hearers(4, owner))
 				M.show_message(escape_outside_message, 2)
 		return TRUE
 
@@ -180,7 +180,7 @@
 	escape_failed(living_prey)
 	return TRUE
 
-/obj/belly/proc/resist_check_transferchance(mob/living/living_prey, obj/item/prey_item)
+/obj/belly/proc/resist_check_transferchance(mob/living/living_prey, obj/item/prey_item) as num
 	if(!prob(transferchance) || !transferlocation) //Next, let's have it see if they end up getting into an even bigger mess then when they started.
 		return FALSE
 
@@ -208,7 +208,7 @@
 	transfer_contents(living_prey, dest_belly)
 	return TRUE
 
-/obj/belly/proc/resist_check_secondary_transferchance(mob/living/living_prey, obj/item/prey_item)
+/obj/belly/proc/resist_check_secondary_transferchance(mob/living/living_prey, obj/item/prey_item) as num
 	if(!prob(transferchance_secondary) || !transferlocation_secondary) //After the first potential mess getting into, run the secondary one which might be even bigger of a mess.
 		return FALSE
 
@@ -236,7 +236,7 @@
 	transfer_contents(living_prey, dest_belly)
 	return TRUE
 
-/obj/belly/proc/resist_check_absorbchance(mob/living/living_prey)
+/obj/belly/proc/resist_check_absorbchance(mob/living/living_prey) as num
 	if(!prob(absorbchance) || digest_mode == DM_ABSORB) //After that, let's have it run the absorb chance.
 		return FALSE
 	var/absorb_chance_owner_message = span_vwarning(belly_format_string(absorb_chance_messages_owner, living_prey))
@@ -247,7 +247,7 @@
 	set_digest_mode(DM_ABSORB)
 	return TRUE
 
-/obj/belly/proc/resist_check_digestchance(mob/living/living_prey)
+/obj/belly/proc/resist_check_digestchance(mob/living/living_prey) as num
 	if(!prob(digestchance) || digest_mode == DM_DIGEST) //Then, let's see if it should run the digest chance.
 		return FALSE
 	var/digest_chance_owner_message = span_vwarning(belly_format_string(digest_chance_messages_owner, living_prey))
@@ -258,7 +258,7 @@
 	set_digest_mode(DM_DIGEST)
 	return TRUE
 
-/obj/belly/proc/resist_check_selectchance(mob/living/living_prey)
+/obj/belly/proc/resist_check_selectchance(mob/living/living_prey) as num
 	if(!prob(selectchance) || digest_mode == DM_SELECT) //Finally, let's see if it should run the selective mode chance.
 		return FALSE
 	var/select_chance_owner_message = span_vwarning(belly_format_string(select_chance_messages_owner, living_prey))
@@ -270,7 +270,7 @@
 	return TRUE
 
 // Absorbed resist handling
-/obj/belly/proc/relay_absorbed_resist(mob/living/living_prey)
+/obj/belly/proc/relay_absorbed_resist(mob/living/living_prey) as null
 	if (!(living_prey in contents) || !living_prey.absorbed)
 		return  // User is not in this belly or isn't actually absorbed
 
@@ -290,16 +290,16 @@
 	var/struggle_user_message = span_valert(belly_format_string(absorbed_struggle_messages_inside, living_prey, use_absorbed_count = TRUE))
 	to_chat(living_prey, struggle_user_message)
 
-/obj/belly/proc/absorbed_resist_struggle_outside(mob/living/living_prey)
+/obj/belly/proc/absorbed_resist_struggle_outside(mob/living/living_prey) as null
 	var/struggle_outer_message = span_valert(belly_format_string(absorbed_struggle_messages_outside, living_prey, use_absorbed_count = TRUE))
 	if(private_struggle)
 		to_chat(owner, struggle_outer_message)
 		return
 
-	for(var/mob/M in hearers(4, owner))
+	for(var/mob/M in exterior_hearers(4, owner))
 		M.show_message(struggle_outer_message, 2) // hearable
 
-/obj/belly/proc/absorbed_resist_check_escapechance(mob/living/living_prey)
+/obj/belly/proc/absorbed_resist_check_escapechance(mob/living/living_prey) as num
 	if(!(prob(escapechance_absorbed) || owner.stat)) //Let's have it check to see if the prey's escape attempt starts.
 		return FALSE
 	var/escape_attempt_absorbed_owner_message = span_vwarning(belly_format_string(escape_attempt_absorbed_messages_owner, living_prey))
@@ -310,7 +310,7 @@
 	start_escape(living_prey, "belly_escape_absorbed")
 	return TRUE
 
-/obj/belly/proc/absorbed_escape_done(datum/act/op/A)
+/obj/belly/proc/absorbed_escape_done(datum/act/op/A) as num
 	var/mob/living/living_prey = A.actor
 	if((escapable || owner.stat) && (living_prey.loc == src) && prob(escapechance_absorbed)) //Does the escape attempt succeed?
 		var/escape_absorbed_owner_message = span_vwarning(belly_format_string(escape_absorbed_messages_owner, living_prey))
@@ -321,7 +321,7 @@
 		to_chat(living_prey, escape_absorbed_prey_message)
 		to_chat(owner, escape_absorbed_owner_message)
 		if(!private_struggle)
-			for(var/mob/M in hearers(4, owner))
+			for(var/mob/M in exterior_hearers(4, owner))
 				M.show_message(escape_absorbed_outside_message, 2)
 		return TRUE
 

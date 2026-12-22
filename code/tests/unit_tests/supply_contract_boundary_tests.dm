@@ -80,8 +80,8 @@
 	set_var(supply, "next_payroll", world.time - 1 SECONDS)
 	TEST_ASSERT_EQUAL(supply.time_until_payroll(), 0, "An overdue payroll cycle must remain clamped to zero")
 
-/datum/unit_test/contract_boundary/proc/restore_owner(datum/system/contracts/original_owner)
+/datum/unit_test/contract_boundary/proc/restore_owner(datum/system/contracts/original_owner) as null
 	SScontracts = original_owner
 
-/datum/unit_test/supply_boundary/proc/restore_owner(datum/system/supply/original_owner)
+/datum/unit_test/supply_boundary/proc/restore_owner(datum/system/supply/original_owner) as null
 	SSsupply = original_owner

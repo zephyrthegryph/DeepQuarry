@@ -18,6 +18,8 @@
 /// that never moves never contributes, and one `None` value (unknown this
 /// call) never itself triggers or blocks a bump from the others.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "[f32; N]: serde::Serialize", deserialize = "[f32; N]: serde::Deserialize<'de>")))]
 pub struct BandRevision<const N: usize> {
     pub revision: u32,
     at: [f32; N],
@@ -141,6 +143,7 @@ mod tests {
 /// band, no "did it move enough" comparison) -- e.g. a slab slot's "has
 /// this handle's target changed since I last read it" counter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Counter(pub u32);
 
 impl Counter {

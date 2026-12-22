@@ -2,33 +2,35 @@
 use super::*;
 use dm_preprocess::regions::prepared_source::PreparedSource;
 use std::sync::Arc;
-/// Per-process prepared-input counters (hits, misses and nanoseconds spent validating, reading
-/// and preparing), reported on the `native input preparation` progress line.
-pub mod counters {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    pub static HITS: AtomicU64 = AtomicU64::new(0);
-    /// Owner misses answered by a stored prepared input (`PreparedSourceDisk`) instead of a read.
-    pub static DISK_HITS: AtomicU64 = AtomicU64::new(0);
-    pub static MISSES: AtomicU64 = AtomicU64::new(0);
-    pub static CALLED: AtomicU64 = AtomicU64::new(0);
-    pub static UNCHANGED_NO: AtomicU64 = AtomicU64::new(0);
-    pub static ERRORS: AtomicU64 = AtomicU64::new(0);
-    pub static VALIDATE_NS: AtomicU64 = AtomicU64::new(0);
-    pub static READ_NS: AtomicU64 = AtomicU64::new(0);
-    pub static PREPARE_NS: AtomicU64 = AtomicU64::new(0);
-    pub fn take() -> String {
-        let n = |c: &AtomicU64| c.swap(0, Ordering::Relaxed);
+use std::sync::atomic::{AtomicU64, Ordering};
+/// A request owns these counters. Concurrent checkouts must never drain
+/// each other's measurements. Timers sum elapsed time across workers.
+#[derive(Default)]
+pub(super) struct PreparationCounts {
+    hits: AtomicU64,
+    disk_hits: AtomicU64,
+    misses: AtomicU64,
+    called: AtomicU64,
+    unchanged_no: AtomicU64,
+    errors: AtomicU64,
+    validate_ns: AtomicU64,
+    read_ns: AtomicU64,
+    prepare_ns: AtomicU64,
+}
+impl PreparationCounts {
+    fn report(&self) -> String {
+        let n = |c: &AtomicU64| c.load(Ordering::Relaxed);
         format!(
-            "prepared inputs: hits={} disk_hits={} misses={} called={} unchanged_no={} errors={} validate_cpu={:.3}s read_cpu={:.3}s lexical_cpu={:.3}s",
-            n(&HITS),
-            n(&DISK_HITS),
-            n(&MISSES),
-            n(&CALLED),
-            n(&UNCHANGED_NO),
-            n(&ERRORS),
-            n(&VALIDATE_NS) as f64 / 1e9,
-            n(&READ_NS) as f64 / 1e9,
-            n(&PREPARE_NS) as f64 / 1e9
+            "prepared inputs: hits={} disk_hits={} misses={} called={} unchanged_no={} errors={} validate_workers={:.3}s read_workers={:.3}s lexical_workers={:.3}s",
+            n(&self.hits),
+            n(&self.disk_hits),
+            n(&self.misses),
+            n(&self.called),
+            n(&self.unchanged_no),
+            n(&self.errors),
+            n(&self.validate_ns) as f64 / 1e9,
+            n(&self.read_ns) as f64 / 1e9,
+            n(&self.prepare_ns) as f64 / 1e9
         )
     }
 }
@@ -60,7 +62,11 @@ const PREPARED_STAGE: u32 = 13;
 /// decoded text, not the file's bytes, and its snapshot proves only the bytes: a version-2 record of a CRLF checkout holds CRLF
 /// text that today's decoding never yields, and a compiler that admitted it built the frontend over CRLF (a backslash-continued
 /// string initializer then failed classification). Any change to what decoding yields for the same bytes bumps this.
-const PREPARED_VERSION: u32 = 3;
+/// 4: a prepared source is path-independent. Key by volume/file identity,
+/// length and modification time. Rebind only the positive read, preserving
+/// the original observation time for racy-stamp checks. Directives and
+/// search folders still belong to each checkout.
+const PREPARED_VERSION: u32 = 4;
 impl PreparedSourceDisk {
     pub fn new(disk: Arc<crate::runner_disk::LazyDisk>) -> Self {
         Self {
@@ -69,12 +75,10 @@ impl PreparedSourceDisk {
             errors: Default::default(),
         }
     }
-    fn key(path: &Path, stamp: &Stamp) -> Option<dm_cache::RecordKey> {
+    fn key(stamp: &Stamp) -> Option<dm_cache::RecordKey> {
         // Without a file identity a stamp proves nothing (validation would re-read the file anyway).
         let file_id = stamp.file_id?;
-        let mut bytes = Vec::with_capacity(path.as_os_str().len() + 48);
-        bytes.extend_from_slice(path.as_os_str().as_encoded_bytes());
-        bytes.push(0);
+        let mut bytes = Vec::with_capacity(40);
         bytes.extend_from_slice(&stamp.size.to_le_bytes());
         bytes.extend_from_slice(&stamp.modified_ns.to_le_bytes());
         bytes.extend_from_slice(&file_id.to_le_bytes());
@@ -128,7 +132,7 @@ impl PreparedSourceDisk {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(error) => return Err(error),
         };
-        let Some(key) = Self::key(path, &stamp) else {
+        let Some(key) = Self::key(&stamp) else {
             return Ok(None);
         };
         // Never wait for the previous request's background flush (a daemon's first edit after a whole compile waited 9.7 s):
@@ -140,10 +144,24 @@ impl PreparedSourceDisk {
         let failure = std::cell::RefCell::new(None);
         snapshot.get_candidate(key, |bytes, _| {
             let (inputs, layout, text) = Self::decode(bytes)?;
-            // The entry describes exactly this file; anything else is another file's record under a colliding key.
-            if inputs.files.len() != 1 || !inputs.files.contains_key(path) || !inputs.folders.is_empty() {
+            // A key collision must not authorize different bytes. Keep all
+            // negative reads, generated outputs and path-specific dependencies
+            // out of this lookup. Nothing here can authorize an include.
+            if inputs.files.len() != 1 || !inputs.folders.is_empty()
+                || !inputs.negative_files.is_empty() || !inputs.generated_outputs.is_empty() {
                 return Ok(false);
             }
+            let Some((old_path, fact)) = inputs.files.iter().next() else { return Ok(false) };
+            if fact.stamp != stamp || fact.path != *old_path {
+                return Ok(false);
+            }
+            let inputs = if old_path == path {
+                inputs
+            } else {
+                let mut local = InputSnapshot::new(inputs.scanned_ns);
+                local.record_verified_digest(path, stamp.clone(), fact.content).map_err(|e| e.to_string())?;
+                local
+            };
             // Decoded text never holds a CRLF line break (`decode_owned_source`); a record that does was not decoded the way
             // this compiler decodes, so the file is read instead.
             if text.contains("\r\n") {
@@ -171,7 +189,7 @@ impl PreparedSourceDisk {
         let Some(stamp) = inputs.files.get(path).map(|file| &file.stamp) else {
             return;
         };
-        let Some(key) = Self::key(path, stamp) else {
+        let Some(key) = Self::key(stamp) else {
             return;
         };
         let record = match Self::encode(inputs, source) {
@@ -242,6 +260,9 @@ impl Default for PreparedInputArtifacts {
     }
 }
 impl<P: SnapshotProvider> RecordingInputs<P> {
+    pub fn preparation_report(&self) -> String {
+        self.preparation_counts.report()
+    }
     pub fn with_prepared_sources(mut self, owner: Option<Arc<PreparedInputArtifacts>>) -> Self {
         self.prepared = owner;
         self
@@ -284,10 +305,16 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         Ok(())
     }
     pub(super) fn prepared_impl(&self, path: &Path) -> io::Result<Option<Arc<PreparedSource>>> {
-        let Some(owner) = &self.prepared else {
-            return Ok(None);
-        };
+        if self.prepared.is_none() { return Ok(None); }
         let path = canonical_path(path);
+        if let Some(hit) = self.lookup_source(&path)? { return Ok(Some(hit)); }
+        let bytes = self.read_source_bytes(&path)?;
+        self.finish_source(&path, bytes).map(Some)
+    }
+    pub(crate) fn has_source_owner(&self) -> bool { self.prepared.is_some() }
+    pub(crate) fn lookup_source(&self, canonical: &Path) -> io::Result<Option<Arc<PreparedSource>>> {
+        let owner = self.prepared.as_ref().expect("prepared owner");
+        let path = canonical.to_owned();
         let key: Arc<[u8]> = path.as_os_str().as_encoded_bytes().into();
         self.prepared_keys
             .lock()
@@ -307,7 +334,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         let (hit, _) = owner
             .values
             .visit_explained(&key, &NoSemanticReads, &mut |payload| {
-                counters::CALLED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.preparation_counts.called.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 match payload
                     .inputs
                     .validate_for_reuse(&self.provider, self.exact_reuse, now)
@@ -317,17 +344,17 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                         true
                     }
                     Ok(None) => {
-                        counters::UNCHANGED_NO.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        self.preparation_counts.unchanged_no.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         false
                     }
                     Err(e) => {
-                        counters::ERRORS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        self.preparation_counts.errors.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                         error = Some(e);
                         false
                     }
                 }
             });
-        counters::VALIDATE_NS.fetch_add(
+        self.preparation_counts.validate_ns.fetch_add(
             validate_started.elapsed().as_nanos() as u64,
             std::sync::atomic::Ordering::Relaxed,
         );
@@ -336,7 +363,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             return Err(error);
         }
         if let Some(hit) = hit {
-            counters::HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            self.preparation_counts.hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             let refreshed = proof.expect("admitted prepared input proof");
             // The structure check is memoized on the proof; doing it here keeps it out of the
             // shared snapshot lock, which every prepared input of the request takes.
@@ -357,12 +384,12 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         if let Some(disk) = &self.prepared_disk {
             let validate_started = std::time::Instant::now();
             let stored = disk.admit(&path, &self.provider, self.exact_reuse, now)?;
-            counters::VALIDATE_NS.fetch_add(
+            self.preparation_counts.validate_ns.fetch_add(
                 validate_started.elapsed().as_nanos() as u64,
                 std::sync::atomic::Ordering::Relaxed,
             );
             if let Some((text, layout, refreshed)) = stored {
-                counters::DISK_HITS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.preparation_counts.disk_hits.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 refreshed.check_structure()?;
                 self.defer_merge(&refreshed)?;
                 let prepare_started = std::time::Instant::now();
@@ -370,7 +397,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                     let _stage = dm_profile::stage("input_scan.lexical_prepare");
                     dm_preprocess::regions::prepared_source::shared_prepared_from_layout(text.into(), &layout)
                 };
-                counters::PREPARE_NS.fetch_add(
+                self.preparation_counts.prepare_ns.fetch_add(
                     prepare_started.elapsed().as_nanos() as u64,
                     std::sync::atomic::Ordering::Relaxed,
                 );
@@ -383,22 +410,32 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                 return Ok(Some(source));
             }
         }
-        counters::MISSES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Ok(None)
+    }
+    pub(crate) fn read_source_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+        self.preparation_counts.misses.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let read_started = std::time::Instant::now();
         let bytes = {
             let _stage = dm_profile::stage("input_scan.source_read");
             self.read_recorded(&path)?
         };
-        counters::READ_NS.fetch_add(
+        self.preparation_counts.read_ns.fetch_add(
             read_started.elapsed().as_nanos() as u64,
             std::sync::atomic::Ordering::Relaxed,
         );
+        Ok(bytes)
+    }
+    pub(crate) fn finish_source(&self, canonical: &Path, bytes: Vec<u8>) -> io::Result<Arc<PreparedSource>> {
+        let owner = self.prepared.as_ref().expect("prepared owner");
+        let now = self.scanned_ns();
+        let path = canonical.to_owned();
+        let key: Arc<[u8]> = path.as_os_str().as_encoded_bytes().into();
         let prepare_started = std::time::Instant::now();
         let source = {
             let _stage = dm_profile::stage("input_scan.lexical_prepare");
             dm_preprocess::regions::prepared_source::shared_prepared(decode_owned_source(bytes).into())
         };
-        counters::PREPARE_NS.fetch_add(
+        self.preparation_counts.prepare_ns.fetch_add(
             prepare_started.elapsed().as_nanos() as u64,
             std::sync::atomic::Ordering::Relaxed,
         );
@@ -419,7 +456,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
                 source: Arc::clone(&source),
                 inputs,
             });
-        Ok(Some(source))
+        Ok(source)
     }
 }
 #[cfg(test)]
@@ -458,6 +495,9 @@ mod tests {
         let first_capture =
             RecordingInputs::new(&files, 10_000_000_000).with_prepared_sources(Some(owner.clone()));
         let first = first_capture.prepared_source(path).unwrap();
+        let counts = first_capture.preparation_report();
+        assert!(counts.contains("hits=0 disk_hits=0 misses=1 "));
+        assert_eq!(first_capture.preparation_report(), counts);
         first_capture.finish_prepared().unwrap();
         let report = crate::heap_census::prepared_input_census(&owner);
         assert!(report.unique_known_capacity_bytes > 0);
@@ -469,6 +509,7 @@ mod tests {
         let second_capture =
             RecordingInputs::new(&files, 20_000_000_000).with_prepared_sources(Some(owner.clone()));
         let second = second_capture.prepared_source(path).unwrap();
+        assert!(second_capture.preparation_report().contains("hits=1 disk_hits=0 misses=0 "));
         assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(files.reads.get(), 1);
         assert!(second_capture.snapshot().unwrap().contains_file(path));
@@ -494,7 +535,7 @@ mod tests {
             reads: Cell::new(0),
         };
         // One request: a fresh owner and cache handle, the batch published as a request publishes it.
-        let request = |files: &Files, now: u128, exact: bool| {
+        let request_at = |path: &Path, files: &Files, now: u128, exact: bool| {
             let disk = Arc::new(crate::runner_disk::LazyDisk::new(root.clone()));
             let attempt = disk.batch_attempt();
             let store = Arc::new(PreparedSourceDisk::new(Arc::clone(&disk)));
@@ -511,14 +552,18 @@ mod tests {
             assert!(store.staging_errors().is_empty());
             source.original().as_str().to_owned()
         };
+        let request = |files: &Files, now: u128, exact: bool| request_at(path, files, now, exact);
         assert_eq!(request(&files, 10_000_000_000, false), "/proc/a()\n\treturn 1\n");
         assert_eq!(files.reads.get(), 1);
         // Unchanged: answered from disk, nothing read.
         assert_eq!(request(&files, 20_000_000_000, false), "/proc/a()\n\treturn 1\n");
         assert_eq!(files.reads.get(), 1, "an unchanged file was read although its prepared input is stored");
+        let alias = Path::new("sibling/source.dm");
+        assert_eq!(request_at(alias,&files,22_000_000_000,false), "/proc/a()\n\treturn 1\n");
+        assert_eq!(files.reads.get(), 1, "same physical file was read again through an alias");
         // Same stamp, other bytes, exact reuse: the stored snapshot is re-hashed and declined, the file is read.
         files.bytes = b"/proc/a()\n\treturn 2\n".to_vec();
-        assert_eq!(request(&files, 30_000_000_000, true), "/proc/a()\n\treturn 2\n");
+        assert_eq!(request_at(alias, &files, 30_000_000_000, true), "/proc/a()\n\treturn 2\n");
         assert!(files.reads.get() >= 2);
         // An edit that changes the stamp (the size) is another key: read, stored, and admitted from disk next time.
         files.bytes = b"/proc/a()\n\treturn 300\n".to_vec();

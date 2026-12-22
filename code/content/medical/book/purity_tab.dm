@@ -6,9 +6,9 @@
 // points (code/content/reagents/reagents/boiling_points.dm), the filters (code/content/reagents/purification/filters.dm), neutralisation and the hot plate and
 // condenser. All of it is read from the reagent types, the tables and the transformation rules, never written out here.
 
-/proc/_book_purity()
+/proc/_book_purity() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
-	var/list/grades = list()
+	var/list/grades /*: list(list(text = null|num|text)) */ = list()
 	for(var/grade in list(GRADE_CRUDE, GRADE_STANDARD, GRADE_PHARMA, GRADE_REAGENT))
 		grades += list(list(
 			"id"   = grade,
@@ -16,7 +16,7 @@
 			"band" = purity_band_text(grade),
 		))
 	out["grades"] = grades
-	var/list/contaminants = list()
+	var/list/contaminants /*: list(list(text = num|text)) */ = list()
 	for(var/id in contaminant_ids())
 		var/datum/reagent/contaminant/C = contaminant_def(id)
 		contaminants += list(list(
@@ -28,7 +28,7 @@
 			"floor"       = C.filter_floor,
 		))
 	out["contaminants"] = contaminants
-	var/list/processes = list()
+	var/list/processes /*: list(list(text = list(text)|num|text)) */ = list()
 	for(var/process_id in GLOB.chem_processes)
 		var/datum/chem_process/P = GLOB.chem_processes[process_id]
 		processes += list(list("id" = P.id, "name" = P.name, "text" = P.desc, "kinds" = P.kinds.Copy(), "reserved" = P.reserved))
@@ -40,14 +40,14 @@
 	return out
 
 /// A temperature in the book: degrees Celsius, one decimal at most.
-/proc/_book_celsius(kelvin)
+/proc/_book_celsius(kelvin as num) as num
 	return round(kelvin - T0C, 0.1)
 
 /// Each temperature class: its name and its working range and ideal band, Celsius.
-/proc/_book_temperature_classes()
-	var/list/out = list()
+/proc/_book_temperature_classes() as /list /*returns: list(list(text = null|num|text))*/
+	var/list/out /*: list(list(text = null|num|text)) */ = list()
 	for(var/class in GLOB.reaction_temperature_classes)
-		var/list/band = GLOB.reaction_temperature_classes[class]
+		var/list/band /*: list(num) */ = GLOB.reaction_temperature_classes[class]
 		out += list(list(
 			"id"         = class,
 			"range_low"  = _book_celsius(band[1]),
@@ -58,8 +58,8 @@
 	return out
 
 /// The recipes that need more than a bench at room temperature: every chemistry recipe not filed under a room-temperature class, with its class and band.
-/proc/_book_recipe_temperatures()
-	var/list/out = list()
+/proc/_book_recipe_temperatures() as /list /*returns: list(list(text = null|num|path|text))*/
+	var/list/out /*: list(list(text = null|num|path|text)) */ = list()
 	for(var/datum/xform/CR as anything in xform_all_rules())
 		if(CR.medium != MEDIUM_REAGENTS || CR.regime != REGIME_INSTANT || !ispath(CR.rule_type, /transformation/chem) || !CR.result)
 			continue
@@ -81,7 +81,7 @@
 	return out
 
 /// The boiling points worth knowing: every contaminant, then the reagents the table names, Celsius (a point above 3000 C is "never").
-/proc/_book_boiling_points()
+/proc/_book_boiling_points() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	for(var/id in contaminant_ids())
 		var/datum/reagent/contaminant/C = contaminant_def(id)
@@ -94,7 +94,7 @@
 	return out
 
 /// The ways to purify a mixture: what each does and what it takes out.
-/proc/_book_methods()
+/proc/_book_methods() as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	out += list(list("name" = "Temperature", "text" = "A recipe is clean inside its ideal band. Off the band but inside its range it still goes, but leaves organic residue (too cold) or a reactive impurity and a loss of product (too hot), more the further off it is. Outside its range nothing happens."))
 	out += list(list("name" = "Catalysts", "text" = "A catalyst belongs to a process. A dissolved acid (sulphuric) or base (lye) is spent into acid or base residue; an enzyme works at gentle heat and leaves endotoxin. A sheet of a material with catalytic activity, dropped into a glass container (\"Take out the catalyst\" from its menu), is the solid catalyst of the routes that run on one: it no longer widens the band of every recipe. Sulfur and heavy metals poison a sheet, and heavy metals kill an enzyme."))
@@ -104,7 +104,7 @@
 	out += list(list("name" = "Boiling and the condenser", "text" = "A container hotter than a reagent's boiling point loses that reagent, gradually, and the vapour is gone. A condenser on or next to the hot plate collects the vapour into a container under its spout: distillation. What boils comes over; what never boils (salts, heavy metals) stays behind."))
 	out += list(list("name" = "Neutralisation", "text" = "Acid residue and a base (lye, ammonia, diethylamine), or base residue and an acid (sulphuric, polytrinic), make salts and water. Measure it: too little leaves residue, too much leaves the base or the acid."))
 	for(var/list/row in list(list("paper filter", chem_filter_strengths(/obj/item/chem_filter/paper)), list("charcoal filter", chem_filter_strengths(/obj/item/chem_filter/charcoal))))
-		var/list/taken = list()
+		var/list/taken /*: list(text) */ = list()
 		var/list/strengths = chem_filter_catches(row[2])
 		for(var/id in strengths)
 			var/datum/reagent/contaminant/C = contaminant_def(id)

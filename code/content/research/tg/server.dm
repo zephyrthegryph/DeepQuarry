@@ -20,7 +20,7 @@ CAPABILITIES(/obj/machinery/rnd/server)
 	emp_disable(60 SECONDS)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(emp_state_changed)))
 
-/obj/machinery/rnd/server/proc/rnd_server_setup()
+/obj/machinery/rnd/server/proc/rnd_server_setup() as null
 	//servers handle techwebs differently as we are expected to be there to connect
 	//every other machinery on-station.
 	if(!stored_research)
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/machinery/rnd/server)
 	look.state("[base_icon_state]-[appearance_suffix()]")
 
 /// "off" without power; otherwise "on" while working ("halt" covers EMP-ed, disabled or broken).
-/obj/machinery/rnd/server/proc/appearance_suffix()
+/obj/machinery/rnd/server/proc/appearance_suffix() as text
 	if(power_lost())
 		return "off"
 	return working ? "on" : "halt"
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/rnd/server)
 	refresh_working()
 
 /// Checks if we should be working or not, and updates accordingly.
-/obj/machinery/rnd/server/proc/refresh_working()
+/obj/machinery/rnd/server/proc/refresh_working() as null
 	if(power_lost() || emp_disabled(src) || research_disabled)
 		set_working(FALSE)
 	else
@@ -71,17 +71,17 @@ CAPABILITIES(/obj/machinery/rnd/server)
 	return ..()
 
 /// Halted while EMP'd, working again once the outage lapses.
-/obj/machinery/rnd/server/proc/emp_state_changed(datum/act/A)
+/obj/machinery/rnd/server/proc/emp_state_changed(datum/act/A) as null
 	refresh_working()
 
 /// Toggles whether or not researched_disabled is, yknow, disabled
-/obj/machinery/rnd/server/proc/toggle_disable(mob/user)
+/obj/machinery/rnd/server/proc/toggle_disable(mob/user) as null
 	research_disabled = !research_disabled
 	log_game("[key_name(user)] [research_disabled ? "shut off" : "turned on"] [src]")
 	refresh_working()
 
 /// Gets status text based on this server's status for the computer.
-/obj/machinery/rnd/server/proc/get_status_text()
+/obj/machinery/rnd/server/proc/get_status_text() as text
 	if(emp_disabled(src))
 		return "O&F@I*$ - R3*&O$T R@U!R%D"
 	else if(power_lost())
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/rnd/server/master)
 	op("block", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_block)))
 	configure(machine_rules(circuit_type = TRAIT_NONE))
 
-/obj/machinery/rnd/server/master/proc/interaction_block(datum/act/op/A)
+/obj/machinery/rnd/server/master/proc/interaction_block(datum/act/op/A) as num
 	// No doing anything to the master server
 	return TRUE
 

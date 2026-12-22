@@ -9,7 +9,7 @@ MSG_DEF_SELF(teleporter/data_card_required, "needs a data card")
 	icon_keyboard = "teleport_key"
 	icon_screen = "teleport"
 	dir = 4
-	var/id = null
+	var/id = null //: num|text|null
 	var/one_time_use = 0 as num	//Used for one-time-use teleport cards (such as clown planet coordinates.)
 							//Setting this to 1 will set locked to null after a player enters the portal and will not allow hand-teles to open portals to that location.
 	var/datum/tgui_module/teleport_control/teleport_control
@@ -25,11 +25,11 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	owns_one(nameof(teleport_control), /datum/tgui_module/teleport_control, starts = /datum/tgui_module/teleport_control)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/teleporter)))
 
-/obj/machinery/computer/teleporter/proc/draw_console_wiring()
+/obj/machinery/computer/teleporter/proc/draw_console_wiring() as null
 	underlays.Cut()
 	underlays += image('icons/obj/stationobjs.dmi', icon_state = "telecomp-wires")
 
-/obj/machinery/computer/teleporter/proc/link_adjacent_teleporter()
+/obj/machinery/computer/teleporter/proc/link_adjacent_teleporter() as null
 	var/obj/machinery/teleport/station/station = null
 	var/obj/machinery/teleport/hub/hub = null
 
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 
 
 
-/obj/machinery/computer/teleporter/proc/interaction_insert_card(datum/act/op/A)
+/obj/machinery/computer/teleporter/proc/interaction_insert_card(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/card/data/C = A.held
 	if(!operable() && C.function != "teleporter")
@@ -79,16 +79,16 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 
 		if(destination_name == "Clown Land")
 			//whoops
-			for(var/mob/O in hearers(src, null))
+			for(var/mob/O in exterior_hearers(src, null))
 				O.show_message(span_warning("Incoming bluespace portal detected, unable to lock in."), 2)
 
-			for(var/obj/machinery/teleport/hub/H in range(1))
+			for(var/obj/machinery/teleport/hub/H in exterior_range(1))
 				var/amount = rand(2,5)
 				for(var/i=0;i<amount;i++)
 					new /mob/living/simple_mob/animal/space/carp(get_turf(H))
 			//
 		else
-			for(var/mob/O in hearers(src, null))
+			for(var/mob/O in exterior_hearers(src, null))
 				O.show_message(span_notice("Locked In"), 2)
 			rel_set(teleport_control, nameof(teleport_control.locked), L)
 			one_time_use = 1
@@ -97,13 +97,13 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	return OP_OK
 
 /// Old attack_ai: open the teleporter control UI.
-/obj/machinery/computer/teleporter/proc/teleporter_computer_silicon_use(datum/act/op/A)
+/obj/machinery/computer/teleporter/proc/teleporter_computer_silicon_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	teleport_control.tgui_interact(user)
 	return OP_OK
 
 
-/obj/machinery/computer/teleporter/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/teleporter/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!operable())
@@ -112,11 +112,11 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	return OP_OK
 
 
-/obj/machinery/computer/teleporter/proc/teleporter_id_entered(datum/act/op/A)
+/obj/machinery/computer/teleporter/proc/teleporter_id_entered(datum/act/op/A) as num
 	if(!A.answer)
 		return
 	if(A.answer.value)
-		set_id(A.answer.value)
+		set_id(text_or_null(A.answer.value))
 	return TRUE
 
 //////
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/computer/teleporter)
 	use_power = USE_POWER_IDLE
 	var/obj/machinery/computer/teleporter/com
 
-/obj/machinery/teleport/hub/proc/draw_hub_wiring()
+/obj/machinery/teleport/hub/proc/draw_hub_wiring() as null
 	underlays += image('icons/obj/stationobjs.dmi', icon_state = "tele-wires")
 
 // the teleporter console forgets its hub.
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/teleporter_hub))
 
 /// Something walked into it (the bump action's notice).
-/obj/machinery/teleport/hub/proc/bumped_into(datum/act/A)
+/obj/machinery/teleport/hub/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/M = N.bumper
 	if(icon_state == "tele1")
@@ -163,11 +163,11 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 		use_power(5000)
 	return
 
-/obj/machinery/teleport/hub/proc/teleport(atom/movable/M as mob|obj)
+/obj/machinery/teleport/hub/proc/teleport(atom/movable/M as mob|obj) as null
 	if(!com())
 		return
 	if(!com().teleport_control.locked())
-		for(var/mob/O in hearers(src, null))
+		for(var/mob/O in exterior_hearers(src, null))
 			O.show_message(span_warning("Failure: Cannot authenticate locked on coordinates. Please reinstate coordinate matrix."))
 		return
 	if(istype(M, /atom/movable))
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/machinery/teleport/hub)
 		fx_sparks(src, 5)
 		accurate = 1
 		after(src, 5 MINUTES, PROC_REF(calibration_lapses)) //Accurate teleporting for 5 minutes
-		for(var/mob/B in hearers(src, null))
+		for(var/mob/B in exterior_hearers(src, null))
 			B.show_message(span_notice("Test fire completed."))
 	return
 
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 
 // the teleporter console forgets its station.
 
-/obj/machinery/teleport/station/proc/engage(mob/user)
+/obj/machinery/teleport/station/proc/engage(mob/user) as null
 	if(!operable())
 		return
 
@@ -227,14 +227,14 @@ CAPABILITIES(/obj/machinery/teleport/station)
 		use_power(5000)
 		set_use_power(USE_POWER_ACTIVE)
 		com().set_use_power(USE_POWER_ACTIVE)
-		for(var/mob/O in hearers(src, null))
+		for(var/mob/O in exterior_hearers(src, null))
 			O.show_message(span_notice("Teleporter engaged!"), 2)
 	if(user)
 		add_fingerprint(user)
 	engaged = 1
 	return
 
-/obj/machinery/teleport/station/proc/disengage(mob/user)
+/obj/machinery/teleport/station/proc/disengage(mob/user) as null
 	if(!operable())
 		return
 
@@ -243,14 +243,14 @@ CAPABILITIES(/obj/machinery/teleport/station)
 		com().accurate = 0
 		com().set_use_power(USE_POWER_IDLE)
 		set_use_power(USE_POWER_IDLE)
-		for(var/mob/O in hearers(src, null))
+		for(var/mob/O in exterior_hearers(src, null))
 			O.show_message(span_notice("Teleporter disengaged!"), 2)
 	if(user)
 		add_fingerprint(user)
 	engaged = 0
 	return
 
-/obj/machinery/teleport/station/proc/testfire()
+/obj/machinery/teleport/station/proc/testfire() as null
 	if(!com() || !COOLDOWN_FINISHED(src, teleport_cooldown))
 		return
 
@@ -275,12 +275,12 @@ CAPABILITIES(/obj/machinery/teleport/station)
 	range--
 	return
 
-/obj/effect/laser/Move(atom/newloc, direct = 0, movetime)
+/obj/effect/laser/Move(atom/newloc, direct = 0 as num, movetime as num)
 	range--
 	return
 
 /// A test fire's calibration lapses.
-/obj/machinery/teleport/hub/proc/calibration_lapses()
+/obj/machinery/teleport/hub/proc/calibration_lapses() as null
 	accurate = 0
 
 /// com (a relation view: it reads null once the target is deleted).
@@ -291,7 +291,7 @@ CAPABILITIES(/obj/machinery/teleport/station)
 /obj/machinery/teleport/station/proc/com() as /obj/machinery/teleport/hub
 	return com
 
-/obj/machinery/computer/teleporter/proc/teleporter_can_set_id(datum/act/op/A)
+/obj/machinery/computer/teleporter/proc/teleporter_can_set_id(datum/act/op/A) as num
 	return operable() && isliving(A.actor)
 
 /obj/machinery/teleport/station/draw(datum/look/look)
@@ -299,5 +299,5 @@ CAPABILITIES(/obj/machinery/teleport/station)
 	look.overlay("controller-wires")
 
 /// Its id: a random four-digit number.
-/obj/machinery/computer/teleporter/proc/roll_id(datum/roller/R)
+/obj/machinery/computer/teleporter/proc/roll_id(datum/roller/R) as text
 	return "[R.number(1000, 9999)]"

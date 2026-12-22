@@ -1,4 +1,4 @@
-/obj/item/slimepotion/mimic/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/mimic/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Warning: avoid combining multiple doses of mimic agent.") + additional_information)
 
 /obj/item/slimepotion/mimic
@@ -10,8 +10,8 @@ CAPABILITIES(/obj/item/slimepotion/mimic)
 	op("mimic_item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(mimic_interaction_item)))
 
 /// Old attackby.
-/obj/item/slimepotion/mimic/proc/mimic_interaction_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/slimepotion/mimic/proc/mimic_interaction_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/mob/living/M = A.held
 	if(istype(M, /obj/item/slimepotion/mimic))
 		to_chat(user, span_warning("You apply the mimic to the mimic, resulting a mimic that copies a mimic that copies a mimic that copies a mimic that-"))

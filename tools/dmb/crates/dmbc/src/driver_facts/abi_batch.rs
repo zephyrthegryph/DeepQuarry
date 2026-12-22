@@ -28,19 +28,30 @@ impl PartialEq for Inputs {
     }
 }
 impl Eq for Inputs {}
-pub(in crate::driver_facts) type Capture =
-    Mutex<BTreeMap<UnitIdentity, (Arc<UnitArtifact>, Receipt<Query, Answer, Domain>)>>;
+type Evidence = (Arc<UnitArtifact>, Receipt<Query, Answer, Domain>);
+/// Ordinals belong to this request only. Each entry is finished exactly once,
+/// by admission or by a dependency wave. Still compare the complete identity
+/// before reusing the evidence, including on failed/incomplete batches.
+pub(in crate::driver_facts) struct Capture(Vec<std::sync::OnceLock<(UnitIdentity, Evidence)>>);
+impl Capture {
+    pub(in crate::driver_facts) fn new(count: usize) -> Self {
+        Self((0..count).map(|_| std::sync::OnceLock::new()).collect())
+    }
+    pub(in crate::driver_facts) fn get(&self, ordinal: usize, identity: &UnitIdentity) -> Option<&Evidence> {
+        let (actual, evidence) = self.0.get(ordinal)?.get()?;
+        (actual == identity).then_some(evidence)
+    }
+}
 pub(in crate::driver_facts) fn record(
     capture: Option<&Capture>,
+    ordinal: usize,
     identity: UnitIdentity,
     unit: &Arc<UnitArtifact>,
     reads: &Receipt<Query, Answer, Domain>,
 ) {
     if let Some(capture) = capture {
-        capture
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(identity, (unit.clone(), reads.clone()));
+        assert!(capture.0[ordinal].set((identity, (unit.clone(), reads.clone()))).is_ok(),
+            "ABI occurrence {ordinal} finished twice");
     }
 }
 pub(crate) struct Row {
@@ -188,7 +199,6 @@ pub(in crate::driver_facts) fn remember(
 ) {
     // Consume only actual chosen artifact owners/receipts from this producer.
     // Multiple historical variants of the same locator cannot substitute here.
-    let mut admitted = std::mem::take(&mut *capture.lock().unwrap_or_else(|e| e.into_inner()));
     let mut keys = Vec::with_capacity(inputs.graph.entries().len());
     let mut units = Vec::with_capacity(inputs.graph.entries().len());
     let mut rows = Vec::with_capacity(inputs.graph.entries().len());
@@ -197,7 +207,7 @@ pub(in crate::driver_facts) fn remember(
     }
     let mut observations: BTreeMap<Query, Vec<Observation<Query, Answer, Domain>>> =
         BTreeMap::new();
-    for (entry, (member, selected)) in inputs.graph.entries().iter().zip(prepared.entries()) {
+    for (ordinal, (entry, (member, selected))) in inputs.graph.entries().iter().zip(prepared.entries()).enumerate() {
         let identity = UnitIdentity {
             owner: entry.identity.owner,
             name: entry.identity.name,
@@ -209,7 +219,7 @@ pub(in crate::driver_facts) fn remember(
             occurrence: entry.identity.occurrence,
         };
         let key = super::observations::locator(identity);
-        let Some((unit, reads)) = admitted.remove(&identity) else {
+        let Some((unit, reads)) = capture.get(ordinal, &identity) else {
             return;
         };
         // Capture must be the actual selected payload represented by this owner.

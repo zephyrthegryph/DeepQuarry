@@ -2,7 +2,7 @@
 // Do not edit by hand: a type's order only changes when its ops do.
 
 /// type = the keys of dx_menu_order_static(type, TRUE).
-/proc/dx_click_order_golden()
+/proc/dx_click_order_golden() as /list
 	var/static/list/table = list(
 		"/obj/machinery/door/airlock" = "robot_remote_blocked,robot_remote_blocked,robot_remote_blocked,robot_remote_blocked,emag.use,deice_tool,deice,machine_basics.slash,tear,strike,hammer,hammer,weld_plasteel,unreinforce,reinforce,signaler,signaler_robot,tape,pai_cable,weld_shut.toggle,repair,panel.open,wires.pulse,wires_window,wires.cut,remove_electronics,pry,pry_weapon,hold_open,hold_open,statpanel_item_click,vv_explode,vv_empulse,vv_atom_transform,vv_atom_spin,vv_stop_animations,vv_auto_rename,vv_edit_filters,vv_test_matrixes,disconnect_hose,vv_get_movable,vv_edit_particles,micro_interact,micro_interact_inside,vv_mass_delete_type,doors.open,doors.open,doors.close,doors.close,emag.subvert,break_in,doorbell,doorbell,disrupt_main,disrupt_backup,shock_restore,shock_temp,shock_perm,idscan_toggle,emergency_toggle,bolt_toggle,bolt_toggle,light_toggle,safe_toggle,speed_toggle,open_close,open_close,remote_shock,remote_lights,drag_buckle,ui_open,machine_panel,machine_panel_close,machine_deconstruct,machine_anchor,machine_unanchor,machine_repair,melee_hit",
 		"/obj/item/material/ashtray" = "kit_customize,add_butt,material_interaction_item,statpanel_item_click,vv_explode,vv_empulse,vv_atom_transform,vv_atom_spin,vv_stop_animations,vv_auto_rename,vv_edit_filters,vv_test_matrixes,disconnect_hose,vv_get_movable,vv_edit_particles,micro_interact,micro_interact_inside,vv_mass_delete_type,move_to_top,toggle_digestable,repair,sharpen,drag_buckle,collect_item,kit_customize_last,pick_up_item,gen_silicon_item_silicon_equip_module",

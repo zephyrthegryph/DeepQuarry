@@ -7,7 +7,7 @@
 
 	var/leaves_residue = 1 as num
 	var/caliber = "" as text					//Which kind of guns it can be loaded into
-	var/projectile_type					//The bullet type to create when New() is called
+	var/projectile_type /* The bullet type to create when New() is called */ //: path /obj/item/projectile|null
 	var/obj/item/projectile/BB = null	//The loaded bullet - make it so that the projectiles are created only when needed?
 	var/caseless = null as num|null					//Caseless ammo deletes its self once the projectile is fired.
 
@@ -25,13 +25,13 @@ CAPABILITIES(/obj/item/ammo_casing)
 	return ..() + list("BB" = /datum/state_codec/child)
 
 //removes the projectile from the ammo casing
-/obj/item/ammo_casing/proc/expend()
+/obj/item/ammo_casing/proc/expend() as /obj/item/projectile
 	. = BB
 	rel_take(src, nameof(BB))
 	set_dir(pick(GLOB.cardinal)) //spin spent casings
 
 /// The next shell on `floor` that fits this box, or null (the box is full, or there is none).
-/obj/item/ammo_magazine/proc/next_shell(turf/floor)
+/obj/item/ammo_magazine/proc/next_shell(turf/floor) as /obj/item/ammo_casing
 	if(length(stored_ammo) >= max_ammo)
 		return null
 	for(var/obj/item/ammo_casing/bullet in floor)
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/ammo_casing)
 	return null
 
 /// Mass reloading: one matching shell from `floor` into the box every half second.
-/obj/item/ammo_casing/proc/collect_shell(mob/user, obj/item/ammo_magazine/box, turf/floor)
+/obj/item/ammo_casing/proc/collect_shell(mob/user, obj/item/ammo_magazine/box, turf/floor) as null
 	if(box.next_shell(floor))
 		to_chat(user, span_notice("You start collecting shells.")) // Say it here so it doesn't get said if we don't find anything useful.
 		var/datum/op_result/collecting = perform_op(user, box, "collect_shells", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("floor" = floor))
@@ -50,16 +50,16 @@ CAPABILITIES(/obj/item/ammo_casing)
 	to_chat(user, span_warning("You fail to collect anything!"))
 
 /// Another shell follows while the floor has one that fits and the box has room.
-/obj/item/ammo_magazine/proc/collect_more(datum/act/op/A)
+/obj/item/ammo_magazine/proc/collect_more(datum/act/op/A) as num
 	return read_once(!!next_shell(A.arg("floor")))
 
 /// One shell collected per half second.
-/obj/item/ammo_magazine/proc/shell_collected(datum/act/op/A)
+/obj/item/ammo_magazine/proc/shell_collected(datum/act/op/A) as null
 	var/obj/item/ammo_casing/bullet = next_shell(A.arg("floor"))
 	if(bullet)
 		move_into(src, nameof(stored_ammo), bullet)
 
-/obj/item/ammo_magazine/proc/collect_ended(datum/act/op/A)
+/obj/item/ammo_magazine/proc/collect_ended(datum/act/op/A) as null
 	var/boolets = A.laps()
 	if(boolets > 0)
 		to_chat(A.actor, span_notice("You collect [boolets] shell\s. [src] now contains [length(stored_ammo)] shell\s."))
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/ammo_casing)
 	reloading = FALSE
 
 /// Old attackby.
-/obj/item/ammo_casing/proc/interaction_item(datum/act/op/A)
+/obj/item/ammo_casing/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/ammo_magazine) && isturf(loc)) // Mass magazine reloading.
@@ -94,11 +94,11 @@ CAPABILITIES(/obj/item/ammo_casing)
 	return OP_PASS
 
 /// A screwdriver inscribes the bullet (it asks for the text).
-/obj/item/ammo_casing/proc/screwdriver_used(datum/act/op/A)
+/obj/item/ammo_casing/proc/screwdriver_used(datum/act/op/A) as num
 	weapon_label_inscription_stage(A.actor, A.held)
 	return OP_OK
 
-/obj/item/ammo_casing/proc/weapon_label_inscription_stage(mob/user, obj/item/tool, weapon_answer, weapon_answer_ready = FALSE)
+/obj/item/ammo_casing/proc/weapon_label_inscription_stage(mob/user, obj/item/tool, weapon_answer, weapon_answer_ready = FALSE as num) as num
 	if(!BB)
 		to_chat(user, span_blue("There is no bullet in the casing to inscribe anything into."))
 		return ITEM_INTERACT_BLOCKING
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/ammo_casing)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/ammo_casing/proc/look_parts(datum/look/look)
+/obj/item/ammo_casing/proc/look_parts(datum/look/look) as null
 	if(!BB && copytext(initial(icon_state), -6) != "-spent") // a casing mapped spent already shows it
 		look.state("[initial(icon_state)]-spent")
 
@@ -144,12 +144,13 @@ CAPABILITIES(/obj/item/ammo_casing)
 	MATERIAL_BULK(MAT_STEEL, 500)
 	w_class = ITEMSIZE_SMALL
 
-	var/list/stored_ammo = list() // ALLOW(instance_list): d: magazines are filled with rounds on creation
+	var/list/stored_ammo = list() /* ALLOW(instance_list): d: magazines are filled with rounds on creation */ //: list(/obj/item/ammo_casing)
 	var/mag_type = SPEEDLOADER as num //ammo_magazines can only be used with compatible guns. This is not a bitflag, the load_method var on guns is.
 	var/caliber = ".357" as text|null
 	var/max_ammo = 7 as num
 
-	var/ammo_type = /obj/item/ammo_casing //ammo type that is initially loaded
+	/// Ammo type that is initially loaded.
+	var/ammo_type = /obj/item/ammo_casing //: path /obj/item/ammo_casing|null
 	var/initial_ammo = null as num|null
 
 	var/can_remove_ammo = TRUE as num	// Can this thing have bullets removed one-by-one? As of first implementation, only affects smart magazines
@@ -157,8 +158,8 @@ CAPABILITIES(/obj/item/ammo_casing)
 
 	var/multiple_sprites = 0 as num|null
 	//because BYOND doesn't support numbers as keys in associative lists
-	var/list/icon_keys		//keys
-	var/list/ammo_states	//values
+	var/list/icon_keys /* keys */ //: list(num)
+	var/list/ammo_states /* values */ //: list(text)
 
 
 CAPABILITIES(/obj/item/ammo_magazine)
@@ -179,9 +180,9 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	op("collect_shells", ai(), takes("floor"), wait(0.5 SECONDS, repeats = proc_value(PROC_REF(collect_more)), after_step = PROC_REF(shell_collected)), on_interrupt(PROC_REF(collect_ended)), then(PROC_REF(collect_ended)))
 
 /// The construction material a lathe forged the magazine from (its constructor param), or null.
-/obj/item/ammo_magazine/var/forge_material
+/obj/item/ammo_magazine/var/forge_material //: path|text|null
 
-/obj/item/ammo_magazine/proc/item_ammo_magazine_setup()
+/obj/item/ammo_magazine/proc/item_ammo_magazine_setup() as null
 	if(multiple_sprites)
 		initialize_magazine_icondata(src)
 
@@ -194,11 +195,11 @@ CAPABILITIES(/obj/item/ammo_magazine)
 
 /// The starting rounds (owns_many(starts =)): initial_ammo (a full magazine when unset) of real rounds.
 /// The grid of its rounds: max_ammo cells, ten to a row.
-/obj/item/ammo_magazine/proc/ammo_grid_size()
+/obj/item/ammo_magazine/proc/ammo_grid_size() as /list /*returns: list(num)*/
 	var/rounds = max(1, max_ammo)
 	return list(min(rounds, 10), CEILING(rounds / 10, 1))
 
-/obj/item/ammo_magazine/proc/make_stored_ammo(current)
+/obj/item/ammo_magazine/proc/make_stored_ammo(current /*: list(/datum|path)|null */) as /list /*returns: list(path = num)*/
 	if(isnull(initial_ammo))
 		initial_ammo = max_ammo
 	if(!initial_ammo)
@@ -208,7 +209,7 @@ CAPABILITIES(/obj/item/ammo_magazine)
 
 /// Old attackby (both of its definitions: magazine-to-magazine loading ran first). It never
 /// called the base attackby: any item stops here, but afterattack still follows.
-/obj/item/ammo_magazine/proc/magazine_interaction_item(datum/act/op/A)
+/obj/item/ammo_magazine/proc/magazine_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	. = OP_PASS
@@ -242,7 +243,7 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	play_sfx(src, SFX_WEAPONS_FLIPBLADE)
 
 /// Old attack_self: this dumps all the bullets right on the floor.
-/obj/item/ammo_magazine/proc/magazine_interaction_self(datum/act/op/A)
+/obj/item/ammo_magazine/proc/magazine_interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_remove_ammo)
 		if(!length(stored_ammo))
@@ -261,7 +262,7 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	return OP_OK
 
 /// Old attack_hand: this puts one bullet from the magazine into your hand. FALSE goes on to pickup.
-/obj/item/ammo_magazine/proc/magazine_interaction_hand(datum/act/op/A)
+/obj/item/ammo_magazine/proc/magazine_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_remove_ammo)	// For Smart Magazines
 		if(user.get_inactive_hand() == src)
@@ -274,7 +275,7 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	return OP_DECLINE
 
 /// Rounds loaded.
-/obj/item/ammo_magazine/proc/ammo_count()
+/obj/item/ammo_magazine/proc/ammo_count() as num
 	return length(stored_ammo)
 
 /obj/item/ammo_magazine/draw(datum/look/look)
@@ -297,20 +298,22 @@ CAPABILITIES(/obj/item/ammo_magazine)
 	material_round_examine(forged_material(), .)
 
 //magazine icon state caching
-GLOBAL_LIST_EMPTY(magazine_icondata_keys)
-GLOBAL_LIST_EMPTY(magazine_icondata_states)
+GLOBAL_LIST_EMPTY(magazine_icondata_keys) //: list(path = list(num))
+GLOBAL_LIST_EMPTY(magazine_icondata_states) //: list(path = list(text))
 
-/proc/initialize_magazine_icondata(obj/item/ammo_magazine/M)
+/proc/initialize_magazine_icondata(obj/item/ammo_magazine/M) as null
 	var/typestr = M.type
 	if(!(typestr in GLOB.magazine_icondata_keys) || !(typestr in GLOB.magazine_icondata_states))
 		magazine_icondata_cache_add(M)
 
-	M.set_icon_keys(GLOB.magazine_icondata_keys[typestr])
-	M.set_ammo_states(GLOB.magazine_icondata_states[typestr])
+	var/list/keys /*: list(num) */ = GLOB.magazine_icondata_keys[typestr]
+	M.set_icon_keys(keys)
+	var/list/states /*: list(text) */ = GLOB.magazine_icondata_states[typestr]
+	M.set_ammo_states(states)
 
-/proc/magazine_icondata_cache_add(obj/item/ammo_magazine/M)
-	var/list/icon_keys = list()
-	var/list/ammo_states = list()
+/proc/magazine_icondata_cache_add(obj/item/ammo_magazine/M) as null
+	var/list/icon_keys /*: list(num) */ = list()
+	var/list/ammo_states /*: list(text) */ = list()
 	var/list/states = icon_states_fast(M.icon)
 	for(var/i = 0, i <= M.max_ammo, i++)
 		var/ammo_state = "[M.icon_state]-[i]"
@@ -343,7 +346,7 @@ CAPABILITIES(/obj/item/ammo_magazine/ammo_box)
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
 /// Old click_alt.
-/obj/item/ammo_magazine/ammo_box/proc/interaction_alt(datum/act/op/A)
+/obj/item/ammo_magazine/ammo_box/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(can_remove_ammo)
 		if(isliving(user) && Adjacent(user))
@@ -361,13 +364,13 @@ CAPABILITIES(/obj/item/ammo_magazine/ammo_box)
 	. += span_notice("Alt-click to extract contents.")
 
 
-/obj/item/ammo_casing/proc/weapon_label_inscription_answered(datum/act/request/A)
+/obj/item/ammo_casing/proc/weapon_label_inscription_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = weapon_label_inscription_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/ammo_casing/proc/weapon_label_inscription_apply(datum/act/request/A)
+/obj/item/ammo_casing/proc/weapon_label_inscription_apply(datum/act/request/A) as num
 	var/datum/prompt/text/weapon_label_review/ask = A.answer
 	return weapon_label_inscription_stage(ask.weapon_operator, ask.weapon_held, ask.value, TRUE)
 

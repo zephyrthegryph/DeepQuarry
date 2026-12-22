@@ -194,7 +194,7 @@ fn boot(early_writes: bool, sealed: bool) -> StoreTable {
         crate::gas::with_bulk(|| {
             with_world(|w| {
                 for &(cell, station) in batch {
-                    let value = if station { floor } else { vac };
+                    let value = if station { floor.clone() } else { vac.clone() };
                     crate::gas::register_cell(w, gas, cell, value, CELL_VOLUME, !station, Some(0));
                 }
                 Ok(())

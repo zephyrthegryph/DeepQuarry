@@ -3,17 +3,17 @@
 	entries_expire_at = 4 // This previously was at 50 rounds??? Over 10 days.
 	has_admin_data = TRUE
 
-/datum/persistent/graffiti/CheckTokenSanity(list/token)
+/datum/persistent/graffiti/CheckTokenSanity(list/token /*: list(text = json) */)
 	token["pixel_x"] = istext(token["pixel_x"]) ? text2num(token["pixel_x"]) : token["pixel_x"]
 	token["pixel_y"] = istext(token["pixel_y"]) ? text2num(token["pixel_y"]) : token["pixel_y"]
 	return ..() && isnum(token["pixel_x"]) && isnum(token["pixel_y"])
 
-/datum/persistent/graffiti/GetValidTurf(turf/T, list/token)
+/datum/persistent/graffiti/GetValidTurf(turf/T, list/token /*: list(text = json) */)
 	var/turf/checking_turf = ..()
 	if(istype(checking_turf) && checking_turf.can_engrave())
 		return checking_turf
 
-/datum/persistent/graffiti/CheckTurfContents(turf/T, list/token)
+/datum/persistent/graffiti/CheckTurfContents(turf/T, list/token /*: list(text = json) */)
 	var/too_much_graffiti = 0
 	for(var/obj/effect/decal/writing/W in .)
 		too_much_graffiti++
@@ -21,7 +21,7 @@
 			return FALSE
 	return TRUE
 
-/datum/persistent/graffiti/CreateEntryInstance(turf/creating, list/token)
+/datum/persistent/graffiti/CreateEntryInstance(turf/creating, list/token /*: list(text = json) */)
 	var/obj/effect/decal/writing/inst = new /obj/effect/decal/writing(creating, token["age"]+1, token["message"], token["author"])
 	if(token["icon_state"])
 		inst.set_icon_state(token["icon_state"])
@@ -49,7 +49,7 @@
 	LAZYADDASSOC(., "pixel_x", "[save_graffiti.pixel_x]")
 	LAZYADDASSOC(., "pixel_y", "[save_graffiti.pixel_y]")
 
-/datum/persistent/graffiti/GetAdminDataStringFor(thing, can_modify, mob/user)
+/datum/persistent/graffiti/GetAdminDataStringFor(thing /*: /obj/effect/decal/writing */, can_modify as num, mob/user)
 	var/obj/effect/decal/writing/save_graffiti = thing
 	if(can_modify)
 		. = "<td colspan = 2>[save_graffiti.message]</td><td>[save_graffiti.author]</td><td><a href='byond://?src=[REF(src)];[HrefToken(user)];caller=[REF(user)];remove_entry=[REF(thing)]'>Destroy</a></td>"

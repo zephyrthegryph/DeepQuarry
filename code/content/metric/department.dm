@@ -1,7 +1,7 @@
 
 // This proc tries to find the department of an arbitrary mob.
-/datum/metric/proc/guess_department(mob/M)
-	var/list/found_roles = list()
+/datum/metric/proc/guess_department(mob/M) as text
+	var/list/found_roles /*: list(text) */ = list()
 	. = DEPARTMENT_UNKNOWN
 
 	// Records are usually the most reliable way to get what job someone is.
@@ -53,19 +53,19 @@
 
 // Feed this proc the name of a job, and it will try to figure out what department they are apart of.
 // Improved with the addition of SSjob, which has departments be an actual thing and not a virtual concept.
-/datum/metric/proc/role_name_to_department(role_name)
+/datum/metric/proc/role_name_to_department(role_name as text) as /list /*returns: list(text)*/
 	var/datum/job/J = SSjob.get_job(role_name)
 	if(istype(J))
 		if(LAZYLEN(J.departments))
 			return J.departments
 	return list(DEPARTMENT_UNKNOWN)
 
-/datum/metric/proc/count_people_in_department(department, cutoff = 75)
-	var/list/L = get_people_in_department(department, cutoff)
+/datum/metric/proc/count_people_in_department(department as text, cutoff = 75 as num) as num
+	var/list/L /*: list(/mob) */ = get_people_in_department(department, cutoff)
 	return L.len
 
 
-/datum/metric/proc/get_people_in_department(department, cutoff = 75)
+/datum/metric/proc/get_people_in_department(department as text, cutoff = 75 as num) as /list /*returns: list(/mob)*/
 	. = list()
 	if(!department)
 		return
@@ -81,7 +81,7 @@
 			continue
 		. += M
 
-/datum/metric/proc/get_people_with_job(job_type, cutoff = 75)
+/datum/metric/proc/get_people_with_job(job_type /*: path */, cutoff = 75 as num) as /list /*returns: list(/datum)*/
 	. = list()
 	// First, get the name.
 	var/datum/job/J = SSjob.get_job_type(job_type)
@@ -99,16 +99,16 @@
 			continue
 		. += M
 
-/datum/metric/proc/count_people_with_job(job_type, cutoff = 75)
-	var/list/L = get_people_with_job(job_type, cutoff)
+/datum/metric/proc/count_people_with_job(job_type /*: path */, cutoff = 75 as num) as num
+	var/list/L /*: list(/datum) */ = get_people_with_job(job_type, cutoff)
 	return L.len
 
 
 
-/datum/metric/proc/get_people_with_alt_title(job_type, alt_title_type, cutoff = 75)
+/datum/metric/proc/get_people_with_alt_title(job_type /*: path */, alt_title_type /*: path */, cutoff = 75 as num) as /list /*returns: list(/datum)*/
 	. = list()
 
-	var/list/people_with_jobs = get_people_with_job(job_type, cutoff)
+	var/list/people_with_jobs /*: list(/datum) */ = get_people_with_job(job_type, cutoff)
 	var/datum/job/J = SSjob.get_job_type(job_type)
 	var/datum/alt_title/A = new alt_title_type()
 

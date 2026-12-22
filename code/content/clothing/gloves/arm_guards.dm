@@ -13,9 +13,12 @@ CAPABILITIES(/obj/item/clothing/gloves/arm_guard)
 
 
 
-/obj/item/clothing/gloves/arm_guard/proc/suit_clearance(datum/act/op/A)
-	var/mob/living/carbon/human/H = A.wearer
-	if(!istype(H) || !H.get_equipped_item(SLOT_ID_SUIT))
+/obj/item/clothing/gloves/arm_guard/proc/suit_clearance(datum/act/op/A) as text
+	var/mob/wearing_mob = A.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
+		return null
+	var/mob/living/carbon/human/H = wearing_mob
+	if(!H.get_equipped_item(SLOT_ID_SUIT))
 		return null
 	if(worn_of(H.get_equipped_item(SLOT_ID_SUIT)).covers & ARMS)
 		return "\the [H.get_equipped_item(SLOT_ID_SUIT)] is in the way"
@@ -82,7 +85,7 @@ CAPABILITIES(/obj/item/clothing/gloves/arm_guard/flexitac)
 	icon = 'icons/inventory/hands/item.dmi'
 	icon = 'icons/inventory/hands/mob.dmi'
 
-/proc/req_arm_clearance(fails = null)
+/proc/req_arm_clearance(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/arm_clearance, list()), fails)
 
 

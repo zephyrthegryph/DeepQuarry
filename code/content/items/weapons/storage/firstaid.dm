@@ -12,10 +12,10 @@
 	desc = "It's an emergency medical kit for those serious boo-boos."
 	icon_state = "firstaid"
 	grid_w = 4
-	var/list/icon_variety
+	var/list/icon_variety //: list(text)
 
 /// Rolled before init (rolls()): a kit with several looks picks one.
-/obj/item/storage/firstaid/proc/roll_icon_state(datum/roller/R)
+/obj/item/storage/firstaid/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(icon_variety)
 
 /obj/item/storage/firstaid/fire
@@ -106,18 +106,18 @@ CAPABILITIES(/obj/item/storage/firstaid/surgery)
 	use_to_pickup = TRUE
 	use_sound = SFX_ITEMS_STORAGE_PILLBOTTLE
 	grid_w = 7
-	var/wrapper_color
-	var/label
+	var/wrapper_color //: text|null
+	var/label //: text|null
 
 	var/label_text = "" as text
 	var/base_name = " " as text
 	var/base_desc = " " as text
 
 /// The name and description its labels build on (derives(), at init): what it was made or mapped with.
-/obj/item/storage/pill_bottle/proc/name_at_start()
+/obj/item/storage/pill_bottle/proc/name_at_start() as text
 	return name
 
-/obj/item/storage/pill_bottle/proc/desc_at_start()
+/obj/item/storage/pill_bottle/proc/desc_at_start() as text
 	return desc
 
 
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/storage/firstaid/surgery)
 /// The bottle's label: at most 50 letters once sanitised; a longer answer is refused and the prompt stays open.
 /datum/prompt/text/pill_label
 
-/datum/prompt/text/pill_label/refusal(given)
+/datum/prompt/text/pill_label/refusal(given as text)
 	if(length(sanitizeSafe("[given]", MAX_NAME_LEN)) > 50)
 		return "The label can be at most 50 characters long."
 	return null
@@ -151,15 +151,15 @@ CAPABILITIES(/obj/item/storage/pill_bottle)
 MSG_DEF_SELF(pill_bottle/label_too_long, "The label can be at most 50 characters long.")
 
 /// The label a pen wrote, cleaned the way it is kept.
-/obj/item/storage/pill_bottle/proc/label_written(datum/act/op/A)
+/obj/item/storage/pill_bottle/proc/label_written(datum/act/op/A) as text
 	return sanitizeSafe("[A.step_value("label")]", MAX_NAME_LEN)
 
 /// A label of more than 50 letters is refused.
-/obj/item/storage/pill_bottle/proc/label_refusal(datum/act/op/A)
+/obj/item/storage/pill_bottle/proc/label_refusal(datum/act/op/A) /*returns: path*/
 	return length(label_written(A)) > 50 ? MSG(pill_bottle/label_too_long) : null
 
 /// A pen wrote `value` on the bottle: the label (up to 50 letters; the name shows 10).
-/obj/item/storage/pill_bottle/proc/label_applied(datum/act/op/A)
+/obj/item/storage/pill_bottle/proc/label_applied(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/tmp_label = label_written(A)
 	if(length(tmp_label) > 10)
@@ -170,7 +170,7 @@ MSG_DEF_SELF(pill_bottle/label_too_long, "The label can be at most 50 characters
 	update_name_label()
 	return OP_OK
 
-/obj/item/storage/pill_bottle/proc/update_name_label()
+/obj/item/storage/pill_bottle/proc/update_name_label() as null
 	if(!label_text)
 		name = base_name
 		desc = base_desc

@@ -9,9 +9,9 @@ SYSTEM_DEF(events)
 	var/list/datum/event/finished_events = list()
 
 	/// Every /datum/event subtype path (type paths, not entities).
-	var/list/allEvents
+	var/list/allEvents //: list(path /datum/event)
 	/// Severity (EVENT_LEVEL_*) -> that level's container: an owned keyed many.
-	var/alist/event_containers = alist()
+	var/alist/event_containers = alist() //: alist(num = /datum/event_container)
 
 	var/datum/event_meta/new_event = new
 
@@ -38,14 +38,14 @@ CAPABILITIES(/datum/system/events)
 			GLOB.overmap_event_handler.create_events(using_map.overmap_z, using_map.overmap_size, using_map.overmap_event_areas)
 	log_world("Event service initialized: [length(allEvents)] event types, [length(event_containers)] containers started.")
 
-/datum/system/events/stat_entry(msg)
+/datum/system/events/stat_entry(msg as text)
 	return "[..()]E:[REGISTRY_COUNT(REGISTRY_ACTIVE_EVENTS)]"
 
 /// The events that are running now (a copy, safe to walk while events complete).
-/datum/system/events/proc/active_events()
+/datum/system/events/proc/active_events() as /list /*returns: list(/datum/event)*/
 	return REGISTRY_COPY(REGISTRY_ACTIVE_EVENTS)
 
-/datum/system/events/proc/event_complete(datum/event/E)
+/datum/system/events/proc/event_complete(datum/event/E) as null
 	registry_leave(REGISTRY_ACTIVE_EVENTS, E)
 	E.set_event_active(FALSE)
 
@@ -63,11 +63,11 @@ CAPABILITIES(/datum/system/events)
 
 	log_game("Event '[EM.name]' has completed at [stationtime2text()].")
 
-/datum/system/events/proc/delay_events(severity, delay)
+/datum/system/events/proc/delay_events(severity as num, delay as num) as null
 	var/datum/event_container/EC = event_containers[severity]
 	EC.set_next_event_time(EC.next_event_time + delay)
 
-/datum/system/events/proc/RoundEnd()
+/datum/system/events/proc/RoundEnd() as null
 	if(!report_at_round_end)
 		return
 

@@ -15,7 +15,7 @@
 	industrial_use = REFINERYEXPORT_REASON_COMSTIM
 	species_strength = alist(IS_TAJARA = 1.25)
 
-/datum/reagent/hyperzine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/hyperzine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	removed *= species_mult(M)
 	// Kept: a species-only, dose-gated status/nutrition side effect.
 	if(alien == IS_SLIME)
@@ -26,7 +26,7 @@
 	if(prob(5))
 		M.emote(pick("twitch", "blink_r", "shiver"))
 
-/datum/reagent/hyperzine/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/hyperzine/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(prob(5)) // 1 in 20
 		var/mob/living/carbon/human/H = M

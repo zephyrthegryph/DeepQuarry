@@ -1,15 +1,15 @@
 // The verb store (doc/rewrite/systems.md §19, code/engine/grant_verbs.dm): a verb is on an atom
 // while it is not hidden and something (a grant, the type) gives it; the store is the only writer.
 
-/mob/living/proc/sys_grants_test_verb()
+/mob/living/proc/sys_grants_test_verb() as null
 	set name = "FluffStation Grants Test Verb"
 	set hidden = TRUE
 
-/obj/proc/sys_grants_test_obj_verb()
+/obj/proc/sys_grants_test_obj_verb() as null
 	set name = "FluffStation Grants Test Object Verb"
 	set hidden = TRUE
 
-/obj/proc/sys_grants_test_flag_verb()
+/obj/proc/sys_grants_test_flag_verb() as null
 	set name = "FluffStation Grants Test Flag Verb"
 	set hidden = TRUE
 

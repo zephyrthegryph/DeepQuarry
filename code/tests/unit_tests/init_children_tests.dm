@@ -5,7 +5,7 @@
 	abstract_type = /datum/unit_test/init_children
 
 /// How many of `holder`'s internal devices are of each type, as "type=count" text, sorted.
-/datum/unit_test/init_children/proc/device_counts(obj/item/commcard/card)
+/datum/unit_test/init_children/proc/device_counts(obj/item/commcard/card) as text
 	var/list/counts = list()
 	for(var/obj/item/I as anything in card.internal_devices)
 		counts["[I.type]"] = (counts["[I.type]"] || 0) + 1

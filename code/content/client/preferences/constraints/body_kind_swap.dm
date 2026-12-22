@@ -5,5 +5,5 @@
 	triggers = list("play_mode")
 	affects = list("body_stores", "species", "custom_species", "custom_base", "h_style", "f_style", "body_markings", "age")
 
-/datum/preference_constraint/body_kind_swap/apply(datum/preferences/preferences, changed_key, old_value, new_value)
+/datum/preference_constraint/body_kind_swap/apply(datum/preferences/preferences, changed_key as text, old_value as text, new_value /*: json|path|list(path) */)
 	preferences.swap_body_kind(body_kind_of_play_mode(old_value), body_kind_of_play_mode(new_value))

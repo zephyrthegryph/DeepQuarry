@@ -3,7 +3,7 @@
 	icon = 'icons/obj/entrepreneur.dmi'
 	icon_state = "horoscope"
 	desc = "A book with a years worth of horoscope readings in it, each one perfectly tailored to the phase of the stars and planets for every sign."
-	var/static/list/stars_list = list("Due to Mercuary being in retrograde, you are recieving a powerful energy.",
+	var/static/list/stars_list = list("Due to Mercuary being in retrograde, you are recieving a powerful energy.", //: list(text)
 					"The sun, Sol, of the Sol system, the birthplace of humanity, is your sign right now.",
 					"Jupiter is in antegrade, affecting your energy directly.",
 					"La luna has swung into virgo, be prepared!",
@@ -37,7 +37,7 @@
 					"The stars of Elysium have caught you in their sights.",
 					"The burning planet of Zehtir in the virgo-erigone system twists against Gemini.",
 					"The purple soul of Geret Baht hungers for you.")
-	var/static/list/prediction_list = list("This leads you to listen to your own wants above those of others.",
+	var/static/list/prediction_list = list("This leads you to listen to your own wants above those of others.", //: list(text)
 					"Prepare for this to lead you towards dark temptations.",
 					"Your soul is being filled with a glorious love for life.",
 					"Expect this to boost your confidence for a short while!",
@@ -69,7 +69,7 @@
 					"Expect a feeling of intense fulfilment.",
 					"There's a high likelyhood of you getting caught up in a sticky situation, one way or another.",
 					"Liberty is strong today, but beware it is fleeting for some.")
-	var/static/list/advice_list = list("You will have a lot of compassionate energy today. Use it on a needy friend.",
+	var/static/list/advice_list = list("You will have a lot of compassionate energy today. Use it on a needy friend.", //: list(text)
 					"It's wisest if you just admit to any anxieties or insecurities you have up front.",
 					"New beginnings are important, but don't lose your appreciation for old connections.",
 					"Your creativity could use a nice workout -- the kitchen is the perfect place for it.",
@@ -111,10 +111,10 @@
 	var/capricorn = "" as text
 	var/aquarius = "" as text
 	var/pisces = "" as text
-	var/static/list/zodiacs = list("aries","taurus","gemini","cancer","leo","virgo","libra","scorpio","sagittarius","capricorn","aquarius","pisces")
+	var/static/list/zodiacs = list("aries","taurus","gemini","cancer","leo","virgo","libra","scorpio","sagittarius","capricorn","aquarius","pisces") //: list(text)
 
 /// One sign's reading: a star alignment, a prediction and a piece of advice.
-/obj/item/entrepreneur/horoscope/proc/roll_reading(datum/roller/R)
+/obj/item/entrepreneur/horoscope/proc/roll_reading(datum/roller/R) as text
 	return "[R.choose(stars_list)] [R.choose(prediction_list)] [R.choose(advice_list)]"
 
 CAPABILITIES(/obj/item/entrepreneur/horoscope)
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/entrepreneur/horoscope)
 	rolls(nameof(pisces), PROC_REF(roll_reading))
 
 /// Old attack_self.
-/obj/item/entrepreneur/horoscope/proc/interaction_self(datum/act/op/A)
+/obj/item/entrepreneur/horoscope/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/zodiac = A.step_value("zodiac")
 	if(isnull(zodiac))

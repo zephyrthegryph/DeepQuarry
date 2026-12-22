@@ -219,14 +219,14 @@ pub(super) fn certify_capture(
     let Some(capture) = capture else {
         return owner;
     };
-    let capture = capture.lock().unwrap_or_else(|error| error.into_inner());
     let Some(roster) = &owner.roster else {
         return owner;
     };
     let selected: Option<Vec<_>> = roster
         .entries()
         .iter()
-        .map(|entry| {
+        .enumerate()
+        .map(|(ordinal, entry)| {
             let identity = UnitIdentity {
                 owner: entry.identity.owner,
                 name: entry.identity.name,
@@ -237,7 +237,7 @@ pub(super) fn certify_capture(
                 },
                 occurrence: entry.identity.occurrence,
             };
-            let (artifact, _) = capture.get(&identity)?;
+            let (artifact, _) = capture.get(ordinal, &identity)?;
             Some((entry.identity, Arc::clone(artifact)))
         })
         .collect();

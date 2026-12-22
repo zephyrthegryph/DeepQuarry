@@ -31,7 +31,7 @@
 	/// The wearer whose injuries this cluster soaks (not the protean itself).
 	var/mob/living/carbon/human/soaking_wearer
 
-/obj/item/rig/protean/relaymove(mob/user, direction)
+/obj/item/rig/protean/relaymove(mob/user, direction as num)
 	if(user != myprotean || user.stat || user.has_status(STAT_STUNNED))
 		return
 	forced_move(direction, user, 0)
@@ -41,7 +41,7 @@
 	return myprotean?.body?.find_affliction(/datum/affliction/core_dormancy)
 
 /// A click from the folded protean drives the selected module. TRUE if handled.
-/obj/item/rig/protean/proc/host_click(mob/living/carbon/human/user, atom/A)
+/obj/item/rig/protean/proc/host_click(mob/living/carbon/human/user, atom/A) as num
 	if(offline || !selected_module || !ai_can_move_suit(user))
 		return FALSE
 	selected_module.engage(A, FALSE, user)
@@ -49,7 +49,7 @@
 		user.setClickCooldown(user.get_attack_speed())
 	return TRUE
 
-/mob/living/carbon/human/ClickOn(atom/A, params)
+/mob/living/carbon/human/ClickOn(atom/A, params as text)
 	if(istype(loc, /obj/item/rig/protean))
 		var/obj/item/rig/protean/prig = loc
 		if(prig.myprotean == src && prig.host_click(src, A))
@@ -68,13 +68,13 @@
 /// through the protean's injure(), aimed at the core, like every other hit on
 /// the cluster (take_damage()). The cluster's own integrity never moves. An
 /// orphaned cluster is just an object.
-/obj/item/rig/protean/proc/rig_has_protean(datum/act/A)
+/obj/item/rig/protean/proc/rig_has_protean(datum/act/A) as num
 	return myprotean && !QDELETED(src)
 
-/obj/item/rig/protean/proc/rig_blast(datum/act/hit/explosion/A)
+/obj/item/rig/protean/proc/rig_blast(datum/act/hit/explosion/A) as num
 	var/band = round(A.packet.severity)
-	var/static/list/blast_blunt = list(120, 60, 25)
-	var/static/list/blast_burn = list(60, 30, 10)
+	var/static/list/blast_blunt /*: list(num) */ = list(120, 60, 25)
+	var/static/list/blast_burn /*: list(num) */ = list(60, 30, 10)
 	if(band < 1 || band > length(blast_blunt))
 		return OP_OK
 	var/taken = myprotean.injure(INJURY_BLUNT, blast_blunt[band], BP_TORSO, src)
@@ -83,7 +83,7 @@
 	return OP_OK
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). The rig becomes that protean's control cluster.
-/obj/item/rig/protean/proc/bind_protean(mob/living/carbon/human/P)
+/obj/item/rig/protean/proc/bind_protean(mob/living/carbon/human/P) as null
 	if(!istype(P))
 		return
 	var/datum/forms/protean/F = P.get_protean_forms()
@@ -101,7 +101,7 @@
 		to_chat(P, span_notice("You should have spawned with a backpack to assimilate into your RIG. Try clicking it with a backpack."))
 
 // the protean core spills out; a dormant one repairs on the body.
-/obj/item/rig/protean/on_destroy(force)
+/obj/item/rig/protean/on_destroy(force as num)
 	stop_soaking()
 	if(myprotean)
 		var/datum/forms/protean/F = myprotean.get_protean_forms()
@@ -113,7 +113,7 @@
 			myprotean.visible_message(span_warning("[myprotean]'s core spills out of the ruined control cluster.")) // ALLOW(decl): message from the protean, only while dormant
 	..()
 
-/obj/item/rig/proc/AssimilateBag(mob/living/carbon/human/P, spawned, obj/item/storage/backpack/B)
+/obj/item/rig/proc/AssimilateBag(mob/living/carbon/human/P, spawned as num, obj/item/storage/backpack/B) as null
 	if(spawned && !P)
 		return
 	if(istype(B,/obj/item/storage/backpack))
@@ -132,7 +132,7 @@
 		to_chat(P,span_warning("Your rigsuit can only assimilate a backpack into itself. If you are seeing this message, and you do not have a rigsuit, tell a coder."))
 
 /// Old verb "Remove Stored Bag".
-/obj/item/rig/protean/proc/protean_removebag_verb(datum/act/op/A)
+/obj/item/rig/protean/proc/protean_removebag_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(rig_storage)
 		var/obj/item/storage/backpack/removed_bag = rel_take(src, nameof(rig_storage))
@@ -165,15 +165,15 @@ CAPABILITIES(/obj/item/rig/protean)
 
 /// Old attack_hand: open the bag when worn; otherwise close it for onlookers, then the usual touch
 /// (the old ..(), which used to run before the closing).
-/obj/item/rig/protean/proc/protean_rig_hand(datum/act/op/A)
+/obj/item/rig/protean/proc/protean_rig_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	src.add_fingerprint(user)
 	if (src.loc == user)
 		if(rig_storage)
 			src.rig_storage.open(user)
 		return TRUE
-	for(var/mob/M in range(1))
-		if (M.s_active == src)
+	for(var/mob/M in exterior_range(1))
+		if (cell_grid_view_of(src, M))
 			src.rig_storage.close(M)
 	return OP_DECLINE
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 
 
 /// Old attackby. It never fell through to the rig's own.
-/obj/item/rig/protean/proc/protean_rig_item(datum/act/op/A)
+/obj/item/rig/protean/proc/protean_rig_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/W = A.held
 	if(!istype(user))
@@ -322,18 +322,18 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	return OP_PASS
 
 /// A module offered to a rig that is not dormant (a dormant core is repaired with it instead).
-/obj/item/rig/protean/proc/module_offered(datum/act/op/A)
+/obj/item/rig/protean/proc/module_offered(datum/act/op/A) /*returns: path*/
 	return (read_once(!get_dormancy())) ? null : /datum/msg/req_failed
 
 /// No installed module of the same class (unless it is redundant).
-/obj/item/rig/protean/proc/module_class_free(datum/act/op/A)
+/obj/item/rig/protean/proc/module_class_free(datum/act/op/A) /*returns: path*/
 	var/obj/item/rig_module/W = A.held
 	for(var/obj/item/rig_module/installed_mod in installed_modules)
 		if(!installed_mod.redundant && istype(installed_mod, W))
 			return /datum/msg/protean_rig/module_class
 	return null
 
-/obj/item/rig/protean/proc/attackby_protean_done(datum/act/op/A)
+/obj/item/rig/protean/proc/attackby_protean_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/rig_module/mod = A.held
 	if(!user || !mod)
@@ -368,7 +368,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 		dormancy.repair_with(tool, user, src)
 		return ITEM_INTERACT_SUCCESS
 	else
-		var/list/possible_removals = list()
+		var/list/possible_removals /*: list(text = /obj/item/rig_module) */ = list()
 		for(var/obj/item/rig_module/module in installed_modules)
 			if(module.permanent)
 				continue
@@ -394,12 +394,12 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	var/obj/item/rig/protean/rig = owner
 	return (choices[value] in rig.installed_modules) ? null : "not installed"
 
-/obj/item/rig/protean/proc/module_removal_chosen(datum/act/request/A)
+/obj/item/rig/protean/proc/module_removal_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return module_removal_apply(A)
 
-/obj/item/rig/protean/proc/module_removal_apply(datum/act/request/A)
+/obj/item/rig/protean/proc/module_removal_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/protean_rig_module/ask = A.answer
 	var/mob/living/user = ask.answerer
 	var/obj/item/rig_module/removed = ask.choices[ask.value]
@@ -411,14 +411,14 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 /// mechanism the core_dormancy affliction answers to.
 /// The cluster has no module damage pool of its own: see take_damage() and
 /// soak_wearer_injury(), which put every hit on the protean's body.
-/obj/item/rig/protean/take_hit(damage, source, is_emp=0)
+/obj/item/rig/protean/take_hit(damage as num, source as text, is_emp=0 as num)
 	return
 
 /// A hit on the cluster itself is a hit on the protean: its mass is the
 /// protean's body, so the damage goes through the protean's injure(), aimed at
 /// the core (the torso), and the cluster's own integrity never moves. An
 /// orphaned cluster is just an object.
-/obj/item/rig/protean/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/item/rig/protean/take_damage(damage_amount as num, damage_type = BRUTE as text, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	if(!myprotean || QDELETED(src))
 		return ..()
 	if(sound_effect)
@@ -436,7 +436,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 
 /// Worn by someone else, the cluster's armour is the protean's own mass: what
 /// it stops, the protean takes. The wearer's own armour stage still applies.
-/obj/item/rig/protean/proc/start_soaking(mob/living/carbon/human/M)
+/obj/item/rig/protean/proc/start_soaking(mob/living/carbon/human/M) as null
 	if(soaking_wearer == M)
 		return
 	stop_soaking()
@@ -445,13 +445,13 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	rel_set(src, nameof(soaking_wearer), M)
 	observe(M, /datum/act/injure, src, adjusts_with(PROC_REF(soak_wearer_injury)))
 
-/obj/item/rig/protean/proc/stop_soaking()
+/obj/item/rig/protean/proc/stop_soaking() as null
 	if(!soaking_wearer)
 		return
 	unobserve(soaking_wearer, /datum/act/injure, src)
 	rel_clear(src, nameof(soaking_wearer))
 
-/obj/item/rig/protean/proc/soak_wearer_injury(datum/act/injure/hit)
+/obj/item/rig/protean/proc/soak_wearer_injury(datum/act/injure/hit) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/source = hit.target
 	var/kind = hit.kind
@@ -476,7 +476,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 
 /// The deployed piece of this cluster covering `E` on `M` (the chest piece
 /// for untargeted hits), or null.
-/obj/item/rig/protean/proc/covering_piece(mob/living/carbon/human/M, obj/item/organ/external/E)
+/obj/item/rig/protean/proc/covering_piece(mob/living/carbon/human/M, obj/item/organ/external/E) as /obj/item/clothing
 	for(var/obj/item/clothing/piece in list(chest, helmet, gloves, boots))
 		if(piece.loc != M)
 			continue
@@ -484,13 +484,13 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 			return piece
 	return null
 
-/obj/item/rig/protean/dropped(mob/user, equipping, slot)
+/obj/item/rig/protean/dropped(mob/user, equipping as num, slot as text)
 	stop_soaking()
 	return ..()
 
 
 /// The swarm feeds its cluster's cell from its own nutrition.
-/obj/item/rig/protean/proc/recharge_from(mob/living/P)
+/obj/item/rig/protean/proc/recharge_from(mob/living/P) as num
 	if(!cell || inert || cell.charge >= cell.maxcharge || nutrition_of(P) <= PROTEAN_RIG_RECHARGE_NUTRITION_FLOOR)
 		return 0
 	var/stored = add_power(ROBOT_CELL_JOULES(PROTEAN_RIG_RECHARGE_UNITS), P)
@@ -502,7 +502,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 
 /// The protean has gone dormant: the cluster is inert. It protects nobody,
 /// unseals, drops every module and weighs its wearer down.
-/obj/item/rig/protean/proc/go_inert()
+/obj/item/rig/protean/proc/go_inert() as null
 	if(inert)
 		return
 	inert = TRUE
@@ -522,7 +522,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	log_game("PROTEAN RIG: [src] of [key_name(myprotean)] went inert at [AREACOORD(src)].")
 
 /// The protean has reconstituted: the cluster is its own again.
-/obj/item/rig/protean/proc/wake()
+/obj/item/rig/protean/proc/wake() as null
 	if(!inert)
 		return
 	inert = FALSE
@@ -540,11 +540,11 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	log_game("PROTEAN RIG: [src] of [key_name(myprotean)] woke at [AREACOORD(src)].")
 
 /// The unconfigured cluster's armour.
-/obj/item/rig/protean/proc/initial_armor()
+/obj/item/rig/protean/proc/initial_armor() as /datum/armor
 	return make_armor(list(BIO = 100, ARMOR_RAD = 100))
 
 /// An inert cluster runs nothing: no seals, no modules.
-/obj/item/rig/protean/check_power_cost(mob/living/user, cost, use_unconcious, obj/item/rig_module/mod, user_is_ai)
+/obj/item/rig/protean/check_power_cost(mob/living/user, cost as num, use_unconcious as num, obj/item/rig_module/mod, user_is_ai as num)
 	if(inert)
 		if(user)
 			to_chat(user, span_warning("\The [src] is inert and unresponsive."))
@@ -576,7 +576,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	if(istype(M) && (M.get_equipped_item(SLOT_ID_BACK) == src || M.get_equipped_item(SLOT_ID_BELT) == src))
 		start_soaking(M)
 
-/obj/item/rig/protean/ai_can_move_suit(mob/user, check_user_module = 0, check_for_ai = 0)
+/obj/item/rig/protean/ai_can_move_suit(mob/user, check_user_module = 0 as num, check_for_ai = 0 as num)
 	if(check_for_ai)
 		return 0	//We don't do that here.
 	if(offline || !cell || !cell.charge || locked_down)
@@ -589,7 +589,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 		return 0
 	return 1
 
-/obj/item/rig/protean/toggle_seals(mob/living/carbon/human/M, instant = TRUE)
+/obj/item/rig/protean/toggle_seals(mob/living/carbon/human/M, instant = TRUE as num)
 	M = src.wearer()
 	..()
 
@@ -597,19 +597,19 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	user = src.wearer()
 	..()
 
-/obj/item/rig/protean/toggle_piece(piece, mob/living/carbon/human/H, deploy_mode, forced)
+/obj/item/rig/protean/toggle_piece(piece as text, mob/living/carbon/human/H, deploy_mode as num, forced as num)
 	H = src.wearer()
 	..()
 
 /obj/item/rig/protean/get_description_interaction(mob/viewer)
-	var/list/results = list()
+	var/list/results /*: list(null|text) */ = list()
 	var/datum/affliction/core_dormancy/dormancy = get_dormancy()
 	if(dormancy)
 		results += dormancy.revival_instructions()
 	return results
 
 //Effectively a round about way of letting a Protean wear other rigs.
-/obj/item/rig/protean/proc/AssimilateRig(mob/user, obj/item/rig/R)
+/obj/item/rig/protean/proc/AssimilateRig(mob/user, obj/item/rig/R) as null
 	if(!can_assimilate_rig)
 		to_chat(user, span_warning("You can not place a rig into \the [src]"))
 		return
@@ -663,7 +663,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 	offline_slowdown = worn_factor(STAT_ITEM_ENCUMBRANCE)
 
 /// Old verb "Remove Assimilated Rig".
-/obj/item/rig/protean/proc/protean_removerig_verb(datum/act/op/A)
+/obj/item/rig/protean/proc/protean_removerig_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(assimilated_rig)
 		rigsuit_max_pressure = initial(rigsuit_max_pressure)
@@ -701,7 +701,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig/protean)
 		to_chat(user, "[src] has not assimilated a RIG. Use one on it to assimilate.")
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/rig/protean/proc/mousedrop_input(datum/act/input/A)
+/obj/item/rig/protean/proc/mousedrop_input(datum/act/input/A) as text
 	if(!handle_inventory_drop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 

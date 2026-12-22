@@ -2,7 +2,7 @@
 //**Cham Jumpsuit**
 //*****************
 
-/obj/item/proc/disguise(newtype)
+/obj/item/proc/disguise(newtype /*: path */) as /obj/item
 	//this is necessary, unfortunately, as initial() does not play well with list vars
 	var/obj/item/copy = new newtype(null) //so that it is GCed once we exit
 
@@ -20,7 +20,7 @@
 
 	return copy //for inheritance
 
-/proc/generate_chameleon_choices(basetype, blacklist=list())
+/proc/generate_chameleon_choices(basetype /*: path */, blacklist=list()) as /list /*returns: list(text = path /obj)*/
 	. = list()
 
 	var/i = 1 //in case there is a collision with both name AND icon_state
@@ -36,7 +36,7 @@
 /// Every chameleon item's appearance choices, built once at boot (make_datum_reference_lists) so no instance, and no
 /// test creating one, ever mutates a global. Each list leaves out the chameleon type itself (it would disguise as itself)
 /// and the types that break the illusion.
-/proc/chameleon_choices_build()
+/proc/chameleon_choices_build() as null
 	GLOB.chamelion_jumpsuit_choices = generate_chameleon_choices(/obj/item/clothing/under, list(/obj/item/clothing/under/chameleon, VARIANT(/obj/item/clothing/under/gimmick)))
 	GLOB.chamelion_head_choices = generate_chameleon_choices(/obj/item/clothing/head, list(/obj/item/clothing/head/chameleon))
 	GLOB.chamelion_suit_choices = generate_chameleon_choices(/obj/item/clothing/suit, list(/obj/item/clothing/suit/chameleon, /obj/item/clothing/suit/cyborg_suit, /obj/item/clothing/suit/justice, /obj/item/clothing/suit/greatcoat))

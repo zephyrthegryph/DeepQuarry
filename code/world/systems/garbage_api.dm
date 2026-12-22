@@ -7,13 +7,13 @@
 //
 // The reference-tracking flags exist only in a REFERENCE_TRACKING build; every other build answers with the off value.
 
-/datum/system/garbage/proc/pause()
+/datum/system/garbage/proc/pause() as null
 	set_can_fire(FALSE)
 
-/datum/system/garbage/proc/resume()
+/datum/system/garbage/proc/resume() as null
 	set_can_fire(TRUE)
 
-/datum/system/garbage/proc/find_reference_on_fail_enabled()
+/datum/system/garbage/proc/find_reference_on_fail_enabled() as num
 #ifdef REFERENCE_TRACKING
 	return find_reference_on_fail_global_toggle
 #else
@@ -21,12 +21,12 @@
 #endif
 
 /// Starts or stops recording where reference searches find a reference (a REFERENCE_TRACKING_DEBUG build; elsewhere it does nothing).
-/datum/system/garbage/proc/save_refs(save)
+/datum/system/garbage/proc/save_refs(save) as null
 #ifdef REFERENCE_TRACKING_DEBUG
 	should_save_refs = save
 #endif
 
-/datum/system/garbage/proc/references_saved()
+/datum/system/garbage/proc/references_saved() as num
 #ifdef REFERENCE_TRACKING_DEBUG
 	return should_save_refs
 #else

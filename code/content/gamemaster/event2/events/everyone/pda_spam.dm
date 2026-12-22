@@ -32,7 +32,7 @@
 	COOLDOWN_START(src, next_spam_attempt_time, rand(30 SECONDS, 2 MINUTES))
 
 	var/obj/item/pda/P = null
-	var/list/viables = list()
+	var/list/viables /*: list(/obj/item/pda) */ = list()
 
 	for(var/obj/item/pda/check_pda in REGISTRY_MEMBERS(REGISTRY_PDAS))
 		if (!check_pda.owner || check_pda == src || check_pda.hidden)
@@ -47,7 +47,7 @@
 		return
 
 	P = pick(viables)
-	var/list/spam = generate_spam()
+	var/list/spam /*: list(null|text) */ = generate_spam()
 
 	if(MS().send_pda_message("[P.owner]", spam[1], spam[2])) // Message been filtered by spam filter.
 		return
@@ -63,7 +63,7 @@
 			log_game("PDA Spam event giving up after not being able to spam for awhile.")
 			return TRUE
 
-/datum/event2/event/pda_spam/proc/can_spam()
+/datum/event2/event/pda_spam/proc/can_spam() as num
 	if(!node() || !node().on || !node().allow_external_PDAs)
 		rel_set(src, nameof(node), get_exonet_node())
 		return FALSE
@@ -75,7 +75,7 @@
 	return TRUE
 
 // Returns a list containing two items, the sender and message.
-/datum/event2/event/pda_spam/proc/generate_spam()
+/datum/event2/event/pda_spam/proc/generate_spam() as /list /*returns: list(null|text)*/
 	var/sender = null
 	var/message = null
 	switch(rand(1, 7))
@@ -129,7 +129,7 @@
 			"You have won tickets to the newest thriller THE CULT OF THE SLEEPING ONE!")
 	return list(sender, message)
 
-/datum/event2/event/pda_spam/proc/send_spam(obj/item/pda/P, sender, message)
+/datum/event2/event/pda_spam/proc/send_spam(obj/item/pda/P, sender /*: text */, message as text) as null
 	STAMP(src, last_spam_time, CLOCK_WORLD)
 	var/datum/data/pda/app/messenger/PM = P.find_program(/datum/data/pda/app/messenger)
 	PM.notify(span_bold("Message from [sender] (Unknown / spam?), ") + "\"[message]\" (Unable to Reply)", 0)
@@ -137,7 +137,7 @@
 		log_game("PDA Spam event sent spam to \the [P].")
 
 
-/datum/event2/event/pda_spam/proc/pick_message_server()
+/datum/event2/event/pda_spam/proc/pick_message_server() as /datum
 	if(LAZYLEN(REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS)))
 		return pick(REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 

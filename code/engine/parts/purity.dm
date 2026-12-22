@@ -13,41 +13,41 @@
 // dropping the half of it that follows would leave it inconsistent. The author's fix is to move the work to an effect, an after hook or an output.
 
 /// Depth of condition and requirement evaluation (they nest: a tree of conditions, a requirement that asks another).
-GLOBAL_VAR_INIT(op_pure_depth, 0)
+GLOBAL_VAR_INIT(op_pure_depth, 0) //: num|null
 /// The violations reported since the list was last cleared (a test reads and clears it).
-GLOBAL_LIST_EMPTY(op_pure_violations)
+GLOBAL_LIST_EMPTY(op_pure_violations) //: list(text)
 /// A test sets this while it provokes a violation on purpose: the report is counted but is not a runtime.
-GLOBAL_VAR_INIT(op_pure_expected, FALSE)
+GLOBAL_VAR_INIT(op_pure_expected, FALSE) //: num|null
 
 // OP_PURE_ACTIVE and OP_PURE_GUARD are in code/defines/engine/declare/parts.dm (every file that writes uses them).
 
 /// Brings the state a condition or requirement is about to read up to date: caches that refresh themselves on first read (a body's cached vitals) write
 /// when they do, which a pure evaluation may not. The engine calls this before op_pure_begin() for the op's holder, actor and target; a type whose
 /// answers sit behind such a cache overrides it (a mob settles its body; a pod settles whoever is inside). Writes here are allowed: it runs outside the guard.
-/datum/proc/settle_for_reads()
+/datum/proc/settle_for_reads() as null
 	return
 
 /// Condition and requirement evaluation starts: writes, publications and messages are reported until the matching op_pure_end().
-/proc/op_pure_begin()
+/proc/op_pure_begin() as null
 	GLOB.op_pure_depth++
 
-/proc/op_pure_end()
+/proc/op_pure_end() as null
 	GLOB.op_pure_depth = max(0, GLOB.op_pure_depth - 1)
 
 /// OP_PURE_GUARD() as a proc, for a content file that must not read the engine's depth counters itself.
-/proc/op_pure_guard(what)
+/proc/op_pure_guard(what as text) as null
 	if(OP_PURE_ACTIVE)
 		op_pure_violation(what)
 
 /// Reports that `what` was done inside a condition, a requirement or an output.
-/proc/op_pure_violation(what)
+/proc/op_pure_violation(what as text) as null
 	var/where = GLOB.op_pure_depth > 0 ? "a condition or requirement" : "an output"
 	var/text = "PURITY: [what] inside [where]: conditions and outputs never write, publish or message (move it to an effect, an after hook or an output of its own)"
 	if(length(GLOB.op_pure_violations) < 64)
-		GLOB.op_pure_violations += text
+		LAZYADD(GLOB.op_pure_violations, text)
 	if(GLOB.op_pure_expected || (GLOB.derived_evaluating > 0 && !(GLOB.op_pure_depth > 0) && GLOB.derived_write_expected))
 		return
-	var/static/list/reported = list()
+	var/static/list/reported /*: list(text = num) */ = list()
 	if(reported[text])
 		return
 	reported[text] = TRUE
@@ -56,7 +56,7 @@ GLOBAL_VAR_INIT(op_pure_expected, FALSE)
 /// Evaluates `cond` of `holder` as a pure condition: a proc of the holder answering TRUE or FALSE. The one place the engine calls a condition proc by name
 /// outside an op context.
 PROC_SUMMARY(/proc/op_pure_call) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/op_pure_call(datum/holder, proc_name, datum/act/A)
+/proc/op_pure_call(datum/holder, proc_name as text, datum/act/A) /*returns: call(holder,proc_name)*/
 	lookup_reads_prepare(holder, A)
 	op_pure_begin()
 	// A condition that throws must not leave the purity guard up: every write after it would be reported.

@@ -2,6 +2,7 @@
 //! handles cross this boundary; DM owns topology, material state and energy.
 use eyre::{Result, bail};
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub struct Solution {
     pub voltages: Vec<f64>,
     pub residual: f64,
@@ -114,6 +115,10 @@ pub fn solve(edges: &[(usize, usize, f64)], rhs: &[f64], initial: &[f64]) -> Res
 }
 
 #[cfg(any(target_arch = "x86", feature = "inproc"))]
+#[cfg(feature = "inproc")]
+pub use ffi::{MaterialImage, save_material, restore_material};
+
+#[cfg(any(target_arch = "x86", feature = "inproc"))]
 mod ffi {
     use vg_host::prelude::*;
     use eyre::{Result, bail};
@@ -128,6 +133,10 @@ mod ffi {
     enum WorkerRequest {
         Solve(SolveRequest),
         Drop(u32),
+        #[cfg(feature = "inproc")]
+        Capture(mpsc::Sender<Graphs>),
+        #[cfg(feature = "inproc")]
+        Install(Graphs, mpsc::Sender<()>),
     }
 
     struct SolveRequest {
@@ -138,6 +147,7 @@ mod ffi {
         initial: Vec<f64>,
     }
 
+    #[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
     struct SolveResult {
         generation: u32,
         solution: Result<super::Solution, String>,
@@ -156,6 +166,45 @@ mod ffi {
         BUSY.get_or_init(|| Mutex::new(HashSet::new()))
     }
 
+    #[cfg(feature = "inproc")]
+    type Graphs = HashMap<u32, Vec<(usize, usize, f64)>>;
+
+    #[cfg(feature = "inproc")]
+    #[derive(serde::Serialize, serde::Deserialize)]
+    pub struct MaterialImage {
+        next: u32,
+        graphs: Graphs,
+        busy: HashSet<u32>,
+        results: HashMap<u32, SolveResult>,
+    }
+
+    #[cfg(feature = "inproc")]
+    pub fn save_material() -> Result<MaterialImage> {
+        let (tx, rx) = mpsc::channel();
+        sender().send(WorkerRequest::Capture(tx)).map_err(|_| eyre::eyre!("power worker unavailable"))?;
+        let graphs = rx.recv()?;
+        let busy = busy().lock().map_err(|_| eyre::eyre!("power busy state poisoned"))?.clone();
+        let output = results().lock().map_err(|_| eyre::eyre!("power output poisoned"))?;
+        let results = output.iter().map(|(&id, r)| (id, SolveResult {
+            generation: r.generation,
+            solution: r.solution.as_ref().map(|s| super::Solution {
+                voltages: s.voltages.clone(), residual: s.residual, iterations: s.iterations,
+            }).map_err(Clone::clone),
+        })).collect();
+        Ok(MaterialImage { next: NEXT_ID.load(Ordering::Relaxed), graphs, busy, results })
+    }
+
+    #[cfg(feature = "inproc")]
+    pub fn restore_material(image: MaterialImage) -> Result<()> {
+        let (tx, rx) = mpsc::channel();
+        sender().send(WorkerRequest::Install(image.graphs, tx)).map_err(|_| eyre::eyre!("power worker unavailable"))?;
+        rx.recv()?;
+        NEXT_ID.store(image.next, Ordering::Relaxed);
+        *busy().lock().map_err(|_| eyre::eyre!("power busy state poisoned"))? = image.busy;
+        *results().lock().map_err(|_| eyre::eyre!("power output poisoned"))? = image.results;
+        Ok(())
+    }
+
     fn sender() -> &'static mpsc::Sender<WorkerRequest> {
         REQUESTS.get_or_init(|| {
             let (sender, receiver) = mpsc::channel::<WorkerRequest>();
@@ -164,12 +213,13 @@ mod ffi {
                 .spawn(move || {
                     let mut graphs: HashMap<u32, Vec<(usize, usize, f64)>> = HashMap::new();
                     while let Ok(message) = receiver.recv() {
-                        let WorkerRequest::Solve(request) = message else {
-                            let WorkerRequest::Drop(id) = message else {
-                                unreachable!()
-                            };
-                            graphs.remove(&id);
-                            continue;
+                        let request = match message {
+                            WorkerRequest::Solve(request) => request,
+                            WorkerRequest::Drop(id) => { graphs.remove(&id); continue; }
+                            #[cfg(feature = "inproc")]
+                            WorkerRequest::Capture(reply) => { let _ = reply.send(graphs.clone()); continue; }
+                            #[cfg(feature = "inproc")]
+                            WorkerRequest::Install(saved, reply) => { graphs = saved; let _ = reply.send(()); continue; }
                         };
                         if let Some(topology) = request.topology {
                             graphs.insert(request.id, topology);
@@ -193,6 +243,34 @@ mod ffi {
                 .expect("material power worker thread must start");
             sender
         })
+    }
+
+    #[cfg(all(test, feature = "inproc"))]
+    #[test]
+    fn checkpoint_preserves_solver_output_and_reusable_topology() {
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        let solve = |generation, topology| {
+            sender().send(WorkerRequest::Solve(SolveRequest {
+                id,
+                generation,
+                topology,
+                rhs: vec![2.0, -2.0],
+                initial: vec![0.0; 2],
+            })).unwrap();
+        };
+        solve(1, Some(vec![(0, 1, 1.0)]));
+        let saved = save_material().unwrap();
+        assert!(saved.results[&id].solution.is_ok());
+        sender().send(WorkerRequest::Drop(id)).unwrap();
+        results().lock().unwrap().remove(&id);
+        restore_material(saved).unwrap();
+        assert_eq!(results().lock().unwrap()[&id].generation, 1);
+        solve(2, None);
+        let resumed = save_material().unwrap();
+        assert_eq!(resumed.results[&id].generation, 2);
+        assert!(resumed.results[&id].solution.as_ref().unwrap().residual < 1e-8);
+        sender().send(WorkerRequest::Drop(id)).unwrap();
+        results().lock().unwrap().remove(&id);
     }
 
     fn numbers(value: HostValue) -> Result<Vec<f64>> {
@@ -224,6 +302,8 @@ mod ffi {
         Ok(edges)
     }
 
+    /// @dm-health returns num
+    /// @dm-signature (handle: num, topology: list(num), loads: list(num), warm: list(num), generation: num) -> num
     #[auxmacros::bind("/proc/submit_material_power_graph")]
     fn submit_material_power_graph(
         handle: HostValue,
@@ -268,6 +348,7 @@ mod ffi {
         Ok(HostValue::from(id as f32))
     }
 
+    /// @dm-signature (handle: num) -> num
     #[auxmacros::bind("/proc/drop_material_power_graph")]
     fn drop_material_power_graph(handle: HostValue) -> Result<HostValue> {
         let id = vg_ffi::arg::whole(&handle, "material power handle")?;
@@ -286,6 +367,7 @@ mod ffi {
         Ok(HostValue::from(1.0))
     }
 
+    /// @dm-signature (handle: num) -> list
     #[auxmacros::bind("/proc/poll_material_power_graph")]
     fn poll_material_power_graph(handle: HostValue) -> Result<HostValue> {
         let id = vg_ffi::arg::whole(&handle, "material power handle")?;
@@ -313,6 +395,7 @@ mod ffi {
         Ok(vg_ffi::held::hand_list(&output)?)
     }
 
+    /// @dm-signature (topology: list(num), loads: list(num), warm: list(num)) -> list
     #[auxmacros::bind("/proc/solve_material_power_graph")]
     fn solve_material_power_graph(
         topology: HostValue,

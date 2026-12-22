@@ -82,7 +82,7 @@ CAPABILITIES(/obj/structure/bed/bath)
 	// buckling a grabbed victim, started by bath_interaction_item() with the grab held
 	op("bath_buckle", ai(), takes("subject"), wait(2 SECONDS), then(PROC_REF(bath_buckle_done)))
 
-/obj/structure/bed/bath/proc/bath_interaction_item(datum/act/op/A)
+/obj/structure/bed/bath/proc/bath_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/mop) || istype(I, /obj/item/soap)) // "Allows soap and rags to be used on mopbuckets"
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/structure/bed/bath)
 		perform_op(user, src, "bath_buckle", I, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = affecting))
 	return OP_PASS
 
-/obj/structure/bed/bath/proc/bath_buckle_done(datum/act/op/A)
+/obj/structure/bed/bath/proc/bath_buckle_done(datum/act/op/A) as num
 	var/obj/item/I = A.held
 	var/mob/user = A.actor
 	var/mob/living/affecting = A.arg("subject")
@@ -146,19 +146,19 @@ CAPABILITIES(/obj/structure/toilet/wooden)
 	op("wooden_swirlie", ai(), takes("subject"), wait(3 SECONDS), then(PROC_REF(wooden_swirlie_done)))
 
 /// A touch takes the click and does nothing.
-/obj/structure/toilet/wooden/proc/wooden_touched(datum/act/op/A)
+/obj/structure/toilet/wooden/proc/wooden_touched(datum/act/op/A) as num
 	return OP_OK
 
 /// Old attackby: a swirlie for a grabbed mob, or an item into the cistern.
-/obj/structure/toilet/wooden/proc/wooden_interaction_item(datum/act/op/A)
+/obj/structure/toilet/wooden/proc/wooden_interaction_item(datum/act/op/A) as num
 	return wooden_item_used(A, FALSE)
 
 /// A cyborg's module never goes in the cistern.
-/obj/structure/toilet/wooden/proc/wooden_interaction_item_cyborg(datum/act/op/A)
+/obj/structure/toilet/wooden/proc/wooden_interaction_item_cyborg(datum/act/op/A) as num
 	return wooden_item_used(A, TRUE)
 
-/obj/structure/toilet/wooden/proc/wooden_item_used(datum/act/op/A, cyborg)
-	var/mob/living/user = A.actor
+/obj/structure/toilet/wooden/proc/wooden_item_used(datum/act/op/A, cyborg as num) as num
+	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/grab))
 		user.setClickCooldown(user.get_attack_speed(I))
@@ -196,8 +196,8 @@ CAPABILITIES(/obj/structure/toilet/wooden)
 		return OP_PASS
 	return OP_PASS
 
-/obj/structure/toilet/wooden/proc/wooden_swirlie_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/structure/toilet/wooden/proc/wooden_swirlie_done(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/mob/living/GM = A.arg("subject")
 	if(QDELETED(GM))
 		return OP_REFUSED
@@ -241,7 +241,7 @@ CAPABILITIES(/obj/structure/toilet/wooden)
 	else
 		look.state("cookingpot")
 
-/obj/machinery/microwave/cookingpot/broke(spark = FALSE)
+/obj/machinery/microwave/cookingpot/broke(spark = FALSE as num)
 	. = ..()
 
 // Magic bluespace stuff

@@ -37,11 +37,11 @@ MSG_DEF_SELF(dropper/empty, "The dropper is empty.")
 MSG_DEF(dropper/begin, null, "%U% is trying to squirt something into %T%'s eyes!")
 
 /// The squirt: into the eyes of the person it was aimed at.
-/obj/item/reagent_containers/dropper/proc/squirted(datum/act/op/A)
+/obj/item/reagent_containers/dropper/proc/squirted(datum/act/op/A) as num
 	squirt_done(A.actor, A.target)
 	return OP_OK
 
-/obj/item/reagent_containers/dropper/proc/squirt_done(mob/user, mob/target)
+/obj/item/reagent_containers/dropper/proc/squirt_done(mob/user, mob/target) as null
 	if(!reagents.total_volume)
 		return
 	var/trans = 0
@@ -74,7 +74,7 @@ MSG_DEF(dropper/begin, null, "%U% is trying to squirt something into %T%'s eyes!
 		MSG_OTHERS(span_warning("%U% squirts something into %T%'s eyes!")))
 
 /// Appearance reader: TRUE while the dropper holds reagents.
-/obj/item/reagent_containers/dropper/proc/appearance_filled()
+/obj/item/reagent_containers/dropper/proc/appearance_filled() as num
 	return reagents?.total_volume ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).

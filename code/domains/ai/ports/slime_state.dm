@@ -19,7 +19,7 @@
 	/// Discipline decays by at most one step per discipline_decay_time.
 	COOLDOWN_DECLARE(discipline_decay_cooldown)
 	var/discipline_decay_time = 5 SECONDS as num
-	var/list/grudges = null   // lazylist of /mob/living/carbon/human
+	var/list/grudges = null /* lazylist of /mob/living/carbon/human */ //: list(/mob/living/carbon/human)
 
 CAPABILITIES(/datum/slime_state)
 	ref_one(nameof(holder), /mob/living/simple_mob/slime/xenobio)
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/slime_state)
 // Discipline math (formerly /datum/ai_holder/simple_mob/xenobio_slime).
 // ---------------------------------------------------------------------------
 
-/datum/slime_state/proc/is_justified_to_discipline()
+/datum/slime_state/proc/is_justified_to_discipline() as num
 	if(!holder() || holder().stat >= UNCONSCIOUS || holder().incapacitated(INCAPACITATION_DISABLED))
 		return FALSE
 	if(rabid)
@@ -50,7 +50,7 @@ CAPABILITIES(/datum/slime_state)
 		return TRUE
 	return FALSE
 
-/datum/slime_state/proc/adjust_discipline(amount, silent)
+/datum/slime_state/proc/adjust_discipline(amount as num, silent as num) as null
 	if(amount > 0)
 		if(rabid)
 			return
@@ -76,14 +76,14 @@ CAPABILITIES(/datum/slime_state)
 	discipline = between(0, discipline + amount, 10)
 	holder().update_mood()
 
-/datum/slime_state/proc/enrage()
+/datum/slime_state/proc/enrage() as null
 	if(holder().harmless)
 		return
 	rabid = TRUE
 	holder().update_mood()
 	holder().visible_message(span_danger("\The [holder()] enrages!"))
 
-/datum/slime_state/proc/relax()
+/datum/slime_state/proc/relax() as null
 	if(holder().harmless)
 		return
 	if(rabid)
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/slime_state)
 		holder().update_mood()
 		holder().visible_message(span_danger("\The [holder()] calms down."))
 
-/datum/slime_state/proc/pacify()
+/datum/slime_state/proc/pacify() as null
 	if(holder().ai_brain)
 		holder().ai_brain.lose_target()
 		holder().ai_brain.set_attack_on_sight(FALSE)
@@ -117,7 +117,7 @@ CAPABILITIES(/datum/slime_state)
 // Decay tick — called from the slime evolve/reproduce behavior on slow tick.
 // ---------------------------------------------------------------------------
 
-/datum/slime_state/proc/discipline_decay()
+/datum/slime_state/proc/discipline_decay() as null
 	if(discipline > 0 && COOLDOWN_FINISHED(src, discipline_decay_cooldown))
 		if(!prob(75 + (obedience * 5)))
 			adjust_discipline(-1)
@@ -127,7 +127,7 @@ CAPABILITIES(/datum/slime_state)
 // Voice command handler — bound via hear_say re-open.
 // ---------------------------------------------------------------------------
 
-/datum/slime_state/proc/on_hear_say(mob/living/speaker, message)
+/datum/slime_state/proc/on_hear_say(mob/living/speaker, message as text) as null
 	if(!speaker || !speaker.client)
 		return
 	if(!(findtext(message, num2text(holder().number)) || findtext(message, holder().name) || findtext(message, "slimes")))
@@ -172,10 +172,10 @@ CAPABILITIES(/datum/slime_state)
 			else
 				delayed_say(holder(), "No... I'll keep following \the [leader]...", speaker)
 
-/proc/delayed_say(mob/living/speaker, message, mob/listener)
+/proc/delayed_say(mob/living/speaker, message as text, mob/listener) as null
 	after(speaker, rand(0.5 SECONDS, 1.5 SECONDS), TYPE_PROC_REF(/mob, say), with = list(message))
 
-/proc/slime_obeys_squish(mob/living/simple_mob/slime/holder)
+/proc/slime_obeys_squish(mob/living/simple_mob/slime/holder) as null
 	if(QDELETED(holder) || holder.stat >= UNCONSCIOUS)
 		return
 	holder.squish()

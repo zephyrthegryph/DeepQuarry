@@ -1,23 +1,23 @@
-/proc/node_boost_error(id, message)
+/proc/node_boost_error(id as text, message as text) as null
 	warning("Invalid boost information for node \[[id]\]: [message]")
 	SSresearch.invalid_node_boost[id] = message
 
 ///Returns an associative list of techweb node datums with values of the nodes it unlocks.
-/proc/techweb_item_unlock_check(obj/item/I)
+/proc/techweb_item_unlock_check(obj/item/I) as /list /*returns: list(text = list(text = num))*/
 	if(SSresearch.techweb_unlock_items[I.type])
 		return SSresearch.techweb_unlock_items[I.type] //It should already be formatted in node datum = list(point type = value)
 
-/proc/techweb_item_point_check(obj/item/I)
+/proc/techweb_item_point_check(obj/item/I) /*returns: num|list(text = num)*/
 	if(SSresearch.techweb_point_items[I.type])
 		return SSresearch.techweb_point_items[I.type]
 
 	if(I.techweb_points && I.techweb_point_type)
-		var/list/point_list = list()
+		var/list/point_list /*: list(text = num) */ = list()
 		point_list[I.techweb_point_type] = I.techweb_points
 		return point_list
 	return FALSE
 
-/proc/techweb_item_generate_points(obj/item/thing, datum/techweb/target_techweb)
+/proc/techweb_item_generate_points(obj/item/thing, datum/techweb/target_techweb) as null
 	if(!istype(thing))
 		return
 	var/list/point_value = techweb_item_point_check(thing)
@@ -27,8 +27,8 @@
 			target_techweb.set_deconstructed_items_at(thing.type, TRUE)
 		target_techweb.add_point_list(point_value)
 
-/proc/techweb_point_display_generic(pointlist)
-	var/list/ret = list()
+/proc/techweb_point_display_generic(pointlist) as text
+	var/list/ret /*: list(text) */ = list()
 	for(var/i in pointlist)
 		if(i in SSresearch.point_types)
 			ret += "[SSresearch.point_types[i]]: [pointlist[i]]"
@@ -36,8 +36,8 @@
 			ret += "ERRORED POINT TYPE: [pointlist[i]]"
 	return ret.Join("<BR>")
 
-/proc/techweb_point_display_rdconsole(pointlist, last_pointlist)
-	var/list/ret = list()
+/proc/techweb_point_display_rdconsole(pointlist, last_pointlist) as text
+	var/list/ret /*: list(text) */ = list()
 	for(var/i in pointlist)
 		var/research_line = "[SSresearch.point_types[i] || "ERRORED POINT TYPE"]: [pointlist[i]]"
 		if(last_pointlist[i] > 0)

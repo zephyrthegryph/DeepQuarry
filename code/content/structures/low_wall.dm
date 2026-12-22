@@ -30,11 +30,11 @@
 	low_wall_look(look)
 
 /// The sprite of the frame: the base type has none of its own (a blank), each style draws its corners over the connections.
-/obj/structure/low_wall/proc/low_wall_look(datum/look/look)
+/obj/structure/low_wall/proc/low_wall_look(datum/look/look) as null
 	look.state("blank")
 
 /// The tint of the wall's material (a shared definition that never changes: the draw hears of a new material through the tracked `material`).
-/obj/structure/low_wall/proc/material_colour()
+/obj/structure/low_wall/proc/material_colour() as text
 	return material?.icon_colour
 
 CAPABILITIES(/obj/structure/low_wall)
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/structure/low_wall)
 	op("place_drag", item(/atom/movable), gesture(GESTURE_DRAG), label("Place on wall"), when(req_actor_kind(/mob/living/silicon/robot, not = TRUE)), then(PROC_REF(interaction_drag)))
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A low wall stands only on open floor.
-/obj/structure/low_wall/proc/build_of(materialtype)
+/obj/structure/low_wall/proc/build_of(materialtype) as null
 	var/turf/T = loc
 	if(!isturf(T) || T.density || T.opacity)
 		WARNING("[src] on invalid turf [T] at [x],[y],[z]")
@@ -76,11 +76,11 @@ MSG_DEF_SELF(low_wall/window_here, span_notice("There is already a window here."
 MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 
 /// The start of a build: the builder leaves a print.
-/obj/structure/low_wall/proc/fingerprinted(datum/act/op/A)
+/obj/structure/low_wall/proc/fingerprinted(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
 /// Old attackby: drop an item on the wall (a cyborg's module stays with it: the op is not a cyborg's).
-/obj/structure/low_wall/proc/interaction_item(datum/act/op/A)
+/obj/structure/low_wall/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	add_fingerprint(user)
@@ -91,23 +91,23 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 	return OP_OK
 
 /// The first structure fixed to the wall (a window or a grille), or null; what stands on a tile does not change while a click is decided.
-/obj/structure/low_wall/proc/fixture_on_the_wall()
+/obj/structure/low_wall/proc/fixture_on_the_wall() as /obj/structure
 	for(var/obj/structure/S in read_once(turf_contents_of_type(loc, /obj/structure)))
 		if(istype(S, /obj/structure/window) || istype(S, /obj/structure/grille))
 			return S
 	return null
 
-/obj/structure/low_wall/proc/nothing_on_the_wall(datum/act/op/A)
+/obj/structure/low_wall/proc/nothing_on_the_wall(datum/act/op/A) as text
 	var/obj/structure/fixture = fixture_on_the_wall()
 	if(isnull(fixture))
 		return null
 	return istype(fixture, /obj/structure/window) ? span_notice("There is still a window on the low wall!") : span_notice("There is still a grille on the low wall!")
 
-/obj/structure/low_wall/proc/wrench_act_done(datum/act/op/A)
+/obj/structure/low_wall/proc/wrench_act_done(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You disassembled the low wall!"))
 	dismantle()
 
-/obj/structure/low_wall/proc/can_place_items()
+/obj/structure/low_wall/proc/can_place_items() as num
 	for(var/obj/structure/S in turf_contents_of_type(loc, /obj/structure))
 		if(S == src)
 			continue
@@ -117,14 +117,14 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 
 /// Old MouseDrop_T: hoist a window up, or place or push an item onto the wall (climbing is the climb capability's own drag).
 /// Items align to the click through interaction_click_params(). A cyborg's drag is not this op's.
-/obj/structure/low_wall/proc/interaction_drag(datum/act/op/A)
+/obj/structure/low_wall/proc/interaction_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/AM = A.dragged
 	if(AM == user) // climbing is the climb capability's own drag
 		return OP_PASS
-	var/obj/O = AM
-	if(!istype(O))
+	if(!istype(AM, /obj))
 		return OP_PASS
+	var/obj/O = AM
 	if(istype(O, /obj/structure/window))
 		var/obj/structure/window/W = O
 		if(Adjacent(W) && !W.anchored)
@@ -153,35 +153,35 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 				return OP_PASS
 	return OP_PASS
 
-/obj/structure/low_wall/proc/grille_supported(datum/act/op/A)
+/obj/structure/low_wall/proc/grille_supported(datum/act/op/A) /*returns: path*/
 	return (!!read_once(grille_type)) ? null : MSG(low_wall/no_grille)
 
 /// A window facing the builder is in the way of a grille.
-/obj/structure/low_wall/proc/grille_clear(datum/act/op/A)
+/obj/structure/low_wall/proc/grille_clear(datum/act/op/A) /*returns: path*/
 	return (!window_facing(A.actor)) ? null : MSG(low_wall/window_in_the_way)
 
-/obj/structure/low_wall/proc/window_facing(mob/user)
+/obj/structure/low_wall/proc/window_facing(mob/user) as /obj/structure/window
 	for(var/obj/structure/window/WINDOW in read_once(turf_contents_of_type(loc, /obj/structure/window)))
 		if(read_once(WINDOW.dir) == read_once(get_dir(src, user)))
 			return WINDOW
 	return null
 
-/obj/structure/low_wall/proc/grille_built(datum/act/op/A)
+/obj/structure/low_wall/proc/grille_built(datum/act/op/A) as null
 	new grille_type(loc)
 
-/obj/structure/low_wall/proc/window_supported(datum/act/op/A)
+/obj/structure/low_wall/proc/window_supported(datum/act/op/A) /*returns: path*/
 	return (!!read_once(get_window_build_type(A.actor, A.held))) ? null : MSG(low_wall/no_window)
 
-/obj/structure/low_wall/proc/window_clear(datum/act/op/A)
+/obj/structure/low_wall/proc/window_clear(datum/act/op/A) /*returns: path*/
 	return (!window_facing(A.actor)) ? null : MSG(low_wall/window_here)
 
-/obj/structure/low_wall/proc/window_built(datum/act/op/A)
+/obj/structure/low_wall/proc/window_built(datum/act/op/A) as null
 	var/obj/item/stack/material/glass/glass_sheet = A.held
 	var/window_type = get_window_build_type(A.actor, glass_sheet)
 	if(window_type)
 		new window_type(loc, null, TRUE)
 
-/obj/structure/low_wall/proc/get_window_build_type(mob/user, obj/item/stack/material/glass/G)
+/obj/structure/low_wall/proc/get_window_build_type(mob/user, obj/item/stack/material/glass/G) /*returns: path*/
 	return null
 
 /obj/structure/low_wall/CanPass(atom/movable/mover, turf/target)
@@ -220,7 +220,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 			look.overlay(look_overlay_image(icon, "frame_other[other_connections[i]]", plane = ABOVE_OBJ_PLANE, layer = ABOVE_WINDOW_LAYER, dir = 1<<(i-1), color = main_color))
 
 /// Emitters and the like can't take a low wall down in one shot.
-/obj/structure/low_wall/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/low_wall/projectile_damage(obj/item/projectile/P, def_zone as text)
 	var/structure_damage = P.get_structure_damage()
 	return receive_projectile(P, def_zone, structure_damage > 100 ? 100 / structure_damage : 1)
 /// Light throws bounce off.
@@ -229,7 +229,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 		return 0
 	return ..()
 
-/obj/structure/low_wall/atom_destruction(damage_flag)
+/obj/structure/low_wall/atom_destruction(damage_flag as num|text)
 	dismantle()
 	return ..()
 
@@ -242,7 +242,7 @@ MSG_DEF_SELF(low_wall/assembling_window, span_notice("Assembling window..."))
 	receive_generic_attack(user, damage)
 	return ..()
 
-/obj/structure/low_wall/proc/dismantle()
+/obj/structure/low_wall/proc/dismantle() as null
 	var/stacktype = material?.stack_type
 	if(stacktype)
 		new stacktype(get_turf(src), 3)
@@ -355,8 +355,8 @@ DESTROY_EFFECTS(/obj/structure/grille/bay, new /datum/destroy_effects_data(neigh
 	glasstype = /obj/item/stack/material/glass
 
 /// It takes its glass's colour (derives(), at init).
-/obj/structure/window/bay/proc/glass_colour()
-	var/obj/item/stack/material/glass/G = glasstype
+/obj/structure/window/bay/proc/glass_colour() as text
+	var/obj/item/stack/material/glass/G /*: path /obj/item/stack/material/glass */ = glasstype
 	var/datum/material/M = get_material_by_name(initial(G.default_type))
 	return M?.icon_colour
 
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/structure/window/bay)
 	derives(nameof(color), PROC_REF(glass_colour))
 
 /// Draws against its neighbours, once they exist.
-/obj/structure/window/bay/proc/connect_after_init(datum/act/timer/A)
+/obj/structure/window/bay/proc/connect_after_init(datum/act/timer/A) as null
 	update_connections()
 
 /obj/structure/window/bay/look_parts(datum/look/look)
@@ -440,7 +440,7 @@ CAPABILITIES(/obj/structure/window/eris)
 	after_init(0, then(PROC_REF(connect_after_init)))
 
 /// Draws against its neighbours, once they exist.
-/obj/structure/window/eris/proc/connect_after_init(datum/act/timer/A)
+/obj/structure/window/eris/proc/connect_after_init(datum/act/timer/A) as null
 	update_connections()
 
 /obj/structure/window/eris/look_parts(datum/look/look)
@@ -508,8 +508,8 @@ CAPABILITIES(/obj/effect/low_wall_spawner)
 	map_resolver(GLOBAL_PROC_REF(resolve_low_wall_spawner), reads = list("grille_type", "low_wall_type", "window_type"))
 
 /// The map resolver of low wall spawners: the low wall, grille and window (once per tile).
-/proc/resolve_low_wall_spawner(atom/loc, path, list/varedits)
-	var/obj/effect/low_wall_spawner/P = path
+/proc/resolve_low_wall_spawner(atom/loc, path /*: path */, list/varedits /*: record(low_wall_type = path|null, grille_type = path|null, window_type = path|null) */) as num
+	var/obj/effect/low_wall_spawner/P /*: path /obj/effect/low_wall_spawner */ = path
 	var/turf/T = get_turf(loc)
 	if(!T)
 		return TRUE

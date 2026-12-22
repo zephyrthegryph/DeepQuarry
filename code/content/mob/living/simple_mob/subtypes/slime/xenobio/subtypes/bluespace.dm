@@ -1,6 +1,6 @@
 // Tier 3
 
-/mob/living/simple_mob/slime/xenobio/bluespace/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/bluespace/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime will teleport to attack something if it is within a range of seven tiles. The teleport has a cooldown of five seconds.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/bluespace
@@ -22,14 +22,14 @@
 	special_attack_max_range = 7
 	special_attack_cooldown = 5 SECONDS
 
-/mob/living/simple_mob/slime/xenobio/bluespace/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/slime/xenobio/bluespace/do_special_attack(atom/A, stance as num|text)
 	// Teleport attack.
 	if(!A)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(1, A)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(1, A)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)

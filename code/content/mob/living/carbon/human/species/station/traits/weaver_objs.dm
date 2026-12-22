@@ -14,12 +14,12 @@ CAPABILITIES(/obj/effect/weaversilk)
 	op("tear_weaversilk", hand(), stance(I_HURT), label("Tear down"), then(PROC_REF(interaction_tear_weaversilk)))
 
 /// Any blast destroys the silk outright.
-/obj/effect/weaversilk/proc/blasted_away(datum/act/A)
+/obj/effect/weaversilk/proc/blasted_away(datum/act/A) as num
 	spent(src)
 	return TRUE
 
 /// Old attackby: any real hit tears the silk (afterattack still follows, as before).
-/obj/effect/weaversilk/proc/interaction_hit_weaversilk(datum/act/op/A)
+/obj/effect/weaversilk/proc/interaction_hit_weaversilk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/W = held
@@ -36,12 +36,12 @@ CAPABILITIES(/obj/effect/weaversilk)
 		consume(src)
 
 /// Heat behaviour rule: silk burns away and feeds the fire.
-/obj/effect/weaversilk/proc/rule_burn_away(datum/rule/rule)
+/obj/effect/weaversilk/proc/rule_burn_away(datum/rule/rule) as null
 	var/turf/T = get_turf(src)
 	T?.feed_lingering_fire(0.1)
 	destroyed(src, null, BURN)
 
-/obj/effect/weaversilk/proc/smashed_by(datum/act/hit/generic/A)
+/obj/effect/weaversilk/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	if(damage)
@@ -49,14 +49,14 @@ CAPABILITIES(/obj/effect/weaversilk)
 	return OP_OK
 
 /// Old attack_hand on harm intent: tear the silk down by hand.
-/obj/effect/weaversilk/proc/interaction_tear_weaversilk(datum/act/op/A)
+/obj/effect/weaversilk/proc/interaction_tear_weaversilk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user,span_warning("You easily tear down [name]."))
 	consume(src, user)
 	return TRUE
 
 /obj/effect/weaversilk/floor
-	var/possible_icon_states = list("floorweb1", "floorweb2", "floorweb3", "floorweb4", "floorweb5", "floorweb6", "floorweb7", "floorweb8")
+	var/possible_icon_states = list("floorweb1", "floorweb2", "floorweb3", "floorweb4", "floorweb5", "floorweb6", "floorweb7", "floorweb8") //: list(text)
 	plane = DIRTY_PLANE
 	layer = DIRTY_LAYER
 
@@ -64,21 +64,21 @@ CAPABILITIES(/obj/effect/weaversilk/floor)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/weaversilk/floor/proc/roll_icon_state(datum/roller/R)
+/obj/effect/weaversilk/floor/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(possible_icon_states)
 
 /obj/effect/weaversilk/wall
 	name = "weaversilk web wall"
 	desc = "A thin layer of fiberous webs, but just thick enough to block your way. It looks like it can be torn down with one strong hit."
 	icon_state = "wallweb1"
-	var/possible_icon_states = list("wallweb1", "wallweb2", "wallweb3")
+	var/possible_icon_states = list("wallweb1", "wallweb2", "wallweb3") //: list(text)
 	density = TRUE
 
 CAPABILITIES(/obj/effect/weaversilk/wall)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/weaversilk/wall/proc/roll_icon_state(datum/roller/R)
+/obj/effect/weaversilk/wall/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(possible_icon_states)
 
 /obj/effect/weaversilk/wall/CanPass(atom/movable/mover, turf/target)
@@ -103,14 +103,14 @@ CAPABILITIES(/obj/structure/bed/double/weaversilk_nest)
 	op("weaversilk_nest_interaction_item", item(/obj/item), label("Use"), then(PROC_REF(weaversilk_nest_interaction_item)))
 
 /// Old attackby.
-/obj/structure/bed/double/weaversilk_nest/proc/weaversilk_nest_interaction_item(datum/act/op/A)
+/obj/structure/bed/double/weaversilk_nest/proc/weaversilk_nest_interaction_item(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	if(W.has_tool_quality(TOOL_WRENCH) || istype(W,/obj/item/stack) || W.has_tool_quality(TOOL_WIRECUTTER))
 		return OP_PASS
 	return OP_DECLINE
 
 /// Old attack_hand's harm branch: tear the empty nest down (combat mode only).
-/obj/structure/bed/double/weaversilk_nest/proc/interaction_tear_down(datum/act/op/A)
+/obj/structure/bed/double/weaversilk_nest/proc/interaction_tear_down(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(has_buckled_mobs())
 		return OP_DECLINE

@@ -4,7 +4,7 @@
 	check_missing_sender()
 	test_driver_end()
 
-/datum/unit_test/interim_pda_message_missing_sender/proc/check_missing_sender()
+/datum/unit_test/interim_pda_message_missing_sender/proc/check_missing_sender() as null
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/obj/item/pda/sender = allocate(/obj/item/pda, run_loc_floor_bottom_left)
 	var/obj/item/pda/recipient = allocate(/obj/item/pda, run_loc_floor_bottom_left)

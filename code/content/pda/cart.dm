@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(command_cartridges, list(
+GLOBAL_LIST_INIT(command_cartridges, list( //: list(path)
 	/obj/item/cartridge/captain,
 	/obj/item/cartridge/hop,
 	/obj/item/cartridge/hos,
@@ -9,36 +9,36 @@ GLOBAL_LIST_INIT(command_cartridges, list(
 	/obj/item/cartridge/lawyer // Internal Affaris,
 	))
 
-GLOBAL_LIST_INIT(security_cartridges, list(
+GLOBAL_LIST_INIT(security_cartridges, list( //: list(path)
 	/obj/item/cartridge/security,
 	/obj/item/cartridge/detective,
 	/obj/item/cartridge/hos
 	))
 
-GLOBAL_LIST_INIT(engineering_cartridges, list(
+GLOBAL_LIST_INIT(engineering_cartridges, list( //: list(path)
 	/obj/item/cartridge/engineering,
 	/obj/item/cartridge/atmos,
 	/obj/item/cartridge/ce
 	))
 
-GLOBAL_LIST_INIT(medical_cartridges, list(
+GLOBAL_LIST_INIT(medical_cartridges, list( //: list(path)
 	/obj/item/cartridge/medical,
 	/obj/item/cartridge/chemistry,
 	/obj/item/cartridge/cmo
 	))
 
-GLOBAL_LIST_INIT(research_cartridges, list(
+GLOBAL_LIST_INIT(research_cartridges, list( //: list(path)
 	/obj/item/cartridge/signal/science,
 	/obj/item/cartridge/rd
 	))
 
-GLOBAL_LIST_INIT(cargo_cartridges, list(
+GLOBAL_LIST_INIT(cargo_cartridges, list( //: list(path)
 	/obj/item/cartridge/quartermaster, // This also covers cargo-techs, apparently,
 	/obj/item/cartridge/miner,
 	/obj/item/cartridge/hop
 	))
 
-GLOBAL_LIST_INIT(civilian_cartridges, list(
+GLOBAL_LIST_INIT(civilian_cartridges, list( //: list(path)
 	/obj/item/cartridge/janitor,
 	/obj/item/cartridge/service,
 	/obj/item/cartridge/hop
@@ -56,16 +56,15 @@ GLOBAL_LIST_INIT(civilian_cartridges, list(
 
 	var/charges = 0 as num
 
-	var/list/stored_data = list() // ALLOW(instance_list): d: cartridge program data
-	var/list/programs
-	var/list/messenger_plugins
+	var/list/programs //: list(/datum/data/pda)
+	var/list/messenger_plugins //: list(/datum/data/pda/messenger_plugin)
 
 CAPABILITIES(/obj/item/cartridge)
 	configure(item_worn(slots = SLOT_EARS))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_COMPONENT, pickup = SFX_ITEMS_PICKUP_COMPONENT))
 
 
-/obj/item/cartridge/proc/update_programs(obj/item/pda/pda)
+/obj/item/cartridge/proc/update_programs(obj/item/pda/pda) as null
 	for(var/datum/data/pda/P as anything in programs)
 		rel_set(P, nameof(P.pda), pda)
 	for(var/datum/data/pda/messenger_plugin/P as anything in messenger_plugins)
@@ -268,12 +267,12 @@ CAPABILITIES(/obj/item/cartridge/rd)
 CAPABILITIES(/obj/item/cartridge/syndicate)
 	after_init(0, then(PROC_REF(set_remote_door)))
 
-/obj/item/cartridge/syndicate/proc/set_remote_door(datum/act/timer/A)
+/obj/item/cartridge/syndicate/proc/set_remote_door(datum/act/timer/A) as null
 	var/datum/data/pda/utility/toggle_door/D = LAZYACCESS(programs, 1)
 	if(istype(D))
 		D.remote_door_id = initial_remote_door_id
 
-/obj/item/cartridge/proc/post_status(command, data1, data2)
+/obj/item/cartridge/proc/post_status(command as text, data1, data2) as null
 
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(1435)
 	if(!frequency) return
@@ -333,27 +332,27 @@ CAPABILITIES(/obj/item/cartridge/storage)
 	op("hand", hand(), label("Use"), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_hand)))
 	op("self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(interaction_self)))
 
-/obj/item/cartridge/storage/proc/size_hold(datum/act/timer/A)
+/obj/item/cartridge/storage/proc/size_hold(datum/act/timer/A) as null
 	hold.size_grid_for(slots, ITEMSIZE_SMALL)
 
 
 /// Old attack_hand.
-/obj/item/cartridge/storage/proc/interaction_hand(datum/act/op/A)
+/obj/item/cartridge/storage/proc/interaction_hand(datum/act/op/A) as num
 	if (hold.handle_attack_hand(A.actor))	//otherwise interact as a regular storage item
 		return OP_DECLINE
 	return OP_OK
 
 
 /// Old attackby: put the item in the cartridge's storage.
-/obj/item/cartridge/storage/proc/interaction_store(datum/act/op/A)
+/obj/item/cartridge/storage/proc/interaction_store(datum/act/op/A) as num
 	return hold.attackby(A.held, A.actor) ? OP_OK : OP_PASS
 
-/obj/item/cartridge/storage/proc/cartridge_dropped(datum/act/input/A)
+/obj/item/cartridge/storage/proc/cartridge_dropped(datum/act/input/A) as text
 	if(hold.handle_mousedrop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
 /// Old attack_self.
-/obj/item/cartridge/storage/proc/interaction_self(datum/act/op/A)
+/obj/item/cartridge/storage/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You empty [src]."))
 	var/turf/T = get_turf(src)

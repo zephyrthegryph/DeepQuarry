@@ -9,24 +9,24 @@
 
 REGISTRY_MEMBERSHIP(/datum/objective, REGISTRY_OBJECTIVES)
 
-/datum/objective/New(text)
+/datum/objective/New(text as text)
 	join_registries()
 	if(text)
 		explanation_text = text
 	..()
 
-/datum/objective/proc/check_completion()
+/datum/objective/proc/check_completion() as num
 	return completed
 
-/datum/objective/proc/find_target()
-	var/list/possible_targets = list()
+/datum/objective/proc/find_target() /*returns: text|path|/datum/mind*/
+	var/list/possible_targets /*: list(/datum/mind) */ = list()
 	for(var/datum/mind/possible_target in ticker_minds())
 		if(possible_target != owner && ishuman(possible_target.current) && (possible_target.current.stat != 2))
 			possible_targets += possible_target
 	if(possible_targets.len > 0)
 		rel_set(src, nameof(target), pick(possible_targets))
 
-/datum/objective/proc/find_target_by_role(role, role_type=0)//Option sets either to check assigned role or special role. Default to assigned.
+/datum/objective/proc/find_target_by_role(role /*: text */, role_type=0 as num) as /datum/mind//Option sets either to check assigned role or special role. Default to assigned.
 	for(var/datum/mind/possible_target in ticker_minds())
 		if((possible_target != owner) && ishuman(possible_target.current) && ((role_type ? possible_target.special_role : possible_target.assigned_role) == role) )
 			rel_set(src, nameof(target), possible_target)

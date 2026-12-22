@@ -35,7 +35,7 @@
 
 		var/rot_count = 0
 		var/target_rot = rand(5, 20)
-		for(var/turf/simulated/wall/W in range(7, origin()))
+		for(var/turf/simulated/wall/W in exterior_range(7, origin()))
 			if(prob(50))
 				if(W.rot())
 					rot_count++

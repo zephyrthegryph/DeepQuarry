@@ -1,0 +1,4 @@
+author: "zephyrthegryph"
+delete-after: true
+changes:
+  - qol: "Wiki links can open a folder: a target ending in / (for example [[Departments/Medical/Drugs/|drugs]]) opens that folder. The Medical page links its bold words."

@@ -83,10 +83,15 @@ impl LazyDisk {
     pub fn snapshot(&self) -> Option<&Arc<dm_cache::CacheSnapshot>> {
         self.snapshot
             .get_or_init(|| {
-                let result = self
-                    .writer()
-                    .map_err(str::to_owned)
-                    .and_then(|cache| cache.snapshot().map_err(|error| error.to_string()));
+                // Only complete, atomically published .seg files are
+                // visible to Cache::snapshot. A request can miss pending
+                // records and compute them again. It must never join a
+                // previous build's writer to read immutable records.
+                let _timer = dm_profile::detail_timer("cache.open_committed");
+                let result = self.root.as_ref()
+                    .ok_or_else(|| "snapshot without a cache root".to_string())
+                    .and_then(|root| dm_cache::Cache::open(root.clone(), dm_cache::Limits::default())
+                        .and_then(|cache| cache.snapshot()).map_err(|error| error.to_string()));
                 match result {
                     Ok(snapshot) => {
                         let snapshot = Arc::new(snapshot);
@@ -105,8 +110,9 @@ impl LazyDisk {
             })
             .as_ref()
     }
-    /// The snapshot, opening it only if that does not wait for a background flush of this root (`writer` waits for the
-    /// previous request's batch, seconds after a whole compile): for an optional reader that has a fallback of its own.
+    /// Cheap optional lookups can decline even the scan of committed
+    /// segments during a flush. A later mandatory lookup is still free to
+    /// open a snapshot without waiting for the writer.
     pub fn snapshot_without_waiting(&self) -> Option<&Arc<dm_cache::CacheSnapshot>> {
         if self.snapshot.get().is_none()
             && self.writer.get().is_none()
@@ -180,6 +186,32 @@ mod tests {
             first.get(record.key, |_, _| Ok(())).unwrap().payload,
             record.payload.as_ref()
         );
+    }
+    #[test]
+    fn committed_reads_progress_while_the_writer_is_blocked() {
+        let directory = Temporary::new();
+        let root = directory.0.clone();
+        let key = dm_cache::RecordKey { stage: 2, version: 1, content: 42 };
+        LazyDisk::new(root.clone()).publish(&[dm_cache::Record {
+            key, symbols: Vec::new(), payload: Arc::from(&b"ready"[..]),
+        }]).unwrap();
+        let (release, gate) = std::sync::mpsc::channel::<()>();
+        crate::cache_flush::defer(root.clone(), "blocked", move || {
+            let _ = gate.recv();
+            Ok("held".into())
+        });
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader_root = root.clone();
+        let reader = std::thread::spawn(move || {
+            let disk = LazyDisk::new(reader_root);
+            let found = disk.snapshot().unwrap().get(key, |_, _| Ok(())).unwrap();
+            tx.send((found.payload.to_vec(), disk.is_opened())).unwrap();
+        });
+        let read = rx.recv_timeout(std::time::Duration::from_secs(5));
+        release.send(()).unwrap();
+        crate::cache_flush::wait(&root);
+        reader.join().unwrap();
+        assert_eq!(read.unwrap(), (b"ready".to_vec(), false));
     }
     #[test]
     fn opening_the_cache_waits_for_the_previous_requests_background_flush() {

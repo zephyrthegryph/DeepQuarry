@@ -28,13 +28,13 @@ CAPABILITIES(/obj/machinery/chem_condenser)
 
 MSG_DEF_SELF(condenser/occupied, "There is a container under the spout already.")
 
-/obj/machinery/chem_condenser/proc/spout_free(datum/act/op/A)
+/obj/machinery/chem_condenser/proc/spout_free(datum/act/op/A) /*returns: path*/
 	return held_container ? MSG(condenser/occupied) : null
 
-/obj/machinery/chem_condenser/proc/container_present(datum/act/op/A)
+/obj/machinery/chem_condenser/proc/container_present(datum/act/op/A) /*returns: path*/
 	return held_container ? null : /datum/msg/req_failed
 
-/obj/machinery/chem_condenser/proc/container_placed(datum/act/op/A)
+/obj/machinery/chem_condenser/proc/container_placed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/C = A.held
 	if(!move_into(src, nameof(src.held_container), C, user))
@@ -42,7 +42,7 @@ MSG_DEF_SELF(condenser/occupied, "There is a container under the spout already."
 	to_chat(user, span_notice("You stand \the [C] under the spout of \the [src]."))
 	return OP_OK
 
-/obj/machinery/chem_condenser/proc/container_removed(datum/act/op/A)
+/obj/machinery/chem_condenser/proc/container_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/C = held_container
 	if(!C)
@@ -54,7 +54,7 @@ MSG_DEF_SELF(condenser/occupied, "There is a container under the spout already."
 	return OP_OK
 
 /// Takes boiled-off vapour (boil_step()'s list) into the container under the spout. TRUE when the condenser took part of it; it takes none without power or a container.
-/obj/machinery/chem_condenser/proc/collect(list/vapour)
+/obj/machinery/chem_condenser/proc/collect(list/vapour /*: list(text = list(null|num)) */) as num
 	var/obj/item/reagent_containers/glass/C = held_container
 	if(!C || !operable())
 		return FALSE

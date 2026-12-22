@@ -22,12 +22,12 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 /obj/item/mecha_parts/mecha_equipment/generator/var/generating = FALSE as num
 
 /// The fuel's name for messages. The fuel itself is only the fuel_amount count; no stack is held inside, because a held stack would be material the design never paid for.
-/obj/item/mecha_parts/mecha_equipment/generator/proc/fuel_name()
-	var/obj/item/fuel = fuel_type
+/obj/item/mecha_parts/mecha_equipment/generator/proc/fuel_name() as text
+	var/obj/item/fuel /*: path /obj/item */ = fuel_type
 	return initial(fuel.name)
 
 /// One cycle while generating and mounted. Answers TRUE when it shut itself down (the nuclear reactor's pulse reads that).
-/obj/item/mecha_parts/mecha_equipment/generator/proc/generator_step(datum/act/timer/A)
+/obj/item/mecha_parts/mecha_equipment/generator/proc/generator_step(datum/act/timer/A) as num
 	if(!chassis) // the generator only runs mounted
 		return FALSE
 	if(fuel_amount <= 0) // Spam fix
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 	return
 
 
-/obj/item/mecha_parts/mecha_equipment/generator/proc/toggle_generator()
+/obj/item/mecha_parts/mecha_equipment/generator/proc/toggle_generator() as null
 	if(generating)
 		set_generating(FALSE)
 		set_ready_state(TRUE)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 /obj/item/mecha_parts/mecha_equipment/generator/equip_controls()
 	return list(list("key" = "toggle", "label" = "[generating ? "Deactivate" : "Activate"]"))
 
-/obj/item/mecha_parts/mecha_equipment/generator/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/generator/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle")
 		return FALSE
 	toggle_generator()
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 		occupant_message(message)
 	return
 
-/obj/item/mecha_parts/mecha_equipment/generator/proc/load_fuel(obj/item/stack/material/P)
+/obj/item/mecha_parts/mecha_equipment/generator/proc/load_fuel(obj/item/stack/material/P) as num
 	if(P.type == fuel_type && P.get_amount())
 		var/to_load = max(max_fuel - fuel_amount,0)
 		if(to_load >= 2000)
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/generator)
 	return
 
 /// Old attackby.
-/obj/item/mecha_parts/mecha_equipment/generator/proc/interaction_item(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/generator/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/weapon = A.held
 	var/result = load_fuel(weapon)

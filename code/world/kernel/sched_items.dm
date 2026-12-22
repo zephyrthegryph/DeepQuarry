@@ -25,18 +25,18 @@
 	first = TRUE
 	shared_graph = TRUE
 	/// SCHED_PIECE_*.
-	var/piece
+	var/piece //: text|null
 
-/datum/work_item/sched_piece/New(piece, phase = KERNEL_PHASE_P, lane = LANE_URGENT, list/after = null)
+/datum/work_item/sched_piece/New(piece as text, phase = KERNEL_PHASE_P as num, lane = LANE_URGENT as num, list/after = null)
 	..("sched_[piece]", WORK_EVERY_TICK, null, null, phase, after, 0, lane)
 	src.piece = piece
 	name = lane_piece() ? "sched_lane_[lane]" : "sched_[piece]"
 
-/datum/work_item/sched_piece/proc/lane_piece()
+/datum/work_item/sched_piece/proc/lane_piece() as num
 	return piece == SCHED_PIECE_LANE
 
 /// The key of a lane piece carries the lane: "[owner]:sched_lane_<n>".
-/datum/work_item/sched_piece/item_key(owner_type)
+/datum/work_item/sched_piece/item_key(owner_type /*: path */)
 	return lane_piece() ? "[owner_type]:sched_lane_[lane]" : "[owner_type]:sched_[piece]"
 
 /datum/work_item/sched_piece/owner()
@@ -48,7 +48,7 @@
 	return LATENCY_L2
 
 /// A piece is due on every pass of its phase, on the live clock and on a test's injected one (its due date never moves).
-/datum/work_item/sched_piece/sweep(datum/controller/kernel/K, datum/owner, limit_abs, now)
+/datum/work_item/sched_piece/sweep(datum/controller/kernel/K, datum/owner, limit_abs as num, now as num)
 	var/datum/time_scheduler/S = K.sched
 	next_run = 0
 	if(!S)
@@ -67,11 +67,11 @@
 	return TRUE
 
 /// Registers the scheduler's pieces with kernel `K` (the first kernel() call after world/New opened registration).
-/proc/kernel_register_sched_pieces(datum/controller/kernel/K)
+/proc/kernel_register_sched_pieces(datum/controller/kernel/K) as null
 	var/owner = /datum/system/behaviours
 	K.register_work(owner, new /datum/work_item/sched_piece(SCHED_PIECE_DEADLINES, KERNEL_PHASE_D))
 	K.register_work(owner, new /datum/work_item/sched_piece(SCHED_PIECE_BORROW, KERNEL_PHASE_P, LANE_URGENT))
 	for(var/lane in 1 to LANE_COUNT)
-		var/list/after = (lane == LANE_URGENT) ? list("[owner]:sched_borrow") : null
+		var/list/after /*: list(text) */ = (lane == LANE_URGENT) ? list("[owner]:sched_borrow") : null
 		K.register_work(owner, new /datum/work_item/sched_piece(SCHED_PIECE_LANE, KERNEL_PHASE_P, lane, after))
 	K.register_work(owner, new /datum/work_item/sched_piece(SCHED_PIECE_LEFTOVERS, KERNEL_PHASE_R))

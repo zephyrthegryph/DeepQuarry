@@ -15,7 +15,7 @@ List of things solar grubs should be able to do:
 	Therefore, if you see the grubs, kill them while they're small, or things might escalate." // TODO: PORT SOLAR MOTHS - Rykka
 	value = CATALOGUER_REWARD_EASY
 
-GLOBAL_VAR_INIT(moth_amount, 0)
+GLOBAL_VAR_INIT(moth_amount, 0) //: num|null
 
 /mob/living/simple_mob/vore/solargrub
 	name = "juvenile solargrub"
@@ -25,7 +25,7 @@ GLOBAL_VAR_INIT(moth_amount, 0)
 	icon_living = "solargrub"
 	icon_dead = "solargrub-dead"
 
-	var/charge = null // The amount of power we sucked off, in K as in THOUSANDS.
+	var/charge = null /* The amount of power we sucked off, in K as in THOUSANDS. */ //: num|null
 
 	var/can_evolve = 1 as num // To decide whether this subspecies is allowed to become a queen, which Ace has set as 0 because there's no evolution form yet.
 	/// The mob the grub grows into.
@@ -109,7 +109,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/solargrub)
 			GLOB.moth_amount = GLOB.moth_amount + 1
 			src.death_star()
 
-/mob/living/simple_mob/vore/solargrub/proc/death_star()
+/mob/living/simple_mob/vore/solargrub/proc/death_star() as null
 	act_message(src, null, null, MSG_OTHERS(span_warning("%U%'s shell rips open and evolves!")))
 
 /*
@@ -145,12 +145,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/solargrub)
 					inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/vore/solargrub/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/vore/solargrub/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel a small shock rushing through your veins."))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
 
-/mob/living/simple_mob/vore/solargrub/on_death(gibbed)
+/mob/living/simple_mob/vore/solargrub/on_death(gibbed as num)
 	set_anchored(FALSE)
 	set_glow(src, GLOW(0, null, null))
 	..()

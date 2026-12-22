@@ -47,7 +47,7 @@ CAPABILITIES(/datum/chat_ui)
 	player.chat_send_input_state()
 
 /// The chat page's messages: its own two, then speech, resends and the rest as the panel takes them.
-/datum/chat_ui/ui_raw_message(mob/user, type, list/payload)
+/datum/chat_ui/ui_raw_message(mob/user, type as text, list/payload /*: list(text = json) */)
 	var/client/player = owner()
 	if(!player || user?.client != player)
 		return FALSE
@@ -63,7 +63,7 @@ CAPABILITIES(/datum/chat_ui)
 	return player.tgui_panel?.on_message(type, payload, list())
 
 /// Opens (or re-opens) the client's chat window: docked unless the player floated it.
-/proc/chat_ui_open(client/player)
+/proc/chat_ui_open(client/player) /*returns: num|/datum/tgui*/
 	if(!player?.mob)
 		return null
 	if(!player.chat_ui)

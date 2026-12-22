@@ -10,18 +10,18 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/ability_panel/proc/run_gate()
+/datum/unit_test/ability_panel/proc/run_gate() as null
 	return
 
 /// The first ability of `user` of this type, or null.
-/datum/unit_test/ability_panel/proc/ability_of(mob/user, type)
+/datum/unit_test/ability_panel/proc/ability_of(mob/user, type /*: path */) as /datum/action
 	for(var/datum/action/entry as anything in ordered_abilities(user))
 		if(istype(entry, type))
 			return entry
 	return null
 
 /// The row of the tab's data for `entry`, or null.
-/datum/unit_test/ability_panel/proc/row_of(mob/user, datum/action/entry)
+/datum/unit_test/ability_panel/proc/row_of(mob/user, datum/action/entry) as /list
 	for(var/list/row as anything in ability_panel_data(user)["abilities"])
 		if(row["ref"] == handle_text(handle_of(entry)))
 			return row

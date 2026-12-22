@@ -27,13 +27,13 @@ CAPABILITIES(/obj/structure/drop_pod)
 /obj/structure/drop_pod/var/auto_open = FALSE as num
 
 /// Setup: a pod with cargo falls.
-/obj/structure/drop_pod/proc/load_and_fall()
+/obj/structure/drop_pod/proc/load_and_fall() as null
 	if(cargo_at_make)
 		cargo_at_make.forceMove(src) // helo
 		podfall(auto_open)
 
 
-/obj/structure/drop_pod/proc/podfall(auto_open)
+/obj/structure/drop_pod/proc/podfall(auto_open as num) as null
 	var/turf/T = get_turf(src)
 	if(!T)
 		WARNING("Drop pod wasn't spawned on a turf")
@@ -43,13 +43,13 @@ CAPABILITIES(/obj/structure/drop_pod)
 	set_icon_state("[initial(icon_state)]_falling")
 
 	// Show warning on 3x3 area centred on our drop spot
-	var/list/turfs_nearby = block(get_step(T, SOUTHWEST), get_step(T, NORTHEAST))
+	var/list/turfs_nearby /*: list(/turf) */ = block(get_step(T, SOUTHWEST), get_step(T, NORTHEAST))
 	for(var/turf/TN in turfs_nearby)
 		new /obj/effect/temporary_effect/shuttle_landing(TN)
 
 	after(src, 4 SECONDS, PROC_REF(do_fall), with = list(auto_open, T))
 
-/obj/structure/drop_pod/proc/do_fall(auto_open, turf/T)
+/obj/structure/drop_pod/proc/do_fall(auto_open, turf/T) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	// Wheeeeeee
@@ -64,14 +64,14 @@ CAPABILITIES(/obj/structure/drop_pod)
 	animate(filters[filters.len], x=0, y=0, size=0, time=3 SECONDS, flags=ANIMATION_PARALLEL, easing=SINE_EASING|EASE_OUT)
 	after(src, 2 SECONDS, PROC_REF(after_fall), with = list(auto_open, T))
 
-/obj/structure/drop_pod/proc/after_fall(auto_open, turf/T)
+/obj/structure/drop_pod/proc/after_fall(auto_open, turf/T) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	new /obj/effect/effect/smoke(T)
 	T.hotspot_expose(900)
 	after(src, 1 SECOND, PROC_REF(on_impact), with = list(auto_open, T))
 
-/obj/structure/drop_pod/proc/on_impact(auto_open, turf/T)
+/obj/structure/drop_pod/proc/on_impact(auto_open, turf/T) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	filters = null
@@ -79,12 +79,12 @@ CAPABILITIES(/obj/structure/drop_pod)
 	// CRONCH
 	play_sfx(src, SFX_EFFECTS_METEORIMPACT, 1.25)
 	if(!polite)
-		for(var/atom/A in view(1, T))
+		for(var/atom/A in exterior_seen(1, T))
 			if(A == src)
 				continue
 			A.ex_act(2)
 	else
-		for(var/turf/simulated/floor/F in view(1, T))
+		for(var/turf/simulated/floor/F in exterior_seen(1, T))
 			F.burn_tile(900)
 
 	for(var/obj/O in turf_contents_of_type(T, /obj))
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 		for(var/mob/M in contents_of(src))
 			to_chat(M, span_danger("You've landed! Open the hatch if you think it's safe! \The [src] has enough air to last for a while..."), type = MESSAGE_TYPE_INFO)
 
-/obj/structure/drop_pod/proc/open_pod(dropped)
+/obj/structure/drop_pod/proc/open_pod(dropped) as null
 	if(dropped)
 		visible_message("\The [src] pops open!")
 	if(finished)
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/structure/drop_pod)
 	rel_clear(src, nameof(air))
 	set_finished(TRUE)
 
-/obj/structure/drop_pod/proc/interaction_open(datum/act/op/A)
+/obj/structure/drop_pod/proc/interaction_open(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(istype(user) && (Adjacent(user) || (is_in_holder(user, src))) && !user.incapacitated())
 		if(finished)
@@ -130,10 +130,10 @@ CAPABILITIES(/obj/structure/drop_pod)
 MSG_DEF_SELF(drop_pod/not_opened, span_warning("%T% hasn't been opened yet. Do that first."))
 MSG_DEF_SELF(drop_pod/breaking_down, span_notice("You start breaking down %T%."))
 
-/obj/structure/drop_pod/proc/is_finished(datum/act/op/A)
+/obj/structure/drop_pod/proc/is_finished(datum/act/op/A) /*returns: path*/
 	return (finished) ? null : MSG(drop_pod/not_opened)
 
-/obj/structure/drop_pod/proc/wrench_act_done(datum/act/op/A)
+/obj/structure/drop_pod/proc/wrench_act_done(datum/act/op/A) as null
 	var/obj/item/O = A.held
 	playsound(A.actor, sounds_of(O).use, 50, 1)
 	replace_with(src, /obj/item/stack/material/plasteel, 10)

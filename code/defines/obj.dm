@@ -11,7 +11,7 @@ CAPABILITIES(/obj/structure/signpost)
 	op("item", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 2), asks(/datum/prompt/choice, fields = list("question" = "Travel back to ss13?", "title" = "Return?", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "k11"), then(PROC_REF(interaction_hand)))
 
 /// Old attack_hand (and attackby, which forwarded to it).
-/obj/structure/signpost/proc/interaction_hand(datum/act/op/A)
+/obj/structure/signpost/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/_answer_k11 = A.step_value("k11")
 	if(_answer_k11 == "Yes")
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/effect/mark)
 /obj/effect/beam
 	name = "beam"
 	density = FALSE
-	var/def_zone
+	var/def_zone //: text|null
 	pass_flags = PASSTABLE
 
 CAPABILITIES(/obj/effect/beam)
@@ -84,9 +84,9 @@ CAPABILITIES(/obj/effect/begin)
  * This item is completely unused, but removing it will break something in R&D and Radio code causing PDA and Ninja code to fail on compile
  */
 
-GLOBAL_LIST_INIT(acting_rank_prefixes, list("acting", "temporary", "interim", "provisional"))
+GLOBAL_LIST_INIT(acting_rank_prefixes, list("acting", "temporary", "interim", "provisional")) //: list(text)
 
-/proc/make_list_rank(rank)
+/proc/make_list_rank(rank as text) as text
 	for(var/prefix in GLOB.acting_rank_prefixes)
 		if(findtext(rank, "[prefix] ", 1, 2+length(prefix)))
 			return copytext(rank, 2+length(prefix))
@@ -106,8 +106,8 @@ GLOBAL_LIST_INIT(acting_rank_prefixes, list("acting", "temporary", "interim", "p
 
 /obj/effect/shut_controller
 	name = "shut controller"
-	var/moving = null
-	var/list/parts
+	var/moving = null //: num|null
+	var/list/parts //: list(/datum)
 
 /obj/structure/showcase
 	name = "Showcase"

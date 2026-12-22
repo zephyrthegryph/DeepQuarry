@@ -22,7 +22,7 @@ CAPABILITIES(/obj/machinery/computer/communications)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/communications)))
 
 /// The hand's use, or a silicon's: the communications window opens.
-/obj/machinery/computer/communications/proc/open_module_window(datum/act/op/A)
+/obj/machinery/computer/communications/proc/open_module_window(datum/act/op/A) as num
 	communications.tgui_interact(A.actor)
 	return OP_OK
 

@@ -12,7 +12,6 @@
 import { useMemo, useState } from 'react';
 import { useBackend } from 'tgui/backend';
 import { Label } from 'tgui/components/Label';
-import { getIconFromRefMap } from 'tgui/events/handlers/assets';
 import { Box, Button, Input, Section } from 'tgui-core/components';
 import type {
   PrefEditorBodyMarkings,
@@ -22,7 +21,6 @@ import { ColorField, slotOf } from '../colors';
 import { Switch } from '../controls';
 import {
   ColorizedImage,
-  getImage,
   type ImageLayer,
   LayeredImage,
 } from '../helper_components';
@@ -52,24 +50,6 @@ const zonesOf = (state: MarkingState) =>
     (e): e is [string, ZoneState] =>
       !!e[1] && typeof e[1] === 'object' && 'on' in e[1],
   );
-
-/// Draws a human silhouette behind a marking sprite.
-const humanBackground = async (ctx: OffscreenCanvasRenderingContext2D) => {
-  ctx.save();
-  ctx.globalCompositeOperation = 'destination-over';
-  const iconRef = getIconFromRefMap('icons/mob/human.dmi');
-  if (!iconRef) {
-    ctx.restore();
-    return;
-  }
-  try {
-    const background = await getImage(`${iconRef}?state=body_m_s&dir=2`);
-    ctx.drawImage(background, 0, 0, ctx.canvas.width, ctx.canvas.height);
-  } catch {
-    // no silhouette available (e.g. the asset is not loaded): the sprite alone
-  }
-  ctx.restore();
-};
 
 /// body_parts should be a list of organ tags; an older server could send a zone -> state table.
 const normalizeStyles = (raw: Record<string, MarkingStyleMeta>) => {
@@ -116,6 +96,7 @@ export const BodyMarkingsEditor = ({
       >
         {shown.map(([key, state]) => (
           <MarkingLayer
+            body={(d.body ?? []) as ImageLayer[]}
             key={key}
             markingKey={key}
             state={state}
@@ -142,6 +123,7 @@ export const BodyMarkingsEditor = ({
 };
 
 const MarkingLayer = ({
+  body,
   markingKey,
   state,
   links,
@@ -149,6 +131,7 @@ const MarkingLayer = ({
   index,
   count,
 }: {
+  body: ImageLayer[];
   markingKey: string;
   state: MarkingState;
   /// Zone (or "color", the whole marking) -> the palette slot it links to.
@@ -183,11 +166,11 @@ const MarkingLayer = ({
       >
         <Box style={{ flex: '0 0 auto' }}>
           {meta?.icon && meta.icon_state ? (
-            <ColorizedImage
-              iconRef={meta.icon}
-              iconState={meta.icon_state}
-              color={color}
-              postRender={humanBackground}
+            <LayeredImage
+              layers={[
+                ...body,
+                { icon: meta.icon, icon_state: meta.icon_state, color },
+              ]}
               size={48}
             />
           ) : (

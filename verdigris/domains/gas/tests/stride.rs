@@ -205,7 +205,10 @@ fn pressure_dense_and_sparse_indices_match_bit_for_bit() {
 			for x in 0..SIDE {
 				let a = dense.cells.get(y * SIDE + x).unwrap();
 				let b = sparse.cells.get(y * WIDE + x).unwrap();
-				assert_eq!(a.moles.map(f32::to_bits), b.moles.map(f32::to_bits));
+				assert!(a
+					.moles
+					.pairs(&b.moles)
+					.all(|(_, x, y)| x.to_bits() == y.to_bits()));
 				assert_eq!(a.temperature.to_bits(), b.temperature.to_bits());
 			}
 		}
@@ -288,7 +291,11 @@ fn separate_and_joined_pressure_regions_match_across_worker_counts() {
 				for y in 0..(SIDE + 1) * 4 - 1 {
 					for x in 0..SIDE {
 						let c = r.cells.get(y * SIDE + x).unwrap();
-						bits.extend(c.moles.map(f32::to_bits));
+						bits.extend(
+							c.moles
+								.entries()
+								.flat_map(|(id, value)| [id as u32, value.to_bits()]),
+						);
 						bits.push(c.temperature.to_bits());
 					}
 				}

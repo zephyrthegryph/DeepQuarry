@@ -30,7 +30,7 @@ impl Generator for FieldTypes {
         out.doc("options, source text). Read by schemas_build() (code/engine/declare/schema.dm); written by tools/analyze/src/gens/field_types.rs.");
         let Some(sem) = cx.sem() else {
             out.diag("code/engine/_generated/field_types.dm", 0, "the semantic model is unavailable: no field annotations compiled");
-            out.line("/proc/field_type_rows()");
+            out.line("/proc/field_type_rows() as /list /*returns: list(tuple(path, text, /datum/schema, record(default = json|path|/datum|/client|null)|null, text))*/");
             out.line("	return list()");
             return;
         };
@@ -41,7 +41,7 @@ impl Generator for FieldTypes {
         let mut test: Vec<String> = Vec::new();
         for r in &table.rows {
             // A benchmark is compiled only into the bench build.
-            if r.file.starts_with("code/tests/benchmarks/") {
+            if r.owner.is_empty() || r.owner == "/" || r.file.starts_with("code/tests/benchmarks/") {
                 continue;
             }
             let opts = match &r.ann.opts.default {
@@ -64,7 +64,24 @@ impl Generator for FieldTypes {
             }
         }
         let emit = |out: &mut GenOut, name: &str, rows: &[String]| {
-            out.line(format!("/proc/{name}()"));
+            out.line(format!("/proc/{name}() as /list /*returns: list(tuple(path, text, /datum/schema, record(default = json|path|/datum|/client|null)|null, text))*/"));
+            // Each procedure's bytecode has a 16-bit word count in the DMB.
+            // Append lists of rows in source order, preserving nested row lists.
+            const BATCH: usize = 512;
+            if rows.len() > BATCH {
+                out.line("\t. = list()");
+                for (i, _) in rows.chunks(BATCH).enumerate() {
+                    out.line(format!("\t. += {name}_part_{i}()"));
+                }
+                for (i, part) in rows.chunks(BATCH).enumerate() {
+                    out.blank();
+                    out.line(format!("/proc/{name}_part_{i}() as /list /*returns: list(tuple(path, text, /datum/schema, record(default = json|path|/datum|/client|null)|null, text))*/"));
+                    out.line("\treturn list(");
+                    out.line(part.join(",\n"));
+                    out.line("\t)");
+                }
+                return;
+            }
             if rows.is_empty() {
                 out.line("	return list()");
                 return;

@@ -11,12 +11,12 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/toxin/hydrophoron/touch_mob(mob/living/L, amount)
+/datum/reagent/toxin/hydrophoron/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		L.adjust_fire_stacks(amount / fire_mult)
 
-/datum/reagent/toxin/hydrophoron/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/hydrophoron/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_CORROSIVE, removed * 0.1, source = src) //being splashed directly with hydrophoron causes minor chemical burns
 	// ZAS pl_effects() (phoron contamination side-effect) removed; the
 	// burn damage above is the meaningful remainder under LINDA.
@@ -27,12 +27,12 @@
 		return
 	..()
 	T.assume_gas(GAS_PHORON, CEILING(volume/2, 1), T20C)
-	for(var/turf/simulated/floor/target_tile in range(0,T))
+	for(var/turf/simulated/floor/target_tile in exterior_range(0,T))
 		target_tile.assume_gas(GAS_PHORON, volume/2, 400+T0C)
 		target_tile.hotspot_expose(700, 400)
 	remove_self(volume)
 
-/datum/reagent/toxin/hydrophoron/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/hydrophoron/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(alien == IS_SLIME)
 		M.adjust_fire_stacks(removed * 10)

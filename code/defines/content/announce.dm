@@ -72,10 +72,10 @@
 #define ANNOUNCER_MSG_WEATHER_ALERT "announcer_msg_weather_alert"
 
 // Sets the current voice for the station PA
-GLOBAL_VAR_INIT(current_announcer_voice, ANNOUNCER_VOICE_FLUFF) // Use our announcer
+GLOBAL_VAR_INIT(current_announcer_voice, ANNOUNCER_VOICE_FLUFF) /* Use our announcer */ //: text|null
 
 // Set sound paths to null to explicitly disable a message from falling back to SS13 default
-GLOBAL_LIST_INIT(announcer_library, list(
+GLOBAL_LIST_INIT(announcer_library, list( //: list(text = list(text = /file|null))
 	ANNOUNCER_VOICE_SS13 = list(
 		ANNOUNCER_MSG_ROUND_START = 'sound/AI/welcome.ogg',
 

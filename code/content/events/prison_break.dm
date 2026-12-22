@@ -6,7 +6,7 @@
 	var/list/area/areas		//List of areas to affect. Filled by start()
 
 	var/eventDept = "Security" as text			//Department name in announcement
-	var/list/areaNotType		//Area types to specifically exclude.
+	var/list/areaNotType /* Area types to specifically exclude. */ //: list(path)
 
 //Area types to include.
 TYPE_TABLE_DECLARE(/datum/event/prison_break, prison_break_area_types, list(/area/security/prison, /area/security/brig))
@@ -39,10 +39,10 @@ TYPE_TABLE(/datum/event/prison_break/station, prison_break_area_names, list("Bri
 
 
 /datum/event/prison_break/setup()
-	announceWhen = rand(75, 105)
+	set_announceWhen(rand(75, 105))
 	releaseWhen = rand(60, 90)
 
-	src.endWhen = src.releaseWhen+2
+	src.set_endWhen(src.releaseWhen+2)
 
 
 /datum/event/prison_break/announce()
@@ -58,7 +58,7 @@ TYPE_TABLE(/datum/event/prison_break/station, prison_break_area_names, list("Bri
 	if(areas && length(areas) > 0)
 		var/my_department = "[station_name()] firewall subroutines"
 		var/rc_message = "An unknown malicious program has been detected in the [english_list(TYPE_TABLE_GET(src, prison_break_area_names))] lighting and airlock control systems at [stationtime2text()]. Systems will be fully compromised within approximately three minutes. Direct intervention is required immediately.<br>"
-		for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+		for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 			MS.send_rc_message("Engineering", my_department, rc_message, "", "", 2)
 		for(var/mob/living/silicon/ai/A in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 			to_chat(A, span_danger("Malicious program detected in the [english_list(TYPE_TABLE_GET(src, prison_break_area_names))] lighting and airlock control systems by [my_department]."), type = MESSAGE_TYPE_WARNING)

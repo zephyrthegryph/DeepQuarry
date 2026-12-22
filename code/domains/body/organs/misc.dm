@@ -8,7 +8,7 @@
 	parent_organ = BP_HEAD
 	vital = 1
 
-/obj/item/organ/internal/borer/organ_tick(cycles)
+/obj/item/organ/internal/borer/organ_tick(cycles as num)
 	if(!owner || !owner.reagents)
 		return
 

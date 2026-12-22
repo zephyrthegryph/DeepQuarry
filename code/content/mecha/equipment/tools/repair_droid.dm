@@ -6,7 +6,7 @@
 	energy_drain = 100
 	range = 0
 	var/health_boost = 2 as num
-	var/static/list/repairable_damage = list(MECHA_INT_TEMP_CONTROL,MECHA_INT_TANK_BREACH)
+	var/static/list/repairable_damage = list(MECHA_INT_TEMP_CONTROL,MECHA_INT_TANK_BREACH) //: list(num)
 
 	step_delay = 1
 
@@ -30,13 +30,13 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/repair_droid)
 /obj/item/mecha_parts/mecha_equipment/repair_droid/equip_controls()
 	return list(list("key" = "toggle_repairs", "label" = "[repairing ? "Deactivate" : "Activate"]"))
 
-/obj/item/mecha_parts/mecha_equipment/repair_droid/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/repair_droid/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_repairs")
 		return FALSE
 	toggle_repairs()
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/repair_droid/proc/toggle_repairs()
+/obj/item/mecha_parts/mecha_equipment/repair_droid/proc/toggle_repairs() as null
 	if(repairing)
 		set_repairing(FALSE)
 		src.mecha_log_message("Deactivated.")
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/repair_droid)
 	update_equip_info()
 	return
 
-/obj/item/mecha_parts/mecha_equipment/repair_droid/proc/repair_droid_step(datum/act/timer/A)
+/obj/item/mecha_parts/mecha_equipment/repair_droid/proc/repair_droid_step(datum/act/timer/A) as null
 	if(!chassis) // the droid only works mounted
 		return
 	var/repaired = 0

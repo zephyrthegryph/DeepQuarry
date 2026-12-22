@@ -11,7 +11,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/frost/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/frost/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -30,7 +30,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/electric/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/electric/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -47,7 +47,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/hunter/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/hunter/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -64,7 +64,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/lurker/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/lurker/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -81,7 +81,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/nurse/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/nurse/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -98,7 +98,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/pepper/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/pepper/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -118,7 +118,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/thermic/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/thermic/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -135,7 +135,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/tunneler/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/tunneler/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -153,7 +153,7 @@
 	icon_scale_y = 0.75
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/webslinger/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/webslinger/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -177,7 +177,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/broodling)
 	after_init(2 MINUTES, then(PROC_REF(brood_expire)))
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/animal/giant_spider/broodling/replace_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/broodling/replace_death(gibbed as num)
 	var/obj/effect/decal/cleanable/spiderling_remains/remains = new(src.loc)
 
 	if(!QDELETED(src))
@@ -185,7 +185,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/broodling)
 	return TRUE
 
 /// A broodling lives two minutes.
-/mob/living/simple_mob/animal/giant_spider/proc/brood_expire(datum/act/A)
+/mob/living/simple_mob/animal/giant_spider/proc/brood_expire(datum/act/A) as null
 	death()
 
 CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/frost/broodling)

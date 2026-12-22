@@ -14,6 +14,7 @@
 	selection_color = "#515151"
 	economic_modifier = 1
 	access = list()			//See /datum/job/assistant/get_access()
+	private_join_wear = TRUE
 	outfit_type = /datum/decl/hierarchy/outfit/job/assistant
 	job_description = "An Assistant does whatever is requested of them. Though they are part of the crew, they have no real authority."
 /*	alt_titles = list(JOB_ALT_TECHNICAL_ASSISTANT = /datum/alt_title/tech_assist,
@@ -22,7 +23,7 @@
 	)	*/ // Removal: no alt-titles for visitors
 
 /// Maintenance access for assistants and interns under the assistant_maint config (copied per card).
-GLOBAL_LIST_INIT(assistant_maint_access, list(ACCESS_MAINT_TUNNELS))
+GLOBAL_LIST_INIT(assistant_maint_access, list(ACCESS_MAINT_TUNNELS)) //: list(num)
 
 /datum/job/assistant/get_access()
 	if(CONFIG_GET(flag/assistant_maint))
@@ -75,6 +76,7 @@ GLOBAL_LIST_INIT(assistant_maint_access, list(ACCESS_MAINT_TUNNELS))
 	selection_color = "#555555"
 	economic_modifier = 2
 	access = list()			//See /datum/job/intern/get_access()
+	private_join_wear = TRUE
 	outfit_type = /datum/decl/hierarchy/outfit/job/assistant/intern
 	alt_titles = list(JOB_ALT_APPRENTICE_ENGINEER = /datum/alt_title/intern_eng,
 						JOB_ALT_MEDICAL_INTERN = /datum/alt_title/intern_med,
@@ -138,8 +140,8 @@ GLOBAL_LIST_INIT(assistant_maint_access, list(ACCESS_MAINT_TUNNELS))
 /datum/job/intern/New()
 	..()
 	if(config)
-		total_positions = CONFIG_GET(number/limit_interns)
-		spawn_positions = CONFIG_GET(number/limit_interns)
+		total_positions = CONFIG_GET_NUMBER(limit_interns)
+		spawn_positions = CONFIG_GET_NUMBER(limit_interns)
 
 /datum/job/intern/get_access()
 	if(CONFIG_GET(flag/assistant_maint))
@@ -162,8 +164,8 @@ GLOBAL_LIST_INIT(assistant_maint_access, list(ACCESS_MAINT_TUNNELS))
 /datum/job/assistant/visitor/New()
 	..()
 	if(config)
-		total_positions = CONFIG_GET(number/limit_visitors)
-		spawn_positions = CONFIG_GET(number/limit_visitors)
+		total_positions = CONFIG_GET_NUMBER(limit_visitors)
+		spawn_positions = CONFIG_GET_NUMBER(limit_visitors)
 
 /datum/alt_title/guest
 	title = "Guest"

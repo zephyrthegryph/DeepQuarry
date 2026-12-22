@@ -4,14 +4,14 @@
 // networks, then ask the arena (vg_gas_retain_mixtures()) how many slots no live datum names.
 
 /// Every live gas mixture datum that still holds a slot.
-/proc/gas_arena_live_mixtures()
+/proc/gas_arena_live_mixtures() as /list
 	. = list()
 	for(var/datum/gas_mixture/mix)
 		if(!isnull(mix._extools_pointer_gasmixture))
 			. += mix
 
 /// How many live mixtures are not being destroyed.
-/proc/gas_arena_live_count()
+/proc/gas_arena_live_count() as num
 	. = 0
 	for(var/datum/gas_mixture/mix as anything in gas_arena_live_mixtures())
 		if(!QDELETED(mix))
@@ -86,7 +86,7 @@
 	TEST_ASSERT(after_live <= baseline_live, "live gas mixtures went from [baseline_live] to [after_live]: a destroyed machine or network left a mixture alive")
 
 /// Takes a temporary out of a mixture the way a caller does and lets go of it (the caller never qdel()s it).
-/proc/gas_arena_test_drop_temporaries(datum/gas_mixture/source)
+/proc/gas_arena_test_drop_temporaries(datum/gas_mixture/source) as null
 	source.remove_ratio(0.5)
 	source.remove(1)
 	source.copy()

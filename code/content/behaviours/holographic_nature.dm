@@ -9,14 +9,14 @@
 	///cooldown before we can glitch out again
 	COOLDOWN_DECLARE(glitch_cooldown)
 
-/obj/effect/overlay/aiholo/Crossed(atom/movable/AM, oldloc)
+/obj/effect/overlay/aiholo/Crossed(atom/movable/AM, oldloc /*: /atom */)
 	. = ..()
 	if(!isturf(loc))
 		return
 	if(AM.density || AM.throwing)
 		holographic_glitch()
 
-/obj/effect/overlay/aiholo/proc/holographic_glitch()
+/obj/effect/overlay/aiholo/proc/holographic_glitch() as null
 	if(!COOLDOWN_FINISHED(src, glitch_cooldown))
 		return
 	COOLDOWN_START(src, glitch_cooldown, GLITCH_DURATION + GLITCH_REMOVAL_DURATION)

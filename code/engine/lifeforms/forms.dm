@@ -33,44 +33,44 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 /// The forms one type declares, resolved from its compiled table once and shared by every instance of the type. Read-only after build.
 /datum/lifeform_plan
-	var/owner_type
+	var/owner_type //: path|null
 	/// centry lists, by kind, in effective order (a later entry for the same target replaced an earlier one).
-	var/list/rolls
-	var/list/presets
-	var/list/params
-	var/list/built_from
-	var/list/registries
-	var/list/radios
-	var/list/adjacencies
-	var/list/per_types
-	var/list/variants
-	var/list/contains
-	var/list/knows
-	var/list/starts_as
-	var/list/derives
-	var/list/lives_while
-	var/list/on_ending
-	var/list/inputs
-	var/list/keeps_if
-	var/list/setups
+	var/list/rolls //: list(/datum/centry)
+	var/list/presets //: list(/datum/centry)
+	var/list/params //: list(/datum/centry)
+	var/list/built_from //: list(/datum/centry)
+	var/list/registries //: list(/datum/centry)
+	var/list/radios //: list(/datum/centry)
+	var/list/adjacencies //: list(/datum/centry)
+	var/list/per_types //: list(/datum/centry)
+	var/list/variants //: list(/datum/centry)
+	var/list/contains //: list(/datum/centry)
+	var/list/knows //: list(/datum/centry)
+	var/list/starts_as //: list(/datum/centry)
+	var/list/derives //: list(/datum/centry)
+	var/list/lives_while //: list(/datum/centry)
+	var/list/on_ending //: list(/datum/centry)
+	var/list/inputs //: list(/datum/centry)
+	var/list/keeps_if //: list(/datum/centry)
+	var/list/setups //: list(/datum/centry)
 	/// Immutable plan fact: this type opts into the before-parameter-drop completion phase.
 	var/setup_with_params = FALSE as num
 	/// The setup() / name_prefix() hooks in declaration order, split by phase at build: lists of (handler, prefix) (handler, prefix, mapload) rows (setup_run() walks one, no entry reads).
-	var/list/setup_rows_plain
-	var/list/setup_rows_params
+	var/list/setup_rows_plain //: list(list(text|path|/datum|num))
+	var/list/setup_rows_params //: list(list(text|path|/datum|num))
 	/// The setup(early = TRUE) handlers in declaration order (setup_early() runs them in phase 0, before the Initialize() chain).
-	var/list/setup_rows_early
+	var/list/setup_rows_early //: list(list(text|path|/datum|num))
 	var/datum/centry/tooltip
 	/// var name -> list of /datum/centry of the forms that follow that var (registry keys, radio frequencies, derives inputs, lives_while).
-	var/list/watch
+	var/list/watch //: list(text = list(/datum/centry))
 	/// param pos -> var name (positional constructor arguments).
-	var/list/param_pos
+	var/list/param_pos //: list(text = text)
 	/// The params declared with apply =, in order: their setters run at init.
-	var/list/param_applies
+	var/list/param_applies //: list(/datum/centry)
 	/// The params declared with apply = and early = TRUE: their setters run in phase 0, before the Initialize() chain (params_early()).
-	var/list/param_early
+	var/list/param_early //: list(/datum/centry)
 	/// The params declared keep = FALSE: dropped once the setters ran.
-	var/list/param_drops
+	var/list/param_drops //: list(/datum/centry)
 	/// TRUE when anything must run at preinit / init / destroy.
 	var/pre = FALSE as num
 	var/init = FALSE as num
@@ -88,26 +88,27 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/lifeform_plan)
 	return P
 
 /// type -> its /datum/lifeform_plan, built on first use. A real global (not GLOB): plans are built while the globals are still being made.
-GLOBAL_REAL_VAR(list/lifeform_plans)
+GLOBAL_REAL_VAR(list/lifeform_plans) //: list(path = /datum/lifeform_plan)
 
 /// The kinds each plan list collects (kind -> the plan's list var). A target-keyed kind keeps the last entry per target (a subtype re-declares
 /// to change it). A static, not a GLOB list: tables are built while the globals are still being made.
-/proc/lifeform_kinds()
-	var/static/list/kinds = list( // ALLOW(sys_static_getter): the declaration tables are built while the globals are still being made
+/proc/lifeform_kinds() as /list /*returns: list(text = text)*/
+	var/static/list/kinds /*: list(text = text) */ = list( // ALLOW(sys_static_getter): the declaration tables are built while the globals are still being made
 		ENTRY_ROLLS = "rolls", ENTRY_PRESET = "presets", ENTRY_PARAM = "params", ENTRY_BUILT_FROM = "built_from", ENTRY_REGISTRY = "registries",
 		ENTRY_RADIO_LISTEN = "radios", ENTRY_ADJACENCY = "adjacencies", ENTRY_PER_TYPE = "per_types", ENTRY_VARIANTS = "variants", ENTRY_CONTAINS = "contains",
 		ENTRY_KNOWS = "knows", ENTRY_STARTS_AS = "starts_as", ENTRY_DERIVES = "derives", ENTRY_LIVES_WHILE = "lives_while",
 		ENTRY_ON_ENDING = "on_ending", ENTRY_INPUT = "inputs", ENTRY_KEEPS_IF = "keeps_if", ENTRY_SETUP = "setups")
 	return kinds
 
-/proc/lifeform_plan_build(datum/type_table/T, datum/D)
+/proc/lifeform_plan_build(datum/type_table/T, datum/D) as /datum/lifeform_plan
 	var/datum/lifeform_plan/P = new
 	P.owner_type = T.owner_type
 	// One entry per key: the table already replaced an earlier declaration of a key in place (table_add_item()).
 	for(var/datum/centry/C as anything in T.items)
-		var/datum/entry/E = C.item
-		if(!istype(E))
+		var/datum/table_item = C.item
+		if(!istype(table_item, /datum/entry))
 			continue
+		var/datum/entry/E = table_item
 		if(E.kind == ENTRY_TOOLTIP)
 			P.tooltip = C // ALLOW(ownership): a per-type plan names a compiled entry of its own table, never freed
 			continue
@@ -124,17 +125,17 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	return P
 
 /// Whether `D` has a var named `name`: the declared vars of a type, which no run changes.
-/proc/datum_has_var(datum/D, name)
+/proc/datum_has_var(datum/D, name as text) as num
 	READS_FROM() // the vars a type declares are fixed when the world compiles
 	return name in D.vars
 
 /// Works out what runs when, the watched vars and the positional params; validates against the first instance.
-/proc/lifeform_plan_finish(datum/lifeform_plan/P, datum/D)
+/proc/lifeform_plan_finish(datum/lifeform_plan/P, datum/D) as null
 	P.pre = !!(P.rolls || P.presets || P.params || P.per_types || P.built_from || P.variants)
 	P.destroy = !!(P.registries || P.radios || P.adjacencies || P.on_ending || P.lives_while || P.derives)
 	for(var/datum/centry/C as anything in P.setups)
 		var/datum/entry/E = C.item
-		var/row = list(E.args["handler"], E.args["prefix"], E.args["mapload"])
+		var/list/row = list(E.args["handler"], E.args["prefix"], E.args["mapload"])
 		if(E.args["early"])
 			if(!isatom(D))
 				declare_report("[C.origin]: setup([E.args["handler"]], early = TRUE) on [D.type]: only an atom has a phase 0 before its Initialize() chain")
@@ -181,7 +182,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 				LAZYADD(P.watch[var_name], C) // ALLOW(ownership): a per-type plan indexes compiled entries of its own table, never freed
 
 /// The vars an entry follows: its changes re-key, retune, recompute or re-check the scope.
-/proc/lifeform_watched_vars(datum/entry/E)
+/proc/lifeform_watched_vars(datum/entry/E) as /list /*returns: list(text)*/
 	. = list()
 	switch(E.kind)
 		if(ENTRY_REGISTRY)
@@ -203,13 +204,14 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 /// declares only setup(early = TRUE), an input or a tooltip never enters engine_holder_preinit()/engine_holder_init() for nothing (507 k preinit
 /// entries at a full-map boot, about 100 k with work). The bits are a superset of the plan's (a subtype's re-declared entry may replace a parent's),
 /// never a subset. LIFEFORMS and DESTROY stay on for any form: phase 0 (InitAtom()), the change watch and the ending announcement read them.
-/proc/lifeform_hook_flags(datum/type_table/T)
+/proc/lifeform_hook_flags(datum/type_table/T) as num
 	. = 0
-	var/list/kinds = lifeform_kinds()
+	var/list/kinds /*: list(text = text) */ = lifeform_kinds()
 	for(var/datum/centry/C as anything in T.items)
-		var/datum/entry/E = C.item
-		if(!istype(E))
+		var/datum/table_item = C.item
+		if(!istype(table_item, /datum/entry))
 			continue
+		var/datum/entry/E = table_item
 		var/kind = E.kind
 		if(!kinds[kind] && kind != ENTRY_TOOLTIP)
 			continue
@@ -228,13 +230,13 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 // ---- the lifecycle dispatch (engine_holder_preinit/init/destroy, code/engine/declare/scopes.dm) ----
 
 /// Before the type's init code reads the instance: positional params, param checks, per_type tables, rolls.
-/proc/lifeform_preinit(datum/holder, mapload)
+/proc/lifeform_preinit(datum/holder, mapload as num) as null
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
 	if(!P.pre)
 		return
 	if(P.params || P.built_from)
 		if(param_early_done?[holder])
-			param_early_done -= holder // phase 0 already checked and defaulted them (params_early())
+			param_early_done?.Remove(holder) // phase 0 already checked and defaulted them (params_early())
 		else
 			params_preinit(holder, P, mapload)
 	if(P.per_types)
@@ -247,7 +249,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		rolls_run(holder, P, mapload)
 
 /// After the capabilities initialized: contents, languages, starting state, derived values, registries, radio, adjacency, scopes.
-/proc/lifeform_init(datum/holder, mapload)
+/proc/lifeform_init(datum/holder, mapload as num) as null
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
 	if(!P.init)
 		return
@@ -262,7 +264,8 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		contains_init(holder, P)
 		roll_creator_pop(holder)
 	else if(P.rolls)
-		GLOB.roll_rollers -= holder // its own rolls are done
+		if(GLOB.roll_rollers)
+			GLOB.roll_rollers -= holder // its own rolls are done
 	if(P.knows)
 		knows_init(holder, P)
 	if(P.param_applies || P.param_drops)
@@ -283,7 +286,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 		lives_while_init(holder, P)
 
 /// First in the destroy transaction: the ending's hooks and notice, then what the forms joined is left.
-/proc/lifeform_destroy(datum/holder)
+/proc/lifeform_destroy(datum/holder) as null
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
 	ending_announce(holder, P)
 	if(!P.destroy)
@@ -301,7 +304,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 
 /// TRUE when a form of E's type follows `key` (rx_readers() asks, so state_changed() publishes the write). Asked only for a key the reader plan
 /// says some form may follow (PLAN_READ_LIFEFORM, code/engine/change/plan.dm).
-/proc/lifeform_watching(datum/E, key)
+/proc/lifeform_watching(datum/E, key as text) as num
 	var/datum/type_table/T = type_table_store?[E.type]
 	if(!T || !(T.hook_flags & ENGINE_HOOK_LIFEFORMS))
 		return FALSE
@@ -310,7 +313,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 
 /// `key` of E was written: each form that follows it reacts now (a re-key, a retune, a recompute, a scope check). Synchronous: the reaction is
 /// part of the write, so a registry lookup on the next line sees the new key.
-/proc/lifeform_published(datum/E, key)
+/proc/lifeform_published(datum/E, key as text) as null
 	if(QDELING(E) || param_writing)
 		return
 	var/datum/type_table/T = type_table_store?[E.type]
@@ -337,7 +340,7 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 /// `lifeform_declared` is set (analyze gen declare sets it for a non-atom CAPABILITIES block that names a form or an owns_* with starts =).
 /datum/var/tmp/lifeform_declared = FALSE as num
 
-/proc/lifeform_datum_new(datum/D)
+/proc/lifeform_datum_new(datum/D) as null
 	var/datum/make_args/made
 	if(length(GLOB?.make_pending))
 		made = make_pending_for(D) // a make() of this type: its params, before anything else
@@ -359,8 +362,8 @@ GLOBAL_REAL_VAR(list/lifeform_plans)
 	type_every_arm(D, T) // Plain-datum repeat timers are owned by the datum and leave with it.
 
 /// Legacy declaration policy is outside the lifecycle kernel.
-/proc/lifecycle_initialize(datum/D, mapload = FALSE as num)
+/proc/lifecycle_initialize(datum/D, mapload = FALSE as num) as null
 	return D.initialize_compatibility(mapload)
 
-/datum/proc/initialize_compatibility(mapload)
+/datum/proc/initialize_compatibility(mapload as num) as null
 	return

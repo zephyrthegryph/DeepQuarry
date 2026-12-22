@@ -23,7 +23,7 @@
 	if(newAnomaly)
 		apply_anomaly_properties(newAnomaly)
 
-/datum/event/anomaly/proc/apply_anomaly_properties(obj/effect/anomaly/new_anomaly)
+/datum/event/anomaly/proc/apply_anomaly_properties(obj/effect/anomaly/new_anomaly) as null
 	return
 
 // Bioscrambler
@@ -53,7 +53,7 @@
 	startWhen = 3
 	announceWhen = 1
 	anomaly_path = /obj/effect/anomaly/dimensional
-	var/anomaly_theme
+	var/anomaly_theme //: text|null
 
 /datum/event/anomaly/dimensional/apply_anomaly_properties(obj/effect/anomaly/new_anomaly)
 	if(!anomaly_theme)

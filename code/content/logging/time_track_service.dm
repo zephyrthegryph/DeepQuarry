@@ -20,7 +20,7 @@ SYSTEM_DEF(time_track)
 	var/last_target_fps = 0 as num
 	var/measured_tps = -1 as num
 	var/clock_drift = 0 as num
-	var/list/sendmaps_names_map = list(
+	var/list/sendmaps_names_map = list( //: list(text = text)
 		"SendMaps" = "send_maps",
 		"SendMaps: Initial housekeeping" = "initial_house",
 		"SendMaps: Cleanup" = "cleanup",
@@ -58,7 +58,7 @@ SYSTEM_DEF(time_track)
 	GLOB.perf_log = "[GLOB.log_directory]/perf-[GLOB.round_id ? GLOB.round_id : "NULL"]-[using_map.name].csv"
 	world.Profile(PROFILE_RESTART, type = "sendmaps")
 	//Need to do the sendmaps stuff in its own file, since it works different then everything else
-	var/list/sendmaps_headers = list()
+	var/list/sendmaps_headers /*: list(text) */ = list()
 	for(var/proper_name in sendmaps_names_map)
 		sendmaps_headers += sendmaps_names_map[proper_name]
 		sendmaps_headers += "[sendmaps_names_map[proper_name]]_count"
@@ -109,13 +109,13 @@ SYSTEM_DEF(time_track)
 		) + sendmaps_headers
 	)
 
-/datum/system/time_track/proc/sample_ticks(dt)
+/datum/system/time_track/proc/sample_ticks(dt as num) as num
 	record_ticks(REALTIMEOFDAY, world.time, km_meter().total_ticks, world.fps)
 	return STEP_DONE
 
 /// Percent of target ticks missed. A server that skips ahead in world.time
 /// still completed only one iteration. Keep clock lag as a separate metric.
-/datum/system/time_track/proc/record_ticks(real_now, game_now, completed, target_fps)
+/datum/system/time_track/proc/record_ticks(real_now as num, game_now as num, completed as num, target_fps as num) as null
 	var/elapsed = real_now - last_tick_realtime
 	var/ticks = completed - last_tick_tickcount
 	if(first_run || target_fps <= 0 || target_fps != last_target_fps || elapsed < 0 || ticks < 0)
@@ -135,12 +135,12 @@ SYSTEM_DEF(time_track)
 	last_tick_tickcount = completed
 	last_target_fps = target_fps
 
-/datum/system/time_track/proc/sample_time(dt)
+/datum/system/time_track/proc/sample_time(dt as num) as num
 	if(disabled)
 		return STEP_DONE
 
 	var/sendmaps_json = world.Profile(PROFILE_REFRESH, type = "sendmaps", format="json")
-	var/list/send_maps_data = null
+	var/list/send_maps_data /*: json */ = null
 	try
 		send_maps_data = json_decode(sendmaps_json)
 	catch
@@ -215,7 +215,7 @@ SYSTEM_DEF(time_track)
 /// Tick shortfall and game clock drift have different meanings on a catch-up scheduler.
 /datum/metrics_source/time_dilation
 
-/datum/metrics_source/time_dilation/collect(datum/system/server_metrics/M, dt)
+/datum/metrics_source/time_dilation/collect(datum/system/server_metrics/M, dt as num)
 	if(SStime_track.measured_tps < 0)
 		return
 	M.gauge("server/time_dilation/completed_tps", SStime_track.measured_tps, METRICS_CAT_SERVER, "time_dilation", "ticks/s")

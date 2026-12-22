@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig)
 	op("rig_suit_sheathe_knife_item", item(/obj/item), label("Rig suit sheathe knife item"), then(PROC_REF(rig_suit_sheathe_knife_item)))
 
 /// Old attack_hand: slide the tactical knife out.
-/obj/item/clothing/suit/space/rig/proc/rig_suit_draw_knife_hand(datum/act/op/A)
+/obj/item/clothing/suit/space/rig/proc/rig_suit_draw_knife_hand(datum/act/op/A) as num
 	var/mob/living/M = A.actor
 	if(tacknife())
 		tacknife().forceMove(get_turf(src))
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig)
 	return OP_DECLINE
 
 /// Old attackby: slide a tactical knife in. Always fell through to ..() afterwards.
-/obj/item/clothing/suit/space/rig/proc/rig_suit_sheathe_knife_item(datum/act/op/A)
+/obj/item/clothing/suit/space/rig/proc/rig_suit_sheathe_knife_item(datum/act/op/A) as num
 	var/mob/living/M = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/material/knife/tacknife))
@@ -127,10 +127,10 @@ CAPABILITIES(/obj/item/clothing/suit/space/rig)
 			look.overlay(look_overlay_image(module.suit_overlay_icon, "[module.suit_overlay]", dir = SOUTH))
 
 //TODO: move this to modules
-/obj/item/clothing/head/helmet/space/rig/proc/prevent_track()
+/obj/item/clothing/head/helmet/space/rig/proc/prevent_track() as num
 	return 0
 
-/obj/item/clothing/gloves/gauntlets/rig/Touch(atom/A, proximity, stance = I_HURT, mob/user)
+/obj/item/clothing/gloves/gauntlets/rig/Touch(atom/A, proximity, stance = I_HURT as text, mob/user)
 
 	if(!A || !proximity)
 		return 0

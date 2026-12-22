@@ -3,7 +3,7 @@
 // check consent through predicates and share their message lists.
 
 /// A pred and a prey on the same floor, with vore set up.
-/datum/unit_test/proc/vore_test_pair()
+/datum/unit_test/proc/vore_test_pair() as /list
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/pred = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/prey = allocate(/mob/living/carbon/human, T)
@@ -11,7 +11,7 @@
 	return list(pred, prey)
 
 /// Runs `cycles` belly cycles of `seconds` each on `B`, driving prey Life at the same pace.
-/proc/vore_test_cycles(obj/belly/B, cycles, seconds = BELLY_BASELINE_TICK / (1 SECONDS))
+/proc/vore_test_cycles(obj/belly/B, cycles as num, seconds = BELLY_BASELINE_TICK / (1 SECONDS) as num) as null
 	for(var/i in 1 to cycles)
 		if(QDELETED(B))
 			return
@@ -172,7 +172,7 @@
 	TEST_ASSERT(abs(nutrition_of(prey_s) - nutrition_of(prey_f)) < 0.01, "a late cycle should catch up: [nutrition_of(prey_s)] vs [nutrition_of(prey_f)]")
 
 /// A belly on `pair`'s pred in `mode` with the prey inside.
-/datum/unit_test/proc/vore_rate_belly(list/pair, mode)
+/datum/unit_test/proc/vore_rate_belly(list/pair, mode as text) as /obj/belly
 	var/mob/living/pred = pair[1]
 	var/mob/living/prey = pair[2]
 	var/obj/belly/B = vore_selected_of(pred)

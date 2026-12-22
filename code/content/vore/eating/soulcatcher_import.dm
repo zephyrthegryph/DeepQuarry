@@ -1,5 +1,5 @@
 /// Imports soulcatcher settings; `confirm` is the answer to the override warning the import op asks.
-/datum/vore_look/proc/import_soulcatcher(mob/host, list/soulcatcher_data, confirm)
+/datum/vore_look/proc/import_soulcatcher(mob/host, list/soulcatcher_data /*: list(text = json) */, confirm as text) as num
 	if(!host.soulgem)
 		return FALSE
 
@@ -22,19 +22,19 @@
 		gem.adjust_interior(soulcatcher_data["inside_flavor"])
 
 	if(istext(soulcatcher_data["capture_message"]))
-		gem.set_custom_message("capture", soulcatcher_data["capture_message"])
+		gem.set_custom_message(soulcatcher_data["capture_message"], SC_CAPTURE_MEESAGE)
 
 	if(istext(soulcatcher_data["transit_message"]))
-		gem.set_custom_message("transit", soulcatcher_data["transit_message"])
+		gem.set_custom_message(soulcatcher_data["transit_message"], SC_TRANSIT_MESSAGE)
 
 	if(istext(soulcatcher_data["release_message"]))
-		gem.set_custom_message("release", soulcatcher_data["release_message"])
+		gem.set_custom_message(soulcatcher_data["release_message"], SC_RELEASE_MESSAGE)
 
 	if(istext(soulcatcher_data["transfer_message"]))
-		gem.set_custom_message("transfer", soulcatcher_data["transfer_message"])
+		gem.set_custom_message(soulcatcher_data["transfer_message"], SC_TRANSFERE_MESSAGE)
 
 	if(istext(soulcatcher_data["delete_message"]))
-		gem.set_custom_message("delete", soulcatcher_data["delete_message"])
+		gem.set_custom_message(soulcatcher_data["delete_message"], SC_DELETE_MESSAGE)
 
 	if(istext(soulcatcher_data["linked_belly"]))
 		gem.apply_stored_belly(soulcatcher_data["linked_belly"])

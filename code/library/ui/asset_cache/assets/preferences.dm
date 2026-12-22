@@ -27,7 +27,7 @@
 			var/icon_state
 
 			if(ispath(create_icon_of, /atom))
-				var/atom/atom_icon_source = create_icon_of
+				var/atom/atom_icon_source /*: path /atom */ = create_icon_of
 				icon = initial(atom_icon_source.icon)
 				icon_state = initial(atom_icon_source.icon_state)
 			else if(isicon(create_icon_of))
@@ -42,7 +42,7 @@
 		Insert(spritesheet_key, inserting[1], inserting[2])
 
 /// Returns the key that will be used in the spritesheet for a given value.
-/datum/preference/proc/get_spritesheet_key(value)
+/datum/preference/proc/get_spritesheet_key(value) as text
 	return "[savefile_key]___[sanitize_css_class_name(value)]"
 
 /// Sends information needed for shared details on individual preferences
@@ -52,7 +52,7 @@
 /datum/asset/json/preferences/generate()
 	var/list/preference_data = list()
 
-	for(var/middleware_type in subtypesof(/datum/preference_middleware))
+	for(var/middleware_type /*: path /datum/preference_middleware */ in subtypesof(/datum/preference_middleware))
 		var/datum/preference_middleware/middleware = new middleware_type
 		var/data = middleware.get_constant_data()
 		if(!isnull(data))

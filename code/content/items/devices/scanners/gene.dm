@@ -12,17 +12,17 @@ CAPABILITIES(/obj/item/gene_scanner)
 	op("scan_genes", inputs(at_target(/mob), at_target(/obj/item/organ), at_target(/obj/item/dnainjector)), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Scan genetic traits"),
 		needs(req_adjacent()), then(PROC_REF(scan_started), early = TRUE), wait(6 SECONDS), then(PROC_REF(genes_scanned)))
 
-/obj/item/gene_scanner/proc/scan_started(datum/act/op/A)
+/obj/item/gene_scanner/proc/scan_started(datum/act/op/A) as num
 	to_chat(A.actor, span_boldnotice("You assesses \the [A.target]'s genetic traits."))
 	play_sfx(src, SFX_MISC_BLOOP)
 	flick("health2", src)
 	return OP_OK
 
-/obj/item/gene_scanner/proc/genes_scanned(datum/act/op/A)
+/obj/item/gene_scanner/proc/genes_scanned(datum/act/op/A) as num
 	scan_genes(A.target, A.actor)
 	return OP_OK
 
-/obj/item/gene_scanner/proc/scan_genes(atom/movable/AM,mob/user)
+/obj/item/gene_scanner/proc/scan_genes(atom/movable/AM,mob/user) as null
 	var/obj/item/organ/O = AM
 	var/mob/living/L = AM
 	var/obj/item/dnainjector/I = AM

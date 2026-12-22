@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	return list()
 
 /// Declared setup: prepare key channels, after its parents initialize.
-/obj/item/radio/headset/proc/prepare_key_channels()
+/obj/item/radio/headset/proc/prepare_key_channels() as null
 	// Compute channels but don't register with SSradio yet (C5): on_materialize()
 	// (inherited from /obj/item/radio) does that, from the channels computed here.
 	recalculateChannels(TRUE, register = FALSE)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/radio/headset)
 		. += "The following channels are available:"
 		. += radio_desc
 
-/obj/item/radio/headset/handle_message_mode(mob/living/M as mob, list/message_pieces, channel)
+/obj/item/radio/headset/handle_message_mode(mob/living/M as mob, list/message_pieces /*: list(/datum/multilingual_say_piece) */, channel as text)
 	if(channel == "special")
 		if(translate_binary)
 			var/datum/language/binary = GLOB.all_languages[LANGUAGE_ROBOT_TALK]
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/item/radio/headset)
 
 	return ..()
 
-/obj/item/radio/headset/receive_range(freq, level, aiOverride = 0)
+/obj/item/radio/headset/receive_range(freq as num, level /*: num|list(num) */, aiOverride = 0 as num)
 	if(!ishuman(src.loc)) //ition, this IF block.
 		return ..(freq, level) //ition end
 	if (aiOverride)
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/radio/headset)
 			return ..(freq, level)
 	return -1
 
-/obj/item/radio/headset/get_worn_icon_state(slot_name)
+/obj/item/radio/headset/get_worn_icon_state(slot_name as text)
 	var/append = ""
 	if(icon_override)
 		switch(slot_name)
@@ -93,13 +93,13 @@ CAPABILITIES(/obj/item/radio/headset)
 
 /// Requirement: a free key slot.
 /// Requirement: answers null to allow or a reason.
-/obj/item/radio/headset/proc/can_insert_key_holds(datum/act/op/A)
+/obj/item/radio/headset/proc/can_insert_key_holds(datum/act/op/A) as text
 	if(keyslot1 && keyslot2)
 		return "the headset can't hold another key"
 	return null
 
 /// Why can_insert_key_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/item/radio/headset/proc/interaction_item(datum/act/op/A)
+/obj/item/radio/headset/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!keyslot1)
@@ -134,7 +134,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/item/radio/headset/recalculateChannels(setDescription = FALSE, register = TRUE)
+/obj/item/radio/headset/recalculateChannels(setDescription = FALSE as num, register = TRUE as num)
 	set_channels(list())
 	src.translate_binary = FALSE
 	src.translate_hive = FALSE
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/radio/headset)
 
 /// register is FALSE only from Initialize() (C5): on_materialize() (inherited
 /// from /obj/item/radio) registers the channels computed here, exactly once.
-/obj/item/radio/headset/proc/handle_finalize_recalculatechannels(setDescription = FALSE, register = TRUE)
+/obj/item/radio/headset/proc/handle_finalize_recalculatechannels(setDescription = FALSE as num, register = TRUE as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(register)
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	if(setDescription)
 		setupRadioDescription()
 
-/obj/item/radio/headset/proc/setupRadioDescription()
+/obj/item/radio/headset/proc/setupRadioDescription() as null
 	var/radio_text = ""
 	for(var/i = 1 to channels.len)
 		var/channel = channels[i]
@@ -202,12 +202,12 @@ CAPABILITIES(/obj/item/radio/headset)
 
 	radio_desc = radio_text
 
-/obj/item/radio/headset/mob_headset/receive_range(freq, level)
+/obj/item/radio/headset/mob_headset/receive_range(freq as num, level /*: num|list(num) */)
 	if(ismob(src.loc))
 		return ..(freq, level, 1)
 	return -1
 
-/obj/item/radio/headset/mob_headset/afterattack(atom/movable/target, mob/living/user, proximity)
+/obj/item/radio/headset/mob_headset/afterattack(atom/movable/target, mob/living/user, proximity as num)
 	if(!proximity)
 		return
 	if(isanimal(target))
@@ -623,7 +623,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	item_state = "headset"
 	var/radio_enabled = 1 as num
 
-/obj/item/radio/headset/mmi_radio/receive_range(freq, level)
+/obj/item/radio/headset/mmi_radio/receive_range(freq as num, level /*: num|list(num) */)
 	if (!radio_enabled || istype(src.loc.loc, /mob/living/silicon) || istype(src.loc.loc, /obj/item/organ/internal))
 		return -1 //Transciever Disabled.
 	return ..(freq, level, 1)
@@ -639,7 +639,7 @@ CAPABILITIES(/obj/item/radio/headset)
 	icon_state = "radio"
 	item_state = "headset"
 	ks2type = /obj/item/encryptionkey/heads/ai_integrated
-	var/myAi = null    // Atlantis: Reference back to the AI which has this radio.
+	var/myAi = null    /* Atlantis: Reference back to the AI which has this radio. */ //: /mob/living/silicon/ai|null
 	var/disabledAi = 0 as num // Atlantis: Used to manually disable AI's integrated radio via intellicard menu.
 
 /// It names the AI it is built into (the AI's owns_one(starts =)).
@@ -649,7 +649,7 @@ CAPABILITIES(/obj/item/radio/headset)
 CAPABILITIES(/obj/item/radio/headset/heads/ai_integrated)
 	ref_one(nameof(myAi), /mob/living/silicon/ai)
 
-/obj/item/radio/headset/heads/ai_integrated/receive_range(freq, level)
+/obj/item/radio/headset/heads/ai_integrated/receive_range(freq, level as num)
 	if (disabledAi)
 		return -1 //Transciever Disabled.
 	return ..(freq, level, 1)
@@ -668,8 +668,8 @@ CAPABILITIES(/obj/item/radio/headset/heads/ai_integrated)
 	var/tmp/image/effect_overlay = null	//Reference to an overlay so we can remove it on unequip
 	var/overlay_offset_y = 32 as num
 	//Spells that will be added on equip
-	var/static/list/spells = list(/datum/spell/targeted/unrestricted/mend, /datum/spell/targeted/unrestricted/plasmastun)
-	var/list/remove_spells	//Reference to spells that'll get removed
+	var/static/list/spells = list(/datum/spell/targeted/unrestricted/mend, /datum/spell/targeted/unrestricted/plasmastun) //: list(path)
+	var/list/remove_spells /* Reference to spells that'll get removed */ //: list(/datum/spell)
 	/// Movement delay added while worn (a body factor, via worn_factors). Admins may edit it in-round.
 	var/slowdown_to_set = 0.5 as num
 	var/tele_threshold = 50 as num
@@ -684,10 +684,10 @@ CAPABILITIES(/obj/item/radio/headset/event)
 	ref_one(nameof(wearer), /mob/living/carbon/human)
 
 /// The light it casts while worn: its type's range (a look that goes dark zeroes the instance's range), the power and colour it has now.
-/obj/item/radio/headset/event/proc/worn_glow(datum/act/A)
+/obj/item/radio/headset/event/proc/worn_glow(datum/act/A) as /list /*returns: list(num|text)*/
 	return GLOW(glow_of_type(type).range, glow_of(src).power, glow_of(src).color)
 
-/obj/item/radio/headset/event/equipped(mob/living/carbon/human/H, slot)
+/obj/item/radio/headset/event/equipped(mob/living/carbon/human/H, slot as text)
 	set_worn_factors(slowdown_to_set ? alist(STAT_SLOWDOWN = slowdown_to_set) : null)
 	H?.body?.sync_worn_factors() // the table was written after the slot change that would have asked for it
 	. = ..()
@@ -705,7 +705,7 @@ CAPABILITIES(/obj/item/radio/headset/event)
 				H.add_spell(SP)
 				rel_add(src, nameof(remove_spells), SP)
 
-/obj/item/radio/headset/event/dropped(mob/living/carbon/human/H, equipping, slot)
+/obj/item/radio/headset/event/dropped(mob/living/carbon/human/H, equipping as num, slot as text)
 	..()
 	if(wearer())
 		rel_clear(src, nameof(wearer))
@@ -716,7 +716,7 @@ CAPABILITIES(/obj/item/radio/headset/event)
 				H.remove_spell(SP)
 				rel_remove(src, nameof(remove_spells), SP)
 
-/obj/item/radio/headset/event/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/radio/headset/event/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(!telez)
 		return FALSE
 	tele_threshold -= damage

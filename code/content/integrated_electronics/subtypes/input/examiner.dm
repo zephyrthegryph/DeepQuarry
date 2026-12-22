@@ -30,7 +30,7 @@
 	if(get_pin_data(IC_INPUT, 2) == TRUE) // Ignore mob, if ignore dead is enabled.
 		if(ismob(H) && H:stat == DEAD)
 			return
-	if(H in view(T)) // This is a camera. It can't examine thngs,that it can't see.
+	if(H in exterior_seen(T)) // This is a camera. It can't examine thngs,that it can't see.
 		set_pin_data(IC_OUTPUT, 1, H.name)
 		set_pin_data(IC_OUTPUT, 2, H.desc)
 		set_pin_data(IC_OUTPUT, 3, H.x-T.x)

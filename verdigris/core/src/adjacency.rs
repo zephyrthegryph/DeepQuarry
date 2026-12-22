@@ -225,7 +225,38 @@ pub struct AdjacencyIndex {
     placed: HashMap<(u16, Handle), Placed>,
 }
 
+/// Stable wire row. Resident order within a cell affects neighbour delivery.
+pub type AdjacencyRow = (u16, Handle, i32, i32, i32, u32);
+
 impl AdjacencyIndex {
+    #[must_use]
+    pub fn checkpoint(&self) -> Vec<AdjacencyRow> {
+        let mut cells: Vec<_> = self.cells.iter().collect();
+        cells.sort_unstable_by_key(|(key, _)| **key);
+        let mut rows = Vec::with_capacity(self.len());
+        for (&(kind, x, y, z), residents) in cells {
+            for member in residents.members() {
+                rows.push((kind, member.handle, x, y, z, member.dirs));
+            }
+        }
+        rows
+    }
+
+    /// Build both indexes without emitting changes or invoking neighbours.
+    pub fn from_checkpoint(rows: &[AdjacencyRow]) -> Result<Self, &'static str> {
+        let mut index = Self::new();
+        for &(kind, handle, x, y, z, dirs) in rows {
+            if index.placed.insert((kind, handle), Placed { kind, x, y, z, dirs }).is_some() {
+                return Err("duplicate native adjacency member");
+            }
+            let member = Resident { handle, dirs };
+            index.cells.entry((kind, x, y, z))
+                .and_modify(|residents| residents.push(member))
+                .or_insert(Residents::One(member));
+        }
+        Ok(index)
+    }
+
     #[must_use]
     pub fn new() -> Self {
         Self::default()
@@ -397,6 +428,23 @@ impl AdjacencyIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn checkpoint_preserves_stacks_and_rejects_duplicate_handles() {
+        let mut idx = AdjacencyIndex::new();
+        for h in [9, 5, 6] {
+            idx.place(1, h, 1, 0, 1, u32::from(WEST));
+        }
+        idx.place(1, 2, 0, 0, 1, DIRS_CARDINAL);
+        idx.place(2, 2, 0, 0, 2, DIRS_CARDINAL);
+        let mut rows = idx.checkpoint();
+        let mut copy = AdjacencyIndex::from_checkpoint(&rows).unwrap();
+        assert_eq!(copy.checkpoint(), rows);
+        assert_eq!(copy.junction(1, 2), idx.junction(1, 2));
+        assert_eq!(copy.remove(1, 5), idx.remove(1, 5));
+        rows.push(rows[0]);
+        assert!(AdjacencyIndex::from_checkpoint(&rows).is_err());
+    }
 
     #[test]
     fn stacked_members_keep_order_and_replace_their_reverse_masks() {

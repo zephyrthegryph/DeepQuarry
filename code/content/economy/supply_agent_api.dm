@@ -1,6 +1,6 @@
 // Freight-audit operations belong to the supply system.
 
-/datum/system/supply/proc/audit_next_market_transaction(mob/living/user)
+/datum/system/supply/proc/audit_next_market_transaction(mob/living/user) as num
 	var/datum/money_account/auditor = contract_account_for_mob(user)
 	var/auditor_key = "[auditor?.account_number || user.ckey]"
 	for(var/index = length(market_transactions), index >= 1, index--)

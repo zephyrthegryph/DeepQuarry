@@ -81,17 +81,17 @@ CAPABILITIES(/mob/living/simple_mob/vore/sect_drone)
 	profile(nameof(vore_prefs), /datum/record/vore_prefs, fields = list("allow_mind_transfer" = TRUE))
 	verb_entry(/mob/living/simple_mob/vore/sect_drone/proc/set_abdomen_color, login = TRUE)
 
-/mob/living/simple_mob/vore/sect_drone/proc/set_abdomen_color()
+/mob/living/simple_mob/vore/sect_drone/proc/set_abdomen_color() as null
 	set name = "Set Glow Color"
 	set desc = "Customize your eyes and abdomen glow color."
 
 	open_request(src, /datum/prompt/color, PROC_REF(abdomen_color_picked), answerer = src, title = "Glow Color", question = "Please select color.", default = custom_eye_color, timeout = 0)
 
-/mob/living/simple_mob/vore/sect_drone/proc/abdomen_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/sect_drone/proc/abdomen_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(A.answer.value)
-		set_custom_eye_color(A.answer.value)
+		set_custom_eye_color(text_or_null(A.answer.value))
 
 /datum/say_list/sect_drone
 	say_got_target = list("chitters threateningly!")

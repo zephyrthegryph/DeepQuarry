@@ -16,15 +16,15 @@
 	/// The accelerator parts found by part_scan() (relation list).
 	var/list/obj/structure/particle_accelerator/connected_parts
 	var/assembled = 0 as num
-	var/parts = null
+	var/parts = null //: list(/datum)|null
 
 
 /// Declared setup: prepare strength power, after the complete parent chain.
-/obj/machinery/particle_accelerator/control_box/proc/prepare_strength_power()
+/obj/machinery/particle_accelerator/control_box/proc/prepare_strength_power() as null
 	update_active_power_usage(power_of_type(type).active * (strength + 1))
 
 // a running accelerator powers down.
-/obj/machinery/particle_accelerator/control_box/on_destroy(force)
+/obj/machinery/particle_accelerator/control_box/on_destroy(force as num)
 	if(active)
 		toggle_power()
 	..()
@@ -60,11 +60,11 @@
 			else
 				look.state("[reference]c")
 
-/obj/machinery/particle_accelerator/control_box/proc/strength_change()
+/obj/machinery/particle_accelerator/control_box/proc/strength_change() as null
 	for(var/obj/structure/particle_accelerator/part in connected_parts)
 		part.set_strength(strength)
 
-/obj/machinery/particle_accelerator/control_box/proc/add_strength(mob/user, s)
+/obj/machinery/particle_accelerator/control_box/proc/add_strength(mob/user, s) as null
 	if(assembled)
 		set_strength(strength + 1)
 		if(strength > strength_upper_limit)
@@ -75,7 +75,7 @@
 			investigate_log("increased to " + span_red("[strength]") + " by [user?.key]","singulo")
 		strength_change()
 
-/obj/machinery/particle_accelerator/control_box/proc/remove_strength(mob/user, s)
+/obj/machinery/particle_accelerator/control_box/proc/remove_strength(mob/user, s) as null
 	if(assembled)
 		set_strength(strength - 1)
 		if(strength < 0)
@@ -95,7 +95,7 @@
 		set_use_power(USE_POWER_IDLE)
 
 /// Emits every machine service interval while it runs (its every()); off, it does nothing.
-/obj/machinery/particle_accelerator/control_box/proc/emit_step(datum/act/timer/A)
+/obj/machinery/particle_accelerator/control_box/proc/emit_step(datum/act/timer/A) as null
 	//a part is missing!
 	if( length(connected_parts) < 6 )
 		log_game("PACCEL([x],[y],[z]) Failed due to missing parts.")
@@ -107,8 +107,8 @@
 		if(PE)
 			PE.emit_particle(src.strength)
 
-/obj/machinery/particle_accelerator/control_box/proc/part_scan()
-	for(var/obj/structure/particle_accelerator/fuel_chamber/F in orange(1,src))
+/obj/machinery/particle_accelerator/control_box/proc/part_scan() as num
+	for(var/obj/structure/particle_accelerator/fuel_chamber/F in exterior_orange(1,src))
 		src.set_dir(F.dir)
 		break
 
@@ -148,7 +148,7 @@
 	set_assembled(1)
 	return 1
 
-/obj/machinery/particle_accelerator/control_box/proc/check_part(turf/T, type)
+/obj/machinery/particle_accelerator/control_box/proc/check_part(turf/T, type) as num
 	if(!(T)||!(type))
 		return 0
 
@@ -158,7 +158,7 @@
 		return 1
 	return 0
 
-/obj/machinery/particle_accelerator/control_box/proc/toggle_power(mob/user)
+/obj/machinery/particle_accelerator/control_box/proc/toggle_power(mob/user) as num
 	set_active(!active)
 	investigate_log("turned [active? span_red("ON") : span_green("OFF")] by [user ? user.key : "outside forces"]","singulo")
 	message_admins("PA Control Computer turned [active ?"ON":"OFF"] by [user ? key_name(user, user.client) : "outside forces"][ADMIN_QUE(user)] in [ADMIN_COORDJMP(src)]")
@@ -177,38 +177,38 @@
 	return 1
 
 /// Its window answers only when it is built and its interface wire is whole.
-/obj/machinery/particle_accelerator/control_box/proc/interface_works(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/interface_works(datum/act/A) /*returns: path*/
 	return (interface_control && pa_stage() == 3) ? null : MSG(pa_control/timed_out)
 
-/obj/machinery/particle_accelerator/control_box/proc/is_built(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/is_built(datum/act/A) as num
 	return pa_stage() == 3
 
 /obj/machinery/particle_accelerator/control_box/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["assembled"] = assembled
 	data["strength"] = strength
 	data["power"] = active
 	return data
 
-/obj/machinery/particle_accelerator/control_box/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/particle_accelerator/control_box/proc/ui_act_power(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(wire_is_cut(src, WIRE_POWER))
 		return
 	toggle_power(user)
 	. = TRUE
 
-/obj/machinery/particle_accelerator/control_box/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/particle_accelerator/control_box/proc/ui_act_scan(datum/act/op/A) as num
 	part_scan()
 	. = TRUE
 
-/obj/machinery/particle_accelerator/control_box/proc/ui_act_add_strength(datum/act/op/A)
+/obj/machinery/particle_accelerator/control_box/proc/ui_act_add_strength(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(wire_is_cut(src, WIRE_PARTICLE_STRENGTH))
 		return
 	add_strength(user)
 	. = TRUE
 
-/obj/machinery/particle_accelerator/control_box/proc/ui_act_remove_strength(datum/act/op/A)
+/obj/machinery/particle_accelerator/control_box/proc/ui_act_remove_strength(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(wire_is_cut(src, WIRE_PARTICLE_STRENGTH))
 		return
@@ -249,42 +249,42 @@ CAPABILITIES(/obj/machinery/particle_accelerator/control_box)
 
 
 /// The wires are bare at the wired construction stage.
-/obj/machinery/particle_accelerator/control_box/proc/wires_exposed_now(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/wires_exposed_now(datum/act/A) as num
 	return pa_stage() == 2
 
 /// The power wire cut switches a running accelerator off; mended, a stopped one on.
-/obj/machinery/particle_accelerator/control_box/proc/power_wire_cut(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/power_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(active == !N.mended)
 		toggle_power(N.user)
 
-/obj/machinery/particle_accelerator/control_box/proc/power_wire_pulsed(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/power_wire_pulsed(datum/notice/wire_pulsed/A) as null
 	var/datum/notice/wire_pulsed/N = A
 	toggle_power(N.user)
 
 /// The strength wire cut drops the strength by two.
-/obj/machinery/particle_accelerator/control_box/proc/strength_wire_cut(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/strength_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	for(var/i = 1; i < 3; i++)
 		remove_strength(N.user)
 
-/obj/machinery/particle_accelerator/control_box/proc/strength_wire_pulsed(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/strength_wire_pulsed(datum/notice/wire_pulsed/A) as null
 	var/datum/notice/wire_pulsed/N = A
 	add_strength(N.user)
 
-/obj/machinery/particle_accelerator/control_box/proc/interface_wire_cut(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/interface_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_interface_control(N.mended)
 
-/obj/machinery/particle_accelerator/control_box/proc/interface_wire_pulsed(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/interface_wire_pulsed(datum/act/A) as null
 	set_interface_control(!interface_control)
 
 /// The limit wire cut lets the strength go to three; mended, back to two (a stronger beam steps down).
-/obj/machinery/particle_accelerator/control_box/proc/limit_wire_cut(datum/act/A)
+/obj/machinery/particle_accelerator/control_box/proc/limit_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	strength_upper_limit = (N.mended ? 2 : 3)
 	if(strength_upper_limit < strength)
 		remove_strength(N.user)
 
-/obj/machinery/particle_accelerator/control_box/proc/limit_wire_pulsed(datum/act/A)
-	visible_message("[icon2html(src, viewers(src))]<b>[src]</b> makes a large whirring noise.")
+/obj/machinery/particle_accelerator/control_box/proc/limit_wire_pulsed(datum/act/A) as null
+	visible_message("[icon2html(src, exterior_viewers(src))]<b>[src]</b> makes a large whirring noise.")

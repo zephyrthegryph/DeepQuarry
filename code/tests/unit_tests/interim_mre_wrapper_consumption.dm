@@ -42,7 +42,7 @@
 	remove_trait(package, TRAIT_NODROP, "interim_mre_wrapper_release_refusal")
 
 /// The MRE wrappers on `T`: trash of the tgmc_mre row.
-/proc/mre_wrapper_count(turf/T)
+/proc/mre_wrapper_count(turf/T) as num
 	var/count = 0
 	for(var/obj/item/trash/wrapper in contents_of(T, /obj/item/trash))
 		if(wrapper.variant == "tgmc_mre")

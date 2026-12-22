@@ -10,9 +10,9 @@
 
 /datum/body
 	/// GetDiseaseID() strings this body is immune to. Lazy.
-	var/list/contagion_immunities
+	var/list/contagion_immunities //: list(text)
 
-/datum/body/proc/add_contagion_immunity(id)
+/datum/body/proc/add_contagion_immunity(id as text) as num
 	if(isnull(id))
 		return FALSE
 	if(ispath(id))
@@ -20,7 +20,7 @@
 	LAZYOR(contagion_immunities, id)
 	return TRUE
 
-/datum/body/proc/has_contagion_immunity(id)
+/datum/body/proc/has_contagion_immunity(id /*: path|text */) as num
 	if(isnull(id))
 		return FALSE
 	if(ispath(id))
@@ -28,7 +28,7 @@
 	return !!LAZYFIND(contagion_immunities, id)
 
 /// Every contagion this body carries (a new list; safe to cure while walking).
-/datum/body/proc/contagions()
+/datum/body/proc/contagions() as /list /*returns: list(/datum/affliction/contagion)*/
 	. = list()
 	for(var/datum/affliction/A as anything in afflictions)
 		if(istype(A, /datum/affliction/contagion))
@@ -38,23 +38,23 @@
 // --- Queries ----------------------------------------------------------------------
 
 /// Contagions this mob carries (a new list).
-/mob/proc/get_contagions()
+/mob/proc/get_contagions() as /list /*returns: list(/datum/affliction/contagion)*/
 	return list()
 
 /mob/living/get_contagions()
 	return body ? body.contagions() : list()
 
 /// Does this mob carry `D` (a contagion typepath or an instance: same strain)?
-/mob/proc/has_contagion(D)
+/mob/proc/has_contagion(D /*: /datum/affliction/contagion|path */) as num
 	return FALSE
 
-/mob/living/has_contagion(D)
+/mob/living/has_contagion(D /*: /datum/affliction/contagion|path */)
 	for(var/datum/affliction/contagion/C as anything in get_contagions())
 		if(C.IsSame(D))
 			return TRUE
 	return FALSE
 
-/mob/proc/has_contagions()
+/mob/proc/has_contagions() as num
 	return FALSE
 
 /mob/living/has_contagions()
@@ -64,7 +64,7 @@
 	return FALSE
 
 /// Contagions that can pass on (not special, not non-contagious, not dormant).
-/mob/proc/get_spreadable_contagions()
+/mob/proc/get_spreadable_contagions() as /list /*returns: list(/datum/affliction/contagion)*/
 	return list()
 
 /mob/living/get_spreadable_contagions()
@@ -74,14 +74,14 @@
 			continue
 		. += D
 
-/mob/proc/is_infective()
+/mob/proc/is_infective() as num
 	return FALSE
 
 /mob/living/is_infective()
 	return length(get_spreadable_contagions()) > 0
 
 /// Contagions that are not dormant.
-/mob/proc/get_active_contagions()
+/mob/proc/get_active_contagions() as /list /*returns: list(/datum/affliction/contagion)*/
 	return list()
 
 /mob/living/get_active_contagions()
@@ -90,13 +90,13 @@
 		if(!global_flag_check(D.virus_modifiers, DORMANT))
 			. += D
 
-/mob/proc/get_contagion_immunities()
+/mob/proc/get_contagion_immunities() as /list /*returns: list(text)*/
 	return list()
 
 /mob/living/get_contagion_immunities()
 	return body?.contagion_immunities ? body.contagion_immunities.Copy() : list()
 
-/mob/proc/add_contagion_immunities(list/ids)
+/mob/proc/add_contagion_immunities(list/ids) as num
 	return FALSE
 
 /mob/living/add_contagion_immunities(list/ids)
@@ -108,14 +108,14 @@
 		body.add_contagion_immunity(id)
 	return TRUE
 
-/mob/proc/has_contagion_immunity(id)
+/mob/proc/has_contagion_immunity(id /*: path|text */) as num
 	return FALSE
 
-/mob/living/has_contagion_immunity(id)
+/mob/living/has_contagion_immunity(id /*: path|text */)
 	return body ? body.has_contagion_immunity(id) : FALSE
 
 /// The worst danger level among scanner-visible contagions (DISEASE_* string).
-/mob/proc/contagion_threat()
+/mob/proc/contagion_threat() as text
 	return null
 
 /mob/living/contagion_threat()
@@ -131,7 +131,7 @@
 	return danger
 
 /// A discovered, scanner-visible, non-trivial contagion (medical HUD "ill").
-/mob/proc/has_known_contagion()
+/mob/proc/has_known_contagion() as num
 	return FALSE
 
 /mob/living/has_known_contagion()
@@ -144,19 +144,19 @@
 
 /// Detached copies of `contagions`, for carriers outside a body (blood,
 /// vomit, syringes): never hold a body's own affliction.
-/proc/contagion_copies(list/contagions)
+/proc/contagion_copies(list/contagions /*: list(/datum/affliction/contagion) */) as /list /*returns: list(/datum/affliction/contagion|null)*/
 	. = list()
 	for(var/datum/affliction/contagion/D as anything in contagions)
 		. += D.Copy()
 
-/mob/living/proc/CanSpreadAirborneDisease()
+/mob/living/proc/CanSpreadAirborneDisease() as num
 	return !is_mouth_covered()
 
 
 // --- Contracting ------------------------------------------------------------------
 
 /// Can `D` take hold in this mob at all (ignoring exposure and protection)?
-/mob/proc/can_contract_contagion(datum/affliction/contagion/D)
+/mob/proc/can_contract_contagion(datum/affliction/contagion/D) as num
 	return FALSE
 
 /mob/living/can_contract_contagion(datum/affliction/contagion/D)
@@ -185,27 +185,27 @@
 
 /// Exposure through the environment (contact, a splash, a sneeze): clothing
 /// and species protection apply. See /datum/affliction_trigger/contagion.
-/mob/proc/expose_contagion(datum/affliction/contagion/D, target_zone)
+/mob/proc/expose_contagion(datum/affliction/contagion/D, target_zone as text) as num
 	return FALSE
 
-/mob/living/expose_contagion(datum/affliction/contagion/D, target_zone)
+/mob/living/expose_contagion(datum/affliction/contagion/D, target_zone as text)
 	var/datum/affliction_trigger/contagion/trigger = contagion_trigger()
 	return trigger.expose(src, D, CONTAGION_ROUTE_CONTACT, target_zone)
 
 /// Direct infection (injection, ingestion, admin): no protection applies.
-/mob/proc/force_contagion(datum/affliction/contagion/D, respect_carrier)
+/mob/proc/force_contagion(datum/affliction/contagion/D, respect_carrier as num|text) as num
 	return FALSE
 
-/mob/living/force_contagion(datum/affliction/contagion/D, respect_carrier)
+/mob/living/force_contagion(datum/affliction/contagion/D, respect_carrier as num|text)
 	if(!can_contract_contagion(D))
 		return FALSE
 	return !!D.try_infect(src, TRUE)
 
 
 ADMIN_VERB(ReleaseVirus, R_SPAWN|R_EVENT, "Release Virus", "Release a pre-set virus.", ADMIN_CATEGORY_FUN_EVENT_KIT)
-	var/list/choices = list()
-	for(var/path in subtypesof(/datum/affliction/contagion))
-		var/datum/affliction/contagion/proto = path
+	var/list/choices /*: list(path) */ = list()
+	for(var/path /*: path /datum/affliction/contagion */ in subtypesof(/datum/affliction/contagion))
+		var/datum/affliction/contagion/proto /*: path /datum/affliction/contagion */ = path
 		if(!initial(proto.max_stages))
 			continue
 		choices += path
@@ -217,10 +217,10 @@ ADMIN_VERB(ReleaseVirus, R_SPAWN|R_EVENT, "Release Virus", "Release a pre-set vi
 /datum/prompt/choice/admin_release_virus
 	rights = R_SPAWN|R_EVENT
 	timeout = 0
-	var/disease_type
+	var/disease_type //: path|null
 	recheck_on_open = TRUE
 
-/datum/admin_verb/ReleaseVirus/proc/disease_chosen(datum/act/request/A)
+/datum/admin_verb/ReleaseVirus/proc/disease_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
@@ -231,7 +231,7 @@ ADMIN_VERB(ReleaseVirus, R_SPAWN|R_EVENT, "Release Virus", "Release a pre-set vi
 		return
 	open_request(src, /datum/prompt/choice/admin_release_virus, PROC_REF(infectee_chosen), answerer = answerer, question = "Choose infectee", title = "Characters", choices = REGISTRY_MEMBERS(REGISTRY_HUMANS), disease_type = A.request.value)
 
-/datum/admin_verb/ReleaseVirus/proc/infectee_chosen(datum/act/request/A)
+/datum/admin_verb/ReleaseVirus/proc/infectee_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_release_virus/ask = A.answer
@@ -256,7 +256,7 @@ ADMIN_VERB(ReleaseVirus, R_SPAWN|R_EVENT, "Release Virus", "Release a pre-set vi
 ADMIN_VERB_AND_CONTEXT_MENU(DebugContagions, R_DEBUG, "Debug Contagions", "Show a mob's contagions, their stage and the host immune response.", ADMIN_CATEGORY_DEBUG, mob/living/L in REGISTRY_MEMBERS(REGISTRY_MOBS))
 	if(!istype(L))
 		return
-	var/list/lines = list("<b>Contagions on [key_name(L)]</b>")
+	var/list/lines /*: list(text) */ = list("<b>Contagions on [key_name(L)]</b>")
 	for(var/datum/affliction/contagion/D as anything in L.get_contagions())
 		lines += "[D.name] ([D.type]): stage [D.stage]/[D.max_stages], severity [D.severity], immunity [round(D.immunity, 0.1)]/[CONTAGION_IMMUNITY_CLEAR], spread [D.spread_flags], modifiers [D.virus_modifiers], lane [every_running(D) ? "running" : "parked"]"
 	lines += "Immunities: [english_list(L.get_contagion_immunities(), "none")]"

@@ -14,6 +14,7 @@
 pub mod actor_tests;
 pub mod ast;
 pub mod cap_callbacks;
+mod cap_editor;
 pub mod checks;
 pub mod closure;
 pub mod ctor_args;
@@ -816,8 +817,8 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
         parse_ctx.autodetect_config(dme);
     }
     let fatal;
-    let objtree = {
-        dreammaker::objtree::record_mentions(alone);
+    let mut objtree = {
+        dreammaker::objtree::record_mentions(true);
         let mut parser = dreammaker::parser::Parser::new(&parse_ctx, rx.into_iter().flatten());
         parser.enable_procs();
         dreammaker::parser::hold_parse_summary(config.is_some());
@@ -830,7 +831,10 @@ fn parse_source_env(dme_path: &Path, preregister: &[PathBuf], source: Source, hi
         }
         tree
     };
-    let mentions = dreammaker::objtree::take_mentions();
+    let mut mentions = dreammaker::objtree::take_mentions();
+    if !alone {
+        if let Some(all) = mentions.take() { objtree.remember_mentions(all); }
+    }
     let (ctx, defines) = match pp_thread.join() {
         Ok(r) => r?,
         Err(_) => return Err("preprocessor thread panicked".to_string()),
@@ -1070,83 +1074,75 @@ impl Drop for CpuGuard {
 /// [`par_map`] on threads with a stack deep enough for the read walk (a followed proc is a few frames of a large recursive evaluator).
 #[track_caller]
 pub fn par_map_deep<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let caller = std::panic::Location::caller();
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(items.len().max(1));
-    if n <= 1 {
-        return items.iter().map(f).collect();
-    }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let chunk = 8;
-    let mut parts: Vec<Vec<(usize, R)>> = Vec::new();
-    std::thread::scope(|s| {
-        let handles: Vec<_> = (0..n)
-            .map(|_| {
-                std::thread::Builder::new()
-                    .stack_size(256 << 20)
-                    .spawn_scoped(s, || {
-                        let c0 = if crate::util::cpu_accounting() { crate::util::thread_cpu_ms() } else { 0 };
-                        let _acct = CpuGuard(caller, c0);
-                        let mut local: Vec<(usize, R)> = Vec::new();
-                        loop {
-                            let start = next.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
-                            if start >= items.len() {
-                                break;
-                            }
-                            for i in start..(start + chunk).min(items.len()) {
-                                local.push((i, f(&items[i])));
-                            }
-                        }
-                        local
-                    })
-                    .expect("spawn a walk thread")
-            })
-            .collect();
-        for h in handles {
-            parts.push(h.join().expect("a walk thread panicked"));
-        }
-    });
-    let mut all: Vec<(usize, R)> = parts.into_iter().flatten().collect();
-    all.sort_by_key(|(i, _)| *i);
-    all.into_iter().map(|(_, r)| r).collect()
+    parallel_chunks(items, f, true, 8, usize::MAX)
 }
 
 #[track_caller]
 pub fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
-    let caller = std::panic::Location::caller();
-    let n = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4).min(items.len().max(1));
-    if n <= 1 || items.len() < 64 {
+    if items.len() < 64 { return items.iter().map(f).collect() }
+    parallel_chunks(items, f, false, 32, usize::MAX)
+}
+
+/// Each element is a whole serialized tree partition, not an individual node.
+fn map_partitions<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    parallel_chunks(items, f, false, 1, 4)
+}
+
+// Generators can enter these maps concurrently from inside OnceLock. Never
+// wait for permits or run another generator's work on the current stack.
+#[track_caller]
+fn parallel_chunks<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync, deep: bool, chunk: usize, limit: usize) -> Vec<R> {
+    use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+    static BUSY: AtomicUsize = AtomicUsize::new(0);
+    struct Claim(usize);
+    impl Drop for Claim {
+        fn drop(&mut self) { BUSY.fetch_sub(self.0, Relaxed); }
+    }
+    if items.is_empty() {
         return items.iter().map(f).collect();
     }
-    let next = std::sync::atomic::AtomicUsize::new(0);
-    let chunk = 32;
-    let mut parts: Vec<Vec<(usize, R)>> = Vec::new();
+    let chunks = items.len().div_ceil(chunk);
+    let budget = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(4);
+    let mut used = BUSY.load(Relaxed);
+    let claim = loop {
+        // Always provide a dedicated large stack for a recursive walk.
+        let count = budget.saturating_sub(used).min(chunks).min(limit).max(usize::from(deep));
+        if count <= 1 && !deep { return items.iter().map(f).collect() }
+        match BUSY.compare_exchange_weak(used, used + count, Relaxed, Relaxed) {
+            Ok(_) => break Claim(count),
+            Err(now) => used = now,
+        }
+    };
+    let caller = std::panic::Location::caller();
+    let next = AtomicUsize::new(0);
+    let mut output: Vec<Option<Vec<R>>> = (0..chunks).map(|_| None).collect();
     std::thread::scope(|s| {
-        let handles: Vec<_> = (0..n)
-            .map(|_| {
-                s.spawn(|| {
-                    let c0 = if crate::util::cpu_accounting() { crate::util::thread_cpu_ms() } else { 0 };
-                    let _acct = CpuGuard(caller, c0);
-                    let mut local: Vec<(usize, R)> = Vec::new();
-                    loop {
-                        let start = next.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
-                        if start >= items.len() {
-                            break;
-                        }
-                        for i in start..(start + chunk).min(items.len()) {
-                            local.push((i, f(&items[i])));
-                        }
-                    }
-                    local
-                })
-            })
-            .collect();
-        for h in handles {
-            parts.push(h.join().expect("par_map worker panicked"));
+        let handles: Vec<_> = (0..claim.0).map(|_| {
+            let mut thread = std::thread::Builder::new();
+            if deep { thread = thread.stack_size(256 << 20); }
+            thread.spawn_scoped(s, || {
+                let c0 = if crate::util::cpu_accounting() { crate::util::thread_cpu_ms() } else { 0 };
+                let _acct = CpuGuard(caller, c0);
+                let mut local = Vec::new();
+                loop {
+                    let i = next.fetch_add(1, Relaxed);
+                    if i >= chunks { break }
+                    let start = i * chunk;
+                    local.push((i, items[start..(start + chunk).min(items.len())].iter().map(&f).collect::<Vec<_>>()));
+                }
+                local
+            }).expect("spawn a semantic worker")
+        }).collect();
+        for handle in handles {
+            for (i, rows) in handle.join().expect("semantic worker panicked") {
+                output[i] = Some(rows);
+            }
         }
     });
-    let mut all: Vec<(usize, R)> = parts.into_iter().flatten().collect();
-    all.sort_by_key(|(i, _)| *i);
-    all.into_iter().map(|(_, r)| r).collect()
+    drop(claim);
+    let mut values = Vec::with_capacity(items.len());
+    for rows in output { values.extend(rows.expect("each chunk was scheduled")); }
+    values
 }
 
 #[cfg(test)]
@@ -1156,6 +1152,10 @@ mod tests {
         let items: Vec<u32> = (0..1000).collect();
         let out = super::par_map(&items, |x| x * 2);
         assert_eq!(out.len(), 1000);
+        assert_eq!(super::par_map_deep(&items, |x| x * 2), out);
+        assert_eq!(super::map_partitions(&items[..16], |x| x * 2), out[..16]);
+        let nested = super::par_map(&items[..65], |x| super::par_map(&items[..67], |y| x + y));
+        assert_eq!(nested[64][66], 130);
         assert!(out.iter().enumerate().all(|(i, v)| *v == (i as u32) * 2));
         // Small inputs take the serial path.
         assert_eq!(super::par_map(&[1u32, 2, 3], |x| x + 1), vec![2, 3, 4]);

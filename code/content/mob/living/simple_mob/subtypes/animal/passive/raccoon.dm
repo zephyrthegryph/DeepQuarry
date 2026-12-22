@@ -36,7 +36,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/raccoon)
 	configure(mob_nature(pain_1p = list("chitter"), pain_3p = list("chitters")))
 	after_init(0, then(PROC_REF(raccoon_ghostjoin_ready)))
 
-/mob/living/simple_mob/animal/passive/raccoon/proc/raccoon_ghostjoin_ready(datum/act/timer/A)
+/mob/living/simple_mob/animal/passive/raccoon/proc/raccoon_ghostjoin_ready(datum/act/timer/A) as null
 	set_ghostjoin(1)
 
 /datum/say_list/raccoon

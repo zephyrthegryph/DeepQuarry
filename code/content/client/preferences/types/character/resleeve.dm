@@ -7,7 +7,7 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/resleeve_lock/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/resleeve_lock/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -18,7 +18,7 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/resleeve_scan/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/resleeve_scan/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 
@@ -29,5 +29,5 @@
 	savefile_identifier = PREFERENCE_CHARACTER
 	can_randomize = FALSE
 
-/datum/preference/toggle/human/mind_scan/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/toggle/human/mind_scan/apply_to_human(mob/living/carbon/human/target, value as num)
 	return

@@ -1,4 +1,4 @@
-/proc/DirBlocked(turf/loc,dir)
+/proc/DirBlocked(turf/loc,dir as num) as num
 	for(var/obj/structure/window/D in turf_contents_of_type(loc, /obj/structure/window))
 		if(!D.density)			continue
 		if(D.dir == SOUTHWEST)	return 1
@@ -12,7 +12,7 @@
 		else return 1	// it's a real, air blocking door
 	return 0
 
-/proc/TurfBlockedNonWindow(turf/loc)
+/proc/TurfBlockedNonWindow(turf/loc) as num
 	for(var/obj/O in turf_contents_of_type(loc, /obj))
 		if(O.density && !istype(O, /obj/structure/window))
 			return 1
@@ -30,10 +30,10 @@
  *
  * returns TRUE if connection is valid, FALSE otherwise.
  */
-/proc/is_valid_z_level(turf/source_loc, turf/checking_loc)
+/proc/is_valid_z_level(turf/source_loc, turf/checking_loc) as num
 	return is_on_same_plane_or_station(source_loc.z, checking_loc.z)
 
-/proc/LinkBlocked(turf/A, turf/B)
+/proc/LinkBlocked(turf/A, turf/B) as num
 	if(A == null || B == null) return 1
 	var/adir = get_dir(A,B)
 	var/rdir = get_dir(B,A)

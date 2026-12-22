@@ -6,15 +6,15 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The units on the person's skin (what a patch puts on).
-/proc/rc_touch_units(mob/living/carbon/L)
+/proc/rc_touch_units(mob/living/carbon/L) as num
 	return round(L.touching.total_volume, 0.01)
 
 /// A pill of `type` (a stocked one holds its own reagent).
-/datum/unit_test/p2_reagents/proc/rc_pill(type = /obj/item/reagent_containers/pill/antitox, turf/T)
+/datum/unit_test/p2_reagents/proc/rc_pill(type /*: path */ = /obj/item/reagent_containers/pill/antitox, turf/T) as /datum
 	return allocate(type, T || run_loc_floor_bottom_left)
 
 /// The powder items on the floor of the test turf.
-/datum/unit_test/p2_reagents/proc/rc_powders()
+/datum/unit_test/p2_reagents/proc/rc_powders() as /list
 	. = list()
 	for(var/obj/item/reagent_containers/powder/P in range(3, run_loc_floor_bottom_left))
 		. += P

@@ -8,10 +8,10 @@
 	allowduringlesserform = TRUE
 	verbpath = /mob/proc/changeling_extract_dna_sting
 
-/mob/proc/changeling_extract_dna_sting()
+/mob/proc/changeling_extract_dna_sting() as num
 	return changeling_extract_dna_sting_stage()
 
-/mob/proc/changeling_extract_dna_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_extract_dna_sting_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/human/T = changeling_sting(40, PROC_REF(changeling_extract_dna_sting_target_answered), selected_target)
 	if(!T)
@@ -38,7 +38,7 @@
 	feedback_add_details("changeling_powers","ED")
 	return TRUE
 
-/mob/proc/changeling_extract_dna_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_extract_dna_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_extract_dna_sting_stage(A.answer.value)

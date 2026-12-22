@@ -13,7 +13,7 @@
 	..()
 	look.overlay("nt_biocan_panel", when = panel_shown)
 
-/obj/structure/prop/machine/nt_biocan/change_state(state)
+/obj/structure/prop/machine/nt_biocan/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("panel_open")

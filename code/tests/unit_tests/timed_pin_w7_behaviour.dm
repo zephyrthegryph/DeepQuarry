@@ -6,12 +6,12 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// A mob that still has a ckey when it is deleted leaves an observer behind: take the ckeys off.
-/datum/unit_test/timed_pin_w7/proc/forget_ghosts()
+/datum/unit_test/timed_pin_w7/proc/forget_ghosts() as null
 	for(var/mob/living/carbon/human/H in range(3, run_loc_floor_bottom_left))
 		bind_player(H, null, as_ckey = TRUE)
 
 /// Clicks `target` with `held` and checks that a timed action of `dur` starts (and says `start_text` when given). Returns the running action.
-/datum/unit_test/timed_pin_w7/proc/begin(mob/user, atom/target, obj/item/held, dur, start_text = null)
+/datum/unit_test/timed_pin_w7/proc/begin(mob/user, atom/target, obj/item/held, dur as num, start_text = null as text) as /datum
 	test_chat_clear()
 	test_click(user, target, held)
 	var/datum/T = running(user)
@@ -21,7 +21,7 @@
 	return T
 
 /// The held-in-hand form: puts `I` in the active hand.
-/datum/unit_test/timed_pin_w7/proc/hold(mob/living/carbon/human/user, obj/item/I)
+/datum/unit_test/timed_pin_w7/proc/hold(mob/living/carbon/human/user, obj/item/I) as /obj/item
 	user.put_in_active_hand(I)
 	return I
 
@@ -35,15 +35,15 @@
 // ---- Helpers ----
 
 /// A human next to the default user position (east), godmode on.
-/datum/unit_test/timed_pin_w7/proc/h_victim()
+/datum/unit_test/timed_pin_w7/proc/h_victim() as /mob/living/carbon/human
 	return person(get_step(run_loc_floor_bottom_left, EAST))
 
 /// A human next to the default user position (east) that can be hurt.
-/datum/unit_test/timed_pin_w7/proc/h_mortal()
+/datum/unit_test/timed_pin_w7/proc/h_mortal() as /datum
 	return allocate(/mob/living/carbon/human, get_step(run_loc_floor_bottom_left, EAST))
 
 /// Asserts that `user` has a timed action running (of `dur` ticks when given, saying `start_text` when given) and returns it.
-/datum/unit_test/timed_pin_w7/proc/h_started(mob/user, dur = null, start_text = null)
+/datum/unit_test/timed_pin_w7/proc/h_started(mob/user, dur = null as num, start_text = null as text) as /datum
 	var/datum/T = running(user)
 	TEST_ASSERT(!isnull(T), "a timed action starts")
 	if(start_text)
@@ -51,16 +51,16 @@
 	return T
 
 /// Equips `I` on `H` in `slot` and returns it.
-/datum/unit_test/timed_pin_w7/proc/h_equip(mob/living/carbon/human/H, obj/item/I, slot)
+/datum/unit_test/timed_pin_w7/proc/h_equip(mob/living/carbon/human/H, obj/item/I, slot as text) as /obj/item
 	TEST_ASSERT(H.equip_to_slot_if_possible(I, slot, quiet = TRUE), "[I] equips to [slot]")
 	return I
 
 /// Steps a mob one tile north (a move that cancels what it is doing).
-/datum/unit_test/timed_pin_w7/proc/h_step_away(mob/M)
+/datum/unit_test/timed_pin_w7/proc/h_step_away(mob/M) as null
 	M.forceMove(get_step(M, NORTH))
 
 /// Runs what was a verb the way the player does now: the op `op_key` picked from the menu of `target` (the legacy verb is gone).
-/datum/unit_test/timed_pin_w7/proc/h_verb_or_menu(mob/user, atom/target, op_key)
+/datum/unit_test/timed_pin_w7/proc/h_verb_or_menu(mob/user, atom/target, op_key as text) as null
 	test_menu(user, target, op_key)
 
 // ---- Stripping: the strip menu hands the slot to handle_strip(); the five fixed jobs and the slot job are one timed action each ----
@@ -301,7 +301,7 @@
 // ---- Dislocating a joint from a neck grab (harm stance, grab in hand) ----
 
 /// Clicks `victim` with the grab `G` in `user`'s hand; when the click does not reach the grab's attack, the grab attacks as the click would.
-/datum/unit_test/timed_pin_w7/proc/h_grab_click(mob/living/carbon/human/user, mob/living/carbon/human/victim, obj/item/grab/G, zone, stance)
+/datum/unit_test/timed_pin_w7/proc/h_grab_click(mob/living/carbon/human/user, mob/living/carbon/human/victim, obj/item/grab/G, zone as text, stance as text) as null
 	hud_of(user)?.zone_sel.selecting = zone
 	STATE_SET(user, cooldowns, next_click, 0)
 	test_click(user, victim, G)
@@ -669,7 +669,7 @@
 // ---- The windup of a melee swing (hostile click with a weapon: the windup is the timed action, the hit lands at its end) ----
 
 /// A weapon with a long windup (9 ticks) held by an attacker in combat mode, and a victim in the tile next to it.
-/datum/unit_test/timed_pin_w7/proc/h_swing_setup()
+/datum/unit_test/timed_pin_w7/proc/h_swing_setup() as /list
 	var/mob/living/carbon/human/attacker = person()
 	give_zone_sel(attacker)
 	var/mob/living/carbon/human/victim = h_mortal()
@@ -756,7 +756,7 @@
 // ---- Glamour ring: the prompt answer decides the action (Yes breaks the ring, Restore Energy draws energy), both last 10 seconds ----
 
 /// A stranger clicks a ring and answers `answer`; returns the running timed action (null when none started).
-/datum/unit_test/timed_pin_w7/proc/s_ring_ask(mob/user, obj/structure/glamour_ring/ring, answer)
+/datum/unit_test/timed_pin_w7/proc/s_ring_ask(mob/user, obj/structure/glamour_ring/ring, answer as text) as /datum/pending_op
 	test_chat_clear()
 	test_click(user, ring, null)
 	test_time(1 SECOND)
@@ -855,7 +855,7 @@
 
 // ---- Weaver trait: the panel's weave buttons spend silk and spin a web after cost/25 seconds ----
 
-/datum/unit_test/timed_pin_w7/proc/s_weaver(mob/living/carbon/human/user)
+/datum/unit_test/timed_pin_w7/proc/s_weaver(mob/living/carbon/human/user) as /datum/trait_state/weaver
 	var/datum/trait_state/weaver/W = user.add_trait_state(/datum/trait_state/weaver)
 	TEST_ASSERT_NOTNULL(W, "the weaver trait state attaches")
 	W.set_silk_color("#112233")
@@ -935,7 +935,7 @@
 
 /// Starts the timed action as begin() does, by a click. When the driver click does not reach the legacy override of a cyborg actor, the legacy
 /// override is called directly (afterattack on the held item, wrench_act on a cyborg); after conversion the click starts the op and the fallback never runs.
-/datum/unit_test/timed_pin_w7/proc/r_begin(mob/user, atom/target, obj/item/held, dur, start_text = null)
+/datum/unit_test/timed_pin_w7/proc/r_begin(mob/user, atom/target, obj/item/held, dur as num, start_text = null as text) as /datum
 	test_chat_clear()
 	test_click(user, target, held)
 	if(isnull(running(user)))
@@ -947,12 +947,12 @@
 	return T
 
 /// A click whose reply is read from chat or from nothing starting: the same fallback.
-/datum/unit_test/timed_pin_w7/proc/r_poke(mob/user, atom/target, obj/item/held)
+/datum/unit_test/timed_pin_w7/proc/r_poke(mob/user, atom/target, obj/item/held) as null
 	test_click(user, target, held)
 	if(isnull(running(user)) && !length(test_chat_of(user)))
 		r_legacy_call(user, target, held)
 
-/datum/unit_test/timed_pin_w7/proc/r_legacy_call(mob/user, atom/target, obj/item/held)
+/datum/unit_test/timed_pin_w7/proc/r_legacy_call(mob/user, atom/target, obj/item/held) as null
 	var/mob/living/silicon/robot/R = target
 	if(istype(R) && held?.has_tool_quality(TOOL_WRENCH))
 		R.interaction_tool_act(user, held, TOOL_WRENCH)
@@ -960,14 +960,14 @@
 		held.afterattack(target, user, TRUE)
 
 /// A cyborg on `T` with a standard module (the sleeper reads hound.module.modules) and no godmode.
-/datum/unit_test/timed_pin_w7/proc/r_borg(turf/T)
+/datum/unit_test/timed_pin_w7/proc/r_borg(turf/T) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T || run_loc_floor_bottom_left)
 	if(!R.module)
 		rel_set(R, nameof(R.module), new /obj/item/robot_module/robot/standard(R))
 	return R
 
 /// A hound tongue in the cyborg's contents with a half-empty water reserve (500 max, 100 held).
-/datum/unit_test/timed_pin_w7/proc/r_tongue(mob/living/silicon/robot/R, water_held = 100)
+/datum/unit_test/timed_pin_w7/proc/r_tongue(mob/living/silicon/robot/R, water_held = 100 as num) as /obj/item/robot_tongue
 	var/obj/item/robot_tongue/L = allocate(/obj/item/robot_tongue, R)
 	L.water = new /datum/matter_synth(500)
 	L.water.set_energy(water_held)
@@ -1469,7 +1469,7 @@
 // ---- Dominated brain: resisting control, returning to the body ----
 
 /// A seat made as prey dominating a predator (take_over_predator), the predator's body now holding the prey's mind.
-/datum/unit_test/timed_pin_w7/proc/m_dominated_seat(list/out)
+/datum/unit_test/timed_pin_w7/proc/m_dominated_seat(list/out) as /mob/living/dominated_brain
 	var/mob/living/carbon/human/pred = allocate(/mob/living/carbon/human)
 	var/mob/living/carbon/human/prey = allocate(/mob/living/carbon/human)
 	var/obj/item/holder = allocate(/obj/item)
@@ -1544,7 +1544,7 @@
 // would (the same pattern as nif_tool_click in the w3 pins). After the conversion the click itself answers and the fallback line never runs.
 
 /// A working NIF in `H`.
-/datum/unit_test/timed_pin_w7/proc/v_working_nif(mob/living/carbon/human/H)
+/datum/unit_test/timed_pin_w7/proc/v_working_nif(mob/living/carbon/human/H) as /obj/item/nif
 	var/obj/item/nif/N = allocate(/obj/item/nif, run_loc_floor_bottom_left)
 	N.quick_implant(H)
 	test_time(2 SECONDS)
@@ -1552,20 +1552,20 @@
 	return N
 
 /// TRUE when `N` holds a flashprot nifsoft.
-/datum/unit_test/timed_pin_w7/proc/v_has_flashprot(obj/item/nif/N)
+/datum/unit_test/timed_pin_w7/proc/v_has_flashprot(obj/item/nif/N) as num
 	for(var/datum/nifsoft/flashprot/S in N.nifsofts)
 		return TRUE
 	return FALSE
 
 /// A nifsoft uploader that installs flashprot.
-/datum/unit_test/timed_pin_w7/proc/v_disk()
+/datum/unit_test/timed_pin_w7/proc/v_disk() as /obj/item/disk/nifsoft
 	var/obj/item/disk/nifsoft/D = allocate(/obj/item/disk/nifsoft, run_loc_floor_bottom_left)
 	D.stored_organic = /datum/nifsoft/flashprot
 	D.stored_synthetic = /datum/nifsoft/flashprot
 	return D
 
 /// Uses `D` on `target` as a click would: the click, else the legacy afterattack.
-/datum/unit_test/timed_pin_w7/proc/v_use_disk(mob/user, mob/target, obj/item/disk/nifsoft/D)
+/datum/unit_test/timed_pin_w7/proc/v_use_disk(mob/user, mob/target, obj/item/disk/nifsoft/D) as null
 	test_chat_clear()
 	test_click(user, target, D)
 	if(isnull(running(user)))
@@ -1686,13 +1686,13 @@
 
 // ---- Backup implanter on a person (five seconds), on yourself (at once) ----
 
-/datum/unit_test/timed_pin_w7/proc/v_has_backup(mob/living/carbon/human/H)
+/datum/unit_test/timed_pin_w7/proc/v_has_backup(mob/living/carbon/human/H) as num
 	var/obj/item/organ/external/torso = H.get_organ(BP_TORSO)
 	for(var/obj/item/implant/backup/B in torso.contents)
 		return TRUE
 	return FALSE
 
-/datum/unit_test/timed_pin_w7/proc/v_use_implanter(mob/user, mob/target, obj/item/backup_implanter/I)
+/datum/unit_test/timed_pin_w7/proc/v_use_implanter(mob/user, mob/target, obj/item/backup_implanter/I) as null
 	test_chat_clear()
 	test_click(user, target, I)
 	if(isnull(running(user)) && !v_has_backup(target))
@@ -1764,7 +1764,7 @@
 
 // ---- Xenobio portable slime processor: a dead monkey (1.5 s), a dead slime (1.5 s per core) ----
 
-/datum/unit_test/timed_pin_w7/proc/v_use_grinder(mob/user, mob/target, obj/item/slime_grinder/G)
+/datum/unit_test/timed_pin_w7/proc/v_use_grinder(mob/user, mob/target, obj/item/slime_grinder/G) as null
 	test_chat_clear()
 	test_click(user, target, G)
 	if(isnull(running(user)))
@@ -1848,7 +1848,7 @@
 	for(var/obj/item/slime_extract/E in run_loc_floor_bottom_left)
 		qdel(E)
 
-/datum/unit_test/timed_pin_w7/proc/v_core_count(core_type)
+/datum/unit_test/timed_pin_w7/proc/v_core_count(core_type /*: path */) as num
 	var/n = 0
 	for(var/obj/item/slime_extract/E in run_loc_floor_bottom_left)
 		if(istype(E, core_type))
@@ -1948,7 +1948,7 @@
 // ---- Belly escape: the owner out cold (the default escape), a rolled escape, an absorbed escape ----
 
 /// A pred with a belly, a prey inside it, and a short escape time. list(pred, prey, belly).
-/datum/unit_test/timed_pin_w7/proc/v_belly_pair()
+/datum/unit_test/timed_pin_w7/proc/v_belly_pair() as /list
 	var/mob/living/carbon/human/pred = person()
 	var/mob/living/carbon/human/prey = person()
 	pred.init_vore(TRUE)

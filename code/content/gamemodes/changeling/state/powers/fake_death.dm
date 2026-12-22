@@ -8,11 +8,11 @@
 	verbpath = /mob/proc/changeling_fakedeath
 
 //Fake our own death and fully heal. You will appear to be dead but regenerate fully after a short delay.
-/mob/proc/changeling_fakedeath()
+/mob/proc/changeling_fakedeath() as num
 
 	return changeling_fakedeath_stage()
 
-/mob/proc/changeling_fakedeath_stage(selected_answer, selected_ready = FALSE)
+/mob/proc/changeling_fakedeath_stage(selected_answer, selected_ready = FALSE as num) as num
 
 	var/datum/changeling/changeling = changeling_power(CHANGELING_STASIS_COST,1,100,DEAD)
 	if(!changeling)
@@ -54,11 +54,11 @@
 	feedback_add_details("changeling_powers","FD")
 	return 1
 
-/mob/proc/finish_changeling_revive()
+/mob/proc/finish_changeling_revive() as null
 	//Lets the ling know it's revive time.
 	to_chat(src, span_notice(span_giant("We are ready to rise.  Use the <b>Revive</b> verb when you are ready.")))
 
-/mob/proc/changeling_fakedeath_answered(datum/act/request/context)
+/mob/proc/changeling_fakedeath_answered(datum/act/request/context) as num
 	if(!context.answer)
 		return
 	// The old kept replay refreshes windows even if its effect faults.

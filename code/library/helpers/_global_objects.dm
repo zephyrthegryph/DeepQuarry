@@ -5,14 +5,14 @@ GLOBAL_DATUM_INIT(gear_tweak_free_color_choice, /datum/gear_tweak/color, new)
 GLOBAL_DATUM_INIT(global_underwear, /datum/category_collection/underwear, new)
 
 // Pipe colors, needs to be inited before our pipe icon_manager
-GLOBAL_LIST_INIT(pipe_colors, list("grey" = PIPE_COLOR_GREY, "red" = PIPE_COLOR_RED, "blue" = PIPE_COLOR_BLUE, "cyan" = PIPE_COLOR_CYAN, "green" = PIPE_COLOR_GREEN, "yellow" = PIPE_COLOR_YELLOW, "black" = PIPE_COLOR_BLACK, "orange" = PIPE_COLOR_ORANGE, "white" = PIPE_COLOR_WHITE, "purple" = PIPE_COLOR_PURPLE))
+GLOBAL_LIST_INIT(pipe_colors, list("grey" = PIPE_COLOR_GREY, "red" = PIPE_COLOR_RED, "blue" = PIPE_COLOR_BLUE, "cyan" = PIPE_COLOR_CYAN, "green" = PIPE_COLOR_GREEN, "yellow" = PIPE_COLOR_YELLOW, "black" = PIPE_COLOR_BLACK, "orange" = PIPE_COLOR_ORANGE, "white" = PIPE_COLOR_WHITE, "purple" = PIPE_COLOR_PURPLE)) //: list(text = text)
 // restore /datum/pipe_icon_manager type (stubbed in
 // code/atmospherics/xgm_compat_shim.dm) so FLUFF atmos pipes can
 // resolve GLOB.icon_manager.get_atmos_icon at compile time.
 GLOBAL_DATUM_INIT(icon_manager, /datum/pipe_icon_manager, new)
 
 GLOBAL_DATUM_INIT(global_message_listener, /datum/comm_message_listener/global_listener, new) //May be used by admins
-GLOBAL_VAR_INIT(last_message_id, 0)
+GLOBAL_VAR_INIT(last_message_id, 0) //: num|null
 
 // We manually initialize the alarm handlers instead of looping over all existing types
 // to make it possible to write: camera_alarm.triggerAlarm() rather than a lookup by type or a variant thereof.
@@ -23,7 +23,7 @@ GLOBAL_DATUM_INIT(motion_alarm, /datum/alarm_handler/motion, new)
 GLOBAL_DATUM_INIT(power_alarm, /datum/alarm_handler/power, new)
 
 /// Every alarm handler (was SSalarm.all_handlers).
-/proc/all_alarm_handlers()
+/proc/all_alarm_handlers() as /list /*returns: list(/datum/alarm_handler)*/
 	return list(GLOB.atmosphere_alarm, GLOB.camera_alarm, GLOB.fire_alarm, GLOB.motion_alarm, GLOB.power_alarm)
 
 GLOBAL_DATUM_INIT(decls_repository, /datum/repository/decls, new)

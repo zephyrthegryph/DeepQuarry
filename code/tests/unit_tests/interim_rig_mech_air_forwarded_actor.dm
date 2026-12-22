@@ -1,6 +1,6 @@
 /// Record the attribution argument while retaining actual human internals effects.
 /mob/living/carbon/human/interim_air_forwarded_actor
-	var/internals_actor_ref
+	var/internals_actor_ref //: text|null
 	var/internals_calls = 0
 
 /mob/living/carbon/human/interim_air_forwarded_actor/toggle_internals(mob/living/user)
@@ -10,7 +10,7 @@
 
 /// Record the pilot argument while retaining actual component checks and tank effects.
 /obj/mecha/working/ripley/interim_air_forwarded_actor
-	var/tank_actor_ref
+	var/tank_actor_ref //: text|null
 	var/tank_calls = 0
 
 /obj/mecha/working/ripley/interim_air_forwarded_actor/toggle_internal_tank(mob/user, obj/item/held)

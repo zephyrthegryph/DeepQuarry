@@ -173,7 +173,5 @@ TYPE_TABLE(/datum/affliction/brain_damage, affliction_stages, list( \
 		"min_symptoms" = 2, \
 		"max_symptoms" = 4, \
 		"factors" = alist(STAT_SLOWDOWN = 2.5, STAT_ACCURACY = -60, STAT_MOTOR_CONTROL = 0.9, STAT_ACTION_BLOCKS = ACTION_BLOCK_SPEECH | ACTION_BLOCK_SURGERY, STAT_HEART_RATE = -20, STAT_BP_SYSTOLIC = -30, STAT_O2_SAT = -10), \
-		"spontaneous_emotes" = list("collapse", "groan"), \
-		"spontaneous_emote_prob" = 8, \
 	), \
 ))

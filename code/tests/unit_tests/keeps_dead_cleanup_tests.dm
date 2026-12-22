@@ -4,7 +4,7 @@
 
 /datum/unit_test/engine/keeps_dead_smoke_counter_still_drops
 
-/datum/unit_test/engine/keeps_dead_smoke_counter_still_drops/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_smoke_counter_still_drops/run_engine(list/made /*: list(/datum) */)
 	var/datum/effect/effect/system/smoke_spread/S = new
 	var/obj/effect/effect/smoke/smoke = allocate(/obj/effect/effect/smoke)
 	S.total_smoke = 3
@@ -16,7 +16,7 @@
 
 /datum/unit_test/engine/keeps_dead_confetti_counter_still_drops
 
-/datum/unit_test/engine/keeps_dead_confetti_counter_still_drops/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_confetti_counter_still_drops/run_engine(list/made /*: list(/datum) */)
 	var/datum/effect/effect/system/confetti_spread/S = new
 	var/obj/effect/effect/confetti/confetti = allocate(/obj/effect/effect/confetti)
 	S.total_confetti = 3
@@ -28,7 +28,7 @@
 
 /datum/unit_test/engine/keeps_dead_mend_rune_releases_its_strain
 
-/datum/unit_test/engine/keeps_dead_mend_rune_releases_its_strain/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_mend_rune_releases_its_strain/run_engine(list/made /*: list(/datum) */)
 	var/mob/living/simple_mob/e0_fixture/caster = allocate(/mob/living/simple_mob/e0_fixture)
 	var/before = GLOB.runedec
 	GLOB.runedec += 10

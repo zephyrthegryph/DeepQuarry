@@ -63,10 +63,10 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	density = TRUE
 	anchored = TRUE
 	flags = REMOTEVIEW_ON_ENTER
-	var/list/available_chemicals
-	var/static/list/base_chemicals = list(REAGENT_ID_INAPROVALINE = REAGENT_INAPROVALINE, REAGENT_ID_PARACETAMOL = REAGENT_PARACETAMOL, REAGENT_ID_ANTITOXIN = REAGENT_ANTITOXIN, REAGENT_ID_DEXALIN = REAGENT_DEXALIN)
+	var/list/available_chemicals //: list(text = text)
+	var/static/list/base_chemicals = list(REAGENT_ID_INAPROVALINE = REAGENT_INAPROVALINE, REAGENT_ID_PARACETAMOL = REAGENT_PARACETAMOL, REAGENT_ID_ANTITOXIN = REAGENT_ANTITOXIN, REAGENT_ID_DEXALIN = REAGENT_DEXALIN) //: list(text = text)
 	/// The doses a chemical button gives.
-	var/static/list/amounts = list(5, 10)
+	var/static/list/amounts = list(5, 10) //: list(num)
 	var/obj/item/reagent_containers/glass/beaker = null
 	/// Dialysis runs: the occupant's blood chemistry drains into the beaker.
 	var/filtering = FALSE as num
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/machinery/sleep_console)
 	var/obj/machinery/sleep_console/console
 	/// The share of normal speed the occupant's biology runs at while the sleeper works (1: no stasis). The window's stasis choice sets it.
 	var/stasis_rate = 1 as num
-	var/static/list/stasis_choices = list("Complete (1%)" = 0.01, "Deep (10%)" = 0.1, "Moderate (20%)" = 0.2, "Light (50%)" = 0.5, "None (100%)" = 1)
+	var/static/list/stasis_choices = list("Complete (1%)" = 0.01, "Deep (10%)" = 0.1, "Moderate (20%)" = 0.2, "Light (50%)" = 0.5, "None (100%)" = 1) //: list(text=num)
 	/// The occupant can work the window from inside.
 	var/controls_inside = FALSE as num
 	var/auto_eject_dead = FALSE as num
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 	op("auto_eject_dead_off", ui_act("auto_eject_dead_off"), sets(nameof(auto_eject_dead), FALSE))
 	default_parts()
 
-/obj/machinery/sleeper/RefreshParts(limited = 0)
+/obj/machinery/sleeper/RefreshParts(limited = 0 as num)
 	var/man_rating = 0
 	var/cap_rating = 0
 
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 // ---- the occupant ----
 
 /// Someone got in: the sleeper draws its full power and plays its music to them.
-/obj/machinery/sleeper/proc/occupant_entered(datum/act/A)
+/obj/machinery/sleeper/proc/occupant_entered(datum/notice/pod_entered/A) as null
 	var/datum/notice/pod_entered/N = A
 	var/mob/living/carbon/occupant = N.occupant
 	set_use_power(USE_POWER_ACTIVE)
@@ -183,7 +183,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 		occupant.cozy_music(TRUE) // Cozy Music
 
 /// They left (by any path): the music stops, dialysis and the pump stop with nobody to drain, the sleeper idles. Their stasis ended with the slot.
-/obj/machinery/sleeper/proc/occupant_left(datum/act/A)
+/obj/machinery/sleeper/proc/occupant_left(datum/notice/pod_left/A) as null
 	var/datum/notice/pod_left/N = A
 	var/mob/living/carbon/occupant = N.occupant
 	if(istype(occupant))
@@ -193,31 +193,31 @@ CAPABILITIES(/obj/machinery/sleeper)
 	set_use_power(USE_POWER_IDLE)
 
 /// The beaker went out: there is nothing to drain into.
-/obj/machinery/sleeper/proc/beaker_changed(datum/act/A)
+/obj/machinery/sleeper/proc/beaker_changed(datum/act/A) as null
 	if(!beaker)
 		set_filtering(FALSE)
 		set_pumping(FALSE)
 
 /// An EMP stops dialysis and the pump and throws the occupant out of a working sleeper.
-/obj/machinery/sleeper/proc/pulsed(datum/act/A)
+/obj/machinery/sleeper/proc/pulsed(datum/act/A) as null
 	set_filtering(FALSE)
 	set_pumping(FALSE)
 	if(operable())
 		occupant_eject(src)
 
 /// The window's eject button.
-/obj/machinery/sleeper/proc/eject_from_window(datum/act/op/A)
+/obj/machinery/sleeper/proc/eject_from_window(datum/act/op/A) as num
 	if(!length(occupant_eject(src)))
 		return OP_FAILED
 	return OP_OK
 
 /// Every button pressed leaves the presser's prints.
-/obj/machinery/sleeper/proc/control_touched(datum/act/op/A)
+/obj/machinery/sleeper/proc/control_touched(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
 // ---- one machine interval of treatment, while it works and is occupied ----
 
-/obj/machinery/sleeper/proc/treatment_frame(datum/act/timer/A)
+/obj/machinery/sleeper/proc/treatment_frame(datum/act/timer/A) as null
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	if(!occupant)
 		return
@@ -232,7 +232,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 
 /// Dialysis: SLEEPER_DIALYSIS_UNITS of the blood chemistry for each chemical in it, in proportion (one transfer: the old per-chemical loop moved the
 /// same total), and as much blood as there are chemicals plus one.
-/obj/machinery/sleeper/proc/dialyse(mob/living/carbon/human/occupant)
+/obj/machinery/sleeper/proc/dialyse(mob/living/carbon/human/occupant) as null
 	if(!beaker || beaker.reagents.total_volume >= beaker.reagents.maximum_volume)
 		return
 	var/chemicals = length(occupant.reagents.reagent_list)
@@ -242,7 +242,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 		occupant.vessel.trans_to_obj(beaker, chemicals + 1)
 
 /// The stomach pump: SLEEPER_PUMP_UNITS of what was swallowed for each chemical in it.
-/obj/machinery/sleeper/proc/pump_stomach(mob/living/carbon/human/occupant)
+/obj/machinery/sleeper/proc/pump_stomach(mob/living/carbon/human/occupant) as null
 	if(!beaker || beaker.reagents.total_volume >= beaker.reagents.maximum_volume)
 		return
 	var/chemicals = length(occupant.ingested.reagent_list)
@@ -252,17 +252,17 @@ CAPABILITIES(/obj/machinery/sleeper)
 // ---- the window's buttons ----
 
 /// The occupant is alive (the injectors refuse the dead).
-/obj/machinery/sleeper/proc/occupant_alive(datum/act/op/A)
+/obj/machinery/sleeper/proc/occupant_alive(datum/act/op/A) /*returns: path*/
 	var/mob/living/occupant = occupant_of(src)
 	return (occupant?.stat != DEAD) ? null : MSG(sleeper/dead_occupant)
 
 /// The occupant is in good enough condition for the sleeper to help.
-/obj/machinery/sleeper/proc/occupant_viable(datum/act/op/A)
+/obj/machinery/sleeper/proc/occupant_viable(datum/act/op/A) /*returns: path*/
 	var/mob/living/occupant = occupant_of(src)
 	return (occupant && occupant.vitality() > 0) ? null : MSG(sleeper/too_far_gone)
 
 /// The occupant does not already carry max_chem of the chemical the button names, once the dose is in.
-/obj/machinery/sleeper/proc/chem_room(datum/act/op/A)
+/obj/machinery/sleeper/proc/chem_room(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	var/amount = A.args["amount"]
 	var/chemid = A.args["chemid"]
@@ -272,7 +272,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 
 /// A chemical button: `amount` units of `chemid` into the occupant, when it is one of the doses and one of the chemicals the sleeper lists, and the
 /// occupant does not already carry max_chem of it. A chemical the sleeper does not list is a forged press: refused and told to the admins.
-/obj/machinery/sleeper/proc/inject_chosen(datum/act/op/A, amount, chemid)
+/obj/machinery/sleeper/proc/inject_chosen(datum/act/op/A, amount as num, chemid) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	if(!occupant?.reagents || !(amount in amounts))
@@ -290,8 +290,8 @@ CAPABILITIES(/obj/machinery/sleeper)
 	return OP_OK
 
 /// The stasis choice the window asked for: the rate it names holds the occupant while the sleeper works.
-/obj/machinery/sleeper/proc/set_stasis_choice(datum/act/op/A)
-	var/choice = A.step_value("stasis")
+/obj/machinery/sleeper/proc/set_stasis_choice(datum/act/op/A) as num
+	var/choice = text_or_null(A.step_value("stasis"))
 	if(!(choice in stasis_choices))
 		return OP_REFUSED
 	set_stasis_rate(stasis_choices[choice])
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/sleeper/proc/ui_data_part_sleeper(datum/act/eval/A)
+/obj/machinery/sleeper/proc/ui_data_part_sleeper(datum/act/eval/A) as /list /*returns: list(text = list(list(text = null|num|text))|list(text = list(text = json)|null|num|text)|null|num|text)*/
 	var/mob/living/carbon/human/occupant = occupant_of(src)
 	var/list/data = list()
 	data["hasOccupant"] = occupant ? 1 : 0
@@ -327,42 +327,31 @@ CAPABILITIES(/obj/machinery/sleeper)
 		occupantData["critical"] = occupant.is_critical()
 		var/datum/diagnosis/D = occupant.diagnose(/datum/diagnostic_profile/automation)
 		occupantData["diagnosis"] = D.report_data()
+		var/kelvin = D.temperature + T0C
+		var/rate = D.heart_rate
 		spent(D)
 		occupantData["hasBlood"] = 0
-		occupantData["bodyTemperature"] = occupant.body_temperature()
+		occupantData["bodyTemperature"] = kelvin
 		occupantData["maxTemp"] = SLEEPER_TEMPERATURE_BAR_MAX
 		// Because we can put simple_animals in here, we need to do something tricky to get things working nice
 		occupantData["temperatureSuitability"] = 0 // 0 is the baseline
 		if(ishuman(occupant) && occupant.species)
-			// I wanna do something where the bar gets bluer as the temperature gets lower
-			// For now, I'll just use the standard format for the temperature status
-			var/datum/species/sp = occupant.species
-			if(occupant.body_temperature() < sp.cold_level_3)
-				occupantData["temperatureSuitability"] = -3
-			else if(occupant.body_temperature() < sp.cold_level_2)
-				occupantData["temperatureSuitability"] = -2
-			else if(occupant.body_temperature() < sp.cold_level_1)
-				occupantData["temperatureSuitability"] = -1
-			else if(occupant.body_temperature() > sp.heat_level_3)
-				occupantData["temperatureSuitability"] = 3
-			else if(occupant.body_temperature() > sp.heat_level_2)
-				occupantData["temperatureSuitability"] = 2
-			else if(occupant.body_temperature() > sp.heat_level_1)
-				occupantData["temperatureSuitability"] = 1
+			var/mob/living/carbon/human/patient = occupant
+			occupantData["temperatureSuitability"] = patient.medical_temperature_band(kelvin)
 		else if(isanimal(occupant))
 			var/mob/living/simple_mob/silly = occupant
-			if(silly.body_temperature() < silly.minbodytemp)
+			if(kelvin < silly.minbodytemp)
 				occupantData["temperatureSuitability"] = -3
-			else if(silly.body_temperature() > silly.maxbodytemp)
+			else if(kelvin > silly.maxbodytemp)
 				occupantData["temperatureSuitability"] = 3
 		// Blast you, imperial measurement system
-		occupantData["btCelsius"] = occupant.body_temperature() - T0C
-		occupantData["btFaren"] = ((occupant.body_temperature() - T0C) * (9.0/5.0))+ 32
+		occupantData["btCelsius"] = kelvin - T0C
+		occupantData["btFaren"] = ((kelvin - T0C) * (9.0/5.0))+ 32
 
 		// I'm not sure WHY you'd want to put a simple_animal in a sleeper, but precedent is precedent
 		// Runtime is aptly named, isn't she?
 		if(ishuman(occupant) && !(NO_BLOOD in occupant.species.flags) && occupant.vessel)
-			occupantData["pulse"] = occupant.get_pulse(GETPULSE_TOOL)
+			occupantData["pulse"] = isnull(rate) ? null : num2text(rate)
 			occupantData["hasBlood"] = 1
 			var/blood_volume = round(occupant.vessel.get_reagent_amount(REAGENT_ID_BLOOD))
 			occupantData["bloodLevel"] = blood_volume
@@ -390,7 +379,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 			break
 	data["stasis"] = stasis_level_name
 
-	var/list/chemicals = list()
+	var/list/chemicals /*: list(list(text = null|num|text)) */ = list()
 	for(var/re in available_chemicals)
 		var/datum/reagent/temp = SSchemistry.ready().chemical_reagents[re]
 		if(temp)
@@ -418,7 +407,7 @@ CAPABILITIES(/obj/machinery/sleeper)
 /obj/machinery/sleeper/survival_pod
 	stasis_rate = 0.01 //Just one setting: complete stasis
 
-/obj/machinery/sleeper/survival_pod/proc/calibrate_survival_parts()
+/obj/machinery/sleeper/survival_pod/proc/calibrate_survival_parts() as null
 	RefreshParts(1)
 
 #undef SLEEPER_DIALYSIS_UNITS

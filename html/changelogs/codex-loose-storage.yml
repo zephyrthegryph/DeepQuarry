@@ -1,0 +1,15 @@
+author: "Codex"
+delete-after: true
+changes:
+  - qol: "Open lockers and crates expose their grid items on the floor for normal interactions."
+  - balance: "Heavy loads slow pulling. Packed containers include their cargo."
+  - bugfix: "Hover text follows the pointer and clears stale targets."
+  - qol: "Floating windows no longer snap to the game panel. Drag near the seam to dock."
+  - qol: "Inspect actions refresh as availability changes and give clearer reach feedback."
+  - bugfix: "Restored the FluffStation interface when mouse tracking caused Dream Seeker to load its default layout."
+  - bugfix: "Moving an open locker or crate over loose items adds them to its grid. Stowing a held item clears the hand display."
+  - balance: "Pulling accounts for stack size, nested cargo and the fraction of occupied locker or crate cells."
+  - bugfix: "Fixed missing selection labels in dropdowns, including belly and item modes."
+  - qol: "Increased the initial belly panel size and reduced window opening delays."
+  - bugfix: "Escape closes a floating window from a focused input on the first press."
+  - bugfix: "Restored the overhead progress bar during ingestion."

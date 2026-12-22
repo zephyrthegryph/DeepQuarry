@@ -1,9 +1,9 @@
 //This file was auto-corrected by findeclaration.exe on 25.5.2012 20:42:32
 
-GLOBAL_LIST_EMPTY(cultwords)
-GLOBAL_VAR_INIT(runedec, 0)
-GLOBAL_LIST_INIT(engwords, list("travel", "blood", "join", "hell", "destroy", "technology", "self", "see", "other", "hide"))
-GLOBAL_LIST_INIT(rnwords, list("ire","ego","nahlizet","certum","veri","jatkaa","mgar","balaq", "karazet", "geeri"))
+GLOBAL_LIST_EMPTY(cultwords) //: list(text = text)
+GLOBAL_VAR_INIT(runedec, 0) //: num|null
+GLOBAL_LIST_INIT(engwords, list("travel", "blood", "join", "hell", "destroy", "technology", "self", "see", "other", "hide")) //: list(text)
+GLOBAL_LIST_INIT(rnwords, list("ire","ego","nahlizet","certum","veri","jatkaa","mgar","balaq", "karazet", "geeri")) //: list(text)
 
 ADMIN_VERB(check_words, R_ADMIN|R_EVENT, "Check Rune Words", "Check the rune-word meaning.", ADMIN_CATEGORY_SECRETS) // -- Urist
 	if(!GLOB.cultwords["travel"])
@@ -11,8 +11,8 @@ ADMIN_VERB(check_words, R_ADMIN|R_EVENT, "Check Rune Words", "Check the rune-wor
 	for (var/word, rune in GLOB.engwords)
 		to_chat(user, "[rune] is [word]")
 
-/proc/runerandom() //randomizes word meaning
-	var/list/runewords = GLOB.rnwords.Copy() // GLOB.rnwords stays the full set; the words are handed out from a copy
+/proc/runerandom() as null //randomizes word meaning
+	var/list/runewords /*: list(text) */ = GLOB.rnwords.Copy() // GLOB.rnwords stays the full set; the words are handed out from a copy
 	for (var/word in GLOB.engwords)
 		GLOB.cultwords[word] = pick(runewords)
 		runewords -= GLOB.cultwords[word]
@@ -25,11 +25,11 @@ ADMIN_VERB(check_words, R_ADMIN|R_EVENT, "Check Rune Words", "Check the rune-wor
 	var/visibility = 0 as num
 	layer = TURF_LAYER
 
-	var/word1
-	var/word2
-	var/word3
+	var/word1 //: text|null
+	var/word2 //: text|null
+	var/word3 //: text|null
 	var/image/blood_image
-	var/list/converting
+	var/list/converting //: list(/mob|/datum/mind)
 
 // Places these combos are mentioned: this file - twice in the rune code, once in imbued tome, once in tome's HTML runes.dm - in the imbue rune code. If you change a combination - dont forget to change it everywhere.
 
@@ -62,7 +62,7 @@ ADMIN_VERB(check_words, R_ADMIN|R_EVENT, "Check Rune Words", "Check the rune-wor
 // join hide technology - stun rune. Rune color: bright pink.
 REGISTRY_MEMBERSHIP(/obj/effect/rune, REGISTRY_RUNES)
 
-/obj/effect/rune/proc/make_blood_image()
+/obj/effect/rune/proc/make_blood_image() as null
 	blood_image = image(loc = src)
 	blood_image.override = 1
 
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/effect/rune)
 	ref_many(nameof(converting))
 
 /// Old attackby: a cultist's tome undoes the rune.
-/obj/effect/rune/proc/interaction_erase_rune(datum/act/op/A)
+/obj/effect/rune/proc/interaction_erase_rune(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!iscultist(user))
 		return OP_PASS
@@ -101,20 +101,20 @@ CAPABILITIES(/obj/effect/rune)
 	return OP_PASS
 
 /// Old attackby: a null rod disrupts the rune.
-/obj/effect/rune/proc/interaction_nullrod_rune(datum/act/op/A)
+/obj/effect/rune/proc/interaction_nullrod_rune(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You disrupt the vile magic with the deadening field of the null rod!"))
 	consume(src, user)
 	return OP_PASS
 
 /// Old attack_hand, as an op: speak the rune's words. The touch is used up whatever the rune does.
-/obj/effect/rune/proc/interaction_invoke_rune(datum/act/op/A)
+/obj/effect/rune/proc/interaction_invoke_rune(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	invoke_rune_words(user)
 	return OP_OK
 
 /// Speaks the rune's words.
-/obj/effect/rune/proc/invoke_rune_words(mob/living/user)
+/obj/effect/rune/proc/invoke_rune_words(mob/living/user) as num
 	. = TRUE
 	if(!iscultist(user))
 		to_chat(user, "You can't mouth the arcane scratchings without fumbling over them.")
@@ -175,16 +175,16 @@ CAPABILITIES(/obj/effect/rune)
 	else
 		return fizzle(user)
 
-/obj/effect/rune/proc/fizzle(mob/living/user)
+/obj/effect/rune/proc/fizzle(mob/living/user) as null
 	if(istype(src,/obj/effect/rune))
 		user.say(pick("Hakkrutju gopoenjim.", "Nherasai pivroiashan.", "Firjji prhiv mazenhor.", "Tanah eh wakantahe.", "Obliyae na oraie.", "Miyf hon vnor'c.", "Wakabai hij fen juswix."))
 	else
 		user.whisper(pick("Hakkrutju gopoenjim.", "Nherasai pivroiashan.", "Firjji prhiv mazenhor.", "Tanah eh wakantahe.", "Obliyae na oraie.", "Miyf hon vnor'c.", "Wakabai hij fen juswix."))
-	for (var/mob/V in viewers(src))
+	for (var/mob/V in exterior_viewers(src))
 		V.show_message(span_warning("The markings pulse with a small burst of light, then fall dark."), 3, span_warning("You hear a faint fizzle."), 2)
 	return
 
-/obj/effect/rune/proc/check_icon()
+/obj/effect/rune/proc/check_icon() as null
 	set_icon(get_uristrune_cult(word1, word2, word3))
 
 /obj/item/book/tome
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/effect/rune)
 	w_class = ITEMSIZE_SMALL
 	unique = 1
 	var/tomedat = "" as text
-	var/list/words
+	var/list/words //: list(text = text)
 	occult_tier = 1
 
 	tomedat = {"<html>
@@ -298,13 +298,13 @@ CAPABILITIES(/obj/effect/rune)
 				</html>
 				"}
 
-/obj/item/book/tome/proc/learn_cultwords()
+/obj/item/book/tome/proc/learn_cultwords() as null
 	if(!GLOB.cultwords["travel"])
 		runerandom()
 	for(var/V in GLOB.cultwords)
 		words[GLOB.cultwords[V]] = V
 
-/obj/item/book/tome/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/book/tome/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	add_attack_logs(user,M,"Hit with [name]")
 
 	if(isobserver(M))
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/effect/rune)
 	if(iscultist(M))
 		return ITEM_INTERACT_FAILURE
 	M.injure(INJURY_BURN, rand(5, 20), source = src) //really lucky - 5 hits for a crit
-	for(var/mob/O in viewers(M, null))
+	for(var/mob/O in exterior_viewers(M, null))
 		O.show_message(span_warning("\The [user] beats \the [M] with \the [src]!"), 1)
 	to_chat(M, span_danger("You feel searing heat inside!"), type = MESSAGE_TYPE_WARNING)
 	return ITEM_INTERACT_SUCCESS
@@ -335,12 +335,12 @@ CAPABILITIES(/obj/item/book/tome)
 	op("scribe", ai(), takes("english", "chosen_rune", "destination"), wait(5 SECONDS), then(PROC_REF(rune_drawn)))
 
 /// The tome menu is asked only when the book can be opened at all (the same checks as tome_menu_refused, silently).
-/obj/item/book/tome/proc/tome_menu_ready(datum/act/op/A)
+/obj/item/book/tome/proc/tome_menu_ready(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	return !(!user.canmove || user.stat || user.restrained() || occult_tier > 1 || !iscultist(user) || !istype(user.loc, /turf))
 
 /// TRUE when the tome cannot open its menu for the user; with `speak` the user is told why.
-/obj/item/book/tome/proc/tome_menu_refused(mob/living/user, speak)
+/obj/item/book/tome/proc/tome_menu_refused(mob/living/user, speak as num) as num
 	if(!user.canmove || user.stat || user.restrained())
 		return TRUE
 	if(occult_tier > 1) //This is a low tier book. If it's a higher tier, use ITS parent call instead of  continuing.
@@ -365,11 +365,11 @@ CAPABILITIES(/obj/item/book/tome)
 	return FALSE
 
 /// Old attack_self: the menu's answer.
-/obj/item/book/tome/proc/interaction_tome(datum/act/op/A)
+/obj/item/book/tome/proc/interaction_tome(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	if(tome_menu_refused(user, TRUE))
 		return
-	var/datum/prompt/answer = A.answer
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return
 	switch(answer.value)
@@ -379,17 +379,17 @@ CAPABILITIES(/obj/item/book/tome)
 		if("Scribe a rune")
 			tome_scribe(user)
 
-/obj/item/book/tome/proc/tome_scribe(mob/living/user)
+/obj/item/book/tome/proc/tome_scribe(mob/living/user) as null
 	if(user.get_active_hand() != src)
 		return
-	var/list/english = list()
+	var/list/english /*: list(text = text) */ = list()
 	for (var/entry in words)
 		if (words[entry] != entry)
 			english[words[entry]] = entry
-	var/list/scribewords = list("none")
-	var/list/dictionary = GLOB.tome_rune_dictionary
+	var/list/scribewords /*: list(text) */ = list("none")
+	var/list/dictionary /*: list(text = list(text)) */ = GLOB.tome_rune_dictionary
 	for (var/entry in dictionary)
-		var/list/required = dictionary[entry]
+		var/list/required /*: list(text) */ = dictionary[entry]
 		if (length(english & required) == required.len)
 			scribewords += entry
 	open_request(src, /datum/prompt/choice/tome_rune, PROC_REF(rune_picked), answerer = user, subject = src, english = english, choices = scribewords)
@@ -401,12 +401,12 @@ CAPABILITIES(/obj/item/book/tome)
 	timeout = 0
 	ask_flags = ASK_HELD | ASK_CAPABLE
 	/// English word -> the round's rune word, for the words this tome knows.
-	var/list/english
+	var/list/english //: list(text)
 	/// The rune a destination word is asked for.
-	var/chosen_rune
+	var/chosen_rune //: text|null
 
 /// The words each rune needs.
-GLOBAL_LIST_INIT(tome_rune_dictionary, list(
+GLOBAL_LIST_INIT(tome_rune_dictionary, list( //: list(text = list(text))
 	"convert" = list("join","blood","self"),
 	"wall" = list("destroy","travel","self"),
 	"blood boil" = list("destroy","see","blood"),
@@ -433,7 +433,7 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 	"teleport other" = list("travel","other")
 ))
 
-/obj/item/book/tome/proc/rune_picked(datum/act/request/A)
+/obj/item/book/tome/proc/rune_picked(datum/act/request/A) as null
 	var/datum/prompt/choice/tome_rune/asked = A.answer
 	if(!asked)
 		return
@@ -447,20 +447,20 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 		return
 	begin_drawing(user, asked.english, chosen_rune, null)
 
-/obj/item/book/tome/proc/destination_picked(datum/act/request/A)
+/obj/item/book/tome/proc/destination_picked(datum/act/request/A) as null
 	var/datum/prompt/choice/tome_rune/asked = A.answer
 	if(!asked)
 		return
 	begin_drawing(asked.answerer, asked.english, asked.chosen_rune, asked.value)
 
-/obj/item/book/tome/proc/begin_drawing(mob/living/user, list/english, chosen_rune, destination)
-	for (var/mob/V in viewers(src))
+/obj/item/book/tome/proc/begin_drawing(mob/living/user, list/english, chosen_rune, destination) as null
+	for (var/mob/V in exterior_viewers(src))
 		V.show_message(span_danger("\The [user] slices open a finger and begins to chant and paint symbols on the floor."), 3, span_danger("You hear chanting."), 2, chat_type = MESSAGE_TYPE_INFO)
 	to_chat(user, span_danger("You slice open one of your fingers and begin drawing a rune on the floor whilst chanting the ritual that binds your life essence with the dark arcane energies flowing through the surrounding world."), type = MESSAGE_TYPE_INFO)
 	user.injure(INJURY_CUT, (rand(9)+1)/10, user.hand ? BP_L_HAND : BP_R_HAND, src) // 0.1 to 1.0 damage
 	perform_op(user, src, "scribe", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("english" = english, "chosen_rune" = chosen_rune, "destination" = destination))
 
-/obj/item/book/tome/proc/rune_drawn(datum/act/op/T)
+/obj/item/book/tome/proc/rune_drawn(datum/act/op/T) as num
 	var/mob/living/user = T.actor
 	var/list/english = T.arg("english")
 	var/chosen_rune = T.arg("chosen_rune")
@@ -476,8 +476,8 @@ GLOBAL_LIST_INIT(tome_rune_dictionary, list(
 	R.word2 = english[required[2]]
 	R.word3 = english[required[3]]
 	R.check_icon()
-	var/mob/living/carbon/human/H = user
-	if(istype(H))
+	if(istype(user, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = user
 		R.add_blooddna(H.dna, H)
 	return OP_OK
 
@@ -503,30 +503,30 @@ CAPABILITIES(/obj/item/book/tome/imbued)
 		asks(/datum/prompt/choice/imbued_rune, fields = list("question" = "Select the last rune", "choices" = list("ire", "ego", "nahlizet", "certum", "veri", "jatkaa", "balaq", "mgar", "karazet", "geeri")), step = "beacon", when_proc = PROC_REF(imbued_needs_beacon)),
 		then(PROC_REF(interaction_imbued)))
 
-GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armor", "convert", "tear in reality", "emp", "drain", "seer", "raise", "obscure", "reveal", "astral journey", "manifest", "imbue talisman", "sacrifice", "wall", "freedom", "cultsummon", "deafen", "blind", "bloodboil", "communicate", "stun"))
+GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armor", "convert", "tear in reality", "emp", "drain", "seer", "raise", "obscure", "reveal", "astral journey", "manifest", "imbue talisman", "sacrifice", "wall", "freedom", "cultsummon", "deafen", "blind", "bloodboil", "communicate", "stun")) //: list(text)
 
 /// Old attack_self: the admin tome scribes working runes at once. Its parent's self-use did nothing at this tier.
-/obj/item/book/tome/imbued/proc/imbued_askable(datum/act/op/A)
+/obj/item/book/tome/imbued/proc/imbued_askable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return user && !(src.cultistsonly && !iscultist(user))
 
-/obj/item/book/tome/imbued/proc/imbued_rune_choices(datum/act/op/A)
+/obj/item/book/tome/imbued/proc/imbued_rune_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return GLOB.imbued_rune_choices
 
 /// A teleport or item-port rune takes a last word.
-/obj/item/book/tome/imbued/proc/imbued_needs_beacon(datum/act/op/A)
+/obj/item/book/tome/imbued/proc/imbued_needs_beacon(datum/act/op/A) as num
 	var/rune = A.step_value("rune")
 	return rune == "teleport" || rune == "itemport"
 
 /// The moment the rune question opens (before it is answered, as the old self-use did): the rune words are set and a lack of room is told.
-/obj/item/book/tome/imbued/proc/rune_question_opening(datum/act/op/A)
+/obj/item/book/tome/imbued/proc/rune_question_opening(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!GLOB.cultwords["travel"])
 		runerandom()
 	if(!istype(user.loc, /turf))
 		to_chat(user, span_notice("You do not have enough space to write a proper rune."))
 
-/obj/item/book/tome/imbued/proc/interaction_imbued(datum/act/op/A)
+/obj/item/book/tome/imbued/proc/interaction_imbued(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/rune = A.step_value("rune")
 	if(isnull(rune) || !imbued_askable(A))
@@ -548,7 +548,7 @@ GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armo
 	if(istype(tome))
 		tome.rune_question_opening(O)
 
-/obj/item/book/tome/imbued/proc/imbued_rune_chosen(mob/user, r, beacon)
+/obj/item/book/tome/imbued/proc/imbued_rune_chosen(mob/user, r, beacon) as null
 	var/obj/effect/rune/R = new /obj/effect/rune
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
@@ -701,17 +701,17 @@ GLOBAL_LIST_INIT(imbued_rune_choices, list("teleport", "itemport", "tome", "armo
 			R.forceMove(user.loc)
 			R.check_icon()
 
-/obj/effect/rune/wash(clean_types)
+/obj/effect/rune/wash(clean_types as num)
 	. = ..()
 	if (. || (clean_types & CLEAN_TYPE_RUNES))
 		consume(src)
 		return TRUE
 
 /// Every AI with a client sees this rune's blood image.
-/obj/effect/rune/proc/show_to_ais(datum/act/timer/A)
+/obj/effect/rune/proc/show_to_ais(datum/act/timer/A) as null
 	for(var/mob/living/silicon/ai/our_ai in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(our_ai.client)
 			client_images_add(our_ai.client, blood_image)
 
-/obj/item/book/tome/proc/build_words()
+/obj/item/book/tome/proc/build_words() as /list /*returns: list(text = text)*/
 	return list("ire" = "ire", "ego" = "ego", "nahlizet" = "nahlizet", "certum" = "certum", "veri" = "veri", "jatkaa" = "jatkaa", "balaq" = "balaq", "mgar" = "mgar", "karazet" = "karazet", "geeri" = "geeri")

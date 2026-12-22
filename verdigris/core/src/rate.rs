@@ -38,6 +38,7 @@
 /// per tick. Reading evaluates it at a time; crossing times are solved
 /// exactly.
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum RateModel {
     /// `clamp(v0 + rate * (t - t0), min, max)`.
     Linear {

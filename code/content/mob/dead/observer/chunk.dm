@@ -4,12 +4,12 @@
 // Allows ghosts to see turfs of non AREA_BLOCK_GHOST_SIGHT flagged areas within these chunks.
 
 /datum/chunk/ghost
-	var/list/hidden_areas
+	var/list/hidden_areas //: list(/area)
 
 CAPABILITIES(/datum/chunk/ghost)
 	ref_many(nameof(hidden_areas), /area)
 
-/datum/chunk/ghost/add(mob/observer/dead/ghost, add_images = TRUE)
+/datum/chunk/ghost/add(mob/observer/dead/ghost, add_images = TRUE as num)
 	if(add_images)
 		var/client/client = ghost.client
 		if(client)
@@ -20,7 +20,7 @@ CAPABILITIES(/datum/chunk/ghost)
 	if(changed && !updating)
 		update()
 
-/datum/chunk/ghost/remove(mob/observer/dead/ghost, remove_images = TRUE)
+/datum/chunk/ghost/remove(mob/observer/dead/ghost, remove_images = TRUE as num)
 	if(remove_images)
 		var/client/client = ghost.client
 		if(client)
@@ -30,7 +30,7 @@ CAPABILITIES(/datum/chunk/ghost)
 	if(visible > 0)
 		visible--
 
-/datum/chunk/ghost/acquireVisibleTurfs(list/invisible)
+/datum/chunk/ghost/acquireVisibleTurfs(list/invisible /*: list(/turf = /turf) */)
 
 	for(var/area/A in hidden_areas)
 
@@ -38,8 +38,8 @@ CAPABILITIES(/datum/chunk/ghost)
 			invisible[T] = T
 
 // Don't call the parernt, we work inverted!
-/datum/chunk/ghost/New(loc, x, y, z)
-	for(var/area/A in range(16, locate(x + 8, y + 8, z)))
+/datum/chunk/ghost/New(loc, x as num, y as num, z as num)
+	for(var/area/A in exterior_range(16, locate(x + 8, y + 8, z)))
 		if(A.flag_check(AREA_BLOCK_GHOST_SIGHT))
 			rel_add(src, nameof(hidden_areas), A)
 
@@ -51,14 +51,14 @@ CAPABILITIES(/datum/chunk/ghost)
 	src.y = y
 	src.z = z
 
-	for(var/turf/t in range(10, locate(x + 8, y + 8, z)))
+	for(var/turf/t in range(10, locate(x + 8, y + 8, z))) // the chunk indexes the raw cells of its own level; a canonical cell past a seam is in its own level's chunk
 		if(t.x >= x && t.y >= y && t.x < x + 16 && t.y < y + 16)
 			turfs[t] = t
 
 	acquireVisibleTurfs(obscuredTurfs)
 
 	// Removes turf that isn't in turfs.
-	obscuredTurfs &= turfs
+	obscuredTurfs = obscuredTurfs & turfs
 
 	visibleTurfs = turfs - obscuredTurfs
 
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/chunk/ghost)
 	// Removes turf that isn't in turfs.
 	newInvisibleTurfs &= turfs
 
-	var/list/visAdded = obscuredTurfs - newInvisibleTurfs
+	var/list/visAdded /*: list(/turf) */ = obscuredTurfs - newInvisibleTurfs
 	var/list/visRemoved = newInvisibleTurfs - obscuredTurfs
 
 	visibleTurfs = turfs - newInvisibleTurfs

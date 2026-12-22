@@ -23,12 +23,12 @@
 /// up immediately on inspection without bypassing the progression curve.
 #define SCENARIO_DEFAULT_SEVERITY 40
 
-/datum/medical_scenario/proc/apply(mob/living/carbon/human/H)
+/datum/medical_scenario/proc/apply(mob/living/carbon/human/H) as null
 	return
 
 /// Helper — spawn a condition on the named organ at the given severity.
 /// Idempotent; if the same type is already present, leaves it alone.
-/datum/medical_scenario/proc/_seed(mob/living/carbon/human/H, organ_tag, condition_type, severity = SCENARIO_DEFAULT_SEVERITY)
+/datum/medical_scenario/proc/_seed(mob/living/carbon/human/H, organ_tag as text, condition_type /*: path */, severity = SCENARIO_DEFAULT_SEVERITY as num) as /datum/affliction
 	var/obj/item/organ/target
 	if(organ_tag in list(O_HEART, O_LUNGS, O_BRAIN, O_LIVER, O_KIDNEYS, O_STOMACH, O_INTESTINE, O_SPLEEN, O_APPENDIX, O_EYES))
 		target = H.organ_in(organ_tag)
@@ -50,7 +50,7 @@
 /// Note: injury triggers may roll the matching affliction by themselves;
 /// scenarios still call `_seed` afterwards to guarantee the targeted
 /// affliction is present (it's idempotent).
-/datum/medical_scenario/proc/_apply_external_damage(mob/living/carbon/human/H, organ_tag, brute = 0, burn = 0, sharp = FALSE)
+/datum/medical_scenario/proc/_apply_external_damage(mob/living/carbon/human/H, organ_tag as text, brute = 0 as num, burn = 0 as num, sharp = FALSE as num) as null
 	if(!H.get_organ(organ_tag))
 		return
 	if(brute)
@@ -189,10 +189,10 @@
 // --- Verbs -------------------------------------------------------------
 
 /// List the curated scenarios, keyed by display label for tgui_input_list.
-/proc/_list_medical_scenarios()
-	var/list/L = list()
-	for(var/T in subtypesof(/datum/medical_scenario))
-		var/datum/medical_scenario/proto = T
+/proc/_list_medical_scenarios() as /list /*returns: list(text = path)*/
+	var/list/L /*: list(text = path) */ = list()
+	for(var/T /*: path /datum/medical_scenario */ in subtypesof(/datum/medical_scenario))
+		var/datum/medical_scenario/proto /*: path /datum/medical_scenario */ = T
 		var/label = "[initial(proto.name)] — [initial(proto.description)]"
 		L[label] = T
 	return L
@@ -202,7 +202,7 @@
 /// running the random variant has to diagnose the patient blind. The
 /// admin log always records the scenario name regardless — silent only
 /// affects what the runner sees in their own chat.
-/proc/_run_scenario(mob/admin_mob, datum/medical_scenario/scenario_path, silent = FALSE)
+/proc/_run_scenario(mob/admin_mob, datum/medical_scenario/scenario_path, silent = FALSE as num) as null
 	if(!admin_mob)
 		return
 	var/turf/T = get_turf(admin_mob)
@@ -222,7 +222,7 @@
 
 
 ADMIN_VERB(run_medical_scenario, R_DEBUG, "FluffStation Run Medical Scenario", "Spawn a test patient pre-loaded with a curated cascading-condition scenario.", ADMIN_CATEGORY_DEBUG)
-	var/list/options = _list_medical_scenarios()
+	var/list/options /*: list(text = path) */ = _list_medical_scenarios()
 	if(!length(options))
 		to_chat(user.mob, span_warning("No /datum/medical_scenario subtypes defined."))
 		return
@@ -238,13 +238,13 @@ ADMIN_VERB(run_medical_scenario, R_DEBUG, "FluffStation Run Medical Scenario", "
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/admin_verb/run_medical_scenario/proc/scenario_chosen(datum/act/request/A)
+/datum/admin_verb/run_medical_scenario/proc/scenario_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
 	if(!user)
 		return
-	var/list/options = _list_medical_scenarios()
+	var/list/options /*: list(text = path) */ = _list_medical_scenarios()
 	if(!length(options))
 		to_chat(user.mob, span_warning("No /datum/medical_scenario subtypes defined."))
 		return
@@ -256,7 +256,7 @@ ADMIN_VERB(run_medical_scenario, R_DEBUG, "FluffStation Run Medical Scenario", "
 
 
 ADMIN_VERB(run_random_medical_scenario, R_DEBUG, "FluffStation Run Random Medical Scenario", "Spawn a test patient with one of the curated scenarios picked at random.", ADMIN_CATEGORY_DEBUG)
-	var/list/all_types = subtypesof(/datum/medical_scenario)
+	var/list/all_types /*: list(path) */ = subtypesof(/datum/medical_scenario)
 	if(!length(all_types))
 		to_chat(user.mob, span_warning("No /datum/medical_scenario subtypes defined."))
 		return

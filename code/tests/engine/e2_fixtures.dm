@@ -12,7 +12,7 @@ MSG_DEF_SELF(e2/no_name, "It needs a name first.")
 
 // A headless interactive transport for the input-kind fixture. Production obj topic
 // admission still checks its normal tgui gate, including the actual actor's distance.
-/mob/living/simple_mob/e0_fixture/e2_topic_actor/default_can_use_tgui_topic(src_object)
+/mob/living/simple_mob/e0_fixture/e2_topic_actor/default_can_use_tgui_topic(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	if(incapacitated())
@@ -29,7 +29,7 @@ MSG_DEF_SELF(e2/no_name, "It needs a name first.")
 	name = "e2 cloth"
 
 /// Used on itself in hand: the in_hand() binding.
-/obj/item/e2_cloth/proc/note_polish(datum/act/op/A)
+/obj/item/e2_cloth/proc/note_polish(datum/act/op/A) as num
 	polished++
 	return OP_OK
 
@@ -49,8 +49,8 @@ CAPABILITIES(/obj/item/e2_cloth)
 	var/slid = 0
 	var/peeked = 0
 	var/escaped = 0
-	var/label_text
-	var/last_ping
+	var/label_text //: text|null
+	var/last_ping //: num|null
 
 
 CAPABILITIES(/obj/e2_box)
@@ -63,31 +63,31 @@ CAPABILITIES(/obj/e2_box)
 	op("ping", topic("ping", arg("n", int(0, 9))), then(PROC_REF(note_ping)))
 	op("escape", inside(), priority(above("open")), then(PROC_REF(note_escape)))
 
-/obj/e2_box/proc/note_pry(datum/act/op/A)
+/obj/e2_box/proc/note_pry(datum/act/op/A) as num
 	pried++
 	return OP_OK
 
-/obj/e2_box/proc/note_key(datum/act/op/A)
+/obj/e2_box/proc/note_key(datum/act/op/A) as num
 	keys++
 	return OP_OK
 
-/obj/e2_box/proc/note_slide(datum/act/op/A)
+/obj/e2_box/proc/note_slide(datum/act/op/A) as num
 	slid++
 	return OP_OK
 
-/obj/e2_box/proc/note_peek(datum/act/op/A)
+/obj/e2_box/proc/note_peek(datum/act/op/A) as num
 	peeked++
 	return OP_OK
 
-/obj/e2_box/proc/apply_label(datum/act/op/A, text)
+/obj/e2_box/proc/apply_label(datum/act/op/A, text as text) as num
 	label_text = text
 	return OP_OK
 
-/obj/e2_box/proc/note_ping(datum/act/op/A, n)
+/obj/e2_box/proc/note_ping(datum/act/op/A, n) as num
 	last_ping = n
 	return OP_OK
 
-/obj/e2_box/proc/note_escape(datum/act/op/A)
+/obj/e2_box/proc/note_escape(datum/act/op/A) as num
 	escaped++
 	return OP_OK
 
@@ -104,12 +104,12 @@ CAPABILITIES(/obj/e2_vault)
 /// A machine whose op spends and asks: costs are reserved only after the answer.
 /obj/e2_machine
 	name = "e2 machine"
-	var/label_text
+	var/label_text //: text|null
 
 CAPABILITIES(/obj/e2_machine)
 	op("rename", ui_act("rename"), costs(RES_DARK_ENERGY, 5), asks(/datum/prompt/text, fields = list("question" = "What is it called?")), then(PROC_REF(apply_name)), logs(LOG_GAME))
 
-/obj/e2_machine/proc/apply_name(datum/act/op/A)
+/obj/e2_machine/proc/apply_name(datum/act/op/A) as num
 	var/datum/prompt/R = A.answer
 	label_text = R.value
 	return OP_OK
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/e2_lever)
 
 #endif
 
-/obj/e2_box/proc/set_sealed(value)
+/obj/e2_box/proc/set_sealed(value as num) as num
 	if(TRACKED_UNCHANGED(sealed, value))
 		return FALSE
 	sealed = value

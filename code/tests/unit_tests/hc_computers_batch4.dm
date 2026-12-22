@@ -3,7 +3,7 @@
 // ---- messaging monitor ----
 
 /// A console linked to a message server with a known key.
-/datum/unit_test/hc_computers/proc/hc_monitor()
+/datum/unit_test/hc_computers/proc/hc_monitor() as /obj/machinery/computer/message_monitor
 	var/obj/machinery/message_server/S = allocate(/obj/machinery/message_server, get_step(hc_spot(), NORTH))
 	S.set_grid_power(TRUE)
 	S.set_broken_condition(FALSE)

@@ -3,7 +3,7 @@
 // which a flat picture does not show.
 
 /// Sets `var_name` of H to `value` the way the game does (its setter when it has one).
-/datum/unit_test/proc/hd_set(mob/living/carbon/human/H, var_name, value)
+/datum/unit_test/proc/hd_set(mob/living/carbon/human/H, var_name as text, value /*: /datum/sprite_accessory */) as null
 	if(hascall(H, "set_[var_name]"))
 		call(H, "set_[var_name]")(value)
 	else
@@ -11,7 +11,7 @@
 
 /// The rows of H: one md5 of the picture's pixels per facing (not of its PNG, whose palette is not part of the look) and the off-plane
 /// layers. The draw runs by itself after every turn: nothing here asks for it.
-/datum/unit_test/proc/hd_rows(mob/living/carbon/human/H)
+/datum/unit_test/proc/hd_rows(mob/living/carbon/human/H) as /list
 	. = list()
 	var/start_dir = H.dir
 	for(var/d in list(SOUTH, NORTH, EAST, WEST))
@@ -39,7 +39,7 @@
 	. += plane_rows
 
 /// A full outfit, one item in every drawn slot.
-/datum/unit_test/proc/hd_dress(mob/living/carbon/human/H)
+/datum/unit_test/proc/hd_dress(mob/living/carbon/human/H) as null
 	var/list/outfit = list(
 		SLOT_ID_UNIFORM = /obj/item/clothing/under/color/grey,
 		SLOT_ID_SHOES = /obj/item/clothing/shoes/black,
@@ -59,7 +59,7 @@
 		var/path = outfit[slot]
 		H.equip_to_slot_or_del(new path(H), slot)
 
-/datum/unit_test/proc/hd_body(list/got, name, species = SPECIES_HUMAN)
+/datum/unit_test/proc/hd_body(list/got, name as text, species = SPECIES_HUMAN as text) as /mob/living/carbon/human
 	log_test("human draw: making [name]")
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	H.set_species(species)
@@ -78,7 +78,7 @@
 	TEST_ASSERT(jointext(hd_rows(bare), " ") != jointext(first, " "), "the draw sees clothes")
 
 /// The rows of a new human in a profile look and a full outfit, with the RNG seeded the same each time.
-/datum/unit_test/proc/hd_dressed_rows()
+/datum/unit_test/proc/hd_dressed_rows() as /list
 	rand_seed(test_seed_for("human_draw_deterministic"))
 	var/mob/living/carbon/human/H = hd_body(list(), "dressed")
 	profile_dress(H, -40)
@@ -86,7 +86,7 @@
 	return hd_rows(H)
 
 /// The flat picture of H facing south: what a redraw changes.
-/datum/unit_test/proc/hd_picture(mob/living/carbon/human/H)
+/datum/unit_test/proc/hd_picture(mob/living/carbon/human/H) as text
 	refresh_flush()
 	return md5(icon2base64(getFlatIcon(H, SOUTH)))
 
@@ -119,7 +119,7 @@
 	test_driver_end()
 
 /// TRUE when the layer has no visible pixel facing `facing`: its own icon and every part it is made of (emissive blockers are not part of the picture).
-/datum/unit_test/proc/hd_blank_facing(image/I, facing)
+/datum/unit_test/proc/hd_blank_facing(image/I, facing as num) as num
 	if(I.icon)
 		var/icon/frame = icon(I.icon, I.icon_state, facing)
 		for(var/x in 1 to frame.Width())

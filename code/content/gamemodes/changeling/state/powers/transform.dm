@@ -6,11 +6,11 @@
 	verbpath = /mob/proc/changeling_transform
 
 //Change our DNA to that of somebody we've absorbed.
-/mob/proc/changeling_transform()
+/mob/proc/changeling_transform() as num
 
 	return changeling_transform_review()
 
-/mob/proc/changeling_transform_review(answered = FALSE, reply)
+/mob/proc/changeling_transform_review(answered = FALSE as num, reply) as num
 	var/datum/changeling/changeling = changeling_power(5,1,0)
 	if(!changeling)
 		return
@@ -19,7 +19,7 @@
 		to_chat(src, span_warning("Transforming here would be a bad idea."))
 		return 0
 
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/datum/absorbed_dna/DNA in changeling.absorbed_dna)
 		names += "[DNA.name]"
 
@@ -74,7 +74,7 @@
 	return TRUE
 
 /// Replay the current changeling state and choices after an accepted native answer.
-/mob/proc/changeling_transform_answered(datum/act/request/context)
+/mob/proc/changeling_transform_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	changeling_transform_review(TRUE, context.answer.value)

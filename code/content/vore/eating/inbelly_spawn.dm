@@ -1,4 +1,4 @@
-/mob/living/proc/inbelly_spawn_prompt(client/potential_prey)
+/mob/living/proc/inbelly_spawn_prompt(client/potential_prey) as null
 	if(!potential_prey || !istype(potential_prey))		// Did our prey cease to exist?
 		return
 	// Are we cool with this prey spawning in at all? The pred answers, then the prey confirms.
@@ -15,8 +15,8 @@
 	parent_type = /datum/prompt_workflow
 	var/mob/living/actor
 	/// Same identity lookup as the old flow's parked client, without retaining a client.
-	var/prey_ckey
-	var/prey_name
+	var/prey_ckey as text|null
+	var/prey_name as text|null
 	var/obj/belly/belly
 	var/belly_selected = FALSE as num
 	var/absorbed = FALSE as num
@@ -40,6 +40,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	return value == FALSE && !accept_no ? null : review.why_not()
 
 /datum/prompt/choice/inbelly_spawn
+	value = null //: /obj/belly|null
 	timeout = 0
 
 /datum/prompt/choice/inbelly_spawn/recheck_extra()
@@ -55,40 +56,40 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 /datum/inbelly_spawn_review/proc/prey_client() as /client
 	return GLOB.directory[prey_ckey]
 
-/datum/inbelly_spawn_review/proc/why_not()
+/datum/inbelly_spawn_review/proc/why_not() as text
 	return QDELETED(actor) || !prey_client() || (belly_selected && QDELETED(belly)) ? "gone" : null
 
-/datum/inbelly_spawn_review/proc/start()
+/datum/inbelly_spawn_review/proc/start() as null
 	if(why_not())
 		retire()
 		return
 	run_review_step(PROC_REF(start_step))
 
-/datum/inbelly_spawn_review/proc/run_review_step(step, datum/act/request/A)
+/datum/inbelly_spawn_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("inbelly spawn step [step]: [result.error]")
 		stopped("error")
 
-/datum/inbelly_spawn_review/proc/stopped(reason)
+/datum/inbelly_spawn_review/proc/stopped(reason as text) as null
 	notify_stopped(reason)
 	retire()
 
-/datum/inbelly_spawn_review/proc/failed_answer(datum/request/R)
+/datum/inbelly_spawn_review/proc/failed_answer(datum/request/R) as null
 	if(QDELETED(actor) || (R.answerer_expected && QDELETED(R.answerer)))
 		stopped("gone")
 		return
 	stopped(isnull(R.value) ? "cancelled" : R.last_error)
 
-/datum/inbelly_spawn_review/proc/start_step()
+/datum/inbelly_spawn_review/proc/start_step() as null
 	stage = "accept"
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(accepted), answerer = actor, asker = actor, question = "[prey_name] wants to spawn in one of your bellies. Do you accept?")
 
-/datum/inbelly_spawn_review/proc/accepted(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/accepted(datum/act/request/A) as null
 	run_review_step(PROC_REF(accepted_step), A)
 
-/datum/inbelly_spawn_review/proc/accepted_step(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/accepted_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -100,10 +101,10 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	stage = "belly"
 	open_request(src, /datum/prompt/choice/inbelly_spawn, PROC_REF(belly_picked), answerer = actor, asker = actor, title = "Belly Choice", question = "Choose Target Belly", choices = actor.vore_organs)
 
-/datum/inbelly_spawn_review/proc/belly_picked(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/belly_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(belly_picked_step), A)
 
-/datum/inbelly_spawn_review/proc/belly_picked_step(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/belly_picked_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -118,7 +119,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		return
 	ask_absorbed()
 
-/datum/inbelly_spawn_review/proc/digest_confirmed(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/digest_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -127,27 +128,27 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		return
 	run_review_step(PROC_REF(ask_absorbed))
 
-/datum/inbelly_spawn_review/proc/ask_absorbed()
+/datum/inbelly_spawn_review/proc/ask_absorbed() as null
 	stage = "absorbed"
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(absorbed_picked), answerer = actor, asker = actor, question = "Do you want them to start absorbed?", accept_no = TRUE)
 
-/datum/inbelly_spawn_review/proc/absorbed_picked(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/absorbed_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(absorbed_picked_step), A)
 
-/datum/inbelly_spawn_review/proc/absorbed_picked_step(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/absorbed_picked_step(datum/act/request/A) as null
 	if(!A.answer)
 		// Old cancel_answer No was delivered and resumed with a live captured-state check.
 		if(A.request.outcome != REQ_CANCELLED || !isnull(A.request.value) || why_not())
 			stopped("gone")
 			return
-	absorbed = A.answer ? A.request.value : FALSE
+	absorbed = A.answer ? num_or_null(A.request.value) : FALSE
 	stage = "sure"
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(pred_sure), answerer = actor, asker = actor, question = "Are you certain that you want [prey_name] spawned in your [belly][absorbed ? ", absorbed" : ""]?")
 
-/datum/inbelly_spawn_review/proc/pred_sure(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/pred_sure(datum/act/request/A) as null
 	run_review_step(PROC_REF(pred_sure_step), A)
 
-/datum/inbelly_spawn_review/proc/pred_sure_step(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/pred_sure_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -163,10 +164,10 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 		return
 	open_request(src, /datum/prompt/yes_no/inbelly_spawn, PROC_REF(prey_sure), answerer = prey.mob, asker = actor, question = "Are you certain that you to spawn in [actor]'s [belly][absorbed ? ", absorbed" : ""]?")
 
-/datum/inbelly_spawn_review/proc/prey_sure(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/prey_sure(datum/act/request/A) as null
 	run_review_step(PROC_REF(prey_sure_step), A)
 
-/datum/inbelly_spawn_review/proc/prey_sure_step(datum/act/request/A)
+/datum/inbelly_spawn_review/proc/prey_sure_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -182,7 +183,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 	inbelly_spawn(prey, actor, belly, absorbed)
 	retire()
 
-/datum/inbelly_spawn_review/proc/notify_stopped(reason)
+/datum/inbelly_spawn_review/proc/notify_stopped(reason as text) as null
 	var/client/prey = prey_client()
 	if(reason == "gone")
 		return
@@ -202,7 +203,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 			to_chat(prey, span_notice("Inbelly spawn cancelled."))
 			to_chat(actor, span_notice("Prey declined."))
 
-/proc/inbelly_spawn(client/prey, mob/living/pred, obj/belly/target_belly, absorbed = FALSE)
+/proc/inbelly_spawn(client/prey, mob/living/pred, obj/belly/target_belly, absorbed = FALSE as num) as /mob/living/carbon/human
 	// All this is basically admin late spawn-in, but skipping all parts related to records and equipment and with predteremined location
 	var/player_key = prey.key
 	var/picked_ckey = prey.ckey
@@ -233,7 +234,7 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 			new_character.mind.antag_holder.apply_antags(new_character)
 
 	// migrated language prefs to /datum/preference
-	var/list/_prey_alt_languages = prey.prefs.read_preference(/datum/preference/alternate_languages)
+	var/list/_prey_alt_languages /*: list(text) */ = prey.prefs.read_preference(/datum/preference/alternate_languages)
 	for(var/lang in _prey_alt_languages)
 		var/datum/language/chosen_language = GLOB.all_languages[lang]
 		if(chosen_language)
@@ -256,17 +257,17 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 
 	return new_character			// incase its ever needed
 
-/mob/living/proc/soulcatcher_spawn_prompt(mob/observer/dead/prey, req_time)
+/mob/living/proc/soulcatcher_spawn_prompt(mob/observer/dead/prey, req_time) as null
 	open_request(src, /datum/prompt/choice/soulcatcher_admission, PROC_REF(soulcatcher_spawn_prompt_answered), answerer = src, subject = prey, req_time = req_time, question = "[prey.name] wants to join into your Soulcatcher.")
 
-/mob/living/proc/soulcatcher_spawn_prompt_answered(datum/act/request/context)
+/mob/living/proc/soulcatcher_spawn_prompt_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/soulcatcher_admission/ask = context.answer
 	soulcatcher_spawn_prompt_apply(context.request.subject, ask, ask.value)
 	SStgui.update_uis(src)
 
-/mob/living/proc/soulcatcher_spawn_prompt_apply(mob/observer/dead/prey, datum/prompt/choice/soulcatcher_admission/ask, selected)
+/mob/living/proc/soulcatcher_spawn_prompt_apply(mob/observer/dead/prey, datum/prompt/choice/soulcatcher_admission/ask, selected) as null
 	if(selected != "Allow")
 		to_chat(prey, span_warning("[src] has denied your request."))
 		return
@@ -288,17 +289,17 @@ CAPABILITIES(/datum/inbelly_spawn_review)
 
 		soulgem.catch_mob(prey) //This will result in the prey being deleted so...
 
-/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt(mob/observer/dead/prey, req_time)
+/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt(mob/observer/dead/prey, req_time) as null
 	open_request(src, /datum/prompt/choice/soulcatcher_admission, PROC_REF(nif_soulcatcher_spawn_prompt_answered), answerer = src, subject = prey, req_time = req_time, question = "[prey.name] wants to join into your Soulcatcher.")
 
-/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt_answered(datum/act/request/context)
+/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/soulcatcher_admission/ask = context.answer
 	nif_soulcatcher_spawn_prompt_apply(context.request.subject, ask, ask.value)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt_apply(mob/observer/dead/prey, datum/prompt/choice/soulcatcher_admission/ask, selected)
+/mob/living/carbon/human/proc/nif_soulcatcher_spawn_prompt_apply(mob/observer/dead/prey, datum/prompt/choice/soulcatcher_admission/ask, selected) as null
 	if(selected != "Allow")
 		to_chat(prey, span_warning("[src] has denied your request."))
 		return

@@ -21,8 +21,8 @@ CAPABILITIES(/obj/item/clothing/suit/shibari)
 	op("shibari_mode_self", in_hand(), label("Choose limbs"), asks(/datum/prompt/choice, fields = list("question" = "Which limbs would you like to restrain with the bindings?", "title" = "Shibari", "choices" = computed(PROC_REF(shibari_mode_self_choices)), "timeout" = 0), step = "a1"), then(PROC_REF(shibari_mode_self)))
 
 /// Old attack_hand: the wearer can't take it off themselves.
-/obj/item/clothing/suit/shibari/proc/shibari_worn_hand(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/clothing/suit/shibari/proc/shibari_worn_hand(datum/act/op/A) as num
+	var/mob/user = A.actor
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		if(src == H.get_equipped_item(SLOT_ID_SUIT))
@@ -30,13 +30,13 @@ CAPABILITIES(/obj/item/clothing/suit/shibari)
 			return TRUE
 	return OP_DECLINE
 
-GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, SHIBARI_BOTH))
+GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, SHIBARI_BOTH)) //: list(text)
 
-/obj/item/clothing/suit/shibari/proc/shibari_mode_self_choices(datum/act/op/A)
+/obj/item/clothing/suit/shibari/proc/shibari_mode_self_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return GLOB.shibari_modes
 
 /// Old attack_self: choose which limbs to bind.
-/obj/item/clothing/suit/shibari/proc/shibari_mode_self(datum/act/op/A)
+/obj/item/clothing/suit/shibari/proc/shibari_mode_self(datum/act/op/A) as null
 	var/_answer_a1 = A.step_value("a1")
 	rope_mode = text_or_null(_answer_a1)
 	if(!rope_mode)
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, S
 	else
 		set_icon_state("shibari_[rope_mode]")
 
-/obj/item/clothing/suit/shibari/equipped(mob/living/user,slot)
+/obj/item/clothing/suit/shibari/equipped(mob/living/user,slot as text)
 	. = ..()
 	if((rope_mode == SHIBARI_ARMS) || (rope_mode == SHIBARI_BOTH))
 		if(slot == SLOT_ID_SUIT)
@@ -69,7 +69,7 @@ GLOBAL_LIST_INIT(shibari_modes, list(SHIBARI_NONE, SHIBARI_ARMS, SHIBARI_LEGS, S
 					if(user.hud_used && user.hud_used.move_intent)
 						user.hud_used.move_intent.set_icon_state("walking")
 
-/obj/item/clothing/suit/shibari/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/shibari/dropped(mob/user, equipping as num, slot as text)
 	..()
 
 /obj/item/clothing/suit/shibari/red

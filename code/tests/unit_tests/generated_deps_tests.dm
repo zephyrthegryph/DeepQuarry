@@ -18,10 +18,10 @@ CAPABILITIES(/obj/gdeps_probe)
 	contributes(STAT_GDEPS_LOW, PROC_REF(level_low))
 	contributes(STAT_GDEPS_RAW, nameof(raw_ok))
 
-/obj/gdeps_probe/proc/level_low(datum/act/A)
+/obj/gdeps_probe/proc/level_low(datum/act/A) as num
 	return gauge < 5
 
-/obj/gdeps_probe/proc/break_raw()
+/obj/gdeps_probe/proc/break_raw() as null
 	raw_ok = FALSE
 
 /// A draw fixture: an exact type (it declares a derived() entry) whose draw reads a var its derived() does not list.

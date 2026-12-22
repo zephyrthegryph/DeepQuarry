@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/modular_computer/laptop)
 
 /// Requirement: laptops open only on a stable surface (a table, unless already open), so open laptops aren't carried in hand
 /// and tablets keep their mobility advantage.
-/obj/item/modular_computer/laptop/proc/can_fold(mob/user, atom/target, obj/item/held)
+/obj/item/modular_computer/laptop/proc/can_fold(mob/user, atom/target, obj/item/held) as num|text
 	if(!istype(loc, /turf))
 		return "it has to be on a stable surface first"
 	if(anchored || (locate(/obj/structure/table) in contents_of(loc)))
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/modular_computer/laptop)
 
 /// Old click_alt.
 
-/obj/item/modular_computer/laptop/proc/interaction_alt(datum/act/op/A)
+/obj/item/modular_computer/laptop/proc/interaction_alt(datum/act/op/A) as num
 	var/refusal = can_fold(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))

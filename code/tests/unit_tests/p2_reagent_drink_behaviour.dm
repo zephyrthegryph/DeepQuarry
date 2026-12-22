@@ -7,15 +7,15 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The drink's can is shut before it is opened (an opened one is the same as an open container).
-/proc/rc_drink_open(obj/item/reagent_containers/food/drinks/D)
+/proc/rc_drink_open(obj/item/reagent_containers/food/drinks/D) as num
 	return !!D.is_open_container()
 
 /// The drink can't be opened (it has no ring pull).
-/proc/rc_drink_make_cant_open(obj/item/reagent_containers/food/drinks/D)
+/proc/rc_drink_make_cant_open(obj/item/reagent_containers/food/drinks/D) as null
 	D.set_cant_open(TRUE)
 
 /// How many times the can has been shaken.
-/proc/rc_can_shaken(obj/item/reagent_containers/food/drinks/cans/C)
+/proc/rc_can_shaken(obj/item/reagent_containers/food/drinks/cans/C) as num
 	return C.shaken
 
 // ---------------------------------------------------------------------------------------------------------------------

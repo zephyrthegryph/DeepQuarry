@@ -14,19 +14,19 @@ CAPABILITIES(/obj/h4_collector)
 	op("collect", ui_act("collect"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", repeats = proc_value(PROC_REF(wants_more))), then(PROC_REF(collected)))
 	op("collect_limited", ui_act("collect_limited"), asks(/datum/prompt/choice, fields = list("question" = "Collect how?", "choices" = list("many", "none"), "timeout" = 0), step = "mode"), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(next_question)), "timeout" = 0), step = "item", when_proc = PROC_REF(mode_is_many), repeats = proc_value(PROC_REF(under_limit))), then(PROC_REF(collected)))
 
-/obj/h4_collector/proc/next_question(datum/act/op/A)
+/obj/h4_collector/proc/next_question(datum/act/op/A) as text
 	return "Item [length(A.step_values("item")) + 1]?"
 
-/obj/h4_collector/proc/wants_more(datum/act/op/A)
+/obj/h4_collector/proc/wants_more(datum/act/op/A) as num
 	return A.step_value("item") != "done"
 
-/obj/h4_collector/proc/mode_is_many(datum/act/op/A)
+/obj/h4_collector/proc/mode_is_many(datum/act/op/A) as num
 	return A.step_value("mode") == "many"
 
-/obj/h4_collector/proc/under_limit(datum/act/op/A)
+/obj/h4_collector/proc/under_limit(datum/act/op/A) as num
 	return length(A.step_values("item")) < 2
 
-/obj/h4_collector/proc/collected(datum/act/op/A)
+/obj/h4_collector/proc/collected(datum/act/op/A) as num
 	ran++
 	collected = A.step_values("item")
 	return OP_OK
@@ -41,10 +41,10 @@ CAPABILITIES(/obj/h4_collector)
 	GLOB.test_prompts = null
 	test_driver_end()
 
-/datum/unit_test/h4/proc/run_h4()
+/datum/unit_test/h4/proc/run_h4() as null
 	return
 
-/datum/unit_test/h4/proc/actor()
+/datum/unit_test/h4/proc/actor() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
 /datum/unit_test/h4/repeat_asks_until_the_handler_says_stop
@@ -124,7 +124,7 @@ MSG_DEF_SELF(h4/not_now, "Not now.")
 	name = "h4 kiosk"
 	anchored = TRUE
 	var/scans = 0
-	var/consent
+	var/consent //: num|text|null
 	/// The mob the scan question goes to.
 	var/mob/patient
 
@@ -135,13 +135,13 @@ CAPABILITIES(/obj/h4_kiosk)
 	op("scan", ui_act("scan"), asks(/datum/prompt/yes_no, fields = list("question" = "Consent to a scan?", "timeout" = 0), step = "consent", answerer = PROC_REF(consenter), ends_on_no = TRUE), then(PROC_REF(scanned)))
 	op("refused_start", ui_act("refused_start"), wait(2 SECONDS), starts(PROC_REF(refuse_start)), then(PROC_REF(scanned)))
 
-/obj/h4_kiosk/proc/consenter(datum/act/op/A)
+/obj/h4_kiosk/proc/consenter(datum/act/op/A) as /mob
 	return patient
 
-/obj/h4_kiosk/proc/refuse_start(datum/act/op/A)
+/obj/h4_kiosk/proc/refuse_start(datum/act/op/A) /*returns: path*/
 	return MSG(h4/not_now)
 
-/obj/h4_kiosk/proc/scanned(datum/act/op/A)
+/obj/h4_kiosk/proc/scanned(datum/act/op/A) as num
 	scans++
 	consent = A.step_value("consent")
 	return OP_OK
@@ -228,13 +228,13 @@ CAPABILITIES(/obj/h4_kiosk)
 	var/list/commits = list()
 	var/panels = 0
 
-/datum/admins/ban_flow_fixture/ban_commit_temp(mob/user, mob/M, mins, reason)
+/datum/admins/ban_flow_fixture/ban_commit_temp(mob/user, mob/M, mins, reason as text)
 	commits += list(list("temp", M, mins, reason))
 
-/datum/admins/ban_flow_fixture/ban_commit_perm(mob/user, mob/M, reason, ip_ban)
+/datum/admins/ban_flow_fixture/ban_commit_perm(mob/user, mob/M, reason as text, ip_ban as num)
 	commits += list(list("perm", M, reason, ip_ban))
 
-/datum/admins/ban_flow_fixture/jobban_apply(mob/user, mob/M, list/jobs, mins, reason)
+/datum/admins/ban_flow_fixture/jobban_apply(mob/user, mob/M, list/jobs, mins as num, reason as text)
 	commits += list(list("jobs", M, jobs.Copy(), mins, reason))
 
 /datum/admins/ban_flow_fixture/jobban_lift(mob/user, mob/M, list/jobs)
@@ -253,7 +253,7 @@ CAPABILITIES(/obj/h4_kiosk)
 /datum/unit_test/h4/ban
 	abstract_type = /datum/unit_test/h4/ban
 
-/datum/unit_test/h4/ban/proc/holder()
+/datum/unit_test/h4/ban/proc/holder() as /datum/admins/ban_flow_fixture
 	var/fixture_key = "h4_ban_[type]"
 	set_global("admin_datums", GLOB.admin_datums.Copy())
 	set_global("deadmins", GLOB.deadmins.Copy())
@@ -262,13 +262,13 @@ CAPABILITIES(/obj/h4_kiosk)
 	return H
 
 /// Starts `key` on the holder as an admin call with `arg_values`.
-/datum/unit_test/h4/ban/proc/start(mob/actor, datum/admins/H, key, list/arg_values)
+/datum/unit_test/h4/ban/proc/start(mob/actor, datum/admins/H, key as text, list/arg_values) as /datum/op_result
 	test_prompts_reset()
 	arg_values[OP_TOPIC_HREF] = list("admin_token" = "test")
 	return op_perform_by_key(actor, H, null, key, ORIGIN_UI, AUTH_ADMIN, FALSE, arg_values)
 
 /// The prompt kinds asked so far, in order, as short names.
-/datum/unit_test/h4/ban/proc/asked()
+/datum/unit_test/h4/ban/proc/asked() as text
 	var/list/kinds = list()
 	for(var/datum/prompt/P in GLOB.test_prompts)
 		if(istype(P, /datum/prompt/number))
@@ -281,7 +281,7 @@ CAPABILITIES(/obj/h4_kiosk)
 			kinds += "other"
 	return kinds.Join(",")
 
-/datum/unit_test/h4/ban/proc/target()
+/datum/unit_test/h4/ban/proc/target() as /mob/living/carbon/human
 	var/mob/living/carbon/human/T = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	return T
 

@@ -2,15 +2,15 @@
 /datum/turbolift
 	var/tmp/datum/turbolift_floor/target_floor	// Where are we going?
 	var/tmp/datum/turbolift_floor/current_floor	// Where is the lift currently?
-	var/list/doors                                      // Doors inside the lift structure (REL_PAIR_LIST with each door's lift).
-	var/list/queued_floors                     // Where are we moving to next?
+	var/list/doors /* Doors inside the lift structure (REL_PAIR_LIST with each door's lift). */ //: list(/obj/machinery/door)
+	var/list/queued_floors /* Where are we moving to next? */ //: list(/datum/turbolift_floor)
 	// ALLOW(instance_list): d: filled when the lift is built
-	var/list/floors = list()                            // All floors in this system.
+	var/list/floors = list() /* All floors in this system. */ //: list(/datum/turbolift_floor)
 	var/move_delay = 30 as num                                 // Time between floor changes.
 	var/floor_wait_delay = 85 as num                           // Time to wait at floor stops.
 	var/obj/structure/lift/panel/control_panel_interior // Lift control panel.
 	var/doors_closing = 0 as num								// Whether doors are in the process of closing
-	var/static/list/music = list('sound/music/elevator.ogg')	// Elevator music to set on areas
+	var/static/list/music = list('sound/music/elevator.ogg') /* Elevator music to set on areas */ //: list(/file)
 	var/priority_mode = FALSE as num							// Flag to block buttons from calling the elevator if in priority mode.
 	var/fire_mode = FALSE as num								// Flag to indicate firefighter mode is active.
 
@@ -28,20 +28,20 @@ CAPABILITIES(/datum/turbolift)
 	ref_many(nameof(queued_floors))
 	ref_one(nameof(target_floor))
 
-/datum/turbolift/proc/emergency_stop()
+/datum/turbolift/proc/emergency_stop() as null
 	cancel_pending_floors()
 	rel_clear(src, nameof(target_floor))
 	if(!fire_mode)
 		open_doors()
 
 // Enter priority mode, blocking all calls for awhile
-/datum/turbolift/proc/priority_mode(time = 30 SECONDS)
+/datum/turbolift/proc/priority_mode(time = 30 SECONDS as num) as null
 	set_priority_mode(TRUE)
 	cancel_pending_floors()
 	control_panel_interior.audible_message(span_info("This turbolift is responding to a priority call.  Please exit the lift when it stops and make way."), runemessage = "BUZZ")
 	after(src, time, PROC_REF(end_priority_mode))
 
-/datum/turbolift/proc/update_fire_mode(new_fire_mode)
+/datum/turbolift/proc/update_fire_mode(new_fire_mode as num) as null
 	if(fire_mode == new_fire_mode)
 		return
 	set_fire_mode(new_fire_mode)
@@ -72,19 +72,19 @@ CAPABILITIES(/datum/turbolift)
 
 // Cancel all pending calls
 /// Fire mode holds a door's safeties off for the lift; out of fire mode the lift lets go (the door's own safeties are back).
-/proc/turbolift_fire_safeties(obj/machinery/door/airlock/door, datum/turbolift/lift, fire_mode)
+/proc/turbolift_fire_safeties(obj/machinery/door/airlock/door, datum/turbolift/lift, fire_mode as num) as null
 	if(fire_mode)
 		hold(door, STAT_SAFE, null, lift)
 	else
 		release(door, STAT_SAFE, lift)
 
-/datum/turbolift/proc/cancel_pending_floors()
+/datum/turbolift/proc/cancel_pending_floors() as null
 	for(var/datum/turbolift_floor/floor in queued_floors)
 		if(floor.ext_panel)
 			floor.ext_panel.reset()
 	rel_clear(src, nameof(queued_floors))
 
-/datum/turbolift/proc/doors_are_open(datum/turbolift_floor/use_floor)
+/datum/turbolift/proc/doors_are_open(datum/turbolift_floor/use_floor) as num
 	if(!use_floor)
 		use_floor = current_floor()
 	for(var/obj/machinery/door/airlock/door in (list() + doors + use_floor?.doors))
@@ -92,14 +92,14 @@ CAPABILITIES(/datum/turbolift)
 			return 1
 	return 0
 
-/datum/turbolift/proc/open_doors(datum/turbolift_floor/use_floor)
+/datum/turbolift/proc/open_doors(datum/turbolift_floor/use_floor) as null
 	if(!use_floor)
 		use_floor = current_floor()
 	for(var/obj/machinery/door/airlock/door in (list() + doors + use_floor?.doors))
 		door.open()
 	return
 
-/datum/turbolift/proc/close_doors(datum/turbolift_floor/use_floor)
+/datum/turbolift/proc/close_doors(datum/turbolift_floor/use_floor) as null
 	if(!use_floor)
 		use_floor = current_floor()
 	for(var/obj/machinery/door/airlock/door in (list() + doors + use_floor?.doors))
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/turbolift)
 	return
 
 
-/datum/turbolift/proc/lift_step(datum/act/timer/A)
+/datum/turbolift/proc/lift_step(datum/act/timer/A) as null
 	if(COOLDOWN_RUNNING(src, next_process))
 		return
 	switch(busy_state)
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/turbolift)
 			set_busy_state(null)
 
 // Called by process when in LIFT_MOVING
-/datum/turbolift/proc/do_move()
+/datum/turbolift/proc/do_move() as num
 	next_process = null
 
 	var/current_floor_index = floors.Find(current_floor())
@@ -214,7 +214,7 @@ CAPABILITIES(/datum/turbolift)
 	COOLDOWN_START(src, next_process, (next_floor.delay_time || move_delay))
 	return 1
 
-/datum/turbolift/proc/queue_move_to(datum/turbolift_floor/floor)
+/datum/turbolift/proc/queue_move_to(datum/turbolift_floor/floor) as null
 	if(!floor || !(floor in floors) || (floor in queued_floors))
 		return // STOP PRESSING THE BUTTON.
 	floor.pending_move(src)
@@ -222,11 +222,11 @@ CAPABILITIES(/datum/turbolift)
 	set_busy_state(LIFT_MOVING)
 
 // TODO: dummy machine ('lift mechanism') in powered area for functionality/blackout checks.
-/datum/turbolift/proc/is_functional()
+/datum/turbolift/proc/is_functional() as num
 	return 1
 
 
-/datum/turbolift/proc/end_priority_mode()
+/datum/turbolift/proc/end_priority_mode() as null
 	set_priority_mode(FALSE)
 
 

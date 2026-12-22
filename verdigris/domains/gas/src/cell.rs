@@ -13,23 +13,14 @@
 //! booked in the field's ledger.
 //!
 //! # The flux
-//! Two of core's generic exchange kernels (`vg_core::field::kernel`),
-//! summed, each getting half the edge's donor share:
-//! - **bulk flow** (`kernel::pressure_flow`, the aperture kernel): moles
-//!   move from the high-pressure side at rate `G (pa/na + pb/nb)` toward
-//!   pressure equality, carrying the upwind side's composition and energy
-//!   per mole;
-//! - **diffusion** (`kernel::diffusion`): each gas (and the energy
-//!   density) relaxes toward equal concentration at rate `K (1/Va + 1/Vb)`.
-//!
-//! Overshoot safety is the field framework's job, not this module's: it
-//! picks a sub-step from [`TurfGas::stiffness`] so that `dt * faces *
-//! stiffness <= 1` (the monotone bound of an explicit scheme), the same
-//! generic guarantee every `FieldKind` gets. Each kernel also never takes
-//! more than half the donor's `share` (the framework's positivity bound),
-//! so all edges together never overdraw a cell even before sub-stepping.
+//! Pressure movement is solved implicitly on live connections. Diffusion
+//! exchanges each present species and energy explicitly, limiting outgoing
+//! quantities by the donor's face share. Sparse trace removal runs at
+//! publication with a separate conserved loss ledger.
 
-use vg_core::field::kernel::{self, Amounts, Operand};
+use crate::gas::Moles;
+use crate::gate::specific_heat;
+use vg_core::field::kernel;
 use vg_core::field::{FieldKind, Side};
 use vg_core::owner::{Applied, Domain};
 
@@ -38,7 +29,9 @@ use crate::gas::constants::{
 };
 use crate::gas::ids::GAS_COUNT;
 
-/// Gases per cell.
+/// Traces below this many moles are removed once per published frame.
+pub const TRACE_FLOOR: f32 = 1.0e-6;
+/// Built-in gas lanes in the compatibility channels.
 pub const N: usize = GAS_COUNT;
 /// Conserved quantities per cell: every gas, then energy.
 pub const Q: usize = N + 1;
@@ -110,10 +103,11 @@ pub mod flags {
 pub const NO_REACTION: u32 = u32::MAX;
 
 /// One turf's gas.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct GasCell {
 	/// Moles of each gas, by gas ID.
-	pub moles: [f32; N],
+	pub moles: Moles<f32>,
 	/// Thermal energy, J (`heat capacity * temperature`).
 	pub energy: f32,
 	/// Cached by `refresh` (and kept when the cell empties).
@@ -150,7 +144,7 @@ pub struct GasCell {
 impl Default for GasCell {
 	fn default() -> Self {
 		Self {
-			moles: [0.0; N],
+			moles: Moles::new(),
 			energy: 0.0,
 			temperature: TCMB,
 			pressure: 0.0,
@@ -169,16 +163,15 @@ impl Default for GasCell {
 
 /// Heat capacity of a mole vector, J/K.
 #[must_use]
-pub fn heat_capacity(moles: &[f32; N]) -> f32 {
+pub fn heat_capacity(moles: &Moles<f32>) -> f32 {
 	moles
-		.iter()
-		.zip(SPECIFIC_HEATS)
-		.fold(0.0, |acc, (&n, c)| c.mul_add(n, acc))
+		.entries()
+		.fold(0.0, |acc, (id, n)| specific_heat(id).mul_add(n, acc))
 }
 
 /// Temperature from energy, keeping `fallback` when there is no gas.
 #[must_use]
-pub fn temperature_of(moles: &[f32; N], energy: f32, fallback: f32) -> f32 {
+pub fn temperature_of(moles: &Moles<f32>, energy: f32, fallback: f32) -> f32 {
 	let c = heat_capacity(moles);
 	if c > MINIMUM_HEAT_CAPACITY {
 		(energy / c).max(TCMB)
@@ -202,11 +195,19 @@ impl vg_core::thermo::Thermal for GasCell {
 impl GasCell {
 	/// A cell holding `moles` at `temperature`.
 	#[must_use]
-	pub fn new(moles: [f32; N], temperature: f32) -> Self {
+	pub fn new(moles: impl Into<Moles<f32>>, temperature: f32) -> Self {
+		let mut moles = moles.into();
+		moles.retain_positive(0.);
+		let temperature = if temperature.is_finite() {
+			temperature.max(TCMB)
+		} else {
+			TCMB
+		};
 		let mut cell = Self {
-			moles,
 			energy: heat_capacity(&moles) * temperature,
+			moles,
 			temperature,
+
 			..Self::default()
 		};
 		cell.refresh_in(CELL_VOLUME);
@@ -232,10 +233,55 @@ impl GasCell {
 	/// The partial pressure of gas `id` (kPa) from the cached pressure and total: its share of the moles times the pressure.
 	#[must_use]
 	pub fn partial_pressure(&self, id: usize) -> f32 {
-		if self.total > 0.0 {
-			self.moles[id] / self.total * self.pressure
+		let gas = self.moles.pressure_moles();
+		if gas > 0.0 && crate::gate::pressure_bearing(id) {
+			self.moles[id] / gas * self.pressure
 		} else {
 			0.0
+		}
+	}
+
+	/// DM's contaminant pressure channel includes registered custom species.
+	pub fn trace_pressure(&self) -> f32 {
+		let mut pressure = self.partial_pressure(crate::gas::ids::GAS_NITROUS_OXIDE)
+			+ self.partial_pressure(crate::gas::ids::GAS_VOLATILE_FUEL);
+		const CONTAMINANT: u32 = 4;
+		if self.total > 0.0 {
+			let mut registry = None;
+			for (id, _) in self.moles.entries().filter(|(id, _)| *id >= N) {
+				let gases = registry.get_or_insert_with(crate::gate::current);
+				if gases
+					.as_ref()
+					.and_then(|g| g.gases.get(id))
+					.is_some_and(|g| g.flags & CONTAMINANT != 0)
+				{
+					pressure += self.partial_pressure(id);
+				}
+			}
+		}
+		pressure
+	}
+
+	/// Keep the 24 original lanes and append a 64-bit fingerprint of the
+	/// sorted custom species. Splitting it into u16s avoids f32 precision
+	/// loss or NaN and preserves the existing COMPOSITION wake reason.
+	pub fn composition_watch(&self, out: &mut [f32]) {
+		out.fill(0.0);
+		let mut hash = 0u64;
+		for (id, n) in self.moles.entries() {
+			if id < N {
+				out[id] = n;
+				continue;
+			}
+			let band = (n / 0.05).round().to_bits();
+			let key = ((id as u64) << 32) | u64::from(band);
+			hash = (hash ^ key)
+				.rotate_left(19)
+				.wrapping_mul(0x9e37_79b1_85eb_ca87);
+		}
+		for part in &mut out[N..] {
+			*part = f32::from(hash as u16);
+			hash >>= 16;
 		}
 	}
 
@@ -245,7 +291,7 @@ impl GasCell {
 		if volume <= 0.0 {
 			return 0.0;
 		}
-		self.total_moles() * R_IDEAL_GAS_EQUATION * self.temperature_now() / volume
+		self.moles.pressure_moles() * R_IDEAL_GAS_EQUATION * self.temperature_now() / volume
 	}
 
 	/// Whether commands never change this cell: space and immutable air are reservoirs (the geometry's flag, so a
@@ -262,7 +308,7 @@ impl GasCell {
 		let total = self.total_moles();
 		let temperature = self.temperature_now();
 		let pressure = if volume > 0.0 {
-			total * R_IDEAL_GAS_EQUATION * temperature / volume
+			self.moles.pressure_moles() * R_IDEAL_GAS_EQUATION * temperature / volume
 		} else {
 			0.0
 		};
@@ -288,38 +334,102 @@ impl GasCell {
 		);
 	}
 
-	/// The amounts vector (every gas, then energy).
-	#[must_use]
-	pub fn amounts(&self) -> [f32; Q] {
-		let mut out = [0.0; Q];
-		out[..N].copy_from_slice(&self.moles);
-		out[N] = self.energy;
-		out
-	}
-
-	fn add_amounts(&mut self, amounts: &[f32; Q]) -> f32 {
-		let mut shortfall = 0.0;
-		for (m, &d) in self.moles.iter_mut().zip(amounts) {
-			let v = *m + d;
-			if v < 0.0 {
-				shortfall -= v;
-				*m = 0.0;
-			} else {
-				*m = if v < GAS_MIN_MOLES * 0.01 { 0.0 } else { v };
+	/// Remove numerical residues with their share of the thermal energy.
+	pub fn prune_traces(&mut self) -> Option<GasFlux> {
+		let mut lost = Moles::new();
+		for (id, n) in self.moles.entries() {
+			if n <= TRACE_FLOOR {
+				lost[id] = n;
 			}
 		}
-		self.energy = (self.energy + amounts[N]).max(0.0);
+		if lost.entries().next().is_none()
+			&& (self.energy == 0.0 || self.moles.entries().next().is_some())
+		{
+			return None;
+		}
+		let old = self.energy;
+		self.moles.retain_positive(TRACE_FLOOR);
+		let left = self.heat_capacity();
+		self.energy = if left > 0.0 {
+			old * (left / (left + heat_capacity(&lost)))
+		} else {
+			0.0
+		};
+		Some(GasFlux::from_parts(lost, old - self.energy))
+	}
+
+	pub fn amounts(&self) -> GasFlux {
+		GasFlux::from_parts(self.moles.clone(), self.energy)
+	}
+	fn add_amounts(&mut self, amounts: &GasFlux) -> f32 {
+		let mut shortfall = 0.;
+		for (id, d) in amounts.moles.entries() {
+			let v = self.moles[id] + d;
+			if !v.is_finite() {
+				continue;
+			}
+			if v < 0. {
+				shortfall -= v
+			}
+			self.moles[id] = v.max(0.);
+		}
+		self.moles.retain_positive(0.);
+		let energy = self.energy + amounts.energy;
+		if energy.is_finite() {
+			self.energy = energy.max(0.)
+		}
 		shortfall
+	}
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
+pub struct GasFlux {
+	pub moles: Moles<f32>,
+	pub energy: f32,
+}
+impl GasFlux {
+	pub fn from_parts(moles: Moles<f32>, energy: f32) -> Self {
+		Self { moles, energy }
+	}
+	fn scaled(mut self, k: f32) -> Self {
+		self.moles.map_values(|_, v| v * k);
+		self.energy *= k;
+		self
+	}
+}
+impl From<[f32; Q]> for GasFlux {
+	fn from(values: [f32; Q]) -> Self {
+		Self::from_parts(
+			Moles::from(std::array::from_fn::<_, N, _>(|i| values[i])),
+			values[N],
+		)
+	}
+}
+impl std::ops::Neg for GasFlux {
+	type Output = Self;
+	fn neg(self) -> Self {
+		self.scaled(-1.)
+	}
+}
+impl std::ops::Add for GasFlux {
+	type Output = Self;
+	fn add(mut self, other: Self) -> Self {
+		for (id, v) in other.moles.entries() {
+			self.moles[id] += v;
+		}
+		self.energy += other.energy;
+		self
 	}
 }
 
 /// Commands DM sends to a turf's gas. Absolute amounts computed on the main
 /// thread (`rust_core.md` §3.2): DM keeps exactly what it computed.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub enum GasCmd {
 	/// Adds (or, negative, removes) moles and energy. A removal that finds
 	/// less than DM saw clamps at zero and reports the shortfall (§3.10).
-	Delta([f32; Q]),
+	Delta(GasFlux),
 	/// Sets the planet atmosphere id (planet cells relax back to it).
 	Planet(u8),
 }
@@ -338,6 +448,11 @@ impl Domain for TurfGas {
 				// Space and immutable air are refused where the command is submitted (`immutable_in`): the cell
 				// does not know its geometry.
 				let shortfall = value.add_amounts(d);
+				// A committed reaction may have consumed only part of its
+				// reactant. Recheck this publication even at equilibrium.
+				if d.energy != 0.0 || d.moles.iter().any(|&n| n != 0.0) {
+					value.ready = NO_REACTION;
+				}
 				let (t, n) = (value.temperature_now(), value.total_moles());
 				value.band_check(None, t, n);
 				value.flags |= flags::TOUCHED;
@@ -352,8 +467,6 @@ impl Domain for TurfGas {
 }
 
 /// Pressure's derivative in moles, `p / n` (0 for a reservoir or an empty
-/// side: a reservoir's pressure never moves).
-/// Pressure's derivative in moles, `p / n` (0 for a reservoir or an empty
 /// side: a reservoir's pressure never moves). Used only for [`stiffness`]:
 /// the flux itself is core's `kernel::pressure_flow`, which takes the raw
 /// pressures.
@@ -366,17 +479,6 @@ fn dp_dn(side: &Side<'_, GasCell>, p: f32) -> f32 {
 	}
 }
 
-/// A [`Side`]'s amounts as a core [`Operand`], with its share halved: two
-/// kernels (bulk flow and diffusion) share one edge's donor-share budget.
-fn operand<'a>(side: &Side<'_, GasCell>, amounts: &'a [f32; Q]) -> Operand<'a, Q> {
-	Operand {
-		amounts,
-		capacity: side.capacity,
-		inv_capacity: side.inv_capacity,
-		share: side.share * 0.5,
-	}
-}
-
 /// Equal up to a few `f32` ulps.
 fn close(a: f32, b: f32) -> bool {
 	(a - b).abs() <= 1e-6 * a.abs().max(b.abs())
@@ -385,17 +487,94 @@ fn close(a: f32, b: f32) -> bool {
 impl FieldKind for TurfGas {
 	const GEOMETRY_NAME: &'static str = "gas_geometry";
 	const QUANTITIES: usize = Q;
-	type Flux = Amounts<Q>;
+	type Flux = GasFlux;
 
-	fn flux(a: Side<'_, GasCell>, b: Side<'_, GasCell>, dt: f32) -> Amounts<Q> {
-		let (xa, xb) = (a.cell.amounts(), b.cell.amounts());
-		let (op_a, op_b) = (operand(&a, &xa), operand(&b, &xb));
-		// The bulk flow is solved implicitly once per advance (`IMPLICIT_BULK`, `FieldState::implicit_bulk`); only diffusion is explicit.
-		kernel::diffusion(op_a, op_b, DIFFUSION_CONDUCTANCE, dt)
+	fn quantity_count() -> usize {
+		crate::gate::gas_count() + 1
 	}
 
-	fn apply_flux(cell: &mut GasCell, flux: Amounts<Q>) {
-		cell.add_amounts(&flux.0);
+	fn profile(
+		cells: &vg_core::cow::CowStore<GasCell>,
+		geom: &vg_core::cow::CowStore<vg_core::field::Geom>,
+	) {
+		let mut occupancy = [0usize; 5];
+		let mut largest = 0;
+		for chunk in 0..geom.layout().chunk_count() {
+			let Some(shapes) = geom.chunk(chunk) else {
+				continue;
+			};
+			let values = cells.chunk(chunk);
+			for (i, g) in shapes.iter().enumerate() {
+				if !g.is_node() || g.reservoir {
+					continue;
+				}
+				let count = values
+					.as_ref()
+					.map_or(0, |v| v.get(i).moles.entries().count());
+				occupancy[count.min(4)] += 1;
+				largest = largest.max(count);
+			}
+		}
+		eprintln!("[gas-census] species_0_to_4plus={occupancy:?} largest={largest} registry={} cells={:?} geometry={:?}",
+			crate::gate::gas_count(), cells.memory(), geom.memory());
+	}
+
+	fn extra_totals(flux: &GasFlux, out: &mut Vec<(usize, f64)>) {
+		out.extend(
+			flux.moles
+				.entries()
+				.filter(|(id, _)| *id >= N)
+				.map(|(id, n)| (id + 1, f64::from(n))),
+		);
+	}
+	fn prune(cell: &mut GasCell) -> Option<GasFlux> {
+		cell.prune_traces()
+	}
+
+	fn flux(a: Side<'_, GasCell>, b: Side<'_, GasCell>, dt: f32) -> GasFlux {
+		let inv = a.inv_capacity + b.inv_capacity;
+		if inv <= 0.0 {
+			return GasFlux::default();
+		}
+		let rate = (DIFFUSION_CONDUCTANCE * dt).min(inv.recip());
+		let transfer = |x: f32, y: f32| {
+			let gradient = x / a.capacity - y / b.capacity;
+			let q = rate * gradient;
+			if !q.is_finite() {
+				0.0
+			} else if q > 0.0 {
+				q.min((x * a.share).max(0.0))
+			} else {
+				q.max(-(y * b.share).max(0.0))
+			}
+		};
+		let mut moles = Moles::new();
+		for (id, x, y) in a.cell.moles.pairs(&b.cell.moles) {
+			let moved = transfer(x, y);
+			if moved != 0.0 {
+				moles[id] = moved;
+			}
+		}
+		GasFlux::from_parts(moles, transfer(a.cell.energy, b.cell.energy))
+	}
+
+	fn apply_flux(cell: &mut GasCell, flux: GasFlux) {
+		cell.add_amounts(&flux);
+	}
+
+	fn reserve(cell: &mut GasCell, cmd: &GasCmd) -> bool {
+		if let GasCmd::Delta(d) = cmd {
+			let energy = cell.energy + d.energy;
+			if !energy.is_finite()
+				|| energy < 0.0
+				|| d.moles.entries().any(|(i, n)| {
+					let next = cell.moles[i] + n;
+					!next.is_finite() || next < 0.0
+				}) {
+				return false;
+			}
+		}
+		Self::apply(cell, cmd).shortfall == 0.0
 	}
 
 	fn settled(a: Side<'_, GasCell>, b: Side<'_, GasCell>) -> bool {
@@ -403,9 +582,9 @@ impl FieldKind for TurfGas {
 		let moles = a
 			.cell
 			.moles
-			.iter()
-			.zip(&b.cell.moles)
-			.all(|(&x, &y)| (x * sa - y * sb).abs() < SETTLED_MOLES);
+			.pairs(&b.cell.moles)
+			.all(|(_, x, y)| (x * sa - y * sb).abs() < SETTLED_MOLES);
+
 		if !moles {
 			return false;
 		}
@@ -418,6 +597,20 @@ impl FieldKind for TurfGas {
 	fn stiffness(a: Side<'_, GasCell>, b: Side<'_, GasCell>) -> f32 {
 		// Diffusion only: the bulk flow is the implicit solve's (stable at any gap and step).
 		kernel::exchange_stiffness(DIFFUSION_CONDUCTANCE, a.inv_capacity, b.inv_capacity)
+	}
+
+	// Mild gradients can take the full implicit step. Large gaps and
+	// breaches request finer intervals until the pressure front subsides.
+	fn bulk_hz(gap: f32) -> u32 {
+		if gap >= 80.0 {
+			60
+		} else if gap >= 40.0 {
+			30
+		} else if gap >= 20.0 {
+			10
+		} else {
+			0
+		}
 	}
 
 	const IMPLICIT_BULK: bool = true;
@@ -433,25 +626,33 @@ impl FieldKind for TurfGas {
 	}
 
 	fn bulk_held(cell: &GasCell) -> f32 {
-		cell.amounts()[..N].iter().sum()
+		cell.total_moles()
 	}
 
-	fn bulk_move(a: Side<'_, GasCell>, b: Side<'_, GasCell>, amount: f32) -> Amounts<Q> {
+	fn bulk_move(a: Side<'_, GasCell>, b: Side<'_, GasCell>, amount: f32) -> GasFlux {
 		let (up, sign) = if amount > 0.0 { (a, 1.0) } else { (b, -1.0) };
 		let amounts = up.cell.amounts();
-		let carried: f32 = amounts[..N].iter().sum();
+		let carried: f32 = amounts.moles.iter().sum();
 		if carried <= 0.0 {
-			return Amounts::default();
+			return GasFlux::default();
 		}
 		// No per-edge share cap: the implicit solve already balances every cell (its end pressures are a stable solution), and a cap
 		// per advance would throttle a breach to one share of a cell per step.
 		let fraction = (amount.abs() / carried).min(1.0);
-		Amounts(amounts.map(|v| sign * v * fraction))
+		amounts.scaled(sign * fraction)
 	}
 
 	fn local(cell: &mut GasCell, _capacity: f32, _dt: f32) -> bool {
+		// The post-field laws visit the next active set. A cell that just
+		// reached pressure equilibrium must still deliver its final event.
+		// Do not pin an entire stable chunk awake on an unchanged recipe.
+		let previous = cell.ready;
 		cell.ready = crate::gate::ready(cell).map_or(NO_REACTION, |i| i as u32);
-		false
+		cell.ready != NO_REACTION && previous != cell.ready
+	}
+
+	fn pending_event(cell: &GasCell) -> bool {
+		cell.last_vis != cell.vis
 	}
 
 	/// A planet cell relaxes [`PLANET_RELAX`] of the way back to its
@@ -462,7 +663,9 @@ impl FieldKind for TurfGas {
 			return false;
 		};
 		let mut settled = true;
-		for (m, b) in cell.moles.iter_mut().zip(base.moles) {
+		let old = cell.moles.clone();
+		for (id, _, b) in old.pairs(&base.moles) {
+			let m = &mut cell.moles[id];
 			*m += (b - *m) * PLANET_RELAX;
 			if (*m - b).abs() > GAS_MIN_MOLES * 10.0 {
 				settled = false;
@@ -470,6 +673,7 @@ impl FieldKind for TurfGas {
 				*m = b;
 			}
 		}
+		cell.moles.retain_positive(0.0);
 		cell.energy += (base.energy - cell.energy) * PLANET_RELAX;
 		if (cell.energy - base.energy).abs() > 1.0 {
 			settled = false;
@@ -488,9 +692,8 @@ impl FieldKind for TurfGas {
 		let size: f32 = before.moles.iter().sum::<f32>().max(1.0e-3);
 		let moved: f32 = before
 			.moles
-			.iter()
-			.zip(&after.moles)
-			.map(|(&x, &y)| (x - y).abs())
+			.pairs(&after.moles)
+			.map(|(_, x, y)| (x - y).abs())
 			.sum();
 		let energy = (before.energy - after.energy).abs()
 			/ before.energy.abs().max(after.energy.abs()).max(1.0);
@@ -501,9 +704,8 @@ impl FieldKind for TurfGas {
 		close(before.energy, after.energy)
 			&& before
 				.moles
-				.iter()
-				.zip(&after.moles)
-				.all(|(&x, &y)| close(x, y))
+				.pairs(&after.moles)
+				.all(|(_, x, y)| close(x, y))
 	}
 
 	fn refresh(cell: &mut GasCell, capacity: f32) {
@@ -511,14 +713,22 @@ impl FieldKind for TurfGas {
 	}
 
 	fn totals(cell: &GasCell, out: &mut [f64]) {
-		for (o, v) in out.iter_mut().zip(cell.amounts()) {
-			*o += f64::from(v);
-		}
+		accumulate(&cell.moles, cell.energy, out);
 	}
 
-	fn flux_totals(flux: &Amounts<Q>, out: &mut [f64]) {
-		flux.add_to(out);
+	fn flux_totals(flux: &GasFlux, out: &mut [f64]) {
+		accumulate(&flux.moles, flux.energy, out);
 	}
+}
+
+fn accumulate(moles: &Moles<f32>, energy: f32, out: &mut [f64]) {
+	for (id, n) in moles.entries() {
+		let slot = if id < N { id } else { id + 1 };
+		if let Some(v) = out.get_mut(slot) {
+			*v += f64::from(n)
+		}
+	}
+	out[N] += f64::from(energy);
 }
 
 vg_core::channels! { pub mod gas_ch for TurfGas {
@@ -528,7 +738,7 @@ vg_core::channels! { pub mod gas_ch for TurfGas {
 	OXYGEN: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_OXYGEN],
 	PLASMA: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_PLASMA],
 	CARBON_DIOXIDE: Scalar<Moles> hysteresis 0.05 => |c, o| o[0] = c.moles[crate::gas::ids::GAS_CARBON_DIOXIDE],
-	COMPOSITION: Vector(24)<Moles> hysteresis 0.05 => |c, o| o.copy_from_slice(&c.moles),
+	COMPOSITION: Vector(28)<Moles> hysteresis 0.05 => |c, o| c.composition_watch(o),
 	// Partial pressures (kPa) of the gases a breather's lungs and skin react to: what a breather's band watch
 	// (code/modules/mob/living/carbon/breath_watch.dm) follows, so a turf reports only the crossings of the levels
 	// its breathers care about. Appended after COMPOSITION: the channels above keep their ids (CH_GAS_* in DM).
@@ -546,18 +756,21 @@ vg_core::channels! { pub mod gas_ch for TurfGas {
 	// breath fails only when the two together fall under its minimum.
 	O2_CO2_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_OXYGEN) + c.partial_pressure(crate::gas::ids::GAS_CARBON_DIOXIDE),
 	// Nitrous oxide and volatile fuel partial pressures summed: an air alarm's "other" trace-gas limit (code/content/machinery/air_alarm.dm).
-	TRACE_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_NITROUS_OXIDE) + c.partial_pressure(crate::gas::ids::GAS_VOLATILE_FUEL),
+	TRACE_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.trace_pressure(),
 	// The chemistry gases a breather's lungs react to (code/domains/body/breath_profile.dm breathe_irritant_gases()).
 	CL2_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_CHLORINE),
 	NH3_KPA: Scalar<Kpa> hysteresis 0.01 => |c, o| o[0] = c.partial_pressure(crate::gas::ids::GAS_AMMONIA),
 }}
-const _: () = assert!(N == 24, "gas_ch::COMPOSITION's width is the gas count");
+const _: () = assert!(
+	N + 4 == 28,
+	"COMPOSITION includes four custom fingerprint words"
+);
 
 /// Visible-gas signature: which gases are visible and at which step. The
 /// thresholds are registry data (`gate.rs`); a zero signature is "nothing
 /// visible".
 #[must_use]
-pub fn vis_signature(moles: &[f32; N]) -> u16 {
+pub fn vis_signature(moles: &Moles<f32>) -> u16 {
 	crate::gate::vis_signature(moles)
 }
 
@@ -585,8 +798,12 @@ mod tests {
 		GasCell::new(m, t)
 	}
 
-	fn sum(f: &Amounts<Q>, g: &Amounts<Q>) -> f32 {
-		f.0.iter().zip(g.0).map(|(a, b)| (a + b).abs()).sum()
+	fn sum(f: &GasFlux, g: &GasFlux) -> f32 {
+		f.moles
+			.pairs(&g.moles)
+			.map(|(_, a, b)| (a + b).abs())
+			.sum::<f32>()
+			+ (f.energy + g.energy).abs()
 	}
 
 	#[test]
@@ -604,8 +821,8 @@ mod tests {
 		let (x, y) = (air(3.0, 293.0), air(0.0, 293.0));
 		for dt in [0.1, 1.0, 100.0] {
 			let f = TurfGas::flux(side(&x, 2500.0, false), side(&y, 2500.0, false), dt);
-			let (mut a, mut b) = (x, y);
-			TurfGas::apply_flux(&mut a, -f);
+			let (mut a, mut b) = (x.clone(), y.clone());
+			TurfGas::apply_flux(&mut a, -f.clone());
 			TurfGas::apply_flux(&mut b, f);
 			assert!(
 				a.pressure_in(2500.0) >= b.pressure_in(2500.0) - 1e-2,
@@ -620,7 +837,7 @@ mod tests {
 		let x = air(1.0, 293.0);
 		let space = GasCell::default();
 		let f = TurfGas::flux(side(&x, 2500.0, false), side(&space, 2500.0, true), 0.5);
-		let moved: f32 = f.0[..N].iter().sum();
+		let moved: f32 = f.moles.iter().sum();
 		// At most half the donor's share per kernel pair, and a real amount.
 		assert!(
 			moved > 0.0 && moved <= x.total_moles() / 6.0 + 1e-3,
@@ -628,7 +845,7 @@ mod tests {
 		);
 		// Nothing flows out of vacuum.
 		let back = TurfGas::flux(side(&space, 2500.0, true), side(&x, 2500.0, false), 0.5);
-		assert!(back.0[..N].iter().all(|v| *v <= 0.0));
+		assert!(back.moles.iter().all(|v| *v <= 0.0));
 	}
 
 	#[test]
@@ -637,7 +854,7 @@ mod tests {
 		m[GAS_PLASMA] = 103.9;
 		let (x, y) = (GasCell::new(m, 293.0), air(1.0, 293.0));
 		let f = TurfGas::flux(side(&x, 2500.0, false), side(&y, 2500.0, false), 0.5);
-		assert!(f.0[GAS_PLASMA] > 0.0 && f.0[GAS_OXYGEN] < 0.0);
+		assert!(f.moles[GAS_PLASMA] > 0.0 && f.moles[GAS_OXYGEN] < 0.0);
 		assert!(!TurfGas::settled(
 			side(&x, 2500.0, false),
 			side(&y, 2500.0, false)
@@ -653,7 +870,7 @@ mod tests {
 		let mut c = air(1.0, 293.0);
 		let mut d = [0.0; Q];
 		d[GAS_OXYGEN] = -30.0;
-		let applied = TurfGas::apply(&mut c, &GasCmd::Delta(d));
+		let applied = TurfGas::apply(&mut c, &GasCmd::Delta(d.into()));
 		assert_eq!(c.moles[GAS_OXYGEN], 0.0);
 		assert!((applied.shortfall - 8.2).abs() < 1e-3);
 	}

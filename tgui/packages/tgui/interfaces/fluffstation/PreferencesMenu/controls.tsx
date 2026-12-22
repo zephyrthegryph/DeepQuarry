@@ -1,4 +1,4 @@
-// FluffAdd — the character setup's one control per kind. PrefWidget picks among these centrally
+// Character setup uses one control per kind. PrefWidget picks among these centrally
 // (see resolveWidget there), and editors with the same kind of setting use the same control:
 //   on/off            -> Switch
 //   2-4 short choices -> Segmented
@@ -134,12 +134,14 @@ export const Segmented = ({
 
 /// A dropdown with a filter box, for choice lists too long to scan (more than a screenful).
 export const SearchableDropdown = ({
+  large,
   options,
   value,
   onSelect,
   placeholder,
   tooltips,
 }: {
+  large?: boolean;
   options: Array<[string, string]>;
   value: string;
   onSelect: (value: string) => void;
@@ -176,7 +178,7 @@ export const SearchableDropdown = ({
         borderRadius: '0.2em',
         boxShadow: '0 0.3em 1em rgba(0,0,0,0.6)',
         padding: '0.3em',
-        minWidth: '14em',
+        minWidth: large ? 'min(26em, 90vw)' : '14em',
       }}
       content={
         <Box>
@@ -193,7 +195,13 @@ export const SearchableDropdown = ({
               }
             }}
           />
-          <Box mt={0.3} style={{ maxHeight: '18em', overflowY: 'auto' }}>
+          <Box
+            mt={0.3}
+            style={{
+              maxHeight: large ? 'min(30em, 60vh)' : '18em',
+              overflowY: 'auto',
+            }}
+          >
             {shown.length === 0 && (
               <Label italic p={0.3}>
                 No matches.
@@ -264,12 +272,14 @@ export function roundTo(value: number, decimals: number): number {
 /// The server value is ignored while the player drags or types, and the new value is sent once
 /// they let go (the ~1 Hz poll would otherwise yank the thumb back mid-drag).
 export const SliderBox = ({
+  numericOnly = false,
   serverValue,
   min,
   max,
   step,
   onCommit,
 }: {
+  numericOnly?: boolean;
   serverValue: number;
   min: number;
   max: number;
@@ -300,6 +310,7 @@ export const SliderBox = ({
       if (rounded !== serverValue) onCommit(rounded);
     }, 150);
   };
+  const [editing, setEditing] = useState(false);
   const box = useRef<HTMLDivElement | null>(null);
   // The slider moves by whole steps from where the drag began and reports only the position of the last mouse move it
   // saw, so a quick flick past the end can stop a step or two short (a Glow of 2 instead of 0). Let go beyond an end of
@@ -316,8 +327,62 @@ export const SliderBox = ({
     };
     document.addEventListener('mouseup', release);
   };
+  if (numericOnly || editing) {
+    return (
+      <input
+        type="number"
+        className="Input RestrictedInput"
+        aria-label={numericOnly ? 'Age' : 'Exact value'}
+        autoFocus={editing}
+        min={min}
+        max={max}
+        step={step}
+        key={serverValue}
+        defaultValue={format(local)}
+        style={{ width: '8em' }}
+        onFocus={(event) => event.currentTarget.select()}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') event.currentTarget.value = format(local);
+          if (event.key === 'Enter' || event.key === 'Escape') {
+            event.preventDefault();
+            event.currentTarget.blur();
+          }
+        }}
+        onBlur={(event) => {
+          const input = event.currentTarget;
+          const value = input.valueAsNumber;
+          const next = Number.isFinite(value)
+            ? roundTo(
+                Math.min(
+                  max,
+                  Math.max(min, min + Math.round((value - min) / step) * step),
+                ),
+                decimals,
+              )
+            : local;
+          input.value = format(next);
+          setEditing(false);
+          if (timer.current) clearTimeout(timer.current);
+          interacting.current = false;
+          setLocal(next);
+          if (next !== serverValue) onCommit(next);
+        }}
+      />
+    );
+  }
   return (
-    <div ref={box} onMouseDownCapture={grab}>
+    <div
+      ref={box}
+      title="Right-click to enter a number"
+      onMouseDownCapture={(event) => {
+        if (event.button === 0) grab();
+        else if (event.button === 2) event.stopPropagation();
+      }}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setEditing(true);
+      }}
+    >
       <Slider
         minValue={min}
         maxValue={max}

@@ -157,7 +157,7 @@
 		H.equip_to_slot_or_del(L, SLOT_ID_IN_BACKPACK)
 
 /datum/species/shapeshifter/promethean/hug(mob/living/carbon/human/H, mob/living/target)
-	var/static/list/parent_handles = list("head", "r_hand", "l_hand", "mouth")
+	var/static/list/parent_handles /*: list(text) */ = list("head", "r_hand", "l_hand", "mouth")
 
 	if(hud_of(H)?.zone_sel?.selecting in parent_handles)
 		return ..()
@@ -217,7 +217,7 @@
 		if(35 to INFINITY)
 			return span_danger("[t_she] radiating massive levels of electrical activity!")
 
-/mob/living/carbon/human/proc/innate_shapeshifting()
+/mob/living/carbon/human/proc/innate_shapeshifting() as null
 	set name = "Transform Appearance"
 	var/datum/tgui_module/appearance_changer/innate/I = new(src, src)
 	I.tgui_interact(src)
@@ -252,14 +252,14 @@
 	if(after_pending(src, "still_timer"))
 		cancel_after(src, "still_timer")
 
-/datum/trait_state/promethean_biology/proc/restart_stillness()
+/datum/trait_state/promethean_biology/proc/restart_stillness() as null
 	still = FALSE
 	after(src, PROMETHEAN_STILLNESS_TIME, PROC_REF(became_still), key = "still_timer")
 
-/datum/trait_state/promethean_biology/proc/became_still()
+/datum/trait_state/promethean_biology/proc/became_still() as null
 	still = TRUE
 
-/datum/trait_state/promethean_biology/proc/on_moved(datum/act/notice/A)
+/datum/trait_state/promethean_biology/proc/on_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/source = A.target
 	restart_stillness()
@@ -267,7 +267,7 @@
 		clean_on_entry(source, source.loc)
 
 /// Prometheans clean every surface they touch and feed on the grime.
-/datum/trait_state/promethean_biology/proc/clean_on_entry(mob/living/carbon/human/H, turf/T)
+/datum/trait_state/promethean_biology/proc/clean_on_entry(mob/living/carbon/human/H, turf/T) as null
 	var/gained = 0
 	if(!(H.get_equipped_item(SLOT_ID_SHOES) || (H.get_equipped_item(SLOT_ID_SUIT) && (worn_of(H.get_equipped_item(SLOT_ID_SUIT)).covers & FEET))))
 		for(var/obj/O in turf_contents_of_type(T, /obj))
@@ -296,12 +296,11 @@
 		H.adjust_nutrition(gained)
 
 /// Whatever a bare-handed promethean picks up gets cleaned too.
-/datum/trait_state/promethean_biology/proc/on_equipped(datum/act/notice/A)
+/datum/trait_state/promethean_biology/proc/on_equipped(datum/notice/mob_equipped_item/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/source = A.target
-	var/datum/notice/mob_equipped_item/event = A
-	var/obj/item/equipped_item = event.equipped_item
-	var/slot = event.slot
+	var/obj/item/equipped_item = A.equipped_item
+	var/slot = A.slot
 	if(slot != SLOT_ID_HAND_L && slot != SLOT_ID_HAND_R)
 		return
 	if(source.get_equipped_item(SLOT_ID_GLOVES) || (source.get_equipped_item(SLOT_ID_SUIT) && (worn_of(source.get_equipped_item(SLOT_ID_SUIT)).covers & HANDS)))
@@ -312,7 +311,7 @@
 /datum/trait_state/promethean_biology/life_tick()
 	on_life(owner)
 
-/datum/trait_state/promethean_biology/proc/on_life(mob/living/carbon/human/source)
+/datum/trait_state/promethean_biology/proc/on_life(mob/living/carbon/human/source) as null
 	if(source.stat == DEAD)
 		return
 	if(promethean_is_soaked(source))
@@ -321,7 +320,7 @@
 
 /// Regeneration: each mechanism heals by what mend() reports, and that is what
 /// the body pays for in nutrition and strains the matching regenerative network.
-/datum/trait_state/promethean_biology/proc/regenerate(mob/living/carbon/human/H)
+/datum/trait_state/promethean_biology/proc/regenerate(mob/living/carbon/human/H) as null
 	if(!still || !H.body || H.body.has_affliction(/datum/affliction/dissolution))
 		return
 	var/datum/species/shapeshifter/promethean/S = H.species
@@ -348,7 +347,7 @@
 	var/nutrition_cost = 0
 	var/strain_negation = 0
 	// Mechanism -> the regenerative network that does the work.
-	var/static/list/mechanisms = list(TREAT_TISSUE_REPAIR = O_REGBRUTE, TREAT_BURN_CARE = O_REGBURN, TREAT_OXYGENATION = O_REGOXY, TREAT_ANTITOXIN = O_REGTOX)
+	var/static/list/mechanisms /*: list(text = text) */ = list(TREAT_TISSUE_REPAIR = O_REGBRUTE, TREAT_BURN_CARE = O_REGBURN, TREAT_OXYGENATION = O_REGOXY, TREAT_ANTITOXIN = O_REGTOX)
 	for(var/tag in mechanisms)
 		if(!regen_wounds && (tag == TREAT_TISSUE_REPAIR || tag == TREAT_BURN_CARE))
 			continue
@@ -372,7 +371,7 @@
 		H.injure(INJURY_PAIN, agony)
 
 /// Over half the body soaked through.
-/proc/promethean_is_soaked(mob/living/carbon/human/H)
+/proc/promethean_is_soaked(mob/living/carbon/human/H) as num
 	return fire_stacks_of(H) < 0 && H.get_water_protection() <= 0.5
 
 /// Water dissolves a promethean's gel. Grows while soaked, fades once dry, and

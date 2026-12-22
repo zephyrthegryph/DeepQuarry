@@ -10,11 +10,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/menu_wave_mobs/proc/run_gate()
+/datum/unit_test/menu_wave_mobs/proc/run_gate() as null
 	return
 
 /// The keybinding an own op's menu(bind =) names: it exists, unbound by default, and runs the op by key.
-/datum/unit_test/menu_wave_mobs/proc/check_keybinding(key)
+/datum/unit_test/menu_wave_mobs/proc/check_keybinding(key as text) as null
 	var/datum/keybinding/binding = GLOB.keybindings["ability_[key]"]
 	TEST_ASSERT_NOTNULL(binding, "[key] has a keybinding of its own")
 	TEST_ASSERT_EQUAL(binding?.command, ".use-ability [key]", "which runs the op by its key")

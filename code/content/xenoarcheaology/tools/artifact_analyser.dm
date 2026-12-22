@@ -11,7 +11,7 @@
 	var/scan_duration = 50 as num
 	var/tmp/obj/scanned_object
 	var/report_num = 0 as num
-	var/static/list/priority_objects = list(/obj/machinery/artifact,
+	var/static/list/priority_objects = list(/obj/machinery/artifact, //: list(path)
 										/obj/machinery/auto_cloner,
 										/obj/machinery/power/supermatter,
 										/obj/structure/constructshell,
@@ -33,16 +33,16 @@ CAPABILITIES(/obj/machinery/artifact_analyser)
 	op("scan", ui_act("scan"), then(PROC_REF(ui_act_scan)))
 	op("artifact_analyser_use", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(interaction_artifact_analyser_use)))
 
-/obj/machinery/artifact_analyser/proc/reconnect_scanner(datum/act/A)
+/obj/machinery/artifact_analyser/proc/reconnect_scanner(datum/act/A) as null
 	//connect to a nearby scanner pad
 	rel_set(src, nameof(owned_scanner), locate_within(get_step(src, dir), /obj/machinery/artifact_scanpad))
 	if(!owned_scanner())
-		rel_set(src, nameof(owned_scanner), locate_in_list(orange(1, src), /obj/machinery/artifact_scanpad))
+		rel_set(src, nameof(owned_scanner), locate_in_list(exterior_orange(1, src), /obj/machinery/artifact_scanpad))
 
-/obj/machinery/artifact_analyser/proc/interaction_artifact_analyser_use(datum/act/op/A)
+/obj/machinery/artifact_analyser/proc/interaction_artifact_analyser_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
-	if(!operable() || get_dist(src, user) > 1)
+	if(!operable() || exterior_dist(src, user) > 1)
 		return OP_OK
 	tgui_interact(user)
 	return OP_OK
@@ -55,21 +55,21 @@ CAPABILITIES(/obj/machinery/artifact_analyser)
 /obj/machinery/artifact_analyser/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["scan_in_progress"] = scan_in_progress
-	var/list/merged_1 = ui_data_obj_machinery_artifact_analyser(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_artifact_analyser(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/artifact_analyser's window data.
-/obj/machinery/artifact_analyser/proc/ui_data_obj_machinery_artifact_analyser(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/artifact_analyser/proc/ui_data_obj_machinery_artifact_analyser(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["owned_scanner"] = owned_scanner() ? TRUE : FALSE
 
 	return data
 
-/obj/machinery/artifact_analyser/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/artifact_analyser/proc/ui_act_scan(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(scan_in_progress)
 		set_scan_in_progress(FALSE)
@@ -116,14 +116,14 @@ CAPABILITIES(/obj/machinery/artifact_analyser)
 	return TRUE
 
 /// A scan finishes on its timer (after() at the completion time), not by polling.
-/obj/machinery/artifact_analyser/proc/scan_timer_fired()
+/obj/machinery/artifact_analyser/proc/scan_timer_fired() as null
 	if(scan_in_progress)
 		finish_scan()
 
-/obj/machinery/artifact_analyser/proc/work_step(datum/act/timer/A)
+/obj/machinery/artifact_analyser/proc/work_step(datum/act/timer/A) as num
 	return PROCESS_KILL
 
-/obj/machinery/artifact_analyser/proc/finish_scan()
+/obj/machinery/artifact_analyser/proc/finish_scan() as null
 	set_scan_in_progress(0)
 	var/results = ""
 	if(!owned_scanner())
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/machinery/artifact_analyser)
 	rel_clear(src, nameof(scanned_object))
 
 //hardcoded responses, oh well
-/obj/machinery/artifact_analyser/proc/get_scan_info(obj/scanned_obj)
+/obj/machinery/artifact_analyser/proc/get_scan_info(obj/scanned_obj) as text
 	switch(scanned_obj.type)
 		if(/obj/machinery/auto_cloner)
 			return "Automated cloning pod - appears to rely on an artificial ecosystem formed by semi-organic nanomachines and the contained liquid.<br>The liquid resembles protoplasmic residue supportive of unicellular organism developmental conditions.<br>The structure is composed of a titanium alloy."

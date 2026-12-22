@@ -5,14 +5,14 @@
 /datum/tgui/test_probe
 	var/probe_pushes = 0
 
-/datum/tgui/test_probe/process(force = FALSE)
+/datum/tgui/test_probe/process(force = FALSE as num)
 	probe_pushes++
 
-/datum/engine_test_entity/proc/asset_cb(amount)
+/datum/engine_test_entity/proc/asset_cb(amount as num) as null
 	ticks += amount
 
 /datum/unit_test/engine/tgui_update_uis_coalesces
-/datum/unit_test/engine/tgui_update_uis_coalesces/run_engine(list/made)
+/datum/unit_test/engine/tgui_update_uis_coalesces/run_engine(list/made /*: list(/datum) */)
 	test_driver_begin()
 	var/datum/engine_test_entity/host = entity(made)
 	var/mob/user = new /mob
@@ -30,15 +30,18 @@
 	SStgui.update_uis(host)
 	test_time(1 SECOND)
 	TEST_ASSERT_EQUAL(ui.probe_pushes, 2, "a second burst is again one push")
+	SStgui.update_uis(host)
 	SStgui.update_uis(host, ui)
 	TEST_ASSERT_EQUAL(ui.probe_pushes, 3, "the acting UI is pushed inline")
+	ui_push_flush()
+	TEST_ASSERT_EQUAL(ui.probe_pushes, 3, "the immediate reply also fulfilled the queued update")
 	SStgui.on_close(ui)
 	qdel(ui)
 	qdel(user)
 	test_driver_end()
 
 /datum/unit_test/engine/tgui_data_push_uses_slim_config
-/datum/unit_test/engine/tgui_data_push_uses_slim_config/run_engine(list/made)
+/datum/unit_test/engine/tgui_data_push_uses_slim_config/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/host = entity(made)
 	var/mob/user = new /mob
 	var/datum/tgui/ui = new(user, host, "Probe", "Probe title")
@@ -53,7 +56,7 @@
 	qdel(user)
 
 /datum/unit_test/engine/client_session_ack_releases_waiter
-/datum/unit_test/engine/client_session_ack_releases_waiter/run_engine(list/made)
+/datum/unit_test/engine/client_session_ack_releases_waiter/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/client_session/session = new(null)
 	var/job = session.flush_assets(E, TYPE_PROC_REF(/datum/engine_test_entity, asset_cb), 5)
@@ -68,7 +71,7 @@
 	qdel(session)
 
 /datum/unit_test/engine/client_session_timeout_releases_waiter
-/datum/unit_test/engine/client_session_timeout_releases_waiter/run_engine(list/made)
+/datum/unit_test/engine/client_session_timeout_releases_waiter/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/client_session/session = new(null)
 	session.flush_assets(E, TYPE_PROC_REF(/datum/engine_test_entity, asset_cb), 3)
@@ -81,7 +84,7 @@
 /// The verify pages share one browser window, so a page sent before the last loaded replaces it and that job's ack never comes; the ack of a later job
 /// proves every earlier resource arrived, so it releases every earlier waiter too (a burst of glow shape deliveries timed out otherwise).
 /datum/unit_test/engine/client_session_later_ack_releases_earlier_waiters
-/datum/unit_test/engine/client_session_later_ack_releases_earlier_waiters/run_engine(list/made)
+/datum/unit_test/engine/client_session_later_ack_releases_earlier_waiters/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/E = entity(made)
 	var/datum/client_session/session = new(null)
 	var/first = session.flush_assets(E, TYPE_PROC_REF(/datum/engine_test_entity, asset_cb), 1)

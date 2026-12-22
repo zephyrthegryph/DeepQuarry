@@ -222,7 +222,7 @@ impl Drop for Listener {
 }
 
 pub(in crate::daemon) fn private_bytes() -> Option<u64> {
-    None
+    peer_memory(std::process::id()).map(|(private, _)| private)
 }
 
 /// `MemAvailable` of /proc/meminfo: memory the machine can hand out without swapping.
@@ -236,19 +236,16 @@ pub(in crate::daemon) fn available_physical_bytes() -> Option<u64> {
 /// Whether the other end of a connected stream is still there, without consuming anything: a nonblocking peek reads 0 bytes
 /// only at end of stream (the client closed). Bytes it sent before closing still count as alive.
 pub(in crate::daemon) fn peer_alive(stream: &Stream) -> bool {
-    if stream.socket.set_nonblocking(true).is_err() {
-        return true;
-    }
-    let alive = match stream.socket.peek(&mut [0]) {
-        Ok(0) => false,
-        Ok(_) => true,
-        Err(error) => !matches!(
-            error.kind(),
-            io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset | io::ErrorKind::NotConnected
-        ),
+    use std::os::fd::AsRawFd;
+    let mut byte = 0u8;
+    // SAFETY: the borrowed socket stays live and the buffer holds one byte.
+    // MSG_DONTWAIT affects only this peek, never a concurrent writer.
+    let n = unsafe {
+        libc::recv(stream.socket.as_raw_fd(), (&mut byte as *mut u8).cast(), 1,
+            libc::MSG_PEEK | libc::MSG_DONTWAIT)
     };
-    let _ = stream.socket.set_nonblocking(false);
-    alive
+    n > 0 || (n < 0 && !matches!(io::Error::last_os_error().kind(),
+        io::ErrorKind::BrokenPipe | io::ErrorKind::ConnectionReset | io::ErrorKind::NotConnected))
 }
 pub(in crate::daemon) fn set_timeout(
     stream: &mut Stream,
@@ -290,6 +287,27 @@ mod deadline_tests {
         fs::remove_file(&endpoint.0).unwrap();
     }
     #[test]
+    fn idle_peer_then_buffered_close() {
+        use std::io::{Read, Write};
+        let (one, mut peer) = UnixStream::pair().unwrap();
+        let mut stream = Stream::new(one);
+        assert!(peer_alive(&stream));
+        peer.write_all(b"x").unwrap();
+        drop(peer);
+        assert!(peer_alive(&stream));
+        let mut byte = [0];
+        stream.read_exact(&mut byte).unwrap();
+        assert_eq!(byte, *b"x");
+        assert!(!peer_alive(&stream));
+    }
+    #[test]
+    #[cfg(target_os = "linux")]
+    fn daemon_memory_is_measured() {
+        let (private, rss) = peer_memory(std::process::id()).unwrap();
+        assert!(private > 0 && rss > 0);
+        assert!(private_bytes().unwrap() > 0);
+    }
+    #[test]
     fn silent_peer_cannot_hold_request_forever() {
         use std::io::{Read, Write};
         let (one, mut peer) = UnixStream::pair().unwrap();
@@ -306,4 +324,24 @@ mod deadline_tests {
         stream.read_exact(&mut byte).unwrap();
         assert_eq!(byte, *b"x");
     }
+}
+
+// On Linux the compiler heap consists of anonymous pages. Count swapped
+// pages against the retention budget too. VmRSS includes file-backed mappings,
+// so it is kept separate for estimating the peer's resident growth.
+#[cfg(target_os = "linux")]
+pub(in crate::daemon) fn peer_memory(pid: u32) -> Option<(u64, u64)> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    let bytes = |key: &str| {
+        let mut fields = status.lines().find_map(|s| s.strip_prefix(key))?.split_whitespace();
+        let n = fields.next()?.parse::<u64>().ok()?;
+        if fields.next()? != "kB" { return None; }
+        n.checked_mul(1024)
+    };
+    Some((bytes("RssAnon:")?.checked_add(bytes("VmSwap:")?)?, bytes("VmRSS:")?))
+}
+
+#[cfg(not(target_os = "linux"))]
+pub(in crate::daemon) fn peer_memory(_pid: u32) -> Option<(u64, u64)> {
+    None
 }

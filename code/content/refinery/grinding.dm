@@ -8,23 +8,23 @@ CAPABILITIES(/transformation/grinding)
 	transformation(medium = MEDIUM_CONTENTS, regime = REGIME_GRINDING)
 
 /// The grinding rule for an item of exactly this type, or null.
-/proc/grinding_rule_for(item_type) as /datum/xform
-	var/list/candidates = xform_candidates(MEDIUM_CONTENTS, REGIME_GRINDING, item_type)
+/proc/grinding_rule_for(item_type /*: path */) as /datum/xform
+	var/list/candidates /*: list(/datum/xform) */ = xform_candidates(MEDIUM_CONTENTS, REGIME_GRINDING, item_type)
 	return candidates?[1]
 
 /// The rule for a sheet (a stack) of exactly this type, or null.
-/proc/grinding_sheet_rule_for(item_type) as /datum/xform
+/proc/grinding_sheet_rule_for(item_type /*: path */) as /datum/xform
 	var/datum/xform/rule = grinding_rule_for(item_type)
 	return (rule && rule.takes[1][1] == XCUR_STACK) ? rule : null
 
 /// The rule for an ore of exactly this type, or null.
-/proc/grinding_ore_rule_for(item_type) as /datum/xform
+/proc/grinding_ore_rule_for(item_type /*: path */) as /datum/xform
 	var/datum/xform/rule = grinding_rule_for(item_type)
 	return (rule && rule.takes[1][1] == XCUR_ITEM && ispath(item_type, /obj/item/ore)) ? rule : null
 
 /// The rule for an ordinary item (not a sheet, not an ore): the hand-written row of the item's own type, or of the nearest type above it (a row for the light tubes
 /// covers every kind of tube), or null.
-/proc/grinding_item_rule_for(item_type) as /datum/xform
+/proc/grinding_item_rule_for(item_type /*: path */) as /datum/xform
 	var/path = item_type
 	while(ispath(path, /obj/item))
 		var/datum/xform/rule = grinding_rule_for(path)
@@ -34,20 +34,20 @@ CAPABILITIES(/transformation/grinding)
 	return null
 
 /// The reagent ids a grinding rule makes, in order, a reagent named twice twice.
-/datum/xform/proc/grind_ids() as /list
+/datum/xform/proc/grind_ids() as /list /*returns: list(text)*/
 	. = list()
 	for(var/list/row as anything in makes)
 		. += row[2]
 
 /// reagent id => weight for an item row: the amounts of its terms, summed per reagent (the share of the item's feedstock that reagent is; a trace it carries is a small
 /// weight beside the rest).
-/datum/xform/proc/grind_weights() as /list
+/datum/xform/proc/grind_weights() as /list /*returns: list(text = num)*/
 	. = list()
 	for(var/list/row as anything in makes)
 		.[row[2]] = (.[row[2]] || 0) + row[3]
 
 /// Can a grinder take this: a row of its own, contents it can pour out, or something it is made of. Anything else is not suitable for blending.
-/proc/item_grindable(atom/movable/AM)
+/proc/item_grindable(atom/movable/AM) as num
 	if(AM.reagents?.total_volume > 0)
 		return TRUE
 	if(!isitem(AM))
@@ -60,7 +60,7 @@ CAPABILITIES(/transformation/grinding)
 /// What an ordinary item grinds into, as reagent id => units. Any item grinds into the feedstock of what it is made of: each of its materials, sheet for sheet, into what a
 /// sheet of it grinds into (a sheet is REAGENTS_PER_SHEET units, so an item never grinds into more than it cost to make). An item with a hand-written row grinds into the
 /// row's reagents, by weight, in that same volume (or, when it records no materials, GRIND_ITEM_UNITS_PER_SIZE a point of size, a stack that for each of its units).
-/proc/item_feedstock(obj/item/O) as /list
+/proc/item_feedstock(obj/item/O) as /list /*returns: list(text = num)*/
 	var/list/result = list()
 	var/obj/item/stack/stack = O
 	var/is_stack = istype(stack)
@@ -93,7 +93,7 @@ CAPABILITIES(/transformation/grinding)
 
 /// The contaminant reagents (id => units) that `taken` of a stack's sheets carry when ground: its rolled traces, by the vocabulary a melt shares (material_traces.dm). A
 /// stack's traces are rolled the first time they are asked.
-/proc/stack_trace_contaminants(obj/item/stack/material/stack, taken, units_per_sheet)
+/proc/stack_trace_contaminants(obj/item/stack/material/stack, taken as num, units_per_sheet as num) as /list /*returns: list(text = num)*/
 	. = list()
 	if(!istype(stack) || taken <= 0 || stack.get_amount() <= 0)
 		return
@@ -105,7 +105,7 @@ CAPABILITIES(/transformation/grinding)
 		.[contaminant_id] = (.[contaminant_id] || 0) + stack.trace_amounts[trace_id] * (taken / stack.get_amount()) * units_per_sheet
 
 /// The contaminant reagents (id => units) one ground ore carries: what its vein was rolled with (trace_roll(), a lot of its own), hidden until now.
-/proc/ore_trace_contaminants(obj/item/ore/ore)
+/proc/ore_trace_contaminants(obj/item/ore/ore) as /list /*returns: list(text = num)*/
 	. = list()
 	if(!istype(ore))
 		return
@@ -532,7 +532,7 @@ CAPABILITIES(/transformation/grinding/ore_bauxite)
 		makes = list(reagent(REAGENT_ID_ALUMINIUM, 1), reagent(REAGENT_ID_ALUMINIUM, 1))))
 
 /// Grinds down various objects into their reagent components. Returns true if any reagents were gained from the attempt.
-/proc/grind_items_to_reagents(list/holdingitems,datum/reagents/R)
+/proc/grind_items_to_reagents(list/holdingitems /*: list(/obj/item) */,datum/reagents/R) as num
 	var/start_volume = R.total_volume
 
 	for(var/obj/item/O in holdingitems)
@@ -552,8 +552,8 @@ CAPABILITIES(/transformation/grinding/ore_bauxite)
 		var/datum/xform/sheet_rule = grinding_sheet_rule_for(O.type)
 		var/datum/xform/ore_rule = sheet_rule ? null : grinding_ore_rule_for(O.type)
 		if(sheet_rule)
-			var/obj/item/stack/stack = O
-			if(istype(stack))
+			if(istype(O, /obj/item/stack))
+				var/obj/item/stack/stack = O
 				var/list/sheet_components = sheet_rule.grind_ids()
 				// Some stacks can be made into other stacks with a multiplier. This handles that.
 				var/remove_amount = stack.reagents_per_sheet()
@@ -572,8 +572,8 @@ CAPABILITIES(/transformation/grinding/ore_bauxite)
 					continue
 
 		else if(ore_rule)
-			var/obj/item/ore/D = O
-			if(istype(D))
+			if(istype(O, /obj/item/ore))
+				var/obj/item/ore/D = O
 				var/list/ore_components = ore_rule.grind_ids()
 				if(remaining_volume >= REAGENTS_PER_ORE)
 					holdingitems -= D
@@ -593,7 +593,7 @@ CAPABILITIES(/transformation/grinding/ore_bauxite)
 
 /// Grinds one ordinary item: what it holds pours out first (an item that cannot be emptied into the room there is stays in the grinder), then it is ground into the
 /// feedstock of what it is made of (item_feedstock()). An item that is neither holding nor made of anything is crunched.
-/proc/grind_item_to_reagents(obj/item/O, datum/reagents/R, list/holdingitems)
+/proc/grind_item_to_reagents(obj/item/O, datum/reagents/R, list/holdingitems) as null
 	if(O.reagents && O.reagents.total_volume > 0)
 		O.reagents.trans_to_obj(R.my_atom, min(O.reagents.total_volume, R.maximum_volume - R.total_volume))
 		if(O.reagents.total_volume > 0)
@@ -607,7 +607,7 @@ CAPABILITIES(/transformation/grinding/ore_bauxite)
 	consumed(O, R.my_atom)
 
 // start: Repurposed coffee grinders and supermatter do not mix.
-/proc/puny_protons(regrets = 0, atom/our_atom, list/holdingitems)
+/proc/puny_protons(regrets = 0 as num, atom/our_atom, list/holdingitems /*: list(/obj/item/stack/material/supermatter) */) as null
 	set_glow(our_atom, GLOW(0, null, null))
 	if(regrets > 0) // If you thought grinding supermatter would end well. Values taken from ex_act() for the supermatter stacks.
 		radiation_pulse(

@@ -30,7 +30,7 @@
 	var/min_force = 10 as num //minimum amount of force needed to damage the door with a melee weapon
 	var/hitsound = SFX_WEAPONS_SMASH as text //sound door makes when hit with a weapon
 	var/block_air_zones = 1 as num //If set, air zones cannot merge across the door even when it is opened.
-	var/list/autoclose_blockers
+	var/list/autoclose_blockers //: list(/atom/movable)
 
 	var/anim_length_before_density = 0.3 SECONDS as num
 	var/anim_length_before_finalize = 0.7 SECONDS as num
@@ -41,7 +41,7 @@
 
 	/// Sheets of plasteel fitted so far (0 to 2): welded into place they make the door heat proof.
 	var/reinforcing = 0 as num
-	var/icon_tinted
+	var/icon_tinted //: /icon|null
 	var/id_tint as text|null
 
 	var/update_adjacent_tiles = TRUE as num
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/door)
 	ref_many(nameof(autoclose_blockers))
 
 /// A simple mob's (or a xeno's) generic hit on it, taken over (the hit/generic action): HOOK_DECLINE lets the default generic attack land.
-/obj/machinery/door/proc/smashed_by(datum/act/hit/generic/A)
+/obj/machinery/door/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	if(isanimal(user))
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/machinery/door)
 	return OP_OK
 
 /// A door's layer, blast resistance and bounds follow whether the map placed it shut or open and how wide it is.
-/obj/machinery/door/proc/settle_door_state()
+/obj/machinery/door/proc/settle_door_state() as null
 	apply_rad_shield_material()
 	if(density)
 		layer = closed_layer
@@ -125,21 +125,21 @@ CAPABILITIES(/obj/machinery/door)
 // ---- the autoclose timer: one keyed after() on the door's clock ----
 
 /// Arms the autoclose `wait` deciseconds from now (a still-pending one is replaced).
-/obj/machinery/door/proc/autoclose_in(wait)
+/obj/machinery/door/proc/autoclose_in(wait as num) as null
 	clear_autoclose_blockers()
 	after(src, max(wait, 0), PROC_REF(autoclose_due), key = "autoclose", clock = CLOCK_OWN)
 
 /// Stops waiting to autoclose.
-/obj/machinery/door/proc/autoclose_cancel()
+/obj/machinery/door/proc/autoclose_cancel() as null
 	cancel_after(src, "autoclose")
 
 /// Is an autoclose pending?
-/obj/machinery/door/proc/autoclose_pending()
+/obj/machinery/door/proc/autoclose_pending() as num
 	return after_pending(src, "autoclose")
 
 /// The autoclose came due: a door that is already shut or swinging lets go of it, an autoclosing one tries again after the next wait whatever
 /// this try does, and any other forgets it. Subtypes add what keeps theirs open.
-/obj/machinery/door/proc/autoclose_due()
+/obj/machinery/door/proc/autoclose_due() as null
 	if(density && !operating)
 		return
 	if(!autoclose)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/machinery/door)
 	close()
 
 /// Waits for `blocker` to move away (or be deleted) instead of polling: the autoclose is dropped and one is armed at once when it does.
-/obj/machinery/door/proc/sleep_until_autoclose_blocker_moves(atom/movable/blocker)
+/obj/machinery/door/proc/sleep_until_autoclose_blocker_moves(atom/movable/blocker) as null
 	if(!blocker)
 		return
 	rel_add(src, nameof(autoclose_blockers), blocker)
@@ -156,22 +156,22 @@ CAPABILITIES(/obj/machinery/door)
 	observe(blocker, /datum/notice/qdeleting, src, then(PROC_REF(on_autoclose_blocker_changed)))
 	autoclose_cancel()
 
-/obj/machinery/door/proc/clear_autoclose_blockers()
+/obj/machinery/door/proc/clear_autoclose_blockers() as null
 	for(var/atom/movable/blocker as anything in autoclose_blockers)
 		unobserve(blocker, /datum/notice/moved, src)
 		unobserve(blocker, /datum/notice/qdeleting, src)
 	rel_clear(src, nameof(autoclose_blockers))
 
-/obj/machinery/door/proc/on_autoclose_blocker_changed(datum/act/A)
+/obj/machinery/door/proc/on_autoclose_blocker_changed(datum/act/A) as null
 	clear_autoclose_blockers()
 	autoclose_in(0)
 
-/obj/machinery/door/proc/can_open()
+/obj/machinery/door/proc/can_open() as num
 	if(!density || operating || !SSticker)
 		return FALSE
 	return TRUE
 
-/obj/machinery/door/proc/can_close()
+/obj/machinery/door/proc/can_close() as num
 	if(density || operating || !SSticker)
 		return FALSE
 	return TRUE
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/door)
 /// Whether a bump by mob `M` reaches the door's own answer (bumpopen()): the panel is shut, the door is still, `M` has not bumped a door in the last
 /// second (a bump counts once a second: shock spam), a restrained mob may not unless the door is public, and a pest nobody plays never does.
 /// Stamps the second when it gets past the cooldown, as the old Bumped() did.
-/obj/machinery/door/proc/bump_reaches(mob/M)
+/obj/machinery/door/proc/bump_reaches(mob/M) as num
 	if(panel_is_open(src) || operating)
 		return FALSE
 	if((TIME_NOW(CLOCK_WORLD, M) - STATE_PEEK(M, cooldowns, last_bumped)) <= 1 SECOND)
@@ -190,7 +190,7 @@ CAPABILITIES(/obj/machinery/door)
 	return bump_allowed(M)
 
 /// bump_reaches() without the stamp: what a takeover asks before it answers the bump itself (the airlock's shock).
-/obj/machinery/door/proc/bump_reaches_without_stamp(mob/M)
+/obj/machinery/door/proc/bump_reaches_without_stamp(mob/M) as num
 	if(panel_is_open(src) || operating)
 		return FALSE
 	if((TIME_NOW(CLOCK_WORLD, M) - STATE_PEEK(M, cooldowns, last_bumped)) <= 1 SECOND)
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/door)
 	return bump_allowed(M)
 
 /// A restrained mob bumps open only a public door; a pest nobody plays bumps nothing open.
-/obj/machinery/door/proc/bump_allowed(mob/M)
+/obj/machinery/door/proc/bump_allowed(mob/M) as num
 	if(M.restrained() && !check_access(null))
 		return FALSE
 	if(has_trait(M, TRAIT_AMBIENT_PEST_MOB) && !(M.ckey))
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// Something walked into the door: a mob opens it with its access (bumpopen()), a drone or a bot with its card, a mech with its pilot's access, a
 /// wheelchair with whoever pushes it. Subtypes narrow it (a blast door ignores bumps while shut).
-/obj/machinery/door/proc/door_bumped(datum/act/A)
+/obj/machinery/door/proc/door_bumped(datum/notice/bumped/A) as num
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	if(!AM || panel_is_open(src) || operating)
@@ -263,13 +263,13 @@ CAPABILITIES(/obj/machinery/door)
 // still get a meaningful answer (matters until they're migrated to LINDA APIs).
 // was `proc/CanZASPass` declaration; the parent proc lives on /atom in
 // code/atmospherics/tg_infra_stubs.dm. This is the door override.
-/obj/machinery/door/CanZASPass(turf/T, is_zone)
+/obj/machinery/door/CanZASPass(turf/T, is_zone as num)
 	if(is_zone)
 		return !block_air_zones
 	return !density // Block airflow unless density = FALSE
 
 /// A mob walked into the door: it opens for whoever may, and flashes its denial for whoever may not.
-/obj/machinery/door/proc/bumpopen(mob/user)
+/obj/machinery/door/proc/bumpopen(mob/user) as null
 	if(!user)
 		return
 	if(operating)
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/machinery/door)
 	return
 
 /// A throw that lands is loud.
-/obj/machinery/door/proc/door_thrown_at(datum/act/A)
+/obj/machinery/door/proc/door_thrown_at(datum/notice/hit/A) as null
 	var/datum/notice/hit/N = A
 	if(N.packet?.entry != DAMAGE_ENTRY_THROWN)
 		return
@@ -291,13 +291,13 @@ CAPABILITIES(/obj/machinery/door)
 	playsound(src, hitsound, 100, 1)
 
 /// An EMP may pop the door open (the airlock and the windoor hook it: on_notice(/datum/notice/hit/emp, then(PROC_REF(door_emp)))).
-/obj/machinery/door/proc/door_emp(datum/act/A)
+/obj/machinery/door/proc/door_emp(datum/act/A) as null
 	var/datum/notice/hit/emp/N = A
 	if(prob(20 / max(N.packet?.severity, 1)))
 		open()
 
 /// A blob reaching a shut door: a broken one gives way, a sound one takes the hit (the hit goes on); an open door is not in its way.
-/obj/machinery/door/proc/door_blobbed(datum/act/A)
+/obj/machinery/door/proc/door_blobbed(datum/act/A) as num|text
 	if(!density)
 		return OP_OK
 	if(broken_now())
@@ -307,7 +307,7 @@ CAPABILITIES(/obj/machinery/door)
 
 // ---- strike: a weapon on a closed door (cards open it, plasteel reinforces it) ----
 
-/obj/machinery/door/proc/strike_with(datum/act/op/A)
+/obj/machinery/door/proc/strike_with(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	add_fingerprint(user)
@@ -325,11 +325,11 @@ CAPABILITIES(/obj/machinery/door)
 // ---- plasteel: sheets fitted, welded into place, or taken back ----
 
 /// A door that has taken no damage (reinforcing it is allowed).
-/obj/machinery/door/proc/not_damaged(datum/act/A)
+/obj/machinery/door/proc/not_damaged(datum/act/A) /*returns: path*/
 	return (!broken_now() && get_integrity() >= max_integrity) ? null : MSG(door/repair_first)
 
 /// Fits sheets of plasteel on the door (up to two in all, over as many visits as it takes).
-/obj/machinery/door/proc/add_plasteel(datum/act/op/A)
+/obj/machinery/door/proc/add_plasteel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/stack = A.held
 	add_fingerprint(user)
@@ -352,13 +352,13 @@ CAPABILITIES(/obj/machinery/door)
 	return OP_OK
 
 /// The welder finished: the door is heat proof and the sheets are spent.
-/obj/machinery/door/proc/plasteel_welded(datum/act/op/A)
+/obj/machinery/door/proc/plasteel_welded(datum/act/op/A) as num
 	set_heat_proof(TRUE)
 	set_reinforcing(0)
 	return OP_OK
 
 /// A crowbar takes the fitted sheets back off.
-/obj/machinery/door/proc/remove_plasteel(datum/act/op/A)
+/obj/machinery/door/proc/remove_plasteel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/stack/material/plasteel/reinforcing_sheet = new /obj/item/stack/material/plasteel(get_turf(src), reinforcing)
 	set_reinforcing(0)
@@ -369,32 +369,32 @@ CAPABILITIES(/obj/machinery/door)
 // ---- repair: a welder, as long as the damage ----
 
 /// Damaged, with no sheets fitted: a welder repairs it.
-/obj/machinery/door/proc/repairable(datum/act/A)
+/obj/machinery/door/proc/repairable(datum/act/A) as num
 	return !reinforcing && get_integrity() < max_integrity
 
 /// The repair takes as many deciseconds as the door is damaged.
-/obj/machinery/door/proc/repair_time(datum/act/A)
+/obj/machinery/door/proc/repair_time(datum/act/A) as num
 	return max_integrity - get_integrity()
 
 // ---- the emag ----
 
 /// The emag sparks (a door that is still and working); the door gives way a moment later and stays open for good.
-/obj/machinery/door/proc/door_emag(datum/act/op/A)
+/obj/machinery/door/proc/door_emag(datum/act/op/A) as num
 	do_animate("spark")
 	after(src, 0.6 SECONDS, PROC_REF(trigger_emag), key = "emag")
 	return OP_OK
 
-/obj/machinery/door/proc/trigger_emag()
+/obj/machinery/door/proc/trigger_emag() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	open()
 	set_operating(-1)
 
-/obj/machinery/door/on_update_integrity(old_value, new_value)
+/obj/machinery/door/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 
 /// What a door does when it breaks, after the base machinery break.
-/obj/machinery/door/proc/on_broken(datum/act/A)
+/obj/machinery/door/proc/on_broken(datum/act/A) as null
 	visible_message("[name] breaks!")
 
 /// The look: a shut door shows "door1", an open one "door0" (density is tracked, so a swing redraws it). Subtypes draw their own.
@@ -402,7 +402,7 @@ CAPABILITIES(/obj/machinery/door)
 	..()
 	look.state("door[density]")
 
-/obj/machinery/door/proc/do_animate(animation)
+/obj/machinery/door/proc/do_animate(animation as text) as null
 	switch(animation)
 		if("opening")
 			if(panel_is_open(src))
@@ -424,7 +424,7 @@ CAPABILITIES(/obj/machinery/door)
 	return
 
 /// A door's density is a stat: shut or open is a hold on it from the door's state, so the served value is the composed one. TRUE when it changed.
-/obj/machinery/door/set_density(new_density)
+/obj/machinery/door/set_density(new_density as num)
 	new_density = !!new_density
 	if(density == new_density)
 		return FALSE
@@ -438,7 +438,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// A door's opacity is a stat: the door's state replaces the composed value (an override from SRC_DOOR_STATE), so an open door reads clear whatever its
 /// type's own opacity says. Returns the old opacity when it changed, null when it did not, as /atom/proc/set_opacity() does.
-/obj/machinery/door/set_opacity(new_opacity)
+/obj/machinery/door/set_opacity(new_opacity as num)
 	new_opacity = !!new_opacity
 	if(new_opacity == opacity)
 		return null
@@ -446,7 +446,7 @@ CAPABILITIES(/obj/machinery/door)
 	hold_override(src, STAT_OPACITY, new_opacity, SRC_DOOR_STATE)
 	opacity_light_update(.)
 
-/obj/machinery/door/proc/open(forced = 0)
+/obj/machinery/door/proc/open(forced = 0 as num) as num
 	if(!can_open(forced))
 		return
 	set_operating(1)
@@ -457,14 +457,14 @@ CAPABILITIES(/obj/machinery/door)
 	set_opacity(0)
 	after(src, anim_length_before_density, PROC_REF(open_internalsetdensity), with = list(forced))
 
-/obj/machinery/door/proc/open_internalsetdensity(forced = 0)
+/obj/machinery/door/proc/open_internalsetdensity(forced = 0 as num) as null
 	PRIVATE_PROC(TRUE) //do not touch this or BYOND will devour you
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_density(FALSE)
 	update_nearby_tiles()
 	after(src, anim_length_before_finalize, PROC_REF(open_internalfinish), with = list(forced))
 
-/obj/machinery/door/proc/open_internalfinish(forced = 0)
+/obj/machinery/door/proc/open_internalfinish(forced = 0 as num) as num
 	PRIVATE_PROC(TRUE) //do not touch this or BYOND will devour you
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_layer(open_layer)
@@ -478,7 +478,7 @@ CAPABILITIES(/obj/machinery/door)
 
 /// How long the door waits open before closing itself: a moment at high speed, a moment when the air on either side differs by 5 K or more (keeping
 /// the heat in), else the stock wait.
-/obj/machinery/door/proc/next_close_wait()
+/obj/machinery/door/proc/next_close_wait() as num
 	if(!normalspeed)
 		return 0.5 SECONDS
 	var/lowest_temp = T20C
@@ -495,7 +495,7 @@ CAPABILITIES(/obj/machinery/door)
 		highest_temp = max(highest_temp, airmix_temp)
 	return abs(highest_temp - lowest_temp) >= 5 ? 1.5 SECONDS : 15 SECONDS
 
-/obj/machinery/door/proc/close(forced = 0, ignore_safties = FALSE, crush_damage = DOOR_CRUSH_DAMAGE)
+/obj/machinery/door/proc/close(forced = 0 as num, ignore_safties = FALSE as num, crush_damage = DOOR_CRUSH_DAMAGE as num) as num
 	if(!can_close(forced))
 		return
 	clear_autoclose_blockers()
@@ -507,7 +507,7 @@ CAPABILITIES(/obj/machinery/door)
 	do_animate("closing")
 	after(src, anim_length_before_density, PROC_REF(close_internalsetdensity), with = list(forced))
 
-/obj/machinery/door/proc/close_internalsetdensity(forced = 0)
+/obj/machinery/door/proc/close_internalsetdensity(forced = 0 as num) as null
 	PRIVATE_PROC(TRUE) //do not touch this or BYOND will devour you
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_density(TRUE)
@@ -516,7 +516,7 @@ CAPABILITIES(/obj/machinery/door)
 	update_nearby_tiles()
 	after(src, anim_length_before_finalize, PROC_REF(close_internalfinish), with = list(forced))
 
-/obj/machinery/door/proc/close_internalfinish(forced = 0)
+/obj/machinery/door/proc/close_internalfinish(forced = 0 as num) as num
 	PROTECTED_PROC(TRUE) //do not touch this or BYOND will devour you
 	if(visible && !glass)
 		set_opacity(1)	//caaaaarn!
@@ -532,7 +532,7 @@ CAPABILITIES(/obj/machinery/door)
 
 	return TRUE
 
-/obj/machinery/door/proc/requiresID()
+/obj/machinery/door/proc/requiresID() as num
 	return TRUE
 
 /obj/machinery/door/allowed(mob/M)
@@ -540,7 +540,7 @@ CAPABILITIES(/obj/machinery/door)
 		return ..(null) //don't care who they are or what they have, act as if they're NOTHING
 	. = ..()
 
-/obj/machinery/door/update_nearby_tiles(need_rebuild)
+/obj/machinery/door/update_nearby_tiles(need_rebuild as num)
 	if(!SSair)
 		return FALSE
 
@@ -550,14 +550,14 @@ CAPABILITIES(/obj/machinery/door)
 
 	return TRUE
 
-/obj/machinery/door/proc/update_heat_protection(turf/simulated/source)
+/obj/machinery/door/proc/update_heat_protection(turf/simulated/source) as null
 	if(istype(source))
 		if(density && (opacity || heat_proof))
 			source.thermal_conductivity = DOOR_HEAT_TRANSFER_COEFFICIENT
 		else
 			source.thermal_conductivity = initial(source.thermal_conductivity)
 
-/obj/machinery/door/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/door/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(width > 1)
 		if(dir in list(EAST, WEST))
@@ -573,7 +573,7 @@ CAPABILITIES(/obj/machinery/door)
 /obj/machinery/door/morgue
 	icon = 'icons/obj/doors/doormorgue.dmi'
 
-/obj/machinery/door/proc/toggle()
+/obj/machinery/door/proc/toggle() as null
 	if(glass)
 		set_icon(icon_tinted)
 		glass = 0
@@ -593,6 +593,6 @@ CAPABILITIES(/obj/machinery/door)
 	use_power(5)
 	set_active(!active)
 
-	for(var/obj/machinery/door/D in range(src,range))
+	for(var/obj/machinery/door/D in exterior_range(src,range))
 		if(D.icon_tinted && (D.id_tint == src.id || !D.id_tint))
 			D.toggle()

@@ -1,11 +1,11 @@
-GLOBAL_LIST_EMPTY(processed_material_dedup)
+GLOBAL_LIST_EMPTY(processed_material_dedup) //: list(text = text)
 
 /// What a plain stack carries beyond its material: the traces in it (hidden until assayed) and whether anyone has read them.
 /// A stack is like a beaker of solid: sheets of the same material merge whatever lot they came from, traces average by amount,
 /// and the merged stack is unassayed if either half was.
 /obj/item/stack/material
 	/// Substance id -> amount in sheets, for the whole stack (a processed alloy keeps its traces in its batch's composition).
-	var/list/trace_amounts
+	var/list/trace_amounts //: list(text = num)
 	/// Whether this stack's traces have been rolled (its source's signature contaminants, rolled once when first needed).
 	var/traces_rolled = FALSE as num
 	/// Whether a spectrometer has read this stack's traces. Until then the player sees only the base card.
@@ -16,7 +16,7 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 
 /// Makes a stack of `path` at `loc` that came from the lot `lot_key` (null: station stock). The lot is set before the stack initializes, so a stack that merges into a pile
 /// on arrival takes the lot's traces with it, not the station's.
-/proc/lot_stack_new(path, loc, lot_key)
+/proc/lot_stack_new(path /*: path /obj/item/stack */, loc /*: /atom */, lot_key as text) as /obj/item/stack
 	if(lot_key)
 		world.preloader_setup(list("lot_key" = lot_key), path)
 	. = new path(loc)
@@ -25,7 +25,7 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 /// Rolls this stack's traces once, from the signature and the pool of extras of its material (code/content/reagents/trace_sources.dm). Station stock is rolled once for
 /// the round; a stack that came from a lot (an ore vein, a cargo shipment, an expedition site: `lot_key`) is rolled for that lot, and dirtier. A processed alloy's are
 /// part of its batch instead. Every roll is logged (trace_roll() writes the roll, this the stack that took it).
-/obj/item/stack/material/proc/ensure_traces()
+/obj/item/stack/material/proc/ensure_traces() as null
 	if(traces_rolled)
 		return
 	traces_rolled = TRUE
@@ -41,7 +41,7 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 	material_log("[REF(src)] ([material?.name]) took the [lot_key ? "lot [lot_key]" : "round"] roll: traces [json_encode(trace_amounts)]")
 
 /// Substance id -> percent of the stack's mass, for a spectrometer to read.
-/obj/item/stack/material/proc/trace_shares()
+/obj/item/stack/material/proc/trace_shares() as /list /*returns: list(text = num)*/
 	ensure_traces()
 	if(istype(material, /datum/material/processed_alloy))
 		var/obj/item/stack/material/processed_alloy/processed = src
@@ -50,15 +50,15 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 	return material_trace_shares(trace_amounts, amount)
 
 /// A spectrometer reading: reveals the traces in this stack. Returns the lines it printed.
-/obj/item/stack/material/proc/assay(mob/user)
+/obj/item/stack/material/proc/assay(mob/user) as /list /*returns: list(text)*/
 	var/list/shares = trace_shares()
 	assayed = TRUE
-	var/list/lines = material_trace_lines(shares)
+	var/list/lines /*: list(text) */ = material_trace_lines(shares)
 	material_log("[REF(src)] ([material?.name]) assayed by [user ? key_name(user) : "nobody"]: [length(lines) ? jointext(lines, "; ") : "clean"]")
 	return lines
 
 /// Scales the traces with the sheets: used, split off or taken into a batch, a share of them goes too.
-/obj/item/stack/material/proc/scale_traces(factor)
+/obj/item/stack/material/proc/scale_traces(factor as num) as null
 	for(var/id in trace_amounts)
 		trace_amounts[id] *= factor
 
@@ -66,7 +66,7 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 /// carry their material in the type path, but runtime materials (processed
 /// alloys, dynamic/substance materials) live only on the instance, so split
 /// copies and material swaps need an explicit setter.
-/obj/item/stack/material/proc/set_stack_material(material_name)
+/obj/item/stack/material/proc/set_stack_material(material_name as text) as num
 	var/datum/material/new_material = get_material_by_name(material_name)
 	if(!new_material)
 		return FALSE
@@ -85,8 +85,10 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 
 /obj/item/stack/material/copy_stack_properties(obj/item/stack/newstack)
 	..()
+	if(!istype(newstack, /obj/item/stack/material))
+		return
 	var/obj/item/stack/material/copy = newstack
-	if(!istype(copy) || !material)
+	if(!material)
 		return
 	if(copy.material?.name != material.name)
 		copy.set_stack_material(material.name)
@@ -104,7 +106,7 @@ GLOBAL_LIST_EMPTY(processed_material_dedup)
 	else
 		. += span_notice("[jointext(card, ", ")].")
 	if(assayed)
-		var/list/lines = material_trace_lines(trace_shares())
+		var/list/lines /*: list(text) */ = material_trace_lines(trace_shares())
 		var/assay_text = length(lines) ? "Assay: [jointext(lines, "; ")]. Building ignores traces; melting the sheets into a batch does not." : "Assay: no traces."
 		. += span_notice(assay_text)
 	else
@@ -118,7 +120,7 @@ CAPABILITIES(/datum/material/processed_alloy)
 	owns_one(nameof(batch_template), /datum/material_batch)
 
 
-/proc/register_processed_material(datum/material_batch/batch)
+/proc/register_processed_material(datum/material_batch/batch) as text
 	if(!istype(batch) || !length(batch.composition))
 		return null
 	batch.recalculate()
@@ -180,7 +182,7 @@ CAPABILITIES(/datum/material/processed_alloy)
 	material_log("registered [key] ([material.display_name]): strength [material.strength], toughness [material.toughness], heat [material.heat_resistance], conductivity [material.conductivity], corrosion [material.corrosion_resistance], weight [material.weight], traits [json_encode(material.traits)]")
 	return key
 
-/proc/processed_spawn_stack(turf/location, datum/material_batch/batch, amount)
+/proc/processed_spawn_stack(turf/location, datum/material_batch/batch, amount as num) as /obj/item/stack/material/processed_alloy
 	if(!location || !istype(batch))
 		return null
 	var/material_key = register_processed_material(batch)
@@ -220,7 +222,7 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 	op("processed_alloy_item", item(/obj/item), then(PROC_REF(processed_alloy_item)))
 	param(nameof(default_type), pos = 2)
 
-/obj/item/stack/material/processed_alloy/proc/material_processed_alloy_setup()
+/obj/item/stack/material/processed_alloy/proc/material_processed_alloy_setup() as null
 	if(istype(material, /datum/material/processed_alloy))
 		set_color(material.icon_colour)
 		export_value_per_sheet = max(material.supply_conversion_value, 0)
@@ -242,7 +244,7 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 	rel_set(src, nameof(batch_state), processed?.batch_template?.copy_for_amount(amount))
 	return batch_state
 
-/obj/item/stack/material/processed_alloy/proc/update_thermal_processing()
+/obj/item/stack/material/processed_alloy/proc/update_thermal_processing() as null
 	var/datum/material_batch/batch = physical_batch()
 	if(batch?.temperature() > T20C + 40)
 		set_glow(src, GLOW(2, 1, "#ff7b22"))
@@ -253,7 +255,7 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 
 /// Hot stock cools through a heat link to its turf's air (PROCESSED_STOCK_COOLING_RATE of its capacity, W/K: the old 8 % of the gap per
 /// 2 s), and gives the rest to the air and lets its heat store go once within 5 K of it.
-/obj/item/stack/material/processed_alloy/proc/processed_alloy_step(datum/act/timer/A)
+/obj/item/stack/material/processed_alloy/proc/processed_alloy_step(datum/act/timer/A) as null
 	var/datum/material_batch/batch = physical_batch()
 	if(!batch)
 		set_hot(FALSE)
@@ -276,7 +278,7 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 	if(air)
 		batch.cool_into(turf, batch.thermal_capacity() * PROCESSED_STOCK_COOLING_RATE)
 
-/obj/item/stack/material/processed_alloy/split(tamount)
+/obj/item/stack/material/processed_alloy/split(tamount as num)
 	var/old_amount = get_amount()
 	var/datum/material_batch/original = physical_batch()?.copy_batch()
 	var/obj/item/stack/material/processed_alloy/new_stack = ..()
@@ -295,8 +297,10 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 /// Alloy stock merges when it is the same kind: the same bulk materials in the same proportions, the same temper and the same treatments.
 /// Its traces average by amount and the merged stock is unassayed if either half was.
 /obj/item/stack/material/processed_alloy/can_merge_with(obj/item/stack/material/other)
+	if(!istype(other, /obj/item/stack/material/processed_alloy))
+		return FALSE
 	var/obj/item/stack/material/processed_alloy/processed_other = other
-	if(!istype(processed_other) || !istype(material, /datum/material/processed_alloy) || !istype(processed_other.material, /datum/material/processed_alloy))
+	if(!istype(material, /datum/material/processed_alloy) || !istype(processed_other.material, /datum/material/processed_alloy))
 		return FALSE
 	if(material.name == processed_other.material.name)
 		return TRUE
@@ -304,9 +308,11 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 	var/datum/material_batch/theirs = processed_other.physical_batch()
 	return mine && theirs && mine.identity() == theirs.identity()
 
-/obj/item/stack/material/processed_alloy/transfer_to(obj/item/stack/target, tamount = null, type_verified)
+/obj/item/stack/material/processed_alloy/transfer_to(obj/item/stack/target, tamount = null as num, type_verified as num)
+	if(!istype(target, /obj/item/stack/material/processed_alloy))
+		return 0
 	var/obj/item/stack/material/processed_alloy/processed_target = target
-	if(!istype(processed_target) || !can_merge_with(processed_target))
+	if(!can_merge_with(processed_target))
 		return 0
 	var/source_before = get_amount()
 	var/target_before = processed_target.get_amount()
@@ -344,17 +350,17 @@ CAPABILITIES(/obj/item/stack/material/processed_alloy)
 /// transfer) ends in set_amount(), so this is the one seam that keeps the
 /// export value in step with the sheets actually present: a split can no
 /// longer leave both halves carrying the whole stack's value.
-/obj/item/stack/material/processed_alloy/set_amount(new_amount, no_limits = FALSE)
+/obj/item/stack/material/processed_alloy/set_amount(new_amount as num, no_limits = FALSE as num)
 	. = ..()
 	if(!QDELETED(src))
 		refresh_export_value()
 
-/obj/item/stack/material/processed_alloy/proc/refresh_export_value()
+/obj/item/stack/material/processed_alloy/proc/refresh_export_value() as null
 	if(!export_value_per_sheet)
 		return
 	STATE_SET(src, economy, economic_export_value, max(1, round(export_value_per_sheet * get_amount())))
 
-/obj/item/stack/material/processed_alloy/proc/set_processed_material(material_name)
+/obj/item/stack/material/processed_alloy/proc/set_processed_material(material_name as text) as num
 	var/datum/material/new_material = get_material_by_name(material_name)
 	if(!istype(new_material, /datum/material/processed_alloy))
 		return FALSE

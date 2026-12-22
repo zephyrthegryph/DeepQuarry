@@ -25,7 +25,7 @@
 	visible_message(span_warning("\the [src] peels open, and a fresh larva slithers out!"))
 	..()
 
-/obj/structure/ghost_pod/automatic/xenomorph_egg/atom_destruction(damage_flag)
+/obj/structure/ghost_pod/automatic/xenomorph_egg/atom_destruction(damage_flag as num|text)
 	visible_message(span_warning("\the [src] splatters everywhere as it cracks open!"))
 	play_sfx(src, SFX_EFFECTS_SLIME_SQUISH)
 	return ..()
@@ -33,7 +33,7 @@
 CAPABILITIES(/obj/structure/ghost_pod/automatic/xenomorph_egg)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
-/obj/structure/ghost_pod/automatic/xenomorph_egg/proc/interaction_item(datum/act/op/A)
+/obj/structure/ghost_pod/automatic/xenomorph_egg/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(user.get_attack_speed(W))
@@ -46,5 +46,5 @@ CAPABILITIES(/obj/structure/ghost_pod/automatic/xenomorph_egg)
 	return TRUE
 
 /// Eggs burn easily.
-/obj/structure/ghost_pod/automatic/xenomorph_egg/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/ghost_pod/automatic/xenomorph_egg/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return receive_projectile(P, def_zone, P.obj_damage_type() == BURN ? 1.5 : 1)

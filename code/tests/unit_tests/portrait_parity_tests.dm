@@ -5,7 +5,7 @@
 // the animated result instead, which is the same picture with its frames.
 
 /// Mismatching pixels (a channel off by more than 3) between `expected` (read at frame 1 of its south state) and `actual`, or -1 when the sizes differ.
-/proc/test_portrait_mismatches(icon/expected, icon/actual, list/report)
+/proc/test_portrait_mismatches(icon/expected, icon/actual, list/report) as num
 	if(!expected || !actual)
 		return -1
 	if(expected.Width() != actual.Width() || expected.Height() != actual.Height())
@@ -23,7 +23,7 @@
 	return mismatches
 
 /// Waits (test time) for the portrait of `A` and returns it, or null.
-/datum/unit_test/proc/test_wait_portrait(atom/A)
+/datum/unit_test/proc/test_wait_portrait(atom/A) as /datum/portrait
 	var/datum/portrait/P = portrait_request(A, SOUTH)
 	for(var/i in 1 to 60)
 		if(P?.picture)
@@ -82,11 +82,14 @@
 
 /datum/unit_test/species_thumbnail_lands/Run()
 	var/datum/species/S = GLOB.all_species[SPECIES_HUMAN]
-	TEST_ASSERT(S && !icon_exists(S.icobase, "preview"), "humans have no preview state (the slow path)")
+	TEST_ASSERT(S && !icon_exists(S.icobase, "preview"), "the shared sheet has no preview state")
+	var/saved_icon = S.picker_icon
+	S.picker_icon = null
 	GLOB.species_preview_cache -= S.name
 	GLOB.species_preview_waits -= S.name
 	var/started = TICK_USAGE_REAL
 	var/first = species_preview_b64(S)
+	S.picker_icon = saved_icon
 	var/ask_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	var/deadline = world.time + 20 SECONDS
 	UNTIL(GLOB.species_preview_cache[S.name] || world.time > deadline)
@@ -109,13 +112,13 @@
 		GLOB.species_preview_cache -= species_name
 		GLOB.species_preview_waits -= species_name
 	for(var/species_name in names)
-		species_preview_b64(GLOB.all_species[species_name])
+		TEST_ASSERT(species_preview_if_cheap(GLOB.all_species[species_name]), "[species_name] needs an immediate picker portrait")
 	var/deadline = world.time + 60 SECONDS
 	UNTIL(!length(thumbnails_missing(names)) || world.time > deadline)
 	var/list/missing = thumbnails_missing(names)
 	TEST_ASSERT(!length(missing), "these picker species have no thumbnail: [missing.Join(", ")]")
 
-/datum/unit_test/species_every_picker_entry_has_preview/proc/thumbnails_missing(list/names)
+/datum/unit_test/species_every_picker_entry_has_preview/proc/thumbnails_missing(list/names /*: list(text) */) as /list
 	. = list()
 	for(var/species_name in names)
 		if(!GLOB.species_preview_cache[species_name])
@@ -171,7 +174,7 @@
 	TEST_ASSERT(!species_preview_someone_joining() || length(GLOB.clients), "nobody is joining a clientless test world")
 
 /// The photo picture as the camera drew it before the portrait cache (getFlatIcon of every atom, on the tick): the reference.
-/proc/test_photo_reference(obj/item/camera/camera, list/turfs, turf/center)
+/proc/test_photo_reference(obj/item/camera/camera, list/turfs /*: list(/turf) */, turf/center) as /icon
 	var/icon/res = icon('icons/effects/96x96.dmi', "")
 	res.Scale(camera.size * 32, camera.size * 32)
 	res.Blend("#000", ICON_OVERLAY)
@@ -356,7 +359,7 @@
 	qdel(copy)
 
 /// An animated object for the hologram tests: the first looping animation of singularity.dmi, with an overlay.
-/proc/test_animated_object(turf/T)
+/proc/test_animated_object(turf/T) as /obj/effect
 	var/obj/effect/A = new(T)
 	for(var/list/state as anything in icon_metadata('icons/obj/singularity.dmi')["states"])
 		if(length(state["delay"]) > 1 && !state["loop_count"] && !state["rewind"] && state["dirs"] == 1)
@@ -367,7 +370,7 @@
 	return A
 
 /// Differing pixels over every frame of two animated pictures of one state (`frames` frames, `dirs` directions).
-/proc/test_frame_mismatches(icon/expected, icon/actual, frames, list/dirs)
+/proc/test_frame_mismatches(icon/expected, icon/actual, frames as num, list/dirs /*: list(num) */) as num
 	. = 0
 	for(var/dir in dirs)
 		for(var/frame in 1 to frames)

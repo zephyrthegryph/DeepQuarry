@@ -4,7 +4,7 @@
 // input inbox, so the same tests drive the legacy silicon hooks and the remote() ops that replace them. Only state is asserted, never text.
 
 /// A player's click of `params` (the client's modifier string) by `actor` on `target`, through the input inbox.
-/proc/silicon_click(mob/actor, atom/target, params = "left=1")
+/proc/silicon_click(mob/actor, atom/target, params = "left=1" as text) as /datum/op_result
 	STATE_SET(actor, cooldowns, next_click, 0)
 	var/datum/input_event/click/E = new(actor, target, null, "mapwindow.map", params)
 	input_submit(E)
@@ -14,18 +14,18 @@
 	abstract_type = /datum/unit_test/p2_door/silicon
 
 /// A player's gesture, and the time for it to play out.
-/datum/unit_test/p2_door/silicon/proc/gesture(mob/actor, atom/target, params)
+/datum/unit_test/p2_door/silicon/proc/gesture(mob/actor, atom/target, params as text) as null
 	silicon_click(actor, target, params)
 	settle()
 
 /// An AI on the room's floor (not in nullspace), where its core sees the whole room.
-/datum/unit_test/p2_door/silicon/proc/placed_ai()
+/datum/unit_test/p2_door/silicon/proc/placed_ai() as /mob/living/silicon/ai
 	var/mob/living/silicon/ai/AI = make_ai()
 	AI.forceMove(tile(0, 0))
 	return AI
 
 /// A cyborg beside the door whose ID card has `access` (an empty list: none).
-/datum/unit_test/p2_door/silicon/proc/make_borg(list/access, turf/where)
+/datum/unit_test/p2_door/silicon/proc/make_borg(list/access /*: list(num) */, turf/where) as /mob/living/silicon/robot
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, where || tile(3, 2))
 	R.enable_godmode()
 	if(!R.module)
@@ -35,7 +35,7 @@
 	return R
 
 /// A module of `type` given to the cyborg, activated and selected: the borg's held item.
-/datum/unit_test/p2_door/silicon/proc/give_module(mob/living/silicon/robot/R, type)
+/datum/unit_test/p2_door/silicon/proc/give_module(mob/living/silicon/robot/R, type /*: path */) as /obj/item
 	var/obj/item/I = new type(R.module)
 	rel_add(R.module, nameof(R.module.modules), I)
 	R.activate_module(I)

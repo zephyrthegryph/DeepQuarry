@@ -8,7 +8,7 @@
 	can_randomize = FALSE
 	maximum_value_length = MAX_RECORD_LENGTH
 
-/datum/preference/text/human/med_record/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/med_record/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.med_record = value
 
 /datum/preference/text/human/sec_record
@@ -18,7 +18,7 @@
 	can_randomize = FALSE
 	maximum_value_length = MAX_RECORD_LENGTH
 
-/datum/preference/text/human/sec_record/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/sec_record/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.sec_record = value
 
 /datum/preference/text/human/gen_record
@@ -28,7 +28,7 @@
 	can_randomize = FALSE
 	maximum_value_length = MAX_RECORD_LENGTH
 
-/datum/preference/text/human/gen_record/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/gen_record/apply_to_human(mob/living/carbon/human/target, value as text)
 	target.bio.gen_record = value
 
 // /datum/category_item/player_setup_item/general/records was the Bay-prefs UI

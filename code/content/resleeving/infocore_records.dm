@@ -20,33 +20,33 @@
 	var/id_gender = MALE
 	var/datum/mind/mind_ref
 	var/cryo_at = 0 as num
-	var/nif_path
+	var/nif_path //: path|null
 	var/nif_durability as num|null
-	var/list/nif_software
-	var/list/nif_savedata = list() // ALLOW(instance_list): d: per mind record, passed to the new NIF as its save data
+	var/list/nif_software //: list(path)
+	var/list/nif_savedata = list() /* ALLOW(instance_list): d: per mind record, passed to the new NIF as its save data */ //: record(examine_msg = text|null, commlink_name = text|null, ui_theme = text|null, * = json)
 
 	var/one_time = FALSE as num
 
 
-/datum/transhuman/mind_record/New(datum/mind/mind, mob/living/carbon/human/M, add_to_db = TRUE, one_time = FALSE, database_key)
+/datum/transhuman/mind_record/New(datum/mind/mind, mob/living/carbon/human/M, add_to_db = TRUE as num, one_time = FALSE as num, database_key)
 	ASSERT(mind)
 
 	src.one_time = one_time
 
 	//The mind!
 	rel_set(src, nameof(mind_ref), mind)
-	mindname = mind.name
+	mindname = text_or_null(mind.name)
 	ckey = ckey(mind.key)
 
 	cryo_at = 0
 
 	//Mental stuff the game doesn't keep mentally
 	if(istype(M) || istype(M,/mob/living/carbon/brain/caught_soul))
-		id_gender = M.identifying_gender
+		id_gender = text_or_null(M.identifying_gender)
 		if(M.nif)
 			nif_path = M.nif.type
 			nif_durability = M.nif.durability
-			var/list/nifsofts = list()
+			var/list/nifsofts /*: list(path) */ = list()
 			for(var/N in M.nif.nifsofts)
 				if(N)
 					var/datum/nifsoft/nifsoft = N
@@ -75,20 +75,20 @@
 	var/datum/dna2/record/mydna
 
 	//These may or may not be set, mostly irrelevant since it's just a body record.
-	var/ckey
-	var/locked
+	var/ckey as text|null
+	var/locked as num|null
 	var/changeling_locked as num|null
 	var/client/client_ref
 	var/datum/mind/mind_ref
 	var/synthetic as num|null
-	var/speciesname
-	var/bodygender
-	var/list/limb_data
-	var/list/organ_data
-	var/toocomplex
+	var/speciesname //: text|null
+	var/bodygender //: text|null
+	var/list/limb_data //: list(text = num|text)
+	var/list/organ_data //: list(text = num)
+	var/toocomplex //: num|null
 	var/sizemult as num|null
 	var/weight //: num min WEIGHT_MIN max WEIGHT_MAX default DEFAULT_MOB_WEIGHT
-	var/aflags
+	var/aflags as num|null
 	var/breath_type = GAS_O2 as text
 
 
@@ -98,7 +98,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	owns_one(nameof(mydna), /datum/dna2/record)
 	ref_one(nameof(mind_ref))
 
-/datum/transhuman/body_record/New(copyfrom, add_to_db = 0, ckeylock = 0)
+/datum/transhuman/body_record/New(copyfrom, add_to_db = 0 as num, ckeylock = 0 as num)
 	..()
 	if(istype(copyfrom, /datum/transhuman/body_record))
 		init_from_br(copyfrom)
@@ -111,12 +111,12 @@ CAPABILITIES(/datum/transhuman/body_record)
 	destroy_hint = QDEL_HINT_HARDDEL
 
 // mydna (and its dna) are owned: teardown deletes them.
-/datum/transhuman/body_record/on_destroy(force)
+/datum/transhuman/body_record/on_destroy(force as num)
 	clear_limb_data()
 	clear_organ_data()
 	..()
 
-/datum/transhuman/body_record/proc/init_from_mob(mob/living/carbon/human/M, add_to_db = 0, ckeylock = 0, database_key)
+/datum/transhuman/body_record/proc/init_from_mob(mob/living/carbon/human/M, add_to_db = 0 as num, ckeylock = 0 as num, database_key as text) as null
 	ASSERT(!QDELETED(M))
 	ASSERT(istype(M))
 
@@ -151,7 +151,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	rel_set(mydna, nameof(mydna.dna), M.dna.Clone())
 	mydna.ckey = M.ckey
 	mydna.id = copytext(md5(M.real_name), 2, 6)
-	mydna.name = M.dna.real_name
+	mydna.name = text_or_null(M.dna.real_name)
 	mydna.types = DNA2_BUF_UI|DNA2_BUF_UE|DNA2_BUF_SE
 
 	//My stuff
@@ -208,7 +208,7 @@ CAPABILITIES(/datum/transhuman/body_record)
  * Just to be clear, this has nothing to do do with acutal biological cloning, body printing, resleeving,
  * or anything like that! This is the computer science concept of "cloning" a data structure!
  */
-/datum/transhuman/body_record/proc/init_from_br(datum/transhuman/body_record/orig)
+/datum/transhuman/body_record/proc/init_from_br(datum/transhuman/body_record/orig) as null
 	ASSERT(!QDELETED(orig))
 	ASSERT(istype(orig))
 	for(var/A in vars)
@@ -234,7 +234,7 @@ CAPABILITIES(/datum/transhuman/body_record)
  */
 
 /// The core of resleeving, creates a mob based on the current record
-/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab, force_unlock, backup_name) as /mob/living/carbon/human
+/datum/transhuman/body_record/proc/produce_human_mob(location, is_synthfab as num, force_unlock as num, backup_name as text) as /mob/living/carbon/human
 	// These are broken up into steps, otherwise the proc gets massive and hard to read.
 	var/mob/living/carbon/human/H = internal_producebody(location,backup_name)
 	internal_producebody_handlesleevelock(H,force_unlock)
@@ -244,7 +244,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	return H
 
 /// Creates a human mob with the correct species, name, and a stable state.
-/datum/transhuman/body_record/proc/internal_producebody(location,backup_name) as /mob/living/carbon/human
+/datum/transhuman/body_record/proc/internal_producebody(location,backup_name as text) as /mob/living/carbon/human
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -260,7 +260,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	return H
 
 /// Sets the new body's sleevelock status, to prevent impersonation by transfering an incorrect mind.
-/datum/transhuman/body_record/proc/internal_producebody_handlesleevelock(mob/living/carbon/human/H,force_unlock)
+/datum/transhuman/body_record/proc/internal_producebody_handlesleevelock(mob/living/carbon/human/H,force_unlock as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(locked && !force_unlock)
@@ -271,7 +271,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 			STATE_SET(H, human_misc, resleeve_lock, "@badckey")
 
 /// Either converts limbs to robotics or prosthetic states, or removes them entirely based off record.
-/datum/transhuman/body_record/proc/internal_producebody_updatelimbandorgans(mob/living/carbon/human/H,is_synthfab)
+/datum/transhuman/body_record/proc/internal_producebody_updatelimbandorgans(mob/living/carbon/human/H,is_synthfab as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -312,7 +312,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 
 /// Transfers dna data to mob, and reinits traits and appearance from it.
 /// Persistent traits are the character's: they arrive with the mind.
-/datum/transhuman/body_record/proc/internal_producebody_updatednastate(mob/living/carbon/human/H,is_synthfab)
+/datum/transhuman/body_record/proc/internal_producebody_updatednastate(mob/living/carbon/human/H,is_synthfab as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 
@@ -329,7 +329,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 	H.sync_organ_dna()
 	H.initialize_vessel()
 
-/datum/transhuman/body_record/proc/internal_producebody_misc(mob/living/carbon/human/H)
+/datum/transhuman/body_record/proc/internal_producebody_misc(mob/living/carbon/human/H) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	H.resize(sizemult, FALSE)
@@ -341,7 +341,7 @@ CAPABILITIES(/datum/transhuman/body_record)
 /**
  * Specialty revival procs. Uses the BR for data, but needs to handle some weird logic for xenochi/slimes
  */
-/datum/transhuman/body_record/proc/revive_xenochimera(mob/living/carbon/human/H,heal_robot_limbs,from_save_slot)
+/datum/transhuman/body_record/proc/revive_xenochimera(mob/living/carbon/human/H,heal_robot_limbs as num,from_save_slot /*: /client|num */) as /mob/living/carbon/human
 	// Boy this one is complex, but what do we expect when trying to heal damage and organ loss in this game!
 	if(!H || QDELETED(H)) // Someone, somewhere, will call this without any safety. I feel it in my bones cappin'
 		return
@@ -390,8 +390,8 @@ CAPABILITIES(/datum/transhuman/body_record)
 CAPABILITIES(/datum/transhuman/mind_record)
 	ref_one(nameof(mind_ref))
 
-/datum/transhuman/body_record/proc/build_organ_data()
+/datum/transhuman/body_record/proc/build_organ_data() as /list /*returns: list(text)*/
 	return list(O_HEART, O_EYES, O_LUNGS, O_BRAIN)
 
-/datum/transhuman/body_record/proc/build_limb_data()
+/datum/transhuman/body_record/proc/build_limb_data() as /list /*returns: list(text)*/
 	return list(BP_HEAD, BP_L_HAND, BP_R_HAND, BP_L_ARM, BP_R_ARM, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_GROIN, BP_TORSO)

@@ -35,7 +35,7 @@ CAPABILITIES(/obj/effect/temporary_effect/cleave_attack)
 	setup(PROC_REF(fade_out))
 
 /// Makes the slash fade smoothly. When completely transparent it should qdel itself.
-/obj/effect/temporary_effect/cleave_attack/proc/fade_out()
+/obj/effect/temporary_effect/cleave_attack/proc/fade_out() as null
 	animate(src, alpha = 0, time = time_to_die - 1)
 
 /obj/effect/temporary_effect/shuttle_landing
@@ -59,14 +59,14 @@ CAPABILITIES(/obj/effect/temporary_effect/cleave_attack)
 	pixel_x = -32
 
 /// Rolled before init (rolls()): one of the two lightning sprites.
-/obj/effect/temporary_effect/lightning_strike/proc/roll_variant(datum/roller/R)
+/obj/effect/temporary_effect/lightning_strike/proc/roll_variant(datum/roller/R) as text
 	return "[icon_state][R.number(1, 2)]"
 
 CAPABILITIES(/obj/effect/temporary_effect/lightning_strike)
 	rolls(nameof(icon_state), PROC_REF(roll_variant))
 	setup(PROC_REF(fade_out))
 
-/obj/effect/temporary_effect/lightning_strike/proc/fade_out()
+/obj/effect/temporary_effect/lightning_strike/proc/fade_out() as null
 	animate(src, alpha = 0, time = time_to_die - 1)
 
 /obj/effect/dummy/lighting_obj
@@ -85,13 +85,13 @@ CAPABILITIES(/obj/effect/dummy/lighting_obj)
 	param(nameof(glow_duration), pos = 4, apply = PROC_REF(glow))
 
 /// The light and how long it lasts (its constructor params).
-/obj/effect/dummy/lighting_obj/var/glow_range
-/obj/effect/dummy/lighting_obj/var/glow_power
-/obj/effect/dummy/lighting_obj/var/glow_color
-/obj/effect/dummy/lighting_obj/var/glow_duration
+/obj/effect/dummy/lighting_obj/var/glow_range //: num|null
+/obj/effect/dummy/lighting_obj/var/glow_power //: num|null
+/obj/effect/dummy/lighting_obj/var/glow_color //: text|null
+/obj/effect/dummy/lighting_obj/var/glow_duration //: num|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/dummy/lighting_obj/proc/glow(duration)
+/obj/effect/dummy/lighting_obj/proc/glow(duration as num) as null
 	if(!isnull(glow_range))
 		set_light_range(glow_range)
 	if(!isnull(glow_power))
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/effect/dummy/lighting_obj)
 	name = "mob lighting fx"
 
 /// A mob's light lives on a mob (keeps_if()): a condition.
-/obj/effect/dummy/lighting_obj/moblight/proc/on_a_mob()
+/obj/effect/dummy/lighting_obj/moblight/proc/on_a_mob() as num
 	return ismob(loc)
 
 CAPABILITIES(/obj/effect/dummy/lighting_obj/moblight)
@@ -129,14 +129,14 @@ CAPABILITIES(/obj/effect/dummy/lighting_obj/moblight/fire)
 
 /obj/effect/abstract/directional_lighting
 	var/obj/effect/abstract/light_spot/light_spot
-	var/trans_angle
-	var/icon_dist
+	var/trans_angle as num|null
+	var/icon_dist as num|null
 
 CAPABILITIES(/obj/effect/abstract/directional_lighting)
 	after_init(0, then(PROC_REF(show_vis_parts))) // the parts Initialize() built are shown once it returns (relations proposal D11)
 	owns_one(nameof(light_spot), /obj/effect/abstract/light_spot, starts = /obj/effect/abstract/light_spot, starts_args = NO_LOC)
 
-/obj/effect/abstract/directional_lighting/proc/face_light(atom/movable/source, angle, distance)
+/obj/effect/abstract/directional_lighting/proc/face_light(atom/movable/source, angle as num, distance as num) as null
 	if(!loc) // We're in nullspace
 		return
 
@@ -163,12 +163,12 @@ CAPABILITIES(/obj/effect/abstract/directional_lighting)
 // Only its light component may delete it (a forced qdel()). Anything else that
 // deletes what lies on a turf (a cleared tile, a swept block) reaches it too: it
 // stays its component's, stepping out of the world until the light casts again.
-/obj/effect/abstract/directional_lighting/lifecycle_keep(force)
+/obj/effect/abstract/directional_lighting/lifecycle_keep(force as num)
 	if(force)
 		return FALSE
 	moveToNullspace()
 	return TRUE
 
 /// Shows the parts Initialize() built through this holder (the engine's vis_contents verb).
-/obj/effect/abstract/directional_lighting/proc/show_vis_parts(datum/act/timer/A)
+/obj/effect/abstract/directional_lighting/proc/show_vis_parts(datum/act/timer/A) as null
 	vis_add(src, light_spot)

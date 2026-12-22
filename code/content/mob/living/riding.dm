@@ -1,4 +1,4 @@
-/mob/living/proc/toggle_rider_reins()
+/mob/living/proc/toggle_rider_reins() as null
 	set name = "Give Reins"
 	set desc = "Let people riding on you control your movement."
 

@@ -4,8 +4,8 @@
 	var/tmp/datum/generated_station_department_instance/department
 	var/state = GENERATED_DEPARTMENT_OFFLINE as num
 	var/integrity = 100 as num
-	var/list/stockpiles
-	var/list/minimum_stockpiles
+	var/list/stockpiles //: list(text = num)
+	var/list/minimum_stockpiles //: list(text = num)
 
 CAPABILITIES(/datum/generated_station_department_runtime)
 	ref_one(nameof(department), /datum/generated_station_department_instance)
@@ -16,28 +16,28 @@ CAPABILITIES(/datum/generated_station_department_runtime)
 	stockpiles = list()
 	minimum_stockpiles = list()
 
-/datum/generated_station_department_runtime/proc/has_resources()
+/datum/generated_station_department_runtime/proc/has_resources() as num
 	for(var/resource_id in minimum_stockpiles)
 		if((stockpiles[resource_id] || 0) < minimum_stockpiles[resource_id])
 			return FALSE
 	return TRUE
 
 /// The runtime simulation of generated station `station_id` (REGISTRY_GENERATED_STATION_RUNTIMES, keyed by id).
-/proc/generated_station_runtime(station_id)
+/proc/generated_station_runtime(station_id as text) as /datum
 	var/list/filed = REGISTRY_KEYED(REGISTRY_GENERATED_STATION_RUNTIMES, station_id)
 	return length(filed) ? filed[length(filed)] : null
 
 REGISTRY_MEMBERSHIP(/datum/generated_station_simulation, REGISTRY_GENERATED_STATION_RUNTIMES)
 
-/datum/generated_station_simulation/registry_key(registry_id)
+/datum/generated_station_simulation/registry_key(registry_id as text)
 	return registry_id == REGISTRY_GENERATED_STATION_RUNTIMES ? spec()?.id : null
 
 /// Authoritative dependency simulation for one generated station.
 /datum/generated_station_simulation
 	var/tmp/datum/generated_station_spec/spec
-	var/list/departments
-	var/list/capabilities
-	var/list/power_areas
+	var/list/departments //: list(text = /datum/generated_station_department_runtime)
+	var/list/capabilities //: list(text = num)
+	var/list/power_areas //: list(/area/generated_station)
 	var/dirty = TRUE as num
 	var/revision = 0 as num
 
@@ -58,7 +58,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 	// transaction leaves it in phase 2.
 	join_registries()
 
-/datum/generated_station_simulation/proc/configure_default_resources()
+/datum/generated_station_simulation/proc/configure_default_resources() as null
 	for(var/id in departments)
 		var/datum/generated_station_department_runtime/runtime = departments?[id]
 		switch(runtime.department().definition().id)
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 				runtime.stockpiles["medicine"] = 50
 				runtime.minimum_stockpiles["medicine"] = 1
 
-/datum/generated_station_simulation/proc/invalidate()
+/datum/generated_station_simulation/proc/invalidate() as null
 	dirty = TRUE
 	revision++
 	recompute()
@@ -80,7 +80,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 		if(!QDELETED(A))
 			A.power_change()
 
-/datum/generated_station_simulation/proc/set_integrity(department_id, value) as num
+/datum/generated_station_simulation/proc/set_integrity(department_id as text, value as num) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime)
 		return FALSE
@@ -88,7 +88,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 	invalidate()
 	return TRUE
 
-/datum/generated_station_simulation/proc/set_stockpile(department_id, resource_id, amount)
+/datum/generated_station_simulation/proc/set_stockpile(department_id as text, resource_id as text, amount as num) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime || !resource_id)
 		return FALSE
@@ -96,13 +96,13 @@ CAPABILITIES(/datum/generated_station_simulation)
 	invalidate()
 	return TRUE
 
-/datum/generated_station_simulation/proc/add_stockpile(department_id, resource_id, amount)
+/datum/generated_station_simulation/proc/add_stockpile(department_id as text, resource_id as text, amount as num) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime || !resource_id)
 		return FALSE
 	return set_stockpile(department_id, resource_id, (runtime.stockpiles[resource_id] || 0) + amount)
 
-/datum/generated_station_simulation/proc/consume_stockpile(department_id, resource_id, amount)
+/datum/generated_station_simulation/proc/consume_stockpile(department_id as text, resource_id as text, amount as num) as num
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	if(!runtime || amount < 0 || (runtime.stockpiles[resource_id] || 0) < amount)
 		return FALSE
@@ -110,7 +110,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 	invalidate()
 	return TRUE
 
-/datum/generated_station_simulation/proc/recompute()
+/datum/generated_station_simulation/proc/recompute() as null
 	if(!dirty)
 		return
 	var/list/candidates = list()
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/generated_station_simulation)
 			runtime.state = GENERATED_DEPARTMENT_OPERATIONAL
 	dirty = FALSE
 
-/datum/generated_station_simulation/proc/aggregate_capabilities(list/candidates)
+/datum/generated_station_simulation/proc/aggregate_capabilities(list/candidates) as /list /*returns: list(text = num)*/
 	var/list/available = list()
 	for(var/id in candidates)
 		var/datum/generated_station_department_runtime/runtime = departments?[id]
@@ -151,12 +151,12 @@ CAPABILITIES(/datum/generated_station_simulation)
 			available[provision.capability_id] = (available[provision.capability_id] || 0) + provision.amount * output_scale
 	return available
 
-/datum/generated_station_simulation/proc/department_state(department_id)
+/datum/generated_station_simulation/proc/department_state(department_id as text) as num
 	recompute()
 	var/datum/generated_station_department_runtime/runtime = departments?[department_id]
 	return runtime?.state || GENERATED_DEPARTMENT_OFFLINE
 
-/datum/generated_station_simulation/proc/capability_available(capability_id, amount = 1)
+/datum/generated_station_simulation/proc/capability_available(capability_id as text, amount = 1 as num) as num
 	var/datum/generated_station_utility_topology/utilities = generated_station_utility_topology(spec()?.id)
 	if(capability_id == "power")
 		return amount <= 1 && utilities?.power_available()

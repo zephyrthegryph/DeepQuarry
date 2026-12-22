@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/bag_valve_mask)
 		needs(req_adjacent(), req(PROC_REF(sealable), because = MSG(bvm/no_seal))), begins(MSG(bvm/sealing)), wait(2 SECONDS), then(PROC_REF(squeeze_done)))
 
 /// Requirement: the patient has a mouth and nothing worn covers the face (what is worn is fixed while the click is decided).
-/obj/item/bag_valve_mask/proc/sealable(datum/act/op/A)
+/obj/item/bag_valve_mask/proc/sealable(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	if(!read_once(H.check_has_mouth()))
 		return MSG(bvm/no_seal)
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/bag_valve_mask)
 	var/obj/item/hat = H.get_equipped_item(SLOT_ID_HEAD)
 	return (!(hat && (read_once(worn_of(hat).covers) & FACE))) ? null : MSG(bvm/no_seal)
 
-/obj/item/bag_valve_mask/proc/squeeze_done(datum/act/op/A)
+/obj/item/bag_valve_mask/proc/squeeze_done(datum/act/op/A) as num
 	if(!apply_ventilation(A.target))
 		to_chat(A.actor, span_warning("The bag won't empty - air isn't getting into [A.target]'s lungs!"))
 	return OP_OK
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/bag_valve_mask)
 /// Deliver a cycle of breaths: a floor under the breathing drive. It can't
 /// push past a closed airway (the airway factor still multiplies it), so the
 /// bag tells the rescuer when it won't empty.
-/obj/item/bag_valve_mask/proc/apply_ventilation(mob/living/carbon/human/H)
+/obj/item/bag_valve_mask/proc/apply_ventilation(mob/living/carbon/human/H) as num
 	if(!H.body)
 		return FALSE
 	H.body.add_support(src, STAT_RESP_DRIVE, SUPPORT_BVM_DRIVE, BVM_BREATH_SECONDS SECONDS)
@@ -74,19 +74,19 @@ CAPABILITIES(/obj/item/airway_kit)
 		begins(MSG(airway_kit/working)), wait(4 SECONDS), then(PROC_REF(airway_done)))
 
 /// Requirement: the user aims at the mouth or the head (what is aimed at is fixed while the click is decided).
-/obj/item/airway_kit/proc/aimed_at_mouth(datum/act/op/A)
+/obj/item/airway_kit/proc/aimed_at_mouth(datum/act/op/A) /*returns: path*/
 	var/zone = read_once(hud_of(A.actor)?.zone_sel?.selecting)
 	return (zone == O_MOUTH || zone == BP_HEAD) ? null : MSG(airway_kit/aim)
 
 /// Requirement: the patient has a mouth and no mask over it.
-/obj/item/airway_kit/proc/mouth_open(datum/act/op/A)
+/obj/item/airway_kit/proc/mouth_open(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/H = A.target
 	if(!read_once(H.check_has_mouth()))
 		return MSG(airway_kit/no_mouth)
 	var/obj/item/mask = H.get_equipped_item(SLOT_ID_MASK)
 	return (!(mask && (read_once(worn_of(mask).covers) & FACE))) ? null : MSG(airway_kit/no_mouth)
 
-/obj/item/airway_kit/proc/airway_done(datum/act/op/A)
+/obj/item/airway_kit/proc/airway_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
 	if(clear_airway(H))
 		act_message(A.actor, H, MSG_SELF(span_notice("You clear %T%'s airway.")), MSG_OTHERS(span_notice("%U% clears %T%'s airway.")))
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/airway_kit)
 		to_chat(A.actor, span_notice("[H]'s airway is already clear."))
 	return OP_OK
 
-/obj/item/airway_kit/proc/clear_airway(mob/living/carbon/human/H)
+/obj/item/airway_kit/proc/clear_airway(mob/living/carbon/human/H) as num
 	return H.mend(TREAT_AIRWAY, airway_amount) > 0
 
 // --- Decompression needle ------------------------------------------------------------------
@@ -119,15 +119,15 @@ CAPABILITIES(/obj/item/decompression_needle)
 
 
 /// Requirement: the needle has not been used.
-/obj/item/decompression_needle/proc/unused(datum/act/op/A)
+/obj/item/decompression_needle/proc/unused(datum/act/op/A) as text
 	return (!used) ? null : span_warning("\The [src] has already been used.")
 
 /// Requirement: the user aims at the chest (what is aimed at is fixed while the click is decided).
-/obj/item/decompression_needle/proc/aimed_at_chest(datum/act/op/A)
+/obj/item/decompression_needle/proc/aimed_at_chest(datum/act/op/A) as text
 	return (read_once(hud_of(A.actor)?.zone_sel?.selecting) == BP_TORSO) ? null : span_warning("Aim for [A.target]'s chest.")
 
-/obj/item/decompression_needle/proc/needle_done(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/decompression_needle/proc/needle_done(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = A.target
 	if(used)
 		return
@@ -145,9 +145,9 @@ CAPABILITIES(/obj/item/decompression_needle)
 /// Vents trapped pleural air (C4/D2): the needle is delivered where each pneumothorax sits, so
 /// an untargeted mend no longer "decompresses" a subdural hematoma or a limb's compartment
 /// syndrome from the chest.
-/obj/item/decompression_needle/proc/decompress(mob/living/carbon/human/H)
+/obj/item/decompression_needle/proc/decompress(mob/living/carbon/human/H) as num
 	. = FALSE
-	var/list/sites = list()
+	var/list/sites /*: list(/datum|text) */ = list()
 	for(var/datum/affliction/A as anything in H.body?.afflictions_of(/datum/affliction/pneumothorax))
 		sites |= A.location || BP_TORSO
 	for(var/site in sites)

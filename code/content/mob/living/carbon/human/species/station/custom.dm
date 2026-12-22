@@ -1,6 +1,6 @@
 /datum/species/New()
 	if(!base_species)
-		set_base_species(name)
+		set_base_species(text_or_null(name))
 	..()
 
 /datum/species/custom
@@ -78,7 +78,7 @@
 	var/datum/species/real = GLOB.all_species[base_species]
 	return real.race_key
 
-/datum/species/custom/produceCopy(list/traits, mob/living/carbon/human/H, custom_base, reset_dna = TRUE)
+/datum/species/custom/produceCopy(list/traits, mob/living/carbon/human/H, custom_base as text, reset_dna = TRUE as num)
 	. = ..(traits, H, custom_base,reset_dna)
 	H.set_endurance(H.species.total_health)
 	set_hunger_rate(H, H.species.hunger_factor)
@@ -86,7 +86,7 @@
 // Stub species overrides for shoving trait abilities into
 
 //Called when spawning to equip them with special things.
-/datum/species/custom/equip_survival_gear(mob/living/carbon/human/H, extendedtank = 0, comprehensive = 0)
+/datum/species/custom/equip_survival_gear(mob/living/carbon/human/H, extendedtank = 0 as num, comprehensive = 0 as num)
 	. = ..()
 	if(breath_type != GAS_O2)
 		H.equip_to_slot_or_del(new /obj/item/clothing/mask/breath(H), SLOT_ID_MASK)

@@ -17,6 +17,6 @@
 	grant(H, granted_verb(/mob/living/proc/eat_minerals), src)
 
 // Traitgenes made into a genetrait
-/datum/trait/neutral/gem_eater/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs)
+/datum/trait/neutral/gem_eater/unapply(datum/species/S, mob/living/carbon/human/H, trait_prefs /*: list(text = num|text) */)
 	..()
 	revoke(H, granted_verb(/mob/living/proc/eat_minerals), src)

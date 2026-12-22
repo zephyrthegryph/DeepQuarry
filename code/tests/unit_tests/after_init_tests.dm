@@ -8,25 +8,25 @@ GLOBAL_LIST_EMPTY(after_init_log)
 	name = "after_init probe"
 	/// How many probes had initialized when this one's after_init() ran.
 	var/saw_initialized = 0
-	var/saw_mapload = null
+	var/saw_mapload = null //: num|null
 	var/armed = TRUE
 
 CAPABILITIES(/obj/effect/fixture_after_init_probe)
 	after_init(0, then(PROC_REF(after_init_ran)))
 	when(nameof(armed), after_init(0, then(PROC_REF(gated_ran))))
 
-/obj/effect/fixture_after_init_probe/Initialize(mapload)
+/obj/effect/fixture_after_init_probe/Initialize(mapload as num)
 	. = ..()
 	GLOB.after_init_log.Add(list(list("init", src)))
 
-/obj/effect/fixture_after_init_probe/proc/after_init_ran(datum/act/timer/A)
+/obj/effect/fixture_after_init_probe/proc/after_init_ran(datum/act/timer/A) as null
 	saw_mapload = A.mapload
 	for(var/obj/effect/fixture_after_init_probe/other in GLOB.after_init_probes)
 		if(other.flags & ATOM_INITIALIZED)
 			saw_initialized++
 	GLOB.after_init_log.Add(list(list("after", src)))
 
-/obj/effect/fixture_after_init_probe/proc/gated_ran(datum/act/timer/A)
+/obj/effect/fixture_after_init_probe/proc/gated_ran(datum/act/timer/A) as null
 	GLOB.after_init_log.Add(list(list("gated", src)))
 
 /// The probes of the running test (so a handler can count its siblings).
@@ -39,13 +39,13 @@ GLOBAL_LIST_EMPTY(after_init_probes)
 /datum/unit_test/after_init
 	abstract_type = /datum/unit_test/after_init
 
-/datum/unit_test/after_init/on_destroy(force)
+/datum/unit_test/after_init/on_destroy(force as num)
 	GLOB.after_init_log.Cut()
 	GLOB.after_init_probes.Cut()
 	return ..()
 
 /// Index of the first log entry of `kind` for `probe`, or 0.
-/datum/unit_test/after_init/proc/at(kind, probe)
+/datum/unit_test/after_init/proc/at(kind as text, probe /*: /obj/effect/fixture_after_init_probe|/obj/effect/fixture_after_init_probe/unarmed */) as num
 	var/list/log = GLOB.after_init_log
 	for(var/i in 1 to length(log))
 		var/list/entry = log[i]
@@ -125,11 +125,11 @@ GLOBAL_LIST_EMPTY(after_init_probes)
 
 /// A plain datum with a param and an after_init(0); its subtype's New() writes after ..().
 /datum/after_init_datum
-	var/ai_level = 1
+	var/ai_level = 1 as num
 	/// What the handler saw.
-	var/seen_level = null
-	var/seen_tail = null
-	var/seen_mapload = null
+	var/seen_level = null //: num|null
+	var/seen_tail = null //: num|text|null
+	var/seen_mapload = null //: num|null
 	var/ran = 0
 	/// Written by the subtype's New() after ..(): the handler must see it.
 	var/tail = FALSE
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/after_init_datum)
 	param(nameof(ai_level), num(0, 100))
 	after_init(0, then(PROC_REF(after_init_ran)))
 
-/datum/after_init_datum/proc/after_init_ran(datum/act/timer/A)
+/datum/after_init_datum/proc/after_init_ran(datum/act/timer/A) as null
 	ran++
 	seen_level = ai_level
 	seen_tail = tail
@@ -155,7 +155,7 @@ CAPABILITIES(/datum/after_init_datum)
 CAPABILITIES(/datum/after_init_datum_delayed)
 	after_init(2 SECONDS, then(PROC_REF(fire)))
 
-/datum/after_init_datum_delayed/proc/fire(datum/act/timer/A)
+/datum/after_init_datum_delayed/proc/fire(datum/act/timer/A) as null
 	fired++
 
 /// make() arms a plain datum's after_init(0) once, before it returns: after the params and after every New() body.

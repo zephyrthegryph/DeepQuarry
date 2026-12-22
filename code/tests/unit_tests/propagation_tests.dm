@@ -2,14 +2,14 @@
 // radiation shielding and EMP falloff. They go through radiation_pulse() and
 // empulse(), so they describe behaviour, not the implementation behind it.
 
-/datum/unit_test/proc/rad_mouse(turf/where)
+/datum/unit_test/proc/rad_mouse(turf/where) as /mob/living/simple_mob/animal/passive/mouse/white
 	var/mob/living/simple_mob/animal/passive/mouse/white/mouse = allocate(/mob/living/simple_mob/animal/passive/mouse/white, where)
 	mouse.ai_brain?.go_sleep()
 	mouse.set_radiation(0)
 	return mouse
 
 /// Runs the radiation service until every queued pulse has been applied.
-/datum/unit_test/proc/rad_drain()
+/datum/unit_test/proc/rad_drain() as null
 	var/rounds = 0
 	while(length(SSradiation.processing) && rounds++ < 200)
 		SSradiation.radiation_step(0)
@@ -19,7 +19,7 @@
 
 /// Five open turfs in a row, west to east, on an empty z-level of their own
 /// (made once and shared by these tests; world.maxz cannot shrink).
-/datum/unit_test/proc/rad_row()
+/datum/unit_test/proc/rad_row() as /list
 	var/static/rad_z
 	if(!rad_z)
 		world.increment_max_z()
@@ -107,7 +107,7 @@
 /obj/fixture_emp_probe
 	var/list/severities = list()
 
-/obj/fixture_emp_probe/emp_act(severity, recursive)
+/obj/fixture_emp_probe/emp_act(severity as num, recursive)
 	severities |= severity
 	return ..()
 

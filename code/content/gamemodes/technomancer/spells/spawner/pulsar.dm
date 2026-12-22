@@ -39,19 +39,19 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse)
 	every(PROC_REF(pulse_interval), then(PROC_REF(pulse_step)), when = nameof(pulsing))
 
 /// The every() interval: the effect's pulse_delay.
-/obj/effect/temporary_effect/pulse/proc/pulse_interval(datum/act/A)
+/obj/effect/temporary_effect/pulse/proc/pulse_interval(datum/act/A) as num
 	return pulse_delay
 
 /// The first pulse, as the effect appears.
-/obj/effect/temporary_effect/pulse/proc/first_pulse(datum/act/timer/A)
+/obj/effect/temporary_effect/pulse/proc/first_pulse(datum/act/timer/A) as null
 	pulse_loop()
 
 /// The first pulse, at once; the declared repeat runs the rest every pulse_delay.
-/obj/effect/temporary_effect/pulse/proc/pulse_loop()
+/obj/effect/temporary_effect/pulse/proc/pulse_loop() as null
 	return pulse_step()
 
 /// every(): one pulse, or the end of the effect once pulses_remaining is spent.
-/obj/effect/temporary_effect/pulse/proc/pulse_step(datum/act/timer/A)
+/obj/effect/temporary_effect/pulse/proc/pulse_step(datum/act/timer/A) as null
 	if(pulses_remaining > 0)
 		pulses_remaining--
 		on_pulse()
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse)
 	consume(src)
 
 // Override for specific effects.
-/obj/effect/temporary_effect/pulse/proc/on_pulse()
+/obj/effect/temporary_effect/pulse/proc/on_pulse() as num
 
 /obj/effect/temporary_effect/pulse/pulsar
 	name = "pulsar"

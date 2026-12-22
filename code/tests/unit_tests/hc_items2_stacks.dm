@@ -3,7 +3,7 @@
 // read through plain vars; nothing here depends on message text or on an op key. The helpers (hci_click, hci_answer, hci_ui) are in hc_items_behaviour.dm.
 
 /// Sets a stack's amount the way the game does and lets the redraw run.
-/proc/hci2_set_amount(obj/item/stack/S, n)
+/proc/hci2_set_amount(obj/item/stack/S, n as num) as null
 	S.set_amount(n, TRUE)
 	test_time(2 SECONDS)
 

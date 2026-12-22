@@ -57,21 +57,21 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 
 /// Names of the markings the character's species (or custom base) cannot wear, the ones
 /// get_available_styles() leaves out. Memoised per species/base pair (it walks ~700 markings).
-/datum/preference_editor/body_markings/proc/incompatible_markings(datum/preferences/preferences)
-	var/static/list/by_species = list()
+/datum/preference_editor/body_markings/proc/incompatible_markings(datum/preferences/preferences) as /list /*returns: list(text)*/
+	var/static/list/by_species /*: list(text = list(text)) */ = list()
 	var/cache_key = "[preferences.read_preference(/datum/preference/choiced/species)]|[preferences.read_preference(/datum/preference/text/human/custom_base)]"
 	if(!islist(by_species[cache_key]))
-		var/list/allowed = preferences.get_available_styles(GLOB.body_marking_styles_list)
-		var/list/out = list()
+		var/list/allowed /*: list(text = /datum/sprite_accessory|null) */ = preferences.get_available_styles(GLOB.body_marking_styles_list)
+		var/list/out /*: list(text) */ = list()
 		for(var/name in GLOB.body_marking_styles_list)
 			if(!(name in allowed))
 				out += name
 		by_species[cache_key] = out
-	var/list/cached = by_species[cache_key]
+	var/list/cached /*: list(text) */ = by_species[cache_key]
 	return cached.Copy()
 
-/datum/preference_editor/body_markings/proc/ui_act_set_color_value(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_set_color_value(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	var/M = params["marking"]
 	var/color = params["color"]
 	if(!islist(markings) || !(M in markings) || !istext(color))
@@ -91,7 +91,7 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	return PREF_UPDATE_ACCEPTED
 
 /datum/preference_editor/body_markings/build_ui_static_data(datum/preferences/preferences)
-	var/list/styles = list()
+	var/list/styles /*: list(text = list(text = list(text)|null|text)) */ = list()
 	for(var/path in GLOB.body_marking_styles_list)
 		var/datum/sprite_accessory/marking/S = GLOB.body_marking_styles_list[path]
 		// expose icon ref + the per-zone state so the React side can render a
@@ -110,27 +110,27 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	// The picker lists the categories in this order and groups each marking under its own.
 	return list("available_styles" = styles, "categories" = MARKING_CATEGORIES)
 
-/datum/preference_editor/body_markings/proc/ui_act_add(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_add(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	var/M = params["marking"]
 	if(!M || (M in markings) || !(M in GLOB.body_marking_styles_list))
 		return PREF_UPDATE_REJECTED
-	markings[M] = preferences.mass_edit_marking_list(M, color = "primary") // a new marking starts on the palette
+	markings[M] = preferences.mass_edit_marking_list(M, color = "secondary") // a new marking starts on the palette
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/body_markings/proc/ui_act_remove(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_remove(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	markings -= params["marking"]
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/body_markings/proc/ui_act_move_up(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_move_up(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	var/start = markings.Find(params["marking"])
@@ -143,8 +143,8 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/body_markings/proc/ui_act_move_down(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_move_down(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	var/start = markings.Find(params["marking"])
@@ -157,7 +157,7 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/body_markings/proc/ui_act_set_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/body_markings/proc/ui_act_set_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/list/markings = preferences.read_preference(/datum/preference/body_markings)
 	if(!islist(markings))
 		markings = list()
@@ -176,7 +176,7 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	open_request(src, /datum/prompt/color/prefs/marking, PROC_REF(marking_color_picked), answerer = user, title = "Color picker", question = "Marking color", default = seed, preferences = preferences, marking = M)
 	return PREF_UPDATE_UNCHANGED
 
-/datum/preference_editor/body_markings/proc/ui_act_set_zone_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/body_markings/proc/ui_act_set_zone_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/list/markings = preferences.read_preference(/datum/preference/body_markings)
 	if(!islist(markings))
 		markings = list()
@@ -188,8 +188,8 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	open_request(src, /datum/prompt/color/prefs/marking, PROC_REF(zone_color_picked), answerer = user, title = "Color picker", question = "Zone color: [zone]", default = seed, preferences = preferences, marking = M, zone = zone)
 	return PREF_UPDATE_UNCHANGED
 
-/datum/preference_editor/body_markings/proc/ui_act_toggle_zone(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_toggle_zone(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	var/M = params["marking"]
@@ -200,8 +200,8 @@ UI_SCHEMA(pref_editor_body_markings_static, row(available_styles = map_of(schema
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/body_markings/proc/ui_act_toggle_all(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+/datum/preference_editor/body_markings/proc/ui_act_toggle_all(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	if(!islist(markings))
 		markings = list()
 	var/M = params["marking"]
@@ -233,8 +233,8 @@ CAPABILITIES(/datum/prompt/color/prefs)
 
 /// A body marking's colour (all zones, or one `zone`). Re-checked: the marking (and zone) still exists.
 /datum/prompt/color/prefs/marking
-	var/marking
-	var/zone
+	var/marking //: text|null
+	var/zone //: text|null
 
 /datum/prompt/color/prefs/marking/recheck_extra()
 	. = ..()
@@ -244,29 +244,29 @@ CAPABILITIES(/datum/prompt/color/prefs)
 	if(!(marking in markings) || (zone && (!islist(markings[marking]) || !(zone in markings[marking]))))
 		return "marking gone"
 
-/datum/preference_editor/body_markings/proc/marking_color_picked(datum/act/request/A)
+/datum/preference_editor/body_markings/proc/marking_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/prefs/marking/ask = A.answer
 	var/datum/preferences/preferences = ask.preferences
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	var/M = ask.marking
 	markings[M] = preferences.mass_edit_marking_list(M, FALSE, TRUE, markings[M], color = sanitize_hexcolor(ask.value))
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	SStgui.update_uis(preferences)
 
-/datum/preference_editor/body_markings/proc/zone_color_picked(datum/act/request/A)
+/datum/preference_editor/body_markings/proc/zone_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/prefs/marking/ask = A.answer
 	var/datum/preferences/preferences = ask.preferences
-	var/list/markings = preferences.read_preference_raw(/datum/preference/body_markings)
+	var/list/markings = deep_copy_list_alt(preferences.read_preference_raw(/datum/preference/body_markings))
 	markings[ask.marking][ask.zone]["color"] = sanitize_hexcolor(ask.value)
 	preferences.update_preference_by_type(/datum/preference/body_markings, markings)
 	SStgui.update_uis(preferences)
 
 /// /datum/preference_editor/body_markings's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/body_markings/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/body_markings/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("add")

@@ -11,11 +11,11 @@
 
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
-/obj/item/evidencebag/proc/mousedrop_input(datum/act/input/A)
+/obj/item/evidencebag/proc/mousedrop_input(datum/act/input/A) as text
 	if(!bag_with_actor(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
-/obj/item/evidencebag/proc/bag_with_actor(mob/actor, obj/item/I)
+/obj/item/evidencebag/proc/bag_with_actor(mob/actor, obj/item/I) as num
 	if (!ishuman(actor))
 		return TRUE
 	if(!istype(I) || I.anchored)
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/evidencebag)
 	drag_onto(PROC_REF(mousedrop_input))
 
 /// Old attack_self.
-/obj/item/evidencebag/proc/interaction_self(datum/act/op/A)
+/obj/item/evidencebag/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(LAZYLEN(contents))
 		var/obj/item/I = contents[1]

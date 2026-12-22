@@ -4,11 +4,11 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 /datum/category_collection/catalogue
 	category_group_type = /datum/category_group/catalogue
 
-/datum/category_collection/catalogue/proc/resolve_item(item_path)
+/datum/category_collection/catalogue/proc/resolve_item(item_path /*: path */) as /datum/category_item
 	for(var/group in categories)
 		var/datum/category_group/G = group
 
-		var/datum/category_item/catalogue/C = item_path
+		var/datum/category_item/catalogue/C /*: path /datum/category_item/catalogue */ = item_path
 		var/name_to_search = initial(C.name)
 		if(G.items_by_name[name_to_search])
 			return G.items_by_name[name_to_search]
@@ -51,13 +51,13 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 	var/desc = null as text|null		// Paragraph or two about what the object is.
 	var/value = 0 as num		// How many 'exploration points' you get for scanning it. Suggested to use the CATALOGUER_REWARD_* defines for easy tweaking.
 	var/visible = FALSE as num	// When someone scans the correct object, this gets set to TRUE and becomes viewable in the databanks.
-	var/list/cataloguers = null // List of names of those who helped 'discover' this piece of data, in string form.
-	var/list/unlocked_by_any = null // List of types that, if they are discovered, it will also make this datum discovered.
-	var/list/unlocked_by_all = null // Similar to above, but all types on the list must be discovered for this to be discovered.
+	var/list/cataloguers = null /* List of names of those who helped 'discover' this piece of data, in string form. */ //: list(text)
+	var/list/unlocked_by_any = null /* List of types that, if they are discovered, it will also make this datum discovered. */ //: list(path)
+	var/list/unlocked_by_all = null /* Similar to above, but all types on the list must be discovered for this to be discovered. */ //: list(path)
 
 // Discovers a specific datum, and any datums associated with this datum by unlocked_by_[any|all].
 // Returns null if nothing was found, otherwise returns a list of datum instances that was discovered, usually for the cataloguer to use.
-/datum/category_item/catalogue/proc/discover(mob/user, list/new_cataloguers)
+/datum/category_item/catalogue/proc/discover(mob/user, list/new_cataloguers /*: list(text) */) as /list /*returns: list(/datum/category_item/catalogue)*/
 	if(visible) // Already found.
 		return
 
@@ -69,7 +69,7 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 
 // Calls discover() on other datums if they include the type that was just discovered is inside unlocked_by_[any|all].
 // Returns discovered datums.
-/datum/category_item/catalogue/proc/attempt_chain_discoveries(mob/user, list/new_cataloguers, type_to_test)
+/datum/category_item/catalogue/proc/attempt_chain_discoveries(mob/user, list/new_cataloguers /*: list(text) */, type_to_test /*: path */) as /list /*returns: list(/datum/category_item/catalogue)*/
 	. = list()
 	var/datum/category_collection/all_categories = category().collection()
 	for(var/G in all_categories.categories) // I heard you like loops.
@@ -96,7 +96,7 @@ GLOBAL_DATUM_INIT(catalogue_data, /datum/category_collection/catalogue, new)
 					if(should_discover && item.discover(user, new_cataloguers))
 						. += item
 
-/datum/category_item/catalogue/proc/display_in_chatlog(mob/user)
+/datum/category_item/catalogue/proc/display_in_chatlog(mob/user) as null
 	to_chat(user, span_infoplain("<br>"))
 	to_chat(user, span_boldnotice("[uppertext(name)]"))
 

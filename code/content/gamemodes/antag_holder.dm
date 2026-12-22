@@ -6,14 +6,14 @@
 CAPABILITIES(/datum/antag_holder)
 	ref_one(nameof(changeling))
 
-/datum/antag_holder/proc/apply_antags(mob/M)
+/datum/antag_holder/proc/apply_antags(mob/M) as null
 	if(!M)
 		return
 	if(changeling())
 		M.make_changeling()
 		is_antag = TRUE
 
-/datum/antag_holder/proc/is_antag()
+/datum/antag_holder/proc/is_antag() as num
 	return is_antag
 
 /// The mob's changeling state (a relation view).

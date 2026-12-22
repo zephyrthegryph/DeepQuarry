@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 // Helper — delayed say with 1-3 second jitter, mirroring the legacy delayed_say.
 // ---------------------------------------------------------------------------
-/proc/voice_reply(mob/living/who, list/options, mob/listener)
+/proc/voice_reply(mob/living/who, list/options /*: list(text) */, mob/listener) as null
 	if(!who || !length(options))
 		return
 	after(who, rand(0.5 SECONDS, 1.5 SECONDS), TYPE_PROC_REF(/mob, say), with = list(pick(options)))
@@ -16,7 +16,7 @@
 // ---------------------------------------------------------------------------
 // Parrot — repeat-everything mimicry.
 // ---------------------------------------------------------------------------
-/mob/living/simple_mob/animal/parrot/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/animal/parrot/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(stat || client || !say_list || !speaker || speaker == src)
 		return
@@ -28,7 +28,7 @@
 // ---------------------------------------------------------------------------
 // Cookiegirl — sweet replies to specific food-themed questions.
 // ---------------------------------------------------------------------------
-/mob/living/simple_mob/vore/cookiegirl/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/cookiegirl/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(!speaker || !speaker.client || speaker == src)
 		return
@@ -43,7 +43,7 @@
 // ---------------------------------------------------------------------------
 // Wolfgirl — long list of canned responses.
 // ---------------------------------------------------------------------------
-/mob/living/simple_mob/vore/wolfgirl/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/wolfgirl/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(!speaker || !speaker.client || speaker == src)
 		return
@@ -74,7 +74,7 @@
 // the speaker to a personal HOSTILE entry, triggering the brain to engage.
 // Mirrors the legacy say_aggro/on_hear_say give_target/set_stance(STANCE_FIGHT).
 // ---------------------------------------------------------------------------
-/mob/living/simple_mob/vore/leaper/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/leaper/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(client || !speaker || !speaker.client)
 		return
@@ -89,7 +89,7 @@
 // ---------------------------------------------------------------------------
 // Catslug — "psps" triggers a follow; everything else echoes (like parrot).
 // ---------------------------------------------------------------------------
-/mob/living/simple_mob/vore/alienanimals/catslug/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/alienanimals/catslug/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(client || !speaker || !speaker.client)
 		return
@@ -101,7 +101,7 @@
 	say_list.speak |= message
 
 // Horrible variant follows on "psps" OR while idle (the original quirk).
-/mob/living/simple_mob/vore/alienanimals/catslug/horrible/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/alienanimals/catslug/horrible/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(client || !speaker || !speaker.client)
 		return

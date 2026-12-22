@@ -11,7 +11,7 @@
 	alpha = 120
 	anchored = TRUE
 
-	var/message
+	var/message //: text|null
 	var/graffiti_age = 0 as num
 	var/author = "unknown" as text
 
@@ -27,12 +27,12 @@ CAPABILITIES(/obj/effect/decal/writing)
 	op("clear_graffiti", lit_welder(fuel = 0), wait(0.5 SECONDS), then(PROC_REF(clear_done)))
 
 /// Graffiti not loaded with the map is tracked for persistence (setup hook: x(mapload)).
-/obj/effect/decal/writing/proc/track_for_persistence(mapload)
+/obj/effect/decal/writing/proc/track_for_persistence(mapload as num) as null
 	if(!mapload || !CONFIG_GET(flag/persistence_ignore_mapload))
 		SSpersistence.track_value(src, /datum/persistent/graffiti)
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): a scrawl unlike the others on its turf.
-/obj/effect/decal/writing/proc/roll_icon_state(datum/roller/R)
+/obj/effect/decal/writing/proc/roll_icon_state(datum/roller/R) as text
 	var/list/random_icon_states = icon_states_fast(icon).Copy() // the cached list is shared: never remove from it
 	for(var/obj/effect/decal/writing/writing in contents_of(loc))
 		random_icon_states.Remove(writing.icon_state)
@@ -48,18 +48,18 @@ CAPABILITIES(/obj/effect/decal/writing)
 	. += "\n It reads \"[message]\"."
 
 /// Requirement: persistent graffiti is refused to the jobbanned; other items fall through in the effect.
-/obj/effect/decal/writing/proc/can_engrave(mob/user, atom/target, obj/item/held)
+/obj/effect/decal/writing/proc/can_engrave(mob/user, atom/target, obj/item/held) as num|text
 	if(combat_of(held).sharp && jobban_isbanned(user, JOB_GRAFFITI))
 		return "you are banned from leaving persistent information across rounds"
 	return TRUE
 
 /// The engraving question is asked only of a sharp item.
-/obj/effect/decal/writing/proc/sharp_held(datum/act/op/A)
+/obj/effect/decal/writing/proc/sharp_held(datum/act/op/A) as num
 	var/obj/item/thing = A.held
 	return !!read_once(combat_of(thing).sharp)
 
 /// Whether there is a message to carve and the carver is still able to: the wait follows only then.
-/obj/effect/decal/writing/proc/engrave_ready(datum/act/op/A)
+/obj/effect/decal/writing/proc/engrave_ready(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/thing = A.held
 	var/_message = A.step_value("k49")
@@ -68,16 +68,16 @@ CAPABILITIES(/obj/effect/decal/writing)
 	return TRUE
 
 /// Carving takes as many deciseconds as the message has characters, two seconds at least.
-/obj/effect/decal/writing/proc/engrave_time(datum/act/op/A)
+/obj/effect/decal/writing/proc/engrave_time(datum/act/op/A) as num
 	if(!engrave_ready(A))
 		return 0
 	return max(2 SECONDS, length(A.step_value("k49")))
 
-/obj/effect/decal/writing/proc/engrave_begins(datum/act/op/A)
+/obj/effect/decal/writing/proc/engrave_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(null, span_warning("%U% begins carving something into \the [loc]."))
 
 /// Old attackby: a sharp item carves more into the graffiti.
-/obj/effect/decal/writing/proc/interaction_engrave_graffiti(datum/act/op/A)
+/obj/effect/decal/writing/proc/interaction_engrave_graffiti(datum/act/op/A) as num
 	var/refusal = can_engrave(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/effect/decal/writing)
 		to_chat(user, span_notice("You feel much safer."))
 	return OP_PASS
 
-/obj/effect/decal/writing/proc/clear_done(datum/act/op/A)
+/obj/effect/decal/writing/proc/clear_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/weldingtool/welder = A.held.get_welder()
 	playsound(loc, sounds_of(welder).use, 50, 1)

@@ -1,4 +1,4 @@
-/datum/reagent/proc/handle_spicy(mob/living/carbon/M, alien, removed)
+/datum/reagent/proc/handle_spicy(mob/living/carbon/M, alien as num, removed as num) as null
 	if(inert_for(M))
 		return
 	// Kept: plant people get a different, mild effect (not a strength).

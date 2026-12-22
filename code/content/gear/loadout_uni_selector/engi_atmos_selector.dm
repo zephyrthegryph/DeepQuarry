@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/engi_atmos_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/atmospheric_technician/skirt,
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_atmos),
 		"TG&C jumpskirt"=VARIANT(/obj/item/clothing/under/rank/neo_atmos_skirt)

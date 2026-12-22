@@ -26,7 +26,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 	climb()
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/industrial_reagent_reactor)))
 
-/obj/machinery/reagent_refinery/reactor/proc/prepare_reactor_network()
+/obj/machinery/reagent_refinery/reactor/proc/prepare_reactor_network() as null
 	update_gas_network()
 	COOLDOWN_START(src, next_mode_toggle, dis_time SECONDS)
 
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 			look.overlay(dot)
 		look.overlay(update_input_connection_overlays(look, "reactor_intakes"))
 
-/obj/machinery/reagent_refinery/reactor/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/reactor/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// no back/forth, filters don't use just their forward, they send the side too!
 	if(dir == GLOB.reverse_dir[source_forward_dir])
 		return 0
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
-/obj/machinery/reagent_refinery/reactor/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/reactor/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u. It is pumping chemicals at a rate of [amount_per_transfer_from_this]u."
 	var/datum/gas_mixture/GM = internal_tank.return_air()
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/reactor)
 	set_toggle_mode(REACTOR_MODE_INTAKE)
 	COOLDOWN_START(src, next_mode_toggle, dis_time SECONDS)
 
-/obj/machinery/reagent_refinery/reactor/proc/update_gas_network()
+/obj/machinery/reagent_refinery/reactor/proc/update_gas_network() as null
 	if(!internal_tank)
 		return
 	// think of this as we JUST anchored/deanchored

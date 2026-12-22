@@ -10,15 +10,15 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The status lines under the airlock's wires, as one text.
-/proc/full_wire_lights(obj/machinery/door/airlock/D)
+/proc/full_wire_lights(obj/machinery/door/airlock/D) as text
 	return jointext(D.wire_lights(), "\n")
 
 /// The airlock's main power is out (cut, tripped or disrupted), whatever the backup does.
-/proc/full_main_power_out(obj/machinery/door/airlock/D)
+/proc/full_main_power_out(obj/machinery/door/airlock/D) as num
 	return !!D.main_power_out
 
 /// A ctrl-click by `actor` on `target` with an empty hand.
-/proc/full_ctrl_click(mob/living/actor, atom/target)
+/proc/full_ctrl_click(mob/living/actor, atom/target) as /datum/op_result
 	if(actor.get_active_hand())
 		actor.drop_item()
 	STATE_SET(actor, cooldowns, next_click, 0)

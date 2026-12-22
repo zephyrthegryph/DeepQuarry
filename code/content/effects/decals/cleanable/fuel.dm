@@ -19,11 +19,11 @@ CAPABILITIES(/obj/effect/decal/cleanable/liquid_fuel)
 /obj/effect/decal/cleanable/liquid_fuel/var/quiet_spill = TRUE as num
 
 /// Spilled fuel lies on a turf.
-/obj/effect/decal/cleanable/liquid_fuel/proc/lies_on_a_turf()
+/obj/effect/decal/cleanable/liquid_fuel/proc/lies_on_a_turf() as num
 	return isturf(loc)
 
 /// Spilled fuel joins the fuel already on its tile, or spreads.
-/obj/effect/decal/cleanable/liquid_fuel/proc/join_or_spread()
+/obj/effect/decal/cleanable/liquid_fuel/proc/join_or_spread() as null
 	ignite_spill()
 	if(!quiet_spill)
 		message_admins("Liquid fuel has spilled in [loc.loc.name] ([loc.x],[loc.y],[loc.z]) (<A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[loc.x];Y=[loc.y];Z=[loc.z]'>JMP</a>)")
@@ -42,10 +42,10 @@ CAPABILITIES(/obj/effect/decal/cleanable/liquid_fuel)
 		Spread()
 
 /// Plain fuel does not catch fire where it lands.
-/obj/effect/decal/cleanable/liquid_fuel/proc/ignite_spill()
+/obj/effect/decal/cleanable/liquid_fuel/proc/ignite_spill() as null
 	return
 
-/obj/effect/decal/cleanable/liquid_fuel/proc/Spread(exclude=list())
+/obj/effect/decal/cleanable/liquid_fuel/proc/Spread(exclude=list()) as null
 	//Allows liquid fuels to sometimes flow into other tiles.
 	if(amount < 15) return //lets suppose welder fuel is fairly thick and sticky. For something like water, 5 or less would be more appropriate.
 	var/turf/simulated/S = loc

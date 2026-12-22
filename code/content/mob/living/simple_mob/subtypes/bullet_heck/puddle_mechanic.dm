@@ -1,5 +1,5 @@
-/mob/living/simple_mob/mechanical/mecha/eclipse/proc/summon_puddles(atom/A, next_cycle, puddle_item)
-	for(var/mob/living/L in orange(src, 14))
+/mob/living/simple_mob/mechanical/mecha/eclipse/proc/summon_puddles(atom/A, next_cycle as num, puddle_item /*: path */) as null
+	for(var/mob/living/L in exterior_orange(src, 14))
 		if(L.stat != DEAD && !IIsAlly(L))
 			L.apply_body_effect(puddle_item, 3, src)
 	attackcycle = next_cycle
@@ -10,7 +10,7 @@
 	stacks = MODIFIER_STACK_FORBID
 	var/puddleitem = /obj/effect/spider/spiderling/antling //: path
 
-/datum/body_effect/mmo_drop/on_end(mob/living/L, expired)
+/datum/body_effect/mmo_drop/on_end(mob/living/L, expired as num)
 	if(L.stat != DEAD)
 		var/turf/T = get_turf(L)
 		new puddleitem(T)
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/grenade/shooter/auto_explode)
 	after_init(nameof(fuse_time), then(PROC_REF(fuse_out)))
 
 /// The fuse runs out.
-/obj/item/grenade/shooter/auto_explode/proc/fuse_out(datum/act/A)
+/obj/item/grenade/shooter/auto_explode/proc/fuse_out(datum/act/A) as null
 	detonate()
 
 /obj/item/grenade/shooter/auto_explode/blood_boss

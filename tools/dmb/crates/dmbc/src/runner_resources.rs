@@ -10,7 +10,7 @@ pub(super) struct ResourceOutputs {
 pub(super) struct OutputResourceSink<'a> {
     pub(super) store: &'a dmbc::publish::PairStore,
     pub(super) exact: bool,
-    pub(super) destination: &'a std::path::Path,
+    pub(super) destination: Option<&'a std::path::Path>,
     pub(super) outputs: &'a std::sync::Mutex<ResourceOutputs>,
 }
 impl dmbc::assets::ResourceArchiveSink for OutputResourceSink<'_> {
@@ -20,7 +20,7 @@ impl dmbc::assets::ResourceArchiveSink for OutputResourceSink<'_> {
     ) -> io::Result<dmbc::publish::ResourceIdentity> {
         let (identity, pin, prepared) =
             self.store
-                .publish_resource_views_prepared(rows, self.exact, Some(self.destination))?;
+                .publish_resource_views_prepared(rows, self.exact, self.destination)?;
         let mut outputs = self
             .outputs
             .lock()

@@ -14,7 +14,7 @@
 
 // Hardware slots are one kind: owned while installed, in the computer's contents (OWN_CONTAINED).
 // A destroyed part leaves its slot in phase 2; the card slot's card drops at the computer's turf.
-/obj/item/computer_hardware/card_slot/on_destroy(force)
+/obj/item/computer_hardware/card_slot/on_destroy(force as num)
 	if(stored_card())
 		stored_card().forceMove(get_turf(holder2()))
 	..()

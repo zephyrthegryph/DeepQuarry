@@ -8,7 +8,7 @@
 	/// What the lit blade inflicts.
 	var/active_injury_kind = INJURY_CUT as num
 	/// Mixed harm of the lit blade (see /obj/item/var/injury_kinds), or null.
-	var/alist/active_injury_kinds
+	var/alist/active_injury_kinds //: alist(num = num)
 	flags = NOCONDUCT | NOBLOODY
 	var/lrange = 2 as num
 	var/lpower = 2 as num
@@ -19,7 +19,7 @@
 	var/use_cell = FALSE as num
 	var/hitcost = 120 as num
 	var/obj/item/cell/bcell = null
-	var/cell_type = /obj/item/cell/device //: path
+	var/cell_type = /obj/item/cell/device //: path /obj/item/cell
 	item_icons = list(
 			slot_l_hand_str = 'icons/mob/items/lefthand_melee.dmi',
 			slot_r_hand_str = 'icons/mob/items/righthand_melee.dmi',
@@ -47,7 +47,7 @@
 	colorable = FALSE
 	lcolor = "#FFFFFF"
 
-/obj/item/melee/energy/proc/activate(mob/living/user)
+/obj/item/melee/energy/proc/activate(mob/living/user) as null
 	if(active)
 		return
 	set_active(1)
@@ -67,7 +67,7 @@
 	play_sfx(src, SFX_WEAPONS_SABERON)
 	set_glow(src, GLOW(lrange, lpower, lcolor))
 
-/obj/item/melee/energy/proc/deactivate(mob/living/user)
+/obj/item/melee/energy/proc/deactivate(mob/living/user) as null
 	if(!active)
 		return
 	play_sfx(src, SFX_WEAPONS_SABEROFF)
@@ -84,7 +84,7 @@
 	set_w_class(initial(w_class))
 	set_glow(src, GLOW(0, 0, null))
 
-/obj/item/melee/energy/proc/use_charge(cost)
+/obj/item/melee/energy/proc/use_charge(cost as num) as num
 	if(active)
 		if(bcell)
 			if(bcell.checked_use(cost))
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/item/melee/energy)
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 	op("use_multitool", tool(TOOL_MULTITOOL), wait(0), then(PROC_REF(multitool_used)))
 
-/obj/item/melee/energy/proc/energy_power_requested(datum/act/op/A)
+/obj/item/melee/energy/proc/energy_power_requested(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(use_cell)
 		if((!bcell || bcell.charge < hitcost) && !active)
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/item/melee/energy)
 	add_fingerprint(user)
 	return OP_OK
 
-/obj/item/melee/energy/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/energy/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(active && use_cell)
 		if(!use_charge(hitcost))
 			deactivate(user)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/item/melee/energy)
 
 
 /// Old attackby: a cell of its kind goes in (anything else goes on to the hit).
-/obj/item/melee/energy/proc/interaction_item(datum/act/op/A)
+/obj/item/melee/energy/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(use_cell)
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/item/melee/energy)
 				to_chat(user, span_notice("[src] already has a cell."))
 	return OP_DECLINE
 
-/obj/item/melee/energy/proc/multitool_used(datum/act/op/A)
+/obj/item/melee/energy/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!colorable || active)
 		return OP_DECLINE
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/item/melee/energy)
 	to_chat(user, span_notice("You manipulate the color controller in [src]."))
 	return OP_OK
 
-/obj/item/melee/energy/proc/screwdriver_used(datum/act/op/A)
+/obj/item/melee/energy/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!use_cell || !bcell)
 		return OP_DECLINE
@@ -194,12 +194,12 @@ CAPABILITIES(/obj/item/melee/energy)
 		look.overlay(look_appearance(icon, "[base]_blade", color = lcolor), active)
 
 /// The recolour was confirmed: the colour picker is next.
-/obj/item/melee/energy/proc/recolor_confirmed(datum/act/op/A)
+/obj/item/melee/energy/proc/recolor_confirmed(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["sure"]
 	return !!R?.value
 
 /// Old click_alt: a colourable blade takes the picked colour, after a yes.
-/obj/item/melee/energy/proc/blade_recolored(datum/act/op/A)
+/obj/item/melee/energy/proc/blade_recolored(datum/act/op/A) as num
 	var/datum/prompt/R = A.step_answers?["colour"]
 	if(!R)
 		return OP_OK
@@ -284,7 +284,7 @@ CAPABILITIES(/obj/item/melee/energy/sword)
 	configure(item_combat(force = 3))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_SWORD, pickup = SFX_ITEMS_PICKUP_SWORD))
 
-/obj/item/melee/energy/sword/dropped(mob/user, equipping, slot)
+/obj/item/melee/energy/sword/dropped(mob/user, equipping as num, slot as text)
 	..()
 	if(!istype(loc,/mob))
 		deactivate(user)
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/item/melee/energy/sword)
 	..()
 	set_attack_verb(list())
 
-/obj/item/melee/energy/sword/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/energy/sword/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(active && default_parry_check(user, attacker, damage_source) && prob(60))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 
@@ -358,7 +358,7 @@ CAPABILITIES(/obj/item/melee/energy/sword/ionic_rapier)
 	configure(item_combat(injury_kind = INJURY_CUT))
 	configure(item_combat(sharp = TRUE, edge = TRUE, armor_penetration = 0))
 
-/obj/item/melee/energy/sword/ionic_rapier/afterattack(atom/movable/AM, mob/living/user, proximity)
+/obj/item/melee/energy/sword/ionic_rapier/afterattack(atom/movable/AM, mob/living/user, proximity as num)
 	if(istype(AM, /obj) && proximity && active)
 		// EMP stuff.
 		var/obj/O = AM
@@ -367,7 +367,7 @@ CAPABILITIES(/obj/item/melee/energy/sword/ionic_rapier)
 		user.setClickCooldown(user.get_attack_speed(src)) // A lot of objects don't set click delay.
 	return ..()
 
-/obj/item/melee/energy/sword/ionic_rapier/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/melee/energy/sword/ionic_rapier/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	. = ..()
 	if(HAS_SYNTHETIC_BIOLOGY(target) && active)
 		// Do some extra damage.  Not a whole lot more since emp_act() is pretty nasty on FBPs already.
@@ -425,7 +425,7 @@ CAPABILITIES(/obj/item/melee/energy/sword/charge/loaded)
 	special_handling = TRUE
 
 /// Declared setup: prepare blade glow, after its parents initialize.
-/obj/item/melee/energy/blade/proc/prepare_blade_glow()
+/obj/item/melee/energy/blade/proc/prepare_blade_glow() as null
 
 	set_glow(src, GLOW(lrange, lpower, lcolor))
 
@@ -441,14 +441,14 @@ CAPABILITIES(/obj/item/melee/energy/blade)
 	op("dismiss", in_hand(), label("Dismiss energy blade"), then(PROC_REF(blade_dismiss_requested)))
 	ref_one(nameof(creator), /mob/living)
 
-/obj/item/melee/energy/blade/proc/blade_dismiss_requested(datum/act/op/A)
+/obj/item/melee/energy/blade/proc/blade_dismiss_requested(datum/act/op/A) as num
 	A.actor.drop_from_inventory(src)
 	expire(0.1 SECONDS)
 	return OP_OK
 
 /// Goes away once it leaves its creator's hands: checked after it is made, dropped or moved
 /// between hands, never polled.
-/obj/item/melee/energy/blade/proc/check_held(datum/act/A)
+/obj/item/melee/energy/blade/proc/check_held(datum/act/A) as null
 	if(!creator() || loc != creator() || !creator().item_is_in_hands(src))
 		// Tidy up a bit.
 		if(isliving(loc))
@@ -463,7 +463,7 @@ CAPABILITIES(/obj/item/melee/energy/blade)
 			host.drop_from_inventory(src)
 		expire(1)
 
-/obj/item/melee/energy/blade/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/energy/blade/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(default_parry_check(user, attacker, damage_source) && prob(60))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 
@@ -523,7 +523,7 @@ CAPABILITIES(/obj/item/melee/energy/spear)
 	..()
 	set_attack_verb(list("whacked", "beat", "slapped", "thonked"))
 
-/obj/item/melee/energy/spear/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/melee/energy/spear/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(active && default_parry_check(user, attacker, damage_source) && prob(50))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		fx_sparks(user.loc, 5, FALSE)
@@ -555,11 +555,11 @@ CAPABILITIES(/obj/item/melee/energy/spear)
 	..()
 	look.state(active ? "[initial(icon_state)]_active" : initial(icon_state))
 
-/obj/item/melee/energy/blade/dropped(mob/user, equipping, slot)
+/obj/item/melee/energy/blade/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	after(src, 0, PROC_REF(check_held))
 
-/obj/item/melee/energy/blade/equipped(mob/user, slot)
+/obj/item/melee/energy/blade/equipped(mob/user, slot as text)
 	. = ..()
 	after(src, 0, PROC_REF(check_held))
 
@@ -574,7 +574,7 @@ CAPABILITIES(/obj/item/melee/energy/spear)
 	recheck_on_open = TRUE
 
 /// The original picker delivered raw text to the effect's sanitize_hexcolor call.
-/datum/prompt/color/blade_recolor/normalize(given)
+/datum/prompt/color/blade_recolor/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/color/blade_recolor/present(mob/user)

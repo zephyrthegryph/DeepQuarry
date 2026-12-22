@@ -15,10 +15,10 @@
 	anchored = TRUE
 	var/operating = OFF as num	// 1 if running forward, -1 if backwards, 0 if off
 	var/operable = 1 as num	// true if can operate (no broken segments in this belt run)
-	var/forwards		// this is the default (forward) direction, set by the map dir
-	var/backwards		// hopefully self-explanatory
+	var/forwards as num|null		// this is the default (forward) direction, set by the map dir
+	var/backwards as num|null		// hopefully self-explanatory
 
-	var/list/affecting	// the list of all items that will be moved this ptick
+	var/list/affecting /* the list of all items that will be moved this ptick */ //: list(/atom/movable)
 	var/id = "" as text			// the control ID	- must match controller ID
 
 /// Moves what sits on it while running and operable (the declaration also picks the machine
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 /// A conveyor that starts running (its constructor param).
 /obj/machinery/conveyor/var/starts_on = FALSE as num
 
-/obj/machinery/conveyor/proc/prepare_conveyor_belt()
+/obj/machinery/conveyor/proc/prepare_conveyor_belt() as null
 	if(loc)
 		observe(loc, /datum/notice/atom_entered, src, then(PROC_REF(on_turf_entered)))
 	update_dir()
@@ -57,21 +57,20 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 	default_apply_parts()
 
-/obj/machinery/conveyor/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/conveyor/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	if(old_loc)
 		unobserve(old_loc, /datum/notice/atom_entered, src)
 	. = ..()
 	if(loc)
 		observe(loc, /datum/notice/atom_entered, src, then(PROC_REF(on_turf_entered)))
 
-/obj/machinery/conveyor/proc/on_turf_entered(datum/act/notice/A)
+/obj/machinery/conveyor/proc/on_turf_entered(datum/notice/atom_entered/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/atom_entered/event = A
-	var/atom/movable/arrived = event.arrived
+	var/atom/movable/arrived = A.arrived
 	if(operating && arrived && !arrived.anchored && !istype(arrived, /obj/effect/abstract) && !arrived.is_incorporeal())
 		work_start(src)
 
-/obj/machinery/conveyor/proc/toggle_speed(forced)
+/obj/machinery/conveyor/proc/toggle_speed(forced as num) as null
 	if(forced)
 		set_speed_process(forced)
 	else
@@ -83,14 +82,14 @@ CAPABILITIES(/obj/machinery/conveyor)
 	update()
 
 /// The belt started, stopped or reversed: it redraws.
-/obj/machinery/conveyor/proc/operating_changed(datum/act/A)
+/obj/machinery/conveyor/proc/operating_changed(datum/act/A) as null
 	update()
 
 /obj/machinery/conveyor/set_dir()
 	.=..()
 	update_dir()
 
-/obj/machinery/conveyor/proc/update_dir()
+/obj/machinery/conveyor/proc/update_dir() as null
 	if(!(dir in GLOB.cardinal)) // Diagonal. Forwards is *away* from dir, curving to the right.
 		forwards = turn(dir, 45)
 		backwards = turn(dir, 135)
@@ -98,7 +97,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 		forwards = dir
 		backwards = turn(dir, 180)
 
-/obj/machinery/conveyor/proc/update()
+/obj/machinery/conveyor/proc/update() as null
 	if(broken_now())
 		set_icon_state("conveyor-broken")
 		set_operating(OFF)
@@ -124,8 +123,8 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 	// machine process
 	// move items to the target location
-/obj/machinery/conveyor/proc/work_step(datum/act/timer/timer)
-	var/list/movable_contents = list()
+/obj/machinery/conveyor/proc/work_step(datum/act/timer/timer) as num
+	var/list/movable_contents /*: list(/atom/movable) */ = list()
 	for(var/atom/movable/A in contents_of(loc))
 		if(A == src || A.anchored || istype(A, /obj/effect/abstract) || A.is_incorporeal())
 			continue
@@ -137,7 +136,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 // attack with item, place item on conveyor. Old attackby never called ..(), so the whole thing stays in the effect.
 
-/obj/machinery/conveyor/proc/interaction_drop_item(datum/act/op/A)
+/obj/machinery/conveyor/proc/interaction_drop_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(I.loc != user)	return OP_OK // This should stop mounted modules ending up outside the module.
@@ -147,14 +146,14 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 // attack with hand, move pulled object onto conveyor. Old attack_hand never called ..(), so ungated.
 
-/obj/machinery/conveyor/proc/interaction_push_pulled(datum/act/op/A)
+/obj/machinery/conveyor/proc/interaction_push_pulled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/pulling = user?.pulling_target()
 	if ((!( user.canmove ) || user.restrained() || !pulling))
 		return OP_OK
 	if (pulling.anchored)
 		return OP_OK
-	if ((pulling.loc != user.loc && get_dist(user, pulling) > 1))
+	if ((pulling.loc != user.loc && exterior_dist(user, pulling) > 1))
 		return OP_OK
 	if (ismob(pulling))
 		var/mob/M = pulling
@@ -168,7 +167,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 // make the conveyor broken
 // also propagate inoperability to any connected conveyor with the same ID
-/obj/machinery/conveyor/proc/broken()
+/obj/machinery/conveyor/proc/broken() as null
 	atom_break()
 	update()
 
@@ -182,7 +181,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 //set the operable var if ID matches, propagating in the given direction
 
-/obj/machinery/conveyor/proc/set_operable(stepdir, match_id, op)
+/obj/machinery/conveyor/proc/set_operable(stepdir as num, match_id as text, op as num) as null
 
 	if(id != match_id)
 		return
@@ -214,7 +213,7 @@ CAPABILITIES(/obj/machinery/conveyor)
 
 	var/id = "" as text 				// must match conveyor IDs to control them
 
-	var/list/conveyors		// the list of converyors that are controlled by this switch
+	var/list/conveyors /* the list of converyors that are controlled by this switch */ //: list(/obj/machinery/conveyor)
 	anchored = TRUE
 	var/speed_active = FALSE as num // are the linked conveyors on SSfastprocess?
 
@@ -238,11 +237,11 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), label("Set one-way"), then(PROC_REF(wrench_used)))
 	op("use_wirecutter", tool(TOOL_WIRECUTTER), priority(OP_PRIORITY_DEFAULT), wait(0), label("Adjust speed"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)), then(PROC_REF(wirecutter_used)))
 
-/obj/machinery/conveyor_switch/proc/init_update(datum/act/timer/A)
+/obj/machinery/conveyor_switch/proc/init_update(datum/act/timer/A) as null
 	update()
 
 
-/obj/machinery/conveyor_switch/proc/toggle_speed(forced)
+/obj/machinery/conveyor_switch/proc/toggle_speed(forced) as null
 	speed_active = !speed_active // switching gears
 	if(speed_active) // high gear
 		for(var/obj/machinery/conveyor/C in conveyors)
@@ -253,7 +252,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 
 // update the icon depending on the position
 
-/obj/machinery/conveyor_switch/proc/update()
+/obj/machinery/conveyor_switch/proc/update() as null
 	if(position<0)
 		set_icon_state("switch-rev")
 	else if(position>0)
@@ -264,7 +263,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 // timed process
 // if the switch changed, update the linked conveyors
 
-/obj/machinery/conveyor_switch/proc/work_step(datum/act/timer/timer)
+/obj/machinery/conveyor_switch/proc/work_step(datum/act/timer/timer) as num
 	set_operated(FALSE)
 
 	for(var/obj/machinery/conveyor/C in conveyors)
@@ -272,7 +271,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	return PROCESS_KILL
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/conveyor_switch/proc/lets_in_holds(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/lets_in_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = lets_in(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -281,10 +280,10 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 /// Why lets_in_holds refuses: the legacy check's text, else the clause's own reason.
 // attack with hand, switch position. Old attack_hand never called ..(), so ungated.
 
-/obj/machinery/conveyor_switch/proc/lets_in(mob/actor, atom/target, obj/item/held)
+/obj/machinery/conveyor_switch/proc/lets_in(mob/actor, atom/target, obj/item/held) as num
 	return allowed(actor)
 
-/obj/machinery/conveyor_switch/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/interaction_toggle(datum/act/op/A) as num
 	if(position == 0)
 		if(last_pos < 0 || oneway == 1)
 			position = 1
@@ -306,13 +305,13 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	return OP_OK
 
 /// The welder's work, after its wait behind the open panel: the switch comes apart into steel.
-/obj/machinery/conveyor_switch/proc/welded_apart(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/welded_apart(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You deconstruct the frame."))
 	replace_with(src, /obj/item/stack/material/steel, 2)
 	return OP_OK
 
 /// The wrench: one-way or two-way operation.
-/obj/machinery/conveyor_switch/proc/wrench_used(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/wrench_used(datum/act/op/A) as num
 	var/obj/item/tool = A.held
 	oneway = !oneway
 	to_chat(A.actor, "You set the switch to [oneway ? "one" : "two"] way operation.")
@@ -320,12 +319,12 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	return OP_OK
 
 /// The wirecutters, behind the open panel: the conveyors' speed.
-/obj/machinery/conveyor_switch/proc/wirecutter_used(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/wirecutter_used(datum/act/op/A) as num
 	toggle_speed()
 	to_chat(A.actor, "You adjust the speed of the conveyor switch")
 	return OP_OK
 
-/obj/machinery/conveyor_switch/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/conveyor_switch/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/conveyor_switch/oneway
@@ -336,7 +335,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	if(oneway == 1)
 		. += " It appears to only go in one direction."
 
-/obj/machinery/conveyor/proc/move_affecting()
+/obj/machinery/conveyor/proc/move_affecting() as null
 	var/items_moved = 0
 	for(var/atom/movable/A in affecting)
 		if(istype(A,/obj/effect/abstract)) // Flashlight's lights are not physical objects
@@ -362,7 +361,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	return null
 
 /// The multitool's answer: the conveyor's id (the keyed switches follow it).
-/obj/machinery/conveyor/proc/conveyor_id_answered(datum/act/op/A)
+/obj/machinery/conveyor/proc/conveyor_id_answered(datum/act/op/A) as num
 	if(A.answer?.value)
 		keyed_set_id(src, nameof(id), A.answer.value)
 	else
@@ -371,7 +370,7 @@ CAPABILITIES(/obj/machinery/conveyor_switch)
 	return OP_OK
 
 /// The multitool's answer: the switch's id (its conveyors and the other switches follow it).
-/obj/machinery/conveyor_switch/proc/conveyor_switch_id_answered(datum/act/op/A)
+/obj/machinery/conveyor_switch/proc/conveyor_switch_id_answered(datum/act/op/A) as num
 	if(A.answer?.value)
 		keyed_set_id(src, nameof(id), A.answer.value)
 	else

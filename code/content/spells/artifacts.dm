@@ -16,7 +16,7 @@ CAPABILITIES(/obj/item/scrying)
 
 /// Old attack_self.
 
-/obj/item/scrying/proc/interaction_self(datum/act/op/A)
+/obj/item/scrying/proc/interaction_self(datum/act/op/A) as num
 	var/refusal = actor_is_wizard_or_mindless(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))

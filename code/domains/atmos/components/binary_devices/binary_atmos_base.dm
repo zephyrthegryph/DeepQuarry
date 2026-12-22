@@ -57,7 +57,7 @@
 	return 1
 
 /obj/machinery/atmospherics/binary/return_network_air(datum/pipe_network/reference)
-	var/list/results = list()
+	var/list/results /*: list(/datum/gas_mixture) */ = list()
 
 	if(network1 == reference)
 		results += air1
@@ -72,14 +72,14 @@
 	if(network2 == reference)
 		atmos_air_set(src, nameof(air2), network_air)
 
-/obj/machinery/atmospherics/binary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/obj/machinery/atmospherics/binary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num)
 	if(network1 == reference && air1 == network_air)
 		atmos_air_set(src, nameof(air1), detached_pipenet_air(network_air, 200, network_volume))
 	if(network2 == reference && air2 == network_air)
 		atmos_air_set(src, nameof(air2), detached_pipenet_air(network_air, 200, network_volume))
 
 /// Both ports bound: a binary device's edge can be published (its region exists in Rust once its port is bound).
-/obj/machinery/atmospherics/binary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/binary/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 2)
 		rust_device_dirty()

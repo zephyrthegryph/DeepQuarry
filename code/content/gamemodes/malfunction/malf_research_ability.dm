@@ -1,5 +1,5 @@
 /datum/malf_research_ability
-	var/ability = null 									// Path to verb which will be given to the AI when researched.
+	var/ability = null 									/* Path to verb which will be given to the AI when researched. */ //: /proc|null
 	var/name = "Unknown Ability" as text						// Name of this ability
 	var/price = 0 as num										// Amount of CPU time needed to unlock this ability.
 	var/invested = 0 as num 									// Amount of CPU time already used to research this ability. When larger or equal to price unlocks the ability.
@@ -11,7 +11,7 @@ CAPABILITIES(/datum/malf_research_ability)
 	owns_one(nameof(next), /datum/malf_research_ability)
 
 
-/datum/malf_research_ability/proc/research_tick(time = 0)
+/datum/malf_research_ability/proc/research_tick(time = 0 as num) as null
 	invested += time
 	if(invested >= price)
 		set_unlocked(1)

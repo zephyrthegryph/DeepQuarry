@@ -23,7 +23,7 @@
 	var/formatx3 = 0 as num
 	var/format = "" as text
 	var/ready = 1 as num
-	var/static/list/scannables = alist(
+	var/static/list/scannables = alist( //: list(text = list(path))
 		TM_MODE_BRIDGE = list(
 			/mob/living/simple_mob/animal/passive/dog/corgi/Ian,
 			/obj/machinery/photocopier,
@@ -288,7 +288,7 @@
 			/obj/item/ammo_magazine/ammo_box/b12g,
 			/obj/item/ammo_magazine/m9mmp90)
 	)
-	var/list/scanned
+	var/list/scanned //: list(path)
 	var/static/image/radial_image_bridge = image(icon = 'icons/mob/radial_ch.dmi', icon_state = "bridge")
 	var/static/image/radial_image_engineering = image(icon= 'icons/mob/radial_ch.dmi', icon_state = "eng")
 	var/static/image/radial_image_medical = image(icon = 'icons/mob/radial_ch.dmi', icon_state = "medbay")
@@ -305,7 +305,7 @@ CAPABILITIES(/obj/item/taskmanager)
 	op("choose_department", in_hand(), label("Choose department"), needs(req_adjacent(), req_capable(), req(PROC_REF(living_operator))),
 		asks(/datum/prompt/choice/taskmanager_department, keeps = 0), then(PROC_REF(department_chosen)))
 
-/obj/item/taskmanager/proc/living_operator(datum/act/op/A)
+/obj/item/taskmanager/proc/living_operator(datum/act/op/A) /*returns: path*/
 	return (isliving(A.actor)) ? null : MSG(op/not_available)
 
 /datum/prompt/choice/taskmanager_department
@@ -317,8 +317,9 @@ CAPABILITIES(/obj/item/taskmanager)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/taskmanager/manager = asking.target
-		if(istype(manager))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/taskmanager))
+			var/obj/item/taskmanager/manager = act_target
 			rel_set(src, nameof(anchor), manager)
 			choices = list(
 				TM_MODE_BRIDGE = manager.radial_image_bridge,
@@ -329,9 +330,9 @@ CAPABILITIES(/obj/item/taskmanager)
 				TM_MODE_SECURITY = manager.radial_image_security
 			)
 
-/obj/item/taskmanager/proc/department_chosen(datum/act/op/A)
-	var/datum/prompt/choice/chosen = A.answer
-	set_mode(chosen.value)
+/obj/item/taskmanager/proc/department_chosen(datum/act/op/A) as num
+	var/datum/request/chosen = A.answer
+	set_mode(text_or_null(chosen.value))
 	set_scancount(0)
 	clear_scanned()
 	set_scanreq(rand(3,9))
@@ -339,7 +340,7 @@ CAPABILITIES(/obj/item/taskmanager)
 	play_sfx(loc, SFX_EFFECTS_POP)
 	return OP_OK
 
-/obj/item/taskmanager/afterattack(atom/target, mob/user, proximity)
+/obj/item/taskmanager/afterattack(atom/target, mob/user, proximity as num)
 	if(!proximity)
 		return
 	if(!ready)
@@ -370,7 +371,7 @@ CAPABILITIES(/obj/item/taskmanager)
 		to_chat(user, span_notice("The Task Manager can't scan this!"))
 		return
 
-/obj/item/taskmanager/proc/scan_paper(user,paper)
+/obj/item/taskmanager/proc/scan_paper(user /*: /mob */,paper /*: /obj/item/paper */) as null
 	var/obj/item/paper/P = paper
 	if(findtext(P.info,format))
 		deploy_voucher(get_turf(src))
@@ -388,7 +389,7 @@ CAPABILITIES(/obj/item/taskmanager)
 		to_chat(user, span_notice("If you are reading this, something has gone horribly wrong!"))
 		return
 
-/obj/item/taskmanager/proc/deploy_voucher(turf/T)
+/obj/item/taskmanager/proc/deploy_voucher(turf/T) as null
 	switch(mode)
 		if (TM_MODE_BRIDGE)
 			new /obj/item/surplus_voucher/com(T)
@@ -416,5 +417,5 @@ CAPABILITIES(/obj/item/taskmanager)
 #undef TM_MODE_SERVICE
 #undef TM_MODE_SECURITY
 
-/obj/item/taskmanager/proc/set_ready()
+/obj/item/taskmanager/proc/set_ready() as null
 	ready = 1

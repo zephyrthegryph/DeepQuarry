@@ -28,7 +28,7 @@ CAPABILITIES(/datum/solid_progress)
 
 /// A small item that nothing else of the glass takes can go in: it is open, there is room, and the item is no container (those are poured), no funnel, filter or electrode
 /// (those are fitted), no bag of things, and small or a sheet (one is dropped).
-/obj/item/reagent_containers/glass/proc/solid_fits(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/solid_fits(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	if(isnull(held) || !is_open_container() || length(solids) >= CHEM_SOLIDS_MAX)
 		return FALSE
@@ -37,19 +37,19 @@ CAPABILITIES(/datum/solid_progress)
 	return istype(held, /obj/item/stack/material) || held.w_class <= ITEMSIZE_SMALL
 
 /// There is something to take out.
-/obj/item/reagent_containers/glass/proc/solids_lying(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/solids_lying(datum/act/op/A) /*returns: path*/
 	return length(solids) ? null : /datum/msg/req_failed
 
 /// The timer's gate: there is something lying in it.
-/obj/item/reagent_containers/glass/proc/solids_lying_now(datum/act/A)
+/obj/item/reagent_containers/glass/proc/solids_lying_now(datum/act/A) as num
 	return length(solids) > 0
 
-/obj/item/reagent_containers/glass/proc/solid_added(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/solid_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/obj/item/part = held
-	var/obj/item/stack/material/sheet = held
-	if(istype(sheet))
+	if(istype(held, /obj/item/stack/material))
+		var/obj/item/stack/material/sheet = held
 		part = sheet.split(1, TRUE)
 		if(!part)
 			return OP_OK
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/solid_progress)
 	return OP_OK
 
 /// All of the solids come out whole, into the hands that asked.
-/obj/item/reagent_containers/glass/proc/solids_removed(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/solids_removed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/list/taken = rel_take_all(src, nameof(solids))
 	rel_clear(src, nameof(dissolutions))
@@ -82,8 +82,8 @@ CAPABILITIES(/datum/solid_progress)
 	return OP_OK
 
 /// "a, b, c" of the solids, for the log.
-/obj/item/reagent_containers/glass/proc/solids_text()
-	var/list/names = list()
+/obj/item/reagent_containers/glass/proc/solids_text() as text
+	var/list/names /*: list(text) */ = list()
 	for(var/obj/item/O as anything in solids)
 		names += "[O]"
 	return jointext(names, ", ")
@@ -92,9 +92,9 @@ CAPABILITIES(/datum/solid_progress)
 
 /obj/item/reagent_containers/glass/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += nest_examine_lines()
-	if(!length(solids) || get_dist(user, src) > 2)
+	if(!length(solids) || exterior_dist(user, src) > 2)
 		return
 	for(var/obj/item/O as anything in solids)
 		var/progress = solid_progress(O)
@@ -107,10 +107,10 @@ CAPABILITIES(/datum/solid_progress)
 
 /// What a solid dissolves into, as reagent id => units: its feedstock (a sheet by its grinding row, an ore with the traces of its vein, any other item as the grinder
 /// makes it) with the traces and contaminants it carries. The grinder's numbers, so a solid never dissolves into more than it cost to make.
-/proc/solid_feedstock(obj/item/O) as /list
+/proc/solid_feedstock(obj/item/O) as /list /*returns: list(text = num)*/
 	var/list/result = list()
-	var/obj/item/stack/material/sheet = O
-	if(istype(sheet))
+	if(istype(O, /obj/item/stack/material))
+		var/obj/item/stack/material/sheet = O
 		var/datum/xform/rule = grinding_sheet_rule_for(sheet.type)
 		if(!rule)
 			return result
@@ -122,8 +122,8 @@ CAPABILITIES(/datum/solid_progress)
 		for(var/contaminant_id in carried)
 			result[contaminant_id] = (result[contaminant_id] || 0) + carried[contaminant_id]
 		return result
-	var/obj/item/ore/ore = O
-	if(istype(ore))
+	if(istype(O, /obj/item/ore))
+		var/obj/item/ore/ore = O
 		var/datum/xform/ore_rule = grinding_ore_rule_for(ore.type)
 		if(!ore_rule)
 			return result
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/solid_progress)
 
 /// The class of a feedstock (CHEM_SOLID_*): the class of the reagent there is most of, or null when the reagents a beaker does not dissolve (glass, tungsten) are
 /// more of it. Contaminants do not count.
-/proc/solid_class_of(list/feedstock)
+/proc/solid_class_of(list/feedstock /*: list(text = num) */) as text
 	var/list/per_class = list()
 	var/inert = 0
 	var/best_class
@@ -160,12 +160,12 @@ CAPABILITIES(/datum/solid_progress)
 // ---- dissolving ----
 
 /// The solvent rule that applies to this solid (list: CHEM_SOLVENT_* columns), or null when nothing a beaker holds dissolves it.
-/obj/item/reagent_containers/glass/proc/solid_rule(obj/item/O)
+/obj/item/reagent_containers/glass/proc/solid_rule(obj/item/O) /*returns: list(list(text)|num)*/
 	var/class = solid_class_of(solid_feedstock(O))
 	return class ? GLOB.chem_solid_solvents[class] : null
 
 /// The reagent in the glass that dissolves this solid (the most there is of the ones its rule names, at least CHEM_SOLID_MIN_SOLVENT units), or null.
-/obj/item/reagent_containers/glass/proc/solid_solvent(list/rule)
+/obj/item/reagent_containers/glass/proc/solid_solvent(list/rule) as text
 	if(!rule || !reagents)
 		return null
 	var/best_id
@@ -178,11 +178,11 @@ CAPABILITIES(/datum/solid_progress)
 	return best_id
 
 /// Is the liquid dissolving this solid now.
-/obj/item/reagent_containers/glass/proc/solid_dissolving(obj/item/O)
+/obj/item/reagent_containers/glass/proc/solid_dissolving(obj/item/O) as num
 	return !isnull(solid_solvent(solid_rule(O)))
 
 /// How the solid stands, for the log.
-/obj/item/reagent_containers/glass/proc/solid_status(obj/item/O)
+/obj/item/reagent_containers/glass/proc/solid_status(obj/item/O) as text
 	var/list/rule = solid_rule(O)
 	if(!rule)
 		return "it dissolves in nothing"
@@ -190,15 +190,15 @@ CAPABILITIES(/datum/solid_progress)
 	return solvent ? "[solvent] dissolves it" : "it waits for [english_list(rule[CHEM_SOLVENT_IDS], and_text = " or ")]"
 
 /// How much faster than at room temperature the liquid dissolves things: doubling for every CHEM_SOLID_HEAT_DOUBLING K above it.
-/obj/item/reagent_containers/glass/proc/solid_speed()
+/obj/item/reagent_containers/glass/proc/solid_speed() as num
 	return clamp(2 ** ((get_temperature() - T20C) / CHEM_SOLID_HEAT_DOUBLING), CHEM_SOLID_SPEED_MIN, CHEM_SOLID_SPEED_MAX)
 
 /// The glass's own timer.
-/obj/item/reagent_containers/glass/proc/dissolve_ticked(datum/act/timer/A)
+/obj/item/reagent_containers/glass/proc/dissolve_ticked(datum/act/timer/A) as null
 	solids_step()
 
 /// Dissolves the solids for `seconds` (the time since the last step when none is given) at the speed of the glass's temperature.
-/obj/item/reagent_containers/glass/solids_step(seconds)
+/obj/item/reagent_containers/glass/solids_step(seconds as num)
 	if(!length(solids) || QDELETED(src))
 		return
 	if(isnull(seconds))
@@ -219,11 +219,11 @@ CAPABILITIES(/datum/solid_progress)
 	return null
 
 /// How far this solid has dissolved: 0 to 1.
-/obj/item/reagent_containers/glass/proc/solid_progress(obj/item/O)
+/obj/item/reagent_containers/glass/proc/solid_progress(obj/item/O) as num
 	return dissolution_of(O)?.progress || 0
 
 /// `effective` seconds (at room temperature) of dissolving for one solid.
-/obj/item/reagent_containers/glass/proc/dissolve_one(obj/item/O, effective)
+/obj/item/reagent_containers/glass/proc/dissolve_one(obj/item/O, effective as num) as null
 	var/list/feed = solid_feedstock(O)
 	var/class = solid_class_of(feed)
 	var/list/rule = class ? GLOB.chem_solid_solvents[class] : null
@@ -270,11 +270,11 @@ CAPABILITIES(/datum/solid_progress)
 
 /// What one solid does as a catalyst, as list(kind, activity), or null when it is made of nothing catalytic. Its dominant catalytic material (the one that most of its
 /// catalytic strength comes from) gives the kind and the activity, the activity weighted by the share of the item that material is (a sheet is all of it).
-/obj/item/reagent_containers/glass/proc/solid_catalysis(obj/item/O)
+/obj/item/reagent_containers/glass/proc/solid_catalysis(obj/item/O) as /list /*returns: list(num|text)*/
 	var/datum/material/best_material
 	var/best_share = 0
-	var/obj/item/stack/material/sheet = O
-	if(istype(sheet))
+	if(istype(O, /obj/item/stack/material))
+		var/obj/item/stack/material/sheet = O
 		if(sheet.material?.trait(MT_CATALYTIC) > 0)
 			best_material = sheet.material
 			best_share = 1
@@ -303,10 +303,10 @@ CAPABILITIES(/datum/solid_progress)
 	return list(kind, clamp(best_material.trait(MT_CATALYTIC), 0, 100) * best_share)
 
 /// The solid that works as the catalyst: list(item, kind, activity) for the strongest of those not being dissolved, or null with none.
-/obj/item/reagent_containers/glass/proc/strongest_catalyst()
-	var/list/best
+/obj/item/reagent_containers/glass/proc/strongest_catalyst() as /list /*returns: list(/obj/item|num|text)*/
+	var/list/best /*: list(/obj/item|num|text) */
 	for(var/obj/item/O as anything in solids)
-		var/list/catalysis = solid_catalysis(O)
+		var/list/catalysis /*: list(num|text) */ = solid_catalysis(O)
 		if(!catalysis || (best && catalysis[2] <= best[3]))
 			continue
 		if(solid_dissolving(O))
@@ -315,18 +315,18 @@ CAPABILITIES(/datum/solid_progress)
 	return best
 
 /// The activity (0..100) of the solid catalyst in the glass: 0 with none.
-/obj/item/reagent_containers/glass/proc/catalyst_activity()
+/obj/item/reagent_containers/glass/proc/catalyst_activity() /*returns: num|text|/obj/item*/
 	var/list/best = strongest_catalyst()
 	return best ? best[3] : 0
 
 /// The kind of the solid catalyst in the glass (CHEM_CATALYST_SOLID_ACID for a porous material, CHEM_CATALYST_SOLID_REFRACTORY for a heat-resistant metal, else
 /// CHEM_CATALYST_SOLID_METAL), or null with none.
-/obj/item/reagent_containers/glass/proc/catalyst_kind()
+/obj/item/reagent_containers/glass/proc/catalyst_kind() /*returns: num|text|/obj/item*/
 	var/list/best = strongest_catalyst()
 	return best ? best[2] : null
 
 /// Writes which solid works as the catalyst now (and why it is asked: what just changed) to the world log.
-/obj/item/reagent_containers/glass/proc/log_catalyst_pick(why)
+/obj/item/reagent_containers/glass/proc/log_catalyst_pick(why as text) as null
 	if(!GLOB.chem_trace)
 		return
 	var/list/best = strongest_catalyst()

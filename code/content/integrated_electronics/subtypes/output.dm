@@ -12,7 +12,7 @@
 	spawn_flags = IC_SPAWN_DEFAULT|IC_SPAWN_RESEARCH
 	power_draw_per_use = 10
 	cooldown_per_use = 0 // Can be updated frequently.
-	var/stuff_to_display = null
+	var/stuff_to_display = null //: json|path|/datum|/icon|/file|null
 
 /obj/item/integrated_circuit/output/screen/disconnect_all()
 	..()
@@ -39,7 +39,7 @@
 
 /obj/item/integrated_circuit/output/screen/medium/do_work()
 	..()
-	var/list/nearby_things = range(0, get_turf(src))
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(0, get_turf(src))
 	for(var/mob/M in nearby_things)
 		var/obj/O = assembly() ? assembly() : src
 		to_chat(M, span_notice("[icon2html(O,M.client)] [stuff_to_display]"))
@@ -55,7 +55,7 @@
 /obj/item/integrated_circuit/output/screen/large/do_work()
 	..()
 	var/obj/O = assembly() ? assembly() : src
-	O.visible_message(span_notice("[icon2html(O,viewers(O))] [stuff_to_display]"))
+	O.visible_message(span_notice("[icon2html(O,exterior_viewers(O))] [stuff_to_display]"))
 
 /obj/item/integrated_circuit/output/light
 	name = "light"
@@ -76,7 +76,7 @@
 	light_toggled = !light_toggled
 	update_lighting()
 
-/obj/item/integrated_circuit/output/light/proc/update_lighting()
+/obj/item/integrated_circuit/output/light/proc/update_lighting() as null
 	if(assembly())
 		var/atom/light_source = assembly()
 		if(istype(assembly(),/obj/item/electronic_assembly/clothing))
@@ -110,7 +110,7 @@
 
 	if(new_color && isnum(brightness))
 		brightness = CLAMP(brightness, 0, 6)
-		light_rgb = new_color
+		light_rgb = text_or_null(new_color)
 		light_brightness = num_or_null(brightness)
 
 	..()
@@ -135,7 +135,7 @@
 	text = get_pin_data(IC_INPUT, 1)
 	if(!isnull(text))
 		var/obj/O = assembly() ? assembly() : src
-		audible_message("[icon2html(O,hearers(src))] \The [O.name] states, \"[text]\"", runemessage = text)
+		audible_message("[icon2html(O,exterior_hearers(src))] \The [O.name] states, \"[text]\"", runemessage = text)
 
 /obj/item/integrated_circuit/output/text_to_speech/advanced
 	name = "advanced text-to-speech circuit"
@@ -153,7 +153,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/text_to_speech/advanced)
 	owns_one(nameof(my_voice), starts = /mob/living/voice, starts_set = list("name" = "TTS Circuit"))
 
 /// A text-to-speech circuit's voice is not a mob of the world: no mob registry.
-/mob/living/voice/skips_registry(registry_id)
+/mob/living/voice/skips_registry(registry_id as text)
 	return istype(loc, /obj/item/integrated_circuit) || ..()
 
 /obj/item/integrated_circuit/output/text_to_speech/advanced/do_work()
@@ -179,13 +179,13 @@ CAPABILITIES(/obj/item/integrated_circuit/output/text_to_speech/advanced)
 	outputs = list()
 	activators = list("play sound" = IC_PINTYPE_PULSE_IN)
 	power_draw_per_use = 20
-	var/list/sounds
+	var/list/sounds //: list(text = text)
 
 CAPABILITIES(/obj/item/integrated_circuit/output/sound)
 	per_type(nameof(extended_desc), PROC_REF(build_extended_desc))
 
 /// Its description lists the sounds this circuit plays (per_type(): one text per type).
-/obj/item/integrated_circuit/output/sound/proc/build_extended_desc()
+/obj/item/integrated_circuit/output/sound/proc/build_extended_desc() as text
 	return "The first input pin determines which sound is used. The choices are; [jointext(sounds || list(), ", ")]. The second pin determines the volume of sound that is played, and the third determines if the frequency of the sound will vary with each activation."
 
 /obj/item/integrated_circuit/output/sound/do_work()
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/sound)
 	set_pin_data(IC_INPUT, 1, FALSE)
 
 /obj/item/integrated_circuit/output/led/any_examine(mob/user)
-	var/text_output = list()
+	var/list/text_output = list()
 	var/initial_name = initial(name)
 
 	// Doing all this work just to have a color-blind friendly output.
@@ -389,7 +389,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 	activate_pin(2)
 
 // Updates some changable aspects of the hologram like the size or position.
-/obj/item/integrated_circuit/output/holographic_projector/proc/update_hologram()
+/obj/item/integrated_circuit/output/holographic_projector/proc/update_hologram() as num
 	if(!hologram)
 		return FALSE
 
@@ -406,7 +406,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 	return TRUE
 
 // This is a seperate function because other things besides do_work() might warrant updating position, like movement, without bothering with other parts.
-/obj/item/integrated_circuit/output/holographic_projector/proc/update_hologram_position()
+/obj/item/integrated_circuit/output/holographic_projector/proc/update_hologram_position() as num
 	var/holo_x = get_pin_data(IC_INPUT, 4)
 	var/holo_y = get_pin_data(IC_INPUT, 5)
 	if(!isnum(holo_x) || !isnum(holo_y) )
@@ -426,12 +426,12 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 		return TRUE
 	return FALSE
 
-/obj/item/integrated_circuit/output/holographic_projector/proc/create_hologram()
+/obj/item/integrated_circuit/output/holographic_projector/proc/create_hologram() as num
 	var/atom/movable/AM = get_pin_data_as_type(IC_INPUT, 2, /atom/movable)
-	var/holo_color = get_pin_data(IC_INPUT, 3)
+	var/holo_color = text_or_null(get_pin_data(IC_INPUT, 3))
 
 	if(istype(AM) && assembly())
-		if(AM in view(get_turf(src))) // It must be able to 'see' the object it will copy.
+		if(AM in exterior_seen(get_turf(src))) // It must be able to 'see' the object it will copy.
 			rel_set(src, nameof(hologram), new /obj/effect/overlay/holographic(src))
 			// The copied object's animated picture comes from the shared portrait cache (drawn off the tick): the hologram is blank until it
 			// lands (hologram_picture_landed), then shows it.
@@ -448,7 +448,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 	return FALSE
 
 /// The copied object's picture landed: the hologram shows it (as getHologramIcon of its flat picture, toned to the colour pin).
-/obj/item/integrated_circuit/output/holographic_projector/proc/hologram_picture_landed(datum/portrait/P)
+/obj/item/integrated_circuit/output/holographic_projector/proc/hologram_picture_landed(datum/portrait/P) as null
 	if(!hologram || !P?.picture)
 		return
 	var/icon/holo_icon = getHologramIcon(icon(P.picture), no_color = TRUE) // a copy: the cached picture is shared
@@ -456,7 +456,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 		holo_icon.ColorTone(hologram_color)
 	hologram.icon = holo_icon
 
-/obj/item/integrated_circuit/output/holographic_projector/proc/destroy_hologram()
+/obj/item/integrated_circuit/output/holographic_projector/proc/destroy_hologram() as null
 	rel_clear(src, nameof(hologram))
 
 
@@ -466,7 +466,7 @@ CAPABILITIES(/obj/item/integrated_circuit/output/holographic_projector)
 	if(hologram)
 		update_hologram()
 
-/obj/item/integrated_circuit/output/holographic_projector/proc/on_moved(datum/act/notice/A)
+/obj/item/integrated_circuit/output/holographic_projector/proc/on_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(hologram)
 		update_hologram_position()

@@ -47,7 +47,7 @@
 	if(!changeling?.thermal_sight)
 		L.end_body_effect(type)
 
-/datum/body_effect/changeling/thermal_sight/on_end(mob/living/L, expired)
+/datum/body_effect/changeling/thermal_sight/on_end(mob/living/L, expired as num)
 	var/mob/living/ling = changeling_of(L)
 	var/datum/changeling/changeling = ling?.changeling_power(0,0,100,CONSCIOUS)
 	if(changeling)

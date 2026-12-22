@@ -1,5 +1,5 @@
 /// Why this person cannot eat `food` themselves, or null when they can. It never prints: the player action that asked shows the reason.
-/mob/living/carbon/human/eat_refusal(food)
+/mob/living/carbon/human/eat_refusal(food as text)
 	if(!check_has_mouth())
 		return "you don't have a mouth!"
 	var/obj/item/blocked = check_mouth_coverage()
@@ -8,7 +8,7 @@
 	return null
 
 /// Why `feeder` cannot feed this person `food`, or null when they can. It never prints.
-/mob/living/carbon/human/force_feed_refusal(feeder, food)
+/mob/living/carbon/human/force_feed_refusal(feeder /*: /mob/living */, food as text)
 	if(!check_has_mouth())
 		return "\the [src] doesn't have a mouth!"
 	var/obj/item/blocked = check_mouth_coverage()
@@ -16,8 +16,8 @@
 		return "\the [blocked] is in the way!"
 	return null
 
-/mob/living/carbon/human/proc/get_coverage()
-	var/list/coverage = list()
+/mob/living/carbon/human/proc/get_coverage() as /list /*returns: list(/obj/item/organ/external)*/
+	var/list/coverage /*: list(/obj/item/organ/external) */ = list()
 	for(var/obj/item/clothing/C in contents_of(src))
 		if(item_is_in_hands(C))
 			continue
@@ -92,11 +92,11 @@
 // Cosmetic chassis model (the torso manufacturer) of a full-body prosthesis,
 // or null. Data for icons, blood colour and speech bubbles; NOT a biology
 // question (use HAS_SYNTHETIC_BIOLOGY() / biology() for that).
-/mob/living/carbon/human/proc/robolimb_model()
+/mob/living/carbon/human/proc/robolimb_model() as /datum/robolimb
 	return synthetic
 
 /// A body with no player takes the parts its model comes with. A player's character keeps its own choice, None included, when a revive robotizes it again.
-/mob/living/carbon/human/proc/take_built_in_parts(datum/robolimb/model)
+/mob/living/carbon/human/proc/take_built_in_parts(datum/robolimb/model) as null
 	if(client || !model)
 		return
 	if(model.built_in_tail && !tail_style)
@@ -107,7 +107,7 @@
 
 // Would an onlooker know this person is synthetic?
 // Based on sort of logical reasoning, 'Look at head, look at torso'
-/mob/living/carbon/human/proc/looksSynthetic()
+/mob/living/carbon/human/proc/looksSynthetic() as num
 	var/obj/item/organ/external/T = organs_by_name[BP_TORSO]
 	var/obj/item/organ/external/H = organs_by_name[BP_HEAD]
 
@@ -125,7 +125,7 @@
 	return 0
 
 // Returns a string based on what kind of brain the FBP has.
-/mob/living/carbon/human/proc/get_FBP_type()
+/mob/living/carbon/human/proc/get_FBP_type() as text
 	if(!HAS_SYNTHETIC_BIOLOGY(src))
 		return FBP_NONE
 	var/obj/item/organ/internal/brain/B
@@ -169,7 +169,7 @@
 
 	//These things are allowed to add vision flags.
 	//If you code some crazy item that goes on your feet that lets you see ghosts, you need to add a slot here.
-	var/static/list/slots = list(SLOT_ID_EYES,SLOT_ID_HEAD)
+	var/static/list/slots /*: list(text) */ = list(SLOT_ID_EYES,SLOT_ID_HEAD)
 	var/list/compiled_vis = list()
 
 	if(src.darksight) //Putting this near the beginning so it can be overwritten by equipment
@@ -181,12 +181,14 @@
 			compiled_vis |= O.enables_planes
 
 	//Check to see if we have a rig (ugh, blame rigs, desnowflake this)
-	var/obj/item/rig/rig = get_rig()
-	if(istype(rig) && rig.visor)
-		if(!rig.helmet || (get_equipped_item(SLOT_ID_HEAD) && rig.helmet == get_equipped_item(SLOT_ID_HEAD)))
-			if(rig.visor && rig.visor.vision && rig.visor.active && rig.visor.vision.glasses)
-				var/obj/item/clothing/glasses/V = rig.visor.vision.glasses
-				compiled_vis |= V.enables_planes
+	var/obj/item/equipped_item = get_rig()
+	if(istype(equipped_item, /obj/item/rig))
+		var/obj/item/rig/rig = equipped_item
+		if(rig.visor)
+			if(!rig.helmet || (get_equipped_item(SLOT_ID_HEAD) && rig.helmet == get_equipped_item(SLOT_ID_HEAD)))
+				if(rig.visor && rig.visor.vision && rig.visor.active && rig.visor.vision.glasses)
+					var/obj/item/clothing/glasses/V = rig.visor.vision.glasses
+					compiled_vis |= V.enables_planes
 
 	if(nif)
 		compiled_vis |= nif.planes_visible()
@@ -212,10 +214,10 @@
 
 	for(var/vis in to_enable)
 		hud_used?.plane_holder?.set_vis(vis,TRUE)
-		hud_used?.vis_enabled += vis
+		hud_used?.set_visibility_channel(vis, TRUE)
 	for(var/vis in to_disable)
 		hud_used?.plane_holder?.set_vis(vis,FALSE)
-		hud_used?.vis_enabled -= vis
+		hud_used?.set_visibility_channel(vis, FALSE)
 
 /mob/living/carbon/human/get_restraining_bolt()
 	var/obj/item/implant/restrainingbolt/RB
@@ -236,7 +238,7 @@
 GLOBAL_DATUM_INIT(ingame_hud_vr, /icon, icon('icons/mob/hud_vr.dmi'))
 GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 
-/mob/living/carbon/human/proc/remove_marking(datum/sprite_accessory/marking/mark_datum)
+/mob/living/carbon/human/proc/remove_marking(datum/sprite_accessory/marking/mark_datum) as num
 	if (!mark_datum)
 		return FALSE
 	var/successful = FALSE
@@ -251,7 +253,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 		return TRUE
 	return FALSE
 
-/mob/living/carbon/human/proc/add_marking(datum/sprite_accessory/marking/mark_datum, mark_color = "#000000")
+/mob/living/carbon/human/proc/add_marking(datum/sprite_accessory/marking/mark_datum, mark_color /*: text */ = "#000000") as num
 	if (!mark_datum)
 		return FALSE
 	var/success = FALSE
@@ -265,7 +267,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 		update_dna()
 	return success
 
-/mob/living/carbon/human/proc/change_priority_of_marking(datum/sprite_accessory/marking/mark_datum, move_down, swap = TRUE) //move_down should be true/false
+/mob/living/carbon/human/proc/change_priority_of_marking(datum/sprite_accessory/marking/mark_datum, move_down, swap = TRUE as num) as num //move_down should be true/false
 	if (!mark_datum)
 		return FALSE
 	var/change = move_down ? 1 : -1
@@ -293,14 +295,14 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 		update_dna()
 	return TRUE
 
-/mob/living/carbon/human/proc/change_priority_marking_to_priority(priority, to_priority)
+/mob/living/carbon/human/proc/change_priority_marking_to_priority(priority, to_priority) as null
 	for (var/obj/item/organ/external/O in organs)
 		for (var/marking in O.markings)
 			if (O.markings[marking]["priority"] == priority)
 				O.markings[marking]["priority"] = to_priority
 				tracked_changed(O, nameof(O.markings))
 
-/mob/living/carbon/human/proc/change_marking_color(datum/sprite_accessory/marking/mark_datum, mark_color = "#000000")
+/mob/living/carbon/human/proc/change_marking_color(datum/sprite_accessory/marking/mark_datum, mark_color /*: text */ = "#000000") as num
 	if (!mark_datum)
 		return FALSE
 	var/success = FALSE
@@ -314,7 +316,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 		update_dna()
 	return success
 
-/mob/living/carbon/human/proc/get_prioritised_markings()
+/mob/living/carbon/human/proc/get_prioritised_markings() as /list /*returns: list(text = list(text = json))*/
 	var/list/markings = list()
 	var/list/priorities = list()
 	for(var/obj/item/organ/external/O in organs)
@@ -364,7 +366,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 	/// Take the target's blood type. An incompatible type kills on transfusion.
 	var/apply_bloodtype = TRUE as num
 
-/datum/human_transform_options/New(copy_name = FALSE, copy_flavour = TRUE, convert_to_prosthetics = FALSE, apply_bloodtype = TRUE)
+/datum/human_transform_options/New(copy_name = FALSE as num, copy_flavour = TRUE as num, convert_to_prosthetics = FALSE as num, apply_bloodtype = TRUE as num)
 	..()
 	src.copy_name = copy_name
 	src.copy_flavour = copy_flavour
@@ -374,7 +376,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 /// Take `character`'s appearance: identity, colours, appendages, markings, physique and
 /// custom species text. `options` (a /datum/human_transform_options, default when null)
 /// says what else is copied.
-/mob/living/carbon/human/proc/transform_into_other_human(mob/living/carbon/human/character, datum/human_transform_options/options)
+/mob/living/carbon/human/proc/transform_into_other_human(mob/living/carbon/human/character, datum/human_transform_options/options) as null
 	if(!options)
 		options = new /datum/human_transform_options
 	if(options.copy_name)
@@ -422,7 +424,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 	force_update_limbs()
 
 /// Ears, tail and wings with their colours.
-/mob/living/carbon/human/proc/copy_appendages_from(mob/living/carbon/human/character)
+/mob/living/carbon/human/proc/copy_appendages_from(mob/living/carbon/human/character) as null
 	rel_set(src, nameof(ear_style), character.ear_style)
 	looks.set_ears_color(character.looks.ears_color)
 	looks.set_ears_color2(character.looks.ears_color2)
@@ -446,7 +448,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 
 /// Robotize our limbs to match `character`'s: its prosthetic models, else the DSI body for
 /// `bodytype`. Parents go before children so a limb is never robotized under an organic parent.
-/mob/living/carbon/human/proc/convert_limbs_to_prosthetics_like(mob/living/carbon/human/character, bodytype)
+/mob/living/carbon/human/proc/convert_limbs_to_prosthetics_like(mob/living/carbon/human/character, bodytype as text) as null
 	var/list/organs_to_edit = list()
 	for (var/name in list(BP_TORSO, BP_HEAD, BP_GROIN, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT))
 		var/obj/item/organ/external/O = character.organs_by_name[name]
@@ -469,7 +471,7 @@ GLOBAL_DATUM_INIT(ingame_hud_med_vr, /icon, icon('icons/mob/hud_med_vr.dmi'))
 				O.robotize(dsi_company)
 
 /// Weight, size, voice and sprite offsets.
-/mob/living/carbon/human/proc/copy_physique_from(mob/living/carbon/human/character)
+/mob/living/carbon/human/proc/copy_physique_from(mob/living/carbon/human/character) as null
 	STATE_SET(src, bodyweight, weight, STATE_GET(character, bodyweight, weight))
 	STATE_SET(src, bodyweight, weight_gain, STATE_GET(character, bodyweight, weight_gain))
 	STATE_SET(src, bodyweight, weight_loss, STATE_GET(character, bodyweight, weight_loss))

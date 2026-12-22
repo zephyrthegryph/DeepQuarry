@@ -1,4 +1,4 @@
-/proc/get_station_areas(list/area/excluded_areas)
+/proc/get_station_areas(list/area/excluded_areas) as /list /*returns: list(/area)*/
 	var/list/area/grand_list_of_areas = list()
 	// Assemble areas that all exists (See DM reference if you are confused about loop labels)
 	looping_station_areas:
@@ -15,7 +15,7 @@
 	return grand_list_of_areas
 
 /** Checks if any living humans are in a given area! */
-/proc/is_area_occupied(area/myarea)
+/proc/is_area_occupied(area/myarea) as num
 	// Testing suggests looping over REGISTRY_MEMBERS(REGISTRY_HUMANS) is quicker than looping over area contents
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(H.stat >= DEAD) //Conditions for exclusion here, like if disconnected people start blocking it.
@@ -27,7 +27,7 @@
 
 // Returns a list of area instances, or a subtypes of them, that are mapped in somewhere.
 // Avoid feeding it `/area`, as it will likely cause a lot of lag as it evaluates every single area coded in.
-/proc/get_all_existing_areas_of_types(list/area_types)
+/proc/get_all_existing_areas_of_types(list/area_types /*: list(path) */) as /list /*returns: list(/area)*/
 	. = list()
 	for(var/area_type in area_types)
 		var/list/types = typesof(area_type)

@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
-/datum/reagent/drugs/paroxetine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/paroxetine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	M.status_set(STAT_FEAR, max((M.status_units(STAT_FEAR) - 6),0))

@@ -6,11 +6,11 @@
 	set_global("dview_mob", GLOB.dview_mob)
 	..()
 
-/datum/unit_test/timed_pin/machinery_occupant/proc/powered(obj/machinery/M)
+/datum/unit_test/timed_pin/machinery_occupant/proc/powered(obj/machinery/M) as null
 	M.set_grid_power(TRUE)
 	M.set_broken_condition(FALSE)
 
-/datum/unit_test/timed_pin/machinery_occupant/proc/started(mob/user, duration)
+/datum/unit_test/timed_pin/machinery_occupant/proc/started(mob/user, duration as num) as /datum
 	var/datum/action = running(user)
 	TEST_ASSERT(action, "the real input starts timed work")
 	return action

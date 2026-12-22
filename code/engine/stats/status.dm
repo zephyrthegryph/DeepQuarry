@@ -7,18 +7,18 @@
 // datum proc would resolve to the legacy proc of the same name. The renaming is one sed over the callers when they move.
 
 /// The deciseconds one unit of status `def` lasts.
-/proc/stat_status_unit_ds(datum/stat_def/def)
+/proc/stat_status_unit_ds(datum/stat_def/def) as num
 	return def.units || LIFE_CYCLE_DS
 
 /// TRUE while the status's immunity holds on E (the companion stat is TRUE).
-/proc/stat_status_immune(datum/E, datum/stat_def/def)
+/proc/stat_status_immune(datum/E, datum/stat_def/def) as num
 	var/datum/stat_def/immune = GLOB.stat_defs["[STAT_IMMUNE(def.id)]"]
 	if(!immune)
 		return FALSE
 	return !!stat_value_now(E, immune)
 
 /// Holds the status at least this long at this strength; never shortens or weakens. TRUE when a hold is in place.
-/proc/stat_status_at_least(datum/E, stat_id, units, intensity = 1 as num, source = SRC_STATUS)
+/proc/stat_status_at_least(datum/E, stat_id as num, units as num, intensity = 1 as num, source /*: num|text|/datum */ = SRC_STATUS) as num
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units)
 		declare_report("stat_status_at_least([E?.type], [stat_id]): not a status stat (STAT(..., units = ...))")
@@ -28,7 +28,7 @@
 	return hold(E, stat_id, intensity, source, lasts = units * stat_status_unit_ds(def), clock = HOLD_CLOCK_BIO)
 
 /// Sets that source's hold to exactly this amount (hold_until: replaces value and deadline, may shorten); 0 units ends it.
-/proc/stat_status_set(datum/E, stat_id, units, intensity = 1 as num, source = SRC_STATUS)
+/proc/stat_status_set(datum/E, stat_id as num, units as num, intensity = 1 as num, source /*: num|text|/datum */ = SRC_STATUS) as num
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units)
 		declare_report("stat_status_set([E?.type], [stat_id]): not a status stat (STAT(..., units = ...))")
@@ -39,7 +39,7 @@
 	return hold_until(E, stat_id, intensity, source, until, clock = HOLD_CLOCK_BIO)
 
 /// Adds to (or cuts) that source's time; at or below zero ends it. With no hold yet a positive delta starts one.
-/proc/stat_status_adjust(datum/E, stat_id, delta, source = SRC_STATUS)
+/proc/stat_status_adjust(datum/E, stat_id as num, delta as num, source /*: num|text|/datum */ = SRC_STATUS) as num
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units || !isdatum(E))
 		return null
@@ -54,11 +54,11 @@
 	return hold_until(E, stat_id, row[H_VALUE], source, until, clock = HOLD_CLOCK_BIO)
 
 /// Ends the status (source = SRC_ALL ends every source's hold).
-/proc/stat_status_end(datum/E, stat_id, source = SRC_STATUS)
+/proc/stat_status_end(datum/E, stat_id as num, source /*: num|text|/datum */ = SRC_STATUS) as num
 	return release(E, stat_id, source)
 
 /// Units until the status lapses on its own (the longest hold), rounded up; 0 when none runs.
-/proc/stat_status_remaining(datum/E, stat_id)
+/proc/stat_status_remaining(datum/E, stat_id as num) as num
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def || !def.units)
 		return 0
@@ -70,7 +70,7 @@
 		. = max(., ceil((row[H_EXPIRES] - stat_clock_now(E, row[H_CLOCK])) / unit))
 
 /// TRUE while the status's value is above zero.
-/proc/stat_has_status(datum/E, stat_id)
+/proc/stat_has_status(datum/E, stat_id as num) as num
 	var/datum/stat_def/def = stat_def_of(stat_id)
 	if(!def)
 		return FALSE

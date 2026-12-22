@@ -11,7 +11,7 @@
 
 /datum/gear/uniform/research_director_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_rd_suit),
 		"TG&C jumpskirt"=VARIANT(/obj/item/clothing/under/rank/neo_rd_suit_skirt),
 		"TG&C turtleneck"=VARIANT(/obj/item/clothing/under/rank/neo_rd_turtle),

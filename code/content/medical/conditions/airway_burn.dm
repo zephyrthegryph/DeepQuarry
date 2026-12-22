@@ -19,8 +19,7 @@
 	min_symptoms = 1
 	max_symptoms = 3
 	factors = alist(STAT_SLOWDOWN = 0.8, STAT_O2_SAT = -10, STAT_RESP_RATE = 8)
-	spontaneous_emotes = list("cough", "wheeze", "gasp")
-	spontaneous_emote_prob = 5
+
 
 // Driven by burn damage on the head (face/airway).
 /datum/affliction/airway_burn/damage_scaling()

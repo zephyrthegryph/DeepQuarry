@@ -33,7 +33,7 @@
 
 	var/hazard_pickup_chance = 35 as num
 	var/hazard_drop_chance = 35 as num
-	var/held_hazard
+	var/held_hazard //: path|null
 	var/restless = FALSE as num
 	var/post_restless_tired = 0 as num
 
@@ -61,7 +61,7 @@
 	B.set_digest_burn(50)
 	B.set_escapechance(0)
 
-/mob/living/simple_mob/vore/overmap/spacewhale/proc/spacewhale_restless_ready(datum/act/timer/A)
+/mob/living/simple_mob/vore/overmap/spacewhale/proc/spacewhale_restless_ready(datum/act/timer/A) as null
 	handle_restless()
 
 /mob/living/simple_mob/vore/overmap/spacewhale/Moved()
@@ -99,7 +99,7 @@
 	if(prob(0.5))
 		src.handle_restless()
 
-/mob/living/simple_mob/vore/overmap/spacewhale/proc/handle_restless()
+/mob/living/simple_mob/vore/overmap/spacewhale/proc/handle_restless() as null
 	if(restless)
 		set_restless(FALSE)
 		hazard_pickup_chance = initial(hazard_pickup_chance)
@@ -125,7 +125,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/overmap/spacewhale)
 	on_change(nameof(restless), ANY, then(PROC_REF(restless_changed)))
 
 /// Its overmap marker shows whether it is restless (once the marker is known).
-/mob/living/simple_mob/vore/overmap/spacewhale/proc/restless_changed(datum/act/A)
+/mob/living/simple_mob/vore/overmap/spacewhale/proc/restless_changed(datum/act/A) as null
 	if(child_om_marker?.known == TRUE)
 		if(restless)
 			child_om_marker.icon_state = "space_whale_restless"

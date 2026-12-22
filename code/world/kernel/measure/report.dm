@@ -20,10 +20,10 @@
 /// are KM_ROLL_* rows (null for a system with no behaviours). Counters are cumulative since the scheduler's stats
 /// were last cleared; a stats set subtracts the roll-up it opened with. Behaviours past SCHED_MAX_STAT_TYPES share one
 /// counter bucket in the scheduler, so they cannot be attributed and are left out (km_unrolled_behaviours()).
-/proc/km_rollup(datum/time_scheduler/sched)
+/proc/km_rollup(datum/time_scheduler/sched) as /list /*returns: list(list(num|text)|null)*/
 	var/list/rows = new /list(KM_MAX_SYSTEMS)
 	var/datum/definition_registry/reg = definition_registry()
-	var/list/stats = sched.stats
+	var/list/stats /*: list(text = list(text|path|/datum|num)) */ = sched.stats
 	for(var/datum/scheduled_behaviour/B as anything in reg.behaviours)
 		if(!B || B.id >= SCHED_MAX_STAT_TYPES)
 			continue
@@ -49,14 +49,14 @@
 	return rows
 
 /// How many registered behaviours km_rollup() cannot attribute (ids past the scheduler's stat table).
-/proc/km_unrolled_behaviours()
+/proc/km_unrolled_behaviours() as num
 	. = 0
 	for(var/datum/scheduled_behaviour/B as anything in definition_registry().behaviours)
 		if(B && B.id >= SCHED_MAX_STAT_TYPES)
 			.++
 
 /// Sorts report rows by overrun share, then total ms, both descending.
-/proc/cmp_km_rows(list/a, list/b)
+/proc/cmp_km_rows(list/a /*: record(overrun_share = num, ms_total = num, * = json) */, list/b /*: record(overrun_share = num, ms_total = num, * = json) */) as num
 	var/by_share = b["overrun_share"] - a["overrun_share"]
 	if(by_share)
 		return by_share
@@ -64,11 +64,11 @@
 
 /// One row per system charged in `stats_set` (ordered by overrun share, then ms). With `sched`, the scheduler counters
 /// (runs, breaches, deferrals, ...) come from the behaviours rolled up since the set opened.
-/proc/km_report_systems(datum/km_stats_set/stats_set, datum/time_scheduler/sched)
+/proc/km_report_systems(datum/km_stats_set/stats_set, datum/time_scheduler/sched) as /list /*returns: list(list(text = json))*/
 	var/datum/km_systems/registry = km_systems()
 	var/elapsed = stats_set.elapsed_seconds()
 	var/list/roll = sched ? km_rollup(sched) : null
-	var/list/base = stats_set.rollup_base
+	var/list/base /*: list(num) */ = stats_set.rollup_base
 	var/total_over = 0
 	for(var/datum/system_stats/S as anything in stats_set.systems)
 		if(S)
@@ -105,7 +105,7 @@
 	return sortTim(rows, GLOBAL_PROC_REF(cmp_km_rows))
 
 /// The input record of `stats_set`: wait in ms and in ticks, where in the tick input ran, and the verb queue.
-/proc/km_report_input(datum/km_stats_set/stats_set)
+/proc/km_report_input(datum/km_stats_set/stats_set) as /list /*returns: list(text = null|num)*/
 	var/datum/input_stats/I = stats_set.input
 	var/tick_ms = world.tick_lag * 100
 	var/p50 = I.wait.percentile(0.50)
@@ -133,7 +133,7 @@
 	)
 
 /// The Kernel view of the MC stat panel: the top `top_n` systems, the input row and the tick counters.
-/proc/km_panel_data(top_n = 14 as num)
+/proc/km_panel_data(top_n = 14 as num) as /list /*returns: list(text = json)*/
 	var/datum/tick_meter/meter = km_meter()
 	var/datum/km_stats_set/stats_set = meter.live
 	var/list/systems = km_report_systems(stats_set, GLOB.live_scheduler)
@@ -155,7 +155,7 @@
 	)
 
 /// Everything the live set knows, as data (scheduler_diagnostics(), tests): all systems, the input record and the meter.
-/proc/km_diagnostics(datum/time_scheduler/sched)
+/proc/km_diagnostics(datum/time_scheduler/sched) as /list /*returns: list(text = json)*/
 	var/datum/tick_meter/meter = sched?.meter || km_meter()
 	var/datum/km_stats_set/stats_set = meter.live
 	return list(
@@ -175,7 +175,7 @@
 // ---------------------------------------------------------------- Tick Report
 
 /// The flight recorder as an HTML table, newest tick first.
-/proc/km_tick_report_html(overruns_only = FALSE as num)
+/proc/km_tick_report_html(overruns_only = FALSE as num) as text
 	var/datum/tick_meter/meter = km_meter()
 	var/list/entries = meter.recorded_entries(overruns_only)
 	var/tick_ms = world.tick_lag * 100

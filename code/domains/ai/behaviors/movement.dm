@@ -61,7 +61,7 @@
 	if(!owner)
 		return BEHAVIOR_FAILED
 	if(prob(35))
-		var/turf/T = get_step(owner, pick(GLOB.cardinal))
+		var/turf/T = exterior_get_step(owner, pick(GLOB.cardinal))
 		if(T && !T.density)
 			brain.act_step(T)
 	return BEHAVIOR_DONE
@@ -94,7 +94,7 @@
 	var/mob/living/owner = brain.get_owner()
 	if(!owner || !target)
 		return BEHAVIOR_FAILED
-	if(get_dist(owner, target) >= 8)
+	if(exterior_dist(owner, target) >= 8)
 		return BEHAVIOR_DONE  // far enough
 	var/turf/away = get_step_away(owner, target)
 	if(away && !away.density)

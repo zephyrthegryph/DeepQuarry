@@ -53,59 +53,8 @@ pub(super) fn pack_architectural_department(
             block.max_x
         };
     }
-    // End-cap rooms need enough depth for a real authored activity cluster;
-    // two logical cells routinely rasterized into the suite's tiny-room tail.
-    let terminal_depth = 2u16;
-    // A full-width terminal room blocks the department spine. Splitting that
-    // end cap then strands all but one child room behind another room. Keep
-    // the compact spine continuous and partition rooms along its sides.
-    let use_terminal_room = false;
-    let mut hall_min_x = block.min_x;
-    let mut hall_max_x = block.max_x;
-    let mut hall_min_y = block.min_y;
-    let mut hall_max_y = block.max_y;
-    let terminal = if use_terminal_room {
-        match block.frontage {
-            BlockFrontage::East => {
-                hall_min_x = block.min_x + terminal_depth;
-                Some((
-                    block.min_x,
-                    block.min_x + terminal_depth - 1,
-                    block.min_y,
-                    block.max_y,
-                ))
-            }
-            BlockFrontage::West => {
-                hall_max_x = block.max_x - terminal_depth;
-                Some((
-                    block.max_x - terminal_depth + 1,
-                    block.max_x,
-                    block.min_y,
-                    block.max_y,
-                ))
-            }
-            BlockFrontage::North => {
-                hall_min_y = block.min_y + terminal_depth;
-                Some((
-                    block.min_x,
-                    block.max_x,
-                    block.min_y,
-                    block.min_y + terminal_depth - 1,
-                ))
-            }
-            BlockFrontage::South => {
-                hall_max_y = block.max_y - terminal_depth;
-                Some((
-                    block.min_x,
-                    block.max_x,
-                    block.max_y - terminal_depth + 1,
-                    block.max_y,
-                ))
-            }
-        }
-    } else {
-        None
-    };
+    let (hall_min_x, hall_max_x) = (block.min_x, block.max_x);
+    let (hall_min_y, hall_max_y) = (block.min_y, block.max_y);
     let center = CellPoint {
         x: if horizontal_hall {
             block.min_x + (block.max_x - block.min_x) / 2
@@ -187,20 +136,7 @@ pub(super) fn pack_architectural_department(
     // frontage branches are derived after packing, from actual door demand;
     // carving them up front fragments otherwise valid authored envelopes.
 
-    let mut variants = department
-        .room_types
-        .iter()
-        .filter(|room| room.max_count > 0)
-        .collect::<Vec<_>>();
-    variants.sort_by_key(|room| {
-        (
-            room.name.clone(),
-            Reverse(room.ideal_area.max(room.content_area)),
-            room.id,
-        )
-    });
-    variants.dedup_by(|left, right| left.name == right.name);
-    if variants.is_empty() {
+    if !department.room_types.iter().any(|r| r.max_count > 0) {
         return Err(LayoutError(format!(
             "department {} has no authored room programs",
             department.id
@@ -243,23 +179,50 @@ pub(super) fn pack_architectural_department(
             }
         }
     }
-    if let Some((min_x, max_x, min_y, max_y)) = terminal {
-        let width = max_x - min_x + 1;
-        let height = max_y - min_y + 1;
-        if width >= 8 && width > height {
-            for (part_min, part_max) in
-                partition_axis_weighted(min_x, max_x, 2, seed ^ 0x0074_6572_6d78)
-            {
-                zones.push((part_min, part_max, min_y, max_y));
-            }
-        } else if height >= 8 && height > width {
-            for (part_min, part_max) in
-                partition_axis_weighted(min_y, max_y, 2, seed ^ 0x0074_6572_6d79)
-            {
-                zones.push((min_x, max_x, part_min, part_max));
-            }
+    // A deep flagship wing used to have a twelve-tile-wide empty hall.
+    // Leave a walkable loop around a central island of staffed rooms.
+    let (along_min, along_max, across_min, across_max) = if horizontal_hall {
+        (block.min_x, block.max_x, block.min_y, block.max_y)
+    } else {
+        (block.min_y, block.max_y, block.min_x, block.max_x)
+    };
+    let local = |a, b| {
+        if horizontal_hall {
+            CellPoint { x: a, y: b }
         } else {
-            zones.push((min_x, max_x, min_y, max_y));
+            CellPoint { x: b, y: a }
+        }
+    };
+    let depth = across_max - across_min + 1;
+    let length = along_max - along_min + 1;
+    if depth >= 12 && length >= 8 {
+        let lo = across_min + 5;
+        let hi = across_max - 5;
+        let start = along_min + 2;
+        let end = along_max - 2;
+        for zone in &mut zones {
+            let (min, max) = if horizontal_hall {
+                (&mut zone.2, &mut zone.3)
+            } else {
+                (&mut zone.0, &mut zone.1)
+            };
+            if *max < hall_axis {
+                *max = (*max).min(lo - 1);
+            } else {
+                *min = (*min).max(hi + 1);
+            }
+        }
+        zones.push(if horizontal_hall {
+            (start, end, lo, hi)
+        } else {
+            (lo, hi, start, end)
+        });
+        for a in start..=end {
+            for b in lo..=hi {
+                if plan.get(local(a, b)) == Space::Common(department.id) {
+                    plan.set(local(a, b), Space::Exterior);
+                }
+            }
         }
     }
     zones.retain(|(min_x, max_x, min_y, max_y)| min_x <= max_x && min_y <= max_y);
@@ -557,11 +520,7 @@ pub(super) fn match_room_variants_to_shapes<'a>(
         .len()
         .min(3)
         .min(shapes.len());
-    for semantic in selected
-        .iter()
-        .map(|room| room.name.as_str())
-        .chain(department.room_types.iter().map(|room| room.name.as_str()))
-    {
+    for semantic in department.room_types.iter().map(|room| room.name.as_str()) {
         if required_slots
             .iter()
             .map(|(semantic, _)| *semantic)
@@ -699,6 +658,10 @@ pub(super) fn match_room_variants_to_shapes<'a>(
                         .get(variant.name.as_str())
                         .copied()
                         .unwrap_or(0),
+                    department
+                        .room_types
+                        .iter()
+                        .position(|r| r.name == variant.name),
                     room_shape_score(variant, &shapes[*shape_index]),
                     variant.id,
                 )

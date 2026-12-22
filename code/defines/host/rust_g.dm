@@ -16,9 +16,9 @@
 // On Linux, looks in `.`, `$LD_LIBRARY_PATH`, and `~/.byond/bin` for either of
 // `librust_g.so` (preferred) or `rust_g` (old).
 
-/* This comment bypasses grep checks */ /var/__rust_g
+/* This comment bypasses grep checks */ /var/__rust_g as text|null
 
-/proc/__detect_rust_g()
+/proc/__detect_rust_g() as text
 	var/arch_suffix = null
 	#ifdef OPENDREAM
 	arch_suffix = "64"
@@ -44,13 +44,25 @@
 
 // Handle 515 call() -> call_ext() changes
 #if DM_VERSION >= 515
+// RustyDream host ABI. Resolve handles per invocation, never persist across snapshots.
+#define RUNTIME_API(service) load_ext("rustydream", service)
 #define RUSTG_CALL call_ext
 #else
 #define RUSTG_CALL call
 #endif
 
+/// The batch form of a dispatch point (RustyDream; runtime/docs/STATUS.md, "Batch form of a dispatch point"): a drain that calls
+/// owner work in a loop hands the runtime one pass of it instead, as REGION_SCOPE_BATCH(GLOBAL_PROC_REF(unit), width, rows, out):
+/// `rows` is a flat list of `width` arguments per call of the global proc `unit`; the calls' return values are added to `out` (a
+/// list the caller made, empty) in row order. The runtime runs the calls in row order (in place), or as region-rooted runs through
+/// its group scheduler. Only while REGION_SCOPE_BATCH_ON (the `rustydream-region-batch=1` world param); otherwise, and on BYOND,
+/// the drain runs its own loop.
+#define REGION_SCOPE_BATCH_ON (world.params["rustydream-region-batch"] == "1")
+#define REGION_SCOPE_BATCH(unit, width, rows, out) RUSTG_CALL(RUNTIME_API("region_scope_batch"))(unit, width, rows, out)
+
 /// Gets the version of rust_g
-/proc/rustg_get_version() return RUSTG_CALL(RUST_G, "get_version")()
+/proc/rustg_get_version() as text
+	return RUSTG_CALL(RUST_G, "get_version")()
 
 
 /**
@@ -174,6 +186,9 @@
 #define rustg_file_read(fname) RUSTG_CALL(RUST_G, "file_read")(fname)
 #define rustg_file_exists(fname) (RUSTG_CALL(RUST_G, "file_exists")(fname) == "true")
 #define rustg_file_write(text, fname) RUSTG_CALL(RUST_G, "file_write")(text, fname)
+#define PLAYER_SAVE_SUPPORTED (RUSTG_CALL(RUST_G, "get_version")("rd-player-saves") == "rd-player-saves-v1")
+#define player_save_enqueue(payload, fname) RUSTG_CALL(RUST_G, "file_write")(payload, fname, "rd-queue")
+#define player_save_flush(fname) RUSTG_CALL(RUST_G, "file_read")(fname, "rd-flush")
 #define rustg_file_append(text, fname) RUSTG_CALL(RUST_G, "file_append")(text, fname)
 #define rustg_file_get_line_count(fname) text2num(RUSTG_CALL(RUST_G, "file_get_line_count")(fname))
 #define rustg_file_seek_line(fname, line) RUSTG_CALL(RUST_G, "file_seek_line")(fname, "[line]")
@@ -190,7 +205,7 @@
  * Returns the date of the given revision using the provided format.
  * Defaults to returning %F which is YYYY-MM-DD.
  */
-/proc/rustg_git_commit_date(rev, format = "%F")
+/proc/rustg_git_commit_date(rev as text, format = "%F" as text) as text
 	return RUSTG_CALL(RUST_G, "rg_git_commit_date")(rev, format)
 
 /**
@@ -198,7 +213,7 @@
  * Defaults to returning %F which is YYYY-MM-DD.
  * This is different to rustg_git_commit_date because it only needs the logs directory.
  */
-/proc/rustg_git_commit_date_head(format = "%F")
+/proc/rustg_git_commit_date_head(format = "%F" as text) as text
 	return RUSTG_CALL(RUST_G, "rg_git_commit_date_head")(format)
 
 #define rustg_hash_string(algorithm, text) RUSTG_CALL(RUST_G, "hash_string")(algorithm, text)
@@ -348,7 +363,8 @@
 #define rustg_json_is_valid(text) (RUSTG_CALL(RUST_G, "json_is_valid")(text) == "true")
 
 #define rustg_log_write(fname, text, format) RUSTG_CALL(RUST_G, "log_write")(fname, text, format)
-/proc/rustg_log_close_all() return RUSTG_CALL(RUST_G, "log_close_all")()
+/proc/rustg_log_close_all() as text
+	return RUSTG_CALL(RUST_G, "log_close_all")()
 
 #define rustg_noise_get_at_coordinates(seed, x, y) RUSTG_CALL(RUST_G, "noise_get_at_coordinates")(seed, x, y)
 
@@ -410,8 +426,8 @@
 #define rustg_sanitize_html(text, attribute_whitelist_json, tag_whitelist_json) RUSTG_CALL(RUST_G, "sanitize_html")(text, attribute_whitelist_json, tag_whitelist_json)
 
 /// Provided a static RSC file path or a raw text file path, returns the duration of the file in deciseconds as a float.
-/proc/rustg_sound_length(file_path)
-	var/static/list/sound_cache // ALLOW(cache): error results must not be cached (CRASH path)
+/proc/rustg_sound_length(file_path /*: text */) as num
+	var/static/list/sound_cache /*: list(text = num) */ // ALLOW(cache): error results must not be cached (CRASH path)
 	if(isnull(sound_cache))
 		sound_cache = list()
 
@@ -472,12 +488,12 @@
 #define rustg_formatted_timestamp_tz(format, offset) RUSTG_CALL(RUST_G, "formatted_timestamp")(format, offset)
 
 /// Returns the timestamp as a string
-/proc/rustg_unix_timestamp()
+/proc/rustg_unix_timestamp() as text
 	return RUSTG_CALL(RUST_G, "unix_timestamp")()
 
 #define rustg_raw_read_toml_file(path) json_decode(RUSTG_CALL(RUST_G, "toml_file_to_json")(path) || "null")
 
-/proc/rustg_read_toml_file(path)
+/proc/rustg_read_toml_file(path /*: text */) /*returns: json*/
 	var/list/output = rustg_raw_read_toml_file(path)
 	if (output["success"])
 		return json_decode(output["content"])
@@ -486,7 +502,7 @@
 
 #define rustg_raw_toml_encode(value) json_decode(RUSTG_CALL(RUST_G, "toml_encode")(json_encode(value)))
 
-/proc/rustg_toml_encode(value)
+/proc/rustg_toml_encode(value /*: json */) as text
 	var/list/output = rustg_raw_toml_encode(value)
 	if (output["success"])
 		return output["content"]

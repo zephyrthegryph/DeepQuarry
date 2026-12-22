@@ -7,23 +7,29 @@
 /// Every rule once, so a table-driven test reads each one's base value, tie-break and override.
 /obj/e3_rules
 	name = "e3 rules"
-	var/e3_seed = 1
+	var/e3_seed = 1 as num
 
 STAT(/obj/e3_rules, e3_all, ALL)
 STAT(/obj/e3_rules, e3_any, ANY)
 STAT(/obj/e3_rules, e3_sum, SUM)
 STAT(/obj/e3_rules, e3_product, PRODUCT)
+/obj/e3_rules/var/e3_max = null as num|null
 STAT(/obj/e3_rules, e3_max, MAX)
+/obj/e3_rules/var/e3_min = null as num|null
 STAT(/obj/e3_rules, e3_min, MIN)
+/obj/e3_rules/var/e3_top = null as text|null
 STAT(/obj/e3_rules, e3_top, TOP)
+/obj/e3_rules/var/e3_set = null //: list(text)|null
 STAT(/obj/e3_rules, e3_set, SET)
 STAT(/obj/e3_rules, e3_mask_and, MASK_AND, base = 15)
 STAT(/obj/e3_rules, e3_mask_or, MASK_OR)
+/obj/e3_rules/var/e3_keyed = null //: list(text = num)|null
 STAT(/obj/e3_rules, e3_keyed, SUM_PER_KEY)
+/obj/e3_rules/var/e3_formula = null as num|null
 STAT(/obj/e3_rules, e3_formula, FORMULA, formula = PROC_REF(compute_formula), reads = list("e3_seed", "e3_sum"))
 
 
-/obj/e3_rules/proc/compute_formula(datum/act/A)
+/obj/e3_rules/proc/compute_formula(datum/act/A) as num
 	return e3_seed * 2 + e3_sum
 
 /// A machine whose stats come from its own state: operable is not broken, draw is 2 while idle and 10 more while on, can_run reads operable.
@@ -35,6 +41,7 @@ STAT(/obj/e3_rules, e3_formula, FORMULA, formula = PROC_REF(compute_formula), re
 STAT(/obj/e3_machine, e3_operable, ALL)
 STAT(/obj/e3_machine, e3_draw, SUM)
 STAT(/obj/e3_machine, e3_can_run, ALL)
+/obj/e3_machine/var/e3_stun = null as num|null
 STAT(/obj/e3_machine, e3_stun, MAX, base = 0, units = LIFE_CYCLE, reapply = REAPPLY_MAX)
 
 
@@ -59,7 +66,7 @@ CAPABILITIES(/obj/e3_machine/stoic)
 /// The fan-out of the spike: an APC channel read by its loads through a relation.
 /obj/e3_apc
 	name = "e3 apc"
-	var/channel_on = TRUE
+	var/channel_on = TRUE as num
 	var/list/loads
 
 
@@ -76,14 +83,14 @@ CAPABILITIES(/obj/e3_load)
 	ref_one(nameof(apc), /obj/e3_apc)
 	contributes(STAT_E3_POWERED, PROC_REF(apc_channel), reads = list("apc.channel_on"))
 
-/obj/e3_load/proc/apc_channel(datum/act/A)
+/obj/e3_load/proc/apc_channel(datum/act/A) as num
 	return apc ? apc.channel_on : TRUE
 
 /// Contributes to the stat of what its relation names (a single-valued edge: inline).
 /obj/e3_wire
 	name = "e3 wire"
 	var/obj/e3_machine/plugged
-	var/live = TRUE
+	var/live = TRUE as num
 
 
 CAPABILITIES(/obj/e3_wire)
@@ -94,8 +101,8 @@ CAPABILITIES(/obj/e3_wire)
 /obj/e3_pipe
 	name = "e3 pipe"
 	var/obj/e3_machine/plugged
-	var/live = TRUE
-	var/wide = FALSE
+	var/live = TRUE as num
+	var/wide = FALSE as num
 
 
 CAPABILITIES(/obj/e3_pipe)
@@ -103,7 +110,7 @@ CAPABILITIES(/obj/e3_pipe)
 	when_proc(PROC_REF(draws_narrow), contributes_to(nameof(plugged), STAT_E3_DRAW, 5, reads = list("live", "wide")), reads = list("live", "wide"))
 	when(nameof(wide), contributes_to(nameof(plugged), STAT_E3_DRAW, 11, key = "wide_draw"))
 
-/obj/e3_pipe/proc/draws_narrow(datum/act/A)
+/obj/e3_pipe/proc/draws_narrow(datum/act/A) as num
 	return live && !wide
 
 /// A real machine, for the base stats declared on /obj/machinery.
@@ -115,9 +122,10 @@ CAPABILITIES(/obj/e3_pipe)
 	name = "e3 bomb"
 	var/e3_fuse = 0
 
+/obj/e3_bomb/var/e3_boom = null as num|null
 STAT(/obj/e3_bomb, e3_boom, FORMULA, formula = PROC_REF(compute_boom), reads = list("e3_fuse"))
 
-/obj/e3_bomb/proc/compute_boom(datum/act/A)
+/obj/e3_bomb/proc/compute_boom(datum/act/A) as num
 	if(e3_fuse)
 		CRASH("deliberate stat recompute fault")
 	return 0

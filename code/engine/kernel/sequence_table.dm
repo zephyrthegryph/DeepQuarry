@@ -23,30 +23,30 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 /datum/seq_step
 	/// Its name in the table: `after` and run_step_now() name it. Default: the handler, or for a contributed step
 	/// "[contributor type]:[handler]".
-	var/key
+	var/key //: text|null
 	/// seq_step()'s proc-ref slot: a proc on its target. On the entity: handler(frame). On a contributor: handler(entity, frame).
 	/// The return value is ignored, except STEP_ABORT.
-	var/handler
+	var/handler //: text|/proc|null
 	/// Keys this step runs after (steps or anchors). A key missing from a table orders nothing there.
-	var/list/after
+	var/list/after //: list(text)
 	/// Condition names (the sequence's conditions()) that must hold; "!name": must not.
-	var/list/when
+	var/list/when //: list(text)
 	/// What should_run() reads: publish_change() keys (text, a native() spec's keys). Any of them changing wakes the step.
-	var/list/reads
+	var/list/reads //: list(text)
 	/// Proc name on its target, TRUE while the step has work: should_run() on the entity, should_run(entity) on a
 	/// contributor. Null: always (the step never sleeps on its own). Asked when a woken step is about to run (FALSE:
 	/// back to sleep without running) and after every run (FALSE: it sleeps). Cheap, read-only, and right for an
 	/// entity that isn't running: the missed-wake audit asks it of sleeping steps.
-	var/should_run
+	var/should_run //: text|null
 	/// A proc on its target (seq_step()'s proc-ref slot) returning the deciseconds after it falls asleep before it wakes anyway
 	/// (a step whose work still drifts; 0: no rewake). Null: rewake_in.
-	var/rewake
+	var/rewake //: text|null
 	/// The same as a fixed number of deciseconds (seq_step(rewake_in =)); 0: none.
 	var/rewake_in = 0 as num
 	/// What raises its reads: list(read key = its producers), plus a LIFE_WOKEN_BY_TIME entry for a
 	/// rewake that stands for work drifting with time (the audit's message; Life's steps are checked by
 	/// life_seq/steps_declare_their_wakes). Text in older tables.
-	var/woken_by
+	var/woken_by //: text|list(text = text)|null
 	/// Runs once per wake: a wake by one of its reads runs it without asking should_run(), and it sleeps after every run
 	/// (an event-driven step: its reads say there is work, nothing else does). Its should_run is seq_never().
 	var/once = FALSE as num
@@ -68,13 +68,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	/// Condition bits whose reads all wake this step: a skip blocked only by these sleeps.
 	var/covered = 0 as num
 	/// publish_change() keys that wake it (its reads' and its conditions').
-	var/list/keys
+	var/list/keys //: list(text)
 	/// Its cost slot in the sequence (profiled frames).
 	var/slot = 0 as num
 
 /// A step of a sequence's table (see the top of this file). `when`, `after` and `reads` take one value or a list.
 /// Named seq_step() because step() is BYOND's movement proc.
-/proc/seq_step(handler, after = null, when = null, reads = null, should_run = null, rewake = null, key = null, woken_by = null, once = FALSE as num, rewake_in = 0 as num)
+/proc/seq_step(handler as text, after /*: text|list(text) */ = null, when /*: text|list(text) */ = null, reads /*: text|/datum/native_read|list(text|/datum/native_read) */ = null, should_run = null as text, rewake = null as text, key = null as text, woken_by /*: text|list(text = text) */ = null, once = FALSE as num, rewake_in = 0 as num) as /datum/seq_step
 	PROC_SLOT(handler)
 	PROC_SLOT(should_run)
 	PROC_SLOT(rewake)
@@ -94,7 +94,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	return S
 
 /// `handler` and `rewake` are the step's procs (proc-ref slots: seq_step() and seq_collect() pass them on).
-/datum/seq_step/New(handler, rewake)
+/datum/seq_step/New(handler /*: /proc|text */, rewake as text)
 	PROC_SLOT(handler)
 	PROC_SLOT(rewake)
 	src.handler = handler
@@ -105,7 +105,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_step)
 	return FALSE
 
 /// A named no-op step that orders others (a band: `after = LIFE_BODY`). A barrier: passed only when no step is ready.
-/proc/seq_anchor(key, after = null)
+/proc/seq_anchor(key as text, after = null as text) as /datum/seq_step
 	var/datum/seq_step/S = new
 	S.key = "[key]"
 	S.after = seq_as_list(after)
@@ -119,10 +119,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 /// its change) keeps the step awake. Evaluated lazily, once per frame.
 /datum/seq_condition
 	var/name as text|null
-	var/check
-	var/list/reads
+	var/check as text|null
+	var/list/reads //: list(text)
 
-/proc/seq_condition(name, check, reads = null)
+/proc/seq_condition(name as text, check as text, reads = null as text) as /datum/seq_condition
 	PROC_SLOT(check)
 	var/datum/seq_condition/C = new
 	C.name = "[name]"
@@ -130,7 +130,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 	C.reads = seq_reads(reads)
 	return C
 
-/proc/seq_as_list(value)
+/proc/seq_as_list(value /*: text|list(text) */) as /list /*returns: list(text)*/
 	if(isnull(value))
 		return null
 	if(islist(value))
@@ -139,12 +139,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 	return list(value)
 
 /// Reads as a flat list: native() specs give their keys, anything else is a key.
-/proc/seq_reads(reads)
+/proc/seq_reads(reads /*: text|/datum/native_read|list(text|/datum/native_read) */) as /list /*returns: list(text)*/
 	if(isnull(reads))
 		return null
 	if(!islist(reads))
 		reads = list(reads)
-	var/list/out = list()
+	var/list/out /*: list(text) */ = list()
 	for(var/read in reads)
 		if(isnum(read))
 			CRASH("seq_reads: [read] is a number; change channels are gone, name the key it stands for")
@@ -160,30 +160,30 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_condition)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 /// One composed, ordered and compiled step list, shared by every entity with the same key.
 /datum/seq_table
-	var/key
+	var/key //: num|text|null
 	var/datum/sequence/seq
 	/// Runnable steps, in run order (anchors are dropped).
-	var/list/steps
+	var/list/steps //: list(/datum/seq_step)
 	var/n = 0 as num
 	/// Parallel to steps: TRUE where the step has conditions.
-	var/list/gated
+	var/list/gated //: list(num)
 	/// Every key in run order, anchors included (what the order tests lock).
-	var/list/order
+	var/list/order //: list(text)
 	/// Step key -> position in steps.
-	var/list/pos_of
+	var/list/pos_of //: list(text = num)
 	/// publish_change() key -> positions it wakes.
-	var/list/by_key
+	var/list/by_key //: list(text = list(num))
 	/// `after` targets this table does not have (a step of another type or contributor, or a typo: the graph
 	/// tests check every one is declared somewhere).
-	var/list/unresolved
-	var/list/errors
+	var/list/unresolved //: list(text = num)
+	var/list/errors //: list(text)
 
-/datum/seq_table/proc/error(msg)
+/datum/seq_table/proc/error(msg as text) as null
 	LAZYADD(errors, msg)
 	seq?.error("[key]: [msg]")
 
 /// E's table: built on first use per key. `extras` are E's own contributors, sorted by type (seq_state.extras).
-/datum/sequence/proc/table_for(datum/E, list/extras) as /datum/seq_table
+/datum/sequence/proc/table_for(datum/E, list/extras /*: list(/datum) */) as /datum/seq_table
 	var/key = table_key(E, extras)
 	var/datum/seq_table/T = tables[key]
 	if(!T)
@@ -191,31 +191,31 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		tables[key] = T
 	return T
 
-/datum/sequence/proc/table_key(datum/E, list/extras)
+/datum/sequence/proc/table_key(datum/E, list/extras /*: list(/datum) */) as text
 	. = "[E.type]"
 	var/plan = E.seq_plan_key()
 	if(!isnull(plan))
 		. += "#[plan]"
 	if(length(extras))
-		var/list/names = list()
+		var/list/names /*: list(text) */ = list()
 		for(var/datum/X as anything in extras)
 			names += "[X.type]"
 		. += "|[jointext(names, ",")]"
 
 /// Instance state (beyond the type) that a table proc reads, folded into the table key: a body plan. An entity
 /// that changes it calls seq_replan().
-/datum/proc/seq_plan_key()
+/datum/proc/seq_plan_key() /*returns: text|path*/
 	return null
 
 /// Composes, orders and compiles E's table.
-/datum/sequence/proc/build_table(datum/E, list/extras, key) as /datum/seq_table
+/datum/sequence/proc/build_table(datum/E, list/extras /*: list(/datum) */, key as text) as /datum/seq_table
 	var/datum/seq_table/T = new
 	T.key = key
 	T.seq = src
 	/// key -> step; a later declaration of a key replaces the earlier one in place.
-	var/list/decls = list()
+	var/list/decls /*: list(text = /datum/seq_step) */ = list()
 	/// Keys in declaration order: the node order the validator reports cycles in.
-	var/list/declared = list()
+	var/list/declared /*: list(text) */ = list()
 	for(var/datum/seq_step/A as anything in anchor_decls)
 		seq_collect(T, decls, declared, A, SEQ_TARGET_ENTITY, null, 0)
 	seq_collect_list(T, decls, declared, entity_steps(E), SEQ_TARGET_ENTITY, null, 0)
@@ -225,13 +225,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	for(var/i in 1 to length(extras))
 		var/datum/X = extras[i]
 		seq_collect_list(T, decls, declared, X.seq_steps(src), SEQ_TARGET_EXTRA, X, i)
-	var/list/deps = list()
-	var/list/anchor_set = list()
+	var/list/deps /*: list(text = list(text)) */ = list()
+	var/list/anchor_set /*: list(text = num) */ = list()
 	for(var/k in declared)
 		var/datum/seq_step/S = decls[k]
 		if(S.anchor)
 			anchor_set[k] = TRUE
-		var/list/mine = list()
+		var/list/mine /*: list(text) */ = list()
 		for(var/target in S.after)
 			if(decls[target])
 				mine |= target
@@ -251,11 +251,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		var/datum/seq_step/S = decls[k]
 		if(S.anchor)
 			continue
-		T.steps += S
+		LAZYADD(T.steps, S)
 		S.pos = length(T.steps)
 		T.pos_of[k] = S.pos
 		compile_step(T, S)
-		T.gated += (S.cond_req || S.cond_forbid) ? TRUE : FALSE
+		var/has_gate = (S.cond_req || S.cond_forbid) ? TRUE : FALSE
+		LAZYADD(T.gated, has_gate)
 	T.n = length(T.steps)
 	if(min_relevance)
 		T.by_key[SEQ_KEY_RELEVANCE] = list() // no step wakes on it; the key reaches seq_publish() so the member follows its relevance
@@ -263,8 +264,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	return T
 
 /// Compiles one step of `T`: its condition masks, what wakes it, its cost slot and rewake key.
-/datum/sequence/proc/compile_step(datum/seq_table/T, datum/seq_step/S)
-	var/list/keys = wake_keys ? wake_keys.Copy() : list()
+/datum/sequence/proc/compile_step(datum/seq_table/T, datum/seq_step/S) as null
+	var/list/keys /*: list(text) */ = wake_keys ? wake_keys.Copy() : list()
 	for(var/read in S.reads)
 		keys |= read
 	for(var/name in S.when)
@@ -286,7 +287,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 				keys |= read
 	S.keys = length(keys) ? keys : null
 	for(var/k in keys)
-		var/list/positions = T.by_key[k]
+		var/list/positions /*: list(num) */ = T.by_key[k]
 		if(!positions)
 			positions = list()
 			T.by_key[k] = positions
@@ -296,18 +297,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		T.error("[S.key]: a step needs a handler")
 
 /// The cost slot of step `key` (one per key across the sequence's tables).
-/datum/sequence/proc/slot_for(key)
+/datum/sequence/proc/slot_for(key as text) as num
 	var/slot = slot_keys.Find(key)
 	if(slot)
 		return slot
-	slot_keys += key
-	step_ms += 0
-	step_calls += 0
+	LAZYADD(slot_keys, key)
+	LAZYADD(step_ms, 0)
+	LAZYADD(step_calls, 0)
 	slot = length(slot_keys)
 	slot_of[key] = slot // the key => slot map the profile readers use
 	return slot
 
-/proc/seq_collect_list(datum/seq_table/T, list/decls, list/declared, list/entries, kind, datum/contributor, extra_slot)
+/proc/seq_collect_list(datum/seq_table/T, list/decls /*: list(text = /datum/seq_step) */, list/declared /*: list(text) */, list/entries /*: list(/datum/seq_step) */, kind as num, datum/contributor, extra_slot as num) as null
 	for(var/entry in entries)
 		if(!istype(entry, /datum/seq_step))
 			T.error("[contributor ? contributor.type : "the entity's table"] returned [entry], not a step of seq_step")
@@ -315,7 +316,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 		seq_collect(T, decls, declared, entry, kind, contributor, extra_slot)
 
 /// Adds a compiled copy of `D` to the table being built.
-/proc/seq_collect(datum/seq_table/T, list/decls, list/declared, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num)
+/proc/seq_collect(datum/seq_table/T, list/decls /*: list(text = /datum/seq_step) */, list/declared /*: list(text) */, datum/seq_step/D, kind as num, datum/contributor, extra_slot as num) as null
 	var/datum/seq_step/S = new(D.handler, D.rewake)
 	S.after = D.after
 	S.when = D.when
@@ -329,7 +330,8 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 	if(!S.anchor)
 		S.target_kind = kind
 		if(kind == SEQ_TARGET_STATIC)
-			S.contributor = contributor
+			var/datum/capability/static_contributor = contributor
+			S.contributor = static_contributor
 		else if(kind == SEQ_TARGET_EXTRA)
 			S.extra_slot = extra_slot
 		if(isnull(S.key))
@@ -340,7 +342,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 
 /// The sequence reads its tables' keys: READERS(E, key) holds for them, so TRACKED setters, timed_set and the
 /// ownership accessors publish them (and publish_change() reaches seq_publish()).
-/proc/seq_register_reads(datum/E, datum/seq_table/T)
+/proc/seq_register_reads(datum/E, datum/seq_table/T) as null
 	if(!length(T.by_key) || !islist(GLOB?.rx_tables))
 		return
 	var/datum/rx_table/R = rx_table_of(E)
@@ -358,9 +360,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 /// before an anchor (an anchor is a barrier: it is passed only when no step is ready), then the lowest key
 /// (sorttextEx). A dep missing from `nodes` orders nothing. Nodes caught in a cycle follow, by key (graph_validate()
 /// reports the cycle): a bad table must not silence the entity.
-/proc/seq_order_keys(list/nodes, list/deps, list/anchor_set)
-	var/list/indegree = list()
-	var/list/succ = list()
+/proc/seq_order_keys(list/nodes /*: list(text) */, list/deps /*: list(text = list(text)) */, list/anchor_set /*: list(text = num) */) as /list /*returns: list(text)*/
+	var/list/indegree /*: list(text = num) */ = list()
+	var/list/succ /*: list(text = list(text)) */ = list()
 	for(var/node in nodes)
 		indegree[node] = 0
 		succ[node] = list()
@@ -369,10 +371,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 			if(isnull(indegree[dep]) || dep == node)
 				continue
 			indegree[node] += 1
-			var/list/after_dep = succ[dep]
+			var/list/after_dep /*: list(text) */ = succ[dep]
 			after_dep += node
-	var/list/ready = list()
-	var/list/ready_anchors = list()
+	var/list/ready /*: list(text) */ = list()
+	var/list/ready_anchors /*: list(text) */ = list()
 	for(var/node in nodes)
 		if(!indegree[node])
 			seq_insert_sorted(anchor_set?[node] ? ready_anchors : ready, node)
@@ -391,14 +393,14 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/seq_table)
 			if(!indegree[next])
 				seq_insert_sorted(anchor_set?[next] ? ready_anchors : ready, next)
 	if(length(.) < length(nodes))
-		var/list/stuck = list()
+		var/list/stuck /*: list(text) */ = list()
 		for(var/node in nodes)
 			if(!(node in .))
 				seq_insert_sorted(stuck, node)
 		. += stuck
 
 /// Inserts `key` into the sorted list `L` (sorttextEx: case-sensitive, deterministic).
-/proc/seq_insert_sorted(list/L, key)
+/proc/seq_insert_sorted(list/L /*: list(text) */, key /*: text */) as null
 	var/i = 1
 	while(i <= length(L) && sorttextEx(L[i], key) > 0)
 		i++

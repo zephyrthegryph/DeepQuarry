@@ -15,13 +15,13 @@
 	var/progress = 0 as num
 	var/target_progress = 300 as num
 	var/tmp/datum/access/target_access_static
-	var/static/list/restricted_access_codes = list(ACCESS_CHANGE_IDS, ACCESS_NETWORK) // access codes that are not hackable due to balance reasons
+	var/static/list/restricted_access_codes = list(ACCESS_CHANGE_IDS, ACCESS_NETWORK) /* access codes that are not hackable due to balance reasons */ //: list(num)
 
-/datum/computer_file/program/access_decrypter/kill_program(forced)
+/datum/computer_file/program/access_decrypter/kill_program(forced as num)
 	reset()
 	..(forced)
 
-/datum/computer_file/program/access_decrypter/proc/reset()
+/datum/computer_file/program/access_decrypter/proc/reset() as null
 	set_running(FALSE)
 	set_message("")
 	set_progress(0)
@@ -55,11 +55,11 @@ CAPABILITIES(/datum/computer_file/program/access_decrypter)
 	ui_shape(PC_device_theme = schema_text(), PC_batteryicon = schema_text(), PC_batterypercent = schema_text(), PC_showbatteryicon = bool(), PC_apclinkicon = nullable(schema_text()), PC_ntneticon = nullable(schema_text()), PC_programheaders = list_of(row(icon = schema_text())), PC_stationtime = schema_text(), PC_hasheader = bool(), PC_showexitprogram = bool(), message = nullable(schema_text()), running = bool(), rate = num(), factor = num(), regions = list_of(row(name = schema_text(), accesses = list_of(row(desc = schema_text(), ref = int(), allowed = bool())))))
 	op("PRG_execute", ui_act("PRG_execute", arg("access_target", schema_text(4096)), arg("allowed", num())), then(PROC_REF(ui_act_prg_execute)))
 
-/datum/computer_file/program/access_decrypter/proc/ui_act_prg_reset(datum/act/op/A)
+/datum/computer_file/program/access_decrypter/proc/ui_act_prg_reset(datum/act/op/A) as num
 	reset()
 	return OP_OK
 
-/datum/computer_file/program/access_decrypter/proc/ui_act_prg_execute(datum/act/op/A, access_target_arg, allowed)
+/datum/computer_file/program/access_decrypter/proc/ui_act_prg_execute(datum/act/op/A, access_target_arg as text, allowed as num) as num
 	if(running)
 		return TRUE
 	if(allowed)

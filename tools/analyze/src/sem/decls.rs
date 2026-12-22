@@ -646,8 +646,14 @@ fn scan_file(f: &SourceFile) -> FileDecls {
         let ln = ln0 as u32 + 1;
         let t = line.trim_start();
         if !line.is_empty() && !line.starts_with(|c: char| c.is_whitespace()) {
-            proc_head = pat_match!(r"^/proc/(\w+)\([^)]*\)\s*$").captures(line).map(|m| (m.s(1).to_string(), ln));
-            cap_head = pat_match!(r"^(/datum/capability/[\w/]+?)/(?:proc/)?entries\(\)\s*$").captures(line).map(|m| (m.s(1).to_string(), ln));
+            // Return annotations do not change the entry list. Match the
+            // outer ')' so defaults with nested calls are supported as well.
+            proc_head = pat_match!(r"^/proc/(\w+)\(").captures(line).and_then(|m| {
+                let close = matching_paren(line, line.find('(')?)?;
+                let tail = line[close + 1..].trim();
+                (tail.is_empty() || tail == "as /list" || tail == "as list").then(|| (m.s(1).to_string(), ln))
+            });
+            cap_head = pat_match!(r"^(/datum/capability/[\w/]+?)/(?:proc/)?entries\(\)(?:\s+as\s+/?list)?\s*$").captures(line).map(|m| (m.s(1).to_string(), ln));
         } else if !t.is_empty() && !t.starts_with('#') {
             if let Some((name, head_line)) = proc_head.take() {
                 entry_proc(&stripped, &starts, ln0, line, t, name, head_line, &f.rel, &mut fd.markers);
@@ -855,6 +861,13 @@ mod tests {
         assert_eq!(d.markers.len(), 1);
         assert_eq!(d.markers[0].args, vec!["/obj", "foo", "ALL", "base = 1"]);
         assert_eq!(d.markers[0].line, 1);
+    }
+
+    #[test]
+    fn typed_entry_procs_are_still_declarations() {
+        let f = SourceFile::from_text("code/a.dm", "/proc/doors(opts = list()) as /list\n\treturn list(op(\"door\"))\n");
+        let scan = scan_file(&f);
+        assert!(scan.markers.iter().any(|m| m.name == ENTRY_PROC && m.args[0] == "doors"));
     }
 
     #[test]

@@ -14,7 +14,7 @@
 #define RECYCLE_CAP_UNITS 20000
 
 /// Every item type a composition test looks at: a real item, not a projectile (which sits in the item tree and is never recycled).
-/proc/recycle_item_types()
+/proc/recycle_item_types() as /list
 	. = list()
 	for(var/path in subtypesof(/obj/item))
 		if(ispath(path, /obj/item/projectile))
@@ -22,7 +22,7 @@
 		. += path
 
 /// What a type's declared composition breaks down into, by total units (a stack's per unit times the amount a new one holds), or null when it has none.
-/proc/recycle_type_total(path)
+/proc/recycle_type_total(path /*: path */) as num
 	var/list/totals = type_material_totals(path)
 	if(!length(totals))
 		return null
@@ -53,7 +53,7 @@
 	TEST_ASSERT(!length(bad), "[length(bad)] item types name a material that is not registered (crushing one dereferences a null material): [jointext(bad.Copy(1, min(length(bad), 12) + 1), " | ")]")
 
 /// The cost of the cheapest design that prints each item type: path -> units. A mechfab design is its own table, a lathe's the effective one.
-/proc/recycle_design_costs()
+/proc/recycle_design_costs() as /list
 	. = list()
 	for(var/id in SSresearch.techweb_designs)
 		var/datum/design_techweb/D = SSresearch.techweb_designs[id]

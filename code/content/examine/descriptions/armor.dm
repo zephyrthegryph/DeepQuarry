@@ -1,4 +1,4 @@
-/obj/item/clothing/proc/describe_armor(armor_type, descriptive_attack_type)
+/obj/item/clothing/proc/describe_armor(armor_type as text, descriptive_attack_type as text) as text
 	var/points = get_armor().value(armor_type)
 	if(points)
 		switch(points)
@@ -21,7 +21,7 @@
 			if(100)
 				return "You would be immune to [descriptive_attack_type] if you wore this."
 
-/obj/item/clothing/proc/describe_slowdown()
+/obj/item/clothing/proc/describe_slowdown() as text
 	switch(worn_factor(STAT_ITEM_ENCUMBRANCE))
 		if(-INFINITY to -0.1)
 			return "It looks like it might actually make you faster!"
@@ -46,11 +46,11 @@
 		else
 			return "It's difficult to tell how much it'll influence your speed."
 
-/obj/item/clothing/get_mechanics_info(list/additional_information)
+/obj/item/clothing/get_mechanics_info(list/additional_information /*: list(text) */)
 	var/armor_stats = "\
 	<br>"
 
-	var/static/list/armor_descriptions = list(MELEE = "blunt force", BULLET = "ballistics", LASER = "lasers", ENERGY = "energy", BOMB = "explosions", BIO = "biohazards", ARMOR_RAD = "radiation", FIRE = "fire", ACID = "acid", ARMOR_COLD = "cold")
+	var/static/list/armor_descriptions /*: list(text = text) */ = list(MELEE = "blunt force", BULLET = "ballistics", LASER = "lasers", ENERGY = "energy", BOMB = "explosions", BIO = "biohazards", ARMOR_RAD = "radiation", FIRE = "fire", ACID = "acid", ARMOR_COLD = "cold")
 	var/datum/armor/worn_armor = get_armor()
 	for(var/key in armor_descriptions)
 		if(worn_armor.value(key))
@@ -76,8 +76,8 @@
 	if(protection_of(src).max_heat)
 		armor_stats += "It is rated for temperatures as high as [protection_of(src).max_heat] Kelvin. \n"
 
-	var/list/covers = list()
-	var/list/slots = list()
+	var/list/covers /*: list(text) */ = list()
+	var/list/slots /*: list(text) */ = list()
 
 	for(var/name in GLOB.string_part_flags)
 		if(worn_of(src).covers & GLOB.string_part_flags[name])

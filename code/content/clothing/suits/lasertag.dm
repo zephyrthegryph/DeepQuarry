@@ -25,7 +25,7 @@
 	var/emagged as num|null
 
 
-/obj/item/clothing/suit/lasertag/proc/on_emag(datum/act/op/A)
+/obj/item/clothing/suit/lasertag/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	emagged = TRUE
 	to_chat(user, span_warning("You disable the safeties on the lasertag vest."))
@@ -48,21 +48,21 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
 /// Old verb "Adjust Suit Health".
-/obj/item/clothing/suit/lasertag/proc/lasertag_adjust_health_verb(datum/act/op/A)
+/obj/item/clothing/suit/lasertag/proc/lasertag_adjust_health_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(isliving(user))
 		adjust_health_proc(user)
 
-/obj/item/clothing/suit/lasertag/proc/adjust_health_proc(mob/living/user)
+/obj/item/clothing/suit/lasertag/proc/adjust_health_proc(mob/living/user) as null
 	var/max_health = 10
 	var/min_health = 1
 	open_request(src, /datum/prompt/number/lasertag_setting, PROC_REF(tag_setting_entered), answerer = user, question = "Select Suit Health (Between 1 and 10)", title = "Tag Health", default = lasertag_max_health, min_value = min_health, max_value = max_health, healing_timer = FALSE)
 
-/obj/item/clothing/suit/lasertag/proc/apply_health_setting(datum/act/request/A)
+/obj/item/clothing/suit/lasertag/proc/apply_health_setting(datum/act/request/A) as null
 	var/mob/living/user = A.request.answerer
 	var/max_health = 10
 	var/min_health = 1
-	var/_answer_a1 = A.answer.value
+	var/_answer_a1 = num_or_null(A.answer.value)
 	var/new_health = _answer_a1 //If you need to go above 10, ask admins.
 	if(isnull(new_health))
 		return null
@@ -77,21 +77,21 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	act_message(user, src, MSG_SELF(span_notice("Set %T%'s allowed shots to [lasertag_max_health], fully healing the vest!")))
 
 /// Old verb "Adjust Healing Timer".
-/obj/item/clothing/suit/lasertag/proc/lasertag_adjust_heal_time_verb(datum/act/op/A)
+/obj/item/clothing/suit/lasertag/proc/lasertag_adjust_heal_time_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(isliving(user))
 		adjust_heal_time_proc(user)
 
-/obj/item/clothing/suit/lasertag/proc/adjust_heal_time_proc(mob/living/user)
+/obj/item/clothing/suit/lasertag/proc/adjust_heal_time_proc(mob/living/user) as null
 	var/max_heal_time = 60
 	var/min_heal_time = 0
 	open_request(src, /datum/prompt/number/lasertag_setting, PROC_REF(tag_setting_entered), answerer = user, question = "Select Heal Timer (Between 0(off) to 60 seconds)", title = "Heal Timer", default = time_to_heal / (1 SECOND), min_value = min_heal_time, max_value = max_heal_time, healing_timer = TRUE)
 
-/obj/item/clothing/suit/lasertag/proc/apply_healing_setting(datum/act/request/A)
+/obj/item/clothing/suit/lasertag/proc/apply_healing_setting(datum/act/request/A) as null
 	var/mob/living/user = A.request.answerer
 	var/max_heal_time = 60
 	var/min_heal_time = 0
-	var/_answer_a2 = A.answer.value
+	var/_answer_a2 = num_or_null(A.answer.value)
 	var/new_heal_timer = _answer_a2 //If you need to go above 10, ask admins.
 	if(isnull(new_heal_timer))
 		return null
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	else
 		user.visible_message(span_notice("[src]'s healing function has been turned off!"))
 
-/obj/item/clothing/suit/lasertag/proc/tag_setting_entered(datum/act/request/A)
+/obj/item/clothing/suit/lasertag/proc/tag_setting_entered(datum/act/request/A) as null
 	var/datum/prompt/number/lasertag_setting/request = A.request
 	if(QDELETED(request.answerer))
 		return
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 /// TRUE from equipped() until dropped(): it heals over time while worn.
 /obj/item/clothing/suit/lasertag/var/tag_worn = FALSE as num
 
-/obj/item/clothing/suit/lasertag/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/lasertag/dropped(mob/user, equipping as num, slot as text)
 	..()
 	set_tag_worn(FALSE)
 	visible_message(span_notice("[src] is unequipped, its health going back to full!"))
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 	..()
 	set_tag_worn(TRUE)
 
-/obj/item/clothing/suit/lasertag/proc/lasertag_step(datum/act/timer/A)
+/obj/item/clothing/suit/lasertag/proc/lasertag_step(datum/act/timer/A) as null
 	if(lasertag_health >= lasertag_max_health) //If we're at or above max health(due to admemes), no need to process.
 		return
 	if(!time_to_heal) //We have healing disabled.
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/clothing/suit/lasertag)
 				var/mob/wearer = src.loc
 				to_chat(wearer, span_notice("Your [src] beeps happily as it fully recharges! You can now be hit [lasertag_health] times before you are downed!"))
 
-/obj/item/clothing/suit/lasertag/proc/handle_hit(damage)
+/obj/item/clothing/suit/lasertag/proc/handle_hit(damage as num) as null
 	if(lasertag_health > 0)
 		if(damage)
 			lasertag_health -= damage

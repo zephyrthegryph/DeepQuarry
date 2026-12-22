@@ -8,24 +8,14 @@
 SYSTEM_DEF(machines)
 	name = "Machines"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
-	/// TRUE while a machine step that ran over budget waits to resume.
-	VAR_PRIVATE/machines_resuming = FALSE as num
-
 	/// Stage costs (EMA of each logical stage, all resumed slices combined) and their last run.
 	var/cost_machinery     = 0 as num
 	var/cost_powernets     = 0 as num
 	var/last_cost_machinery = 0 as num
 	var/last_cost_powernets = 0 as num
-	/// In-flight machinery and power stage accumulators. They deliberately survive yields.
-	var/current_cost_machinery = 0 as num
-	var/current_cost_powernets = 0 as num
-	/// Re-read every power machine's region on the next power step even if the cable topology held still (boot,
-	/// and anything that resets the grid lists by hand).
-	var/power_regions_stale = TRUE as num
-
 	/// Machine gas transfers accumulated since the last commit. Rust commits this flat set under
 	/// one publication lock after the pipeline devices have calculated their requested flow.
-	var/list/pending_pump_transfers = list()
+	var/list/pending_pump_transfers = list() //: list(list(text = /datum|num|text))
 	/// Cost and cardinality of the last atomic pump commit.
 	var/last_pump_commit_ms = 0 as num
 	/// Independent monotonic wall time and its excess over BYOND active time.
@@ -50,110 +40,74 @@ SYSTEM_DEF(machines)
 	flush_pump_transfers()
 	log_world("Machine service initialized: [length(power_grids.ids())] power regions.")
 
-/// The pump transfers the pipeline devices queued since the last commit, then the power step. The
-/// APC/SMES poll may yield (a resumed step carries on with the poll).
+/// Commit queued pump transfers and synchronize the power grid. Native events deliver storage readings.
 /datum/system/machines/reactions()
 	. = ..()
 	. += work_every(MACHINE_SERVICE_INTERVAL, PROC_REF(machine_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/// One kernel run of the machine step: yields over budget (resumes next tick).
-/datum/system/machines/proc/machine_step(dt)
-	var/done = step_machines(machines_resuming)
-	machines_resuming = !done
-	return done ? STEP_DONE : STEP_YIELD
+/// Storage readings arrive from the native frame after settlement.
+/datum/system/machines/proc/machine_step(dt as num) as num
+	step_machines(FALSE)
+	return STEP_DONE
 
-/datum/system/machines/proc/step_machines(resumed)
-	if(!power_poll_queue)
-		var/started = TICK_USAGE
-		if(!resumed)
-			current_cost_machinery = 0
-		flush_pump_transfers()
-		current_cost_machinery += TICK_USAGE_TO_MS(started)
-		last_cost_machinery = current_cost_machinery
-		cost_machinery = KERNEL_AVERAGE(cost_machinery, last_cost_machinery)
-		current_cost_powernets = 0
-		var/begin_started = TICK_USAGE
-		process_power_begin()
-		current_cost_powernets += TICK_USAGE_TO_MS(begin_started)
+/datum/system/machines/proc/step_machines(resumed as num) as num
+	var/started = TICK_USAGE
+	flush_pump_transfers()
+	last_cost_machinery = TICK_USAGE_TO_MS(started)
+	cost_machinery = KERNEL_AVERAGE(cost_machinery, last_cost_machinery)
 	var/power_started = TICK_USAGE
-	var/polled = poll_power_storage(TRUE)
-	if(polled)
-		process_power_finish()
-	current_cost_powernets += TICK_USAGE_TO_MS(power_started)
-	if(!polled)
-		return FALSE
-	last_cost_powernets = current_cost_powernets
+	process_power()
+	last_cost_powernets = TICK_USAGE_TO_MS(power_started)
 	cost_powernets = KERNEL_AVERAGE(cost_powernets, last_cost_powernets)
 	return TRUE
 
-/// The whole power step at once (boot and admin repair). The world lane runs it in parts instead
-/// (service_step()), so the APC poll can yield between ticks.
-/datum/system/machines/proc/process_power()
+/datum/system/machines/proc/process_power() as null
 	process_power_begin()
-	poll_power_storage(FALSE)
 	process_power_finish()
 
-/// The power step up to the SMES poll: area loads, the Rust commit, grid state and every power
-/// machine's region. Queues the SMES for poll_power_storage().
-/datum/system/machines/proc/process_power_begin()
+/datum/system/machines/proc/process_power_begin() as null
 	power_flush_areas()
 	power_net_commit()
-	var/list/sync_ids = list()
-	for(var/id in power_grids.ids())
-		sync_ids |= list(id)
-	for(var/id in power_grids.watched_native_ids())
-		sync_ids |= list(id)
-	for(var/id in sync_ids)
-		if(id <= 0)
-			continue // detached test grids have no native ledger and keep their real tracked fields
-		if(!power_grids.lookup(id))
-			var/list/info = power_net_region_read(id)
-			if(!islist(info) || length(info) < 3)
-				continue // a watched stale native identity remains absent until a real region exists
-			var/datum/power_grid/adopted = power_grid(id) // system write boundary publishes this numeric identity
-			for(var/obj/machinery/power/machine as anything in REGISTRY_MEMBERS(REGISTRY_POWER_MACHINES))
-				if(!QDELETED(machine) && machine.power_region == id)
-					rel_add(adopted, nameof(adopted.nodes), machine) // actual currently bound DM members, never a sentinel
-		else if(!power_grid_refresh(id))
+	var/list/changes /*: list(num) */ = power_net_updates(power_ack)
+	var/end = length(changes) >= 3 ? changes[3] : 0
+	if(!end || end < 3 || end > length(changes) || (end - 3) % 5 || (length(changes) - end) % 2)
+		power_ack = 0
+		log_world("Power ledger delivery invalid. Requesting full reconciliation.")
+		return
+	// Only a missed delivery or a fresh receiver needs a full removal pass.
+	var/alist/absent = changes[2] ? power_grids.ids() : null
+	for(var/i = 4, i <= end, i += 5)
+		var/id = changes[i]
+		if(!changes[i+1])
 			power_grids.drop(id)
-	// Every power machine's `power_region` is polled here, not pushed --
-	// a deferred `connect_to_network(FALSE)` (map load, and every
-	// `power_autoconnect()`) relies on this to eventually resolve. Region ids
-	// only change with the cable topology, so the poll runs only after it was
-	// edited (power_topology_edited(), committed above or by a Rust frame): an
-	// idle station's grid holds still, and two FFI calls per power machine every
-	// step added up.
-	if(power_regions_stale)
-		power_regions_stale = FALSE
-		for(var/obj/machinery/power/machine as anything in REGISTRY_MEMBERS(REGISTRY_POWER_MACHINES))
-			if(!QDELETED(machine))
-				machine.power_refresh_network()
-	// The APCs are not polled: Rust reports one when what it shows changes (on_apc_report(), delivered by the native frame).
-	power_poll_queue = list() + REGISTRY_MEMBERS(REGISTRY_SMES)
-	power_poll_index = 1
-
-/// Polls the queued SMES (their flow readings for the display). `budgeted` stops at the tick limit and returns FALSE (the next call carries on);
-/// otherwise it polls them all. The APCs are not here: Rust reports an APC when its shown state crosses a band (on_apc_report()).
-/datum/system/machines/proc/poll_power_storage(budgeted)
-	var/list/queue = power_poll_queue
-	while(power_poll_index <= length(queue))
-		var/obj/machinery/power/smes/storage = queue[power_poll_index++]
-		if(QDELETED(storage))
 			continue
-		storage.power_poll()
-		if(budgeted && TICK_CHECK)
-			return FALSE
-	power_poll_queue = null
-	power_poll_index = 1
-	return TRUE
+		if(absent)
+			absent -= id
+		var/datum/power_grid/grid = power_grids.lookup(id)
+		if(grid)
+			grid.apply_native_sample(changes.Copy(i+2, i+5))
+	for(var/id in absent)
+		if(id > 0)
+			power_grids.drop(id)
+	// Only newly watched identities without a mirror need to be hydrated.
+	// A machine can also acquire a mirror through power_bind below.
+	for(var/id in power_grids.watched_native_ids())
+		if(!power_grids.lookup(id))
+			var/list/sample /*: list(num) */ = power_net_region_read(id)
+			if(sample)
+				power_grid(id, sample)
+				power_net_reconcile_members(id)
+	for(var/i = end + 1, i <= length(changes), i += 2)
+		power_net_assign(changes[i], changes[i+1])
+	power_ack = changes[1]
 
-/datum/system/machines/stat_entry(msg)
+/datum/system/machines/stat_entry(msg as text)
 	. = "[..()]C:{MC:[round(last_cost_machinery,1)]/[round(cost_machinery,1)]|"
 	. += "PN:[round(last_cost_powernets,1)]/[round(cost_powernets,1)]} "
 	. += "PN:[length(power_grids.ids())]|"
 	. += "GW:[gas_woken_last]"
 
-/datum/system/machines/proc/flush_pump_transfers()
+/datum/system/machines/proc/flush_pump_transfers() as null
 	if(!length(pending_pump_transfers))
 		last_pump_commit_ms = 0
 		last_pump_commit_wall_ms = 0
@@ -182,11 +136,11 @@ SYSTEM_DEF(machines)
 		operations[operation_offset + 4] = transfer[10]
 		operations[operation_offset + 5] = transfer[4]
 	var/list/actual_moles = atmos_batch_transfer(operations)
-	var/list/touched_turfs = list()
+	var/list/touched_turfs /*: list(/turf/open = num) */ = list()
 	for(var/i = 1 to length(pending_pump_transfers))
-		var/list/transfer = pending_pump_transfers[i]
+		var/list/transfer /*: list(text = /datum|num|text) */ = pending_pump_transfers[i]
 		var/obj/machinery/atmospherics/M = handle_get(transfer[1])
-		var/actual = (islist(actual_moles) && i <= length(actual_moles)) ? actual_moles[i] : 0
+		var/actual = (islist(actual_moles) && i <= length(actual_moles)) ? num_or_null(actual_moles[i]) : 0
 		if(actual < 0)
 			stack_trace("pump transfer for [M] named a gas mixture that was freed or replaced since it was queued")
 			actual = 0
@@ -198,9 +152,9 @@ SYSTEM_DEF(machines)
 		var/datum/gas_mixture/destination = handle_get(transfer[8])
 		if(!destination)
 			continue // the sink is gone: no power, flow or turf update for this entry
-		var/source_moles = max(transfer[6], MINIMUM_MOLES_TO_PUMP)
-		M.set_last_flow_rate((actual / source_moles) * transfer[7])
-		var/power_draw = transfer[5] * actual
+		var/source_moles = max(num_or_null(transfer[6]), MINIMUM_MOLES_TO_PUMP)
+		M.set_last_flow_rate((actual / source_moles) * num_or_null(transfer[7]))
+		var/power_draw = num_or_null(transfer[5]) * actual
 		M.record_material_pumping(power_draw, destination, actual)
 		M.set_last_power_draw(power_draw)
 		M.use_power(power_draw)

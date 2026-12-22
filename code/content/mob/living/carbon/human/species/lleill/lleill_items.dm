@@ -70,26 +70,26 @@ CAPABILITIES(/obj/item/glamour_face)
 	op("homunculus", in_hand(), label("Use"), when(req_is(nameof(homunculus), TRUE)), asks(/datum/prompt/choice, fields = list("title" = "Actions", "question" = "What would you like to do with your homunculus?", "choices" = list("Recall", "Speak Through", "Cancel"), "buttons" = TRUE, "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "action"), asks(/datum/prompt/text, fields = list("title" = "Speak Through", "question" = "What should the homunculus say:", "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "words", when_proc = PROC_REF(speaking_through)), then(PROC_REF(homunculus_action_chosen)))
 
 /// The humans near the user who allow mimicry.
-/obj/item/glamour_face/proc/homunculus_targets(mob/user)
-	var/list/targets = list()
+/obj/item/glamour_face/proc/homunculus_targets(mob/user) as /list /*returns: list(/mob/living/carbon/human)*/
+	var/list/targets /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
-		if(M.z != user.z || get_dist(user,M) > 10)
+		if(!exterior_deck_within(user, M, 10))
 			continue
 		if(!pref_allowed(M, user, PREF_MIMICRY))
 			continue
 		targets |= M
 	return targets
 
-/obj/item/glamour_face/proc/has_homunculus_targets(datum/act/op/A)
+/obj/item/glamour_face/proc/has_homunculus_targets(datum/act/op/A) /*returns: path*/
 	return (read_once(length(homunculus_targets(A.actor)) > 0)) ? null : MSG(glamour_face/no_targets) // who stands in range is asked when the question opens
 
-/obj/item/glamour_face/proc/homunculus_targets_now(datum/act/op/A)
+/obj/item/glamour_face/proc/homunculus_targets_now(datum/act/op/A) as /list /*returns: list(/mob/living/carbon/human)*/
 	return homunculus_targets(A.actor)
 
-/obj/item/glamour_face/proc/speaking_through(datum/act/op/A)
+/obj/item/glamour_face/proc/speaking_through(datum/act/op/A) as num
 	return A.step_value("action") == "Speak Through"
 
-/obj/item/glamour_face/proc/homunculus_target_chosen(datum/act/op/A)
+/obj/item/glamour_face/proc/homunculus_target_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/chosen_target = A.step_value("target")
 	if(homunculus)
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/glamour_face)
 		rel_set(H, nameof(H.owner), src)
 	return OP_OK
 
-/obj/item/glamour_face/proc/homunculus_action_chosen(datum/act/op/A)
+/obj/item/glamour_face/proc/homunculus_action_chosen(datum/act/op/A) as num
 	var/h_action = A.step_value("action")
 	var/mob/living/simple_mob/homunculus/H = homunculus
 	if(!H)
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/glamour_face)
 	icon = 'icons/obj/glamour.dmi'
 	icon_state = "translator"
 
-/obj/item/universal_translator/glamour/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/universal_translator/glamour/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(!translation_enabled || !istype(M))
 		return
 
@@ -177,10 +177,10 @@ CAPABILITIES(/obj/item/glamour_face)
 	anchored = 1
 
 	var/mob/living/carbon/human/connected_mob
-	var/area_name
+	var/area_name //: text|null
 
 // It is named after the area it is placed in (rolls(), in its CAPABILITIES).
-/obj/structure/glamour_ring/proc/placed_in(datum/roller/R, target)
+/obj/structure/glamour_ring/proc/placed_in(datum/roller/R, target) as text
 	if(target == "name")
 		return "[area_name] glamour ring"
 	var/area/A = get_area(src)
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/glamour_face)
 
 MSG_DEF_SELF(glamour_ring/breaking, span_warning("You begin to break the lines of the glamour ring."))
 
-/obj/structure/glamour_ring/proc/ring_broken(mob/living/M)
+/obj/structure/glamour_ring/proc/ring_broken(mob/living/M) as null
 	if(loc?.release_refusal(src, M))
 		return
 	var/mob/living/carbon/human/L = connected_mob
@@ -207,10 +207,10 @@ CAPABILITIES(/obj/structure/glamour_ring)
 	rolls(nameof(area_name), PROC_REF(placed_in))
 	rolls(nameof(name), PROC_REF(placed_in), from = list(nameof(area_name)))
 
-/obj/structure/glamour_ring/proc/ring_connected(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_connected(datum/act/op/A) /*returns: path*/
 	return (read_once(istype(connected_mob, /mob/living/carbon/human))) ? null : /datum/msg/req_silent
 
-/obj/structure/glamour_ring/proc/ring_question(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_question(datum/act/op/A) as text
 	if(A.actor == connected_mob)
 		return "Do you want to destroy the ring, or restore energy?"
 	return "Do you want to destroy the ring, the owner of it may be aware that you have done this?"
@@ -218,13 +218,13 @@ CAPABILITIES(/obj/structure/glamour_ring)
 TYPE_TABLE_DECLARE(/obj/structure/glamour_ring, owner_choices, list("Yes", "No", "Restore Energy"))
 TYPE_TABLE_DECLARE(/obj/structure/glamour_ring, other_choices, list("Yes", "No"))
 
-/obj/structure/glamour_ring/proc/ring_choices(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	if(A.actor == connected_mob)
 		return TYPE_TABLE_GET(src, owner_choices)
 	return TYPE_TABLE_GET(src, other_choices)
 
 /// How long the chosen action lasts: the break and the draw take 10 seconds; No, no answer, and a draw inside the cooldown take no time (the effect tells why).
-/obj/structure/glamour_ring/proc/ring_wait(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_wait(datum/act/op/A) as num
 	var/mob/living/carbon/human/L = connected_mob
 	if(!istype(L))
 		return 0
@@ -238,13 +238,13 @@ TYPE_TABLE_DECLARE(/obj/structure/glamour_ring, other_choices, list("Yes", "No")
 	return 0
 
 /// The line told when the break starts; drawing energy says nothing at the start.
-/obj/structure/glamour_ring/proc/ring_begins(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_begins(datum/act/op/A) /*returns: path*/
 	if(A.step_value("action") == "Yes")
 		return /datum/msg/glamour_ring/breaking
 	return null
 
 /// The break or the draw was broken off (the actor moved away); a cancelled question says nothing.
-/obj/structure/glamour_ring/proc/ring_interrupted(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_interrupted(datum/act/op/A) as null
 	var/mob/living/M = A.actor
 	switch(A.step_value("action"))
 		if("Yes")
@@ -252,7 +252,7 @@ TYPE_TABLE_DECLARE(/obj/structure/glamour_ring, other_choices, list("Yes", "No")
 		if("Restore Energy")
 			to_chat(M, span_warning("You stop drawing energy."))
 
-/obj/structure/glamour_ring/proc/ring_action_chosen(datum/act/op/A)
+/obj/structure/glamour_ring/proc/ring_action_chosen(datum/act/op/A) as num
 	var/mob/living/M = A.actor
 	var/m_action = A.step_value("action")
 	var/mob/living/carbon/human/L = connected_mob
@@ -303,8 +303,8 @@ CAPABILITIES(/obj/item/clothing/mask/gas/glamour)
 	icon_state = "unstable"
 	w_class = ITEMSIZE_SMALL
 	var/tele_range = 4 as num
-	var/tf_type = /mob/living/simple_mob/animal/passive/mouse
-	var/tf_possible_types = list(
+	var/tf_type = /mob/living/simple_mob/animal/passive/mouse //: path /mob/living|null
+	var/tf_possible_types = list( //: list(text=path /mob/living/simple_mob)
 		"mouse" = /mob/living/simple_mob/animal/passive/mouse,
 		"rat" = /mob/living/simple_mob/animal/passive/mouse/rat,
 		"mothroach" = /mob/living/simple_mob/animal/passive/mothroach,
@@ -362,11 +362,11 @@ CAPABILITIES(/obj/item/glamour_unstable)
 	op("glamour_pick_up", hand(), priority(OP_PRIORITY_DEFAULT), label("Pick up"), then(PROC_REF(glamour_pick_up)))
 
 /// Old attack_self.
-/obj/item/glamour_unstable/proc/interaction_self(datum/act/op/A)
+/obj/item/glamour_unstable/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/mob/living/M = user
-	if(!istype(M))
+	if(!istype(user, /mob/living))
 		return OP_OK
+	var/mob/living/M = user
 	act_message(user, src, MSG_SELF(span_danger("You trigger %T%!")), MSG_OTHERS(span_warning("%U% triggers %T%!")), chat_type = MESSAGE_TYPE_INFO)
 	fx_sparks(get_turf(src), 5)
 	var/effect_choice = rand(1,4)
@@ -384,10 +384,10 @@ CAPABILITIES(/obj/item/glamour_unstable)
 			M.apply_effect(200, IRRADIATE)
 	return OP_OK
 
-/obj/item/glamour_unstable/proc/blink_mob(mob/living/L)
+/obj/item/glamour_unstable/proc/blink_mob(mob/living/L) as null
 	var/starting_loc = (get_turf(src))
-	var/list/target_loc = list()
-	for(var/turf/simulated/floor/T in range(tele_range, starting_loc)) //Only appear on floors
+	var/list/target_loc /*: list(/turf/simulated/floor) */ = list()
+	for(var/turf/simulated/floor/T in exterior_range(tele_range, starting_loc)) //Only appear on floors
 		if(!istype(T))
 			continue
 		if(T == starting_loc)
@@ -398,7 +398,7 @@ CAPABILITIES(/obj/item/glamour_unstable)
 		var/final_loc = pick(target_loc)
 		do_teleport(L, final_loc, asoundin = 'sound/effects/phasein.ogg')
 
-/obj/item/glamour_unstable/proc/mob_tf(mob/living/target)
+/obj/item/glamour_unstable/proc/mob_tf(mob/living/target) as null
 	var/mob/living/M = target
 	if(!istype(M))
 		return
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/item/glamour_unstable)
 		M.tf_into(new_mob)
 
 
-/obj/item/glamour_unstable/proc/spawn_mob(mob/living/target)
+/obj/item/glamour_unstable/proc/spawn_mob(mob/living/target) as /mob/living
 	var/choice = pick(tf_possible_types)
 	tf_type = tf_possible_types[choice]
 	if(!ispath(tf_type))
@@ -421,19 +421,19 @@ CAPABILITIES(/obj/item/glamour_unstable)
 	var/new_mob = new tf_type(get_turf(target))
 	return new_mob
 
-/obj/item/glamour_unstable/proc/size_change(mob/living/L)
+/obj/item/glamour_unstable/proc/size_change(mob/living/L) as null
 	var/new_size = (rand(25,200))/100
 	L.resize(new_size, ignore_prefs = FALSE)
 
 /// Picking the unstable glamour up bare-handed may set it off.
-/obj/item/glamour_unstable/proc/glamour_pick_up(datum/act/op/A)
+/obj/item/glamour_unstable/proc/glamour_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	pick_up_by_hand(user)
 
-	var/mob/living/M = user
-	if(!istype(M))
+	if(!istype(user, /mob/living))
 		return
+	var/mob/living/M = user
 
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = user
@@ -447,7 +447,7 @@ CAPABILITIES(/obj/item/glamour_unstable)
 		attack_self(H)
 
 /// The transparent glamour wears off.
-/mob/living/proc/glamour_cloak_expires()
+/mob/living/proc/glamour_cloak_expires() as null
 	if(get_cloaked(src))
 		uncloak()
 		act_message(src, null, others = span_infoplain(span_bold("%U%") + " appears as if from thin air."))

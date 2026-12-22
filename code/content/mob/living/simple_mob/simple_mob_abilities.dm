@@ -9,7 +9,7 @@
 	// icon handling for pounce: the draw swaps the icon file, state and offset while pouncing
 	var/icon_state_prepounce = null as text|null //icon state for 'preparing to pounce'. Null to not use any icon.
 
-	var/icon_pounce = null // icon filepath for pouncing (Flying through air). Null if same as original icon path.
+	var/icon_pounce = null /* icon filepath for pouncing (Flying through air). Null if same as original icon path. */ //: /icon|null
 	var/icon_state_pounce = null as text|null // icon state for pouncing (Flying through air). Null to not use any icon.
 	var/icon_pounce_x = 0 as num // icon pixelshift x
 	var/icon_pounce_y = 0 as num // icon pixelshift y
@@ -31,7 +31,7 @@
 // > When enabled, just click somewhere not adjacent to pounce there.
 // 		> If you bump a person, stop on them and knock them over.
 // 		> If you bump a solid object, stun yourself and fall over
-/mob/living/simple_mob/proc/pounce_toggle()
+/mob/living/simple_mob/proc/pounce_toggle() as null
 	set name = "Toggle Pouncing"
 	set desc = "Toggle pouncing. Doubleclick to pounce."
 
@@ -50,7 +50,7 @@
 		//able to pounce (not dead or stunned or on CD)
 		if(isliving(src) && !src.has_status(STAT_WEAKENED) && (COOLDOWN_FINISHED(src, pounce_last)) && !(status_flags & LEAPING))
 			//can see pounce target
-			if((A in view(src, world.view)))
+			if((A in exterior_seen(src, world.view)))
 				//make sure we're targetting a turf!
 				var/turf/T = get_turf(A)
 				//handle delay spam
@@ -99,7 +99,7 @@
 		. = ..()
 
 // callback to terminate leap mode. Reset passflag if passflag = 0 (Mob doesn't already have it)
-/mob/living/simple_mob/proc/pouncefinish(pt, pm, atom/T)
+/mob/living/simple_mob/proc/pouncefinish(pt, pm, atom/T) as null
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING)
 		set_flying(src, 0)
@@ -144,7 +144,7 @@
 
 
 // ported from mob/living/carbon/human/species/xenomorph/alien_powers
-/mob/living/simple_mob/proc/Spit(atom/A)
+/mob/living/simple_mob/proc/Spit(atom/A) as null
 	if(isnull(spit_projectile))
 		return
 
@@ -165,7 +165,7 @@
 		P.fire()
 		play_sfx(src, SFX_WEAPONS_ALIEN_SPITACID)
 
-/mob/living/simple_mob/proc/neurotoxin()
+/mob/living/simple_mob/proc/neurotoxin() as null
 	set name = "Toggle Neurotoxic Spit"
 	set desc = "Readies a neurotoxic spit, which paralyzes the target for a short time if they are not wearing protective gear."
 
@@ -177,7 +177,7 @@
 		spit_projectile = /obj/item/projectile/energy/neurotoxin
 		to_chat(src, span_notice("You prepare to spit neurotoxin."))
 
-/mob/living/simple_mob/proc/acidspit()
+/mob/living/simple_mob/proc/acidspit() as null
 	set name = "Toggle Acid Spit"
 	set desc = "Readies an acidic spit, which burns the target if they are not wearing protective gear."
 
@@ -189,11 +189,11 @@
 		spit_projectile = /obj/item/projectile/energy/acid
 		to_chat(src, span_notice("You prepare to spit acid."))
 
-/mob/living/simple_mob/proc/corrosive_acid(atom/O)
+/mob/living/simple_mob/proc/corrosive_acid(atom/O) as null
 	set name = "Corrosive Acid"
 	set desc = "Drench an object in acid, destroying it over time."
 
-	if(!(O in oview(1)))
+	if(!(O in exterior_oview(1)))
 		to_chat(src, span_notice("[O] is too far away."))
 		return
 
@@ -225,7 +225,7 @@
 	return
 
 // spin blatantly stolen from BlackMajor's bigdragon
-/mob/living/simple_mob/proc/speen(range = 2)
+/mob/living/simple_mob/proc/speen(range = 2 as num) as null
 	set name = "Spin Attack"
 	set desc = "Spins to strike enemies away from you."
 
@@ -234,8 +234,8 @@
 		return
 
 	COOLDOWN_START(src, speen_last, speen_delay)
-	var/list/thrownatoms = list()
-	for(var/mob/living/victim in oview(range, src))
+	var/list/thrownatoms /*: list(/mob/living) */ = list()
+	for(var/mob/living/victim in exterior_oview(range, src))
 		thrownatoms += victim
 	src.spin(12,1)
 	for(var/am in thrownatoms)
@@ -245,7 +245,7 @@
 		after(src, 0.1 SECONDS, PROC_REF(speen_throw), with = list(am))
 	playsound(src, "sound/weapons/punchmiss.ogg", 50, 1)
 
-/mob/living/simple_mob/proc/speen_throw(atom/movable/AM, gentle = 0, damage = 10)
+/mob/living/simple_mob/proc/speen_throw(atom/movable/AM, gentle = 0 as num, damage = 10 as num) as null
 	if(!AM)
 		return
 	var/maxthrow = 7

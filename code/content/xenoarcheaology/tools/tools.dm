@@ -50,7 +50,7 @@ CAPABILITIES(/obj/item/ano_scanner)
 	configure(item_worn(slots = SLOT_BELT))
 	op("scan_anomalies", in_hand(), then(PROC_REF(scan_requested)))
 
-/obj/item/ano_scanner/proc/scan_requested(datum/act/op/A)
+/obj/item/ano_scanner/proc/scan_requested(datum/act/op/A) as num
 	interact(A.actor)
 	return OP_OK
 
@@ -108,7 +108,7 @@ MATERIAL_MIX(/obj/item/depth_scanner, list(MAT_STEEL = 1000,MAT_GLASS = 1000))
 	item_state = "analyzer"
 	w_class = ITEMSIZE_SMALL
 	/// Owned: the depth scans this scanner recorded.
-	var/list/positive_locations
+	var/list/positive_locations //: list(/datum/depth_scan)
 	/// Relation view: the selected scan (one of positive_locations).
 	var/tmp/datum/depth_scan/current
 
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/item/depth_scanner)
 	var/record_index = 1 as num
 	var/material = "unknown" as text
 
-/obj/item/depth_scanner/proc/scan_atom(mob/user, atom/A)
+/obj/item/depth_scanner/proc/scan_atom(mob/user, atom/A) as null
 	act_message(user, A, others = span_bold("%U%") + " scans %T%, the air around them humming gently.")
 
 	if(istype(A, /turf/simulated/mineral))
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/item/depth_scanner)
 
 /// /obj/item/depth_scanner's window data.
 /obj/item/depth_scanner/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(list(text = num|text))|list(text = num|text)|null) */ = list()
 
 	data["current"] = null
 	if(current())
@@ -192,7 +192,7 @@ CAPABILITIES(/obj/item/depth_scanner)
 			"material" = material_name,
 		)
 
-	var/list/plocs = list()
+	var/list/plocs /*: list(list(text = num|text)) */ = list()
 	data["positive_locations"] = plocs
 	for(var/i in 1 to LAZYLEN(positive_locations))
 		var/datum/depth_scan/D = LAZYACCESS(positive_locations, i)
@@ -204,13 +204,13 @@ CAPABILITIES(/obj/item/depth_scanner)
 
 	return data
 
-/obj/item/depth_scanner/proc/ui_act_select(datum/act/op/A, select)
+/obj/item/depth_scanner/proc/ui_act_select(datum/act/op/A, select as num) as num
 	var/index = select
 	if(index && index <= LAZYLEN(positive_locations))
 		rel_set(src, nameof(current), LAZYACCESS(positive_locations, index))
 	return TRUE
 
-/obj/item/depth_scanner/proc/ui_act_clear(datum/act/op/A, clear)
+/obj/item/depth_scanner/proc/ui_act_clear(datum/act/op/A, clear) as num
 	var/index = clear
 	if(index)
 		if(index <= LAZYLEN(positive_locations))
@@ -235,15 +235,15 @@ MATERIAL_MIX(/obj/item/beacon_locator, list(MAT_STEEL = 1000,MAT_GLASS = 500))
 /obj/item/beacon_locator/var/scan_ticks = 0 as num
 /obj/item/beacon_locator/var/tmp/obj/item/radio/target_radio
 /// Scanning for a beacon or tracking one: derived from scan_ticks and target_radio.
-/obj/item/beacon_locator/proc/locating()
+/obj/item/beacon_locator/proc/locating() /*returns: num|/obj/item/radio*/
 	return scan_ticks || target_radio
 
-/obj/item/beacon_locator/proc/beacon_locator_step(datum/act/timer/A)
+/obj/item/beacon_locator/proc/beacon_locator_step(datum/act/timer/A) as null
 	if(!target_radio() && !scan_ticks)
 		return // the tracked beacon is gone
 	if(target_radio())
-		set_dir(get_dir(src,target_radio()))
-		switch(get_dist(src,target_radio()))
+		set_dir(exterior_get_dir(src,target_radio()))
+		switch(exterior_dist(src,target_radio()))
 			if(0 to 3)
 				set_icon_state("pinondirect")
 			if(4 to 10)
@@ -269,9 +269,9 @@ MATERIAL_MIX(/obj/item/beacon_locator, list(MAT_STEEL = 1000,MAT_GLASS = 500))
 
 				set_scan_ticks(0)
 				if(target_radio())
-					T.visible_message("[icon2html(src,viewers(src))] [src] [pick("chirps","chirrups","cheeps")] happily.")
+					T.visible_message("[icon2html(src,exterior_viewers(src))] [src] [pick("chirps","chirrups","cheeps")] happily.")
 				else
-					T.visible_message("[icon2html(src,viewers(src))] [src] [pick("chirps","chirrups","cheeps")] sadly.")
+					T.visible_message("[icon2html(src,exterior_viewers(src))] [src] [pick("chirps","chirrups","cheeps")] sadly.")
 		else
 			set_icon_state("pinoff")
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/beacon_locator)
 	op("setFrequency", ui_act("setFrequency", arg("freq", num())), then(PROC_REF(ui_act_setfrequency)))
 
 /// Old attack_self: open the interface.
-/obj/item/beacon_locator/proc/interaction_open(datum/act/op/A)
+/obj/item/beacon_locator/proc/interaction_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
@@ -295,15 +295,15 @@ CAPABILITIES(/obj/item/beacon_locator)
 	var/list/data = list()
 	data["scan_ticks"] = scan_ticks
 	data["rawfreq"] = frequency
-	var/list/merged_1 = ui_data_obj_item_beacon_locator(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num) */ = ui_data_obj_item_beacon_locator(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/beacon_locator's window data.
-/obj/item/beacon_locator/proc/ui_data_obj_item_beacon_locator(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/beacon_locator/proc/ui_data_obj_item_beacon_locator(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num)*/
+	var/list/data /*: list(text = null|num) */ = list()
 
 	data["degrees"] = null
 	if(target_radio())
@@ -314,12 +314,12 @@ CAPABILITIES(/obj/item/beacon_locator)
 
 	return data
 
-/obj/item/beacon_locator/proc/ui_act_reset_tracking(datum/act/op/A)
+/obj/item/beacon_locator/proc/ui_act_reset_tracking(datum/act/op/A) as num
 	rel_clear(src, nameof(/obj/item/beacon_locator::target_radio))
 	set_scan_ticks(1)
 	return TRUE
 
-/obj/item/beacon_locator/proc/ui_act_setfrequency(datum/act/op/A, freq)
+/obj/item/beacon_locator/proc/ui_act_setfrequency(datum/act/op/A, freq as num) as num
 	var/new_frequency = (freq)
 	new_frequency = sanitize_frequency(new_frequency, RADIO_LOW_FREQ, RADIO_HIGH_FREQ)
 	set_frequency(new_frequency)
@@ -348,14 +348,14 @@ CAPABILITIES(/obj/item/xenoarch_multi_tool)
 
 
 
-/obj/item/xenoarch_multi_tool/proc/operator_living(datum/act/op/A)
+/obj/item/xenoarch_multi_tool/proc/operator_living(datum/act/op/A) /*returns: path*/
 	return (isliving(A.actor)) ? null : MSG(op/not_available)
 
-/obj/item/xenoarch_multi_tool/proc/depth_requested(datum/act/op/A)
+/obj/item/xenoarch_multi_tool/proc/depth_requested(datum/act/op/A) as num
 	depth_scanner.tgui_interact(A.actor)
 	return OP_OK
 
-/obj/item/xenoarch_multi_tool/proc/functionality_swapped(datum/act/op/A)
+/obj/item/xenoarch_multi_tool/proc/functionality_swapped(datum/act/op/A) as num
 	set_mode(!mode)
 	if(mode)
 		to_chat(A.actor, "The device will now scan for artifacts.")
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/item/xenoarch_multi_tool)
 		to_chat(A.actor, "The device will now measure depth dug.")
 	return OP_OK
 
-/obj/item/xenoarch_multi_tool/proc/anomalies_requested(datum/act/op/A)
+/obj/item/xenoarch_multi_tool/proc/anomalies_requested(datum/act/op/A) as num
 	anomaly_scanner.interact(A.actor)
 	return OP_OK
 

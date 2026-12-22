@@ -6,10 +6,10 @@
 	genomecost = 3
 	verbpath = /mob/proc/changeling_lsdsting
 
-/mob/proc/changeling_lsdsting()
+/mob/proc/changeling_lsdsting() as num
 	return changeling_lsdsting_stage()
 
-/mob/proc/changeling_lsdsting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_lsdsting_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/T = changeling_sting(15, PROC_REF(changeling_lsdsting_target_answered), selected_target)
 	if(!T)
@@ -19,7 +19,7 @@
 	feedback_add_details("changeling_powers","HS")
 	return TRUE
 
-/mob/proc/changeling_lsdsting_target_answered(datum/act/request/A)
+/mob/proc/changeling_lsdsting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_lsdsting_stage(A.answer.value)

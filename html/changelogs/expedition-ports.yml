@@ -1,0 +1,6 @@
+author: "FluffStation"
+delete-after: true
+changes:
+  - rscadd: "Expedition ports have boarding collars, service passages, tenant-specific shops, shift routines and paired guards."
+  - rscadd: "Port counters purchase surplus stock from other traders. Local trades affect regional prices across rounds."
+  - tweak: "RustyDream stages space level creation while the rest of the station continues running."

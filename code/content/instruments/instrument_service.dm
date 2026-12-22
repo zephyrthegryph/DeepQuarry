@@ -5,14 +5,14 @@
 SYSTEM_DEF(instruments)
 	name = "Instruments"
 	/// List of all instrument data, associative id = datum
-	var/list/datum/instrument/instrument_data = list()
+	var/list/datum/instrument/instrument_data = list() //: list(text = /datum/instrument)
 	/// Maximum instrument channels total instruments are allowed to use. This is so you don't have instruments deadlocking all sound channels.
 	var/max_instrument_channels = MAX_INSTRUMENT_CHANNELS as num
 	/// Current number of channels allocated for instruments
 	var/current_instrument_channels = 0 as num
 	/// Single cached list for synthesizer instrument ids, so you don't have to have a new list with every synthesizer.
-	var/list/synthesizer_instrument_ids
-	var/list/note_sustain_modes = list(
+	var/list/synthesizer_instrument_ids //: list(text)
+	var/list/note_sustain_modes = list( //: list(text)
 		SUSTAIN_LINEAR,
 		SUSTAIN_EXPONENTIAL,
 	)
@@ -31,15 +31,15 @@ SYSTEM_DEF(instruments)
 	synthesizer_instrument_ids = get_allowed_instrument_ids()
 	log_world("Instrument service initialized: [length(instrument_data)] instruments.")
 
-/datum/system/instruments/stat_entry(msg)
+/datum/system/instruments/stat_entry(msg as text)
 	return "[..()]Songs: [REGISTRY_COUNT(REGISTRY_SONGS)] | Channels: [current_instrument_channels]/[max_instrument_channels]"
 
-/datum/system/instruments/proc/initialize_instrument_data()
-	for(var/path in subtypesof(/datum/instrument))
-		var/datum/instrument/I = path
-		if(initial(I.abstract_type) == path)
+/datum/system/instruments/proc/initialize_instrument_data() as null
+	for(var/path /*: path /datum/instrument */ in subtypesof(/datum/instrument))
+		var/datum/instrument/instrument_path /*: path /datum/instrument */ = path
+		if(initial(instrument_path.abstract_type) == path)
 			continue
-		I = new path
+		var/datum/instrument/I = new path
 		I.prepare_samples()
 		if(!I.id)
 			spent(I)

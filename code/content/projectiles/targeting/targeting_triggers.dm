@@ -1,8 +1,8 @@
 //as core click exists at the mob level
-/mob/proc/trigger_aiming(trigger_type)
+/mob/proc/trigger_aiming(trigger_type as num) as null
 	return
 
-/mob/living/trigger_aiming(trigger_type)
+/mob/living/trigger_aiming(trigger_type as num)
 	if(!LAZYLEN(aimed))
 		return
 	for(var/obj/aiming_overlay/AO in aimed)
@@ -12,7 +12,7 @@
 				AO.trigger(trigger_type)
 				AO.update_aiming_deferred()
 
-/obj/aiming_overlay/proc/trigger(perm)
+/obj/aiming_overlay/proc/trigger(perm as num) as null
 	if(!owner() || !aiming_with() || !aiming_at || !locked)
 		return
 	if(perm && (target_permissions & perm))

@@ -2,7 +2,7 @@
 // body, and drawn as an overlay on the emissive plane at that strength. The Glowing Eyes trait it replaced is migrated.
 
 /// The glowing overlays among a layer's entry (an image, a list of images or null): on the emissive plane and dyed white, which an emissive blocker (dyed black) is not.
-/datum/unit_test/proc/cg_emissive(entry)
+/datum/unit_test/proc/cg_emissive(entry) as /list
 	. = list()
 	var/list/entries = islist(entry) ? entry : list(entry)
 	for(var/image/I in entries)
@@ -10,7 +10,7 @@
 			. += I
 
 /// The glowing overlays of the mob's own list (ACCESSORY_BLOCKER_LAYER) that are the eyes': the head's eye sprite on the emissive plane.
-/datum/unit_test/proc/cg_eye_glow(mob/living/carbon/human/H, list/layers)
+/datum/unit_test/proc/cg_eye_glow(mob/living/carbon/human/H, list/layers) as /list
 	. = list()
 	var/obj/item/organ/external/head/head_organ = H.limb_tagged(BP_HEAD)
 	for(var/image/I in cg_emissive(layers[ACCESSORY_BLOCKER_LAYER]))
@@ -278,7 +278,7 @@
 			TEST_FAIL("[path] (plane [initial(O.plane)], layer [initial(O.layer)]) would sort over a mob's emissive overlays")
 
 /// One pixel (r, g, b, a, each 0-1) through a 20-entry colour matrix, the way BYOND applies it: row i of the first sixteen entries is what input channel i adds to each output channel, the last four are added.
-/datum/unit_test/proc/cg_matrix_apply(list/matrix, r, g, b, a)
+/datum/unit_test/proc/cg_matrix_apply(list/matrix /*: list(num) */, r as num, g as num, b as num, a as num) as /list
 	var/list/in_px = list(r, g, b, a)
 	. = list(0, 0, 0, 0)
 	for(var/out in 1 to 4)
@@ -288,7 +288,7 @@
 		.[out] = sum
 
 /// What the emissive plane's mask leaves of an opaque white sprite pixel drawn with `matrix` (the overlay's colour): the opacity of the hole it cuts in the darkness.
-/datum/unit_test/proc/cg_mask_alpha(list/matrix)
+/datum/unit_test/proc/cg_mask_alpha(list/matrix /*: list(num) */)
 	var/list/px = cg_matrix_apply(matrix, 1, 1, 1, 1)
 	return cg_matrix_apply(GLOB.em_mask_matrix, px[1], px[2], px[3], px[4])[4]
 
@@ -345,7 +345,7 @@
 	test_driver_end()
 
 /// True when every emissive overlay of the mob sits on EMISSIVE_MOB_LAYER and every glow among them comes after a blocker in the mob's overlay list.
-/datum/unit_test/proc/cg_blocker_precedes_glows(mob/M)
+/datum/unit_test/proc/cg_blocker_precedes_glows(mob/M) as num
 	var/seen_blocker = FALSE
 	var/glows = 0
 	for(var/image/I as anything in M.overlays.Copy())

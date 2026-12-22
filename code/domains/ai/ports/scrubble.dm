@@ -52,14 +52,14 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 /datum/target_selector/scrubble_prey
 	name = "scrubble prey"
 
-/datum/target_selector/scrubble_prey/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/scrubble_prey/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	var/mob/living/simple_mob/vore/scrubble/S = brain.holder
 	if(!istype(S))
 		var/datum/target_selector/closest_selector = get_selector(/datum/target_selector/closest)
 		return closest_selector.select(brain, candidates)
-	var/list/edible = list()
+	var/list/edible /*: list(/mob/living) */ = list()
 	for(var/mob/living/M as anything in candidates)
 		if(S.will_eat(M))
 			edible += M
@@ -84,8 +84,11 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 	return istype(owner, /mob/living/simple_mob/vore/scrubble)
 
 /datum/ai_behavior/scrubble_skitter/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/vore/scrubble/S = brain.holder
-	if(!istype(S) || !brain.primary_target())
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/scrubble))
+		return null
+	var/mob/living/simple_mob/vore/scrubble/S = controlled_mob
+	if(!brain.primary_target())
 		return null
 	// Always engaged while a target exists (dying_threshold 1.1 ⇒ always flee).
 	return AI_RESULT(100, brain.primary_target())
@@ -102,7 +105,7 @@ TYPE_TABLE(/mob/living/simple_mob/vore/scrubble, get_ai_target_selectors, list( 
 		return BEHAVIOR_DONE
 	var/mob/living/L = target
 	// Cornered / on top of edible prey → pounce and eat (legacy adjacency branch).
-	if(get_dist(S, L) <= 1)
+	if(exterior_dist(S, L) <= 1)
 		if(S.will_eat(L) && S.CanPounceTarget(L))
 			S.face_atom(L)
 			S.PounceTarget(L)

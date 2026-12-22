@@ -8,11 +8,11 @@
 CAPABILITIES(/obj/effect/meteor_falling)
 	after_init(0, then(PROC_REF(start_falling)))
 
-/obj/effect/meteor_falling/proc/start_falling(datum/act/timer/A)
+/obj/effect/meteor_falling/proc/start_falling(datum/act/timer/A) as null
 	SpinAnimation()
 	meteor_fall()
 
-/obj/effect/meteor_falling/proc/meteor_fall()
+/obj/effect/meteor_falling/proc/meteor_fall() as null
 	var/turf/current = get_turf(src)
 	if(isopenturf(current))
 		var/turf/below = GetBelow(src)
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/effect/meteor_falling)
 		return
 	meteor_impact()
 
-/obj/effect/meteor_falling/proc/meteor_impact()
+/obj/effect/meteor_falling/proc/meteor_impact() as null
 	var/turf/current = get_turf(src)
 	explosion(current, -1, 2, 4, 8, 0) //Was previously 2,4,6,10. Way too big.
 	anim(get_step(current,SOUTHWEST),, 'icons/effects/96x96.dmi',, "explosion")

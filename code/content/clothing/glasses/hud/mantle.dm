@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/clothing/glasses/omnihud/mantle)
 	op("mantle_switcheye_verb", menu(button = "Toggle Autocorrective Vision"), label("Toggle Autocorrective Vision"), needs(carried()), then(PROC_REF(mantle_switcheye_verb)))
 
 /// Old verb "Toggle Autocorrective Vision".
-/obj/item/clothing/glasses/omnihud/mantle/proc/mantle_switcheye_verb(datum/act/op/A)
+/obj/item/clothing/glasses/omnihud/mantle/proc/mantle_switcheye_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return

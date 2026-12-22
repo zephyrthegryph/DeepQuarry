@@ -153,7 +153,7 @@
 	wall_turf.ChangeTurf(old_type)
 
 /// How many overlays of the turf are the thermite coating.
-/datum/unit_test/wall_thermite_coating/proc/thermite_overlays(turf/T)
+/datum/unit_test/wall_thermite_coating/proc/thermite_overlays(turf/T) as num
 	var/count = 0
 	for(var/overlay_entry in T.overlays)
 		var/image/overlay_image = overlay_entry

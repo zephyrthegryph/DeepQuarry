@@ -6,7 +6,7 @@
 /mob/living/silicon/robot/Check_Shoegrip()
 	return module && module.no_slip
 
-/mob/living/silicon/robot/Process_Spacemove(check_drift = 0)
+/mob/living/silicon/robot/Process_Spacemove(check_drift = 0 as num)
 	if(..())//Can move due to other reasons, don't use jetpack fuel
 		return 1
 
@@ -35,12 +35,12 @@
 	. += ..()
 
 // Moving spends the actuator's per-step power; a worn actuator is slower.
-/mob/living/silicon/robot/SelfMove(turf/n, direct, movetime)
+/mob/living/silicon/robot/SelfMove(turf/n, direct as num, movetime as num)
 	if(!use_component(ROBOT_SLOT_ACTUATOR))
 		return 0
 	return ..()
 
-/mob/living/silicon/robot/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/silicon/robot/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 
 	if(!module)

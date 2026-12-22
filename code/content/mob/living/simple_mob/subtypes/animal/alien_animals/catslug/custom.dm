@@ -206,7 +206,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/alienanimals/catslug/suslug)
 
 	var/mob/living/simple_mob/vore/alienanimals/catslug/suslug/target
 	var/list/victims = list()
-	for(var/mob/living/simple_mob/vore/alienanimals/catslug/suslug/S in range(1))
+	for(var/mob/living/simple_mob/vore/alienanimals/catslug/suslug/S in exterior_range(1))
 		if(!S.is_impostor)
 			victims += S
 	if(!victims || !victims.len)

@@ -7,7 +7,7 @@
 	transmission = 0
 	level = 8
 	threat = -2
-	var/currenthealthmodifier
+	var/currenthealthmodifier //: num|null
 	threshold_descs = list(
 		"Stealth 3" = "The virus causes a wider disparity between light and dark."
 	)
@@ -40,10 +40,7 @@
 		if(light_amount < 0.5)
 			realpower = power * -1
 			healthchange = max(1 * realpower, (10 * realpower) - currenthealthmodifier)
-			if(prob(5))
-				to_chat(H, span_warning(pick("You feel vulnerable.", "Your limbs feel loose and limber.", "The dark makes you feel realxed.")))
 		else if(prob(5))
-			to_chat(H, span_warning(pick("Your muscles feel tight.", "You feel lethargic.", "Your muscles feel hard and tough.")))
 	if(A.stage >= 5)
 		currenthealthmodifier += healthchange
 		H.set_endurance(H.endurance + healthchange)

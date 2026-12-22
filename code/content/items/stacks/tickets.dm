@@ -18,7 +18,7 @@
 			return "arcade-ticket_2"
 	return "arcade-ticket"
 
-/obj/item/stack/arcadeticket/proc/pay_tickets()
+/obj/item/stack/arcadeticket/proc/pay_tickets() as num
 	return use(ARCADE_TICKETS_PER_PRIZE)
 
 /obj/item/stack/arcadeticket/thirty

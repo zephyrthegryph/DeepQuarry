@@ -1,7 +1,7 @@
 ADMIN_VERB(print_random_map, R_DEBUG, "Display Random Map", "Show the contents of a random map.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	return random_map_stage(user, list())
 
-/datum/admin_verb/print_random_map/proc/random_map_stage(client/user, list/map_answers)
+/datum/admin_verb/print_random_map/proc/random_map_stage(client/user, list/map_answers /*: list(text = json|path|/datum) */) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	if(!("a1" in map_answers))
@@ -12,7 +12,7 @@ ADMIN_VERB(print_random_map, R_DEBUG, "Display Random Map", "Show the contents o
 		return
 	if(!choice)
 		return
-	var/list/maps_by_name = random_maps_by_name()
+	var/list/maps_by_name /*: list(text = /datum/random_map) */ = random_maps_by_name()
 	var/datum/random_map/selected_map = maps_by_name[choice]
 	if(istype(selected_map))
 		selected_map.display_map(user)
@@ -20,7 +20,7 @@ ADMIN_VERB(print_random_map, R_DEBUG, "Display Random Map", "Show the contents o
 ADMIN_VERB(delete_random_map, R_DEBUG, "Delete Random Map", "Delete a random map.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	return random_map_stage(user, list())
 
-/datum/admin_verb/delete_random_map/proc/random_map_stage(client/user, list/map_answers)
+/datum/admin_verb/delete_random_map/proc/random_map_stage(client/user, list/map_answers /*: list(text = json|path|/datum) */) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	if(!("a2" in map_answers))
@@ -31,7 +31,7 @@ ADMIN_VERB(delete_random_map, R_DEBUG, "Delete Random Map", "Delete a random map
 		return
 	if(!choice)
 		return
-	var/list/maps_by_name = random_maps_by_name()
+	var/list/maps_by_name /*: list(text = /datum/random_map) */ = random_maps_by_name()
 	var/datum/random_map/selected_map = maps_by_name[choice]
 	registry_leave(REGISTRY_RANDOM_MAPS, selected_map)
 	if(istype(selected_map))
@@ -41,7 +41,7 @@ ADMIN_VERB(delete_random_map, R_DEBUG, "Delete Random Map", "Delete a random map
 ADMIN_VERB(create_random_map, R_DEBUG, "Create Random Map", "Create a random map.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	return random_map_stage(user, list())
 
-/datum/admin_verb/create_random_map/proc/random_map_stage(client/user, list/map_answers)
+/datum/admin_verb/create_random_map/proc/random_map_stage(client/user, list/map_answers /*: list(text = json|path|/datum) */) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	if(!("a3" in map_answers))
@@ -89,7 +89,7 @@ ADMIN_VERB(create_random_map, R_DEBUG, "Create Random Map", "Create a random map
 ADMIN_VERB(apply_random_map, R_DEBUG, "Apply Random Map", "Apply a map to the game world.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	return random_map_stage(user, list())
 
-/datum/admin_verb/apply_random_map/proc/random_map_stage(client/user, list/map_answers)
+/datum/admin_verb/apply_random_map/proc/random_map_stage(client/user, list/map_answers /*: list(text = json|path|/datum) */) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	if(!("a8" in map_answers))
@@ -100,7 +100,7 @@ ADMIN_VERB(apply_random_map, R_DEBUG, "Apply Random Map", "Apply a map to the ga
 		return
 	if(!choice)
 		return
-	var/list/maps_by_name = random_maps_by_name()
+	var/list/maps_by_name /*: list(text = /datum/random_map) */ = random_maps_by_name()
 	var/datum/random_map/selected_map = maps_by_name[choice]
 	if(istype(selected_map))
 		if(!("a9" in map_answers))
@@ -133,7 +133,7 @@ ADMIN_VERB(apply_random_map, R_DEBUG, "Apply Random Map", "Apply a map to the ga
 ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to another map.", ADMIN_CATEGORY_DEBUG_EVENTS)
 	return random_map_stage(user, list())
 
-/datum/admin_verb/overlay_random_map/proc/random_map_stage(client/user, list/map_answers)
+/datum/admin_verb/overlay_random_map/proc/random_map_stage(client/user, list/map_answers /*: list(text = json|path|/datum) */) as null
 	if(!user || !user.mob || QDELETED(user.mob))
 		return
 	if(!("a12" in map_answers))
@@ -144,7 +144,7 @@ ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to an
 		return
 	if(!choice)
 		return
-	var/list/maps_by_name = random_maps_by_name()
+	var/list/maps_by_name /*: list(text = /datum/random_map) */ = random_maps_by_name()
 	var/datum/random_map/base_map = maps_by_name[choice]
 
 	if(!("a13" in map_answers))
@@ -181,7 +181,7 @@ ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to an
 
 /// One answer of a random map verb's questions: the answers so far with this one added, or null when the answer was refused (nothing answered,
 /// no client, a forged call).
-/datum/admin_verb/proc/random_map_collect_answer(datum/act/request/context)
+/datum/admin_verb/proc/random_map_collect_answer(datum/act/request/context) as /list /*returns: list(text = /client|/datum|/file|json|list(/turf)|null|path)*/
 	if(!context.answer)
 		return null
 	var/client/user = context.request.answerer?.client
@@ -212,32 +212,32 @@ ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to an
 	map_answers[map_key] = context.answer.value
 	return map_answers
 
-/datum/admin_verb/print_random_map/proc/random_map_answered(datum/act/request/context)
+/datum/admin_verb/print_random_map/proc/random_map_answered(datum/act/request/context) as null
 	var/list/map_answers = random_map_collect_answer(context)
 	if(map_answers)
 		return random_map_stage(context.request.answerer.client, map_answers)
 
-/datum/admin_verb/delete_random_map/proc/random_map_answered(datum/act/request/context)
+/datum/admin_verb/delete_random_map/proc/random_map_answered(datum/act/request/context) as null
 	var/list/map_answers = random_map_collect_answer(context)
 	if(map_answers)
 		return random_map_stage(context.request.answerer.client, map_answers)
 
-/datum/admin_verb/create_random_map/proc/random_map_answered(datum/act/request/context)
+/datum/admin_verb/create_random_map/proc/random_map_answered(datum/act/request/context) as null
 	var/list/map_answers = random_map_collect_answer(context)
 	if(map_answers)
 		return random_map_stage(context.request.answerer.client, map_answers)
 
-/datum/admin_verb/apply_random_map/proc/random_map_answered(datum/act/request/context)
+/datum/admin_verb/apply_random_map/proc/random_map_answered(datum/act/request/context) as null
 	var/list/map_answers = random_map_collect_answer(context)
 	if(map_answers)
 		return random_map_stage(context.request.answerer.client, map_answers)
 
-/datum/admin_verb/overlay_random_map/proc/random_map_answered(datum/act/request/context)
+/datum/admin_verb/overlay_random_map/proc/random_map_answered(datum/act/request/context) as null
 	var/list/map_answers = random_map_collect_answer(context)
 	if(map_answers)
 		return random_map_stage(context.request.answerer.client, map_answers)
 
-/proc/random_map_advanced_call(mob/actor)
+/proc/random_map_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
@@ -248,8 +248,8 @@ ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to an
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_DEBUG
-	var/list/map_answers
-	var/map_key
+	var/list/map_answers //: list(text = json|path|/datum)
+	var/map_key //: text|null
 
 /datum/prompt/choice/random_map_review/recheck_extra()
 	var/mob/admin = answerer
@@ -260,23 +260,23 @@ ADMIN_VERB(overlay_random_map, R_DEBUG, "Overlay Random Map", "Apply a map to an
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_DEBUG
-	var/list/map_answers
-	var/map_key
+	var/list/map_answers //: list(text = json|path|/datum)
+	var/map_key //: text|null
 
 /datum/prompt/text/random_map_review/recheck_extra()
 	var/mob/admin = answerer
 	if(!admin_can(admin?.client, 0))
 		return "no admin rights"
 
-/datum/prompt/text/random_map_review/normalize(given)
+/datum/prompt/text/random_map_review/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/number/random_map_review
 	timeout = 0
 	recheck_on_open = TRUE
 	rights = R_DEBUG
-	var/list/map_answers
-	var/map_key
+	var/list/map_answers //: list(text = json|path|/datum)
+	var/map_key //: text|null
 
 /datum/prompt/number/random_map_review/recheck_extra()
 	var/mob/admin = answerer

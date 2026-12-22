@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/projectile/bullet/frostshotgun)
 	if(istype(target, /obj/mecha))
 		remote_eject(target)
 
-/obj/item/projectile/energy/mechahack/proc/remote_eject(obj/mecha/M)
+/obj/item/projectile/energy/mechahack/proc/remote_eject(obj/mecha/M) as null
 	if(!M)
 		return
 	visible_message(span_critical("\The [M] is remotly hacked and ejects [M?.slot_item(MECHA_SLOT_PILOT)]!"))
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/projectile/bullet/frostshotgun)
 CAPABILITIES(/obj/item/projectile/energy/lightingspark)
 	configure(item_combat(injury_kind = INJURY_PAIN))
 
-/obj/item/projectile/energy/lightingspark/attack_mob(mob/living/target_mob, distance, miss_modifier=0)
+/obj/item/projectile/energy/lightingspark/attack_mob(mob/living/target_mob, distance as num, miss_modifier=0 as num)
 	//First we shock the guy we just hit.
 	if(ishuman(target_mob))
 		var/mob/living/carbon/human/H = target_mob

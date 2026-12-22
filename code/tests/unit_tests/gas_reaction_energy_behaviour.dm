@@ -6,7 +6,7 @@
 
 /// A mixture that meets `reaction`'s requirements: each gas it needs at four times its minimum (at least 100 mol), at a temperature inside its
 /// window (the middle of a closed one).
-/proc/gas_reaction_test_mixture(datum/xform/reaction)
+/proc/gas_reaction_test_mixture(datum/xform/reaction) as /datum/gas_mixture
 	var/datum/gas_mixture/air = new(CELL_VOLUME)
 	var/low = reaction.min_temp
 	var/high = reaction.max_temp
@@ -23,7 +23,7 @@
 	return air
 
 /// Every reaction's outcome on its test mixture: list(id = list(result, temperature K, total moles, starting temperature K, starting moles)).
-/proc/gas_reaction_test_outcomes()
+/proc/gas_reaction_test_outcomes() as /list
 	. = list()
 	for(var/datum/xform/reaction as anything in SSair.gas_rules)
 		if(!length(reaction.gas_takes) || reaction.id == "vapor")

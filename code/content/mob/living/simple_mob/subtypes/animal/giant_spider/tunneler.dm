@@ -66,17 +66,17 @@
 	var/turf/destination = get_turf(A)
 	var/turf/starting_turf = get_turf(src)
 	var/turf/T = starting_turf
-	for(var/i = 1 to get_dist(starting_turf, destination))
+	for(var/i = 1 to exterior_dist(starting_turf, destination))
 		if(T == destination)
 			break
 
-		T = get_step(T, get_dir(T, destination))
-		if(T.check_density(ignore_mobs = TRUE))
+		T = exterior_get_step(T, exterior_get_dir(T, destination))
+		if(!T || T.check_density(ignore_mobs = TRUE))
 			return FALSE
 	return T == destination
 
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/giant_spider/tunneler/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	// Save where we're gonna go soon.
 	var/turf/destination = get_turf(A)
@@ -86,7 +86,7 @@
 	do_windup_animation(A, tunnel_warning)
 	after(src, tunnel_warning, PROC_REF(tunnel_dig), with = list(A, destination, starting_turf), keeps_dead = TRUE) // For the telegraphing.
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_dig(atom/A, turf/destination, turf/starting_turf)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_dig(atom/A, turf/destination, turf/starting_turf) as null
 	if(!destination || !starting_turf)
 		ai_busy_end()
 		return
@@ -96,7 +96,7 @@
 	handle_tunnel(destination, PROC_REF(tunnel_arrived), list(destination, starting_turf))
 
 /// First tunnel finished (result FALSE/null means it stopped short).
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_arrived(result, turf/destination, turf/starting_turf)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_arrived(result, turf/destination, turf/starting_turf) as null
 	if(result == FALSE || !destination || !starting_turf)
 		tunnel_surface()
 		return
@@ -125,26 +125,26 @@
 	// Otherwise we need to keep going.
 	to_chat(src, span_warning("You overshoot your target!"))
 	play_sfx(src, SFX_WEAPONS_PUNCHMISS, 3, extrarange = 0)
-	var/dir_to_go = get_dir(starting_turf, destination)
+	var/dir_to_go = exterior_get_dir(starting_turf, destination)
 	for(var/i = 1 to rand(2, 4))
-		destination = get_step(destination, dir_to_go)
+		destination = exterior_get_step(destination, dir_to_go)
 
 	handle_tunnel(destination, PROC_REF(tunnel_surface_after))
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_surface_after(result)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_surface_after(result) as null
 	tunnel_surface()
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_surface()
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_surface() as null
 	ai_busy_end()
 	emerge()
 
 /// Tunnels toward destination a tile per tunnel_tile_speed, then calls
 /// then_proc(result, extra...): FALSE if stopped, null if the run ended.
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/handle_tunnel(turf/destination, then_proc, list/extra)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/handle_tunnel(turf/destination, then_proc as text, list/extra /*: list(/turf) */) as null
 	PROC_SLOT(then_proc)
-	tunnel_step(destination, get_dist(src, destination), then_proc, extra)
+	tunnel_step(destination, exterior_dist(src, destination), then_proc, extra)
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_finish(result, then_proc, list/extra)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_finish(result as num, then_proc as text, list/extra) as null
 	PROC_SLOT(then_proc)
 	var/list/call_args = list(result)
 	if(extra)
@@ -152,11 +152,11 @@
 	tunnel_call(then_proc, call_args)
 
 /// Runs the tunnel's continuation `then_proc` (a proc of src) with `call_args`.
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_call(then_proc, list/call_args)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_call(then_proc as text, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as null
 	PROC_SLOT(then_proc)
 	PLANNED_CALL(src, then_proc)(arglist(call_args))
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step(turf/destination, steps_left, then_proc, list/extra)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step(turf/destination, steps_left as num, then_proc as text, list/extra) as null
 	PROC_SLOT(then_proc)
 	if(steps_left <= 0)
 		tunnel_finish(null, then_proc, extra)
@@ -170,7 +170,7 @@
 		tunnel_finish(null, then_proc, extra) // We somehow got there early.
 		return
 
-	var/turf/T = get_step(src, get_dir(src, destination))
+	var/turf/T = exterior_get_step(src, exterior_get_dir(src, destination))
 	if(!T) //There is no turf in that direction.
 		tunnel_finish(FALSE, then_proc, extra) //Hit a non-existant turf.
 		return
@@ -195,7 +195,7 @@
 	play_sfx(src, SFX_EFFECTS_BREAK_STONE)
 	after(src, tunnel_tile_speed, PROC_REF(tunnel_step_check), with = list(destination, steps_left - 1, last_loc, then_proc, extra))
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step_check(turf/destination, steps_left, last_loc, then_proc, list/extra)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/tunnel_step_check(turf/destination, steps_left as num, last_loc, then_proc as text, list/extra) as null
 	PROC_SLOT(then_proc)
 	if(!destination)
 		tunnel_finish(FALSE, then_proc, extra)
@@ -206,18 +206,18 @@
 	tunnel_step(destination, steps_left, then_proc, extra)
 
 // For visuals.
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/submerge()
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/submerge() as null
 	set_alpha(0)
 	dig_under_floor(get_turf(src))
 	new /obj/effect/temporary_effect/tunneler_hole(get_turf(src))
 
 // Ditto.
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/emerge()
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/emerge() as null
 	set_alpha(255)
 	dig_under_floor(get_turf(src))
 	new /obj/effect/temporary_effect/tunneler_hole(get_turf(src))
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/proc/dig_under_floor(turf/T)
+/mob/living/simple_mob/animal/giant_spider/tunneler/proc/dig_under_floor(turf/T) as null
 	new /obj/item/ore/glass(T) // This will be rather weird when on station but the alternative is too much work.
 
 /obj/effect/temporary_effect/tunneler_hole
@@ -247,5 +247,5 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/tunneler/cave)
 	configure(butchery_rules(meat_amount = 1))
 	after_init(0, then(PROC_REF(cave_tunneler_rescale)))
 
-/mob/living/simple_mob/animal/giant_spider/tunneler/cave/proc/cave_tunneler_rescale(datum/act/timer/A)
+/mob/living/simple_mob/animal/giant_spider/tunneler/cave/proc/cave_tunneler_rescale(datum/act/timer/A) as null
 	resize(0.50)

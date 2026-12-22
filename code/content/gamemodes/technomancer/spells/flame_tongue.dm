@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/spell/flame_tongue)
 	look_glow(GLOW(3, 2, "#FF6A00"))
 
 /// The flame starts burning in the caster's hand.
-/obj/item/spell/flame_tongue/proc/ignite_flame()
+/obj/item/spell/flame_tongue/proc/ignite_flame() as null
 	visible_message(span_warning("\The [loc]'s hand begins to emit a flame."))
 	welder.setWelding(1)
 
@@ -40,7 +40,7 @@ CAPABILITIES(/obj/item/spell/flame_tongue)
 /obj/item/weldingtool/spell/eyecheck(mob/user as mob)
 	return
 
-/obj/item/spell/flame_tongue/on_melee_cast(atom/hit_atom, mob/living/user, def_zone, stance = I_HURT)
+/obj/item/spell/flame_tongue/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text, stance = I_HURT as text)
 	if(isliving(hit_atom) && stance != I_HELP)
 		var/mob/living/L = hit_atom
 		if(pay_energy(1000))

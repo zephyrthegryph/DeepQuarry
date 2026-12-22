@@ -15,13 +15,12 @@
 	unobserve(currently_scanned_atom, /datum/notice/telesci_teleport, src)
 
 /datum/experiment/physical/teleporting/check_progress()
-	. += EXPERIMENT_PROG_BOOL("Teleport an object to the telescience telepad.", is_complete())
+	return EXPERIMENT_PROG_BOOL("Teleport an object to the telescience telepad.", is_complete())
 
-/datum/experiment/physical/teleporting/proc/teleported_items(datum/act/notice/A)
+/datum/experiment/physical/teleporting/proc/teleported_items(datum/notice/telesci_teleport/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/telesci_teleport/event = A
-	var/list/atom/movable/teleported_things = event.teleported_things
-	var/sending = event.sending
+	var/list/atom/movable/teleported_things = A.teleported_things
+	var/sending = A.sending
 	// we must GET an object, not just send one.
 	if(!sending && teleported_things.len)
 		finish_experiment(linked_experiment_handler)

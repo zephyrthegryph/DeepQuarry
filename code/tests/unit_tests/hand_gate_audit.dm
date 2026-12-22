@@ -8,7 +8,7 @@
 	parent_type = /datum/unit_test/timed_pin
 
 /// Every hand binding of every compiled table: the number of ops with one, those that say ungated(), and the ones whose actor is the thing they free.
-/datum/unit_test/hand_gate_audit/proc/hand_ops()
+/datum/unit_test/hand_gate_audit/proc/hand_ops() as /list
 	var/list/found = list()
 	for(var/type in type_table_cache())
 		var/datum/type_table/T = type_table_cache()[type]

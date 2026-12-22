@@ -6,8 +6,8 @@ CAPABILITIES(/obj/item/toy/plushie/borgplushie/drake)
 	op("alt", hand(), ungated(), gesture(GESTURE_ALT), label("Alternate use"), then(PROC_REF(interaction_alt)))
 
 /// Old click_alt.
-/obj/item/toy/plushie/borgplushie/drake/proc/interaction_alt(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/toy/plushie/borgplushie/drake/proc/interaction_alt(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/turf/T = get_turf(src)
 	if(!T.AdjacentQuick(user)) // So people aren't messing with these from across the room
 		return TRUE
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/toy/plushie/borgplushie/drake)
 	if (lights_glowing)
 		look.overlay(emissive_appearance(icon, "[drawn_state]-lights"))
 
-/obj/item/toy/plushie/borgplushie/drake/get_mechanics_info(list/additional_information)
+/obj/item/toy/plushie/borgplushie/drake/get_mechanics_info(list/additional_information /*: list(text) */)
 	return "The lights on the plushie can be toggled [lights_glowing ? "off" : "on"] by alt-clicking on it."
 
 /obj/item/toy/plushie/borgplushie/drake/sec

@@ -2,54 +2,54 @@
 
 /// A prompt kind with one typed field.
 /datum/prompt/e6_probe
-	var/role
+	var/role //: text|null
 
 /// The owner of a request or a job: records what its handlers saw.
 /datum/e6_probe_owner
 	var/list/outcomes = list()
 	var/list/answers = list()
-	var/still_open = TRUE
+	var/still_open = TRUE as num
 	var/steps = 0
 	var/steps_wanted = 5
 	var/finished = 0
 	var/list/dts = list()
 
-/datum/e6_probe_owner/proc/done(datum/act/request/A)
+/datum/e6_probe_owner/proc/done(datum/act/request/A) as null
 	outcomes += A.request.outcome
 	answers += A.request.value
 	if(A.answer)
 		answers += "answer:[A.answer.type]"
 	return
 
-/datum/e6_probe_owner/proc/is_open(datum/request/R)
+/datum/e6_probe_owner/proc/is_open(datum/request/R) as num
 	return still_open
 
-/datum/e6_probe_owner/proc/chunk(datum/act/timer/A)
+/datum/e6_probe_owner/proc/chunk(datum/act/timer/A) as num
 	steps++
 	dts += A.dt
 	return steps >= steps_wanted ? JOB_DONE : JOB_MORE
 
-/datum/e6_probe_owner/proc/forgetful_step(datum/act/timer/A)
+/datum/e6_probe_owner/proc/forgetful_step(datum/act/timer/A) as null
 	steps++
 	return
 
-/datum/e6_probe_owner/proc/throwing_step(datum/act/timer/A)
+/datum/e6_probe_owner/proc/throwing_step(datum/act/timer/A) as null
 	steps++
 	CRASH("deliberate job step fault")
 
-/datum/e6_probe_owner/proc/throwing_valid(datum/request/R)
+/datum/e6_probe_owner/proc/throwing_valid(datum/request/R) as null
 	CRASH("deliberate valid() fault")
 
-/datum/e6_probe_owner/proc/job_done(datum/act/timer/A)
+/datum/e6_probe_owner/proc/job_done(datum/act/timer/A) as null
 	finished++
 
-/datum/e6_probe_owner/proc/explode(arg)
+/datum/e6_probe_owner/proc/explode(arg) as null
 	CRASH("deliberate safe_call fault")
 
-/datum/e6_probe_owner/proc/echo(arg)
+/datum/e6_probe_owner/proc/echo(arg) as text
 	return "echo:[arg]"
 
-/datum/e6_probe_owner/proc/call_safely(proc_ref, arg)
+/datum/e6_probe_owner/proc/call_safely(proc_ref as text, arg as text) as /datum/result
 	PROC_SLOT(proc_ref)
 	return safe_call(proc_ref, arg)
 
@@ -222,3 +222,66 @@
 	TEST_ASSERT_EQUAL(try_parse_json("{\"a\": 1}")["a"], 1, "try_parse_json parses well-formed text")
 	TEST_ASSERT_NULL(try_parse_json("{not json"), "and returns null for malformed text")
 	TEST_ASSERT_NULL(try_parse_json(""), "and for nothing")
+
+/// A job owner whose every step spins for one percent of a tick, adding up what its steps used.
+/datum/idle_job_probe
+	var/steps = 0 as num
+	var/used = 0 as num
+
+/datum/idle_job_probe/proc/spin(datum/act/timer/A) as num
+	var/started = TICK_USAGE
+	while(TICK_USAGE < started + 1)
+		continue
+	steps++
+	used += TICK_USAGE - started
+	return JOB_MORE
+
+/// One run of the jobs' pass with `room` percent of a tick for it (the lane's limit), as the kernel runs it. Returns what the pass used.
+/datum/unit_test/kernel_idle_job_takes_room_and_shares_it/proc/pass(room as num) as num
+	var/saved = Kernel.current_ticklimit
+	var/started = TICK_USAGE
+	Kernel.current_ticklimit = started + room
+	SSkernel_jobs.run_jobs(0)
+	Kernel.current_ticklimit = saved
+	return TICK_USAGE - started
+
+/// A job's idle_budget (jobs.dm): in a tick with room it runs past its budget up to the pass's limit and yields the moment the pass is
+/// spent; the job behind it runs first in the next pass; while a player's input waits it keeps to its budget and the other job runs in
+/// the same pass.
+/datum/unit_test/kernel_idle_job_takes_room_and_shares_it
+
+/datum/unit_test/kernel_idle_job_takes_room_and_shares_it/Run()
+	var/datum/idle_job_probe/idle = allocate(/datum/idle_job_probe)
+	var/datum/idle_job_probe/other = allocate(/datum/idle_job_probe)
+	var/datum/kernel_job/I = job(idle, TYPE_PROC_REF(/datum/idle_job_probe, spin), budget = 10, idle_budget = 100)
+	var/datum/kernel_job/O = job(other, TYPE_PROC_REF(/datum/idle_job_probe, spin), budget = 10)
+	// Only these two jobs, the idle one first.
+	var/list/saved_jobs = SSkernel_jobs.jobs.Copy() - list(I, O)
+	for(var/datum/kernel_job/J as anything in saved_jobs)
+		rel_remove(SSkernel_jobs, nameof(SSkernel_jobs.jobs), J)
+	rel_clear(SSkernel_jobs, nameof(SSkernel_jobs.next_job))
+	TEST_ASSERT(job_room_for_idle(), "the test world's tick has room (no input waiting, not shedding)")
+	var/used = pass(40)
+	TEST_ASSERT(idle.used > 12, "with room the idle job ran past its budget of 10: it used [idle.used]")
+	TEST_ASSERT(used <= 40 + 3, "and the pass stopped at its limit of 40 (one step past it at most): it used [used]")
+	TEST_ASSERT(I.idle_runs >= 1, "the run took the idle budget")
+	TEST_ASSERT(SSkernel_jobs.next_job == O, "the pass yielded with the other job next")
+	var/other_before = other.steps
+	pass(40)
+	TEST_ASSERT(other.steps > other_before, "the other job ran in the next pass")
+	TEST_ASSERT(other.used <= 10 + 3, "inside its own budget: [other.used]")
+	// A player's input waiting: the idle job keeps to its budget, and the other job gets the rest of the pass.
+	idle.used = 0
+	other.used = 0
+	rel_clear(SSkernel_jobs, nameof(SSkernel_jobs.next_job))
+	SSinput.ready += "kernel_idle_job_test"
+	TEST_ASSERT(!job_room_for_idle(), "a queued input is a player waiting")
+	pass(40)
+	SSinput.ready -= "kernel_idle_job_test"
+	TEST_ASSERT(idle.used <= 10 + 3, "with input waiting the idle job kept to its budget: [idle.used]")
+	TEST_ASSERT(other.used > 0, "and the other job ran in the same pass")
+	SSkernel_jobs.job_remove(I)
+	SSkernel_jobs.job_remove(O)
+	for(var/datum/kernel_job/J as anything in saved_jobs)
+		if(!QDELETED(J))
+			rel_add(SSkernel_jobs, nameof(SSkernel_jobs.jobs), J)

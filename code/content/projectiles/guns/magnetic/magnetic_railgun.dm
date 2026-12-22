@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun)
 	if(ammo.remaining <= 0)
 		out_of_ammo()
 
-/obj/item/gun/magnetic/railgun/proc/out_of_ammo()
+/obj/item/gun/magnetic/railgun/proc/out_of_ammo() as null
 	loaded.forceMove(get_turf(src))
 	rel_take(src, nameof(loaded))
 	visible_message(span_warning("\The [src] beeps and ejects its empty cartridge."),span_warning("There's a beeping sound!"))
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette/sif)
 	var/is64x32_override = FALSE as num
 	var/is_picked_up = FALSE as num
 
-/obj/item/gun/magnetic/railgun/equipped(mob/living/user, slot)
+/obj/item/gun/magnetic/railgun/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -268,12 +268,12 @@ CAPABILITIES(/obj/item/gun/magnetic/railgun/flechette/sif)
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/magnetic/railgun/dropped(mob/user, equipping, slot)
+/obj/item/gun/magnetic/railgun/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	is_picked_up = FALSE
 	update_transform()
 
-/obj/item/gun/magnetic/railgun/proc/magnetic_railgun_setup()
+/obj/item/gun/magnetic/railgun/proc/magnetic_railgun_setup() as null
 	if((!(type == /obj/item/gun/magnetic/railgun)) && !is64x32_override)
 		is64x32 = FALSE
 		if(icon_expected_width == 64)

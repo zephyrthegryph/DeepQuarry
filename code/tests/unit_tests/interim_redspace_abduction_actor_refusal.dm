@@ -1,5 +1,5 @@
 /// Refusals run against an existing test z; this fixture never creates an abduction map.
-/datum/unit_test/engine/interim_redspace_abduction_actor_refusal/run_engine(list/made)
+/datum/unit_test/engine/interim_redspace_abduction_actor_refusal/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/target = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)

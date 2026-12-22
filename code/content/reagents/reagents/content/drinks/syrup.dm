@@ -11,7 +11,7 @@
 
 	overdose = REAGENTS_OVERDOSE *1.5
 
-/datum/reagent/drink/syrup/overdose(mob/living/carbon/M, alien)
+/datum/reagent/drink/syrup/overdose(mob/living/carbon/M, alien as num)
 	if(inert_for(M))
 		return
 	M.status_adjust(STAT_DIZZY, 1)

@@ -8,11 +8,11 @@ SYSTEM_DEF(planets)
 	// The map's z-levels exist once mapping has run; SSatoms depends on this service.
 	needs = list(/datum/system/mapping)
 
-	var/static/list/planets = list()
-	var/static/list/z_to_planet = list()
+	var/static/list/planets = list() //: list(/datum/planet)
+	var/static/list/z_to_planet = list() //: list(/datum/planet|null)
 
-	var/static/list/needs_sun_update = list()
-	var/static/list/needs_temp_update = list()
+	var/static/list/needs_sun_update = list() //: list(/datum/planet)
+	var/static/list/needs_temp_update = list() //: list(/datum/planet)
 
 /datum/system/planets/reactions()
 	. = ..()
@@ -28,8 +28,8 @@ SYSTEM_DEF(planets)
 	createPlanets()
 	log_world("System [name] initialized: [length(planets)] planet\s.")
 
-/datum/system/planets/proc/createPlanets()
-	var/list/planet_datums = using_map.planet_datums_to_make
+/datum/system/planets/proc/createPlanets() as null
+	var/list/planet_datums /*: list(path /datum/planet) */ = using_map.planet_datums_to_make
 	for(var/P in planet_datums)
 		var/datum/planet/NP = new P()
 		planets += NP
@@ -48,10 +48,10 @@ SYSTEM_DEF(planets)
 
 /// Applies the lighting and wall-temperature changes the planets queued (their own clocks and
 /// weather run on the slow lane), in batches that yield across ticks.
-/datum/system/planets/proc/apply_updates(dt)
+/datum/system/planets/proc/apply_updates(dt as num) as num
 	if(!has_work())
 		return STEP_PARK
-	var/list/needs_sun_update = src.needs_sun_update
+	var/list/needs_sun_update /*: list(/datum/planet) */ = src.needs_sun_update
 	while(length(needs_sun_update))
 		var/datum/planet/P = needs_sun_update[length(needs_sun_update)]
 		needs_sun_update.len--
@@ -60,7 +60,7 @@ SYSTEM_DEF(planets)
 			return STEP_YIELD
 
 	#ifndef UNIT_TESTS // Don't be updating temperatures and such during unit tests
-	var/list/needs_temp_update = src.needs_temp_update
+	var/list/needs_temp_update /*: list(/datum/planet) */ = src.needs_temp_update
 	while(length(needs_temp_update))
 		var/datum/planet/P = needs_temp_update[length(needs_temp_update)]
 		needs_temp_update.len--
@@ -70,18 +70,18 @@ SYSTEM_DEF(planets)
 	#endif
 	return has_work() ? STEP_DONE : STEP_PARK
 
-/datum/system/planets/proc/has_work()
+/datum/system/planets/proc/has_work() as num
 	return length(needs_sun_update) || length(needs_temp_update)
 
 /// Wakes the update step when a planet queued work (planet.dm).
-/datum/system/planets/proc/wake_updates()
+/datum/system/planets/proc/wake_updates() as null
 	if(has_work())
 		wake_work_item(PROC_REF(apply_updates))
 
-/datum/system/planets/stat_entry(msg)
+/datum/system/planets/stat_entry(msg as text)
 	return "[msg]Planets: [length(planets)] | Sun: [length(needs_sun_update)] | Temp: [length(needs_temp_update)]"
 
-/datum/system/planets/proc/updateSunlight(datum/planet/P)
+/datum/system/planets/proc/updateSunlight(datum/planet/P) as null
 	var/new_brightness = P.sun["brightness"]
 	P.sun_holder.update_brightness(new_brightness, P.planet_floors || list())
 
@@ -89,12 +89,12 @@ SYSTEM_DEF(planets)
 	P.sun_holder.update_color(new_color)
 	SSlighting.update_sunlight(SSlighting.get_pshandler_planet(P))
 
-/datum/system/planets/proc/updateTemp(datum/planet/P)
+/datum/system/planets/proc/updateTemp(datum/planet/P) as null
 	//Set new temperatures
 	for(var/turf/open/fixed/wall/planetary/wall as anything in P.planet_walls)
 		heat_set_solid(wall, P.weather_holder.temperature)
 
-/datum/system/planets/proc/weather_disco_step(count)
+/datum/system/planets/proc/weather_disco_step(count as num) as null
 	for(var/datum/planet/P as anything in planets)
 		if(P.weather_holder)
 			P.weather_holder.change_weather(DEFAULTPICK(P.weather_holder.allowed_weather_types, null))

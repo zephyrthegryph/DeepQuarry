@@ -28,7 +28,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/snowmobile/random)
 	rolls(nameof(paint_color), PROC_REF(roll_paint_color))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/vehicle/train/engine/quadbike/snowmobile/random/proc/roll_paint_color(datum/roller/R)
+/obj/vehicle/train/engine/quadbike/snowmobile/random/proc/roll_paint_color(datum/roller/R) as text
 	return rgb(R.number(1, 255),R.number(1, 255),R.number(1, 255))
 
 CAPABILITIES(/obj/vehicle/train/engine/quadbike/snowmobile)
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/snowmobile)
 //Required for the riding datum to behave:
 
 /// Old MouseDrop_T: mobs buckle/unbuckle through the riding datum; anything else falls to the train's load.
-/obj/vehicle/train/engine/quadbike/snowmobile/proc/interaction_snowmobile_drag(datum/act/op/A)
+/obj/vehicle/train/engine/quadbike/snowmobile/proc/interaction_snowmobile_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(!ismob(C))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/vehicle/train/engine/quadbike/snowmobile)
 	return TRUE
 
 /// Old attack_hand: buckle yourself on, or off (replaces the train climb/unload).
-/obj/vehicle/train/engine/quadbike/snowmobile/proc/interaction_snowmobile_hand(datum/act/op/A)
+/obj/vehicle/train/engine/quadbike/snowmobile/proc/interaction_snowmobile_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user == load)
 		unload(load, user)

@@ -26,7 +26,7 @@
 
 
 
-/mob/living/simple_mob/horror/bradley/on_death(gibbed)
+/mob/living/simple_mob/horror/bradley/on_death(gibbed as num)
 	play_sfx(src, SFX_H_SOUNDS_MUMBLE)
 	..()
 

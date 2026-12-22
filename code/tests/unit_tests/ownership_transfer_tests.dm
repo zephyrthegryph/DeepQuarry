@@ -28,7 +28,7 @@ CAPABILITIES(/obj/own_transfer_test_holder)
 	w_class = ITEMSIZE_SMALL
 	var/dropped_count = 0
 
-/obj/item/own_transfer_test_widget/dropped(mob/user, equipping, slot)
+/obj/item/own_transfer_test_widget/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	dropped_count++
 
@@ -42,15 +42,15 @@ CAPABILITIES(/obj/own_transfer_test_holder)
 CAPABILITIES(/obj/item/storage/own_transfer_test_box)
 	owns_one(nameof(kept), on_destroy = ON_DESTROY_CONTAINED)
 
-/datum/unit_test/proc/own_transfer_setup()
+/datum/unit_test/proc/own_transfer_setup() as null
 	set_global("refuse_capture", list())
 	set_global("lifecycle_report_capture", list())
 
-/datum/unit_test/proc/own_transfer_teardown()
+/datum/unit_test/proc/own_transfer_teardown() as null
 	set_global("refuse_capture", null)
 	set_global("lifecycle_report_capture", null)
 
-/datum/unit_test/proc/own_transfer_reports()
+/datum/unit_test/proc/own_transfer_reports() as text
 	var/list/capture = GLOB.lifecycle_report_capture
 	return length(capture) ? json_encode(capture) : null
 

@@ -2,9 +2,9 @@
 // so a plain `==` check dropped those writes without publishing. The setter returns TRUE exactly when it published.
 
 /datum/tracked_null_fixture
-	var/count
-	var/text
-	var/flag
+	var/count //: num|null
+	var/text //: text|null
+	var/flag //: num|null
 
 
 /datum/unit_test/tracked_null_setter

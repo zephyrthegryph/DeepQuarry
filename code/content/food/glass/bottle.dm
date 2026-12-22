@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/reagent_containers/glass/bottle)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state), when = not(nameof(icon_state)))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/glass/bottle/proc/roll_icon_state(datum/roller/R)
+/obj/item/reagent_containers/glass/bottle/proc/roll_icon_state(datum/roller/R) as text
 	return "bottle-[R.number(1, 4)]"
 
 /// The filling in the colour of what it holds, the stopper while it is on, and a label.

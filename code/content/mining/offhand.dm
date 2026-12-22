@@ -10,7 +10,7 @@
 CAPABILITIES(/obj/item/offhand/crushergauntlets)
 	ref_one(nameof(linked))
 
-/obj/item/offhand/crushergauntlets/dropped(mob/user, equipping, slot)
+/obj/item/offhand/crushergauntlets/dropped(mob/user, equipping as num, slot as text)
 	SHOULD_CALL_PARENT(FALSE)
 	if(linked().wielded)
 		linked().ready_toggle(TRUE)

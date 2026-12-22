@@ -17,22 +17,22 @@
 				own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/climb/proc/run_gate()
+/datum/unit_test/climb/proc/run_gate() as null
 	return
 
 /// The floor `dx` east and `dy` north of the block's bottom left corner.
-/datum/unit_test/climb/proc/floor_at(dx, dy)
+/datum/unit_test/climb/proc/floor_at(dx as num, dy as num) as /turf
 	var/turf/origin = run_loc_floor_bottom_left
 	return locate(origin.x + dx, origin.y + dy, origin.z)
 
 /// A conscious person with hands, who cannot be knocked out by the test's passing time.
-/datum/unit_test/climb/proc/actor(turf/T)
+/datum/unit_test/climb/proc/actor(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || floor_at(0, 0))
 	H.enable_godmode()
 	return H
 
 /// The climber drags itself onto the structure, as a player does.
-/datum/unit_test/climb/proc/climb_it(mob/living/climber, atom/movable/S)
+/datum/unit_test/climb/proc/climb_it(mob/living/climber, atom/movable/S) as /datum/op_result
 	STATE_SET(climber, cooldowns, next_click, 0)
 	return test_drag(climber, climber, S)
 

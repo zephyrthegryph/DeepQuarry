@@ -1,0 +1,11 @@
+"a" = (/turf/simulated/floor,/area/space)
+"b" = (/obj/structure/filingcabinet/generated_station_compact,/turf/simulated/floor,/area/space)
+"c" = (/obj/structure/flora/pottedplant,/turf/simulated/floor,/area/space)
+"d" = (/obj/machinery/computer/crew,/turf/simulated/floor,/area/space)
+"e" = (/obj/machinery/computer/power_monitor,/turf/simulated/floor,/area/space)
+
+(1,1,1) = {"
+ede
+aaa
+bac
+"}

@@ -2,7 +2,7 @@
 
 // ---- cell bay ----
 
-CAPABILITY_TYPE(cell_bay, CAP_CELL_BAY, /datum/capability/lib/cell_bay, key = slot_var, slot_var = null, at = null, accepts = /obj/item/cell, starts = null, starts_args = null, fits = null)
+CAPABILITY_TYPE(cell_bay, CAP_CELL_BAY, /datum/capability/lib/cell_bay, key = slot_var, slot_var /*: text|null */ = null, at /*: text|null */ = null, accepts /*: path */ = /obj/item/cell, starts /*: path|text|null */ = null, starts_args /*: list(text = num|text|path)|null */ = null, fits /*: /datum/entry/part|null */ = null)
 
 /// A power cell slot over a holder var (`slot_var`, nameof(cell)), in space `at` when given: cell_bay.<var>.insert (a cell in hand goes in, when
 /// it `fits`: size_is(ITEMSIZE_NORMAL)) and cell_bay.<var>.take (an empty hand takes it out). Both are placed at(at), so the path decides: a
@@ -15,8 +15,8 @@ CAPABILITY_TYPE(cell_bay, CAP_CELL_BAY, /datum/capability/lib/cell_bay, key = sl
 MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 
 /datum/capability/lib/cell_bay/entries()
-	var/list/entries = list()
-	var/list/at_space = list()
+	var/list/entries /*: list(/datum/entry|null) */ = list()
+	var/list/at_space /*: list(/datum/entry|null) */ = list()
 	var/visible = slot_var
 	if(!isnull(at))
 		entries += entry_make(ENTRY_SPACE_SLOT, null, list("var" = slot_var, "space" = at))
@@ -30,7 +30,7 @@ MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 	return entries
 
 /// The charge meter (or the missing cell, when the bay can be seen into).
-/datum/capability/lib/cell_bay/proc/examine_cell(datum/act/A)
+/datum/capability/lib/cell_bay/proc/examine_cell(datum/act/A) as text
 	var/obj/item/cell/C = A.holder.get_var_by_name(slot_var)
 	if(!istype(C))
 		var/atom/holder = A.holder
@@ -53,7 +53,7 @@ MSG_DEF_SELF(cell_bay/missing, "The power cell is missing.")
 	return list(slot_var)
 
 /// The charge of A's cell bay in percent: 0 with no cell (never null).
-/proc/cell_charge_percent(atom/A)
+/proc/cell_charge_percent(atom/A) as num
 	READS_FROM()
 	var/datum/type_table/T = table_of(A)
 	for(var/key in T.caps)

@@ -117,3 +117,21 @@ replacing the source file.
 
 Run `python -m unittest discover -s tools/mapstudio -p test_engine.py` for
 transaction tests, then use the repo's map lint and mapmerge checks.
+
+
+## Reviewing generated expeditions
+
+Use an existing directory outside the checkout for STATION_REVIEW_DIR. The
+vg-layout test named funded_plans exports seed 41 at 40 credits for each brief.
+From the repository root run the following after that test, using the same
+directory for REVIEW.
+
+    python tools/mapstudio/station_sprites.py REVIEW
+    bash tools/machine_slots.sh run cargo -- cargo run --manifest-path verdigris/Cargo.toml -p vg-layout --example review_station -- REVIEW quarantine freight salvage listening customs
+    python tools/mapstudio/station_review.py REVIEW OUTPUT
+
+Leave SPRITE_SCALE at 2. Open review.html in OUTPUT beside its PNGs.
+The native renderer uses MapStudio fixture sprites and schematic floor styles.
+The inspector shows planned fixture anchors, including wall devices offset
+from their mounting tile. It does not run lighting, simulated machinery,
+post-placement repairs or other gameplay code.

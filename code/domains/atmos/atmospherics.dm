@@ -23,20 +23,20 @@ Pipelines + Other Objects -> Pipe network
 	var/connect_types = CONNECT_TYPE_REGULAR as num
 	var/piping_layer = PIPING_LAYER_DEFAULT as num // This will replace icon_connect_type at some point ~Leshana
 	var/icon_connect_type = "" as text //"-supply" or "-scrubbers"
-	var/construction_type = null // Type path of the pipe item when this is deconstructed.
+	var/construction_type = null /* Type path of the pipe item when this is deconstructed. */ //: path|null
 	var/pipe_state as text|null // icon_state as a pipe item
 
 	var/being_loaded = FALSE as num //If the atmos machinery is currently being loaded via a map_template
 
 	var/initialize_directions = 0 as num
-	var/pipe_color
+	var/pipe_color //: text|null
 
 	/// Node topology: foreign neighbours, relation views (cleared by the framework when a
 	/// neighbour dies). disconnect() is the domain unlink.
 	var/obj/machinery/atmospherics/node1
 	var/obj/machinery/atmospherics/node2
 	/// Optional material or layered composite retained through construction/deconstruction.
-	var/engineered_material_id
+	var/engineered_material_id //: text|null
 	var/material_liner_integrity = 100 as num
 	var/material_sorbed_moles = 0 as num
 	var/material_sorbed_thermal_energy = 0 as num
@@ -66,7 +66,7 @@ Pipelines + Other Objects -> Pipe network
 /// proto) is referenced, never adopted; an unowned mixture (a detached port share, a fresh
 /// port) becomes the holder's private copy. The private copy it replaces is deleted; a
 /// network's shared mixture is only let go (the network owns it).
-/proc/atmos_air_set(datum/holder, var_name, datum/gas_mixture/value)
+/proc/atmos_air_set(datum/holder, var_name as text, datum/gas_mixture/value) as /datum
 	. = atmos_air_assign(holder, var_name, value)
 	var/atom/A = holder
 	if(istype(A) && cap_of(A, CAP_GAS_WATCH))
@@ -74,7 +74,7 @@ Pipelines + Other Objects -> Pipe network
 	if(istype(A) && cap_of(A, CAP_SENSED))
 		sensed_rearm_all(A) // and a sensed()
 
-/proc/atmos_air_assign(datum/holder, var_name, datum/gas_mixture/value)
+/proc/atmos_air_assign(datum/holder, var_name as text, datum/gas_mixture/value) as /datum
 	var/datum/gas_mixture/old = holder.get_var_by_name(var_name)
 	if(old == value)
 		return value
@@ -85,22 +85,22 @@ Pipelines + Other Objects -> Pipe network
 		declare_report("atmospherics.dm: [holder.type].[var_name] refused the engine's value: it does not fit the var's declared type")
 	return value
 
-/obj/machinery/atmospherics/proc/engineered_material()
+/obj/machinery/atmospherics/proc/engineered_material() as /datum/material
 	return material_for_role(MATERIAL_ROLE_STRUCTURE) || (engineered_material_id ? get_material_by_name(engineered_material_id) : null)
 
-/obj/machinery/atmospherics/proc/supports_engineered_material()
+/obj/machinery/atmospherics/proc/supports_engineered_material() as num
 	return FALSE
 
 /obj/machinery/atmospherics/pipe/supports_engineered_material()
 	return TRUE
 
 /// A pipe with a drive (a power rating) is built to the pump template with the drive train's three sheets added (presets: they run before the init chain reads them).
-/obj/machinery/atmospherics/pipe/proc/drive_material_total(target)
+/obj/machinery/atmospherics/pipe/proc/drive_material_total(target) as num
 	if(material_template == /datum/material_template/pump)
 		return material_total
 	return material_total + 3 * SHEET_MATERIAL_AMOUNT
 
-/obj/machinery/atmospherics/pipe/proc/drive_material_template(target)
+/obj/machinery/atmospherics/pipe/proc/drive_material_template(target) /*returns: path*/
 	return /datum/material_template/pump
 
 /obj/machinery/atmospherics/examine(mob/user)
@@ -111,9 +111,9 @@ Pipelines + Other Objects -> Pipe network
 
 /// A pipe device takes its colour (or none it cannot show) and sets up its connection directions. Phase 0 (setup(early = TRUE)): the mapper's colour
 /// becomes pipe_color before /atom/Initialize() would apply it as an atom colour.
-/obj/machinery/atmospherics/proc/settle_pipe_color()
+/obj/machinery/atmospherics/proc/settle_pipe_color() as null
 	if(!pipe_color)
-		set_pipe_color(color)
+		set_pipe_color(text_or_null(color))
 	set_color(null)
 
 	if(!pipe_color_check(pipe_color))
@@ -124,16 +124,16 @@ Pipelines + Other Objects -> Pipe network
 	return icon(icon=initial(icon),icon_state=initial(icon_state))
 
 // This is used to set up what directions pipes will connect to.  Should be called inside New() and whenever a dir changes.
-/obj/machinery/atmospherics/proc/init_dir()
+/obj/machinery/atmospherics/proc/init_dir() as null
 	return
 
 // Get ALL initialize_directions - Some types (HE pipes etc) combine two vars together for this.
-/obj/machinery/atmospherics/proc/get_init_dirs()
+/obj/machinery/atmospherics/proc/get_init_dirs() as num
 	return initialize_directions
 
 // Get the direction each node is facing to connect.
 // It now returns as a list so it can be fetched nicely, each entry corresponds to node of same number.
-/obj/machinery/atmospherics/proc/get_node_connect_dirs()
+/obj/machinery/atmospherics/proc/get_node_connect_dirs() as /list /*returns: list(num)*/
 	return
 
 // Initializes nodes by looking at neighboring atmospherics machinery to connect to.
@@ -141,24 +141,37 @@ Pipelines + Other Objects -> Pipe network
 // When dynamically loading a map atmos_init is called by the maploader (initTemplateBounds proc)
 // But during initial world creation its called by the master_controller.
 // TODO - Consolidate these different ways of being called once SSatoms is created.
-/obj/machinery/atmospherics/proc/atmos_init()
+/obj/machinery/atmospherics/proc/atmos_init() as null
 	return
 
+/// The turf one cardinal step from `source` in stored map coordinates: where node discovery looks for a neighbouring pipe. Never
+/// get_step(): in the runtime that walks a dock seam and a closed hatch refuses it, so door density would decide pipe connectivity.
+/// A pipe that meets another across a docked face is paired by the dock transaction from both ports' registered sockets
+/// (rust_pipe_port_socket(), verdigris dock_pipes), and an edge found here that crosses a ship's hull is held by its cuts while
+/// the ship is away (local_grids.md "Dock transaction and services", Pipes).
+/proc/pipe_step(atom/source, direction as num) as /turf
+	var/turf/here = get_turf(source)
+	if(!here || !direction)
+		return null
+	var/dx = ((direction & EAST) ? 1 : 0) - ((direction & WEST) ? 1 : 0)
+	var/dy = ((direction & NORTH) ? 1 : 0) - ((direction & SOUTH) ? 1 : 0)
+	return locate(here.x + dx, here.y + dy, here.z)
+
 /** Check if target is an acceptable target to connect as a node from this machine. */
-/obj/machinery/atmospherics/proc/can_be_node(obj/machinery/atmospherics/target, node_num)
+/obj/machinery/atmospherics/proc/can_be_node(obj/machinery/atmospherics/target, node_num as num) as num
 	return (target.initialize_directions & get_dir(target,src)) && check_connectable(target) && target.check_connectable(src)
 
 /** Check if this machine is willing to connect with the target machine. */
-/obj/machinery/atmospherics/proc/check_connectable(obj/machinery/atmospherics/target)
+/obj/machinery/atmospherics/proc/check_connectable(obj/machinery/atmospherics/target) as num
 	return (src.connect_types & target.connect_types)
 
 MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shell.")
 
 /// A stack of material could be fitted at all.
-/obj/machinery/atmospherics/proc/material_fittable(datum/act/op/A)
+/obj/machinery/atmospherics/proc/material_fittable(datum/act/op/A) as num
 	return supports_engineered_material()
 
-/obj/machinery/atmospherics/proc/no_shell(datum/act/A)
+/obj/machinery/atmospherics/proc/no_shell(datum/act/A) /*returns: path*/
 	return (!engineered_material_id) ? null : MSG(atmospherics/has_shell)
 
 /obj/machinery/atmospherics/proc/painter_swallowed(datum/act/op/A) as num
@@ -175,7 +188,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	to_chat(A.actor, span_notice("You fit [material.display_name] onto [src]. Its actual geometry and operating conditions will determine performance."))
 	return OP_OK
 
-/obj/machinery/atmospherics/proc/add_underlay(turf/T, obj/machinery/atmospherics/node, direction, icon_connect_type)
+/obj/machinery/atmospherics/proc/add_underlay(turf/T, obj/machinery/atmospherics/node, direction as num|text, icon_connect_type as text) as null
 	if(node)
 		if(!T.is_plating() && node.level == 1 && istype(node, /obj/machinery/atmospherics/pipe))
 			//underlays += icon_manager.get_atmos_icon("underlay_down", direction, color_cache_name(node))
@@ -187,10 +200,10 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 		//underlays += icon_manager.get_atmos_icon("underlay_exposed", direction, pipe_color)
 		underlays += GLOB.icon_manager.get_atmos_icon("underlay", direction, color_cache_name(node), "exposed" + icon_connect_type)
 
-/obj/machinery/atmospherics/proc/update_underlays()
+/obj/machinery/atmospherics/proc/update_underlays() as num
 	return TRUE
 
-/obj/machinery/atmospherics/proc/color_cache_name(obj/machinery/atmospherics/node)
+/obj/machinery/atmospherics/proc/color_cache_name(obj/machinery/atmospherics/node) as text
 	//Don't use this for standard pipes
 	if(!istype(node))
 		return null
@@ -200,24 +213,24 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 /// Completion callback for deferred Rust gas transfers. Devices which queued a
 /// request must make their scheduling decision from the committed amount, not
 /// from the optimistic request calculated before shared-source clamping.
-/obj/machinery/atmospherics/proc/pump_transaction_committed(actual_moles)
+/obj/machinery/atmospherics/proc/pump_transaction_committed(actual_moles as num) as null
 	return
 
 /// Rebind and detach the gas-bearing ports owned by this machine. A connected
 /// pipenet has one authoritative mixture; the concrete component maps the
 /// relevant air1/air2/air_contents slots to it.
-/obj/machinery/atmospherics/proc/bind_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/proc/bind_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air) as null
 	return
 
-/obj/machinery/atmospherics/proc/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/obj/machinery/atmospherics/proc/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num) as null
 	return
 
 /// Optional external reservoir (portable canister/mecha) attached through a
 /// connector after the fixed pipe topology has been built.
-/obj/machinery/atmospherics/proc/attach_external_network_air(datum/pipe_network/reference)
+/obj/machinery/atmospherics/proc/attach_external_network_air(datum/pipe_network/reference) as null
 	return
 
-/proc/detached_pipenet_air(datum/gas_mixture/source, port_volume, network_volume)
+/proc/detached_pipenet_air(datum/gas_mixture/source, port_volume as num, network_volume as num) as /datum/gas_mixture
 	var/datum/gas_mixture/detached = new(max(port_volume, 1))
 	if(source && network_volume > 0 && port_volume > 0)
 		detached.copy_from_ratio(source, min(port_volume / network_volume, 1))
@@ -225,34 +238,34 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	return detached
 
 /// Generic connector interface shared by portable atmos devices and mecha.
-/atom/movable/proc/port_network_air()
+/atom/movable/proc/port_network_air() as /datum/gas_mixture
 	return null
 
-/atom/movable/proc/set_port_network_air(datum/gas_mixture/new_air)
+/atom/movable/proc/set_port_network_air(datum/gas_mixture/new_air) as num
 	return FALSE
 
-/obj/machinery/atmospherics/proc/build_network(new_attachment)
+/obj/machinery/atmospherics/proc/build_network(new_attachment) as /datum/pipe_network
 	// Compatibility entry point for construction and older callers. Rust is the
 	// only topology builder; this publishes stable ports and returns its wrapper.
 	rust_register_pipe_topology()
 	return return_network()
 
-/obj/machinery/atmospherics/proc/return_network(obj/machinery/atmospherics/reference)
+/obj/machinery/atmospherics/proc/return_network(obj/machinery/atmospherics/reference) as /datum/pipe_network
 	// Read-only compatibility view. This must never construct topology.
 	return null
 
-/obj/machinery/atmospherics/proc/reassign_network(datum/pipe_network/old_network, datum/pipe_network/new_network)
+/obj/machinery/atmospherics/proc/reassign_network(datum/pipe_network/old_network, datum/pipe_network/new_network) as num
 	// Used when two pipe_networks are combining
 
-/obj/machinery/atmospherics/proc/return_network_air(datum/pipe_network/reference)
+/obj/machinery/atmospherics/proc/return_network_air(datum/pipe_network/reference) as /list /*returns: list(/datum/gas_mixture)*/
 	// Return a list of gas_mixture(s) in the object
 	//		associated with reference pipe_network for use in rebuilding the networks gases list
 	// Is permitted to return null
 
-/obj/machinery/atmospherics/proc/disconnect(obj/machinery/atmospherics/reference)
+/obj/machinery/atmospherics/proc/disconnect(obj/machinery/atmospherics/reference) as null
 
 
-/obj/machinery/atmospherics/proc/can_unwrench()
+/obj/machinery/atmospherics/proc/can_unwrench() as num
 
 	return TRUE
 
@@ -270,11 +283,11 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	destroyed(src)
 
 // Return the neighboring nodes whose physical links must be refreshed during construction.
-/obj/machinery/atmospherics/proc/get_neighbor_nodes_for_init()
+/obj/machinery/atmospherics/proc/get_neighbor_nodes_for_init() as /list /*returns: list(/obj/machinery/atmospherics)*/
 	return null
 
 // Called on construction (i.e from pipe item) but not on initialization
-/obj/machinery/atmospherics/proc/on_construction(obj_color, set_layer)
+/obj/machinery/atmospherics/proc/on_construction(obj_color, set_layer as num) as null
 	wake_automatic_shutoff_valves()
 	set_pipe_color(obj_color)
 	setPipingLayer(set_layer)
@@ -284,13 +297,13 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	atmos_init()
 	if(QDELETED(src))
 		return // TODO - Eventually should get rid of the need for this.
-	var/list/nodes = get_neighbor_nodes_for_init()
+	var/list/nodes /*: list(/obj/machinery/atmospherics) */ = get_neighbor_nodes_for_init()
 	for(var/obj/machinery/atmospherics/A in nodes)
 		A.atmos_init()
 	rust_register_pipe_topology()
 
 // This sets our piping layer.  Hopefully its cool.
-/obj/machinery/atmospherics/proc/setPipingLayer(new_layer as num)
+/obj/machinery/atmospherics/proc/setPipingLayer(new_layer as num) as null
 	if(pipe_flags & (PIPING_DEFAULT_LAYER_ONLY|PIPING_ALL_LAYER))
 		new_layer = PIPING_LAYER_DEFAULT
 	piping_layer = new_layer
@@ -319,7 +332,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	if(pipe_flags & PIPING_ALL_LAYER)
 		connect_types = CONNECT_TYPE_REGULAR|CONNECT_TYPE_SUPPLY|CONNECT_TYPE_SCRUBBER|CONNECT_TYPE_FUEL|CONNECT_TYPE_AUX
 
-/obj/machinery/atmospherics/proc/unsafe_pressure_release(mob/user, pressures = null)
+/obj/machinery/atmospherics/proc/unsafe_pressure_release(mob/user, pressures = null as num) as null
 	if(!user)
 		return
 	if(!pressures)
@@ -339,7 +352,7 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 	user.throw_at(get_edge_target_turf(user, get_dir(src, user) || pick(GLOB.cardinal)), pressures / 250, pressures / 1250)
 
 /// Blows out a pipe, deconstructing it, breaking the floor and releasing all mobs crawling inside it
-/obj/machinery/atmospherics/proc/blowout(mob/user)
+/obj/machinery/atmospherics/proc/blowout(mob/user) as null
 	// Deconstruct turf
 	var/turf/our_turf = loc
 	if(!our_turf.is_plating() && istype(our_turf,/turf/simulated/floor)) //intact floor, pop the tile
@@ -364,17 +377,17 @@ MSG_DEF_SELF(atmospherics/has_shell, "It already has an engineered material shel
 /// by hand: the node relations are tracked and named in the device's rust_push(). What the Rust law reads is not pushed here: the
 /// settings are the component's own, and its running input follows the power switch and the machine's operability through
 /// pipe_device_port().
-/obj/machinery/atmospherics/proc/rust_device_dirty()
+/obj/machinery/atmospherics/proc/rust_device_dirty() as null
 	native_resync(src)
 
 /// What the device's Rust component takes as its running input changed (power, maintenance, emp, the power switch): it is pushed.
-/obj/machinery/atmospherics/proc/pipe_port_resync(datum/act/A)
+/obj/machinery/atmospherics/proc/pipe_port_resync(datum/act/A) as null
 	rust_push_running()
 
 /// Pushes every input DM owns to the device's Rust component (a device with more than its running input overrides this).
-/obj/machinery/atmospherics/proc/rust_push_inputs()
+/obj/machinery/atmospherics/proc/rust_push_inputs() as null
 	rust_push_running()
 
 /// Pushes the device's running input to its Rust component (a device with a flow law there overrides this: push_running(<kind>_input_running())).
-/obj/machinery/atmospherics/proc/rust_push_running()
+/obj/machinery/atmospherics/proc/rust_push_running() as null
 	return

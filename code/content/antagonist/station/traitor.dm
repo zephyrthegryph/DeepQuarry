@@ -22,7 +22,7 @@
 CAPABILITIES(/datum/antagonist/traitor)
 	op("spawn_uplink", topic("spawn_uplink", arg("spawn_uplink", schema_ref(/mob/living/carbon/human), optional = TRUE)), needs(req_rights(R_ADMIN|R_EVENT)), then(PROC_REF(topic_spawn_uplink)))
 
-/datum/antagonist/traitor/proc/topic_spawn_uplink(datum/act/op/A, href_spawn_uplink)
+/datum/antagonist/traitor/proc/topic_spawn_uplink(datum/act/op/A, href_spawn_uplink /*: /mob/living/carbon/human */) as null
 	spawn_uplink(href_spawn_uplink)
 
 /datum/antagonist/traitor/create_objectives(datum/mind/traitor)
@@ -99,7 +99,7 @@ CAPABILITIES(/datum/antagonist/traitor)
 	//Begin code phrase.
 	give_codewords(traitor_mob)
 
-/datum/antagonist/traitor/proc/give_codewords(mob/living/traitor_mob)
+/datum/antagonist/traitor/proc/give_codewords(mob/living/traitor_mob) as null
 	to_chat(traitor_mob, span_underline(span_bold("Your employers provided you with the following information on how to identify possible allies:")))
 	to_chat(traitor_mob, span_bold("Code Phrase") + ": " + span_danger("[SSantag.syndicate_code_phrase]"), type = MESSAGE_TYPE_INFO)
 	to_chat(traitor_mob, span_bold("Code Response") + ": " + span_danger("[SSantag.syndicate_code_response]"), type = MESSAGE_TYPE_INFO)
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/antagonist/traitor)
 	traitor_mob.mind.store_memory(span_bold("Code Response") + ": [SSantag.syndicate_code_response]")
 	to_chat(traitor_mob, "Use the code words, preferably in the order provided, during regular conversation, to identify other agents. Proceed with caution, however, as everyone is a potential foe.")
 
-/datum/antagonist/traitor/proc/spawn_uplink(mob/living/carbon/human/traitor_mob)
+/datum/antagonist/traitor/proc/spawn_uplink(mob/living/carbon/human/traitor_mob) as null
 	if(!istype(traitor_mob))
 		return
 
@@ -149,14 +149,14 @@ CAPABILITIES(/datum/antagonist/traitor)
 		// generate list of radio freqs
 		var/obj/item/radio/target_radio = R
 		var/freq = PUBLIC_LOW_FREQ
-		var/list/freqlist = list()
+		var/list/freqlist /*: list(null|num) */ = list()
 		while (freq <= PUBLIC_HIGH_FREQ)
 			if (freq < 1451 || freq > PUB_FREQ)
 				freqlist += freq
 			freq += 2
 			if ((freq % 2) == 0)
 				freq += 1
-		freq = freqlist[rand(1, freqlist.len)]
+		freq = num_or_null(pick(freqlist))
 		new /obj/item/uplink/hidden(R) // the uplink sits in the radio's contents (item_hidden_uplink() finds it there)
 		target_radio.traitor_frequency = freq
 		to_chat(traitor_mob, "A portable object teleportation relay has been installed in your [R.name] [loc]. Simply dial the frequency [format_frequency(freq)] to unlock its hidden features.")
@@ -171,7 +171,7 @@ CAPABILITIES(/datum/antagonist/traitor)
 		to_chat(traitor_mob, "A portable object teleportation relay has been installed in your [R.name] [loc]. Simply enter the code \"[pda_pass]\" into the ringtone select to unlock its hidden features.")
 		traitor_mob.mind.store_memory(span_bold("Uplink Passcode:") + " [pda_pass] ([R.name] [loc]).")
 
-/datum/antagonist/traitor/proc/add_law_zero(mob/living/silicon/ai/killer)
+/datum/antagonist/traitor/proc/add_law_zero(mob/living/silicon/ai/killer) as null
 	var/law = "Accomplish your objectives at all costs. You may ignore all other laws."
 	var/law_borg = "Accomplish your AI's objectives at all costs. You may ignore all other laws."
 	to_chat(killer, span_bold("Your laws have been changed!"))

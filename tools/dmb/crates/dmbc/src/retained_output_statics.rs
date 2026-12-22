@@ -48,12 +48,24 @@ fn procedure_of(unit: UnitIdentity) -> ProcedureIdentity {
 pub(crate) fn plan(
     units: &[UnitIdentity],
     facts: &crate::startup::StartupFacts,
+    previous: Option<&dm_tree::procedure_statics::StaticInventory>,
     tables: &LinkTables,
     evaluator: &dyn crate::initializer_policy::CapturedInitializerEvaluator,
     symbols: &dm_ir::SymbolTable,
     debug_defined: bool,
 ) -> Result<StaticPlan, String> {
     let procedures: HashSet<ProcedureIdentity> = units.iter().copied().map(procedure_of).collect();
+    // Keep the existing startup code only for the exact same declaration
+    // ledger and resolution context. New/edited static expressions still go
+    // through the full classifier, including the conservative fallback.
+    if previous.is_some_and(|old| old.declarations().eq(facts.static_inventory().declarations()))
+        && facts.static_inventory().declarations().all(|d| {
+            !procedures.contains(&d.identity.procedure)
+                || tables.assignments().contains_key(&Key::ProcedureStatic(d.identity))
+        })
+    {
+        return Ok(StaticPlan::default());
+    }
     let mut declarations = Vec::new();
     let mut writes = Vec::new();
     for declaration in facts.static_inventory().declarations() {

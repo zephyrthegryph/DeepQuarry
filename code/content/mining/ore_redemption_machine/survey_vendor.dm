@@ -125,6 +125,6 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor/survey)
 	var/datum/money_account/account = get_account(target.associated_account_number)
 	return account?.money || 0
 
-/obj/machinery/mineral/equipment_vendor/survey/remove_points(obj/item/card/id/target, amt)
+/obj/machinery/mineral/equipment_vendor/survey/remove_points(obj/item/card/id/target, amt as num)
 	var/datum/money_account/account = get_account(target.associated_account_number)
 	return account?.debit(amt, name, "Exploration equipment purchase", name)

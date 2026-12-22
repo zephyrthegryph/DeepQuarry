@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/toxin/mold/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/mold/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(prob(5))
 		M.vomit()

@@ -98,7 +98,7 @@
 	press(H, C, "adjust_power", list("value" = 4))
 
 // Public sequencer swipes pin the legacy declarations before replacement.
-/datum/unit_test/hc_computers/proc/hc_emag(mob/living/carbon/human/H)
+/datum/unit_test/hc_computers/proc/hc_emag(mob/living/carbon/human/H) as /obj/item/card/emag
 	var/obj/item/card/emag/E = allocate(/obj/item/card/emag, hc_side())
 	E.set_uses(8)
 	TEST_ASSERT(H.put_in_active_hand(E), "the sequencer is held for an actual click")
@@ -264,7 +264,7 @@
 /// only the "no client" close of shared_tgui_interaction is skipped, since a test world has no client to give a mob.
 /mob/living/carbon/human/fixture_tgui_transport
 
-/mob/living/carbon/human/fixture_tgui_transport/shared_tgui_interaction(src_object)
+/mob/living/carbon/human/fixture_tgui_transport/shared_tgui_interaction(src_object /*: /datum */)
 	if(stat)
 		return STATUS_DISABLED
 	if(incapacitated())
@@ -381,7 +381,7 @@
 
 /datum/unit_test/hc_computers/skills_public_window_contact_gate
 	var/list/contact_levels_before
-/datum/unit_test/hc_computers/skills_public_window_contact_gate/proc/restore_contact_levels()
+/datum/unit_test/hc_computers/skills_public_window_contact_gate/proc/restore_contact_levels() as null
 	using_map.contact_levels = contact_levels_before
 /datum/unit_test/hc_computers/skills_public_window_contact_gate/run_gate()
 	TEST_ASSERT(using_map, "the test world supplies a real map policy")

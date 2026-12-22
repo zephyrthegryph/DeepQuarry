@@ -109,6 +109,10 @@
 }
 
 .column-title,
+.column-title--status {
+  padding-left: 6px;
+}
+
 .column-tabs {
   flex: 1;
   min-width: 0;

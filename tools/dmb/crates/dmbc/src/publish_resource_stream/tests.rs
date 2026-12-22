@@ -156,8 +156,14 @@ fn resource_only_admission_ignores_unrelated_pair_and_rejects_archive_tamper() {
         .join("fluffstation.dmb");
     // A previous executable is not part of resource-only authority.
     eviction::unlink_immutable(&old_dmb).unwrap();
+    // Authentication cannot wait behind a publisher for another pair.
+    let publication = store.lock().unwrap();
     let pin = store.verify_resource_pinned(identity, true).unwrap();
+    let contender = store.resource_pin_file(identity).unwrap();
+    assert!(fs2::FileExt::try_lock_exclusive(&contender).is_err());
     drop(pin);
+    fs2::FileExt::try_lock_exclusive(&contender).unwrap();
+    drop((contender, publication));
     let path = resource_path(&store, identity);
     eviction::unlink_immutable(&path).unwrap();
     fs::write(&path, vec![0; identity.bytes as usize]).unwrap();

@@ -22,7 +22,7 @@
 /datum/gear/uniform/cheongsam/New()
 	..()
 	var/list/cheongasms = list()
-	for(var/obj/item/clothing/under/cheongsam/cheongasm_type as anything in typesof(/obj/item/clothing/under/cheongsam))
+	for(var/obj/item/clothing/under/cheongsam/cheongasm_type /*: path /obj/item/clothing/under/cheongsam */ as anything in typesof(/obj/item/clothing/under/cheongsam))
 		cheongasms[initial(cheongasm_type.name)] = cheongasm_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(cheongasms)))
 
@@ -34,7 +34,7 @@
 /datum/gear/uniform/croptop/New()
 	..()
 	var/list/croptops = list()
-	for(var/obj/item/clothing/under/croptop/croptop_type as anything in typesof(/obj/item/clothing/under/croptop))
+	for(var/obj/item/clothing/under/croptop/croptop_type /*: path /obj/item/clothing/under/croptop */ as anything in typesof(/obj/item/clothing/under/croptop))
 		croptops[initial(croptop_type.name)] = croptop_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(croptops)))
 
@@ -57,7 +57,7 @@
 /datum/gear/uniform/jumpsuit/New()
 	..()
 	var/list/jumpclothes = list()
-	for(var/obj/item/clothing/under/color/jumps as anything in typesof(/obj/item/clothing/under/color))
+	for(var/obj/item/clothing/under/color/jumps /*: path /obj/item/clothing/under/color */ as anything in typesof(/obj/item/clothing/under/color))
 		jumpclothes[initial(jumps.name)] = jumps
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(jumpclothes)))
 
@@ -85,7 +85,7 @@
 	..()
 	var/list/skirts = list()
 	for(var/skirt in (typesof(/obj/item/clothing/under/skirt)))
-		var/obj/item/clothing/under/skirt/skirt_type = skirt
+		var/obj/item/clothing/under/skirt/skirt_type /*: path /obj/item/clothing/under/skirt */ = skirt
 		skirts[initial(skirt_type.name)] = skirt_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(skirts)))
 
@@ -107,7 +107,7 @@
 /datum/gear/uniform/shorts/New()
 	..()
 	var/list/shorts = list()
-	for(var/obj/item/clothing/under/pants/short_type as anything in typesof(/obj/item/clothing/under/shorts))
+	for(var/obj/item/clothing/under/pants/short_type /*: path /obj/item/clothing/under/pants */ as anything in typesof(/obj/item/clothing/under/shorts))
 		shorts[initial(short_type.name)] = short_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(shorts)))
 
@@ -118,7 +118,7 @@
 /datum/gear/uniform/suit/lawyer/New()
 	..()
 	var/list/lsuits = list()
-	for(var/obj/item/clothing/suit/lsuit_type as anything in typesof(/obj/item/clothing/under/lawyer))
+	for(var/obj/item/clothing/suit/lsuit_type /*: path /obj/item/clothing/suit */ as anything in typesof(/obj/item/clothing/under/lawyer))
 		lsuits[initial(lsuit_type.name)] = lsuit_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(lsuits)))
 
@@ -129,8 +129,8 @@
 /datum/gear/uniform/suit/suit_jacket/New()
 	..()
 	var/list/msuits = list()
-	for(var/msuit in typesof(/obj/item/clothing/under/suit_jacket))
-		var/obj/item/clothing/suit/msuit_type = msuit
+	for(var/msuit /*: path /obj/item/clothing/under/suit_jacket */ in typesof(/obj/item/clothing/under/suit_jacket))
+		var/obj/item/clothing/suit/msuit_type /*: path /obj/item/clothing/suit */ = msuit
 		msuits[initial(msuit_type.name)] = msuit_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(msuits)))
 
@@ -175,7 +175,7 @@
 /datum/gear/uniform/scrub/New()
 	..()
 	var/list/scrubs = list()
-	for(var/obj/item/clothing/under/rank/medical/scrubs/scrub_type as anything in typesof(/obj/item/clothing/under/rank/medical/scrubs))
+	for(var/obj/item/clothing/under/rank/medical/scrubs/scrub_type /*: path /obj/item/clothing/under/rank/medical/scrubs */ as anything in typesof(/obj/item/clothing/under/rank/medical/scrubs))
 		scrubs[initial(scrub_type.name)] = scrub_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(scrubs)))
 
@@ -254,7 +254,7 @@
 /datum/gear/uniform/dresses/maid/New()
 	..()
 	var/list/maids = list()
-	for(var/obj/item/clothing/under/dress/maid/maid_type as anything in typesof(/obj/item/clothing/under/dress/maid))
+	for(var/obj/item/clothing/under/dress/maid/maid_type /*: path /obj/item/clothing/under/dress/maid */ as anything in typesof(/obj/item/clothing/under/dress/maid))
 		maids[initial(maid_type.name)] = maid_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(maids)))
 
@@ -308,7 +308,7 @@
 
 /datum/gear/uniform/overalls/New()
 	..()
-	var/list/overalls = list(
+	var/list/overalls /*: list(text = path) */ = list(
 	"Laborer's Overalls" = /obj/item/clothing/under/overalls,
 	"Sleek Overalls" = /obj/item/clothing/under/overalls/sleek,
 	"Workman Overalls" = /obj/item/clothing/under/overalls/service,
@@ -515,7 +515,7 @@
 
 /datum/gear/uniform/cowboy_outfits/New()
 	..()
-	var/list/cowboy_outfits = list(
+	var/list/cowboy_outfits /*: list(text = path) */ = list(
 	"Patterned Cowboy Outfit" = /obj/item/clothing/under/cowboy,
 	"Tan Cowboy Outfit" = /obj/item/clothing/under/cowboy/tan,
 	"Brown Cowboy Outfit" = /obj/item/clothing/under/cowboy/brown,
@@ -568,7 +568,7 @@
 
 /datum/gear/uniform/skinsuits/New()
 	..()
-	var/list/skinsuits = list(
+	var/list/skinsuits /*: list(text = path) */ = list(
 	"skinsuit"=/obj/item/clothing/under/skinsuit,
 	"feminine skinsuit"=/obj/item/clothing/under/skinsuit/fem,
 	"gray skinsuit"=/obj/item/clothing/under/skinsuit/gray,
@@ -589,7 +589,7 @@
 
 /datum/gear/uniform/turtlebaggys/New()
 	..()
-	var/list/turtlebaggys = list(
+	var/list/turtlebaggys /*: list(text = path|text) */ = list(
 	"cream baggy turtleneck"=/obj/item/clothing/under/turtlebaggy,
 	"feminine cream baggy turtleneck" = "cream_fem",
 	"purple baggy turtleneck" = "purple",
@@ -612,7 +612,7 @@
 
 /datum/gear/uniform/bigsweaters/New()
 	..()
-	var/list/bigsweaters = list(
+	var/list/bigsweaters /*: list(text = path) */ = list(
 	"cableknit sweater"=/obj/item/clothing/under/bigsweater,
 	"keyhole sweater"=/obj/item/clothing/under/bigsweater/keyhole
 	)
@@ -640,7 +640,7 @@
 
 /datum/gear/uniform/tabarddress/New()
 	..()
-	var/list/tabarddress = list(
+	var/list/tabarddress /*: list(text = path) */ = list(
 	"white tabard-dress"=/obj/item/clothing/under/dress/tabard,
 	"black tabard-dress"=/obj/item/clothing/under/dress/tabard/black
 	)
@@ -654,7 +654,7 @@
 
 /datum/gear/uniform/bunnysuit/New()
 	..()
-	var/list/bunnysuit = list(
+	var/list/bunnysuit /*: list(text = text) */ = list(
 	"bunnysuit"=VARIANT(/obj/item/clothing/under/bunnysuit),
 	"maid bunnysuit"=VARIANT(/obj/item/clothing/under/bunnysuit_maid),
 	"reverse bunnysuit"=VARIANT(/obj/item/clothing/under/reverse_bunnysuit),
@@ -734,7 +734,7 @@ Talon jumpsuit
 
 /datum/gear/uniform/summerdress/New()
 	..()
-	var/list/dresses = list(
+	var/list/dresses /*: list(text = path) */ = list(
 		"black and white" = /obj/item/clothing/under/summerdress,
 		"blue and white" = /obj/item/clothing/under/summerdress/blue,
 		"red and white" = /obj/item/clothing/under/summerdress/red
@@ -750,7 +750,7 @@ Talon jumpsuit
 /datum/gear/uniform/altevian/New()
 	..()
 	var/list/pants = list()
-	for(var/obj/item/clothing/under/pants/altevian/pants_type as anything in typesof(/obj/item/clothing/under/pants/altevian))
+	for(var/obj/item/clothing/under/pants/altevian/pants_type /*: path /obj/item/clothing/under/pants/altevian */ as anything in typesof(/obj/item/clothing/under/pants/altevian))
 		pants[initial(pants_type.name)] = pants_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(pants)))
 
@@ -762,8 +762,8 @@ Talon jumpsuit
 /datum/gear/uniform/f_jumpsuit_alt/New()
 	..()
 	var/list/jumpsuits = list()
-	for(var/jumpsuit_style in typesof(/obj/item/clothing/under/color/fjumpsuit))
-		var/obj/item/clothing/under/color/fjumpsuit/jumpsuit = jumpsuit_style
+	for(var/jumpsuit_style /*: path /obj/item/clothing/under/color/fjumpsuit */ in typesof(/obj/item/clothing/under/color/fjumpsuit))
+		var/obj/item/clothing/under/color/fjumpsuit/jumpsuit /*: path /obj/item/clothing/under/color/fjumpsuit */ = jumpsuit_style
 		jumpsuits[initial(jumpsuit.name)] = jumpsuit
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/variant(sortAssoc(jumpsuits)))
 
@@ -791,7 +791,7 @@ Talon jumpsuit
 
 /datum/gear/uniform/coloredskirts/New()
 	..()
-	var/list/skirts = list(
+	var/list/skirts /*: list(text = path|text) */ = list(
 	"casual skirt"=/obj/item/clothing/under/skirt/colorable,
 	"puffy skirt"=VARIANT(/obj/item/clothing/under/skirt/colorable/puffy),
 	"skater skirt"=VARIANT(/obj/item/clothing/under/skirt/colorable/skater),

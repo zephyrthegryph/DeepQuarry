@@ -21,7 +21,7 @@
 /datum/reagent/bullvalene
 	immune_species_blood = SPECIES_TAG_BIT(IS_SLIME) | SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/bullvalene/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/bullvalene/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Repair is the treatment_tags profile; the catalysis toxifies the host
 	// while it has something to convert.
 	if(M.injury_load(INJURY_CATEGORY_PHYSICAL) || M.injury_load(INJURY_CATEGORY_THERMAL) || M.oxygen_debt())

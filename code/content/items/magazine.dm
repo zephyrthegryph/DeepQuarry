@@ -4,8 +4,8 @@
 	icon = 'icons/obj/magazine.dmi'
 	icon_state = "magazine"
 
-	var/headline
-	var/static/list/tabloid_publishers = list(
+	var/headline //: text|null
+	var/static/list/tabloid_publishers = list( //: list(text)
 		"\improper Solar Enquirer",
 		"\improper Stellar Examiner",
 		"\improper Antares Daily",
@@ -13,7 +13,7 @@
 		"\improper Spiral"
 	)
 
-	var/static/list/tabloid_headlines = list(
+	var/static/list/tabloid_headlines = list( //: list(text)
 		"NARCOALGORITHMS: ARE YOUR CHILDREN SAFE?",
 		"ARE GMO HUMANS POISONOUS IN BED?",
 		"TOP 10 REASONS WHY OTHER SPECIES ARE A HOAX",
@@ -70,10 +70,10 @@
 	)
 
 /// Rolled before init (rolls()): one of the magazine sheet's covers.
-/obj/item/tabloid/proc/roll_icon_state(datum/roller/R)
+/obj/item/tabloid/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(icon_states_fast('icons/obj/magazine.dmi'))
 
-/obj/item/tabloid/examine(mob/user, distance)
+/obj/item/tabloid/examine(mob/user, distance as num)
 	. = ..()
 	if(headline)
 		to_chat(user, "The headline screams, \"[headline]\"")
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/tabloid)
 	rolls(nameof(headline), pick_one(tabloid_headlines))
 	rolls(nameof(name), pick_one(tabloid_publishers))
 
-/obj/item/tabloid/proc/tabloid_read_requested(datum/act/op/A)
+/obj/item/tabloid/proc/tabloid_read_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, others = span_notice("%U% leafs idly through %T%."))
 	if(headline)

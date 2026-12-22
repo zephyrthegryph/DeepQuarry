@@ -20,21 +20,21 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics/soil)
 		soil_destroy_confirms(), begins(MSG(soil/disperse_begin)), wait(5 SECONDS), then(PROC_REF(dispersed)))
 
 /// "Do you want to destroy the growplot?": a yes/no whose "no" ends the op before the work starts.
-/proc/soil_destroy_confirms()
+/proc/soil_destroy_confirms() as /datum/entry/part
 	return part_make(/datum/entry/part/asks, list("type" = /datum/prompt/yes_no, "fields" = list("question" = "Do you want to destroy the growplot?", "title" = "Destroy growplot?", "timeout" = 0),
 		"step" = "destroy", "resume" = CAPTURE, "keeps" = WAIT_KEEPS_DEFAULT, "confirms" = TRUE))
 
-/obj/machinery/portable_atmospherics/hydroponics/soil/proc/nothing_happens(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/soil/proc/nothing_happens(datum/act/op/A) as null
 	return
 
-/obj/machinery/portable_atmospherics/hydroponics/soil/proc/fill_in_done(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/soil/proc/fill_in_done(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_notice("%U% fills in %T%."))
 	consume(src, A.actor)
 
-/obj/machinery/portable_atmospherics/hydroponics/soil/proc/nothing_growing(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/soil/proc/nothing_growing(datum/act/op/A) /*returns: path*/
 	return (!seed) ? null : MSG(soil/growing)
 
-/obj/machinery/portable_atmospherics/hydroponics/soil/proc/dispersed(datum/act/op/A)
+/obj/machinery/portable_atmospherics/hydroponics/soil/proc/dispersed(datum/act/op/A) as null
 	dissolved(src, A.actor)
 
 /obj/machinery/portable_atmospherics/hydroponics/soil/CanPass()
@@ -58,14 +58,14 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics/soil/invisible)
 /obj/machinery/portable_atmospherics/hydroponics/soil/invisible/var/datum/seed/seed_at_make
 
 /// Invisible soil is not made on open turf.
-/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/proc/not_on_open_turf()
+/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/proc/not_on_open_turf() as num
 	return !isopenturf(loc)
 
-/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/proc/soil_invisible_setup()
+/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/proc/soil_invisible_setup() as null
 	proto_set(src, nameof(seed), seed_shareable(seed_at_make))
 	set_dead(0)
 	set_age(1)
-	set_health(seed.get_trait(TRAIT_ENDURANCE))
+	set_health(num_or_null(seed.get_trait(TRAIT_ENDURANCE)))
 	STAMP(src, lastcycle, CLOCK_WORLD)
 	check_health()
 
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/hydroponics/soil/invisible)
 	return ..()
 
 // plants it masked become visible again.
-/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/on_destroy(force)
+/obj/machinery/portable_atmospherics/hydroponics/soil/invisible/on_destroy(force as num)
 	// Check if we're masking a decal that needs to be visible again.
 	for(var/obj/effect/plant/plant in get_turf(src))
 		if(plant.invisibility == INVISIBILITY_MAXIMUM)

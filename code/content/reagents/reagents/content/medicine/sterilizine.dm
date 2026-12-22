@@ -13,7 +13,7 @@
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_CORROSIVE = 1, INJURY_TOXIN = 2))
 	species_injuries_touch = alist(IS_SLIME = alist(INJURY_CORROSIVE = 1, INJURY_TOXIN = 2))
 
-/datum/reagent/sterilizine/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/sterilizine/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	M.adjust_germ_level(-removed * 20)
 	// It stings: a little pain where it touches.
 	var/sting = M.injure(INJURY_PAIN, removed * STERILIZINE_STING_PER_UNIT, source = src, flags = INJURE_SILENT)
@@ -40,7 +40,7 @@
 		var/turf/simulated/S = T
 		S.dirt = -50
 
-/datum/reagent/sterilizine/touch_mob(mob/living/L, amount)
+/datum/reagent/sterilizine/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		if(istype(L, /mob/living/simple_mob/slime))

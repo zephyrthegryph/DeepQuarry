@@ -7,10 +7,10 @@
 	w_class = ITEMSIZE_SMALL
 	var/can_use = 1 as num
 	var/obj/effect/dummy/chameleon/active_dummy = null
-	var/saved_item = /obj/item/trash/cigbutt
+	var/saved_item = /obj/item/trash/cigbutt //: path|null
 	var/icon/saved_icon = 'icons/inventory/face/item.dmi'
 	var/saved_icon_state = "cigbutt" as text
-	var/saved_overlays
+	var/saved_overlays //: list(/image|/mutable_appearance|text|/icon)|null
 
 
 CAPABILITIES(/obj/item/chameleon)
@@ -21,7 +21,7 @@ CAPABILITIES(/obj/item/chameleon)
 	owns_one(nameof(active_dummy), /obj/effect/dummy/chameleon)
 	op("disguise", in_hand(), label("Toggle chameleon disguise"), then(PROC_REF(projector_activation_requested)))
 
-/obj/item/chameleon/dropped(mob/user, equipping, slot)
+/obj/item/chameleon/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	disrupt()
@@ -32,11 +32,11 @@ CAPABILITIES(/obj/item/chameleon)
 	disrupt()
 	..()
 
-/obj/item/chameleon/proc/projector_activation_requested(datum/act/op/A)
+/obj/item/chameleon/proc/projector_activation_requested(datum/act/op/A) as num
 	toggle(A.actor)
 	return OP_OK
 
-/obj/item/chameleon/afterattack(atom/target, mob/user, proximity)
+/obj/item/chameleon/afterattack(atom/target, mob/user, proximity as num)
 	if(!proximity) return
 	if(!active_dummy)
 		if(istype(target,/obj/item) && !istype(target, /obj/item/disk/nuclear))
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/chameleon)
 			saved_icon_state = target.icon_state
 			saved_overlays = target.overlays
 
-/obj/item/chameleon/proc/toggle(mob/user)
+/obj/item/chameleon/proc/toggle(mob/user) as null
 	if(!can_use || !saved_item) return
 	if(active_dummy)
 		eject_all()
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/chameleon)
 		flick("emppulse",T)
 		T.expire(0.8 SECONDS)
 
-/obj/item/chameleon/proc/disrupt(delete_dummy = 1)
+/obj/item/chameleon/proc/disrupt(delete_dummy = 1 as num) as null
 	if(active_dummy)
 		fx_sparks(src, 5, FALSE)
 		eject_all()
@@ -84,10 +84,10 @@ CAPABILITIES(/obj/item/chameleon)
 		can_use = 0
 		after(src, 5 SECONDS, PROC_REF(allow_use))
 
-/obj/item/chameleon/proc/allow_use()
+/obj/item/chameleon/proc/allow_use() as null
 	can_use = 1
 
-/obj/item/chameleon/proc/eject_all()
+/obj/item/chameleon/proc/eject_all() as null
 	for(var/atom/movable/A in active_dummy)
 		A.forceMove(get_turf(active_dummy))
 
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/chameleon)
 	var/can_move = 1 as num
 	var/obj/item/chameleon/master = null
 
-/obj/effect/dummy/chameleon/proc/activate(obj/O, mob/M, new_icon, new_iconstate, new_overlays, obj/item/chameleon/C)
+/obj/effect/dummy/chameleon/proc/activate(obj/O, mob/M, new_icon /*: /icon */, new_iconstate as text, new_overlays, obj/item/chameleon/C) as null
 	name = O.name
 	desc = O.desc
 	set_icon(new_icon)
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/item/chameleon)
 	rel_set(src, nameof(master), C)
 	rel_set(master, nameof(master.active_dummy), src)
 
-/obj/effect/dummy/chameleon/proc/interaction_disrupt(datum/act/op/A)
+/obj/effect/dummy/chameleon/proc/interaction_disrupt(datum/act/op/A) as num
 	for(var/mob/M in contents_of(src))
 		to_chat(M, span_warning("Your chameleon-projector deactivates."))
 	master.disrupt()
@@ -124,16 +124,16 @@ CAPABILITIES(/obj/effect/dummy/chameleon)
 	ref_one(nameof(master), /obj/item/chameleon)
 
 /// A blast or a round drops the disguise, and the hit stops there.
-/obj/effect/dummy/chameleon/proc/chameleon_disrupted(datum/act/A)
+/obj/effect/dummy/chameleon/proc/chameleon_disrupted(datum/act/A) as num
 	for(var/mob/M in contents_of(src))
 		to_chat(M, span_warning("Your chameleon-projector deactivates."))
 	master.disrupt()
 	return OP_OK
 
-/obj/effect/dummy/chameleon/proc/allow_move()
+/obj/effect/dummy/chameleon/proc/allow_move() as null
 	can_move = 1
 
-/obj/effect/dummy/chameleon/relaymove(mob/user, direction)
+/obj/effect/dummy/chameleon/relaymove(mob/user, direction as num)
 	if(istype(loc, /turf/space)) return //No magical space movement!
 
 	if(can_move)

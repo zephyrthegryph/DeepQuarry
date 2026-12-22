@@ -7,7 +7,7 @@
 
 /datum/gear/uniform/gestalt_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Sleek, standard"=/obj/item/clothing/under/gestalt/sleek,
 		"Sleek, skirt"=/obj/item/clothing/under/gestalt/sleek_skirt,
 		"Sleek, feminine"=/obj/item/clothing/under/gestalt/sleek_fem,

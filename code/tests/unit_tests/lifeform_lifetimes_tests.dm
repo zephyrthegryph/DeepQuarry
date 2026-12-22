@@ -24,7 +24,7 @@ CAPABILITIES(/datum/life_window)
 	lives_while(nameof(wanted))
 	on_ending(PROC_REF(ending))
 
-/datum/life_window/proc/ending(cause, datum/by)
+/datum/life_window/proc/ending(cause, datum/by) as null
 	LAZYADD(endings, cause)
 	GLOB.life_endings += cause
 
@@ -34,7 +34,7 @@ GLOBAL_LIST_EMPTY(life_heard)
 /obj/item/fixture_life_cell
 	name = "life cell"
 
-/datum/life_listener/proc/heard(datum/act/notice/A)
+/datum/life_listener/proc/heard(datum/act/notice/A) as null
 	var/datum/notice/ended/N = A
 	GLOB.life_heard += list(list(N.cause, N.by))
 

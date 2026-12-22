@@ -9,7 +9,7 @@
 // The stack(T, n) binding with put_in(slot), which splits off exactly n units and moves the split (the commit then spends nothing further), is the
 // engine's (code/engine/parts/run.dm); stack_units() and stack_split() are the same primitives for code outside an op.
 
-CAPABILITY_TYPE(stackable, CAP_STACKABLE, /datum/capability/lib/stackable, key = NONE, max_amount = 50)
+CAPABILITY_TYPE(stackable, CAP_STACKABLE, /datum/capability/lib/stackable, key = NONE, max_amount /*: num */ = 50)
 
 MSG_DEF_SELF(stackable/full, "That stack is full.")
 MSG_DEF_SELF(stackable/bad_split, "You can't split off that many.")
@@ -27,28 +27,28 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 		examine_line(CAP_PROC(count_text)))
 
 /// The units of a stack item (its `amount`): 0 when it is no stack.
-/proc/stack_units(obj/item/I)
+/proc/stack_units(obj/item/I) as num
 	var/amount = op_var(I, "amount")
 	return isnum(amount) ? amount : 0
 
 /// The most units a stack item holds: its own max_amount var, else null (unbounded).
-/proc/stack_limit(obj/item/I)
+/proc/stack_limit(obj/item/I) as num
 	var/limit = op_var(I, "max_amount")
 	return isnum(limit) ? limit : null
 
 /// Splits `n` units off `I` into a new item (the original keeps the rest). null when `I` has fewer than n units; `I` itself when n is all of them.
-/proc/stack_split(obj/item/I, n) as /obj/item
+/proc/stack_split(obj/item/I, n as num) as /obj/item
 	return op_split_units(I, n)
 
 /// Adds `n` units to a stack item.
-/proc/stack_add_units(obj/item/I, n)
+/proc/stack_add_units(obj/item/I, n as num) as null
 	if(istype(I, /obj/item/stack))
 		var/obj/item/stack/S = I
 		S.add(n)
 		return
 	I.vars["amount"] = stack_units(I) + n // ALLOW(api): units of a stack item move through this one helper: the library's own bookkeeping
 
-/datum/capability/lib/stackable/proc/same_kind(datum/act/op/A)
+/datum/capability/lib/stackable/proc/same_kind(datum/act/op/A) as num
 	var/obj/item/held = A.holder
 	return !isnull(A.target) && A.target != held && A.target.type == held.type
 
@@ -57,11 +57,11 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 	var/limit = stack_limit(target) || max_amount
 	return max(0, limit - stack_units(target))
 
-/datum/capability/lib/stackable/proc/target_has_room(datum/act/op/A)
+/datum/capability/lib/stackable/proc/target_has_room(datum/act/op/A) /*returns: path*/
 	return (room_of(A.target) > 0) ? null : MSG(stackable/full)
 
 /// The units one merge moves: what the held stack has, up to what fits.
-/datum/capability/lib/stackable/proc/merge_amount(datum/act/op/A)
+/datum/capability/lib/stackable/proc/merge_amount(datum/act/op/A) as num
 	return min(stack_units(A.holder), room_of(A.target))
 
 /datum/capability/lib/stackable/proc/add_to_target(datum/act/op/A) as num
@@ -72,12 +72,12 @@ MSG_DEF(stackable/split, "You split %I% into two stacks.", "%U% splits a stack."
 	return OP_OK
 
 /// The units the split was asked for (null: no number).
-/datum/capability/lib/stackable/proc/split_count(datum/act/op/A)
+/datum/capability/lib/stackable/proc/split_count(datum/act/op/A) as num
 	var/asked = A.step_value("count")
 	return isnull(asked) ? null : round(text2num("[asked]"))
 
 /// A count that is not a number, is under one or takes the whole stack is refused.
-/datum/capability/lib/stackable/proc/split_refusal(datum/act/op/A)
+/datum/capability/lib/stackable/proc/split_refusal(datum/act/op/A) /*returns: path*/
 	var/n = split_count(A)
 	return (!isnum(n) || n < 1 || n >= stack_units(A.holder)) ? MSG(stackable/bad_split) : null
 

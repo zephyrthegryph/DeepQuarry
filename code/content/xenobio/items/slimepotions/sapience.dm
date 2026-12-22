@@ -1,4 +1,4 @@
-/obj/item/slimepotion/sapience/get_mechanics_info(list/additional_information)
+/obj/item/slimepotion/sapience/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The slime or other animal needs to be alive for this to work. The development is not always immediate and may take indeterminate time before effects show.") + additional_information)
 
 /obj/item/slimepotion/sapience
@@ -6,7 +6,7 @@
 	desc = "A potent chemical mix that makes an animal capable of developing more advanced, sapient thought."
 	icon_state = "potblue"
 
-/obj/item/slimepotion/sapience/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/slimepotion/sapience/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(M, /mob/living/simple_mob/slime/xenobio))
 		to_chat(user, span_warning("The stabilizer only works on slimes!"))
 		return ..()

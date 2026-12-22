@@ -10,17 +10,17 @@ a creative player the means to solve many problems.  Circuits are held inside an
 
 // This should be used when someone is examining while the case is opened.
 // This should be used when someone is examining from an 'outside' perspective, e.g. reading a screen or LED.
-/obj/item/integrated_circuit/proc/external_examine(mob/user)
+/obj/item/integrated_circuit/proc/external_examine(mob/user) as text
 	return any_examine(user)
 
-/obj/item/integrated_circuit/proc/any_examine(mob/user)
+/obj/item/integrated_circuit/proc/any_examine(mob/user) as text
 	return
 
 /// The pins a circuit type declares before they are built (names -> pin types into inputs/outputs/activators); the default declares none.
-/obj/item/integrated_circuit/proc/declare_pins()
+/obj/item/integrated_circuit/proc/declare_pins() as null
 	return
 
-/obj/item/integrated_circuit/proc/item_integrated_circuit_setup()
+/obj/item/integrated_circuit/proc/item_integrated_circuit_setup() as null
 	declare_pins()
 	set_displayed_name(name)
 	if(!size) set_size(w_class)
@@ -29,26 +29,26 @@ a creative player the means to solve many problems.  Circuits are held inside an
 	setup_io("outputs", /datum/integrated_io, outputs_default)
 	setup_io("activators", /datum/integrated_io/activate)
 
-/obj/item/integrated_circuit/proc/on_data_written() //Override this for special behaviour when new data gets pushed to the circuit.
+/obj/item/integrated_circuit/proc/on_data_written() as null //Override this for special behaviour when new data gets pushed to the circuit.
 	return
 
 
 
 /// A pulse scrambles every pin.
-/obj/item/integrated_circuit/proc/circuit_emp_scramble(datum/act/A)
+/obj/item/integrated_circuit/proc/circuit_emp_scramble(datum/act/A) as null
 	for(var/datum/integrated_io/io in inputs + outputs + activators)
 		io.scramble()
 
-/obj/item/integrated_circuit/proc/check_interactivity(mob/user)
+/obj/item/integrated_circuit/proc/check_interactivity(mob/user) as num
 	return tgui_status(user, GLOB.tgui_physical_state) == STATUS_INTERACTIVE
 
 /// The Rename Circuit menu entry.
-/obj/item/integrated_circuit/proc/circuit_rename_op(datum/act/op/A)
+/obj/item/integrated_circuit/proc/circuit_rename_op(datum/act/op/A) as num
 	integrated_circuit_verb_rename(A.actor)
 	return OP_OK
 
 /// Old Rename Circuit verb: Rename your circuit, useful to stay organized.
-/obj/item/integrated_circuit/proc/integrated_circuit_verb_rename(mob/user)
+/obj/item/integrated_circuit/proc/integrated_circuit_verb_rename(mob/user) as null
 	var/mob/M = user
 	if(!check_interactivity(M))
 		return
@@ -57,7 +57,7 @@ a creative player the means to solve many problems.  Circuits are held inside an
 		return
 	open_request(src, /datum/prompt/text/electronics_rename, PROC_REF(rename_entered), answerer = M, question = "What do you want to name the circuit?", default = name)
 
-/obj/item/integrated_circuit/proc/rename_entered(datum/act/request/A)
+/obj/item/integrated_circuit/proc/rename_entered(datum/act/request/A) as null
 	var/datum/prompt/text/electronics_rename/request = A.request
 	if(request.captures_gone())
 		return
@@ -68,7 +68,7 @@ a creative player the means to solve many problems.  Circuits are held inside an
 	apply_rename(A)
 	SStgui.update_uis(src)
 
-/obj/item/integrated_circuit/proc/apply_rename(datum/act/request/A)
+/obj/item/integrated_circuit/proc/apply_rename(datum/act/request/A) as null
 	var/mob/M = A.request.answerer
 	if(!check_interactivity(M))
 		return
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/prompt/text/electronics_rename)
 	rel_clear(src, nameof(captured_item))
 	rel_set(src, nameof(captured_item), item)
 
-/datum/prompt/text/electronics_rename/proc/captures_gone()
+/datum/prompt/text/electronics_rename/proc/captures_gone() as num
 	return QDELETED(answerer) || (item_expected && QDELETED(captured_item))
 
 /datum/prompt/text/electronics_rename/recheck_extra()
@@ -131,7 +131,7 @@ CAPABILITIES(/datum/prompt/text/electronics_rename)
 	return data
 
 /// /obj/item/integrated_circuit's window data.
-/obj/item/integrated_circuit/proc/ui_data_obj_item_integrated_circuit(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/integrated_circuit/proc/ui_data_obj_item_integrated_circuit(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["ref"] = handle_of(src)
@@ -158,7 +158,7 @@ CAPABILITIES(/datum/prompt/text/electronics_rename)
 /// One pin in the assembly window (tgui_pin_data()); rawdata is whatever the pin holds.
 UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_text(), rawdata = any, ref = num(), linked = list_of(row(ref = num(), name = schema_text(), holder_ref = num(), holder_name = schema_text()))))
 
-/obj/item/integrated_circuit/proc/tgui_pin_data(datum/integrated_io/io)
+/obj/item/integrated_circuit/proc/tgui_pin_data(datum/integrated_io/io) as /list /*returns: list(text = json)*/
 	if(!istype(io))
 		return list()
 	var/list/pindata = list()
@@ -179,22 +179,22 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 	return pindata
 
 /// Every pin of this circuit, for the UI's pin refs.
-/obj/item/integrated_circuit/proc/all_pins()
+/obj/item/integrated_circuit/proc/all_pins() as /list /*returns: list(/datum/integrated_io)*/
 	return inputs + outputs + activators
 
 /// Every pin the circuit's pins are wired to, for the UI's link refs.
-/obj/item/integrated_circuit/proc/all_linked_pins()
+/obj/item/integrated_circuit/proc/all_linked_pins() as /list /*returns: list(/datum/integrated_io)*/
 	. = list()
 	for(var/datum/integrated_io/pin as anything in all_pins())
 		. |= pin.linked
 
-/obj/item/integrated_circuit/proc/ui_act_rename(datum/act/op/A)
+/obj/item/integrated_circuit/proc/ui_act_rename(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	integrated_circuit_verb_rename(user)
 	return
 
-/obj/item/integrated_circuit/proc/ui_act_wire(datum/act/op/A, link, pin_arg)
+/obj/item/integrated_circuit/proc/ui_act_wire(datum/act/op/A, link /*: /datum/integrated_io */, pin_arg /*: /datum/integrated_io */) as num
 	var/mob/user = A.actor
 	var/action = A.window_action()
 	if(!isnull(link) && !(link in all_linked_pins()))
@@ -233,7 +233,7 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 		to_chat(user, span_warning("You can't do a whole lot without the proper tools."))
 	return
 
-/obj/item/integrated_circuit/proc/ui_act_scan(datum/act/op/A)
+/obj/item/integrated_circuit/proc/ui_act_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	var/obj/item/held_item = user.get_active_hand()
@@ -247,7 +247,7 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 		to_chat(user, span_warning("You need a multitool/debugger set to 'ref' mode to do that."))
 	return
 
-/obj/item/integrated_circuit/proc/ui_act_examine(datum/act/op/A, ref)
+/obj/item/integrated_circuit/proc/ui_act_examine(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	. = TRUE
@@ -259,13 +259,13 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 			examined.tgui_interact(user)
 	return FALSE
 
-/obj/item/integrated_circuit/proc/ui_act_remove(datum/act/op/A)
+/obj/item/integrated_circuit/proc/ui_act_remove(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	remove(user)
 	return
 
-/obj/item/integrated_circuit/proc/remove(mob/user)
+/obj/item/integrated_circuit/proc/remove(mob/user) as null
 	var/obj/item/electronic_assembly/A = assembly()
 	if(!A)
 		to_chat(user, span_warning("This circuit is not in an assembly!"))
@@ -286,27 +286,27 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 	if(istype(ea))
 		ea.tgui_interact(user)
 
-/obj/item/integrated_circuit/proc/push_data()
+/obj/item/integrated_circuit/proc/push_data() as null
 	for(var/datum/integrated_io/O in outputs)
 		O.push_data()
 
-/obj/item/integrated_circuit/proc/pull_data()
+/obj/item/integrated_circuit/proc/pull_data() as null
 	for(var/datum/integrated_io/I in inputs)
 		I.push_data()
 
 // Override this for special behaviour when there's no power left.
-/obj/item/integrated_circuit/proc/power_fail()
+/obj/item/integrated_circuit/proc/power_fail() as null
 	return
 
 // Returns true if there's enough power to work().
-/obj/item/integrated_circuit/proc/check_power()
+/obj/item/integrated_circuit/proc/check_power() as num
 	if(!assembly())
 		return FALSE // Not in an assembly, therefore no power.
 	if(assembly().draw_power(power_draw_per_use))
 		return TRUE // Battery has enough.
 	return FALSE // Not enough power.
 
-/obj/item/integrated_circuit/proc/check_then_do_work(ignore_power = FALSE, work_left = IC_MAX_PULSE_CIRCUITS)
+/obj/item/integrated_circuit/proc/check_then_do_work(ignore_power = FALSE as num, work_left = IC_MAX_PULSE_CIRCUITS as num) as null
 	if(!COOLDOWN_FINISHED(src, next_use)) 	// All intergrated circuits have an internal cooldown, to protect from spam.
 		return
 	// Per-propagation work ceiling: a single synchronous pulse can fan out across
@@ -328,10 +328,10 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 	do_work()
 	ic_work_budget = IC_MAX_PULSE_CIRCUITS
 
-/obj/item/integrated_circuit/proc/do_work()
+/obj/item/integrated_circuit/proc/do_work() as num
 	return
 
-/obj/item/integrated_circuit/proc/disconnect_all()
+/obj/item/integrated_circuit/proc/disconnect_all() as null
 	for(var/datum/integrated_io/I in inputs)
 		I.disconnect()
 	for(var/datum/integrated_io/O in outputs)
@@ -339,8 +339,8 @@ UI_SCHEMA(ic_pin, row(type = schema_text(), name = schema_text(), data = schema_
 	for(var/datum/integrated_io/activate/A in activators)
 		A.disconnect()
 
-/obj/item/integrated_circuit/proc/on_anchored()
+/obj/item/integrated_circuit/proc/on_anchored() as null
 	return
 
-/obj/item/integrated_circuit/proc/on_unanchored()
+/obj/item/integrated_circuit/proc/on_unanchored() as null
 	return

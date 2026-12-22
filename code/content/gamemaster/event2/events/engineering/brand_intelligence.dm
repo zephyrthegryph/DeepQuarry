@@ -13,13 +13,13 @@
 /datum/event2/event/brand_intelligence
 	var/malware_spread_cooldown = 30 SECONDS as num
 
-	var/list/vending_machines // List of venders that can potentially be infected.
-	var/list/infected_vending_machines // List of venders that have been infected.
+	var/list/vending_machines /* List of venders that can potentially be infected. */ //: list(/obj/machinery/vending)
+	var/list/infected_vending_machines /* List of venders that have been infected. */ //: list(/obj/machinery/vending)
 	var/tmp/obj/machinery/vending/vender_zero	// The first vending machine infected. If that one gets fixed, all other infected machines will be cured.
 	COOLDOWN_DECLARE(malware_spread_cooldown_until)
 
 /datum/event2/event/brand_intelligence/set_up()
-	for(var/obj/machinery/vending/V in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/vending/V in registry_levels(REGISTRY_VENDING, using_map.station_levels))
 		if(!(V.z in using_map.station_levels))
 			continue
 		rel_add(src, nameof(vending_machines), V)
@@ -75,18 +75,18 @@
 	for(var/obj/machinery/vending/vender in infected_vending_machines)
 		cure_vender(vender)
 
-/datum/event2/event/brand_intelligence/proc/infect_vender(obj/machinery/vending/V)
+/datum/event2/event/brand_intelligence/proc/infect_vender(obj/machinery/vending/V) as null
 	rel_remove(src, nameof(vending_machines), V)
 	rel_add(src, nameof(infected_vending_machines), V)
 	V.set_shut_up(FALSE)
 	V.set_shoot_inventory(TRUE)
 
-/datum/event2/event/brand_intelligence/proc/cure_vender(obj/machinery/vending/V)
+/datum/event2/event/brand_intelligence/proc/cure_vender(obj/machinery/vending/V) as null
 	rel_remove(src, nameof(infected_vending_machines), V)
 	V.set_shut_up(TRUE)
 	V.set_shoot_inventory(FALSE)
 
-/datum/event2/event/brand_intelligence/proc/can_propagate(obj/machinery/vending/V)
+/datum/event2/event/brand_intelligence/proc/can_propagate(obj/machinery/vending/V) as num
 	return V && V.shut_up == FALSE
 
 /// The first vending machine infected. If that one gets fixed, all other infected machines will be cured.

@@ -124,6 +124,7 @@ impl Record<'_> {
 
 /// An append-only buffer of encoded event records.
 #[derive(Clone, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EventSink {
     data: Vec<f32>,
     records: usize,

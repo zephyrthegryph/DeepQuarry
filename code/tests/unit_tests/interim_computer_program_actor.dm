@@ -1,7 +1,7 @@
 /// Real processor and drive; only the native window-opening boundary is observed.
 /obj/item/modular_computer/interim_program_actor
 	hardware_flag = PROGRAM_LAPTOP
-	var/window_actor_ref
+	var/window_actor_ref //: text|null
 	var/window_requests = 0
 
 /obj/item/modular_computer/interim_program_actor/install_default_hardware()
@@ -16,7 +16,7 @@
 /datum/computer_file/program/interim_program_actor
 	filename = "interim_program_actor"
 	required_access = ACCESS_ENGINE
-	var/run_actor_ref
+	var/run_actor_ref //: text|null
 	var/start_calls = 0
 
 /datum/computer_file/program/interim_program_actor/run_program(mob/living/user)
@@ -24,7 +24,7 @@
 	start_calls++
 	return ..()
 
-/datum/unit_test/proc/interim_computer_actor_card(mob/living/carbon/human/user, turf/T)
+/datum/unit_test/proc/interim_computer_actor_card(mob/living/carbon/human/user, turf/T) as num
 	var/obj/item/card/id/card = allocate(/obj/item/card/id, T)
 	card.set_access(list(ACCESS_ENGINE))
 	TEST_ASSERT(user.put_in_active_hand(card), "the actual actor holds an engineering access card")

@@ -7,13 +7,13 @@
 		. += icon_state ? "\"[icon_state]\"" : "(icon_state = null)"
 
 /// Makes nice short vv names for images
-/image/debug_variable_value(name, level, datum/owner, sanitize, display_flags)
+/image/debug_variable_value(name as num|text, level as num, datum/owner, sanitize as num, display_flags as num)
 	var/display_name = "[type]"
 	if("[src]" != "[type]") // If we have a name var, let's use it.
 		display_name = "[src] [type]"
 
 	var/display_value
-	var/list/icon_file_name = splittext("[icon]", "/")
+	var/list/icon_file_name /*: list(text) */ = splittext("[icon]", "/")
 	if(length(icon_file_name))
 		display_value = icon_file_name[length(icon_file_name)]
 	else
@@ -26,14 +26,14 @@
 	return "<a href='byond://?_src_=vars;[HREF_TOKEN_PLACEHOLDER];Vars=[display_ref]'>[display_name] (<span class='value'>[display_value]</span>) [display_ref]</a>"
 
 /// Returns the ref string to use when displaying this image in the vv menu of something else
-/image/proc/get_vv_link_ref()
+/image/proc/get_vv_link_ref() as text
 	return REF(src)
 
 // It is endlessly annoying to display /appearance directly for stupid byond reasons, so we copy everything we care about into a holder datum
 // That we can override procs on and store other vars on and such.
 /mutable_appearance/appearance_mirror
 	// So people can see where it came from
-	var/appearance_source
+	var/appearance_source //: /image|/mutable_appearance|/atom|null
 
 // arg is actually an appearance, typed as mutable_appearance as closest mirror
 /mutable_appearance/appearance_mirror/New(mutable_appearance/appearance_father)
@@ -45,7 +45,7 @@
 /mutable_appearance/appearance_mirror/get_vv_link_ref()
 	return REF(appearance_source)
 
-/mutable_appearance/appearance_mirror/can_vv_get(var_name)
+/mutable_appearance/appearance_mirror/can_vv_get(var_name as text)
 	var/static/datum/beloved = new()
 	if((var_name in beloved.vars)) // If datums have it, get out
 		return FALSE
@@ -59,7 +59,7 @@
 		return FALSE
 	return ..()
 
-/mutable_appearance/appearance_mirror/vv_get_var(var_name, mob/viewer)
+/mutable_appearance/appearance_mirror/vv_get_var(var_name as text, mob/viewer)
 	// No editing for you
 	var/value = get_var_by_name(var_name)
 	return "<li style='backgroundColor:white'>(READ ONLY) [var_name] = [_debug_variable_value(var_name, value, 0, src, sanitize = TRUE, display_flags = NONE, viewer = viewer)]</li>"
@@ -75,5 +75,5 @@
 	VV_DROPDOWN_OPTION(VV_HK_DELETE, "Delete")
 	VV_DROPDOWN_OPTION(VV_HK_EXPOSE, "Show VV To Player")
 
-/proc/get_vv_appearance(mutable_appearance/appearance) // actually appearance yadeeyada
+/proc/get_vv_appearance(mutable_appearance/appearance) as /mutable_appearance/appearance_mirror // actually appearance yadeeyada
 	return new /mutable_appearance/appearance_mirror(appearance)

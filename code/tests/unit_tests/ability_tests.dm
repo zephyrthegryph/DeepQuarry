@@ -2,11 +2,11 @@
 // ability-specific behaviour: requirements-then-commit ordering (doc/rewrite/fixes.md B13), the resource cost, and grants held by a source.
 
 /// Runs the ability op `key` for `actor` the way a key press does. Returns the /datum/op_result.
-/datum/unit_test/proc/use_ability_op(mob/actor, key)
+/datum/unit_test/proc/use_ability_op(mob/actor, key as text) as /datum/op_result
 	return perform_op(actor, actor, key, null, ORIGIN_HOTKEY)
 
 /// A shadekin human on an open turf, with full energy.
-/datum/unit_test/proc/phase_test_human()
+/datum/unit_test/proc/phase_test_human() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
 	var/datum/shadekin/SK = H.add_shadekin(/datum/shadekin/full)
 	SK.set_dark_energy(SK.max_dark_energy)
@@ -138,7 +138,7 @@
 
 /// A shadekin human in a /area/shadekin (Dark Respite's required area). Uses a turf next to (not test_floor() itself), so mutating its area
 /// doesn't leak into every other test sharing the canonical test floor.
-/datum/unit_test/proc/respite_test_human()
+/datum/unit_test/proc/respite_test_human() as /mob/living/carbon/human
 	var/turf/dark_turf = get_step(test_floor(), SOUTH) || test_floor()
 	var/area/current = get_area(dark_turf)
 	if(!current || current.type != /area/shadekin)
@@ -207,7 +207,7 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/ability_regenerate_other_heals_a_neighbour/proc/exercise()
+/datum/unit_test/ability_regenerate_other_heals_a_neighbour/proc/exercise() as null
 	var/mob/living/carbon/human/H = phase_test_human()
 	var/datum/shadekin/SK = H.get_shadekin_state()
 	var/turf/T = get_turf(H)

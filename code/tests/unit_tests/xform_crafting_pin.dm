@@ -13,7 +13,7 @@
 /datum/unit_test/xform_crafting_pin
 
 /// A list of paths (a plain list, or an assoc of path => amount) as text, groups separated by |.
-/proc/crafting_pin_text(list/things)
+/proc/crafting_pin_text(list/things) as text
 	var/list/parts = list()
 	for(var/thing in things)
 		if(islist(thing))

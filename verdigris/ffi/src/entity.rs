@@ -115,6 +115,7 @@ use crate::arg::num;
 /// [`entity_unbind`] for every handle in `entities`, a list of `vg_entity`
 /// values. Zero/null entries are skipped; the first bad handle is an error
 /// after every earlier one has been freed.
+/// @dm-signature (entities: list(num)) -> null
 #[auxmacros::bind("/proc/entity_unbind_list")]
 fn entity_unbind_list(entities: HostValue) -> Result<HostValue> {
     for entity in &entities.held_list()? {
@@ -128,6 +129,7 @@ fn entity_unbind_list(entities: HostValue) -> Result<HostValue> {
 /// every domain's component from the entity through its registered handler,
 /// then frees the entity itself. A zero/null handle (never bound, or
 /// already unbound) is a silent no-op.
+/// @dm-signature (entity: num) -> null
 #[auxmacros::bind("/proc/entity_unbind")]
 fn entity_unbind(entity: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
@@ -157,6 +159,7 @@ fn entity_unbind(entity: HostValue) -> Result<HostValue> {
 
 /// A new entity with no components (a subscriber handle for a datum that
 /// is not an atom). Free it with `vg_entity_unbind`.
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/entity_spawn")]
 fn entity_spawn() -> Result<HostValue> {
     let e = with_world(|w| w.spawn().map_err(|e| eyre!("{e}")))?;
@@ -165,6 +168,7 @@ fn entity_spawn() -> Result<HostValue> {
 
 /// `vg_describe(atom)`: every attached component's fields, as one
 /// semicolon-joined line (`domain field=value, field=value; domain ...`).
+/// @dm-signature (entity: num) -> text
 #[auxmacros::bind("/proc/entity_describe")]
 fn entity_describe(entity: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
@@ -199,6 +203,7 @@ pub(crate) fn tick_hosts() {
 }
 
 /// Live entities (a reconciler/test metric).
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/entity_count")]
 fn entity_count() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]
@@ -214,6 +219,7 @@ fn entity_count() -> Result<HostValue> {
 /// that check a handle is correctly rejected — that want the answer without
 /// risking one (this codebase's test harness fails a "clean" run on any
 /// runtime at all, caught or not).
+/// @dm-signature (entity: num, domain: num, kind: num) -> num
 #[auxmacros::bind("/proc/entity_is_valid")]
 fn entity_is_valid(entity: HostValue, domain: HostValue, kind: HostValue) -> Result<HostValue> {
     let v = num(&entity)?;
@@ -253,6 +259,7 @@ pub fn reset_all() -> Result<()> {
 
 /// Test/reconciler hook: every live entity and the domains it has a
 /// component in, as `[entity, domain, kind, cell, ...]` flat groups of 4.
+/// @dm-signature () -> list
 #[auxmacros::bind("/proc/entity_debug_list")]
 fn entity_debug_list() -> Result<HostValue> {
     #[allow(clippy::cast_precision_loss)]

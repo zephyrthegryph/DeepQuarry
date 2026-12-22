@@ -32,8 +32,7 @@
 	min_symptoms = 1
 	max_symptoms = 3
 	factors = alist(STAT_SLOWDOWN = 0.6, STAT_O2_SAT = -8, STAT_RESP_RATE = 6)
-	spontaneous_emotes = list("cough", "gasp")
-	spontaneous_emote_prob = 4
+
 
 // Driven by blunt chest damage. The harder the chest's been hit, the
 // faster the contusion compounds.

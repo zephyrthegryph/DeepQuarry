@@ -10,7 +10,7 @@
 	icon_state = "uav"
 
 	var/obj/item/cell/cell
-	var/cell_type = null //Can put a starting cell here
+	var/cell_type = null /* Can put a starting cell here */ //: path /obj/item/cell|null
 
 	density = TRUE //Is dense, but not anchored, so you can swap with it
 
@@ -21,7 +21,7 @@
 	var/datum/effect/effect/system/ion_trail_follow/ion_trail
 
 	/// The mobs flying it (ref_many): they hear what the UAV hears and can move it. A deleted mob drops out.
-	var/tmp/list/masters
+	var/tmp/list/masters //: list(/mob)
 
 	// So you know which is which
 	var/nickname = "Unnamed UAV" as text
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/item/uav)
 	cell_type = /obj/item/cell/high
 
 /// Declared setup: prepare ion trail, after its parents initialize.
-/obj/item/uav/proc/prepare_ion_trail()
+/obj/item/uav/proc/prepare_ion_trail() as null
 
 
 	ion_trail.set_up(src)
@@ -88,28 +88,28 @@ CAPABILITIES(/obj/item/uav)
 	else if(get_integrity() <= (max_integrity/2))
 		. += span_warning("It looks pretty beaten up...")
 
-/obj/item/uav/proc/uav_on_floor(datum/act/op/A)
+/obj/item/uav/proc/uav_on_floor(datum/act/op/A) as num
 	return lies_on_floor(src)
 
-/obj/item/uav/proc/handle_options(datum/act/op/A)
+/obj/item/uav/proc/handle_options(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	return list(
 		"Pick Up" = radial_pickup,
 		"(Dis)Assemble" = radial_wrench,
 		"Toggle Power" = radial_power,
 		"Pairing Mode" = radial_pair)
 
-/obj/item/uav/proc/nickname_question(datum/act/op/A)
+/obj/item/uav/proc/nickname_question(datum/act/op/A) as text
 	return "Enter a nickname for [src]"
 
-/obj/item/uav/proc/current_nickname(datum/act/op/A)
+/obj/item/uav/proc/current_nickname(datum/act/op/A) as text
 	return nickname
 
 /// Old attack_hand: the radial's choice (it has to be on the ground to work with it properly).
-/obj/item/uav/proc/option_chosen(datum/act/op/A)
+/obj/item/uav/proc/option_chosen(datum/act/op/A) as num
 	if(!isturf(loc))
 		return OP_DECLINE
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(!R?.value || user.incapacitated())
 		return OP_OK
 	switch(R.value)
@@ -145,12 +145,12 @@ CAPABILITIES(/obj/item/uav)
 				toggle_pairing(user)
 	return OP_OK
 
-/obj/item/uav/proc/repacked(datum/act/op/A)
+/obj/item/uav/proc/repacked(datum/act/op/A) as num
 	toggle_packed(A.actor)
 	return OP_OK
 
 /// Old attackby.
-/obj/item/uav/proc/interaction_item(datum/act/op/A)
+/obj/item/uav/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/modular_computer) && state == UAV_PAIRING)
@@ -164,12 +164,12 @@ CAPABILITIES(/obj/item/uav)
 		return OP_DECLINE
 	return OP_PASS
 
-/obj/item/uav/proc/nickname_entered(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/uav/proc/nickname_entered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R)
 		return OP_PASS
 	var/mob/user = A.actor
-	var/tmp_label = R.value
+	var/tmp_label = text_or_null(R.value)
 	if(length(tmp_label) > 50 || length(tmp_label) < 3)
 		to_chat(user, span_notice("The nickname must be between 3 and 50 characters."))
 	else
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/item/uav)
 		desc = initial(desc) + " This one has "  + span_notice("'[nickname]'") + " scribbled on the side."
 	return OP_PASS
 
-/obj/item/uav/proc/cell_inserted(datum/act/op/A)
+/obj/item/uav/proc/cell_inserted(datum/act/op/A) as null
 	var/obj/item/I = A.held
 	var/mob/user = A.actor
 	if(cell)
@@ -189,10 +189,10 @@ CAPABILITIES(/obj/item/uav)
 	move_into(src, nameof(src.cell), I, user)
 
 /// Requirement: a cell is in the drone.
-/obj/item/uav/proc/has_cell(datum/act/op/A)
+/obj/item/uav/proc/has_cell(datum/act/op/A) /*returns: path*/
 	return (!isnull(cell)) ? null : /datum/msg/req_silent
 
-/obj/item/uav/proc/screwdriver_used(datum/act/op/A)
+/obj/item/uav/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!cell)
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/uav)
 	rel_take(src, nameof(cell))
 
 /// Why the drone cannot go from its state to `new_state`, or null when it can. Never prints: the menu choice that asked shows it.
-/obj/item/uav/proc/transition_refusal(new_state)
+/obj/item/uav/proc/transition_refusal(new_state as num) as text
 	switch(state) //Current one
 		if(UAV_ON)
 			if(new_state == UAV_OFF || new_state == UAV_PACKED)
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/item/uav)
 				return null
 	return "You can't do that while [nickname] is in this state."
 
-/obj/item/uav/proc/appearance_uav_suffix()
+/obj/item/uav/proc/appearance_uav_suffix() as text
 	switch(state)
 		if(UAV_ON)
 			return "_on"
@@ -240,11 +240,11 @@ CAPABILITIES(/obj/item/uav)
 /obj/item/uav/var/state = UAV_OFF as num
 
 /// Whether it flies (the every() gate, polled).
-/obj/item/uav/proc/is_flying(datum/act/A)
+/obj/item/uav/proc/is_flying(datum/act/A) as num
 	return state == UAV_ON
 
 /// Drains its cell and watches for masters every 2 s while flying.
-/obj/item/uav/proc/uav_step(datum/act/timer/A)
+/obj/item/uav/proc/uav_step(datum/act/timer/A) as null
 	if(cell?.use(power_per_process) != power_per_process)
 		visible_message(span_warning("[src] sputters and thuds to the ground, inert."))
 		play_sfx(src, SFX_ITEMS_DROP_METALBOOTS)
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/item/uav)
 	else if(no_masters_time++ > 50)
 		power_down()
 
-/obj/item/uav/proc/toggle_pairing()
+/obj/item/uav/proc/toggle_pairing() as num
 	switch(state)
 		if(UAV_PAIRING)
 			set_state(UAV_OFF)
@@ -266,7 +266,7 @@ CAPABILITIES(/obj/item/uav)
 			return TRUE
 	return FALSE
 
-/obj/item/uav/proc/toggle_power()
+/obj/item/uav/proc/toggle_power() as num
 	switch(state)
 		if(UAV_OFF)
 			power_up()
@@ -276,7 +276,7 @@ CAPABILITIES(/obj/item/uav)
 			return TRUE
 	return FALSE
 
-/obj/item/uav/proc/toggle_packed()
+/obj/item/uav/proc/toggle_packed() as num
 	if(state == UAV_ON)
 		power_down()
 	switch(state)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/uav)
 			return TRUE
 	return FALSE
 
-/obj/item/uav/proc/power_up()
+/obj/item/uav/proc/power_up() as null
 	if(state != UAV_OFF || !isturf(loc))
 		return
 	if(cell?.use(power_per_process) != power_per_process)
@@ -306,7 +306,7 @@ CAPABILITIES(/obj/item/uav)
 	no_masters_time = 0
 	visible_message(span_notice("[nickname] buzzes and lifts into the air."))
 
-/obj/item/uav/proc/power_down()
+/obj/item/uav/proc/power_down() as null
 	if(state != UAV_ON)
 		return
 
@@ -319,7 +319,7 @@ CAPABILITIES(/obj/item/uav)
 /obj/item/uav/get_cell()
 	return cell
 
-/obj/item/uav/relaymove(mob/user, direction, signal = 1)
+/obj/item/uav/relaymove(mob/user, direction as num, signal = 1 as num)
 	if(signal && state == UAV_ON && (user in masters))
 		if(COOLDOWN_FINISHED(cooldowns_view(src), next_move))
 			COOLDOWN_START(src, next_move, (1 SECOND/signal))
@@ -327,20 +327,20 @@ CAPABILITIES(/obj/item/uav)
 		return TRUE // Even if we couldn't step, we're taking credit for absorbing the move
 	return FALSE
 
-/obj/item/uav/proc/get_status_string()
+/obj/item/uav/proc/get_status_string() as text
 	return "[nickname] - [get_x(src)],[get_y(src)],[get_z(src)] - I:[get_integrity()]/[max_integrity] - C:[cell ? "[cell.charge]/[cell.maxcharge]" : "Not Installed"]"
 
-/obj/item/uav/proc/add_master(mob/living/M)
+/obj/item/uav/proc/add_master(mob/living/M) as null
 	rel_add(src, nameof(masters), M)
 
-/obj/item/uav/proc/remove_master(mob/living/M)
+/obj/item/uav/proc/remove_master(mob/living/M) as null
 	rel_remove(src, nameof(masters), M)
 
-/obj/item/uav/proc/clear_masters()
+/obj/item/uav/proc/clear_masters() as null
 	for(var/mob/living/M as anything in masters?.Copy())
 		remove_master(M)
 
-/obj/item/uav/proc/start_hover()
+/obj/item/uav/proc/start_hover() as null
 	if(!ion_trail.on) //We'll just use this to store if we're floating or not
 		ion_trail.start()
 		var/amplitude = 2 //maximum displacement from original position
@@ -355,12 +355,12 @@ CAPABILITIES(/obj/item/uav)
 		animate(pixel_y = bottom, time = half_period, easing = SINE_EASING, loop = -1)						//down
 		animate(pixel_y = 0, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
 
-/obj/item/uav/proc/stop_hover()
+/obj/item/uav/proc/stop_hover() as null
 	if(ion_trail.on)
 		ion_trail.stop()
 		animate(src, pixel_y = 0, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
 
-/obj/item/uav/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/uav/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/name_used = M.GetVoice()
 	for(var/mob/master as anything in masters)
 		var/list/combined = master.combine_message(message_pieces, verb, M)
@@ -368,21 +368,21 @@ CAPABILITIES(/obj/item/uav)
 		var/rendered = span_game(span_say(span_italics("UAV received: " + span_name("[name_used]") + " [message]")))
 		master.show_message(rendered, 2)
 
-/obj/item/uav/see_emote(mob/living/M, text)
+/obj/item/uav/see_emote(mob/living/M, text as text)
 	for(var/mob/master as anything in masters)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[text]"))))
 		master.show_message(rendered, 2)
 
-/obj/item/uav/show_message(msg, type, alt, alt_type, chat_type)
+/obj/item/uav/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	for(var/mob/master as anything in masters)
 		var/rendered = span_game(span_say(span_italics("UAV received, " + span_message("[msg]"))))
 		master.show_message(rendered, type, chat_type = chat_type)
 
-/obj/item/uav/atom_destruction(damage_flag)
+/obj/item/uav/atom_destruction(damage_flag as num|text)
 	. = ..()
 	die()
 
-/obj/item/uav/proc/die()
+/obj/item/uav/proc/die() as null
 	visible_message(span_danger("[src] shorts out and explodes!"), chat_type = MESSAGE_TYPE_WARNING)
 	power_down()
 	var/turf/T = get_turf(src)

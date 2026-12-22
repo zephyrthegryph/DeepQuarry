@@ -1,4 +1,4 @@
-// The property registry (doc/rewrite/rules.md Â§1).
+// The property registry (doc/rewrite/rules.md §1).
 //
 // Reads:
 //   PROPERTY(thing, id) / property_of(thing, id)    instance value
@@ -23,12 +23,12 @@
 	if(!registry)
 		var/list/defs = list()
 		for(var/path in subtypesof(/datum/property_def))
-			var/datum/property_def/def = path
+			var/datum/property_def/def /*: path /datum/property_def */ = path
 			if(initial(def.id) && !initial(def.test_only))
 				defs += new path
 		var/list/providers = list()
 		for(var/path in subtypesof(/datum/property_provider))
-			var/datum/property_provider/provider = path
+			var/datum/property_provider/provider /*: path /datum/property_provider */ = path
 			if(initial(provider.property) && !initial(provider.test_only))
 				providers += new path
 		registry = new /datum/property_registry(defs, providers)
@@ -36,25 +36,25 @@
 
 /datum/property_registry
 	/// id -> /datum/property_def
-	var/list/defs
+	var/list/defs //: list(text = /datum/property_def)
 	/// Every provider.
-	var/list/providers
+	var/list/providers //: list(/datum/property_provider)
 	/// id -> list of base providers.
-	var/list/base_providers
+	var/list/base_providers //: list(text = /datum/property_provider|list(/datum/property_provider))
 	/// id -> list of contributors.
-	var/list/contributors = list() // ALLOW(instance_list): d: registry singleton, filled at init
+	var/list/contributors = list() /* ALLOW(instance_list): d: registry singleton, filled at init */ //: list(text = /datum/property_provider|list(/datum/property_provider))
 	/// Tag id -> bit number (0-based, across words).
-	var/list/tag_bits
+	var/list/tag_bits //: list(text = num)
 	/// Measure ids, sorted, in table order.
-	var/list/measure_ids
+	var/list/measure_ids //: list(text)
 	/// Validation errors found at build.
-	var/list/errors
+	var/list/errors //: list(text)
 	/// "[type]" or "[type]:[variant]" -> interned per-type table.
-	var/list/type_tables
+	var/list/type_tables //: list(text = list(json|path|/datum))
 	/// Canonical text -> the shared table with those values.
-	var/list/interned
+	var/list/interned //: list(text = list(json|path|/datum))
 
-/datum/property_registry/New(list/def_list, list/provider_list)
+/datum/property_registry/New(list/def_list /*: list(/datum/property_def) */, list/provider_list /*: list(/datum/property_provider) */)
 	..()
 	providers = provider_list
 	errors = list()
@@ -63,7 +63,7 @@
 	for(var/datum/property_def/def as anything in sorted_defs)
 		var/datum/property_def/existing = LAZYACCESS(defs, def.id)
 		if(existing)
-			errors += "property [def.id] is declared twice ([existing.type] and [def.type])"
+			LAZYADD(errors, "property [def.id] is declared twice ([existing.type] and [def.type])")
 			continue
 		LAZYSET(defs, def.id, def)
 		LAZYSET(base_providers, def.id, list())
@@ -79,19 +79,20 @@
 			LAZYADDASSOC(base_providers, provider.property, provider)
 		else
 			contributors[provider.property] += provider
-	errors += validate()
+	var/list/validation_errors /*: list(text) */ = validate()
+	LAZYADD(errors, validation_errors)
 
-/proc/cmp_property_def(datum/property_def/a, datum/property_def/b)
+/proc/cmp_property_def(datum/property_def/a, datum/property_def/b) as num
 	return sorttext(b.id, a.id)
 
 // ---- Validation ----
 
 /// Every structural check on definitions and providers. Returns error strings.
-/datum/property_registry/proc/validate()
-	var/list/out = list()
+/datum/property_registry/proc/validate() as /list /*returns: list(text)*/
+	var/list/out /*: list(text) */ = list()
 	// The known PROP_UNIT_* symbols. A proc-local static, not a GLOBAL_LIST_INIT: the registry can
 	// be built while globals are still initializing, before a GLOB list would be filled.
-	var/static/list/units = list(PROP_UNIT_KELVIN, PROP_UNIT_JOULES, PROP_UNIT_PASCALS, PROP_UNIT_MOLES, PROP_UNIT_WATTS, PROP_UNIT_HEAT_CAPACITY, PROP_UNIT_KILOGRAMS, PROP_UNIT_CUBIC_METRES, PROP_UNIT_SIZE_CLASS, PROP_UNIT_RATIO)
+	var/static/list/units /*: list(text) */ = list(PROP_UNIT_KELVIN, PROP_UNIT_JOULES, PROP_UNIT_PASCALS, PROP_UNIT_MOLES, PROP_UNIT_WATTS, PROP_UNIT_HEAT_CAPACITY, PROP_UNIT_KILOGRAMS, PROP_UNIT_CUBIC_METRES, PROP_UNIT_SIZE_CLASS, PROP_UNIT_RATIO)
 	for(var/id in defs)
 		var/datum/property_def/def = LAZYACCESS(defs, id)
 		if(!property_valid_aggregator(def.aggregator))
@@ -148,7 +149,7 @@
 
 
 /// Checks one value against its definition. Returns an error string or null.
-/datum/property_registry/proc/check_value(id, value) as text
+/datum/property_registry/proc/check_value(id, value as num) as text
 	if(isnull(value))
 		return null
 	var/datum/property_def/def = LAZYACCESS(defs, id)
@@ -163,7 +164,7 @@
 // ---- Resolution ----
 
 /// The base provider answering `id` for `path`: the deepest applies_to.
-/datum/property_registry/proc/base_provider(path, id)
+/datum/property_registry/proc/base_provider(path /*: path */, id as text) as /datum/property_provider
 	// A memo of references to our own providers, kept off the (registered, frozen-after-boot)
 	// registry instance: "[registry key]" -> type path -> property id -> the base provider, or FALSE.
 	// The registry is named by its slot, not ref(src): this runs per property read
@@ -191,14 +192,14 @@
 
 /// The interned per-type table for `path` and `variant`: measure id -> value,
 /// plus "#tags" -> list of tag words. Shared: never mutate.
-/datum/property_registry/proc/type_table(path, variant)
+/datum/property_registry/proc/type_table(path /*: path */, variant) as /list /*returns: list(json|path|/datum)*/
 	var/key = isnull(variant) ? "[path]" : "[path]:[variant]"
 	. = LAZYACCESS(type_tables, key)
 	if(.)
 		return .
 	var/list/variant_vars = property_environment().variant_values(path, variant)
 	var/list/table = list()
-	var/list/canonical = list()
+	var/list/canonical /*: list(text) */ = list()
 	for(var/id in measure_ids)
 		var/datum/property_provider/provider = base_provider(path, id)
 		var/value = provider?.type_value(path, variant_vars)
@@ -232,7 +233,7 @@
 // ---- Public reads ----
 
 /// Per-type value of property `id` for `path` (and variant), with no instance.
-/proc/type_property(path, id, variant = null)
+/proc/type_property(path /*: path */, id as text, variant = null as text) /*returns: json|path|/datum*/
 	var/datum/property_registry/registry = property_registry()
 	var/datum/property_def/def = LAZYACCESS(registry.defs, id)
 	if(!def)
@@ -242,7 +243,7 @@
 	return registry.type_table(path, variant)[id]
 
 /// Whether `path` (and variant) has tag `tag`, with no instance.
-/proc/type_has_tag(path, tag, variant = null)
+/proc/type_has_tag(path /*: path */, tag as text, variant = null as text) as num
 	var/datum/property_registry/registry = property_registry()
 	var/bit = LAZYACCESS(registry.tag_bits, tag)
 	if(isnull(bit))
@@ -255,10 +256,10 @@
 
 /// Instance value of property `id`: the base provider's value, then every
 /// contributor folded in with the property's aggregator.
-/proc/property_of(datum/thing, id)
+/proc/property_of(datum/thing, id as text) as num
 	return property_registry().read_value(thing, id)
 
-/datum/property_registry/proc/read_value(datum/thing, id)
+/datum/property_registry/proc/read_value(datum/thing, id as text) as num
 	var/datum/property_def/def = LAZYACCESS(defs, id)
 	if(!def)
 		CRASH("unknown property [id]")
@@ -270,24 +271,24 @@
 		. = property_combine(def.aggregator, ., contributor.contribute(thing))
 
 /// Whether instance `thing` has tag `tag`.
-/proc/datum_has_tag(datum/thing, tag)
+/proc/datum_has_tag(datum/thing, tag as text) as num
 	return property_of(thing, tag) ? TRUE : FALSE
 
 /// Native requirement dependencies: an unproved provider must fail closed.
-/datum/property_registry/proc/read_keys(datum/thing, id)
+/datum/property_registry/proc/read_keys(datum/thing, id as text) as /list /*returns: list(list(/obj/item|text)|list(/obj|text))*/
 	. = list()
 	if(!thing)
 		return
 	for(var/datum/property_provider/P as anything in contributors[id])
 		if(!istype(thing, P.applies_to))
 			continue
-		var/list/keys = P.read_keys(thing)
+		var/list/keys /*: list(list(/obj/item|text)|list(/obj|text)) */ = P.read_keys(thing)
 		if(!islist(keys))
 			CRASH("property contributor [P.type] needs native dependency metadata")
 		. += keys
 	var/datum/property_provider/base = base_provider(thing.type, id)
 	if(base)
-		var/list/keys = base.read_keys(thing)
+		var/list/keys /*: list(list(/obj/item|text)|list(/obj|text)) */ = base.read_keys(thing)
 		if(!islist(keys))
 			CRASH("property base [base.type] needs native dependency metadata")
 		. += keys

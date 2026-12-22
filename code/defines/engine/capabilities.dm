@@ -31,28 +31,28 @@
 #define TRACKED_UNCHANGED(OLD, NEW) (((OLD) == (NEW)) && (isnull(OLD) == isnull(NEW)))
 
 /// The generated file's vocabulary (`analyze gen auto_tracked` writes one line per derived var). Banned everywhere else (tools/ci/lint_scopes.toml).
-#define TRACKED(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED(T, V) ##T/proc/set_##V(value) as num { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 /// TRACKED(T, V) whose setter declares its argument as the var does (`P` is `value as num`, `value as text`, `obj/item/value` or `list/value`): what the
 /// build writes for a var with a declared kind (doc/rewrite/proposals/typed_fields.md decision 5), so a caller's argument is a store into that kind.
-#define TRACKED_TYPED(T, V, P) ##T/proc/set_##V(P) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED_TYPED(T, V, P) ##T/proc/set_##V(P) as num { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// A field of a profile record (/datum/record, code/engine/declare/profiles.dm) that something draws or reacts to: its setter
 /// publishes the field on the record and on the record's holder, so the holder's draw and on_change() follow it. A record's only procs
 /// are its accessors (base_vars records_data_only), so its set_<field>() is its setter by name: VV and record_copy() call it.
-#define TRACKED_DATA(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; record_changed(src, #V); return TRUE }
+#define TRACKED_DATA(T, V) ##T/proc/set_##V(value) as num { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; record_changed(src, #V); return TRUE }
 
 /// A tracked var whose field annotation says `checked` (`var/target_pressure = 101 //: num min 0 max MAX_PUMP_PRESSURE step 1 checked`). The build writes
 /// it (`analyze gen auto_tracked`): the setter checks the write against the annotation's schema (schema_write(): a number out of range is clamped,
 /// any other misfit refused, both logged), then compares, writes and publishes as TRACKED() does. A refused write leaves the var and returns FALSE.
-#define TRACKED_CHECKED(T, V) ##T/proc/set_##V(value) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED_CHECKED(T, V) ##T/proc/set_##V(value) as num { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 /// TRACKED_CHECKED(T, V) with the setter's argument declared (see TRACKED_TYPED).
-#define TRACKED_CHECKED_TYPED(T, V, P) ##T/proc/set_##V(P) { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED_CHECKED_TYPED(T, V, P) ##T/proc/set_##V(P) as num { value = schema_write(src, #V, value); if(value == SCHEMA_REJECT) { return FALSE }; if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; tracked_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// A var of a lazy owned state (owns_one(lazy = TRUE), code/engine/declare/lazy_state.dm). The build writes it for the state types: the setter publishes the
 /// var on the state datum and its holder's relation var, so a draw, stat or on_change reading `holder.burn?.fuel` follows the write.
-#define TRACKED_STATE(T, V) ##T/proc/set_##V(value) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED_STATE(T, V) ##T/proc/set_##V(value) as num { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
 /// TRACKED_STATE(T, V) with the setter's argument declared (see TRACKED_TYPED).
-#define TRACKED_STATE_TYPED(T, V, P) ##T/proc/set_##V(P) { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
+#define TRACKED_STATE_TYPED(T, V, P) ##T/proc/set_##V(P) as num { if(TRACKED_UNCHANGED(V, value)) { return FALSE }; V = value; lazy_state_changed(src, #V); return TRUE };SETTER(T, V)
 
 /// Reads a field of a lazy owned state (owns_one(nameof(omen), /datum/omen_state, lazy = TRUE)): the field, or the state type's own default while no
 /// state exists. `A` is evaluated twice, so it is a var or a path (the codemod hoists a call first). No proc is added to the holder's type.
@@ -79,14 +79,14 @@
  * setter). Only registered setters are called by VV: a proc that merely happens to be named set_<x>
  * (a verb, another signature) never is.
  */
-#define SETTER(T, V) ##T/proc/__setter_##V() { return TRUE }
+#define SETTER(T, V) ##T/proc/__setter_##V() as num { return TRUE }
 
 /**
  * Names the change key that covers V: V is written only by producers that publish KEY (a bit field set through a
  * helper, a value a subsystem rewrites). tools/ci/derived_reads_lint.py generates KEY for a presentation reaction
  * that reads V, and accepts V as published. `__published_<V>()` returns the key (tests check producers with it).
  */
-#define PUBLISHED_BY(T, V, KEY) ##T/proc/__published_##V() { return KEY }
+#define PUBLISHED_BY(T, V, KEY) ##T/proc/__published_##V() as text { return KEY }
 
 /**
  * One-line capability declaration: `CAPABILITY(/obj/item/reagent_containers/food/snacks/donut, reagents(20, starts =

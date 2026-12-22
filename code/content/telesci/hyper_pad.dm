@@ -10,7 +10,7 @@
 	var/tmp/obj/machinery/hyperpad/centre/primary
 	/// The pad is charged: its lit layer shows in `pad_tint`.
 	var/pad_lit = FALSE as num
-	var/pad_tint
+	var/pad_tint //: text|null
 	var/lit_state = "hpad_on" as text
 
 /obj/machinery/hyperpad/draw(datum/look/look)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/hyperpad)
 	var/map_pad_id = null as text //what's my name
 	var/map_pad_link_id = null as text //who's my friend
 	var/ready = 0 as num
-	var/list/linked
+	var/list/linked //: list(/obj/machinery/hyperpad)
 	var/max_item_teleport = 30 as num
 
 CAPABILITIES(/obj/machinery/hyperpad/centre)
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 	op("hyperpad_centre_ghost_travel", observer(), priority(OP_PRIORITY_DEFAULT - 1), label("Travel"), then(PROC_REF(hyperpad_centre_ghost_travel)))
 	op("hyperpad_centre_teleport", hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Activate"), then(PROC_REF(interaction_teleport)))
 
-/obj/machinery/hyperpad/centre/proc/detect_and_light(datum/act/timer/A)
+/obj/machinery/hyperpad/centre/proc/detect_and_light(datum/act/timer/A) as null
 	if(map_pad_id)
 		detect()
 	set_glow(src, GLOW(3, 1, newcolor))
@@ -56,12 +56,12 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 
 // Mapped links: linked_pad auto-links to the centre whose map_pad_id equals our map_pad_link_id.
 /// Always usable, powered or not.
-/obj/machinery/hyperpad/operable(additional_flags = 0)
+/obj/machinery/hyperpad/operable(additional_flags = 0 as num)
 	return TRUE
 
 /// Old attack_ghost: ran the parent pad's first (the ghost default, then the primary pad's),
 /// then drifts the ghost to the linked pad.
-/obj/machinery/hyperpad/centre/proc/hyperpad_centre_ghost_travel(datum/act/op/A)
+/obj/machinery/hyperpad/centre/proc/hyperpad_centre_ghost_travel(datum/act/op/A) as num
 	var/mob/observer/dead/ghost = A.actor
 	hyperpad_ghost_view(ghost)
 	if(linked_pad() && !QDELETED(linked_pad()))
@@ -69,16 +69,16 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 	return OP_OK
 
 /// Old attack_ghost: ran the ghost default first, then the primary pad's ghost Use.
-/obj/machinery/hyperpad/proc/hyperpad_ghost_view(mob/observer/dead/ghost)
+/obj/machinery/hyperpad/proc/hyperpad_ghost_view(mob/observer/dead/ghost) as null
 	actor_use_default(/datum/input_adapter/ghost, ghost, src)
 	if(primary())
 		actor_use(/datum/input_adapter/ghost, ghost, primary())
 
-/obj/machinery/hyperpad/proc/hyperpad_ghost_use(datum/act/op/A)
+/obj/machinery/hyperpad/proc/hyperpad_ghost_use(datum/act/op/A) as num
 	hyperpad_ghost_view(A.actor)
 	return OP_OK
 
-/obj/machinery/hyperpad/centre/proc/interaction_teleport(datum/act/op/A)
+/obj/machinery/hyperpad/centre/proc/interaction_teleport(datum/act/op/A) as num
 	var/mob/user = A.actor
 	detect(user)
 	if(!linked_pad() || QDELETED(linked_pad()))
@@ -98,21 +98,21 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 	startteleport(user)
 	return OP_OK
 
-/obj/machinery/hyperpad/proc/interaction_delegate(datum/act/op/A)
+/obj/machinery/hyperpad/proc/interaction_delegate(datum/act/op/A) as num
 	if(primary())
 		primary().attack_hand(A.actor)
 	return OP_OK
 
-/obj/machinery/hyperpad/centre/proc/initMappedLink()
+/obj/machinery/hyperpad/centre/proc/initMappedLink() as num
 	. = FALSE
 	// The keyed relation links mapped centres when they materialize; this only reports it.
 	if(linked_pad())
 		. = TRUE
 
-/obj/machinery/hyperpad/centre/proc/detect(mob/user)
+/obj/machinery/hyperpad/centre/proc/detect(mob/user) as null
 	if(!ready)
-		var/static/list/dirs = list(1,2,4,8,5,9,6,10) //A really dumb way of making a circle of dirs around the centre piece. If there's a better way, tell me.
-		var/list/turfs = trange(1, src) - loc
+		var/static/list/dirs /*: list(num) */ = list(1,2,4,8,5,9,6,10) //A really dumb way of making a circle of dirs around the centre piece. If there's a better way, tell me.
+		var/list/turfs /*: list(/turf) */ = trange(1, src) - loc
 		var/iterate = 1
 		for(var/turf/T in turfs)
 			var/obj/machinery/hyperpad/new_pad = new /obj/machinery/hyperpad(T)
@@ -126,7 +126,7 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 		else
 			to_chat(user, span_warning("Pad detect failed. Are all eight pieces linked?"))
 
-/obj/machinery/hyperpad/centre/proc/startteleport(mob/user)
+/obj/machinery/hyperpad/centre/proc/startteleport(mob/user) as null
 	if(!linked_pad())
 		return
 	play_sfx(get_turf(src), SFX_WEAPONS_FLASH, 0.25)
@@ -137,11 +137,11 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 		after(src, speed, PROC_REF(animate_discharge), with = list(P))
 		speed += teleport_speed/8
 
-/obj/machinery/hyperpad/centre/proc/animate_discharge(obj/machinery/hyperpad/Pad)
+/obj/machinery/hyperpad/centre/proc/animate_discharge(obj/machinery/hyperpad/Pad) as null
 	if(Pad)
 		Pad.set_pad_lit(FALSE)
 
-/obj/machinery/hyperpad/centre/proc/doteleport(mob/user)
+/obj/machinery/hyperpad/centre/proc/doteleport(mob/user) as null
 	if(!src || QDELETED(src))
 		teleporting = 0
 		return
@@ -153,7 +153,7 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 	teleporting = 0
 	COOLDOWN_START(src, teleport_cooldown_until, teleport_cooldown)
 	var/limit = 0
-	var/list/turfs = trange(1, src)
+	var/list/turfs /*: list(/turf) */ = trange(1, src)
 	for(var/turf/T in turfs)
 		if(limit >= max_item_teleport)
 			break
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 		P.set_pad_lit(FALSE)
 	start_charge()
 
-/obj/machinery/hyperpad/centre/proc/start_charge()
+/obj/machinery/hyperpad/centre/proc/start_charge() as null
 	set_pad_tint(newcolor)
 	set_pad_lit(TRUE)
 
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/machinery/hyperpad/centre)
 		after(src, timer, PROC_REF(animate_charge), with = list(P, newcolor))
 		timer += teleport_cooldown/8
 
-/obj/machinery/hyperpad/centre/proc/animate_charge(obj/machinery/hyperpad/Pad, tint)
+/obj/machinery/hyperpad/centre/proc/animate_charge(obj/machinery/hyperpad/Pad, tint) as null
 	if(Pad && tint)
 		Pad.set_pad_tint(tint)
 		Pad.set_pad_lit(TRUE)

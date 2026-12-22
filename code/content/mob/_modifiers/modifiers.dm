@@ -19,7 +19,7 @@
 	L.set_alpha_source(SRC_ALPHA_UNDERWATER_STEALTH, 50/255)
 	return
 
-/datum/body_effect/underwater_stealth/on_end(mob/living/L, expired)
+/datum/body_effect/underwater_stealth/on_end(mob/living/L, expired as num)
 	L.clear_alpha_source(SRC_ALPHA_UNDERWATER_STEALTH)
 	return
 
@@ -64,10 +64,10 @@
 	var/damage_cost = 50 as num
 	/// Injury multipliers at FULL charge: INJURY_CATEGORY_* -> multiplier
 	/// (SHIELD_RESIST_ALL for every injury). 0 = immune, 1 = full injury.
-	var/alist/resist_full
+	var/alist/resist_full //: alist(num = num)
 	/// Injury multipliers at EMPTY charge; the shield slides between the two.
 	/// Missing categories are 1 (no protection) when empty.
-	var/alist/resist_empty
+	var/alist/resist_empty //: alist(num = num)
 
 /// Key in resist_full / resist_empty that applies to every injury category.
 #define SHIELD_RESIST_ALL 0
@@ -78,7 +78,7 @@
 	observe(L, /datum/notice/living_shield_injury, src, then(PROC_REF(on_holder_injure)))
 	on_check(L)
 
-/datum/body_effect/shield_projection/on_end(mob/living/L, expired)
+/datum/body_effect/shield_projection/on_end(mob/living/L, expired as num)
 	unobserve(L, /datum/notice/living_shield_injury, src)
 
 /// The generator worn on the back, belt or suit storage (only humans wear them), or null.
@@ -112,7 +112,7 @@
 
 /// Injury multiplier for `category` at the cell's current charge on `L`, or null
 /// when the shield doesn't touch that category.
-/datum/body_effect/shield_projection/proc/resistance(mob/living/L, category)
+/datum/body_effect/shield_projection/proc/resistance(mob/living/L, category as num) as num
 	var/obj/item/cell/energy_source = generator_of(L)?.bcell
 	var/efficiency = energy_source?.maxcharge ? energy_source.charge / energy_source.maxcharge : 0
 	. = null
@@ -123,12 +123,11 @@
 		var/mult = empty + (resist_full[key] - empty) * efficiency
 		. = isnull(.) ? mult : . * mult
 
-/datum/body_effect/shield_projection/proc/on_holder_injure(datum/act/notice/A)
+/datum/body_effect/shield_projection/proc/on_holder_injure(datum/notice/living_shield_injury/A) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/source = A.target
-	var/datum/notice/living_shield_injury/event = A
-	var/kind = event.kind
-	var/list/amount_ref = event.amount_ref
+	var/kind = A.kind
+	var/list/amount_ref = A.amount_ref
 	var/mult = resistance(source, injury_category(kind))
 	if(isnull(mult))
 		return NONE
@@ -217,7 +216,7 @@
 	factors = null
 
 /datum/body_effect/shield_projection/magnet/on_tick(mob/living/L)
-	for(var/obj/item/ore/O in orange(4, L))
+	for(var/obj/item/ore/O in exterior_orange(4, L))
 		step_towards(O, get_turf(L))
 
 /datum/body_effect/shield_projection/magnet/defense

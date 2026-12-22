@@ -30,25 +30,28 @@
 	var/capacity_hold = FALSE as num
 
 /// The (source, sink, mode) an act's reagent op moves: the capability's flow_of(), else the held item into the target.
-/proc/reagent_flow_of(datum/act/op/A)
+/proc/reagent_flow_of(datum/act/op/A) as /list /*returns: list(/datum|/obj/item|num)*/
 	var/datum/capability/def = A.cap
-	if(def && hascall(def, "flow_of"))
-		return call(def, "flow_of")(A)
+	if(def)
+		return def.flow_of(A)
+	return list(A.held, A.target, REAGENT_FLOW_TRANSFER)
+
+/datum/capability/proc/flow_of(datum/act/op/A) as /list /*returns: list(/datum|/obj/item|num)*/
 	return list(A.held, A.target, REAGENT_FLOW_TRANSFER)
 
 /// Units of `holder` already set aside: as a source (volume) or as a sink (capacity).
-/proc/reagents_reserved(atom/holder, capacity)
+/proc/reagents_reserved(atom/holder, capacity as num) as num
 	. = 0
 	for(var/datum/reservation/reagents/R in holder.rx?.reservations)
 		if(R.res_id == RES_REAGENTS && !R.ended && R.capacity_hold == capacity)
 			. += R.amount
 
 /// What a source can still give now: its volume less what other ops set aside.
-/proc/reagents_giveable(atom/source)
+/proc/reagents_giveable(atom/source) as num
 	return source?.reagents ? max(0, source.reagents.total_volume - reagents_reserved(source, FALSE)) : 0
 
 /// What a sink can still take now: its free space less what other ops set aside.
-/proc/reagents_takeable(atom/sink)
+/proc/reagents_takeable(atom/sink) as num
 	return sink?.reagents ? max(0, sink.reagents.get_free_space() - reagents_reserved(sink, TRUE)) : 0
 
 /// RES_REAGENTS: the source's volume and the sink's capacity.
@@ -74,7 +77,7 @@
 		amount = min(amount, reagents_takeable(sink) + reserved_total(source, RES_REAGENTS))
 	return amount
 
-/datum/resource/reagents/refusal(datum/act/op/A, n)
+/datum/resource/reagents/refusal(datum/act/op/A, n as num)
 	var/list/flow = reagent_flow_of(A)
 	var/atom/source = flow[1]
 	if(!source?.reagents || !reagents_giveable(source))
@@ -82,13 +85,13 @@
 	return /datum/msg/reagent_container/full
 
 /// Sets `n` aside on the source and, for a transfer, `n` of capacity on the sink. All or nothing.
-/datum/resource/reagents/reserve(datum/act/op/A, n)
+/datum/resource/reagents/reserve(datum/act/op/A, n as num)
 	if(!isnum(n) || n <= 0)
 		return null
 	var/list/flow = reagent_flow_of(A)
 	var/atom/source = flow[1]
 	var/atom/sink = flow[2]
-	var/mode = flow[3]
+	var/mode = num_or_null(flow[3])
 	if(!source || QDELETED(source) || reagents_giveable(source) < n)
 		return null
 	if(mode == REAGENT_FLOW_TRANSFER && (!sink || QDELETED(sink) || reagents_takeable(sink) < n))
@@ -102,7 +105,8 @@
 	R.actor = A.actor // ALLOW(ownership): a reservation lives until its op ends, then the engine drops it
 	R.sink = sink // ALLOW(ownership): a reservation lives until its op ends, then the engine drops it
 	R.flow_mode = mode
-	LAZYADD(rx_of(source).reservations, R)
+	var/datum/rx_state/source_rx_state = rx_of(source)
+	rel_add(source_rx_state, nameof(source_rx_state.reservations), R)
 	if(mode == REAGENT_FLOW_TRANSFER)
 		var/datum/reservation/reagents/P = new
 		P.res_id = res_id
@@ -110,7 +114,8 @@
 		P.amount = n
 		P.op_key = A.key
 		P.capacity_hold = TRUE
-		LAZYADD(rx_of(sink).reservations, P)
+		var/datum/rx_state/sink_rx_state = rx_of(sink)
+		rel_add(sink_rx_state, nameof(sink_rx_state.reservations), P)
 		R.peer = P // ALLOW(ownership): a reservation lives until its op ends, then the engine drops it
 	return R
 
@@ -152,7 +157,7 @@
 	return moved > 0 ? OP_OK : OP_FAILED
 
 /// Splashes `amount` of `source`'s reagents over `target` and spends exactly that: splash() may leave part of what it was given in the source.
-/proc/reagent_splash_exactly(atom/source, atom/target, amount)
+/proc/reagent_splash_exactly(atom/source, atom/target, amount as num) as num
 	var/moved = min(amount, source.reagents.total_volume)
 	var/volume_before = source.reagents.total_volume
 	source.reagents.splash(target, moved)
@@ -162,14 +167,14 @@
 	return moved
 
 /// What a sprayer does with `amount` of its reagents at `target`. Base: splash them over it. A type that makes a puff of them overrides this.
-/atom/proc/reagent_spray_at(atom/target, mob/user, amount)
+/atom/proc/reagent_spray_at(atom/target, mob/user, amount as num) as null
 	reagent_splash_exactly(src, target, amount)
 
 /datum/resource/reagents/release(datum/reservation/R)
 	reagent_flow_end(R)
 
 /// Ends the sink-side capacity hold of a reagent reservation, if it has one.
-/proc/reagent_flow_end(datum/reservation/reagents/R)
+/proc/reagent_flow_end(datum/reservation/reagents/R) as null
 	var/datum/reservation/reagents/P = R.peer
 	if(P)
 		R.peer = null // ALLOW(ownership): a reservation lives until its op ends, then the engine drops it
@@ -177,7 +182,7 @@
 
 /// req_reagents(units, more =, because =, of =): the holder has at least `units` of reagents in it (`more` = TRUE: more than `units`). Read as a
 /// boolean it is a condition: a paint can paints while it has more than 5 units.
-/proc/req_reagents(units = 1 as num, more = FALSE as num, because = null, of = ON_HOLDER, id = null, fails = null)
+/proc/req_reagents(units = 1 as num, more = FALSE as num, because /*: text|path */ = null, of = ON_HOLDER as num, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/reagents, list("units" = units, "more" = more, "because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/reagents
@@ -190,7 +195,7 @@
 	return src.args["more"] ? volume > src.args["units"] : volume >= src.args["units"]
 
 /// req_reagent_room(of =, because =, id =): the holder of the subject (the target by default) has free space in it.
-/proc/req_reagent_room(of = ON_TARGET, because = null, id = null, fails = null)
+/proc/req_reagent_room(of = ON_TARGET as num, because /*: text|path */ = null, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/reagent_room, list("because" = because, "of" = of, "id" = id)), fails)
 
 /datum/entry/part/req/reagent_room
@@ -203,12 +208,12 @@
 
 /// How much one transfer from `thing` moves by its own say: what its reagent_container() says it was set to, else the setting of an old-style
 /// container or tank (atom/legacy_transfer_amount()); null when it has none.
-/proc/reagent_transfer_amount(atom/thing)
+/proc/reagent_transfer_amount(atom/thing) as num
 	var/datum/capability/lib/reagent_container/C = cap_of(thing, CAP_REAGENT_CONTAINER)
 	if(C)
 		return C.chosen_amount(thing)
 	return thing?.legacy_transfer_amount()
 
 /// The amount one transfer from this moves, for a thing that has the setting as a var of its own (a tank, a container not yet converted).
-/atom/proc/legacy_transfer_amount()
+/atom/proc/legacy_transfer_amount() as num
 	return null

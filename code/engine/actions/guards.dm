@@ -21,18 +21,18 @@
 /datum/guard_ctx
 	parent_type = /datum/act/action
 	/// The GUARD_* key being asked.
-	var/key
+	var/key as text|null
 	/// What it is done with (the thrown item, the crossing movable ...), when there is one.
 	var/datum/item
 	/// Anything else the call site passes (a list or a value).
-	var/data
+	var/data //: json|/datum|path|/client|null
 
 /// TRUE when something guards `key` on `E` (a static before_op of its type, or an observer): call sites test this
 /// before building anything a guard needs.
-/proc/guarded(datum/E, key)
+/proc/guarded(datum/E, key as text) as num
 	if(!E)
 		return FALSE
-	var/datum/rx_table/T = GLOB.rx_tables?[E.type]
+	var/datum/rx_table/T /*: /datum/rx_table|num */ = GLOB.rx_tables?[E.type]
 	if(isnull(T))
 		T = rx_table_build(E)
 	if(T && T.before_keyed[key])
@@ -45,7 +45,7 @@
 
 /// Asks `E`'s guards of `key` whether this may proceed. Returns null (go ahead) or the first refusal (a reason).
 /// `actor`, `item` and `data` are handed to the handlers in the context.
-/proc/guard(datum/E, key, datum/actor, datum/item, data)
+/proc/guard(datum/E, key as text, mob/actor, datum/item, data) /*returns: msg|/datum/msg|num|null*/
 	if(!guarded(E, key) || QDELETED(E))
 		return null
 	var/datum/guard_ctx/ctx = take(/datum/guard_ctx)

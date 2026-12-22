@@ -20,9 +20,9 @@ ADMIN_VERB_AND_CONTEXT_MENU(debug_variables, (R_DEBUG|R_SERVER|R_ADMIN|R_SPAWN|R
 /// A list being viewed: the panel's target is always a datum, and a list is wrapped in one (the list itself cannot be held by a typed var).
 /datum/vv_list_target
 	/// The list being viewed.
-	var/list/items
+	var/list/items //: nested(num|text|path|/datum|/client|/proc|/file|/icon|/matrix|/sound|/image|null)
 
-/datum/vv_list_target/New(list/viewed)
+/datum/vv_list_target/New(list/viewed /*: nested(num|text|path|/datum|/client|/proc|/file|/icon|/matrix|/sound|/image|null) */)
 	..()
 	items = viewed
 
@@ -46,18 +46,18 @@ CAPABILITIES(/datum/view_variables_panel)
 	op("dropdown_select", ui_act("dropdown_select", arg("link", schema_text(4096))), then(PROC_REF(ui_act_dropdown_select)))
 
 /// The target the viewer was asked for: the datum, or the list a wrapper holds.
-/datum/view_variables_panel/proc/view_target()
+/datum/view_variables_panel/proc/view_target() /*returns: list(json|path|/datum|/client|/icon|/file)|/datum*/
 	var/datum/vv_list_target/wrapped = thing
 	if(istype(wrapped))
 		return wrapped.items
 	return thing
 
 /// The handle text of the viewed target, built when asked (a REF text is never stored).
-/datum/view_variables_panel/proc/refid()
+/datum/view_variables_panel/proc/refid() as text
 	return REF(view_target())
 
 /// Points the panel at `target` (a datum, or a list, which is wrapped), letting go of the wrapper of the target it had.
-/datum/view_variables_panel/proc/set_view_target(target)
+/datum/view_variables_panel/proc/set_view_target(target /*: /datum */) as null
 	var/datum/vv_list_target/old = thing
 	var/datum/new_thing = target
 	if(islist(target) || (!isdatum(target) && hascall(target, "Cut"))) // a list, or an object that behaves as one (an appearance's overlays)
@@ -69,8 +69,8 @@ CAPABILITIES(/datum/view_variables_panel)
 /// Parses the legacy "<option value='[link]'>[name]</option>" strings into
 /// typed (name, link) records. Separator rows ("---") and the empty-link
 /// "Select option" placeholder are tagged with is_separator/is_placeholder.
-/datum/view_variables_panel/proc/parse_dropdown_options(list/raw_options, mob/user)
-	var/list/out = list()
+/datum/view_variables_panel/proc/parse_dropdown_options(list/raw_options /*: list(text) */, mob/user) as /list /*returns: list(list(text = num|text))*/
+	var/list/out /*: list(list(text = num|text)) */ = list()
 	for(var/raw in raw_options)
 		var/text = "[raw]" // the options' links carry HREF_TOKEN_PLACEHOLDER, filled when the window data is sent
 		if(!length(text))
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/view_variables_panel)
 	return data
 
 /// /datum/view_variables_panel's window data.
-/datum/view_variables_panel/proc/ui_data_datum_view_variables_panel(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/view_variables_panel/proc/ui_data_datum_view_variables_panel(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 	data["has_target"] = !!thing
 	if(!thing)
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/view_variables_panel)
 		data["header"] = thing_datum.vv_get_header()
 
 	// Dropdown options.
-	var/list/raw_dropdown
+	var/list/raw_dropdown /*: list(text) */
 	if(is_listy)
 		raw_dropdown = list(
 			"---",
@@ -204,22 +204,21 @@ CAPABILITIES(/datum/view_variables_panel)
 
 	return data
 
-/datum/view_variables_panel/proc/ui_gate(datum/act/op/A)
+/datum/view_variables_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!owner())
 		return FALSE
 	return TRUE
 
-/datum/view_variables_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/view_variables_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	var/datum/refresh_target = view_target()
 	if(refresh_target && !QDELETED(refresh_target))
 		owner().debug_variables(refresh_target, user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/view_variables_panel/proc/ui_act_forward_topic(datum/act/op/A, href)
+/datum/view_variables_panel/proc/ui_act_forward_topic(datum/act/op/A, href as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -228,10 +227,9 @@ CAPABILITIES(/datum/view_variables_panel)
 	// for some operations). dispatch_forwarded_topic mirrors what the
 	// browser would do.
 	dispatch_forwarded_topic(user, view_target(), "[href]")
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/view_variables_panel/proc/ui_act_dropdown_select(datum/act/op/A, link)
+/datum/view_variables_panel/proc/ui_act_dropdown_select(datum/act/op/A, link as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -243,7 +241,7 @@ CAPABILITIES(/datum/view_variables_panel)
 		SStgui.update_uis(src)
 	return TRUE
 
-/client/proc/debug_variables(datum/thing in world, mob/requester)
+/client/proc/debug_variables(datum/thing in world, mob/requester) as null
 	requester = requester || mob
 	if(!requester?.client || !check_rights_for(requester.client, R_HOLDER))
 		to_chat(requester, span_danger("You need to be an administrator to access this."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
@@ -261,7 +259,7 @@ CAPABILITIES(/datum/view_variables_panel)
 	vv_panel.tgui_interact(requester)
 	SStgui.update_uis(vv_panel)
 
-/client/proc/vv_update_display(datum/thing, span, content)
+/client/proc/vv_update_display(datum/thing, span as text, content as num|text) as null
 	// Legacy callers ping us for live single-span updates. Since the
 	// structured panel re-renders its full data shape per tgui_update, we
 	// just trigger an update if the open VV is on this same target.

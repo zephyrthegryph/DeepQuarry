@@ -21,7 +21,7 @@
 	/// TRUE while the belly's cycle clock runs (it is occupied), else null.
 	var/tmp/cycle_token as num|null
 	/// The period the clock runs at, and when it last ran a cycle.
-	var/tmp/cycle_period
+	var/tmp/cycle_period as num|null
 	var/tmp/cycle_last = 0 as num
 
 /// The inside of a belly: sealed (its own air and temperature), and it reaches the
@@ -50,17 +50,17 @@
 	return ..()
 
 /// Seconds per cycle for this belly: the baseline, or a third of it in turbo mode.
-/obj/belly/proc/belly_cycle_period()
+/obj/belly/proc/belly_cycle_period() as num
 	return (speedy_mob_processing || (mode_flags & DM_FLAG_TURBOMODE)) ? BELLY_TURBO_TICK : BELLY_BASELINE_TICK
 
 /// Whether this belly has anything to do every cycle.
-/obj/belly/proc/belly_occupied()
+/obj/belly/proc/belly_occupied() as num
 	if(!isliving(owner) || QDELETED(src))
 		return FALSE
 	return contents_count(src) || vore_previewing_of(owner) == src
 
 /// Whether this belly makes liquid from its owner's nutrition over time.
-/obj/belly/proc/belly_generates_liquid()
+/obj/belly/proc/belly_generates_liquid() as num
 	return isliving(owner) && show_liquids && reagentbellymode && (reagent_mode_flags & DM_FLAG_REAGENTSNUTRI) && !isnewplayer(owner)
 
 /// An occupied belly's digestion cycle: every(belly_cycle_period()) on the belly's own clock, granted by belly_reschedule().
@@ -70,17 +70,17 @@ CAPABILITY_TYPE(belly_cycle, CAP_BELLY_CYCLE, /datum/capability/belly_cycle, key
 /datum/capability/belly_cycle/entries()
 	return list(every(TYPE_PROC_REF(/obj/belly, belly_cycle_interval), then(CAP_PROC(cycle_run))))
 
-/datum/capability/belly_cycle/proc/cycle_run(datum/act/timer/A)
+/datum/capability/belly_cycle/proc/cycle_run(datum/act/timer/A) as null
 	var/obj/belly/B = A.holder
 	B.belly_cycle_due()
 
 /// The every() interval of the cycle: the period in deciseconds (the interval proc's form, x(datum/act/A)).
-/obj/belly/proc/belly_cycle_interval(datum/act/A)
+/obj/belly/proc/belly_cycle_interval(datum/act/A) as num
 	return cycle_period || belly_cycle_period()
 
 /// Starts, retunes or stops this belly's scheduled work to match what it holds.
 /// Call it whenever contents, turbo mode, liquid settings or the preview change.
-/obj/belly/proc/belly_reschedule()
+/obj/belly/proc/belly_reschedule() as null
 	if(QDELETED(src))
 		return
 	if(belly_occupied())
@@ -106,7 +106,7 @@ CAPABILITY_TYPE(belly_cycle, CAP_BELLY_CYCLE, /datum/capability/belly_cycle, key
 		cancel_after(src, "liquid_timer")
 
 /// Occupied: one digestion cycle for the real time since the last one (the capability's every() arms the next).
-/obj/belly/proc/belly_cycle_due()
+/obj/belly/proc/belly_cycle_due() as null
 	if(QDELETED(src) || !cycle_token)
 		return
 	var/seconds = (world.time - cycle_last) / (1 SECONDS)
@@ -116,7 +116,7 @@ CAPABILITY_TYPE(belly_cycle, CAP_BELLY_CYCLE, /datum/capability/belly_cycle, key
 		belly_reschedule()
 
 /// Empty and generating: the next liquid batch is due.
-/obj/belly/proc/liquid_batch_due()
+/obj/belly/proc/liquid_batch_due() as null
 	if(!after_pending(src, "liquid_timer"))
 		return
 	if(belly_occupied())
@@ -137,14 +137,14 @@ CAPABILITY_TYPE(belly_cycle, CAP_BELLY_CYCLE, /datum/capability/belly_cycle, key
 // ---- Moves: the ledger transaction API, with the old guarantees ----
 
 /// Puts `thing` into this belly's interior slot. TRUE if it is inside.
-/obj/belly/proc/belly_insert(atom/movable/thing, mob/actor)
+/obj/belly/proc/belly_insert(atom/movable/thing, mob/actor) /*returns: num|text|/datum/act_refusal*/
 	if(thing.loc == src)
 		return TRUE
 	return move_into(src, BELLY_SLOT_INTERIOR, thing, actor)
 
 /// Takes `thing` out of this belly to `destination`. A release always succeeds:
 /// when the destination's own slots refuse it (a full closet), it lands on the turf.
-/obj/belly/proc/belly_release_to(atom/movable/thing, atom/destination, mob/actor)
+/obj/belly/proc/belly_release_to(atom/movable/thing, atom/destination, mob/actor) as num
 	if(thing.loc != src)
 		return thing.loc == destination
 	if(slot_remove(thing, destination, actor))

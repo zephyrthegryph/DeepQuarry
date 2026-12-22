@@ -9,7 +9,7 @@
 #define KB_ROBOT(keys...) list(KEYBIND_PROFILE_ROBOT = list(##keys))
 
 /// One row per binding: id, name, category, command, release command, default keys.
-/proc/keybinding_definitions()
+/proc/keybinding_definitions() as /list /*returns: list(tuple(text, text, text|num, text, text|null, list(text = list(text))))*/
 	. = list(
 		// Movement
 		list("move_north", "Move north", KEYBIND_CAT_MOVEMENT, "KeyDown North", "KeyUp North", KB_BOTH("North")),
@@ -28,10 +28,10 @@
 		list("face_south_hold", "Keep facing south", KEYBIND_CAT_MOVEMENT, "southfaceperm", null, KB_BOTH("ALT+SOUTH")),
 		list("face_east_hold", "Keep facing east", KEYBIND_CAT_MOVEMENT, "eastfaceperm", null, KB_BOTH("ALT+EAST")),
 		list("face_west_hold", "Keep facing west", KEYBIND_CAT_MOVEMENT, "westfaceperm", null, KB_BOTH("ALT+WEST")),
-		list("shift_north", "Shift north", KEYBIND_CAT_MOVEMENT, "shiftnorth", null, KB_BOTH("CTRL+SHIFT+NORTH")),
-		list("shift_south", "Shift south", KEYBIND_CAT_MOVEMENT, "shiftsouth", null, KB_BOTH("CTRL+SHIFT+SOUTH")),
-		list("shift_east", "Shift east", KEYBIND_CAT_MOVEMENT, "shifteast", null, KB_BOTH("CTRL+SHIFT+EAST")),
-		list("shift_west", "Shift west", KEYBIND_CAT_MOVEMENT, "shiftwest", null, KB_BOTH("CTRL+SHIFT+WEST")),
+		list("shift_north", "Shift north", KEYBIND_CAT_MOVEMENT, "shiftnorth", null, KB_BOTH("CTRL+SHIFT+NORTH", "CTRL+SHIFT+W")),
+		list("shift_south", "Shift south", KEYBIND_CAT_MOVEMENT, "shiftsouth", null, KB_BOTH("CTRL+SHIFT+SOUTH", "CTRL+SHIFT+S")),
+		list("shift_east", "Shift east", KEYBIND_CAT_MOVEMENT, "shifteast", null, KB_BOTH("CTRL+SHIFT+EAST", "CTRL+SHIFT+D")),
+		list("shift_west", "Shift west", KEYBIND_CAT_MOVEMENT, "shiftwest", null, KB_BOTH("CTRL+SHIFT+WEST", "CTRL+SHIFT+A")),
 		list("mod_shift", "Shift (held)", KEYBIND_CAT_MOVEMENT, "KeyDown Shift", "KeyUp Shift", KB_BOTH("Shift")),
 		list("mod_ctrl", "Ctrl (held)", KEYBIND_CAT_MOVEMENT, "KeyDown Ctrl", "KeyUp Ctrl", KB_BOTH("Ctrl")),
 		list("mod_alt", "Alt (held)", KEYBIND_CAT_MOVEMENT, "KeyDown Alt", "KeyUp Alt", KB_BOTH("Alt")),
@@ -111,8 +111,6 @@
 		list(ESCAPE_MENU_BINDING, "Escape menu (or cancel aiming, throw mode, menus)", KEYBIND_CAT_CLIENT, ".escape-menu", null, KB_BOTH("ESCAPE")),
 		list("tab_noop", "Swallow Tab (keeps hotkey mode on)", KEYBIND_CAT_CLIENT, ".tab-noop", null, KB_BOTH("TAB")),
 		list("options", "Client options", KEYBIND_CAT_CLIENT, ".options", null, KB_BOTH("CTRL+SHIFT+F1+REP")),
-		list("screenshot_auto", "Screenshot (quick save)", KEYBIND_CAT_CLIENT, ".screenshot auto", null, KB_BOTH("F2+REP")),
-		list("screenshot", "Screenshot (save as)", KEYBIND_CAT_CLIENT, ".screenshot", null, KB_BOTH("SHIFT+F2+REP")),
 		list("toggle_hud", "Toggle HUD", KEYBIND_CAT_CLIENT, "F12", null, KB_BOTH("F12")),
 		list("plane_up", "Look up a level", KEYBIND_CAT_CLIENT, "planeup", null, KB_BOTH("CTRL+SHIFT+ADD")),
 		list("plane_down", "Look down a level", KEYBIND_CAT_CLIENT, "planedown", null, KB_BOTH("CTRL+SHIFT+SUBTRACT")),

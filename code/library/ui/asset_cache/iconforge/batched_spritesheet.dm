@@ -11,12 +11,12 @@
 	_abstract = /datum/asset/spritesheet_batched
 	var/name as text|null
 	/// list("32x32")
-	var/list/sizes
+	var/list/sizes //: list(text = json)
 	/// "foo_bar" -> list("32x32", 5, entry_obj)
-	var/list/sprites
+	var/list/sprites //: list(text = json)
 
 	// "foo_bar" -> entry_obj
-	var/list/entries
+	var/list/entries //: list(text = list(text = json)|null)
 
 	/// JSON encoded version of entries.
 	var/entries_json = null as text|null
@@ -36,25 +36,25 @@
 	var/force_cache = FALSE as num
 
 	/// If there is currently an async job, its ID
-	var/job_id = null
+	var/job_id = null //: text|null
 	/// If there is currently an async cache job, its ID.
-	var/cache_job_id = null
+	var/cache_job_id = null //: text|null
 
 	// Fields to store async cache task inputs.
-	var/cache_data = null
-	var/cache_sizes_data = null
-	var/cache_sprites_data = null
-	var/cache_input_hash = null
-	var/cache_dmi_hashes = null
+	var/cache_data = null //: text|null
+	var/list/cache_sizes_data = null //: list(text = json)
+	var/list/cache_sprites_data = null //: list(text = json)
+	var/cache_input_hash = null //: text|null
+	var/cache_dmi_hashes = null //: list(text = text)|null
 	var/cache_dmi_hashes_json = null as text|null
 	/// Used to prevent async cache refresh jobs from looping on failure.
-	var/cache_result = null
+	var/cache_result = null //: num|text|null
 	var/getting_genned = FALSE as num
 	/// The entry_sources() still being built (build_entries()), and the next one to build.
-	var/list/pending_sources
+	var/list/pending_sources //: list(path|text|/datum)
 	var/next_source = 1 as num
 
-/datum/asset/spritesheet_batched/proc/should_load_immediately()
+/datum/asset/spritesheet_batched/proc/should_load_immediately() as num
 #ifdef DO_NOT_DEFER_ASSETS
 	return TRUE
 #else
@@ -62,7 +62,7 @@
 #endif
 
 /// Returns true if the cache should be invalidated/doesn't exist.
-/datum/asset/spritesheet_batched/should_refresh(yield)
+/datum/asset/spritesheet_batched/should_refresh(yield as num)
 	. = CACHE_INVALID // in the case of any errors, we need to regenerate.
 	if(!fexists("[ASSET_CROSS_ROUND_SMART_CACHE_DIRECTORY]/spritesheet_cache.[name].json"))
 		return CACHE_INVALID
@@ -91,8 +91,10 @@
 		if(cached_dm_version != SPRITESHEET_SYSTEM_VERSION)
 			log_asset("Invalidated cache for spritesheet_[name] due to DM spritesheet system updating from [cached_dm_version] to [SPRITESHEET_SYSTEM_VERSION].")
 			return CACHE_INVALID
-		cache_sizes_data = cache_json["sizes"]
-		cache_sprites_data = cache_json["sprites"]
+		var/list/cached_sizes = cache_json["sizes"]
+		cache_sizes_data = cached_sizes
+		var/list/cached_sprites = cache_json["sprites"]
+		cache_sprites_data = cached_sprites
 		cache_input_hash = cache_json["input_hash"]
 		cache_dmi_hashes = cache_json["dmi_hashes"]
 		if(!length(cache_dmi_hashes) || !length(cache_input_hash) || !length(cache_sizes_data) || !length(cache_sprites_data))
@@ -129,7 +131,7 @@
 	log_asset("Validated cache for spritesheet_[name]!")
 	return CACHE_VALID
 
-/datum/asset/spritesheet_batched/proc/insert_icon(sprite_name, datum/universal_icon/entry)
+/datum/asset/spritesheet_batched/proc/insert_icon(sprite_name as text, datum/universal_icon/entry) as null
 	if(!istext(sprite_name) || !length(sprite_name))
 		CRASH("Invalid sprite_name \"[sprite_name]\" given to insert_icon()! Providing non-strings will break icon generation.")
 	if(!istype(entry))
@@ -154,21 +156,21 @@
 	CRASH("unregister() called on batched spritesheet! Bad!")
 
 /// Call insert_icon or insert_all_icons here, building a spritesheet!
-/datum/asset/spritesheet_batched/proc/create_spritesheets()
+/datum/asset/spritesheet_batched/proc/create_spritesheets() as num
 	CRASH("create_spritesheets() not implemented for [type]!")
 
 /// The inputs a large sheet builds its entries from, one at a time (add_entry_for()), so the asset loader spreads the work over
 /// ticks instead of stalling the round start. Null (the default): the sheet builds every entry at once in create_spritesheets().
-/datum/asset/spritesheet_batched/proc/entry_sources()
+/datum/asset/spritesheet_batched/proc/entry_sources() as /list /*returns: list(path)*/
 	return null
 
 /// Inserts the entries for one of entry_sources().
-/datum/asset/spritesheet_batched/proc/add_entry_for(source)
+/datum/asset/spritesheet_batched/proc/add_entry_for(source) as null
 	return
 
 /// Builds the sheet's entries; `budgeted` stops when the tick is over budget and picks up where it left off on the next call.
 /// TRUE once every entry is in.
-/datum/asset/spritesheet_batched/proc/build_entries(budgeted) as num
+/datum/asset/spritesheet_batched/proc/build_entries(budgeted as num) as num
 	if(entries_created)
 		return TRUE
 	if(isnull(pending_sources))
@@ -185,7 +187,7 @@
 	pending_sources = null
 	return TRUE
 
-/datum/asset/spritesheet_batched/proc/insert_all_icons(prefix, icon/I, list/directions, prefix_with_dirs = TRUE as num)
+/datum/asset/spritesheet_batched/proc/insert_all_icons(prefix as text, icon/I, list/directions /*: list(num) */, prefix_with_dirs = TRUE as num) as null
 	if (length(prefix))
 		prefix = "[prefix]-"
 
@@ -197,7 +199,7 @@
 			var/prefix2 = (directions.len > 1 && prefix_with_dirs) ? "[dir2text(direction)]-" : ""
 			insert_icon("[prefix][prefix2][icon_state_name]", uni_icon(I, icon_state_name, direction))
 
-/datum/asset/spritesheet_batched/proc/realize_spritesheets(yield)
+/datum/asset/spritesheet_batched/proc/realize_spritesheets(yield as num) as null
 	if(fully_generated)
 		finish_queued_generation()
 		return
@@ -253,8 +255,10 @@
 		rustg_file_write(entries_json, "[GLOB.log_directory]/spritesheet_debug_[name].json")
 		CRASH("Spritesheet [name] UNKNOWN ERROR: [data_out]")
 	var/data = json_decode(data_out)
-	sizes = data["sizes"]
-	sprites = data["sprites"]
+	var/list/decoded_sizes = data["sizes"]
+	sizes = decoded_sizes
+	var/list/decoded_sprites = data["sprites"]
+	sprites = decoded_sprites
 	var/input_hash = data["sprites_hash"]
 	var/dmi_hashes = data["dmi_hashes"] // this only contains values if do_cache is TRUE.
 
@@ -295,7 +299,7 @@
 
 /// The sheet cannot be built: its queued generation ends (the asset loading service's count of sheets in flight goes back down) and it leaves the
 /// queue. The sheet stays unbuilt; what asks for it later builds it again (ensure_ready()), and that may report the same fault.
-/datum/asset/spritesheet_batched/proc/realize_failed()
+/datum/asset/spritesheet_batched/proc/realize_failed() as null
 	entries_created = FALSE
 	entries = null
 	pending_sources = null
@@ -303,7 +307,7 @@
 	finish_queued_generation()
 	SSasset_loading.dequeue_asset(src)
 
-/datum/asset/spritesheet_batched/proc/finish_queued_generation()
+/datum/asset/spritesheet_batched/proc/finish_queued_generation() as null
 	if(!queued_generation_active)
 		return
 	queued_generation_active = FALSE
@@ -322,7 +326,7 @@
 	if (!name)
 		return
 
-	var/all = list("spritesheet_[name].css")
+	var/list/all = list("spritesheet_[name].css")
 	for(var/size_id in sizes)
 		all += "[name]_[size_id].png"
 	. = SSassets.send_assets(client, all)
@@ -335,8 +339,8 @@
 	for(var/size_id in sizes)
 		.["[name]_[size_id].png"] = SSassets.get_asset_url("[name]_[size_id].png")
 
-/datum/asset/spritesheet_batched/proc/generate_css()
-	var/list/out = list()
+/datum/asset/spritesheet_batched/proc/generate_css() as text
+	var/list/out /*: list(text) */ = list()
 
 	for (var/size_id in sizes)
 		var/size_split = splittext(size_id, "x")
@@ -358,7 +362,7 @@
 
 	return out.Join("\n")
 
-/datum/asset/spritesheet_batched/proc/read_from_cache()
+/datum/asset/spritesheet_batched/proc/read_from_cache() as num
 	if(!CONFIG_GET(flag/smart_cache_assets) && !force_cache)
 		return FALSE
 	// this is already guaranteed to exist.
@@ -384,10 +388,10 @@
 	return TRUE
 
 /// Returns the URL to put in the background:url of the CSS asset
-/datum/asset/spritesheet_batched/proc/get_background_url(asset)
+/datum/asset/spritesheet_batched/proc/get_background_url(asset as text) as text
 	return SSassets.get_asset_url(asset)
 
-/datum/asset/spritesheet_batched/proc/write_cache_meta(input_hash, dmi_hashes)
+/datum/asset/spritesheet_batched/proc/write_cache_meta(input_hash, dmi_hashes) as null
 	var/list/cache_data = list(
 		"input_hash" = input_hash,
 		"dmi_hashes" = dmi_hashes,
@@ -403,17 +407,17 @@
  * ===================
  */
 
-/datum/asset/spritesheet_batched/proc/css_filename()
+/datum/asset/spritesheet_batched/proc/css_filename() as text
 	return SSassets.get_asset_url("spritesheet_[name].css")
 
-/datum/asset/spritesheet_batched/proc/icon_tag(sprite_name)
+/datum/asset/spritesheet_batched/proc/icon_tag(sprite_name /*: text */) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if (!sprite)
 		return null
 	var/size_id = sprite[SPR_SIZE]
 	return "<span class='[name][size_id] [sprite_name]'></span>"
 
-/datum/asset/spritesheet_batched/proc/icon_class_name(sprite_name)
+/datum/asset/spritesheet_batched/proc/icon_class_name(sprite_name /*: text */) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if (!sprite)
 		return null
@@ -426,7 +430,7 @@
  * Arguments:
  * * sprite_name - The sprite to get the size of
  */
-/datum/asset/spritesheet_batched/proc/icon_size_id(sprite_name)
+/datum/asset/spritesheet_batched/proc/icon_size_id(sprite_name as text) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if (!sprite)
 		return null

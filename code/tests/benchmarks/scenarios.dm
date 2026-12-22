@@ -3,7 +3,7 @@
 // (the runner passes `--arg name=value`).
 
 /// Records the Rust atmos arena counters as metrics under `prefix`.
-/datum/benchmark/proc/record_atmos_arena(prefix)
+/datum/benchmark/proc/record_atmos_arena(prefix as text) as null
 	// Layout of vg_auxmos_diagnostics() (verdigris/domains/gas/src/lib.rs):
 	// main mixtures live, main slots, pipe regions, pipe ports, registered turf
 	// cells, gas frames, pending callbacks, heat frames, heat bodies, heat frame us.
@@ -145,7 +145,7 @@
 
 /// Runs `cycles` SSair cycles inside a window and records the gas field's
 /// maxima and SSair's main-thread time.
-/datum/benchmark/proc/measure_atmos_cycles(prefix, cycles)
+/datum/benchmark/proc/measure_atmos_cycles(prefix as text, cycles as num) as null
 	begin_window()
 	var/start_cycle = SSair.cycles_run()
 	var/list/stats_before = vg_gas_stats()
@@ -176,7 +176,7 @@
 
 /// Builds a walled width x width floor fixture on a fresh z-level and returns
 /// its floor turfs. The wall ring keeps gas from venting into the level's space.
-/datum/benchmark/proc/build_floor_fixture(width)
+/datum/benchmark/proc/build_floor_fixture(width as num) as /list
 	var/fixture_z = world.maxz + 1
 	world.maxz = fixture_z
 	var/list/turf/open/turfs = list()
@@ -220,6 +220,9 @@
 	var/tmp/turf/open/event_center
 	/// The fixture floor: a turf relation list view (z release clears it).
 	var/list/turf/open/event_turfs
+	var/edits_count = 0
+	var/edits_ms = 0
+	var/peak_edit_ms = 0
 
 /datum/benchmark/major_events/Run()
 	wait_for_assets()
@@ -255,32 +258,57 @@
 				fail("unknown event '[event_name]'")
 		client_lighting_fixture_report()
 
-/datum/benchmark/major_events/proc/measure_event(event_name, trigger, atmos_cycles = 60)
+/datum/benchmark/major_events/proc/measure_event(event_name as text, trigger as text, atmos_cycles = 60 as num) as null
 	begin_window()
 	var/start_cycle = SSair.cycles_run()
+	var/begin = REALTIMEOFDAY
+	edits_count = edits_ms = peak_edit_ms = 0
 	call_named(src, trigger)
-	wait_fires(SSair, atmos_cycles - (SSair.cycles_run() - start_cycle))
+	metric("[event_name]_trigger_wall_ms", (REALTIMEOFDAY - begin) * 100, "ms")
+	if(edits_count)
+		metric("[event_name]_edits", edits_count, "", "none", "count")
+		metric("[event_name]_edit_total_ms", edits_ms, "ms")
+		metric("[event_name]_max_edit_ms", peak_edit_ms, "ms")
+	wait_fires(SSair, max(1, atmos_cycles - (SSair.cycles_run() - start_cycle)))
 	end_window(event_name)
 
-/datum/benchmark/major_events/proc/trigger_large_explosion()
+/datum/benchmark/major_events/proc/trigger_large_explosion() as null
 	explosion(event_center(), 8, 16, 24, 32, FALSE, 0)
 
-/datum/benchmark/major_events/proc/trigger_supermatter()
+/datum/benchmark/major_events/proc/trigger_supermatter() as null
 	var/obj/machinery/power/supermatter/crystal = new(event_center())
 	crystal.pull_time = 0
 	crystal.power = 5000
 	crystal.explode()
 
-/datum/benchmark/major_events/proc/trigger_mass_fire()
-	for(var/turf/open/T as anything in event_turfs)
-		if(T.x % 2 || T.y % 2)
-			continue
-		T.hotspot_expose(PLASMA_MINIMUM_BURN_TEMPERATURE + 500, CELL_VOLUME, TRUE)
+/datum/benchmark/major_events/proc/trigger_mass_fire() as null
+	run_edits(TRUE)
 
-/datum/benchmark/major_events/proc/trigger_decompression()
+/datum/benchmark/major_events/proc/trigger_decompression() as null
+	run_edits(FALSE)
+
+/// Keep the one-shot control available. Include all scheduling delay in the window.
+/datum/benchmark/major_events/proc/run_edits(ignite as num) as null
+	var/burst = param("burst", 0)
+	var/started = TICK_USAGE_REAL
 	for(var/turf/open/T as anything in event_turfs)
-		if(T.x == 2 || T.y == 2)
+		if(ignite ? (T.x % 2 || T.y % 2) : (T.x != 2 && T.y != 2))
+			continue
+		var/stamp = TICK_USAGE_REAL
+		if(ignite)
+			T.hotspot_expose(PLASMA_MINIMUM_BURN_TEMPERATURE + 500, CELL_VOLUME, TRUE)
+		else
 			T.ChangeTurf(/turf/space)
+		var/ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - stamp)
+		peak_edit_ms = max(peak_edit_ms, ms)
+		edits_ms += ms
+		edits_count++
+		if(!burst && (TICK_USAGE_REAL - started >= 10 || TICK_CHECK))
+			stoplag()
+			started = TICK_USAGE_REAL
+	var/expected = ignite ? 1024 : 127
+	if(edits_count != expected)
+		fail("expected [expected] environmental edits, got [edits_count]")
 
 /// Expedition generation: builds and releases generated sites, recording tick
 /// cost and memory at each stage. `bench_cycles` > 1 is a leak soak.
@@ -290,7 +318,7 @@
 	var/tmp/datum/expedition_site/generated_site
 	var/generation_done = FALSE
 
-/datum/benchmark/generation/proc/generate(seed, list/diagnostics)
+/datum/benchmark/generation/proc/generate(seed as num, list/diagnostics) as null
 	try
 		generated_site = SSexpedition.generate_debug_station(seed, diagnostics)
 	catch(var/exception/error)
@@ -318,7 +346,7 @@
 		if(!generated_site())
 			fail("generation returned no site on cycle [cycle]: [diagnostics["error"] || "no error"]")
 		mark("cycle[cycle]_generated")
-		SSexpedition.release_site(generated_site(), "generation benchmark")
+		SSexpedition.release_site(generated_site(), "generation benchmark", TRUE)
 		generated_site = null
 		var/waited = 0
 		while((length(expedition_teardown_z()) || !length(expedition_free_z())) && waited++ < world.fps * 180)
@@ -375,7 +403,7 @@
 
 /// Blows up the supermatter if there is one, else bombs a station area.
 /// Returns the epicenter as list(x, y, z, area).
-/datum/benchmark/sm_soak/proc/detonate()
+/datum/benchmark/sm_soak/proc/detonate() as /list
 	for(var/obj/machinery/power/supermatter/crystal in world)
 		var/turf/epicenter = get_turf(crystal)
 		if(!epicenter)
@@ -400,7 +428,7 @@
 /// Pressure across the atmosphere-connected component that contains the blast.
 /// Area datums are shared by disconnected fragments, so a whole-area average
 /// would make a spaced room look half pressurised.
-/datum/benchmark/sm_soak/proc/sample_drain(list/site, label, delay)
+/datum/benchmark/sm_soak/proc/sample_drain(list/site, label as text, delay as num) as /list
 	var/area/affected_area = site["area"]
 	var/turf/open/epicenter = locate(site["x"], site["y"], site["z"])
 	if(!istype(epicenter) || get_area(epicenter) != affected_area)
@@ -545,12 +573,12 @@
 		CHECK_TICK
 
 /// The Life sequence's cumulative totals: its sweep's ms, the frames these mobs ran.
-/proc/benchmark_life_totals(list/mobs)
+/proc/benchmark_life_totals(list/mobs /*: list(/mob) */) as /list
 	var/datum/sequence/S = sequence_def(/datum/sequence/life)
 	return list(S.work.total_ms, seq_frames(mobs, /datum/sequence/life))
 
 /// Life cost and delivered frames since `before` (benchmark_life_totals()).
-/datum/benchmark/proc/benchmark_life_metrics(prefix, list/before, list/mobs)
+/datum/benchmark/proc/benchmark_life_metrics(prefix as text, list/before, list/mobs /*: list(/mob) */) as null
 	var/list/after = benchmark_life_totals(mobs)
 	var/ms = after[1] - before[1]
 	var/frames = after[2] - before[2]
@@ -560,7 +588,7 @@
 
 /// Puts a simple mob's AI to sleep and opens its environment limits, so it idles without
 /// reacting to the fixture's air.
-/proc/benchmark_quiet_simple_mob(mob/living/simple_mob/M)
+/proc/benchmark_quiet_simple_mob(mob/living/simple_mob/M) as null
 	M.ai_brain?.go_sleep()
 	M.min_oxy = 0
 	M.max_oxy = 0
@@ -577,7 +605,7 @@
 	M.temperature_range = INFINITY
 
 /// How many of `mobs` are parked on the Life sequence.
-/proc/benchmark_count_hibernating(list/mobs)
+/proc/benchmark_count_hibernating(list/mobs /*: list(/mob) */) as num
 	. = 0
 	for(var/mob/living/L as anything in mobs)
 		if(seq_parked(L, /datum/sequence/life))
@@ -643,7 +671,7 @@
 	return islist(process) ? process["private_mb"] : 0
 
 /// Waits for the external sampler and BYOND's collector, then records.
-/datum/benchmark/memory_breakdown/proc/stage(name)
+/datum/benchmark/memory_breakdown/proc/stage(name as text)
 	wait_seconds(param("settle", 8))
 	var/mb = private_mb()
 	metric("private_mb_[name]", mb, "MB")
@@ -699,7 +727,7 @@
 /// Deep size of each GLOB var: list entries and datums reachable through
 /// lists and datum list vars, each counted once across all globals, in
 /// descending order. Private memory before world/New is mostly these.
-/datum/benchmark/memory_breakdown/proc/global_sizes(top = 40)
+/datum/benchmark/memory_breakdown/proc/global_sizes(top = 40 as num) as null
 	var/list/seen = list()
 	var/list/sizes = list()
 	for(var/name in GLOB.vars)
@@ -756,7 +784,7 @@
 /// allocation means the pools already held that much free, reusable memory
 /// (BYOND never returns freed memory to the OS, so private memory is a
 /// high-water mark, not what is live).
-/datum/benchmark/memory_breakdown/proc/pool_probe()
+/datum/benchmark/memory_breakdown/proc/pool_probe() as null
 	var/count = param("probe_lists", 1000000)
 	var/before = stage("probe_before")
 	var/list/hold = new /list(count)
@@ -1039,7 +1067,7 @@
 		power_idle_sample("t+[n * step]s")
 		wait_seconds(step)
 
-/datum/benchmark/power_idle/proc/power_idle_sample(label)
+/datum/benchmark/power_idle/proc/power_idle_sample(label as text) as null
 	var/total_avail = 0
 	var/total_load = 0
 	var/regions = 0

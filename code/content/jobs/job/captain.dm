@@ -34,6 +34,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/announcement/minor)
 	pto_type = PTO_CIVILIAN
 	dept_time_required = 80 //Pending something more complicated
 
+	private_join_wear = TRUE
 	outfit_type = /datum/decl/hierarchy/outfit/job/captain
 	job_description = "The " + JOB_SITE_MANAGER + " manages the other Command Staff, and through them the rest of the station. Though they have access to everything, \
 						they do not understand everything, and are expected to delegate tasks to the appropriate crew member. The " + JOB_SITE_MANAGER + " is expected to \
@@ -101,6 +102,7 @@ TYPE_TABLE(/datum/job/captain, get_request_reasons, list("Training crew", "Assem
 	departments_managed = list(DEPARTMENT_CIVILIAN, DEPARTMENT_CARGO, DEPARTMENT_PLANET)
 	dept_time_required = 60
 
+	private_join_wear = TRUE
 	outfit_type = /datum/decl/hierarchy/outfit/job/hop
 	job_description = "The " + JOB_HEAD_OF_PERSONNEL + " manages the Service department and most other civilians. They also \
 						manage the Supply department, through the " + JOB_QUARTERMASTER + ". In addition, the " + JOB_HEAD_OF_PERSONNEL + " oversees the personal accounts \
@@ -160,6 +162,7 @@ TYPE_TABLE(/datum/job/hop, get_request_reasons, list("ID modification", "Trainin
 
 	access = list(ACCESS_HEADS, ACCESS_KEYCARD_AUTH, ACCESS_RC_ANNOUNCE)
 
+	private_join_wear = TRUE
 	outfit_type = /datum/decl/hierarchy/outfit/job/secretary
 	job_description = "A " + JOB_COMMAND_SECRETARY + " handles paperwork duty for the Heads of Staff, so they can better focus on managing their departments. \
 						They are not Heads of Staff, and have no real authority."

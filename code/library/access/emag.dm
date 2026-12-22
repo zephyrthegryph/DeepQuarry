@@ -13,7 +13,7 @@
 // An effect that must refuse (a door that is open cannot be emagged shut) is a requirement: extend("emag.use", needs(...)).
 
 /// Both native state and the legacy generic capability bit are genuine subversion storage.
-/proc/is_emagged(atom/A)
+/proc/is_emagged(atom/A) as num
 	READS_FROM(A)
 	return !!(capability_bits(A) & CAP_EMAGGED) || (cap_of(A, CAP_EMAG) && emag_emagged(A)) // a converted holder keeps it as a capability key
 MSG_DEF_SELF(emag/no_charge, "That has no uses left.")
@@ -21,13 +21,13 @@ MSG_DEF_SELF(emag/already, "It is already subverted.")
 MSG_DEF(emag/done, "You subvert %T% with %I%.", "%U% subverts %T% with %I%.")
 MSG_DEF_SELF(emag/emagged_examine, "Its circuits look scorched.")
 
-CAPABILITY_TYPE(emag, CAP_EMAG, /datum/capability/lib/emag, key = NONE, parts = null, say = null, disables_for = null, repeatable = FALSE, powered = TRUE)
+CAPABILITY_TYPE(emag, CAP_EMAG, /datum/capability/lib/emag, key = NONE, parts /*: /datum/entry|list(/datum/entry|/datum/entry/part)|null */ = null, say /*: path|text|null */ = null, disables_for /*: num|null */ = null, repeatable /*: num */ = FALSE, powered /*: num */ = TRUE)
 cap_keys(CAP_EMAG, EMAGGED = MSG(emag/already))
 
 /datum/capability/lib/emag
 
 /datum/capability/lib/emag/entries()
-	var/list/use = list(op("use", item(/obj/item/card/emag), priority(OP_PRIORITY_SUBVERT), \
+	var/list/use /*: list(/datum/entry|null) */ = list(op("use", item(/obj/item/card/emag), priority(OP_PRIORITY_SUBVERT), \
 		needs(req_emag_card()), parts, then(CAP_PROC(finish)), logs(LOG_ADMIN)))
 	// The same subversion with no card in hand: what emag_target() (an event, a changeling's pick, a spirit) reaches by key.
 	use += op("subvert", ai(), parts, then(CAP_PROC(finish)), logs(LOG_ADMIN))
@@ -41,22 +41,23 @@ cap_keys(CAP_EMAG, EMAGGED = MSG(emag/already))
 	return use
 
 /// The part of an emag every holder shares, after the type's parts went through: subverted, told, the card paid.
-/datum/capability/lib/emag/proc/finish(datum/act/op/A)
+/datum/capability/lib/emag/proc/finish(datum/act/op/A) as num
 	key_set(A.holder, EMAG_EMAGGED, TRUE)
 	if(disables_for)
 		hold(A.holder, STAT_OPERABLE, FALSE, A.holder, disables_for)
 	var/datum/msg/spoken = say || /datum/msg/emag/done
 	if(A.actor)
 		act_message_t(A.actor, istype(A.holder, /atom) ? A.holder : null, spoken, A.held)
-	var/obj/item/card/emag/card = A.held
-	if(istype(card))
+	var/obj/held_object = A.held
+	if(istype(held_object, /obj/item/card/emag))
+		var/obj/item/card/emag/card = held_object
 		card.set_uses(card.uses - 1)
 		if(card.uses < 1)
 			card.spent(A.actor)
 	return OP_OK
 
 /// The card has a use left.
-/proc/req_emag_card(fails = null)
+/proc/req_emag_card(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/emag_card), fails)
 
 /datum/entry/part/req/emag_card
@@ -69,7 +70,7 @@ cap_keys(CAP_EMAG, EMAGGED = MSG(emag/already))
 
 /// Is this atom subverted (emagged, or taken over another way: an AI hack adds it by overriding is_subverted())? The requirement
 /// of the controls a hijacked machine refuses.
-/proc/req_not_subverted(because = null, fails = null)
+/proc/req_not_subverted(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/not_subverted, list("because" = because)), fails)
 
 /datum/entry/part/req/not_subverted

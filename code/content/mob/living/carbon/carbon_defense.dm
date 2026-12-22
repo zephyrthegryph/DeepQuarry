@@ -1,10 +1,10 @@
 //Called when the mob is hit with an item in combat.
-/mob/living/carbon/resolve_item_attack(obj/item/I, mob/living/user, target_zone, stance = I_HURT)
+/mob/living/carbon/resolve_item_attack(obj/item/I, mob/living/user, target_zone as text, stance = I_HURT as text)
 	if(check_neckgrab_attack(I, user, target_zone, stance))
 		return null
 	return ..()
 
-/mob/living/carbon/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force, blocked, hit_zone, stance = I_HURT)
+/mob/living/carbon/standard_weapon_hit_effects(obj/item/I, mob/living/user, effective_force as num, blocked as num, hit_zone as text, stance = I_HURT as text)
 	if(!effective_force || blocked >= 100)
 		return 0
 
@@ -32,7 +32,7 @@
 	return 1
 
 // Attacking someone with a weapon while they are neck-grabbed
-/mob/living/carbon/proc/check_neckgrab_attack(obj/item/W, mob/user, hit_zone, stance = I_HURT)
+/mob/living/carbon/proc/check_neckgrab_attack(obj/item/W, mob/user, hit_zone as text, stance = I_HURT as text) as num
 	if(stance == I_HURT)
 		for(var/obj/item/grab/G in src?.grabbed_by_list())
 			if(G?.grab_assailant() == user)
@@ -46,7 +46,7 @@
 
 
 // Knifing
-/mob/living/carbon/proc/attack_throat(obj/item/W, obj/item/grab/G, mob/user)
+/mob/living/carbon/proc/attack_throat(obj/item/W, obj/item/grab/G, mob/user) as num
 
 	if(!combat_of(W).edge || !combat_of(W).force || W.obj_damage_type() != BRUTE)
 		return 0 //unsuitable weapon
@@ -58,13 +58,13 @@
 MSG_DEF(throat/slit, null, span_danger("%U% begins to slit %T%'s throat with %I%!"))
 
 /// The grab `user` holds on this mob, if any.
-/mob/living/carbon/proc/grab_held_by(mob/user)
+/mob/living/carbon/proc/grab_held_by(mob/user) as /obj/item/grab
 	for(var/obj/item/grab/G in src?.grabbed_by_list())
 		if(G?.grab_assailant() == user)
 			return G
 	return null
 
-/mob/living/carbon/proc/attack_throat_carbon_done(datum/act/op/A)
+/mob/living/carbon/proc/attack_throat_carbon_done(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
 	var/obj/item/grab/G = grab_held_by(user)
@@ -105,7 +105,7 @@ MSG_DEF(throat/slit, null, span_danger("%U% begins to slit %T%'s throat with %I%
 
 	return 1
 
-/mob/living/carbon/proc/shank_attack(obj/item/W, obj/item/grab/G, mob/user, hit_zone)
+/mob/living/carbon/proc/shank_attack(obj/item/W, obj/item/grab/G, mob/user, hit_zone as text) as num
 
 	if(!combat_of(W).sharp || !combat_of(W).force || W.obj_damage_type() != BRUTE)
 		return 0 //unsuitable weapon
@@ -122,7 +122,7 @@ MSG_DEF(throat/slit, null, span_danger("%U% begins to slit %T%'s throat with %I%
 
 	return 1
 
-/mob/living/carbon/proc/shank_armor_helper(obj/item/W, obj/item/grab/G, mob/user)
+/mob/living/carbon/proc/shank_armor_helper(obj/item/W, obj/item/grab/G, mob/user) as num
 	var/damage = combat_of(W).force
 	var/damage_mod = 1
 	if(combat_of(W).edge)
@@ -137,13 +137,13 @@ MSG_DEF(throat/slit, null, span_danger("%U% begins to slit %T%'s throat with %I%
 
 /// Carbons react to every injury after it lands (pain noises; humans add
 /// suit breaches, damage overlays and husking — see on_injured()).
-/mob/living/carbon/injure(kind, amount, zone = null, atom/source = null, armor_pen = 0, affliction = null, flags = NONE)
+/mob/living/carbon/injure(kind as num, amount as num, zone /*: text|/obj/item/organ|/datum/robot_component|null */ = null, datum/source = null, armor_pen = 0 as num, affliction /*: path */ = null, flags = NONE as num)
 	. = ..()
 	if(.)
 		on_injured(kind, ., zone, source, flags)
 
 /// Post-injury reactions. `amount` is what the body actually received.
-/mob/living/carbon/proc/on_injured(kind, amount, zone, atom/source, flags)
+/mob/living/carbon/proc/on_injured(kind as num, amount as num, zone as text, datum/source, flags as num) as null
 	if(flags & INJURE_SILENT)
 		return
 	if(!(can_feel_pain() || (HAS_SYNTHETIC_BIOLOGY(src) && synth_cosmetic_pain)))
@@ -152,7 +152,7 @@ MSG_DEF(throat/slit, null, span_danger("%U% begins to slit %T%'s throat with %I%
 
 /// Pain emotes scaled by the size of the hit and the species' pain sensitivity:
 /// 50 incoming at 0.6 sensitivity is prob 30 * 1.5, etc.
-/mob/living/carbon/proc/injury_pain_noise(amount)
+/mob/living/carbon/proc/injury_pain_noise(amount as num) as null
 	if(isbelly(loc)) // No pain noises inside bellies.
 		return
 	var/pain_noise = species ? amount * incoming_injury_factor(INJURY_CATEGORY_PAIN) : amount * rand(0.5, 1.5)

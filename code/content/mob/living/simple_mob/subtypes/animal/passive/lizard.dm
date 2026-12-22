@@ -22,7 +22,7 @@
 
 
 
-	var/body_color			// Green, red, orange, yellow or cyan. Keep blank for random (including rare redblue)
+	var/body_color			/* Green, red, orange, yellow or cyan. Keep blank for random (including rare redblue) */ //: text|null
 
 CAPABILITIES(/mob/living/simple_mob/animal/passive/lizard)
 	configure(living_rules(say_list_type = /datum/say_list/lizard))
@@ -33,7 +33,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/lizard)
 	trait(TRAIT_AMBIENT_PEST_MOB)
 
 /// Its description names its colour (rolls()).
-/mob/living/simple_mob/animal/passive/lizard/proc/roll_desc(datum/roller/R)
+/mob/living/simple_mob/animal/passive/lizard/proc/roll_desc(datum/roller/R) as text
 	if(body_color == "redblue")
 		return "A cute, tiny, red lizard with distinctive blueish markings on its tiny limbs. Seems rare!"
 	return "A cute, tiny, [body_color] lizard."

@@ -35,7 +35,7 @@
 /// setup on an opted-in holder runs after parameter drop; other holders retain
 /// their existing setup-before-drop ordering. Rejected constructors run neither phase.
 /// mapload = TRUE: the hook is x(mapload) and returns an init hint (see the head of this file).
-/proc/setup(handler, with_params = FALSE as num, mapload = FALSE as num, early = FALSE as num)
+/proc/setup(handler as text, with_params = FALSE as num, mapload = FALSE as num, early = FALSE as num) as /datum/entry
 	PROC_SLOT(handler)
 	if(!istext(handler))
 		declare_report("setup(): the hook is PROC_REF(x), got [handler]")
@@ -49,12 +49,12 @@
 	return entry_make(ENTRY_SETUP, "setup:[handler]", list("handler" = handler, "with_params" = !!with_params, "mapload" = !!mapload, "early" = !!early))
 
 /// name_prefix(prefix): the instance's name starts with `prefix` (a text, or a PROC_REF answering one) at the setup phase.
-/proc/name_prefix(prefix)
+/proc/name_prefix(prefix as text) as /datum/entry
 	return entry_make(ENTRY_SETUP, "setup:name_prefix", list("prefix" = prefix))
 
 /// Phase 0 (InitAtom(), after the early children and the early params, before the Initialize() chain): the setup(early = TRUE) hooks, in
 /// declaration order, ancestors first. Returns TRUE when the type has any.
-/proc/setup_early(atom/A)
+/proc/setup_early(atom/A) as num
 	var/datum/lifeform_plan/P = lifeform_plan_of(A)
 	if(!P.setup_rows_early)
 		return FALSE
@@ -68,17 +68,17 @@
 	return TRUE
 
 /// instance -> TRUE while its setup hooks wait for Initialize() to return. A real global: atoms initialize while the globals are still being made.
-GLOBAL_REAL_VAR(list/setup_pending)
+GLOBAL_REAL_VAR(list/setup_pending) //: list(/datum = num)
 
 /// At init (lifeform_init): the instance has setup hooks to run when its Initialize() returns.
-/proc/setup_note(datum/holder, datum/lifeform_plan/P)
+/proc/setup_note(datum/holder, datum/lifeform_plan/P) as null
 	if(!setup_pending)
 		setup_pending = list()
 	setup_pending[holder] = P.setup_with_params ? SETUP_PENDING_WITH_PARAMS : SETUP_PENDING_REGULAR
 
 /// InitAtom(), when Initialize() returned: the hooks, in order. Returns INITIALIZE_HINT_QDEL when a mapload = TRUE hook asked for the instance's
 /// deletion (the rest do not run; InitAtom() applies it as it would an Initialize() return), else INITIALIZE_HINT_NORMAL.
-/proc/setup_run(datum/holder, with_params = FALSE as num, mapload = FALSE as num)
+/proc/setup_run(datum/holder, with_params = FALSE as num, mapload = FALSE as num) as num
 	if(!isatom(holder))
 		return setup_run_hooks(holder, with_params, mapload)
 	// The atom's hooks write the state its look reads: no draw of it from a viewer's hold (interest.dm) until they are done.
@@ -90,17 +90,19 @@ GLOBAL_REAL_VAR(list/setup_pending)
 		throw e
 	init_open_end(holder)
 
-/proc/setup_run_hooks(datum/holder, with_params = FALSE as num, mapload = FALSE as num)
+/proc/setup_run_hooks(datum/holder, with_params = FALSE as num, mapload = FALSE as num) as num
 	if(QDELETED(holder))
-		setup_pending -= holder
+		if(setup_pending)
+			setup_pending -= holder
 		return INITIALIZE_HINT_NORMAL
 	if(with_params)
 		if(setup_pending?[holder] != SETUP_PENDING_WITH_PARAMS)
 			return INITIALIZE_HINT_NORMAL
 		setup_pending[holder] = SETUP_PENDING_REGULAR // consume before calling a reentrant handler
 	else
-		setup_pending -= holder
-	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
+		if(setup_pending)
+			setup_pending -= holder
+	var/datum/lifeform_plan/P = lifeform_plans?[holder.type] || lifeform_plan_of(holder)
 	for(var/list/row as anything in (with_params ? P.setup_rows_params : P.setup_rows_plain))
 		var/handler = row[1]
 		BOOT_PHASE_BEGIN(bp_handler)
@@ -122,6 +124,7 @@ GLOBAL_REAL_VAR(list/setup_pending)
 			A.name = "[prefix] [A.name]"
 		BOOT_PHASE_END(bp_handler, "setup_run: [handler || "name prefix"]", holder)
 		if(QDELETED(holder))
-			setup_pending -= holder
+			if(setup_pending)
+				setup_pending -= holder
 			return INITIALIZE_HINT_NORMAL
 	return INITIALIZE_HINT_NORMAL

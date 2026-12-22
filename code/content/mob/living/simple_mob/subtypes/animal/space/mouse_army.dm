@@ -69,11 +69,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 	if( ishuman(AM) )
 		if(!stat)
 			var/mob/M = AM
-			M.visible_message(span_blue("[icon2html(src,viewers(M))] Squeek!"))
+			M.visible_message(span_blue("[icon2html(src,exterior_viewers(M))] Squeek!"))
 			play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK)
 	..()
 
-/mob/living/simple_mob/animal/space/mouse_army/on_death(gibbed)
+/mob/living/simple_mob/animal/space/mouse_army/on_death(gibbed as num)
 	set_layer(MOB_LAYER)
 	play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK_LOUD)
 	if(client)
@@ -83,7 +83,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army)
 /mob/living/simple_mob/animal/space/mouse_army/cannot_use_vents()
 	return
 
-/mob/living/simple_mob/animal/space/mouse_army/proc/splat()
+/mob/living/simple_mob/animal/space/mouse_army/proc/splat() as null
 	src.set_stat(DEAD)
 	src.set_icon_dead("mouse_[rank]_splat")
 	set_icon_state("mouse_[rank]_splat")
@@ -126,7 +126,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	configure(atom_rules(armor_spec = "melee=20;bullet=20;laser=20;energy=20;bomb=90;bio=100;rad=100"))
 	configure(mob_kind(attack_cooldown = 10))
 
-/mob/living/simple_mob/animal/space/mouse_army/pyro/on_death(gibbed)
+/mob/living/simple_mob/animal/space/mouse_army/pyro/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s tank groans!")))
 	var/delay = rand(1, 3)
 	color_sequence(mouse_warning_flash(delay))
@@ -161,7 +161,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	var/explosion_delay_upper	= 3 SECONDS as num	// Upper bound.
 
 
-/mob/living/simple_mob/animal/space/mouse_army/ammo/on_death(gibbed)
+/mob/living/simple_mob/animal/space/mouse_army/ammo/on_death(gibbed as num)
 	act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s body begins to rupture!")))
 	var/delay = rand(explosion_delay_lower, explosion_delay_upper)
 	color_sequence(mouse_warning_flash(delay))
@@ -194,7 +194,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	COOLDOWN_DECLARE(uncloak_cooldown)
 
 
-/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/can_cloak()
+/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/can_cloak() as num
 	if(stat)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, uncloak_cooldown))
@@ -220,7 +220,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/pyro)
 	if(!get_cloaked(src) && src.can_cloak())
 		src.start_cloaking()
 
-/mob/living/simple_mob/animal/space/mouse_army/stealth/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/animal/space/mouse_army/stealth/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(get_cloaked(src))
 		return damage_amount + cloaked_bonus_damage
 	return ..()
@@ -240,7 +240,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/mouse_army/stealth)
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(hit_breaks_cloak)))
 	op("cloak", ai(), claims(NONE), wait(1 SECOND, keeps = TARGET_PRESENT | ALIVE), then(PROC_REF(cloak_done)), on_interrupt(PROC_REF(cloak_interrupted)))
 
-/mob/living/simple_mob/animal/space/mouse_army/stealth/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/animal/space/mouse_army/stealth/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	. = ..()
 	break_cloak()
 
@@ -406,7 +406,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/mouse_tank/eraticator)
 
 /// Cloaks over one second: the fade runs as an op (cancelled if the mouse dies or is deleted),
 /// so Life never waits for it.
-/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/start_cloaking()
+/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/start_cloaking() as null
 	if(!cloak_begin())
 		return
 	animate(src, alpha = 0, time = 1 SECOND)
@@ -414,22 +414,22 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/mouse_tank/eraticator)
 	if(!R || R.outcome == ACT_REFUSED)
 		cloak_finish()
 
-/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_done(datum/act/op/A)
+/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_done(datum/act/op/A) as null
 	set_alpha(initial(alpha))
 	cloak_finish()
 
-/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_interrupted(datum/act/op/A)
+/mob/living/simple_mob/animal/space/mouse_army/stealth/proc/cloak_interrupted(datum/act/op/A) as null
 	set_alpha(initial(alpha))
 	uncloak()
 
-/mob/living/simple_mob/animal/space/mouse_army/pyro/proc/rupture()
+/mob/living/simple_mob/animal/space/mouse_army/pyro/proc/rupture() as null
 	if(!ruptured)
 		act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s tank ruptures!")))
 		ruptured = 1
 		adjust_fire_stacks(2)
 		ignite_mob()
 
-/mob/living/simple_mob/animal/space/mouse_army/ammo/proc/detonate()
+/mob/living/simple_mob/animal/space/mouse_army/ammo/proc/detonate() as null
 	if(src && !exploded)
 		act_message(src, null, null, MSG_OTHERS(span_critical("%U%'s body detonates!")))
 		exploded = 1
@@ -437,7 +437,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/mouse_tank/eraticator)
 		destroyed(src, null, "explosion")
 
 /// Red and black, alternating, one colour per decisecond for `steps` deciseconds.
-/proc/mouse_warning_flash(steps)
+/proc/mouse_warning_flash(steps as num) as /list /*returns: list(text)*/
 	. = list()
 	for(var/i = 1 to steps)
 		. += (i % 2 == 0) ? "#000000" : "#FF0000"

@@ -4,7 +4,7 @@
 SYSTEM_DEF(chemistry)
 	name = "Chemistry"
 
-	var/list/chemical_reagents = list()
+	var/list/chemical_reagents = list() //: list(text = /datum/reagent)
 
 // Reagent definitions: round-long registry singletons.
 
@@ -21,11 +21,11 @@ SYSTEM_DEF(chemistry)
 	initialize_chemical_reagents()
 	log_world("Chemistry service initialized: [length(chemical_reagents)] reagents, [length(GLOB.xform_rules)] transformations compiled (they compile on first use).")
 
-/datum/system/chemistry/stat_entry(msg)
+/datum/system/chemistry/stat_entry(msg as text)
 	return "[..()]C: [length(chemical_reagents)] | R: [length(GLOB.xform_rules)]"
 
 //Chemical Reagents - Initialises all /datum/reagent into a list indexed by reagent id
-/datum/system/chemistry/proc/initialize_chemical_reagents()
+/datum/system/chemistry/proc/initialize_chemical_reagents() as null
 	var/paths = subtypesof(/datum/reagent)
 	chemical_reagents = list()
 	for(var/path in paths)

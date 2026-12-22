@@ -16,7 +16,7 @@
 /obj/machinery/ai_slipper/var/cooldown_on = FALSE as num
 /obj/machinery/ai_slipper/var/cooldown_stopped = FALSE as num
 
-/obj/machinery/ai_slipper/proc/appearance_on()
+/obj/machinery/ai_slipper/proc/appearance_on() as num
 	return (!power_lost() && !broken_now() && !disabled) ? 1 : 0
 
 /// The look (the draw sweep: from its template).
@@ -24,7 +24,7 @@
 	..()
 	look.state("liquid_dispenser[appearance_on() ? "_on" : ""]")
 
-/obj/machinery/ai_slipper/proc/setState(enabled, uses)
+/obj/machinery/ai_slipper/proc/setState(enabled, uses as num) as null
 	set_disabled(!enabled)
 	set_uses(uses)
 	power_change()
@@ -32,7 +32,7 @@
 // The old attack_hand opened AiSlipper.tsx. The old attackby kept the
 // ID-swipe lock/unlock behavior and just closed the UI on lock.
 
-/obj/machinery/ai_slipper/proc/interaction_toggle_lock(datum/act/op/A)
+/obj/machinery/ai_slipper/proc/interaction_toggle_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
@@ -48,16 +48,16 @@
 	return OP_OK
 
 /// A silicon swipe keeps its hand-touch path without changing the human ID lock.
-/obj/machinery/ai_slipper/proc/interaction_silicon_swipe(datum/act/op/A)
+/obj/machinery/ai_slipper/proc/interaction_silicon_swipe(datum/act/op/A) as num
 	if(operable())
 		attack_hand(A.actor)
 	return OP_OK
 
-/obj/machinery/ai_slipper/proc/interaction_use(datum/act/op/A)
+/obj/machinery/ai_slipper/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
-	if(get_dist(src, user) > 1 && !istype(user, /mob/living/silicon))
+	if(exterior_dist(src, user) > 1 && !istype(user, /mob/living/silicon))
 		to_chat(user, "Too far away.")
 		user.unset_machine()
 		SStgui.close_uis(src)
@@ -97,11 +97,11 @@ MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
 	data["cooldown_timeleft"] = cooldown_timeleft
 	return data
 
-/obj/machinery/ai_slipper/proc/ui_act_toggle_on(datum/act/op/A)
+/obj/machinery/ai_slipper/proc/ui_act_toggle_on(datum/act/op/A) as num
 	set_disabled(!disabled)
 	return TRUE
 
-/obj/machinery/ai_slipper/proc/ui_act_toggle_use(datum/act/op/A)
+/obj/machinery/ai_slipper/proc/ui_act_toggle_use(datum/act/op/A) as num
 	if(cooldown_on || disabled || uses <= 0)
 		return TRUE
 	new /obj/effect/effect/foam(src.loc)
@@ -110,10 +110,10 @@ MSG_DEF_SELF(ai_slipper/panel_locked, "Control panel is locked!")
 	set_cooldown_on(1)
 	return TRUE
 
-/obj/machinery/ai_slipper/proc/reset_cooldown_repeat(datum/act/A)
+/obj/machinery/ai_slipper/proc/reset_cooldown_repeat(datum/act/A) as null
 	set_cooldown_stopped(FALSE)
 
-/obj/machinery/ai_slipper/proc/slip_process(datum/act/timer/A)
+/obj/machinery/ai_slipper/proc/slip_process(datum/act/timer/A) as null
 	var/ticksleft = cooldown_time - world.timeofday
 	if(ticksleft > 0)
 		if(ticksleft > 1e5)

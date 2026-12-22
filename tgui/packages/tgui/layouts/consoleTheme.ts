@@ -1,5 +1,5 @@
 import { storage } from 'common/storage';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 /** The theme name windows pass to <Window theme=...>; styles/themes/console.scss. */
 export const CONSOLE_THEME = 'console';
@@ -34,33 +34,79 @@ export function resolveTheme(theme?: string | null): string {
   return theme && WINDOW_THEMES.includes(theme) ? theme : CONSOLE_THEME;
 }
 
-/** The lobby's "Disable Scanlines" preference; the console theme honours it. */
+/** Preserve the old lobby mute for clients that have not set an intensity yet. */
 export const SCANLINES_DISABLED_KEY = 'lobby-filter-disabled';
 
-const SCANLINE_VAR = '--console-scanline-strength';
+export type ConsoleSetting = 'crt-strength' | 'menu-volume' | 'ui-volume';
 
-/** The inline value that overrides the theme's scanline strength, or null to keep the theme's own. */
-export const scanlineOverride = (disabled: unknown): string | null =>
-  disabled ? '0' : null;
+export function consolePercent(value: unknown, muted: unknown) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(100, Math.max(0, value))
+    : muted
+      ? 0
+      : 100;
+}
 
-/** Applies the saved scanline preference to the document while a console-themed window is mounted. */
-export function useConsoleScanlines(theme?: string): void {
+// A floating window and the docked column have independent React roots.
+export function useConsoleSetting(key: ConsoleSetting) {
+  const [value, setValue] = useState<number>();
   useEffect(() => {
-    if (theme !== CONSOLE_THEME) {
-      return;
-    }
-    let cancelled = false;
-    (async () => {
-      const disabled = await storage.get(SCANLINES_DISABLED_KEY);
-      const value = scanlineOverride(disabled);
-      if (cancelled || value === null) {
-        return;
-      }
-      document.documentElement.style.setProperty(SCANLINE_VAR, value);
-    })();
-    return () => {
-      cancelled = true;
-      document.documentElement.style.removeProperty(SCANLINE_VAR);
+    let revision = 0;
+    const change = (next: unknown) => {
+      revision++;
+      setValue(consolePercent(next, false));
     };
-  }, [theme]);
+    const load = async () => {
+      const request = ++revision;
+      const legacy =
+        key === 'crt-strength'
+          ? SCANLINES_DISABLED_KEY
+          : 'lobby-audio-disabled';
+      try {
+        const [saved, muted] = await Promise.all([
+          storage.get(key),
+          storage.get(legacy),
+        ]);
+        if (revision === request) change(consolePercent(saved, muted));
+      } catch {
+        if (revision === request) change(100);
+      }
+    };
+    const receive = (e: Event) => change((e as CustomEvent).detail);
+    const channel =
+      typeof BroadcastChannel === 'function' ? new BroadcastChannel(key) : null;
+    if (channel) channel.onmessage = (e) => change(e.data);
+    window.addEventListener(key, receive);
+    window.addEventListener('focus', load);
+    void load();
+    return () => {
+      revision++;
+      channel?.close();
+      window.removeEventListener(key, receive);
+      window.removeEventListener('focus', load);
+    };
+  }, [key]);
+  return [
+    value,
+    (next: number) => {
+      window.dispatchEvent(new CustomEvent(key, { detail: next }));
+      void storage.set(key, next);
+      if (typeof BroadcastChannel === 'function') {
+        const channel = new BroadcastChannel(key);
+        channel.postMessage(next);
+        channel.close();
+      }
+    },
+  ] as const;
+}
+
+export function useConsoleScanlines(_theme?: string): void {
+  const [strength] = useConsoleSetting('crt-strength');
+  useEffect(() => {
+    const style = document.documentElement.style;
+    style.setProperty('--crt-intensity', String((strength ?? 100) / 100));
+    return () => {
+      style.removeProperty('--crt-intensity');
+    };
+  }, [strength]);
 }

@@ -18,7 +18,7 @@
 		transform = transform.Turn(-45)
 	transform = transform.Translate(-16,0)
 
-/obj/item/gun/projectile/automatic/serdy/equipped(mob/living/user, slot)
+/obj/item/gun/projectile/automatic/serdy/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -28,13 +28,13 @@
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/projectile/automatic/serdy/dropped(mob/user, equipping, slot)
+/obj/item/gun/projectile/automatic/serdy/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	is_picked_up = FALSE
 	update_transform()
 
 /// Declared icon_state suffix: "-e" when empty (magazine missing, or the bolt open for non-magazine loading).
-/obj/item/gun/projectile/automatic/serdy/proc/appearance_suffix()
+/obj/item/gun/projectile/automatic/serdy/proc/appearance_suffix() as text
 	if(load_method == MAGAZINE)
 		return ammo_magazine ? "" : "-e"
 	return bolt_open ? "-e" : ""
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hunter)
 	op("serdy_hunter_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_hunter_verb_scope_op)))
 
 /// The serdy_hunter_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/automatic/serdy/hunter/proc/serdy_hunter_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/automatic/serdy/hunter/proc/serdy_hunter_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hunter)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/automatic/serdy/hunter/proc/serdy_hunter_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/automatic/serdy/hunter/proc/serdy_hunter_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 // AR Variants
@@ -470,7 +470,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/mosin/scoped)
 	op("serdy_mosin_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_mosin_verb_scope_op)))
 
 /// The serdy_mosin_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/automatic/serdy/mosin/scoped/proc/serdy_mosin_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/automatic/serdy/mosin/scoped/proc/serdy_mosin_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -480,7 +480,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/mosin/scoped)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/automatic/serdy/mosin/scoped/proc/serdy_mosin_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/automatic/serdy/mosin/scoped/proc/serdy_mosin_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 /obj/item/gun/projectile/automatic/serdy/type901
@@ -547,7 +547,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/awp)
 	op("serdy_awp_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_awp_verb_scope_op)))
 
 /// The serdy_awp_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/automatic/serdy/awp/proc/serdy_awp_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/automatic/serdy/awp/proc/serdy_awp_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -557,7 +557,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/awp)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/automatic/serdy/awp/proc/serdy_awp_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/automatic/serdy/awp/proc/serdy_awp_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 /obj/item/gun/projectile/automatic/serdy/hectate
@@ -594,7 +594,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hectate)
 	op("serdy_hectate_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(serdy_hectate_verb_scope_op)))
 
 /// The serdy_hectate_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/automatic/serdy/hectate/proc/serdy_hectate_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/automatic/serdy/hectate/proc/serdy_hectate_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -604,7 +604,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/serdy/hectate)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/automatic/serdy/hectate/proc/serdy_hectate_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/automatic/serdy/hectate/proc/serdy_hectate_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 /obj/item/gun/projectile/automatic/serdy/memegun
@@ -1171,7 +1171,7 @@ CAPABILITIES(/obj/item/gun/projectile/serdy_pistols/ssp4)
 	icon_expected_width = 64
 
 /// Declared icon_state suffix: rounded magazine count, or nothing when empty.
-/obj/item/gun/projectile/automatic/c20r/proc/appearance_mag_state()
+/obj/item/gun/projectile/automatic/c20r/proc/appearance_mag_state() as text
 	return ammo_magazine ? "-[round(length(ammo_magazine.stored_ammo), 4)]" : ""
 /// The look (the draw sweep: from its template).
 /obj/item/gun/projectile/automatic/c20r/draw(datum/look/look)
@@ -1445,11 +1445,11 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 	configure(item_worn(slots = SLOT_BACK))
 	configure(item_combat(force = 10))
 
-/obj/item/gun/projectile/shotgun/pump/proc/shotgun_pump_setup()
+/obj/item/gun/projectile/shotgun/pump/proc/shotgun_pump_setup() as null
 	if(is64x32)
 		update_transform()
 
-/obj/item/gun/projectile/shotgun/pump/equipped(mob/living/user, slot)
+/obj/item/gun/projectile/shotgun/pump/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -1459,7 +1459,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/projectile/shotgun/pump/dropped(mob/user, equipping, slot)
+/obj/item/gun/projectile/shotgun/pump/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	is_picked_up = FALSE
 	update_transform()
@@ -1493,9 +1493,9 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump)
 
 /obj/item/gun/projectile/shotgun/doublebarrel/process_accuracy(obj/projectile, mob/living/user, atom/target, burst, held_twohanded)
 	. = ..()
-	var/obj/item/projectile/bullet/P = projectile
-	if(!istype(P))
+	if(!istype(projectile, /obj/item/projectile/bullet))
 		return
+	var/obj/item/projectile/bullet/P = projectile
 	if(sawn_off)
 		P.submunition_spread_max = 100 //More spread when sawn off
 
@@ -1515,20 +1515,20 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel)
 	op("saw_off_loaded", item(/obj/item), priority(OP_PRIORITY_CLAW), label("Shorten barrel"), when(req(PROC_REF(saw_misfires))), needs(req(PROC_REF(saw_possible), because = MSG(doublebarrel/already_short))), then(PROC_REF(saw_misfire)))
 
 /// The held item cuts metal.
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_offered(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_offered(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	return (!length(loaded) && (istype(held, /obj/item/surgical/circular_saw) || istype(held, /obj/item/melee/energy) || istype(held, /obj/item/pickaxe/plasmacutter))) ? null : /datum/msg/req_failed
 
 /// The held item cuts metal, but the gun still has a round in it.
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_misfires(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_misfires(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	return (length(loaded) && (istype(held, /obj/item/surgical/circular_saw) || istype(held, /obj/item/melee/energy) || istype(held, /obj/item/pickaxe/plasmacutter))) ? null : /datum/msg/req_failed
 
 /// Nothing to do to a barrel that was already shortened.
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_possible(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_possible(datum/act/op/A) /*returns: path*/
 	return (!read_once(sawn_off)) ? null : /datum/msg/req_failed
 
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_misfire(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_misfire(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You begin to shorten the barrel of \the [src]."))
 	var/burstsetting = burst
@@ -1537,7 +1537,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel)
 	Fire_userless(user)
 	burst = burstsetting
 
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_off_done(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_off_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(sawn_off)
 		return
@@ -1546,7 +1546,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel)
 	desc = "Omar's coming!"
 	to_chat(user, span_warning("You shorten the barrel of \the [src]!"))
 
-/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_off()
+/obj/item/gun/projectile/shotgun/doublebarrel/proc/saw_off() as null
 	sawn_off = TRUE
 	set_w_class(ITEMSIZE_NORMAL)
 	set_force(5)
@@ -1572,7 +1572,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel/sawn)
 			transform = transform.Turn(-45)
 		transform = transform.Translate(-16,0)
 
-/obj/item/gun/projectile/shotgun/doublebarrel/equipped(mob/living/user, slot)
+/obj/item/gun/projectile/shotgun/doublebarrel/equipped(mob/living/user, slot as text)
 	. = ..()
 	is_picked_up = TRUE
 	update_transform()
@@ -1582,7 +1582,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/doublebarrel/sawn)
 	is_picked_up = TRUE
 	update_transform()
 
-/obj/item/gun/projectile/shotgun/doublebarrel/dropped(mob/user, equipping, slot)
+/obj/item/gun/projectile/shotgun/doublebarrel/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	is_picked_up = FALSE
 	update_transform()

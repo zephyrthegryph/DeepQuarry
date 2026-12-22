@@ -24,15 +24,15 @@ SYSTEM_DEF(nightshift)
 	. = ..()
 	. += work_every(60 SECONDS, PROC_REF(nightshift_step), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/nightshift/proc/nightshift_step(dt) as num
+/datum/system/nightshift/proc/nightshift_step(dt as num) as num
 	if(automatic && ELAPSED(SSticker, round_start_time, CLOCK_WORLD) >= nightshift_first_check)
 		check_nightshift()
 	return STEP_DONE
 
-/datum/system/nightshift/stat_entry(msg)
+/datum/system/nightshift/stat_entry(msg as text)
 	return "[..()][automatic ? "Auto" : "Manual"] | [nightshift_active ? "Night" : "Day"]"
 
-/datum/system/nightshift/proc/announce(message)
+/datum/system/nightshift/proc/announce(message as text) as null
 	var/announce_z
 	if(length(using_map.station_levels))
 		announce_z = pick(using_map.station_levels)

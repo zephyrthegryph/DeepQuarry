@@ -75,17 +75,17 @@ CAPABILITIES(/transformation/fixture_reagents/chain_b)
 CAPABILITIES(/transformation/fixture_reagents/with_tail)
 	configure(transformation(takes = list(reagent(REAGENT_ID_RADIUM, 1)), makes = list(reagent(REAGENT_ID_URANIUM, 1)), data = TYPE_PROC_REF(/transformation/fixture_reagents/with_tail, tail_data), then = TYPE_PROC_REF(/transformation/fixture_reagents/with_tail, tail_done), holds = TYPE_PROC_REF(/transformation/fixture_reagents/with_tail, tail_allows)))
 
-/transformation/fixture_reagents/with_tail/proc/tail_data(datum/reagents/holder, extent)
+/transformation/fixture_reagents/with_tail/proc/tail_data(datum/reagents/holder, extent) as null
 	return null
 
-/transformation/fixture_reagents/with_tail/proc/tail_done(datum/reagents/holder, made)
+/transformation/fixture_reagents/with_tail/proc/tail_done(datum/reagents/holder, made) as null
 	GLOB.xform_tail_calls += made
 
-/transformation/fixture_reagents/with_tail/proc/tail_allows(datum/reagents/holder)
+/transformation/fixture_reagents/with_tail/proc/tail_allows(datum/reagents/holder) as num
 	return TRUE
 
 /// A made fixture holder inside a beaker, ready to fill.
-/datum/unit_test/proc/xform_holder()
+/datum/unit_test/proc/xform_holder() as /datum/reagents/fixture_reagents
 	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
 	var/datum/reagents/fixture_reagents/H = new(1000, B)
 	own(H)
@@ -168,7 +168,7 @@ CAPABILITIES(/transformation/fixture_reagents/with_tail)
 	var/list/heard_extent = list()
 	var/list/heard_made = list()
 
-/datum/unit_test/xform_settle/proc/heard(datum/act/notice/N)
+/datum/unit_test/xform_settle/proc/heard(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/transformed/event = N
 	heard_rules += event.rule
@@ -292,6 +292,13 @@ CAPABILITIES(/transformation/fixture_reagents/with_tail)
 	var/datum/reservation/R = adapter.reserve(A, 4)
 	TEST_ASSERT(R, "four moles can be set aside")
 	TEST_ASSERT_NULL(adapter.reserve(A, 7), "and then seven more cannot")
-	adapter.commit(R)
+	TEST_ASSERT_EQUAL(length(rel_sources(R)), 1, "the holder tracks the open reservation")
+	TEST_ASSERT_EQUAL(reservation_commit(R), OP_OK, "committing closes the reservation")
 	TEST_ASSERT_EQUAL(round(D.GM.total_moles(), 0.01), 6, "committing took them from the mixture")
+	TEST_ASSERT_EQUAL(length(rel_sources(R)), 0, "committing unlinked the holder")
+	var/datum/reservation/remaining = adapter.reserve(A, 6)
+	TEST_ASSERT(remaining, "the whole remainder is available after the first commit")
+	reservation_release(remaining)
+	TEST_ASSERT_EQUAL(reserved_total(D, RES_GAS), 0, "releasing removes the reserved amount")
+	TEST_ASSERT_EQUAL(length(rel_sources(remaining)), 0, "releasing unlinked the holder")
 	qdel(A)

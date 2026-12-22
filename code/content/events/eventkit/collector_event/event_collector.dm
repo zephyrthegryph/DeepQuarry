@@ -20,8 +20,8 @@
 	var/completion_time = 60 as num  //how long to "complete" a recipe before starting the next one - this is in processing calls, 2 seconds if no time dialation
 
 	var/step_insertion_time = 2 SECONDS as num //how long it takes to put an object into us!
-	var/static/list/step_insertion_verbs = list("inserts") //X inserts Item into [Src], picks from the list! Tosses, inserts, throws, etc
-	var/static/list/step_initiation_verbs = list("insert") //when we start it. X starts to insert Item into [src]. picks from list. put, insert, shove, etc
+	var/static/list/step_insertion_verbs = list("inserts") /* X inserts Item into [Src], picks from the list! Tosses, inserts, throws, etc */ //: list(text)
+	var/static/list/step_initiation_verbs = list("insert") /* when we start it. X starts to insert Item into [src]. picks from list. put, insert, shove, etc */ //: list(text)
 
 	var/automatic_recipe_restart = TRUE as num //do we start a new recipe as soon as the active one's done? if not, admin only!
 
@@ -33,7 +33,7 @@
 	var/animate_on_recipe_complete = TRUE as num //jiggle on complete?
 	var/animate_on_recipe_process = TRUE as num //jiggle with less intensity when working?
 
-	var/sound_for_recipe_complete
+	var/sound_for_recipe_complete //: /file|text|null
 
 	var/wait_between_items = 0 as num //How long must you wait before adding another item
 	COOLDOWN_DECLARE(next_item_added) //world time when the next item can be added
@@ -45,7 +45,7 @@
 
 	//internal stuff, don't touch this with subtypes.
 	var/calls_remaining as num|null
-	var/list/active_recipe //volatile, when given an item it removes it
+	var/list/active_recipe /* volatile, when given an item it removes it */ //: list(path /obj/item)
 	var/current_step = 0 as num //current step for icon states
 
 /// Are we waiting for the timer to get negatives? event_collector_step() works the recipe while set (its every()).
@@ -65,14 +65,14 @@ TYPE_TABLE_DECLARE(/obj/structure/event_collector, event_collector_ingredients, 
 
 REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 
-/obj/structure/event_collector/proc/get_blockers()
+/obj/structure/event_collector/proc/get_blockers() as num
 	. = 0
 	// Blockers join REGISTRY_EVENT_COLLECTOR_BLOCKERS; ours share our channel.
 	for(var/obj/structure/event_collector_blocker/blocker as anything in REGISTRY_MEMBERS(REGISTRY_EVENT_COLLECTOR_BLOCKERS))
 		if(blocker.blocker_channel == blocker_channel)
 			. += blocker.block_amount
 
-/obj/structure/event_collector/proc/jiggle_animation(intensity = 1)
+/obj/structure/event_collector/proc/jiggle_animation(intensity = 1 as num) as null
 	var/matrix/secondary_effect = matrix()
 	var/matrix/effect = matrix()
 	effect.Turn(-5*intensity)
@@ -83,7 +83,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 	animate(transform = secondary_effect, time = 2)
 	animate(transform = null, time = 2)
 
-/obj/structure/event_collector/proc/recipe_completed()
+/obj/structure/event_collector/proc/recipe_completed() as null
 	if(animate_on_recipe_complete)
 		jiggle_animation(0.2)
 
@@ -103,21 +103,22 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 
 
 
-/obj/structure/event_collector/proc/recipe_failed() //called when reset by an admin assuming they want it to be
+/obj/structure/event_collector/proc/recipe_failed() as null //called when reset by an admin assuming they want it to be
 	return
 
-/obj/structure/event_collector/proc/pick_new_recipe()
+/obj/structure/event_collector/proc/pick_new_recipe() as null
 	active_recipe = list() //clear it out
 	if(no_dupes_in_recipe)
 		var/list/destructive_clone = TYPE_TABLE_COPY(src, event_collector_ingredients)
 		for(var/i in 1 to recipe_size)
 			var/temp = pick(destructive_clone)
-			active_recipe += temp
+			LAZYADD(active_recipe, temp)
 			destructive_clone -= temp
 
 	else
 		for(var/i in 1 to recipe_size)
-			active_recipe += pick(TYPE_TABLE_GET(src, event_collector_ingredients))
+			var/next_ingredient = pick(TYPE_TABLE_GET(src, event_collector_ingredients))
+			LAZYADD(active_recipe, next_ingredient)
 
 	if(noisy_step_completion)
 		var/next_item = "Nothing! The sequence is done!"
@@ -125,7 +126,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 		message_admins("\[EVENT\] Event Collection object [src] has started a recipe! If it's in sequence, the next one is [next_item] ")
 
 /// Works on its recipe every 2 s while one is running (start_recipe_process()); otherwise it sleeps.
-/obj/structure/event_collector/proc/event_collector_step(datum/act/timer/A)
+/obj/structure/event_collector/proc/event_collector_step(datum/act/timer/A) as null
 	var/blockers = get_blockers()
 	if(blockers < 10)
 		if( recipe_process_sounds && prob(recipe_process_sound_chance) )
@@ -151,14 +152,14 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 		else
 			if(need_recipe_in_order)
 				if(active_recipe.len > 0)
-					var/atom/firstitem = active_recipe[1]
+					var/atom/firstitem /*: path /atom */ = active_recipe[1]
 					. += span_notice("The next object in the sequence is a... [initial(firstitem.name)]")
 				else
 					. += span_notice("it doesn't seem to need anything at the moment!")
 			else
 				var/message = "It seems to need a "
 				for(var/i in 1 to active_recipe.len)
-					var/atom/x = active_recipe[i]
+					var/atom/x /*: path /atom */ = active_recipe[i]
 					.+= span_notice(message + initial(x.name))
 					message = pick("and a ", "a ", "with a ")
 
@@ -173,7 +174,7 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 		//. += "There are uhhhh this many things blocking: [blocker_count]."
 
 /// Requirement: TRUE, or why the collector won't take an item now.
-/obj/structure/event_collector/proc/can_take_item(mob/user, atom/target, obj/item/held)
+/obj/structure/event_collector/proc/can_take_item(mob/user, atom/target, obj/item/held) as num|text
 	if(blocker_insertion_impedement_threshold > 0 && (get_blockers() > blocker_insertion_impedement_threshold))
 		return "it's fucked, fix it first"
 	if(!COOLDOWN_FINISHED(src, next_item_added))
@@ -181,12 +182,12 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 	return TRUE
 
 /// Requirement: the collector takes an item now.
-/obj/structure/event_collector/proc/can_take_item_holds(datum/act/op/A)
+/obj/structure/event_collector/proc/can_take_item_holds(datum/act/op/A) as num
 	var/answer = can_take_item(A.actor, src, A.held)
 	return !istext(answer) && !!answer
 
 /// Old attackby.
-/obj/structure/event_collector/proc/interaction_item(datum/act/op/A)
+/obj/structure/event_collector/proc/interaction_item(datum/act/op/A) as num
 	var/refusal = can_take_item(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -218,13 +219,13 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 		perform_op(user, src, "insert", O, ORIGIN_SYSTEM, with = list("stored_index" = stored_index))
 	return OP_PASS
 
-/obj/structure/event_collector/proc/insert_time(datum/act/op/A)
+/obj/structure/event_collector/proc/insert_time(datum/act/op/A) as num
 	return step_insertion_time
 
-/obj/structure/event_collector/proc/insert_gave_up(datum/act/op/A)
+/obj/structure/event_collector/proc/insert_gave_up(datum/act/op/A) as null
 	act_message(A.actor, null, others = "%U% gives up!") //shitty, change later
 
-/obj/structure/event_collector/proc/insert_done(datum/act/op/A)
+/obj/structure/event_collector/proc/insert_done(datum/act/op/A) as null
 	var/obj/item/O = A.held
 	var/mob/user = A.actor
 	var/stored_index = A.arg("stored_index")
@@ -239,7 +240,8 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 			if(active_recipe.len > 1)
 				next_item = active_recipe[2]
 			message_admins("\[EVENT\] Event Collection object [src] has completed a step in its recipe with [O]! if it's in sequence, the next one is [next_item] ")
-		active_recipe -= active_recipe[stored_index]
+		if(active_recipe)
+			active_recipe -= active_recipe[stored_index]
 		if(item_theft_mode)
 			O.forceMove(src) //note that this does NOT delete anything! ever! or release it manually! entirely so admins can manually collect or do stuff later via moving/ejecting.
 		else
@@ -252,14 +254,14 @@ REGISTRY_MEMBERSHIP(/obj/structure/event_collector, REGISTRY_EVENT_COLLECTORS)
 		post_recipe_complete(user)
 		COOLDOWN_START(src, next_item_added, wait_between_items)
 
-/obj/structure/event_collector/proc/start_recipe_process()
+/obj/structure/event_collector/proc/start_recipe_process() as null
 	calls_remaining = completion_time * 10
 	set_awaiting_next_recipe(TRUE)
 	message_admins("\[EVENT\] Event Collection object [src] has started processing its current recipe! ETA: [(calls_remaining/10) / 2] ish seconds.")
 
-/obj/structure/event_collector/proc/empty_items() //manual call only atm
+/obj/structure/event_collector/proc/empty_items() as null //manual call only atm
 	for(var/atom/movable/to_move in contents)
 		to_move.forceMove(get_turf(src))
 
-/obj/structure/event_collector/proc/post_recipe_complete()
+/obj/structure/event_collector/proc/post_recipe_complete() as null
 	return

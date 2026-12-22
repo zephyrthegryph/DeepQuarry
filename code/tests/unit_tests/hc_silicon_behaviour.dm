@@ -19,13 +19,13 @@
 		own_turf_contents(N)
 	test_driver_end()
 
-/datum/unit_test/hc_silicon/proc/run_gate()
+/datum/unit_test/hc_silicon/proc/run_gate() as null
 	return
 
-/datum/unit_test/hc_silicon/proc/settle()
+/datum/unit_test/hc_silicon/proc/settle() as null
 	test_time(10 SECONDS)
 
-/datum/unit_test/hc_silicon/proc/make_ai()
+/datum/unit_test/hc_silicon/proc/make_ai() as /datum
 	return allocate(/mob/living/silicon/ai, test_floor(), null, null, null, TRUE)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -160,7 +160,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A pAI standing on a floor tile next to a person, with a card.
-/datum/unit_test/hc_silicon/proc/make_pai(mob/living/carbon/human/H)
+/datum/unit_test/hc_silicon/proc/make_pai(mob/living/carbon/human/H) as /mob/living/silicon/pai
 	var/obj/item/paicard/card = allocate(/obj/item/paicard, test_floor())
 	var/mob/living/silicon/pai/P = allocate(/mob/living/silicon/pai, card)
 	if(!card.pai)
@@ -170,7 +170,7 @@
 	return P
 
 /// An ID swiped over a pAI: a click with the card in hand.
-/proc/hcs_swipe(mob/living/carbon/human/user, mob/living/silicon/pai/P, obj/item/card/id/ID)
+/proc/hcs_swipe(mob/living/carbon/human/user, mob/living/silicon/pai/P, obj/item/card/id/ID) as /datum/op_result
 	return hci_click(user, P, ID)
 
 /datum/unit_test/hc_silicon/pai_access_add_copies_the_card_access
@@ -268,7 +268,7 @@
 // Cyborgs and drones
 // ---------------------------------------------------------------------------------------------------------------------
 
-/datum/unit_test/hc_silicon/proc/make_borg()
+/datum/unit_test/hc_silicon/proc/make_borg() as /datum
 	return allocate(/mob/living/silicon/robot, test_floor())
 
 /datum/unit_test/hc_silicon/cloak_level_is_a_percentage
@@ -310,7 +310,7 @@
 	TEST_ASSERT_EQUAL(R.custom_name, "Bolt-9", "the answer is the borg's name")
 
 /// The first external component a borg's pry question offers: its name and the component.
-/datum/unit_test/hc_silicon/proc/first_prying_target(mob/living/silicon/robot/R)
+/datum/unit_test/hc_silicon/proc/first_prying_target(mob/living/silicon/robot/R) as /datum/robot_component
 	for(var/datum/robot_component/C as anything in R.components)
 		if(C.internal || C.slot == ROBOT_SLOT_POWER || C.installed == ROBOT_PART_MISSING || !C.wrapped)
 			continue
@@ -508,7 +508,7 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// A pick from `target`'s menu by op key.
-/proc/hcs_menu(mob/actor, atom/target, op_key, legacy_proc)
+/proc/hcs_menu(mob/actor, atom/target, op_key as text, legacy_proc as text) as /datum/op_result
 	return test_menu(actor, target, op_key)
 
 /datum/unit_test/hc_silicon/shield_in_hand_asks_the_level

@@ -13,63 +13,63 @@
 	var/aspect = null as text|null				// Used for combining spells.
 	var/toggled = 0 as num					// Mainly used for overlays.
 	var/cooldown = 0 as num 				// If set, will add a cooldown overlay and adjust click delay.  Must be a multiple of 5 for overlays.
-	var/cast_sound = null			// Sound file played when this is used.
+	var/cast_sound = null			/* Sound file played when this is used. */ //: /sound|text|null
 
 // Proc: on_use_cast()
 // Parameters: 1 (user - the technomancer casting the spell)
 // Description: Override this for clicking the spell in your hands.
-/obj/item/spell/proc/on_use_cast(mob/user)
+/obj/item/spell/proc/on_use_cast(mob/user) as num
 	return
 
 // Proc: on_throw_cast()
 // Parameters: 1 (hit_atom - the atom hit by the spell object)
 // Description: Override this for throwing effects.
-/obj/item/spell/proc/on_throw_cast(atom/hit_atom)
+/obj/item/spell/proc/on_throw_cast(atom/hit_atom) as null
 	return
 
 // Proc: on_ranged_cast()
 // Parameters: 2 (hit_atom - the atom clicked on by the user, user - the technomancer that clicked hit_atom)
 // Description: Override this for ranged effects.
-/obj/item/spell/proc/on_ranged_cast(atom/hit_atom, mob/user)
+/obj/item/spell/proc/on_ranged_cast(atom/hit_atom, mob/user) as num
 	return
 
 // Proc: on_melee_cast()
 // Parameters: 3 (hit_atom - the atom clicked on by the user, user - the technomancer that clicked hit_atom, def_zone - unknown)
 // Description: Override this for effects that occur at melee range.
-/obj/item/spell/proc/on_melee_cast(atom/hit_atom, mob/living/user, def_zone, stance = I_HURT)
+/obj/item/spell/proc/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text, stance = I_HURT as text) as num
 	return
 
 // Proc: on_combine_cast()
 // Parameters: 2 (I - the item trying to merge with the spell, user - the technomancer who initiated the merge)
 // Description: Override this for combining spells, like Aspect spells.
-/obj/item/spell/proc/on_combine_cast(obj/item/I, mob/user)
+/obj/item/spell/proc/on_combine_cast(obj/item/I, mob/user) as null
 	return
 
 // Proc: on_innate_cast()
 // Parameters: 1 (user - the entity who is casting innately (without using hands).)
 // Description: Override this for casting without using hands (and as a result not using spell objects).
-/obj/item/spell/proc/on_innate_cast(mob/user)
+/obj/item/spell/proc/on_innate_cast(mob/user) as null
 	return
 
 // Proc: on_scepter_use_cast()
 // Parameters: 1 (user - the holder of the Scepter that clicked.)
 // Description: Override this for spell casts which have additional functionality when a Scepter is held in the offhand, and the
 // scepter is being clicked by the technomancer in their hand.
-/obj/item/spell/proc/on_scepter_use_cast(mob/user)
+/obj/item/spell/proc/on_scepter_use_cast(mob/user) as null
 	return
 
 // Proc: on_scepter_use_cast()
 // Parameters: 2 (hit_atom - the atom clicked by user, user - the holder of the Scepter that clicked.)
 // Description: Similar to the above proc, however this is for when someone with a Scepter clicks something far away with the scepter
 // while holding a spell in the offhand that reacts to that.
-/obj/item/spell/proc/on_scepter_ranged_cast(atom/hit_atom, mob/user)
+/obj/item/spell/proc/on_scepter_ranged_cast(atom/hit_atom, mob/user) as null
 	return
 
 // Proc: pay_energy()
 // Parameters: 1 (amount - how much to test and drain if there is enough)
 // Description: Use this to make spells cost energy.  It returns false if the technomancer cannot pay for the spell for any reason, and
 // if they are able to pay, it is deducted automatically.
-/obj/item/spell/proc/pay_energy(amount)
+/obj/item/spell/proc/pay_energy(amount as num) as num
 	if(!core)
 		return 0
 	return core.pay_energy(amount)
@@ -77,7 +77,7 @@
 // Proc: give_energy()
 // Parameters: 1 (amount - how much to give to the technomancer)
 // Description: Redirects the call to the core's give_energy().
-/obj/item/spell/proc/give_energy(amount)
+/obj/item/spell/proc/give_energy(amount as num) as num
 	if(!core)
 		return 0
 	return core.give_energy(amount)
@@ -85,7 +85,7 @@
 // Proc: adjust_instability()
 // Parameters: 1 (amount - how much instability to give)
 // Description: Use this to quickly add or subtract instability from the caster of the spell.  Owner is set by New().
-/obj/item/spell/proc/adjust_instability(amount)
+/obj/item/spell/proc/adjust_instability(amount as num) as num
 	if(!owner_ref() || !core)
 		return 0
 	amount = round(amount * core.instability_modifier, 0.1)
@@ -94,12 +94,13 @@
 // Proc: get_technomancer_core()
 // Parameters: 0
 // Description: Returns the technomancer's core, assuming it is being worn properly.
-/mob/living/proc/get_technomancer_core()
+/mob/living/proc/get_technomancer_core() as /obj/item/technomancer_core
 	return null
 
 /mob/living/carbon/human/get_technomancer_core()
-	var/obj/item/technomancer_core/core = get_equipped_item(SLOT_ID_BACK)
-	if(istype(core))
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_BACK)
+	if(istype(equipped_item, /obj/item/technomancer_core))
+		var/obj/item/technomancer_core/core = equipped_item
 		return core
 	return null
 
@@ -119,7 +120,7 @@ CAPABILITIES(/obj/item/spell)
 /obj/item/spell/var/coreless = FALSE as num
 
 /// A spell belongs to the caster it is made on, and needs their core unless coreless: without one it is discarded.
-/obj/item/spell/proc/link_to_core(mapload)
+/obj/item/spell/proc/link_to_core(mapload as num) as num
 	if(isliving(loc))
 		rel_set(src, nameof(owner), loc)
 	if(owner_ref() && !coreless)
@@ -132,14 +133,14 @@ CAPABILITIES(/obj/item/spell)
 // Parameters: 0
 // Description: Nulls object references so it can qdel() cleanly.
 // the caster forgets the spell.
-/obj/item/spell/on_destroy(force)
+/obj/item/spell/on_destroy(force as num)
 	owner_ref()?.unref_spell(src)
 	..()
 
 // Proc: unref_spells()
 // Parameters: 0
 // Description: Nulls object references on specific mobs so it can qdel() cleanly.
-/mob/proc/unref_spell(obj/item/spell/the_spell)
+/mob/proc/unref_spell(obj/item/spell/the_spell) as null
 	return
 
 
@@ -154,7 +155,7 @@ CAPABILITIES(/obj/item/spell)
 // Parameters: 0
 // Description: Ensures spells should not function if something is wrong.  If a core is missing, it will try to find one, then fail
 // if it still can't find one.  It will also check if the core is being worn properly, and finally checks if the owner is a technomancer.
-/obj/item/spell/proc/run_checks()
+/obj/item/spell/proc/run_checks() as num
 	if(!owner_ref())
 		return 0
 	if(!core)
@@ -173,7 +174,7 @@ CAPABILITIES(/obj/item/spell)
 // Proc: check_for_scepter()
 // Parameters: 0
 // Description: Terrible code to check if a scepter is in the offhand, returns 1 if yes.
-/obj/item/spell/proc/check_for_scepter()
+/obj/item/spell/proc/check_for_scepter() as num
 	if(!src || !owner_ref()) return 0
 	if(owner_ref().get_equipped_item(SLOT_ID_HAND_R) == src)
 		if(istype(owner_ref().get_equipped_item(SLOT_ID_HAND_L), /obj/item/scepter))
@@ -186,7 +187,7 @@ CAPABILITIES(/obj/item/spell)
 // Proc: get_other_hand()
 // Parameters: 1 (I - item being compared to determine what the offhand is)
 // Description: Helper for Aspect spells.
-/mob/living/carbon/human/proc/get_other_hand(obj/item/I)
+/mob/living/carbon/human/proc/get_other_hand(obj/item/I) as /obj/item
 	if(get_equipped_item(SLOT_ID_HAND_R) == I)
 		return get_equipped_item(SLOT_ID_HAND_L)
 	else
@@ -197,7 +198,7 @@ CAPABILITIES(/obj/item/spell)
 // Description: Tries to call on_use_cast() if it is allowed to do so.  Don't override this, override on_use_cast() instead.
 
 /// Old attack_self.
-/obj/item/spell/proc/interaction_self(datum/act/op/A)
+/obj/item/spell/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(run_checks() && (cast_methods & CAST_USE))
 		on_use_cast(user)
@@ -207,7 +208,7 @@ CAPABILITIES(/obj/item/spell)
 // Parameters: 2 (W - the item this spell object is hitting, user - the technomancer who clicked the other object)
 // Description: Tries to combine the spells, if W is a spell, and has CHROMATIC aspect.
 /// Old attackby.
-/obj/item/spell/proc/interaction_item(datum/act/op/A)
+/obj/item/spell/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/spell))
@@ -224,7 +225,7 @@ CAPABILITIES(/obj/item/spell)
 // Description: Tests to make sure it can cast, then casts a combined, ranged, or melee spell based on what it can do and the
 // range the click occured.  Melee casts have higher priority than ranged if both are possible.  Sets cooldown at the end.
 // Don't override this for spells, override the on_*_cast() spells shown above.
-/obj/item/spell/afterattack(atom/target, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/obj/item/spell/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text)
 	if(!run_checks())
 		return
 	if(!proximity_flag)
@@ -248,13 +249,13 @@ CAPABILITIES(/obj/item/spell)
 // Proc: place_spell_in_hand()
 // Parameters: 1 (path - the type path for the spell that is desired.)
 // Description: Returns immediately, this is here to override for other mobs as needed.
-/mob/living/proc/place_spell_in_hand(path)
+/mob/living/proc/place_spell_in_hand(path /*: path */) as num
 	return
 
 // Proc: place_spell_in_hand()
 // Parameters: 1 (path - the type path for the spell that is desired.)
 // Description: Gives the spell to the human mob, if it is allowed to have spells, hands are not full, etc.  Otherwise it deletes itself.
-/mob/living/carbon/human/place_spell_in_hand(path)
+/mob/living/carbon/human/place_spell_in_hand(path /*: path */)
 	if(!path || !ispath(path))
 		return 0
 

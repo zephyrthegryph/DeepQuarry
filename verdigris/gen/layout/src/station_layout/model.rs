@@ -216,6 +216,8 @@ pub struct RoomBlueprint {
     pub room_id: u16,
     pub department_id: u16,
     pub semantic_role: String,
+    #[serde(default)]
+    pub authored_area: Option<String>,
     pub selected_variant: String,
     pub area_name: String,
     pub aesthetic_id: String,
@@ -380,6 +382,10 @@ pub struct CatalogMetadataWire {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CatalogSettingsWire {
+    #[serde(default)]
+    pub purpose: Option<String>,
+    #[serde(default)]
+    pub budget: Option<u32>,
     pub hull_thickness: u16,
     pub corridor_width: u16,
     pub maintenance_width: u16,

@@ -30,5 +30,5 @@
 	if(!T)
 		return
 
-	for(var/mob/living/L in view(2, T))
+	for(var/mob/living/L in exterior_seen(2, T))
 		L.apply_body_effect(/datum/body_effect/faraday, 30 SECONDS)

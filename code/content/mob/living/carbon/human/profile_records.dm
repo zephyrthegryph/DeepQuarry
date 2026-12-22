@@ -16,7 +16,7 @@
 	/// 0 = plantigrade legs, 1+ = digitigrade.
 	var/digitigrade = 0 as num
 	/// Lipstick or other make-up colour name, or null.
-	var/lip_style = null
+	var/lip_style = null as text|null
 	/// The ears', tail's and wings' colours (the chosen sprite accessories' colour channels) and their alpha.
 	var/ears_color = "#1e1e1e" as text
 	var/ears_color2 = "#1e1e1e" as text

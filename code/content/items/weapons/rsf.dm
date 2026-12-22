@@ -4,7 +4,7 @@ RSF
 
 */
 
-GLOBAL_LIST_INIT(robot_glass_options, list(
+GLOBAL_LIST_INIT(robot_glass_options, list( //: list(text = path)
 		"metamorphic glass" = /obj/item/reagent_containers/food/drinks/metaglass,
 		"metamorphic pint glass" = /obj/item/reagent_containers/food/drinks/metaglass/metapint,
 		"half-pint glass" = /obj/item/reagent_containers/food/drinks/glass2/square,
@@ -35,11 +35,11 @@ GLOBAL_LIST_INIT(robot_glass_options, list(
 
 /obj/item/rsf/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) == 0)
+	if(exterior_dist(user, src) == 0)
 		. += span_notice("It currently holds [stored_matter]/30 fabrication-units.")
 
 /// Old attackby: a matter cartridge refills it (the click goes on).
-/obj/item/rsf/proc/interaction_item(datum/act/op/A)
+/obj/item/rsf/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (istype(W, /obj/item/rcd_ammo))
@@ -64,18 +64,18 @@ GLOBAL_LIST_INIT(robot_glass_options, list(
 
 	open_request(src, /datum/prompt/choice, PROC_REF(glass_chosen), answerer = user, choices = GLOB.robot_glass_options, anchor = user, radius = 40, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
-/obj/item/rsf/proc/glass_chosen(datum/act/request/A)
+/obj/item/rsf/proc/glass_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
-	var/glass_choice = A.answer.value
+	var/glass_choice = text_or_null(A.answer.value)
 	if(glass_choice)
 		balloon_alert(user, "container chosen: [glass_choice]")
 		glasstype_name = glass_choice
 
 /// What it can make, with the pictures the radial shows.
-/obj/item/rsf/proc/product_choices(datum/act/A)
-	var/options = list(
+/obj/item/rsf/proc/product_choices(datum/act/A) as /list /*returns: list(text = /image)*/
+	var/list/options = list(
 		"card deck" = image(icon = 'icons/obj/playing_cards.dmi', icon_state = "deck"),
 		"card deck (big)" = image(icon = 'icons/obj/playing_cards.dmi', icon_state = "deck"),
 		"casino chips (replica) x200" = image(icon = 'icons/obj/casino.dmi', icon_state = "spacecasinocash200"),
@@ -88,9 +88,9 @@ GLOBAL_LIST_INIT(robot_glass_options, list(
 	return options
 
 /// Old attack_self: pick what it makes from the radial.
-/obj/item/rsf/proc/product_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
-	var/choice = R?.value
+/obj/item/rsf/proc/product_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	var/choice = text_or_null(R?.value)
 	if(choice)
 		mode = choice
 		play_sfx(src, SFX_EFFECTS_POP)
@@ -101,7 +101,7 @@ CAPABILITIES(/obj/item/rsf)
 	op("pick_product", in_hand(), asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(product_choices)), "radial" = TRUE, "radius" = 40, "autopick_single_option" = TRUE, "timeout" = 0)), then(PROC_REF(product_chosen)))
 	op("refill", item(/obj/item), then(PROC_REF(interaction_item)))
 
-/obj/item/rsf/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/rsf/afterattack(atom/A, mob/user as mob, proximity as num)
 
 	if(!proximity) return
 

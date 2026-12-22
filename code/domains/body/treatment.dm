@@ -29,7 +29,7 @@
 /datum/reagent
 	/// Treatment mechanisms this reagent provides: TREAT_* -> potency.
 	/// Null for the overwhelming majority of reagents.
-	var/list/treatment_tags
+	var/list/treatment_tags //: list(text = num)
 
 // Each reagent declares its own `treatment_tags` next to its definition
 // (code/modules/reagents/reagents/content/, packs/). The tag table is built
@@ -38,7 +38,7 @@
 // --- Registry -----------------------------------------------------------
 
 /// Display names for the book. Order here is the order the book lists them.
-GLOBAL_LIST_INIT(treatment_tag_names, list( \
+GLOBAL_LIST_INIT(treatment_tag_names, list( //: list(text = text)
 	TREAT_HEMOSTATIC       = "Hemostatic", \
 	TREAT_TISSUE_REPAIR    = "Tissue repair", \
 	TREAT_BONE_REPAIR      = "Bone repair", \
@@ -92,12 +92,12 @@ GLOBAL_LIST_INIT(treatment_tag_names, list( \
 	TREAT_SOULMEND         = "Soul mending", \
 ))
 
-/proc/treatment_tag_name(tag)
+/proc/treatment_tag_name(tag as text) as text
 	return GLOB.treatment_tag_names[tag] || tag
 
 /// Mechanisms delivered by tools, kits, machines or procedures rather than
 /// (only) by reagents — a cure path the reagent tables can't see.
-/proc/treatment_tag_has_tool_source(tag)
+/proc/treatment_tag_has_tool_source(tag as text) as num
 	switch(tag)
 		if(TREAT_PLATING_REPAIR, TREAT_WIRING_REPAIR, TREAT_SYSTEM_RESTORE, TREAT_CALIBRATION, TREAT_TISSUE_REPAIR, TREAT_BURN_CARE, TREAT_HEMOSTATIC, TREAT_BONE_REPAIR, TREAT_SURGICAL_REPAIR, TREAT_RESECTION)
 			return TRUE
@@ -118,7 +118,7 @@ GLOBAL_LIST_INIT(treatment_tag_names, list( \
 /// parts. A nanite swarm answers only to structural repair (plating, wiring,
 /// calibration), its own regeneration and refactory feedstock, plus the
 /// electrical jump-start that reboots a dormant core.
-/proc/treatment_tag_biology(tag)
+/proc/treatment_tag_biology(tag as text) as num
 	READS_FROM()
 	switch(tag)
 		if(TREAT_PLATING_REPAIR, TREAT_WIRING_REPAIR, TREAT_CALIBRATION, TREAT_PANEL_CLOSURE)
@@ -135,12 +135,12 @@ GLOBAL_LIST_INIT(treatment_tag_names, list( \
 
 /// reagent ID -> treatment_tags, built once from the chemistry prototypes.
 /// Only reagents that carry tags appear.
-/proc/build_reagent_tag_table()
+/proc/build_reagent_tag_table() as /list /*returns: list(text = list(text = num))*/
 	var/list/table = list()
 	// Tags are NOT inherited: a subtype (slime fixers…)
 	// only treats if it declares its own, different profile. DM
 	// builds list defaults per instance, so compare contents, not refs.
-	var/list/tags_by_type = list()
+	var/list/tags_by_type /*: list(path = list(text = num)) */ = list()
 	for(var/id in SSchemistry.ready().chemical_reagents)
 		var/datum/reagent/R = SSchemistry.ready().chemical_reagents[id]
 		if(R)
@@ -157,9 +157,9 @@ GLOBAL_LIST_INIT(treatment_tag_names, list( \
 		table[id] = R.treatment_tags
 	return table
 
-GLOBAL_TABLE(reagent_tag_table, GLOBAL_PROC_REF(build_reagent_tag_table))
+GLOBAL_TABLE(reagent_tag_table, GLOBAL_PROC_REF(build_reagent_tag_table)) //: list(text = list(text = list(text = num)))
 
-/proc/same_tag_profile(list/a, list/b)
+/proc/same_tag_profile(list/a /*: list(text = num) */, list/b /*: list(text = num) */) as num
 	if(length(a) != length(b))
 		return FALSE
 	for(var/tag in a)
@@ -169,12 +169,12 @@ GLOBAL_TABLE(reagent_tag_table, GLOBAL_PROC_REF(build_reagent_tag_table))
 
 /// treatment_tags of a reagent type that isn't registered in the chemistry service
 /// (abstract intermediates). Instantiated once per type.
-DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tags), SC_NEVER)
+DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tags), SC_NEVER) //: list(path = list(text = num))
 
-/proc/proto_reagent_tags(reagent_type)
+/proc/proto_reagent_tags(reagent_type /*: path */) as /list /*returns: list(text = num)*/
 	return CACHED(proto_reagent_tags, reagent_type)
 
-/proc/build_proto_reagent_tags(reagent_type)
+/proc/build_proto_reagent_tags(reagent_type /*: path */) as /list /*returns: list(text = num)*/
 	var/datum/reagent/R = new reagent_type()
 	. = R.treatment_tags
 	spent(R)
@@ -184,13 +184,13 @@ DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tag
 /// reagent ID -> effective cure rate at standard dose, merging the direct
 /// `cured_by` table with every tagged reagent's contribution. What the
 /// book shows; the runtime computes the same thing per tick.
-/datum/affliction/proc/effective_cures()
+/datum/affliction/proc/effective_cures() as /list /*returns: list(text = num)*/
 	var/list/out = cured_by ? cured_by.Copy() : list()
 	if(!treated_by)
 		return out
-	var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
+	var/list/table /*: list(text = list(text = num)) */ = GLOBAL_TABLE_GET(reagent_tag_table)
 	for(var/id in table)
-		var/list/tags = table[id]
+		var/list/tags /*: list(text = num) */ = table[id]
 		var/rate = 0
 		for(var/tag in treated_by)
 			rate += treated_by[tag] * (tags[tag] || 0)
@@ -199,13 +199,13 @@ DECLARE_SHARED_CACHE(proto_reagent_tags, GLOBAL_PROC_REF(build_proto_reagent_tag
 	return out
 
 /// reagent ID -> effective worsen rate at standard dose.
-/datum/affliction/proc/effective_worsens()
+/datum/affliction/proc/effective_worsens() as /list /*returns: list(text = num)*/
 	var/list/out = worsened_by ? worsened_by.Copy() : list()
 	if(!worsened_by_tags)
 		return out
-	var/list/table = GLOBAL_TABLE_GET(reagent_tag_table)
+	var/list/table /*: list(text = list(text = num)) */ = GLOBAL_TABLE_GET(reagent_tag_table)
 	for(var/id in table)
-		var/list/tags = table[id]
+		var/list/tags /*: list(text = num) */ = table[id]
 		var/rate = 0
 		for(var/tag in worsened_by_tags)
 			rate += worsened_by_tags[tag] * (tags[tag] || 0)

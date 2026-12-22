@@ -227,7 +227,7 @@ CAPABILITIES(/obj/item/projectile/beam/pulse)
 	configure(light_glow(color = "#0066FF"))
 	configure(item_combat(armor_penetration = 100))
 
-/obj/item/projectile/beam/pulse/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/pulse/on_hit(atom/target, blocked = 0 as num)
 	if(isturf(target))
 		target.ex_act(2)
 	..()
@@ -254,7 +254,7 @@ CAPABILITIES(/obj/item/projectile/beam/emitter)
 	excavation_amount = 0
 	hud_state = "monkey"
 	///What suits this beam can hit.
-	var/list/allowed_suits
+	var/list/allowed_suits //: list(path)
 
 	///How much damage we do to the tag vest.
 	var/tag_damage = 1 as num
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/item/projectile/beam/lasertag)
 	per_type(nameof(allowed_suits), PROC_REF(build_allowed_suits), copy_on_write = TRUE)
 	configure(item_handling(no_attack_log = 1))
 
-/obj/item/projectile/beam/lasertag/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/lasertag/on_hit(atom/target, blocked = 0 as num)
 	return handle_lasertag_attack(target, firer, tag_damage, TRUE, allowed_suits = allowed_suits) //We can't shoot this in the first place without having the proper vest / vest_override, so we feed it vest_override = TRUE
 
 /obj/item/projectile/beam/lasertag/blue
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/item/projectile/beam/stun)
 	tracer_type = /obj/effect/projectile/tracer/laser_omni
 	impact_type = /obj/effect/projectile/impact/laser_omni
 
-/obj/item/projectile/beam/stun/disabler/on_hit(atom/target, blocked = 0, def_zone)
+/obj/item/projectile/beam/stun/disabler/on_hit(atom/target, blocked = 0 as num, def_zone as text)
 	. = ..(target, blocked, def_zone)
 
 	if(. && isrobot(target) && prob(agony))
@@ -534,7 +534,7 @@ CAPABILITIES(/obj/item/projectile/beam/rainbow/non_lethal)
 CAPABILITIES(/obj/item/projectile/beam/sparkledog)
 	configure(light_glow(color = "#ffffff"))
 
-/obj/item/projectile/beam/sparkledog/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/sparkledog/on_hit(atom/target, blocked = 0 as num)
 	if(ishuman(target))
 		var/mob/living/carbon/human/M = target
 		M.status_at_least(STAT_DRUGGED, 20)
@@ -594,7 +594,7 @@ CAPABILITIES(/obj/item/projectile/beam/energy_net)
 	do_net(netted)
 	..()
 
-/obj/item/projectile/beam/energy_net/proc/do_net(mob/M)
+/obj/item/projectile/beam/energy_net/proc/do_net(mob/M) as null
 	var/obj/item/energy_net/net = new net_type(get_turf(M))
 	net.throw_impact(M, throwing)
 
@@ -635,7 +635,7 @@ CAPABILITIES(/obj/item/projectile/beam/medigun)
 	configure(item_handling(no_attack_log = TRUE))
 	configure(light_glow(color = "#80F5FF"))
 
-/obj/item/projectile/beam/medigun/on_hit(atom/target, blocked = 0)
+/obj/item/projectile/beam/medigun/on_hit(atom/target, blocked = 0 as num)
 	if(ishuman(target))
 		var/mob/living/carbon/human/M = target
 		if(M.is_injured())
@@ -752,5 +752,5 @@ CAPABILITIES(/obj/effect/projectile/impact/phaser/light)
 CAPABILITIES(/obj/effect/projectile/muzzle/vepr)
 	configure(light_glow(color = "#FF6A00", range = 3, power = 1))
 
-/obj/item/projectile/beam/lasertag/proc/build_allowed_suits()
+/obj/item/projectile/beam/lasertag/proc/build_allowed_suits() as /list /*returns: list(path /obj/item/clothing/suit/lasertag/bluetag|path /obj/item/clothing/suit/lasertag/omni|path /obj/item/clothing/suit/lasertag/redtag)*/
 	return list(/obj/item/clothing/suit/lasertag/omni, /obj/item/clothing/suit/lasertag/bluetag, /obj/item/clothing/suit/lasertag/redtag)

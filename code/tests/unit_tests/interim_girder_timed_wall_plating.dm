@@ -5,7 +5,7 @@
 /datum/unit_test/engine/interim_girder_timed_wall_plating/depleted
 	deplete_while_waiting = TRUE
 
-/datum/unit_test/engine/interim_girder_timed_wall_plating/run_engine(list/made)
+/datum/unit_test/engine/interim_girder_timed_wall_plating/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = run_loc_floor_bottom_left
 	var/original_floor_type = T.type
 	var/tile_x = T.x

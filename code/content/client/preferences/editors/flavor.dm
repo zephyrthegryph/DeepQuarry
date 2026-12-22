@@ -2,10 +2,10 @@
 
 /// Single source of truth for the body-part flavor slots — shared between the static-data
 /// payload and the Topic-validation whitelist so the two can't drift apart.
-GLOBAL_LIST_INIT(flavor_zones, list("general", "face", "body"))
+GLOBAL_LIST_INIT(flavor_zones, list("general", "face", "body")) //: list(text)
 
 /// The nine old zones as the three entries: a save's text moves into the entry named here, in this order. Several filled sources join under labels.
-GLOBAL_LIST_INIT(flavor_zone_sources, list(
+GLOBAL_LIST_INIT(flavor_zone_sources, list( //: list(text = list(text))
 	"general" = list("general"),
 	"face" = list("face", "head", "eyes"),
 	"body" = list("body", "torso", "arms", "hands", "legs", "feet"),
@@ -13,9 +13,9 @@ GLOBAL_LIST_INIT(flavor_zone_sources, list(
 
 /// A save's flavor texts as the three entries, nothing lost. One filled source moves as it is; several join as "Label: text" paragraphs.
 /// Text in an entry already in the new shape is untouched, so it is safe on every load.
-/proc/migrate_flavor_zones(list/saved)
+/proc/migrate_flavor_zones(list/saved /*: list(text = text) */) as /list /*returns: list(text)*/
 	. = list()
-	var/list/sources = GLOB.flavor_zone_sources
+	var/list/sources /*: list(text = list(text)) */ = GLOB.flavor_zone_sources
 	for(var/entry in sources)
 		var/list/filled = list()
 		for(var/zone in sources[entry])
@@ -27,7 +27,7 @@ GLOBAL_LIST_INIT(flavor_zone_sources, list(
 		if(length(filled) == 1)
 			.[entry] = filled[filled[1]]
 			continue
-		var/list/parts = list()
+		var/list/parts /*: list(text) */ = list()
 		for(var/zone in filled)
 			parts += "[capitalize(zone)]: [filled[zone]]"
 		.[entry] = jointext(parts, "\n\n")
@@ -64,7 +64,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 		"robot_modules" = GLOB.robot_module_types,
 	)
 
-/datum/preference_editor/flavor/proc/ui_act_set_flavor(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/flavor/proc/ui_act_set_flavor(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// Whitelist zone against the static list — a forged Topic could otherwise write
 	// arbitrary assoc-list keys into the savefile.
 	var/zone = params["zone"]
@@ -78,7 +78,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 	preferences.update_preference_by_type(/datum/preference/flavor_texts, flavor)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/flavor/proc/ui_act_set_robot_flavor(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/flavor/proc/ui_act_set_robot_flavor(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/module = params["module"]
 	// "Default" is the explicit fallback slot that the React side ships for the
 	// generic case; everything else must be a known module type.
@@ -93,7 +93,7 @@ UI_SCHEMA(pref_editor_flavor_static, row(flavor_zones = list_of(schema_text()), 
 	return PREF_UPDATE_ACCEPTED
 
 /// /datum/preference_editor/flavor's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/flavor/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/flavor/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_flavor")

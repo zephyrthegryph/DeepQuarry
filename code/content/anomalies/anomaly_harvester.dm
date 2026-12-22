@@ -36,7 +36,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	efficiency = max(1, (efficient/10+1))
 	set_points_to_create(min(100, (100 - (rating * 5))))
 
-/obj/machinery/anomaly_harvester/proc/work_step(datum/act/timer/A)
+/obj/machinery/anomaly_harvester/proc/work_step(datum/act/timer/A) as null
 	if(!operable() || !anchored)
 		set_use_power(USE_POWER_OFF)
 	else
@@ -46,12 +46,12 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 			set_points(points - points_to_create)
 			generate_sample()
 
-/obj/machinery/anomaly_harvester/proc/add_points(add_points)
+/obj/machinery/anomaly_harvester/proc/add_points(add_points as num) as null
 	add_points *= efficiency
 	set_points(points + add_points)
 	return
 
-/obj/machinery/anomaly_harvester/proc/harvest_anomaly()
+/obj/machinery/anomaly_harvester/proc/harvest_anomaly() as null
 	if(!harvested)
 		return
 
@@ -66,16 +66,16 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	else if (stats.stability == ANOMALY_GROWING)
 		play_sfx(src, SFX_MACHINES_BUZZBEEP, 1.5)
 
-/obj/machinery/anomaly_harvester/proc/interaction_part_replacement_impl(datum/act/op/A)
+/obj/machinery/anomaly_harvester/proc/interaction_part_replacement_impl(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return default_part_replacement(A.actor, A.held) ? OP_OK : OP_DECLINE
 
 /// How long attaching takes: two seconds with an anchored harvester and a scanner holding an anomaly, else the click is answered at once.
-/obj/machinery/anomaly_harvester/proc/attach_time(datum/act/op/A)
+/obj/machinery/anomaly_harvester/proc/attach_time(datum/act/op/A) as num
 	var/obj/item/anomaly_scanner/scanner = A.held
 	return anchored && scanner.buffered_anomaly ? 2 SECONDS : 0
 
-/obj/machinery/anomaly_harvester/proc/interaction_attach_scanner(datum/act/op/A)
+/obj/machinery/anomaly_harvester/proc/interaction_attach_scanner(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/anomaly_scanner/scanner = A.held
 	add_fingerprint(user)
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 		attach_anomaly(scanner.buffered_anomaly)
 	return OP_OK
 
-/obj/machinery/anomaly_harvester/proc/attach_anomaly(obj/effect/anomaly/anomaly)
+/obj/machinery/anomaly_harvester/proc/attach_anomaly(obj/effect/anomaly/anomaly) as num
 	// The scanner's buffered_anomaly and the stats' attached_harvester are relation views.
 	var/obj/effect/anomaly/anom = anomaly
 	if(!istype(anom))
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	play_sfx(src, SFX_MACHINES_BOOBEEBEEP, 1.5, vary = TRUE)
 	return TRUE
 
-/obj/machinery/anomaly_harvester/proc/generate_sample()
+/obj/machinery/anomaly_harvester/proc/generate_sample() as null
 	set_use_power(USE_POWER_ACTIVE)
 	play_sfx(src, SFX_MACHINES_PING, vary = TRUE)
 	switch(rand(1, 100))
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 
 	return data
 
-/obj/machinery/anomaly_harvester/proc/ui_act_release_sample(datum/act/op/A, ref)
+/obj/machinery/anomaly_harvester/proc/ui_act_release_sample(datum/act/op/A, ref /*: /obj/item/research_sample */) as num
 	if(!isnull(ref) && !(ref in contents_of(src)))
 		return FALSE
 	var/obj/item/research_sample/sample = ref
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	sample.forceMove(get_turf(src))
 	return TRUE
 
-/obj/machinery/anomaly_harvester/proc/ui_act_release_all(datum/act/op/A)
+/obj/machinery/anomaly_harvester/proc/ui_act_release_all(datum/act/op/A) as num
 	for(var/obj/item/research_sample/sample in contents_of(src))
 		sample.forceMove(get_turf(src))
 	return OP_OK
@@ -173,5 +173,5 @@ CAPABILITIES(/obj/machinery/anomaly_harvester)
 	return anchored
 
 /// After the wrench (secure or unsecure): the harvested anomaly is let go.
-/obj/machinery/anomaly_harvester/proc/rewrenched(datum/act/op/A)
+/obj/machinery/anomaly_harvester/proc/rewrenched(datum/act/op/A) as null
 	rel_clear(src, nameof(harvested))

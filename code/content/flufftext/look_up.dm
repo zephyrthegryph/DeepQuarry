@@ -1,6 +1,6 @@
 // Implements a verb to make your character look upward, mostly intended for the surface.
 
-/mob/living/proc/look_up()
+/mob/living/proc/look_up() as null
 	to_chat(src, "You look upwards...")
 
 	var/turf/T = get_turf(src)
@@ -69,5 +69,5 @@
 				else
 					to_chat(src, "[P.moon_name] appears to currently be a [P.moon_phase].")
 
-/mob/living/proc/look_up_op(datum/act/op/A)
+/mob/living/proc/look_up_op(datum/act/op/A) as null
 	look_up()

@@ -3,7 +3,7 @@ ADMIN_VERB(capture_map, R_ADMIN, "Capture Map Part", "Usage: Capture-Map-Part ta
 
 	advance_capture(user)
 
-/datum/admin_verb/capture_map/proc/advance_capture(client/user, stage = 0, pos_type = null, picked_x = null, picked_y = null, picked_z = null, capture_range = null, continue_choice = null)
+/datum/admin_verb/capture_map/proc/advance_capture(client/user, stage = 0 as num, pos_type = null, picked_x = null as num, picked_y = null as num, picked_z = null as num, capture_range = null as num, continue_choice = null) as null
 	var/mob/answerer = user.mob
 	if(QDELETED(answerer))
 		return
@@ -50,7 +50,7 @@ ADMIN_VERB(capture_map, R_ADMIN, "Capture Map Part", "Usage: Capture-Map-Part ta
 		return
 
 	if(locate(tx,ty,tz))
-		var/list/turfstocapture = list()
+		var/list/turfstocapture /*: list(/turf) */ = list()
 		var/hasasked = FALSE
 		for(var/xoff = 0 to range)
 			for(var/yoff = 0 to range)
@@ -67,7 +67,7 @@ ADMIN_VERB(capture_map, R_ADMIN, "Capture Map Part", "Usage: Capture-Map-Part ta
 						if(answer != "Yes")
 							return
 
-		var/list/atoms = list()
+		var/list/atoms /*: list(/atom|/turf) */ = list()
 		for(var/turf/T in turfstocapture)
 			atoms.Add(T)
 			for(var/atom/A in contents_of(T))
@@ -99,23 +99,23 @@ ADMIN_VERB(capture_map, R_ADMIN, "Capture Map Part", "Usage: Capture-Map-Part ta
 /datum/prompt/choice/admin_map_capture
 	rights = R_ADMIN
 	timeout = 0
-	var/stage
-	var/pos_type
-	var/picked_x
-	var/picked_y
-	var/picked_z
+	var/stage //: num|null
+	var/pos_type //: num|text|null
+	var/picked_x //: num|null
+	var/picked_y //: num|null
+	var/picked_z //: num|null
 	buttons = TRUE
-	var/capture_range
+	var/capture_range //: num|null
 	recheck_on_open = TRUE
 
 /datum/prompt/number/admin_map_capture
 	rights = R_ADMIN
 	timeout = 0
-	var/stage
-	var/pos_type
-	var/picked_x
-	var/picked_y
-	var/picked_z
+	var/stage //: num|null
+	var/pos_type //: num|text|null
+	var/picked_x //: num|null
+	var/picked_y //: num|null
+	var/picked_z //: num|null
 	default = 1
 	min_value = 1
 	step = 1
@@ -127,10 +127,10 @@ ADMIN_VERB(capture_map, R_ADMIN, "Capture Map Part", "Usage: Capture-Map-Part ta
 	box.tgui_interact(user)
 	return box
 
-/datum/admin_verb/capture_map/proc/capture_question_answered(datum/act/request/A)
+/datum/admin_verb/capture_map/proc/capture_question_answered(datum/act/request/A) as null
 	capture_answer(A)
 
-/datum/admin_verb/capture_map/proc/capture_answer(datum/act/request/A)
+/datum/admin_verb/capture_map/proc/capture_answer(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client

@@ -147,18 +147,13 @@ fn exchange(argv: &[String]) -> io::Result<(u8, Vec<u8>, Vec<u8>)> {
 
 /// Serves one admitted request on `stream`: streams its output in frames and ends with its exit code.
 pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> io::Result<()> {
-    if let Some(available) = super::service::available_memory() {
-        if available < MIN_FREE_BYTES {
-            return protocol::send(
-                stream,
-                &protocol::Reply::Rejected(crate::request_failure::RequestFailure::infrastructure(format!(
-                    "{:.1} GB of RAM free; an analysis request needs {:.0} GB",
-                    available as f64 / (1u64 << 30) as f64,
-                    (MIN_FREE_BYTES >> 30) as f64
-                ))),
-            );
-        }
-    }
+    let _claim = match super::service::admit_analysis(MIN_FREE_BYTES) {
+        Ok(claim) => claim,
+        Err(error) => return protocol::send(
+            stream,
+            &protocol::Reply::Rejected(crate::request_failure::RequestFailure::infrastructure(error.to_string())),
+        ),
+    };
     protocol::send(stream, &protocol::Reply::Accepted)?;
     // A run that starts analyze again (the cold unused-ALLOW recheck) starts this executable as `dmbc analyze`.
     analyze_core::cli::set_launch_prefix(vec!["analyze".to_string()]);
@@ -186,7 +181,11 @@ pub(super) fn serve(stream: &mut transport::Stream, request: AnalyzeRequest) -> 
         .spawn(move || {
             host_stores();
             let shown = std::path::Path::new(&cwd).display().to_string();
+            let root = analyze_core::cli::root_in(&argv, &cwd);
+            let (start, _) = super::checkout_revision(&root);
             let code = analyze_core::cli::run_hosted(argv, env, cwd, sink).code;
+            let (end, _) = super::checkout_revision(&root);
+            eprintln!("dmbd analyze: checkout revision {start} -> {end} ({shown})");
             eprintln!("dmbc pid={} root={}: {}", std::process::id(), shown, analyze_core::incr::stats());
             code
         })
@@ -346,11 +345,8 @@ fn serve_remembered(
     answered
 }
 
-/// Where the analysis stores persist inside the daemon (`analyze_core::incr`): one directory per binary image under
-/// `E:/fluff-cache/analysis` (`DMB_ANALYSIS_DIR` moves it; `off`: the worktree's own cache directory, as standalone), bounded by
-/// `[cache.analysis]` in tools/ci/disk_budget.toml. Each image keeps its own: a persisted entry is valid only for the binary that
-/// wrote it (its stamp names the analyzer's sources, not the front end that builds the model). Answers persist there too
-/// (`analysis_db`).
+/// Store by analyzer and frontend compatibility. Concurrent daemon
+/// generations cannot mutate one store, so use a private location on contention.
 pub(super) fn stores_dir() -> Option<&'static Path> {
     static DIR: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     DIR.get_or_init(|| {
@@ -359,7 +355,22 @@ pub(super) fn stores_dir() -> Option<&'static Path> {
             Ok(v) => Some(PathBuf::from(v)),
             Err(_) => dm_cache::machine_cache_root().map(|root| root.join("analysis")).filter(|p| p.parent().is_some_and(|d| d.is_dir())),
         };
-        dir.map(|d| d.join(image_id()))
+        dir.map(|d| {
+            static OWNER: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+            let key = format!("{}:{}", analyze_core::cache::ENGINE_HASH, env!("DM_ANALYSIS_POLICY"));
+            let shared = d.join(format!("{:032x}", xxhash_rust::xxh3::xxh3_128(key.as_bytes())));
+            let claim = std::fs::create_dir_all(&shared).and_then(|_| {
+                let file = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open(shared.join(".owner"))?;
+                file.try_lock().map_err(std::io::Error::other)?;
+                Ok(file)
+            });
+            if let Ok(file) = claim {
+                let _ = OWNER.set(file);
+                shared
+            } else {
+                d.join(image_id())
+            }
+        })
     })
     .as_deref()
 }

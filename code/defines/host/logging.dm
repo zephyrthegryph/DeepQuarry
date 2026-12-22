@@ -39,7 +39,7 @@
 #define LOG_SPEECH_INDICATORS (1 << 22)
 #define LOG_TRANSPORT (1 << 23)
 
-GLOBAL_ALIST_INIT(logtype_to_string, alist(
+GLOBAL_ALIST_INIT(logtype_to_string, alist( //: alist(num = text)
 	LOG_ATTACK = "ATTACK",
 	LOG_SAY = "SAY",
 	LOG_WHISPER = "WHISPER",
@@ -157,6 +157,9 @@ GLOBAL_ALIST_INIT(logtype_to_string, alist(
 #define SEND_TEXT(target, text) DIRECT_OUTPUT(target, text)
 #define WRITE_FILE(file, text) DIRECT_OUTPUT(file, text)
 #define READ_FILE(file, text) DIRECT_INPUT(file, text)
+/// Threshold for LOG_WORLD_SLOW and its runtime category breakdown.
+#define LOG_WORLD_SLOW_MS 25
+
 /// Appends a timestamped line to a log file through the async writer (code/host/helpers/logging/async_log.dm).
 #define WRITE_LOG(log, text) log_file_append(log, text, TRUE)
 /// Appends `text` to a log file exactly as given (the caller ends the line).

@@ -13,7 +13,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_ILLDRUG
 
-/datum/reagent/drugs/talum_quem/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/drugs/talum_quem/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	var/drug_strength = 29

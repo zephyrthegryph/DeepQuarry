@@ -6,9 +6,9 @@
 // All selectors operate over the world model's visible_hostiles list. They do
 // not run their own view() calls — perception is centralised.
 
-GLOBAL_LIST_EMPTY(target_selectors)
+GLOBAL_LIST_EMPTY(target_selectors) //: list(path = /datum/target_selector)
 
-/proc/get_selector(type)
+/proc/get_selector(type /*: path /datum/target_selector */) as /datum/target_selector
 	. = GLOB.target_selectors[type]
 	if(!.)
 		. = new type()
@@ -20,5 +20,5 @@ GLOBAL_LIST_EMPTY(target_selectors)
 
 /// Override per subtype. Should return one of the candidates or null.
 /// Brain owns the world_model — selectors never run perception themselves.
-/datum/target_selector/proc/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/proc/select(datum/ai_brain/brain, list/candidates /*: list(/mob) */) as /atom
 	return null

@@ -16,7 +16,7 @@ CAPABILITIES(/obj/structure/fuel_fire)
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 
 /// Old attackby: add wood or logs as fuel, or ignite it with a hot item.
-/obj/structure/fuel_fire/proc/interaction_item(datum/act/op/A)
+/obj/structure/fuel_fire/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/stack/material/wood) || istype(W, /obj/item/stack/material/log) )
@@ -27,11 +27,11 @@ CAPABILITIES(/obj/structure/fuel_fire)
 	return OP_OK
 
 /// Old attack_hand: take the fuel out.
-/obj/structure/fuel_fire/proc/interaction_hand(datum/act/op/A)
+/obj/structure/fuel_fire/proc/interaction_hand(datum/act/op/A) as num
 	remove_fuel(A.actor)
 	return OP_OK
 
-/obj/structure/fuel_fire/proc/get_fuel_amount()
+/obj/structure/fuel_fire/proc/get_fuel_amount() as num
 	var/F = 0
 	for(var/kind in slot_kinds(CONTAINER_SLOT_FUEL, /obj/item/stack/material))
 		if(ispath(kind, /obj/item/stack/material/wood))
@@ -40,13 +40,13 @@ CAPABILITIES(/obj/structure/fuel_fire)
 			F += 1.0
 	return F
 
-/obj/structure/fuel_fire/proc/remove_fuel(mob/user)
+/obj/structure/fuel_fire/proc/remove_fuel(mob/user) as null
 	if(get_fuel_amount())
 		var/atom/movable/AM = pop(contents)
 		AM.forceMove(get_turf(src))
 		to_chat(user, span_notice("You take \the [AM] out of \the [src] before it has a chance to burn away."))
 
-/obj/structure/fuel_fire/proc/add_fuel(atom/movable/new_fuel, mob/user)
+/obj/structure/fuel_fire/proc/add_fuel(atom/movable/new_fuel, mob/user) as num
 	if(get_fuel_amount() >= 10)
 		to_chat(user, span_warning("\The [src] already has enough fuel!"))
 		return FALSE
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/structure/fuel_fire)
 		to_chat(user, span_warning("\The [src] needs raw wood to burn, \a [new_fuel] won't work."))
 		return FALSE
 
-/obj/structure/fuel_fire/proc/consume_fuel(obj/item/stack/consumed_fuel)
+/obj/structure/fuel_fire/proc/consume_fuel(obj/item/stack/consumed_fuel) as num
 	if(!istype(consumed_fuel))
 		consume(consumed_fuel) // Don't know, don't care.
 		return FALSE
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/structure/fuel_fire)
 		return TRUE
 	return FALSE
 
-/obj/structure/fuel_fire/proc/check_oxygen()
+/obj/structure/fuel_fire/proc/check_oxygen() as num
 	var/datum/gas_mixture/G = loc.return_air()
 	if(LINDA_GAS_AMT(G, GAS_O2) < 1)
 		return FALSE
@@ -90,13 +90,13 @@ CAPABILITIES(/obj/structure/fuel_fire)
 		set_burning(FALSE)
 		visible_message(span_infoplain(span_bold("\The [src]") + " stops burning."))
 
-/obj/structure/fuel_fire/proc/ignite()
+/obj/structure/fuel_fire/proc/ignite() as null
 	if(!burning && get_fuel_amount())
 		set_burning(TRUE)
 		visible_message(span_warning("\The [src] starts burning!"))
 
 /// Sets what lies on the tile alight.
-/obj/structure/fuel_fire/proc/burn_surroundings()
+/obj/structure/fuel_fire/proc/burn_surroundings() as null
 	var/turf/current_location = get_turf(src)
 	current_location.hotspot_expose(1000, 500)
 	for(var/A in current_location)
@@ -107,10 +107,10 @@ CAPABILITIES(/obj/structure/fuel_fire)
 			O.fire_act(1000, 500)
 
 /// What else a hot fire does to those near it, once per heating step.
-/obj/structure/fuel_fire/proc/warm_nearby()
+/obj/structure/fuel_fire/proc/warm_nearby() as null
 	return
 
-/obj/structure/fuel_fire/proc/fire_step(datum/act/timer/A)
+/obj/structure/fuel_fire/proc/fire_step(datum/act/timer/A) as null
 	if(!check_oxygen())
 		extinguish()
 		return
@@ -139,10 +139,10 @@ CAPABILITIES(/obj/structure/fuel_fire)
 				env.merge(removed)
 
 /// Heat behaviour rule: fire lights the fire.
-/obj/structure/fuel_fire/proc/rule_light(datum/rule/rule)
+/obj/structure/fuel_fire/proc/rule_light(datum/rule/rule) as null
 	ignite()
 
-/obj/structure/fuel_fire/water_act(amount)
+/obj/structure/fuel_fire/water_act(amount as num)
 	if(prob(amount * 10))
 		extinguish()
 
@@ -171,13 +171,13 @@ CAPABILITIES(/obj/structure/bonfire)
 MSG_DEF(bonfire/dismantling, "You start dismantling %T%.", "%U% starts dismantling %T%.")
 MSG_DEF_SELF(bonfire/still_burning, span_warning("%T% is still burning. Extinguish it first if you want to dismantle it."))
 
-TYPE_TABLE_DECLARE(/obj/structure/bonfire, forced_bonfire_material, null)
+TYPE_TABLE_DECLARE_AS(/obj/structure/bonfire, forced_bonfire_material, as text, null)
 
 /// The fuel's material (its constructor param, or the type's forced one).
 /obj/structure/bonfire/var/fuel_material = MAT_WOOD as text
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/structure/bonfire/proc/build_of(material_name)
+/obj/structure/bonfire/proc/build_of(material_name /*: text */) as null
 	var/forced_material = TYPE_TABLE_GET(src, forced_bonfire_material)
 	if(forced_material)
 		material_name = forced_material
@@ -194,7 +194,7 @@ TYPE_TABLE(/obj/structure/bonfire/sifwood, forced_bonfire_material, MAT_SIFWOOD)
 CAPABILITIES(/obj/structure/bonfire/permanent)
 	after_init(0, then(PROC_REF(init_ignite)))
 
-/obj/structure/bonfire/permanent/proc/init_ignite(datum/act/timer/A)
+/obj/structure/bonfire/permanent/proc/init_ignite(datum/act/timer/A) as null
 	ignite()
 
 
@@ -213,8 +213,8 @@ TYPE_TABLE(/obj/structure/bonfire/permanent/sifwood, forced_bonfire_material, MA
 // ition end
 
 /// Old attackby with rods: build a stake or a grill into it (the rods held throughout).
-/obj/structure/bonfire/proc/construction_chosen(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/structure/bonfire/proc/construction_chosen(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	if(!P)
 		return OP_OK
 	var/mob/user = A.actor
@@ -236,16 +236,16 @@ TYPE_TABLE(/obj/structure/bonfire/permanent/sifwood, forced_bonfire_material, MA
 	return OP_OK
 
 /// An empty bonfire can be taken apart (what lies in it is fixed while the click is decided).
-/obj/structure/bonfire/proc/ready_to_dismantle(datum/act/op/A)
+/obj/structure/bonfire/proc/ready_to_dismantle(datum/act/op/A) /*returns: path*/
 	return read_once(get_fuel_amount()) ? MSG(req_failed) : null
 
 /obj/structure/bonfire/permanent/ready_to_dismantle(datum/act/op/A)
 	return null
 
-/obj/structure/bonfire/proc/not_burning(datum/act/op/A)
+/obj/structure/bonfire/proc/not_burning(datum/act/op/A) /*returns: path*/
 	return (!burning) ? null : MSG(bonfire/still_burning)
 
-/obj/structure/bonfire/proc/dismantle_done(datum/act/op/A)
+/obj/structure/bonfire/proc/dismantle_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	for(var/i = 1 to 5)
 		material.place_dismantled_product(get_turf(src))
@@ -275,10 +275,10 @@ TYPE_TABLE(/obj/structure/bonfire/permanent/sifwood, forced_bonfire_material, MA
 			L.ignite_mob()
 
 /obj/structure/bonfire/warm_nearby()
-	for(var/mob/living/L in view(3, src))
+	for(var/mob/living/L in exterior_seen(3, src))
 		L.apply_body_effect(/datum/body_effect/endothermic, 10 SECONDS, null, TRUE)
 
-	for(var/obj/item/stack/wetleather/WL in view(2, src))
+	for(var/obj/item/stack/wetleather/WL in exterior_seen(2, src))
 		if(WL.wetness >= 0)
 			WL.dry()
 			continue
@@ -325,7 +325,7 @@ TYPE_TABLE(/obj/structure/bonfire/permanent/sifwood, forced_bonfire_material, MA
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/structure/fireplace/proc/look_parts(datum/look/look)
+/obj/structure/fireplace/proc/look_parts(datum/look/look) as null
 	var/drawn_state = look.state_so_far(src)
 	if(burning)
 		var/state

@@ -1,4 +1,4 @@
-/datum/antagonist/proc/add_antagonist(datum/mind/player, ignore_role, do_not_equip, move_to_spawn, do_not_announce, preserve_appearance)
+/datum/antagonist/proc/add_antagonist(datum/mind/player, ignore_role, do_not_equip, move_to_spawn, do_not_announce, preserve_appearance) as num
 
 	if(!add_antagonist_mind(player, ignore_role))
 		return
@@ -16,7 +16,7 @@
 			equip(player.current)
 	return 1
 
-/datum/antagonist/proc/add_antagonist_mind(datum/mind/player, ignore_role, nonstandard_role_type, nonstandard_role_msg)
+/datum/antagonist/proc/add_antagonist_mind(datum/mind/player, ignore_role as num, nonstandard_role_type as text, nonstandard_role_msg as text) as num
 	if(!istype(player))
 		return 0
 	if(!player.current)
@@ -49,7 +49,7 @@
 		update_icons_added(player)
 	return 1
 
-/datum/antagonist/proc/remove_antagonist(datum/mind/player, show_message, implanted)
+/datum/antagonist/proc/remove_antagonist(datum/mind/player, show_message as num, implanted as num) as num
 	if(player.current && faction_verb)
 		revoke(player.current, granted_verb(faction_verb), src)
 	if(player in current_antagonists)

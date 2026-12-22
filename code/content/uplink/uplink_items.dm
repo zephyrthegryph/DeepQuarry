@@ -3,7 +3,7 @@ GLOBAL_DATUM_INIT(uplink, /datum/uplink, new)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/uplink)
 /datum/uplink
 	var/list/datum/uplink_item/items_assoc
-	var/list/items // owned (untyped: the lint reads a registry-typed list as SHARED)
+	var/list/items /* owned (untyped: the lint reads a registry-typed list as SHARED) */ //: list(/datum/uplink_item)
 	var/list/datum/uplink_category/categories
 
 CAPABILITIES(/datum/uplink)
@@ -18,6 +18,11 @@ CAPABILITIES(/datum/uplink)
 	for(var/datum/uplink_category/category as anything in dd_sortedObjectList(init_subtypes(/datum/uplink_category)))
 		rel_add(src, nameof(categories), category)
 
+	// Build the index locally. Publishing tracked changes here would run
+	// refresh callbacks before the global derive cache has been initialized.
+	var/list/by_category = list()
+	for(var/datum/uplink_category/category in categories)
+		by_category[category.type] = list()
 	for(var/datum/uplink_item/item as anything in init_subtypes(/datum/uplink_item))
 		if(!item.name)
 			spent(item)
@@ -26,19 +31,19 @@ CAPABILITIES(/datum/uplink)
 		rel_add(src, nameof(items), item)
 		items_assoc[item.type] = item
 
-		for(var/datum/uplink_category/category in categories)
-			if(item.category == category.type)
-				category.items += item
+		var/list/bucket = by_category[item.category]
+		if(bucket)
+			bucket += item
 
 	for(var/datum/uplink_category/category in categories)
-		category.items = dd_sortedObjectList(category.items)
+		category.items = dd_sortedObjectList(by_category[category.type])
 
 /datum/uplink_item
 	var/name as text|null
-	var/desc
+	var/desc //: text|null
 	var/item_cost = 0 as num
-	var/category		// Item category: an /datum/uplink_category type path
-	var/list/antag_roles	// Antag roles this item is displayed to. If empty, display to all.
+	var/category /* Item category: an /datum/uplink_category type path */ //: path|null
+	var/list/antag_roles /* Antag roles this item is displayed to. If empty, display to all. */ //: list(text)
 	var/blacklisted = FALSE as num
 
 
@@ -52,12 +57,12 @@ CAPABILITIES(/datum/uplink)
 
 
 
-/datum/uplink_item/proc/buy(obj/item/uplink/U, mob/user)
+/datum/uplink_item/proc/buy(obj/item/uplink/U, mob/user) /*returns: num|list(/obj/item)|/obj*/
 	var/extra_args = extra_args(user, args)
 	return buy_prepared(U, user, extra_args)
 
 /// Runs the unchanged purchase tail after an entry has collected its extra arguments.
-/datum/uplink_item/proc/buy_prepared(obj/item/uplink/U, mob/user, extra_args)
+/datum/uplink_item/proc/buy_prepared(obj/item/uplink/U, mob/user, extra_args /*: num */) /*returns: num|list(/obj/item)|/obj|/obj/item|/obj/item/stack/telecrystal|/obj/structure/largecrate*/
 	if(!extra_args)
 		return
 
@@ -80,31 +85,31 @@ CAPABILITIES(/datum/uplink)
 
 // Any additional arguments you wish to send to the get_goods
 /// Anything the purchase needs asked first. Questions re-run buy() with `buy_args`; null while waiting.
-/datum/uplink_item/proc/extra_args(mob/user, list/buy_args)
+/datum/uplink_item/proc/extra_args(mob/user, list/buy_args) as num
 	return TRUE
 
-/datum/uplink_item/proc/can_buy(obj/item/uplink/U, telecrystals)
+/datum/uplink_item/proc/can_buy(obj/item/uplink/U, telecrystals as num) as num
 	if(cost(U, telecrystals) > telecrystals)
 		return FALSE
 
 	return TRUE
 
-/datum/uplink_item/proc/cost(obj/item/uplink/U, telecrystals)
+/datum/uplink_item/proc/cost(obj/item/uplink/U, telecrystals as num) as num
 	. = item_cost
 	if(U)
 		. = U.get_item_cost(src, .)
 
-/datum/uplink_item/proc/description()
+/datum/uplink_item/proc/description() as text
 	return desc
 
 // get_goods does not necessarily return physical objects, it is simply a way to acquire the uplink item without paying
-/datum/uplink_item/proc/get_goods(obj/item/uplink/U, location, mob/user)
+/datum/uplink_item/proc/get_goods(obj/item/uplink/U, location /*: /atom */, mob/user) /*returns: num|list(/obj/item)|/obj|/obj/item|/obj/item/stack/telecrystal|/obj/structure/largecrate*/
 	return FALSE
 
-/datum/uplink_item/proc/log_icon()
+/datum/uplink_item/proc/log_icon() as text
 	return
 
-/datum/uplink_item/proc/purchase_log(mob/M)
+/datum/uplink_item/proc/purchase_log(mob/M) as null
 	feedback_add_details("traitor_uplink_items_bought", "[src]")
 	log_and_message_admins("\the [M] bought \a [src] through the uplink", M)
 	LAZYADDASSOC(M.mind.purchase_log, src, 1)
@@ -131,14 +136,14 @@ CAPABILITIES(/datum/uplink)
 		A.put_in_any_hand_if_possible(I)
 	return I
 
-/datum/uplink_item/item/get_goods(obj/item/uplink/U, location, mob/user)
+/datum/uplink_item/item/get_goods(obj/item/uplink/U, location /*: /atom */, mob/user)
 	var/obj/item/I = variant_new(path, location) // a path, or a VARIANT() reference
 	return I
 
 /datum/uplink_item/item/description()
 	if(!desc)
 		// Fallback description
-		var/obj/temp = saved_type_path(path)
+		var/obj/temp /*: path /obj */ = saved_type_path(path)
 		desc = initial(temp.desc)
 	return ..()
 
@@ -166,9 +171,9 @@ CAPABILITIES(/datum/uplink)
 
 /datum/uplink_item/crated
 	var/crate_path = /obj/structure/largecrate //: path
-	var/list/paths	// List of paths to be spawned into the crate.
+	var/list/paths /* List of paths to be spawned into the crate. */ //: list(path|text)
 
-/datum/uplink_item/crated/get_goods(obj/item/uplink/U, location, mob/user)
+/datum/uplink_item/crated/get_goods(obj/item/uplink/U, location /*: /atom */, mob/user)
 	var/obj/L = new crate_path(get_turf(location))
 
 	L.adjust_scale(rand(9, 12) / 10, rand(9, 12) / 10)	// Some variation in the crate / locker size.
@@ -182,7 +187,7 @@ CAPABILITIES(/datum/uplink)
 /datum/uplink_item/crated/description()
 	if(!desc)
 		// Fallback description
-		var/obj/temp = crate_path
+		var/obj/temp /*: path /obj */ = crate_path
 		desc = initial(temp.desc)
 	return ..()
 
@@ -193,8 +198,8 @@ CAPABILITIES(/datum/uplink)
 /****************
 * Support procs *
 ****************/
-/proc/get_random_uplink_items(obj/item/uplink/U, remaining_TC, location)
-	var/list/bought_items = list()
+/proc/get_random_uplink_items(obj/item/uplink/U, remaining_TC as num, location /*: /atom */) as /list /*returns: list(/datum/uplink_item)*/
+	var/list/bought_items /*: list(/datum/uplink_item) */ = list()
 	while(remaining_TC)
 		var/datum/uplink_item/I = GLOB.default_uplink_selection.get_random_item(remaining_TC, U, bought_items)
 		if(!I)
@@ -204,8 +209,8 @@ CAPABILITIES(/datum/uplink)
 
 	return bought_items
 
-/proc/get_surplus_items(obj/item/uplink/U, remaining_TC, location)
-	var/list/bought_items = list()
+/proc/get_surplus_items(obj/item/uplink/U, remaining_TC as num, location /*: /obj/structure/largecrate */) as /list /*returns: list(/datum/uplink_item)*/
+	var/list/bought_items /*: list(/datum/uplink_item) */ = list()
 	var/override = TRUE
 	while(remaining_TC)
 		var/datum/uplink_item/I = GLOB.all_uplink_selection.get_random_item(remaining_TC, U, bought_items, override)

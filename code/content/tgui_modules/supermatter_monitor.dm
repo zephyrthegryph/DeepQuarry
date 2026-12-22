@@ -1,7 +1,7 @@
 
 /datum/tgui_module/supermatter_monitor
 	name = "Supermatter monitor"
-	var/list/supermatters
+	var/list/supermatters //: list(/obj/machinery/power/supermatter)
 	var/tmp/obj/machinery/power/supermatter/active	// Currently selected supermatter crystal.
 
 /datum/tgui_module/supermatter_monitor/New()
@@ -9,7 +9,7 @@
 	refresh()
 
 // Refreshes list of active supermatter crystals
-/datum/tgui_module/supermatter_monitor/proc/refresh()
+/datum/tgui_module/supermatter_monitor/proc/refresh() as null
 	rel_clear(src, nameof(supermatters))
 	var/z = get_z(tgui_host())
 	if(!z)
@@ -24,7 +24,7 @@
 	if(!(active() in supermatters))
 		rel_clear(src, nameof(active))
 
-/datum/tgui_module/supermatter_monitor/proc/get_status()
+/datum/tgui_module/supermatter_monitor/proc/get_status() as num
 	. = SUPERMATTER_INACTIVE
 	for(var/obj/machinery/power/supermatter/S in supermatters)
 		. = max(., S.get_status())
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/tgui_module/supermatter_monitor)
 			data["SM_gas_CH4"] = 0
 			data["SM_gas_N2O"] = 0
 	else
-		var/list/SMS = list()
+		var/list/SMS /*: list(list(text = null|num|text)) */ = list()
 		for(var/obj/machinery/power/supermatter/S in supermatters)
 			var/area/A2 = get_area(S)
 			if(!A2)
@@ -92,15 +92,15 @@ CAPABILITIES(/datum/tgui_module/supermatter_monitor)
 
 	return data
 
-/datum/tgui_module/supermatter_monitor/proc/ui_act_clear(datum/act/op/A)
+/datum/tgui_module/supermatter_monitor/proc/ui_act_clear(datum/act/op/A) as num
 	rel_clear(src, nameof(src.active))
 	return OP_OK
 
-/datum/tgui_module/supermatter_monitor/proc/ui_act_refresh(datum/act/op/A)
+/datum/tgui_module/supermatter_monitor/proc/ui_act_refresh(datum/act/op/A) as num
 	refresh()
 	return OP_OK
 
-/datum/tgui_module/supermatter_monitor/proc/ui_act_set(datum/act/op/A, set_uid)
+/datum/tgui_module/supermatter_monitor/proc/ui_act_set(datum/act/op/A, set_uid) as num
 	var/newuid = set_uid
 	for(var/obj/machinery/power/supermatter/S in supermatters)
 		if(S.uid == newuid)

@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/rig_module/pat_module)
 
 MSG_DEF(pat_module/overriding, span_notice("You begin overriding the airlock!"), span_warning("%U% begins overriding the airlock!"))
 
-/obj/item/rig_module/pat_module/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/pat_module/activate(skip_engage = 0 as num, mob/user)
 	if(!..(TRUE, user)) //Skip the engage() call, that's for the override and is 'spensive.
 		return 0
 
@@ -37,7 +37,7 @@ MSG_DEF(pat_module/overriding, span_notice("You begin overriding the airlock!"),
 	add_recursive_move(H)
 	observe(H, /datum/notice/movable_attempted_move, src, then(PROC_REF(boop)))
 
-/obj/item/rig_module/pat_module/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/pat_module/deactivate(forced = FALSE as num, mob/user)
 	if(!..())
 		return 0
 
@@ -45,7 +45,7 @@ MSG_DEF(pat_module/overriding, span_notice("You begin overriding the airlock!"),
 	to_chat(H,span_notice("Your disable the P.A.T. module."))
 	unobserve(H, /datum/notice/movable_attempted_move, src)
 
-/obj/item/rig_module/pat_module/proc/boop(datum/act/notice/N)
+/obj/item/rig_module/pat_module/proc/boop(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = N.target
 	var/datum/notice/movable_attempted_move/event = N
@@ -68,13 +68,13 @@ MSG_DEF(pat_module/overriding, span_notice("You begin overriding the airlock!"),
 		if(A.allowed(user) && A.operable())
 			A.open()
 
-/obj/item/rig_module/pat_module/proc/override_done(datum/act/op/A)
+/obj/item/rig_module/pat_module/proc/override_done(datum/act/op/A) as num
 	var/obj/machinery/door/airlock/door = A.arg("door")
 	if(!QDELETED(door) && door.density)
 		door.open()
 	return OP_OK
 
-/obj/item/rig_module/pat_module/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/pat_module/engage(atom/target, notify_ai as num, mob/user)
 	var/mob/living/carbon/human/H = holder.wearer()
 	if(!istype(H))
 		return 0

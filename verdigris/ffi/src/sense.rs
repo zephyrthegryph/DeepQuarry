@@ -47,6 +47,7 @@ const ADD_HEADER: usize = 9;
 
 type SetKey = (u32, u32, u32);
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct SetState {
     port: u8,
     id: WatchId,
@@ -54,6 +55,7 @@ struct SetState {
     regs: Vec<u32>,
 }
 
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Reg {
     set: SetKey,
     key: u32,
@@ -66,6 +68,7 @@ struct Reg {
 
 /// One band change for DM.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub struct Sensed {
     pub key: u32,
     pub band: u32,
@@ -73,6 +76,7 @@ pub struct Sensed {
 }
 
 #[derive(Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 struct Table {
     sets: HashMap<SetKey, SetState>,
     regs: HashMap<u32, Reg>,
@@ -85,6 +89,11 @@ struct Table {
 
 thread_local! {
     static TABLE: RefCell<Table> = RefCell::new(Table::default());
+}
+
+#[cfg(feature = "inproc")]
+checkpoint_locals! {
+    TABLE: Table,
 }
 
 fn with_table<T>(f: impl FnOnce(&mut Table) -> T) -> T {
@@ -366,6 +375,7 @@ pub fn is_sense_payload(payload: u32) -> bool {
 
 /// Applies a batch of commands, flat: `ADD: 1, code, cell, channel, key, observed band, strict mask, hysteresis, n, level * n`;
 /// `REMOVE: 2, code, cell, channel, key`; `FORGET: 3, key`. Returns the keys whose ADD was refused (the reasons: `vg_sense_refused`).
+/// @dm-signature (commands: list(num)) -> list
 #[auxmacros::bind("/proc/sense_commit")]
 fn sense_commit(commands: HostValue) -> Result<HostValue> {
     let values = crate::arg::numbers(&commands)?;
@@ -437,6 +447,7 @@ thread_local! {
 }
 
 /// The reasons commands were refused since the last call (`key: reason; ...`), empty when none were.
+/// @dm-signature () -> text
 #[auxmacros::bind("/proc/sense_refused")]
 fn sense_refused() -> Result<HostValue> {
     Ok(crate::held::Held::new_str(
@@ -445,6 +456,7 @@ fn sense_refused() -> Result<HostValue> {
 }
 
 /// `list(live sets, live registrations)`.
+/// @dm-signature () -> num
 #[auxmacros::bind("/proc/sense_live")]
 fn sense_live() -> Result<HostValue> {
     let (sets, regs) = live();

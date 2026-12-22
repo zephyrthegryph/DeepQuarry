@@ -21,17 +21,17 @@ MSG_DEF_SELF(madokaspear/unwield_it_first, "unwield it first")
 /obj/item/oldtwohanded
 	var/wielded = 0 as num
 	var/force_wielded = 0 as num
-	var/wieldsound = null
-	var/unwieldsound = null
+	var/wieldsound = null //: /sound|text|null
+	var/unwieldsound = null //: /sound|text|null
 	var/base_icon as text|null
 
 
-/obj/item/oldtwohanded/proc/unwield()
+/obj/item/oldtwohanded/proc/unwield() as null
 	set_wielded(0)
 	set_force(combat_of_type(type).force)
 	name = "[initial(name)]"
 
-/obj/item/oldtwohanded/proc/wield()
+/obj/item/oldtwohanded/proc/wield() as null
 	set_wielded(1)
 	set_force(force_wielded)
 	name = "[initial(name)] (Wielded)"
@@ -39,12 +39,13 @@ MSG_DEF_SELF(madokaspear/unwield_it_first, "unwield it first")
 
 
 
-/obj/item/oldtwohanded/dropped(mob/user, equipping, slot)
+/obj/item/oldtwohanded/dropped(mob/user, equipping as num, slot as text)
 	//handles unwielding a twohanded weapon when dropped as well as clearing up the offhand
 	..()
 	if(user)
-		var/obj/item/oldtwohanded/O = user.get_inactive_hand()
-		if(istype(O))
+		var/obj/item/held_item = user.get_inactive_hand()
+		if(istype(held_item, /obj/item/oldtwohanded))
+			var/obj/item/oldtwohanded/O = held_item
 			O.unwield()
 	return	unwield()
 
@@ -62,7 +63,7 @@ CAPABILITIES(/obj/item/oldtwohanded)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/oldtwohanded/proc/interaction_self(datum/act/op/A)
+/obj/item/oldtwohanded/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(wielded) //Trying to unwield it

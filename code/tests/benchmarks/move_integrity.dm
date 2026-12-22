@@ -7,7 +7,7 @@
 	id = "move_integrity"
 	description = "Per-step Move() cost and integrity accessor cost with sparse last_move and atom_integrity"
 
-/datum/benchmark/move_integrity/proc/best_us(name, list/best, calls)
+/datum/benchmark/move_integrity/proc/best_us(name as text, list/best, calls) as null
 	best[name] = min(best[name] || INFINITY, rustg_time_microseconds("move_integrity") / calls)
 
 /datum/benchmark/move_integrity/Run()

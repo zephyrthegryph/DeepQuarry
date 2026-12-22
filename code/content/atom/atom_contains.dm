@@ -1,4 +1,4 @@
-/atom/proc/contains(atom/location)
+/atom/proc/contains(atom/location) as num
 	if(!location)
 		return 0
 	if(location == src)

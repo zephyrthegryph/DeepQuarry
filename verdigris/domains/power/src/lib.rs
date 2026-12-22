@@ -14,8 +14,11 @@
 //!   the `Law` types (`PowerReset`, `ProducerCredit`, `SmesOutputPlan`/
 //!   `SmesInputPlan`, `ApcTick`, `PowerSettle`, `SmesOutputApply`/
 //!   `SmesInputApply`) that run them over `vg_core`'s driver.
+//! - [`dock`]: what a dock does to the power graph: the stored-coordinate
+//!   reach it cuts at ownership boundaries and the cable ends it pairs.
 
 pub mod components;
+pub mod dock;
 pub mod kind;
 pub mod laws;
 

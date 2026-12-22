@@ -23,21 +23,21 @@
 /obj/item/spell/energy_siphon/var/atom/movable/siphoning
 
 // the siphon stops draining its target.
-/obj/item/spell/energy_siphon/on_destroy(force)
+/obj/item/spell/energy_siphon/on_destroy(force as num)
 	stop_siphoning()
 	..()
 
 /// Drains every 2 s while linked (every() gated on siphoning); unlinked, the run is skipped.
-/obj/item/spell/energy_siphon/proc/energy_siphon_step(datum/act/timer/A)
+/obj/item/spell/energy_siphon/proc/energy_siphon_step(datum/act/timer/A) as null
 	if(!pay_energy(100))
 		to_chat(owner_ref(), span_warning("You can't afford to maintain the siphon link!"))
 		stop_siphoning()
 		return
-	if(get_dist(siphoning(), get_turf(src)) > 4)
+	if(exterior_dist(siphoning(), get_turf(src)) > 4)
 		to_chat(owner_ref(), span_warning("\The [siphoning()] is too far to drain from!"))
 		stop_siphoning()
 		return
-	if(!(siphoning() in view(owner_ref())))
+	if(!(siphoning() in exterior_seen(owner_ref())))
 		to_chat(owner_ref(), span_warning("\The [siphoning()] cannot be seen!"))
 		stop_siphoning()
 		return
@@ -55,7 +55,7 @@
 	else
 		stop_siphoning()
 
-/obj/item/spell/energy_siphon/proc/populate_siphon_list(atom/movable/target)
+/obj/item/spell/energy_siphon/proc/populate_siphon_list(atom/movable/target) as null
 	rel_clear(src, nameof(things_to_siphon))
 	var/list/found = list(target) // The recursive check below does not add the object being checked to its list.
 	found |= recursive_content_check(target, found, recursion_limit = 3, client_check = 0, sight_check = 0, include_mobs = 1, include_objects = 1, ignore_show_messages = 1)
@@ -68,7 +68,7 @@
 			continue
 		rel_add(src, nameof(things_to_siphon), AM)
 
-/obj/item/spell/energy_siphon/proc/stop_siphoning()
+/obj/item/spell/energy_siphon/proc/stop_siphoning() as null
 	rel_clear(src, nameof(siphoning))
 	rel_clear(src, nameof(things_to_siphon))
 
@@ -77,8 +77,8 @@
 #define SIPHON_CORE_TO_ENERGY	0.5
 
 // This is called every tick, so long as a link exists between the target and the Technomancer.
-/obj/item/spell/energy_siphon/proc/siphon(atom/movable/siphoning, mob/living/user)
-	var/list/things_to_drain = things_to_siphon ? things_to_siphon.Copy() : list() // Temporary list copy of what we're gonna steal from.
+/obj/item/spell/energy_siphon/proc/siphon(atom/movable/siphoning, mob/living/user) as num
+	var/list/things_to_drain /*: list(/atom/movable) */ = things_to_siphon ? things_to_siphon.Copy() : list() // Temporary list copy of what we're gonna steal from.
 	var/charge_to_give = 0 // How much energy to give to the Technomancer at the end.
 	var/flow_remaining = calculate_spell_power(flow_rate)
 
@@ -146,12 +146,12 @@
 	..()
 	look.state(siphoning() ? "energy_siphon_drain" : "energy_siphon")
 
-/obj/item/spell/energy_siphon/proc/create_lightning(mob/user, atom/source)
+/obj/item/spell/energy_siphon/proc/create_lightning(mob/user, atom/source) as null
 	if(user && source && user != source)
 		create_lightning_beam(user, source)
 
 /// Seven bolts 0.3 s apart: process() takes two seconds to tick, this ensures the appearance of a ongoing beam.
-/obj/item/spell/energy_siphon/proc/create_lightning_beam(mob/user, atom/source, left = 7)
+/obj/item/spell/energy_siphon/proc/create_lightning_beam(mob/user, atom/source, left = 7 as num) as null
 	var/obj/item/projectile/beam/lightning/energy_siphon/lightning = new(get_turf(source))
 	rel_set(lightning, nameof(lightning.firer), user)
 	lightning.old_style_target(user)
@@ -166,7 +166,7 @@
 	power = 5 // This fires really fast, so this may add up if someone keeps standing in the beam.
 	penetrating = 5
 
-/obj/item/projectile/beam/lightning/energy_siphon/Bump(atom/A as mob|obj|turf|area, forced=0)
+/obj/item/projectile/beam/lightning/energy_siphon/Bump(atom/A as mob|obj|turf|area, forced=0 as num)
 	if(A == firer) // For this, you CAN shoot yourself.
 		on_impact(A)
 
@@ -177,7 +177,7 @@
 		return 1
 	..()
 
-/obj/item/projectile/beam/lightning/energy_siphon/attack_mob(mob/living/target_mob, distance, miss_modifier=0)
+/obj/item/projectile/beam/lightning/energy_siphon/attack_mob(mob/living/target_mob, distance as num, miss_modifier=0 as num)
 	if(target_mob == firer) // This shouldn't actually occur due to Bump(), but just in-case.
 		return 1
 	if(ishuman(target_mob)) // Otherwise someone else stood in the beam and is going to pay for it.

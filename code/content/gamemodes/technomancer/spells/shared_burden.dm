@@ -13,7 +13,7 @@
 	cast_methods = CAST_MELEE
 	aspect = ASPECT_UNSTABLE
 
-/obj/item/spell/shared_burden/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/shared_burden/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(ishuman(hit_atom) && within_range(hit_atom))
 		var/mob/living/carbon/human/H = hit_atom
 		if(H == user)

@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded)
 	return null
 
 /// The charge of the chambered kind of microbattery across the magazine, as a fraction of what those batteries hold full (0 with nothing chambered).
-/obj/item/gun/projectile/cell_loaded/proc/charge_fraction()
+/obj/item/gun/projectile/cell_loaded/proc/charge_fraction() as num
 	if(!chambered || !ammo_magazine)
 		return 0
 	var/obj/item/ammo_casing/microbattery/batt = chambered
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded)
 			max_charge += initial(bullet.shots_left)
 	return max_charge ? charge_left / max_charge : 0
 
-/obj/item/gun/projectile/cell_loaded/proc/switch_to(obj/item/ammo_casing/microbattery/new_batt)
+/obj/item/gun/projectile/cell_loaded/proc/switch_to(obj/item/ammo_casing/microbattery/new_batt) as null
 	if(ishuman(loc))
 		if(chambered && new_batt.type == chambered.type)
 			to_chat(loc,span_warning("\The [src] is now using the next [new_batt.type_name] power cell."))
@@ -67,14 +67,14 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded)
 		M?.hud_used?.update_ammo_hud(M, src)
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/cell_loaded/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/cell_loaded/gun_operate(datum/act/op/A, callback as num)
 	. = ..()
 	if(. == OP_OK)
 		return OP_OK
 	if(!chambered)
 		return
 
-	var/list/stored_ammo = ammo_magazine.stored_ammo
+	var/list/stored_ammo /*: list(/obj/item/ammo_casing) */ = ammo_magazine.stored_ammo
 
 	if(length(stored_ammo) == 1)
 		return //silly you.
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/gun/projectile/cell_loaded)
 	if(ammo_magazine && length(ammo_magazine.stored_ammo))
 		switch_to(ammo_magazine.stored_ammo[1])
 
-/obj/item/gun/projectile/cell_loaded/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/cell_loaded/unload_ammo(mob/user, allow_dump=1 as num)
 	rel_clear(src, nameof(chambered))
 	return ..()
 

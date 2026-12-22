@@ -17,7 +17,7 @@
 #define POISONADDICT_PROC -100
 #define ADDICTION_PEAK 250
 
-/mob/living/carbon/proc/sync_addictions()
+/mob/living/carbon/proc/sync_addictions() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!species)
 		return
@@ -33,14 +33,14 @@
 			continue
 		addict_to_reagent(T.addiction, TRUE)
 
-/mob/living/proc/life_addictions_rewake()
+/mob/living/proc/life_addictions_rewake() as num
 	return 0
 
 /// Cravings and withdrawal.
-/mob/living/proc/life_addictions(datum/seq_frame/life/F)
+/mob/living/proc/life_addictions(datum/seq_frame/life/F) as null
 	return
 
-/mob/living/proc/life_addictions_due()
+/mob/living/proc/life_addictions_due() as num
 	return FALSE
 
 /// MED-6: no addiction to build, feed or withdraw from.
@@ -64,12 +64,12 @@
 	src.process_addictions()
 
 /// Builds, feeds and withdraws addictions from the reagents in the blood and gut.
-/mob/living/carbon/proc/process_addictions()
+/mob/living/carbon/proc/process_addictions() as null
 	// Don't process during vore stuff... It was originally just absorbed, but lets give some mercy to rp focused servers.
 	if(isbelly(loc))
 		return
 	// All addictions start at 0.
-	var/list/addict = list()
+	var/list/addict /*: list(text) */ = list()
 	for(var/datum/reagent/R in bloodstr.reagent_list)
 		var/reagentid = R.id
 		if(istype(SSchemistry.ready().chemical_reagents[reagentid], /datum/reagent/ethanol))
@@ -147,7 +147,7 @@
 
 /// Sets the counter of a tracked addiction (starting to track the reagent when it is new). The tracked reagents are the keys of the lazy state field
 /// addiction_counters: reagent id -> counter (negative while building up, above 0 while addicted).
-/mob/living/carbon/proc/set_addiction_counter(reagentid, value)
+/mob/living/carbon/proc/set_addiction_counter(reagentid as text, value as num) as null
 	var/list/table = STATE_GET(src, carbon_misc, addiction_counters)
 	if(!table)
 		table = list()
@@ -155,7 +155,7 @@
 	table[reagentid] = value
 
 /// Stops tracking a reagent's addiction.
-/mob/living/carbon/proc/drop_addiction(reagentid)
+/mob/living/carbon/proc/drop_addiction(reagentid) as null
 	var/list/table = STATE_GET(src, carbon_misc, addiction_counters)
 	if(!table)
 		return
@@ -163,7 +163,7 @@
 	if(!length(table))
 		STATE_SET(src, carbon_misc, addiction_counters, null)
 
-/mob/living/carbon/proc/addict_to_reagent(reagentid, round_start)
+/mob/living/carbon/proc/addict_to_reagent(reagentid as text, round_start as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(HAS_SYNTHETIC_BIOLOGY(src)) // Should this be allowed? I guess you can roleplay Bender as an FBP? Trait in the future?
@@ -175,30 +175,30 @@
 	set_addiction_counter(reagentid, ADDICTION_PEAK)
 
 /// Any addiction tracked (built up, active or in withdrawal)? Read by the addictions life stage.
-/mob/living/carbon/proc/has_addictions()
+/mob/living/carbon/proc/has_addictions() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return length(STATE_GET(src, carbon_misc, addiction_counters)) > 0
 
 /// Sets a reagent's not-yet-addicted build-up counter (negative), e.g. to seed a scenario.
-/mob/living/carbon/proc/set_addiction_buildup(reagentid, value)
+/mob/living/carbon/proc/set_addiction_buildup(reagentid as text, value as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	set_addiction_counter(reagentid, min(value, 0))
 
-/mob/living/carbon/proc/get_addiction_to_reagent(reagentid) // returns counter's value or 0
+/mob/living/carbon/proc/get_addiction_to_reagent(reagentid as text) as num // returns counter's value or 0
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/list/counters = STATE_GET(src, carbon_misc, addiction_counters)
 	return counters?[reagentid]
 
-/mob/living/carbon/proc/refresh_all_addictions()
+/mob/living/carbon/proc/refresh_all_addictions() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	for(var/reagentid in STATE_GET(src, carbon_misc, addiction_counters))
 		set_addiction_counter(reagentid, ADDICTION_PEAK)
 
-/mob/living/carbon/proc/clear_all_addictions() // This is probably not a good idea to call as some addictions are intended to be uncurable, like artificial sustenance.
+/mob/living/carbon/proc/clear_all_addictions() as null // This is probably not a good idea to call as some addictions are intended to be uncurable, like artificial sustenance.
 	SHOULD_NOT_OVERRIDE(TRUE)
 	STATE_SET(src, carbon_misc, addiction_counters, null)
 
-/mob/living/carbon/proc/get_all_addictions() as /list
+/mob/living/carbon/proc/get_all_addictions() as /list /*returns: list(text|path)*/
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/list/addict = list()
 	for(var/key in STATE_GET(src, carbon_misc, addiction_counters))
@@ -211,7 +211,7 @@
 #undef POISONADDICT_PROC
 #undef ADDICTION_PEAK
 
-/proc/get_addictive_reagents(addict_type) as /list
+/proc/get_addictive_reagents(addict_type as num) as /list /*returns: list(path|text)*/
 	switch(addict_type)
 		if(ADDICT_NORMAL)
 			return GLOB.reagent_addictive_standard // Most reagents go here
@@ -224,7 +224,7 @@
 	// The union is built once (the tables are constant) instead of per call.
 	return GLOBAL_TABLE_GET(reagent_addictive_all)
 
-GLOBAL_TABLE(reagent_addictive_all, GLOBAL_PROC_REF(build_reagent_addictive_all))
+GLOBAL_TABLE(reagent_addictive_all, GLOBAL_PROC_REF(build_reagent_addictive_all)) //: list(text = list(path))
 
-/proc/build_reagent_addictive_all()
+/proc/build_reagent_addictive_all() as /list /*returns: list(text)*/
 	return GLOB.reagent_addictive_standard + GLOB.reagent_addictive_fast + GLOB.reagent_addictive_slow + GLOB.reagent_addictive_poison

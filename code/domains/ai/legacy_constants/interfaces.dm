@@ -3,7 +3,7 @@
 // since some actions work very differently between mob types (e.g. executing an attack as a simple animal compared to a human).
 // The AI can just call holder.IAttack(target) and the mob is responsible for determining how to actually attack the target.
 
-/mob/living/proc/IAttack(atom/A)
+/mob/living/proc/IAttack(atom/A) as num
 	return FALSE
 
 /mob/living/simple_mob/IAttack(atom/A)
@@ -16,7 +16,7 @@
 		return FALSE
 	return ClickOn(A) // Except this is an actual fake "click".
 
-/mob/living/proc/IRangedAttack(atom/A)
+/mob/living/proc/IRangedAttack(atom/A) as num
 	return FALSE
 
 /mob/living/simple_mob/IRangedAttack(atom/A)
@@ -25,7 +25,7 @@
 	return shoot_target(A)
 
 // Test if the AI is allowed to attempt a ranged attack.
-/mob/living/proc/ICheckRangedAttack(atom/A)
+/mob/living/proc/ICheckRangedAttack(atom/A) as num
 	return FALSE
 
 /mob/living/simple_mob/ICheckRangedAttack(atom/A)
@@ -35,23 +35,23 @@
 			return FALSE
 	return projectiletype ? TRUE : FALSE
 
-/mob/living/proc/ISpecialAttack(atom/A)
+/mob/living/proc/ISpecialAttack(atom/A) as num
 	return FALSE
 
 /mob/living/simple_mob/ISpecialAttack(atom/A)
 	return special_attack_target(A, input_stance())
 
 // Is the AI allowed to attempt to do it?
-/mob/living/proc/ICheckSpecialAttack(atom/A)
+/mob/living/proc/ICheckSpecialAttack(atom/A) as num
 	return FALSE
 
 /mob/living/simple_mob/ICheckSpecialAttack(atom/A)
 	return can_special_attack(A) && should_special_attack(A) // Just because we can doesn't mean we should.
 
-/mob/living/proc/ISay(message)
+/mob/living/proc/ISay(message as text) as num
 	return say(message)
 
-/mob/living/proc/IIsAlly(mob/living/L)
+/mob/living/proc/IIsAlly(mob/living/L) as num
 	return istype(L) && mob_rules_of(src).faction == mob_rules_of(L).faction
 
 /mob/living/simple_mob/IIsAlly(mob/living/L)
@@ -59,7 +59,7 @@
 	if(!.) // Outside the faction, try to see if they're friends.
 		return L in friends
 
-/mob/living/proc/IGetID()
+/mob/living/proc/IGetID() as /obj/item/card/id
 
 /mob/living/simple_mob/IGetID()
 	if(myid)
@@ -67,7 +67,7 @@
 
 // Respects move cooldowns as if it had a client.
 // Also tries to avoid being superdumb with moving into certain tiles (unless that's desired).
-/mob/living/proc/IMove(turf/newloc, safety = TRUE as num)
+/mob/living/proc/IMove(turf/newloc, safety = TRUE as num) as num
 	if(!checkMoveCooldown())
 		return MOVEMENT_ON_COOLDOWN
 

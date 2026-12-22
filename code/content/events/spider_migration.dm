@@ -2,14 +2,14 @@
 	announceWhen	= 50
 	endWhen 		= 900
 
-	var/list/spawned_spider
+	var/list/spawned_spider //: list(/mob/living/simple_mob)
 
 CAPABILITIES(/datum/event/spider_migration)
 	owns_many(nameof(spawned_spider))
 
 /datum/event/spider_migration/setup()
-	announceWhen = rand(40, 60)
-	endWhen = rand(600,1200)
+	set_announceWhen(rand(40, 60))
+	set_endWhen(rand(600,1200))
 
 /datum/event/spider_migration/announce()
 	var/announcement = ""
@@ -27,7 +27,7 @@ CAPABILITIES(/datum/event/spider_migration)
 	else
 		spawn_spider(rand(1, 3), 1, 2)	//1 to 6 spider, alone or in pairs
 
-/datum/event/spider_migration/proc/spawn_spider(num_groups, group_size_min=3, group_size_max=5)
+/datum/event/spider_migration/proc/spawn_spider(num_groups as num, group_size_min=3 as num, group_size_max=5 as num) as null
 	var/list/spawn_locations = list()
 
 	for(var/obj/effect/landmark/C in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))

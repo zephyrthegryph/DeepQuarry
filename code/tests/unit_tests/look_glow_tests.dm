@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/structure/fixture_glow_probe)
 	look_glow(PROC_REF(probe_glow), when = nameof(lit))
 
-/obj/structure/fixture_glow_probe/proc/probe_glow(datum/act/A)
+/obj/structure/fixture_glow_probe/proc/probe_glow(datum/act/A) as /list
 	return GLOW(3, 0.5, shade)
 
 /// A probe whose draw names the light itself.

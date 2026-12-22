@@ -1,7 +1,7 @@
 /mob/living/simple_mob/interim_digest_actor
 	vore_default_mode = DM_HOLD
 
-/datum/unit_test/engine/interim_animal_digest_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_animal_digest_actor/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/simple_mob/animal = allocate(/mob/living/simple_mob/interim_digest_actor, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)

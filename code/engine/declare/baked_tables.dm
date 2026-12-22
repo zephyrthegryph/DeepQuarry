@@ -44,7 +44,7 @@
 /// bake world does (it was 23 of the bake's 57 MB). The op index is not baked either: baked (2026-12-11) it took the bake from 67k records and
 /// 28 MB to 163k and 98 MB, its collection from 10 s to 36 s and a read of every table from 3 s to 16 s, while a world builds the index of
 /// only the tables it uses, sharing the parent's plans (op_index_of_table()).
-/proc/declare_bake_memo_var(datum/D, name) as num
+/proc/declare_bake_memo_var(datum/D, name as text) as num
 	if(!istype(D, /datum/type_table))
 		return FALSE
 	switch(name)
@@ -62,10 +62,10 @@
 
 /// The table every instance of `type` gets, built by the builder: the chain of its CAPABILITIES blocks without an instance (table_of_type()),
 /// or, for a type with no block above it, the table table_build() gives an instance of it (an empty chain). A block that reads its instance
-/// (an entry made by a proc of the type, called on src: the floors' floor_construction()) is built from a throwaway instance, as a world builds
+/// (for example, by calling an instance proc on src) is built from a throwaway instance, as a world builds
 /// it from its first one; only the bake world does that, and the instance goes with the world.
-/proc/declare_bake_build_table(type, with_instance = TRUE) as /datum/type_table
-	var/list/old_capture = GLOB.declare_report_capture
+/proc/declare_bake_build_table(type /*: path */, with_instance = TRUE as num) as /datum/type_table
+	var/list/old_capture /*: list(text) */ = GLOB.declare_report_capture
 	var/list/reports = list()
 	GLOB.declare_report_capture = reports
 	var/datum/type_table/T = table_of_type(type)
@@ -84,7 +84,7 @@
 
 /// A throwaway instance of `type`, for declare_bake_build_table() in the bake world only (the world is discarded after the bake), or null when
 /// the type cannot be made.
-/proc/declare_bake_instance(type) as /datum
+/proc/declare_bake_instance(type /*: path /datum */) as /datum
 	try
 		if(ispath(type, /turf))
 			return new type(locate(1, 1, 1))
@@ -95,7 +95,7 @@
 		log_world("declaration bake: [type] could not be made for its table: [E] at [E.file]:[E.line]")
 	return null
 
-/proc/declare_bake_record_index(list/W, datum/D) as num
+/proc/declare_bake_record_index(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */, datum/D) as num
 	var/list/index = W[BAKE_W_INDEX]
 	var/i = index[D]
 	if(i)
@@ -104,20 +104,20 @@
 	records.len++
 	i = length(records)
 	index[D] = i
-	var/list/pending = W[BAKE_W_PENDING]
+	var/list/pending /*: list(/datum) */ = W[BAKE_W_PENDING]
 	pending += D
 	return i
 
-/proc/declare_bake_drain(list/W)
-	var/list/index = W[BAKE_W_INDEX]
+/proc/declare_bake_drain(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */) as null
+	var/list/index /*: list(/datum = num) */ = W[BAKE_W_INDEX]
 	var/list/records = W[BAKE_W_RECORDS]
-	var/list/pending = W[BAKE_W_PENDING]
+	var/list/pending /*: list(/datum) */ = W[BAKE_W_PENDING]
 	while(length(pending))
 		var/datum/D = pending[length(pending)]
 		pending.len--
 		records[index[D]] = declare_bake_record(W, D)
 
-/proc/declare_bake_record(list/W, datum/D) as /list
+/proc/declare_bake_record(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */, datum/D) as /list /*returns: list(json)*/
 	var/list/R = list("[D.type]")
 	var/is_table = istype(D, /datum/type_table)
 	var/list/by_type = W[BAKE_W_VARS]
@@ -143,7 +143,7 @@
 	return R
 
 /// The table `T` was compiled on (table_build_chain(): the cached table of the block before T's, or of T's block for a stat table), or null.
-/proc/declare_bake_parent_table(list/W, datum/type_table/T) as /datum/type_table
+/proc/declare_bake_parent_table(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */, datum/type_table/T) as /datum/type_table
 	if(!T.parent_owner_type)
 		return null
 	var/list/from = W[BAKE_W_FROM]
@@ -155,9 +155,9 @@
 
 /// A table's items. A table starts as a copy of its parent's items and most only append to it, so when the parent's items are a prefix of
 /// T's they are written as ["x", parent table, appended items...] instead of every item again.
-/proc/declare_bake_items(list/W, datum/type_table/T, list/items)
+/proc/declare_bake_items(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */, datum/type_table/T, list/items) /*returns: json*/
 	var/datum/type_table/P = declare_bake_parent_table(W, T)
-	var/list/base = P?.items
+	var/list/base /*: list(/datum/centry) */ = P?.items
 	if(!P || P == T || length(base) > length(items))
 		return declare_bake_encode(W, items, "[T.type].items")
 	for(var/i in 1 to length(base))
@@ -168,19 +168,23 @@
 		out += list(declare_bake_encode(W, items[i], "[T.type].items"))
 	return out
 
-/proc/declare_bake_encode(list/W, v, where)
+/proc/declare_bake_encode(list/W /*: tuple(list(/datum = num), list(json), list(/datum), list(text), list(text = json|list(/datum|path))|null, list(path = list(text = json|path|/file|/datum|/proc))) */, v /*: json|/datum|path|/proc|/file */, where as text) /*returns: json*/
 	if(isnull(v) || istext(v))
 		return v
 	if(isnum(v))
 		if(v == round(v) && abs(v) < 1000000)
 			return v
 		if(v != v)
-			var/list/problems = W[BAKE_W_PROBLEMS]
+			var/list/problems /*: list(text) */ = W[BAKE_W_PROBLEMS]
 			problems += "[where]: NaN has no text that reads back"
 			return null
 		if(v == INFINITY || v == -INFINITY)
 			return list("n", v > 0 ? "inf" : "-inf") // text2num() reads neither
 		return list("n", num2text(v, 17))
+	// A schema may itself name /list. Preserve the path before the host's
+	// list checks can treat that primitive as an iterable instance.
+	if(v == /list)
+		return list("p", "/list")
 	if(istype(v, /alist))
 		var/alist/table = v
 		var/list/out = list("a")
@@ -202,7 +206,7 @@
 			if(assoc)
 				out += list((isnum(k) || isnull(k)) ? null : declare_bake_encode(W, L[k], where))
 		return out
-	var/list/problems = W[BAKE_W_PROBLEMS]
+	var/list/problems /*: list(text) */ = W[BAKE_W_PROBLEMS]
 	if(isatom(v))
 		problems += "[where]: an atom ([v]) is not declaration data"
 		return null
@@ -222,9 +226,9 @@
 /// The bake of `types` as data (json_encode() makes the text): each type's table, every object it reaches, and the interning keys of the reached
 /// entries, parts and capabilities. The tables are built here by the builder, or, given a read bake `from`, taken from it (the round trip test
 /// writes a read bake again and compares).
-/proc/declare_bake_data(list/types, list/from = null) as /list
+/proc/declare_bake_data(list/types /*: list(path) */, list/from = null) as /list /*returns: list(text = json)*/
 	var/list/W = list(list(), list(), list(), list(), from, list())
-	var/list/type_index = list()
+	var/list/type_index /*: list(text = null|num) */ = list()
 	for(var/type in types)
 		var/datum/type_table/T = from ? declare_bake_table(from, type) : declare_bake_build_table(type)
 		if(!T)
@@ -285,9 +289,9 @@
 	)
 
 /// The files of a bake's data (declare_bake_data()): file name -> text. The bake world writes them; the round trip compares them.
-/proc/declare_bake_files(list/data) as /list
+/proc/declare_bake_files(list/data) as /list /*returns: list(text = text)*/
 	var/list/records = data["records"]
-	var/list/files = list()
+	var/list/files /*: list(text = text) */ = list()
 	files["index.json"] = json_encode(list(
 		"version" = data["version"],
 		"types" = data["types"],
@@ -296,7 +300,7 @@
 		"chunk" = DECLARE_BAKE_CHUNK,
 		"problems" = data["problems"],
 	))
-	var/list/lines = list()
+	var/list/lines /*: list(text) */ = list()
 	for(var/k in 1 to ceil(length(records) / DECLARE_BAKE_CHUNK))
 		lines += json_encode(records.Copy((k - 1) * DECLARE_BAKE_CHUNK + 1, min(k * DECLARE_BAKE_CHUNK, length(records)) + 1))
 	files["records.jsonl"] = jointext(lines, "\n")
@@ -308,26 +312,26 @@
 	return files
 
 /// The line of sigs.jsonl of a signature: a cheap hash of its length and end characters (signatures share their start).
-/proc/declare_bake_sig_bucket(sig) as num
+/proc/declare_bake_sig_bucket(sig as text) as num
 	var/n = length(sig)
 	return (n * 31 + text2ascii(sig, n) * 7 + text2ascii(sig, max(1, n - 1)) + text2ascii(sig, max(1, n - 4))) % DECLARE_BAKE_SIG_BUCKETS + 1
 
 /// Every type an instance can be made of: the types table_of() is asked for.
-/proc/declare_bake_types() as /list
+/proc/declare_bake_types() as /list /*returns: list(path)*/
 	return typesof(/datum) | typesof(/atom)
 
 /// A read bake: its decoded index plus "dir", "texts" ("records"/"sigs" -> each line's text, until decoded), "records" (record index -> the decoded record,
 /// filled a chunk at a time), "chunks" (the chunks decoded), "sigs" (the buckets decoded) and "made" (record index -> the object made from it).
 /// Every file's text is read here, so the bake can go from the disk once the world has started (the disk budget evicts file by file); a
 /// chunk or bucket is decoded when one of its rows is first asked for, and an object made when first reached.
-/proc/declare_bake_read(dir) as /list
-	var/list/data = json_decode(file2text("[dir]/index.json"))
+/proc/declare_bake_read(dir as text) as /list /*returns: list(text = json|list(/datum))*/
+	var/list/data /*: list(text = json|list(/datum)) */ = decode_json_record(file2text("[dir]/index.json"))
 	if(data?["version"] != DECLARE_BAKE_VERSION)
 		CRASH("declaration bake: [dir]: version [data?["version"]] is not [DECLARE_BAKE_VERSION]")
 	var/count = data["records"]
 	var/chunks = ceil(count / data["chunk"])
-	var/list/record_texts = splittext(file2text("[dir]/records.jsonl"), "\n")
-	var/list/sig_texts = splittext(file2text("[dir]/sigs.jsonl"), "\n")
+	var/list/record_texts /*: list(text) */ = splittext(file2text("[dir]/records.jsonl"), "\n")
+	var/list/sig_texts /*: list(text) */ = splittext(file2text("[dir]/sigs.jsonl"), "\n")
 	if(length(record_texts) != chunks || length(sig_texts) != DECLARE_BAKE_SIG_BUCKETS)
 		CRASH("declaration bake: [dir] holds [length(record_texts)] record lines and [length(sig_texts)] signature lines, not [chunks] and [DECLARE_BAKE_SIG_BUCKETS]")
 	data["dir"] = dir
@@ -340,7 +344,7 @@
 	return data
 
 /// Line `n` of a read bake's records.jsonl or sigs.jsonl (`file`: "records", "sigs"), decoded; its text is dropped once decoded.
-/proc/declare_bake_decode(list/B, file, n)
+/proc/declare_bake_decode(list/B /*: list(text = json|list(/datum|path)) */, file as text, n as num) /*returns: json*/
 	var/list/texts = B["texts"]
 	var/list/lines = texts[file]
 	var/text = lines[n]
@@ -350,7 +354,7 @@
 	return json_decode(text)
 
 /// Record `i` of a read bake, decoding its chunk file on first use.
-/proc/declare_bake_record_of(list/B, i) as /list
+/proc/declare_bake_record_of(list/B /*: list(text = json|list(/datum|path)) */, i /*: num */) as /list /*returns: list(json)*/
 	var/list/records = B["records"]
 	var/list/R = records[i]
 	if(R)
@@ -369,7 +373,7 @@
 	return records[i]
 
 /// sig -> record index for `store` ("entries", "parts", "caps") in the bucket of `sig`, decoding the bucket file on first use.
-/proc/declare_bake_sigs_of(list/B, sig, store) as /list
+/proc/declare_bake_sigs_of(list/B /*: list(text = json|list(/datum|path)) */, sig as text, store as text) as /list /*returns: list(text = num)*/
 	var/b = declare_bake_sig_bucket(sig)
 	var/list/buckets = B["sigs"]
 	var/list/bucket = buckets[b]
@@ -381,7 +385,7 @@
 	return bucket[store]
 
 /// Every sig -> record index of `store`, bucket by bucket in file order (the round trip writes a read bake again).
-/proc/declare_bake_all_sigs(list/B, store) as /list
+/proc/declare_bake_all_sigs(list/B /*: list(text = json|list(/datum|path)) */, store as text) as /list /*returns: list(text = num)*/
 	var/list/all = list()
 	var/list/buckets = B["sigs"]
 	for(var/b in 1 to DECLARE_BAKE_SIG_BUCKETS)
@@ -394,12 +398,12 @@
 	return all
 
 /// The baked table of `type`, or null for a type the bake does not have.
-/proc/declare_bake_table(list/B, type) as /datum/type_table
+/proc/declare_bake_table(list/B /*: list(text = json|list(/datum|path)) */, type /*: path */) as /datum/type_table
 	var/list/types = B["types"]
 	var/i = types["[type]"]
 	return i ? declare_bake_object(B, i) : null
 
-/proc/declare_bake_object(list/B, i) as /datum
+/proc/declare_bake_object(list/B /*: list(text = json|list(/datum|path)) */, i /*: num */) as /datum
 	var/list/made = B["made"]
 	var/datum/D = made[i]
 	if(D)
@@ -427,7 +431,7 @@
 				link_register(E)
 	return D
 
-/proc/declare_bake_value(list/B, v)
+/proc/declare_bake_value(list/B /*: list(text = json|list(/datum|path)) */, v /*: json */) /*returns: json|path|/proc|/datum|/file|/icon*/
 	if(!islist(v))
 		return v
 	var/list/V = v
@@ -481,9 +485,9 @@
 	CRASH("declaration bake: unknown value tag [V[1]]")
 
 /// The bake this world reads its tables from (DECLARE_TABLES_PARAM), read on first use. Null in the bake world.
-GLOBAL_REAL_VAR(list/declare_tables_read)
+GLOBAL_REAL_VAR(list/declare_tables_read) //: list(text = num)
 /// 1 in the bake world (DECLARE_BAKE_PARAM), 2 in every other world, 0 before the first ask.
-GLOBAL_REAL_VAR(declare_tables_mode)
+GLOBAL_REAL_VAR(declare_tables_mode) //: num|null
 
 /// TRUE in the bake world, the one world that builds tables.
 /proc/declare_tables_baking() as num
@@ -492,7 +496,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	return declare_tables_mode == 1
 
 /// The world's read bake. A world started without one (DECLARE_TABLES_PARAM) has no tables: that is a build fault, reported here.
-/proc/declare_tables() as /list
+/proc/declare_tables() as /list /*returns: list(text = num)*/
 	if(declare_tables_read)
 		return declare_tables_read
 	var/path = world.params?[DECLARE_TABLES_PARAM]
@@ -504,8 +508,8 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	return declare_tables_read
 
 /// The table of `type` from the world's bake, kept in the type caches as a built one was.
-/proc/table_read(type) as /datum/type_table
-	var/list/B = declare_tables()
+/proc/table_read(type /*: path */) as /datum/type_table
+	var/list/B /*: list(text = num) */ = declare_tables()
 	var/datum/type_table/T = declare_bake_table(B, type)
 	if(!T)
 		CRASH("declaration bake: no table for [type]")
@@ -521,20 +525,63 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 
 /// The baked object interned under `sig` in `store` ("entries", "parts", "caps"), or null; always null in the bake world. entry_make(),
 /// part_make() and cap_intern() ask it before they make a new one, so an entry made at run time is the very object a baked table holds.
-/proc/declare_tables_interned(sig, store)
+/proc/declare_tables_interned(sig as text, store as text) as /datum
 	if(declare_tables_baking())
 		return null
-	var/list/B = declare_tables()
+	var/list/B /*: list(text = num) */ = declare_tables()
 	if(!B)
 		return null
 	var/list/by_sig = declare_bake_sigs_of(B, sig, store)
 	var/i = by_sig[sig]
 	return i ? declare_bake_object(B, i) : null
 
+/// Reads the baked tables of `types[from]` up to `count` of them (the bake's index texts, B["types"]): the table warm-up job's read slice
+/// (SSatoms table_warm_step(), started after boot). Each is the very object a first use would read: declare_bake_object() makes record i
+/// once, from its record alone, whoever reaches it first (declare_prebuild_equals_lazy writes a sample from this world's read and from a
+/// fresh one and compares the texts), so a type read here or by its first init holds the same table. Once warmed, a later first init (a
+/// generated station's) reads its tables and builds none, and its run writes nothing shared for them
+/// (doc/rewrite/proposals/generated_station_regions.md). Returns the index after the last one read.
+/proc/declare_tables_read_some(list/types /*: list(text) */, from as num, count as num) as num
+	var/last = min(from + count - 1, length(types))
+	for(var/i in from to last)
+		var/type = text2type(types[i])
+		if(type && !type_table_store?[type])
+			table_read(type)
+	return last + 1
+
+/// Every distinct read table (declarations and blocks) one of whose memos is not made yet, each once.
+/proc/declare_table_memos_pending() as /list /*returns: list(/datum/type_table)*/
+	var/list/pending /*: list(/datum/type_table = num) */ = list()
+	for(var/list/cache in list(type_table_cache(), type_blocks_cache()))
+		for(var/type in cache)
+			var/datum/type_table/T = cache[type]
+			if(T && !pending[T] && (isnull(T.own_entries) || isnull(T.owns_scan) || isnull(T.hook_flags_cached)))
+				pending[T] = TRUE
+	. = list()
+	for(var/datum/type_table/P as anything in pending)
+		. += P
+
+/// Makes table `T`'s memos: table_own_entries(), table_owns_entries(), table_hook_flags_cached(), each a pure function of the (immutable)
+/// table that its first use would otherwise make. A memo already made is kept.
+/proc/declare_table_memos_make(datum/type_table/T) as null
+	table_own_entries(T)
+	table_owns_entries(T)
+	table_hook_flags_cached(T)
+
+/// How many records of read bake `B` have been made into objects.
+/proc/declare_bake_made_count(list/B /*: list(text = json|list(/datum|path)) */) as num
+	. = 0
+	var/list/made = B["made"]
+	for(var/datum/D as anything in made)
+		if(D)
+			.++
+
+
+
 /// The bake world's whole run (world/New() with DECLARE_BAKE_PARAM): build every type's table, write them with every declaration error made
 /// in this world as the bake's problems (the build refuses a bake with any), and shut down. Each phase is timed on its own line, with the
 /// world's start before it (launch_tod, set by the build: the .dmb load, the global variables and the compiled map).
-/proc/declare_bake_world()
+/proc/declare_bake_world() as null
 	var/path = world.params[DECLARE_BAKE_PARAM]
 	var/launch_tod = text2num(world.params["launch_tod"] || "0")
 	if(launch_tod)
@@ -554,7 +601,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 		declare_bake_build_table(type)
 	log_world("declaration bake: block tables from a throwaway instance: [length(need_instance)] types in [rustg_time_milliseconds("declare_bake")] ms")
 	// Every other type: its nearest block's table, or its own when it declares a stat or has no block above it.
-	var/list/types = declare_bake_types()
+	var/list/types /*: list(path) */ = declare_bake_types()
 	var/own = length(type_table_cache())
 	rustg_time_reset("declare_bake")
 	var/list/block_procs = declared_entries_procs()
@@ -570,7 +617,7 @@ GLOBAL_REAL_VAR(declare_tables_mode)
 	for(var/message in declare_reports_made)
 		problems += "declaration error: [message]"
 	rustg_time_reset("declare_bake")
-	var/list/files = declare_bake_files(data)
+	var/list/files /*: list(text = text) */ = declare_bake_files(data)
 	var/characters = 0
 	for(var/name in files)
 		var/text = files[name]

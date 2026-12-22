@@ -6,12 +6,12 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The person sets the cartridge's label (the menu entry), giving `text` when asked (a re-run answer today).
-/proc/rc_label_cartridge(mob/actor, obj/item/reagent_containers/chem_disp_cartridge/C, text)
+/proc/rc_label_cartridge(mob/actor, obj/item/reagent_containers/chem_disp_cartridge/C, text as text) as null
 	test_menu(actor, C, "label")
 	test_answer(actor, text)
 
 /// The label the cartridge keeps.
-/proc/rc_cartridge_label(obj/item/reagent_containers/chem_disp_cartridge/C)
+/proc/rc_cartridge_label(obj/item/reagent_containers/chem_disp_cartridge/C) as text
 	return C.label
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -18,7 +18,7 @@
 
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 
 
@@ -45,7 +45,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/catgirl)
 	emote_hear = list("meows","mews","purrs")
 	emote_see = list("shakes her head","shivers","stretches","grooms herself")
 
-/mob/living/simple_mob/vore/catgirl/proc/build_skins()
+/mob/living/simple_mob/vore/catgirl/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"catgirl",
 			"catgirlnude",

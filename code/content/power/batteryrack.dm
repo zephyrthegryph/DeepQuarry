@@ -33,7 +33,7 @@ MSG_DEF_SELF(batteryrack/full, "It has no empty slot for that.")
 	var/max_transfer_rate = 0 as num
 	mode = PSU_OFFLINE // Current inputting/outputting mode
 	/// Cells stored in this PSU (owned: they go when the rack does).
-	var/list/internal_cells
+	var/list/internal_cells //: list(/obj/item/cell)
 	/// Maximal amount of stored cells at once. Capped at 9.
 	var/max_cells = 3 as num
 	/// If true try to equalise charge between cells.
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 		look.overlay(key)
 
 /// The icon states of the rack now: the charge gauge, and a layer per cell (marked when it is full or empty).
-/obj/machinery/power/smes/batteryrack/proc/rack_overlays()
+/obj/machinery/power/smes/batteryrack/proc/rack_overlays() as /list /*returns: list(text)*/
 	. = list()
 	var/cellcount = 0
 	var/charge_level = clamp(round(Percentage() / 12), 0, 7)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 			. += "cell[cellcount]e"
 
 /// The look follows the cells and the charge: refreshed when either changes.
-/obj/machinery/power/smes/batteryrack/proc/sync_look()
+/obj/machinery/power/smes/batteryrack/proc/sync_look() as null
 	set_shown_overlays(jointext(rack_overlays(), ","))
 
 // ---- the window ----
@@ -142,17 +142,17 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 		"cells_list" = cells)
 
 /// The disable button: input and output both off.
-/obj/machinery/power/smes/batteryrack/proc/ui_disable(datum/act/op/A)
+/obj/machinery/power/smes/batteryrack/proc/ui_disable(datum/act/op/A) as num
 	update_io(0)
 	return OP_OK
 
 /// The enable button: the mode is the number sent, clamped to the three modes.
-/obj/machinery/power/smes/batteryrack/proc/ui_enable(datum/act/op/A, enable)
+/obj/machinery/power/smes/batteryrack/proc/ui_enable(datum/act/op/A, enable as num) as num
 	update_io(clamp(enable, 1, 3))
 	return OP_OK
 
 /// The eject button: the cell with that id comes out onto the rack's tile.
-/obj/machinery/power/smes/batteryrack/proc/ui_eject_cell(datum/act/op/A, ejectcell)
+/obj/machinery/power/smes/batteryrack/proc/ui_eject_cell(datum/act/op/A, ejectcell as num) as num
 	var/obj/item/cell/C
 	for(var/obj/item/cell/CL in internal_cells)
 		if(CL.c_uid == ejectcell)
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	return OP_OK
 
 // Recalculate maxcharge and similar variables.
-/obj/machinery/power/smes/batteryrack/proc/update_maxcharge()
+/obj/machinery/power/smes/batteryrack/proc/update_maxcharge() as null
 	var/newmaxcharge = 0
 	for(var/obj/item/cell/C in internal_cells)
 		newmaxcharge += C.maxcharge
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	set_stored_charge(clamp(stored_charge(), 0, newmaxcharge))
 
 // Sets input/output depending on our "mode" var.
-/obj/machinery/power/smes/batteryrack/proc/update_io(newmode)
+/obj/machinery/power/smes/batteryrack/proc/update_io(newmode as num) as null
 	set_mode(newmode)
 	switch(mode)
 		if(PSU_OFFLINE)
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 			set_output_attempt(1)
 
 // Store charge in the power cells, instead of using the charge var. Amount is in joules.
-/obj/machinery/power/smes/batteryrack/add_charge(amount)
+/obj/machinery/power/smes/batteryrack/add_charge(amount as num)
 	amount *= CELLRATE // Convert to CELLRATE first.
 	if(equalise)
 		// Now try to get least charged cell and use the power from it.
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 		if(!amount)
 			return
 
-/obj/machinery/power/smes/batteryrack/remove_charge(amount)
+/obj/machinery/power/smes/batteryrack/remove_charge(amount as num)
 	amount *= CELLRATE // Convert to CELLRATE first.
 	if(equalise)
 		// Now try to get most charged cell and use the power from it.
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 			CL = C
 	return CL
 
-/obj/machinery/power/smes/batteryrack/proc/insert_cell(obj/item/cell/C, mob/user)
+/obj/machinery/power/smes/batteryrack/proc/insert_cell(obj/item/cell/C, mob/user) as num
 	if(!istype(C))
 		return 0
 
@@ -265,18 +265,18 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	return 1
 
 /// There is a free slot for another cell.
-/obj/machinery/power/smes/batteryrack/proc/cell_room(datum/act/A)
+/obj/machinery/power/smes/batteryrack/proc/cell_room(datum/act/A) /*returns: path*/
 	return (length(internal_cells) < max_cells) ? null : MSG(batteryrack/full)
 
 /// The cell in hand goes into the rack.
-/obj/machinery/power/smes/batteryrack/proc/cell_inserted(datum/act/op/A)
+/obj/machinery/power/smes/batteryrack/proc/cell_inserted(datum/act/op/A) as num
 	return insert_cell(A.held, A.actor) ? OP_OK : OP_REFUSED
 
 /// A rack re-reads its cells and balances them every frame (it never idles), then shows what they look like.
-/obj/machinery/power/smes/batteryrack/proc/power_frame(datum/act/timer/A)
+/obj/machinery/power/smes/batteryrack/proc/power_frame(datum/act/timer/A) as null
 	power_step()
 
-/obj/machinery/power/smes/batteryrack/proc/power_step()
+/obj/machinery/power/smes/batteryrack/proc/power_step() as null
 	var/cell_charge = 0
 	for(var/obj/item/cell/C in internal_cells)
 		cell_charge += C.charge
@@ -290,7 +290,7 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 
 /// Try to balance charge between stored cells. Capped at max_transfer_rate per tick.
 /// Take power from most charged cell, and give it to least charged cell.
-/obj/machinery/power/smes/batteryrack/proc/balance_cells()
+/obj/machinery/power/smes/batteryrack/proc/balance_cells() as null
 	if(equalise)
 		var/obj/item/cell/least = get_least_charged_cell()
 		var/obj/item/cell/most = get_most_charged_cell()
@@ -316,10 +316,10 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 	return ..()
 
 /// The rack's input and output follow its mode (set from its window), never the SMES's own toggles: these do nothing, whoever asks.
-/obj/machinery/power/smes/batteryrack/set_input_on(on)
+/obj/machinery/power/smes/batteryrack/set_input_on(on as num)
 	return
 
-/obj/machinery/power/smes/batteryrack/set_output_on(on)
+/obj/machinery/power/smes/batteryrack/set_output_on(on as num)
 	return
 
 #undef PSU_OFFLINE
@@ -330,11 +330,11 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 #undef PSU_MAXCELLS
 
 /obj/machinery/power/smes/batteryrack/mapped
-	var/cell_type = /obj/item/cell/apc //: path
+	var/cell_type = /obj/item/cell/apc //: path /obj/item/cell
 	var/cell_number = 3 as num
 
 /// Declared setup: fill mapped cell rack, after the complete parent chain.
-/obj/machinery/power/smes/batteryrack/mapped/proc/fill_mapped_cell_rack()
+/obj/machinery/power/smes/batteryrack/mapped/proc/fill_mapped_cell_rack() as null
 	for(var/i = 1 to cell_number)
 		if(i > max_cells)
 			break
@@ -344,13 +344,13 @@ CAPABILITIES(/obj/machinery/power/smes/batteryrack)
 CAPABILITIES(/obj/item/module/power_control)
 	op("use_multitool", tool(TOOL_MULTITOOL), starts(PROC_REF(multitool_started)), begins(PROC_REF(multitool_begins)), wait(5 SECONDS), then(PROC_REF(multitool_act_tool_done)))
 
-/obj/item/module/power_control/proc/multitool_started(datum/act/op/A)
+/obj/item/module/power_control/proc/multitool_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/item/module/power_control/proc/multitool_begins(datum/act/op/A)
+/obj/item/module/power_control/proc/multitool_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin tweaking the power control circuits to support a power cell rack.", null)
 
-/obj/item/module/power_control/proc/multitool_act_tool_done(datum/act/op/A)
+/obj/item/module/power_control/proc/multitool_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/newcircuit = replace_with(src, VARIANT(/obj/item/circuitboard/batteryrack))
 	user.put_in_hands(newcircuit)

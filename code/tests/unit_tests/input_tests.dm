@@ -33,9 +33,13 @@
 		"[KEYBIND_PROFILE_ROBOT]|South|KeyDown South",
 		"[KEYBIND_PROFILE_ROBOT]|South+UP|KeyUp South",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+NORTH|shiftnorth",
+		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+W|shiftnorth",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+SOUTH|shiftsouth",
+		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+S|shiftsouth",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+WEST|shiftwest",
+		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+A|shiftwest",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+EAST|shifteast",
+		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+D|shifteast",
 		"[KEYBIND_PROFILE_ROBOT]|INSERT|.combat-mode toggle",
 		"[KEYBIND_PROFILE_ROBOT]|DELETE|delete-key-pressed",
 		"[KEYBIND_PROFILE_ROBOT]|1|.use-ability [ABILITY_ID_ROBOT_TOGGLE_MODULE_1]",
@@ -81,8 +85,6 @@
 		"[KEYBIND_PROFILE_ROBOT]|F1|request-help",
 		"[KEYBIND_PROFILE_ROBOT]|CTRL+SHIFT+F1+REP|.options",
 		"[KEYBIND_PROFILE_ROBOT]|F2|.ooc-input",
-		"[KEYBIND_PROFILE_ROBOT]|F2+REP|.screenshot auto",
-		"[KEYBIND_PROFILE_ROBOT]|SHIFT+F2+REP|.screenshot",
 		"[KEYBIND_PROFILE_ROBOT]|F3|Say-verb",
 		"[KEYBIND_PROFILE_ROBOT]|F4|Me-verb",
 		"[KEYBIND_PROFILE_ROBOT]|F5|asay",
@@ -123,9 +125,13 @@
 		"[KEYBIND_PROFILE_DEFAULT]|South|KeyDown South",
 		"[KEYBIND_PROFILE_DEFAULT]|South+UP|KeyUp South",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+NORTH|shiftnorth",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+W|shiftnorth",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+SOUTH|shiftsouth",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+S|shiftsouth",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+WEST|shiftwest",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+A|shiftwest",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+EAST|shifteast",
+		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+D|shifteast",
 		"[KEYBIND_PROFILE_DEFAULT]|INSERT|.combat-mode toggle",
 		"[KEYBIND_PROFILE_DEFAULT]|DELETE|delete-key-pressed",
 		"[KEYBIND_PROFILE_DEFAULT]|1|.combat-mode off",
@@ -179,8 +185,6 @@
 		"[KEYBIND_PROFILE_DEFAULT]|F1|request-help",
 		"[KEYBIND_PROFILE_DEFAULT]|CTRL+SHIFT+F1+REP|.options",
 		"[KEYBIND_PROFILE_DEFAULT]|F2|.ooc-input",
-		"[KEYBIND_PROFILE_DEFAULT]|F2+REP|.screenshot auto",
-		"[KEYBIND_PROFILE_DEFAULT]|SHIFT+F2+REP|.screenshot",
 		"[KEYBIND_PROFILE_DEFAULT]|F3|Say-verb",
 		"[KEYBIND_PROFILE_DEFAULT]|F4|Me-verb",
 		"[KEYBIND_PROFILE_DEFAULT]|F5|asay",
@@ -230,6 +234,16 @@
 		TEST_ASSERT(entry in old_skin_macros, "default binding [entry] was not in the old skin")
 	TEST_ASSERT_EQUAL(length(actual), length(old_skin_macros), "default macro count should match the old skin")
 
+/datum/unit_test/pixel_shift_redraw/Run()
+	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
+	H.look_effect_tail_offsets(0, 0, null)
+	H.shiftnorth()
+	H.shifteast()
+	H.look_effect_tail_offsets(-3, 2, null)
+	H.look_effect_tail_offsets(-3, 2, null)
+	TEST_ASSERT_EQUAL(H.pixel_x, -2, "a redraw preserves horizontal shift once")
+	TEST_ASSERT_EQUAL(H.pixel_y, 3, "a redraw preserves vertical shift once")
+
 /// Player overrides replace a binding's keys in one profile only, and an empty list unbinds.
 /datum/unit_test/keybinding_overrides
 
@@ -252,14 +266,14 @@
 	TEST_ASSERT_NULL(sanitize_keybind_key("W+UP"), "release macros are generated, not bound")
 
 /// What a click produces with an adapter's click table: "use", "none", or the mob proc the old ladder called.
-/datum/unit_test/proc/click_result(datum/input_adapter/adapter, params, right_click_binding)
+/datum/unit_test/proc/click_result(datum/input_adapter/adapter, params as text, right_click_binding as text) as text
 	var/action = GLOB.input_router.classify(params2list(params), TYPE_TABLE_GET(adapter, adapter_click_table), right_click_binding)
 	if(action == INPUT_ACTION_USE)
 		return "use"
 	return adapter.handler_for(action) || "none"
 
 /// Checks rows of list(params, right-click binding, expected result) against an adapter.
-/datum/unit_test/proc/check_click_rows(datum/input_adapter/adapter, list/rows)
+/datum/unit_test/proc/check_click_rows(datum/input_adapter/adapter, list/rows /*: list(list(text)) */) as null
 	for(var/list/row as anything in rows)
 		var/result = click_result(adapter, row[1], row[2])
 		TEST_ASSERT_EQUAL(result, row[3], "[adapter.name] click '[row[1]]' with right-click bound to [row[2]]")
@@ -315,10 +329,10 @@
 
 /// Records which actor-kind interaction the router reached (named after the handler it replaced).
 /obj/fixture_input_probe
-	var/last_handler
+	var/last_handler //: text|null
 	var/mob/last_user
 
-/obj/fixture_input_probe/proc/note(handler, mob/user)
+/obj/fixture_input_probe/proc/note(handler as text, mob/user) as null
 	last_handler = handler
 	rel_set(src, nameof(last_user), user)
 
@@ -332,27 +346,27 @@ CAPABILITIES(/obj/fixture_input_probe)
 	op("probe_drag", item(/obj/item), gesture(GESTURE_DRAG), then(PROC_REF(probe_drag)))
 	ref_one(nameof(last_user))
 
-/obj/fixture_input_probe/proc/probe_hand(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_hand(datum/act/op/A) as num
 	note("attack_hand", A.actor)
 	return OP_OK
 
-/obj/fixture_input_probe/proc/probe_ghost(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_ghost(datum/act/op/A) as num
 	note("attack_ghost", A.actor)
 	return OP_OK
 
-/obj/fixture_input_probe/proc/probe_ai(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_ai(datum/act/op/A) as num
 	note("attack_ai", A.actor)
 	return OP_OK
 
-/obj/fixture_input_probe/proc/probe_tk(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_tk(datum/act/op/A) as num
 	note("attack_tk", A.actor)
 	return OP_OK
 
-/obj/fixture_input_probe/proc/probe_alt(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_alt(datum/act/op/A) as num
 	note("click_alt", A.actor)
 	return OP_OK
 
-/obj/fixture_input_probe/proc/probe_drag(datum/act/op/A)
+/obj/fixture_input_probe/proc/probe_drag(datum/act/op/A) as num
 	note("drag", A.actor)
 	return OP_OK
 
@@ -363,12 +377,12 @@ CAPABILITIES(/obj/item/fixture_input_probe_item)
 	op("probe_self", in_hand(), then(PROC_REF(probe_self)))
 	ref_one(nameof(self_used_by))
 
-/obj/item/fixture_input_probe_item/proc/probe_self(datum/act/op/A)
+/obj/item/fixture_input_probe_item/proc/probe_self(datum/act/op/A) as num
 	rel_set(src, nameof(self_used_by), A.actor)
 	return OP_OK
 
 /// Clicks through the router as a mob; returns the handler the probe saw for that mob.
-/datum/unit_test/proc/route(mob/user, obj/fixture_input_probe/probe, params)
+/datum/unit_test/proc/route(mob/user, obj/fixture_input_probe/probe, params as text) as text
 	probe.last_handler = null
 	rel_clear(probe, nameof(probe.last_user))
 	STATE_SET(user, cooldowns, next_click, 0)
@@ -478,11 +492,11 @@ CAPABILITIES(/obj/item/fixture_input_probe_item)
 /// verbs kept off the panel and run by name (the Menu page, hotkeys, UI buttons) carry no category, and a categorised verb is listed.
 /datum/unit_test/hidden_categorised_verb_not_listed
 
-/datum/proc/test_listed_verb()
+/datum/proc/test_listed_verb() as null
 	set name = "Test Listed"
 	set category = VERB_CAT_OOC_DEBUG
 
-/datum/proc/test_hidden_verb()
+/datum/proc/test_hidden_verb() as null
 	set name = "Test Hidden"
 	set hidden = TRUE
 
@@ -505,7 +519,7 @@ CAPABILITIES(/obj/item/fixture_input_probe_item)
 GLOBAL_LIST_INIT(builtin_client_commands, list(".northeast", ".northwest", ".southeast", ".southwest", ".options", ".screenshot", ".reconnect", ".quit", ".winset", ".output", ".configure"))
 
 /// Every verb (and proc granted as a verb: it carries a category) a client or a mob type declares, by path. text2path() cannot name a `verb` or `proc` branch, so each type that declares verbs is listed here; a type missing from it makes the test report a dead command it should not, which is the cue to add it.
-/datum/unit_test/proc/command_verb_paths()
+/datum/unit_test/proc/command_verb_paths() as /list
 	return typesof(/client/verb) + typesof(/client/proc) \
 		+ typesof(/mob/verb) + typesof(/mob/proc) \
 		+ typesof(/mob/living/verb) + typesof(/mob/living/proc) \
@@ -517,7 +531,7 @@ GLOBAL_LIST_INIT(builtin_client_commands, list(".northeast", ".northwest", ".sou
 		+ typesof(/mob/observer/dead/verb)
 
 /// Every verb name a command can reach, normalized the way BYOND matches a typed command (lowercase, spaces as hyphens), and the admin verbs.
-/datum/unit_test/proc/command_verb_names()
+/datum/unit_test/proc/command_verb_names() as /list
 	var/list/names = list()
 	for(var/verb_path in command_verb_paths())
 		var/procpath/P = verb_path
@@ -529,11 +543,11 @@ GLOBAL_LIST_INIT(builtin_client_commands, list(".northeast", ".northwest", ".sou
 		names[normalize_command(singleton.name)] = TRUE
 	return names
 
-/proc/normalize_command(name)
+/proc/normalize_command(name as text) as text
 	return replacetext(lowertext(name), " ", "-")
 
 /// Whether `command` (a verb name and its arguments, as a key, macro or button sends it) names a verb that exists or a BYOND built-in; null when it does, else the reason.
-/datum/unit_test/proc/command_problem(command, list/names)
+/datum/unit_test/proc/command_problem(command as text, list/names /*: list(text) */) as text
 	if(!istext(command) || !length(command))
 		return null
 	var/list/words = splittext(command, " ")

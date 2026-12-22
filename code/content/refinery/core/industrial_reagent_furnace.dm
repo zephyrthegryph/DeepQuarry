@@ -38,7 +38,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 /// Takes the whole mix in the tank. Every reagent with a sheet form goes into the mold and becomes sheets in proportion to its own amount
 /// (REAGENTS_PER_SHEET each, the remainder waits in the mold for the next step); everything with no sheet form, contaminants included, is spent and gone.
 /// Returns a list of material name -> sheets made.
-/obj/machinery/reagent_refinery/furnace/proc/sinter_mix()
+/obj/machinery/reagent_refinery/furnace/proc/sinter_mix() as /list /*returns: list(text = num)*/
 	var/list/made = list()
 	if(!reagents || reagents.total_volume <= 0)
 		return made
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 	// Everything in the tank is processed: the sinterable part moves to the mold, the rest is spent.
 	var/list/taken = list()
 	var/list/spent = list()
-	var/list/ids = list()
+	var/list/ids /*: list(text = num) */ = list()
 	for(var/datum/reagent/R in reagents.reagent_list)
 		ids[R.id] = R.volume
 	for(var/id in ids)
@@ -61,7 +61,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 			spent[id] = amount
 
 	var/played_sound = FALSE
-	var/list/ready = list()
+	var/list/ready /*: list(text) */ = list()
 	for(var/datum/reagent/R in beaker.reagents.reagent_list)
 		ready += R.id
 	for(var/id in ready)
@@ -117,16 +117,16 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 						S.forceMove(spawn_t) // autostack
 						made[mat_id] = (made[mat_id] || 0) + 1
 
-	var/list/in_text = list()
+	var/list/in_text /*: list(text) */ = list()
 	for(var/id in ids)
 		in_text += "[id] [ids[id]]u"
-	var/list/sheet_text = list()
+	var/list/sheet_text /*: list(text) */ = list()
 	for(var/id in made)
 		sheet_text += "[id] x[made[id]]"
-	var/list/spent_text = list()
+	var/list/spent_text /*: list(text) */ = list()
 	for(var/id in spent)
 		spent_text += "[id] [spent[id]]u"
-	var/list/mold_text = list()
+	var/list/mold_text /*: list(text) */ = list()
 	for(var/datum/reagent/R in beaker.reagents.reagent_list)
 		mold_text += "[R.id] [R.volume]u"
 	log_world("CHEM: furnace [REF(src)] sintered [jointext(in_text, ", ")]; sheets [jointext(sheet_text, ", ") || "none"]; spent [jointext(spent_text, ", ") || "none"]; left in the mold [jointext(mold_text, ", ") || "none"]")
@@ -142,7 +142,7 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 	else if(beaker && beaker.reagents && beaker.reagents.total_volume > 0)
 		look.overlay(look_overlay_image(icon, "[drawn_state]_r", color = beaker.reagents.get_color(), dir = dir))
 
-/obj/machinery/reagent_refinery/furnace/proc/interaction_flip(datum/act/op/A)
+/obj/machinery/reagent_refinery/furnace/proc/interaction_flip(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (user.stat || user.restrained() || anchored)
 		return OP_OK
@@ -150,13 +150,13 @@ CAPABILITIES(/obj/machinery/reagent_refinery/furnace)
 	set_filter_side(-filter_side)
 	return OP_OK
 
-/obj/machinery/reagent_refinery/furnace/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/furnace/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// pumps, furnaces, splitters and filters can only be FED in a straight line
 	if(source_forward_dir != dir)
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
-/obj/machinery/reagent_refinery/furnace/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/furnace/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u."
 	. += "The sintering mold is [ (beaker.reagents.total_volume / REAGENTS_PER_SHEET) * 100 ]% full."

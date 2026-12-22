@@ -22,9 +22,9 @@
 	max_amount = 5
 	apply_sounds = SFX_EFFECTS_RIP_MIX
 	/// TREAT_* -> amount delivered to the limb per use.
-	var/list/treatments
+	var/list/treatments //: list(text = num)
 	/// Organ tags this goes on; null = any limb.
-	var/list/allowed_zones
+	var/list/allowed_zones //: list(text)
 	/// How long one application takes.
 	var/apply_time = 3 SECONDS as num
 
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/stack/medical/field)
 	// Applied to a limb (attack() checks and starts it): the user stays still for apply_time.
 	op("field_apply", ai(), takes("patient", "limb"), wait(PROC_REF(field_apply_time)), on_interrupt(PROC_REF(field_apply_failed)), then(PROC_REF(field_apply_done)))
 
-/obj/item/stack/medical/field/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/field/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 	if(!ishuman(M))
@@ -48,13 +48,13 @@ CAPABILITIES(/obj/item/stack/medical/field)
 	perform_op(user, src, "field_apply", src, ORIGIN_SYSTEM, with = list("patient" = H, "limb" = affecting))
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/stack/medical/field/proc/field_apply_time(datum/act/op/A)
+/obj/item/stack/medical/field/proc/field_apply_time(datum/act/op/A) as num
 	return apply_time
 
-/obj/item/stack/medical/field/proc/field_apply_failed(datum/act/op/A)
+/obj/item/stack/medical/field/proc/field_apply_failed(datum/act/op/A) as null
 	balloon_alert(A.actor, "stand still to apply \the [src]!")
 
-/obj/item/stack/medical/field/proc/field_apply_done(datum/act/op/A)
+/obj/item/stack/medical/field/proc/field_apply_done(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/obj/item/organ/external/affecting = A.arg("limb")
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/stack/medical/field)
 	use(1)
 
 /// Deliver every treatment to `limb`. Returns the total amount treated.
-/obj/item/stack/medical/field/proc/apply_to_limb(mob/living/carbon/human/H, obj/item/organ/external/limb, mob/user)
+/obj/item/stack/medical/field/proc/apply_to_limb(mob/living/carbon/human/H, obj/item/organ/external/limb, mob/user) as num
 	. = 0
 	for(var/tag in treatments)
 		. += H.mend(tag, treatments[tag], limb.organ_tag)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/stack/medical/field)
 // stage (less pain, less slowdown) from limb.splinted.
 
 /// A splint went on or came off: fractures on this limb re-pick their stage now.
-/obj/item/organ/external/proc/refresh_fracture_support()
+/obj/item/organ/external/proc/refresh_fracture_support() as null
 	if(!owner?.body)
 		return
 	owner.body.invalidate(BODY_DIRTY_ORGANS) // the stance and grip follow the splint

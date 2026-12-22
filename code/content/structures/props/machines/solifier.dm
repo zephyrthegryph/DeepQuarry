@@ -7,7 +7,7 @@
 /obj/structure/prop/machine/solifier
 	icon_state = "nt_solidifier"
 
-/obj/structure/prop/machine/solifier/change_state(state)
+/obj/structure/prop/machine/solifier/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

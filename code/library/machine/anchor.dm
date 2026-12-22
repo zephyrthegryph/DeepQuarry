@@ -22,7 +22,7 @@ MSG_DEF_SELF(anchor/unwrenched_self, "You unwrench %T%.")
 MSG_DEF_SELF(anchor/secured_self, "You secure %T%.")
 MSG_DEF_SELF(anchor/unsecured_self, "You unsecure %T%.")
 
-CAPABILITY_TYPE(anchor, CAP_ANCHOR, /datum/capability/lib/anchor, key = NONE, tool = TOOL_WRENCH, empty = null, sfx = null, volume = 1, delay = 0, attached = null, detached = null)
+CAPABILITY_TYPE(anchor, CAP_ANCHOR, /datum/capability/lib/anchor, key = NONE, tool /*: text */ = TOOL_WRENCH, empty /*: text|null */ = null, sfx /*: text|null */ = null, volume /*: num */ = 1, delay /*: num */ = 0, attached /*: path|null */ = null, detached /*: path|null */ = null)
 
 /datum/capability/lib/anchor
 
@@ -33,7 +33,7 @@ CAPABILITY_TYPE(anchor, CAP_ANCHOR, /datum/capability/lib/anchor, key = NONE, to
 		sfx ? plays(sfx, volume = volume) : null))
 
 /// What anchor.toggle just did: attached or detached.
-/datum/capability/lib/anchor/proc/toggled_message(datum/act/A)
+/datum/capability/lib/anchor/proc/toggled_message(datum/act/A) /*returns: path*/
 	var/atom/movable/holder = A.holder
 	if(holder.anchored)
 		return attached || /datum/msg/anchor/attached

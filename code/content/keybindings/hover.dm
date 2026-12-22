@@ -8,7 +8,12 @@
 /// world.time before which hover updates are ignored.
 /client/var/tmp/hover_next_update = 0 as num
 
-/client/proc/note_hover(atom/hovered)
+/client/proc/note_hover(atom/hovered) as null
+	// Even a throttled enter invalidates a previous target whose exit was lost.
+	if(mob?.hovered_atom_view && mob.hovered_atom_view != hovered)
+		mob.input_hover_exit(mob.hovered_atom_view)
+	if(tooltips?.last_target() && tooltips.last_target() != hovered)
+		hide_tooltip()
 	if(!hover_tracking || !COOLDOWN_FINISHED(src, hover_next_update))
 		return
 	if(istype(hovered, /atom/movable/screen))
@@ -33,7 +38,7 @@
 	return hovered
 
 /// Runs the best interaction of a category on the hovered atom, or the tile in front of the mob.
-/client/verb/input_category(category as text)
+/client/verb/input_category(category as text) as null
 	set name = ".input-category"
 	set hidden = TRUE
 	set instant = FALSE
@@ -44,3 +49,8 @@
 	if(!target)
 		return
 	GLOB.input_router.route_category(mob, target, category)
+
+/mob/input_hover_exit(atom/target)
+	if(hovered_atom_view == target)
+		rel_clear(src, nameof(hovered_atom_view))
+		client?.clear_screentip()

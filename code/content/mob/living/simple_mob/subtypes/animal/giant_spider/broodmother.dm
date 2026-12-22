@@ -22,7 +22,7 @@
 	projectiletype = /obj/item/projectile/energy/spidertoxin
 	projectilesound = SFX_WEAPONS_PIERCE
 
-	var/static/list/possible_brood_types = list(
+	var/static/list/possible_brood_types = list( //: list(path)
 		/mob/living/simple_mob/animal/giant_spider/frost/broodling,
 		/mob/living/simple_mob/animal/giant_spider/electric/broodling,
 		/mob/living/simple_mob/animal/giant_spider/hunter/broodling,
@@ -34,7 +34,7 @@
 		/mob/living/simple_mob/animal/giant_spider/webslinger/broodling,
 		/mob/living/simple_mob/animal/giant_spider/broodling)
 
-	var/static/list/possible_death_brood_types = list(
+	var/static/list/possible_death_brood_types = list( //: list(path)
 		/mob/living/simple_mob/animal/giant_spider/frost,
 		/mob/living/simple_mob/animal/giant_spider/electric,
 		/mob/living/simple_mob/animal/giant_spider/hunter,
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/projectile/energy/spidertoxin)
 
 /mob/living/simple_mob/animal/giant_spider/broodmother
 
-/mob/living/simple_mob/animal/giant_spider/broodmother/on_death(gibbed)
+/mob/living/simple_mob/animal/giant_spider/broodmother/on_death(gibbed as num)
 	var/count = 0
 	while(count < death_brood)
 		var/broodling_type = pick(possible_death_brood_types)
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/projectile/energy/spidertoxin)
 
 	return ..()
 
-/mob/living/simple_mob/animal/giant_spider/broodmother/proc/spawn_brood(atom/A)
+/mob/living/simple_mob/animal/giant_spider/broodmother/proc/spawn_brood(atom/A) as null
 
 	var/count = 0
 	while(count < brood_per_spawn)
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/projectile/energy/spidertoxin)
 
 	act_message(src, null, null, MSG_OTHERS(span_danger("%U% releases brood from its birthing sack!")))
 
-/mob/living/simple_mob/animal/giant_spider/broodmother/proc/launch_brood(atom/A)
+/mob/living/simple_mob/animal/giant_spider/broodmother/proc/launch_brood(atom/A) as null
 
 	var/count = 0
 	while(count < brood_per_launch)
@@ -110,9 +110,9 @@ CAPABILITIES(/obj/item/projectile/energy/spidertoxin)
 
 	act_message(src, null, null, MSG_OTHERS(span_danger("%U% launches brood from the distance!")))
 
-/mob/living/simple_mob/animal/giant_spider/broodmother/proc/can_spawn_brood()
+/mob/living/simple_mob/animal/giant_spider/broodmother/proc/can_spawn_brood() as num
 	var/brood_amount = 0
-	for(var/mob/living/simple_mob/mob in view(7, src))
+	for(var/mob/living/simple_mob/mob in exterior_seen(7, src))
 		if(mob.type in possible_brood_types)
 			brood_amount++
 	if(brood_amount >= max_brood)
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/item/projectile/energy/spidertoxin)
 		return FALSE
 	return TRUE
 
-/mob/living/simple_mob/animal/giant_spider/broodmother/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/giant_spider/broodmother/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM)
@@ -146,12 +146,13 @@ CAPABILITIES(/obj/item/royal_spider_egg)
 		then(PROC_REF(interaction_self)))
 
 /// Old attack_self: the egg is released once that is confirmed.
-/obj/item/royal_spider_egg/proc/interaction_self(datum/act/op/A)
+/obj/item/royal_spider_egg/proc/interaction_self(datum/act/op/A) as num
 	if(!A.step_value("release"))
 		return TRUE
 	var/mob/user = A.actor
-	var/turf/drop_loc = user.loc
-	if(istype(drop_loc))
+	var/atom/container_atom = user.loc
+	if(istype(container_atom, /turf))
+		var/turf/drop_loc = container_atom
 		var/obj/effect/spider/spiderling/princess/royalty = new(drop_loc)
 		royalty.faction = mob_rules_of(user).faction
 

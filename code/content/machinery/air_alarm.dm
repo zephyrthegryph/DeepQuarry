@@ -25,11 +25,11 @@ MSG_DEF(alarm/cut_out, "You have cut the wires inside %T%.", "%U% has cut the wi
 	var/obj/machinery/alarm/main_air_alarm // The air alarm currently managing the others in the area, settings changes go to this one and propogate
 	/// The area's air alarms (the other end of each alarm's alarm_area link). Lazy: most areas have none. The devices they drive are the area's too
 	/// (code/domains/atmos/area_air_device.dm).
-	var/list/air_alarms
+	var/list/air_alarms //: list(/obj/machinery/alarm)
 
 /// Elects a working alarm of the area its main one (the one that scans the room and drives its devices), and tells every alarm what it shows.
-/area/proc/elect_main_air_alarm(obj/machinery/alarm/exclude)
-	var/list/checks = list()
+/area/proc/elect_main_air_alarm(obj/machinery/alarm/exclude) as null
+	var/list/checks /*: list(/obj/machinery/alarm) */ = list()
 	for(var/obj/machinery/alarm/AA as anything in air_alarms)
 		if(AA != exclude && AA.operable())
 			checks += AA
@@ -38,35 +38,36 @@ MSG_DEF(alarm/cut_out, "You have cut the wires inside %T%.", "%U% has cut the wi
 
 /// Areas with an election waiting (area -> TRUE), and how many elections have run: a power loss that takes every alarm of an area down asks once per
 /// alarm, and the area elects once for all of them after the drain, not once per alarm (each election rewrites every alarm of the area).
-GLOBAL_LIST_EMPTY(air_election_pending)
-GLOBAL_VAR_INIT(air_election_runs, 0)
+GLOBAL_LIST_EMPTY(air_election_pending) //: list(/area = num)
+GLOBAL_VAR_INIT(air_election_runs, 0) //: num|null
 
 /// The area wants a main alarm re-elected: the first ask schedules the one election, the rest of the same burst join it.
-/area/proc/request_air_election()
+/area/proc/request_air_election() as null
 	if(GLOB.air_election_pending[src])
 		return
 	GLOB.air_election_pending[src] = TRUE
 	after(src, 1 TICK, PROC_REF(run_air_election), key = "air_election")
 
 /// The scheduled election: only if the area still has no working main alarm once the burst of changes has settled.
-/area/proc/run_air_election()
-	GLOB.air_election_pending -= src
+/area/proc/run_air_election() as null
+	if(GLOB.air_election_pending)
+		GLOB.air_election_pending -= src
 	if(main_air_alarm_is_operating())
 		return
 	GLOB.air_election_runs++
 	elect_main_air_alarm()
 
-/area/proc/main_air_alarm_is_operating()
+/area/proc/main_air_alarm_is_operating() as num
 	var/obj/machinery/alarm/AM = main_air_alarm
 	return AM && AM.operable()
 
 /// Every alarm of the area takes what it shows of the area: whether it is the main one, whether the main one is down, the area's alarm level.
-/area/proc/air_alarms_refresh()
+/area/proc/air_alarms_refresh() as null
 	for(var/obj/machinery/alarm/AA as anything in air_alarms)
 		air_alarm_refresh_one(AA)
 
 /// One alarm of the area takes what it shows of the area (an alarm joining an area whose main alarm works: the others already show it).
-/area/proc/air_alarm_refresh_one(obj/machinery/alarm/AA)
+/area/proc/air_alarm_refresh_one(obj/machinery/alarm/AA) as null
 	var/obj/machinery/alarm/main = main_air_alarm
 	AA.set_is_main(AA == main)
 	AA.set_main_down(!main || main.shorted)
@@ -85,7 +86,7 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	flags = WALL_ITEM
 	mode = AALARM_MODE_SCRUBBING
 
-	var/alarm_id = null
+	var/alarm_id = null //: num|text|null
 	var/breach_detection = 1 as num // Whether to use automatic breach detection or not
 	var/frequency = PUMPS_FREQ as num
 	var/alarm_frequency = ALERT_FREQ as num
@@ -103,8 +104,8 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	/// Its thresholds: env ("pressure", "temperature", a gas id, "other") -> list(red min, yellow min, yellow max, red max). A starting list: every alarm
 	/// of a type holds its type's default_TLV() table (per_type, copy on write) until the threshold button writes a band, which copies it; a band is
 	/// replaced whole (set_TLV_at()), never edited in place, since the copy is one level deep. The area's alarms are kept in step by the threshold button.
-	var/list/TLV
-	var/static/list/trace_gas = list(GAS_N2O, GAS_VOLATILE_FUEL) //list of other gases that this air alarm is able to detect
+	var/list/TLV //: list(text = list(num))
+	var/static/list/trace_gas = list(GAS_N2O, GAS_VOLATILE_FUEL) /* list of other gases that this air alarm is able to detect */ //: list(text)
 
 	var/danger_level = 0 as num
 	var/pressure_dangerlevel = 0 as num
@@ -132,7 +133,7 @@ GLOBAL_VAR_INIT(air_election_runs, 0)
 	/// change of its own settings; the scan clears it.
 	var/scanning = TRUE as num
 	/// The bands the last scan found the room in (room_signature()): a gas change that does not move them wakes nothing.
-	var/last_signature
+	var/last_signature as num|null
 	/// Monotonic revision for correction-aware contract atmosphere telemetry.
 	var/contract_atmos_revision = 0 as num
 
@@ -143,6 +144,12 @@ STAT(/obj/machinery/alarm, shorted, ANY)
 
 
 CAPABILITIES(/obj/machinery/alarm)
+	registry(REGISTRY_AIR_ALARMS, by = REG_Z | REG_AREA)
+	on_change(nameof(danger_level), ANY, then(PROC_REF(alarm_display_changed)))
+	on_change(nameof(area_alert), ANY, then(PROC_REF(alarm_display_changed)))
+	on_change(nameof(alarms_hidden), ANY, then(PROC_REF(alarm_display_changed)))
+	on_change(nameof(alarm_id), ANY, then(PROC_REF(alarm_display_changed)))
+	on_notice(/datum/notice/movable_attempted_move, then(PROC_REF(alarm_position_changed)))
 	configure(movable_motion(blocks_emissive = EMISSIVE_BLOCK_NONE, unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON, click_volume = 30))
 	rolls(nameof(name), PROC_REF(roll_alarm_name))
@@ -218,7 +225,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/airalarm)))
 
 /// The switches of the area's devices in the window: one button each, all sent to the device named by id_tag.
-/proc/alarm_device_setting_ops()
+/proc/alarm_device_setting_ops() as /list /*returns: list(/datum/entry|null)*/
 	. = list()
 	for(var/action in list("power", "o2_scrub", "n2_scrub", "co2_scrub", "tox_scrub", "n2o_scrub", "fuel_scrub", "ch4_scrub", "panic_siphon", "scrubbing", "direction", "excheck", "incheck"))
 		. += op(action, ui_act(action, arg("id_tag", schema_text(64)), arg("val", num())), then(TYPE_PROC_REF(/obj/machinery/alarm, ui_device_setting)))
@@ -275,7 +282,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["temperature"] =	list(T0C - 40, T0C - 31, T0C + 40, T0C + 120)
 
 
-/obj/machinery/alarm/proc/register_initial_alarm()
+/obj/machinery/alarm/proc/register_initial_alarm() as null
 	// Its thresholds are its type's table from preinit (per_type), so its sensings armed on them in caps_init: joining the area (the pairing below) lets
 	// the area's election and refresh reach this alarm, and they read its bands.
 	rel_set(src, nameof(alarm_area), get_area(src)) // paired: the area's air_alarms lists it
@@ -286,8 +293,17 @@ CAPABILITIES(/obj/machinery/alarm)
 	else
 		alarm_area.air_alarm_refresh_one(src) // the area's other alarms already show its working main alarm
 
+	SStgui?.refresh_interface("AtmosControl")
+
+/obj/machinery/alarm/proc/alarm_display_changed(datum/act/A) as null
+	SStgui?.refresh_interface("AtmosControl")
+
+/obj/machinery/alarm/proc/alarm_position_changed(datum/notice/movable_attempted_move/A) as null
+	SStgui?.refresh_interface("AtmosControl")
+
 /// It goes: its area elects another main alarm.
-/obj/machinery/alarm/on_destroy(force)
+/obj/machinery/alarm/on_destroy(force as num)
+	SStgui?.refresh_interface("AtmosControl")
 	var/area/served = alarm_area
 	if(served)
 		rel_set(src, nameof(alarm_area), null) // paired: the area no longer lists it
@@ -295,13 +311,13 @@ CAPABILITIES(/obj/machinery/alarm)
 			served.elect_main_air_alarm(src)
 	..()
 
-/obj/machinery/alarm/proc/offset_airalarm()
+/obj/machinery/alarm/proc/offset_airalarm() as null
 	set_pixel_x((dir & 3) ? 0 : (dir == 4 ? -26 : 26))
 	set_pixel_y((dir & 3) ? (dir == 1 ? -26 : 26) : 0)
 
 /// The thresholds a new alarm of this type starts with: built once per type (per_type), shared by its alarms until one writes a band. Subtypes edit
 /// their parent's.
-/obj/machinery/alarm/proc/default_TLV()
+/obj/machinery/alarm/proc/default_TLV() as /list /*returns: list(text = list(num))*/
 	. = list()
 	// breathable air according to human/Life()
 	.[GAS_O2] =			list(16, 19, 135, 140) // Partial pressure, kpa
@@ -314,8 +330,8 @@ CAPABILITIES(/obj/machinery/alarm)
 	.["temperature"] =	list(T0C - 26, T0C, T0C + 40, T0C + 66) // K
 
 /// How far outside its band `env` (a TLV key) the reading `value` is: 0 safe, 1 yellow, 2 red. A negative bound is off. The one band test.
-/obj/machinery/alarm/proc/tlv_level(env, value) as num
-	var/list/band = TLV[env]
+/obj/machinery/alarm/proc/tlv_level(env as text, value as num) as num
+	var/list/band /*: list(num) */ = TLV[env]
 	if(!band)
 		return 0
 	if((value > band[4] && band[4] > 0) || value < band[1])
@@ -338,34 +354,41 @@ CAPABILITIES(/obj/machinery/alarm)
 /// ready to fill. Two readings in the same bands are the same number. `partials` is gas id -> kPa. The thermostat's band is the one
 /// thermostat_state() uses now: 2 K off the target to start, half a kelvin to stop, so a working thermostat is woken by the air reaching its
 /// target instead of scanning every interval until it does.
-/obj/machinery/alarm/proc/room_signature(pressure, temperature, list/partials)
-	var/danger = room_danger(pressure, temperature, partials)
+/obj/machinery/alarm/proc/room_signature(pressure as num, temperature as num, list/partials, danger = null as num, pressure_band = null as num) as num
+	// Scan callers have already classified this exact sample. Only the thermostat
+	// and cycle bits depend on the actions taken after classification.
+	if(isnull(pressure_band))
+		pressure_band = tlv_level("pressure", pressure)
+	if(isnull(danger))
+		danger = room_danger(pressure, temperature, partials, pressure_band)
 	var/temperature_action = 0
 	if(pressure >= 1 && abs(temperature - target_temperature) > (regulating_temperature == GAS_HEATER_IDLE ? 2 : 0.5))
 		temperature_action = temperature > target_temperature ? 1 : 2
 	var/cycle_ready = mode == AALARM_MODE_CYCLE && pressure < ONE_ATMOSPHERE * 0.05
-	return danger | (tlv_level("pressure", pressure) << 2) | (temperature_action << 4) | (cycle_ready << 6)
+	return danger | (pressure_band << 2) | (temperature_action << 4) | (cycle_ready << 6)
 
 /// The worst band of the room's readings.
-/obj/machinery/alarm/proc/room_danger(pressure, temperature, list/partials)
-	. = max(tlv_level("pressure", pressure), tlv_level("temperature", temperature))
-	for(var/gas in list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4))
+/obj/machinery/alarm/proc/room_danger(pressure as num, temperature as num, list/partials, pressure_band as num) as num
+	. = max(isnull(pressure_band) ? tlv_level("pressure", pressure) : pressure_band, tlv_level("temperature", temperature))
+	var/static/list/monitored_gases /*: list(text) */ = list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4)
+	for(var/gas in monitored_gases)
 		. = max(., tlv_level(gas, partials[gas]))
-	var/other = 0
+	var/other = partials["other"] || 0
 	for(var/gas in trace_gas)
 		other += partials[gas]
 	. = max(., tlv_level("other", other))
 
 /// The partial pressures (kPa) the bands read, from a sample.
-/obj/machinery/alarm/proc/sample_partials(datum/gas_sample/S)
+/obj/machinery/alarm/proc/sample_partials(datum/gas_sample/S) as /list /*returns: list(text = num)*/
 	. = list()
+	.["other"] = S.custom_contaminant_pressure()
 	for(var/gas in list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4) + trace_gas)
 		.[gas] = S.partial_pressure(gas)
 
 /// The limits the room's air is cut by for one reading, as list(levels, stricts): the TLV edges of the gas (or "pressure", "temperature", "other")
 /// and, for pressure and temperature, the edges room_signature() cuts on besides (the thermostat's start and stop bands, a cycle ready to fill). A
 /// level a signature test passes with `>` is strict, one it passes with `<` is not (a value on it is past it). A negative or zero limit is off.
-/obj/machinery/alarm/proc/room_limits(reading)
+/obj/machinery/alarm/proc/room_limits(reading as num) as /list /*returns: tuple(list(num), list(num))*/
 	var/list/levels = list()
 	var/list/stricts = list()
 	var/env
@@ -390,7 +413,7 @@ CAPABILITIES(/obj/machinery/alarm)
 			env = GAS_CH4
 		if(CH_GAS_TRACE_KPA)
 			env = "other"
-	var/list/band = TLV?[env]
+	var/list/band /*: list(num) */ = TLV?[env]
 	if(band)
 		room_limit(levels, stricts, band[1], FALSE) // tlv_level(): value < band[1]
 		room_limit(levels, stricts, band[2], FALSE)
@@ -400,7 +423,7 @@ CAPABILITIES(/obj/machinery/alarm)
 
 /// Adds `level` to `levels` (increasing) when it is on: a level at or under zero is off. A level two limits share stands once, or twice when one
 /// counts at the value and the other only past it (the plain one first: a value on the level is between them).
-/obj/machinery/alarm/proc/room_limit(list/levels, list/stricts, level, strict)
+/obj/machinery/alarm/proc/room_limit(list/levels /*: list(num) */, list/stricts, level as num, strict as num) as null
 	if(level <= 0)
 		return
 	var/at = 1
@@ -412,47 +435,50 @@ CAPABILITIES(/obj/machinery/alarm)
 	stricts.Insert(at, strict)
 
 /// A sensed reading of the room moved to another band: the same question as any change of the room.
-/obj/machinery/alarm/proc/room_band_changed(band, was)
+/obj/machinery/alarm/proc/room_band_changed(band as num, was as num) as null
 	room_changed()
 
 /// The room's air crossed a band (sensed()): an alarm wakes its scan when the change crossed one of its bands. One read of the air (gas_sample()), as
 /// the scan it wakes would make.
-/obj/machinery/alarm/proc/room_changed()
+/obj/machinery/alarm/proc/room_changed() as null
 	if(scanning)
 		return
 	if(observed_signature() != last_signature)
 		set_scanning(TRUE)
 
 /// room_signature() of the air of the alarm's room now.
-/obj/machinery/alarm/proc/observed_signature()
+/obj/machinery/alarm/proc/observed_signature() as num
 	var/datum/gas_sample/S = gas_sample(loc?.return_air())
 	return room_signature(S.pressure, S.temperature, sample_partials(S))
 
 /// Something the scan reads changed (a setting, the power, the election): the next interval scans.
-/obj/machinery/alarm/proc/rescan()
+/obj/machinery/alarm/proc/rescan() as null
 	sensed_rearm_all(src) // the limits it senses are the TLV and thermostat target that were just edited: registered again, in one batch
 	last_signature = null
 	set_scanning(TRUE)
 
 /// It works the room: the area's working main alarm, on a turf.
-/obj/machinery/alarm/proc/controls_room()
+/obj/machinery/alarm/proc/controls_room() as num
 	return is_main && operable() && !shorted && !main_down && isturf(loc)
 
 /// A working alarm that is not the area's main one: it only shows its own room's danger (no thermostat, no area alarm, no devices).
-/obj/machinery/alarm/proc/observes_room()
+/obj/machinery/alarm/proc/observes_room() as num
 	return !is_main && operable() && !shorted && isturf(loc)
 
 /// The scan of an alarm that is not the main one: its tracked danger level follows its own turf's air, and its look follows that.
-/obj/machinery/alarm/proc/observe_room()
+/obj/machinery/alarm/proc/observe_room() as null
 	var/datum/gas_sample/S = gas_sample(loc.return_air())
 	var/list/partials = sample_partials(S)
-	set_danger_level(room_danger(S.pressure, S.temperature, partials))
-	last_signature = room_signature(S.pressure, S.temperature, partials)
+	var/pressure_band = tlv_level("pressure", S.pressure)
+	var/measured_danger = room_danger(S.pressure, S.temperature, partials, pressure_band)
+	set_danger_level(measured_danger)
+	last_signature = room_signature(S.pressure, S.temperature, partials, measured_danger, pressure_band)
 	set_scanning(FALSE)
 
 /// One scan of the room (every MACHINE_SERVICE_INTERVAL while `scanning`): the thermostat, the danger level and the area's alarm, breach detection,
 /// the cycle's fill and the looping alarm. It stops once there is nothing left to do.
-/obj/machinery/alarm/proc/scan_room(datum/act/A)
+/obj/machinery/alarm/proc/scan_room(datum/act/A) as null
+	var/scan_start = TICK_USAGE
 	if(!controls_room())
 		if(observes_room())
 			observe_room()
@@ -474,13 +500,21 @@ CAPABILITIES(/obj/machinery/alarm)
 
 	var/old_level = danger_level
 	var/old_pressurelevel = pressure_dangerlevel
-	set_danger_level(room_danger(S.pressure, S.temperature, partials))
-	pressure_dangerlevel = tlv_level("pressure", S.pressure)
+	var/pressure_band = tlv_level("pressure", S.pressure)
+	var/measured_danger = room_danger(S.pressure, S.temperature, partials, pressure_band)
+	set_danger_level(measured_danger)
+	pressure_dangerlevel = pressure_band
+	KM_SLOW_INNER(scan_start, "alarm sample and thermostat")
+	scan_start = TICK_USAGE
 	if(old_level != danger_level)
 		apply_danger_level(danger_level)
+	KM_SLOW_INNER(scan_start, "alarm area transition and broadcast")
+	scan_start = TICK_USAGE
 	if(old_pressurelevel != pressure_dangerlevel && breach_detected(S.pressure))
 		set_mode(AALARM_MODE_OFF)
 		apply_mode()
+	KM_SLOW_INNER(scan_start, "alarm breach commands")
+	scan_start = TICK_USAGE
 	if(SScontracts && (old_level != danger_level || old_pressurelevel != pressure_dangerlevel))
 		contract_atmos_revision++
 		emit_contract_event(CONTRACT_EVENT_ATMOS_SERVICE_CHANGED, list(
@@ -498,13 +532,16 @@ CAPABILITIES(/obj/machinery/alarm)
 	if(mode == AALARM_MODE_CYCLE && S.pressure < ONE_ATMOSPHERE * 0.05)
 		set_mode(AALARM_MODE_FILL)
 		apply_mode()
+	KM_SLOW_INNER(scan_start, "alarm contract and cycle")
+	scan_start = TICK_USAGE
 	update_soundloop()
-	last_signature = room_signature(S.pressure, S.temperature, partials)
+	KM_SLOW_INNER(scan_start, "alarm sound")
+	last_signature = room_signature(S.pressure, S.temperature, partials, measured_danger, pressure_band)
 	set_scanning(FALSE) // a working thermostat is woken by its stop band (room_signature())
 
 /// What the thermostat does now: it starts once the air is 2 K off the target, stops within half a kelvin of it, and never works a near vacuum
 /// or an unsafe target (`allowed`). Its heat pump (CAPABILITIES) moves the heat.
-/obj/machinery/alarm/proc/thermostat_state(datum/gas_sample/S, allowed)
+/obj/machinery/alarm/proc/thermostat_state(datum/gas_sample/S, allowed as num) as num
 	var/gap = target_temperature - S.temperature
 	if(regulating_temperature == GAS_HEATER_IDLE)
 		if(allowed && abs(gap) > 2 && S.pressure >= 1)
@@ -515,7 +552,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	return gap < 0 ? GAS_HEATER_COOLING : GAS_HEATER_HEATING
 
 /// The looping alarm sounds while the room or the area is in danger and the alarm works.
-/obj/machinery/alarm/proc/update_soundloop()
+/obj/machinery/alarm/proc/update_soundloop() as null
 	atmoswarn = danger_level > 0 || alarm_area?.atmosalm
 	if(operable() && atmoswarn)
 		if(!soundloop)
@@ -525,7 +562,7 @@ CAPABILITIES(/obj/machinery/alarm)
 		soundloop?.stop()
 
 /// The thermostat starts or stops: it draws its power and clicks.
-/obj/machinery/alarm/proc/thermostat_changed(datum/act/A)
+/obj/machinery/alarm/proc/thermostat_changed(datum/act/A) as null
 	var/old_state = announced_regulating
 	announced_regulating = regulating_temperature
 	if(old_state == regulating_temperature)
@@ -540,10 +577,10 @@ CAPABILITIES(/obj/machinery/alarm)
 	play_sfx(src, SFX_MACHINES_CLICK)
 
 /// Whether this alarm thinks the room is breached: the pressure fell into the red, and nothing here is siphoning on purpose.
-/obj/machinery/alarm/proc/breach_detected(pressure)
+/obj/machinery/alarm/proc/breach_detected(pressure as num) as num
 	if(!breach_detection)
 		return FALSE
-	var/list/band = TLV["pressure"]
+	var/list/band /*: list(num) */ = TLV["pressure"]
 	return pressure <= band[1] && !(mode == AALARM_MODE_PANIC || mode == AALARM_MODE_CYCLE)
 
 // ---- what it shows ----
@@ -570,18 +607,18 @@ CAPABILITIES(/obj/machinery/alarm)
 		if(0)
 			look.state("alarm_0")
 			look.glow(is_main ? "alarm_ov0" : "alarm_ovP")
-			look.glow(2, 0.25, is_main ? "#03A728" : "#0033FF")
+			look.glow(1.5, 1, is_main ? "#03A728" : "#0033FF")
 		if(1)
 			look.state("alarm_2") //yes, alarm2 is yellow alarm
 			look.glow("alarm_ov2")
-			look.glow(2, 0.25, "#EC8B2F")
+			look.glow(1.5, 1, "#EC8B2F")
 		if(2)
 			look.state("alarm_1")
 			look.glow("alarm_ov1")
-			look.glow(2, 0.25, "#DA0205")
+			look.glow(1.5, 1, "#DA0205")
 
 /// Its power or condition changed: the area may need another main alarm, its scan its first look, its loop its silence.
-/obj/machinery/alarm/proc/power_changed(datum/act/A)
+/obj/machinery/alarm/proc/power_changed(datum/act/A) as null
 	if(!alarm_area)
 		return
 	if(!alarm_area.main_air_alarm_is_operating())
@@ -590,12 +627,12 @@ CAPABILITIES(/obj/machinery/alarm)
 	update_soundloop()
 
 /// The power wires shorted the alarm or gave it back: the area's alarms show it.
-/obj/machinery/alarm/proc/shorted_changed(datum/act/A)
+/obj/machinery/alarm/proc/shorted_changed(datum/act/A) as null
 	alarm_area?.air_alarms_refresh()
 	rescan()
 
 /// Elected the area's main alarm: it scans the room.
-/obj/machinery/alarm/proc/became_main(datum/act/A)
+/obj/machinery/alarm/proc/became_main(datum/act/A) as null
 	rescan()
 
 // ---- the radio ----
@@ -618,14 +655,15 @@ CAPABILITIES(/obj/machinery/alarm)
 	alarm_area.air_device_register(dev_type, id_tag) // the area names it (a device registers itself; one from elsewhere joins here)
 	alarm_area.air_device_report(dev_type, id_tag, signal.data)
 
-/obj/machinery/alarm/proc/set_frequency(new_frequency)
+/obj/machinery/alarm/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, AIRALARM_AREA_FILTER(RADIO_TO_AIRALARM, area_uid)))
 
 /// Sends `command` to the device tagged `target`. FALSE with no radio.
-/obj/machinery/alarm/proc/send_signal(target, list/command)
-	if(!radio_connection())
+/obj/machinery/alarm/proc/send_signal(target, list/command) as num
+	var/datum/radio_frequency/channel = radio_connection()
+	if(!channel)
 		return FALSE
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
@@ -633,15 +671,15 @@ CAPABILITIES(/obj/machinery/alarm)
 	signal.data = command
 	signal.data["tag"] = target
 	signal.data["sigtype"] = "command"
-	radio_connection().post_signal(src, signal, AIRALARM_AREA_FILTER(RADIO_FROM_AIRALARM, area_uid))
+	channel.post_signal(src, signal, AIRALARM_AREA_FILTER(RADIO_FROM_AIRALARM, area_uid))
 	return TRUE
 
 /// Every alarm of the area takes this one's mode, and the area's devices are commanded for it.
-/obj/machinery/alarm/proc/apply_mode()
+/obj/machinery/alarm/proc/apply_mode() as null
 	for(var/obj/machinery/alarm/AA as anything in alarm_area.air_alarms)
 		AA.set_mode(mode)
-	var/list/scrubbers = alarm_area.air_device_names(AREA_AIR_SCRUBBER)
-	var/list/vents = alarm_area.air_device_names(AREA_AIR_VENT)
+	var/list/scrubbers /*: list(text = text) */ = alarm_area.air_device_names(AREA_AIR_SCRUBBER)
+	var/list/vents /*: list(text = text) */ = alarm_area.air_device_names(AREA_AIR_VENT)
 	switch(mode)
 		if(AALARM_MODE_SCRUBBING)
 			for(var/device_id in scrubbers)
@@ -670,11 +708,11 @@ CAPABILITIES(/obj/machinery/alarm)
 				send_signal(device_id, list("power" = 0))
 
 /// The room's danger changed: the area's alarm follows (unless this alarm only monitors).
-/obj/machinery/alarm/proc/apply_danger_level(new_danger_level)
+/obj/machinery/alarm/proc/apply_danger_level(new_danger_level as num) as null
 	if(report_danger_level && alarm_area.atmosalert(new_danger_level, src))
 		post_alert(new_danger_level)
 
-/obj/machinery/alarm/proc/post_alert(alert_level)
+/obj/machinery/alarm/proc/post_alert(alert_level as num) as null
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(alarm_frequency)
 	if(!frequency)
 		return
@@ -691,19 +729,19 @@ CAPABILITIES(/obj/machinery/alarm)
 		alert_signal.data["alert"] = "clear"
 	frequency.post_signal(src, alert_signal)
 
-/obj/machinery/alarm/proc/atmos_reset()
+/obj/machinery/alarm/proc/atmos_reset() as null
 	if(alarm_area.atmosalert(0, src))
 		apply_danger_level(0)
 
 // ---- the window ----
 
 /// It works: not broken, powered.
-/obj/machinery/alarm/proc/alarm_works(datum/act/A)
+/obj/machinery/alarm/proc/alarm_works(datum/act/A) /*returns: path*/
 	return (operable()) ? null : MSG(machine/inoperable)
 
 /// The window's buttons answer: the alarm is not shorted, a silicon's AI control is not cut, and a remote console lets the actor in.
 
-/obj/machinery/alarm/proc/controls_unreachable_reason(datum/act/op/A)
+/obj/machinery/alarm/proc/controls_unreachable_reason(datum/act/op/A) /*returns: path*/
 	if(shorted)
 		return /datum/msg/alarm/unresponsive
 	if(aidisabled && (A.authority & AUTH_REMOTE_ACCESS))
@@ -714,7 +752,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	return null
 
 /// The window's lock button is a silicon's (over a link the alarm lets in) or an admin ghost's.
-/obj/machinery/alarm/proc/works_lock_by_window(datum/act/op/A)
+/obj/machinery/alarm/proc/works_lock_by_window(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	if(remote_link_allowed(A))
 		return null
@@ -747,6 +785,8 @@ CAPABILITIES(/obj/machinery/alarm)
 	environment_data.Add(list(list("name" = "Temperature", "value" = S.temperature, "unit" = "K ([round(S.temperature - T0C, 0.1)]C)", "danger_level" = tlv_level("temperature", S.temperature))))
 	for(var/gas_id in S.gas_ids())
 		if(!(gas_id in TLV))
+			var/hazard = (GLOB.gas_data.flags[gas_id] & XGM_GAS_CONTAMINANT) || (gas_id in trace_gas)
+			environment_data.Add(list(list("name" = GLOB.gas_data.name[gas_id] || gas_id, "value" = S.share(gas_id) * 100, "unit" = "%", "danger_level" = hazard ? tlv_level("other", S.partial_pressure(gas_id)) : 0)))
 			continue
 		environment_data.Add(list(list("name" = gas_id, "value" = S.share(gas_id) * 100, "unit" = "%", "danger_level" = tlv_level(gas_id, S.partial_pressure(gas_id)))))
 
@@ -807,7 +847,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	modes[++modes.len] = list("name" = "Fill - Shuts off scrubbers and opens vents", 	"mode" = AALARM_MODE_FILL,			"selected" = mode == AALARM_MODE_FILL, 			"danger" = 0)
 	modes[++modes.len] = list("name" = "Off - Shuts off vents and scrubbers", 			"mode" = AALARM_MODE_OFF,			"selected" = mode == AALARM_MODE_OFF, 			"danger" = 0)
 	var/list/thresholds = list()
-	var/static/list/gas_names = list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4, "other")	//Gas ids made to match code\defines\gases.dm
+	var/static/list/gas_names /*: list(text) */ = list(GAS_O2, GAS_CO2, GAS_PHORON, GAS_CH4, "other")	//Gas ids made to match code\defines\gases.dm
 	for(var/env in gas_names + list("pressure", "temperature"))
 		var/list/settings = list()
 		var/list/band = TLV[env]
@@ -817,37 +857,37 @@ CAPABILITIES(/obj/machinery/alarm)
 	data["thresholds"] = thresholds
 	return data
 
-/obj/machinery/alarm/proc/ui_set_rcon(datum/act/op/A, rcon)
+/obj/machinery/alarm/proc/ui_set_rcon(datum/act/op/A, rcon as num) as num
 	for(var/obj/machinery/alarm/AA as anything in alarm_area.air_alarms)
 		AA.set_rcon_setting(rcon)
 	return OP_OK
 
-/obj/machinery/alarm/proc/thermostat_max(datum/act/A)
-	var/list/band = TLV["temperature"]
+/obj/machinery/alarm/proc/thermostat_max(datum/act/A) as num
+	var/list/band /*: list(num) */ = TLV["temperature"]
 	return min(band[3] - T0C, MAX_TEMPERATURE)
 
-/obj/machinery/alarm/proc/thermostat_min(datum/act/A)
-	var/list/band = TLV["temperature"]
+/obj/machinery/alarm/proc/thermostat_min(datum/act/A) as num
+	var/list/band /*: list(num) */ = TLV["temperature"]
 	return max(band[2] - T0C, MIN_TEMPERATURE)
 
-/obj/machinery/alarm/proc/thermostat_default(datum/act/A)
+/obj/machinery/alarm/proc/thermostat_default(datum/act/A) as num
 	return target_temperature - T0C
 
-/obj/machinery/alarm/proc/thermostat_question(datum/act/A)
+/obj/machinery/alarm/proc/thermostat_question(datum/act/A) as text
 	return "What temperature would you like the system to mantain? (Capped between [thermostat_min(A)] and [thermostat_max(A)]C)"
 
 /// The thermostat's answer (clamped to the safe band by the question) sets every alarm of the area.
-/obj/machinery/alarm/proc/thermostat_answered(datum/act/op/A)
-	var/datum/prompt/number/R = A.answer
+/obj/machinery/alarm/proc/thermostat_answered(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!isnum(R?.value))
 		return OP_OK
 	for(var/obj/machinery/alarm/AA as anything in alarm_area.air_alarms)
-		AA.set_target_temperature(R.value + T0C)
+		AA.set_target_temperature(num_or_null(R.value) + T0C)
 		AA.rescan()
 	return OP_OK
 
 /// A switch of one of the area's devices: sent to it as the radio command of the button's name.
-/obj/machinery/alarm/proc/ui_device_setting(datum/act/op/A, id_tag, val)
+/obj/machinery/alarm/proc/ui_device_setting(datum/act/op/A, id_tag, val) as num
 	var/action = A.window_action()
 	switch(action)
 		if("excheck")
@@ -858,32 +898,32 @@ CAPABILITIES(/obj/machinery/alarm)
 			send_signal(id_tag, list("[action]" = val))
 	return OP_OK
 
-/obj/machinery/alarm/proc/ui_set_pressure(datum/act/op/A, id_tag, value)
+/obj/machinery/alarm/proc/ui_set_pressure(datum/act/op/A, id_tag as text, value as num) as num
 	if(!isnull(value))
 		send_signal(id_tag, list("[A.window_action()]" = value))
 	return OP_OK
 
-/obj/machinery/alarm/proc/ui_reset_pressure(datum/act/op/A, id_tag)
+/obj/machinery/alarm/proc/ui_reset_pressure(datum/act/op/A, id_tag as text) as num
 	send_signal(id_tag, list("[A.window_action()]" = TRUE))
 	return OP_OK
 
 /// The threshold button names a band the alarm has.
-/obj/machinery/alarm/proc/threshold_known(datum/act/op/A)
+/obj/machinery/alarm/proc/threshold_known(datum/act/op/A) /*returns: path*/
 	return (islist(TLV[A.args?["env"]])) ? null : MSG(alarm/no_such_threshold)
 
-/obj/machinery/alarm/proc/threshold_title(datum/act/op/A)
+/obj/machinery/alarm/proc/threshold_title(datum/act/op/A) as text
 	return "[A.args?["var"]]"
 
-/obj/machinery/alarm/proc/threshold_question(datum/act/op/A)
+/obj/machinery/alarm/proc/threshold_question(datum/act/op/A) as text
 	return "New [A.args?["var"]] for [A.args?["env"]]:"
 
-/obj/machinery/alarm/proc/threshold_default(datum/act/op/A)
+/obj/machinery/alarm/proc/threshold_default(datum/act/op/A) as num
 	var/list/band = TLV[A.args?["env"]]
 	return band?[A.args?["var"]]
 
 /// The answered threshold (negative: off) is set, its band kept in order, and the band copied to every alarm of the area.
-/obj/machinery/alarm/proc/threshold_answered(datum/act/op/A, env, index)
-	var/datum/prompt/number/R = A.answer
+/obj/machinery/alarm/proc/threshold_answered(datum/act/op/A, env, index) as num
+	var/datum/request/R = A.answer
 	if(!isnum(R?.value) || !islist(TLV[env]))
 		return OP_OK
 	var/list/band = TLV[env].Copy() // the alarm's table may be its type's shared one: the band is edited as a copy and written whole
@@ -895,7 +935,7 @@ CAPABILITIES(/obj/machinery/alarm)
 	return OP_OK
 
 /// Keeps a band (a copy, list(red min, yellow min, yellow max, red max)) in order after `changed_threshold` moved: the others follow it.
-/obj/machinery/alarm/proc/clamp_tlv_values(list/selected, changed_threshold)
+/obj/machinery/alarm/proc/clamp_tlv_values(list/selected, changed_threshold) as null
 	var/value = selected[changed_threshold]
 	for(var/i in 1 to 4)
 		if(i < changed_threshold && selected[i] > value)
@@ -903,60 +943,60 @@ CAPABILITIES(/obj/machinery/alarm)
 		else if(i > changed_threshold && selected[i] < value)
 			selected[i] = value
 
-/obj/machinery/alarm/proc/ui_set_mode(datum/act/op/A, new_mode)
+/obj/machinery/alarm/proc/ui_set_mode(datum/act/op/A, new_mode as num) as num
 	set_mode(new_mode)
 	apply_mode()
 	rescan()
 	return OP_OK
 
-/obj/machinery/alarm/proc/ui_raise_alarm(datum/act/op/A)
+/obj/machinery/alarm/proc/ui_raise_alarm(datum/act/op/A) as num
 	if(alarm_area.atmosalert(2, src))
 		apply_danger_level(2)
 	return OP_OK
 
-/obj/machinery/alarm/proc/ui_reset_alarm(datum/act/op/A)
+/obj/machinery/alarm/proc/ui_reset_alarm(datum/act/op/A) as num
 	atmos_reset()
 	return OP_OK
 
 // ---- the panel and the wires ----
 
 /// The wirecutters at the open panel cut the alarm out of the wall: its frame and board stay, with five lengths of cable.
-/obj/machinery/alarm/proc/cut_out(datum/act/op/A)
+/obj/machinery/alarm/proc/cut_out(datum/act/op/A) as num
 	new /obj/item/stack/cable_coil(get_turf(src), 5)
 	dismantle()
 	return OP_OK
 
-/obj/machinery/alarm/proc/wire_lights()
+/obj/machinery/alarm/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The Air Alarm is [lock_locked(src) ? "locked." : "unlocked."]",
 		"The Air Alarm is [(shorted || ((power_lost() || broken_now()))) ? "offline." : "working properly!"]",
 		"The 'AI control allowed' light is [aidisabled ? "off" : "on"].")
 
 /// The ID wire cut locks the interface.
-/obj/machinery/alarm/proc/wire_was_cut(datum/act/A)
+/obj/machinery/alarm/proc/wire_was_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(N.wire == WIRE_IDSCAN && !N.mended)
 		cap_key_set(src, LOCK_LOCKED, TRUE, null)
 
 /// The syphon wire cut panics the vents.
-/obj/machinery/alarm/proc/syphon_wire_cut(datum/act/A)
+/obj/machinery/alarm/proc/syphon_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(!N.mended)
 		set_mode(AALARM_MODE_PANIC)
 		apply_mode()
 
 /// The syphon wire pulsed swaps scrubbing and panic.
-/obj/machinery/alarm/proc/syphon_wire_pulsed(datum/act/A)
+/obj/machinery/alarm/proc/syphon_wire_pulsed(datum/act/A) as null
 	set_mode(mode == AALARM_MODE_SCRUBBING ? AALARM_MODE_PANIC : AALARM_MODE_SCRUBBING)
 	apply_mode()
 
 /// The alarm wire cut raises the area's atmos alarm.
-/obj/machinery/alarm/proc/alarm_wire_cut(datum/act/A)
+/obj/machinery/alarm/proc/alarm_wire_cut(datum/act/A) as null
 	if(alarm_area.atmosalert(2, src))
 		post_alert(2)
 
 /// The alarm wire pulsed clears it.
-/obj/machinery/alarm/proc/alarm_wire_pulsed(datum/act/A)
+/obj/machinery/alarm/proc/alarm_wire_pulsed(datum/act/A) as null
 	if(alarm_area.atmosalert(0, src))
 		post_alert(0)
 
@@ -981,7 +1021,7 @@ CAPABILITIES(/datum/air_alarm_remote)
 
 /// The console lets the actor of `A` work the alarm: a silicon's link the alarm lets in, the console's own access, an emagged console, remote
 /// control always on (or on in an emergency), or the chief engineer's access.
-/datum/air_alarm_remote/proc/allows(datum/act/op/A)
+/datum/air_alarm_remote/proc/allows(datum/act/op/A) as num
 	var/mob/user = A?.actor
 	if(!user || !alarm || !console)
 		return FALSE
@@ -1000,12 +1040,12 @@ CAPABILITIES(/datum/air_alarm_remote)
 #undef MIN_TEMPERATURE
 
 /// A wall-mounted air alarm the map did not offset sits on the wall it faces.
-/obj/machinery/alarm/proc/roll_wall_offset(datum/roller/R)
+/obj/machinery/alarm/proc/roll_wall_offset(datum/roller/R) as /list /*returns: list(num)*/
 	if(!pixel_x && !pixel_y)
 		offset_airalarm()
 	return list(pixel_x, pixel_y)
 
-/obj/machinery/alarm/proc/roll_alarm_name(datum/roller/R)
+/obj/machinery/alarm/proc/roll_alarm_name(datum/roller/R) as text
 	if(name != "alarm")
 		return name
 	var/area/A = get_area(src)

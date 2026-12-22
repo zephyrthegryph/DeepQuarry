@@ -39,5 +39,5 @@
 CAPABILITIES(/obj/item/organ/internal/spleen/skrell)
 	after_init(0, then(PROC_REF(skrell_spleen_scale)))
 
-/obj/item/organ/internal/spleen/skrell/proc/skrell_spleen_scale(datum/act/timer/A)
+/obj/item/organ/internal/spleen/skrell/proc/skrell_spleen_scale(datum/act/timer/A) as null
 	adjust_scale(0.8,0.7)

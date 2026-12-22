@@ -7,16 +7,16 @@ MSG_DEF_SELF(shadekin_ability/not_dark, "you can only trigger Dark Respite in th
 MSG_DEF_SELF(shadekin_ability/respite_cooldown, "you can't use that so soon after an emergency warp")
 MSG_DEF_SELF(shadekin_ability/respite_forced, "you cannot manually end a Dark Respite triggered by an emergency warp")
 
-/mob/living/proc/ability_in_dark_respite_area(datum/act/op/A)
+/mob/living/proc/ability_in_dark_respite_area(datum/act/op/A) /*returns: path*/
 	return (istype(get_area(src), /area/shadekin)) ? null : /datum/msg/req_failed
 
-/mob/living/proc/ability_respite_not_cooling_down(datum/act/op/A)
+/mob/living/proc/ability_respite_not_cooling_down(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && !SK.in_dark_respite) ? null : /datum/msg/req_failed
 
 /// A Dark Respite that an emergency warp triggered can't be manually ended; one the player started can. Always TRUE when no respite is running
 /// (there's nothing to end - ability_dark_respite then starts a fresh one).
-/mob/living/proc/ability_respite_endable(datum/act/op/A)
+/mob/living/proc/ability_respite_endable(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return /datum/msg/req_failed
@@ -25,7 +25,7 @@ MSG_DEF_SELF(shadekin_ability/respite_forced, "you cannot manually end a Dark Re
 	return (!!SK.manual_respite) ? null : /datum/msg/req_failed
 
 /// Toggles Dark Respite: ends a running one, or starts one.
-/mob/living/proc/ability_dark_respite(datum/act/op/A)
+/mob/living/proc/ability_dark_respite(datum/act/op/A) as num
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return OP_FAILED
@@ -88,9 +88,9 @@ MSG_DEF_SELF(shadekin_ability/respite_forced, "you cannot manually end a Dark Re
 
 /// The Dark numbs pain and fights infection; a fed body rebuilds blood.
 /// Swaps between static tables, so the factors only recompute on a change.
-/datum/body_effect/dark_respite/proc/update_respite_factors(mob/living/L, in_dark, fed)
-	var/static/alist/dark_fed = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER, STAT_BLOOD_REGEN = 5)
-	var/static/alist/dark_hungry = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER)
-	var/static/alist/light_fed = alist(STAT_BLOOD_REGEN = 5)
-	var/alist/wanted = in_dark ? (fed ? dark_fed : dark_hungry) : (fed ? light_fed : null)
+/datum/body_effect/dark_respite/proc/update_respite_factors(mob/living/L, in_dark as num, fed as num) as null
+	var/static/alist/dark_fed /*: alist(num = num) */ = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER, STAT_BLOOD_REGEN = 5)
+	var/static/alist/dark_hungry /*: alist(num = num) */ = alist(STAT_PAIN_IMMUNITY = 1, STAT_ANTIMICROBIAL = ANTIBIO_SUPER)
+	var/static/alist/light_fed /*: alist(num = num) */ = alist(STAT_BLOOD_REGEN = 5)
+	var/alist/wanted /*: alist(num = num) */ = in_dark ? (fed ? dark_fed : dark_hungry) : (fed ? light_fed : null)
 	L.set_body_effect_factors(type, wanted)

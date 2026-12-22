@@ -17,21 +17,21 @@ CAPABILITIES(/obj/item/fixture_input_probe)
 	tooltip(PROC_REF(tip))
 	op("poke", hand(), label("Poke"), then(PROC_REF(poked)))
 
-/obj/item/fixture_input_probe/proc/clicked(datum/act/input/A)
+/obj/item/fixture_input_probe/proc/clicked(datum/act/input/A) as null
 	clicked_by = A.actor
 
-/obj/item/fixture_input_probe/proc/dragged(datum/act/input/A)
+/obj/item/fixture_input_probe/proc/dragged(datum/act/input/A) as null
 	dropped_on = A.over
 	dragged_by = A.actor
 
-/obj/item/fixture_input_probe/proc/hovered(datum/act/input/A)
+/obj/item/fixture_input_probe/proc/hovered(datum/act/input/A) as null
 	LAZYADD(hovers, A.entered)
 
-/obj/item/fixture_input_probe/proc/tip(mob/user)
+/obj/item/fixture_input_probe/proc/tip(mob/user) as /list
 	tip_for = user
 	return list("Probe", "a probe")
 
-/obj/item/fixture_input_probe/proc/poked(datum/act/op/A)
+/obj/item/fixture_input_probe/proc/poked(datum/act/op/A) as null
 	pokes++
 
 /// A click bound to an op key: the click performs the op with the clicking mob as its actor.
@@ -77,10 +77,10 @@ CAPABILITIES(/obj/item/fixture_input_layer)
 	click_on(PROC_REF(base_click))
 	drag_over(PROC_REF(drag_watched))
 
-/obj/item/fixture_input_layer/proc/base_click(datum/act/input/A)
+/obj/item/fixture_input_layer/proc/base_click(datum/act/input/A) as null
 	base_clicks++
 
-/obj/item/fixture_input_layer/proc/drag_watched(datum/act/input/A)
+/obj/item/fixture_input_layer/proc/drag_watched(datum/act/input/A) as text
 	dragged_over = A.over
 	return INPUT_FALLTHROUGH
 
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/fixture_input_layer)
 CAPABILITIES(/obj/item/fixture_input_layer/sub)
 	click_on(PROC_REF(sub_click))
 
-/obj/item/fixture_input_layer/sub/proc/sub_click(datum/act/input/A)
+/obj/item/fixture_input_layer/sub/proc/sub_click(datum/act/input/A) as text
 	sub_clicks++
 	return INPUT_FALLTHROUGH
 

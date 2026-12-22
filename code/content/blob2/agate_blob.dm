@@ -36,14 +36,14 @@
 
 	spore_type = /mob/living/simple_mob/blob/spore/infesting
 
-/datum/blob_type/living_agate/on_received_damage(obj/structure/blob/B, damage, damage_type, mob/living/attacker)
-	if(damage > 0 && attacker && get_dist(B, attacker) <= 1)
+/datum/blob_type/living_agate/on_received_damage(obj/structure/blob/B, damage as num, damage_type as text, mob/living/attacker)
+	if(damage > 0 && attacker && exterior_dist(B, attacker) <= 1)
 		B.visible_message(span_danger("The [name] retaliates, lashing out at \the [attacker]!"))
 		B.blob_attack_animation(attacker, B.overmind)
 		attacker.blob_act(B)
 	return ..()
 
-/datum/blob_type/living_agate/on_attack(obj/structure/blob/B, mob/living/victim, def_zone)
+/datum/blob_type/living_agate/on_attack(obj/structure/blob/B, mob/living/victim, def_zone as text)
 	victim.electrocute_act(10, src, 1, def_zone)
 
 /datum/blob_type/living_agate/on_spore_death(mob/living/simple_mob/blob/spore/S)

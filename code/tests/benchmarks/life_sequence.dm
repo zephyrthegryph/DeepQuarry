@@ -29,12 +29,12 @@
 
 /// A mob-shaped entity: what the gates read, and which steps have work.
 /datum/life_bench_mob
-	var/placed = TRUE
-	var/alive = TRUE
+	var/placed = TRUE as num
+	var/alive = TRUE as num
 	var/stasis = FALSE
 	var/counter = 0
 	/// Step index -> TRUE while that step has work.
-	var/list/busy
+	var/list/busy //: list(num)
 
 /datum/life_bench_mob/New(list/busy)
 	..()
@@ -49,10 +49,10 @@
 	/// 0: ungated. 1: placed. 2: placed and alive. 3: placed and the status step's result.
 	var/gate = 0
 
-/datum/life_bench_ref_step/proc/perform(datum/life_bench_mob/E, datum/life_bench_ref_frame/F)
+/datum/life_bench_ref_step/proc/perform(datum/life_bench_mob/E, datum/life_bench_ref_frame/F) as null
 	E.counter++
 
-/datum/life_bench_ref_step/proc/idle(datum/life_bench_mob/E)
+/datum/life_bench_ref_step/proc/idle(datum/life_bench_mob/E) as num
 	return !E.busy[idx]
 
 /datum/life_bench_ref_step/status/perform(datum/life_bench_mob/E, datum/life_bench_ref_frame/F)
@@ -62,13 +62,13 @@
 
 /datum/life_bench_ref_frame
 	var/datum/life_bench_mob/entity
-	var/placed
-	var/alive
+	var/placed //: num|null
+	var/alive //: num|null
 	var/alive_known = FALSE
-	var/status_ok
+	var/status_ok //: num|null
 
 /// The reference runner's steps, in the same order and with the same gates as the sequence's table.
-/proc/life_bench_ref_steps()
+/proc/life_bench_ref_steps() as /list
 	var/static/list/steps
 	if(steps)
 		return steps
@@ -82,7 +82,7 @@
 	return steps
 
 /// One reference frame of `E`: every awake step, gated, put to sleep by its idle().
-/proc/life_bench_ref_frame(datum/life_bench_mob/E, list/asleep, datum/life_bench_ref_frame/F)
+/proc/life_bench_ref_frame(datum/life_bench_mob/E, list/asleep, datum/life_bench_ref_frame/F) as null
 	F.entity = E
 	F.placed = E.placed
 	F.alive_known = FALSE
@@ -136,7 +136,7 @@
 
 /datum/seq_frame/bench_life
 	var/stasis = FALSE
-	var/status_ok
+	var/status_ok //: num|null
 
 /datum/seq_frame/bench_life/begin()
 	var/datum/life_bench_mob/M = entity
@@ -148,11 +148,11 @@
 	stasis = FALSE
 	status_ok = null
 
-/datum/seq_frame/bench_life/proc/placed()
+/datum/seq_frame/bench_life/proc/placed() as num
 	var/datum/life_bench_mob/M = entity
 	return M.placed
 
-/datum/seq_frame/bench_life/proc/alive()
+/datum/seq_frame/bench_life/proc/alive() as num
 	var/datum/life_bench_mob/M = entity
 	return M.alive
 
@@ -195,7 +195,7 @@
 		seq_step(PROC_REF(bl_30), after = LB_TAIL, should_run = PROC_REF(bl_30_due)),
 	)
 
-#define LB_STEP(N) /datum/life_bench_mob/proc/bl_##N(datum/seq_frame/bench_life/F) { counter++ }; /datum/life_bench_mob/proc/bl_##N##_due() { return busy[N] }
+#define LB_STEP(N) /datum/life_bench_mob/proc/bl_##N(datum/seq_frame/bench_life/F) as null { counter++ }; /datum/life_bench_mob/proc/bl_##N##_due() as num { return busy[N] }
 LB_STEP(1)
 LB_STEP(2)
 LB_STEP(3)
@@ -228,12 +228,12 @@ LB_STEP(30)
 #undef LB_STEP
 
 /// The status step.
-/datum/life_bench_mob/proc/bl_18(datum/seq_frame/bench_life/F)
+/datum/life_bench_mob/proc/bl_18(datum/seq_frame/bench_life/F) as null
 	F.status_ok = TRUE
 	F.forget("alive")
 	counter++
 
-/datum/life_bench_mob/proc/bl_18_due()
+/datum/life_bench_mob/proc/bl_18_due() as num
 	return busy[18]
 
 // ---------------------------------------------------------------- the scenario
@@ -268,7 +268,7 @@ LB_STEP(30)
 	detail("life_sequence", table)
 
 /// One shape: `n` mobs on the sequence and on the reference runner, `rounds` timed rounds (runner, then scheduled).
-/datum/benchmark/life_sequence/proc/measure(shape, n, rounds)
+/datum/benchmark/life_sequence/proc/measure(shape as text, n as num, rounds) as /list
 	var/datum/sequence/SQ = sequence_def(/datum/sequence/bench_life)
 	var/list/seq_mobs = list()
 	var/list/ref_mobs = list()
@@ -334,7 +334,7 @@ LB_STEP(30)
 	SQ.work = null
 
 /// Which steps have work in `shape`: all, one in three, none.
-/datum/benchmark/life_sequence/proc/busy_list(shape)
+/datum/benchmark/life_sequence/proc/busy_list(shape as text) as /list
 	. = new /list(LB_STEPS)
 	var/list/L = .
 	for(var/i in 1 to LB_STEPS)

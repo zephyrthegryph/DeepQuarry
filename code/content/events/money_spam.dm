@@ -12,7 +12,7 @@ CAPABILITIES(/datum/event/pda_spam)
 	COOLDOWN_START(src, spam_cooldown, 5 MINUTES)
 	pick_message_server()
 
-/datum/event/pda_spam/proc/pick_message_server()
+/datum/event/pda_spam/proc/pick_message_server() as null
 	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		if(MS.active)
 			rel_set(src, nameof(useMS), MS)
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/event/pda_spam)
 	if(useMS())
 		if(prob(5))
 			var/obj/item/pda/P
-			var/list/viables = list()
+			var/list/viables /*: list(/obj/item/pda) */ = list()
 			for(var/obj/item/pda/check_pda in REGISTRY_MEMBERS(REGISTRY_PDAS))
 				if (!check_pda.owner || check_pda == src || check_pda.hidden)
 					continue

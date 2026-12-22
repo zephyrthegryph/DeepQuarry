@@ -40,7 +40,7 @@
 				turfs += F
 			// Fixes event
 
-	var/list/spawn_types = list()
+	var/list/spawn_types /*: list(path /atom/movable) */ = list()
 	var/min_number
 	var/max_number
 	vermin = rand(0,2)
@@ -63,7 +63,7 @@
 			vermstring = "spiders"
 
 		if(VERM_MOTHROACH)
-			spawn_types = /mob/living/simple_mob/animal/passive/mothroach
+			spawn_types = list(/mob/living/simple_mob/animal/passive/mothroach)
 			min_number = 1
 			max_number = 3
 			vermstring = "mothroaches"
@@ -82,7 +82,7 @@
 			var/spawn_type = pick(spawn_types)
 			new spawn_type(T)
 
-/datum/event/infestation/proc/get_spawn_area() //adding this so maps can override areas if needed
+/datum/event/infestation/proc/get_spawn_area() /*returns: path*/ //adding this so maps can override areas if needed
 	var/spawn_area_type
 	switch(location)
 		if(LOC_KITCHEN)

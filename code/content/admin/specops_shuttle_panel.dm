@@ -1,10 +1,10 @@
 // Special Operations Shuttle console — structured TGUI.
 
 /// The console requires its actor to have access, preserving the original refusal.
-/obj/machinery/computer/specops_shuttle/proc/lets_in_holds(datum/act/op/A)
+/obj/machinery/computer/specops_shuttle/proc/lets_in_holds(datum/act/op/A) as text
 	return allowed(A.actor) ? null : "access denied"
 
-/obj/machinery/computer/specops_shuttle/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/specops_shuttle/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	tgui_interact(user)
@@ -22,7 +22,7 @@ CAPABILITIES(/obj/machinery/computer/specops_shuttle)
 
 /// /obj/machinery/computer/specops_shuttle's window data.
 /obj/machinery/computer/specops_shuttle/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	if(temp)
 		data["status_message"] = temp
 		return data
@@ -37,12 +37,12 @@ CAPABILITIES(/obj/machinery/computer/specops_shuttle)
 		data["destination"] = station_name()
 	return data
 
-/obj/machinery/computer/specops_shuttle/proc/ui_act_send_to_dock(datum/act/op/A)
+/obj/machinery/computer/specops_shuttle/proc/ui_act_send_to_dock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	specops_send_to_dock(user)
 	return TRUE
 
-/obj/machinery/computer/specops_shuttle/proc/ui_act_send_to_station(datum/act/op/A)
+/obj/machinery/computer/specops_shuttle/proc/ui_act_send_to_station(datum/act/op/A) as num
 	var/mob/user = A.actor
 	specops_send_to_station(user)
 	return TRUE

@@ -10,14 +10,14 @@
 
 /obj/item/mecha_parts/mecha_equipment/wormhole_generator/action(atom/target)
 	if(!action_checks(target) || src.loc.z == 2) return
-	var/list/theareas = list()
-	for(var/area/AR in orange(100, chassis))
+	var/list/theareas /*: list(/area) */ = list()
+	for(var/area/AR in exterior_orange(100, chassis))
 		if(AR in theareas) continue
 		theareas += AR
 	if(!theareas.len)
 		return
 	var/area/thearea = pick(theareas)
-	var/list/L = list()
+	var/list/L /*: list(/turf) */ = list()
 	var/turf/pos = get_turf(src)
 	for(var/turf/T in get_area_turfs(thearea.type))
 		if(!T.density && pos.z == T.z)

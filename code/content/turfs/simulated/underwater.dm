@@ -60,7 +60,7 @@
 
 /turf/simulated/floor/water/deep/ocean/diving
 
-/turf/simulated/floor/water/deep/ocean/diving/CanZPass(atom, direction)
+/turf/simulated/floor/water/deep/ocean/diving/CanZPass(atom /*: /atom */, direction as num)
 	return TRUE
 
 //Variations of underwater icons
@@ -72,10 +72,10 @@
 	name = "deeper waters"
 	desc = "The watery depths seem to go even deeper here."
 
-DECLARE_SHARED_CACHE(underwater_visuals, GLOBAL_PROC_REF(build_underwater_visuals), SC_NEVER)
+DECLARE_SHARED_CACHE(underwater_visuals, GLOBAL_PROC_REF(build_underwater_visuals), SC_NEVER) //: list(text = /atom/movable/weather_visuals)
 
 /// Builder for underwater_visuals: the weather layer an underwater tile shows through its vis_contents, one shared atom per icon and state.
-/proc/build_underwater_visuals(visuals_icon, visuals_state)
+/proc/build_underwater_visuals(visuals_icon, visuals_state) as /atom/movable/weather_visuals
 	// Set at construction: nothing reads a fresh atom yet, and this builds inside a draw, which must not publish.
 	return new /atom/movable/weather_visuals(null, visuals_icon, visuals_state)
 
@@ -91,7 +91,7 @@ DECLARE_SHARED_CACHE(underwater_visuals, GLOBAL_PROC_REF(build_underwater_visual
 	..()
 	make_z_transparent(FALSE)
 
-/turf/simulated/floor/water/underwater/open/CanZPass(atom/A, direction, recursive)
+/turf/simulated/floor/water/underwater/open/CanZPass(atom/A, direction as num, recursive as num)
 	return TRUE
 
 /// We'll rely on the turfs below for water visuals!
@@ -131,6 +131,6 @@ DECLARE_SHARED_CACHE(underwater_visuals, GLOBAL_PROC_REF(build_underwater_visual
 /turf/simulated/floor/water/underwater/indoors/open/edge_look_state()
 	return "black_open_lighter"
 
-/turf/simulated/floor/water/underwater/indoors/open/CanZPass(atom/A, direction, recursive)
+/turf/simulated/floor/water/underwater/indoors/open/CanZPass(atom/A, direction as num, recursive as num)
 	return TRUE
 

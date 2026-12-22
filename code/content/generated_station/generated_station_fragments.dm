@@ -12,16 +12,17 @@
 	// to the bounding-box north edge made spacious rooms incorrectly fall back
 	// to compact content when that one edge happened to be recessed.
 	anchor_edge = null
-	var/list/feature_types
+	var/list/feature_types //: list(path /datum/generated_room_feature)
 
 /datum/generated_room_fragment/activity_motif/New()
-	feature_types = TYPE_TABLE_GET(src, build_motif_feature_types)
+	var/list/cached_feature_types = TYPE_TABLE_GET(src, build_motif_feature_types)
+	feature_types = cached_feature_types
 	return ..()
 
 TYPE_TABLE_DECLARE(/datum/generated_room_fragment/activity_motif, build_motif_feature_types, list())
 
 /datum/generated_room_fragment/activity_motif/composition_atom_types()
-	var/list/atom_types = list()
+	var/list/atom_types /*: list(path) */ = list()
 	for(var/feature_type in feature_types)
 		var/datum/generated_room_feature/feature = new feature_type
 		if(feature.atom_type)
@@ -33,7 +34,7 @@ TYPE_TABLE_DECLARE(/datum/generated_room_fragment/activity_motif, build_motif_fe
 // universal T-shaped furniture stamp. Spread the catalog across five stable
 // arrangements (picked by length(id) % 5) so adjacent rooms with different purposes
 // also have visibly different silhouettes.
-GLOBAL_LIST_INIT(generated_motif_offset_patterns, list(
+GLOBAL_LIST_INIT(generated_motif_offset_patterns, list( //: list(list(list(num)))
 	list(list(1, 1), list(2, 1), list(3, 1), list(2, 2)),
 	list(list(1, 1), list(1, 2), list(2, 2), list(3, 2)),
 	list(list(1, 1), list(2, 1), list(3, 1), list(3, 2)),
@@ -50,7 +51,7 @@ TYPE_TABLE(/datum/generated_room_fragment/activity_motif, build_occupied_offsets
 		new /datum/generated_room_constraint/requires_access_path(id),
 	)
 
-/datum/generated_room_fragment/activity_motif/materialize(turf/origin, rotation, mirrored, datum/generated_station_materialization/owner)
+/datum/generated_room_fragment/activity_motif/materialize(turf/origin, rotation as num, mirrored as num, datum/generated_station_materialization/owner)
 	if(!origin || !owner || rotation || mirrored || !length(feature_types))
 		return FALSE
 	for(var/i in 1 to min(length(feature_types), length(occupied_offsets)))
@@ -207,7 +208,7 @@ TYPE_TABLE(/datum/generated_room_fragment/activity_motif/docking_equipment, buil
 	id = "docking-supply"
 TYPE_TABLE(/datum/generated_room_fragment/activity_motif/docking_supply, build_motif_feature_types, list(/datum/generated_room_feature/internals_crate, /datum/generated_room_feature/cargo_crate, /datum/generated_room_feature/cargo_locker, /datum/generated_room_feature/shuttle_seat))
 
-GLOBAL_LIST_INIT(generated_room_semantic_fragments, list(
+GLOBAL_LIST_INIT(generated_room_semantic_fragments, list( //: list(text = list(path))
 	"command/reception" = list(/datum/generated_room_fragment/activity_motif/command_service, /datum/generated_room_fragment/reception_corner),
 	"command/communications" = list(/datum/generated_room_fragment/activity_motif/command_comms, /datum/generated_room_fragment/activity_motif/command_planning),
 	"command/records" = list(/datum/generated_room_fragment/activity_motif/command_records, /datum/generated_room_fragment/activity_motif/command_admin),
@@ -267,5 +268,5 @@ GLOBAL_LIST_INIT(generated_room_semantic_fragments, list(
 /// Returns role-appropriate authored motifs. Each department has six distinct
 /// arrangements, and every generated role receives two meaningful alternatives.
 /// Shared list; never write into it.
-/proc/generated_room_semantic_fragment_options(department_id, role)
+/proc/generated_room_semantic_fragment_options(department_id as text, role as text) as /list /*returns: list(path)*/
 	return GLOB.generated_room_semantic_fragments["[department_id]/[role]"] || GLOB.generated_room_semantic_fragments[department_id]

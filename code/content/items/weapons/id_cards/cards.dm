@@ -16,11 +16,10 @@
 	w_class = ITEMSIZE_TINY
 	var/associated_account_number = 0 as num
 
-	var/list/initial_sprite_stack
+	var/list/initial_sprite_stack //: list(text)
 	var/base_icon = 'icons/obj/card_new.dmi'
-	var/list/sprite_stack
+	var/list/sprite_stack //: list(text)
 
-	var/list/files
 
 CAPABILITIES(/obj/item/card)
 	per_type(nameof(initial_sprite_stack), PROC_REF(build_initial_sprite_stack), copy_on_write = TRUE)
@@ -30,7 +29,7 @@ CAPABILITIES(/obj/item/card)
 
 /// The sprite stack is tracked: the card redraws when it is set (the setter compares the list, so a new list is a new look).
 
-/obj/item/card/proc/reset_icon()
+/obj/item/card/proc/reset_icon() as null
 	set_sprite_stack(initial_sprite_stack)
 
 /// The sprite stack as layers: the first state is the base, the rest overlays on it (was a
@@ -40,7 +39,7 @@ CAPABILITIES(/obj/item/card)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/card/proc/look_parts(datum/look/look)
+/obj/item/card/proc/look_parts(datum/look/look) as null
 	var/drawn_state = look.state_so_far(src)
 	look.set_icon(base_icon)
 	if(!sprite_stack || !istype(sprite_stack) || sprite_stack == list(""))
@@ -62,10 +61,10 @@ CAPABILITIES(/obj/item/card)
 	icon_state = "data"
 	var/function = "storage" as text
 	var/data = "null" as text
-	var/special = null
+	var/special = null //: num|null
 	item_state = "card-id"
 
-/obj/item/card/data/proc/data_label_effect(datum/act/op/A)
+/obj/item/card/data/proc/data_label_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/t = A.step_value("data_card_label")
 	// The old verb took the text as its argument; ask for it instead.
@@ -95,11 +94,11 @@ CAPABILITIES(/obj/item/card)
 	var/uses = 10 as num
 
 /// Whether the card can still emag anything.
-/obj/item/card/emag/proc/can_emag(mob/user)
+/obj/item/card/emag/proc/can_emag(mob/user) as num
 	return uses > 0
 
 /// Pays `used` uses for emagging A and logs it; a spent card breaks.
-/obj/item/card/emag/proc/spend(mob/user, atom/A, used)
+/obj/item/card/emag/proc/spend(mob/user, atom/A, used) as null
 	set_uses(uses - used)
 	A.add_fingerprint(user)
 	// Because some things (read lift doors) don't get emagged
@@ -111,7 +110,7 @@ CAPABILITIES(/obj/item/card)
 		spent(user)
 
 /// Out of uses.
-/obj/item/card/emag/proc/spent(mob/user)
+/obj/item/card/emag/proc/spent(mob/user) as null
 	user.visible_message(span_warning("\The [src] fizzles and sparks - it seems it's been used once too often, and is now spent."))
 	user.drop_item()
 	var/obj/item/card/emag_broken/junk = new(user.loc)
@@ -122,7 +121,7 @@ CAPABILITIES(/obj/item/card/emag)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/card/emag/proc/interaction_item(datum/act/op/A)
+/obj/item/card/emag/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/stack/telecrystal))
@@ -155,13 +154,13 @@ CAPABILITIES(/obj/item/card/emag)
 	icon = 'icons/obj/card_fluff.dmi'
 	w_class = ITEMSIZE_TINY
 
-	var/list/initial_sprite_stack
+	var/list/initial_sprite_stack //: list(text)
 	var/base_icon = 'icons/obj/card_fluff.dmi'
-	var/list/sprite_stack
+	var/list/sprite_stack //: list(text)
 
 
 
-/obj/item/card_fluff/proc/reset_icon()
+/obj/item/card_fluff/proc/reset_icon() as null
 	set_sprite_stack(list(""))
 
 /// The sprite stack as layers: the first state is the base, the rest overlays on it (was a
@@ -195,15 +194,15 @@ CAPABILITIES(/obj/item/card_fluff)
 		asks(/datum/prompt/choice, keeps = 0, step = "stamp", when_proc = PROC_REF(customizing_stamp), fields = list("title" = "Stamp image", "question" = "Select image", "choices" = list("ship", "cross", "big ears", "shield", "circle-cross", "target", "smile", "frown", "peace", "exclamation"), "timeout" = 0)),
 		then(PROC_REF(customize_chosen)))
 
-/obj/item/card_fluff/proc/customizing_band(datum/act/op/A)
+/obj/item/card_fluff/proc/customizing_band(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("element")
 	return R?.value == "Band"
 
-/obj/item/card_fluff/proc/customizing_stamp(datum/act/op/A)
+/obj/item/card_fluff/proc/customizing_stamp(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("element")
 	return R?.value == "Stamp"
 
-/obj/item/card_fluff/proc/customize_chosen(datum/act/op/A)
+/obj/item/card_fluff/proc/customize_chosen(datum/act/op/A) as num
 	var/datum/prompt/choice/R = A.step_answer("element")
 	switch(R.value)
 		if("Band")
@@ -214,10 +213,10 @@ CAPABILITIES(/obj/item/card_fluff)
 			reset_icon()
 	return OP_OK
 
-/obj/item/card_fluff/proc/band_chosen(datum/act/op/A)
+/obj/item/card_fluff/proc/band_chosen(datum/act/op/A) as null
 	var/datum/prompt/choice/R = A.step_answer("band")
 	var/bandchoice = R.value
-	var/list/changed_stack = sprite_stack.Copy()
+	var/list/changed_stack /*: list(text) */ = sprite_stack.Copy()
 	if(bandchoice == "red")
 		changed_stack.Add("bar-red")
 	else if(bandchoice == "orange")
@@ -245,10 +244,10 @@ CAPABILITIES(/obj/item/card_fluff)
 
 	set_sprite_stack(changed_stack)
 
-/obj/item/card_fluff/proc/stamp_chosen(datum/act/op/A)
+/obj/item/card_fluff/proc/stamp_chosen(datum/act/op/A) as null
 	var/datum/prompt/choice/R = A.step_answer("stamp")
 	var/stampchoice = R.value
-	var/list/changed_stack = sprite_stack.Copy()
+	var/list/changed_stack /*: list(text) */ = sprite_stack.Copy()
 	if(stampchoice == "ship")
 		changed_stack.Add("stamp-starship")
 	else if(stampchoice == "cross")
@@ -281,16 +280,15 @@ CAPABILITIES(/obj/item/card/id/synthetic/borg)
 	ref_one(nameof(last_robot_loc), /atom)
 	setup(PROC_REF(bind_robot_owner))
 
-/obj/item/card/id/synthetic/borg/proc/bind_robot_owner()
+/obj/item/card/id/synthetic/borg/proc/bind_robot_owner() as null
 	if(isrobot(loc))
 		rel_set(src, nameof(robot_owner), loc)
 		set_registered_name(robot_owner().braintype)
 		observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(check_loc)))
 
-/obj/item/card/id/synthetic/borg/proc/check_loc(datum/act/notice/A)
+/obj/item/card/id/synthetic/borg/proc/check_loc(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/movable_attempted_move/event = A
-	var/atom/old_loc = event.old_loc
+	var/atom/old_loc = A.old_loc
 	if(old_loc == robot_owner() || old_loc == robot_owner().module)
 		rel_set(src, nameof(last_robot_loc), old_loc)
 	if(!istype(loc, /obj/machinery) && loc != robot_owner() && loc != robot_owner().module)
@@ -321,11 +319,11 @@ CAPABILITIES(/obj/item/card/data)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_DISK, pickup = SFX_ITEMS_PICKUP_DISK))
 	op("data_label_effect", item(/obj/item/pen), label("Label Card"), needs(carried()), asks(/datum/prompt/text, fields = list("question" = "Enter a label for the card.", "title" = "Label Card", "max_len" = MAX_NAME_LEN, "name_text" = TRUE, "timeout" = 0), step = "data_card_label"), then(PROC_REF(data_label_effect)))
 
-/obj/item/card_fluff/proc/build_sprite_stack()
+/obj/item/card_fluff/proc/build_sprite_stack() as /list /*returns: list(text)*/
 	return list("")
 
-/obj/item/card_fluff/proc/build_initial_sprite_stack()
+/obj/item/card_fluff/proc/build_initial_sprite_stack() as /list /*returns: list(text)*/
 	return list("")
 
-/obj/item/card/proc/build_initial_sprite_stack()
+/obj/item/card/proc/build_initial_sprite_stack() as /list /*returns: list(text)*/
 	return list("")

@@ -6,7 +6,7 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_resleeving_console_consent_no/proc/exercise_consent()
+/datum/unit_test/round2_resleeving_console_consent_no/proc/exercise_consent() as null
 	var/mob/living/carbon/human/operator = allocate(/mob/living/carbon/human, test_floor())
 	var/mob/living/carbon/human/source_body = allocate(/mob/living/carbon/human, test_floor())
 	var/mob/living/carbon/human/sleeve = allocate(/mob/living/carbon/human, test_floor())

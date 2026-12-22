@@ -13,10 +13,10 @@
 	return temp
 
 // Calculates file size from amount of characters in saved string
-/datum/computer_file/data/proc/calculate_size()
+/datum/computer_file/data/proc/calculate_size() as null
 	set_size(max(1, round(length(stored_data) / block_size)))
 
-/datum/computer_file/data/proc/generate_file_data(mob/user)
+/datum/computer_file/data/proc/generate_file_data(mob/user) as text
 	return digitalPencode2html(stored_data)
 
 /datum/computer_file/data/logfile

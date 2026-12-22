@@ -18,18 +18,18 @@ CAPABILITIES(/obj/item/stack/tile/maintenance_panel)
 	op("maintenance_panel_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Build panel"), needs(req(PROC_REF(actor_dexterous_holds), because = MSG(maintenance_panel/clumsy))), then(PROC_REF(maintenance_panel_self)))
 
 /// Requirement: the actor can use tools.
-/obj/item/stack/tile/maintenance_panel/proc/actor_dexterous_holds(datum/act/op/A)
+/obj/item/stack/tile/maintenance_panel/proc/actor_dexterous_holds(datum/act/op/A) /*returns: path*/
 	return (!!A.actor.IsAdvancedToolUser()) ? null : MSG(maintenance_panel/clumsy)
 
 /// Old attack_self: build a panel.
-/obj/item/stack/tile/maintenance_panel/proc/maintenance_panel_self(datum/act/op/A)
+/obj/item/stack/tile/maintenance_panel/proc/maintenance_panel_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/turf/T = user.loc
 	if(!user || user.stat || user.loc != T)
 		return OP_DECLINE
 
 	// Get data for building windows here.
-	var/list/possible_directions = GLOB.cardinal.Copy()
+	var/list/possible_directions /*: list(num) */ = GLOB.cardinal.Copy()
 	var/window_count = 0
 	for (var/obj/structure/window/check_window in user.loc)
 		window_count++

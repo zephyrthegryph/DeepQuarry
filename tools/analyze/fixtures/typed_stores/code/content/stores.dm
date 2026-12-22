@@ -46,3 +46,30 @@
 	other.parts = new() // proven: receiver's field declaration
 	spares = new // proven: /list, not /obj/item
 	parts = new /obj/item // refused: explicit type wins
+
+/proc/fixture_clock() as num
+	return world.time
+
+/obj/machine/proc/bounds(duration as num, unknown)
+	power = fixture_clock() + max(1, duration) // proven: nullable clock plus numeric bound
+	power = min(unknown, 10) // unproven: type scope must retain unknown arguments
+	power = max(0, unknown) // unproven: reversed operands too
+
+/obj/machine
+	var/list/rates //: list(text=num)
+	var/list/steps //: list(num)
+	var/list/nested //: list(text=list(text=num))
+	var/count = 0 as num
+
+/obj/machine/proc/key() as text
+	return "active"
+
+/obj/machine/proc/read_contracts(unknown)
+	count = rates[key()] // proven: nullable text key
+	count = nested[key()][key()] // proven: nested association
+	count = pick(steps) // proven: positional list
+	count = max(count, NORTH) // proven: scalar accumulator with a constant
+	label = rates[1] // proven: numeric index selects the key
+	count = rates[1] // refused: text key in numeric field
+	label = rates[key()] // refused: numeric value in text field
+	count = rates[unknown] // unproven: could select a key or a value

@@ -1,9 +1,10 @@
 ///Changeling antag state (owned plain datum held by the living mob).
 ///Stores changeling powers, changeling recharge thingie, changeling absorbed DNA and changeling ID (for changeling hivemind)
-GLOBAL_LIST_INIT(possible_changeling_IDs,list("Alpha","Beta","Chi","Delta","Epsilon","Eta","Gamma","Iota","Kappa","Lambda","Mu","Nu","Omega","Omicron","Phi","Pi","Psi","Rho","Sigma","Tau","Theta","Upsilon","Xi","Zeta")) //ALPHABETICAL ORDER.
+// ALPHABETICAL ORDER.
+GLOBAL_LIST_INIT(possible_changeling_IDs,list("Alpha","Beta","Chi","Delta","Epsilon","Eta","Gamma","Iota","Kappa","Lambda","Mu","Nu","Omega","Omicron","Phi","Pi","Psi","Rho","Sigma","Tau","Theta","Upsilon","Xi","Zeta")) //: list(text)
 
 //Needs cleanup
-GLOBAL_LIST_INIT(changeling_powers, subtypesof(/datum/power/changeling)) //needed for the badmin verb for now
+GLOBAL_LIST_INIT(changeling_powers, subtypesof(/datum/power/changeling)) /* needed for the badmin verb for now */ //: list(path)
 GLOBAL_LIST_EMPTY_TYPED(powerinstances, /datum/power/changeling)
 
 /datum/power			//Could be used by other antags too
@@ -12,7 +13,7 @@ GLOBAL_LIST_EMPTY_TYPED(powerinstances, /datum/power/changeling)
 	var/helptext = "" as text
 	var/enhancedtext = "" as text
 	var/isVerb = 1 as num 	// Is it an active power, or passive?
-	var/verbpath // Path to a verb that contains the effects.
+	var/verbpath /* Path to a verb that contains the effects. */ //: /proc|null
 	var/make_hud_button = TRUE as num // Is this ability significant enough to dedicate screen space for a HUD button?
 	var/ability_icon_state = null as text|null // icon_state for icons for the ability HUD.  Must be in screen_spells.dmi.
 
@@ -25,7 +26,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/power/changeling)
 /datum/changeling
 	var/mob/living/owner
 	var/list/datum/absorbed_dna/absorbed_dna = list() // ALLOW(instance_list): d: changeling state; starts with the changeling's own DNA
-	var/list/absorbed_languages // Necessary because of set_species stuff
+	var/list/absorbed_languages /* Necessary because of set_species stuff */ //: list(/datum/language)
 	var/absorbedcount = 0 as num
 	var/lingabsorbedcount = 1 as num	//Starts at one, because that's us
 	var/chem_charges = 20 as num
@@ -39,17 +40,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/power/changeling)
 	var/max_geneticpoints = 7 as num
 	var/readapts = 1 as num
 	var/max_readapts = 2 as num
-	var/list/purchased_powers
+	var/list/purchased_powers //: list(/datum/power/changeling)
 	var/cloaked = FALSE as num
 	var/is_reviving = FALSE as num
 	var/armor_deployed = FALSE as num //This is only used for changeling_generic_equip_all_slots() at the moment.
 	var/recursive_enhancement = FALSE as num //Used to power up other abilities from the ling power with the same name.
-	var/list/purchased_powers_history //Used for round-end report, includes respec uses too.
+	var/list/purchased_powers_history /* Used for round-end report, includes respec uses too. */ //: list(text)
 	var/thermal_sight = FALSE as num	// Is our Vision Augmented? With thermals?
 	var/datum/changeling_panel/power_panel //Our changeling eveolution panel. Generated the first time we try to open the panel.
 	var/cooldown_time = 1 SECOND as num // Sting anti-spam.
 	COOLDOWN_DECLARE(sting_cooldown) // world.time when we used last used a power.
-	COOLDOWN_KEYED_DECLARE(changeling_cooldowns) // power id -> when that power may be used again
+	COOLDOWN_KEYED_DECLARE(changeling_cooldowns) /* power id -> when that power may be used again */ //: list(text = num)
 
 CAPABILITIES(/datum/changeling)
 	ref_one(nameof(owner))
@@ -63,7 +64,7 @@ CAPABILITIES(/datum/changeling)
 
 ///Checks if a mind or a mob is a changeling.
 ///Checks to see if the thing fed to it is a changeling first, then does some deeper searching.
-/proc/is_changeling(mob/M)
+/proc/is_changeling(mob/M) as /datum/changeling
 	var/datum/changeling/changeling = ismob(M) ? M.get_changeling_state() : null
 	if(changeling) // Whatever we fed it is a changeling. Return it.
 		return changeling
@@ -81,22 +82,22 @@ CAPABILITIES(/datum/changeling)
 ///Handles the cooldown for the power. Returns TRUE if the cooldown has passed. FALSE if it's still on cooldown.
 ///This is just a general anti-spam thing and not really a true cooldown
 
-/datum/changeling/proc/check_cooldown()
+/datum/changeling/proc/check_cooldown() as num
 	if(COOLDOWN_FINISHED(src, sting_cooldown))
 		return TRUE
 	return FALSE
 
-/datum/changeling/proc/set_sting_cooldown()
+/datum/changeling/proc/set_sting_cooldown() as null
 	COOLDOWN_START(src, sting_cooldown, cooldown_time)
 	tracked_changed(src, nameof(sting_cooldown))
 
-/datum/changeling/proc/get_cooldown(id)
+/datum/changeling/proc/get_cooldown(id as text) as num
 	return COOLDOWN_KEYED_END(src, changeling_cooldowns, id)
 
-/datum/changeling/proc/set_cooldown(id, cooldown_time)
+/datum/changeling/proc/set_cooldown(id as text, cooldown_time as num) as null
 	COOLDOWN_KEYED_START(src, changeling_cooldowns, id, cooldown_time)
 
-/datum/changeling/proc/is_on_cooldown(id)
+/datum/changeling/proc/is_on_cooldown(id as text) as num
 	return COOLDOWN_KEYED_RUNNING(src, changeling_cooldowns, id)
 
 /// The voice we mimic, or "". Costs a chemical every 4 seconds while set (mimic_voice.dm, every()).
@@ -110,7 +111,7 @@ CAPABILITIES(/datum/changeling)
 	if(owner)
 		if(GLOB.possible_changeling_IDs.len)
 			changelingID = pick(GLOB.possible_changeling_IDs)
-			GLOB.possible_changeling_IDs -= changelingID
+			GLOB.possible_changeling_IDs?.Remove(changelingID)
 			changelingID = "[changelingID]"
 		else
 			changelingID = "[rand(1,999)]"
@@ -118,17 +119,17 @@ CAPABILITIES(/datum/changeling)
 		owner.add_language("Changeling")
 
 //Former /datum/changeling procs
-/datum/changeling/proc/regenerate()
+/datum/changeling/proc/regenerate() as null
 	chem_charges = min(max(0, chem_charges+chem_recharge_rate), chem_storage)
 	geneticdamage = max(0, geneticdamage-1)
 
-/datum/changeling/proc/GetDNA(dna_owner)
+/datum/changeling/proc/GetDNA(dna_owner as text) as /datum/absorbed_dna
 	for(var/datum/absorbed_dna/DNA in absorbed_dna)
 		if(dna_owner == DNA.name)
 			return DNA
 
 //Former /mob procs
-/mob/proc/absorbDNA(datum/absorbed_dna/newDNA)
+/mob/proc/absorbDNA(datum/absorbed_dna/newDNA) as null
 	var/datum/changeling/comp = is_changeling(src)
 	if(!comp)
 		return
@@ -142,7 +143,7 @@ CAPABILITIES(/datum/changeling)
 		rel_add(comp, nameof(comp.absorbed_dna), newDNA)
 
 //Restores our verbs. It will only restore verbs allowed during lesser (monkey) form if we are not human
-/mob/proc/make_changeling()
+/mob/proc/make_changeling() as num
 
 	if(!mind)
 		return
@@ -159,8 +160,9 @@ CAPABILITIES(/datum/changeling)
 	var/lesser_form = !ishuman(src)
 
 	if(!GLOB.powerinstances.len)
-		for(var/P in GLOB.changeling_powers)
-			GLOB.powerinstances += new P()
+		for(var/power_type in GLOB.changeling_powers)
+			var/datum/power/changeling/power_instance = new power_type()
+			LAZYADD(GLOB.powerinstances, power_instance)
 
 	// Code to auto-purchase free powers.
 	for(var/datum/power/changeling/P in GLOB.powerinstances)
@@ -178,8 +180,8 @@ CAPABILITIES(/datum/changeling)
 	for(var/language in languages)
 		LAZYOR(comp.absorbed_languages, language)
 
-	var/mob/living/carbon/human/H = src
-	if(istype(H))
+	if(istype(src, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = src
 		grant(H, granted_verb(/mob/living/carbon/human/proc/innate_shapeshifting), comp)
 		var/saved_dna = H.dna.Clone() /// Prevent transform from breaking.
 		var/datum/absorbed_dna/newDNA = new(H.real_name, saved_dna, H.species.name, H.languages, H.identifying_gender, H.bio.flavor_texts, H.identity()?.genetic_effects?.Copy())
@@ -195,7 +197,7 @@ CAPABILITIES(/datum/changeling)
 	return TRUE
 
 //removes our changeling verbs
-/mob/proc/remove_changeling_powers()
+/mob/proc/remove_changeling_powers() as null
 	if(!mind)
 		return
 	var/datum/changeling/comp = is_changeling(src)
@@ -206,7 +208,7 @@ CAPABILITIES(/datum/changeling)
 			revoke_verb_ability(src, P.verbpath)
 
 //Helper proc. Does all the checks and stuff for us to avoid copypasta
-/mob/proc/changeling_power(required_chems=0, required_dna=0, max_genetic_damage=100, max_stat=0) as /datum/changeling
+/mob/proc/changeling_power(required_chems=0 as num, required_dna=0 as num, max_genetic_damage=100 as num, max_stat=0 as num) as /datum/changeling
 
 	if(!src.mind)		return
 	if(!isliving(src))	return
@@ -235,7 +237,7 @@ CAPABILITIES(/datum/changeling)
 	return comp
 
 //Used to dump the languages from the changeling datum into the actual mob.
-/mob/proc/changeling_update_languages(updated_languages)
+/mob/proc/changeling_update_languages(updated_languages) as null
 	set_languages(list())
 	for(var/language in updated_languages)
 		add_languages(language)
@@ -248,7 +250,7 @@ CAPABILITIES(/datum/changeling)
 	//STINGS//	//They get a pretty header because there's just so fucking many of them ;_;
 	//////////
 
-/mob/proc/sting_can_reach(mob/M as mob, sting_range = 1)
+/mob/proc/sting_can_reach(mob/M as mob, sting_range = 1 as num) as num
 	if(M.loc == loc)
 		return 1 //target and source are in the same thing
 	if(!isturf(loc) || !isturf(M.loc))
@@ -261,7 +263,7 @@ CAPABILITIES(/datum/changeling)
 	return 1
 
 //Handles the general sting code to reduce on copypasta (seeming as somebody decided to make SO MANY dumb abilities)
-/mob/proc/changeling_sting(required_chems=0, then_proc, mob/living/carbon/selected_target, list/captured) as /mob/living/carbon
+/mob/proc/changeling_sting(required_chems=0 as num, then_proc as text, mob/living/carbon/selected_target, list/captured) as /mob/living/carbon
 	var/datum/changeling/comp = changeling_power(required_chems)
 	if(!comp)
 		return
@@ -269,8 +271,8 @@ CAPABILITIES(/datum/changeling)
 		to_chat(src, span_warning("We are still recovering from our last sting."))
 		return
 
-	var/list/victims = list()
-	for(var/mob/living/carbon/C in oview(comp.sting_range, src))
+	var/list/victims /*: list(/mob/living/carbon) */ = list()
+	for(var/mob/living/carbon/C in exterior_oview(comp.sting_range, src))
 		victims += C
 	if(isnull(selected_target))
 		open_request(src, /datum/prompt/choice/changeling_sting_target, then_proc, answerer = src, choices = victims, captured = captured)
@@ -286,7 +288,7 @@ CAPABILITIES(/datum/changeling)
 	if(HAS_SYNTHETIC_BIOLOGY(T))
 		to_chat(src, span_notice("We are unable to pierce the outer shell of [T]."))
 		return
-	if(!(T in view(comp.sting_range, src))) return
+	if(!(T in exterior_seen(comp.sting_range, src))) return
 	if(!sting_can_reach(T, comp.sting_range)) return
 	if(!changeling_power(required_chems)) return
 
@@ -303,9 +305,9 @@ CAPABILITIES(/datum/changeling)
 	return
 
 //Former /turf procs
-/turf/proc/AdjacentTurfsRangedSting()
+/turf/proc/AdjacentTurfsRangedSting() as /list /*returns: list(/turf/simulated)*/
 	//Yes this is snowflakey, but I couldn't get it to work any other way.. -Luke
-	var/static/list/allowed = list(
+	var/static/list/allowed /*: list(path) */ = list(
 		/obj/structure/table,
 		/obj/structure/closet,
 		/obj/structure/frame,
@@ -316,8 +318,8 @@ CAPABILITIES(/datum/changeling)
 		/mob
 	)
 
-	var/L[] = new()
-	for(var/turf/simulated/t in oview(src,1))
+	var/L[] /*: list(/turf/simulated) */ = new()
+	for(var/turf/simulated/t in exterior_oview(src,1))
 		var/add = 1
 		if(t.density)
 			add = 0
@@ -344,42 +346,43 @@ CAPABILITIES(/datum/changeling)
 	return L
 
 /// The changeling menu entries (Evolution Menu, Re-adapt, Hive Channel, Hive Absorb) show on a changeling's own mob; the powers themselves are buttons of its ability bar.
-/mob/proc/changeling_menu_ready(datum/act/op/A)
+/mob/proc/changeling_menu_ready(datum/act/op/A) /*returns: path*/
 	if(!is_changeling(src))
 		return MSG(req_silent)
 	return null
 
 /// The hive menu entries are the human form's only (the lesser form does not hear the hive).
-/mob/proc/changeling_hive_ready(datum/act/op/A)
+/mob/proc/changeling_hive_ready(datum/act/op/A) /*returns: path*/
 	if(!is_changeling(src) || !ishuman(src))
 		return MSG(req_silent)
 	return null
 
-/mob/proc/changeling_evolution_chosen(datum/act/op/A)
+/mob/proc/changeling_evolution_chosen(datum/act/op/A) as num
 	EvolutionMenu()
 	return OP_OK
 
-/mob/proc/changeling_respec_chosen(datum/act/op/A)
+/mob/proc/changeling_respec_chosen(datum/act/op/A) as num
 	changeling_respec()
 	return OP_OK
 
-/mob/proc/changeling_hiveupload_chosen(datum/act/op/A)
+/mob/proc/changeling_hiveupload_chosen(datum/act/op/A) as num
 	changeling_hiveupload()
 	return OP_OK
 
-/mob/proc/changeling_hivedownload_chosen(datum/act/op/A)
+/mob/proc/changeling_hivedownload_chosen(datum/act/op/A) as num
 	changeling_hivedownload()
 	return OP_OK
 
 /// Adapt yourself carefully: spend genetic points on powers.
-/mob/proc/EvolutionMenu()
+/mob/proc/EvolutionMenu() as null
 	var/datum/changeling/comp = is_changeling(src)
 	if(!comp)
 		to_chat(src, "You are not a changeling!")
 		return
 	if(!GLOB.powerinstances.len)
 		for(var/changeling_power in GLOB.changeling_powers)
-			GLOB.powerinstances += new changeling_power()
+			var/datum/power/changeling/power_instance = new changeling_power()
+			LAZYADD(GLOB.powerinstances, power_instance)
 	if(!comp.power_panel)
 		rel_set(comp, nameof(comp.power_panel), new /datum/changeling_panel())
 		rel_set(comp.power_panel, nameof(/datum/changeling_panel::comp), comp)
@@ -387,7 +390,7 @@ CAPABILITIES(/datum/changeling)
 	comp.power_panel.tgui_interact(src)
 
 ///Purchasing a power. Called by the Evolution Panel.
-/datum/changeling/proc/purchasePower(mob/owner, Pname, remake_verbs = 1)
+/datum/changeling/proc/purchasePower(mob/owner, Pname as text, remake_verbs = 1 as num) as null
 
 	var/datum/power/changeling/Thepower = Pname
 
@@ -443,7 +446,7 @@ CAPABILITIES(/obj/item/changeling_debug)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/changeling_debug/proc/interaction_self(datum/act/op/A)
+/obj/item/changeling_debug/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.make_changeling()
 	return TRUE
@@ -469,7 +472,7 @@ CAPABILITIES(/datum/changeling_panel)
 	var/list/power_list = list()
 
 	for(var/datum/power/changeling/P in GLOB.powerinstances)
-		var/list/all_powers = list(
+		var/list/all_powers /*: list(text = num|text) */ = list(
 			"power_name" = P.name,
 			"power_cost" = P.genomecost,
 			"power_purchased" = (P in comp().purchased_powers),
@@ -482,7 +485,7 @@ CAPABILITIES(/datum/changeling_panel)
 
 	return data
 
-/datum/changeling_panel/proc/ui_act_evolve_power(datum/act/op/A, val)
+/datum/changeling_panel/proc/ui_act_evolve_power(datum/act/op/A, val as text) as num
 	comp().purchasePower(comp().owner, val) //The power must be the power's NAME.
 	return TRUE
 
@@ -503,6 +506,7 @@ CAPABILITIES(/datum/changeling_panel)
 
 
 /datum/prompt/choice/changeling_sting_target
+	value = null //: /mob/living/carbon|null
 	question = "Who will we sting?"
 	title = "Sting!"
 	timeout = 0

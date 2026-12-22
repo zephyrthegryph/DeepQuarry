@@ -15,7 +15,7 @@
 // - `after_draw`: a holder proc x(obj/item/cell/C) run after a step took its charge (an aesthetic that follows the drain: a light's flicker).
 // cell_can_feed(holder) says whether the cell can feed a step now, read from the cell itself; cell_run_step(holder) is the step the timer runs.
 
-CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_cell, key = NONE, draw = 0, cell_var = "cell", powered_var = "cell_powered", when = null, interval = MACHINE_SERVICE_INTERVAL, on_lost = null, after_draw = null)
+CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_cell, key = NONE, draw /*: num|text */ = 0, cell_var /*: text */ = "cell", powered_var /*: text */ = "cell_powered", when /*: text|null */ = null, interval /*: num */ = MACHINE_SERVICE_INTERVAL, on_lost /*: text|null */ = null, after_draw /*: text|null */ = null)
 
 /datum/capability/lib/runs_on_cell
 	holder_hooks = HOLDER_HOOK_INIT
@@ -30,18 +30,18 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 	settle(A.holder, can_feed(A.holder), TRUE)
 
 /// Watts' worth of charge one step takes.
-/datum/capability/lib/runs_on_cell/proc/step_amount(datum/holder)
+/datum/capability/lib/runs_on_cell/proc/step_amount(datum/holder) as num
 	var/watts = istext(draw) ? holder.get_var_by_name(draw) : draw
 	return watts * CELLRATE
 
 /// TRUE when the holder's cell holds enough to feed one step.
-/datum/capability/lib/runs_on_cell/proc/can_feed(datum/holder)
+/datum/capability/lib/runs_on_cell/proc/can_feed(datum/holder) as num
 	var/obj/item/cell/C = holder.get_var_by_name(cell_var)
 	return istype(C) && C.charge >= step_amount(holder)
 
 /// Writes the powered state when it differs, and runs on_lost on a crossing to unpowered. `initial`: the first reading at init, which is the starting
 /// state and not a crossing, so it is not logged.
-/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered, initial = FALSE as num)
+/datum/capability/lib/runs_on_cell/proc/settle(datum/holder, powered as num, initial = FALSE as num) as null
 	powered = !!powered
 	if(!!holder.get_var_by_name(powered_var) == powered)
 		return
@@ -52,15 +52,15 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 		call_named(holder, on_lost)
 
 /// The cell was put in or taken out: the state follows it.
-/datum/capability/lib/runs_on_cell/proc/cell_changed(datum/act/A)
+/datum/capability/lib/runs_on_cell/proc/cell_changed(datum/act/A) as null
 	settle(A.holder, can_feed(A.holder))
 
 /// The timer's step.
-/datum/capability/lib/runs_on_cell/proc/run_step(datum/act/timer/A)
+/datum/capability/lib/runs_on_cell/proc/run_step(datum/act/timer/A) as null
 	feed_step(A.holder)
 
 /// One step: a cell that cannot feed it crosses the state to unpowered; otherwise the step takes its charge.
-/datum/capability/lib/runs_on_cell/proc/feed_step(datum/holder)
+/datum/capability/lib/runs_on_cell/proc/feed_step(datum/holder) as null
 	if(!can_feed(holder))
 		settle(holder, FALSE)
 		return
@@ -71,12 +71,12 @@ CAPABILITY_TYPE(runs_on_cell, CAP_RUNS_ON_CELL, /datum/capability/lib/runs_on_ce
 		call_named(holder, after_draw, C)
 
 /// TRUE when `holder`'s cell can feed one step of its runs_on_cell() draw (read from the cell; no cell, or a short one, is FALSE).
-/proc/cell_can_feed(datum/holder)
+/proc/cell_can_feed(datum/holder) as num
 	READS_FROM()
 	var/datum/capability/lib/runs_on_cell/C = cap_of(holder, CAP_RUNS_ON_CELL)
 	return !!C?.can_feed(holder)
 
 /// Runs one step of `holder`'s cell drain now (the timer's own step).
-/proc/cell_run_step(datum/holder)
+/proc/cell_run_step(datum/holder) as null
 	var/datum/capability/lib/runs_on_cell/C = cap_of(holder, CAP_RUNS_ON_CELL)
 	C?.feed_step(holder)

@@ -6,7 +6,7 @@
 	port_type = /datum/docking_port
 	var/child_tags_txt as text|null
 	var/child_names_txt as text|null
-	var/list/child_names
+	var/list/child_names //: list(text = text)
 	/// The child airlocks: every airlock docking controller whose master_tag is this console's id_tag.
 	var/list/obj/machinery/embedded_controller/radio/airlock/docking_port_multi/child_airlocks
 
@@ -16,9 +16,9 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/docking_port_multi)
 	ui_shape(docking_status = enum(list("undocked", "docking", "undocking", "docked")), airlocks = list_of(row(name = schema_text(), override_enabled = bool())))
 	ref_many(nameof(child_airlocks), /obj/machinery/embedded_controller/radio/airlock/docking_port_multi, by = nameof(id_tag), target_key = nameof(/obj/machinery/embedded_controller/radio/airlock/docking_port_multi::master_tag))
 
-/obj/machinery/embedded_controller/radio/docking_port_multi/proc/split_child_names()
-	var/list/names = splittext(child_names_txt, ";")
-	var/list/tags = splittext(child_tags_txt, ";")
+/obj/machinery/embedded_controller/radio/docking_port_multi/proc/split_child_names() as null
+	var/list/names /*: list(text) */ = splittext(child_names_txt, ";")
+	var/list/tags /*: list(text) */ = splittext(child_tags_txt, ";")
 	if (names.len == tags.len)
 		for (var/i = 1; i <= tags.len; i++)
 			set_child_names_at(tags[i], names[i])
@@ -28,7 +28,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/docking_port_multi)
 
 /// The window's data.
 /obj/machinery/embedded_controller/radio/docking_port_multi/ui_data(datum/act/eval/A)
-	var/list/airlocks = list()
+	var/list/airlocks /*: list(list(text = num|text)) */ = list()
 	for(var/obj/machinery/embedded_controller/radio/airlock/docking_port_multi/child as anything in port_airlocks())
 		airlocks += list(list("name" = LAZYACCESS(child_names, child.id_tag) || child.id_tag, "override_enabled" = child.override_enabled))
 
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/embedded_controller/radio/airlock/docking_port_multi
 	ui_shape(chamber_pressure = num(), exterior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), interior_status = row(state = enum(list("open", "closed")), lock = enum(list("locked", "unlocked"))), processing = bool(), docking_status = enum(list("undocked", "docking", "undocking", "docked")), airlock_disabled = bool(), override_enabled = bool(), docking_codes = nullable(schema_text()), name = nullable(schema_text()))
 	op("toggle_override", ui_act("toggle_override"), needs(req(PROC_REF(command_listed), silent = TRUE)), then(PROC_REF(ui_act_program_command)))
 
-/obj/machinery/embedded_controller/radio/airlock/docking_port_multi/run_command(command)
+/obj/machinery/embedded_controller/radio/airlock/docking_port_multi/run_command(command as text)
 	if(command == "toggle_override")
 		set_override_enabled(!override_enabled)
 		return TRUE

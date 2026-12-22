@@ -12,10 +12,10 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/p1/proc/run_gate()
+/datum/unit_test/p1/proc/run_gate() as null
 	return
 
-/datum/unit_test/p1/proc/actor()
+/datum/unit_test/p1/proc/actor() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -283,7 +283,7 @@
 /datum/unit_test/p1/graph_undo_refunds_the_ledger
 
 /// The units of cable on `where`'s turf.
-/datum/unit_test/p1/graph_undo_refunds_the_ledger/proc/coil_units(atom/where)
+/datum/unit_test/p1/graph_undo_refunds_the_ledger/proc/coil_units(atom/where) as num
 	. = 0
 	for(var/obj/item/stack/cable_coil/C in get_turf(where))
 		. += C.amount

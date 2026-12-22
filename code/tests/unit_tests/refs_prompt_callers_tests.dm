@@ -3,7 +3,7 @@
 
 /datum/refs_prompt_probe_owner
 
-/datum/refs_prompt_probe_owner/proc/handled(datum/act/request/A)
+/datum/refs_prompt_probe_owner/proc/handled(datum/act/request/A) as num
 	return OP_OK
 
 /datum/unit_test/refs_prompt_caller
@@ -16,16 +16,16 @@
 	GLOB.test_prompts = null
 	test_driver_end()
 
-/datum/unit_test/refs_prompt_caller/proc/run_caller()
+/datum/unit_test/refs_prompt_caller/proc/run_caller() as null
 	return
 
-/datum/unit_test/refs_prompt_caller/proc/asker()
+/datum/unit_test/refs_prompt_caller/proc/asker() as /datum
 	return allocate(/mob/living/simple_mob/e0_fixture)
 
-/datum/unit_test/refs_prompt_caller/proc/probe_owner()
+/datum/unit_test/refs_prompt_caller/proc/probe_owner() as /datum/refs_prompt_probe_owner
 	return new /datum/refs_prompt_probe_owner
 
-/datum/unit_test/refs_prompt_caller/proc/last_prompt()
+/datum/unit_test/refs_prompt_caller/proc/last_prompt() as /datum/request
 	return GLOB.test_prompts[length(GLOB.test_prompts)]
 
 /// uplink_item/abstract/announcements/fake_centcom/extra_args()

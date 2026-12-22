@@ -44,6 +44,7 @@ const PACKED_MASK: u32 = (1 << (INDEX_BITS + GENERATION_BITS)) - 1;
 /// packed into the low 24 bits of a `u32` so it is exact as an `f32`.
 /// [`EntityTable`] is the only place these are issued.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EntityId(u32);
 
 impl EntityId {
@@ -111,6 +112,7 @@ pub const WORLD_DOMAIN: usize = MAX_DOMAINS - 1;
 /// domain-scoped numeric id generated as a DM define, e.g. `VG_GAS_PUMP`)
 /// and its row in that kind's own store.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ComponentRef {
     pub kind: u16,
     pub cell: u32,
@@ -127,6 +129,7 @@ impl ComponentRef {
 /// entity-table value type: cheap to default (every domain slot empty) and
 /// to copy.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EntitySlots {
     components: [Option<ComponentRef>; MAX_DOMAINS],
 }
@@ -212,6 +215,7 @@ impl fmt::Display for EntityError {
 
 impl std::error::Error for EntityError {}
 
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Slot {
     generation: u8,
     live: Option<EntitySlots>,
@@ -220,6 +224,7 @@ struct Slot {
 /// The entity table: DM's `vg_entity` (`rust_architecture.md` §4.1). One per
 /// world; every store (including this one) is dropped and rebuilt at
 /// `verdigris_init()`, so no id survives a round.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EntityTable {
     slots: Vec<Slot>,
     /// Freed slots, oldest first; a slot becomes reusable once [`QUARANTINE`]

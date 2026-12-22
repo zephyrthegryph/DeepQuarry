@@ -23,30 +23,30 @@
 	. += work_every(1 SECOND, PROC_REF(at_r), phase = KERNEL_PHASE_R)
 	. += work_every(1 SECOND, PROC_REF(at_g), phase = KERNEL_PHASE_G)
 
-/datum/system/e6_clock_fixture/proc/tick(dt)
+/datum/system/e6_clock_fixture/proc/tick(dt as num) as null
 	LAZYADD(dts, dt)
 	LAZYADD(order, "P")
 
-/datum/system/e6_clock_fixture/proc/at_k(dt)
+/datum/system/e6_clock_fixture/proc/at_k(dt as num) as null
 	LAZYADD(order, "K")
 
-/datum/system/e6_clock_fixture/proc/at_s(dt)
+/datum/system/e6_clock_fixture/proc/at_s(dt as num) as null
 	LAZYADD(order, "S")
 
-/datum/system/e6_clock_fixture/proc/at_n(dt)
+/datum/system/e6_clock_fixture/proc/at_n(dt as num) as null
 	LAZYADD(order, "N")
 
-/datum/system/e6_clock_fixture/proc/at_d(dt)
+/datum/system/e6_clock_fixture/proc/at_d(dt as num) as null
 	LAZYADD(order, "D")
 
-/datum/system/e6_clock_fixture/proc/at_r(dt)
+/datum/system/e6_clock_fixture/proc/at_r(dt as num) as null
 	LAZYADD(order, "R")
 
-/datum/system/e6_clock_fixture/proc/at_g(dt)
+/datum/system/e6_clock_fixture/proc/at_g(dt as num) as null
 	LAZYADD(order, "G")
 
 /// The fixture system is gone from the registry again: nothing that walks the systems after this test meets it.
-/proc/e6_clock_fixture_forget()
+/proc/e6_clock_fixture_forget() as null
 	var/list/table = system_table()
 	table -= /datum/system/e6_clock_fixture
 
@@ -159,7 +159,7 @@
 /datum/system/boot_throw_fixture/initialize()
 	CRASH("synthetic initialize failure")
 
-/proc/boot_throw_fixture_forget()
+/proc/boot_throw_fixture_forget() as null
 	var/list/table = system_table()
 	table -= /datum/system/boot_throw_fixture
 

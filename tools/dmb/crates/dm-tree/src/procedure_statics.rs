@@ -220,6 +220,11 @@ pub fn capture_declarations(
     procedure: ProcedureIdentity,
     body: &[Item],
 ) -> Result<StaticPlan, String> {
+    // The startup prefilter supplies an empty slice for procedures proven
+    // to have no stored declarations. Avoid rebuilding an empty syntax tree.
+    if body.is_empty() {
+        return Ok(empty_plan(procedure));
+    }
     let parsed = dm_syntax::parse_body_items(body);
     if !parsed.diagnostics.is_empty() {
         return Err(format!(
@@ -248,6 +253,16 @@ pub fn capture_issued_statements(
     capture_statement_declarations(procedure, body.parsed(), body.declaration_headers())
 }
 
+fn empty_plan(procedure: ProcedureIdentity) -> StaticPlan {
+    StaticPlan {
+        procedure,
+        declarations: Vec::new(),
+        origins: Vec::new(),
+        symbols: SymbolTable::default(),
+        executable_body: Vec::new(),
+    }
+}
+
 fn capture_statement_declarations(
     procedure: ProcedureIdentity,
     parsed: &dm_syntax::ParsedBody,
@@ -259,13 +274,7 @@ fn capture_statement_declarations(
             parsed.diagnostics
         ));
     }
-    let mut plan = StaticPlan {
-        procedure,
-        declarations: Vec::new(),
-        origins: Vec::new(),
-        symbols: SymbolTable::default(),
-        executable_body: Vec::new(),
-    };
+    let mut plan = empty_plan(procedure);
     let mut names = HashSet::new();
     walk(procedure, &parsed.statements, &mut plan, &mut names, &[])?;
     if plan

@@ -169,14 +169,14 @@
 	TEST_ASSERT(was_cancelled(T, user), "and it ends cancelled")
 	own_turf_contents(surface)
 
-/datum/unit_test/timed_pin_w11C/crayon_letter/proc/draw_letter(obj/item/pen/crayon/crayon, turf/simulated/floor/surface)
+/datum/unit_test/timed_pin_w11C/crayon_letter/proc/draw_letter(obj/item/pen/crayon/crayon, turf/simulated/floor/surface) as null
 	crayon.afterattack(surface, user, TRUE, "icon-x=16;icon-y=16")
 	test_answer(user, "letter")
 	test_time(0.1 SECONDS)
 	test_answer(user, "a")
 	test_time(0.1 SECONDS)
 
-/datum/unit_test/timed_pin_w11C/crayon_letter/proc/new_decals(turf/surface)
+/datum/unit_test/timed_pin_w11C/crayon_letter/proc/new_decals(turf/surface) as num
 	var/count = 0
 	for(var/obj/effect/decal/cleanable/crayon/drawn in surface)
 		count++

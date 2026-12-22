@@ -19,18 +19,18 @@
 #define APPLY_HOOK_PRIORITY_EQUIPMENT      400  // gear/loadout/underwear
 #define APPLY_HOOK_PRIORITY_LATE           900  // anything that must run after everything else
 
-GLOBAL_LIST_INIT(preference_apply_hooks, init_preference_apply_hooks())
+GLOBAL_LIST_INIT(preference_apply_hooks, init_preference_apply_hooks()) //: list(/datum/preference_apply_hook)
 
-/proc/init_preference_apply_hooks()
-	var/list/output = list()
-	for(var/datum/preference_apply_hook/hook_type as anything in subtypesof(/datum/preference_apply_hook))
+/proc/init_preference_apply_hooks() as /list /*returns: list(/datum/preference_apply_hook)*/
+	var/list/output /*: list(/datum/preference_apply_hook) */ = list()
+	for(var/datum/preference_apply_hook/hook_type /*: path /datum/preference_apply_hook */ as anything in subtypesof(/datum/preference_apply_hook))
 		if(is_abstract(hook_type))
 			continue
 		output += new hook_type
 	sortTim(output, GLOBAL_PROC_REF(cmp_preference_apply_hook_priority))
 	return output
 
-/proc/cmp_preference_apply_hook_priority(datum/preference_apply_hook/a, datum/preference_apply_hook/b)
+/proc/cmp_preference_apply_hook_priority(datum/preference_apply_hook/a, datum/preference_apply_hook/b) as num
 	return a.priority - b.priority
 
 /datum/preference_apply_hook
@@ -45,5 +45,5 @@ GLOBAL_LIST_INIT(preference_apply_hooks, init_preference_apply_hooks())
 	var/skip_on_preview = FALSE as num
 
 /// Run this hook against the character. Read prefs through the passed preferences datum.
-/datum/preference_apply_hook/proc/apply(mob/living/carbon/human/target, datum/preferences/preferences)
+/datum/preference_apply_hook/proc/apply(mob/living/carbon/human/target, datum/preferences/preferences) as null
 	return

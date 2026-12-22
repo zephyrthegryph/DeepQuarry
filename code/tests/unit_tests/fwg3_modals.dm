@@ -14,31 +14,31 @@
 		for(var/obj/item/I in T.contents.Copy())
 			qdel(I)
 
-/datum/unit_test/fwg3_modal/proc/run_fwg3()
+/datum/unit_test/fwg3_modal/proc/run_fwg3() as null
 	return
 
-/datum/unit_test/fwg3_modal/proc/person(turf/T)
+/datum/unit_test/fwg3_modal/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// Opens modal `id` of `host`'s window as the client's modal_open does.
-/proc/fwg3_modal_open(mob/user, datum/host, id, list/arguments)
+/proc/fwg3_modal_open(mob/user, datum/host, id as text, list/arguments /*: list(text = json|path|/datum) */) as /list
 	test_ui(user, host, OP_UI_MODAL_OPEN, list("id" = id, "arguments" = arguments || list()))
 	return tgui_modal_data(host)
 
 /// Answers the window's modal `id` as the client's modal_answer does.
-/proc/fwg3_modal_answer(mob/user, datum/host, id, answer, list/arguments)
+/proc/fwg3_modal_answer(mob/user, datum/host, id as text, answer as text, list/arguments /*: list(text = json|path|/datum) */) as null
 	tgui_modal_window_answer(host, user, id, answer)
 	test_time(1)
 
-/datum/unit_test/fwg3_modal/proc/modal_open(mob/user, datum/host, id, list/arguments)
+/datum/unit_test/fwg3_modal/proc/modal_open(mob/user, datum/host, id as text, list/arguments /*: list(text = json|path|/datum) */) as /list
 	return fwg3_modal_open(user, host, id, arguments)
 
-/datum/unit_test/fwg3_modal/proc/modal_answer(mob/user, datum/host, id, answer, list/arguments)
+/datum/unit_test/fwg3_modal/proc/modal_answer(mob/user, datum/host, id as text, answer as text, list/arguments /*: list(text = json|path|/datum) */) as null
 	fwg3_modal_answer(user, host, id, answer, arguments)
 
-/datum/unit_test/fwg3_modal/proc/count_of(turf/T, path)
+/datum/unit_test/fwg3_modal/proc/count_of(turf/T, path /*: path */) as num
 	. = 0
 	for(var/atom/movable/AM in T)
 		if(istype(AM, path))

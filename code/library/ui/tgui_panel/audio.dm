@@ -19,7 +19,7 @@
  * required url string Must be an https URL.
  * optional extra_data list Optional settings.
  */
-/datum/tgui_panel/proc/play_music(url, extra_data)
+/datum/tgui_panel/proc/play_music(url as text, extra_data) as null
 	if(!is_ready())
 		return
 	if(!findtext(url, GLOB.is_http_protocol))
@@ -29,6 +29,7 @@
 		for(var/key in extra_data)
 			payload[key] = extra_data[key]
 	payload["url"] = url
+	payload["gain"] = client().session?.admin_audio_gain()
 	window.send_message("audio/playMusic", payload)
 
 /**
@@ -36,7 +37,7 @@
  *
  * Stops playing music through the browser.
  */
-/datum/tgui_panel/proc/stop_music()
+/datum/tgui_panel/proc/stop_music() as null
 	if(!is_ready())
 		return
 	window.send_message("audio/stopMusic")

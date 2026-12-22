@@ -10,7 +10,7 @@
 	use_power = USE_POWER_IDLE
 	flags = NOREACT
 	var/max_n_of_items = 999 as num // Sorry but the BYOND infinite loop detector doesn't look things over 1000.
-	var/list/item_records = list() // ALLOW(instance_list): d: the fridge's live stock records
+	var/list/item_records = list() /* ALLOW(instance_list): d: the fridge's live stock records */ //: list(/datum/stored_item)
 	var/tmp/datum/stored_item/currently_vending	//What we're putting out of the machine.
 	var/stored_datum_type = /datum/stored_item //: path
 	/// Whether inserted items with identical state fold into counts (C9).
@@ -18,7 +18,7 @@
 	locked = 0
 	var/is_secure = 0 as num
 	var/wrenchable = 0 as num
-	var/persistent = null // Path of persistence datum used to track contents
+	var/persistent = null /* Path of persistence datum used to track contents */ //: path|null
 
 	var/datum/looping_sound/fridge/soundloop
 	var/playing_sound = FALSE as num
@@ -61,14 +61,14 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	op("use_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), needs(req(PROC_REF(maintenance_panel_open), silent = TRUE)), then(PROC_REF(wire_tool_used)))
 	ref_one(nameof(currently_vending))
 
-/obj/machinery/smartfridge/proc/wire_lights()
+/obj/machinery/smartfridge/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The orange light is [shock_live(src) ? "off" : "on"].",
 		"The red light is [shoot_inventory ? "off" : "blinking"].",
 		"A [scan_id ? "purple" : "yellow"] light is on.")
 
 /// Reaching into a live fridge's wires shocks a carbon at it instead.
-/obj/machinery/smartfridge/proc/wire_touch_shocks(datum/act/A)
+/obj/machinery/smartfridge/proc/wire_touch_shocks(datum/act/A) as num|text
 	var/datum/act/touch_wires/T = A
 	if(iscarbon(T.user) && Adjacent(T.user) && shock_live(src) && shock(T.user, 100))
 		return OP_REFUSED
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 /obj/machinery/smartfridge/secure
 	is_secure = 1
 
-/obj/machinery/smartfridge/proc/register_persistent_stock()
+/obj/machinery/smartfridge/proc/register_persistent_stock() as null
 	if(persistent)
 		SSpersistence.track_value(src, persistent)
 
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 /obj/machinery/smartfridge/stock_records()
 	return item_records
 
-/obj/machinery/smartfridge/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/machinery/smartfridge/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	if(!inserted && slot_id == CONTAINER_SLOT_STOCK)
 		for(var/datum/stored_item/I as anything in item_records)
 			I.forget(thing)
@@ -99,14 +99,14 @@ CAPABILITIES(/obj/machinery/smartfridge)
 		SSpersistence.forget_value(src, persistent)
 	..()
 
-/obj/machinery/smartfridge/proc/accept_check(obj/item/O)
+/obj/machinery/smartfridge/proc/accept_check(obj/item/O) as num
 	return FALSE
 
 /// Whether a step may run now (a drying rack works only powered and whole).
-/obj/machinery/smartfridge/proc/step_gate(datum/act/A)
+/obj/machinery/smartfridge/proc/step_gate(datum/act/A) as num
 	return TRUE
 
-/obj/machinery/smartfridge/proc/work_step(datum/act/timer/A)
+/obj/machinery/smartfridge/proc/work_step(datum/act/timer/A) as num
 	if(!operable())
 		soundloop.stop()
 		playing_sound = FALSE
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	return PROCESS_KILL // its only timed work, throwing its stock, is an every() on STAT_SHOOT_INVENTORY
 
 /// One frame of a fridge that throws its stock (every() runs it only while it is operable and throwing).
-/obj/machinery/smartfridge/proc/throw_frame(datum/act/timer/A)
+/obj/machinery/smartfridge/proc/throw_frame(datum/act/timer/A) as null
 	if(prob(2))
 		throw_item()
 
@@ -135,14 +135,14 @@ CAPABILITIES(/obj/machinery/smartfridge)
 				work_start(src)
 
 /// TRUE when process() still has time-dependent work to do once powered.
-/obj/machinery/smartfridge/proc/has_pending_work()
+/obj/machinery/smartfridge/proc/has_pending_work() as num
 	return FALSE // the throwing is an every() on STAT_SHOOT_INVENTORY; a subtype with work of its own says so
 
 // Number of stored products, used to pick the fill-level overlay. Counts the
 // actual item_records contents rather than contents.len, because contents also
 // holds the machine's component parts (circuit + motor + gears), which would
 // otherwise mask the empty (-0) overlay and inflate the apparent fill level.
-/obj/machinery/smartfridge/proc/stored_count()
+/obj/machinery/smartfridge/proc/stored_count() as num
 	. = 0
 	for(var/datum/stored_item/I as anything in item_records)
 		. += I.get_amount()
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/machinery/smartfridge/proc/look_parts(datum/look/look)
+/obj/machinery/smartfridge/proc/look_parts(datum/look/look) as null
 	if(panel_open)
 		look.overlay("[icon_base]-panel")
 
@@ -185,15 +185,15 @@ CAPABILITIES(/obj/machinery/smartfridge)
 				look.overlay("[icon_base]-[icon_contents]3")
 
 /// Requirement: is_powered_for_stocking returns null to allow, or a refusal reason.
-/obj/machinery/smartfridge/proc/is_powered_for_stocking_holds(datum/act/op/A)
+/obj/machinery/smartfridge/proc/is_powered_for_stocking_holds(datum/act/op/A) as text
 	return is_powered_for_stocking(A.actor, src, A.held)
 
 /// Requirement: the fridge has power.
-/obj/machinery/smartfridge/proc/is_powered_for_stocking(mob/user, atom/target, obj/item/held)
+/obj/machinery/smartfridge/proc/is_powered_for_stocking(mob/user, atom/target, obj/item/held) as text
 	return !power_lost() ? null : "it is unpowered and useless"
 
 /// Old attackby.
-/obj/machinery/smartfridge/proc/smartfridge_interaction_item(datum/act/op/A)
+/obj/machinery/smartfridge/proc/smartfridge_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(accept_check(O))
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 		return OP_OK
 	return OP_PASS
 
-/obj/machinery/smartfridge/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/smartfridge/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_panel_open(!panel_open)
@@ -243,12 +243,12 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/machinery/smartfridge/proc/wrench_used(datum/act/op/A)
+/obj/machinery/smartfridge/proc/wrench_used(datum/act/op/A) as num
 	if(!wrenchable)
 		return OP_DECLINE
 	return OP_DECLINE
 
-/obj/machinery/smartfridge/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/smartfridge/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!allowed(user))
 		to_chat(user, span_warning("\The [src] smartly denies you access to deconstruct it."))
@@ -256,24 +256,24 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	return OP_DECLINE
 
 /// The wirecutters or a multitool behind the open panel: the fridge's window, where its wires are.
-/obj/machinery/smartfridge/proc/wire_tool_used(datum/act/op/A)
+/obj/machinery/smartfridge/proc/wire_tool_used(datum/act/op/A) as num
 	attack_hand(A.actor)
 	return OP_OK
 
-/obj/machinery/smartfridge/secure/proc/on_emag(datum/act/op/A)
+/obj/machinery/smartfridge/secure/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_emagged(1)
 	set_locked(-1)
 	to_chat(user, span_filter_notice("You short out the product lock on [src]."))
 	return OP_OK
 
-/obj/machinery/smartfridge/proc/find_record(obj/item/O)
+/obj/machinery/smartfridge/proc/find_record(obj/item/O) as /datum/stored_item
 	for(var/datum/stored_item/I as anything in item_records)
 		if((O.type == I.item_path) && (O.name == I.item_name))
 			return I
 	return null
 
-/obj/machinery/smartfridge/proc/stock(obj/item/O)
+/obj/machinery/smartfridge/proc/stock(obj/item/O) as null
 	work_start(src)
 	var/datum/stored_item/I = find_record(O)
 	if(!istype(I))
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	I.add_product(O)
 	SStgui.update_uis(src)
 
-/obj/machinery/smartfridge/proc/vend(datum/stored_item/I, count)
+/obj/machinery/smartfridge/proc/vend(datum/stored_item/I, count as num) as null
 	var/amount = I.get_amount()
 	// Sanity check, there are probably ways to press the button when it shouldn't be possible.
 	if(amount <= 0)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	SStgui.update_uis(src)
 
 /// Old attack_hand.
-/obj/machinery/smartfridge/proc/smartfridge_interaction_hand(datum/act/op/A)
+/obj/machinery/smartfridge/proc/smartfridge_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
@@ -307,15 +307,15 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	. = list()
 	.["name"] = name
 	.["secure"] = is_secure
-	var/list/part = ui_data_part_smartfridge(A)
+	var/list/part /*: list(text = list(list(text = null|num|text))|num) */ = ui_data_part_smartfridge(A)
 	for(var/key in part)
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/smartfridge/proc/ui_data_part_smartfridge(datum/act/eval/A)
+/obj/machinery/smartfridge/proc/ui_data_part_smartfridge(datum/act/eval/A) as /list /*returns: list(text = list(list(text = null|num|text))|num)*/
 	. = list()
 
-	var/list/items = list()
+	var/list/items /*: list(list(text = null|num|text)) */ = list()
 	for(var/i=1 to length(item_records))
 		var/datum/stored_item/I = item_records[i]
 		var/count = I.get_amount()
@@ -326,11 +326,11 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	.["locked"] = locked
 
 /// Release asks how many only when the button did not say.
-/obj/machinery/smartfridge/proc/release_asks_amount(datum/act/op/A)
+/obj/machinery/smartfridge/proc/release_asks_amount(datum/act/op/A) as num
 	return !A.args["amount"]
 
 /// Release: `amount` (or the answered number) out of record `index`.
-/obj/machinery/smartfridge/proc/ui_act_release(datum/act/op/A, amount, index)
+/obj/machinery/smartfridge/proc/ui_act_release(datum/act/op/A, amount as num, index as num) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!amount)
@@ -344,9 +344,9 @@ CAPABILITIES(/obj/machinery/smartfridge)
 	vend(item_records[index], amount)
 	return TRUE
 
-/obj/machinery/smartfridge/proc/throw_item()
+/obj/machinery/smartfridge/proc/throw_item() as num
 	var/obj/throw_item = null
-	var/mob/living/target = locate_in_list(view(7,src), /mob/living)
+	var/mob/living/target = locate_in_list(exterior_seen(7,src), /mob/living)
 	if(!target)
 		return FALSE
 
@@ -372,11 +372,11 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 	extend("release", needs(req(PROC_REF(ui_gate), silent = TRUE)))
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
-/obj/machinery/smartfridge/secure/proc/ui_gate(datum/act/op/A)
+/obj/machinery/smartfridge/secure/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (operable()) ? null : /datum/msg/req_silent
 
 /// Release behind the ID scan.
-/obj/machinery/smartfridge/secure/ui_act_release(datum/act/op/A, amount, index)
+/obj/machinery/smartfridge/secure/ui_act_release(datum/act/op/A, amount as num, index as num)
 	var/mob/user = A.actor
 	if(user.contents.Find(src) || (in_range(src, user) && istype(loc, /turf)))
 		if((!allowed(user) && scan_id) && !emagged() && locked != -1)
@@ -440,7 +440,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 // The lower unit keeps no stock of its own: it stocks into the upper unit, and its
 // item_records is a read-only view of the upper unit's owned list. Drop the alias
 // (never take or dispose of it: the records belong to the upper unit).
-/obj/machinery/smartfridge/chemistry/chemvator/down/on_destroy(force)
+/obj/machinery/smartfridge/chemistry/chemvator/down/on_destroy(force as num)
 	item_records = null // ALLOW(ownership): alias of the upper unit's owned list, never owned here
 	..()
 
@@ -455,7 +455,7 @@ CAPABILITIES(/obj/machinery/smartfridge/secure)
 /obj/machinery/smartfridge/chemistry/chemvator/down
 	name = "\improper Smart Chemavator - Lower"
 
-/obj/machinery/smartfridge/chemistry/chemvator/down/proc/bind_upper_chemvator()
+/obj/machinery/smartfridge/chemistry/chemvator/down/proc/bind_upper_chemvator() as null
 	var/obj/machinery/smartfridge/chemistry/chemvator/above = locate(/obj/machinery/smartfridge/chemistry/chemvator,get_zstep(src,UP))
 	if(istype(above))
 		rel_set(above, nameof(above.attached), src)

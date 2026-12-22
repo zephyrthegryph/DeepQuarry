@@ -8,7 +8,7 @@
 	strength = 1.5
 	color = "#e67819"
 
-/datum/reagent/toxin/fertilizer/tannin/touch_obj(obj/O, volume)
+/datum/reagent/toxin/fertilizer/tannin/touch_obj(obj/O, volume as num)
 	..()
 	if(istype(O, /obj/item/stack/hairlesshide))
 		var/obj/item/stack/hairlesshide/HH = O

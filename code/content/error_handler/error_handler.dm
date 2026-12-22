@@ -1,18 +1,18 @@
-GLOBAL_VAR_INIT(total_runtimes, GLOB.total_runtimes || 0)
-GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
+GLOBAL_VAR_INIT(total_runtimes, GLOB.total_runtimes || 0) //: num|null
+GLOBAL_VAR_INIT(total_runtimes_skipped, 0) //: num|null
 
 #ifdef USE_CUSTOM_ERROR_HANDLER
 #define ERROR_USEFUL_LEN 2
 
 /// Dedupe key for a runtime. With DEBUG the file and line; without it (production)
 /// the error text plus the proc it happened in, read from the exception's desc.
-/proc/error_uid(exception/E)
+/proc/error_uid(exception/E) as text
 	if(E.file)
 		return "[E.file][E.line]"
 	return "[E.name]|[error_proc_name(E)]"
 
 /// The "proc name:" line BYOND puts in an exception's desc, or "".
-/proc/error_proc_name(exception/E)
+/proc/error_proc_name(exception/E) as text
 	var/desc = E.desc
 	var/at = findtext(desc, "proc name:")
 	if(!at)
@@ -21,11 +21,11 @@ GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
 	return trim(copytext(desc, at + 10, eol || 0))
 
 /// "file,line" when known, else the proc name.
-/proc/error_where(exception/E)
+/proc/error_where(exception/E) as text
 	return E.file ? "[E.file],[E.line]" : error_proc_name(E)
 
 /// A silenced runtime's silence is over: report how many were skipped meanwhile.
-/proc/error_silence_ended(erroruid, list/error_cooldown, list/exception_box)
+/proc/error_silence_ended(erroruid, list/error_cooldown, list/exception_box) as null
 	var/exception/E = exception_box[1]
 	var/skipcount = abs(error_cooldown[erroruid]) - 1
 	error_cooldown[erroruid] = 0
@@ -66,7 +66,7 @@ GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
 		return ..()
 
 	if(stack_workaround.Find(E.name))
-		var/list/data = json_decode(stack_workaround.group[1])
+		var/list/data /*: json */ = json_decode(stack_workaround.group[1])
 		E.file = data[1]
 		E.line = data[2]
 		E.name = stack_workaround.Replace(E.name, "")
@@ -96,7 +96,7 @@ GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
 		configured_error_limit = CONFIG_GET(number/error_limit)
 		configured_error_silence_time = CONFIG_GET(number/error_silence_time)
 	else
-		var/datum/config_entry/CE = /datum/config_entry/number/error_cooldown
+		var/datum/config_entry/CE /*: path /datum/config_entry/number */ = /datum/config_entry/number/error_cooldown
 		configured_error_cooldown = initial(CE.default)
 		CE = /datum/config_entry/number/error_limit
 		configured_error_limit = initial(CE.default)
@@ -118,7 +118,7 @@ GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
 	error_cooldown[erroruid] = cooldown
 	SSserver_metrics?.note_runtime(E, erroruid)
 
-	var/list/usrinfo = null
+	var/list/usrinfo /*: list(text) */ = null
 	var/locinfo
 	var/mob/acting = input_actor() // the native input's acting mob (usr) when the runtime hit
 	if(istype(acting))
@@ -127,7 +127,7 @@ GLOBAL_VAR_INIT(total_runtimes_skipped, 0)
 		if(locinfo)
 			usrinfo += "  usr.loc: [locinfo]"
 	// The proceeding mess will almost definitely break if error messages are ever changed
-	var/list/splitlines = splittext(E.desc, "\n")
+	var/list/splitlines /*: list(text) */ = splittext(E.desc, "\n")
 	var/list/desclines = list()
 #ifndef DISABLE_DREAMLUAU
 	var/list/state_stack = GLOB.lua_state_stack

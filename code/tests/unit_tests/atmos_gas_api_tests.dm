@@ -1,7 +1,7 @@
 // The gas domain's machine API (code/domains/atmos/gas.dm): release, one-read samples, the room heater, body-gas heat exchange and
 // batched reads.
 
-/proc/gas_api_test_mix(volume, o2_moles, temperature = T20C)
+/proc/gas_api_test_mix(volume as num, o2_moles as num, temperature = T20C as num) as /datum/gas_mixture
 	var/datum/gas_mixture/M = new
 	M.set_volume(volume)
 	heat_set(M, temperature, HEAT_SOURCE_OTHER)

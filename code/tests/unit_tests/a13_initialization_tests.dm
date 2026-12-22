@@ -6,7 +6,7 @@
 	. = ..()
 	dview(0, test_floor())
 
-/datum/unit_test/a13_initialization/proc/scope_setup()
+/datum/unit_test/a13_initialization/proc/scope_setup() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 	set_global(nameof(GLOB.roll_serial), GLOB.roll_serial)
 
@@ -105,7 +105,7 @@
 		TEST_ASSERT(cap_key_get(S, LOCK_LOCKED), "Generating the initial code and loot leaves the real safe locked")
 
 /// Capture real generated descendants before spill-on-delete containers drop them.
-/datum/unit_test/a13_initialization/proc/own_generated_contents(atom/holder)
+/datum/unit_test/a13_initialization/proc/own_generated_contents(atom/holder) as null
 	for(var/atom/movable/child in contents_of(holder))
 		own(child)
 		own_generated_contents(child)

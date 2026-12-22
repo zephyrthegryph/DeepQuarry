@@ -20,15 +20,14 @@ CAPABILITIES(/datum/topturfcrossed)
 	observe(owner, /datum/notice/movable_attempted_move, src, then(PROC_REF(handle_location_change)))
 	update_turf_hooks(get_turf(owner))
 
-/datum/topturfcrossed/proc/handle_location_change(datum/act/notice/A)
+/datum/topturfcrossed/proc/handle_location_change(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/movable_attempted_move/event = A
 	if(!owner)
 		return
-	update_turf_hooks(event.new_loc)
+	update_turf_hooks(A.new_loc)
 
 /// Updates the topmost turf we are hooked to when we are moved.
-/datum/topturfcrossed/proc/update_turf_hooks(atom/new_loc)
+/datum/topturfcrossed/proc/update_turf_hooks(atom/new_loc) as null
 	// Our turf is the exact same, don't change anything!
 	if(new_loc && our_old_turf())
 		var/turf/check_valid = isturf(new_loc) ? new_loc : get_turf(new_loc)
@@ -46,10 +45,9 @@ CAPABILITIES(/datum/topturfcrossed)
 			rel_set(src, nameof(our_old_turf), find_new)
 
 /// Forwards the Cross() call from the turf to the object hooked
-/datum/topturfcrossed/proc/handle_turf_entered(datum/act/notice/A)
+/datum/topturfcrossed/proc/handle_turf_entered(datum/notice/observer_turf_entered/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/observer_turf_entered/event = A
-	var/atom/movable/crosser = event.arrived
+	var/atom/movable/crosser = A.arrived
 	if(QDELETED(crosser) || QDELETED(owner))
 		return
 	if(isturf(owner.loc))

@@ -1,11 +1,11 @@
-/proc/wormhole_event(set_duration = 5 MINUTES, wormhole_duration_modifier = 1)
+/proc/wormhole_event(set_duration = 5 MINUTES, wormhole_duration_modifier = 1 as num) as null
 	// Deferred: collecting the turfs walks the world. The global owner: a round event.
 	after(null, 0, GLOBAL_PROC_REF(wormhole_event_start), with = list(set_duration, wormhole_duration_modifier))
 
-/proc/wormhole_event_start(set_duration, wormhole_duration_modifier)
+/proc/wormhole_event_start(set_duration, wormhole_duration_modifier) as null
 // Only allowing these to go to the station
-	var/list/pick_turfs = list()
-	var/list/exits = list()
+	var/list/pick_turfs /*: list(/turf/simulated/floor) */ = list()
+	var/list/exits /*: list(/obj/belly|/turf/simulated/floor|null) */ = list()
 	var/list/Z_choices = list()
 
 	Z_choices |= using_map.get_map_levels(1, FALSE)
@@ -72,7 +72,7 @@
 			delay += sleep_duration
 
 //maybe this proc can even be used as an admin tool for teleporting players without ruining immulsions?
-/proc/create_wormhole(turf/enter as turf, atom/exit, min_duration = 30 SECONDS, max_duration = 60 SECONDS)
+/proc/create_wormhole(turf/enter as turf, atom/exit, min_duration = 30 SECONDS, max_duration = 60 SECONDS) as null
 	var/obj/effect/portal/P = new /obj/effect/portal( enter )
 	rel_set(P, nameof(P.target), exit)
 	P.set_icon('icons/obj/objects.dmi')

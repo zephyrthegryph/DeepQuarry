@@ -7,6 +7,7 @@ use vg_layout::{random_map, station_layout};
 
 /// Args: (limit_x, limit_y, iterations, initial_wall_cell). Returns a flat
 /// row-major DM list of 1/0 (wall/floor) of length limit_x * limit_y.
+/// @dm-signature (limit_x: num, limit_y: num, iterations: num, initial_wall_cell: num) -> list
 #[auxmacros::bind("/proc/generate_automata")]
 fn generate_automata(
     limit_x: HostValue,
@@ -32,6 +33,7 @@ fn generate_automata(
     Ok(crate::held::hand_list(&elems)?)
 }
 
+/// @dm-signature (payload: text) -> text
 #[auxmacros::bind("/proc/verdigris_generate_station_layout")]
 fn verdigris_generate_station_layout(payload: HostValue) -> Result<HostValue> {
     let response = station_layout::generate_catalog_plan(&payload.get_string()?)?;
@@ -42,6 +44,7 @@ fn verdigris_generate_station_layout(payload: HostValue) -> Result<HostValue> {
 /// different sites may run at once, so there is no supersede key. Poll with
 /// `vg_verdigris_job_poll`, read with `vg_verdigris_station_layout_section`,
 /// release with `vg_verdigris_job_finish`.
+/// @dm-signature (payload: text) -> text
 #[auxmacros::bind("/proc/verdigris_submit_station_layout")]
 fn verdigris_submit_station_layout(payload: HostValue) -> Result<HostValue> {
     let payload = payload.get_string()?;
@@ -55,6 +58,7 @@ fn verdigris_submit_station_layout(payload: HostValue) -> Result<HostValue> {
 
 /// One section of a finished plan (JSON): `header`, or rows
 /// `[offset, offset + limit)` of an array section.
+/// @dm-signature (job_id: text, section: text, offset: text, limit: text) -> text
 #[auxmacros::bind("/proc/verdigris_station_layout_section")]
 fn verdigris_station_layout_section(
     job_id: HostValue,

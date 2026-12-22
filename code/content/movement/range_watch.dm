@@ -11,12 +11,12 @@
 
 /// The grid: [z] -> [bucket x + 1] -> [bucket y + 1] -> list of the /datum/connect_range watchers whose range overlaps that bucket. Plain indexed lists (a number
 /// is an index, never an assoc key), grown as watchers appear and null where nobody watches.
-GLOBAL_LIST_EMPTY(range_watch_grid)
+GLOBAL_LIST_EMPTY(range_watch_grid) //: list(list(list(list(/datum/connect_range)|null)|null)|null)
 /// How many watchers are in the grid right now (the movement hot path reads this and nothing else when it is zero).
-GLOBAL_VAR_INIT(range_watch_count, 0)
+GLOBAL_VAR_INIT(range_watch_count, 0) //: num|null
 
 /// The watchers list of bucket (z, bx, by), or null when there is none; `create` makes it (and the lists on the way to it).
-/proc/range_watch_cell(z, bx, by, create = FALSE)
+/proc/range_watch_cell(z as num, bx as num, by as num, create = FALSE as num) as /list /*returns: list(/datum/connect_range)*/
 	var/list/planes = GLOB.range_watch_grid
 	if(z > length(planes))
 		if(!create)
@@ -49,7 +49,7 @@ GLOBAL_VAR_INIT(range_watch_count, 0)
 	return watchers
 
 /// Tells the watchers in range of `location` (a turf) that `kind` happened to `thing`. RANGE_WATCH() guards the call.
-/proc/range_watch_notify(turf/location, kind, atom/movable/thing, other)
+/proc/range_watch_notify(turf/location, kind as text, atom/movable/thing, other /*: /atom */) as null
 	var/list/bucket = range_watch_cell(location.z, location.x >> RANGE_BUCKET_SHIFT, location.y >> RANGE_BUCKET_SHIFT)
 	if(!length(bucket))
 		return

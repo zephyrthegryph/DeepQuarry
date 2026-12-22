@@ -13,12 +13,12 @@
 
 	var/obj/item/selected_item = null
 
-	var/list/cyborg_integrated_tools
+	var/list/cyborg_integrated_tools //: list(path /obj/item = /obj/item|null)
 
 	/// The carried tools' names (text), in menu order; tools are looked up with integrated_tool_named().
-	var/list/integrated_tools_by_name
+	var/list/integrated_tools_by_name //: list(text)
 
-	var/list/integrated_tool_images
+	var/list/integrated_tool_images //: list(text = /image)
 
 /// The built-in welder's flame shows on the belt that carries it.
 /obj/item/robotic_multibelt/draw(datum/look/look)
@@ -63,7 +63,7 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 	return module
 
 //'Alterate Tools' means we do special tool handling in Init
-/obj/item/robotic_multibelt/proc/generate_tools()
+/obj/item/robotic_multibelt/proc/generate_tools() as null
 	integrated_tools_by_name = list()
 
 	integrated_tool_images = list()
@@ -77,21 +77,21 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 
 	for(var/tool in cyborg_integrated_tools)
 		var/obj/item/real_tool = integrated_tool_at(tool)
-		integrated_tools_by_name |= real_tool.name
+		LAZYOR(integrated_tools_by_name, real_tool.name)
 		var/image/tool_image = image(icon = real_tool.icon, icon_state = real_tool.icon_state)
 		tool_image.color = real_tool.color
 		integrated_tool_images[real_tool.name] = tool_image
 
 /// The tool under `key` in cyborg_integrated_tools: the value put under a type path, or the
 /// member itself (a made-in-place tool such as a material stack is its own key).
-/obj/item/robotic_multibelt/proc/integrated_tool_at(key) as /obj/item
+/obj/item/robotic_multibelt/proc/integrated_tool_at(key /*: path|/obj/item */) as /obj/item
 	var/obj/item/tool = cyborg_integrated_tools[key]
 	if(!tool && isitem(key))
 		tool = key
 	return tool
 
 /// The carried tool called `tool_name`, or null.
-/obj/item/robotic_multibelt/proc/integrated_tool_named(tool_name)
+/obj/item/robotic_multibelt/proc/integrated_tool_named(tool_name) as /obj/item
 	for(var/key in cyborg_integrated_tools)
 		var/obj/item/tool = integrated_tool_at(key)
 		if(tool?.name == tool_name)
@@ -101,21 +101,21 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 // The selection and the by-name index point into cyborg_integrated_tools.
 
 /// The radial ring's choices: each integrated tool by name, with its picture. A single tool is picked at once (autopick_single_option).
-/obj/item/robotic_multibelt/proc/tool_options(datum/act/A)
-	var/list/options = list()
+/obj/item/robotic_multibelt/proc/tool_options(datum/act/A) as /list /*returns: list(text = /image)*/
+	var/list/options /*: list(text = /image) */ = list()
 	for(var/Iname in integrated_tools_by_name)
 		options[Iname] = integrated_tool_images[Iname]
 	return options
 
-/obj/item/robotic_multibelt/proc/tool_anchor(datum/act/A)
+/obj/item/robotic_multibelt/proc/tool_anchor(datum/act/A) as /obj/item/robotic_multibelt
 	return src
 
 /// Old attack_self, answered: the chosen tool is assumed.
-/obj/item/robotic_multibelt/proc/tool_chosen(datum/act/op/A)
+/obj/item/robotic_multibelt/proc/tool_chosen(datum/act/op/A) as num
 	assume_selected_item(integrated_tool_named(A.step_value("tool")))
 	return OP_OK
 
-/obj/item/robotic_multibelt/proc/assume_selected_item(obj/item/chosen_item)
+/obj/item/robotic_multibelt/proc/assume_selected_item(obj/item/chosen_item) as null
 	if(!chosen_item)
 		return
 	set_icon(chosen_item.icon)
@@ -123,12 +123,12 @@ CAPABILITIES(/obj/item/robotic_multibelt)
 	set_color(chosen_item.color)
 	rel_set(src, nameof(selected_item), chosen_item)
 
-/obj/item/robotic_multibelt/dropped(mob/user, equipping, slot)
+/obj/item/robotic_multibelt/dropped(mob/user, equipping as num, slot as text)
 	..()
 	//We go back to our initial values.
 	original_state()
 
-/obj/item/robotic_multibelt/proc/original_state(mob/user)
+/obj/item/robotic_multibelt/proc/original_state(mob/user) as null
 	rel_clear(src, nameof(selected_item))
 	set_icon(initial(icon))
 	set_icon_state(initial(icon_state))
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/item/multitool/cyborg)
 	..()
 	look.state("toolkit_engiborg_multitool")
 
-/obj/item/multitool/ai_detector/cyborg/get_mechanics_info(list/additional_information)
+/obj/item/multitool/ai_detector/cyborg/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This changes colors (and makes sounds that only you can hear if in your active modules) during various events.<br>\
 	BLUE: You are outside of camera range.<br>\
 	GREEN: You are inside of camera range.<br>\
@@ -243,14 +243,14 @@ CAPABILITIES(/obj/item/stack/cable_coil/cyborg)
 	op("cyborg_coil_self", inputs(in_hand(), menu()), label("Change colour"), asks(/datum/prompt/choice, fields = list("ask_flags" = ASK_CARRIED | ASK_CAPABLE, "title" = "Cable Colour", "question" = "Pick new colour.", "choices" = computed(PROC_REF(cable_colour_options)), "timeout" = 0), step = "colour"), then(PROC_REF(cyborg_coil_self)))
 
 /// Old attack_self: ask the colour, then apply it.
-/obj/item/stack/cable_coil/cyborg/proc/cyborg_coil_self(datum/act/op/A)
+/obj/item/stack/cable_coil/cyborg/proc/cyborg_coil_self(datum/act/op/A) as num
 	apply_cable_colour(A.step_value("colour"), A.actor)
 	return OP_OK
 
-/obj/item/stack/cable_coil/cyborg/proc/cable_colour_options(datum/act/A)
+/obj/item/stack/cable_coil/cyborg/proc/cable_colour_options(datum/act/A) as /list /*returns: list(text = text)*/
 	return GLOB.possible_cable_coil_colours
 
-/obj/item/stack/cable_coil/cyborg/proc/apply_cable_colour(colour, mob/user)
+/obj/item/stack/cable_coil/cyborg/proc/apply_cable_colour(colour as text, mob/user) as null
 	set_cable_color(colour, user)
 	if(isrobotmultibelt(loc))
 		var/obj/item/robotic_multibelt/our_belt = loc
@@ -418,7 +418,7 @@ CAPABILITIES(/obj/item/surgical/bioregen/cyborg)
 		)
 
 //Admin proc to add new materials to their fabricator
-/mob/living/silicon/robot/proc/add_new_material(mat_to_add) //Allows us to add a new material to the borg's synth and then make their multibelt refresh.
+/mob/living/silicon/robot/proc/add_new_material(mat_to_add /*: path */) as null //Allows us to add a new material to the borg's synth and then make their multibelt refresh.
 	if(!module)
 		return
 
@@ -453,7 +453,7 @@ CAPABILITIES(/obj/item/surgical/bioregen/cyborg)
 	rel_add(module, nameof(module.synths), new synth_path(amount))
 	update_material_multibelts()
 
-/mob/living/silicon/robot/proc/update_material_multibelts()
+/mob/living/silicon/robot/proc/update_material_multibelts() as null
 	for(var/obj/item/robotic_multibelt/materials/mat_belt in contents_of(module)) //If it's stowed in our inventory
 		mat_belt.generate_tools()
 	for(var/obj/item/robotic_multibelt/materials/mat_belt in contents) //If it's in our handstory
@@ -463,7 +463,7 @@ MSG_DEF_SELF(robot/not_a_synth, "That is not a matter synthesizer.")
 MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 
 /// req_synth_takes(): the robot (the holder) can take this matter synth type (the candidate): it is one, and its module has none of that kind yet.
-/proc/req_synth_takes(fails = null)
+/proc/req_synth_takes(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/synth_takes), fails)
 
 /datum/entry/part/req/synth_takes
@@ -484,10 +484,10 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 	return null
 
 /// Why this robot won't take a matter synth of `type_to_check`, or null (one rule for the admin panel and add_new_material(), admission.md D2g).
-/mob/living/silicon/robot/proc/synth_install_refusal(datum/matter_synth/type_to_check)
+/mob/living/silicon/robot/proc/synth_install_refusal(datum/matter_synth/type_to_check) /*returns: text|path|/datum/msg|null*/
 	return requirement_reason(req_synth_takes(), src, type_to_check)
 
-/mob/living/silicon/robot/proc/remove_material(mat_to_remove)
+/mob/living/silicon/robot/proc/remove_material(mat_to_remove) as null
 	if(!module)
 		return
 
@@ -526,7 +526,7 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 			has_glass = our_synth
 			continue
 
-	var/list/possible_synths = list()
+	var/list/possible_synths /*: list(path = list(/datum/matter_synth)) */ = list()
 	for(var/datum/matter_synth/our_synth in module.synths)
 		switch(our_synth.name)
 			if(METAL_SYNTH)
@@ -556,8 +556,10 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 		if(is_type_in_list(our_item, possible_synths))
 			possible_synths -= our_item.type
 		else
-			integrated_tools_by_name -= our_item.name
-			integrated_tool_images -= our_item.name
+			if(integrated_tools_by_name)
+				integrated_tools_by_name -= our_item.name
+			if(integrated_tool_images)
+				integrated_tool_images -= our_item.name
 			rel_remove(src, nameof(cyborg_integrated_tools), our_item)
 
 	for(var/stack_to_add in possible_synths)
@@ -570,7 +572,7 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 
 
 ///Allows the material fabricator to pick up materials if they hit an appropriate stack.
-/obj/item/robotic_multibelt/materials/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/robotic_multibelt/materials/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	if(istype(target, /obj/item/stack)) //We are targeting a stack.
 		if(!selected_item)
 			to_chat(user, span_warning("You need to select a material first!"))
@@ -602,12 +604,12 @@ MSG_DEF_SELF(robot/synth_installed, "That synthesizer is already installed.")
 	var/total_pockets = 5 as num //How many total inventory slots we want to have in the gripper
 
 	// ALLOW(instance_list): d: gripper pockets are created in Initialize and always present
-	var/list/pockets = list() //List of the pockets we have. This is used to store the items inside of the gripper.
+	var/list/pockets = list() /* List of the pockets we have. This is used to store the items inside of the gripper. */ //: list(/obj/item/storage/internal/gripper)
 
 	var/obj/item/current_pocket = null //What pocket (or item!) we currently have selected
 
 
-	var/list/photo_images
+	var/list/photo_images //: list(text = /image)
 
 	/// If we're currently using the gripper on something.
 	var/gripper_in_use = FALSE as num
@@ -641,19 +643,19 @@ CAPABILITIES(/obj/item/gripper)
 	op("pocket_menu", in_hand(), label("Select pocket"), claims(CLAIM_TARGET), needs(req(PROC_REF(pocket_menu_holds), because = PROC_REF(pocket_menu_refusal))), asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(pocket_choices)), "radial" = TRUE, "anchor" = computed(PROC_REF(pocket_anchor)), "radius" = 40, "require_near" = TRUE, "autopick_single_option" = FALSE, "timeout" = 0), step = "pocket"), on_interrupt(PROC_REF(pocket_menu_closed)), then(PROC_REF(pocket_chosen)))
 
 /// The help-stance item use of the gripper: the shared handler with its stance.
-/obj/item/gripper/proc/interaction_item_help(datum/act/op/A)
+/obj/item/gripper/proc/interaction_item_help(datum/act/op/A) as num
 	return interaction_item(A, I_HELP)
 
 /// The disarm-stance item use of the gripper: the shared handler with its stance.
-/obj/item/gripper/proc/interaction_item_disarm(datum/act/op/A)
+/obj/item/gripper/proc/interaction_item_disarm(datum/act/op/A) as num
 	return interaction_item(A, I_DISARM)
 
 /// The grab-stance item use of the gripper: the shared handler with its stance.
-/obj/item/gripper/proc/interaction_item_grab(datum/act/op/A)
+/obj/item/gripper/proc/interaction_item_grab(datum/act/op/A) as num
 	return interaction_item(A, I_GRAB)
 
 /// The hurt-stance item use of the gripper: the shared handler with its stance.
-/obj/item/gripper/proc/interaction_item_hurt(datum/act/op/A)
+/obj/item/gripper/proc/interaction_item_hurt(datum/act/op/A) as num
 	return interaction_item(A, I_HURT)
 
 /// The selected pocket (one of `pockets`) or item.
@@ -667,7 +669,7 @@ CAPABILITIES(/obj/item/storage/internal/gripper)
 	configure(storage(max_size = ITEMSIZE_HUGE))
 
 /// The gripper's pockets and the robot it belongs to (setup(), mapload = TRUE): INITIALIZE_HINT_QDEL when it is in neither a module nor a robot.
-/obj/item/gripper/proc/setup_pockets(mapload)
+/obj/item/gripper/proc/setup_pockets(mapload as num) as num
 	if(total_pockets)
 		for(var/i = 1, i <= total_pockets, i++)
 			var/obj/new_pocket = new /obj/item/storage/internal/gripper(src)
@@ -699,14 +701,14 @@ CAPABILITIES(/obj/item/storage/internal/gripper)
 		wrapped.attack_self(user)
 
 /// Old click_alt.
-/obj/item/gripper/proc/interaction_alt(datum/act/op/A)
+/obj/item/gripper/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isnull(in_use_refusal()))
 		drop_item(user)
 	return OP_OK
 
 /// Old Drop Item verb: Release an item from your magnetic gripper.
-/obj/item/gripper/proc/gripper_verb_drop(datum/act/op/A)
+/obj/item/gripper/proc/gripper_verb_drop(datum/act/op/A) as null
 	drop_item(src.loc)
 
 //Different types of grippers!
@@ -817,14 +819,13 @@ CAPABILITIES(/obj/item/reagent_containers/glass/bucket/cyborg)
 	ref_one(nameof(R), /atom) // Initialize() binds loc.loc: the robot when a module builds it, any place when something else does
 
 /// Binds the robot (or place) holding the module and watches for being moved out of it (setup()).
-/obj/item/reagent_containers/glass/bucket/cyborg/proc/bind_robot()
-	rel_set(src, nameof(R), loc.loc)
+/obj/item/reagent_containers/glass/bucket/cyborg/proc/bind_robot() as null
+	rel_set(src, nameof(R), loc?.loc)
 	observe(src, /datum/notice/movable_attempted_move, src, then(PROC_REF(check_loc)))
 
-/obj/item/reagent_containers/glass/bucket/cyborg/proc/check_loc(datum/act/notice/A)
+/obj/item/reagent_containers/glass/bucket/cyborg/proc/check_loc(datum/notice/movable_attempted_move/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/movable_attempted_move/event = A
-	var/atom/old_loc = event.old_loc
+	var/atom/old_loc = A.old_loc
 	if(old_loc == R || old_loc == R.module)
 		rel_set(src, nameof(last_robot_loc), old_loc)
 	if(!istype(loc, /obj/machinery) && loc != R && loc != R.module)
@@ -919,7 +920,7 @@ CAPABILITIES(/obj/item/gripper/no_use/loader)
 CAPABILITIES(/obj/item/gripper/syndicate)
 	holder_takes(req_type(list(BASIC_GRIPPER, SECURITY_GRIPPER, MINER_GRIPPER, PAPERWORK_GRIPPER, MEDICAL_GRIPPER, RESEARCH_GRIPPER, CIRCUIT_GRIPPER, SERVICE_GRIPPER, GRAVEYARD_GRIPPER, ORGAN_GRIPPER, ROBOTICS_ORGAN_GRIPPER, EXOSUIT_GRIPPER, SHEET_GRIPPER), because = MSG(slot/doesnt_take)))
 
-/obj/item/robotic_multibelt/proc/build_cyborg_integrated_tools()
+/obj/item/robotic_multibelt/proc/build_cyborg_integrated_tools() as /list /*returns: list(path /obj/item = null|num|list(json))*/
 	return list(
 			/obj/item/tool/screwdriver/cyborg = null,
 			/obj/item/tool/wrench/cyborg = null,

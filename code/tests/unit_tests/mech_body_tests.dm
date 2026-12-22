@@ -5,7 +5,7 @@
 /datum/unit_test/integrity_pool/mech_body
 
 /// Pins the mech so every hit lands and penetrates.
-/datum/unit_test/integrity_pool/mech_body/proc/pin_mech(obj/mecha/mech)
+/datum/unit_test/integrity_pool/mech_body/proc/pin_mech(obj/mecha/mech) as null
 	mech.damage_minimum = 0
 	mech.minimum_penetration = 0
 	var/obj/item/mecha_parts/component/armor/armour = mech.internal_components[MECH_ARMOR]
@@ -88,7 +88,7 @@
 /datum/unit_test/integrity_pool/mech_repair_interactions
 
 /// Clicks `mech` with `held` in the actor's hand and lets the op's wait run out.
-/datum/unit_test/integrity_pool/mech_repair_interactions/proc/use(mob/living/carbon/human/actor, obj/mecha/mech, obj/item/held)
+/datum/unit_test/integrity_pool/mech_repair_interactions/proc/use(mob/living/carbon/human/actor, obj/mecha/mech, obj/item/held) as null
 	actor.put_in_active_hand(held)
 	test_click(actor, mech, held)
 	test_time(30 SECONDS)

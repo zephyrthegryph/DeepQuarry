@@ -7,8 +7,8 @@
 // A pack of one is handed its own list unchanged, so it targets exactly as the per-brain code did.
 
 /// The hostiles `B` may choose its target from, under the pack's doctrine.
-/datum/ai_pack/proc/targeting_candidates(datum/ai_brain/B)
-	var/list/known = B.model?.visible_hostiles
+/datum/ai_pack/proc/targeting_candidates(datum/ai_brain/B) as /list /*returns: list(/mob|/mob/living)*/
+	var/list/known /*: list(/mob) */ = B.model?.visible_hostiles
 	if(!length(known) || length(members) <= 1)
 		return known
 	var/datum/faction_data/data = faction_data()
@@ -22,7 +22,7 @@
 		if(other == B || !other.primary_threat)
 			continue
 		load[other.primary_threat] += 1
-	var/list/open = list()
+	var/list/open /*: list(/mob/living) */ = list()
 	for(var/mob/living/M as anything in known)
 		if((load[M] || 0) < data.spread_cap)
 			open += M

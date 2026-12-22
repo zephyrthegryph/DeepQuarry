@@ -1,6 +1,6 @@
 // A reference may create its first target without becoming its owner.
 /datum/decl_reference_target
-	var/argument
+	var/argument //: text|null
 	var/saw_first = FALSE
 /datum/decl_reference_target/New(obj/fixture_decl_reference_holder/H, value)
 	..()
@@ -24,14 +24,14 @@ CAPABILITIES(/obj/fixture_decl_reference_holder)
 	ref_one(nameof(plain), /datum/decl_reference_target)
 	ref_one(nameof(rejected), /obj/fixture_decl_reference_rejected, starts = /obj/fixture_decl_reference_rejected)
 
-/obj/fixture_decl_reference_holder/Initialize(mapload)
+/obj/fixture_decl_reference_holder/Initialize(mapload as num)
 	first_before_parent = !!first
 	return ..()
 
 /obj/fixture_decl_reference_rejected
 CAPABILITIES(/obj/fixture_decl_reference_rejected)
 	keeps_if(PROC_REF(rejected_creation))
-/obj/fixture_decl_reference_rejected/proc/rejected_creation()
+/obj/fixture_decl_reference_rejected/proc/rejected_creation() as num
 	return FALSE
 
 /datum/unit_test/decl_reference_starts
@@ -59,8 +59,8 @@ CAPABILITIES(/obj/fixture_decl_reference_rejected)
 	TEST_ASSERT(!QDELETED(first) && !QDELETED(second), "ending the referrer preserves independent targets")
 
 /obj/fixture_decl_parameter_setup
-	var/payload
-	var/list/trace
+	var/payload //: num|text|null
+	var/list/trace //: list(text)
 	var/datum/unit_test/fixture_decl_parameter_setup/recorder
 	var/parent_ready = FALSE
 	var/refuse_creation = FALSE
@@ -73,17 +73,17 @@ CAPABILITIES(/obj/fixture_decl_parameter_setup)
 	keeps_if(PROC_REF(creation_allowed))
 	setup(PROC_REF(complete_constructor), with_params = TRUE)
 	setup(PROC_REF(ordinary_setup))
-/obj/fixture_decl_parameter_setup/Initialize(mapload)
+/obj/fixture_decl_parameter_setup/Initialize(mapload as num)
 	. = ..()
 	parent_ready = TRUE
-/obj/fixture_decl_parameter_setup/proc/creation_allowed()
+/obj/fixture_decl_parameter_setup/proc/creation_allowed() as num
 	return !refuse_creation
-/obj/fixture_decl_parameter_setup/proc/complete_constructor()
+/obj/fixture_decl_parameter_setup/proc/complete_constructor() as null
 	recorder?.capture_holder(src)
 	add_trace("constructor:[payload]:[parent_ready]")
 	if(fail_setup)
 		CRASH("expected constructor-completion fixture fault")
-/obj/fixture_decl_parameter_setup/proc/ordinary_setup()
+/obj/fixture_decl_parameter_setup/proc/ordinary_setup() as null
 	recorder?.capture_holder(src)
 	add_trace("ordinary:[isnull(payload)]")
 /obj/fixture_decl_parameter_setup/rejected
@@ -92,19 +92,19 @@ CAPABILITIES(/obj/fixture_decl_parameter_setup)
 	fail_setup = TRUE
 
 /obj/fixture_decl_ordinary_parameter_setup
-	var/payload
-	var/saw_payload
+	var/payload //: num|text|null
+	var/saw_payload //: num|null
 CAPABILITIES(/obj/fixture_decl_ordinary_parameter_setup)
 	param(nameof(payload), pos = 1, keep = FALSE)
 	setup(PROC_REF(remember_payload))
-/obj/fixture_decl_ordinary_parameter_setup/proc/remember_payload()
+/obj/fixture_decl_ordinary_parameter_setup/proc/remember_payload() as null
 	saw_payload = payload
 
 /datum/unit_test/fixture_decl_parameter_setup
 	var/obj/fixture_decl_parameter_setup/captured_holder
 CAPABILITIES(/datum/unit_test/fixture_decl_parameter_setup)
 	ref_one(nameof(captured_holder), /obj/fixture_decl_parameter_setup)
-/datum/unit_test/fixture_decl_parameter_setup/proc/capture_holder(obj/fixture_decl_parameter_setup/H)
+/datum/unit_test/fixture_decl_parameter_setup/proc/capture_holder(obj/fixture_decl_parameter_setup/H) as null
 	rel_set(src, nameof(captured_holder), H)
 
 /datum/unit_test/fixture_decl_parameter_setup/Run()

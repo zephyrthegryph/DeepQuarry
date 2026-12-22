@@ -16,17 +16,17 @@ SOURCE_DEF(alpha_creature_cloak)
 
 /// Adds (or updates) this mob's opacity contribution from `source` (an SRC_ALPHA_* id or a datum): `multiplier` of full
 /// opacity, 0..1. `animate_time` animates to the new combined alpha.
-/mob/living/proc/set_alpha_source(source, multiplier, animate_time = 0)
+/mob/living/proc/set_alpha_source(source as num, multiplier as num, animate_time = 0 as num) as null
 	hold(src, STAT_ALPHA_MULT, clamp(multiplier, 0, 1), source)
 	apply_combined_alpha(animate_time)
 
 /// Removes `source`'s contribution; the mob shows whatever the rest combine to.
-/mob/living/proc/clear_alpha_source(source, animate_time = 0)
+/mob/living/proc/clear_alpha_source(source as num, animate_time = 0 as num) as null
 	release(src, STAT_ALPHA_MULT, source)
 	apply_combined_alpha(animate_time)
 
 /// Applies 255 x the combined alpha_mult (255 once the last source releases).
-/mob/living/proc/apply_combined_alpha(animate_time = 0)
+/mob/living/proc/apply_combined_alpha(animate_time = 0 as num) as null
 	var/target_alpha = round(255 * stat_value(src, STAT_ALPHA_MULT))
 	if(animate_time)
 		animate(src, alpha = target_alpha, time = animate_time)

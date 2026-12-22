@@ -10,13 +10,13 @@
 	prices = list(/obj/item/fixture_containment_test/glass = 7)
 
 /// Items of exactly `path` inside `holder`.
-/datum/unit_test/proc/stock_count_in(atom/holder, path)
+/datum/unit_test/proc/stock_count_in(atom/holder, path /*: path */) as num
 	. = 0
 	for(var/atom/movable/A as anything in contents_of(holder))
 		if(A.type == path && !QDELETED(A))
 			.++
 
-/datum/unit_test/proc/stock_record(list/records, path)
+/datum/unit_test/proc/stock_record(list/records, path /*: path */) as /datum/stored_item
 	for(var/datum/stored_item/R as anything in records)
 		if(R.item_path == path)
 			return R
@@ -194,6 +194,14 @@ CAPABILITIES(/datum/unit_test/stock_sheets)
 /// The catalog lists every vendor's products without building a vendor (a catalog vendor's products and the prison nutriment vendor's tray,
 /// whose stock moved from code into the catalog), and each has a picture of its own for the vendor window.
 /datum/unit_test/vending_sheet_product_types
+
+/datum/unit_test/wallmed_assets/Run()
+	var/obj/machinery/vending/wallmed1/V = allocate(/obj/machinery/vending/wallmed1, run_loc_floor_bottom_left)
+	TEST_ASSERT(V.icon_state in icon_states(V.icon), "the wall vendor draws a real state")
+	var/icon/on = icon(V.icon, "wallmed", SOUTH, 1)
+	var/icon/off = icon(V.icon, "wallmed-off", SOUTH, 1)
+	TEST_ASSERT(md5(fcopy_rsc(on)) != md5(fcopy_rsc(off)), "different frames of one sheet have distinct UI asset keys")
+	TEST_ASSERT_EQUAL(md5(fcopy_rsc(on)), md5(fcopy_rsc(icon(V.icon, "wallmed", SOUTH, 1))), "the same frame has a stable key")
 
 /datum/unit_test/vending_sheet_product_types/Run()
 	var/list/types = vending_catalog_product_types()

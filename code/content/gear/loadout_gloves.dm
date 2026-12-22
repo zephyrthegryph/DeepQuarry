@@ -18,7 +18,7 @@
 
 /datum/gear/gloves/selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"black"=/obj/item/clothing/gloves/black,
 		"blue"=/obj/item/clothing/gloves/blue,
 		"brown"=/obj/item/clothing/gloves/brown,
@@ -68,7 +68,7 @@
 
 /datum/gear/gloves/fingerless/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"black"=/obj/item/clothing/gloves/fingerless,
 		"black, alt" =/obj/item/clothing/gloves/fingerless/alt,
 		"black, midlength" =/obj/item/clothing/gloves/fingerless/mid,
@@ -89,7 +89,7 @@
 
 /datum/gear/gloves/ring/New()
 	..()
-	var/ringtype = list()
+	var/list/ringtype = list()
 	ringtype["CTI ring"] = /obj/item/clothing/accessory/ring/cti
 	ringtype["Mariner University ring"] = /obj/item/clothing/accessory/ring/mariner
 	ringtype["engagement ring"] = /obj/item/clothing/accessory/ring/engagement
@@ -119,7 +119,7 @@
 
 /datum/gear/gloves/watch/New()
 	..()
-	var/list/selector_watches = list(
+	var/list/selector_watches /*: list(text = path) */ = list(
 		"plain plastic"=/obj/item/clothing/accessory/watch,
 		"silver"=/obj/item/clothing/accessory/watch/silver,
 		"gold"=/obj/item/clothing/accessory/watch/gold,

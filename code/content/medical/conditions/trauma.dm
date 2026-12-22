@@ -125,7 +125,7 @@
 /datum/affliction/hypovolemic_shock
 	var/_last_effect_band = -1 as num
 	/// This band's factor table, applied at full value.
-	var/alist/band_factors
+	var/alist/band_factors //: alist(num = num)
 
 /// C7: the declared `factors` (scaled by severity, like any affliction) AND the band table, held at full value under its own part.
 CAPABILITIES(/datum/affliction/hypovolemic_shock)
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 		return
 	update_shock_band()
 
-/datum/affliction/hypovolemic_shock/proc/update_shock_band()
+/datum/affliction/hypovolemic_shock/proc/update_shock_band() as null
 	var/band
 	if(severity >= 60)
 		band = 2
@@ -155,15 +155,15 @@ CAPABILITIES(/datum/affliction/hypovolemic_shock)
 	_last_effect_band = band
 	// Band tables are applied at full value: set them through the stage
 	// path so the body treats them as the band's own table.
-	var/static/list/bands = list(
-		list("factors" = alist(STAT_SLOWDOWN = 0.3), "spontaneous_emotes" = list("sigh"), "spontaneous_emote_prob" = 2),
-		list("factors" = alist(STAT_SLOWDOWN = 0.8, STAT_ACCURACY = -12, STAT_MOTOR_CONTROL = 0.99, STAT_CIRCULATION = 0.85), "spontaneous_emotes" = list("wobble", "shake"), "spontaneous_emote_prob" = 3),
-		list("factors" = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -25, STAT_MOTOR_CONTROL = 0.96, STAT_CIRCULATION = 0.5), "spontaneous_emotes" = list("stagger", "collapse", "groan"), "spontaneous_emote_prob" = 6),
+	var/static/list/bands /*: list(list(text = list(num = num))) */ = list(
+		list("factors" = alist(STAT_SLOWDOWN = 0.3)),
+		list("factors" = alist(STAT_SLOWDOWN = 0.8, STAT_ACCURACY = -12, STAT_MOTOR_CONTROL = 0.99, STAT_CIRCULATION = 0.85)),
+		list("factors" = alist(STAT_SLOWDOWN = 1.5, STAT_ACCURACY = -25, STAT_MOTOR_CONTROL = 0.96, STAT_CIRCULATION = 0.5)),
 	)
-	var/list/entry = bands[band + 1]
-	set_band_factors(entry["factors"])
-	spontaneous_emotes = entry["spontaneous_emotes"]
-	spontaneous_emote_prob = entry["spontaneous_emote_prob"]
+	var/list/entry /*: list(text = list(num = num)) */ = bands[band + 1]
+	var/alist/factors /*: alist(num = num) */ = entry["factors"]
+	set_band_factors(factors)
+
 
 // Driven entirely by how much blood the patient has left. Topping the
 // patient back up via saline / blood-pack stops the runaway.
@@ -304,8 +304,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	min_symptoms = 2
 	max_symptoms = 4
 	factors = alist(STAT_SLOWDOWN = 0.4, STAT_ACCURACY = -15)
-	spontaneous_emotes = list("stumble", "shake their head")
-	spontaneous_emote_prob = 3
+
 
 // Concussions normally heal. Spawn this with an initial severity high
 // enough to actually present symptoms before the negative progression
@@ -333,7 +332,7 @@ TYPE_TABLE(/datum/affliction/untreated_fracture, affliction_stages, list( \
 	clinical_description = "Systemic shock following extensive thermal injury. The more of the body's surface is burned, the harder it gets to stabilise."
 	progression_rate = 2.0
 	treated_by = list(TREAT_BURN_CARE = 1.2, TREAT_CIRCULATORY = 0.4)
-	// symptom_pool / factors / spontaneous emotes come from
+	// symptom_pool / factors come from
 	// the affliction_stages table — burn_shock has three stages driven by cumulative
 	// limb burn load across all external organs, swapped in tick().
 	min_symptoms = 1
@@ -371,8 +370,6 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 		"min_symptoms" = 2, \
 		"max_symptoms" = 3, \
 		"factors" = alist(STAT_SLOWDOWN = 0.6, STAT_HEART_RATE = 25, STAT_BP_SYSTOLIC = -20, STAT_BP_DIASTOLIC = -10), \
-		"spontaneous_emotes" = list("wince", "groan"), \
-		"spontaneous_emote_prob" = 4, \
 	), \
 	"Stage 3" = list( \
 		"symptom_pool" = list( \
@@ -386,14 +383,12 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 		"min_symptoms" = 3, \
 		"max_symptoms" = 4, \
 		"factors" = alist(STAT_SLOWDOWN = 1.4, STAT_ACCURACY = -20, STAT_MOTOR_CONTROL = 0.97, STAT_HEART_RATE = 40, STAT_BP_SYSTOLIC = -35, STAT_BP_DIASTOLIC = -20, STAT_CIRCULATION = 0.5), \
-		"spontaneous_emotes" = list("groan in pain", "collapse", "shudder"), \
-		"spontaneous_emote_prob" = 7, \
 	), \
 ))
 
 /// Total limb burn on the owner. tick() walks the limbs (`fresh`) and the damage_scaling() its
 /// progress calls in the same world tick reuses that sum.
-/datum/affliction/burn_shock/proc/total_burn(fresh = FALSE)
+/datum/affliction/burn_shock/proc/total_burn(fresh = FALSE as num) as num
 	if(!fresh && burn_cache_time == world.time)
 		return burn_cache
 	STAMP(src, burn_cache_time, CLOCK_WORLD)
@@ -431,7 +426,7 @@ TYPE_TABLE(/datum/affliction/burn_shock, affliction_stages, list( \
 /datum/affliction/wound_infection
 	name = "wound infection"
 	category = "Infection"
-	// A badly infected wound is plain to see (examine reads it from the glance diagnosis).
+	// Local redness and warmth are found by inspecting or palpating the exposed wound.
 	presentation = PRESENT_VISIBLE | PRESENT_SURFACE | PRESENT_INTERNAL | PRESENT_LAB
 	clinical_description = "Bacterial colonisation of an open wound. The dirtier the wound was when it was inflicted, the faster the infection takes hold."
 	progression_rate = 0.5

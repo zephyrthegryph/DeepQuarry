@@ -35,10 +35,10 @@ CAPABILITIES(/obj/item/gun/magic)
 
 	return new projectile_type(src)
 
-/obj/item/gun/magic/proc/charge_initial_magic()
+/obj/item/gun/magic/proc/charge_initial_magic() as null
 	charges = max_charges
 
-/obj/item/gun/magic/proc/magic_step(datum/act/timer/A)
+/obj/item/gun/magic/proc/magic_step(datum/act/timer/A) as num
 	if (charges >= max_charges)
 		charge_tick = 0
 		return

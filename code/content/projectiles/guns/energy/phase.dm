@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/phasegun)
 
 /obj/item/gun/energy/locked/phasegun/unlocked
 	desc = "The RayZar EW26 Artemis, also known as the 'phase carbine', is a downsized energy-based weapon specifically designed for use against wildlife."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/phasegun/pistol)
 
 /obj/item/gun/energy/locked/phasegun/pistol/unlocked
 	desc = "The RayZar EW15 Apollo, also known as the 'phase pistol', is an energy-based handgun specifically designed for self-defense against aggressive wildlife."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/gun/energy/locked/phasegun/rifle)
 
 /obj/item/gun/energy/locked/phasegun/rifle/unlocked
 	desc = "The RayZar EW31 Orion, also known as the 'phase rifle', is a specialist energy-based weapon intended for use against hostile wildlife."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0
 
@@ -100,6 +100,6 @@ CAPABILITIES(/obj/item/gun/energy/locked/phasegun/cannon)
 
 /obj/item/gun/energy/locked/phasegun/cannon/unlocked
 	desc = "The RayZar EW50 Gaia, also known as the 'phase cannon', is a massive energy weapon purpose-built for clearing land. You feel dirty just looking at it."
-	req_access = newlist() //for toggling safety
+	req_access = list() //for toggling safety
 	locked = 0
 	lockable = 0

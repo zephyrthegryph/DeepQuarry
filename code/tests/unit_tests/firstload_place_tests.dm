@@ -2,7 +2,7 @@
 
 /// What a region of turfs is, the properties a first load must leave the same however it was built: the type, whether it initialized, its area,
 /// lighting object, air, wall joins, and what stands on it.
-/proc/firstload_fingerprint(z, x1, y1, x2, y2)
+/proc/firstload_fingerprint(z as num, x1 as num, y1 as num, x2 as num, y2 as num) as /list
 	var/list/rows = list()
 	for(var/y in y1 to y2)
 		for(var/x in x1 to x2)
@@ -26,7 +26,7 @@
 	return rows
 
 /// A square site of final turfs: a wall ring, alternating floors inside, a closet on some floors.
-/proc/firstload_site_plan(z, x0, y0, size, list/types, list/things)
+/proc/firstload_site_plan(z as num, x0 as num, y0 as num, size as num, list/types /*: list(path) */, list/things) as null
 	for(var/dx in 0 to size - 1)
 		for(var/dy in 0 to size - 1)
 			var/turf/T = locate(x0 + dx, y0 + dy, z)
@@ -97,7 +97,7 @@
 /datum/unit_test/firstload_place_turfs_async
 	var/list/reported
 
-/datum/unit_test/firstload_place_turfs_async/proc/done(list/placed)
+/datum/unit_test/firstload_place_turfs_async/proc/done(list/placed) as null
 	reported = placed
 
 /datum/unit_test/firstload_place_turfs_async/Run()

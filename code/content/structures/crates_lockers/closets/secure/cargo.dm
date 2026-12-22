@@ -22,7 +22,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/cargotech)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/cargotech/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/cargotech/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(75))
 		. += /obj/item/storage/backpack
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/quartermaster)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/quartermaster/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/quartermaster/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(75))
 		. += /obj/item/storage/backpack
@@ -105,7 +105,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/miner)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/secure_closet/miner/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/secure_closet/miner/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/industrial
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/structure/closet/lumber)
 	initial_contents(PROC_REF(roll_starts_with))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/closet/lumber/proc/roll_starts_with(datum/roller/R)
+/obj/structure/closet/lumber/proc/roll_starts_with(datum/roller/R) as /list /*returns: list(path)*/
 	. = list()
 	if(R.chance(50))
 		. += /obj/item/storage/backpack/industrial

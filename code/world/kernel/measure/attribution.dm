@@ -23,22 +23,22 @@
 
 /// Set by a dispatcher that knows better than the timer engine which callback it is running (rx_timer_fire() names the
 /// real handler, an every() or after_init() fire names its entry); read and cleared by the timer loop that charges the call.
-GLOBAL_VAR(km_attr_a)
-GLOBAL_VAR(km_attr_b)
+GLOBAL_VAR(km_attr_a) //: path|null
+GLOBAL_VAR(km_attr_b) //: /proc|text|null
 GLOBAL_DATUM(km_attr_entry, /datum/entry)
 /// Timer callbacks running now (the timer loop is one: after_init_fire() charges itself only when none is).
-GLOBAL_VAR_INIT(km_attr_depth, 0)
+GLOBAL_VAR_INIT(km_attr_depth, 0) //: num|null
 
 /datum/km_attr
 	/// Owner type -> (proc / reason -> row).
-	var/list/rows
+	var/list/rows //: list(path|text = list(text|/proc|/datum/entry = list(num|path|text|/proc|/datum/entry)))
 	var/n_rows = 0 as num
 	/// The rows charged this tick: the first n_touched are live. Fixed size.
-	var/list/touched
+	var/list/touched //: list(list(num|path|text))
 	var/n_touched = 0 as num
 	var/tick_serial = 1 as num
 	/// Kind -> the row a key past KA_MAX_ROWS lands on.
-	var/list/overflow
+	var/list/overflow //: list(list(num|path|text))
 	var/needs_prune = FALSE as num
 	var/prunes = 0 as num
 	var/overflowed = 0 as num
@@ -47,7 +47,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	var/init_real = 0 as num
 	var/settle_stage = 0 as num
 	var/next_settle = 0 as num
-	var/last_settle_line
+	var/last_settle_line as text|null
 
 /datum/km_attr/New()
 	rows = list()
@@ -58,18 +58,18 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 		km_attr_new_row(KA_KIND_DRAW, KM_SYS_APPEARANCE, "(overflow)", "(overflow)"),
 	)
 
-/proc/km_attr_new_row(kind, sys, a, b)
+/proc/km_attr_new_row(kind as num, sys as num, a /*: path|text */, b /*: /datum/entry|/proc|text */) as /list /*returns: list(num|text)*/
 	return list(kind, sys, a, b, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 
 /// Why a draw was queued, as a constant text: the DEP_* bits of the queued refresh folded into 7 flags (run, draw, ui, push, legacy,
 /// any derived value, fresh), so a reason is a lookup, never a string built per redraw.
-/proc/km_attr_reason(pending)
-	var/static/list/names
+/proc/km_attr_reason(pending as num) as text
+	var/static/list/names /*: list(text) */
 	if(!names)
 		names = new /list(128)
 		for(var/i in 1 to 128)
 			var/flags = i - 1
-			var/list/parts = list()
+			var/list/parts /*: list(text) */ = list()
 			if(flags & 1)
 				parts += "run"
 			if(flags & 2)
@@ -89,7 +89,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// Charges `ms` to the row (kind, a, b), making it on first sight. `sys` is the system the work is charged to in the meter.
 /// The hot call: no allocation once the key exists, no string.
-/datum/km_attr/proc/note(kind, sys, a, b, ms)
+/datum/km_attr/proc/note(kind as num, sys as num, a /*: path|text */, b /*: /datum/entry|/proc|text */, ms as num) as null
 	var/list/row
 	var/list/by_a = rows[a]
 	if(by_a)
@@ -131,7 +131,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 			row[KA_LATE_MS] = late
 
 /// A key seen for the first time (or the overflow row when the table is full).
-/datum/km_attr/proc/add_row(kind, sys, a, b)
+/datum/km_attr/proc/add_row(kind as num, sys as num, a /*: path|text */, b /*: /datum/entry|/proc|text */) as /list /*returns: list(num|text)*/
 	if(isnull(b))
 		b = "?"
 	if(n_rows >= KA_MAX_ROWS)
@@ -152,7 +152,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// Closes the tick: returns the overrun line's attribution text when `overrun` (null otherwise), advances the tick stamp, prunes a full
 /// table and logs a due SETTLE summary.
-/datum/km_attr/proc/end_tick(overrun)
+/datum/km_attr/proc/end_tick(overrun as num) as text
 	. = null
 	if(overrun && n_touched)
 		. = tick_text()
@@ -164,13 +164,13 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 		settle_due()
 
 /// The overrun line's tail: the top KM_ATTR_TOP_N callbacks behind sched_core and the top redrawn types / reactions behind appearance_drain this tick.
-/datum/km_attr/proc/tick_text()
-	var/list/parts = list()
+/datum/km_attr/proc/tick_text() as text
+	var/list/parts /*: list(text) */ = list()
 	for(var/sys in list(KM_SYS_SCHED_CORE, KM_SYS_APPEARANCE))
 		var/list/top = select_top(KM_ATTR_TOP_N, KA_BY_TICK, sys)
 		if(!length(top))
 			continue
-		var/list/names = list()
+		var/list/names /*: list(text) */ = list()
 		for(var/list/row as anything in top)
 			names += "[km_attr_describe(row)] [round(row[KA_TMS], 0.1)]ms"
 		parts += "[km_systems().key_of(sys)] top: [jointext(names, "; ")]"
@@ -178,7 +178,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The rows, best first, up to `n`: `by` is KA_BY_TICK (this tick's ms), KA_BY_TOTAL (all ms) or KA_BY_POST (ms since init complete, rows that ran then
 /// only); `sys` 0 = any system, else only rows charged to it. Allocates: reporting, never the tick path.
-/datum/km_attr/proc/select_top(n, by, sys = 0 as num, kind_mask = 0 as num)
+/datum/km_attr/proc/select_top(n as num, by as num, sys = 0 as num, kind_mask = 0 as num) as /list /*returns: list(list(num|text)|null)*/
 	var/list/best = list()
 	var/list/best_value = list()
 	if(by == KA_BY_TICK)
@@ -195,7 +195,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The heaviest `n` rows (all ms) of each system in `wanted` ("[system index]" -> TRUE), in one walk of the table: list("[system index]" -> list(rows)),
 /// best first. What the MC Health panel expands its system rows into; select_top() per system walked the table once per system.
-/datum/km_attr/proc/select_top_by_system(n, list/wanted)
+/datum/km_attr/proc/select_top_by_system(n as num, list/wanted) as /list /*returns: list(list(num|text)|null)*/
 	var/list/best = list()
 	var/list/best_value = list()
 	for(var/key in wanted)
@@ -214,7 +214,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 			consider(row, KA_BY_TOTAL, row[KA_SYS], 0, n, best[key], best_value[key])
 	return best
 
-/datum/km_attr/proc/consider(list/row, by, sys, kind_mask, n, list/best, list/best_value)
+/datum/km_attr/proc/consider(list/row, by as num, sys as num, kind_mask as num, n as num, list/best, list/best_value) as null
 	if(sys && row[KA_SYS] != sys)
 		return
 	if(kind_mask && !(kind_mask & (1 << row[KA_KIND])))
@@ -243,7 +243,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 		best_value.Cut(n + 1)
 
 /// A full table drops the cheaper half (by total ms) so the heavy callbacks and types stay. At the end of a tick: no row is live then.
-/datum/km_attr/proc/prune()
+/datum/km_attr/proc/prune() as null
 	needs_prune = FALSE
 	prunes++
 	var/list/totals = list()
@@ -270,12 +270,13 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 		if(!length(by_a))
 			dead_a += a
 	for(var/a in dead_a)
-		rows -= a
+		if(rows)
+			rows -= a
 
 // ---------------------------------------------------------------- naming (reporting only)
 
 /// "/obj/machinery/light -> process" for a callback, "/obj/item/x draw (draw+values)" for a redraw: built when a report is written.
-/proc/km_attr_describe(list/row)
+/proc/km_attr_describe(list/row) as text
 	var/b = row[KA_B]
 	if(istype(b, /datum/entry))
 		var/datum/entry/E = b
@@ -287,7 +288,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 			return "[row[KA_A]] on_change -> [b]"
 	return "[row[KA_A]] -> [b]"
 
-/proc/km_attr_kind_name(kind)
+/proc/km_attr_kind_name(kind) as text
 	switch(kind)
 		if(KA_KIND_CALLBACK)
 			return "callback"
@@ -296,7 +297,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return "draw"
 
 /// One report row of a table row.
-/datum/km_attr/proc/row_data(list/row)
+/datum/km_attr/proc/row_data(list/row) as /list /*returns: list(text = num|text)*/
 	var/list/out = list(
 		"source" = km_attr_describe(row),
 		"owner" = "[row[KA_A]]",
@@ -316,7 +317,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// The sections of PERF_PROFILE: top callbacks (timers and reactions by total ms), top redrawn types (count, total ms, max ms; the dominant
 /// reason), the post-init settle table and the table's own health.
-/datum/km_attr/proc/report(top = 20 as num)
+/datum/km_attr/proc/report(top = 20 as num) as /list /*returns: list(text = json)*/
 	var/datum/km_attr_walk/W = walk_begin(top)
 	walk_step(W, INFINITY)
 	return walk_result(W)
@@ -329,24 +330,24 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	/// A row pruned meanwhile moves the rest of the table up a place, so the walk may skip a row or see one twice (a smear, like the panel's own reads).
 	var/at = 1 as num
 	var/overflow_done = FALSE as num
-	var/list/call_best
-	var/list/call_value
-	var/list/post_best
-	var/list/post_value
-	var/list/folded
-	var/cur_a
-	var/list/cur_table
+	var/list/call_best //: list(list(num|path|text))
+	var/list/call_value //: list(num)
+	var/list/post_best //: list(list(num|path|text))
+	var/list/post_value //: list(num)
+	var/list/folded //: list(path|text = list(text = num|text|path))
+	var/cur_a //: path|text|null
+	var/list/cur_table //: list(text = list(text|num|path))
 	var/cur_at = 1 as num
-	var/list/cur_entry
+	var/list/cur_entry //: list(text = num|text|path)
 	/// The folded redraw rows ranked after the table is walked: the next one (by position) and the heaviest `top` so far. Ranking them all with a sort was the
 	/// dearest turn of a profile sample.
 	var/fold_at = 1 as num
 	var/fold_done = FALSE as num
-	var/list/type_best
+	var/list/type_best //: list(list(text = num|text|path))
 	/// Rows visited, for the profile's own trace line.
 	var/visited = 0 as num
 
-/datum/km_attr/proc/walk_begin(top = 20 as num)
+/datum/km_attr/proc/walk_begin(top = 20 as num) as /datum/km_attr_walk
 	var/datum/km_attr_walk/W = new
 	W.top = top
 	W.call_best = list()
@@ -358,29 +359,41 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 
 /// Walks rows for `budget_ms`, checked every KA_WALK_CHECK_ROWS rows. TRUE when the table has been walked to its end.
 /// One walk of the table feeds all three sections (three walks and a text per row cost ~75 ms of one tick).
-/datum/km_attr/proc/walk_step(datum/km_attr_walk/W, budget_ms)
+/datum/km_attr/proc/walk_step(datum/km_attr_walk/W, budget_ms as num) as num
 	var/started = TICK_USAGE_REAL
 	var/top = W.top
+	var/list/call_values /*: list(num) */ = W.call_value
+	var/list/post_values /*: list(num) */ = W.post_value
+	// The last accepted value is a strict cutoff: ties keep the earlier
+	// row. Re-read it on resume because each walk owns its partial results.
+	var/call_cut = top > 0 && length(call_values) == top ? call_values[top] : 0
+	var/post_cut = top > 0 && length(post_values) == top ? post_values[top] : null
 	var/since_check = 0
 	while(W.cur_table || W.at <= length(rows))
 		if(!W.cur_table)
 			W.cur_a = rows[W.at++]
-			W.cur_table = rows[W.cur_a]
+			var/list/decoded_cur_table = rows[W.cur_a]
+			W.cur_table = decoded_cur_table
 			if(!W.cur_table)
 				continue
 			W.cur_at = 1
 			W.cur_entry = null
 		var/a = W.cur_a
-		var/list/table = W.cur_table
+		var/list/table /*: list(text = list(text|num|path)) */ = W.cur_table
 		while(W.cur_at <= length(table))
-			var/list/row = table[table[W.cur_at++]]
+			var/list/row /*: list(num|path|text) */ = table[table[W.cur_at++]]
 			if(row)
 				W.visited++
-				consider(row, KA_BY_TOTAL, 0, KA_CALLBACK_KINDS, top, W.call_best, W.call_value)
-				if(row[KA_POST_COUNT])
-					consider(row, KA_BY_POST, 0, 0, top, W.post_best, W.post_value)
+				var/ms = row[KA_MS] + row[KA_MS_HI]
+				if(top > 0 && ms > call_cut && (KA_CALLBACK_KINDS & (1 << row[KA_KIND])))
+					consider(row, KA_BY_TOTAL, 0, KA_CALLBACK_KINDS, top, W.call_best, call_values)
+					if(length(call_values) == top)
+						call_cut = call_values[top]
+				if(top > 0 && row[KA_POST_COUNT] && (isnull(post_cut) || row[KA_POST_MS] + row[KA_POST_MS_HI] > post_cut))
+					consider(row, KA_BY_POST, 0, 0, top, W.post_best, post_values)
+					if(length(post_values) == top)
+						post_cut = post_values[top]
 				if(row[KA_KIND] == KA_KIND_DRAW)
-					var/ms = row[KA_MS] + row[KA_MS_HI]
 					var/list/entry = W.cur_entry
 					if(!entry)
 						entry = list("type" = a, "count" = 0, "total_ms" = 0, "max_ms" = 0, "reason" = row[KA_B], "reason_ms" = -1)
@@ -397,7 +410,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 					W.cur_table = null
 				return FALSE
 		W.cur_table = null
-		if(W.at <= length(rows) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
+		if(budget_ms != INFINITY && W.at <= length(rows) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
 			return FALSE
 	if(!W.overflow_done)
 		W.overflow_done = TRUE
@@ -406,13 +419,13 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 			if(row[KA_POST_COUNT])
 				consider(row, KA_BY_POST, 0, 0, top, W.post_best, W.post_value)
 	if(!W.fold_done)
-		var/list/best = W.type_best
+		var/list/best /*: list(list(text = num|text|path)) */ = W.type_best
 		if(!best)
 			best = list()
 			W.type_best = best
-		var/list/folded = W.folded
+		var/list/folded /*: list(path|text = list(text = num|text|path)) */ = W.folded
 		while(W.fold_at <= length(folded))
-			var/list/entry = folded[folded[W.fold_at++]]
+			var/list/entry /*: list(text = num|text|path) */ = folded[folded[W.fold_at++]]
 			var/total = entry["total_ms"]
 			var/at = length(best) + 1
 			while(at > 1 && best[at - 1]["total_ms"] < total)
@@ -429,16 +442,16 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 /// The heaviest rows of each system in "wanted" ("[system index]" -> anything), being found a slice at a time (select_top_by_system(), walked the way walk_step() does).
 /datum/km_attr_sys_walk
 	var/n = 5 as num
-	var/list/wanted
-	var/list/best
-	var/list/best_value
+	var/list/wanted //: list(text = list(num|text))
+	var/list/best //: list(list(num|path|text))
+	var/list/best_value //: list(num)
 	var/at = 1 as num
-	var/list/cur_table
+	var/list/cur_table //: list(text = list(text|num|path))
 	var/cur_at = 1 as num
 	var/overflow_done = FALSE as num
 	var/visited = 0 as num
 
-/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted) as /datum/km_attr_sys_walk
+/datum/km_attr/proc/sys_walk_begin(n as num, list/wanted /*: list(text = list(num|text)) */) as /datum/km_attr_sys_walk
 	var/datum/km_attr_sys_walk/W = new
 	W.n = n
 	W.wanted = wanted
@@ -450,19 +463,20 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return W
 
 /// Walks rows for `budget_ms`, checked every KA_WALK_CHECK_ROWS rows. TRUE when the table has been walked to its end.
-/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms) as num
+/datum/km_attr/proc/sys_walk_step(datum/km_attr_sys_walk/W, budget_ms as num) as num
 	var/started = TICK_USAGE_REAL
-	var/list/wanted = W.wanted
+	var/list/wanted /*: list(text = list(num|text)) */ = W.wanted
 	var/since_check = 0
 	while(W.cur_table || W.at <= length(rows))
 		if(!W.cur_table)
-			W.cur_table = rows[rows[W.at++]]
+			var/list/decoded_cur_table = rows[rows[W.at++]]
+			W.cur_table = decoded_cur_table
 			if(!W.cur_table)
 				continue
 			W.cur_at = 1
-		var/list/table = W.cur_table
+		var/list/table /*: list(text = list(text|num|path)) */ = W.cur_table
 		while(W.cur_at <= length(table))
-			var/list/row = table[table[W.cur_at++]]
+			var/list/row /*: list(num|path|text) */ = table[table[W.cur_at++]]
 			if(row)
 				W.visited++
 				var/key = "[row[KA_SYS]]"
@@ -473,7 +487,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 					W.cur_table = null
 				return FALSE
 		W.cur_table = null
-		if(W.at <= length(rows) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
+		if(budget_ms != INFINITY && W.at <= length(rows) && TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) >= budget_ms)
 			return FALSE
 	if(!W.overflow_done)
 		W.overflow_done = TRUE
@@ -484,8 +498,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return TRUE
 
 /// The finished walk as report() returns it.
-/datum/km_attr/proc/walk_result(datum/km_attr_walk/W)
-	var/top = W.top
+/datum/km_attr/proc/walk_result(datum/km_attr_walk/W) as /list /*returns: list(text = json)*/
 	var/list/callbacks = list()
 	for(var/list/row as anything in W.call_best)
 		callbacks += list(row_data(row))
@@ -504,7 +517,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	)
 
 /// Redraw rows folded per atom type, best total ms first.
-/datum/km_attr/proc/type_rows(top)
+/datum/km_attr/proc/type_rows(top as num) as /list /*returns: list(list(text = json))*/
 	var/list/folded = list()
 	for(var/a in rows)
 		var/list/by_a = rows[a]
@@ -526,7 +539,7 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return type_rows_of(folded, top)
 
 /// The folded redraw rows (type path -> entry) as report rows: best total first, `top` of them, the path written out as text.
-/datum/km_attr/proc/type_rows_of(list/folded, top)
+/datum/km_attr/proc/type_rows_of(list/folded, top as num) as /list /*returns: list(list(text = json))*/
 	var/list/out = list()
 	for(var/name in folded)
 		var/list/entry = folded[name]
@@ -541,9 +554,9 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 	return out
 
 /// The ranked folded rows of a walk, as the report names them.
-/datum/km_attr/proc/type_rows_ranked(list/ranked)
-	var/list/out = list()
-	for(var/list/entry as anything in ranked)
+/datum/km_attr/proc/type_rows_ranked(list/ranked /*: list(list(text = num|text|path)) */) as /list /*returns: list(list(text = num|text|path))*/
+	var/list/out /*: list(list(text = num|text|path)) */ = list()
+	for(var/list/entry /*: list(text = num|text|path) */ as anything in ranked)
 		entry["type"] = "[entry["type"]]"
 		entry["total_ms"] = round(entry["total_ms"], 0.01)
 		entry["max_ms"] = round(entry["max_ms"], 0.01)
@@ -551,25 +564,25 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 		out += list(entry)
 	return out
 
-/proc/cmp_km_attr_total_dsc(list/a, list/b)
+/proc/cmp_km_attr_total_dsc(list/a /*: record(total_ms = num, * = json) */, list/b /*: record(total_ms = num, * = json) */) as num
 	return b["total_ms"] - a["total_ms"]
 
 // ---------------------------------------------------------------- settle
 
 /// "Initializations complete" was logged: from here every row also counts what it costs after init, and the SETTLE summaries are due.
-/datum/km_attr/proc/init_complete()
+/datum/km_attr/proc/init_complete() as null
 	init_real = max(REALTIMEOFDAY, 1)
 	settle_stage = 0
 	next_settle = init_real + KA_SETTLE_FIRST
 
-/datum/km_attr/proc/settle_due()
+/datum/km_attr/proc/settle_due() as null
 	var/stage = ++settle_stage
 	next_settle = stage == 1 ? init_real + KA_SETTLE_SECOND : 0
 	last_settle_line = settle_summary()
 	log_world(last_settle_line)
 
 /// "SETTLE: +120s after init: 41 sources ran since init (88ms); 6 still ran after +2min (3.1ms); top: ..." Built when it is due.
-/datum/km_attr/proc/settle_summary()
+/datum/km_attr/proc/settle_summary() as text
 	var/n = 0
 	var/total = 0
 	var/late_n = 0
@@ -585,17 +598,17 @@ GLOBAL_VAR_INIT(km_attr_depth, 0)
 			if(row[KA_LATE_COUNT])
 				late_n++
 				late_total += row[KA_LATE_MS] + row[KA_LATE_MS_HI]
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/list/row as anything in select_top(5, KA_BY_POST))
 		names += "[km_attr_describe(row)] [row[KA_POST_COUNT]]x [round(row[KA_POST_MS] + row[KA_POST_MS_HI], 0.1)]ms (last +[round((row[KA_LAST] - init_real) * 0.1)]s[row[KA_LATE_COUNT] ? ", [row[KA_LATE_COUNT]]x past +2min" : ""])"
 	return "SETTLE: +[round((REALTIMEOFDAY - init_real) * 0.1)]s after init: [n] sources ran since init complete ([round(total, 0.1)]ms); [late_n] still ran past +[KA_SETTLE_FIRST / 10]s ([round(late_total, 0.1)]ms there); top: [length(names) ? jointext(names, "; ") : "none"]"
 
 /// Slow single calls logged so far this round (the log keeps the first KM_SLOW_CALL_LOG_MAX).
-GLOBAL_VAR_INIT(km_slow_call_count, 0)
+GLOBAL_VAR_INIT(km_slow_call_count, 0) //: num|null
 #define KM_SLOW_CALL_LOG_MAX 60
 
 /// What a holder adds to its slow-call line (where it stands, what it was doing). Overridden by the types whose slow calls need more than a type.
-/datum/proc/slow_call_detail()
+/datum/proc/slow_call_detail() as text
 	return ""
 
 /atom/slow_call_detail()
@@ -604,7 +617,7 @@ GLOBAL_VAR_INIT(km_slow_call_count, 0)
 
 /// Logs one callback that took `ms` or more (KM_SLOW_CALL_MS): the holder, the callback, how long after init it ran, and the holder's own detail, so a
 /// single 1 s call in a settle table is named by what it was holding and where, which a total by type cannot show.
-/proc/km_slow_call(datum/holder, what, ms)
+/proc/km_slow_call(datum/holder, what /*: /datum/entry|text */, ms as num) as null
 	if(GLOB.km_slow_call_count >= KM_SLOW_CALL_LOG_MAX)
 		return
 	if(!km_meter().attr.init_real)
@@ -619,8 +632,8 @@ GLOBAL_VAR_INIT(km_slow_call_count, 0)
 
 /// The proc profile as it stands (world.Profile, running under AUTO_PROFILE) as one line: the `self_rows` procs with the most self time and the `total_rows`
 /// with the most total time, seconds and calls. The caller clears the profile (PROFILE_CLEAR) where the stretch it wants named begins.
-/proc/km_profile_text(self_rows = 14 as num, total_rows = 10 as num)
-	var/list/rows = json_decode(world.Profile(PROFILE_REFRESH, format = "json"))
+/proc/km_profile_text(self_rows = 14 as num, total_rows = 10 as num) as text
+	var/list/rows /*: json */ = json_decode(world.Profile(PROFILE_REFRESH, format = "json"))
 	if(!islist(rows))
 		return "no profile (AUTO_PROFILE is off)"
 	var/list/by_self = sortTim(rows.Copy(), GLOBAL_PROC_REF(cmp_profile_self), FALSE)
@@ -635,8 +648,8 @@ GLOBAL_VAR_INIT(km_slow_call_count, 0)
 		text += " [row["name"]] total [row["total"]] x[row["calls"]];"
 	return text
 
-/proc/cmp_profile_self(list/a, list/b)
+/proc/cmp_profile_self(list/a /*: record(self = num, * = json) */, list/b /*: record(self = num, * = json) */) as num
 	return b["self"] - a["self"]
 
-/proc/cmp_profile_total(list/a, list/b)
+/proc/cmp_profile_total(list/a /*: record(total = num, * = json) */, list/b /*: record(total = num, * = json) */) as num
 	return b["total"] - a["total"]

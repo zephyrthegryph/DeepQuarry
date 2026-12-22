@@ -5,7 +5,7 @@
 	run_registration()
 	test_driver_end()
 
-/datum/unit_test/interim_nanotech_permit_reregistration/proc/run_registration()
+/datum/unit_test/interim_nanotech_permit_reregistration/proc/run_registration() as null
 	var/turf/floor = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/first = allocate(/mob/living/carbon/human, floor)
 	var/mob/living/carbon/human/second = allocate(/mob/living/carbon/human, floor)

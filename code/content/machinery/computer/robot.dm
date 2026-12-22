@@ -10,14 +10,14 @@ MSG_DEF_SELF(robotics/access_denied, "Access denied.")
 MSG_DEF_SELF(robotics/cannot_hack, "You cannot hack that.")
 MSG_DEF_SELF(robotics/silicon_denied, "Access Denied (silicon detected)")
 
-/obj/machinery/computer/robotics/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
 	tgui_interact(user)
 	return OP_OK
 
-/obj/machinery/computer/robotics/proc/is_authenticated(mob/user)
+/obj/machinery/computer/robotics/proc/is_authenticated(mob/user) as num
 	if(!istype(user))
 		return FALSE
 	if(isobserver(user))
@@ -51,24 +51,24 @@ MSG_DEF_SELF(robotics/unlinked_control, "AIs can only control cyborgs which are 
 MSG_DEF_SELF(robotics/other_cyborg_control, "Cyborgs cannot control other cyborgs.")
 
 /// The cyborg a handle names: one the window lists (the ones this console shows).
-/obj/machinery/computer/robotics/proc/cyborg_of(handle)
-	var/list/listed = list()
+/obj/machinery/computer/robotics/proc/cyborg_of(handle as num) as /datum
+	var/list/listed /*: list(/mob/living/silicon/robot) */ = list()
 	for(var/mob/living/silicon/robot/R in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(read_once(console_shows(R)))
 			listed += R
 	return ui_member(handle, listed, /mob/living/silicon/robot)
 
 /// Both controls operate only on a live cyborg the console currently shows.
-/obj/machinery/computer/robotics/proc/control_target_available(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/control_target_available(datum/act/op/A) /*returns: path*/
 	return read_once(console_shows(hack_target(A))) ? null : MSG(req_silent)
 
 /// Applied only to the AI actor kind by the declared requirements below.
-/obj/machinery/computer/robotics/proc/control_linked_to_actor(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/control_linked_to_actor(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/R = hack_target(A)
 	return R && R.connected_ai == A.actor ? null : MSG(robotics/unlinked_control)
 
 /// Applied only to a cyborg actor; it controls itself, never another cyborg.
-/obj/machinery/computer/robotics/proc/control_is_actor(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/control_is_actor(datum/act/op/A) /*returns: path*/
 	return hack_target(A) == A.actor ? null : MSG(robotics/other_cyborg_control)
 
 /**
@@ -79,7 +79,7 @@ MSG_DEF_SELF(robotics/other_cyborg_control, "Cyborgs cannot control other cyborg
  * Arguments:
  * * user - The [mob/user] to be checked
  */
-/obj/machinery/computer/robotics/proc/can_hack_any(mob/user)
+/obj/machinery/computer/robotics/proc/can_hack_any(mob/user) as num|text
 	if(!istype(user))
 		return FALSE
 	if(isobserver(user))
@@ -157,14 +157,14 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	return data
 
 /// Every button needs the operator to be authenticated (the old window guard).
-/obj/machinery/computer/robotics/proc/ui_authenticated(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/ui_authenticated(datum/act/op/A) /*returns: path*/
 	return (is_authenticated(A.actor)) ? null : MSG(robotics/access_denied)
 
-/obj/machinery/computer/robotics/proc/ui_act_arm(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/ui_act_arm(datum/act/op/A) as num
 	set_safety(!safety)
 	. = TRUE
 
-/obj/machinery/computer/robotics/proc/ui_act_nuke(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/ui_act_nuke(datum/act/op/A) as num
 	if(safety)
 		to_chat(A.actor, span_danger("Self-destruct aborted - safety active"), type = MESSAGE_TYPE_WARNING)
 		return
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 		R.self_destruct()
 	. = TRUE
 
-/obj/machinery/computer/robotics/proc/ui_act_killbot(datum/act/op/A, ref)
+/obj/machinery/computer/robotics/proc/ui_act_killbot(datum/act/op/A, ref as num) as num
 	var/mob/living/silicon/robot/R = cyborg_of(ref)
 	if(R.mind && R.mind.special_role && R.emagged)
 		to_chat(R, span_userdanger("Extreme danger!  Termination codes detected.  Scrambling security codes and automatic AI unlink triggered."))
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	R.self_destruct()
 	. = TRUE
 
-/obj/machinery/computer/robotics/proc/ui_act_stopbot(datum/act/op/A, ref)
+/obj/machinery/computer/robotics/proc/ui_act_stopbot(datum/act/op/A, ref as num) as num
 	var/mob/living/silicon/robot/R = cyborg_of(ref)
 	message_admins(span_notice("[ADMIN_LOOKUPFLW(A.actor)] [!R.lockcharge ? "locked down" : "released"] [ADMIN_LOOKUPFLW(R)]!"))
 	log_game("[key_name(A.actor)] [!R.lockcharge ? "locked down" : "released"] [key_name(R)]!")
@@ -209,14 +209,14 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 	. = TRUE
 
 /// The cyborg the window button named, when the console shows it.
-/obj/machinery/computer/robotics/proc/hack_target(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/hack_target(datum/act/op/A) as /datum
 	return cyborg_of(A.args["ref"])
 
-/obj/machinery/computer/robotics/proc/hack_possible(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/hack_possible(datum/act/op/A) /*returns: path*/
 	return (can_hack(A.actor, hack_target(A))) ? null : MSG(robotics/cannot_hack)
 
-/obj/machinery/computer/robotics/proc/ui_act_hackbot(datum/act/op/A, ref)
-	var/datum/prompt/answer = A.answer
+/obj/machinery/computer/robotics/proc/ui_act_hackbot(datum/act/op/A, ref as num) as num
+	var/datum/request/answer = A.answer
 	if(!answer?.value)
 		return OP_OK
 	var/mob/living/silicon/robot/R = cyborg_of(ref)
@@ -230,7 +230,7 @@ CAPABILITIES(/obj/machinery/computer/robotics)
 
 // A cyborg with access interfaces remotely as the AI does (FALSE: the robot adapter's default); without it, only by hand from next to it.
 
-/obj/machinery/computer/robotics/proc/robotics_console_robot_use(datum/act/op/A)
+/obj/machinery/computer/robotics/proc/robotics_console_robot_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		return OP_DECLINE

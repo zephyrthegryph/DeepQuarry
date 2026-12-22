@@ -10,7 +10,7 @@
 
 	icon = 'icons/obj/machines/reagent.dmi'
 	icon_state = "distiller"
-	var/base_state	// The string var used in update icon for overlays, either set manually or initialized.
+	var/base_state as text|null	// The string var used in update icon for overlays, either set manually or initialized.
 
 	power_rating = 3000
 	power_losses = 240
@@ -24,22 +24,22 @@
 
 	var/use_atmos = FALSE as num	// If true, this machine will use the temperature of the connected gas mixtures as the source of heat, rather than its internal controls.
 
-	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")
-	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use")
+	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine") //: /image|null
+	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use") //: /image|null
 
-	var/static/radial_pump = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pump")
+	var/static/radial_pump = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pump") //: /image|null
 
-	var/static/radial_eject_input = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject_input")
-	var/static/radial_eject_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject_output")
+	var/static/radial_eject_input = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject_input") //: /image|null
+	var/static/radial_eject_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_eject_output") //: /image|null
 
-	var/static/radial_adjust_temp = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_temp")
+	var/static/radial_adjust_temp = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_temp") //: /image|null
 
-	var/static/radial_install_input = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_add")
-	var/static/radial_install_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_add")
+	var/static/radial_install_input = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_add") //: /image|null
+	var/static/radial_install_output = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_add") //: /image|null
 
-	var/static/radial_inspectgauges = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_lookat")
+	var/static/radial_inspectgauges = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_lookat") //: /image|null
 
-	var/static/radial_mix = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_mix")
+	var/static/radial_mix = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_mix") //: /image|null
 
 	var/obj/item/reagent_containers/glass/InputBeaker
 	var/obj/item/reagent_containers/glass/OutputBeaker
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	owns_one(nameof(OutputBeaker), /obj/item/reagent_containers/glass)
 
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/remember_base_state()
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/remember_base_state() as null
 	if(!base_state)
 		set_base_state(icon_state)
 
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 /obj/machinery/portable_atmospherics/powered/reagent_distillery/examine(mob/user)
 	. = ..()
-	if(get_dist(user, src) <= 2)
+	if(exterior_dist(user, src) <= 2)
 		. += span_notice("\The [src] is powered [on ? "on" : "off"].")
 
 		. += span_notice("\The [src]'s gauges read:")
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 			else
 				. += span_notice("\The [src]'s output beaker is empty!")
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/toggle_power(mob/user)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/toggle_power(mob/user) as null
 	if(powered())
 		// set_on() starts its work again (started_work wakes_on).
 		set_on(!on)
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	else
 		to_chat(user, span_notice(" Nothing happens."))
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/toggle_mixing(mob/user)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/toggle_mixing(mob/user) as null
 	to_chat(user, span_notice("You press \the [src]'s chamber agitator button."))
 	if(on)
 		visible_message(span_infoplain(span_bold("\The [src]") + " rattles to life."))
@@ -123,19 +123,19 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	else
 		after(user, 1 SECOND, GLOBAL_PROC_REF(to_chat), with = list(user, span_notice("Nothing happens..")))
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/interaction_distillery_toggle_power(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/interaction_distillery_toggle_power(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_power(user)
 	return TRUE
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/interaction_distillery_toggle_mixing(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/interaction_distillery_toggle_mixing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_mixing(user)
 	return TRUE
 
 /// The radial's buttons: examine, switch on, the gauges, the agitator, eject each beaker, and the thermostat when it heats by itself.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/radial_choices(datum/act/op/A)
-	var/list/options = list()
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/radial_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
+	var/list/options /*: list(text = /image) */ = list()
 	options["examine"] = radial_examine
 	options["use"] = radial_use
 	options["inspect gauges"] = radial_inspectgauges
@@ -149,11 +149,11 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	return options
 
 /// The thermostat question follows the radial when it was chosen.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/chose_adjust_temp(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/chose_adjust_temp(datum/act/op/A) as num
 	return A.step_value("choice") == "adjust temp"
 
 /// The old attack_hand: what was chosen on the radial.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/radial_chosen(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/radial_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	switch(A.step_value("choice"))
 		if("examine")
@@ -188,12 +188,12 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 	return OP_OK
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/has_free_beaker_slot(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/has_free_beaker_slot(datum/act/op/A) as num
 	return !InputBeaker || !OutputBeaker
 
 /// The free beaker slots, as radial buttons.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/install_choices(datum/act/op/A)
-	var/list/options = list()
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/install_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
+	var/list/options /*: list(text = /image) */ = list()
 	if(!InputBeaker)
 		options["install input"] = radial_install_input
 	if(!OutputBeaker)
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	return options
 
 /// The beaker in hand goes into the slot chosen on the radial (no telekinetics: it must still be in hand, and the machine in reach).
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/install_beaker_chosen(datum/act/op/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/install_beaker_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/glass/W = A.held
 	if(!user || !istype(W) || QDELETED(W) || W.loc != user || user.incapacitated() || !in_range(user, src))
@@ -219,7 +219,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 	return TRUE
 
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/use_power(amount, chan = -1)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/use_power(amount as num, chan = -1 as num)
 	set_last_power_draw(amount)
 	if(use_cell && cell && cell.charge)
 		var/cellcharge = cell.charge
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	A.use_power_oneoff(amount, chan)
 
 /// One step of its work (started_work, code/library/machine/started_work.dm): PROCESS_KILL parks it until it is switched on again.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/work_step(datum/act/timer/A)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/work_step(datum/act/timer/A) as num
 	react_or_update()
 
 	var/run_pump = FALSE
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 	var/avg_pressure = 0
 
 	if(connected_port() && connected_port().network.line_members.len)
-		var/list/members = list()
+		var/list/members /*: list(/datum/pipeline) */ = list()
 		var/datum/pipe_network/Net = connected_port().network
 		members = Net.line_members.Copy()
 
@@ -352,7 +352,7 @@ CAPABILITIES(/obj/machinery/portable_atmospherics/powered/reagent_distillery)
 
 /// Sets the distillery's heat source (W; negative cools) and its coupling to
 /// a gas mixture (null: none). Its body is kept while either is active.
-/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/distillery_heat(watts, datum/gas_mixture/gas)
+/obj/machinery/portable_atmospherics/powered/reagent_distillery/proc/distillery_heat(watts as num, datum/gas_mixture/gas) as null
 	if(!watts && !gas)
 		if(!isnull(heat_body))
 			heat_body_power(heat_body, 0)

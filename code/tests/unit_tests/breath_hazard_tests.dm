@@ -22,14 +22,14 @@
 	/// The steps that must be asleep before the change, so only a wake can act on it.
 	var/list/sleepers = list("life_breathing")
 	/// The species the test human is made (null: the default human).
-	var/species_name
+	var/species_name //: text|null
 	/// The neighbour sealed in with the test tile (setup_breather(pair = TRUE)), or null.
 	var/turf/open/N
 	/// The container the test human sits in (setup_breather(container =)), or null.
 	var/obj/container
 
 /// A human sealed on a floor tile with standard air, the steps in `sleepers` asleep in it.
-/datum/unit_test/life_seq/breath_hazard/proc/setup_breather(with_internals = FALSE, pair = FALSE, container_type = null)
+/datum/unit_test/life_seq/breath_hazard/proc/setup_breather(with_internals = FALSE as num, pair = FALSE as num, container_type = null) as num
 	// The human's body warms the tile's floor several kelvin while the Life frames run, and the map's vents move gas in their rooms meanwhile.
 	var/list/run = atmos_test_find_clear_pipe_run(pair ? 2 : 1)
 	if(!run)
@@ -90,14 +90,14 @@
 	return TRUE
 
 /// Releases `moles` of `gas` into the test tile through the production API (gas_dump, as a canister does).
-/datum/unit_test/life_seq/breath_hazard/proc/release(gas, moles)
+/datum/unit_test/life_seq/breath_hazard/proc/release(gas /*: path */, moles as num) as null
 	var/datum/gas_mixture/donor = new(1000)
 	donor.adjust_gas(gas, moles)
 	heat_set(donor, T20C, HEAT_SOURCE_OTHER)
 	gas_dump(donor, T)
 
 /// Lets up to `limit` seconds pass, a second at a time, until check() holds. Returns the seconds it took, or 0.
-/datum/unit_test/life_seq/breath_hazard/proc/wait_for(check_proc, limit = LIFE_HAZARD_LIMIT)
+/datum/unit_test/life_seq/breath_hazard/proc/wait_for(check_proc as text, limit = LIFE_HAZARD_LIMIT as num) as num
 	var/waited = 0
 	while(waited < limit)
 		// The test clock steps neither the native gas frame nor the world watch lanes: deliver them as the live kernel's
@@ -111,20 +111,20 @@
 	return 0
 
 /// The hazard acted, and the human was never moved (moving would wake its steps on its own).
-/datum/unit_test/life_seq/breath_hazard/proc/assert_acts(check_proc, what)
+/datum/unit_test/life_seq/breath_hazard/proc/assert_acts(check_proc as text, what as text) as null
 	TEST_ASSERT(wait_for(check_proc), "[what] within [LIFE_HAZARD_LIMIT] s (awake: [jointext(life_test_awake(H), ", ")]; air watch [length(H.body?.air_subs)] sensing(s) key [H.body?.air_watch_key], levels [json_encode(H.air_watch_levels())])")
 	TEST_ASSERT_EQUAL(H.loc, container || T, "the human stayed where it was (no move woke it)")
 
-/datum/unit_test/life_seq/breath_hazard/proc/poisoned()
+/datum/unit_test/life_seq/breath_hazard/proc/poisoned() as num
 	return H.reagents.get_reagent_amount(REAGENT_ID_TOXIN) > 0 || H.bloodstr?.get_reagent_amount(REAGENT_ID_TOXIN) > 0
 
-/datum/unit_test/life_seq/breath_hazard/proc/sedated()
+/datum/unit_test/life_seq/breath_hazard/proc/sedated() as num
 	return H.has_status(STAT_PARALYZED)
 
 /datum/unit_test/life_seq/breath_hazard/proc/suffocating()
 	return H.alerts?["oxy"] || STATE_GET(H, breath_hazard, failed_last_breath)
 
-/datum/unit_test/life_seq/breath_hazard/proc/short_of_breath()
+/datum/unit_test/life_seq/breath_hazard/proc/short_of_breath() as num
 	var/datum/physiology/P = H.body?.physiology
 	return P && P.breath_quality < 1
 
@@ -135,11 +135,11 @@
 	return H.alerts?["pressure"]
 
 /// The environment exchange ran on the new air and coupled the body to it (inside the comfort range it couples nothing).
-/datum/unit_test/life_seq/breath_hazard/proc/body_coupled()
+/datum/unit_test/life_seq/breath_hazard/proc/body_coupled() as num
 	return H.body && (H.body.environment_conductance > 0 || H.body.surface_conductance > 0)
 
 /// Scales the tile's air to `pressure` kPa at its own temperature and composition.
-/datum/unit_test/life_seq/breath_hazard/proc/set_pressure(pressure)
+/datum/unit_test/life_seq/breath_hazard/proc/set_pressure(pressure as num) as null
 	var/scale = pressure / T.turf_air().return_pressure()
 	T.turf_air().set_moles(/datum/gas/oxygen, T.turf_air().get_moles(/datum/gas/oxygen) * scale)
 	T.turf_air().set_moles(/datum/gas/nitrogen, T.turf_air().get_moles(/datum/gas/nitrogen) * scale)
@@ -248,7 +248,7 @@
 	TEST_ASSERT(!life_test_asleep(H, "life_radiation"), "the dose didn't wake the radiation step")
 	assert_acts(PROC_REF(irradiated), "a human given 150 rads developed no acute radiation sickness")
 
-/datum/unit_test/life_seq/breath_hazard/proc/irradiated()
+/datum/unit_test/life_seq/breath_hazard/proc/irradiated() as num
 	return H.has_affliction(/datum/affliction/acute_radiation)
 
 /// A reagent injected into the blood: the chemicals step wakes and metabolises it.
@@ -262,7 +262,7 @@
 	H.bloodstr.add_reagent(REAGENT_ID_INAPROVALINE, dose)
 	assert_acts(PROC_REF(metabolised), "an injected reagent was not metabolised")
 
-/datum/unit_test/life_seq/breath_hazard/proc/metabolised()
+/datum/unit_test/life_seq/breath_hazard/proc/metabolised() as num
 	return H.bloodstr.get_reagent_amount(REAGENT_ID_INAPROVALINE) < 10 // the dose
 
 /// Every Life step that can sleep declares what wakes it (woken_by: its reads and their producers). Nothing polls: the
@@ -308,7 +308,7 @@
 	var/mob/living/carbon/human/H
 
 /// Lets the human's steps run in steady air until `key` sleeps. FALSE (and a failure) if it never does.
-/datum/unit_test/life_seq/former_polls_wake/proc/until_asleep(key)
+/datum/unit_test/life_seq/former_polls_wake/proc/until_asleep(key as text) as num
 	for(var/i in 1 to 12)
 		if(life_test_asleep(H, key))
 			return TRUE
@@ -316,7 +316,7 @@
 	TEST_FAIL("[key] never slept (awake: [jointext(life_test_awake(H), ", ")])")
 	return FALSE
 
-/datum/unit_test/life_seq/former_polls_wake/proc/woke(key, what)
+/datum/unit_test/life_seq/former_polls_wake/proc/woke(key as text, what as text) as null
 	TEST_ASSERT(!life_test_asleep(H, key), "[what] didn't wake [key]")
 
 /datum/unit_test/life_seq/former_polls_wake/run_life()
@@ -358,12 +358,12 @@
 /datum/unit_test/life_seq/breath_hazard/phoron_injures_fast
 	var/toxin_taken = 0
 
-/datum/unit_test/life_seq/breath_hazard/phoron_injures_fast/proc/on_injured(datum/act/notice/A)
+/datum/unit_test/life_seq/breath_hazard/phoron_injures_fast/proc/on_injured(datum/act/notice/A) as null
 	var/datum/notice/living_injured/event = A
 	if(event.kind == INJURY_TOXIN)
 		toxin_taken += event.applied
 
-/datum/unit_test/life_seq/breath_hazard/phoron_injures_fast/proc/injured_enough()
+/datum/unit_test/life_seq/breath_hazard/phoron_injures_fast/proc/injured_enough() as num
 	return toxin_taken >= 5
 
 /datum/unit_test/life_seq/breath_hazard/phoron_injures_fast/run_life()
@@ -381,7 +381,7 @@
 	TEST_ASSERT((toxin_taken - before) > 6, "10 kPa of phoron burnt no harder than 2 ([toxin_taken - before] over two breaths)")
 	unobserve(H, /datum/notice/living_injured, src)
 
-/datum/unit_test/life_seq/breath_hazard/proc/never()
+/datum/unit_test/life_seq/breath_hazard/proc/never() as num
 	return FALSE
 
 /// The same phoron, on internals behind a mask: no toxin injury at all.
@@ -470,7 +470,7 @@
 
 /// What a door that did not move the watch needs to be diagnosed from: the door and its tile as the air sees them, and the neighbours Rust lists
 /// for the human's tile (the watch is built from them).
-/datum/unit_test/life_seq/breath_hazard/door_beside_sleeper/proc/door_watch_report(obj/machinery/door/F)
+/datum/unit_test/life_seq/breath_hazard/door_beside_sleeper/proc/door_watch_report(obj/machinery/door/F) as text
 	var/list/out = list()
 	out += "door density [F.density], pass mode [F.can_atmos_pass], on [F.loc] ([N.x],[N.y],[N.z]) [N.type]"
 	out += "its tile blocks [N.blocks_air ? "all air" : "mask [N.air_block_mask()]"], has air [N.heat_has_air()], mixture arena id [N.turf_air()?.arena_id()] [N.turf_air() ? N.turf_air().type : "none"]"
@@ -482,13 +482,13 @@
 	return jointext(out, "; ")
 
 /// Lets one tick pass after delivering what the gas change published: what breath_soon() scheduled runs on it.
-/datum/unit_test/life_seq/breath_hazard/proc/one_frame()
+/datum/unit_test/life_seq/breath_hazard/proc/one_frame() as null
 	gas_level_test_deliver()
 	test_time(world.tick_lag)
 	life_test_drain()
 
 /// Empties `where`'s air in place (pumped to vacuum).
-/datum/unit_test/life_seq/breath_hazard/proc/pump_to_vacuum(turf/open/where)
+/datum/unit_test/life_seq/breath_hazard/proc/pump_to_vacuum(turf/open/where) as null
 	for(var/gas in list(/datum/gas/oxygen, /datum/gas/nitrogen, /datum/gas/carbon_dioxide, /datum/gas/plasma))
 		where.turf_air().set_moles(gas, 0)
 
@@ -531,7 +531,7 @@
 
 /// The first effect of a change to the human's air or body shows one tick after it, not on the next Life frame
 /// (air_hazard_now()): the air watch's or body heat watch's crossing runs the steps that read them at once.
-/datum/unit_test/life_seq/breath_hazard/proc/assert_at_once(check_proc, what)
+/datum/unit_test/life_seq/breath_hazard/proc/assert_at_once(check_proc as text, what as text) as null
 	one_frame()
 	TEST_ASSERT(call_named(src, check_proc), "[what] one tick after the change (awake: [jointext(life_test_awake(H), ", ")]; air watch key [H.body?.air_watch_key])")
 	TEST_ASSERT_EQUAL(H.loc, container || T, "the human stayed where it was (no move woke it)")

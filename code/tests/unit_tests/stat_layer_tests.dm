@@ -15,18 +15,18 @@
 	GLOB.stat_marked = list()
 	GLOB.stat_marked_sorted = 0
 
-/datum/unit_test/stat_layer/proc/run_layer()
+/datum/unit_test/stat_layer/proc/run_layer() as null
 	return
 
-/datum/unit_test/stat_layer/proc/reports()
+/datum/unit_test/stat_layer/proc/reports() as /list
 	var/list/capture = GLOB.declare_report_capture
 	return capture ? capture : list()
 
-/datum/unit_test/stat_layer/proc/source()
+/datum/unit_test/stat_layer/proc/source() as /datum
 	return allocate(/obj/e3_source)
 
 /// How many rows the entity keeps for a stat.
-/datum/unit_test/stat_layer/proc/rows_of(datum/E, stat_id)
+/datum/unit_test/stat_layer/proc/rows_of(datum/E, stat_id as num) as num
 	var/datum/stat_record/rec = E.rx?.stats
 	return length(rec?.by_stat?["[stat_id]"])
 

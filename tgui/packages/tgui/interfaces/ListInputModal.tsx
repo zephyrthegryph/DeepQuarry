@@ -150,8 +150,7 @@ export const ListInputModal = (props) => {
     if (
       (key === KEY.Left || key === KEY.Right) &&
       plan.cols > 1 &&
-      (!(event.target instanceof HTMLInputElement) ||
-        event.target.value === '')
+      (!(event.target instanceof HTMLInputElement) || event.target.value === '')
     ) {
       event.preventDefault();
       onArrowKey(key);
@@ -172,6 +171,7 @@ export const ListInputModal = (props) => {
 
   return (
     <Window
+      hideStatus
       fitPerOpen
       focusInput
       title={title}
@@ -267,32 +267,32 @@ const ListDisplay = (props) => {
     <Section fill scrollable={plan.scrolls}>
       <Autofocus />
       <ColumnGrid cols={plan.cols} rows={rows} colWidth={plan.colWidth}>
-      {filteredItems.map((item, index) => {
-        return (
-          <Button
-            className="candystripe"
-            color="transparent"
-            fluid
-            id={index}
-            key={index}
-            onClick={() => onClick(index)}
-            onDoubleClick={(event) => {
-              event.preventDefault();
-              act('submit', { entry: filteredItems[selected] });
-            }}
-            onKeyDown={(event) => {
-              handleKeyDown(event);
-            }}
-            selected={index === selected}
-            style={{
-              animation: 'none',
-              transition: 'none',
-            }}
-          >
-            {item.replace(/^\w/, (c) => c.toUpperCase())}
-          </Button>
-        );
-      })}
+        {filteredItems.map((item, index) => {
+          return (
+            <Button
+              className="candystripe"
+              color="transparent"
+              fluid
+              id={index}
+              key={index}
+              onClick={() => onClick(index)}
+              onDoubleClick={(event) => {
+                event.preventDefault();
+                act('submit', { entry: filteredItems[selected] });
+              }}
+              onKeyDown={(event) => {
+                handleKeyDown(event);
+              }}
+              selected={index === selected}
+              style={{
+                animation: 'none',
+                transition: 'none',
+              }}
+            >
+              {item.replace(/^\w/, (c) => c.toUpperCase())}
+            </Button>
+          );
+        })}
       </ColumnGrid>
     </Section>
   );

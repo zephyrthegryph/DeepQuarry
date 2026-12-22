@@ -1,7 +1,7 @@
-DECLARE_SHARED_CACHE(cliff_overlays, GLOBAL_PROC_REF(build_cliff_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(cliff_overlays, GLOBAL_PROC_REF(build_cliff_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for cliff_overlays: the ground above a cliff, cut to the cliff's subtraction mask.
-/proc/build_cliff_overlay(cliff_icon, subtraction_icon_state, ground_icon, ground_state, ground_dir, layer)
+/proc/build_cliff_overlay(cliff_icon, subtraction_icon_state, ground_icon, ground_state, ground_dir, layer) as /image
 	var/icon/underlying_ground = icon(ground_icon, ground_state, ground_dir)
 	var/icon/subtract = icon(cliff_icon, subtraction_icon_state)
 	underlying_ground.Blend(subtract, ICON_SUBTRACT)
@@ -39,7 +39,7 @@ two tiles on initialization, and which way a cliff is facing may change during m
 	block_turf_edges = TRUE // Don't want turf edges popping up from the cliff edge.
 	plane = TURF_PLANE
 
-	var/icon_variant = null // Used to make cliffs less repeative by having a selection of sprites to display.
+	var/icon_variant = null /* Used to make cliffs less repeative by having a selection of sprites to display. */ //: text|null
 	var/corner = FALSE as num // Used for icon things.
 	var/ramp = FALSE as num // Ditto.
 	var/bottom = FALSE as num // Used for 'bottom' typed cliffs, to avoid infinite cliffs, and for icons.
@@ -49,7 +49,7 @@ two tiles on initialization, and which way a cliff is facing may change during m
 
 
 /// The tiles around a cliff made at runtime stop spilling their edges onto it (a map load computes them once at its end).
-/obj/structure/cliff/proc/refresh_edges(datum/act/timer/A)
+/obj/structure/cliff/proc/refresh_edges(datum/act/timer/A) as null
 	if(A.mapload)
 		return
 	turf_edges_refresh(get_turf(src))
@@ -62,11 +62,11 @@ CAPABILITIES(/obj/structure/cliff)
 	climb(delay = CLIFF_CLIMB_TIME, delay_by = PROC_REF(climb_delay), gate = PROC_REF(climbing_gear_needed))
 
 /// North facing cliffs are two tiles high and take half the time.
-/obj/structure/cliff/proc/climb_delay()
+/obj/structure/cliff/proc/climb_delay() as num
 	return is_double_cliff ? CLIFF_CLIMB_TIME / 2 : CLIFF_CLIMB_TIME
 
 /// Cliff climbing requires climbing gear: null when the climber has it, else why not.
-/obj/structure/cliff/proc/climbing_gear_needed(mob/living/climber)
+/obj/structure/cliff/proc/climbing_gear_needed(mob/living/climber) as text
 	if(ishuman(climber))
 		var/mob/living/carbon/human/H = climber
 		var/obj/item/clothing/shoes/shoes = H.get_equipped_item(SLOT_ID_SHOES)
@@ -118,14 +118,14 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 
 // Paranoid about the maploader, direction is very important to cliffs, since they may get bigger if initialized while facing NORTH.
 /// Picks its look and grows its lower edge, once its neighbours exist.
-/obj/structure/cliff/automatic/proc/shape_cliff(datum/act/timer/A)
+/obj/structure/cliff/automatic/proc/shape_cliff(datum/act/timer/A) as null
 	if(dir in GLOB.cardinal)
 		set_icon_variant(pick("a", "b", "c"))
 
 	if(dir & NORTH && !bottom) // North-facing cliffs require more cliffs to be made.
 		make_bottom()
 
-/obj/structure/cliff/proc/make_bottom()
+/obj/structure/cliff/proc/make_bottom() as num
 	// First, make sure there's room to put the bottom side.
 	var/turf/T = locate(x, y - 1, z)
 	if(!istype(T))
@@ -154,7 +154,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 		return
 
 	var/subtraction_icon_state = "[state]-subtract"
-	var/list/ground = look.picture_of(T)
+	var/list/ground /*: list(/icon|null|num|text) */ = look.picture_of(T)
 	var/cache_string = "[state]_[ground[1]]_[ground[2]]"
 	if(icon_exists(icon, subtraction_icon_state))
 		look.overlay(CACHED_KEY(cliff_overlays, cache_string, icon, subtraction_icon_state, ground[1], ground[2], ground[3], initial(layer) - 0.2))
@@ -177,7 +177,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 		return TRUE
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/cliff/proc/bumped_into(datum/act/act)
+/obj/structure/cliff/proc/bumped_into(datum/notice/bumped/act) as null
 	var/datum/notice/bumped/N = act
 	var/atom/A = N.bumper
 	if(isliving(A))
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 			fall_off_cliff(L)
 			return
 
-/obj/structure/cliff/proc/should_fall(mob/living/L)
+/obj/structure/cliff/proc/should_fall(mob/living/L) as num
 	if(get_hovering(L) || L.flying)
 		return FALSE
 
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 		return TRUE
 	return FALSE
 
-/obj/structure/cliff/proc/fall_off_cliff(mob/living/L)
+/obj/structure/cliff/proc/fall_off_cliff(mob/living/L) as num
 	if(!istype(L))
 		return FALSE
 	var/turf/T = get_step(src, GLOB.reverse_dir[dir])
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/structure/cliff/automatic)
 			animate(L, pixel_z = 0, time = fall_time)
 		after(src, fall_time, PROC_REF(fall_land), with = list(L, T, safe_fall, harm)) // A brief delay inbetween the two sounds helps sell the 'ouch' effect.
 
-/obj/structure/cliff/proc/fall_land(mob/living/L, turf/T, safe_fall, harm)
+/obj/structure/cliff/proc/fall_land(mob/living/L, turf/T, safe_fall, harm) as null
 	if(QDELETED(L))
 		return
 

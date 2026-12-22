@@ -27,7 +27,7 @@
 	if(volume >= 3)
 		T.wet_floor(2)
 
-/datum/reagent/nutriment/triglyceride/oil/initialize_data(newdata) // Called when the reagent is created.
+/datum/reagent/nutriment/triglyceride/oil/initialize_data(newdata /*: record(temperature = num|null, * = json) */) // Called when the reagent is created.
 	..()
 	if (!data)
 		data = list("temperature" = T20C)
@@ -36,7 +36,7 @@
 TYPE_TABLE(/datum/reagent/nutriment/triglyceride/oil, get_data_schema, list("temperature"))
 
 //Handles setting the temperature when oils are mixed
-/datum/reagent/nutriment/triglyceride/oil/mix_data(newdata, newamount)
+/datum/reagent/nutriment/triglyceride/oil/mix_data(newdata /*: record(temperature = num|null, * = json) */, newamount)
 
 	if (!data)
 		data = list("temperature" = T20C)
@@ -57,7 +57,7 @@ TYPE_TABLE(/datum/reagent/nutriment/triglyceride/oil, get_data_schema, list("tem
 	return ..()
 
 //Calculates a scaling factor for scalding damage, based on the temperature of the oil and creature's heat resistance
-/datum/reagent/nutriment/triglyceride/oil/proc/heatdamage(mob/living/carbon/M)
+/datum/reagent/nutriment/triglyceride/oil/proc/heatdamage(mob/living/carbon/M) as num
 	var/threshold = 360//Human heatdamage threshold
 	var/datum/species/S = M.get_species(1)
 	if (S && istype(S))
@@ -76,7 +76,7 @@ TYPE_TABLE(/datum/reagent/nutriment/triglyceride/oil, get_data_schema, list("tem
 	. /= step
 	. = min(., 2.5)//Cap multiplier at 2.5
 
-/datum/reagent/nutriment/triglyceride/oil/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/triglyceride/oil/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	var/dfactor = heatdamage(M)
 	if (dfactor)
 		M.injure(INJURY_BURN, removed * 1.5 * dfactor, source = src)

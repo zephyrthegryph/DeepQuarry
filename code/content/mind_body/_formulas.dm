@@ -5,7 +5,7 @@
 // side are organisational only; the actual budget is global.
 
 /// Total Body pool for the given age. Younger → bigger.
-/proc/body_pool_for_age(age)
+/proc/body_pool_for_age(age /*: num */) as num
 	if(!isnum(age))
 		age = 18
 	var/decay = max(0, round((age - 18) / MIND_BODY_AGE_STEP))
@@ -16,7 +16,7 @@
 	)
 
 /// Total Mind pool for the given age. Older → bigger.
-/proc/mind_pool_for_age(age)
+/proc/mind_pool_for_age(age /*: num */) as num
 	if(!isnum(age))
 		age = 18
 	var/growth = max(0, round((age - 18) / MIND_BODY_AGE_STEP))
@@ -27,7 +27,7 @@
 	)
 
 /// Sum of costs across all selected Body perks.
-/proc/body_total_spent(datum/preferences/preferences)
+/proc/body_total_spent(datum/preferences/preferences) as num
 	if(!preferences)
 		return 0
 	var/list/selected = preferences.read_preference(/datum/preference/typed_list/body_perks) || list()
@@ -38,7 +38,7 @@
 			. += P.cost
 
 /// Sum of costs across all selected Mind perks.
-/proc/mind_total_spent(datum/preferences/preferences)
+/proc/mind_total_spent(datum/preferences/preferences) as num
 	if(!preferences)
 		return 0
 	var/list/selected = preferences.read_preference(/datum/preference/typed_list/mind_perks) || list()
@@ -50,7 +50,7 @@
 
 /// Helper: which category contains how many cost-units. Used by the React UI
 /// for the informational "X spent in Strength" chip badges.
-/proc/spent_by_category(datum/preferences/preferences)
+/proc/spent_by_category(datum/preferences/preferences) as /list /*returns: list(text = num)*/
 	. = list()
 	var/list/body_sel = preferences.read_preference(/datum/preference/typed_list/body_perks) || list()
 	for(var/path in body_sel)
@@ -66,7 +66,7 @@
 /// Single rule for "can this perk be picked right now?" Used by the typed_list
 /// validators on write AND by the refit constraint on cascade. Checks against
 /// the *side-wide* pool (Body or Mind), not per-category.
-/proc/perk_is_pickable_by(path, datum/preferences/preferences)
+/proc/perk_is_pickable_by(path /*: path */, datum/preferences/preferences) as num
 	if(istext(path))
 		path = text2type(path)
 	var/datum/perk/P = GLOB.all_perks?[path]

@@ -6,7 +6,7 @@
 // Nothing here depends on message text, on an op key or on a result being non-null.
 
 /// Presses a window button as `actor` on `bot`.
-/proc/hc_bot_press(mob/actor, mob/living/bot/bot, window, action, list/args)
+/proc/hc_bot_press(mob/actor, mob/living/bot/bot, window as text, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, bot, action, args)
 	if(result)
 		return result
@@ -16,7 +16,7 @@
 	qdel(ui)
 
 /// The window data the bot shows `viewer`.
-/proc/hc_bot_data(mob/viewer, mob/living/bot/bot)
+/proc/hc_bot_data(mob/viewer, mob/living/bot/bot) as /list
 	return bot.tgui_data(viewer)
 
 /datum/unit_test/hc_bots
@@ -26,12 +26,12 @@
 	/// A person with no access: the lock keeps them out.
 	var/mob/living/carbon/human/crew
 
-/datum/unit_test/hc_bots/proc/set_up_actors()
+/datum/unit_test/hc_bots/proc/set_up_actors() as null
 	borg = allocate(/mob/living/silicon/robot, test_floor())
 	crew = allocate(/mob/living/carbon/human, test_floor())
 
 /// A toggle button: `var_name` flips for a silicon, flips for anyone when the bot is unlocked, and stays for an ordinary person when it is locked.
-/datum/unit_test/hc_bots/proc/check_locked_toggle(mob/living/bot/bot, window, action, var_name)
+/datum/unit_test/hc_bots/proc/check_locked_toggle(mob/living/bot/bot, window as text, action as text, var_name as text) as null
 	bot.set_locked(TRUE)
 	var/start = bot.get_var_by_name(var_name)
 	hc_bot_press(crew, bot, window, action)
@@ -46,7 +46,7 @@
 	return null
 
 /// A toggle button with no lock check.
-/datum/unit_test/hc_bots/proc/check_free_toggle(mob/living/bot/bot, window, action, var_name)
+/datum/unit_test/hc_bots/proc/check_free_toggle(mob/living/bot/bot, window as text, action as text, var_name as text) as null
 	var/start = bot.get_var_by_name(var_name)
 	hc_bot_press(crew, bot, window, action)
 	TEST_ASSERT_NOTEQUAL(bot.get_var_by_name(var_name), start, "[action]: anyone toggles [var_name]")

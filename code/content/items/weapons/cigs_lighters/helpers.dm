@@ -1,6 +1,6 @@
 /// One puff of source's reagents: into the mouth of the human wearing it as a mask, else a little
 /// burns away. Shared by smokables and the smokable capability.
-/proc/smoke_reagents(obj/item/source, amount)
+/proc/smoke_reagents(obj/item/source, amount as num) as null
 	if(!source.reagents || !source.reagents.total_volume) // check if it has any reagents at all
 		return
 	if(ishuman(source.loc))
@@ -12,7 +12,7 @@
 
 /// Lighting source: phoron or fuel in it explodes (source is deleted, returns TRUE); otherwise its
 /// reagents may react from now on. Shared by smokables and the smokable capability.
-/proc/ignite_smoke_reagents(obj/item/source)
+/proc/ignite_smoke_reagents(obj/item/source) as num
 	if(source.reagents?.get_reagent_amount(REAGENT_ID_PHORON)) // the phoron explodes when exposed to fire
 		var/datum/effect/effect/system/reagents_explosion/e = new()
 		e.set_up(round(source.reagents.get_reagent_amount(REAGENT_ID_PHORON) / 2.5, 1), get_turf(source), 0, 0)

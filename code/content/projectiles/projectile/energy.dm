@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/projectile/energy)
 	if(!istype(T)) return
 
 	//blind adjacent people
-	for (var/mob/living/carbon/M in viewers(T, flash_range))
+	for (var/mob/living/carbon/M in exterior_viewers(T, flash_range))
 		if(M.eyecheck() < 1)
 			M.flash_eyes()
 			if(ishuman(M))
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/item/projectile/energy/phoron)
 CAPABILITIES(/obj/item/projectile/energy/plasmastun)
 	configure(item_combat(armor_penetration = 10))
 
-/obj/item/projectile/energy/plasmastun/proc/bang(mob/living/carbon/M)
+/obj/item/projectile/energy/plasmastun/proc/bang(mob/living/carbon/M) as null
 
 	to_chat(M, span_danger("You hear a loud roar."))
 	play_sfx(src, SFX_EFFECTS_BANG)

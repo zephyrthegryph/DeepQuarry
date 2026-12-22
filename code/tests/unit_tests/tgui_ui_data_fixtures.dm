@@ -8,10 +8,10 @@
 
 /datum/unit_test/tgui_ui_data_fixtures
 
-/datum/unit_test/tgui_ui_data_fixtures/proc/spawn_host(type)
+/datum/unit_test/tgui_ui_data_fixtures/proc/spawn_host(type) as /datum
 	return allocate(type)
 
-/datum/unit_test/tgui_ui_data_fixtures/proc/window_data(datum/host, mob/user)
+/datum/unit_test/tgui_ui_data_fixtures/proc/window_data(datum/host, mob/user) /*returns: num|text|list*/
 	var/list/data = list()
 	var/list/static_data = present_tgui_static_data(host, user)
 	if(islist(static_data))

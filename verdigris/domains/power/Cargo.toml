@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "The power domain (M3): cables as an R7 network kind, the power ledger, storage (APC cells, SMES) and generators. Host-buildable: vg-core only."
 
 [dependencies]
+serde = {version = "1", features = ["derive"], optional = true}
 vg-core = { path = "../../core" }
 
 [dev-dependencies]

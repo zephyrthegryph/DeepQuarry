@@ -39,11 +39,11 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/organs, internal_organ_labels, list(
 	))
 
 /// Each limb's parent, up to the torso.
-GLOBAL_LIST_INIT(limb_parents, list(BP_L_HAND = BP_L_ARM, BP_R_HAND = BP_R_ARM, BP_L_FOOT = BP_L_LEG, BP_R_FOOT = BP_R_LEG, BP_L_ARM = BP_TORSO, BP_R_ARM = BP_TORSO, BP_L_LEG = BP_GROIN, BP_R_LEG = BP_GROIN, BP_GROIN = BP_TORSO, BP_HEAD = BP_TORSO))
+GLOBAL_LIST_INIT(limb_parents, list(BP_L_HAND = BP_L_ARM, BP_R_HAND = BP_R_ARM, BP_L_FOOT = BP_L_LEG, BP_R_FOOT = BP_R_LEG, BP_L_ARM = BP_TORSO, BP_R_ARM = BP_TORSO, BP_L_LEG = BP_GROIN, BP_R_LEG = BP_GROIN, BP_GROIN = BP_TORSO, BP_HEAD = BP_TORSO)) //: list(text = text)
 
 /// The nearest amputated ancestor of a limb in saved organ data, or null. A limb lost with it keeps its saved setting, unapplied, so restoring the parent brings it back.
-/proc/limb_lost_through(list/organ_data, limb)
-	var/list/limb_parents = GLOB.limb_parents
+/proc/limb_lost_through(list/organ_data /*: list(text = text|num) */, limb as text) as text
+	var/list/limb_parents /*: list(text = text) */ = GLOB.limb_parents
 	var/up = limb_parents[limb]
 	while(up)
 		if(organ_data?[up] == "amputated")
@@ -52,7 +52,7 @@ GLOBAL_LIST_INIT(limb_parents, list(BP_L_HAND = BP_L_ARM, BP_R_HAND = BP_R_ARM, 
 	return null
 
 /// The nearest cybernetic ancestor of a limb in saved organ data, or null (an amputated one in between ends the walk). Such a limb is cybernetic or amputated, never Normal.
-/proc/limb_forced_by(list/organ_data, limb)
+/proc/limb_forced_by(list/organ_data /*: list(text = text|num) */, limb /*: text */) as text
 	var/up = GLOB.limb_parents[limb]
 	while(up)
 		if(organ_data?[up] == "cyborg")
@@ -63,7 +63,7 @@ GLOBAL_LIST_INIT(limb_parents, list(BP_L_HAND = BP_L_ARM, BP_R_HAND = BP_R_ARM, 
 	return null
 
 /// A taur body has no legs or feet of its own: those limbs stay Normal, and their saved setting is kept, not applied.
-/datum/preferences/proc/limb_taur_locked(limb)
+/datum/preferences/proc/limb_taur_locked(limb /*: text */) as num
 	if(limb != BP_L_LEG && limb != BP_R_LEG && limb != BP_L_FOOT && limb != BP_R_FOOT)
 		return FALSE
 	return has_taur_body()
@@ -74,12 +74,12 @@ UI_SCHEMA(pref_editor_organs, row(robotic_body = bool(), body_color = nullable(s
 UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), doll_regions = list_of(list_of(schema_any()))))
 
 /datum/preference_editor/organs/build_ui_data(datum/preferences/preferences)
-	var/list/organ_data = preferences.read_preference(/datum/preference/organ_data) || list()
-	var/list/rlimb_data = preferences.read_preference(/datum/preference/rlimb_data) || list()
+	var/list/organ_data /*: list(text = text) */ = preferences.read_preference(/datum/preference/organ_data) || list()
+	var/list/rlimb_data /*: list(text = text) */ = preferences.read_preference(/datum/preference/rlimb_data) || list()
 	var/list/colors = preferences.read_preference(/datum/preference/limb_colors) || list()
-	var/list/stored_colors = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
+	var/list/stored_colors /*: list(text = text) */ = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
 	var/list/externals = list()
-	var/list/limb_parents = GLOB.limb_parents
+	var/list/limb_parents /*: list(text = text) */ = GLOB.limb_parents
 	for(var/name in TYPE_TABLE_GET(src, external_limb_labels))
 		var/shown_color = colors[name]
 		var/forced_by = limb_forced_by(organ_data, name)
@@ -97,7 +97,7 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 			"taur" = preferences.limb_taur_locked(name),
 			"link"   = color_slot_type(stored_colors[name]) ? stored_colors[name] : "",
 		)
-	var/list/internals = list()
+	var/list/internals /*: list(text = text) */ = list()
 	for(var/name in TYPE_TABLE_GET(src, internal_organ_labels))
 		internals[name] = organ_data[name] || "normal"
 	// Labels and order ride with the data (a few hundred bytes): as a catalog they arrived
@@ -116,18 +116,20 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	)
 
 /datum/preference_editor/organs/build_ui_static_data(datum/preferences/preferences)
-	var/list/limb_models = list()
+	var/list/limb_models /*: list(text) */ = list()
 	for(var/key in GLOB.all_robolimbs)
 		limb_models += key
 	// The doll of the Looks tab draws the HUD zone-select art and clicks through the HUD's own hit areas.
 	return list("limb_models" = limb_models, "doll_regions" = GLOB.zone_sel_regions)
 
-/datum/preference_editor/organs/proc/ui_act_set_external_status(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/organs/proc/ui_act_set_external_status(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/limb = params["limb"]
 	if(!limb)
 		return FALSE
 	var/status = params["status"]
 	if(!(status in list("normal", "amputated", "cyborg")))
+		return PREF_UPDATE_REJECTED
+	if(status == "amputated" && (limb == BP_HEAD || limb == BP_TORSO))
 		return PREF_UPDATE_REJECTED
 	if(!(limb in TYPE_TABLE_GET(src, external_limb_labels)))
 		return PREF_UPDATE_REJECTED
@@ -165,7 +167,7 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	return PREF_UPDATE_ACCEPTED
 
 /// A robotic limb's colour with no picker: a palette slot's name or a hex.
-/datum/preference_editor/organs/proc/ui_act_set_limb_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/organs/proc/ui_act_set_limb_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/limb = params["limb"]
 	var/color = params["color"]
 	if(!(limb == LIMB_COLOR_BODY || (limb in TYPE_TABLE_GET(src, external_limb_labels))) || !istext(color))
@@ -183,14 +185,14 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	return PREF_UPDATE_ACCEPTED
 
 /// A limb robotic through its parent goes back to following that parent.
-/datum/preference_editor/organs/proc/ui_act_clear_limb_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
-	var/list/colors = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
+/datum/preference_editor/organs/proc/ui_act_clear_limb_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
+	var/list/colors /*: list(text = text) */ = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
 	colors -= params["limb"]
 	preferences.update_preference_by_type(/datum/preference/limb_colors, colors)
 	return PREF_UPDATE_ACCEPTED
 
 /// The same through BYOND's colour picker.
-/datum/preference_editor/organs/proc/ui_act_pick_limb_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/organs/proc/ui_act_pick_limb_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/limb = params["limb"]
 	if(!(limb == LIMB_COLOR_BODY || (limb in TYPE_TABLE_GET(src, external_limb_labels))))
 		return PREF_UPDATE_REJECTED
@@ -199,19 +201,19 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	return PREF_UPDATE_UNCHANGED
 
 /datum/prompt/color/prefs/limb
-	var/limb
+	var/limb //: text|null
 
-/datum/preference_editor/organs/proc/limb_color_picked(datum/act/request/A)
+/datum/preference_editor/organs/proc/limb_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/prefs/limb/ask = A.answer
 	var/datum/preferences/preferences = ask.preferences
-	var/list/colors = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
+	var/list/colors /*: list(text = text) */ = preferences.read_preference_raw(/datum/preference/limb_colors) || list()
 	colors[ask.limb] = lowertext(sanitize_hexcolor(ask.value))
 	preferences.update_preference_by_type(/datum/preference/limb_colors, colors)
 	SStgui.update_uis(preferences)
 
-/datum/preference_editor/organs/proc/ui_act_set_external_model(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/organs/proc/ui_act_set_external_model(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/limb = params["limb"]
 	if(!limb)
 		return FALSE
@@ -234,7 +236,7 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	preferences.end_update_batch()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/organs/proc/ui_act_set_internal_status(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/organs/proc/ui_act_set_internal_status(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/limb = params["limb"]
 	if(!limb)
 		return FALSE
@@ -252,7 +254,7 @@ UI_SCHEMA(pref_editor_organs_static, row(limb_models = list_of(schema_text()), d
 	return PREF_UPDATE_ACCEPTED
 
 /// /datum/preference_editor/organs's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/organs/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/organs/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_external_status")

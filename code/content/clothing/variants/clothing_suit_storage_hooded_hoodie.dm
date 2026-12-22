@@ -1,6 +1,6 @@
 // Auto-generated. 5 variants of /obj/item/clothing/suit/storage/hooded/hoodie.
 
-GLOBAL_LIST_INIT(variants_suit_storage_hooded_hoodie, list(
+GLOBAL_LIST_INIT(variants_suit_storage_hooded_hoodie, list( //: list(text = list(text = text))
 	"redtrim" = list("name" = "red-trimmed hoodie", "icon_state" = "hoodie_redtrim", "desc" = "A warm jacket, now featuring a hood and a bold red trim!"),
 	"bluetrim" = list("name" = "blue-trimmed hoodie", "icon_state" = "hoodie_bluetrim", "desc" = "A warm jacket, now featuring a hood and a cool blue trim!"),
 	"greentrim" = list("name" = "green-trimmed hoodie", "icon_state" = "hoodie_greentrim", "desc" = "A warm jacket, now featuring a hood and a chilled green trim!"),
@@ -15,5 +15,5 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/hoodie)
 	variants(nameof(variant), PROC_REF(variant_table))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/suit/storage/hooded/hoodie/proc/variant_table()
+/obj/item/clothing/suit/storage/hooded/hoodie/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_suit_storage_hooded_hoodie

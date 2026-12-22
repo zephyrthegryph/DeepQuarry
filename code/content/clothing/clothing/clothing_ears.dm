@@ -14,7 +14,7 @@ CAPABILITIES(/obj/item/clothing/ears)
 	op("ears_take_off_hand", hand(), then(PROC_REF(ears_take_off_hand)))
 
 /// Old attack_hand: take worn ears off into the hand.
-/obj/item/clothing/ears/proc/ears_take_off_hand(datum/act/op/A)
+/obj/item/clothing/ears/proc/ears_take_off_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (!user) return OP_DECLINE
 

@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/fixture_draw_probe)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// STAT_OPERABLE as a player sees it, after the writes have settled.
-/proc/test_operable_stat(obj/machinery/M)
+/proc/test_operable_stat(obj/machinery/M) as num
 	kernel_drain_now()
 	return !!stat_value(M, STAT_OPERABLE)
 
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/machinery/fixture_draw_probe)
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A machine as a test wants it: powered, whole, out of maintenance, switched on.
-/proc/machine_clear(obj/machinery/M)
+/proc/machine_clear(obj/machinery/M) as null
 	M.set_grid_power(TRUE)
 	M.set_broken_condition(FALSE)
 	M.set_maintenance(FALSE)
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/fixture_draw_probe)
 	run_choice_case()
 	test_driver_end()
 
-/datum/unit_test/machinery_ai_status_native_choice/proc/run_choice_case()
+/datum/unit_test/machinery_ai_status_native_choice/proc/run_choice_case() as null
 	var/turf/T = containment_floor()
 	var/mob/living/silicon/robot/actor = allocate(/mob/living/silicon/robot, T)
 	var/obj/machinery/ai_status_display/display = allocate(/obj/machinery/ai_status_display, T)

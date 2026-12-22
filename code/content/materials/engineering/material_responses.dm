@@ -3,7 +3,7 @@
 /// follows from a numeric material coefficient, the product geometry, and a
 /// real event such as impact, radiation, heat, surgery, or reagent contact.
 
-/datum/material/proc/apply_material_responses(obj/item/item)
+/datum/material/proc/apply_material_responses(obj/item/item) as null
 	if(!item)
 		return
 	var/profile = material_build_view(item).profile
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/material_response)
 REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 
 
-/datum/material_response/New(obj/item/new_parent, datum/material/material, _electrical_form, _medical_form, _armor_form, _tool_form)
+/datum/material_response/New(obj/item/new_parent, datum/material/material, _electrical_form as num, _medical_form as num, _armor_form as num, _tool_form as num)
 	. = ..()
 	if(!isitem(new_parent) || !istype(material) || material_build_view(new_parent).response)
 		log_runtime("material_response: cannot attach to [new_parent] ([material]); discarded")
@@ -97,7 +97,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 /datum/material_response/proc/material() as /datum/material
 	return get_material_by_name(material_id)
 
-/datum/material_response/proc/ambient_temperature()
+/datum/material_response/proc/ambient_temperature() as num
 	var/datum/material_service/service = material_service_of(parent)
 	if(service)
 		return service.temperature()
@@ -105,7 +105,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	var/datum/gas_mixture/air = turf?.return_air()
 	return air ? air.return_temperature() : T20C
 
-/datum/material_response/proc/settle_cell_energy()
+/datum/material_response/proc/settle_cell_energy() as num
 	var/obj/item/cell/cell = parent
 	var/datum/material/material = material()
 	if(!electrical_form || !istype(cell) || !material)
@@ -120,16 +120,16 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	last_energy_settlement = now
 	return generated > 0 ? cell.give(min(generated, cell.amount_missing())) : 0
 
-/datum/material_response/proc/on_examine(datum/act/notice/N)
+/datum/material_response/proc/on_examine(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/examine/event = N
-	var/list/examine_text = event.texts
+	var/list/examine_text /*: list(text) */ = event.texts
 	// Examine is a read: no settle_cell_energy() here. Settling charges the cell (set_charge() publishes, a rigged cell explodes),
 	// which nested a publish inside the examine delivery and made looking at a cell bank energy. Use settles it (material_cell_use_cost()).
 	var/datum/material/material = material()
 	if(!material)
 		return
-	var/list/responses = material.material_response_summary()
+	var/list/responses /*: list(text) */ = material.material_response_summary()
 	if(length(responses))
 		examine_text += span_notice("Physical responses: [jointext(responses, "; ")].")
 	if(material.reactive_energy_capacity() > 0 && armor_form)
@@ -137,7 +137,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	if(material.phase_change_capacity() > 0 && armor_form)
 		examine_text += span_notice("Thermal buffer: [round(stored_phase_energy)]/[round(material.phase_change_capacity())] J.")
 
-/datum/material_response/proc/on_take_damage(datum/act/notice/N)
+/datum/material_response/proc/on_take_damage(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/material/material = material()
 	if(!material)
@@ -146,13 +146,13 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 		var/obj/item/item = parent
 		after(item, 1 SECOND, TYPE_PROC_REF(/atom, repair_damage), with = list(max(1, round(material.trait(MT_SHAPE_MEMORY) / 20))))
 
-/datum/material_response/proc/on_pre_emp(datum/act/emp/pulse)
+/datum/material_response/proc/on_pre_emp(datum/act/emp/pulse) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/material/material = material()
 	if(electrical_form && material?.critical_temperature() > 0 && ambient_temperature() < material.critical_temperature())
 		pulse.protection |= EMP_PROTECT_SELF
 
-/datum/material_response/proc/on_fire(datum/act/notice/A)
+/datum/material_response/proc/on_fire(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/material/material = material()
 	if(!material || !armor_form || material.phase_change_capacity() <= 0)
@@ -168,17 +168,17 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 		heat_add(air, -absorbed, HEAT_SOURCE_MATERIAL)
 		stored_phase_energy += absorbed
 
-/datum/material_response/proc/on_propagated_radiation(datum/act/notice/A)
+/datum/material_response/proc/on_propagated_radiation(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	apply_radiation_energy(25)
 
-/datum/material_response/proc/on_radiation(datum/act/notice/N)
+/datum/material_response/proc/on_radiation(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/in_range_of_irradiation/event = N
 	var/datum/radiation_pulse_information/pulse_information = event.pulse_information
 	apply_radiation_energy(pulse_information?.strength || 1)
 
-/datum/material_response/proc/apply_radiation_energy(strength)
+/datum/material_response/proc/apply_radiation_energy(strength as num) as null
 	var/datum/material/material = material()
 	if(!material || !electrical_form)
 		return
@@ -193,7 +193,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 			cancel_after(src, "scintillation_timer")
 		after(src, 5 SECONDS, PROC_REF(end_scintillation), key = "scintillation_timer")
 
-/datum/material_response/proc/end_scintillation()
+/datum/material_response/proc/end_scintillation() as null
 	var/obj/item/item = parent
 	var/datum/material/material = material()
 	if(!istype(item) || !material)
@@ -204,7 +204,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	else
 		set_glow(item, GLOW(0, null, null))
 
-/datum/material_response/proc/on_attackby(datum/act/notice/N)
+/datum/material_response/proc/on_attackby(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/attacked_by/event = N
 	var/obj/item/weapon = event.item
@@ -228,7 +228,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	if(transferred)
 		to_chat(user, span_notice("[parent]'s open pores absorb [transferred] units from [weapon]."))
 
-/datum/material_response/proc/respond_to_impact(atom/cause)
+/datum/material_response/proc/respond_to_impact(atom/cause) as null
 	var/datum/material/material = material()
 	var/obj/item/item = parent
 	if(!material || !istype(item))
@@ -242,12 +242,11 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	if(material.sorbed_volume() > 0 && item.reagents?.total_volume && isliving(cause))
 		item.reagents.trans_to(cause, min(2, item.reagents.total_volume))
 
-/datum/material_response/proc/on_surgery(datum/act/notice/A)
+/datum/material_response/proc/on_surgery(datum/notice/material_surgery/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/material_surgery/event = A
-	var/mob/living/carbon/human/target = event.patient
-	var/target_zone = event.zone
-	var/successful = event.success
+	var/mob/living/carbon/human/target = A.patient
+	var/target_zone = A.zone
+	var/successful = A.success
 	if(!successful || !medical_form || !istype(target))
 		return
 	var/datum/material/material = material()
@@ -271,7 +270,7 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 		target.injure(INJURY_TOXIN, toxic * 0.05, null, parent, 0, null, INJURE_SILENT)
 		material_log("[REF(parent)] ([material.name]) poisoned [key_name(target)] during surgery for [round(toxic * 0.05, 0.01)] toxin")
 
-/datum/material_response/proc/absorb_reactive_hit(damage)
+/datum/material_response/proc/absorb_reactive_hit(damage as num) as num
 	if(!armor_form || damage <= 0 || stored_reactive_energy <= 0)
 		return FALSE
 	var/energy_cost = damage * 50
@@ -282,8 +281,8 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	return TRUE
 
 /// What each trait the material has does, in words (examine, the picker and the engineering window).
-/datum/material/proc/material_response_summary()
-	var/list/result = list()
+/datum/material/proc/material_response_summary() as /list /*returns: list(text)*/
+	var/list/result /*: list(text) */ = list()
 	if(trait(MT_SUPERCONDUCTING) > 0) result += "superconducts below [round(critical_temperature())] K"
 	if(phase_change_capacity() > 0) result += "buffers [round(phase_change_capacity())] J near [round(phase_change_temperature())] K"
 	if(trait(MT_THERMOELECTRIC) > 0) result += "thermoelectric [round(trait(MT_THERMOELECTRIC) / 100, 0.01)]"
@@ -303,13 +302,13 @@ REGISTRY_MEMBERSHIP(/obj/item, REGISTRY_RADIOVOLTAIC_ITEMS)
 	if(trait(MT_TOXIC) > 0) result += "toxic [round(trait(MT_TOXIC))]"
 	return result
 
-/obj/item/proc/material_response_impact(turf/where, atom/cause)
+/obj/item/proc/material_response_impact(turf/where, atom/cause) as null
 	material_build_of(src)?.response?.respond_to_impact(cause)
 
-/obj/item/proc/material_reactive_absorb(damage)
+/obj/item/proc/material_reactive_absorb(damage as num) as num
 	return material_build_of(src)?.response?.absorb_reactive_hit(damage) || FALSE
 
-/obj/item/proc/material_cell_use_cost(amount)
+/obj/item/proc/material_cell_use_cost(amount as num) as num
 	material_build_of(src)?.response?.settle_cell_energy()
 	// Superconductors eliminate conductor loss; they do not multiply stored
 	// energy. Throughput and heat are handled by the cell's conductor role.

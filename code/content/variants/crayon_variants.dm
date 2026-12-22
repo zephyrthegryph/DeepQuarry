@@ -14,7 +14,7 @@
 // override attack_self with unique behavior.
 
 // Per-family variant tables: variant_name -> list("colour", "shadeColour", "icon_state")
-GLOBAL_LIST_INIT(crayon_variants, list(
+GLOBAL_LIST_INIT(crayon_variants, list( //: list(text = list(text))
 	"red"    = list("#DA0000", "#810C0C", "crayonred"),
 	"orange" = list("#FF9300", "#A55403", "crayonorange"),
 	"yellow" = list("#FFF200", "#886422", "crayonyellow"),
@@ -23,7 +23,7 @@ GLOBAL_LIST_INIT(crayon_variants, list(
 	"purple" = list("#DA00FF", "#810CFF", "crayonpurple"),
 ))
 
-GLOBAL_LIST_INIT(marker_variants, list(
+GLOBAL_LIST_INIT(marker_variants, list( //: list(text = list(text))
 	"black"  = list("#2D2D2D", "#000000", "markerblack"),
 	"red"    = list("#DA0000", "#810C0C", "markerred"),
 	"orange" = list("#FF9300", "#A55403", "markerorange"),
@@ -41,21 +41,25 @@ GLOBAL_LIST_INIT(marker_variants, list(
 /obj/item/pen/crayon/apply_variant()
 	if(!variant)
 		return
-	var/list/v = GLOB.crayon_variants[variant]
+	var/list/v /*: list(text) */ = GLOB.crayon_variants[variant]
 	if(!v)
 		return
-	colour = v[1]
-	shadeColour = v[2]
+	var/variant_colour = text_or_null(v[1])
+	colour = variant_colour
+	var/variant_shadeColour = text_or_null(v[2])
+	shadeColour = variant_shadeColour
 	set_icon_state(v[3])
-	set_colourName(variant)
+	set_colourName(text_or_null(variant))
 
 /obj/item/pen/crayon/marker/apply_variant()
 	if(!variant)
 		return
-	var/list/v = GLOB.marker_variants[variant]
+	var/list/v /*: list(text) */ = GLOB.marker_variants[variant]
 	if(!v)
 		return
-	colour = v[1]
-	shadeColour = v[2]
+	var/variant_colour = text_or_null(v[1])
+	colour = variant_colour
+	var/variant_shadeColour = text_or_null(v[2])
+	shadeColour = variant_shadeColour
 	set_icon_state(v[3])
-	set_colourName(variant)
+	set_colourName(text_or_null(variant))

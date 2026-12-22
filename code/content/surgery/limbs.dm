@@ -62,12 +62,14 @@
 	fail_text = "slips, gouging"
 	pain_text = "Something is being pressed hard against your stump!"
 
-/datum/surgical_step/limb/attach/can_use(mob/living/user, mob/living/carbon/human/target, zone, obj/item/tool)
+/datum/surgical_step/limb/attach/can_use(mob/living/user, mob/living/carbon/human/target, zone as text, obj/item/tool)
 	. = ..()
 	if(!. || . == SURGERY_REFUSED)
 		return
+	if(!istype(tool, /obj/item/organ/external))
+		return FALSE
 	var/obj/item/organ/external/E = tool
-	if(!istype(E) || E.organ_tag != zone || isnull(target.species.has_limbs[zone]))
+	if(E.organ_tag != zone || isnull(target.species.has_limbs[zone]))
 		return FALSE
 	var/obj/item/organ/external/P = target.organs_by_name[E.parent_organ]
 	if(!P)
@@ -131,12 +133,14 @@
 	end_text = "attaches a prosthesis to"
 	fail_text = "slips, gouging"
 
-/datum/surgical_step/limb/mechanize/can_use(mob/living/user, mob/living/carbon/human/target, zone, obj/item/tool)
+/datum/surgical_step/limb/mechanize/can_use(mob/living/user, mob/living/carbon/human/target, zone as text, obj/item/tool)
 	. = ..()
 	if(!. || . == SURGERY_REFUSED)
 		return
+	if(!istype(tool, /obj/item/robot_parts))
+		return FALSE
 	var/obj/item/robot_parts/P = tool
-	if(!istype(P) || isnull(target.species.has_limbs[zone]))
+	if(isnull(target.species.has_limbs[zone]))
 		return FALSE
 	if(P.part && !(zone in P.part))
 		return FALSE
@@ -266,7 +270,7 @@
 	fail_text = "can't quite get through the metal around"
 	complication_amount = 0
 
-/datum/surgical_step/cut_hardsuit/proc/locked_rig(mob/living/carbon/human/target)
+/datum/surgical_step/cut_hardsuit/proc/locked_rig(mob/living/carbon/human/target) as /obj/item
 	if(istype(target.get_equipped_item(SLOT_ID_BACK), /obj/item/rig) && !target.get_equipped_item(SLOT_ID_BACK).canremove)
 		return target.get_equipped_item(SLOT_ID_BACK)
 	if(istype(target.get_equipped_item(SLOT_ID_BELT), /obj/item/rig) && !target.get_equipped_item(SLOT_ID_BELT).canremove)

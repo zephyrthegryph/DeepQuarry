@@ -3,9 +3,9 @@
 	var/admission_ready = FALSE
 CAPABILITIES(/obj/fixture_native_slot_accepts)
 	slot("native-slot", accepts = list(req(PROC_REF(admission_reason)), req(PROC_REF(context_reason))))
-/obj/fixture_native_slot_accepts/proc/admission_reason(datum/act/op/A)
+/obj/fixture_native_slot_accepts/proc/admission_reason(datum/act/op/A) as text
 	return admission_ready ? null : "slot not ready"
-/obj/fixture_native_slot_accepts/proc/context_reason(datum/act/op/A)
+/obj/fixture_native_slot_accepts/proc/context_reason(datum/act/op/A) as text
 	return A.destination == src && A.holder == src && A.slot_id == "native-slot" && A.actor == A.mover && A.target ? null : "wrong slot query context"
 
 /datum/unit_test/native_declared_slot_accepts/Run()

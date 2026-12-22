@@ -3,14 +3,14 @@
 // end and count the FFI calls it takes.
 
 /// Sends the queued sensing commands and delivers what the next Rust frame reports, without letting time pass.
-/proc/sense_test_deliver()
+/proc/sense_test_deliver() as null
 	SSsense.flush(0)
 	vg_world_run_steps(2)
 	native_system().drain()
 	kernel_drain_now()
 
 /// The FFI calls to bind `name` so far (verdigris_metrics_list() reads the always-on per-bind counters).
-/proc/sense_test_calls(name)
+/proc/sense_test_calls(name as text)
 	var/list/metrics = verdigris_metrics_list()
 	return metrics["ffi.calls.[name]"] || 0
 
@@ -25,24 +25,24 @@ CAPABILITIES(/obj/test_sense_holder)
 	sensed(id = "temperature", reading = CH_GAS_TEMPERATURE, bands = list(T20C + 30), changed = PROC_REF(temperature_heard), air = nameof(watched_air))
 	sensed(id = "moles", reading = CH_GAS_MOLES, bands_from = PROC_REF(limits_of), changed = PROC_REF(moles_heard), air = nameof(watched_air))
 
-/obj/test_sense_holder/proc/temperature_heard(band, was)
+/obj/test_sense_holder/proc/temperature_heard(band as num, was as num) as null
 	heard_temperature += list(list(band, was))
 
-/obj/test_sense_holder/proc/moles_heard(band, was)
+/obj/test_sense_holder/proc/moles_heard(band as num, was as num) as null
 	heard_moles += list(list(band, was))
 
-/obj/test_sense_holder/proc/limits_of(reading)
+/obj/test_sense_holder/proc/limits_of(reading) as /list
 	return mole_limits
 
 /// A holder over `air`, armed and delivered.
-/datum/unit_test/proc/sense_test_holder(datum/gas_mixture/air)
+/datum/unit_test/proc/sense_test_holder(datum/gas_mixture/air) as /obj/test_sense_holder
 	var/obj/test_sense_holder/holder = allocate(/obj/test_sense_holder)
 	holder.set_watched_air(air)
 	sensed_rearm_all(holder)
 	sense_test_deliver()
 	return holder
 
-/datum/unit_test/proc/sense_test_tank(moles, temperature)
+/datum/unit_test/proc/sense_test_tank(moles as num, temperature as num) as /datum/gas_mixture
 	var/datum/gas_mixture/tank = allocate(/datum/gas_mixture, 70)
 	tank.adjust_gas(/datum/gas/nitrogen, moles)
 	heat_set(tank, temperature, HEAT_SOURCE_OTHER)
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/test_sense_holder)
 CAPABILITIES(/obj/test_sense_room)
 	sensed(id = "temperature", reading = CH_GAS_TEMPERATURE, bands = list(T20C + 30), changed = PROC_REF(room_heard))
 
-/obj/test_sense_room/proc/room_heard(band, was)
+/obj/test_sense_room/proc/room_heard(band as num, was as num) as null
 	heard += list(list(band, was))
 
 /// A turf's air lives in the Rust turf field (another watch port than a machine's own mixture): a crossing there reaches the holder the same way.
@@ -310,7 +310,7 @@ CAPABILITIES(/obj/test_sense_room)
 CAPABILITIES(/datum/sense_heat_listener)
 	owns_one(nameof(sub), /datum/sense_sub/heat)
 
-/datum/sense_heat_listener/proc/band_heard(band, was)
+/datum/sense_heat_listener/proc/band_heard(band as num, was as num) as null
 	heard += list(list(band, was))
 
 /// A heat sensing follows its atom's body: armed on an atom at rest it waits, hears the crossing once the atom gets a body and heats past the level, hears it

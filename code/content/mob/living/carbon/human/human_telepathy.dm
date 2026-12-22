@@ -1,4 +1,4 @@
-/mob/living/carbon/human/proc/telepathy(mob/M)
+/mob/living/carbon/human/proc/telepathy(mob/M) as null
 	set name = "Project mind"
 	set desc = "Talk telepathically to someone over a distance."
 
@@ -26,12 +26,12 @@ CAPABILITIES(/datum/prompt/text/telepathy)
 		return
 	return recipient_expected && QDELETED(recipient) ? "gone" : null
 
-/mob/living/carbon/human/proc/telepathy_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/telepathy_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_telepathy_entered(A)
 
-/mob/living/carbon/human/proc/apply_telepathy_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/apply_telepathy_entered(datum/act/request/A) as null
 	var/datum/prompt/text/telepathy/ask = A.request
 	var/mob/M = ask.recipient
 	var/msg = A.answer.value

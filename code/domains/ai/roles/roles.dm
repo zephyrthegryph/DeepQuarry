@@ -31,16 +31,16 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	return list()
 
 /// Authority adds up: roles and traits hold on it, sources never overlap.
-/mob/living/proc/ai_authority_changed(datum/act/A)
+/mob/living/proc/ai_authority_changed(datum/act/A) as null
 	ai_brain?.pack?.elect_leader()
 
 /// The mob's relevance changed: its brain holds the new level on its pack.
-/mob/living/proc/ai_relevance_changed(datum/act/A)
+/mob/living/proc/ai_relevance_changed(datum/act/A) as null
 	if(ai_brain?.pack)
 		ai_brain.pack.sync_relevance(ai_brain)
 
 /// Gives the mob a role: the capability, and the authority it carries.
-/datum/ai_brain/proc/grant_role(role_type)
+/datum/ai_brain/proc/grant_role(role_type /*: path */) as null
 	if(!holder || QDELETED(holder) || granted(holder, role_type))
 		return
 	grant(holder, role_type, src)
@@ -51,7 +51,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	pack?.elect_leader()
 
 /// Takes a role away.
-/datum/ai_brain/proc/revoke_role(role_type)
+/datum/ai_brain/proc/revoke_role(role_type /*: path */) as null
 	if(!holder || !granted(holder, role_type))
 		return
 	revoke(holder, role_type, src)
@@ -61,11 +61,11 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	trace("role [role_type] revoked")
 	pack?.elect_leader()
 
-/datum/ai_brain/proc/has_role(role_type)
+/datum/ai_brain/proc/has_role(role_type /*: path */) as num
 	return holder && granted(holder, role_type)
 
 /// The alpha trait: +30 authority while it holds.
-/datum/ai_brain/proc/set_alpha(on)
+/datum/ai_brain/proc/set_alpha(on as num) as null
 	if(!holder || QDELETED(holder))
 		return
 	if(on)
@@ -73,8 +73,8 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	else
 		release(holder, STAT_AI_AUTHORITY, SRC_AI_ALPHA)
 
-/proc/ai_role_def(role_type)
-	var/static/list/defs = list()
+/proc/ai_role_def(role_type /*: path */) as /datum/capability/ai_role
+	var/static/list/defs /*: list(path = /datum/capability/ai_role) */ = list()
 	var/datum/capability/ai_role/def = defs[role_type]
 	if(!def)
 		def = new role_type
@@ -82,11 +82,11 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	return def
 
 /// Sworn members never split off their pack.
-/datum/ai_brain/proc/is_tethered()
+/datum/ai_brain/proc/is_tethered() as num
 	return has_role(/datum/capability/ai_role/sworn)
 
 /// The authority this brain brings to an election: what its mob holds on STAT_AI_AUTHORITY, plus health and seniority.
-/datum/ai_brain/proc/authority()
+/datum/ai_brain/proc/authority() as num
 	var/score = 0
 	var/mob/living/L = holder
 	if(L && !QDELETED(L))
@@ -104,7 +104,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	var/mob/living/lord = null
 
 /// This brain swears to `new_lord`: it joins the lord's pack as sworn, takes the lord as an ally and its hostile standings as its own.
-/datum/ai_brain/proc/serve(mob/living/new_lord)
+/datum/ai_brain/proc/serve(mob/living/new_lord) as null
 	if(!new_lord || new_lord == holder || (lord == new_lord && has_role(/datum/capability/ai_role/sworn)))
 		return
 	rel_set(src, nameof(lord), new_lord)
@@ -118,11 +118,11 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	trace("serves [new_lord]")
 
 /// The lord's standings changed: the sworn takes them again.
-/datum/ai_brain/proc/lord_standings_changed(datum/act/A)
+/datum/ai_brain/proc/lord_standings_changed(datum/act/A) as null
 	sync_serves()
 
 /// The serves(lord) rows: ALLY toward the lord, and each hostile standing of the lord (a grudge, an order) as a row of this brain (source: the lord).
-/datum/ai_brain/proc/sync_serves()
+/datum/ai_brain/proc/sync_serves() as null
 	var/mob/living/the_lord = lord
 	if(!the_lord || QDELETED(the_lord) || !holder || QDELETED(holder))
 		return
@@ -137,7 +137,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 		standing(holder, toward = subject, value = row[H_VALUE], source = the_lord, priority = AI_STANDING_SERVES, reason = "serves")
 
 /// The subject a standing row is toward: the mob (or datum) its key names, or the faction/special key text.
-/proc/standing_row_subject(list/row)
+/proc/standing_row_subject(list/row) as /datum
 	var/key = row[H_KEY]
 	if(!istext(key))
 		return null
@@ -148,7 +148,7 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 	return key
 
 /// Frees the brain from its lord: no longer sworn, the borrowed rows go, and it makes a pack of its own.
-/datum/ai_brain/proc/unserve()
+/datum/ai_brain/proc/unserve() as null
 	var/mob/living/old = lord
 	if(!old)
 		return
@@ -167,23 +167,23 @@ CAPABILITY_TYPE(ai_role_sworn, CAP_AI_ROLE_SWORN, /datum/capability/ai_role/swor
 		seek_pack()
 
 /// A lord died: everyone sworn to it is freed.
-/datum/ai_brain/proc/release_servants()
+/datum/ai_brain/proc/release_servants() as null
 	for(var/datum/ai_brain/B as anything in pack?.members?.Copy())
 		if(B != src && B.lord == holder)
 			B.unserve()
 
 /// Does this brain's mob see what most do not: through darkness, invisibility or walls (a held sight flag or a long night vision)? Such a member is a
 /// sentinel, and a pack checks line of sight for a dark or invisible target from sentinels first. Read from the mob when asked, so a change of sight counts at once.
-/datum/ai_brain/proc/is_sentinel()
+/datum/ai_brain/proc/is_sentinel() as num
 	var/mob/living/L = holder
 	if(!L || QDELETED(L))
 		return FALSE
 	return !!((L.sight & (SEE_MOBS | SEE_THRU)) || L.see_invisible > SEE_INVISIBLE_LIVING || L.see_in_dark >= 8)
 
 /// `brains` with the sentinels first (each group keeps its order).
-/datum/ai_pack/proc/sentinels_first(list/brains)
-	var/list/first = list()
-	var/list/rest = list()
+/datum/ai_pack/proc/sentinels_first(list/brains /*: list(/datum/ai_brain) */) as /list /*returns: list(/datum/ai_brain)*/
+	var/list/first /*: list(/datum/ai_brain) */ = list()
+	var/list/rest /*: list(/datum/ai_brain) */ = list()
 	for(var/datum/ai_brain/B as anything in brains)
 		if(B.is_sentinel())
 			first += B

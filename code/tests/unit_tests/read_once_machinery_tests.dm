@@ -7,7 +7,7 @@
 	..()
 	dview(0, test_floor())
 
-/datum/unit_test/read_once_machinery_admission/proc/find_row(list/rows, key)
+/datum/unit_test/read_once_machinery_admission/proc/find_row(list/rows, key as text) as /list
 	for(var/list/row as anything in rows)
 		if(row["key"] == key)
 			return row

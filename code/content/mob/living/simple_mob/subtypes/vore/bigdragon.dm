@@ -100,7 +100,7 @@ I think I covered everything.
 	plane = MOB_PLANE
 
 	//Dragon vars
-	var/notame
+	var/notame //: num|null
 	var/norange as num|null
 	var/nospecial as num|null
 	var/noenrage as num|null
@@ -126,29 +126,29 @@ I think I covered everything.
 	//Modular icons. Lists are referred to when picking styles.
 
 	//Sprites are layered ontop of one-another in order of this list
-	var/list/overlay_colors
+	var/list/overlay_colors //: list(text)
 	//If you add any more, it's as easy as adding the icons to these lists
-	var/static/list/underbelly_styles = list(
+	var/static/list/underbelly_styles = list( //: list(text)
 		"Smooth",
 		"Plated"
 	)
-	var/under
-	var/static/list/body_styles = list(
+	var/under //: text|null
+	var/static/list/body_styles = list( //: list(text)
 		"Smooth",
 		"Scaled"
 	)
-	var/body_style
-	var/static/list/ear_styles = list(
+	var/body_style //: text|null
+	var/static/list/ear_styles = list( //: list(text)
 		"Normal"
 	)
-	var/ears
-	var/static/list/mane_styles = list(
+	var/ears //: text|null
+	var/static/list/mane_styles = list( //: list(text)
 		"None",
 		"Shaggy",
 		"Dorsalfin"
 	)
-	var/mane
-	var/static/list/horn_styles = list(
+	var/mane //: text|null
+	var/static/list/horn_styles = list( //: list(text)
 		"Pointy",
 		"Curved",
 		"Curved2",
@@ -156,11 +156,11 @@ I think I covered everything.
 		"Crown",
 		"Skull"
 	)
-	var/horns
-	var/static/list/eye_styles = list(
+	var/horns //: text|null
+	var/static/list/eye_styles = list( //: list(text)
 		"Normal"
 	)
-	var/eyes
+	var/eyes //: text|null
 
 
 ///
@@ -224,10 +224,10 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 		rel_set(src, nameof(riding_datum), new /datum/riding/simple_mob(src))
 	set_faction(FACTION_NEUTRAL)
 
-/mob/living/simple_mob/vore/bigdragon/runechat_y_offset(width, height)
+/mob/living/simple_mob/vore/bigdragon/runechat_y_offset(width as num, height as num)
 	return (..()*size_multiplier) + 40
 
-/mob/living/simple_mob/vore/bigdragon/on_death(gibbed)
+/mob/living/simple_mob/vore/bigdragon/on_death(gibbed as num)
 	. = ..()
 	canceltimers()
 
@@ -235,27 +235,27 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 ///		Verbs
 ///
 
-/mob/living/simple_mob/vore/bigdragon/proc/toggle_glow()
+/mob/living/simple_mob/vore/bigdragon/proc/toggle_glow() as null
 	set name = "Toggle Glow"
 	set desc = "Switch between glowing and not glowing."
 
 	set_glow_toggle(!glow_toggle)
 
-/mob/living/simple_mob/vore/bigdragon/proc/sprite_toggle()
+/mob/living/simple_mob/vore/bigdragon/proc/sprite_toggle() as null
 	set name = "Toggle Small Sprite"
 	set desc = "Switches your sprite to a smaller variant so you can see what you're doing. Others will always see your standard sprite instead. "
 
 	if(!small)
 		var/image/I = image(icon = small_icon, icon_state = small_icon_state, loc = src)
 		I.override = TRUE
-		var/list/L = list(src)
+		var/list/L /*: list(/mob/living/simple_mob/vore/bigdragon) */ = list(src)
 		src.add_alt_appearance("smallsprite", I, displayTo = L)
 		small = TRUE
 	else
 		src.remove_alt_appearance("smallsprite")
 		small = FALSE
 
-/mob/living/simple_mob/vore/bigdragon/proc/flame_toggle()
+/mob/living/simple_mob/vore/bigdragon/proc/flame_toggle() as null
 	set name = "Toggle breath attack"
 	set desc = "Toggles whether you will breath attack on harm intent (If you have one)."
 
@@ -266,7 +266,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	flametoggle = !flametoggle
 	to_chat(src, span_notice("You will [flametoggle?"now breath":"no longer breath"] attack on harm intent."))
 
-/mob/living/simple_mob/vore/bigdragon/proc/special_toggle()
+/mob/living/simple_mob/vore/bigdragon/proc/special_toggle() as null
 	set name = "Toggle special attacks"
 	set desc = "Toggles whether you will tail spin and charge (If you have them)."
 
@@ -304,9 +304,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 
 /// Rolls a random modular style and colour set (spawn time).
 /// Each spawned dragon looks its own (rolls()): one style of each part, and the colours of its layers.
-/mob/living/simple_mob/vore/bigdragon/proc/roll_style(datum/roller/R, target)
-	var/static/list/bodycolors = list("#1E1E1E","#3F3F3F","#545454","#969696","#DBDBDB","#ABBBD8","#3D0B00","#3A221D","#77554F","#281D1B","#631F00","#964421","#936B24","#381313","#380000","#682121","#700E00","#44525B","#283035","#29353D","#353E44","#281000","#38261A","#302F3D","#322E3A","#262738")
-	var/static/list/horncolors = list("#000000","#151515","#303030","#606060","#808080","#AAAAAA","#CCCCCC","#EEEEEE","#FFFFFF")
+/mob/living/simple_mob/vore/bigdragon/proc/roll_style(datum/roller/R, target) /*returns: text|list(text)*/
+	var/static/list/bodycolors /*: list(text) */ = list("#1E1E1E","#3F3F3F","#545454","#969696","#DBDBDB","#ABBBD8","#3D0B00","#3A221D","#77554F","#281D1B","#631F00","#964421","#936B24","#381313","#380000","#682121","#700E00","#44525B","#283035","#29353D","#353E44","#281000","#38261A","#302F3D","#322E3A","#262738")
+	var/static/list/horncolors /*: list(text) */ = list("#000000","#151515","#303030","#606060","#808080","#AAAAAA","#CCCCCC","#EEEEEE","#FFFFFF")
 	switch(target)
 		if("under")
 			return R.choose(underbelly_styles)
@@ -331,12 +331,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 			return colors
 
 /// Recolours one layer; the colour table is replaced whole so the tracked write is seen.
-/mob/living/simple_mob/vore/bigdragon/proc/paint(part, value)
+/mob/living/simple_mob/vore/bigdragon/proc/paint(part as text, value as text) as null
 	var/list/colors = overlay_colors.Copy()
 	colors[part] = value
 	set_overlay_colors(colors)
 
-/mob/living/simple_mob/vore/bigdragon/proc/set_style()
+/mob/living/simple_mob/vore/bigdragon/proc/set_style() as null
 	set name = "Set Dragon Style"
 	set desc = "Customise your icons."
 
@@ -346,7 +346,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	open_request(src, /datum/prompt/choice, PROC_REF(style_part_chosen), answerer = src, choices = options, anchor = src, radius = 60, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// First radial answer: offer the styles of the picked part.
-/mob/living/simple_mob/vore/bigdragon/proc/style_part_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/bigdragon/proc/style_part_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/part = A.answer.value
@@ -393,9 +393,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	radial = TRUE
 	autopick_single_option = TRUE
 	timeout = 0
-	var/part
+	var/part //: num|text|null
 
-/mob/living/simple_mob/vore/bigdragon/proc/style_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/bigdragon/proc/style_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/bigdragon_style/ask = A.answer
@@ -403,7 +403,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	if(!choice || QDELETED(src) || src.incapacitated())
 		return
 	var/part = ask.part
-	var/static/list/titles = list("Underbelly" = "Underbelly", "Body" = "Body", "Ears" = "Ear", "Mane" = "Mane", "Horns" = "Horn", "Eyes" = "Eye")
+	var/static/list/titles /*: list(text = text) */ = list("Underbelly" = "Underbelly", "Body" = "Body", "Ears" = "Ear", "Mane" = "Mane", "Horns" = "Horn", "Eyes" = "Eye")
 	var/label = titles[part]
 	if(!label)
 		return
@@ -414,11 +414,11 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	ask_flags = ASK_CAPABLE
 	timeout = 0
 	/// The overlay_colors key: "Underbelly", "Body", "Ears", "Mane", "Horns" or "Eyes".
-	var/overlay
+	var/overlay //: text|null
 	/// The style picked for that overlay.
-	var/style
+	var/style //: text|null
 
-/mob/living/simple_mob/vore/bigdragon/proc/overlay_color_picked(datum/act/request/A)
+/mob/living/simple_mob/vore/bigdragon/proc/overlay_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/bigdragon_overlay/ask = A.answer
@@ -623,7 +623,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 		src.mend(TREAT_ANTITOXIN, 5)
 		src.mend(TREAT_OXYGENATION, 5)
 
-/mob/living/simple_mob/vore/bigdragon/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/vore/bigdragon/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM)
@@ -643,9 +643,9 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 ///		AI handling stuff
 ///
 // It hurts me a little to make these mob specific procs instead of effects that can be invoked by any mob, but I'm too lazy to go fix mob attacks like that.
-/mob/living/simple_mob/vore/bigdragon/proc/repulse(range = 2)
-	var/list/thrownatoms = list()
-	for(var/mob/living/victim in oview(range, src))
+/mob/living/simple_mob/vore/bigdragon/proc/repulse(range = 2 as num) as null
+	var/list/thrownatoms /*: list(/mob/living) */ = list()
+	for(var/mob/living/victim in exterior_oview(range, src))
 		thrownatoms += victim
 	src.spin(12,1)
 	for(var/am in thrownatoms)
@@ -656,12 +656,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	playsound(src, "sound/weapons/punchmiss.ogg", 50, 1)
 
 //Split repulse into two parts so I can recycle this later
-/mob/living/simple_mob/vore/bigdragon/proc/yeet(atom/movable/AM, gentle = 0)
+/mob/living/simple_mob/vore/bigdragon/proc/yeet(atom/movable/AM, gentle = 0 as num) as null
 	var/maxthrow = 7
 	var/atom/throwtarget
 	var/distfromcaster
 	throwtarget = get_edge_target_turf(src, get_dir(src, get_step_away(AM, src)))
-	distfromcaster = get_dist(src, AM)
+	distfromcaster = exterior_dist(src, AM)
 	if(distfromcaster == 0)
 		if(isliving(AM))
 			var/mob/living/M = AM
@@ -679,7 +679,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 			playsound(src, get_sfx(SFX_PUNCH), 50, 1)
 		AM.throw_at(throwtarget, maxthrow, 3, src)
 
-/mob/living/simple_mob/vore/bigdragon/proc/chargestart(atom/A)
+/mob/living/simple_mob/vore/bigdragon/proc/chargestart(atom/A) as null
 	if(!enraged)
 		ai_busy_begin()
 	do_windup_animation(A, charge_warmup)
@@ -687,7 +687,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	after(src, charge_warmup, PROC_REF(chargeend), key = "chargetimer", with = list(A), keeps_dead = TRUE)
 
 
-/mob/living/simple_mob/vore/bigdragon/proc/chargeend(atom/A, explicit = 0, gentle = 0)
+/mob/living/simple_mob/vore/bigdragon/proc/chargeend(atom/A, explicit = 0 as num, gentle = 0 as num) as null
 	//make sure our target still exists and is on a turf
 	if(QDELETED(A) || !isturf(get_turf(A)))
 		ai_busy_end()
@@ -708,7 +708,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 		if(Adjacent(A))
 			target = A
 	if(!target)
-		for(var/mob/living/victim in orange(1, src))
+		for(var/mob/living/victim in exterior_orange(1, src))
 			target = victim
 			break	//take the first target in range
 	if(ishuman(target))
@@ -718,7 +718,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	if(target)
 		yeet(target, gentle)
 	ai_busy_end()
-/mob/living/simple_mob/vore/bigdragon/proc/firebreathstart(atom/A)
+/mob/living/simple_mob/vore/bigdragon/proc/firebreathstart(atom/A) as null
 	set_glow_toggle(1)
 	set_glow(src, GLOW(glow_range, glow_intensity, glow_color)) //Setting it here so the light starts immediately
 	if(!enraged)
@@ -727,7 +727,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon/friendly/maintpred)
 	after(src, charge_warmup, PROC_REF(firebreathend), key = "firebreathtimer", with = list(A), keeps_dead = TRUE)
 	playsound(src, "sound/magic/Fireball.ogg", 50, 1)
 
-/mob/living/simple_mob/vore/bigdragon/proc/firebreathend(atom/A)
+/mob/living/simple_mob/vore/bigdragon/proc/firebreathend(atom/A) as null
 	//make sure our target still exists and is on a turf
 	if(QDELETED(A) || !isturf(get_turf(A)))
 		ai_busy_end()
@@ -784,7 +784,7 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 /obj/item/projectile/bullet/incendiary/dragonflame/on_range()
 	consume(src)
 
-/obj/item/projectile/bullet/incendiary/dragonflame/Move(atom/newloc, direct = 0, movetime)
+/obj/item/projectile/bullet/incendiary/dragonflame/Move(atom/newloc, direct = 0 as num, movetime as num)
 	. = ..()
 	var/turf/T = get_turf(src)
 	if(T)
@@ -793,7 +793,7 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 		T.create_fire(700)
 
 //Snowflake on_hit so the bullet can set both mobs and carbons on fire, but still let carbons stop drop and roll out the fire stacks.
-/obj/item/projectile/bullet/incendiary/dragonflame/on_hit(atom/target, blocked = 0, def_zone)
+/obj/item/projectile/bullet/incendiary/dragonflame/on_hit(atom/target, blocked = 0 as num, def_zone as text)
 	if(iscarbon(target))
 		var/mob/living/carbon/M = target
 		M.adjust_fire_stacks(fire_stacks)
@@ -825,7 +825,7 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 
 //dragon variant that'll swap back to hostile if pissed off
 //Attack overrides to let us """Attack""" allies and heal them
-/mob/living/simple_mob/vore/bigdragon/proc/enrage(atom/movable/attacker)
+/mob/living/simple_mob/vore/bigdragon/proc/enrage(atom/movable/attacker) as null
 	set_enraged(1)
 	norange = 0
 	set_faction(FACTION_DRAGON)
@@ -836,7 +836,7 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 	if(attacker)
 		ai_brain?.give_target(attacker, TRUE)
 
-/mob/living/simple_mob/vore/bigdragon/proc/canceltimers()
+/mob/living/simple_mob/vore/bigdragon/proc/canceltimers() as null
 	//Cancel any charges or firebreaths winding up
 	if(after_pending(src, "firebreathtimer"))
 		cancel_after(src, "firebreathtimer")
@@ -845,7 +845,7 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 	//re-enable the AI
 	ai_busy_end()
 //Smack people it warns
-/mob/living/simple_mob/vore/bigdragon/proc/export_style()
+/mob/living/simple_mob/vore/bigdragon/proc/export_style() as null
 	set name = "Export style string"
 	set desc = "Export a string of text that can be used to instantly get the current style back using the import style verb"
 	var/output_style = jointext(list(
@@ -863,18 +863,18 @@ CAPABILITIES(/obj/item/projectile/bullet/incendiary/dragonflame)
 		eyes), ";")
 	to_chat(src, span_notice("Exported style string is \" [output_style] \". Use this to get the same style in the future with import style"))
 
-/mob/living/simple_mob/vore/bigdragon/proc/import_style()
+/mob/living/simple_mob/vore/bigdragon/proc/import_style() as null
 	set name = "Import style string"
 	set desc = "Import a string of text that was made using the import style verb to get back that style"
 	open_request(src, /datum/prompt/text, PROC_REF(import_style_entered), answerer = src, title = "Style loading", question = "Paste the style string you exported with Export Style.", timeout = 0)
 
-/mob/living/simple_mob/vore/bigdragon/proc/import_style_entered(datum/act/request/A)
+/mob/living/simple_mob/vore/bigdragon/proc/import_style_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/input_style = A.answer.value
 	input_style = sanitizeSafe(input_style)
 	if(input_style)
-		var/list/input_style_list = splittext(input_style, ";")
+		var/list/input_style_list /*: list(text) */ = splittext(input_style, ";")
 		if((LAZYLEN(input_style_list) == 12) && (input_style_list[2] in underbelly_styles) && (input_style_list[4] in body_styles) && (input_style_list[6] in ear_styles) && (input_style_list[8] in mane_styles) && (input_style_list[10] in horn_styles) && (input_style_list[12] in ear_styles))
 			try
 				if(rgb2num(input_style_list[1]))
@@ -942,7 +942,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/bigdragon)
 /mob/living/simple_mob/vore/bigdragon/starting_nutrition()
 	return MAX_NUTRITION // spawns fed (its max_nutrition)
 
-/mob/living/simple_mob/vore/bigdragon/proc/build_overlay_colors()
+/mob/living/simple_mob/vore/bigdragon/proc/build_overlay_colors() as /list /*returns: list(text = text)*/
 	return list(
 			"Underbelly" = "#FFFFFF",
 			"Body" = "#FFFFFF",

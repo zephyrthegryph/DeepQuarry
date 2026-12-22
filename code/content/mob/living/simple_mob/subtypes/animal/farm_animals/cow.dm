@@ -29,11 +29,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cow)
 	op("cow_hand_disarm", hand(), ungated(), stance(I_DISARM), label("Tip over"), then(PROC_REF(cow_interaction_hand_disarm)))
 
 /// The disarm-stance input of cow_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_hand_disarm(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_hand_disarm(datum/act/op/A) as num
 	return cow_interaction_hand(A, I_DISARM)
 
 /// Old attackby: milking.
-/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -58,7 +58,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cow)
 			src.udder.add_reagent(REAGENT_ID_MILK, rand(5, 10))
 
 /// Old attack_hand: cow tipping.
-/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/animal/passive/cow/proc/cow_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/M = A.actor
 	. = OP_OK
 	if(!stat && stance == I_DISARM && icon_state != icon_dead)
@@ -77,10 +77,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/cow)
 /datum/decl/mob_organ_names/cow
 TYPE_TABLE(/datum/decl/mob_organ_names/cow, mob_organ_hit_zones, list("head", "torso", "left foreleg", "right foreleg", "left hind leg", "right hind leg", "udder"))
 
-/mob/living/simple_mob/animal/passive/cow/proc/get_up_after_tipping(mob/M)
+/mob/living/simple_mob/animal/passive/cow/proc/get_up_after_tipping(mob/M) as null
 	if(!stat && M)
 		set_icon_state(icon_living)
-		var/list/responses = list(	"[src] looks at you imploringly.",
+		var/list/responses /*: list(text) */ = list(	"[src] looks at you imploringly.",
 									"[src] looks at you pleadingly",
 									"[src] looks at you with a resigned expression.",
 									"[src] seems resigned to its fate.")

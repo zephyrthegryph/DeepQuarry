@@ -10,13 +10,13 @@
 		return list(list("key" = "rearm", "label" = "Rearm"))
 	return list()
 
-/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/equip_press(mob/user, control as text, value as num|text)
 	if(control != "rearm")
 		return FALSE
 	rearm()
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/proc/rearm()
+/obj/item/mecha_parts/mecha_equipment/weapon/ballistic/proc/rearm() as null
 	if(projectiles < initial(projectiles))
 		var/projectiles_to_add = initial(projectiles) - projectiles
 		while(chassis.get_charge() >= projectile_energy_cost && projectiles_to_add)

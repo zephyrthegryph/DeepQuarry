@@ -7,7 +7,7 @@
 	color = "#caa3c9"
 	wiki_flag = WIKI_FOOD|WIKI_SPOILER
 
-/datum/reagent/nutriment/protein/brainzsnax/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/protein/brainzsnax/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(prob(5) && !species_in(M, REAGENT_PRION_IMMUNE_SPECIES))
 		M.injure(INJURY_NEURAL, removed, source = src) //Any other species risks prion disease.

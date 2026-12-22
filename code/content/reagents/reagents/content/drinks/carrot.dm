@@ -10,6 +10,6 @@
 	allergen_type = ALLERGEN_VEGETABLE //Carrots are vegetables
 	cup_prefix = "carrot"
 
-/datum/reagent/drink/juice/carrot/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/juice/carrot/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.reagents.add_reagent(REAGENT_ID_IMIDAZOLINE, removed * 0.2)

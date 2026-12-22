@@ -42,10 +42,10 @@ CAPABILITIES(/mob/living/simple_mob/clockwork)
 
 /mob/living/simple_mob/clockwork/life_special(datum/seq_frame/life/F)
 	if(!src.stat && prob(2)) // spooky
-		var/mob/observer/dead/spook = locate_in_list(range(src, 5), /mob/observer/dead)
+		var/mob/observer/dead/spook = locate_in_list(exterior_range(src, 5), /mob/observer/dead)
 		if(spook)
 			var/turf/T = get_turf(spook)
-			var/list/visible = list()
+			var/list/visible /*: list(/obj) */ = list()
 			for(var/obj/O in turf_contents_of_type(T, /obj))
 				if(!O.invisibility && O.name)
 					visible += O

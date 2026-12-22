@@ -20,10 +20,10 @@ CAPABILITIES(/obj/item/gun/launcher)
 	to_chat(user, span_red("Shooting yourself with \a [src] is pretty tricky. You can't seem to manage it."))
 	return
 
-/obj/item/gun/launcher/proc/update_release_force(obj/item/projectile)
+/obj/item/gun/launcher/proc/update_release_force(obj/item/projectile) as num
 	return 0
 
-/obj/item/gun/launcher/process_projectile(obj/item/projectile, mob/user, atom/target, target_zone, params=null, pointblank=0, reflex=0)
+/obj/item/gun/launcher/process_projectile(obj/item/projectile, mob/user, atom/target, target_zone as text, params=null as text, pointblank=0 as num, reflex=0 as num)
 	update_release_force(projectile)
 	projectile.forceMove(get_turf(user))
 	projectile.throw_at(target, throw_distance, release_force, user)

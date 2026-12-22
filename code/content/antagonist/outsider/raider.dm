@@ -19,7 +19,7 @@
 	id_type = /obj/item/card/id/syndicate
 
 	// Heist overrides check_victory() and doesn't need victory or loss strings/tags.
-	var/static/list/raider_uniforms = list(
+	var/static/list/raider_uniforms = list( //: list(path|text)
 		VARIANT(/obj/item/clothing/under/soviet),
 		/obj/item/clothing/under/pirate,
 		VARIANT(/obj/item/clothing/under/redcoat),
@@ -29,20 +29,20 @@
 		/obj/item/clothing/under/color/brown,
 		)
 
-	var/static/list/raider_shoes = list(
+	var/static/list/raider_shoes = list( //: list(path|text)
 		/obj/item/clothing/shoes/boots/jackboots,
 		/obj/item/clothing/shoes/boots/workboots,
 		VARIANT(/obj/item/clothing/shoes/brown),
 		/obj/item/clothing/shoes/laceup
 		)
 
-	var/static/list/raider_glasses = list(
+	var/static/list/raider_glasses = list( //: list(path)
 		/obj/item/clothing/glasses/thermal,
 		/obj/item/clothing/glasses/thermal/plain/eyepatch,
 		/obj/item/clothing/glasses/thermal/plain/monocle
 		)
 
-	var/static/list/raider_helmets = list(
+	var/static/list/raider_helmets = list( //: list(path)
 		/obj/item/clothing/head/bearpelt,
 		/obj/item/clothing/head/ushanka,
 		/obj/item/clothing/head/pirate,
@@ -50,7 +50,7 @@
 		/obj/item/clothing/head/hgpiratecap,
 		)
 
-	var/static/list/raider_suits = list(
+	var/static/list/raider_suits = list( //: list(path|text)
 		/obj/item/clothing/suit/pirate,
 		/obj/item/clothing/suit/hgpirate,
 		/obj/item/clothing/suit/storage/toggle/bomber,
@@ -62,7 +62,7 @@
 		/obj/item/clothing/accessory/poncho,
 		)
 
-	var/static/list/raider_guns = list(
+	var/static/list/raider_guns = list( //: list(list(path)|path)
 		/obj/item/gun/energy/laser,
 		/obj/item/gun/energy/retro,
 		/obj/item/gun/energy/xray,
@@ -99,7 +99,7 @@
 		list(/obj/item/gun/projectile/deagle, /obj/item/gun/projectile/deagle/gold, /obj/item/gun/projectile/deagle/camo)
 		)
 
-	var/static/list/raider_holster = list(
+	var/static/list/raider_holster = list( //: list(path)
 		/obj/item/clothing/accessory/holster/armpit,
 		/obj/item/clothing/accessory/holster/waist,
 		/obj/item/clothing/accessory/holster/hip
@@ -124,7 +124,7 @@
 	var/max_objectives = pick(2,2,2,2,3,3,3,4)
 	rel_clear(src, nameof(global_objectives))
 	while(i<= max_objectives)
-		var/list/goals = list("kidnap","loot","salvage")
+		var/list/goals /*: list(text) */ = list("kidnap","loot","salvage")
 		var/goal = pick(goals)
 		var/datum/objective/heist/O
 
@@ -189,7 +189,7 @@
 	to_chat(world, span_filter_system("[win_msg]"))
 	feedback_set_details("round_end_result","heist - [win_type] [win_group]")
 
-/datum/antagonist/raider/proc/is_raider_crew_safe()
+/datum/antagonist/raider/proc/is_raider_crew_safe() as num
 
 	if(!current_antagonists || length(current_antagonists) == 0)
 		return 0
@@ -236,7 +236,7 @@
 
 	return 1
 
-/datum/antagonist/raider/proc/equip_weapons(mob/living/carbon/human/player)
+/datum/antagonist/raider/proc/equip_weapons(mob/living/carbon/human/player) as null
 	var/new_gun = pick(raider_guns)
 	var/new_holster = pick(raider_holster) //raiders don't start with any backpacks, so let's be nice and give them a holster if they can use it.
 	var/turf/T = get_turf(player)
@@ -273,7 +273,7 @@
 		else
 			player.put_in_any_hand_if_possible(holster)
 
-/datum/antagonist/raider/proc/equip_ammo(mob/living/carbon/human/player, obj/item/gun/gun)
+/datum/antagonist/raider/proc/equip_ammo(mob/living/carbon/human/player, obj/item/gun/gun) as null
 	if(istype(gun, /obj/item/gun/projectile))
 		var/obj/item/gun/projectile/bullet_thrower = gun
 		if(bullet_thrower.magazine_type)
@@ -287,7 +287,7 @@
 			player.put_in_any_hand_if_possible(ammobox)
 		return
 	if(istype(gun, /obj/item/gun/launcher/grenade))
-		var/list/grenades = list(
+		var/list/grenades /*: list(path) */ = list(
 			/obj/item/grenade/empgrenade,
 			/obj/item/grenade/smokebomb,
 			/obj/item/grenade/flashbang
@@ -298,7 +298,7 @@
 			new grenade_type(ammobox)
 		player.put_in_any_hand_if_possible(ammobox)
 
-/datum/antagonist/raider/proc/equip_vox(mob/living/carbon/human/player)
+/datum/antagonist/raider/proc/equip_vox(mob/living/carbon/human/player) as num
 
 	var/uniform_type = pick(list(/obj/item/clothing/under/vox/vox_robes,/obj/item/clothing/under/vox/vox_casual))
 

@@ -4,7 +4,7 @@
 // legacy ai_holder. After the legacy AI is deleted, ai_holder is gone, so
 // these procs must read/write slime_state directly.
 
-/mob/living/simple_mob/slime/xenobio/adjust_discipline(amount, silent)
+/mob/living/simple_mob/slime/xenobio/adjust_discipline(amount as num, silent as num)
 	if(amount > 0)
 		to_chat(src, span_warning("You've been disciplined!"))
 	if(slime_state)
@@ -21,19 +21,19 @@
 		return slime_state.is_justified_to_discipline()
 	return FALSE
 
-/mob/living/simple_mob/slime/xenobio/proc/enrage()
+/mob/living/simple_mob/slime/xenobio/proc/enrage() as null
 	if(harmless)
 		return
 	if(slime_state)
 		slime_state.enrage()
 
-/mob/living/simple_mob/slime/xenobio/proc/relax()
+/mob/living/simple_mob/slime/xenobio/proc/relax() as null
 	if(harmless)
 		return
 	if(slime_state)
 		slime_state.relax()
 
-/mob/living/simple_mob/slime/xenobio/proc/pacify()
+/mob/living/simple_mob/slime/xenobio/proc/pacify() as null
 	set_harmless(TRUE)
 	if(slime_state)
 		slime_state.pacify()
@@ -42,7 +42,7 @@
 	set_melee_damage_lower(0)
 	update_mood()
 
-/mob/living/simple_mob/slime/xenobio/proc/inherit_information(mob/living/simple_mob/slime/xenobio/predecessor)
+/mob/living/simple_mob/slime/xenobio/proc/inherit_information(mob/living/simple_mob/slime/xenobio/predecessor) as null
 	if(!predecessor || !predecessor.slime_state || !slime_state)
 		return
 	slime_state.discipline = max(predecessor.slime_state.discipline - 1, 0)

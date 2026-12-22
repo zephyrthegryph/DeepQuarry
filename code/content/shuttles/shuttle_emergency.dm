@@ -19,7 +19,7 @@
 
 	SSemergency_shuttle.shuttle_arrived()
 
-/datum/shuttle/autodock/ferry/emergency/long_jump(destination, interim, travel_time)
+/datum/shuttle/autodock/ferry/emergency/long_jump(destination /*: /obj/effect/shuttle_landmark */, interim /*: /obj/effect/shuttle_landmark */, travel_time as num)
 	if (!location)
 		travel_time = SHUTTLE_TRANSIT_DURATION_RETURN
 	else
@@ -42,14 +42,14 @@
 			GLOB.priority_announcement.Announce(replacetext(replacetext(using_map.shuttle_leaving_dock, "%dock_name%", "[using_map.dock_name]"),  "%ETA%", "[estimated_time] minute\s"), new_sound = ANNOUNCER_MSG_SHUTTLE_ENDROUND_RETURNING)
 	..()
 
-/datum/shuttle/autodock/ferry/emergency/can_launch(user)
+/datum/shuttle/autodock/ferry/emergency/can_launch(user /*: /obj/machinery/computer/shuttle_control/emergency */)
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))
 		var/obj/machinery/computer/shuttle_control/emergency/C = user
 		if (!C.has_authorization())
 			return 0
 	return ..()
 
-/datum/shuttle/autodock/ferry/emergency/can_force(user)
+/datum/shuttle/autodock/ferry/emergency/can_force(user /*: /obj/machinery/computer/shuttle_control/emergency */)
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))
 		var/obj/machinery/computer/shuttle_control/emergency/C = user
 
@@ -59,14 +59,14 @@
 			return 0
 	return ..()
 
-/datum/shuttle/autodock/ferry/emergency/can_cancel(user)
+/datum/shuttle/autodock/ferry/emergency/can_cancel(user /*: /obj/machinery/computer/shuttle_control/emergency */)
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))
 		var/obj/machinery/computer/shuttle_control/emergency/C = user
 		if (!C.has_authorization())
 			return 0
 	return ..()
 
-/datum/shuttle/autodock/ferry/emergency/launch(user, mob/actor)
+/datum/shuttle/autodock/ferry/emergency/launch(user /*: /datum/system/emergency_shuttle */, mob/actor)
 	if (!can_launch(user)) return
 
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))	//if we were given a command by an emergency shuttle console
@@ -80,7 +80,7 @@
 
 	..(user, actor)
 
-/datum/shuttle/autodock/ferry/emergency/force_launch(user, mob/actor)
+/datum/shuttle/autodock/ferry/emergency/force_launch(user /*: /client|/obj/machinery/computer/shuttle_control|/obj/machinery/computer/supplycomp */, mob/actor)
 	if (!can_force(user)) return
 
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))	//if we were given a command by an emergency shuttle console
@@ -94,7 +94,7 @@
 
 	..(user, actor)
 
-/datum/shuttle/autodock/ferry/emergency/cancel_launch(user, mob/actor)
+/datum/shuttle/autodock/ferry/emergency/cancel_launch(user /*: /datum/system/emergency_shuttle|/obj/machinery/computer/shuttle_control|/obj/machinery/computer/supplycomp */, mob/actor)
 	if (!can_cancel(user)) return
 
 	if (istype(user, /obj/machinery/computer/shuttle_control/emergency))	//if we were given a command by an emergency shuttle console
@@ -124,17 +124,17 @@
 	shuttle_tag = "Escape"
 	var/debug = 0 as num
 	var/req_authorizations = 2 as num
-	var/list/authorized = list() // ALLOW(instance_list): d: per-console authorisation state; one emergency console
+	var/list/authorized = list() /* ALLOW(instance_list): d: per-console authorisation state; one emergency console */ //: list(text = text)
 
-/obj/machinery/computer/shuttle_control/emergency/proc/has_authorization()
+/obj/machinery/computer/shuttle_control/emergency/proc/has_authorization() as num
 	return (authorized.len >= req_authorizations || emagged())
 
-/obj/machinery/computer/shuttle_control/emergency/proc/reset_authorization()
+/obj/machinery/computer/shuttle_control/emergency/proc/reset_authorization() as null
 	//No need to reset emagged status. If they really want to go back to the station they can.
 	authorized = initial(authorized)
 
 //returns 1 if the ID was accepted and a new authorization was added, 0 otherwise
-/obj/machinery/computer/shuttle_control/emergency/proc/read_authorization(obj/item/ident, mob/user)
+/obj/machinery/computer/shuttle_control/emergency/proc/read_authorization(obj/item/ident, mob/user) as num
 	if (!ident || !istype(ident))
 		return 0
 	if (authorized.len >= req_authorizations)
@@ -178,7 +178,7 @@
 
 	return 1
 
-/obj/machinery/computer/shuttle_control/emergency/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/machinery/computer/shuttle_control/emergency/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	if (!emagged())
 		to_chat(user, span_notice("You short out \the [src]'s authorization protocols."))
 		set_emagged(1)
@@ -187,7 +187,7 @@
 CAPABILITIES(/obj/machinery/computer/shuttle_control/emergency)
 	op("scan_id", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Scan ID"), then(PROC_REF(interaction_scan_id)))
 
-/obj/machinery/computer/shuttle_control/emergency/proc/interaction_scan_id(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/emergency/proc/interaction_scan_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	read_authorization(W, user)

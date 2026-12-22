@@ -33,7 +33,7 @@
 	vore_pounce_maxhealth = 1000
 	vore_bump_emote = "encloses on"
 	/// The mobs already eaten once (a relation list).
-	var/list/eaten_mobs
+	var/list/eaten_mobs //: list(/mob/living)
 
 CAPABILITIES(/mob/living/simple_mob/vore/mantrap)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/fauna/mantrap)))

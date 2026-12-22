@@ -11,7 +11,7 @@ CAPABILITIES(/obj/item/inflatable)
 	op("inflate", in_hand(), label("Inflate"), then(PROC_REF(inflatable_self)))
 
 /// Old attack_self: inflate here. A torn one re-declares the op.
-/obj/item/inflatable/proc/inflatable_self(datum/act/op/A)
+/obj/item/inflatable/proc/inflatable_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	inflate(user,user.loc)
 	return OP_OK
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/inflatable)
 	/// Set once a hand deflate starts (old: the Deflate verb removed itself).
 	var/deflating = FALSE as num
 
-/obj/structure/inflatable/proc/refresh_initial_air_tiles()
+/obj/structure/inflatable/proc/refresh_initial_air_tiles() as null
 	update_nearby_tiles(need_rebuild=1)
 
 CAPABILITIES(/obj/structure/inflatable)
@@ -52,17 +52,17 @@ CAPABILITIES(/obj/structure/inflatable)
 	op("deflate", inputs(hand(), menu()), answers(INTENT_TOGGLE), label("Deflate"), then(PROC_REF(hand_deflate_effect)))
 
 /// A blob punctures the inflatable.
-/obj/structure/inflatable/proc/inflatable_blob(datum/act/hit/blob/A)
+/obj/structure/inflatable/proc/inflatable_blob(datum/act/hit/blob/A) as num
 	puncture()
 	return TRUE
 
 /// Old attack_hand: just leaves a fingerprint.
-/obj/structure/inflatable/proc/interaction_hand(datum/act/op/A)
+/obj/structure/inflatable/proc/interaction_hand(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// Old attackby: puncture with a sharp item, or take a weapon hit.
-/obj/structure/inflatable/proc/interaction_item(datum/act/op/A)
+/obj/structure/inflatable/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if (can_puncture(W))
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/structure/inflatable)
 /obj/structure/inflatable/click_ctrl(mob/user)
 	deflate_by(user)
 
-/obj/item/inflatable/proc/inflate(mob/user,location)
+/obj/item/inflatable/proc/inflate(mob/user,location /*: /atom */) as null
 	play_sfx(location, SFX_ITEMS_ZIP)
 	to_chat(user, span_notice("You inflate [src]."))
 	var/obj/structure/inflatable/R = new deploy_path(location)
@@ -84,17 +84,17 @@ CAPABILITIES(/obj/structure/inflatable)
 	R.add_fingerprint(user)
 	consume(src, user)
 
-/obj/structure/inflatable/proc/deflate()
+/obj/structure/inflatable/proc/deflate() as null
 	play_sfx(src, SFX_MACHINES_HISS, 1.5, vary = TRUE)
 	visible_message("[src] slowly deflates.")
 	after(src, 5 SECONDS, PROC_REF(deflate_finish))
 
-/obj/structure/inflatable/proc/deflate_finish()
+/obj/structure/inflatable/proc/deflate_finish() as null
 	var/obj/item/inflatable/R = new /obj/item/inflatable(loc)
 	src.transfer_fingerprints_to(R)
 	replace_with(src, R)
 
-/obj/structure/inflatable/proc/puncture()
+/obj/structure/inflatable/proc/puncture() as null
 	play_sfx(src, SFX_MACHINES_HISS, 1.5, vary = TRUE)
 	visible_message("[src] rapidly deflates!")
 	var/obj/item/inflatable/torn/R = new /obj/item/inflatable/torn(loc)
@@ -102,11 +102,11 @@ CAPABILITIES(/obj/structure/inflatable)
 	replace_with(src, R)
 
 /// Old verb "Deflate".
-/obj/structure/inflatable/proc/hand_deflate_effect(datum/act/op/A)
+/obj/structure/inflatable/proc/hand_deflate_effect(datum/act/op/A) as null
 	deflate_by(A.actor)
 
 /// `user` lets the air out (ctrl-click, the Deflate pick): once, by someone free and next to it.
-/obj/structure/inflatable/proc/deflate_by(mob/user)
+/obj/structure/inflatable/proc/deflate_by(mob/user) as null
 	if(isobserver(user) || user.restrained() || !user.Adjacent(src))
 		return
 
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/structure/inflatable)
 	return OP_OK
 
 // Reaching 0 integrity tears the membrane open.
-/obj/structure/inflatable/atom_destruction(damage_flag)
+/obj/structure/inflatable/atom_destruction(damage_flag as num|text)
 	puncture()
 	return ..()
 
@@ -153,7 +153,7 @@ CAPABILITIES(/obj/structure/inflatable)
 
 
 /// Old attack_ai: those aren't machinery, they're just big slabs of a mineral. A cyborg next to it opens it; the AI can't (the op is a cyborg's).
-/obj/structure/inflatable/door/proc/inflatable_door_silicon_use(datum/act/op/A)
+/obj/structure/inflatable/door/proc/inflatable_door_silicon_use(datum/act/op/A) as num
 	TryToSwitchState(A.actor)
 	return OP_OK
 
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/structure/inflatable/door)
 	op("silicon_open", remote(), label("Open"), when(req_actor_kind(/mob/living/silicon/robot)), needs(req_adjacent()), then(PROC_REF(inflatable_door_silicon_use)))
 
 /// Old attack_hand: open/close the door.
-/obj/structure/inflatable/door/proc/interaction_door_hand(datum/act/op/A)
+/obj/structure/inflatable/door/proc/interaction_door_hand(datum/act/op/A) as num
 	TryToSwitchState(A.actor)
 	return OP_OK
 
@@ -173,7 +173,7 @@ CAPABILITIES(/obj/structure/inflatable/door)
 		return !opacity
 	return !density
 
-/obj/structure/inflatable/door/proc/TryToSwitchState(atom/user)
+/obj/structure/inflatable/door/proc/TryToSwitchState(atom/user) as null
 	if(isSwitchingStates) return
 	if(ismob(user))
 		var/mob/M = user
@@ -187,30 +187,30 @@ CAPABILITIES(/obj/structure/inflatable/door)
 	else if(istype(user, /obj/mecha))
 		SwitchState()
 
-/obj/structure/inflatable/door/proc/SwitchState()
+/obj/structure/inflatable/door/proc/SwitchState() as null
 	if(state)
 		Close()
 	else
 		Open()
 	update_nearby_tiles()
 
-/obj/structure/inflatable/door/proc/Open()
+/obj/structure/inflatable/door/proc/Open() as null
 	isSwitchingStates = 1
 	flick("door_opening",src)
 	after(src, 1 SECOND, PROC_REF(open_finish))
 
-/obj/structure/inflatable/door/proc/open_finish()
+/obj/structure/inflatable/door/proc/open_finish() as null
 	set_density(FALSE)
 	set_opacity(0)
 	set_state(1)
 	isSwitchingStates = 0
 
-/obj/structure/inflatable/door/proc/Close()
+/obj/structure/inflatable/door/proc/Close() as null
 	isSwitchingStates = 1
 	flick("door_closing",src)
 	after(src, 1 SECOND, PROC_REF(close_finish))
 
-/obj/structure/inflatable/door/proc/close_finish()
+/obj/structure/inflatable/door/proc/close_finish() as null
 	set_density(TRUE)
 	set_opacity(0)
 	set_state(0)
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/item/inflatable/torn)
 	op("inflate", in_hand(), label("Inflate"), then(PROC_REF(torn_inflatable_self)))
 
 /// Used in hand: it is too torn to inflate.
-/obj/item/inflatable/torn/proc/torn_inflatable_self(datum/act/op/A)
+/obj/item/inflatable/torn/proc/torn_inflatable_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("The inflatable wall is too torn to be inflated!"))
 	add_fingerprint(user)
@@ -264,7 +264,7 @@ CAPABILITIES(/obj/item/inflatable/door/torn)
 	op("inflate", in_hand(), label("Inflate"), then(PROC_REF(torn_door_inflatable_self)))
 
 /// Used in hand: it is too torn to inflate.
-/obj/item/inflatable/door/torn/proc/torn_door_inflatable_self(datum/act/op/A)
+/obj/item/inflatable/door/torn/proc/torn_door_inflatable_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("The inflatable door is too torn to be inflated!"))
 	add_fingerprint(user)

@@ -14,23 +14,23 @@
 
 /datum/character_identity
 	/// The character's real name.
-	var/real_name
+	var/real_name //: text|null
 	/// The DNA of the body the character last lived in. A reference, never a
 	/// clone: the embodying human's dna datum (see get_dna()).
 	var/datum/dna/dna
 	/// OOC notes (every field).
-	var/ooc_notes
-	var/ooc_notes_likes
-	var/ooc_notes_dislikes
-	var/ooc_notes_favs
-	var/ooc_notes_maybes
-	var/ooc_notes_style = FALSE as num
+	var/ooc_notes as text|null
+	var/ooc_notes_likes as text|null
+	var/ooc_notes_dislikes as text|null
+	var/ooc_notes_favs as text|null
+	var/ooc_notes_maybes as text|null
+	var/ooc_notes_style = TRUE as num
 	/// Languages the character knows (the same list the embodying mob speaks with).
-	var/list/languages
+	var/list/languages //: list(text)
 	/// Flavour text by zone (the same list the embodying human examines with).
-	var/list/flavor_texts
+	var/list/flavor_texts //: list(text = text)
 	/// Persistent traits: genetic body effect types the character carries.
-	var/list/genetic_effects
+	var/list/genetic_effects //: list(path)
 	/// world.time the character's last body died (0 = alive).
 	var/time_of_death = 0 as num
 
@@ -44,7 +44,7 @@ CAPABILITIES(/datum/character_identity)
 	return dna()
 
 /// Does the character carry a persistent trait of `effect_type` (or a subtype)?
-/datum/character_identity/proc/has_genetic_effect(effect_type)
+/datum/character_identity/proc/has_genetic_effect(effect_type /*: path */) as num
 	for(var/path in genetic_effects)
 		if(ispath(path, effect_type))
 			return TRUE
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/character_identity)
 
 /// Point this mob at `I` and sync the engine-facing vars from it. The ONE place
 /// mob vars are synced from identity.
-/mob/living/proc/bind_identity(datum/character_identity/I)
+/mob/living/proc/bind_identity(datum/character_identity/I) as null
 	if(!I)
 		return
 	rel_set(src, nameof(identity), I)
@@ -74,7 +74,7 @@ CAPABILITIES(/datum/character_identity)
 
 /// Per-type sync hook for bind_identity(). By default a mob only records its
 /// name when the identity has none (a new character).
-/mob/living/proc/on_identity_bound()
+/mob/living/proc/on_identity_bound() as null
 	if(!identity().real_name)
 		identity().real_name = real_name
 
@@ -97,7 +97,7 @@ CAPABILITIES(/datum/character_identity)
 		identity().languages = languages
 	sync_language_state()
 	if(!HAS_SYNTHETIC_BIOLOGY(src))
-		var/list/traits = identity().genetic_effects?.Copy()
+		var/list/traits /*: list(path) */ = identity().genetic_effects?.Copy()
 		for(var/effect_type in traits)
 			apply_body_effect(effect_type)
 
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/character_identity)
 /// that temporarily controls another body (dominate prey, a mob transform, a
 /// borer) shows its own identity there, while the body keeps its own name,
 /// DNA, flavour and languages. transfer_mind(share = TRUE) uses this.
-/mob/living/proc/share_identity(datum/character_identity/I)
+/mob/living/proc/share_identity(datum/character_identity/I) as null
 	if(!I)
 		return
 	rel_set(src, nameof(identity), I)
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/character_identity)
 		rel_set(mind, nameof(mind.identity), I)
 
 /// Add/remove bookkeeping for persistent traits (genetic body effects, body_effects.dm).
-/mob/living/proc/record_genetic_effect(effect_type, present)
+/mob/living/proc/record_genetic_effect(effect_type /*: path */, present as num) as null
 	var/datum/character_identity/I = identity()
 	if(present)
 		LAZYDISTINCTADD(I.genetic_effects, effect_type)
@@ -144,7 +144,7 @@ CAPABILITIES(/datum/character_identity)
 /// player is disconnected. `share` has `dest` wear the mind's identity without
 /// syncing its body vars from it (temporary control; see share_identity()).
 /// Returns TRUE when `dest` now holds `M`.
-/proc/transfer_mind(datum/mind/M, mob/living/dest, reason = "unspecified", force = FALSE, share = FALSE)
+/proc/transfer_mind(datum/mind/M, mob/living/dest, reason = "unspecified" as text, force = FALSE as num, share = FALSE as num) as num
 	if(!M || !istype(dest) || QDELETED(dest))
 		return FALSE
 	var/mob/from = M.current
@@ -156,7 +156,7 @@ CAPABILITIES(/datum/character_identity)
 /// key comes along even while the player is disconnected, as a key move did,
 /// but only when the mind's body holds it: a ghosted player is never dragged
 /// back. Returns TRUE when `dest` now holds `M`.
-/proc/move_player_mind(datum/mind/M, mob/living/dest, reason = "unspecified", share = FALSE)
+/proc/move_player_mind(datum/mind/M, mob/living/dest, reason = "unspecified" as text, share = FALSE as num) as num
 	if(!M)
 		return FALSE
 	var/holds_key = M.key && M.current?.key == M.key
@@ -164,14 +164,14 @@ CAPABILITIES(/datum/character_identity)
 
 /// Move whoever plays `source` into `dest` through their mind. A keyed mob
 /// without a mind gets one first (ensure_mind()). FALSE when nobody plays it.
-/proc/move_player(mob/living/source, mob/living/dest, reason = "unspecified", share = FALSE)
+/proc/move_player(mob/living/source, mob/living/dest, reason = "unspecified" as text, share = FALSE as num) as num
 	if(!istype(source) || source == dest)
 		return FALSE
 	return move_player_mind(source.ensure_mind(), dest, reason, share)
 
 /// This mob's mind, created the usual way (mind_initialize()) if a player
 /// (a key) is in a mob that has none yet. Null for an unplayed, mindless mob.
-/mob/living/proc/ensure_mind()
+/mob/living/proc/ensure_mind() as /datum/mind
 	if(!mind && key)
 		mind_initialize()
 		log_game("MIND: created a mind for [key] in [src] ([type]) to move it")

@@ -4,7 +4,7 @@
 /datum/airborne_state
 	parent_type = /datum/lazy_state
 	/// The fields of one holder's row.
-	var/hovering
+	var/hovering //: num|null
 	var/parachute = FALSE as num
-	var/parachuting
-	var/softfall
+	var/parachuting //: num|null
+	var/softfall //: num|null

@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/integrated_circuit/input/signaler)
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 	after_init(4 SECONDS, then(PROC_REF(retune_after_init)))
 
-/obj/item/integrated_circuit/input/signaler/proc/configure_signaler_pins()
+/obj/item/integrated_circuit/input/signaler/proc/configure_signaler_pins() as null
 	set_pin_data(IC_INPUT, 1, frequency)
 	set_pin_data(IC_INPUT, 2, code)
 
@@ -49,10 +49,10 @@ CAPABILITIES(/obj/item/integrated_circuit/input/signaler)
 	activate_pin(2)
 
 /// Four seconds after init (after_init()): tunes to the frequency it was made with.
-/obj/item/integrated_circuit/input/signaler/proc/retune_after_init(datum/act/A)
+/obj/item/integrated_circuit/input/signaler/proc/retune_after_init(datum/act/A) as null
 	set_frequency(frequency)
 
-/obj/item/integrated_circuit/input/signaler/proc/set_frequency(new_frequency)
+/obj/item/integrated_circuit/input/signaler/proc/set_frequency(new_frequency as num) as null
 	if(!frequency)
 		return
 	if(!SSradio)
@@ -77,5 +77,5 @@ CAPABILITIES(/obj/item/integrated_circuit/input/signaler)
 	activate_pin(3)
 
 	if(loc)
-		for(var/mob/O in hearers(1, get_turf(src)))
+		for(var/mob/O in exterior_hearers(1, get_turf(src)))
 			O.show_message("[icon2html(src, O.client)] *beep* *beep*", 3, "*beep* *beep*", 2)

@@ -5,15 +5,15 @@
 // ---- adapters: today's accessors (only these bodies change with the conversion) ----
 
 /// The unit does not work now (broken, or set aside for any other reason a player can see: dark and idle).
-/proc/p2_smes_unworking(obj/machinery/power/smes/S)
+/proc/p2_smes_unworking(obj/machinery/power/smes/S) as num
 	return !!(S.broken_now() || S.unwired)
 
 /// The safety circuit is on.
-/proc/p2_smes_safeties(obj/machinery/power/smes/buildable/S)
+/proc/p2_smes_safeties(obj/machinery/power/smes/buildable/S) as num
 	return !!S.safeties_enabled
 
 /// The units an RCON console lists now.
-/proc/p2_rcon_units(datum/tgui_module/rcon/R)
+/proc/p2_rcon_units(datum/tgui_module/rcon/R) as /list
 	return R.known_smes()
 
 

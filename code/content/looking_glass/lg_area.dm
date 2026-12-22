@@ -2,10 +2,10 @@
 	name = "make a subtype"
 
 	var/tmp/obj/effect/landmark/looking_glass/our_landmark
-	var/list/our_turfs
-	var/list/our_optional_turfs
+	var/list/our_turfs //: list(/turf)
+	var/list/our_optional_turfs //: list(/turf)
 
-	var/lg_id
+	var/lg_id //: text|null
 
 	var/active = FALSE as num
 
@@ -15,7 +15,7 @@ CAPABILITIES(/area/looking_glass)
 	ref_many(nameof(our_optional_turfs))
 	ref_many(nameof(our_turfs))
 
-/area/looking_glass/proc/link_viewing_tiles()
+/area/looking_glass/proc/link_viewing_tiles() as null
 	rel_set(src, nameof(our_landmark), locate_within(src, /obj/effect/landmark/looking_glass))
 	if(!our_landmark())
 		log_mapping("Looking glass area [name] couldn't find a landmark")
@@ -36,7 +36,7 @@ CAPABILITIES(/area/looking_glass)
 		if(L.client)
 			our_landmark()?.lose_viewer(L.client)
 
-/area/looking_glass/proc/begin_program(image/newimage)
+/area/looking_glass/proc/begin_program(image/newimage) as null
 	if(!active)
 		for(var/turf/simulated/floor/looking_glass/lgt as anything in our_turfs)
 			lgt.activate()
@@ -44,7 +44,7 @@ CAPABILITIES(/area/looking_glass)
 	our_landmark()?.take_image(newimage)
 	active = TRUE
 
-/area/looking_glass/proc/end_program()
+/area/looking_glass/proc/end_program() as null
 	if(active)
 		for(var/turf/simulated/floor/looking_glass/lgt as anything in our_turfs)
 			lgt.deactivate()
@@ -54,7 +54,7 @@ CAPABILITIES(/area/looking_glass)
 	if(our_landmark())
 		after(our_landmark(), 2 SECONDS, TYPE_PROC_REF(/obj/effect/landmark/looking_glass, drop_image))
 
-/area/looking_glass/proc/toggle_optional(transparent)
+/area/looking_glass/proc/toggle_optional(transparent) as null
 	for(var/turf/simulated/floor/looking_glass/lgt as anything in our_optional_turfs)
 		lgt.center = !transparent
 		if(active)

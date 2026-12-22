@@ -16,7 +16,7 @@
 
 /datum/unit_test/engine/livesim_cadence_grants_stack_and_lapse
 
-/datum/unit_test/engine/livesim_cadence_grants_stack_and_lapse/run_engine(list/made)
+/datum/unit_test/engine/livesim_cadence_grants_stack_and_lapse/run_engine(list/made /*: list(/datum) */)
 	var/datum/step_cadence/test/C = new
 	made += C
 	var/datum/engine_test_entity/rupture = entity(made)
@@ -39,7 +39,7 @@
 
 /datum/unit_test/engine/livesim_cadence_grant_dies_with_its_source
 
-/datum/unit_test/engine/livesim_cadence_grant_dies_with_its_source/run_engine(list/made)
+/datum/unit_test/engine/livesim_cadence_grant_dies_with_its_source/run_engine(list/made /*: list(/datum) */)
 	var/datum/step_cadence/test/C = new
 	made += C
 	var/datum/engine_test_entity/source = entity(made)
@@ -64,7 +64,7 @@
 /datum/world_threshold_subscriber
 	var/wakes = 0
 
-/datum/world_threshold_subscriber/proc/on_cross(band, was)
+/datum/world_threshold_subscriber/proc/on_cross(band as num, was as num) as null
 	wakes++
 
 /// A sensor senses a mixture's pressure against a level: quiet while the gas

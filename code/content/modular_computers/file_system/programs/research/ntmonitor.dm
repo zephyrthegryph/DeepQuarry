@@ -50,21 +50,21 @@ CAPABILITIES(/datum/computer_file/program/ntnetmonitor)
 
 	return data
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_resetids(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_resetids(datum/act/op/A) as num
 	if(GLOB.ntnet_global)
 		GLOB.ntnet_global.resetIDS()
 	return OP_OK
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_toggleids(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_toggleids(datum/act/op/A) as num
 	if(GLOB.ntnet_global)
 		GLOB.ntnet_global.toggleIDS()
 	return OP_OK
 
 /// Disabling the network is confirmed; enabling it is not.
-/datum/computer_file/program/ntnetmonitor/proc/wireless_enabled(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/wireless_enabled(datum/act/op/A) as num
 	return read_once(GLOB.ntnet_global) && !read_once(GLOB.ntnet_global.setting_disabled)
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_togglewireless(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_togglewireless(datum/act/op/A) as num
 	if(!GLOB.ntnet_global)
 		return
 
@@ -73,44 +73,44 @@ CAPABILITIES(/datum/computer_file/program/ntnetmonitor)
 		GLOB.ntnet_global.set_setting_disabled(FALSE)
 		return TRUE
 
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	if(P?.value)
 		GLOB.ntnet_global.set_setting_disabled(TRUE)
 	return TRUE
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_purgelogs(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_purgelogs(datum/act/op/A) as num
 	if(GLOB.ntnet_global)
 		GLOB.ntnet_global.purge_logs()
 	return OP_OK
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_updatemaxlogs(datum/act/op/A, new_number)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_updatemaxlogs(datum/act/op/A, new_number as num) as num
 	var/logcount = new_number
 	if(GLOB.ntnet_global)
 		GLOB.ntnet_global.update_max_log_count(logcount)
 	return TRUE
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_toggle_function(datum/act/op/A, id)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_toggle_function(datum/act/op/A, id as num) as num
 	if(!GLOB.ntnet_global)
 		return
 	GLOB.ntnet_global.toggle_function(id)
 	return TRUE
 
-/datum/computer_file/program/ntnetmonitor/proc/ntnet_present(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ntnet_present(datum/act/op/A) /*returns: path*/
 	return (!!read_once(GLOB.ntnet_global)) ? null : /datum/msg/req_silent
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_ban_nid(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_ban_nid(datum/act/op/A) as num
 	if(!GLOB.ntnet_global)
 		return
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/nid = P?.value
 	if(nid)
 		LAZYOR(GLOB.ntnet_global.banned_nids, nid)
 	return TRUE
 
-/datum/computer_file/program/ntnetmonitor/proc/ui_act_unban_nid(datum/act/op/A)
+/datum/computer_file/program/ntnetmonitor/proc/ui_act_unban_nid(datum/act/op/A) as num
 	if(!GLOB.ntnet_global)
 		return
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/nid = P?.value
 	if(nid)
 		LAZYREMOVE(GLOB.ntnet_global.banned_nids, nid)

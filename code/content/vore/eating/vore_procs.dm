@@ -9,7 +9,7 @@
  * Written to be compatible with instant or delayed noms. Alternatively, call begin_instant_nom if the vore is going to be instant.
  * Params: user, prey, pred, belly, delay_time
  */
-/mob/living/proc/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time)
+/mob/living/proc/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time as num) as num
 	if(!delay_time || delay_time > 0)
 		return begin_delayed_nom(user, prey, pred, belly, delay_time)
 	else //This is here to catch when delay_time is set to a negative number, aka, 'we want this to be instant.' Any uses of this should be replaced by begin_instant_nom
@@ -19,7 +19,7 @@
  * Vore proc that actually does the main part of eating
  * Params: user, prey, pred, belly, delay_time
  */
-/proc/begin_delayed_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time)
+/proc/begin_delayed_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time as num) as num
 	if(vore_sanity_checks(user, prey, pred, belly))
 		return attempt_to_devour_prey(user, prey, pred, belly, delay_time)
 	else
@@ -29,14 +29,14 @@
  * Vore proc that actually tries to instantly eat the preey
  * Params: user, prey, pred, belly
  */
-/mob/living/proc/begin_instant_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly)
+/mob/living/proc/begin_instant_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	if(vore_sanity_checks(user, prey, pred, belly))
 		return devour_and_move_prey(user, prey, pred, belly)
 	else
 		return FALSE //We failed
 
-/proc/attempt_to_devour_prey(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time)
+/proc/attempt_to_devour_prey(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time as num) as num
 	var/message_range = get_vore_message_range(user, pred, prey, belly)
 	var/attempt_msg = generate_vore_attempt_message(user, prey, pred, belly)
 	// Announce that we start the attempt!
@@ -63,11 +63,11 @@
 		return FALSE
 	return TRUE
 
-/mob/living/proc/devour_duration(datum/act/op/A)
+/mob/living/proc/devour_duration(datum/act/op/A) as num
 	return A.arg("duration")
 
 /// A timed devour completed: eat the prey and let go of any grab the user had on it.
-/mob/living/proc/devour_done(datum/act/op/A)
+/mob/living/proc/devour_done(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	var/mob/living/prey = A.target
 	var/mob/living/pred = A.arg("pred")
@@ -78,7 +78,7 @@
 			consumed(G)
 	devour_and_move_prey(user, prey, pred, belly, message_range)
 
-/proc/devour_and_move_prey(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, message_range)
+/proc/devour_and_move_prey(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, message_range as num) as num
 	var/success_msg = generate_vore_success_message(user, prey, pred, belly)
 	if(!message_range)
 		message_range = get_vore_message_range(user, pred, prey, belly)
@@ -117,7 +117,7 @@
  * Params: user, prey, pred, belly, delay_time
  * Returns: success_msg
  */
-/proc/generate_vore_success_message(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly)
+/proc/generate_vore_success_message(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly) as text
 	//Determining vore attempt privacy
 	var/success_msg = "ERROR: Vore message couldn't be created. Notify a dev. (sc)"
 
@@ -136,7 +136,7 @@
  * Params: user, prey, pred, belly, delay_time
  * Returns: attempt_msg
  */
-/proc/generate_vore_attempt_message(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly)
+/proc/generate_vore_attempt_message(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly) as text
 	//Determining vore attempt privacy
 	var/attempt_msg = "ERROR: Vore message couldn't be created. Notify a dev. (sc)"
 
@@ -155,7 +155,7 @@
  * Params: user, prey, pred, belly, delay_time
  * Returns: attempt_msg
  */
-/proc/get_vore_message_range(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly)
+/proc/get_vore_message_range(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly) as num|text
 	var/message_range = world.view
 	if(!STATE_GET(pred, mob_misc, is_slipping) && !STATE_GET(prey, mob_misc, is_slipping)) //We only care about privacy preference if it's NOT a spontaneous vore.
 		switch(belly.eating_privacy_local) //if("loud") case not added, as it would not modify message_range
@@ -173,7 +173,7 @@
  * FALSE: Can not eat.
  * TRUE: Can eat.
  */
-/proc/vore_sanity_checks(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly)
+/proc/vore_sanity_checks(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly) as num
 	//Sanity
 	if(!user || !prey || !pred || !istype(belly) || !(belly in pred.vore_organs))
 		log_vore("[user] attempted to feed [prey] to [pred], via [belly ? lowertext(belly.name) : "*null*"] but it went wrong.")
@@ -182,7 +182,7 @@
 		return FALSE
 
 	//Final distance check. Time has passed, menus have come and gone. Can't use do_after adjacent because doesn't behave for held micros
-	var/user_to_pred = get_dist(get_turf(user),get_turf(pred))
+	var/user_to_pred = exterior_dist(get_turf(user),get_turf(pred))
 	var/user_to_prey = user.vore_feed_distance(prey, pred)
 
 	if(user_to_pred > 1 || user_to_prey > 1)
@@ -212,10 +212,10 @@
 	return TRUE
 
 /// Distance from the actual feeding control source to the prey.
-/mob/proc/vore_feed_distance(mob/prey, mob/predator)
-	return get_dist(get_turf(src), get_turf(prey))
+/mob/proc/vore_feed_distance(mob/prey, mob/predator) as num
+	return exterior_dist(get_turf(src), get_turf(prey))
 
 /mob/living/silicon/ai/vore_feed_distance(mob/prey, mob/predator)
 	if(src == predator && holo && LAZYACCESS(holo.masters, src))
-		return get_dist(get_turf(LAZYACCESS(holo.masters, src)), get_turf(prey))
+		return exterior_dist(get_turf(LAZYACCESS(holo.masters, src)), get_turf(prey))
 	return ..(prey, predator)

@@ -16,67 +16,67 @@
 
 /// A compiled sets_off() row.
 /datum/xform_effect
-	var/kind
+	var/kind //: text|null
 	var/clears = FALSE as num
-	var/tell
-	var/sfx
+	var/tell //: num|text|null
+	var/sfx //: text|null
 	var/variant = 0 as num
 	var/divisor = 1 as num
-	var/list/divisors
+	var/list/divisors //: list(num)
 	var/skip_in_tests = FALSE as num
 	/// A fixed size for smoke or foam, in place of what the step made; null for the latter.
-	var/amount
+	var/amount //: num|null
 	/// XFORM_FX_AREA: the radius, the body effect path(s) and how long they last (null: until removed).
-	var/range
+	var/range //: num|null
 	/// Percent chance the row goes at all (null: always); rolled before anything else.
-	var/chance
-	var/list/blast
-	var/delay
-	var/handler
-	var/audit
-	var/strength
-	var/fire_sfx
+	var/chance //: num|null
+	var/list/blast //: list(num)
+	var/delay //: num|null
+	var/handler //: /proc|text|null
+	var/audit //: text|null
+	var/strength //: num|null
+	var/fire_sfx //: text|null
 	/// XFORM_FX_EMP: four fixed ranges (instead of divisors scaled by what was made).
-	var/list/ranges
-	var/direction
-	var/pulses
+	var/list/ranges //: list(num)
+	var/direction //: text|null
+	var/pulses //: num|null
 	var/empties = FALSE as num
-	var/list/gases
+	var/list/gases //: list(text = num)
 	var/scale_by_made = FALSE as num
-	var/temperature
-	var/list/hotspot
+	var/temperature //: num|null
+	var/list/hotspot //: list(num)
 	var/line_of_sight = FALSE as num
 	var/floors_only = FALSE as num
-	var/consumes
-	var/mood
-	var/edit
-	var/list/levels
-	var/list/symptoms
-	var/sfx_volume
-	var/list/body_effects
-	var/lasts
+	var/consumes //: text|null
+	var/mood //: text|null
+	var/edit //: text|null
+	var/list/levels //: list(num)
+	var/list/symptoms //: list(/datum/viral_trait)
+	var/sfx_volume //: num|null
+	var/list/body_effects //: list(path)
+	var/lasts //: num|null
 	/// XFORM_FX_WAVE: the mob type it reaches (default /mob/living); rows of list(max distance, STAT_X, amount), the first whose distance covers the mob
 	/// applies (a mob past every row is left alone); flash eyes too (an eye-protected human is passed over); TREAT_X ids mended by mend_amount;
 	/// list(per cycle, duration) of lingering poison; a line told to each mob reached; sparks at the subject.
-	var/mob_type
-	var/list/statuses
+	var/mob_type //: path|null
+	var/list/statuses //: list(tuple(num,num,num))
 	var/flash = FALSE as num
-	var/list/mends
-	var/mend_amount
-	var/list/poison
-	var/tell_each
-	var/sparks
+	var/list/mends //: list(text)
+	var/mend_amount //: num|null
+	var/list/poison //: list(num)
+	var/tell_each //: text|null
+	var/sparks //: num|null
 	/// XFORM_FX_THERMAL: the joules added to the subject's air (negative: taken), and for the cold the damage a slime takes: list(player slime, other slime).
-	var/joules
-	var/list/slime_damage
+	var/joules //: num|null
+	var/list/slime_damage //: list(num)
 	/// XFORM_FX_SCATTER: how far the mobs are thrown (a random turf within it).
-	var/distance
+	var/distance //: num|null
 	/// XFORM_FX_SLICK: the floors are frozen as well as wet.
 	var/freeze = FALSE as num
 
 /// The rows of a rule's `effects` argument (one sets_off() or a list of them), or null (reported) when one is wrong.
-/proc/xform_effect_rows(type, origin, effects_argument)
-	var/list/rows = list()
+/proc/xform_effect_rows(type /*: path */, origin as text, effects_argument) as /list /*returns: list(/datum/xform_effect)*/
+	var/list/rows /*: list(/datum/xform_effect) */ = list()
 	for(var/datum/entry/part/effect/sets_off/E as anything in entry_flatten(islist(effects_argument) ? effects_argument : list(effects_argument)))
 		if(!istype(E))
 			declare_report("[origin]: [type]: effects = takes sets_off(...) rows")
@@ -97,48 +97,62 @@
 		row.clears = !!arguments["clears"]
 		row.tell = arguments["tell"]
 		row.sfx = arguments["sfx"]
-		row.variant = arguments["variant"] || 0
-		row.divisor = arguments["divisor"] || 1
-		row.divisors = arguments["divisors"]
+		row.variant = num_or_null(arguments["variant"] || 0)
+		row.divisor = num_or_null(arguments["divisor"] || 1)
+		var/list/divisors_arg = arguments["divisors"]
+		row.divisors = divisors_arg
 		row.skip_in_tests = !!arguments["skip_in_tests"]
 		row.amount = arguments["amount"]
 		row.range = arguments["range"]
 		row.chance = arguments["chance"]
-		row.blast = arguments["blast"]
+		var/list/blast_arg = arguments["blast"]
+		row.blast = blast_arg
 		row.delay = arguments["delay"]
 		row.handler = arguments["handler"]
 		row.audit = arguments["audit"]
 		row.strength = arguments["strength"]
 		row.fire_sfx = arguments["fire_sfx"]
-		row.ranges = arguments["ranges"]
+		var/list/ranges_arg = arguments["ranges"]
+		row.ranges = ranges_arg
 		row.direction = arguments["direction"]
 		row.pulses = arguments["pulses"]
 		row.empties = !!arguments["empties"]
-		row.gases = arguments["gases"]
+		var/list/gases_arg = arguments["gases"]
+		row.gases = gases_arg
 		row.scale_by_made = !!arguments["scale_by_made"]
 		row.temperature = arguments["temperature"]
-		row.hotspot = arguments["hotspot"]
+		var/list/hotspot_arg = arguments["hotspot"]
+		row.hotspot = hotspot_arg
 		row.line_of_sight = !!arguments["line_of_sight"]
 		row.floors_only = !!arguments["floors_only"]
 		row.consumes = arguments["consumes"]
 		row.mood = arguments["mood"]
 		row.edit = arguments["edit"]
-		row.levels = arguments["levels"]
-		row.symptoms = arguments["symptoms"]
+		var/list/levels_arg = arguments["levels"]
+		row.levels = levels_arg
+		var/list/symptoms_arg = arguments["symptoms"]
+		row.symptoms = symptoms_arg
 		row.sfx_volume = arguments["sfx_volume"]
 		var/body_effect = arguments["body_effect"]
-		row.body_effects = islist(body_effect) ? body_effect : (body_effect ? list(body_effect) : null)
+		if(islist(body_effect))
+			row.body_effects = body_effect
+		else if(body_effect)
+			row.body_effects = list(body_effect)
 		row.lasts = arguments["lasts"]
 		row.mob_type = arguments["mob_type"] || /mob/living
-		row.statuses = arguments["statuses"]
+		var/list/statuses_arg = arguments["statuses"]
+		row.statuses = statuses_arg
 		row.flash = !!arguments["flash"]
-		row.mends = arguments["mends"]
+		var/list/mends_arg = arguments["mends"]
+		row.mends = mends_arg
 		row.mend_amount = arguments["mend_amount"]
-		row.poison = arguments["poison"]
+		var/list/poison_arg = arguments["poison"]
+		row.poison = poison_arg
 		row.tell_each = arguments["tell_each"]
 		row.sparks = arguments["sparks"]
 		row.joules = arguments["joules"]
-		row.slime_damage = arguments["slime_damage"]
+		var/list/slime_damage_arg = arguments["slime_damage"]
+		row.slime_damage = slime_damage_arg
 		row.distance = arguments["distance"]
 		row.freeze = !!arguments["freeze"]
 		if(kind == XFORM_FX_WAVE && (!isnum(row.range) || !(length(row.statuses) || length(row.mends) || length(row.poison) || row.tell_each)))
@@ -201,7 +215,7 @@
 	return rows
 
 /// Runs every sets_off() row of `X` for a step of `holder` that made `made`. Called by xform_effects().
-/proc/xform_run_effects(datum/xform/X, datum/reagents/holder, made, datum/owner)
+/proc/xform_run_effects(datum/xform/X, datum/reagents/holder, made as num, datum/owner) as null
 	for(var/datum/xform_effect/row as anything in X.effect_rows)
 #ifdef UNIT_TESTS
 		if(row.skip_in_tests)
@@ -228,7 +242,7 @@
 					holder.clear_reagents()
 			if(XFORM_FX_FOAM)
 				if(row.tell)
-					for(var/mob/M in viewers(5, location))
+					for(var/mob/M in exterior_viewers(5, location))
 						to_chat(M, span_warning(row.tell))
 				var/datum/effect/effect/system/foam_spread/s = new()
 				s.set_up(isnull(row.amount) ? made : row.amount, location, holder, row.variant)
@@ -266,7 +280,7 @@
 					xform_play_sfx(subject, row.sfx, row.sfx_volume)
 				after(subject, row.delay, GLOBAL_PROC_REF(xform_later_fire), with = list(subject, row.handler))
 			if(XFORM_FX_AREA)
-				for(var/mob/living/L in range(row.range, subject))
+				for(var/mob/living/L in exterior_range(row.range, subject))
 					for(var/effect_path in row.body_effects)
 						L.apply_body_effect(effect_path, row.lasts, subject) // the extract is the origin: the old tails passed the rule, which a body effect refuses (an origin is an atom)
 			if(XFORM_FX_EMP)
@@ -293,7 +307,7 @@
 				xform_effect_slick(subject, row)
 
 /// The kinds that need no vessel (a fixed EMP, a lightning strike, a radiation pulse): the audit line, message and sound now, then the effect now or `delay` later.
-/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
+/proc/xform_effect_timed(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null) as null
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.tell)
@@ -306,7 +320,7 @@
 		xform_effect_fire(subject, row, made, holder)
 
 /// Does the effect of a timed row on `subject`: the EMP, the strike or the pulse.
-/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null)
+/proc/xform_effect_fire(atom/subject, datum/xform_effect/row, made = 0 as num, datum/reagents/holder = null) as null
 	if(!subject || QDELETED(subject))
 		return
 	var/turf/location = get_turf(subject)
@@ -328,7 +342,7 @@
 				pull.start()
 #endif
 			else
-				for(var/thing in orange(row.range, location))
+				for(var/thing in exterior_orange(row.range, location))
 					var/atom/movable/AM = thing
 					if(!ismovable(thing) || istype(thing, /obj/effect/overlay))
 						continue
@@ -340,12 +354,12 @@
 			if(row.empties)
 				holder?.clear_reagents()
 		if(XFORM_FX_BURN)
-			var/list/targets = list()
+			var/list/targets /*: list(/turf/simulated) */ = list()
 			if(row.line_of_sight)
-				for(var/turf/simulated/T in view(row.range, location))
+				for(var/turf/simulated/T in exterior_seen(row.range, location))
 					targets += T
 			else
-				for(var/turf/simulated/T in range(row.range, location))
+				for(var/turf/simulated/T in exterior_range(row.range, location))
 					targets += T
 			for(var/turf/simulated/target_turf as anything in targets)
 				if(row.floors_only && !istype(target_turf, /turf/simulated/floor))
@@ -359,42 +373,25 @@
 	if(row.fire_sfx)
 		xform_play_sfx(subject, row.fire_sfx, row.sfx_volume)
 
-/// XFORM_FX_MOOD: calms or enrages the slimes the subject can see, and slime-bodied people. A player slime always keeps free will.
-/proc/xform_effect_mood(atom/subject, datum/xform_effect/row)
+/// XFORM_FX_MOOD: calms or enrages the slimes the subject can see, and slime-bodied people (feel_slime_mood_wave(), implemented by the slime
+/// and the human in content). What is seen is exterior_seen(): through a seam of the exterior route, BYOND's view() off one.
+/proc/xform_effect_mood(atom/subject, datum/xform_effect/row) as null
 	var/turf/location = get_turf(subject)
 	var/calm = row.mood == MOOD_CALM
-	for(var/mob/living/simple_mob/slime/S in view(location))
-		if(S.stat)
-			continue
-		if(istype(S, /mob/living/simple_mob/slime/xenobio))
-			var/mob/living/simple_mob/slime/xenobio/X = S
-			if(X.harmless)
-				continue
-			if(!X.client)
-				if(calm)
-					X.relax()
-				else
-					X.enrage()
-		if(calm)
-			S.remove_body_effect(/datum/body_effect/berserk)
-		else
-			S.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
-		if(S.client)
-			to_chat(S, span_warning(calm ? "An intense wave of relaxing calm is felt from inside, but you remain in control of yourself." : "An intense wave of rage is felt from inside, but you remain in control of yourself."))
-	for(var/mob/living/carbon/human/H in view(location))
-		if(H.species?.is_slime_bodied)
-			if(calm)
-				H.remove_body_effect(/datum/body_effect/berserk)
-			else
-				H.apply_body_effect(/datum/body_effect/berserk, 30 SECONDS)
-			to_chat(H, span_warning(calm ? "An intense wave of relaxing calm is felt from inside, but you remain in control of yourself." : "An intense wave of rage is felt from inside, but you remain in control of yourself."))
+	for(var/mob/living/L in exterior_seen(location))
+		L.feel_slime_mood_wave(calm)
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 	if(row.sfx)
 		xform_play_sfx(subject, row.sfx, row.sfx_volume)
 
+/// A slime-calming or slime-enraging wave (XFORM_FX_MOOD) reaches this mob: `calm` TRUE calms, FALSE enrages. Nothing for most mobs; a slime
+/// and a slime-bodied person implement it (code/content/). A player slime always keeps free will.
+/mob/living/proc/feel_slime_mood_wave(calm as num) as null
+	return
+
 /// XFORM_FX_CONTAGION: edits the engineered contagion carried in the blood of `holder`, if there is any.
-/proc/xform_effect_contagion(datum/reagents/holder, datum/xform_effect/row)
+/proc/xform_effect_contagion(datum/reagents/holder, datum/xform_effect/row) as null
 	var/datum/reagent/blood/B = locate_in_list(holder.reagent_list, /datum/reagent/blood)
 	if(!B || !B.data)
 		return
@@ -415,37 +412,37 @@
 
 /// An XFORM_FX_LATER effect's delay is over: its handler (a GLOBAL_PROC_REF carried as a sets_off() part argument, so read at
 /// run time and called through the guard) runs on the subject.
-/proc/xform_later_fire(atom/subject, handler)
+/proc/xform_later_fire(atom/subject, handler /*: /proc|text */) as null
 	if(QDELETED(subject))
 		return
 	call_global_named(handler, list(subject))
 
 /// Plays a sound at `volume_mult` times its usual volume (null: the usual volume).
-/proc/xform_play_sfx(atom/subject, sfx, volume_mult = null)
+/proc/xform_play_sfx(atom/subject, sfx as text, volume_mult = null as num) as null
 	play_sfx(subject, sfx, isnull(volume_mult) ? 1 : volume_mult)
 
 /// The audit line every area kind writes, when its row names one.
-/proc/xform_effect_audit(atom/subject, datum/xform_effect/row)
+/proc/xform_effect_audit(atom/subject, datum/xform_effect/row) as null
 	if(row.audit)
 		log_and_message_admins("[row.audit] has been activated in [get_area(subject)].  Last fingerprints: [subject.forensic_data?.get_lastprint()]", null)
 
 /// XFORM_FX_WAVE: something done to every mob of `mob_type` around the subject (in range, or in view with line_of_sight), scaled by its distance through
 /// the status rows: flash powder's flash and stun, a heal pulse, a cloud of lingering poison.
-/proc/xform_effect_wave(atom/subject, datum/xform_effect/row)
+/proc/xform_effect_wave(atom/subject, datum/xform_effect/row) as null
 	var/turf/location = get_turf(subject)
 	if(!location)
 		return
 	xform_effect_audit(subject, row)
 	if(row.sparks)
 		fx_sparks(location, row.sparks)
-	var/list/reached = row.line_of_sight ? viewers(row.range, location) : range(row.range, location)
+	var/list/reached /*: list(/atom|/mob) */ = row.line_of_sight ? exterior_viewers(row.range, location) : exterior_range(row.range, location)
 	var/hits = 0
 	for(var/mob/living/L in reached)
 		if(!istype(L, row.mob_type))
 			continue
 		var/list/band = null
 		if(length(row.statuses))
-			var/dist = get_dist(L, location)
+			var/dist = exterior_dist(L, location)
 			for(var/list/candidate as anything in row.statuses)
 				if(dist <= candidate[1])
 					band = candidate
@@ -474,13 +471,14 @@
 
 /// XFORM_FX_THERMAL: a heat wave or a cold snap. Each human in sight of the subject (unblocked, lit or not) on a simulated floor is pushed toward the extreme by what its protection lets
 /// through, a slime takes the cold, and the subject's air takes `joules`.
-/proc/xform_effect_thermal(atom/subject, datum/xform_effect/row)
-	var/turf/simulated/T = get_turf(subject)
-	if(!istype(T))
+/proc/xform_effect_thermal(atom/subject, datum/xform_effect/row) as null
+	var/turf/base_turf = get_turf(subject)
+	if(!istype(base_turf, /turf/simulated))
 		return
+	var/turf/simulated/T = base_turf
 	xform_effect_audit(subject, row)
 	var/cold = row.direction == THERMAL_COLD
-	for(var/mob/living/L in hearers(world.view, T)) // the walls stop the wave, the dark does not
+	for(var/mob/living/L in exterior_hearers(world.view, T)) // the walls stop the wave, the dark does not
 		if(!istype(get_turf(L), /turf/simulated))
 			continue
 		if(cold && length(row.slime_damage) && istype(L, /mob/living/simple_mob/slime))
@@ -516,12 +514,12 @@
 		xform_play_sfx(T, row.sfx, row.sfx_volume)
 
 /// XFORM_FX_SCATTER: every mob in range of the subject is unbuckled and thrown to a random turf within `distance`, with sparks where it was and where it lands.
-/proc/xform_effect_scatter(atom/subject, datum/xform_effect/row)
+/proc/xform_effect_scatter(atom/subject, datum/xform_effect/row) as null
 	var/turf/location = get_turf(subject)
 	if(!location)
 		return
 	xform_effect_audit(subject, row)
-	for(var/mob/living/M in range(row.range, location))
+	for(var/mob/living/M in exterior_range(row.range, location))
 		var/atom/movable/seat = M.buckled_to()
 		if(seat)
 			seat.unbuckle_mob()
@@ -530,7 +528,7 @@
 		fx_sparks(M.loc, 3, FALSE)
 
 /// XFORM_FX_SLICK: every simulated turf in range of the subject is made wet (and frozen with `freeze`).
-/proc/xform_effect_slick(atom/subject, datum/xform_effect/row)
+/proc/xform_effect_slick(atom/subject, datum/xform_effect/row) as null
 	var/turf/location = get_turf(subject)
 	if(!location)
 		return

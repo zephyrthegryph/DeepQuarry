@@ -68,7 +68,7 @@
 /datum/surgical_step/rebreak_bone/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
 	return !!crooked_fracture(target, part)
 
-/datum/surgical_step/rebreak_bone/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/rebreak_bone/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num)
 	. = list()
 	var/datum/affliction/malunion/M = crooked_fracture(target, part)
 	if(M)

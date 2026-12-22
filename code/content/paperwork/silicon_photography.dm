@@ -19,12 +19,12 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 	name = "Drone photo camera"
 
 
-/obj/item/camera/siliconcam/proc/injectaialbum(obj/item/photo/p, sufix = "") //stores image information to a list similar to that of the datacore
+/obj/item/camera/siliconcam/proc/injectaialbum(obj/item/photo/p, sufix = "" as text) as null //stores image information to a list similar to that of the datacore
 	move_into(src, nameof(src.aipictures), p)
 	photos_taken++
 	p.name = "Image [photos_taken][sufix]"
 
-/obj/item/camera/siliconcam/proc/injectmasteralbum(mob/user, obj/item/photo/p) //stores image information to a list similar to that of the datacore
+/obj/item/camera/siliconcam/proc/injectmasteralbum(mob/user, obj/item/photo/p) as null //stores image information to a list similar to that of the datacore
 	var/mob/living/silicon/robot/C = user
 	if(C.connected_ai)
 		C.connected_ai.aiCamera.injectaialbum(p.copy(1), " (synced from [C.name])")
@@ -36,15 +36,15 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 	injectaialbum(p)
 
 /// The names of the saved pictures `user` can pick from (the question's choices).
-/obj/item/camera/siliconcam/proc/picture_names(mob/user)
+/obj/item/camera/siliconcam/proc/picture_names(mob/user) as /list /*returns: list(text)*/
 	var/obj/item/camera/siliconcam/cam = getsource(user)
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/obj/item/photo/t in cam.aipictures)
 		names += t.name
 	return names
 
 /// The saved picture named `picked_name` (the answer to the question picture_names() offered), or null.
-/obj/item/camera/siliconcam/proc/selectpicture(mob/user, picked_name, obj/item/camera/siliconcam/cam)
+/obj/item/camera/siliconcam/proc/selectpicture(mob/user, picked_name, obj/item/camera/siliconcam/cam) as /obj/item/photo
 	if(!cam)
 		cam = getsource(user)
 
@@ -57,23 +57,23 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 		if(q.name == picked_name)
 			return q
 
-/obj/item/camera/siliconcam/proc/viewpictures(mob/user)
+/obj/item/camera/siliconcam/proc/viewpictures(mob/user) as null
 	open_album_choice(user, null, "view")
 
-/obj/item/camera/siliconcam/proc/deletepicture(mob/user, obj/item/camera/siliconcam/cam)
+/obj/item/camera/siliconcam/proc/deletepicture(mob/user, obj/item/camera/siliconcam/cam) as null
 	open_album_choice(user, cam, "delete")
 
-/obj/item/camera/siliconcam/proc/open_album_choice(mob/user, obj/item/camera/siliconcam/cam, album_action)
+/obj/item/camera/siliconcam/proc/open_album_choice(mob/user, obj/item/camera/siliconcam/cam, album_action as text) as null
 	var/obj/item/camera/siliconcam/source_cam = cam || getsource(user)
 	if(!length(source_cam.aipictures))
 		to_chat(user, span_userdanger("No images saved"))
 		return
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/obj/item/photo/photo in source_cam.aipictures)
 		names += photo.name
 	open_request(src, /datum/prompt/choice/silicon_album, PROC_REF(album_choice_entered), answerer = user, subject = cam, choices = names, album_action = album_action, captured = list("explicit_camera" = !isnull(cam)))
 
-/obj/item/camera/siliconcam/proc/album_choice_entered(datum/act/request/A)
+/obj/item/camera/siliconcam/proc/album_choice_entered(datum/act/request/A) as null
 	var/datum/prompt/choice/silicon_album/ask = A.request
 	if(!A.answer)
 		if(ask.last_error == "not local")
@@ -99,15 +99,15 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 	title = "Picture Choice"
 	timeout = 0
 	recheck_on_open = TRUE
-	var/album_action
+	var/album_action //: text|null
 
-/datum/prompt/choice/silicon_album/proc/album_source()
+/datum/prompt/choice/silicon_album/proc/album_source() as /atom
 	if(captured["explicit_camera"])
 		return subject
 	var/obj/item/camera/siliconcam/camera = owner
 	return camera.getsource(answerer)
 
-/datum/prompt/choice/silicon_album/proc/selected_picture()
+/datum/prompt/choice/silicon_album/proc/selected_picture() as /obj/item/photo
 	if(!value)
 		return null
 	var/obj/item/camera/siliconcam/source_cam = album_source()
@@ -132,17 +132,17 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 	var/mob/living/silicon/ai = user
 	return ai.TurfAdjacent(T)
 
-/obj/item/camera/siliconcam/proc/toggle_camera_mode(mob/user)
+/obj/item/camera/siliconcam/proc/toggle_camera_mode(mob/user) as null
 	if(in_camera_mode)
 		camera_mode_off(user)
 	else
 		camera_mode_on(user)
 
-/obj/item/camera/siliconcam/proc/camera_mode_off(mob/user)
+/obj/item/camera/siliconcam/proc/camera_mode_off(mob/user) as null
 	src.in_camera_mode = 0
 	to_chat(user, span_infoplain(span_bold("Camera Mode deactivated")))
 
-/obj/item/camera/siliconcam/proc/camera_mode_on(mob/user)
+/obj/item/camera/siliconcam/proc/camera_mode_on(mob/user) as null
 	src.in_camera_mode = 1
 	to_chat(user, span_infoplain(span_bold("Camera Mode activated")))
 
@@ -153,37 +153,37 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 /obj/item/camera/siliconcam/robot_camera/printpicture(mob/user, obj/item/photo/p)
 	injectmasteralbum(user, p)
 
-/mob/living/silicon/ai/proc/take_image()
+/mob/living/silicon/ai/proc/take_image() as null
 
 	if(aiCamera)
 		aiCamera.toggle_camera_mode(src)
 
-/mob/living/silicon/ai/proc/view_images()
+/mob/living/silicon/ai/proc/view_images() as null
 
 	if(aiCamera)
 		aiCamera.viewpictures(src)
 
-/mob/living/silicon/ai/proc/delete_images()
+/mob/living/silicon/ai/proc/delete_images() as null
 
 	if(aiCamera)
 		aiCamera.deletepicture(src)
 
-/mob/living/silicon/robot/proc/take_image()
+/mob/living/silicon/robot/proc/take_image() as null
 
 	if(aiCamera)
 		aiCamera.toggle_camera_mode(src)
 
-/mob/living/silicon/robot/proc/view_images()
+/mob/living/silicon/robot/proc/view_images() as null
 
 	if(aiCamera)
 		aiCamera.viewpictures(src)
 
-/mob/living/silicon/robot/proc/delete_images()
+/mob/living/silicon/robot/proc/delete_images() as null
 
 	if(aiCamera)
 		aiCamera.deletepicture(src)
 
-/obj/item/camera/siliconcam/proc/getsource(mob/user)
+/obj/item/camera/siliconcam/proc/getsource(mob/user) as /obj/item/camera/siliconcam
 	if(isAI(src.loc))
 		return src
 
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/item/camera/siliconcam)
 	return Cinfo
 
 /// The pictures a silicon can attach, by name (the choices of the op question that asks which one).
-/mob/living/silicon/proc/picture_choices()
+/mob/living/silicon/proc/picture_choices() as /list /*returns: list(text)*/
 	if(!aiCamera)
 		return list()
 	return aiCamera.picture_names(src)

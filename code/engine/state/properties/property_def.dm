@@ -40,7 +40,7 @@
 	max_value = 1
 
 /// Format a numeric property in its declared unit, preserving refusal text.
-/proc/format_measure(value, unit)
+/proc/format_measure(value, unit as text) as text
 	if(isnull(value))
 		return "unknown"
 	var/text = "[round(value, 0.01)]"

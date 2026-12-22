@@ -10,13 +10,13 @@
 	/// from outcome_duration so a money threshold is never read as a time.
 	var/minimum_allocation = 0 as num
 	var/outcome_variant = "standard" as text
-	var/list/personal_side_definitions
+	var/list/personal_side_definitions //: list(text)
 
 /datum/contract/outcome/on_accepted(mob/living/user, atom/source)
 	. = ..()
 	offer_linked_personal_contracts(user)
 
-/datum/contract/outcome/proc/personal_offer_context(definition_id)
+/datum/contract/outcome/proc/personal_offer_context(definition_id as text) as /list /*returns: list(text = num|text)*/
 	return list(
 		"parent_contract_id" = id,
 		"parent_definition_id" = src.definition_id,
@@ -28,17 +28,17 @@
 		"outcome_variant" = outcome_variant,
 	)
 
-/datum/contract/outcome/proc/offer_linked_personal_contracts(mob/living/accepting_user)
+/datum/contract/outcome/proc/offer_linked_personal_contracts(mob/living/accepting_user) as null
 	if(!length(personal_side_definitions))
 		return
 	for(var/side_definition_id in personal_side_definitions)
 		offer_linked_personal_contract(side_definition_id, accepting_user)
 
-/datum/contract/outcome/proc/offer_linked_personal_contract(side_definition_id, mob/living/accepting_user, excluded_account = 0)
+/datum/contract/outcome/proc/offer_linked_personal_contract(side_definition_id as text, mob/living/accepting_user, excluded_account = 0 as num) as num
 	var/datum/contract_definition/personal_outcome/definition = contracts_definitions()[side_definition_id]
 	if(!istype(definition) || !(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
-	var/list/eligible_players = list()
+	var/list/eligible_players /*: list(/mob/living) */ = list()
 	var/lowest_live_count
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if((!player.client && !contract_unit_test_mode()) || player.stat == DEAD || department_for_mob(player) != department)
@@ -46,7 +46,7 @@
 		var/datum/money_account/account = contract_account_for_mob(player)
 		if(!account || account.account_number == excluded_account)
 			continue
-		var/list/context = personal_offer_context(side_definition_id)
+		var/list/context /*: list(text = num|text) */ = personal_offer_context(side_definition_id)
 		context["owner_account"] = account.account_number
 		if(!definition.is_available(context))
 			continue
@@ -60,7 +60,7 @@
 		return FALSE
 	var/mob/living/selected = pick(eligible_players)
 	var/datum/money_account/selected_account = contract_account_for_mob(selected)
-	var/list/selected_context = personal_offer_context(side_definition_id)
+	var/list/selected_context /*: list(text = num|text) */ = personal_offer_context(side_definition_id)
 	selected_context["owner_account"] = selected_account.account_number
 	selected_context["offer_kind"] = CONTRACT_OFFER_OPPORTUNITY
 	var/offer_key = "linked:[side_definition_id]:[id]:[selected_account.account_number]"
@@ -69,14 +69,14 @@
 		to_chat(selected, span_notice("A private counter-offer related to [title] is now available on your PDA."))
 	return TRUE
 
-/proc/contract_personal_live_count(account_number)
+/proc/contract_personal_live_count(account_number as num) as num
 	var/count = 0
 	for(var/datum/contract/contract in contracts_offered_contracts() + contracts_active_contracts() + contracts_grace_contracts())
 		if(contract.scope == CONTRACT_SCOPE_PERSONAL && contract.owner_account_number == account_number)
 			count++
 	return count
 
-/proc/contract_mob_for_account(account_number) as /mob/living
+/proc/contract_mob_for_account(account_number as num) as /mob/living
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(contract_account_for_mob(player)?.account_number == account_number)
 			return player
@@ -84,7 +84,7 @@
 /// Reputation affects the actual offered terms rather than merely decorating
 /// the UI. Trusted stations receive progressively better compensation; poor
 /// standing leaves the contract available but adds a risk discount.
-/proc/apply_contract_standing_terms(datum/contract/contract)
+/proc/apply_contract_standing_terms(datum/contract/contract) as null
 	if(!contract?.issuer_faction)
 		return
 	var/station_standing = get_station_faction_reputation(contract.issuer_faction)
@@ -107,7 +107,7 @@
 	if(percent)
 		contract.reward = max(0, round(contract.reward * (100 + percent) / 100))
 
-/proc/apply_personal_contract_standing_terms(datum/contract/contract)
+/proc/apply_personal_contract_standing_terms(datum/contract/contract) as null
 	if(!contract?.issuer_faction || !contract.owner_account_number)
 		return
 	var/mob/living/owner = contract_mob_for_account(contract.owner_account_number)
@@ -121,7 +121,7 @@
 	if(percent)
 		contract.reward = max(0, round(contract.reward * (100 + percent) / 100))
 
-/proc/add_contract_payout_negotiation(datum/contract/contract)
+/proc/add_contract_payout_negotiation(datum/contract/contract) as null
 	var/minor_shift = max(50, round(contract.reward * 0.05))
 	var/major_shift = max(100, round(contract.reward * 0.15))
 	var/combined_shift = minor_shift + major_shift
@@ -132,7 +132,7 @@
 	distribution.add_option(make_contract_clause_option("station", "Fund station reserves", "Keep most of the flexible funding in the station account.", combined_shift, -major_shift, -minor_shift, 4, -2, -1))
 	contract.add_negotiation_clause(distribution)
 
-/proc/configure_outcome_negotiations(datum/contract/contract, deadline = 40 MINUTES, include_schedule = TRUE)
+/proc/configure_outcome_negotiations(datum/contract/contract, deadline = 40 MINUTES as num, include_schedule = TRUE as num) as null
 	contract.station_share = 0.2
 	contract.department_share = 0.6
 	contract.contributor_share = 0.2
@@ -161,7 +161,7 @@ CAPABILITIES(/datum/contract/outcome/engine_performance)
 	if(!performance_requirement)
 		return
 	var/profile = negotiated_effect("engine_output_profile", "rated")
-	var/list/stages
+	var/list/stages /*: list(list(text = num|text)) */
 	switch(profile)
 		if("assured")
 			primary_target = 600
@@ -188,7 +188,7 @@ CAPABILITIES(/datum/contract/outcome/engine_performance)
 				list("label" = "Maximum output", "threshold" = 800, "unit" = "EER", "duration" = 75 SECONDS),
 			)
 	if(stage_duration_override > 0)
-		for(var/list/stage as anything in stages)
+		for(var/list/stage /*: list(text = num|text) */ as anything in stages)
 			stage["duration"] = stage_duration_override
 	performance_requirement.set_stages(stages)
 	performance_requirement.filter.set_number_requirement("integrity", CONTRACT_EVIDENCE_COMPARE_AT_LEAST, secondary_target)
@@ -199,7 +199,7 @@ CAPABILITIES(/datum/contract/outcome/engine_performance)
 /// the public contract but reward a materially different use of station time,
 /// inventory, or policy. Faction standing gates who receives sensitive offers.
 /datum/contract/personal_outcome
-	var/linked_parent_id
+	var/linked_parent_id //: text|null
 
 /datum/contract/personal_outcome/complete()
 	// Personal opportunities are incentives, not hidden global vetoes. A parent
@@ -208,10 +208,10 @@ CAPABILITIES(/datum/contract/outcome/engine_performance)
 	// invalidate otherwise successful public work.
 	return ..()
 
-/proc/configure_personal_outcome(datum/contract/personal_outcome/contract, list/context, deadline = 25 MINUTES)
-	contract.owner_account_number = context?["owner_account"]
-	contract.linked_parent_id = context?["parent_contract_id"]
-	contract.department = context?["department"]
+/proc/configure_personal_outcome(datum/contract/personal_outcome/contract, list/context /*: list(text = json|path|/datum) */, deadline = 25 MINUTES as num) as null
+	contract.owner_account_number = num_or_null(context?["owner_account"])
+	contract.linked_parent_id = text_or_null(context?["parent_contract_id"])
+	contract.department = text_or_null(context?["department"])
 	contract.station_share = 0
 	contract.department_share = 0
 	contract.contributor_share = 1

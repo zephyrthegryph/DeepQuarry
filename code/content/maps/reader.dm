@@ -63,24 +63,24 @@
 #define MAP_TGM "tgm"
 #define MAP_UNKNOWN "unknown"
 
-GLOBAL_LIST_EMPTY(cached_maps) // ALLOW(cache): parsed-map store, needs special eviction
+GLOBAL_LIST_EMPTY(cached_maps) /* ALLOW(cache): parsed-map store, needs special eviction */ //: list(text = /datum/parsed_map)
 
 /// A parsed map is cached for the whole round (GLOB.cached_maps): nothing deletes one, so it counts as never-deleted. A parse nobody caches
 /// (a working copy, or one made only for its size) is a /datum/parsed_map/working: owned by whoever uses it, and deleted with it.
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 
-/datum/parsed_map/working/lifecycle_keep(force)
+/datum/parsed_map/working/lifecycle_keep(force as num)
 	return FALSE
 
 /datum/grid_set
-	var/xcrd
-	var/ycrd
-	var/zcrd
-	var/gridLines
+	var/xcrd as num|null
+	var/ycrd as num|null
+	var/zcrd as num|null
+	var/gridLines //: list(text = json)|null
 
 /datum/parsed_map
-	var/original_path
-	var/map_format
+	var/original_path //: text|null
+	var/map_format //: text|null
 	/// The length of a key in this file. This is promised by the standard to be static
 	var/key_len = 0 as num
 	/// The length of a line in this file. Not promised by dmm but standard dmm uses it, so we can trust it
@@ -89,21 +89,21 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 	var/expanded_y = FALSE as num
 	/// If we've expanded world.maxy
 	var/expanded_x = FALSE as num
-	var/list/grid_models = list() // ALLOW(instance_list): d: map parser state, filled on parse
-	var/list/gridSets = list() // ALLOW(instance_list): d: map parser state, filled on parse
+	var/list/grid_models = list() /* ALLOW(instance_list): d: map parser state, filled on parse */ //: list(text = text)
+	var/list/gridSets = list() /* ALLOW(instance_list): d: map parser state, filled on parse */ //: list(/datum/grid_set)
 	/// List of area types we've loaded AS A PART OF THIS MAP
 	/// We do this to allow non unique areas, so we'll only load one per map
 	var/list/area/loaded_areas
 
-	var/list/modelCache
+	var/list/modelCache //: record(space = text|null, * = tuple(list(path), list(list(text = json|path|/file)|null)))
 
 	/// Unoffset bounds. Null on parse failure.
-	var/list/parsed_bounds
+	var/list/parsed_bounds //: list(num)
 	/// Offset bounds. Same as parsed_bounds until load().
-	var/list/bounds
+	var/list/bounds //: list(num)
 
 	///any turf in this list is skipped inside of build_coordinate. Lazy assoc list
-	var/list/turf_blacklist
+	var/list/turf_blacklist //: list(/turf = num)
 
 	// raw strings used to represent regexes more accurately
 	// '' used to avoid confusing syntax highlighting
@@ -120,7 +120,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 
 	// The cursor of a chunked load and of a chunked model-cache build (load_begin(), load_chunk(), build_cache()):
 	// what the old per-cell loops kept in locals, so a load can stop between two cells and carry on.
-	var/tmp/ps_text
+	var/tmp/ps_text //: text|null
 	var/tmp/ps_index = 1 as num
 	var/tmp/ps_x_lower = -INFINITY as num
 	var/tmp/ps_x_upper = INFINITY as num
@@ -134,7 +134,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 	var/tmp/cache_space_set = FALSE as num
 	var/tmp/pl_paused = FALSE as num
 	/// The running chunk's plan in a load placed at a location: list(turf -> final path, turf -> preload attributes, rows of contents to create).
-	var/tmp/list/pl_plan
+	var/tmp/list/pl_plan //: tuple(list(/turf = path), list(/turf = list(text = json|path|/file)), list(tuple(/turf, list(path), list(list(text = json|path|/file)|null), num)))
 	var/tmp/pl_result = TRUE as num
 	var/tmp/pl_no_changeturf = FALSE as num
 	var/tmp/pl_place_on_top = FALSE as num
@@ -147,7 +147,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 	var/tmp/pl_row = 0 as num
 	var/tmp/pl_row_end = 0 as num
 	var/tmp/pl_tpos = 0 as num
-	var/tmp/pl_space_key
+	var/tmp/pl_space_key //: text|null
 	var/tmp/pl_z_lower = 0 as num
 	var/tmp/pl_z_upper = 0 as num
 	var/tmp/pl_z_offset = 0 as num
@@ -183,7 +183,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/parsed_map)
 CAPABILITIES(/datum/parsed_map)
 	owns_many(nameof(gridSets))
 
-/datum/parsed_map/proc/copy()
+/datum/parsed_map/proc/copy() as /datum/parsed_map
 	// Avoids duped work just in case
 	build_cache()
 	var/datum/parsed_map/newfriend = new /datum/parsed_map/working()
@@ -226,22 +226,22 @@ CAPABILITIES(/datum/parsed_map)
  * - new_z: If true, a new z level will be created for the map
  */
 /proc/load_map(
-	dmm_file,
-	x_offset = 0,
-	y_offset = 0,
-	z_offset = 0,
-	crop_map = FALSE,
-	measure_only = FALSE,
-	no_changeturf = FALSE,
-	x_lower = -INFINITY,
-	x_upper = INFINITY,
-	y_lower = -INFINITY,
-	y_upper = INFINITY,
-	z_lower = -INFINITY,
-	z_upper = INFINITY,
-	place_on_top = FALSE,
-	new_z = FALSE,
-)
+	dmm_file /*: /file|text */,
+	x_offset /*: num */ = 0,
+	y_offset /*: num */ = 0,
+	z_offset /*: num */ = 0,
+	crop_map /*: num */ = FALSE,
+	measure_only /*: num */ = FALSE,
+	no_changeturf /*: num */ = FALSE,
+	x_lower /*: num */ = -INFINITY,
+	x_upper /*: num */ = INFINITY,
+	y_lower /*: num */ = -INFINITY,
+	y_upper /*: num */ = INFINITY,
+	z_lower /*: num */ = -INFINITY,
+	z_upper /*: num */ = INFINITY,
+	place_on_top /*: num */ = FALSE,
+	new_z /*: num */ = FALSE,
+) as /datum/parsed_map
 	if(!(dmm_file in GLOB.cached_maps))
 		GLOB.cached_maps[dmm_file] = new /datum/parsed_map(dmm_file)
 
@@ -252,7 +252,7 @@ CAPABILITIES(/datum/parsed_map)
 	return parsed_map
 
 /// Parse a map, possibly cropping it.
-/datum/parsed_map/New(tfile, x_lower = -INFINITY, x_upper = INFINITY, y_lower = -INFINITY, y_upper=INFINITY, z_lower = -INFINITY, z_upper=INFINITY, measureOnly=FALSE)
+/datum/parsed_map/New(tfile /*: /file|text */, x_lower /*: num */ = -INFINITY, x_upper /*: num */ = INFINITY, y_lower /*: num */ = -INFINITY, y_upper /*: num */=INFINITY, z_lower /*: num */ = -INFINITY, z_upper /*: num */=INFINITY, measureOnly=FALSE as num)
 	// This proc sleeps for like 6 seconds. why?
 	// Is it file accesses? if so, can those be done ahead of time, async to save on time here? I wonder.
 	// Love ya :)
@@ -264,22 +264,23 @@ CAPABILITIES(/datum/parsed_map)
 	parse_finish()
 
 /// Starts parsing `tfile` (a file or the map text). FALSE when there is nothing to parse (no text: a blank datum).
-/datum/parsed_map/proc/parse_begin(tfile, x_lower = -INFINITY, x_upper = INFINITY, y_lower = -INFINITY, y_upper=INFINITY, z_lower = -INFINITY, z_upper=INFINITY, measureOnly=FALSE)
+/datum/parsed_map/proc/parse_begin(tfile /*: /file|text */, x_lower = -INFINITY as num, x_upper = INFINITY as num, y_lower = -INFINITY as num, y_upper=INFINITY as num, z_lower = -INFINITY as num, z_upper=INFINITY as num, measureOnly=FALSE as num) as num
 	if(isfile(tfile))
 		original_path = "[tfile]"
-		tfile = file2text(tfile)
-	else if(isnull(tfile))
+		ps_text = file2text(tfile)
+	else if(istext(tfile))
+		ps_text = tfile
+	else
 		// create a new datum without loading a map
 		return FALSE
 
 	src.bounds = parsed_bounds = list(1.#INF, 1.#INF, 1.#INF, -1.#INF, -1.#INF, -1.#INF)
 
-	if(findtext(tfile, matches_tgm))
+	if(findtext(ps_text, matches_tgm))
 		map_format = MAP_TGM
 	else
 		map_format = MAP_DMM // Fallback
 
-	ps_text = tfile
 	ps_index = 1
 	ps_x_lower = x_lower
 	ps_x_upper = x_upper
@@ -292,7 +293,7 @@ CAPABILITIES(/datum/parsed_map)
 
 /// Parses up to `matches` more models and coordinate blocks (`yield`: CHECK_TICK between them, for a sync parse).
 /// TRUE while text remains.
-/datum/parsed_map/proc/parse_step(matches, yield = FALSE)
+/datum/parsed_map/proc/parse_step(matches as num, yield = FALSE as num) as num
 	// lists are structs don't you know :)
 	var/list/bounds = src.bounds
 	var/list/grid_models = src.grid_models
@@ -356,7 +357,7 @@ CAPABILITIES(/datum/parsed_map)
 			bounds[MAP_MINZ] = min(bounds[MAP_MINZ], curr_z)
 			bounds[MAP_MAXZ] = max(bounds[MAP_MAXZ], curr_z)
 
-			var/list/gridLines = splittext(regexOutput[6], "\n")
+			var/list/gridLines /*: list(text) */ = splittext(regexOutput[6], "\n")
 			gridSet.gridLines = gridLines
 
 			var/leadingBlanks = 0
@@ -395,8 +396,8 @@ CAPABILITIES(/datum/parsed_map)
 	return TRUE
 
 /// The parse is over: nulls the bounds when no coordinates parsed, else clamps them to the limits.
-/datum/parsed_map/proc/parse_finish()
-	var/list/bounds = src.bounds
+/datum/parsed_map/proc/parse_finish() as null
+	var/list/bounds /*: list(num) */ = src.bounds
 	// Indicate failure to parse any coordinates by nulling bounds
 	if(bounds[1] == 1.#INF)
 		src.bounds = null
@@ -419,8 +420,8 @@ CAPABILITIES(/datum/parsed_map)
 	ps_text = null
 
 /// Iterates over all grid sets and returns ones with z values within the given bounds. Inclusive
-/datum/parsed_map/proc/filter_grid_sets_based_on_z_bounds(lower_z, upper_z)
-	var/list/filtered_sets = list()
+/datum/parsed_map/proc/filter_grid_sets_based_on_z_bounds(lower_z /*: num */, upper_z /*: num */) as /list /*returns: list(/datum/grid_set)*/
+	var/list/filtered_sets /*: list(/datum/grid_set) */ = list()
 	for(var/datum/grid_set/grid_set as anything in gridSets)
 		if(grid_set.zcrd < lower_z)
 			continue
@@ -435,7 +436,7 @@ CAPABILITIES(/datum/parsed_map)
 /// Load the parsed map into the world, to completion, without yielding. You probably want [/proc/load_map].
 /// Keep the signature the same. Boot, nested and test loads use this; a load that runs while players are on
 /// is a job (/datum/map_load, map_template.dm), which drives the same begin/chunk/finish below.
-/datum/parsed_map/proc/load(x_offset = 0, y_offset = 0, z_offset = 0, crop_map = FALSE, no_changeturf = FALSE, x_lower = -INFINITY, x_upper = INFINITY, y_lower = -INFINITY, y_upper = INFINITY, z_lower = -INFINITY, z_upper = INFINITY, place_on_top = FALSE, new_z = FALSE)
+/datum/parsed_map/proc/load(x_offset = 0 as num, y_offset = 0 as num, z_offset = 0 as num, crop_map = FALSE as num, no_changeturf = FALSE as num, x_lower = -INFINITY as num, x_upper = INFINITY as num, y_lower = -INFINITY as num, y_upper = INFINITY as num, z_lower = -INFINITY as num, z_upper = INFINITY as num, place_on_top = FALSE as num, new_z = FALSE as num) as num
 	//How I wish for RAII
 	Kernel.StartLoadingMap()
 	load_begin(TRUE, x_offset, y_offset, z_offset, crop_map, no_changeturf, x_lower, x_upper, y_lower, y_upper, z_lower, z_upper, place_on_top, new_z)
@@ -446,7 +447,7 @@ CAPABILITIES(/datum/parsed_map)
 
 /// Starts a load: tells SSatoms we are map loading and builds the placing cursor. With `sync` FALSE the
 /// load is left paused (SSatoms not told), as it is between the chunks of a job.
-/datum/parsed_map/proc/load_begin(sync, x_offset, y_offset, z_offset, crop_map, no_changeturf, x_lower, x_upper, y_lower, y_upper, z_lower, z_upper, place_on_top, new_z)
+/datum/parsed_map/proc/load_begin(sync as num, x_offset as num, y_offset as num, z_offset as num, crop_map as num, no_changeturf as num, x_lower as num, x_upper as num, y_lower as num, y_upper as num, z_lower as num, z_upper as num, place_on_top as num, new_z as num) as null
 	// Tell ss atoms that we're doing maploading
 	// We'll have to account for this in the following tick_checks so it doesn't overflow
 	loading = TRUE
@@ -469,7 +470,7 @@ CAPABILITIES(/datum/parsed_map)
 		pl_paused = TRUE
 
 /// Builds up to a chunk of cells. JOB_MORE when cells remain, JOB_DONE when the map is placed. `sync` builds them all.
-/datum/parsed_map/proc/load_chunk(sync)
+/datum/parsed_map/proc/load_chunk(sync as num) as num
 	if(pl_paused)
 		SSatoms.map_loader_begin(REF(src))
 		pl_paused = FALSE
@@ -487,7 +488,7 @@ CAPABILITIES(/datum/parsed_map)
 	return result
 
 /// Ends a load (or abandons it after a runtime): SSatoms stops treating it as a map load. Returns whether it placed.
-/datum/parsed_map/proc/load_finish()
+/datum/parsed_map/proc/load_finish() as num
 	SSatoms.map_loader_stop(REF(src))
 	pl_paused = FALSE
 	loading = FALSE
@@ -505,7 +506,7 @@ CAPABILITIES(/datum/parsed_map)
 // In the tgm format, each gridset contains 255 lines, each line representing one tile, with 255 total gridsets
 // In the dmm format, each gridset contains 255 lines, each line representing one row of tiles, containing 255 * line length characters, with one gridset per z
 // You can think of dmm as storing maps in rows, whereas tgm stores them in columns
-/datum/parsed_map/proc/tgm_place_begin(x_offset, y_offset, z_offset, crop_map, no_changeturf, x_lower, x_upper, y_lower, y_upper, z_lower, z_upper, place_on_top, new_z)
+/datum/parsed_map/proc/tgm_place_begin(x_offset as num, y_offset as num, z_offset as num, crop_map as num, no_changeturf as num, x_lower as num, x_upper as num, y_lower as num, y_upper as num, z_lower as num, z_upper as num, place_on_top as num, new_z as num) as null
 	// setup
 	var/list/modelCache = build_cache(no_changeturf)
 	pl_space_key = modelCache[SPACE_KEY]
@@ -598,7 +599,7 @@ CAPABILITIES(/datum/parsed_map)
 			WARNING("Z-level expansion occurred without no_changeturf set, this may cause problems when /turf/AfterChange is called")
 
 /// Picks the next grid set that is inside the load's bounds and readies its cursor. FALSE when none remain.
-/datum/parsed_map/proc/tgm_place_next_set()
+/datum/parsed_map/proc/tgm_place_next_set() as num
 	while(pl_i < length(gridSets))
 		var/datum/grid_set/gset = gridSets[++pl_i]
 		// bounds are set, skip the gridsets for z levels we don't want
@@ -627,7 +628,7 @@ CAPABILITIES(/datum/parsed_map)
 	return FALSE
 
 /// One chunk of a tgm load. Everything the old loop kept in locals is in the pl_* cursor.
-/datum/parsed_map/proc/tgm_place_chunk(sync)
+/datum/parsed_map/proc/tgm_place_chunk(sync as num) as num
 	var/cells = MAPLOAD_CHUNK_CELLS
 	var/list/bounds = src.bounds
 	while(TRUE)
@@ -675,7 +676,7 @@ CAPABILITIES(/datum/parsed_map)
 /// Stanrdard loading, not used in production
 /// Doesn't take advantage of any tgm optimizations, which makes it slower but also more general
 /// Use this if for some reason your map format is messy
-/datum/parsed_map/proc/dmm_place_begin(x_offset, y_offset, z_offset, crop_map, no_changeturf, x_lower, x_upper, y_lower, y_upper, z_lower, z_upper, place_on_top, new_z)
+/datum/parsed_map/proc/dmm_place_begin(x_offset as num, y_offset as num, z_offset as num, crop_map as num, no_changeturf as num, x_lower as num, x_upper as num, y_lower as num, y_upper as num, z_lower as num, z_upper as num, place_on_top as num, new_z as num) as null
 	// setup
 	var/list/modelCache = build_cache(no_changeturf)
 	pl_space_key = modelCache[SPACE_KEY]
@@ -711,7 +712,7 @@ CAPABILITIES(/datum/parsed_map)
 
 /// Picks the next grid set inside the load's bounds, expands the world for it and readies its cursor.
 /// FALSE when none remain.
-/datum/parsed_map/proc/dmm_place_next_set()
+/datum/parsed_map/proc/dmm_place_next_set() as num
 	var/key_len = src.key_len
 	var/line_len = src.line_len
 	while(pl_i < length(gridSets))
@@ -809,7 +810,7 @@ CAPABILITIES(/datum/parsed_map)
 	return FALSE
 
 /// One chunk of a dmm load (cursor in the pl_* vars, as the tgm one).
-/datum/parsed_map/proc/dmm_place_chunk(sync)
+/datum/parsed_map/proc/dmm_place_chunk(sync as num) as num
 	var/cells = MAPLOAD_CHUNK_CELLS
 	var/list/bounds = src.bounds
 	var/key_len = src.key_len
@@ -865,9 +866,9 @@ CAPABILITIES(/datum/parsed_map)
 		pl_in_set = FALSE
 
 
-GLOBAL_LIST_EMPTY(map_model_default)
+GLOBAL_LIST_EMPTY(map_model_default) //: list(text = json|path|/file)
 
-/datum/parsed_map/proc/build_cache(no_changeturf, bad_paths, models = INFINITY)
+/datum/parsed_map/proc/build_cache(no_changeturf as num, bad_paths /*: list(text = list(text)) */, models = INFINITY as num) as /list /*returns: record(space = text|null, * = tuple(list(path), list(list(text = json|path|/file)|null)))*/
 	if(map_format == MAP_TGM)
 		return tgm_build_cache(no_changeturf, bad_paths, models)
 	return dmm_build_cache(no_changeturf, bad_paths)
@@ -875,7 +876,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 /// Builds the model cache, at most `models` entries per call: a chunked load keeps calling build_cache()
 /// until cache_building clears, and the cache is only complete then. Callers that want the whole cache pass
 /// no limit.
-/datum/parsed_map/proc/tgm_build_cache(no_changeturf, bad_paths=null, models = INFINITY)
+/datum/parsed_map/proc/tgm_build_cache(no_changeturf as num, bad_paths /*: list(text = list(text)) */=null, models = INFINITY as num) as /list /*returns: record(space = text|null, * = tuple(list(path), list(list(text = json|path|/file)|null)))*/
 	if(!cache_building)
 		if(modelCache && !bad_paths)
 			return modelCache
@@ -884,7 +885,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 		cache_space_set = FALSE
 		cache_building = TRUE
 	. = modelCache
-	var/list/grid_models = src.grid_models
+	var/list/grid_models /*: list(text = text) */ = src.grid_models
 	// Use where a list is needed, but where it will not be modified
 	// Used here to remove the cost of needing to make a new list for each fields entry when it's set manually later
 	var/static/list/default_list = GLOB.map_model_default // It's stupid, but it saves += list(list)
@@ -905,13 +906,13 @@ GLOBAL_LIST_EMPTY(map_model_default)
 		// This guarentees that each entry will be of interest to us
 		// Then we'll process them step by step
 		// Hopefully this reduces the cost from read_list that we'd otherwise have
-		var/list/lines = splittext(grid_models[model_key], "\n")
+		var/list/lines /*: list(text) */ = splittext(grid_models[model_key], "\n")
 		// Builds list of path/edits for later
 		// Of note: we cannot preallocate them to save time in list expansion later
 		// But fortunately lists allocate at least 8 entries normally anyway, and
 		// We are unlikely to have more then that many members
 		//will contain all members (paths) in model (in our example : /turf/open/fixed/wall)
-		var/list/members = list()
+		var/list/members /*: list(path) */ = list()
 		//will contain lists filled with corresponding variables, if any (in our example : list(icon_state = "rock") and list())
 		var/list/members_attributes = list()
 
@@ -1018,18 +1019,18 @@ GLOBAL_LIST_EMPTY(map_model_default)
 /// Builds key caches for general formats
 /// Slower then the proc above, tho it could still be optimized slightly. it's just not a priority
 /// Since we don't run DMM maps, ever.
-/datum/parsed_map/proc/dmm_build_cache(no_changeturf, bad_paths=null)
+/datum/parsed_map/proc/dmm_build_cache(no_changeturf as num, bad_paths /*: list(text = list(text)) */=null) as /list /*returns: record(space = text|null, * = tuple(list(path), list(list(text = json|path|/file)|null)))*/
 	if(modelCache && !bad_paths)
 		return modelCache
 	. = modelCache = list()
-	var/list/grid_models = src.grid_models
+	var/list/grid_models /*: list(text = text) */ = src.grid_models
 	var/set_space = FALSE
 	// Use where a list is needed, but where it will not be modified
 	// Used here to remove the cost of needing to make a new list for each fields entry when it's set manually later
 	var/static/list/default_list = list(GLOB.map_model_default)
 	for(var/model_key in grid_models)
 		//will contain all members (paths) in model (in our example : /turf/open/fixed/wall)
-		var/list/members = list()
+		var/list/members /*: list(path) */ = list()
 		//will contain lists filled with corresponding variables, if any (in our example : list(icon_state = "rock") and list())
 		var/list/members_attributes = list()
 
@@ -1109,13 +1110,13 @@ GLOBAL_LIST_EMPTY(map_model_default)
 		.[model_key] = list(members, members_attributes)
 	return .
 
-/datum/parsed_map/proc/build_coordinate(list/model, turf/crds, no_changeturf as num, placeOnTop as num, new_z)
+/datum/parsed_map/proc/build_coordinate(list/model /*: tuple(list(path), list(list(text = json|path|/file)|null)) */, turf/crds, no_changeturf as num, placeOnTop as num, new_z as num) as null
 	// If we don't have a turf, nothing we will do next will actually acomplish anything, so just go back
 	// Note, this would actually drop area vvs in the tile, but like, why tho
 	if(!crds)
 		return
 	var/index
-	var/list/members = model[1]
+	var/list/members /*: list(path) */ = model[1]
 	var/list/members_attributes = model[2]
 
 	// We use static lists here because it's cheaper then passing them around
@@ -1168,7 +1169,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 			instance = create_atom(members[index], crds)//first preloader pass
 		else if(pl_plan)
 			// Placed at a location: the chunk's turfs are placed together at its end, the preloader set up per turf there.
-			var/list/plan_types = pl_plan[1]
+			var/list/plan_types /*: list(/turf = path) */ = pl_plan[1]
 			plan_types[crds] = members[index]
 			if(members_attributes[index] != default_list)
 				var/list/plan_preloads = pl_plan[2]
@@ -1191,7 +1192,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 	build_coordinate_atoms(crds, members, members_attributes, index)
 
 /// Instances the objects and mobs of one cell: members 1 to index - 1 (the turf and area follow them in the model).
-/datum/parsed_map/proc/build_coordinate_atoms(turf/crds, list/members, list/members_attributes, index)
+/datum/parsed_map/proc/build_coordinate_atoms(turf/crds, list/members /*: list(path) */, list/members_attributes /*: list(list(text = json|path|/file)|null) */, index as num) as null
 	var/static/list/default_list = GLOB.map_model_default
 	var/atom/instance
 	for(var/atom_index in 1 to index-1)
@@ -1209,7 +1210,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 			world.preloader_load(instance)
 
 /// The end of a chunk of a load placed at a location: its turfs are placed together (place_turfs_in_load), then its objects and mobs are created.
-/datum/parsed_map/proc/flush_chunk_plan()
+/datum/parsed_map/proc/flush_chunk_plan() as null
 	var/list/plan = pl_plan
 	pl_plan = null
 	if(!plan)
@@ -1225,13 +1226,13 @@ GLOBAL_LIST_EMPTY(map_model_default)
 //Helpers procs
 ////////////////
 
-/datum/parsed_map/proc/create_atom(path, crds)
+/datum/parsed_map/proc/create_atom(path /*: path /atom */, crds /*: /turf */) as /atom /*returns: instance(path)*/
 	set waitfor = FALSE // ALLOW(scheduler): guards map loading against a New() that sleeps
 	. = new path (crds)
 
 //find the position of the next delimiter,skipping whatever is comprised between opening_escape and closing_escape
 //returns 0 if reached the last delimiter
-/datum/parsed_map/proc/find_next_delimiter_position(text as text,initial_position as num, delimiter=",",opening_escape="\"",closing_escape="\"")
+/datum/parsed_map/proc/find_next_delimiter_position(text as text,initial_position as num, delimiter="," as text,opening_escape="\"" as text,closing_escape="\"" as text) as num
 	var/position = initial_position
 	var/next_delimiter = findtext(text,delimiter,position,0)
 	var/next_opening = findtext(text,opening_escape,position,0)
@@ -1245,7 +1246,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 
 //build a list from variables in text form (e.g {var1="derp"; var2; var3=7} => list(var1="derp", var2, var3=7))
 //return the filled list
-/datum/parsed_map/proc/readlist(text as text, delimiter=",")
+/datum/parsed_map/proc/readlist(text as text, delimiter="," as text) as /list /*returns: nested(num|text|path|/file|null)*/
 	. = list()
 	if (!text)
 		return
@@ -1304,7 +1305,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 		else
 			.[left_constant] = parse_constant(trim_right)
 
-/datum/parsed_map/proc/parse_constant(text)
+/datum/parsed_map/proc/parse_constant(text as text) /*returns: num|text|path|/icon|nested(num|text|path|/icon|/file|null)*/
 	// empty text
 	if(!text)
 		return ""
@@ -1349,7 +1350,7 @@ GLOBAL_LIST_EMPTY(map_model_default)
 	destroy_hint = QDEL_HINT_HARDDEL_NOW
 
 // Stops the map loader.
-/datum/parsed_map/on_destroy(force)
+/datum/parsed_map/on_destroy(force as num)
 	SSatoms.map_loader_stop(REF(src)) // Just in case, I don't want to double up here
 	if(turf_blacklist)
 		turf_blacklist.Cut()

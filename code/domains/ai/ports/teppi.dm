@@ -5,7 +5,7 @@
 // take a follow_for); follows persist until the next stop command or until
 // the teppi takes damage from the leader.
 
-/mob/living/simple_mob/vore/alienanimals/teppi/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/vore/alienanimals/teppi/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(client || !speaker || !speaker.client)
 		return

@@ -8,7 +8,8 @@
 		hud_data = new ()
 
 	if(hud_data.icon) // Species wants a specific dmi for the HUD
-		HUD.set_ui_style(hud_data.icon)
+		var/icon/style_icon = hud_data.icon
+		HUD.set_ui_style(style_icon)
 
 	var/slot_info = list()
 
@@ -192,7 +193,7 @@
 		hud_elements |= hud_used?.internals
 
 	if(hud_data.has_warnings)
-		rel_set(hud_used, nameof(/datum/hud::healths), new /atom/movable/screen())
+		rel_set(hud_used, nameof(/datum/hud::healths), new /atom/movable/screen/health_doll())
 		hud_used?.healths?.icon = HUD.ui_style
 		hud_used?.healths?.icon_state = "health0"
 		hud_used?.healths?.name = "health"
@@ -320,7 +321,7 @@
 	HUD.inventory_shown = 0
 
 /// Shows or hides the HUD buttons that hotkeys also do (the Hotkey Buttons setting).
-/mob/living/carbon/human/proc/apply_hotkey_buttons(show)
+/mob/living/carbon/human/proc/apply_hotkey_buttons(show) as null
 	if(!hud_used?.hotkeybuttons)
 		return
 	hud_used.hotkey_ui_hidden = !show
@@ -330,7 +331,7 @@
 		client_screen_remove(client, hud_used.hotkeybuttons)
 
 //Used for new human mobs created by cloning/goleming/etc.
-/mob/living/carbon/human/proc/set_cloned_appearance()
+/mob/living/carbon/human/proc/set_cloned_appearance() as null
 	looks.set_facial_style("Shaved")
 	if(dna.species == "Human") //no more xenos losing ears/tentacles
 		looks.set_hair_style(pick("Bedhead", "Bedhead 2", "Bedhead 3"))
@@ -368,9 +369,34 @@
 	icon_state = "use"
 	COOLDOWN_DECLARE(next)
 
-/atom/movable/screen/useself/proc/can_use(mob/living/carbon/human/h, obj/item/i)	//Basically trying to use the item this way skips the cooldown
+/atom/movable/screen/useself/proc/can_use(mob/living/carbon/human/h, obj/item/i) as null	//Basically trying to use the item this way skips the cooldown
 	if(!COOLDOWN_TIMELEFT(src, next))											//And trying to check the cooldown doesn't work because when you click the UI it sets a cooldown
 		var/use_delay = h.get_attack_speed(i)									//So instead we'll just put a cooldown on the use button and apply the item's cooldown to the player
 		h.setClickCooldown(use_delay)											//Otherwise you can click the button and yourself faster than the normal cooldown. SO WE SET BOTH!!!!
 		COOLDOWN_START(src, next, use_delay)
 		i.attack(h, h)
+
+/atom/movable/screen/health_doll
+
+CAPABILITIES(/atom/movable/screen/health_doll)
+	click_on(PROC_REF(doll_click))
+	tooltip(PROC_REF(doll_tooltip))
+
+/atom/movable/screen/health_doll/proc/doll_tooltip(mob/user) as /list /*returns: list(text)*/
+	var/mob/living/carbon/human/H = user
+	if(!istype(H) || hud_of(H)?.healths != src || H.stat != CONSCIOUS)
+		return null
+	var/current = H.medical_sensations()
+	var/zone = hud_of(H)?.zone_sel?.selecting || BP_TORSO
+	return list("Health", "[current ? "You experience [current]. " : ""]Click for an overview. Shift-click to examine your [parse_zone(zone)].")
+
+/atom/movable/screen/health_doll/proc/doll_click(datum/act/input/A) as num
+	var/mob/living/carbon/human/H = A.actor
+	if(!istype(H) || hud_of(H)?.healths != src || H.stat != CONSCIOUS)
+		return TRUE
+	if(GLOB.input_router.click_is(A.params, TYPE_TABLE_GET(GLOB.input_router, shift_table), INPUT_ACTION_INSPECT))
+		H.report_part_exam(H, hud_of(H)?.zone_sel?.selecting || BP_TORSO, "examine_part")
+	else
+		var/list/lines /*: list(text) */ = H.examine_diagnosis_lines(H)
+		to_chat(H, span_notice(length(lines) ? jointext(lines, "<br>") : "You notice no unusual symptoms."))
+	return TRUE

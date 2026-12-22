@@ -7,20 +7,20 @@
 // list and writes it.
 
 /// A name as a list stores it: trimmed and cut to the length cap; null when nothing is left.
-/proc/pref_name_clean(name)
+/proc/pref_name_clean(name as text) as text
 	if(!istext(name))
 		return null
 	var/clean = copytext(trim(name), 1, PREF_NAME_MAX_LENGTH + 1)
 	return length(clean) ? clean : null
 
 /// The one name a character is listed by (a body with no character name is on no list).
-/proc/pref_name_of(mob/M)
+/proc/pref_name_of(mob/M) as text
 	return pref_name_clean(M.real_name)
 
 /// The ckey of the player a body belongs to: the connected client's, else the body's own key (a disconnected body keeps it), else its
 /// mind's key while that mind is in this body (the player went elsewhere, a ghost, but the character is still theirs). Null for a body
 /// no player owns.
-/proc/pref_player_ckey(mob/M)
+/proc/pref_player_ckey(mob/M) as text
 	if(!ismob(M))
 		return null
 	if(M.client)
@@ -33,19 +33,19 @@
 	return null
 
 /// The entries of one list (PREF_LIST_ALLOW / PREF_LIST_BLOCK), in order (a list the caller must not edit).
-/proc/pref_names_of(datum/record/vore_prefs/R, which)
+/proc/pref_names_of(datum/record/vore_prefs/R, which as text) as /list /*returns: list(list(text = text))*/
 	return (which == PREF_LIST_ALLOW ? R.pref_allow_names : R.pref_block_names) || list()
 
 /// Whether an entry is one from before entries held the player's ckey: kept and shown, never matched.
-/proc/pref_name_entry_legacy(list/entry)
+/proc/pref_name_entry_legacy(list/entry) as num
 	return !length(entry["ckey"])
 
 /// Whether entry `entry` names the character of the player with ckey `player` called `name`.
-/proc/pref_name_entry_is(list/entry, player, name)
+/proc/pref_name_entry_is(list/entry, player as text, name as text) as num
 	return !pref_name_entry_legacy(entry) && entry["ckey"] == player && lowertext(entry["name"]) == lowertext(name)
 
 /// Whether the character is on the list: its player's ckey and its name are an entry's.
-/proc/pref_name_listed(datum/record/vore_prefs/R, which, mob/who)
+/proc/pref_name_listed(datum/record/vore_prefs/R, which as text, mob/who) as num
 	if(!R)
 		return FALSE
 	var/name = pref_name_of(who)
@@ -57,14 +57,14 @@
 			return TRUE
 	return FALSE
 
-/proc/pref_names_write(datum/record/vore_prefs/R, which, list/names)
+/proc/pref_names_write(datum/record/vore_prefs/R, which as text, list/names /*: list(text) */) as null
 	record_write(R, which == PREF_LIST_ALLOW ? "pref_allow_names" : "pref_block_names", length(names) ? names : null)
 
 /// A saved list, cleaned: each entry a list("ckey", "name") (a legacy entry has no ckey), no empty or repeated entry, cut to the cap.
 /// A bare text entry is dropped here: the save migration (/datum/vore_preferences/patch_version()) turns an old file's names into entries.
-/proc/pref_name_list_clean(list/raw)
+/proc/pref_name_list_clean(list/raw) as /list /*returns: list(text)*/
 	var/list/names = list()
-	var/list/seen = list()
+	var/list/seen /*: list(text = num) */ = list()
 	if(!islist(raw))
 		return names
 	for(var/list/entry in raw)
@@ -80,12 +80,12 @@
 	return names
 
 /// Cleans both lists of a freshly loaded record.
-/proc/pref_names_sanitize(datum/record/vore_prefs/R)
+/proc/pref_names_sanitize(datum/record/vore_prefs/R) as null
 	pref_names_write(R, PREF_LIST_ALLOW, pref_name_list_clean(R.pref_allow_names))
 	pref_names_write(R, PREF_LIST_BLOCK, pref_name_list_clean(R.pref_block_names))
 
 /// Old saves (vore save version 4) kept bare names: each becomes a legacy entry, list("name" = X), kept and never matched.
-/proc/pref_name_list_migrate(list/raw)
+/proc/pref_name_list_migrate(list/raw) as /list /*returns: list(text)*/
 	if(!islist(raw))
 		return raw
 	var/list/out = list()
@@ -94,7 +94,7 @@
 	return out
 
 /// Adds the character `who` (its player's ckey and its name now) to a list. Returns null when done, else why not.
-/proc/pref_name_add(mob/owner, which, mob/who)
+/proc/pref_name_add(mob/owner, which as text, mob/who) as text
 	var/datum/record/vore_prefs/R = pref_record_of(owner)
 	if(!R || (which != PREF_LIST_ALLOW && which != PREF_LIST_BLOCK))
 		return "unknown list"
@@ -118,7 +118,7 @@
 	return null
 
 /// Removes the entry at `index` (1-based).
-/proc/pref_name_remove(mob/owner, which, index)
+/proc/pref_name_remove(mob/owner, which as text, index as num) as text
 	var/datum/record/vore_prefs/R = pref_record_of(owner)
 	if(!R || (which != PREF_LIST_ALLOW && which != PREF_LIST_BLOCK))
 		return "unknown list"
@@ -130,7 +130,7 @@
 	return null
 
 /// A list as the settings panel shows it: the names, each marked when it is a legacy entry that needs re-adding. Never the ckeys.
-/proc/pref_names_wire(datum/record/vore_prefs/R, which)
+/proc/pref_names_wire(datum/record/vore_prefs/R, which as text) as /list /*returns: list(list(text = null|num|text))*/
 	var/list/wire = list()
 	for(var/list/entry as anything in pref_names_of(R, which))
 		wire += list(list("name" = entry["name"], "legacy" = pref_name_entry_legacy(entry)))

@@ -5,8 +5,8 @@
 // pool. Body categories have a single same-id tree; Mind categories (departments)
 // have several sub-role trees that share the department pool.
 
-GLOBAL_LIST_INIT(perk_trees, init_perk_trees())
-GLOBAL_LIST_INIT(all_perks, init_perks())
+GLOBAL_LIST_INIT(perk_trees, init_perk_trees()) //: list(text = /datum/perk_tree)
+GLOBAL_LIST_INIT(all_perks, init_perks()) //: list(path = /datum/perk)
 
 /datum/perk_tree
 	abstract_type = /datum/perk_tree
@@ -21,7 +21,7 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 
 	/// Override accent — usually inherited from the parent category. Set on the tree
 	/// only when a sub-role wants its own tint.
-	var/color = null
+	var/color = null //: list(num)|text|null
 
 	/// FontAwesome icon on the sub-tab.
 	var/icon_name = null as text|null
@@ -30,7 +30,7 @@ GLOBAL_LIST_INIT(all_perks, init_perks())
 	var/category = null as text|null
 
 	/// Path → /datum/perk singleton. Populated at init.
-	var/list/perks
+	var/list/perks //: list(path = /datum/perk)
 
 CAPABILITIES(/datum/perk_tree)
 	owns_many(nameof(perks))
@@ -198,7 +198,7 @@ CAPABILITIES(/datum/perk_tree)
 	category = PERK_CATEGORY_MIND_CIVILIAN
 	icon_name = "broom"
 
-/proc/init_perk_trees()
+/proc/init_perk_trees() as /list /*returns: list(text = /datum/perk_tree)*/
 	. = list()
 	for(var/path in valid_subtypesof(/datum/perk_tree))
 		var/datum/perk_tree/T = new path
@@ -206,7 +206,7 @@ CAPABILITIES(/datum/perk_tree)
 			continue
 		.[T.id] = T
 
-/proc/init_perks()
+/proc/init_perks() as /list /*returns: list(path = /datum/perk)*/
 	. = list()
 	if(!GLOB.perk_trees)
 		GLOB.perk_trees = init_perk_trees()

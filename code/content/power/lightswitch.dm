@@ -65,7 +65,7 @@ CAPABILITIES(/obj/structure/construction)
 	setup(PROC_REF(sit_on_wall))
 
 /// A wall frame sits on its wall, offset by its facing.
-/obj/structure/construction/proc/sit_on_wall()
+/obj/structure/construction/proc/sit_on_wall() as null
 	if(x_offset)
 		pixel_x = (dir & 3) ? 0 : (dir == EAST ? -x_offset : x_offset)
 	if(y_offset)
@@ -84,37 +84,37 @@ CAPABILITIES(/obj/structure/construction/lightswitch)
 MSG_DEF_SELF(lightswitch/fastened_first, "You have to unscrew the case first.")
 
 /// How far the frame is built, as the number its picture is made from: FRAME_UNFASTENED, FRAME_FASTENED or FRAME_WIRED.
-/obj/structure/construction/proc/frame_stage()
+/obj/structure/construction/proc/frame_stage() as num
 	if(built(src, STAGE_LIGHTSWITCH_WIRED))
 		return FRAME_WIRED
 	if(built(src, STAGE_LIGHTSWITCH_FASTENED))
 		return FRAME_FASTENED
 	return FRAME_UNFASTENED
 
-/obj/structure/construction/proc/update_state()
+/obj/structure/construction/proc/update_state() as null
 	set_icon_state("[base_icon][frame_stage()]")
 
-/obj/structure/construction/proc/stage_changed(datum/act/op/A)
+/obj/structure/construction/proc/stage_changed(datum/act/op/A) as num
 	update_state()
 	play_sfx(src, SFX_ITEMS_SCREWDRIVER, 75)
 	return OP_OK
 
-/obj/structure/construction/proc/wired(datum/act/op/A)
+/obj/structure/construction/proc/wired(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 	update_state()
 	return OP_OK
 
 /// The ledger gives the length of cable back.
-/obj/structure/construction/proc/unwired(datum/act/op/A)
+/obj/structure/construction/proc/unwired(datum/act/op/A) as num
 	update_state()
 	return OP_OK
 
-/obj/structure/construction/proc/touched_with(datum/act/op/A)
+/obj/structure/construction/proc/touched_with(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
 /// The last screw closes the frame into the machine it stands for, on the same spot.
-/obj/structure/construction/proc/finished(datum/act/op/A)
+/obj/structure/construction/proc/finished(datum/act/op/A) as num
 	var/obj/newmachine = new build_machine_type(get_turf(src), src.dir)
 	newmachine.set_pixel_x(pixel_x)
 	newmachine.set_pixel_y(pixel_y)
@@ -122,7 +122,7 @@ MSG_DEF_SELF(lightswitch/fastened_first, "You have to unscrew the case first.")
 	replace_with(src, newmachine)
 	return OP_OK
 
-/obj/structure/construction/proc/deconstructed(datum/act/op/A)
+/obj/structure/construction/proc/deconstructed(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT, 1.5)
 	replace_with(src, /obj/item/stack/material/steel, 2)
 	return OP_OK

@@ -17,7 +17,7 @@
 //                  phase 6 destroy effects
 
 /// DECLARE_* plumbing. Every override adds to `decls` after calling ..().
-/datum/proc/declare_lifecycle(datum/lifecycle_decls/decls)
+/datum/proc/declare_lifecycle(datum/lifecycle_decls/decls) as null
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	return
@@ -31,7 +31,7 @@
 
 /// Builder for lifecycle_decls: D is the first instance of its type to ask (finish() validates
 /// the declarations against it). Keyed by type; a per-type table never goes stale.
-/proc/build_lifecycle_decls(datum/D)
+/proc/build_lifecycle_decls(datum/D) as /datum/lifecycle_decls
 	var/datum/lifecycle_decls/decls = new /datum/lifecycle_decls(D.type)
 	D.declare_lifecycle(decls)
 	decls.finish(D)
@@ -40,50 +40,50 @@
 		return decls.emptied()
 	return decls
 
-DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC_NEVER)
+DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC_NEVER) //: list(path = /datum/lifecycle_decls)
 
 /// One type's declarations. Read-only after finish().
 /datum/lifecycle_decls
-	var/owner_type
+	var/owner_type //: path|null
 	/// DECL_WORK_* bits: which lifecycle points have anything to do.
 	var/work = 0 as num
 
 	/// list(var, volume, temperature, list(gas = kPa)), or null.
-	var/list/gas
+	var/list/gas //: tuple(text, num|text, num, list(text = num))
 	/// Registry ids declared with DECLARE_REGISTRY that are conditional (joined at materialize).
-	var/list/registries
+	var/list/registries //: list(text)
 	/// list of list(service GLOB name, join proc, leave proc).
-	var/list/services
+	var/list/services //: list(tuple(text, text|null, text|null))
 	/// /datum/decl_binder types.
-	var/list/binders
+	var/list/binders //: list(path)
 
-/datum/lifecycle_decls/New(owner_type)
+/datum/lifecycle_decls/New(owner_type /*: path */)
 	src.owner_type = owner_type
 
 /// A table with no work: every declaration list dropped (finish() found nothing to run).
-/datum/lifecycle_decls/proc/emptied()
+/datum/lifecycle_decls/proc/emptied() as /datum/lifecycle_decls
 	gas = null
 	registries = null
 	services = null
 	binders = null
 	return src
 
-/datum/lifecycle_decls/proc/set_gas(var_name, volume, temperature, list/gases)
+/datum/lifecycle_decls/proc/set_gas(var_name as text, volume as num|text, temperature as num, list/gases /*: list(text = num) */) as null
 	gas = list(var_name, volume, temperature, gases)
 
 
-/datum/lifecycle_decls/proc/add_registry(id)
+/datum/lifecycle_decls/proc/add_registry(id as text) as null
 	LAZYOR(registries, id)
 
-/datum/lifecycle_decls/proc/add_service(service, join, leave)
+/datum/lifecycle_decls/proc/add_service(service as text, join /*: text|null */, leave /*: text|null */) as null
 	LAZYADD(services, list(list(service, join, leave)))
 
-/datum/lifecycle_decls/proc/add_binder(binder)
+/datum/lifecycle_decls/proc/add_binder(binder /*: path */) as null
 	LAZYOR(binders, binder)
 
 /// Validates the declarations against the first instance and works out the work bits.
 /// A bad declaration is reported and dropped here, once per type, never mid-lifecycle.
-/datum/lifecycle_decls/proc/finish(datum/D)
+/datum/lifecycle_decls/proc/finish(datum/D) as null
 	if(gas && !(gas[1] in D.vars))
 		stack_trace("DECLARE_GAS([owner_type], \"[gas[1]]\"): no such var; dropped")
 		gas = null
@@ -96,13 +96,13 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 		work |= DECL_WORK_UNBIND
 
 /// A declared value that may be a var name: the instance's value for a string.
-/proc/lifecycle_decl_value(datum/D, value)
+/proc/lifecycle_decl_value(datum/D, value as num|text) /*returns: field(D, value)|num|text*/
 	if(istext(value))
 		return D.get_var_by_name(value)
 	return value
 
 
-/datum/lifecycle_decls/proc/validate_registries()
+/datum/lifecycle_decls/proc/validate_registries() as null
 	return
 
 /**
@@ -111,13 +111,13 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
  * `starts = nameof(cell_type)` follows a map or subtype override). A list var takes a list of paths or
  * list(path = count). Children are created with `new type(D)` and adopted through rel_set() / rel_add().
  */
-/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE as num, early_pass = FALSE as num)
+/proc/own_init_starts(datum/D, datum/own_table/T, mapload = FALSE as num, early_pass = FALSE as num) as null
 	if(!T)
 		T = own_table_of(D)
-	var/list/starts = T.start_vars
+	var/list/starts /*: list(text = path|text|/datum/entry|list(path|/datum/entry)|list(path = num)|null) */ = T.start_vars
 	if(!starts)
 		return
-	var/list/early = T.early_vars
+	var/list/early /*: list(text = num) */ = T.early_vars
 	for(var/var_name in starts)
 		if(!!early?[var_name] != !!early_pass)
 			continue // the early occupants are built before the Initialize() chain (InitAtom()), the others at its root
@@ -159,10 +159,10 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// owns_*(starts_set = list(var = value)): each occupant of D.var_name gets each value, through its set_<var>() when it has one.
 /// starts_set = list(var = holder_var(nameof(x))): the occupant takes the holder's x when it is configured (a camera's tag from its drone's
 /// channel), where a constant would not do.
-/proc/holder_var(var_name)
+/proc/holder_var(var_name as text) as /datum/entry
 	return entry_make("holder_var", null, list("var" = var_name))
 
-/proc/own_apply_starts_set(datum/D, var_name, list/settings)
+/proc/own_apply_starts_set(datum/D, var_name as text, list/settings /*: list(text = json|path|/datum|/file|/icon|/proc|list(/datum|path)) */) as null
 	var/value = D.get_var_by_name(var_name)
 	var/list/children = islist(value) ? value : list(value)
 	for(var/datum/child as anything in children)
@@ -183,7 +183,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 				OWN_REPORT("[D.type].[var_name]: starts_set names '[key]', which [child.type] doesn't have")
 
 /// One starting occupant of `path` for holder D: `new path(D, start_args...)`, or, when start_args begins with NO_LOC, `new path(rest...)`.
-/proc/starts_construct(path, datum/D, list/start_args)
+/proc/starts_construct(path /*: path /datum */, datum/D, list/start_args /*: list(json|path|/datum|/file)|null */) as /datum
 	if(length(start_args) && start_args[1] == NO_LOC)
 		var/list/rest = start_args.Copy(2)
 		return length(rest) ? new path(arglist(rest)) : new path
@@ -191,7 +191,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 
 /// Adopts what a starts = PROC_REF returned: one value (a type or an instance) for a one var; for a many var a list of types and instances,
 /// or an associative list of key = instance, adopted under the keys.
-/proc/own_start_from_proc(datum/D, var_name, result)
+/proc/own_start_from_proc(datum/D, var_name as text, result /*: path|/datum|list(path|/datum)|list(path = num)|list(text|path|/datum = /datum)|null */) as null
 	D.set_var_by_name(var_name, D.requires_list_by_name(var_name) ? list() : null)
 	if(isnull(result))
 		return
@@ -205,15 +205,20 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 		if(isdatum(value)) // key = instance
 			lifecycle_decl_adopt_child(D, var_name, value, TRUE, entry)
 			continue
-		var/list/one = list()
-		one[entry] = value
-		for(var/datum/child as anything in lifecycle_decl_child_list(D, one))
-			lifecycle_decl_adopt_child(D, var_name, child, TRUE)
+		if(isdatum(entry))
+			lifecycle_decl_adopt_child(D, var_name, entry, TRUE)
+		else if(ispath(entry))
+			// A count constructs the group before adopting any member.
+			if(isnum(value) && value > 1)
+				for(var/datum/child as anything in lifecycle_decl_child_list(D, list((entry) = value)))
+					lifecycle_decl_adopt_child(D, var_name, child, TRUE)
+			else
+				lifecycle_decl_adopt_child(D, var_name, starts_construct(entry, D, null), TRUE)
 
 /// A list of children from `spec`: paths become new instances (a `path = count` entry makes
 /// count of them), instances already in it are kept.
-/proc/lifecycle_decl_child_list(datum/D, list/spec, list/start_args = null)
-	var/list/made = list()
+/proc/lifecycle_decl_child_list(datum/D, list/spec /*: list(path|/datum)|list(path = num) */, list/start_args /*: list(json|path|/datum|/file)|null */ = null) as /list /*returns: list(/datum|null)*/
+	var/list/made /*: list(/datum|null) */ = list()
 	for(var/entry in spec)
 		if(ispath(entry))
 			var/count = spec[entry]
@@ -228,7 +233,7 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 /// Adopts a starting occupant through the declared write verbs (the var is declared owns_one / owns_many; a movable child in contents
 /// may be CONTAINED), then wires the child's back relation when its type names one (default_child_backref()). `key` adopts it under
 /// that key in an associative owns_many.
-/proc/lifecycle_decl_adopt_child(datum/D, var_name, datum/child, as_list, key = null)
+/proc/lifecycle_decl_adopt_child(datum/D, var_name as text, datum/child, as_list as num, key /*: num|text|path|/datum|null */ = null) as null
 	if(QDELETED(child))
 		return // a keeps_if()/setup constructor that ended cannot become a starting target
 	if(as_list)
@@ -240,5 +245,5 @@ DECLARE_SHARED_CACHE(lifecycle_decls, GLOBAL_PROC_REF(build_lifecycle_decls), SC
 		rel_set(child, back, D)
 
 /// The var (a REF) on a default child that names the holder that made it, or null.
-/datum/proc/default_child_backref()
+/datum/proc/default_child_backref() as text
 	return null

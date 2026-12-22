@@ -1,6 +1,6 @@
 /// Measurement qualifications use immutable instrument records carried on
 /// ordinary paper. No machine-specific submission gadget or certification UI.
-/proc/process_engineering_measurement_fax(obj/item/paper/paper, sender_account, mob/living/sender)
+/proc/process_engineering_measurement_fax(obj/item/paper/paper, sender_account as num, mob/living/sender) as num
 	var/evidence_id = paper.medical_scan_evidence?["evidence_id"]
 	var/datum/contract_evidence/evidence = contracts_evidence_by_id()[evidence_id]
 	if(!sender_account)
@@ -28,16 +28,16 @@
 /// a submitted document must already prove the entire operating interval.
 /datum/contract_requirement/recorded_stages
 	var/datum/contract_event_filter/filter
-	var/list/stages
+	var/list/stages //: list(list(text = json))
 	var/last_interval_end = 0 as num //: num
-	var/measurement_field
-	var/unit
+	var/measurement_field //: text|null
+	var/unit //: text|null
 
 
 CAPABILITIES(/datum/contract_requirement/recorded_stages)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/recorded_stages/New(kind, field, _unit, list/thresholds)
+/datum/contract_requirement/recorded_stages/New(kind as num|text, field as text, _unit as text, list/thresholds)
 	..()
 	rel_set(src, nameof(filter), new /datum/contract_event_filter(CONTRACT_EVIDENCE_SCOPE_ANY))
 	filter.require_value("kind", kind)
@@ -48,7 +48,7 @@ CAPABILITIES(/datum/contract_requirement/recorded_stages)
 	target = length(stages)
 	measurement_field = field
 	unit = _unit
-	event_types += CONTRACT_EVENT_FAX_ACCEPTED
+	LAZYADD(event_types, CONTRACT_EVENT_FAX_ACCEPTED)
 
 
 /datum/contract_requirement/recorded_stages/handle_event(datum/contract_event/event)
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/contract_requirement/recorded_stages)
 
 TYPE_TABLE_DECLARE(/datum/contract_definition/social/program/engineering_qualification, qualification_thresholds, list(3500))
 
-/datum/contract_definition/social/program/engineering_qualification/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/engineering_qualification/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	add_social_role(contract, "designer", "Assembly designer", "Chooses and fabricates the functional parts.", list(DEPARTMENT_RESEARCH), 1, 3)
 	add_social_role(contract, "operator", "Operating engineer", "Builds the test circuit and records delivered operation.", list(DEPARTMENT_ENGINEERING), 1, 3)
@@ -110,7 +110,7 @@ TYPE_TABLE_DECLARE(/datum/contract_definition/social/program/engineering_qualifi
 	measurement_unit = "mol/s delivered"
 TYPE_TABLE(/datum/contract_definition/social/program/engineering_qualification/gas, qualification_thresholds, list(3))
 
-/datum/contract_definition/social/program/engineering_qualification/gas/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/program/engineering_qualification/gas/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	for(var/datum/contract_requirement/recorded_stages/requirement in contract.requirements)
 		requirement.filter.require_number("minimum_pressure_kpa", CONTRACT_EVIDENCE_COMPARE_AT_LEAST, 500)

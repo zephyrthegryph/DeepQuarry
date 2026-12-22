@@ -15,7 +15,7 @@ CAPABILITIES(/obj/machinery/bluespace_beacon)
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 	owns_one(nameof(Beacon), /obj/item/radio/beacon/concealed, starts = /obj/item/radio/beacon/concealed, starts_args = NO_LOC)
 
-/obj/machinery/bluespace_beacon/proc/place_hidden_beacon()
+/obj/machinery/bluespace_beacon/proc/place_hidden_beacon() as null
 	var/turf/T = src.loc
 	Beacon.forceMove(T)
 	observe(Beacon, /datum/notice/moved, src, then(PROC_REF(beacon_changed)))
@@ -24,7 +24,7 @@ CAPABILITIES(/obj/machinery/bluespace_beacon)
 	hide(!T.is_plating())
 
 // update the invisibility and icon
-/obj/machinery/bluespace_beacon/hide(intact)
+/obj/machinery/bluespace_beacon/hide(intact as num)
 	hide_under_floor(src, intact)
 
 /// The look (the draw sweep: from its template).
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/machinery/bluespace_beacon)
 	..()
 	look.state("floor_beacon[invisibility ? "f" : ""]")
 
-/obj/machinery/bluespace_beacon/proc/work_step(datum/act/timer/A)
+/obj/machinery/bluespace_beacon/proc/work_step(datum/act/timer/A) as num
 	if(!Beacon)
 		var/turf/T = src.loc
 		rel_set(src, nameof(Beacon), new /obj/item/radio/beacon/concealed)
@@ -45,11 +45,11 @@ CAPABILITIES(/obj/machinery/bluespace_beacon)
 
 	return PROCESS_KILL
 
-/obj/machinery/bluespace_beacon/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/bluespace_beacon/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	work_start(src)
 
-/obj/machinery/bluespace_beacon/proc/beacon_changed(datum/act/notice/A)
+/obj/machinery/bluespace_beacon/proc/beacon_changed(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	if(source == Beacon && QDELETED(source))

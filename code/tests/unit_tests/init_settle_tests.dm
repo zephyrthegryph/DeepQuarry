@@ -14,13 +14,13 @@
 CAPABILITIES(/obj/fixture_settle_lamp)
 	on_change(nameof(lit), ENTER, then(PROC_REF(on_lit)))
 
-/obj/fixture_settle_lamp/Initialize(mapload)
+/obj/fixture_settle_lamp/Initialize(mapload as num)
 	. = ..()
 	if(light_on_init)
 		set_lit(TRUE)
 		stat_drain_point() // a kernel drain arriving mid-load (a chunked load yields between steps): it must wait for the load
 
-/obj/fixture_settle_lamp/proc/on_lit(datum/act/A)
+/obj/fixture_settle_lamp/proc/on_lit(datum/act/A) as null
 	hook_runs++
 	if(SSatoms.map_loading())
 		ran_during_load = TRUE

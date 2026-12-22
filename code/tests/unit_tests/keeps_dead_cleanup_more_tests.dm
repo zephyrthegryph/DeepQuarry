@@ -4,7 +4,7 @@
 /// The malf AI's unlock timer clears its hacking flag even when the cyborg was deleted meanwhile.
 /datum/unit_test/engine/keeps_dead_malf_unlock_clears_hacking
 
-/datum/unit_test/engine/keeps_dead_malf_unlock_clears_hacking/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_malf_unlock_clears_hacking/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/silicon/ai/AI = allocate(/mob/living/silicon/ai, T, null, null, null, TRUE)
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T)
@@ -17,7 +17,7 @@
 /// An apportionment whose target vanished still uses up the spell.
 /datum/unit_test/engine/keeps_dead_apportation_consumes_spell
 
-/datum/unit_test/engine/keeps_dead_apportation_consumes_spell/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_apportation_consumes_spell/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/mob/living/carbon/human/L = allocate(/mob/living/carbon/human, T)
@@ -30,7 +30,7 @@
 /// A spiderling crawling through a vent that vanished comes back out of the entry vent.
 /datum/unit_test/engine/keeps_dead_spiderling_vent_midway_returns
 
-/datum/unit_test/engine/keeps_dead_spiderling_vent_midway_returns/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_spiderling_vent_midway_returns/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/machinery/atmospherics/unary/vent_pump/entry = allocate(/obj/machinery/atmospherics/unary/vent_pump, T)
 	var/obj/machinery/atmospherics/unary/vent_pump/exit_vent = allocate(/obj/machinery/atmospherics/unary/vent_pump, T)
@@ -42,7 +42,7 @@
 
 /datum/unit_test/engine/keeps_dead_spiderling_vent_exit_returns
 
-/datum/unit_test/engine/keeps_dead_spiderling_vent_exit_returns/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_spiderling_vent_exit_returns/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/machinery/atmospherics/unary/vent_pump/entry = allocate(/obj/machinery/atmospherics/unary/vent_pump, T)
 	var/obj/machinery/atmospherics/unary/vent_pump/exit_vent = allocate(/obj/machinery/atmospherics/unary/vent_pump, T)
@@ -55,7 +55,7 @@
 /// A one-shot spawner is spent even when the body it made is gone.
 /datum/unit_test/engine/keeps_dead_apprentice_spawner_is_spent
 
-/datum/unit_test/engine/keeps_dead_apprentice_spawner_is_spent/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_apprentice_spawner_is_spent/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	var/obj/item/antag_spawner/technomancer_apprentice/spawner = allocate(/obj/item/antag_spawner/technomancer_apprentice, T)
@@ -66,7 +66,7 @@
 
 /datum/unit_test/engine/keeps_dead_drone_teleporter_is_spent
 
-/datum/unit_test/engine/keeps_dead_drone_teleporter_is_spent/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_drone_teleporter_is_spent/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/silicon/robot/R = allocate(/mob/living/silicon/robot, T)
 	var/obj/item/antag_spawner/syndicate_drone/spawner = allocate(/obj/item/antag_spawner/syndicate_drone, T)
@@ -78,7 +78,7 @@
 /// A card wiping an AI that was deleted stops flushing.
 /datum/unit_test/engine/keeps_dead_aicard_wipe_stops
 
-/datum/unit_test/engine/keeps_dead_aicard_wipe_stops/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_aicard_wipe_stops/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/silicon/ai/AI = allocate(/mob/living/silicon/ai, T, null, null, null, TRUE)
 	var/obj/item/aicard/card = allocate(/obj/item/aicard, T)
@@ -91,7 +91,7 @@
 /// The ghost call's last stage takes the black screen off even when the caller is gone.
 /datum/unit_test/engine/keeps_dead_ghost_dial_removes_blackness
 
-/datum/unit_test/engine/keeps_dead_ghost_dial_removes_blackness/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_ghost_dial_removes_blackness/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/communicator/comm = allocate(/obj/item/communicator, T)
@@ -105,7 +105,7 @@
 /// A toy fight whose opponent toy was deleted ends and resets the survivor.
 /datum/unit_test/engine/keeps_dead_toy_brawl_ends
 
-/datum/unit_test/engine/keeps_dead_toy_brawl_ends/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_toy_brawl_ends/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/item/toy/mecha/toy = allocate(/obj/item/toy/mecha, T)
 	var/obj/item/toy/mecha/foe = allocate(/obj/item/toy/mecha, T)
@@ -119,7 +119,7 @@
 
 /datum/unit_test/engine/keeps_dead_toy_brawl_exchange_ends
 
-/datum/unit_test/engine/keeps_dead_toy_brawl_exchange_ends/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_toy_brawl_exchange_ends/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/item/toy/mecha/toy = allocate(/obj/item/toy/mecha, T)
 	var/obj/item/toy/mecha/foe = allocate(/obj/item/toy/mecha, T)
@@ -133,7 +133,7 @@
 /// A chair pushed by an extinguisher stops being propelled even when its rider was deleted mid-way.
 /datum/unit_test/engine/keeps_dead_extinguisher_chair_stops
 
-/datum/unit_test/engine/keeps_dead_extinguisher_chair_stops/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_extinguisher_chair_stops/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/structure/bed/chair/chair = allocate(/obj/structure/bed/chair, T)
@@ -148,7 +148,7 @@
 /// A shorted secure case stops sparking and opens when the one who shorted it is gone.
 /datum/unit_test/engine/keeps_dead_secure_case_finishes_shorting
 
-/datum/unit_test/engine/keeps_dead_secure_case_finishes_shorting/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_secure_case_finishes_shorting/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, T)
 	var/obj/item/storage/secure/S = allocate(/obj/item/storage/secure, T)
@@ -161,7 +161,7 @@
 /// A station that sent a pod which was then deleted stops being busy.
 /datum/unit_test/engine/keeps_dead_tube_station_not_stuck_moving
 
-/datum/unit_test/engine/keeps_dead_tube_station_not_stuck_moving/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_tube_station_not_stuck_moving/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/structure/transit_tube/station/station = allocate(/obj/structure/transit_tube/station, T)
 	var/obj/structure/transit_tube_pod/pod = allocate(/obj/structure/transit_tube_pod, T)
@@ -174,7 +174,7 @@
 /// The pod prop finishes changing state even if its door overlay is gone.
 /datum/unit_test/engine/keeps_dead_nt_pod_finishes_state_change
 
-/datum/unit_test/engine/keeps_dead_nt_pod_finishes_state_change/run_engine(list/made)
+/datum/unit_test/engine/keeps_dead_nt_pod_finishes_state_change/run_engine(list/made /*: list(/datum) */)
 	var/turf/T = test_floor()
 	var/obj/structure/prop/machine/nt_pod/pod = allocate(/obj/structure/prop/machine/nt_pod, T)
 	var/obj/effect/overlay/vis/door = allocate(/obj/effect/overlay/vis)

@@ -32,8 +32,12 @@ export function sendAct(
       return;
     payload = {
       ...payload,
-      ...trackCommand(store, shell.generation, ++sequence, (generation) =>
-        Byond.sendMessage('snapshot/resync', { generation }),
+      ...trackCommand(
+        store,
+        shell.generation,
+        ++sequence,
+        (generation) => Byond.sendMessage('snapshot/resync', { generation }),
+        payload,
       ),
     };
   }

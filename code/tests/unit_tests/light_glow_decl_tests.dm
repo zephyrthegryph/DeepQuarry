@@ -60,7 +60,7 @@
 			qdel(left) // what the fixture left (a dropped bulb, a broken bulb's sparks): the next fixture starts on a clean tile
 
 /// The range set_glow() gives a light asked for `range`: one below MINIMUM_USEFUL_LIGHT_RANGE (but above 0) is raised to it.
-/proc/light_glow_cast_range(range)
+/proc/light_glow_cast_range(range as num) as num
 	return (range > 0 && range < MINIMUM_USEFUL_LIGHT_RANGE) ? MINIMUM_USEFUL_LIGHT_RANGE : range
 
 /// Every object type that declares a light (glow range and power above 0) casts it once initialised: a static light has its light source and a

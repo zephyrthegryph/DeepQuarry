@@ -10,7 +10,7 @@
 	verbpath = /mob/proc/changeling_boost_range
 
 //Boosts the range of your next sting attack by 1
-/mob/proc/changeling_boost_range()
+/mob/proc/changeling_boost_range() as num
 
 	var/datum/changeling/changeling = changeling_power(10,0,100)
 	if(!changeling)

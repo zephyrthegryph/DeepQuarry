@@ -2,11 +2,11 @@
 /datum/beam
 	var/atom/origin
 	var/atom/target
-	var/list/elements
+	var/list/elements //: list(/obj/effect)
 	var/icon/base_icon = null
-	var/icon
+	var/icon //: /icon|null
 	var/icon_state = "" as text //icon state of the main segments of the beam
-	var/beam_color = null // Color of the beam segments
+	var/beam_color = null /* Color of the beam segments */ //: text|null
 	var/max_distance = 0 as num
 	COOLDOWN_DECLARE(endtime)
 	var/sleep_time = 0.3 SECONDS as num
@@ -15,7 +15,7 @@
 	var/target_oldloc = null //: num|text
 	var/origin_oldloc = null //: num|text
 	var/static_beam = 0 as num
-	var/beam_type = /obj/effect/ebeam //must be subtype
+	var/beam_type = /obj/effect/ebeam /* must be subtype */ //: path|null
 
 CAPABILITIES(/datum/beam)
 	ref_one(nameof(origin))
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/beam)
 	owns_many(nameof(elements))
 
 
-/datum/beam/New(beam_origin,beam_target,beam_icon='icons/effects/beam.dmi',beam_icon_state="b_beam",time=5 SECONDS,maxdistance=10,btype = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS,new_beam_color = null)
+/datum/beam/New(beam_origin /*: /datum */,beam_target /*: /datum */,beam_icon /*: /icon */='icons/effects/beam.dmi',beam_icon_state="b_beam" as text,time=5 SECONDS as num,maxdistance=10 as num,btype /*: path */ = /obj/effect/ebeam,beam_sleep_time=0.3 SECONDS as num,new_beam_color = null as text)
 	..()
 	lifecycle_decls_init(src) // starts the declaration (a non-atom has no materialize)
 	COOLDOWN_START(src, endtime, time)
@@ -40,20 +40,21 @@ CAPABILITIES(/datum/beam)
 	icon_state = beam_icon_state
 	if(new_beam_color)
 		beam_color = new_beam_color
-	beam_type = btype
+	if(ispath(btype, /obj/effect/ebeam))
+		beam_type = btype
 
-/datum/beam/proc/Start()
+/datum/beam/proc/Start() as null
 	Draw()
 	if(QDELETED(src))
 		return
 	arm_tick()
 
 /// Arms the next beam_tick() a sleep_time from now.
-/datum/beam/proc/arm_tick()
+/datum/beam/proc/arm_tick() as null
 	after(src, sleep_time, PROC_REF(beam_tick), key = "beam_tick")
 
 /// Every `sleep_time` (it re-arms itself from Start()): redraw if an end moved; ends the beam when it runs out or breaks.
-/datum/beam/proc/beam_tick()
+/datum/beam/proc/beam_tick() as null
 	if(finished || !origin() || !target() || COOLDOWN_LAPSED(src, endtime) || get_dist(origin(),target()) >= max_distance || origin().z != target().z)
 		lapsed(src)
 		return
@@ -66,14 +67,14 @@ CAPABILITIES(/datum/beam)
 			return
 	arm_tick()
 
-/datum/beam/proc/End()
+/datum/beam/proc/End() as null
 	finished = TRUE
 
-/datum/beam/proc/Reset()
+/datum/beam/proc/Reset() as null
 	rel_clear(src, nameof(elements))
 
 
-/datum/beam/proc/Draw()
+/datum/beam/proc/Draw() as null
 	if(QDELETED(target()) || QDELETED(origin()))
 		ended_with(src)
 		return
@@ -155,7 +156,7 @@ CAPABILITIES(/obj/effect/ebeam)
 	return
 
 // Called when the beam datum finishes drawing and the ebeam object is placed correctly.
-/obj/effect/ebeam/proc/on_drawn()
+/obj/effect/ebeam/proc/on_drawn() as null
 	return
 
 /obj/effect/ebeam/deadly/Crossed(atom/A)
@@ -180,12 +181,12 @@ CAPABILITIES(/obj/effect/ebeam/reactive)
 	..()
 	on_contact(A)
 
-/obj/effect/ebeam/reactive/proc/reactive_beam_step(datum/act/timer/timer)
+/obj/effect/ebeam/reactive/proc/reactive_beam_step(datum/act/timer/timer) as null
 	for(var/A in contents_of(loc))
 		on_contact(A)
 
 // Override for things to do when someone touches the beam.
-/obj/effect/ebeam/reactive/proc/on_contact(atom/movable/AM)
+/obj/effect/ebeam/reactive/proc/on_contact(atom/movable/AM) as null
 	return
 
 // Shocks things that touch it.
@@ -197,7 +198,7 @@ CAPABILITIES(/obj/effect/ebeam/reactive)
 		var/mob/living/L = AM
 		L.inflict_shock_damage(shock_amount)
 
-/atom/proc/Beam(atom/BeamTarget, icon_state="b_beam", icon='icons/effects/beam.dmi', time=5 SECONDS, maxdistance=10, beam_type=/obj/effect/ebeam, beam_sleep_time=0.3 SECONDS, beam_color = null) as /datum/beam
+/atom/proc/Beam(atom/BeamTarget, icon_state="b_beam" as text, icon /*: /file */='icons/effects/beam.dmi', time=5 SECONDS as num, maxdistance=10 as num, beam_type /*: path */=/obj/effect/ebeam, beam_sleep_time=0.3 SECONDS as num, beam_color = null as text) as /datum/beam
 	var/datum/beam/newbeam = new(src,BeamTarget,icon,icon_state,time,maxdistance,beam_type,beam_sleep_time,beam_color)
 	newbeam.Start()
 	return newbeam

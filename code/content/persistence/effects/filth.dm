@@ -4,7 +4,7 @@
 	var/saves_dirt = TRUE as num
 	has_admin_data = TRUE
 
-/datum/persistent/filth/GetAdminDataStringFor(thing, can_modify, mob/user)
+/datum/persistent/filth/GetAdminDataStringFor(thing /*: /obj/effect/decal/cleanable/crayon */, can_modify as num, mob/user)
 	if(istype(thing, /obj/effect/decal/cleanable/crayon))
 		var/obj/effect/decal/cleanable/crayon/CRAY = thing
 		if(can_modify)
@@ -15,7 +15,7 @@
 /datum/persistent/filth/IsValidEntry(atom/entry)
 	. = ..() && entry.invisibility == 0
 
-/datum/persistent/filth/CheckTokenSanity(list/token)
+/datum/persistent/filth/CheckTokenSanity(list/token /*: list(text = json) */)
 	// byond's json implementation is "questionable", and uses types as keys and values without quotes sometimes even though they aren't valid json
 	// A saved path of a type that became a variant row reads back as its parent, with the row's key in the token.
 	var/saved = saved_type(token["path"])
@@ -26,7 +26,7 @@
 	token["pixel_y"] = istext(token["pixel_y"]) ? text2num(token["pixel_y"]) : token["pixel_y"]
 	return ..() && ispath(token["path"]) && (!saves_dirt || isnum(token["dirt"])) && isnum(token["pixel_x"]) && isnum(token["pixel_y"])
 
-/datum/persistent/filth/CheckTurfContents(turf/T, list/token)
+/datum/persistent/filth/CheckTurfContents(turf/T, list/token /*: list(text = json) */)
 	var/_path = token["path"]
 	// return (locate_on(T, _path)) ? FALSE : TRUE
 	if(!ispath(_path, /obj/effect/decal/cleanable/crayon))
@@ -40,7 +40,7 @@
 			return FALSE
 	return TRUE
 
-/datum/persistent/filth/CreateEntryInstance(turf/creating, list/token)
+/datum/persistent/filth/CreateEntryInstance(turf/creating, list/token /*: list(text = json) */)
 	var/_path = token["path"]
 	if (isspace(creating) || iswall(creating) ||isopenspace(creating))
 		return
@@ -66,13 +66,14 @@
 	var/obj/effect/decal/cleanable/filth = entry
 	return filth.age
 
-/datum/persistent/filth/proc/GetEntryDirt(atom/entry)
-	var/turf/simulated/T = get_turf(entry)
-	if (istype(T))
+/datum/persistent/filth/proc/GetEntryDirt(atom/entry) as num
+	var/turf/base_turf = get_turf(entry)
+	if(istype(base_turf, /turf/simulated))
+		var/turf/simulated/T = base_turf
 		return T.dirt
 	return 0
 
-/datum/persistent/filth/proc/GetEntryPath(atom/entry)
+/datum/persistent/filth/proc/GetEntryPath(atom/entry) /*returns: text|path*/
 	var/obj/effect/decal/cleanable/filth = entry
 	return filth.generic_filth ? /obj/effect/decal/cleanable/filth : saved_type_text(filth)
 

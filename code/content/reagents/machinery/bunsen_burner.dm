@@ -11,7 +11,7 @@
 /// Boils its container while heating (start_boiling() .. end_boil()).
 // The holder resizes to match the boiling container.
 
-/obj/machinery/bunsen_burner/proc/interaction_place_container(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/interaction_place_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	add_fingerprint(user)
@@ -35,20 +35,20 @@
 	return TRUE
 
 /// When the crowbar does nothing (the click is used up, nothing is said).
-/obj/machinery/bunsen_burner/proc/crowbar_refusal(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/crowbar_refusal(datum/act/op/A) as text
 	return read_once(!panel_open || !isturf(loc)) ? "no" : null
 
-/obj/machinery/bunsen_burner/proc/crowbar_started(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/crowbar_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/machinery/bunsen_burner/proc/crowbar_act_tool_done(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/crowbar_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	drop_held_container()
 	to_chat(user, span_notice("You disassemble \the [src]."))
 	replace_with(src, /obj/item/stack/material/steel, 1)
 	return OP_OK
 
-/obj/machinery/bunsen_burner/proc/interaction_remove_container(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/interaction_remove_container(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(!held_container)
@@ -67,7 +67,7 @@
 		return TRUE
 	return TRUE
 
-/obj/machinery/bunsen_burner/proc/start_boiling()
+/obj/machinery/bunsen_burner/proc/start_boiling() as null
 	if(!held_container)
 		return
 	if(heating)
@@ -80,7 +80,7 @@
 		heat_body_keep(heat_body, TRUE)
 		heat_body_power(heat_body, heat_power)
 
-/obj/machinery/bunsen_burner/proc/drop_held_container()
+/obj/machinery/bunsen_burner/proc/drop_held_container() as null
 	if(!held_container)
 		return
 	held_container.forceMove(get_turf(src))
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 	extend("machine_anchor", then(PROC_REF(rewrenched)))
 	extend("machine_unanchor", then(PROC_REF(rewrenched)))
 
-/obj/machinery/bunsen_burner/proc/work_step(datum/act/timer/A)
+/obj/machinery/bunsen_burner/proc/work_step(datum/act/timer/A) as null
 	if(held_container && !anchored)
 		drop_held_container()
 		end_boil()
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 			// finished boiling
 			end_boil()
 
-/obj/machinery/bunsen_burner/proc/end_boil()
+/obj/machinery/bunsen_burner/proc/end_boil() as null
 	set_heating(FALSE)
 	bunsen_last_temp = null
 	if(!isnull(heat_body))
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 	if(heating)
 		look.overlay(image(icon, icon_state = "bunsen1", layer = initial(layer) + 0.1))
 
-/obj/machinery/bunsen_burner/examine(mob/user, infix, suffix)
+/obj/machinery/bunsen_burner/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(heating)
 		. += span_notice("It's current temperature is [round(get_temperature() - T0C, 0.1)]c")
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/machinery/bunsen_burner)
 		.[THERMAL_CAPACITY] += held_container.reagents.heat_capacity()
 
 /// After the base wrench: an unsecured burner lets go of its container and stops boiling.
-/obj/machinery/bunsen_burner/proc/rewrenched(datum/act/op/A)
+/obj/machinery/bunsen_burner/proc/rewrenched(datum/act/op/A) as null
 	if(!anchored)
 		drop_held_container()
 		if(heating)

@@ -7,7 +7,7 @@
 /obj/structure/prop/machine/alien_tank
 	icon_state = "tank_larva"
 
-/obj/structure/prop/machine/alien_tank/change_state(state)
+/obj/structure/prop/machine/alien_tank/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("whole")

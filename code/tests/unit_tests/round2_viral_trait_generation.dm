@@ -4,19 +4,19 @@
 	exercise_generation()
 	test_driver_end()
 
-/datum/unit_test/round2_viral_trait_generation/proc/clear_archive(list/archive)
+/datum/unit_test/round2_viral_trait_generation/proc/clear_archive(list/archive) as null
 	for(var/key in archive)
 		var/datum/affliction/contagion/engineered/D = archive[key]
 		if(!QDELETED(D))
 			qdel(D)
 	archive.Cut()
 
-/datum/unit_test/round2_viral_trait_generation/proc/adopt_generated(list/generated)
+/datum/unit_test/round2_viral_trait_generation/proc/adopt_generated(list/generated) as null
 	for(var/datum/viral_trait/trait as anything in generated)
 		if(istype(trait) && (!(trait.type in GLOB.viral_trait_types) || trait != proto_of(trait.type)))
 			own(trait)
 
-/datum/unit_test/round2_viral_trait_generation/proc/exercise_generation()
+/datum/unit_test/round2_viral_trait_generation/proc/exercise_generation() as null
 	var/list/archive = list()
 	set_global(nameof(GLOB.archive_diseases), archive)
 	defer_cleanup(src, PROC_REF(clear_archive), archive)

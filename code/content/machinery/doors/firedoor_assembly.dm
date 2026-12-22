@@ -53,27 +53,27 @@ CAPABILITIES(/obj/structure/firedoor_assembly)
 	extend("construction.dismantle", needs(req_is(nameof(anchored), FALSE, because = MSG(firedoor_assembly/bolted_down))))
 
 /// No glass is fitted.
-/obj/structure/firedoor_assembly/proc/unglazed(datum/act/A)
+/obj/structure/firedoor_assembly/proc/unglazed(datum/act/A) as num
 	return !glass
 
 /// A wrench bolts the frame down or frees it.
-/obj/structure/firedoor_assembly/proc/anchor_toggled(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 	act_message(A.actor, src, MSG_SELF("You have [anchored ? "" : "un"]secured %T%!"), MSG_OTHERS(span_warning("%U% has [anchored ? "" : "un"]secured %T%!")))
 	return OP_OK
 
-/obj/structure/firedoor_assembly/proc/wired_up(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/wired_up(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You wire \the [src]."))
 	return OP_OK
 
-/obj/structure/firedoor_assembly/proc/unwired(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/unwired(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You cut the wires!"))
 	new /obj/item/stack/cable_coil(loc, 1)
 	return OP_OK
 
 /// A board must leave its actual holder before finishing can consume it.
-/obj/structure/firedoor_assembly/proc/board_releasable(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/board_releasable(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	if(!variant_is(A.held, VARIANT(/obj/item/circuitboard/airalarm))) // any board is offered; only this one is the door's
 		return /datum/msg/req_wrong_item
 	if(!A.actor || A.actor.get_active_hand() != A.held)
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/structure/firedoor_assembly)
 	return A.actor.release_refusal(A.held, A.actor)
 
 /// The finished assembly stands the firedoor in its place, and the board goes into it.
-/obj/structure/firedoor_assembly/proc/finish_firedoor(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/finish_firedoor(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 	act_message(A.actor, src, MSG_SELF("You have inserted the circuit into %T%!"), MSG_OTHERS(span_warning("%U% has inserted a circuit into %T%!")))
 	consume(A.held, A.actor)
@@ -89,12 +89,12 @@ CAPABILITIES(/obj/structure/firedoor_assembly)
 	return OP_OK
 
 /// A loose bare frame comes apart into two sheets of steel.
-/obj/structure/firedoor_assembly/proc/disassembled(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/disassembled(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You have disassembled %T%."), MSG_OTHERS(span_warning("%U% has disassembled %T%.")))
 	replace_with(src, /obj/item/stack/material/steel, 2)
 	return OP_OK
 
-/obj/structure/firedoor_assembly/proc/glass_in(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/glass_in(datum/act/op/A) as num
 	var/obj/item/stack/S = A.held
 	if(glass || !S?.use(1))
 		return OP_REFUSED
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/structure/firedoor_assembly)
 	set_glass(TRUE)
 	return OP_OK
 
-/obj/structure/firedoor_assembly/proc/glass_out(datum/act/op/A)
+/obj/structure/firedoor_assembly/proc/glass_out(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You welded the glass panel out!"))
 	new /obj/item/stack/material/glass/reinforced(drop_location())
 	set_glass(FALSE)

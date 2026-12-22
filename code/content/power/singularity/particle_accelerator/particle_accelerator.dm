@@ -50,7 +50,7 @@ MSG_DEF_SELF(stage/pa/wired, "The panel is open.")
 MSG_DEF_SELF(stage/pa/closed, "It is assembled.")
 
 /// The 0..3 construction stage of a part of the accelerator (its build ladder's current stage).
-/proc/pa_stage_of(datum/part)
+/proc/pa_stage_of(datum/part) as num
 	READS_FROM(part)
 	if(built(part, STAGE_PA_CLOSED))
 		return 3
@@ -61,7 +61,7 @@ MSG_DEF_SELF(stage/pa/closed, "It is assembled.")
 	return 0
 
 /// What a stage of the ladder says about the part.
-/proc/pa_stage_examine(datum/part)
+/proc/pa_stage_examine(datum/part) /*returns: path*/
 	switch(pa_stage_of(part))
 		if(0)
 			return /datum/msg/stage/pa/loose
@@ -96,49 +96,49 @@ CAPABILITIES(/obj/structure/particle_accelerator)
 	examine_line(PROC_REF(examine_stage))
 
 /// Its 0..3 construction stage.
-/obj/structure/particle_accelerator/proc/pa_stage()
+/obj/structure/particle_accelerator/proc/pa_stage() as num
 	return pa_stage_of(src)
 
-/obj/structure/particle_accelerator/proc/examine_stage(datum/act/A)
+/obj/structure/particle_accelerator/proc/examine_stage(datum/act/A) /*returns: path*/
 	return pa_stage_examine(src)
 
 // its control box rescans its parts.
-/obj/structure/particle_accelerator/on_destroy(force)
+/obj/structure/particle_accelerator/on_destroy(force as num)
 	master?.part_scan()
 	..()
 
-/obj/structure/particle_accelerator/proc/bolted(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/bolted(datum/act/op/A) as num
 	set_anchored(TRUE)
 	act_message(A.actor, null, MSG_SELF("You secure the external bolts."), MSG_OTHERS("[A.actor.name] secures the [src.name] to the floor."))
 	return stage_moved()
 
-/obj/structure/particle_accelerator/proc/unbolted(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/unbolted(datum/act/op/A) as num
 	set_anchored(FALSE)
 	act_message(A.actor, null, MSG_SELF("You remove the external bolts."), MSG_OTHERS("[A.actor.name] detaches the [src.name] from the floor."))
 	return stage_moved()
 
-/obj/structure/particle_accelerator/proc/wired(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/wired(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You add some wires."), MSG_OTHERS("[A.actor.name] adds wires to the [src.name]."))
 	return stage_moved()
 
-/obj/structure/particle_accelerator/proc/unwired(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/unwired(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You remove some wires."), MSG_OTHERS("[A.actor.name] removes some wires from the [src.name]."))
 	return stage_moved()
 
-/obj/structure/particle_accelerator/proc/closed(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/closed(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You close the access panel."), MSG_OTHERS("[A.actor.name] closes the [src.name]'s access panel."))
 	return OP_OK
 
-/obj/structure/particle_accelerator/proc/opened(datum/act/op/A)
+/obj/structure/particle_accelerator/proc/opened(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You open the access panel."), MSG_OTHERS("[A.actor.name] opens the [src.name]'s access panel."))
 	return stage_moved()
 
 /// The part came apart a step: its control box rescans.
-/obj/structure/particle_accelerator/proc/stage_moved()
+/obj/structure/particle_accelerator/proc/stage_moved() as num
 	update_state()
 	return OP_OK
 
-/obj/structure/particle_accelerator/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/particle_accelerator/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(master?.active)
 		master.toggle_power()
@@ -155,14 +155,14 @@ CAPABILITIES(/obj/structure/particle_accelerator)
 			suffix = powered ? "p[strength]" : "c"
 	look.state("[reference][suffix]")
 
-/obj/structure/particle_accelerator/proc/update_state()
+/obj/structure/particle_accelerator/proc/update_state() as num
 	master?.update_state()
 	return 0
 
-/obj/structure/particle_accelerator/proc/report_ready(obj/O)
+/obj/structure/particle_accelerator/proc/report_ready(obj/O) as num
 	return O && O == master && !QDELETED(src) && pa_stage() >= 3
 
-/obj/structure/particle_accelerator/proc/connect_master(obj/O)
+/obj/structure/particle_accelerator/proc/connect_master(obj/O) as num
 	if(O && istype(O,/obj/machinery/particle_accelerator/control_box))
 		if(O.dir == src.dir)
 			rel_set(src, nameof(master), O)
@@ -193,9 +193,9 @@ CAPABILITIES(/obj/structure/particle_accelerator/end_cap/pre_mapped)
 	use_power = USE_POWER_OFF
 	active = 0
 	var/reference = null as text|null
-	var/powered = null
+	var/powered = null //: num|null
 	var/strength = 0 as num
-	var/desc_holder = null
+	var/desc_holder = null //: text|null
 
 CAPABILITIES(/obj/machinery/particle_accelerator)
 	configure(uses_power(idle = 0, active = 0))
@@ -208,44 +208,44 @@ CAPABILITIES(/obj/machinery/particle_accelerator)
 	examine_line(PROC_REF(examine_stage))
 
 /// Its 0..3 construction stage.
-/obj/machinery/particle_accelerator/proc/pa_stage()
+/obj/machinery/particle_accelerator/proc/pa_stage() as num
 	return pa_stage_of(src)
 
-/obj/machinery/particle_accelerator/proc/examine_stage(datum/act/A)
+/obj/machinery/particle_accelerator/proc/examine_stage(datum/act/A) /*returns: path*/
 	return pa_stage_examine(src)
 
-/obj/machinery/particle_accelerator/proc/bolted(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/bolted(datum/act/op/A) as num
 	set_anchored(TRUE)
 	act_message(A.actor, null, MSG_SELF("You secure the external bolts."), MSG_OTHERS("[A.actor.name] secures the [src.name] to the floor."))
 	return OP_OK
 
-/obj/machinery/particle_accelerator/proc/unbolted(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/unbolted(datum/act/op/A) as num
 	set_anchored(FALSE)
 	act_message(A.actor, null, MSG_SELF("You remove the external bolts."), MSG_OTHERS("[A.actor.name] detaches the [src.name] from the floor."))
 	return OP_OK
 
-/obj/machinery/particle_accelerator/proc/wired(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/wired(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You add some wires."), MSG_OTHERS("[A.actor.name] adds wires to the [src.name]."))
 	return OP_OK
 
-/obj/machinery/particle_accelerator/proc/unwired(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/unwired(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You remove some wires."), MSG_OTHERS("[A.actor.name] removes some wires from the [src.name]."))
 	return OP_OK
 
 /// Closed: it powers up idle.
-/obj/machinery/particle_accelerator/proc/closed(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/closed(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You close the access panel."), MSG_OTHERS("[A.actor.name] closes the [src.name]'s access panel."))
 	set_use_power(USE_POWER_IDLE)
 	update_state()
 	return OP_OK
 
 /// Opened: it stops and powers down.
-/obj/machinery/particle_accelerator/proc/opened(datum/act/op/A)
+/obj/machinery/particle_accelerator/proc/opened(datum/act/op/A) as num
 	act_message(A.actor, null, MSG_SELF("You open the access panel."), MSG_OTHERS("[A.actor.name] opens the [src.name]'s access panel."))
 	set_active(0)
 	set_use_power(USE_POWER_OFF)
 	update_state()
 	return OP_OK
 
-/obj/machinery/particle_accelerator/proc/update_state()
+/obj/machinery/particle_accelerator/proc/update_state() as num
 	return 0

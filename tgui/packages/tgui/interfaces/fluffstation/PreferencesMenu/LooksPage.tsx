@@ -591,6 +591,7 @@ const StyleCell = ({
       <BareField
         item={{
           ...item,
+          widget: item.key === 'tail_style' ? 'thumbgrid' : item.widget,
           choices: clearable ? withNoneChoice(item.choices) : item.choices,
           thumbnails: withSkin(item.thumbnails, skin),
         }}

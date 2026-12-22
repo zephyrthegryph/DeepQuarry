@@ -20,10 +20,10 @@
 			remove_self(5)
 	return
 
-/datum/reagent/thermite/touch_mob(mob/living/L, amount)
+/datum/reagent/thermite/touch_mob(mob/living/L, amount as num)
 	..()
 	if(istype(L))
 		L.adjust_fire_stacks(amount / 5)
 
-/datum/reagent/thermite/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/thermite/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_BURN, 3 * removed, source = src)

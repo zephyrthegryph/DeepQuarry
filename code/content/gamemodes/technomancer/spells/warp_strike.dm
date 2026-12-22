@@ -26,8 +26,8 @@
 			return 0
 
 		//Now we handle picking a place for the user to teleport to.
-		var/list/tele_target_candidates = view(get_turf(chosen_target), 1)
-		var/list/valid_tele_targets = list()
+		var/list/tele_target_candidates /*: list(/atom) */ = exterior_seen(get_turf(chosen_target), 1)
+		var/list/valid_tele_targets /*: list(/turf) */ = list()
 		var/turf/tele_target = null
 		for(var/turf/checked_turf in tele_target_candidates)
 			if(!checked_turf.check_density())
@@ -51,7 +51,7 @@
 		//Finally, we handle striking the victim with whatever's in the user's offhand.
 		var/obj/item/I = user.get_inactive_hand()
 		// List of items we don't want used, for balance reasons or to avoid infinite loops.
-		var/list/blacklisted_items = list(
+		var/list/blacklisted_items /*: list(path) */ = list(
 			/obj/item/gun,
 			/obj/item/spell/warp_strike,
 			/obj/item/spell/targeting_matrix

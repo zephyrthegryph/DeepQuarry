@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/projectile/energy/blood_bullet)
 	icon_living = "bloodguardian"
 	specialattackprojectile = /obj/item/projectile/energy/blood_bullet
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/occult/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/occult/do_special_attack(atom/A, stance as num|text)
 	rng_cycle = rand(1,2)
 	switch(attackcycle)
 		if(1)

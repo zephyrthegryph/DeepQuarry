@@ -15,7 +15,7 @@
 	is_sweep_test = TRUE
 
 /// What the normal tier makes before it checks (each builds its tables).
-/datum/unit_test/change_reader_plan_oracle/proc/oracle_types()
+/datum/unit_test/change_reader_plan_oracle/proc/oracle_types() as /list
 	return sweep_types(fresh_look_universe())
 
 /datum/unit_test/change_reader_plan_oracle/Run()
@@ -61,7 +61,7 @@
 
 /// "<key> (<class> on <type>)" for every key a built runtime table registers that the reader plan does not give its class (a key that is not a
 /// tracked var keeps every class, plan_reader_bits()).
-/proc/reader_plan_missing()
+/proc/reader_plan_missing() as /list
 	. = list()
 	if(!plan_reader_keys_build())
 		. += "the reader plan could not be built"

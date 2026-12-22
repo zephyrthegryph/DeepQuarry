@@ -6,43 +6,43 @@
 	w_class = ITEMSIZE_SMALL
 	MATERIAL_BULK(MAT_STEEL, 50)
 	var/broken as num|null
-	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine")
-	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use")
-	var/static/radial_pickup = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pickup")
+	var/static/radial_examine = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_examine") //: /image|null
+	var/static/radial_use = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_use") //: /image|null
+	var/static/radial_pickup = image(icon = 'icons/mob/radial.dmi', icon_state = "radial_pickup") //: /image|null
 
 /obj/item/deskbell/examine(mob/user)
 	. = ..()
 	if(broken)
 		. += span_bold("It looks damaged, the ringer is stuck firmly inside.")
 
-/obj/item/deskbell/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/deskbell/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!broken)
 		play_sfx(src, SFX_EFFECTS_DESKBELL)
 	..()
 
-/obj/item/deskbell/proc/ring_by_hand(datum/act/op/A)
+/obj/item/deskbell/proc/ring_by_hand(datum/act/op/A) as num
 	bell_radial(A.actor, I_HELP)
 	return OP_OK
 
-/obj/item/deskbell/proc/hammer_by_hand(datum/act/op/A)
+/obj/item/deskbell/proc/hammer_by_hand(datum/act/op/A) as num
 	bell_radial(A.actor, I_HURT)
 	return OP_OK
 
-/obj/item/deskbell/proc/ring_with_item(datum/act/op/A)
+/obj/item/deskbell/proc/ring_with_item(datum/act/op/A) as num
 	if(!broken)
 		ring(A.actor, I_HELP)
 	return OP_OK
 
-/obj/item/deskbell/proc/hammer_with_item(datum/act/op/A)
+/obj/item/deskbell/proc/hammer_with_item(datum/act/op/A) as num
 	if(!broken)
 		ring(A.actor, I_HURT)
 	return OP_OK
 
 /// The touch: a radial to examine, pick up or ring it (in `stance`: a harm touch hammers).
-/obj/item/deskbell/proc/bell_radial(mob/user, stance)
+/obj/item/deskbell/proc/bell_radial(mob/user, stance as text) as num
 
 	//This defines the radials and what call we're assiging to them.
-	var/list/options = list()
+	var/list/options /*: list(text = /image) */ = list()
 	options["examine"] = radial_examine
 	options["pick up"] = radial_pickup
 	if(!broken)
@@ -64,7 +64,7 @@
 	timeout = 0
 	var/stance = I_HELP as text
 
-/obj/item/deskbell/proc/option_chosen(datum/act/request/A)
+/obj/item/deskbell/proc/option_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/deskbell/request = A.request
@@ -86,7 +86,7 @@
 			if(isliving(user) && user.Adjacent(src))
 				pick_up_by_hand(user)
 
-/obj/item/deskbell/proc/ring(mob/user, stance = I_HELP)
+/obj/item/deskbell/proc/ring(mob/user, stance = I_HELP as text) as null
 	if(stance == I_HURT)
 		play_sfx(src, SFX_EFFECTS_DESKBELL_RUDE)
 		to_chat(user,span_notice("You hammer [src] rudely!"))
@@ -96,7 +96,7 @@
 		play_sfx(src, SFX_EFFECTS_DESKBELL)
 		to_chat(user,span_notice("You gracefully ring [src]."))
 
-/obj/item/deskbell/proc/check_ability(mob/user)
+/obj/item/deskbell/proc/check_ability(mob/user) as num
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		var/obj/item/organ/external/temp = H.organs_by_name[BP_R_HAND]
@@ -121,14 +121,14 @@ CAPABILITIES(/obj/item/deskbell)
 	op("use_wrench", tool(TOOL_WRENCH), needs(req(PROC_REF(on_floor), silent = TRUE)), wait(0.5 SECONDS), then(PROC_REF(wrench_used)))
 
 /// Requirement: the bell lies on a turf (not in a hand or a bag).
-/obj/item/deskbell/proc/on_floor(datum/act/op/A)
+/obj/item/deskbell/proc/on_floor(datum/act/op/A) /*returns: path*/
 	return read_once(isturf(loc)) ? null : /datum/msg/req_silent // where the bell lies is asked when the click is made
 
-/obj/item/deskbell/proc/wrench_used(datum/act/op/A)
+/obj/item/deskbell/proc/wrench_used(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You disassemble the desk bell."))
 	replace_with(src, /obj/item/stack/material/steel, 1)
 	return OP_OK
 
-/obj/item/deskbell/proc/break_bell(mob/user)
+/obj/item/deskbell/proc/break_bell(mob/user) as null
 	to_chat(user,span_notice("The ringing abruptly stops as [src]'s ringer gets jammed inside!"))
 	broken = 1

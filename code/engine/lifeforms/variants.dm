@@ -11,7 +11,7 @@
 // It replaces the Initialize() override that called apply_variant() before ..(); /obj/item/apply_variant() applies the declared table again
 // when a loadout tweak sets the key after creation.
 
-/proc/variants(var_name, table_proc)
+/proc/variants(var_name as text, table_proc as text) as /datum/entry
 	if(!istext(var_name) || !istext(table_proc))
 		declare_report("variants(): needs nameof(var) and PROC_REF(table)")
 		return null
@@ -20,7 +20,7 @@
 /// A row's value as one instance gets it: a list is copied, so an instance that changes its list (a rolled sleeve sets a slot) changes nobody else's;
 /// the path of a datum (not an atom) for a var that holds a datum by default is a fresh one made for this instance (a circuit board's frame type), which
 /// replaces the default (`current`) it was made with.
-/proc/variant_row_value(value, current)
+/proc/variant_row_value(value, current) /*returns: param(value)|/datum*/
 	if(islist(value))
 		var/list/shared = value
 		return shared.Copy()
@@ -29,11 +29,11 @@
 	return value
 
 /// Whether a row value is the path of a datum the instance makes for itself (a datum type that is not an atom), not a path the row holds as data.
-/proc/variant_row_makes_datum(value)
+/proc/variant_row_makes_datum(value) as num
 	return ispath(value, /datum) && !ispath(value, /atom)
 
 /// Applies the row its variant var names to `holder` (preinit, and a later re-application). TRUE when a row was applied.
-/proc/variant_apply(datum/holder)
+/proc/variant_apply(datum/holder) as num
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
 	. = FALSE
 	for(var/datum/centry/C as anything in P.variants)

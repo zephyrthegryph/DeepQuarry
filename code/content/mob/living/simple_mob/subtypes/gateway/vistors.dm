@@ -94,10 +94,10 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/vistor/vistorblue)
 /mob/living/simple_mob/mechanical/mecha/vistor/vistorblue/should_special_attack(atom/A)
 	var/mob_count = 0				// Are there enough mobs to consider grenading?
 	var/turf/T = get_turf(A)
-	for(var/mob/M in range(T, 2))
+	for(var/mob/M in exterior_range(T, 2))
 		if(mob_rules_of(M).faction == mob_rules_of(src).faction) 	// Don't grenade our friends
 			return FALSE
-		if(M in oview(src, special_attack_max_range))	// And lets check if we can actually see at least two people before we throw a grenade
+		if(M in exterior_oview(src, special_attack_max_range))	// And lets check if we can actually see at least two people before we throw a grenade
 			if(!M.stat)			// Dead things don't warrant a grenade
 				mob_count ++
 	if(mob_count < 2)
@@ -106,7 +106,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/vistor/vistorblue)
 		return TRUE
 
 // Yes? Throw the grenade
-/mob/living/simple_mob/mechanical/mecha/vistor/vistorblue/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/vistor/vistorblue/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	var/obj/item/grenade/G = new grenade_type(get_turf(src))
 	if(istype(G))
@@ -146,7 +146,7 @@ TYPE_TABLE(/obj/item/grenade/shooter/energy/homing, shooter_grenade_projectiles,
 	loot_list = list(/obj/item/clothing/suit/armor/reactive/vistor = 100
 			)
 
-/mob/living/simple_mob/mechanical/mecha/vistor/vistorgreen/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/vistor/vistorgreen/do_special_attack(atom/A, stance as num|text)
 	var/obj/item/projectile/P = new /obj/item/projectile/arc/spore(get_turf(src))
 	P.launch_projectile(A, BP_TORSO, src)
 
@@ -270,7 +270,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/vistor/vistororange)
 CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/vistor)
 	configure(living_rules(delete_on_death = TRUE))
 
-/mob/living/simple_mob/mechanical/mecha/vistor/on_death(gibbed)
+/mob/living/simple_mob/mechanical/mecha/vistor/on_death(gibbed as num)
 	..()
 	new /obj/effect/decal/cleanable/blood/gibs/robot(src.loc)
 	fx_sparks(src, 3)

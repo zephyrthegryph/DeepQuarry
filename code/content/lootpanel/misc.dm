@@ -1,5 +1,5 @@
 /// Helper to open the panel
-/datum/lootpanel/proc/open(turf/tile)
+/datum/lootpanel/proc/open(turf/tile) as null
 	rel_set(src, nameof(source_turf), tile)
 
 #if !defined(OPENDREAM) && !defined(UNIT_TESTS)
@@ -23,7 +23,7 @@
 
 /// One step of icon generation, every 0.5 s while `imaging` (was SSlooting).
 /// Parks when the queue is empty or the window has closed.
-/datum/lootpanel/proc/image_step(datum/act/A)
+/datum/lootpanel/proc/image_step(datum/act/A) as null
 	if(QDELETED(src) || !length(to_image))
 		set_imaging(FALSE)
 		return
@@ -35,7 +35,7 @@
  * Iterates over to_image list to create icons, then removes them.
  * Returns boolean - whether this proc has finished the queue or not.
  */
-/datum/lootpanel/proc/process_images()
+/datum/lootpanel/proc/process_images() as num
 	for(var/datum/search_object/index as anything in to_image)
 		rel_remove(src, nameof(to_image), index)
 

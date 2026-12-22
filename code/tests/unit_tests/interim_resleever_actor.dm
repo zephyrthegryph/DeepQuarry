@@ -1,9 +1,9 @@
 /// Observe the supplied actor at the real containment boundary without changing insertion.
 /datum/interim_resleever_actor_probe
-	var/last_actor_ref
+	var/last_actor_ref //: text|null
 	var/insert_count = 0
 
-/datum/interim_resleever_actor_probe/proc/on_insert(datum/act/insert/check)
+/datum/interim_resleever_actor_probe/proc/on_insert(datum/act/insert/check) as text
 	SHOULD_NOT_SLEEP(TRUE)
 	last_actor_ref = check.actor ? REF(check.actor) : null
 	insert_count++

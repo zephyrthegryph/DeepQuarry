@@ -17,7 +17,7 @@
 
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 	default_pixel_x = -16
 	pixel_x = -16
@@ -134,7 +134,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/wolftaur)
 	icon_rest = "wolftaurdark_rest"
 	icon_dead = "wolftaurdark-dead"
 
-/mob/living/simple_mob/vore/wolftaur/proc/build_skins()
+/mob/living/simple_mob/vore/wolftaur/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"wolftaurwhite",
 			"wolftaurwhitec",

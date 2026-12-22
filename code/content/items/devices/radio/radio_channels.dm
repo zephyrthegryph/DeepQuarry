@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(radiochannels, list(
+GLOBAL_LIST_INIT(radiochannels, list( //: list(text = num)
 	CHANNEL_COMMON			= PUB_FREQ,
 	CHANNEL_SCIENCE			= SCI_FREQ,
 	CHANNEL_COMMAND			= COMM_FREQ,
@@ -26,17 +26,17 @@ GLOBAL_LIST_INIT(radiochannels, list(
 // I've kept this around just for you.
 
 // central command channels, i.e deathsquid & response teams
-GLOBAL_LIST_INIT(cent_frequencies, list(ERT_FREQ, DTH_FREQ))
+GLOBAL_LIST_INIT(cent_frequencies, list(ERT_FREQ, DTH_FREQ)) //: list(num)
 
 // Antag channels, i.e. Syndicate
-GLOBAL_LIST_INIT(antag_frequencies, list(SYND_FREQ, RAID_FREQ))
+GLOBAL_LIST_INIT(antag_frequencies, list(SYND_FREQ, RAID_FREQ)) //: list(num)
 
 //Department channels, arranged lexically
-GLOBAL_LIST_INIT(department_frequencies, list(AI_FREQ, BDCM_FREQ, COMM_FREQ, ENG_FREQ, ENT_FREQ, MED_FREQ, SEC_FREQ, SCI_FREQ, SRV_FREQ, SUP_FREQ))
+GLOBAL_LIST_INIT(department_frequencies, list(AI_FREQ, BDCM_FREQ, COMM_FREQ, ENG_FREQ, ENT_FREQ, MED_FREQ, SEC_FREQ, SCI_FREQ, SRV_FREQ, SUP_FREQ)) //: list(num)
 
-GLOBAL_LIST_INIT(offmap_frequencies, list(TALON_FREQ, CSN_FREQ, OUT_FREQ)) var/list/OFFMAP_FREQS = list(TALON_FREQ, CSN_FREQ, OUT_FREQ) // Added outsider
+GLOBAL_LIST_INIT(offmap_frequencies, list(TALON_FREQ, CSN_FREQ, OUT_FREQ)) var/list/OFFMAP_FREQS = list(TALON_FREQ, CSN_FREQ, OUT_FREQ) /* Added outsider */ //: list(num)
 
-/proc/frequency_span_class(frequency)
+/proc/frequency_span_class(frequency as num) as text
 	// Antags!
 	if (frequency in GLOB.antag_frequencies)
 		return "syndradio"

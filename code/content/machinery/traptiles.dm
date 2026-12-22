@@ -7,7 +7,7 @@
 CAPABILITIES(/obj/machinery/traptile)
 	configure(uses_power(idle = 200))
 
-/obj/machinery/traptile/proc/attack_mob(mob/living/L)
+/obj/machinery/traptile/proc/attack_mob(mob/living/L) as num
 	var/target_zone
 	if(L.lying)
 		target_zone = ran_zone()

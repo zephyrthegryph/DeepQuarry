@@ -3,10 +3,10 @@
 
 //Note: typecache can only replace istype if you know for sure the thing is at least a datum.
 
-GLOBAL_LIST_INIT(typecache_stack, typecacheof(/obj/item/stack))
+GLOBAL_LIST_INIT(typecache_stack, typecacheof(/obj/item/stack)) //: list(path = num)
 
 /// A typecache listing structures that are considered to have surfaces that you can place items on that are higher than the floor. This, of course, should be restricted to /atom/movables. This is primarily used for food decomposition code.
-GLOBAL_LIST_INIT(typecache_elevated_structures, typecacheof(list(
+GLOBAL_LIST_INIT(typecache_elevated_structures, typecacheof(list( //: list(path = num)
 	/obj/machinery,
 	/obj/structure,
 	/obj/structure/table,

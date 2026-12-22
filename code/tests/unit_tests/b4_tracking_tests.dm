@@ -4,11 +4,11 @@
 /datum/b4_key_probe
 	var/hits = 0
 
-/datum/b4_key_probe/proc/on_key(datum/source, list/keys)
+/datum/b4_key_probe/proc/on_key(datum/source, list/keys /*: list(text) */) as null
 	hits++
 
 /// Observes `key` on `source` with a fresh probe (dropped with the test's allocations).
-/datum/unit_test/proc/b4_probe(datum/source, key)
+/datum/unit_test/proc/b4_probe(datum/source, key as text) as /datum/b4_key_probe
 	var/datum/b4_key_probe/P = allocate(/datum/b4_key_probe)
 	observe_reaction(source, reaction_on_change(list(key), TYPE_PROC_REF(/datum/b4_key_probe, on_key)), P, TYPE_PROC_REF(/datum/b4_key_probe, on_key))
 	return P
@@ -129,7 +129,7 @@
 /// Waits out the HUD's coalesce window and drains (twice: a trailing pass whose window ends in the wait runs in it), so the next
 /// change draws at once.
 /// For the HUD probe it waits until a whole window passes with no pass (Life frames drain fear and tiredness).
-/datum/unit_test/life_seq/proc/b4_settle(mob/living/L)
+/datum/unit_test/life_seq/proc/b4_settle(mob/living/L) as null
 	var/mob/living/carbon/human/fixture_test_hud_probe/P = istype(L, /mob/living/carbon/human/fixture_test_hud_probe) ? L : null
 	for(var/i in 1 to 8)
 		life_test_drain()

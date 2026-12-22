@@ -3,7 +3,7 @@
 CAPABILITIES_PART(/mob, pray)
 	op("pray", menu(button = "Pray", desc = "Send a prayer to the staff.", category = ABILITY_CATEGORY_GENERAL), label("Pray"), needs(req_self()), asks(/datum/prompt/text, fields = list("question" = "Prayers are sent to staff but do not open tickets or go to Discord. If you have a technical difficulty or an event/spice idea/hook - please ahelp instead. Thank you!", "title" = "Pray", "max_len" = MAX_MESSAGE_LEN, "name_text" = FALSE, "timeout" = 0), step = "prayer"), then(PROC_REF(pray_op)))
 
-/mob/proc/pray_op(datum/act/op/A)
+/mob/proc/pray_op(datum/act/op/A) as num
 	var/raw_msg = A.step_value("prayer")
 	if(!raw_msg)
 		log_input("Pray: [key_name(src)] closed the prayer prompt without a prayer.")
@@ -11,7 +11,7 @@ CAPABILITIES_PART(/mob, pray)
 	return send_prayer(raw_msg)
 
 /// Sends `raw_msg` to the admins who handle prayers (unless the player is muted from praying) and logs it. Returns OP_OK or OP_REFUSED.
-/mob/proc/send_prayer(raw_msg)
+/mob/proc/send_prayer(raw_msg as text) as num
 	if(client)
 		client.handle_spam_prevention(MUTE_PRAY)
 		if(client.prefs.muted & MUTE_PRAY)
@@ -33,7 +33,7 @@ CAPABILITIES_PART(/mob, pray)
 	log_prayer("[src.key]/([src.name]): [raw_msg]")
 	return OP_OK
 
-/proc/CentCom_announce(msg, mob/Sender, iamessage)
+/proc/CentCom_announce(msg, mob/Sender, iamessage) as null
 	msg = span_blue(span_bold(span_orange("[uppertext(using_map.boss_short)]M[iamessage ? " IA" : ""]:") + "[key_name(Sender, 1)] [ADMIN_PP(Sender)] [ADMIN_VV(Sender)] [ADMIN_SM(Sender)] ([admin_jump_link(Sender)]) [ADMIN_CA(Sender)] [ADMIN_BSA(Sender)] [ADMIN_CENTCOM_REPLY(Sender)]:") + " [msg]")
 	for(var/client/C in GLOB.admins) // GLOB admins
 		if(!check_rights_for(C, R_ADMIN|R_EVENT))
@@ -41,7 +41,7 @@ CAPABILITIES_PART(/mob, pray)
 		to_chat(C, msg, type = MESSAGE_TYPE_ADMINPM, confidential = TRUE)
 		C << 'sound/machines/signal.ogg'
 
-/proc/Syndicate_announce(msg, mob/Sender)
+/proc/Syndicate_announce(msg, mob/Sender) as null
 	msg = span_blue(span_bold(span_crimson("ILLEGAL:") + "[key_name(Sender, 1)] [ADMIN_PP(Sender)] [ADMIN_VV(Sender)] [ADMIN_SM(Sender)] ([admin_jump_link(Sender)]) [ADMIN_CA(Sender)] [ADMIN_BSA(Sender)] [ADMIN_SYNDICATE_REPLY(Sender)]:") + " [msg]")
 	for(var/client/C in GLOB.admins) // GLOB admins
 		if(!check_rights_for(C, R_ADMIN|R_EVENT))

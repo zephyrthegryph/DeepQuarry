@@ -8,7 +8,7 @@ itself (when = STAT_JITTERY), so it runs from the status's first hold to its end
 */
 
 /// Runs every decisecond while STAT_JITTERY is in effect (its every() in CAPABILITIES(/mob)), parked otherwise.
-/mob/proc/jittery_shake_tick(datum/act/A)
+/mob/proc/jittery_shake_tick(datum/act/A) as null
 	// The dead stop shaking: the status ends (its on_end hook parks this).
 	if(stat == DEAD)
 		status_end(STAT_JITTERY)

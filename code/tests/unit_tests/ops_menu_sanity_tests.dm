@@ -4,7 +4,7 @@
 // And the airlock's remote window opens for a silicon with the data its interface reads, and each of its buttons acts.
 
 /// The labels of the Menu's lines (available and blocked) for `user` on `target`.
-/proc/menu_sanity_labels(mob/user, atom/target)
+/proc/menu_sanity_labels(mob/user, atom/target) as /list
 	var/list/data = inspect_actions_data(user, target)
 	. = list()
 	for(var/list/entry as anything in data["available"])
@@ -13,7 +13,7 @@
 		. += entry["name"]
 
 /// A wall near the test room.
-/proc/menu_sanity_wall(turf/near)
+/proc/menu_sanity_wall(turf/near) as /turf/simulated/wall
 	for(var/turf/simulated/wall/W in range(6, near))
 		return W
 
@@ -169,7 +169,7 @@
 			TEST_ASSERT_EQUAL(!!(label in labels), expect[label], "[held_type] on plating: \"[label]\" listed = [expect[label]]: [json_encode(labels)]")
 
 /// What each Menu row of `actor` on `target` holding `held` runs through: row key -> its candidate, so a test can read the binding.
-/proc/menu_row_candidates(mob/actor, atom/target, obj/held)
+/proc/menu_row_candidates(mob/actor, atom/target, obj/held) as /list
 	. = list()
 	var/datum/op_resolution/R = op_resolve(actor, target, held, ORIGIN_MENU, actor_authority(actor), null, null)
 	for(var/datum/op_cand/C as anything in R.ordered)

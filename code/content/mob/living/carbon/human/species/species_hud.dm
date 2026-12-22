@@ -1,5 +1,5 @@
 /datum/hud_data
-	var/icon              // If set, overrides ui_style.
+	var/icon              /* If set, overrides ui_style. */ //: /icon|null
 	var/has_a_intent = 1 as num  // Set to draw intent box.
 	var/has_m_intent = 1 as num  // Set to draw move intent box.
 	var/has_warnings = 1 as num  // Set to draw environment warnings.
@@ -11,12 +11,12 @@
 	var/has_throw = 1 as num     // Set to draw throw button.
 	var/has_resist = 1 as num    // Set to draw resist button.
 	var/has_internals = 1 as num // Set to draw the internals toggle button.
-	var/list/equip_slots // Checked by mob_can_equip(). Shared by every hud_data of this type; read-only.
+	var/list/equip_slots /* Checked by mob_can_equip(). Shared by every hud_data of this type; read-only. */ //: list(text)
 
 	// Contains information on the position and tag for all inventory slots
 	// to be drawn for the mob. This is fairly delicate, try to avoid messing with it
 	// unless you know exactly what it does.
-	var/list/gear = list( // ALLOW(instance_list): kept: nested table shared per type in New(); the eager copy is dropped
+	var/list/gear = list( /* ALLOW(instance_list): kept: nested table shared per type in New(); the eager copy is dropped */ //: list(text = list(text = num|text)|list(text = text))
 		"i_clothing" =   list("loc" = ui_iclothing, "name" = "Uniform",      "slot" = SLOT_ID_UNIFORM, "state" = "center", "toggle" = 1),
 		"o_clothing" =   list("loc" = ui_oclothing, "name" = "Suit",         "slot" = SLOT_ID_SUIT, "state" = "suit",   "toggle" = 1),
 		"mask" =         list("loc" = ui_mask,      "name" = "Mask",         "slot" = SLOT_ID_MASK, "state" = "mask",   "toggle" = 1),
@@ -38,10 +38,11 @@
 	..()
 	// gear (a table of 15 nested lists) and the equip_slots derived from it are
 	// the same for every instance of a type, so each type builds them once.
-	var/static/list/shared_gear = list()
+	var/static/list/shared_gear /*: list(path = list(text = list(text = num|text)|list(text = text))) */ = list()
 	var/static/list/shared_slots = list()
 	if(shared_gear[type])
-		gear = shared_gear[type]
+		var/list/cached_gear /*: list(text = list(text = num|text)|list(text = text)) */ = shared_gear[type]
+		gear = cached_gear
 		set_equip_slots(shared_slots[type], shared_initial = TRUE)
 		return
 
@@ -93,7 +94,7 @@
 
 // Constructor sharing remains read-only; setter edits detach the list.
 SETTER(/datum/hud_data, equip_slots)
-/datum/hud_data/proc/set_equip_slots(list/value, shared_initial = FALSE)
+/datum/hud_data/proc/set_equip_slots(list/value, shared_initial = FALSE as num) as num
 	var/list/replacement = shared_initial ? value : value?.Copy()
 	if(TRACKED_UNCHANGED(equip_slots, replacement))
 		return FALSE

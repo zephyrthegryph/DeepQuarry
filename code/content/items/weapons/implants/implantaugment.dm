@@ -83,19 +83,19 @@ CAPABILITIES(/datum/prompt/choice/augment_location)
 	rel_clear(src, nameof(patient))
 	rel_set(src, nameof(patient), captured_patient)
 
-/obj/item/implant/organ/limbaugment/proc/augment_location_chosen(datum/act/request/A)
+/obj/item/implant/organ/limbaugment/proc/augment_location_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/augment_location/ask = A.request
 	if(!A.answer || QDELETED(ask.answerer) || QDELETED(ask.patient))
 		return
 	install_augment(ask.patient, ask.value)
 
-/obj/item/implant/organ/limbaugment/proc/augment_choices(mob/living/carbon/human/H)
+/obj/item/implant/organ/limbaugment/proc/augment_choices(mob/living/carbon/human/H) as /list /*returns: list(text)*/
 	. = TYPE_TABLE_COPY(src, limbaugment_targets)
 	for(var/targ in TYPE_TABLE_GET(src, limbaugment_targets))
 		if(H.organ_in(targ))
 			. -= targ
 
-/obj/item/implant/organ/limbaugment/proc/install_augment(mob/living/carbon/human/H, target_choice)
+/obj/item/implant/organ/limbaugment/proc/install_augment(mob/living/carbon/human/H, target_choice) as null
 	var/obj/item/organ/NewOrgan = new organ_to_implant()
 
 	var/obj/item/organ/external/E = setup_augment_slots(H, NewOrgan, target_choice)
@@ -111,7 +111,7 @@ CAPABILITIES(/datum/prompt/choice/augment_location)
 		consumed(NewOrgan, src)
 		to_chat(H, span_warning("You feel a pinching sensation in your [part]. The implant remains."))
 
-/obj/item/implant/organ/limbaugment/proc/setup_augment_slots(mob/living/carbon/human/H, obj/item/organ/internal/augment/armmounted/I, target_choice)
+/obj/item/implant/organ/limbaugment/proc/setup_augment_slots(mob/living/carbon/human/H, obj/item/organ/internal/augment/armmounted/I, target_choice) as /obj/item/organ/external
 	if(target_choice)
 		switch(target_choice)
 			if(O_AUG_R_HAND)

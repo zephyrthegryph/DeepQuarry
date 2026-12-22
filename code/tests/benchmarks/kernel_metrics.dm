@@ -11,7 +11,7 @@
 
 /// Records the tick, per-system and input metrics of `stats_set` under `prefix` ("" for the scenario level).
 /// `tick` is the performance_window() of the same span.
-/datum/benchmark/proc/record_kernel_metrics(datum/km_stats_set/stats_set, list/tick, prefix = "")
+/datum/benchmark/proc/record_kernel_metrics(datum/km_stats_set/stats_set, list/tick, prefix = "" as text) as null
 	var/pre = prefix ? "[prefix]_" : ""
 	metric("[pre]tick_p50", tick["p50"], "%")
 	metric("[pre]tick_p95", tick["p95"], "%")
@@ -40,14 +40,14 @@
 	detail("[pre]kernel_input", input)
 
 /// The scenario-level record: `stats_set` and the tick samples from `run_start_position` on cover the whole Run().
-/datum/benchmark/proc/record_scenario_kernel_metrics(datum/km_stats_set/stats_set, run_start_position, run_start_real)
+/datum/benchmark/proc/record_scenario_kernel_metrics(datum/km_stats_set/stats_set, run_start_position as num, run_start_real as num) as null
 	var/elapsed_seconds = max((REALTIMEOFDAY - run_start_real) * 0.1, 0.1)
 	var/list/tick = Kernel.performance_window(elapsed_seconds, Kernel.perf_index_of(run_start_position))
 	record_kernel_metrics(stats_set, tick)
 
 /// Waits `seconds` of wall clock like wait_seconds(), and every tick of it sends `clicks` real clicks from a ghost
 /// and queues `verbs` verbs, so the input latency record has data on a world with no clients.
-/datum/benchmark/proc/wait_seconds_with_input(seconds, clicks = 2, verbs = 2)
+/datum/benchmark/proc/wait_seconds_with_input(seconds as num, clicks = 2 as num, verbs = 2 as num) as null
 	var/turf/floor = locate(/turf/simulated/floor)
 	var/mob/observer/dead/clicker = new(floor)
 	var/until = REALTIMEOFDAY + seconds * 10
@@ -63,7 +63,7 @@
 /// Writes the flight recorder (the last minute of ticks: usage, maptick, input cost, top systems) of the scenario that
 /// just ran to data/bench/kernel_ticks/<scenario>.json, where `bench` collects it into data/bench/profiles/ so a
 /// regression can be opened tick by tick.
-/proc/km_write_tick_series(scenario_id)
+/proc/km_write_tick_series(scenario_id) as null
 	var/list/rows = list()
 	for(var/list/entry as anything in km_meter().recorded_entries())
 		var/list/row = list("tick" = entry[1], "time" = entry[2], "usage" = round(entry[3], 0.01), "maptick" = round(entry[4], 0.01))

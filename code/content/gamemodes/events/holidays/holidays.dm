@@ -1,5 +1,5 @@
 //Uncommenting ALLOW_HOLIDAYS in config.txt will enable Holidays
-GLOBAL_LIST_EMPTY(Holiday) //Holidays are lists now, so we can have more than one holiday at the same time (hey, you never know).
+GLOBAL_LIST_EMPTY(Holiday) /* Holidays are lists now, so we can have more than one holiday at the same time (hey, you never know). */ //: list(text = text)
 
 //Just thinking ahead! Here's the foundations to a more robust Holiday event system.
 //It's easy as hell to add stuff. Just set Holiday to something using the switch (or something else)
@@ -13,7 +13,7 @@ GLOBAL_LIST_EMPTY(Holiday) //Holidays are lists now, so we can have more than on
 //																							~Carn
 
 //sets up the Holiday global variable. Shouldbe called on game configuration or something.
-/proc/Get_Holiday()
+/proc/Get_Holiday() as null
 	if(!GLOB.Holiday)	return		// Holiday stuff was not enabled in the config!
 
 	GLOB.Holiday = list()			// reset our switch now so we can recycle it as our Holiday name
@@ -236,27 +236,27 @@ ADMIN_VERB(Set_Holiday, R_SERVER, "Set Holiday", "Force-set the Holiday variable
 	title = "Set Holiday"
 	rights = R_SERVER
 	timeout = 0
-	var/holiday
+	var/holiday //: text|null
 
-/client/proc/set_holiday_named(datum/act/request/A)
+/client/proc/set_holiday_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return set_holiday_name_apply(A)
 
-/client/proc/set_holiday_name_apply(datum/act/request/A)
-	var/datum/prompt/text/set_holiday/ask = A.answer
+/client/proc/set_holiday_name_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	if(!ask.value)
 		return
 	if(!ismob(mob) || QDELETED(mob))
 		return
 	open_request(src, /datum/prompt/text/set_holiday, PROC_REF(set_holiday_answered), answerer = mob, question = "Now explain what the holiday is about", multiline = TRUE, holiday = ask.value)
 
-/client/proc/set_holiday_answered(datum/act/request/A)
+/client/proc/set_holiday_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return set_holiday_apply(A)
 
-/client/proc/set_holiday_apply(datum/act/request/A)
+/client/proc/set_holiday_apply(datum/act/request/A) as null
 	var/datum/prompt/text/set_holiday/ask = A.answer
 	var/H = ask.holiday
 	var/B = ask.value
@@ -274,10 +274,10 @@ ADMIN_VERB(Set_Holiday, R_SERVER, "Set Holiday", "Force-set the Holiday variable
 	log_admin("[key_name(src)] force-set Holiday to \"[GLOB.Holiday]\"")
 
 //Run at the  start of a round
-/proc/Holiday_Game_Start()
+/proc/Holiday_Game_Start() as null
 	if(GLOB.Holiday.len != 0)
-		var/list/holidays = list()
-		var/list/holiday_blurbs = list()
+		var/list/holidays /*: list(text) */ = list()
+		var/list/holiday_blurbs /*: list(text) */ = list()
 		for(var/p in GLOB.Holiday)
 			holidays.Add(p)
 			holiday_blurbs.Add("[GLOB.Holiday[p]]")
@@ -294,7 +294,7 @@ ADMIN_VERB(Set_Holiday, R_SERVER, "Set Holiday", "Force-set the Holiday variable
 	return
 
 //Nested in the random events loop. Will be triggered every 2 minutes
-/proc/Holiday_Random_Event()
+/proc/Holiday_Random_Event() as num
 	if(isemptylist(GLOB.Holiday))
 		return 0
 	//special holidays — GLOB.Holiday is an assoc list keyed by holiday name
@@ -305,6 +305,6 @@ ADMIN_VERB(Set_Holiday, R_SERVER, "Set Holiday", "Force-set the Holiday variable
 	if(("Christmas" in GLOB.Holiday) || ("Christmas Eve" in GLOB.Holiday))
 		if(prob(GLOB.eventchance))	ChristmasEvent()
 
-/hook/startup/proc/updateHoliday()
+/hook/startup/proc/updateHoliday() as num
 	Get_Holiday()
 	return 1

@@ -26,23 +26,23 @@ CAPABILITY_DEF(shadekin_utility, CAP_SHADEKIN_UTILITY, key = NONE)
 			then(TYPE_PROC_REF(/mob/living, ability_create_shade))))
 
 /// The creatures next to the actor, never the actor (the legacy oview(1) list).
-/mob/living/proc/regenerate_candidates()
+/mob/living/proc/regenerate_candidates() as /list /*returns: list(/mob/living)*/
 	. = list()
-	for(var/mob/living/L in oview(1, src))
+	for(var/mob/living/L in exterior_oview(1, src))
 		. += L
 
-/mob/living/proc/ability_has_regenerate_candidates(datum/act/op/A)
+/mob/living/proc/ability_has_regenerate_candidates(datum/act/op/A) /*returns: path*/
 	return (length(regenerate_candidates()) > 0) ? null : /datum/msg/req_failed
 
-/mob/living/proc/ability_regenerate_candidate_choices(datum/act/op/A)
+/mob/living/proc/ability_regenerate_candidate_choices(datum/act/op/A) as /list /*returns: list(/mob/living)*/
 	return regenerate_candidates()
 
-/mob/living/proc/ability_can_afford_50(datum/act/op/A)
+/mob/living/proc/ability_can_afford_50(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && SK.shadekin_get_energy() >= 50) ? null : /datum/msg/req_failed
 
 /// Mends the picked creature, announced by the shadekin.
-/mob/living/proc/ability_regenerate_other(datum/act/op/A)
+/mob/living/proc/ability_regenerate_other(datum/act/op/A) as num
 	var/mob/living/target = A.step_value("target")
 	if(!istype(target) || !(target in regenerate_candidates()))
 		return OP_FAILED

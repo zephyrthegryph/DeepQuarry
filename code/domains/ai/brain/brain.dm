@@ -30,26 +30,26 @@
 
 	// --- Targeting ---
 	var/mob/living/primary_threat = null     // single "current enemy" slot
-	var/list/target_selector_chain = null    // list of typepaths, queried in order
+	var/list/target_selector_chain = null /* list of typepaths, queried in order */ //: list(path /datum/target_selector/closest)
 
 	// --- Active action ---
-	var/active_behavior_type = null   // typepath of currently-running behavior
+	var/active_behavior_type = null   /* typepath of currently-running behavior */ //: path|null
 	var/tmp/atom/active_target
 	var/tmp/atom/active_source	// null for innate, else the item/modifier granting it
 	var/selection_dirty = TRUE as num
 
 	// --- Behavior aggregation ---
-	var/list/effective_behaviors = null  // typepath => ref text of its source atom (see behavior_source()) or null
+	var/list/effective_behaviors = null /* typepath => ref text of its source atom (see behavior_source()) or null */ //: list(path = /datum)
 	/// The source atoms effective_behaviors names (a relation list: a deleted source leaves it).
-	var/list/behavior_sources = null
+	var/list/behavior_sources = null //: list(path = list(text|path|/datum = num))
 
 	// --- Per-behavior state ---
-	var/list/behavior_state = null       // one /datum/behavior_state per behavior type that has a cooldown or charges
+	var/list/behavior_state = null /* one /datum/behavior_state per behavior type that has a cooldown or charges */ //: list(/datum/behavior_state)
 
 	// Dispositions are standings (standings/standings.dm): grudges, effects and faction rows are rows on the mob, not a list on the brain.
 
 	// --- Behavior trigger subscriptions ---
-	var/list/subscribed_signals = null   // AI_TRIGGER_* => list(behavior_typepath, ...)
+	var/list/subscribed_signals = null /* AI_TRIGGER_* => list(behavior_typepath, ...) */ //: list(text = list(path))
 
 	// --- Tactical state (read by behaviors) ---
 	var/last_attack_at = 0 as num // world.time of the most recent successful attack tick
@@ -66,7 +66,7 @@
 	var/strategic_wait = 0 as num
 	var/idle_strategic_interval = 10 SECONDS as num
 	/// Tactics started so far (type => times): diagnostics for traces and the creature smoke tests.
-	var/tmp/list/started_counts = null
+	var/tmp/list/started_counts = null //: list(path = num)
 	/// The interval the action loop was last armed with (action_interval()); poke_action_loop() re-arms a stretched one.
 	var/tmp/armed_interval = 0 as num
 	/// world.time of the last behaviour selection (pick_and_run()); engaged brains re-select at least every ENGAGED_RECHECK.
@@ -74,7 +74,7 @@
 	/// The op the active tactic is waiting on (act_waiting()), null when none.
 	var/datum/op_result/waiting_op = null
 	/// What rebuild_behaviors() last built from: the innate list, the two flags the build injects from, and whether any entry had a source. An unchanged build is skipped.
-	var/tmp/list/built_innate = null
+	var/tmp/list/built_innate = null //: list(path)
 	var/tmp/built_mauling = FALSE as num
 	var/tmp/built_returns_home = FALSE as num
 	var/tmp/built_sourced = FALSE as num
@@ -84,7 +84,7 @@
 	var/tmp/instants_run = 0 as num
 	/// Where the last strategic run's time went, in ms: rebuilding behaviours, the pack's backstop perception, the threat pick, behaviour selection and the
 	/// instant behaviour it ran (a wander step goes through the op pipeline). ai_slow_tick_log() prints it so a slow run names its stage.
-	var/tmp/list/strategic_stage_ms
+	var/tmp/list/strategic_stage_ms //: list(text = num)
 
 CAPABILITIES(/datum/ai_brain)
 	ref_one(nameof(holder), /mob/living)
@@ -118,7 +118,8 @@ CAPABILITIES(/datum/ai_brain)
 		on_holder_login(holder)
 	rebuild_behaviors()
 	STAMP(src, born_at, CLOCK_WORLD)
-	set_ai_state(state_set()["calm"])
+	var/datum/capability/ai_state/calm = ai_state_def(state_set()["calm"])
+	set_ai_state(calm.type)
 	seek_pack()
 	return ..()
 
@@ -139,10 +140,10 @@ CAPABILITIES(/datum/ai_brain)
 /datum/ai_brain/proc/get_owner() as /mob/living
 	return holder
 
-/datum/ai_brain/proc/get_leader()
+/datum/ai_brain/proc/get_leader() as /mob
 	return leader
 
-/datum/ai_brain/proc/set_leader(mob/new_leader)
+/datum/ai_brain/proc/set_leader(mob/new_leader) as null
 	rel_set(src, nameof(leader), new_leader)
 	// Following a mob that has a brain is swearing to it: the follower joins its pack as sworn (roles/roles.dm). A player or a brainless leader is only followed.
 	if(!new_leader)
@@ -153,7 +154,7 @@ CAPABILITIES(/datum/ai_brain)
 			serve(lead)
 
 /// The atom granting behaviour `btype`, or null (innate, or the source was deleted).
-/datum/ai_brain/proc/behavior_source(btype)
+/datum/ai_brain/proc/behavior_source(btype /*: path */) as /atom
 	var/key = effective_behaviors?[btype]
 	if(!key)
 		return null
@@ -164,18 +165,18 @@ CAPABILITIES(/datum/ai_brain)
 // Loop scheduling (scheduling.dm).
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/manage_processing(desired)
+/datum/ai_brain/proc/manage_processing(desired as num) as null
 	if(desired & AI_PROCESSING)
 		AI_START_PROCESSING(src)
 	else
 		AI_STOP_PROCESSING(src)
 
 /// Legacy stance setter; accepted as a no-op. The brain has no stance enum.
-/datum/ai_brain/proc/set_stance(_stance)
+/datum/ai_brain/proc/set_stance(_stance) as null
 	return
 
 /// Strategic tick. Slow — 2s in combat, idle_strategic_interval when calm.
-/datum/ai_brain/proc/handle_strategicals()
+/datum/ai_brain/proc/handle_strategicals() as null
 	if(QDELETED(holder) || holder.stat >= DEAD)
 		// Never qdel from the subsystem tick: the holder's Destroy (or a
 		// revive via on_stat_change) owns the brain's lifetime. Just stop
@@ -216,7 +217,7 @@ CAPABILITIES(/datum/ai_brain)
 		park_calm()
 
 /// Records the ms since `t` against stage `name` of this run (the first stage of a run clears the last run's) and returns the new "since".
-/datum/ai_brain/proc/strategic_stage(name, t) as num
+/datum/ai_brain/proc/strategic_stage(name as text, t as num) as num
 	if(name == "rebuild" || !strategic_stage_ms)
 		strategic_stage_ms = list()
 	strategic_stage_ms[name] = TICK_USAGE_TO_MS(t)
@@ -224,7 +225,7 @@ CAPABILITIES(/datum/ai_brain)
 
 /// Tactical tick. Fast — 250ms. Runs while a threat exists OR while a
 /// tick-driven behavior (combat or idle) is active; see sync_fast_processing.
-/datum/ai_brain/proc/handle_tactics()
+/datum/ai_brain/proc/handle_tactics() as null
 	if(QDELETED(holder) || holder.stat >= DEAD)
 		manage_processing(0)
 		return
@@ -268,7 +269,7 @@ CAPABILITIES(/datum/ai_brain)
 // Behavior aggregation.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/rebuild_behaviors()
+/datum/ai_brain/proc/rebuild_behaviors() as null
 	if(!holder)
 		return
 	// Innate behaviors via the mob's getter — falls back to the default factory
@@ -276,14 +277,14 @@ CAPABILITIES(/datum/ai_brain)
 	var/list/innate = TYPE_TABLE_GET(holder, get_ai_behaviors)
 	if(!innate && istype(holder, /mob/living/simple_mob))
 		innate = default_behavior_list_for(holder)
-	var/list/held = holder.get_all_held_items()
+	var/list/held /*: list(/obj/item) */ = holder.get_all_held_items()
 	var/list/effects = holder.body_effects()
 	// Nothing held, no body effect, the same innate list and flags as the last build that had none of them: the result is the one already there.
 	if(effective_behaviors && !built_sourced && !length(held) && !length(effects) && innate == built_innate && mauling == built_mauling && returns_home == built_returns_home)
 		rebuilds_skipped++
 		return
 	rebuilds_done++
-	var/list/old = effective_behaviors
+	var/list/old /*: list(path = /datum) */ = effective_behaviors
 	effective_behaviors = list()
 	rel_clear(src, nameof(behavior_sources))
 	built_innate = innate
@@ -297,7 +298,7 @@ CAPABILITIES(/datum/ai_brain)
 
 	// Equipment-granted (held items).
 	for(var/obj/item/I as anything in held)
-		var/list/granted = TYPE_TABLE_GET(I, item_granted_behaviors)
+		var/list/granted /*: list(path /datum/ai_behavior/aimed_shot|path /datum/ai_behavior/throw_grenade) */ = TYPE_TABLE_GET(I, item_granted_behaviors)
 		if(granted)
 			var/source_ref = ref(I) // effective_behaviors keeps the ref text only; the source itself is behavior_sources
 			for(var/btype as anything in granted)
@@ -325,7 +326,7 @@ CAPABILITIES(/datum/ai_brain)
 
 /// Maintains signal subscriptions: behaviors that listen to events get their
 /// eval_triggers registered on the holder, with one shared dispatch proc.
-/datum/ai_brain/proc/resync_behavior_signals(list/old_set, list/new_set)
+/datum/ai_brain/proc/resync_behavior_signals(list/old_set, list/new_set) as null
 	if(!holder)
 		return
 	LAZYINITLIST(subscribed_signals)
@@ -355,7 +356,7 @@ CAPABILITIES(/datum/ai_brain)
 /// Evaluates every eligible behavior and runs the winner. Returns TRUE if any
 /// behavior scored > 0 or is merely cooling down toward eligibility (callers
 /// use this to decide whether a calm brain may hibernate), FALSE otherwise.
-/datum/ai_brain/proc/pick_and_run()
+/datum/ai_brain/proc/pick_and_run() as num
 	selection_dirty = FALSE
 	STAMP(src, last_pick_at, CLOCK_WORLD)
 	assess_state()
@@ -413,7 +414,7 @@ CAPABILITIES(/datum/ai_brain)
 	run_behavior(best_type, best_target, best_source)
 	return TRUE
 
-/datum/ai_brain/proc/run_behavior(btype, atom/target, atom/source)
+/datum/ai_brain/proc/run_behavior(btype /*: path */, atom/target, atom/source) as null
 	var/datum/ai_behavior/instant = get_behavior(btype)
 	if(instant.instant)
 		run_instant(instant, btype, target, source)
@@ -439,7 +440,7 @@ CAPABILITIES(/datum/ai_brain)
 /// An instant behaviour (its whole effect is its start()) runs and ends in one call: it never becomes the active behaviour, so nothing is bound,
 /// released or re-assessed around it. A start() that does not answer DONE has no tick to carry on in, so that is a failure. The calm brain's wander and
 /// idle speech are these: a run of the action loop does the whole thing instead of one run to start it and a second to tick and stop it.
-/datum/ai_brain/proc/run_instant(datum/ai_behavior/B, btype, atom/target, atom/source)
+/datum/ai_brain/proc/run_instant(datum/ai_behavior/B, btype /*: path */, atom/target, atom/source) as null
 	instants_run++
 	LAZYINITLIST(started_counts)
 	started_counts[btype] = (started_counts[btype] || 0) + 1
@@ -448,7 +449,7 @@ CAPABILITIES(/datum/ai_brain)
 	var/result = B.start(src, target, source)
 	B.stop(src, target, source, result == BEHAVIOR_DONE ? BEHAVIOR_STOP_COMPLETED : BEHAVIOR_STOP_FAILED)
 
-/datum/ai_brain/proc/stop_active(reason)
+/datum/ai_brain/proc/stop_active(reason as num) as null
 	if(!active_behavior_type)
 		return
 	var/datum/ai_behavior/B = get_behavior(active_behavior_type)
@@ -468,7 +469,7 @@ CAPABILITIES(/datum/ai_brain)
 	selection_dirty = TRUE
 	assess_state()
 
-/datum/ai_brain/proc/invalidate_selection()
+/datum/ai_brain/proc/invalidate_selection() as null
 	selection_dirty = TRUE
 	strategic_wait = 0
 	wake_loops()
@@ -476,7 +477,7 @@ CAPABILITIES(/datum/ai_brain)
 	poke_action_loop()
 
 /// The action loop runs while the brain is awake (not parked), alive and not player-driven.
-/datum/ai_brain/proc/sync_fast_processing()
+/datum/ai_brain/proc/sync_fast_processing() as null
 	var/should_process_fast = (process_flags & AI_PROCESSING) && holder && !QDELETED(holder) && holder.stat < DEAD && (!holder.client || autopilot)
 	if(should_process_fast)
 		AI_START_FASTPROCESSING(src)
@@ -487,7 +488,7 @@ CAPABILITIES(/datum/ai_brain)
 // Targeting.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/update_primary_threat()
+/datum/ai_brain/proc/update_primary_threat() as null
 	// A threat that no longer exists in the world (deleted, or pulled out of
 	// the map into nullspace) gets dropped at once — no grace timer, since
 	// there is nothing to pursue and stale refs would keep behaviors chasing it.
@@ -528,7 +529,7 @@ CAPABILITIES(/datum/ai_brain)
 
 /// Shared "we no longer have a threat" path: clears the slot, signals, stops
 /// whatever combat behavior was chasing it and leaves the fast loop.
-/datum/ai_brain/proc/drop_primary_threat()
+/datum/ai_brain/proc/drop_primary_threat() as null
 	lose_threat_at = 0
 	rel_clear(src, nameof(primary_threat))
 	if(active_behavior_type)
@@ -563,26 +564,26 @@ CAPABILITIES(/datum/ai_brain)
 
 /// What a brain keeps of one behavior type: when its cooldown started and how long it lasts, and its charges (null: unlimited).
 /datum/behavior_state
-	var/behavior
+	var/behavior //: path|null
 	var/cooldown_duration = 0 as num
-	var/charges = null
+	var/charges = null //: num|null
 	var/cooldown_started_at = 0 as num
 
 /// The brain's record of `btype`, or null when it has none.
-/datum/ai_brain/proc/behavior_state_of(btype)
+/datum/ai_brain/proc/behavior_state_of(btype /*: path */) as /datum/behavior_state
 	for(var/datum/behavior_state/state as anything in behavior_state)
 		if(state.behavior == btype)
 			return state
 	return null
 
 /// TRUE while the cooldown of `btype` is still running. An item-granted behavior (a `source`) manages its own cooldown.
-/datum/ai_brain/proc/cooldown_active(btype, atom/source)
+/datum/ai_brain/proc/cooldown_active(btype /*: path */, atom/source) as num
 	if(source)
 		return FALSE
 	var/datum/behavior_state/state = behavior_state_of(btype)
 	return state && ELAPSED(state, cooldown_started_at, CLOCK_WORLD) < state.cooldown_duration
 
-/datum/ai_brain/proc/set_cooldown(btype, atom/source, duration as num)
+/datum/ai_brain/proc/set_cooldown(btype /*: path */, atom/source, duration as num) as null
 	if(source)
 		return
 	var/datum/behavior_state/state = behavior_state_of(btype)
@@ -593,7 +594,7 @@ CAPABILITIES(/datum/ai_brain)
 	state.cooldown_duration = duration
 	STAMP(state, cooldown_started_at, CLOCK_WORLD)
 
-/datum/ai_brain/proc/consume_charge(btype, atom/source)
+/datum/ai_brain/proc/consume_charge(btype /*: path */, atom/source) as null
 	if(source)
 		return
 	var/datum/behavior_state/state = behavior_state_of(btype)
@@ -604,7 +605,7 @@ CAPABILITIES(/datum/ai_brain)
 // Event handlers.
 // ---------------------------------------------------------------------------
 
-/datum/ai_brain/proc/on_stat_change(datum/act/notice/A)
+/datum/ai_brain/proc/on_stat_change(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/mob_statchange/event = A
 	var/old_stat = event.old_stat
@@ -620,7 +621,7 @@ CAPABILITIES(/datum/ai_brain)
 		seek_pack()
 
 /// Called by /mob/living/notify_mob_damage when the mob takes a hit.
-/datum/ai_brain/proc/notify_damage(amount, injury_kind, atom/attacker)
+/datum/ai_brain/proc/notify_damage(amount as num, injury_kind as num, atom/attacker) as null
 	if(!model || !holder)
 		return
 	model.record_damage(amount, injury_kind, attacker)
@@ -638,7 +639,7 @@ CAPABILITIES(/datum/ai_brain)
 
 /// Forwards a behavior signal to every subscribed behavior. `args` after
 /// sig_type are passed through verbatim.
-/datum/ai_brain/proc/dispatch_behavior_signal(sig_type)
+/datum/ai_brain/proc/dispatch_behavior_signal(sig_type as text) as null
 	if(!subscribed_signals || !subscribed_signals[sig_type])
 		return
 	var/list/tail = args.Copy(2)
@@ -648,20 +649,20 @@ CAPABILITIES(/datum/ai_brain)
 
 /// The loops check this: TRUE while an op of the brain's mob is waiting (waits_on_op()) or the mob is busy work -- an ability's wind-up
 /// or a behavior that blocks reselection (code/library/jobs/busy.dm).
-/datum/ai_brain/proc/is_busy()
+/datum/ai_brain/proc/is_busy() as num
 	if(waits_on_op())
 		return TRUE
 	return holder ? (work_busy(holder)) : FALSE
 
 /// An AI mob starts an ability whose later steps are timers: a hold task claims the mob, so its
 /// brain stops choosing, until ai_busy_end() or `cap` runs out. No-op without an AI.
-/mob/living/proc/ai_busy_begin(cap = 1 MINUTE)
+/mob/living/proc/ai_busy_begin(cap = 1 MINUTE as num) as num|text
 	if(!ai_brain)
 		return
 	return hold_busy(src, cap)
 
 /// Ends the hold ai_busy_begin() started (a timed action's own claim ends with its task).
-/mob/living/proc/ai_busy_end()
+/mob/living/proc/ai_busy_end() as null
 	release_busy(src)
 
 /// the active_target this refers to (a relation view: null once it is deleted).

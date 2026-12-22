@@ -1,5 +1,5 @@
 /// Rolled before init (rolls()): a dropped tool sits up to 16 px up its tile three times in four.
-/obj/item/tool/proc/roll_drop_y(datum/roller/R)
+/obj/item/tool/proc/roll_drop_y(datum/roller/R) as num
 	return R.chance(75) ? R.number(0, 16) : pixel_y
 
 /*
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/tool/screwdriver)
 	configure(item_sounds(hit = SFX_WEAPONS_BLADESLICE, use = SFX_ITEMS_SCREWDRIVER, drop = SFX_ITEMS_DROP_SCREWDRIVER, pickup = SFX_ITEMS_PICKUP_SCREWDRIVER))
 
 /// A random handle colour (rolls()): icon_state -> the matching in-hand item_state.
-GLOBAL_LIST_INIT(screwdriver_colours, list(
+GLOBAL_LIST_INIT(screwdriver_colours, list( //: list(text = text)
 		"screwdriver2" = "screwdriver",
 		"screwdriver" = "screwdriver_blue",
 		"screwdriver3" = "screwdriver_purple",
@@ -39,15 +39,15 @@ GLOBAL_LIST_INIT(screwdriver_colours, list(
 		"screwdriver7" = "screwdriver_yellow"))
 
 /// Rolled before init (rolls()): one of the handle colours.
-/obj/item/tool/screwdriver/proc/roll_colour(datum/roller/R)
+/obj/item/tool/screwdriver/proc/roll_colour(datum/roller/R) as text
 	return R.choose(GLOB.screwdriver_colours)
 
 /// Rolled before init (rolls()), after the colour: the in-hand sprite of the colour it rolled.
-/obj/item/tool/screwdriver/proc/item_state_for_colour(datum/roller/R)
+/obj/item/tool/screwdriver/proc/item_state_for_colour(datum/roller/R) as text
 	return GLOB.screwdriver_colours[icon_state] || item_state
 
 
-/obj/item/tool/screwdriver/attack(mob/living/M, mob/living/user, target_zone, attack_modifier, stance = I_HURT)
+/obj/item/tool/screwdriver/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num, stance = I_HURT as text)
 	if(!istype(M) || stance == I_HELP)
 		return ..()
 	if(hud_of(user)?.zone_sel?.selecting != O_EYES && hud_of(user)?.zone_sel?.selecting != BP_HEAD)

@@ -55,9 +55,9 @@
 	holder.visible_message(span_alien("\The [holder] distorts as local gravity intensifies, and shifts toward it."))
 	gravwave(get_turf(holder), effectrange, pull_power)
 
-/datum/artifact_effect/extreme/gravity_wave/proc/gravwave(atom/target, pull_range = 7, pull_power = STAGE_TWO)
+/datum/artifact_effect/extreme/gravity_wave/proc/gravwave(atom/target, pull_range = 7 as num, pull_power = STAGE_TWO as num) as null
 	if(COOLDOWN_FINISHED(src, wave_pull_cooldown)) //NO INFINITE LOOPS. do not touch this line or you WILL crash the server. I am not kidding. Go ahead, remove it on a test server and see what happens.
 		COOLDOWN_START(src, wave_pull_cooldown, 1 SECOND)
 		STAMP(src, last_wave_pull, CLOCK_WORLD)
-		for(var/atom/A in oview(pull_range, target))
+		for(var/atom/A in exterior_oview(pull_range, target))
 			A.singularity_pull(target, pull_power)

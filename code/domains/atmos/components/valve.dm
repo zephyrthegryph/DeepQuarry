@@ -31,7 +31,7 @@
 	. += drawn_from(nameof(open))
 
 /// The wheel-turning animation, played when the toggle starts (the state follows a second later).
-/obj/machinery/atmospherics/valve/proc/animate_toggle()
+/obj/machinery/atmospherics/valve/proc/animate_toggle() as null
 	flick("valve[src.open][!src.open]", src)
 
 /obj/machinery/atmospherics/valve/update_underlays()
@@ -43,7 +43,7 @@
 	add_underlay(T, node1, get_dir(src, node1))
 	add_underlay(T, node2, get_dir(src, node2))
 
-/obj/machinery/atmospherics/valve/hide(i)
+/obj/machinery/atmospherics/valve/hide(i as num)
 	update_underlays()
 
 /obj/machinery/atmospherics/valve/init_dir()
@@ -56,26 +56,26 @@
 /obj/machinery/atmospherics/valve/get_neighbor_nodes_for_init()
 	return list(node1, node2)
 
-/obj/machinery/atmospherics/valve/proc/open()
+/obj/machinery/atmospherics/valve/proc/open() as num
 	if(open) return 0
 
-	var/list/old_edges = rust_pipe_internal_edges()
+	var/list/old_edges /*: list(num) */ = rust_pipe_internal_edges()
 	set_open(1)
 	rust_rewire_internal_ports(old_edges, rust_pipe_internal_edges())
 
 	return 1
 
-/obj/machinery/atmospherics/valve/proc/close()
+/obj/machinery/atmospherics/valve/proc/close() as num
 	if(!open)
 		return 0
 
-	var/list/old_edges = rust_pipe_internal_edges()
+	var/list/old_edges /*: list(num) */ = rust_pipe_internal_edges()
 	set_open(0)
 	rust_rewire_internal_ports(old_edges, rust_pipe_internal_edges())
 
 	return 1
 
-/obj/machinery/atmospherics/valve/proc/normalize_dir()
+/obj/machinery/atmospherics/valve/proc/normalize_dir() as null
 	if(dir==3)
 		set_dir(1)
 	else if(dir==12)
@@ -95,13 +95,13 @@ CAPABILITIES(/obj/machinery/atmospherics/valve)
 	return null
 
 /// The wheel turns: the valve moves a second later.
-/obj/machinery/atmospherics/valve/proc/wheel_turned(datum/act/op/A)
+/obj/machinery/atmospherics/valve/proc/wheel_turned(datum/act/op/A) as num
 	animate_toggle()
 	after(src, 1 SECOND, PROC_REF(finish_toggle))
 	return OP_OK
 
 /// The switch, a second after the wheel is turned.
-/obj/machinery/atmospherics/valve/proc/finish_toggle()
+/obj/machinery/atmospherics/valve/proc/finish_toggle() as null
 	if(open)
 		close()
 	else
@@ -178,7 +178,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve)
 	pipe_state = "dvalve"
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null //: text|null
 	var/datum/radio_frequency/radio_connection
 
 /// A digital valve turns for someone its access lets in, while it has power; so does its wrench.
@@ -189,7 +189,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/digital)
 	extend("toggle", needs(req(PROC_REF(actor_allowed)), req(PROC_REF(has_power))))
 	extend("unwrench", needs(req(PROC_REF(actor_allowed))))
 
-/obj/machinery/atmospherics/valve/digital/proc/has_power(datum/act/A)
+/obj/machinery/atmospherics/valve/digital/proc/has_power(datum/act/A) /*returns: path*/
 	return (!power_lost()) ? null : MSG(valve/unpowered)
 
 /obj/machinery/atmospherics/valve/digital/open
@@ -201,7 +201,7 @@ CAPABILITIES(/obj/machinery/atmospherics/valve/digital)
 	if(power_lost())
 		look.state("valve[open]nopower")
 
-/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/valve/digital/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)

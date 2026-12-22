@@ -27,17 +27,17 @@ MATERIAL_MIX(/obj/item/assembly/timer, list(MAT_STEEL = 500, MAT_GLASS = 50))
 		set_timing(FALSE)
 	return secured
 
-/obj/item/assembly/timer/proc/set_state(state)
+/obj/item/assembly/timer/proc/set_state(state as num) as null
 	set_timing(state)
 
-/obj/item/assembly/timer/proc/timer_end()
+/obj/item/assembly/timer/proc/timer_end() as num
 	if(!secured)
 		return 0
 	pulse(0)
 	if(!holder())
-		visible_message("[icon2html(src,viewers(src))] *beep* *beep*", "*beep* *beep*")
+		visible_message("[icon2html(src,exterior_viewers(src))] *beep* *beep*", "*beep* *beep*")
 
-/obj/item/assembly/timer/proc/timer_step(datum/act/timer/A)
+/obj/item/assembly/timer/proc/timer_step(datum/act/timer/A) as null
 	if(!timing)
 		return
 	var/was = time
@@ -65,22 +65,22 @@ CAPABILITIES(/obj/item/assembly/timer)
 	return TRUE
 
 /obj/item/assembly/timer/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num) */ = list()
 	data["time"] = time
 	data["timing"] = timing
 	return data
 
-/obj/item/assembly/timer/proc/ui_act_timing(datum/act/op/A)
+/obj/item/assembly/timer/proc/ui_act_timing(datum/act/op/A) as num
 	set_state(!timing)
 	return TRUE
 
-/obj/item/assembly/timer/proc/ui_act_set_time(datum/act/op/A, time_arg)
+/obj/item/assembly/timer/proc/ui_act_set_time(datum/act/op/A, time_arg as num) as num
 	var/real_new_time = 0
 	var/new_time = time_arg
 	if(isnum(new_time))
 		real_new_time = new_time
 	else
-		var/list/L = splittext(new_time, ":")
+		var/list/L /*: list(text) */ = splittext(new_time, ":")
 		for(var/i in 1 to LAZYLEN(L))
 			real_new_time += text2num(L[i]) * (60 ** (LAZYLEN(L) - i))
 	set_time(clamp(real_new_time, 0, 600))

@@ -9,7 +9,7 @@ Aoe turf spells have two useful flags: IGNOREDENSE and IGNORESPACE. These are ex
 	var/inner_radius = -1 as num //for all your ring spell needs
 
 /datum/spell/aoe_turf/choose_targets(mob/user)
-	var/list/targets = list()
+	var/list/targets /*: list(/turf) */ = list()
 
 	for(var/turf/target in view_or_range(range, holder(), selection_type))
 		if(!(target in view_or_range(inner_radius, holder(), selection_type)))

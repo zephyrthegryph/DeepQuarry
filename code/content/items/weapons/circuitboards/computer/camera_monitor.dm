@@ -6,7 +6,7 @@
 	name = T_BOARD("security camera monitor")
 	build_path = /obj/machinery/computer/security
 	req_access = list(ACCESS_SECURITY)
-	var/list/network
+	var/list/network //: list(text)
 	var/locked = 1 as num
 	var/emagged = 0 as num
 
@@ -22,7 +22,7 @@ MSG_DEF_SELF(camera_board/emagged, "You override the circuit lock and open contr
 /// The networks the board is set to: the answer must name at least one network a board may join. A refused answer keeps the prompt open.
 /datum/prompt/text/camera_networks
 
-/datum/prompt/text/camera_networks/refusal(given)
+/datum/prompt/text/camera_networks/refusal(given as text)
 	if(!given)
 		return "No input found please hang up and try your call again."
 	var/list/tempnetwork = difflist(splittext(given, ","), GLOB.restricted_camera_networks, 1)
@@ -88,30 +88,30 @@ MATERIAL_MIX(/obj/item/circuitboard/security/telescreen/bodycamera, list(MAT_STE
 	if (..(C))
 		C.set_network(network.Copy())
 
-/obj/item/circuitboard/security/atom_deconstruct(disassembled = TRUE, obj/machinery/computer/security/C)
+/obj/item/circuitboard/security/atom_deconstruct(disassembled = TRUE as num, obj/machinery/computer/security/C)
 	if (..(C))
 		set_network(C.network.Copy())
 
-/obj/item/circuitboard/security/proc/on_emag(datum/act/op/A)
+/obj/item/circuitboard/security/proc/on_emag(datum/act/op/A) as num
 	set_emagged(TRUE)
 	set_locked(FALSE)
 	return OP_OK
 
-/obj/item/circuitboard/security/proc/lock_toggled(datum/act/op/A)
+/obj/item/circuitboard/security/proc/lock_toggled(datum/act/op/A) as num
 	set_locked(!locked)
 	to_chat(A.actor, span_notice("You [locked ? "" : "un"]lock the circuit controls."))
 	return OP_OK
 
-/obj/item/circuitboard/security/proc/networks_default(datum/act/op/A)
+/obj/item/circuitboard/security/proc/networks_default(datum/act/op/A) as text
 	return jointext(network, ",")
 
 /// The networks an answer names: its comma-separated list without the restricted ones.
-/obj/item/circuitboard/security/proc/networks_of(input)
-	var/list/tempnetwork = splittext("[input]", ",")
+/obj/item/circuitboard/security/proc/networks_of(input) as /list /*returns: list(text)*/
+	var/list/tempnetwork /*: list(text) */ = splittext("[input]", ",")
 	return difflist(tempnetwork, GLOB.restricted_camera_networks, 1)
 
 /// An answer that names no network is refused with the line the old effect told.
-/obj/item/circuitboard/security/proc/networks_refusal(datum/act/op/A)
+/obj/item/circuitboard/security/proc/networks_refusal(datum/act/op/A) /*returns: path*/
 	var/input = A.step_value("networks")
 	if(!input)
 		return MSG(camera_board/no_input)
@@ -119,6 +119,6 @@ MATERIAL_MIX(/obj/item/circuitboard/security/telescreen/bodycamera, list(MAT_STE
 		return MSG(camera_board/no_network)
 	return null
 
-/obj/item/circuitboard/security/proc/networks_entered(datum/act/op/A)
+/obj/item/circuitboard/security/proc/networks_entered(datum/act/op/A) as num
 	set_network(networks_of(A.step_value("networks")))
 	return OP_OK

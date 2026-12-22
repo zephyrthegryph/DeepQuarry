@@ -17,13 +17,13 @@
 	if(!C)
 		return
 
-	for(var/obj/machinery/camera/cam in range(camera_range, C))
+	for(var/obj/machinery/camera/cam in exterior_range(camera_range, C))
 		if(is_valid_camera(cam))
 			wires_cut(cam, WIRE_MAIN_POWER1)
 			if(prob(25))
 				wires_cut(cam, WIRE_CAM_ALARM)
 
-/datum/event2/event/camera_damage/proc/acquire_random_camera(remaining_attempts = 5)
+/datum/event2/event/camera_damage/proc/acquire_random_camera(remaining_attempts = 5 as num) as /obj/machinery/camera
 	if(!REGISTRY_COUNT(REGISTRY_CAMERAS))
 		return
 	if(!remaining_attempts)
@@ -35,7 +35,7 @@
 	// It is very important to use --var and not var-- for recursive calls, as var-- will cause an infinite loop.
 	return acquire_random_camera(--remaining_attempts)
 
-/datum/event2/event/camera_damage/proc/is_valid_camera(obj/machinery/camera/C)
+/datum/event2/event/camera_damage/proc/is_valid_camera(obj/machinery/camera/C) as num
 	// Only return a functional camera, not installed in a silicon/hardsuit/circuit/etc, and that exists somewhere players have access
 	var/turf/T = get_turf(C)
 	return T && C?.can_use() && istype(C.loc, /turf) && (T.z in using_map.player_levels)

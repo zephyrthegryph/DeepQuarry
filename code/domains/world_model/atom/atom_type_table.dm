@@ -28,8 +28,8 @@
 #define TYPE_TABLE_BUILT (1<<23)
 
 /// The type table row (TYPE_TABLE_* bits) of `thing`'s type, built on first use.
-/proc/atom_type_table(datum/thing)
-	var/static/list/rows = list()
+/proc/atom_type_table(datum/thing) as num
+	var/static/list/rows /*: list(path = num) */ = list()
 	var/bits = rows[thing.type]
 	if(bits)
 		return bits
@@ -62,7 +62,7 @@
 // The flags are per-type data, so they live in one table, not as a var on /atom.
 
 /// Hand-declared init_from_table rows (`path = TRUE|FALSE`, one per line: the init lint and the generator read them).
-GLOBAL_LIST_INIT(init_from_table_declared, list(
+GLOBAL_LIST_INIT(init_from_table_declared, list( //: list(path = num)
 	/turf/space = TRUE,
 	/turf/space/transit = FALSE,
 	/turf/open/fixed = TRUE,
@@ -74,16 +74,16 @@ GLOBAL_LIST_INIT(init_from_table_declared, list(
 ))
 
 /// type -> TRUE for every type on the table-init path (built once, nearest declared ancestor wins).
-GLOBAL_LIST_INIT(init_from_table_types, build_init_from_table_types())
+GLOBAL_LIST_INIT(init_from_table_types, build_init_from_table_types()) //: list(path = num)
 
-/proc/build_init_from_table_types()
+/proc/build_init_from_table_types() as /list /*returns: list(path)*/
 	// The two declaration tables may come later in the global init order: initialize them here if so.
 	if(!GLOB.init_from_table_generated)
 		GLOB.InitGlobalinit_from_table_generated()
 	if(!GLOB.init_from_table_declared)
 		GLOB.InitGlobalinit_from_table_declared()
 	var/list/rows = GLOB.init_from_table_generated.Copy()
-	var/list/declared = GLOB.init_from_table_declared
+	var/list/declared /*: list(path = num) */ = GLOB.init_from_table_declared
 	for(var/path in declared)
 		rows[path] = declared[path]
 	// Shallow paths first, so a deeper row overrides its ancestors' subtree.
@@ -105,7 +105,7 @@ GLOBAL_LIST_INIT(init_from_table_types, build_init_from_table_types())
 	return out
 
 /// What /atom/Initialize() does, for an init_from_table type. Overrides must not call Initialize().
-/atom/proc/table_initialize()
+/atom/proc/table_initialize() as null
 	SHOULD_CALL_PARENT(TRUE)
 	flags |= ATOM_INITIALIZED
 	// A planned type with no preinit, starting occupants or declared gas (space) skips the call (code/engine/declare/ctor_plan.dm).

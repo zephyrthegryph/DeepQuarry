@@ -13,7 +13,7 @@
 	event_type = /datum/event2/event/grid_check
 
 // Having the turbines be way over their rated limit makes grid checks more likely.
-/datum/event2/meta/grid_check/proc/get_overpower()
+/datum/event2/meta/grid_check/proc/get_overpower() as num
 	var/highest_overpower = 0
 	for(var/obj/machinery/power/generator/turbine as anything in REGISTRY_MEMBERS(REGISTRY_TURBINES))
 		var/overpower = max((turbine.effective_gen / turbine.max_power) - 1, 0)

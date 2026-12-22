@@ -35,7 +35,7 @@
 	LS.name = "Lube spray"
 	..()
 
-/obj/item/robot_module/robot/clerical/honkborg/respawn_consumable(mob/living/silicon/robot/R, amount)
+/obj/item/robot_module/robot/clerical/honkborg/respawn_consumable(mob/living/silicon/robot/R, amount as num)
 	..()
 	var/obj/item/reagent_containers/spray/LS = locate_in_list(src.emag, /obj/item/reagent_containers/spray)
 	if(LS)

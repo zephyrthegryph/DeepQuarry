@@ -18,7 +18,7 @@
 /// Units of opioid stripped out of the blood each tick while naloxone is in it.
 #define NALOXONE_OPIOID_REMOVAL 4
 
-/datum/reagent/naloxone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/naloxone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!M.bloodstr)
 		return
 	for(var/datum/reagent/R in M.bloodstr.reagent_list)

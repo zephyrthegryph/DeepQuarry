@@ -26,7 +26,7 @@
 
 /datum/gear/ears/earrings/New()
 	..()
-	var/earrings = list()
+	var/list/earrings = list()
 	earrings["stud, pearl"] = /obj/item/clothing/ears/earring/stud
 	earrings["stud, glass"] = /obj/item/clothing/ears/earring/stud/glass
 	earrings["stud, wood"] = /obj/item/clothing/ears/earring/stud/wood
@@ -54,7 +54,7 @@
 
 /datum/gear/ears/earringscolour/New()
 	..()
-	var/earringscolour = list()
+	var/list/earringscolour = list()
 	earringscolour["stud"] = /obj/item/clothing/ears/earring/stud
 	earringscolour["dangle"] = /obj/item/clothing/ears/earring/dangle
 

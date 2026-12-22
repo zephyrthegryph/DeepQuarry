@@ -4,7 +4,7 @@
 
 /datum/breach
 	var/class = 0 as num                           // Size. Lower is smaller. Uses floating point values!
-	var/descriptor                          // 'gaping hole' etc.
+	var/descriptor                          /* 'gaping hole' etc. */ //: text|null
 	var/breach_type = BURN as text                      // Punctured or melted
 	var/tmp/obj/item/clothing/suit/space/holder	// Suit containing the list of breaches holding this instance.
 
@@ -14,7 +14,7 @@ CAPABILITIES(/datum/breach)
 /obj/item/clothing/suit/space
 
 	var/can_breach = 1 as num                      // Set to 0 to disregard all breaching.
-	var/list/breaches                       // Breach datum container (lazylist; empty for an undamaged suit).
+	var/list/breaches /* Breach datum container (lazylist; empty for an undamaged suit). */ //: list(/datum/breach)
 	var/resilience = 0.2 as num                    // Multiplier that turns damage into breach class. 1 is 100% of damage to breach, 0.1 is 10%. 0.2 -> 50 brute/burn damage to cause 10 breach damage
 	var/breach_threshold = 3 as num                // Min damage before a breach is possible. Damage is subtracted by this amount, it determines the "hardness" of the suit.
 	var/damage = 0 as num                          // Current total damage
@@ -39,10 +39,10 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 	setup(PROC_REF(refit_teshari_sprites))
 
 /// Remembers the name it was given, a map or loadout edit, before breaches rename it.
-/obj/item/clothing/suit/space/proc/remember_base_name()
+/obj/item/clothing/suit/space/proc/remember_base_name() as null
 	base_name = "[name]"
 
-/datum/breach/proc/update_descriptor()
+/datum/breach/proc/update_descriptor() as null
 
 	//Sanity...
 	class = between(1, round(class), 5)
@@ -53,13 +53,13 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 		descriptor = GLOB.breach_brute_descriptors[class]
 
 //Repair a certain amount of brute or burn damage to the suit.
-/obj/item/clothing/suit/space/proc/repair_breaches(breach_type, amount, mob/user)
+/obj/item/clothing/suit/space/proc/repair_breaches(breach_type as text, amount as num, mob/user) as null
 
 	if(!can_breach || !LAZYLEN(breaches) || !damage)
 		to_chat(user, "There are no breaches to repair on \the [src].")
 		return
 
-	var/list/valid_breaches = list()
+	var/list/valid_breaches /*: list(/datum/breach) */ = list()
 
 	for(var/datum/breach/B in breaches)
 		if(B.breach_type == breach_type)
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 	act_message(user, src, others = span_infoplain(span_bold("%U%") + " patches some of the damage on %T%."))
 	calc_breach_damage()
 
-/obj/item/clothing/suit/space/proc/create_breaches(breach_type, amount)
+/obj/item/clothing/suit/space/proc/create_breaches(breach_type as text, amount as num) as null
 
 	amount -= src.breach_threshold
 	amount *= src.resilience
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 	calc_breach_damage()
 
 //Calculates the current extent of the damage to the suit.
-/obj/item/clothing/suit/space/proc/calc_breach_damage()
+/obj/item/clothing/suit/space/proc/calc_breach_damage() as num
 
 	set_damage(0)
 	brute_damage = 0
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 //Handles repairs (and also upgrades).
 
 /// Old attackby: patch burn breaches with steel or plastic.
-/obj/item/clothing/suit/space/proc/space_suit_patch_item(datum/act/op/A)
+/obj/item/clothing/suit/space/proc/space_suit_patch_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W,/obj/item/stack/material))
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/clothing/suit/space)
 	return OP_DECLINE
 
 /// A welder patches the suit's structural breaches (5 fuel); not while it is worn.
-/obj/item/clothing/suit/space/proc/welder_used(datum/act/op/A)
+/obj/item/clothing/suit/space/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(isliving(src.loc))

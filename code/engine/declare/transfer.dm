@@ -35,7 +35,7 @@
 /// Why `item` can't be moved into `holder`'s place `slot_id` (its ledger slot `ledger_slot`) by `actor`, or null.
 /// Checks both sides and changes nothing; the same reason move_into() gives.
 /// `units`: a partial insert's unit count (see move_into(amount =)).
-/proc/move_into_refusal(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, units = null)
+/proc/move_into_refusal(datum/holder, slot_id as text, datum/item, mob/actor = null, ledger_slot = null, units = null as num|text) /*returns: text|path|/datum/msg*/
 	if(!ismovable(item) || QDELETED(item))
 		return "it is gone"
 	var/atom/movable/thing = item
@@ -48,12 +48,12 @@
 
 /// Puts `item` into `holder`'s place `slot_id`: the one transfer. TRUE when it is there now (or already was; a quantity move answers the units that
 /// landed), FALSE when refused (nothing changed; `actor` was told). See the header for the full contract.
-/proc/move_into(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
+/proc/move_into(datum/holder, slot_id as text, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null as num, key = null as text, amount = null as num) /*returns: num|text|/datum/act_refusal*/
 	var/result = move_into_attempt(holder, slot_id, item, actor, ledger_slot, force, log, key, amount)
 	return istype(result, /datum/act_refusal) ? FALSE : result
 
 /// move_into() that answers why: null when `item` is in `holder`'s `slot_id` now, else the refusal reason (text or a /datum/msg).
-/proc/move_into_reason(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
+/proc/move_into_reason(datum/holder, slot_id as text, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null as num, key = null, amount = null as num) /*returns: text|path*/
 	var/result = move_into_attempt(holder, slot_id, item, actor, ledger_slot, force, log, key, amount)
 	if(!istype(result, /datum/act_refusal))
 		return null
@@ -61,7 +61,7 @@
 	return refused.reason || /datum/msg/op/not_available
 
 /// The transfer itself: TRUE or the units that landed, or a /datum/act_refusal (its outcome says whether a hook refused or took the insert over).
-/proc/move_into_attempt(datum/holder, slot_id, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null, key = null, amount = null)
+/proc/move_into_attempt(datum/holder, slot_id as text, datum/item, mob/actor = null, ledger_slot = null, force = FALSE as num, log = null as num, key = null as text, amount = null as num) /*returns: num|text|/datum/act_refusal*/
 	if(!isdatum(holder) || QDELETED(holder) || !isdatum(item))
 		return act_refusal_of(ACT_REFUSED, "there is nowhere to put it")
 	var/atom/movable/thing = ismovable(item) ? item : null
@@ -160,7 +160,7 @@
 /// How many units of `thing` a move_into(amount =) into ledger slot `slot_id` of `holder` carries: a number of whole units, or a reason text when
 /// none fit. Null when the slot takes no quantities (the thing goes whole, as ever). The unit count is what the slot has room for (slot_room()), at
 /// most the `amount` asked (QUANTITY_ALL: everything) and at most what the thing carries.
-/proc/move_into_units(datum/holder, slot_id, atom/movable/thing, amount)
+/proc/move_into_units(datum/holder, slot_id as text, atom/movable/thing, amount as num) as num|text
 	var/atom/place = holder
 	var/datum/ledger/L = isatom(place) ? ledger_probe(place) : null
 	var/datum/relation_definition/slot/def = L?.def_by_id(slot_id || L.default_id)
@@ -173,18 +173,18 @@
 	return round(units)
 
 /// Is `slot_id` a var of the holder (an owned one-item or list place), rather than a ledger slot id?
-/proc/move_into_var_place(datum/holder, slot_id)
+/proc/move_into_var_place(datum/holder, slot_id as text) as num
 	if(!istext(slot_id) || !(slot_id in holder.vars))
 		return FALSE
 	return !isatom(holder) || op_var_slot(holder, slot_id)
 
 /// What a holder adds to the log line of a refused transfer (its numbers, so a "no room" shows how much room there was).
-/datum/proc/move_refusal_detail(datum/item)
+/datum/proc/move_refusal_detail(datum/item) as text
 	return ""
 
 /// A transfer that did not happen (the caller already cancelled its insert action, whose own reason ours replaces): the world log has the line and
 /// `actor` is told why (null: already told). Returns the /datum/act_refusal move_into_attempt() answers.
-/proc/move_into_failed(datum/holder, slot_id, datum/item, mob/actor, reason, outcome = ACT_REFUSED)
+/proc/move_into_failed(datum/holder, slot_id as text, datum/item, mob/actor, reason as text, outcome = ACT_REFUSED as num) as /datum/act_refusal
 	var/refusal = "MOVE_INTO: [item] into [holder] ([slot_id || "default"]) refused: [reason][holder?.move_refusal_detail(item)]"
 	boot_noise_note(refusal)
 	log_world(refusal)

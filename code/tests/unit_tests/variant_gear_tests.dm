@@ -2,18 +2,47 @@
 // was a type list (the name of a subtype) or a key still loads.
 
 /// The index of the picker's variant tweak in `G`'s tweaks (0 when it has none).
-/proc/gaiter_tweak_index(datum/gear/G)
+/proc/test_variant_tweak_index(datum/gear/G) as num
 	for(var/i in 1 to length(G.gear_tweaks))
 		if(istype(LAZYACCESS(G.gear_tweaks, i), /datum/gear_tweak/variant))
 			return i
 	return 0
+
+/datum/unit_test/webbing_picker_sync
+
+/datum/unit_test/webbing_picker_sync/Run()
+	var/datum/gear/G = GLOB.gear_datums["webbing selector"]
+	TEST_ASSERT_NOTNULL(G, "webbing selector is registered")
+	var/ti = test_variant_tweak_index(G)
+	TEST_ASSERT(ti > 0, "webbing has a selector")
+	var/datum/gear_tweak/gt = G.gear_tweaks[ti]
+	TEST_ASSERT_EQUAL(gear_tweak_kind(gt), "choice", "webbing uses inline choices")
+	TEST_ASSERT(gear_tweak_affects_preview(gt), "selection refreshes mannequin")
+	var/datum/preference_editor/loadout/editor = GLOB.preference_editors_by_key["loadout"]
+	var/datum/preferences/loadout_test_stub/p = new()
+	editor.handle_action(p, "set_loadout_key", list("key" = "_default"), null)
+	editor.handle_action(p, "set_body_slot", list("body_slot" = G.slot, "gear" = G.display_name), null)
+	var/list/expected = list("webbing vest, brown" = /obj/item/clothing/accessory/storage/brown_vest, "webbing vest, black" = /obj/item/clothing/accessory/storage/black_vest)
+	for(var/choice in expected)
+		var/result = editor.handle_action(p, "set_tweak_value", list("gear" = G.display_name, "tweak" = ti, "value" = choice), null)
+		TEST_ASSERT_EQUAL(result, PREF_UPDATE_ACCEPTED, "accepted [choice]")
+		var/list/ui = editor.build_ui_data(p)
+		var/list/kit = p.get_loadout_for_job(JOB_INTERN)
+		var/obj/item/made = G.spawn_item(containment_floor(), kit[G.display_name])
+		TEST_ASSERT(istype(made, expected[choice]), "inherited kit spawns [choice]")
+		TEST_ASSERT_EQUAL(ui["icon_data_by_item"][G.display_name]["icon_state"], made.icon_state, "slot tracks [choice]")
+		TEST_ASSERT_EQUAL(ui["tweak_meta_by_item"][G.display_name]["[ti]"], choice, "dropdown tracks [choice]")
+		qdel(made)
+	var/list/merged = p.get_merged_loadout(JOB_INTERN)
+	TEST_ASSERT(merged["inherited"][G.display_name], "jobs with no picks inherit default webbing")
+	qdel(p, TRUE)
 
 /datum/unit_test/gaiter_picker_spawns_variants
 
 /datum/unit_test/gaiter_picker_spawns_variants/Run()
 	var/datum/gear/G = GLOB.gear_datums["neck gaiter selection"]
 	TEST_ASSERT_NOTNULL(G, "the gaiter picker is in the loadout")
-	var/ti = gaiter_tweak_index(G)
+	var/ti = test_variant_tweak_index(G)
 	TEST_ASSERT(ti > 0, "the picker has a variant tweak")
 	var/datum/gear_tweak/variant/gt = G.gear_tweaks[ti]
 	var/turf/T = containment_floor()
@@ -41,7 +70,7 @@
 
 /datum/unit_test/gaiter_picker_migrates_old_saves/Run()
 	var/datum/gear/G = GLOB.gear_datums["neck gaiter selection"]
-	var/ti = gaiter_tweak_index(G)
+	var/ti = test_variant_tweak_index(G)
 	TEST_ASSERT(ti > 0, "the picker has a variant tweak")
 	var/list/row = GLOB.variants_accessory_gaiter["tan"]
 	var/tan_name = row["name"]

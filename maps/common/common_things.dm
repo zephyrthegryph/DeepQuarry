@@ -64,7 +64,7 @@
 	deathmessage = "Everything goes blue as your component particles are scattered throughout the known and unknown universe."
 	var/last_sound = 0 as num
 
-/obj/effect/step_trigger/lost_in_space/bluespace/Trigger(A)
+/obj/effect/step_trigger/lost_in_space/bluespace/Trigger(A /*: /atom/movable */)
 	if(ELAPSED(src, last_sound, CLOCK_WORLD) > 5 SECONDS)
 		STAMP(src, last_sound, CLOCK_WORLD)
 		play_sfx(src, SFX_EFFECTS_SUPERMATTER, 1.5)
@@ -103,7 +103,7 @@
 	name = "science outpost linked multitool"
 	desc = "It has the data for the science outpost's quantum pad pre-loaded... assuming you didn't override it."
 
-/obj/item/multitool/scioutpost/proc/find_outpost_pad()
+/obj/item/multitool/scioutpost/proc/find_outpost_pad() as null
 	for(var/obj/machinery/power/quantumpad/scioutpost/outpost in world)
 		rel_set(src, nameof(connectable), outpost)
 		if(connectable())
@@ -154,15 +154,15 @@
 
 	//Weighted with values (not %chance, but relative weight)
 	//Can be left value-less for all equally likely
-	var/list/mobs_to_pick_from
+	var/list/mobs_to_pick_from //: list(path /mob = num)
 
 	//When the below chance fails, the spawner is marked as depleted and stops spawning
 	var/prob_spawn = 100 as num	//Chance of spawning a mob whenever they don't have one
 	var/prob_fall = 5 as num		//Above decreases by this much each time one spawns
 
 	//Settings to help mappers/coders have their mobs do what they want in this case
-	var/faction				//To prevent infighting if it spawns various mobs, set a faction
-	var/atmos_comp			//TRUE will set all their survivability to be within 20% of the current air
+	var/faction				/* To prevent infighting if it spawns various mobs, set a faction */ //: text|null
+	var/atmos_comp			/* TRUE will set all their survivability to be within 20% of the current air */ //: num|null
 	//var/guard				//# will set the mobs to remain nearby their spawn point within this dist
 
 	//Internal use only
@@ -172,7 +172,7 @@
 	var/spawning = FALSE as num
 
 /// A spawner with no mobs to pick from is deleted; the rest start rolling (setup hook).
-/obj/sc_away_spawner/proc/start_rolling(mapload)
+/obj/sc_away_spawner/proc/start_rolling(mapload) as num
 	if(!LAZYLEN(mobs_to_pick_from))
 		log_mapping("Mob spawner at [x],[y],[z] ([get_area(src)]) had no mobs_to_pick_from set on it!")
 		flags |= ATOM_INITIALIZED
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/sc_away_spawner)
 	every(2 SECONDS, then(PROC_REF(spawner_step)), when = nameof(spawning))
 
 /// Every 2 s while it has mobs left to roll: waits out a living mob and a watching player, then rolls a spawn.
-/obj/sc_away_spawner/proc/spawner_step(datum/act/A)
+/obj/sc_away_spawner/proc/spawner_step(datum/act/A) as null
 	if(my_mob && my_mob.stat != DEAD)
 		return //No need
 
@@ -194,7 +194,8 @@ CAPABILITIES(/obj/sc_away_spawner)
 	if(prob(prob_spawn))
 		prob_spawn -= prob_fall
 		var/picked_type = pickweight(mobs_to_pick_from)
-		my_mob = new picked_type(get_turf(src))
+		var/mob/living/simple_mob/spawned_mob = new picked_type(get_turf(src))
+		my_mob = spawned_mob
 		my_mob.set_low_priority(TRUE)
 
 		if(faction)

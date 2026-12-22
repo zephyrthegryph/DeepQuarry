@@ -29,7 +29,7 @@
 		activate_pin(3)
 	..()
 
-/obj/item/integrated_circuit/logic/binary/proc/do_compare(datum/integrated_io/A, datum/integrated_io/B)
+/obj/item/integrated_circuit/logic/binary/proc/do_compare(datum/integrated_io/A, datum/integrated_io/B) /*returns: num|text|path|list(json|path|/datum|/file|/icon)|/datum|/file|/icon*/
 	return FALSE
 
 /obj/item/integrated_circuit/logic/unary
@@ -45,7 +45,7 @@
 	..()
 	activate_pin(2)
 
-/obj/item/integrated_circuit/logic/unary/proc/do_check(datum/integrated_io/A)
+/obj/item/integrated_circuit/logic/unary/proc/do_check(datum/integrated_io/A) as num
 	return FALSE
 
 /obj/item/integrated_circuit/logic/binary/equals

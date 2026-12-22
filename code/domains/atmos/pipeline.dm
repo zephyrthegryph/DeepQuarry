@@ -9,7 +9,7 @@
 	var/list/obj/machinery/atmospherics/pipe/edges
 
 	// Nodes that are leaking. Used for A.S. Valves.
-	var/list/leaks = list() // ALLOW(instance_list): the pipeline's leaking nodes: filled and cleared in place while the pipeline runs
+	var/list/leaks = list() /* ALLOW(instance_list): the pipeline's leaking nodes: filled and cleared in place while the pipeline runs */ //: list(/obj/machinery/atmospherics)
 
 
 	var/datum/pipe_network/network
@@ -31,11 +31,11 @@ CAPABILITIES(/datum/pipeline)
 	return TRUE
 
 /// Unlinks an edge pipe (both sides: `edges` is two-sided with the pipe's edge_pipelines).
-/datum/pipeline/proc/remove_edge(obj/machinery/atmospherics/pipe/edge)
+/datum/pipeline/proc/remove_edge(obj/machinery/atmospherics/pipe/edge) as null
 	rel_remove(src, nameof(edges), edge)
 
 // Rust-owned wrappers refuse deletion.
-/datum/pipeline/lifecycle_keep(force)
+/datum/pipeline/lifecycle_keep(force as num)
 	return network?.rust_authoritative
 
 // A legacy line stores its gas back into its pipes and releases its network. The rosters,
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/pipeline)
 
 /// Engineered pipes are evaluated whenever their authoritative network gas is
 /// mutated. Ordinary mapped pipes retain the old cheap path.
-/datum/pipeline/proc/process_engineered_materials()
+/datum/pipeline/proc/process_engineered_materials() as null
 	if(!air || !length(members))
 		return
 	var/pressure = air.return_pressure()
@@ -69,10 +69,10 @@ CAPABILITIES(/datum/pipeline)
 		after(src, 5 SECONDS, PROC_REF(wake_engineered_exposure), key = "engineered_exposure_timer")
 
 /// The engineered pipes still had work: the network runs its engineered-material pass again.
-/datum/pipeline/proc/wake_engineered_exposure()
+/datum/pipeline/proc/wake_engineered_exposure() as null
 	network?.mark_topology_dirty()
 
-/datum/pipeline/proc/temporarily_store_air()
+/datum/pipeline/proc/temporarily_store_air() as null
 	//Update individual gas_mixtures by volume ratio
 
 	for(var/obj/machinery/atmospherics/pipe/member in members)
@@ -88,33 +88,33 @@ CAPABILITIES(/datum/pipeline)
 			continue
 		rel_set(member, nameof(member.air_temporary), share)
 
-/datum/pipeline/proc/bind_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air)
+/datum/pipeline/proc/bind_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air) as null
 	if(network == reference)
 		atmos_air_set(src, nameof(air), network_air)
 
 /// Physical volume this line's pipes contribute: derived from the members, never stored.
-/datum/pipeline/proc/physical_volume()
+/datum/pipeline/proc/physical_volume() as num
 	var/total = 0
 	for(var/obj/machinery/atmospherics/pipe/member as anything in members)
 		total += member.volume
 	return total
 
-/datum/pipeline/proc/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/datum/pipeline/proc/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num) as null
 	if(network == reference && air == network_air)
 		atmos_air_set(src, "air", detached_pipenet_air(network_air, physical_volume(), network_volume))
 
-/datum/pipeline/proc/return_network(obj/machinery/atmospherics/reference)
+/datum/pipeline/proc/return_network(obj/machinery/atmospherics/reference) as /datum/pipe_network
 	// Rust materializes this read-only compatibility wrapper.
 	return network
 
 /// A leaking pipe's face: the pipeline's air mingles with the turf's through one Rust batch mingle
 /// (pipe -> turf sample, then the pipe's share reclaimed by volume ratio: verdigris/ffi/src/gas/binds.rs
 /// auxmos_batch_mingle). Returns TRUE while the two still differ, so the leak needs to keep running.
-/datum/pipeline/proc/leak_into(turf/target, share_volume)
+/datum/pipeline/proc/leak_into(turf/target, share_volume) as num
 	var/datum/gas_mixture/turf_air = target.return_air()
 	if(!turf_air || !air)
 		return FALSE
-	var/list/residual = vg_batch_mingle_hook(list(air, turf_air, share_volume))
+	var/list/residual /*: list(num) */ = vg_batch_mingle_hook(list(air, turf_air, share_volume))
 	// Mark the turf so SSair re-equalises it with its neighbours next tick.
 	if(SSair?.initialized)
 		SSair.add_to_active(target)

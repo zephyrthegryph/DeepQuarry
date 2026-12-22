@@ -11,13 +11,13 @@
 	mode = 0.0
 	var/printing = FALSE as num
 
-/obj/machinery/computer/card/proc/is_centcom()
+/obj/machinery/computer/card/proc/is_centcom() as num
 	return 0
 
-/obj/machinery/computer/card/proc/is_authenticated()
+/obj/machinery/computer/card/proc/is_authenticated() as num
 	return scan ? check_access(scan) : 0
 
-/obj/machinery/computer/card/proc/format_jobs(list/jobs)
+/obj/machinery/computer/card/proc/format_jobs(list/jobs) as /list /*returns: list(list(text = text))*/
 	var/list/formatted = list()
 	for(var/job in jobs)
 		formatted.Add(list(list(
@@ -60,12 +60,12 @@ CAPABILITIES(/obj/machinery/computer/card)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/card))
 
 /// needs: a slot is free for the card (the operator's slot for a card with the access, else the subject's).
-/obj/machinery/computer/card/proc/has_free_slot(datum/act/op/A)
+/obj/machinery/computer/card/proc/has_free_slot(datum/act/op/A) /*returns: path*/
 	var/obj/item/card/id/I = A.held
 	return (istype(I) && (!modify || (!scan && (ACCESS_CHANGE_IDS in I.GetAccess())))) ? null : MSG(card_console/slots_full)
 
 /// The offered card goes in: the operator's slot when it has the access and the slot is free, else the subject's.
-/obj/machinery/computer/card/proc/card_inserted(datum/act/op/A)
+/obj/machinery/computer/card/proc/card_inserted(datum/act/op/A) as num
 	var/obj/item/card/id/I = A.held
 	if(!scan && (ACCESS_CHANGE_IDS in I.GetAccess()))
 		move_into(src, nameof(scan), I, A.actor)
@@ -74,11 +74,11 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return OP_OK
 
 /// needs: a card is in the console.
-/obj/machinery/computer/card/proc/has_a_card(datum/act/op/A)
+/obj/machinery/computer/card/proc/has_a_card(datum/act/op/A) /*returns: path*/
 	return (scan || modify) ? null : MSG(card_console/empty)
 
 /// "Eject ID Card": the operator's card, else the subject's, into the empty hand or onto the floor.
-/obj/machinery/computer/card/proc/eject_first_card(datum/act/op/A)
+/obj/machinery/computer/card/proc/eject_first_card(datum/act/op/A) as num
 	if(scan)
 		give_back_scan(A.actor)
 	else
@@ -86,7 +86,7 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return OP_OK
 
 /// The operator's card comes out, into a person's empty hand, else onto the floor.
-/obj/machinery/computer/card/proc/give_back_scan(mob/user)
+/obj/machinery/computer/card/proc/give_back_scan(mob/user) as null
 	var/obj/item/card/id/I = scan
 	if(!I)
 		return
@@ -94,20 +94,20 @@ CAPABILITIES(/obj/machinery/computer/card)
 	hand_over(user, I)
 
 /// The subject's card comes out, into a person's empty hand, else onto the floor.
-/obj/machinery/computer/card/proc/give_back_modify(mob/user)
+/obj/machinery/computer/card/proc/give_back_modify(mob/user) as null
 	var/obj/item/card/id/I = modify
 	if(!I)
 		return
 	rel_take(src, nameof(modify))
 	hand_over(user, I)
 
-/obj/machinery/computer/card/proc/hand_over(mob/user, obj/item/card/id/I)
+/obj/machinery/computer/card/proc/hand_over(mob/user, obj/item/card/id/I) as null
 	I.forceMove(get_turf(src))
 	if(ishuman(user) && !user.get_active_hand())
 		user.put_in_hands(I)
 
 /// After any button: the loaded card's name follows its owner and assignment.
-/obj/machinery/computer/card/proc/refresh_card_name(datum/act/op/A)
+/obj/machinery/computer/card/proc/refresh_card_name(datum/act/op/A) as num
 	modify?.update_name()
 	return OP_OK
 
@@ -176,7 +176,7 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return data
 
 /// The subject's slot: a loaded card goes back (the manifest notes its changes), else the card in the hand goes in.
-/obj/machinery/computer/card/proc/ui_act_modify(datum/act/op/A)
+/obj/machinery/computer/card/proc/ui_act_modify(datum/act/op/A) as num
 	if(modify)
 		GLOB.data_core.manifest_modify(modify.registered_name, modify.assignment, modify.rank)
 		modify.update_name()
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return OP_OK
 
 /// The operator's slot: a scanned card goes back, else the card in the hand is scanned.
-/obj/machinery/computer/card/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/computer/card/proc/ui_act_scan(datum/act/op/A) as num
 	if(scan)
 		give_back_scan(A.actor)
 		return OP_OK
@@ -198,19 +198,19 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return OP_OK
 
 /// An access of the console's set flips on the loaded card (`allowed`: the card has it now).
-/obj/machinery/computer/card/proc/ui_act_access(datum/act/op/A, access_target, allowed)
+/obj/machinery/computer/card/proc/ui_act_access(datum/act/op/A, access_target as num, allowed as num) as num
 	if(access_target in (is_centcom() ? SSaccess.get_all_centcom_access() : SSaccess.get_all_station_access()))
-		modify.access -= access_target
+		modify.access?.Remove(access_target)
 		if(!allowed)
-			modify.access += access_target
+			LAZYADD(modify.access, access_target)
 	return OP_OK
 
 /// needs: the job has a log (a CentCom console takes any of its own titles).
-/obj/machinery/computer/card/proc/job_known(datum/act/op/A)
+/obj/machinery/computer/card/proc/job_known(datum/act/op/A) /*returns: path*/
 	return (is_centcom() || !!SSjob.get_job(A.args["assign_target"])) ? null : MSG(card_console/no_log)
 
 /// The loaded card takes the job: its access, assignment and rank.
-/obj/machinery/computer/card/proc/ui_act_assign(datum/act/op/A, assign_target)
+/obj/machinery/computer/card/proc/ui_act_assign(datum/act/op/A, assign_target as text) as num
 	var/datum/job/J = SSjob.get_job(assign_target)
 	modify.access = is_centcom() ? SSaccess.get_centcom_access(assign_target) : J.get_access()
 	modify.assignment = assign_target
@@ -218,41 +218,41 @@ CAPABILITIES(/obj/machinery/computer/card)
 	return OP_OK
 
 /// needs: the name typed is a name.
-/obj/machinery/computer/card/proc/name_valid(datum/act/op/A)
+/obj/machinery/computer/card/proc/name_valid(datum/act/op/A) /*returns: path*/
 	return (!!sanitizeName(A.args["reg"])) ? null : MSG(card_console/bad_name)
 
-/obj/machinery/computer/card/proc/ui_act_reg(datum/act/op/A, reg)
+/obj/machinery/computer/card/proc/ui_act_reg(datum/act/op/A, reg as text) as num
 	modify.set_registered_name(sanitizeName(reg))
 	return OP_OK
 
-/obj/machinery/computer/card/proc/ui_act_account(datum/act/op/A, account)
+/obj/machinery/computer/card/proc/ui_act_account(datum/act/op/A, account as num) as num
 	modify.associated_account_number = account
 	return OP_OK
 
-/obj/machinery/computer/card/proc/ui_act_mode(datum/act/op/A, mode_target)
+/obj/machinery/computer/card/proc/ui_act_mode(datum/act/op/A, mode_target as num) as num
 	set_mode(mode_target)
 	return OP_OK
 
 /// The printer starts: the manifest or the access report comes out five seconds later.
-/obj/machinery/computer/card/proc/ui_act_print(datum/act/op/A)
+/obj/machinery/computer/card/proc/ui_act_print(datum/act/op/A) as num
 	set_printing(TRUE)
 	after(src, 5 SECONDS, PROC_REF(finish_printing), key = "printing")
 	return OP_OK
 
 /// The loaded card's owner is dismissed: no assignment, no access.
-/obj/machinery/computer/card/proc/ui_act_terminate(datum/act/op/A)
+/obj/machinery/computer/card/proc/ui_act_terminate(datum/act/op/A) as num
 	modify.assignment = "Dismissed"
 	modify.access = list()
 	return OP_OK
 
 /// The operator is authenticated and a card is loaded.
-/obj/machinery/computer/card/proc/assign_possible(datum/act/op/A)
+/obj/machinery/computer/card/proc/assign_possible(datum/act/op/A) /*returns: path*/
 	return (is_authenticated() && modify) ? null : MSG(card_console/cannot_assign)
 
 /// A custom assignment, typed: it works as an impromptu alt title, mainly for sechuds.
-/obj/machinery/computer/card/proc/ui_act_assign_custom(datum/act/op/A)
-	var/datum/prompt/R = A.answer
-	var/temp_t = R?.value
+/obj/machinery/computer/card/proc/ui_act_assign_custom(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	var/temp_t = text_or_null(R?.value)
 	if(temp_t && modify && is_authenticated())
 		modify.assignment = temp_t
 	return OP_OK
@@ -267,7 +267,7 @@ CAPABILITIES(/obj/machinery/computer/card/centcom)
 /obj/machinery/computer/card/centcom/is_centcom()
 	return 1
 
-/obj/machinery/computer/card/proc/finish_printing()
+/obj/machinery/computer/card/proc/finish_printing() as null
 	set_printing(FALSE)
 
 	var/obj/item/paper/P = new(loc)

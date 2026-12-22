@@ -8,10 +8,10 @@
 	subject = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	run_live()
 
-/datum/unit_test/live_prefs/proc/run_live()
+/datum/unit_test/live_prefs/proc/run_live() as null
 	return
 
-/datum/unit_test/live_prefs/proc/apply(pref_type, value)
+/datum/unit_test/live_prefs/proc/apply(pref_type /*: path */, value) as null
 	var/datum/preference/pref = GLOB.preference_entries[pref_type]
 	TEST_ASSERT_NOTNULL(pref, "[pref_type] is registered")
 	pref.apply_pref_to(subject, value)

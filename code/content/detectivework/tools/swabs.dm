@@ -3,17 +3,17 @@
 	desc = "A sterilized cotton swab and vial used to take forensic samples."
 	icon_state = "swab"
 	var/gsr //: text
-	var/list/dna
+	var/list/dna //: list(text)
 	var/used as num|null
 
 
 CAPABILITIES(/obj/item/forensics/swab)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GLASS, pickup = SFX_ITEMS_PICKUP_GLASS))
 
-/obj/item/forensics/swab/proc/is_used()
+/obj/item/forensics/swab/proc/is_used() as num
 	return used
 
-/obj/item/forensics/swab/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/forensics/swab/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 
 	if(!ishuman(M))
 		return ..()
@@ -70,10 +70,10 @@ CAPABILITIES(/obj/item/forensics/swab)
 		return ITEM_INTERACT_SUCCESS
 	return ITEM_INTERACT_FAILURE
 
-/obj/item/forensics/swab/afterattack(atom/A, mob/user, proximity)
+/obj/item/forensics/swab/afterattack(atom/A, mob/user, proximity as num)
 	return collect_swab_evidence(A, user, proximity)
 
-/obj/item/forensics/swab/proc/collect_swab_evidence(atom/A, mob/user, proximity, selected_evidence)
+/obj/item/forensics/swab/proc/collect_swab_evidence(atom/A, mob/user, proximity as num, selected_evidence) as num
 	if(!proximity || istype(A, /obj/machinery/dnaforensics))
 		return
 
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/forensics/swab)
 
 	add_fingerprint(user)
 
-	var/list/choices = list()
+	var/list/choices /*: list(text) */ = list()
 	if(A.forensic_data?.has_blooddna())
 		choices |= "Blood"
 	if(istype(A, /obj/item/clothing))
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/item/forensics/swab)
 		set_used(sample_type, A)
 
 
-/obj/item/forensics/swab/proc/forensic_swab_evidence_answered(datum/act/request/context)
+/obj/item/forensics/swab/proc/forensic_swab_evidence_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/forensic_swab_evidence/request = context.request
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/item/forensics/swab)
 	question = "What kind of evidence are you looking for?"
 	timeout = 0
 	var/atom/target
-	var/captured_proximity
+	var/captured_proximity //: num|null
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/forensic_swab_evidence)
@@ -154,7 +154,7 @@ CAPABILITIES(/datum/prompt/choice/forensic_swab_evidence)
 	if(QDELETED(target))
 		return "The original sample source is no longer available."
 
-/obj/item/forensics/swab/proc/set_used(sample_str, atom/source)
+/obj/item/forensics/swab/proc/set_used(sample_str as text, atom/source) as null
 	name = "[initial(name)] ([sample_str] - [source])"
 	desc = "[initial(desc)] The label on the vial reads 'Sample of [sample_str] from [source].'."
 	set_icon_state("swab_used")

@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/space,/area/space)
+"ac" = (/obj/machinery/autolathe{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"ad" = (/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"ae" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"af" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"ag" = (/obj/structure/closet/crate/plastic{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"ah" = (/obj/structure/closet/crate/trashcart{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+"ai" = (/obj/machinery/computer/supplycomp{dir = 2},/turf/simulated/floor/tiled/dark,/area/generated_station{name = "Casting"})
+
+(1,1,1) = {"
+aaaaaaaaaaaaaaabababab
+aaacacadadadaaaaaaaaaa
+aaadadadaeadadadadafaa
+aaadadadaeadadadadadaa
+aaadadadadadadadagagaa
+aaadadadaeadadadadadaa
+aaadadadaeadadadadahaa
+aaaiaiadadadaaaaaaaaaa
+aaaaaaaaaaaaaaabababab
+"}

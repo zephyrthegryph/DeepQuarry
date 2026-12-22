@@ -15,16 +15,16 @@ CAPABILITIES(/datum/sun_holder)
 
 /// The running rainbow's next colour, and the light to restore when it ends.
 /datum/sun_holder/var/tmp/rainbow_index = 1 as num
-/datum/sun_holder/var/tmp/rainbow_original_brightness
-/datum/sun_holder/var/tmp/rainbow_original_color
+/datum/sun_holder/var/tmp/rainbow_original_brightness as num|null
+/datum/sun_holder/var/tmp/rainbow_original_color //: text|null
 
-/datum/sun_holder/New(source)
+/datum/sun_holder/New(datum/planet/source)
 	..()
 	lifecycle_decls_init(src) // starts the declaration (a non-atom has no materialize)
 	rel_set(src, nameof(sun), new /atom/movable/sun_visuals(null))
 	our_planet_static = source
 
-/datum/sun_holder/proc/update_color(new_color)
+/datum/sun_holder/proc/update_color(new_color as text) as null
 	// Doesn't save much work, but might save a smidge of client work
 	if(our_color == new_color)
 		return
@@ -33,46 +33,47 @@ CAPABILITIES(/datum/sun_holder)
 	our_color = new_color
 	sun.set_color(new_color)
 
-/datum/sun_holder/proc/update_brightness(new_brightness, list/turfs)
+/datum/sun_holder/proc/update_brightness(new_brightness as num, list/turfs /*: list(/turf) */) as num
 	// Doesn't save much work, but might save a smidge of client work
 	if(our_brightness == new_brightness)
 		return
 
 	// Store the old for math
-	. = our_brightness
+	var/previous_brightness = our_brightness
+	. = previous_brightness
 	our_brightness = new_brightness
 
 	// Visible change
 	sun.set_alpha(round(CLAMP01(our_brightness)*255,1))
 
 	// Update dynamic lumcount so darksight and stuff works
-	var/difference = . - our_brightness
+	var/difference = previous_brightness - our_brightness
 	for(var/turf/T as anything in turfs)
 		T.dynamic_lumcount -= difference
 
-/datum/sun_holder/proc/apply_to_turf(turf/T)
+/datum/sun_holder/proc/apply_to_turf(turf/T) as null
 	if(sun in T.vis_contents)
 		WARNING("Was asked to add fake sun to [T.x], [T.y], [T.z] despite already having us in it's vis contents")
 		return
 	sun.apply_to_turf(T)
 
-/datum/sun_holder/proc/remove_from_turf(turf/T)
+/datum/sun_holder/proc/remove_from_turf(turf/T) as null
 	if(!(sun in T.vis_contents))
 		// warning("Was asked to remove fake sun from [T.x], [T.y], [T.z] despite it not having us in it's vis contents") // Disable the warning
 		return
 	sun.remove_from_turf(T)
 
-/datum/sun_holder/proc/rainbow()
+/datum/sun_holder/proc/rainbow() as null
 	if(!rainbow_ends_at)
 		rainbow_original_brightness = sun.alpha/255
-		rainbow_original_color = sun.color
+		rainbow_original_color = our_color
 		rainbow_index = 1
 	update_brightness(0.8)
 	set_rainbow_ends_at(world.time + 30 SECONDS)
 
 /// One colour of the rainbow every 0.3 s until `rainbow_ends_at`, then the original light.
-/datum/sun_holder/proc/rainbow_step(datum/act/timer/tick)
-	var/static/list/colors = list("#ff5d5d","#ffd17b","#ffff5e","#7eff7e","#6868ff","#b753ff","#d08fff","#ffffff")
+/datum/sun_holder/proc/rainbow_step(datum/act/timer/tick) as null
+	var/static/list/colors /*: list(text) */ = list("#ff5d5d","#ffd17b","#ffff5e","#7eff7e","#6868ff","#b753ff","#d08fff","#ffffff")
 	if(COOLDOWN_LAPSED(src, rainbow_ends_at))
 		set_rainbow_ends_at(0)
 		update_brightness(rainbow_original_brightness)
@@ -91,13 +92,13 @@ CAPABILITIES(/datum/sun_holder)
 	alpha = 0
 	color = "#FFFFFF"
 
-	var/turfs_providing_spreads
-	var/spreads
+	var/turfs_providing_spreads //: list(/turf = list(/datum))|null
+	var/spreads //: list(text = /datum)|null
 
 CAPABILITIES(/atom/movable/sun_visuals)
 	setup(PROC_REF(prepare_sun_spreads))
 
-/atom/movable/sun_visuals/proc/prepare_sun_spreads()
+/atom/movable/sun_visuals/proc/prepare_sun_spreads() as null
 	LAZYINITLIST(spreads)
 	spreads["1"] = make(/atom/movable/sun_visuals_overlap, at = src, dir = NORTH, icon_state = "white_gradient")
 	spreads["2"] = make(/atom/movable/sun_visuals_overlap, at = src, dir = SOUTH, icon_state = "white_gradient")
@@ -120,13 +121,13 @@ CAPABILITIES(/atom/movable/sun_visuals)
 		var/atom/movable/sun_visuals_overlap/SVO = spreads[key]
 		SVO.set_color(new_color)
 
-/atom/movable/sun_visuals/set_alpha(new_alpha)
+/atom/movable/sun_visuals/set_alpha(new_alpha as num)
 	. = ..()
 	for(var/key in spreads)
 		var/atom/movable/sun_visuals_overlap/SVO = spreads[key]
 		SVO.set_alpha(new_alpha)
 
-/atom/movable/sun_visuals/proc/apply_to_turf(turf/T)
+/atom/movable/sun_visuals/proc/apply_to_turf(turf/T) as null
 	vis_add(T, src)
 	T.dynamic_lumcount += 0.5
 	T.set_luminosity(1, TRUE)
@@ -175,11 +176,11 @@ CAPABILITIES(/atom/movable/sun_visuals)
 	if(LAZYLEN(localspreads))
 		LAZYSET(turfs_providing_spreads, T, localspreads)
 
-/atom/movable/sun_visuals/proc/remove_from_turf(turf/T)
+/atom/movable/sun_visuals/proc/remove_from_turf(turf/T) as null
 	vis_remove(T, src)
 	T.dynamic_lumcount -= 0.5
 	T.set_luminosity(0, TRUE)
-	var/list/applied = LAZYACCESS(turfs_providing_spreads, T)
+	var/list/applied /*: list(/datum) */ = LAZYACCESS(turfs_providing_spreads, T)
 	if(LAZYLEN(applied))
 		for(var/turf/old as anything in applied)
 			vis_remove(old, applied[old])

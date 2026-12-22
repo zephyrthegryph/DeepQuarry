@@ -27,28 +27,28 @@
 
 /// What a draw reads of the frame and the padding: shared material definitions, which never change, so the look reads them through these and does
 /// not watch them (the redraw comes from the tracked material / padding_material vars).
-/obj/structure/bed/proc/material_icon_colour()
+/obj/structure/bed/proc/material_icon_colour() as text
 	return material?.icon_colour
 
-/obj/structure/bed/proc/material_name()
+/obj/structure/bed/proc/material_name() as text
 	return material?.name
 
-/obj/structure/bed/proc/material_display_name()
+/obj/structure/bed/proc/material_display_name() as text
 	return material?.display_name
 
-/obj/structure/bed/proc/material_use_name()
+/obj/structure/bed/proc/material_use_name() as text
 	return material?.use_name
 
-/obj/structure/bed/proc/padding_icon_colour()
+/obj/structure/bed/proc/padding_icon_colour() as text
 	return padding_material?.icon_colour
 
-/obj/structure/bed/proc/padding_material_name()
+/obj/structure/bed/proc/padding_material_name() as text
 	return padding_material?.name
 
-/obj/structure/bed/proc/padding_display_name()
+/obj/structure/bed/proc/padding_display_name() as text
 	return padding_material?.display_name
 
-/obj/structure/bed/proc/padding_use_name()
+/obj/structure/bed/proc/padding_use_name() as text
 	return padding_material?.use_name
 
 /// The frame's material and the padding's (its constructor params; a subtype's defaults).
@@ -56,7 +56,7 @@
 /obj/structure/bed/var/padding_key as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bed of no known material is not made.
-/obj/structure/bed/proc/make_of(padding)
+/obj/structure/bed/proc/make_of(padding) as null
 	set_color(null)
 	set_material(get_material_by_name(material_key || MAT_STEEL))
 	if(!istype(material))
@@ -75,7 +75,7 @@
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/structure/bed/proc/look_parts(datum/look/look)
+/obj/structure/bed/proc/look_parts(datum/look/look) as null
 	// Prep icon.
 	look.state("")
 	// Base icon.
@@ -119,11 +119,11 @@ CAPABILITIES(/obj/structure/bed)
 	extend(CAP_ROTATABLE, when(nameof(flippable)))
 
 /// What a bed that is not for lying on does without: the nest, the pillow piles (their own hands and items replace the bed's).
-/proc/bed_hands_off()
+/proc/bed_hands_off() as /list /*returns: list(/datum/capability)*/
 	return list(without(CAP_BUCKLE), without("pad"), without("tuck_disk"), without("tuck_plushie"), without("unpad"), without("dismantle"))
 
 /// The name of the material a stack pads with (a padding carpet tile or sheet), or null when it is no padding.
-/proc/padding_type_of(obj/item/stack/S)
+/proc/padding_type_of(obj/item/stack/S) as text
 	READS_FROM() // what a stack is made of is fixed for its life
 	if(istype(S, /obj/item/stack/tile/carpet))
 		var/obj/item/stack/tile/carpet/C = S
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/structure/bed)
 			return "[M.material.name]"
 	return null
 
-/obj/structure/bed/proc/can_be_padded(datum/act/op/A)
+/obj/structure/bed/proc/can_be_padded(datum/act/op/A) /*returns: path*/
 	if(can_pad && !padding_material && !isnull(padding_type_of(A.held)))
 		return null
 	if(!can_pad)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/structure/bed)
 	return /datum/msg/bed/not_padding
 
 /// A stack of padding goes on: the sheet is spent by the op.
-/obj/structure/bed/proc/padded_with(datum/act/op/A)
+/obj/structure/bed/proc/padded_with(datum/act/op/A) as num
 	if(!istype(src.loc, /turf))
 		A.actor.drop_from_inventory(src)
 		src.forceMove(get_turf(src))
@@ -153,7 +153,7 @@ CAPABILITIES(/obj/structure/bed)
 	return OP_OK
 
 /// A disk or a plushie is set down on the bed, at the pillow.
-/obj/structure/bed/proc/tucked_in(datum/act/op/A)
+/obj/structure/bed/proc/tucked_in(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	A.actor.drop_from_inventory(W, get_turf(src))
 	W.set_pixel_x(10) //make sure they reach the pillow
@@ -162,35 +162,35 @@ CAPABILITIES(/obj/structure/bed)
 		A.actor.visible_message(span_notice("[src] sleeps soundly. Sleep tight, disky."))
 	return OP_OK
 
-/obj/structure/bed/proc/has_padding(datum/act/A)
+/obj/structure/bed/proc/has_padding(datum/act/A) /*returns: path*/
 	return (!!padding_material) ? null : MSG(bed/no_padding)
 
-/obj/structure/bed/proc/unpad_allowed(datum/act/A)
+/obj/structure/bed/proc/unpad_allowed(datum/act/A) /*returns: path*/
 	return (can_unpad) ? null : MSG(bed/cant_unpad)
 
-/obj/structure/bed/proc/unpadded(datum/act/op/A)
+/obj/structure/bed/proc/unpadded(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 100, 1)
 	remove_padding()
 	return OP_OK
 
-/obj/structure/bed/proc/dismantle_allowed(datum/act/A)
+/obj/structure/bed/proc/dismantle_allowed(datum/act/A) /*returns: path*/
 	return (can_dismantle) ? null : MSG(bed/cant_dismantle)
 
-/obj/structure/bed/proc/taken_apart(datum/act/op/A)
+/obj/structure/bed/proc/taken_apart(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 50, 1)
 	dismantle()
 	consume(src, A.actor)
 	return OP_OK
 
-/obj/structure/bed/proc/remove_padding()
+/obj/structure/bed/proc/remove_padding() as null
 	if(padding_material)
 		padding_material.place_sheet(get_turf(src), 1)
 		set_padding_material(null)
 
-/obj/structure/bed/proc/add_padding(padding_type)
+/obj/structure/bed/proc/add_padding(padding_type as text) as null
 	set_padding_material(get_material_by_name(padding_type))
 
-/obj/structure/bed/proc/dismantle()
+/obj/structure/bed/proc/dismantle() as null
 	material.place_sheet(get_turf(src), 1)
 	if(padding_material)
 		padding_material.place_sheet(get_turf(src), 1)
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/structure/bed/roller)
 	drag_onto(PROC_REF(drop_input))
 
 /// A roller bed rack collapses an empty bed into its folded item; a bed with somebody on it lets them go instead.
-/obj/structure/bed/roller/proc/collapse_with_rack(datum/act/op/A)
+/obj/structure/bed/roller/proc/collapse_with_rack(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(has_buckled_mobs())
 		for(var/mob/living/occupant in src.buckled_mob_list())
@@ -291,7 +291,7 @@ CAPABILITIES(/obj/item/roller)
 	op("rack", item(/obj/item/roller_holder), label("Rack"), when(req(PROC_REF(rack_is_empty))), then(PROC_REF(racked)), passes())
 
 /// The folded bed is set up where its carrier stands, and is used up.
-/obj/item/roller/proc/unfolded(datum/act/op/A)
+/obj/item/roller/proc/unfolded(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/structure/bed/roller/R = new bedtype(user.loc)
 	R.add_fingerprint(user)
@@ -299,12 +299,12 @@ CAPABILITIES(/obj/item/roller)
 	return OP_OK
 
 /// The rack held in hand has nothing in it.
-/obj/item/roller/proc/rack_is_empty(datum/act/op/A)
+/obj/item/roller/proc/rack_is_empty(datum/act/op/A) /*returns: path*/
 	var/obj/item/roller_holder/RH = A.held
 	return (istype(RH) && !RH.held) ? null : MSG(req_failed)
 
 /// The rack takes the folded bed.
-/obj/item/roller/proc/racked(datum/act/op/A)
+/obj/item/roller/proc/racked(datum/act/op/A) as num
 	var/obj/item/roller_holder/RH = A.held
 	to_chat(A.actor, span_notice("You collect the roller bed."))
 	rel_set(RH, nameof(RH.held), src)
@@ -330,7 +330,7 @@ CAPABILITIES(/obj/item/roller_holder)
 	op("deploy", in_hand(), label("Deploy"), when(nameof(held)), then(PROC_REF(deployed)))
 
 /// The rack sets its folded bed up where its carrier stands.
-/obj/item/roller_holder/proc/deployed(datum/act/op/A)
+/obj/item/roller_holder/proc/deployed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You deploy the roller bed."))
 	var/obj/structure/bed/roller/R = new held.bedtype(user.loc)
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/item/roller_holder)
 	rel_clear(src, nameof(held))
 	return OP_OK
 
-/obj/structure/bed/roller/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/bed/roller/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 
 	play_sfx(src, SFX_EFFECTS_ROLL)
@@ -358,11 +358,11 @@ CAPABILITIES(/obj/item/roller_holder)
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). Dragged onto its user, the bed
 /// collapses; the native drop goes on either way.
-/obj/structure/bed/roller/proc/drop_input(datum/act/input/A)
+/obj/structure/bed/roller/proc/drop_input(datum/act/input/A) as text
 	collapse_with_actor(A.actor, A.over)
 	return INPUT_FALLTHROUGH
 
-/obj/structure/bed/roller/proc/collapse_with_actor(mob/user, atom/over_object)
+/obj/structure/bed/roller/proc/collapse_with_actor(mob/user, atom/over_object) as num
 	if((over_object == user && (in_range(src, user) || user.contents.Find(src))))
 		if(!ishuman(user))	return
 		if(has_buckled_mobs())	return 0
@@ -426,11 +426,11 @@ CAPABILITIES(/obj/structure/dirtybed)
 	op("loose", item(/obj/item), label("Use"), when(req(PROC_REF(is_loose))), then(PROC_REF(note_loose)))
 
 /// The mattress is not bolted down.
-/obj/structure/dirtybed/proc/is_loose(datum/act/A)
+/obj/structure/dirtybed/proc/is_loose(datum/act/A) /*returns: path*/
 	return (!anchored) ? null : MSG(req_failed)
 
 /// Anything clicked on a loose mattress only says it is not secured.
-/obj/structure/dirtybed/proc/note_loose(datum/act/op/A)
+/obj/structure/dirtybed/proc/note_loose(datum/act/op/A) as num
 	to_chat(A.actor, span_notice(" The bed isn't secured."))
 	return OP_OK
 

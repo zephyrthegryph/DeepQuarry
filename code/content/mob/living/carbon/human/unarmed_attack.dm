@@ -3,8 +3,8 @@
 	var/attack_name = "fist" as text
 	// Both are interned in New(): shared between attacks with the same words, so never write to them.
 	// ALLOW(instance_list): kept: interned with string_list() in New()
-	var/list/attack_verb = list("attack")	// Empty hand hurt intent verb.
-	var/list/attack_noun = list("fist") // ALLOW(instance_list): kept: interned with string_list() in New()
+	var/list/attack_verb = list("attack") /* Empty hand hurt intent verb. */ //: list(text)
+	var/list/attack_noun = list("fist") /* ALLOW(instance_list): kept: interned with string_list() in New() */ //: list(text)
 	var/damage = 0 as num						// Extra empty hand attack damage.
 	var/attack_sound = SFX_PUNCH as text
 	var/miss_sound = 'sound/weapons/punchmiss.ogg'
@@ -27,13 +27,13 @@
 	if(islist(attack_noun))
 		attack_noun = string_list(attack_noun)
 
-/datum/unarmed_attack/proc/get_sparring_variant()
+/datum/unarmed_attack/proc/get_sparring_variant() as /datum/unarmed_attack
 	if(sparring_variant_type)
 		if(!GLOB.sparring_attack_cache[sparring_variant_type])
 			GLOB.sparring_attack_cache[sparring_variant_type] = new sparring_variant_type()
 		return GLOB.sparring_attack_cache[sparring_variant_type]
 
-/datum/unarmed_attack/proc/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone)
+/datum/unarmed_attack/proc/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text) as num
 	if(user.restrained())
 		return FALSE
 
@@ -48,12 +48,12 @@
 
 	return FALSE
 
-/datum/unarmed_attack/proc/get_unarmed_damage(mob/living/carbon/human/user)
+/datum/unarmed_attack/proc/get_unarmed_damage(mob/living/carbon/human/user) as num
 	if(has_trait(user, TRAIT_NONLETHAL_BLOWS))//don't add extra species strength when pulling punches
 		return damage
 	return damage + user.species.unarmed_bonus
 
-/datum/unarmed_attack/proc/apply_effects(mob/living/carbon/human/user,mob/living/carbon/human/target,armour,attack_damage,zone)
+/datum/unarmed_attack/proc/apply_effects(mob/living/carbon/human/user,mob/living/carbon/human/target,armour as num,attack_damage as num,zone as text) as null
 
 	var/stun_chance = rand(0, 100)
 
@@ -99,12 +99,12 @@
 			act_message(target, null, others = span_danger("%U% has been weakened!"))
 		target.apply_effect(3, WEAKEN, armour)
 
-/datum/unarmed_attack/proc/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone, attack_damage)
+/datum/unarmed_attack/proc/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text, attack_damage as num) as num
 	var/obj/item/organ/external/affecting = target.get_organ(zone)
 	act_message(user, target, others = span_warning("%U% [pick(attack_verb)] %T% in the [affecting.name]!"))
 	playsound(user, attack_sound, 25, 1, -1)
 
-/datum/unarmed_attack/proc/handle_eye_attack(mob/living/carbon/human/user, mob/living/carbon/human/target)
+/datum/unarmed_attack/proc/handle_eye_attack(mob/living/carbon/human/user, mob/living/carbon/human/target) as null
 	var/obj/item/organ/internal/eyes/eyes = target.organ_in(O_EYES)
 	if(eyes)
 		target.injure(INJURY_BLUNT, rand(3,4), eyes, user, flags = INJURE_SILENT)
@@ -114,7 +114,7 @@
 		return
 	act_message(user, target, others = span_danger("%U% attempts to press [user.p_their()] [eye_attack_text] into %T%'s eyes, but [target.p_they()] [target.p_do()]n't have any!"))
 
-/datum/unarmed_attack/proc/unarmed_override(mob/living/carbon/human/user,mob/living/carbon/human/target,zone)
+/datum/unarmed_attack/proc/unarmed_override(mob/living/carbon/human/user,mob/living/carbon/human/target,zone as text) as num
 	return FALSE //return true if the unarmed override prevents further attacks
 
 /datum/unarmed_attack/bite
@@ -125,7 +125,7 @@
 
 /datum/unarmed_attack/bite/event1
 
-/datum/unarmed_attack/bite/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone)
+/datum/unarmed_attack/bite/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text)
 	if (user.is_muzzled() || user?.buckled_to())
 		return FALSE
 	if (user == target && ((zone == BP_GROIN && (prob(98)) || (zone == BP_HEAD || zone == O_EYES || zone == O_MOUTH)))) //biting your own groin is hard. 2% hit chance.
@@ -146,7 +146,7 @@
 
 /datum/unarmed_attack/punch/event1
 
-/datum/unarmed_attack/punch/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone, attack_damage)
+/datum/unarmed_attack/punch/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text, attack_damage as num)
 	var/obj/item/organ/external/affecting = target.get_organ(zone)
 	var/organ = affecting.name
 
@@ -186,7 +186,7 @@
 
 /datum/unarmed_attack/kick/event1
 
-/datum/unarmed_attack/kick/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone)
+/datum/unarmed_attack/kick/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text)
 	if(user.get_equipped_item(SLOT_ID_LEGCUFFED) || user?.buckled_to())
 		return FALSE
 
@@ -211,7 +211,7 @@
 		return damage + (shoes ? combat_of(shoes).force : 0)
 	return user.species.unarmed_bonus + damage + (shoes ? combat_of(shoes).force : 0)
 
-/datum/unarmed_attack/kick/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone, attack_damage)
+/datum/unarmed_attack/kick/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text, attack_damage as num)
 	var/obj/item/organ/external/affecting = target.get_organ(zone)
 	var/organ = affecting.name
 
@@ -231,7 +231,7 @@
 
 /datum/unarmed_attack/stomp/event1
 
-/datum/unarmed_attack/stomp/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone)
+/datum/unarmed_attack/stomp/is_usable(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text)
 
 	if (user.get_equipped_item(SLOT_ID_LEGCUFFED) || user?.buckled_to())
 		return FALSE
@@ -258,7 +258,7 @@
 		return damage + (shoes ? combat_of(shoes).force : 0)
 	return user.species.unarmed_bonus + damage + (shoes ? combat_of(shoes).force : 0)
 
-/datum/unarmed_attack/stomp/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone, attack_damage)
+/datum/unarmed_attack/stomp/show_attack(mob/living/carbon/human/user, mob/living/carbon/human/target, zone as text, attack_damage as num)
 	var/obj/item/organ/external/affecting = target.get_organ(zone)
 	var/organ = affecting.name
 	var/obj/item/clothing/shoes = user.get_equipped_item(SLOT_ID_SHOES)

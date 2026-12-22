@@ -41,8 +41,8 @@ CAPABILITIES(/datum/factor_source_fixture)
 	factors(alist(STAT_TB_FREE = 4), rel = nameof(target), part = "free")
 	when(nameof(wide), factors(PROC_REF(wide_table), rel = nameof(target), part = "wide"))
 
-/datum/factor_source_fixture/proc/first_table(datum/act/eval/A)
+/datum/factor_source_fixture/proc/first_table(datum/act/eval/A) as /list
 	return alist(STAT_TB_SUM = 4, STAT_TB_PRODUCT = 0.5)
 
-/datum/factor_source_fixture/proc/wide_table(datum/act/eval/A)
+/datum/factor_source_fixture/proc/wide_table(datum/act/eval/A) as /list
 	return alist(STAT_TB_SUM = 1, STAT_TB_MAX = 0.4)

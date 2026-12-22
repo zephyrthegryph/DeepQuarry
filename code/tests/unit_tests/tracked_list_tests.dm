@@ -2,7 +2,7 @@
 // insert_, swap_, cut_. Each returns TRUE exactly when the list changed, bumps <v>_version, and publishes the var like its setter.
 
 /datum/tracked_list_fixture
-	var/list/items
+	var/list/items //: list(text)|list(text = num|null)
 
 
 /datum/unit_test/tracked_list_mutators

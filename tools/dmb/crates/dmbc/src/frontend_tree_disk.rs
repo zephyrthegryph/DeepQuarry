@@ -25,7 +25,11 @@ impl FrontendTreeDisk {
         Self { disk, encodes: Mutex::new(Vec::new()) }
     }
     fn record_key(key: u128) -> dm_cache::RecordKey {
-        dm_cache::RecordKey { stage: TREE_STAGE, version: dm_tree::frontend::STORED_TREE_VERSION, content: key }
+        // A resolved tree embeds parser decisions as well as its wire schema.
+        let mut hash = xxhash_rust::xxh3::Xxh3::new();
+        hash.update(env!("DM_FRONTEND_POLICY").as_bytes());
+        hash.update(&key.to_le_bytes());
+        dm_cache::RecordKey { stage: TREE_STAGE, version: dm_tree::frontend::STORED_TREE_VERSION, content: hash.digest128() }
     }
     /// The alias record of the tree with declaration identity `identity`: its payload is the tree's own key.
     fn alias_key(identity: u128) -> dm_cache::RecordKey {
@@ -38,7 +42,7 @@ impl FrontendTreeDisk {
     /// without interpreting it again, so a plan another planner made is never a base. `None` when the image cannot be
     /// identified (nothing is stored or read).
     fn plan_record(kind: &[u8], parts: &[u128]) -> Option<dm_cache::RecordKey> {
-        let compiler = crate::daemon::compiler_identity().ok()?;
+        let compiler = xxhash_rust::xxh3::xxh3_128(env!("DM_FRONTEND_POLICY").as_bytes());
         let mut hash = xxhash_rust::xxh3::Xxh3::new();
         hash.update(kind);
         hash.update(&compiler.to_le_bytes());

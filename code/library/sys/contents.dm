@@ -4,7 +4,7 @@
 /// builds the ledger. A holder without a
 /// ledger has nothing real in its slots. The read for tgui_data()/examine(); slot_item() is for
 /// actions.
-/atom/proc/slot_item_real(slot_id)
+/atom/proc/slot_item_real(slot_id as text) as /atom/movable
 	var/datum/ledger/L = containment_ledger()
 	if(!L)
 		return null

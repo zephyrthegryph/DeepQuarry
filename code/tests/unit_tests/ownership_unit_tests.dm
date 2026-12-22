@@ -24,7 +24,7 @@ CAPABILITIES(/datum/own_test_holder)
 
 
 
-/datum/own_test_holder/on_owned_release(var_name, datum/child)
+/datum/own_test_holder/on_owned_release(var_name as text, datum/child)
 	. = ..()
 	released++
 
@@ -301,7 +301,7 @@ CAPABILITIES(/datum/own_test_child)
 	set_global("lifecycle_report_capture", null)
 	qdel(K)
 
-/datum/own_test_child/proc/test_label(a, b)
+/datum/own_test_child/proc/test_label(a, b) as text
 	return "[label][a][b]"
 
 /datum/unit_test/ownership_keyed_links
@@ -355,7 +355,7 @@ CAPABILITIES(/datum/own_test_child)
 	TEST_ASSERT(found, "an entity held only by its own scheduler record (a live timer) is found and torn down: [json_encode(lines)]")
 
 /// Makes an entity nothing owns or references except its own record (a pending timer).
-/proc/own_rec_audit_make_dropped()
+/proc/own_rec_audit_make_dropped() as null
 	var/datum/own_test_child/A = new
 	after(A, 10 MINUTES, TYPE_PROC_REF(/datum/own_test_child, test_label))
 
@@ -414,7 +414,7 @@ CAPABILITIES(/datum/own_test_policy_holder)
 	var/list/unlinked
 
 
-/datum/own_test_hook_holder/proc/tracked_gone(datum/other)
+/datum/own_test_hook_holder/proc/tracked_gone(datum/other) as null
 	LAZYADD(unlinked, other)
 
 /datum/unit_test/ownership_rel_hooks

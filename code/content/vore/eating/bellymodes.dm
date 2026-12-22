@@ -1,7 +1,7 @@
 // One cycle of the predator's effects upon the contents of its belly (digestion,
 // transformation, ...), for `seconds` of real time. A keyed after() ("belly_cycle") runs it only while the
 // belly is occupied (belly_slot.dm).
-/obj/belly/proc/belly_cycle(seconds = BELLY_BASELINE_TICK / (1 SECONDS))
+/obj/belly/proc/belly_cycle(seconds = BELLY_BASELINE_TICK / (1 SECONDS) as num) as num
 	recent_sound = FALSE
 	cycle_sloshed = FALSE
 
@@ -27,7 +27,7 @@
 	var/to_update = FALSE //Did anything update worthy happen?
 
 /////////////////////////// Exit Early ////////////////////////////
-	var/list/touchable_atoms = contents - items_preserved
+	var/list/touchable_atoms /*: list(/atom) */ = contents - items_preserved
 	for(var/mob/observer/G in touchable_atoms) // don't bother trying to process ghosts.
 		touchable_atoms -= G
 	var/datum/digest_mode/DM = GLOB.digest_modes["[digest_mode]"]
@@ -61,7 +61,7 @@
 
 	var/list/touchable_mobs = null
 
-	var/list/hta_returns = handle_touchable_atoms(touchable_atoms, delta_factor)
+	var/list/hta_returns /*: list(text = list(/mob/living)|num) */ = handle_touchable_atoms(touchable_atoms, delta_factor)
 	if(islist(hta_returns))
 		if(hta_returns["digestion_noise_chance"])
 			digestion_noise_chance = hta_returns["digestion_noise_chance"]
@@ -119,7 +119,7 @@
 
 /// Keep the belly inside its owner (an AI's belly follows its hologram). FALSE when the
 /// owner is gone and the belly deleted itself.
-/obj/belly/proc/follow_owner()
+/obj/belly/proc/follow_owner() as num
 	if(loc == owner)
 		return TRUE
 	if(isAI(owner))
@@ -136,9 +136,9 @@
 	return TRUE
 
 /// Count prey cycles and move whatever has waited long enough to the transfer bellies.
-/obj/belly/proc/run_autotransfer()
-	var/list/autotransferables = list()
-	var/list/transfer_bellies = compile_autotransfer_bellies()
+/obj/belly/proc/run_autotransfer() as null
+	var/list/autotransferables /*: list(/atom/movable) */ = list()
+	var/list/transfer_bellies /*: list(text = list(/obj/belly)) */ = compile_autotransfer_bellies()
 	if(!transfer_bellies)
 		return
 	for(var/atom/movable/M in contents)
@@ -162,15 +162,15 @@
 			transfer_belly.handle_visual_update()
 
 /// Play a digestion sound to hearers outside the belly who allow it.
-/obj/belly/proc/play_external_belly_sound(sound/play_sound)
-	for(var/mob/M in hearers(VORE_SOUND_RANGE, get_turf(owner))) //so we don't fill the whole room with the sound effect
+/obj/belly/proc/play_external_belly_sound(sound/play_sound) as null
+	for(var/mob/M in exterior_hearers(VORE_SOUND_RANGE, get_turf(owner))) //so we don't fill the whole room with the sound effect
 		if(isturf(M.loc) || (M.loc != src)) //to avoid people on the inside getting the outside sounds and their direct sounds + built in sound pref check
 			M.playsound_local(get_turf(owner), play_sound, vol = sound_volume, vary = 1, falloff = VORE_SOUND_FALLOFF, frequency = noise_freq)
 
 /// The periodic belly emote to each occupant, from the current mode's emote list.
-/obj/belly/proc/send_belly_emotes()
+/obj/belly/proc/send_belly_emotes() as null
 	// emote_lists can be = ""
-	var/list/EL
+	var/list/EL /*: list(text) */
 	if(islist(emote_lists))
 		EL = emote_lists[digest_mode]
 
@@ -191,11 +191,11 @@
 				if(LAZYLEN(EL))
 					to_chat(M, span_vnotice(belly_format_string(EL, M)))
 
-/obj/belly/proc/handle_touchable_atoms(list/touchable_atoms, delta_factor = 1)
+/obj/belly/proc/handle_touchable_atoms(list/touchable_atoms /*: list(/atom) */, delta_factor = 1 as num) as /list /*returns: list(text = list(/mob/living)|num)*/
 	var/did_an_item = FALSE // Only do one item per cycle.
 	var/to_update = FALSE
 	var/digestion_noise_chance = 0
-	var/list/touchable_mobs = list()
+	var/list/touchable_mobs /*: list(/mob/living) */ = list()
 
 	for(var/A in touchable_atoms)
 		//Handle eaten mobs
@@ -277,7 +277,7 @@
 
 	return list("to_update" = to_update, "touchable_mobs" = touchable_mobs, "digestion_noise_chance" = digestion_noise_chance)
 
-/obj/belly/proc/prey_loop()
+/obj/belly/proc/prey_loop() as null
 	for(var/mob/living/M in belly_surrounding) //contents changed to belly_surrounding to loop sound for indirect viewers too
 		//We don't bother executing any other code if the prey doesn't want to hear the noises.
 		// We don't want the sounds to overlap, but we do want them to steadily replay.
@@ -289,7 +289,7 @@
 			M.playsound_local(get_turf(src), preyloop, 80, 0, channel = CHANNEL_PREYLOOP, frequency = noise_freq)
 			STATE_SET(M, cooldowns, next_preyloop, world.time + (52 SECONDS))
 
-/obj/belly/proc/handle_digesting_item(obj/item/I, touchable_amount, delta_factor = 1)
+/obj/belly/proc/handle_digesting_item(obj/item/I, touchable_amount as num, delta_factor = 1 as num) as num
 	var/did_an_item = FALSE
 	// We always contaminate IDs.
 	if(contaminates || istype(I, /obj/item/card/id))
@@ -311,7 +311,7 @@
 			did_an_item = digest_item(I, touchable_amount, delta_factor)
 	return did_an_item
 
-/obj/belly/proc/handle_digestion_death(mob/living/M, instant = FALSE)
+/obj/belly/proc/handle_digestion_death(mob/living/M, instant = FALSE as num) as null
 	if(!instant && slow_digestion) // Gradual corpse digestion
 		if(!STATE_GET(M, vore_fx, digestion_in_progress))
 			STATE_SET(M, vore_fx, digestion_in_progress, TRUE)
@@ -363,7 +363,7 @@
 
 	if(ishuman(M) && (mode_flags & DM_FLAG_SPARELIMB) && M.vore_prefs.digest_leave_remains)
 		var/mob/living/carbon/human/H = M
-		var/list/detachable_limbs = H.get_modular_limbs(return_first_found = FALSE, validate_proc = /obj/item/organ/external/proc/can_remove_modular_limb)
+		var/list/detachable_limbs /*: list(/obj/item/organ/external) */ = H.get_modular_limbs(return_first_found = FALSE, validate_proc = /obj/item/organ/external/proc/can_remove_modular_limb)
 		for(var/obj/item/organ/external/E in detachable_limbs)
 			if(H.species.name != SPECIES_PROTEAN)
 				E.removed(H)
@@ -377,7 +377,7 @@
 	else
 		owner_adjust_nutrition((nutrition_percent / 100) * compensation * 4.5 * personal_nutrition_modifier * pred_digestion_efficiency)
 
-/obj/belly/proc/steal_nutrition(mob/living/L, delta_factor = 1)
+/obj/belly/proc/steal_nutrition(mob/living/L, delta_factor = 1 as num) as null
 	if(nutrition_of(L) <= 110)
 		if(drainmode == DR_SLEEP && ishuman(L)) //Slowly put prey to sleep
 			if(L.status_units(STAT_TIREDNESS) <= 105)
@@ -406,7 +406,7 @@
 		else
 			owner_adjust_nutrition(oldnutrition)
 
-/obj/belly/proc/updateVRPanels()
+/obj/belly/proc/updateVRPanels() as null
 	for(var/mob/living/M in belly_surrounding) //Changed to belly_surrounding from contents so updates happen for indirect viewers too
 		if(M.client)
 			M.updateVRPanel()

@@ -1,5 +1,5 @@
 /// UI helper for converting the associative list to a list of lists
-/datum/lootpanel/proc/get_contents()
+/datum/lootpanel/proc/get_contents() as /list /*returns: list(list(text = json))*/
 	var/list/items = list()
 
 	for(var/datum/search_object/index as anything in searchables)
@@ -15,7 +15,7 @@
 
 
 /// Clicks an object from the searchables. Validates the object and the user
-/datum/lootpanel/proc/ui_act_grab(datum/act/op/A, ref, ctrl, middle, shift, alt, right)
+/datum/lootpanel/proc/ui_act_grab(datum/act/op/A, ref as text, ctrl, middle, shift, alt, right) as num
 	var/mob/user = A.actor
 	if(!isnull(ref) && !(ref in src.searchables))
 		return FALSE

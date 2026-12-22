@@ -20,25 +20,25 @@
 	tick_interval = 2 SECONDS
 	processing_speed = STATUS_EFFECT_PRIORITY
 	/// Current amount of stacks we have
-	var/stacks
+	var/stacks //: num|null
 	/// Maximum of stacks that we could possibly get
 	var/stack_limit = MAX_FIRE_STACKS as num
 	/// What status effect types do we remove uppon being applied. These are just deleted without any deduction from our or their stacks when forced.
-	var/list/enemy_types
+	var/list/enemy_types //: list(path)
 	/// What status effect types do we merge into if they exist. Ignored when forced.
-	var/list/merge_types
+	var/list/merge_types //: list(path)
 	/// What status effect types do we override if they exist. These are simply deleted when forced.
-	var/list/override_types
+	var/list/override_types //: list(path)
 	/// For how much firestacks does one our stack count
 	var/stack_modifier = 1 as num
 
-/datum/status_effect/fire_handler/refresh(mob/living/new_owner, new_stacks, forced = FALSE)
+/datum/status_effect/fire_handler/refresh(mob/living/new_owner, new_stacks as num, forced = FALSE as num)
 	if(forced)
 		set_stacks(new_stacks)
 	else
 		adjust_stacks(new_stacks)
 
-/datum/status_effect/fire_handler/on_creation(mob/living/new_owner, new_stacks, forced = FALSE)
+/datum/status_effect/fire_handler/on_creation(mob/living/new_owner, new_stacks as num, forced = FALSE as num)
 	. = ..()
 
 	if(isanimal(owner))
@@ -66,7 +66,7 @@
 				return
 
 	if(!forced)
-		var/list/merge_effects = list()
+		var/list/merge_effects /*: list(/datum/status_effect/fire_handler) */ = list()
 		for(var/merge_type in merge_types)
 			var/datum/status_effect/fire_handler/merge_effect = owner.has_status_effect(merge_type)
 			if(merge_effect)
@@ -96,12 +96,12 @@
  *
  */
 
-/datum/status_effect/fire_handler/proc/set_stacks(new_stacks)
+/datum/status_effect/fire_handler/proc/set_stacks(new_stacks as num) as null
 	stacks = max(0, min(stack_limit, new_stacks))
 	tracked_changed(src, nameof(stacks))
 	cache_stacks()
 
-/datum/status_effect/fire_handler/proc/adjust_stacks(new_stacks)
+/datum/status_effect/fire_handler/proc/adjust_stacks(new_stacks as num) as null
 	stacks = max(0, min(stack_limit, stacks + new_stacks))
 	cache_stacks()
 
@@ -113,7 +113,7 @@
  * Refresher for mob's fire_stacks
  */
 
-/datum/status_effect/fire_handler/proc/cache_stacks()
+/datum/status_effect/fire_handler/proc/cache_stacks() as null
 	// The mob's burning is a stat this effect holds while lit (STAT_ON_FIRE); its stacks are summed on read (fire_stacks_of()).
 	var/was_on_fire = !!stat_value(owner, STAT_ON_FIRE)
 	var/lit = FALSE
@@ -157,10 +157,10 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
 
 	return "[owner.p_They()] [owner.p_are()] covered in something flammable."
 
-/datum/status_effect/fire_handler/fire_stacks/on_creation(mob/living/new_owner, new_stacks, forced = FALSE)
+/datum/status_effect/fire_handler/fire_stacks/on_creation(mob/living/new_owner, new_stacks as num, forced = FALSE as num)
 	. = ..()
 
-/datum/status_effect/fire_handler/fire_stacks/tick(seconds_between_ticks)
+/datum/status_effect/fire_handler/fire_stacks/tick(seconds_between_ticks as num)
 	if(stacks <= 0)
 		spent(src)
 		return TRUE
@@ -209,7 +209,7 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
  *
  */
 
-/datum/status_effect/fire_handler/fire_stacks/proc/deal_damage(seconds_per_tick)
+/datum/status_effect/fire_handler/fire_stacks/proc/deal_damage(seconds_per_tick as num) as null
 	owner.on_fire_stack(seconds_per_tick, src)
 
 	if(owner.is_incorporeal()) // Shadekin don't spread fire in phase, but still take damage
@@ -229,7 +229,7 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
  *
  */
 
-/datum/status_effect/fire_handler/fire_stacks/proc/harm_human(seconds_per_tick, no_protection = FALSE)
+/datum/status_effect/fire_handler/fire_stacks/proc/harm_human(seconds_per_tick as num, no_protection = FALSE as num) as null
 	var/mob/living/carbon/human/victim = owner
 	var/thermal_protection = victim.get_heat_protection(victim.fire_burn_temperature())
 
@@ -249,7 +249,7 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
  *
  */
 
-/datum/status_effect/fire_handler/fire_stacks/proc/ignite(silent = FALSE)
+/datum/status_effect/fire_handler/fire_stacks/proc/ignite(silent = FALSE as num) as num
 	if(has_trait(owner, TRAIT_NOFIRE))
 		return FALSE
 
@@ -270,11 +270,11 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
  */
 
 /// Hooked to before/atom_extinguish on the owner.
-/datum/status_effect/fire_handler/fire_stacks/proc/on_extinguish_event(datum/act/notice/N)
+/datum/status_effect/fire_handler/fire_stacks/proc/on_extinguish_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	extinguish()
 
-/datum/status_effect/fire_handler/fire_stacks/proc/extinguish()
+/datum/status_effect/fire_handler/fire_stacks/proc/extinguish() as null
 	rel_clear(src, nameof(moblight))
 	on_fire = FALSE
 	cache_stacks()
@@ -322,7 +322,7 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
 
 /// Trait gain/loss on the owner: TRAIT_WET_FOR_LONGER retunes the stack
 /// modifier, TRAIT_SLIPPERY_WHEN_WET toggles slipperiness.
-/datum/status_effect/fire_handler/wet_stacks/proc/on_owner_trait_changed(datum/act/notice/N)
+/datum/status_effect/fire_handler/wet_stacks/proc/on_owner_trait_changed(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(istype(N, /datum/notice/trait_gained))
 		var/datum/notice/trait_gained/gained = N
@@ -337,19 +337,19 @@ CAPABILITIES(/datum/status_effect/fire_handler/fire_stacks)
 		else if(lost.trait == TRAIT_SLIPPERY_WHEN_WET)
 			no_longer_slippery()
 
-/datum/status_effect/fire_handler/wet_stacks/proc/update_wet_stack_modifier()
+/datum/status_effect/fire_handler/wet_stacks/proc/update_wet_stack_modifier() as null
 	stack_modifier = has_trait(owner, TRAIT_WET_FOR_LONGER) ? -3.5 : -1
 
-/datum/status_effect/fire_handler/wet_stacks/proc/become_slippery()
+/datum/status_effect/fire_handler/wet_stacks/proc/become_slippery() as null
 	add_trait(owner, TRAIT_NO_SLIP_WATER, TRAIT_STATUS_EFFECT(id))
 
-/datum/status_effect/fire_handler/wet_stacks/proc/no_longer_slippery()
+/datum/status_effect/fire_handler/wet_stacks/proc/no_longer_slippery() as null
 	remove_trait(owner, TRAIT_NO_SLIP_WATER, TRAIT_STATUS_EFFECT(id))
 
 /datum/status_effect/fire_handler/wet_stacks/get_examine_text()
 	return "[owner.p_They()] look[owner.p_s()] a little soaked."
 
-/datum/status_effect/fire_handler/wet_stacks/tick(seconds_between_ticks)
+/datum/status_effect/fire_handler/wet_stacks/tick(seconds_between_ticks as num)
 	var/decay = has_trait(owner, TRAIT_WET_FOR_LONGER) ? -0.035 : -0.5
 	adjust_stacks(decay * seconds_between_ticks)
 	if(stacks <= 0)

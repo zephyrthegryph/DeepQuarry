@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	return -1
 
 /// A pipe set into a wall is level 1 (a mapped level on another turf is kept).
-/obj/machinery/atmospherics/pipe/proc/level_for_place(target)
+/obj/machinery/atmospherics/pipe/proc/level_for_place(target) as num
 	var/turf/T = get_turf(src)
 	if(istype(T, /turf/simulated/wall) || istype(T, /turf/simulated/shuttle/wall) || istype(T, /turf/open/fixed/wall))
 		return 1
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/hides_under_flooring()
 	return level != 2
 
-/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking as num)
+/obj/machinery/atmospherics/pipe/proc/set_leaking(new_leaking as num) as null
 	new_leaking = !!new_leaking
 	if(leaking == new_leaking)
 		return
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 			parent.network.mark_leak_dirty()
 	// Without a network yet, network construction (rust_pipenets.dm) collects leaking pipes itself.
 
-/obj/machinery/atmospherics/pipe/proc/handle_leaking()	// Used specifically to update leaking status on different pipes.
+/obj/machinery/atmospherics/pipe/proc/handle_leaking() as null	// Used specifically to update leaking status on different pipes.
 	set_leaking(damaged_leak)
 
 /obj/machinery/atmospherics/pipe/pipeline_expansion() // was proc/; base in xgm_compat_shim now
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/get_neighbor_nodes_for_init()
 	return pipeline_expansion()
 
-/obj/machinery/atmospherics/pipe/proc/check_pressure(pressure)
+/obj/machinery/atmospherics/pipe/proc/check_pressure(pressure as num) as num
 	var/datum/gas_mixture/environment = loc.return_air()
 	var/pressure_difference = pressure - (environment?.return_pressure() || 0)
 	var/internal_temperature = parent?.air?.return_temperature() || T20C
@@ -124,7 +124,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /obj/machinery/atmospherics/pipe/material_environment_rupture()
 	burst_from_pressure()
 
-/obj/machinery/atmospherics/pipe/proc/burst_from_pressure()
+/obj/machinery/atmospherics/pipe/proc/burst_from_pressure() as null
 	visible_message(span_danger("\The [src] bursts!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_BANG, 0.5)
 	destroyed(src)
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 /// A neighboring pipe disappeared. Rust owns the connected-region transition
 /// and will retire/rebind the shared compatibility pipeline exactly once at
 /// commit. Legacy pipelines retain their former eager invalidation behavior.
-/obj/machinery/atmospherics/pipe/proc/rust_invalidate_pipeline_wrapper(datum/pipeline/line)
+/obj/machinery/atmospherics/pipe/proc/rust_invalidate_pipeline_wrapper(datum/pipeline/line) as null
 	if(!line || QDELETED(line))
 		return
 	if(line.network?.rust_authoritative)
@@ -176,26 +176,26 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 
 /// A stable leak sleeps: it watches both mixtures either side of it (Rust reports their changes) and wakes only once they no longer match,
 /// which is when the network's leak transaction has something to move.
-/obj/machinery/atmospherics/pipe/proc/hibernate_stable_leak()
+/obj/machinery/atmospherics/pipe/proc/hibernate_stable_leak() as null
 	gas_watch_many(src, nameof(leak_watches), list(loc?.return_air(), parent?.air), GAS_DEPENDENCY_ALL, PROC_REF(leak_heard))
 
 /// Rust reported a change of one side of a sleeping leak.
-/obj/machinery/atmospherics/pipe/proc/leak_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/atmospherics/pipe/proc/leak_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	if(leak_wake_condition())
 		wake_from_leak()
 
-/obj/machinery/atmospherics/pipe/proc/leak_wake_condition()
+/obj/machinery/atmospherics/pipe/proc/leak_wake_condition() as num
 	return leaking && leak_needs_equalization(parent?.air, loc?.return_air())
 
-/obj/machinery/atmospherics/pipe/proc/clear_leak_gas_dependencies()
+/obj/machinery/atmospherics/pipe/proc/clear_leak_gas_dependencies() as null
 	gas_watch_many_clear(src, nameof(leak_watches))
 
-/obj/machinery/atmospherics/pipe/proc/wake_from_leak()
+/obj/machinery/atmospherics/pipe/proc/wake_from_leak() as null
 	clear_leak_gas_dependencies()
 	if(leaking && parent?.network)
 		parent.network.mark_leak_dirty()
 
-/obj/machinery/atmospherics/pipe/proc/leak_needs_equalization(datum/gas_mixture/pipe_air, datum/gas_mixture/environment)
+/obj/machinery/atmospherics/pipe/proc/leak_needs_equalization(datum/gas_mixture/pipe_air, datum/gas_mixture/environment) as num
 	if(!pipe_air || !environment)
 		return TRUE
 	if(abs(pipe_air.return_pressure() - environment.return_pressure()) > 0.1)
@@ -213,7 +213,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 			return TRUE
 	return FALSE
 
-/obj/machinery/atmospherics/pipe/proc/release_sorbed_material_gas(datum/gas_mixture/release_target)
+/obj/machinery/atmospherics/pipe/proc/release_sorbed_material_gas(datum/gas_mixture/release_target) as null
 	if(material_sorbed_moles <= 0)
 		return
 	var/datum/gas_mixture/environment = release_target
@@ -235,22 +235,22 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 // ---- the wrench and the welder ----
 
 /// A tank is not taken off with a wrench.
-/obj/machinery/atmospherics/pipe/proc/wrenchable(datum/act/op/A)
+/obj/machinery/atmospherics/pipe/proc/wrenchable(datum/act/op/A) as num
 	return !istype(src, /obj/machinery/atmospherics/pipe/tank)
 
 /// Its floor does not cover it.
-/obj/machinery/atmospherics/pipe/proc/floor_clear(datum/act/A)
+/obj/machinery/atmospherics/pipe/proc/floor_clear(datum/act/A) /*returns: path*/
 	var/turf/T = loc
 	return (!(level == 1 && isturf(T) && !T.is_plating())) ? null : MSG(pipe/plating)
 
 /// What it holds above the room, kPa.
-/obj/machinery/atmospherics/pipe/proc/overpressure()
+/obj/machinery/atmospherics/pipe/proc/overpressure() as num
 	var/datum/gas_mixture/int_air = parent?.air
 	var/datum/gas_mixture/env_air = loc?.return_air()
 	return (int_air ? int_air.return_pressure() : 0) - (env_air ? env_air.return_pressure() : 0)
 
 /// The warning as the wrench starts: a pipe far above the room blows gas in the worker's face.
-/obj/machinery/atmospherics/pipe/proc/unwrench_warning(datum/act/A)
+/obj/machinery/atmospherics/pipe/proc/unwrench_warning(datum/act/A) /*returns: path*/
 	return overpressure() > 2 * ONE_ATMOSPHERE ? /datum/msg/pipe/gush : null
 
 /// The wrench took it off: a pipe still far above the room throws its worker; it becomes its fitting.
@@ -261,7 +261,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	atom_deconstruct()
 	return OP_OK
 
-/obj/machinery/atmospherics/pipe/proc/cracked(datum/act/A)
+/obj/machinery/atmospherics/pipe/proc/cracked(datum/act/A) /*returns: path*/
 	return (damaged_leak) ? null : MSG(pipe/not_cracked)
 
 /obj/machinery/atmospherics/pipe/proc/crack_sealed(datum/act/op/A) as num
@@ -269,7 +269,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	handle_leaking()
 	return OP_OK
 
-/obj/machinery/atmospherics/pipe/proc/change_color(new_color)
+/obj/machinery/atmospherics/pipe/proc/change_color(new_color as text) as null
 	//only pass valid pipe colors please ~otherwise your pipe will turn invisible
 	if(!pipe_color_check(new_color))
 		return
@@ -290,6 +290,6 @@ CAPABILITIES(/obj/machinery/atmospherics/pipe)
 	else
 		return pipe_color
 
-/obj/machinery/atmospherics/pipe/hide(i)
+/obj/machinery/atmospherics/pipe/hide(i as num)
 	if(istype(loc, /turf/simulated))
 		hide_under_floor(src, i)

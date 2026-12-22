@@ -1,4 +1,4 @@
-/mob/living/simple_mob/vore/demon/proc/blood_crawl_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/blood_crawl_ready(datum/act/op/A) as text
 	var/turf/T = get_turf(src)
 	if(!T.CanPass(src,T) || loc != T)
 		return span_warning("You can't use that here!")
@@ -9,7 +9,7 @@
 	if(!(locate_within(src.loc, /obj/effect/decal/cleanable/blood)))
 		return span_warning("You need blood to shift between realities!")
 
-/mob/living/simple_mob/vore/demon/proc/blood_crawl()
+/mob/living/simple_mob/vore/demon/proc/blood_crawl() as null
 	var/turf/T = get_turf(src)
 
 	forceMove(T)
@@ -19,9 +19,9 @@
 	var/obj/buckled = src?.buckled_to()
 	if(buckled)
 		buckled.unbuckle_mob()
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if(pulledby)
-		pulledby.stop_pulling()
+		pulledby.release_pull()
 	stop_pulling()
 	set_canmove(FALSE)
 	set_is_shifting(TRUE)
@@ -61,10 +61,10 @@
 		flick("phaseout",src)
 		after(src, 3 SECONDS, PROC_REF(demon_phased_out), with = list(original_canmove))
 
-/mob/living/simple_mob/vore/demon/proc/blood_crawl_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/blood_crawl_op(datum/act/op/A) as null
 	blood_crawl()
 
-/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift_ready(datum/act/op/A) as text
 	if(shift_state && shift_state == AB_SHIFT_PASSIVE)
 		return span_warning("You can't do a shift while passively shifting!")
 	if(shifted_out)
@@ -72,7 +72,7 @@
 	if(ELAPSED(src, last_shift, CLOCK_WORLD) < 600)
 		return span_warning("You can't temporarily shift so soon! You need to wait [round(((last_shift+600)-world.time)/10)] second\s!")
 
-/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift()
+/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift() as null
 	var/turf/T = get_turf(src)
 
 	set_shift_state(AB_SHIFT_ACTIVE)
@@ -83,9 +83,9 @@
 	var/obj/buckled = src?.buckled_to()
 	if(buckled)
 		buckled.unbuckle_mob()
-	var/mob/pulledby = src?.pulled_by_mob()
+	var/atom/movable/pulledby = src?.pulled_by_mob()
 	if(pulledby)
-		pulledby.stop_pulling()
+		pulledby.release_pull()
 	stop_pulling()
 	set_canmove(FALSE)
 	set_is_shifting(TRUE)
@@ -102,11 +102,11 @@
 	after(src, 3 SECONDS, PROC_REF(demon_phased_out), with = list(original_canmove))
 	after(src, 33 SECONDS, PROC_REF(demon_shift_return))
 
-/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/demonic_phase_shift_op(datum/act/op/A) as null
 	demonic_phase_shift()
 
 /// The temporary phase shift runs out: back into reality.
-/mob/living/simple_mob/vore/demon/proc/demon_shift_return()
+/mob/living/simple_mob/vore/demon/proc/demon_shift_return() as null
 	set_shifted_out(FALSE)
 	name = real_name
 	for(var/obj/belly/B as anything in vore_organs)
@@ -127,7 +127,7 @@
 	automatic_custom_emote(VISIBLE_MESSAGE,"phases in!")
 	after(src, 3 SECONDS, PROC_REF(demon_phased_in), with = list(original_canmove, TRUE)) //The duration of the TP animation
 
-/mob/living/simple_mob/vore/demon/proc/demon_phased_out(original_canmove as num)
+/mob/living/simple_mob/vore/demon/proc/demon_phased_out(original_canmove as num) as null
 	set_invisibility(INVISIBILITY_LEVEL_TWO)
 	see_invisible = INVISIBILITY_LEVEL_TWO
 	set_alpha(127)
@@ -140,7 +140,7 @@
 
 	after(src, 30 SECONDS, PROC_REF(phase_shift_wears_off))
 /// Phase-in animation done: maybe grab someone on arrival.
-/mob/living/simple_mob/vore/demon/proc/demon_phased_in(original_canmove as num, from_temporary)
+/mob/living/simple_mob/vore/demon/proc/demon_phased_in(original_canmove as num, from_temporary) as null
 	set_is_shifting(FALSE)
 	set_canmove(original_canmove)
 
@@ -156,7 +156,7 @@
 
 	//Potential phase-in vore
 	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED)) //Toggleable in vore panel
-		var/list/potentials = living_mobs(0)
+		var/list/potentials /*: list(/mob/living) */ = living_mobs(0)
 		if(potentials.len)
 			var/mob/living/target = pick(potentials)
 			if(can_phase_vore(src, target))
@@ -170,13 +170,13 @@
 		STAMP(src, last_shift, CLOCK_WORLD)
 
 
-/mob/living/simple_mob/vore/demon/proc/blood_burst_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/blood_burst_ready(datum/act/op/A) as text
 	if(shifted_out)
 		return span_warning("You must be in the physical world to create blood!")
 	if(ELAPSED(src, blood_spawn, CLOCK_WORLD) < 1500)
 		return span_warning("You can't create blood so soon! You need to wait [round(((blood_spawn+1500)-world.time)/10)] second\s!")
 
-/mob/living/simple_mob/vore/demon/proc/blood_burst()
+/mob/living/simple_mob/vore/demon/proc/blood_burst() as null
 	var/turf/T = get_turf(src)
 
 	gibs(T)
@@ -187,20 +187,20 @@
 
 	return
 
-/mob/living/simple_mob/vore/demon/proc/blood_burst_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/blood_burst_op(datum/act/op/A) as null
 	blood_burst()
 
-/mob/living/simple_mob/vore/demon/proc/toggle_laugh()
+/mob/living/simple_mob/vore/demon/proc/toggle_laugh() as null
 	enable_autolaugh = !enable_autolaugh
 	if(enable_autolaugh)
 		to_chat(src,span_warning("Autolaugh has been toggled on"))
 	else
 		to_chat(src,span_warning("Autolaugh has been toggled off"))
 
-/mob/living/simple_mob/vore/demon/proc/toggle_laugh_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/toggle_laugh_op(datum/act/op/A) as null
 	toggle_laugh()
 
-/mob/living/simple_mob/vore/demon/proc/manual_laugh()
+/mob/living/simple_mob/vore/demon/proc/manual_laugh() as null
 	if(!enable_autolaugh) //yeah this is kinda sorta dirty but id rather use a bool over something else here to control this.
 		enable_autolaugh = !enable_autolaugh
 		laugh()
@@ -209,10 +209,10 @@
 		laugh()
 	to_chat(src,span_warning("You laugh!")) //lets add some fluff response for clicking the feel good button.
 
-/mob/living/simple_mob/vore/demon/proc/manual_laugh_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/manual_laugh_op(datum/act/op/A) as null
 	manual_laugh()
 
-/mob/living/simple_mob/vore/demon/proc/grabbed_prey_ready(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/grabbed_prey_ready(datum/act/op/A) as text
 	var/obj/item/grab/G = src.get_active_hand()
 	if(!istype(G))
 		return span_warning("You must be grabbing a creature in your active hand to affect them.")
@@ -223,7 +223,7 @@
 		return span_warning("You must have a tighter grip to affect this creature.")
 	return null
 
-/mob/living/simple_mob/vore/demon/proc/sizespell()
+/mob/living/simple_mob/vore/demon/proc/sizespell() as null
 	var/obj/item/grab/G = src.get_active_hand()
 	var/mob/living/carbon/human/T = G.grab_target()
 
@@ -238,22 +238,22 @@
 /mob/living/simple_mob/vore/demon
 	var/size_amount = RESIZE_TINY as num //Adding a var to keep track of sizespell setting
 
-/mob/living/simple_mob/vore/demon/proc/toggle_sizespell()
+/mob/living/simple_mob/vore/demon/proc/toggle_sizespell() as null
 	open_request(src, /datum/prompt/number, PROC_REF(sizespell_chosen), answerer = src, title = "Set Size", question = "Put the desired size ([RESIZE_MINIMUM * 100]-[RESIZE_MAXIMUM * 100]%)", default = size_amount * 100, max_value = RESIZE_MAXIMUM * 100, min_value = RESIZE_MINIMUM * 100, timeout = 0) //Stolen from sizegun code
 
-/mob/living/simple_mob/vore/demon/proc/toggle_sizespell_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/toggle_sizespell_op(datum/act/op/A) as null
 	toggle_sizespell()
 
-/mob/living/simple_mob/vore/demon/proc/sizespell_chosen(datum/act/request/A)
+/mob/living/simple_mob/vore/demon/proc/sizespell_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/size_select = A.answer.value
+	var/size_select = num_or_null(A.answer.value)
 	if(!size_select)
 		return
 	size_amount = (size_select/100)
 	to_chat(src,span_notice("Size spell set to [size_select]%")) //Telling the user the new amount
 
-/mob/living/simple_mob/vore/demon/proc/demon_bite()
+/mob/living/simple_mob/vore/demon/proc/demon_bite() as null
 	var/obj/item/grab/G = src.get_active_hand()
 	var/mob/living/carbon/human/T = G.grab_target()
 
@@ -265,7 +265,7 @@
 	T.reagents.add_reagent(poison_type, poison_per_bite)
 	act_message(src, T, MSG_SELF(span_notice("You bite %T%.")), MSG_OTHERS(span_warning("%U% bites %T%!")))
 
-/mob/living/simple_mob/vore/demon/proc/phase_shift_wears_off()
+/mob/living/simple_mob/vore/demon/proc/phase_shift_wears_off() as null
 	set_shifted_out(FALSE)
 	name = real_name
 	for(var/obj/belly/B as anything in vore_organs)
@@ -287,7 +287,7 @@
 	after(src, 3 SECONDS, PROC_REF(phase_in_lands), with = list(original_canmove)) //The duration of the TP animation
 
 /// The end of the phase-in animation.
-/mob/living/simple_mob/vore/demon/proc/phase_in_lands(original_canmove as num)
+/mob/living/simple_mob/vore/demon/proc/phase_in_lands(original_canmove as num) as null
 	set_is_shifting(FALSE)
 	set_canmove(original_canmove)
 
@@ -303,7 +303,7 @@
 
 	//Potential phase-in vore
 	if(pref_allowed(src, src, PREF_SPONT_PRED, PREF_ROLE_PRED)) //Toggleable in vore panel
-		var/list/potentials = living_mobs(0)
+		var/list/potentials /*: list(/mob/living) */ = living_mobs(0)
 		if(potentials.len)
 			var/mob/living/target = pick(potentials)
 			if(can_phase_vore(src, target))
@@ -315,8 +315,8 @@
 	set_shift_state(AB_SHIFT_NONE)
 	STAMP(src, last_shift, CLOCK_WORLD)
 
-/mob/living/simple_mob/vore/demon/proc/sizespell_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/sizespell_op(datum/act/op/A) as null
 	sizespell()
 
-/mob/living/simple_mob/vore/demon/proc/demon_bite_op(datum/act/op/A)
+/mob/living/simple_mob/vore/demon/proc/demon_bite_op(datum/act/op/A) as null
 	demon_bite()

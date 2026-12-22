@@ -8,14 +8,14 @@
 // ---- what is required ----
 
 /// list(all, one): the access holder requires. Its own req_access / req_one_access when either is set, else the defaults.
-/proc/access_needs(atom/holder, list/default_all, list/default_one)
+/proc/access_needs(atom/holder, list/default_all /*: list(num) */, list/default_one /*: list(num) */) as /list /*returns: tuple(list(num)|null, list(num)|null)*/
 	var/obj/O = isobj(holder) ? holder : null
 	if(O && (length(O.req_access) || length(O.req_one_access)))
 		return list(O.req_access, O.req_one_access)
 	return list(default_all, default_one)
 
 /// Whether `accesses` satisfies need_all / need_one. Nothing required: TRUE.
-/proc/access_grants(list/need_all, list/need_one, list/accesses)
+/proc/access_grants(list/need_all /*: list(num) */, list/need_one /*: list(num) */, list/accesses /*: list(num) */) as num
 	if(!length(need_all) && !length(need_one))
 		return TRUE
 	if(!length(accesses))
@@ -30,7 +30,7 @@
  * access (a worn ID or PDA, a silicon's internal access: GetAccess()). The first that grants is the provider: the held
  * card, or the actor. Nothing required: the actor.
  */
-/proc/access_credential(atom/holder, mob/actor, obj/item/held, list/need_all, list/need_one, list/id_types)
+/proc/access_credential(atom/holder, mob/actor, obj/item/held, list/need_all /*: list(num) */, list/need_one, list/id_types /*: list(path /obj/item/card/id) */) as /atom/movable
 	if(!actor)
 		return null
 	if(!length(need_all) && !length(need_one))
@@ -43,6 +43,6 @@
 
 /// Whether `actor` (with `held` in hand) has a credential for holder's own access. From code that asks outside an op
 /// (a UI's status, a button).
-/proc/access_allowed(atom/holder, mob/actor, obj/item/held)
+/proc/access_allowed(atom/holder, mob/actor, obj/item/held) as num
 	var/list/needs = access_needs(holder, null, null)
 	return !!access_credential(holder, actor, held, needs[1], needs[2], null)

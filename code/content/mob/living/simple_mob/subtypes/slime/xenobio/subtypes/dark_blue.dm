@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/dark_blue/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/dark_blue/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime is immune to the cold, however water will still kill it. Its presence, as well as its attacks, will \
 	also cause you additional harm from the cold. A winter coat or other cold-resistant clothing can protect from this.") + additional_information)
 
@@ -28,8 +28,8 @@
 		src.cold_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/dark_blue/proc/cold_aura()
-	for(var/mob/living/L in view(2, src))
+/mob/living/simple_mob/slime/xenobio/dark_blue/proc/cold_aura() as null
+	for(var/mob/living/L in exterior_seen(2, src))
 		if(L == src)
 			continue
 		chill(L)
@@ -47,7 +47,7 @@
 		to_chat(src, span_danger("You chill \the [L]."))
 		to_chat(L, span_danger("You've been chilled by \the [src]!"))
 
-/mob/living/simple_mob/slime/xenobio/dark_blue/proc/chill(mob/living/L)
+/mob/living/simple_mob/slime/xenobio/dark_blue/proc/chill(mob/living/L) as null
 	L.inflict_cold_damage(is_adult ? 10 : 5)
 	if(L.get_cold_protection() < 1 && (L.ai_brain != null)) // Harmful auras will make the AI react to its bearer.
 		L.ai_brain.react_to_attack(src)

@@ -24,12 +24,14 @@ const FREE: u32 = u32::MAX;
 /// A timer, as slab index plus generation (a cancelled or fired timer's id
 /// never matches a later one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TimerId {
     pub index: u32,
     pub generation: u32,
 }
 
 #[derive(Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Node<T> {
     deadline: Tick,
     seq: u64,
@@ -42,6 +44,7 @@ struct Node<T> {
 
 /// The wheel. Main thread only.
 #[derive(Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TimerWheel<T> {
     now: Tick,
     nodes: Vec<Node<T>>,

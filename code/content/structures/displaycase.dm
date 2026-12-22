@@ -11,11 +11,11 @@
 
 
 // Glass-on-glass hit sound while the case still stands.
-/obj/structure/displaycase/play_attack_sound(damage_amount, damage_type, damage_flag)
+/obj/structure/displaycase/play_attack_sound(damage_amount as num, damage_type as num|text, damage_flag as num|text)
 	play_sfx(src, SFX_EFFECTS_GLASSHIT)
 
 // Reaching 0 integrity shatters the front glass into a passable, looted shell.
-/obj/structure/displaycase/atom_destruction(damage_flag)
+/obj/structure/displaycase/atom_destruction(damage_flag as num|text)
 	SHOULD_CALL_PARENT(FALSE)
 	if(!destroyed)
 		set_density(FALSE)
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/structure/displaycase)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 	op("hand", hand(), label("Use"), then(PROC_REF(interaction_hand)))
 
-/obj/structure/displaycase/proc/interaction_item(datum/act/op/A)
+/obj/structure/displaycase/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(user.get_attack_speed(W))
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/structure/displaycase)
 	receive_weapon_hit(W, user)
 	return TRUE
 
-/obj/structure/displaycase/proc/interaction_hand(datum/act/op/A)
+/obj/structure/displaycase/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (src.destroyed && src.occupied)
 		new /obj/item/gun/energy/captain( src.loc )

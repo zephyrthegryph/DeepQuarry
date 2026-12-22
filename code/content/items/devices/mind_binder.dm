@@ -22,14 +22,14 @@ CAPABILITIES(/obj/item/mindbinder)
 	op("bind_item", ai(), takes("subject"), wait(5 SECONDS), then(PROC_REF(bind_item_timed_done2)))
 	op("store_item", ai(), takes("subject", "voice"), wait(5 SECONDS), then(PROC_REF(store_item_timed_done)))
 
-/obj/item/mindbinder/proc/bind_wait(datum/act/op/A)
+/obj/item/mindbinder/proc/bind_wait(datum/act/op/A) as num
 	return A.arg("time")
 
-/obj/item/mindbinder/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/mindbinder/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/mindbinder/proc/toggle_self_bind(mob/user)
+/obj/item/mindbinder/proc/toggle_self_bind(mob/user) as null
 	if(length(possessed_voice) == 1)
 		to_chat(user,span_warning("The device beeps a warning that there is already a mind loaded!"))
 		return
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/mindbinder)
 	else
 		to_chat(user,span_notice("You disable the device from using your mind."))
 
-/obj/item/mindbinder/pre_attack(atom/A, mob/user, params)
+/obj/item/mindbinder/pre_attack(atom/A, mob/user, params as text)
 	if(istype(A, /obj/structure/gargoyle))
 		var/obj/structure/gargoyle/G = A
 		A = G.WR_gargoyle
@@ -115,27 +115,27 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 		return "can't download"
 	return null
 
-/obj/item/mindbinder/proc/self_bind_mob_confirmed(datum/act/request/A)
+/obj/item/mindbinder/proc/self_bind_mob_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Continue")
 		return
-	var/datum/prompt/choice/mindbinder/self_bind/mob/ask = A.answer
+	var/datum/request/ask = A.answer
 	var/mob/user = ask.answerer
 	var/mob/living/target = ask.subject
 	act_message(user, src, MSG_SELF(span_notice("You begin to bind yourself into [target]!")), MSG_OTHERS(span_warning("%U% presses %T% against [target]. The device beginning to let out a series of beeps!")))
 	log_and_message_admins("attempted to bind themselves to \an [target] with a Mind Binder.", user)
 	perform_op(user, src, "bind_self_mob", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target))
 
-/obj/item/mindbinder/proc/self_bind_item_confirmed(datum/act/request/A)
+/obj/item/mindbinder/proc/self_bind_item_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Continue")
 		return
-	var/datum/prompt/choice/mindbinder/self_bind/item/ask = A.answer
+	var/datum/request/ask = A.answer
 	var/mob/user = ask.answerer
 	var/obj/item/item = ask.subject
 	log_and_message_admins("attempted to bind themselves to \an [item] with a Mind Binder.", user)
 	act_message(user, src, MSG_SELF(span_notice("You begin to bind yourself into [item]!")), MSG_OTHERS(span_warning("%U% presses %T% against [item]. The device beginning to let out a series of beeps!")))
 	perform_op(user, src, "bind_self_item", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = item))
 
-/obj/item/mindbinder/proc/store_mob_confirmed(datum/act/request/A)
+/obj/item/mindbinder/proc/store_mob_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Continue")
 		return
 	var/datum/prompt/choice/mindbinder/store_mob/ask = A.answer
@@ -148,7 +148,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	act_message(user, src, MSG_SELF(span_notice("You begin to download [target]'s mind!")), MSG_OTHERS(span_warning("%U% presses %T% against [target]'s head. The device beginning to let out a series of beeps!")))
 	perform_op(user, src, "store_mob", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target))
 
-/obj/item/mindbinder/proc/bind_mob(mob/living/target, mob/user)
+/obj/item/mindbinder/proc/bind_mob(mob/living/target, mob/user) as null
 	if(length(possessed_voice) == 0 && !self_bind)
 		to_chat(user,span_warning("The device beeps a warning that it doesn't contain a mind to bind!"))
 		return
@@ -169,7 +169,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	perform_op(user, src, "bind_mob", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "time" = doTime))
 
 
-/obj/item/mindbinder/proc/bind_mob_timed_done(datum/act/op/A)
+/obj/item/mindbinder/proc/bind_mob_timed_done(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target))
@@ -184,7 +184,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	to_chat(usr_mob,span_notice("Your mind as been bound to [target]."))
 	return OP_OK
 
-/obj/item/mindbinder/proc/bind_mob_timed_done2(datum/act/op/A)
+/obj/item/mindbinder/proc/bind_mob_timed_done2(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target))
@@ -202,7 +202,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	return OP_FAILED
 
 // Handle placing a mind into an item
-/obj/item/mindbinder/proc/bind_item(obj/item/item, mob/user)
+/obj/item/mindbinder/proc/bind_item(obj/item/item, mob/user) as null
 	if(length(possessed_voice) == 0 && !self_bind)
 		to_chat(user,span_warning("The device beeps a warning that it doesn't contain a mind to bind!"))
 		return
@@ -224,7 +224,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	perform_op(user, src, "bind_item", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = item))
 
 
-/obj/item/mindbinder/proc/bind_item_timed_done(datum/act/op/A)
+/obj/item/mindbinder/proc/bind_item_timed_done(datum/act/op/A) as num
 	var/obj/item/item = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(item))
@@ -234,7 +234,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	to_chat(usr_mob,span_notice("Your mind as been bound to [item]."))
 	return OP_OK
 
-/obj/item/mindbinder/proc/bind_item_timed_done2(datum/act/op/A)
+/obj/item/mindbinder/proc/bind_item_timed_done2(datum/act/op/A) as num
 	var/obj/item/item = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(item))
@@ -248,7 +248,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	return OP_FAILED
 
 // Handle taking a mind out of a mob
-/obj/item/mindbinder/proc/store_mob(mob/living/target, mob/user)
+/obj/item/mindbinder/proc/store_mob(mob/living/target, mob/user) as null
 	if(length(possessed_voice) != 0)
 		to_chat(user,span_warning("The device beeps a warning that there is already a mind loaded!"))
 		return
@@ -260,7 +260,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	open_request(src, /datum/prompt/choice/mindbinder/store_mob, PROC_REF(store_mob_confirmed), answerer = user, victim = target)
 
 
-/obj/item/mindbinder/proc/store_mob_timed_done(datum/act/op/A)
+/obj/item/mindbinder/proc/store_mob_timed_done(datum/act/op/A) as num
 	var/mob/living/target = A.arg("subject")
 	var/mob/usr_mob = A.actor
 	if(QDELETED(target))
@@ -272,7 +272,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	return OP_FAILED
 
 // Handle taking a mind out of an item
-/obj/item/mindbinder/proc/store_item(obj/item/item, mob/user)
+/obj/item/mindbinder/proc/store_item(obj/item/item, mob/user) as null
 	if(length(possessed_voice) != 0)
 		to_chat(user,span_warning("The device beeps a warning that there is already a mind loaded!"))
 		return
@@ -286,7 +286,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 	act_message(user, src, MSG_SELF(span_notice("You begin to download someone's mind from [item]!")), MSG_OTHERS(span_warning("%U% presses %T% against [item]. The device beginning to let out a series of beeps!")))
 	perform_op(user, src, "store_item", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = item, "voice" = target))
 
-/obj/item/mindbinder/proc/store_item_timed_done(datum/act/op/A)
+/obj/item/mindbinder/proc/store_item_timed_done(datum/act/op/A) as num
 	var/obj/item/item = A.arg("subject")
 	var/mob/living/voice/target = A.arg("voice")
 	var/mob/usr_mob = A.actor
@@ -299,7 +299,7 @@ CAPABILITIES(/datum/prompt/choice/mindbinder/store_mob)
 		return OP_OK
 	return OP_FAILED
 
-/obj/item/mindbinder/proc/appearance_bound()
+/obj/item/mindbinder/proc/appearance_bound() as num
 	return ((possessed_voice && length(possessed_voice) > 0) || self_bind) ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).

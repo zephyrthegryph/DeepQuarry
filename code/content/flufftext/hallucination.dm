@@ -39,7 +39,7 @@ CAPABILITIES(/datum/hallucinations)
 	make_timer()
 
 // a held hallucination item is removed.
-/datum/hallucinations/on_destroy(force)
+/datum/hallucinations/on_destroy(force as num)
 	if(halitem)
 		remove_hallucination_item()
 	// Images are not datums: deleting one takes it off every client.images and nulls these vars.
@@ -49,30 +49,30 @@ CAPABILITIES(/datum/hallucinations)
 		ended_with(halimage, src)
 	..()
 
-/datum/hallucinations/proc/make_timer()
+/datum/hallucinations/proc/make_timer() as null
 	PROTECTED_PROC(TRUE)
 	// Sooner the stronger the hallucination: 20-50 s at 25 points, a quarter of that at 100.
 	var/delay = (rand(20, 50) SECONDS) / (min(our_human.status_units(STAT_HALLUCINATING), 100) / 25)
 	after(src, delay, PROC_REF(trigger))
 
-/datum/hallucinations/proc/get_fakecrit()
+/datum/hallucinations/proc/get_fakecrit() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return hal_crit
 
-/datum/hallucinations/proc/get_hud_state()
+/datum/hallucinations/proc/get_hud_state() as num
 	SHOULD_NOT_OVERRIDE(TRUE)
 	return hal_screwyhud
 
 /////////////////////////////////////////////////////////////////////////////////////////////////////
 // Traditional hallucinations
 /////////////////////////////////////////////////////////////////////////////////////////////////////
-/mob/living/carbon/proc/handle_hallucinations()
+/mob/living/carbon/proc/handle_hallucinations() as null
 	if(get_hallucination_state() || !client || has_trait(src, TRAIT_MADNESS_IMMUNE))
 		return
 	start_hallucinations(/datum/hallucinations)
 
 /// Starts a hallucination run of `hallucination_type` unless one is already running. Humans only.
-/mob/living/carbon/proc/start_hallucinations(hallucination_type = /datum/hallucinations)
+/mob/living/carbon/proc/start_hallucinations(hallucination_type /*: path */ = /datum/hallucinations) as /datum/hallucinations
 	if(hallucinations || !ishuman(src))
 		return hallucinations
 	rel_set(src, nameof(hallucinations), new hallucination_type(src))
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/hallucinations)
 /mob/living/carbon/proc/get_hallucination_state() as /datum/hallucinations
 	return hallucinations
 
-/datum/hallucinations/proc/trigger()
+/datum/hallucinations/proc/trigger() as null
 	PROTECTED_PROC(TRUE)
 	if(QDELETED(our_human))
 		ended_with(src, our_human)
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/hallucinations)
 	handle_hallucinating()
 	make_timer()
 
-/datum/hallucinations/proc/handle_hallucinating()
+/datum/hallucinations/proc/handle_hallucinating() as null
 	PROTECTED_PROC(TRUE)
 	var/halpick = rand(1,100)
 	switch(halpick)

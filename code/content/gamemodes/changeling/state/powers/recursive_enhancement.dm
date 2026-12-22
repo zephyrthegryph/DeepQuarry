@@ -8,7 +8,7 @@
 	verbpath = /mob/proc/changeling_recursive_enhancement
 
 //Increases macimum chemical storage
-/mob/proc/changeling_recursive_enhancement()
+/mob/proc/changeling_recursive_enhancement() as num
 	var/datum/changeling/changeling = changeling_power(0,0,100,UNCONSCIOUS)
 	if(!changeling)
 		return FALSE

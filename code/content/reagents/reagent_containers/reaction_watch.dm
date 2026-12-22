@@ -10,7 +10,7 @@
 	watch_reaction_bands()
 
 /// (Re)builds the sensing when the edges its contents care about change.
-/obj/item/reagent_containers/proc/watch_reaction_bands()
+/obj/item/reagent_containers/proc/watch_reaction_bands() as null
 	if(QDELETED(src) || !reagents)
 		return
 	var/list/levels = reagents.reaction_band_edges()
@@ -33,7 +33,7 @@
 	reaction_watch_levels = isnull(reaction_watch) ? null : levels
 
 /// The temperature crossed an edge of a recipe's band: react now.
-/obj/item/reagent_containers/proc/on_reaction_band(band, was)
+/obj/item/reagent_containers/proc/on_reaction_band(band as num, was as num) as null
 	if(QDELETED(src) || !reagents)
 		return
 	if(GLOB.chem_trace)
@@ -43,5 +43,5 @@
 	watch_reaction_bands() // the window of edges moves with the temperature
 
 /// Steps the solids lying in the container (a glass container's: code/content/reagents/purification/solids.dm); no other container holds any.
-/obj/item/reagent_containers/proc/solids_step(seconds)
+/obj/item/reagent_containers/proc/solids_step(seconds as num) as null
 	return

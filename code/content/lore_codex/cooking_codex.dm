@@ -40,7 +40,7 @@
 /datum/lore/codex/category/cooking_recipe_list/New()
 	..()
 	var/list/new_children_list = list()
-	var/list/name_repeats = list()
+	var/list/name_repeats /*: list(text = num) */ = list()
 	for(var/datum/xform/R as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
 		var/datum/lore/codex/page/cooking_recipe/D = new(holder(), src)
 		var/atom/movable/these = R.result // Result is a typepath, requiring use of initial()
@@ -55,7 +55,7 @@
 
 		// Most ingredient names will be capitalized to draw the reader's eye.
 		// Appliance is a bitfield -- use AND checks so combined flags are handled correctly
-		var/list/appliance_names = list()
+		var/list/appliance_names /*: list(text) */ = list()
 		if(R.cooks_in & MICROWAVE)
 			appliance_names += "Microwave"
 		if(R.cooks_in & FRYER)

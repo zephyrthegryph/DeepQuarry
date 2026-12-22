@@ -1,8 +1,8 @@
 /// Assembled state is fixture data; this test exercises power and strength control, not construction.
 /obj/machinery/particle_accelerator/control_box/interim_wire_actor_probe
 	assembled = TRUE
-	var/strength_actor_ref
-	var/power_actor_ref
+	var/strength_actor_ref //: text|null
+	var/power_actor_ref //: text|null
 	var/power_calls = 0
 	var/add_calls = 0
 	var/remove_calls = 0

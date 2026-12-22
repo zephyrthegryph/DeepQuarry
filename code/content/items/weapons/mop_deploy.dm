@@ -9,7 +9,7 @@
 	var/mopping = 0 as num
 
 
-/turf/proc/clean_deploy(atom/source)
+/turf/proc/clean_deploy(atom/source) as null
 	if(source.reagents.has_reagent(REAGENT_ID_WATER, 1))
 		wash(CLEAN_SCRUB)
 		if(istype(src, /turf/simulated))
@@ -24,7 +24,7 @@
 */
 MSG_DEF(mop_deploy/cleaning, null, span_warning("%U% begins to clean the floor."))
 
-/obj/item/mop_deploy/proc/mopped(datum/act/op/A)
+/obj/item/mop_deploy/proc/mopped(datum/act/op/A) as num
 	var/turf/T = get_turf(A.target)
 	if(T)
 		T.clean_deploy(src)
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/mop_deploy)
 	ref_one(nameof(creator), /mob/living)
 
 /// Old attack_self.
-/obj/item/mop_deploy/proc/interaction_self(datum/act/op/A)
+/obj/item/mop_deploy/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.drop_from_inventory(src)
 	expire(1)
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/mop_deploy)
 
 /// Goes away once it leaves its creator's hands: checked after it is made, dropped or moved
 /// between hands, never polled.
-/obj/item/mop_deploy/proc/check_held(datum/act/A)
+/obj/item/mop_deploy/proc/check_held(datum/act/A) as null
 	if(!creator() || loc != creator() || !creator().item_is_in_hands(src))
 		// Tidy up a bit.
 		if(isliving(loc))
@@ -66,11 +66,11 @@ CAPABILITIES(/obj/item/mop_deploy)
 			host.drop_from_inventory(src)
 		expire(1)
 
-/obj/item/mop_deploy/dropped(mob/user, equipping, slot)
+/obj/item/mop_deploy/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	after(src, 0, PROC_REF(check_held))
 
-/obj/item/mop_deploy/equipped(mob/user, slot)
+/obj/item/mop_deploy/equipped(mob/user, slot as text)
 	. = ..()
 	after(src, 0, PROC_REF(check_held))
 

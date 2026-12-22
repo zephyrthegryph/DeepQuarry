@@ -12,34 +12,40 @@
 // on_craft_completion(user, result) on its type (called on the rule's owner instance).
 
 /// The rest of a crafting recipe (everything but the result). An interned entry nested in a transformation()'s `crafted` argument.
-/proc/crafted(reqs = null, parts = null, tool_behaviors = null, tool_paths = null, chem_catalysts = null, machinery = null, build_time = null, category = null, subcategory = null, always_available = null, extra_text = null, one_per_turf = null, material_template = null) as /datum/entry
+/proc/crafted(reqs /*: list(path|text = num) */ = null, parts /*: list(path|text = num) */ = null, tool_behaviors /*: list(text) */ = null, tool_paths /*: list(path) */ = null, chem_catalysts /*: list(path|text = num) */ = null, machinery /*: list(path|text = num) */ = null, build_time = null as num, category = null as text, subcategory = null as text, always_available /*: num */ = null, extra_text /*: text */ = null, one_per_turf /*: num */ = null, material_template /*: path */ = null) as /datum/entry
 	return entry_make(ENTRY_XCRAFTED, null, list("reqs" = reqs, "parts" = parts, "tool_behaviors" = tool_behaviors, "tool_paths" = tool_paths, "chem_catalysts" = chem_catalysts, \
 		"machinery" = machinery, "build_time" = build_time, "category" = category, "subcategory" = subcategory, "always_available" = always_available, \
 		"extra_text" = extra_text, "one_per_turf" = one_per_turf, "material_template" = material_template))
 
 /// Reads a rule's `crafted` entry into its flyweight (the declared lists, as written).
-/proc/xform_compile_crafted(datum/xform/X, datum/entry/crafted)
+/proc/xform_compile_crafted(datum/xform/X, datum/entry/crafted) as null
 	var/list/arguments = crafted.args
-	X.reqs = arguments["reqs"]
-	X.parts = arguments["parts"]
-	X.tool_behaviors = arguments["tool_behaviors"]
-	X.tool_paths = arguments["tool_paths"]
-	X.chem_catalysts = arguments["chem_catalysts"]
-	X.machinery = arguments["machinery"]
-	X.build_time = isnull(arguments["build_time"]) ? 3 SECONDS : arguments["build_time"]
+	var/list/reqs_arg = arguments["reqs"]
+	X.reqs = reqs_arg
+	var/list/parts_arg = arguments["parts"]
+	X.parts = parts_arg
+	var/list/tool_behaviors_arg = arguments["tool_behaviors"]
+	X.tool_behaviors = tool_behaviors_arg
+	var/list/tool_paths_arg = arguments["tool_paths"]
+	X.tool_paths = tool_paths_arg
+	var/list/chem_catalysts_arg = arguments["chem_catalysts"]
+	X.chem_catalysts = chem_catalysts_arg
+	var/list/machinery_arg = arguments["machinery"]
+	X.machinery = machinery_arg
+	X.build_time = num_or_null(isnull(arguments["build_time"]) ? 3 SECONDS : arguments["build_time"])
 	X.category = isnull(arguments["category"]) ? CAT_NONE : arguments["category"]
 	X.subcategory = isnull(arguments["subcategory"]) ? CAT_NONE : arguments["subcategory"]
-	X.always_available = isnull(arguments["always_available"]) ? TRUE : arguments["always_available"]
+	X.always_available = num_or_null(isnull(arguments["always_available"]) ? TRUE : arguments["always_available"])
 	X.additional_req_text = arguments["extra_text"]
-	X.one_per_turf = arguments["one_per_turf"] || FALSE
+	X.one_per_turf = num_or_null(arguments["one_per_turf"] || FALSE)
 	X.material_template = arguments["material_template"]
 	if(length(X.makes))
 		var/list/made = X.makes[1]
 		X.result = made[2]
-		X.set_result_amount(made[3])
+		X.set_result_amount(num_or_null(made[3]))
 
 /// A copy of a list of requirement groups, each group a copy.
-/proc/crafting_copy_reqs(list/reqs)
+/proc/crafting_copy_reqs(list/reqs) as /list /*returns: list(list(json|path|/datum))*/
 	if(!reqs)
 		return null
 	var/list/copy = list()
@@ -67,10 +73,10 @@
 	copy.parts = parts
 	copy.chem_catalysts = chem_catalysts
 	copy.machinery = machinery
-	var/list/remaining_requirements = list()
+	var/list/remaining_requirements /*: list(list(path = num)) */ = list()
 	var/material_cost = 0
 	var/application = material_application_for_product(result)
-	for(var/list/requirement_group in reqs)
+	for(var/list/requirement_group /*: list(path = num) */ in reqs)
 		if(length(requirement_group) == 1)
 			var/obj/item/stack/material/requirement_path = requirement_group[1]
 			if(application && ispath(requirement_path, /obj/item/stack/material))
@@ -95,12 +101,13 @@
 	return copy
 
 /// Every crafting recipe, in declaration order. Built on first use (the rules compile at setup; the material registry is read here).
-GLOBAL_LIST_EMPTY(crafting_recipe_list) // list of all table craft recipes
+GLOBAL_LIST_EMPTY(crafting_recipe_list) /* list of all table craft recipes */ //: list(/datum/xform)
 
-/proc/crafting_recipes() as /list
+/proc/crafting_recipes() as /list /*returns: list(/datum/xform)*/
 	if(!length(GLOB.crafting_recipe_list))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_CRAFTING))
-			GLOB.crafting_recipe_list += rule.expand_crafted()
+			var/datum/xform/crafted_rule = rule.expand_crafted()
+			LAZYADD(GLOB.crafting_recipe_list, crafted_rule)
 	return GLOB.crafting_recipe_list
 
 /// Computes the total reagents volume of a recipe's parts.
@@ -120,8 +127,8 @@ CAPABILITIES(/transformation/crafting)
 /// Run custom pre-craft checks for this recipe.
 /// user: The /mob that initiated the crafting
 /// collected_requirements: A list of lists of /obj/item instances that satisfy reqs. Top level list is keyed by requirement path.
-/transformation/crafting/proc/check_requirements(mob/user, list/collected_requirements)
+/transformation/crafting/proc/check_requirements(mob/user, list/collected_requirements) as num
 	return TRUE
 
-/transformation/crafting/proc/on_craft_completion(mob/user, atom/result)
+/transformation/crafting/proc/on_craft_completion(mob/user, atom/result) as null
 	return

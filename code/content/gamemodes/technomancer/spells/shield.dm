@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/spell/shield)
 
 /obj/item/spell/shield
 
-/obj/item/spell/shield/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/spell/shield/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(user.incapacitated())
 		return 0
 

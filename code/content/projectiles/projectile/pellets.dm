@@ -9,11 +9,11 @@
 	var/base_spread = 90 as num	//lower means the pellets spread more across body parts. If zero then this is considered a shrapnel explosion instead of a shrapnel cone
 	var/spread_step = 10 as num	//higher means the pellets spread more across body parts with distance
 
-/obj/item/projectile/bullet/pellet/proc/get_pellets(distance)
+/obj/item/projectile/bullet/pellet/proc/get_pellets(distance as num) as num
 	var/pellet_loss = round((distance - 1)/range_step) //pellets lost due to distance
 	return max(pellets - pellet_loss, 1)
 
-/obj/item/projectile/bullet/pellet/attack_mob(mob/living/target_mob, distance, miss_modifier)
+/obj/item/projectile/bullet/pellet/attack_mob(mob/living/target_mob, distance as num, miss_modifier as num)
 	if (pellets < 0) return 1
 
 	var/total_pellets = get_pellets(distance)
@@ -42,10 +42,10 @@
 	return 0
 
 /obj/item/projectile/bullet/pellet/get_structure_damage()
-	var/distance = get_dist(loc, starting)
+	var/distance = exterior_dist(loc, starting)
 	return ..() * get_pellets(distance)
 
-/obj/item/projectile/bullet/pellet/Move(atom/newloc, direct = 0, movetime)
+/obj/item/projectile/bullet/pellet/Move(atom/newloc, direct = 0 as num, movetime as num)
 	. = ..()
 
 	//If this is a shrapnel explosion, allow mobs that are prone to get hit, too

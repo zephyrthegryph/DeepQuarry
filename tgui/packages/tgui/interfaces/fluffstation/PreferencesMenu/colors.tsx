@@ -187,6 +187,7 @@ export const InlineColorPicker = ({
           icon="check"
           tooltip="Apply"
           aria-label="Apply"
+          disabled={!normalizeHex(hexText) || hex === initial.toLowerCase()}
           onClick={() => onApply(hex)}
         />
       </Box>
@@ -577,6 +578,9 @@ export const PaletteSlots = ({
   <Box style={{ display: 'flex', flexDirection: 'column', gap: '0.2em' }}>
     {PALETTE_SLOTS.map(({ slot, prefKey, label }) => (
       <SwatchAnchor key={slot}>
+        <span style={{ display: 'inline-block', width: '7em', flexShrink: 0 }}>
+          {label}
+        </span>
         <PrefColorField
           prefKey={prefKey}
           value={values[prefKey]}

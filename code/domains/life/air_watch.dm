@@ -24,7 +24,7 @@
 	var/tmp/air_watch_key as text|null
 	/// The watch's own-air bands as armed: list(list(ch, levels, band), ...). A move compares the new air against them
 	/// (/mob/living/proc/air_check_moved()): a band that differs is a crossing the watch never sees (it watches the old air).
-	var/tmp/list/air_watch_own
+	var/tmp/list/air_watch_own //: list(list(num|text|list(num)))
 	/// The sensing of its mob's body temperature (/mob/living/proc/body_heat_watch_arm()).
 	var/tmp/datum/sense_sub/heat/body_heat_watch
 	/// The levels `body_heat_watch` was armed with.
@@ -34,14 +34,14 @@
 /// on this turf and on the turfs around it breathe, stand in and average (their plume) is another set of mixtures than the one their watch is
 /// armed on. They re-arm now. Their Life steps do not have to run for it to hold: a sleeping human's steps are asleep because nothing they read
 /// moved, and this is a change of what they read that no band crossing reports (code/domains/atmos/environmental/LINDA_system.dm).
-/turf/proc/air_structure_changed()
+/turf/proc/air_structure_changed() as null
 	for(var/turf/T as anything in RANGE_TURFS(1, src))
 		for(var/mob/living/L as anything in contents_of(T, /mob/living))
 			L.air_watch_structure_changed()
 
 /// This mob's air watch is stale if the mixtures it covers are not the ones it would be armed on now: re-arms it, and when it changed wakes the steps
 /// that read the air (their conclusions rest on the old set). A mob with no watch has nothing stale.
-/mob/living/proc/air_watch_structure_changed()
+/mob/living/proc/air_watch_structure_changed() as null
 	var/datum/body/B = src.body
 	if(QDELETED(src) || !B || !(length(B.air_subs) || B.air_watch_key))
 		return
@@ -52,22 +52,22 @@
 
 /// The air on this mob's turf crossed a level that matters to it (its air watch), or this mob was told the air changed.
 /// The steps that read the air (MOB_KEY_AIR) are due again.
-/mob/living/proc/air_changed_here()
+/mob/living/proc/air_changed_here() as null
 	PUBLISH_CHANGE(src, MOB_KEY_AIR)
 
 /// The gas channels and levels this mob's Life steps act on: list("[CH_GAS_*]" = list(levels, ...)), or null for no
 /// air watch. Levels need not be sorted or unique (air_watch_arm() normalises them).
-/mob/living/proc/air_watch_levels()
+/mob/living/proc/air_watch_levels() as /list /*returns: list(num)*/
 	return null
 
 /// What air_watch_levels() depends on besides the species and type (a body temperature it is relative to, ...): a change
 /// of this text re-arms the watch.
-/mob/living/proc/air_watch_levels_key()
+/mob/living/proc/air_watch_levels_key() as text
 	return ""
 
 /// Points this mob's air watch at the air it stands in now. Cheap when nothing changed: the steps that read the air call
 /// it every time they run.
-/mob/living/proc/air_watch_arm()
+/mob/living/proc/air_watch_arm() as null
 	var/datum/gas_mixture/air = src.loc?.air_watch_source(src)
 	var/id = air?.arena_id()
 	if(isnull(id))
@@ -76,8 +76,8 @@
 	var/datum/body/B = src.body
 	if(!B)
 		return
-	var/list/around = air_watch_around()
-	var/list/around_ids = list()
+	var/list/around /*: list(/datum/gas_mixture) */ = air_watch_around()
+	var/list/around_ids /*: list(null|num) */ = list()
 	for(var/datum/gas_mixture/other as anything in around)
 		around_ids += other.arena_id()
 	var/key = "[id]|[jointext(around_ids, ",")]|[air_watch_levels_key()]"
@@ -88,10 +88,10 @@
 	var/list/levels = air_watch_levels()
 	if(!length(levels))
 		return
-	var/list/own = list()
+	var/list/own /*: list(list(list(num)|null|num)) */ = list()
 	for(var/ch_text in levels)
 		var/ch = text2num(ch_text)
-		var/list/normal = air_watch_normalise(levels[ch_text], air_watch_spacing(ch))
+		var/list/normal /*: list(num) */ = air_watch_normalise(levels[ch_text], air_watch_spacing(ch))
 		if(!length(normal))
 			continue
 		rel_add(B, nameof(B.air_subs), sense_gas(src, PROC_REF(air_watch_heard), air, ch, normal))
@@ -100,7 +100,7 @@
 	// inside a band, so is their mean (what the environment exchange reads); a mean that leaves it moves one of them out.
 	var/list/temperature_levels = levels["[CH_GAS_TEMPERATURE]"]
 	if(length(around) && length(temperature_levels))
-		var/list/normal_t = air_watch_normalise(temperature_levels, air_watch_spacing(CH_GAS_TEMPERATURE))
+		var/list/normal_t /*: list(num) */ = air_watch_normalise(temperature_levels, air_watch_spacing(CH_GAS_TEMPERATURE))
 		for(var/datum/gas_mixture/other as anything in around)
 			rel_add(B, nameof(B.air_subs), sense_gas(src, PROC_REF(air_watch_heard), other, CH_GAS_TEMPERATURE, normal_t))
 	if(!length(B.air_subs))
@@ -108,12 +108,12 @@
 	B.air_watch_own = own
 
 /// The air around this mob that its steps read besides its own (mixtures with an arena id), or an empty list.
-/mob/living/proc/air_watch_around()
+/mob/living/proc/air_watch_around() as /list /*returns: list(/datum/gas_mixture)*/
 	return list()
 
 /// Whether the air this mob's steps read is watched: FALSE in a container whose air can't be watched (made up per breath,
 /// picked at random), where the steps that read the air stay awake.
-/mob/living/proc/air_watched()
+/mob/living/proc/air_watched() as num
 	return src.loc && !isnull(src.loc.air_watch_source(src)?.arena_id())
 
 // ---------------------------------------------------------------- where the air comes from
@@ -157,7 +157,7 @@
 /obj/structure/transit_tube_pod/air_watch_source(mob/living/L)
 	return air_contents
 
-/mob/living/proc/air_watch_clear()
+/mob/living/proc/air_watch_clear() as null
 	var/datum/body/B = src.body
 	if(!B)
 		return
@@ -166,7 +166,7 @@
 	rel_clear(B, nameof(B.air_subs))
 
 /// Rust: the air this mob stands in (or a neighbour's temperature) moved to another band of its levels.
-/mob/living/proc/air_watch_heard(band, was)
+/mob/living/proc/air_watch_heard(band as num, was as num) as null
 	if(QDELETED(src) || !length(src.body?.air_subs))
 		return
 	air_changed_here()
@@ -180,7 +180,7 @@
 /// level (the body heat watch): the steps that read the air run now instead of on the next Life frame (up to
 /// LIFE_CYCLE away), so the first alert and the first damage tick come at once. Damage pacing stays on the Life
 /// cycle: this is one extra run at the change. One per tick: several crossings in the same tick run them once.
-/mob/living/proc/air_hazard_now(reason, breath = TRUE as num)
+/mob/living/proc/air_hazard_now(reason as text, breath = TRUE as num) as null
 	if(QDELETED(src) || !src.loc || src.transforming)
 		return
 	if(src.clock_rate_bio < 1)
@@ -198,24 +198,24 @@
 
 /// The steps air_hazard_now() runs: the environment exchange (temperature, pressure, a simple mob's gas limits), unless
 /// it already ran this tick. A breather's breath is its own (a body heat crossing earlier in the tick takes none).
-/mob/living/proc/air_hazard_steps(reason, breath, environment)
+/mob/living/proc/air_hazard_steps(reason as text, breath as num, environment as num) as null
 	if(environment)
 		run_step_now(src, PROC_REF(life_environment), /datum/sequence/life)
 
 /// The watch crossed a level in place: the own bands a move compares against follow the air they watch.
-/mob/living/proc/air_watch_own_refresh()
-	var/list/own = src.body?.air_watch_own
+/mob/living/proc/air_watch_own_refresh() as null
+	var/list/own /*: list(list(num|text|list(num))) */ = src.body?.air_watch_own
 	var/datum/gas_mixture/air = own && src.loc?.air_watch_source(src)
 	if(!air)
 		return
-	for(var/list/entry as anything in own)
+	for(var/list/entry /*: list(num|text|list(num)) */ as anything in own)
 		entry[3] = air_watch_band_of(air_watch_reading(air, entry[1]), entry[2])
 
 /// A move: the air here against the bands the watch was armed with on the air it left. Any band that differs runs the
 /// air steps at once (air_hazard_now()). A mob with no watch (no levels, or none to watch where it was) has nothing to
 /// compare: its air steps are awake and run on its next frame.
-/mob/living/proc/air_check_moved()
-	var/list/own = src.body?.air_watch_own
+/mob/living/proc/air_check_moved() as null
+	var/list/own /*: list(list(num|text|list(num))) */ = src.body?.air_watch_own
 	if(!own || !src.loc || isbelly(src.loc))
 		return
 	var/datum/gas_mixture/air = src.loc.air_watch_source(src) || src.loc.return_air()
@@ -226,7 +226,7 @@
 			return
 
 /// The band of `value` among ascending `levels`: how many are at or under it (Rust's band index).
-/proc/air_watch_band_of(value, list/levels)
+/proc/air_watch_band_of(value as num, list/levels /*: list(num) */) as num
 	. = 0
 	for(var/level in levels)
 		if(level > value)
@@ -234,13 +234,15 @@
 		.++
 
 /// The reading of `air` on gas channel `ch`, as Rust computes it (cell.rs gas_ch).
-/proc/air_watch_reading(datum/gas_mixture/air, ch)
-	var/static/list/kpa_gases = list("[CH_GAS_O2_KPA]" = /datum/gas/oxygen, "[CH_GAS_N2_KPA]" = /datum/gas/nitrogen, "[CH_GAS_CO2_KPA]" = /datum/gas/carbon_dioxide, 		"[CH_GAS_PLASMA_KPA]" = /datum/gas/plasma, "[CH_GAS_N2O_KPA]" = /datum/gas/nitrous_oxide, "[CH_GAS_CH4_KPA]" = /datum/gas/methane, "[CH_GAS_FUEL_KPA]" = /datum/gas/volatile_fuel, "[CH_GAS_CL2_KPA]" = /datum/gas/chlorine, "[CH_GAS_NH3_KPA]" = /datum/gas/ammonia)
+/proc/air_watch_reading(datum/gas_mixture/air, ch as num) as num
+	var/static/list/kpa_gases /*: list(text = path) */ = list("[CH_GAS_O2_KPA]" = /datum/gas/oxygen, "[CH_GAS_N2_KPA]" = /datum/gas/nitrogen, "[CH_GAS_CO2_KPA]" = /datum/gas/carbon_dioxide, 		"[CH_GAS_PLASMA_KPA]" = /datum/gas/plasma, "[CH_GAS_N2O_KPA]" = /datum/gas/nitrous_oxide, "[CH_GAS_CH4_KPA]" = /datum/gas/methane, "[CH_GAS_FUEL_KPA]" = /datum/gas/volatile_fuel, "[CH_GAS_CL2_KPA]" = /datum/gas/chlorine, "[CH_GAS_NH3_KPA]" = /datum/gas/ammonia)
 	var/gas = kpa_gases["[ch]"]
 	if(gas)
 		var/total = air.total_moles()
 		return total > 0 ? air.get_moles(gas) / total * air.return_pressure() : 0
 	switch(ch)
+		if(CH_GAS_TRACE_KPA)
+			return gas_reading_kpa(air, ch)
 		// Read off the mixture itself, not Rust's level cache: a move compares air no gas frame has stepped yet.
 		if(CH_GAS_PRESSURE)
 			return air.return_pressure()
@@ -263,7 +265,7 @@
 	return gas_reading(air, ch)
 
 /// The least distance between two levels of channel `ch`: a band is wider than the channel's hysteresis (Rust checks it).
-/proc/air_watch_spacing(ch)
+/proc/air_watch_spacing(ch as num) as num
 	switch(ch)
 		if(CH_GAS_PRESSURE, CH_GAS_TEMPERATURE)
 			return 0.6
@@ -272,8 +274,8 @@
 	return 0.025
 
 /// `levels` sorted, positive, and at least `spacing` apart (a level too close to the one below it is dropped).
-/proc/air_watch_normalise(list/levels, spacing)
-	var/list/sorted = list()
+/proc/air_watch_normalise(list/levels /*: list(num) */, spacing as num) as /list /*returns: list(num)*/
+	var/list/sorted /*: list(num) */ = list()
 	for(var/level in levels)
 		if(isnum(level) && level > 0 && level < INFINITY)
 			sorted += level
@@ -286,7 +288,7 @@
 			last = level
 
 /// Adds `values` to channel `ch`'s levels in the assoc `levels`.
-/proc/air_watch_add(list/levels, ch, list/values)
+/proc/air_watch_add(list/levels /*: list(num) */, ch as num, list/values /*: list(num) */) as null
 	var/key = "[ch]"
 	if(!levels[key])
 		levels[key] = list()
@@ -294,8 +296,8 @@
 	L += values
 
 /// The partial-pressure channel of breath gas `gas` (a GAS_* id), or null when no channel follows it.
-/proc/air_watch_gas_channel(gas)
-	var/static/list/channels = list(
+/proc/air_watch_gas_channel(gas as text) as num
+	var/static/list/channels /*: list(text = num) */ = list(
 		GAS_O2 = CH_GAS_O2_KPA,
 		GAS_N2 = CH_GAS_N2_KPA,
 		GAS_CO2 = CH_GAS_CO2_KPA,
@@ -333,6 +335,7 @@
 		air_watch_add(., air_watch_gas_channel(S.poison_type || GAS_PHORON), list(BREATH_TOXINS_MIN, BREATH_TOXINS_MAX))
 		air_watch_add(., CH_GAS_PLASMA_KPA, list(BREATH_TOXINS_MIN))
 		air_watch_add(., CH_GAS_N2O_KPA, list(BREATH_N2O_GIGGLE, BREATH_N2O_PARALYSE, BREATH_N2O_SLEEP))
+		air_watch_add(., CH_GAS_TRACE_KPA, list(BREATH_TOXINS_MIN, BREATH_TOXINS_MAX))
 		air_watch_add(., CH_GAS_CL2_KPA, list(BREATH_TOXINS_MIN, BREATH_TOXINS_MAX))
 		air_watch_add(., CH_GAS_NH3_KPA, list(BREATH_TOXINS_MIN, BREATH_TOXINS_MAX))
 		if(breath_type != GAS_CH4)
@@ -395,12 +398,12 @@
 // ---------------------------------------------------------------- body heat
 
 /// The body temperatures this mob's steps act on, or null for no body heat watch.
-/mob/living/proc/body_heat_levels()
+/mob/living/proc/body_heat_levels() as /list /*returns: list(null|num)*/
 	return null
 
 /// Points the body heat watch at the levels this body acts on now. Cheap when they did not change.
-/mob/living/proc/body_heat_watch_arm()
-	var/list/levels = body_heat_levels()
+/mob/living/proc/body_heat_watch_arm() as null
+	var/list/levels /*: list(null|num) */ = body_heat_levels()
 	if(length(levels))
 		levels = air_watch_normalise(levels, 0.2)
 	var/datum/body/B = src.body
@@ -418,14 +421,14 @@
 	body_heat_changed() // new levels: the steps that read the band are due again (a registration says nothing until the band moves)
 
 /// Rust: the body temperature crossed one of this mob's levels.
-/mob/living/proc/body_heat_heard(band, was)
+/mob/living/proc/body_heat_heard(band as num, was as num) as null
 	if(QDELETED(src))
 		return
 	body_heat_changed()
 	air_hazard_now("its body temperature crossed a level", breath = FALSE)
 
 /// The body temperature moved into another band: the steps that read it are due again.
-/mob/living/proc/body_heat_changed()
+/mob/living/proc/body_heat_changed() as null
 	PUBLISH_CHANGE(src, MOB_KEY_BODY_HEAT)
 
 /// The comfort band around the set point (thermoregulation), discomfort and harm (environment), and the medical metric
@@ -435,9 +438,8 @@
 	if(!S || isnull(S.body_temperature))
 		return null
 	var/setpoint = src.thermal_setpoint()
-	var/normal = src.normal_body_temperature()
 	return list(S.cold_level_3, S.cold_level_2, S.cold_level_1, S.cold_discomfort_level, setpoint - 0.5, setpoint + 0.5, \
-		S.heat_discomfort_level, S.heat_level_1, S.heat_level_2, S.heat_level_3, normal - COLD_EXPOSURE_KELVIN, normal + HEAT_EXPOSURE_KELVIN)
+		S.heat_discomfort_level, S.heat_level_1, S.heat_level_2, S.heat_level_3, src.medical_cold_limit(), src.medical_heat_limit())
 
 /mob/living/carbon/human/body_heat_changed()
 	STATE_SET(src, human_misc, environment_steady, FALSE)

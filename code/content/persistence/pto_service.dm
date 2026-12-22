@@ -9,8 +9,8 @@ SYSTEM_DEF(persist)
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	/// Accrual period; must match the every() interval below.
 	var/accrual_interval = 15 MINUTES as num
-	var/list/currentrun = list()
-	var/list/query_stack = list()
+	var/list/currentrun = list() //: list(/mob/living/carbon/human)
+	var/list/query_stack = list() //: list(list(text = null|num|text))
 	/// TRUE while an accrual pass that ran out of budget waits to resume.
 	VAR_PRIVATE/accrual_resuming = FALSE as num
 
@@ -18,13 +18,13 @@ SYSTEM_DEF(persist)
 	. = ..()
 	. += work_every(15 MINUTES, PROC_REF(accrue_pto), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
-/datum/system/persist/proc/accrue_pto(dt)
+/datum/system/persist/proc/accrue_pto(dt as num) as num
 	var/done = update_department_hours(accrual_resuming)
 	accrual_resuming = !done
 	return done ? STEP_DONE : STEP_YIELD
 
 // Do PTO Accruals. Returns FALSE when the pass ran out of budget and must resume.
-/datum/system/persist/proc/update_department_hours(resumed = FALSE)
+/datum/system/persist/proc/update_department_hours(resumed = FALSE as num) as num
 	if(!CONFIG_GET(flag/time_off))
 		return TRUE
 
@@ -33,11 +33,11 @@ SYSTEM_DEF(persist)
 		return TRUE
 	if(!resumed)
 		src.currentrun = REGISTRY_COPY(REGISTRY_HUMANS)
-		src.currentrun += REGISTRY_COPY(REGISTRY_SILICONS)
+		src.currentrun.Add(REGISTRY_COPY(REGISTRY_SILICONS))
 
 	//cache for sanic speed (lists are references anyways)
-	var/list/currentrun = src.currentrun
-	var/list/query_stack = src.query_stack
+	var/list/currentrun /*: list(/mob/living/carbon/human) */ = src.currentrun
+	var/list/query_stack /*: list(list(text = null|num|text)) */ = src.query_stack
 	while (length(currentrun))
 		var/mob/M = currentrun[length(currentrun)]
 		currentrun.len--
@@ -94,7 +94,7 @@ SYSTEM_DEF(persist)
 		var/sql_dpt = sql_sanitize_text(department_earning)
 		var/sql_bal = text2num("[C.department_hours[department_earning]]")
 		var/sql_total = text2num("[C.play_hours[department_earning]]")
-		var/list/entry = list(
+		var/list/entry /*: list(text = null|num|text) */ = list(
 			"ckey" = sql_ckey,
 			"department" = sql_dpt,
 			"hours" = sql_bal,
@@ -112,7 +112,7 @@ SYSTEM_DEF(persist)
 
 
 // This proc tries to find the job datum of an arbitrary mob.
-/datum/system/persist/proc/detect_job(mob/M)
+/datum/system/persist/proc/detect_job(mob/M) as /datum/job
 	// Records are usually the most reliable way to get what job someone is.
 	var/datum/data/record/R = find_general_record("name", M.real_name)
 	if(R) // We found someone with a record.

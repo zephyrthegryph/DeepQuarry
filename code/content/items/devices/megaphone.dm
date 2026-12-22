@@ -12,7 +12,7 @@
 TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!", "I'M A TERRORIST!", "ALL SECURITY TO SHOOT ME ON SIGHT!", "I HAVE A BOMB!", "CAPTAIN IS A COMDOM!", "GLORY TO ALMACH!"))
 
 /// Why `user` cannot shout through the megaphone now, or null when they can. It never prints: shout_entered() shows the reason once.
-/obj/item/megaphone/proc/broadcast_refusal(mob/living/user)
+/obj/item/megaphone/proc/broadcast_refusal(mob/living/user) as text
 	if(user.client?.prefs.muted & MUTE_IC)
 		return "You cannot speak in IC (muted)."
 	if(!(ishuman(user) || HAS_SYNTHETIC_BIOLOGY(user)))
@@ -27,7 +27,7 @@ TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!"
 		return "You can't use [src] right now."
 	return null
 
-/obj/item/megaphone/proc/do_broadcast(mob/living/user, message)
+/obj/item/megaphone/proc/do_broadcast(mob/living/user, message as text) as null
 	if(emagged)
 		if(insults)
 			var/insult = pick(TYPE_TABLE_GET(src, megaphone_insults))
@@ -39,7 +39,7 @@ TYPE_TABLE_DECLARE(/obj/item/megaphone, megaphone_insults, list("FUCK EVERYONE!"
 		user.audible_message(span_infoplain(span_bold("[user.GetVoice()]") + "[user.GetAltName()] broadcasts, " + span_large("\"[message]\"")), runemessage = message)
 
 /// The self-use op asked what to shout (the prompt checks the broadcast again when it is answered).
-/obj/item/megaphone/proc/shout_entered(datum/act/op/A)
+/obj/item/megaphone/proc/shout_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!A.answer?.value)
 		return OP_OK
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/megaphone)
 	emag(then(PROC_REF(on_emag)), powered = FALSE)
 
 
-/obj/item/megaphone/proc/on_emag(datum/act/op/A)
+/obj/item/megaphone/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("You overload [src]'s voice synthesizer."))
 	emagged = TRUE
@@ -75,14 +75,14 @@ CAPABILITIES(/obj/item/megaphone)
 	var/broadcast_font = "verdana" as text
 	var/broadcast_size = 3 as num
 	var/broadcast_color = "#000000" as text //Black by default.
-	var/list/volume_options
-	var/list/font_options
-	var/list/color_options
+	var/list/volume_options //: list(num)
+	var/list/font_options //: list(text)
+	var/list/color_options //: list(text)
 
 TYPE_TABLE(/obj/item/megaphone/super, megaphone_insults, list("HONK?!", "HONK!", "HOOOOOOOONK!", "...!", "HUNK.", "Honk?"))
 
 
-/obj/item/megaphone/super/on_emag(remaining_charges, mob/user, obj/item/emag_source)
+/obj/item/megaphone/super/on_emag(remaining_charges as num, mob/user, obj/item/emag_source)
 	..()
 	if(emagged)
 		if(!(11 in volume_options))
@@ -100,22 +100,22 @@ TYPE_TABLE(/obj/item/megaphone/super, megaphone_insults, list("HONK?!", "HONK!",
 			to_chat(user, span_warning("You re-scramble \the [src]'s voice synthesizer."))
 		return 1
 
-/obj/item/megaphone/super/proc/volume_chosen(datum/act/op/A)
+/obj/item/megaphone/super/proc/volume_chosen(datum/act/op/A) as num
 	if(A.answer?.value)
-		broadcast_size = A.answer.value
+		broadcast_size = num_or_null(A.answer.value)
 	return OP_OK
 
-/obj/item/megaphone/super/proc/font_chosen(datum/act/op/A)
+/obj/item/megaphone/super/proc/font_chosen(datum/act/op/A) as num
 	if(A.answer?.value)
-		broadcast_font = A.answer.value
+		broadcast_font = text_or_null(A.answer.value)
 	return OP_OK
 
-/obj/item/megaphone/super/proc/color_chosen(datum/act/op/A)
+/obj/item/megaphone/super/proc/color_chosen(datum/act/op/A) as num
 	if(A.answer?.value)
-		broadcast_color = A.answer.value
+		broadcast_color = text_or_null(A.answer.value)
 	return OP_OK
 
-/obj/item/megaphone/super/do_broadcast(mob/living/user, message)
+/obj/item/megaphone/super/do_broadcast(mob/living/user, message as text)
 	if(emagged)
 		if(insults)
 			var/insult = pick(TYPE_TABLE_GET(src, megaphone_insults))
@@ -146,7 +146,7 @@ TYPE_TABLE(/obj/item/megaphone/super, megaphone_insults, list("HONK?!", "HONK!",
 	else
 		user.audible_message(span_bold("[user.GetVoice()]") + "[user.GetAltName()] broadcasts, <FONT size=[broadcast_size] face='[broadcast_font]' color='[broadcast_color]'>\"[message]\"</FONT>", runemessage = message)
 
-/obj/item/megaphone/super/proc/overload_boom()
+/obj/item/megaphone/super/proc/overload_boom() as null
 	explosion(get_turf(src), -1, -1, 1, 3, adminlog = 1)
 	destroyed(src)
 	return
@@ -160,11 +160,11 @@ CAPABILITIES(/obj/item/megaphone/super)
 	op("change_font", menu(button = "Change... Pronunciation?"), label("Change... Pronunciation?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(font_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "font"), then(PROC_REF(font_chosen)))
 	op("change_color", menu(button = "Change... Tune?"), label("Change... Tune?"), needs(carried()), asks(/datum/prompt/choice, fields = list("choices" = nameof(color_options), "title" = "Set Volume", "question" = "Set Volume", "ask_flags" = ASK_ADJACENT | ASK_CAPABLE, "timeout" = 0), step = "color"), then(PROC_REF(color_chosen)))
 
-/obj/item/megaphone/super/proc/build_volume_options()
+/obj/item/megaphone/super/proc/build_volume_options() as /list /*returns: list(num)*/
 	return list(2, 3, 4)
 
-/obj/item/megaphone/super/proc/build_font_options()
+/obj/item/megaphone/super/proc/build_font_options() as /list /*returns: list(text)*/
 	return list("times new roman", "times", "verdana", "sans-serif", "serif", "georgia")
 
-/obj/item/megaphone/super/proc/build_color_options()
+/obj/item/megaphone/super/proc/build_color_options() as /list /*returns: list(text)*/
 	return list("#000000", "#ff0000", "#00ff00", "#0000ff")

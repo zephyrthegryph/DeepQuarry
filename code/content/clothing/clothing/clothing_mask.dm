@@ -27,13 +27,13 @@
 		)
 
 	var/voicechange = 0 as num
-	var/list/say_messages
-	var/list/say_verbs
+	var/list/say_messages //: list(text)
+	var/list/say_verbs //: list(text)
 
 CAPABILITIES(/obj/item/clothing/mask)
 	configure(item_worn(slots = SLOT_MASK, covers = HEAD|FACE|EYES))
 	configure(item_protection(heat_parts = FALSE, cold_parts = FALSE))
 	configure(item_sounds(drop = SFX_GENERIC_DROP, pickup = SFX_GENERIC_PICKUP))
 
-/obj/item/clothing/mask/proc/filter_air(datum/gas_mixture/air)
+/obj/item/clothing/mask/proc/filter_air(datum/gas_mixture/air) as /datum/gas_mixture
 	return

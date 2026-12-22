@@ -4,17 +4,17 @@
 /datum/unit_test/gas_handle_generation
 	abstract_type = /datum/unit_test/gas_handle_generation
 
-/datum/unit_test/gas_handle_generation/proc/read_o2(datum/gas_mixture/mix)
+/datum/unit_test/gas_handle_generation/proc/read_o2(datum/gas_mixture/mix) as num
 	return mix.get_moles(GAS_O2)
 
-/datum/unit_test/gas_handle_generation/proc/write_o2(datum/gas_mixture/mix, moles)
+/datum/unit_test/gas_handle_generation/proc/write_o2(datum/gas_mixture/mix, moles as num) as null
 	mix.set_moles(GAS_O2, moles)
 
-/datum/unit_test/gas_handle_generation/proc/id_of(datum/gas_mixture/mix)
+/datum/unit_test/gas_handle_generation/proc/id_of(datum/gas_mixture/mix) as num
 	return mix.arena_id()
 
 /// Asserts every entry point refuses `stale` and that `live_mix` kept its gas.
-/datum/unit_test/gas_handle_generation/proc/assert_refused(datum/gas_mixture/stale, datum/gas_mixture/live_mix, live_o2)
+/datum/unit_test/gas_handle_generation/proc/assert_refused(datum/gas_mixture/stale, datum/gas_mixture/live_mix, live_o2 as num) as null
 	var/datum/result/read = safe_call(PROC_REF(read_o2), stale)
 	TEST_ASSERT(!read.ok, "a stale handle read a mixture it no longer names (got [read.value])")
 	var/datum/result/write = safe_call(PROC_REF(write_o2), stale, 99)
@@ -71,13 +71,13 @@
 
 // Binds that name a mixture by handle take the datum (or an id with its generation), never a bare number.
 
-/datum/unit_test/gas_handle_generation/proc/device_set_turf(device_id, port, turf_air)
+/datum/unit_test/gas_handle_generation/proc/device_set_turf(device_id as num, port as num, turf_air as num) as num
 	return vg_pipe_device_set_turf(device_id, port, turf_air)
 
-/datum/unit_test/gas_handle_generation/proc/pipe_upsert(port, mixture, volume)
+/datum/unit_test/gas_handle_generation/proc/pipe_upsert(port as num, mixture as num, volume as num) as num
 	return vg_pipe_upsert(port, mixture, volume)
 
-/datum/unit_test/gas_handle_generation/proc/batch_transfer(list/operations)
+/datum/unit_test/gas_handle_generation/proc/batch_transfer(list/operations) as /list
 	return vg_batch_transfer_hook(operations)
 
 /datum/unit_test/gas_handle_generation/pipe_device_turf_handle

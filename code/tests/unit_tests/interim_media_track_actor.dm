@@ -35,21 +35,21 @@
 /obj/interim_jukebox_actor_click
 	var/obj/machinery/media/jukebox/ghost/interim_actor_probe/jukebox
 	var/mob/actor
-	var/action
+	var/action //: text|null
 	var/datum/op_result/result
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_jukebox_actor_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_jukebox_actor_click/proc/probe_clicked(datum/act/input/A) as num
 	var/list/href = list()
 	href[action] = "1"
 	result = op_topic_href(actor, jukebox, href, namespace = VV_TOPIC)
 	return TRUE
 
 /// A SYSTEM_DEF constructor points its SS global at whatever it builds, and the probe is a subtype: the running owner is put back after the test.
-/datum/unit_test/engine/interim_media_track_actor_refusal/proc/restore_media_tracks_owner(datum/system/media_tracks/owner)
+/datum/unit_test/engine/interim_media_track_actor_refusal/proc/restore_media_tracks_owner(datum/system/media_tracks/owner) as null
 	SSmedia_tracks = owner
 
-/datum/unit_test/engine/interim_media_track_actor_refusal/run_engine(list/made)
+/datum/unit_test/engine/interim_media_track_actor_refusal/run_engine(list/made /*: list(/datum) */)
 	defer_cleanup(src, PROC_REF(restore_media_tracks_owner), SSmedia_tracks)
 	set_global(nameof(GLOB.test_prompts), GLOB.test_prompts)
 	test_prompts_reset()
@@ -81,7 +81,7 @@
 /datum/unit_test/engine/interim_ghost_jukebox_track_actor_refusal
 
 /// Real native VV admission preserves the supplied actor under an unrelated ambient caller.
-/datum/unit_test/engine/interim_ghost_jukebox_track_actor_refusal/run_engine(list/made)
+/datum/unit_test/engine/interim_ghost_jukebox_track_actor_refusal/run_engine(list/made /*: list(/datum) */)
 	set_global(nameof(GLOB.test_prompts), GLOB.test_prompts)
 	test_prompts_reset()
 	var/turf/T = run_loc_floor_bottom_left

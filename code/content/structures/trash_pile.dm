@@ -23,11 +23,11 @@ CAPABILITIES(/obj/structure/trash_pile)
 	loot_search(table = /loot/trash_pile, wake_chance = 5)
 
 /// Rolled before init (rolls()): what the pile looks like.
-/obj/structure/trash_pile/proc/roll_icon_state(datum/roller/R)
+/obj/structure/trash_pile/proc/roll_icon_state(datum/roller/R) as text
 	return R.choose(list("pile1", "pile2", "pilechair", "piletable", "pilevending", "brtrashpile", "microwavepile", "rackpile", "boxfort", "trashbag", "brokecomp"))
 
 /// Old attackby: dropping gamma loot into the pile restores it.
-/obj/structure/trash_pile/proc/interaction_item(datum/act/op/A)
+/obj/structure/trash_pile/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/w_type = W.type
@@ -54,10 +54,10 @@ CAPABILITIES(/obj/structure/trash_pile)
 		return ..()
 
 /// Re-checked: nobody else hid in the pile meanwhile.
-/obj/structure/trash_pile/proc/hide_valid(datum/request/R)
+/obj/structure/trash_pile/proc/hide_valid(datum/request/R) as num
 	return !hider()
 
-/obj/structure/trash_pile/proc/exit_answered(datum/act/request/A)
+/obj/structure/trash_pile/proc/exit_answered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/L = A.request.answerer
@@ -65,7 +65,7 @@ CAPABILITIES(/obj/structure/trash_pile)
 		rel_clear(src, nameof(hider))
 	L.forceMove(get_turf(src))
 
-/obj/structure/trash_pile/proc/hide_answered(datum/act/request/A)
+/obj/structure/trash_pile/proc/hide_answered(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	var/mob/living/L = A.request.answerer
@@ -73,13 +73,13 @@ CAPABILITIES(/obj/structure/trash_pile)
 	rel_set(src, nameof(hider), L)
 
 /// A ghost may become a mouse here: player mice allowed, not banned, free to respawn, off the admin levels, past the mouse respawn time.
-/obj/structure/trash_pile/proc/mouse_allowed(datum/act/op/A)
+/obj/structure/trash_pile/proc/mouse_allowed(datum/act/op/A) /*returns: text|path*/
 	return read_once(mouse_spawn_refusal(A.actor, get_turf(src))) // the config, the bans and the death time are asked when the click is made
 
 /// Why a ghost may not become a mouse here, or null.
 /// Why `user` may not spawn as a mouse at `T`, or null: the config, the ghost-role ban, respawn rules, the admin levels and the mouse respawn time.
 /// None of it is round state an op could watch (config, bans, a client's death time): it reads nothing the graph follows, and a requirement calls it inside read_once().
-/proc/mouse_spawn_refusal(mob/observer/user, turf/T)
+/proc/mouse_spawn_refusal(mob/observer/user, turf/T) /*returns: text|path*/
 	READS_FROM()
 	if(CONFIG_GET(flag/disable_player_mice))
 		return "Spawning as a mouse is currently disabled."
@@ -97,8 +97,8 @@ CAPABILITIES(/obj/structure/trash_pile)
 
 MSG_DEF_SELF(trash_pile/may_not_respawn, "You may not respawn now.")
 
-/obj/structure/trash_pile/proc/mouse_confirmed(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/trash_pile/proc/mouse_confirmed(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/mob/observer/user = A.actor
 	if(!R?.value || !user.client || !isobserver(user))
 		return OP_OK
@@ -120,17 +120,17 @@ MSG_DEF_SELF(trash_pile/may_not_respawn, "You may not respawn now.")
 MSG_DEF(trash_pile/searching, "You search through %T%.", "%U% searches through %T%.")
 
 /// The start of a search: whoever hides in the pile is warned, and the searcher says so.
-/obj/structure/trash_pile/proc/search_begins(datum/act/op/A)
+/obj/structure/trash_pile/proc/search_begins(datum/act/op/A) /*returns: path*/
 	if(hider())
 		to_chat(hider(), span_warning("[A.actor] is searching the trash pile you're in!"))
 	return /datum/msg/trash_pile/searching
 
 /// How long a search takes, drawn when it starts.
-/obj/structure/trash_pile/proc/search_time(datum/act/op/A)
+/obj/structure/trash_pile/proc/search_time(datum/act/op/A) as num
 	return rand(4 SECONDS, 6 SECONDS)
 
 /// Whoever hides in the pile may leap out instead of the search yielding anything: TRUE when it did (the search ends there, nothing is rolled).
-/obj/structure/trash_pile/proc/hider_leaps_out(datum/act/op/A)
+/obj/structure/trash_pile/proc/hider_leaps_out(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!(hider() && prob(50)))
 		return FALSE
@@ -159,11 +159,11 @@ CAPABILITIES(/obj/structure/mob_spawner/mouse_nest)
 	setup(PROC_REF(start_nest_cooldown))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/structure/mob_spawner/mouse_nest/proc/roll_look(datum/roller/R)
+/obj/structure/mob_spawner/mouse_nest/proc/roll_look(datum/roller/R) as text
 	return R.choose(list("pile1", "pile2", "pilechair", "piletable", "pilevending", "brtrashpile", "microwavepile", "rackpile", "boxfort", "trashbag", "brokecomp"))
 
 /// Setup: a nest's first spawn waits up to one delay.
-/obj/structure/mob_spawner/mouse_nest/proc/start_nest_cooldown()
+/obj/structure/mob_spawner/mouse_nest/proc/start_nest_cooldown() as null
 	COOLDOWN_START(src, spawn_cooldown, rand(0, spawn_delay))
 
 /obj/structure/mob_spawner/mouse_nest/do_spawn(mob_path)

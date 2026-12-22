@@ -2,7 +2,7 @@
 //These are shared by various items that have shield-like behaviour
 
 //bad_arc is the ABSOLUTE arc of directions from which we cannot block. If you want to fix it to e.g. the user's facing you will need to rotate the dirs yourself.
-/proc/check_shield_arc(mob/user, bad_arc, atom/damage_source = null, mob/attacker = null)
+/proc/check_shield_arc(mob/user, bad_arc as num, atom/damage_source = null, mob/attacker = null) as num
 	//check attack direction
 	var/attack_dir = 0 //direction from the user to the source of the attack
 	if(istype(damage_source, /obj/item/projectile))
@@ -17,9 +17,9 @@
 		return 1
 	return 0
 
-/proc/default_parry_check(mob/user, mob/attacker, atom/damage_source)
+/proc/default_parry_check(mob/user, mob/attacker, atom/damage_source) as num
 	//parry only melee attacks
-	if(istype(damage_source, /obj/item/projectile) || (attacker && get_dist(user, attacker) > 1) || user.incapacitated())
+	if(istype(damage_source, /obj/item/projectile) || (attacker && exterior_dist(user, attacker) > 1) || user.incapacitated())
 		return 0
 
 	//block as long as they are not directly behind us
@@ -29,7 +29,7 @@
 
 	return 1
 
-/obj/item/proc/unique_parry_check(mob/user, mob/attacker, atom/damage_source)	// An overrideable version of the above proc.
+/obj/item/proc/unique_parry_check(mob/user, mob/attacker, atom/damage_source) as num	// An overrideable version of the above proc.
 	return default_parry_check(user, attacker, damage_source)
 
 /obj/item/shield
@@ -43,7 +43,7 @@
 CAPABILITIES(/obj/item/shield)
 	configure(item_handling(preserve = 1))
 
-/obj/item/shield/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/shield/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(user.incapacitated())
 		return 0
 
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/shield)
 			return 1
 	return 0
 
-/obj/item/shield/proc/get_block_chance(mob/user, damage, atom/damage_source = null, mob/attacker = null)
+/obj/item/shield/proc/get_block_chance(mob/user, damage as num, atom/damage_source = null, mob/attacker = null) as num
 	return base_block_chance
 
 MATERIAL_MIX(/obj/item/shield/riot, list(MAT_GLASS = 7500, MAT_STEEL = 1000))
@@ -67,7 +67,7 @@ MATERIAL_MIX(/obj/item/shield/riot, list(MAT_GLASS = 7500, MAT_STEEL = 1000))
 	w_class = ITEMSIZE_LARGE
 	var/cooldown = 0 as num //shield bash cooldown. based on world.time
 
-/obj/item/shield/riot/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/shield/riot/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(user.incapacitated())
 		return 0
 
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/shield/riot)
 	configure(item_combat(force = 5.0, attack_verbs = list("shoved", "bashed")))
 	op("baton_bash", item(/obj/item/melee/baton), label("Bash shield"), then(PROC_REF(baton_bashed)), passes())
 
-/obj/item/shield/riot/proc/baton_bashed(datum/act/op/A)
+/obj/item/shield/riot/proc/baton_bashed(datum/act/op/A) as num
 	if(COOLDOWN_FINISHED(src, cooldown))
 		act_message(A.actor, src, others = span_warning("%U% bashes %T% with [A.held]!"))
 		play_sfx(src, SFX_EFFECTS_SHIELDBASH)
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/item/shield/riot)
 		fx_sparks(user.loc, 5, FALSE)
 		play_sfx(src, SFX_WEAPONS_BLADE1)
 
-/obj/item/shield/energy/get_block_chance(mob/user, damage, atom/damage_source = null, mob/attacker = null)
+/obj/item/shield/energy/get_block_chance(mob/user, damage as num, atom/damage_source = null, mob/attacker = null)
 	if(istype(damage_source, /obj/item/projectile))
 		var/obj/item/projectile/P = damage_source
 		if((is_sharp(P) && damage > 10) || istype(P, /obj/item/projectile/beam))
@@ -165,11 +165,12 @@ CAPABILITIES(/obj/item/shield/energy)
 	. = ..()
 	if(istype(A, /datum/act/op))
 		var/datum/act/op/asking = A
-		var/obj/item/shield/energy/shield = asking.target
-		if(istype(shield))
+		var/datum/act_target = asking.target
+		if(istype(act_target, /obj/item/shield/energy))
+			var/obj/item/shield/energy/shield = act_target
 			default = shield.lcolor
 
-/obj/item/shield/energy/proc/shield_toggled(datum/act/op/A)
+/obj/item/shield/energy/proc/shield_toggled(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if (CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_warning("You beat yourself in the head with [src]."))
@@ -208,7 +209,7 @@ CAPABILITIES(/obj/item/shield/energy)
 		look.held_state(base)
 		look.glow(GLOW_OFF)
 
-/obj/item/shield/energy/proc/shield_recolored(datum/act/op/A)
+/obj/item/shield/energy/proc/shield_recolored(datum/act/op/A) as num
 	var/datum/prompt/color/choice = A.answer
 	if(!istype(choice) || !choice.value)
 		return OP_REFUSED
@@ -241,7 +242,7 @@ CAPABILITIES(/obj/item/shield/riot/tele)
 	configure(item_combat(force = 3))
 	op("toggle", in_hand(), label("Extend or retract shield"), then(PROC_REF(shield_toggled)))
 
-/obj/item/shield/riot/tele/proc/shield_toggled(datum/act/op/A)
+/obj/item/shield/riot/tele/proc/shield_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_active(!active)
 	set_icon_state("teleriot[active]")
@@ -308,7 +309,7 @@ CAPABILITIES(/obj/item/shield/fluff/wolfgirlshield)
 //POURPEL WHY U NO COVER
 
 /// Old attack_self.
-/obj/item/shield/riot/explorer/proc/interaction_self(datum/act/op/A)
+/obj/item/shield/riot/explorer/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(brightness_on)
 		if(!isturf(user.loc))
@@ -320,7 +321,7 @@ CAPABILITIES(/obj/item/shield/fluff/wolfgirlshield)
 
 	return TRUE
 
-/obj/item/shield/riot/explorer/proc/update_flashlight(mob/user = null)
+/obj/item/shield/riot/explorer/proc/update_flashlight(mob/user = null) as null
 	if(on && !light_applied)
 		set_glow(src, GLOW(brightness_on, null, null))
 		light_applied = 1
@@ -345,7 +346,7 @@ CAPABILITIES(/obj/item/shield/riot/explorer)
 	op("machete_bash", item(/obj/item/material/knife/machete), label("Bash shield"), then(PROC_REF(machete_bashed)), passes())
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
-/obj/item/shield/riot/explorer/proc/machete_bashed(datum/act/op/A)
+/obj/item/shield/riot/explorer/proc/machete_bashed(datum/act/op/A) as num
 	if(COOLDOWN_FINISHED(src, cooldown))
 		act_message(A.actor, src, others = span_warning("%U% bashes %T% with [A.held]!"))
 		play_sfx(src, SFX_EFFECTS_SHIELDBASH)

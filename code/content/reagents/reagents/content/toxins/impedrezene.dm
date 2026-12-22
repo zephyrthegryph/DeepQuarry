@@ -14,7 +14,7 @@
 /datum/reagent/impedrezene
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/impedrezene/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/impedrezene/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_JITTERY, -5)
 	if(prob(80))
 		M.injure(INJURY_NEURAL, 0.1 * removed, source = src)

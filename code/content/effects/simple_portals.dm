@@ -16,7 +16,7 @@ CAPABILITIES(/obj/effect/simple_portal/linked)
 	after_init(0, then(PROC_REF(link_on_init)))
 
 /// Links its partner portal, once both exist.
-/obj/effect/simple_portal/linked/proc/link_on_init(datum/act/timer/A)
+/obj/effect/simple_portal/linked/proc/link_on_init(datum/act/timer/A) as null
 	if(portal_id)
 		link_portal()
 
@@ -27,7 +27,7 @@ CAPABILITIES(/obj/effect/simple_portal)
 	op("enter", observer(), label("Enter"), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(simple_portal_observer_use)))
 
 /// Something walked into it (the bump action's notice).
-/obj/effect/simple_portal/proc/bumped_into(datum/act/A)
+/obj/effect/simple_portal/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	handle_teleport(AM)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/effect/simple_portal)
 	. = ..()
 	handle_teleport(AM)
 
-/obj/effect/simple_portal/proc/handle_teleport(atom/movable/AM)
+/obj/effect/simple_portal/proc/handle_teleport(atom/movable/AM) as null
 	if(destination())
 		AM.forceMove(destination())
 		if(!AM.is_incorporeal() && !istype(AM,/mob/observer))
@@ -44,16 +44,16 @@ CAPABILITIES(/obj/effect/simple_portal)
 			playsound(get_turf(destination()),teleport_sound,60,1)
 
 /// Old attack_ghost: the ghost's default (examine), then through the portal.
-/obj/effect/simple_portal/proc/simple_portal_observer_use(datum/act/op/A)
+/obj/effect/simple_portal/proc/simple_portal_observer_use(datum/act/op/A) as num
 	var/mob/observer/dead/user = A.actor
 	actor_use_default(/datum/input_adapter/ghost, user, src)
 	handle_teleport(user)
 	return OP_OK
 
 /obj/effect/simple_portal/coords
-	var/tele_x
-	var/tele_y
-	var/tele_z
+	var/tele_x //: num|null
+	var/tele_y //: num|null
+	var/tele_z //: num|null
 
 /obj/effect/simple_portal/coords/handle_teleport(atom/movable/AM)
 	rel_clear(src, nameof(destination))
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/effect/simple_portal)
 						break
 	. = ..()
 
-/obj/effect/simple_portal/linked/proc/valid_destination(turf/dest,atom/movable/AM)
+/obj/effect/simple_portal/linked/proc/valid_destination(turf/dest,atom/movable/AM) as num
 	if(!dest)
 		return FALSE
 	if(dest.density)
@@ -100,8 +100,8 @@ CAPABILITIES(/obj/effect/simple_portal)
 		return FALSE
 	var/windows = 0
 	for(var/obj/struct in turf_contents_of_type(dest, /obj))
-		var/obj/structure/window/window = struct
-		if(istype(window))
+		if(istype(struct, /obj/structure/window))
+			var/obj/structure/window/window = struct
 			windows++
 			if(window.fulltile)
 				return FALSE
@@ -116,7 +116,7 @@ CAPABILITIES(/obj/effect/simple_portal)
 		return FALSE
 	return TRUE
 
-/obj/effect/simple_portal/linked/proc/link_portal()
+/obj/effect/simple_portal/linked/proc/link_portal() as text
 	if(!portal_id)
 		return "SET PORTAL ID FIRST"
 	for(var/obj/effect/simple_portal/linked/candidate in REGISTRY_MEMBERS(REGISTRY_SIMPLE_PORTALS))

@@ -17,7 +17,7 @@
 	name = "emergency forcefield"
 	desc = "A weak forcefield which seems to be projected by the station's emergency atmosphere containment field"
 
-/obj/machinery/shield/malfai/proc/apply_initial_damage()
+/obj/machinery/shield/malfai/proc/apply_initial_damage() as null
 	update_integrity(max_integrity/2) // Half health, it's not suposed to resist much.
 
 // Its periodic work: work_step() while it is started (code/library/machine/started_work.dm).
@@ -25,21 +25,21 @@ CAPABILITIES(/obj/machinery/shield/malfai)
 	setup(PROC_REF(apply_initial_damage))
 	started_work(step = PROC_REF(work_step))
 
-/obj/machinery/shield/malfai/proc/work_step(datum/act/timer/A)
+/obj/machinery/shield/malfai/proc/work_step(datum/act/timer/A) as null
 	take_damage(0.5, sound_effect = FALSE) // Slowly lose integrity over time
 
 // A depleted shield dissipates.
-/obj/machinery/shield/atom_destruction(damage_flag)
+/obj/machinery/shield/atom_destruction(damage_flag as num|text)
 	. = ..()
 	visible_message(span_boldnotice("\The [src]") + " dissipates!")
 	destroyed(src)
 
-/obj/machinery/shield/proc/refresh_initial_atmos()
+/obj/machinery/shield/proc/refresh_initial_atmos() as null
 	update_nearby_tiles(need_rebuild=1)
 
 // leaves its generator's deployed shields (the generator is a handle).
 
-/obj/machinery/shield/on_destroy(force)
+/obj/machinery/shield/on_destroy(force as num)
 	set_opacity(0)
 	set_density(FALSE)
 	update_nearby_tiles()
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/shield)
 	op("hit", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Hit"), then(PROC_REF(interaction_hit)))
 	ref_one(nameof(our_owner))
 
-/obj/machinery/shield/proc/interaction_hit(datum/act/op/A)
+/obj/machinery/shield/proc/interaction_hit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	//Play a fitting sound
@@ -70,12 +70,12 @@ CAPABILITIES(/obj/machinery/shield)
 	return OP_DECLINE
 
 /// The shield flickers opaque for a moment after absorbing a hit (purely aesthetic).
-/obj/machinery/shield/proc/shield_flash_opaque(datum/act/A)
+/obj/machinery/shield/proc/shield_flash_opaque(datum/act/A) as null
 	set_opacity(1)
 	after(src, 2 SECONDS, TYPE_PROC_REF(/atom, set_opacity), with = list(0))
 
 /// A thrown hit is announced and flickers the shield, then lands as usual.
-/obj/machinery/shield/proc/shield_thrown_hit(datum/act/hit/A)
+/obj/machinery/shield/proc/shield_thrown_hit(datum/act/hit/A) as text
 	if(A.packet.entry != DAMAGE_ENTRY_THROWN)
 		return HOOK_DECLINE
 	//Let everyone know we've been hit!
@@ -100,11 +100,10 @@ CAPABILITIES(/obj/machinery/shield)
 	req_access = list(ACCESS_ENGINE)
 	max_integrity = 100
 	var/obj/item/cell/cell
-	var/cell_type = /obj/item/cell/high //: path
+	var/cell_type = /obj/item/cell/high //: path /obj/item/cell
 	active = 0
 	var/malfunction = 0 as num //Malfunction causes parts of the shield to slowly dissapate
-	var/list/deployed_shields
-	var/list/regenerating
+	var/list/deployed_shields //: list(/obj/machinery/shield)
 	var/is_open = 0 as num //Whether or not the wires are exposed
 	locked = 0
 	var/check_delay = 60 as num	//periodically recheck if we need to rebuild a shield
@@ -137,7 +136,7 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	emag(then(PROC_REF(on_emag)), repeatable = TRUE, powered = FALSE)
 
 // its shields collapse.
-/obj/machinery/shieldgen/on_destroy(force)
+/obj/machinery/shieldgen/on_destroy(force as num)
 	collapse_shields()
 	..()
 
@@ -149,7 +148,7 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	else
 		. += "The charge meter reads [cell ? round(cell.percent(),1) : 0]%"
 
-/obj/machinery/shieldgen/proc/shields_up()
+/obj/machinery/shieldgen/proc/shields_up() as num
 	if(active) return 0 //If it's already turned on, how did this get called?
 
 	set_active(TRUE)
@@ -160,15 +159,15 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	for(var/obj/machinery/shield/shield_tile in deployed_shields)
 		new_power_usage += shield_tile.shield_idle_power
 
-/obj/machinery/shieldgen/proc/shields_down()
+/obj/machinery/shieldgen/proc/shields_down() as num
 	if(!active) return 0 //If it's already off, how did this get called?
 
 	set_active(FALSE)
 
 	collapse_shields()
 
-/obj/machinery/shieldgen/proc/create_shields()
-	for(var/turf/target_tile in range(2, src))
+/obj/machinery/shieldgen/proc/create_shields() as null
+	for(var/turf/target_tile in exterior_range(2, src))
 		if (is_type_in_list(target_tile,GLOB.shieldgen_blockedturfs) && !(locate_within(target_tile, /obj/machinery/shield)))
 			if (malfunction && prob(33) || !malfunction)
 				var/obj/machinery/shield/S = new/obj/machinery/shield(target_tile)
@@ -176,10 +175,10 @@ CAPABILITIES(/obj/machinery/shieldgen)
 				rel_set(S, nameof(S.our_owner), src)
 				use_power(S.shield_generate_power)
 
-/obj/machinery/shieldgen/proc/collapse_shields()
+/obj/machinery/shieldgen/proc/collapse_shields() as null
 	rel_clear(src, nameof(deployed_shields))
 
-/obj/machinery/shieldgen/proc/work_step(datum/act/timer/A)
+/obj/machinery/shieldgen/proc/work_step(datum/act/timer/A) as null
 	if(cell && cell.charge)
 		var/power_usage = 0
 		for(var/obj/machinery/shield/shield_tile in deployed_shields)
@@ -198,25 +197,25 @@ CAPABILITIES(/obj/machinery/shieldgen)
 			spent(DEFAULTPICK(deployed_shields, null))
 
 // Dropping below 30% integrity makes the generator start to malfunction.
-/obj/machinery/shieldgen/proc/shieldgen_broken(datum/act/A)
+/obj/machinery/shieldgen/proc/shieldgen_broken(datum/act/A) as null
 	set_malfunction(TRUE)
 
 // Integrity zero blows the generator apart.
-/obj/machinery/shieldgen/atom_destruction(damage_flag)
+/obj/machinery/shieldgen/atom_destruction(damage_flag as num|text)
 	var/turf/explosion_turf = get_turf(src)
 	explosion(explosion_turf, 0, 0, 1, 0, 0, 0)
 	return ..()
 
 
 /// A heavy blast can knock the generator into malfunctioning.
-/obj/machinery/shieldgen/proc/shieldgen_blast_malfunction(datum/act/A)
+/obj/machinery/shieldgen/proc/shieldgen_blast_malfunction(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(packet.severity == 2 && prob(15))
 		set_malfunction(TRUE)
 
 /// EMPs eat into the generator's remaining integrity and scramble it (instead of the plain ionic hit).
-/obj/machinery/shieldgen/proc/emp_scramble(datum/act/hit/emp/A)
+/obj/machinery/shieldgen/proc/emp_scramble(datum/act/hit/emp/A) as num
 	var/datum/damage_packet/packet = A.packet
 	switch(packet.severity)
 		if(1)
@@ -230,12 +229,12 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	return OP_OK
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/shieldgen/proc/needs_repair_holds(datum/act/op/A)
+/obj/machinery/shieldgen/proc/needs_repair_holds(datum/act/op/A) /*returns: path*/
 	var/answer = needs_repair(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/shieldgen/proc/unlocked_holds(datum/act/op/A)
+/obj/machinery/shieldgen/proc/unlocked_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = unlocked(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -243,52 +242,52 @@ CAPABILITIES(/obj/machinery/shieldgen)
 
 /// Why unlocked_holds refuses: the legacy check's text, else the clause's own reason.
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/shieldgen/proc/panel_closed_holds(datum/act/op/A)
+/obj/machinery/shieldgen/proc/panel_closed_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = panel_closed(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, "the panel must be closed before operating this machine")
 
 /// Why panel_closed_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/machinery/shieldgen/proc/unlocked(mob/actor, atom/target, obj/item/held)
+/obj/machinery/shieldgen/proc/unlocked(mob/actor, atom/target, obj/item/held) as num
 	return !locked
 
-/obj/machinery/shieldgen/proc/panel_closed(mob/actor, atom/target, obj/item/held)
+/obj/machinery/shieldgen/proc/panel_closed(mob/actor, atom/target, obj/item/held) as num
 	return !is_open
 
-/obj/machinery/shieldgen/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/shieldgen/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (active)
 		act_message(user, null, MSG_SELF(span_blue("[icon2html(src,user.client)] You deactivate the shield generator.")), \
-			MSG_OTHERS(span_blue("[icon2html(src,viewers(src))] %U% deactivated the shield generator.")), \
+			MSG_OTHERS(span_blue("[icon2html(src,exterior_viewers(src))] %U% deactivated the shield generator.")), \
 			MSG_BLIND("You hear heavy droning fade out."))
 		shields_down()
 	else
 		if(anchored)
 			act_message(user, null, MSG_SELF(span_blue("[icon2html(src, user.client)] You activate the shield generator.")), \
-				MSG_OTHERS(span_blue("[icon2html(src,viewers(src))] %U% activated the shield generator.")), \
+				MSG_OTHERS(span_blue("[icon2html(src,exterior_viewers(src))] %U% activated the shield generator.")), \
 				MSG_BLIND("You hear heavy droning."))
 			shields_up()
 		else
 			to_chat(user, "The device must first be secured to the floor.")
 	return OP_OK
 
-/obj/machinery/shieldgen/proc/on_emag(datum/act/op/A)
+/obj/machinery/shieldgen/proc/on_emag(datum/act/op/A) as num
 	if(!malfunction)
 		set_malfunction(TRUE)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/machinery/shieldgen/proc/needs_repair(mob/actor, atom/target, obj/item/held)
+/obj/machinery/shieldgen/proc/needs_repair(mob/actor, atom/target, obj/item/held) as num
 	return malfunction && is_open
 
-/obj/machinery/shieldgen/proc/rewire_done(datum/act/op/A)
+/obj/machinery/shieldgen/proc/rewire_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	repair_damage(max_integrity)
 	set_malfunction(0)
 	to_chat(user, span_notice("You repair the [src]!"))
 
-/obj/machinery/shieldgen/proc/interaction_toggle_lock(datum/act/op/A)
+/obj/machinery/shieldgen/proc/interaction_toggle_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		set_locked(!locked)
@@ -297,15 +296,16 @@ CAPABILITIES(/obj/machinery/shieldgen)
 		to_chat(user, span_red("Access denied."))
 	return OP_OK
 
-/obj/machinery/shieldgen/proc/interaction_insert_cell(datum/act/op/A)
+/obj/machinery/shieldgen/proc/interaction_insert_cell(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(is_open)
 		if(cell)
 			to_chat(user, "There is already a power cell inside.")
 			return OP_OK
 		// insert cell
-		var/obj/item/cell/C = user.get_active_hand()
-		if(istype(C))
+		var/obj/item/held_item = user.get_active_hand()
+		if(istype(held_item, /obj/item/cell))
+			var/obj/item/cell/C = held_item
 			if(!move_into(src, nameof(src.cell), C, user))
 				return OP_OK
 			C.add_fingerprint(user)
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/machinery/shieldgen)
 		return OP_OK
 	return OP_OK
 
-/obj/machinery/shieldgen/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/shieldgen/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	playsound(src, sounds_of(W).use, 100, 1)
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	to_chat(user, span_blue("You [is_open ? "open the panel and expose the wiring" : "close the panel"]."))
 	return OP_OK
 
-/obj/machinery/shieldgen/proc/wrench_used(datum/act/op/A)
+/obj/machinery/shieldgen/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(locked)
@@ -347,7 +347,7 @@ CAPABILITIES(/obj/machinery/shieldgen)
 	return OP_OK
 
 /// Appearance reader: projecting (active and powered).
-/obj/machinery/shieldgen/proc/appearance_projecting()
+/obj/machinery/shieldgen/proc/appearance_projecting() as num
 	return active && !power_lost()
 
 /// The look (the draw sweep: from its template).

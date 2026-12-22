@@ -1,4 +1,4 @@
-/obj/item/juke_remote/get_mechanics_info(list/additional_information)
+/obj/item/juke_remote/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Plays only while set down in the world, not while held. Music plays by AREA, not by range; one speaker covers one area.") + additional_information)
 
 /obj/item/juke_remote
@@ -13,7 +13,7 @@
 	var/tmp/area/our_area
 
 // Pairing
-/obj/item/juke_remote/proc/pair_juke(obj/machinery/media/jukebox/juke, mob/user)
+/obj/item/juke_remote/proc/pair_juke(obj/machinery/media/jukebox/juke, mob/user) as null
 	if(paired_juke())
 		to_chat(user, span_warning("The [src] is already paired to [paired_juke() == juke ? "that" : "a different"] jukebox."))
 		return
@@ -21,7 +21,7 @@
 	to_chat(user, span_notice("You pair the [src] to the [juke]."))
 	set_icon_state("[initial(icon_state)]_ready")
 
-/obj/item/juke_remote/proc/unpair_juke(mob/user)
+/obj/item/juke_remote/proc/unpair_juke(mob/user) as null
 	if(!paired_juke())
 		to_chat(user, span_warning("The [src] isn't paired to anything."))
 		return
@@ -32,19 +32,19 @@
 	to_chat(user, span_notice("You unpair the [src]."))
 	set_icon_state("[initial(icon_state)]")
 
-/obj/item/juke_remote/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/juke_remote/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	if(istype(target, /obj/machinery/media/jukebox))
 		pair_juke(target, user)
 		return
 	return ..()
 
 /// Old Reset Pairing verb: Unpair this speaker from a jukebox.
-/obj/item/juke_remote/proc/juke_remote_verb_reset(datum/act/op/A)
+/obj/item/juke_remote/proc/juke_remote_verb_reset(datum/act/op/A) as null
 	var/mob/user = A.actor
 	unpair_juke(user)
 
 // Deploying
-/obj/item/juke_remote/Moved(atom/old_loc, direction, forced)
+/obj/item/juke_remote/Moved(atom/old_loc, direction as num, forced as num)
 	. = ..()
 	if(paired_juke() && !anchored && isturf(loc))
 		anchor()
@@ -57,12 +57,12 @@ CAPABILITIES(/obj/item/juke_remote)
 	op("juke_remote_verb_reset", menu(button = "Reset Pairing"), label("Reset Pairing"), needs(carried()), then(PROC_REF(juke_remote_verb_reset)))
 
 /// Old attack_hand.
-/obj/item/juke_remote/proc/interaction_hand(datum/act/op/A)
+/obj/item/juke_remote/proc/interaction_hand(datum/act/op/A) as num
 	if(anchored)
 		unanchor()
 	return OP_DECLINE
 
-/obj/item/juke_remote/proc/anchor()
+/obj/item/juke_remote/proc/anchor() as null
 	if(anchored)
 		return
 	set_anchored(TRUE)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/item/juke_remote)
 		else
 			set_icon_state("[initial(icon_state)]")
 
-/obj/item/juke_remote/proc/unanchor()
+/obj/item/juke_remote/proc/unanchor() as null
 	detach_area()
 	set_anchored(FALSE)
 	visible_message("[src] detaches from it's mounting surface, able to be moved once again.", runemessage = "clunk")
@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/juke_remote)
 		set_icon_state("[initial(icon_state)]")
 
 // Area handling
-/obj/item/juke_remote/proc/attach_area()
+/obj/item/juke_remote/proc/attach_area() as num
 	var/area/A = get_area(src)
 	if(!A || !paired_juke())
 		log_mapping("## ERROR Jukebox remote at [x],[y],[z] without paired juke tried to bind to an area.")
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/item/juke_remote)
 	update_music()
 	return TRUE
 
-/obj/item/juke_remote/proc/detach_area()
+/obj/item/juke_remote/proc/detach_area() as null
 	if(!our_area() || (paired_juke() && our_area().media_source() != paired_juke()))
 		return
 	rel_clear(our_area(), nameof(/area::media_source))
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/juke_remote)
 	our_area = null
 
 // Music handling
-/obj/item/juke_remote/proc/update_music()
+/obj/item/juke_remote/proc/update_music() as null
 	if(!our_area() || !paired_juke())
 		return
 	// Send update to clients.

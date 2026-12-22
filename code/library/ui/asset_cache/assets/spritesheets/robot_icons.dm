@@ -1,4 +1,4 @@
-GLOBAL_LIST_EMPTY(robot_sprite_sheets)
+GLOBAL_LIST_EMPTY(robot_sprite_sheets) //: list(text = /datum/asset/spritesheet_batched/robot_icons)
 
 /datum/asset/spritesheet_batched/robot_icons
 	_abstract = /datum/asset/spritesheet_batched/robot_icons

@@ -7,15 +7,15 @@
 
 /atom
 	/// Alternate appearances this atom owns, keyed by appearance key (owned values). Null when none.
-	var/tmp/list/alt_appearances_owned
+	var/tmp/list/alt_appearances_owned //: list(text = /datum/alternate_appearance)
 	/// Alternate appearances this atom (a mob) is currently viewing: the relation list partnered with
 	/// /datum/alternate_appearance/var/viewers. Null when none.
 	var/tmp/list/datum/alternate_appearance/alt_appearances_viewing
 
-/proc/get_alt_appearances(atom/a)
+/proc/get_alt_appearances(atom/a) as /list /*returns: list(text = /datum/alternate_appearance)*/
 	return a.alt_appearances_owned
 
-/proc/get_viewing_alt_appearances(atom/a)
+/proc/get_viewing_alt_appearances(atom/a) as /list /*returns: list(/datum/alternate_appearance)*/
 	return a.alt_appearances_viewing
 
 // Viewing is two-sided: showing an appearance to a mob lists each in the other, and either end

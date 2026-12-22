@@ -3,9 +3,9 @@
 // Builds an index from condition prototypes back to the symptoms they
 // can present, then walks every /datum/affliction_symptom subtype and
 // emits one entry per symptom with audiences, scanner phrase, patient
-// messages, public emotes, and the conditions it appears in.
+// cues, examination findings, and the conditions it appears in.
 
-/proc/_book_symptoms()
+/proc/_book_symptoms() as /list /*returns: list(list(text = json))*/
 	var/list/condition_index = list()
 	for(var/CT in GLOBAL_TABLE_GET(catalogued_affliction_types))
 		var/datum/affliction/cproto = proto_of(CT)
@@ -24,7 +24,7 @@
 		// keeps `skin_burns_minor` only on Moderate/Severe stages, with
 		// no top-level pool), so an indexer that only walks the prototype's
 		// `symptom_pool` would miss them.
-		var/list/stages = TYPE_TABLE_GET(cproto, affliction_stages)
+		var/list/stages /*: list(text = record(name = text|null, description = text|null, pain_at_max = num|null, consciousness_at_max = num|null, symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)) */ = TYPE_TABLE_GET(cproto, affliction_stages)
 		if(islist(stages))
 			for(var/stage_id in stages)
 				var/list/sd = stages[stage_id]
@@ -47,7 +47,7 @@
 			))
 
 	var/list/out = list()
-	for(var/T in subtypesof(/datum/affliction_symptom))
+	for(var/T /*: path /datum/affliction_symptom */ in subtypesof(/datum/affliction_symptom))
 		var/datum/affliction_symptom/proto = proto_of(T)
 		// A family base only groups its subtypes (the nanite and synthetic families).
 		if(proto.abstract_type == T)
@@ -58,7 +58,7 @@
 		entry["category"]    = proto.category || "Subjective"
 		entry["subcategory"] = proto.subcategory
 
-		var/list/aud = list()
+		var/list/aud /*: list(text) */ = list()
 		if(proto.audiences & SYMPTOM_AUDIENCE_PATIENT)
 			aud += "patient"
 		if(proto.audiences & SYMPTOM_AUDIENCE_PUBLIC)
@@ -67,10 +67,20 @@
 			aud += "scanner"
 		entry["audiences"]            = aud
 		entry["clinical_description"] = proto.clinical_description || ""
-		var/list/patient_messages = TYPE_TABLE_GET(proto, get_patient_messages)
-		var/list/public_emotes = TYPE_TABLE_GET(proto, get_public_emotes)
-		entry["patient_messages"]     = patient_messages?.Copy() || list()
-		entry["public_emotes"]        = public_emotes?.Copy() || list()
+		var/list/checks /*: list(list(text)) */ = list()
+		if(proto.audiences & SYMPTOM_AUDIENCE_PATIENT)
+			checks += list(list("Patient", proto.patient_line || proto.name))
+		if(proto.examine_line)
+			checks += list(list(proto.pupil_check ? "Pupil check" : "Visible sign", proto.examine_line))
+		if(proto.touch_line || proto.palpation_cue)
+			checks += list(list("Touch", proto.touch_line || proto.palpation_cue))
+		if(proto.breath_line || proto.sound_line)
+			checks += list(list("Listening", proto.breath_line || proto.sound_line))
+		if(proto.scope_line)
+			checks += list(list("Stethoscope", proto.scope_line))
+		if(proto.reflex_line || proto.response_line)
+			checks += list(list("Response", proto.reflex_line || proto.response_line))
+		entry["checks"] = checks
 		entry["scanner_phrase"]       = proto.scanner_phrase || ""
 		entry["seen_in"]              = condition_index[T] || list()
 		out += list(entry)

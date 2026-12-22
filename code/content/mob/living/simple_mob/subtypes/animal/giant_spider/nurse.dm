@@ -47,7 +47,7 @@
 	var/egg_type = /obj/effect/spider/eggcluster/small //: path
 	var/web_type = /obj/effect/spider/stickyweb/dark //: path
 
-/mob/living/simple_mob/animal/giant_spider/nurse/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/animal/giant_spider/nurse/inject_poison(mob/living/L, target_zone as text)
 	..() // Inject the stoxin here.
 	if(ishuman(L) && prob(egg_inject_chance) && can_lay_eggs)
 		var/mob/living/carbon/human/H = L
@@ -101,7 +101,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 
 	return spin_cocoon(AM)
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon(atom/movable/AM)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon(atom/movable/AM) as num
 	if(!istype(AM))
 		return FALSE // We can't cocoon walls sadly.
 	if(istype(AM, /mob/living/simple_mob/animal/giant_spider))
@@ -111,7 +111,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 	return !!R && R.outcome != ACT_REFUSED
 
 /// Why the cocoon can't be spun (checked when it starts and again when the wait ends), or null.
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/cocoon_refusal(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/cocoon_refusal(datum/act/op/A) as /datum/msg/instance
 	var/atom/movable/AM = A.target
 	if(!AM) // Make sure it didn't get deleted for whatever reason.
 		return msg_reason("Whatever you were spinning a web for, its no longer there...")
@@ -121,7 +121,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 		return msg_reason("You need to be next to \the [AM] to spin it into a web.")
 	return null
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon_nurse_done(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon_nurse_done(datum/act/op/A) as num
 	var/atom/movable/AM = A.target
 	var/obj/effect/spider/cocoon/C = new(AM.loc)
 	var/large_cocoon = FALSE
@@ -148,7 +148,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 
 	return TRUE
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon_nurse_failed(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/spin_cocoon_nurse_failed(datum/act/op/A) as num
 	var/atom/movable/AM = A.target
 	to_chat(src, span_warning("You need to stay still to spin a web around \the [AM]."))
 	return FALSE
@@ -162,7 +162,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 
 /// Starts spinning a web on `T`: a 5 s op that holds its claim on the turf and ends when the
 /// spider moves off, stops being conscious, or dies. TRUE when it started.
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/web_tile(turf/T)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/web_tile(turf/T) as num
 	if(!istype(T) || (locate_within(T, /obj/effect/spider/stickyweb)))
 		return FALSE
 	if(is_working())
@@ -170,16 +170,16 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 	var/datum/op_result/R = perform_op(src, T, "spin_web", null, ORIGIN_AI, AUTH_AI)
 	return !!R && R.outcome != ACT_REFUSED
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/web_done(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/web_done(datum/act/op/A) as null
 	var/turf/T = A.target
 	if(!(locate_within(T, /obj/effect/spider/stickyweb)))
 		new web_type(T)
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/work_interrupted(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/work_interrupted(datum/act/op/A) as null
 	to_chat(src, span_warning("You need to stay still to finish that on \the [A.target]."))
 
 /// Starts laying a cluster of eggs on `T` (a 5 s op, as web_tile()). TRUE when it started.
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/lay_eggs(turf/T)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/lay_eggs(turf/T) as num
 	if(!istype(T) || !fed || !can_lay_eggs || is_working())
 		return FALSE
 	if(locate_on(T, /obj/effect/spider/eggcluster))
@@ -187,7 +187,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/giant_spider/nurse)
 	var/datum/op_result/R = perform_op(src, T, "lay_eggs", null, ORIGIN_AI, AUTH_AI) // the op holds the spider: no egg spam
 	return !!R && R.outcome != ACT_REFUSED
 
-/mob/living/simple_mob/animal/giant_spider/nurse/proc/eggs_done(datum/act/op/A)
+/mob/living/simple_mob/animal/giant_spider/nurse/proc/eggs_done(datum/act/op/A) as null
 	var/turf/T = A.target
 	if(locate_within(T, /obj/effect/spider/eggcluster))
 		return // Spamclick protection.

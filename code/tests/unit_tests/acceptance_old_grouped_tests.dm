@@ -3,7 +3,7 @@
 /datum/unit_test/acceptance_old_grouped
 	abstract_type = /datum/unit_test/acceptance_old_grouped
 
-/datum/unit_test/acceptance_old_grouped/proc/human_at(turf/T)
+/datum/unit_test/acceptance_old_grouped/proc/human_at(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T)
 	H.set_species(SPECIES_HUMAN)
 	TEST_ASSERT(H.species, "Actual human has a species")

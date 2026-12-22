@@ -11,17 +11,17 @@ STAT(/mob/living, unpushable, ANY, virtual = TRUE)
 SOURCE_DEF(push_robot_module)
 
 /// Marks `source` (an SRC_PUSH_* id or a datum) as wanting this mob to be unpushable. Safe to call repeatedly.
-/mob/living/proc/add_push_disable_source(source)
+/mob/living/proc/add_push_disable_source(source /*: /datum|num */) as null
 	hold(src, STAT_UNPUSHABLE, TRUE, source)
 	sync_push_flag()
 
 /// Withdraws `source`'s objection. CANPUSH comes back only once every source has withdrawn.
-/mob/living/proc/remove_push_disable_source(source)
+/mob/living/proc/remove_push_disable_source(source /*: /datum|num */) as null
 	release(src, STAT_UNPUSHABLE, source)
 	sync_push_flag()
 
 /// CANPUSH follows the unpushable stat.
-/mob/living/proc/sync_push_flag()
+/mob/living/proc/sync_push_flag() as null
 	if(stat_value(src, STAT_UNPUSHABLE))
 		set_status_flags(status_flags & ~CANPUSH)
 	else

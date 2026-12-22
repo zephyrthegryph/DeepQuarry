@@ -21,20 +21,20 @@
 	var/breached = FALSE as num
 
 /// The member the work runs for, or null for a memberless item or once it is deleted.
-/datum/urgent_request/proc/member()
+/datum/urgent_request/proc/member() as /datum
 	return slot_datum(member_slot)
 
 /// world.time `delay` deciseconds from now, for kernel_urgent()'s deadline.
-/proc/urgent_deadline(delay)
+/proc/urgent_deadline(delay as num) as num
 	return world.time + delay
 
 /// Asks for `member`'s run of `work` (a /datum/work_item, or its key) by `deadline` (absolute world.time). Returns the
 /// pending request, or null when `work` is unknown, not urgent, or parked.
-/proc/kernel_urgent(datum/member, work, deadline)
+/proc/kernel_urgent(datum/member, work /*: /datum/work_item|text */, deadline as num) as /datum/urgent_request
 	var/datum/controller/kernel/K = kernel()
 	return K.kernel_urgent(member, work, deadline)
 
-/datum/controller/kernel/proc/kernel_urgent(datum/member, work, deadline as num)
+/datum/controller/kernel/proc/kernel_urgent(datum/member, work /*: /datum/work_item|text */, deadline as num) as /datum/urgent_request
 	var/datum/work_item/W = istype(work, /datum/work_item) ? work : work_by_key["[work]"]
 	if(!W || !W.urgent || W.parked)
 		return null
@@ -61,7 +61,7 @@
 	return R
 
 /// Inserts `R` into the queue by deadline (earliest first; equal deadlines keep request order).
-/datum/controller/kernel/proc/queue_urgent(datum/urgent_request/R)
+/datum/controller/kernel/proc/queue_urgent(datum/urgent_request/R) as null
 	var/at = length(urgent_queue) + 1
 	for(var/i in 1 to length(urgent_queue))
 		var/datum/urgent_request/other = urgent_queue[i]
@@ -71,7 +71,7 @@
 	urgent_queue.Insert(at, R)
 
 /// Removes a finished or dropped request.
-/datum/controller/kernel/proc/finish_urgent(datum/urgent_request/R)
+/datum/controller/kernel/proc/finish_urgent(datum/urgent_request/R) as null
 	urgent_queue -= R
 	if(R.work.urgent_pending)
 		R.work.urgent_pending -= R.member_slot || "owner"
@@ -79,7 +79,7 @@
 		R.work.urgent_pending = null
 
 /// Phase U: runs pending requests, earliest deadline first, until the reserved slice is spent (`limit_abs`).
-/datum/controller/kernel/proc/run_urgent(limit_abs, now as num)
+/datum/controller/kernel/proc/run_urgent(limit_abs as num, now as num) as null
 	if(!length(urgent_queue))
 		return
 	for(var/datum/urgent_request/R as anything in urgent_queue.Copy())

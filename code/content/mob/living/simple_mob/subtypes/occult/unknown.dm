@@ -33,7 +33,7 @@
 
 	var/next_special_attack = GA_ADS as num
 	var/recently_used_attack = GA_SPEEDUP as num
-	var/all_special_attacks = list(GA_ADS, GA_CALLDOWN, GA_LINES, GA_BULLETHELL, GA_ILLUSION, GA_CONFUSION, GA_SPEEDUP)
+	var/all_special_attacks = list(GA_ADS, GA_CALLDOWN, GA_LINES, GA_BULLETHELL, GA_ILLUSION, GA_CONFUSION, GA_SPEEDUP) //: list(num)
 
 	loot_list = list(/obj/item/nif/glitch = 100)
 
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 
 /mob/living/simple_mob/glitch_boss
 
-/mob/living/simple_mob/glitch_boss/on_death(gibbed)
+/mob/living/simple_mob/glitch_boss/on_death(gibbed as num)
 	. = ..()
 	new /obj/effect/temp_visual/glitch(get_turf(src))
 
@@ -74,9 +74,9 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 		set_icon_state("glitch_boss_75")
 		set_icon_living("glitch_boss_75")
 
-/mob/living/simple_mob/glitch_boss/proc/create_illusions(atom/A)
-	var/list/possible_turfs = list()
-	for(var/turf/T in view(4, src))
+/mob/living/simple_mob/glitch_boss/proc/create_illusions(atom/A) as null
+	var/list/possible_turfs /*: list(/turf) */ = list()
+	for(var/turf/T in exterior_seen(4, src))
 		if(T.density || T == get_turf(src))		// Our turf is always eligible
 			continue
 		var/blocked = FALSE
@@ -91,7 +91,7 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 		return
 
 	var/illusion_amount = min(possible_turfs.len, 4)	// Not including our spot
-	var/list/actual_turfs = list()
+	var/list/actual_turfs /*: list(/turf) */ = list()
 	actual_turfs += get_turf(src)
 	for(var/i = 0, i < illusion_amount, i++)
 		var/turf_to_add = pick(possible_turfs)
@@ -112,9 +112,9 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 	src.forceMove(move_turf)
 	new /obj/effect/temp_visual/glitch(move_turf)
 
-/mob/living/simple_mob/glitch_boss/proc/make_ads(atom/A)
-	var/list/potential_targets = list()
-	for(var/mob/living/mob in view(7, src))
+/mob/living/simple_mob/glitch_boss/proc/make_ads(atom/A) as null
+	var/list/potential_targets /*: list(/mob/living) */ = list()
+	for(var/mob/living/mob in exterior_seen(7, src))
 		if(mob.client && mob_rules_of(mob).faction != mob_rules_of(src).faction)
 			potential_targets += mob
 	if(potential_targets.len)
@@ -127,8 +127,8 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 			if(target.client)
 				target.client.create_fake_ad_popup_multiple(/atom/movable/screen/popup/default, 5)
 
-/mob/living/simple_mob/glitch_boss/proc/bombardment(atom/A)
-	var/list/potential_targets = ai_brain.list_targets()
+/mob/living/simple_mob/glitch_boss/proc/bombardment(atom/A) as null
+	var/list/potential_targets /*: list(/mob) */ = ai_brain.list_targets()
 	for(var/atom/entry in potential_targets)
 		if(istype(entry, /mob/living/simple_mob/glitch_boss_fake))
 			potential_targets -= entry
@@ -141,8 +141,8 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 			potential_targets -= target
 			spawn_bombardments(target)
 
-/mob/living/simple_mob/glitch_boss/proc/spawn_bombardments(atom/target)
-	var/list/bomb_range = block(locate(target.x-1, target.y-1, target.z), locate(target.x+1, target.y+1, target.z))
+/mob/living/simple_mob/glitch_boss/proc/spawn_bombardments(atom/target) as null
+	var/list/bomb_range /*: list(/turf) */ = block(locate(target.x-1, target.y-1, target.z), locate(target.x+1, target.y+1, target.z))
 	new /obj/effect/calldown_attack(get_turf(target))
 	bomb_range -= get_turf(target)
 	for(var/i = 0, i < 4, i++)
@@ -150,8 +150,8 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 		new /obj/effect/calldown_attack(T)
 		bomb_range -= T
 
-/mob/living/simple_mob/glitch_boss/proc/bomb_lines(atom/A)
-	var/list/potential_targets = ai_brain.list_targets()
+/mob/living/simple_mob/glitch_boss/proc/bomb_lines(atom/A) as null
+	var/list/potential_targets /*: list(/mob) */ = ai_brain.list_targets()
 	for(var/atom/entry in potential_targets)
 		if(istype(entry, /mob/living/simple_mob/glitch_boss_fake))
 			potential_targets -= entry
@@ -164,9 +164,9 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 			potential_targets -= target
 			spawn_lines(target)
 
-/mob/living/simple_mob/glitch_boss/proc/spawn_lines(atom/target)
+/mob/living/simple_mob/glitch_boss/proc/spawn_lines(atom/target) as null
 	var/alignment = rand(1,2)	// 1 for vertical, 2 for horizontal
-	var/list/line_range = list()
+	var/list/line_range /*: list(/turf|null) */ = list()
 	var/turf/T = get_turf(target)
 	line_range += T
 	for(var/i = 1, i <= 7, i++)
@@ -184,8 +184,8 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 	for(var/turf/dropspot in line_range)
 		new /obj/effect/calldown_attack(dropspot)
 
-/mob/living/simple_mob/glitch_boss/proc/confuse_inflict(atom/A)
-	var/list/potential_targets = ai_brain.list_targets()
+/mob/living/simple_mob/glitch_boss/proc/confuse_inflict(atom/A) as null
+	var/list/potential_targets /*: list(/mob) */ = ai_brain.list_targets()
 	for(var/atom/entry in potential_targets)
 		if(istype(entry, /mob/living/simple_mob/glitch_boss_fake))
 			potential_targets -= entry
@@ -207,13 +207,13 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 		new /obj/effect/temp_visual/pre_confuse(get_turf(target))
 		after(target, 5 SECONDS, TYPE_PROC_REF(/mob/living, glitch_confusion))
 
-/mob/living/simple_mob/glitch_boss/proc/bullethell(atom/A)
+/mob/living/simple_mob/glitch_boss/proc/bullethell(atom/A) as null
 
 	bullethell_wave(dir2angle(dir), 1)
 
 /// Four waves of four orbs, two seconds apart, each wave rotated a little.
-/mob/living/simple_mob/glitch_boss/proc/bullethell_wave(sd, wave)
-	var/static/list/offsets = list(45, 45, 20, 10)
+/mob/living/simple_mob/glitch_boss/proc/bullethell_wave(sd as num, wave as num) as null
+	var/static/list/offsets /*: list(num) */ = list(45, 45, 20, 10)
 	for(var/j = 0, j <4, j++)
 		var/obj/item/projectile/energy/slow_orb/shot = new(get_turf(src))
 		rel_set(shot, nameof(shot.firer), src)
@@ -223,13 +223,13 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 	if(wave < 4)
 		after(src, 2 SECONDS, PROC_REF(bullethell_wave), with = list(sd, wave + 1))
 
-/mob/living/simple_mob/glitch_boss/proc/speed_up_boost(atom/A)
+/mob/living/simple_mob/glitch_boss/proc/speed_up_boost(atom/A) as null
 	if(kind_of(src).attack_cooldown == kind_of_type(type).attack_cooldown)
 		set_base_attack_cooldown(1 SECOND)
 		var/duration = (special_attack_cooldown == 5 SECONDS) ? 5 SECONDS : 10 SECONDS
 		after(src, duration, PROC_REF(end_speed_boost))
 
-/mob/living/simple_mob/glitch_boss/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/glitch_boss/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	recently_used_attack = next_special_attack
 	switch(next_special_attack)
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 			speed_up_boost(A)
 
 	// Choose a different attack for next time so the boss varies its moves.
-	next_special_attack = pick(all_special_attacks - recently_used_attack)
+	next_special_attack = num_or_null(pick(all_special_attacks - recently_used_attack))
 
 
 
@@ -282,7 +282,7 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb)
 	prob_respawn = 60
 
 /// Vanishes instead of dying.
-/mob/living/simple_mob/glitch_boss_fake/replace_death(gibbed)
+/mob/living/simple_mob/glitch_boss_fake/replace_death(gibbed as num)
 	if(loc?.release_refusal(src))
 		return TRUE
 	new /obj/effect/temp_visual/glitch(get_turf(src))
@@ -314,11 +314,11 @@ CAPABILITIES(/obj/item/projectile/energy/slow_orb_fake)
 #undef GA_CONFUSION
 
 /// The glitch boss's confusion lands, five seconds after its warning.
-/mob/living/proc/glitch_confusion()
+/mob/living/proc/glitch_confusion() as null
 	status_at_least(STAT_CONFUSED, 3)
 	if(client)
 		to_chat(src, span_critical("You feel confused!"))
 	new /obj/effect/temp_visual/confuse(get_turf(src))
 
-/mob/living/simple_mob/glitch_boss/proc/end_speed_boost()
+/mob/living/simple_mob/glitch_boss/proc/end_speed_boost() as null
 	set_base_attack_cooldown(kind_of_type(type).attack_cooldown)

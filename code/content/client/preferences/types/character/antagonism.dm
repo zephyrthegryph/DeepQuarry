@@ -13,7 +13,7 @@
 /datum/preference/numeric/human/be_special/create_default_value()
 	return 0
 
-/datum/preference/numeric/human/be_special/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/numeric/human/be_special/apply_to_human(mob/living/carbon/human/target, value as num)
 	return
 
 /datum/preference/choiced/human/vantag_preference
@@ -28,7 +28,7 @@ TYPE_TABLE(/datum/preference/choiced/human/vantag_preference, pref_choices, GLOB
 
 /// Values are HUD icon states (VANTAG_NONE is "hudblank"); the dropdown shows each one's role name.
 /datum/preference/choiced/human/vantag_preference/get_pref_choices(datum/preferences/preferences)
-	var/list/out = list()
+	var/list/out /*: list(text = text) */ = list()
 	for(var/choice in GLOB.vantag_choices_list)
 		out["[choice]"] = GLOB.vantag_choices_list[choice]
 	return out

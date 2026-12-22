@@ -6,7 +6,7 @@
 		CRASH(assertion_message(__FILE__, __LINE__, #condition, ##message)) \
 	}
 
-/proc/assertion_message(file, line, condition, message)
+/proc/assertion_message(file as text, line as num, condition as text, message as text) as text
 	if (!isnull(message))
 		message = " - [message]"
 

@@ -7,13 +7,13 @@ MSG_BALLOON(fwk/too_quick, "Too quick.")
 
 /// A human that records the balloon and the chat line a refusal produced.
 /mob/living/carbon/human/fwk_tester
-	var/balloon_text
+	var/balloon_text //: text|null
 	var/chat_refusals = 0
 
-/mob/living/carbon/human/fwk_tester/op_balloon(text)
+/mob/living/carbon/human/fwk_tester/op_balloon(text as text)
 	balloon_text = text
 
-/mob/living/carbon/human/fwk_tester/op_notify(text)
+/mob/living/carbon/human/fwk_tester/op_notify(text as text)
 	chat_refusals++
 	return ..()
 
@@ -26,11 +26,11 @@ MSG_BALLOON(fwk/too_quick, "Too quick.")
 	var/broke_laps = -1
 	var/laps_seen = -1
 	var/gate = FALSE
-	var/charge = 10
-	var/hook_dest
+	var/charge = 10 as num
+	var/hook_dest //: /atom|null
 	var/hook_bogus = "unset"
-	var/list/candidates
-	var/picked
+	var/list/candidates //: list(/mob/living/carbon/human)
+	var/picked //: /atom|null
 
 
 CAPABILITIES(/obj/fwk_site)
@@ -43,40 +43,40 @@ CAPABILITIES(/obj/fwk_site)
 	op("drain", ui_act("drain"), costs(RES_DARK_ENERGY, PROC_REF(drain_amount), locked = TRUE), wait(2 SECONDS), then(PROC_REF(finished)))
 	op("drain_live", ui_act("drain_live"), costs(RES_DARK_ENERGY, PROC_REF(drain_amount)), wait(2 SECONDS), then(PROC_REF(finished)))
 
-/obj/fwk_site/proc/more_stock(datum/act/op/A)
+/obj/fwk_site/proc/more_stock(datum/act/op/A) as num
 	return bags < stock
 
-/obj/fwk_site/proc/add_bag(datum/act/op/A)
+/obj/fwk_site/proc/add_bag(datum/act/op/A) as num
 	set_bags(bags + 1)
 	return OP_OK
 
-/obj/fwk_site/proc/finished(datum/act/op/A)
+/obj/fwk_site/proc/finished(datum/act/op/A) as num
 	done++
 	laps_seen = A.laps()
 	return OP_OK
 
-/obj/fwk_site/proc/broken(datum/act/op/A)
+/obj/fwk_site/proc/broken(datum/act/op/A) as null
 	broke++
 	broke_laps = A.laps()
 
-/obj/fwk_site/proc/never_ok(datum/act/op/A)
+/obj/fwk_site/proc/never_ok(datum/act/op/A) /*returns: path*/
 	return MSG(fwk/too_quick)
 
-/obj/fwk_site/proc/hook_time(datum/act/op/A)
+/obj/fwk_site/proc/hook_time(datum/act/op/A) as num
 	return A.arg("time") || 1 SECOND
 
-/obj/fwk_site/proc/hook_done(datum/act/op/A)
+/obj/fwk_site/proc/hook_done(datum/act/op/A) as num
 	done++
 	hook_dest = A.arg("dest")
 	hook_bogus = A.arg("bogus")
 	return OP_OK
 
-/obj/fwk_site/proc/picked_done(datum/act/op/A)
+/obj/fwk_site/proc/picked_done(datum/act/op/A) as num
 	done++
 	picked = A.answer_target()
 	return OP_OK
 
-/obj/fwk_site/proc/drain_amount(datum/act/op/A)
+/obj/fwk_site/proc/drain_amount(datum/act/op/A) as num
 	return charge
 
 #endif

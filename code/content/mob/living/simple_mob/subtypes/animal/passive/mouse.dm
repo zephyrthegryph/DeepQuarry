@@ -74,25 +74,25 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 /mob/living/simple_mob/animal/passive/mouse/var/carries_disease = FALSE as num
 
 /// Its description names its colour (rolls()); a rat keeps its own.
-/mob/living/simple_mob/animal/passive/mouse/proc/roll_desc(datum/roller/R)
+/mob/living/simple_mob/animal/passive/mouse/proc/roll_desc(datum/roller/R) as text
 	if(body_color == "rat")
 		return desc
 	return "A small [body_color] rodent, often seen hiding in maintenance areas and making a nuisance of itself."
 
 /// The holder it is scooped into matches its colour (rolls()); a colour with no holder of its own takes the rat's, unless the mouse keeps its own.
-/mob/living/simple_mob/animal/passive/mouse/proc/roll_holder(datum/roller/R)
+/mob/living/simple_mob/animal/passive/mouse/proc/roll_holder(datum/roller/R) /*returns: path*/
 	var/path = text2type("/obj/item/holder/mouse/[body_color]")
 	if(path)
 		return path
 	return keep_parent_data ? holder_type : /obj/item/holder/mouse/rat
 
 /// The strains it starts with (owns_many(starts =)).
-/mob/living/simple_mob/animal/passive/mouse/proc/start_diseases(current, mapload)
+/mob/living/simple_mob/animal/passive/mouse/proc/start_diseases(current /*: list(/datum|path)|null */, mapload as num) as /list /*returns: list(/datum/affliction/contagion)*/
 	. = list()
 	if(carries_disease)
 		. += new /datum/affliction/contagion/engineered/random(rand(1, 5), 9, 1, infected = src)
 
-/mob/living/simple_mob/animal/passive/mouse/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE)
+/mob/living/simple_mob/animal/passive/mouse/extrapolator_act(mob/living/user, obj/item/extrapolator/extrapolator, dry_run = FALSE as num)
 	. = ..()
 	EXTRAPOLATOR_ACT_ADD_DISEASES(., rat_diseases)
 
@@ -102,11 +102,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	if( ishuman(AM) )
 		if(!stat)
 			var/mob/M = AM
-			M.visible_message(span_blue("[icon2html(src,viewers(src))] Squeek!"))
+			M.visible_message(span_blue("[icon2html(src,exterior_viewers(src))] Squeek!"))
 			play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK)
 	..()
 
-/mob/living/simple_mob/animal/passive/mouse/on_death(gibbed)
+/mob/living/simple_mob/animal/passive/mouse/on_death(gibbed as num)
 	set_layer(MOB_LAYER)
 	play_sfx(src, SFX_EFFECTS_MOUSE_SQUEAK_LOUD)
 	if(client)
@@ -116,7 +116,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 /mob/living/simple_mob/animal/passive/mouse/cannot_use_vents()
 	return
 
-/mob/living/simple_mob/animal/passive/mouse/proc/splat()
+/mob/living/simple_mob/animal/passive/mouse/proc/splat() as null
 	src.set_stat(DEAD)
 	src.set_icon_dead("mouse_[body_color]_splat")
 	set_icon_state("mouse_[body_color]_splat")
@@ -204,12 +204,12 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	emote_hear = list("squeeks","squeaks","squiks")
 	emote_see = list("runs in a circle", "shakes", "scritches at something")
 
-/mob/living/simple_mob/animal/passive/mouse/proc/set_mouse_colour()
+/mob/living/simple_mob/animal/passive/mouse/proc/set_mouse_colour() as null
 	set name = "Set Mouse Colour"
 	set desc = "Set the colour of your mouse."
 	open_request(src, /datum/prompt/choice, PROC_REF(mouse_colour_chosen), answerer = src, title = "Pick a colour", question = "Set Mouse Colour", choices = list("brown","gray","white","black"), timeout = 0)
 
-/mob/living/simple_mob/animal/passive/mouse/proc/mouse_colour_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/passive/mouse/proc/mouse_colour_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/new_mouse_colour = A.answer.value
@@ -229,7 +229,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 	keep_parent_data = TRUE
 
 /// Fleming always carries a strain of its own, besides what any mouse may.
-/mob/living/simple_mob/animal/passive/mouse/white/virology/start_diseases(current, mapload)
+/mob/living/simple_mob/animal/passive/mouse/white/virology/start_diseases(current /*: list(/datum|path)|null */, mapload as num)
 	. = ..()
 	. += new /datum/affliction/contagion/engineered/random(2, 2, 1, infected = src)
 
@@ -252,7 +252,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 //Jank grabber that uses the 'attack_hand' insead of 'MouseDrop'
 
 /// Old attack_hand: scooping.
-/mob/living/simple_mob/animal/passive/mouse/proc/mouse_interaction_hand(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/mouse/proc/mouse_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	var/mob/living/carbon/human/H = user
@@ -262,7 +262,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/mouse)
 		return
 	return OP_DECLINE
 
-/mob/living/proc/mouse_scooped(mob/living/carbon/grabber, self_grab)
+/mob/living/proc/mouse_scooped(mob/living/carbon/grabber, self_grab) as /obj/item/holder
 
 	if(!holder_type || src?.buckled_to() || LAZYLEN(pinned))
 		return
@@ -298,7 +298,7 @@ CAPABILITIES(/obj/item/holder/mouse)
 	op("self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/holder/mouse/proc/interaction_self(datum/act/op/A)
+/obj/item/holder/mouse/proc/interaction_self(datum/act/op/A) as num
 	var/mob/living/carbon/user = A.actor
 	user.setClickCooldown(user.get_attack_speed())
 	for(var/L in contents)

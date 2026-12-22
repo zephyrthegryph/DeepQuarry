@@ -16,7 +16,7 @@
 
 /datum/ai_brain
 	/// Cached A* path. List of turfs from current position to path_goal.
-	var/list/planned_path = null
+	var/list/planned_path = null //: list(/turf)
 	/// Turf the cached path was computed to. Recomputed when target moves far.
 	var/tmp/turf/path_goal
 	/// Consecutive failed step attempts. After 3 we recompute.
@@ -33,7 +33,7 @@
 	/// TRUE while a /datum/io/path request for this brain is open: only one is, and the brain steps directly meanwhile.
 	var/path_pending = FALSE as num
 
-/datum/ai_brain/proc/clear_path()
+/datum/ai_brain/proc/clear_path() as null
 	planned_path = null
 	rel_clear(src, nameof(path_goal))
 	failed_steps = 0
@@ -49,7 +49,7 @@
 	return TRUE
 
 /// The path system's answer (or its refusal): the cached path, or the failure backoff.
-/datum/ai_brain/proc/have_path(datum/act/request/A)
+/datum/ai_brain/proc/have_path(datum/act/request/A) as null
 	path_pending = FALSE
 	var/datum/io/path/R = A.request
 	var/turf/target_turf = R.goal
@@ -57,7 +57,7 @@
 		return
 	planned_path = A.answer ? R.path : null
 	rel_set(src, nameof(path_goal), target_turf)
-	path_navigation_revision = GLOB.ai_navigation_revision
+	path_navigation_revision = num_or_null(GLOB.ai_navigation_revision)
 	failed_steps = 0
 	if(!length(planned_path))
 		path_fail_backoff = path_fail_backoff ? min(path_fail_backoff * 2, PATH_BACKOFF_MAX) : PATH_BACKOFF_MIN
@@ -75,13 +75,20 @@
 		clear_path()
 		return FALSE
 	var/turf/target_turf = get_turf(target)
-	if(!target_turf || target_turf.z != holder.z)
+	if(!target_turf)
+		clear_path()
+		return FALSE
+	// Across a page seam of the continuous exterior (one route deck, two levels) the search and the steps run on the canonical grid: the pack's
+	// flow field, the A* (its seam search, code/host/helpers/pathfinding/astar.dm) and, while that answer is pending or empty, seam_step_toward().
+	// Any other pair of levels: no path. With no live route `across` is FALSE and every distance below is get_dist().
+	var/across = target_turf.z != holder.z
+	if(across && !exterior_frame_pair(holder, target_turf))
 		clear_path()
 		return FALSE
 
 	// A pack of several members shares one flow field per goal (pack/flowfield.dm): a member the field covers steps along it and never searches.
 	if(pack?.shares_paths())
-		if(get_to > 0 && get_dist(holder, target_turf) <= get_to)
+		if(get_to > 0 && exterior_dist(holder, target_turf) <= get_to)
 			return FALSE
 		var/turf/shared_next = pack.flow_step(src, target_turf)
 		if(shared_next)
@@ -94,7 +101,7 @@
 
 	// Recompute if no cached path, goal moved too far, or we keep failing.
 	var/need_recompute = !length(planned_path)
-	if(!need_recompute && path_goal() && get_dist(path_goal(), target_turf) > path_recompute_tolerance)
+	if(!need_recompute && path_goal() && exterior_dist(path_goal(), target_turf) > path_recompute_tolerance)
 		need_recompute = TRUE
 	if(!need_recompute && failed_steps >= 3)
 		need_recompute = TRUE
@@ -105,16 +112,16 @@
 		// drifted) came back empty: honour the backoff instead of recomputing
 		// on every fast tick. A moved goal or a map change retries at once.
 		if(path_failed_at && ELAPSED(src, path_failed_at, CLOCK_WORLD) < path_fail_backoff \
-			&& path_goal() && get_dist(path_goal(), target_turf) <= path_recompute_tolerance \
+			&& path_goal() && exterior_dist(path_goal(), target_turf) <= path_recompute_tolerance \
 			&& path_navigation_revision == GLOB.ai_navigation_revision)
-			return FALSE
+			return across ? seam_step_toward(target_turf, get_to) : FALSE
 		if(path_pending)
-			return FALSE
+			return across ? seam_step_toward(target_turf, get_to) : FALSE
 		// The answer lands in have_path(): at once when the path system has the tick to search in (the request is already
 		// answered when it returns), else a few ticks later, and until then the caller steps directly.
 		request_path(target_turf, get_to)
 		if(path_pending || !length(planned_path))
-			return FALSE
+			return across ? seam_step_toward(target_turf, get_to) : FALSE
 
 	// Strip any path entries we've already reached (mob moved by other means).
 	while(length(planned_path) && planned_path[1] == get_turf(holder))
@@ -124,17 +131,57 @@
 		return FALSE
 
 	var/turf/next = planned_path[1]
-	if(get_dist(holder, next) > 1)
+	if(exterior_dist(holder, next) > 1)
 		// Path desynced — recompute next tick.
 		failed_steps++
 		return FALSE
-	holder.face_atom(next)
-	var/old_loc = get_turf(holder)
+	var/turf/old_loc = get_turf(holder)
+	if(next.z != old_loc.z)
+		holder.set_dir(exterior_get_dir(old_loc, next))
+		trace("path step across a seam: z[old_loc.z] [old_loc.x],[old_loc.y] -> z[next.z] [next.x],[next.y] toward [target_turf] (z[target_turf.z])")
+	else
+		holder.face_atom(next)
 	act_step(next)
 	if(get_turf(holder) != old_loc)
 		planned_path.Cut(1, 2)
 		failed_steps = 0
 		return TRUE
+	failed_steps++
+	return FALSE
+
+/// One direct step toward `target_turf` on another level of the holder's exterior route deck (doc/rewrite/proposals/continuous_space.md step 4),
+/// while smart_step_toward()'s seam-aware A* answer is pending or came back empty: the pack's flow field when it shares paths (it crosses seams
+/// on the canonical grid), else the passable canonical neighbour nearest the target (exterior_get_step(), ai_flow_passable_dir()). FALSE with no
+/// live route, when the two are not on one route deck, within `get_to`, or with no better cell; each step and each refusal is traced.
+/datum/ai_brain/proc/seam_step_toward(turf/target_turf, get_to = 1 as num) as num
+	var/turf/here = get_turf(holder)
+	if(!here || !length(GLOB.exterior_route_levels) || !exterior_frame_pair(here, target_turf))
+		return FALSE
+	var/apart = exterior_dist(here, target_turf)
+	if(get_to > 0 && apart <= get_to)
+		return FALSE
+	var/turf/next = pack?.shares_paths() ? pack.flow_step(src, target_turf) : null
+	if(!next)
+		var/best = apart
+		for(var/dir in GLOB.alldirs)
+			var/turf/T = exterior_get_step(here, dir)
+			if(!T || !ai_flow_passable_dir(here, T, dir))
+				continue
+			var/d = exterior_dist(T, target_turf)
+			if(d < best)
+				best = d
+				next = T
+	if(!next)
+		trace("seam step: no open canonical neighbour of z[here.z] [here.x],[here.y] nearer [target_turf] (z[target_turf.z]), [apart] cell(s) away")
+		failed_steps++
+		return FALSE
+	holder.set_dir(exterior_get_dir(here, next))
+	act_step(next)
+	if(get_turf(holder) != here)
+		trace("seam step: z[here.z] [here.x],[here.y] -> z[holder.z] [holder.x],[holder.y] toward [target_turf] (z[target_turf.z]), [exterior_dist(holder, target_turf)] cell(s) left")
+		failed_steps = 0
+		return TRUE
+	trace("seam step refused: z[here.z] [here.x],[here.y] -> z[next.z] [next.x],[next.y] toward [target_turf]")
 	failed_steps++
 	return FALSE
 

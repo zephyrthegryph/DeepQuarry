@@ -3,11 +3,11 @@ CAPABILITIES(/obj/structure/closet/debug)
 
 /datum/decl/closet_appearance
 	var/color = COLOR_GRAY40 as text
-	var/decals = list(
+	var/decals = list( //: list(text = text)
 		"upper_vent",
 		"lower_vent"
 	)
-	var/list/extra_decals
+	var/list/extra_decals //: list(text = text)
 	var/icon/icon
 	var/base_icon =  'icons/obj/closets/bases/closet.dmi'
 	var/decal_icon = 'icons/obj/closets/decals/closet.dmi'

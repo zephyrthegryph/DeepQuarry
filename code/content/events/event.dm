@@ -8,11 +8,11 @@
 	var/severity 	= 0 as num // The current severity of this event
 	var/one_shot	= 0 as num	// If true, then the event will not be re-added to the list of available events
 	var/add_to_queue= 1 as num	// If true, add back to the queue of events upon finishing.
-	var/list/role_weights // null when the event has no job weighting
-	var/list/min_job_count
+	var/list/role_weights /* null when the event has no job weighting */ //: list(text = num)
+	var/list/min_job_count //: list(text = num)
 	var/event_type //: path /datum/event
 
-/datum/event_meta/New(event_severity, event_name, type, event_weight, list/job_weights, is_one_shot = 0, min_event_weight = 0, max_event_weight = 0, add_to_queue = 1, list/min_jobs)
+/datum/event_meta/New(event_severity as num, event_name as text, type /*: path /datum/event */, event_weight as num, list/job_weights /*: list(text = num) */, is_one_shot = 0 as num, min_event_weight = 0 as num, max_event_weight = 0 as num, add_to_queue = 1 as num, list/min_jobs /*: list(text = num) */)
 	name = event_name
 	severity = event_severity
 	event_type = type
@@ -26,7 +26,7 @@
 	if(min_jobs)
 		min_job_count = min_jobs
 
-/datum/event_meta/proc/get_weight(list/active_with_role)
+/datum/event_meta/proc/get_weight(list/active_with_role) as num
 	if(!enabled)
 		return 0
 
@@ -43,7 +43,7 @@
 
 	return total_weight
 
-/datum/event_meta/proc/minimum_active(list/active_with_role)
+/datum/event_meta/proc/minimum_active(list/active_with_role) as num
 	var/can_fire = TRUE
 	for(var/role in min_job_count)
 		if(role in active_with_role)
@@ -70,7 +70,7 @@
 	var/processing_active 	= TRUE as num
 	/// Relation view: the event_meta this event was started from.
 	var/tmp/datum/event_meta/event_meta
-	var/list/affecting_z	= null // List of z-levels to affect, null lets the event choose (usally station_levels)
+	var/list/affecting_z	= null /* List of z-levels to affect, null lets the event choose (usally station_levels) */ //: list(num)
 	var/has_skybox_image	= FALSE as num // True if the skybox service should query this event for an image to put in the skybox.
 	/// Relation view: the ship this event is acting upon, if due to overmap travel.
 	var/tmp/obj/effect/overmap/visitable/ship/victim	// Ship this event is acting upon (If this is event is due to overmap travel).nt etc.
@@ -81,13 +81,13 @@
 //Allows you to setup your event, such as randomly
 //setting the startWhen and or announceWhen variables.
 //Only called once.
-/datum/event/proc/setup()
+/datum/event/proc/setup() as num
 	return
 
 //Called when the tick is equal to the startWhen variable.
 //Allows you to start before announcing or vice versa.
 //Only called once.
-/datum/event/proc/start()
+/datum/event/proc/start() as null
 	if(has_skybox_image)
 		SSskybox.ready().rebuild_skyboxes(affecting_z)
 	return
@@ -95,14 +95,14 @@
 //Called when the tick is equal to the announceWhen variable.
 //Allows you to announce before starting or vice versa.
 //Only called once.
-/datum/event/proc/announce()
+/datum/event/proc/announce() as null
 	return
 
 //Called on or after the tick counter is equal to startWhen.
 //You can include code related to your event or add your own
 //time stamped events.
 //Called more than once.
-/datum/event/proc/tick()
+/datum/event/proc/tick() as null
 	return
 
 //Called on or after the tick is equal or more than endWhen
@@ -111,19 +111,19 @@
 //the activeFor variable.
 //For example: if(activeFor == myOwnVariable + 30) doStuff()
 //Only called once.
-/datum/event/proc/end()
+/datum/event/proc/end() as null
 	if(has_skybox_image)
 		SSskybox.ready().rebuild_skyboxes(affecting_z)
 	return
 
 //Returns the latest point of event processing.
-/datum/event/proc/lastProcessAt()
+/datum/event/proc/lastProcessAt() as num
 	return max(startWhen, max(announceWhen, endWhen))
 
 //Do not override this proc, instead use the appropiate procs.
 //This proc will handle the calls to the appropiate procs.
 /// One event step every 2 s while the event is active (the every() in CAPABILITIES(/datum/event), gated on event_active).
-/datum/event/proc/event_step(datum/act/timer/tick)
+/datum/event/proc/event_step(datum/act/timer/tick) as null
 	if(!processing_active)
 		return
 	if(activeFor > startWhen && activeFor < endWhen)
@@ -155,7 +155,7 @@
 	activeFor++
 
 //Called when start(), announce() and end() has all been called.
-/datum/event/proc/kill(external_use = FALSE)
+/datum/event/proc/kill(external_use = FALSE as num) as null
 	// If this event was forcefully killed run end() for individual cleanup
 	if(isRunning)
 		isRunning = 0
@@ -166,7 +166,7 @@
 		SSevents.event_complete(src)
 
 //Called during building of skybox to get overlays
-/datum/event/proc/get_skybox_image()
+/datum/event/proc/get_skybox_image() as /image
 	return
 
 REGISTRY_MEMBERSHIP(/datum/event, REGISTRY_ACTIVE_EVENTS)
@@ -180,7 +180,7 @@ CAPABILITIES(/datum/event)
 	ref_one(nameof(event_meta))
 	ref_one(nameof(victim))
 
-/datum/event/New(datum/event_meta/EM, external_use = FALSE)
+/datum/event/New(datum/event_meta/EM, external_use = FALSE as num)
 	// event needs to be responsible for this, as stuff like APLUs currently make their own events for curious reasons
 	if(!external_use)
 		registry_join(REGISTRY_ACTIVE_EVENTS, src)
@@ -200,7 +200,7 @@ CAPABILITIES(/datum/event)
 	..()
 	lifecycle_decls_init(src) // starts the declaration (a non-atom has no materialize)
 
-/datum/event/proc/location_name()
+/datum/event/proc/location_name() as text
 	if(victim())
 		return victim().name
 	return station_name()

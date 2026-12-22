@@ -27,7 +27,7 @@
 	TEST_ASSERT(blast_test_injury(H) > 0 || QDELETED(H), "a blast on a human injures it through the hook")
 
 /// Injury load in every category.
-/proc/blast_test_injury(mob/living/L)
+/proc/blast_test_injury(mob/living/L) as num
 	. = 0
 	if(QDELETED(L))
 		return

@@ -10,9 +10,9 @@
 // Parent class for "late load" maps (common_submaps, dynamic overmap pois, engine subbays).
 /datum/map_template/common_lateload
 	allow_duplicates = FALSE
-	var/associated_map_datum
+	var/associated_map_datum //: path|null
 
-/datum/map_template/common_lateload/on_map_loaded(z)
+/datum/map_template/common_lateload/on_map_loaded(z as num)
 	if(!associated_map_datum || !ispath(associated_map_datum))
 		return
 	new associated_map_datum(using_map, z)
@@ -22,7 +22,7 @@
 
 /datum/map_z_level/common_lateload
 
-/datum/map_z_level/common_lateload/New(map, z)
+/datum/map_z_level/common_lateload/New(map, z as num)
 	return
 
 // /obj/machinery/gateway stub — was defined in awaymissions/gateway.dm.

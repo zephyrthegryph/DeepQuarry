@@ -34,7 +34,6 @@ export type InspectData = {
   flavor?: string | null;
   show_flavor?: boolean;
   has_ooc?: boolean;
-  primary?: { id: string; name: string } | null;
   ops?: OpRow[];
   body_ops?: OpRow[];
   staff?: { id: string; name: string }[];

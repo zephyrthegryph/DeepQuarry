@@ -11,12 +11,12 @@
 	var/open = FALSE as num		// true if cover is open
 	locked = TRUE		// true if controls are locked
 	var/location = "" as text	// location response text
-	var/list/codes	// assoc. list of transponder codes
+	var/list/codes /* assoc. list of transponder codes */ //: list(num)
 	req_access = list(ACCESS_ENGINE)
 
 REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 
-/obj/machinery/navbeacon/proc/hide_mapped_beacon()
+/obj/machinery/navbeacon/proc/hide_mapped_beacon() as null
 	var/turf/T = loc
 	hide(!T.is_plating())
 
@@ -29,7 +29,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 	..()
 	look.state("navbeacon[open][invisibility ? "-f" : ""]")
 
-/obj/machinery/navbeacon/proc/interaction_toggle_lock(datum/act/op/A)
+/obj/machinery/navbeacon/proc/interaction_toggle_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	var/turf/T = loc
@@ -39,10 +39,10 @@ REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 		togglelock(user)
 	return OP_OK
 
-/obj/machinery/navbeacon/proc/actor_has_dexterity(mob/actor, atom/target, obj/item/held)
+/obj/machinery/navbeacon/proc/actor_has_dexterity(mob/actor, atom/target, obj/item/held) as num
 	return actor.IsAdvancedToolUser()
 
-/obj/machinery/navbeacon/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/navbeacon/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/turf/floor = loc
@@ -54,7 +54,7 @@ REGISTRY_MEMBERSHIP(/obj/machinery/navbeacon, REGISTRY_NAVBEACONS)
 		MSG_OTHERS(span_notice("%U% [open ? "opens" : "closes"] the beacon's cover.")))
 	return OP_OK
 
-/obj/machinery/navbeacon/proc/togglelock(mob/user, quiet = FALSE)
+/obj/machinery/navbeacon/proc/togglelock(mob/user, quiet = FALSE as num) as num
 	if(!open)
 		to_chat(user, span_warning("You must open the cover first!"))
 		return FALSE
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	return TRUE
 
 /obj/machinery/navbeacon/ui_data(datum/act/eval/A)
-	var/list/code_text = list() // the window edits every value as text; a mapped code can be a number
+	var/list/code_text /*: list(text = text) */ = list() // the window edits every value as text; a mapped code can be a number
 	for(var/key, value in codes)
 		code_text["[key]"] = "[value]"
 	return list(
@@ -106,13 +106,13 @@ CAPABILITIES(/obj/machinery/navbeacon)
 		"codes" = code_text,
 	)
 
-/obj/machinery/navbeacon/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/navbeacon/proc/ui_act_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!open)
 		return
 	return togglelock(user, quiet = TRUE)
 
-/obj/machinery/navbeacon/proc/ui_act_loc_edit(datum/act/op/A, raw_new_loc)
+/obj/machinery/navbeacon/proc/ui_act_loc_edit(datum/act/op/A, raw_new_loc as text) as num
 	if(!open || locked)
 		return FALSE
 	var/new_loc = sanitize(raw_new_loc, MAX_NAME_LEN)
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	set_location(new_loc)
 	return TRUE
 
-/obj/machinery/navbeacon/proc/ui_act_trans_edit_key(datum/act/op/A, code, raw_new_key)
+/obj/machinery/navbeacon/proc/ui_act_trans_edit_key(datum/act/op/A, code as text, raw_new_key as text) as num
 	if(!open || locked)
 		return FALSE
 	var/codekey = code
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	set_codes(new_codes)
 	return TRUE
 
-/obj/machinery/navbeacon/proc/ui_act_trans_edit_code(datum/act/op/A, code, raw_new_val)
+/obj/machinery/navbeacon/proc/ui_act_trans_edit_code(datum/act/op/A, code as text, raw_new_val as text) as num
 	if(!open || locked)
 		return FALSE
 	var/codekey = code
@@ -151,7 +151,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	set_codes_at(codekey, new_val)
 	return TRUE
 
-/obj/machinery/navbeacon/proc/ui_act_trans_add_code(datum/act/op/A, raw_new_key, raw_new_val)
+/obj/machinery/navbeacon/proc/ui_act_trans_add_code(datum/act/op/A, raw_new_key as text, raw_new_val as text) as num
 	if(!open || locked)
 		return FALSE
 	var/new_key = sanitize(raw_new_key, MAX_NAME_LEN)
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/machinery/navbeacon)
 	set_codes_at(new_key, new_val)
 	return TRUE
 
-/obj/machinery/navbeacon/proc/ui_act_trans_del(datum/act/op/A, code)
+/obj/machinery/navbeacon/proc/ui_act_trans_del(datum/act/op/A, code as text) as num
 	if(!open || locked)
 		return FALSE
 	var/codekey = code
@@ -209,5 +209,5 @@ CAPABILITIES(/obj/machinery/navbeacon/patrol)
 	derives(nameof(codes), PROC_REF(patrol_codes))
 
 /// Its patrol codes, from the next stop the map gave it (derives(), at init).
-/obj/machinery/navbeacon/patrol/proc/patrol_codes(target)
+/obj/machinery/navbeacon/patrol/proc/patrol_codes(target) as /list /*returns: list(text = num|text)*/
 	return list("patrol" = 1, "next_patrol" = next_patrol)

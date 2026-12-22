@@ -320,7 +320,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/lamia)
 	icon_rest = "zebra_shirt_rest"
 	icon_dead = "zebra_shirt_dead"
 
-GLOBAL_LIST_INIT(valid_random_lamias, list(
+GLOBAL_LIST_INIT(valid_random_lamias, list( //: list(path)
 	/mob/living/simple_mob/vore/lamia,
 	/mob/living/simple_mob/vore/lamia/bra,
 	/mob/living/simple_mob/vore/lamia/albino,
@@ -353,13 +353,13 @@ CAPABILITIES(/mob/living/simple_mob/vore/lamia/random)
 	rolls(nameof(icon_dead), PROC_REF(kind_look), from = list(nameof(kind)))
 
 /// The kind of lamia it looks like (rolls()).
-/mob/living/simple_mob/vore/lamia/random/var/kind
+/mob/living/simple_mob/vore/lamia/random/var/kind //: num|text|null
 
-/mob/living/simple_mob/vore/lamia/random/proc/roll_kind(datum/roller/R)
+/mob/living/simple_mob/vore/lamia/random/proc/roll_kind(datum/roller/R) /*returns: path*/
 	return R.choose(GLOB.valid_random_lamias)
 
 /// One of its kind's looks (rolls(), after the kind).
-/mob/living/simple_mob/vore/lamia/random/proc/kind_look(datum/roller/R, target)
+/mob/living/simple_mob/vore/lamia/random/proc/kind_look(datum/roller/R, target) as text
 	var/mob/living/simple_mob/vore/lamia/K = kind
 	switch(target)
 		if("name")

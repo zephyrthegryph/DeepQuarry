@@ -11,9 +11,9 @@
 	fx_sparks(src, 1)
 	..()
 
-/obj/item/clothing/suit/armor/reactive/hallucinating/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/hallucinating/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	owner.visible_message(span_danger("[src] blocks [attack_text], sending out mental pulses!"))
-	for(var/mob/living/carbon/human/hallucinator in viewers(5, get_turf(src)))
+	for(var/mob/living/carbon/human/hallucinator in exterior_viewers(5, get_turf(src)))
 		if(hallucinator == owner)
 			continue
 		hallucinator.status_adjust(STAT_HALLUCINATING, 50)
@@ -23,7 +23,7 @@
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
 
-/obj/item/clothing/suit/armor/reactive/hallucinating/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/hallucinating/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	act_message(src, owner, others = span_danger("%U% blocks [attack_text], but pulls a massive charge of mental energy into %T% from the surrounding environment!"))
 	owner.status_adjust(STAT_HALLUCINATING, 75)
 	to_chat(owner, span_danger("Your nose bleeds!"))

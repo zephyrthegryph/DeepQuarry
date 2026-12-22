@@ -44,21 +44,21 @@
 	/// BODY_SLOT_* roles.
 	var/roles = NONE as num
 	/// BP_* parts that must all be present (and not stumps).
-	var/list/required_parts
+	var/list/required_parts //: list(text)
 	/// BP_* parts of which at least one must be present.
-	var/list/any_parts
+	var/list/any_parts //: list(text)
 	/// Slots whose items fall out when this slot is emptied through the inventory
 	/// procs (pockets and ID with the jumpsuit, suit storage with the suit).
-	var/list/drops_with
+	var/list/drops_with //: list(text)
 	/// Slot whose item can be in the way of reaching this one, and the extra
 	/// body part flags it blocks this slot by (on top of the item's own coverage).
 	var/covered_by as text|null
 	var/cover_flags = NONE as num
 
 /datum/relation_definition/slot/body/refusal(atom/holder, atom/movable/thing, mob/actor)
-	var/mob/living/wearer = holder
-	if(!istype(wearer))
+	if(!istype(holder, /mob/living))
 		return "there's nowhere to put it"
+	var/mob/living/wearer = holder
 	. = wearer.body_slot_refusal(src)
 	if(.)
 		return .
@@ -353,23 +353,27 @@
 
 /// A slot's contents changed (ledger moves): worn protection and, for items
 /// with worn factors, the body factors are stale.
-/mob/living/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/mob/living/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	. = ..()
-	var/obj/item/I = thing
-	body?.invalidate(BODY_DIRTY_ARMOR)
-	if(istype(I) && worn_of(I).worn_factors)
-		body?.sync_worn_factors()
+	// The default internal slot stages organs and newly made items. Only a move
+	// into or out of an actual equipment slot changes what the mob wears.
+	if(slot_id == SLOT_ID_BODY)
+		return .
+	if(istype(thing, /obj/item))
+		var/obj/item/I = thing
+		if(worn_of(I).worn_factors)
+			body?.sync_worn_factors()
 	on_equipment_changed()
 
 /// Why this mob can't use body slot `def` right now, or null: the holder's own
 /// rules, checked before the slot's `accepts`.
-/mob/living/proc/body_slot_refusal(datum/relation_definition/slot/body/def)
+/mob/living/proc/body_slot_refusal(datum/relation_definition/slot/body/def) as text
 	if(istype(def, /datum/relation_definition/slot/body/hand) && !has_hands_to_hold())
 		return "you have no hands"
 	return null
 
 /// Whether this mob has working hands for its hand slots.
-/mob/living/proc/has_hands_to_hold()
+/mob/living/proc/has_hands_to_hold() as num
 	return FALSE
 
 /mob/living/carbon/has_hands_to_hold()
@@ -405,26 +409,26 @@
 	return TRUE
 
 /// Whether external part `part` (BP_*) is attached and not a stump.
-/mob/living/carbon/human/proc/has_body_part(part)
+/mob/living/carbon/human/proc/has_body_part(part as text) as num
 	var/obj/item/organ/external/E = organs_by_name[part]
 	return E && !E.is_stump()
 
 /// Whether this mob has body slot `id` and can use it now (its body part is
 /// there, its species has it): the old has_organ_for_slot().
-/mob/living/proc/body_slot_usable(id)
+/mob/living/proc/body_slot_usable(id as text) as num
 	var/datum/ledger/L = ledger_probe(src)
 	var/datum/relation_definition/slot/body/def = L?.def_by_id(id)
 	return istype(def) && !body_slot_refusal(def)
 
 /// What is in body slot `def`.
-/mob/living/proc/body_slot_item(datum/relation_definition/slot/body/def)
+/mob/living/proc/body_slot_item(datum/relation_definition/slot/body/def) as /atom/movable
 	var/datum/ledger/L = ledger_probe(src)
 	var/list/things = L?.slots[def.slot_id]
 	return length(things) ? things[1] : null
 
 /// Every item in this mob's body slots with any of `roles` (BODY_SLOT_*), in
 /// slot declaration order.
-/mob/living/proc/body_slot_items(roles)
+/mob/living/proc/body_slot_items(roles as num) as /list /*returns: list(/obj/item)*/
 	. = list()
 	for(var/datum/relation_definition/slot/body/def in slot_defs_for(src))
 		if(!(def.roles & roles))
@@ -436,11 +440,11 @@
 /// The body plan changed (species change): the slot set is keyed by plan, so
 /// the ledger is rebuilt from the new set. Things keep their slot where the
 /// new plan has it and fall back to the default slot where it doesn't.
-/mob/living/proc/rebuild_slot_ledger()
+/mob/living/proc/rebuild_slot_ledger() as null
 	var/datum/ledger/old = containment_ledger()
 	if(!old)
 		return
-	var/list/placed = list()
+	var/list/placed /*: list(/atom/movable = null|num|path|text) */ = list()
 	for(var/atom/movable/thing as anything in old.entry_things())
 		placed[thing] = old.entries[slot_known(thing)][LEDGER_E_SLOT]
 	spent(old)

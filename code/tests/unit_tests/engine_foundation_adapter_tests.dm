@@ -102,5 +102,5 @@
 	TEST_ASSERT_EQUAL(holder.containment_move_flags(), 0, "cleared flags return to zero")
 	TEST_ASSERT_NULL(holder.containment_successor(), "cleared successor releases reference")
 
-/proc/engine_adapter_welder_reason(datum/act/op/A)
+/proc/engine_adapter_welder_reason(datum/act/op/A) as text
 	return A.held && tool_tier(A.held, TOOL_WELDER) >= 1 ? null : "needs a welder"

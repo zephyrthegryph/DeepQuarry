@@ -24,8 +24,9 @@
 	look.overlay("reader-[other ? other.name : "none"]")
 
 /// A cache of its own and the switches set for the test (what the world held is put back when the test ends).
-/datum/unit_test/proc/look_cache_clean(verify = FALSE, on = TRUE)
+/datum/unit_test/proc/look_cache_clean(verify = FALSE as num, on = TRUE as num) as null
 	set_global(nameof(GLOB.look_cache), alist())
+	set_global(nameof(GLOB.look_cache_size), 0)
 	set_global(nameof(GLOB.look_cache_on), on)
 	set_global(nameof(GLOB.look_cache_verify), verify)
 
@@ -154,3 +155,23 @@
 	left.set_mode(5)
 	right.set_mode("5")
 	TEST_ASSERT(look_cache_key(left) != look_cache_key(right), "a number and the text of it key apart")
+
+/datum/unit_test/look_cache_budget_retry/Run()
+	draw_isolate()
+	var/obj/fixture_cache_probe/A = allocate(/obj/fixture_cache_probe, test_floor())
+	refresh_flush()
+	look_cache_clean()
+	A.set_mode(7)
+	var/datum/time_scheduler/draw_cap/sched = new
+	sched.limit = -1
+	var/list/profile = list()
+	A.refresh_queued = DEP_CREATED | DEP_DRAW
+	refresh_run(A, ++GLOB.refresh_drain_pass, sched, km_meter().attr, profile)
+	TEST_ASSERT(("@admission" in profile) && ("@appearance" in profile) && ("@meter" in profile), "even a deferred draw records the outer refresh costs")
+	TEST_ASSERT(profile["deferred"] && A.refresh_queued, "a spent tick retains an unapplied draw")
+	TEST_ASSERT(!("mode-7" in A.rx?.look_overlays), "preparation did not publish")
+	TEST_ASSERT_EQUAL(GLOB.look_cache_size, 1, "the immutable result was saved")
+	A.set_mode(8)
+	refresh_flush()
+	TEST_ASSERT(("mode-8" in A.rx?.look_overlays), "retry recomputes the key and applies the latest inputs")
+	TEST_ASSERT(!A.refresh_queued, "retry finishes")

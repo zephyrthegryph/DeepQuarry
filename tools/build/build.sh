@@ -1,6 +1,9 @@
 #!/bin/sh
 set -e
-cd "$(dirname "$0")"
+export BUILD_SHELL_START="${EPOCHREALTIME:-}"
+case "$0" in
+    */*) cd "${0%/*}" ;;
+esac
 # Build exactly this checkout: pin the root from the script's own location and
 # disable Bun's shared transpiler cache (it can cross worktrees; see build.ts).
 # CHECKOUT_BUILD_ROOT_FROM_GIT: the root is git's toplevel of this script's own checkout, so build.ts need not ask git again (it still
@@ -13,4 +16,7 @@ else
 fi
 export CHECKOUT_BUILD_ROOT
 export BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
-exec ../bootstrap/javascript.sh build.ts "$@"
+export BUILD_ROOT_READY="${EPOCHREALTIME:-}"
+set -- build.ts "$@"
+BuildBootstrapDir=../bootstrap
+. ../bootstrap/javascript.sh

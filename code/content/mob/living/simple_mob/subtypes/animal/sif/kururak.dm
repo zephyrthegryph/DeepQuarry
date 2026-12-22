@@ -57,7 +57,7 @@
 	COOLDOWN_DECLARE(strike_cooldown)
 	COOLDOWN_DECLARE(flash_cooldown)
 
-	var/instinct	// The points used by Kururaks to decide Who Is The Boss
+	var/instinct	/* The points used by Kururaks to decide Who Is The Boss */ //: num|null
 	var/obey_pack_rule = TRUE as num	// Decides if the Kururak will automatically assign itself to follow the one with the highest instinct.
 
 /mob/living/simple_mob/animal/sif/kururak/load_default_bellies()
@@ -100,7 +100,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 	op("rend_hatch", ai(), takes("mech"), wait(1 SECOND), then(PROC_REF(rending_strike_kururak_done)))
 
 /// Rolled before init (rolls()): one in five is a natural leader.
-/mob/living/simple_mob/animal/sif/kururak/proc/roll_instinct(datum/roller/R)
+/mob/living/simple_mob/animal/sif/kururak/proc/roll_instinct(datum/roller/R) as num
 	return R.chance(20) ? R.number(6, 10) : R.number(0, 5)
 
 /mob/living/simple_mob/animal/sif/kururak/IIsAlly(mob/living/L)
@@ -131,7 +131,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 /mob/living/simple_mob/animal/sif/kururak/should_special_attack(atom/A)
 	return has_body_effect(/datum/body_effect/ace)
 
-/mob/living/simple_mob/animal/sif/kururak/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/sif/kururak/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM) // Ranged mob flash, will also confuse borgs rather than stun.
@@ -142,28 +142,28 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 			ai_busy_end()
 	return ..()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_flash_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/do_flash_ready(datum/act/op/A) as text
 	return COOLDOWN_FINISHED(src, flash_cooldown) ? null : span_warning("You do not have the focus to do this so soon..")
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_flash()
+/mob/living/simple_mob/animal/sif/kururak/proc/do_flash() as null
 	COOLDOWN_START(src, flash_cooldown, special_attack_cooldown)
 	tail_flash()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_flash_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/do_flash_op(datum/act/op/A) as null
 	do_flash()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash(atom/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash(atom/A) as null
 	if(stat)
 		to_chat(src, span_warning("You cannot move your tails in this state.."))
 		return
 
 	if(!A && src.client)
 		var/list/choices = list()
-		for(var/mob/living/carbon/C in view(1,src))
+		for(var/mob/living/carbon/C in exterior_seen(1,src))
 			if(src.Adjacent(C))
 				choices += C
 
-		for(var/obj/mecha/M in view(1,src))
+		for(var/obj/mecha/M in exterior_seen(1,src))
 			if(src.Adjacent(M))
 				choices += M
 
@@ -175,7 +175,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 		return
 	tail_flash_now(A)
 
-/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash_chosen(datum/act/request/A) as null
 	var/datum/request/R = A.request
 	// An explicit close still flares the tails; a failed conscious recheck does not.
 	if(!A.answer && (R.outcome != REQ_CANCELLED || !isnull(R.value)))
@@ -187,7 +187,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 			return
 	tail_flash_now(isatom(target) ? target : null)
 
-/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash_now(atom/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/tail_flash_now(atom/A) as null
 	act_message(src, null, null, MSG_OTHERS(span_alien("%U% flares its tails!")))
 	if(isliving(A))
 		var/mob/living/L = A
@@ -239,17 +239,17 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 						continue
 			R.flash_eyes()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_strike_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/do_strike_ready(datum/act/op/A) as text
 	return COOLDOWN_FINISHED(src, strike_cooldown) ? null : span_warning("Your claws cannot take that much stress in so short a time..")
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_strike()
+/mob/living/simple_mob/animal/sif/kururak/proc/do_strike() as null
 	COOLDOWN_START(src, strike_cooldown, special_attack_cooldown)
 	rending_strike()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/do_strike_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/do_strike_op(datum/act/op/A) as null
 	do_strike()
 
-/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike_chosen(datum/act/request/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/atom/target = A.answer.value
@@ -257,18 +257,18 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 		return
 	rending_strike(target)
 
-/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike(atom/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike(atom/A) as null
 	if(stat)
 		to_chat(src, span_warning("You cannot strike in this state.."))
 		return
 
 	if(!A && src.client)
-		var/list/choices = list()
-		for(var/mob/living/carbon/C in view(1,src))
+		var/list/choices /*: list(/mob/living/carbon|/obj/mecha) */ = list()
+		for(var/mob/living/carbon/C in exterior_seen(1,src))
 			if(src.Adjacent(C))
 				choices += C
 
-		for(var/obj/mecha/M in view(1,src))
+		for(var/obj/mecha/M in exterior_seen(1,src))
 			if(src.Adjacent(M))
 				choices += M
 
@@ -307,7 +307,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 	else
 		generic_hit(A, src, damage_to_apply, "rakes its claws against")	// Well it's not a mob, and it's not a mech.
 
-/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike_kururak_done(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/rending_strike_kururak_done(datum/act/op/A) as null
 	var/obj/mecha/M = A.arg("mech")
 	if(QDELETED(M) || !Adjacent(M))
 		return
@@ -315,11 +315,11 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 	M.go_out()
 
 /// Only an ace can rally a pack; anyone else gets nothing, as the old verb did.
-/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack_ready(datum/act/op/A) /*returns: path*/
 	return has_body_effect(/datum/body_effect/ace) ? null : MSG(req_silent)
 
-/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack()	// Mostly for telling other players to follow you. AI Kururaks will auto-follow, if set to.
-	for(var/mob/living/simple_mob/animal/sif/kururak/K in hearers(7, src))
+/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack() as null	// Mostly for telling other players to follow you. AI Kururaks will auto-follow, if set to.
+	for(var/mob/living/simple_mob/animal/sif/kururak/K in exterior_hearers(7, src))
 		if(K == src)
 			continue
 		if(!K.ai_brain)
@@ -330,7 +330,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 		to_chat(K, span_notice("The pack leader wishes for you to follow them."))
 		AI.set_follow(src)
 
-/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack_op(datum/act/op/A)
+/mob/living/simple_mob/animal/sif/kururak/proc/rally_pack_op(datum/act/op/A) as null
 	rally_pack()
 
 /mob/living/simple_mob/animal/sif/kururak/proc/detect_instinct() as /mob/living/simple_mob/animal/sif/kururak	// Will return the Kururak within 10 tiles that has the highest instinct.
@@ -338,7 +338,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 
 	var/pack_count = 0
 
-	for(var/mob/living/simple_mob/animal/sif/kururak/K in hearers(10, src))
+	for(var/mob/living/simple_mob/animal/sif/kururak/K in exterior_hearers(10, src))
 		if(K == src)
 			continue
 		if(K.stat != DEAD)
@@ -351,7 +351,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/kururak)
 
 	return A
 
-/mob/living/simple_mob/animal/sif/kururak/proc/pack_gauge()	// Check incase we have a client.
+/mob/living/simple_mob/animal/sif/kururak/proc/pack_gauge() as null	// Check incase we have a client.
 	var/mob/living/simple_mob/animal/sif/kururak/highest_instinct = detect_instinct()
 	if(highest_instinct == src)
 		apply_body_effect(/datum/body_effect/ace, 60 SECONDS)

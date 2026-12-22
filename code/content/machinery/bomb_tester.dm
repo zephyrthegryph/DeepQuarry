@@ -24,7 +24,7 @@
 	var/simulation_results as text|null
 
 	var/datum/gas_mixture/faketank
-	var/faketank_integrity
+	var/faketank_integrity as num|null
 
 CAPABILITIES(/obj/machinery/bomb_tester)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/bomb_tester), maintenance_flags = MACHINE_MAINT_STANDARD))
@@ -49,13 +49,13 @@ CAPABILITIES(/obj/machinery/bomb_tester)
 	owns_one(nameof(tank2), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Selection follows the two real occupied tank variables, including one empty slot.
-/obj/machinery/bomb_tester/proc/tank_slot_available(datum/act/op/A)
+/obj/machinery/bomb_tester/proc/tank_slot_available(datum/act/op/A) /*returns: path*/
 	return !tank1 || !tank2 ? null : MSG(req_wrong_state)
 
 MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 
 /// A simulation that is running takes no new settings.
-/obj/machinery/bomb_tester/proc/not_simulating(datum/act/op/A)
+/obj/machinery/bomb_tester/proc/not_simulating(datum/act/op/A) /*returns: path*/
 	return (!simulating) ? null : MSG(bomb_tester/simulating)
 
 /obj/machinery/bomb_tester/dismantle()
@@ -68,17 +68,17 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	simulation_finish(1)
 	return ..()
 
-/obj/machinery/bomb_tester/proc/work_step(datum/act/timer/A)
+/obj/machinery/bomb_tester/proc/work_step(datum/act/timer/A) as null
 	if(test_canister() && !Adjacent(test_canister()))
 		rel_clear(src, nameof(test_canister))
 
-/obj/machinery/bomb_tester/proc/appearance_suffix()
+/obj/machinery/bomb_tester/proc/appearance_suffix() as text
 	return power_lost() ? "-p" : "[simulating]"
 
-/obj/machinery/bomb_tester/proc/appearance_tank1()
+/obj/machinery/bomb_tester/proc/appearance_tank1() as num
 	return tank1 ? 1 : 0
 
-/obj/machinery/bomb_tester/proc/appearance_tank2()
+/obj/machinery/bomb_tester/proc/appearance_tank2() as num
 	return tank2 ? 1 : 0
 
 /// The look (the draw sweep: from its template and its layers).
@@ -100,7 +100,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	var/scan_rating = get_part_rating(/obj/item/stock_parts/scanning_module)
 	simulation_delay = 25 SECONDS - scan_rating SECONDS
 
-/obj/machinery/bomb_tester/proc/interaction_load_tank(datum/act/op/A)
+/obj/machinery/bomb_tester/proc/interaction_load_tank(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/adopted = tank1 ? move_into(src, nameof(src.tank2), I, user) : move_into(src, nameof(src.tank1), I, user)
@@ -110,14 +110,14 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	to_chat(user, span_notice("You connect \the [I] to \the [src]'s [I==tank1 ? "primary" : "secondary"] slot."))
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/interaction_open(datum/act/op/A)
+/obj/machinery/bomb_tester/proc/interaction_open(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
 	return TRUE
 
 /obj/machinery/bomb_tester/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 	if(!simulating)
 		data["mode"] = sim_mode
@@ -132,10 +132,10 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	return data
 
 /// The loaded tanks, for the UI's remove_tank refs.
-/obj/machinery/bomb_tester/proc/tank_slots()
+/obj/machinery/bomb_tester/proc/tank_slots() as /list /*returns: list(/obj/item/tank)*/
 	return list(tank1, tank2)
 
-/obj/machinery/bomb_tester/proc/ui_act_set_mode(datum/act/op/A, mode)
+/obj/machinery/bomb_tester/proc/ui_act_set_mode(datum/act/op/A, mode as num) as num
 	var/mob/user = A.actor
 	set_sim_mode(mode)
 	var/text_mode
@@ -149,7 +149,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	to_chat(user, span_notice("[src] set to simulate a [text_mode]."))
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/ui_act_add_tank(datum/act/op/A, raw_slot)
+/obj/machinery/bomb_tester/proc/ui_act_add_tank(datum/act/op/A, raw_slot) as num
 	var/mob/user = A.actor
 	if(istype(user.get_active_hand(), /obj/item/tank))
 		var/obj/item/tank/T = user.get_active_hand()
@@ -168,7 +168,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	else
 		to_chat(user, span_warning("You must be wielding a tank to insert it!"))
 
-/obj/machinery/bomb_tester/proc/ui_act_remove_tank(datum/act/op/A, obj/item/tank/T)
+/obj/machinery/bomb_tester/proc/ui_act_remove_tank(datum/act/op/A, obj/item/tank/T) as num
 	if(istype(T) && (T in tank_slots()))
 		if(T == tank1)
 			rel_take(src, nameof(/obj/machinery/bomb_tester::tank1))
@@ -177,8 +177,8 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 		T.forceMove(get_turf(src))
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/ui_act_canister_scan(datum/act/op/A)
-	for(var/obj/machinery/portable_atmospherics/canister/C in orange(1,src))
+/obj/machinery/bomb_tester/proc/ui_act_canister_scan(datum/act/op/A) as num
+	for(var/obj/machinery/portable_atmospherics/canister/C in exterior_orange(1,src))
 		if(C && C == test_canister())
 			continue
 		else if(C)
@@ -188,15 +188,15 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 			rel_clear(src, nameof(/obj/machinery/bomb_tester::test_canister))
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/ui_act_set_can_pressure(datum/act/op/A, pressure)
+/obj/machinery/bomb_tester/proc/ui_act_set_can_pressure(datum/act/op/A, pressure as num) as num
 	set_sim_canister_output(CLAMP(pressure, ONE_ATMOSPHERE/10, ONE_ATMOSPHERE*10))
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/ui_act_start_sim(datum/act/op/A)
+/obj/machinery/bomb_tester/proc/ui_act_start_sim(datum/act/op/A) as num
 	start_simulating()
 	return TRUE
 
-/obj/machinery/bomb_tester/proc/start_simulating()
+/obj/machinery/bomb_tester/proc/start_simulating() as null
 	if(!tank1 || (sim_mode == BOMB_TESTER_MODE_DOUBLE && !tank2) || (sim_mode == BOMB_TESTER_MODE_CANISTER && !test_canister()))
 		simulation_results = "Error"
 		simulation_finish()
@@ -219,7 +219,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 		if(BOMB_TESTER_MODE_CANISTER)
 			canister_sim()
 
-/obj/machinery/bomb_tester/proc/simulate_tank() //This is a heavily cut down version of check_status() from tanks.dm
+/obj/machinery/bomb_tester/proc/simulate_tank() as num //This is a heavily cut down version of check_status() from tanks.dm
 	faketank.react()
 	var/pressure = faketank.return_pressure()
 	if(pressure > TANK_FRAGMENT_PRESSURE)
@@ -252,7 +252,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 		faketank_integrity -= 1
 	return 0
 
-/obj/machinery/bomb_tester/proc/single_tank_sim()
+/obj/machinery/bomb_tester/proc/single_tank_sim() as null
 	faketank.set_volume(tank1.volume)
 	faketank.copy_from(tank1.air_contents)
 	faketank_integrity = tank1.get_integrity() / 10 // The sim counts the seal in its old 20-point scale.
@@ -275,7 +275,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	if(intervals == 10)
 		simulation_results += "<hr>Final Result: No detonation."
 
-/obj/machinery/bomb_tester/proc/ttv_sim()
+/obj/machinery/bomb_tester/proc/ttv_sim() as null
 	faketank.set_volume(tank1.air_contents.return_volume() + tank2.air_contents.return_volume())
 	faketank.copy_from(tank1.air_contents)
 	faketank_integrity = tank1.get_integrity() / 10 // The sim counts the seal in its old 20-point scale.
@@ -299,7 +299,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 	if(intervals == 10)
 		simulation_results += "<hr>Final Result: No detonation."
 
-/obj/machinery/bomb_tester/proc/canister_sim()
+/obj/machinery/bomb_tester/proc/canister_sim() as null
 	test_canister().set_anchored(TRUE)
 	faketank.set_volume(tank1.air_contents.return_volume())
 	faketank.copy_from(tank1.air_contents)
@@ -332,11 +332,11 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 		simulation_results += "<hr>Final Result: No detonation."
 
 /// The keyed timer: the simulation's run time is up.
-/obj/machinery/bomb_tester/proc/simulation_timer_fired()
+/obj/machinery/bomb_tester/proc/simulation_timer_fired() as null
 	if(simulating)
 		simulation_finish()
 
-/obj/machinery/bomb_tester/proc/simulation_finish(cancelled = 0)
+/obj/machinery/bomb_tester/proc/simulation_finish(cancelled = 0 as num) as null
 	cancel_after(src, "simulation")
 	set_simulating(0)
 	set_use_power(USE_POWER_IDLE)
@@ -357,7 +357,7 @@ MSG_DEF_SELF(bomb_tester/simulating, "The simulation is running.")
 		P.name = "Explosive Simulator printout"
 		P.set_info(simulation_results)
 
-/obj/machinery/bomb_tester/proc/format_gas_for_results(datum/gas_mixture/G)
+/obj/machinery/bomb_tester/proc/format_gas_for_results(datum/gas_mixture/G) as text
 	// G.update_values() removed; no-op under LINDA.
 	var/results = ""
 	var/pressure = G.return_pressure()

@@ -21,7 +21,7 @@ CAPABILITIES(/obj/belly/special/teleporter)
 		return
 	after(src, teleport_delay, PROC_REF(try_tele), with = list(thing))
 
-/obj/belly/special/teleporter/proc/try_tele(atom/movable/thing)
+/obj/belly/special/teleporter/proc/try_tele(atom/movable/thing) as null
 	if(!thing || !istype(target(), /atom/movable))
 		return
 	if(isturf(target())) // if it's a turf, we dont need to do anything else, just teleport to it

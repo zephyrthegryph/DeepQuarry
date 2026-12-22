@@ -4,16 +4,16 @@
 
 // Music track available for playing in a media machine.
 /datum/track
-	var/url			// URL to load song from
-	var/title		// Song title
-	var/duration	// Song length in deciseconds
-	var/artist		// Song's creator
-	var/genre		// Musical genre
-	var/secret		// Show up in regular playlist or secret playlist?
-	var/lobby		// Be one of the choices for lobby music?
-	var/casino
+	var/url as text|null // URL to load song from
+	var/title as text|null		// Song title
+	var/duration as num|null	// Song length in deciseconds
+	var/artist as text|null		// Song's creator
+	var/genre as text|null		// Musical genre
+	var/secret as num|null		// Show up in regular playlist or secret playlist?
+	var/lobby as num|null		// Be one of the choices for lobby music?
+	var/casino //: num|null
 
-/datum/track/New(url, title, duration, artist = "", genre = "", secret = 0, lobby = 0)
+/datum/track/New(url as text, title as text, duration as num, artist = "" as text, genre = "" as text, secret = 0 as num, lobby = 0 as num)
 	src.url = url
 	src.title = title
 	src.artist = artist
@@ -23,11 +23,11 @@
 	src.lobby = lobby
 	src.casino = casino
 
-/datum/track/proc/display()
+/datum/track/proc/display() as text
 	var str = "\"[title]\""
 	if(artist)
 		str += " by [artist || "Unknown"]"
 	return str
 
-/datum/track/proc/toTguiList()
+/datum/track/proc/toTguiList() as /list /*returns: list(text = null|num|text)*/
 	return list("ref" = handle_of(src), "title" = title, "artist" = artist, "genre" = genre, "duration" = duration)

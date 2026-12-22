@@ -33,7 +33,7 @@ export const RadiationConfig = (props) => {
     45 + (glowtoggle ? 100 : 0) + (nutrition_toggle ? 100 : 0);
 
   return (
-    <Window width={255} height={windowHeight} theme="nuclear">
+    <Window hideStatus width={255} height={windowHeight} theme="nuclear">
       <Window.Content>
         <Stack vertical fill>
           <Stack.Item>

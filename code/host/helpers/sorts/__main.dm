@@ -34,10 +34,10 @@ GLOBAL_DATUM_INIT(sortInstance, /datum/sort_instance, new())
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 /datum/sort_instance
 	//The array being sorted.
-	var/list/L
+	var/list/L //: list(num|text|path|/datum|/client|/file|/icon|list(json|path|/datum))
 
 	//The comparator proc-reference: a proc-ref slot field, set only from sortTim()'s slot (the proc_slots lint), so no guard
-	var/cmp = GLOBAL_PROC_REF(cmp_numeric_asc)
+	var/cmp = GLOBAL_PROC_REF(cmp_numeric_asc) //: /proc|null
 
 	//whether we are sorting list keys (0: L[i]) or associated values (1: L[L[i]])
 	var/associative = 0 as num
@@ -49,10 +49,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	//Stores information regarding runs yet to be merged.
 	//Run i starts at runBase[i] and extends for runLen[i] elements.
 	//runBase[i] + runLen[i] == runBase[i+1]
-	var/list/runBases = list()
-	var/list/runLens = list()
+	var/list/runBases = list() //: list(num)
+	var/list/runLens = list() //: list(num)
 
-/datum/sort_instance/proc/timSort(start, end)
+/datum/sort_instance/proc/timSort(start as num, end as num) as /list /*returns: list(/client|/datum|/file|/icon|list(json|path|/datum)|num|path|text)*/
 	runBases.Cut()
 	runLens.Cut()
 
@@ -115,7 +115,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	hi the index after the last element in the range to be sorted
 	start the index of the first element in the range that is not already known to be sorted
 	*/
-/datum/sort_instance/proc/binarySort(lo, hi, start)
+/datum/sort_instance/proc/binarySort(lo as num, hi as num, start as num) as null
 	if(start <= lo)
 		start = lo + 1
 
@@ -150,7 +150,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	definition of "descending" is needed so that the call can safely
 	reverse a descending sequence without violating stability.
 	*/
-/datum/sort_instance/proc/countRunAndMakeAscending(lo, hi)
+/datum/sort_instance/proc/countRunAndMakeAscending(lo as num, hi as num) as num
 
 	var/runHi = lo + 1
 	if(runHi >= hi)
@@ -180,7 +180,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 	//Returns the minimum acceptable run length for an array of the specified length.
 	//Natural runs shorter than this will be extended with binarySort
-/datum/sort_instance/proc/minRunLength(n)
+/datum/sort_instance/proc/minRunLength(n as num) as num
 	var/r = 0 //becomes 1 if any bits are shifted off
 	while(n >= MIN_MERGE)
 		r |= (n & 1)
@@ -192,7 +192,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	// runLen[i-2] > runLen[i-1]
 	//This method is called each time a new run is pushed onto the stack.
 	//So the invariants are guaranteed to hold for i<stackSize upon entry to the method
-/datum/sort_instance/proc/mergeCollapse()
+/datum/sort_instance/proc/mergeCollapse() as null
 	while(runBases.len >= 2)
 		var/n = runBases.len - 1
 		if(n > 1 && runLens[n-1] <= runLens[n] + runLens[n+1])
@@ -206,7 +206,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 	//Merges all runs on the stack until only one remains.
 	//Called only once, to finalise the sort
-/datum/sort_instance/proc/mergeForceCollapse()
+/datum/sort_instance/proc/mergeForceCollapse() as null
 	while(runBases.len >= 2)
 		var/n = runBases.len - 1
 		if(n > 1 && runLens[n-1] < runLens[n+1])
@@ -216,7 +216,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	//Merges the two consecutive runs at stack indices i and i+1
 	//Run i must be the penultimate or antepenultimate run on the stack
 	//In other words, i must be equal to stackSize-2 or stackSize-3
-/datum/sort_instance/proc/mergeAt(i)
+/datum/sort_instance/proc/mergeAt(i as num) as null
 
 	var/base1 = runBases[i]
 	var/base2 = runBases[i+1]
@@ -261,7 +261,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 		Returns the index at which to insert element 'key'
 	*/
-/datum/sort_instance/proc/gallopLeft(key, base, len, hint)
+/datum/sort_instance/proc/gallopLeft(key /*: json|path|/datum|/client */, base as num, len as num, hint as num) as num
 
 	var/list/L = src.L
 	var/lastOffset = 0
@@ -318,7 +318,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	 * @param c the comparator used to order the range, and to search
 	 * @return the int k,  0 <= k <= n such that `a[b + k - 1] <= key < a[b + k]`
 	 */
-/datum/sort_instance/proc/gallopRight(key, base, len, hint)
+/datum/sort_instance/proc/gallopRight(key /*: json|path|/datum|/client */, base as num, len as num, hint as num) as num
 
 	var/list/L = src.L
 	var/offset = 1
@@ -363,7 +363,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 
 	//Merges two adjacent runs in-place in a stable fashion.
 	//For performance this method should only be called when len1 <= len2!
-/datum/sort_instance/proc/mergeLo(base1, len1, base2, len2)
+/datum/sort_instance/proc/mergeLo(base1 as num, len1 as num, base2 as num, len2 as num) as null
 
 	var/list/L = src.L
 	var/cursor1 = base1
@@ -454,7 +454,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/sort_instance)
 	if(len1 == 1)
 		moveElement(L, cursor1, cursor2+len2)
 
-/datum/sort_instance/proc/mergeHi(base1, len1, base2, len2)
+/datum/sort_instance/proc/mergeHi(base1 as num, len1 as num, base2 as num, len2 as num) as null
 
 	var/list/L = src.L
 	var/cursor1 = base1 + len1 - 1 //start at end of sublists

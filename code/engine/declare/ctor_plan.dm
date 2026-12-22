@@ -7,16 +7,16 @@
 // step takes its old path. init_plan_parity compares the plan path against a recorded state of the path before plans (E7).
 
 /// type -> its CTOR_* bits (CTOR_PLANNED always set). A real global: atoms initialize while the globals are still being made.
-GLOBAL_REAL_VAR(list/ctor_plans)
+GLOBAL_REAL_VAR(list/ctor_plans) //: list(path = num)
 /// The CTOR_* bits of the atom whose Initialize() chain InitAtom() runs (GLOB.atom_initializing's), or 0. Saved and restored around a nested init.
-GLOBAL_REAL_VAR(ctor_plan_current) = 0
+GLOBAL_REAL_VAR(ctor_plan_current) = 0 as num
 /// Plans built (the bench reads it).
 GLOBAL_REAL_VAR(ctor_plans_built) = 0 as num
 /// Atoms CreateAtoms() initialized through InitAtomInert() (the plan census logs it).
 GLOBAL_REAL_VAR(ctor_inert_inits) = 0 as num
 
 /// The CTOR_* bits of A's type, or 0 while they cannot be worked out yet (the steps take their old path then).
-/proc/ctor_plan_of(atom/A)
+/proc/ctor_plan_of(atom/A) as num
 	var/bits = ctor_plans?[A.type]
 	if(bits)
 		return bits
@@ -62,10 +62,10 @@ GLOBAL_REAL_VAR(ctor_inert_inits) = 0 as num
 
 /// Why ctor_plan_of() answered 0 (no plan): reason -> calls, and reason -> type -> calls. The boot census InitAtom()'s callers log at the end of a map load
 /// (ctor_plan_census_report()): an atom that gets no plan takes every step's old path.
-GLOBAL_REAL_VAR(list/ctor_plan_misses)
-GLOBAL_REAL_VAR(list/ctor_plan_miss_types)
+GLOBAL_REAL_VAR(list/ctor_plan_misses) //: list(text = num)
+GLOBAL_REAL_VAR(list/ctor_plan_miss_types) //: list(text = list(text = num))
 
-/proc/ctor_plan_miss(atom/A, datum/init_plan/IP, datum/type_table/T)
+/proc/ctor_plan_miss(atom/A, datum/init_plan/IP, datum/type_table/T) as null
 	var/reason
 	if(!IP)
 		reason = (T == table_empty()) ? "empty type table" : "init plan: declaration globals not made (change_index_by_type, verb_entry_sets)"
@@ -84,14 +84,14 @@ GLOBAL_REAL_VAR(list/ctor_plan_miss_types)
 	by_type[A.type] += 1
 
 /// Logs the plan census: plans built, the atoms that got none and why (the five types each reason hit most).
-/proc/ctor_plan_census_report(label)
+/proc/ctor_plan_census_report(label as text) as null
 	var/missed = 0
 	for(var/reason in ctor_plan_misses)
 		missed += ctor_plan_misses[reason]
 	log_world("CTOR PLAN census ([label]): [ctor_plans_built] plans built, [length(ctor_plans)] types planned; [missed] ctor_plan_of() answers without a plan; [ctor_inert_inits] atoms took the inert path (InitAtomInert())")
 	for(var/reason in ctor_plan_misses)
-		var/list/by_type = ctor_plan_miss_types[reason]
-		var/list/top = list()
+		var/list/by_type /*: list(text = num) */ = ctor_plan_miss_types[reason]
+		var/list/top /*: list(text) */ = list()
 		for(var/type in by_type)
 			top += "[type]=[by_type[type]]"
 		if(length(top) > 8)
@@ -99,33 +99,33 @@ GLOBAL_REAL_VAR(list/ctor_plan_miss_types)
 		log_world("CTOR PLAN census ([label]): [ctor_plan_misses[reason]] without a plan: [reason] ([length(by_type)] types; first: [jointext(top, ", ")])")
 
 /// type -> atoms of it the boot's world scan initialized (CreateAtoms() counts them by run of the same type). The census names the types the load is made of.
-GLOBAL_REAL_VAR(list/ctor_plan_scanned)
+GLOBAL_REAL_VAR(list/ctor_plan_scanned) //: list(path = num)
 
-/proc/ctor_plan_census_scanned(type, count)
+/proc/ctor_plan_census_scanned(type /*: path */, count as num) as null
 	if(!ctor_plan_scanned)
 		ctor_plan_scanned = list()
 	ctor_plan_scanned[type] += count
 
 /// The CTOR_* bits of a plan by name.
-/proc/ctor_plan_bits_text(bits)
-	var/static/list/names = list("early_starts" = CTOR_EARLY_STARTS, "param_early" = CTOR_PARAM_EARLY, "setup_early" = CTOR_SETUP_EARLY, "from_table" = CTOR_FROM_TABLE,
+/proc/ctor_plan_bits_text(bits /*: num */) as text
+	var/static/list/names /*: list(text = num) */ = list("early_starts" = CTOR_EARLY_STARTS, "param_early" = CTOR_PARAM_EARLY, "setup_early" = CTOR_SETUP_EARLY, "from_table" = CTOR_FROM_TABLE,
 		"resolver" = CTOR_RESOLVER, "preinit" = CTOR_PREINIT, "starts" = CTOR_STARTS, "decls_init" = CTOR_DECLS_INIT, "engine_init" = CTOR_ENGINE_INIT,
 		"enrols" = CTOR_ENROLS, "setup_only" = CTOR_SETUP_ONLY, "materialize_known" = CTOR_MATERIALIZE_KNOWN, "materialize_work" = CTOR_MATERIALIZE_WORK, "inert" = CTOR_INERT)
 	if(!bits)
 		return "no plan"
-	var/list/held = list()
+	var/list/held /*: list(text) */ = list()
 	for(var/name in names)
 		if(bits & names[name])
 			held += name
 	return length(held) ? jointext(held, "+") : "planned, no work"
 
 /// Logs the atoms the world scan initialized by type, the most numerous first: count, the type's plan bits and its derive flags (type_derive_flags()).
-/proc/ctor_plan_census_scanned_report(label, limit = 15 as num)
-	var/list/left = ctor_plan_scanned?.Copy()
+/proc/ctor_plan_census_scanned_report(label as text, limit = 15 as num) as null
+	var/list/left /*: list(path = num) */ = ctor_plan_scanned?.Copy()
 	var/total = 0
 	for(var/type in left)
 		total += left[type]
-	var/list/rows = list()
+	var/list/rows /*: list(text) */ = list()
 	while(length(rows) < limit && length(left))
 		var/best
 		for(var/type in left)

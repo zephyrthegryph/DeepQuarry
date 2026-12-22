@@ -14,21 +14,21 @@
 	return ..()
 
 /// Reserves a channel for a datum, which frees it with free_datum_channels() (songs do when they stop). Returns an integer for channel.
-/datum/system/sounds/proc/reserve_sound_channel(datum/D)
+/datum/system/sounds/proc/reserve_sound_channel(datum/D) as num
 	return claim_sound_channel(D)
 
 /// Frees all the channels a datum is using.
-/datum/system/sounds/proc/free_datum_channels(datum/D)
+/datum/system/sounds/proc/free_datum_channels(datum/D) as null
 	release_datum_channels(D)
 
-/datum/system/sounds/proc/talk_sound_sets()
+/datum/system/sounds/proc/talk_sound_sets() as /list /*returns: list(text = list(/file))*/
 	return talk_sound_map
 
-/datum/system/sounds/proc/talk_sound(voice)
+/datum/system/sounds/proc/talk_sound(voice as text) as /list /*returns: list(/file)*/
 	return talk_sound_map[voice]
 
 /// Random available channel, returns text.
-/datum/system/sounds/proc/random_available_channel_text()
+/datum/system/sounds/proc/random_available_channel_text() as text
 	if(!length(channel_list))
 		return
 	if(channel_random_low > channel_reserve_high)
@@ -36,7 +36,7 @@
 	. = "[channel_list[channel_random_low++]]"
 
 /// Random available channel, returns number
-/datum/system/sounds/proc/random_available_channel()
+/datum/system/sounds/proc/random_available_channel() as num
 	if(!length(channel_list))
 		return
 	if(channel_random_low > channel_reserve_high)

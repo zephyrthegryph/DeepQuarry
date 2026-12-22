@@ -5,7 +5,7 @@
 CAPABILITIES(/datum/tgui_alert/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_alert/prompt/set_choice(choice)
+/datum/tgui_alert/prompt/set_choice(choice as text)
 	. = ..()
 	if(prompt && !isnull(src.choice))
 		var/datum/prompt/P = prompt
@@ -27,7 +27,7 @@ CAPABILITIES(/datum/tgui_alert/prompt)
 CAPABILITIES(/datum/tgui_list_input/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_list_input/prompt/set_choice(choice)
+/datum/tgui_list_input/prompt/set_choice(choice as text)
 	. = ..()
 	if(prompt && !isnull(src.choice))
 		var/datum/prompt/P = prompt
@@ -49,7 +49,7 @@ CAPABILITIES(/datum/tgui_list_input/prompt)
 CAPABILITIES(/datum/tgui_input_text/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_input_text/prompt/set_entry(entry)
+/datum/tgui_input_text/prompt/set_entry(entry as text)
 	. = ..()
 	if(prompt && !isnull(src.entry))
 		var/datum/prompt/P = prompt
@@ -71,7 +71,7 @@ CAPABILITIES(/datum/tgui_input_text/prompt)
 CAPABILITIES(/datum/tgui_input_number/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_input_number/prompt/set_entry(entry)
+/datum/tgui_input_number/prompt/set_entry(entry as num)
 	. = ..()
 	if(prompt && !isnull(src.entry))
 		var/datum/prompt/P = prompt
@@ -93,7 +93,7 @@ CAPABILITIES(/datum/tgui_input_number/prompt)
 CAPABILITIES(/datum/tgui_color_picker/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
 
-/datum/tgui_color_picker/prompt/set_choice(choice)
+/datum/tgui_color_picker/prompt/set_choice(choice as text)
 	. = ..()
 	if(prompt && !isnull(src.choice))
 		var/datum/prompt/P = prompt
@@ -159,7 +159,7 @@ CAPABILITIES(/datum/tgui_bitfield_input/prompt)
 /datum/radial_menu/prompt
 	var/datum/prompt/prompt
 	/// The key GLOB.radial_menus holds it under: asking again while it is open toggles it shut.
-	var/menu_id
+	var/menu_id //: text|null
 
 CAPABILITIES(/datum/radial_menu/prompt)
 	ref_one(nameof(prompt), /datum/prompt)
@@ -182,8 +182,8 @@ CAPABILITIES(/datum/radial_menu/prompt)
 		prompt_window_closed(P)
 
 /// Takes the ring off screen and deletes it.
-/datum/radial_menu/prompt/proc/dismiss()
+/datum/radial_menu/prompt/proc/dismiss() as null
 	if(menu_id && entity_handle_is(GLOB.radial_menus[menu_id], src))
-		GLOB.radial_menus -= menu_id
+		GLOB.radial_menus?.Remove(menu_id)
 	hide()
 	qdel(src) // ALLOW(lifecycle): the ring is deleted when it is dismissed, nothing else owns it

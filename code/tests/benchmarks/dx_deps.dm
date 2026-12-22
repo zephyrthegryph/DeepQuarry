@@ -9,14 +9,14 @@
 	var/bench_a = 0
 	var/bench_noise = 0
 
-/obj/machinery/dx_deps_bench_legacy/proc/set_bench_a(value)
+/obj/machinery/dx_deps_bench_legacy/proc/set_bench_a(value as num) as num
 	if(TRACKED_UNCHANGED(bench_a, value))
 		return FALSE
 	bench_a = value
 	tracked_changed(src, nameof(bench_a))
 	return TRUE
 SETTER(/obj/machinery/dx_deps_bench_legacy, bench_a)
-/obj/machinery/dx_deps_bench_legacy/proc/set_bench_noise(value)
+/obj/machinery/dx_deps_bench_legacy/proc/set_bench_noise(value as num) as num
 	if(TRACKED_UNCHANGED(bench_noise, value))
 		return FALSE
 	bench_noise = value
@@ -42,7 +42,7 @@ SETTER(/obj/machinery/dx_deps_bench_legacy, bench_noise)
 	description = "Declared dependencies: N undeclared and N declared machines, R rounds of an unread write and a read write each"
 
 /// One round per pass: `noise` writes bench_noise on every machine, otherwise bench_a; then a flush.
-/datum/benchmark/dx_deps/proc/write_rounds(list/machines, rounds, noise)
+/datum/benchmark/dx_deps/proc/write_rounds(list/machines, rounds, noise as num) as num
 	var/start = REALTIMEOFDAY
 	for(var/round in 1 to rounds)
 		for(var/obj/machinery/dx_deps_bench_legacy/M as anything in machines)

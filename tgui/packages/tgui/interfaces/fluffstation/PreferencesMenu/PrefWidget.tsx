@@ -13,7 +13,7 @@ import {
 } from 'tgui-core/components';
 import { PrefColorField } from './colors';
 import { SearchableDropdown, Segmented, SliderBox, Switch } from './controls';
-import { useExpandOnFocus } from './FormattingTextArea';
+import { CountedField } from './FormattingTextArea';
 import {
   ColorizedImage,
   CustomImageButton,
@@ -42,50 +42,57 @@ const sendUpdate = (
 /// value changes (server poll reflecting another tab's write).
 const BufferedTextInput = ({
   value,
+  maxLength,
   onCommit,
 }: {
   value: string;
+  maxLength?: number;
   onCommit: (next: string) => void;
 }) => {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   return (
-    <Input
-      fluid
-      value={draft}
-      onChange={(v) => setDraft(v)}
-      onBlur={() => {
-        if (draft !== value) onCommit(draft);
-      }}
-      onEnter={() => {
-        if (draft !== value) onCommit(draft);
-      }}
-    />
+    <CountedField value={draft} limit={maxLength}>
+      <Input
+        fluid
+        maxLength={maxLength}
+        value={draft}
+        onChange={(v) => setDraft(v)}
+        onBlur={() => {
+          if (draft !== value) onCommit(draft);
+        }}
+        onEnter={() => {
+          if (draft !== value) onCommit(draft);
+        }}
+      />
+    </CountedField>
   );
 };
 
 const BufferedTextArea = ({
   value,
+  maxLength,
   onCommit,
 }: {
   value: string;
+  maxLength?: number;
   onCommit: (next: string) => void;
 }) => {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  const expand = useExpandOnFocus('8em');
   return (
-    <div {...expand.handlers}>
+    <CountedField value={draft} limit={maxLength}>
       <TextArea
         fluid
-        height={expand.height}
+        height="8em"
+        maxLength={maxLength}
         value={draft}
         onChange={(v) => setDraft(v)}
         onBlur={() => {
           if (draft !== value) onCommit(draft);
         }}
       />
-    </div>
+    </CountedField>
   );
 };
 
@@ -177,6 +184,7 @@ export const PrefWidget = ({ item, onPick }: Props) => {
       // Buffered: flushes on blur/Enter so the ~1 Hz poll can't yank the caret mid-typing.
       return (
         <BufferedTextInput
+          maxLength={item.props?.max_length as number | undefined}
           value={String(item.value ?? '')}
           onCommit={(v) => sendUpdate(act, item.key, v)}
         />
@@ -185,6 +193,7 @@ export const PrefWidget = ({ item, onPick }: Props) => {
     case 'longtext':
       return (
         <BufferedTextArea
+          maxLength={item.props?.max_length as number | undefined}
           value={String(item.value ?? '')}
           onCommit={(v) => sendUpdate(act, item.key, v)}
         />
@@ -194,6 +203,18 @@ export const PrefWidget = ({ item, onPick }: Props) => {
       const min = Number((item.props.min as number | undefined) ?? 0);
       const max = Number((item.props.max as number | undefined) ?? 100);
       const step = Number((item.props.step as number | undefined) ?? 1);
+      if (item.key === 'age') {
+        return (
+          <SliderBox
+            numericOnly
+            min={min}
+            max={Number(item.props.max ?? 300)}
+            step={step}
+            serverValue={Number(item.value ?? min)}
+            onCommit={(v) => sendUpdate(act, item.key, v)}
+          />
+        );
+      }
       return (
         <Box style={{ maxWidth: '28em' }}>
           <SliderBox
@@ -371,10 +392,10 @@ export function normalizeChoices(
   choices: PrefWidgetItem['choices'],
 ): Array<[string, string]> {
   if (!choices) return [];
-  if (Array.isArray(choices)) {
-    return choices.map((v) => [v, humanizeChoice(v)]);
-  }
-  return Object.entries(choices);
+  const entries: Array<[string, string]> = Array.isArray(choices)
+    ? choices.map((v) => [v, humanizeChoice(v)])
+    : Object.entries(choices);
+  return entries;
 }
 
 /// Inline thumbnail picker. The Change button opens a panel that expands inline below the trigger row, scoped to

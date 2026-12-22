@@ -64,31 +64,31 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 		These are used for initialization only, and so are optional if
 		product_records is specified. build_inventory() drops them after use.
 	*/
-	var/list/products // For each, use the following pattern:
-	var/list/contraband // list(/type/path = amount,/type/path2 = amount2)
-	var/list/premium // No specified amount = only one in stock
+	var/list/products /* For each, use the following pattern: */ //: list(path|text = num|null)
+	var/list/contraband /* list(/type/path = amount,/type/path2 = amount2) */ //: list(path|text = num|null)
+	var/list/premium /* No specified amount = only one in stock */ //: list(path|text = num|null)
 	/// Set automatically, allows coin use
 	var/has_premium = FALSE as num
-	var/list/prices // Prices for each item, list(/type/path = price), items not in the list don't have a price.
+	var/list/prices /* Prices for each item, list(/type/path = price), items not in the list don't have a price. */ //: list(path|text = num|null)
 	/// Set automatically, enables pricing
 	var/has_prices = FALSE as num
 	// This one is used for refill cartridge use.
 	/// Read-only once built: identical tables are shared between vendors (see share_refill_table()).
-	var/list/refill // For each, use the following pattern:
+	var/list/refill /* For each, use the following pattern: */ //: list(path = num)
 	// Enables refilling with appropriate cartridges
 	var/refillable = TRUE as num
 
 	// List of vending_product items available.
-	var/list/product_records = list() // ALLOW(instance_list): the vendor's live stock records: edited in place per machine and always filled
+	var/list/product_records = list() /* ALLOW(instance_list): the vendor's live stock records: edited in place per machine and always filled */ //: list(/datum/stored_item/vending_product)
 
 	// Variables used to initialize advertising
 	var/product_slogans = "" as text //String of slogans spoken out loud, separated by semicolons
 	var/product_ads = "" as text //String of small ad messages in the vending screen
 
-	var/list/ads_list // Lazy
+	var/list/ads_list /* Lazy */ //: list(text)
 
 	// Stuff relating vocalizations
-	var/list/slogan_list // Lazy
+	var/list/slogan_list /* Lazy */ //: list(text)
 	var/vend_reply as text|null //Thank you for shopping!
 	COOLDOWN_DECLARE(reply_cooldown)
 	COOLDOWN_DECLARE(slogan_cooldown) //When did we last pitch?
@@ -102,7 +102,7 @@ MSG_DEF(vending/shorted, "You short out %T%'s product lock.", "%U% shorts out %T
 	/// Stop spouting those godawful pitches!
 	var/shut_up = TRUE as num
 
-	var/list/log // Lazy: purchase log entries.
+	var/list/log /* Lazy: purchase log entries. */ //: list(list(null|text))
 	var/req_log_access = ACCESS_CARGO as num|null //default access for checking logs is cargo
 	var/has_logs = 0 as num //defaults to 0, set to anything else for vendor to have logs
 	var/can_rotate = 1 as num //Defaults to yes, can be set to 0 for vendors without or with unwanted directionals.
@@ -119,6 +119,7 @@ STAT(/obj/machinery/vending, shoot_inventory, ANY)
 /obj/machinery/vending/proximity_tracked = TRUE
 
 CAPABILITIES(/obj/machinery/vending)
+	registry(REGISTRY_VENDING, by = REG_Z | REG_AREA)
 	cell_grid(w = 1, h = 1, holds = nameof(coin))
 	configure(movable_motion(unacidable = TRUE))
 	configure(machine_usage(interface_sound = SFX_BUTTON))
@@ -185,7 +186,7 @@ CAPABILITIES(/obj/machinery/vending)
 	op("check_logs", hand(), when(nameof(has_logs)), when_proc(PROC_REF(bare_touch)), label("Check vending logs"),
 		needs(req(PROC_REF(log_access_ok))), then(PROC_REF(check_logs_op)))
 
-/obj/machinery/vending/proc/prepare_vendor_inventory()
+/obj/machinery/vending/proc/prepare_vendor_inventory() as null
 	if(product_slogans)
 		LAZYADD(slogan_list, splittext(product_slogans, ";"))
 	if(product_ads)
@@ -193,15 +194,15 @@ CAPABILITIES(/obj/machinery/vending)
 	build_inventory()
 
 /// So not all machines speak at the exact same time: the first pitch comes at the slogan delay plus up to as much again after the vendor is made.
-/obj/machinery/vending/proc/slogans_start(datum/act/timer/A)
+/obj/machinery/vending/proc/slogans_start(datum/act/timer/A) as null
 	if(length(slogan_list))
 		COOLDOWN_START(src, slogan_cooldown, slogan_delay + rand(0, slogan_delay))
 
 /// Every product type any vendor type stocks, read from the catalog (VENDING_CATALOG_FILE holds every vendor type's stock), so no vendor is made
 /// to list them: type -> TRUE.
-/proc/vending_catalog_product_types()
+/proc/vending_catalog_product_types() as /list /*returns: list(path = num)*/
 	. = list()
-	for(var/vendor_type in subtypesof(/obj/machinery/vending))
+	for(var/vendor_type /*: path /obj/machinery/vending */ in subtypesof(/obj/machinery/vending))
 		for(var/section in list("products", "contraband", "premium"))
 			for(var/entry in vending_catalog_section(vendor_type, section))
 				.[entry] = TRUE
@@ -210,8 +211,8 @@ CAPABILITIES(/obj/machinery/vending)
 
 /// The picture of a vendor product (a path, or a VARIANT() reference: the picture is the parent's): list(icon file, state, colour to multiply
 /// or null, whether the state exists), or null for a reference that is no atom. A state that does not exist is logged; the picture is a blank.
-/proc/vending_product_icon_spec(product_ref)
-	var/atom/item = saved_type_path(product_ref)
+/proc/vending_product_icon_spec(product_ref /*: path */) as /list /*returns: tuple(/file|/icon, text, text|list(num)|null, num)*/
+	var/atom/item /*: path /atom */ = saved_type_path(product_ref)
 	if(!ispath(item, /atom))
 		return null
 	var/icon_file = initial(item.icon)
@@ -219,7 +220,7 @@ CAPABILITIES(/obj/machinery/vending)
 	// I really don't like the fact that I have to do this, but what the hell else *can* I do to make all of these
 	// random special items work?
 	if(ispath(item, /obj/item/reagent_containers/food/drinks/glass2) && !ispath(item, /obj/item/reagent_containers/food/drinks/glass2/fitnessflask))
-		var/obj/item/reagent_containers/food/drinks/glass2/G = item
+		var/obj/item/reagent_containers/food/drinks/glass2/G /*: path /obj/item/reagent_containers/food/drinks/glass2 */ = item
 		icon_state = initial(G.base_icon)
 	if(ispath(item, /obj/item/reagent_containers/hypospray/autoinjector))
 		icon_state += "0"
@@ -238,9 +239,9 @@ CAPABILITIES(/obj/machinery/vending)
 /// Where iconforge writes the recoloured product pictures (one file per file, state and colour, kept for the world).
 #define VENDPROD_DIR "data/vendprod/"
 
-DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_product_asset), SC_NEVER)
+DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_product_asset), SC_NEVER) //: list(text = text)
 
-/proc/build_vending_product_asset(product_ref)
+/proc/build_vending_product_asset(product_ref /*: path */) as text
 	var/list/spec = vending_product_icon_spec(product_ref)
 	// A coloured picture is cut and recoloured by rust-g iconforge into a PNG (no /icon Blend, no copy-to-file hash); the rest is the plain state.
 	var/forged = spec?[3] && spec[4] ? vending_product_forge(spec) : null
@@ -249,7 +250,7 @@ DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_produc
 	return vending_product_asset_byond(spec)
 
 /// The coloured product picture through iconforge: its asset name, or null when iconforge cannot read the file (the BYOND path draws it then).
-/proc/vending_product_forge(list/spec)
+/proc/vending_product_forge(list/spec) as text
 	var/dmi_path = get_icon_dmi_path(spec[1])
 	dmi_path = dmi_path && resolve_icon_dmi_path(dmi_path) // a repacked DMI lives under icons/gen/
 	if(!dmi_path || !rustg_file_exists(dmi_path)) // not on disk: only BYOND has it
@@ -273,7 +274,7 @@ DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_produc
 	return key
 
 /// The product picture drawn with BYOND /icon procs (the path before iconforge; kept for what iconforge cannot read, and for the bench).
-/proc/vending_product_asset_byond(list/spec)
+/proc/vending_product_asset_byond(list/spec) as text
 	var/icon/picture = (spec && spec[4]) ? icon(spec[1], spec[2], SOUTH, 1) : icon('icons/turf/floors.dmi', "", SOUTH, 1)
 	if(spec?[3])
 		picture.Blend(spec[3], ICON_MULTIPLY)
@@ -286,7 +287,7 @@ DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_produc
 	return key
 
 /// The address of the product's picture for `viewer`, the picture sent to that client (once: the transport remembers what it sent).
-/proc/vending_product_image_url(product_ref, client/viewer)
+/proc/vending_product_image_url(product_ref /*: path */, client/viewer) as text
 	if(!viewer)
 		return null
 	var/key = CACHED_KEY(vending_product_asset, "[product_ref]", product_ref)
@@ -297,13 +298,13 @@ DECLARE_SHARED_CACHE(vending_product_asset, GLOBAL_PROC_REF(build_vending_produc
 
 /// The stock of the vendors in vending_machines.dm, read once from VENDING_CATALOG_FILE: vendor type text -> section (products, contraband,
 /// premium, prices) -> list(item path = amount or price). The lists are shared by every vendor of a type and never edited.
-GLOBAL_LIST_EMPTY(vending_catalog)
+GLOBAL_LIST_EMPTY(vending_catalog) //: list(text = list(text = list(path|text = num|null)))
 
 PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: nothing a look could follow
-/proc/vending_catalog_load()
+/proc/vending_catalog_load() as /list /*returns: list(text = list(text = list(path|text = num|null)))*/
 	if(length(GLOB.vending_catalog))
 		return GLOB.vending_catalog
-	var/list/raw = json_decode(file2text(VENDING_CATALOG_FILE))
+	var/list/raw /*: json */ = json_decode(file2text(VENDING_CATALOG_FILE))
 	var/list/catalog = list()
 	for(var/type_text in raw)
 		var/list/sections = raw[type_text]
@@ -324,19 +325,19 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return catalog
 
 /// One list (products, contraband, premium or prices) of the catalog for a vendor type: its own row's, else the nearest parent type's that has it. Null when none does.
-/proc/vending_catalog_section(vendor_type, section)
-	var/list/catalog = vending_catalog_load()
+/proc/vending_catalog_section(vendor_type /*: path */, section as text) as /list /*returns: list(path|text = num|null)|null*/
+	var/list/catalog /*: list(text = list(text = list(path|text = num|null))) */ = vending_catalog_load()
 	var/path = vendor_type
 	while(path && path != /obj/machinery/vending)
 		var/list/row = catalog["[path]"]
 		if(row && (section in row))
 			return row[section]
-		var/datum/parent_of = path
+		var/datum/parent_of /*: path /datum */ = path
 		path = initial(parent_of.parent_type)
 	return null
 
 /// A vendor takes the lists its own type did not set from the catalog (a list set on the type or by the map wins).
-/obj/machinery/vending/proc/load_catalog_stock()
+/obj/machinery/vending/proc/load_catalog_stock() as null
 	if(isnull(products))
 		products = vending_catalog_section(type, "products")
 	if(isnull(contraband))
@@ -352,23 +353,23 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
  *  products that the vending machine is to carry without manually populating
  *  product_records.
  */
-/obj/machinery/vending/proc/build_inventory()
+/obj/machinery/vending/proc/build_inventory() as null
 	load_catalog_stock()
-	var/list/all_products = list(
+	var/list/all_products /*: list(tuple(list(path|text = num|null)|null, num)) */ = list(
 		list(products, CAT_NORMAL),
 		list(contraband, CAT_HIDDEN),
 		list(premium, CAT_COIN))
 
 	for(var/current_list in all_products)
-		var/category = current_list[2]
+		var/category = num_or_null(current_list[2])
 
 		for(var/entry in current_list[1])
 			// list values may be list(count, variant). Resolve them.
 			var/list/spec = resolve_spawn_value(current_list[1][entry])
 			var/datum/stored_item/vending_product/product = new/datum/stored_item/vending_product(src, entry)
 
-			product.set_price((entry in prices) ? prices[entry] : 0)
-			product.set_amount(spec["count"] || 1)
+			product.set_price((entry in prices) ? num_or_null(prices[entry]) : 0)
+			product.set_amount(num_or_null(spec["count"]) || 1)
 			product.variant = spec["variant"]
 			product.set_category(category)
 
@@ -392,19 +393,19 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 
 /// Vendors of one type (and the same mapped overrides) carry identical refill
 /// tables, so they share one list. Nothing edits refill after init; copy it first if that changes.
-/obj/machinery/vending/proc/share_refill_table()
-	var/static/list/refill_tables = list()
+/obj/machinery/vending/proc/share_refill_table() as null
+	var/static/list/refill_tables /*: list(text = list(path = num)) */ = list()
 	if(!LAZYLEN(refill))
 		refill = null
 		return
 	var/key = "[type]|[json_encode(refill)]"
-	var/list/shared = refill_tables[key]
+	var/list/shared /*: list(path = num) */ = refill_tables[key]
 	if(shared)
 		refill = shared
 	else
 		refill_tables[key] = refill
 
-/obj/machinery/vending/proc/refill_inventory()
+/obj/machinery/vending/proc/refill_inventory() as null
 	if(!(LAZYLEN(refill)))		//This shouldn't happen, but just in case...
 		return
 
@@ -427,13 +428,13 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 /obj/machinery/vending/stock_records()
 	return product_records
 
-/obj/machinery/vending/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/machinery/vending/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	if(!inserted && slot_id == CONTAINER_SLOT_STOCK)
 		for(var/datum/stored_item/R as anything in product_records)
 			R.forget(thing)
 
 /// A light blast can jolt the vendor into malfunctioning.
-/obj/machinery/vending/proc/vending_blast_malfunction(datum/act/A)
+/obj/machinery/vending/proc/vending_blast_malfunction(datum/notice/hit/explosion/A) as null
 	var/datum/notice/hit/explosion/N = A
 	if(N.packet?.severity == 3 && prob(25))
 		malfunction()
@@ -441,23 +442,23 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 // ---- the coin slot ----
 
 /// A coin went in or came out (or was swallowed): the premium products are shown while there is one.
-/obj/machinery/vending/proc/coin_changed(datum/act/A)
+/obj/machinery/vending/proc/coin_changed(datum/act/A) as null
 	if(coin)
 		set_categories(categories | CAT_COIN)
 	else
 		set_categories(categories & ~CAT_COIN)
 
 /// A requirement that never holds: the op exists only to refuse with its reason (a fake coin does not fit the slot, and is kept).
-/obj/machinery/vending/proc/never(datum/act/A)
+/obj/machinery/vending/proc/never(datum/act/A) /*returns: path*/
 	return MSG(vending/fake_coin)
 
 // ---- stocking and refilling ----
 
 /// The held item is a thing this vendor stocks: it matches a record by type and name.
-/obj/machinery/vending/proc/stockable(datum/act/op/A)
+/obj/machinery/vending/proc/stockable(datum/act/op/A) as num
 	return !isnull(stock_record_for(A.held))
 
-/obj/machinery/vending/proc/stock_record_for(obj/item/held)
+/obj/machinery/vending/proc/stock_record_for(obj/item/held) as /datum/stored_item/vending_product
 	if(!istype(held))
 		return null
 	for(var/datum/stored_item/vending_product/R in product_records)
@@ -466,7 +467,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return null
 
 /// The item goes into the product receptor.
-/obj/machinery/vending/proc/stocked(datum/act/op/A)
+/obj/machinery/vending/proc/stocked(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	var/mob/user = A.actor
 	var/datum/stored_item/vending_product/R = stock_record_for(W)
@@ -478,20 +479,20 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return OP_OK
 
 /// The refill port is there.
-/obj/machinery/vending/proc/refill_port(datum/act/A)
+/obj/machinery/vending/proc/refill_port(datum/act/A) /*returns: path*/
 	return (refillable) ? null : MSG(vending/no_refill_port)
 
 /// The machine is bolted down.
-/obj/machinery/vending/proc/refill_secured(datum/act/A)
+/obj/machinery/vending/proc/refill_secured(datum/act/A) /*returns: path*/
 	return (anchored) ? null : MSG(vending/unsecured)
 
 /// The cartridge in hand is made for this kind of vendor.
-/obj/machinery/vending/proc/cartridge_fits(datum/act/op/A)
+/obj/machinery/vending/proc/cartridge_fits(datum/act/op/A) /*returns: path*/
 	var/obj/item/refill_cartridge/cart = A.held
 	return (istype(cart) && cart.can_refill(src)) ? null : MSG(vending/wrong_cartridge)
 
 /// The cartridge refills every product.
-/obj/machinery/vending/proc/refilled(datum/act/op/A)
+/obj/machinery/vending/proc/refilled(datum/act/op/A) as num
 	refill_inventory()
 	return OP_OK
 
@@ -509,37 +510,37 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 // ---- the window and the touch ----
 
 /// A touch that is shocked: an electrified vendor shocks whoever touches it, and a shock that lands opens nothing.
-/obj/machinery/vending/proc/shock_guard(datum/act/op/A)
+/obj/machinery/vending/proc/shock_guard(datum/act/op/A) as num
 	if(shock_live(src) && shock(A.actor, 100))
 		return OP_REFUSED
 	return OP_OK
 
 /// With the panel open the wires window opens beside the vendor's own.
-/obj/machinery/vending/proc/open_wires_beside_the_window(datum/act/op/A)
+/obj/machinery/vending/proc/open_wires_beside_the_window(datum/act/op/A) as num
 	wires_open(src, A.actor)
 	return OP_OK
 
 /// The touch is a bare hand (a hand with something in it is for the item's own use).
-/obj/machinery/vending/proc/bare_touch(datum/act/op/A)
+/obj/machinery/vending/proc/bare_touch(datum/act/op/A) as num
 	return isnull(A.held) // ALLOW(handlers): a matching condition of an op is asked in the op's own context (held item, arguments), which the engine passes
 
 /// An ID or cash held to the machine opens it (anything else it is given is for stocking).
-/obj/machinery/vending/proc/item_opens_window(datum/act/op/A)
+/obj/machinery/vending/proc/item_opens_window(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return !!(held.GetID() || istype(held, /obj/item/spacecash))
 
 /// The customer can use a window (awake, not restrained).
-/obj/machinery/vending/proc/customer_capable(datum/act/op/A)
+/obj/machinery/vending/proc/customer_capable(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	return (user.stat == CONSCIOUS && !user.restrained()) ? null : MSG(op/failed)
 
 /// The card the actor carries has the log access.
-/obj/machinery/vending/proc/log_access_ok(datum/act/op/A)
+/obj/machinery/vending/proc/log_access_ok(datum/act/op/A) /*returns: path*/
 	var/obj/item/card/id/card = A.actor?.GetIdCard()
 	return (!!card && (req_log_access in card.GetAccess())) ? null : MSG(vending/log_denied)
 
 /// The log button (a vendor that keeps a log, someone with its access): the log panel opens.
-/obj/machinery/vending/proc/check_logs_op(datum/act/op/A)
+/obj/machinery/vending/proc/check_logs_op(datum/act/op/A) as num
 	var/datum/vending_log_panel/panel = new(name, A.actor.name, log)
 	panel.tgui_interact(A.actor)
 	return OP_OK
@@ -551,7 +552,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 /obj/machinery/vending/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/list/data = list()
-	var/list/listed_products = list()
+	var/list/listed_products /*: list(list(text = null|num|text)) */ = list()
 
 	data["chargesMoney"] = has_prices ? TRUE : FALSE
 	for(var/key = 1 to length(product_records))
@@ -589,8 +590,9 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		var/obj/item/card/id/C = H.GetIdCard()
-		var/obj/item/spacecash/S = H.get_active_hand()
-		if(istype(S))
+		var/obj/item/held_item = H.get_active_hand()
+		if(istype(held_item, /obj/item/spacecash))
+			var/obj/item/spacecash/S = held_item
 			data["userMoney"] = S.worth
 			data["guestNotice"] = "Accepting [S.initial_name]. You have: [S.worth]₮."
 		else if(istype(C))
@@ -608,7 +610,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 // ---- vending ----
 
 /// The customer's ID gets them the product (or nothing is checked: an emagged vendor, a cut scanner wire, no access requirement).
-/obj/machinery/vending/proc/vend_access_ok(mob/user)
+/obj/machinery/vending/proc/vend_access_ok(mob/user) as num
 	return allowed(user) || emag_emagged(src) || !scan_id
 
 /// The product list entry the window key names, or null for a key that is not a listed product.
@@ -622,43 +624,43 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return R
 
 /// needs: the key names a product that is listed now.
-/obj/machinery/vending/proc/vend_listed(datum/act/op/A)
+/obj/machinery/vending/proc/vend_listed(datum/act/op/A) /*returns: path*/
 	return (!isnull(vend_record_of(A.args["vend"]))) ? null : MSG(vending/unavailable)
 
 /// needs: nothing is being vended.
-/obj/machinery/vending/proc/vend_idle(datum/act/op/A)
+/obj/machinery/vending/proc/vend_idle(datum/act/op/A) /*returns: path*/
 	return (vend_ready) ? null : MSG(vending/busy)
 
 /// needs: the service panel is shut.
-/obj/machinery/vending/proc/vend_shut(datum/act/op/A)
+/obj/machinery/vending/proc/vend_shut(datum/act/op/A) /*returns: path*/
 	return (!panel_open(src)) ? null : MSG(vending/panel_open)
 
 /// needs: the customer is let buy (ID access, an emagged vendor, a cut scanner wire, or no access requirement).
-/obj/machinery/vending/proc/vend_access_for_actor(datum/act/op/A)
+/obj/machinery/vending/proc/vend_access_for_actor(datum/act/op/A) /*returns: path*/
 	return (!!A.actor && vend_access_ok(A.actor)) ? null : MSG(vending/denied)
 
 /// needs: the product is on the shelf.
-/obj/machinery/vending/proc/vend_in_stock(datum/act/op/A)
+/obj/machinery/vending/proc/vend_in_stock(datum/act/op/A) /*returns: path*/
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	return (R?.get_amount() > 0) ? null : MSG(vending/unavailable)
 
 /// needs: a premium product has a coin in the slot.
-/obj/machinery/vending/proc/vend_coin_ready(datum/act/op/A)
+/obj/machinery/vending/proc/vend_coin_ready(datum/act/op/A) /*returns: path*/
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	return (!R || !(R.category & CAT_COIN) || !isnull(coin)) ? null : MSG(vending/need_coin)
 
 /// The price of the chosen product (RES_CREDITS: what the customer pays at the commit).
-/obj/machinery/vending/proc/vend_price(datum/act/op/A)
+/obj/machinery/vending/proc/vend_price(datum/act/op/A) as num
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	return R ? max(R.price, 0) : 0
 
 /// needs (with req_actor_kind: no law-bound unit buys a product that costs money): the chosen product is free.
-/obj/machinery/vending/proc/vend_is_free(datum/act/op/A)
+/obj/machinery/vending/proc/vend_is_free(datum/act/op/A) /*returns: path*/
 	return vend_price(A) <= 0 ? null : /datum/msg/req_failed
 
 /// needs: a product that costs money can be paid for here: the vendor account is up, and the customer has cash or a card.
 /// Why the customer cannot pay for the product, or null (a free product needs nothing).
-/obj/machinery/vending/proc/vend_payment_refusal(datum/act/op/A)
+/obj/machinery/vending/proc/vend_payment_refusal(datum/act/op/A) /*returns: path*/
 	if(vend_price(A) <= 0)
 		return null
 	if(!read_once(GLOB.vendor_account) || read_once(GLOB.vendor_account.suspended))
@@ -668,7 +670,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return null
 
 /// The card's account is protected by a PIN, the product costs money and no cash is held: the customer is asked for it.
-/obj/machinery/vending/proc/pin_wanted(datum/act/op/A)
+/obj/machinery/vending/proc/pin_wanted(datum/act/op/A) as num
 	var/datum/stored_item/vending_product/R = vend_record_of(A.args["vend"])
 	if(!R || R.price <= 0 || !isnull(vend_access_for_actor(A)))
 		return FALSE
@@ -676,7 +678,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 
 /// A human whose active hand holds no cash and whose card is of an account that wants its PIN. What the customer holds and wears is legacy mob state
 /// and the account registry is a registry: both are read when a purchase is chosen, never cached by a menu.
-/proc/customer_pays_by_pin_card(mob/user)
+/proc/customer_pays_by_pin_card(mob/user) as num
 	READS_FROM()
 	if(!ishuman(user))
 		return FALSE
@@ -687,19 +689,19 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	return istype(pin_card) && id_card_needs_pin(pin_card)
 
 /// The purchase is allowed and its price reserved (it is spent when this returns): the product is on its way.
-/obj/machinery/vending/proc/vend_started(datum/act/op/A, vend)
+/obj/machinery/vending/proc/vend_started(datum/act/op/A, vend) as num
 	start_vend(vend_record_of(vend), A.actor)
 	return OP_OK
 
 /// A purchase that was turned away for the lock or the payment: the screen flashes its refusal, and the lock beeps.
-/obj/machinery/vending/proc/vend_turned_away(datum/act/notice/A)
+/obj/machinery/vending/proc/vend_turned_away(datum/act/notice/A) as null
 	if(A.refusal in list(/datum/msg/vending/denied, /datum/msg/vending/no_account, /datum/msg/vending/no_payment))
 		flick("[icon_state]-deny", src)
 		if(A.refusal == /datum/msg/vending/denied)
 			play_sfx(src, SFX_MACHINES_DENIEDBEEP)
 
 /// One product goes out: the machine is busy until it lands, a premium product swallows the coin, the vendor thanks the customer.
-/obj/machinery/vending/proc/start_vend(datum/stored_item/vending_product/R, mob/user)
+/obj/machinery/vending/proc/start_vend(datum/stored_item/vending_product/R, mob/user) as null
 	set_vend_ready(FALSE) // One thing at a time!!
 	rel_set(src, nameof(currently_vending), R)
 	if(R.category & CAT_COIN)
@@ -712,7 +714,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	after(src, vend_delay, PROC_REF(finish_vend), key = "vend", with = list(R, user), keeps_dead = TRUE)
 
 /// A premium vend takes the coin (half the time a coin on a string is pulled back out first).
-/obj/machinery/vending/proc/swallow_coin(mob/user)
+/obj/machinery/vending/proc/swallow_coin(mob/user) as null
 	if(coin.string_attached && prob(50))
 		to_chat(user, span_notice("You successfully pull the coin out before \the [src] could swallow it."))
 		return
@@ -721,13 +723,13 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	consume(coin, user)
 	rel_take(src, nameof(coin))
 
-/obj/machinery/vending/proc/bonus_vend(datum/stored_item/vending_product/R)
+/obj/machinery/vending/proc/bonus_vend(datum/stored_item/vending_product/R) as null
 	if(R && R.get_product(get_turf(src)))
 		visible_message(span_infoplain(span_bold("\The [src]") + " clunks as it vends an additional item."))
 
 /// after() callback: R or user may have been deleted during the vend delay and arrive as null; the
 /// machine still resets (vend_ready) either way.
-/obj/machinery/vending/proc/finish_vend(datum/stored_item/vending_product/R, mob/user)
+/obj/machinery/vending/proc/finish_vend(datum/stored_item/vending_product/R, mob/user) as null
 	if(!R)
 		set_vend_ready(TRUE)
 		rel_clear(src, nameof(currently_vending))
@@ -750,12 +752,12 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	set_vend_ready(TRUE)
 	rel_clear(src, nameof(currently_vending))
 
-/obj/machinery/vending/proc/do_logging(datum/stored_item/vending_product/R, mob/user, vending = 0)
+/obj/machinery/vending/proc/do_logging(datum/stored_item/vending_product/R, mob/user, vending = 0 as num) as null
 	if(!R || !user)
 		return
 	if(user.GetIdCard())
 		var/obj/item/card/id/tempid = user.GetIdCard()
-		var/list/list_item = list()
+		var/list/list_item /*: list(null|text) */ = list()
 		if(vending)
 			list_item += "vend"
 		else
@@ -768,7 +770,7 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 // ---- timed work: electrified, shooting stock, pitching ----
 
 /// One pitch frame (every() runs it only while the vendor works and a player is near): a slogan, a frame in twenty, no more often than its delay.
-/obj/machinery/vending/proc/pitch_frame(datum/act/timer/A)
+/obj/machinery/vending/proc/pitch_frame(datum/act/timer/A) as null
 	//Pitch to the people!  Really sell it!
 	if((COOLDOWN_FINISHED(src, slogan_cooldown)) && length(slogan_list) && (!shut_up) && prob(5))
 		var/slogan = pick(slogan_list)
@@ -776,18 +778,18 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 		COOLDOWN_START(src, slogan_cooldown, slogan_delay)
 
 /// One shooting frame (every() runs it only while the vendor works and is told to shoot its stock).
-/obj/machinery/vending/proc/shoot_frame(datum/act/timer/A)
+/obj/machinery/vending/proc/shoot_frame(datum/act/timer/A) as null
 	if(prob(shoot_inventory_chance))
 		throw_item()
 
-/obj/machinery/vending/proc/speak(message)
+/obj/machinery/vending/proc/speak(message as text) as null
 	if(power_lost())
 		return
 
 	if(!message)
 		return
 
-	for(var/mob/O in hearers(src, null))
+	for(var/mob/O in exterior_hearers(src, null))
 		O.show_message(span_npc_say(span_name("\The [src]") + " beeps, \"[message]\""),2)
 	return
 
@@ -807,19 +809,29 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 	look.overlay("[base]-panel", when = panel_open(src))
 
 /// A malfunction dumps the stock of the first shelf onto the floor and breaks the vendor (one shelf, as it always has).
-/obj/machinery/vending/proc/malfunction()
+/obj/machinery/vending/proc/malfunction() as null
 	for(var/datum/stored_item/vending_product/R in product_records)
-		while(R.get_amount()>0)
-			R.get_product(loc)
+		// Return real stock immediately. Reserve larger counted shelves before
+		// breaking, so neither a second hit nor teardown can spend them again.
+		var/atom/drop = loc
+		if(!drop)
+			break
+		while(LAZYLEN(R.instances))
+			R.get_product(drop)
+		if(R.amount > 3 && isturf(drop))
+			R.spill_counted(drop)
+		else
+			while(R.amount > 0)
+				R.get_product(drop)
 		break
 
 	atom_break()
 	return
 
 //Somebody cut an important wire and now we're following a new definition of "pitch."
-/obj/machinery/vending/proc/throw_item(forced_target)
+/obj/machinery/vending/proc/throw_item(forced_target /*: /mob/living */) as num
 	var/obj/item/throw_item = null
-	var/mob/living/target = locate_in_list(view(7,src), /mob/living)
+	var/mob/living/target = locate_in_list(exterior_seen(7,src), /mob/living)
 	if(forced_target && isliving(forced_target))
 		target = forced_target
 
@@ -850,13 +862,13 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 // ---- the wires ----
 
 /// The vendor is told to shoot its stock, or to stop (the brand intelligence event): a hold of its own beside the throw wire's.
-/obj/machinery/vending/proc/set_shoot_inventory(on)
+/obj/machinery/vending/proc/set_shoot_inventory(on as num) as null
 	if(on)
 		hold(src, STAT_SHOOT_INVENTORY, null, SRC_ROUND_EVENT)
 	else
 		release(src, STAT_SHOOT_INVENTORY, SRC_ROUND_EVENT)
 
-/obj/machinery/vending/proc/wire_lights()
+/obj/machinery/vending/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The orange light is [shock_live(src) ? "on" : "off"].",
 		"The red light is [shoot_inventory ? "off" : "blinking"].",
@@ -864,16 +876,16 @@ PROC_SUMMARY(/proc/vending_catalog_load) // constant data read once from disk: n
 		"A [scan_id ? "purple" : "yellow"] light is on.")
 
 /// Reaching into a live vendor's wires shocks a carbon toucher instead.
-/obj/machinery/vending/proc/wire_touch_shocks(datum/act/A)
+/obj/machinery/vending/proc/wire_touch_shocks(datum/act/A) as num|text
 	var/datum/act/touch_wires/T = A
 	if(iscarbon(T.user) && shock_live(src) && shock(T.user, 100))
 		return OP_REFUSED
 	return HOOK_DECLINE
 
 /// The contraband wire cut hides the contraband again (mending does not show it).
-/obj/machinery/vending/proc/contraband_wire_cut(datum/act/A)
+/obj/machinery/vending/proc/contraband_wire_cut(datum/act/A) as null
 	set_categories(categories & ~CAT_HIDDEN)
 
 /// The contraband wire pulsed shows or hides the contraband.
-/obj/machinery/vending/proc/contraband_wire_pulsed(datum/act/A)
+/obj/machinery/vending/proc/contraband_wire_pulsed(datum/act/A) as null
 	set_categories(categories ^ CAT_HIDDEN)

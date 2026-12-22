@@ -5,7 +5,7 @@
 	var/alarmWhen   = 30 as num
 	var/next_meteor = 40 as num
 	var/waves = 1 as num
-	var/start_side
+	var/start_side as num|null
 	var/next_meteor_lower = 10 as num
 	var/next_meteor_upper = 20 as num
 
@@ -18,10 +18,11 @@
 /datum/event/meteor_wave/setup()
 	waves = (2 + rand(1, severity)) * severity
 	start_side = pick(GLOB.cardinal)
-	endWhen = worst_case_end()
+	set_endWhen(worst_case_end())
 
 /datum/event/meteor_wave/start()
-	affecting_z -= using_map.sealed_levels // Space levels only please!
+	if(affecting_z)
+		affecting_z -= using_map.sealed_levels // Space levels only please!
 	// fills gaps
 	for(var/obj/machinery/shield_gen/gen in REGISTRY_MEMBERS(REGISTRY_MACHINES))
 		gen.fill_diffused()
@@ -45,7 +46,7 @@
 	if(waves && activeFor >= next_meteor)
 		send_wave()
 
-/datum/event/meteor_wave/proc/send_wave()
+/datum/event/meteor_wave/proc/send_wave() as null
 	var/pick_side = prob(80) ? start_side : (prob(50) ? turn(start_side, 90) : turn(start_side, -90))
 
 	if(!affecting_z.len)
@@ -53,12 +54,12 @@
 	spawn_meteors(get_wave_size(), get_meteors(), pick_side, pick(affecting_z))
 	next_meteor += rand(next_meteor_lower, next_meteor_upper) / severity
 	waves--
-	endWhen = worst_case_end()
+	set_endWhen(worst_case_end())
 
-/datum/event/meteor_wave/proc/get_wave_size()
+/datum/event/meteor_wave/proc/get_wave_size() as num
 	return severity * rand(2,4) //Increase maximum multipler from 3 to 4.
 
-/datum/event/meteor_wave/proc/worst_case_end()
+/datum/event/meteor_wave/proc/worst_case_end() as num
 	return activeFor + ((30 / severity) * waves) + 10
 
 /datum/event/meteor_wave/end()
@@ -73,7 +74,7 @@
 			else
 				GLOB.command_announcement.Announce("\The [location_name()] has cleared the meteor shower", "Meteor Alert")
 
-/datum/event/meteor_wave/proc/get_meteors()
+/datum/event/meteor_wave/proc/get_meteors() as /list /*returns: list(path = num)*/
 	switch(severity)
 		if(EVENT_LEVEL_MAJOR)
 			return GLOB.meteors_major
@@ -82,7 +83,7 @@
 		else
 			return GLOB.meteors_minor
 
-GLOBAL_LIST_INIT(meteors_minor, list(
+GLOBAL_LIST_INIT(meteors_minor, list( //: list(path = num)
 	/obj/effect/meteor/medium     = 80,
 	/obj/effect/meteor/dust       = 30,
 	/obj/effect/meteor/irradiated = 30,
@@ -92,7 +93,7 @@ GLOBAL_LIST_INIT(meteors_minor, list(
 	///obj/effect/meteor/silver     = 10,
 ))
 
-GLOBAL_LIST_INIT(meteors_moderate, list(
+GLOBAL_LIST_INIT(meteors_moderate, list( //: list(path = num)
 	/obj/effect/meteor/medium     = 80,
 	/obj/effect/meteor/big        = 30,
 	/obj/effect/meteor/dust       = 30,
@@ -103,7 +104,7 @@ GLOBAL_LIST_INIT(meteors_moderate, list(
 	/obj/effect/meteor/emp        = 10,
 ))
 
-GLOBAL_LIST_INIT(meteors_major, list(
+GLOBAL_LIST_INIT(meteors_major, list( //: list(path = num)
 	/obj/effect/meteor/medium     = 80,
 	/obj/effect/meteor/big        = 30,
 	/obj/effect/meteor/dust       = 30,

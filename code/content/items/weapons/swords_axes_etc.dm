@@ -27,7 +27,7 @@ CAPABILITIES(/obj/item/melee/classic_baton)
 	configure(item_combat(force = 10))
 	configure(item_sounds(drop = SFX_ITEMS_DROP_CROWBAR, pickup = SFX_ITEMS_PICKUP_CROWBAR))
 
-/obj/item/melee/classic_baton/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/classic_baton/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if (CLUMSY_FAIL_CHANCE(user))
 		to_chat(user, span_warning("You club yourself over the head."))
 		user.status_at_least(STAT_WEAKENED, 3 * combat_of(src).force)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/melee/telebaton)
 	op("toggle", in_hand(), label("Extend or collapse baton"), then(PROC_REF(baton_toggled)))
 
 /// The native held-item activation preserves the complete equipment change.
-/obj/item/melee/telebaton/proc/baton_toggled(datum/act/op/A)
+/obj/item/melee/telebaton/proc/baton_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_on(!on)
 	if(on)
@@ -85,7 +85,7 @@ CAPABILITIES(/obj/item/melee/telebaton)
 
 	return OP_OK
 
-/obj/item/melee/telebaton/attack(mob/living/target, mob/living/user, target_zone, attack_modifier)
+/obj/item/melee/telebaton/attack(mob/living/target, mob/living/user, target_zone as text, attack_modifier as num)
 	if(on)
 		if(CLUMSY_FAIL_CHANCE(user))
 			to_chat(user, span_warning("You club yourself over the head."))

@@ -72,6 +72,7 @@ pub struct HeapCensus {
     rust_requested_live_bytes: Option<u64>,
     stage: String,
     owners: BTreeMap<String, OwnerReport>,
+    admission: Option<OwnerReport>,
     // Addresses stay private to this diagnostic, never become output identities.
     allocations: HashSet<usize>,
     file_mappings: HashSet<usize>,
@@ -111,6 +112,7 @@ impl HeapCensus {
             rust_requested_live_bytes,
             stage: stage.into(),
             owners: BTreeMap::new(),
+            admission: None,
             allocations: HashSet::new(),
             file_mappings: HashSet::new(),
             buffer_encounters: 0,
@@ -135,7 +137,26 @@ impl HeapCensus {
     ) -> bool {
         self.buffer(owner, pointer, payload, capacity)
     }
+    // Retention needs the allocation union and any unknowns, without building
+    // a named report and its explanatory strings for every unit.
+    fn for_admission() -> Self {
+        Self { admission: Some(OwnerReport::default()), ..Self::new(String::new()) }
+    }
+
+    fn admission_capacity(self, require_known_payload: bool) -> Option<usize> {
+        let total = self.admission?;
+        if !total.unknown.is_empty()
+            || (require_known_payload && total.unknown_capacity_payload_bytes != 0)
+        {
+            return None;
+        }
+        usize::try_from(total.unique_known_capacity_bytes).ok()
+    }
+
     fn owner(&mut self, name: &str) -> &mut OwnerReport {
+        if let Some(total) = &mut self.admission {
+            return total;
+        }
         if !self.owners.contains_key(name) {
             self.owners.insert(
                 name.into(),

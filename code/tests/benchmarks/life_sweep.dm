@@ -43,7 +43,7 @@
 		var/list/config = configs[name]
 		run_config(name, turfs, config[1], config[2], config[3], seconds)
 
-/datum/benchmark/life_sweep/proc/run_config(name, list/turfs, humans, busy_mice, idle_mice, seconds)
+/datum/benchmark/life_sweep/proc/run_config(name as text, list/turfs /*: list(/turf) */, humans, busy_mice, idle_mice, seconds as num) as null
 	var/list/mob/living/mobs = list()
 	var/living_count = 0
 	mark("[name]_before")

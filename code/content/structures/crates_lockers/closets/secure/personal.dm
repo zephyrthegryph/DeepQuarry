@@ -37,21 +37,21 @@ CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 	op("reset_lock", menu(inspect_only = TRUE), label("Reset Lock"), needs(req_capable(), req(PROC_REF(can_reset))), then(PROC_REF(lock_reset)))
 
 /// The held item is, or carries, an ID card.
-/obj/structure/closet/secure_closet/personal/proc/carries_id(datum/act/op/A)
+/obj/structure/closet/secure_closet/personal/proc/carries_id(datum/act/op/A) as num
 	return !!A.held?.GetID()
 
 /// The card has a name on it.
-/obj/structure/closet/secure_closet/personal/proc/card_has_name(datum/act/op/A)
+/obj/structure/closet/secure_closet/personal/proc/card_has_name(datum/act/op/A) /*returns: path*/
 	var/obj/item/card/id/I = A.held?.GetID()
 	return (!!I?.registered_name) ? null : /datum/msg/personal/blank_card
 
 /// The card may work the lock: the master access, an unowned locker or the owner's own card.
-/obj/structure/closet/secure_closet/personal/proc/card_may_swipe(datum/act/op/A)
+/obj/structure/closet/secure_closet/personal/proc/card_may_swipe(datum/act/op/A) /*returns: path*/
 	var/obj/item/card/id/I = A.held?.GetID()
 	return (allowed(A.actor) || !registered_name || (istype(I) && registered_name == I.registered_name)) ? null : /datum/msg/lock/denied
 
 /// A swipe: the master access, an unowned locker or the owner's own card works the lock, and the first card swiped claims it.
-/obj/structure/closet/secure_closet/personal/proc/card_swiped(datum/act/op/A)
+/obj/structure/closet/secure_closet/personal/proc/card_swiped(datum/act/op/A) as num
 	var/obj/item/card/id/I = A.held.GetID()
 	force_lock(!lock_locked(src))
 	if(!registered_name)
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 		desc = "Owned by [I.registered_name]."
 	return OP_OK
 
-/obj/structure/closet/secure_closet/personal/break_lock(mob/user, obj/item/emag_source, visual_feedback, audible_feedback)
+/obj/structure/closet/secure_closet/personal/break_lock(mob/user, obj/item/emag_source, visual_feedback as text, audible_feedback as text)
 	if(!broken)
 		set_broken(TRUE)
 		force_lock(FALSE)
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 		return 1
 
 /// An unlocked, owned locker that is not broken can be reset.
-/obj/structure/closet/secure_closet/personal/proc/can_reset(datum/act/A)
+/obj/structure/closet/secure_closet/personal/proc/can_reset(datum/act/A) /*returns: path*/
 	if(!lock_locked(src) && registered_name && !broken)
 		return null
 	if(lock_locked(src) || !registered_name)
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/structure/closet/secure_closet/personal)
 	return /datum/msg/secure_closet/broken
 
 /// Shuts it, locks it and forgets the owner.
-/obj/structure/closet/secure_closet/personal/proc/lock_reset(datum/act/op/A)
+/obj/structure/closet/secure_closet/personal/proc/lock_reset(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(opened)
 		if(!close())

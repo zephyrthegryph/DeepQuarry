@@ -8,13 +8,13 @@
 CAPABILITIES(/obj/item/antag_spawner)
 	owns_one(nameof(Q), /datum/ghost_query)
 
-/obj/item/antag_spawner/proc/spawn_antag(client/C, turf/T)
+/obj/item/antag_spawner/proc/spawn_antag(client/C, turf/T) as null
 	return
 
-/obj/item/antag_spawner/proc/equip_antag(mob/target)
+/obj/item/antag_spawner/proc/equip_antag(mob/target) as null
 	return
 
-/obj/item/antag_spawner/proc/request_player()
+/obj/item/antag_spawner/proc/request_player() as null
 	if(!ghost_query_type)
 		return
 	if(searching)
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/antag_spawner)
 	observe(Q, /datum/notice/ghost_query_complete, src, then(PROC_REF(get_winner)))
 	Q.query()
 
-/obj/item/antag_spawner/proc/get_winner(datum/act/notice/A)
+/obj/item/antag_spawner/proc/get_winner(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(Q && Q.candidates.len)
 		var/mob/observer/dead/D = Q.candidates[1]
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/item/antag_spawner)
 	rel_clear(src, nameof(Q)) //get rid of the query
 	return
 
-/obj/item/antag_spawner/proc/reset_search()
+/obj/item/antag_spawner/proc/reset_search() as null
 	searching = FALSE
 	return
 
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/item/antag_spawner/technomancer_apprentice)
 	op("activate", in_hand(), then(PROC_REF(activated)))
 
 /// The original held activation feedback and its downstream behavior.
-/obj/item/antag_spawner/technomancer_apprentice/proc/activated(datum/act/op/A)
+/obj/item/antag_spawner/technomancer_apprentice/proc/activated(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Teleporter attempting to lock on to your apprentice."))
 	request_player()
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/antag_spawner/technomancer_apprentice)
 
 	after(src, 0.1 SECONDS, PROC_REF(finish_technomancer_spawn), with = list(H), keeps_dead = TRUE)
 
-/obj/item/antag_spawner/technomancer_apprentice/proc/finish_technomancer_spawn(mob/living/carbon/human/H)
+/obj/item/antag_spawner/technomancer_apprentice/proc/finish_technomancer_spawn(mob/living/carbon/human/H) as null
 	if(!QDELETED(H))
 		antag_technomancers().add_antagonist(H.mind, 0, 1, 0, 0, 0)
 		equip_antag(H)
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/antag_spawner/syndicate_drone)
 	op("activate", in_hand(), then(PROC_REF(activated)))
 
 /// The original held activation feedback and its downstream behavior.
-/obj/item/antag_spawner/syndicate_drone/proc/activated(datum/act/op/A)
+/obj/item/antag_spawner/syndicate_drone/proc/activated(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Teleporter attempting to lock on to an available unit."))
 	request_player()
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/antag_spawner/syndicate_drone)
 
 	after(src, 0.1 SECONDS, PROC_REF(finish_drone_spawn), with = list(R), keeps_dead = TRUE)
 
-/obj/item/antag_spawner/syndicate_drone/proc/finish_drone_spawn(mob/living/silicon/robot/R)
+/obj/item/antag_spawner/syndicate_drone/proc/finish_drone_spawn(mob/living/silicon/robot/R) as null
 	if(!QDELETED(R))
 		antag_mercs().add_antagonist(R.mind, FALSE, TRUE, FALSE, FALSE, FALSE)
 	consume(src, R)

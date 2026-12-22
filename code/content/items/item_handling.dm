@@ -14,7 +14,7 @@
 
 STATIC_ENTRY(item_handling)
 
-/proc/item_handling(center_x = null, center_y = null, randpixel = null, preserve = null, no_attack_log = null, no_random_knockdown = null, zoom_name = null, cavity_implantable = null) as /datum/entry
+/proc/item_handling(center_x = null as num, center_y = null as num, randpixel = null as num, preserve = null as num, no_attack_log = null as num, no_random_knockdown = null as num, zoom_name = null as text, cavity_implantable = null as num) as /datum/entry
 	return entry_make(ENTRY_ITEM_HANDLING, null, list("center_x" = center_x, "center_y" = center_y, "randpixel" = randpixel, "preserve" = preserve, "no_attack_log" = no_attack_log, "no_random_knockdown" = no_random_knockdown, "zoom_name" = zoom_name, "cavity_implantable" = cavity_implantable))
 
 /datum/type_trait/item_handling
@@ -24,7 +24,7 @@ STATIC_ENTRY(item_handling)
 	var/preserve = 0 as num
 	var/no_attack_log = 0 as num
 	var/no_random_knockdown = FALSE as num
-	var/zoom_name = null
+	var/zoom_name = null //: text|null
 	var/cavity_implantable = TRUE as num
 
 /datum/type_trait/item_handling/copy_values(datum/type_trait/item_handling/into)
@@ -51,46 +51,46 @@ READS_AS(/proc/handling_of, ITEM_HANDLING_KEY)
 	return type_trait_of(holder, ENTRY_ITEM_HANDLING)
 
 /// What a type declares (no instance): the old initial().
-/proc/handling_of_type(type) as /datum/type_trait/item_handling
+/proc/handling_of_type(type /*: path */) as /datum/type_trait/item_handling
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_ITEM_HANDLING)
 
-/obj/item/proc/set_center_of_mass_x(value)
+/obj/item/proc/set_center_of_mass_x(value as num) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "center_x", value)
 
-/obj/item/proc/set_center_of_mass_y(value)
+/obj/item/proc/set_center_of_mass_y(value as num) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "center_y", value)
 
-/obj/item/proc/set_randpixel(value)
+/obj/item/proc/set_randpixel(value as num) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "randpixel", value)
 
-/obj/item/proc/set_preserve_item(value)
+/obj/item/proc/set_preserve_item(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "preserve", value)
 
-/obj/item/proc/set_no_attack_log(value)
+/obj/item/proc/set_no_attack_log(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "no_attack_log", value)
 
-/obj/item/proc/set_no_random_knockdown(value)
+/obj/item/proc/set_no_random_knockdown(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "no_random_knockdown", value)
 
-/obj/item/proc/set_zoomdevicename(value)
+/obj/item/proc/set_zoomdevicename(value /*: text */) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "zoom_name", value)
 
-/obj/item/proc/set_cavity_implantable(value)
+/obj/item/proc/set_cavity_implantable(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_HANDLING, "cavity_implantable", value)
 
 /// The range of this item's random pixel offset (what a PIXEL_JITTER(PROC_REF(randpixel_range)) roll reads).
-/obj/item/proc/randpixel_range()
+/obj/item/proc/randpixel_range() as num
 	return handling_of(src).randpixel
 
 /// The native MouseDrop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm).
 /// A type whose worn copy is dragged onto a hand slot declares `drag_onto(PROC_REF(drag_to_hand_input))`.
-/obj/item/proc/drag_to_hand_input(datum/act/input/A)
+/obj/item/proc/drag_to_hand_input(datum/act/input/A) as text
 	if(!handle_inventory_drop(A.actor, A.over))
 		return INPUT_FALLTHROUGH
 
 /// Dragging the worn item onto a hand slot takes it off into that hand. Returns TRUE when the drag is consumed, FALSE to let the default drag handling run.
-/obj/item/proc/handle_inventory_drop(mob/user, obj/over_object)
+/obj/item/proc/handle_inventory_drop(mob/user, obj/over_object) as num
 	if(!canremove)
 		return TRUE
 

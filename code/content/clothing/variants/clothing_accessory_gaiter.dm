@@ -1,6 +1,6 @@
 // Auto-generated. 8 variants of /obj/item/clothing/accessory/gaiter.
 
-GLOBAL_LIST_INIT(variants_accessory_gaiter, list(
+GLOBAL_LIST_INIT(variants_accessory_gaiter, list( //: list(text = list(text = text))
 	"tan" = list("name" = "tan neck gaiter", "icon_state" = "gaiter_tan"),
 	"gray" = list("name" = "gray neck gaiter", "icon_state" = "gaiter_gray"),
 	"green" = list("name" = "green neck gaiter", "icon_state" = "gaiter_green"),
@@ -23,5 +23,5 @@ CAPABILITIES(/obj/item/clothing/accessory/gaiter)
 	op("gaiter_adjust_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Adjust"), then(PROC_REF(gaiter_adjust_self)))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/accessory/gaiter/proc/variant_table()
+/obj/item/clothing/accessory/gaiter/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_accessory_gaiter

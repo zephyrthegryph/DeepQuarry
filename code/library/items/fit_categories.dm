@@ -4,8 +4,8 @@
 
 
 /// FIT_X -> list(bodytypes, exclusive). A static table (read while type tables compile, before globals are made).
-/proc/fit_category_row(category)
-	var/static/list/rows = list(
+/proc/fit_category_row(category as text) as /list /*returns: list(list(text)|num)*/
+	var/static/list/rows /*: list(text = list(list(text)|num)) */ = list(
 		FIT_REFIT_ALL_BUT_TESHARI_AND_VOX = list(list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_SHADEKIN), FALSE),
 		FIT_REFIT_ALL_BUT_TESHARI = list(list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_VOX, SPECIES_SHADEKIN), FALSE),
 		FIT_REFIT_ALL = list(list(SPECIES_HUMAN, SPECIES_SKRELL, SPECIES_RAPALA, SPECIES_VASILISSAN, SPECIES_ALRAUNE, SPECIES_PROMETHEAN, SPECIES_UNATHI, SPECIES_XENOHYBRID, SPECIES_TAJARAN, SPECIES_XENOCHIMERA, SPECIES_VULPKANIN, SPECIES_ZORREN_HIGH, SPECIES_FENNEC, SPECIES_SERGAL, SPECIES_NEVREAN, SPECIES_TESHARI, SPECIES_VOX, SPECIES_SHADEKIN), FALSE),
@@ -40,15 +40,15 @@
 	return rows[category]
 
 /// Replaces this item's fit with category `category` (refit tools, refit_for_species()).
-/obj/item/proc/restrict_fit_category(category)
-	var/list/row = fit_category_row(category)
+/obj/item/proc/restrict_fit_category(category as text) as null
+	var/list/row /*: list(list(text)|num) */ = fit_category_row(category)
 	if(!row)
 		CRASH("restrict_fit_category(): unknown fit category [category]")
 	restrict_fit(row[2] ? list("exclude") + row[1] : row[1])
 
 /// fits_category(FIT_X, because =): the wearer's bodytype fits the category (code/library/items/fit_categories.dm).
-/proc/fits_category(category, because = null)
-	var/list/row = fit_category_row(category)
+/proc/fits_category(category as text, because = null) as /datum/entry/part
+	var/list/row /*: list(list(text)|num) */ = fit_category_row(category)
 	if(!row)
 		CRASH("fits_category(): unknown fit category [category]")
 	return fits(row[1], exclude = row[2], because = because)

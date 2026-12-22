@@ -17,13 +17,13 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	op("load_sheets", ai(), wait(1.5 SECONDS, repeats = proc_value(PROC_REF(sheets_more)), after_step = PROC_REF(sheet_loaded)), on_interrupt(PROC_REF(sheets_done)), then(PROC_REF(sheets_done)))
 	op("use_crowbar", tool(TOOL_CROWBAR), wait(0), then(PROC_REF(crowbar_used)))
 
-/obj/item/gun/magnetic/matfed/proc/update_rating_mod()
+/obj/item/gun/magnetic/matfed/proc/update_rating_mod() as null
 	if(capacitor && manipulator)
 		rating_modifier = capacitor.get_rating() + manipulator.get_rating()
 	else
 		rating_modifier = FALSE
 
-/obj/item/gun/magnetic/matfed/proc/configure_initial_ratings()
+/obj/item/gun/magnetic/matfed/proc/configure_initial_ratings() as null
 	if(manipulator)
 		mat_cost = initial(mat_cost) / (2*manipulator.rating)
 	update_rating_mod()
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	else
 		return span_warning("It\'s out of [ammo_material]!")
 
-/obj/item/gun/magnetic/matfed/proc/crowbar_used(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	update_rating_mod()
@@ -72,15 +72,15 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	update_rating_mod()
 	return OP_OK
 
-/obj/item/gun/magnetic/matfed/proc/can_load_sheet(obj/item/stack/material/M)
+/obj/item/gun/magnetic/matfed/proc/can_load_sheet(obj/item/stack/material/M) as num
 	return mat_storage + SHEET_MATERIAL_AMOUNT <= max_mat_storage && M?.get_amount()
 
 /// Another sheet follows while the gun has room and the stack has one.
-/obj/item/gun/magnetic/matfed/proc/sheets_more(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/proc/sheets_more(datum/act/op/A) as num
 	return can_load_sheet(A.held)
 
 /// One sheet loaded per lap (the stack is cleaned up in sheets_done: a stack deleted mid-series would end the op as target gone).
-/obj/item/gun/magnetic/matfed/proc/sheet_loaded(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/proc/sheet_loaded(datum/act/op/A) as null
 	var/obj/item/stack/material/sheets = A.held
 	if(!can_load_sheet(sheets))
 		return
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 	play_sfx(src, SFX_EFFECTS_PHASEIN, 0.15)
 	sheets.set_amount(sheets.get_amount() - 1, TRUE)
 
-/obj/item/gun/magnetic/matfed/proc/sheets_done(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/proc/sheets_done(datum/act/op/A) as null
 	loading = FALSE
 	var/mob/user = A.actor
 	var/obj/item/stack/material/sheets = A.held
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed)
 #define GEN_IDLE 1
 #define GEN_ACTIVE 2
 
-/obj/item/gun/magnetic/matfed/phoronbore/get_mechanics_info(list/additional_information)
+/obj/item/gun/magnetic/matfed/phoronbore/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The projectile travels six tiles before dissipating, excavating mineral walls as it does so. \
 	It is reloaded with phoron sheets or ore, and has a togglable generator that can recharge the power cell using stored phoron.") + additional_information)
 
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 
 
 
-/obj/item/gun/magnetic/matfed/phoronbore/ui_action_click(mob/user, actiontype)
+/obj/item/gun/magnetic/matfed/phoronbore/ui_action_click(mob/user, actiontype /*: path */)
 	toggle_generator(user)
 
 /// The bore also steps while its
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 			capacitor.use(capacitor.charge * 0.05)
 
 
-/obj/item/gun/magnetic/matfed/phoronbore/proc/generator_generate()
+/obj/item/gun/magnetic/matfed/phoronbore/proc/generator_generate() as null
 	var/fuel_used = generator_state == GEN_IDLE ? 5 : 25
 	var/power_made = fuel_used * 800 * CELLRATE //20kW when active, same power as a pacman on setting one, but less efficient because compact and portable
 	if(cell)
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	if(T)
 		T.assume_gas(GAS_CO2, fuel_used * 0.01, T0C+200)
 
-/obj/item/gun/magnetic/matfed/phoronbore/proc/toggle_generator(mob/living/user)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/toggle_generator(mob/living/user) as null
 	if(!generator_state && !mat_storage)
 		to_chat(user, span_notice("\The [src] has no fuel!"))
 		return
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 		set_generator_state(GEN_OFF)
 
 /// Pulls the cord (2 seconds a pull) until the motor starts.
-/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_cord(mob/living/user, pulls)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_cord(mob/living/user, pulls as num) as null
 	if(pulls > 0)
 		play_sfx(src, SFX_ITEMS_SMALL_MOTOR_MOTOR_PULL_ATTEMPT)
 		var/datum/op_result/pulling = perform_op(user, src, "pull_cord", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("pulls" = pulls))
@@ -275,22 +275,22 @@ CAPABILITIES(/obj/item/gun/magnetic/matfed/phoronbore)
 	start_motor()
 
 /// Another pull follows until the pulls this start needs are done.
-/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_more(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_more(datum/act/op/A) as num
 	return A.laps() < A.arg("pulls")
 
 /// One pull done; the next one is heard as it starts.
-/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_lap(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_lap(datum/act/op/A) as null
 	if(A.laps() < A.arg("pulls"))
 		play_sfx(src, SFX_ITEMS_SMALL_MOTOR_MOTOR_PULL_ATTEMPT)
 
-/obj/item/gun/magnetic/matfed/phoronbore/proc/start_motor(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/start_motor(datum/act/op/A) as null
 	soundloop.start()
 	COOLDOWN_START(src, stop_lockout_cooldown, 3 SECONDS)
 	cell?.use(100)
 	audible_message(span_notice("\The [src] starts chugging."),span_notice("A motor noise starts up."), runemessage = "whirr")
 	set_generator_state(GEN_IDLE)
 
-/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_abandoned(datum/act/op/A)
+/obj/item/gun/magnetic/matfed/phoronbore/proc/pull_abandoned(datum/act/op/A) as null
 	set_generator_state(GEN_OFF)
 
 /obj/item/gun/magnetic/matfed/phoronbore/loaded

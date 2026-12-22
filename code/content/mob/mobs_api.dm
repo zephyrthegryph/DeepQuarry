@@ -2,7 +2,7 @@
 //
 //   SSmobs.report_death(mob)   queue a living mob's death for the death table and check the round's win condition
 
-/datum/system/mobs/proc/report_death(mob/living/L)
+/datum/system/mobs/proc/report_death(mob/living/L) as null
 	if(!L)
 		return
 	if(!L.key || !L.mind)
@@ -18,7 +18,7 @@
 	var/area/placeofdeath = get_area(L)
 	var/podname = placeofdeath ? placeofdeath.name : "Unknown area"
 
-	var/list/attacker = L.last_attacker_record()
+	var/list/attacker /*: list(text) */ = L.last_attacker_record()
 	var/laname = attacker[1]
 	var/lakey = attacker[2]
 
@@ -45,13 +45,13 @@
 	return STATE_REF(src, attacker, lastattacker)
 
 /// Records who last struck this mob: the weak handle, plus their name and key as text so a death record still names an attacker who is gone.
-/mob/proc/note_attacker(mob/attacker)
+/mob/proc/note_attacker(mob/attacker) as null
 	STATE_REF_SET(src, attacker, lastattacker, attacker)
 	STATE_SET(src, attacker, lastattacker_name, attacker?.real_name)
 	STATE_SET(src, attacker, lastattacker_key, attacker?.key)
 
 /// The last attacker's name and key for the death record: the live mob's, else what was noted when they struck.
-/mob/proc/last_attacker_record()
+/mob/proc/last_attacker_record() as /list /*returns: list(text)*/
 	var/mob/attacker = lastattacker()
 	if(istype(attacker))
 		return list(attacker.real_name, attacker.key)

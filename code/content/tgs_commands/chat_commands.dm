@@ -3,7 +3,7 @@
 	help_text = "Shows the current production server status"
 	admin_only = FALSE
 
-/datum/tgs_chat_command/status/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/status/Run(datum/tgs_chat_user/sender, params as text)
 	var/counts = 0
 	var/afks = 0
 	var/active = 0
@@ -29,7 +29,7 @@
 	help_text = "Shows the current production server status"
 	admin_only = FALSE
 
-/datum/tgs_chat_command/parsetest/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/parsetest/Run(datum/tgs_chat_user/sender, params as text)
 	return new /datum/tgs_message_content("```You passed:[params]```")
 
 /datum/tgs_chat_command/staffwho
@@ -37,13 +37,13 @@
 	help_text = "Shows the current online staff count"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/staffwho/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/staffwho/Run(datum/tgs_chat_user/sender, params as text)
 	var/message = "Current online staff:\n"
 
-	var/list/admin_keys = list()
-	var/list/mod_keys = list()
-	var/list/dev_keys = list()
-	var/list/other_keys = list()
+	var/list/admin_keys /*: list(text) */ = list()
+	var/list/mod_keys /*: list(text) */ = list()
+	var/list/dev_keys /*: list(text) */ = list()
+	var/list/other_keys /*: list(text) */ = list()
 
 	var/count = 0
 
@@ -89,17 +89,18 @@
 // so it is held here until the reply is sent.
 
 /// Senders of commands waiting on a read, key -> sender (a declared keyed relation of GLOB), and when each started.
-GLOBAL_ALIST_EMPTY(tgs_waiting_senders)
-GLOBAL_ALIST_EMPTY(tgs_waiting_started)
-GLOBAL_VAR_INIT(tgs_waiting_seq, 0)
+GLOBAL_ALIST_EMPTY(tgs_waiting_senders) //: alist(text = /datum/tgs_chat_user)
+GLOBAL_ALIST_EMPTY(tgs_waiting_started) //: alist(text = null|num)
+GLOBAL_VAR_INIT(tgs_waiting_seq, 0) //: num|null
 
 /// Drops one waiting command's sender and its start time.
-/proc/tgs_waiting_release(key)
+/proc/tgs_waiting_release(key as text) as null
 	rel_add(GLOB, nameof(GLOB.tgs_waiting_senders), null, key)
-	GLOB.tgs_waiting_started -= key
+	if(GLOB.tgs_waiting_started)
+		GLOB.tgs_waiting_started -= key
 
 /// Holds `sender` while this command's read is out; returns the key its callback finds the sender by.
-/datum/tgs_chat_command/proc/tgs_hold_sender(datum/tgs_chat_user/sender)
+/datum/tgs_chat_command/proc/tgs_hold_sender(datum/tgs_chat_user/sender) as text
 	for(var/stale in GLOB.tgs_waiting_started) // a read dropped on the way never collects its sender
 		if(TIME_NOW(CLOCK_WORLD) - GLOB.tgs_waiting_started[stale] > 10 MINUTES)
 			tgs_waiting_release(stale)
@@ -109,11 +110,11 @@ GLOBAL_VAR_INIT(tgs_waiting_seq, 0)
 	return key
 
 /// The sender held under `key`, or null (the hold was dropped).
-/datum/tgs_chat_command/proc/tgs_held_sender(key)
+/datum/tgs_chat_command/proc/tgs_held_sender(key as text) as /datum/tgs_chat_user
 	return GLOB.tgs_waiting_senders[key]
 
 /// Sends `reply` (text or a tgs_message_content) to the channel the held command came from, and lets the sender go.
-/datum/tgs_chat_command/proc/tgs_reply_when_ready(key, reply)
+/datum/tgs_chat_command/proc/tgs_reply_when_ready(key as text, reply /*: /datum/tgs_message_content|text */) as null
 	var/datum/tgs_chat_user/sender = GLOB.tgs_waiting_senders[key]
 	tgs_waiting_release(key)
 	if(!sender || isnull(reply))
@@ -121,23 +122,23 @@ GLOBAL_VAR_INIT(tgs_waiting_seq, 0)
 	var/datum/tgs_message_content/message = istext(reply) ? new /datum/tgs_message_content(reply) : reply
 	world.TgsChatBroadcast(message, sender.channel ? list(sender.channel) : null)
 
-GLOBAL_LIST_EMPTY(pending_discord_registrations)
+GLOBAL_LIST_EMPTY(pending_discord_registrations) //: list(record(ckey = text, id = num|text, time = num))
 /datum/tgs_chat_command/register
 	name = "register"
 	help_text = "Registers your chat username with your Byond username"
 	admin_only = FALSE
 
-/datum/tgs_chat_command/register/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/register/Run(datum/tgs_chat_user/sender, params as text)
 	// Try to find if that ID is registered to someone already
 	var/key = tgs_hold_sender(sender)
 	sql_ask(src, "SELECT discord_id FROM erro_player WHERE discord_id = :discord_id", list("discord_id" = sender.id), PROC_REF(register_id_checked), key, params)
 	return null
 
-/datum/tgs_chat_command/register/proc/register_id_checked(list/result, error, key, params)
+/datum/tgs_chat_command/register/proc/register_id_checked(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, params as text) as null
 	var/datum/tgs_chat_user/sender = tgs_held_sender(key)
 	if(!sender)
 		return
-	var/list/registered_rows = sql_answer_rows(result, error, "discord register: id lookup")
+	var/list/registered_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "discord register: id lookup")
 	if(length(registered_rows))
 		tgs_reply_when_ready(key, "[sender.friendly_name], your Discord ID is already registered to a Byond username. Please contact an administrator if you changed your Byond username or Discord ID.")
 		return
@@ -162,11 +163,11 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 
 	sql_ask(src, "SELECT discord_id FROM erro_player WHERE ckey = :ckey", list("ckey" = key_to_find), PROC_REF(register_player_checked), key, key_to_find)
 
-/datum/tgs_chat_command/register/proc/register_player_checked(list/result, error, key, key_to_find)
+/datum/tgs_chat_command/register/proc/register_player_checked(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, key_to_find as text) as null
 	var/datum/tgs_chat_user/sender = tgs_held_sender(key)
 	if(!sender)
 		return
-	var/list/player_rows = sql_answer_rows(result, error, "discord register: player lookup for [key_to_find]")
+	var/list/player_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "discord register: player lookup for [key_to_find]")
 
 	// We somehow found their client, BUT they don't exist in the database
 	if(!length(player_rows))
@@ -174,7 +175,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 		return
 
 	// We found them in the database, AND they already have a discord ID assigned
-	var/list/player_row = player_rows[1]
+	var/list/player_row /*: list(list(num)|null|num|text) */ = player_rows[1]
 	if(player_row[1])
 		tgs_reply_when_ready(key, "[sender.friendly_name], it appears you've already registered your chat and game IDs. If you've changed game or chat usernames, please contact an administrator for help.")
 		return
@@ -207,7 +208,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "babies first TGS command"
 	admin_only = FALSE
 
-/datum/tgs_chat_command/coinflip/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/coinflip/Run(datum/tgs_chat_user/sender, params as text)
 	var/x
 	if(params != "tails" && params != "heads")
 		return "```You need to guess!\n either heads or tails!```"
@@ -233,7 +234,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "Shows the current crew manifest"
 	admin_only = FALSE
 
-/proc/ManifestToHtml()
+/proc/ManifestToHtml() as null
 	var/html = ""
 	if(GLOB.data_core)
 		html = GLOB.data_core.get_manifest(FALSE,TRUE,snowflake = TRUE)
@@ -241,13 +242,13 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 		html = span_bold("ERROR: NO DATACORE") //Could make the error more fancy later
 	rustg_file_write(html,"[CONFIG_GET(string/nodebot_location)]\\html.html")
 
-/datum/tgs_chat_command/manifest/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/manifest/Run(datum/tgs_chat_user/sender, params as text)
 	if(CONFIG_GET(flag/nodebot_enabled))
 		ManifestToHtml()
 		return "http://manifest.chompstation13.net/"
 	else
 		var/outp = "Crew Manifest:"
-		var/list/total = list()
+		var/list/total /*: list(text) */ = list()
 		if(GLOB.data_core)
 			GLOB.data_core.get_manifest_list()
 		for(var/list/item in GLOB.PDA_Manifest)
@@ -265,7 +266,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "Pings the discord associated with the associated ckey"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/discordping/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/discordping/Run(datum/tgs_chat_user/sender, params as text)
 	var/key_to_find = "[ckey(params)]"
 
 	// They didn't provide anything worth looking up.
@@ -276,18 +277,18 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	sql_ask(src, "SELECT discord_id FROM erro_player WHERE ckey = :t_ckey", list("t_ckey" = key_to_find), PROC_REF(discordping_found), key, key_to_find)
 	return null
 
-/datum/tgs_chat_command/discordping/proc/discordping_found(list/result, error, key, key_to_find)
+/datum/tgs_chat_command/discordping/proc/discordping_found(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, key_to_find as text) as null
 	var/datum/tgs_chat_user/sender = tgs_held_sender(key)
 	if(!sender)
 		return
 	tgs_reply_when_ready(key, discordping_reply(sender, key_to_find, sql_answer_rows(result, error, "discord ping: lookup for [key_to_find]")))
 
 /// The reply to a discordping: the ckey's discord, or why there is none.
-/datum/tgs_chat_command/discordping/proc/discordping_reply(datum/tgs_chat_user/sender, key_to_find, list/ckey_rows) as text
+/datum/tgs_chat_command/discordping/proc/discordping_reply(datum/tgs_chat_user/sender, key_to_find as text, list/ckey_rows /*: list(list(num|text|list(num)|null)) */) as text
 	if(!length(ckey_rows))
 		return "[sender.friendly_name], the server's database is either not responding or there's no such ckey in the database."
 
-	var/list/ckey_row = ckey_rows[1]
+	var/list/ckey_row /*: list(list(num)|null|num|text) */ = ckey_rows[1]
 	if(!ckey_row[1])
 		return "[sender.friendly_name], [key_to_find] is in the database, but has no discord ID associated with them."
 	var/discord_id = ckey_row[1]
@@ -298,7 +299,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "Finds the key associated with a discord id"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/getkey/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/getkey/Run(datum/tgs_chat_user/sender, params as text)
 	if(!params)
 		return "[sender.friendly_name], you need to provide a Discord ID at the end of the command. To obtain someone's Discord ID, you need to enable developer mode on discord, and then right click on their name and click Copy ID."
 
@@ -306,18 +307,18 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	sql_ask(src, "SELECT ckey FROM erro_player WHERE discord_id = :t_discord", list("t_discord" = params), PROC_REF(getkey_found), key, params)
 	return null
 
-/datum/tgs_chat_command/getkey/proc/getkey_found(list/result, error, key, params)
+/datum/tgs_chat_command/getkey/proc/getkey_found(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, params as text) as null
 	var/datum/tgs_chat_user/sender = tgs_held_sender(key)
 	if(!sender)
 		return
 	tgs_reply_when_ready(key, getkey_reply(sender, params, sql_answer_rows(result, error, "discord getkey: lookup for [params]")))
 
 /// The reply to a getkey: the ckey of the discord id, or why there is none.
-/datum/tgs_chat_command/getkey/proc/getkey_reply(datum/tgs_chat_user/sender, params, list/discord_rows) as text
+/datum/tgs_chat_command/getkey/proc/getkey_reply(datum/tgs_chat_user/sender, params as text, list/discord_rows /*: list(list(num|text|list(num)|null)) */) as text
 	if(!length(discord_rows))
 		return "[sender.friendly_name], the server's database is either not responding or there's no such Discord ID in the database."
 
-	var/list/discord_row = discord_rows[1]
+	var/list/discord_row /*: list(list(num)|null|num|text) */ = discord_rows[1]
 	var/user_key = discord_row[1]
 	return "<@[params]>'s ckey is [user_key]"
 
@@ -326,7 +327,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "vore"
 	admin_only = FALSE
 
-/datum/tgs_chat_command/vore/Run(datum/tgs_chat_user/sender, params)
+/datum/tgs_chat_command/vore/Run(datum/tgs_chat_user/sender, params as text)
 	return "vore"
 
 // - FAX
@@ -335,8 +336,8 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "Reads a fax with specified faxid"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/readfax/Run(sender, params)
-	var/list/all_params = splittext(params, " ")
+/datum/tgs_chat_command/readfax/Run(sender /*: /datum/tgs_chat_user */, params as text)
+	var/list/all_params /*: list(text) */ = splittext(params, " ")
 	if(!LAZYLEN(all_params))
 		return "```Invalid command, missing fax id```"
 	var/faxid = all_params[1]
@@ -351,8 +352,8 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "allows admins to reply to open tickets. Usage: ticket id \[reply, reject, icissue, close, resolve, handle, reopen\] message"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/ticketreply/Run(datum/tgs_chat_user/sender, params)
-	var/list/message_as_list = splittext(params, " ")
+/datum/tgs_chat_command/ticketreply/Run(datum/tgs_chat_user/sender, params as text)
+	var/list/message_as_list /*: list(text) */ = splittext(params, " ")
 	if(!LAZYLEN(message_as_list))
 		return "```Invalid command usage: ticket id \[reply, reject, icissue, close, resolve, handle, reopen\] message```"
 
@@ -414,8 +415,8 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "allows admins to remotely smite players. Usage: smite \[bsa, lightning, pie, gib, dust\] name"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/remote_smite/Run(datum/tgs_chat_user/sender, params)
-	var/list/message_as_list = splittext(params, " ")
+/datum/tgs_chat_command/remote_smite/Run(datum/tgs_chat_user/sender, params as text)
+	var/list/message_as_list /*: list(text) */ = splittext(params, " ")
 	if(!LAZYLEN(message_as_list))
 		return "```Invalid command usage: smite \[bsa, lightning, pie, gib, dust\] name```"
 	var/smite_name = message_as_list[1]
@@ -463,8 +464,8 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	help_text = "allows the management of player whitelists.\nUsage: whitelist \[add, remove, list\] \[job, species, language, robot\] <ckey> (role)"
 	admin_only = TRUE
 
-/datum/tgs_chat_command/whitelist/Run(datum/tgs_chat_user/sender, params)
-	var/list/message_as_list = splittext(params, " ")
+/datum/tgs_chat_command/whitelist/Run(datum/tgs_chat_user/sender, params as text)
+	var/list/message_as_list /*: list(text) */ = splittext(params, " ")
 	var/datum/tgs_message_content/message = new("Invalid return message.")
 
 	// Check if the command is valid
@@ -482,11 +483,11 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 		return message
 
 	if(action == "help")
-		var/list/whitelist_jobs = list()
+		var/list/whitelist_jobs /*: list(text) */ = list()
 		for(var/datum/job/our_job in job_occupations())
 			if(our_job.whitelist_only)
 				whitelist_jobs += our_job.title
-		var/list/whitelisted_language = list()
+		var/list/whitelisted_language /*: list(text) */ = list()
 		for(var/language, value in GLOB.all_languages)
 			var/datum/language/current_lang = value
 			if(current_lang.flags & WHITELISTED)
@@ -579,7 +580,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	return message
 
 /// A whitelist add or remove was written (or refused): the list is updated, the player told and the admins notified.
-/datum/tgs_chat_command/whitelist/proc/whitelist_edit_done(list/result, error, key, action, kind, ckey, role)
+/datum/tgs_chat_command/whitelist/proc/whitelist_edit_done(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, action as text, kind as text, ckey as text, role as text) as null
 	var/datum/tgs_message_content/message = new("Invalid return message.")
 	if(error || !result)
 		log_sql("[error] | whitelist [action] of [ckey] for [role] [kind]")
@@ -638,7 +639,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	tgs_reply_when_ready(key, message)
 
 /// A ckey's whitelist entries were read: they go out as an embed.
-/datum/tgs_chat_command/whitelist/proc/whitelist_listed(list/result, error, key, ckey)
+/datum/tgs_chat_command/whitelist/proc/whitelist_listed(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, key as text, ckey as text) as null
 	if(!tgs_held_sender(key))
 		return
 	var/datum/tgs_message_content/message = new("Invalid return message.")
@@ -649,7 +650,7 @@ GLOBAL_LIST_EMPTY(pending_discord_registrations)
 	rel_set(message, nameof(message.embed), embed)
 	embed.title = "Whitelists for [ckey]"
 
-	var/list/whitelist_rows = sql_answer_rows(result, error, "whitelist list for [ckey]")
+	var/list/whitelist_rows /*: list(list(num|text|list(num)|null)) */ = sql_answer_rows(result, error, "whitelist list for [ckey]")
 	if(isnull(whitelist_rows))
 		log_sql("Error while trying to query whitelists for [ckey].")
 		embed.description = "Error while trying to query whitelists for [ckey]. Please review SQL logs."

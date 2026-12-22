@@ -3,18 +3,18 @@
 // actual modules needed is referenced through modulestypes and the object type
 
 /datum/module
-	var/status				// bits set if working, 0 if broken
-	var/installed			// bits set if installed, 0 if missing
+	var/status as num|null				// bits set if working, 0 if broken
+	var/installed as num|null			// bits set if installed, 0 if missing
 
 // moduletypes datum
 // this is per-object type, and shows the modules needed for a type of object
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/moduletypes)
 /datum/moduletypes
-	var/list/modcount = list()	// assoc list of the count of modules for a type
+	var/list/modcount = list() /* assoc list of the count of modules for a type */ //: list(text = num)
 
 
-GLOBAL_LIST_INIT(modules, list( \
+GLOBAL_LIST_INIT(modules, list( //: list(text = text)
 "/obj/machinery/power/apc" = "card_reader,power_control,id_auth,cell_power,cell_charge")) // global associative list
 
 
@@ -32,10 +32,10 @@ GLOBAL_LIST_INIT(modules, list( \
 	status = needed
 	installed = needed
 
-/datum/moduletypes/proc/inmodlist(type)
+/datum/moduletypes/proc/inmodlist(type /*: path */) as num
 	return ("[type]" in GLOB.modules)
 
-/datum/moduletypes/proc/getbitmask(type)
+/datum/moduletypes/proc/getbitmask(type /*: path */) as num
 	var/count = modcount["[type]"]
 	if(count)
 		return 2**count-1

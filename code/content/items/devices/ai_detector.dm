@@ -28,14 +28,14 @@ CAPABILITIES(/obj/item/multitool/ai_detector)
 	derives(nameof(range_warning), PROC_REF(near_range))
 
 /// It turns red within the AI's view (derives(), at init: world.view hardly ever changes, but why not be futureproof anyways?).
-/obj/item/multitool/ai_detector/proc/view_range()
+/obj/item/multitool/ai_detector/proc/view_range() as num|text
 	return world.view
 
 /// And yellow within twice that, when the AI's eye is near.
-/obj/item/multitool/ai_detector/proc/near_range()
+/obj/item/multitool/ai_detector/proc/near_range() as num
 	return world.view * 2
 
-/obj/item/multitool/ai_detector/proc/sense_step(datum/act/A)
+/obj/item/multitool/ai_detector/proc/sense_step(datum/act/A) as null
 	if(!ismob(loc))
 		set_sensing(FALSE)
 		return
@@ -45,7 +45,7 @@ CAPABILITIES(/obj/item/multitool/ai_detector)
 	update_warning(old_detect_state, new_detect_state)
 
 // This also detects security using cameras.
-/obj/item/multitool/ai_detector/proc/detect_ai()
+/obj/item/multitool/ai_detector/proc/detect_ai() as text
 	var/mob/living/carrier = isliving(loc) ? loc : null
 
 	// First, let's check if any AIs are actively tracking them.
@@ -75,9 +75,9 @@ CAPABILITIES(/obj/item/multitool/ai_detector)
 	if(length(chunk.seenby))
 		for(var/mob/observer/eye/aiEye/A in chunk.seenby)
 			var/turf/detect_turf = get_turf(A)
-			if(get_dist(T, detect_turf) <= range_alert)
+			if(exterior_dist(T, detect_turf) <= range_alert)
 				return PROXIMITY_ON_SCREEN
-			if(get_dist(T, detect_turf) <= range_warning)
+			if(exterior_dist(T, detect_turf) <= range_warning)
 				return PROXIMITY_NEAR
 
 	// If we reach this point, AI or sec isn't near us.
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/multitool/ai_detector)
 	..()
 	look.state("[initial(icon_state)][detect_state]")
 
-/obj/item/multitool/ai_detector/proc/update_warning(old_state, new_state)
+/obj/item/multitool/ai_detector/proc/update_warning(old_state as text, new_state as text) as null
 	var/mob/living/carrier = isliving(loc) ? loc : null
 
 	// Now to warn our holder, if the state changes.
@@ -123,6 +123,6 @@ CAPABILITIES(/obj/item/multitool/ai_detector)
 #undef PROXIMITY_TRACKING_FAIL
 
 /// Senses while carried (picking it up starts it); set down, it sleeps.
-/obj/item/multitool/ai_detector/equipped(mob/user, slot)
+/obj/item/multitool/ai_detector/equipped(mob/user, slot as text)
 	. = ..()
 	set_sensing(TRUE)

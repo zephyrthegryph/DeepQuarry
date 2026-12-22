@@ -23,7 +23,7 @@
 CAPABILITIES(/datum/protean_power/hardsuit)
 	op("hardsuit_condense", ai(), needs(req_capable()), takes("forms"), wait(2 SECONDS), on_interrupt(PROC_REF(activate_hardsuit_failed)), then(PROC_REF(activate_hardsuit_done)))
 
-/datum/protean_power/hardsuit/proc/activate_hardsuit_done(datum/act/op/A)
+/datum/protean_power/hardsuit/proc/activate_hardsuit_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.actor
 	var/datum/forms/protean/F = A.arg("forms")
 	if(QDELETED(F))
@@ -35,10 +35,10 @@ CAPABILITIES(/datum/protean_power/hardsuit)
 	if(F.form_control_check())
 		F.enter_rig()
 
-/datum/protean_power/hardsuit/proc/activate_hardsuit_failed(datum/act/op/A)
+/datum/protean_power/hardsuit/proc/activate_hardsuit_failed(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("You must remain still to condense!"))
 
-/mob/living/carbon/human/proc/nano_rig_transform()
+/mob/living/carbon/human/proc/nano_rig_transform() as null
 	set name = "Modify Form - Hardsuit"
 	set desc = "Allows a protean to retract its mass into its hardsuit module at will."
 	set hidden = TRUE
@@ -81,7 +81,7 @@ CAPABILITIES(/datum/protean_power/hardsuit)
 CAPABILITIES(/datum/protean_power/latch_host)
 	op("latch_host", ai(), needs(req_capable()), takes("forms", "grab", "host"), wait(5 SECONDS), then(PROC_REF(activate_latch_host_done2)))
 
-/datum/protean_power/latch_host/proc/activate_latch_host_done2(datum/act/op/A)
+/datum/protean_power/latch_host/proc/activate_latch_host_done2(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.actor
 	var/datum/forms/protean/F = A.arg("forms")
 	var/obj/item/grab/G = A.arg("grab")
@@ -101,7 +101,7 @@ CAPABILITIES(/datum/protean_power/latch_host)
 	target.equip_to_slot(F.rig, SLOT_ID_BACK)
 	log_game("PROTEAN: [key_name(H)] latched onto [key_name(target)] at [AREACOORD(target)]")
 
-/mob/living/carbon/human/proc/nano_latch()
+/mob/living/carbon/human/proc/nano_latch() as null
 	set name = "Latch/Unlatch host"
 	set desc = "Allows a protean to forcibly latch or unlatch from a host."
 	set hidden = TRUE
@@ -122,7 +122,7 @@ CAPABILITIES(/datum/protean_power/latch_host)
 	log_game("PROTEAN: [key_name(H)] assimilated their host [key_name(F.rig.wearer())]")
 	F.leave_rig(devour = TRUE)
 
-/mob/living/carbon/human/proc/nano_assimilate()
+/mob/living/carbon/human/proc/nano_assimilate() as null
 	set name = "Assimilate Host"
 	set desc = "Allows a protean to assimilate a latched host, allowing them to devour them right away."
 	set hidden = TRUE
@@ -140,7 +140,7 @@ CAPABILITIES(/datum/protean_power/latch_host)
 	to_chat(H, "You attempt to interface with the [F.rig].")
 	F.rig.tgui_interact(H)
 
-/mob/living/carbon/human/proc/usehardsuit()
+/mob/living/carbon/human/proc/usehardsuit() as null
 	set name = "Utilize Hardsuit Interface"
 	set desc = "Allows a protean to open its hardsuit interface."
 	activate_protean_power(/datum/protean_power/rig_interface)

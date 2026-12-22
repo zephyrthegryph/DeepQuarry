@@ -138,7 +138,7 @@ CAPABILITIES(/mob/living/simple_mob/lib_fixture_biter)
 /obj/lib_fixture/glow_box
 	name = "lib glow box"
 	var/lit = FALSE
-	var/shown_note = "A note says hello."
+	var/shown_note = "A note says hello." as text
 
 
 CAPABILITIES(/obj/lib_fixture/glow_box)
@@ -148,7 +148,7 @@ CAPABILITIES(/obj/lib_fixture/glow_box)
 	look_layer("glow", when = nameof(lit))
 	look_layer("box")
 
-/obj/lib_fixture/glow_box/proc/note_line(datum/act/A)
+/obj/lib_fixture/glow_box/proc/note_line(datum/act/A) as text
 	return shown_note
 
 /// Structures: buckle() and climb(). A chair seats one, a sofa two (and waits longer to seat someone else), a pipe takes only a restrained mob.

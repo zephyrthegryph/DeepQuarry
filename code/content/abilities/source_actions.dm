@@ -13,9 +13,9 @@
 	/// The object whose proc is called: a relation view (the ability goes with it).
 	var/datum/verb_object
 	/// The proc called: a verb or proc path.
-	var/verb_to_call
+	var/verb_to_call //: /proc|null
 	/// What the proc is called with, a list passed as its one argument.
-	var/list/verb_arguments
+	var/list/verb_arguments //: list(text = json|path|/datum|/client)
 
 CAPABILITIES(/datum/action/verb_ability)
 	ref_one(nameof(verb_object), /datum, on_other_deleted = OTHER_DELETE_ME)
@@ -23,7 +23,7 @@ CAPABILITIES(/datum/action/verb_ability)
 /datum/action/verb_ability/ability_id()
 	return "[ability_category]/verb/[verb_to_call]"
 
-/datum/action/verb_ability/Trigger(trigger_flags)
+/datum/action/verb_ability/Trigger(trigger_flags /*: num */)
 	if(!..())
 		return FALSE
 	var/datum/target = verb_object
@@ -34,7 +34,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return TRUE
 
 /// Gives `owner` the ability to call `verb_ref` on `object` under `ability_name`, shown with `icon_state` of the ability icons. One verb is one ability.
-/proc/grant_verb_ability(mob/owner, datum/object, verb_ref, ability_name, icon_state, category = ABILITY_CATEGORY_SPECIES, list/arguments = null)
+/proc/grant_verb_ability(mob/owner, datum/object, verb_ref /*: /proc */, ability_name as text, icon_state as text, category = ABILITY_CATEGORY_SPECIES as text, list/arguments = null) as /datum/action/verb_ability
 	if(!owner || !object || !verb_ref)
 		return null
 	for(var/datum/action/verb_ability/existing in owner.actions)
@@ -51,7 +51,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return entry
 
 /// Takes away the verb ability that calls `verb_ref`, if the mob has it.
-/proc/revoke_verb_ability(mob/owner, verb_ref)
+/proc/revoke_verb_ability(mob/owner, verb_ref /*: /proc */) as null
 	for(var/datum/action/verb_ability/existing in owner?.actions?.Copy())
 		if(existing.verb_to_call == verb_ref)
 			existing.Remove(owner)
@@ -59,6 +59,7 @@ CAPABILITIES(/datum/action/verb_ability)
 
 /// A technomancer's spell button (the spell in the core): using it puts the spell in the hand.
 /datum/action/technomancer_spell
+	acts_for = null //: /obj/spellbutton|null
 	ability_category = ABILITY_CATEGORY_SPELLS
 	ability_hotkey = TRUE
 	check_flags = NONE
@@ -66,13 +67,13 @@ CAPABILITIES(/datum/action/verb_ability)
 
 /// The button this ability is the use of.
 /datum/action/technomancer_spell/proc/button() as /obj/spellbutton
-	return action_target()
+	return acts_for
 
 /datum/action/technomancer_spell/ability_id()
 	var/obj/spellbutton/button = button()
 	return "[ability_category]/technomancer/[button?.spellpath]"
 
-/datum/action/technomancer_spell/Trigger(trigger_flags)
+/datum/action/technomancer_spell/Trigger(trigger_flags /*: num */)
 	if(!..())
 		return FALSE
 	var/obj/spellbutton/button = button()
@@ -86,7 +87,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return TRUE
 
 /// Gives `owner` the ability of the technomancer spell button `button`.
-/proc/grant_technomancer_ability(mob/owner, obj/spellbutton/button)
+/proc/grant_technomancer_ability(mob/owner, obj/spellbutton/button) as /datum/action/technomancer_spell
 	if(!owner || !button)
 		return null
 	var/datum/action/technomancer_spell/entry = new(button)
@@ -96,7 +97,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return entry
 
 /// Takes away the ability of `button` from `owner`.
-/proc/revoke_technomancer_ability(mob/owner, obj/spellbutton/button)
+/proc/revoke_technomancer_ability(mob/owner, obj/spellbutton/button) as null
 	for(var/datum/action/technomancer_spell/existing in owner?.actions?.Copy())
 		if(existing.button() == button)
 			existing.Remove(owner)
@@ -104,6 +105,7 @@ CAPABILITIES(/datum/action/verb_ability)
 
 /// A /datum/spell the mob has (its spell_list): using it casts it. It shows the recharge as a cooldown and the charges left as its cost.
 /datum/action/spell_ability
+	acts_for = null //: /datum/spell|null
 	ability_category = ABILITY_CATEGORY_SPELLS
 	ability_hotkey = TRUE
 	check_flags = NONE
@@ -111,7 +113,7 @@ CAPABILITIES(/datum/action/verb_ability)
 
 /// The spell this ability casts.
 /datum/action/spell_ability/proc/spell() as /datum/spell
-	return action_target()
+	return acts_for
 
 /datum/action/spell_ability/ability_id()
 	var/datum/spell/spell = spell()
@@ -143,7 +145,7 @@ CAPABILITIES(/datum/action/verb_ability)
 		return "no charges left"
 	return ..()
 
-/datum/action/spell_ability/Trigger(trigger_flags)
+/datum/action/spell_ability/Trigger(trigger_flags /*: num */)
 	if(!..())
 		return FALSE
 	var/datum/spell/spell = spell()
@@ -155,7 +157,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return TRUE
 
 /// The icon state of a spell's ability: its own picture when it has one, else the ready button of its school.
-/proc/spell_ability_icon_state(datum/spell/spell)
+/proc/spell_ability_icon_state(datum/spell/spell) as text
 	if(length(spell.hud_state))
 		return spell.hud_state
 	var/base = spell.override_base
@@ -164,7 +166,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return "[base]_spell_ready"
 
 /// Gives `owner` the ability of casting `spell`.
-/proc/grant_spell_ability(mob/owner, datum/spell/spell)
+/proc/grant_spell_ability(mob/owner, datum/spell/spell) as /datum/action/spell_ability
 	if(!owner || !spell || (spell.spell_flags & NO_BUTTON))
 		return null
 	for(var/datum/action/spell_ability/existing in owner.actions)
@@ -177,7 +179,7 @@ CAPABILITIES(/datum/action/verb_ability)
 	return entry
 
 /// Takes away the ability of casting `spell` from `owner`.
-/proc/revoke_spell_ability(mob/owner, datum/spell/spell)
+/proc/revoke_spell_ability(mob/owner, datum/spell/spell) as null
 	for(var/datum/action/spell_ability/existing in owner?.actions?.Copy())
 		if(existing.spell() == spell)
 			existing.Remove(owner)

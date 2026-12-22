@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/pink/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/pink/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This slime will passively heal nearby entities within two tiles, including itself. It will only do this while alive.") + additional_information)
 
 /mob/living/simple_mob/slime/xenobio/pink
@@ -21,8 +21,8 @@
 		src.heal_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/pink/proc/heal_aura()
-	for(var/mob/living/L in view(src, 2))
+/mob/living/simple_mob/slime/xenobio/pink/proc/heal_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 2))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/slime_heal, null, src)

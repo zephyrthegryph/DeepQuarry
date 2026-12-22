@@ -14,8 +14,8 @@ CAPABILITIES(/obj/item/gunbox)
 		then(PROC_REF(kit_chosen)))
 
 /// The kits the box offers: a name mapped to the types it spawns (the gun first).
-/obj/item/gunbox/proc/kit_options()
-	var/list/options = list()
+/obj/item/gunbox/proc/kit_options() as /list /*returns: list(text = list(path))*/
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["M1911 (.45)"] = list(/obj/item/gun/projectile/colt/detective, /obj/item/ammo_magazine/m45/rubber, /obj/item/ammo_magazine/m45/rubber)
 	options["MT Mk58 (.45)"] = list(/obj/item/gun/projectile/sec, /obj/item/ammo_magazine/m45/rubber, /obj/item/ammo_magazine/m45/rubber)
 	options["MarsTech R1 (.45)"] = list(/obj/item/gun/projectile/revolver/detective45, /obj/item/ammo_magazine/s45/rubber, /obj/item/ammo_magazine/s45/rubber)
@@ -23,28 +23,28 @@ CAPABILITIES(/obj/item/gunbox)
 	return options
 
 /// The question the window asks.
-/obj/item/gunbox/proc/kit_question(datum/act/A)
+/obj/item/gunbox/proc/kit_question(datum/act/A) as text
 	return "Would you prefer a pistol or a revolver?"
 
 /// The title of the window.
-/obj/item/gunbox/proc/kit_title(datum/act/A)
+/obj/item/gunbox/proc/kit_title(datum/act/A) as text
 	return "Gun!"
 
 /// What the box says when the gun is unpacked.
-/obj/item/gunbox/proc/kit_greeting()
+/obj/item/gunbox/proc/kit_greeting() as text
 	return "Say hello to your new friend."
 
 /// The names the window lists.
-/obj/item/gunbox/proc/kit_names(datum/act/A)
-	var/list/names = list()
+/obj/item/gunbox/proc/kit_names(datum/act/A) as /list /*returns: list(text)*/
+	var/list/names /*: list(text) */ = list()
 	for(var/kit in kit_options())
 		names += kit
 	return names
 
 /// A kit was picked: the box is used up and its things land where it was.
-/obj/item/gunbox/proc/kit_chosen(datum/act/op/A)
+/obj/item/gunbox/proc/kit_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/list/things_to_spawn = kit_options()[R?.value]
 	if(!things_to_spawn)
 		return OP_REFUSED
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/gunbox)
 
 /// The kits of this box.
 /obj/item/gunbox/stun/kit_options()
-	var/list/options = list()
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["Stun Revolver"] = list(/obj/item/gun/energy/stunrevolver/detective, /obj/item/cell/device/weapon, /obj/item/cell/device/weapon)
 	options["Taser"] = list(/obj/item/gun/energy/taser, /obj/item/cell/device/weapon, /obj/item/cell/device/weapon)
 	return options
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/gunbox)
 
 /// The kits of this box.
 /obj/item/gunbox/centcom/kit_options()
-	var/list/options = list()
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["Écureuil (10mm)"] = list(/obj/item/gun/projectile/ecureuil, /obj/item/ammo_magazine/m10mm/pistol, /obj/item/ammo_magazine/m10mm/pistol)
 	options["Écureuil Olive (10mm)"] = list(/obj/item/gun/projectile/ecureuil/tac, /obj/item/ammo_magazine/m10mm/pistol, /obj/item/ammo_magazine/m10mm/pistol)
 	options["Écureuil Tan (10mm)"] = list(/obj/item/gun/projectile/ecureuil/tac2, /obj/item/ammo_magazine/m10mm/pistol, /obj/item/ammo_magazine/m10mm/pistol)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/gunbox)
 
 /// The kits of this box.
 /obj/item/gunbox/warden/kit_options()
-	var/list/options = list()
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["Warden's combat shotgun"] = list(/obj/item/gun/projectile/shotgun/pump/combat/warden, /obj/item/ammo_magazine/ammo_box/b12g/beanbag)
 	options["Warden's compact shotgun"] = list(/obj/item/gun/projectile/shotgun/compact/warden, /obj/item/ammo_magazine/ammo_box/b12g/beanbag)
 	return options
@@ -137,7 +137,7 @@ CAPABILITIES(/obj/item/gunbox)
 
 /// The kits of this box.
 /obj/item/gunbox/captain/kit_options()
-	var/list/options = list()
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["M1911 (.45)"] = list(/obj/item/gun/projectile/colt/detective, /obj/item/ammo_magazine/m45/rubber, /obj/item/ammo_magazine/m45)
 	options["MT Mk58 (.45)"] = list(/obj/item/gun/projectile/sec, /obj/item/ammo_magazine/m45/rubber, /obj/item/ammo_magazine/m45)
 	options["LAEP80 \"Thor\" (Stun/Laser)"] = list(/obj/item/gun/energy/gun, /obj/item/cell/device/weapon, /obj/item/cell/device/weapon)
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/gunbox)
 
 /// The kits of this box.
 /obj/item/gunbox/sec_officer/kit_options()
-	var/list/options = list()
+	var/list/options /*: list(text = list(path)) */ = list()
 	options["Laser Pistol"] = list(/obj/item/gun/energy/gun, /obj/item/cell/device/weapon, /obj/item/cell/device/weapon)
 	options["Normal Pistol"] = list(/obj/item/gun/projectile/pistol, /obj/item/ammo_magazine/m9mm/compact, /obj/item/ammo_magazine/m9mm/compact, /obj/item/ammo_magazine/m9mm/compact, /obj/item/ammo_magazine/m9mm/compact)
 	return options

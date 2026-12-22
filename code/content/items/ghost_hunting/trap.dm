@@ -33,9 +33,9 @@ CAPABILITIES(/obj/item/ghost_trap)
 /obj/item/ghost_trap/var/mob/captured_entity
 
 /// Declared setup: prepare capture experiment, after its parents initialize.
-/obj/item/ghost_trap/proc/prepare_capture_experiment()
+/obj/item/ghost_trap/proc/prepare_capture_experiment() as null
 
-	var/static/list/ghost_events = list(
+	var/static/list/ghost_events /*: list(path = /datum/entry|null) */ = list(
 		/datum/notice/world_ghost_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
 		/datum/notice/world_wight_captured = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_spectral_experiment)),
 	)
@@ -48,18 +48,18 @@ CAPABILITIES(/obj/item/ghost_trap)
 
 
 // a captured entity is released onto the turf.
-/obj/item/ghost_trap/on_destroy(force)
+/obj/item/ghost_trap/on_destroy(force as num)
 	var/mob/our_entity = captured_entity
 	if(our_entity)
 		remove_trait(our_entity, TRAIT_NO_TRANSFORM, src)
 		our_entity.forceMove(get_turf(src))
 	..()
 
-/obj/item/ghost_trap/proc/release_occupant_effect(datum/act/op/A)
+/obj/item/ghost_trap/proc/release_occupant_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	release_entity(user)
 
-/obj/item/ghost_trap/proc/release_entity(mob/living/user)
+/obj/item/ghost_trap/proc/release_entity(mob/living/user) as null
 	if(!isliving(user)) //no ghosts
 		return
 
@@ -96,7 +96,7 @@ CAPABILITIES(/obj/item/ghost_trap)
 	look.state(initial(icon_state))
 
 /// Watches its catch every 2 s while it holds one (declared above); empty, it sleeps.
-/obj/item/ghost_trap/proc/ghost_trap_step(datum/act/timer/A)
+/obj/item/ghost_trap/proc/ghost_trap_step(datum/act/timer/A) as null
 	if(captured_entity)
 		var/mob/our_entity = captured_entity
 		if(our_entity && our_entity.loc != src)
@@ -104,12 +104,12 @@ CAPABILITIES(/obj/item/ghost_trap)
 			rel_clear(src, nameof(captured_entity))
 			announce_escape(our_entity)
 
-/obj/item/ghost_trap/proc/announce_escape(mob/our_entity)
+/obj/item/ghost_trap/proc/announce_escape(mob/our_entity) as null
 	var/area/our_area = get_area(src)
 	log_and_message_admins("[our_entity] escaped \the [name] at \the [our_area]", our_entity)
 	ghost_reporter.autosay("Attention: Spectral event detected. Captured entity at [our_area] has breached containment.", "Spectral Trap", "Science", using_map.get_map_levels(z))
 
-/obj/item/ghost_trap/proc/can_use(mob/user)
+/obj/item/ghost_trap/proc/can_use(mob/user) as num
 	return (user.IsAdvancedToolUser() && !isAI(user) && !user.stat && !user.restrained())
 
 MSG_DEF(ghost_trap/deploying, span_danger("You begin deploying %T%!"), span_danger("%U% starts to deploy %T%."))
@@ -127,7 +127,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	chat_type = MESSAGE_TYPE_WARNING
 
 /// Old attack_self: a trap with something inside will not be used (a moment to deploy it is the "deploy" op).
-/obj/item/ghost_trap/proc/interaction_self(datum/act/op/A)
+/obj/item/ghost_trap/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(captured_entity)
@@ -138,10 +138,10 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	return TRUE
 
 /// The trap is empty, not set up and the actor can work it.
-/obj/item/ghost_trap/proc/can_deploy(datum/act/op/A)
+/obj/item/ghost_trap/proc/can_deploy(datum/act/op/A) /*returns: path*/
 	return (!captured_entity && !deployed && read_once(can_use(A.actor))) ? null : /datum/msg/req_failed
 
-/obj/item/ghost_trap/proc/trap_deployed(datum/act/op/A)
+/obj/item/ghost_trap/proc/trap_deployed(datum/act/op/A) as null
 	var/mob/user = A.actor
 	act_message_t(user, src, /datum/msg/ghost_trap/deployed)
 	play_sfx(src, SFX_MACHINES_CLICK, 1.4)
@@ -157,7 +157,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	visible_message(span_danger("Lights flicker and buzzers beep from \the [src], alerting that a containment breach is imminent!"), chat_type = MESSAGE_TYPE_WARNING)
 	perform_op(escapee, src, "break_out", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/obj/item/ghost_trap/proc/container_resist_timed_done(datum/act/op/A)
+/obj/item/ghost_trap/proc/container_resist_timed_done(datum/act/op/A) as num
 	var/mob/living/escapee = A.actor
 	remove_trait(escapee, TRAIT_NO_TRANSFORM, src)
 	rel_clear(src, nameof(captured_entity))
@@ -167,21 +167,21 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 	return OP_OK
 
 /// Something is buckled to the trap and the actor can work it.
-/obj/item/ghost_trap/proc/can_free_occupant(datum/act/op/A)
+/obj/item/ghost_trap/proc/can_free_occupant(datum/act/op/A) /*returns: path*/
 	return read_once(has_buckled_mobs() && can_use(A.actor)) ? null : /datum/msg/req_failed
 
 /// The trap is set up, holds nobody and the actor can work it.
-/obj/item/ghost_trap/proc/can_deactivate(datum/act/op/A)
+/obj/item/ghost_trap/proc/can_deactivate(datum/act/op/A) /*returns: path*/
 	return (deployed && read_once(can_use(A.actor))) ? null : /datum/msg/req_failed
 
-/obj/item/ghost_trap/proc/occupant_freed(datum/act/op/A)
+/obj/item/ghost_trap/proc/occupant_freed(datum/act/op/A) as null
 	act_message(A.actor, src, others = span_notice("Something has been freed from %T% by %U%."))
 	for(var/mob/buckled in src?.buckled_mob_list())
 		unbuckle_mob(buckled)
 	set_anchored(FALSE)
 	set_deployed(FALSE)
 
-/obj/item/ghost_trap/proc/trap_deactivated(datum/act/op/A)
+/obj/item/ghost_trap/proc/trap_deactivated(datum/act/op/A) as null
 	act_message_t(A.actor, src, /datum/msg/ghost_trap/deactivated)
 	set_deployed(FALSE)
 	set_anchored(FALSE)
@@ -189,7 +189,7 @@ MSG_DEF(ghost_trap/deactivated, span_notice("You have deactivated %T%!"), span_d
 /// Called when a ghost or phaser is captured by a ghosttrap: (mob/passing_entity)
 ACTION(world_ghost_captured, atom/movable/passing_entity, FIXED, notice = /datum/notice/world_ghost_captured)
 
-/obj/item/ghost_trap/proc/catch_ghost(mob/passing_entity)
+/obj/item/ghost_trap/proc/catch_ghost(mob/passing_entity) as null
 	if(!ismob(passing_entity)) //wtf did you do
 		return
 	rel_set(src, nameof(captured_entity), passing_entity)
@@ -242,11 +242,11 @@ ACTION(world_wight_captured, atom/movable/shadow_wight, FIXED, notice = /datum/n
 		set_anchored(FALSE)
 		log_and_message_admins("has been captured at \the [get_area(loc)] by the [name], last touched by [forensic_data?.get_lastprint()]", passing_entity)
 
-/obj/item/ghost_trap/proc/ghost_trap_hidden_vore_effect(datum/act/op/A)
+/obj/item/ghost_trap/proc/ghost_trap_hidden_vore_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	eat_entity(user)
 
-/obj/item/ghost_trap/proc/eat_entity(mob/living/user)
+/obj/item/ghost_trap/proc/eat_entity(mob/living/user) as null
 	if(!isliving(user)) //no ghosts
 		return
 

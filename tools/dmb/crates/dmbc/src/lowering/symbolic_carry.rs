@@ -725,7 +725,7 @@ impl SessionSymbolicMemo {
             .flat_map(|shard| std::mem::take(&mut *shard.lock().unwrap_or_else(|error| error.into_inner())))
             .collect();
         // A unit lowered fresh read its answers outside the table: enter them under this request's pair, so the carry rests
-        // only on answers a later rebind proves (`QueryDb::note_reads`, `carry_rebind`). Units proven by their receipts
+        // only on answers a later rebind proves (`QueryDb::publish_unit_reads`, `carry_rebind`). Units proven by their receipts
         // were read through the table already and enter nothing.
         if let Some(db) = self.query_db.as_deref() {
             let _timer = dm_profile::detail_timer("lowering.carry.note_reads");
@@ -739,11 +739,9 @@ impl SessionSymbolicMemo {
                 let (mut answers, mut readers) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
                 for (identity, record) in chunk {
                     let started = std::time::Instant::now();
-                    let (e, r) = db.note_reads(&record.reads);
-                    let between = std::time::Instant::now();
+                    let (e, r, between) = db.publish_unit_reads(unit_key(identity), &record.reads);
                     e_sum += e;
                     r_sum += r;
-                    db.note_unit_reads(unit_key(identity), &record.reads);
                     answers += between - started;
                     readers += between.elapsed();
                 }

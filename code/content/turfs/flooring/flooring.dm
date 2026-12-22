@@ -1,12 +1,12 @@
-GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
+GLOBAL_LIST_INIT(flooring_types, populate_flooring_types()) //: list(text = /datum/decl/flooring)
 
-/proc/populate_flooring_types()
-	var/list/floor_types = list()
-	for (var/flooring_path in typesof(/datum/decl/flooring))
+/proc/populate_flooring_types() /*returns: list(text = /datum/decl/flooring)*/
+	var/list/floor_types /*: list(text = /datum/decl/flooring) */ = list()
+	for (var/flooring_path /*: path /datum/decl/flooring */ in typesof(/datum/decl/flooring))
 		floor_types["[flooring_path]"] = new flooring_path
 	return floor_types
 
-/proc/get_flooring_data(flooring_path)
+/proc/get_flooring_data(flooring_path /*: path */) as /datum/decl/flooring
 	return GLOB.flooring_types["[flooring_path]"]
 
 // State values:
@@ -22,18 +22,18 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 /datum/decl/flooring
 	var/name = "floor" as text
 	var/desc as text|null
-	var/icon
+	var/icon //: /icon|null
 	var/icon_base as text|null // initial base icon_state without edges or corners.
 
 	var/has_base_range as num|null // This will pick between a range of 0 - x. Number icon_states accordingly.
 					   // Note that this will append a 0 - x number automatically to icon_base, but NOT the dmi. Do icon_base = "grass", but name grass0 inside the dmi. etc etc.
 	var/has_damage_range as num|null
-	var/has_burn_range
+	var/has_burn_range //: num|null
 	var/damage_temperature as num|null
 	var/apply_thermal_conductivity as num|null
 	var/apply_heat_capacity as num|null
 
-	var/build_type      // Unbuildable if not set. Must be /obj/item/stack.
+	var/build_type /* Unbuildable if not set. Must be /obj/item/stack. */ //: path|null
 	var/build_cost = 1 as num  // Stack units.
 	var/build_time = 0 as num  // BYOND ticks.
 
@@ -65,8 +65,8 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 
 	//How we smooth with other flooring
 	var/floor_smooth = SMOOTH_NONE as num
-	var/list/flooring_whitelist = null //Smooth with nothing except the contents of this list
-	var/list/flooring_blacklist = null //Smooth with everything except the contents of this list
+	var/list/flooring_whitelist = null /* Smooth with nothing except the contents of this list */ //: list(path)
+	var/list/flooring_blacklist = null /* Smooth with everything except the contents of this list */ //: list(path)
 
 	//How we smooth with walls
 	var/wall_smooth = SMOOTH_NONE as num
@@ -104,21 +104,21 @@ GLOBAL_LIST_INIT(flooring_types, populate_flooring_types())
 
 	*/
 	var/smooth_movable_atom = SMOOTH_NONE as num
-	var/list/movable_atom_whitelist = null
-	var/list/movable_atom_blacklist = null
+	var/list/movable_atom_whitelist = null //: list(path|list(path|num|list(text = num)))
+	var/list/movable_atom_blacklist = null //: list(path|list(path|num|list(text = num)))
 
 	var/check_season = FALSE as num // ition
 
-/datum/decl/flooring/proc/get_plating_type(turf/T)
+/datum/decl/flooring/proc/get_plating_type(turf/T) /*returns: path*/
 	return plating_type
 
-/datum/decl/flooring/proc/get_flooring_overlay(cache_key, icon_base, icon_dir = 0, layer = BUILTIN_DECAL_LAYER)
+/datum/decl/flooring/proc/get_flooring_overlay(cache_key as text, icon_base as text, icon_dir = 0 as num, layer = BUILTIN_DECAL_LAYER as num) as /image
 	return CACHED_KEY(flooring_overlays, "[type]|[cache_key]", src, icon_base, icon_dir, layer)
 
-DECLARE_SHARED_CACHE(flooring_overlays, GLOBAL_PROC_REF(build_flooring_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(flooring_overlays, GLOBAL_PROC_REF(build_flooring_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for flooring_overlays: `F` is the (singleton) flooring decl.
-/proc/build_flooring_overlay(datum/decl/flooring/F, icon_base, icon_dir, layer)
+/proc/build_flooring_overlay(datum/decl/flooring/F, icon_base, icon_dir, layer) as /image
 	var/image/I = image(icon = F.icon, icon_state = icon_base, dir = icon_dir)
 	I.layer = layer
 	return I
@@ -128,14 +128,14 @@ DECLARE_SHARED_CACHE(flooring_overlays, GLOBAL_PROC_REF(build_flooring_overlay),
 /// the draw adds them: edges, outer corners, inner corners (doc/rewrite/
 /// init_and_turfs.md sec 3.5). Built once per (flooring, border, corners) and shared by every
 /// floor in that state. Read-only: callers pass it to add_overlay(), which copies.
-/datum/decl/flooring/proc/get_edge_overlays(has_border, inner_corners)
+/datum/decl/flooring/proc/get_edge_overlays(has_border as num, inner_corners as num) as /list /*returns: list(/image)*/
 	return CACHED_KEY(flooring_edge_overlays, "[type]|[has_border | (inner_corners << 4)]", src, has_border, inner_corners)
 
-DECLARE_SHARED_CACHE(flooring_edge_overlays, GLOBAL_PROC_REF(build_flooring_edge_overlays), SC_NEVER)
+DECLARE_SHARED_CACHE(flooring_edge_overlays, GLOBAL_PROC_REF(build_flooring_edge_overlays), SC_NEVER) //: list(text = list(/image))
 
 /// Builder for flooring_edge_overlays: `F` is the (singleton) flooring decl.
-/proc/build_flooring_edge_overlays(datum/decl/flooring/F, has_border, inner_corners)
-	var/list/images = list()
+/proc/build_flooring_edge_overlays(datum/decl/flooring/F, has_border, inner_corners) as /list /*returns: list(/image)*/
+	var/list/images /*: list(/image|null) */ = list()
 	for(var/step_dir in GLOB.cardinal)
 		if(has_border & step_dir)
 			images += F.get_flooring_overlay("[F.icon_base]-edge-[step_dir]", "[F.icon_base]_edges", step_dir)

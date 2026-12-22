@@ -5,16 +5,16 @@
 
 STATIC_ENTRY(item_worn)
 
-/proc/item_worn(slots = null, hides = null, covers = null, flags = null, worn_icon = null, worn_factors = null) as /datum/entry
+/proc/item_worn(slots = null as num|text, hides = null as num|text, covers = null as num|text, flags = null as num, worn_icon /*: /file|text */ = null, worn_factors /*: alist(num = num)|text */ = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_WORN, null, list("slots" = slots, "hides" = hides, "covers" = covers, "flags" = flags, "worn_icon" = worn_icon, "worn_factors" = worn_factors))
 
 /datum/type_trait/item_worn
-	var/worn_factors = null
+	var/worn_factors = null //: list(text|path = num|text)|alist(text = num)|null
 	var/slots = 0 as num	// SLOT_* flags: where it can be worn
 	var/hides = 0 as num	// HIDE* flags: what it hides when worn
 	var/covers = 0 as num	// body-part flags it covers
 	var/flags = 0 as num	// item flags for equippables
-	var/worn_icon	// the default on-mob icon
+	var/worn_icon	/* the default on-mob icon */ //: /icon|text|null
 
 /datum/type_trait/item_worn/copy_values(datum/type_trait/item_worn/into)
 	into.worn_factors = worn_factors
@@ -38,24 +38,24 @@ READS_AS(/proc/worn_of, ITEM_WORN_KEY)
 	return type_trait_of(holder, ENTRY_ITEM_WORN)
 
 /// What a type declares (no instance): the old initial().
-/proc/worn_of_type(type) as /datum/type_trait/item_worn
+/proc/worn_of_type(type /*: /obj/item/clothing|path */) as /datum/type_trait/item_worn
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_ITEM_WORN)
 
-/obj/item/proc/set_slot_flags(value)
+/obj/item/proc/set_slot_flags(value as num) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "slots", value)
 
-/obj/item/proc/set_flags_inv(value)
+/obj/item/proc/set_flags_inv(value as num) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "hides", value)
 
-/obj/item/proc/set_body_parts_covered(value)
+/obj/item/proc/set_body_parts_covered(value as num) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "covers", value)
 
-/obj/item/proc/set_item_flags(value)
+/obj/item/proc/set_item_flags(value as num) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "flags", value)
 
-/obj/item/proc/set_default_worn_icon(value)
+/obj/item/proc/set_default_worn_icon(value /*: /icon|text */) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "worn_icon", value)
 
-/obj/item/proc/set_worn_factors(value)
+/obj/item/proc/set_worn_factors(value /*: alist(num = num)|text */) as num
 	return set_trait(src, ENTRY_ITEM_WORN, "worn_factors", value)

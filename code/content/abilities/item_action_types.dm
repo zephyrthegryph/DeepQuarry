@@ -1,7 +1,7 @@
 // Generic Classes
 /datum/action/item_action/activate
 
-/datum/action/item_action/activate/New(Target, name)
+/datum/action/item_action/activate/New(Target, name as text)
 	. = ..()
 	src.name = name
 

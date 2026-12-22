@@ -33,11 +33,11 @@ CAPABILITIES(/obj/structure/blob)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(blob_on_emp)))
 
 /// A blob takes its overmind's faction (preset, when it has one).
-/obj/structure/blob/proc/faction_of_overmind(target)
+/obj/structure/blob/proc/faction_of_overmind(target) as text
 	return overmind.blob_type.faction
 
 /// Once its init ran: the blob consumes its tile and takes the overmind's look.
-/obj/structure/blob/proc/settle_blob()
+/obj/structure/blob/proc/settle_blob() as null
 	consume_tile()
 	sync_overmind_look()
 
@@ -46,7 +46,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 
 /// What the overmind gives the look: its blob type's name and colour, copied here so the look reads only this blob's own state. Called wherever the overmind
 /// or its type changes (inert blobs turn into other blobs with magic if another blob core claims one with pulsing).
-/obj/structure/blob/proc/sync_overmind_look()
+/obj/structure/blob/proc/sync_overmind_look() as null
 	set_look_title(overmind ? overmind.blob_type.name : null)
 	set_look_tint(overmind ? overmind.blob_type.color : null)
 
@@ -55,7 +55,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	..()
 	look_parts(look)
 
-/obj/structure/blob/proc/look_parts(datum/look/look)
+/obj/structure/blob/proc/look_parts(datum/look/look) as null
 	if(look_title)
 		look.identity(name = "[look_title] [base_name]")
 		look.set_color(look_tint)
@@ -92,21 +92,21 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	else
 		. += overmind.blob_type.desc
 
-/obj/structure/blob/get_mechanics_info(list/additional_information)
+/obj/structure/blob/get_mechanics_info(list/additional_information /*: list(text) */)
 	if(overmind)
 		return overmind.blob_type.effect_desc
 	return ..()
 
 
 /// A live blob's type reacts to a pulse.
-/obj/structure/blob/proc/blob_on_emp(datum/act/A)
+/obj/structure/blob/proc/blob_on_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(!overmind)
 		return
 	overmind.blob_type.on_emp(src, packet.severity)
 
-/obj/structure/blob/proc/pulsed()
+/obj/structure/blob/proc/pulsed() as num
 	if(ELAPSED(src, pulsed_at, CLOCK_WORLD) >= BLOB_PULSE_INTERVAL)
 		consume_tile()
 		if(ELAPSED(src, healed_at, CLOCK_WORLD) >= BLOB_HEAL_INTERVAL)
@@ -120,13 +120,13 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 		return TRUE //we did it, we were pulsed!
 	return FALSE //oh no we failed
 
-/obj/structure/blob/proc/pulse_area(pulsing_overmind = overmind, claim_range = 10, pulse_range = 3, expand_range = 2)
+/obj/structure/blob/proc/pulse_area(pulsing_overmind /*: /datum */ = overmind, claim_range = 10 as num, pulse_range = 3 as num, expand_range = 2 as num) as null
 	src.pulsed()
 	var/expanded = FALSE
 	if(prob(70) && expand())
 		expanded = TRUE
 
-	var/list/blobs_to_affect = list()
+	var/list/blobs_to_affect /*: list(/obj/structure/blob) */ = list()
 	for(var/obj/structure/blob/B in urange(claim_range, src, 1))
 		blobs_to_affect += B
 
@@ -140,7 +140,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 			rel_set(B, nameof(B.overmind), pulsing_overmind) //reclaim unclaimed, non-core blobs.
 			B.sync_overmind_look()
 
-		var/distance = get_dist(get_turf(src), get_turf(B))
+		var/distance = exterior_dist(get_turf(src), get_turf(B))
 		var/expand_probablity = max(50 / (max(distance, 1)), 1)
 		if(overmind)
 			expand_probablity *= overmind.blob_type.spread_modifier
@@ -162,15 +162,15 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 			B.pulsed()
 
 /// The second half of expand(): the new blob slides into `T`.
-/obj/structure/blob/proc/slide_into(turf/T, obj/structure/blob/origin, expand_reaction)
+/obj/structure/blob/proc/slide_into(turf/T, obj/structure/blob/origin, expand_reaction) as null
 	set_density(initial(density))
 	forceMove(T)
 	if(overmind && expand_reaction)
 		overmind.blob_type.on_expand(origin, src, T, overmind)
 
-/obj/structure/blob/proc/expand(turf/T = null, controller = null, expand_reaction = 1)
+/obj/structure/blob/proc/expand(turf/T = null, controller /*: /datum */ = null, expand_reaction = 1 as num) /*returns: num|/obj/structure/blob*/
 	if(!T)
-		var/list/dirs = GLOB.cardinal.Copy()
+		var/list/dirs /*: list(num) */ = GLOB.cardinal.Copy()
 		for(var/i = 1 to 4)
 			var/dirn = pick(dirs)
 			dirs.Remove(dirn)
@@ -223,13 +223,13 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 		blob_attack_animation(T, controller) //if we can't, animate that we attacked
 	return null
 
-/obj/structure/blob/proc/consume_tile()
+/obj/structure/blob/proc/consume_tile() as null
 	for(var/atom/A in contents_of(loc))
 		A.blob_act(src)
 	if(loc && loc.density)
 		loc.blob_act(src) //don't ask how a wall got on top of the core, just eat it
 
-/obj/structure/blob/proc/blob_attack_animation(atom/A = null, controller) //visually attacks an atom
+/obj/structure/blob/proc/blob_attack_animation(atom/A = null, controller /*: /mob/observer/blob */) as /obj/effect/temporary_effect/blob_attack //visually attacks an atom
 	var/obj/effect/temporary_effect/blob_attack/O = new /obj/effect/temporary_effect/blob_attack(src.loc)
 	O.set_dir(dir)
 	if(controller)
@@ -242,7 +242,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 		O.do_attack_animation(A) //visually attack the whatever
 	return O //just in case you want to do something to the animation.
 
-/obj/structure/blob/proc/change_to(type, controller) as /obj/structure/blob
+/obj/structure/blob/proc/change_to(type /*: path */, controller /*: /datum */) as /obj/structure/blob
 	if(!ispath(type))
 		throw EXCEPTION("change_to(): invalid type for blob")
 		return
@@ -273,7 +273,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	return OP_OK
 
 /// Old attack_hand.
-/obj/structure/blob/proc/interaction_hand(datum/act/op/A)
+/obj/structure/blob/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/living/M = A.actor
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M
@@ -337,7 +337,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	return TRUE
 
 /// Old attackby.
-/obj/structure/blob/proc/interaction_item(datum/act/op/A)
+/obj/structure/blob/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -376,7 +376,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 /obj/structure/blob/damage_sink(datum/damage_packet/packet)
 	if(QDELETED(src))
 		return 0
-	var/list/amounts = packet.amounts
+	var/list/amounts /*: list(num) */ = packet.amounts
 	. = 0
 	for(var/kind in 1 to DAMAGE_KIND_COUNT)
 		var/amount = amounts[kind]
@@ -402,7 +402,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	return ..()
 
 /// Projectile adapter: only a round's structural damage hurts a blob, so tasers don't.
-/obj/structure/blob/projectile_damage(obj/item/projectile/P, def_zone)
+/obj/structure/blob/projectile_damage(obj/item/projectile/P, def_zone as text)
 	var/damage = P.get_structure_damage()
 	if(!damage)
 		return 0
@@ -420,7 +420,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 
 	return adjust_integrity(-damage)
 
-/obj/structure/blob/water_act(amount)
+/obj/structure/blob/water_act(amount as num)
 	if(overmind)
 		overmind.blob_type.on_water(src, amount)
 
@@ -449,7 +449,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 
 /// Heals (positive) or hurts (negative) the blob's integrity. Blob damage is
 /// already scaled by the blob type, so it skips armour. Returns the damage dealt.
-/obj/structure/blob/proc/adjust_integrity(amount)
+/obj/structure/blob/proc/adjust_integrity(amount as num) as num
 	if(amount > 0)
 		repair_damage(amount)
 		return 0
@@ -458,7 +458,7 @@ DESTROY_EFFECTS(/obj/structure/blob, new /datum/destroy_effects_data(sound = SFX
 	return 0
 
 /// Integrity depletion: the blob type gets its death hook, and no debris is left.
-/obj/structure/blob/handle_deconstruct(disassembled = TRUE)
+/obj/structure/blob/handle_deconstruct(disassembled = TRUE as num)
 	if(disassembled)
 		return
 	play_sfx(src, SFX_EFFECTS_SPLAT)

@@ -13,7 +13,7 @@
 	industrial_use = REFINERYEXPORT_REASON_CLONEDRUG
 	species_strength = alist(IS_SLIME = 0.5)
 
-/datum/reagent/clonexadone/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/clonexadone/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(M.body_temperature() < 170)
 		var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 		// Kept: temperature-gated status side effects.

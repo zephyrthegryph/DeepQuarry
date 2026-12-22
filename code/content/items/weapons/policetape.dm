@@ -14,7 +14,7 @@
 	var/apply_tape = FALSE as num
 
 /// Declared setup: apply mapped tape, after its parents initialize.
-/obj/item/taperoll/proc/apply_mapped_tape()
+/obj/item/taperoll/proc/apply_mapped_tape() as null
 	if(apply_tape)
 		var/turf/T = get_turf(src)
 		if(!T)
@@ -32,7 +32,7 @@ GLOBAL_LIST_INIT_TYPED(hazard_overlays, /image, list(
 		"[SOUTH]"	= new/image('icons/effects/warning_stripes.dmi', icon_state = "S"),
 		"[WEST]"	= new/image('icons/effects/warning_stripes.dmi', icon_state = "W")
 	))
-GLOBAL_LIST_EMPTY(tape_roll_applications)
+GLOBAL_LIST_EMPTY(tape_roll_applications) //: list(/turf = num)
 
 /obj/item/tape
 	name = "tape"
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/item/taperoll)
 	ref_one(nameof(end))
 	ref_one(nameof(start))
 
-/obj/item/taperoll/proc/tape_laying_requested(datum/act/op/A)
+/obj/item/taperoll/proc/tape_laying_requested(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!get_start())
 		rel_set(src, nameof(start), get_turf(src))
@@ -155,12 +155,12 @@ CAPABILITIES(/obj/item/taperoll)
 				var/obj/item/tape/TP = new tape_type(get_start())
 				for(var/dir in list(NORTH, SOUTH))
 					if (possible_dirs & dir)
-						TP.set_tape_dir(TP.tape_dir + dir)
+						TP.set_tape_dir(TP.tape_dir | dir)
 			if(possible_dirs & (EAST|WEST))
 				var/obj/item/tape/TP = new tape_type(get_start())
 				for(var/dir in list(EAST, WEST))
 					if (possible_dirs & dir)
-						TP.set_tape_dir(TP.tape_dir + dir)
+						TP.set_tape_dir(TP.tape_dir | dir)
 			rel_clear(src, nameof(start))
 			to_chat(user, span_notice("You finish placing \the [src]."))
 			return OP_OK
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/item/taperoll)
 		return OP_OK
 	return OP_OK
 
-/obj/item/taperoll/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/taperoll/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!proximity)
 		return
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/taperoll)
 			GLOB.tape_roll_applications[F] |= direction
 		return
 
-/obj/item/tape/proc/crumple()
+/obj/item/tape/proc/crumple() as null
 	if(!crumpled)
 		set_crumpled(1)
 		name = "crumpled [name]"
@@ -303,11 +303,11 @@ CAPABILITIES(/obj/item/taperoll)
 	return ..()
 
 /// Old attackby: a held thing breaks the tape outside the help stance (in it, you refrain); the click goes on.
-/obj/item/tape/proc/interaction_item_help(datum/act/op/A)
+/obj/item/tape/proc/interaction_item_help(datum/act/op/A) as num
 	breaktape(A.actor, I_HELP)
 	return OP_PASS
 
-/obj/item/tape/proc/interaction_item(datum/act/op/A)
+/obj/item/tape/proc/interaction_item(datum/act/op/A) as num
 	breaktape(A.actor, I_HURT)
 	return OP_PASS
 
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/item/tape)
 	op("break_with", item(/obj/item), stance(I_DISARM, I_GRAB, I_HURT), label("Break"), then(PROC_REF(interaction_item)))
 
 /// Old attack_hand in the help stance: someone allowed lifts the tape line to pass (anyone else refrains from breaking it).
-/obj/item/tape/proc/interaction_lift(datum/act/op/A)
+/obj/item/tape/proc/interaction_lift(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(src.allowed(user))
 		user.show_viewers(span_infoplain(span_bold("\The [user]") + " lifts \the [src], allowing passage."))
@@ -329,19 +329,19 @@ CAPABILITIES(/obj/item/tape)
 	return OP_OK
 
 /// Old attack_hand outside the help stance: break the tape.
-/obj/item/tape/proc/interaction_break(datum/act/op/A)
+/obj/item/tape/proc/interaction_break(datum/act/op/A) as num
 	breaktape(A.actor, I_HURT)
 	return OP_OK
 
-/obj/item/tape/proc/lift(time)
+/obj/item/tape/proc/lift(time as num) as null
 	lifted = 1
 	set_plane(MOB_PLANE)
 	set_layer(ABOVE_MOB_LAYER)
 	after(src, time, PROC_REF(settle))
 
 // Returns a list of all tape objects connected to src, including itself.
-/obj/item/tape/proc/gettapeline()
-	var/list/dirs = list()
+/obj/item/tape/proc/gettapeline() as /list /*returns: list(/obj/item/tape)*/
+	var/list/dirs /*: list(num) */ = list()
 	if(tape_dir & NORTH)
 		dirs += NORTH
 	if(tape_dir & SOUTH)
@@ -365,7 +365,7 @@ CAPABILITIES(/obj/item/tape)
 			cur = get_step(cur, dir)
 	return tapeline
 
-/obj/item/tape/proc/breaktape(mob/user, stance = I_HURT)
+/obj/item/tape/proc/breaktape(mob/user, stance = I_HURT as text) as null
 	if(stance == I_HELP)
 		to_chat(user, span_warning("You refrain from breaking \the [src]."))
 		return
@@ -380,7 +380,7 @@ CAPABILITIES(/obj/item/tape)
 	consume(src, user) //TODO: Dropping a trash item holding fibers/fingerprints of all broken tape parts
 	return
 
-/obj/item/tape/proc/settle()
+/obj/item/tape/proc/settle() as null
 	lifted = 0
 	reset_plane_and_layer()
 

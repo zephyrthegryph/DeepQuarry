@@ -1,18 +1,18 @@
-/mob/verb/up()
+/mob/verb/up() as null
 	set name = "Move Upwards"
 	set hidden = TRUE
 
 	if(zMove(UP))
 		to_chat(src, span_notice("You move upwards."))
 
-/mob/verb/down()
+/mob/verb/down() as null
 	set name = "Move Down"
 	set hidden = TRUE
 
 	if(zMove(DOWN))
 		to_chat(src, span_notice("You move down."))
 
-/mob/proc/zMove(direction)
+/mob/proc/zMove(direction as num) as num
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(eyeobj)
 		return eyeobj.zMove(direction)
@@ -39,7 +39,8 @@
 		to_chat(src, span_notice("You are unable to move from here."))
 		return 0
 
-	var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
+	// GetAbove()/GetBelow(), except that on an exterior page the page above or below is requested for the move (exterior_vertical_step()).
+	var/turf/destination = exterior_vertical_step(src, direction)
 	if(!destination)
 		to_chat(src, span_notice("There is nothing of interest in this direction."))
 		return 0
@@ -135,18 +136,18 @@
 
 /// A timed z-move: diving, climbing, swimming or flying from `start` to `destination`. It is the "zmove" op of the mob (mob_defines.dm): the time and
 /// both messages are the ones the movement worked out, and a flight has to last to the end.
-/mob/proc/zmove_timed(duration, direction, turf/start, turf/destination, done_message, fail_message, needs_flight = FALSE)
+/mob/proc/zmove_timed(duration as num, direction as num, turf/start, turf/destination, done_message as text, fail_message as text, needs_flight = FALSE as num) as null
 	perform_op(src, src, "zmove", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("time" = duration, "direction" = direction, "start" = start, "destination" = destination, "done" = done_message, "failed" = fail_message, "flight" = needs_flight))
 
-/mob/proc/zmove_time(datum/act/op/A)
+/mob/proc/zmove_time(datum/act/op/A) as num
 	return A.arg("time")
 
 /// A timed z-move was interrupted: the mob is told.
-/mob/proc/zmove_timed_failed(datum/act/op/A)
+/mob/proc/zmove_timed_failed(datum/act/op/A) as null
 	to_chat(src, A.arg("failed"))
 
 /// A timed z-move completed: move.
-/mob/proc/zmove_timed_done(datum/act/op/A)
+/mob/proc/zmove_timed_done(datum/act/op/A) as null
 	if(A.arg("flight"))
 		var/mob/living/H = src
 		if(!istype(H) || !H.flying)
@@ -158,12 +159,15 @@
 		to_chat(src, span_notice(direction == UP ? "You move upwards." : "You move down."))
 
 /// The end of a z-move: blockers at the destination, then the move and whatever is pulled along.
-/mob/proc/zmove_finish(direction, turf/start, turf/destination) as num
+/mob/proc/zmove_finish(direction as num, turf/start, turf/destination) as num
 	for(var/atom/A in turf_contents_of_type(destination, /atom))
 		if(!A.CanPass(src, start, 1.5, 0))
 			to_chat(src, span_warning("\The [A] blocks you."))
 			return 0
-	if(!Move(destination))
+	// A deck linked with a shift (SSmapping.link_decks()) puts the cell over this one at another x, y: Move() would read that as a diagonal
+	// and split it into two steps on the old level, so the move keeps the facing instead (one step, straight up or down).
+	var/shifted = destination.x != start.x || destination.y != start.y
+	if(!(shifted ? Move(destination, dir) : Move(destination)))
 		return 0
 	if(isliving(src))
 		var/list/atom/movable/pulling = list()
@@ -181,7 +185,7 @@
 			P.forceMove(destination)
 	return 1
 
-/mob/proc/can_overcome_gravity()
+/mob/proc/can_overcome_gravity() as num
 	return FALSE
 
 /mob/living/can_overcome_gravity()
@@ -192,24 +196,24 @@
 	if(!.)
 		return species && species.can_overcome_gravity(src)
 
-/mob/observer/zMove(direction)
+/mob/observer/zMove(direction as num)
 	var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
 	if(destination)
 		forceMove(destination)
 	else
 		to_chat(src, span_notice("There is nothing of interest in this direction."))
 
-/mob/observer/eye/zMove(direction)
+/mob/observer/eye/zMove(direction as num)
 	var/turf/destination = (direction == UP) ? GetAbove(src) : GetBelow(src)
 	if(destination)
 		setLoc(destination)
 	else
 		to_chat(src, span_notice("There is nothing of interest in this direction."))
 
-/mob/proc/can_ztravel()
+/mob/proc/can_ztravel() as num
 	return 0
 
-/mob/living/zMove(direction)
+/mob/living/zMove(direction as num)
 	// ZAS zpipes and ventcrawling deleted with the LINDA migration.
 	// LINDA's vent equivalents (vendored under code/atmospherics/
 	// machinery/) need their own multiz traversal hook wired in.
@@ -281,7 +285,7 @@
 // TODO - Leshana Experimental
 
 //Execution by grand piano!
-/atom/movable/proc/get_fall_damage()
+/atom/movable/proc/get_fall_damage() as num
 	return 42
 
 //If atom stands under open space, it can prevent fall, or not
@@ -292,11 +296,11 @@
 //FALLING STUFF
 
 //Holds fall checks that should not be overriden by children
-/atom/movable/proc/fall()
+/atom/movable/proc/fall() as null
 	if(!isturf(loc))
 		return
 
-	var/turf/below = GetBelow(src)
+	var/turf/below = exterior_vertical_step(src, DOWN) // GetBelow(), requesting an exterior page below
 	if(!below)
 		return
 
@@ -354,7 +358,7 @@
 		// TODO - handle fall on damage!
 
 //For children to override
-/atom/movable/proc/can_fall()
+/atom/movable/proc/can_fall() as num
 	if(anchored)
 		return FALSE
 	return TRUE
@@ -399,7 +403,7 @@
 		return species?.can_fall(src)
 
 // Another check that we probably can just merge into can_fall exept for messing up overrides
-/atom/movable/proc/can_fall_to(turf/landing)
+/atom/movable/proc/can_fall_to(turf/landing) as num
 	// Check if there is anything in our turf we are standing on to prevent falling.
 	for(var/obj/O in contents_of(loc))
 		if(!O.CanFallThru(src, landing))
@@ -413,14 +417,14 @@
 	return TRUE
 
 // Check if this atom prevents things standing on it from falling. Return TRUE to allow the fall.
-/obj/proc/CanFallThru(atom/movable/mover as mob|obj, turf/target as turf)
+/obj/proc/CanFallThru(atom/movable/mover as mob|obj, turf/target as turf) as num
 	if(!isturf(mover.loc)) // EDIT. We clearly didn't have enough backup checks.
 		return FALSE //If this ain't working Ima be pissed.
 	return TRUE
 
 // Things that prevent objects standing on them from falling into turf below
 /obj/structure/catwalk/CanFallThru(atom/movable/mover as mob|obj, turf/target as turf)
-	if((target.z < z) && !hatch_open)
+	if(deck_dz_of(src, target) < 0 && !hatch_open) // below, through the deck links
 		return FALSE // TODO - Technically should be density = TRUE and flags |= ON_BORDER
 	if(!isturf(mover.loc))
 		return FALSE // Only let loose floor items fall. No more snatching things off people's hands.
@@ -432,8 +436,8 @@
 	return falling_atom.fall_impact(src)
 
 /obj/structure/lattice/CanFallThru(atom/movable/mover as mob|obj, turf/target as turf)
-	if(target.z >= z)
-		return TRUE // We don't block sideways or upward movement.
+	if(deck_dz_of(src, target) >= 0)
+		return TRUE // We don't block sideways or upward movement (through the deck links).
 	else if(istype(mover) && mover.checkpass(PASSGRILLE))
 		return TRUE // Anything small enough to pass a grille will pass a lattice
 	if(!isturf(mover.loc))
@@ -448,7 +452,7 @@
 	return falling_atom.fall_impact(src)
 
 // Actually process the falling movement and impacts.
-/atom/movable/proc/handle_fall(turf/landing)
+/atom/movable/proc/handle_fall(turf/landing) as num
 	var/turf/oldloc = loc
 
 	// Now lets move there!
@@ -461,7 +465,7 @@
 		return
 	fall_impact(A)
 
-/atom/movable/proc/special_fall_handle(atom/A)
+/atom/movable/proc/special_fall_handle(atom/A) as num
 	return FALSE
 
 /mob/living/carbon/human/special_fall_handle(atom/A)
@@ -469,7 +473,7 @@
 		return species.fall_impact_special(src, A)
 	return FALSE
 
-/atom/movable/proc/find_fall_target(turf/oldloc, turf/landing)
+/atom/movable/proc/find_fall_target(turf/oldloc, turf/landing) as /atom
 	if(isopenspace(oldloc))
 		oldloc.visible_message(span_notice("\The [src] falls down through \the [oldloc]!"), span_notice("You hear something falling through the air."))
 
@@ -498,14 +502,14 @@
 // ## THE FALLING PROCS ###
 
 // Called on everything that falling_atom might hit. Return TRUE if you're handling it so find_fall_target() will stop checking.
-/atom/proc/CheckFall(atom/movable/falling_atom)
+/atom/proc/CheckFall(atom/movable/falling_atom) as num
 	if(density && !(flags & ON_BORDER))
 		return TRUE
 
 // If you are hit: how is it handled.
 // Return TRUE if the generic fall_impact should be called
 // Return FALSE if you handled it yourself or if there's no effect from hitting you
-/atom/proc/check_impact(atom/movable/falling_atom)
+/atom/proc/check_impact(atom/movable/falling_atom) as num
 	if(density && !(flags & ON_BORDER))
 		return TRUE
 
@@ -545,14 +549,14 @@
 // If silent is True, the proc won't play sound or give a message.
 // If planetary is True, it's harder to stop the fall damage
 
-/atom/movable/proc/fall_impact(atom/hit_atom, damage_min = 0, damage_max = 10, silent = FALSE, planetary = FALSE)
+/atom/movable/proc/fall_impact(atom/hit_atom, damage_min = 0 as num, damage_max = 10 as num, silent = FALSE as num, planetary = FALSE as num) as null
 	if(!silent)
 		visible_message("\The [src] falls from above and slams into \the [hit_atom]!", "You hear something slam into \the [hit_atom].")
 	for(var/atom/movable/A in contents_of(src))
 		A.fall_impact(hit_atom, damage_min, damage_max, silent = TRUE)
 
 // Take damage from falling and hitting the ground
-/mob/living/fall_impact(atom/hit_atom, damage_min = 0, damage_max = 5, silent = FALSE, planetary = FALSE)
+/mob/living/fall_impact(atom/hit_atom, damage_min = 0 as num, damage_max = 5 as num, silent = FALSE as num, planetary = FALSE as num)
 	var/turf/landing = get_turf(hit_atom)
 	var/safe_fall = FALSE
 	if(get_softfall(src) || (isanimal(src) && get_effective_size(FALSE) <= MOB_CLASS_SIZE(MOB_SMALL)))
@@ -602,27 +606,28 @@
 	// There is really no situation where smacking into a floor and possibly dying horribly would NOT result in you dropping your remote view... It's also safer then assuming they should persist.
 	reset_perspective()
 
-/mob/living/carbon/human/fall_impact(atom/hit_atom, damage_min, damage_max, silent, planetary)
+/mob/living/carbon/human/fall_impact(atom/hit_atom, damage_min as num, damage_max as num, silent as num, planetary as num)
 	if(!species?.handle_falling(src, hit_atom, damage_min, damage_max, silent, planetary))
 		..()
 		if(get_effective_weight() > 325)
 			explosion(get_turf(hit_atom), -1, 0, 0)
-			var/turf/simulated/floor/hit_turf = get_turf(hit_atom)
-			if(istype(hit_turf))
+			var/turf/base_turf = get_turf(hit_atom)
+			if(istype(base_turf, /turf/simulated/floor))
+				var/turf/simulated/floor/hit_turf = base_turf
 				hit_turf.break_tile()
 //Using /atom/movable instead of /obj/item because I'm not sure what all humans can pick up or wear
 // get_parachute(src), get_hovering(src), get_softfall(src), get_parachuting(src) live in code/datums/sparse_vars/movable_misc.dm
 
-/atom/movable/proc/isParachute()
+/atom/movable/proc/isParachute() as num
 	return get_parachute(src)
 
 //This is what makes the get_parachute(src) items know they've been used.
 //I made it /atom/movable so it can be retooled for other things (mobs, mechs, etc), though it's only currently called in human/CanParachute().
-/atom/movable/proc/handleParachute()
+/atom/movable/proc/handleParachute() as null
 	return
 
 //Checks if the thing is allowed to survive a fall from space
-/atom/movable/proc/CanParachute()
+/atom/movable/proc/CanParachute() as num
 	return get_parachuting(src)
 
 //For humans, this needs to be a wee bit more complicated
@@ -659,7 +664,7 @@
 	// Then call parent to have us actually fall
 	return ..()
 
-/obj/mecha/fall_impact(atom/hit_atom, damage_min = 15, damage_max = 30, silent = FALSE, planetary = FALSE)
+/obj/mecha/fall_impact(atom/hit_atom, damage_min = 15 as num, damage_max = 30 as num, silent = FALSE as num, planetary = FALSE as num)
 	// Anything on the same tile as the landing tile is gonna have a bad day.
 	for(var/mob/living/L in contents_of(hit_atom))
 		act_message(src, L, others = span_danger("%U% crushes %T% as it lands on them!"), chat_type = MESSAGE_TYPE_WARNING)
@@ -769,7 +774,7 @@
 /mob/CheckFall(atom/movable/falling_atom)
 	return falling_atom.fall_impact(src)
 
-/mob/proc/CanZPass(atom/A, direction)
+/mob/proc/CanZPass(atom/A, direction as num) as num
 	if(z == A.z) //moving FROM this turf
 		return direction == UP //can't go below
 	else
@@ -779,30 +784,30 @@
 			return 1
 
 /// The chance (percent) that a climber with no climbing gift falls: simple mobs 55, robots 80 (no mercy).
-/mob/living/proc/unskilled_climb_fall_chance()
+/mob/living/proc/unskilled_climb_fall_chance() as num
 	return 55
 
 /mob/living/silicon/robot/unskilled_climb_fall_chance()
 	return 80
 
 /// Only the living climb (a ghost has no reason to).
-/turf/simulated/proc/climb_wall_ready(datum/act/op/A)
+/turf/simulated/proc/climb_wall_ready(datum/act/op/A) /*returns: path*/
 	if(!isliving(A.actor))
 		return MSG(req_silent)
 	return null
 
 /// The mob dragged onto the wall is the one dragging: climbing it.
-/turf/simulated/proc/climb_wall_self_drag(datum/act/op/A)
+/turf/simulated/proc/climb_wall_self_drag(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged == A.actor
 
 /// The Climb Wall menu entry, and a climber dragging themselves onto the wall.
-/turf/simulated/proc/climb_wall_chosen(datum/act/op/A)
+/turf/simulated/proc/climb_wall_chosen(datum/act/op/A) as num
 	climb_wall_attempt(A.actor)
 	return OP_OK
 
 /// The climb of the Climb Wall menu entry. The questions in front of it (an unequipped climb, a scug's spear) are requests whose answers come back
 /// here with `confirmed` (the climber said "Bring it!") and `spear_answer` ("Yes!" / "No") set; every check is made again with each answer.
-/turf/simulated/proc/climb_wall_attempt(mob/living/L, confirmed = FALSE, spear_answer = null)
+/turf/simulated/proc/climb_wall_attempt(mob/living/L, confirmed = FALSE as num, spear_answer = null) as null
 	var/climbing_delay_min = living_rules_of(L).climbing_delay
 	var/fall_chance = 0
 	var/drop_our_held = FALSE
@@ -838,7 +843,7 @@
 		var/mob/living/carbon/human/H = L
 		if(H.species.climbing_delay < living_rules_of(H).climbing_delay)
 			climbing_delay_min = H.species.climbing_delay
-		var/list/gear = list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM),
+		var/list/gear /*: list(/obj/item|null) */ = list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM),
 		H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_SHOES), H.get_equipped_item(SLOT_ID_BELT), H.get_active_hand(), H.get_inactive_hand())
 		if(movement_of(H).can_climb || H.species.can_climb)
 			permit_human = TRUE
@@ -905,29 +910,29 @@
 	perform_op(L, L, "climb_wall", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("wall" = src, "time" = climb_time, "above_mob" = above_mob, "above_wall" = above_wall, "fall_chance" = fall_chance, "drop_held" = drop_our_held, "nutrition_cost" = nutrition_cost, "fall_grace" = grace_time))
 
 /// Asks the climber whether to try without tools; `answered` is the callback that goes on with the climb.
-/proc/climb_ask_confirm(datum/owner, mob/living/L, answered)
+/proc/climb_ask_confirm(datum/owner, mob/living/L, answered as text) as null
 	open_request(owner, /datum/prompt/choice, answered, answerer = L, question = "Are you sure you want to try without tools? It's VERY LIKELY you will fall and get hurt. More agile species might have better luck", title = "Second Thoughts", choices = list("Bring it!", "Stay grounded"), buttons = TRUE, timeout = 0)
 
 /// "Bring it!" goes on with the climb; anything else (or no answer) ends it.
-/turf/simulated/proc/climb_wall_confirmed(datum/act/request/A)
+/turf/simulated/proc/climb_wall_confirmed(datum/act/request/A) as null
 	var/mob/living/L = A.request.answerer
 	if(!A.answer || A.answer.value != "Bring it!" || !isliving(L))
 		return
 	climb_wall_attempt(L, TRUE)
 
 /// The scug's spear answer goes on with the climb (the question to try without tools was already said yes to).
-/turf/simulated/proc/climb_wall_spear_chosen(datum/act/request/A)
+/turf/simulated/proc/climb_wall_spear_chosen(datum/act/request/A) as null
 	var/mob/living/L = A.request.answerer
 	if(!A.answer || !isliving(L))
 		return
 	climb_wall_attempt(L, TRUE, A.answer.value)
 
 /// How long the climb takes: what the one climbing worked out.
-/mob/living/proc/climb_time_of(datum/act/op/A)
+/mob/living/proc/climb_time_of(datum/act/op/A) as num
 	return A.arg("time")
 
 /// The top of the wall, or a fall back to where the climb began.
-/mob/living/proc/climb_wall_done(datum/act/op/A)
+/mob/living/proc/climb_wall_done(datum/act/op/A) as null
 	var/turf/simulated/wall = A.arg("wall")
 	var/turf/above_mob = A.arg("above_mob")
 	var/turf/above_wall = A.arg("above_wall")
@@ -950,7 +955,7 @@
 	adjust_nutrition(-nutrition_cost)
 
 /// Interrupted past the grace time: the climber falls.
-/mob/living/proc/climb_wall_interrupted(datum/act/op/A)
+/mob/living/proc/climb_wall_interrupted(datum/act/op/A) as null
 	var/turf/simulated/wall = A.arg("wall")
 	var/turf/above_mob = A.arg("above_mob")
 	var/fall_grace = A.arg("fall_grace")
@@ -960,7 +965,7 @@
 	act_message(src, wall, others = span_infoplain(span_bold("%U%") + " falls off " + span_bold("%T%")), self = span_danger("You slipped off " + span_bold("%T%")), \
 		blind = span_infoplain("you hear a loud thud!"), runemessage = "CRASH!", chat_type = MESSAGE_TYPE_WARNING)
 
-/mob/living/verb/climb_down()
+/mob/living/verb/climb_down() as null
 	set name = "Climb down wall"
 	set desc = "attempt to climb down the wall you are standing on, in direction you're looking"
 	set hidden = TRUE
@@ -968,7 +973,7 @@
 	climb_down_attempt()
 
 /// The climb of the Climb down wall verb; the question in front of an unequipped climb comes back here with `confirmed` set.
-/mob/living/proc/climb_down_attempt(confirmed = FALSE)
+/mob/living/proc/climb_down_attempt(confirmed = FALSE as num) as null
 	var/fall_chance = 0	//Increased if we can't actually climb
 	var/turf/our_turf = get_turf(src) //floor we're standing on
 	var/climbing_delay_min = living_rules_of(src).climbing_delay //We take the lowest climbing delay between mob, species and gear.
@@ -1005,7 +1010,7 @@
 		var/mob/living/carbon/human/H = src
 		if(H.species.climbing_delay < living_rules_of(H).climbing_delay)
 			climbing_delay_min = H.species.climbing_delay
-		var/list/gear = list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM),
+		var/list/gear /*: list(/obj/item|null) */ = list(H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM),
 		H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_SHOES), H.get_equipped_item(SLOT_ID_BELT), H.get_active_hand(), H.get_inactive_hand())
 		if(movement_of(H).can_climb || H.species.can_climb)
 			permit_human = TRUE
@@ -1073,12 +1078,12 @@
 	perform_op(src, src, "climb_down", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("time" = climb_time, "front_of_us" = front_of_us, "destination" = destination, "below_wall" = below_wall, "fall_chance" = fall_chance, "nutrition_cost" = nutrition_cost, "fall_grace" = grace_time))
 
 /// "Bring it!" goes on with the climb; anything else (or no answer) ends it.
-/mob/living/proc/climb_down_confirmed(datum/act/request/A)
+/mob/living/proc/climb_down_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Bring it!")
 		return
 	climb_down_attempt(TRUE)
 
-/mob/living/proc/climb_down_done(datum/act/op/A)
+/mob/living/proc/climb_down_done(datum/act/op/A) as null
 	var/turf/front_of_us = A.arg("front_of_us")
 	var/turf/destination = A.arg("destination")
 	var/turf/below_wall = A.arg("below_wall")
@@ -1097,7 +1102,7 @@
 	adjust_nutrition(-nutrition_cost)
 
 /// Interrupted past the grace time: the climber falls.
-/mob/living/proc/climb_down_interrupted(datum/act/op/A)
+/mob/living/proc/climb_down_interrupted(datum/act/op/A) as null
 	var/turf/front_of_us = A.arg("front_of_us")
 	var/turf/below_wall = A.arg("below_wall")
 	var/fall_grace = A.arg("fall_grace")

@@ -7,7 +7,7 @@
 	icon_screen = "explosive"
 	req_access = list(ACCESS_ARMORY)
 	var/id = 0.0 as num
-	var/temp = null
+	var/temp = null //: num|text|null
 	var/status = 0 as num
 	var/timeleft = 60 as num
 	var/stop = 0.0 as num
@@ -23,8 +23,8 @@ CAPABILITIES(/obj/machinery/computer/prisoner)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/prisoner)))
 
 /obj/machinery/computer/prisoner/ui_data(datum/act/eval/A)
-	var/list/chemImplants = list()
-	var/list/trackImplants = list()
+	var/list/chemImplants /*: list(list(text = null|num|text)) */ = list()
+	var/list/trackImplants /*: list(list(text = null|num|text)) */ = list()
 	if(screen)
 		for(var/obj/item/implant/chem/C in REGISTRY_MEMBERS(REGISTRY_CHEM_IMPLANTS))
 			var/turf/T = get_turf(C)
@@ -61,8 +61,8 @@ CAPABILITIES(/obj/machinery/computer/prisoner)
 	return list("locked" = !screen, "chemImplants" = chemImplants, "trackImplants" = trackImplants)
 
 /// The implants the window lists as chemical ones: none while the console is locked.
-/obj/machinery/computer/prisoner/proc/listed_chem_implants()
-	var/list/listed = list()
+/obj/machinery/computer/prisoner/proc/listed_chem_implants() as /list /*returns: list(/obj/item/implant/chem)*/
+	var/list/listed /*: list(/obj/item/implant/chem) */ = list()
 	if(!screen)
 		return listed
 	for(var/obj/item/implant/chem/C in REGISTRY_MEMBERS(REGISTRY_CHEM_IMPLANTS))
@@ -71,8 +71,8 @@ CAPABILITIES(/obj/machinery/computer/prisoner)
 	return listed
 
 /// The implants the window lists as tracking ones: none while the console is locked.
-/obj/machinery/computer/prisoner/proc/listed_tracking_implants()
-	var/list/listed = list()
+/obj/machinery/computer/prisoner/proc/listed_tracking_implants() as /list /*returns: list(/obj/item/implant/tracking)*/
+	var/list/listed /*: list(/obj/item/implant/tracking) */ = list()
 	if(!screen)
 		return listed
 	for(var/obj/item/implant/tracking/track in REGISTRY_MEMBERS(REGISTRY_TRACKING_IMPLANTS))
@@ -80,14 +80,14 @@ CAPABILITIES(/obj/machinery/computer/prisoner)
 			listed += track
 	return listed
 
-/obj/machinery/computer/prisoner/proc/ui_act_inject(datum/act/op/A, imp, val)
+/obj/machinery/computer/prisoner/proc/ui_act_inject(datum/act/op/A, imp as num, val as num) as num
 	var/obj/item/implant/I = ui_member(imp, listed_chem_implants(), /obj/item/implant/chem)
 	if(I)
 		I.activate(clamp(val, 0, 10))
 	. = TRUE
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/prisoner/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/computer/prisoner/proc/ui_act_lock(datum/act/op/A) as num
 	if(allowed(A.actor))
 		set_screen(!screen)
 	else
@@ -95,9 +95,9 @@ CAPABILITIES(/obj/machinery/computer/prisoner)
 	. = TRUE
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/prisoner/proc/ui_act_warn(datum/act/op/A, imp)
+/obj/machinery/computer/prisoner/proc/ui_act_warn(datum/act/op/A, imp as num) as num
 	add_fingerprint(A.actor)
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/message = R?.value
 	if(!message)
 		return OP_OK

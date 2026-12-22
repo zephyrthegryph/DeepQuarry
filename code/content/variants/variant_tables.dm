@@ -4,7 +4,7 @@
 // belong here; the positional crayon and marker tables do not.
 // A family added without an entry here still works in game, but the
 // registry cannot see its per-variant overrides.
-GLOBAL_LIST_INIT(variant_tables, list(
+GLOBAL_LIST_INIT(variant_tables, list( //: list(path = text)
 	/obj/item/clothing/accessory/altevian_badge/aquila = "variants_accessory_altevian_badge_aquila",
 	/obj/item/clothing/accessory/gaiter = "variants_accessory_gaiter",
 	/obj/item/clothing/accessory/poncho/roles/cloak/boat = "variants_accessory_poncho_roles_cloak_boat",
@@ -66,8 +66,8 @@ GLOBAL_LIST_INIT(variant_tables, list(
 ))
 
 /// The variant table for `path`, searching up the parents: variant key -> list(var name = value).
-/proc/variant_table_for(path)
-	var/list/tables = GLOB.variant_tables
+/proc/variant_table_for(path /*: /obj/item|path|text */) as /list /*returns: list(text = list(text = json|path|/datum))*/
+	var/list/tables /*: list(path = text) */ = GLOB.variant_tables
 	while(path)
 		var/glob_name = tables[path]
 		if(glob_name)
@@ -78,7 +78,7 @@ GLOBAL_LIST_INIT(variant_tables, list(
 	return null
 
 /// The var overrides of variant `key` on `path`, or null.
-/proc/variant_vars(path, key)
+/proc/variant_vars(path /*: path|text */, key as text) as /list /*returns: list(text = json|path|/datum)*/
 	if(isnull(key))
 		return null
 	var/list/table = variant_table_for(path)

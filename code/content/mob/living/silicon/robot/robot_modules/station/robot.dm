@@ -21,7 +21,7 @@
 	rel_add(src, nameof(modules), new /obj/item/gripper/scene(src))
 	rel_add(src, nameof(modules), new /obj/item/robo_dice(src))
 
-/obj/item/robot_module/robot/proc/adjust_gps(obj/item/gps/robot/robot_gps)
+/obj/item/robot_module/robot/proc/adjust_gps(obj/item/gps/robot/robot_gps) as null
 	return
 
 /obj/item/robot_module/robot/medical

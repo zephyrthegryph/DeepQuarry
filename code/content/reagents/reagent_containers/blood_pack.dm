@@ -23,21 +23,21 @@
 	var/blood_species = SPECIES_HUMAN as text
 	var/blood_colour = COLOR_BLOOD_HUMAN as text
 
-/obj/item/reagent_containers/blood/proc/remember_base_text()
+/obj/item/reagent_containers/blood/proc/remember_base_text() as null
 	base_name = name
-	base_desc = desc
+	base_desc = text_or_null(desc)
 
-/obj/item/reagent_containers/blood/proc/label_stock_blood()
+/obj/item/reagent_containers/blood/proc/label_stock_blood() as null
 	if(blood_type != null)
 		label_text = "[blood_type]"
 		update_iv_label()
 
 /// A typed pack starts full of its stock blood; an untyped one starts empty.
-/obj/item/reagent_containers/blood/proc/stock_blood_units()
+/obj/item/reagent_containers/blood/proc/stock_blood_units() as num
 	return blood_type != null ? 200 : 0
 
 /// Stock blood's data. B17: stock packs are human blood; without "species" they matched every species.
-/obj/item/reagent_containers/blood/proc/stock_blood_data()
+/obj/item/reagent_containers/blood/proc/stock_blood_data() as /list /*returns: list(text = null|num|text)*/
 	return list("donor"=null,"viruses"=null,"species"=blood_species,"blood_colour"=blood_colour,"blood_DNA"=null,"blood_type"=blood_type,"resistances"=null,"trace_chem"=null,"changeling"=FALSE)
 
 /// A pack shows how full it is: it follows the level its holder tracks.
@@ -74,8 +74,8 @@ CAPABILITIES(/obj/item/reagent_containers/blood)
 	op("drink", in_hand(), stance(I_HURT), label("Drink"), then(PROC_REF(drunk)))
 
 /// The label a pen wrote (the old rules: fifty characters at most, a long one is told so).
-/obj/item/reagent_containers/blood/proc/label_applied(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/reagent_containers/blood/proc/label_applied(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/mob/user = A.actor
 	var/tmp_label = sanitizeSafe(R?.value, MAX_NAME_LEN)
 	if(length(tmp_label) > 50)
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/item/reagent_containers/blood)
 		update_iv_label()
 	return OP_OK
 
-/obj/item/reagent_containers/blood/proc/update_iv_label()
+/obj/item/reagent_containers/blood/proc/update_iv_label() as null
 	if(label_text == "")
 		name = base_name
 	else if(length(label_text) > 10)
@@ -136,7 +136,7 @@ CAPABILITIES(/obj/item/reagent_containers/blood/random_bloodsucker)
 	rolls(nameof(blood_type), pick_one(list("A+", "A-", "B+", "B-", "O-", "O+", "AB+", "AB-")))
 
 /// Drunk from in a hostile stance: a tenth of it, if it is blood.
-/obj/item/reagent_containers/blood/proc/drunk(datum/act/op/A)
+/obj/item/reagent_containers/blood/proc/drunk(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	if(reagents.total_volume && volume)
 		var/remove_volume = volume * 0.1 //10% of what the bloodpack can hold.

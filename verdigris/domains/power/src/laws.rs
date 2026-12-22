@@ -11,7 +11,7 @@ use vg_core::vg;
 use vg_core::rate::RateStore;
 use vg_core::units::Seconds;
 
-use crate::components::{Apc, ApcEvent, Producer, Smes, SmesInputTerminal, setting};
+use crate::components::{Apc, ApcEvent, Producer, Smes, SmesEvent, SmesInputTerminal, setting};
 
 /// The game time one "step" of a storage rate constant stands for, in seconds. `CELLRATE` and `SMESRATE` (code/defines/library/machinery.dm) say how
 /// many stored units a watt costs per machine service interval, which was 2 s (`MACHINE_SERVICE_INTERVAL`); the world steps every
@@ -211,6 +211,37 @@ use vg_core::network::law::{InRegion, Payload};
 use vg_core::query::Foreign;
 
 use crate::kind::Cables;
+
+/// Read the completed pair of flows once, after all terminals have settled.
+/// Compare in display precision so sub-watt noise never dirties a window.
+fn smes_report(s: &mut Smes) -> Option<SmesEvent> {
+    let lamp = |enabled: bool, watts: f64| u8::from(enabled) * (1 + u8::from(watts.round() > 0.0));
+    let input_lamp = lamp(s.input_enabled, s.input_used);
+    let output_lamp = lamp(s.output_enabled, s.output_used);
+    let capacity = if s.capacity > 0.0 { s.capacity } else { 5e6 };
+    let display = (5.5 * s.charge / capacity).floor() as u8;
+    let lamps = 1 | (u32::from(input_lamp) << 1) | (u32::from(output_lamp) << 3) | (u32::from(display) << 5);
+    let delivered = s.output_used.round();
+    // A disabled input cannot absorb surplus. Its viewer follows the
+    // terminal ledger directly, so grid noise must not wake idle storage.
+    let available = if s.input_enabled { s.input_available.round() } else { 0.0 };
+    if (s.reported_lamps, s.reported_output, s.reported_available) == (lamps, delivered, available) {
+        return None;
+    }
+    s.reported_lamps = lamps;
+    s.reported_output = delivered;
+    s.reported_available = available;
+    Some(SmesEvent::Report { input_lamp, output_lamp, display, delivered, available })
+}
+
+vg_core::law! {
+    pub SmesReport("power_smes_report"): () => Smes, |ctx, _dt| {
+        if let Some(report) = smes_report(ctx.writes) {
+            ctx.emit(report);
+        }
+        Settle::Active
+    }
+}
 
 vg_core::law! {
     /// Zeroes a region's per-step accumulators before `ProducerCredit`/
@@ -558,6 +589,29 @@ mod tests {
             grid.load = 0.0;
             assert!((0.0..=500.0).contains(&apc.cell().charge));
         }
+    }
+
+    #[test]
+    fn storage_reports_only_visible_changes() {
+        let mut s = Smes::default();
+        assert!(smes_report(&mut s).is_some());
+        assert!(smes_report(&mut s).is_none());
+        s.input_available = 110.0;
+        assert!(smes_report(&mut s).is_none());
+        s.input_enabled = true;
+        assert!(matches!(smes_report(&mut s), Some(SmesEvent::Report { available: 110.0, .. })));
+        s.input_used = 0.2;
+        assert!(smes_report(&mut s).is_none());
+        s.input_used = 1.0;
+        assert!(matches!(smes_report(&mut s), Some(SmesEvent::Report { input_lamp: 2, .. })));
+        s.output_used = 80.0;
+        assert!(smes_report(&mut s).is_some());
+        s.input_available = 500.0;
+        assert!(smes_report(&mut s).is_some());
+        s.capacity = 100.0;
+        s.charge = 100.0;
+        assert!(matches!(smes_report(&mut s), Some(SmesEvent::Report { display: 5, .. })));
+        assert!(smes_report(&mut s).is_none());
     }
 
     fn smes_with(charge: f64, capacity: f64, rate: f64) -> Smes {

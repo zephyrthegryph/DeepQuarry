@@ -27,15 +27,15 @@ CAPABILITIES(/datum/experiment_handler)
 	/// Holds the currently selected experiment
 	var/tmp/datum/experiment/selected_experiment
 	/// Holds the list of types of experiments that this experiment_handler can interact with
-	var/list/allowed_experiments
+	var/list/allowed_experiments //: list(path /datum/experiment)
 	/// Holds the list of types of experiments that this experimennt_handler should NOT interact with
-	var/list/blacklisted_experiments
+	var/list/blacklisted_experiments //: list(path /datum/experiment)
 	/// A set of optional experiment traits (see defines) that are disallowed for any experiments
-	var/disallowed_traits
+	var/disallowed_traits //: num|null
 	/// Additional configuration flags for how the experiment_handler operates
-	var/config_flags
+	var/config_flags //: num|null
 	/// When supplied, a UI button runs it: a PROC_REF on the owner, called as owner.start_experiment(selected experiment) (holder_call())
-	var/start_experiment
+	var/start_experiment //: /proc|text|null
 
 /// The experiment handler of this movable, if it has one. Owned: deleted with it.
 /// Not saved: the holder's Initialize() makes a fresh handler; the selected experiment is session state.
@@ -55,13 +55,13 @@ CAPABILITIES(/datum/experiment_handler)
  * * experiment_events - list(event path = then(TYPE_PROC_REF(/datum/experiment_handler, x))) hooked on the owner
  */
 /datum/experiment_handler/New(atom/movable/new_owner,
-	allowed_experiments = list(),
-	blacklisted_experiments = list(),
-	config_mode = EXPERIMENT_CONFIG_ATTACKSELF,
-	disallowed_traits = null,
-	config_flags = null,
-	start_experiment = null,
-	list/experiment_events
+	list/allowed_experiments /*: list(path /datum/experiment) */ = list(),
+	list/blacklisted_experiments /*: list(path /datum/experiment) */ = list(),
+	config_mode /*: text */ = EXPERIMENT_CONFIG_ATTACKSELF,
+	disallowed_traits /*: num */ = null,
+	config_flags /*: num */ = null,
+	start_experiment /*: /proc|text */ = null,
+	list/experiment_events /*: list(path = /datum/entry) */,
 )
 	PROC_SLOT(start_experiment)
 	. = ..()
@@ -110,7 +110,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Hooks on attack to try and run an experiment (When using a handheld handler)
  */
-/datum/experiment_handler/proc/try_run_handheld_experiment(datum/act/pre_attack/swing)
+/datum/experiment_handler/proc/try_run_handheld_experiment(datum/act/pre_attack/swing) as num|text
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/target = swing.target_
 	var/mob/user = swing.user
@@ -123,7 +123,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Checks that an experiment can be run using the provided target, used for preventing the cancellation of the attack chain inappropriately
  */
-/datum/experiment_handler/proc/should_run_handheld_experiment(datum/source, atom/target, mob/user)
+/datum/experiment_handler/proc/should_run_handheld_experiment(datum/source, atom/target, mob/user) as num
 	// Check that there is actually an experiment selected
 	if (selected_experiment() == null && !(config_flags & EXPERIMENT_CONFIG_ALWAYS_ACTIVE))
 		return
@@ -143,7 +143,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * This proc exists because Jared Fogle really likes async
  */
-/datum/experiment_handler/proc/try_run_handheld_experiment_async(datum/source, atom/target, mob/user)
+/datum/experiment_handler/proc/try_run_handheld_experiment_async(datum/source, atom/target, mob/user) as null
 	if (selected_experiment() == null && !(config_flags & EXPERIMENT_CONFIG_ALWAYS_ACTIVE))
 		if(!(config_flags & EXPERIMENT_CONFIG_SILENT_FAIL))
 			to_chat(user, span_notice("You do not have an experiment selected!"))
@@ -154,11 +154,11 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 	perform_op(user, src, "handheld_scan", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("scan_target" = target, "scanner" = source))
 
 /// The scan finished (after the wait).
-/datum/experiment_handler/proc/run_handheld_experiment(datum/act/op/A)
+/datum/experiment_handler/proc/run_handheld_experiment(datum/act/op/A) as null
 	handheld_experiment_scanned(A.arg("scanner"), A.arg("scan_target"), A.actor)
 
 /// Scanning the target for the selected experiment with a handheld handler (`source`).
-/datum/experiment_handler/proc/handheld_experiment_scanned(datum/source, atom/target, mob/user)
+/datum/experiment_handler/proc/handheld_experiment_scanned(datum/source, atom/target, mob/user) as null
 	if(action_experiment(source, target, user))
 		play_sfx(user, SFX_MACHINES_PING, 0.5)
 		to_chat(user, span_notice("You scan [target]."))
@@ -169,7 +169,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Hooks on destructive scans to try and run a destructive analyzer experiment.
  */
-/datum/experiment_handler/proc/try_run_destructive_experiment(datum/act/notice/N)
+/datum/experiment_handler/proc/try_run_destructive_experiment(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/source = N.target
 	var/datum/notice/machinery_destructive_scan/event = N
@@ -182,7 +182,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Hooks on to RD server to try and run a spectral experiment.
  */
-/datum/experiment_handler/proc/try_run_spectral_experiment(datum/act/notice/N)
+/datum/experiment_handler/proc/try_run_spectral_experiment(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/source = N.target
 	var/atom/scan_target
@@ -200,7 +200,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Hooks on doppler array scans to try and run a explosive experiment.
  */
-/datum/experiment_handler/proc/try_run_ordinance_experiment(datum/act/notice/N)
+/datum/experiment_handler/proc/try_run_ordinance_experiment(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/obj/source = N.target
 	var/datum/notice/machinery_explosion_detected/event = N
@@ -215,7 +215,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * message - The message to announce
  */
-/datum/experiment_handler/proc/announce_message_to_all(message)
+/datum/experiment_handler/proc/announce_message_to_all(message as text) as null
 	for(var/datum/experiment_handler/experi_handler as anything in REGISTRY_MEMBERS(REGISTRY_EXPERIMENT_HANDLERS))
 		if(experi_handler.linked_web() != linked_web())
 			continue
@@ -227,13 +227,13 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * message - The message to announce
  */
-/datum/experiment_handler/proc/announce_message(message)
+/datum/experiment_handler/proc/announce_message(message as text) as null
 	owner?.atom_say(message)
 
 /**
  * Attempts to perform the selected experiment given some arguments
  */
-/datum/experiment_handler/proc/action_experiment(datum/source, ...)
+/datum/experiment_handler/proc/action_experiment(datum/source, ...) as num
 	// Check if an experiment is selected
 	if (selected_experiment() == null && !(config_flags & EXPERIMENT_CONFIG_ALWAYS_ACTIVE))
 		return FALSE
@@ -259,7 +259,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Hook for handling UI interaction via signals
  */
-/datum/experiment_handler/proc/ui_handle_experiment(datum/act/notice/N)
+/datum/experiment_handler/proc/ui_handle_experiment(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/ui_act/event = N
 	switch(event.action)
@@ -272,7 +272,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * user - The user to show the experiment configuration panel to
  */
-/datum/experiment_handler/proc/on_config_event(datum/act/notice/N)
+/datum/experiment_handler/proc/on_config_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = N.target || N.source // self_attacked comes through the act engine (target); click_alt is a legacy publish (source)
 	var/mob/user
@@ -284,7 +284,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 		user = alt_event.mob
 	configure_experiment(source, user)
 
-/datum/experiment_handler/proc/configure_experiment(datum/source, mob/user)
+/datum/experiment_handler/proc/configure_experiment(datum/source, mob/user) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	tgui_interact(user)
 
@@ -294,7 +294,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * user - The user to show the experiment configuration panel to
  */
-/datum/experiment_handler/proc/configure_experiment_click(datum/source, mob/user)
+/datum/experiment_handler/proc/configure_experiment_click(datum/source, mob/user) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	tgui_interact(user)
 
@@ -306,7 +306,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * new_web - The new techweb to link to
  */
-/datum/experiment_handler/proc/link_techweb(datum/techweb/new_web)
+/datum/experiment_handler/proc/link_techweb(datum/techweb/new_web) as null
 	if (new_web == linked_web())
 		return
 	selected_experiment()?.on_unselected(src)
@@ -316,7 +316,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Unlinks this handler from the selected techweb
  */
-/datum/experiment_handler/proc/unlink_techweb()
+/datum/experiment_handler/proc/unlink_techweb() as null
 	selected_experiment()?.on_unselected(src)
 	rel_clear(src, nameof(selected_experiment))
 	set_linked_web_static(null)
@@ -327,7 +327,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * experiment - The experiment to attempt to link to
  */
-/datum/experiment_handler/proc/link_experiment(datum/experiment/experiment)
+/datum/experiment_handler/proc/link_experiment(datum/experiment/experiment) as null
 	if (can_select_experiment(experiment))
 		unlink_experiment()
 		rel_set(src, nameof(selected_experiment), experiment)
@@ -336,7 +336,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 /**
  * Unlinks this handler from the selected experiment
  */
-/datum/experiment_handler/proc/unlink_experiment()
+/datum/experiment_handler/proc/unlink_experiment() as null
 	selected_experiment()?.on_unselected(src)
 	rel_clear(src, nameof(selected_experiment))
 
@@ -346,7 +346,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
  * Arguments:
  * * experiment - The experiment to check
  */
-/datum/experiment_handler/proc/can_select_experiment(datum/experiment/experiment)
+/datum/experiment_handler/proc/can_select_experiment(datum/experiment/experiment) as num
 	// Check that this experiments has no disallowed traits
 	if (experiment.traits & disallowed_traits)
 		return FALSE
@@ -414,7 +414,7 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 			)
 			.["experiments"] += list(data)
 
-/datum/experiment_handler/proc/ui_act_select_server(datum/act/op/A, ref)
+/datum/experiment_handler/proc/ui_act_select_server(datum/act/op/A, ref /*: /datum/techweb */) as num
 	if(isnull(ref))
 		return FALSE
 	. = TRUE
@@ -423,11 +423,11 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 		link_techweb(new_techweb)
 		return
 
-/datum/experiment_handler/proc/ui_act_clear_server(datum/act/op/A)
+/datum/experiment_handler/proc/ui_act_clear_server(datum/act/op/A) as num
 	unlink_techweb()
 	return OP_OK
 
-/datum/experiment_handler/proc/ui_act_select_experiment(datum/act/op/A, ref)
+/datum/experiment_handler/proc/ui_act_select_experiment(datum/act/op/A, ref /*: /datum/experiment */) as num
 	if(isnull(ref))
 		return FALSE
 	. = TRUE
@@ -438,11 +438,11 @@ REGISTRY_MEMBERSHIP(/datum/experiment_handler, REGISTRY_EXPERIMENT_HANDLERS)
 	if (experiment)
 		link_experiment(experiment)
 
-/datum/experiment_handler/proc/ui_act_clear_experiment(datum/act/op/A)
+/datum/experiment_handler/proc/ui_act_clear_experiment(datum/act/op/A) as num
 	unlink_experiment()
 	return OP_OK
 
-/datum/experiment_handler/proc/ui_act_start_experiment_callback(datum/act/op/A)
+/datum/experiment_handler/proc/ui_act_start_experiment_callback(datum/act/op/A) as null
 	if(start_experiment && !QDELETED(owner))
 		holder_call(owner, start_experiment, list(selected_experiment()))
 

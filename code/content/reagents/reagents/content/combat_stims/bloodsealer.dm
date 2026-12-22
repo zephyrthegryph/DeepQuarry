@@ -16,5 +16,5 @@
 /datum/reagent/bloodsealer
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/bloodsealer/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/bloodsealer/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.injure(INJURY_BURN, 1 * removed, source = src) // the legacy negative burn-heal: a burn

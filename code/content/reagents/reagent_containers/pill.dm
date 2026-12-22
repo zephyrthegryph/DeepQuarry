@@ -15,7 +15,7 @@
 	volume = 60
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/pill/proc/roll_icon_state(datum/roller/R)
+/obj/item/reagent_containers/pill/proc/roll_icon_state(datum/roller/R) as text
 	return "[base_state][R.number(1, 4)]"
 
 // A pill is a sealed holder of its volume that is taken whole and used up (dose(), code/library/reagents/dose.dm): swallowed at once by yourself, forced down
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/item/reagent_containers/pill/zoom)
 	setup(PROC_REF(prepare_zoom_dose))
 	configure(reagents(add = list(REAGENT_ID_EXPIREDMEDICINE = 5, REAGENT_ID_STIMM = 5)))
 
-/obj/item/reagent_containers/pill/zoom/proc/prepare_zoom_dose()
+/obj/item/reagent_containers/pill/zoom/proc/prepare_zoom_dose() as null
 	if(prob(50)) // Zoom pill: chance to be more dangerous
 		reagents.add_reagent(REAGENT_ID_MOLD, 2)
 	set_color(reagents.get_color())

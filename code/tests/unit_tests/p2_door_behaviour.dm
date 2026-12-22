@@ -32,11 +32,11 @@
 	return is_welded(D)
 
 /// Whether touching the door would shock now.
-/proc/p2_door_electrified(obj/machinery/door/airlock/D)
+/proc/p2_door_electrified(obj/machinery/door/airlock/D) as num
 	return D.electrified
 
 /// Whether the maintenance panel is open.
-/proc/p2_door_panel_open(obj/machinery/door/D)
+/proc/p2_door_panel_open(obj/machinery/door/D) as num
 	return panel_is_open(D)
 
 /// Whether the door has been emagged.
@@ -48,72 +48,72 @@
 	return emergency_access_on(D)
 
 /// How far an airlock assembly is built: 0 bare, 1 wired, 2 with its electronics in.
-/proc/p2_door_assembly_state(obj/structure/door_assembly/A)
+/proc/p2_door_assembly_state(obj/structure/door_assembly/A) as num
 	return A.assembly_state()
 
 /// Whether the door has power it can move on (main or backup).
-/proc/p2_door_powered(obj/machinery/door/airlock/D)
+/proc/p2_door_powered(obj/machinery/door/airlock/D) as num
 	return D.power_systems_on()
 
 /// Whether the door's safeties stop it closing on someone.
-/proc/p2_door_safeties(obj/machinery/door/D)
+/proc/p2_door_safeties(obj/machinery/door/D) as num
 	var/obj/machinery/door/airlock/A = D
 	return !istype(A) || !!A.safe
 
 /// Sets whether the door closes itself after a wait (the timing wire's switch).
-/proc/p2_door_set_autoclose(obj/machinery/door/D, on)
+/proc/p2_door_set_autoclose(obj/machinery/door/D, on as num) as null
 	D.set_autoclose(on)
 
 /// Whether the firedoor is welded shut.
-/proc/p2_firedoor_welded(obj/machinery/door/firedoor/D)
+/proc/p2_firedoor_welded(obj/machinery/door/firedoor/D) as num
 	return D.blocked
 
 /// Welds the firedoor shut or frees it, as the welder does.
-/proc/p2_firedoor_set_welded(obj/machinery/door/firedoor/D, on)
+/proc/p2_firedoor_set_welded(obj/machinery/door/firedoor/D, on as num) as null
 	D.set_blocked(on)
 
 /// Whether a firedoor assembly is wired.
-/proc/p2_firedoor_assembly_wired(obj/structure/firedoor_assembly/F)
+/proc/p2_firedoor_assembly_wired(obj/structure/firedoor_assembly/F) as num
 	return built(F, STAGE_FIREDOOR_ASSEMBLY_WIRED)
 
 /// Whether the firedoor's maintenance hatch is open.
-/proc/p2_firedoor_hatch_open(obj/machinery/door/firedoor/D)
+/proc/p2_firedoor_hatch_open(obj/machinery/door/firedoor/D) as num
 	return D.hatch_open
 
 /// Cuts wire `wire`, or mends it when it is cut (the wirecutter toggle).
-/proc/p2_door_wire_cut(obj/machinery/door/D, wire, mob/actor)
+/proc/p2_door_wire_cut(obj/machinery/door/D, wire as text, mob/actor) as num
 	return wires_toggle(D, wire, actor)
 
 /// Sends a multitool pulse down wire `wire`.
-/proc/p2_door_wire_pulse(obj/machinery/door/D, wire, mob/actor)
+/proc/p2_door_wire_pulse(obj/machinery/door/D, wire as text, mob/actor) as num
 	return wires_pulse(D, wire, actor)
 
 /// Drops (on) or raises the bolts the way a wire or a button does: forced, no power or wire check.
-/proc/p2_door_set_bolts(obj/machinery/door/D, on)
+/proc/p2_door_set_bolts(obj/machinery/door/D, on as num) as num
 	return set_bolted(D, on, TRUE)
 
 /// Welds the door shut or frees it, as a construct's spell or a mech clamp does.
-/proc/p2_door_set_welded(obj/machinery/door/D, on)
+/proc/p2_door_set_welded(obj/machinery/door/D, on as num) as num
 	return set_welded(D, on)
 
 /// Puts the machine on (or takes it off) area power.
-/proc/p2_door_set_power(obj/machinery/D, on)
+/proc/p2_door_set_power(obj/machinery/D, on as num) as null
 	D.set_powered(on)
 
 /// Sets (on) or clears the area's fire alarm: its firedoors close or open.
-/proc/p2_area_fire(area/A, on)
+/proc/p2_area_fire(area/A, on as num) as null
 	if(on)
 		A.fire_alert()
 	else
 		A.fire_reset()
 
 /// The text of the door's examine.
-/proc/p2_door_examine(obj/machinery/door/D, mob/viewer)
+/proc/p2_door_examine(obj/machinery/door/D, mob/viewer) as text
 	return jointext(D.examine(viewer), "\n")
 
 /// A player's click on `target`, with `held` (when given) in the active hand: the click event a client sends, through the input
 /// inbox. Returns what the engine reported, null on a type the engine does not run yet.
-/proc/p2_door_click(mob/living/actor, atom/target, obj/item/held)
+/proc/p2_door_click(mob/living/actor, atom/target, obj/item/held) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -126,7 +126,7 @@
 	return E.result
 
 /// A window button, as a player presses it. The engine path answers first; a type not yet on it answers through its window.
-/proc/p2_door_ui(mob/actor, datum/host, action, list/args)
+/proc/p2_door_ui(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, host, action, args || list())
 	if(!isnull(result))
 		return result
@@ -137,19 +137,19 @@
 
 /// Lets the prompts a type asks the legacy way be answered by the test (they are collected instead of shown). Call once the kernel
 /// is on its test clock.
-/proc/p2_door_capture_prompts()
+/proc/p2_door_capture_prompts() as null
 	test_prompts_reset()
 
 /// Answers the question `actor` was asked (TRUE: yes, FALSE: no, `cancel`: closes it). The engine's request answers first; a question
 /// asked the legacy way is answered through its collected prompt.
-/proc/p2_door_answer(mob/actor, value, cancel = FALSE)
+/proc/p2_door_answer(mob/actor, value as num|text, cancel = FALSE as num) as /datum/op_result
 	var/datum/op_result/result = test_answer(actor, value, cancel ? REQ_CANCELLED : REQ_ANSWERED)
 	if(!isnull(result))
 		return result
 	return null
 
 /// Time for a click or a window button to play out: far longer than any tool action, shorter than a door's own autoclose.
-/proc/p2_door_settle()
+/proc/p2_door_settle() as null
 	test_time(10 SECONDS)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -206,16 +206,16 @@
 	if(!live)
 		test_driver_end()
 
-/datum/unit_test/p2_door/proc/run_gate()
+/datum/unit_test/p2_door/proc/run_gate() as null
 	return
 
 /// A turf of the 5x5 room, `dx` and `dy` from its bottom-left corner.
-/datum/unit_test/p2_door/proc/tile(dx, dy)
+/datum/unit_test/p2_door/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// A powered door in the middle of the room, with `access` as its req_access when given. A test on the injected clock gets a door
 /// that does not close itself unless it sets `autocloses`: the live tests keep the stock timing.
-/datum/unit_test/p2_door/proc/make_door(type = /obj/machinery/door/airlock, list/access)
+/datum/unit_test/p2_door/proc/make_door(type /*: path */ = /obj/machinery/door/airlock, list/access /*: list(num) */) as /obj/machinery/door
 	var/obj/machinery/door/D = allocate(type, tile(2, 2))
 	p2_door_set_power(D, TRUE)
 	if(!live && !autocloses)
@@ -225,7 +225,7 @@
 	return D
 
 /// A person next to the door (east of it) wearing an ID with `access`, or no ID at all when `access` is null.
-/datum/unit_test/p2_door/proc/make_person(list/access, turf/where)
+/datum/unit_test/p2_door/proc/make_person(list/access /*: list(num) */, turf/where) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, where || tile(3, 2))
 	// A body nobody plays is put to sleep by its life (SSD): a controller keeps it awake for as long as the test runs.
 	var/mob/controller = allocate(/mob/living/simple_mob/e0_fixture, tile(0, 4))
@@ -239,48 +239,48 @@
 	return H
 
 /// A silicon AI, its core off in the corner.
-/datum/unit_test/p2_door/proc/make_ai()
+/datum/unit_test/p2_door/proc/make_ai() as /datum
 	return allocate(/mob/living/silicon/ai, tile(0, 0), null, null, null, TRUE)
 
 /// `thing` in `H`'s active hand, whatever was there put down.
-/datum/unit_test/p2_door/proc/hold(mob/living/carbon/human/H, obj/item/thing)
+/datum/unit_test/p2_door/proc/hold(mob/living/carbon/human/H, obj/item/thing) as /obj/item
 	if(H.get_active_hand() && H.get_active_hand() != thing)
 		H.drop_item()
 	H.put_in_active_hand(thing)
 	return thing
 
 /// A fast tool of `type` in `H`'s active hand.
-/datum/unit_test/p2_door/proc/give_tool(mob/living/carbon/human/H, type)
+/datum/unit_test/p2_door/proc/give_tool(mob/living/carbon/human/H, type /*: path */) as /obj/item
 	var/obj/item/tool = allocate(type, H.loc)
 	tool.set_toolspeed(0)
 	return hold(H, tool)
 
 /// A lit, fuelled welder in `H`'s active hand.
-/datum/unit_test/p2_door/proc/give_welder(mob/living/carbon/human/H)
+/datum/unit_test/p2_door/proc/give_welder(mob/living/carbon/human/H) as /obj/item/weldingtool
 	var/obj/item/weldingtool/welder = give_tool(H, /obj/item/weldingtool)
 	welder.reagents.add_reagent(REAGENT_ID_FUEL, welder.max_fuel)
 	welder.setWelding(TRUE)
 	return welder
 
 /// Anything else in `H`'s active hand (`...`: the item's constructor arguments after its loc).
-/datum/unit_test/p2_door/proc/give_item(mob/living/carbon/human/H, type, ...)
+/datum/unit_test/p2_door/proc/give_item(mob/living/carbon/human/H, type /*: path */, ...) as /obj/item
 	var/list/arguments = list(type, H.loc)
 	if(length(args) > 2)
 		arguments += args.Copy(3)
 	return hold(H, allocate(arglist(arguments)))
 
 /// A click by `H` on `target` with `held` in hand, and the time for it to play out.
-/datum/unit_test/p2_door/proc/click(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_door/proc/click(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	p2_door_click(H, target, held)
 	settle()
 
 /// A window button, and the time for it to play out.
-/datum/unit_test/p2_door/proc/press(mob/actor, datum/host, action, list/args)
+/datum/unit_test/p2_door/proc/press(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) as null
 	p2_door_ui(actor, host, action, args)
 	settle()
 
 /// Time for a click or a window button to play out.
-/datum/unit_test/p2_door/proc/settle()
+/datum/unit_test/p2_door/proc/settle() as null
 	if(live)
 		sleep(3 SECONDS)
 	else if(autocloses)
@@ -289,21 +289,21 @@
 		p2_door_settle()
 
 /// Time passes: real time when live, the injected clock otherwise.
-/datum/unit_test/p2_door/proc/pass_time(t)
+/datum/unit_test/p2_door/proc/pass_time(t as num) as null
 	if(live)
 		sleep(t)
 	else
 		test_time(t)
 
 /// The sum of the sheets of `type` lying on `T`.
-/datum/unit_test/p2_door/proc/sheets_on(turf/T, type)
+/datum/unit_test/p2_door/proc/sheets_on(turf/T, type /*: path */) as num
 	. = 0
 	for(var/obj/item/stack/S in T)
 		if(istype(S, type))
 			. += S.get_amount()
 
 /// Hands everything lying on `T` to the test (sparks, blood, parts a build or a break leaves behind).
-/datum/unit_test/p2_door/proc/tidy(turf/T)
+/datum/unit_test/p2_door/proc/tidy(turf/T) as null
 	own_turf_contents(T)
 
 // =====================================================================================================================
@@ -635,7 +635,7 @@
 
 /datum/unit_test/p2_door/airlock_radio_commands_lock_and_open
 
-/datum/unit_test/p2_door/airlock_radio_commands_lock_and_open/proc/command(obj/machinery/door/airlock/D, text)
+/datum/unit_test/p2_door/airlock_radio_commands_lock_and_open/proc/command(obj/machinery/door/airlock/D, text as text) as null
 	var/datum/signal/S = new
 	S.data["tag"] = D.id_tag
 	S.data["command"] = text
@@ -1349,7 +1349,7 @@
 // =====================================================================================================================
 
 /// Walks an airlock assembly through its frame, wiring and electronics (as `H` with the access `access` set on the board).
-/datum/unit_test/p2_door/proc/frame_up(obj/structure/door_assembly/A, mob/living/carbon/human/H, list/access)
+/datum/unit_test/p2_door/proc/frame_up(obj/structure/door_assembly/A, mob/living/carbon/human/H, list/access /*: list(num) */) as /obj/item/airlock_electronics
 	var/obj/item/airlock_electronics/board = allocate(/obj/item/airlock_electronics, H.loc)
 	board.set_conf_access(access)
 	click(H, A, give_tool(H, /obj/item/tool/wrench))
@@ -2168,7 +2168,7 @@
 // =====================================================================================================================
 
 /// A button at (4, 2) with a person next to it, and a blast door of its id.
-/datum/unit_test/p2_door/proc/button_setup(button_type = /obj/machinery/button/remote/blast_door/p2_test, list/access)
+/datum/unit_test/p2_door/proc/button_setup(button_type /*: path */ = /obj/machinery/button/remote/blast_door/p2_test, list/access /*: list(num) */) as /list
 	var/obj/machinery/door/blast/B = make_door(/obj/machinery/door/blast/regular/p2_test)
 	var/obj/machinery/button/remote/button = allocate(button_type, tile(4, 2))
 	p2_door_set_power(button, TRUE)
@@ -2277,7 +2277,7 @@
 	LAZYADD(heard, list(signal.data.Copy()))
 
 /// A listener on the airlock frequency, next to where a sensor or a button is put at (2, 2).
-/datum/unit_test/p2_door/proc/radio_listener()
+/datum/unit_test/p2_door/proc/radio_listener() as /obj/p2_radio_listener
 	var/obj/p2_radio_listener/L = allocate(/obj/p2_radio_listener, tile(1, 2))
 	SSradio.add_object(L, AIRLOCK_FREQ, RADIO_AIRLOCK)
 	return L
@@ -2365,7 +2365,7 @@
 // =====================================================================================================================
 
 /// A timer, a brig windoor and a cell closet of one id, at (2, 2), (1, 2) and (4, 2); the door is open.
-/datum/unit_test/p2_door/proc/timer_setup(list/access)
+/datum/unit_test/p2_door/proc/timer_setup(list/access /*: list(num) */) as /list
 	var/obj/machinery/door/window/brigdoor/D = allocate(/obj/machinery/door/window/brigdoor/p2_test, tile(1, 2))
 	p2_door_set_power(D, TRUE)
 	var/obj/machinery/door_timer/T = allocate(/obj/machinery/door_timer/p2_test, tile(2, 2))

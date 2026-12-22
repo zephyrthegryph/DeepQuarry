@@ -10,7 +10,7 @@
 		return STATUS_CLOSE
 	return STATUS_INTERACTIVE
 
-/proc/get_user_job_priority(mob/user, datum/job/job)
+/proc/get_user_job_priority(mob/user, datum/job/job) as num
 	// was: GetJobDepartment(job, level) & job.flag bitwise check per level.
 	. = 0
 	if(!user?.client?.prefs)
@@ -23,7 +23,7 @@
 		if("low")
 			. = 3
 
-/proc/department_flag_to_name(department)
+/proc/department_flag_to_name(department as text) as text
 	switch(department)
 		if(DEPARTMENT_COMMAND)
 			. = "Command"
@@ -48,7 +48,7 @@
 		else
 			. = "Unknown"
 
-/proc/character_old_enough_for_job(datum/preferences/prefs, datum/job/job)
+/proc/character_old_enough_for_job(datum/preferences/prefs, datum/job/job) as num
 	if(!job.minimum_character_age && !job.min_age_by_species)
 		return TRUE
 
@@ -63,7 +63,7 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 	op("join", ui_act("join", arg("job", schema_text(4096))), needs(req(PROC_REF(ui_gate), silent = TRUE)), asks(/datum/prompt/choice, fields = list("question" = "Choose a Predator.", "title" = "Pred Spawnpoint", "choices" = computed(PROC_REF(late_join_pred_names)), "timeout" = 0), step = "pred", when_proc = PROC_REF(late_join_asks_pred)), asks(/datum/prompt/choice, fields = list("question" = "Do you want a mind backup?", "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "backup_vore", when_proc = PROC_REF(late_join_asks_pred)), asks(/datum/prompt/choice, fields = list("question" = "Choose a Belly.", "title" = "Belly Spawnpoint", "choices" = computed(PROC_REF(late_join_pred_bellies)), "timeout" = 0), step = "belly", when_proc = PROC_REF(late_join_asks_pred)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(late_join_absorbed_question)), "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "absorbed", when_proc = PROC_REF(late_join_asks_absorbed)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(late_join_go_on_question)), "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "go_on", when_proc = PROC_REF(late_join_asks_go_on)), asks(/datum/prompt/choice, fields = list("question" = "Choose a Prey to spawn nom.", "title" = "Prey Spawnpoint", "choices" = computed(PROC_REF(late_join_prey_names)), "timeout" = 0), step = "prey", when_proc = PROC_REF(late_join_asks_prey)), asks(/datum/prompt/choice, fields = list("question" = "Choose your Belly.", "title" = "Belly Spawnpoint", "choices" = computed(PROC_REF(late_join_own_bellies)), "timeout" = 0), step = "belly_pred", when_proc = PROC_REF(late_join_asks_prey)), asks(/datum/prompt/choice, fields = list("question" = "Do you want to instantly absorb them?", "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "absorb", when_proc = PROC_REF(late_join_asks_prey)), asks(/datum/prompt/choice, fields = list("question" = "Do you want a mind backup?", "title" = "Confirm", "choices" = list("Yes", "No"), "buttons" = TRUE, "timeout" = 0), step = "backup_item", when_proc = PROC_REF(late_join_asks_item)), asks(/datum/prompt/choice, fields = list("question" = "Choose an Item to spawn as.", "title" = "Item TF Spawnpoint", "choices" = computed(PROC_REF(late_join_item_names)), "timeout" = 0), step = "item", when_proc = PROC_REF(late_join_asks_item)), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(late_join_unheld_question)), "title" = "Confirm", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "unheld", when_proc = PROC_REF(late_join_asks_unheld)), asks(/datum/prompt/choice, fields = list("question" = "Do you want to spawn with your slot's vore organs and prefs?", "title" = "Confirm", "choices" = list("No", "Yes"), "buttons" = TRUE, "timeout" = 0), step = "vorgans", when_proc = PROC_REF(late_join_asks_vorgans)), then(PROC_REF(ui_act_join)))
 
 /// The name the late-join window shows (implemented with the name preference, preferences/types/character/names.dm).
-/datum/tgui_module/late_choices/proc/late_join_name(mob/user)
+/datum/tgui_module/late_choices/proc/late_join_name(mob/user) as text
 	return null
 
 /datum/tgui_module/late_choices/ui_data(datum/act/eval/A)
@@ -103,7 +103,7 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 				continue
 
 			// Figure out departments
-			var/list/departments = list()
+			var/list/departments /*: list(null|text) */ = list()
 
 			for(var/department in job.departments)
 				departments += department_flag_to_name(department)
@@ -122,10 +122,10 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 	return data
 
 /// Only somebody still in the lobby joins (silently: anyone else is just not answered).
-/datum/tgui_module/late_choices/proc/ui_gate(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (isnewplayer(A.actor)) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/late_choices/proc/ui_act_join(datum/act/op/A, job_arg)
+/datum/tgui_module/late_choices/proc/ui_act_join(datum/act/op/A, job_arg as text) as num
 	var/mob/user = A.actor
 	var/mob/new_player/new_user = user
 	var/job = job_arg
@@ -153,9 +153,12 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 
 /// Question gate: the join would go ahead (nothing refuses it yet), so the spawnpoint's questions are worth asking. The refusals themselves
 /// (and their messages) come from ui_act_join() and do_late_spawn() when the op's handler runs.
-/datum/tgui_module/late_choices/proc/late_join_askable(datum/act/op/A)
-	var/mob/new_player/user = A.actor
-	if(!istype(user) || QDELETED(user) || !user.client || user.client.login_pending || user.spawning)
+/datum/tgui_module/late_choices/proc/late_join_askable(datum/act/op/A) as num
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/new_player))
+		return FALSE
+	var/mob/new_player/user = acting_mob
+	if(QDELETED(user) || !user.client || user.client.login_pending || user.spawning)
 		return FALSE
 	if(!SSticker || ticker_current_state() != GAME_STATE_PLAYING)
 		return FALSE
@@ -173,16 +176,16 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 	return read_once(!length(user.spawn_check_problems(rank)))
 
 /// The spawnpoint the joiner chose.
-/datum/tgui_module/late_choices/proc/late_join_spawnpoint(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_spawnpoint(datum/act/op/A) /*returns: num|text|path*/
 	var/mob/new_player/user = A.actor
 	return user.client.prefs.read_preference(/datum/preference/choiced/living/spawnpoint)
 
 /// The preds the joiner could spawn into, as the names the question shows.
-/datum/tgui_module/late_choices/proc/late_join_pred_names(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_pred_names(datum/act/op/A) as /list /*returns: list(text)*/
 	return SSjob.vorespawn_names(read_once(SSjob.vorespawn_preds()))
 
 /// The pred the joiner picked, or null.
-/datum/tgui_module/late_choices/proc/late_join_pred(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_pred(datum/act/op/A) as /mob/living
 	var/picked = A.step_value("pred")
 	if(isnull(picked))
 		return null
@@ -191,70 +194,70 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 	return index ? preds[index] : null
 
 /// The bellies of the picked pred the joiner may spawn into.
-/datum/tgui_module/late_choices/proc/late_join_pred_bellies(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_pred_bellies(datum/act/op/A) as /list /*returns: list(/obj/belly)*/
 	var/mob/living/pred = late_join_pred(A)
 	var/mob/new_player/user = A.actor
 	return pred ? SSjob.vorespawn_bellies(pred, user.client.ckey) : list()
 
 /// The belly the joiner picked, or null.
-/datum/tgui_module/late_choices/proc/late_join_belly(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_belly(datum/act/op/A) as /obj/belly
 	var/obj/belly/picked = A.step_value("belly")
 	if(!istype(picked))
 		return null
 	return (picked in late_join_pred_bellies(A)) ? picked : null
 
 /// Question gate: the joiner spawns as prey and there are preds to ask.
-/datum/tgui_module/late_choices/proc/late_join_asks_pred(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_pred(datum/act/op/A) as num
 	if(!late_join_askable(A) || late_join_spawnpoint(A) != "Vorespawn - Prey")
 		return FALSE
 	return length(read_once(SSjob.vorespawn_preds())) > 0
 
 /// Question gate: the picked belly can start the joiner absorbed, and the joiner chooses.
-/datum/tgui_module/late_choices/proc/late_join_asks_absorbed(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_absorbed(datum/act/op/A) as num
 	if(!late_join_asks_pred(A))
 		return FALSE
 	var/obj/belly/gut = late_join_belly(A)
 	return gut && (gut.vorespawn_absorbed & VS_FLAG_ABSORB_YES) && (gut.vorespawn_absorbed & VS_FLAG_ABSORB_PREY)
 
 /// Question gate: the picked belly starts the joiner absorbed, and the joiner confirms.
-/datum/tgui_module/late_choices/proc/late_join_asks_go_on(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_go_on(datum/act/op/A) as num
 	if(!late_join_asks_pred(A))
 		return FALSE
 	var/obj/belly/gut = late_join_belly(A)
 	return gut && (gut.vorespawn_absorbed & VS_FLAG_ABSORB_YES) && !(gut.vorespawn_absorbed & VS_FLAG_ABSORB_PREY)
 
-/datum/tgui_module/late_choices/proc/late_join_absorbed_question(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_absorbed_question(datum/act/op/A) as text
 	return "Do you want to start absorbed into [late_join_pred(A)]'s [late_join_belly(A)]?"
 
-/datum/tgui_module/late_choices/proc/late_join_go_on_question(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_go_on_question(datum/act/op/A) as text
 	return "[late_join_pred(A)]'s [late_join_belly(A)] will start with you absorbed. Continue?"
 
 /// The preys the joiner could spawn onto, as the names the question shows.
-/datum/tgui_module/late_choices/proc/late_join_prey_names(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_prey_names(datum/act/op/A) as /list /*returns: list(text)*/
 	return SSjob.vorespawn_names(read_once(SSjob.vorespawn_preys()))
 
 /// The bellies in the joiner's own vore prefs.
-/datum/tgui_module/late_choices/proc/late_join_own_bellies(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_own_bellies(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/new_player/user = A.actor
 	return SSjob.vorespawn_own_belly_names(user.client)
 
 /// Question gate: the joiner spawns as a pred and there are preys to ask.
-/datum/tgui_module/late_choices/proc/late_join_asks_prey(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_prey(datum/act/op/A) as num
 	if(!late_join_askable(A) || late_join_spawnpoint(A) != "Vorespawn - Pred")
 		return FALSE
 	return length(read_once(SSjob.vorespawn_preys())) > 0
 
 /// The item spawnpoints the joiner may spawn as (SSjob.itemspawn_options()).
-/datum/tgui_module/late_choices/proc/late_join_options(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_options(datum/act/op/A) as /list /*returns: list(text = list(/mob/living|null)|list(/obj/item|/obj/item/capture_crystal)|list(text))*/
 	var/mob/new_player/user = A.actor
 	return SSjob.itemspawn_options(user.client)
 
-/datum/tgui_module/late_choices/proc/late_join_item_names(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_item_names(datum/act/op/A) as /list /*returns: list(text)*/
 	var/list/options = late_join_options(A)
 	return options["names"]
 
 /// The item spawnpoint the joiner picked: list("item" = it, "carrier" = who holds it), or null.
-/datum/tgui_module/late_choices/proc/late_join_item(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_item(datum/act/op/A) as /list /*returns: record(item = /obj/item, carrier = /mob|null)*/
 	var/picked = A.step_value("item")
 	if(isnull(picked))
 		return null
@@ -268,26 +271,26 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 	return list("item" = items[index], "carrier" = carriers[index])
 
 /// Question gate: the joiner spawns as an item and there are items to pick from.
-/datum/tgui_module/late_choices/proc/late_join_asks_item(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_item(datum/act/op/A) as num
 	if(!late_join_askable(A) || late_join_spawnpoint(A) != "Item TF spawn")
 		return FALSE
 	var/list/options = late_join_options(A)
 	return LAZYLEN(options["items"]) > 0
 
 /// Question gate: the picked item is held by nobody, and the joiner confirms spawning as it.
-/datum/tgui_module/late_choices/proc/late_join_asks_unheld(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_unheld(datum/act/op/A) as num
 	if(!late_join_asks_item(A))
 		return FALSE
 	var/list/picked = late_join_item(A)
 	return picked && !istype(picked["carrier"], /mob/living)
 
-/datum/tgui_module/late_choices/proc/late_join_unheld_question(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_unheld_question(datum/act/op/A) as text
 	var/list/picked = late_join_item(A)
 	var/obj/item/item = picked?["item"]
 	return "\The [item?.name] is currently not in any character's possession! Do you still want to spawn as it?"
 
 /// Question gate: the picked item is a capture crystal with a mob in it, the joiner may spawn as it (an unheld one only after confirming), and chooses the organs.
-/datum/tgui_module/late_choices/proc/late_join_asks_vorgans(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_asks_vorgans(datum/act/op/A) as num
 	if(!late_join_asks_item(A))
 		return FALSE
 	var/list/picked = late_join_item(A)
@@ -302,7 +305,7 @@ CAPABILITIES(/datum/tgui_module/late_choices)
 
 /// The join op's answers as SSjob.late_spawn() reads them: step name -> answer (the belly picked by its name, which stands for it while the
 /// pred or prey is asked).
-/datum/tgui_module/late_choices/proc/late_join_answers(datum/act/op/A)
+/datum/tgui_module/late_choices/proc/late_join_answers(datum/act/op/A) as /list /*returns: list(text = json|/datum)*/
 	var/list/answers = list()
 	answers["pred"] = A.step_value("pred")
 	answers["backup_vore"] = A.step_value("backup_vore")

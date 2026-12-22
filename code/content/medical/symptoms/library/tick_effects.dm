@@ -1,7 +1,7 @@
 // Symptom tick effects.
 //
-// Most symptoms in this codebase are pure presentation — messages,
-// emotes, scanner phrases. A handful, when they fire from a high-severity
+// Most symptoms in this codebase are presentation only — private cues,
+// bedside findings and scanner phrases. A handful, when they fire from a high-severity
 // OD source, should actually *do* something to the patient: a fever
 // raises body temperature, palpitations occasionally stress the heart,
 // visible bleeding drains blood. These overrides hook into the per-tick
@@ -17,8 +17,7 @@
 //
 // All effects scale with the source condition's severity (severity / 100
 // multiplier) so a Mild-band symptom does little, while a Critical-band
-// symptom does the full magnitude. The patient-message / emote drip from
-// the parent tick() still fires; we call `..()` first to preserve it.
+// symptom does the full magnitude. These effects run independently of examine.
 
 /datum/affliction_symptom/fever_sensation/tick(mob/living/M, datum/affliction/source)
 	. = ..()

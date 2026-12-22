@@ -32,7 +32,7 @@ Thus, the two variables affect pump operation are set in New():
 	init_transfer_rate = 20 // L/s, the Rust-owned setting (get_transfer_rate() / set_transfer_rate())
 
 	var/frequency = ZERO_FREQ as num
-	var/id = null
+	var/id = null //: text|null
 	var/datum/radio_frequency/radio_connection
 
 	var/overclocked = FALSE as num
@@ -40,7 +40,7 @@ Thus, the two variables affect pump operation are set in New():
 /// The pump's flow law is its own VolumePump component (rust_bindings.md section 14): the device edge is the pump's entity, and the native
 /// staging reads transfer_rate, power_scale, running and overclocked from it. What DM publishes is the edge itself, between its two ports
 /// (registered each time the second port is bound, so a pipe coming or going registers it again), and the material's share of the rated power.
-/obj/machinery/atmospherics/binary/volume_pump/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/binary/volume_pump/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 2)
 		native_write(src, NATIVE_VOLUMEPUMP_POWER_SCALE, material_pump_power(power_rating) / max(power_rating, 1))
@@ -52,7 +52,7 @@ Thus, the two variables affect pump operation are set in New():
 
 /// The setting the window, the radio and the alt-click change: Rust-owned, so it has one hand setter over the one write door. Rust clamps it;
 /// the stored value is returned.
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_transfer_rate(value)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_transfer_rate(value as num) as num
 	return native_write(src, NATIVE_VOLUMEPUMP_TRANSFER_RATE, value)
 
 /// It moves gas: switched on, powered and operable.
@@ -67,11 +67,11 @@ Thus, the two variables affect pump operation are set in New():
 		push_running(volume_pump_input_running())
 
 /// The limiter was lifted or put back.
-/obj/machinery/atmospherics/binary/volume_pump/proc/overclocked_changed(datum/act/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/overclocked_changed(datum/act/A) as null
 	if(vg_entity)
 		push_overclocked(volume_pump_input_overclocked())
 
-/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles as num, power_w, target_reached)
+/obj/machinery/atmospherics/binary/volume_pump/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	set_last_flow_rate(0)
 	set_last_power_draw(0)
 	if(moles <= 0)
@@ -142,7 +142,7 @@ Thus, the two variables affect pump operation are set in New():
 	add_underlay(T, node1, turn(dir, -180), node1?.icon_connect_type)
 	add_underlay(T, node2, dir, node2?.icon_connect_type)
 
-/obj/machinery/atmospherics/binary/volume_pump/hide(i)
+/obj/machinery/atmospherics/binary/volume_pump/hide(i as num)
 	update_underlays()
 
 // process() is deleted (M2, simulation.md §5): the flow law above is a Rust
@@ -151,13 +151,13 @@ Thus, the two variables affect pump operation are set in New():
 
 //Radio remote control
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
 		rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, radio_filter = RADIO_ATMOSIA))
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/broadcast_status()
+/obj/machinery/atmospherics/binary/volume_pump/proc/broadcast_status() as num
 	if(!radio_connection)
 		return FALSE
 
@@ -180,7 +180,7 @@ Thus, the two variables affect pump operation are set in New():
 /// The window's data.
 /obj/machinery/atmospherics/binary/volume_pump/ui_data(datum/act/eval/A)
 	// this is the data which will be sent to the ui
-	var/list/data = list(
+	var/list/data /*: list(text = null|num) */ = list(
 		"on" = use_power,
 		"rate" = get_transfer_rate()*100,
 		"max_rate" = max_transfer_rate,
@@ -235,12 +235,12 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/volume_pump)
 		asks(/datum/prompt/number, fields = list("question" = computed(PROC_REF(set_press_question)), "title" = "Flow Control", "default" = computed(PROC_REF(set_press_default)), "max_value" = nameof(max_transfer_rate), "timeout" = 0), step = "k269", when_proc = PROC_REF(press_is_set)),
 		then(PROC_REF(ui_act_set_press)))
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/power_switched(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/power_switched(datum/act/op/A) as num
 	toggle_power()
 	return OP_OK
 
 /// The alt-click's highest rate.
-/obj/machinery/atmospherics/binary/volume_pump/proc/max_output_set(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/max_output_set(datum/act/op/A) as num
 	set_transfer_rate(max_transfer_rate)
 	return OP_OK
 
@@ -249,19 +249,19 @@ CAPABILITIES(/obj/machinery/atmospherics/binary/volume_pump)
 	set_overclocked(!overclocked)
 	return OP_OK
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_message(datum/act/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/overclock_message(datum/act/A) /*returns: path*/
 	return overclocked ? /datum/msg/volume_pump/overclocked : /datum/msg/volume_pump/limited
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/press_is_set(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/press_is_set(datum/act/op/A) as num
 	return A.args["press"] == "set"
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_press_question(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_press_question(datum/act/op/A) as text
 	return "Enter new transfer rate (0-[max_transfer_rate] L/s)"
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/set_press_default(datum/act/op/A)
+/obj/machinery/atmospherics/binary/volume_pump/proc/set_press_default(datum/act/op/A) as num
 	return get_transfer_rate()
 
-/obj/machinery/atmospherics/binary/volume_pump/proc/ui_act_set_press(datum/act/op/A, press)
+/obj/machinery/atmospherics/binary/volume_pump/proc/ui_act_set_press(datum/act/op/A, press as text) as num
 	switch(press)
 		if("min")
 			set_transfer_rate(0)

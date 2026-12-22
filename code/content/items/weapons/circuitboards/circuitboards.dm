@@ -11,9 +11,9 @@ MATERIAL_MIX(/obj/item/circuitboard/geiger, list(MAT_STEEL = 50, MAT_GLASS = 50)
 /obj/item/circuitboard/get_examine_desc()
 	. = ..()
 	if(LAZYLEN(req_components))
-		var/list/nice_list = list()
+		var/list/nice_list /*: list(text) */ = list()
 		for(var/B in req_components)
-			var/atom/A = B
+			var/atom/A /*: path /atom */ = B
 			if(!ispath(A))
 				continue
 			nice_list += list("[req_components[A]] [initial(A.name)]")

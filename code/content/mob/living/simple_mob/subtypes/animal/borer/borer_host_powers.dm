@@ -1,7 +1,7 @@
 /**
  *  Brain slug proc for voluntary removal of control.
  */
-/mob/living/carbon/proc/release_control()
+/mob/living/carbon/proc/release_control() as null
 
 	set name = "Release Control"
 	set desc = "Release control of your host's body."
@@ -18,7 +18,7 @@
 /**
  *  Brain slug proc for tormenting the host.
  */
-/mob/living/carbon/proc/punish_host()
+/mob/living/carbon/proc/punish_host() as null
 	set name = "Torment host"
 	set desc = "Punish your host with agony."
 
@@ -44,7 +44,7 @@
 /**
  *  Brain slug proc for spitting up new borers. They are ghostjoin by default, but are infertile.
  */
-/mob/living/carbon/proc/spawn_larvae()
+/mob/living/carbon/proc/spawn_larvae() as null
 	set name = "Reproduce"
 	set desc = "Spawn several young."
 

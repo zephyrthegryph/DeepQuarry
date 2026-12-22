@@ -25,46 +25,46 @@
 // (with_actor_callback(actor, CALLBACK(...)) for a callback datum): BYOND's own procs (input(), alert(), browse() through them) and legacy
 // procs not yet converted. The two are the engine's one writer of usr.
 
-/proc/click_on(handler)
+/proc/click_on(handler as text) as /datum/entry
 	return entry_make(ENTRY_INPUT, "input:[INPUT_CLICK_ON]", list("input" = INPUT_CLICK_ON, "handler" = handler))
 
 /// double_click_on(PROC_REF(x)): x(datum/act/input/A) on the native DblClick of the holder.
 /// `via = PROC_REF(y)`: the holder stands in for another atom's double click (a HUD inventory slot for the item in it, a grid piece for its thing):
 /// y(mob/actor) returns that atom or null, and a plain click on the holder is held for a double click only when that atom declares one of its own
 /// (input_click_waits_for_double()), so a click on the holder of nothing that opens is never delayed. x forwards the double click to it.
-/proc/double_click_on(handler, via = null)
+/proc/double_click_on(handler as text, via = null as text) as /datum/entry
 	return entry_make(ENTRY_INPUT, "input:[INPUT_DOUBLE_CLICK]", list("input" = INPUT_DOUBLE_CLICK, "handler" = handler, "via" = via))
 
-/proc/drag_onto(handler, onto = null)
+/proc/drag_onto(handler as text, onto /*: path */ = null) as /datum/entry
 	return entry_make(ENTRY_INPUT, "input:[INPUT_DRAG_ONTO]", list("input" = INPUT_DRAG_ONTO, "handler" = handler, "onto" = onto))
 
 /// drag_over(PROC_REF(x)): x(A) on each native MouseDrag while the holder is being dragged (A.over is what it is over now), before the native
 /// drag goes on. For hover feedback during a drag; the drop itself is drag_onto().
-/proc/drag_over(handler)
+/proc/drag_over(handler as text) as /datum/entry
 	return entry_make(ENTRY_INPUT, "input:[INPUT_DRAG_OVER]", list("input" = INPUT_DRAG_OVER, "handler" = handler))
 
-/proc/hover(handler)
+/proc/hover(handler as text) as /datum/entry
 	return entry_make(ENTRY_INPUT, "input:[INPUT_HOVER]", list("input" = INPUT_HOVER, "handler" = handler))
 
-/proc/tooltip(handler, theme = null)
+/proc/tooltip(handler as text, theme = null as text) as /datum/entry
 	return entry_make(ENTRY_TOOLTIP, "tooltip", list("handler" = handler, "theme" = theme))
 
 /// The context an input handler gets: the holder, the acting mob, and what the input carried.
 /datum/act/input
 	parent_type = /datum/act/action
 	/// The input kind (INPUT_CLICK_ON, INPUT_DOUBLE_CLICK, INPUT_DRAG_ONTO, INPUT_DRAG_OVER, INPUT_HOVER).
-	var/input
+	var/input as text|null
 	/// The client's params text (modifier keys, screen location).
-	var/params
+	var/params //: text|list(text = text|num)|null
 	/// A drag's destination.
 	var/atom/over
 	/// A hover: TRUE on enter, FALSE on exit.
 	var/entered = FALSE as num
 	/// The native hook's own arguments by name (location, control, src_location, over_location, src_control, over_control, params).
-	var/list/native
+	var/list/native //: list(text = /atom|text)
 
 /// The lifeform plan of `holder`'s type (the declared inputs and the tooltip), or null for a type that declares nothing the engine runs.
-/proc/input_plan_of(atom/holder)
+/proc/input_plan_of(atom/holder) as /datum/lifeform_plan
 	var/datum/type_table/T = type_table_store?[holder.type] || table_of(holder)
 	if(!(T.hook_flags & ENGINE_HOOK_LIFEFORMS))
 		return null
@@ -73,7 +73,7 @@
 /// The resolver's lookup (every input event runs it when it resolves, whether it was resolved on arrival or waited in the inbox): the holder's
 /// declared entry for `input`, run with `actor`. A holder proc gets the context; an op key runs through perform_op(). Returns TRUE when a handler took
 /// the input; FALSE when the holder declares none, none accepts, or the handler answered INPUT_FALLTHROUGH, and the caller goes on to the default handling.
-/proc/input_dispatch(atom/holder, mob/actor, input, params = null, atom/over = null, entered = FALSE as num, list/native = null)
+/proc/input_dispatch(atom/holder, mob/actor, input as text, params = null as text, atom/over = null, entered = FALSE as num, list/native /*: list(text = /atom|text) */ = null) as num
 	if(!holder || QDELETED(holder))
 		return FALSE
 	var/datum/lifeform_plan/P = input_plan_of(holder)
@@ -112,7 +112,7 @@
 	return .
 
 /// The tooltip of `holder` for `user`: opened on enter, closed on exit.
-/proc/input_tooltip(atom/holder, mob/user, entered, params)
+/proc/input_tooltip(atom/holder, mob/user, entered as num, params as text) as num
 	var/datum/lifeform_plan/P = input_plan_of(holder)
 	var/datum/centry/C = P?.tooltip
 	if(!C || !user)
@@ -139,7 +139,7 @@
 /// Calls `proc_ref` on `target` (GLOBAL_PROC for a global proc) with `call_args`, `actor` being the acting mob (usr) for the procs below it
 /// that still read it; restores the previous one. Returns the call's result. proc_ref is a proc-ref slot: PROC_REF(x), TYPE_PROC_REF(T, x),
 /// GLOBAL_PROC_REF(x) or a slot its caller forwards (the proc_slots lint), so the call is planned, not guarded.
-/proc/with_actor(mob/actor, target, proc_ref, list/call_args)
+/proc/with_actor(mob/actor, target /*: /datum|/datum/admin_verb|text */, proc_ref /*: /proc|text */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: dispatch(target,proc_ref)*/
 	PROC_SLOT(proc_ref)
 	var/mob/previous = usr
 	usr = actor
@@ -154,7 +154,7 @@
 	usr = previous
 
 /// with_actor() for a callback datum: runs `callback` (with `call_args` after its own) as `actor`. Returns the callback's result.
-/proc/with_actor_callback(mob/actor, datum/actor_callback/callback, list/call_args)
+/proc/with_actor_callback(mob/actor, datum/actor_callback/callback, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: json|path|/datum|/client*/
 	var/mob/previous = usr
 	usr = actor
 	try
@@ -165,7 +165,7 @@
 	usr = previous
 
 /// Does this atom declare a tooltip or a hover entry (so a press on it closes one)?
-/proc/input_declares_tooltip(atom/holder)
+/proc/input_declares_tooltip(atom/holder) as num
 	var/datum/lifeform_plan/P = input_plan_of(holder)
 	if(!P)
 		return FALSE
@@ -184,11 +184,11 @@
 /// A compatibility callback has an engine-level invocation interface.
 /datum/actor_callback
 
-/datum/actor_callback/proc/invoke_actor(...)
+/datum/actor_callback/proc/invoke_actor(...) /*returns: json|path|/datum|/client*/
 	return
 
-/mob/proc/close_declared_tooltip(atom/holder)
+/mob/proc/close_declared_tooltip(atom/holder) as null
 	return
 
-/mob/proc/open_declared_tooltip(atom/holder, params, title, content, theme)
+/mob/proc/open_declared_tooltip(atom/holder, params as text, title as text, content, theme) as null
 	return

@@ -16,7 +16,7 @@
 	initialize_directions = dir
 
 /// Joined to a pipe (its one node). A condition a device asks when it is used (a cryo cell taking someone in), and its own work's check.
-/obj/machinery/atmospherics/unary/proc/piped(datum/act/op/A)
+/obj/machinery/atmospherics/unary/proc/piped(datum/act/op/A) as num
 	return !!node
 
 // Housekeeping and pipe network stuff below
@@ -29,7 +29,7 @@
 
 	var/node_connect = dir
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,node_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,node_connect))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break
@@ -49,7 +49,7 @@
 	return 1
 
 /obj/machinery/atmospherics/unary/return_network_air(datum/pipe_network/reference)
-	var/list/results = list()
+	var/list/results /*: list(/datum/gas_mixture) */ = list()
 
 	if(network == reference)
 		results += air_contents
@@ -60,7 +60,7 @@
 	if(network == reference)
 		atmos_air_set(src, nameof(air_contents), network_air)
 
-/obj/machinery/atmospherics/unary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/obj/machinery/atmospherics/unary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num)
 	if(network == reference && air_contents == network_air)
 		atmos_air_set(src, nameof(air_contents), detached_pipenet_air(network_air, 200, network_volume))
 
@@ -93,7 +93,7 @@
 
 /// A ctrl-click switches a powered unary device (a heater, a freezer) on or off for someone its access lets in. Not a vent, a scrubber or an
 /// injector: the air alarm (or the injector's own switch) drives those.
-/obj/machinery/atmospherics/unary/proc/ctrl_power_offered(datum/act/op/A)
+/obj/machinery/atmospherics/unary/proc/ctrl_power_offered(datum/act/op/A) as num
 	return !isnull(initial(power_rating)) && !(initial(pipe_state) in list("scrubber", "uvent", "injector"))
 
 // ---- an area air device's wrench (a vent, a scrubber) ----
@@ -103,7 +103,7 @@ MSG_DEF_SELF(air_device/welded, "You cannot unwrench it, it is welded down firml
 
 /// The wrench that takes a vent or a scrubber off its pipe: refused while it runs, while the floor covers its pipe, while it is welded and while its
 /// pipe holds too much pressure.
-/proc/air_device_unwrench()
+/proc/air_device_unwrench() as /list /*returns: list(/datum/entry|null)*/
 	return list(op("unwrench", tool(TOOL_WRENCH), wait(4 SECONDS),
 		needs(req(TYPE_PROC_REF(/obj/machinery/atmospherics, pipe_device_idle)),
 			req(TYPE_PROC_REF(/obj/machinery/atmospherics/unary, pipe_reachable)),
@@ -112,11 +112,11 @@ MSG_DEF_SELF(air_device/welded, "You cannot unwrench it, it is welded down firml
 		says(MSG(pipe_device/unfastened)),
 		then(TYPE_PROC_REF(/obj/machinery/atmospherics, unfastened))))
 
-/obj/machinery/atmospherics/unary/proc/pipe_reachable(datum/act/A)
+/obj/machinery/atmospherics/unary/proc/pipe_reachable(datum/act/A) /*returns: path*/
 	var/turf/T = loc
 	return (!(node && node.level == 1 && isturf(T) && !T.is_plating())) ? null : MSG(air_device/plating)
 
-/obj/machinery/atmospherics/unary/proc/not_welded(datum/act/A)
+/obj/machinery/atmospherics/unary/proc/not_welded(datum/act/A) /*returns: path*/
 	return (!weld_shut_welded(src, null)) ? null : MSG(air_device/welded)
 
 CAPABILITIES(/obj/machinery/atmospherics/unary)
@@ -128,6 +128,6 @@ CAPABILITIES(/obj/machinery/atmospherics/unary)
 	extend("power_toggle", when_proc(PROC_REF(ctrl_power_offered)))
 
 /// A port bound in Rust: a device edge that names it can be published now.
-/obj/machinery/atmospherics/unary/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/unary/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	rust_device_dirty()

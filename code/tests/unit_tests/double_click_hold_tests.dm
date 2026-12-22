@@ -7,7 +7,7 @@
 /datum/unit_test/double_click_hold
 	abstract_type = /datum/unit_test/double_click_hold
 
-/datum/unit_test/double_click_hold/proc/rows_of(list/seen, what)
+/datum/unit_test/double_click_hold/proc/rows_of(list/seen, what as text) as num
 	. = 0
 	for(var/list/row as anything in seen)
 		if(row[1] == what)

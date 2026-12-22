@@ -4,7 +4,7 @@
 	var/image/cursor
 	var/image/legend
 
-/datum/station_holomap/proc/initialize_holomap(turf/T, isAI = null, mob/user = null, reinit = FALSE)
+/datum/station_holomap/proc/initialize_holomap(turf/T, isAI = null, mob/user = null, reinit = FALSE as num) as null
 	if(!cursor || reinit)
 		cursor = image('icons/holomap_markers.dmi', "you")
 	if(!legend || reinit)
@@ -21,7 +21,7 @@
 	// The map with the cursor and the legend on it, made afresh so the overlays never pile up over earlier positions.
 	station_map = look_composed_image(image(holomaps_extraMiniMaps()["[HOLOMAP_EXTRA_STATIONMAP]_[T.z]"]), list(cursor, legend))
 
-/datum/station_holomap/proc/initialize_holomap_bogus()
+/datum/station_holomap/proc/initialize_holomap_bogus() as null
 	legend = image('icons/effects/64x64.dmi', "notfound")
 	legend.pixel_x = 7 * WORLD_ICON_SIZE
 	legend.pixel_y = 7 * WORLD_ICON_SIZE

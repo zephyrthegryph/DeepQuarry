@@ -11,20 +11,20 @@
 
 GLOBAL_DATUM_INIT(tgui_hands_state, /datum/tgui_state/hands_state, new)
 
-/datum/tgui_state/hands_state/can_use_topic(src_object, mob/user)
+/datum/tgui_state/hands_state/can_use_topic(src_object /*: /datum */, mob/user)
 	. = user.shared_tgui_interaction(src_object)
 	if(. > STATUS_CLOSE)
 		return min(., user.hands_can_use_tgui_topic(src_object))
 
-/mob/proc/hands_can_use_tgui_topic(src_object)
+/mob/proc/hands_can_use_tgui_topic(src_object /*: /datum */) as num
 	return STATUS_CLOSE
 
-/mob/living/hands_can_use_tgui_topic(src_object)
+/mob/living/hands_can_use_tgui_topic(src_object /*: /datum */)
 	if(src_object in get_all_held_items())
 		return STATUS_INTERACTIVE
 	return STATUS_CLOSE
 
-/mob/living/silicon/robot/hands_can_use_tgui_topic(src_object)
+/mob/living/silicon/robot/hands_can_use_tgui_topic(src_object /*: /datum */)
 	if(activated(src_object))
 		return STATUS_INTERACTIVE
 	return STATUS_CLOSE

@@ -11,12 +11,12 @@
 // key is the slot: one item per slot, and a subtype changes one with configure(wears(slot = SLOT_ID_X, item = ...)). It replaces the
 // Initialize() overrides that ran `equip_to_slot_or_del(new /obj/item/x(src), SLOT_ID_X)` after `..()`.
 
-CAPABILITY_TYPE(wears, CAP_WEARS, /datum/capability/lib/wears, key = slot, item = null, slot = null, each = null)
+CAPABILITY_TYPE(wears, CAP_WEARS, /datum/capability/lib/wears, key = slot, item /*: path|text|null */ = null, slot /*: text|null */ = null, each /*: text|null */ = null)
 
 /datum/capability/lib/wears/entries()
 	return list(after_init(0, then(CAP_PROC(equip_now))))
 
-/datum/capability/lib/wears/proc/equip_now(datum/act/timer/A)
+/datum/capability/lib/wears/proc/equip_now(datum/act/timer/A) as null
 	var/mob/holder = A.holder
 	if(!ismob(holder) || isnull(slot))
 		return

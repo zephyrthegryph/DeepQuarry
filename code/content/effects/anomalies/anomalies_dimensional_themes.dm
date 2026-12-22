@@ -13,11 +13,11 @@
 	/// Sound to play when transforming a tile
 	var/sound = SFX_EFFECTS_BLIND as text
 	/// Weighted list of turfs to replace the floor with.
-	var/list/replace_floors
+	var/list/replace_floors //: list(path = num)
 	/// Typepath of turf to replace walls with.
 	var/replace_walls = /turf/simulated/wall //: path
 	/// List of random spawns to place in completely open turfs
-	var/list/random_spawns
+	var/list/random_spawns //: list(path = num)
 	/// Prob of placing a random spawn in a completely open turf
 	var/random_spawn_chance = 0 as num
 	/// Colour to recolour windows with, replaced by material colour if material was specified.
@@ -34,7 +34,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
 /datum/dimension_theme/New()
 	if(material)
 		var/datum/material/using_mat = GET_MATERIAL_REF(material)
-		window_colour = using_mat.icon_colour
+		window_colour = text_or_null(using_mat.icon_colour)
 
 /**
  * Applies themed transformation to the provided turf.
@@ -44,7 +44,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
  * * skip_sound - If the sound shouldn't be played.
  * * show_effect - if the temp visual effect should be shown.
  */
-/datum/dimension_theme/proc/apply_theme(turf/affected_turf, skip_sound = FALSE, show_effect = FALSE, reinforced = FALSE)
+/datum/dimension_theme/proc/apply_theme(turf/affected_turf, skip_sound = FALSE as num, show_effect = FALSE as num, reinforced = FALSE as num) as null
 	if(!replace_turf(affected_turf, reinforced))
 		return
 	if(!skip_sound)
@@ -57,7 +57,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
 		var/random_spawn_picked = pick(random_spawns)
 		new random_spawn_picked(affected_turf)
 
-/datum/dimension_theme/proc/can_convert(turf/affected_turf)
+/datum/dimension_theme/proc/can_convert(turf/affected_turf) as num
 	if(turf_indestructible(affected_turf))
 		return FALSE
 	if(isspace(affected_turf))
@@ -70,7 +70,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
 		return TRUE
 	return FALSE
 
-/datum/dimension_theme/proc/replace_turf(turf/affected_turf, reinforced = TRUE)
+/datum/dimension_theme/proc/replace_turf(turf/affected_turf, reinforced = TRUE as num) as num
 	PROTECTED_PROC(TRUE)
 
 	if(isfloorturf(affected_turf))
@@ -94,7 +94,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
  * Arguments
  * * affected_floor - Floor turf to transform.
  */
-/datum/dimension_theme/proc/transform_floor(turf/affected_floor)
+/datum/dimension_theme/proc/transform_floor(turf/affected_floor) as num
 	PROTECTED_PROC(TRUE)
 
 	if(replace_floors.len == 0)
@@ -109,7 +109,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
  * Arguments
  * * object - Object to replace.
  */
-/datum/dimension_theme/proc/replace_object(obj/object)
+/datum/dimension_theme/proc/replace_object(obj/object) as null
 	PROTECTED_PROC(TRUE)
 
 	if(istype(object, /obj/structure/window) && window_colour)
@@ -156,7 +156,7 @@ TYPE_TABLE_DECLARE(/datum/dimension_theme, dimension_replace_objs, list( \
  * Arguments
  * * object - Object to transform.
  */
-/datum/dimension_theme/proc/get_replacement_object_typepath(obj/object)
+/datum/dimension_theme/proc/get_replacement_object_typepath(obj/object) /*returns: path*/
 	PROTECTED_PROC(TRUE)
 
 	for(var/type in TYPE_TABLE_GET(src, dimension_replace_objs))
@@ -269,5 +269,5 @@ TYPE_TABLE(/datum/dimension_theme/diamond, dimension_replace_objs, list( \
 CAPABILITIES(/datum/dimension_theme)
 	per_type(nameof(replace_floors), PROC_REF(build_replace_floors), copy_on_write = TRUE)
 
-/datum/dimension_theme/proc/build_replace_floors()
+/datum/dimension_theme/proc/build_replace_floors() as /list /*returns: list(path = num)*/
 	return list(/turf/simulated/floor/tiled = 1)

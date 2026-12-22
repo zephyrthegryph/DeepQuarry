@@ -596,6 +596,21 @@ pub struct Sim {
     _main_thread_only: PhantomData<*const Cell<()>>,
 }
 
+#[cfg(feature = "serde")]
+mod checkpoint;
+#[cfg(feature = "serde")]
+pub use checkpoint::FieldImage;
+
+/// [`set_synchronous_frames`].
+static SYNCHRONOUS_FRAMES: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Reproducible runs (a host's state digest): [`Sim::dispatch_frame`] waits for the frame it starts, so every tick's
+/// [`Sim::begin_tick`] reclaims it and DM reads the same views at the same ticks on every run. Off by default (a frame never
+/// blocks DM).
+pub fn set_synchronous_frames(on: bool) {
+    SYNCHRONOUS_FRAMES.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 impl Sim {
     /// Start of a DM tick: reclaim a finished frame if there is one, pin
     /// every domain's newest view, prune overlays, and (fallback) apply
@@ -667,6 +682,13 @@ impl Sim {
             _ => self.pool.spawn(job),
         }
         self.metrics.frames_dispatched += 1;
+        // A reproducible run (`set_synchronous_frames`): the frame has finished before DM goes on, so the next tick always
+        // reclaims it, whatever the threads' timing.
+        if SYNCHRONOUS_FRAMES.load(std::sync::atomic::Ordering::Relaxed) {
+            while !self.done.is_full() {
+                std::thread::yield_now();
+            }
+        }
         true
     }
 

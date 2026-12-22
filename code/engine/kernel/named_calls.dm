@@ -10,7 +10,7 @@
 /// A call whose proc is a literal (`call(D, PROC_REF(x))`, `call(D, "set_[v]")`) needs no guard: its targets are known.
 
 /// `call(target, name)(arguments...)` through the guard.
-/proc/call_named(datum/target, name, ...)
+/proc/call_named(datum/target, name, ...) /*returns: call(target,name)*/
 	var/list/arguments = args.Copy(3)
 	var/signature = named_call_signature(target, name) // the hot path: one cached lookup; named_call_admit() only to refuse
 	if(istext(signature) || (length(arguments) && named_call_argument_refusal(name, signature, arguments)))
@@ -18,7 +18,7 @@
 	return call(target, name)(arglist(arguments))
 
 /// `call(target, name)(arglist(arguments))` through the guard. `arguments` holds positional values only.
-/proc/call_named_list(datum/target, name, list/arguments)
+/proc/call_named_list(datum/target, name as text, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: call(target,name)*/
 	if(isnull(arguments))
 		arguments = list()
 	var/signature = named_call_signature(target, name) // as call_named()
@@ -28,7 +28,7 @@
 
 /// `call(proc_path)(arglist(arguments))` of a global proc through the guard: a path the code writes as a value (`GLOBAL_PROC_REF()`),
 /// each argument fitting its parameter. `arguments` holds positional values only.
-/proc/call_global_named(proc_path, list/arguments)
+/proc/call_global_named(proc_path /*: /proc */, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: global(proc_path)*/
 	if(isnull(arguments))
 		arguments = list()
 	if(istext(proc_path))
@@ -39,7 +39,7 @@
 /// An admin's call (Call Proc, SDQL): any proc of the receiver. Arguments go only to a proc the code takes as a value
 /// (checked as above); with arguments for any other proc the call is refused, never run with its arguments dropped.
 /// The admin's entry asks `named_call_admin_refusal()` first and shows the reason; this refuses the same calls.
-/proc/call_named_admin(datum/target, name, list/arguments)
+/proc/call_named_admin(datum/target, name as text, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: call(target,name)*/
 	if(isnull(arguments))
 		arguments = list()
 	var/refusal = named_call_admin_refusal(target, name, arguments)
@@ -48,7 +48,7 @@
 	return call(target, name)(arglist(arguments))
 
 /// An admin's call of a global proc by path (`/proc/x`): arguments only to a global proc the code takes as a value.
-/proc/call_global_admin(proc_path, list/arguments)
+/proc/call_global_admin(proc_path /*: path */, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: global(proc_path)*/
 	if(isnull(arguments))
 		arguments = list()
 	var/refusal = named_call_admin_refusal(null, proc_path, arguments, TRUE)
@@ -58,7 +58,7 @@
 
 /// Why an admin's call is refused (null: it may run). With no arguments any proc runs; with arguments only a proc the code
 /// takes as a value, each argument fitting its parameter.
-/proc/named_call_admin_refusal(datum/target, name, list/arguments, global_proc = FALSE)
+/proc/named_call_admin_refusal(datum/target, name as text, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */, global_proc = FALSE as num) as text
 	if(global_proc && istext(name))
 		return "[name] is not a proc path"
 	if(!length(arguments))
@@ -72,7 +72,7 @@
 
 /// The guard: refuses (a logged runtime) what `named_call_refusal()` names.
 /// The tables' answer is one lookup per call (named_call_signature()); only arguments are checked each time.
-/proc/named_call_admit(datum/target, name, list/arguments)
+/proc/named_call_admit(datum/target, name, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as null
 	var/signature = named_call_signature(target, name)
 	if(istext(signature))
 		CRASH(signature)
@@ -83,7 +83,7 @@
 
 /// Why a call named at run time is refused (null: it may run): a name no code takes as a value, a proc path no code writes as
 /// a value, a receiver with no proc of that name, a named argument, an argument that does not fit its parameter's declared type.
-/proc/named_call_refusal(datum/target, name, list/arguments)
+/proc/named_call_refusal(datum/target, name /*: /proc|text */, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as text
 	var/signature = named_call_signature(target, name)
 	if(istext(signature))
 		return signature
@@ -92,46 +92,47 @@
 /// What the tables say of `name` on `target`'s type: its parameters' checks (a list; empty when none is typed) or the refusal (a text).
 /// Worked out once per (type, name) or proc path: the tables and the types do not change while the world runs, so the answer is the
 /// same on every call (the hot dispatchers call a few names on many instances of a few types).
-/proc/named_call_signature(datum/target, name)
+/proc/named_call_signature(datum/target, name /*: /proc|text */) /*returns: text|list(text|path|null)*/
 	// Plain lists: a proc path is no alist key.
-	var/static/list/by_path = list()
-	var/static/list/by_type = list()
+	var/static/list/by_path /*: list(/proc|text = text|list(text|path|null)) */ = list()
+	var/static/list/by_type /*: list(path|text = list(text = text|list(text|path|null))) */ = list()
 	if(!istext(name)) // a proc path (`ispath()` is false for one)
-		. = by_path[name]
-		if(isnull(.))
+		var/path_result /*: text|list(text|path|null) */ = by_path[name]
+		if(isnull(path_result))
 			var/list/path_params = callable_paths(name)
-			. = isnull(path_params) ? "call_named(): [name] is not a proc path any code writes as a value" : named_call_checks(path_params)
-			by_path[name] = .
-		return
+			path_result = isnull(path_params) ? "call_named(): [name] is not a proc path any code writes as a value" : named_call_checks(path_params)
+			by_path[name] = path_result
+		return path_result
 	var/type_key = target ? target.type : "null"
-	var/list/names = by_type[type_key]
+	var/list/names /*: list(text = text|list(text|path|null)) */ = by_type[type_key]
 	if(isnull(names))
 		names = list()
 		by_type[type_key] = names
-	. = names[name]
-	if(!isnull(.))
-		return
+	var/signature /*: text|list(text|path|null) */ = names[name]
+	if(!isnull(signature))
+		return signature
 	var/list/rows = callable_procs(name)
 	if(isnull(rows))
-		. = "call_named(): [name] is not a proc any code takes as a value (PROC_REF); refused on [target?.type]"
+		signature = "call_named(): [name] is not a proc any code takes as a value (PROC_REF); refused on [target?.type]"
 	else
 		for(var/i in 1 to length(rows) step 2)
 			if(istype(target, rows[i]))
-				. = named_call_checks(rows[i + 1])
+				signature = named_call_checks(rows[i + 1])
 				break
-		if(isnull(.))
-			. = "call_named(): [target?.type] has no proc [name]; refused"
-	names[name] = .
+		if(isnull(signature))
+			signature = "call_named(): [target?.type] has no proc [name]; refused"
+	names[name] = signature
+	return signature
 
 /// A table row's parameter checks, or an empty list when no parameter is typed (the arguments then need no check but the named one).
-/proc/named_call_checks(list/params)
+/proc/named_call_checks(list/params) as /list /*returns: list(text|path|null)*/
 	for(var/want in params)
 		if(want)
 			return params
 	return list()
 
 /// Each positional argument against the declared type of its parameter (null in `params`: untyped, not checked).
-/proc/named_call_argument_refusal(name, list/params, list/arguments)
+/proc/named_call_argument_refusal(name, list/params, list/arguments /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) as text
 	var/n = length(arguments)
 	for(var/j in 1 to n)
 		var/value = arguments[j]

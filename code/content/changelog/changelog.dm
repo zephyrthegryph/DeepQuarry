@@ -1,8 +1,8 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/changelog)
 /datum/changelog
-	var/static/list/changelog_items = list()
-	var/static/list/dates
-	var/static/list/testmerges
+	var/static/list/changelog_items = list() //: list(text = /datum/asset/changelog_item)
+	var/static/list/dates //: list(text)
+	var/static/list/testmerges //: list(/datum/tgs_revision_information/test_merge)
 
 CAPABILITIES(/datum/changelog)
 	interface("Changelog", state = nameof(GLOB.tgui_always_state))
@@ -17,7 +17,7 @@ CAPABILITIES(/datum/changelog)
 
 	return TRUE
 
-/datum/changelog/proc/ui_act_get_month(datum/act/op/A, date)
+/datum/changelog/proc/ui_act_get_month(datum/act/op/A, date as text) /*returns: num|list(text|list(text))*/
 	var/mob/user = A.actor
 	var/datum/tgui/ui = A.window_ui() || SStgui.get_open_ui(user, src) // the window the button was pressed in
 	var/datum/asset/changelog_item/changelog_item = changelog_items[date]
@@ -27,18 +27,18 @@ CAPABILITIES(/datum/changelog)
 	return ui.send_asset(changelog_item)
 
 /datum/changelog/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)) */ = list()
 	data["dates"] = dates || get_dates() // dates is filled when the window opens (ui_prepare); a read before that still lists them
 
 	return data
 
-/datum/changelog/proc/get_dates()
+/datum/changelog/proc/get_dates() as /list /*returns: list(text)*/
 	. = list()
 	var/regex/yml_regex = regex(@"\.yml", "g")
 	for(var/archive_file in flist("html/changelogs/archive/"))
 		. += replacetext(archive_file, yml_regex, "")
 
-/datum/changelog/proc/get_testmerge_data()
+/datum/changelog/proc/get_testmerge_data() as /list /*returns: list(list(text = json))*/
 	. = list()
 	for(var/datum/tgs_revision_information/test_merge/testmerge in world.TgsTestMerges())
 		if(!testmerge.body || findtext(testmerge.title, @"[s]"))
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/changelog)
 		)
 		. += list(testmerge_data)
 
-/proc/parse_github_changelog(body) as /list
+/proc/parse_github_changelog(body as text) as /list /*returns: list(text = list(text))*/
 	// these shouldn't be static, as this will only be called a few times at most in get_testmerge_data, which will only be called once.
 	var/regex/cl_pattern = new(@"(:cl:|🆑)([\S \t]*)$")
 	var/regex/entry_pattern = new(@"(\w+): (.+)")
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/changelog)
 		return
 
 	var/started = FALSE
-	var/list/lines = splittext_char(trimtext(body), newline_pattern)
+	var/list/lines /*: list(text) */ = splittext_char(trimtext(body), newline_pattern)
 
 	for(var/line in lines)
 		line = trimtext(line)

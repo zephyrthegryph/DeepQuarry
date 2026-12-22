@@ -2,7 +2,7 @@
 // check (op_clash_candidates) against the computations they replace, over every table this world has built. doc/rewrite/table_precompute.md.
 
 /// The distinct compiled tables of this world (instance-type and block caches share most of them).
-/proc/cache_test_tables()
+/proc/cache_test_tables() as /list
 	var/list/seen = list()
 	for(var/type in type_table_cache())
 		var/datum/type_table/T = type_table_cache()[type]
@@ -14,7 +14,7 @@
 			seen[T] = TRUE
 	return seen
 
-/proc/own_entries_same(datum/own_entry/A, datum/own_entry/B)
+/proc/own_entries_same(datum/own_entry/A, datum/own_entry/B) as num
 	if(A == B)
 		return TRUE
 	return A.var_name == B.var_name && datum_signature(A.entry) == datum_signature(B.entry) && datum_signature(A.starts) == datum_signature(B.starts) \
@@ -111,7 +111,7 @@
 
 /// The scanning original of the per-table trait build (static_build() of a type trait kind): one trait per distinct declaring entry, found by
 /// scanning every type's table. Reference for the equality test.
-/proc/type_trait_table_scan(list/by_type, kind, trait_type)
+/proc/type_trait_table_scan(list/by_type, kind as text, trait_type /*: path */) as /list
 	var/list/built_of_table = list()
 	var/list/built_of_entry = list()
 	var/list/table = list()
@@ -171,7 +171,7 @@
 // The signature builders inline their leaf cases for boot speed. These are the plain forms they replaced: every interned entry and part
 // must still carry exactly the signature the plain form computes, and no two interned objects may share one.
 
-/proc/ref_datum_signature(value, depth = 0)
+/proc/ref_datum_signature(value, depth = 0 as num) as text
 	if(isnull(value))
 		return "~"
 	if(isnum(value))
@@ -206,7 +206,7 @@
 		return "d[D.type]{[jointext(parts, ";")]}"
 	return "x[value]"
 
-/proc/ref_value_signature(value)
+/proc/ref_value_signature(value) as text
 	if(istype(value, /datum/entry))
 		var/datum/entry/E = value
 		return "e:[E.sig]"
@@ -225,7 +225,7 @@
 		return "c:[def.type]:[def.key]:[def.ctor ? ref_value_signature(def.ctor) : ""]"
 	return ref_datum_signature(value)
 
-/proc/ref_entry_signature(kind, key, list/args, list/children)
+/proc/ref_entry_signature(kind as text, key /*: path|text */, list/args /*: list(text = json|path|/datum|/client) */, list/children) as text
 	var/list/parts = list(kind, isnull(key) ? "~" : "k[key]")
 	for(var/name in args)
 		parts += "[name]=[ref_value_signature(args[name])]"
@@ -234,7 +234,7 @@
 	return jointext(parts, "|")
 
 /// Checks one entry (and its children) against the plain signature build: counts it in seen, and appends a line to bad on a mismatch.
-/proc/check_entry_signature(datum/entry/E, list/seen, list/bad)
+/proc/check_entry_signature(datum/entry/E, list/seen, list/bad) as null
 	if(!E || seen[E])
 		return
 	seen[E] = TRUE

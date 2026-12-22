@@ -7,14 +7,14 @@ CAPABILITIES(/datum/tgui_module/shutoff_monitor)
 	op("toggle_enable", ui_act("toggle_enable", arg("valve", schema_text(32))), then(PROC_REF(ui_act_toggle_enable)))
 	op("toggle_open", ui_act("toggle_open", arg("valve", schema_text(32))), then(PROC_REF(ui_act_toggle_open)))
 
-/datum/tgui_module/shutoff_monitor/proc/ui_act_toggle_enable(datum/act/op/A, valve)
+/datum/tgui_module/shutoff_monitor/proc/ui_act_toggle_enable(datum/act/op/A, valve as text) as num
 	var/obj/machinery/atmospherics/valve/shutoff/S = ui_member(valve, REGISTRY_MEMBERS(REGISTRY_SHUTOFF_VALVES), /obj/machinery/atmospherics/valve/shutoff)
 	if(!S)
 		return FALSE
 	S.set_close_on_leaks(!S.close_on_leaks)
 	return TRUE
 
-/datum/tgui_module/shutoff_monitor/proc/ui_act_toggle_open(datum/act/op/A, valve)
+/datum/tgui_module/shutoff_monitor/proc/ui_act_toggle_open(datum/act/op/A, valve as text) as num
 	var/obj/machinery/atmospherics/valve/shutoff/S = ui_member(valve, REGISTRY_MEMBERS(REGISTRY_SHUTOFF_VALVES), /obj/machinery/atmospherics/valve/shutoff)
 	if(!S)
 		return FALSE
@@ -25,8 +25,8 @@ CAPABILITIES(/datum/tgui_module/shutoff_monitor)
 	return TRUE
 
 /datum/tgui_module/shutoff_monitor/ui_data(datum/act/eval/A)
-	var/list/data = list()
-	var/list/valves = list()
+	var/list/data /*: list(text = list(list(text = null|num|text))) */ = list()
+	var/list/valves /*: list(list(text = null|num|text)) */ = list()
 
 	for(var/obj/machinery/atmospherics/valve/shutoff/S in REGISTRY_MEMBERS(REGISTRY_SHUTOFF_VALVES))
 		valves.Add(list(list(

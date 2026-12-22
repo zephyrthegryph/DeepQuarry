@@ -56,10 +56,10 @@
 #define ASTAR_GRAPHA_DEPTH 5
 #define ASTAR_GRAPHA_NEW(pos, prev, known, cost, depth) list(pos, prev, (cost) + (known), (cost) + (known), depth)
 
-/proc/cmp_graph_astar_node(list/a, list/b)
+/proc/cmp_graph_astar_node(list/a /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num) */, list/b /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num) */) as num
 	return a[ASTAR_GRAPHA_EST] - b[ASTAR_GRAPHA_EST]
 
-/proc/graph_astar(start, end, adjacent, dist, max_nodes, max_node_depth = 30 as num, min_target_dist = 0 as num, min_node_dist, id, datum/exclude)
+/proc/graph_astar(start /*: /turf */, end /*: /turf */, adjacent as text, dist as text, max_nodes as num, max_node_depth = 30 as num, min_target_dist = 0 as num, min_node_dist, id, datum/exclude) /*returns: num|list(/turf)*/
 	PROC_SLOT(adjacent)
 	PROC_SLOT(dist)
 	PROC_SLOT(min_node_dist)

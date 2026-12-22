@@ -1,13 +1,13 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/ai_emotion)
 /datum/ai_emotion
-	var/overlay
-	var/ckey
+	var/overlay //: text|null
+	var/ckey //: text|null
 
-/datum/ai_emotion/New(over, key)
+/datum/ai_emotion/New(over as text, key /*: text|null */)
 	overlay = over
 	ckey = key
 
-GLOBAL_LIST_INIT(ai_status_emotions, list(
+GLOBAL_LIST_INIT(ai_status_emotions, list( //: list(text = /datum/ai_emotion)
 	"Very Happy" 				= new /datum/ai_emotion("ai_veryhappy"),
 	"Happy" 					= new /datum/ai_emotion("ai_happy"),
 	"Neutral" 					= new /datum/ai_emotion("ai_neutral"),
@@ -31,8 +31,8 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 	"Tribunal Malfunctioning"	= new /datum/ai_emotion("ai_tribunal_malf", "serithi")
 	))
 
-/proc/get_ai_emotions(ckey)
-	var/list/emotions = list()
+/proc/get_ai_emotions(ckey as text) as /list /*returns: list(text)*/
+	var/list/emotions /*: list(text) */ = list()
 	for(var/emotion_name in GLOB.ai_status_emotions)
 		var/datum/ai_emotion/emotion = GLOB.ai_status_emotions[emotion_name]
 		if(!emotion.ckey || emotion.ckey == ckey)
@@ -40,13 +40,13 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 
 	return emotions
 
-/mob/living/silicon/ai/proc/set_ai_status_displays()
+/mob/living/silicon/ai/proc/set_ai_status_displays() as null
 	perform_op(src, src, "ai_status_displays", null, ORIGIN_SYSTEM)
 
-/mob/living/silicon/ai/proc/status_display_options(datum/act/op/A)
+/mob/living/silicon/ai/proc/status_display_options(datum/act/op/A) as /list /*returns: list(text)*/
 	return get_ai_emotions(ckey)
 
-/mob/living/silicon/ai/proc/ai_status_display_chosen(datum/act/op/A)
+/mob/living/silicon/ai/proc/ai_status_display_chosen(datum/act/op/A) as null
 	var/emote = A.step_value("emotion")
 	for (var/obj/machinery/M in REGISTRY_MEMBERS(REGISTRY_MACHINES)) //change status
 		if(istype(M, /obj/machinery/ai_status_display))
@@ -77,18 +77,18 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 					// 1 = AI emoticon
 					// 2 = Blue screen of death
 
-	var/picture_state	// icon_state of ai picture
+	var/picture_state as text|null	// icon_state of ai picture
 
 	var/emotion = "Neutral" as text
 
-/obj/machinery/ai_status_display/proc/emotion_options(datum/act/op/A)
+/obj/machinery/ai_status_display/proc/emotion_options(datum/act/op/A) as /list /*returns: list(text)*/
 	return get_ai_emotions(A.actor.ckey)
 
-/obj/machinery/ai_status_display/proc/emotion_selected(datum/act/op/A)
+/obj/machinery/ai_status_display/proc/emotion_selected(datum/act/op/A) as num
 	emotion = text_or_null(A.step_value("emotion"))
 	return OP_OK
 
-/obj/machinery/ai_status_display/proc/update()
+/obj/machinery/ai_status_display/proc/update() as null
 	if(mode==0) //Blank
 		set_picture_state(null)
 		return
@@ -102,7 +102,7 @@ GLOBAL_LIST_INIT(ai_status_emotions, list(
 		set_picture("ai_bsod")
 		return
 
-/obj/machinery/ai_status_display/proc/set_picture(state)
+/obj/machinery/ai_status_display/proc/set_picture(state as text) as null
 	set_picture_state(state)
 
 /// The look: the picture being shown.

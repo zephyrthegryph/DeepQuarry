@@ -22,10 +22,10 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = "how did you get this?"
 
-/datum/reagent/adminordrazine/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/adminordrazine/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	affect_blood(M, alien, removed)
 
-/datum/reagent/adminordrazine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/adminordrazine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// Admin chem: heals everything.
 	M.fully_heal()
 	M.status_set(STAT_HALLUCINATING, 0)

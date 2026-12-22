@@ -3,7 +3,8 @@
 	for(var/id in registries?.Copy())
 		var/datum/registry/registry = get_registry(id)
 		if(!registry?.conditional)
-			registries -= id // an ordinary registry is joined by join_registries() already
+			if(registries)
+				registries -= id // an ordinary registry is joined by join_registries() already
 	if(!length(registries))
 		registries = null
 
@@ -11,7 +12,7 @@
 
 /// Runs the init declarations on A. Called at the end of /atom/Initialize() and from
 /// table_initialize(); a non-atom datum with declarations calls it from its own New().
-/proc/lifecycle_decls_init(datum/D, mapload = FALSE as num)
+/proc/lifecycle_decls_init(datum/D, mapload = FALSE as num) as null
 	// The atom InitAtom() is initializing reads its construction plan (code/engine/declare/ctor_plan.dm): no table is asked.
 	var/plan = CTOR_PLAN_FOR(D)
 	if(plan)
@@ -36,7 +37,7 @@
 	if(decls.gas)
 		decls.create_gas(D)
 
-/datum/lifecycle_decls/proc/create_gas(datum/D)
+/datum/lifecycle_decls/proc/create_gas(datum/D) as null
 	var/var_name = gas[1]
 	if(isdatum(D.get_var_by_name(var_name)))
 		return
@@ -53,7 +54,7 @@
 
 /// Runs the materialize declarations. /atom/on_materialize() calls it last, after the
 /// core registries, rules and scheduler start.
-/proc/lifecycle_decls_materialize(atom/A, datum/lifecycle_decls/decls)
+/proc/lifecycle_decls_materialize(atom/A, datum/lifecycle_decls/decls) as null
 	for(var/id in decls.registries)
 		registry_join(id, A)
 	for(var/list/service in decls.services)
@@ -65,7 +66,7 @@
 
 /// The inverse, from /atom/on_dematerialize(). Registries, behaviours and timers are left by
 /// the core (leave_registries(), entity_teardown_rest()).
-/proc/lifecycle_decls_dematerialize(atom/A, datum/lifecycle_decls/decls)
+/proc/lifecycle_decls_dematerialize(atom/A, datum/lifecycle_decls/decls) as null
 	for(var/list/service in decls.services)
 		var/datum/target = GLOB.get_var_by_name(service[1])
 		if(target && service[3])
@@ -83,34 +84,34 @@
 /datum/decl_binder
 
 /// Binds every atom in `atoms` (never empty; members may have been deleted since queuing).
-/datum/decl_binder/proc/bind_list(list/atoms)
+/datum/decl_binder/proc/bind_list(list/atoms /*: list(/atom) */) as null
 	for(var/atom/A as anything in atoms)
 		if(!QDELETED(A))
 			bind(A)
 
 /// Binds one atom. Default: nothing.
-/datum/decl_binder/proc/bind(atom/A)
+/datum/decl_binder/proc/bind(atom/A) as null
 	return
 
 /// Releases one atom's binding (destroy phase 1, or dematerialize). Must be safe to call on
 /// an atom that was never bound, or already released.
-/datum/decl_binder/proc/unbind(atom/A)
+/datum/decl_binder/proc/unbind(atom/A) as null
 	return
 
 /// The singleton for binder type `path`.
 /proc/decl_binder(path) as /datum/decl_binder
 	return CACHED(decl_binders, path)
 
-/proc/build_decl_binder(path)
+/proc/build_decl_binder(path /*: path /datum/decl_binder */) as /datum/decl_binder
 	return new path
 
-DECLARE_SHARED_CACHE(decl_binders, GLOBAL_PROC_REF(build_decl_binder), SC_NEVER)
+DECLARE_SHARED_CACHE(decl_binders, GLOBAL_PROC_REF(build_decl_binder), SC_NEVER) //: list(path = /datum/decl_binder)
 
 /datum/system/atoms
 	/// While a batch initializes: binder type -> atoms queued for it. Null outside a batch.
-	var/list/deferred_decl_binds
+	var/list/deferred_decl_binds //: list(/datum)
 
-/proc/lifecycle_decls_bind(atom/A, datum/lifecycle_decls/decls)
+/proc/lifecycle_decls_bind(atom/A, datum/lifecycle_decls/decls) as null
 	var/list/deferred = SSatoms?.deferred_decl_binds
 	for(var/path in decls.binders)
 		if(deferred)
@@ -122,11 +123,11 @@ DECLARE_SHARED_CACHE(decl_binders, GLOBAL_PROC_REF(build_decl_binder), SC_NEVER)
 			decl_binder(path).bind_list(list(A))
 
 /// Releases A's declared binds (and drops it from a pending batch).
-/proc/lifecycle_decls_unbind(datum/D)
+/proc/lifecycle_decls_unbind(datum/D) as null
 	var/datum/lifecycle_decls/decls = lifecycle_decls_of(D)
 	if(!decls?.binders)
 		return
-	var/list/deferred = SSatoms?.deferred_decl_binds
+	var/list/deferred /*: list(/datum) */ = SSatoms?.deferred_decl_binds
 	for(var/path in decls.binders)
 		if(deferred)
 			var/list/queue = deferred[path]

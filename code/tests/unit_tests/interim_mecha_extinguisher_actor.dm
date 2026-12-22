@@ -1,8 +1,8 @@
 /// Observe the real refill boundary while preserving the actual reagent transfer.
 /datum/reagents/interim_mecha_refill_probe
-	var/last_actor_ref
+	var/last_actor_ref //: text|null
 
-/datum/reagents/interim_mecha_refill_probe/trans_to_obj(obj/target, amount = 1, multiplier = 1, copy = 0, mob/user = null)
+/datum/reagents/interim_mecha_refill_probe/trans_to_obj(obj/target, amount = 1 as num, multiplier = 1 as num, copy = 0 as num, mob/user = null)
 	last_actor_ref = user ? REF(user) : null
 	return ..()
 

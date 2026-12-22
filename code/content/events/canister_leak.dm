@@ -5,8 +5,8 @@
 
 /datum/event/canister_leak/start()
 	// List of all non-destroyed canisters on station levels
-	var/list/all_canisters = list()
-	for(var/obj/machinery/portable_atmospherics/canister/C in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	var/list/all_canisters /*: list(/obj/machinery/portable_atmospherics/canister) */ = list()
+	for(var/obj/machinery/portable_atmospherics/canister/C in registry_levels(REGISTRY_CANISTERS, using_map.station_levels))
 		if(!C.destroyed && (C.z in using_map.station_levels) && C.air_contents.total_moles() >= MOLES_CELLSTANDARD && !C.dont_burst)
 			all_canisters += C
 
@@ -26,6 +26,6 @@
 	kill()
 	return
 
-/datum/event/canister_leak/proc/break_canister(obj/machinery/portable_atmospherics/canister/C)
+/datum/event/canister_leak/proc/break_canister(obj/machinery/portable_atmospherics/canister/C) as null
 	log_game("canister_leak event: Canister [C] ([C.x],[C.y],[C.z]) destroyed.")
 	C.take_damage(C.max_integrity, BRUTE)

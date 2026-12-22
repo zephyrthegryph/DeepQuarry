@@ -11,18 +11,18 @@
 	pref_keys = list("digitigrade", "tail_style")
 
 /// The tail style named `name`, if it is a taur body.
-/proc/taur_style_named(name)
+/proc/taur_style_named(name as text) as /datum/sprite_accessory/tail/taur
 	for(var/key in GLOB.tail_styles_list)
 		var/datum/sprite_accessory/S = GLOB.tail_styles_list[key]
 		if(istype(S) && S.name == name && istaurtail(S))
 			return S
 
 /// Whether this character's saved tail is a taur body.
-/datum/preferences/proc/has_taur_body()
+/datum/preferences/proc/has_taur_body() as num
 	return !!taur_style_named(read_preference(/datum/preference/text/human/tail_style))
 
 /// The taur body takes the tail style's place; the tail it replaced is kept (tail_style_under_taur) and comes back when the taur goes.
-/datum/preference_editor/legs/proc/ui_act_set_leg_style(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/legs/proc/ui_act_set_leg_style(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/style = params["style"]
 	if(style == "plantigrade" || style == "digitigrade")
 		if(preferences.has_taur_body())
@@ -41,7 +41,7 @@
 	return PREF_UPDATE_ACCEPTED
 
 /// The greyed Tail row reads the kept tail from the tail style's widget props: send the window a fresh structure.
-/datum/preference_editor/legs/proc/tail_shown_changed(datum/preferences/preferences)
+/datum/preference_editor/legs/proc/tail_shown_changed(datum/preferences/preferences) as null
 	preferences.invalidate_category_cache()
 	preferences.schedule_static_push()
 
@@ -56,10 +56,10 @@
 /datum/preference/text/human/tail_style_under_taur/create_default_value()
 	return ""
 
-/datum/preference/text/human/tail_style_under_taur/validate(datum/preferences/preferences, value)
+/datum/preference/text/human/tail_style_under_taur/validate(datum/preferences/preferences, value as text)
 	return !value || (is_valid(value) && (value in sprite_accessory_names(GLOB.tail_styles_list)) && !taur_style_named(value))
 
-/datum/preference/text/human/tail_style_under_taur/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/text/human/tail_style_under_taur/apply_to_human(mob/living/carbon/human/target, value as text)
 	return
 
 /// The Tail row greys out under a taur body and shows the tail it keeps.
@@ -69,7 +69,7 @@
 
 
 /// /datum/preference_editor/legs's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/legs/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/legs/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_leg_style")
@@ -81,7 +81,7 @@
 	return ..()
 
 /// Saves from the three-button legs could be digitigrade with a taur body; the taur body wins, as it always drew.
-/datum/preference/toggle/human/digitigrade/sanitize(value, datum/preferences/preferences)
+/datum/preference/toggle/human/digitigrade/sanitize(value as num, datum/preferences/preferences)
 	if(value && preferences?.has_taur_body())
 		return FALSE
 	return value

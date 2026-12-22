@@ -13,12 +13,12 @@
 	wake_on = CHANGE_EXPLICIT
 	min_interval = 3 SECONDS
 
-/datum/scheduled_behaviour/rehome_probe/on_wake(datum/E, changes)
+/datum/scheduled_behaviour/rehome_probe/on_wake(datum/E, changes as num)
 	var/datum/engine_test_entity/rehome_probe/P = E
 	if(istype(P))
 		LAZYADD(P.wake_times, time_scheduler().now())
 
-/datum/scheduled_behaviour/rehome_probe/on_keyed_deadline(datum/E, sub)
+/datum/scheduled_behaviour/rehome_probe/on_keyed_deadline(datum/E, sub as num)
 	var/datum/engine_test_entity/rehome_probe/P = E
 	if(istype(P) && sub == DEADLINE_SUB_STAGE)
 		LAZYADD(P.keyed_times, time_scheduler().now())

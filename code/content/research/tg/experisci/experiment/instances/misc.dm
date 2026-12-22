@@ -5,7 +5,7 @@
 	possible_types = list(/obj/effect/decal/cleanable/blood)
 	total_requirement = 3
 
-/datum/experiment/scanning/random/janitor_trash/serialize_progress_stage(atom/target, list/seen_instances)
+/datum/experiment/scanning/random/janitor_trash/serialize_progress_stage(atom/target /*: path /atom */, list/seen_instances /*: num|list(text)|list(path = num) */)
 	var/scanned_total = seen_instances.len
 	return EXPERIMENT_PROG_INT("Scan samples of blood or oil", scanned_total, LAZYACCESS(required_atoms, target))
 

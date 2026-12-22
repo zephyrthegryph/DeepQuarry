@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "BYOND binds for verdigris. The only crates that use byondapi are this one and vg-gas (whose binds have not moved yet); i686 only."
 
 [dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
 byondapi = { workspace = true, optional = true }
 vg-host = { path = "../host", default-features = false }
 eyre = { workspace = true }
@@ -28,6 +29,9 @@ vg-heat = { path = "../domains/heat" }
 # (`world.rs`): the FFI crate depends on domains, never the reverse.
 vg-gas = { path = "../domains/gas", default-features = false }
 
+[dev-dependencies]
+bincode = "1.3"
+
 [build-dependencies]
 bosion = "2.0.0"
 
@@ -37,4 +41,4 @@ bosion = "2.0.0"
 # function and a row of vg_host's NativeBind table, which the own runtime registers as external natives.
 default = ["byond"]
 byond = ["dep:byondapi", "vg-host/byond", "auxcallback/byond"]
-inproc = ["vg-host/inproc", "auxcallback/inproc", "auxmacros/inproc"]
+inproc = ["vg-heat/checkpoint", "vg-power/serde", "vg-gas/checkpoint", "dep:serde", "vg-core/serde", "vg-host/inproc", "auxcallback/inproc", "auxmacros/inproc"]

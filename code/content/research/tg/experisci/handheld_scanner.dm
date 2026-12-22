@@ -19,8 +19,8 @@ CAPABILITIES(/obj/item/experi_scanner)
 	after_init(0, then(PROC_REF(attach_handler)))
 
 /// Its experiment handler, once the techweb exists.
-/obj/item/experi_scanner/proc/attach_handler(datum/act/timer/A)
-	var/static/list/handheld_events = list(
+/obj/item/experi_scanner/proc/attach_handler(datum/act/timer/A) as null
+	var/static/list/handheld_events /*: list(path = /datum/entry|null) */ = list(
 		/datum/act/pre_attack = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_handheld_experiment)),
 	)
 	new /datum/experiment_handler(src, \

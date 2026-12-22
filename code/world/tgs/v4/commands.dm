@@ -1,5 +1,5 @@
-/datum/tgs_api/v4/proc/ListCustomCommands()
-	var/results = list()
+/datum/tgs_api/v4/proc/ListCustomCommands() as null
+	var/list/results = list()
 	rel_take_all(src, nameof(custom_commands))
 	for(var/I in typesof(/datum/tgs_chat_command) - /datum/tgs_chat_command)
 		var/datum/tgs_chat_command/stc = new I
@@ -23,7 +23,7 @@
 		return
 	text2file(json_encode(results), commands_file)
 
-/datum/tgs_api/v4/proc/HandleCustomCommand(command_json)
+/datum/tgs_api/v4/proc/HandleCustomCommand(command_json as text) as num|text
 	var/list/data = json_decode(command_json)
 	var/command = data["command"]
 	var/user = data["user"]

@@ -5,8 +5,8 @@
 
 /datum/rogue/asteroid
 	//Composition
-	var/type_wall	= /turf/simulated/mineral/vacuum		//Type of turf used to generate the asteroid
-	var/type_under	= /turf/simulated/mineral/floor/vacuum	//Type of turf that's under the normal one
+	var/type_wall	= /turf/simulated/mineral/vacuum /* Type of turf used to generate the asteroid */ //: path|null
+	var/type_under	= /turf/simulated/mineral/floor/vacuum /* Type of turf that's under the normal one */ //: path|null
 
 	//Dimensions
 	var/coresize 	= 3 as num		//The size of the center square
@@ -32,17 +32,17 @@
 	//       ^type1
 	//        type2 //These are items/objects at the coordinate
 	//        type3 //This would be object 3 at x2,y2
-	var/list/map
+	var/list/map //: list(list(list(path)))
 
 //Builds an empty map
-/datum/rogue/asteroid/New(core, tw, tu)
+/datum/rogue/asteroid/New(core as num, tw /*: path */, tu /*: path */)
 	GLOB.rm_controller.dbg("A(n): New asteroid, with: C:[core], TW:[tw], TU:[tu].")
 
 	if(core)
 		coresize = core
-	if(tw)
+	if(ispath(tw, /turf))
 		type_wall = tw
-	if(tu)
+	if(ispath(tu, /turf))
 		type_under = tu
 
 	width = coresize*3
@@ -52,12 +52,12 @@
 	GLOB.rm_controller.dbg("A(n): Created empty map lists. Map now has [map.len] X-lists.")
 
 //Adds something to a spot in the asteroid map
-/datum/rogue/asteroid/proc/spot_add(x,y,thing)
+/datum/rogue/asteroid/proc/spot_add(x as num,y as num,thing /*: path */) as null
 	if(!x || !y || !thing)
 		return
 
 	GLOB.rm_controller.dbg("A(sa): Adding [thing] at [x],[y] in the map.")
-	var/list/work = map[x][y]
+	var/list/work /*: list(path) */ = map[x][y]
 	work.Add(thing)
 	GLOB.rm_controller.dbg("A(n): [x],[y] now contains [work.len] items.")
 
@@ -136,7 +136,7 @@
 		spot_add(3,3,/mob/living/simple_mob/animal/space/alien/sentinel/praetorian) //And maybe a big friend for big loot.
 
 /// The landmark I'm spawned at, if any.
-/datum/rogue/asteroid/proc/mylandmark()
+/datum/rogue/asteroid/proc/mylandmark() as /datum
 	return mylandmark
 
 CAPABILITIES(/datum/rogue/asteroid)

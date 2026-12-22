@@ -13,7 +13,7 @@ CAPABILITY_TYPE(part_replacement, CAP_PART_REPLACEMENT, /datum/capability/lib/pa
 	return list(op("replace", item(/obj/item/storage/part_replacer), label("Replace parts"), then(CAP_PROC(replace))))
 
 /// The machine's own part replacement (it lists the parts, swaps better ones in and calls RefreshParts()).
-/datum/capability/lib/part_replacement/proc/replace(datum/act/op/A)
+/datum/capability/lib/part_replacement/proc/replace(datum/act/op/A) as num
 	var/obj/machinery/M = A.holder
 	if(!istype(M) || !M.default_part_replacement(A.actor, A.held))
 		return OP_REFUSED
@@ -29,6 +29,7 @@ CAPABILITY_TYPE(default_parts, CAP_DEFAULT_PARTS, /datum/capability/lib/default_
 	holder_hooks = HOLDER_HOOK_INIT
 
 /datum/capability/lib/default_parts/on_holder_init(datum/act/eval/A)
-	var/obj/machinery/M = A.holder
-	if(istype(M))
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /obj/machinery))
+		var/obj/machinery/M = act_holder
 		M.default_apply_parts()

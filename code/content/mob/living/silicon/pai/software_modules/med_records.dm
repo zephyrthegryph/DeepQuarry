@@ -10,7 +10,7 @@ CAPABILITIES(/datum/pai_software/med_records)
 	op("select", ui_act("select", arg("select", schema_ref(/datum/data/record))), then(PROC_REF(ui_act_select)))
 
 /// The general record fields the pAI record windows show, or null for no record.
-/proc/pai_record_general(datum/data/record/G)
+/proc/pai_record_general(datum/data/record/G) as /list /*returns: list(text = /datum|json|path)*/
 	if(!G)
 		return null
 	return list(
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/pai_software/med_records)
 
 	return data
 
-/datum/pai_software/med_records/proc/ui_act_select(datum/act/op/A, select)
+/datum/pai_software/med_records/proc/ui_act_select(datum/act/op/A, select /*: /datum/data/record */) as num
 	var/mob/user = A.actor
 	var/mob/living/silicon/pai/P = user
 	var/datum/data/record/record = select

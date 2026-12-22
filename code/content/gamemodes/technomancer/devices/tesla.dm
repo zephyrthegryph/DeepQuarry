@@ -9,12 +9,12 @@
 	var/normal_icon_state = "tesla_armor_0" as text
 	var/cooldown_to_charge = 15 SECONDS as num
 
-/obj/item/clothing/suit/armor/tesla/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/clothing/suit/armor/tesla/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	//First, some retaliation.
 	if(active)
 		if(istype(damage_source, /obj/item/projectile))
 			var/obj/item/projectile/P = damage_source
-			if(P.firer && get_dist(user, P.firer) <= 3)
+			if(P.firer && exterior_dist(user, P.firer) <= 3)
 				if(ready)
 					shoot_lightning(P.firer, 40)
 				else
@@ -22,7 +22,7 @@
 
 		else
 			if(attacker && attacker != user)
-				if(get_dist(user, attacker) <= 3) //Anyone farther away than three tiles is too far to shoot lightning at.
+				if(exterior_dist(user, attacker) <= 3) //Anyone farther away than three tiles is too far to shoot lightning at.
 					if(ready)
 						shoot_lightning(attacker, 40)
 					else
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tesla)
 	op("tesla_armor_toggle_self", in_hand(), label("Toggle"), then(PROC_REF(tesla_armor_toggle_self)))
 
 /// Old attack_self.
-/obj/item/clothing/suit/armor/tesla/proc/tesla_armor_toggle_self(datum/act/op/A)
+/obj/item/clothing/suit/armor/tesla/proc/tesla_armor_toggle_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	set_active(!active)
 	to_chat(user, span_notice("You [active ? "" : "de"]activate \the [src]."))
@@ -62,16 +62,17 @@ CAPABILITIES(/obj/item/clothing/suit/armor/tesla)
 		look.glow(GLOW_OFF)
 	look.effect(PROC_REF(look_effect_wearer_buttons))
 
-/obj/item/clothing/suit/armor/tesla/proc/look_effect_wearer_buttons()
-	var/mob/living/carbon/human/H = loc
-	if(istype(H))
+/obj/item/clothing/suit/armor/tesla/proc/look_effect_wearer_buttons() as null
+	var/atom/current_location = loc
+	if(istype(current_location, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = current_location
 		H.update_mob_action_buttons()
 
-/obj/item/clothing/suit/armor/tesla/proc/recharge_ready(mob/user)
+/obj/item/clothing/suit/armor/tesla/proc/recharge_ready(mob/user) as null
 	set_ready(TRUE)
 	to_chat(user, span_notice("\The [src] is ready to protect you once more."))
 
-/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(atom/movable/target, power)
+/obj/item/clothing/suit/armor/tesla/proc/shoot_lightning(atom/movable/target, power as num) as null
 	var/obj/item/projectile/beam/lightning/lightning = new(get_turf(src))
 	lightning.power = power
 	lightning.old_style_target(target)

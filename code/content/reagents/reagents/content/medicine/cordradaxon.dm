@@ -1,4 +1,4 @@
-/datum/reagent/cordradaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/cordradaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	daxon_affect(M, removed)
 
 /datum/reagent/cordradaxon
@@ -24,5 +24,5 @@ TYPE_TABLE(/datum/reagent/cordradaxon, daxon_organs, list(O_HEART, O_SPLEEN, O_R
 
 TYPE_TABLE(/datum/reagent/cordradaxon, daxon_partners, list(REAGENT_ID_HYRONALIN, REAGENT_ID_PERIDAXON))
 
-/datum/reagent/cordradaxon/daxon_clash(mob/living/carbon/human/H, removed)
+/datum/reagent/cordradaxon/daxon_clash(mob/living/carbon/human/H, removed as num)
 	H.set_losebreath(CLAMP(H.losebreath() + 1, 0, 10))

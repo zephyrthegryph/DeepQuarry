@@ -62,11 +62,8 @@ MSG_DEF_SELF(occupant_pod/controls_outside, "You can't reach the controls from i
 ACTION(pod_enter, mob/living/occupant, FIXED, notice = /datum/notice/pod_entered)
 ACTION(pod_leave, mob/living/occupant, FIXED, notice = /datum/notice/pod_left)
 
-CAPABILITY_TYPE(occupant_pod, CAP_OCCUPANT_POD, /datum/capability/lib/occupant_pod, key = NONE, slot = null, accepts = /mob/living/carbon/human, enter_wait = 0, exit_to = null, controls_inside = TRUE, eject_wait_inside = 0, shown_y = null, bare = FALSE)
+CAPABILITY_TYPE(occupant_pod, CAP_OCCUPANT_POD, /datum/capability/lib/occupant_pod, key = NONE, slot /*: text|null */ = null, accepts /*: path */ = /mob/living/carbon/human, enter_wait /*: num */ = 0, exit_to /*: num|null */ = null, controls_inside /*: num|text */ = TRUE, eject_wait_inside /*: num */ = 0, shown_y /*: num|null */ = null, bare /*: num */ = FALSE)
 cap_keys(CAP_OCCUPANT_POD, OCCUPIED = MSG(occupant_pod/empty))
-
-/// slot id -> TRUE for every slot an occupant_pod() declares: the ledger's slot hook asks this before it looks for a pod.
-GLOBAL_LIST_EMPTY(occupant_pod_slots)
 
 /datum/capability/lib/occupant_pod
 	output_hooks = OUTPUT_HOOK_DRAW
@@ -78,9 +75,8 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	look.show(occupant_of(A.holder))
 
 /datum/capability/lib/occupant_pod/entries()
-	GLOB.occupant_pod_slots[slot] = TRUE
-	var/list/who = list(req(CAP_PROC(victim_fits)))
-	var/list/entries = list(
+	var/list/who /*: list(/datum/entry/part|null) */ = list(req(CAP_PROC(victim_fits)))
+	var/list/entries /*: list(/datum/entry|null) */ = list(
 		slot(slot, accepts = accepts, capacity = 1, exposure = SLOT_EXPOSURE_SEALED),
 		op("put_in", item(/mob/living), gesture(GESTURE_DRAG), label("Put inside"), global.tag(TAG_POD_ENTER),
 			needs(who), wait(enter_wait), begins(CAP_PROC(begins_message)), then(CAP_PROC(put_victim_in)), says(CAP_PROC(entered_message)), logs(LOG_GAME)),
@@ -104,17 +100,17 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 // ---- who goes in ----
 
 /// The mob an op puts in: the dragged mob, the one a held grab holds, or the actor climbing in from the menu. Null when it is none of them.
-/datum/capability/lib/occupant_pod/proc/victim_of(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/victim_of(datum/act/op/A) as /atom/movable
 	if(isliving(A.dragged))
 		return A.dragged
 	var/obj/item/held = A.held
-	var/obj/item/grab/G = held
-	if(istype(G))
+	if(istype(held, /obj/item/grab))
+		var/obj/item/grab/G = held
 		return G.grab_target()
 	return isnull(A.held_provider()) ? A.actor : null
 
 /// Why `victim` can't be put into `holder` by `actor` now: the reason (a message type), or null when it can. Reads only.
-/datum/capability/lib/occupant_pod/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor)
+/datum/capability/lib/occupant_pod/proc/refusal(atom/movable/holder, mob/living/victim, mob/actor) /*returns: path*/
 	if(!istype(victim) || QDELETED(victim))
 		return /datum/msg/occupant_pod/nobody
 	if(!istype(victim, accepts))
@@ -129,18 +125,18 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 		return /datum/msg/occupant_pod/carrying
 	if(bare && victim.abiotic())
 		return /datum/msg/occupant_pod/abiotic
-	if(get_dist(victim, holder) > 1 || (actor && get_dist(victim, actor) > 1))
+	if(exterior_dist(victim, holder) > 1 || (actor && exterior_dist(victim, actor) > 1))
 		return /datum/msg/occupant_pod/not_here
 	return null
 
-/datum/capability/lib/occupant_pod/proc/victim_fits(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/victim_fits(datum/act/op/A) /*returns: path*/
 	var/why = refusal(A.holder, victim_of(A), A.actor)
 	return isnull(why) ? null : (why || /datum/msg/op/not_available)
 
-/datum/capability/lib/occupant_pod/proc/begins_message(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/begins_message(datum/act/op/A) /*returns: path*/
 	return A.dragged == A.actor ? /datum/msg/occupant_pod/begins_climb : /datum/msg/occupant_pod/begins_put
 
-/datum/capability/lib/occupant_pod/proc/entered_message(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/entered_message(datum/act/op/A) /*returns: path*/
 	return A.dragged == A.actor ? /datum/msg/occupant_pod/climbs_in : /datum/msg/occupant_pod/puts_in
 
 /// Puts the op's mob in. The requirements were asked again when the wait ended, so it goes in.
@@ -152,16 +148,16 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 // ---- who comes out ----
 
 /// The occupant's own eject waits eject_wait_inside; an outsider's is at once.
-/datum/capability/lib/occupant_pod/proc/eject_wait(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/eject_wait(datum/act/op/A) as num
 	return A.actor == occupant_of(A.holder) ? eject_wait_inside : 0
 
-/datum/capability/lib/occupant_pod/proc/eject_begins_message(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/eject_begins_message(datum/act/op/A) /*returns: path*/
 	return (eject_wait_inside && A.actor == occupant_of(A.holder)) ? /datum/msg/occupant_pod/release_begins : null
 
-/datum/capability/lib/occupant_pod/proc/eject_message(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/eject_message(datum/act/op/A) /*returns: path*/
 	return A.actor == occupant_of(A.holder) ? /datum/msg/occupant_pod/gets_out : /datum/msg/occupant_pod/ejects
 
-/datum/capability/lib/occupant_pod/proc/eject_op(datum/act/op/A)
+/datum/capability/lib/occupant_pod/proc/eject_op(datum/act/op/A) as num
 	if(!length(eject(A.holder)))
 		return OP_FAILED
 	var/atom/holder = A.holder
@@ -169,7 +165,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return OP_OK
 
 /// The occupant works the window only when the pod has controls inside.
-/datum/capability/lib/occupant_pod/proc/controls_reachable(atom/holder, mob/actor)
+/datum/capability/lib/occupant_pod/proc/controls_reachable(atom/holder, mob/actor) as num
 	if(actor != occupant_of(holder))
 		return TRUE
 	if(istext(controls_inside))
@@ -178,7 +174,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 
 /// req_pod_controls(): the actor is not the pod's occupant, or the pod has controls inside ("You can't reach the controls from in here."). A part of
 /// its own: it extends the holder's window buttons, which belong to no capability, so it finds the pod from the holder.
-/proc/req_pod_controls(fails = null)
+/proc/req_pod_controls(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/pod_controls), fails)
 
 /datum/entry/part/req/pod_controls
@@ -192,7 +188,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 // ---- the slot, from code ----
 
 /// Moves `victim` in, through the pod's own rules (not the machine's extends: an op asks those). TRUE when they are inside.
-/datum/capability/lib/occupant_pod/proc/enter(atom/movable/holder, mob/living/victim, mob/actor)
+/datum/capability/lib/occupant_pod/proc/enter(atom/movable/holder, mob/living/victim, mob/actor) as num
 	if(refusal(holder, victim, actor == victim ? null : actor))
 		return FALSE
 	victim.stop_pulling()
@@ -203,7 +199,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return victim.loc == holder
 
 /// Where an occupant leaving `holder` stands: the tile toward exit_to when nothing blocks it, else the pod's own tile.
-/datum/capability/lib/occupant_pod/proc/exit_turf(atom/movable/holder)
+/datum/capability/lib/occupant_pod/proc/exit_turf(atom/movable/holder) as /turf
 	var/turf/here = get_turf(holder)
 	if(isnull(exit_to) || !here)
 		return here
@@ -211,7 +207,7 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 	return (out && !is_blocked_turf(out)) ? out : here
 
 /// Lets everyone in the pod out. The occupants that left (never null).
-/datum/capability/lib/occupant_pod/proc/eject(atom/movable/holder)
+/datum/capability/lib/occupant_pod/proc/eject(atom/movable/holder) as /list /*returns: list(/mob/living)*/
 	. = list()
 	var/turf/out = exit_turf(holder)
 	if(!out)
@@ -221,12 +217,12 @@ GLOBAL_LIST_EMPTY(occupant_pod_slots)
 			. += inside
 
 /// The ledger moved `thing` in or out of the pod's slot (by any path): the state follows, the occupant is shown or not, the machine hears it.
-/datum/capability/lib/occupant_pod/proc/slot_changed(atom/movable/holder, atom/movable/thing, inserted)
+/datum/capability/lib/occupant_pod/proc/slot_changed(atom/movable/holder, atom/movable/thing, inserted as num) as null
 	cap_key_set(holder, OCCUPANT_POD_OCCUPIED, length(holder.slot_contents(slot)) > 0)
 	PUBLISH_CHANGE(holder, OCCUPANT_KEY)
-	var/mob/living/M = thing
-	if(!istype(M))
+	if(!istype(thing, /mob/living))
 		return
+	var/mob/living/M = thing
 	if(!isnull(shown_y)) // the pod's look shows them (on_draw()); they sit raised in it, facing out
 		if(inserted)
 			M.set_pixel_y(M.pixel_y + shown_y)
@@ -264,25 +260,27 @@ READS_AS(/proc/occupant_of, OCCUPANT_KEY)
 	occupant_of(src)?.settle_for_reads()
 
 /// Puts `M` into `holder`'s pod from code (a spawn, a bump, a test): the pod's own rules, no wait. TRUE when they are inside.
-/proc/occupant_enter(atom/movable/holder, mob/living/M, mob/actor = null)
+/proc/occupant_enter(atom/movable/holder, mob/living/M, mob/actor = null) as num
 	var/datum/capability/lib/occupant_pod/pod = occupant_pod_of(holder)
 	return pod ? pod.enter(holder, M, actor) : FALSE
 
 /// Lets the occupant of `holder`'s pod out from code. The mobs that left (never null).
-/proc/occupant_eject(atom/movable/holder)
+/proc/occupant_eject(atom/movable/holder) as /list /*returns: list(/mob/living)*/
 	var/datum/capability/lib/occupant_pod/pod = occupant_pod_of(holder)
 	return pod ? pod.eject(holder) : list()
 
 /// From the ledger (/atom/on_slot_changed()): something moved in or out of `slot_id` of `holder`; a pod's slot tells its pod.
-/proc/occupant_pod_slot_changed(atom/movable/holder, slot_id, atom/movable/thing, inserted)
-	if(!GLOB.occupant_pod_slots[slot_id] || !istype(holder))
+/proc/occupant_pod_slot_changed(atom/movable/holder, slot_id as text, atom/movable/thing, inserted as num) as null
+	// Baked capability tables do not replay entries() at boot. Consult the
+	// holder's actual pod for mob moves, including after loading baked tables.
+	if(!ismob(thing) || !istype(holder))
 		return
 	var/datum/capability/lib/occupant_pod/pod = occupant_pod_of(holder)
 	if(pod?.slot == slot_id)
 		pod.slot_changed(holder, thing, inserted)
 
 /// The occupant pressed a direction (their relay_movement action, hooked while they are in a pod): one who can act gets out.
-/proc/occupant_pod_moved(datum/act/relay_movement/A)
+/proc/occupant_pod_moved(datum/act/relay_movement/A) as null
 	var/mob/living/M = A.holder
 	var/atom/movable/pod_holder = M?.loc
 	if(!istype(pod_holder) || !istype(M) || M.incapacitated())

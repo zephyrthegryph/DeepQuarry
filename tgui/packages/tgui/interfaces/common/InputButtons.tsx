@@ -43,10 +43,13 @@ export const InputButtons = (props: InputButtonsProps) => {
       fluid={!!large_buttons}
       height={!!large_buttons && 2}
       onClick={on_submit_actual}
-      m={0.5}
-      pl={2}
-      pr={2}
-      pt={large_buttons ? 0.33 : 0}
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        margin: 0,
+        padding: 0,
+      }}
       textAlign="center"
       tooltip={large_buttons && message}
       width={!large_buttons && 6}
@@ -60,10 +63,13 @@ export const InputButtons = (props: InputButtonsProps) => {
       fluid={!!large_buttons}
       height={!!large_buttons && 2}
       onClick={on_cancel_actual}
-      m={0.5}
-      pl={2}
-      pr={2}
-      pt={large_buttons ? 0.33 : 0}
+      style={{
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'center',
+        margin: 0,
+        padding: 0,
+      }}
       textAlign="center"
       width={!large_buttons && 6}
     >
@@ -75,8 +81,8 @@ export const InputButtons = (props: InputButtonsProps) => {
     <Stack
       align="center"
       direction={!swapped_buttons ? 'row' : 'row-reverse'}
-      fill
-      justify="space-around"
+      style={{ width: '100%' }}
+      justify="space-between"
     >
       {large_buttons ? (
         <Stack.Item grow basis={0}>

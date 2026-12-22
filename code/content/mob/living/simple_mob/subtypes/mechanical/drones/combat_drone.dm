@@ -72,10 +72,10 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/combat_drone)
 
 /mob/living/simple_mob/mechanical/combat_drone
 
-/mob/living/simple_mob/mechanical/combat_drone/on_death(gibbed)
+/mob/living/simple_mob/mechanical/combat_drone/on_death(gibbed as num)
 	..()
 
-/mob/living/simple_mob/mechanical/combat_drone/Process_Spacemove(check_drift = 0)
+/mob/living/simple_mob/mechanical/combat_drone/Process_Spacemove(check_drift = 0 as num)
 	return TRUE
 
 /obj/item/projectile/beam/drone

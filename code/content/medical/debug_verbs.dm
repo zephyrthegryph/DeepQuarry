@@ -18,8 +18,8 @@ ADMIN_VERB(spawn_medical_dummy, R_DEBUG, "FluffStation Spawn Medical Dummy", "Sp
 ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Apply a /datum/affliction subtype to a target's organ.", ADMIN_CATEGORY_DEBUG)
 	advance_condition(user)
 
-/datum/admin_verb/apply_condition/proc/advance_condition(client/user, stage = 0, picked_target_key = null, picked_key = null, organ_key = null)
-	var/list/candidates = _list_living_humans_in_view(user.mob)
+/datum/admin_verb/apply_condition/proc/advance_condition(client/user, stage = 0 as num, picked_target_key = null as text, picked_key = null as text, organ_key = null) as null
+	var/list/candidates /*: list(text = /mob/living/carbon/human) */ = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -34,9 +34,9 @@ ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Ap
 	var/mob/living/carbon/human/target = candidates[picked_target_key]
 	if(!target)
 		return
-	var/list/options = list()
+	var/list/options /*: list(text = path) */ = list()
 	for(var/T in GLOBAL_TABLE_GET(catalogued_affliction_types))
-		var/datum/affliction/proto = T
+		var/datum/affliction/proto /*: path /datum/affliction */ = T
 		options["[initial(proto.name)] ([T])"] = T
 	if(!length(options))
 		to_chat(user.mob, span_warning("No /datum/affliction subtypes defined."))
@@ -50,7 +50,7 @@ ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Ap
 	if(!picked_key)
 		return
 	var/condition_type = options[picked_key]
-	var/list/organ_options = list()
+	var/list/organ_options /*: list(text = /obj/item/organ) */ = list()
 	for(var/obj/item/organ/O as anything in target.organs)
 		organ_options["[O.name] (external)"] = O
 	for(var/obj/item/organ/O as anything in target.internal_organ_list())
@@ -80,11 +80,11 @@ ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Ap
 
 /datum/prompt/choice/medical_debug_apply
 	parent_type = /datum/prompt/choice/medical_debug_target
-	var/stage
-	var/target_key
-	var/condition_key
+	var/stage //: num|null
+	var/target_key //: text|null
+	var/condition_key //: text|null
 
-/datum/admin_verb/apply_condition/proc/condition_choice_made(datum/act/request/A)
+/datum/admin_verb/apply_condition/proc/condition_choice_made(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/medical_debug_apply/ask = A.answer
@@ -102,7 +102,7 @@ ADMIN_VERB(apply_condition, R_DEBUG, "FluffStation Apply Medical Condition", "Ap
 
 
 ADMIN_VERB(clear_conditions, R_DEBUG, "FluffStation Clear Medical Conditions", "Remove every affliction from a target.", ADMIN_CATEGORY_DEBUG)
-	var/list/candidates = _list_living_humans_in_view(user.mob)
+	var/list/candidates /*: list(text = /mob/living/carbon/human) */ = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -113,7 +113,7 @@ ADMIN_VERB(clear_conditions, R_DEBUG, "FluffStation Clear Medical Conditions", "
 
 
 ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", "Print a target's active conditions and their severity / symptoms.", ADMIN_CATEGORY_DEBUG)
-	var/list/candidates = _list_living_humans_in_view(user.mob)
+	var/list/candidates /*: list(text = /mob/living/carbon/human) */ = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -124,11 +124,11 @@ ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", 
 
 
 /// Internal helper: collect candidate target humans near a mob.
-/proc/_list_living_humans_in_view(mob/observer)
-	var/list/L = list()
+/proc/_list_living_humans_in_view(mob/observer) as /list /*returns: list(text = /mob/living/carbon/human)*/
+	var/list/L /*: list(text = /mob/living/carbon/human) */ = list()
 	if(!observer)
 		return L
-	for(var/mob/living/carbon/human/H in view(7, observer))
+	for(var/mob/living/carbon/human/H in exterior_seen(7, observer))
 		L["[H.name] ([H.real_name])"] = H
 	return L
 
@@ -140,13 +140,13 @@ ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", 
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/admin_verb/clear_conditions/proc/target_chosen(datum/act/request/A)
+/datum/admin_verb/clear_conditions/proc/target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
 	if(!user)
 		return
-	var/list/candidates = _list_living_humans_in_view(user.mob)
+	var/list/candidates /*: list(text = /mob/living/carbon/human) */ = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -160,13 +160,13 @@ ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", 
 	target.body?.clear_afflictions()
 	to_chat(user.mob, span_notice("Cleared [count] condition\s from [target]."))
 
-/datum/admin_verb/dump_conditions/proc/target_chosen(datum/act/request/A)
+/datum/admin_verb/dump_conditions/proc/target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/client/user = A.request.answerer?.client
 	if(!user)
 		return
-	var/list/candidates = _list_living_humans_in_view(user.mob)
+	var/list/candidates /*: list(text = /mob/living/carbon/human) */ = _list_living_humans_in_view(user.mob)
 	if(!length(candidates))
 		to_chat(user, span_warning("No human targets in view."))
 		return
@@ -181,7 +181,7 @@ ADMIN_VERB(dump_conditions, R_DEBUG, "FluffStation Inspect Medical Conditions", 
 	// Output goes to the client (user) rather than user.mob so it
 	// shows up even when the admin is aghosted.
 	to_chat(user, span_notice("<b>Conditions on [target]:</b>"))
-	var/list/conditions = target.get_afflictions()
+	var/list/conditions /*: list(/datum/affliction) */ = target.get_afflictions()
 	if(!length(conditions))
 		to_chat(user, span_notice("  (none)"))
 	for(var/datum/affliction/C as anything in conditions)

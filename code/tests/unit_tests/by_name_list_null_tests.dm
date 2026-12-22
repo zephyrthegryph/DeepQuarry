@@ -7,7 +7,7 @@
 	var/list/by_name_probe_kept = list("first")
 	var/list/by_name_probe_cleared = list("first")
 
-/datum/fixture_by_name_lists/proc/clear_probe()
+/datum/fixture_by_name_lists/proc/clear_probe() as null
 	by_name_probe_cleared = null
 
 /datum/unit_test/by_name_writer_refuses_null_for_a_never_null_list

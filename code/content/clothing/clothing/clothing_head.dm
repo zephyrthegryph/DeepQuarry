@@ -41,7 +41,7 @@ CAPABILITIES(/obj/item/clothing/head)
 
 /// Old attack_self: toggle the helmet light. Returns FALSE as the old body returned nothing,
 /// so subtypes' legacy attack_self bodies that ran after ..() still run.
-/obj/item/clothing/head/proc/head_light_self(datum/act/op/A)
+/obj/item/clothing/head/proc/head_light_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -54,25 +54,25 @@ CAPABILITIES(/obj/item/clothing/head)
 	return OP_DECLINE
 
 /// The light the lamp casts: its type's range (a look that goes dark zeroes the instance's range), the power and colour it has.
-/obj/item/clothing/head/proc/head_glow(datum/act/A)
+/obj/item/clothing/head/proc/head_glow(datum/act/A) as /list /*returns: list(num|text)*/
 	return GLOW(glow_of_type(type).range, glow_of(src).power, glow_of(src).color)
 
-/obj/item/clothing/head/proc/update_flashlight(mob/user = null)
+/obj/item/clothing/head/proc/update_flashlight(mob/user = null) as null
 	set_lamp_lit(!lamp_lit)
 
 	user.update_mob_action_buttons()
 
 /// Old attack_ai: a silicon wears the hat; otherwise the default.
-/obj/item/clothing/head/proc/head_silicon_wear(datum/act/op/A)
+/obj/item/clothing/head/proc/head_silicon_wear(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return mob_wear_hat(user) ? OP_OK : OP_DECLINE
 
-/obj/item/clothing/head/proc/smashed_by(datum/act/hit/generic/A)
+/obj/item/clothing/head/proc/smashed_by(datum/act/hit/generic/A) as num|text
 	if(!mob_wear_hat(A.attacker))
 		return HOOK_DECLINE
 	return OP_OK
 
-/obj/item/clothing/head/proc/mob_wear_hat(mob/user)
+/obj/item/clothing/head/proc/mob_wear_hat(mob/user) as num
 	if(!Adjacent(user))
 		return 0
 	var/success = user.receive_loose_hat(src)
@@ -92,12 +92,12 @@ CAPABILITIES(/obj/item/clothing/head)
 	if(lamp_lit)
 		look.overlay(look_cached_image("[light_overlay]-item", 'icons/obj/light_overlays.dmi', light_overlay))
 
-/obj/item/clothing/head/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/clothing/head/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	. = ..()
 
 /// Old attack_robot: ran ..() first (attack_ai: wear the hat, else the item default), then an
 /// adjacent cyborg starts picking the hat up.
-/obj/item/clothing/head/proc/head_robot_pick_up(datum/act/op/A)
+/obj/item/clothing/head/proc/head_robot_pick_up(datum/act/op/A) as num
 	var/mob/living/silicon/robot/user = A.actor
 	if(!mob_wear_hat(user))
 		actor_use_default(/datum/input_adapter/ai, user, src)
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/clothing/head)
 	perform_op(user, src, "robot_hat_pickup", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 	return OP_OK
 
-/obj/item/clothing/head/proc/robot_hat_done(datum/act/op/A)
+/obj/item/clothing/head/proc/robot_hat_done(datum/act/op/A) as null
 	var/mob/living/silicon/robot/user = A.actor
 	if(!Adjacent(user) || user.incapacitated())
 		return

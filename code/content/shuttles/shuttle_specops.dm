@@ -7,7 +7,7 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/specops)
 	op("specops_silicon_refuse", remote(), priority(OP_PRIORITY_DEFAULT - 1), label("Use"), then(PROC_REF(specops_silicon_refuse)))
 
 /// Old attack_ai: refuse silicons.
-/obj/machinery/computer/shuttle_control/specops/proc/specops_silicon_refuse(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/specops/proc/specops_silicon_refuse(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_warning("Access Denied."))
 	return TRUE
@@ -30,7 +30,7 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	rel_set(src, nameof(announcer), new /obj/item/radio/intercom(null)) //We need a fake AI to announce some stuff below. Otherwise it will be wonky.
 	announcer.config(list(CHANNEL_RESPONSE_TEAM = 0))
 
-/datum/shuttle/autodock/ferry/specops/proc/radio_announce(message)
+/datum/shuttle/autodock/ferry/specops/proc/radio_announce(message as text) as null
 	if(announcer)
 		announcer.autosay(message, "A.L.I.C.E.", CHANNEL_RESPONSE_TEAM)
 
@@ -64,14 +64,14 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	return
 
 /// The launch, once the countdown (start_launch_countdown()) has run out: launch() again, past it.
-/datum/shuttle/autodock/ferry/specops/proc/launch_after_countdown(user)
+/datum/shuttle/autodock/ferry/specops/proc/launch_after_countdown(user) as null
 	countdown_done = TRUE
 	launch(user)
 	countdown_done = FALSE
 
 /datum/shuttle/autodock/ferry/specops/var/countdown_done = FALSE as num
 
-/datum/shuttle/autodock/ferry/specops/proc/launch_now(user)
+/datum/shuttle/autodock/ferry/specops/proc/launch_now(user) as null
 	if (location)
 		var/obj/machinery/light/small/readylight/light = locate_within(shuttle_area, /obj/machinery/light/small/readylight)
 		if(light) light.set_state(0)
@@ -111,8 +111,8 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	return ..()
 
 /// The countdown: announcements at the marked seconds, then the launch. A cancel stops it.
-/datum/shuttle/autodock/ferry/specops/proc/start_launch_countdown(user)
-	var/static/list/message_tracker = list(0,1,2,3,5,10,30,45)//The seconds left that are announced.
+/datum/shuttle/autodock/ferry/specops/proc/start_launch_countdown(user) as null
+	var/static/list/message_tracker /*: list(num) */ = list(0,1,2,3,5,10,30,45)//The seconds left that are announced.
 	cancel_countdown = 0
 	launch_prep = 1
 	for(var/seconds in message_tracker)
@@ -121,12 +121,12 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 			after(src, delay, PROC_REF(announce_countdown), with = list(seconds))
 	after(src, specops_countdown_time, PROC_REF(countdown_ended), with = list(user))
 
-/datum/shuttle/autodock/ferry/specops/proc/announce_countdown(seconds)
+/datum/shuttle/autodock/ferry/specops/proc/announce_countdown(seconds) as null
 	if(cancel_countdown || !launch_prep)
 		return
 	radio_announce("ALERT: [seconds] SECOND[(seconds!=1)?"S":""] REMAIN")
 
-/datum/shuttle/autodock/ferry/specops/proc/countdown_ended(user)
+/datum/shuttle/autodock/ferry/specops/proc/countdown_ended(user) as null
 	if(!launch_prep)
 		return
 	launch_prep = 0
@@ -136,12 +136,12 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 
 
 /// The launchpad's assault bays, "ASSAULT0" to "ASSAULT3": 1 to 4 seconds apart.
-/proc/marauder_bay_delay(id)
-	var/static/list/delays = list("ASSAULT0" = 1 SECOND, "ASSAULT1" = 2 SECONDS, "ASSAULT2" = 3 SECONDS, "ASSAULT3" = 4 SECONDS)
+/proc/marauder_bay_delay(id as num|text) as num
+	var/static/list/delays /*: list(text = num) */ = list("ASSAULT0" = 1 SECOND, "ASSAULT1" = 2 SECONDS, "ASSAULT2" = 3 SECONDS, "ASSAULT3" = 4 SECONDS)
 	return delays[id]
 
 /// The Marauder launchpad: bay doors open, portals, mass drivers, then the doors close.
-/proc/launch_mauraders()
+/proc/launch_mauraders() as null
 	var/area/centcom/specops/special_ops = locate()//Where is the specops area located?
 	for(var/obj/machinery/door/blast/M in area_contents_of_type(special_ops, /obj/machinery/door/blast))
 		var/delay = marauder_bay_delay(M.id)
@@ -149,8 +149,8 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 			after(M, delay, TYPE_PROC_REF(/obj/machinery/door, open))
 	after(null, 1 SECOND, GLOBAL_PROC_REF(mauraders_portals), with = list(special_ops))
 
-/proc/mauraders_portals(area/centcom/specops/special_ops)
-	var/spawn_marauder[] = new()
+/proc/mauraders_portals(area/centcom/specops/special_ops) as null
+	var/spawn_marauder[] /*: list(/obj/effect/landmark) */ = new()
 	for(var/obj/effect/landmark/L in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(L.name == "Marauder Entry")
 			spawn_marauder.Add(L)
@@ -163,14 +163,14 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 			spawn_marauder.Remove(P.target_ref())
 	after(null, 1 SECOND, GLOBAL_PROC_REF(mauraders_drive), with = list(special_ops))
 
-/proc/mauraders_drive(area/centcom/specops/special_ops)
+/proc/mauraders_drive(area/centcom/specops/special_ops) as null
 	for(var/obj/machinery/mass_driver/M in special_ops)
 		var/delay = marauder_bay_delay(M.id)
 		if(delay)
 			after(M, delay, TYPE_PROC_REF(/obj/machinery/mass_driver, drive))
 	after(null, 5 SECONDS, GLOBAL_PROC_REF(mauraders_close), with = list(special_ops)) //Doors remain open for 5 seconds.
 
-/proc/mauraders_close(area/centcom/specops/special_ops)
+/proc/mauraders_close(area/centcom/specops/special_ops) as null
 	for(var/obj/machinery/door/blast/M in area_contents_of_type(special_ops, /obj/machinery/door/blast))
 		if(marauder_bay_delay(M.id)) //Doors close at the same time.
 			M.close()
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 	brightness_color = "#DA0205"
 	var/state = 0 as num
 
-/obj/machinery/light/small/readylight/proc/set_state(new_state)
+/obj/machinery/light/small/readylight/proc/set_state(new_state as num) as num
 	. = FALSE
 	if(state != new_state)
 		state = new_state
@@ -194,7 +194,7 @@ CAPABILITIES(/datum/shuttle/autodock/ferry/specops)
 		brightness_color = initial(brightness_color)
 	refresh_light()
 
-/datum/shuttle/autodock/ferry/specops/proc/announce_arrival()
+/datum/shuttle/autodock/ferry/specops/proc/announce_arrival() as null
 	if (!location)	//just arrived home
 		for(var/turf/T in get_area_turfs(shuttle_area))
 			var/mob/M = locate_within(T, /mob)

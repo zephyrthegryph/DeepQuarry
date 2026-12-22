@@ -10,8 +10,8 @@
 	if(show_extended_information)
 		. += show_info(user)
 
-/obj/machinery/power/debug_items/proc/show_info(mob/user)
-	var/list/extra_info = list()
+/obj/machinery/power/debug_items/proc/show_info(mob/user) /*returns: text|list(text)*/
+	var/list/extra_info /*: list(text) */ = list()
 	if(!power_region)
 		extra_info += span_filter_notice("This device is not connected to a power network")
 		return
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/machinery/power/debug_items/infinite_generator)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(generate)))
 
 /// Every machine service interval it supplies its rate for the next power step.
-/obj/machinery/power/debug_items/infinite_generator/proc/generate(datum/act/timer/A)
+/obj/machinery/power/debug_items/infinite_generator/proc/generate(datum/act/timer/A) as null
 	add_avail(power_generation_rate)
 
 /obj/machinery/power/debug_items/infinite_generator/show_info(mob/user)
@@ -54,7 +54,7 @@ CAPABILITIES(/obj/machinery/power/debug_items/infinite_cable_powersink)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(sink)))
 
 /// Every machine service interval it draws its rate.
-/obj/machinery/power/debug_items/infinite_cable_powersink/proc/sink(datum/act/timer/A)
+/obj/machinery/power/debug_items/infinite_cable_powersink/proc/sink(datum/act/timer/A) as null
 	last_used = draw_power(power_usage_rate)
 
 /obj/machinery/power/debug_items/infinite_cable_powersink/show_info(mob/user)

@@ -52,6 +52,7 @@ pub(crate) struct Transport {
     policy: OnceLock<Option<Policy>>,
     engine_admitted: OnceLock<bool>,
     engine_staged: OnceLock<()>,
+    staging_failed: OnceLock<()>,
 }
 impl Transport {
     pub(crate) fn new(
@@ -70,6 +71,7 @@ impl Transport {
             policy: OnceLock::new(),
             engine_admitted: OnceLock::new(),
             engine_staged: OnceLock::new(),
+            staging_failed: OnceLock::new(),
         })
     }
     pub(super) fn configure(
@@ -364,6 +366,9 @@ impl Transport {
         }]);
     }
     fn append(&self, records: Vec<dm_cache::Record>) {
+        // A failed spool rejects all later writes in this request. Keep
+        // recording dependencies but avoid re-encoding and reporting each row.
+        if self.staging_failed.get().is_some() { return; }
         let records = records
             .into_iter()
             .map(|mut record| {
@@ -371,7 +376,15 @@ impl Transport {
                 Ok(record)
             })
             .collect::<Result<Vec<_>, String>>();
-        if let Err(error) = records.and_then(|records| self.disk.append_records(records)) {
+        let records = match records {
+            Ok(records) => records,
+            Err(error) => {
+                crate::daemon_eprintln!("native initializer cache encoding unavailable: {error}; using current result");
+                return;
+            }
+        };
+        if let Err(error) = self.disk.append_records(records) {
+            if self.staging_failed.set(()).is_err() { return; }
             crate::daemon_eprintln!(
                 "native initializer cache staging unavailable: {error}; using current result"
             );

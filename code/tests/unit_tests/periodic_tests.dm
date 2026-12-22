@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/machinery/fixture_step_probe)
 	started_work(step = PROC_REF(work_step), starts = PROC_REF(step_start_condition))
 
-/obj/machinery/fixture_step_probe/proc/work_step(datum/act/timer/A)
+/obj/machinery/fixture_step_probe/proc/work_step(datum/act/timer/A) as num
 	steps++
 	if(--work <= 0)
 		return PROCESS_KILL
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/machinery/fixture_step_probe)
 	TEST_ASSERT_EQUAL(M.steps, 3, "work_stop() ended its work")
 	test_driver_end()
 
-/datum/proc/test_timer_hit()
+/datum/proc/test_timer_hit() as null
 	return
 
 #endif
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/machinery/fixture_step_probe)
 /datum/unit_test/idle_items_sleep
 
 /datum/unit_test/idle_items_sleep/Run()
-	var/obj/structure/tanning_rack/rack = allocate(/obj/structure/tanning_rack, test_floor())
+	allocate(/obj/structure/tanning_rack, test_floor())
 	var/obj/item/modular_computer/tablet/T = allocate(/obj/item/modular_computer/tablet, test_floor())
 	T.set_enabled(FALSE)
 	TEST_ASSERT(length(T.rx?.every_parked), "a switched-off computer's every() work is not parked")

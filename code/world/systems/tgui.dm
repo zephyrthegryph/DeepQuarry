@@ -14,26 +14,37 @@
 /// later live build cannot mix their shell runtime with another build's chunks.
 /datum/tgui_asset_generation
 	var/id as text|null
+	var/station_url as text|null
 	var/basehtml as text|null
-	var/list/chunk_manifest
-	var/list/chunk_files
-	var/list/window_geometry_manifest
+	var/list/chunk_manifest //: list(text = json)
+	var/list/chunk_files //: list(text = text)
+	var/list/window_geometry_manifest //: list(text = json)
 	/// A live generation's own shell/chunk bundles, created with it and owned by it.
 	/// Null for the boot generation, which reads the asset registry's singletons.
 	var/datum/asset/simple/live_shell_assets
 	var/datum/asset/simple/namespaced/live_chunk_assets
 
 
-/datum/tgui_asset_generation/proc/get_default_geometry(interface_name)
+/datum/tgui_asset_generation/proc/get_default_geometry(interface_name as text) as /list /*returns: list(text = json)*/
 	var/list/geometry = LAZYACCESS(window_geometry_manifest, interface_name)
 	if(!islist(geometry) || !isnum(geometry["width"]) || !isnum(geometry["height"]))
 		return null
 	return geometry
 
-/datum/tgui_asset_generation/proc/get_interface_chunks(interface_name)
+/datum/tgui_asset_generation/proc/get_interface_chunks(interface_name as text) /*returns: num|text|list(text)*/
 	return LAZYACCESS(chunk_manifest, interface_name)
 
-/datum/tgui_asset_generation/proc/get_chunk_base_url()
+/datum/tgui_asset_generation/proc/station_shell(datum/asset/asset) as text|null
+	if(station_url)
+		if(istype(asset, /datum/asset/simple/tgui_panel))
+			return "tgui-panel"
+		if(istype(asset, /datum/asset/simple/tgui) || istype(asset, /datum/asset/simple/tgui_live_generation))
+			return "tgui"
+	return null
+
+/datum/tgui_asset_generation/proc/get_chunk_base_url() as text
+	if(station_url)
+		return station_url
 	if(istype(chunk_assets(), /datum/asset/simple/namespaced/tgui_live_generation_chunks))
 		var/datum/asset/simple/namespaced/tgui_live_generation_chunks/live_chunks = chunk_assets()
 		return live_chunks.get_public_base_url()
@@ -42,7 +53,7 @@
 		return boot_chunks.get_public_base_url()
 	return null
 
-/datum/tgui_asset_generation/proc/get_chunk_assets(list/filenames)
+/datum/tgui_asset_generation/proc/get_chunk_assets(list/filenames) as /list /*returns: list(text = /datum/asset_cache_item)*/
 	if(!islist(filenames) || !length(filenames))
 		return null
 	if(istype(chunk_assets(), /datum/asset/simple/namespaced/tgui_live_generation_chunks))
@@ -66,13 +77,10 @@ SYSTEM_DEF(tgui)
 		/datum/system/assets
 	)
 
-	/// Each monitored window belongs to exactly one cadence. Empty passes park independently.
-	var/list/autoupdating = list()
-	var/list/fast_autoupdating = list()
 	/// A list of all open UIs
-	var/list/all_uis = list()
+	var/list/all_uis = list() //: list(/datum/tgui)
 	/// The current modal of each host datum, keyed by handle_of(host) (code/modules/tgui/modal.dm): owned here, a deleted modal leaves it.
-	var/alist/modals
+	var/alist/modals //: alist(num = /datum/tgui_modal)
 	/// The HTML base used for all UIs.
 	var/basehtml as text|null
 	/// interface name -> list of code-split chunk files (`*.chunk.js`/`.css`) that
@@ -80,13 +88,13 @@ SYSTEM_DEF(tgui)
 	/// consumed by /datum/tgui/proc/send_assets(). Null/empty means the build didn't
 	/// emit a manifest (e.g. an unsplit bundle) — interfaces then rely on whatever is
 	/// already in the main bundle.
-	var/list/chunk_manifest
+	var/list/chunk_manifest //: list(text = json)
 	/// Deduplicated sequential list of every file in chunk_manifest. Sent once to
 	/// idle browser shells so Chromium can populate its HTTP cache without importing
 	/// or evaluating every interface module.
-	var/list/chunk_files
+	var/list/chunk_files //: list(text = text)
 	/// Shared interface default geometry emitted from the same TS registry used by Window.
-	var/list/window_geometry_manifest
+	var/list/window_geometry_manifest //: list(text = json)
 	/// Number of idle reusable browser shells kept warm per client. The reserve
 	/// is replenished as shells are acquired instead of opening the whole pool at
 	/// login, avoiding a Chromium startup burst while keeping normal opens warm.
@@ -96,14 +104,12 @@ SYSTEM_DEF(tgui)
 	var/datum/tgui_asset_generation/current_asset_generation
 	/// All generations remain alive for the process lifetime so old content-addressed
 	/// URLs and browse_rsc resources cannot disappear beneath an open shell.
-	var/list/asset_generations = list()
+	var/list/asset_generations = list() //: list(/datum/tgui_asset_generation)
 	var/asset_generation_sequence = 0 as num
 
 CAPABILITIES(/datum/system/tgui)
 	ref_one(nameof(current_asset_generation))
 	owns_many(nameof(modals), /datum/tgui_modal)
-	ref_many(nameof(autoupdating), /datum/tgui)
-	ref_many(nameof(fast_autoupdating), /datum/tgui)
 	ref_many(nameof(all_uis), /datum/tgui)
 
 /datum/system/tgui/preinit()
@@ -130,15 +136,17 @@ CAPABILITIES(/datum/system/tgui)
 	load_chunk_manifest()
 	load_window_geometry_manifest()
 
-/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json" as text)
+/datum/system/tgui/proc/load_chunk_manifest(manifest_path = "tgui/public/tgui-chunk-manifest.json" as text) as null
 	chunk_manifest = null
 	chunk_files = null
-	if(fexists(manifest_path))
-		var/raw = file2text(manifest_path)
-		if(raw)
-			chunk_manifest = json_decode(raw)
-	if(!islist(chunk_manifest))
+	var/raw = fexists(manifest_path) ? file2text(manifest_path) : null
+	if(!raw)
 		return
+	var/list/decoded_chunk_manifest /*: json */ = json_decode(raw)
+	if(!islist(decoded_chunk_manifest))
+		log_tgui(null, "Rejected invalid chunk manifest [manifest_path].")
+		return
+	chunk_manifest = decoded_chunk_manifest
 	var/list/seen_files = list()
 	chunk_files = list()
 	for(var/interface_name in chunk_manifest)
@@ -146,15 +154,19 @@ CAPABILITIES(/datum/system/tgui)
 		for(var/filename in interface_files)
 			if(!seen_files[filename])
 				seen_files[filename] = TRUE
-				chunk_files += filename
+				LAZYADD(chunk_files, filename)
 
-/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json" as text)
+/datum/system/tgui/proc/load_window_geometry_manifest(manifest_path = "tgui/public/tgui-window-manifest.json" as text) as null
 	if(fexists(manifest_path))
 		var/raw = file2text(manifest_path)
 		if(raw)
-			window_geometry_manifest = json_decode(raw)
+			var/list/decoded_window_geometry_manifest /*: json */ = json_decode(raw)
+			if(!islist(decoded_window_geometry_manifest))
+				log_tgui(null, "Rejected invalid window geometry manifest [manifest_path].")
+				return
+			window_geometry_manifest = decoded_window_geometry_manifest
 
-/datum/system/tgui/proc/get_default_geometry(interface_name)
+/datum/system/tgui/proc/get_default_geometry(interface_name as text) as /list /*returns: list(text = json)*/
 	var/datum/tgui_asset_generation/generation = get_current_asset_generation()
 	return generation?.get_default_geometry(interface_name)
 
@@ -180,8 +192,8 @@ CAPABILITIES(/datum/system/tgui)
 	if(!fexists(development_manifest) || !fexists(development_geometry) || !fexists("[development_directory]/tgui.bundle.js") || !fexists("[development_directory]/tgui.bundle.css"))
 		log_tgui(null, "Rejected incomplete live TGUI generation: required shell or manifest file missing.", context = "SStgui/reload_development_chunks")
 		return FALSE
-	var/list/new_manifest = json_decode(file2text(development_manifest))
-	var/list/new_geometry_manifest = json_decode(file2text(development_geometry))
+	var/list/new_manifest /*: json */ = json_decode(file2text(development_manifest))
+	var/list/new_geometry_manifest /*: json */ = json_decode(file2text(development_geometry))
 	if(!islist(new_manifest) || !islist(new_geometry_manifest))
 		log_tgui(null, "Rejected invalid live TGUI generation manifest.", context = "SStgui/reload_development_chunks")
 		return FALSE
@@ -239,57 +251,71 @@ CAPABILITIES(/datum/system/tgui)
 /datum/system/tgui/on_shutdown()
 	close_all_uis()
 
-/datum/system/tgui/stat_entry(msg)
+/datum/system/tgui/stat_entry(msg as text)
 	msg = "P:[length(all_uis)]"
 	return ..()
 
-/// The autoupdate pass (phase K): the refresh of the windows that opted into one. A window's status, range and
-/// liveness are event-driven (status_watch(), the ping timer): each monitor pass parks
-/// when no window is autoupdating (set_autoupdate(TRUE) wakes it).
+/// Only the development asset watcher runs periodically.
 /datum/system/tgui/reactions()
 	. = ..()
-	. += work_every(0.9 SECONDS, PROC_REF(refresh_autoupdating), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
-	. += work_every(0.2 SECONDS, PROC_REF(refresh_instruments), phase = KERNEL_PHASE_K, when_proc = PROC_REF(work_ready), lane = LANE_URGENT)
+	. += work_every(0.5 SECONDS, PROC_REF(refresh_station_ui), phase = KERNEL_PHASE_K, when_proc = PROC_REF(station_ui_ready), lane = LANE_URGENT)
 
-/datum/system/tgui/proc/refresh_instruments(dt) as num
-	return refresh_monitors(fast_autoupdating, nameof(fast_autoupdating))
+// Evaluate the launch flags at runtime. Declaration tables may be baked in another process.
+/datum/system/tgui/proc/station_ui_ready() as num
+	return world.params["rustydream-ui"] == "1" && world.params["rustydream-session"] == "1" && work_ready()
 
-/datum/system/tgui/proc/refresh_autoupdating(dt) as num
-	return refresh_monitors(autoupdating, nameof(autoupdating))
-
-/datum/system/tgui/proc/refresh_monitors(list/windows, group) as num
-	if(!length(windows))
-		return STEP_PARK
-	for(var/datum/tgui/ui as anything in windows.Copy())
-		if(QDELETED(ui) || ui.closing)
-			rel_remove(src, group, ui)
-			continue
-		if(ui in windows)
-			ui.process()
+/datum/system/tgui/proc/refresh_station_ui(dt as num) as num
+	if(!fexists("data/rd-ui-current"))
+		return STEP_DONE
+	var/token = file2text("data/rd-ui-current")
+	if(!token || token == current_asset_generation?.id)
+		return STEP_DONE
+	try
+		publish_station_ui(token, CONFIG_GET(string/asset_cdn_url))
+	catch(var/exception/e)
+		report_caught_exception(e, "station UI reload")
 	return STEP_DONE
 
-/// Registers or drops `ui` from the autoupdate pass to match its autoupdate flag (only while it is open).
-/datum/system/tgui/proc/sync_autoupdate(datum/tgui/ui)
-	if(!(ui in all_uis))
-		return
-	var/active = ui.autoupdate && !QDELETED(ui) && !ui.closing
-	if(!active || ui.fast_autoupdate)
-		rel_remove(src, nameof(autoupdating), ui)
-	if(!active || !ui.fast_autoupdate)
-		rel_remove(src, nameof(fast_autoupdating), ui)
-	if(!active)
-		return
-	if(ui.fast_autoupdate)
-		if(ui in fast_autoupdating)
-			return
-		rel_add(src, nameof(fast_autoupdating), ui)
-		kernel_wake_work("[type]:refresh_instruments")
-	else
-		if(ui in autoupdating)
-			return
-		rel_add(src, nameof(autoupdating), ui)
-		kernel_wake_work("[type]:refresh_autoupdating")
-	log_tgui(ui.user, "autoupdate on", context = "SStgui/sync_autoupdate")
+/// The local watcher validates all route dependencies before the atomic marker swap.
+/// Direct HTTP URLs avoid blocking the game to register hundreds of assets per edit.
+/datum/system/tgui/proc/publish_station_ui(token as text, cdn as text) as num
+	var/static/regex/valid_id = regex("^\[0-9a-f\]{32}$")
+	if(length(token) != 32 || !valid_id.Find(token) || findtext(cdn, "http://127.0.0.1:") != 1)
+		return FALSE
+	var/directory = "data/asset-store/rd-ui/[token]"
+	for(var/file_name in list("tgui.bundle.js", "tgui.bundle.css", "tgui-panel.bundle.js", "tgui-panel.bundle.css", "tgui-chunk-manifest.json", "tgui-window-manifest.json"))
+		if(!fexists("[directory]/[file_name]"))
+			return FALSE
+	var/list/routes /*: json */ = json_decode(file2text("[directory]/tgui-chunk-manifest.json"))
+	var/list/geometry /*: json */ = json_decode(file2text("[directory]/tgui-window-manifest.json"))
+	if(!islist(routes) || !length(routes) || !islist(geometry) || !length(geometry))
+		return FALSE
+	var/datum/tgui_asset_generation/generation = new
+	generation.id = token
+	generation.basehtml = basehtml
+	generation.station_url = "[cdn]rd-ui/[token]/"
+	generation.chunk_manifest = routes
+	generation.window_geometry_manifest = geometry
+	var/datum/tgui_asset_generation/previous = current_asset_generation
+	asset_generations += generation
+	rel_set(src, nameof(current_asset_generation), generation)
+	var/refreshed = 0
+	for(var/client/C in GLOB.clients)
+		var/alist/windows /*: alist(text = /datum/tgui_window) */ = C.session?.tgui_windows
+		for(var/window_id in windows)
+			var/datum/tgui_window/W = windows[window_id]
+			// The panel's ready callback restores its docked children.
+			if(!W || W.status == TGUI_WINDOW_CLOSED || istype(W, /datum/tgui_window/column_part))
+				continue
+			for(var/datum/asset/asset in W.initial_assets)
+				if(generation.station_shell(asset))
+					W.reinitialize()
+					refreshed++
+					break
+	if(previous?.station_url)
+		asset_generations -= previous
+	log_tgui(null, "Published station UI [token], refreshed [refreshed] windows.", context = "SStgui/refresh_station_ui")
+	return TRUE
 
 /**
  * public
@@ -300,7 +326,7 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * return datum/tgui
  */
-/datum/system/tgui/proc/request_pooled_window(mob/user, requested_interface) as /datum/tgui_window
+/datum/system/tgui/proc/request_pooled_window(mob/user, requested_interface as text) as /datum/tgui_window
 	if(!user.client)
 		return null
 	var/alist/windows = user.client.session?.tgui_windows || alist()
@@ -358,7 +384,7 @@ CAPABILITIES(/datum/system/tgui)
  * not create one large login spike. A slot already opened or acquired by a
  * real UI is left untouched.
  */
-/datum/system/tgui/proc/prewarm_client_window(client/client, pool_index)
+/datum/system/tgui/proc/prewarm_client_window(client/client, pool_index as num) as null
 	if(!client || QDELETED(client) || pool_index < 1 || pool_index > TGUI_WINDOW_SOFT_LIMIT)
 		return
 	var/window_id = TGUI_WINDOW_ID(pool_index)
@@ -382,7 +408,7 @@ CAPABILITIES(/datum/system/tgui)
 		client.session?.flush_assets()
 
 /** Keep a small idle reserve warm, starting at most one browser per call. */
-/datum/system/tgui/proc/maintain_client_prewarm(client/client)
+/datum/system/tgui/proc/maintain_client_prewarm(client/client) as null
 	if(!client || QDELETED(client))
 		return
 	var/reserve_count = 0
@@ -411,18 +437,18 @@ CAPABILITIES(/datum/system/tgui)
 	if(closed_index && (reserve_count < prewarm_window_reserve || (isnewplayer(client.mob) && (closed_index == TGUI_LOBBY_PREFERENCES || closed_index == TGUI_LOBBY_JOBS))))
 		prewarm_client_window(client, closed_index)
 
-/datum/system/tgui/proc/schedule_client_prewarm(client/client)
+/datum/system/tgui/proc/schedule_client_prewarm(client/client) as null
 	if(!client)
 		return
 	// Lobby documents were published with their menu. Only replenish
 	// the general pool here, staggering new pages for direct game logins.
 	maintain_client_prewarm(client)
 	for(var/index in 2 to prewarm_window_reserve)
-		after(src, (index - 1) * world.tick_lag, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
+		after(src, (index - 1) TICKS, PROC_REF(maintain_client_prewarm), clock = CLOCK_WORLD, with = list(client))
 
 /// Fixed native controls are part of the skin. Teardown is ordered before the
 /// next Browse. A delayed existence reply must never hide the next document.
-/datum/system/tgui/proc/hide_stale_window(client/client, window_id)
+/datum/system/tgui/proc/hide_stale_window(client/client, window_id as text) as null
 	if(!client || client.tgui_window_of(window_id)?.locked)
 		return
 	log_tgui(client, "Native alpha=0 sent: stale window [window_id].")
@@ -435,7 +461,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * required user mob
  */
-/datum/system/tgui/proc/force_close_all_windows(mob/user)
+/datum/system/tgui/proc/force_close_all_windows(mob/user) as null
 	log_tgui(user, context = "SStgui/force_close_all_windows")
 	var/client/client = user?.client
 	if(!client)
@@ -459,7 +485,7 @@ CAPABILITIES(/datum/system/tgui)
 /// DreamSeeker retains native controls across reconnects and server process
 /// restarts. Hide and close those shells before this client builds a fresh pool,
 /// otherwise an old page can surface without a matching server-side datum.
-/datum/system/tgui/proc/reconcile_client_windows(client/client)
+/datum/system/tgui/proc/reconcile_client_windows(client/client) as null
 	if(!client)
 		return
 	client.tgui_chunk_warm_started = FALSE
@@ -481,7 +507,7 @@ CAPABILITIES(/datum/system/tgui)
  * required user mob
  * required window_id string
  */
-/datum/system/tgui/proc/force_close_window(mob/user, window_id)
+/datum/system/tgui/proc/force_close_window(mob/user, window_id as text) as null
 	log_tgui(user, context = "SStgui/force_close_window")
 	// Close all tgui datums based on window_id.
 	for(var/datum/tgui/ui in user.tgui_open_uis)
@@ -506,7 +532,7 @@ CAPABILITIES(/datum/system/tgui)
 /datum/system/tgui/proc/try_update_ui(
 		mob/user,
 		datum/src_object,
-		datum/tgui/ui)
+		datum/tgui/ui) as /datum/tgui
 	// Look up a UI if it wasn't passed
 	if(isnull(ui))
 		ui = get_open_ui(user, src_object)
@@ -556,7 +582,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs updated.
  */
-/datum/system/tgui/proc/update_uis(datum/src_object, datum/tgui/now_ui)
+/datum/system/tgui/proc/update_uis(datum/src_object, datum/tgui/now_ui) as num
 	// No UIs opened for this src_object
 	if(!LAZYLEN(src_object?.open_tguis))
 		return 0
@@ -565,7 +591,7 @@ CAPABILITIES(/datum/system/tgui)
 		// Check if UI is valid.
 		if(ui?.src_object() && ui.user && ui.src_object().tgui_host(ui.user))
 			if(ui == now_ui)
-				ui.process(TRUE)
+				ui.push_reply()
 			else
 				ui.request_push()
 			count++
@@ -580,7 +606,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_uis(datum/src_object)
+/datum/system/tgui/proc/close_uis(datum/src_object) as num
 	// No UIs opened for this src_object
 	if(!LAZYLEN(src_object?.open_tguis))
 		return 0
@@ -599,7 +625,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_all_uis()
+/datum/system/tgui/proc/close_all_uis() as num
 	var/count = 0
 	for(var/datum/tgui/ui in all_uis)
 		// Check if UI is valid.
@@ -618,7 +644,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs updated.
  */
-/datum/system/tgui/proc/update_user_uis(mob/user, datum/src_object)
+/datum/system/tgui/proc/update_user_uis(mob/user, datum/src_object) as num
 	var/count = 0
 	if(length(user?.tgui_open_uis) == 0)
 		return count
@@ -638,7 +664,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE as num)
+/datum/system/tgui/proc/close_user_uis(mob/user, datum/src_object, logout = FALSE as num) as num
 	var/count = 0
 	if(length(user?.tgui_open_uis) == 0)
 		return count
@@ -655,12 +681,12 @@ CAPABILITIES(/datum/system/tgui)
  *
  * required ui datum/tgui The UI to be added.
  */
-/datum/system/tgui/proc/on_open(datum/tgui/ui)
+/datum/system/tgui/proc/on_open(datum/tgui/ui) as null
 	if(ui.user)
 		LAZYOR(ui.user.tgui_open_uis, ui)
-	LAZYOR(ui.src_object().open_tguis, ui)
+	var/datum/ui_owner = ui.src_object()
+	ui_owner.include_open_tguis(ui)
 	rel_add(src, nameof(all_uis), ui)
-	sync_autoupdate(ui)
 
 /**
  * private
@@ -674,13 +700,12 @@ CAPABILITIES(/datum/system/tgui)
 /datum/system/tgui/proc/on_close(datum/tgui/ui) as num
 	// Remove it from the list of processing UIs.
 	rel_remove(src, nameof(all_uis), ui)
-	rel_remove(src, nameof(autoupdating), ui)
-	rel_remove(src, nameof(fast_autoupdating), ui)
 	// If the user exists, remove it from them too.
 	if(ui.user)
 		LAZYREMOVE(ui.user.tgui_open_uis, ui)
-	if(ui.src_object())
-		LAZYREMOVE(ui.src_object().open_tguis, ui)
+	var/datum/ui_owner = ui.src_object()
+	if(ui_owner)
+		ui_owner.remove_open_tguis(ui)
 	return TRUE
 
 /**
@@ -692,7 +717,7 @@ CAPABILITIES(/datum/system/tgui)
  *
  * return int The number of UIs closed.
  */
-/datum/system/tgui/proc/on_logout(mob/user)
+/datum/system/tgui/proc/on_logout(mob/user) as null
 	close_user_uis(user, logout = TRUE)
 
 /**
@@ -752,9 +777,16 @@ CAPABILITIES(/datum/system/tgui)
 	return ALAZYACCESS(SStgui.modals, entity_handle_of(host))
 
 /// Takes `host`'s modal out of SStgui without disposing of it.
-/proc/tgui_modal_detach(datum/host)
+/proc/tgui_modal_detach(datum/host) as /datum
 	return rel_take(SStgui, nameof(SStgui.modals), key = entity_handle_of(host))
 
 /// Makes `modal` the one `host` shows; SStgui owns it from here.
-/proc/tgui_modal_attach(datum/host, datum/tgui_modal/modal)
+/proc/tgui_modal_attach(datum/host, datum/tgui_modal/modal) as /datum
 	return rel_add(SStgui, nameof(SStgui.modals), modal, handle_of(host))
+
+/// Changes to a dynamic collection can affect any viewer of its interface,
+/// including a viewer who opened the window when the collection was empty.
+/datum/system/tgui/proc/refresh_interface(interface_id as text) as null
+	for(var/datum/tgui/ui as anything in all_uis)
+		if(ui?.interface == interface_id && !ui.closing)
+			ui_push_queue(ui)

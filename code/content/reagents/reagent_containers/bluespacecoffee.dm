@@ -11,6 +11,6 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bluespace_coffee)
 	configure(reagents(add = list(REAGENT_ID_COFFEE = 50)))
 
 // Infinite Coffee: what a sip took is back a moment after it.
-/obj/item/reagent_containers/food/drinks/bluespace_coffee/On_Consume(mob/living/eater, mob/feeder, changed = FALSE)
+/obj/item/reagent_containers/food/drinks/bluespace_coffee/On_Consume(mob/living/eater, mob/feeder, changed = FALSE as num)
 	. = ..()
 	reagents.add_reagent(REAGENT_ID_COFFEE, 50)

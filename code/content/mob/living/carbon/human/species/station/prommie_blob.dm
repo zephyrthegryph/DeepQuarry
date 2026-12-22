@@ -71,7 +71,7 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 	H.mend(TREAT_TISSUE_REPAIR, 0.2)
 	H.mend(TREAT_ANALGESIC, 6)
 
-/mob/living/carbon/human/proc/prommie_blobform()
+/mob/living/carbon/human/proc/prommie_blobform() as null
 	set name = "Toggle Blobform"
 	set desc = "Switch between amorphous and humanoid forms."
 
@@ -89,7 +89,7 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 	else
 		F.set_form(/datum/form/promethean_blob)
 
-/mob/living/carbon/human/proc/prommie_toggle_expand()
+/mob/living/carbon/human/proc/prommie_toggle_expand() as null
 	set name = "Toggle Width"
 	set desc = "Switch between smole and lorge."
 
@@ -104,7 +104,7 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 		visible_message(span_infoplain(span_bold("[name]") + " pulls together, compacting themselves into a small ball!"))
 	get_forms().refresh_appearance()
 
-/mob/living/carbon/human/proc/prommie_toggle_shine()
+/mob/living/carbon/human/proc/prommie_toggle_shine() as null
 	set name = "Toggle Shine"
 	set desc = "Shine on you crazy diamond."
 
@@ -119,7 +119,7 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 		visible_message(span_infoplain(span_bold("[name]") + " dulls their shine, becoming more translucent."))
 	get_forms().refresh_appearance()
 
-/mob/living/carbon/human/proc/prommie_select_colour()
+/mob/living/carbon/human/proc/prommie_select_colour() as null
 	set name = "Select Body Colour"
 
 	if(!istype(current_form(), /datum/form/promethean_blob) || stat || !COOLDOWN_FINISHED(cooldowns_view(src), last_special))
@@ -127,7 +127,7 @@ TYPE_TABLE(/datum/form/promethean_blob, get_form_verbs, list( \
 	STATE_SET(src, cooldowns, last_special, world.time + (2.5 SECONDS))
 	open_request(src, /datum/prompt/color, PROC_REF(prommie_colour_chosen), answerer = src, title = "Shapeshifter Colour", question = "Please select a new body color.", default = looks.skin_color, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/carbon/human/proc/prommie_colour_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/prommie_colour_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	if(!A.answer.value)

@@ -104,6 +104,7 @@ struct Cap {
     rel: String,
     line: u32,
     is_def: bool,
+    options: BTreeMap<String, String>,
 }
 
 fn capabilities(cx: &GenCx, out: &mut GenOut) -> Vec<Cap> {
@@ -118,12 +119,23 @@ fn capabilities(cx: &GenCx, out: &mut GenOut) -> Vec<Cap> {
         let name = m.args[0].clone();
         let id = m.args[1].clone();
         let ty = if is_def { format!("/datum/capability/def/{}", name) } else { m.args[2].clone() };
-        let mut cap = Cap { name, id, ty, key: None, stacks: None, params: Vec::new(), prefix: None, rel: m.rel.clone(), line: m.line, is_def };
+        let mut cap = Cap { name, id, ty, key: None, stacks: None, params: Vec::new(), prefix: None, rel: m.rel.clone(), line: m.line, is_def, options: BTreeMap::new() };
         for a in &m.args[need..] {
             match split_opt(a) {
                 Some((k, v)) if k == "key" => cap.key = Some(v),
                 Some((k, v)) if k == "stacks" => cap.stacks = Some(v),
                 Some((k, v)) if k == "prefix" => cap.prefix = Some(v.trim().trim_matches('"').to_string()),
+                Some((k, v)) if matches!(k.as_str(), "state_type" | "requires_caps" | "conflicts_caps") => {
+                    let valid = if k == "state_type" {
+                        v.starts_with("/datum/cap_data/") && v.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'/')
+                    } else {
+                        v.strip_prefix("list(").and_then(|x| x.strip_suffix(')')).is_some_and(|ids|
+                            ids.split(',').map(str::trim).all(|id| id.starts_with("CAP_") && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')))
+                    };
+                    if !valid || cap.options.insert(k.clone(), v).is_some() {
+                        out.diag(&m.rel, m.line, format!("invalid or duplicate {k} for {}", cap.name));
+                    }
+                }
                 Some((k, v)) => cap.params.push((k, Some(v))),
                 None => {
                     if a.chars().all(|c| c.is_alphanumeric() || c == '_') && !a.is_empty() {
@@ -132,6 +144,12 @@ fn capabilities(cx: &GenCx, out: &mut GenOut) -> Vec<Cap> {
                         out.diag(&m.rel, m.line, format!("capability {}: `{}` is neither key =, stacks = nor param = default", cap.name, a));
                     }
                 }
+            }
+        }
+        let mut seen = BTreeSet::new();
+        for (name, _) in &cap.params {
+            if !seen.insert(name) {
+                out.diag(&m.rel, m.line, format!("duplicate parameter {name} for {}", cap.name));
             }
         }
         caps.push(cap);
@@ -440,7 +458,7 @@ fn entry_text(raw: &str, caps: &[Cap], globals: &BTreeSet<String>) -> String {
 }
 
 /// Byte offset of each top-level argument of a marker body, in order (the args are `split_args(body)`).
-fn arg_offsets(body: &str, args: &[String]) -> Vec<usize> {
+pub(crate) fn arg_offsets(body: &str, args: &[String]) -> Vec<usize> {
     let mut at = 0;
     let mut out = Vec::new();
     for a in args {
@@ -454,6 +472,62 @@ fn arg_offsets(body: &str, args: &[String]) -> Vec<usize> {
         out.push(pos);
     }
     out
+}
+
+/// Absolute capability overrides are a generator input even when no marker changed.
+/// Keep explicit legacy masks intact. Inherited hook bits survive subtype additions.
+fn capability_hooks(cx: &GenCx) -> std::sync::Arc<BTreeMap<String, BTreeSet<String>>> {
+    cx.tree.memo("declare/capability-hooks", || {
+        let files: Vec<_> = cx.tree.select(&crate::tree::CODE_DM).into_iter()
+            .filter(|f| !f.rel.contains("/_generated/")).collect();
+        let per: Vec<Vec<(String,String)>> = crate::incr::facts("capability-hooks-v1", &files, |f| {
+            let mut rows = Vec::new();
+            let mut owner = "";
+            for line in f.text().lines() {
+                if line.starts_with('/') && !line.starts_with("//") {
+                    owner = line.split_whitespace().next().unwrap_or("");
+                    if !owner.starts_with("/datum/capability/") {owner = "";continue}
+                    if let Some((path,_)) = owner.split_once('(') {
+                        if let Some((ty,method)) = path.rsplit_once('/') {
+                            let ty = ty.trim_end_matches("/proc");
+                            if ty != "/datum/capability" && matches!(method,"on_holder_init"|"on_holder_destroy"|"on_holder_preinit") {
+                                rows.push((ty.to_owned(),method[3..].to_ascii_uppercase().replacen("HOLDER_", "HOLDER_HOOK_", 1)));
+                            }
+                        }
+                        owner = "";
+                    }
+                } else if !owner.is_empty() && line.trim_start().starts_with("holder_hooks =") {
+                    rows.push((owner.to_owned(),"explicit".to_string()));
+                }
+            }
+            rows
+        });
+        let mut hooks = BTreeMap::<String,BTreeSet<String>>::new();
+        for (ty,method) in per.into_iter().flatten() {hooks.entry(ty).or_default().insert(method);}
+        hooks
+    })
+}
+
+/// Inline contracts on capability parameters are stripped by marker parsing.
+/// Use the original byte offsets and include just these annotations in the fold
+/// inputs so changing a type alone always rebuilds the generated declaration.
+fn capability_param_types(cx: &GenCx) -> std::sync::Arc<BTreeMap<(String, String), String>> {
+    cx.tree.memo("declare/capability-param-types", || {
+        let mut types = BTreeMap::new();
+        for m in cx.decls().markers.iter().filter(|m| matches!(m.name.as_str(), "CAPABILITY_TYPE" | "CAPABILITY_DEF")) {
+            let Some(cap) = m.args.first() else { continue };
+            let Some(file) = cx.tree.get(&m.rel) else { continue };
+            let offsets = arg_offsets(&m.body, &m.args);
+            for (arg, offset) in m.args.iter().zip(offsets) {
+                let name = arg.trim_start_matches(['\\', ' ', '\r', '\n', '\t']).split([' ', '\t', '=']).next().unwrap_or("");
+                let Some(rest) = file.text().get(m.body_offset + offset + name.len()..) else { continue };
+                if let Some((ty, _)) = rest.trim_start().strip_prefix("/*:").and_then(|s| s.split_once("*/")) {
+                    types.insert((cap.clone(), name.to_owned()), ty.trim().to_owned());
+                }
+            }
+        }
+        types
+    })
 }
 
 struct Declare;
@@ -471,12 +545,31 @@ impl Generator for Declare {
     /// ([`Generator::lookup`]). Nothing else is read.
     fn fold_inputs(&self, cx: &GenCx) -> Option<crate::incr::FoldInputs> {
         let tags = op_tag_facts(cx);
-        Some(crate::incr::FoldInputs::new().key("markers", cx.decls().markers_key()).value("engine-procs", &*engine_procs(cx)).value("op-tags", &*tags))
+        Some(crate::incr::FoldInputs::new().key("markers", cx.decls().markers_key()).value("engine-procs", &*engine_procs(cx)).value("op-tags", &*tags).value("capability-hooks", &*capability_hooks(cx)).value("capability-param-types", &*capability_param_types(cx)))
     }
 
     fn lookup(&self, cx: &GenCx, q: &[String]) -> Vec<u8> {
         match q {
             [kind] if kind == "model" => crate::incr::ser(&cx.sem().is_some()).unwrap_or_default(),
+            [kind, owner, var] if kind == "field_contract" => {
+                let ty = cx.sem().and_then(|sem| {
+                    if let Some(sig) = sem.var_decl(owner, var) {
+                        if !sem.ty(owner)?.get_var_declaration(var)?.location.is_builtins() {
+                            return field_contract(cx, &sig);
+                        }
+                    }
+                    // Native /atom vars have no source declaration for the generated constructor.
+                    if !sem.is_subtype(owner, "/atom") { return None; }
+                    match var.as_str() {
+                        "dir" | "invisibility" | "pixel_x" | "pixel_y" => Some("num".into()),
+                        "icon_state" | "name" | "render_source" => Some("text".into()),
+                        "color" => Some("text|list(num)".into()),
+                        "icon" => Some("/file|/icon".into()),
+                        _ => None,
+                    }
+                });
+                crate::incr::ser(&ty).unwrap_or_default()
+            }
             [kind, owner, var] if kind == "rel_var_type" => crate::incr::ser(&rel_var_type(cx, owner, var)).unwrap_or_default(),
             _ => Vec::new(),
         }
@@ -590,7 +683,7 @@ fn static_blocks(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<
     out.line("\treturn procs");
     out.blank();
     for (i, chunk) in chunks.iter().enumerate() {
-        out.line(format!("/proc/declared_static_block_procs_part{}(list/procs)", i + 1));
+        out.line(format!("/proc/declared_static_block_procs_part{}(list/procs /*: list(path = path) */)", i + 1));
         for row in chunk.iter() {
             for l in row {
                 out.line(l.clone());
@@ -724,9 +817,9 @@ fn block_types(cx: &GenCx, out: &mut GenOut) {
     }
     out.blank();
     out.doc("declared_entries_procs(): block type -> its declared_entries() override (a typed proc path), for table_of_type().");
-    out.line("/proc/declared_entries_procs()");
+    out.line("/proc/declared_entries_procs(rebuild = FALSE as num) as /list /*returns: list(path = path)*/");
     out.line("\tvar/static/list/procs");
-    out.line("\tif(!procs)");
+    out.line("\tif(rebuild || !procs)");
     out.line("\t\tprocs = list()");
     out.line("\t\tvar/list/types = list()");
     for i in 0..chunks.len() {
@@ -735,7 +828,7 @@ fn block_types(cx: &GenCx, out: &mut GenOut) {
     out.line("\treturn procs");
     out.blank();
     for (i, chunk) in chunks.iter().enumerate() {
-        out.line(format!("/proc/declared_block_types_part{}(list/into, list/procs)", i + 1));
+        out.line(format!("/proc/declared_block_types_part{}(list/into /*: list(path) */, list/procs /*: list(path = path) */)", i + 1));
         for row in chunk.iter() {
             for l in row {
                 out.line(l.clone());
@@ -855,7 +948,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
         return;
     }
     out.doc("Every lazy state declaration: list(holder type, feature, state type, \"table\" or \"var\"). Read by code/engine/declare/lazy_state.dm (View Variables, SDQL, the state serializer).");
-    out.line("/proc/lazy_feature_rows()");
+    out.line("/proc/lazy_feature_rows() as /list /*returns: list(tuple(path, text, path, text))*/");
     out.line("\tvar/static/list/rows = list(");
     let mut entries: Vec<String> = Vec::new();
     // The features (and var-held states) a row names, each once: lazy_state_write_named() switches on them. (name, test only)
@@ -882,7 +975,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
     // lazy_state_write_named(): a write by field name (the state serializer's lazy_field_write()), each feature's own writer called directly.
     out.doc("lazy_state_write_named(feature, holder, field, value, default, weak): x_write(holder, value, default, field), or x_ref_write(holder, field, value) for a");
     out.doc("weak reference field, of the feature a lazy_feature_rows() row names. Read by lazy_field_write() (code/engine/declare/lazy_state.dm).");
-    out.line("/proc/lazy_state_write_named(feature, datum/H, field, value, default, weak)");
+    out.line("/proc/lazy_state_write_named(feature as text, datum/H, field as text, value /*: json|path|/datum|/file|/icon|/proc|/client */, default /*: json|path|/datum|/file|/icon|/proc */, weak as num) as null");
     out.line("\tswitch(feature)");
     for (name, test_only) in &named {
         if *test_only {
@@ -957,7 +1050,7 @@ fn lazy_accessors(cx: &GenCx, out: &mut GenOut) {
 /// `x_write(H, value, default, field)`: STATE_SET(). No state and a default value: nothing. Otherwise the field's setter writes (the state type's
 /// generated `state_set_field()`, gens/auto_tracked.rs), and a state whose fields are all default again goes.
 fn lazy_write_proc(out: &mut GenOut, feature: &str, ty: &str) {
-    out.line(format!("/proc/{}_write(datum/H, value, default, field)", feature));
+    out.line(format!("/proc/{}_write(datum/H, value /*: field({ty},field) */, default /*: field({ty},field) */, field as text)", feature));
     // A null write is a write of the default, as a null write cleared an old sparse slot.
     out.line("\tif(isnull(value))");
     out.line("\t\tvalue = default");
@@ -972,7 +1065,7 @@ fn lazy_write_proc(out: &mut GenOut, feature: &str, ty: &str) {
     out.line(format!("\t\t{}_clear(H)", feature));
     // x_ref_write(H, field, target): STATE_REF_SET(), the write of a weak reference field (ref_one(weak = TRUE) on the state type): no state for a null target when
     // there is none, and the state goes when that was its last non-default field.
-    out.line(format!("/proc/{}_ref_write(datum/H, field, datum/target)", feature));
+    out.line(format!("/proc/{}_ref_write(datum/H, field as text, datum/target)", feature));
     out.line(format!("\tvar/datum/S = {}_peek(H)", feature));
     out.line("\tif(!S)");
     out.line("\t\tif(isnull(target))");
@@ -1127,19 +1220,63 @@ fn weak_accessors(cx: &GenCx, out: &mut GenOut) {
 /// The declarations of the files in one half of the tree: the engine and the game (`test_only` false), or the test fixtures.
 fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String>, statics: &BTreeSet<String>, test_only: bool) {
     let in_half = |rel: &str| crate::sem::gen::test_only(&rel) == test_only;
+        let hooks = capability_hooks(cx);
+        let contracts_by_name = capability_param_types(cx);
+        let contracts = caps.iter().any(|c| in_half(&c.rel) && c.options.keys().any(|k| k.ends_with("_caps")));
+        {
+            out.line(if test_only {"/proc/test_cap_contracts_present()"} else {"/proc/game_cap_contracts_present()"});
+            out.line(if contracts {"\treturn TRUE"} else {"\treturn FALSE"});
+        }
         // Capabilities: the datum's param vars, the constructor, the registration row.
         for cap in caps.iter().filter(|c| in_half(&c.rel)) {
             out.doc(format!("{}({}, {}) at {}:{}", if cap.is_def { "CAPABILITY_DEF" } else { "CAPABILITY_TYPE" }, cap.name, cap.id, cap.rel, cap.line));
+            if hooks.get(&cap.ty).is_some_and(|row| !row.contains("explicit")) {
+                let mut bits = BTreeSet::new();
+                let mut ty = cap.ty.as_str();
+                while let Some((parent,_)) = ty.rsplit_once('/') {
+                    if let Some(row) = hooks.get(ty) {
+                        bits.extend(row.iter().filter(|x| x.as_str() != "explicit").cloned());
+                    }
+                    ty = parent;
+                }
+                if !bits.is_empty() {
+                    out.line(&cap.ty);
+                    out.line(format!("\tholder_hooks = {}",bits.into_iter().collect::<Vec<_>>().join(" | ")));
+                }
+            }
+            for (opt, value) in &cap.options {
+                if opt == "state_type" {
+                    out.line(format!("{}/cap_data_type()",cap.ty));
+                    out.line(format!("\treturn {value}"));
+                    out.line(format!("/proc/{}_state(datum/activation/A, create = TRUE as num) as {}",cap.name,value));
+                    out.line(format!("\tif(!A || A.dead || A.def?.cap_id != {})",cap.id));
+                    out.line("\t\treturn null");
+                    out.line("\treturn create ? activation_data(A) : A.data");
+                } else {
+                    out.line(format!("{}/{opt}()",cap.ty));
+                    out.line(format!("\tvar/static/list/ids = {value}"));
+                    out.line("\treturn ids");
+                }
+            }
+            let contract = |p: &String| contracts_by_name.get(&(cap.name.clone(), p.clone()));
             if !cap.params.is_empty() {
                 out.line(&cap.ty);
                 for (p, d) in &cap.params {
                     if let Some(d) = d {
-                        out.line(format!("\tvar/{} = {}", p, one_line(d)));
+                        let annotation = contract(p).map_or_else(String::new, |ty| format!(" //: {ty}"));
+                        out.line(format!("\tvar/{} = {}{}", p, one_line(d), annotation));
                     }
                 }
             }
             let names: Vec<String> = cap.params.iter().map(|(p, _)| p.clone()).collect();
-            out.line(format!("/proc/{}({}) as {}", cap.name, names.join(", "), cap.ty));
+            let signature: Vec<_> = names.iter().map(|p| {
+                let Some(ty) = contract(p) else { return p.clone() };
+                if let Err(err) = crate::sem::field_annotation::parse(ty) {
+                    out.diag(&cap.rel, cap.line, format!("{}({p}) contract: {err}", cap.name));
+                }
+                format!("{p} /*: {ty} */")
+            }).collect();
+            out.line(format!("/proc/{}({}) as {}", cap.name, signature.join(", "), cap.ty));
             out.line(format!("\treturn cap_construct({}, {}, list({}), {})", cap.id, cap.ty, names.join(", "), quote(&names.join(", "))));
             out.line(format!("/datum/capdef_decl/c_{}/spec()", cap.name));
             out.line(format!("\treturn list({}, {}, {}, {}, {}, {})", cap.id, cap.ty, key_expr(&cap.key), cap.stacks.clone().unwrap_or_else(|| "STACK".to_string()), quote(cap.prefix.as_deref().unwrap_or(&cap.name)), quote(&names.join(", "))));
@@ -1163,7 +1300,8 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
             out.line(format!("\treturn list({}, list({}))", cap_id, rows.join(", ")));
             for k in accessors {
                 out.line(format!("/// The state key {} of {}, read on a holder (a granted capability with several selectors names the selector).", k, cap_name));
-                out.line(format!("/proc/{}_{}(datum/holder, selector)", cap_name, k.to_lowercase()));
+                // cap_key_get returns a numeric state bit.
+                out.line(format!("/proc/{}_{}(datum/holder, selector as text) as num", cap_name, k.to_lowercase()));
                 out.line(format!("\treturn cap_key_get(holder, {}_{}, selector)", up(&cap_name), up(&k)));
             }
             out.blank();
@@ -1202,11 +1340,11 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
             out.doc(format!("CAPABILITIES({}) at {}:{}", ty, root.rel, root.line));
             // The block itself is a proc the type defines (not an override), so it has a typed proc path the native compiler and BYOND both
             // resolve: table_of_type() calls each ancestor's block proc with no instance (declared_entries_procs()).
-            out.line(format!("{}/declared_entries(list/into)", ty));
+            out.line(format!("{}/declared_entries(list/into /*: list(/datum/entry) */)", ty));
             out.line("\t..(into)");
             out.line(format!("\t{}(into)", block_proc_name(ty)));
             out.blank();
-            out.line(format!("{}/proc/{}(list/into)", ty, block_proc_name(ty)));
+            out.line(format!("{}/proc/{}(list/into /*: list(/datum/entry) */)", ty, block_proc_name(ty)));
             out.line(format!("\tinto += entry_block({}, {}, {})", quote(&root.rel), root.line, ty));
             // table_build() marks the chain it asks for: a block whose table is already compiled is not read, so its constructors are not run again.
             out.line(format!("\tif(declare_block_skipped(into, {}))", ty));
@@ -1225,7 +1363,7 @@ fn section(cx: &GenCx, out: &mut GenOut, caps: &[Cap], globals: &BTreeSet<String
 /// A type's CAPABILITIES blocks, merged: for each type (sorted) the root first, then its CAPABILITIES_PART blocks sorted by feature name (then file,
 /// line). A second root, a part with no root, a bad or repeated feature name are problems (file, line, message); the offending block is left out of
 /// its type's list so the rest still generates.
-fn type_blocks<'a>(markers: &[&'a Marker]) -> (BTreeMap<String, Vec<&'a Marker>>, Vec<(String, u32, String)>) {
+pub(crate) fn type_blocks<'a>(markers: &[&'a Marker]) -> (BTreeMap<String, Vec<&'a Marker>>, Vec<(String, u32, String)>) {
     let mut by_type: BTreeMap<String, (Vec<&'a Marker>, Vec<&'a Marker>)> = BTreeMap::new();
     let mut problems = Vec::new();
     for m in markers {
@@ -1401,11 +1539,50 @@ fn lifeform_type_extras(cx: &GenCx, out: &mut GenOut, in_half: &dyn Fn(&str) -> 
     }
 }
 
+/// A generated writer can only accept values admitted by its field. Read
+/// explicit source contracts first so paths, unions and element types survive.
+pub(super) fn field_contract(cx: &GenCx, sig: &crate::sem::VarSig) -> Option<String> {
+    let line = cx.tree.get(&sig.file).map(|f| f.line(sig.line as usize)).unwrap_or("");
+    if let Some(text) = crate::sem::field_annotation::annotation_text(line) {
+        let ann = crate::sem::field_annotation::parse(text).ok()?;
+        if !text.contains("*/") && !text.contains("/*")
+            && !ann.ty.non_null().iter().any(|a| matches!(a, crate::sem::field_annotation::Alt::Any))
+        {
+            return Some(text.to_owned());
+        }
+    }
+    if !sig.as_kind.is_empty() { return Some(sig.as_kind.into()); }
+    if let Some(element) = sig.declared.strip_prefix("/list/") {
+        return Some(format!("list(/{element})"));
+    }
+    if sig.declared.is_empty() || sig.is_list() || sig.declared == "/alist" { return None; }
+    Some(sig.declared.clone())
+}
+
+/// Shared constructor names combine their owners' types. Merge parsed
+/// alternatives so text + text|null stays valid, preserving nested unions.
+fn make_contract(values: &BTreeSet<String>) -> Option<String> {
+    use crate::sem::field_annotation::{parse, spelling, Ty};
+    if values.len() == 1 {
+        return values.first().cloned();
+    }
+    let mut union = Ty(Vec::new());
+    for value in values {
+        for alt in parse(value).ok()?.ty.0 {
+            if !union.0.contains(&alt) {
+                union.0.push(alt);
+            }
+        }
+    }
+    spelling(&union)
+}
+
 /// make(type, at =, by =, parts =, name = value...) and make_args(name = value...): their named parameters are every name a param() declares,
 /// so DM checks a call's names; the bodies are the engine's (code/engine/lifeforms/params.dm). `analyze` checks each call against the made type.
 fn make_procs(cx: &GenCx, out: &mut GenOut) {
     const RESERVED: &[&str] = &["type", "at", "by", "parts", "given", "src", "usr", "args"];
     let mut names: BTreeSet<String> = BTreeSet::new();
+    let mut types: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for m in cx.markers("CAPABILITIES") {
         for call in block_calls(&m.args, "param") {
             let Some(first) = call.first() else { continue };
@@ -1417,13 +1594,21 @@ fn make_procs(cx: &GenCx, out: &mut GenOut) {
                 out.diag(&m.rel, m.line, format!("param(nameof({})): `{}` is one of make()'s own parameters; rename the var", name, name));
                 continue;
             }
+            if let Some(owner) = m.args.first() {
+                if let Some(contract) = cx.ask::<Option<String>>(&["field_contract".into(), owner.trim().into(), name.clone()]) {
+                    types.entry(name.clone()).or_default().insert(contract);
+                }
+            }
             names.insert(name);
         }
     }
-    let params: Vec<String> = names.iter().map(|n| format!("{} = MAKE_UNSET", n)).collect();
+    let params: Vec<String> = names.iter().map(|n| {
+        let Some(contract) = types.get(n).and_then(make_contract) else { return format!("{n} = MAKE_UNSET"); };
+        format!("{n} /*: {contract} */ = MAKE_UNSET")
+    }).collect();
     let tail = if params.is_empty() { String::new() } else { format!(", {}", params.join(", ")) };
     out.doc("make(type, at =, by =, parts =, name = value...): a new instance with its params set before init (code/engine/lifeforms/params.dm).");
-    out.line(format!("/proc/make(type, at = null, by = null, parts = null{})", tail));
+    out.line(format!("/proc/make(type /*: path */, at /*: /atom */ = null, by /*: /datum */ = null, parts /*: list(/obj/item) */ = null{}) as /datum", tail));
     out.line("\tvar/list/given = list()");
     for n in &names {
         out.line(format!("\tif({} != MAKE_UNSET)", n));
@@ -1431,7 +1616,7 @@ fn make_procs(cx: &GenCx, out: &mut GenOut) {
     }
     out.line("\treturn make_build(type, at, by, parts, given)");
     out.doc("make_args(name = value...): the params of what a starts = makes (OWNER is the holder).");
-    out.line(format!("/proc/make_args({})", params.join(", ")));
+    out.line(format!("/proc/make_args({}) as /datum/make_args", params.join(", ")));
     out.line("\tvar/list/given = list()");
     for n in &names {
         out.line(format!("\tif({} != MAKE_UNSET)", n));
@@ -1468,6 +1653,12 @@ mod tests {
     use crate::tree::{SourceFile, Tree};
     use std::path::Path;
 
+    #[test]
+    fn make_contract_merges_overlapping_alternatives() {
+        let types = BTreeSet::from(["text".into(), "text|null".into(), "text|list(num|text)".into()]);
+        assert_eq!(make_contract(&types).as_deref(), Some("text|list(num|text)|null"));
+    }
+
     fn gen(files: Vec<(&str, &str)>) -> (String, String, Vec<String>) {
         let tree = Tree::from_files(files.into_iter().map(|(r, t)| SourceFile::from_text(r, t)).collect());
         let cx = GenCx::new(&tree, Path::new("."));
@@ -1475,6 +1666,34 @@ mod tests {
         let (decl, d2) = render(&Declare, &cx);
         let diags = d1.into_iter().chain(d2).map(|d| d.msg).collect();
         (ids, decl, diags)
+    }
+
+    #[test]
+    fn capability_metadata_uses_real_callbacks_and_guards_state() {
+        let (_, text, diagnostics) = gen(vec![("code/library/widget.dm", r#"
+CAPABILITY_TYPE(widget, CAP_WIDGET, /datum/capability/widget, key = NONE, state_type = /datum/cap_data/widget, requires_caps = list(CAP_A), conflicts_caps = list(CAP_B))
+/datum/capability/widget/on_holder_init(datum/act/eval/A)
+    return
+/datum/capability/widget/on_holder_destroy(datum/act/eval/A)
+    return
+"#)]);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert!(text.contains("holder_hooks = HOLDER_HOOK_DESTROY | HOLDER_HOOK_INIT"));
+        assert!(text.contains("proc/widget_state(datum/activation/A, create = TRUE as num) as /datum/cap_data/widget"));
+        assert!(text.contains("A.dead || A.def?.cap_id != CAP_WIDGET"));
+        assert!(text.contains("var/static/list/ids = list(CAP_A)"));
+        assert!(text.contains("var/static/list/ids = list(CAP_B)"));
+        assert!(text.contains("/proc/widget() as /datum/capability/widget"));
+    }
+
+    #[test]
+    fn bad_capability_schema_fails_at_the_declaration() {
+        let (_, _, errors) = gen(vec![("code/library/bad.dm", r#"
+CAPABILITY_TYPE(widget, CAP_WIDGET, /datum/capability/widget, key = NONE, state_type = /obj, conflicts_caps = TRUE, cost = 0, cost = 1)
+"#)]);
+        for field in ["state_type", "conflicts_caps", "duplicate parameter cost"] {
+            assert!(errors.iter().any(|d| d.contains(field)), "{errors:?}");
+        }
     }
 
     const SRC: &str = r#"
@@ -1516,8 +1735,8 @@ CAPABILITIES(/obj/thing, \
         let src = "CAPABILITIES(/datum/req, \\\n\tparam(nameof(charge), int()), \\\n\trolls(nameof(x), range_of(1, 2)))\nCAPABILITIES(/obj/screen_thing, \\\n\tclick_on(PROC_REF(clicked)), \\\n\tdrag_over(PROC_REF(dragged)), \\\n\ttooltip(PROC_REF(tip)))\n";
         let (_, decl, diags) = gen(vec![("code/a.dm", src)]);
         assert!(diags.is_empty(), "{:?}", diags);
-        assert!(decl.contains("/proc/make(type, at = null, by = null, parts = null, charge = MAKE_UNSET)"), "{}", decl);
-        assert!(decl.contains("/proc/make_args(charge = MAKE_UNSET)"), "{}", decl);
+        assert!(decl.contains("/proc/make(type /*: path */, at /*: /atom */ = null, by /*: /datum */ = null, parts /*: list(/obj/item) */ = null, charge = MAKE_UNSET) as /datum"), "{}", decl);
+        assert!(decl.contains("/proc/make_args(charge = MAKE_UNSET) as /datum/make_args"), "{}", decl);
         assert!(decl.contains("/datum/req\n\tlifeform_declared = TRUE"), "{}", decl);
         for native in ["Click", "DblClick", "MouseDrop", "MouseDrag", "MouseEntered", "MouseExited"] {
             assert!(!decl.contains(&format!("/obj/screen_thing/{}(", native)), "no native mouse override is generated for a declared input ({}): {}", native, decl);
@@ -1554,8 +1773,8 @@ CAPABILITIES(/obj/ripens, \
     #[test]
     fn a_capabilities_list_becomes_declared_entries_with_a_line_per_entry() {
         let (_, decl, _) = gen(vec![("code/a.dm", SRC)]);
-        assert!(decl.contains("/obj/thing/declared_entries(list/into)\n\t..(into)\n\tdeclared_block_obj_thing(into)"), "{}", decl);
-        assert!(decl.contains("/obj/thing/proc/declared_block_obj_thing(list/into)\n\tinto += entry_block(\"code/a.dm\", 11, /obj/thing)"), "{}", decl);
+        assert!(decl.contains("/obj/thing/declared_entries(list/into /*: list(/datum/entry) */)\n\t..(into)\n\tdeclared_block_obj_thing(into)"), "{}", decl);
+        assert!(decl.contains("/obj/thing/proc/declared_block_obj_thing(list/into /*: list(/datum/entry) */)\n\tinto += entry_block(\"code/a.dm\", 11, /obj/thing)"), "{}", decl);
         assert!(decl.contains("into += entry_line(12)\n\tinto += list(global.widget(\"a\", power = 2))"), "{}", decl);
         assert!(decl.contains("entry_link(\"/obj/thing::partner\", \"/obj/thing::partner\")"), "link is rewritten: {}", decl);
         assert!(decl.contains("configure(global.widget(\"a\", power = 9))"), "configure(CAP_X, ...) is rewritten to the constructor: {}", decl);

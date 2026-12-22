@@ -160,6 +160,8 @@ pub fn test_guarded_lines(text: &str) -> Vec<bool> {
 
 /// The lines (1-based) of generated `text` that name a test-only type outside a [`TEST_GUARD`] block, with the type.
 pub fn test_type_leaks(text: &str, test_types: &std::collections::BTreeSet<String>) -> Vec<(u32, String)> {
+    // Generated make() signatures include analyzer-only type contracts in comments.
+    let text = super::decls::strip_comments_keep_strings(text);
     let mut leaks = Vec::new();
     let mut guards: Vec<bool> = Vec::new();
     for (i, line) in text.lines().enumerate() {
@@ -490,7 +492,7 @@ fn render_with(g: &dyn Generator, cx: &GenCx, record: bool) -> (String, Vec<GenD
         if hostio::var("ANALYZE_TRACE").is_ok() {
             eprintln!("analyze: gen {} generated (full model used: {})", g.name(), used.is_some());
         }
-        if let Some(sem) = used.filter(|_| record) {
+        if let Some(sem) = used.filter(|_| record && !super::incremental::gen_mode()) {
             super::incremental::capture_and_store_gen(
                 cx.tree,
                 &sem,
@@ -572,6 +574,7 @@ pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8
     // The generators of one stage read the same tree and none reads another's output from it (that is what the stages are for), so they
     // render at once, each with its own context: the ones that need only declarations finish while the model parses. Their results are
     // written and reported in registry order, as a sequential pass did.
+    let timings = std::sync::Mutex::new(Vec::new());
     let rendered: Vec<((String, Vec<GenDiag>), Vec<(String, String)>, GenOut)> = std::thread::scope(|s| {
         let handles: Vec<_> = gens
             .iter()
@@ -587,6 +590,7 @@ pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8
                         if trace {
                             eprintln!("analyze: gen {}: render and files() {} ms (cumulative {} ms, cpu {} ms)", g.name(), step.elapsed().as_millis(), began.elapsed().as_millis(), crate::util::cpu_ms());
                         }
+                        timings.lock().unwrap().push((step.elapsed(), g.name()));
                         if crate::util::cpu_accounting() {
                             crate::util::cpu_account(format!("gen {} (own thread)", g.name()), crate::util::thread_cpu_ms().saturating_sub(c0));
                         }
@@ -597,6 +601,13 @@ pub fn render_stage(root: &Path, tree: &Tree, names: &[String], stage: Option<u8
             .collect();
         handles.into_iter().map(|h| h.join().expect("a generator thread panicked")).collect()
     });
+    if began.elapsed().as_secs() > 0 {
+        let mut timings = timings.into_inner().unwrap();
+        timings.sort_unstable_by_key(|row| std::cmp::Reverse(*row));
+        let top = timings.iter().take(3).map(|(duration, name)| format!("{name} {:.2}s", duration.as_secs_f64())).collect::<Vec<_>>();
+        let label = stage.map(|n| n.to_string()).unwrap_or_else(|| "all".to_string());
+        println!("gen: stage {label} render {:.2}s, longest overlapping renders including shared model waits: {}", began.elapsed().as_secs_f64(), top.join(", "));
+    }
     StageRender { gens, rendered, dme, test_types }
 }
 
@@ -715,5 +726,6 @@ mod tests {
         assert!(types.contains("/datum/probe") && !types.contains("/obj/shared"), "{:?}", types);
         let text = "/datum/probe/declared_entries(list/into)\n\tinto += \"/datum/probe::f\"\n/obj/shared/x()\n#if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)\n/datum/probe/declared_entries()\n#endif\n";
         assert_eq!(test_type_leaks(text, &types), vec![(1, "/datum/probe".to_string())]);
+        assert_eq!(test_type_leaks("/proc/make(x /*: /datum/probe */)\n\treturn /datum/probe", &types), vec![(2, "/datum/probe".to_string())]);
     }
 }

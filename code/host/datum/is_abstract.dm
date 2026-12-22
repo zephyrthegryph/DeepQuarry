@@ -11,7 +11,7 @@
 /datum/var/tmp/abstract_type //: path|null
 
 /// Passed a path or instance, returns whether it is abstract. Otherwise null.
-/proc/is_abstract(datum/thing)
+/proc/is_abstract(datum/thing /*: path|/datum */) as num
 	if (ispath(thing))
 		return thing == initial(thing.abstract_type)
 	if (istype(thing))

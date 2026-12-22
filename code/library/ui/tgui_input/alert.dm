@@ -10,7 +10,7 @@
  * * timeout - The timeout of the alert, after which the modal will close and qdel itself. Set to zero for no timeout.
  * * autofocus - The bool that controls if this alert should grab window focus.
  */
-/proc/tgui_alert(mob/user, message = "" as text, title, list/buttons = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state = GLOB.tgui_always_state)
+/proc/tgui_alert(mob/user /*: /mob|/client */, message = "" as text, title as text, list/buttons /*: list(text) */ = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state /*: /datum/tgui_state */ = GLOB.tgui_always_state) as text
 	if (istext(buttons))
 		stack_trace("tgui_alert() received text for buttons instead of list")
 		return
@@ -42,25 +42,25 @@
  */
 /datum/tgui_alert
 	/// The title of the TGUI window
-	var/title
+	var/title as text|null
 	/// The textual body of the TGUI window
-	var/message
+	var/message //: text|null
 	/// The list of buttons (responses) provided on the TGUI window
-	var/list/buttons
+	var/list/buttons //: list(text)
 	/// The button that the user has pressed, null if no selection has been made
-	var/choice
+	var/choice as text|null
 	/// The time at which the tgui_modal was created, for displaying timeout progress.
 	var/start_time = 0 as num
 	/// The lifespan of the tgui_modal, after which the window will close and delete itself.
-	var/timeout
+	var/timeout //: num|null
 	/// The bool that controls if this modal should grab window focus
-	var/autofocus
+	var/autofocus //: num|null
 	/// Boolean field describing if the tgui_modal was closed by the user.
 	var/closed as num|null
 	/// The TGUI UI state that will be returned in ui_state(). Default: always_state
 	var/tmp/datum/tgui_state/state_static
 
-/datum/tgui_alert/New(mob/user, message, title, list/buttons, timeout, autofocus, datum/tgui_state/ui_state)
+/datum/tgui_alert/New(mob/user, message as text, title as text, list/buttons /*: list(text) */, timeout as num, autofocus as num, datum/tgui_state/ui_state)
 	src.autofocus = autofocus
 	src.buttons = buttons.Copy()
 	src.message = message
@@ -75,7 +75,7 @@
  * Waits for a user's response to the tgui_modal's prompt before returning. Returns early if
  * the window was closed by the user.
  */
-/datum/tgui_alert/proc/wait()
+/datum/tgui_alert/proc/wait() as null
 	while (!choice && !closed && !QDELETED(src))
 		stoplag(1) // ALLOW(scheduler): tgui_input is the blocking prompt API itself: it waits on the player by design
 
@@ -104,25 +104,25 @@ CAPABILITIES(/datum/tgui_alert)
 
 /// /datum/tgui_alert's window data.
 /datum/tgui_alert/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["timeout"] = null
 	if(timeout)
 		data["timeout"] = CLAMP01((timeout - (world.time - start_time) - 1 SECONDS) / (timeout - 1 SECONDS))
 	return data
 
-/datum/tgui_alert/proc/ui_act_choose(datum/act/op/A, choice)
+/datum/tgui_alert/proc/ui_act_choose(datum/act/op/A, choice as text) as num
 	if (!(choice in buttons))
 		return
 	set_choice(choice)
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_alert/proc/ui_act_cancel(datum/act/op/A)
+/datum/tgui_alert/proc/ui_act_cancel(datum/act/op/A) as num
 	closed = TRUE
 	SStgui.close_uis(src)
 	return TRUE
 
-/datum/tgui_alert/proc/set_choice(choice)
+/datum/tgui_alert/proc/set_choice(choice as text) as null
 	src.choice = choice
 	tracked_changed(src, nameof(choice))
 
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/tgui_alert)
  * * then, owner, with - Once a choice is made, after(owner, 0, then, with = with + choice) runs (the shape of after()); a deleted owner or datum argument drops the call.
  * * timeout - The timeout of the alert, after which the modal will close and qdel itself. Disabled by default, can be set to seconds otherwise.
  */
-/proc/tgui_alert_async(mob/user, message = "" as text, title, list/buttons = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state = GLOB.tgui_always_state, then = null, datum/owner = null, list/with = null)
+/proc/tgui_alert_async(mob/user /*: /mob|/client */, message = "" as text, title as text, list/buttons /*: list(text) */ = list("Ok"), timeout = 0 as num, autofocus = TRUE as num, ui_state /*: /datum/tgui_state */ = GLOB.tgui_always_state, then = null as text, datum/owner = null, list/with /*: list(/datum|num|text|path|list(json)) */ = null) as null
 	PROC_SLOT(then)
 	if (istext(buttons))
 		stack_trace("tgui_alert() received text for buttons instead of list")
@@ -166,14 +166,14 @@ CAPABILITIES(/datum/tgui_alert)
  */
 /datum/tgui_alert/async
 	/// Run as after(then_owner, 0, then, with = then_with + choice) once a choice is made. A proc-ref slot field (New()'s slot).
-	var/then
+	var/then //: /datum/callback|null
 	var/datum/then_owner
-	var/list/then_with
+	var/list/then_with //: list(/datum|num|text|path|list(json))
 
 CAPABILITIES(/datum/tgui_alert/async)
 	ref_one(nameof(then_owner))
 
-/datum/tgui_alert/async/New(mob/user, message, title, list/buttons, timeout, autofocus, ui_state, then, datum/then_owner, list/then_with)
+/datum/tgui_alert/async/New(mob/user, message, title as text, list/buttons /*: list(text) */, timeout, autofocus, ui_state, then /*: /datum/callback|null */, datum/then_owner, list/then_with /*: list(/datum|num|text|path|list(json)) */)
 	PROC_SLOT(then)
 	..(user, message, title, buttons, timeout, autofocus, ui_state)
 	src.then = then
@@ -182,7 +182,7 @@ CAPABILITIES(/datum/tgui_alert/async)
 	src.then_with = then_with
 
 
-/datum/tgui_alert/async/set_choice(choice)
+/datum/tgui_alert/async/set_choice(choice as text)
 	. = ..()
 	if(!isnull(src.choice))
 		if(then)

@@ -35,7 +35,7 @@
 		rebuild_port_roles()
 
 /// Derived view: input, output and the filter ports, recomputed from the owned ports' modes.
-/obj/machinery/atmospherics/omni/atmos_filter/proc/rebuild_port_roles()
+/obj/machinery/atmospherics/omni/atmos_filter/proc/rebuild_port_roles() as null
 	rel_clear(src, nameof(input))
 	rel_clear(src, nameof(output))
 	rel_clear(src, nameof(atmos_filters))
@@ -73,10 +73,10 @@
 		var/gasid = mode_to_gasid(P.mode)
 		if(!gasid)
 			continue
-		rust_set_budget_leg("filter_[P]", input_index, ports.Find(P), RUST_FLOW_FILTER, 1 << GAS_IDX(gasid), RUST_ROLE_OUTPUT, 0, set_flow_rate, available_power, efficiency)
+		rust_set_budget_leg("filter_[P]", input_index, ports.Find(P), RUST_FLOW_FILTER, gas_filter_mask(list(gasid)), RUST_ROLE_OUTPUT, 0, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/omni/atmos_filter/rust_device_stepped(moles as num, power_w as num, target_reached)
+/obj/machinery/atmospherics/omni/atmos_filter/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -99,7 +99,7 @@
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_data_part_atmos_filter(datum/act/eval/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_data_part_atmos_filter(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 
@@ -136,7 +136,7 @@
 
 	return data
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/mode_send_switch(mode = ATM_NONE)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/mode_send_switch(mode = ATM_NONE as num) as text
 	switch(mode)
 		if(ATM_O2)
 			return GASNAME_O2
@@ -154,10 +154,10 @@
 			return null
 
 /// Requirement: the ports and rates are changed only while configuring with the filter off (silent, as the old early returns were).
-/obj/machinery/atmospherics/omni/atmos_filter/proc/configurable(datum/act/op/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/configurable(datum/act/op/A) /*returns: path*/
 	return (configuring && !use_power) ? null : /datum/msg/req_silent
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_power(datum/act/op/A) as num
 	wake_for_state_change()
 	if(!configuring)
 		set_use_power(!use_power)
@@ -174,7 +174,7 @@
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/set_flow_rate_question(datum/act/op/A)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/set_flow_rate_question(datum/act/op/A) as text
 	return "Enter new flow rate limit (0-[max_flow_rate]L/s)"
 
 /obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_set_flow_rate(datum/act/op/A) as num
@@ -184,13 +184,13 @@
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_mode(datum/act/op/A, dir, mode) as num
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_mode(datum/act/op/A, dir as num, mode as text) as num
 	wake_for_state_change()
 	switch_mode(dir_flag(dir), mode_return_switch(mode))
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_filter(datum/act/op/A, dir) as num
+/obj/machinery/atmospherics/omni/atmos_filter/proc/ui_act_switch_filter(datum/act/op/A, dir as num) as num
 	wake_for_state_change()
 	var/new_filter = A.step_value("k247")
 	if(!new_filter)
@@ -199,7 +199,7 @@
 	. = TRUE
 	wake_for_state_change()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/mode_return_switch(mode)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/mode_return_switch(mode as text) as num
 	switch(mode)
 		if(GASNAME_O2)
 			return ATM_O2
@@ -222,7 +222,7 @@
 		else
 			return null
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/switch_filter(dir, mode)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/switch_filter(dir as num, mode as num) as null
 	//check they aren't trying to disable the input or output ~this can only happen if they hack the cached tmpl file
 	for(var/datum/omni_port/P in ports)
 		if(P.dir == dir)
@@ -231,11 +231,11 @@
 
 	switch_mode(dir, mode)
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/switch_mode(port, mode as num)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/switch_mode(port as num, mode as num) as null
 	if(mode == null || !port)
 		return
 	var/datum/omni_port/target_port = null
-	var/list/other_ports = new()
+	var/list/other_ports /*: list(/datum/omni_port) */ = new()
 
 	for(var/datum/omni_port/P in ports)
 		if(P.dir == port)
@@ -263,7 +263,7 @@
 
 	update_ports()
 
-/obj/machinery/atmospherics/omni/atmos_filter/proc/handle_port_change(datum/omni_port/P)
+/obj/machinery/atmospherics/omni/atmos_filter/proc/handle_port_change(datum/omni_port/P) as null
 	wake_for_state_change()
 	switch(P.mode)
 		if(ATM_NONE)

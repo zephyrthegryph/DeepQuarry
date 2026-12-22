@@ -14,7 +14,7 @@
  * - A - appearancelike object.
  * - no_anim - flatten out animations
  */
-/proc/get_compound_icon(atom/A, no_anim)
+/proc/get_compound_icon(atom/A, no_anim as num) as /icon
 	var/mutable_appearance/N = new
 	N.appearance = A
 	N.dir = NORTH
@@ -38,12 +38,12 @@
 	spent(west)
 	return full
 
-/proc/get_flat_icon(appearance/appearancelike, dir, no_anim)
+/proc/get_flat_icon(appearance/appearancelike /*: /atom|/image */, dir as num, no_anim as num) as /icon
 	if(!dir && isloc(appearancelike))
 		dir = appearancelike.dir
 	return _get_flat_icon(appearancelike, dir, no_anim, null, TRUE)
 
-/proc/_get_flat_icon(image/A, defdir, no_anim, deficon, start)
+/proc/_get_flat_icon(image/A, defdir as num, no_anim as num, deficon /*: /icon */, start as num) as /icon
 	// start with blank image
 	var/static/icon/template = icon('icons/system/blank_32x32.dmi', "")
 
@@ -126,8 +126,8 @@
 	var/appearance/copying
 	var/appearance/comparing
 	var/i
-	var/appearance/self
-	var/current_layer
+	var/image/self
+	var/current_layer /*: num */
 
 	if(!none)
 		// add the atom itself

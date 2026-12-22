@@ -16,7 +16,7 @@ GLOBAL_DATUM_INIT(tgui_notcontained_state, /datum/tgui_state/notcontained_state,
 	if(. > STATUS_CLOSE)
 		return min(., user.notcontained_can_use_tgui_topic(src_object))
 
-/mob/proc/notcontained_can_use_tgui_topic(src_object)
+/mob/proc/notcontained_can_use_tgui_topic(src_object /*: /datum */) as num
 	return STATUS_CLOSE
 
 /mob/living/notcontained_can_use_tgui_topic(atom/src_object)
@@ -24,5 +24,5 @@ GLOBAL_DATUM_INIT(tgui_notcontained_state, /datum/tgui_state/notcontained_state,
 		return STATUS_CLOSE // Close if we're inside it.
 	return default_can_use_tgui_topic(src_object)
 
-/mob/living/silicon/notcontained_can_use_tgui_topic(src_object)
+/mob/living/silicon/notcontained_can_use_tgui_topic(src_object /*: /datum */)
 	return default_can_use_tgui_topic(src_object) // Silicons use default bevhavior.

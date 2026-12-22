@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/storage/wallet/casino)
 		/obj/item/storage/dicecup/loaded)))
 	op("casino_toggle_design_effect", menu(button = "Toggle design"), label("Toggle design"), needs(carried()), then(PROC_REF(casino_toggle_design_effect)))
 
-/obj/item/storage/wallet/casino/proc/casino_toggle_design_effect(datum/act/op/A)
+/obj/item/storage/wallet/casino/proc/casino_toggle_design_effect(datum/act/op/A) as null
 
 	if (icon_state == "casinowallet_black")
 		set_icon_state("casinowallet_brown")
@@ -70,13 +70,13 @@ CAPABILITIES(/obj/structure/stripper_pole)
 	op("interaction_hand", hand(), then(PROC_REF(interaction_hand)))
 
 /// Old attack_hand.
-/obj/structure/stripper_pole/proc/interaction_hand(datum/act/op/A)
+/obj/structure/stripper_pole/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	dance(user)
 	user.spin(32,2)
 	return OP_DECLINE
 
-/obj/structure/stripper_pole/proc/dance(mob/user)
+/obj/structure/stripper_pole/proc/dance(mob/user) as null
 	if(layer == BELOW_MOB_LAYER)
 		set_layer(ABOVE_MOB_LAYER)
 	else

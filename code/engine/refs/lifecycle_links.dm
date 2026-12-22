@@ -8,12 +8,12 @@
 /// unlinks the declared vars: the place for teardown that must still read them
 /// (a holder ending its busy state, a hologram handing bellies back to its master,
 /// a projectile drawing its tracers from owned beam segments). Must not sleep.
-/datum/proc/lifecycle_prerelease()
+/datum/proc/lifecycle_prerelease() as null
 	return
 
 /// Phase 4 (doc/rewrite/lifecycle.md sec 2): the slot memberships (their on_unlink hooks), the watches (the OM
 /// core), the sparse declared links, then owned values by policy, then REF views on both ends.
-/proc/lifecycle_clear_links(datum/D)
+/proc/lifecycle_clear_links(datum/D) as null
 	entity_slot_teardown(D)
 	if(D.sched_rec)
 		entity_teardown_links(D)
@@ -34,17 +34,17 @@
 
 /// While a list, lifecycle framework reports (ownership cycles, leaks) are
 /// appended here instead of raised as runtimes (unit tests of the checks).
-GLOBAL_VAR(lifecycle_report_capture)
+GLOBAL_VAR(lifecycle_report_capture) //: list(text)|null
 
 /// Reports a lifecycle framework violation: a stack_trace (a runtime, so a
 /// test run fails), or into GLOB.lifecycle_report_capture while a test
 /// captures. Each distinct message is reported once per round.
-/proc/lifecycle_report(message)
-	var/list/capture = GLOB.lifecycle_report_capture
+/proc/lifecycle_report(message as text) as null
+	var/list/capture /*: list(text) */ = GLOB.lifecycle_report_capture
 	if(islist(capture))
 		capture += message
 		return
-	var/static/list/reported = list()
+	var/static/list/reported /*: list(text = num) */ = list()
 	if(reported[message])
 		return
 	reported[message] = TRUE

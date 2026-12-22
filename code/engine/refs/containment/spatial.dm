@@ -1,4 +1,4 @@
-// The spatial API (doc/rewrite/containment.md Â§2a): tile queries, as opposed
+// The spatial API (doc/rewrite/containment.md §2a): tile queries, as opposed
 // to a holder's own contents (which go through the ledger read API in
 // api.dm). A turf's contents are engine-maintained -- BYOND updates
 // them on every move and nothing here can intercept that -- so this is one
@@ -16,7 +16,7 @@
 /// ```
 /// var/list/obj/machinery/door/doors = turf_contents_of_type(T, /obj/machinery/door)
 /// ```
-/proc/turf_contents_of_type(turf/T, type)
+/proc/turf_contents_of_type(turf/T, type /*: path */) as /list /*returns: list(/atom/movable)*/
 	READS_FROM() // what stands on a tile is asked when a choice is made, never cached
 	. = list()
 	if(!T)
@@ -27,7 +27,7 @@
 
 /// The first atom of `type` on turf `T`, or null. Equivalent to
 /// `locate(type) in T`.
-/proc/locate_on(turf/T, type)
+/proc/locate_on(turf/T, type /*: path */) as /atom/movable /*returns: instance(type)*/
 	if(!T)
 		return null
 	return locate(type) in T
@@ -44,7 +44,7 @@
 /// var/list/obj/machinery/light/L = area_contents_of_type(A, /obj/machinery/light)
 /// var/list/turf/simulated/floor/floors = area_contents_of_type(A, /turf/simulated/floor)
 /// ```
-/proc/area_contents_of_type(area/A, type)
+/proc/area_contents_of_type(area/A, type /*: path */) as /list /*returns: list(/atom)*/
 	. = list()
 	if(!A)
 		return
@@ -54,7 +54,7 @@
 
 /// The first atom of `type` anywhere in area `A`, or null. Equivalent to
 /// `locate(type) in A`.
-/proc/locate_in_area(area/A, type)
+/proc/locate_in_area(area/A, type /*: path */) as /atom /*returns: instance(type)*/
 	if(!A)
 		return null
 	return locate(type) in A
@@ -75,7 +75,7 @@
 /// var/list/obj/item/cell/cells = contents_of(holder, /obj/item/cell)
 /// ```
 READS_AS(/proc/contents_of, SLOT_OCCUPANCY_KEY)
-/proc/contents_of(atom/A, type) as /list
+/proc/contents_of(atom/A, type /*: path */) /*returns: list(/atom)*/
 	READS_FROM(A) // what a thing holds follows its occupancy: the ledger publishes SLOT_OCCUPANCY_KEY when anything enters or leaves
 	if(!A)
 		return list()
@@ -88,7 +88,7 @@ READS_AS(/proc/contents_of, SLOT_OCCUPANCY_KEY)
 
 /// The first direct content of `A` that is a `type`, or null. Equivalent to
 /// `locate(type) in A` (or `in A.contents`) for any atom, turf or not.
-/proc/locate_within(atom/A, type)
+/proc/locate_within(atom/A, type /*: /atom|path|text */) as /atom /*returns: instance(type)*/
 	READS_FROM() // what a thing holds is asked when a choice is made, never cached
 	if(!A)
 		return null
@@ -96,14 +96,14 @@ READS_AS(/proc/contents_of, SLOT_OCCUPANCY_KEY)
 
 /// How many things `A` directly contains. Equivalent to `A.contents.len`.
 READS_AS(/proc/contents_count, SLOT_OCCUPANCY_KEY)
-/proc/contents_count(atom/A)
+/proc/contents_count(atom/A) as num
 	READS_FROM(A) // the count follows this holder's direct contents (the ledger publishes SLOT_OCCUPANCY_KEY when anything enters or leaves)
 	return A ? length(A.contents) : 0
 
 /// `locate(what) in L` over a plain list (a registry, a view() result, a
 /// Topic() whitelist): `what` is a type, a ref string or an instance.
 /// Returns null for a null list.
-/proc/locate_in_list(list/L, what)
+/proc/locate_in_list(L /*: list(/datum)|/atom */, what /*: path|text|num */) as /datum /*returns: instance(what)*/
 	READS_FROM() // what a list holds is asked when a choice is made, never cached
 	if(!L)
 		return null
@@ -115,7 +115,7 @@ READS_AS(/proc/contents_count, SLOT_OCCUPANCY_KEY)
 /// Anchor an /image (not a movable: it has no ledger entry and no Move())
 /// to `A`, or detach it with null. The one place an image's loc is written,
 /// so the containment lint can ban raw `loc =` everywhere else.
-/proc/image_anchor(image/I, atom/A)
+/proc/image_anchor(image/I, atom/A) as null
 	if(!I)
 		return
 	I.loc = A // ALLOW(containment): images are not movables; this is their only anchor

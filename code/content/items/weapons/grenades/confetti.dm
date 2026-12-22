@@ -9,7 +9,7 @@
 	var/confetti_strength = 8 as num
 
 /// Declared setup: attach confetti spread, after its parents initialize.
-/obj/item/grenade/confetti/proc/attach_confetti_spread()
+/obj/item/grenade/confetti/proc/attach_confetti_spread() as null
 	confetti_spread.attach(src)
 
 CAPABILITIES(/obj/item/grenade/confetti)

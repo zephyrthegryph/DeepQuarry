@@ -20,7 +20,7 @@ CAPABILITIES(/datum/error_viewer)
 	/// Backwards-navigation target for the panel.
 	var/tmp/datum/error_viewer/back_to
 
-/datum/error_viewer/browse_to(client/user, html)
+/datum/error_viewer/browse_to(client/user, html /*: text */)
 	// body is now a TGUI panel; the legacy html arg is ignored.
 	if(!user)
 		return
@@ -29,7 +29,7 @@ CAPABILITIES(/datum/error_viewer)
 /datum/error_viewer/ui_opening(mob/user, datum/tgui/ui)
 	ensure_back_pointer()
 
-/datum/error_viewer/proc/ensure_back_pointer()
+/datum/error_viewer/proc/ensure_back_pointer() as null
 	return
 
 /datum/error_viewer/error_source/ensure_back_pointer()
@@ -40,7 +40,7 @@ CAPABILITIES(/datum/error_viewer)
 	if(!back_to())
 		rel_set(src, nameof(back_to), error_source())
 
-/datum/error_viewer/proc/pack_link_ref(datum/error_viewer/EV)
+/datum/error_viewer/proc/pack_link_ref(datum/error_viewer/EV) as text
 	if(!EV)
 		return null
 	return "[REF(EV)]"
@@ -48,15 +48,15 @@ CAPABILITIES(/datum/error_viewer)
 /datum/error_viewer/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["title"] = name
-	var/list/merged_1 = ui_data_datum_error_viewer(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_datum_error_viewer(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/error_viewer's window data.
-/datum/error_viewer/proc/ui_data_datum_error_viewer(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/error_viewer/proc/ui_data_datum_error_viewer(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["view_kind"] = "unknown"
 	data["back_ref"] = pack_link_ref(back_to())
 	data["linear"] = !!linear
@@ -66,17 +66,17 @@ CAPABILITIES(/datum/error_viewer)
 
 /datum/error_viewer/error_cache/ui_data(datum/act/eval/A)
 	var/list/data = ..()
-	var/list/merged_1 = ui_data_datum_error_viewer_error_cache(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = num|text))|text) */ = ui_data_datum_error_viewer_error_cache(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/error_viewer/error_cache's window data.
-/datum/error_viewer/error_cache/proc/ui_data_datum_error_viewer_error_cache(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/error_viewer/error_cache/proc/ui_data_datum_error_viewer_error_cache(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = num|text))|text)*/
+	var/list/data /*: list(text = list(list(text = num|text))|text) */ = list()
 	data["view_kind"] = "cache"
-	var/list/items = list()
+	var/list/items /*: list(list(text = num|text)) */ = list()
 	if(!linear)
 		var/datum/error_viewer/error_source/error_source
 		for(var/erroruid in error_sources)
@@ -98,17 +98,17 @@ CAPABILITIES(/datum/error_viewer)
 
 /datum/error_viewer/error_source/ui_data(datum/act/eval/A)
 	var/list/data = ..()
-	var/list/merged_1 = ui_data_datum_error_viewer_error_source(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = num|text))|text) */ = ui_data_datum_error_viewer_error_source(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/error_viewer/error_source's window data.
-/datum/error_viewer/error_source/proc/ui_data_datum_error_viewer_error_source(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/error_viewer/error_source/proc/ui_data_datum_error_viewer_error_source(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = num|text))|text)*/
+	var/list/data /*: list(text = list(list(text = num|text))|text) */ = list()
 	data["view_kind"] = "source"
-	var/list/items = list()
+	var/list/items /*: list(list(text = num|text)) */ = list()
 	for(var/datum/error_viewer/error_entry/error_entry in errors)
 		items += list(list(
 			"ref" = "[REF(error_entry)]",
@@ -121,15 +121,15 @@ CAPABILITIES(/datum/error_viewer)
 /datum/error_viewer/error_entry/ui_data(datum/act/eval/A)
 	var/list/data = ..()
 	data["desc"] = desc
-	var/list/merged_1 = ui_data_datum_error_viewer_error_entry(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_datum_error_viewer_error_entry(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /datum/error_viewer/error_entry's window data.
-/datum/error_viewer/error_entry/proc/ui_data_datum_error_viewer_error_entry(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/datum/error_viewer/error_entry/proc/ui_data_datum_error_viewer_error_entry(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["view_kind"] = "entry"
 	data["usr_ref"] = usr_ref || null
 	data["usr_loc_ref"] = usr_loc() ? "[REF(usr_loc())]" : null
@@ -139,16 +139,15 @@ CAPABILITIES(/datum/error_viewer)
 		data["usr_loc_z"] = usr_loc().z
 	return data
 
-/datum/error_viewer/proc/ui_act_refresh(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_refresh(datum/act/op/A) as num
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/error_viewer/proc/ui_act_set_mode(datum/act/op/A, mode)
+/datum/error_viewer/proc/ui_act_set_mode(datum/act/op/A, mode as text) as num
 	set_linear("[mode]" == "linear")
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_navigate(datum/act/op/A, ref_arg)
+/datum/error_viewer/proc/ui_act_navigate(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	var/datum/error_viewer/EV = locate(ref)
@@ -158,12 +157,12 @@ CAPABILITIES(/datum/error_viewer)
 		EV.tgui_interact(user)
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_back(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_back(datum/act/op/A) as num
 	if(back_to())
 		back_to().tgui_interact(A.actor)
 	return OP_OK
 
-/datum/error_viewer/proc/ui_act_vv_usr(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_vv_usr(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /datum/error_viewer/error_entry))
 		var/datum/error_viewer/error_entry/E = src
@@ -171,7 +170,7 @@ CAPABILITIES(/datum/error_viewer)
 			user.client?.vv_topic(list("Vars" = E.usr_ref), TRUE)
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_pp_usr(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_pp_usr(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /datum/error_viewer/error_entry))
 		var/datum/error_viewer/error_entry/E = src
@@ -179,7 +178,7 @@ CAPABILITIES(/datum/error_viewer)
 			user.client?.admin_datum()?.topic_internal(user, list("_src_" = "holder", "adminplayeropts" = E.usr_ref))
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_follow_usr(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_follow_usr(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /datum/error_viewer/error_entry))
 		var/datum/error_viewer/error_entry/E = src
@@ -187,7 +186,7 @@ CAPABILITIES(/datum/error_viewer)
 			user.client?.admin_datum()?.topic_internal(user, list("_src_" = "holder", "adminplayerobservefollow" = E.usr_ref))
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_vv_usr_loc(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_vv_usr_loc(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /datum/error_viewer/error_entry))
 		var/datum/error_viewer/error_entry/E = src
@@ -196,7 +195,7 @@ CAPABILITIES(/datum/error_viewer)
 			user.client?.vv_topic(list("Vars" = ref), TRUE)
 	return TRUE
 
-/datum/error_viewer/proc/ui_act_jmp_usr_loc(datum/act/op/A)
+/datum/error_viewer/proc/ui_act_jmp_usr_loc(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istype(src, /datum/error_viewer/error_entry))
 		var/datum/error_viewer/error_entry/E = src

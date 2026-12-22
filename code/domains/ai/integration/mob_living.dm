@@ -38,12 +38,12 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 /// to return FALSE.
 /// The starting say list (owns_one(starts =)): only a mob that overrides the default type gets one.
 /// Most mobs inherit /datum/say_list (empty bark tables) and allocate nothing; idle_speak and hear_say handle null.
-/mob/living/proc/make_say_list(current)
+/mob/living/proc/make_say_list(current /*: /datum|path|null */) /*returns: path*/
 	var/say_type = living_rules_of(src).say_list_type
 	if(say_type && say_type != /datum/say_list)
 		return say_type
 
-/mob/living/proc/initialize_ai_brain()
+/mob/living/proc/initialize_ai_brain() as num
 	if(!living_rules_of(src).use_modern_ai)
 		return FALSE
 	if(ai_brain)
@@ -59,7 +59,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 
 /// Called from the damage pipeline. Wires the brain's notify_damage. Safe
 /// to call on mobs without a brain — short-circuits.
-/mob/living/proc/notify_mob_damage(amount, injury_kind, atom/attacker)
+/mob/living/proc/notify_mob_damage(amount as num, injury_kind as num, atom/attacker) as null
 	if(!ai_brain || amount <= 0)
 		return
 	ai_brain.notify_damage(amount, injury_kind, attacker)
@@ -67,7 +67,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 /// Modern brain implementation of taunt(). Replaces the legacy ai_holder
 /// version. External code (cyborg guns, hivebot tank, slime feral subtype)
 /// calls mob.taunt(attacker, TRUE) to force a target switch.
-/mob/living/proc/taunt(atom/movable/taunter, force_target_switch = FALSE as num)
+/mob/living/proc/taunt(atom/movable/taunter, force_target_switch = FALSE as num) as null
 	if(!ai_brain || !ismob(taunter))
 		return
 	ai_brain.add_personal(taunter, DISPOSITION_HOSTILE, 60 SECONDS, "taunted")
@@ -76,7 +76,7 @@ TYPE_TABLE_DECLARE(/mob/living, get_ai_target_selectors, null)
 	ai_brain.invalidate_selection()
 
 /// Its AI brain, made when it has none and its type opts in (a setup() hook of the living capabilities, after the HUD slot table).
-/mob/living/proc/start_ai_brain()
+/mob/living/proc/start_ai_brain() as null
 	// Only allocate a say_list when the mob actually overrides the default
 	// type. Most mobs inherit /datum/say_list (empty bark tables) — those get
 	// no allocation, which matters at world-init when thousands of simple_mobs
@@ -97,26 +97,26 @@ CAPABILITIES_PART(/mob/living, ai)
 	on_change(STAT_RELEVANCE, ANY, then(PROC_REF(ai_relevance_changed)))
 
 /// The mob's stat changed: its brain follows.
-/mob/living/proc/ai_notice_stat_change(datum/act/notice/A)
+/mob/living/proc/ai_notice_stat_change(datum/act/notice/A) as null
 	if(ai_brain?.holder == src)
 		ai_brain.on_stat_change(A)
 
 /// The mob was injured: its brain is told.
-/mob/living/proc/ai_notice_injured(datum/act/notice/A)
+/mob/living/proc/ai_notice_injured(datum/act/notice/A) as null
 	if(ai_brain?.holder == src)
 		ai_brain.on_holder_injured(A)
 
 /// A player took the mob over.
-/mob/living/proc/ai_notice_login(datum/act/notice/A)
+/mob/living/proc/ai_notice_login(datum/act/notice/A) as null
 	if(ai_brain?.holder == src)
 		ai_brain.on_holder_login_event(A)
 
 /// The player left the mob.
-/mob/living/proc/ai_notice_logout(datum/act/notice/A)
+/mob/living/proc/ai_notice_logout(datum/act/notice/A) as null
 	if(ai_brain?.holder == src)
 		ai_brain.on_holder_logout_event(A)
 
 /// A standing of the mob changed: the brain forgets what it worked out from them.
-/mob/living/proc/ai_notice_standing(datum/act/notice/A)
+/mob/living/proc/ai_notice_standing(datum/act/notice/A) as null
 	if(ai_brain?.holder == src)
 		ai_brain.standings_changed(A)

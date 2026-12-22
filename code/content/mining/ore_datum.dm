@@ -7,7 +7,7 @@
 	var/result_amount as num|null     // How much ore?
 	var/spread = 1 as num	      // Does this type of deposit spread?
 	var/spread_chance as num|null     // Chance of spreading in any direction
-	var/ore	              // Path to the ore produced when tile is mined.
+	var/ore /* Path to the ore produced when tile is mined. */ //: path|null
 	var/scan_icon as text|null         // Overlay for ore scanners.
 	// Xenoarch stuff. No idea what it's for, just refactored it to be less awful.
 	var/xarch_source_mineral = REAGENT_ID_IRON as text

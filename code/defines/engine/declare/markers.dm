@@ -32,7 +32,7 @@
 /// feature's own file. The type's CAPABILITIES(T) block (its root, in the type's home file) is required. `analyze gen declare` merges the type's
 /// blocks into the one declared_entries(): the root first, then the parts sorted by feature name; each entry keeps its own file:line for
 /// diagnostics. The feature is an identifier, unique per type. Design: doc/rewrite/proposals/capability_contributions.md.
-#define CAPABILITIES_PART(T, feature) ##T/proc/__capabilities_part_##feature()
+#define CAPABILITIES_PART(T, feature) ##T/proc/__capabilities_part_##feature() as null
 /// STATIC_ENTRY(kind) names an entry constructor (`loot`, `map_resolver`) whose entries a CAPABILITIES block may carry but that are read without an
 /// instance of the type: `analyze gen declare` leaves them out of declared_entries() and writes the block into a proc of its own
 /// (declared_static_block_procs()), compiled the first time a type under it asks for its static table (static_table_of(),
@@ -50,7 +50,7 @@
 #define STAGE_DEF(group, name)
 /// A named, reusable state graph of stages (section 12): STATE_GRAPH(GRAPH_X, start(STAGE_X), stage(...), dismantle(...)).
 /// A block, like CAPABILITIES: the entries (`start(...)`, `stage(...)`, `dismantle(...)`) are the indented statements under the header.
-#define STATE_GRAPH(graph) /proc/__state_graph_##graph()
+#define STATE_GRAPH(graph) /proc/__state_graph_##graph() as null
 /// A flyweight source (section 5): SOURCE_DEF(ai_control) is SRC_AI_CONTROL.
 #define SOURCE_DEF(name)
 /// A world action: generates /datum/act/<name>, act_<name>() and the past-tense notice (section 8).

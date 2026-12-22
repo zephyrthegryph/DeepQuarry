@@ -2,8 +2,8 @@
 * Category Collection *
 **********************/
 /datum/category_collection
-	var/category_group_type                          // Type of categories to initialize
-	var/list/categories                              // List of initialized categories (owned; untyped: the lint reads a registry-typed list as SHARED)
+	var/category_group_type /* Type of categories to initialize */ //: path|null
+	var/list/categories /* List of initialized categories (owned; untyped: the lint reads a registry-typed list as SHARED) */ //: list(/datum/category_group)
 	var/list/datum/category_group/categories_by_name // Associative list of initialized categories, keyed by name
 
 CAPABILITIES(/datum/category_collection)
@@ -13,7 +13,7 @@ CAPABILITIES(/datum/category_collection)
 	..()
 	// categories owns each group (built at boot, before the DEF freeze); categories_by_name is a plain index.
 	categories_by_name = list()
-	var/list/built = list()
+	var/list/built /*: list(/datum/category_group) */ = list()
 	for(var/category_type in typesof(category_group_type))
 		var/datum/category_group/category = category_type
 		if(initial(category.name))
@@ -29,8 +29,8 @@ CAPABILITIES(/datum/category_collection)
 ******************/
 /datum/category_group
 	var/name = "" as text
-	var/category_item_type                      // Type of items to initialize
-	var/list/items                              // List of initialized items (owned; untyped: the lint reads a registry-typed list as SHARED)
+	var/category_item_type /* Type of items to initialize */ //: path|null
+	var/list/items /* List of initialized items (owned; untyped: the lint reads a registry-typed list as SHARED) */ //: list(/datum/category_item)
 	var/list/datum/category_item/items_by_name  // Associative list of initialized items, by name
 	var/datum/category_collection/collection_static	// The collection this group belongs to
 
@@ -42,7 +42,7 @@ CAPABILITIES(/datum/category_group)
 	collection_static = cc
 	// items owns each item (built at boot, before the DEF freeze); items_by_name is a plain index.
 	items_by_name = list()
-	var/list/built = list()
+	var/list/built /*: list(/datum/category_item) */ = list()
 
 	for(var/item_type in typesof(category_item_type))
 		var/datum/category_item/item = item_type

@@ -1,6 +1,6 @@
 // Auto-generated. 6 variants of /obj/item/clothing/suit/storage/snowsuit.
 
-GLOBAL_LIST_INIT(variants_suit_storage_snowsuit, list(
+GLOBAL_LIST_INIT(variants_suit_storage_snowsuit, list( //: list(text = list(text = text))
 	"command" = list("name" = "command snowsuit", "icon_state" = "snowsuit_command"),
 	"security" = list("name" = "security snowsuit", "icon_state" = "snowsuit_security"),
 	"medical" = list("name" = "medical snowsuit", "icon_state" = "snowsuit_medical"),
@@ -17,5 +17,5 @@ CAPABILITIES(/obj/item/clothing/suit/storage/snowsuit)
 	variants(nameof(variant), PROC_REF(variant_table))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/suit/storage/snowsuit/proc/variant_table()
+/obj/item/clothing/suit/storage/snowsuit/proc/variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_suit_storage_snowsuit

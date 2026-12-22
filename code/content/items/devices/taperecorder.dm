@@ -45,92 +45,92 @@ CAPABILITIES(/obj/item/taperecorder)
 /obj/item/taperecorder/var/recording = 0 as num
 // The requirements as op parts: each old check is TRUE or why not.
 
-/obj/item/taperecorder/proc/has_no_tape(datum/act/op/A)
+/obj/item/taperecorder/proc/has_no_tape(datum/act/op/A) /*returns: path*/
 	return mytape ? /datum/msg/taperecorder/has_tape : null
 
 MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 
 
 /// Requirement for the cell grid: the tape comes out as the eject does (can_eject(): a jammed recorder keeps it).
-/obj/item/taperecorder/proc/tape_reachable(datum/act/op/A)
+/obj/item/taperecorder/proc/tape_reachable(datum/act/op/A) as num|text
 	if(!mytape)
 		return null
 	var/reason = can_eject(A.actor, src, null)
 	return reason == TRUE ? null : reason
 
-/obj/item/taperecorder/proc/hand_eject_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/hand_eject_refusal(datum/act/op/A) as num|text
 	var/reason = can_hand_eject(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/use_self_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/use_self_refusal(datum/act/op/A) as num|text
 	var/reason = can_use_self(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/eject_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/eject_refusal(datum/act/op/A) as num|text
 	var/reason = can_eject(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/record_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/record_refusal(datum/act/op/A) as num|text
 	var/reason = can_record(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/wipe_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/wipe_refusal(datum/act/op/A) as num|text
 	var/reason = can_wipe(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/playback_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/playback_refusal(datum/act/op/A) as num|text
 	var/reason = can_playback(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
 
-/obj/item/taperecorder/proc/print_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/print_refusal(datum/act/op/A) as num|text
 	var/reason = can_print(A.actor, src, A.held)
 	return reason == TRUE ? null : reason
 
-/obj/item/taperecorder/proc/verb_eject(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_eject(datum/act/op/A) as num
 	taperecorder_eject_effect(A.actor)
 	return OP_OK
 
-/obj/item/taperecorder/proc/verb_record(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_record(datum/act/op/A) as num
 	taperecorder_record_effect(A.actor)
 	return OP_OK
 
-/obj/item/taperecorder/proc/verb_stop(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_stop(datum/act/op/A) as num
 	taperecorder_stop_effect(A.actor)
 	return OP_OK
 
-/obj/item/taperecorder/proc/verb_wipe(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_wipe(datum/act/op/A) as num
 	wipe_tape_effect(A.actor)
 	return OP_OK
 
-/obj/item/taperecorder/proc/verb_playback(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_playback(datum/act/op/A) as num
 	playback_memory_effect(A.actor)
 	return OP_OK
 
-/obj/item/taperecorder/proc/verb_print(datum/act/op/A)
+/obj/item/taperecorder/proc/verb_print(datum/act/op/A) as num
 	print_transcript_effect(A.actor)
 	return OP_OK
 
 // Requirements (side-effect free; TRUE, or why not). An incapacitated user passes: the effects decline silently.
 
 /// Taking the tape out from the other hand.
-/obj/item/taperecorder/proc/can_hand_eject(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_hand_eject(mob/user, atom/target, obj/item/held) as num|text
 	if(user.get_inactive_hand() != src || !mytape)
 		return TRUE // not an eject: falls through to the ordinary hand
 	return can_eject(user, target, held)
 
 /// Self-use stops playback/recording, or starts recording.
-/obj/item/taperecorder/proc/can_use_self(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_use_self(mob/user, atom/target, obj/item/held) as num|text
 	if(recording || playing)
 		return TRUE
 	return can_record(user, target, held)
 
-/obj/item/taperecorder/proc/can_eject(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_eject(mob/user, atom/target, obj/item/held) as num|text
 	if(user.incapacitated())
 		return TRUE
 	if(!mytape)
@@ -139,7 +139,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return "the tape seems to be stuck inside"
 	return TRUE
 
-/obj/item/taperecorder/proc/can_record(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_record(mob/user, atom/target, obj/item/held) as num|text
 	if(user.incapacitated())
 		return TRUE
 	if(!mytape)
@@ -152,7 +152,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return "you can't record when playing"
 	return TRUE
 
-/obj/item/taperecorder/proc/can_wipe(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_wipe(mob/user, atom/target, obj/item/held) as num|text
 	if(user.incapacitated())
 		return TRUE
 	if(!mytape)
@@ -163,7 +163,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return "you can't wipe the tape while playing or recording"
 	return TRUE
 
-/obj/item/taperecorder/proc/can_playback(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_playback(mob/user, atom/target, obj/item/held) as num|text
 	if(user.incapacitated())
 		return TRUE
 	if(!mytape)
@@ -176,7 +176,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return "you're already playing"
 	return TRUE
 
-/obj/item/taperecorder/proc/can_print(mob/user, atom/target, obj/item/held)
+/obj/item/taperecorder/proc/can_print(mob/user, atom/target, obj/item/held) as num|text
 	if(user.incapacitated())
 		return TRUE
 	if(!mytape)
@@ -187,7 +187,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return "you can't print the transcript while playing or recording"
 	return TRUE
 
-/obj/item/taperecorder/proc/interaction_item(datum/act/op/A)
+/obj/item/taperecorder/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!move_into(src, nameof(src.mytape), I, user))
@@ -196,11 +196,11 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	return OP_OK
 
 /// Heat behaviour rule: fire ruins the tape inside.
-/obj/item/taperecorder/proc/rule_ruin_tape(datum/rule/rule)
+/obj/item/taperecorder/proc/rule_ruin_tape(datum/rule/rule) as null
 	mytape?.ruin()
 
 
-/obj/item/taperecorder/proc/interaction_hand(datum/act/op/A)
+/obj/item/taperecorder/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.get_inactive_hand() == src && mytape)
 		taperecorder_eject_effect(user)
@@ -208,7 +208,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	return OP_DECLINE
 
 /// Callers check can_eject() first (the verb's requirement, or can_hand_eject() on the hand).
-/obj/item/taperecorder/proc/taperecorder_eject_effect(mob/user)
+/obj/item/taperecorder/proc/taperecorder_eject_effect(mob/user) as null
 
 	if(user.incapacitated() || !mytape)
 		return
@@ -219,7 +219,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	user.put_in_hands(mytape)
 	rel_take(src, nameof(mytape))
 
-/obj/item/taperecorder/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/taperecorder/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	var/msg = multilingual_to_message(message_pieces, requires_machine_understands = TRUE, with_capitalization = TRUE)
 	// START OF
 	var/voice = "Unknown"
@@ -234,13 +234,13 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	if(mytape && recording)
 		mytape.record_speech("[voice] [verb], \"[msg]\"")
 
-/obj/item/taperecorder/see_emote(mob/M as mob, text, emote_type)
+/obj/item/taperecorder/see_emote(mob/M as mob, text as text, emote_type as num)
 	if(emote_type != 2) //only hearable emotes
 		return
 	if(mytape && recording)
 		mytape.record_speech("[strip_html_properly(text)]")
 
-/obj/item/taperecorder/show_message(msg, type, alt, alt_type, chat_type)
+/obj/item/taperecorder/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	var/recordedtext
 	if (msg && type == 2) //must be hearable
 		recordedtext = msg
@@ -252,16 +252,16 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		mytape.record_noise("[strip_html_properly(recordedtext)]")
 
 /// Why the recorder can't be emagged, or null.
-/obj/item/taperecorder/proc/emag_refusal(datum/act/op/A)
+/obj/item/taperecorder/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	return emagged ? msg_reason("It is already emagged!") : null
 
-/obj/item/taperecorder/proc/on_emag(datum/act/op/A)
+/obj/item/taperecorder/proc/on_emag(datum/act/op/A) as num
 	set_emagged(1)
 	set_recording(0)
 	to_chat(A.actor, span_warning("PZZTTPFFFT"))
 	return OP_OK
 
-/obj/item/taperecorder/proc/explode()
+/obj/item/taperecorder/proc/explode() as null
 	var/turf/T = get_turf(loc)
 	if(ismob(loc))
 		var/mob/M = loc
@@ -273,7 +273,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	return
 
 /// Callers check can_record() first (the verb's requirement, or can_use_self() on self-use).
-/obj/item/taperecorder/proc/taperecorder_record_effect(mob/user)
+/obj/item/taperecorder/proc/taperecorder_record_effect(mob/user) as null
 
 	if(user.incapacitated() || !mytape || recording || playing)
 		return
@@ -287,7 +287,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		to_chat(user, span_notice("The tape is full."))
 
 /// One second of recording: the tape fills up.
-/obj/item/taperecorder/proc/record_tick(datum/act/timer/A)
+/obj/item/taperecorder/proc/record_tick(datum/act/timer/A) as null
 	if(!mytape || mytape.used_capacity >= mytape.max_capacity)
 		set_recording(0) // the every() is gated on recording: this ends it
 		return
@@ -298,7 +298,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 			to_chat(M, span_notice("The tape is full."))
 		stop_recording()
 
-/obj/item/taperecorder/proc/stop_recording()
+/obj/item/taperecorder/proc/stop_recording() as null
 	//Sanity checks skipped, should not be called unless actually recording
 	set_recording(0)
 	mytape.record_speech("Recording stopped.")
@@ -309,7 +309,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		play_sfx(src, SFX_MACHINES_CLICK)
 		visible_message("\The [src] clicks as it stops recording.","click")
 
-/obj/item/taperecorder/proc/taperecorder_stop_effect(mob/user)
+/obj/item/taperecorder/proc/taperecorder_stop_effect(mob/user) as null
 
 	if(user.incapacitated())
 		return
@@ -323,7 +323,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	else
 		to_chat(user, span_notice("Stop what?"))
 
-/obj/item/taperecorder/proc/wipe_tape_effect(mob/user)
+/obj/item/taperecorder/proc/wipe_tape_effect(mob/user) as null
 
 	if(user.incapacitated())
 		return
@@ -332,7 +332,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	mytape.used_capacity = 0
 	to_chat(user, span_notice("You wipe the tape."))
 
-/obj/item/taperecorder/proc/playback_memory_effect(mob/user)
+/obj/item/taperecorder/proc/playback_memory_effect(mob/user) as null
 
 	if(user.incapacitated())
 		return
@@ -341,7 +341,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	play_step(1)
 
 /// Plays line `i`, then waits out the recorded gap before the next one.
-/obj/item/taperecorder/proc/play_step(i)
+/obj/item/taperecorder/proc/play_step(i as num) as null
 	if(!mytape || !playing || i >= mytape.max_capacity || length(mytape.storedinfo) < i)
 		play_end()
 		return
@@ -363,18 +363,18 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		return
 	after(src, 10 * playsleepseconds, PROC_REF(play_step), with = list(i + 1))
 
-/obj/item/taperecorder/proc/play_skip_silence(i, skipped)
+/obj/item/taperecorder/proc/play_skip_silence(i, skipped) as null
 	var/turf/T = get_turf(src)
 	T.audible_message(span_maroon(span_bold("Tape Recorder") + ": Skipping [skipped] seconds of silence"), runemessage = "tape winding")
 	playsleepseconds = 1
 	after(src, 1 SECOND, PROC_REF(play_step), with = list(i + 1))
 
-/obj/item/taperecorder/proc/play_end_of_tape()
+/obj/item/taperecorder/proc/play_end_of_tape() as null
 	var/turf/T = get_turf(src)
 	T.audible_message(span_maroon(span_bold("Tape Recorder") + ": End of recording."), runemessage = "click")
 	play_end()
 
-/obj/item/taperecorder/proc/play_end()
+/obj/item/taperecorder/proc/play_end() as null
 	set_playing(0)
 
 	if(emagged)
@@ -382,16 +382,16 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		T.audible_message(span_maroon(span_bold("Tape Recorder") + ": This tape recorder will self-destruct in... Five."), runemessage = "beep beep")
 		after(src, 1 SECOND, PROC_REF(self_destruct_count), with = list(4))
 
-/obj/item/taperecorder/proc/self_destruct_count(n)
+/obj/item/taperecorder/proc/self_destruct_count(n as num) as null
 	if(n <= 0)
 		explode()
 		return
 	var/turf/T = get_turf(src)
-	var/static/list/words = list("One", "Two", "Three", "Four")
+	var/static/list/words /*: list(text) */ = list("One", "Two", "Three", "Four")
 	T.audible_message(span_maroon(span_bold("Tape Recorder") + ": [words[n]]."))
 	after(src, 1 SECOND, PROC_REF(self_destruct_count), with = list(n - 1))
 
-/obj/item/taperecorder/proc/print_transcript_effect(mob/user)
+/obj/item/taperecorder/proc/print_transcript_effect(mob/user) as null
 
 	if(user.incapacitated())
 		return
@@ -412,7 +412,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 	COOLDOWN_START(src, canprint, 30 SECONDS)
 
 
-/obj/item/taperecorder/proc/interaction_self(datum/act/op/A)
+/obj/item/taperecorder/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(recording || playing)
 		taperecorder_stop_effect(user)
@@ -420,7 +420,7 @@ MSG_DEF_SELF(taperecorder/has_tape, "There's already a tape inside.")
 		taperecorder_record_effect(user)
 	return OP_OK
 
-/obj/item/taperecorder/proc/appearance_tape_state()
+/obj/item/taperecorder/proc/appearance_tape_state() as text
 	if(!mytape)
 		return "empty"
 	if(recording)
@@ -444,8 +444,9 @@ MATERIAL_MIX(/obj/item/rectape, list(MAT_STEEL=20, MAT_GLASS=5))
 	w_class = ITEMSIZE_TINY
 	var/max_capacity = 1800 as num
 	var/used_capacity = 0 as num
-	var/list/storedinfo
-	var/list/timestamp = new/list() // ALLOW(instance_list): d: index-parallel with storedinfo
+	var/list/storedinfo //: list(text)
+	// ALLOW(instance_list): d: index-parallel with storedinfo
+	var/list/timestamp = new/list() //: list(num)
 	var/ruined = 0 as num
 
 /// The look (the draw sweep: from its layers).
@@ -464,36 +465,38 @@ CAPABILITIES(/obj/item/rectape)
 		then(PROC_REF(label_entered)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), needs(req(PROC_REF(screwdriver_refusal), silent = TRUE)), starts(PROC_REF(screwdriver_started)), begins(PROC_REF(screwdriver_begins)), wait(12 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 
-/obj/item/rectape/proc/interaction_self(datum/act/op/A)
+/obj/item/rectape/proc/interaction_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ruined)
 		to_chat(user, span_notice("You pull out all the tape!"))
 		ruin()
 
-/obj/item/rectape/proc/ruin()
+/obj/item/rectape/proc/ruin() as null
 	set_ruined(1)
 
-/obj/item/rectape/proc/fix()
+/obj/item/rectape/proc/fix() as null
 	set_ruined(0)
 
-/obj/item/rectape/proc/record_speech(text)
+/obj/item/rectape/proc/record_speech(text as text) as null
 	add_timestamp(used_capacity)
-	LAZYADD(storedinfo, "\[[time2text(used_capacity*10,"mm:ss")]\] [text]")
+	var/speech_record = "\[[time2text(used_capacity*10,"mm:ss")]\] [text]"
+	LAZYADD(storedinfo, speech_record)
 
 //shows up on the printed transcript as (Unrecognized sound)
-/obj/item/rectape/proc/record_noise(text)
+/obj/item/rectape/proc/record_noise(text as text) as null
 	add_timestamp(used_capacity)
-	LAZYADD(storedinfo, "*\[[time2text(used_capacity*10,"mm:ss")]\] [text]")
+	var/noise_record = "*\[[time2text(used_capacity*10,"mm:ss")]\] [text]"
+	LAZYADD(storedinfo, noise_record)
 
 
 /// A pen labels the tape only while the tape is carried by someone able to write.
-/obj/item/rectape/proc/labelable(datum/act/op/A)
+/obj/item/rectape/proc/labelable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	return loc == user && !user.incapacitated()
 
-/obj/item/rectape/proc/label_entered(datum/act/op/A)
+/obj/item/rectape/proc/label_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/ask = A.answer
+	var/datum/request/ask = A.answer
 	if(!ask)
 		return TRUE
 	var/new_name = sanitizeSafe(ask.value)
@@ -506,16 +509,16 @@ CAPABILITIES(/obj/item/rectape)
 	return TRUE
 
 /// When the screwdriver does nothing (the click is used up, nothing is said).
-/obj/item/rectape/proc/screwdriver_refusal(datum/act/op/A)
+/obj/item/rectape/proc/screwdriver_refusal(datum/act/op/A) as text
 	return read_once(!ruined) ? "no" : null
 
-/obj/item/rectape/proc/screwdriver_started(datum/act/op/A)
+/obj/item/rectape/proc/screwdriver_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 50, TRUE)
 
-/obj/item/rectape/proc/screwdriver_begins(datum/act/op/A)
+/obj/item/rectape/proc/screwdriver_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start winding the tape back in...", null)
 
-/obj/item/rectape/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/item/rectape/proc/screwdriver_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!(ruined))
 		return
@@ -526,5 +529,5 @@ CAPABILITIES(/obj/item/rectape/random)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/rectape/random/proc/roll_icon_state(datum/roller/R)
+/obj/item/rectape/random/proc/roll_icon_state(datum/roller/R) as text
 	return "tape_[R.choose(list("white", "blue", "red", "yellow", "purple"))]"

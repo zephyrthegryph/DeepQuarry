@@ -10,7 +10,7 @@ CAPABILITIES(/obj/item/toy/griffin)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/griffin/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/griffin/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown)) //for the sanity of everyone
 		var/message = pick("You can't stop me, Owl!", "My plan is flawless! The vault is mine!", "Caaaawwww!", "You will never catch me!")

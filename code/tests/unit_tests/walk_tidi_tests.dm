@@ -59,7 +59,7 @@
 /datum/walk_tidi_io_owner
 	var/done = 0
 
-/datum/walk_tidi_io_owner/proc/slow_answer(result, error, tag)
+/datum/walk_tidi_io_owner/proc/slow_answer(result, error as text, tag) as null
 	done++
 	var/started = TICK_USAGE_REAL
 	while(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) < IO_SLOW_DELIVERY_MS + 2)

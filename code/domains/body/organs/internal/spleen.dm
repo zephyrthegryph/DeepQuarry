@@ -8,7 +8,7 @@
 	var/spleen_tick = 20 as num // The number of ticks between Spleen cycles.
 	var/spleen_efficiency = 1 as num // A multiplier for how efficient this spleen is.
 
-/obj/item/organ/internal/spleen/organ_tick(cycles)
+/obj/item/organ/internal/spleen/organ_tick(cycles as num)
 	..()
 	if(!owner) return
 
@@ -42,7 +42,7 @@
 			apply_lesion_damage(owner.withdrawal * 0.05 * ORGAN_LEGACY_BURST, /datum/affliction/lesion/toxic_injury, prob(1)) // Chance to warn them
 			owner.injure(INJURY_TOXIN, owner.withdrawal * 0.2 * ORGAN_LEGACY_BURST, flags = INJURE_SILENT)
 
-/obj/item/organ/internal/spleen/handle_germ_effects(cycles)
+/obj/item/organ/internal/spleen/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 
@@ -78,7 +78,7 @@
 CAPABILITIES(/obj/item/organ/internal/spleen/minor)
 	after_init(0, then(PROC_REF(minor_spleen_scale)))
 
-/obj/item/organ/internal/spleen/minor/proc/minor_spleen_scale(datum/act/timer/A)
+/obj/item/organ/internal/spleen/minor/proc/minor_spleen_scale(datum/act/timer/A) as null
 	adjust_scale(0.7)
 
 // When this organ's organ_tick() has nothing to do: the organ clock may park (/obj/item/organ/proc/life_step_idle()).

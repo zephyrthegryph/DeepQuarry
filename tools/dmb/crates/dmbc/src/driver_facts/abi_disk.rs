@@ -127,6 +127,7 @@ pub(super) struct Transport {
     policy: u128,
     engine_owner: Arc<crate::runner_host::EnginePayload>,
     engine_admitted: OnceLock<(Option<Vec<u8>>, bool)>,
+    template: Option<(u128, bool, u128)>,
     engine_staged: OnceLock<()>,
     index: Option<Arc<crate::dep_index::DepIndex>>,
 }
@@ -136,9 +137,15 @@ impl Transport {
         policy: u128,
         engine_owner: Arc<crate::runner_host::EnginePayload>,
     ) -> Self {
+        // Every row is checked against this same immutable owner by pointer
+        // identity. Compare the entire template once per transport.
+        let (bytes, schema, bootstrap, compiler) = engine_owner.disk_abi_authority();
+        let template = (bytes == include_bytes!("../../../../fixtures/native_template.bin"))
+            .then_some((schema, bootstrap, compiler));
         Self {
             disk,
             policy,
+            template,
             engine_owner,
             engine_admitted: OnceLock::new(),
             engine_staged: OnceLock::new(),
@@ -217,10 +224,11 @@ impl Transport {
         static CANDIDATE: dm_profile::Accumulator = dm_profile::Accumulator::new("abi.disk_candidate");
         static REPLAY: dm_profile::Accumulator = dm_profile::Accumulator::new("abi.disk_reads_replay");
         let proof_timer = PROOF.time();
-        let proof = InputsProof::capture(&current.inputs, pure)?;
+        let template = self.template?;
         if !self.admit_engine(&current.inputs, pure) {
             return None;
         }
+        let proof = InputsProof::capture(&current.inputs, pure, template)?;
         drop(proof_timer);
         let _candidate_timer = CANDIDATE.time();
         let snapshot = self.disk.snapshot()?;
@@ -284,7 +292,8 @@ impl Transport {
         if !observations::same_engine(&current.engine, &Arc::downgrade(&self.engine_owner)) {
             return;
         }
-        let Some(proof) = InputsProof::capture(current, pure) else {
+        let Some(template) = self.template else { return };
+        let Some(proof) = InputsProof::capture(current, pure, template) else {
             return;
         };
         let Some(abi) = AbiWire::capture(&artifact.abi) else {
@@ -387,15 +396,11 @@ fn portable(value: &ResolvedMeaning) -> bool {
     }
 }
 impl InputsProof {
-    fn capture(inputs: &observations::Inputs, pure: Option<&[u8]>) -> Option<Self> {
-        let engine = inputs.engine.upgrade()?;
-        let (bytes, schema, bootstrap, compiler) = engine.disk_abi_authority();
-        // This initial codec admits only the exact checked-in template. A unit
-        // cannot refer to an arbitrary engine by a content hash: collisions in
-        // the shared proof bucket would otherwise lose its engine association.
-        if bytes != include_bytes!("../../../../fixtures/native_template.bin") {
-            return None;
-        }
+    fn capture(
+        inputs: &observations::Inputs,
+        pure: Option<&[u8]>,
+        engine: (u128, bool, u128),
+    ) -> Option<Self> {
         let boundary = match &inputs.boundary {
             observations::Boundary::Absent => vec![0],
             observations::Boundary::Fresh => vec![1],
@@ -415,7 +420,7 @@ impl InputsProof {
             observations::Boundary::Intrinsic { .. } => return None,
         };
         Some(Self {
-            engine: (schema, bootstrap, compiler),
+            engine,
             pure_policy: pure.map(<[u8]>::to_vec),
             metadata: inputs.metadata.canonical_bytes(),
             predecessor: inputs.predecessor.as_ref().map(|abi| abi.canonical_bytes()),

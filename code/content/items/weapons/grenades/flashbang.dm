@@ -16,7 +16,7 @@
 		bang(get_turf(src), M)
 
 	for(var/obj/structure/blob/B in hear(max_range - 2,get_turf(src)))       		//Blob damage here
-		var/damage = round(30/(get_dist(B,get_turf(src))+1))
+		var/damage = round(30/(exterior_dist(B,get_turf(src))+1))
 		if(B.overmind)
 			damage *= B.overmind.blob_type.burn_multiplier
 		B.adjust_integrity(-damage)
@@ -25,7 +25,7 @@
 
 	replace_with(src, /obj/effect/effect/sparks)
 
-/obj/item/grenade/flashbang/proc/bang(turf/T , mob/living/carbon/M)					// Added a new proc called 'bang' that takes a location and a person to be banged.
+/obj/item/grenade/flashbang/proc/bang(turf/T , mob/living/carbon/M) as null					// Added a new proc called 'bang' that takes a location and a person to be banged.
 	if(M.is_incorporeal())
 		return
 
@@ -47,13 +47,13 @@
 	if(ishuman(M))
 		flash_effectiveness = H.species.flash_mod
 		bang_effectiveness = H.species.sound_mod
-	if(eye_safety < 1 && get_dist(M, T) <= round(max_range * 0.7 * flash_effectiveness))
+	if(eye_safety < 1 && exterior_dist(M, T) <= round(max_range * 0.7 * flash_effectiveness))
 		M.flash_eyes()
 		M.status_at_least(STAT_CONFUSED, 2 * flash_effectiveness)
 		M.status_at_least(STAT_WEAKENED, 5 * flash_effectiveness)
 
 	//Now applying sound
-	if((get_dist(M, T) <= round(max_range * 0.3 * bang_effectiveness) || src.loc == M.loc || src.loc == M))
+	if((exterior_dist(M, T) <= round(max_range * 0.3 * bang_effectiveness) || src.loc == M.loc || src.loc == M))
 		if(ear_safety > 0)
 			M.status_at_least(STAT_CONFUSED, 2)
 			M.status_at_least(STAT_WEAKENED, 1)
@@ -67,14 +67,14 @@
 				M.status_at_least(STAT_DEAFENED, 15)
 				M.deaf_loop.start() // Ear Ringing/Deafness
 
-	else if(get_dist(M, T) <= round(max_range * 0.5 * bang_effectiveness))
+	else if(exterior_dist(M, T) <= round(max_range * 0.5 * bang_effectiveness))
 		if(!ear_safety)
 			M.status_at_least(STAT_CONFUSED, 8)
 			M.set_ear_damage(M.ear_damage + (rand(0, 3)))
 			M.status_at_least(STAT_DEAFENED, 10)
 			M.deaf_loop.start() // Ear Ringing/Deafness
 
-	else if(!ear_safety && get_dist(M, T) <= (max_range * 0.7 * bang_effectiveness))
+	else if(!ear_safety && exterior_dist(M, T) <= (max_range * 0.7 * bang_effectiveness))
 		M.status_at_least(STAT_CONFUSED, 4)
 		M.set_ear_damage(M.ear_damage + (rand(0, 1)))
 		M.status_at_least(STAT_DEAFENED, 5)
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/grenade/flashbang/clusterbang/segment)
 	after_init(PROC_REF(scattered_fuse), then(PROC_REF(fuse_out)))
 
 /// Declared setup: scatter segment, after its parents initialize.
-/obj/item/grenade/flashbang/clusterbang/segment/proc/scatter_segment()
+/obj/item/grenade/flashbang/clusterbang/segment/proc/scatter_segment() as null
 
 	var/stepdist = rand(1,4)//How far to step
 	var/temploc = src.loc//Saves the current location to know where to step away from
@@ -155,7 +155,7 @@ CAPABILITIES(/obj/item/grenade/flashbang/cluster)
 	after_init(PROC_REF(scattered_fuse), then(PROC_REF(fuse_out)))
 
 /// Declared setup: scatter flashbang, after its parents initialize.
-/obj/item/grenade/flashbang/cluster/proc/scatter_flashbang()
+/obj/item/grenade/flashbang/cluster/proc/scatter_flashbang() as null
 
 	var/stepdist = rand(1,3)
 	var/temploc = src.loc
@@ -166,11 +166,11 @@ CAPABILITIES(/obj/item/grenade/flashbang/cluster)
 	desc = "This clusterbang seems to have already been activated. Uhoh."
 
 /// A scattered bang's fuse: 1.5 to 6 seconds (after_init()).
-/obj/item/grenade/flashbang/proc/scattered_fuse(datum/act/timer/A)
+/obj/item/grenade/flashbang/proc/scattered_fuse(datum/act/timer/A) as num
 	return rand(1.5 SECONDS, 6 SECONDS)
 
 /// Its fuse burnt out (after_init()).
-/obj/item/grenade/flashbang/proc/fuse_out(datum/act/timer/A)
+/obj/item/grenade/flashbang/proc/fuse_out(datum/act/timer/A) as null
 	detonate()
 
 CAPABILITIES(/obj/item/grenade/flashbang/clusterbang/primed)

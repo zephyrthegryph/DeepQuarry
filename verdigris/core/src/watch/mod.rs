@@ -56,6 +56,7 @@ use crate::owner::DomainState;
 
 /// Which side of a limit a level condition is about.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Cmp {
     Above,
     Below,
@@ -67,6 +68,7 @@ pub enum Cmp {
 
 /// Which crossings fire.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Edge {
     /// Only entering the condition.
     Enter,
@@ -76,6 +78,7 @@ pub enum Edge {
 
 /// A limit on one scalar channel.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Level {
     pub ch: ChannelId,
     pub cmp: Cmp,
@@ -123,6 +126,7 @@ impl Level {
 
 /// A watch condition (§6.2).
 #[derive(Clone, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Cond {
     Changed {
         cell: u32,
@@ -163,6 +167,7 @@ pub const MAX_DEPTH: usize = 4;
 /// One entry of a `ThresholdSet` (a container's latent contents, one
 /// reaction temperature, ...).
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SetEntry {
     /// Identifies the entry within its set; returned in events.
     pub payload: u32,
@@ -487,6 +492,7 @@ fn compile(
 /// `Changed` baselines. Most watches cover a few scalar channels, so the
 /// baseline lives inline in the watch (no pointer chase per evaluation).
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum Baseline {
     Inline([f32; 4]),
     Heap(Box<[f32]>),
@@ -511,6 +517,7 @@ impl Baseline {
 
 /// A compiled threshold with its state.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Thresh {
     ch: ChannelId,
     cmp: Cmp,
@@ -549,6 +556,7 @@ impl Thresh {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct SetSlot {
     entry: SetEntry,
     t: Thresh,
@@ -556,6 +564,7 @@ struct SetSlot {
 
 /// A compiled condition with its evaluation state.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum Node {
     Changed {
         cell: u32,
@@ -770,6 +779,7 @@ impl Node {
 
 /// A queued change to a domain's watches.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 enum WatchCmd {
     Add(Box<Watch>),
     Remove(WatchId),
@@ -778,6 +788,7 @@ enum WatchCmd {
 }
 
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Watch {
     id: WatchId,
     subscriber: Subscriber,
@@ -790,6 +801,7 @@ struct Watch {
 }
 
 #[derive(Clone, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Bucket {
     watches: Vec<Watch>,
     remote: u32,
@@ -798,6 +810,7 @@ struct Bucket {
 
 /// Counters from the last evaluation.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WatchStats {
     pub watches: usize,
     pub changed_chunks: usize,
@@ -806,6 +819,8 @@ pub struct WatchStats {
 }
 
 /// A domain's watches, owned by the frame world.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound(serialize = "D::Value: serde::Serialize", deserialize = "D::Value: serde::Deserialize<'de>")))]
 pub struct WatchState<D: Channels> {
     layout: ChunkLayout,
     buckets: Vec<Bucket>,
@@ -1199,6 +1214,7 @@ impl<D: Channels> WatchState<D> {
 
 /// A live watch as the main thread knows it.
 #[derive(Clone, Debug)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct LiveWatch {
     generation: u32,
     alive: bool,
@@ -1226,7 +1242,10 @@ struct LiveWatch {
 /// ```
 ///
 /// Watch ids cross as `index * 16 + (generation & 15)`, like handles (§4).
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(bound = ""))]
 pub struct WatchPort<D: Channels> {
+    #[cfg_attr(feature = "serde", serde(skip, default = "crate::channel::channel_infos::<D>"))]
     chans: Vec<ChannelInfo>,
     cells: u32,
     live: Vec<LiveWatch>,

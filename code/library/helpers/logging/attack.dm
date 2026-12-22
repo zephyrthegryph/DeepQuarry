@@ -1,5 +1,5 @@
 /// Generic attack logging
-/proc/log_attack(text, list/data)
+/proc/log_attack(text as text, list/data) as null
 	logger.Log(LOG_CATEGORY_ATTACK, text, data)
 
 /**
@@ -12,7 +12,7 @@
  * * atom/object - is a tool with which the action was made (usually an item)
  * * addition - is any additional text, which will be appended to the rest of the log line
  */
-/proc/log_combat(atom/user, atom/target, what_done, atom/object=null, addition=null)
+/proc/log_combat(atom/user, atom/target, what_done as text, atom/object=null, addition=null) as null
 	var/ssource = key_name(user)
 	var/starget = key_name(target)
 
@@ -37,5 +37,5 @@
 		target.log_message(reverse_message, LOG_VICTIM, color="#ffb300", log_globally=FALSE)
 
 /// Log for vore interactions
-/proc/log_vore(text, list/data)
+/proc/log_vore(text as text, list/data) as null
 	logger.Log(LOG_CATEGORY_VORE, text, data)

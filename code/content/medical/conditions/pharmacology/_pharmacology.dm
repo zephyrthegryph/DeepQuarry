@@ -51,14 +51,14 @@
 	/// P2-D5: the Mild -> Severe -> Critical table as data, built once per type
 	/// into the affliction_stages table. Three entries, each
 	/// list(symptom_pool, min_symptoms, max_symptoms[, extra stage keys]).
-	var/list/overdose_stage_data
+	var/list/overdose_stage_data //: list(tuple(list(path = num), num, num)|tuple(list(path = num), num, num, record(always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)))
 
 /// One generic builder for every overdose: `overdose_stage_data` becomes the
 /// stage table, built once per type.
 TYPE_TABLE(/datum/affliction/overdose, affliction_stages, build_overdose_stage_table(overdose_stage_data))
 
 /// Stage table from overdose data, or null for malformed data (logged).
-/proc/build_overdose_stage_table(list/data)
+/proc/build_overdose_stage_table(list/data /*: list(tuple(list(path = num), num, num)|tuple(list(path = num), num, num, record(always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)))|null */) as /list /*returns: list(text = record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null))*/
 	if(!length(data))
 		return null
 	if(length(data) != 3)
@@ -75,13 +75,13 @@ TYPE_TABLE(/datum/affliction/overdose, affliction_stages, build_overdose_stage_t
 /// One stage of a staged pharmacological condition: its symptom pool, how
 /// many of those symptoms show, and any other stage keys (organ damage,
 /// "factors", "always_spawns", emotes...).
-// dm-health: alias ChemStageExtra = record<always_spawns?:list<typepath</datum/affliction>>,factors?:alist<num,num>,organ_damage_per_tick?:num,organ_damage_targets?:list<text>,organ_damage_type?:oneof<num,text>,spontaneous_emote_prob?:num,spontaneous_emotes?:list<text>>
+// dm-health: alias ChemStageExtra = record<always_spawns?:list<typepath</datum/affliction>>,factors?:alist<num,num>,organ_damage_per_tick?:num,organ_damage_targets?:list<text>,organ_damage_type?:oneof<num,text>>
 // dm-health: alias ChemStage = merge<record<symptom_pool:assoc<typepath</datum/affliction_symptom>,num>?,min_symptoms:num?,max_symptoms:num?>,@ChemStageExtra>
 // dm-health: param symptom_pool assoc<typepath</datum/affliction_symptom>,num>
 // dm-health: param min_symptoms num
 // dm-health: param max_symptoms num
 // dm-health: param extra @ChemStageExtra?
-/proc/chem_stage(list/symptom_pool, min_symptoms, max_symptoms, list/extra)
+/proc/chem_stage(list/symptom_pool /*: list(path = num) */, min_symptoms as num, max_symptoms as num, list/extra /*: record(always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)|null */) as /list /*returns: record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null)*/
 	. = list("symptom_pool" = symptom_pool, "min_symptoms" = min_symptoms, "max_symptoms" = max_symptoms)
 	if(extra)
 		for(var/key in extra)
@@ -92,5 +92,5 @@ TYPE_TABLE(/datum/affliction/overdose, affliction_stages, build_overdose_stage_t
 // dm-health: param severe @ChemStage
 // dm-health: param critical @ChemStage
 // dm-health: returns assoc<text,@ChemStage?>
-/proc/overdose_stages(list/mild, list/severe, list/critical)
+/proc/overdose_stages(list/mild /*: record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null) */, list/severe /*: record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null) */, list/critical /*: record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null) */) as /list /*returns: list(text = record(symptom_pool = list(path = num)|null, min_symptoms = num|null, max_symptoms = num|null, always_spawns = list(path)|null, factors = alist(num = num)|null, organ_damage_per_tick = num|null, organ_damage_targets = list(text)|null, organ_damage_type = num|text|null))*/
 	return list("Mild" = mild, "Severe" = severe, "Critical" = critical)

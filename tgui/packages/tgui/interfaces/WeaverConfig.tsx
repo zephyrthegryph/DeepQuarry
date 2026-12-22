@@ -26,7 +26,7 @@ export const WeaverConfig = (props) => {
   const windowHeight = savefile_selected ? 0 : 90;
 
   return (
-    <Window width={305} height={345 + windowHeight} theme="spookyconsole">
+    <Window hideStatus width={305} height={345 + windowHeight} theme="spookyconsole">
       <Window.Content>
         <Stack vertical fill>
           <Stack.Item>

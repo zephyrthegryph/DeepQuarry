@@ -2,7 +2,7 @@
 /client/var/tmp/current_ticket_id as num|null	//the id of the current ticket the (usually) not-admin client is dealing with; read with current_ticket()
 /client/var/tmp/selected_ticket_id as num|null	//the id of the ticket being viewed in the Tickets Panel (usually) admin/mentor client; read with selected_ticket()
 
-/proc/get_ahelp_channel()
+/proc/get_ahelp_channel() /*returns: num|list(text)*/
 	var/datum/tgs_api/v5/api = TGS_READ_GLOBAL(tgs)
 	if(istype(api) && CONFIG_GET(string/ahelp_channel_tag))
 		for(var/datum/tgs_chat_channel/channel in api.chat_channels)
@@ -10,7 +10,7 @@
 				return list(channel)
 	return 0
 
-/proc/ahelp_discord_message(message)
+/proc/ahelp_discord_message(message as text) as null
 	if(!message)
 		return
 	if(CONFIG_GET(flag/discord_ahelps_disabled))
@@ -30,9 +30,9 @@ GLOBAL_DATUM_INIT(tickets, /datum/tickets, new)
 /// The one instance is a global made at world setup and never deleted in a round (relations proposal wave 2).
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 /datum/tickets
-	var/list/active_tickets = list()
-	var/list/closed_tickets = list()
-	var/list/resolved_tickets = list()
+	var/list/active_tickets = list() //: list(/datum/ticket)
+	var/list/closed_tickets = list() //: list(/datum/ticket)
+	var/list/resolved_tickets = list() //: list(/datum/ticket)
 
 	// The stat-panel buttons, made on the first stat_entry(): a statclick takes its state as a param(), which the lifecycle forms cannot apply
 	// while the globals (this singleton among them) are still being made.
@@ -43,7 +43,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 //private
 /// Adopts `new_ticket` (unowned, or owned by another of our lists) into the list for its
 /// state, kept sorted by id.
-/datum/tickets/proc/ListInsert(datum/ticket/new_ticket)
+/datum/tickets/proc/ListInsert(datum/ticket/new_ticket) as null
 	var/list_var
 	switch(new_ticket.state)
 		if(AHELP_ACTIVE)
@@ -67,12 +67,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 			ticket_list.Cut(num_tickets + 1)
 			return
 
-/datum/tickets/proc/BrowseTickets(state, mob/user)
+/datum/tickets/proc/BrowseTickets(state as num, mob/user) as null
 	tgui_interact(user)
 
 //opens the ticket listings for one of the 3 states
-/datum/tickets/proc/BrowseTicketsLegacy(state, mob/user)
-	var/list/l2b
+/datum/tickets/proc/BrowseTicketsLegacy(state, mob/user) as null
+	var/list/l2b /*: list(/datum/ticket) */
 	var/title
 	switch(state)
 		if(AHELP_ACTIVE)
@@ -86,7 +86,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 			title = "Resolved Tickets"
 	if(!title)
 		return
-	var/list/dat = list("<html><head><title>[title]</title></head>")
+	var/list/dat /*: list(text) */ = list("<html><head><title>[title]</title></head>")
 	dat += "<A href='byond://?_src_=holder;[HrefToken(user)];tickets=[state]'>Refresh</A><br><br>"
 	for(var/datum/ticket/T as anything in l2b)
 		dat += span_adminnotice(span_adminhelp("Ticket #[T.id]") + ": <A href='byond://?_src_=holder;ticket=[handle_text(handle_of(T))];[HrefToken(user)];ticket_action=ticket'>[T.initiator_key_name]: [T.name]</A>") + "<br>"
@@ -96,19 +96,19 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	admin_report_html(user, title, dat.Join(), src)
 
 //Tickets statpanel
-/datum/tickets/proc/stat_entry(client/target)
+/datum/tickets/proc/stat_entry(client/target) as /list /*returns: list(text = list(list(null|text))|num)*/
 	SHOULD_CALL_PARENT(TRUE)
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!astatclick)
 		rel_set(src, nameof(astatclick), new /obj/effect/statclick/ticket_list(null, null, AHELP_ACTIVE))
 		rel_set(src, nameof(cstatclick), new /obj/effect/statclick/ticket_list(null, null, AHELP_CLOSED))
 		rel_set(src, nameof(rstatclick), new /obj/effect/statclick/ticket_list(null, null, AHELP_RESOLVED))
-	var/list/L = list()
+	var/list/L /*: list(list(null|text)) */ = list()
 	var/num_adm_tickets_disconnected = 0
 	var/num_men_tickets_disconnected = 0
 
-	var/list/admin_tickets = list()
-	var/list/mentor_tickets = list()
+	var/list/admin_tickets /*: list(/datum/ticket) */ = list()
+	var/list/mentor_tickets /*: list(/datum/ticket) */ = list()
 
 	for(var/datum/ticket/T as anything in active_tickets)
 		switch (T.level)
@@ -168,7 +168,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 	return list("rows" = L, "open" = open_count)
 
 //Reassociate still open ticket if one exists
-/datum/tickets/proc/ClientLogin(client/C, only_alert = FALSE)
+/datum/tickets/proc/ClientLogin(client/C, only_alert = FALSE as num) as null
 	var/datum/ticket/active = CKey2ActiveTicket(C.ckey)
 	C.current_ticket_id = active?.id
 	if(C.current_ticket())
@@ -178,7 +178,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 		C.current_ticket().initiator().mob?.throw_alert("open ticket", /atom/movable/screen/alert/open_ticket)
 
 //Dissasociate ticket
-/datum/tickets/proc/ClientLogout(client/C)
+/datum/tickets/proc/ClientLogout(client/C) as null
 	if(C.current_ticket())
 		var/datum/ticket/T = C.current_ticket()
 		T.AddInteraction("Client disconnected.")
@@ -187,13 +187,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 		T = null
 
 //Get a ticket given a ckey
-/datum/tickets/proc/CKey2ActiveTicket(ckey)
+/datum/tickets/proc/CKey2ActiveTicket(ckey as text) as /datum/ticket
 	for(var/datum/ticket/T as anything in active_tickets)
 		if(T.initiator_ckey == ckey)
 			return T
 
 //Get a ticket by ticket id
-/datum/tickets/proc/ID2Ticket(id, mob/user)
+/datum/tickets/proc/ID2Ticket(id as num, mob/user) as /datum/ticket
 	if(!admin_require(user?.client, R_ADMIN|R_SERVER|R_MOD|R_MENTOR, "ticket.lookup"))
 		message_admins("[user] has attempted to look up a ticket with ID [id] without sufficent privileges.")
 		return
@@ -215,7 +215,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/tickets)
 //
 
 /obj/effect/statclick/ticket_list
-	var/current_state
+	var/current_state //: num|text|null
 
 INITIALIZE_IMMEDIATE(/obj/effect/statclick/ticket_list)
 
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 	click_on(PROC_REF(click_input))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/statclick/ticket_list/proc/click_input(datum/act/input/A)
+/obj/effect/statclick/ticket_list/proc/click_input(datum/act/input/A) as num
 	GLOB.tickets.BrowseTickets(current_state, A.actor)
 	return TRUE
 
@@ -234,9 +234,8 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 
 /datum/ticket
 	var/id as num|null
-	var/name
+	var/name //: text|null
 	var/level = 0 as num // 0 = Mentor, 1 = Admin
-	var/list/tags
 	var/state = AHELP_ACTIVE as num
 
 	var/opened_at = 0 as num
@@ -244,12 +243,12 @@ CAPABILITIES(/obj/effect/statclick/ticket_list)
 
 	var/tmp/client/initiator	//semi-misnomer, it's the person who ahelped/was bwoinked
 	/// The handling admin's ckey (a client is not a datum, so it is held by key); read with handler_client().
-	var/handler_ckey
+	var/handler_ckey as text|null
 	var/handler = "/Unassigned\\" as text // The admin handling the ticket
-	var/initiator_ckey
-	var/initiator_key_name
+	var/initiator_ckey as text|null
+	var/initiator_key_name as text|null
 
-	var/list/_interactions	//use AddInteraction() or, preferably, admin_ticket_log()
+	var/list/_interactions /* use AddInteraction() or, preferably, admin_ticket_log() */ //: list(text)
 
 	var/obj/effect/statclick/ticket/statclick
 
@@ -276,7 +275,7 @@ CAPABILITIES(/datum/ticket)
  * required is_bwoink boolean TRUE if this ticket was started by an admin PM
  * required level integer The level of the ticket. 0 = Admin, 1 = Mentor
  */
-/datum/ticket/New(raw_msg, client/C, is_bwoink, ticket_level, mob/user, mob/token_actor)
+/datum/ticket/New(raw_msg as text, client/C, is_bwoink, ticket_level as num, mob/user, mob/token_actor)
 	//clean the input msg
 	var/msg = sanitize(copytext(raw_msg,1,MAX_MESSAGE_LEN))
 	if(!msg || !C || !C.mob)
@@ -341,17 +340,17 @@ CAPABILITIES(/datum/ticket)
 	..()
 	RemoveActive()
 
-/datum/ticket/proc/AddInteraction(formatted_message)
+/datum/ticket/proc/AddInteraction(formatted_message as text) as null
 	var/curinteraction = "[gameTimestamp()]: [formatted_message]"
 	if(CONFIG_GET(flag/discord_ahelps_all))
 		ahelp_discord_message("ADMINHELP: TICKETID: [id] [strip_html_properly(curinteraction)]")
 	add__interactions(curinteraction)
 
-/datum/ticket/proc/TicketPanel(mob/user)
+/datum/ticket/proc/TicketPanel(mob/user) as null
 	tgui_interact(user)
 
 // the ticket panel reads this too
-/datum/ticket/proc/FullMonty(ref_src, admin_commands = FALSE)
+/datum/ticket/proc/FullMonty(ref_src as num|text, admin_commands = FALSE as num) as text
 	if(!ref_src)
 		ref_src = handle_of(src)
 	if(initiator() && initiator().mob)
@@ -363,7 +362,7 @@ CAPABILITIES(/datum/ticket)
 		. += ClosureLinks(ref_src)
 
 //private
-/datum/ticket/proc/ClosureLinks(ref_src)
+/datum/ticket/proc/ClosureLinks(ref_src as num|text) as text
 	if(!ref_src)
 		ref_src = handle_of(src)
 
@@ -378,13 +377,13 @@ CAPABILITIES(/datum/ticket)
 		. += " (<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=escalate'>ESCALATE</A>)"
 
 // the ticket panel reads this too
-/datum/ticket/proc/LinkedReplyName(ref_src)
+/datum/ticket/proc/LinkedReplyName(ref_src as num|text) as text
 	if(!ref_src)
 		ref_src = handle_of(src)
 	return "<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=reply'>[initiator_key_name]</A>"
 
 //private
-/datum/ticket/proc/TicketHref(msg, ref_src, action = "ticket")
+/datum/ticket/proc/TicketHref(msg as text, ref_src as num|text, action = "ticket" as text) as text
 	if(!ref_src)
 		ref_src = handle_of(src)
 	return "<A href='byond://?_src_=holder;ticket=[handle_text(ref_src)];[HREF_TOKEN_PLACEHOLDER];ticket_action=[action]'>[msg]</A>"
@@ -395,7 +394,7 @@ CAPABILITIES(/datum/ticket)
 
 //message from the initiator without a target, all admins will see this
 //won't bug irc
-/datum/ticket/proc/MessageNoRecipient(msg)
+/datum/ticket/proc/MessageNoRecipient(msg /*: text */) as null
 	var/ref_src = handle_of(src)
 
 	AddInteraction(span_red("[LinkedReplyName(ref_src)]: [msg]"))
@@ -418,7 +417,7 @@ CAPABILITIES(/datum/ticket)
 				to_chat(X, chat_msg)
 
 //Reopen a closed ticket
-/datum/ticket/proc/Reopen(user)
+/datum/ticket/proc/Reopen(user /*: /mob|text */) as null
 	if(state == AHELP_ACTIVE)
 		to_chat(user, span_warning("This ticket is already open."))
 		return
@@ -451,7 +450,7 @@ CAPABILITIES(/datum/ticket)
 	//TicketPanel()	//can only be done from here, so refresh it
 
 //private
-/datum/ticket/proc/RemoveActive()
+/datum/ticket/proc/RemoveActive() as null
 	if(state != AHELP_ACTIVE)
 		return
 	STAMP(src, closed_at, CLOCK_WORLD)
@@ -461,7 +460,7 @@ CAPABILITIES(/datum/ticket)
 		initiator().current_ticket_id = null
 
 //Mark open ticket as closed/meme
-/datum/ticket/proc/Close(user, silent = FALSE)
+/datum/ticket/proc/Close(user /*: /mob|text */, silent = FALSE as num) as null
 	if(state != AHELP_ACTIVE)
 		return
 	RemoveActive()
@@ -479,7 +478,7 @@ CAPABILITIES(/datum/ticket)
 	initiator()?.mob?.clear_alert("open ticket")
 
 //Mark open ticket as resolved/legitimate, returns ahelp verb
-/datum/ticket/proc/Resolve(user, silent = FALSE)
+/datum/ticket/proc/Resolve(user /*: /mob|text */, silent = FALSE as num) as null
 	if(state != AHELP_ACTIVE)
 		return
 	RemoveActive()
@@ -502,7 +501,7 @@ CAPABILITIES(/datum/ticket)
 	initiator()?.mob?.clear_alert("open ticket")
 
 //Close and return ahelp verb, use if ticket is incoherent
-/datum/ticket/proc/Reject(mob/user)
+/datum/ticket/proc/Reject(mob/user) as null
 	if(state != AHELP_ACTIVE)
 		return
 
@@ -522,7 +521,7 @@ CAPABILITIES(/datum/ticket)
 	Close(user, silent = TRUE)
 
 //Resolve ticket with IC Issue message
-/datum/ticket/proc/ICIssue(user)
+/datum/ticket/proc/ICIssue(user /*: /mob|text */) as null
 	if(state != AHELP_ACTIVE)
 		return
 
@@ -542,11 +541,11 @@ CAPABILITIES(/datum/ticket)
 	Resolve(user, silent = TRUE)
 
 //Handle ticket
-/datum/ticket/proc/HandleIssue(user)
+/datum/ticket/proc/HandleIssue(user /*: /mob|text */) as null
 	if(state != AHELP_ACTIVE)
 		return
 
-	var/handler_name = ismob(user) ? key_name(user, FALSE, TRUE) : user
+	var/handler_name = ismob(user) ? key_name(user, FALSE, TRUE) : text_or_null(user)
 	if(handler == handler_name)
 		to_chat(user, span_red("You are already handling this ticket."))
 		return
@@ -573,10 +572,10 @@ CAPABILITIES(/datum/ticket)
 		handler_ckey = our_handler_mob.client?.ckey
 	metrics_state_event("handled")
 
-/datum/ticket/proc/Retitle(mob/user)
+/datum/ticket/proc/Retitle(mob/user) as null
 	return retitle_stage(user, null, FALSE)
 
-/datum/ticket/proc/retitle_stage(mob/user, response, response_ready)
+/datum/ticket/proc/retitle_stage(mob/user, response, response_ready as num) as null
 	if(!admin_require(user?.client, level == 0 ? (R_ADMIN|R_SERVER|R_MOD|R_MENTOR) : (R_ADMIN|R_SERVER|R_MOD), "ticket.retitle"))
 		return
 	if(!response_ready)
@@ -594,10 +593,10 @@ CAPABILITIES(/datum/ticket)
 	//TicketPanel(user)	//we have to be here to do this
 
 //Kick ticket to next level
-/datum/ticket/proc/Escalate(mob/user)
+/datum/ticket/proc/Escalate(mob/user) as null
 	return escalate_stage(user, null, FALSE)
 
-/datum/ticket/proc/escalate_stage(mob/user, response, response_ready)
+/datum/ticket/proc/escalate_stage(mob/user, response, response_ready as num) as null
 	if(level != 0)
 		return
 	if(!admin_require(user?.client, R_ADMIN|R_SERVER|R_MOD|R_MENTOR, "ticket.escalate"))
@@ -623,7 +622,7 @@ CAPABILITIES(/datum/ticket)
 	to_chat(src.initiator(), span_mentor("[user.ckey] escalated your ticket to admins."))
 
 //Forwarded action from admin/Topic
-/datum/ticket/proc/Action(action, mob/user)
+/datum/ticket/proc/Action(action as text, mob/user) as null
 
 	// Actions everyone can do
 	switch(level)
@@ -639,7 +638,7 @@ CAPABILITIES(/datum/ticket)
 
 	perform_action(action, user)
 
-/datum/ticket/proc/perform_action(action, mob/user)
+/datum/ticket/proc/perform_action(action as text, mob/user) as null
 	PRIVATE_PROC(TRUE)
 	switch(action)
 		if("ticket")
@@ -685,7 +684,7 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 	return ..(ticket_datum().name)
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/effect/statclick/ticket/proc/click_input(datum/act/input/A)
+/obj/effect/statclick/ticket/proc/click_input(datum/act/input/A) as num
 	ticket_datum().TicketPanel(A.actor)
 	return TRUE
 
@@ -695,7 +694,7 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 
 //Use this proc when an admin takes action that may be related to an open ticket on what
 //what can be a client, ckey, or mob
-/proc/admin_ticket_log(what, message)
+/proc/admin_ticket_log(what, message as text) as /datum/ticket
 	var/client/C
 	var/mob/Mob = what
 	if(istype(Mob))
@@ -715,12 +714,12 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 // HELPER PROCS
 //
 
-/proc/count_admins(requiredflags = R_BAN)
+/proc/count_admins(requiredflags = R_BAN) as num
 	var/list/adm = get_admin_counts(requiredflags)
 	var/list/activemins = adm["present"]
 	. = activemins.len
 
-/proc/get_admin_counts(requiredflags = R_BAN)
+/proc/get_admin_counts(requiredflags = R_BAN) as /list /*returns: list(text = list(/client))*/
 	. = list("total" = list(), "noflags" = list(), "afk" = list(), "stealth" = list(), "present" = list())
 	for(var/client/X in GLOB.admins)
 		.["total"] += X
@@ -733,26 +732,26 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 		else
 			.["present"] += X
 
-/proc/keywords_lookup(msg,irc, mob/token_actor)
+/proc/keywords_lookup(msg as text,irc as num, mob/token_actor) as text
 
 	//This is a list of words which are ignored by the parser when comparing message contents for names. MUST BE IN LOWER CASE!
-	var/static/list/adminhelp_ignored_words = list("unknown","the","a","an","of","monkey","alien","as", "i")
+	var/static/list/adminhelp_ignored_words /*: list(text) */ = list("unknown","the","a","an","of","monkey","alien","as", "i")
 
 	//explode the input msg into a list
-	var/list/msglist = splittext(msg, " ")
+	var/list/msglist /*: list(text) */ = splittext(msg, " ")
 
 	//generate keywords lookup
-	var/list/surnames = list()
-	var/list/forenames = list()
-	var/list/ckeys = list()
+	var/list/surnames /*: list(text = /mob) */ = list()
+	var/list/forenames /*: list(text = /mob) */ = list()
+	var/list/ckeys /*: list(text = /mob) */ = list()
 	var/founds = ""
 	for(var/mob/M in REGISTRY_MEMBERS(REGISTRY_MOBS))
-		var/list/indexing = list(M.real_name, M.name)
+		var/list/indexing /*: list(text) */ = list(M.real_name, M.name)
 		if(M.mind)
 			indexing += M.mind.name
 
 		for(var/string in indexing)
-			var/list/L = splittext(string, " ")
+			var/list/L /*: list(text) */ = splittext(string, " ")
 			var/surname_found = 0
 			//surnames
 			for(var/i=L.len, i>=1, i--)
@@ -771,7 +770,7 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 
 	var/ai_found = 0
 	msg = ""
-	var/list/mobs_found = list()
+	var/list/mobs_found /*: list(/mob) */ = list()
 	for(var/original_word in msglist)
 		var/word = ckey(original_word)
 		if(word)
@@ -822,7 +821,7 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 	return initiator
 
 /// The ticket with this id (active or resolved), or null. No rights check: callers name their own tickets.
-/datum/tickets/proc/ticket_by_id(id)
+/datum/tickets/proc/ticket_by_id(id as num) as /datum/ticket
 	if(isnull(id))
 		return null
 	for(var/datum/ticket/T as anything in active_tickets)
@@ -834,30 +833,30 @@ CAPABILITIES(/obj/effect/statclick/ticket)
 	return null
 
 /// The handling admin's client, or null while they are disconnected.
-/datum/ticket/proc/handler_client()
+/datum/ticket/proc/handler_client() as /client
 	return handler_ckey ? GLOB.directory[handler_ckey] : null
 
 /datum/prompt/text/ticket_title
 	timeout = 0
 
-/datum/ticket/proc/title_entered(datum/act/request/A)
+/datum/ticket/proc/title_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = title_entered_apply(A)
 	SStgui.update_uis(src)
 
-/datum/ticket/proc/title_entered_apply(datum/act/request/A)
+/datum/ticket/proc/title_entered_apply(datum/act/request/A) as null
 	return retitle_stage(A.request.answerer, A.request.value, TRUE)
 
 /datum/prompt/choice/ticket_escalate
 	timeout = 0
 	buttons = TRUE
 
-/datum/ticket/proc/escalation_chosen(datum/act/request/A)
+/datum/ticket/proc/escalation_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = escalation_chosen_apply(A)
 	SStgui.update_uis(src)
 
-/datum/ticket/proc/escalation_chosen_apply(datum/act/request/A)
+/datum/ticket/proc/escalation_chosen_apply(datum/act/request/A) as null
 	return escalate_stage(A.request.answerer, A.request.value, TRUE)

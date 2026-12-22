@@ -16,7 +16,7 @@
 	var/fire_force = 30 as num
 	var/fire_distance = 10 as num
 
-/obj/item/rig_module/fabricator/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/fabricator/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -53,7 +53,7 @@
 	fabrication_type = /obj/item/energy_net
 	use_power_cost = 70
 
-/obj/item/rig_module/fabricator/energy_net/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/fabricator/energy_net/engage(atom/target, notify_ai as num, mob/user)
 
 	if(holder && holder.wearer())
 		if(..(target, notify_ai, user) && target)

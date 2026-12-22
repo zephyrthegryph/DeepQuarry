@@ -6,18 +6,18 @@
 GLOBAL_DATUM_INIT(ntnet_global, /datum/ntnet, new)
 
 /datum/ntnet
-	var/list/relays
-	var/list/logs
-	var/list/available_station_software
-	var/list/available_antag_software
-	var/list/available_news
-	var/list/chat_channels
-	var/list/fileservers
+	var/list/relays //: list(/obj/machinery/ntnet_relay)
+	var/list/logs //: list(text)
+	var/list/available_station_software //: list(/datum/computer_file/program)
+	var/list/available_antag_software //: list(/datum/computer_file/program)
+	var/list/available_news //: list(/datum/computer_file/data/news_article)
+	var/list/chat_channels //: list(/datum/ntnet_conversation)
+	var/list/fileservers //: list(/datum/computer_file/program/nttransfer)
 	/// Holds all the email accounts that exists. Hopefully won't exceed 999
-	var/list/email_accounts
-	var/list/banned_nids
+	var/list/email_accounts //: list(/datum/computer_file/data/email_account)
+	var/list/banned_nids //: list(/client|/datum|/file|num|path|text)
 	/// A list of nid - os datum pairs. An OS in this list is not necessarily connected to NTNet or visible on it.
-	var/list/registered_nids
+	var/list/registered_nids //: list(text = /datum)
 	/// Amount of log entries the system tries to keep in memory. Keep below 999 to prevent byond from acting weirdly. High values make displaying logs much laggier.
 	var/setting_maxlogcount = 100 as num
 
@@ -61,12 +61,12 @@ CAPABILITIES(/datum/ntnet)
 	build_emails_list()
 	add_log("NTNet logging system activated.")
 
-/datum/ntnet/proc/add_log_with_ids_check(log_string, obj/item/computer_hardware/network_card/source = null)
+/datum/ntnet/proc/add_log_with_ids_check(log_string as text, obj/item/computer_hardware/network_card/source = null) as null
 	if(intrusion_detection_enabled)
 		add_log(log_string, source)
 
 // Simplified logging: Adds a log. log_string is mandatory parameter, source is optional.
-/datum/ntnet/proc/add_log(log_string, obj/item/computer_hardware/network_card/source = null)
+/datum/ntnet/proc/add_log(log_string as text, obj/item/computer_hardware/network_card/source = null) as null
 	var/log_text = "[stationtime2text()] - "
 	if(source)
 		log_text += "[source.get_network_tag()] - "
@@ -83,13 +83,13 @@ CAPABILITIES(/datum/ntnet)
 			else
 				break
 
-/datum/ntnet/proc/get_os_by_nid(NID)
+/datum/ntnet/proc/get_os_by_nid(NID) as /datum
 	return LAZYACCESS(registered_nids, "[NID]")
 
-/datum/ntnet/proc/unregister(NID)
+/datum/ntnet/proc/unregister(NID) as null
 	LAZYREMOVE(registered_nids, "[NID]")
 
-/datum/ntnet/proc/check_banned(NID)
+/datum/ntnet/proc/check_banned(NID as num) as num
 	if(!relays || !length(relays))
 		return FALSE
 
@@ -100,7 +100,7 @@ CAPABILITIES(/datum/ntnet)
 	return FALSE
 
 // Checks whether NTNet operates. If parameter is passed checks whether specific function is enabled.
-/datum/ntnet/proc/check_function(specific_action = 0)
+/datum/ntnet/proc/check_function(specific_action = 0 as num) as num
 	if(!relays || !length(relays)) // No relays found. NTNet is down
 		return 0
 
@@ -126,11 +126,11 @@ CAPABILITIES(/datum/ntnet)
 	return operating
 
 // Builds lists that contain downloadable software.
-/datum/ntnet/proc/build_software_lists()
+/datum/ntnet/proc/build_software_lists() as null
 	rel_take_all(src, nameof(available_station_software))
 	rel_take_all(src, nameof(available_antag_software))
-	for(var/F in typesof(/datum/computer_file/program))
-		var/datum/computer_file/program/proto = F
+	for(var/F /*: path /datum/computer_file/program */ in typesof(/datum/computer_file/program))
+		var/datum/computer_file/program/proto /*: path /datum/computer_file/program */ = F
 		// An unset program (no filename), a non-executable filetype, or one listed nowhere is never made: nothing would own it.
 		if(initial(proto.filename) == "UnknownProgram" || initial(proto.filetype) != "PRG")
 			continue
@@ -144,10 +144,10 @@ CAPABILITIES(/datum/ntnet)
 			rel_add(src, nameof(available_antag_software), prog)
 
 // Builds lists that contain downloadable software.
-/datum/ntnet/proc/build_news_list()
+/datum/ntnet/proc/build_news_list() as null
 	rel_take_all(src, nameof(available_news))
-	for(var/F in typesof(/datum/computer_file/data/news_article/))
-		var/datum/computer_file/data/news_article/proto = F
+	for(var/F /*: path /datum/computer_file/data/news_article/ */ in typesof(/datum/computer_file/data/news_article/))
+		var/datum/computer_file/data/news_article/proto /*: path /datum/computer_file/data/news_article */ = F
 		// An article with no file to load (the base type, a grouping type) has no data: it is never made, nothing would own it.
 		if(!initial(proto.server_file_path))
 			continue
@@ -156,12 +156,12 @@ CAPABILITIES(/datum/ntnet)
 			rel_add(src, nameof(available_news), news)
 
 // Generates service email list. Currently only used by broadcaster service
-/datum/ntnet/proc/build_emails_list()
-	for(var/F in subtypesof(/datum/computer_file/data/email_account/service))
+/datum/ntnet/proc/build_emails_list() as null
+	for(var/F /*: path /datum/computer_file/data/email_account/service */ in subtypesof(/datum/computer_file/data/email_account/service))
 		rel_add(src, nameof(email_accounts), new F(TRUE))
 
 // Attempts to find a downloadable file according to filename var
-/datum/ntnet/proc/find_ntnet_file_by_name(filename)
+/datum/ntnet/proc/find_ntnet_file_by_name(filename as text) as /datum/computer_file/program
 	for(var/datum/computer_file/program/P in available_station_software)
 		if(filename == P.filename)
 			return P
@@ -170,22 +170,22 @@ CAPABILITIES(/datum/ntnet)
 			return P
 
 // Resets the IDS alarm
-/datum/ntnet/proc/resetIDS()
+/datum/ntnet/proc/resetIDS() as null
 	set_intrusion_detection_alarm(0)
 	add_log("-!- INTRUSION DETECTION ALARM RESET BY SYSTEM OPERATOR -!-")
 
-/datum/ntnet/proc/toggleIDS()
+/datum/ntnet/proc/toggleIDS() as null
 	resetIDS()
 	set_intrusion_detection_enabled(!intrusion_detection_enabled)
 	add_log("Configuration Updated. Intrusion Detection [intrusion_detection_enabled ? "enabled" : "disabled"].")
 
 // Removes all logs
-/datum/ntnet/proc/purge_logs()
+/datum/ntnet/proc/purge_logs() as null
 	set_logs(list())
 	add_log("-!- LOGS DELETED BY SYSTEM OPERATOR -!-")
 
 // Updates maximal amount of stored logs. Use this instead of setting the number, it performs required checks.
-/datum/ntnet/proc/update_max_log_count(lognumber)
+/datum/ntnet/proc/update_max_log_count(lognumber as num) as num
 	if(!lognumber)
 		return 0
 	// Trim the value if necessary
@@ -193,7 +193,7 @@ CAPABILITIES(/datum/ntnet)
 	set_setting_maxlogcount(lognumber)
 	add_log("Configuration Updated. Now keeping [setting_maxlogcount] logs in system memory.")
 
-/datum/ntnet/proc/toggle_function(function)
+/datum/ntnet/proc/toggle_function(function as num) as null
 	if(!function)
 		return
 	function = text2num(function)
@@ -211,13 +211,13 @@ CAPABILITIES(/datum/ntnet)
 			set_setting_systemcontrol(!setting_systemcontrol)
 			add_log("Configuration Updated. Wireless network firewall now [setting_systemcontrol ? "allows" : "disallows"] remote control of station's systems.")
 
-/datum/ntnet/proc/does_email_exist(login)
+/datum/ntnet/proc/does_email_exist(login as text) as num
 	for(var/datum/computer_file/data/email_account/A in GLOB.ntnet_global.email_accounts)
 		if(A.login == login)
 			return 1
 	return 0
 
-/datum/ntnet/proc/get_chat_channel_by_id(id)
+/datum/ntnet/proc/get_chat_channel_by_id(id as num|text) as /datum/ntnet_conversation
 	for(var/datum/ntnet_conversation/chan in chat_channels)
 		if(chan.id == id)
 			return chan

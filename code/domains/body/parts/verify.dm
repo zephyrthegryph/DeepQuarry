@@ -6,7 +6,7 @@
 // faults as strings, empty when the tree is sound.
 
 /// The faults in `M`'s part tree, or an empty list.
-/proc/verify_body_tree(mob/living/M)
+/proc/verify_body_tree(mob/living/M) as /list /*returns: list(text)*/
 	. = list()
 	if(!M?.body)
 		return
@@ -35,8 +35,8 @@
 				. += "[part] is attached but internal_organ_list() misses it"
 			if(M.organ_in(part.organ_tag) != part)
 				. += "organ_in([part.organ_tag]) is [M.organ_in(part.organ_tag)], not [part]"
-		var/obj/item/organ/external/E = part
-		if(istype(E))
+		if(istype(part, /obj/item/organ/external))
+			var/obj/item/organ/external/E = part
 			. += verify_limb_links(E)
 
 	// Nothing else is cached.
@@ -53,9 +53,10 @@
 	// Located afflictions sit on attached parts.
 	for(var/location_slot in M.body.afflictions_by_location)
 		var/datum/location = slot_datum(location_slot)
-		var/obj/item/organ/O = location
-		if(istype(O) && !(O in tree))
-			. += "an affliction on [O] ([O.type]) is in [M]'s body, but [O] is not attached"
+		if(istype(location, /obj/item/organ))
+			var/obj/item/organ/O = location
+			if(!(O in tree))
+				. += "an affliction on [O] ([O.type]) is in [M]'s body, but [O] is not attached"
 		for(var/datum/affliction/A as anything in slot_datums(M.body.afflictions_by_location[location_slot]))
 			if(A.location != location || A.owner != M)
 				. += "[A.type] is indexed on [location] but sits on [A.location] owned by [A.owner]"
@@ -66,7 +67,7 @@
 			. += "[part] ([part.type]) is in nullspace"
 
 /// The faults in one limb's tree caches against its slots.
-/proc/verify_limb_links(obj/item/organ/external/E)
+/proc/verify_limb_links(obj/item/organ/external/E) as /list /*returns: list(text)*/
 	. = list()
 	var/list/kids = E.slot_contents(SLOT_ID_PART_CHILD)
 	var/list/inner = E.slot_contents(SLOT_ID_PART_ORGANS)
@@ -81,7 +82,7 @@
 
 /// The faults of a part that is not attached to any body: no owner, and its
 /// afflictions ride it detached.
-/proc/verify_detached_part(obj/item/organ/part)
+/proc/verify_detached_part(obj/item/organ/part) as /list /*returns: list(text)*/
 	. = list()
 	for(var/obj/item/organ/O as anything in part_subtree(part))
 		if(O.owner)

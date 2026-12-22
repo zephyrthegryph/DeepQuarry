@@ -16,11 +16,11 @@
 
 /datum/rx_state
 	/// Keyed many relations: var name -> alist of member slot (slot_of(), weak) -> the key (or a list of keys) the member sits under in that var.
-	var/list/rel_keys
+	var/list/rel_keys //: list(text = alist(num = num))
 
 /// The members of a many relation container as a new list of datums: a list's elements, an alist set's keys, an alist map's values. A member
 /// under several keys is listed once.
-/proc/rel_list_members(L)
+/proc/rel_list_members(L) as /list /*returns: list(/datum)*/
 	if(!istype(L, /alist))
 		var/list/plain = L
 		return plain.Copy()
@@ -43,7 +43,7 @@
 
 /// TRUE when holder.var_name's container `L` holds `member` (as a list member, an alist key, or an alist value under some key). A long plain list
 /// asks the member's reverse index, so adding a member to a big ref_many does not scan it.
-/proc/rel_list_holds(list/L, datum/holder, var_name, datum/member)
+/proc/rel_list_holds(list/L, datum/holder, var_name as text, datum/member) as num
 	if(istype(L, /alist))
 		if(member in L)
 			return TRUE
@@ -69,7 +69,7 @@
 // ---------------------------------------------------------------- the key index of a keyed many
 
 /// Records that `member` sits under `key` in holder.var_name. A datum key is not recorded (it would be a strong reference in a weak index).
-/proc/rel_keys_note(datum/holder, var_name, datum/member, key)
+/proc/rel_keys_note(datum/holder, var_name as text, datum/member, key /*: num|text|path|/datum */) as null
 	if(isnull(key) || isdatum(key) || !isdatum(member))
 		return
 	var/datum/rx_state/rx = rx_of(holder)
@@ -91,17 +91,17 @@
 		index[mkey] = list(current, key)
 
 /// The key `member` sits under in holder.var_name (a list of them when it sits under several), or null. Reads the holder's index only.
-/proc/rel_keys_of(datum/holder, var_name, datum/member)
+/proc/rel_keys_of(datum/holder, var_name as text, datum/member) as num
 	var/datum/rx_state/rx = holder.rx
 	if(!rx?.rel_keys)
 		return null
-	var/alist/index = rx.rel_keys[var_name]
+	var/alist/index /*: alist(num = num) */ = rx.rel_keys[var_name]
 	if(!index || !isdatum(member))
 		return null
 	return index[SLOT_KNOWN(member)]
 
 /// `member` no longer sits under `key` in holder.var_name.
-/proc/rel_keys_forget(datum/holder, var_name, datum/member, key)
+/proc/rel_keys_forget(datum/holder, var_name as text, datum/member, key /*: num|text|path|/datum */) as null
 	var/datum/rx_state/rx = holder.rx
 	var/alist/index = rx?.rel_keys?[var_name]
 	if(!index || !isdatum(member))
@@ -124,23 +124,24 @@
 	// An emptied index stays until rel_keys_clear(): emptiness of an alist is a walk of its keys.
 
 /// `member` sits under no key in holder.var_name any more.
-/proc/rel_keys_forget_all(datum/holder, var_name, datum/member)
+/proc/rel_keys_forget_all(datum/holder, var_name as text, datum/member) as null
 	var/datum/rx_state/rx = holder.rx
-	var/alist/index = rx?.rel_keys?[var_name]
+	var/alist/index /*: alist(num = num) */ = rx?.rel_keys?[var_name]
 	if(!index || !isdatum(member))
 		return
 	index -= SLOT_KNOWN(member)
 
 /// holder.var_name holds no keyed member any more.
-/proc/rel_keys_clear(datum/holder, var_name)
+/proc/rel_keys_clear(datum/holder, var_name as text) as null
 	var/datum/rx_state/rx = holder.rx
 	if(!rx?.rel_keys)
 		return
-	rx.rel_keys -= var_name
+	if(rx.rel_keys)
+		rx.rel_keys -= var_name
 	UNSETEMPTY(rx.rel_keys)
 
 /// Every key `member` sits under in holder.var_name, as a new list (empty when none).
-/proc/rel_keys_list(datum/holder, var_name, datum/member)
+/proc/rel_keys_list(datum/holder, var_name as text, datum/member) as /list /*returns: list(text|num|path)*/
 	var/current = rel_keys_of(holder, var_name, member)
 	if(isnull(current))
 		return list()
@@ -151,7 +152,7 @@
 
 /// Takes `member` out of the alist `L` of holder.var_name wherever it sits (as a key of a set, under every key of a map) and forgets its keys.
 /// Writes only the container: the callers do the relation bookkeeping.
-/proc/rel_alist_remove(alist/L, datum/holder, var_name, datum/member)
+/proc/rel_alist_remove(alist/L, datum/holder, var_name as text, datum/member) as null
 	L -= member
 	var/current = rel_keys_of(holder, var_name, member)
 	if(isnull(current))
@@ -166,7 +167,7 @@
 
 /// Puts `target` under `key` in the keyed ref_many holder.var_name (an alist map; made when the var is null). A member already under that key
 /// is replaced (it stays linked while it sits under another key of the same var). Returns the target, or null when refused.
-/proc/_rel_map_put(datum/source, var_name, datum/target, key, list/entry)
+/proc/_rel_map_put(datum/source, var_name as text, datum/target, key /*: num|text|path|/datum */, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */) as /datum
 	if(isdatum(key))
 		OWN_REPORT("[source.type].[var_name]: a keyed many takes a number, text or path as a key, not [key]")
 		return null
@@ -198,7 +199,7 @@
 
 /// Takes whatever sits under `key` out of the keyed ref_many `L`. The member is unlinked (indexes, watch, on_unlink) once its last key is gone.
 /// Returns the member that was there, or null.
-/proc/_rel_map_drop_key(datum/source, var_name, alist/L, key, list/entry, notify = TRUE as num)
+/proc/_rel_map_drop_key(datum/source, var_name as text, alist/L, key /*: num|text|path|/datum */, list/entry /*: list(num|text|path|/proc|list(text|path)|null) */, notify = TRUE as num) as /datum
 	var/old = L[key]
 	if(!(key in L))
 		return null

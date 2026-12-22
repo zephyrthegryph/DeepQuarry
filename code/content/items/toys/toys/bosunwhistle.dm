@@ -15,7 +15,7 @@ CAPABILITIES(/obj/item/toy/bosunwhistle)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/bosunwhistle/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/bosunwhistle/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(COOLDOWN_FINISHED(src, cooldown))
 		to_chat(user, span_notice("You blow on [src], creating an ear-splitting noise!"))

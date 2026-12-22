@@ -32,7 +32,7 @@ UI_SCHEMA(pref_editor_vore_bellies_static, row(vore_words = map_of(schema_text()
 	return vore_panel_static_data() // what the Vore Panel's window gets when it opens, shared by every player
 
 /// The tab's actions are the Vore Panel's own (its ui_act() names): only the creator's player may send them.
-/datum/preference_editor/vore_bellies/handle_action(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
+/datum/preference_editor/vore_bellies/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user, datum/tgui/window)
 	if(!user?.client || user.client != preferences.client())
 		return PREF_UPDATE_REJECTED
 	// A belly's spontaneous-vore sides are a character setting: the creator's own setter (the Preferences tab's), on the player's mob.
@@ -44,7 +44,7 @@ UI_SCHEMA(pref_editor_vore_bellies_static, row(vore_words = map_of(schema_text()
 
 /// Runs the setup-mode panel's op for `action` as `user`, pressed in `window` (the creator's), with the same requirements and setup-mode
 /// refusals the panel's own window had. Accepted when the op committed or waits on a question (asked for `window`), rejected when refused.
-/datum/preference_editor/vore_bellies/proc/pass_to_panel(datum/preferences/preferences, action, list/params, mob/user, datum/tgui/window)
+/datum/preference_editor/vore_bellies/proc/pass_to_panel(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user, datum/tgui/window) as num
 	if(!preferences.belly_setup_ensure())
 		return PREF_UPDATE_REJECTED
 	var/datum/vore_look/panel = preferences.belly_setup_panel()

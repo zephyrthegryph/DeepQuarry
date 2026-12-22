@@ -6,7 +6,7 @@
 /datum/wired_notice_rec
 	var/list/heard = list()
 
-/datum/wired_notice_rec/proc/hear(datum/act/notice/N)
+/datum/wired_notice_rec/proc/hear(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	heard += "[N.type]"
 

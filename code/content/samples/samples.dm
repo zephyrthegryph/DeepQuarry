@@ -23,11 +23,11 @@
 TYPE_TABLE_DECLARE(/obj/item/research_sample, research_sample_resources, list(/obj/item/ore/glass,/obj/item/ore/coal,/obj/item/ore/iron,/obj/item/ore/lead,/obj/item/ore/marble,/obj/item/ore/phoron,/obj/item/ore/silver,/obj/item/ore/gold))
 
 /// Rolled before init (rolls()): an unnamed sample's look, its name to match and its hazard.
-/obj/item/research_sample/proc/roll_sample(datum/roller/R)
+/obj/item/research_sample/proc/roll_sample(datum/roller/R) as text
 	var/name_prefix = R.choose(list("strange","anomalous","exotic","atypical","unusual","incongruous","weird","aberrant","eccentric"))
 	var/name_suffix		//blank because it's randomized per sample appearance
 	var/sample_icon = R.number(1, 11)
-	hazard_type = R.choose(list("BRUTE","BURN","TOX","OXY","EMP","PAIN"))
+	hazard_type = text_or_null(R.choose(list("BRUTE","BURN","TOX","OXY","EMP","PAIN")))
 	//per-state tweaks, like glows/light emission or narrower valid tech defs, if desired
 	switch(sample_icon)
 		if(1)	//prism
@@ -53,7 +53,7 @@ TYPE_TABLE_DECLARE(/obj/item/research_sample, research_sample_resources, list(/o
 	name = "[name_prefix] [name_suffix]"
 	return "generic_sample[sample_icon]"
 
-/obj/item/research_sample/proc/register_sellable()
+/obj/item/research_sample/proc/register_sellable() as null
 	make_sellable(/datum/sellable/research_sample)
 
 CAPABILITIES(/obj/item/research_sample)
@@ -68,18 +68,18 @@ CAPABILITIES(/obj/item/research_sample)
 	op("crush", ai(), wait(3 SECONDS), then(PROC_REF(crush_done)))
 
 /// A cyborg picks a sample up unharmed.
-/obj/item/research_sample/proc/sample_pick_up_robot(datum/act/op/A)
+/obj/item/research_sample/proc/sample_pick_up_robot(datum/act/op/A) as num
 	pick_up_by_hand(A.actor)
 	return OP_OK
 
 /// Picking a sample up may burn an unprotected holder.
-/obj/item/research_sample/proc/sample_pick_up(datum/act/op/A)
+/obj/item/research_sample/proc/sample_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	pick_up_by_hand(user)
-	var/mob/living/M = user
-	if(!istype(M))
+	if(!istype(user, /mob/living))
 		return
+	var/mob/living/M = user
 
 	var/burn_user = TRUE
 	if(ishuman(M))
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/research_sample)
 	if(burn_user)
 		M.injure(INJURY_BURN, rand(min_damage,max_damage), null, src)
 
-/obj/item/research_sample/proc/crush_done(datum/act/op/A)
+/obj/item/research_sample/proc/crush_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.actor
 	act_message(H, src, others = span_notice("%U% crushes %T%, stabilizing its anomalous properties and rendering it into a pile of assorted minerals."))
 	var/i = rand(min_ore,max_ore)
@@ -140,11 +140,11 @@ CAPABILITIES(/obj/item/research_sample)
 	consume(src, H)
 
 /// Old attack_self.
-/obj/item/research_sample/proc/interaction_self(datum/act/op/A)
+/obj/item/research_sample/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/mob/living/M = user
-	if(!istype(M))
+	if(!istype(user, /mob/living))
 		return OP_OK
+	var/mob/living/M = user
 
 	var/burn_user = TRUE
 	if(ishuman(M))
@@ -199,7 +199,7 @@ CAPABILITIES(/obj/item/research_sample)
 	return OP_OK
 
 /// Old attackby.
-/obj/item/research_sample/proc/interaction_item(datum/act/op/A)
+/obj/item/research_sample/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/P = A.held
 
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/item/research_sample/bluespace)
 	after_init(0, then(PROC_REF(start_glowing)))
 
 /// The sample glows from the start.
-/obj/item/research_sample/bluespace/proc/start_glowing(datum/act/timer/A)
+/obj/item/research_sample/bluespace/proc/start_glowing(datum/act/timer/A) as null
 	set_glow(src, GLOW(1, 3, lightcolor))
 
 //catalogue data

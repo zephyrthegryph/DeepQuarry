@@ -3,7 +3,7 @@
 // to the one captured before the conversion, so the conversion moved nothing.
 
 /// The types whose ops lost a priority(above/below(...)).
-/proc/dx_click_order_types()
+/proc/dx_click_order_types() as /list
 	return list(
 		/obj/machinery/door/airlock, /obj/item/material/ashtray, /obj/item/reagent_containers/glass/paint, /obj/item/storage/bible,
 		/obj/item/storage/box, /obj/item/storage/lockbox, /obj/item/storage/secure, /obj/structure/closet/secure_closet/personal,

@@ -8,7 +8,7 @@
 	description = "Private memory by owner: process series, Rust allocator tags, DM instances and lists, appearances, globals"
 
 /// One private-memory sample from the runner as a list of the fields worth keeping.
-/datum/benchmark/memory_breakdown/report/proc/process_row(name)
+/datum/benchmark/memory_breakdown/report/proc/process_row(name as text) as /list
 	var/list/process = benchmark_process_memory()
 	if(!islist(process))
 		return list("name" = name)
@@ -45,7 +45,7 @@
 	detail("rust_memory_marks", GLOB.benchmark_rust_marks)
 
 /// Live Rust bytes by allocator tag (the Rust side of the process), in MB.
-/datum/benchmark/memory_breakdown/report/proc/rust_report()
+/datum/benchmark/memory_breakdown/report/proc/rust_report() as null
 	var/list/rust = verdigris_metrics_list()
 	var/list/tags = list()
 	if(islist(rust))
@@ -67,7 +67,7 @@
 		count_metric("rust_heap_peak_mb", heap[2] / 1048576, "MB")
 
 /// Instances by root and by type (typed loops over world and datums).
-/datum/benchmark/memory_breakdown/report/proc/dm_census()
+/datum/benchmark/memory_breakdown/report/proc/dm_census() as null
 	var/list/census = benchmark_census(60)
 	count_metric("instances_total", census["total"], "instances")
 	for(var/root in census["by_root"])
@@ -99,7 +99,7 @@
 
 /// Lists held in vars, sampled `sample` instances per type and scaled by count: totals and the owners with the most lists and entries.
 /// The sample reads every var of the sampled instances; a list is counted once per holder var (a shared list counts per holder, so shared tables overstate).
-/datum/benchmark/memory_breakdown/report/proc/list_census(sample = 40)
+/datum/benchmark/memory_breakdown/report/proc/list_census(sample = 40 as num) as null
 	var/static/list/skip = list("vars" = TRUE, "contents" = TRUE, "overlays" = TRUE, "underlays" = TRUE, "verbs" = TRUE, "vis_contents" = TRUE, "vis_locs" = TRUE, "locs" = TRUE, "filters" = TRUE, "screen" = TRUE, "images" = TRUE, "group" = TRUE, "client_images" = TRUE, "transform" = TRUE, "type" = TRUE, "parent_type" = TRUE)
 	// type -> list(count, sampled, lists, entries, empty lists, assoc entries)
 	var/list/rows = list()
@@ -154,7 +154,7 @@
 	metric("dm_model_mb", model["total_est_mb"], "MB", "none")
 	detail("type_memory_top", model["top"])
 
-/datum/benchmark/memory_breakdown/report/proc/list_census_visit(datum/thing, list/rows, list/skip, sample)
+/datum/benchmark/memory_breakdown/report/proc/list_census_visit(datum/thing, list/rows, list/skip, sample as num) as null
 	var/list/row = rows[thing.type]
 	if(!row)
 		row = list(0, 0, 0, 0, 0, 0)
@@ -179,7 +179,7 @@
 			row[6] += len
 
 /// Unique appearances of atoms and their overlays, and how many overlay references point at them.
-/datum/benchmark/memory_breakdown/report/proc/appearance_report()
+/datum/benchmark/memory_breakdown/report/proc/appearance_report() as null
 	var/list/own = list()
 	var/list/overlay = list()
 	var/atoms = 0
@@ -210,7 +210,7 @@
 	count_metric("vis_contents_refs", vis, "refs")
 
 /// Sizes of the engine's own big globals: every GLOB list by length (shallow), the kernel's queues and the refresh queue.
-/datum/benchmark/memory_breakdown/report/proc/engine_report()
+/datum/benchmark/memory_breakdown/report/proc/engine_report() as null
 	var/list/lengths = list()
 	for(var/name in GLOB.vars)
 		var/value = GLOB.get_var_by_name(name)

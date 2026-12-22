@@ -31,7 +31,7 @@
 // OWNER is a placeholder for the instance that does the creating: in starts_args, initial_contents(args =) and make_args() it becomes the holder; in
 // a make(..., x = OWNER) call it becomes `by =`.
 
-/proc/initial_contents(type, slot = null, count = 1 as num, when = null, args = null, chance = null, when_proc = null)
+/proc/initial_contents(type /*: /datum/entry|path|text */, slot /*: num|text|null */ = null, count = 1 as num, when = null as text, args /*: path|/datum/make_args|list(json|path|/datum|/file)|null */ = null, chance = null as num, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	if(!ispath(type) && !istext(type) && !(istype(type, /datum/entry) && type:kind == "pick_one"))
 		declare_report("initial_contents(): the first argument is a type, a pick_one() or a PROC_REF, got [type]")
@@ -39,7 +39,7 @@
 	return entry_make(ENTRY_CONTAINS, null, list("type" = type, "slot" = slot, "count" = count, "when" = cond_with_proc(when, when_proc), "args" = args, "chance" = chance))
 
 /// What one initial_contents() line makes on `holder`: type -> count, or an instance a roll proc made (rolled lines draw from the holder's stream).
-/proc/contains_roll(datum/holder, datum/entry/E)
+/proc/contains_roll(datum/holder, datum/entry/E) as /list /*returns: list(path|/atom/movable = num)*/
 	var/type = E.args["type"]
 	var/count = E.args["count"]
 	if(istext(count))
@@ -73,12 +73,12 @@
 /// knows(LANGUAGE_X): the mob learns it at init. `language` may also be nameof(var) holding a language name or a list of them (a
 /// simple mob's `has_langs`): each is learned, in order; a null var teaches nothing. `speaks = FALSE` learns it without speaking it (a silicon's speech synthesizer leaves it out).
 /// `default = TRUE` makes it (the list's first) the mob's default language.
-/proc/knows(language, when = null, speaks = TRUE as num, default = FALSE as num, when_proc = null)
+/proc/knows(language as text, when /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc)|null */ = null, speaks = TRUE as num, default = FALSE as num, when_proc = null as text) as /datum/entry
 	PROC_SLOT(when_proc)
 	return entry_make(ENTRY_KNOWS, "knows:[language]", list("language" = language, "when" = cond_with_proc(when, when_proc), "speaks" = !!speaks, "default" = !!default))
 
 /// starts_args with OWNER resolved to `holder` (a make_args() record becomes a copy with its values resolved and `by` the holder).
-/proc/starts_args_resolve(datum/holder, list/starts_args)
+/proc/starts_args_resolve(datum/holder, list/starts_args /*: path|/datum/make_args|list(json|path|/datum|/file)|null */) as /list /*returns: list(json|path|/datum|/file)*/
 	if(isnull(starts_args))
 		return null
 	if(istype(starts_args, /datum/make_args))
@@ -98,7 +98,7 @@
 		else
 			. += list(owner_resolve(value, holder))
 
-/proc/contains_init(atom/holder, datum/lifeform_plan/P)
+/proc/contains_init(atom/holder, datum/lifeform_plan/P) as null
 	for(var/datum/centry/C as anything in P.contains)
 		var/datum/entry/E = C.item
 		if((C.whens && !op_whens_hold(holder, C.whens)) || (!isnull(E.args["when"]) && !condition_holds(holder, E.args["when"])))
@@ -126,7 +126,7 @@
 						continue
 				thing.lifeform_place(holder)
 
-/proc/knows_init(datum/holder, datum/lifeform_plan/P)
+/proc/knows_init(datum/holder, datum/lifeform_plan/P) as null
 	if(!ismob(holder))
 		declare_report("knows() on [holder.type]: only mobs know languages")
 		return
@@ -146,13 +146,13 @@
 			M.lifeform_default_language(languages[1])
 
 /// Placement of initial contents that did not enter a declared slot.
-/atom/movable/proc/lifeform_place(atom/holder)
+/atom/movable/proc/lifeform_place(atom/holder) as num
 	return null
 
 /// A language declaration is delivered by the mob implementation.
-/mob/proc/lifeform_learn(language, speaks = TRUE as num)
+/mob/proc/lifeform_learn(language as text, speaks = TRUE as num) as num
 	return null
 
 /// knows(..., default = TRUE): the mob speaks `language` when it names none.
-/mob/proc/lifeform_default_language(language)
+/mob/proc/lifeform_default_language(language as text) as null
 	return null

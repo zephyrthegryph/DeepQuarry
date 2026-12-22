@@ -34,7 +34,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 /obj/structure/disposalconstruct/var/flipped_at_make = FALSE as num
 /obj/structure/disposalconstruct/var/subtype_at_make = 0 as num
 
-/obj/structure/disposalconstruct/proc/structure_disposalconstruct_setup()
+/obj/structure/disposalconstruct/proc/structure_disposalconstruct_setup() as null
 	// Disposals handle "bent"/"corner" strangely, handle this specially.
 	if(ptype == DISPOSAL_PIPE_STRAIGHT && (dir in GLOB.cornerdirs))
 		set_ptype(DISPOSAL_PIPE_CORNER)
@@ -60,7 +60,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 		update() // do_a_flip() calls update anyway, so, lazy way of catching unupdated pipe!
 
 // update iconstate and dpdir due to dir and type
-/obj/structure/disposalconstruct/proc/update()
+/obj/structure/disposalconstruct/proc/update() as null
 	var/flip = turn(dir, 180)
 	var/left = turn(dir, 90)
 	var/right = turn(dir, -90)
@@ -128,12 +128,12 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 
 // hide called by levelupdate if turf intact status changes
 // change visibility status and force update of icon
-/obj/structure/disposalconstruct/hide(intact)
+/obj/structure/disposalconstruct/hide(intact as num)
 	hide_under_floor(src, intact && level == 1)	// hide if floor is intact
 	update()
 
 /// Old Flip Pipe verb.
-/obj/structure/disposalconstruct/proc/disposalconstruct_verb_flip(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/disposalconstruct_verb_flip(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat)
 		return OP_DECLINE
@@ -141,7 +141,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 	do_a_flip()
 	return OP_OK
 
-/obj/structure/disposalconstruct/proc/do_a_flip()
+/obj/structure/disposalconstruct/proc/do_a_flip() as null
 	switch(ptype)
 		if(DISPOSAL_PIPE_JUNCTION)
 			set_ptype(DISPOSAL_PIPE_JUNCTION_FLIPPED)
@@ -155,7 +155,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 	update()
 
 // returns the type path of disposalpipe corresponding to this item dtype
-/obj/structure/disposalconstruct/proc/dpipetype()
+/obj/structure/disposalconstruct/proc/dpipetype() /*returns: path*/
 	switch(ptype)
 		if(DISPOSAL_PIPE_STRAIGHT,DISPOSAL_PIPE_CORNER)
 			return /obj/structure/disposalpipe/segment
@@ -202,7 +202,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 // attackby item
 // wrench: (un)anchor
 // weldingtool: convert to real pipe
-/obj/structure/disposalconstruct/proc/construction_name()
+/obj/structure/disposalconstruct/proc/construction_name() as text
 	var/nicetype = "pipe"
 	switch(ptype)
 		if(DISPOSAL_PIPE_BIN)
@@ -227,7 +227,7 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 			nicetype = "partial tagging pipe"
 	return nicetype
 
-/obj/structure/disposalconstruct/proc/wrench_used(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/nicetype = construction_name()
@@ -274,21 +274,21 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 	return OP_OK
 
 /// A segment is welded only on bare plating, and only once it is fastened to it.
-/obj/structure/disposalconstruct/proc/weld_refusal(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/weld_refusal(datum/act/op/A) as text
 	var/turf/T = read_once(loc)
 	if(!istype(T) || !read_once(T.is_plating()))
 		return "you can only attach the [read_once(construction_name())] if the floor plating is removed"
 	if(!read_once(anchored))
 		return "you need to attach it to the plating first"
 
-/obj/structure/disposalconstruct/proc/weld_started(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/weld_started(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	playsound(src, sounds_of(A.held).use, 100, TRUE)
 
-/obj/structure/disposalconstruct/proc/weld_begins(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/weld_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("Welding the [construction_name()] in place.")
 
-/obj/structure/disposalconstruct/proc/welder_act_tool_done(datum/act/op/A)
+/obj/structure/disposalconstruct/proc/welder_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/nicetype = construction_name()
 	var/ispipe = is_pipe()
@@ -329,11 +329,11 @@ MSG_DEF_SELF(disposalconstruct/unfasten_first, "you must unfasten the pipe befor
 		return 0
 
 // Helper procs for RCD
-/obj/structure/disposalconstruct/proc/is_pipe()
+/obj/structure/disposalconstruct/proc/is_pipe() as num
 	return (ptype != DISPOSAL_PIPE_BIN && ptype != DISPOSAL_PIPE_OUTLET && ptype != DISPOSAL_PIPE_CHUTE)
 
 //helper proc that makes sure you can place the construct (i.e no dense objects stacking)
-/obj/structure/disposalconstruct/proc/can_place()
+/obj/structure/disposalconstruct/proc/can_place() as num
 	if(is_pipe())
 		return TRUE
 

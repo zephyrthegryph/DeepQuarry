@@ -37,7 +37,9 @@ export function AlertModal(props) {
     widestLabel(
       buttons.map((button) => (large_buttons ? button.toUpperCase() : button)),
       23,
-    ) * buttons.length > windowWidth - 67;
+    ) *
+      buttons.length >
+      windowWidth - 67;
   const largeSpacing = isVerbose && large_buttons ? 20 : 15;
 
   // Dynamically sets window dimensions
@@ -79,7 +81,14 @@ export function AlertModal(props) {
   }
 
   return (
-    <Window fitPerOpen focusInput height={windowHeight} title={title} width={windowWidth}>
+    <Window
+      hideStatus
+      fitPerOpen
+      focusInput
+      height={windowHeight}
+      title={title}
+      width={windowWidth}
+    >
       {!!timeout && <Loader value={timeout} />}
       <Window.Content onKeyDown={keyDownHandler}>
         <Section fill>

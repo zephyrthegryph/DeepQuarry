@@ -160,6 +160,10 @@ pub trait SourceProvider {
         Ok(None)
     }
 
+    /// Optional ordered-pass hint for a run of active literal includes.
+    /// The pass still visits each directive in authored order.
+    fn prefetch_sources(&self, _paths: &[PathBuf]) {}
+
     /// Optional immutable lexical preparation of the same captured bytes that
     /// `read` returns. Directive interpretation and include selection stay ordered.
     fn prepared_source(

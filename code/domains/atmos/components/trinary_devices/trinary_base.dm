@@ -30,12 +30,12 @@
 	var/turf/T = get_turf(src)
 	if(!istype(T))
 		return
-	var/list/node_connects = get_node_connect_dirs()
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
 	add_underlay(T, node1, node_connects[1])
 	add_underlay(T, node2, node_connects[2])
 	add_underlay(T, node3, node_connects[3])
 
-/obj/machinery/atmospherics/trinary/hide(i)
+/obj/machinery/atmospherics/trinary/hide(i as num)
 	update_underlays()
 
 // Housekeeping and pipe network stuff below
@@ -51,7 +51,7 @@
 	if(node1 && node2 && node3)
 		return
 
-	var/list/node_connects = get_node_connect_dirs()
+	var/list/node_connects /*: list(num) */ = get_node_connect_dirs()
 
 	STANDARD_ATMOS_CHOOSE_NODE(1, node_connects[1])
 	STANDARD_ATMOS_CHOOSE_NODE(2, node_connects[2])
@@ -82,7 +82,7 @@
 	return 1
 
 /obj/machinery/atmospherics/trinary/return_network_air(datum/pipe_network/reference)
-	var/list/results = list()
+	var/list/results /*: list(/datum/gas_mixture) */ = list()
 
 	if(network1 == reference)
 		results += air1
@@ -101,7 +101,7 @@
 	if(network3 == reference)
 		atmos_air_set(src, nameof(air3), network_air)
 
-/obj/machinery/atmospherics/trinary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/obj/machinery/atmospherics/trinary/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num)
 	if(network1 == reference && air1 == network_air)
 		atmos_air_set(src, nameof(air1), detached_pipenet_air(network_air, 200, network_volume))
 	if(network2 == reference && air2 == network_air)
@@ -128,7 +128,7 @@
 
 // Trinary init_dir() logic in a separate proc so it can be referenced from "trinary-ish" places like T-Valves
 // TODO - Someday refactor those places under atmospherics/trinary
-/proc/get_initialize_directions_trinary(dir, mirrored = FALSE as num, tee = FALSE as num)
+/proc/get_initialize_directions_trinary(dir as num, mirrored = FALSE as num, tee = FALSE as num) as num
 	if(tee)
 		switch(dir)
 			if(NORTH)
@@ -161,7 +161,7 @@
 				return WEST|NORTH|EAST
 
 // Trinary get_node_connect_dirs() logic in a separate proc so it can be referenced from "trinary-ish" places like T-Valves
-/proc/get_node_connect_dirs_trinary(dir, mirrored = FALSE as num, tee = FALSE as num)
+/proc/get_node_connect_dirs_trinary(dir as num, mirrored = FALSE as num, tee = FALSE as num) as /list /*returns: list(num)*/
 	var/node1_connect
 	var/node2_connect
 	var/node3_connect

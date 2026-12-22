@@ -59,7 +59,7 @@
 	after(src, search_time, PROC_REF(passwall_found), with = list(user, hit_atom, our_turf, found_turf, total_cost))
 	return 1
 
-/obj/item/spell/passwall/proc/passwall_found(mob/living/user, atom/hit_atom, turf/our_turf, turf/found_turf, total_cost)
+/obj/item/spell/passwall/proc/passwall_found(mob/living/user, atom/hit_atom, turf/our_turf, turf/found_turf, total_cost as num) as num
 	if(QDELETED(user))
 		return
 	if(found_turf)

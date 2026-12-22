@@ -46,11 +46,11 @@ In short:
 /datum/universal_state/hell/OverlayAndAmbientSet()
 	after(src, 0, PROC_REF(relight_world))
 
-/datum/universal_state/hell/proc/relight_world()
+/datum/universal_state/hell/proc/relight_world() as null
 	for(var/turf/space/T in world)
 		OnTurfChange(T)
 
-/datum/universal_state/hell/proc/MiscSet()
+/datum/universal_state/hell/proc/MiscSet() as null
 	for(var/turf/simulated/floor/T in world)
 		if(!T.holy && prob(1))
 			new /obj/effect/gateway/active/cult(T)
@@ -59,7 +59,7 @@ In short:
 		if (!alm.broken_now())
 			alm.ex_act(2)
 
-/datum/universal_state/hell/proc/APCSet()
+/datum/universal_state/hell/proc/APCSet() as null
 	for (var/obj/machinery/power/apc/APC in REGISTRY_MEMBERS(REGISTRY_APCS))
 		if (!APC.broken_now() && !APC.is_critical)
 			key_set(APC, EMAG_EMAGGED, TRUE)

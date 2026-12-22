@@ -1,10 +1,10 @@
 /// Its setup hook (setup() in the carbon's CAPABILITIES).
-/mob/living/carbon/proc/alias_bloodstream()
+/mob/living/carbon/proc/alias_bloodstream() as null
 	// The bloodstream is the carbon's owned `reagents` (its reagents() in CAPABILITIES); `bloodstr` is a relation alias of it.
 	rel_set(src, nameof(bloodstr), reagents)
 
 /// Its species' language is its default when it has none (derives(), once at init).
-/mob/living/carbon/proc/species_default_language(target)
+/mob/living/carbon/proc/species_default_language(target) as /datum/language
 	if(!default_language && species_language)
 		return GLOB.all_languages[species_language]
 	return default_language
@@ -16,7 +16,7 @@
 	/// Biological time (clock_now(CLOCK_BIO), ds) of the germs stage's last roll, or null
 	/// before the first. Not 0: a biology clock can legitimately read 0 (stopped from the start).
 
-/mob/living/carbon/proc/life_germs(datum/seq_frame/life/F)
+/mob/living/carbon/proc/life_germs(datum/seq_frame/life/F) as null
 	// A 30% chance per Life cycle, charged for the biological time since the last roll (the
 	// stage idles and comes back on its rewake), so stasis stops the creep too.
 	var/now = clock_now(src, CLOCK_BIO)
@@ -34,7 +34,7 @@
 
 /// Lazy: germs creep up on the rewake; washing lowers them, and the next roll resumes the creep.
 
-/mob/living/carbon/proc/life_germs_rewake()
+/mob/living/carbon/proc/life_germs_rewake() as num
 	return germs() < GERM_LEVEL_AMBIENT ? GERM_RESAMPLE : 0
 
 
@@ -44,7 +44,7 @@
 	touching.clear_reagents()
 	..()
 /* Duplicated in our code
-/mob/living/carbon/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/carbon/Moved(atom/old_loc, direction as num, forced = FALSE)
 	. = ..()
 	if(src.nutrition && src.stat != 2)
 		adjust_nutrition(-DEFAULT_HUNGER_FACTOR / 10)
@@ -61,12 +61,12 @@
 /mob/living/carbon/gib()
 	for(var/mob/M in contents_of(src))
 		M.forceMove(src.loc)
-		for(var/mob/N in viewers(src, null))
+		for(var/mob/N in exterior_viewers(src, null))
 			if(N.client)
 				N.show_message(span_bolddanger("[M] bursts out of [src]!"), 2)
 	..()
 
-/mob/living/carbon/unarmed_touch(mob/living/M, stance = I_HELP)
+/mob/living/carbon/unarmed_touch(mob/living/M, stance = I_HELP as text)
 	if(STATE_GET(src, living_misc, touch_reaction_flags) & SPECIES_TRAIT_THORNS)
 		if(src != M)
 			if(istype(M,/mob/living))
@@ -92,7 +92,7 @@
 //the species' emp_sensitivity var needs to be greater than 0 for this to proc, and it defaults to 0 - shouldn't stack with prosthetics/fbps in most cases
 //higher sensitivity values incur additional effects, starting with confusion/blinding/knockdown and ending with increasing amounts of damage
 //the degree of damage and duration of effects can be tweaked up or down based on the species emp_dmg_mod and emp_stun_mod vars (default 1) on top of tuning the random ranges
-/mob/living/carbon/proc/species_emp_effects(datum/act/A)
+/mob/living/carbon/proc/species_emp_effects(datum/act/A) as null
 	if(!species)
 		return
 	var/datum/notice/hit/emp/N = A
@@ -146,7 +146,7 @@
 		if(species.emp_sensitivity & EMP_OXY_DMG)
 			add_oxygen_debt(rand(25-(severity*5),35-(severity*5)) * species.emp_dmg_mod, "EMP")
 
-/mob/living/carbon/electrocute_act(shock_damage, obj/source, siemens_coeff = 1.0, def_zone = null, stun = 1)
+/mob/living/carbon/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 1.0 as num, def_zone = null as text, stun = 1 as num)
 	if(in_godmode(src))
 		return 0
 	if(def_zone == BP_L_HAND || def_zone == BP_R_HAND) //Diona (And any other potential plant people) hands don't get shocked.
@@ -186,7 +186,7 @@
 
 	return shock_damage
 
-/mob/living/carbon/proc/help_shake_act(mob/living/carbon/M)
+/mob/living/carbon/proc/help_shake_act(mob/living/carbon/M) as null
 	if (!is_critical() || stat_value(src, STAT_ON_FIRE))
 		if(src == M && ishuman(src))
 			var/mob/living/carbon/human/H = src
@@ -194,7 +194,7 @@
 				MSG_OTHERS(span_notice("%U% examines %THEMSELVES%.")))
 
 			for(var/obj/item/organ/external/org in H.organs)
-				var/list/status = list()
+				var/list/status /*: list(text) */ = list()
 				var/brutedamage = org.get_trauma()
 				var/burndamage = org.get_burn()
 				//For reference, these will show up in game as:
@@ -297,7 +297,7 @@
 
 MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), span_warning("%U% tries to pat out %T%'s flames!"))
 
-/mob/living/carbon/proc/help_shake_act_carbon_done(datum/act/op/A)
+/mob/living/carbon/proc/help_shake_act_carbon_done(datum/act/op/A) as null
 	var/mob/living/carbon/M = A.actor
 	src.adjust_fire_stacks(-0.5)
 	if (prob(10) && (fire_stacks_of(M) <= 0))
@@ -313,20 +313,20 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 				MSG_OTHERS(span_warning("%U% successfully pats out %T%'s flames.")))
 			src.extinguish_mob()
 
-/mob/living/carbon/proc/eyecheck()
+/mob/living/carbon/proc/eyecheck() as num
 	return 0
 
-/mob/living/carbon/flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = FALSE, visual = FALSE, type = /atom/movable/screen/fullscreen/flash)
+/mob/living/carbon/flash_eyes(intensity = FLASH_PROTECTION_MODERATE as num, override_blindness_check = FALSE as num, affect_silicon = FALSE as num, visual = FALSE as num, type /*: path */ = /atom/movable/screen/fullscreen/flash)
 	if(eyecheck() < intensity || override_blindness_check)
 		return ..()
 
 // ++++ROCKDTBEN++++ MOB PROCS -- Ask me before touching.
 // Stop! ... Hammertime! ~Carn
 
-/mob/living/carbon/proc/getDNA()
+/mob/living/carbon/proc/getDNA() as /datum/dna
 	return dna
 
-/mob/living/carbon/proc/setDNA(datum/dna/newDNA)
+/mob/living/carbon/proc/setDNA(datum/dna/newDNA) as null
 	rel_set(src, nameof(dna), newDNA)
 
 // ++++ROCKDTBEN++++ MOB PROCS //END
@@ -343,12 +343,12 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 		return 1
 	return
 
-/mob/living/carbon/equipped_to_slot(obj/item/W, slot)
-	..()
+/mob/living/carbon/equipped_to_slot(obj/item/W, slot as text, mob/new_player/lobby = null)
+	..(W, slot, lobby)
 	if(slot == SLOT_ID_HANDCUFFED)
 		update_handcuffed()
 
-/mob/living/carbon/slot_vacated(slot_id, obj/item/I)
+/mob/living/carbon/slot_vacated(slot_id as text, obj/item/I)
 	..()
 	if(slot_id == SLOT_ID_HANDCUFFED)
 		update_handcuffed()
@@ -357,25 +357,14 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 			buckled.unbuckle_mob()
 
 //generates realistic-ish pulse output based on preset levels
-/mob/living/carbon/proc/get_pulse(method)	//method 0 is for hands, 1 is for machines, more accurate
-	var/temp = 0								//see setup.dm:694
-	switch(src.pulse)
-		if(PULSE_NONE)
-			return "0"
-		if(PULSE_SLOW)
-			temp = rand(40, 60)
-			return num2text(method ? temp : temp + rand(-10, 10))
-		if(PULSE_NORM)
-			temp = rand(60, 90)
-			return num2text(method ? temp : temp + rand(-10, 10))
-		if(PULSE_FAST)
-			temp = rand(90, 120)
-			return num2text(method ? temp : temp + rand(-10, 10))
-		if(PULSE_2FAST)
-			temp = rand(120, 160)
-			return num2text(method ? temp : temp + rand(-10, 10))
-		if(PULSE_THREADY)
-			return method ? ">250" : "extremely weak and fast, patient's artery feels like a thread"
+/mob/living/carbon/proc/get_pulse(method as num) as text
+	var/rate = body?.measured_pulse()
+	if(isnull(rate))
+		return "unavailable"
+	if(method == GETPULSE_HAND && rate)
+		return "about [max(1, round(rate / 5)) * 5] bpm"
+	return num2text(rate)
+
 //			output for machines^	^^^^^^^output for people^^^^^^^^^
 
 /mob/living/carbon/Bump(atom/A)
@@ -391,7 +380,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 /mob/living/carbon/cannot_use_vents()
 	return
 
-/mob/living/carbon/slip(slipped_on,stun_duration=8)
+/mob/living/carbon/slip(slipped_on as text,stun_duration=8 as num)
 	PUBLISH(src, carbon_slip, slipped_on = slipped_on, stun_duration = stun_duration)
 	if(src?.buckled_to())
 		return FALSE
@@ -417,17 +406,17 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 
 	return species.default_language ? GLOB.all_languages[species.default_language] : GLOB.all_languages[LANGUAGE_GIBBERISH]
 
-/mob/living/carbon/proc/should_have_organ(organ_check)
+/mob/living/carbon/proc/should_have_organ(organ_check as text) as num
 	return 0
 
-/mob/living/carbon/can_feel_pain(check_organ)
+/mob/living/carbon/can_feel_pain(check_organ /*: /obj/item/organ */)
 	if(!species)
 		return 0
 	if(HAS_SYNTHETIC_BIOLOGY(src))
 		return 0
 	return !(species.flags & NO_PAIN)
 
-/mob/living/carbon/proc/update_handcuffed()
+/mob/living/carbon/proc/update_handcuffed() as null
 	if(get_equipped_item(SLOT_ID_HANDCUFFED))
 		drop_l_hand()
 		drop_r_hand()
@@ -438,7 +427,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 	update_mob_action_buttons() //some of our action buttons might be unusable when we're handcuffed.
 
 // Clears blood overlays
-/mob/living/carbon/wash(clean_types)
+/mob/living/carbon/wash(clean_types as num)
 	. = ..()
 	if(get_equipped_item(SLOT_ID_HAND_R))
 		get_equipped_item(SLOT_ID_HAND_R).wash(clean_types)
@@ -504,7 +493,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 		if(get_equipped_item(SLOT_ID_MASK))						//if the mob is not human, it cleans the mask without asking for bitflags
 			get_equipped_item(SLOT_ID_MASK).wash(clean_types)
 
-/mob/living/carbon/proc/food_preference(allergen_type)
+/mob/living/carbon/proc/food_preference(allergen_type as num) as num
 	if(!species) // carbon/brains have no species
 		return FALSE
 
@@ -526,7 +515,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 /**
  * This proc is used to determine whether or not the mob can handle touching a burning object.
  */
-/mob/living/carbon/proc/can_touch_burning(atom/burning_atom, acid_power, acid_volume)
+/mob/living/carbon/proc/can_touch_burning(atom/burning_atom, acid_power, acid_volume) as num
 	// So people can take their own clothes off
 	if((burning_atom == src) || (burning_atom.loc == src))
 		return TRUE
@@ -541,7 +530,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 
 /// The cozy sleep music this carbon plays for itself (LK_COZY_LOOP, gone with it): made the first time it is started, so a carbon that never sleeps
 /// in a pod has none. `make`: create it when it does not exist yet.
-/mob/living/carbon/proc/cozy_loop(make = FALSE) as /datum/looping_sound/mob/cozyloop
+/mob/living/carbon/proc/cozy_loop(make = FALSE as num) as /datum/looping_sound/mob/cozyloop
 	var/datum/looping_sound/mob/cozyloop/loop = link_get(src, LK_COZY_LOOP)
 	if(!loop && make)
 		loop = new(src, FALSE)
@@ -549,7 +538,7 @@ MSG_DEF(pat_out/begin, span_warning("You try to pat out %T%'s flames! Hot!"), sp
 	return loop
 
 /// Starts (`on`) or stops the cozy sleep music.
-/mob/living/carbon/proc/cozy_music(on)
+/mob/living/carbon/proc/cozy_music(on as num) as null
 	if(on)
 		cozy_loop(TRUE)?.start()
 	else

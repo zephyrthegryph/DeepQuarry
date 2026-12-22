@@ -7,9 +7,9 @@
 	icon_screen = "generic"
 
 	var/screen = 0 as num				// the screen number:
-	var/list/servers	// the servers located by the computer
+	var/list/servers /* the servers located by the computer */ //: list(/obj/machinery/telecomms)
 	var/mob/lasteditor
-	var/list/viewingcode
+	var/list/viewingcode //: list(/mob)
 	var/obj/machinery/telecomms/server/SelectedServer
 	req_access = list(ACCESS_TCOMSAT)
 
@@ -22,7 +22,7 @@
 
 
 /// One half-second refresh of the IDE while someone is manning the keyboard.
-/obj/machinery/computer/telecomms/traffic/proc/update_ide_tick(datum/act/timer/A)
+/obj/machinery/computer/telecomms/traffic/proc/update_ide_tick(datum/act/timer/A) as null
 	if(!editingcode() || !editingcode().client)
 		pass_editor()
 		return
@@ -34,7 +34,7 @@
 		winset(editingcode(), "tcscode", "is-disabled=false")
 
 	// If the player's not manning the keyboard anymore, adjust everything
-	if( (!(editingcode() in range(1, src)) && !issilicon(editingcode())) || (!editingcode().check_current_machine(src) && !issilicon(editingcode())))
+	if( (!(editingcode() in exterior_range(1, src)) && !issilicon(editingcode())) || (!editingcode().check_current_machine(src) && !issilicon(editingcode())))
 		if(editingcode())
 			winshow(editingcode(), "Telecomms IDE", 0) // hide the window!
 		pass_editor()
@@ -50,7 +50,7 @@
 
 		for(var/mob/M in viewingcode)
 
-			if( (M.check_current_machine(src) && (M in view(1, src)) ) || issilicon(M))
+			if( (M.check_current_machine(src) && (M in exterior_seen(1, src)) ) || issilicon(M))
 				winset(M, "tcscode", "is-disabled=true")
 				winset(M, "tcscode", "text=\"[showcode]\"")
 			else
@@ -58,13 +58,13 @@
 				winshow(M, "Telecomms IDE", 0) // hide the window!
 
 /// dx_winget() callback: buffers the typer's text, if they are still the one typing.
-/obj/machinery/computer/telecomms/traffic/proc/ide_code_read(value, mob/typer)
+/obj/machinery/computer/telecomms/traffic/proc/ide_code_read(value, mob/typer) as null
 	if(editingcode() != typer)
 		return
 	storedcode = "[value]"
 
 /// The typer let go of the keyboard: a viewer (if any) takes over, else nobody is editing.
-/obj/machinery/computer/telecomms/traffic/proc/pass_editor()
+/obj/machinery/computer/telecomms/traffic/proc/pass_editor() as null
 	if(length(viewingcode) > 0)
 		rel_set(src, nameof(editingcode), DEFAULTPICK(viewingcode, null))
 		rel_remove(src, nameof(viewingcode), editingcode())
@@ -76,7 +76,7 @@
 // code/modules/admin/traffic_control_panel.dm).
 
 /// Access gate shared by the traffic console's actions.
-/obj/machinery/computer/telecomms/traffic/proc/traffic_access(mob/user)
+/obj/machinery/computer/telecomms/traffic/proc/traffic_access(mob/user) as num
 	add_fingerprint(user)
 	user.set_machine(src)
 	if(!src.allowed(user) && !emagged())
@@ -84,7 +84,7 @@
 		return FALSE
 	return TRUE
 
-/obj/machinery/computer/telecomms/traffic/proc/traffic_view_server(mob/user, id)
+/obj/machinery/computer/telecomms/traffic/proc/traffic_view_server(mob/user, id as text) as null
 	if(!traffic_access(user))
 		return
 	set_screen(1)
@@ -94,7 +94,7 @@
 			break
 	refresh_ui(src)
 
-/obj/machinery/computer/telecomms/traffic/proc/traffic_operation(mob/user, op)
+/obj/machinery/computer/telecomms/traffic/proc/traffic_operation(mob/user, op as text) as null
 	if(!traffic_access(user))
 		return
 	switch(op)
@@ -111,7 +111,7 @@
 				report("- FAILED: CANNOT PROBE WHEN BUFFER FULL -", "bad")
 
 			else
-				for(var/obj/machinery/telecomms/server/T in range(25, src))
+				for(var/obj/machinery/telecomms/server/T in exterior_range(25, src))
 					if(T.network == network)
 						rel_add(src, nameof(servers), T)
 
@@ -149,10 +149,10 @@
 
 	refresh_ui(src)
 
-/obj/machinery/computer/telecomms/traffic/proc/network_entered(datum/act/op/A)
+/obj/machinery/computer/telecomms/traffic/proc/network_entered(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/newnet = A.step_value("network")
-	if(newnet && ((user in range(1, src)) || (A.authority & AUTH_REMOTE_ACCESS)))
+	var/newnet = text_or_null(A.step_value("network"))
+	if(newnet && ((user in exterior_range(1, src)) || (A.authority & AUTH_REMOTE_ACCESS)))
 		if(length(newnet) > 15)
 			report("- FAILED: NETWORK TAG STRING TOO LENGTHY -", "bad")
 
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/machinery/computer/telecomms/traffic)
 	ref_many(nameof(servers))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/comm_traffic)))
 
-/obj/machinery/computer/telecomms/traffic/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/telecomms/traffic/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_EFFECTS_SPARKS4)
 	set_emagged(1)
@@ -208,8 +208,8 @@ CAPABILITIES(/obj/machinery/computer/telecomms/traffic)
 
 MSG_DEF_SELF(traffic/access_denied, "ACCESS DENIED.")
 
-/obj/machinery/computer/telecomms/traffic/proc/network_prompt_access(datum/act/op/A)
+/obj/machinery/computer/telecomms/traffic/proc/network_prompt_access(datum/act/op/A) /*returns: path*/
 	return (allowed(A.actor) || emagged()) ? null : MSG(traffic/access_denied)
 
-/obj/machinery/computer/telecomms/traffic/proc/network_prompt_default(datum/act/op/A)
+/obj/machinery/computer/telecomms/traffic/proc/network_prompt_default(datum/act/op/A) as text
 	return network

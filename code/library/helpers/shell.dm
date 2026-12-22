@@ -3,7 +3,7 @@
 #define SHELLEO_NAME "data/shelleo."
 #define SHELLEO_ERR ".err"
 #define SHELLEO_OUT ".out"
-/world/proc/shelleo(command)
+/world/proc/shelleo(command as text) as /list /*returns: list(num|text)*/
 	var/static/list/shelleo_ids = list()
 	var/stdout = ""
 	var/stderr = ""
@@ -11,7 +11,7 @@
 	var/shelleo_id
 	var/out_file = ""
 	var/err_file = ""
-	var/static/list/interpreters = list("[MS_WINDOWS]" = "cmd /c", "[UNIX]" = "sh -c")
+	var/static/list/interpreters /*: list(text = text) */ = list("[MS_WINDOWS]" = "cmd /c", "[UNIX]" = "sh -c")
 	var/interpreter = interpreters["[world.system_type]"]
 	if(interpreter)
 		for(var/seo_id in shelleo_ids)
@@ -43,7 +43,7 @@
 #undef SHELLEO_ERR
 #undef SHELLEO_OUT
 
-/proc/shell_url_scrub(url)
+/proc/shell_url_scrub(url as text) as text
 	var/static/regex/bad_chars_regex = regex("\[^#%&./:=?\\w]*", "g")
 	var/scrubbed_url = ""
 	var/bad_match = ""

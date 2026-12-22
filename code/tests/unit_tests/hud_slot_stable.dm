@@ -2,7 +2,7 @@
 // the slot objects, and none of those draws may leave a frame in which the box is gone or replaced (the player sees it as a flash).
 
 /// What a player sees of a slot object that matters for its box: the file, the state, whether it shows and how strongly.
-/proc/hud_slot_box(atom/movable/screen/inventory/slot)
+/proc/hud_slot_box(atom/movable/screen/inventory/slot) as text
 	return "[slot.icon]|[slot.icon_state]|[slot.alpha]|[slot.invisibility]|[slot.plane]|[slot.layer]|[islist(slot.color) ? "matrix" : slot.color]"
 
 /// Every slot object of `H`'s HUD, with its box signature in `box`: the box and its state may only be the slot's own ones.
@@ -10,7 +10,7 @@
 	var/list/boxes
 	var/list/valid_states
 
-/datum/unit_test/hud_slot_box_survives_interaction/proc/check(list/slots, step)
+/datum/unit_test/hud_slot_box_survives_interaction/proc/check(list/slots, step as text) as null
 	for(var/atom/movable/screen/inventory/slot as anything in slots)
 		var/now = hud_slot_box(slot)
 		var/list/was = boxes[slot]
@@ -20,7 +20,7 @@
 			TEST_FAIL("[slot.name] kept its box through [step]: [was["signature"]] became [now]")
 
 /// Runs the presentation drains one pass at a time, checking the boxes between every pass: an intermediate frame is a flash.
-/datum/unit_test/hud_slot_box_survives_interaction/proc/settle(list/slots, step)
+/datum/unit_test/hud_slot_box_survives_interaction/proc/settle(list/slots, step as text) as null
 	check(slots, "[step] (before the draws)")
 	for(var/pass in 1 to 6)
 		refresh_drain(null)
@@ -69,7 +69,7 @@
 
 /datum/unit_test/storage_hud_boxes_are_drawn_when_laid_out
 
-/datum/unit_test/storage_hud_boxes_are_drawn_when_laid_out/proc/pieces_drawn(obj/item/storage/bag, mob/viewer, step)
+/datum/unit_test/storage_hud_boxes_are_drawn_when_laid_out/proc/pieces_drawn(obj/item/storage/bag, mob/viewer, step as text) as /datum/cell_grid_view
 	var/datum/cell_grid_view/V = cell_grid_view_of(bag, viewer)
 	TEST_ASSERT(V, "the open bag has its window after [step]")
 	TEST_ASSERT(length(V.pieces) >= 1, "the bag shows a piece per stored item after [step]")

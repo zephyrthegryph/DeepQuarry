@@ -17,9 +17,9 @@
 	mode = null
 
 	//Used for logging people entering cryosleep and important items they are carrying.
-	var/list/frozen_crew
-	var/list/frozen_items
-	var/list/_admin_logs // _ so it shows first in VV
+	var/list/frozen_crew //: list(text)
+	var/list/frozen_items //: list(text)
+	var/list/_admin_logs /* _ so it shows first in VV */ //: list(text)
 
 	var/storage_type = "crewmembers" as text
 	var/storage_name = "Cryogenic Oversight Control" as text
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod/gateway)
 	storage_name = "Travel Oversight Control"
 	allow_items = 1
 
-/obj/machinery/computer/cryopod/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/cryopod/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -97,12 +97,12 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 
 /obj/machinery/computer/cryopod/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)|num|text) */ = list()
 
 	data["real_name"] = user.real_name
 	data["crew"] = (frozen_crew || list())
 
-	var/list/items = list()
+	var/list/items /*: list(text) */ = list()
 	if(allow_items)
 		for(var/F in frozen_items)
 			items.Add(F)
@@ -130,7 +130,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 
 //Cryopods themselves.
 /// The pod holds someone (the occupant slot's link/unlink publishes the slot key on the pod).
-/obj/machinery/cryopod/proc/cryopod_occupied()
+/obj/machinery/cryopod/proc/cryopod_occupied() as num
 	return slot_item(OCCUPANT_SLOT_CRYOPOD) ? TRUE : FALSE
 
 /obj/machinery/cryopod
@@ -152,8 +152,8 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	var/on_store_visible_message_1 = "hums and hisses as it moves" //We need two variables because byond doesn't let us have variables inside strings at compile-time.
 	var/on_store_visible_message_2 = "into storage." as text
 	var/announce_channel = "Common" as text
-	var/allow_occupant_types = list(/mob/living/carbon/human)
-	var/list/disallow_occupant_types
+	var/allow_occupant_types = list(/mob/living/carbon/human) //: list(path /mob/living)
+	var/list/disallow_occupant_types //: list(path)
 
 	var/time_till_despawn = 60 as num // Down to 1 minute to reflect respawn times. //Now 6 seconds. Mind the deciseconds.
 	var/time_entered = 0 as num // Used to keep track of the safe period.
@@ -243,13 +243,13 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 	name = "cryopod"
 	// The slot IS the occupant: read it with SLOT_ITEM(holder, slot_id).
 
-/obj/machinery/cryopod/proc/find_control_computer(urgent=0)
+/obj/machinery/cryopod/proc/find_control_computer(urgent=0 as num) as num
 	rel_clear(src, nameof(control_computer))
 
 	var/area/my_area = get_area(src)
 	rel_set(src, nameof(control_computer), locate_in_area(my_area, /obj/machinery/computer/cryopod))
 	if(!control_computer()) //Fallback to old method.
-		rel_set(src, nameof(control_computer), locate_in_list(range(6,src), /obj/machinery/computer/cryopod))
+		rel_set(src, nameof(control_computer), locate_in_list(exterior_range(6,src), /obj/machinery/computer/cryopod))
 
 	// Don't send messages unless we *need* the computer, and less than five minutes have passed since last time we messaged
 	if(!control_computer() && urgent && COOLDOWN_FINISHED(src, no_computer_message_cooldown))
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/machinery/computer/cryopod)
 
 	return control_computer() != null
 
-/obj/machinery/cryopod/proc/check_occupant_allowed(mob/M)
+/obj/machinery/cryopod/proc/check_occupant_allowed(mob/M) as num
 	var/correct_type = 0
 	for(var/type in allow_occupant_types)
 		if(istype(M, type))
@@ -288,7 +288,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	owns_one(nameof(announce), starts = /obj/item/radio/intercom, on_destroy = ON_DESTROY_CONTAINED)
 
 /// The despawn watch over an occupant: it stops once the pod is empty, and an occupant moving in starts it again (work_start() beside each time_entered stamp).
-/obj/machinery/cryopod/proc/work_step(datum/act/timer/A)
+/obj/machinery/cryopod/proc/work_step(datum/act/timer/A) as num
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 	if(!occupant)
 		return PROCESS_KILL
@@ -325,13 +325,13 @@ CAPABILITIES(/obj/machinery/cryopod)
 	return ..()
 
 /obj/machinery/cryopod/robot/door/gateway/despawn_occupant()
-	for(var/obj/machinery/gateway/G in range(1,src))
+	for(var/obj/machinery/gateway/G in exterior_range(1,src))
 		G.set_icon_state("off")
 	..()
 
 // This function can not be undone; do not call this unless you are sure
 // Also make sure there is a valid control computer
-/obj/machinery/cryopod/proc/despawn_occupant(mob/to_despawn)
+/obj/machinery/cryopod/proc/despawn_occupant(mob/to_despawn) as null
 
 	for(var/mob/M in to_despawn)
 		despawn_occupant(M)
@@ -371,7 +371,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 				O.forceMove(src)
 
 	//Delete all items not on the preservation list.
-	var/list/items = contents.Copy()
+	var/list/items /*: list(/atom) */ = contents.Copy()
 	items -= to_despawn // Don't delete the occupant
 	items -= announce // or the autosay radio.
 
@@ -479,7 +479,8 @@ CAPABILITIES(/obj/machinery/cryopod)
 		//Make an announcement and log the person entering storage.
 		var/obj/machinery/computer/cryopod/log_console = control_computer()
 		log_console.add_frozen_crew("[to_despawn.real_name], [to_despawn.mind.role_alt_title] - [stationtime2text()]") // strings
-		LAZYADD(log_console._admin_logs, "[key_name(to_despawn)] ([to_despawn.mind.role_alt_title]) at [stationtime2text()]")
+		var/log_line = "[key_name(to_despawn)] ([to_despawn.mind.role_alt_title]) at [stationtime2text()]"
+		LAZYADD(log_console._admin_logs, log_line)
 		log_and_message_admins("([to_despawn.mind.role_alt_title]) entered cryostorage.", to_despawn)
 
 		var/depart_announce = TRUE
@@ -509,13 +510,13 @@ CAPABILITIES(/obj/machinery/cryopod)
 	set_occupant(null)
 
 /// Requirement: the pod must be empty.
-/obj/machinery/cryopod/proc/can_take_occupant(datum/act/op/A)
+/obj/machinery/cryopod/proc/can_take_occupant(datum/act/op/A) as text
 	if(slot_occupant(OCCUPANT_SLOT_CRYOPOD))
 		return "it's in use"
 	return null
 
 /// Requirement for climbing in: null, or why the user can't.
-/obj/machinery/cryopod/proc/can_enter(datum/act/op/A)
+/obj/machinery/cryopod/proc/can_enter(datum/act/op/A) as text
 	var/mob/user = A.actor
 	if(!check_occupant_allowed(user))
 		return null // the effect declines silently
@@ -527,23 +528,23 @@ CAPABILITIES(/obj/machinery/cryopod)
 			return "you have other entities attached to yourself, remove them first"
 	return null
 
-/obj/machinery/cryopod/proc/interaction_eject(datum/act/op/A)
+/obj/machinery/cryopod/proc/interaction_eject(datum/act/op/A) as num
 	return eject_pod(A.actor)
 
 /// The occupant pressing a direction climbs out, as the eject would let them out.
-/obj/machinery/cryopod/relaymove(mob/user, direction)
+/obj/machinery/cryopod/relaymove(mob/user, direction as num)
 	if(user.stat || user != slot_item(OCCUPANT_SLOT_CRYOPOD))
 		return
 	log_game("CRYOPOD: [key_name(user)] climbed out of [src] ([x],[y],[z]) by moving")
 	eject_pod(user)
 
 /// Lets the occupant out (with whatever else ended up inside): the eject op's effect and the occupant's own way out.
-/obj/machinery/cryopod/proc/eject_pod(mob/user)
+/obj/machinery/cryopod/proc/eject_pod(mob/user) as num
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 	set_icon_state(base_icon_state)
 
 	//Eject any items that aren't meant to be in the pod. A copy: taking the occupant out of the pod's own contents list put them in nullspace.
-	var/list/items = contents.Copy()
+	var/list/items /*: list(/atom) */ = contents.Copy()
 	if(occupant) items -= occupant
 	if(announce) items -= announce
 
@@ -559,17 +560,17 @@ CAPABILITIES(/obj/machinery/cryopod)
 	name = initial(name)
 	return TRUE
 
-/obj/machinery/cryopod/proc/self_entry_allowed(datum/act/op/A)
+/obj/machinery/cryopod/proc/self_entry_allowed(datum/act/op/A) /*returns: path*/
 	return read_once(check_occupant_allowed(A.actor)) ? null : MSG(req_silent)
 
-/obj/machinery/cryopod/proc/self_entry_started(datum/act/op/A)
+/obj/machinery/cryopod/proc/self_entry_started(datum/act/op/A) as null
 	act_message(A.actor, src, others = "%U% [on_enter_visible_message] %T%.")
 
-/obj/machinery/cryopod/proc/interaction_enter(datum/act/op/A)
+/obj/machinery/cryopod/proc/interaction_enter(datum/act/op/A) as num
 	interaction_enter_timed_done(A.actor)
 	return TRUE
 
-/obj/machinery/cryopod/proc/interaction_enter_timed_done(mob/user)
+/obj/machinery/cryopod/proc/interaction_enter_timed_done(mob/user) as num
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 	if(!user || !user.client)
 		return TRUE
@@ -601,16 +602,16 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 /obj/machinery/cryopod/robot/door/gateway/self_entry_started(datum/act/op/A)
 	. = ..()
-	for(var/obj/machinery/gateway/G in range(1,src))
+	for(var/obj/machinery/gateway/G in exterior_range(1,src))
 		G.set_icon_state("on")
 	return .
 
-/obj/machinery/cryopod/robot/door/gateway/go_out(skip_move = FALSE)
+/obj/machinery/cryopod/robot/door/gateway/go_out(skip_move = FALSE as num)
 	..(skip_move)
-	for(var/obj/machinery/gateway/G in range(1,src))
+	for(var/obj/machinery/gateway/G in exterior_range(1,src))
 		G.set_icon_state("off")
 
-/obj/machinery/cryopod/proc/go_out(skip_move = FALSE)
+/obj/machinery/cryopod/proc/go_out(skip_move = FALSE as num) as null
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 
 	if(!occupant)
@@ -627,37 +628,37 @@ CAPABILITIES(/obj/machinery/cryopod)
 
 	return
 
-/obj/machinery/cryopod/proc/set_occupant(mob/new_occupant)
+/obj/machinery/cryopod/proc/set_occupant(mob/new_occupant) as null
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
 	name = initial(name)
 	if(occupant)
 		name = "[name] ([occupant])"
 
 /// The loader remains the actor; a live passenger answers the consent step.
-/obj/machinery/cryopod/proc/loading_passenger(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_passenger(datum/act/op/A) as /atom/movable
 	if(istype(A.held, /obj/item/grab))
 		var/obj/item/grab/G = A.held
 		return G.grab_target()
 	return ismob(A.dragged) ? A.dragged : null
 
-/obj/machinery/cryopod/proc/loading_passenger_allowed(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_passenger_allowed(datum/act/op/A) /*returns: path*/
 	var/mob/M = loading_passenger(A)
 	return M && !QDELETED(M) && read_once(check_occupant_allowed(M)) ? null : MSG(req_silent)
 
-/obj/machinery/cryopod/proc/loading_drag_adjacent(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_drag_adjacent(datum/act/op/A) /*returns: path*/
 	var/mob/M = loading_passenger(A)
 	return M && M.Adjacent(A.actor) ? null : MSG(req_silent)
 
-/obj/machinery/cryopod/proc/loading_needs_consent(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_needs_consent(datum/act/op/A) /*returns: num|/client*/
 	var/mob/M = loading_passenger(A)
 	return M && read_once(M.client)
 
-/obj/machinery/cryopod/proc/loading_message(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_message(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/M = loading_passenger(A)
 	if(M == A.actor)
 		return msg_text(null, "%U% [on_enter_visible_message] %T%.")
 	return msg_text(null, "%U% starts putting [M] into %T%.")
-/obj/machinery/cryopod/proc/go_in_finish(mob/M, mob/user)
+/obj/machinery/cryopod/proc/go_in_finish(mob/M, mob/user) as null
 	set_icon_state(occupied_icon_state)
 
 	to_chat(M, span_notice("[on_enter_occupant_message]"))
@@ -680,7 +681,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	//Despawning occurs when process() is called with an occupant without a client.
 	add_fingerprint(M)
 
-/obj/machinery/cryopod/proc/loading_done(datum/act/op/A)
+/obj/machinery/cryopod/proc/loading_done(datum/act/op/A) as null
 	var/mob/M = loading_passenger(A)
 	var/mob/user = A.actor
 	var/mob/occupant = src?.slot_item(OCCUPANT_SLOT_CRYOPOD)
@@ -731,7 +732,7 @@ CAPABILITIES(/obj/machinery/cryopod)
 	desc = "An interface between visitors and the residential oversight systems tasked with keeping track of all visitors in the residential district."
 */
 
-/obj/machinery/cryopod/proc/log_special_item(atom/movable/item,mob/to_despawn)
+/obj/machinery/cryopod/proc/log_special_item(atom/movable/item,mob/to_despawn) as null
 	ASSERT(item && to_despawn)
 
 	var/loaded_from_key

@@ -41,15 +41,15 @@ CAPABILITY_DEF(shadekin_dark, CAP_SHADEKIN_DARK, key = NONE)
 			when(req_self()), needs(req(TYPE_PROC_REF(/mob/living, ability_is_shadekin), because = MSG(shadekin_ability/not_shadekin))),
 			then(TYPE_PROC_REF(/mob/living, ability_clear_dark_maws))))
 
-/mob/living/proc/ability_dark_enough_for_maw(datum/act/op/A)
+/mob/living/proc/ability_dark_enough_for_maw(datum/act/op/A) /*returns: path*/
 	var/turf/T = get_turf(src)
 	return (!!T && watched(T, WATCH_LUM, list(0.5)) == 0) ? null : /datum/msg/req_failed
 
-/mob/living/proc/ability_can_afford_20(datum/act/op/A)
+/mob/living/proc/ability_can_afford_20(datum/act/op/A) /*returns: path*/
 	var/datum/shadekin/SK = get_shadekin_state()
 	return (!!SK && SK.shadekin_get_energy() >= 20) ? null : /datum/msg/req_failed
 
-/mob/living/proc/ability_dark_maw(datum/act/op/A)
+/mob/living/proc/ability_dark_maw(datum/act/op/A) as num
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return OP_FAILED
@@ -60,7 +60,7 @@ CAPABILITY_DEF(shadekin_dark, CAP_SHADEKIN_DARK, key = NONE)
 	SK.shadekin_adjust_energy(-20)
 	return OP_OK
 
-/mob/living/proc/ability_clear_dark_maws(datum/act/op/A)
+/mob/living/proc/ability_clear_dark_maws(datum/act/op/A) as num
 	var/datum/shadekin/SK = get_shadekin_state()
 	if(!SK)
 		return OP_FAILED
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 /obj/effect/abstract/dark_maw/var/trigger_now = FALSE as num
 
 /// One constructor-completion job preserves binding, light refusal and the immediate target decision.
-/obj/effect/abstract/dark_maw/proc/place_dark_maw()
+/obj/effect/abstract/dark_maw/proc/place_dark_maw() as null
 	var/mob/user = maw_user
 	if(!isturf(loc))
 		spent(src)
@@ -133,11 +133,11 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 		set_armed(TRUE)
 
 ///Called when we get a signal that our owner is being qdel'd
-/obj/effect/abstract/dark_maw/proc/drop_everything_and_delete(datum/act/notice/A)
+/obj/effect/abstract/dark_maw/proc/drop_everything_and_delete(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	spent(src)
 
-/obj/effect/abstract/dark_maw/Crossed(O)
+/obj/effect/abstract/dark_maw/Crossed(O /*: /mob/living */)
 	. = ..()
 	if(!isliving(O))
 		return
@@ -147,12 +147,12 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 	if(!L.is_incorporeal() && (!owner() || L != owner()))
 		triggered_by(L)
 
-/obj/effect/abstract/dark_maw/proc/dark_maw_step(datum/act/timer/A)
+/obj/effect/abstract/dark_maw/proc/dark_maw_step(datum/act/timer/A) as null
 	var/turf/T = get_turf(src)
 	if(!istype(T) || T.get_lumcount() >= 0.5)
 		dispel()
 
-/obj/effect/abstract/dark_maw/proc/dispel()
+/obj/effect/abstract/dark_maw/proc/dispel() as null
 	if(icon_state == "dark_maw_waiting")
 		visible_message(span_notice("A set of shadowy lines flickers away in the light."))
 	else
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 	set_icon_state("dark_maw_used")
 	spent(src)
 
-/obj/effect/abstract/dark_maw/proc/triggered_by(mob/living/L, triggered_instantly = 0)
+/obj/effect/abstract/dark_maw/proc/triggered_by(mob/living/L, triggered_instantly = 0 as num) as null
 	set_armed(FALSE)
 	set_icon_state("dark_maw_used")
 	flick("dark_maw_tr", src)
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 		to_chat(owner(), span_warning("A dark maw you deployed has triggered!"))
 	after(src, 1 SECOND, PROC_REF(do_trigger), with = list(L), keeps_dead = TRUE)
 
-/obj/effect/abstract/dark_maw/proc/do_trigger(mob/living/L)
+/obj/effect/abstract/dark_maw/proc/do_trigger(mob/living/L) as null
 	var/will_vore = 1
 
 	if(!(target() in owner()) || !can_phase_vore(owner(), L, TRUE))
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/effect/abstract/dark_maw)
 CAPABILITIES(/obj/effect/energy_net/dark)
 	every(2 SECONDS, then(PROC_REF(dark_net_step)))
 
-/obj/effect/energy_net/dark/proc/dark_net_step(datum/act/A)
+/obj/effect/energy_net/dark/proc/dark_net_step(datum/act/A) as null
 	var/turf/T = get_turf(src)
 	if(!istype(T) || T.get_lumcount() >= 0.6)
 		visible_message(span_notice("The tangle of dark tendrils fades away in the light."))
@@ -235,7 +235,7 @@ CAPABILITIES(/obj/effect/energy_net/dark)
 	return target || vore_selected_of(owner())
 
 /// Setup: the maw keeps the belly its shadekin had selected when it opened (target() falls back to the current one until then).
-/obj/effect/abstract/dark_maw/proc/aim_at_owner_belly()
+/obj/effect/abstract/dark_maw/proc/aim_at_owner_belly() as null
 	var/obj/belly/B = vore_selected_of(owner())
 	if(B)
 		rel_set(src, nameof(target), B)

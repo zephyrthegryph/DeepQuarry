@@ -86,7 +86,7 @@
 	..()
 	after(src, 0.1 SECONDS, PROC_REF(forget_current_map_destination)) // BYOND shenanigans means using_map is not initialized yet.  Wait a tick.
 
-/datum/lore/organization/tsc/nanotrasen/proc/forget_current_map_destination()
+/datum/lore/organization/tsc/nanotrasen/proc/forget_current_map_destination() as null
 	// Get rid of the current map from the list, so ships flying in don't say they're coming to the current map.
 	var/string_to_test = "[using_map.station_name] in [using_map.starsys_name]"
 	if(string_to_test in destination_names)

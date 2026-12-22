@@ -5,16 +5,16 @@
 	desc = "plain"
 	icon_state = "plain"
 	/// What the init code saw: the row is applied before it runs.
-	var/name_at_init
+	var/name_at_init //: text|null
 
 CAPABILITIES(/obj/item/fixture_variants_probe)
 	variants(nameof(variant), PROC_REF(variant_table))
 
-/obj/item/fixture_variants_probe/Initialize(mapload)
+/obj/item/fixture_variants_probe/Initialize(mapload as num)
 	. = ..()
 	name_at_init = name
 
-/obj/item/fixture_variants_probe/proc/variant_table()
+/obj/item/fixture_variants_probe/proc/variant_table() as /list
 	var/static/list/rows = list(
 		"red" = list("name" = "red probe", "icon_state" = "probe_red"),
 		"blank" = list("name" = "", "desc" = "blank probe"),

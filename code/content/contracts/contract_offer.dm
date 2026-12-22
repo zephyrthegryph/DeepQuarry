@@ -3,18 +3,18 @@
 /// no timers, requirements, physical supplies, or event subscriptions exist
 /// until the lifecycle engine admits them.
 /datum/contract_offer_candidate
-	var/id
-	var/definition_id
-	var/offer_key
-	var/board_key
-	var/offer_kind
-	var/reason
+	var/id //: num|text|null
+	var/definition_id //: text|null
+	var/offer_key //: text|null
+	var/board_key //: text|null
+	var/offer_kind //: text|null
+	var/reason //: text|null
 	var/created_at = 0 as num
 	COOLDOWN_DECLARE(expires_at)
 	var/priority = 50 as num
-	var/list/context
+	var/list/context //: list(text = json)
 
-/datum/contract_offer_candidate/New(_id, _definition_id, _offer_key, _board_key, _offer_kind, _reason, list/_context, _expires_at, _priority)
+/datum/contract_offer_candidate/New(_id as num|text, _definition_id as text, _offer_key as text, _board_key as text, _offer_kind as text, _reason as text, list/_context, _expires_at as num, _priority as num)
 	. = ..()
 	id = _id
 	definition_id = _definition_id
@@ -29,14 +29,14 @@
 
 /datum/contract_lifecycle_entry
 	var/time = 0 as num
-	var/action
-	var/contract_id
-	var/definition_id
-	var/offer_key
-	var/board_key
-	var/reason
+	var/action //: text|null
+	var/contract_id //: text|null
+	var/definition_id //: text|null
+	var/offer_key //: text|null
+	var/board_key //: text|null
+	var/reason //: text|null
 
-/datum/contract_lifecycle_entry/New(_action, _contract_id, _definition_id, _offer_key, _board_key, _reason)
+/datum/contract_lifecycle_entry/New(_action as text, _contract_id as text, _definition_id as text, _offer_key as text, _board_key as text, _reason as text)
 	. = ..()
 	STAMP(src, time, CLOCK_WORLD)
 	action = _action

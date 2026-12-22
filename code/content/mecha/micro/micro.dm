@@ -6,7 +6,7 @@
 	step_energy_drain = 2 // They're light and small. A compact is gonna get better MPG than a truck.
 	var/melee_cooldown = 10 as num
 	var/melee_can_hit = 1 as num
-	var/static/list/destroyable_obj = list(/obj/mecha, /obj/structure/window, /obj/structure/grille, /turf/simulated/wall)
+	var/static/list/destroyable_obj = list(/obj/mecha, /obj/structure/window, /obj/structure/grille, /turf/simulated/wall) //: list(path)
 	internal_damage_threshold = 50
 	maint_access = 0
 	max_hull_equip = 1
@@ -22,7 +22,7 @@
 
 /obj/mecha/micro/melee_action(target as obj|mob|turf)
 	if(mech_body_plan().has_affliction(src, MECHA_INT_CONTROL_LOST))
-		target = safepick(oview(1,src))
+		target = safepick(exterior_oview(1,src))
 	if(!melee_can_hit || !istype(target, /atom)) return
 	if(isliving(target))
 		var/mob/living/M = target
@@ -94,12 +94,12 @@
 
 // override move/turn procs so they play more appropriate sounds. Placeholder sounds for now, but mechmove04 at least sounds like tracks for the poleat.
 
-/obj/mecha/micro/mechturn(direction)
+/obj/mecha/micro/mechturn(direction as num)
 	set_dir(direction)
 	play_sfx(src, SFX_MECHA_MECHMOVE03)
 	return 1
 
-/obj/mecha/micro/mechstep(direction)
+/obj/mecha/micro/mechstep(direction as num)
 	var/result = step(src,direction)
 	if(result)
 		play_sfx(src, SFX_MECHA_MECHMOVE04)
@@ -114,5 +114,5 @@
 /obj/effect/decal/mecha_wreckage/micro
 	icon = 'icons/mecha/micro.dmi'
 
-/obj/mecha/micro/proc/reset_melee()
+/obj/mecha/micro/proc/reset_melee() as null
 	melee_can_hit = 1

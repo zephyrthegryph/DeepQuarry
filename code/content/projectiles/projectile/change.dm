@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/projectile/change)
 /obj/item/projectile/change/on_hit(atom/change)
 	wabbajack(change)
 
-/obj/item/projectile/change/proc/wabbajack(mob/M)
+/obj/item/projectile/change/proc/wabbajack(mob/M) as null
 	if(isliving(M) && M.stat != DEAD)
 		if(M.transforming)
 			return
@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/projectile/change)
 
 		var/mob/living/new_mob
 
-		var/options = list("robot", "slime")
+		var/list/options = list("robot", "slime")
 		for(var/t in GLOB.all_species)
 			options += t
 		if(ishuman(M))

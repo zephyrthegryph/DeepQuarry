@@ -6,7 +6,7 @@
 // chemical it makes: the product is whichever chemical has the structure the process ends in, and where none has, it is organic residue.
 
 /// The element each ion gives up when it is electrolysed or displaced.
-GLOBAL_LIST_INIT(chem_ion_elements, list(
+GLOBAL_LIST_INIT(chem_ion_elements, list( //: list(text = text)
 	CHEM_ION_HYDROGEN = REAGENT_ID_HYDROGEN,
 	CHEM_ION_SODIUM = REAGENT_ID_SODIUM,
 	CHEM_ION_POTASSIUM = REAGENT_ID_POTASSIUM,
@@ -19,7 +19,7 @@ GLOBAL_LIST_INIT(chem_ion_elements, list(
 ))
 
 /// How reactive a metal is (a more reactive metal takes the place of a less reactive one in a salt, never the other way: no displacement is its own reverse).
-GLOBAL_LIST_INIT(chem_metal_reactivity, list(
+GLOBAL_LIST_INIT(chem_metal_reactivity, list( //: list(text = num)
 	CHEM_ION_POTASSIUM = 6,
 	CHEM_ION_SODIUM = 5,
 	CHEM_ION_LITHIUM = 4,
@@ -29,23 +29,23 @@ GLOBAL_LIST_INIT(chem_metal_reactivity, list(
 ))
 
 /// A band by class (the class table of code/content/reagents/reactions/reaction_temperatures.dm), for a variant that runs in another class than its process.
-/proc/chem_band_of(class)
+/proc/chem_band_of(class as text) as /list /*returns: list(num)*/
 	return GLOB.reaction_temperature_classes[class]
 
 /// How many of this group the structure has.
-/proc/chem_group_count(datum/chem_structure/S, group)
+/proc/chem_group_count(datum/chem_structure/S, group as text) as num
 	return S.count_of(S.groups, group)
 
 /// Is this a salicylic-acid shape: one ring with a hydroxyl and a carboxyl and nothing else?
-/proc/chem_is_hydroxy_ring_acid(datum/chem_structure/S)
+/proc/chem_is_hydroxy_ring_acid(datum/chem_structure/S) as num
 	return length(S.cores) == 1 && S.has_core(CHEM_CORE_RING) && length(S.groups) == 2 && S.has_group(CHEM_GROUP_HYDROXYL) && S.has_group(CHEM_GROUP_CARBOXYL) && !length(S.links)
 
 /// Is this a phenol shape: one ring with a hydroxyl and nothing else?
-/proc/chem_is_hydroxy_ring(datum/chem_structure/S)
+/proc/chem_is_hydroxy_ring(datum/chem_structure/S) as num
 	return length(S.cores) == 1 && S.has_core(CHEM_CORE_RING) && length(S.groups) == 1 && S.has_group(CHEM_GROUP_HYDROXYL) && !length(S.links)
 
 /// Is this a bare pyridine or nicotine: one or two nitrogen rings and nothing else?
-/proc/chem_is_bare_nitrogen_ring(datum/chem_structure/S)
+/proc/chem_is_bare_nitrogen_ring(datum/chem_structure/S) as num
 	if(!length(S.cores) || length(S.cores) > 2 || length(S.groups) || length(S.links))
 		return FALSE
 	for(var/core in S.cores)
@@ -54,23 +54,23 @@ GLOBAL_LIST_INIT(chem_metal_reactivity, list(
 	return TRUE
 
 /// Is this a bare amino acid: the amino core with an amine and a carboxyl?
-/proc/chem_is_amino_acid(datum/chem_structure/S)
+/proc/chem_is_amino_acid(datum/chem_structure/S) as num
 	return length(S.cores) == 1 && S.has_core(CHEM_CORE_AMINO) && length(S.groups) == 2 && S.has_group(CHEM_GROUP_AMINE) && S.has_group(CHEM_GROUP_CARBOXYL) && !length(S.links)
 
 /// Is this a glycol: one short chain with two hydroxyls?
-/proc/chem_is_glycol(datum/chem_structure/S)
+/proc/chem_is_glycol(datum/chem_structure/S) as num
 	return length(S.cores) == 1 && S.has_core(CHEM_CORE_SHORT_CHAIN) && length(S.groups) == 2 && chem_group_count(S, CHEM_GROUP_HYDROXYL) == 2 && !length(S.links)
 
 /// The kinds a clean no-solid-catalyst variant runs on.
-GLOBAL_LIST_INIT(chem_kinds_uncatalysed, list(CHEM_CATALYST_NONE, CHEM_CATALYST_SOLID_METAL))
+GLOBAL_LIST_INIT(chem_kinds_uncatalysed, list(CHEM_CATALYST_NONE, CHEM_CATALYST_SOLID_METAL)) //: list(text)
 
 /// What a fermentation, a displacement and an electrolysis always leave: contaminant id => units per unit of product (shared, read-only).
-GLOBAL_LIST_INIT(chem_fallout_ferment, list(REAGENT_ID_CONTAMINANT_METHANOL = 0.03))
-GLOBAL_LIST_INIT(chem_fallout_displace, list(REAGENT_ID_CONTAMINANT_HEAVY_METAL = 0.05))
-GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_METAL = 0.02))
+GLOBAL_LIST_INIT(chem_fallout_ferment, list(REAGENT_ID_CONTAMINANT_METHANOL = 0.03)) //: list(text = num)
+GLOBAL_LIST_INIT(chem_fallout_displace, list(REAGENT_ID_CONTAMINANT_HEAVY_METAL = 0.05)) //: list(text = num)
+GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_METAL = 0.02)) //: list(text = num)
 
 /// Is this id a contaminant (never an anchor of the processes that make elements and salts)?
-/proc/chem_is_contaminant_id(datum/chem_gen/G, id)
+/proc/chem_is_contaminant_id(datum/chem_gen/G, id as text) as num
 	return istype(G.reagents[id], /datum/reagent/contaminant)
 
 // ---- oxidise ----
@@ -82,7 +82,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_NONE, CHEM_CATALYST_SOLID_METAL, CHEM_CATALYST_ENZYME)
 	band_class = REACTION_TEMP_HOT
 
-/datum/chem_process/oxidise/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/oxidise/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -114,7 +114,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_CARBOXYL)), list(REAGENT_ID_OXYGEN = 1), null, null, GLOB.chem_kinds_uncatalysed)
 		. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_HYDROXYL)), list(REAGENT_ID_OXYGEN = 1), null, null, list(CHEM_CATALYST_ENZYME))
 
-/datum/chem_process/oxidise/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/oxidise/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(kind == CHEM_CATALYST_NONE && temperature >= T0C + 80)
 		return list(REAGENT_ID_CONTAMINANT_PEROXIDE = 0.03)
 	return list()
@@ -128,7 +128,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_SOLID_METAL, CHEM_CATALYST_NONE)
 	band_class = REACTION_TEMP_HOT
 
-/datum/chem_process/reduce/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/reduce/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -159,7 +159,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_NONE)
 	band_class = REACTION_TEMP_WARM
 
-/datum/chem_process/halogenate/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/halogenate/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -173,7 +173,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_HALIDE)), list(REAGENT_ID_CHLORINE = 1), list(REAGENT_ID_HYDROCHLORIC = 1))
 		. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_HALIDE)), list(REAGENT_ID_FLUORINE = 1), list(REAGENT_ID_CONTAMINANT_ACID_RESIDUE = 1))
 
-/datum/chem_process/halogenate/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/halogenate/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(S && chem_has_ring(S) && S.has_group(CHEM_GROUP_HYDROXYL) && temperature >= T0C + 110)
 		return list(REAGENT_ID_CONTAMINANT_DIOXIN = 0.04)
 	return list()
@@ -187,13 +187,13 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_ACID)
 	band_class = REACTION_TEMP_HOT
 
-/datum/chem_process/nitrate/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/nitrate/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic() || length(S.groups) >= CHEM_GROUPS_MAX || S.has_group(CHEM_GROUP_NITRO))
 		return
 	. += chem_variant(list(substrate_id), list(S.with_group(CHEM_GROUP_NITRO)), list(REAGENT_ID_NITRICACID = 1), list(REAGENT_ID_WATER = 1))
 
-/datum/chem_process/nitrate/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/nitrate/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(S && S.has_group(CHEM_GROUP_AMINE))
 		return list(REAGENT_ID_CONTAMINANT_NITROSAMINE = 0.05)
 	return list()
@@ -208,7 +208,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	band_class = REACTION_TEMP_WARM
 	rank = 10
 
-/datum/chem_process/substitute/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/substitute/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -235,7 +235,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_ENZYME, CHEM_CATALYST_NONE)
 	band_class = REACTION_TEMP_HOT
 
-/datum/chem_process/phosphorylate/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/phosphorylate/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic() || !S.has_group(CHEM_GROUP_HYDROXYL) || length(S.groups) >= CHEM_GROUPS_MAX || S.has_group(CHEM_GROUP_PHOSPHATE))
 		return
@@ -256,7 +256,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	// cooks the rest (a hot plate stops at 300 C).
 	band = list(T0C + 200, T0C + 220, T0C + 260, T0C + 300)
 
-/datum/chem_process/decarboxylate/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/decarboxylate/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic())
 		return
@@ -266,7 +266,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	if(T && !chem_is_bare_nitrogen_ring(T))
 		. += chem_variant(list(substrate_id), list(T)) // a pyridine or nicotine acid does not lose its carboxyl again: that would undo the oxidation that made it
 
-/datum/chem_process/decarboxylate/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/decarboxylate/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(kind == CHEM_CATALYST_NONE)
 		return list(REAGENT_ID_CONTAMINANT_TAR = 0.05)
 	return list()
@@ -285,7 +285,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 /datum/chem_process/condense/declare()
 	band = list(T0C + 70, T0C + 90, T0C + 130, T0C + 200)
 
-/datum/chem_process/condense/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/condense/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_organic() || !S.has_group(CHEM_GROUP_CARBOXYL))
 		return
@@ -305,13 +305,13 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 			// Two chains that each carry an amine and a carboxyl join the same way from either end: only the one that goes on in the alphabet is written.
 			if(link == CHEM_LINK_AMIDE && partner_id < substrate_id && P.has_group(CHEM_GROUP_CARBOXYL) && S.has_group(CHEM_GROUP_AMINE))
 				continue
-			var/list/cores = S.cores + P.cores
-			var/list/groups = S.groups.Copy()
+			var/list/cores /*: list(text) */ = S.cores + P.cores
+			var/list/groups /*: list(text) */ = S.groups.Copy()
 			groups -= CHEM_GROUP_CARBOXYL
-			var/list/partner_groups = P.groups.Copy()
+			var/list/partner_groups /*: list(text) */ = P.groups.Copy()
 			partner_groups -= consumed
 			groups += partner_groups
-			var/list/joined_links = S.links + P.links
+			var/list/joined_links /*: list(text) */ = S.links + P.links
 			joined_links += link
 			var/datum/chem_structure/joined = chem_structure_make(cores, groups, joined_links, P.cation, null)
 			if(link == CHEM_LINK_AMIDE)
@@ -320,7 +320,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 			else
 				. += chem_variant(list(substrate_id, partner_id), list(joined), null, list(REAGENT_ID_WATER = 1))
 
-/datum/chem_process/condense/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/condense/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(S && chem_has_ring(S) && temperature >= T0C + 95)
 		return list(REAGENT_ID_CONTAMINANT_PLASTICISER = 0.04)
 	return list()
@@ -337,22 +337,22 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 /datum/chem_process/hydrolyse/declare()
 	band = list(T0C + 5, T0C + 20, T0C + 45, T0C + 60)
 
-/datum/chem_process/hydrolyse/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/hydrolyse/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!(CHEM_LINK_ESTER in S.links) && !(CHEM_LINK_AMIDE in S.links))
 		return
 	// A venom chain (two venom cores joined by an amide: carpotoxin, spidertoxin) is cut part way by an enzyme only: the acid end is oceanic cure, the amine end is waste.
 	if(length(S.cores) == 2 && S.has_core(CHEM_CORE_VENOM) && S.cores[1] == S.cores[2] && length(S.links) == 1 && (CHEM_LINK_AMIDE in S.links))
-		var/list/tail_groups = S.groups.Copy()
+		var/list/tail_groups /*: list(text) */ = S.groups.Copy()
 		tail_groups += CHEM_GROUP_AMINE
 		var/datum/chem_variant/cut = chem_variant(list(substrate_id), list(chem_structure_make(list(CHEM_CORE_VENOM), list(CHEM_GROUP_CARBOXYL)), chem_structure_make(list(CHEM_CORE_VENOM), tail_groups)), list(REAGENT_ID_WATER = 1), null, null, list(CHEM_CATALYST_ENZYME))
 		. += cut
 		return
-	var/list/pairs = G.condensed[S.key]
+	var/list/pairs /*: list(text) */ = G.condensed[S.key]
 	if(!length(pairs))
 		. += chem_variant(list(substrate_id), list(chem_nothing()), list(REAGENT_ID_WATER = 1))
 		return
-	var/list/seen = list()
+	var/list/seen /*: list(text) */ = list()
 	for(var/list/pair as anything in pairs)
 		var/list/halves = list(pair[1], pair[2])
 		sortTim(halves, GLOBAL_PROC_REF(cmp_text_asc))
@@ -370,13 +370,13 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	desc = "An enzyme turns a sugar ring into a short chain (the carbon dioxide is lost). It leaves a trace of methanol."
 	kinds = list(CHEM_CATALYST_ENZYME)
 
-/datum/chem_process/ferment/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/ferment/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	var/datum/chem_structure/T = S.swap_core(CHEM_CORE_SUGAR_RING, CHEM_CORE_SHORT_CHAIN)
 	if(T)
 		. += chem_variant(list(substrate_id), list(T))
 
-/datum/chem_process/ferment/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/ferment/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	return GLOB.chem_fallout_ferment
 
 // ---- crack ----
@@ -388,13 +388,13 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	kinds = list(CHEM_CATALYST_NONE, CHEM_CATALYST_SOLID_ACID, CHEM_CATALYST_SOLID_REFRACTORY)
 	band_class = REACTION_TEMP_VIOLENT
 
-/datum/chem_process/crack/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/crack/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	var/datum/chem_structure/T = S.swap_core(CHEM_CORE_LONG_CHAIN, CHEM_CORE_SHORT_CHAIN)
 	if(T)
 		. += chem_variant(list(substrate_id), list(T))
 
-/datum/chem_process/crack/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/crack/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	return list(REAGENT_ID_CONTAMINANT_TAR = (kind == CHEM_CATALYST_NONE ? 0.1 : (kind == CHEM_CATALYST_SOLID_REFRACTORY ? 0.015 : 0.03)))
 
 // ---- neutralise ----
@@ -409,19 +409,19 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	fixed_band = TRUE
 	residue_id = REAGENT_ID_CONTAMINANT_SALTS
 
-/datum/chem_process/neutralise/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/neutralise/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_acid())
 		return
 	// Silica is the acid that is hardest to move: it wants the base hot.
-	var/list/silica_band = S.anion == CHEM_ION_SILICATE ? chem_band_of(REACTION_TEMP_HOT) : null
+	var/list/silica_band /*: list(num) */ = S.anion == CHEM_ION_SILICATE ? chem_band_of(REACTION_TEMP_HOT) : null
 	for(var/base_id in G.ids)
 		var/datum/chem_structure/B = G.structures[base_id]
 		if(!B.is_base() || (chem_is_contaminant_id(G, base_id) && !B.is_ionic()))
 			continue // an organic contaminant (nitrosamine) is no base a chemist can quench it with
 		if(!B.is_ionic() && !(base_id in GLOB.chem_building_blocks))
 			continue // a finished amine is not spent by the acid its own making frees: the group clashes deal with an acid group and an amine
-		var/list/byproducts = (B.anion == CHEM_ION_HYDROXIDE || B.anion == CHEM_ION_CARBONATE) ? list(REAGENT_ID_WATER = 1) : null
+		var/list/byproducts /*: list(text = num) */ = (B.anion == CHEM_ION_HYDROXIDE || B.anion == CHEM_ION_CARBONATE) ? list(REAGENT_ID_WATER = 1) : null
 		var/datum/chem_structure/salt = B.is_ionic() ? chem_structure_make(null, null, null, B.cation, S.anion) : chem_nothing()
 		. += chem_variant(list(substrate_id, base_id), list(salt), null, byproducts, null, null, null, silica_band)
 	// An acid on a silicate sets the silanol free (a siloxane with a hydroxyl) and leaves the acid's salt.
@@ -443,7 +443,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	fixed_band = TRUE
 	residue_routes = FALSE
 
-/datum/chem_process/displace/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/displace/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = binds(substrate_id, S, G)
 	if(chem_is_contaminant_id(G, substrate_id))
 		return
@@ -466,7 +466,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		. += chem_variant(list(substrate_id, metal_id), list(salt, freed))
 
 /// A metal binds to an organic out of a salt (an acid residue is left) or a base (water): where the organometallic is a chemical that exists.
-/datum/chem_process/displace/proc/binds(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/displace/proc/binds(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(!S.is_organic() || chem_is_contaminant_id(G, substrate_id) || S.has_group(CHEM_GROUP_METAL_CENTRE) || !length(S.groups) || length(S.groups) >= CHEM_GROUPS_MAX)
 		return
@@ -477,11 +477,11 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		var/datum/chem_structure/bound = S.with_metal(M.cation)
 		if(!bound || !chem_structure_match(bound))
 			continue
-		var/list/leaves = M.is_base() ? list(REAGENT_ID_WATER = 1) : list(REAGENT_ID_CONTAMINANT_ACID_RESIDUE = 1)
+		var/list/leaves /*: list(text = num) */ = M.is_base() ? list(REAGENT_ID_WATER = 1) : list(REAGENT_ID_CONTAMINANT_ACID_RESIDUE = 1)
 		. += chem_variant(list(substrate_id, salt_id), list(bound), null, leaves)
 
 /// An acid dissolves a metal: the salt of the acid's anion and the metal, and hydrogen.
-/datum/chem_process/displace/proc/dissolves(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/displace/proc/dissolves(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(!S.is_acid() || S.is_organic())
 		return
@@ -495,7 +495,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		. += chem_variant(list(substrate_id, metal_id), list(salt, REAGENT_ID_HYDROGEN))
 
 /// Two salts swap their ions (a double displacement): where at least one of the two new salts is a chemical that exists, the other being salts if not.
-/datum/chem_process/displace/proc/swaps(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/displace/proc/swaps(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(!S.is_ionic() || S.is_acid() || S.is_base() || S.cation == CHEM_ION_HYDROGEN)
 		return
@@ -519,7 +519,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 				continue
 		. += chem_variant(list(substrate_id, other_id), list(first, second), null, null, REAGENT_ID_CONTAMINANT_SALTS)
 
-/datum/chem_process/displace/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/displace/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	return GLOB.chem_fallout_displace
 
 // ---- electrolyse ----
@@ -535,7 +535,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	needs_current = TRUE
 	residue_routes = FALSE
 
-/datum/chem_process/electrolyse/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/electrolyse/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	if(!S.is_ionic() || S.is_acid() || (S.anion == CHEM_ION_HYDROXIDE && S.cation != CHEM_ION_HYDROGEN) || chem_is_contaminant_id(G, substrate_id))
 		return // a hydroxide is not taken apart: lye is made from sodium, hydrogen and oxygen at three units for three, and a split into two would grow it each round
@@ -545,7 +545,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		return
 	. += chem_variant(list(substrate_id), list(from_cation, from_anion))
 
-/datum/chem_process/electrolyse/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/electrolyse/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	return GLOB.chem_fallout_electrolyse
 
 // ---- polymerise ----
@@ -558,25 +558,25 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 	band_class = REACTION_TEMP_HOT
 	residue_routes = FALSE
 
-/datum/chem_process/polymerise/chem_variants(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/polymerise/chem_variants(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G)
 	. = list()
 	. += silicone_chain(substrate_id, S)
 	. += polyester(substrate_id, S, G)
 	. += graft(substrate_id, S, G)
 
 /// Two silanols join into a siloxane chain, giving up water.
-/datum/chem_process/polymerise/proc/silicone_chain(substrate_id, datum/chem_structure/S)
+/datum/chem_process/polymerise/proc/silicone_chain(substrate_id as text, datum/chem_structure/S) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(length(S.cores) != 1 || !S.has_core(CHEM_CORE_SILOXANE) || !S.has_group(CHEM_GROUP_HYDROXYL) || length(S.links) || S.has_group(CHEM_GROUP_METAL_CENTRE))
 		return
-	var/list/rest = S.groups.Copy()
+	var/list/rest /*: list(text) */ = S.groups.Copy()
 	rest -= CHEM_GROUP_HYDROXYL
-	var/list/groups = rest + rest
+	var/list/groups /*: list(text) */ = rest + rest
 	var/datum/chem_structure/T = chem_structure_make(list(CHEM_CORE_SILOXANE, CHEM_CORE_SILOXANE), groups)
 	. += chem_variant(list(substrate_id, substrate_id), list(T), null, list(REAGENT_ID_WATER = 1))
 
 /// Two ring acids and a glycol: both carboxyls are esterified by the glycol's two hydroxyls, two waters given up. Water in the mixture stops it (a dry melt).
-/datum/chem_process/polymerise/proc/polyester(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/polymerise/proc/polyester(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(length(S.cores) != 1 || !S.has_core(CHEM_CORE_RING) || !S.has_group(CHEM_GROUP_CARBOXYL) || length(S.links) || length(S.groups) > 2)
 		return
@@ -586,13 +586,13 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		var/datum/chem_structure/glycol = G.structures[glycol_id]
 		if(!chem_is_glycol(glycol))
 			continue
-		var/list/rest = S.groups.Copy()
+		var/list/rest /*: list(text) */ = S.groups.Copy()
 		rest -= CHEM_GROUP_CARBOXYL
 		var/datum/chem_structure/unit = chem_structure_make(S.cores + S.cores + glycol.cores, rest + rest, list(CHEM_LINK_ESTER, CHEM_LINK_ESTER))
 		. += chem_variant(list(substrate_id, substrate_id, glycol_id), list(unit), null, list(REAGENT_ID_WATER = 2), null, null, list(REAGENT_ID_WATER), list(T0C + 50, T0C + 62, T0C + 78, T0C + 84))
 
 /// A phenol and an amino acid add, nothing lost (an alkylation: the ring amino acid).
-/datum/chem_process/polymerise/proc/graft(substrate_id, datum/chem_structure/S, datum/chem_gen/G)
+/datum/chem_process/polymerise/proc/graft(substrate_id as text, datum/chem_structure/S, datum/chem_gen/G) as /list /*returns: list(/datum/chem_variant|null)*/
 	. = list()
 	if(!chem_is_hydroxy_ring(S))
 		return
@@ -605,7 +605,7 @@ GLOBAL_LIST_INIT(chem_fallout_electrolyse, list(REAGENT_ID_CONTAMINANT_HEAVY_MET
 		var/datum/chem_structure/joined = chem_structure_make(S.cores + acid.cores, S.groups + acid.groups)
 		. += chem_variant(list(substrate_id, acid_id), list(joined), null, null, null, null, null, list(T0C + 150, T0C + 160, T0C + 190, T0C + 220), list(REAGENT_ID_CONTAMINANT_TAR = 0.05))
 
-/datum/chem_process/polymerise/fallout(kind, datum/chem_structure/S, temperature)
+/datum/chem_process/polymerise/fallout(kind as text, datum/chem_structure/S, temperature as num)
 	if(S && S.has_group(CHEM_GROUP_CARBOXYL) && chem_has_ring(S))
 		return list(REAGENT_ID_CONTAMINANT_PLASTICISER = 0.04)
 	return list()

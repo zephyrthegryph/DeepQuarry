@@ -3,7 +3,7 @@
 /// to come from their authoritative power, atmos, medicine, research, economy,
 /// service, security, and automation systems.
 
-/proc/add_program_count(datum/contract/social/contract, event_type, target, name, description, value_field = null, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT, unique_field = null, list/exact_values, list/numeric_checks) as /datum/contract_requirement/event_count
+/proc/add_program_count(datum/contract/social/contract, event_type as text, target as num, name as text, description as text, value_field = null as text, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT as text, unique_field = null as text, list/exact_values /*: list(text = text) */, list/numeric_checks /*: list(list(text = num|text)) */) as /datum/contract_requirement/event_count
 	var/datum/contract_requirement/event_count/requirement = new(event_type, target, exact_values, value_field, TRUE, scope_mode)
 	requirement.name = name
 	requirement.description = description
@@ -13,7 +13,7 @@
 	contract.add_requirement(requirement)
 	return requirement
 
-/proc/add_program_portfolio(datum/contract/social/contract, event_type, target, category_field, value_field, category_target, name, description, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT, list/exact_values, list/numeric_checks, maximum_fact_value = INFINITY, maximum_category_value = INFINITY) as /datum/contract_requirement/fact_portfolio
+/proc/add_program_portfolio(datum/contract/social/contract, event_type, target, category_field, value_field, category_target, name as text, description as text, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT as text, list/exact_values, list/numeric_checks, maximum_fact_value = INFINITY as num, maximum_category_value = INFINITY as num) as /datum/contract_requirement/fact_portfolio
 	var/datum/contract_requirement/fact_portfolio/requirement = new(event_type, target, category_field, value_field, category_target, scope_mode)
 	requirement.name = name
 	requirement.description = description
@@ -26,7 +26,7 @@
 	contract.add_requirement(requirement)
 	return requirement
 
-/proc/add_program_sustained(datum/contract/social/contract, event_type, entity_field, numeric_field, comparator, threshold, duration, target, name, description, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT, list/exact_values, list/numeric_checks) as /datum/contract_requirement/sustained_event
+/proc/add_program_sustained(datum/contract/social/contract, event_type as text, entity_field as text, numeric_field as text, comparator as text, threshold as num, duration as num, target as num, name as text, description as text, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT as text, list/exact_values /*: list(text = text) */, list/numeric_checks /*: list(list(text = num|text)) */) as /datum/contract_requirement/sustained_event
 	var/datum/contract_requirement/sustained_event/requirement = new(event_type, entity_field, numeric_field, comparator, threshold, duration, target, scope_mode)
 	requirement.name = name
 	requirement.description = description
@@ -43,13 +43,13 @@
 	name = "Qualified material delivery"
 	var/datum/contract_event_filter/assay_filter
 	var/minimum_amount = 1 as num
-	var/list/qualified_lots
-	var/source_department
+	var/list/qualified_lots //: list(text = json)
+	var/source_department //: text|null
 
 CAPABILITIES(/datum/contract_requirement/qualified_material_delivery)
 	owns_one(nameof(assay_filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/qualified_material_delivery/New(list/checks, amount = 1, _source_department)
+/datum/contract_requirement/qualified_material_delivery/New(list/checks, amount = 1 as num, _source_department as text)
 	. = ..()
 	source_department = _source_department
 	rel_set(src, nameof(assay_filter), new /datum/contract_event_filter(source_department ? CONTRACT_EVIDENCE_SCOPE_ANY : CONTRACT_EVIDENCE_SCOPE_DEPARTMENT))
@@ -86,14 +86,14 @@ CAPABILITIES(/datum/contract_requirement/qualified_material_delivery)
 		return "Assay and delivery complete"
 	return length(qualified_lots) ? "Qualified lot awaiting Cargo shipment" : "Batch awaiting assay"
 
-/proc/add_material_delivery(datum/contract/social/contract, list/checks, amount, name, description, source_department)
+/proc/add_material_delivery(datum/contract/social/contract, list/checks, amount as num, name as text, description as text, source_department) as /datum/contract_requirement/qualified_material_delivery
 	var/datum/contract_requirement/qualified_material_delivery/requirement = new(checks, amount, source_department)
 	requirement.name = name
 	requirement.description = description
 	contract.add_requirement(requirement)
 	return requirement
 
-/proc/add_program_paired_facts(datum/contract/social/contract, first_event_type, second_event_type, join_field, target, name, description, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT, second_join_field) as /datum/contract_requirement/paired_facts
+/proc/add_program_paired_facts(datum/contract/social/contract, first_event_type as text, second_event_type as text, join_field as text, target as num, name as text, description as text, scope_mode = CONTRACT_EVIDENCE_SCOPE_DEPARTMENT as text, second_join_field as text) as /datum/contract_requirement/paired_facts
 	var/datum/contract_requirement/paired_facts/requirement = new(first_event_type, second_event_type, join_field, target, scope_mode, second_join_field)
 	requirement.name = name
 	requirement.description = description
@@ -101,7 +101,7 @@ CAPABILITIES(/datum/contract_requirement/qualified_material_delivery)
 	return requirement
 
 /// Keep social breadth meaningful without making low-population offers impossible.
-/proc/contract_scaled_participant_target(desired, minimum = 2, crew_per_participant = 2)
+/proc/contract_scaled_participant_target(desired as num, minimum = 2 as num, crew_per_participant = 2 as num) as num
 	var/active_crew = 0
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player.client && player.stat != DEAD)
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/contract/social/alternative_fuel_trial)
 	var/max_plasma_fraction = 0.15
 	var/integrity_floor = 85
 	var/thermal_ceiling = 4500
-	var/list/stages
+	var/list/stages /*: list(list(text = num|text)) */
 	switch(profile)
 		if("conservative")
 			max_plasma_fraction = 0.1

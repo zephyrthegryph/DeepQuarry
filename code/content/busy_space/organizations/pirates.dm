@@ -21,10 +21,10 @@
 /datum/lore/organization/other/pirates/New()
 	..()
 	var/i = 20 //give us twenty random names. as for smugglers, so for pirates. in this case I went with two-syllable b-words.
-	var/list/first_word = list(
+	var/list/first_word /*: list(text) */ = list(
 			"Bandit","Bogey","Backup","Baker","Balance","Bandwidth","Banker","Banner","Bargain","Baseball","Basket","Bathroom","Berlin","Beyond","Bidder","Bishop","Bookmark","Border","Boston","Bracelet","Brazil","Breakfast","Brian","Broadband","Brochure","Broken","Broker","Brother","Buddy","Budget","Bureau","Business"
 			)
-	var/list/nato_phonetic = list(
+	var/list/nato_phonetic /*: list(text) */ = list(
 			"Alfa","Bravo","Charlie","Delta","Echo","Foxtrot","Golf","Hotel","India","Juliet","Kilo","Lima","Mike","November","Oscar","Papa","Quebec","Romeo","Sierra","Tango","Uniform","Victor","Whiskey","Xray","Yankee","Zulu"
 			)
 	while(i)

@@ -6,6 +6,7 @@ rust-version = "1.85"
 description = "Domain-agnostic simulation primitives for verdigris. Host-buildable: no byondapi, no global statics."
 
 [dependencies]
+serde = { version = "1", features = ["derive", "rc"], optional = true }
 # The frame pool (rust_core.md section 3.7) is a dedicated rayon ThreadPool.
 rayon = "1.10.0"
 # Re-exported as `vg_core::vg` so component crates can write `#[vg::component]`

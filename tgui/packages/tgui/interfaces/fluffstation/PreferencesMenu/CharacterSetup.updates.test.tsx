@@ -19,9 +19,8 @@ mock.module('../../../events/act', () => ({
   sendAct: (action: string, payload?: Record<string, unknown>) =>
     sent.push([action, payload]),
 }));
-const { backendStateAtom, gameDataAtom, store } = await import(
-  'tgui/events/store'
-);
+const { backendStateAtom, gameDataAtom, store } =
+  await import('tgui/events/store');
 const { CharacterSetup, visibleTabs } = await import('./CharacterSetup');
 
 /// Re-renders on every store change, as the routed window does.
@@ -211,7 +210,7 @@ describe('native character setup', () => {
 });
 
 describe('embedded character setup', () => {
-  it('shows picks while the server is stalled, retains conflicting edits and scopes previews by character', async () => {
+  it('shows picks while the server is stalled, rolls back declined edits and scopes previews by character', async () => {
     const backend = createEmbeddedBackend('preferences', (type, payload) =>
       sent.push([type, payload]),
     );
@@ -283,12 +282,11 @@ describe('embedded character setup', () => {
     expect(screen.queryByText(/Edit declined/)).toBeNull();
     await reply('owner-a');
     expect(screen.getByText(/Edit declined/)).toBeTruthy();
-    expect(toggle().getAttribute('aria-checked')).toBe('true');
+    expect(toggle().getAttribute('aria-checked')).toBe('false');
+    expect(screen.queryByText(/awaiting confirmation/)).toBeNull();
     await rtlAct(async () => {
       deliver({});
     });
-    expect(toggle().getAttribute('aria-checked')).toBe('true');
-    fireEvent.click(screen.getByText('Show server values'));
     expect(toggle().getAttribute('aria-checked')).toBe('false');
     fireEvent.click(toggle());
     await rtlAct(async () => {
@@ -337,5 +335,157 @@ it('offers a slot-specific retry only for failed writes and protects unreadable 
   await deliver({ ...base, persistence: 'memory' });
   expect(screen.queryByText('Save')).toBeNull();
   await deliver({ ...base, persistence: 'available' });
-  expect(screen.getByText('Saved')).toBeTruthy();
+  expect(screen.queryByText('Saved')).toBeNull();
+});
+
+it('keeps autosave implicit and asks before ending a slot preview', async () => {
+  const base = {
+    ...fixture(),
+    catalog_cache_key: 'slot',
+    persistence: 'available',
+    saved_notification: 0,
+  };
+  store.set(gameDataAtom, base);
+  render(<Host />);
+  expect(screen.queryByText('Save')).toBeNull();
+  expect(screen.queryByText('0')).toBeNull();
+  fireEvent.click(screen.getByText('Preview'));
+  expect(sent).toContainEqual([
+    'preview_slot',
+    { owner: 'slot', decision: 'begin' },
+  ]);
+  await deliver({ ...base, preview_mode: 1 });
+  fireEvent.click(screen.getByText('Preview'));
+  expect(screen.getByText('Save')).toBeTruthy();
+  fireEvent.click(screen.getByText('Discard'));
+  expect(sent).toContainEqual([
+    'preview_slot',
+    { owner: 'slot', decision: 'discard' },
+  ]);
+});
+
+it('keeps identity controls in semantic order and hides unlisted directory tags', () => {
+  const widget = (key: string, widget = 'longtext') => ({
+    type: 'widget',
+    key,
+    widget,
+    props: { max_length: 200 },
+  });
+  const identity = {
+    category: 'identity',
+    groups: [
+      {
+        group: 'ooc_notes',
+        items: ['dislikes', 'maybes', 'likes', 'favs', ''].map((suffix) =>
+          widget(suffix ? 'ooc_notes_' + suffix : 'ooc_notes'),
+        ),
+      },
+      { group: 'records', items: [widget('med_record')] },
+      {
+        group: 'directory',
+        items: [
+          widget('show_in_directory', 'boolean'),
+          widget('directory_tag', 'text'),
+        ],
+      },
+    ],
+  };
+  store.set(gameDataAtom, {
+    open_category: 'identity',
+    category_index: ['identity'],
+    catalog_cache_key: 'identity-check',
+    category_patch: { identity },
+    current_values: {
+      show_in_directory: 0,
+      med_record: 'ABC',
+      directory_tag: 'Hidden profile',
+    },
+  });
+  const { container } = render(<Host />);
+  expect(
+    [...container.querySelectorAll('.Button')]
+      .map((b) => b.textContent)
+      .filter((v) =>
+        ['General', 'Favorites', 'Likes', 'Maybes', 'Dislikes'].includes(
+          v ?? '',
+        ),
+      ),
+  ).toEqual(['General', 'Favorites', 'Likes', 'Maybes', 'Dislikes']);
+  const record = screen.getByDisplayValue('ABC') as HTMLTextAreaElement;
+  expect(record.parentElement?.textContent).toContain('3/200');
+  const height = record.style.height;
+  fireEvent.focus(record);
+  expect(record.style.height).toBe(height);
+  fireEvent.blur(record);
+  expect(screen.queryByDisplayValue('Hidden profile')).toBeNull();
+  fireEvent.click(screen.getByRole('switch'));
+  expect(screen.getByDisplayValue('Hidden profile')).toBeTruthy();
+});
+
+it('keeps the species selector inside the preferences frame, outside the page scroller', async () => {
+  const { SpeciesPicker } = await import('./editors/SpeciesPicker');
+  const { container } = render(
+    <div className="Window__rest">
+      <div className="page-scroller">
+        <SpeciesPicker
+          data={{ current_species: 'human', custom_species: '' }}
+          staticData={{ all_species: {} }}
+        />
+      </div>
+    </div>,
+  );
+  fireEvent.click(screen.getByText('Change'));
+  const close = screen.getByText('Close');
+  expect(close.closest('.Window__rest')).toBe(container.firstElementChild);
+  expect(close.closest('.page-scroller')).toBeNull();
+  fireEvent.click(close);
+  expect(screen.queryByText('Choose a Species')).toBeNull();
+});
+
+it('stages a variant beside the same plus button used by ordinary traits', async () => {
+  const { TraitPicker } = await import('./editors/TraitPicker');
+  const { container } = render(
+    <TraitPicker
+      data={{
+        blood_color: '',
+        traits_cheating: 0,
+        starting_trait_points: 3,
+        max_traits: 5,
+        points_used: 0,
+        total_traits: 0,
+        pos_traits: [],
+        neu_traits: [],
+        neg_traits: [],
+      }}
+      staticData={{
+        positive_traits: ['a', 'b', 'c'],
+        negative_traits: [],
+        neutral_traits: [],
+        all_traits: {
+          a: { name: 'Hardy', desc: 'Base', cost: 1, category: 1 },
+          b: { name: 'Hardy, Major', desc: 'Tougher', cost: 2, category: 1 },
+          c: { name: 'Weaver', desc: 'Silk', cost: 1, category: 1 },
+        },
+      }}
+    />,
+  );
+  expect(container.querySelectorAll('.fa-plus')).toHaveLength(2);
+  await rtlAct(async () => {
+    fireEvent.click(screen.getByText('Standard'));
+  });
+  await rtlAct(async () => {
+    fireEvent.click(screen.getByText('Major (+2)'));
+  });
+  expect(sent).toHaveLength(0);
+  fireEvent.click(screen.getByText('Hardy'));
+  expect(screen.getByText('Tougher')).toBeTruthy();
+  fireEvent.click(container.querySelector('.fa-plus')!);
+  expect(sent.at(-1)).toEqual([
+    'editor_action',
+    {
+      editor: 'trait_picker',
+      action: 'add_trait',
+      params: { category: 'pos', trait_path: 'b' },
+    },
+  ]);
 });

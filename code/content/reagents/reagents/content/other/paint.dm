@@ -10,7 +10,7 @@
 		set_color(newdata)
 	return
 
-/datum/reagent/pigment/mix_data(newdata, newamount)
+/datum/reagent/pigment/mix_data(newdata as text, newamount as num)
 	var/list/colors = list(0, 0, 0, 0)
 	var/tot_w = 0
 

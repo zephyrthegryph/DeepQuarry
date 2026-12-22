@@ -83,7 +83,7 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle/moistnugget)
 CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle/ceremonial)
 	op("saw_off", ai(), wait(3 SECONDS), then(PROC_REF(saw_off_done)))
 
-/obj/item/gun/projectile/shotgun/pump/rifle/ceremonial/proc/saw_off_done(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/pump/rifle/ceremonial/proc/saw_off_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(sawn_off)
 		return
@@ -144,12 +144,12 @@ CAPABILITIES(/obj/item/gun/projectile/shotgun/pump/rifle)
 	op("pump_rifle_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(pump_rifle_verb_scope_op)))
 
 /// The pump_rifle_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/shotgun/pump/rifle/proc/pump_rifle_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/shotgun/pump/rifle/proc/pump_rifle_verb_scope_op(datum/act/op/A) as num
 	pump_rifle_verb_scope(A.actor, A.held)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/shotgun/pump/rifle/proc/pump_rifle_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/shotgun/pump/rifle/proc/pump_rifle_verb_scope(mob/user, obj/item/held) as null
 
 
 

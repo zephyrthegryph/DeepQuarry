@@ -9,16 +9,16 @@
 	and not just in the global scope as in many languages.
 */
 /datum/node/BlockDefinition
-	var/list/statements
-	var/list/functions  = list() // ALLOW(instance_list): d: script AST node state
-	var/list/initial_variables
+	var/list/statements //: list(/datum/node/statement)
+	var/list/functions  = list() /* ALLOW(instance_list): d: script AST node state */ //: list(text = /datum/node/statement/FunctionDefinition)
+	var/list/initial_variables //: list(text = /datum/n_Interpreter/TCS_Interpreter|/datum/signal|null)
 
 CAPABILITIES(/datum/node/BlockDefinition)
 	ref_many(nameof(functions), /datum/node/statement/FunctionDefinition)
 	ref_many(nameof(statements), /datum/node/statement)
 
 /// Appends a statement to the block, in order.
-/datum/node/BlockDefinition/proc/add_statement(datum/node/statement/stmt)
+/datum/node/BlockDefinition/proc/add_statement(datum/node/statement/stmt) as null
 	rel_add(src, nameof(statements), stmt)
 
 /*
@@ -32,7 +32,7 @@ CAPABILITIES(/datum/node/BlockDefinition)
 	See Also:
 	- <n_Interpreter.SetVar()>
 */
-/datum/node/BlockDefinition/proc/SetVar(name, value)
+/datum/node/BlockDefinition/proc/SetVar(name as text, value /*: /datum/n_Interpreter/TCS_Interpreter|/datum/signal */) as null
 	LAZYSET(initial_variables, name, value)
 
 

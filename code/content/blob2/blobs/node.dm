@@ -20,7 +20,7 @@ CAPABILITIES(/obj/structure/blob/node)
 		look.identity(name = "[look_title] [base_name]")
 	look.overlay("blob_node_overlay")
 
-/obj/structure/blob/node/proc/node_step(datum/act/timer/A)
+/obj/structure/blob/node/proc/node_step(datum/act/timer/A) as null
 	if(overmind) // This check is so that if the core is killed, the nodes stop.
 		pulse_area(overmind, 10, BLOB_NODE_PULSE_RANGE, BLOB_NODE_EXPAND_RANGE)
 

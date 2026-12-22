@@ -406,3 +406,48 @@ fn a_tree_with_a_freed_slot_round_trips_exactly() {
     // By declaration position it is the tree a fresh build makes.
     assert_eq!(crate::metadata_update::splice::first_difference(&restored.tree, &fresh(&edited).snapshot.tree), None);
 }
+
+#[test]
+fn sibling_hosts_share_only_equal_graphs_and_release_them_on_clear() {
+    let owner = Arc::new(crate::SharedNormalizedDeclarations::default());
+    let session = || {
+        let mut state = RetainedSemanticTree::with_shared_normalized(Arc::clone(&owner));
+        // Distinct empty stores rule out a disk hit.
+        state.attach_store(Some(Arc::new(Memory::default())));
+        state
+    };
+    let mut a = session();
+    let initial = build(Some(&mut a), SOURCE);
+    let mut b = session();
+    let edited = build(Some(&mut b), &SOURCE.replace("return 7", "return 8"));
+    assert!(Arc::ptr_eq(&initial.snapshot.tree, &edited.snapshot.tree));
+    assert!(!Arc::ptr_eq(&initial.snapshot.occurrences, &edited.snapshot.occurrences));
+    let mut c = session();
+    let changed = SOURCE.replace("count = 3", "count = 4");
+    let other = build(Some(&mut c), &changed);
+    assert!(!Arc::ptr_eq(&initial.snapshot.tree, &other.snapshot.tree));
+    assert_eq!(first_difference(&other.snapshot.tree, &fresh(&changed).snapshot.tree), None);
+    a.clear();
+    b.clear();
+    let next = build(Some(&mut session()), SOURCE);
+    assert!(!Arc::ptr_eq(&initial.snapshot.tree, &next.snapshot.tree));
+}
+
+#[test]
+fn graph_survives_source_host_eviction_only_for_the_handoff() {
+    let owner = Arc::new(crate::SharedNormalizedDeclarations::default());
+    let session = || RetainedSemanticTree::with_shared_normalized(Arc::clone(&owner));
+    let mut first = session();
+    let original = build(Some(&mut first), SOURCE);
+    let lease = first.graph_handoff().unwrap();
+    drop(first);
+    let mut second = session();
+    let edited = build(Some(&mut second), &SOURCE.replace("return 7", "return 9"));
+    assert!(Arc::ptr_eq(&original.snapshot.tree, &edited.snapshot.tree));
+    drop(lease);
+    let third = build(Some(&mut session()), SOURCE);
+    assert!(Arc::ptr_eq(&third.snapshot.tree, &edited.snapshot.tree));
+    drop(second);
+    let rebuilt = build(Some(&mut session()), SOURCE);
+    assert!(!Arc::ptr_eq(&original.snapshot.tree, &rebuilt.snapshot.tree));
+}

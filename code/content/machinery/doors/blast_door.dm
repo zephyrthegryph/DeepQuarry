@@ -39,7 +39,7 @@
 	//turning this off prevents awkward zone geometry in places like medbay lobby, for example.
 	block_air_zones = 0
 
-/obj/machinery/door/blast/proc/set_blast_material()
+/obj/machinery/door/blast/proc/set_blast_material() as null
 	implicit_material = get_material_by_name(MAT_PLASTEEL)
 	set_rad_insulation(density ? closed_rad_insulation() : RAD_NO_INSULATION)
 
@@ -94,21 +94,21 @@ CAPABILITIES(/obj/machinery/door/blast)
 		then(PROC_REF(mended)), says(MSG(blast_door/repaired)))
 
 /// Emag: the motors are subverted and the door throws twice as hard.
-/obj/machinery/door/blast/proc/blast_emag(datum/act/op/A)
+/obj/machinery/door/blast/proc/blast_emag(datum/act/op/A) as num
 	set_emagged(1)
 	multiplier = 2 // Haha emag go yeet
 	return OP_OK
 
 /// A xeno's claws are on the hand.
-/obj/machinery/door/blast/proc/claws_force(datum/act/op/A)
+/obj/machinery/door/blast/proc/claws_force(datum/act/op/A) as num
 	var/mob/living/carbon/human/X = A.actor
 	return !A.held && istype(X) && istype(X.species, /datum/species/xenos)
 
 /// Claws force a shut door open slowly (15 seconds) and an open one shut quicker (5).
-/obj/machinery/door/blast/proc/claws_wait(datum/act/A)
+/obj/machinery/door/blast/proc/claws_wait(datum/act/A) as num
 	return density ? 15 SECONDS : 5 SECONDS
 
-/obj/machinery/door/blast/proc/claws_forced(datum/act/op/A)
+/obj/machinery/door/blast/proc/claws_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
 	if(density)
@@ -133,10 +133,10 @@ CAPABILITIES(/obj/machinery/door/blast)
 		return OP_OK
 	return ..()
 
-/obj/machinery/door/blast/proc/generic_wait(datum/act/A)
+/obj/machinery/door/blast/proc/generic_wait(datum/act/A) as num
 	return density ? 5 SECONDS : 2 SECONDS
 
-/obj/machinery/door/blast/proc/generic_forced(datum/act/op/A)
+/obj/machinery/door/blast/proc/generic_forced(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(density)
 		act_message(user, src, others = span_danger("%U% forces %T% open!"), chat_type = MESSAGE_TYPE_WARNING)
@@ -147,24 +147,24 @@ CAPABILITIES(/obj/machinery/door/blast)
 	return OP_OK
 
 /// A thing in hand that pries (a crowbar, a fireaxe, a blade).
-/obj/machinery/door/blast/proc/prying_item(datum/act/op/A)
+/obj/machinery/door/blast/proc/prying_item(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return istype(held) && tooling_of(held).pry == 1
 
 /// Broken (a hostile hand with a prying tool still pries a broken door).
-/obj/machinery/door/blast/proc/wrecked(datum/act/A)
+/obj/machinery/door/blast/proc/wrecked(datum/act/A) as num
 	return broken_now()
 
 /// A fireaxe must be held in both hands to pry; anything else does not care.
-/obj/machinery/door/blast/proc/wielded_if_axe(datum/act/op/A)
+/obj/machinery/door/blast/proc/wielded_if_axe(datum/act/op/A) /*returns: path*/
 	var/obj/item/material/twohanded/fireaxe/F = A.held
 	return (!istype(F) || F.wielded) ? null : MSG(blast_door/need_wield)
 
 /// The motors have given out (no power or broken) and the door is still.
-/obj/machinery/door/blast/proc/pry_free(datum/act/A)
+/obj/machinery/door/blast/proc/pry_free(datum/act/A) /*returns: path*/
 	return ((power_lost() || broken_now()) && !operating) ? null : MSG(blast_door/motors_resist)
 
-/obj/machinery/door/blast/proc/pry_forced(datum/act/op/A)
+/obj/machinery/door/blast/proc/pry_forced(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	force_toggle(1, A.actor)
 	return OP_OK
@@ -186,18 +186,18 @@ CAPABILITIES(/obj/machinery/door/blast)
 	return OP_OK
 
 /// Sheets of plasteel it would take to mend it fully (one per 150 points).
-/obj/machinery/door/blast/proc/sheets_to_mend()
+/obj/machinery/door/blast/proc/sheets_to_mend() as num
 	return CEILING((max_integrity - get_integrity()) / 150, 1)
 
-/obj/machinery/door/blast/proc/needs_mending(datum/act/A)
+/obj/machinery/door/blast/proc/needs_mending(datum/act/A) /*returns: path*/
 	return (sheets_to_mend() > 0) ? null : MSG(blast_door/already_repaired)
 
-/obj/machinery/door/blast/proc/has_mending_sheets(datum/act/A)
+/obj/machinery/door/blast/proc/has_mending_sheets(datum/act/A) /*returns: path*/
 	var/datum/act/op/O = A
 	var/obj/item/stack/P = O.held
 	return (P?.get_amount() >= sheets_to_mend()) ? null : MSG(blast_door/more_sheets)
 
-/obj/machinery/door/blast/proc/mended(datum/act/op/A)
+/obj/machinery/door/blast/proc/mended(datum/act/op/A) as num
 	var/obj/item/stack/P = A.held
 	if(!P?.use(sheets_to_mend()))
 		log_world("BLAST DOOR: [src] mending failed, [P] had too few sheets after the check")
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /// Proc: force_open()
 /// Description: Opens the door. No checks are done inside this proc.
-/obj/machinery/door/blast/proc/force_open()
+/obj/machinery/door/blast/proc/force_open() as null
 	set_operating(TRUE)
 	playsound(src, open_sound, 100, 1)
 	flick(icon_state_opening, src)
@@ -219,17 +219,17 @@ CAPABILITIES(/obj/machinery/door/blast)
 	set_rad_insulation(RAD_NO_INSULATION)
 	after(src, 1.5 SECONDS, PROC_REF(complete_force_open), key = "swing_open", clock = CLOCK_WORLD)
 
-/obj/machinery/door/blast/proc/complete_force_open()
+/obj/machinery/door/blast/proc/complete_force_open() as null
 	PRIVATE_PROC(TRUE)
 	set_layer(open_layer)
 	set_operating(FALSE)
 
 /// Proc: force_close()
 /// Description: Closes the door. No checks are done inside this proc.
-/obj/machinery/door/blast/proc/force_close()
+/obj/machinery/door/blast/proc/force_close() as null
 	// Blast door turf checks. We do this before the door closes to prevent it from failing after the door is closed, because obv a closed door will block any adjacency checks.
 	var/turf/T = get_turf(src)
-	var/list/yeet_turfs = T.CardinalTurfs(TRUE)
+	var/list/yeet_turfs /*: list(/turf) */ = T.CardinalTurfs(TRUE)
 
 	set_operating(TRUE)
 	autoclose_cancel()
@@ -245,7 +245,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 		set_opacity(1)
 	after(src, 1.5 SECONDS, PROC_REF(complete_force_close), with = list(yeet_turfs), key = "swing_close", clock = CLOCK_WORLD)
 
-/obj/machinery/door/blast/proc/complete_force_close(list/yeet_turfs)
+/obj/machinery/door/blast/proc/complete_force_close(list/yeet_turfs) as null
 	PRIVATE_PROC(TRUE)
 	set_operating(FALSE)
 
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /// Proc: force_toggle()
 /// Description: Opens or closes the door, depending on current state. No checks are done inside this proc.
-/obj/machinery/door/blast/proc/force_toggle(forced = 0, mob/user as mob)
+/obj/machinery/door/blast/proc/force_toggle(forced = 0 as num, mob/user as mob) as null
 	if (forced)
 		play_sfx(src, SFX_MACHINES_DOOR_AIRLOCK_CREAKING)
 
@@ -270,7 +270,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /// Proc: open()
 /// Description: Opens the door. Does necessary checks. Closes itself fifteen seconds later if it autocloses.
-/obj/machinery/door/blast/open(forced = 0)
+/obj/machinery/door/blast/open(forced = 0 as num)
 	if(forced)
 		force_open()
 		return 1
@@ -295,7 +295,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 
 /// Proc: repair()
 /// Description: Fully repairs the blast door.
-/obj/machinery/door/blast/proc/repair()
+/obj/machinery/door/blast/proc/repair() as null
 	repair_damage(max_integrity)
 	atom_fix()
 
@@ -411,7 +411,7 @@ CAPABILITIES(/obj/machinery/door/blast)
 	. = ..()
 	apply_opacity_to_my_turfs(opacity)
 
-/obj/machinery/door/blast/multi_tile/proc/apply_opacity_to_my_turfs(new_opacity)
+/obj/machinery/door/blast/multi_tile/proc/apply_opacity_to_my_turfs(new_opacity as num) as null
 	for(var/turf/T in locs)
 		T.set_opacity(new_opacity)
 	update_nearby_tiles()
@@ -505,11 +505,11 @@ CAPABILITIES(/obj/machinery/door/blast)
 	id = "EngineShroud"
 
 /// Shielding while shut: its plasteel slab, or RAD_EXTREME_INSULATION without one.
-/obj/machinery/door/blast/proc/closed_rad_insulation()
+/obj/machinery/door/blast/proc/closed_rad_insulation() as num
 	return material_rad_insulation(implicit_material?.name, RAD_BLAST_DOOR_THICKNESS_MM, RAD_EXTREME_INSULATION)
 
 CAPABILITIES(/obj/machinery/door/blast/multi_tile)
 	setup(PROC_REF(apply_initial_turf_opacity))
 
-/obj/machinery/door/blast/multi_tile/proc/apply_initial_turf_opacity()
+/obj/machinery/door/blast/multi_tile/proc/apply_initial_turf_opacity() as null
 	apply_opacity_to_my_turfs(opacity)

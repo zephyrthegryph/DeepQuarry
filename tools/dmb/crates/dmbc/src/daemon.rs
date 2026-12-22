@@ -6,6 +6,7 @@ use std::{
 };
 mod analysis;
 mod analysis_db;
+pub use analysis_db::checkout_revision;
 mod analysis_model;
 /// analyze-core's parse provider (`ANALYZE_PARSE=dmbc`): in the daemon, the remembered model when its inputs are unchanged
 /// (`analysis_model`); elsewhere a cold `analysis_tree::parse_for_analysis`.

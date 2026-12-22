@@ -1,7 +1,7 @@
 // Assoc list of particle type/key -> list of particle holder handles. Handles, not holders: a holder deleted
 // elsewhere stops resolving instead of being kept alive by the pool. Each holder counts its own users and is
 // qdel'd when the last one leaves, so no pooled handle ever outlives an unqdel'd holder.
-GLOBAL_LIST_EMPTY(shared_particles)
+GLOBAL_LIST_EMPTY(shared_particles) //: list(text = list(null|num|text))
 
 //A more abstract version of particle holder not bound to a specific object
 /obj/effect/abstract/shared_particle_holder
@@ -26,7 +26,7 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 /// The particles a holder shows (its constructor param).
 /obj/effect/abstract/shared_particle_holder/var/particle_path = /particles/smoke //: path
 
-/obj/effect/abstract/shared_particle_holder/proc/install_shared_particles()
+/obj/effect/abstract/shared_particle_holder/proc/install_shared_particles() as null
 	// Shouldn't exist outside of nullspace
 	moveToNullspace()
 	particles = new particle_path()
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
  * Now, this code seems fucked up, that's because this is meant to support both objects (and mobs) and turfs, *however* areas are special
  * and don't have vis_contents, so to avoid copypaste code we do this weirdness
  */
-/atom/proc/add_shared_particles(particle_type, custom_key = null, particle_flags = NONE, pool_size = 3)
+/atom/proc/add_shared_particles(particle_type /*: path */, custom_key = null as text, particle_flags = NONE as num, pool_size = 3 as num) as /obj/effect/abstract/shared_particle_holder
 	var/atom/movable/play_pretend = src
 	var/particle_key = custom_key || "[particle_type]"
 	if (!GLOB.shared_particles[particle_key])
@@ -53,8 +53,8 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 		vis_add(play_pretend, first_holder)
 		return first_holder
 
-	var/list/type_holders = GLOB.shared_particles[particle_key]
-	var/list/live_holders = list()
+	var/list/type_holders /*: list(null|num|text) */ = GLOB.shared_particles[particle_key]
+	var/list/live_holders /*: list(/obj/effect/abstract/shared_particle_holder) */ = list()
 	for (var/holder_handle in type_holders.Copy())
 		var/obj/effect/abstract/shared_particle_holder/particle_holder = handle_get(holder_handle)
 		if (!particle_holder)
@@ -76,13 +76,13 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 	particle_holder.shared_users++
 	return particle_holder
 
-/area/add_shared_particles(particle_type, custom_key = null, particle_flags = NONE, pool_size = 3)
+/area/add_shared_particles(particle_type /*: path */, custom_key = null as text, particle_flags = NONE as num, pool_size = 3 as num)
 	CRASH("add_shared_particles was called on an area [src] ([type]) trying to add [particle_type]! Only turfs and movables support shared particles.")
 
 /* Removes shared particles from object's vis_contents and disposes of it if nothing uses that type/key of particle
  * particle_key can be either a type (if no custom_key was passed) or said custom_key
  */
-/atom/proc/remove_shared_particles(particle_key)
+/atom/proc/remove_shared_particles(particle_key /*: path|text */) as null
 	if (!particle_key)
 		return
 
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 		return
 
 	var/atom/movable/play_pretend = src
-	var/list/type_holders = GLOB.shared_particles[particle_key]
+	var/list/type_holders /*: list(null|num|text) */ = GLOB.shared_particles[particle_key]
 	for (var/holder_handle in type_holders.Copy())
 		var/obj/effect/abstract/shared_particle_holder/particle_holder = handle_get(holder_handle)
 		if (!particle_holder)
@@ -108,9 +108,10 @@ CAPABILITIES(/obj/effect/abstract/shared_particle_holder)
 			type_holders -= holder_handle
 			spent(particle_holder)
 		if (!length(type_holders))
-			GLOB.shared_particles -= particle_key
+			if(GLOB.shared_particles)
+				GLOB.shared_particles -= particle_key
 		return
 
-/area/remove_shared_particles(particle_key)
+/area/remove_shared_particles(particle_key /*: path|text */)
 	CRASH("remove_shared_particles was called on an area [src] ([type]) trying to add [particle_key]! Only turfs and movables support shared particles.")
 

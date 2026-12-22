@@ -49,13 +49,15 @@
 #define CSC(x) (1 / sin(x))
 
 // Greatest Common Divisor - Euclid's algorithm
-/proc/GCD(a, b)
+/proc/GCD(a /*: num */, b /*: num */) as num
 	return b ? GCD(b, (a) % (b)) : a
 
 // Least Common Multiple
 #define LCM(a, b) (abs(a) / GCD(a, b) * abs(b)) // pure args only
 
-#define IS_CARDINAL(x) ((x & (x - 1)) == 0)
+/// TRUE when `x` has at most one bit set: a cardinal direction (or 0). `x` is read twice (pure args only) and parenthesised, so an expression
+/// argument (`a | b`, `d & mask`) is evaluated whole.
+#define IS_CARDINAL(x) (((x) & ((x) - 1)) == 0)
 
 #define INVERSE(x) ( 1/(x) )
 
@@ -88,7 +90,7 @@
 
 #define GAUSSIAN_RANDOM(unused...)	((-2*log(rand()))**0.5 * cos(6.28318530718*rand()))
 
-/proc/Mean(...)
+/proc/Mean(... /*: num */) as num
 	var/sum = 0
 	for(var/val in args)
 		sum += val
@@ -96,7 +98,7 @@
 
 // The quadratic formula. Returns a list with the solutions, or an empty list
 // if they are imaginary.
-/proc/SolveQuadratic(a, b, c)
+/proc/SolveQuadratic(a /*: num */, b /*: num */, c /*: num */) as /list /*returns: list(num)*/
 	ASSERT(a)
 	. = list()
 	var/d		= b*b - 4 * a * c
@@ -124,7 +126,7 @@
 #define GET_ANGLE_OF_INCIDENCE(face, input) (MODULUS((face) - (input), 360))
 
 //Finds the shortest angle that angle A has to change to get to angle B. Aka, whether to move clock or counterclockwise.
-/proc/closer_angle_difference(a, b)
+/proc/closer_angle_difference(a as num, b as num) as num
 	if(!isnum(a) || !isnum(b))
 		return
 	a = SIMPLIFY_DEGREES(a)
@@ -149,7 +151,7 @@
 //95% chance that the number is within 2stddev
 //98% chance that the number is within 3stddev...etc
 #define ACCURACY 10000
-/proc/gaussian(mean, stddev)
+/proc/gaussian(mean as num, stddev as num) as num
 	var/static/gaussian_next
 	var/R1;var/R2;var/working
 	if(gaussian_next != null)
@@ -167,7 +169,7 @@
 	return (mean + stddev * R1)
 #undef ACCURACY
 
-/proc/get_turf_in_angle(angle, turf/starting, increments)
+/proc/get_turf_in_angle(angle as num, turf/starting, increments /*: num */) as /turf
 	var/pixel_x = 0
 	var/pixel_y = 0
 	for(var/i in 1 to increments)
@@ -192,11 +194,11 @@
 	return locate(new_x, new_y, starting.z)
 
 // Returns a list where [1] is all x values and [2] is all y values that overlap between the given pair of rectangles
-/proc/get_overlap(x1, y1, x2, y2, x3, y3, x4, y4)
-	var/list/region_x1 = list()
-	var/list/region_y1 = list()
-	var/list/region_x2 = list()
-	var/list/region_y2 = list()
+/proc/get_overlap(x1 /*: num */, y1 /*: num */, x2 /*: num */, y2 /*: num */, x3 /*: num */, y3 /*: num */, x4 /*: num */, y4 /*: num */) as /list /*returns: list(list(text = num))*/
+	var/list/region_x1 /*: list(text = num) */ = list()
+	var/list/region_y1 /*: list(text = num) */ = list()
+	var/list/region_x2 /*: list(text = num) */ = list()
+	var/list/region_y2 /*: list(text = num) */ = list()
 
 	// These loops create loops filled with x/y values that the boundaries inhabit
 	// ex: list(5, 6, 7, 8, 9)
@@ -228,13 +230,13 @@
 #define DEFAULT(a, b) (a? a : b)
 
 // sqrt, but if you give it a negative number, you get 0 instead of a runtime
-/proc/sqrtor0(num)
+/proc/sqrtor0(num as num) as num
 	if(num < 0)
 		return 0
 	return sqrt(num)
 
 //Proc to check if a flag is active to use in universal math
-/proc/global_flag_check(element, flag)
+/proc/global_flag_check(element as num, flag as num) as num
 	if(element & flag)
 		return 1
 	else

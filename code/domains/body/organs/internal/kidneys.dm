@@ -5,7 +5,7 @@
 	organ_tag = O_KIDNEYS
 	parent_organ = BP_GROIN
 
-/obj/item/organ/internal/kidneys/organ_tick(cycles)
+/obj/item/organ/internal/kidneys/organ_tick(cycles as num)
 	..()
 
 	if(!owner) return
@@ -25,7 +25,7 @@
 		apply_lesion_damage(owner.withdrawal * 0.05 * ORGAN_LEGACY_BURST * cycles, /datum/affliction/lesion/toxic_injury, prob(1)) // Chance to warn them
 		owner.injure(INJURY_TOXIN, owner.withdrawal * 0.3 * ORGAN_LEGACY_BURST * cycles, flags = INJURE_SILENT)
 
-/obj/item/organ/internal/kidneys/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/kidneys/handle_organ_proc_special(cycles as num)
 	. = ..()
 
 	if(owner)
@@ -33,13 +33,13 @@
 
 /// Toxin the kidneys clear per Life cycle: under a light load (a tenth of endurance) they purge it at load x 2% a cycle
 /// (the mean of the old prob(load) roll of 1-3); a heavier load overwhelms them.
-/obj/item/organ/internal/kidneys/proc/kidney_clearance()
+/obj/item/organ/internal/kidneys/proc/kidney_clearance() as num
 	var/load = owner.injury_load(INJURY_CATEGORY_TOXIC)
 	if(!load || load > owner.get_endurance() * 0.1)
 		return 0
 	return load * 0.02
 
-/obj/item/organ/internal/kidneys/handle_germ_effects(cycles)
+/obj/item/organ/internal/kidneys/handle_germ_effects(cycles as num)
 	. = ..() //Up should return an infection level as an integer
 	if(!.) return
 

@@ -32,7 +32,7 @@
  * the prob() passes and there are no dream images left to display, a new dream is constructed.
  */
 
-/mob/living/carbon/proc/handle_dreams()
+/mob/living/carbon/proc/handle_dreams() as null
 	if(!has_trait(src, TRAIT_DREAMING) && prob(5))
 		dream()
 
@@ -44,7 +44,7 @@
  * Bedsheets on the sleeper will provide a custom subject for the dream, pulled from the dream_messages on each bedsheet.
  */
 
-/mob/living/carbon/proc/dream()
+/mob/living/carbon/proc/dream() as null
 
 	var/datum/dream/chosen_dream = pick_weight(GLOB.dreams)
 
@@ -61,12 +61,12 @@ STAT(/mob/living/carbon, dreaming, ANY)
 /// Dreams are GLOB.dreams singletons: a mob's current_dream (a lazy state field, code/datums/sparse_vars/mob_state.dm) is shared, never owned.
 REGISTRY_TYPE(/datum/dream, registry_dream)
 
-/proc/registry_dream(datum/D)
+/proc/registry_dream(datum/D) as /datum
 	return (D in GLOB.dreams) ? D : null
 /// Wait before the next dream fragment.
 
 /// The every() interval of dream_sequence(): the wait the last fragment set.
-/mob/living/carbon/proc/dream_interval(datum/act/A)
+/mob/living/carbon/proc/dream_interval(datum/act/A) as num
 	return STATE_GET(src, dream_seq, dream_wait)
 
 /**
@@ -75,7 +75,7 @@ REGISTRY_TYPE(/datum/dream, registry_dream)
  * Displays the first string of the dream fragments, then either ends the dream sequence
  * or waits a moment before the next one depending on if there are any remaining dream fragments to display.
  */
-/mob/living/carbon/proc/dream_sequence(datum/act/A)
+/mob/living/carbon/proc/dream_sequence(datum/act/A) as null
 	var/list/fragments = STATE_GET(src, dream_seq, dream_fragments)
 	if(stat != UNCONSCIOUS || stat == DEAD || !LAZYLEN(fragments))
 		end_dream()
@@ -99,7 +99,7 @@ REGISTRY_TYPE(/datum/dream, registry_dream)
 		return
 
 /// Ends the current dream: the trait goes and the dream datum is told.
-/mob/living/carbon/proc/end_dream()
+/mob/living/carbon/proc/end_dream() as null
 	remove_trait(src, TRAIT_DREAMING, DREAMING_SOURCE)
 	var/datum/dream/ended = STATE_GET(src, dream_seq, current_dream)
 	STATE_SET(src, dream_seq, current_dream, null)
@@ -110,11 +110,11 @@ REGISTRY_TYPE(/datum/dream, registry_dream)
 //-------------------------
 // DREAM DATUMS
 
-GLOBAL_LIST_INIT(dreams, populate_dream_list())
+GLOBAL_LIST_INIT(dreams, populate_dream_list()) //: list(text)
 
-/proc/populate_dream_list()
-	var/list/output = list()
-	for(var/datum/dream/dream_type as anything in subtypesof(/datum/dream))
+/proc/populate_dream_list() as /list /*returns: list(/datum/dream = null|num)*/
+	var/list/output /*: list(/datum/dream = null|num) */ = list()
+	for(var/datum/dream/dream_type /*: path /datum/dream */ as anything in subtypesof(/datum/dream))
 		output[new dream_type] = initial(dream_type.weight)
 	return output
 
@@ -133,13 +133,13 @@ GLOBAL_LIST_INIT(dreams, populate_dream_list())
  * Called when beginning a new dream for the dreamer.
  * Gives back a list of dream events. Events can be text or callbacks that return text.
  */
-/datum/dream/proc/GenerateDream(mob/living/carbon/dreamer)
+/datum/dream/proc/GenerateDream(mob/living/carbon/dreamer) as /list /*returns: list(text)*/
 	return list()
 
 /**
  * Called when the dream ends or is interrupted.
  */
-/datum/dream/proc/OnDreamEnd(mob/living/carbon/dreamer)
+/datum/dream/proc/OnDreamEnd(mob/living/carbon/dreamer) as null
 	return
 
 /// The classic random dream of various words that might form a cohesive narrative, but usually wont
@@ -147,7 +147,7 @@ GLOBAL_LIST_INIT(dreams, populate_dream_list())
 	weight = 1000
 
 /datum/dream/random/GenerateDream(mob/living/carbon/dreamer)
-	var/list/custom_dream_nouns = list()
+	var/list/custom_dream_nouns /*: list(text) */ = list()
 	var/fragment = ""
 
 	for(var/obj/item/bedsheet/sheet in dreamer.loc)

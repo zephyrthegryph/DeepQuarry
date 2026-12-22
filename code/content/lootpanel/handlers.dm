@@ -1,5 +1,5 @@
 /// On searchables change, either reset or update
-/datum/lootpanel/proc/on_searchable_deleted(datum/act/notice/A)
+/datum/lootpanel/proc/on_searchable_deleted(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/search_object/source = A.target
 

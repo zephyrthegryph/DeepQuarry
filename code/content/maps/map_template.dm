@@ -1,21 +1,24 @@
 /datum/map_template
+	/// Pure space template. Keep its dimensions for world sizing, but a new
+	/// level already contains the mapped cells when both world defaults match.
+	var/blank_vacuum = FALSE as num
 	var/name = "Default Template Name" as text
 	var/width = 0 as num
 	var/height = 0 as num
-	var/mappath = null
+	var/mappath = null //: text|null
 	var/loaded = 0 as num // Times loaded this round
 	var/datum/parsed_map/parsed_map
 	/// Loads of this template in progress (owned until each is over).
-	var/list/loads
+	var/list/loads //: list(/datum/map_load)
 	var/keep_cached_map = FALSE as num
 
 	// Virgo stuff
 	var/desc = "Some text should go here. Maybe." as text
-	var/name_alias // Override to what this map gets registered as in map_templates_loaded
-	var/template_group = null // If this is set, no more than one template in the same group will be spawned, per submap seeding.
+	var/name_alias /* Override to what this map gets registered as in map_templates_loaded */ //: text|null
+	var/template_group = null /* If this is set, no more than one template in the same group will be spawned, per submap seeding. */ //: text|null
 	var/annihilate = FALSE as num // If true, all (movable) atoms at the location where the map is loaded will be deleted before the map is loaded in.
 
-	var/cost = null /* The map generator has a set 'budget' it spends to place down different submaps. It will pick available submaps randomly until
+	var/cost = null as num|null /* The map generator has a set 'budget' it spends to place down different submaps. It will pick available submaps randomly until
 	it runs out. The cost of a submap should roughly corrispond with several factors such as size, loot, difficulty, desired scarcity, etc.
 	Set to -1 to force the submap to always be made. */
 	var/allow_duplicates = FALSE as num // If false, only one map template will be spawned by the game. Doesn't affect admins spawning then manually.
@@ -25,7 +28,7 @@ CAPABILITIES(/datum/map_template)
 	owns_one(nameof(parsed_map), /datum/parsed_map)
 	owns_many(nameof(loads), /datum/map_load)
 
-/datum/map_template/New(path = null, rename = null, cache = FALSE)
+/datum/map_template/New(path /*: text|null */ = null, rename = null as text, cache = FALSE as num)
 	SHOULD_CALL_PARENT(TRUE)
 	. = ..()
 	if(path)
@@ -35,20 +38,20 @@ CAPABILITIES(/datum/map_template)
 	if(rename)
 		name = rename
 
-/datum/map_template/proc/preload_size(path, cache = FALSE)
+/datum/map_template/proc/preload_size(path as text, cache = FALSE as num) as /list /*returns: list(num)*/
 	if(!cache)
 		var/list/cached_bounds = build_time_template_bounds(path)
 		if(cached_bounds)
-			width = cached_bounds[MAP_MAXX] // Same rectangular, single-Z assumption as below
-			height = cached_bounds[MAP_MAXY]
+			width = num_or_null(cached_bounds[MAP_MAXX]) // Same rectangular, single-Z assumption as below
+			height = num_or_null(cached_bounds[MAP_MAXY])
 			return cached_bounds
 	var/datum/parsed_map/parsed = new /datum/parsed_map/working(file(path))
 	// The template owns the parse while it reads the size; unless it is kept, it goes when the template lets go of it.
 	rel_set(src, nameof(parsed_map), parsed)
-	var/bounds = parsed.bounds
+	var/list/bounds /*: list(num) */ = parsed.bounds
 	if(bounds)
-		width = bounds[MAP_MAXX] // Assumes all templates are rectangular, have a single Z level, and begin at 1,1,1
-		height = bounds[MAP_MAXY]
+		width = num_or_null(bounds[MAP_MAXX]) // Assumes all templates are rectangular, have a single Z level, and begin at 1,1,1
+		height = num_or_null(bounds[MAP_MAXY])
 	if(!(bounds && cache))
 		rel_clear(src, nameof(parsed_map))
 	return bounds
@@ -56,12 +59,12 @@ CAPABILITIES(/datum/map_template)
 /// Bounds written by the build (tools/build/lib/map_bounds.ts) so templates don't
 /// have to be parsed just to learn their size (Q2). Returns a copy of the six bounds,
 /// or null when the file has no entry or its size changed since the build.
-/proc/build_time_template_bounds(path)
+/proc/build_time_template_bounds(path as text) as /list /*returns: list(num)*/
 	var/static/list/bounds_by_path
 	if(isnull(bounds_by_path))
 		bounds_by_path = list()
 		if(fexists("data/map_template_bounds.json"))
-			var/list/decoded = json_decode(file2text("data/map_template_bounds.json"))
+			var/list/decoded /*: json */ = json_decode(file2text("data/map_template_bounds.json"))
 			if(islist(decoded))
 				bounds_by_path = decoded
 	if(!istext(path))
@@ -72,7 +75,7 @@ CAPABILITIES(/datum/map_template)
 		return null
 	return entry.Copy(1, 7)
 
-/datum/map_template/proc/initTemplateBounds(list/bounds)
+/datum/map_template/proc/initTemplateBounds(list/bounds /*: list(num) */) as null
 	var/list/ctx = init_bounds_begin(bounds)
 	if(!ctx)
 		return // let proper initialisation handle it later
@@ -82,7 +85,7 @@ CAPABILITIES(/datum/map_template)
 /// The first half of initTemplateBounds(): gathers what the load made and holds the shuttle init queue. Returns a
 /// context list (its "targets" are the atoms to initialize, in order: areas, turfs, then movables) for
 /// init_bounds_end(), or null when SSatoms is still setting up (proper initialisation handles them later).
-/datum/map_template/proc/init_bounds_begin(list/bounds)
+/datum/map_template/proc/init_bounds_begin(list/bounds /*: list(num) */) as /list /*returns: list(text = /datum|num|list(/datum)|null)*/
 	if(SSatoms.is_initialized() == INITIALIZATION_INSSATOMS)
 		return null
 
@@ -107,13 +110,13 @@ CAPABILITIES(/datum/map_template)
 		atmos_to_reenable.being_loaded = TRUE
 
 	admin_notice(span_danger("Initializing newly created atom(s) in submap."), R_DEBUG)
-	var/list/initialization_targets = areas.Copy()
+	var/list/initialization_targets /*: list(/area|/atom|/turf) */ = areas.Copy()
 	initialization_targets.Add(turfs)
 	initialization_targets.Add(atoms)
 	return list("targets" = initialization_targets, "areas" = areas, "atmos" = atmos_machines, "shuttle_queue" = prev_shuttle_queue_state)
 
 /// The second half of initTemplateBounds(), once the atoms are initialized.
-/datum/map_template/proc/init_bounds_end(list/ctx)
+/datum/map_template/proc/init_bounds_end(list/ctx) as null
 	var/list/area/areas = ctx["areas"]
 	var/list/obj/machinery/atmospherics/atmos_machines = ctx["atmos"]
 	admin_notice(span_danger("Initializing atmos pipenets and machinery in submap."), R_DEBUG)
@@ -131,13 +134,13 @@ CAPABILITIES(/datum/map_template)
 	for(var/obj/machinery/atmospherics/atmos_to_reenable as anything in atmos_machines)
 		atmos_to_reenable.being_loaded = FALSE
 
-	SSshuttles.set_block_init_queue(ctx["shuttle_queue"])
+	SSshuttles.set_block_init_queue(num_or_null(ctx["shuttle_queue"]))
 	SSshuttles.process_init_queues() // We will flush the queue unless there were other blockers, in which case they will do it.
 
 	admin_notice(span_danger("Submap initializations finished."), R_DEBUG)
 
 /// A load of this template, owned by it until the load is over (a sync load removes it itself; a job's finished() does).
-/datum/map_template/proc/new_load(mode, centered, turf/at = null, then = null, datum/owner = null, list/with = null) as /datum/map_load
+/datum/map_template/proc/new_load(mode as num, centered as num, turf/at = null, then /*: /proc|text */ = null, datum/owner = null, list/with /*: list(text = json|path|/datum|/client) */ = null) as /datum/map_load
 	PROC_SLOT(then)
 	var/datum/map_load/M = new(src, mode, centered, at, then, owner, with)
 	rel_add(src, nameof(loads), M)
@@ -146,20 +149,20 @@ CAPABILITIES(/datum/map_template)
 /// Loads this template onto a brand new z-level and returns it (FALSE on failure), to completion without yielding:
 /// the boot, nested and test drive of the map load (map_load.dm). A load that runs while players are on is
 /// load_new_z_async().
-/datum/map_template/proc/load_new_z(centered = FALSE)
+/datum/map_template/proc/load_new_z(centered = FALSE as num) as num
 	var/datum/map_load/M = new_load(MAP_LOAD_NEW_Z, centered)
 	. = M.run_sync()
 	rel_remove(src, nameof(loads), M)
 
 /// load_new_z() as a job: once it has loaded, after(owner, 0, then, with = with + new z (or FALSE)) runs.
-/datum/map_template/proc/load_new_z_async(centered = FALSE, then = null, datum/owner = null, list/with = null)
+/datum/map_template/proc/load_new_z_async(centered = FALSE as num, then /*: /proc|text */ = null, datum/owner = null, list/with /*: list(text = json|path|/datum|/client) */ = null) as /datum/map_load
 	PROC_SLOT(then)
 	var/datum/map_load/M = new_load(MAP_LOAD_NEW_Z, centered, null, then, owner, with)
 	return M.submit()
 
 /// Loads this template at `T`, to completion without yielding (boot, nested and test loads; see load_new_z()).
 /// Returns TRUE if it loaded. A load that runs while players are on is load_async().
-/datum/map_template/proc/load(turf/T, centered = FALSE)
+/datum/map_template/proc/load(turf/T, centered = FALSE as num) as num
 	if(!T)
 		return FALSE
 	var/datum/map_load/M = new_load(MAP_LOAD_AT, centered, T)
@@ -167,7 +170,7 @@ CAPABILITIES(/datum/map_template)
 	rel_remove(src, nameof(loads), M)
 
 /// load() as a job: once the template has loaded, after(owner, 0, then, with = with + TRUE or FALSE) runs.
-/datum/map_template/proc/load_async(turf/T, centered = FALSE, then = null, datum/owner = null, list/with = null)
+/datum/map_template/proc/load_async(turf/T, centered = FALSE as num, then = null as text, datum/owner = null, list/with /*: list(/mob) */ = null) as /datum/map_load
 	PROC_SLOT(then)
 	if(!T)
 		if(then)
@@ -177,20 +180,20 @@ CAPABILITIES(/datum/map_template)
 	return M.submit()
 
 /// An admin-placed template finished loading (load_async()'s completion).
-/datum/map_template/proc/admin_placed(mob/user, ok)
+/datum/map_template/proc/admin_placed(mob/user, ok) as null
 	if(ok)
 		message_admins(span_adminnotice("[key_name_admin(user)] has placed a map template ([name])."))
 	else
 		to_chat(user, "Failed to place map")
 
 /// An admin-placed template finished loading on a new z-level (load_new_z_async()'s completion).
-/datum/map_template/proc/admin_placed_z(mob/user, z)
+/datum/map_template/proc/admin_placed_z(mob/user, z as num) as null
 	if(z)
 		message_admins(span_adminnotice("[key_name_admin(user)] has placed a map template ([name]) on Z level [z]."))
 	else
 		to_chat(user, "Failed to place map")
 
-/datum/map_template/proc/get_affected_turfs(turf/T, centered = FALSE)
+/datum/map_template/proc/get_affected_turfs(turf/T, centered = FALSE as num) as /list /*returns: list(/turf)*/
 	var/turf/placement = T
 	if(centered)
 		var/turf/corner = locate(placement.x - round(width/2), placement.y - round(height/2), placement.z)
@@ -198,10 +201,10 @@ CAPABILITIES(/datum/map_template)
 			placement = corner
 	return block(placement.x, placement.y, placement.z, placement.x+width-1, placement.y+height-1, placement.z)
 
-/datum/map_template/proc/annihilate_bounds(turf/origin, centered = FALSE)
+/datum/map_template/proc/annihilate_bounds(turf/origin, centered = FALSE as num) as null
 	var/deleted_atoms = 0
 	admin_notice(span_danger("Annihilating objects in submap loading locatation."), R_DEBUG)
-	var/list/turfs_to_clean = get_affected_turfs(origin, centered)
+	var/list/turfs_to_clean /*: list(/turf) */ = get_affected_turfs(origin, centered)
 	if(length(turfs_to_clean))
 		for(var/turf/T in turfs_to_clean)
 			for(var/atom/movable/AM in contents_of(T))
@@ -211,7 +214,7 @@ CAPABILITIES(/datum/map_template)
 
 //for your ever biggening badminnery kevinz000
 //❤ - Cyberboss
-/proc/load_new_z_level(file, name)
+/proc/load_new_z_level(file as text, name as text) as num
 	var/datum/map_template/template = new(file, name, TRUE)
 	if(!template.parsed_map)
 		log_world("load_new_z_level([file]): the map did not parse")
@@ -226,7 +229,7 @@ CAPABILITIES(/datum/map_template)
 	return TRUE
 
 // Very similar to the /tg/ version.
-/proc/seed_submaps(list/z_levels, budget = 0, whitelist = /area/space, desired_map_template_type = null)
+/proc/seed_submaps(list/z_levels /*: list(num) */, budget = 0 as num, whitelist = /area/space, desired_map_template_type = null) as null
 	set background = TRUE
 
 	if(!z_levels || !length(z_levels))
@@ -240,8 +243,8 @@ CAPABILITIES(/datum/map_template)
 			return
 
 	var/overall_sanity = 100 // If the proc fails to place a submap more than this, the whole thing aborts.
-	var/list/potential_submaps = list() // Submaps we may or may not place.
-	var/list/priority_submaps = list() // Submaps that will always be placed.
+	var/list/potential_submaps /*: list(/datum/map_template) */ = list() // Submaps we may or may not place.
+	var/list/priority_submaps /*: list(/datum/map_template) */ = list() // Submaps that will always be placed.
 
 	// Lets go find some submaps to make.
 	for(var/map in mapping_map_templates())
@@ -260,7 +263,7 @@ CAPABILITIES(/datum/map_template)
 	CHECK_TICK
 
 	var/list/loaded_submap_names = list()
-	var/list/template_groups_used = list() // Used to avoid spawning three seperate versions of the same PoI.
+	var/list/template_groups_used /*: list(text) */ = list() // Used to avoid spawning three seperate versions of the same PoI.
 
 	// Now lets start choosing some.
 	while(budget > 0 && overall_sanity > 0)
@@ -357,7 +360,7 @@ CAPABILITIES(/datum/map_template)
 
 			break // Load the next submap.
 
-	var/list/pretty_submap_list = list()
+	var/list/pretty_submap_list /*: list(text) */ = list()
 	for(var/submap_name in loaded_submap_names)
 		var/count = loaded_submap_names[submap_name]
 		if(count > 1)
@@ -373,16 +376,40 @@ CAPABILITIES(/datum/map_template)
 
 
 /// An asslist of name=z for map_templates that have been loaded
-GLOBAL_LIST_EMPTY(map_templates_loaded)
+GLOBAL_LIST_EMPTY(map_templates_loaded) //: list(text = num)
 
-/// Registers the map into GLOB.map_templates_loaded
-/datum/map_template/proc/on_map_preload(z)
-	if(name_alias)
-		GLOB.map_templates_loaded[name_alias] = z
-	else
-		GLOB.map_templates_loaded[name] = z
+/// Per z-level: the name of the template the map loader loaded onto that new level, or null. One entry per level, so two loads of one template
+/// keep both levels (GLOB.map_templates_loaded keeps only the last level per name). Written only here, by the loader (map_load.dm calls
+/// on_map_preload() for a new level); cleared when the level goes back to the empty pool (clear_template_level()). SSmapping.level_identity() reads it.
+GLOBAL_LIST_EMPTY(template_levels) //: list(text|null)
 
-/datum/map_template/proc/on_map_loaded(z)
+/// The name of the template loaded onto level `z`, or null.
+/proc/template_level_name(z as num) as text|null
+	var/list/levels /*: list(text|null) */ = GLOB.template_levels
+	return (z >= 1 && z <= length(levels)) ? levels[z] : null
+
+/// Level `z` holds no template load any more (it went back to the empty pool).
+/proc/clear_template_level(z as num) as null
+	var/list/levels /*: list(text|null) */ = GLOB.template_levels
+	if(z >= 1 && z <= length(levels) && levels[z])
+		log_mapping("template level: z[z] ([levels[z]]) returned to the pool")
+		levels[z] = null
+
+/// Registers the map into GLOB.map_templates_loaded and records the level's template (GLOB.template_levels).
+/datum/map_template/proc/on_map_preload(z as num) as null
+	var/registered = name_alias || name
+	GLOB.map_templates_loaded[registered] = z
+	var/list/levels /*: list(text|null) */ = GLOB.template_levels
+	if(length(levels) < z)
+		levels.len = z
+	levels[z] = registered
+	log_mapping("template level: z[z] holds [registered]")
+
+/// An async load of this template (map_load.dm) is over, its then() scheduled: what a template keeps of it (its step count, its longest step).
+/datum/map_template/proc/load_finished(datum/map_load/M) as null
+	return
+
+/datum/map_template/proc/on_map_loaded(z as num) as null
 	//We missed air init!
 	// was T.update_air_properties() (ZAS zone-graph refresh). LINDA
 	// equivalent: rebuild adjacency + add to active so SSair processes the

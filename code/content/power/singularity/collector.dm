@@ -55,7 +55,7 @@ CAPABILITIES(/obj/machinery/power/rad_collector)
 // ---- what reaches it ----
 
 /// A radiation pulse reached it: it collects, and burns phoron (an empty tank comes out).
-/obj/machinery/power/rad_collector/proc/process_rads(datum/act/A)
+/obj/machinery/power/rad_collector/proc/process_rads(datum/notice/in_range_of_irradiation/A) as null
 	var/datum/notice/in_range_of_irradiation/event = A
 	var/datum/radiation_pulse_information/pulse_information = event.pulse_information
 	//so that we don't zero out the meter if the SM is processed first.
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/machinery/power/rad_collector)
 
 // Continuing here, SM giving us ~170 rads per pulse, a phoron canister full of 30 mols, and * 20 we get:
 // 102000W per collector...So 10 collectors will give us ~1MW.
-/obj/machinery/power/rad_collector/proc/receive_pulse(pulse_strength)
+/obj/machinery/power/rad_collector/proc/receive_pulse(pulse_strength as num) as null
 	if(!P || !active)
 		return
 	var/power_produced = LINDA_GAS_AMT(P.air_contents, GAS_PHORON) * pulse_strength * RAD_COLLECTOR_POWER_PER_RAD
@@ -81,7 +81,7 @@ CAPABILITIES(/obj/machinery/power/rad_collector)
 		last_power_new = power_produced
 
 /// A lesser blast knocks the tank out; the blast itself goes on.
-/obj/machinery/power/rad_collector/proc/collector_blast_eject(datum/act/hit/explosion/A)
+/obj/machinery/power/rad_collector/proc/collector_blast_eject(datum/act/hit/explosion/A) as text
 	switch(A.packet.severity)
 		if(2, 3)
 			eject()
@@ -89,34 +89,34 @@ CAPABILITIES(/obj/machinery/power/rad_collector)
 
 // ---- the controls ----
 
-/obj/machinery/power/rad_collector/proc/toggled(datum/act/op/A)
+/obj/machinery/power/rad_collector/proc/toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_power()
 	act_message(user, null, MSG_SELF("You turn the [src.name] [active? "on":"off"]."), MSG_OTHERS("[user.name] turns the [src.name] [active? "on":"off"]."))
 	investigate_log("turned [active?span_green("on"): span_red("off")] by [user.key]. [P?"Fuel: [round(LINDA_GAS_AMT(P.air_contents, GAS_PHORON)/0.29)]%":span_red("It is empty")].","singulo")
 	return OP_OK
 
-/obj/machinery/power/rad_collector/proc/pried(datum/act/op/A)
+/obj/machinery/power/rad_collector/proc/pried(datum/act/op/A) as num
 	eject()
 	return OP_OK
 
-/obj/machinery/power/rad_collector/proc/tank_changed(datum/act/A)
+/obj/machinery/power/rad_collector/proc/tank_changed(datum/act/A) as num
 	return OP_OK
 
 /// Bolted down it joins the cable network on its tile; loose it leaves it.
-/obj/machinery/power/rad_collector/proc/anchoring_changed(datum/act/A)
+/obj/machinery/power/rad_collector/proc/anchoring_changed(datum/act/A) as null
 	if(anchored)
 		connect_to_network()
 	else
 		disconnect_from_network()
 
-/obj/machinery/power/rad_collector/proc/examine_meter(datum/act/eval/A)
-	if(A.actor && get_dist(A.actor, src) <= 3)
+/obj/machinery/power/rad_collector/proc/examine_meter(datum/act/eval/A) as text
+	if(A.actor && exterior_dist(A.actor, src) <= 3)
 		return "The meter indicates that it is collecting [last_power] W."
 	return null
 
 /// The tank comes out onto the floor, the lock opens and it switches off.
-/obj/machinery/power/rad_collector/proc/eject()
+/obj/machinery/power/rad_collector/proc/eject() as null
 	key_set(src, LOCK_LOCKED, FALSE)
 	var/obj/item/tank/phoron/Z = P
 	if (!Z)
@@ -127,7 +127,7 @@ CAPABILITIES(/obj/machinery/power/rad_collector)
 	if(active)
 		toggle_power()
 
-/obj/machinery/power/rad_collector/proc/toggle_power()
+/obj/machinery/power/rad_collector/proc/toggle_power() as null
 	set_active(!active)
 	if(!active)
 		key_set(src, LOCK_LOCKED, FALSE)

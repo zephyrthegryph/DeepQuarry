@@ -22,12 +22,12 @@ MSG_DEF_SELF(loot_search/picked_clean, span_warning("%T% has been picked clean."
 MSG_DEF_SELF(loot_search/nothing_more, span_warning("You can't find anything else vaguely useful in %T%.  Another set of eyes might, however."))
 
 /// The key -> count list of one of the pile's search stats (a fresh read, empty when nothing was held).
-/proc/loot_search_keys(obj/structure/source, stat)
+/proc/loot_search_keys(obj/structure/source, stat as num) as /list /*returns: list(text = num)*/
 	READS_FROM(source)
 	return stat_value(source, stat) || list()
 
 /// How many searches of `source` yielded something, by anyone: what a table's depletion counts.
-/proc/loot_search_found(obj/structure/source)
+/proc/loot_search_found(obj/structure/source) as num
 	READS_FROM(source)
 	var/list/by_key = loot_search_keys(source, STAT_LOOT_FOUND)
 	var/total = 0
@@ -36,7 +36,7 @@ MSG_DEF_SELF(loot_search/nothing_more, span_warning("You can't find anything els
 	return total
 
 /// The message type that says why `L` may not search `source` now, or null: the pile is picked clean, or this searcher already searched it.
-/proc/loot_search_refusal(obj/structure/source, mob/living/L)
+/proc/loot_search_refusal(obj/structure/source, mob/living/L) /*returns: path*/
 	READS_FROM(source)
 	var/datum/loot_decl/decl = loot_decl_for(loot_search_table(source.type))
 	if(!decl)
@@ -48,7 +48,7 @@ MSG_DEF_SELF(loot_search/nothing_more, span_warning("You can't find anything els
 	return null
 
 /// The pile has not been searched out (a table's depletion: `left` yielding searches by anyone).
-/proc/req_loot_not_picked_clean(fails = null)
+/proc/req_loot_not_picked_clean(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/loot_not_picked_clean), fails)
 
 /datum/entry/part/req/loot_not_picked_clean
@@ -59,7 +59,7 @@ MSG_DEF_SELF(loot_search/nothing_more, span_warning("You can't find anything els
 	return loot_search_refusal(A.holder, A.actor) != /datum/msg/loot_search/picked_clean
 
 /// The searcher has not searched this pile yet (unless the table lets the same searcher search again).
-/proc/req_loot_unsearched(fails = null)
+/proc/req_loot_unsearched(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/loot_unsearched), fails)
 
 /datum/entry/part/req/loot_unsearched
@@ -71,7 +71,7 @@ MSG_DEF_SELF(loot_search/nothing_more, span_warning("You can't find anything els
 
 /// loot_rolls(unless =): the tiered draw of the pile's table, when the wait is over. `unless` (PROC_REF(x), x(datum/act/op/A)) answers TRUE when the
 /// pile took the search over and nothing is rolled.
-/proc/loot_rolls(unless = null)
+/proc/loot_rolls(unless = null as text) as /datum/entry/part
 	return part_make(/datum/entry/part/effect/loot_rolls, list("unless" = unless))
 
 /datum/entry/part/effect/loot_rolls

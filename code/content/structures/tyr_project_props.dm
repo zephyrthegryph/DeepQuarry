@@ -5,13 +5,13 @@
 	icon = 'icons/obj/tribal_gear.dmi'
 	icon_state = "elevator"
 	anchored = TRUE
-	var/descendx
-	var/descendy
+	var/descendx //: num|null
+	var/descendy //: num|null
 
 CAPABILITIES(/obj/structure/prop/tyr_elevator)
 	op("item", item(/obj/item), label("Use"), wait(3 SECONDS), then(PROC_REF(attackby_timed_done)))
 
-/obj/structure/prop/tyr_elevator/proc/attackby_timed_done(datum/act/op/A)
+/obj/structure/prop/tyr_elevator/proc/attackby_timed_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	do_teleport(user, locate(descendx,descendy,src.z), channel = TELEPORT_CHANNEL_QUANTUM)
 
@@ -34,8 +34,8 @@ CAPABILITIES(/obj/structure/prop/tyr_elevator)
 //Okay, actual special puzzle doors for reals
 /obj/machinery/door/blast/puzzle/tyrdoor/keypad
 	icon_state_closed = "star_door"
-	var/list/code = list() // ALLOW(instance_list): d: the keypad code, generated in New()
-	var/list/lastattempt
+	var/list/code = list() /* ALLOW(instance_list): d: the keypad code, generated in New() */ //: list(num|text)
+	var/list/lastattempt //: list(text)
 	var/codelen = 6 as num
 
 MSG_DEF_SELF(tyrdoor/locked, "The door is locked.")
@@ -45,18 +45,18 @@ CAPABILITIES(/obj/machinery/door/blast/puzzle/tyrdoor/keypad)
 		asks(/datum/prompt/text, fields = list("title" = "Deca-Code Lock", "question" = computed(PROC_REF(code_question)), "default" = "", "timeout" = 0)),
 		then(PROC_REF(code_entered)))
 
-/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/code_question(datum/act/A)
+/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/code_question(datum/act/A) as text
 	return "Enter [codelen] digits. All digits must be unique."
 
 /// The code typed into the keypad: a right one opens the door.
-/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/code_entered(datum/act/op/A)
+/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/code_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(!R)
 		to_chat(user, span_notice("You leave the lock alone."))
 		return OP_OK
 	var/input = R.value
-	var/list/sanitised = list()
+	var/list/sanitised /*: list(num) */ = list()
 	var/sanitycheck = TRUE
 	for(var/i in 1 to length(input))
 		sanitised += text2num(copytext(input, i, i + 1))
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/machinery/door/blast/puzzle/tyrdoor/keypad)
 		visible_message(span_warning("A red light on \the [src]'s control panel flashes briefly."))
 	return OP_OK
 
-/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/check_input(input)
+/obj/machinery/door/blast/puzzle/tyrdoor/keypad/proc/check_input(input) as num
 	if(length(input) != codelen)
 		return 0
 	if(length(code) < codelen) //unconfigured keypad (no code set) can never be opened
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/door/blast/puzzle/tyrdoor/keypad)
 	icon_state_closed = "fog_door"
 	var/heatcheck = 300 as num
 
-/obj/machinery/door/blast/puzzle/tyrdoor/firedoor/proc/ignite(exposed_temperature)
+/obj/machinery/door/blast/puzzle/tyrdoor/firedoor/proc/ignite(exposed_temperature as num) as null
 	if(exposed_temperature > heatcheck)
 		open()
 

@@ -31,7 +31,7 @@
 
 /datum/gear/uniform/general_command_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"TG&C utility suit"=VARIANT(/obj/item/clothing/under/rank/neo_commandutil),
 		"TG&C gorka suit"=/obj/item/clothing/under/rank/neo_gorka/command,
 		"TG&C black command gorka"=/obj/item/clothing/under/rank/neo_gorka/black_command

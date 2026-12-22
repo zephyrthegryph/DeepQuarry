@@ -122,12 +122,13 @@
 
 	if(LINDA_GAS_AMT(environment, GAS_PHORON) > 0 || locate_on(T, /obj/effect/alien/weeds))
 		if(!regenerate(H))
-			var/obj/item/organ/internal/xenos/plasmavessel/P = H.organ_in(O_PLASMA)
-			if(istype(P))
+			var/obj/item/organ/selected_organ = H.organ_in(O_PLASMA)
+			if(istype(selected_organ, /obj/item/organ/internal/xenos/plasmavessel))
+				var/obj/item/organ/internal/xenos/plasmavessel/P = selected_organ
 				P.adjust_plasma(weeds_plasma_rate)
 	..()
 
-/datum/species/xenos/proc/regenerate(mob/living/carbon/human/H)
+/datum/species/xenos/proc/regenerate(mob/living/carbon/human/H) as num
 	var/heal_rate = weeds_heal_rate
 	var/mend_prob = 10
 	if (!H.resting)

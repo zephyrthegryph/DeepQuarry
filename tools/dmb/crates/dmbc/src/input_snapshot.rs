@@ -106,6 +106,42 @@ mod generated;
 pub use generated::GeneratedOutputInputs;
 #[path = "input_snapshot_open.rs"]
 mod source_open;
+impl FileSystemInputs {
+    // Only callers with a separate publication-time path proof can accept
+    // a stable handle without immediately reopening the directory entry.
+    pub(crate) fn read_handle(path: &Path) -> io::Result<(Stamp, Vec<u8>)> {
+        use std::io::Read;
+        let _profile = dm_profile::stage("filesystem.read");
+        static OPEN: dm_profile::Accumulator = dm_profile::Accumulator::new("source.open");
+        static META: dm_profile::Accumulator = dm_profile::Accumulator::new("source.stamp");
+        static READ: dm_profile::Accumulator = dm_profile::Accumulator::new("source.payload");
+        static CLOSE: dm_profile::Accumulator = dm_profile::Accumulator::new("source.close");
+        let mut file = { let _timing = OPEN.time(); source_open::read_file(path)? };
+        let before = { let _timing = META.time(); stamp_handle(&file)? };
+        let mut bytes = Vec::with_capacity(before.size.min(16 << 20) as usize);
+        {
+            let _timing = READ.time();
+            dm_profile::io_call(|| {
+                if before.size <= 16 << 20 {
+                    // A bounded read avoids File::read_to_end querying the
+                    // length again and probing one byte past a known EOF.
+                    (&mut file).take(before.size).read_to_end(&mut bytes)
+                } else {
+                    file.read_to_end(&mut bytes)
+                }
+            }, |count| (*count as u64, 0))?;
+        }
+        let after = { let _timing = META.time(); stamp_handle(&file)? };
+        { let _timing = CLOSE.time(); drop(file); }
+        if before != after || bytes.len() as u64 != after.size {
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                "input changed while reading",
+            ));
+        }
+        Ok((after, bytes))
+    }
+}
 impl SnapshotProvider for FileSystemInputs {
     /// Live reads: every observation follows the call.
     fn watch_token(&self) -> Option<crate::fs_watch::WatchToken> {
@@ -155,12 +191,7 @@ impl SnapshotProvider for FileSystemInputs {
     }
     fn stamp(&self, path: &Path) -> io::Result<Stamp> {
         #[cfg(not(windows))]
-        if !std::fs::metadata(path)?.is_file() {
-            return Err(io::Error::new(
-                io::ErrorKind::NotFound,
-                "candidate is not a regular file",
-            ));
-        }
+        return handle::stamp_metadata(&std::fs::metadata(path)?);
         // Identity validation needs attributes, not permission to read payloads.
         // Avoid opening every unchanged asset with GENERIC_READ on Windows.
         #[cfg(windows)]
@@ -171,25 +202,15 @@ impl SnapshotProvider for FileSystemInputs {
                 .custom_flags(0x02000000)
                 .open(path)?
         };
-        #[cfg(not(windows))]
-        let file = std::fs::File::open(path)?;
+        #[cfg(windows)]
         stamp_handle(&file)
     }
     fn read(&self, path: &Path) -> io::Result<(Stamp, Vec<u8>)> {
-        use std::io::Read;
-        let _profile = dm_profile::stage("filesystem.read");
-        let mut file = source_open::read_file(path)?;
-        let before = stamp_handle(&file)?;
-        let mut bytes = Vec::new();
-        dm_profile::io_call(|| file.read_to_end(&mut bytes), |count| (*count as u64, 0))?;
-        let after = stamp_handle(&file)?;
-        if before != after || after != self.stamp(path)? || bytes.len() as u64 != after.size {
-            return Err(io::Error::new(
-                io::ErrorKind::Interrupted,
-                "input changed while reading",
-            ));
+        let (stamp, bytes) = Self::read_handle(path)?;
+        if stamp != self.stamp(path)? {
+            return Err(io::Error::new(io::ErrorKind::Interrupted, "input changed while reading"));
         }
-        Ok((after, bytes))
+        Ok((stamp, bytes))
     }
     fn list(&self, path: &Path) -> io::Result<FolderListing> {
         let entries = match std::fs::read_dir(path) {
@@ -238,6 +259,7 @@ pub struct RecordingInputs<P = FileSystemInputs> {
     prepared: Option<std::sync::Arc<PreparedInputArtifacts>>,
     /// Where an owner miss looks before it reads the file (`prepared::PreparedSourceDisk`).
     prepared_disk: Option<std::sync::Arc<prepared::PreparedSourceDisk>>,
+    preparation_counts: prepared::PreparationCounts,
     prepared_keys: Mutex<Vec<std::sync::Arc<[u8]>>>,
     /// One-file proofs of reused prepared inputs, merged into `snapshot` in one sorted pass the next time anything takes the
     /// snapshot lock (`locked`). Every prepared input of a request (8.4k on FluffStation) merged its proof under the snapshot
@@ -307,6 +329,7 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
             exact_reuse: false,
             prepared: None,
             prepared_disk: None,
+            preparation_counts: Default::default(),
             prepared_keys: Mutex::new(Vec::new()),
             pending: Mutex::new(PendingProofs::default()),
         }
@@ -428,10 +451,18 @@ impl<P: SnapshotProvider> RecordingInputs<P> {
         self.read_recorded(path)
     }
     fn read_recorded(&self, path: &Path) -> io::Result<Vec<u8>> {
+        static FETCH: dm_profile::Accumulator = dm_profile::Accumulator::new("capture.fetch");
+        static WAIT: dm_profile::Accumulator = dm_profile::Accumulator::new("capture.ledger_wait");
+        static RECORD: dm_profile::Accumulator = dm_profile::Accumulator::new("capture.record");
+        let fetch = FETCH.time();
         let (stamp, bytes, content) = self.provider.read_verified(path)?.into_parts();
+        drop(fetch);
+        let wait = WAIT.time();
         // The provider's immutable envelope already authenticates the exact bytes.
         // Only fact admission needs the shared ledger lock.
         let mut snapshot = self.locked()?;
+        drop(wait);
+        let _record = RECORD.time();
         // Preserve the original lock/size/conflict error precedence.
         if stamp.size != bytes.len() as u64 {
             return Err(invalid("captured stamp size differs from compiled bytes"));
@@ -682,6 +713,37 @@ impl InputSnapshot {
     pub fn proof_folders(&self) -> impl Iterator<Item = PathBuf> + '_ {
         self.folders.keys().cloned()
     }
+    /// After validating a retained output, fence the checkout watcher again.
+    /// Carry only proven unchanged observations across that interval. Uncovered
+    /// roots, junctions, weak identities and recent writes still require I/O.
+    pub(crate) fn publication_recheck(&self, root: &Path) -> Option<Self> {
+        let since = self.watch_mark()?;
+        if !crate::fs_watch::covered(root) { return None; }
+        let (_, fence) = crate::daemon::checkout_revision(root);
+        let changes = crate::fs_watch::changes_since(since, fence?)?;
+        let mut result = Self::new(self.scanned_ns);
+        result.generated_outputs = self.generated_outputs.clone();
+        let mut last = None;
+        for (path, file) in &self.files {
+            let dir = path.parent()?;
+            if last.as_ref().is_none_or(|(prev, _)| *prev != dir) {
+                last = Some((dir, changes.clean(dir)));
+            }
+            if !last?.1 || file.stamp.file_id.is_none()
+                || file.stamp.modified_ns.abs_diff(self.scanned_ns) <= 2_000_000_000
+            {
+                result.files.insert(path.clone(), file.clone());
+            }
+        }
+        for (dir, listing) in &self.folders {
+            if !changes.clean(dir) { result.folders.insert(dir.clone(), listing.clone()); }
+        }
+        for path in self.negative_files.iter() {
+            if !changes.clean(path.parent()?) { result.negative_files.insert(path.clone()); }
+        }
+        Some(result)
+    }
+
     pub fn new(scanned_ns: u128) -> Self {
         Self {
             scanned_ns,
@@ -1611,3 +1673,9 @@ mod tests;
 #[cfg(all(test, windows))]
 #[path = "input_snapshot_watch_tests.rs"]
 mod watch_tests;
+
+#[cfg(feature = "rd-native-compiler")]
+#[path = "native_source_batch.rs"]
+mod native_source_batch;
+#[cfg(feature = "rd-native-compiler")]
+pub use native_source_batch::NativeSourceBatch;

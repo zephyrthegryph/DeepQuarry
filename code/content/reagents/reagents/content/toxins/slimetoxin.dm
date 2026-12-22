@@ -12,13 +12,14 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/slimetoxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/slimetoxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(HAS_SYNTHETIC_BIOLOGY(M))
 		return
 
-	var/mob/living/carbon/human/H = M
-	if(istype(H) && (H.species.flags & NO_DNA))
-		return
+	if(istype(M, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = M
+		if((H.species.flags & NO_DNA))
+			return
 
 	if(M.dna)
 		if(prob(removed * 10))

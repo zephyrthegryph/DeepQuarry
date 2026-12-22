@@ -13,31 +13,31 @@
 		qdel(D) // footprints of a test that walked away
 	test_driver_end()
 
-/datum/unit_test/timed_pin/proc/run_pin()
+/datum/unit_test/timed_pin/proc/run_pin() as null
 	return
 
-/datum/unit_test/timed_pin/proc/person(turf/T)
+/datum/unit_test/timed_pin/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// TRUE when any line `user` was sent contains `needle`.
-/datum/unit_test/timed_pin/proc/said(mob/user, needle)
+/datum/unit_test/timed_pin/proc/said(mob/user, needle as text) as num
 	for(var/line in test_chat_of(user))
 		if(findtext(line, needle))
 			return TRUE
 	return FALSE
 
 /// The one running timed action of `user` (its pending op), or null.
-/datum/unit_test/timed_pin/proc/running(mob/user)
+/datum/unit_test/timed_pin/proc/running(mob/user) as /datum/pending_op
 	return op_pending_of(user)
 
 /// How many timed actions `user` has running.
-/datum/unit_test/timed_pin/proc/running_count(mob/user)
+/datum/unit_test/timed_pin/proc/running_count(mob/user) as num
 	return length(op_pendings_of(user))
 
 /// TRUE when the action ended without finishing: its pending op is no longer pending.
-/datum/unit_test/timed_pin/proc/was_cancelled(datum/D, mob/user)
+/datum/unit_test/timed_pin/proc/was_cancelled(datum/D, mob/user) as num
 	return isnull(op_pending_of(user))
 
 // ---- A tool-less item used on an item: whetstone refined with five sheets ----

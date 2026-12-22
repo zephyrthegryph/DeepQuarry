@@ -26,5 +26,5 @@ CAPABILITIES(/obj/machinery/computer/id_restorer)
 	y_offset = 30
 	icon_override = 'icons/obj/machines/id_restorer_vr.dmi'
 
-/datum/frame/frame_types/id_restorer/get_icon_state(state)
+/datum/frame/frame_types/id_restorer/get_icon_state(state as num)
 	return "restorer_b[state]"

@@ -3,7 +3,7 @@
 
 /datum/unit_test/hover_popup
 /// An event built as the client's own and stamped as arrived now.
-/datum/unit_test/hover_popup/proc/hover_event(mob/user, atom/over, entering)
+/datum/unit_test/hover_popup/proc/hover_event(mob/user, atom/over, entering as num) as /datum/input_event/click/hover
 	var/datum/input_event/click/hover/E = new(user, over, null, null, "", entering)
 	E.arrived_clock = op_now()
 	return E
@@ -54,3 +54,18 @@
 	T.hide()
 	TEST_ASSERT(tooltip_show_stale(T, seen), "a second close does not revive it")
 	TEST_ASSERT(!tooltip_show_stale(T, T.epoch), "a later hover starts from the new count")
+
+/datum/unit_test/hover_popup/release_target/Run()
+	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, containment_floor())
+	var/obj/item/fixture_input_probe/P = allocate(/obj/item/fixture_input_probe, user.loc)
+	rel_set(user, nameof(user.hovered_atom_view), P)
+	var/datum/tooltip/T = new /datum/tooltip(null)
+	rel_set(T, nameof(T.last_target), P)
+	var/before = T.epoch
+	TEST_ASSERT(!T.hide(user.loc), "late exit does not close the new popup")
+	TEST_ASSERT_EQUAL(T.epoch, before, "late exit preserves the current show")
+	qdel(T)
+	user.input_hover_exit(user.loc)
+	TEST_ASSERT_EQUAL(user.hovered_atom_view, P, "an old exit preserves the current hint")
+	user.input_hover_exit(P)
+	TEST_ASSERT_NULL(user.hovered_atom_view, "an exit clears the shortcut and hint")

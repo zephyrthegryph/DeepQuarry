@@ -2,11 +2,11 @@
 	icon = 'icons/obj/machines/refinery_machines.dmi'
 	VAR_PROTECTED/default_max_vol = 120 as num
 	VAR_PROTECTED/amount_per_transfer_from_this = 120 as num
-	VAR_PROTECTED/possible_transfer_amounts = REFINERY_DEFAULT_TRANSFER_AMOUNTS
-	VAR_PROTECTED/reagent_type = /datum/reagents
+	VAR_PROTECTED/possible_transfer_amounts = REFINERY_DEFAULT_TRANSFER_AMOUNTS //: list(num)
+	VAR_PROTECTED/reagent_type = /datum/reagents //: path|null
 
 // its reagents are flushed.
-/obj/machinery/reagent_refinery/on_destroy(force)
+/obj/machinery/reagent_refinery/on_destroy(force as num)
 	reagent_flush()
 	..()
 
@@ -14,11 +14,11 @@
 	reagent_flush()
 	. = ..()
 
-/obj/machinery/reagent_refinery/set_dir(newdir)
+/obj/machinery/reagent_refinery/set_dir(newdir as num)
 	. = ..()
 	wake_refinery_line()
 
-/obj/machinery/reagent_refinery/on_reagent_change(changetype)
+/obj/machinery/reagent_refinery/on_reagent_change(changetype /*: num */)
 	wake_refinery_line()
 
 // A refinery line runs on the machine pipeline only while something moves (roadmap S5): a machine
@@ -29,10 +29,10 @@
 
 /// Wakes this machine and the refinery machines next to it (a change here can unblock them).
 /// Whether a hub standing `back` of this machine takes what it sends (the machine feeds the hub): by default, when it faces the hub.
-/obj/machinery/reagent_refinery/proc/hub_intake(back)
+/obj/machinery/reagent_refinery/proc/hub_intake(back as num) as num
 	return dir == back
 
-/obj/machinery/reagent_refinery/proc/wake_refinery_line()
+/obj/machinery/reagent_refinery/proc/wake_refinery_line() as null
 	work_start(src)
 	for(var/direction in GLOB.cardinal)
 		var/obj/machinery/reagent_refinery/other = locate_within(get_step(get_turf(src), direction), /obj/machinery/reagent_refinery)
@@ -54,10 +54,10 @@ CAPABILITIES(/obj/machinery/reagent_refinery)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), label("Secure"), then(PROC_REF(wrench_used)))
 
 /// Applies the machine's default parts once its init is complete (after_init() in the types that declare it).
-/obj/machinery/reagent_refinery/proc/apply_default_parts(datum/act/timer/A)
+/obj/machinery/reagent_refinery/proc/apply_default_parts(datum/act/timer/A) as null
 	default_apply_parts()
 
-/obj/machinery/reagent_refinery/proc/work_step(datum/act/timer/A)
+/obj/machinery/reagent_refinery/proc/work_step(datum/act/timer/A) as num
 	var/before = reagents ? reagents.total_volume : 0
 	refinery_step()
 	if(QDELETED(src))
@@ -68,15 +68,15 @@ CAPABILITIES(/obj/machinery/reagent_refinery)
 		return PROCESS_KILL
 
 /// One step of this machine's work (moving, filtering, reacting reagents).
-/obj/machinery/reagent_refinery/proc/refinery_step()
+/obj/machinery/reagent_refinery/proc/refinery_step() as null
 	return
 
 /// TRUE while the machine has work even though its reagent volume didn't change this step.
-/obj/machinery/reagent_refinery/proc/refinery_busy()
+/obj/machinery/reagent_refinery/proc/refinery_busy() as num
 	return FALSE
 
 /// Splashes reagents all over the floor, called from destroy and dismantle.
-/obj/machinery/reagent_refinery/proc/reagent_flush()
+/obj/machinery/reagent_refinery/proc/reagent_flush() as null
 	if(reagents && reagents.total_volume > 30)
 		visible_message(span_danger("\The [src] splashes everywhere as it is disassembled!"), chat_type = MESSAGE_TYPE_WARNING)
 		reagents.splash_area(get_turf(src),2)
@@ -84,14 +84,14 @@ CAPABILITIES(/obj/machinery/reagent_refinery)
 MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to drain")
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/reagent_refinery/proc/has_reagents_holder_holds(datum/act/op/A)
+/obj/machinery/reagent_refinery/proc/has_reagents_holder_holds(datum/act/op/A) /*returns: path*/
 	var/answer = has_reagents_holder(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
 
-/obj/machinery/reagent_refinery/proc/has_reagents_holder(mob/actor, atom/target, obj/item/held)
+/obj/machinery/reagent_refinery/proc/has_reagents_holder(mob/actor, atom/target, obj/item/held) as num
 	return !!reagents
 
-/obj/machinery/reagent_refinery/proc/interaction_drain(datum/act/op/A)
+/obj/machinery/reagent_refinery/proc/interaction_drain(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	// Fill up the whole volume if we can, DUMP IT OUT
@@ -102,7 +102,7 @@ MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to
 	return OP_OK
 
 /// The wrench secures or unsecures the machine, but never onto a tile another refinery machine holds.
-/obj/machinery/reagent_refinery/proc/wrench_used(datum/act/op/A)
+/obj/machinery/reagent_refinery/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!anchored)
@@ -120,23 +120,23 @@ MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to
 	return OP_OK
 
 /// After the wrench secured or unsecured the machine (a reactor resets its gas line).
-/obj/machinery/reagent_refinery/proc/rewrenched()
+/obj/machinery/reagent_refinery/proc/rewrenched() as null
 	return
 
 /// The question's title.
-/obj/machinery/reagent_refinery/proc/transfer_amount_title(datum/act/op/A)
+/obj/machinery/reagent_refinery/proc/transfer_amount_title(datum/act/op/A) as text
 	return "[src]"
 
 /// Changes the transfer rate of reagents from this machine to the next
-/obj/machinery/reagent_refinery/proc/interaction_set_transfer_amount(datum/act/op/A)
+/obj/machinery/reagent_refinery/proc/interaction_set_transfer_amount(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/N = A.step_value("amount")
+	var/N = num_or_null(A.step_value("amount"))
 	if(N && Adjacent(user))
 		set_amount_per_transfer_from_this(N)
 	return OP_OK
 
 /// Transfers reagents from us to the next machine. Calls handle_transfer() on any target machines to check if they can accept reagents.
-/obj/machinery/reagent_refinery/proc/transfer_tank( datum/reagents/RT, obj/machinery/reagent_refinery/target, source_forward_dir)
+/obj/machinery/reagent_refinery/proc/transfer_tank( datum/reagents/RT, obj/machinery/reagent_refinery/target, source_forward_dir as num) as num
 	PROTECTED_PROC(TRUE)
 	if(RT.total_volume <= 0 || !anchored || !target.anchored)
 		return 0
@@ -150,11 +150,11 @@ MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to
 	return transfered
 
 /// Handles reagent recieving from transfer_tank(), returns how much reagent was transfered if successful. Overriden to prevent access from certain sides or for filtering.
-/obj/machinery/reagent_refinery/proc/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate) // Handle transfers in an override, instead of one monster function that typechecks like transfer_tank() used to be
+/obj/machinery/reagent_refinery/proc/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num) as num // Handle transfers in an override, instead of one monster function that typechecks like transfer_tank() used to be
 	// Transfer to target in amounts every process tick!
 	return RT.trans_to_obj(src, transfer_rate)
 
-/obj/machinery/reagent_refinery/proc/refinery_transfer()
+/obj/machinery/reagent_refinery/proc/refinery_transfer() as num
 	if(amount_per_transfer_from_this <= 0 || reagents.total_volume <= 0)
 		return 0
 
@@ -168,10 +168,10 @@ MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to
 	return transfer_tank( reagents, target, dir)
 
 /// Handle transfers that require a minimum amount of reagents to happen
-/obj/machinery/reagent_refinery/proc/minimum_reagents_for_transfer(obj/machinery/reagent_refinery/target)
+/obj/machinery/reagent_refinery/proc/minimum_reagents_for_transfer(obj/machinery/reagent_refinery/target) as num
 	return 0
 
-/obj/machinery/reagent_refinery/proc/tutorial(flags,list/examine_list)
+/obj/machinery/reagent_refinery/proc/tutorial(flags as num,list/examine_list) as null
 	// Specialty
 	if(flags & REFINERY_TUTORIAL_HUB)
 		examine_list += "A trolly tanker can be drained or filled depending on if this machine is attached to the input or output of another machine. "
@@ -192,7 +192,7 @@ MSG_DEF_SELF(reagent_refinery/nothing_to_drain, "it's empty; there is nothing to
 		examine_list += "Does not require power. "
 
 /// Checks neighbouring machines for if we should connect visually to them
-/obj/machinery/reagent_refinery/proc/update_input_connection_overlays(datum/look/look, overlay_state)
+/obj/machinery/reagent_refinery/proc/update_input_connection_overlays(datum/look/look, overlay_state as text) as /list /*returns: list(/image)*/
 	. = list()
 	for(var/direction in GLOB.cardinal)
 		// The neighbour is watched: its anchoring, facing and filter side redraw this machine.

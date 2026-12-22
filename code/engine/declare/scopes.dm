@@ -5,7 +5,7 @@
 
 /// The engine's work on a holder when it initializes (capability hooks, relation-scoped grants of the value a relation starts with).
 /// Called from the lifecycle's init step for a type whose table has any (own_table.engine_init).
-/proc/engine_holder_init(datum/holder, mapload)
+/proc/engine_holder_init(datum/holder, mapload as num) as null
 	var/datum/type_table/T = table_of(holder)
 	var/datum/init_plan/P = init_plan_of(holder, T) // null only while the declaration globals are still being made: the discovery below runs then
 	if(P)
@@ -36,7 +36,7 @@
 		verb_entries_init(holder)
 
 /// Before the base body of Initialize runs: for work the parent's init reads (a part made in nullspace).
-/proc/engine_holder_preinit(datum/holder, mapload)
+/proc/engine_holder_preinit(datum/holder, mapload as num) as null
 	var/datum/type_table/T = table_of(holder)
 	if(T.hook_flags & ENGINE_HOOK_LIFEFORMS)
 		lifeform_preinit(holder, mapload) // params, per_type tables, rolls: before the parent's init code reads them
@@ -51,7 +51,7 @@
 			def.run_holder_hook(holder, mapload, HOLDER_HOOK_PREINIT)
 
 /// engine_holder_init() replayed from the type's compiled plan (init_plan.dm): the same steps in the same order, nothing discovered per instance.
-/proc/engine_holder_init_planned(datum/holder, mapload, datum/type_table/T, datum/init_plan/P)
+/proc/engine_holder_init_planned(datum/holder, mapload as num, datum/type_table/T, datum/init_plan/P) as null
 	var/flags = P.hook_flags
 	// A step the type's plan has no work for is not entered, so an inert type (space) pays for neither the step nor its boot timer.
 	if(flags & ENGINE_HOOK_SLOT_STARTS)
@@ -102,7 +102,7 @@
 		BOOT_PHASE_END(bp_verbs, "engine_init: verb_entries_init" + BOOT_KIND(holder), holder)
 
 /// The destroy transaction: on_holder_destroy of each capability, then every activation ends (activations_teardown).
-/proc/engine_holder_destroy(datum/holder)
+/proc/engine_holder_destroy(datum/holder) as null
 	var/datum/type_table/T = type_table_store?[holder.type]
 	if(!T)
 		return
@@ -116,7 +116,7 @@
 
 /// Runs the capability's lifecycle hook for holder with a reused evaluation context (A.holder and A.cap set, A.mapload while the
 /// map loads).
-/datum/capability/proc/run_holder_hook(datum/holder, mapload as num, which)
+/datum/capability/proc/run_holder_hook(datum/holder, mapload as num, which as num) as null
 	var/datum/act/eval/A = take(/datum/act/eval)
 	A.holder = holder // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	A.cap = src
@@ -142,19 +142,19 @@
 /// parent type's init code reads the holder, `on_holder_init` after the capability is initialized, `on_holder_destroy` first in the
 /// destroy transaction. The order inside Initialize: on_holder_preinit, the base body (starting contents), on_holder_init, then the type's own
 /// code after its ..() (doc section 6, "Order for one instance"). The datum form's legacy_holder_init(holder, mapload) is the legacy capability list's hook.
-/datum/capability/proc/on_holder_preinit(datum/act/eval/A)
+/datum/capability/proc/on_holder_preinit(datum/act/eval/A) as null
 	return
 
-/datum/capability/proc/on_holder_init(datum/act/eval/A)
+/datum/capability/proc/on_holder_init(datum/act/eval/A) as null
 	return
 
-/datum/capability/proc/on_holder_destroy(datum/act/eval/A)
+/datum/capability/proc/on_holder_destroy(datum/act/eval/A) as null
 	return
 
 // ---- relation scope: species_capabilities() ----
 
 /// The entry kinds of a relation-granted value's own list that work on the holder (relation_scope_capabilities()).
-GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY_EXTEND, ENTRY_ON_NOTICE, ENTRY_ON_CHANGE, "every"))
+GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY_EXTEND, ENTRY_ON_NOTICE, ENTRY_ON_CHANGE, "every")) //: list(text)
 
 /**
  * holder.var_name (a relation) was written. The grants it drives, rel_grants(nameof(var)) entries of the holder's table, are re-made:
@@ -162,7 +162,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
  * value and scoped to the relation. A species change is therefore a relation write, and everything the old species gave goes in the
  * same step.
  */
-/proc/activations_relation_changed(datum/holder, var_name, init = FALSE as num)
+/proc/activations_relation_changed(datum/holder, var_name as text, init = FALSE as num) as null
 	if(!holder || (QDELETED(holder) && !init))
 		return
 	var/datum/type_table/T = type_table_store?[holder.type]
@@ -187,21 +187,24 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 /// What a value granted through a relation (a species) brings its holder: each capability its own CAPABILITIES list names, and every other entry
 /// that works on a holder (a provider such as hands(), a contribution, a hook, an every()) together in one capability of triggers only, so the
 /// relation scopes them like any grant and one teardown path ends them. An entry inside a when() keeps its condition. Built once per value type.
-/proc/relation_scope_capabilities(datum/value)
+/proc/relation_scope_capabilities(datum/value) as /list /*returns: list(/datum/capability)*/
 	var/static/list/known = list()
 	var/list/cached = known[value.type]
 	if(!isnull(cached))
 		return cached
 	var/datum/type_table/value_table = table_of(value)
 	. = list()
-	var/list/loose = list()
+	var/list/loose /*: list(/datum/entry) */ = list()
 	for(var/datum/centry/C as anything in value_table.items)
 		if(istype(C.item, /datum/capability))
 			if(isnull(C.owner))
 				. += C.item
 			continue
-		var/datum/entry/E = C.item
-		if(!istype(E) || !isnull(C.owner) || !(E.kind in GLOB.relation_scope_kinds))
+		var/datum/table_item = C.item
+		if(!istype(table_item, /datum/entry))
+			continue
+		var/datum/entry/E = table_item
+		if(!isnull(C.owner) || !(E.kind in GLOB.relation_scope_kinds))
 			continue
 		var/datum/entry/wrapped = E
 		for(var/i in length(C.whens) to 1 step -1)
@@ -224,7 +227,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 /// bed works. The condition's reads, and the var a contribution inside reads (contributes(STAT_X, nameof(v)): v is a var of the declaring side),
 /// are watched by on_change hooks that table_slot_gates() adds to the declaring type, and activations_slot_regate() re-applies the scope when one
 /// changes.
-/proc/activations_slot_enter(datum/item, datum/holder, slot_id)
+/proc/activations_slot_enter(datum/item, datum/holder, slot_id as text) as null
 	if(QDELETED(item) || QDELETED(holder))
 		return
 	var/datum/type_table/item_table = table_of(item)
@@ -243,17 +246,17 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 			slot_scope_apply(item, holder, slot_id, C)
 
 /// Attaches what one while_slotted entry (centry C, declared by `source`'s type) gives `target`, when its when() conditions hold on `source`.
-/proc/slot_scope_apply(datum/target, datum/source, slot_id, datum/centry/C)
+/proc/slot_scope_apply(datum/target, datum/source, slot_id as text, datum/centry/C) as null
 	if(length(C.whens) && !op_whens_hold(source, C.whens))
 		return
 	for(var/datum/capability/child as anything in slot_scope_capabilities(C.item))
 		activation_attach(target, child, source, null, SCOPE_SLOT, slot_id, null)
 
 /// Ends what one while_slotted entry (centry C, declared by `source`'s type) gave `target` in `slot_id`.
-/proc/slot_scope_end(datum/target, datum/source, slot_id, datum/centry/C)
+/proc/slot_scope_end(datum/target, datum/source, slot_id as text, datum/centry/C) as null
 	if(!target.rx?.activations)
 		return
-	var/list/defs = slot_scope_capabilities(C.item)
+	var/list/defs /*: list(/datum/capability|/datum/capability/hook|null) */ = slot_scope_capabilities(C.item)
 	for(var/datum/activation/A as anything in target.rx.activations.Copy())
 		if(!A.dead && A.scope == SCOPE_SLOT && A.scope_data == slot_id && A.source == source && (A.def in defs))
 			activation_end(A)
@@ -261,7 +264,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 /// A watched input of a gated or reading while_slotted entry of `declarer`'s type state_changed (the on_change hooks of table_slot_gates()): each such
 /// entry's scope is re-applied to what it covers now, so the condition and the read value are the current ones. Ending and re-attaching inside
 /// one trigger leaves a stat that did not move where it was.
-/proc/activations_slot_regate(datum/declarer)
+/proc/activations_slot_regate(datum/declarer) as null
 	if(!isatom(declarer) || QDELETED(declarer))
 		return
 	var/atom/movable/side = declarer
@@ -288,12 +291,12 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 		slot_scope_apply(container, side, entry[LEDGER_E_SLOT], C)
 
 /// The on_change handler table_slot_gates() gives a declaring type: A.holder's watched slot scopes are re-applied.
-/proc/activations_slot_regate_hook(datum/act/A)
+/proc/activations_slot_regate_hook(datum/act/A) as null
 	activations_slot_regate(A.holder)
 
 /// The inputs a while_slotted entry is re-applied on: its when() conditions, and the vars of the declaring side its contributions read. Empty for
 /// an entry that never changes while the item stays (the common case).
-/proc/slot_scope_inputs(datum/centry/C, datum/type_table/T = null)
+/proc/slot_scope_inputs(datum/centry/C, datum/type_table/T = null) as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/entry/W as anything in C.whens)
 		. += list(W.args["cond"])
@@ -306,7 +309,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 
 /// The vars the type's own contributions to the stats in `cond` read (contributes(..., reads = list(...)), a var value): a stat a legacy bit feeds is
 /// recomputed when it is read, not when the bit changes, so the gate also watches the bits (a machine's STAT_OPERABLE reads `stat`).
-/proc/slot_scope_stat_reads(datum/type_table/T, cond)
+/proc/slot_scope_stat_reads(datum/type_table/T, cond /*: text|/proc|/datum/entry|num|list(json|/datum/entry|/proc) */) as /list /*returns: list(text)*/
 	. = list()
 	if(islist(cond))
 		var/list/tree = cond
@@ -323,20 +326,23 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 			if(istext(read) && !findtext(read, "."))
 				. |= read
 
-/proc/slot_scope_watched(datum/centry/C)
+/proc/slot_scope_watched(datum/centry/C) as num
 	return length(slot_scope_inputs(C)) > 0
 
 /// The while_slotted entries of a compiled table that are gated or read a var get one on_change hook per input on the declaring type, so a change
 /// of the condition or of the value re-applies the scope (activations_slot_regate()). Each hook is added once: a subtype's table, copied from its
 /// parent's, already carries its parent's.
-/proc/table_slot_gates(datum/type_table/T)
+/proc/table_slot_gates(datum/type_table/T) as null
 	var/list/have = null
 	for(var/datum/centry/C as anything in T.items)
 		if(istext(C.eff_key) && findtext(C.eff_key, "slot_gate:") == 1)
 			LAZYSET(have, C.eff_key, TRUE)
 	for(var/datum/centry/C as anything in T.items.Copy())
-		var/datum/entry/E = C.item
-		if(!istype(E) || E.kind != ENTRY_WHILE_SLOTTED)
+		var/datum/table_item = C.item
+		if(!istype(table_item, /datum/entry))
+			continue
+		var/datum/entry/E = table_item
+		if(E.kind != ENTRY_WHILE_SLOTTED)
 			continue
 		var/list/inputs = slot_scope_inputs(C, T)
 		for(var/i in 1 to length(inputs))
@@ -347,7 +353,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 			table_add_item(T, on_change(inputs[i], ANY, then(GLOBAL_PROC_REF(activations_slot_regate_hook))), C.origin, null, null, gate_key)
 
 /// `item` left `holder`'s slot `slot_id`, however it left: everything the slot scoped goes at once.
-/proc/activations_slot_exit(datum/item, datum/holder, slot_id)
+/proc/activations_slot_exit(datum/item, datum/holder, slot_id as text) as null
 	// Only what a while_slotted entry could have made is looked for: a type that declares none holds none.
 	if(holder.rx?.activations && table_of(item).has_slotted)
 		for(var/datum/activation/A as anything in holder.rx.activations.Copy())
@@ -360,7 +366,7 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 
 /// Does a while_slotted entry's slot id cover the slot an item went into? An entry may name a family of slots (a list of ids), or SLOT_ANY_WORN
 /// (any slot of the holder that is worn equipment) or SLOT_ANY_HELD (any hand).
-/proc/slot_matches(entry_slot, slot_id, atom/holder)
+/proc/slot_matches(entry_slot as text, slot_id as text, atom/holder) as num
 	if(islist(entry_slot))
 		return slot_id in entry_slot
 	if(entry_slot == SLOT_ANY_WORN || entry_slot == SLOT_ANY_HELD || entry_slot == SLOT_ANY_CARRIED)
@@ -376,9 +382,9 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 
 /// The capabilities a while_slotted entry applies: each capability child as it is, and every other entry (a hook, a contribution) together in one
 /// capability of triggers only (hook_capability()), so the slot scopes them like any grant and one teardown path ends them.
-/proc/slot_scope_capabilities(datum/entry/E)
+/proc/slot_scope_capabilities(datum/entry/E) as /list /*returns: list(/datum/capability|/datum/capability/hook|null)*/
 	. = list()
-	var/list/loose = list()
+	var/list/loose /*: list(/datum/entry) */ = list()
 	for(var/child in E.children)
 		if(istype(child, /datum/capability))
 			. += child
@@ -388,13 +394,13 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 		. += hook_capability_of(loose, FALSE)
 
 /// Slot families expose provider scopes without importing a gameplay body model.
-/datum/relation_definition/slot/proc/is_hand_provider_slot()
+/datum/relation_definition/slot/proc/is_hand_provider_slot() as num
 	return FALSE
 
-/datum/relation_definition/slot/proc/is_carried_provider_slot()
+/datum/relation_definition/slot/proc/is_carried_provider_slot() as num
 	return FALSE
 
-/datum/relation_definition/slot/proc/is_worn_provider_slot()
+/datum/relation_definition/slot/proc/is_worn_provider_slot() as num
 	return FALSE
 
 // ---- compiled pool resets of the hot evaluation contexts (code/engine/state/pool.dm, pool_reset_direct()) ----
@@ -407,10 +413,12 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 	holder = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
 	cap = null
 	activation = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
-	source = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
+	source = null // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	dt = initial(dt)
 	actor = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
 	observer = FALSE
+	output_window_id = null
+	output_full = FALSE
 	authority = initial(authority)
 	mapload = FALSE
 	return TRUE
@@ -421,8 +429,69 @@ GLOBAL_LIST_INIT(relation_scope_kinds, list(ENTRY_PROVIDES, "contributes", ENTRY
 	holder = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
 	cap = null
 	activation = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
-	source = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
+	source = null // ALLOW(ownership): a pooled context holds its entities for one trigger and is reset on release
 	target = null // ALLOW(ownership): a pooled context drops the entity it held for one trigger as it is released
 	outcome = initial(outcome)
 	refusal = initial(refusal)
+	return TRUE
+
+/// Exact type only. Action.release() has already detached held and dragged.
+/// Subtypes still use their own complete field plan. The pool checks these
+/// defaults against that plan in unit builds.
+/// For borrowed entities retain the pool plan writer, reading the field directly.
+/datum/act/op/pool_reset_direct()
+	if(type != /datum/act/op)
+		return FALSE
+	if(!isnull(holder))
+		set_var_by_name(nameof(holder), null)
+	cap = null
+	if(!isnull(activation))
+		set_var_by_name(nameof(activation), null)
+	if(!isnull(source))
+		set_var_by_name(nameof(source), null)
+	target = null
+	actor = null
+	origin = null
+	provider = null
+	authority = null
+	rolled = TRUE
+	outcome = null
+	reason = null
+	reply = null
+	src.args = null
+	if(!isnull(wearer))
+		set_var_by_name(nameof(wearer), null)
+	if(!isnull(mover))
+		set_var_by_name(nameof(mover), null)
+	if(!isnull(destination))
+		set_var_by_name(nameof(destination), null)
+	slot_id = null
+	requirement_channel = null
+	query_options = null
+	set_key(null)
+	if(!isnull(target_atom))
+		set_var_by_name(nameof(target_atom), null)
+	if(!isnull(request))
+		set_var_by_name(nameof(request), null)
+	if(!isnull(answer))
+		set_var_by_name(nameof(answer), null)
+	captured_values = null
+	laps_done = 0
+	held_name = null
+	target_name = null
+	actor_name = null
+	if(!isnull(oplan))
+		set_var_by_name(nameof(oplan), null)
+	if(!isnull(binding))
+		set_var_by_name(nameof(binding), null)
+	if(!isnull(result))
+		set_var_by_name(nameof(result), null)
+	reservations = null
+	log_lines = null
+	if(!isnull(pending))
+		set_var_by_name(nameof(pending), null)
+	ordered_args = null
+	started = 0
+	passed = 0
+	step_answers = null
 	return TRUE

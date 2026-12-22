@@ -1,4 +1,4 @@
-/datum/vore_look/import_panel/proc/open_import_panel(mob/user)
+/datum/vore_look/import_panel/proc/open_import_panel(mob/user) as null
 	tgui_interact(user)
 
 CAPABILITIES(/datum/vore_look/import_panel)
@@ -15,21 +15,21 @@ CAPABILITIES(/datum/vore_look/import_panel)
 	return list()
 
 /// The supplied soulcatcher data is a non-empty list and the host has a soulcatcher to overwrite: worth a warning.
-/datum/vore_look/import_panel/proc/import_soulcatcher_is_valid(datum/act/op/A)
+/datum/vore_look/import_panel/proc/import_soulcatcher_is_valid(datum/act/op/A) as num
 	var/data = A.arg("data")
 	return host()?.soulgem && islist(data) && length(data) > 0
 
-/datum/vore_look/import_panel/proc/ui_act_import_soulcatcher(datum/act/op/A, data)
+/datum/vore_look/import_panel/proc/ui_act_import_soulcatcher(datum/act/op/A, data /*: list(text = json) */) as null
 	import_soulcatcher(host(), data, A.step_value("a1"))
 
 /// The bellies are imported into the host (the body whose panel opened this one: a belly setup body in the character creator), asked of the viewer.
-/datum/vore_look/import_panel/proc/ui_act_import_bellies(datum/act/op/A, data)
+/datum/vore_look/import_panel/proc/ui_act_import_bellies(datum/act/op/A, data /*: list(list(text = json)) */) as null
 	import_belly(host(), data, A.actor)
 
-/datum/vore_look/import_panel/proc/import_belly(mob/host, list/input_data, mob/user)
+/datum/vore_look/import_panel/proc/import_belly(mob/host, list/input_data /*: list(list(text = json)) */, mob/user) as num
 	return import_belly_stage(host, input_data, null, user)
 
-/datum/vore_look/import_panel/proc/import_belly_stage(mob/host, list/input_data, confirmation, mob/user)
+/datum/vore_look/import_panel/proc/import_belly_stage(mob/host, list/input_data /*: list(list(text = json)) */, confirmation as text, mob/user) as num
 	var/list/valid_names = list()
 	var/list/valid_lists = list()
 	var/list/updated = list()
@@ -58,7 +58,7 @@ CAPABILITIES(/datum/vore_look/import_panel)
 		tgui_alert_async(user, "The supplied VRDB file does not contain any valid bellies.", "Error!")
 		return FALSE
 
-	var/list/alert_msg = list()
+	var/list/alert_msg /*: list(text) */ = list()
 	if(length(valid_names)-length(updated) > 0)
 		alert_msg += "add [length(valid_names)-length(updated)] new bell[length(valid_names)-length(updated) == 1 ? "y" : "ies"]"
 	if(length(updated) > 0)
@@ -108,6 +108,8 @@ CAPABILITIES(/datum/vore_look/import_panel)
 			new_belly.slow_digestion = FALSE
 			new_belly.speedy_mob_processing = FALSE
 			for(var/addon in belly_data["addons"])
+				if(!istext(addon))
+					continue
 				new_belly.set_mode_flags(new_belly.mode_flags + (new_belly.mode_flag_list[addon]))
 				switch(addon)
 					if("Slow Body Digestion")
@@ -526,7 +528,7 @@ CAPABILITIES(/datum/vore_look/import_panel)
 				new_belly.set_vorespawn_blacklist(TRUE)
 
 		if(islist(belly_data["vorespawn_whitelist"]))
-			var/new_vorespawn_whitelist = splittext(sanitize(lowertext(jointext(belly_data["vorespawn_whitelist"],"\n")),MAX_MESSAGE_LEN,0,0,0),"\n")
+			var/list/new_vorespawn_whitelist = splittext(sanitize(lowertext(jointext(belly_data["vorespawn_whitelist"],"\n")),MAX_MESSAGE_LEN,0,0,0),"\n")
 			new_belly.set_vorespawn_whitelist(new_vorespawn_whitelist)
 
 		if(isnum(belly_data["vorespawn_absorbed"]))
@@ -693,6 +695,8 @@ CAPABILITIES(/datum/vore_look/import_panel)
 		if(islist(belly_data["vore_sprite_flags"]))
 			new_belly.set_vore_sprite_flags(0)
 			for(var/sprite_flag in belly_data["vore_sprite_flags"])
+				if(!istext(sprite_flag))
+					continue
 				new_belly.set_vore_sprite_flags(new_belly.vore_sprite_flags + (new_belly.vore_sprite_flag_list[sprite_flag]))
 
 		if(isnum(belly_data["count_absorbed_prey_for_sprite"]))
@@ -889,41 +893,57 @@ CAPABILITIES(/datum/vore_look/import_panel)
 		if(islist(belly_data["autotransfer_whitelist"]))
 			new_belly.set_autotransfer_whitelist(0)
 			for(var/at_flag in belly_data["autotransfer_whitelist"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_whitelist(new_belly.autotransfer_whitelist + (new_belly.autotransfer_flags_list[at_flag]))
 
 		if(islist(belly_data["autotransfer_blacklist"]))
 			new_belly.set_autotransfer_blacklist(0)
 			for(var/at_flag in belly_data["autotransfer_blacklist"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_blacklist(new_belly.autotransfer_blacklist + (new_belly.autotransfer_flags_list[at_flag]))
 
 		if(islist(belly_data["autotransfer_whitelist_items"]))
 			new_belly.set_autotransfer_whitelist_items(0)
 			for(var/at_flag in belly_data["autotransfer_whitelist_items"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_whitelist_items(new_belly.autotransfer_whitelist_items + (new_belly.autotransfer_flags_list_items[at_flag]))
 
 		if(islist(belly_data["autotransfer_blacklist_items"]))
 			new_belly.set_autotransfer_blacklist_items(0)
 			for(var/at_flag in belly_data["autotransfer_blacklist_items"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_blacklist_items(new_belly.autotransfer_blacklist_items + (new_belly.autotransfer_flags_list_items[at_flag]))
 
 		if(islist(belly_data["autotransfer_secondary_whitelist"]))
 			new_belly.set_autotransfer_secondary_whitelist(0)
 			for(var/at_flag in belly_data["autotransfer_secondary_whitelist"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_secondary_whitelist(new_belly.autotransfer_secondary_whitelist + (new_belly.autotransfer_flags_list[at_flag]))
 
 		if(islist(belly_data["autotransfer_secondary_blacklist"]))
 			new_belly.set_autotransfer_secondary_blacklist(0)
 			for(var/at_flag in belly_data["autotransfer_secondary_blacklist"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_secondary_blacklist(new_belly.autotransfer_secondary_blacklist + (new_belly.autotransfer_flags_list[at_flag]))
 
 		if(islist(belly_data["autotransfer_secondary_whitelist_items"]))
 			new_belly.set_autotransfer_secondary_whitelist_items(0)
 			for(var/at_flag in belly_data["autotransfer_secondary_whitelist_items"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_secondary_whitelist_items(new_belly.autotransfer_secondary_whitelist_items + (new_belly.autotransfer_flags_list_items[at_flag]))
 
 		if(islist(belly_data["autotransfer_secondary_blacklist_items"]))
 			new_belly.set_autotransfer_secondary_blacklist_items(0)
 			for(var/at_flag in belly_data["autotransfer_secondary_blacklist_items"])
+				if(!istext(at_flag))
+					continue
 				new_belly.set_autotransfer_secondary_blacklist_items(new_belly.autotransfer_secondary_blacklist_items + (new_belly.autotransfer_flags_list_items[at_flag]))
 
 		if(isnum(belly_data["absorbchance"]))
@@ -1080,6 +1100,8 @@ CAPABILITIES(/datum/vore_look/import_panel)
 		if(islist(belly_data["reagent_mode_flag_list"]))
 			new_belly.set_reagent_mode_flags(0)
 			for(var/reagent_flag in belly_data["reagent_mode_flag_list"])
+				if(!istext(reagent_flag))
+					continue
 				new_belly.set_reagent_mode_flags(new_belly.reagent_mode_flags + (new_belly.reagent_mode_flag_list[reagent_flag]))
 
 		if(istext(belly_data["custom_reagentcolor"]))
@@ -1214,15 +1236,15 @@ CAPABILITIES(/datum/vore_look/import_panel)
 	timeout = 0
 	choices = list("Yes", "Cancel")
 	buttons = TRUE
-	var/list/input_data
+	var/list/input_data //: list(list(text = json))
 
-/datum/vore_look/import_panel/proc/belly_import_answered(datum/act/request/A)
+/datum/vore_look/import_panel/proc/belly_import_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = belly_import_apply(A)
 	SStgui.update_uis(src)
 	return .
 
-/datum/vore_look/import_panel/proc/belly_import_apply(datum/act/request/A)
+/datum/vore_look/import_panel/proc/belly_import_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/belly_import_confirmation/ask = A.answer
 	return import_belly_stage(host(), ask.input_data, ask.value, ask.answerer)

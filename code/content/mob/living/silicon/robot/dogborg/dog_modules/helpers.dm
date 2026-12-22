@@ -1,4 +1,4 @@
-/mob/living/silicon/robot/proc/leap(bluespace = FALSE)
+/mob/living/silicon/robot/proc/leap(bluespace = FALSE as num) as null
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_filter_notice("Your leap actuators are still recharging."))
 		return
@@ -12,9 +12,9 @@
 		to_chat(src, span_filter_notice("You cannot leap in your current state."))
 		return
 
-	var/list/choices = list()
+	var/list/choices /*: list(/mob/living) */ = list()
 	var/leap_distance = bluespace ? 5 : 3
-	for(var/mob/living/M in view(leap_distance,src))
+	for(var/mob/living/M in exterior_seen(leap_distance,src))
 		if(!istype(M,/mob/living/silicon))
 			choices += M
 	choices -= src
@@ -25,7 +25,7 @@
 /datum/prompt/choice/robot_leap
 	var/bluespace = FALSE as num
 
-/mob/living/silicon/robot/proc/leap_target_chosen(datum/act/request/A)
+/mob/living/silicon/robot/proc/leap_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/robot_leap/leap_question = A.request
@@ -37,7 +37,7 @@
 	var/minimum_power = bluespace ? 2500 : 1000
 	var/leap_distance = bluespace ? 5 : 3
 
-	if(get_dist(get_turf(T), get_turf(src)) > leap_distance) return
+	if(exterior_dist(get_turf(T), get_turf(src)) > leap_distance) return
 
 	if(isliving(T))
 		var/mob/living/M = T
@@ -77,7 +77,7 @@
 		return
 	leap_land(T)
 
-/mob/living/silicon/robot/proc/leap_land(mob/living/T)
+/mob/living/silicon/robot/proc/leap_land(mob/living/T) as null
 	if(status_flags & LEAPING) set_status_flags(status_flags & ~LEAPING)
 
 	if(!T || !src.Adjacent(T))

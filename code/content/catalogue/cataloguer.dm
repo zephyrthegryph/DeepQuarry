@@ -11,7 +11,7 @@
 	the person with the scanner gets a visual box that shows where they are allowed to move to
 	without inturrupting the scan.
 */
-/obj/item/cataloguer/get_mechanics_info(list/additional_information)
+/obj/item/cataloguer/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Scanning requires staying within a certain radius of the target until the scan finishes. \
 	An interrupted scan resumes where it left off if the same thing is scanned again.") + additional_information)
 
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/cataloguer/debug)
 REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 
 /// Appearance reader: TRUE while a scan task holds the cataloguer.
-/obj/item/cataloguer/proc/appearance_busy()
+/obj/item/cataloguer/proc/appearance_busy() as num
 	return (op_claimed(src) || work_busy(src)) ? TRUE : FALSE
 
 /// The look (the draw sweep: from its template).
@@ -65,7 +65,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	..()
 	look.state("[initial(icon_state)][appearance_busy() ? "_active" : ""]")
 
-/obj/item/cataloguer/afterattack(atom/target, mob/user, proximity_flag)
+/obj/item/cataloguer/afterattack(atom/target, mob/user, proximity_flag as num)
 	// Things that invalidate the scan immediately.
 	if(op_claimed(src) || work_busy(src))
 		to_chat(user, span_warning("\The [src] is already scanning something."))
@@ -81,7 +81,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	if(!target.can_catalogue(user)) // This will tell the user what is wrong.
 		return
 
-	if(get_dist(target, user) > scan_range)
+	if(exterior_dist(target, user) > scan_range)
 		to_chat(user, span_warning("You are too far away from \the [target] to catalogue it. Get closer."))
 		return
 
@@ -98,7 +98,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	var/datum/beam/scan_beam = user.Beam(target, icon_state = "rped_upgrade", time = scan_delay)
 	var/filter = filter(type = "outline", size = 1, color = "#FFFFFF")
 	target.filters += filter
-	var/list/box_segments = list()
+	var/list/box_segments /*: list(/image|null) */ = list()
 	if(user.client)
 		box_segments = draw_box(target, scan_range, user.client)
 		color_box(box_segments, "#00FFFF", scan_delay)
@@ -115,20 +115,20 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 		return
 
 /// How long the scan takes.
-/obj/item/cataloguer/proc/scan_time(datum/act/op/A)
+/obj/item/cataloguer/proc/scan_time(datum/act/op/A) as num
 	return A.arg("delay")
 
 /// The scan's wait ended: the target must still be within range, else it fails like an interrupted one.
-/obj/item/cataloguer/proc/scan_finished(datum/act/op/A)
+/obj/item/cataloguer/proc/scan_finished(datum/act/op/A) as num
 	var/atom/target = A.arg("scanned")
 	var/mob/user = A.actor
-	if(QDELETED(target) || get_dist(target, user) > scan_range)
+	if(QDELETED(target) || exterior_dist(target, user) > scan_range)
 		scan_failed(A)
 		return OP_OK
 	scan_succeeded(A)
 	return OP_OK
 
-/obj/item/cataloguer/proc/scan_succeeded(datum/act/op/A)
+/obj/item/cataloguer/proc/scan_succeeded(datum/act/op/A) as null
 	var/atom/target = A.arg("scanned")
 	var/mob/user = A.actor
 	var/list/effects = A.arg("effects")
@@ -145,7 +145,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	partial_scan_time = 0
 	scan_cleanup(target, user, effects)
 
-/obj/item/cataloguer/proc/scan_failed(datum/act/op/A)
+/obj/item/cataloguer/proc/scan_failed(datum/act/op/A) as null
 	var/atom/target = A.arg("scanned")
 	var/mob/user = A.actor
 	var/list/effects = A.arg("effects")
@@ -159,10 +159,10 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	hold_busy(src, 0.3 SECONDS) // still busy while the box flashes red
 	after(src, 0.3 SECONDS, PROC_REF(scan_cleanup_late), with = list(effects, target ? REF(target) : null, user ? REF(user) : null))
 
-/obj/item/cataloguer/proc/scan_cleanup_late(list/effects, target_ref, user_ref)
+/obj/item/cataloguer/proc/scan_cleanup_late(list/effects, target_ref, user_ref) as null
 	scan_cleanup(locate(target_ref), locate(user_ref), effects)
 
-/obj/item/cataloguer/proc/scan_cleanup(atom/target, mob/user, list/effects)
+/obj/item/cataloguer/proc/scan_cleanup(atom/target, mob/user, list/effects) as null
 	// Now clean up the effects.
 	var/datum/beam/scan_beam = effects[1]
 	if(!QDELETED(scan_beam))
@@ -173,16 +173,16 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 		delete_box(effects[3], user.client)
 
 // Todo: Display scanned information, increment points, etc.
-/obj/item/cataloguer/proc/catalogue_object(atom/target, mob/living/user)
+/obj/item/cataloguer/proc/catalogue_object(atom/target, mob/living/user) as null
 	// Figure out who may have helped out.
-	var/list/contributers = list()
-	var/list/contributer_names = list()
+	var/list/contributers /*: list(/mob/living) */ = list()
+	var/list/contributer_names /*: list(text) */ = list()
 	for(var/mob/living/L as anything in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(L == user)
 			continue
 		if(!istype(L))
 			continue
-		if(get_dist(L, user) <= credit_sharing_range)
+		if(exterior_dist(L, user) <= credit_sharing_range)
 			contributers += L
 			contributer_names += L.name
 
@@ -194,7 +194,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 		for(var/data_type in object_data)
 			var/datum/category_item/catalogue/I = GLOB.catalogue_data.resolve_item(data_type)
 			if(istype(I))
-				var/list/discoveries = I.discover(user, list(user.name) + contributer_names) // If one discovery leads to another, the list returned will have all of them.
+				var/list/discoveries /*: list(/datum/category_item/catalogue) */ = I.discover(user, list(user.name) + contributer_names) // If one discovery leads to another, the list returned will have all of them.
 				if(LAZYLEN(discoveries))
 					for(var/datum/category_item/catalogue/data as anything in discoveries)
 						points_gained += data.value
@@ -216,14 +216,14 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 			to_chat(user, span_notice("Shared discovery with [contributers.len] other contributer\s."))
 
 /// Old click_alt.
-/obj/item/cataloguer/proc/interaction_alt(datum/act/op/A)
+/obj/item/cataloguer/proc/interaction_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	pulse_scan(user)
 	return TRUE
 
 // Gives everything capable of being scanned an outline for a brief moment.
 // Helps to avoid having to click a hundred things in a room for things that have an entry.
-/obj/item/cataloguer/proc/pulse_scan(mob/user)
+/obj/item/cataloguer/proc/pulse_scan(mob/user) as null
 	if(work_busy(src))
 		to_chat(user, span_warning("\The [src] is busy doing something else."))
 		return
@@ -234,8 +234,8 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	play_sfx(src, SFX_MACHINES_BEEP)
 
 	// First, get everything able to be scanned.
-	var/list/scannable_atoms = list()
-	for(var/atom/A as anything in view(world.view, user))
+	var/list/scannable_atoms /*: list(/atom) */ = list()
+	for(var/atom/A as anything in exterior_seen(world.view, user))
 		if(A.can_catalogue()) // Not passing the user is intentional, so they don't get spammed.
 			scannable_atoms += A
 
@@ -246,7 +246,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	to_chat(user, span_notice("\The [src] is highlighting scannable objects in green, if any exist."))
 	after(src, 2 SECONDS, PROC_REF(pulse_scan_end), key = "scan_end", with = list(user, list(scannable_atoms, filter)))
 
-/obj/item/cataloguer/proc/pulse_scan_end(mob/user, list/state)
+/obj/item/cataloguer/proc/pulse_scan_end(mob/user, list/state) as null
 	var/list/scannable_atoms = state[1]
 	var/filter = state[2]
 	// Remove the highlights.
@@ -262,11 +262,11 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 	to_chat(user, span_notice("\The [src] found [scannable_atoms.len] object\s that can be scanned."))
 
 // Negative points are bad.
-/obj/item/cataloguer/proc/adjust_points(amount)
+/obj/item/cataloguer/proc/adjust_points(amount as num) as null
 	set_points_stored(max(0, points_stored += amount))
 
-/obj/item/cataloguer/proc/cataloguer_controls_opened(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/cataloguer/proc/cataloguer_controls_opened(datum/act/op/A) as num
+	var/mob/user = A.actor
 	interact(user)
 	return OP_OK
 
@@ -278,7 +278,7 @@ REGISTRY_MEMBERSHIP(/obj/item/cataloguer, REGISTRY_CATALOGUERS)
 
 
 /// Old attackby.
-/obj/item/cataloguer/proc/interaction_item(datum/act/op/A)
+/obj/item/cataloguer/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/card/id) && !work_busy(src))
@@ -317,7 +317,7 @@ CAPABILITIES(/obj/item/cataloguer/compact/pathfinder)
 	..()
 	look.state("[initial(icon_state)][appearance_busy() ? "_s" : ""]")
 
-/obj/item/cataloguer/compact/ui_action_click(mob/user, actiontype)
+/obj/item/cataloguer/compact/ui_action_click(mob/user, actiontype /*: path */)
 	var/why = can_toggle_compact(user, src, null)
 	if(why != TRUE)
 		to_chat(user, span_warning("[why]."))
@@ -325,12 +325,12 @@ CAPABILITIES(/obj/item/cataloguer/compact/pathfinder)
 	compact_toggle_effect(user)
 
 /// Requirement: TRUE, or why the cataloguer can't be folded or deployed.
-/obj/item/cataloguer/compact/proc/can_toggle_compact(mob/user, atom/target, obj/item/held)
+/obj/item/cataloguer/compact/proc/can_toggle_compact(mob/user, atom/target, obj/item/held) as num|text
 	if(work_busy(src))
 		return "\The [src] is currently scanning something"
 	return TRUE
 
-/obj/item/cataloguer/compact/proc/compact_toggle_effect(mob/user, obj/item/held)
+/obj/item/cataloguer/compact/proc/compact_toggle_effect(mob/user, obj/item/held) as null
 	deployed = !(deployed)
 	if(deployed)
 		set_w_class(ITEMSIZE_NORMAL)
@@ -345,7 +345,7 @@ CAPABILITIES(/obj/item/cataloguer/compact/pathfinder)
 		var/mob/M = user
 		M.update_mob_action_buttons()
 
-/obj/item/cataloguer/compact/afterattack(atom/target, mob/user, proximity_flag)
+/obj/item/cataloguer/compact/afterattack(atom/target, mob/user, proximity_flag as num)
 	if(!deployed)
 		to_chat(user, span_warning("\The [src] is closed."))
 		return
@@ -364,7 +364,7 @@ CAPABILITIES(/obj/item/cataloguer/compact)
 	op("compact_toggle_effect", menu(button = "Toggle Cataloguer"), label("Toggle Cataloguer"), needs(carried(), req(PROC_REF(can_toggle_compact_holds))), then(PROC_REF(compact_toggle_effect_op)))
 
 /// Requirement: answers null to allow or a reason.
-/obj/item/cataloguer/compact/proc/can_toggle_compact_holds(datum/act/op/A)
+/obj/item/cataloguer/compact/proc/can_toggle_compact_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_toggle_compact(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/cataloguer/compact)
 
 /// Why can_toggle_compact_holds refuses: the legacy check's text, else the clause's own reason.
 /// The compact_toggle_effect op: the verb's effect, as the old resolver ran it.
-/obj/item/cataloguer/compact/proc/compact_toggle_effect_op(datum/act/op/A)
+/obj/item/cataloguer/compact/proc/compact_toggle_effect_op(datum/act/op/A) as num
 	compact_toggle_effect(A.actor, A.held)
 	return OP_OK
 

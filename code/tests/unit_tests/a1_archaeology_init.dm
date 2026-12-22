@@ -7,7 +7,7 @@
 	dview(0, test_floor())
 	status_policies()
 
-/datum/unit_test/a1_archaeology_init/proc/adopt_new_items(turf/T, list/before)
+/datum/unit_test/a1_archaeology_init/proc/adopt_new_items(turf/T, list/before) as /list
 	var/list/products
 	for(var/obj/item/I as anything in contents_of(T, /obj/item))
 		if(I in before)
@@ -44,7 +44,7 @@
 	TEST_ASSERT(findtext(proxy.name, "object"), "The retained find still receives its final generated name")
 	TEST_ASSERT(findtext(proxy.icon_state, "unknown") == 1, "The retained find receives its unknown look")
 
-/obj/item/archaeological_find/fixture_a1_rejected/proc/keep_find()
+/obj/item/archaeological_find/fixture_a1_rejected/proc/keep_find() as num
 	return FALSE
 
 CAPABILITIES(/obj/item/archaeological_find/fixture_a1_rejected)

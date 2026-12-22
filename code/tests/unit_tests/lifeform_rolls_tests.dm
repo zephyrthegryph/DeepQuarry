@@ -2,17 +2,17 @@
 
 /obj/item/fixture_roll_probe
 	name = "roll probe"
-	var/shade = "plain"
+	var/shade = "plain" as text
 	var/size = 0
-	var/lucky = null
+	var/lucky = null //: num|null
 	var/heavy = FALSE
-	var/weight_class = null
-	var/summary = null
+	var/weight_class = null //: num|null
+	var/summary = null //: num|text|null
 	var/never = "kept"
 	var/gated = "kept"
 	var/gate_open = FALSE
 	/// What Initialize() saw (the rolls run before the type's init code).
-	var/seen_at_init = null
+	var/seen_at_init = null //: num|text|null
 
 CAPABILITIES(/obj/item/fixture_roll_probe)
 	rolls(ROLL_PIXEL, PIXEL_JITTER(8))
@@ -25,12 +25,12 @@ CAPABILITIES(/obj/item/fixture_roll_probe)
 	rolls(nameof(gated), pick_one(list("rolled")), when = nameof(gate_open))
 	param(nameof(shade), schema_text())
 
-/obj/item/fixture_roll_probe/Initialize(mapload)
+/obj/item/fixture_roll_probe/Initialize(mapload as num)
 	. = ..()
 	seen_at_init = shade
 
 /// A dependent roll: reads the rolls it names in from =, which the engine rolls first.
-/obj/item/fixture_roll_probe/proc/roll_summary(datum/roller/R)
+/obj/item/fixture_roll_probe/proc/roll_summary(datum/roller/R) as text
 	return "[shade]:[size]:[R.number(1, 3)]"
 
 /obj/item/fixture_roll_probe/gate_open
@@ -38,7 +38,7 @@ CAPABILITIES(/obj/item/fixture_roll_probe)
 
 /datum/unit_test/lifeform_rolls
 
-/datum/unit_test/lifeform_rolls/proc/snapshot(obj/item/fixture_roll_probe/P)
+/datum/unit_test/lifeform_rolls/proc/snapshot(obj/item/fixture_roll_probe/P) as text
 	return "[P.pixel_x],[P.pixel_y],[P.shade],[P.size],[P.lucky],[P.weight_class],[P.summary]"
 
 /datum/unit_test/lifeform_rolls/Run()

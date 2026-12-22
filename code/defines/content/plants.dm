@@ -65,7 +65,7 @@
 
 // Global list initialization for plants.
 
-GLOBAL_LIST_INIT(plant_mob_products, list(
+GLOBAL_LIST_INIT(plant_mob_products, list( //: list(path = num)
 	/mob/living/simple_mob/creature = 10,
 	/mob/living/simple_mob/blob/spore = 20,
 	/mob/living/simple_mob/tomato = 30,
@@ -83,7 +83,7 @@ GLOBAL_LIST_INIT(plant_mob_products, list(
 	/mob/living/carbon/alien/diona = 1
 	))
 
-GLOBAL_LIST_INIT(plant_item_products, list(
+GLOBAL_LIST_INIT(plant_item_products, list( //: list(path = num)
 	/obj/item/stack/material/cloth = 30,
 	/obj/item/stack/material/wax = 20,
 	/obj/item/stack/material/log = 30,
@@ -105,10 +105,10 @@ GLOBAL_LIST_INIT(plant_item_products, list(
 	/obj/item/spacecash/c5 = 1
 	))
 
-GLOBAL_LIST_INIT(forbidden_plant_growth_sprites, list(
+GLOBAL_LIST_INIT(forbidden_plant_growth_sprites, list( //: list(text)
 	PLANT_GNOMES
 	))
 
-GLOBAL_LIST_INIT(forbidden_plant_product_sprites, list(
+GLOBAL_LIST_INIT(forbidden_plant_product_sprites, list( //: list(text)
 	PLANT_GNOMES
 	))

@@ -12,17 +12,17 @@ CAPABILITIES(/obj/item/robo_dice)
 		then(PROC_REF(interaction_self)))
 
 /// The dice radial rings the user.
-/obj/item/robo_dice/proc/dice_anchor(datum/act/op/A)
+/obj/item/robo_dice/proc/dice_anchor(datum/act/op/A) as /mob
 	return A.actor
 
 /// A custom die asks how many faces it has.
-/obj/item/robo_dice/proc/die_is_custom(datum/act/op/A)
+/obj/item/robo_dice/proc/die_is_custom(datum/act/op/A) as num
 	return A.step_value("die") == "roll a custom die"
 
 /// The dice the radial offers.
-/obj/item/robo_dice/proc/dice_options(datum/act/op/A)
+/obj/item/robo_dice/proc/dice_options(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	var/DI = 'icons/obj/dice.dmi'
-	var/options = list(
+	var/list/options = list(
 		"roll a custom die"	= image(icon = 'icons/obj/integrated_electronics/electronic_setups.dmi', icon_state = "setup_device_box"),
 		"roll d4"			= image(icon = DI, icon_state = "d44"),
 		"roll d6"			= image(icon = DI, icon_state = "d66"),
@@ -35,7 +35,7 @@ CAPABILITIES(/obj/item/robo_dice)
 	return options
 
 /// Old attack_self: the die the radial was answered with (a custom one with the faces asked).
-/obj/item/robo_dice/proc/interaction_self(datum/act/op/A)
+/obj/item/robo_dice/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/die = A.step_value("die")
 	if(isnull(die))
@@ -64,7 +64,7 @@ CAPABILITIES(/obj/item/robo_dice)
 	roll_die(user, sides)
 	return TRUE
 
-/obj/item/robo_dice/proc/roll_die(mob/user, sides)
+/obj/item/robo_dice/proc/roll_die(mob/user, sides as num) as null
 	if(sides <= 0)
 		return
 	var/result = rand(1, sides)

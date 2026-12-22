@@ -17,12 +17,12 @@
 
 /// Display label for a gear_tweak datum — what shows in the customize panel header.
 /// Falls back to the type path's last component for any tweaks not enumerated here.
-/proc/gear_tweak_label(datum/gear_tweak/gt)
+/proc/gear_tweak_label(datum/gear_tweak/gt) as text
 	if(istype(gt, /datum/gear_tweak/custom_name)) return "Custom Name"
 	if(istype(gt, /datum/gear_tweak/custom_desc)) return "Custom Description"
 	if(istype(gt, /datum/gear_tweak/color))       return "Color"
 	if(istype(gt, /datum/gear_tweak/channels))    return "Colours"
-	if(istype(gt, /datum/gear_tweak/path))        return "Variant"
+	if(istype(gt, /datum/gear_tweak/path) || istype(gt, /datum/gear_tweak/variant)) return "Variant"
 	if(istype(gt, /datum/gear_tweak/toggle_digestable)) return "Digestable"
 	if(istype(gt, /datum/gear_tweak/contents))    return "Contents"
 	if(istype(gt, /datum/gear_tweak/reagents))    return "Reagents"
@@ -33,7 +33,7 @@
 	if(istype(gt, /datum/gear_tweak/item_tf_spawn)) return "TF Spawn"
 	if(istype(gt, /datum/gear_tweak/pda_ringtone)) return "Ringtone"
 	// Fallback: stringify the type path's tail
-	var/list/parts = splittext("[gt.type]", "/")
+	var/list/parts /*: list(text) */ = splittext("[gt.type]", "/")
 	return capitalize(parts[length(parts)])
 
 /// Which React widget kind to render inline for the given tweak.
@@ -43,11 +43,11 @@
 ///                users who want per-ckey gating can opt back into the modal flow later.
 ///   channels — the clothing colour channels (one swatch per channel).
 ///   modal — full-width legacy Change-button row (contents, tablet, laptop, etc.)
-/proc/gear_tweak_kind(datum/gear_tweak/gt)
+/proc/gear_tweak_kind(datum/gear_tweak/gt) as text
 	if(istype(gt, /datum/gear_tweak/custom_name))       return "text"
 	if(istype(gt, /datum/gear_tweak/custom_desc))       return "textarea"
 	if(istype(gt, /datum/gear_tweak/color))             return "color"
-	if(istype(gt, /datum/gear_tweak/path))              return "choice"
+	if(istype(gt, /datum/gear_tweak/path) || istype(gt, /datum/gear_tweak/variant)) return "choice"
 	if(istype(gt, /datum/gear_tweak/toggle_digestable)) return "boolean"
 	if(istype(gt, /datum/gear_tweak/reagents))          return "choice"
 	if(istype(gt, /datum/gear_tweak/implant_location))  return "choice"
@@ -60,7 +60,7 @@
 /// Kinds that should render side-by-side as compact buttons in a single bottom row
 /// instead of taking a full-width slot. Mirrors the "bottom four buttons on a single
 /// line" pattern from the original bay-prefs loadout panel.
-/proc/gear_tweak_compact(kind)
+/proc/gear_tweak_compact(kind as text) as num
 	return (kind in list("boolean", "tf_toggle"))
 
 /// Whether changing this tweak's metadata changes the *visual* worn appearance — i.e.
@@ -68,13 +68,14 @@
 /// /path/ changes the underlying subtype's icon. Everything else (custom name/desc,
 /// collar tag, reagents, ringtone, implant location, digestable flag, tf spawn) is
 /// metadata-only and a rebuild would burn ~100 ms per keystroke for no visible effect.
-/proc/gear_tweak_affects_preview(datum/gear_tweak/gt)
+/proc/gear_tweak_affects_preview(datum/gear_tweak/gt) as num
 	return istype(gt, /datum/gear_tweak/color) \
 		|| istype(gt, /datum/gear_tweak/channels) \
-		|| istype(gt, /datum/gear_tweak/path)
+		|| istype(gt, /datum/gear_tweak/path) \
+		|| istype(gt, /datum/gear_tweak/variant)
 
 /// For "choice" tweaks, returns the list of valid choice labels. For others, returns null.
-/proc/gear_tweak_choices(datum/gear_tweak/gt)
+/proc/gear_tweak_choices(datum/gear_tweak/gt) as /list /*returns: list(num|path|text)*/
 	return gt?.get_inline_choices()
 
 /datum/preference_editor/loadout
@@ -112,7 +113,7 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/loadout, body_slot_table, list( \
 	))
 
 /// Returns the body-slot key (numeric string or "other") for the given /datum/gear.
-/datum/preference_editor/loadout/proc/slot_key_for(datum/gear/G)
+/datum/preference_editor/loadout/proc/slot_key_for(datum/gear/G) as text
 	if(!G.slot)
 		return LOADOUT_OTHER_SLOT
 	return "[G.slot]"
@@ -144,47 +145,47 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/loadout, loadout_outfit_field_to_slo
 /// outfit.backpack / outfit.id_type / outfit.pda_type, so resolve those explicitly here.
 /// `backbag_choice` is vestigial (the backbag pref was deleted) — kept in signature for
 /// callers; ignored.
-/datum/preference_editor/loadout/proc/job_default_labels(datum/job/job, backbag_choice)
-	var/list/out = list()
+/datum/preference_editor/loadout/proc/job_default_labels(datum/job/job, backbag_choice /*: text */) as /list /*returns: list(text = null|text)*/
+	var/list/out /*: list(text = null|text) */ = list()
 	if(!job || !job.outfit_type)
 		return out
 	var/datum/decl/hierarchy/outfit/outfit = outfit_by_type(job.outfit_type)
 	if(!outfit)
 		return out
-	var/list/mapping = TYPE_TABLE_GET(src, loadout_outfit_field_to_slot)
+	var/list/mapping /*: list(text = text) */ = TYPE_TABLE_GET(src, loadout_outfit_field_to_slot)
 	for(var/field in mapping)
 		var/path = outfit.get_var_by_name(field)
 		if(!path || !ispath(path))
 			continue
-		var/atom/A = path
+		var/atom/A /*: path /atom */ = path
 		out[mapping[field]] = initial(A.name) || "[field]"
 
 	// Ear slot (l_ear): canonical headset variant — the loadout layer is what equips
 	// generic headsets; the job's themed kit is the default the ghost should show.
 	if(outfit.headset && ispath(outfit.headset))
-		var/atom/H = outfit.headset
+		var/atom/H /*: path /atom */ = outfit.headset
 		out["[SLOT_ID_EAR_L]"] = initial(H.name)
 	// Back slot: canonical backpack.
 	if(outfit.backpack && ispath(outfit.backpack))
-		var/atom/B = outfit.backpack
+		var/atom/B /*: path /atom */ = outfit.backpack
 		out["[SLOT_ID_BACK]"] = initial(B.name)
 	// ID slot: outfit.id_slot says where the ID lands; outfit.id_type is what.
 	if(outfit.id_slot && outfit.id_type && ispath(outfit.id_type))
-		var/atom/I = outfit.id_type
+		var/atom/I /*: path /atom */ = outfit.id_type
 		out["[outfit.id_slot]"] = initial(I.name)
 	// PDA slot: outfit.pda_slot is per-job (belt for command, l_store for others, etc.).
 	// Only render if the slot doesn't already have something (the job's ID can co-locate
 	// with the PDA on SLOT_ID_ID for some outfits — let the more important ID win).
 	if(outfit.pda_slot && outfit.pda_type && ispath(outfit.pda_type) && !out["[outfit.pda_slot]"])
-		var/atom/P = outfit.pda_type
+		var/atom/P /*: path /atom */ = outfit.pda_type
 		out["[outfit.pda_slot]"] = initial(P.name)
 
 	// Uniform accessories (multi → tie slot)
 	if(LAZYLEN(outfit.uniform_accessories))
-		var/list/tie_names = list()
+		var/list/tie_names /*: list(null|text) */ = list()
 		for(var/path in outfit.uniform_accessories)
 			if(ispath(path))
-				var/atom/A = path
+				var/atom/A /*: path /atom */ = path
 				tie_names += initial(A.name)
 		if(length(tie_names))
 			out["[SLOT_ID_TIE]"] = tie_names.Join(", ")
@@ -194,6 +195,16 @@ TYPE_TABLE_DECLARE(/datum/preference_editor/loadout, loadout_outfit_field_to_slo
 UI_SCHEMA(pref_editor_loadout, row(loadout_key = schema_text(), loadouts = list_of(row(key = schema_text(), label = schema_text(), priority = nullable(schema_text()), count = num(), cost = num())), prioritized_jobs = list_of(schema_text()), pda_slot = nullable(schema_text()), by_body_slot = map_of(schema_text(), list_of(schema_text())), inherited_by_body_slot = map_of(schema_text(), list_of(schema_text())), tweak_values_by_item = map_of(schema_text(), map_of(schema_text(), schema_text())), tweak_meta_by_item = map_of(schema_text(), map_of(schema_text(), one_of(schema_text(), num(), bool(), list_of(schema_text())))), icon_data_by_item = map_of(schema_text(), row(icon = schema_text(), icon_state = nullable(schema_text()))), inherited_items = list_of(schema_text()), total_cost = num(), max_gear_cost = num(), job_defaults = map_of(schema_text(), schema_text()), preview_job = nullable(schema_text()), underwear = pref_editor_underwear()))
 /// ...and of its build_ui_static_data().
 UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), list_of(row(name = schema_text(), desc = schema_text(), cost = num(), allowed_roles = nullable(list_of(schema_text())), show_roles = bool(), body_slot = schema_text(), whitelisted = nullable(schema_text()), tweaks = list_of(row(key = schema_text(), label = schema_text(), kind = enum(list("text", "textarea", "color", "choice", "boolean", "tf_toggle", "channels", "modal")), compact = bool(), choices = nullable(list_of(schema_text())), channels = nullable(list_of(schema_text()))))))), body_slots = list_of(row(id = schema_text(), label = schema_text(), group = schema_text(), multi = bool())), underwear = pref_editor_underwear_static()))
+
+/datum/preference_editor/loadout/proc/slot_sprite(datum/gear/G, list/metadata) as /list /*returns: list(text = json)*/
+	var/datum/gear_data/gd = G.resolve_gear_data(null, metadata)
+	if(!gd.path)
+		return null
+	var/ref_type /*: path|text */ = gd.variant ? variant_ref(saved_type_path(gd.path), gd.variant) : gd.path
+	var/the_icon = variant_initial(ref_type, "icon")
+	if(!the_icon)
+		return null
+	return list("icon" = "[REF(the_icon)]", "icon_state" = variant_initial(ref_type, "icon_state"))
 
 /datum/preference_editor/loadout/build_ui_data(datum/preferences/preferences)
 	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
@@ -214,8 +225,9 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		// part of this per-job loadout's picks.
 		var/list/merge = preferences.get_merged_loadout(loadout_key)
 		var/list/all_inherited = merge["inherited"] || list()
+		var/list/merged_items = merge["items"]
 		for(var/name in all_inherited)
-			inherited_items[name] = TRUE
+			inherited_items[name] = merged_items[name]
 
 	// Group active items by body slot + collect per-item tweak data so the React
 	// customize panel can render inline widgets (text input / dropdown / color
@@ -236,20 +248,12 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		if(!by_body_slot[slot_key])
 			by_body_slot[slot_key] = list()
 		by_body_slot[slot_key] += gear_name
-		// Item icon for slot cell rendering. initial() returns the path-level default;
-		// for variant-using gear datums the visible icon at spawn may differ slightly,
-		// but the slot preview here is just a hint, not the spawn render.
-		if(G.path)
-			var/the_icon = variant_initial(G.path, "icon")
-			var/the_state = variant_initial(G.path, "icon_state")
-			if(the_icon)
-				icon_data_by_item[gear_name] = list(
-					"icon" = "[REF(the_icon)]",
-					"icon_state" = the_state,
-				)
 		var/list/item_meta = active_gear_list[gear_name]
+		var/list/sprite = slot_sprite(G, item_meta)
+		if(sprite)
+			icon_data_by_item[gear_name] = sprite
 		if(length(G.gear_tweaks))
-			var/list/per_tweak_display = list()
+			var/list/per_tweak_display /*: list(text = null|text) */ = list()
 			var/list/per_tweak_raw = list()
 			for(var/i in 1 to length(G.gear_tweaks))
 				var/datum/gear_tweak/gt = LAZYACCESS(G.gear_tweaks, i)
@@ -285,14 +289,9 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		if(!inherited_by_body_slot[inh_slot_key])
 			inherited_by_body_slot[inh_slot_key] = list()
 		inherited_by_body_slot[inh_slot_key] += inh_name
-		if(inh_gear.path)
-			var/inh_icon = variant_initial(inh_gear.path, "icon")
-			var/inh_state = variant_initial(inh_gear.path, "icon_state")
-			if(inh_icon)
-				icon_data_by_item[inh_name] = list(
-					"icon" = "[REF(inh_icon)]",
-					"icon_state" = inh_state,
-				)
+		var/list/inh_sprite = slot_sprite(inh_gear, inherited_items[inh_name])
+		if(inh_sprite)
+			icon_data_by_item[inh_name] = inh_sprite
 
 	// Per-job loadout summary. Each entry: {key, label, count, cost}. The picker
 	// in the React side renders this so the player can see "I have 3 picks in my Captain
@@ -306,7 +305,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 			"cost"  = _list_cost(gear_list["_default"]),
 		)
 	)
-	var/list/priorities = preferences.read_preference(/datum/preference/job_priorities) || list()
+	var/list/priorities /*: list(text = text) */ = preferences.read_preference(/datum/preference/job_priorities) || list()
 	// Order priorities by level (high → med → low) then alphabetical so the picker is stable.
 	for(var/level in list("high", "med", "low"))
 		var/list/titles_at_level = list()
@@ -333,7 +332,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		preview_job = SSjob.get_job(loadout_key) || preferences.get_highest_job() || SSjob.get_job(JOB_INTERN)
 	// backbag pref deleted; ignore the param. Kept the second arg for now in
 	// case anything else still references the proc with two args (slated to drop).
-	var/list/job_defaults = job_default_labels(preview_job, null)
+	var/list/job_defaults /*: list(text = null|text) */ = job_default_labels(preview_job, null)
 
 	// Pull dynamic data from the (hidden) underwear editor so the
 	// loadout panel can show all of it in one place. The editors themselves don't render on
@@ -381,7 +380,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// The catalog is filtered by /datum/gear/proc/is_pickable_by: species (and its base), tail style, and a ckey
 /// allowlist on a few items. Players who share those share one catalog.
 /datum/preference_editor/loadout/static_cache_key(datum/preferences/preferences)
-	var/static/list/allowlisted_ckeys
+	var/static/list/allowlisted_ckeys /*: list(text = num) */
 	if(!allowlisted_ckeys)
 		allowlisted_ckeys = list()
 		for(var/name in GLOB.gear_datums)
@@ -479,7 +478,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// rule lives on /datum/gear (is_pickable_by); this thin wrapper exists only because
 /// "permitted to write into this loadout slot" historically lived on the editor. New
 /// code should call G.is_pickable_by(preferences) directly.
-/datum/preference_editor/loadout/proc/_gear_permitted_for(datum/gear/G, datum/preferences/preferences)
+/datum/preference_editor/loadout/proc/_gear_permitted_for(datum/gear/G, datum/preferences/preferences) as num
 	return G?.is_pickable_by(preferences)
 
 /// Returns the loadout key currently being edited ("_default" or a job title).
@@ -489,7 +488,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// race against the action's own preview rebuild and pile disk flushes onto every poll.
 /// Stale-slot rewrite happens at action dispatch (see _validate_and_persist_slot below),
 /// not here.
-/datum/preference_editor/loadout/proc/_current_slot(datum/preferences/preferences)
+/datum/preference_editor/loadout/proc/_current_slot(datum/preferences/preferences) as text
 	var/key = preferences.read_preference(/datum/preference/text/human/gear_slot)
 	if(!istext(key) || !length(key))
 		return "_default"
@@ -498,7 +497,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	// If the job dropped off the priority list since the slot was last saved, we still
 	// return "_default" here so reads land on a defined loadout; the savefile rewrite
 	// happens lazily on the next mutating action.
-	var/list/priorities = preferences.read_preference(/datum/preference/job_priorities) || list()
+	var/list/priorities /*: list(text = text) */ = preferences.read_preference(/datum/preference/job_priorities) || list()
 	if(!(key in priorities))
 		return "_default"
 	return key
@@ -507,38 +506,35 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// migrate a stale saved key to "_default" exactly once, as part of the action's own
 /// write batch. Separating read (`_current_slot`) from write (here) keeps build_ui_data
 /// pure and lets stale-slot recovery share the action's save flush.
-/datum/preference_editor/loadout/proc/_validate_and_persist_slot(datum/preferences/preferences)
+/datum/preference_editor/loadout/proc/_validate_and_persist_slot(datum/preferences/preferences) as null
 	var/key = preferences.read_preference(/datum/preference/text/human/gear_slot)
 	if(!istext(key) || !length(key) || key == "_default")
 		return
-	var/list/priorities = preferences.read_preference(/datum/preference/job_priorities) || list()
+	var/list/priorities /*: list(text = text) */ = preferences.read_preference(/datum/preference/job_priorities) || list()
 	if(!(key in priorities))
 		preferences.update_preference_by_type(/datum/preference/text/human/gear_slot, "_default")
 
-/datum/preference_editor/loadout/proc/_active_list(datum/preferences/preferences, loadout_key)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
-	var/list/active = gear_list[loadout_key]
-	if(!active)
-		active = list()
-		gear_list[loadout_key] = active
-		preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
-	return active
+/datum/preference_editor/loadout/proc/_active_list(datum/preferences/preferences, loadout_key as text) as /list /*returns: list(text = json|path)*/
+	// Work on a detached slot. A rejected replacement must not evict the old item.
+	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list)
+	var/list/active = gear_list?[loadout_key]
+	return active?.Copy() || list()
 
-/datum/preference_editor/loadout/proc/_save_active(datum/preferences/preferences, loadout_key, list/active)
+/datum/preference_editor/loadout/proc/_save_active(datum/preferences/preferences, loadout_key as text, list/active) as null
 	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
 	gear_list[loadout_key] = active
 	preferences.update_preference_by_type(/datum/preference/gear_list, gear_list)
 
 /// Allowed values for the gear_slot pref: "_default" plus any title in the player's
 /// job_priorities map. Rejecting unknown keys keeps drift out of the savefile shape.
-/datum/preference_editor/loadout/proc/_valid_loadout_key(datum/preferences/preferences, loadout_key)
+/datum/preference_editor/loadout/proc/_valid_loadout_key(datum/preferences/preferences, loadout_key /*: text */) as num
 	if(loadout_key == "_default")
 		return TRUE
-	var/list/priorities = preferences.read_preference(/datum/preference/job_priorities)
+	var/list/priorities /*: list(text = text) */ = preferences.read_preference(/datum/preference/job_priorities)
 	return islist(priorities) && (loadout_key in priorities)
 
 /// Sum the cost of an active list (helper). Skips unknown gear.
-/datum/preference_editor/loadout/proc/_list_cost(list/active)
+/datum/preference_editor/loadout/proc/_list_cost(list/active) as num
 	var/cost = 0
 	for(var/name in active)
 		var/datum/gear/existing = GLOB.gear_datums[name]
@@ -549,11 +545,11 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// A loadout gear tweak change: which prefs, gear, tweak and loadout slot it is for.
 /datum/ask_sequence/gear_tweak/loadout
 	var/datum/preferences/preferences
-	var/gear_name
-	var/tweak_idx
-	var/loadout_key
+	var/gear_name //: text|null
+	var/tweak_idx //: num|null
+	var/loadout_key //: text|null
 
-/datum/ask_sequence/gear_tweak/loadout/New(datum/preferences/preferences, gear_name, tweak_idx, loadout_key)
+/datum/ask_sequence/gear_tweak/loadout/New(datum/preferences/preferences, gear_name as text, tweak_idx as num, loadout_key as text)
 	..()
 	rel_set(src, nameof(preferences), preferences)
 	src.gear_name = gear_name
@@ -561,7 +557,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	src.loadout_key = loadout_key
 
 /// A gear tweak's new value: the item must still be equipped in the same loadout.
-/datum/preference_editor/loadout/proc/tweak_answered(mob/user, new_value, datum/ask_sequence/gear_tweak/loadout/seq)
+/datum/preference_editor/loadout/proc/tweak_answered(mob/user, new_value /*: json|path|list(path) */, datum/ask_sequence/gear_tweak/loadout/seq) as null
 	var/datum/preferences/preferences = seq.preferences
 	var/gear_name = seq.gear_name
 	var/tweak_idx = seq.tweak_idx
@@ -586,11 +582,11 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 /// A colour for one of an equipped gear's tweaks. Re-checked on the answer: the same prefs, the
 /// same loadout slot, and the gear still equipped in it.
 /datum/prompt/color/prefs/gear_tweak
-	var/gear_name
-	var/tweak_idx
-	var/loadout_key
+	var/gear_name //: text|null
+	var/tweak_idx //: num|null
+	var/loadout_key //: text|null
 	/// For a channel colour: the channel (1-3).
-	var/original
+	var/original //: num|text|null
 
 /datum/prompt/color/prefs/gear_tweak/recheck_extra()
 	. = ..()
@@ -605,9 +601,9 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return "not equipped"
 
 /// Writes `value` as the tweak's metadata and refreshes the preview and the UI.
-/datum/preference_editor/loadout/proc/write_tweak_meta(datum/prompt/color/prefs/gear_tweak/ask, value)
+/datum/preference_editor/loadout/proc/write_tweak_meta(datum/prompt/color/prefs/gear_tweak/ask, value /*: json|path|list(path) */) as null
 	var/datum/preferences/preferences = ask.preferences
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[ask.loadout_key] || list()
 	var/list/item_meta = active[ask.gear_name]
 	if(!islist(item_meta))
@@ -619,13 +615,13 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	preferences.update_preview_icon_lazy()
 	SStgui.update_uis(preferences)
 
-/datum/preference_editor/loadout/proc/tweak_color_picked(datum/act/request/A)
+/datum/preference_editor/loadout/proc/tweak_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/prefs/gear_tweak/ask = A.answer
 	write_tweak_meta(ask, sanitize_hexcolor(ask.value, default = ask.default))
 
-/datum/preference_editor/loadout/proc/channel_color_picked(datum/act/request/A)
+/datum/preference_editor/loadout/proc/channel_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/color/prefs/gear_tweak/ask = A.answer
@@ -639,21 +635,20 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	colors[ask.original] = lowertext(sanitize_hexcolor(ask.value, default = ask.default))
 	write_tweak_meta(ask, clothing_channel_clean_choice(colors))
 
-/datum/preference_editor/loadout/before_action(datum/preferences/preferences, mob/user, action)
+/datum/preference_editor/loadout/before_action(datum/preferences/preferences, mob/user, action as text)
 	_validate_and_persist_slot(preferences)
 
-/datum/preference_editor/loadout/proc/ui_act_set_loadout_key(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_set_loadout_key(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// was "switch_slot" + numeric index. Now switches which per-job loadout
 	// is being edited. Validates against priorities + the "_default" sentinel.
 	var/new_key = params["key"]
 	if(!istext(new_key) || !_valid_loadout_key(preferences, new_key))
 		return PREF_UPDATE_REJECTED
 	preferences.update_preference_by_type(/datum/preference/text/human/gear_slot, new_key)
-	_active_list(preferences, new_key)
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_toggle_gear(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_toggle_gear(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/datum/gear/G = GLOB.gear_datums[params["gear"]]
 	if(!G || !_gear_permitted_for(G, preferences))
 		return PREF_UPDATE_REJECTED
@@ -669,7 +664,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_set_body_slot(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_set_body_slot(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// Replaces (or adds, for multi-slots) the item occupying body_slot.
 	var/datum/gear/G = GLOB.gear_datums[params["gear"]]
 	if(!G || !_gear_permitted_for(G, preferences))
@@ -697,7 +692,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_clear_body_slot(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_clear_body_slot(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/body_slot_str = "[params["body_slot"]]"
 	var/slot = _current_slot(preferences)
 	var/list/active = _active_list(preferences, slot)
@@ -709,13 +704,13 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_clear_loadout(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_clear_loadout(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/slot = _current_slot(preferences)
 	_save_active(preferences, slot, list())
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_set_tweak(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_set_tweak(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// opens the gear_tweak's input dialog and saves the returned value.
 	var/gear_name = params["gear"]
 	var/tweak_idx = params["tweak"]
@@ -724,7 +719,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return PREF_UPDATE_REJECTED
 	var/datum/gear_tweak/gt = LAZYACCESS(G.gear_tweaks, tweak_idx)
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED  // item must be equipped to customize
@@ -736,7 +731,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	gt.ask_metadata(user, cur_value, G, null, src, PROC_REF(tweak_answered), new /datum/ask_sequence/gear_tweak/loadout(preferences, gear_name, tweak_idx, loadout_key))
 	return PREF_UPDATE_UNCHANGED
 
-/datum/preference_editor/loadout/proc/ui_act_set_tweak_value(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_set_tweak_value(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// direct write from React inline widget (text/dropdown/color/boolean).
 	// Bypasses get_metadata's tgui_input_X dialog because the React side already
 	// did the input collection. Per-kind validation lives on /datum/gear_tweak
@@ -753,7 +748,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		return PREF_UPDATE_REJECTED
 	value = validated
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED
@@ -768,7 +763,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 		preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_pick_tweak_color(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_pick_tweak_color(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// opens BYOND's tgui_color_picker for a standalone /datum/gear_tweak/color
 	// tweak (kind=color in React). Mirrors how the trait_picker editor handles its
 	// blood color action — single explicit picker call, no JS-side color input.
@@ -781,7 +776,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	if(!istype(gt, /datum/gear_tweak/color))
 		return PREF_UPDATE_REJECTED
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED
@@ -792,7 +787,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	open_request(src, /datum/prompt/color/prefs/gear_tweak, PROC_REF(tweak_color_picked), answerer = user, title = "[G.display_name]", question = "Pick a color", default = cur, preferences = preferences, gear_name = gear_name, tweak_idx = tweak_idx, loadout_key = loadout_key)
 	return PREF_UPDATE_UNCHANGED
 
-/datum/preference_editor/loadout/proc/ui_act_pick_channel(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_pick_channel(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// BYOND's colour picker for one colour channel of the channels tweak.
 	var/gear_name = params["gear"]
 	var/tweak_idx = params["tweak"]
@@ -803,7 +798,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	if(!istype(LAZYACCESS(G.gear_tweaks, tweak_idx), /datum/gear_tweak/channels))
 		return PREF_UPDATE_REJECTED
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED
@@ -811,7 +806,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	open_request(src, /datum/prompt/color/prefs/gear_tweak, PROC_REF(channel_color_picked), answerer = user, title = "[G.display_name]", question = "Channel [index] colour", default = clothing_channel_normal_hex(current) || "#ffffff", preferences = preferences, gear_name = gear_name, tweak_idx = tweak_idx, loadout_key = loadout_key, original = index)
 	return PREF_UPDATE_UNCHANGED
 
-/datum/preference_editor/loadout/proc/ui_act_set_channels(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_set_channels(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	// Direct write for the channels tweak: value is a list of up to 3 entries, each a colour, a palette slot name (the channel follows the
 	// slot) or "" (the channel stays as drawn); anything else reads as "".
 	var/gear_name = params["gear"]
@@ -823,7 +818,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	if(!istype(LAZYACCESS(G.gear_tweaks, tweak_idx), /datum/gear_tweak/channels) || !islist(value))
 		return PREF_UPDATE_REJECTED
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED
@@ -841,10 +836,10 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 	preferences.update_preview_icon_lazy()
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/loadout/proc/ui_act_reset_tweaks(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/loadout/proc/ui_act_reset_tweaks(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/gear_name = params["gear"]
 	var/loadout_key = _current_slot(preferences)
-	var/list/gear_list = preferences.read_preference(/datum/preference/gear_list) || list()
+	var/list/gear_list = deep_copy_list_alt(preferences.read_preference(/datum/preference/gear_list)) || list()
 	var/list/active = gear_list[loadout_key] || list()
 	if(!(gear_name in active))
 		return PREF_UPDATE_REJECTED
@@ -861,7 +856,7 @@ UI_SCHEMA(pref_editor_loadout_static, row(categories = map_of(schema_text(), lis
 #undef LOADOUT_OTHER_SLOT
 
 /// /datum/preference_editor/loadout's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/loadout/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/loadout/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_loadout_key")

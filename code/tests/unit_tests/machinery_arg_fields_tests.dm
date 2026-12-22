@@ -1,7 +1,7 @@
 /// The record edit modal's checked argument list reaches a real typed request, not a computed op handler.
 /datum/unit_test/e2/machinery_record_arg_fields
 	abstract_type = /datum/unit_test/e2/machinery_record_arg_fields
-	var/console_type
+	var/console_type //: path|null
 	var/record_slot = "active2"
 
 /datum/unit_test/e2/machinery_record_arg_fields/run_gate()

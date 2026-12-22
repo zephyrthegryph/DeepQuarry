@@ -23,13 +23,13 @@ CAPABILITIES(/obj/effect/effect/water)
 	every(PROC_REF(spray_delay), then(PROC_REF(step_process)), when = nameof(spraying))
 
 /// The deciseconds between steps.
-/obj/effect/effect/water/proc/spray_delay(datum/act/A)
+/obj/effect/effect/water/proc/spray_delay(datum/act/A) as num
 	return step_delay
 
-/obj/effect/effect/water/proc/tint_from_reagents() // Call it after you move reagents to it
+/obj/effect/effect/water/proc/tint_from_reagents() as null // Call it after you move reagents to it
 	set_icon(icon + (reagents.get_color()))
 
-/obj/effect/effect/water/proc/set_up(turf/target, step_count = 5, delay = 0.5 SECONDS, mob/user = null)
+/obj/effect/effect/water/proc/set_up(turf/target, step_count = 5 as num, delay = 0.5 SECONDS as num, mob/user = null) as null
 	if(!target)
 		return
 	rel_set(src, nameof(spray_actor), user)
@@ -40,11 +40,11 @@ CAPABILITIES(/obj/effect/effect/water)
 	step_process()
 
 /// Ends the spray's travel (the every() parks with spraying).
-/obj/effect/effect/water/proc/stop_spray()
+/obj/effect/effect/water/proc/stop_spray() as null
 	rel_clear(src, nameof(spray_target))
 	set_spraying(FALSE)
 
-/obj/effect/effect/water/proc/step_process(datum/act/timer/timer)
+/obj/effect/effect/water/proc/step_process(datum/act/timer/timer) as null
 	var/turf/target = spray_target
 	if(!target)
 		return
@@ -77,7 +77,7 @@ CAPABILITIES(/obj/effect/effect/water)
 	expire(1 SECOND)
 	stop_spray()
 
-/obj/effect/effect/water/Move(turf/newloc, direct = 0, movetime)
+/obj/effect/effect/water/Move(turf/newloc, direct = 0 as num, movetime as num)
 	if(newloc.density)
 		return 0
 	. = ..()

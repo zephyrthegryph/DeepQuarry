@@ -1,4 +1,4 @@
-/mob/living/carbon/human/proc/monkeyize()
+/mob/living/carbon/human/proc/monkeyize() as null
 	if (transforming)
 		return
 	for(var/obj/item/W in contents_of(src))
@@ -21,7 +21,7 @@
 	after(src, 4.8 SECONDS, PROC_REF(monkeyize_1), with = list(animation))
 
 
-/mob/living/carbon/human/proc/monkeyize_1(atom/movable/overlay/animation)
+/mob/living/carbon/human/proc/monkeyize_1(atom/movable/overlay/animation) as /mob/living/carbon/human
 
 	set_transforming(0)
 	status_set(STAT_STUNNED, 0)
@@ -41,11 +41,11 @@
 
 	return src
 
-/mob/new_player/AIize(move = TRUE)
+/mob/new_player/AIize(move = TRUE as num)
 	set_spawning(1)
 	return ..()
 
-/mob/living/carbon/human/AIize(move = TRUE) // 'move' argument needs defining here too because BYOND is dumb
+/mob/living/carbon/human/AIize(move = TRUE as num) // 'move' argument needs defining here too because BYOND is dumb
 	if (transforming)
 		return
 	for(var/t in organs)
@@ -54,13 +54,13 @@
 	var/mob/living/silicon/ai/O = ..(move)
 	if(O)
 		// migrated flavor_texts
-		var/list/_flavor_texts = O.client?.prefs?.read_preference(/datum/preference/flavor_texts)
-		O.bio.flavor_text = LAZYACCESS(_flavor_texts, "general")
+		var/list/_flavor_texts /*: list(text = text) */ = O.client?.prefs?.read_preference(/datum/preference/flavor_texts)
+		O.bio.flavor_text = text_or_null(LAZYACCESS(_flavor_texts, "general"))
 		return O
 
 	return ..(move)
 
-/mob/living/carbon/AIize(move = TRUE)
+/mob/living/carbon/AIize(move = TRUE as num)
 	if (transforming)
 		return
 	for(var/obj/item/W in contents_of(src))
@@ -71,7 +71,7 @@
 	set_invisibility(INVISIBILITY_ABSTRACT)
 	return ..()
 
-/mob/proc/AIize(move = TRUE)
+/mob/proc/AIize(move = TRUE as num) as /mob/living/silicon/ai
 	if(client)
 		src << sound(null, repeat = 0, wait = 0, volume = 85, channel = 1) // stop the jams for AIs
 
@@ -127,7 +127,7 @@
 	// Lorefolks say it may be so.
 	if(O.client && O.client.prefs)
 		// migrated alternate_languages
-		var/list/_alt_languages = O.client.prefs.read_preference(/datum/preference/alternate_languages)
+		var/list/_alt_languages /*: list(text) */ = O.client.prefs.read_preference(/datum/preference/alternate_languages)
 		if(LANGUAGE_ROOTGLOBAL in _alt_languages)
 			O.add_language(LANGUAGE_ROOTGLOBAL, 1)
 		if(LANGUAGE_ROOTLOCAL in _alt_languages)
@@ -145,7 +145,7 @@
 	return O
 
 //human -> robot
-/mob/living/carbon/human/proc/Robotize()
+/mob/living/carbon/human/proc/Robotize() as /mob/living/silicon/robot
 	if (transforming)
 		return
 	for(var/obj/item/W in contents_of(src))
@@ -187,7 +187,7 @@
 		for(var/language in B.read_preference(/datum/preference/alternate_languages))
 			O.add_language(language)
 		O.resize(B.read_preference(/datum/preference/numeric/human/size_multiplier), animate = TRUE, ignore_prefs = TRUE)
-		O.set_fuzzy(B.read_preference(/datum/preference/toggle/human/fuzzy))
+		O.set_fuzzy(num_or_null(B.read_preference(/datum/preference/toggle/human/fuzzy)))
 		O.bio.custom_speech_bubble = text_or_null(B.read_preference(/datum/preference/text/human/custom_speech_bubble))
 
 
@@ -195,7 +195,7 @@
 	return O
 
 //human -> alien
-/mob/living/carbon/human/proc/Alienize()
+/mob/living/carbon/human/proc/Alienize() as null
 	if (transforming)
 		return
 	for(var/obj/item/W in contents_of(src))
@@ -219,7 +219,7 @@
 	return
 
 
-/mob/living/carbon/human/proc/corgize()
+/mob/living/carbon/human/proc/corgize() as null
 	if (transforming)
 		return
 	for(var/obj/item/W in contents_of(src))
@@ -242,10 +242,10 @@
 
 /mob/living/carbon/human/Animalize(mob/user)
 
-	var/list/mobtypes = typesof(/mob/living/simple_mob)
+	var/list/mobtypes /*: list(path) */ = typesof(/mob/living/simple_mob)
 	open_request(src, /datum/prompt/choice, PROC_REF(animalize_type_chosen), answerer = user, title = "Choose a type", question = "Which type of mob should [src] turn into?", choices = mobtypes, rights = R_SPAWN, timeout = 0)
 
-/mob/living/carbon/human/proc/animalize_type_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/animalize_type_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -278,12 +278,12 @@
 	expire(0)
 	return
 
-/mob/proc/Animalize(mob/user)
+/mob/proc/Animalize(mob/user) as null
 
-	var/list/mobtypes = typesof(/mob/living/simple_mob)
+	var/list/mobtypes /*: list(path) */ = typesof(/mob/living/simple_mob)
 	open_request(src, /datum/prompt/choice, PROC_REF(mob_animalize_type_chosen), answerer = user, title = "Choose a type", question = "Which type of mob should [src] turn into?", choices = mobtypes, rights = R_SPAWN, timeout = 0)
 
-/mob/proc/mob_animalize_type_chosen(datum/act/request/A)
+/mob/proc/mob_animalize_type_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -308,7 +308,7 @@
  * This proc is here to force coders to manually place their mob in this list, hopefully tested.
  * This also gives a place to explain -why- players shouldnt be turn into certain mobs and hopefully someone can fix them.
  */
-/proc/safe_animal(MP)
+/proc/safe_animal(MP) as num
 
 //Bad mobs! - Remember to add a comment explaining what's wrong with the mob
 	if(!MP)

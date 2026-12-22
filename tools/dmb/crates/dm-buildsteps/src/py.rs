@@ -246,16 +246,30 @@ pub fn write_if_changed(path: &Path, text: &str) -> std::io::Result<bool> {
     if std::fs::read(path).is_ok_and(|have| have == text.as_bytes()) {
         return Ok(false);
     }
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, text)?;
+    // A compiler can still map the previous manifest. Truncating that file
+    // fails on Windows (ERROR_USER_MAPPED_FILE) and exposes partial reads.
+    crate::icons::write_atomic(path, text.as_bytes())?;
     Ok(true)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn publish_manifest_without_truncating_live_readers() {
+        use std::io::Read;
+        let dir = crate::test_scratch::dir("manifest-replacement");
+        let path = dir.join("nested/test.dme");
+        assert!(write_if_changed(&path, "first").unwrap());
+        let mut reader = std::fs::File::open(&path).unwrap();
+        assert!(write_if_changed(&path, "second").unwrap());
+        assert!(!write_if_changed(&path, "second").unwrap());
+        let mut old = String::new();
+        reader.read_to_string(&mut old).unwrap();
+        assert_eq!(old, "first");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "second");
+    }
 
     #[test]
     fn normpath_like_ntpath() {

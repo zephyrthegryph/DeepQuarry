@@ -1,7 +1,7 @@
 /**
  * Get all non admin_only instruments as a list of text ids.
  */
-/proc/get_allowed_instrument_ids()
+/proc/get_allowed_instrument_ids() as /list /*returns: list(text)*/
 	. = list()
 	for(var/id in SSinstruments.ready().instrument_data)
 		var/datum/instrument/I = SSinstruments.ready().instrument_data[id]
@@ -26,9 +26,9 @@
 	/// Category
 	var/category = "Unsorted" as text
 	/// Write here however many samples, follow this syntax: "%note num%"='%sample file%' eg. "27"='synthesizer/e2.ogg'. Key must never be lower than 0 and higher than 127
-	var/list/real_samples
+	var/list/real_samples //: list(text = /file)
 	/// assoc list key = /datum/instrument_key. do not fill this yourself!
-	var/list/samples
+	var/list/samples //: list(text = /datum/instrument_key)
 	/// See __DEFINES/flags/instruments.dm
 	var/instrument_flags = NONE as num
 	/// For legacy instruments, the path to our notes
@@ -36,7 +36,7 @@
 	/// For legacy instruments, our file extension
 	var/legacy_instrument_ext as text|null
 	/// What songs are using us
-	var/list/songs_using	// a relation list: a deleted song leaves it
+	var/list/songs_using /* a relation list: a deleted song leaves it */ //: list(/datum/song)
 	/// Don't touch this
 	var/static/HIGHEST_KEY = 127 as num
 	/// Don't touch this x2
@@ -57,7 +57,7 @@ CAPABILITIES(/datum/instrument)
 /**
  * Prepares the instrument, calculating its samples if necessary (called once by the instruments system).
  */
-/datum/instrument/proc/prepare_samples()
+/datum/instrument/proc/prepare_samples() as null
 	if(instrument_flags & (INSTRUMENT_LEGACY | INSTRUMENT_DO_NOT_AUTOSAMPLE))
 		return
 	calculate_samples()
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/instrument)
 /**
  * Checks if this instrument is ready to play.
  */
-/datum/instrument/proc/ready()
+/datum/instrument/proc/ready() as num|text
 	if(instrument_flags & INSTRUMENT_LEGACY)
 		return legacy_instrument_path && legacy_instrument_ext
 	else if(instrument_flags & INSTRUMENT_DO_NOT_AUTOSAMPLE)
@@ -73,7 +73,7 @@ CAPABILITIES(/datum/instrument)
 	return (length(samples) >= 128)
 
 // songs using it drop it; leaves SSinstruments.ready().
-/datum/instrument/on_destroy(force)
+/datum/instrument/on_destroy(force as num)
 	SSinstruments.ready().remove_instrument_data(id)
 	for(var/datum/song/S as anything in songs_using?.Copy())
 		S.set_instrument(null)
@@ -83,10 +83,10 @@ CAPABILITIES(/datum/instrument)
  * For synthesized instruments, this is how the instrument generates the "keys" that a [/datum/song] uses to play notes.
  * Calculating them on the fly would be unperformant, so we do it during init and keep it all cached in a list.
  */
-/datum/instrument/proc/calculate_samples()
+/datum/instrument/proc/calculate_samples() as null
 	if(!length(real_samples))
 		CRASH("No real samples defined for [id] [type] on calculate_samples() call.")
-	var/list/real_keys = list()
+	var/list/real_keys /*: list(num) */ = list()
 	rel_clear(src, nameof(samples))
 	for(var/key in real_samples)
 		real_keys += text2num(key)

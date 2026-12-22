@@ -11,10 +11,10 @@
 // at room temperature leach nothing. Every leach is logged under GLOB.chem_trace.
 
 /// Material id -> the contaminants it leaches (an even share of the amount each). A material that is not here leaches nothing: borosilicate glass, ceramic, graphite.
-GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
+GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants()) //: list(text = list(text))
 
-/proc/build_vessel_leach_contaminants()
-	var/list/table = list()
+/proc/build_vessel_leach_contaminants() as /list /*returns: list(text = list(text))*/
+	var/list/table /*: list(text = list(text)) */ = list()
 	for(var/metal in list(MAT_IRON, MAT_STEEL, MAT_STEELHULL, MAT_SILVER, MAT_GOLD, MAT_URANIUM, MAT_TITANIUM, MAT_PLASTEEL, MAT_PLASTEELHULL, MAT_DURASTEEL, MAT_DURASTEELHULL, \
 			MAT_TITANIUMHULL, MAT_LEAD, MAT_COPPER, MAT_ALUMINIUM, MAT_BRONZE, MAT_PLATINUM, MAT_OSMIUM, MAT_TIN, MAT_NICKEL, MAT_CHROMIUM, MAT_TUNGSTEN))
 		table[metal] = list(REAGENT_ID_CONTAMINANT_HEAVY_METAL)
@@ -27,7 +27,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 	return table
 
 /// How harsh a reagent is: 0 for a mild one, 1 for a strong acid, a process chemical or an oxidiser, 2 for a strong base (a mineral one: a hydroxide or a carbonate).
-/proc/chem_harshness(datum/reagent/R)
+/proc/chem_harshness(datum/reagent/R) as num
 	if(istype(R, /datum/reagent/contaminant))
 		return 0
 	var/datum/chem_structure/S = GLOB.chem_structures[R.id]
@@ -40,7 +40,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 	return 0
 
 /// The share of the contents (0 to 1) that is harsh, and the share of it that is a strong base, as list(harsh, base).
-/datum/reagents/proc/harsh_shares()
+/datum/reagents/proc/harsh_shares() as /list /*returns: list(num)*/
 	var/harsh = 0
 	var/base = 0
 	if(total_volume <= 0)
@@ -75,7 +75,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 	return default_material ? get_material_by_name(default_material) : null
 
 /// The material a vessel with no blueprint of its own is made of (a material id), or null for one that holds nothing apart from its contents.
-/obj/item/reagent_containers/proc/vessel_default_material()
+/obj/item/reagent_containers/proc/vessel_default_material() as text
 	return null
 
 /obj/item/reagent_containers/glass/vessel_default_material()
@@ -85,11 +85,11 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 	return null
 
 /// Each reaction step settled in the vessel is one step of leaching.
-/obj/item/reagent_containers/xform_steps_settled(steps)
+/obj/item/reagent_containers/xform_steps_settled(steps as num)
 	vessel_leach(steps)
 
 /// What the vessel leaches at the contents' temperature and harshness, as contaminant id -> units for `steps` reaction steps or seconds. Empty when it leaches nothing.
-/obj/item/reagent_containers/proc/vessel_leach_amounts(steps)
+/obj/item/reagent_containers/proc/vessel_leach_amounts(steps as num) as /list /*returns: list(text = num)*/
 	. = list()
 	var/datum/reagents/holder = reagents
 	if(!holder || holder.total_volume <= 0 || steps <= 0)
@@ -98,7 +98,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 	var/list/leaches = vessel ? GLOB.vessel_leach_contaminants[vessel.name] : null
 	if(!length(leaches))
 		return
-	var/list/shares = holder.harsh_shares()
+	var/list/shares /*: list(num) */ = holder.harsh_shares()
 	var/harsh = shares[1]
 	var/base = shares[2]
 	var/temperature = get_temperature()
@@ -121,7 +121,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 		.[contaminant] = amount
 
 /// The vessel gives up its trace into the contents for `steps` reaction steps or seconds. No reaction is run for what it adds: the caller settles the holder.
-/obj/item/reagent_containers/proc/vessel_leach(steps)
+/obj/item/reagent_containers/proc/vessel_leach(steps as num) as null
 	var/list/amounts = vessel_leach_amounts(steps)
 	if(!length(amounts))
 		return
@@ -132,7 +132,7 @@ GLOBAL_LIST_INIT(vessel_leach_contaminants, build_vessel_leach_contaminants())
 			log_world("CHEM: vessel [src] ([vessel.name]) leached [round(amounts[contaminant], 0.0001)]u [contaminant] into [reagents.get_reagents()] at [round(get_temperature() - T0C, 0.1)] C")
 
 /// What the vessel says it is made of, and what it gives up, for its examine.
-/obj/item/reagent_containers/proc/vessel_description()
+/obj/item/reagent_containers/proc/vessel_description() as text
 	var/datum/material/vessel = vessel_material()
 	if(!vessel)
 		return null

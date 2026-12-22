@@ -17,26 +17,26 @@ CAPABILITIES(/obj/effect/temporary_effect/eruption)
 	derives(nameof(eruption_delay), PROC_REF(delay_before_end))
 
 /// How much longer than its type the eruption lasts (its constructor param).
-/obj/effect/temporary_effect/eruption/var/extra_time
+/obj/effect/temporary_effect/eruption/var/extra_time //: num|null
 
-/obj/effect/temporary_effect/eruption/proc/play_creation_animation()
+/obj/effect/temporary_effect/eruption/proc/play_creation_animation() as null
 	flick("[icon_state]_create",src)
 
 /// It lasts its extra time longer than its type (derives(), at init; read by lives_for()).
-/obj/effect/temporary_effect/eruption/proc/extended_life()
+/obj/effect/temporary_effect/eruption/proc/extended_life() as num
 	return time_to_die + (extra_time || 0)
 
 /// It erupts just before it ends (derives(), at init, after its life; read by its after_init()).
-/obj/effect/temporary_effect/eruption/proc/delay_before_end()
+/obj/effect/temporary_effect/eruption/proc/delay_before_end() as num
 	return time_to_die - 0.2 SECONDS
 
 /// How long after init it erupts: just before it ends (after_init()).
 /obj/effect/temporary_effect/eruption/var/eruption_delay = 0 as num
 
-/obj/effect/temporary_effect/eruption/proc/erupt_after_init(datum/act/A)
+/obj/effect/temporary_effect/eruption/proc/erupt_after_init(datum/act/A) as null
 	on_eruption(get_turf(src))
 
-/obj/effect/temporary_effect/eruption/proc/on_eruption(turf/Target)	// Override for specific functions, as below.
+/obj/effect/temporary_effect/eruption/proc/on_eruption(turf/Target) as num	// Override for specific functions, as below.
 	flick("[icon_state]_erupt",src)
 	return TRUE
 

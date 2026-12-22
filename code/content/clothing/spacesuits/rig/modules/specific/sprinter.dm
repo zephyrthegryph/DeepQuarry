@@ -20,7 +20,7 @@
 	interface_name = "sprint system"
 	interface_desc = "Increases power to the suit's actuators, allowing faster movement."
 
-/obj/item/rig_module/sprinter/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/sprinter/activate(skip_engage = 0 as num, mob/user)
 
 	if(!..())
 		return 0
@@ -31,7 +31,7 @@
 
 	holder.set_worn_factor(STAT_ITEM_ENCUMBRANCE, holder.default_worn_factor(STAT_ITEM_ENCUMBRANCE) - sprint_speed)
 
-/obj/item/rig_module/sprinter/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/sprinter/deactivate(forced = FALSE as num, mob/user)
 
 	if(!..())
 		return 0

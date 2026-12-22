@@ -1,5 +1,6 @@
 //! Binds for the propagation users (`simulation.md` §8): radiation shielding
-//! and EMP falloff.
+//! and EMP falloff, each through a seam window beside a published connection
+//! (`vg_core::propagate::window`).
 //!
 //! The radiation insulation layer is a main-owned global of the world
 //! ([`RadiationLayer`]), not a process static; every call is synchronous.
@@ -7,7 +8,7 @@
 use eyre::{Result, bail, eyre};
 use vg_core::grid::GridDims;
 use vg_core::propagate::radiation::RAYS_PER_CHUNK;
-use vg_core::propagate::{RadiationField, emp};
+use vg_core::propagate::{RadiationField, SeamWindow, emp};
 use vg_host::prelude::*;
 
 use crate::world::with_world;
@@ -15,6 +16,7 @@ use crate::world::with_world;
 /// The radiation transmission field, sized on the first
 /// `radiation_set_cells` (registered in `world::register`).
 #[derive(Default)]
+#[cfg_attr(feature = "inproc", derive(serde::Serialize, serde::Deserialize))]
 pub struct RadiationLayer(pub Option<RadiationField>);
 
 use crate::arg::{num, number_list, numbers, whole};
@@ -31,6 +33,7 @@ fn coord(value: &HostValue) -> Result<u32> {
 /// Writes radiation transmission for changed turfs. `cells` is a flat list of
 /// `x, y, z, transmission`. The field is sized to the plane `max_x` by
 /// `max_y` (z-levels are added as written) and reset if the plane changes.
+/// @dm-signature (max_x: num, max_y: num, cells: list(num)) -> null
 #[auxmacros::bind("/proc/radiation_set_cells")]
 fn radiation_set_cells(max_x: HostValue, max_y: HostValue, cells: HostValue) -> Result<HostValue> {
     let Some(dims) = GridDims::planar(whole(&max_x, "max_x")?, whole(&max_y, "max_y")?) else {
@@ -110,6 +113,7 @@ fn elapsed_ns(start: std::time::Instant) -> u64 {
 /// to each target in `targets` (a flat list of `x, y, z`), or -1 for targets
 /// out of `range`, on another z-level or off the grid. Rays stop early once
 /// the transmission drops below `threshold`.
+/// @dm-signature (x: num, y: num, z: num, range: num, threshold: num, targets: list(num)) -> list
 #[auxmacros::bind("/proc/radiation_pulse")]
 fn radiation_pulse(
     x: HostValue,
@@ -137,6 +141,26 @@ fn radiation_pulse(
             .0
             .as_ref()
             .ok_or_else(|| eyre!("radiation field used before radiation_set_cells"))?;
+        // Beside a seam (a published connection within the pulse's square) the rays run over the source's seam window and targets past the
+        // seam are placed by their offset in it; one thread, the window being the caller's.
+        let source_cell = field.dims().index(source.0, source.1, source.2);
+        let seam_range = range.min(field.dims().max_x().max(field.dims().max_y()));
+        let seamed = source_cell.and_then(|c| {
+            let grid = w.grid().ok()?;
+            if !grid.has_ports_near(c, seam_range) {
+                return None;
+            }
+            Some(EMP_WINDOW.with_borrow_mut(|window| {
+                window.build(&grid, c, seam_range);
+                let offsets = window.offsets();
+                field.pulse_window(window, &offsets, range, threshold, &flat, &mut result);
+            }))
+        });
+        if seamed.is_some() {
+            stats.trace_ns.add(elapsed_ns(start));
+            crate::metrics::registry().counter("radiation.seam_pulses").inc();
+            return Ok(None);
+        }
         // Only numeric slices and the borrowed, immutable field cross threads.
         // The host list and the world stay on the calling thread.
         let trace = |start: usize, out: &mut [f32]| {
@@ -191,41 +215,33 @@ fn radiation_pulse(
     Ok(packed)
 }
 
-/// EMP severity around (`x`, `y`, `z`) with the four band radii in `ranges`
-/// (non-decreasing). Returns `list(min_x, min_y, max_x, max_y, severity...)`
-/// with severities in `block()` order over that square, clipped to the map:
-/// 1 heavy .. 4 harmless, `n.5` a coin flip between `n` and `n + 1`.
-#[auxmacros::bind("/proc/emp_falloff")]
-#[allow(clippy::too_many_arguments)]
-fn emp_falloff(
-    x: HostValue,
-    y: HostValue,
-    z: HostValue,
-    max_x: HostValue,
-    max_y: HostValue,
-    max_z: HostValue,
-    ranges: HostValue,
-) -> Result<HostValue> {
-    let Some(dims) = GridDims::new(
-        whole(&max_x, "max_x")?,
-        whole(&max_y, "max_y")?,
-        whole(&max_z, "max_z")?,
-    ) else {
-        bail!("invalid emp grid");
-    };
+/// Every turf an EMP from `center` reaches and its severity, with the four band radii in `ranges` (non-decreasing): a flat list
+/// `turf, severity, turf, severity, ...` in `block()` order over the square (row by row, x fastest). 1 heavy .. 4 harmless, `n.5` a coin
+/// flip between `n` and `n + 1`. Clipped at the map edge on the epicentre's level; beside a seam (`vg_set_seam_links`) the square continues
+/// onto the linked cells, each at the severity of its offset (`propagate::emp::falloff_cells`). Empty off the grid.
+/// @dm-signature (center: /turf, ranges: list(num)) -> list
+#[auxmacros::bind("/proc/emp_falloff_cells")]
+fn emp_falloff_cells(center: HostValue, ranges: HostValue) -> Result<HostValue> {
+    let cell = center.get_ref()?;
     let r = numbers(&ranges)?;
     if r.len() != 4 {
-        bail!("emp_falloff needs four ranges");
+        bail!("emp_falloff_cells needs four ranges");
     }
     let band = |v: f32| v.max(0.0) as u32;
     let ranges = [band(r[0]), band(r[1]), band(r[2]), band(r[3])];
-    let Some(f) = emp::falloff(dims, (coord(&x)?, coord(&y)?, coord(&z)?), ranges) else {
-        bail!("emp epicentre is off the map");
-    };
-    let mut values = Vec::with_capacity(4 + f.severity.len());
-    for v in [f.min.0 + 1, f.min.1 + 1, f.max.0 + 1, f.max.1 + 1] {
-        values.push(v as f32);
+    let hits = with_world(|w| {
+        let grid = w.grid().map_err(|e| eyre!("{e}"))?;
+        Ok(EMP_WINDOW.with_borrow_mut(|window| emp::falloff_cells(&grid, cell, ranges, window)))
+    })?;
+    let mut out = Vec::with_capacity(hits.len() * 2);
+    for (c, severity) in hits {
+        out.push(HostValue::new_ref(HostType::Turf, c));
+        out.push(HostValue::new_num(severity));
     }
-    values.extend(f.severity);
-    number_list(&values)
+    Ok(crate::held::hand_list(&out)?)
+}
+
+thread_local! {
+    /// Capacity only: each EMP or radiation pulse beside a seam refills it from the live grid.
+    static EMP_WINDOW: std::cell::RefCell<SeamWindow> = std::cell::RefCell::default();
 }

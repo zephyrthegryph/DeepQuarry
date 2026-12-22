@@ -23,14 +23,14 @@
 #define SHIFT_PREVIEW_SETTLE 2
 
 /// Open panels: mob -> the panel's handle_of (a deleted panel stops resolving).
-GLOBAL_ALIST_EMPTY(shapeshift_panels)
+GLOBAL_ALIST_EMPTY(shapeshift_panels) //: alist(num|text = num|text)
 
 /datum/shapeshift_panel
 	var/mob/living/shifter
 	/// The values the preview was drawn for, and how many more refreshes draw it again.
-	var/preview_key
+	var/preview_key as text|null
 	var/preview_settle = 0 as num
-	var/preview_image
+	var/preview_image //: num|text|null
 
 /datum/shapeshift_panel/New(mob/living/shifter_mob)
 	rel_set(src, nameof(shifter), shifter_mob)
@@ -39,7 +39,9 @@ GLOBAL_ALIST_EMPTY(shapeshift_panels)
 /datum/shapeshift_panel/lifecycle_dematerialize()
 	. = ..()
 	if(shifter)
-		GLOB.shapeshift_panels -= handle_of(shifter)
+		var/panel_key_id = handle_of(shifter)
+		if(GLOB.shapeshift_panels)
+			GLOB.shapeshift_panels -= panel_key_id
 
 CAPABILITIES(/datum/shapeshift_panel)
 	ref_one(nameof(shifter), /mob/living)
@@ -53,7 +55,7 @@ CAPABILITIES(/datum/shapeshift_panel)
 	return TRUE
 
 /// The commands of the panel, by group: id, label, the button's text, what it does and the proc of the mob that grants it.
-GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
+GLOBAL_LIST_INIT(shapeshift_panel_commands, list( //: list(tuple(text, list(tuple(text, text, text, text, /proc))))
 	list("Body", list(
 		list(SHIFT_SHAPE, "Body shape", "Change", "Take the shape of another species.", /mob/living/carbon/human/proc/shapeshifter_select_shape),
 		list(SHIFT_GENDER, "Gender", "Change", "Select your gender and identity.", /mob/living/carbon/human/proc/shapeshifter_select_gender),
@@ -80,7 +82,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 ))
 
 /// Has the mob been granted the proc of this command (a row of a group of GLOB.shapeshift_panel_commands)?
-/mob/living/proc/shapeshift_command_granted(list/command)
+/mob/living/proc/shapeshift_command_granted(list/command) as num
 	var/wanted = "[command[5]]"
 	for(var/granted_verb in verbs)
 		if("[granted_verb]" == wanted)
@@ -88,7 +90,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return FALSE
 
 /// Does this mob have any shapeshift command granted? (The Abilities panel lists the Shapeshift command for those that do.)
-/mob/living/proc/shapeshift_panel_listed(id)
+/mob/living/proc/shapeshift_panel_listed(id) as num
 	for(var/list/group as anything in GLOB.shapeshift_panel_commands)
 		for(var/list/command as anything in group[2])
 			if(shapeshift_command_granted(command))
@@ -96,10 +98,10 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return FALSE
 
 /// What a command's setting is now, as the window shows it (a text, or null for a command with no setting).
-/datum/shapeshift_panel/proc/command_value(id)
-	var/mob/living/carbon/human/H = shifter
-	if(!istype(H))
+/datum/shapeshift_panel/proc/command_value(id /*: text */) as text
+	if(!istype(shifter, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/H = shifter
 	switch(id)
 		if(SHIFT_SHAPE)
 			return "[H.wrapped_bodytype()]"
@@ -124,10 +126,10 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return null
 
 /// The colour a command's setting shows as a swatch, or null.
-/datum/shapeshift_panel/proc/command_swatch(id)
-	var/mob/living/carbon/human/H = shifter
-	if(!istype(H))
+/datum/shapeshift_panel/proc/command_swatch(id /*: text */) as text
+	if(!istype(shifter, /mob/living/carbon/human))
 		return null
+	var/mob/living/carbon/human/H = shifter
 	switch(id)
 		if(SHIFT_SKIN)
 			return H.looks.skin_color
@@ -138,13 +140,13 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return null
 
 /// Why the commands cannot be used now, or null.
-/datum/shapeshift_panel/proc/refusal()
+/datum/shapeshift_panel/proc/refusal() as text
 	if(shifter.stat)
 		return "You cannot do that while you are not conscious."
 	return null
 
 /// The preview of how the mob looks: drawn again when what the window shows changed, and a couple of refreshes after (the overlays settle after a change).
-/datum/shapeshift_panel/proc/preview(key)
+/datum/shapeshift_panel/proc/preview(key as text) as num|text
 	if(key != preview_key)
 		set_preview_key(key)
 		set_preview_settle(SHIFT_PREVIEW_SETTLE)
@@ -158,7 +160,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return preview_image
 
 /// The mob's new portrait landed: the open window shows it in place.
-/datum/shapeshift_panel/proc/preview_landed(datum/portrait/P)
+/datum/shapeshift_panel/proc/preview_landed(datum/portrait/P) as null
 	if(!shifter || !(shifter.appearance in P.appearances))
 		return
 	set_preview_image(P.b64)
@@ -175,7 +177,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	data["name"] = "[shifter.name]"
 	var/why = refusal()
 	var/list/groups = list()
-	var/list/signature = list()
+	var/list/signature /*: list(null|text) */ = list()
 	for(var/list/group as anything in GLOB.shapeshift_panel_commands)
 		var/list/rows = list()
 		for(var/list/command as anything in group[2])
@@ -190,11 +192,11 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	data["preview"] = preview(jointext(signature, "|"))
 	return data
 
-/datum/shapeshift_panel/proc/ui_act_shift_do(datum/act/op/A, action)
+/datum/shapeshift_panel/proc/ui_act_shift_do(datum/act/op/A, action as text) as num
 	return run_action(A.actor, action)
 
 /// Runs one command for the mob that pressed it; FALSE when it is not this panel's mob, the command is not granted or refused, or unknown.
-/datum/shapeshift_panel/proc/run_action(mob/user, action)
+/datum/shapeshift_panel/proc/run_action(mob/user, action as text) as num
 	if(!shifter || user != shifter || refusal())
 		return FALSE
 	for(var/list/group as anything in GLOB.shapeshift_panel_commands)
@@ -210,7 +212,7 @@ GLOBAL_LIST_INIT(shapeshift_panel_commands, list(
 	return FALSE
 
 /// Opens the shapeshift window of this mob.
-/mob/living/proc/open_shapeshift_panel()
+/mob/living/proc/open_shapeshift_panel() as null
 	var/key = handle_of(src)
 	var/datum/shapeshift_panel/panel = handle_get(ALAZYACCESS(GLOB.shapeshift_panels, key))
 	if(!panel)

@@ -85,8 +85,8 @@
 /datum/gear/shoes/lacey/New()
 	..()
 	var/list/laces = list()
-	for(var/lace in typesof(/obj/item/clothing/shoes/laceup))
-		var/obj/item/clothing/shoes/laceup/lace_type = lace
+	for(var/lace /*: path /obj/item/clothing/shoes/laceup */ in typesof(/obj/item/clothing/shoes/laceup))
+		var/obj/item/clothing/shoes/laceup/lace_type /*: path /obj/item/clothing/shoes/laceup */ = lace
 		laces[initial(lace_type.name)] = lace_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(laces)))
 
@@ -125,8 +125,8 @@
 /datum/gear/shoes/hitops/New()
 	..()
 	var/list/hitops = list()
-	for(var/hitop in typesof(/obj/item/clothing/shoes/hitops))
-		var/obj/item/clothing/shoes/hitops/hitop_type = hitop
+	for(var/hitop /*: path /obj/item/clothing/shoes/hitops */ in typesof(/obj/item/clothing/shoes/hitops))
+		var/obj/item/clothing/shoes/hitops/hitop_type /*: path /obj/item/clothing/shoes/hitops */ = hitop
 		hitops[initial(hitop_type.name)] = hitop_type
 	rel_add(src, nameof(gear_tweaks), new/datum/gear_tweak/path(sortAssoc(hitops)))
 
@@ -169,7 +169,7 @@
 
 /datum/gear/shoes/cowboy/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"cowboy boots"=/obj/item/clothing/shoes/boots/cowboy,
 		"cowboy boots, classic"=/obj/item/clothing/shoes/boots/cowboy/classic,
 		"cowboy boots, brown"=/obj/item/clothing/shoes/boots/cowboy/brown,
@@ -319,7 +319,7 @@
 	icon_state = "nothing" // Horribly illegal and shouldn't be a thing, but whatever.
 
 
-/obj/item/clothing/shoes/none/proc/vanish()
+/obj/item/clothing/shoes/none/proc/vanish() as null
 	if(istype(loc, /mob)) // are we in a mob?
 		var/mob/m = loc
 		m.drop_from_inventory(src, get_turf(m))
@@ -329,7 +329,7 @@
 	moveToNullspace() // go to nullspace
 	expire(1)
 
-/obj/item/clothing/shoes/none/make_worn_icon(body_type, slot_name, inhands, default_icon, default_layer, icon/clip_mask, mob/living/carbon/human/wearer = null) // override this to ensure that no worn icon is generated
+/obj/item/clothing/shoes/none/make_worn_icon(body_type as text, slot_name as text, inhands as num, default_icon /*: /file */, default_layer as num, icon/clip_mask, mob/living/carbon/human/wearer = null) // override this to ensure that no worn icon is generated
 	return
 
 

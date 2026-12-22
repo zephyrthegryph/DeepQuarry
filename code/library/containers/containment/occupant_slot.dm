@@ -43,7 +43,7 @@
 /// path_step() attenuates any other damage kind (holder armour, then outer
 /// layers). Replaces a holder's own explosion_contents_severity() override
 /// (D5, containment.md §10): the number now lives on the slot, as data.
-/proc/slot_blast_severity(atom/movable/holder, severity)
+/proc/slot_blast_severity(atom/movable/holder, severity as num) as num
 	var/datum/ledger/L = ledger_probe(holder)
 	if(!L || !severity)
 		return 0

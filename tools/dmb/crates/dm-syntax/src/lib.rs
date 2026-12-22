@@ -231,6 +231,10 @@ pub struct ParsedExpr {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+mod restrictions;
+pub use restrictions::{input_restriction, parameter_flags};
+mod string_template;
+pub use string_template::{string_literal_parts,parse_interpolated_string,parse_text_template};
 mod literals;
 pub use literals::{decode_literal, InterpExpr, InterpPart, InterpString, Literal, LiteralError};
 mod expression_parser;

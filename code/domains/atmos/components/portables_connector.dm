@@ -14,8 +14,8 @@
 	var/obj/machinery/portable_atmospherics/connected_device
 	/// A portable reservoir is a real dynamic Rust port, not hidden volume on a
 	/// DM compatibility network. It exists only while a device is attached.
-	var/rust_external_port_id
-	var/rust_external_port_volume
+	var/rust_external_port_id as num|null
+	var/rust_external_port_volume as num|null
 
 	var/obj/machinery/atmospherics/node
 
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/machinery/atmospherics/portables_connector)
 		return
 	add_underlay(T, node, dir, node?.icon_connect_type)
 
-/obj/machinery/atmospherics/portables_connector/hide(i)
+/obj/machinery/atmospherics/portables_connector/hide(i as num)
 	update_underlays()
 
 /// It comes off only with nothing on it (a portable standing on it, even one not attached, holds it down).
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/machinery/atmospherics/portables_connector)
 
 	var/node_connect = dir
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,node_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,node_connect))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node), target)
 			break

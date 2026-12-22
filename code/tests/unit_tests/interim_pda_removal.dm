@@ -1,7 +1,7 @@
 /// Observe helper arguments while retaining the actual PDA removal implementation.
 /obj/item/pda/interim_removal_probe
-	var/id_actor_ref
-	var/pen_actor_ref
+	var/id_actor_ref //: text|null
+	var/pen_actor_ref //: text|null
 	var/open_count = 0
 
 /obj/item/pda/interim_removal_probe/pda_self(datum/act/op/A)

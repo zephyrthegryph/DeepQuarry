@@ -14,8 +14,8 @@
 	/// The target keeps a heat body while this subscription lives.
 	var/keep_body = TRUE as num
 	/// The levels (and which are strict) sensed: kept here because the subscription waits for a body while its target is at rest.
-	var/list/levels
-	var/list/stricts
+	var/list/levels //: list(num)
+	var/list/stricts //: list(num)
 	/// The temperature has been read once (`band` is then what the owner was told, and arming a new body closes any gap).
 	var/read = FALSE as num
 
@@ -24,7 +24,7 @@ CAPABILITIES(/datum/sense_sub/heat)
 	links(/datum/sense_sub/heat::heat_target, /atom::heat_subs, b_many = TRUE, a_on_other_deleted = OTHER_DELETE_ME)
 
 /// Sensing subscribers of this atom's heat body (handed each body it gets).
-/atom/var/tmp/list/heat_subs
+/atom/var/tmp/list/heat_subs //: list(/datum/sense_sub/heat/watched)
 
 /datum/sense_sub/heat/armable()
 	return TRUE
@@ -55,7 +55,7 @@ CAPABILITIES(/datum/sense_sub/heat)
 
 /// Senses `target`'s temperature against the increasing `levels` (`stricts`: parallel to them, TRUE for a level counted only once the temperature is
 /// past it): `owner`'s `handler` runs as x(band, was) when the band changes. Returns the subscription (null when `keep_body` could not give the target a body).
-/proc/sense_heat(datum/owner, handler, atom/target, list/levels, list/stricts, hysteresis = -1 as num, keep_body = TRUE as num, sub_type = /datum/sense_sub/heat) as /datum/sense_sub/heat
+/proc/sense_heat(datum/owner, handler as text, atom/target, list/levels /*: list(num) */, list/stricts /*: list(num) */, hysteresis = -1 as num, keep_body = TRUE as num, sub_type /*: path */ = /datum/sense_sub/heat) as /datum/sense_sub/heat
 	PROC_SLOT(handler)
 	if(!stricts)
 		stricts = list()

@@ -16,5 +16,5 @@
 
 /// Carries the lunge's warm-up and sound.
 /datum/prompt/choice/victim/lunge
-	var/leap_warmup
-	var/leap_sound
+	var/leap_warmup //: num|null
+	var/leap_sound //: /sound|text|null

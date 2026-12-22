@@ -10,10 +10,10 @@
 	abstract_type = /datum/unit_test/turf_edges
 	var/list/first_at
 	var/list/second_at
-	var/first_type
-	var/second_type
+	var/first_type //: path|null
+	var/second_type //: path|null
 
-/datum/unit_test/turf_edges/proc/take_tiles()
+/datum/unit_test/turf_edges/proc/take_tiles() as null
 	var/turf/T = test_floor()
 	var/turf/first = get_step(T, EAST)
 	var/turf/second = get_step(first, EAST)
@@ -23,38 +23,38 @@
 	first_type = first.type
 	second_type = second.type
 
-/datum/unit_test/turf_edges/proc/first_tile()
+/datum/unit_test/turf_edges/proc/first_tile() as /turf
 	RETURN_TYPE(/turf)
 	return locate(first_at[1], first_at[2], first_at[3])
 
-/datum/unit_test/turf_edges/proc/second_tile()
+/datum/unit_test/turf_edges/proc/second_tile() as /turf
 	RETURN_TYPE(/turf)
 	return locate(second_at[1], second_at[2], second_at[3])
 
 /// What a kernel tick does between a change and the next draw: the on_change reactions run at a drain point, then the looks are drawn.
-/datum/unit_test/turf_edges/proc/settle()
+/datum/unit_test/turf_edges/proc/settle() as null
 	stat_drain_point()
 	refresh_flush()
 
 /// Makes the first tile a turf of `type` and settles the draws; returns it.
-/datum/unit_test/turf_edges/proc/make_first(type)
+/datum/unit_test/turf_edges/proc/make_first(type /*: path */) as /turf
 	RETURN_TYPE(/turf)
 	var/turf/made = first_tile().ChangeTurf(type)
 	settle()
 	return made
 
-/datum/unit_test/turf_edges/proc/make_second(type)
+/datum/unit_test/turf_edges/proc/make_second(type /*: path */) as /turf
 	RETURN_TYPE(/turf)
 	var/turf/made = second_tile().ChangeTurf(type)
 	settle()
 	return made
 
-/datum/unit_test/turf_edges/proc/put_tiles_back()
+/datum/unit_test/turf_edges/proc/put_tiles_back() as null
 	make_first(first_type)
 	make_second(second_type)
 
 /// How many overlays of the turf show `state`.
-/datum/unit_test/turf_edges/proc/overlays_showing(turf/T, state)
+/datum/unit_test/turf_edges/proc/overlays_showing(turf/T, state as text) as num
 	var/count = 0
 	for(var/overlay_entry in T.overlays) // appearances, not images: no type filter on the loop variable
 		var/image/overlay_image = overlay_entry

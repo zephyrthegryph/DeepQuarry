@@ -26,7 +26,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 	owns_one(nameof(seed_static), on_destroy = ON_DESTROY_PRIVATE_COPY, copy_on_write = TRUE)
 
 /// The plant is named by a constructor param, which keeps_if() cannot read (it is asked before the params apply), so this is a hint-returning hook: produce with no known plant is discarded.
-/obj/item/reagent_containers/food/snacks/grown/proc/find_plant(mapload)
+/obj/item/reagent_containers/food/snacks/grown/proc/find_plant(mapload as num) as num
 	if(!plantname)
 		log_runtime("Plantname not provided and [src] requires it at [x],[y],[z]")
 		return INITIALIZE_HINT_QDEL
@@ -37,14 +37,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 		log_runtime("Plant name '[plantname]' does not exist and [src] requires it at [x],[y],[z]")
 		return INITIALIZE_HINT_QDEL
 
-/obj/item/reagent_containers/food/snacks/grown/proc/snacks_grown_setup()
+/obj/item/reagent_containers/food/snacks/grown/proc/snacks_grown_setup() as null
 	if(!dried_type)
 		dried_type = type
 
 	name = "[seed().seed_name]"
 	set_trash(seed().get_trash_type())
 
-	potency = seed().get_trait(TRAIT_POTENCY)
+	potency = num_or_null(seed().get_trait(TRAIT_POTENCY))
 
 	if(seed().chems)
 		update_desc()
@@ -54,14 +54,14 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 			set_force(1)
 
 /// The seed's chemicals at its potency (reagents(contents_from =)); glamour is never put in. Null for produce with no known plant.
-/obj/item/reagent_containers/food/snacks/grown/proc/seed_contents()
+/obj/item/reagent_containers/food/snacks/grown/proc/seed_contents() as /list /*returns: list(text = num)*/
 	var/datum/seed/S = plantname ? SSplants.seeds[plantname] : null
 	if(!S?.chems)
 		return
 	var/plant_potency = S.get_trait(TRAIT_POTENCY)
 	. = list()
 	for(var/rid in S.chems)
-		var/list/reagent_data = S.chems[rid]
+		var/list/reagent_data /*: list(num) */ = S.chems[rid]
 		if(!LAZYLEN(reagent_data) || rid == REAGENT_ID_GLAMOUR_INVIS)
 			continue
 		var/rtotal = reagent_data[1]
@@ -70,22 +70,22 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 		.[rid] = max(1, rtotal)
 
 /// The taste of the produce's nutriment: the plant's name, as strong as its nutriment.
-/obj/item/reagent_containers/food/snacks/grown/proc/seed_nutriment_taste()
+/obj/item/reagent_containers/food/snacks/grown/proc/seed_nutriment_taste() as /list /*returns: list(text = num)*/
 	var/datum/seed/S = plantname ? SSplants.seeds[plantname] : null
-	var/list/contents = seed_contents()
+	var/list/contents /*: list(text = num) */ = seed_contents()
 	if(!S || !contents?[REAGENT_ID_NUTRIMENT])
 		return list()
 	. = list()
 	.[S.seed_name] = contents[REAGENT_ID_NUTRIMENT]
 
-/obj/item/reagent_containers/food/snacks/grown/proc/update_desc()
+/obj/item/reagent_containers/food/snacks/grown/proc/update_desc() as null
 	if(!seed())
 		return
 
 	if(SSplants.product_descs["[seed().uid]"])
 		desc = SSplants.product_descs["[seed().uid]"]
 	else
-		var/list/descriptors = list()
+		var/list/descriptors /*: list(text) */ = list()
 		if(reagents.has_reagent(REAGENT_ID_SUGAR) || reagents.has_reagent(REAGENT_ID_CHERRYJELLY) || reagents.has_reagent(REAGENT_ID_HONEY) || reagents.has_reagent(REAGENT_ID_BERRYJUICE))
 			descriptors |= "sweet"
 		if(reagents.has_reagent(REAGENT_ID_ANTITOXIN))
@@ -146,21 +146,21 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/grown)
 	look.overlay(fruit_icon())
 
 /// The drawn fruit of its seed, shared by every fruit of the same product and colours.
-/obj/item/reagent_containers/food/snacks/grown/proc/fruit_icon()
+/obj/item/reagent_containers/food/snacks/grown/proc/fruit_icon() as /image
 	var/datum/seed/S = seed()
 	var/product_icon = S.get_trait(TRAIT_PRODUCT_ICON)
 	var/product_colour = S.get_trait(TRAIT_PRODUCT_COLOUR)
 	var/plant_colour = S.get_trait(TRAIT_PLANT_COLOUR)
 	return CACHED_KEY(fruit_icons, "fruit-[product_icon]-[product_colour]-[plant_colour]", product_icon, product_colour, plant_colour)
 
-DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEVER)
+DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEVER) //: list(text = /image)
 
 /// Builder for fruit_icons: the shape in the colour of the product, and the leaves in the colour of the plant.
-/proc/build_fruit_composite(product_icon, product_colour, plant_colour)
+/proc/build_fruit_composite(product_icon, product_colour, plant_colour) as /image
 	var/image/plant_icon = image('icons/obj/hydroponics_products.dmi', "blank")
 	var/image/fruit_base = image('icons/obj/hydroponics_products.dmi', "[product_icon]-product")
 	fruit_base.color = "[product_colour]"
-	var/list/parts = list(fruit_base)
+	var/list/parts /*: list(/image) */ = list(fruit_base)
 	if(icon_exists('icons/obj/hydroponics_products.dmi', "[product_icon]-leaf"))
 		var/image/fruit_leaves = image('icons/obj/hydroponics_products.dmi', "[product_icon]-leaf")
 		fruit_leaves.color = "[plant_colour]"
@@ -196,8 +196,8 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 
 /// Old attackby, merged with the snacks.dm potato/sunflower override its ..() reached.
 /// FALSE falls to the snack handling, as the old chain did.
-/obj/item/reagent_containers/food/snacks/grown/proc/grown_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/reagent_containers/food/snacks/grown/proc/grown_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 
 	if(seed())
@@ -295,7 +295,7 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/item/reagent_containers/food/snacks/grown/apply_hit_effect(mob/living/target, mob/living/user, hit_zone)
+/obj/item/reagent_containers/food/snacks/grown/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text)
 	. = ..()
 
 	if(seed() && seed().get_trait(TRAIT_STINGS))
@@ -312,7 +312,7 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 			consume(src, user)
 
 /// Old attack_self in combat mode: squash it on yourself.
-/obj/item/reagent_containers/food/snacks/grown/proc/grown_squash(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/grown/proc/grown_squash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!seed())
 		return OP_DECLINE
@@ -327,7 +327,7 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/reagent_containers/food/snacks/grown/proc/grown_self(datum/act/op/A)
+/obj/item/reagent_containers/food/snacks/grown/proc/grown_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!seed())
 		return OP_DECLINE
@@ -403,10 +403,10 @@ DECLARE_SHARED_CACHE(fruit_icons, GLOBAL_PROC_REF(build_fruit_composite), SC_NEV
 	icon = 'icons/obj/hydroponics_misc.dmi'
 	icon_state = ""
 
-DECLARE_SHARED_CACHE_EX(fruit_icon, GLOBAL_PROC_REF(build_fruit_icon), SC_NEVER, 1024, 0)
+DECLARE_SHARED_CACHE_EX(fruit_icon, GLOBAL_PROC_REF(build_fruit_icon), SC_NEVER, 1024, 0) //: list(text = /image)
 
 /// Builds a coloured fruit rind/slice overlay; the key keeps the historical rind-colour-only keying.
-/proc/build_fruit_icon(fruit_icon, fruit_state, fruit_colour)
+/proc/build_fruit_icon(fruit_icon, fruit_state, fruit_colour) as /image
 	var/image/I = image(fruit_icon, fruit_state)
 	I.color = fruit_colour
 	return I
@@ -419,15 +419,15 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/fruit_slice)
 /// The seed of the fruit the slice was cut from (its constructor param).
 /obj/item/reagent_containers/food/snacks/fruit_slice/var/datum/seed/slice_seed
 /// The colours the slice draws: the rind (the fruit's product colour) and the flesh.
-/obj/item/reagent_containers/food/snacks/fruit_slice/var/rind_colour
-/obj/item/reagent_containers/food/snacks/fruit_slice/var/flesh_colour
+/obj/item/reagent_containers/food/snacks/fruit_slice/var/rind_colour //: num|text|null
+/obj/item/reagent_containers/food/snacks/fruit_slice/var/flesh_colour //: num|text|null
 
 /// The seed is a constructor param, which keeps_if() cannot read (it is asked before the params apply), so this is a hint-returning hook: a slice with no seed is discarded.
-/obj/item/reagent_containers/food/snacks/fruit_slice/proc/check_slice_seed(mapload)
+/obj/item/reagent_containers/food/snacks/fruit_slice/proc/check_slice_seed(mapload as num) as num
 	if(!istype(slice_seed))
 		return INITIALIZE_HINT_QDEL
 
-/obj/item/reagent_containers/food/snacks/fruit_slice/proc/snacks_fruit_slice_setup()
+/obj/item/reagent_containers/food/snacks/fruit_slice/proc/snacks_fruit_slice_setup() as null
 	// Need to go through and make a general image caching controller. Todo.
 	var/datum/seed/S = slice_seed
 

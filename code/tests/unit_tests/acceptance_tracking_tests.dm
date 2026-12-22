@@ -25,10 +25,10 @@
 CAPABILITIES(/obj/item/fixture_acceptance_size_cache_probe)
 	op("size_admission", menu(button = "Size admission"), needs(req_at_least(nameof(w_class), ITEMSIZE_NORMAL, because = "too small")), then(PROC_REF(admitted)))
 
-/obj/item/fixture_acceptance_size_cache_probe/proc/admitted(datum/act/op/A)
+/obj/item/fixture_acceptance_size_cache_probe/proc/admitted(datum/act/op/A) as num
 	return OP_OK
 
-/datum/unit_test/acceptance_item_setters/proc/admission(list/rows)
+/datum/unit_test/acceptance_item_setters/proc/admission(list/rows) as /list
 	for(var/list/row as anything in rows)
 		if(row["key"] == "size_admission")
 			return row

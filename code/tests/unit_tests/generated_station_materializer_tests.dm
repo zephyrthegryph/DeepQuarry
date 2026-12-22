@@ -181,7 +181,8 @@
 	var/origin_y = world.maxy - spec.grid_height + 1
 	var/datum/generated_station_materialization/materialized = materializer.materialize(spec, world.maxz, origin_x, origin_y)
 	TEST_ASSERT_NOTNULL(materialized, "Planned station failed service-aware materialization")
-	TEST_ASSERT(materializer.last_yield_count > 0, "Materialization never yielded despite its bounded generation job")
+	// No yield check here: materialize() is the blocking form (job.execute(), telemetry "Mode blocking") and runs
+	// without yielding by design; the bounded, sliced form is materialize_async(), which live generation uses.
 	// The monotonic checkpoint timer includes the FFI sampling call and native
 	// GC pauses. Keep a hard catastrophic-stall gate here; live MC profiling owns
 	// the stricter whole-tick 90% target without making this unit test flaky.

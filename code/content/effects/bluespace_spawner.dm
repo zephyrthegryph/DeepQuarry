@@ -11,7 +11,7 @@
 	var/spawned_num = 0 as num
 	var/init_time = 0 as num
 
-/obj/effect/bspawner/proc/stamp_creation_time()
+/obj/effect/bspawner/proc/stamp_creation_time() as null
 	STAMP(src, init_time, CLOCK_WORLD)
 
 CAPABILITIES(/obj/effect/bspawner)
@@ -20,15 +20,15 @@ CAPABILITIES(/obj/effect/bspawner)
 	after_init(nameof(time_to_end), then(TYPE_PROC_REF(/datum, qdel_self)))
 
 /// The deciseconds between items.
-/obj/effect/bspawner/proc/spawn_delay(datum/act/A)
+/obj/effect/bspawner/proc/spawn_delay(datum/act/A) as num
 	return time_between_spawn
 
 /// One item every time_between_spawn (every()) until time_to_end deletes it.
-/obj/effect/bspawner/proc/spawn_due(datum/act/timer/A)
+/obj/effect/bspawner/proc/spawn_due(datum/act/timer/A) as null
 	spawn_item()
 	spawned_num++
 
-/obj/effect/bspawner/proc/spawn_item()
+/obj/effect/bspawner/proc/spawn_item() as null
 	if(!isnull(item_arg))
 		new spawn_type(loc,item_arg)
 	else

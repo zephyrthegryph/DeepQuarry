@@ -11,7 +11,7 @@
 	can_buckle = TRUE
 
 	var/mechanical = TRUE as num // If false, doesn't care for things like cells, engines, EMP, keys, etc.
-	var/attack_log = null
+	var/list/attack_log //: list(text)
 	var/on = 0 as num
 	max_integrity = 100	//do not forget to set max_integrity for your vehicle!
 	var/fire_dam_coeff = 1.0 as num
@@ -71,21 +71,21 @@ CAPABILITIES(/obj/vehicle)
 
 //BUCKLE HOOKS
 
-/obj/vehicle/buckle_mob(mob/living/M, authority = null, check_loc = TRUE)
+/obj/vehicle/buckle_mob(mob/living/M, authority /*: num|/datum/authority_grant */ = null, check_loc = TRUE as num)
 	. = ..()
 	M.refresh_submersion()
 	if(riding_datum)
 		rel_set(riding_datum, nameof(riding_datum.ridden), src)
 		riding_datum.handle_vehicle_offsets()
 
-/obj/vehicle/unbuckle_mob(mob/living/buckled_mob, force = FALSE)
+/obj/vehicle/unbuckle_mob(mob/living/buckled_mob, force = FALSE as num)
 	. = ..(buckled_mob, force)
 	buckled_mob?.refresh_submersion()
 	if(riding_datum)
 		riding_datum.restore_position(buckled_mob)
 		riding_datum.handle_vehicle_offsets() // So the person in back goes to the front.
 
-/obj/vehicle/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/turf/newturf = newloc
 	var/zmove = (newturf && z != newturf.z)
 
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/vehicle)
 		load.forceMove(loc)
 
 /// Old attackby: mechanical vehicles take cells (and swallow every other item); others take weapon hits.
-/obj/vehicle/proc/interaction_vehicle_item(datum/act/op/A)
+/obj/vehicle/proc/interaction_vehicle_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/hand_labeler))
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/vehicle)
 		return OP_PASS
 	return OP_DECLINE
 
-/obj/vehicle/proc/screwdriver_used(datum/act/op/A)
+/obj/vehicle/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!mechanical)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/vehicle)
 	playsound(src, sounds_of(tool).use, 50, TRUE)
 	return OP_OK
 
-/obj/vehicle/proc/crowbar_used(datum/act/op/A)
+/obj/vehicle/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!mechanical)
 		return OP_DECLINE
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/vehicle)
 	remove_cell(user)
 	return OP_OK
 
-/obj/vehicle/proc/welder_used(datum/act/op/A)
+/obj/vehicle/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!mechanical)
@@ -165,18 +165,18 @@ CAPABILITIES(/obj/vehicle)
 	act_message(user, src, MSG_SELF(span_blue("You repair %T%!")), MSG_OTHERS(span_red("%U% repairs %T%!")))
 	return OP_OK
 
-/obj/vehicle/proc/adjust_health(amount)
+/obj/vehicle/proc/adjust_health(amount as num) as null
 	if(amount < 0)
 		take_damage(-amount, BRUTE, MELEE)
 	else
 		repair_damage(amount)
 
 /// emp_disable()'s outage: 30 s over the severity, for a mechanical vehicle only.
-/obj/vehicle/proc/emp_outage(severity)
+/obj/vehicle/proc/emp_outage(severity as num) as num
 	return mechanical ? 30 SECONDS / max(severity, 1) : 0
 
 /// Down: sparks and the engine dies. Back: it restarts if it was running.
-/obj/vehicle/proc/emp_state_changed(datum/act/A)
+/obj/vehicle/proc/emp_state_changed(datum/act/A) as null
 	if(!emp_disabled(src))
 		stat_remove(EMPED)
 		if(emp_was_on)
@@ -200,7 +200,7 @@ CAPABILITIES(/obj/vehicle)
 //-------------------------------------------
 // Vehicle procs
 //-------------------------------------------
-/obj/vehicle/proc/turn_on()
+/obj/vehicle/proc/turn_on() as num
 	if(!mechanical || has_stat(MACHINE_STAT_ANY))
 		return FALSE
 	if(!cell)
@@ -215,7 +215,7 @@ CAPABILITIES(/obj/vehicle)
 	set_glow(src, GLOW(glow_of_type(type).range, null, null))
 	return TRUE
 
-/obj/vehicle/proc/turn_off()
+/obj/vehicle/proc/turn_off() as num
 	if(!on)
 		return FALSE
 	if(!mechanical)
@@ -225,7 +225,7 @@ CAPABILITIES(/obj/vehicle)
 	soundloop.stop()
 	set_glow(src, GLOW(0, null, null))
 
-/obj/vehicle/proc/on_emag(datum/act/op/A)
+/obj/vehicle/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!mechanical)
 		return OP_DECLINE
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/vehicle)
 		return OP_OK
 	return OP_DECLINE
 
-/obj/vehicle/proc/explode()
+/obj/vehicle/proc/explode() as null
 	src.visible_message(span_bolddanger("[src] blows apart!"), 1)
 	play_sfx(src, SFX_EFFECTS_EXPLOSIONS_VEHICLEEXPLOSION) // New sound effects.
 	var/turf/Tsec = get_turf(src)
@@ -263,11 +263,11 @@ CAPABILITIES(/obj/vehicle)
 
 	destroyed(src, null, "explosion")
 
-/obj/vehicle/atom_destruction(damage_flag)
+/obj/vehicle/atom_destruction(damage_flag as num|text)
 	. = ..()
 	explode()
 
-/obj/vehicle/proc/powercheck()
+/obj/vehicle/proc/powercheck() as null
 	if(!mechanical)
 		return
 
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/vehicle)
 		turn_on()
 		return
 
-/obj/vehicle/proc/insert_cell(obj/item/cell/C, mob/living/carbon/human/H)
+/obj/vehicle/proc/insert_cell(obj/item/cell/C, mob/living/carbon/human/H) as null
 	if(!mechanical)
 		return
 	if(cell)
@@ -299,7 +299,7 @@ CAPABILITIES(/obj/vehicle)
 	powercheck()
 	to_chat(H, span_notice("You install [C] in [src]."))
 
-/obj/vehicle/proc/remove_cell(mob/living/carbon/human/H)
+/obj/vehicle/proc/remove_cell(mob/living/carbon/human/H) as null
 	if(!mechanical)
 		return
 	if(!cell)
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/vehicle)
 	rel_take(src, nameof(cell))
 	powercheck()
 
-/obj/vehicle/proc/RunOver(mob/living/M)
+/obj/vehicle/proc/RunOver(mob/living/M) as null
 	return		//write specifics for different vehicles
 
 //-------------------------------------------
@@ -321,7 +321,7 @@ CAPABILITIES(/obj/vehicle)
 // the vehicle load() definition before
 // calling this parent proc.
 //-------------------------------------------
-/obj/vehicle/proc/load(atom/movable/C, mob/living/user)
+/obj/vehicle/proc/load(atom/movable/C, mob/living/user) as num
 	//This loads objects onto the vehicle so they can still be interacted with.
 	//Define allowed items for loading in specific vehicle definitions.
 	if(!isturf(C.loc)) //To prevent loading things from someone's inventory, which wouldn't get handled properly.
@@ -330,8 +330,8 @@ CAPABILITIES(/obj/vehicle)
 		return 0
 
 	// if a create/closet, close before loading
-	var/obj/structure/closet/crate = C
-	if(istype(crate))
+	if(istype(C, /obj/structure/closet))
+		var/obj/structure/closet/crate = C
 		crate.close()
 
 	C.forceMove(loc)
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/vehicle)
 
 	return 1
 
-/obj/vehicle/proc/unload(mob/user, direction)
+/obj/vehicle/proc/unload(mob/user, direction /*: /mob|num */) as num
 	if(!load)
 		return
 
@@ -370,7 +370,7 @@ CAPABILITIES(/obj/vehicle)
 
 	//if these all result in the same turf as the vehicle or nullspace, pick a new turf with open space
 	if(!dest || dest == get_turf(src))
-		var/list/options = new()
+		var/list/options /*: list(/turf) */ = new()
 		for(var/test_dir in GLOB.alldirs)
 			var/new_dir = get_step_to(src, get_step(src, test_dir))
 			if(new_dir && load.Adjacent(new_dir))
@@ -405,10 +405,10 @@ CAPABILITIES(/obj/vehicle)
 //-------------------------------------------------------
 // Stat update procs
 //-------------------------------------------------------
-/obj/vehicle/proc/update_stats()
+/obj/vehicle/proc/update_stats() as null
 	return
 
-/obj/vehicle/proc/smashed_by(datum/act/hit/generic/A)
+/obj/vehicle/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	var/attack_message = A.attack_verb
@@ -421,7 +421,7 @@ CAPABILITIES(/obj/vehicle)
 	return OP_OK
 
 // Thin override so any damage source leaks a little oil on mechanical vehicles.
-/obj/vehicle/take_damage(damage_amount, damage_type = BRUTE, damage_flag = "", sound_effect = TRUE, attack_dir, armour_penetration = 0)
+/obj/vehicle/take_damage(damage_amount as num, damage_type = BRUTE as text, damage_flag = "" as text, sound_effect = TRUE as num, attack_dir as num, armour_penetration = 0 as num)
 	. = ..()
 	if(. && mechanical && prob(10))
 		new /obj/effect/decal/cleanable/blood/oil(src.loc)

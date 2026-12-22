@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/deck/wizoff)
 	owns_many(nameof(cards), starts = PROC_REF(starting_cards))
 
 /// The cards it starts with (owns_many(starts =)).
-/obj/item/deck/wizoff/proc/starting_cards()
+/obj/item/deck/wizoff/proc/starting_cards() as /list /*returns: list(/datum/playingcard)*/
 	var/datum/playingcard/P
 	. = list()
 	for(var/cardtext in card_wiz_list)
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/deck/wizoff)
 		P.set_back_icon("[icon_state]_card_back")
 		. += P
 
-/obj/item/deck/wizoff/var/list/card_wiz_list = list(
+/obj/item/deck/wizoff/var/list/card_wiz_list = list( //: list(text)
 	"O1: Spell Cards",
 	"O2: Summon Bees",
 	"O3: Polymorph",

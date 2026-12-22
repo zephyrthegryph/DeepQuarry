@@ -6,17 +6,17 @@
 /// A test entity. Every step logs its name when it runs and has work while its name is in `busy`.
 /datum/seq_test_entity
 	/// Read by the "on" condition (its read "on" wakes the steps it blocks).
-	var/on = TRUE
+	var/on = TRUE as num
 	/// Read by the "lit" condition (no read: nothing announces it).
-	var/lit = TRUE
+	var/lit = TRUE as num
 	/// The "heat" step has work while it is above 0 (read "heat", a TRACKED var).
 	var/heat = 0
-	var/admitted = TRUE
+	var/admitted = TRUE as num
 	var/abort_now = FALSE
 	var/nested = FALSE
 	/// The "on" condition's evaluations.
 	var/on_reads = 0
-	var/plan_key
+	var/plan_key //: text|null
 	var/list/log = list()
 	var/list/busy = list()
 
@@ -56,7 +56,7 @@
 	. += seq_step(PROC_REF(cy), after = list("T_FIRST", "cx", "nothing"))
 
 // One step body and one should_run per name.
-#define SEQ_TEST_STEP(NAME) /datum/seq_test_entity/proc/##NAME(datum/seq_frame/test/F) { log += #NAME; }; /datum/seq_test_entity/proc/##NAME##_busy() { return (#NAME in busy); }
+#define SEQ_TEST_STEP(NAME) /datum/seq_test_entity/proc/##NAME(datum/seq_frame/test/F) as null { log += #NAME; }; /datum/seq_test_entity/proc/##NAME##_busy() as num { return (#NAME in busy); }
 SEQ_TEST_STEP(sa)
 SEQ_TEST_STEP(sb)
 SEQ_TEST_STEP(sc)
@@ -75,29 +75,29 @@ SEQ_TEST_STEP(cy)
 	log += "sa deep"
 
 /// Stops the frame when asked.
-/datum/seq_test_entity/proc/sf(datum/seq_frame/test/F)
+/datum/seq_test_entity/proc/sf(datum/seq_frame/test/F) as text
 	log += "sf"
 	if(abort_now)
 		return F.abort()
 
-/datum/seq_test_entity/proc/sf_busy()
+/datum/seq_test_entity/proc/sf_busy() as num
 	return ("sf" in busy)
 
 /// Runs another step on demand inside the frame (a second frame from the pool while this one is in use).
-/datum/seq_test_entity/proc/sg(datum/seq_frame/test/F)
+/datum/seq_test_entity/proc/sg(datum/seq_frame/test/F) as null
 	log += "sg"
 	if(nested)
 		nested = FALSE
 		run_step_now(src, "sa", /datum/sequence/test)
 		F.cond("on")
 
-/datum/seq_test_entity/proc/sg_busy()
+/datum/seq_test_entity/proc/sg_busy() as num
 	return ("sg" in busy)
 
-/datum/seq_test_entity/proc/heat(datum/seq_frame/test/F)
+/datum/seq_test_entity/proc/heat(datum/seq_frame/test/F) as null
 	log += "heat"
 
-/datum/seq_test_entity/proc/heat_hot()
+/datum/seq_test_entity/proc/heat_hot() as num
 	return heat > 0
 
 /// A contributor of the entity's own (seq_extra_add()): its step runs on it with (entity, frame).
@@ -109,18 +109,18 @@ SEQ_TEST_STEP(cy)
 		return null
 	return list(seq_step(PROC_REF(helper), after = "T_FIRST"))
 
-/datum/seq_test_contributor/proc/helper(datum/seq_test_entity/E, datum/seq_frame/test/F)
+/datum/seq_test_contributor/proc/helper(datum/seq_test_entity/E, datum/seq_frame/test/F) as null
 	calls++
 	E.log += "helper"
 
 /datum/seq_frame/test
 
-/datum/seq_frame/test/proc/cond_on()
+/datum/seq_frame/test/proc/cond_on() as num
 	var/datum/seq_test_entity/E = entity
 	E.on_reads++
 	return E.on
 
-/datum/seq_frame/test/proc/cond_lit()
+/datum/seq_frame/test/proc/cond_lit() as num
 	var/datum/seq_test_entity/E = entity
 	return E.lit
 
@@ -167,7 +167,7 @@ SEQ_TEST_STEP(cy)
 
 /// A kernel of the test's own with a fresh sweep item for `path` (its run level set to game; the sweep not spread
 /// unless `spread`, so every member runs on every due pass). Returns list(K, W).
-/proc/seq_test_kernel(path, spread = FALSE)
+/proc/seq_test_kernel(path /*: path */, spread = FALSE as num) as /list
 	var/datum/controller/kernel/K = new
 	var/datum/sequence/S = sequence_def(path)
 	var/datum/work_item/sequence/W = new(S)
@@ -182,7 +182,7 @@ SEQ_TEST_STEP(cy)
 	name = "sequence test atom"
 	var/list/log = list()
 
-/obj/seq_test_atom/declared_capabilities(list/into)
+/obj/seq_test_atom/declared_capabilities(list/into /*: list(/datum/entry) */)
 	..()
 	into += cap_seq_test()
 
@@ -191,12 +191,12 @@ SEQ_TEST_STEP(cy)
 		return null
 	return list(seq_step(PROC_REF(own_step), after = "T_FIRST"))
 
-/obj/seq_test_atom/proc/own_step(datum/seq_frame/test/F)
+/obj/seq_test_atom/proc/own_step(datum/seq_frame/test/F) as null
 	log += "own"
 
 /datum/capability/seq_test
 
-/proc/cap_seq_test()
+/proc/cap_seq_test() as /datum/capability/seq_test
 	return new /datum/capability/seq_test
 
 /datum/capability/seq_test/seq_steps(datum/sequence/seq)
@@ -204,7 +204,7 @@ SEQ_TEST_STEP(cy)
 		return null
 	return list(seq_step(PROC_REF(cap_step), after = "T_FIRST"))
 
-/datum/capability/seq_test/proc/cap_step(obj/seq_test_atom/A, datum/seq_frame/test/F)
+/datum/capability/seq_test/proc/cap_step(obj/seq_test_atom/A, datum/seq_frame/test/F) as null
 	A.log += "cap"
 
 #define SEQ_TEST /datum/sequence/test
@@ -591,16 +591,16 @@ SEQ_TEST_STEP(cy)
 	. += seq_step(PROC_REF(rp), after = "T_FIRST")
 	. += seq_step(PROC_REF(late), after = "tail", reads = nameof(heat), should_run = PROC_REF(late_busy))
 
-/datum/seq_test_entity/replanner/proc/rp(datum/seq_frame/test/F)
+/datum/seq_test_entity/replanner/proc/rp(datum/seq_frame/test/F) as null
 	log += "rp"
 	if(extra)
 		seq_extra_remove(src, SEQ_TEST, extra)
 		extra = null
 
-/datum/seq_test_entity/replanner/proc/late(datum/seq_frame/test/F)
+/datum/seq_test_entity/replanner/proc/late(datum/seq_frame/test/F) as null
 	log += "late"
 
-/datum/seq_test_entity/replanner/proc/late_busy()
+/datum/seq_test_entity/replanner/proc/late_busy() as num
 	return FALSE
 
 /// A step earlier in a frame can replan the entity onto a smaller table; the steps after it still run from the old table and fall asleep
@@ -693,7 +693,7 @@ SEQ_TEST_STEP(cy)
 	. = ..()
 	. += reaction_on_change(list(nameof(level), nameof(mode)), PROC_REF(on_level), at_most = 1 SECONDS)
 
-/datum/seq_rx_fixture/proc/on_level(list/keys)
+/datum/seq_rx_fixture/proc/on_level(list/keys /*: list(text) */) as null
 	heard += list(keys.Copy())
 
 /// on_change(at_most = N): the first change delivers at the drain; changes within N of a delivery are held and

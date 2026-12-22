@@ -1,6 +1,6 @@
 // Contract-system operations moved from code/modules/contracts/contract_offer.dm.
 
-/datum/system/contracts/proc/record_lifecycle(action, datum/contract/contract, datum/contract_offer_candidate/candidate, reason)
+/datum/system/contracts/proc/record_lifecycle(action as text, datum/contract/contract, datum/contract_offer_candidate/candidate, reason as text) as null
 	var/datum/contract_lifecycle_entry/entry = new(
 		action,
 		contract?.id,
@@ -15,7 +15,7 @@
 		rel_remove(src, nameof(lifecycle_history), expired)
 		lapsed(expired)
 
-/datum/system/contracts/proc/find_live_offer(offer_key) as /datum/contract
+/datum/system/contracts/proc/find_live_offer(offer_key as text) as /datum/contract
 	if(!offer_key)
 		return null
 	for(var/datum/contract/contract in offered_contracts)
@@ -28,7 +28,7 @@
 		if(contract.offer_key == offer_key)
 			return contract
 
-/datum/system/contracts/proc/find_candidate(offer_key) as /datum/contract_offer_candidate
+/datum/system/contracts/proc/find_candidate(offer_key as text) as /datum/contract_offer_candidate
 	for(var/datum/contract_offer_candidate/candidate in offer_candidates)
 		if(candidate.offer_key == offer_key)
 			return candidate
@@ -51,10 +51,10 @@
 			return CONTRACT_BOARD_PERSONAL_LIMIT
 	return 0
 
-/datum/system/contracts/proc/definition_term_class(datum/contract_definition/definition)
+/datum/system/contracts/proc/definition_term_class(datum/contract_definition/definition) as text
 	return definition.expected_duration <= CONTRACT_SHORT_TERM_CUTOFF ? CONTRACT_TERM_SHORT : CONTRACT_TERM_LONG
 
-/datum/system/contracts/proc/definition_live_count(definition_id)
+/datum/system/contracts/proc/definition_live_count(definition_id as text) as num
 	var/count = 0
 	for(var/datum/contract/contract in offered_contracts)
 		if(contract.definition_id == definition_id)
@@ -97,7 +97,7 @@
 		return FALSE
 	return TRUE
 
-/datum/system/contracts/proc/make_priority_capacity(datum/contract_offer_candidate/candidate, datum/contract_definition/definition)
+/datum/system/contracts/proc/make_priority_capacity(datum/contract_offer_candidate/candidate, datum/contract_definition/definition) as num
 	if(candidate_has_capacity(candidate, definition))
 		return TRUE
 	var/datum/contract/displaced
@@ -124,7 +124,7 @@
 /// Submit one currently eligible opportunity. The return value is the live
 /// contract when capacity allowed immediate publication; otherwise the
 /// candidate remains queued and will be reconsidered when the board changes.
-/datum/system/contracts/proc/queue_offer(definition_id, list/context, reason = "Gameplay eligibility event" as text, offer_key, priority = 50 as num) as /datum/contract
+/datum/system/contracts/proc/queue_offer(definition_id as text, list/context, reason = "Gameplay eligibility event" as text, offer_key as text, priority = 50 as num) as /datum/contract
 	var/datum/contract_definition/definition = definitions[definition_id]
 	if(!definition)
 		return null
@@ -192,11 +192,11 @@
 	notify_contract(contract, "New [contract.offer_kind] contract: [contract.title].")
 	return contract
 
-/datum/system/contracts/proc/reconcile_offer_board(reason = "Board capacity changed" as text)
+/datum/system/contracts/proc/reconcile_offer_board(reason = "Board capacity changed" as text) as null
 	var/made_progress = TRUE
 	while(made_progress)
 		made_progress = FALSE
-		var/list/pending = offer_candidates.Copy()
+		var/list/pending /*: list(/datum/contract_offer_candidate) */ = offer_candidates.Copy()
 		while(length(pending))
 			var/datum/contract_offer_candidate/best_candidate
 			for(var/datum/contract_offer_candidate/candidate in pending)
@@ -209,7 +209,7 @@
 	if(reason)
 		record_lifecycle("board-reconciled", null, null, reason)
 
-/datum/system/contracts/proc/reconcile_offer_eligibility(reason = "Gameplay state changed" as text)
+/datum/system/contracts/proc/reconcile_offer_eligibility(reason = "Gameplay state changed" as text) as null
 	for(var/datum/contract/contract in offered_contracts.Copy())
 		var/datum/contract_definition/definition = definitions[contract.definition_id]
 		if(definition && !definition.offer_remains_available(contract))
@@ -229,12 +229,12 @@
 			withdraw_candidate(candidate, reason)
 	reconcile_offer_board(reason)
 
-/datum/system/contracts/proc/handle_contract_accepted(datum/contract/contract)
+/datum/system/contracts/proc/handle_contract_accepted(datum/contract/contract) as null
 	record_lifecycle("accepted", contract, null, "Negotiated version accepted; terms locked.")
 	notify_contract(contract, "Contract [contract.id] accepted: [contract.title].")
 	reconcile_offer_eligibility("Offer accepted; board capacity changed")
 
-/datum/system/contracts/proc/handle_contract_closed(datum/contract/contract)
+/datum/system/contracts/proc/handle_contract_closed(datum/contract/contract) as null
 	if(!contract?.offer_key)
 		return
 	var/datum/contract_definition/definition = definitions[contract.definition_id]
@@ -258,7 +258,7 @@
 	if(!suppress_offer_reconcile)
 		reconcile_offer_board("Contract closed; board slot released")
 
-/datum/system/contracts/proc/notify_contract(datum/contract/contract, message)
+/datum/system/contracts/proc/notify_contract(datum/contract/contract, message as text) as null
 	if(!contract || !message)
 		return
 	for(var/obj/item/pda/device in REGISTRY_MEMBERS(REGISTRY_PDAS))
@@ -275,7 +275,7 @@
 		if(contract.scope == CONTRACT_SCOPE_STATION || department_for_mob(holder) == contract.department)
 			app.notify(message)
 
-/datum/system/contracts/proc/lifecycle_summary()
+/datum/system/contracts/proc/lifecycle_summary() as /list /*returns: list(text = num)*/
 	return list(
 		"candidates" = length(offer_candidates),
 		"offered" = length(offered_contracts),

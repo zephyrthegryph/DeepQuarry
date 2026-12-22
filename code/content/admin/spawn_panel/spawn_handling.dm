@@ -13,7 +13,7 @@
 /*
 	Handles spawning an atom. See the call examples for the proper spawn parameters fetching.
 */
-/datum/spawnpanel/proc/spawn_atom(list/spawn_params, mob/user)
+/datum/spawnpanel/proc/spawn_atom(list/spawn_params /*: list(text = /atom|/file|/icon|num|path|text) */, mob/user) as null
 	if(!check_rights_for(user.client, R_SPAWN) || !spawn_params)
 		return
 
@@ -120,7 +120,7 @@
 		if(spawn_params["atom_icon_size"])
 			if(ismob(created_atom))
 				var/mob/living/created_mob = created_atom
-				created_mob.set_size_multiplier(spawn_params["atom_icon_size"] / 100)
+				created_mob.set_size_multiplier(num_or_null(spawn_params["atom_icon_size"]) / 100)
 
 		if(atom_dir)
 			created_atom.set_dir(atom_dir)

@@ -12,7 +12,7 @@
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/hardpoint_actuator)
 	op("integrate", ai(), takes("equipment"), wait(3 SECONDS, keeps = TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(integrate_done)))
 
-/obj/item/mecha_parts/mecha_equipment/hardpoint_actuator/proc/integrate_done(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/hardpoint_actuator/proc/integrate_done(datum/act/op/A) as num
 	var/obj/item/mecha_parts/mecha_equipment/ME = A.arg("equipment")
 	if(QDELETED(ME))
 		return OP_REFUSED

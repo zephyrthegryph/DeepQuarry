@@ -5,14 +5,14 @@
 	cooldown_message = span_danger("The reactive weather system is still recharging! It fails to activate!")
 	reactivearmor_cooldown_duration = 30 SECONDS
 
-/obj/item/clothing/suit/armor/reactive/weather/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/weather/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	act_message(owner, null, others = span_danger("The reactive armor alters the weather around %U%, shielding %THEM% from [attack_text]!"))
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGBOLT, 0.33)
 
 	new /obj/effect/effect/smoke/bad(get_turf(loc))
 
-	var/list/affected_turfs = list()
-	for(var/mob/living/attacker in oview(2, owner))
+	var/list/affected_turfs /*: list(/turf/simulated/open) */ = list()
+	for(var/mob/living/attacker in exterior_oview(2, owner))
 		attacker.adjust_wet_stacks(5)
 		attacker.extinguish_mob()
 
@@ -20,7 +20,7 @@
 		if(!location.is_outdoors())
 			continue
 
-		for(var/turf/simulated/open/to_affect in view(1, attacker.loc))
+		for(var/turf/simulated/open/to_affect in exterior_seen(1, attacker.loc))
 			affected_turfs += to_affect
 
 		shock_turf_windup(attacker.loc)
@@ -28,7 +28,7 @@
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
 
-/obj/item/clothing/suit/armor/reactive/weather/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/weather/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	owner.visible_message(span_danger("The reactive armor malfunctions, calling down a storm upon [owner.p_them()]!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_EFFECTS_LIGHTNINGBOLT, 0.33)
 
@@ -38,5 +38,5 @@
 		return
 	shock_turf_windup(owner.loc)
 
-/obj/item/clothing/suit/armor/reactive/weather/proc/shock_turf_windup(turf/target)
+/obj/item/clothing/suit/armor/reactive/weather/proc/shock_turf_windup(turf/target) as null
 	after(src, 1 SECOND, GLOBAL_PROC_REF(lightning_strike), with = list(target))

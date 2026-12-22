@@ -69,7 +69,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/riot)
 	op("riot_visor_self", in_hand(), label("Toggle visor"), then(PROC_REF(riot_visor_self)))
 
 /// Old attack_self.
-/obj/item/clothing/head/helmet/riot/proc/riot_visor_self(datum/act/op/A)
+/obj/item/clothing/head/helmet/riot/proc/riot_visor_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]up")
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/crusader)
 	icon_state = "bedevere_helmet"
 	tint = TINT_HEAVY
 
-	var/base_state
+	var/base_state as text|null
 	var/up = FALSE as num
 	special_handling = TRUE
 
@@ -289,17 +289,17 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere)
 	op("bedevere_toggle_verb", inputs(hand(), menu(button = "Adjust helmet visor")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust helmet visor"), when(carried()), then(PROC_REF(bedevere_toggle_verb_op)))
 
 /// The bedevere_toggle_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_toggle_verb_op(datum/act/op/A)
+/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_toggle_verb_op(datum/act/op/A) as num
 	bedevere_toggle_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_visor_self(datum/act/op/A)
+/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_visor_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	bedevere_toggle_verb(user)
 
 /// Old verb "Adjust helmet visor".
-/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_toggle_verb(mob/user, obj/item/held)
+/obj/item/clothing/head/helmet/combat/bedevere/proc/bedevere_toggle_verb(mob/user, obj/item/held) as null
 	if(!base_state)
 		base_state = icon_state
 
@@ -338,7 +338,7 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/crusader_costume)
 	icon_state = "bedevere_helmet"
 	tint = TINT_HEAVY
 
-	var/base_state
+	var/base_state as text|null
 	var/up = FALSE as num
 	special_handling = TRUE
 
@@ -349,17 +349,17 @@ CAPABILITIES(/obj/item/clothing/head/helmet/combat/bedevere_costume)
 	op("bedevere_costume_toggle_verb", inputs(hand(), menu(button = "Adjust helmet visor")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust helmet visor"), when(carried()), then(PROC_REF(bedevere_costume_toggle_verb_op)))
 
 /// The bedevere_costume_toggle_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_toggle_verb_op(datum/act/op/A)
+/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_toggle_verb_op(datum/act/op/A) as num
 	bedevere_costume_toggle_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_visor_self(datum/act/op/A)
+/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_visor_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	bedevere_costume_toggle_verb(user)
 
 /// Old verb "Adjust helmet visor".
-/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_toggle_verb(mob/user, obj/item/held)
+/obj/item/clothing/head/helmet/combat/bedevere_costume/proc/bedevere_costume_toggle_verb(mob/user, obj/item/held) as null
 	if(!base_state)
 		base_state = icon_state
 

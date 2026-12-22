@@ -10,7 +10,7 @@ CAPABILITIES(/obj/machinery/fixture_default_parts_probe)
 	default_parts()
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/protean_reconstitutor)))
 
-/obj/machinery/fixture_default_parts_probe/Initialize(mapload)
+/obj/machinery/fixture_default_parts_probe/Initialize(mapload as num)
 	. = ..()
 	refreshed_before_own_init = refreshes > 0
 

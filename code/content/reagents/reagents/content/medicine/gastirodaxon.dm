@@ -1,4 +1,4 @@
-/datum/reagent/gastirodaxon/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/gastirodaxon/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	daxon_affect(M, removed)
 
 /datum/reagent/gastirodaxon
@@ -23,7 +23,7 @@ TYPE_TABLE(/datum/reagent/gastirodaxon, daxon_organs, list(O_APPENDIX, O_STOMACH
 
 TYPE_TABLE(/datum/reagent/gastirodaxon, daxon_partners, list(REAGENT_ID_HEPANEPHRODAXON, REAGENT_ID_PERIDAXON))
 
-/datum/reagent/gastirodaxon/daxon_clash(mob/living/carbon/human/H, removed)
+/datum/reagent/gastirodaxon/daxon_clash(mob/living/carbon/human/H, removed as num)
 	if(prob(10))
 		H.vomit(1)
 	else if(nutrition_of(H) > 30)

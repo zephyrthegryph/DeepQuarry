@@ -11,15 +11,15 @@
 	var/max_spawn_time = 50 as num
 	var/last_process_time = 0 as num
 
-	var/list/construction
-	var/list/spawning_types = list() // ALLOW(instance_list): d: filled in New() with the replicator's output table
-	var/list/stored_materials = list() // ALLOW(instance_list): d: consumed with pop() in step with spawning_types
+	var/list/construction //: list(text = record(type = path, background = text, icon = text, foreground = text))
+	var/list/spawning_types = list() /* ALLOW(instance_list): d: filled in New() with the replicator's output table */ //: list(path)
+	var/list/stored_materials = list() /* ALLOW(instance_list): d: consumed with pop() in step with spawning_types */ //: list(/mob/living|/obj/item)
 
-	var/fail_message
+	var/fail_message //: text|null
 
 /// The machine's buttons: button text -> list("type", "background", "icon", "foreground"), rolled from what this kind makes (button_candidates()).
-/obj/machinery/replicator/proc/roll_construction(datum/roller/R)
-	var/static/list/icons = list(
+/obj/machinery/replicator/proc/roll_construction(datum/roller/R) as /list /*returns: list(text = list(text = null|path|text))*/
+	var/static/list/icons /*: list(text = text) */ = list(
 		"round" = "circle",
 		"square" = "square",
 		"diamond" = "gem",
@@ -27,7 +27,7 @@
 		"dog" = "dog",
 		"human" = "user",
 	)
-	var/static/list/colors = list(
+	var/static/list/colors /*: list(text = text) */ = list(
 		"toggle" = "pink",
 		"switch" = "yellow",
 		"lever" = "red",
@@ -48,9 +48,9 @@
 		.["a [background], [icon] shaped [color]"] = list("type" = type, "background" = background, "icon" = icons[icon], "foreground" = colors[color])
 
 /// What this kind of replicator can make (a fresh list: roll_construction() takes from it).
-/obj/machinery/replicator/proc/button_candidates()
+/obj/machinery/replicator/proc/button_candidates() as /list /*returns: list(path|path /mob|path /obj/item)*/
 	// /mob/living/simple_mob/mimic/crate, // // AI TEMPORARY REMOVAL, REPLACE BACK IN LIST WHEN FIXED
-	var/static/list/viables = list(
+	var/static/list/viables /*: list(path) */ = list(
 	/obj/item/roller,
 	/obj/structure/closet/crate,
 	/obj/structure/closet/acloset,
@@ -94,12 +94,12 @@
 	return viables.Copy()
 
 /// How many buttons it has.
-/obj/machinery/replicator/proc/button_count(datum/roller/R)
+/obj/machinery/replicator/proc/button_count(datum/roller/R) as num
 	return R.number(5, 15)
 
 /// What it says when it cannot make something.
-/obj/machinery/replicator/proc/roll_fail_message(datum/roller/R)
-	return span_notice("[icon2html(src,viewers(src))] a [R.choose(list("loud","soft","sinister","eery","triumphant","depressing","cheerful","angry"))] \
+/obj/machinery/replicator/proc/roll_fail_message(datum/roller/R) as text
+	return span_notice("[icon2html(src,exterior_viewers(src))] a [R.choose(list("loud","soft","sinister","eery","triumphant","depressing","cheerful","angry"))] \
 		[R.choose(list("horn","beep","bing","bleep","blat","honk","hrumph","ding"))] sounds and a \
 		[R.choose(list("yellow","purple","green","blue","red","orange","white"))] \
 		[R.choose(list("light","dial","meter","window","protrusion","knob","antenna","swirly thing"))] \
@@ -107,7 +107,7 @@
 		[R.choose(list("front","side","top","bottom","rear","inside"))] of [src]. A [R.choose(list("slot","funnel","chute","tube"))] opens up in the \
 		[R.choose(list("front","side","top","bottom","rear","inside"))].")
 
-/obj/machinery/replicator/proc/work_step(datum/act/timer/A)
+/obj/machinery/replicator/proc/work_step(datum/act/timer/A) as num
 	// Works while something is queued and it has power; a queue (its UI) or power wakes it.
 	if(!spawning_types.len)
 		last_process_time = 0
@@ -120,7 +120,7 @@
 	if(spawning_types.len && powered())
 		spawn_progress_time += world.time - last_process_time
 		if(spawn_progress_time > max_spawn_time)
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] pings!"))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] pings!"))
 
 			var/obj/source_material = pop(stored_materials)
 			var/spawn_type = pop(spawning_types)
@@ -143,7 +143,7 @@
 				set_icon_state("borgcharger0(old)")
 
 		else if(prob(5))
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
 
 	STAMP(src, last_process_time, CLOCK_WORLD)
 
@@ -162,22 +162,22 @@ CAPABILITIES(/obj/machinery/replicator)
 /// /obj/machinery/replicator's window data.
 /obj/machinery/replicator/ui_data(datum/act/eval/A)
 	var/list/data = list()
-	var/list/buttons = list()
+	var/list/buttons /*: list(list(text = path|text)) */ = list()
 	for(var/key in construction)
-		var/list/button = construction[key]
+		var/list/button /*: list(text = path|text) */ = construction[key]
 		buttons += list(list("key" = key, "background" = button["background"], "icon" = button["icon"], "foreground" = button["foreground"]))
 	data["tgui_construction"] = buttons
 	return data
 
-/obj/machinery/replicator/proc/ui_act_construct(datum/act/op/A, key_arg)
+/obj/machinery/replicator/proc/ui_act_construct(datum/act/op/A, key_arg as text) as null
 	var/key = key_arg
 	if(key in construction)
 		if(LAZYLEN(stored_materials) > LAZYLEN(spawning_types))
 			if(LAZYLEN(spawning_types))
-				visible_message(span_notice("[icon2html(src,viewers(src))] a [pick("light","dial","display","meter","pad")] on [src]'s front [pick("blinks","flashes")] [pick("red","yellow","blue","orange","purple","green","white")]."))
+				visible_message(span_notice("[icon2html(src,exterior_viewers(src))] a [pick("light","dial","display","meter","pad")] on [src]'s front [pick("blinks","flashes")] [pick("red","yellow","blue","orange","purple","green","white")]."))
 			else
-				visible_message(span_notice("[icon2html(src,viewers(src))] [src]'s front compartment slides shut."))
-			var/list/button = construction[key]
+				visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src]'s front compartment slides shut."))
+			var/list/button /*: list(text = path|text) */ = construction[key]
 			spawning_types.Add(button["type"])
 			spawn_progress_time = 0
 			set_use_power(USE_POWER_ACTIVE)
@@ -187,18 +187,18 @@ CAPABILITIES(/obj/machinery/replicator)
 
 /// Requirement: no armblades, no grabs (an item that cannot be let go of). What is in the hand needs no accessibility check.
 /// Why the held item cannot go in, or null: one null-or-reason requirement (admission.md D6), not a TRUE-or-text check.
-/obj/machinery/replicator/proc/insert_refusal(datum/act/op/A)
+/obj/machinery/replicator/proc/insert_refusal(datum/act/op/A) as /datum/msg/instance
 	var/obj/item/held = A.held
 	if(!istype(held) || !held.canremove)
 		return msg_reason("you cannot put [held] into the machine")
 	return null
 
 /// The insert op: it passes the actor and the item to interaction_insert(), which the vore and clothing replicators override.
-/obj/machinery/replicator/proc/insert_op(datum/act/op/A)
+/obj/machinery/replicator/proc/insert_op(datum/act/op/A) as num
 	interaction_insert(A.actor, A.held)
 	return OP_OK
 
-/obj/machinery/replicator/proc/interaction_insert(mob/living/user, obj/item/W)
+/obj/machinery/replicator/proc/interaction_insert(mob/living/user, obj/item/W) as num
 	user.drop_item()
 	W.forceMove(src)
 	rel_add(src, nameof(stored_materials), W)
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/replicator)
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "borgcharger0(old)"
 	var/quantity = 18 as num //This needs to be replaced with a GUI that lets you select the item you want.
-	var/list/viable_mobs
+	var/list/viable_mobs //: list(path /mob)
 	//Mostly friendly mobs, but occasionally some dangerous ones.
 	//So if xenoarch isn't careful and is just shoving items willy-nilly without taking the proper precautions they can end up in a bit of trouble!
 
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/machinery/replicator)
 	if(spawning_types.len && powered())
 		spawn_progress_time += world.time - last_process_time
 		if(spawn_progress_time > max_spawn_time)
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] pings!"))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] pings!"))
 
 			var/obj/source_material = pop(stored_materials)
 			var/spawn_type = pop(spawning_types)
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/machinery/replicator)
 				set_icon_state("borgcharger0(old)")
 
 		else if(prob(5))
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
 
 	STAMP(src, last_process_time, CLOCK_WORLD)
 
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/machinery/replicator)
 /obj/machinery/replicator/vore/interaction_insert(mob/living/user, obj/item/W)
 	return consent_insert_stage(user, W, list())
 
-/obj/machinery/replicator/vore/proc/consent_insert_stage(mob/living/user, obj/item/W, list/consent_answers)
+/obj/machinery/replicator/vore/proc/consent_insert_stage(mob/living/user, obj/item/W, list/consent_answers) as num
 	if(istype(W, /obj/item/holder/micro)) //Are you putting a micro in it?
 		var/obj/item/holder/micro/micro_holder = W
 		var/mob/living/inserted_mob = micro_holder.held_mob //Get the actual mob.
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/machinery/replicator)
 	icon = 'icons/obj/xenoarchaeology.dmi'
 	icon_state = "borgcharger0(old)"
 	var/quantity = 35 as num //This needs to be replaced with a GUI that lets you select the item you want.
-	var/list/viable_items
+	var/list/viable_items //: list(path /obj/item)
 		//Fishing hat was going to be added, but it was simply too powerful for this world.
 
 /obj/machinery/replicator/clothing/button_candidates()
@@ -435,12 +435,12 @@ CAPABILITIES(/obj/machinery/replicator)
 	if(spawning_types.len && powered())
 		spawn_progress_time += world.time - last_process_time
 		if(spawn_progress_time > max_spawn_time)
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] pings!"))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] pings!"))
 
 			var/obj/source_material = pop(stored_materials)
 			var/spawn_type = pop(spawning_types)
 			var/obj/item/spawned_obj = new spawn_type(src.loc)
-			var/obj/item/original_name = spawned_obj.name //Get the item's name before it's prefixed. Used for micro code.
+			var/original_name = spawned_obj.name //Get the item's name before it's prefixed. Used for micro code.
 			if(source_material)
 				if(length(source_material.name) < MAX_MESSAGE_LEN)
 					spawned_obj.name = "[source_material] " +  spawned_obj.name
@@ -467,7 +467,7 @@ CAPABILITIES(/obj/machinery/replicator)
 				set_icon_state("borgcharger0(old)")
 
 		else if(prob(5))
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] [pick("clicks","whizzes","whirrs","whooshes","clanks","clongs","clonks","bangs")]."))
 
 	STAMP(src, last_process_time, CLOCK_WORLD)
 
@@ -481,7 +481,7 @@ CAPABILITIES(/obj/machinery/replicator)
 /obj/machinery/replicator/clothing/interaction_insert(mob/living/user, obj/item/W)
 	return consent_insert_stage(user, W, list())
 
-/obj/machinery/replicator/clothing/proc/consent_insert_stage(mob/living/user, obj/item/W, list/consent_answers)
+/obj/machinery/replicator/clothing/proc/consent_insert_stage(mob/living/user, obj/item/W, list/consent_answers) as num
 	if(istype(W, /obj/item/holder/micro) || istype(W, /obj/item/holder/mouse)) //Are you putting a micro/mouse in it?
 		var/obj/item/holder/micro/micro_holder = W
 		var/mob/living/inserted_mob = micro_holder.held_mob //Get the actual mob.
@@ -604,8 +604,8 @@ CAPABILITIES(/obj/machinery/replicator/clothing)
 	var/obj/item/source_item
 	var/instigator_expected = FALSE as num
 	var/source_item_expected = FALSE as num
-	var/list/consent_answers
-	var/consent_key
+	var/list/consent_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/consent_key //: text|null
 
 CAPABILITIES(/datum/prompt/choice/replicator_consent)
 	ref_one(nameof(instigator), /mob)
@@ -633,31 +633,31 @@ CAPABILITIES(/datum/prompt/choice/replicator_consent)
 	if(source_item_expected && QDELETED(source_item))
 		return "gone"
 
-/obj/machinery/replicator/vore/proc/consent_insert_answered(datum/act/request/A)
+/obj/machinery/replicator/vore/proc/consent_insert_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = consent_insert_apply(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/machinery/replicator/vore/proc/consent_insert_apply(datum/act/request/A)
+/obj/machinery/replicator/vore/proc/consent_insert_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/replicator_consent/ask = A.answer
 	ask.consent_answers[ask.consent_key] = ask.value
 	return consent_insert_stage(ask.instigator, ask.source_item, ask.consent_answers)
 
-/obj/machinery/replicator/clothing/proc/consent_insert_answered(datum/act/request/A)
+/obj/machinery/replicator/clothing/proc/consent_insert_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = consent_insert_apply(A)
 	SStgui.update_uis(src)
 	return .
 
-/obj/machinery/replicator/clothing/proc/consent_insert_apply(datum/act/request/A)
+/obj/machinery/replicator/clothing/proc/consent_insert_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/replicator_consent/ask = A.answer
 	ask.consent_answers[ask.consent_key] = ask.value
 	return consent_insert_stage(ask.instigator, ask.source_item, ask.consent_answers)
 
-/obj/machinery/replicator/clothing/proc/build_viable_items()
+/obj/machinery/replicator/clothing/proc/build_viable_items() as /list /*returns: list(path /obj/item|text)*/
 	return list(
 		/obj/item/clothing/accessory/ring,
 		/obj/item/clothing/gloves/evening,
@@ -697,7 +697,7 @@ CAPABILITIES(/datum/prompt/choice/replicator_consent)
 CAPABILITIES(/obj/machinery/replicator/vore)
 	per_type(nameof(viable_mobs), PROC_REF(build_viable_mobs), copy_on_write = TRUE)
 
-/obj/machinery/replicator/vore/proc/build_viable_mobs()
+/obj/machinery/replicator/vore/proc/build_viable_mobs() as /list /*returns: list(path /mob/living/simple_mob)*/
 	return list(
 		/mob/living/simple_mob/animal/passive/fox,
 		/mob/living/simple_mob/animal/passive/cow,

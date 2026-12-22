@@ -16,19 +16,19 @@ CAPABILITIES(/obj/fixture_combat_probe)
 	op("combat_needs_combat", menu(), stance(I_HURT), label("Smash"), then(PROC_REF(note_needs_combat)))
 	op("combat_needs_peace", menu(), stance(I_HELP), label("Polish"), then(PROC_REF(note_needs_peace)))
 
-/obj/fixture_combat_probe/proc/note_friendly(datum/act/op/A)
+/obj/fixture_combat_probe/proc/note_friendly(datum/act/op/A) as num
 	LAZYADD(done, "combat_friendly")
 	return OP_OK
 
-/obj/fixture_combat_probe/proc/note_hostile(datum/act/op/A)
+/obj/fixture_combat_probe/proc/note_hostile(datum/act/op/A) as num
 	LAZYADD(done, "combat_hostile")
 	return OP_OK
 
-/obj/fixture_combat_probe/proc/note_needs_combat(datum/act/op/A)
+/obj/fixture_combat_probe/proc/note_needs_combat(datum/act/op/A) as num
 	LAZYADD(done, "combat_needs_combat")
 	return OP_OK
 
-/obj/fixture_combat_probe/proc/note_needs_peace(datum/act/op/A)
+/obj/fixture_combat_probe/proc/note_needs_peace(datum/act/op/A) as num
 	LAZYADD(done, "combat_needs_peace")
 	return OP_OK
 
@@ -39,13 +39,13 @@ CAPABILITIES(/obj/fixture_combat_probe)
 	return M.hud_used
 
 /// Test mobs have no HUD; unarmed attacks read the targeted zone from one.
-/datum/unit_test/proc/give_zone_sel(mob/M)
+/datum/unit_test/proc/give_zone_sel(mob/M) as null
 	if(!hud_of(M)?.zone_sel)
 		rel_set(test_hud(M), nameof(/datum/hud::zone_sel), new /atom/movable/screen/zone_sel())
 		hud_of(M)?.zone_sel.set_selecting(BP_TORSO)
 
 /// An attacker and a target on adjacent open tiles, the attacker facing it.
-/datum/unit_test/proc/combat_pair(target_type)
+/datum/unit_test/proc/combat_pair(target_type /*: path */) as /list
 	var/turf/base = _swing_arena()
 	var/mob/living/carbon/human/attacker = allocate(/mob/living/carbon/human, base)
 	var/mob/living/target = allocate(target_type, get_step(base, NORTH))
@@ -129,16 +129,16 @@ CAPABILITIES(/obj/fixture_combat_probe)
 	TEST_ASSERT_EQUAL(on_probe?.outcome, ACT_REFUSED, "Disarm isn't offered on objects")
 
 /// Runs the Disarm or Grab op of `target` for `actor`, as the Menu does. TRUE if it committed.
-/proc/attack_variant_op(mob/actor, atom/target, variant)
+/proc/attack_variant_op(mob/actor, atom/target, variant as text) as num
 	var/datum/op_result/result = attack_variant_result(actor, target, variant)
 	return result?.outcome == ACT_COMMITTED
 
 /// The result of the Disarm or Grab op of `target` for `actor`, from the Menu.
-/proc/attack_variant_result(mob/actor, atom/target, variant)
+/proc/attack_variant_result(mob/actor, atom/target, variant as text) as /datum/op_result
 	return perform_op(actor, target, variant == ATTACK_VARIANT_GRAB ? "attack_variants.grab" : "attack_variants.disarm", null, ORIGIN_MENU)
 
 /// Is the op `key` in the menu `actor` gets for `target` (holding `held`), enabled? Stance-declared ops are listed only in their stance.
-/datum/unit_test/proc/combat_menu_has(mob/actor, atom/target, key, obj/item/held)
+/datum/unit_test/proc/combat_menu_has(mob/actor, atom/target, key as text, obj/item/held) as num
 	for(var/list/row as anything in op_menu(actor, target, held))
 		if(row["key"] == key)
 			return row["enabled"] ? TRUE : FALSE

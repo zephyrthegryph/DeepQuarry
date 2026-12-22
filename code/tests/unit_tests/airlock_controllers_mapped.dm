@@ -2,7 +2,7 @@
 // force-door commands on the live server).
 
 /// The chamber sensor a mapped controller's tag names, found by tag (not through the controller's relation), or null.
-/proc/controller_sensor(obj/machinery/embedded_controller/radio/airlock/C)
+/proc/controller_sensor(obj/machinery/embedded_controller/radio/airlock/C) as /obj/machinery/airlock_sensor
 	for(var/obj/machinery/airlock_sensor/S in world)
 		if(S.id_tag == C.tag_chamber_sensor)
 			return S

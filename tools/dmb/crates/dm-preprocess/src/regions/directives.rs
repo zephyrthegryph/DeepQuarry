@@ -480,7 +480,8 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
         directive_line: usize,
     ) -> usize {
         let index = self.plan.occurrences.len();
-        let counted = self.occurrence_counts.entry(canonical_path(path)).or_insert(0);
+        let canonical = canonical_path(path);
+        let counted = self.occurrence_counts.entry(canonical.clone()).or_insert(0);
         self.nth.push(*counted);
         *counted += 1;
         let semantic_path = if let Some(parent) = parent {
@@ -496,7 +497,7 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
             PathBuf::from(path.file_name().unwrap_or(path.as_os_str()))
         };
         self.plan.occurrences.push(IncludeOccurrence {
-            path: Arc::new(canonical_path(path)),
+            path: Arc::new(canonical),
             semantic_path: Arc::from(semantic_path.to_string_lossy().replace('\\', "/")),
             parent,
             directive_span,
@@ -1064,8 +1065,25 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
         let mut region = self.begin_region(occurrence, 0);
         let mut pending = super::segment_lines::PendingLines::new(Arc::clone(&prepared));
         let lines = prepared.lines();
+        let mut prefetched_until = 0;
         let mut cursor = 0;
         while cursor < lines.len() {
+            // Plain lines cannot affect the macro environment. Leave the memo
+            // recorder's per-line action sequence alone when it is requested.
+            if self.memo.is_none() {
+                let end = prepared.next_directive(cursor);
+                if end > cursor {
+                    if self.conditionals.last().is_none_or(|frame| frame.active) {
+                        pending.push_range(cursor, end);
+                    }
+                    let last = lines.get(end - 1).expect("indexed ordinary line");
+                    line_number = last.source_line - 1 + last.source_lines;
+                    cursor = end;
+                    if cursor == lines.len() {
+                        break;
+                    }
+                }
+            }
             if self
                 .recording
                 .as_ref()
@@ -1179,6 +1197,28 @@ impl<P: SourceProvider> DirectivePass<'_, P> {
                 self.freeze_lines(region, &mut pending);
                 self.plan.regions[region].source_span.end = start;
                 if active {
+                    // The root was batched at capture time. For nested include
+                    // lists, start only on an active directive and stop before
+                    // the next non-literal, conditional, or macro operation.
+                    if occurrence != 0 && cursor > prefetched_until && lines.len() >= cursor + 7 {
+                        let mut paths = Vec::new();
+                        let parent = path.parent().unwrap_or(Path::new(""));
+                        for at in (cursor - 1)..lines.len() {
+                            let Some(line) = lines.get(at) else { break };
+                            let Some(directive) = prepared.directive(at) else { break };
+                            let ("include", arg) = directive.parts(line.text) else { break };
+                            let Some(relative) = super::literal_include_path(arg) else { break };
+                            if !relative.extension().is_some_and(|e| e.eq_ignore_ascii_case("dm")) { break; }
+                            prefetched_until = at + 1;
+                            let child = canonical_path(&parent.join(relative));
+                            if !self.visited.contains(&child) {
+                                paths.push(child);
+                            }
+                        }
+                        if paths.len() >= 8 {
+                            self.provider.prefetch_sources(&paths);
+                        }
+                    }
                     let child = self.plan.occurrences.len();
                     self.include(occurrence, span, source_line, rest);
                     if self

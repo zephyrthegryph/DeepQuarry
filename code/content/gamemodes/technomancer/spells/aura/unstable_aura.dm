@@ -21,7 +21,7 @@
 	if(!pay_energy(200))
 		spent(src)
 		return
-	var/list/nearby_mobs = range(calculate_spell_power(14),owner_ref())
+	var/list/nearby_mobs /*: list(/atom) */ = exterior_range(calculate_spell_power(14),owner_ref())
 	for(var/mob/living/L in nearby_mobs)
 		if(is_ally(L))
 			continue

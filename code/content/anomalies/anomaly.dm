@@ -13,17 +13,17 @@ CAPABILITIES(/obj/item/anomaly_neutralizer)
 	owns_one(nameof(effect_remover), /datum/effect_remover, starts = PROC_REF(make_effect_remover))
 
 /// The starting effect remover (owns_one(starts =)): it clears anomalies.
-/obj/item/anomaly_neutralizer/proc/make_effect_remover(current)
+/obj/item/anomaly_neutralizer/proc/make_effect_remover(current /*: /datum|path|null */) as /datum/effect_remover
 	return new /datum/effect_remover(src, \
 		success_feedback = "You neutralize %THEEFFECT with %THEWEAPON, frying its circuitry in the process.", \
 		on_clear = PROC_REF(on_anomaly_neutralized), \
 		effects_we_clear = list(/obj/effect/anomaly))
 
-/obj/item/anomaly_neutralizer/proc/on_anomaly_neutralized(obj/effect/anomaly/target, mob/living/user)
+/obj/item/anomaly_neutralizer/proc/on_anomaly_neutralized(obj/effect/anomaly/target, mob/living/user) as null
 	target.anomalyNeutralize()
 	on_use(target, user)
 
-/obj/item/anomaly_neutralizer/proc/on_use(obj/effect/target, mob/living/user)
+/obj/item/anomaly_neutralizer/proc/on_use(obj/effect/target, mob/living/user) as null
 	fx_sparks(src, 3)
 	consume(src, user)
 
@@ -59,7 +59,7 @@ CAPABILITIES(/obj/item/anomaly_releaser)
 	has_core = FALSE
 
 // The one for antags and evil-doers
-/obj/item/anomaly_scanner/get_mechanics_info(list/additional_information)
+/obj/item/anomaly_scanner/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Danger type adds severity. Unstable changes state. Containment stabilizes at the cost of health. Transformation adds modifiers.") + additional_information)
 
 /obj/item/anomaly_scanner
@@ -85,8 +85,8 @@ CAPABILITIES(/obj/item/anomaly_scanner)
 	ui_shape(anomaly_name = schema_text(), severity = num(), stability = num(), point_output = any, danger_type = any, unstable_type = any, containment_type = any, transformation_type = any, modifier = any, countdown = any)
 
 /// Old attack_self.
-/obj/item/anomaly_scanner/proc/interaction_self(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/anomaly_scanner/proc/interaction_self(datum/act/op/A) as num
+	var/mob/user = A.actor
 	tgui_interact(user)
 	return TRUE
 
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/anomaly_scanner)
 
 /// /obj/item/anomaly_scanner's window data.
 /obj/item/anomaly_scanner/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|path|text) */ = list()
 	var/obj/effect/anomaly/anom = buffered_anomaly
 
 	if(!istype(anom))
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 	extend("gun_self", asks(/datum/prompt/choice, fields = list("question" = "Select particle type", "title" = "Particle Selection", "choices" = ANOMALY_PARTICLE_ALL, "timeout" = 0), step = "particle"))
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()): the particle picked is set, then the gun's own self-use.
-/obj/item/gun/energy/anomaly/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/energy/anomaly/gun_operate(datum/act/op/A, callback as num)
 	var/chosen_particle = A.step_value("particle")
 	if(!chosen_particle)
 		return OP_DECLINE
@@ -158,8 +158,9 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 
 	if(!battery || !battery.checked_use(charge_cost))
 		return null
-	var/mob/living/M = loc
-	if(istype(M))
+	var/atom/current_location = loc
+	if(istype(current_location, /mob/living))
+		var/mob/living/M = current_location
 		M.hud_used.update_ammo_hud(M, src)
 	var/obj/item/projectile/energy/anomaly/projectile = new
 	if(particle)
@@ -184,7 +185,7 @@ CAPABILITIES(/obj/item/gun/energy/anomaly)
 	icon_state = "inert"
 	worth = 0
 	var/options = 3 as num
-	var/list/choices
+	var/list/choices //: list(text=path /obj/effect/anomaly)
 	var/picked = FALSE as num
 	anomaly_type = /obj/effect/anomaly/flux // Default
 
@@ -192,21 +193,21 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
 	extend("use", asks(/datum/prompt/choice, fields = list("question" = "Choose an anomaly core.", "title" = "Anomaly Core Selection", "choices" = computed(PROC_REF(core_choices)), "timeout" = 0), step = "core", when_proc = PROC_REF(core_wanted)))
 
 /// The core is asked for only where the self-use got past the signaler's own: a core not yet picked.
-/obj/item/assembly/signaler/anomaly/choice/proc/core_wanted(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/choice/proc/core_wanted(datum/act/op/A) as num
 	return special_handling && !picked
 
 /// The names of the cores on offer (drawn the first time they are wanted).
-/obj/item/assembly/signaler/anomaly/choice/proc/core_choices(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/choice/proc/core_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	if(isnull(choices))
 		choices = list()
-		var/list/core_types = subtypesof(/obj/effect/anomaly)
+		var/list/core_types /*: list(path) */ = subtypesof(/obj/effect/anomaly)
 
 		for(var/i = 0, i < options, i++)
 			var/type = pick_n_take(core_types)
 			var/obj/effect/anomaly/anom = new type
 			choices[capitalize(anom.name)] = type
 			spent(anom, A.actor) // only the type is kept; don't leak the sample object
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/name in choices)
 		names += name
 	return names
@@ -220,7 +221,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
 	if(picked)
 		return OP_OK
 
-	var/choice = A.step_value("core")
+	var/choice = text_or_null(A.step_value("core"))
 
 	if(choice && !picked)
 		anomaly_type = choices[choice]
@@ -233,7 +234,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly/choice)
 	var/datum/captured_callback
 	var/item_expected = FALSE as num
 	var/callback_expected = FALSE as num
-	var/original_client_ckey
+	var/original_client_ckey //: text|null
 
 CAPABILITIES(/datum/prompt/choice/research_anomaly)
 	ref_one(nameof(captured_item), /obj/item)
@@ -248,10 +249,10 @@ CAPABILITIES(/datum/prompt/choice/research_anomaly)
 	rel_set(src, nameof(captured_item), item)
 	rel_set(src, nameof(captured_callback), callback)
 
-/datum/prompt/choice/research_anomaly/proc/user_value()
+/datum/prompt/choice/research_anomaly/proc/user_value() as /datum
 	return original_client_ckey ? GLOB.directory[original_client_ckey] : answerer
 
-/datum/prompt/choice/research_anomaly/proc/captures_gone()
+/datum/prompt/choice/research_anomaly/proc/captures_gone() as num|text
 	return QDELETED(answerer) || (item_expected && QDELETED(captured_item)) || (callback_expected && QDELETED(captured_callback)) || (original_client_ckey && !GLOB.directory[original_client_ckey])
 
 /datum/prompt/choice/research_anomaly/recheck_extra()

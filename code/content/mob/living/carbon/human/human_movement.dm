@@ -1,6 +1,6 @@
 #define HUMAN_LOWEST_SLOWDOWN -3
 
-/mob/living/carbon/human/movement_delay(oldloc, direct)
+/mob/living/carbon/human/movement_delay(oldloc /*: /atom */, direct as num)
 
 	. = 0
 
@@ -116,7 +116,7 @@
 	MOVE_COST_END(MOVE_COST_BODY, body_started)
 
 // Similar to above, but for turf slowdown.
-/mob/living/carbon/human/proc/calculate_turf_slowdown(turf/T, direct)
+/mob/living/carbon/human/proc/calculate_turf_slowdown(turf/T, direct as num) as num
 	if(!T)
 		return 0
 
@@ -136,9 +136,11 @@
 			if(species.snow_movement)
 				turf_move_cost = CLAMP(turf_move_cost + species.snow_movement, HUMAN_LOWEST_SLOWDOWN, 15)
 			if(istype(get_equipped_item(SLOT_ID_SHOES), /obj/item/clothing/shoes))
-				var/obj/item/clothing/shoes/feet = get_equipped_item(SLOT_ID_SHOES)
-				if(istype(feet) && feet.snow_speed)
-					turf_move_cost = CLAMP(turf_move_cost + feet.snow_speed, HUMAN_LOWEST_SLOWDOWN, 15)
+				var/obj/item/equipped_item = get_equipped_item(SLOT_ID_SHOES)
+				if(istype(equipped_item, /obj/item/clothing/shoes))
+					var/obj/item/clothing/shoes/feet = equipped_item
+					if(feet.snow_speed)
+						turf_move_cost = CLAMP(turf_move_cost + feet.snow_speed, HUMAN_LOWEST_SLOWDOWN, 15)
 			. += turf_move_cost
 		else
 			turf_move_cost = CLAMP(turf_move_cost, HUMAN_LOWEST_SLOWDOWN, 15)
@@ -153,8 +155,9 @@
 	if(get_equipped_item(SLOT_ID_BACK))
 		if(istype(get_equipped_item(SLOT_ID_BACK), /obj/item/tank/jetpack))
 			return get_equipped_item(SLOT_ID_BACK)
-		var/obj/item/rig/rig = get_rig()
-		if(istype(rig))
+		var/obj/item/equipped_item = get_rig()
+		if(istype(equipped_item, /obj/item/rig))
+			var/obj/item/rig/rig = equipped_item
 			for(var/obj/item/rig_module/maneuvering_jets/module in rig.installed_modules)
 				return module.jets
 	if(get_equipped_item(SLOT_ID_SUIT_STORAGE) && istype(get_equipped_item(SLOT_ID_SUIT_STORAGE), /obj/item/tank/jetpack))
@@ -164,7 +167,7 @@
 		if(v.tank && istype(v.tank, /obj/item/tank/jetpack))
 			return v.tank
 
-/mob/living/carbon/human/Process_Spacemove(check_drift = 0)
+/mob/living/carbon/human/Process_Spacemove(check_drift = 0 as num)
 	//Can we act?
 	if(restrained())	return 0
 

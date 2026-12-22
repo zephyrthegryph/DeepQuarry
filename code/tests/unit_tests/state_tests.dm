@@ -6,7 +6,7 @@
 	var/number = 1
 	var/text = "a"
 	var/list/values
-	var/path_value
+	var/path_value //: path|null
 	var/datum/ref_value
 	var/tmp/runtime_only = 0
 
@@ -16,23 +16,29 @@ CAPABILITIES(/datum/state_probe)
 /datum/state_probe/state_codecs()
 	return ..() + list("ref_value" = /datum/state_codec/owned)
 
+/datum/state_probe/keyed
+	var/list/members //: list(text = /datum/state_probe)
+
+CAPABILITIES(/datum/state_probe/keyed)
+	owns_many(nameof(members), /datum/state_probe)
+
 /// Version 2 renamed old_number to number.
 /datum/state_probe/versioned
 	state_version = 2
 
-/datum/state_probe/versioned/state_migrate(list/saved, from_version)
+/datum/state_probe/versioned/state_migrate(list/saved, from_version as num)
 	..()
 	if(from_version < 2 && ("old_number" in saved))
 		saved["number"] = saved["old_number"]
 		saved -= "old_number"
 
 /// Returns the canonical text of a full serialization, or null with the errors in `errors`.
-/proc/state_canonical_of(datum/D, list/errors)
+/proc/state_canonical_of(datum/D, list/errors /*: list(text) */) as text
 	var/list/blob = state_serialize(D, STATE_FULL, errors)
 	return blob ? state_canonical(blob) : null
 
 /// Where two texts first differ, with some context.
-/proc/state_first_difference(expected, actual)
+/proc/state_first_difference(expected as text, actual as text) as text
 	var/limit = min(length(expected), length(actual))
 	var/index = 1
 	while(index <= limit && text2ascii(expected, index) == text2ascii(actual, index))
@@ -41,7 +47,7 @@ CAPABILITIES(/datum/state_probe)
 	return "at [index]: before ...[copytext(expected, start, index + 80)]... after ...[copytext(actual, start, index + 80)]..."
 
 /// Deletes an atom and everything inside it, deepest first, deleting a container drops its contents onto the floor, where the test would leak them.
-/proc/state_discard(atom/movable/thing)
+/proc/state_discard(atom/movable/thing) as null
 	if(QDELETED(thing))
 		return
 	for(var/atom/movable/inner as anything in contents_of(thing))
@@ -72,6 +78,40 @@ CAPABILITIES(/datum/state_probe)
 	var/list/edge = list("m" = list(1.7266451))
 	TEST_ASSERT_EQUAL(state_canonical(edge), state_canonical(json_decode(json_encode(edge))), "a number's canonical form should survive a JSON round trip")
 	TEST_ASSERT(!("runtime_only" in state_saved_vars(new /datum/state_probe)), "tmp vars are not part of the schema")
+
+/// Validate owned rows before a malformed key can turn a map into a sequence.
+/datum/unit_test/state_owned_boundaries
+
+/datum/unit_test/state_owned_boundaries/Run()
+	var/datum/state_probe/keyed/original = new
+	var/datum/state_probe/member = new
+	member.text = "keyed"
+	rel_add(original, nameof(original.members), member, "first")
+	var/list/blob = state_serialize(original)
+	TEST_ASSERT_NOTNULL(blob, "a keyed owner should serialize")
+	var/datum/state_probe/keyed/restored = state_materialize(json_decode(json_encode(blob)), null)
+	TEST_ASSERT_NOTNULL(restored, "a keyed owner should round trip through JSON")
+	var/datum/state_probe/child = restored.members?["first"]
+	TEST_ASSERT_NOTNULL(child, "the key should identify the restored child")
+	TEST_ASSERT(child != member && child.text == "keyed", "a copy should preserve the child's state")
+	var/list/saved = blob[STATE_KEY_VARS]
+	var/list/encoded = saved["members"]
+	var/list/rows = encoded[STATE_WRAP_OWNED]
+	var/list/first = rows[1]
+	first[1] = list("invalid")
+	var/list/errors = list()
+	TEST_ASSERT(!state_apply(restored, blob, NONE, errors), "a list cannot be an ownership key")
+	TEST_ASSERT(length(errors), "an invalid key should carry a refusal")
+	TEST_ASSERT_EQUAL(restored.members["first"], child, "the existing child survives a malformed key")
+	rows[1] = list("missing value")
+	TEST_ASSERT(!state_apply(restored, blob), "an incomplete key and value pair must fail")
+	saved -= "members"
+	saved["ref_value"] = list(STATE_WRAP_OWNED = 7)
+	TEST_ASSERT(!state_apply(restored, blob), "a number cannot stand in for an owned datum")
+	blob[STATE_KEY_TYPE] = 1
+	TEST_ASSERT(!state_apply(restored, blob), "a numeric type cannot index the migration table")
+	qdel(original)
+	qdel(restored)
 
 /// Values the codecs must carry: paths, assoc lists with path and escaped keys,
 /// registry singletons, owned datums, and children in the subtree.
@@ -152,7 +192,7 @@ CAPABILITIES(/datum/state_probe)
 
 /// The legacy belly save keys, from the removed /datum/belly_serializer schema:
 /// the vore serializer migration must not save anything outside them.
-/proc/state_legacy_belly_keys()
+/proc/state_legacy_belly_keys() as /list
 	return list("name", "desc", "color", "dir", "icon", "icon_state", "pixel_x", "pixel_y", "digest_mode",
 		"display_name", "absorbed_desc", "message_mode", "vore_sound", "vore_verb", "release_verb", "release_sound",
 		"fancy_vore", "is_wet", "wet_loop", "vorefootsteps_sounds", "sound_volume", "noise_freq",
@@ -296,7 +336,7 @@ CAPABILITIES(/datum/state_probe)
 	var/refresh_calls = 0
 	var/last_bits = 0
 
-/datum/refresh_deleted_entry_probe/on_state_changed(bits)
+/datum/refresh_deleted_entry_probe/on_state_changed(bits as num)
 	..()
 	refresh_calls++
 	last_bits = bits

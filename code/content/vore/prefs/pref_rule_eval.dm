@@ -5,7 +5,7 @@
 // the actor and there is none, or a role nobody plays) does not hold, negated or not, so the rule is skipped.
 
 /// The verdict (PREF_YES / PREF_NO / PREF_ASK) of the first rule that matches, the global rules before the mechanic's own; null when none does.
-/proc/pref_rules_decide(datum/record/vore_prefs/R, mob/owner, atom/actor, datum/pref_mechanic/M, role, list/explain = null, prefix = "")
+/proc/pref_rules_decide(datum/record/vore_prefs/R, mob/owner, atom/actor, datum/pref_mechanic/M, role as num, list/explain = null, prefix = "" as text) as num
 	if(!length(R.pref_global_rules) && !length(R.pref_rules))
 		return null
 	var/list/own = R.pref_rules ? R.pref_rules[M.id] : null
@@ -17,14 +17,14 @@
 			return pref_rule_decided(rule, owner, actor, M, M.id, explain, prefix)
 	return null
 
-/proc/pref_rule_decided(list/rule, mob/owner, atom/actor, datum/pref_mechanic/M, list_key, list/explain, prefix)
+/proc/pref_rule_decided(list/rule, mob/owner, atom/actor, datum/pref_mechanic/M, list_key as text, list/explain, prefix as text) as num
 	var/verdict = rule[PRK_VERDICT]
 	explain?.Add("[prefix]a [list_key == PREF_RULES_GLOBAL ? "rule for every mechanic" : "rule of this mechanic"] decided: [pref_rule_sentence(rule)]")
 	log_vore("PREF RULE: [owner] ([owner?.ckey]) decided [M.id] as [verdict] for [actor] by a [list_key] rule")
 	return verdict
 
 /// Whether every condition of a rule holds.
-/proc/pref_rule_matches(list/rule, mob/owner, atom/actor, role)
+/proc/pref_rule_matches(list/rule, mob/owner, atom/actor, role as num) as num
 	var/list/conditions = rule[PRK_CONDITIONS]
 	if(!length(conditions))
 		return FALSE
@@ -39,7 +39,7 @@
 	return TRUE
 
 /// TRUE or FALSE for one condition, or null when it cannot be judged.
-/proc/pref_condition_holds(list/condition, mob/owner, atom/actor, role)
+/proc/pref_condition_holds(list/condition, mob/owner, atom/actor, role as num) as num
 	var/kind = condition[PRK_KIND]
 	var/arg = condition[PRK_ARG]
 	var/amount = condition[PRK_AMOUNT]
@@ -84,14 +84,14 @@
 	return null
 
 /// One accessor for every size condition: the effective size (code/content/vore/resizing/resize.dm), null for something that is no body.
-/proc/pref_size_of(atom/A)
+/proc/pref_size_of(atom/A) as num
 	if(!isliving(A))
 		return null
 	var/mob/living/L = A
 	return L.get_effective_size(FALSE)
 
 /// One accessor for every weight condition: the effective weight.
-/proc/pref_weight_of(atom/A)
+/proc/pref_weight_of(atom/A) as num
 	if(!isliving(A))
 		return null
 	var/mob/living/L = A
@@ -99,7 +99,7 @@
 
 /// Whether the actor's measure stands in the relation to the owner's: "smaller" and "larger" are strict, or at most / at least `percent`
 /// of the owner's when one is given; "same" is within `percent` (10 when none) either way.
-/proc/pref_ratio_holds(actor_measure, owner_measure, relation, percent)
+/proc/pref_ratio_holds(actor_measure as num, owner_measure as num, relation, percent as num) as num
 	if(isnull(actor_measure) || isnull(owner_measure) || owner_measure <= 0)
 		return null
 	var/ratio = actor_measure / owner_measure
@@ -113,7 +113,7 @@
 	return null
 
 /// The owner's state, for the "my state" condition.
-/proc/pref_state_holds(mob/owner, state)
+/proc/pref_state_holds(mob/owner, state) as num
 	switch(state)
 		if(PRA_DEAD)
 			return owner.is_dead()

@@ -39,6 +39,7 @@ pub const MAX_WIDTH: usize = 32;
 
 /// A channel of one domain, by declaration order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChannelId(pub u8);
 
 impl ChannelId {
@@ -58,6 +59,7 @@ impl ChannelId {
 /// (`KPA(x)` is `(x, UNIT_KPA)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Unit {
     /// Dimensionless: ratios, fractions, flags.
     None = 0,
@@ -120,6 +122,7 @@ impl Unit {
 
 /// A number with its unit, as a condition constant.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Quantity {
     pub value: f32,
     pub unit: Unit,

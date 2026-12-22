@@ -3,17 +3,17 @@
 #define TELECOMMS_RECEPTION_RECEIVER 2
 #define TELECOMMS_RECEPTION_BOTH 3
 
-/proc/register_radio(source, old_frequency, new_frequency, radio_filter)
+/proc/register_radio(source /*: /datum */, old_frequency as num, new_frequency as num, radio_filter as text) as /datum/radio_frequency
 	if(old_frequency)
 		SSradio.remove_object(source, old_frequency)
 	if(new_frequency)
 		return SSradio.add_object(source, new_frequency, radio_filter)
 
-/proc/unregister_radio(source, frequency)
+/proc/unregister_radio(source /*: /datum */, frequency as num) as null
 	if(SSradio)
 		SSradio.remove_object(source, frequency)
 
-/proc/get_frequency_name(display_freq)
+/proc/get_frequency_name(display_freq as num) as text
 	var/freq_text
 
 	// the name of the channel

@@ -5,7 +5,7 @@ ADMIN_VERB(edit_admin_permissions, R_PERMISSIONS, "Permissions Panel", "Edit adm
 #define PERMISSIONS_LOGS_PER_PAGE 20
 /// List of all the actions you have ever been able to take in admin logs, keep in parity with the
 /// operation enum in the admin_log table
-GLOBAL_LIST_INIT(permission_action_types, list(
+GLOBAL_LIST_INIT(permission_action_types, list( //: list(text)
 	PERMISSIONS_ACTION_ADMIN_ADDED,
 	PERMISSIONS_ACTION_ADMIN_REMOVED,
 	PERMISSIONS_ACTION_ADMIN_RANK_CHANGED,
@@ -19,14 +19,14 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 // The legacy 400-line HTML/asset-cache builder is gone; edit_rights_topic and topic.dm's editrightsbrowser* handlers still own the actions and call edit_admin_permissions() at the end to refresh — that now opens the structured panel.
 
 /// Prompt replays keep the original actor; changing owner or avatar cannot inherit an answer.
-/datum/admins/proc/permission_actor_valid(mob/user)
+/datum/admins/proc/permission_actor_valid(mob/user) as num
 	if(!user || QDELETED(user) || !user.client || owner() != user.client || admin_holder_of(user.client) != src)
 		return FALSE
 	return TRUE
 
 /// Asks through requests: every question is answered before anything changes, and the
 /// answers re-run this proc, so the rights checks below run again when they arrive.
-/datum/admins/proc/edit_rights_topic(task, admin_key, mob/user, list/replay_state)
+/datum/admins/proc/edit_rights_topic(task as text, admin_key as text, mob/user, list/replay_state /*: record(admin_key = text|null, pending = num|null, sql_cursor = num|null, use_db = text|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!replay_state)
@@ -71,13 +71,13 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			to_chat(user, span_danger("Unable to connect to database, changes are temporary only."), confidential = TRUE, type = MESSAGE_TYPE_WARNING)
 			use_db = FALSE
 		else
-			use_db = replay_state["use_db"]
-			if(isnull(use_db))
+			var/db_choice = replay_state["use_db"]
+			if(isnull(db_choice))
 				open_request(src, /datum/prompt/choice/permission_rank_replay, PROC_REF(permission_rank_prompt_ended), answerer = user, captured = replay_state.Copy(), step_name = "use_db", question = "Permanent changes are saved to the database for future rounds, temporary changes will affect only the current round", title = "Permanent or Temporary?", choices = list("Permanent", "Temporary", "Cancel"), buttons = TRUE)
 				return
-			if(isnull(use_db) || use_db == "Cancel")
+			if(isnull(db_choice) || db_choice == "Cancel")
 				return
-			if(use_db == "Permanent")
+			if(db_choice == "Permanent")
 				use_db = TRUE
 			else
 				use_db = FALSE
@@ -138,7 +138,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			sync_lastadminrank(admin_ckey, admin_key, target_admin_datum, user = user)
 	edit_admin_permissions(PERMISSIONS_PAGE_PERMISSIONS)
 
-/datum/admins/proc/add_admin(admin_ckey, admin_key, use_db, mob/user, list/native_state)
+/datum/admins/proc/add_admin(admin_ckey as text, admin_key as text, use_db as num, mob/user, list/native_state /*: record(pending = num|null, sql_actor_ckey = text|null, sql_cursor = num|null, * = json) */) as num|text
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.add_admin"))
@@ -184,7 +184,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	// The row is written by change_admin_rank(), which the add always runs next, with the picked
 	// rank: a separate insert here would race that proc's read of the admin table.
 
-/datum/admins/proc/remove_admin(admin_ckey, admin_key, use_db, datum/admins/target_holder, mob/user, list/native_state)
+/datum/admins/proc/remove_admin(admin_ckey as text, admin_key /*: text */, use_db as num, datum/admins/target_holder, mob/user, list/native_state /*: record(pending = num|null, remove_admin = text|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.remove_admin"))
@@ -203,8 +203,10 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		return
 	if(!(admin_ckey in (GLOB.admin_datums + GLOB.deadmins)) && !use_db)
 		return
-	GLOB.admin_datums -= admin_ckey
-	GLOB.deadmins -= admin_ckey
+	if(GLOB.admin_datums)
+		GLOB.admin_datums -= admin_ckey
+	if(GLOB.deadmins)
+		GLOB.deadmins -= admin_ckey
 	if(target_holder)
 		target_holder.disassociate()
 	var/m1 = "[key_name_admin(user)] removed [admin_key] from the admins list [use_db ? "permanently" : "temporarily"]"
@@ -226,7 +228,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	"}, list("round_id" = "[GLOB.round_id]", "adminckey" = user.ckey, "adminip" = user.client.address, "admin_ckey" = admin_ckey))
 	sync_lastadminrank(admin_ckey, admin_key, user = user)
 
-/datum/admins/proc/force_readmin(admin_key, datum/admins/target_holder, mob/user)
+/datum/admins/proc/force_readmin(admin_key /*: text */, datum/admins/target_holder, mob/user) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.force_readmin"))
@@ -237,7 +239,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	message_admins("[key_name_admin(user)] forcefully readmined [admin_key]")
 	log_admin("[key_name(user)] forcefully readmined [admin_key]")
 
-/datum/admins/proc/force_deadmin(admin_key, datum/admins/target_holder, mob/user)
+/datum/admins/proc/force_deadmin(admin_key /*: text */, datum/admins/target_holder, mob/user) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.force_deadmin"))
@@ -248,7 +250,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	log_admin("[key_name(user)] forcefully deadmined [admin_key]")
 	target_holder.deactivate() //after logs so the deadmined admin can see the message.
 
-/datum/admins/proc/auto_deadmin()
+/datum/admins/proc/auto_deadmin() as num
 	if(owner().is_localhost())
 		return FALSE
 
@@ -264,7 +266,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 /// Asks which ranks an admin gets, one pick per question, until RANK_DONE.
 /// Returns list("names" = picked rank names, "custom" = new custom rank names), or null while
 /// unanswered or cancelled. Creates nothing: change_admin_rank() makes the custom ranks.
-/datum/admins/proc/pick_admin_ranks(use_db, datum/admins/target_holder, legacy_only, mob/user, list/native_state)
+/datum/admins/proc/pick_admin_ranks(use_db as num, datum/admins/target_holder, legacy_only as num, mob/user, list/native_state /*: record(pending = num|null, * = json) */) as /list /*returns: record(names = list(text), custom = list(text))*/
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.pick_admin_ranks"))
@@ -338,7 +340,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	return list("names" = new_rank_names, "custom" = custom_names)
 
 /// Sets an admin's ranks. `picked` is pick_admin_ranks()'s answer when the caller asked already; otherwise this asks.
-/datum/admins/proc/change_admin_rank(admin_ckey, admin_key, use_db, datum/admins/target_holder, legacy_only, list/picked, mob/user, list/native_state)
+/datum/admins/proc/change_admin_rank(admin_ckey as text, admin_key /*: text */, use_db as num, datum/admins/target_holder, legacy_only as num, list/picked /*: record(names = list(text), custom = list(text)) */, mob/user, list/native_state /*: record(pending = num|null, sql_actor_ckey = text|null, sql_cursor = num|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.change_admin_rank"))
@@ -377,7 +379,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		permission_admin_in_db_rows = permission_outer_cached_rows(native_state, io_slot)
 		if(native_state["io_error:[io_slot]"])
 			var/sql_error = native_state["io_error:[io_slot]"]
-			var/list/sql_arguments = list("admin_ckey" = admin_ckey)
+			var/list/sql_arguments /*: list(text = text) */ = list("admin_ckey" = admin_ckey)
 			log_sql("[sql_error] | Query used: [permission_query] | Arguments: [json_encode(sql_arguments)]")
 			to_chat(user, span_danger("A SQL error occurred during this operation, check the server logs."), type = MESSAGE_TYPE_WARNING)
 			permission_admin_in_db_rows = null
@@ -411,7 +413,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 
 	var/list/picked_names = picked["names"]
 	var/list/new_rank_names = picked_names.Copy()
-	var/list/custom_ranks = list()
+	var/list/custom_ranks /*: list(/datum/admin_rank) */ = list()
 	for(var/new_rank_name in picked["custom"])
 		if(length(ranks_from_rank_name(new_rank_name)))
 			continue // Made meanwhile; the pick uses the existing one.
@@ -426,7 +428,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		rel_add(GLOB, nameof(GLOB.admin_ranks), custom_rank)
 		custom_ranks += custom_rank
 
-	var/list/new_ranks = list()
+	var/list/new_ranks /*: list(/datum/admin_rank) */ = list()
 	for (var/datum/admin_rank/admin_rank as anything in GLOB.admin_ranks)
 		if (admin_rank.name in new_rank_names)
 			new_ranks += admin_rank
@@ -489,7 +491,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 #undef RANK_DONE
 
 /// Changes, for this round only, the flags a particular admin gets to use
-/datum/admins/proc/change_admin_flags(admin_ckey, admin_key, datum/admins/admin_holder, mob/user, list/native_state)
+/datum/admins/proc/change_admin_flags(admin_ckey as text, admin_key /*: text */, datum/admins/admin_holder, mob/user, list/native_state /*: record(admin_flags = num|null, pending = num|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit"))
@@ -497,7 +499,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	if(IsAdminAdvancedProcCall())
 		to_chat(user, span_adminprefix("Rank Modification blocked: Advanced ProcCall detected."), confidential = TRUE)
 		return
-	var/selected_flags = native_state["admin_flags"]
+	var/selected_flags = num_or_null(native_state["admin_flags"])
 	if(isnull(selected_flags))
 		native_state["pending"] = TRUE
 		open_request(src, /datum/prompt/bitfield/permission_rank_replay, PROC_REF(permission_rank_prompt_ended), answerer = user, captured = native_state.Copy(), step_name = "admin_flags", title = "Admin rights of [admin_ckey] (this round only)", bitfield = "admin_flags", default = admin_holder.rank_flags(), editable = can_edit_rights_flags())
@@ -535,7 +537,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	admin_holder.associate(admin_client)
 
 /// Polls user for a new rank to add to either JUST this round, or the DB
-/datum/admins/proc/add_rank(mob/user, list/replay_state)
+/datum/admins/proc/add_rank(mob/user, list/replay_state /*: record(edit_rights = num|null, excluded_rights = num|null, rank_name = text|null, rights = num|null, sql_actor_ckey = text|null, sql_count = num|null, sql_done = num|null, sql_error = text|null, use_db = text|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!replay_state)
@@ -603,7 +605,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			replay_state["sql_actor_ckey"] = user.ckey
 			open_request(src, /datum/io/sql/permission_rank_exists, PROC_REF(permission_rank_sql_ended), answerer = user, captured = replay_state.Copy(), query = "SELECT 1 FROM [format_table_name("admin_ranks")] WHERE `rank` = :new_rank", new_rank = new_rank_name)
 			return
-		var/list/rank_in_db_rows = replay_state["sql_count"] ? list(list(1)) : list()
+		var/list/rank_in_db_rows /*: list(list(num)) */ = replay_state["sql_count"] ? list(list(1)) : list()
 		if(replay_state["sql_error"])
 			var/sql_error = replay_state["sql_error"]
 			var/sql_query = "SELECT 1 FROM [format_table_name("admin_ranks")] WHERE `rank` = :new_rank"
@@ -649,7 +651,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 
 /// Removes a rank from the db/temp loading
 
-/datum/admins/proc/remove_rank(admin_rank, mob/user, list/replay_state)
+/datum/admins/proc/remove_rank(admin_rank as text, mob/user, list/replay_state /*: record(original_rank = text|null, remove_rank = text|null, sql_actor_ckey = text|null, sql_count = num|null, sql_done = num|null, sql_error = text|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_rank)
@@ -700,7 +702,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			replay_state["sql_actor_ckey"] = user.ckey
 			open_request(src, /datum/io/sql/permission_rank_used, PROC_REF(permission_rank_sql_ended), answerer = user, captured = replay_state.Copy(), query = "SELECT 1 FROM [format_table_name("admin")] WHERE `rank` = :admin_rank", admin_rank = admin_rank)
 			return
-		var/list/admins_with_rank_rows = replay_state["sql_count"] ? list(list(1)) : list()
+		var/list/admins_with_rank_rows /*: list(list(num)) */ = replay_state["sql_count"] ? list(list(1)) : list()
 		if(replay_state["sql_error"])
 			var/sql_error = replay_state["sql_error"]
 			var/sql_query = "SELECT 1 FROM [format_table_name("admin")] WHERE `rank` = :admin_rank"
@@ -751,7 +753,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 /// Changes the flags on either a DB or local rank
 /// Edits one of the rank's flag sets per use (both questions are asked, and every check re-run, before anything changes).
 
-/datum/admins/proc/change_rank(admin_rank, mob/user, list/replay_state)
+/datum/admins/proc/change_rank(admin_rank as text, mob/user, list/replay_state /*: record(original_rank = text|null, sql_actor_ckey = text|null, sql_count = num|null, sql_done = num|null, sql_edit = num|null, sql_error = text|null, sql_exclude = num|null, sql_include = num|null, what = text|null, * = json) */) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_rank)
@@ -876,7 +878,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 				pretty_name = "editing rights"
 			else
 				return
-		var/new_flags = replay_state["flags:[what_to_edit]"]
+		var/new_flags = num_or_null(replay_state["flags:[what_to_edit]"])
 		if(isnull(new_flags))
 			open_request(src, /datum/prompt/bitfield/permission_rank_replay, PROC_REF(permission_rank_prompt_ended), answerer = user, captured = replay_state.Copy(), step_name = "flags:[what_to_edit]", title = "Editing [target_rank.name] [what_to_edit]", bitfield = "admin_flags", default = existing_flags, editable = admin_editable_rights(user.client))
 			return
@@ -941,7 +943,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 			VALUES (NOW(), :round_id, :adminckey, INET_ATON(:adminip), '[PERMISSIONS_ACTION_RANK_CHANGED]', :admin_rank, CONCAT('Rank changed: ', :admin_rank))
 		"}, list("round_id" = "[GLOB.round_id]", "adminckey" = user.ckey, "adminip" = user.client.address, "admin_rank" = admin_rank))
 
-/datum/admins/proc/sync_lastadminrank(admin_ckey, admin_key, datum/admins/target_holder, mob/user)
+/datum/admins/proc/sync_lastadminrank(admin_ckey as text, admin_key /*: text */, datum/admins/target_holder, mob/user) as null
 	if(!permission_actor_valid(user))
 		return
 	if(!admin_require(user.client, R_PERMISSIONS, "permissionedit.sync_lastadminrank"))
@@ -955,7 +957,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 		/proc/sync_lastadminrank_done, user?.ckey, admin_key)
 
 /// io_job() callback: tells the admin who asked how the sync went.
-/proc/sync_lastadminrank_done(list/result, error, asker_ckey, admin_key)
+/proc/sync_lastadminrank_done(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, asker_ckey as text, admin_key as text) as null
 	var/client/C = GLOB.directory[asker_ckey]
 	if(error)
 		log_sql("[error] | sync_lastadminrank of [admin_key]")
@@ -971,10 +973,10 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/permission_rank_replay/normalize(given)
+/datum/prompt/choice/permission_rank_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/permission_rank_replay/refusal(given)
+/datum/prompt/choice/permission_rank_replay/refusal(given as text)
 	return null
 
 /datum/prompt/choice/permission_rank_replay/recheck_extra()
@@ -984,7 +986,7 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/text/permission_rank_replay/normalize(given)
+/datum/prompt/text/permission_rank_replay/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/permission_rank_replay/recheck_extra()
@@ -994,24 +996,24 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/bitfield/permission_rank_replay/normalize(given)
+/datum/prompt/bitfield/permission_rank_replay/normalize(given as num)
 	return isnum(given) ? given : null
 
 /datum/prompt/bitfield/permission_rank_replay/recheck_extra()
 	return QDELETED(owner) || QDELETED(answerer) ? "gone" : null
 
 /datum/io/sql/permission_rank_exists
-	var/new_rank
+	var/new_rank //: text|null
 	row_type = /datum/io/sql/row/permission_rank_marker
 	recheck_on_open = TRUE
 
 /datum/io/sql/permission_rank_used
-	var/admin_rank
+	var/admin_rank //: text|null
 	row_type = /datum/io/sql/row/permission_rank_marker
 	recheck_on_open = TRUE
 
 /datum/io/sql/permission_rank_flags
-	var/rank_name
+	var/rank_name //: text|null
 	row_type = /datum/io/sql/row/permission_rank_flags
 	recheck_on_open = TRUE
 
@@ -1025,16 +1027,16 @@ GLOBAL_LIST_INIT(permission_action_types, list(
 	return QDELETED(owner) || QDELETED(answerer) ? "gone" : null
 
 /datum/io/sql/row/permission_rank_marker
-	var/found
+	var/found //: num|null
 
 /datum/io/sql/row/permission_rank_flags
-	var/include_flags
-	var/exclude_flags
-	var/edit_flags
+	var/include_flags //: num|null
+	var/exclude_flags //: num|null
+	var/edit_flags //: num|null
 
 TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_flags", "exclude_flags", "edit_flags"))
 
-/datum/admins/proc/permission_rank_prompt_ended(datum/act/request/A)
+/datum/admins/proc/permission_rank_prompt_ended(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/P = A.answer
@@ -1043,7 +1045,7 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	SStgui.update_uis(src)
 	world.push_usr(P.answerer, new /datum/callback(src, PROC_REF(permission_rank_replay)), P.answerer, replay_state)
 
-/datum/admins/proc/permission_rank_sql_ended(datum/act/request/A)
+/datum/admins/proc/permission_rank_sql_ended(datum/act/request/A) as null
 	var/datum/io/sql/R = A.request
 	if(R.outcome != REQ_ANSWERED && R.outcome != REQ_NO_RESULT && R.outcome != REQ_TRANSPORT_FAILED)
 		return
@@ -1065,7 +1067,7 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	SStgui.update_uis(src)
 	world.push_usr(current_client.mob, new /datum/callback(src, PROC_REF(permission_rank_replay)), R.answerer, replay_state)
 
-/datum/admins/proc/permission_rank_replay(mob/user, list/replay_state)
+/datum/admins/proc/permission_rank_replay(mob/user, list/replay_state /*: record(entry_proc = text|null, housekeeping_remove = num|null, original_key = text|null, original_rank = text|null, original_task = text|null, * = json) */) as null
 	switch(replay_state["entry_proc"])
 		if(PROC_REF(permission_housekeeping_stage))
 			permission_housekeeping_stage(user, replay_state["original_key"], replay_state["housekeeping_remove"], replay_state)
@@ -1078,7 +1080,7 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 		if(PROC_REF(change_rank))
 			change_rank(replay_state["original_rank"], user, replay_state)
 
-/datum/admins/proc/permission_outer_cached_rows(list/replay_state, io_slot)
+/datum/admins/proc/permission_outer_cached_rows(list/replay_state /*: list(text = json) */, io_slot as num) as /list /*returns: list(list(text = json))*/
 	var/list/column_values = replay_state["io_values:[io_slot]"]
 	var/list/rows = list()
 	for(var/index in 1 to length(column_values))
@@ -1086,17 +1088,17 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	return rows
 
 /datum/io/sql/permission_outer_admin_exists
-	var/ckey
+	var/ckey //: text|null
 	row_type = /datum/io/sql/row/permission_outer_scalar
 	recheck_on_open = TRUE
 
 /datum/io/sql/permission_outer_custom_rank_exists
-	var/new_rank
+	var/new_rank //: text|null
 	row_type = /datum/io/sql/row/permission_outer_scalar
 	recheck_on_open = TRUE
 
 /datum/io/sql/permission_outer_previous_rank
-	var/admin_ckey
+	var/admin_ckey //: text|null
 	row_type = /datum/io/sql/row/permission_outer_scalar
 	recheck_on_open = TRUE
 
@@ -1110,9 +1112,9 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	return QDELETED(owner) || QDELETED(answerer) ? "gone" : null
 
 /datum/io/sql/row/permission_outer_scalar
-	var/column_value
+	var/column_value //: num|text|null
 
-/datum/admins/proc/permission_outer_sql_ended(datum/act/request/A)
+/datum/admins/proc/permission_outer_sql_ended(datum/act/request/A) as null
 	var/datum/io/sql/R = A.request
 	if(R.outcome != REQ_ANSWERED && R.outcome != REQ_NO_RESULT && R.outcome != REQ_TRANSPORT_FAILED)
 		return
@@ -1128,7 +1130,7 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	if(R.outcome == REQ_TRANSPORT_FAILED)
 		replay_state["io_error:[io_slot]"] = R.last_error
 	else
-		var/list/column_values = list()
+		var/list/column_values /*: list(num|text) */ = list()
 		for(var/datum/io/sql/row/permission_outer_scalar/row as anything in R.rows)
 			column_values += list(row.column_value)
 		replay_state["io_values:[io_slot]"] = column_values
@@ -1136,7 +1138,7 @@ TYPE_TABLE(/datum/io/sql/row/permission_rank_flags, sql_columns, list("include_f
 	world.push_usr(current_client.mob, new /datum/callback(src, PROC_REF(permission_rank_replay)), R.answerer, replay_state)
 
 /// Housekeeping starts in Topic; answers replay only the original helper, not the page.
-/datum/admins/proc/permission_housekeeping_stage(mob/user, admin_key, remove, list/replay_state)
+/datum/admins/proc/permission_housekeeping_stage(mob/user, admin_key as text, remove as num, list/replay_state /*: record(pending = num|null, sql_cursor = num|null, * = json) */) as null
 	if(!replay_state)
 		replay_state = list("entry_proc" = PROC_REF(permission_housekeeping_stage), "original_key" = admin_key, "housekeeping_remove" = remove)
 	replay_state["sql_cursor"] = 0

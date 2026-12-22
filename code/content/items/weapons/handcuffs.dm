@@ -14,13 +14,13 @@
 	var/use_time = 30 as num
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/mob/species/teshari/handcuffs.dmi')
 
-/obj/item/handcuffs/get_worn_icon_state(slot_name)
+/obj/item/handcuffs/get_worn_icon_state(slot_name as text)
 	if(slot_name == slot_handcuffed_str)
 		return "handcuff1" //Simple
 
 	return ..()
 
-/obj/item/handcuffs/attack(mob/living/carbon/C, mob/living/user, target_zone, attack_modifier)
+/obj/item/handcuffs/attack(mob/living/carbon/C, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(C))
 		return ITEM_INTERACT_FAILURE
 
@@ -45,7 +45,7 @@
 			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
-/obj/item/handcuffs/proc/can_place(mob/target, mob/user)
+/obj/item/handcuffs/proc/can_place(mob/target, mob/user) as num
 	return !!user.restraint_evidence(target, adjacent_required = TRUE)
 
 /// Putting them on takes `use_time`; the cuffs have to stay in hand and the wearer-to-be in the grip.
@@ -56,15 +56,15 @@ CAPABILITIES(/obj/item/handcuffs)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_ACCESSORY, pickup = SFX_ITEMS_PICKUP_ACCESSORY))
 	op("cuff", ai(), takes("victim"), wait(PROC_REF(cuff_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(attempt_to_cuff_timed_done)))
 
-/obj/item/handcuffs/proc/cuff_time(datum/act/op/A)
+/obj/item/handcuffs/proc/cuff_time(datum/act/op/A) as num
 	return use_time
 
-/obj/item/handcuffs/proc/attempt_to_cuff(mob/living/carbon/victim, mob/user)
+/obj/item/handcuffs/proc/attempt_to_cuff(mob/living/carbon/victim, mob/user) as num
 	playsound(src, cuff_sound, 30, 1, -2)
 
-	var/mob/living/carbon/human/human_victim = victim
-	if(!istype(human_victim))
+	if(!istype(victim, /mob/living/carbon/human))
 		return 0
+	var/mob/living/carbon/human/human_victim = victim
 
 	if (!human_victim.body_slot_usable(SLOT_ID_HANDCUFFED))
 		to_chat(user, span_danger("\The [victim] needs at least two wrists before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/handcuffs)
 	perform_op(user, src, "cuff", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = victim))
 	return TRUE
 
-/obj/item/handcuffs/proc/attempt_to_cuff_timed_done(datum/act/op/A)
+/obj/item/handcuffs/proc/attempt_to_cuff_timed_done(datum/act/op/A) as num
 	var/mob/living/carbon/victim = A.arg("victim")
 	var/mob/user = A.actor
 	if(QDELETED(victim) || !can_place(victim, user)) //victim may have resisted out of the grab in the meantime
@@ -105,14 +105,14 @@ CAPABILITIES(/obj/item/handcuffs)
 	victim.stop_pulling()
 	return OP_OK
 
-/obj/item/handcuffs/equipped(mob/living/user,slot)
+/obj/item/handcuffs/equipped(mob/living/user,slot as text)
 	. = ..()
 	if(slot == SLOT_ID_HANDCUFFED)
 		user.drop_r_hand()
 		user.drop_l_hand()
 		user.stop_pulling()
 
-/mob/living/carbon/human/RestrainedClickOn(atom/A, stance = I_HURT)
+/mob/living/carbon/human/RestrainedClickOn(atom/A, stance = I_HURT as text)
 	if (A != src) return ..()
 	if (!COOLDOWN_FINISHED(cooldowns_view(src), chew_cooldown)) return
 
@@ -130,8 +130,8 @@ CAPABILITIES(/obj/item/handcuffs)
 	var/obj/item/organ/external/O = H.organs_by_name[(H.hand ? BP_L_HAND : BP_R_HAND)]
 	if (!O) return
 
-	var/s = span_warning("[H.name] chews on [H.p_their()] [O.name]!")
-	act_message(H, null, MSG_SELF(span_warning("You chew on your [O.name]!")), MSG_OTHERS(s))
+	var/observer_message = span_warning("[H.name] chews on [H.p_their()] [O.name]!")
+	act_message(H, null, MSG_SELF(span_warning("You chew on your [O.name]!")), MSG_OTHERS(observer_message))
 	add_attack_logs(H,H,"chewed own [O.name]")
 
 	H.injure(INJURY_CUT, 3, O, src)
@@ -205,13 +205,13 @@ CAPABILITIES(/obj/item/handcuffs)
 	elastic = 0
 	cuff_sound = SFX_WEAPONS_HANDCUFFS //This shold work for now.
 
-/obj/item/handcuffs/legcuffs/get_worn_icon_state(slot_name)
+/obj/item/handcuffs/legcuffs/get_worn_icon_state(slot_name as text)
 	if(slot_name == slot_legcuffed_str)
 		return "legcuff1"
 
 	return ..()
 
-/obj/item/handcuffs/legcuffs/attack(mob/living/carbon/C, mob/living/user, target_zone, attack_modifier)
+/obj/item/handcuffs/legcuffs/attack(mob/living/carbon/C, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!istype(C))
 		return ITEM_INTERACT_FAILURE
 
@@ -236,12 +236,12 @@ CAPABILITIES(/obj/item/handcuffs)
 			to_chat(user, span_danger("You need to have a firm grip on [C] before you can put \the [src] on!"), type = MESSAGE_TYPE_WARNING)
 			return ITEM_INTERACT_FAILURE
 
-/obj/item/handcuffs/legcuffs/proc/place_legcuffs(mob/living/carbon/target, mob/user)
+/obj/item/handcuffs/legcuffs/proc/place_legcuffs(mob/living/carbon/target, mob/user) as num
 	playsound(src, cuff_sound, 30, 1, -2)
 
-	var/mob/living/carbon/human/H = target
-	if(!istype(H))
+	if(!istype(target, /mob/living/carbon/human))
 		return 0
+	var/mob/living/carbon/human/H = target
 
 	if (!H.body_slot_usable(SLOT_ID_LEGCUFFED))
 		to_chat(user, span_danger("\The [H] needs at least two ankles before you can cuff them together!"), type = MESSAGE_TYPE_WARNING)
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/item/handcuffs)
 CAPABILITIES(/obj/item/handcuffs/legcuffs)
 	op("legcuff", ai(), takes("victim"), wait(PROC_REF(cuff_time), keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(place_legcuffs_timed_done)))
 
-/obj/item/handcuffs/legcuffs/proc/place_legcuffs_timed_done(datum/act/op/A)
+/obj/item/handcuffs/legcuffs/proc/place_legcuffs_timed_done(datum/act/op/A) as num
 	var/mob/living/carbon/target = A.arg("victim")
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/H = target
@@ -289,7 +289,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs)
 			target.hud_used.move_intent.set_icon_state("walking")
 	return OP_OK
 
-/obj/item/handcuffs/legcuffs/equipped(mob/living/user,slot)
+/obj/item/handcuffs/legcuffs/equipped(mob/living/user,slot as text)
 	. = ..()
 	if(slot == SLOT_ID_LEGCUFFED)
 		if(user.m_intent != I_WALK)
@@ -313,7 +313,7 @@ CAPABILITIES(/obj/item/handcuffs/legcuffs/bola)
 	if(user) //A ranged legcuff, until proper implementation as items it remains a projectile-only thing.
 		return 1
 
-/obj/item/handcuffs/legcuffs/bola/dropped(mob/user, equipping, slot)
+/obj/item/handcuffs/legcuffs/bola/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	..()

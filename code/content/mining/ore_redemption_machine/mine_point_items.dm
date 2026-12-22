@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/card/mining_point_card)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// Old attackby.
-/obj/item/card/mining_point_card/proc/interaction_item(datum/act/op/A)
+/obj/item/card/mining_point_card/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/card/id))

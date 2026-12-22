@@ -11,9 +11,9 @@ MATERIAL_MIX(/obj/item/geiger, list(MAT_STEEL = SHEET_MATERIAL_AMOUNT * 1.5, MAT
 		)
 	w_class = ITEMSIZE_SMALL
 
-	var/last_perceived_radiation_danger = null
+	var/last_perceived_radiation_danger = null as num|null
 	///How strong the last radiation pulse was, at the source.
-	var/last_radiation_strength = null
+	var/last_radiation_strength = null //: num|null
 	///How much insulation we're lacking.
 	var/insulation_deficit = null as num|null
 
@@ -34,7 +34,7 @@ MSG_DEF_SELF(geiger/off, "It must be on to reset its radiation level.")
 REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 
 /// The clicking sound it starts with (owns_one(starts =)): none, until it is switched on.
-/obj/item/geiger/proc/starting_sound(current, mapload)
+/obj/item/geiger/proc/starting_sound(current /*: /datum|path|null */, mapload as num) /*returns: path*/
 	return null
 
 /obj/item/geiger/examine(mob/user)
@@ -59,7 +59,7 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 		. += span_warning("Insulation deficit: [insulation_deficit]")
 
 /// 0 while not scanning, else 1..5 by the last perceived danger (null reads as 1).
-/obj/item/geiger/proc/geiger_level()
+/obj/item/geiger/proc/geiger_level() as num
 	if(!scanning)
 		return 0
 	switch(last_perceived_radiation_danger)
@@ -80,13 +80,13 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	look.state(level_icon_state(geiger_level()))
 
 /// The icon state of a level (0 is off, 1 to 5 by the danger).
-/obj/item/geiger/proc/level_icon_state(level)
+/obj/item/geiger/proc/level_icon_state(level as num) as text
 	if(level <= 0)
 		return "geiger_off"
 	return "geiger_on_[min(level, 5)]"
 
 /// The in-hand use: switch it on or off.
-/obj/item/geiger/proc/toggled(datum/act/op/A)
+/obj/item/geiger/proc/toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_scanning(!scanning)
 
@@ -99,13 +99,13 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	balloon_alert(user, "switch [scanning ? "on" : "off"]")
 	return OP_OK
 
-/obj/item/geiger/afterattack(atom/interacting_with, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/obj/item/geiger/afterattack(atom/interacting_with, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text)
 	. = ..()
 	if(SHOULD_SKIP_INTERACTION(interacting_with, src, stance))
 		return NONE
 	return attack_at_range(interacting_with, user, proximity_flag, click_parameters)
 
-/obj/item/geiger/proc/attack_at_range(atom/interacting_with, mob/living/user, proximity_flag, click_parameters) //This is ranged_interact_with_atom on TG but we don't have that yet.
+/obj/item/geiger/proc/attack_at_range(atom/interacting_with, mob/living/user, proximity_flag as num, click_parameters as text) as num //This is ranged_interact_with_atom on TG but we don't have that yet.
 	if(!CAN_IRRADIATE(interacting_with))
 		return NONE
 
@@ -115,17 +115,17 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 		after(src, 2 SECONDS, PROC_REF(scan), key = scan_key, with = list(interacting_with, user)) // Let's not have spamming GetAllContents
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/geiger/equipped(mob/user, slot, initial)
+/obj/item/geiger/equipped(mob/user, slot as text, initial)
 	. = ..()
 
 	observe(user, /datum/notice/in_range_of_irradiation, src, then(PROC_REF(on_pre_potential_irradiation)))
 
-/obj/item/geiger/dropped(mob/user, equipping, slot)
+/obj/item/geiger/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 
 	unobserve(user, /datum/notice/in_range_of_irradiation, src)
 
-/obj/item/geiger/proc/on_pre_potential_irradiation(datum/act/notice/N)
+/obj/item/geiger/proc/on_pre_potential_irradiation(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/in_range_of_irradiation/event = N
 	var/datum/radiation_pulse_information/pulse_information = event.pulse_information
@@ -140,12 +140,12 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	after(src, TIME_WITHOUT_RADIATION_BEFORE_RESET, PROC_REF(reset_perceived_danger), key = "geiger_perceived_danger_reset")
 
 
-/obj/item/geiger/proc/reset_perceived_danger()
+/obj/item/geiger/proc/reset_perceived_danger() as null
 	set_last_perceived_radiation_danger(null)
 	last_radiation_strength = null
 	insulation_deficit = null
 
-/obj/item/geiger/proc/scan(atom/target, mob/user)
+/obj/item/geiger/proc/scan(atom/target, mob/user) as null
 	var/datum/act/geiger_scan/scan = ACT_ATTEMPT(target, geiger_scan, user, src)
 	if(ACT_REFUSED_BY(scan))
 		return // the target answered the scan itself
@@ -160,11 +160,11 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	to_chat(user, span_notice("[icon2html(src, user)] [isliving(target) ? "Subject" : "Target"] is free of radioactive contamination."))
 
 /// A running counter can be told to forget what it measured.
-/obj/item/geiger/proc/is_scanning(datum/act/A)
+/obj/item/geiger/proc/is_scanning(datum/act/A) /*returns: path*/
 	return (scanning) ? null : MSG(geiger/off)
 
 /// The alt-click: flush the stored radiation levels.
-/obj/item/geiger/proc/reset_counts(datum/act/op/A)
+/obj/item/geiger/proc/reset_counts(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You flush [src]'s radiation counts, resetting it to normal."))
 	set_last_perceived_radiation_danger(null)
 	return OP_OK
@@ -183,25 +183,25 @@ REGISTRY_MEMBERSHIP(/obj/item/geiger, REGISTRY_GEIGER_COUNTERS)
 	flags = NOBLOODY|WALL_ITEM
 	var/circuit = /obj/item/circuitboard/geiger //: path
 	var/number = 0 as num
-	var/last_tick //used to delay the powercheck
+	var/last_tick /* used to delay the powercheck */ //: num|null
 	var/wiresexposed = FALSE as num
 	mounted = TRUE
 
 /// A wall counter mapped switched on starts clicking.
-/obj/item/geiger/wall/starting_sound(current, mapload)
+/obj/item/geiger/wall/starting_sound(current /*: /datum|path|null */, mapload as num)
 	return scanning ? /datum/geiger_sound/wall : null
 
 CAPABILITIES(/obj/item/geiger/wall)
 	op("wall_toggle", inputs(hand(), remote()), then(PROC_REF(wall_toggled)))
 
 /// The wall counter keeps its own icon states.
-/obj/item/geiger/wall/level_icon_state(level)
+/obj/item/geiger/wall/level_icon_state(level as num)
 	if(level <= 0)
 		return "geiger_wall-p"
 	return "geiger_level_[min(level, 5)]"
 
 /// An empty hand, or a silicon from afar, switches it like using it in the hand.
-/obj/item/geiger/wall/proc/wall_toggled(datum/act/op/A)
+/obj/item/geiger/wall/proc/wall_toggled(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	toggled(A)
 	return OP_OK

@@ -37,7 +37,7 @@ CAPABILITIES(/obj/machinery/pump)
 	op("use_wrench", tool(TOOL_WRENCH), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(wrench_used)))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), priority(OP_PRIORITY_DEFAULT), wait(0), then(PROC_REF(screwdriver_used)))
 
-/obj/machinery/pump/proc/prepare_pump_cell_and_parts()
+/obj/machinery/pump/proc/prepare_pump_cell_and_parts() as null
 	rel_set(src, nameof(cell), default_use_hicell()) // component_parts owns the cell; this is a view onto it
 
 	RefreshParts()
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/pump)
 	look.state("[base][on ? "-running" : ""]")
 
 /// Pumps every machine frame; runs while on (declared).
-/obj/machinery/pump/proc/work_step(datum/act/timer/A)
+/obj/machinery/pump/proc/work_step(datum/act/timer/A) as null
 	if(!anchored || !(cell?.use(power_of(src).active)))
 		set_pump_on(FALSE)
 		return
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/pump)
 // Returns TRUE/FALSE on power state changing
 // var/target = target power state
 // var/message = TRUE/FALSE whether to make a message about state change
-/obj/machinery/pump/proc/set_pump_on(target, message = TRUE)
+/obj/machinery/pump/proc/set_pump_on(target as num, message = TRUE as num|text) as num
 	if(target == on)
 		return FALSE
 
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/machinery/pump)
 
 /// Old attack_ai: the AI toggles the pump. Cyborgs never reached it (ROBOT_USE_HAND sends
 /// their Use to attack_hand), so they fall through to that default.
-/obj/machinery/pump/proc/pump_silicon_toggle(datum/act/op/A)
+/obj/machinery/pump/proc/pump_silicon_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!set_pump_on(!on))
 		to_chat(user, span_notice("You try to toggle \the [src] but it does not respond."))
@@ -118,18 +118,18 @@ MSG_DEF_SELF(pump/panel_watertight, "The battery panel is watertight and cannot 
 MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 
 /// The battery panel is open.
-/obj/machinery/pump/proc/battery_panel_open(datum/act/op/A)
+/obj/machinery/pump/proc/battery_panel_open(datum/act/op/A) /*returns: path*/
 	return open ? null : (unlocked ? MSG(pump/panel_screwed) : MSG(pump/panel_watertight))
 
 /// No cell is installed.
-/obj/machinery/pump/proc/no_cell(datum/act/op/A)
+/obj/machinery/pump/proc/no_cell(datum/act/op/A) /*returns: path*/
 	return (isnull(cell)) ? null : MSG(pump/has_cell)
 
 /**
  * The old attackby returned early (skipping the trailing RefreshParts()/update_icon()) when the
  * panel was closed or already held a cell; those calls only ran after a successful insert.
  */
-/obj/machinery/pump/proc/cell_inserted(datum/act/op/A)
+/obj/machinery/pump/proc/cell_inserted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/cell/W = A.held
 	adopt_parts()
@@ -140,7 +140,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	return TRUE
 
 /// The old attack_hand (it never called ..(): no gate): the open panel gives up its cell, else the pump is switched.
-/obj/machinery/pump/proc/touched(datum/act/op/A)
+/obj/machinery/pump/proc/touched(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(open && istype(cell))
 		var/obj/item/cell/removed = cell
@@ -156,7 +156,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 		to_chat(user, span_notice("You try to toggle \the [src] but it does not respond."))
 	return TRUE
 
-/obj/machinery/pump/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/pump/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(open)
 		return OP_OK
@@ -164,7 +164,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	set_unlocked(!unlocked)
 	return OP_OK
 
-/obj/machinery/pump/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/pump/proc/crowbar_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!unlocked)
 		return OP_OK
@@ -172,21 +172,21 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	set_open(!open)
 	return OP_OK
 
-/obj/machinery/pump/proc/wrench_used(datum/act/op/A)
+/obj/machinery/pump/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(on)
 		to_chat(user, span_notice("\The [src] is active. Turn it off before trying to move it!"))
 		return OP_OK
 	return OP_DECLINE
 
-/turf/proc/pump_reagents()
+/turf/proc/pump_reagents() as null
 	return
 
-/turf/simulated/floor/lava/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/floor/lava/pump_reagents(datum/reagents/R, volume as num)
 	. = ..()
 	R.add_reagent(REAGENT_ID_MINERALIZEDFLUID, round(volume / 2, 0.1))
 
-/turf/simulated/floor/water/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/floor/water/pump_reagents(datum/reagents/R, volume as num)
 	. = ..()
 	R.add_reagent(REAGENT_ID_WATER, round(volume, 0.1))
 
@@ -194,25 +194,25 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	if(air.return_temperature() <= T0C) // Uses the current air temp, instead of the turf starting temp
 		R.add_reagent(REAGENT_ID_ICE, round(volume / 2, 0.1))
 
-	for(var/turf/simulated/mineral/M in orange(5,src))
+	for(var/turf/simulated/mineral/M in exterior_orange(5,src))
 		if(M.mineral() && prob(40) && M.mineral().reagent) // v
 			R.add_reagent(M.mineral().reagent, round(volume / 5, 0.1)) // Was the turf's reagents variable not the R argument, and changed ore_reagent to M.mineral.reagent because of above change. Also nerfed amount to 1/5 instead of 1/2
 
-/turf/simulated/floor/water/pool/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/floor/water/pool/pump_reagents(datum/reagents/R, volume as num)
 	. = ..()
 	R.add_reagent(REAGENT_ID_CHLORINE, round(volume / 10, 0.1))
 
-/turf/simulated/floor/water/deep/pool/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/floor/water/deep/pool/pump_reagents(datum/reagents/R, volume as num)
 	. = ..()
 	R.add_reagent(REAGENT_ID_CHLORINE, round(volume / 10, 0.1))
 
-/turf/simulated/mineral/pump_reagents(datum/reagents/R, volume)
+/turf/simulated/mineral/pump_reagents(datum/reagents/R, volume as num)
 	. = ..()
 	if(density)
 		return
 	if(!sand_dug)
 		return
-	var/turf/simulated/mineral/M = pick(orange(5,src))
+	var/turf/simulated/mineral/M = pick(exterior_orange(5,src))
 	if(!istype(M))
 		return
 	// Use nearby ores as well
@@ -222,7 +222,7 @@ MSG_DEF_SELF(pump/has_cell, "There is a power cell already installed.")
 	for(var/metal in GLOB.deepore_fracking_reagents)
 		if(!LAZYACCESS(M.resources,metal))
 			continue
-		var/list/ore_list = GLOB.deepore_fracking_reagents[metal]
+		var/list/ore_list /*: list(text) */ = GLOB.deepore_fracking_reagents[metal]
 		if(!LAZYLEN(ore_list))
 			continue
 		var/reagent_id = pick(ore_list)

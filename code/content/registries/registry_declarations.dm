@@ -4,6 +4,7 @@
 
 REGISTRY_DECLARE(ai_cores_deactivated, REGISTRY_AI_CORES_DEACTIVATED)
 REGISTRY_DECLARE(ais, REGISTRY_AIS)
+REGISTRY_DECLARE(air_alarms, REGISTRY_AIR_ALARMS)
 REGISTRY_DECLARE(alarm_consoles, REGISTRY_ALARM_CONSOLES)
 REGISTRY_DECLARE(apcs, REGISTRY_APCS)
 REGISTRY_DECLARE(autoresleevers, REGISTRY_AUTORESLEEVERS)
@@ -52,6 +53,11 @@ REGISTRY_DECLARE(hotspots, REGISTRY_HOTSPOTS)
 REGISTRY_DECLARE(humans, REGISTRY_HUMANS)
 REGISTRY_DECLARE(janitorial_carts, REGISTRY_JANITORIAL_CARTS)
 REGISTRY_DECLARE(machines, REGISTRY_MACHINES)
+REGISTRY_DECLARE(gravity_generators, REGISTRY_GRAVITY_GENERATORS)
+REGISTRY_DECLARE(canisters, REGISTRY_CANISTERS)
+REGISTRY_DECLARE(shield_generators, REGISTRY_SHIELD_GENERATORS)
+REGISTRY_DECLARE(exonet_nodes, REGISTRY_EXONET_NODES)
+REGISTRY_DECLARE(vending, REGISTRY_VENDING)
 REGISTRY_DECLARE(porta_turrets, REGISTRY_TURRETS)
 REGISTRY_DECLARE(computers, REGISTRY_COMPUTERS)
 REGISTRY_DECLARE(map_reports, REGISTRY_MAP_REPORTS)
@@ -158,14 +164,14 @@ REGISTRY_DECLARE_CONDITIONAL(technomancer_belongings, REGISTRY_TECHNOMANCER_BELO
 		return ..()
 	. = ..() // the store records the member (its list is this one); then it moves to its sorted place
 	if(member in members)
-		members -= member
+		members?.Remove(member)
 		dd_insertObjectList(members, member)
 
 /// Sorts in place: REGISTRY_MEMBERS() hands out this very list.
-/datum/registry/cameras/proc/sort()
+/datum/registry/cameras/proc/sort() as null
 	if(sorted)
 		return
 	var/list/in_order = dd_sortedObjectList(members.Copy())
 	members.Cut()
-	members += in_order
+	LAZYADD(members, in_order)
 	sorted = TRUE

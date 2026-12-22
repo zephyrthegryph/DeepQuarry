@@ -9,7 +9,7 @@ CAPABILITIES(/obj/item/clothing/head/woodcirclet)
 	op("circlet_add_flower", item(/obj/item/reagent_containers/food/snacks/grown), label("Add flower"), then(PROC_REF(circlet_add_flower)))
 
 /// Old attackby: weave a flower into a crown.
-/obj/item/clothing/head/woodcirclet/proc/circlet_add_flower(datum/act/op/A)
+/obj/item/clothing/head/woodcirclet/proc/circlet_add_flower(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/complete

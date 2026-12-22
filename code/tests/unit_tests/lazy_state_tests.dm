@@ -129,7 +129,7 @@ CAPABILITIES(/obj/fixture_lazy_table_probe)
 	parent_type = /datum/lazy_state
 	/// The probe row's fields (a doc line here: DreamMaker joins the line after a bare `lazy_state` macro name into it).
 	var/amount = 4
-	var/tag_text
+	var/tag_text //: text|null
 
 /datum/unit_test/lazy_state_table_form
 

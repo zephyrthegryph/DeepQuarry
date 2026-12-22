@@ -68,12 +68,12 @@ CAPABILITIES(/mob/living/simple_mob/animal/sif/glitterfly)
 	trait(TRAIT_AMBIENT_PEST_MOB)
 
 /// Mostly a bright colour, sometimes a dark one, rarely near-black (rolls()).
-/mob/living/simple_mob/animal/sif/glitterfly/proc/roll_colour(datum/roller/R)
-	var/list/colours = list(rgb(R.number(100, 255), R.number(100, 255), R.number(100, 255)) = 10, rgb(R.number(5, 100), R.number(5, 100), R.number(5, 100)) = 2, "#222222" = 1)
+/mob/living/simple_mob/animal/sif/glitterfly/proc/roll_colour(datum/roller/R) as text
+	var/list/colours /*: list(text = num) */ = list(rgb(R.number(100, 255), R.number(100, 255), R.number(100, 255)) = 10, rgb(R.number(5, 100), R.number(5, 100), R.number(5, 100)) = 2, "#222222" = 1)
 	return R.weighted(colours)
 
 /// It hovers at its own height (rolls()).
-/mob/living/simple_mob/animal/sif/glitterfly/proc/roll_pixel_y(datum/roller/R)
+/mob/living/simple_mob/animal/sif/glitterfly/proc/roll_pixel_y(datum/roller/R) as num
 	return default_pixel_y
 
 /mob/living/simple_mob/animal/sif/glitterfly/rare

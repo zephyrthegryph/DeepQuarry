@@ -16,26 +16,26 @@ CAPABILITIES(/obj/machinery/mineral/mint)
 MSG_DEF_SELF(mint/unanchored, "it must be properly secured to operate")
 MSG_DEF_SELF(mint/no_coins, "You can't make coins out of that.")
 
-/obj/machinery/mineral/mint/proc/sheet_makes_coins(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/sheet_makes_coins(datum/act/op/A) /*returns: path*/
 	var/obj/item/stack/material/M = A.held
 	return (istype(M) && M.coin_type) ? null : MSG(mint/no_coins)
 
-/obj/machinery/mineral/mint/proc/press_started(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/press_started(datum/act/op/A) as null
 	var/obj/item/stack/material/M = A.held
 	act_message(A.actor, src, others = "%U% starts to feed a sheet of [M.default_type] into %T%.")
 	set_icon_state("coinpress1")
 
 /// Another sheet follows while the stack has any left.
-/obj/machinery/mineral/mint/proc/press_more(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/press_more(datum/act/op/A) as num
 	var/obj/item/stack/material/M = A.held
 	return M.amount > 0
 
-/obj/machinery/mineral/mint/proc/press_interrupted(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/press_interrupted(datum/act/op/A) as null
 	to_chat(A.actor, span_warning("\The [src] is hand-operated and requires your full attention!"))
 	set_icon_state("coinpress0")
 
 /// One sheet pressed.
-/obj/machinery/mineral/mint/proc/press_sheet(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/press_sheet(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/stack/material/M = A.held
 	M.set_amount(M.amount - 1, TRUE)
@@ -45,7 +45,7 @@ MSG_DEF_SELF(mint/no_coins, "You can't make coins out of that.")
 	coinsToProduce = initial(coinsToProduce)
 
 /// The stack ran out.
-/obj/machinery/mineral/mint/proc/press_finished(datum/act/op/A)
+/obj/machinery/mineral/mint/proc/press_finished(datum/act/op/A) as null
 	var/obj/item/stack/material/M = A.held
 	set_icon_state("coinpress0")
 	spent(M)	//clean it up just to be sure

@@ -9,7 +9,7 @@
 	var/wet=0 as num
 
 
-/datum/fluidtrack/New(_direction,_color,_wet)
+/datum/fluidtrack/New(_direction as num,_color as text,_wet as num)
 	src.direction=_direction
 	set_basecolor(_color)
 	src.wet=_wet
@@ -48,12 +48,12 @@
 CAPABILITIES(/obj/effect/decal/cleanable/blood/tracks)
 	owns_many(nameof(stack), /datum/fluidtrack)
 /// The laid track for one direction bit, found by what it records: positions in the stack shift whenever one is replaced.
-/obj/effect/decal/cleanable/blood/tracks/proc/track_going(direction_bit)
+/obj/effect/decal/cleanable/blood/tracks/proc/track_going(direction_bit as num) as /datum/fluidtrack
 	for(var/datum/fluidtrack/track as anything in stack)
 		if(track.direction == direction_bit)
 			return track
 
-/obj/effect/decal/cleanable/blood/tracks/proc/AddTracks(list/DNA, comingdir, goingdir, bloodcolor="#A10808")
+/obj/effect/decal/cleanable/blood/tracks/proc/AddTracks(list/DNA, comingdir as num, goingdir /*: num */, bloodcolor /*: text */="#A10808") as null
 	// Shift our goingdir 4 spaces to the left so it's in the GOING bitblock.
 	var/realgoing=goingdir<<4
 

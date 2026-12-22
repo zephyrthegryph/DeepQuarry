@@ -18,11 +18,11 @@ CAPABILITIES(/datum/integrated_io/list)
 
 /// /datum/integrated_io/list's window data.
 /datum/integrated_io/list/ui_data(datum/act/eval/A)
-	var/list/data_out = list()
+	var/list/data_out /*: list(text = list(list(text = null|num|text))|num|text) */ = list()
 	data_out["name"] = "[src]"
 	var/list/my_list = data
 	data_out["length"] = my_list.len
-	var/list/entries = list()
+	var/list/entries /*: list(list(text = null|num|text)) */ = list()
 	var/i = 0
 	for(var/line in my_list)
 		i++
@@ -30,37 +30,34 @@ CAPABILITIES(/datum/integrated_io/list)
 	data_out["entries"] = entries
 	return data_out
 
-/datum/integrated_io/list/proc/ui_gate(datum/act/op/A)
+/datum/integrated_io/list/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!holder().check_interactivity(user))
 		return FALSE
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_add(datum/act/op/A)
+/datum/integrated_io/list/proc/ui_act_add(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	add_to_list(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_swap(datum/act/op/A)
+/datum/integrated_io/list/proc/ui_act_swap(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	swap_inside_list(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_clear(datum/act/op/A)
+/datum/integrated_io/list/proc/ui_act_clear(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
 	clear_list(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_edit(datum/act/op/A, pos)
+/datum/integrated_io/list/proc/ui_act_edit(datum/act/op/A, pos as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -69,10 +66,9 @@ CAPABILITIES(/datum/integrated_io/list)
 		edit_in_list_by_position(user, position)
 	else
 		edit_in_list(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_remove(datum/act/op/A, pos)
+/datum/integrated_io/list/proc/ui_act_remove(datum/act/op/A, pos as num) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -81,11 +77,9 @@ CAPABILITIES(/datum/integrated_io/list)
 		remove_from_list_by_position(user, position)
 	else
 		remove_from_list(user)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/integrated_io/list/proc/ui_act_refresh(datum/act/op/A)
+/datum/integrated_io/list/proc/ui_act_refresh(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
-	SStgui.update_uis(src)
 	return TRUE

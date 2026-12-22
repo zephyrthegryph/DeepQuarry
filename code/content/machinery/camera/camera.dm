@@ -9,8 +9,8 @@
 	layer = BELOW_MOB_LAYER
 	max_integrity = 80
 
-	var/list/network = list(NETWORK_DEFAULT) // ALLOW(instance_list): d: replaced per instance at runtime (26 assignments)
-	var/c_tag = null
+	var/list/network = list(NETWORK_DEFAULT) /* ALLOW(instance_list): d: replaced per instance at runtime (26 assignments) */ //: list(text)
+	var/c_tag = null //: text|null
 	var/status = 1 as num
 	anchored = TRUE
 	var/invuln = 0 as num
@@ -35,7 +35,7 @@
 	/// The deadline the `camera_timer_token` timer slot was last set for (next_camera_deadline()).
 	var/tmp/camera_timer_at = 0 as num
 
-	var/client_huds = null
+	var/client_huds = null //: list(/atom/movable/screen)|null
 
 MSG_DEF_SELF(camera/nonfunctional, "camera non-functional")
 MSG_DEF_SELF(camera/needs_item, "needs an item")
@@ -76,12 +76,12 @@ CAPABILITIES(/obj/machinery/camera)
 	op("ai_wire_tools", any_of_tools(TOOL_WIRECUTTER, TOOL_MULTITOOL), when(req_actor_kind(/mob/living/silicon/ai)), priority(OP_PRIORITY_DEFAULT), wait(0), label("Wires"), then(PROC_REF(ai_wire_tool_used)))
 	ref_one(nameof(area_motion))
 
-TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_emp_proof, FALSE)
-TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_xray, FALSE)
-TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/machinery/camera, camera_initial_emp_proof, as num, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/machinery/camera, camera_initial_xray, as num, FALSE)
+TYPE_TABLE_DECLARE_AS(/obj/machinery/camera, camera_initial_motion, as num, FALSE)
 
 /// A bomb-proof camera, and a network list checked and shared with the cameras of the same network set (a setup() hook, once its init chain has returned).
-/obj/machinery/camera/proc/validate_network()
+/obj/machinery/camera/proc/validate_network() as null
 	if(invuln)
 		resistance_flags |= BOMB_PROOF
 
@@ -95,7 +95,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	network = camera_network_intern(network)
 
 /// Configure the mapped facing and installed camera upgrades after initialization.
-/obj/machinery/camera/proc/configure_initial_upgrades()
+/obj/machinery/camera/proc/configure_initial_upgrades() as null
 	if (dir == NORTH)
 		set_layer(ABOVE_MOB_LAYER)
 
@@ -107,13 +107,13 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		upgradeMotion()
 
 /// A camera the map left untagged is tagged after its area and a random number (mapping with cameras is easier).
-/obj/machinery/camera/proc/roll_c_tag(datum/roller/R)
+/obj/machinery/camera/proc/roll_c_tag(datum/roller/R) as text
 	var/area/A = get_area(src)
 	return "[A ? A.name : "Unknown"] #[R.number(111, 999)]"
 
 /// Cameras with the same network set share one list. Shared lists are
 /// read-only: camera procs replace `network` rather than mutate it.
-/proc/camera_network_intern(list/networks)
+/proc/camera_network_intern(list/networks /*: list(text) */) as /list /*returns: list(text)*/
 	var/static/list/interned = list()
 	var/key = jointext(networks, "|")
 	var/list/shared = interned[key]
@@ -124,7 +124,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 
 
 // alarm handlers release it, motion sensing stops and viewers are kicked out.
-/obj/machinery/camera/on_destroy(force)
+/obj/machinery/camera/on_destroy(force as num)
 	for(var/datum/alarm_handler/handler as anything in all_alarm_handlers())
 		handler.release_atom(src)
 	if(isMotion())
@@ -136,7 +136,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 // delay) and on signals from the mobs it tracks; it never polls.
 
 /// The earliest pending deadline (world.time), or 0 for none.
-/obj/machinery/camera/proc/next_camera_deadline()
+/obj/machinery/camera/proc/next_camera_deadline() as num
 	. = 0
 	if(affected_by_emp_until > 0)
 		. = affected_by_emp_until
@@ -146,7 +146,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		if(!. || alarm_at < .)
 			. = alarm_at
 
-/obj/machinery/camera/proc/schedule_camera_timer()
+/obj/machinery/camera/proc/schedule_camera_timer() as null
 	var/deadline = next_camera_deadline()
 	if(deadline == camera_timer_at && (after_pending(src, "camera_timer_token") || !deadline))
 		return
@@ -157,7 +157,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		sleep_audit_join(src)
 		after(src, max(deadline - world.time, 0), PROC_REF(camera_timer_fired), key = "camera_timer_token")
 
-/obj/machinery/camera/proc/camera_timer_fired()
+/obj/machinery/camera/proc/camera_timer_fired() as null
 	camera_timer_at = 0
 	if(affected_by_emp_until && COOLDOWN_LAPSED(src, affected_by_emp_until))
 		affected_by_emp_until = 0
@@ -174,19 +174,19 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	return null
 
 /// The area's channel change reaches cameras as the machinery power events.
-/obj/machinery/camera/proc/on_power_signal(datum/act/notice/A)
+/obj/machinery/camera/proc/on_power_signal(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	schedule_camera_timer()
 
 /// An EMP may knock the camera out (camera_disrupt()).
-/obj/machinery/camera/proc/camera_emp(datum/act/hit/emp/A)
+/obj/machinery/camera/proc/camera_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(prob(100/packet.severity))
 		camera_disrupt(packet.severity)
 	return HOOK_DECLINE
 
 /// Knocks the camera out for 90 seconds / severity (EMPs, laser pointers). EMP-proof cameras shrug it off.
-/obj/machinery/camera/proc/camera_disrupt(severity)
+/obj/machinery/camera/proc/camera_disrupt(severity as num) as null
 	if(isEmpProof())
 		return
 	if(!affected_by_emp_until || COOLDOWN_LAPSED(src, affected_by_emp_until))
@@ -210,26 +210,26 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	if(thrown_of(O).force >= src.toughness)
 		visible_message(span_boldwarning("[src] was hit by [O]."))
 
-/obj/machinery/camera/proc/setViewRange(num = 7)
+/obj/machinery/camera/proc/setViewRange(num = 7 as num) as null
 	src.view_range = num
 	GLOB.cameranet.updateVisibility(src, 0)
 
 /// Old attackby's unconditional first line, before any branch was tested. Always
 /// runs first and declines, so the branches below (and the base attackby) still see it.
-/obj/machinery/camera/proc/interaction_update_coverage(datum/act/op/A)
+/obj/machinery/camera/proc/interaction_update_coverage(datum/act/op/A) as num
 	update_coverage()
 	return OP_DECLINE
 
 /// Old attackby: hold a paper or PDA up to the camera.
 /// Old attackby: bug or unbug the camera.
-/obj/machinery/camera/proc/camera_can_use(datum/act/op/A)
+/obj/machinery/camera/proc/camera_can_use(datum/act/op/A) /*returns: path*/
 	if(can_use())
 		return null
 	return /datum/msg/req_failed
 
 /// Old attackby: bashing the camera with a damaging item.
 /// Old attack_hand (never called ..()): a human who can shred slashes the camera.
-/obj/machinery/camera/proc/actor_can_shred(datum/act/op/A)
+/obj/machinery/camera/proc/actor_can_shred(datum/act/op/A) /*returns: path*/
 	var/mob/actor = A.actor
 	if(!ishuman(actor))
 		return /datum/msg/req_failed
@@ -238,7 +238,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/camera/proc/interaction_shred(datum/act/op/A)
+/obj/machinery/camera/proc/interaction_shred(datum/act/op/A) as num
 	var/mob/user = A.actor
 	set_status(0)
 	user.do_attack_animation(src)
@@ -250,7 +250,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	return OP_OK
 
 /// A simple mob's (or a xeno's) generic hit on it, taken over (the hit/generic action): HOOK_DECLINE lets the default generic attack land.
-/obj/machinery/camera/proc/smashed_by(datum/act/hit/generic/A)
+/obj/machinery/camera/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	if(isanimal(user))
 		var/mob/living/simple_mob/S = user
@@ -264,7 +264,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		return OP_OK
 	return OP_OK
 
-/obj/machinery/camera/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/camera/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	update_coverage()
@@ -275,7 +275,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	return OP_OK
 
 /// The wirecutters or a multitool: the coverage is refreshed, and behind the open panel the wires' window opens.
-/obj/machinery/camera/proc/wire_tool_used(datum/act/op/A)
+/obj/machinery/camera/proc/wire_tool_used(datum/act/op/A) as num
 	update_coverage()
 	if(!panel_open)
 		return OP_OK
@@ -286,17 +286,17 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	return OP_OK
 
 /// An AI's virtual tool refreshes coverage, but never opens the physical wires panel.
-/obj/machinery/camera/proc/ai_wire_tool_used(datum/act/op/A)
+/obj/machinery/camera/proc/ai_wire_tool_used(datum/act/op/A) as num
 	update_coverage()
 	return OP_OK
 
-/obj/machinery/camera/proc/weld_available(datum/act/op/A)
+/obj/machinery/camera/proc/weld_available(datum/act/op/A) as num
 	return broken_now() || wires_all_cut(src)
 
-/obj/machinery/camera/proc/weld_start_message(datum/act/op/A)
+/obj/machinery/camera/proc/weld_start_message(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start to weld [src]..")
 
-/obj/machinery/camera/proc/weld_started(datum/act/op/A)
+/obj/machinery/camera/proc/weld_started(datum/act/op/A) as num
 	update_coverage()
 	var/obj/item/W = A.held_provider()
 	var/obj/item/weldingtool/welder = W.get_welder()
@@ -305,15 +305,15 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		play_sfx(src, sounds_of(W).use, volume = 50, vary = TRUE)
 	return OP_OK
 
-/obj/machinery/camera/proc/weld_duration(datum/act/op/A)
+/obj/machinery/camera/proc/weld_duration(datum/act/op/A) as num
 	var/obj/item/W = A.held_provider()
 	return 10 SECONDS * tooling_of(W).speed * tool_skill_factor(A.actor, TOOL_WELDER)
 
-/obj/machinery/camera/proc/welder_used(datum/act/op/A)
+/obj/machinery/camera/proc/welder_used(datum/act/op/A) as num
 	welded_off(A.actor, A.held)
 	return OP_OK
 
-/obj/machinery/camera/proc/welded_off(mob/user, obj/item/tool)
+/obj/machinery/camera/proc/welded_off(mob/user, obj/item/tool) as num
 	if(assembly)
 		assembly.forceMove(loc)
 		assembly.set_anchored(TRUE)
@@ -331,7 +331,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	spent(src, user)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/machinery/camera/proc/interaction_show_paper(datum/act/op/A)
+/obj/machinery/camera/proc/interaction_show_paper(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	update_coverage()
@@ -364,12 +364,12 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		admin_report_html(O, itemname, "<TT>[info]</TT>")
 	return OP_OK
 
-/obj/machinery/camera/proc/paper_show_meant(datum/act/op/A)
+/obj/machinery/camera/proc/paper_show_meant(datum/act/op/A) /*returns: path*/
 	if(can_use() && isliving(A.actor))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/camera/proc/interaction_toggle_bug(datum/act/op/A)
+/obj/machinery/camera/proc/interaction_toggle_bug(datum/act/op/A) as num
 	var/mob/user = A.actor
 	update_coverage()
 	if(src.bugged)
@@ -380,7 +380,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		src.bugged = 1
 	return OP_OK
 
-/obj/machinery/camera/proc/interaction_bash(datum/act/op/A)
+/obj/machinery/camera/proc/interaction_bash(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	update_coverage()
@@ -393,13 +393,13 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	receive_weapon_hit(W, user, silent = FALSE)
 	return OP_OK
 
-/obj/machinery/camera/proc/held_is_bashing(datum/act/op/A)
+/obj/machinery/camera/proc/held_is_bashing(datum/act/op/A) /*returns: path*/
 	var/obj/item/held = A.held
 	if(read_once(held?.obj_damage_type()))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/camera/proc/deactivate(user as mob, choice = 1)
+/obj/machinery/camera/proc/deactivate(user as mob, choice = 1 as num) as null
 	// The only way for AI to reactivate cameras are malf abilities, this gives them different messages.
 	if(isAI(user))
 		user = null
@@ -425,7 +425,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 		play_sfx(src, SFX_ITEMS_WIRECUTTER)
 		set_icon_state(initial(icon_state))
 
-/obj/machinery/camera/proc/camera_broken(datum/act/A)
+/obj/machinery/camera/proc/camera_broken(datum/act/A) as null
 	wires_cut_all(src)
 
 	triggerCameraAlarm()
@@ -444,7 +444,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/camera, camera_initial_motion, FALSE)
 	update_coverage()
 
 SETTER(/obj/machinery/camera, status)
-/obj/machinery/camera/proc/set_status(newstatus)
+/obj/machinery/camera/proc/set_status(newstatus as num) as null
 	if (status != newstatus)
 		status = newstatus
 		tracked_changed(src, nameof(status))
@@ -456,18 +456,18 @@ SETTER(/obj/machinery/camera, status)
 	look.state("[initial(icon_state)][appearance_suffix()]")
 
 /// "1" when off or broken, "emp" while EMP-ed, else nothing.
-/obj/machinery/camera/proc/appearance_suffix()
+/obj/machinery/camera/proc/appearance_suffix() as text
 	if(!status || broken_now())
 		return "1"
 	if(emp_held())
 		return "emp"
 	return ""
 
-/obj/machinery/camera/proc/triggerCameraAlarm(duration = 0)
+/obj/machinery/camera/proc/triggerCameraAlarm(duration = 0 as num) as null
 	alarm_on = 1
 	GLOB.camera_alarm.triggerAlarm(loc, src, duration)
 
-/obj/machinery/camera/proc/cancelCameraAlarm()
+/obj/machinery/camera/proc/cancelCameraAlarm() as null
 	if(wire_is_cut(src, WIRE_CAM_ALARM))
 		return
 
@@ -475,26 +475,26 @@ SETTER(/obj/machinery/camera, status)
 	GLOB.camera_alarm.clearAlarm(loc, src)
 
 //if false, then the camera is listed as DEACTIVATED and cannot be used
-/obj/machinery/camera/proc/can_use()
+/obj/machinery/camera/proc/can_use() as num
 	if(!status)
 		return 0
 	if((emp_held() || broken_now()))
 		return 0
 	return 1
 
-/obj/machinery/camera/proc/can_see()
-	var/list/see = null
+/obj/machinery/camera/proc/can_see() as /list /*returns: list(/atom)*/
+	var/list/see /*: list(/atom) */ = null
 	var/turf/pos = get_turf(src)
 	if(!pos)
 		return list()
 
 	if(isXRay())
-		see = range(view_range, pos)
+		see = exterior_range(view_range, pos) // through an exterior page seam (range() with no live route; hear() below is seam-aware already)
 	else
 		see = hear(view_range, pos)
 	return see
 
-/atom/proc/auto_turn()
+/atom/proc/auto_turn() as null
 	//Automatically turns based on nearby walls.
 	var/turf/simulated/wall/T = null
 	for(var/i = 1, i <= 8, i += i)
@@ -514,21 +514,21 @@ SETTER(/obj/machinery/camera, status)
 
 //Return a working camera that can see a given mob
 //or null if none
-/proc/near_range_camera(mob/M)
+/proc/near_range_camera(mob/M) as /obj/machinery/camera
 
-	for(var/obj/machinery/camera/C in range(4, M))
+	for(var/obj/machinery/camera/C in exterior_range(4, M))
 		if(C.can_use())	// check if camera disabled
 			return C
 
 	return null
 
-/obj/machinery/camera/proc/add_network(network_name)
+/obj/machinery/camera/proc/add_network(network_name as text) as null
 	add_networks(list(network_name))
 
-/obj/machinery/camera/proc/remove_network(network_name)
+/obj/machinery/camera/proc/remove_network(network_name as text) as null
 	remove_networks(list(network_name))
 
-/obj/machinery/camera/proc/add_networks(list/networks)
+/obj/machinery/camera/proc/add_networks(list/networks /*: list(text) */) as null
 	var/network_added
 	network_added = 0
 	for(var/network_name in networks)
@@ -539,7 +539,7 @@ SETTER(/obj/machinery/camera, status)
 	if(network_added)
 		update_coverage(1)
 
-/obj/machinery/camera/proc/remove_networks(list/networks)
+/obj/machinery/camera/proc/remove_networks(list/networks /*: list(text) */) as null
 	var/network_removed
 	network_removed = 0
 	for(var/network_name in networks)
@@ -550,7 +550,7 @@ SETTER(/obj/machinery/camera, status)
 	if(network_removed)
 		update_coverage(1)
 
-/obj/machinery/camera/proc/replace_networks(list/networks)
+/obj/machinery/camera/proc/replace_networks(list/networks /*: list(text) */) as null
 	if(networks.len != network.len)
 		network = networks
 		update_coverage(1)
@@ -562,12 +562,12 @@ SETTER(/obj/machinery/camera, status)
 			update_coverage(1)
 			return
 
-/obj/machinery/camera/proc/clear_all_networks()
+/obj/machinery/camera/proc/clear_all_networks() as null
 	if(network.len)
 		network = list()
 		update_coverage(1)
 
-/obj/machinery/camera/proc/tgui_structure()
+/obj/machinery/camera/proc/tgui_structure() as /list /*returns: list(text = null|num|text)*/
 	var/cam[0]
 	cam["name"] = sanitize(c_tag)
 	cam["deact"] = !can_use()
@@ -578,7 +578,7 @@ SETTER(/obj/machinery/camera, status)
 	cam["z"] = z
 	return cam
 
-/obj/machinery/camera/proc/update_coverage(network_change = 0)
+/obj/machinery/camera/proc/update_coverage(network_change = 0 as num) as null
 	if(network_change)
 		var/list/open_networks = difflist(network, GLOB.restricted_camera_networks)
 		// Add or remove camera from the camera net as necessary
@@ -591,7 +591,7 @@ SETTER(/obj/machinery/camera, status)
 		GLOB.cameranet.updateVisibility(src, 0)
 
 // Resets the camera's wires to fully operational state. Used by one of Malfunction abilities.
-/obj/machinery/camera/proc/reset_wires()
+/obj/machinery/camera/proc/reset_wires() as null
 	if(!wiring_of(src))
 		return
 	atom_fix() // Fix the camera
@@ -601,7 +601,7 @@ SETTER(/obj/machinery/camera, status)
 // ---- the wires ----
 
 
-/obj/machinery/camera/proc/wire_lights()
+/obj/machinery/camera/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The focus light is [(view_range == initial(view_range)) ? "on" : "off"].",
 		"The power link light is [can_use() ? "on" : "off"].",
@@ -609,35 +609,35 @@ SETTER(/obj/machinery/camera, status)
 		"The alarm light is [alarm_on ? "on" : "off"].")
 
 /// The focus wire cut shortens the view; mended, it is back.
-/obj/machinery/camera/proc/focus_wire_cut(datum/act/A)
+/obj/machinery/camera/proc/focus_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	setViewRange(N.mended ? initial(view_range) : short_range)
 
-/obj/machinery/camera/proc/focus_wire_pulsed(datum/act/A)
+/obj/machinery/camera/proc/focus_wire_pulsed(datum/act/A) as null
 	setViewRange(view_range == initial(view_range) ? short_range : initial(view_range))
 
 /// The power wire cut switches the camera off; mended, back on.
-/obj/machinery/camera/proc/power_wire_cut(datum/act/A)
+/obj/machinery/camera/proc/power_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(status && !N.mended || !status && N.mended)
 		deactivate(N.user, 1)
 
-/obj/machinery/camera/proc/light_wire_cut(datum/act/A)
+/obj/machinery/camera/proc/light_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	light_disabled = !N.mended
 
-/obj/machinery/camera/proc/light_wire_pulsed(datum/act/A)
+/obj/machinery/camera/proc/light_wire_pulsed(datum/act/A) as null
 	light_disabled = !light_disabled
 
-/obj/machinery/camera/proc/alarm_wire_cut(datum/act/A)
+/obj/machinery/camera/proc/alarm_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(!N.mended)
 		triggerCameraAlarm()
 	else
 		cancelCameraAlarm()
 
-/obj/machinery/camera/proc/alarm_wire_pulsed(datum/act/A)
-	visible_message("[icon2html(src, viewers(src))] *beep*", "[icon2html(src, viewers(src))] *beep*")
+/obj/machinery/camera/proc/alarm_wire_pulsed(datum/act/A) as null
+	visible_message("[icon2html(src, exterior_viewers(src))] *beep*", "[icon2html(src, exterior_viewers(src))] *beep*")
 
-/obj/machinery/camera/proc/install_viewer_hud()
+/obj/machinery/camera/proc/install_viewer_hud() as null
 	rel_add(src, nameof(client_huds), GLOB.global_hud.whitense)

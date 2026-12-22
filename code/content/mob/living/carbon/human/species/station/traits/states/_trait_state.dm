@@ -28,24 +28,24 @@ CAPABILITIES(/datum/trait_state)
 
 /// Called once after New() with the extra add_trait_state() args. Return FALSE when the state
 /// can't live on this mob (was COMPONENT_INCOMPATIBLE); it is then deleted without attaching.
-/datum/trait_state/proc/setup()
+/datum/trait_state/proc/setup() as num
 	return isliving(owner)
 
 /// Called when the state joins its mob (was RegisterWithParent). Hook events here.
-/datum/trait_state/proc/attach()
+/datum/trait_state/proc/attach() as null
 	SHOULD_CALL_PARENT(TRUE)
 	if(length(seq_steps(sequence_def(/datum/sequence/life))))
 		seq_extra_add(owner, /datum/sequence/life, src)
 
 /// Called when the state leaves its mob (was UnregisterFromParent). Undo attach().
-/datum/trait_state/proc/detach()
+/datum/trait_state/proc/detach() as null
 	SHOULD_CALL_PARENT(TRUE)
 	unobserve_all(src)
 	if(owner)
 		seq_extra_remove(owner, /datum/sequence/life, src)
 
 /// One Life() cycle, when the state's seq_steps() declares it as its step.
-/datum/trait_state/proc/life_tick()
+/datum/trait_state/proc/life_tick() as null
 	return
 
 // a state leaving its mob takes its life stage, hooks and verbs with it.
@@ -56,10 +56,10 @@ CAPABILITIES(/datum/trait_state)
 
 // --- Mob API ------------------------------------------------------------------------------------
 
-/mob/living/var/list/trait_states
+/mob/living/var/list/trait_states //: list(/datum/trait_state)
 
 /// First trait state of `state_type` (or a subtype) this mob holds, or null.
-/mob/living/proc/get_trait_state(state_type) as /datum/trait_state
+/mob/living/proc/get_trait_state(state_type /*: path */) as /datum/trait_state /*returns: instance(state_type)*/
 	for(var/datum/trait_state/S as anything in trait_states)
 		if(istype(S, state_type))
 			return S
@@ -68,10 +68,10 @@ CAPABILITIES(/datum/trait_state)
 /// Adds a trait state of `state_type`, passing any extra args to its setup(). Returns the new
 /// state, the existing one when the mob already holds one of its unique type, or null when the
 /// state refused this mob.
-/mob/living/proc/add_trait_state(state_type, ...) as /datum/trait_state
+/mob/living/proc/add_trait_state(state_type /*: path */, ...) as /datum/trait_state
 	if(!ispath(state_type, /datum/trait_state))
 		CRASH("add_trait_state: [state_type] is not a /datum/trait_state")
-	var/datum/trait_state/proto = state_type
+	var/datum/trait_state/proto /*: path /datum/trait_state */ = state_type
 	var/unique = initial(proto.unique_type) || state_type
 	var/datum/trait_state/existing = get_trait_state(unique)
 	if(existing)
@@ -87,7 +87,7 @@ CAPABILITIES(/datum/trait_state)
 	return S
 
 /// Deletes this mob's trait state of `state_type` (or a subtype), if any. TRUE when one went.
-/mob/living/proc/remove_trait_state(state_type)
+/mob/living/proc/remove_trait_state(state_type /*: path */) as num
 	var/datum/trait_state/S = get_trait_state(state_type)
 	if(!S)
 		return FALSE

@@ -3,7 +3,7 @@
 // used ground leaves behind.
 
 /// The turfs of a rectangle that are not space.
-/proc/firstload_non_space(z, x1, y1, x2, y2)
+/proc/firstload_non_space(z as num, x1 as num, y1 as num, x2 as num, y2 as num) as num
 	var/n = 0
 	for(var/turf/T as anything in block(locate(x1, y1, z), locate(x2, y2, z)))
 		if(!istype(T, /turf/space))
@@ -11,7 +11,7 @@
 	return n
 
 /// Everything not yet initialized in a rectangle: turfs and what stands on them.
-/proc/firstload_uninitialized(z, x1, y1, x2, y2)
+/proc/firstload_uninitialized(z as num, x1 as num, y1 as num, x2 as num, y2 as num) as num
 	var/n = 0
 	for(var/turf/T as anything in block(locate(x1, y1, z), locate(x2, y2, z)))
 		if(!(T.flags & ATOM_INITIALIZED))

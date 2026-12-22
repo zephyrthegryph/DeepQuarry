@@ -7,7 +7,7 @@
 	var/bench_level = 0
 
 /// One step a second while the benchmark runs: a timer the benchmark starts (the bench build compiles this file, the declaration build does not).
-/obj/machinery/dx_bench_drawer/proc/bench_step()
+/obj/machinery/dx_bench_drawer/proc/bench_step() as null
 	if(QDELETED(src))
 		return
 	bench_level = (bench_level + 1) % 20   // a plain var: the step marks the machine, draw() re-runs

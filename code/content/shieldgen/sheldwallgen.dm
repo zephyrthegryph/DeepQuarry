@@ -25,7 +25,7 @@
 
 
 /// Runs while switched on, or while bolted down to charge its store (it parks once full).
-/obj/machinery/shieldwallgen/proc/wallgen_has_work()
+/obj/machinery/shieldwallgen/proc/wallgen_has_work() as num
 	return active || anchored
 CAPABILITIES(/obj/machinery/shieldwallgen)
 	started_work(step = PROC_REF(work_step), starts = TRUE, gate = PROC_REF(wallgen_has_work), wakes_on = list(nameof(active), nameof(anchored)), gate_waits = TRUE)
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 	op("toggle", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 2), label("Toggle"), needs(req(PROC_REF(can_toggle_holds))), then(PROC_REF(interaction_toggle)))
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/shieldwallgen/proc/can_toggle_holds(datum/act/op/A)
+/obj/machinery/shieldwallgen/proc/can_toggle_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_toggle(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 
 /// Why can_toggle_holds refuses: the legacy check's text, else the clause's own reason.
 /// Requirement: TRUE, or why the generator can't be switched.
-/obj/machinery/shieldwallgen/proc/can_toggle(mob/user, atom/target, obj/item/held)
+/obj/machinery/shieldwallgen/proc/can_toggle(mob/user, atom/target, obj/item/held) as num|text
 	if(state != 1)
 		return "the shield generator needs to be firmly secured to the floor first"
 	if(locked && !issilicon(user))
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		return "the shield generator needs to be powered by wire underneath"
 	return TRUE
 
-/obj/machinery/shieldwallgen/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/shieldwallgen/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 
 	if(src.active >= 1)
@@ -73,7 +73,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 	src.add_fingerprint(user)
 	return OP_OK
 
-/obj/machinery/shieldwallgen/proc/power()
+/obj/machinery/shieldwallgen/proc/power() as num
 	if(!anchored)
 		set_power(0)
 		return 0
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 	set_power(1) // IVE GOT THE POWER!
 	return 1
 
-/obj/machinery/shieldwallgen/proc/work_step(datum/act/timer/A)
+/obj/machinery/shieldwallgen/proc/work_step(datum/act/timer/A) as num
 	if(!active && storedpower >= max_stored_power)
 		storedpower = max_stored_power
 		return PROCESS_KILL // charged: parks until switched on (or re-bolted)
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 	if(!active && storedpower >= max_stored_power)
 		return PROCESS_KILL
 
-/obj/machinery/shieldwallgen/proc/setup_field(NSEW = 0)
+/obj/machinery/shieldwallgen/proc/setup_field(NSEW = 0 as num) as null
 	var/turf/T = src.loc
 	var/turf/T2 = src.loc
 	var/obj/machinery/shieldwallgen/G
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		var/obj/machinery/shieldwall/CF = new/obj/machinery/shieldwall(T, src, G) //(ref to this gen, ref to connected gen)
 		CF.set_dir(field_dir)
 
-/obj/machinery/shieldwallgen/proc/interaction_id_swipe(datum/act/op/A)
+/obj/machinery/shieldwallgen/proc/interaction_id_swipe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (src.allowed(user))
 		set_locked(!src.locked)
@@ -183,14 +183,14 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		to_chat(user, span_red("Access denied."))
 	return OP_OK
 
-/obj/machinery/shieldwallgen/proc/interaction_hit(datum/act/op/A)
+/obj/machinery/shieldwallgen/proc/interaction_hit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	src.add_fingerprint(user)
 	act_message(src, user, others = span_red("%U% has been hit with %I% by %T%!"), item = W)
 	return OP_OK
 
-/obj/machinery/shieldwallgen/proc/wrench_used(datum/act/op/A)
+/obj/machinery/shieldwallgen/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(active)
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 	to_chat(user, "You [anchored ? "secure" : "undo"] the external reinforcing bolts[anchored ? " to" : " from"] the floor.")
 	return OP_OK
 
-/obj/machinery/shieldwallgen/proc/cleanup(NSEW)
+/obj/machinery/shieldwallgen/proc/cleanup(NSEW as num) as null
 	var/obj/machinery/shieldwall/F
 	var/obj/machinery/shieldwallgen/G
 	var/turf/T = src.loc
@@ -221,7 +221,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 				break
 
 // its walls come down in every direction.
-/obj/machinery/shieldwallgen/on_destroy(force)
+/obj/machinery/shieldwallgen/on_destroy(force as num)
 	src.cleanup(1)
 	src.cleanup(2)
 	src.cleanup(4)
@@ -244,7 +244,7 @@ CAPABILITIES(/obj/machinery/shieldwallgen)
 		var/needs_power = 0 as num
 		active = 1
 		var/delay = 5 as num
-		var/last_active
+		var/last_active //: num|null
 		var/obj/machinery/shieldwallgen/gen_primary
 		var/obj/machinery/shieldwallgen/gen_secondary
 		var/power_usage = 2500 as num	//how much power it takes to sustain the shield
@@ -262,7 +262,7 @@ CAPABILITIES(/obj/machinery/shieldwall)
 	ref_one(nameof(gen_secondary), on_other_deleted = OTHER_DELETE_ME) // meaningless without it (D2)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A wall stands between two active generators, which pay for it.
-/obj/machinery/shieldwall/proc/span_generators(obj/machinery/shieldwallgen/B)
+/obj/machinery/shieldwall/proc/span_generators(obj/machinery/shieldwallgen/B) as null
 	update_nearby_tiles()
 	var/obj/machinery/shieldwallgen/A = gen_primary
 	if(istype(A) && istype(B) && A.active && B.active)
@@ -274,7 +274,7 @@ CAPABILITIES(/obj/machinery/shieldwall)
 	else
 		spent(src)
 
-/obj/machinery/shieldwall/proc/work_step(datum/act/timer/A)
+/obj/machinery/shieldwall/proc/work_step(datum/act/timer/A) as null
 	if(needs_power)
 		if(isnull(gen_primary)||isnull(gen_secondary))
 			spent(src)
@@ -302,12 +302,12 @@ CAPABILITIES(/obj/machinery/shieldwall)
 
 
 /// The wall itself is energy; the blast drains a generator instead.
-/obj/machinery/shieldwall/proc/shieldwall_blast_drain(datum/act/hit/explosion/A)
+/obj/machinery/shieldwall/proc/shieldwall_blast_drain(datum/act/hit/explosion/A) as num
 	var/datum/damage_packet/packet = A.packet
 	if(needs_power)
 		var/obj/machinery/shieldwallgen/G = prob(50) ? gen_primary : gen_secondary
-		var/static/list/drain = list(120000, 30000, 12000)
-		G.storedpower -= drain[clamp(round(packet.severity), 1, 3)]
+		var/static/list/drain /*: list(num) */ = list(120000, 30000, 12000)
+		G.storedpower -= num_or_null(drain[clamp(round(packet.severity), 1, 3)])
 	return OP_OK
 
 /obj/machinery/shieldwall/CanPass(atom/movable/mover, turf/target)

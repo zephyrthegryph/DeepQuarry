@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(department_radio_keys, list(
+GLOBAL_LIST_INIT(department_radio_keys, list( //: list(text = text)
 	":r" = "right ear",	".r" = "right ear",
 	":l" = "left ear",	".l" = "left ear",
 	":i" = "intercom",	".i" = "intercom",
@@ -62,8 +62,8 @@ GLOBAL_LIST_INIT(department_radio_keys, list(
 	":п" = CHANNEL_CASINO,	".п" = CHANNEL_CASINO,
 ))
 
-GLOBAL_LIST_EMPTY(channel_to_radio_key)
-/proc/get_radio_key_from_channel(channel)
+GLOBAL_LIST_EMPTY(channel_to_radio_key) //: list(text = text)
+/proc/get_radio_key_from_channel(channel) as text
 	var/key = GLOB.channel_to_radio_key[channel]
 	if(!key)
 		for(var/radio_key in GLOB.department_radio_keys)
@@ -76,10 +76,10 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 
 	return key
 
-/mob/living/proc/binarycheck()
+/mob/living/proc/binarycheck() as num
 	return FALSE
 
-/mob/proc/get_default_language()
+/mob/proc/get_default_language() as /datum/language
 	return null
 
 /mob/living/get_default_language()
@@ -87,7 +87,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 
 //Takes a list of the form list(message, verb, whispering) and modifies it as needed
 //Returns 1 if a speech problem was applied, 0 otherwise
-/mob/living/proc/handle_speech_problems(list/message_data)
+/mob/living/proc/handle_speech_problems(list/message_data) as num
 	var/list/message_pieces = message_data[1]
 	var/verb = message_data[2]
 	var/whispering = message_data[3]
@@ -129,27 +129,27 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	message_data[2] = verb
 	message_data[3] = whispering
 
-/mob/living/proc/handle_message_mode(message_mode, list/message_pieces, verb, used_radios)
+/mob/living/proc/handle_message_mode(message_mode as text, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text, used_radios /*: list(/obj/item/radio) */) as num
 	if(message_mode == "intercom")
-		for(var/obj/item/radio/intercom/I in view(1, null))
+		for(var/obj/item/radio/intercom/I in exterior_seen(1, null))
 			I.talk_into(src, message_pieces, verb)
 			used_radios += I
 	return 0
 
-/mob/living/proc/handle_speech_sound()
+/mob/living/proc/handle_speech_sound() as /list /*returns: tuple(/sound|null, num|null)*/
 	var/list/returns[2]
 	returns[1] = null
 	returns[2] = null
 	return returns
 
-/mob/living/proc/get_speech_ending(verb, ending)
+/mob/living/proc/get_speech_ending(verb as text, ending) as text
 	if(ending == "!")
 		return pick("exclaims","shouts","yells")
 	if(ending == "?")
 		return "asks"
 	return verb
 
-/mob/living/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	//If you're muted for IC chat
 	if(client)
 		if(message)
@@ -172,7 +172,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 		if("^") return custom_emote(VISIBLE_MESSAGE, copytext(message, 2), typed = TRUE)
 	direct_say(message, speaking, whispering)
 
-/mob/living/direct_say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/direct_say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	// Handle automatic whispering mode
 	if(STATE_GET(src, connection, autowhisper))
 		whispering = 1
@@ -288,7 +288,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 			msg = span_notice("[src] talks into [used_radios[1]]")
 
 		if(msg)
-			for(var/mob/living/M in hearers(5, src) - src)
+			for(var/mob/living/M in exterior_hearers(5, src) - src)
 				M.show_message(msg)
 
 		if(speech_sound)
@@ -356,7 +356,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 			M.show_message(span_game(span_say(span_name(src.name) + " [w_not_heard].")), 2)
 			continue
 
-		var/dst = get_dist(get_turf(M),get_turf(src))
+		var/dst = exterior_dist(get_turf(M),get_turf(src)) // through an exterior page seam (get_dist() with no live route)
 
 		if(dst <= message_range || (M.stat == DEAD && !STATE_GET(src, mob_misc, forbid_seeing_deadchat))) //Inside normal message range, or dead with ears (handled in the view proc)
 			M.hear_say(message_pieces, verb, italics, src, speech_sound, sound_vol)
@@ -370,7 +370,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 	for(var/obj/O in listening_obj)
 		if(QDELETED(O))
 			continue
-		var/dst = get_dist(get_turf(O),get_turf(src))
+		var/dst = exterior_dist(get_turf(O),get_turf(src)) // through an exterior page seam (get_dist() with no live route)
 		if(dst <= message_range)
 			O.hear_talk(src, message_pieces, verb)
 
@@ -399,7 +399,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 #define BLOOPER_MAX_BLOOPERS 24
 #define BLOOPER_MAX_TIME (1.5 SECONDS)
 
-/mob/living/proc/blooper(extrarange = 0, volume)
+/mob/living/proc/blooper(extrarange = 0 as num, volume as num) as null
 	playsound(\
 		src,\
 		pick(STATE_GET(src, mob_misc, voice_sounds_list)),\
@@ -413,7 +413,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 		volume_channel = VOLUME_CHANNEL_VOICE,
 	) // Ignore_walls set to TRUE
 
-/mob/living/proc/blooploop(message, extrarange = 0, volume)
+/mob/living/proc/blooploop(message as text, extrarange = 0 as num, volume as num) as null
 	var/bloopers = min(round((LAZYLEN(message) / BLOOPER_SPEED)) + 1, BLOOPER_MAX_BLOOPERS)
 	var/total_delay
 	playsound(src, pick(STATE_GET(src, mob_misc, voice_sounds_list)), volume, TRUE, extrarange = extrarange, falloff = 1 , is_global = TRUE, frequency = STATE_GET(src, mob_misc, voice_freq) > 0 ? STATE_GET(src, mob_misc, voice_freq) : null, ignore_walls = FALSE, volume_channel = VOLUME_CHANNEL_VOICE)
@@ -430,7 +430,7 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 #undef BLOOPER_MAX_BLOOPERS
 #undef BLOOPER_MAX_TIME
 
-/mob/living/proc/say_signlang(message, verb="gestures", verb_understood="gestures", datum/language/language, type = 1)
+/mob/living/proc/say_signlang(message as text, verb="gestures" as text, verb_understood="gestures" as text, datum/language/language, type = 1 as num) as num
 	var/turf/T = get_turf(src)
 	//We're in something, gesture to people inside the same thing
 	if(loc != T && !istype(loc, /obj/item/holder)) // Partially fixes sign language while being held.
@@ -450,12 +450,12 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 		var/list/potentials = get_mobs_and_objs_in_view_fast(T, world.view)
 		var/list/mobs = potentials["mobs"]
 		for(var/mob/M as anything in mobs)
-			if(low_range && !(M in range(1, src)))
+			if(low_range && !(M in exterior_range(1, src))) // through an exterior page seam (range() with no live route)
 				continue
 			M.hear_signlang(message, verb, verb_understood, language, src, type)
 		var/list/objs = potentials["objs"]
 		for(var/obj/O as anything in objs)
-			if(low_range && !(O in range(1, src)))
+			if(low_range && !(O in exterior_range(1, src)))
 				continue
 			O.hear_signlang(message, verb, language, src)
 	return 1
@@ -466,22 +466,22 @@ GLOBAL_LIST_EMPTY(channel_to_radio_key)
 CAPABILITIES(/obj/effect/speech_bubble)
 	ref_one(nameof(parent), /mob)
 
-/mob/proc/GetVoice()
+/mob/proc/GetVoice() /*returns: num|text|path|list(json|path|/datum)|/client|/datum*/
 	return name
 
-/mob/proc/speech_bubble_appearance()
+/mob/proc/speech_bubble_appearance() as text
 	return "normal"
 
 /// Keeps generated images alive independently of the speaker until their global cleanup.
-/datum/timer_owner/var/list/pending_speech_images
+/datum/timer_owner/var/list/pending_speech_images //: list(/image)
 
 CAPABILITIES(/datum/timer_owner)
 	owns_many(nameof(pending_speech_images))
 
 /// Capture images as positional values; retain them through their weak timer arguments.
-/proc/queue_speech_images(list/images_to_clients)
+/proc/queue_speech_images(list/images_to_clients /*: list(/image) */) as num
 	var/datum/timer_owner/owner = timer_global_owner()
-	var/list/speech_image_pairs = list()
+	var/list/speech_image_pairs /*: list(list(/image)) */ = list()
 	for(var/image/I as anything in images_to_clients)
 		rel_add(owner, nameof(owner.pending_speech_images), I)
 		speech_image_pairs += list(list(I, images_to_clients[I]))
@@ -491,7 +491,7 @@ CAPABILITIES(/datum/timer_owner)
 	return timer_id
 
 /// Takes speech bubble images off the clients they were shown to, then releases and deletes them.
-/proc/remove_speech_images(list/speech_image_pairs)
+/proc/remove_speech_images(list/speech_image_pairs) as null
 	for(var/list/pair as anything in speech_image_pairs)
 		var/image/I = pair[1]
 		var/list/clients_from_image = pair[2]

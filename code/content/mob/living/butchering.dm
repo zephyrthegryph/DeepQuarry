@@ -5,7 +5,7 @@
 
 
 // Harvest an animal's delicious byproducts: one cut of meat per lap of the "harvest" op, then the "butcher" op (code/library/mob/living_abilities.dm).
-/mob/living/proc/harvest(mob/user, obj/item/I)
+/mob/living/proc/harvest(mob/user, obj/item/I) as null
 	if(op_claimed(src))
 		return
 	if(butchery_of(src).meat_type && butchery_of(src).meat_amount > 0 && stat == DEAD)
@@ -16,11 +16,11 @@
 		handle_butcher(user, I)
 
 /// A cut takes as long as the animal is big.
-/mob/living/proc/harvest_time(datum/act/op/A)
+/mob/living/proc/harvest_time(datum/act/op/A) as num
 	return 0.5 SECONDS * (MOB_EFFECTIVE_CLASS(src) / 10)
 
 /// One cut of meat.
-/mob/living/proc/harvest_cut(datum/act/op/A)
+/mob/living/proc/harvest_cut(datum/act/op/A) as null
 	var/meat_type = butchery_of(src).meat_type
 	var/obj/item/meat = new meat_type(get_turf(src))
 	if(nature_of(src).name_the_meat)
@@ -30,20 +30,20 @@
 	LAZYSET(A.args, "cuts", A.arg("cuts") - 1)
 
 /// Another cut while there are cuts left (the op counts them: the meat was counted when it began).
-/mob/living/proc/harvest_more(datum/act/op/A)
+/mob/living/proc/harvest_more(datum/act/op/A) as num
 	return A.arg("cuts") > 0
 
 /// The last cut is made: the carcass is butchered.
-/mob/living/proc/harvest_finished(datum/act/op/A)
+/mob/living/proc/harvest_finished(datum/act/op/A) as null
 	handle_butcher(A.actor, A.held)
 
-/mob/living/proc/can_butcher(mob/user, obj/item/I)	// Override for special butchering checks.
+/mob/living/proc/can_butcher(mob/user, obj/item/I) as num	// Override for special butchering checks.
 	if(((butchery_of(src).meat_type && butchery_of(src).meat_amount) || LAZYLEN(butchery_of(src).butchery_loot)) && stat == DEAD)
 		return TRUE
 
 	return FALSE
 
-/mob/living/proc/handle_butcher(mob/user, obj/item/I)
+/mob/living/proc/handle_butcher(mob/user, obj/item/I) as null
 	if(op_claimed(src))
 		return
 	if(!user)
@@ -52,14 +52,14 @@
 	perform_op(user, src, "butcher", I, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
 /// Butchering takes as long as the animal is big.
-/mob/living/proc/butcher_time(datum/act/op/A)
+/mob/living/proc/butcher_time(datum/act/op/A) as num
 	return 2 SECONDS * MOB_EFFECTIVE_CLASS(src) / 10
 
-/mob/living/proc/butcher_finished(datum/act/op/A)
+/mob/living/proc/butcher_finished(datum/act/op/A) as null
 	butcher_loot(A.actor, A.held)
 
 /// What a butchered carcass gives: its loot and organs, and the mess.
-/mob/living/proc/butcher_loot(mob/user, obj/item/I)
+/mob/living/proc/butcher_loot(mob/user, obj/item/I) as null
 	// The type's loot table is shared by every mob of the type: count down a copy of it, as the per-mob list was.
 	var/list/loot_left = butchery_of(src).butchery_loot?.Copy()
 	if(LAZYLEN(loot_left))

@@ -4,8 +4,8 @@ SYSTEM_DEF(mail)
 	periodic_runlevels = RUNLEVELS_DEFAULT
 	var/mail_waiting = 0 as num					// Pending mail
 	var/mail_per_process = 0.55 as num				// Mail to be generated
-	var/list/admin_mail						// Mail added by Spawn Mail
-	var/list/banned_jobs = list(JOB_OUTSIDER,JOB_ANOMALY,JOB_VR,JOB_MAINT_LURKER,JOB_TALON_CAPTAIN,JOB_TALON_DOCTOR,JOB_TALON_ENGINEER,JOB_TALON_GUARD,JOB_TALON_PILOT,JOB_TALON_MINER) // Jobs that can't receive mail
+	var/list/admin_mail /* Mail added by Spawn Mail */ //: list(/obj/item/mail)
+	var/list/banned_jobs = list(JOB_OUTSIDER,JOB_ANOMALY,JOB_VR,JOB_MAINT_LURKER,JOB_TALON_CAPTAIN,JOB_TALON_DOCTOR,JOB_TALON_ENGINEER,JOB_TALON_GUARD,JOB_TALON_PILOT,JOB_TALON_MINER) /* Jobs that can't receive mail */ //: list(text)
 
 CAPABILITIES(/datum/system/mail)
 	ref_many(nameof(admin_mail), /obj/item/mail)
@@ -14,11 +14,11 @@ CAPABILITIES(/datum/system/mail)
 	. = ..()
 	. += work_every(60 SECONDS, PROC_REF(accrue_mail), when_proc = PROC_REF(work_ready), lane = LANE_BACKGROUND)
 
-/datum/system/mail/proc/accrue_mail(dt)
+/datum/system/mail/proc/accrue_mail(dt as num) as num
 	mail_waiting += mail_per_process
 	return STEP_DONE
 
-/datum/system/mail/stat_entry(msg)
+/datum/system/mail/stat_entry(msg as text)
 	return "[..()]Waiting: [round(mail_waiting, 0.01)] | Admin: [length(admin_mail)]"
 
 /*	Generates a box of mail. Depending on the time that has passed between shuttles being called, it will send more or less mail and dependant on a small random number to simulate inflation
@@ -27,11 +27,11 @@ CAPABILITIES(/datum/system/mail)
 	Only alive, active and NT employeers should be getting mail.
 */
 
-/datum/system/mail/proc/create_mail()
+/datum/system/mail/proc/create_mail() as /obj/structure/closet/crate/mail
 	// Spawn crate
 	var/obj/structure/closet/crate/mail/mailcrate = new(pick(SSsupply.get_clear_turfs()))
 	// Collect recipients
-	var/list/mail_recipients = list()
+	var/list/mail_recipients /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/player_human in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player_human.stat != DEAD && player_human.client && player_human.client.inactivity <= 10 MINUTES && !(player_human.job in banned_jobs) && !SSantag.player_is_antag(player_human.mind) && !isbelly(player_human.loc)) // Only alive, active and NT employeers should be getting mail.
 			mail_recipients += player_human

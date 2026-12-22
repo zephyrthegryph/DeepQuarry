@@ -1,6 +1,6 @@
 //This will update a mob's name, real_name, mind.name, data_core records, pda and id
 //Calling this proc without an oldname will only update the mob and skip updating the pda, id and records ~Carn
-/mob/proc/fully_replace_character_name(oldname,newname)
+/mob/proc/fully_replace_character_name(oldname as text,newname as text) as num
 	if(!newname)	return 0
 	set_real_name(newname)
 	name = newname
@@ -42,7 +42,7 @@
 					search_pda = 0
 	return 1
 
-/mob/proc/rename_self_apply(datum/act/request/request_act)
+/mob/proc/rename_self_apply(datum/act/request/request_act) as null
 	var/datum/prompt/text/rename_self/P = request_act.answer
 	var/role = P.role
 	if(ELAPSED(P, started_at, CLOCK_WORLD) > 5 MINUTES)
@@ -62,8 +62,8 @@
 
 	var/oldname = real_name
 	if(cmptext("ai",role))
-		var/mob/living/silicon/ai/A = src
-		if(istype(A))
+		if(istype(src, /mob/living/silicon/ai))
+			var/mob/living/silicon/ai/A = src
 			oldname = null//don't bother with the records update crap
 			play_simple_announcement(world, ANNOUNCER_MSG_NEW_AI)
 			// Set eyeobj name
@@ -72,14 +72,14 @@
 	fully_replace_character_name(oldname,newname)
 
 /// We get 3 attempts to pick a suitable name, within five minutes; a cancel keeps the old one.
-/mob/proc/rename_self_entered(datum/act/request/request_act)
+/mob/proc/rename_self_entered(datum/act/request/request_act) as null
 	if(!request_act.answer)
 		return
 	return rename_self_apply(request_act)
 
 //Generalised helper proc for letting mobs rename themselves. Used to be clname() and ainame()
 //Last modified by Carn
-/mob/proc/rename_self(role, allow_numbers=0, attempt = 1, started_at)
+/mob/proc/rename_self(role as text, allow_numbers=0 as num, attempt = 1 as num, started_at as num) as null
 	if(isnull(started_at))
 		started_at = TIME_NOW(CLOCK_WORLD)
 	open_request(src, /datum/prompt/text/rename_self, TYPE_PROC_REF(/mob, rename_self_entered), answerer = src, default = real_name, role = role, allow_numbers = allow_numbers, attempt = attempt, started_at = started_at)

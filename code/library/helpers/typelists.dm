@@ -1,8 +1,8 @@
-GLOBAL_LIST_EMPTY(typelists)
+GLOBAL_LIST_EMPTY(typelists) //: list(path = list(text = list(json|path|/datum)|num))
 
 #ifndef TESTING
 
-/proc/typelist(datum/owner, key, list/values = list())
+/proc/typelist(datum/owner, key as text, list/values = list()) as /list /*returns: list(json|path|/datum)*/
 	var/type = owner.type
 	var/list/mytypelist = GLOB.typelists[type] || (GLOB.typelists[type] = list())
 	return mytypelist[key] || (mytypelist[key] = values.Copy())

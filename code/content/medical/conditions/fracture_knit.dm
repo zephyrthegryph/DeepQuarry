@@ -9,13 +9,13 @@
 /// The mechanisms that knit an unset fracture out of line (TREAT_BONE_REPAIR), and what the limb gets instead (`crooked_into`). The medical book reads both
 /// to tell the reader what a bone-knitting drug does to an unset fracture.
 /datum/affliction/untreated_fracture
-	var/static/list/knits_crooked_by = list(TREAT_BONE_REPAIR)
+	var/static/list/knits_crooked_by = list(TREAT_BONE_REPAIR) //: list(text)
 	var/crooked_into = /datum/affliction/malunion //: path
 	/// The least level of such a mechanism that counts as a drug in the blood (an instant mend always knits).
 	var/knit_min_level = FRACTURE_KNIT_MIN_LEVEL as num
 
 
-/datum/affliction/untreated_fracture/receive_tagged_treatment(tag, amount, continuous = FALSE)
+/datum/affliction/untreated_fracture/receive_tagged_treatment(tag as text, amount as num, continuous = FALSE as num)
 	if(!(tag in knits_crooked_by))
 		return ..()
 	if(continuous && amount < knit_min_level)
@@ -23,7 +23,7 @@
 	return knit_crooked(amount)
 
 /// The fracture heals out of line: the limb gets a malunion and the fracture is gone. Returns `amount` when it did.
-/datum/affliction/untreated_fracture/proc/knit_crooked(amount)
+/datum/affliction/untreated_fracture/proc/knit_crooked(amount as num) as num
 	var/obj/item/organ/external/E = location
 	if(!body || !istype(E) || E.is_robotic())
 		return 0

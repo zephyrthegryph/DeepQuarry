@@ -20,7 +20,6 @@ export const GamePreferenceWindow = (props: {
     props.startingPage ?? GamePreferencesSelectedPage.Settings,
   );
 
-  // The Game Options tab on show: the window refits its width and height to each tab's content (Window fitKey).
   const [category, setCategory] = useState('');
 
   let pageContents;
@@ -42,9 +41,15 @@ export const GamePreferenceWindow = (props: {
     <Window
       hideStatus
       title="Game Preferences"
+      geometryScope={
+        currentPage === GamePreferencesSelectedPage.Keybindings
+          ? 'keys'
+          : 'game'
+      }
       width={560}
       height={520}
-      fitKey={category}
+      sizing="persistent"
+      autoFit={false}
     >
       <Window.Content>
         <Stack vertical fill>

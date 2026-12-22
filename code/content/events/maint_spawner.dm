@@ -5,7 +5,7 @@
 /datum/event/maintenance_critter/start()
 
 	var/obj/effect/landmark/spawnspot = null
-	var/list/possibleSpawnspots = list()
+	var/list/possibleSpawnspots /*: list(/obj/effect/landmark) */ = list()
 	for(var/obj/effect/landmark/L in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(L.name == "maint_pred")
 			possibleSpawnspots += L

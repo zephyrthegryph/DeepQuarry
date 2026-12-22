@@ -58,7 +58,7 @@
 
 /// The creatable types the sweep makes, sorted by path text so every shard agrees. Items, machines, structures and mobs: the things a
 /// player sees drawn. Effects and other roots are left out (an effect such as a light's visible mask refuses a plain qdel).
-/datum/unit_test/proc/fresh_look_universe()
+/datum/unit_test/proc/fresh_look_universe() as /list
 	var/list/seen = list()
 	for(var/root in list(/obj/item, /obj/machinery, /obj/structure, /mob))
 		for(var/type in typesof(root))
@@ -76,14 +76,14 @@
 
 /// Lets the work that is already owed run the same way every time: the kernel stands on its injected clock and its deadline phase
 /// runs the zero-delay work the last step queued until none is left.
-/datum/unit_test/proc/fresh_look_settle()
+/datum/unit_test/proc/fresh_look_settle() as null
 	kernel_test_begin()
 	for(var/pass in 1 to 3)
 		kernel_phase_run(KERNEL_PHASE_D)
 	kernel_drain_now()
 
 /// Deletes what a type left on `T` until nothing is left (deleting a thing can make more of them).
-/datum/unit_test/proc/fresh_look_drain(turf/T)
+/datum/unit_test/proc/fresh_look_drain(turf/T) as null
 	for(var/pass in 1 to 30)
 		var/list/left = list()
 		for(var/atom/movable/AM as anything in contents_of(T))
@@ -96,24 +96,24 @@
 				fresh_look_delete(AM)
 
 /// The block back to the state every unit starts from: its turfs reset, the lane settled.
-/datum/unit_test/proc/fresh_look_reset(turf/T)
+/datum/unit_test/proc/fresh_look_reset(turf/T) as null
 	for(var/turf/B as anything in block_turfs(test_block))
 		fresh_look_drain(B)
 		unit_test_block_reset_turf(B)
 	fresh_look_settle()
 
 /// Whether `A`'s type refuses an unforced qdel() (LIFECYCLE_KEEP_*): asked with the refusal's own report switched off.
-/datum/unit_test/proc/fresh_look_keeps(datum/A)
+/datum/unit_test/proc/fresh_look_keeps(datum/A) as num
 	set_global(nameof(GLOB.lifecycle_keep_expected), TRUE) // the question itself reports an unforced delete otherwise
 	. = !!A.lifecycle_keep(FALSE)
 	set_global(nameof(GLOB.lifecycle_keep_expected), FALSE)
 
 /// Deletes `A`; a type that refuses an unforced qdel() is deleted forced (the sweep made it, so it owns the end of it).
-/datum/unit_test/proc/fresh_look_delete(datum/A)
+/datum/unit_test/proc/fresh_look_delete(datum/A) as null
 	qdel(A, fresh_look_keeps(A))
 
 /// The look of one atom as sorted rows: icon, state, dir, colour, alpha and every distinct overlay and underlay.
-/proc/fresh_look_lines(atom/target)
+/proc/fresh_look_lines(atom/target) as /list
 	. = list()
 	. += "icon: [target.icon]"
 	. += "state: [target.icon_state]"
@@ -125,7 +125,7 @@
 	. += fresh_look_layers("overlay", target.overlays)
 	. += fresh_look_layers("underlay", target.underlays)
 
-/proc/fresh_look_layers(kind, list/layers)
+/proc/fresh_look_layers(kind as text, list/layers) as /list
 	var/list/counts = list()
 	for(var/layer in layers)
 		var/mutable_appearance/MA = new(layer)
@@ -142,7 +142,7 @@
 
 /// One fresh `type` made from a clean world (the RNG reseeded from its path), settled and read as look rows. A runtime is a row of
 /// its own, so one broken type does not end the sweep; the instance is deleted and its tile drained.
-/datum/unit_test/proc/fresh_look_rows(type, turf/T)
+/datum/unit_test/proc/fresh_look_rows(type, turf/T) as /list
 	fresh_look_reset(T)
 	rand_seed(test_seed_for("[type]"))
 	try
@@ -161,7 +161,7 @@
 	fresh_look_drain(T)
 
 /// The first row that is in one look and not the other, for the report.
-/datum/unit_test/proc/fresh_look_difference(list/first, list/second)
+/datum/unit_test/proc/fresh_look_difference(list/first, list/second) as text
 	var/list/only_first = first - second
 	var/list/only_second = second - first
 	return "first only [json_encode(only_first)] second only [json_encode(only_second)]"

@@ -16,7 +16,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/toxin/cyanide/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/cyanide/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(dose > 5) //Puts you to sleep if its in your system for too long. This is equivalent to 100 seconds (50 ticks).
 		M.status_at_least(STAT_SLEEPING, 1)

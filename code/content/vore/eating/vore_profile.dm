@@ -43,16 +43,16 @@
 	var/receive_reagents = FALSE as num			//Pref for people to avoid others transfering reagents into them.
 	var/apply_reagents = TRUE as num				//Pref for people to avoid having stomach reagents applied to them
 	/// Rules by mechanic id (code/content/vore/prefs/pref_rule_store.dm): mechanic -> ordered list of rule rows. Null while there are none.
-	var/list/pref_rules
+	var/list/pref_rules //: list(text = list(record(v = num, c = list(record(k = text, n = num, a = text|null, p = num)))))
 	/// The rules checked before every mechanic's own.
-	var/list/pref_global_rules
+	var/list/pref_global_rules //: list(record(v = num, c = list(record(k = text, n = num, a = text|null, p = num))))
 	/// The characters on the allow and block lists (the "on my list" condition): list("ckey" = player, "name" = character name) each (pref_names.dm).
-	var/list/pref_allow_names
-	var/list/pref_block_names
+	var/list/pref_allow_names //: list(list(text = text))
+	var/list/pref_block_names //: list(list(text = text))
 	/// Not saved: the Ask answers still good (player key and mechanic -> when they lapse).
-	COOLDOWN_KEYED_DECLARE(pref_grants)
+	COOLDOWN_KEYED_DECLARE(pref_grants) //: list(text = num)
 	var/give_reagents = FALSE as num				//Pref for people to avoid others taking reagents from them.
-	var/list/nutrition_messages = list( // ALLOW(instance_list): d: a record's nutrition_messages with starting entries, edited at runtime; one per mob
+	var/list/nutrition_messages = list( /* ALLOW(instance_list): d: a record's nutrition_messages with starting entries, edited at runtime; one per mob */ //: list(text)
 							"They are starving! You can hear their stomach snarling from across the room!",
 							"They are extremely hungry. A deep growl occasionally rumbles from their empty stomach.",
 							"",
@@ -65,7 +65,7 @@
 							"They are utterly filled to the point where it's hard to even imagine them moving, much less comprehend it when they do. Their gut is swollen to monumental sizes and amount of food they consumed must be insane.")
 	var/nutrition_message_visible = TRUE as num
 	var/weight_message_visible = TRUE as num
-	var/list/weight_messages = list( // ALLOW(instance_list): d: a record's weight_messages with starting entries, edited at runtime; one per mob
+	var/list/weight_messages = list( /* ALLOW(instance_list): d: a record's weight_messages with starting entries, edited at runtime; one per mob */ //: list(text)
 							"They are terribly lithe and frail!",
 							"They have a very slender frame.",
 							"They have a lightweight, athletic build.",
@@ -87,8 +87,8 @@
 	var/max_voreoverlay_alpha = 255 as num
 	var/strip_pref = FALSE as num					//Enables the ability for worn items to be stripped
 	var/contaminate_pref = TRUE as num				//Enables the ability for worn items to be digested/contaminated.
-	var/vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE)
-	var/vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000")
+	var/vore_sprite_multiply = list("stomach" = FALSE, "taur belly" = FALSE) //: list(text = num)
+	var/vore_sprite_color = list("stomach" = "#000", "taur belly" = "#000") //: list(text = null|text)
 	var/belly_rub_target = null as text|null
 	var/soulcatcher_pref_flags = NONE as num			//Default disabled
 	var/persistend_edit_mode = FALSE as num

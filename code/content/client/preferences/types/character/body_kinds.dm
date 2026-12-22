@@ -12,7 +12,7 @@
 // values it was entered with. A save without the pref seeds the store of its current kind on load.
 
 /// Pref groups whose prefs describe the body and so belong to the kind's look.
-GLOBAL_LIST_INIT(body_kind_groups, list(
+GLOBAL_LIST_INIT(body_kind_groups, list( //: list(text)
 	"species",
 	"body",
 	"hair",
@@ -29,7 +29,7 @@ GLOBAL_LIST_INIT(body_kind_groups, list(
 ))
 
 /// Body prefs that carry no group: the limb and organ choices.
-GLOBAL_LIST_INIT(body_kind_ungrouped, list(
+GLOBAL_LIST_INIT(body_kind_ungrouped, list( //: list(path)
 	/datum/preference/organ_data,
 	/datum/preference/rlimb_data,
 	/datum/preference/toggle/human/dirty_synth,
@@ -46,7 +46,7 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 /datum/preference/body_stores/create_default_value()
 	return list()
 
-/datum/preference/body_stores/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/body_stores/pref_deserialize(input /*: json */, datum/preferences/preferences)
 	var/list/stores = list()
 	if(!islist(input))
 		return stores
@@ -56,19 +56,19 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 			stores[kind] = deep_copy_list_alt(saved[kind])
 	return stores
 
-/datum/preference/body_stores/pref_serialize(input)
+/datum/preference/body_stores/pref_serialize(input /*: json */)
 	if(!islist(input))
 		return list()
 	return deep_copy_list_alt(input)
 
-/datum/preference/body_stores/is_valid(value)
+/datum/preference/body_stores/is_valid(value /*: list(text = json) */)
 	return islist(value)
 
-/datum/preference/body_stores/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/body_stores/apply_to_human(mob/living/carbon/human/target, value /*: json|path|list(path) */)
 	return
 
 /// The kind of body a play_mode pref value plays.
-/proc/body_kind_of_play_mode(play_mode)
+/proc/body_kind_of_play_mode(play_mode as num|text) as text
 	switch(play_mode)
 		if("robot")
 			return BODY_KIND_ROBOT
@@ -77,12 +77,12 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 	return BODY_KIND_ORGANIC
 
 /// The kind of body this character is set up as now.
-/datum/preferences/proc/current_body_kind()
+/datum/preferences/proc/current_body_kind() as text
 	return body_kind_of_play_mode(read_preference(/datum/preference/text/human/play_mode))
 
 /// The prefs that make up a body's look.
-/datum/preferences/proc/body_kind_prefs()
-	var/list/found = list()
+/datum/preferences/proc/body_kind_prefs() as /list /*returns: list(/datum/preference)*/
+	var/list/found /*: list(/datum/preference) */ = list()
 	for(var/pref_type in GLOB.preference_entries)
 		var/datum/preference/pref = GLOB.preference_entries[pref_type]
 		if(pref.savefile_identifier != PREFERENCE_CHARACTER)
@@ -94,7 +94,7 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 	return found
 
 /// The body's look as saved values, copied so later edits do not reach it.
-/datum/preferences/proc/body_kind_snapshot()
+/datum/preferences/proc/body_kind_snapshot() as /list /*returns: list(text = json)*/
 	var/list/snapshot = list()
 	for(var/datum/preference/pref as anything in body_kind_prefs())
 		snapshot[pref.savefile_key] = pref.pref_serialize(read_preference_raw(pref.type))
@@ -102,7 +102,7 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 
 /// Puts a saved look back as the live prefs. It writes straight through, without the species constraints:
 /// the look was valid together when it was saved, and re-fitting it piece by piece is what lost it.
-/datum/preferences/proc/body_kind_restore(list/snapshot)
+/datum/preferences/proc/body_kind_restore(list/snapshot) as num
 	var/restored = 0
 	for(var/datum/preference/pref as anything in body_kind_prefs())
 		if(!(pref.savefile_key in snapshot))
@@ -118,11 +118,11 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 	return restored
 
 /// The stored looks, a copy.
-/datum/preferences/proc/body_kind_stores()
+/datum/preferences/proc/body_kind_stores() as /list /*returns: list(text = json)*/
 	return read_preference(/datum/preference/body_stores)
 
 /// The kind changed: keep the look of the kind left and bring back the look of the kind entered, if it has one.
-/datum/preferences/proc/swap_body_kind(old_kind, new_kind)
+/datum/preferences/proc/swap_body_kind(old_kind as text, new_kind as text) as null
 	if(old_kind == new_kind)
 		return
 	var/list/stores = body_kind_stores()
@@ -137,7 +137,7 @@ GLOBAL_LIST_INIT(body_kind_ungrouped, list(
 	log_world("PREFS_BODY_SWAP: [client_ckey] slot [default_slot] [old_kind] -> [new_kind]: saved [length(stores[old_kind])] settings of the [old_kind] body, [islist(entered) ? "restored [restored] of [length(entered)] saved for the [new_kind] body" : "the [new_kind] body had no saved look, it starts from the current one"]")
 
 /// A character saved before the kinds had stores: its look becomes the store of the kind it plays now.
-/datum/preferences/proc/migrate_body_stores()
+/datum/preferences/proc/migrate_body_stores() as null
 	var/kind = current_body_kind()
 	var/list/stores = list()
 	stores[kind] = body_kind_snapshot()

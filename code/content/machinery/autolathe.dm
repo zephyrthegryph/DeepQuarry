@@ -30,7 +30,7 @@ MSG_DEF(autolathe/uploading, "You begin to upload %I% into %T%.", "%U% begins to
 	///Designs related to the autolathe
 	var/datum/techweb/autounlocking/stored_research_static
 	///Designs imported from technology disks that we can print.
-	var/list/imported_designs
+	var/list/imported_designs //: list(text = num)
 	///The container to hold materials
 	var/datum/material_container/materials
 	///direction we output onto (if 0, on top of us)
@@ -83,18 +83,18 @@ CAPABILITIES(/obj/machinery/autolathe)
 	extend(TAG_UI, needs(req_is(STAT_DISABLED, FALSE, because = MSG(autolathe/voltage))))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/autolathe)))
 
-/obj/machinery/autolathe/proc/load_autolathe_research()
+/obj/machinery/autolathe/proc/load_autolathe_research() as null
 	stored_research_static = SSresearch.autounlock_techweb(/datum/techweb/autounlocking/autolathe)
 
 /// Its material store: every material, listed on examine; a sheet put in plays the loading animation.
-/obj/machinery/autolathe/proc/make_materials(current)
+/obj/machinery/autolathe/proc/make_materials(current /*: /datum|path|null */) as /datum/material_container
 	return new /datum/material_container(src, subtypesof(/datum/material), 0, MATCONTAINER_EXAMINE, \
 		container_events = list((/datum/notice/matcontainer_item_consumed) = then(TYPE_PROC_REF(/obj/machinery/autolathe, material_inserted))))
 
-/obj/machinery/autolathe/proc/make_print_sound(current)
+/obj/machinery/autolathe/proc/make_print_sound(current /*: /datum|path|null */) as /datum/looping_sound/lathe_print
 	return new /datum/looping_sound/lathe_print(list(src), FALSE, TRUE)
 
-/obj/machinery/autolathe/proc/material_inserted(datum/act/notice/N)
+/obj/machinery/autolathe/proc/material_inserted(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	flick("autolathe_loading", src)//plays metal insertion animation
 
@@ -114,7 +114,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 // ---- the fabricator's questions ----
 
 /// It knows a design it was built with or a disk taught it; a hacked design only while hacked; never a reagent.
-/obj/machinery/autolathe/proc/knows_design(datum/design_techweb/D)
+/obj/machinery/autolathe/proc/knows_design(datum/design_techweb/D) as num
 	if(D.make_reagent)
 		return FALSE
 	if(!LAZYACCESS(stored_research().researched_designs, D.id) && !LAZYACCESS(imported_designs, D.id))
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/autolathe)
 // ---- the window ----
 
 /// The designs it offers (the hacked ones only while hacked).
-/obj/machinery/autolathe/proc/handle_designs(list/designs)
+/obj/machinery/autolathe/proc/handle_designs(list/designs /*: list(text = num) */) as /list /*returns: list(list(text = json))*/
 	PRIVATE_PROC(TRUE)
 	. = list()
 	for(var/design_id in designs)
@@ -159,28 +159,28 @@ CAPABILITIES(/obj/machinery/autolathe)
 	)
 
 /// The hacked designs went (a hack pulse ran out): the window of whoever pulsed the wire shows it.
-/obj/machinery/autolathe/proc/hack_ran_out(datum/act/A)
+/obj/machinery/autolathe/proc/hack_ran_out(datum/act/A) as null
 	update_tgui_static_data(wires_last_user(src))
 
 // ---- the panel, the touch and the disk ----
 
 /// The panel was opened: whoever opened it sees the wires.
-/obj/machinery/autolathe/proc/panel_toggled(datum/act/op/A)
+/obj/machinery/autolathe/proc/panel_toggled(datum/act/op/A) as null
 	if(panel_open(src))
 		wires_open(src, A.actor)
 
 /// A live shock wire on a shut, working lathe shocks the hand that touches it.
-/obj/machinery/autolathe/proc/touch_shocks(datum/act/A)
+/obj/machinery/autolathe/proc/touch_shocks(datum/act/A) as num
 	return shocked && !panel_open(src) && operable()
 
-/obj/machinery/autolathe/proc/toucher_shocked(datum/act/op/A)
+/obj/machinery/autolathe/proc/toucher_shocked(datum/act/op/A) as num
 	shock(A.actor, 50)
 	return OP_OK
 
 /// The disk's designs this lathe can make, and does not know yet, are added; the others are named.
-/obj/machinery/autolathe/proc/disk_loaded(datum/act/op/A)
+/obj/machinery/autolathe/proc/disk_loaded(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/list/not_imported
+	var/list/not_imported /*: list(text) */
 	var/design_count = 0
 	if(istype(A.held, /obj/item/disk/design_disk))
 		var/obj/item/disk/design_disk/disky = A.held
@@ -221,10 +221,10 @@ CAPABILITIES(/obj/machinery/autolathe)
 // ---- the wires ----
 
 /// A lathe mapped hacked starts with its hack wire cut.
-/obj/machinery/autolathe/proc/wires_cut_at_start()
+/obj/machinery/autolathe/proc/wires_cut_at_start() as /list /*returns: list(text)*/
 	return hacked_at_start ? list(WIRE_LATHE_HACK) : null
 
-/obj/machinery/autolathe/proc/wire_lights()
+/obj/machinery/autolathe/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The red light is [disabled ? "off" : "on"].",
 		"The green light is [shocked ? "off" : "on"].",

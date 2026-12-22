@@ -17,27 +17,27 @@
  * screentips).
  * `additional_information` is extra lines from a subtype, listed first.
  */
-/atom/proc/get_mechanics_info(list/additional_information)
+/atom/proc/get_mechanics_info(list/additional_information /*: list(text) */) as text|null
 	if(LAZYLEN(additional_information))
 		return jointext(additional_information, "<br>")
 	return
 
-/atom/proc/get_description_fluff()
+/atom/proc/get_description_fluff() as text
 	if(atom_rules_of(src).description_fluff)
 		return atom_rules_of(src).description_fluff
 	return
 
-/atom/proc/get_description_antag()
+/atom/proc/get_description_antag() as text
 	if(atom_rules_of(src).description_antag)
 		return atom_rules_of(src).description_antag
 	return
 
 // This one is slightly different, in that it must return a list.
-/atom/proc/get_description_interaction(mob/viewer)
+/atom/proc/get_description_interaction(mob/viewer) as /list /*returns: list(text)*/
 	return list()
 
 // Quickly adds the boilerplate code to add an image and padding for the image.
-/proc/desc_panel_image(icon_state, mob/viewer)
+/proc/desc_panel_image(icon_state as text, mob/viewer) as text
 	return "[icon2html(GLOB.description_icons[icon_state], viewer)]&emsp;"
 
 /mob/living/get_description_fluff()
@@ -51,11 +51,11 @@
 
 /* The examine panel itself */
 
-/client/var/description_holders[0]
+/client/var/description_holders[0] //: list(text = text|num|list(text)|null)
 
-/client/proc/update_description_holders(atom/A, update_antag_info=0)
+/client/proc/update_description_holders(atom/A, update_antag_info=0 as num) as null
 	examine_icon = null
-	var/list/info = list()
+	var/list/info /*: list(null|text) */ = list()
 	var/mechanics = A.get_mechanics_info()
 	if(mechanics)
 		info += mechanics
@@ -70,7 +70,7 @@
 
 //override examinate verb to update description holders when things are examined
 //mob verbs are faster than object verbs. See http://www.byond.com/forum/?post=1326139&page=2#comment8198716 for why this isn't atom/verb/examine()
-/mob/proc/examinate(atom/A)
+/mob/proc/examinate(atom/A) as num
 	if((is_blind(src) || src.stat) && !isobserver(src))
 		to_chat(src, span_notice("Something is there but you can't see it."))
 		return 1
@@ -94,7 +94,7 @@
 	to_chat(src, final_string)
 	update_examine_panel(A)
 
-/proc/embedded_info(mob/source, atom/A)
+/proc/embedded_info(mob/source, atom/A) as text
 	. = ""
 	var/desc_info_temp = A.get_mechanics_info()
 	if(desc_info_temp)
@@ -102,7 +102,7 @@
 	var/fluff_info_temp = A.get_description_fluff()
 	if(fluff_info_temp && fluff_info_temp != "")
 		var/title = "🪐 | Flavor Information"
-		var/examine_text = splittext(fluff_info_temp, "||")
+		var/list/examine_text = splittext(fluff_info_temp, "||")
 		var/index = 0
 		var/rendered_text = ""
 		for(var/part in examine_text)
@@ -128,7 +128,7 @@
 			temp += a + "\n"
 		. += span_details("🛠️ | Interaction Information",temp)
 
-/mob/proc/antag_check()
+/mob/proc/antag_check() as num
 	if(mind && (mind.special_role || mind.antag_holder.is_antag())) //We're a /mob and have a mind and antag status.
 		return TRUE
 	if(isobserver(src)) //We're an observer. We always are able to see stuff antags see.
@@ -137,7 +137,7 @@
 		return TRUE
 	return FALSE
 
-/mob/proc/update_examine_panel(atom/A)
+/mob/proc/update_examine_panel(atom/A) as null
 	if(client)
 		var/is_antag = antag_check()
 		client.update_description_holders(A, is_antag)
@@ -145,7 +145,7 @@
 
 
 
-/mob/verb/mob_examine()
+/mob/verb/mob_examine() as num
 	set name = "Mob Examine"
 	set desc = "Allows one to examine mobs they can see, even from inside of bellies and objects."
 	set hidden = TRUE
@@ -153,24 +153,24 @@
 
 	return mob_examine_stage(FALSE)
 
-/mob/proc/mob_examine_stage(answered, atom/selected)
+/mob/proc/mob_examine_stage(answered as num, atom/selected) as num
 	if((is_blind(src) || src.stat) && !isobserver(src))
 		to_chat(src, span_notice("Something is there but you can't see it."))
 		return 1
-	var/list/E = list()
+	var/list/E /*: list(/mob) */ = list()
 	if(isAI(src))
 		var/mob/living/silicon/ai/my_ai = src
 		for(var/e in my_ai?.eyes_list())
 			var/turf/my_turf = get_turf(e)
 			var/foundcam = FALSE
-			for(var/obj/cam in view(world.view, my_turf))
+			for(var/obj/cam in exterior_seen(world.view, my_turf))
 				if(istype(cam, /obj/machinery/camera))
 					var/obj/machinery/camera/mycam = cam
 					if(!mycam.has_condition())
 						foundcam = TRUE
 			if(!foundcam)
 				continue
-			for(var/atom/M in view(world.view, my_turf))
+			for(var/atom/M in exterior_seen(world.view, my_turf))
 				if(M == src || istype(M, /mob/observer))
 					continue
 				if(ismob(M) && !M.invisibility)
@@ -190,11 +190,11 @@
 		if(E.len == 0)
 			return
 	else
-		var/my_turf = get_turf(src)
-		for(var/atom/M in view(world.view, my_turf))
+		var/view_origin = get_turf(src)
+		for(var/atom/M in exterior_seen(world.view, view_origin))
 			if(ismob(M) && M != src && !istype(M, /mob/observer) && !M.invisibility)
 				E |= M
-		for(var/turf/T in view(world.view, my_turf))
+		for(var/turf/T in exterior_seen(world.view, view_origin))
 			if(!isopenspace(T))
 				continue
 			var/turf/checked = T
@@ -235,12 +235,13 @@
 	to_chat(src, jointext(results, "<br>"))
 	update_examine_panel(B)
 
-/mob/proc/mob_examine_selected(datum/act/request/A)
+/mob/proc/mob_examine_selected(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	mob_examine_stage(TRUE, A.answer.value)
 
 /datum/prompt/choice/mob_examine_selection
+	value = null //: /mob|null
 	question = "What would you like to examine?"
 	title = "Examine"
 	timeout = 0

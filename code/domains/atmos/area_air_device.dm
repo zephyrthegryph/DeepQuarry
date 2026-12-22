@@ -19,7 +19,7 @@
 /// How far the first status report of a map-loaded device is spread.
 #define AREA_AIR_REPORT_SPREAD (8 SECONDS)
 
-CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area_air_device, key = NONE, kind = null, commands = null, status_proc = null, tag_var = "id_tag", frequency_var = "frequency")
+CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area_air_device, key = NONE, kind /*: text|null */ = null, commands /*: list(text = text)|null */ = null, status_proc /*: text|null */ = null, tag_var /*: text */ = "id_tag", frequency_var /*: text */ = "frequency")
 
 /datum/capability/lib/area_air_device
 	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
@@ -33,11 +33,11 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 		on_change(frequency_var, ANY, then(CAP_PROC(frequency_changed))))
 
 /// The holder's tag was set: the area's entries move from the tag it was registered under.
-/datum/capability/lib/area_air_device/proc/tag_changed(datum/act/A)
+/datum/capability/lib/area_air_device/proc/tag_changed(datum/act/A) as null
 	area_air_rekey(A.holder)
 
 /// The holder's frequency was set: it retunes.
-/datum/capability/lib/area_air_device/proc/frequency_changed(datum/act/A)
+/datum/capability/lib/area_air_device/proc/frequency_changed(datum/act/A) as null
 	area_air_tune(A.holder)
 
 /// What a device keeps of its place: the area it registered in and its radio filters.
@@ -67,7 +67,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	return act ? activation_data(act) : null
 
 /// Registers `holder` in area `A` under its tag; the area names it.
-/proc/area_air_join(obj/holder, area/A)
+/proc/area_air_join(obj/holder, area/A) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
@@ -80,7 +80,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	holder.name = A.air_device_register(def.kind, data.device_tag)
 
 /// Takes `holder` out of its area's lists.
-/proc/area_air_leave(obj/holder)
+/proc/area_air_leave(obj/holder) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder, FALSE) // leaving never makes the record: a holder destroyed before it joined has none
 	if(!def || !data?.area)
@@ -89,7 +89,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	data.area = null
 
 /// The holder's tag changed (its setter): its area's name and status for it move to the new tag.
-/proc/area_air_rekey(obj/holder)
+/proc/area_air_rekey(obj/holder) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
@@ -104,7 +104,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 /// Tunes `holder` to the frequency its var holds: on the air alarms' frequency it hears and answers only its own area.
 /// `spread`: the first status report is spread over AREA_AIR_REPORT_SPREAD (map load: every vent and scrubber of the station would
 /// otherwise report in the same tick and hold the kernel at its budget for seconds after start).
-/proc/area_air_tune(obj/holder, spread = FALSE as num)
+/proc/area_air_tune(obj/holder, spread = FALSE as num) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(!def || !data)
@@ -118,7 +118,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	area_air_status_soon(holder, spread)
 
 /// A radio packet reached `holder`: a command addressed to its tag runs the holder's handlers, in the table's order, then the device reports.
-/proc/area_air_receive(obj/machinery/holder, datum/signal/signal)
+/proc/area_air_receive(obj/machinery/holder, datum/signal/signal) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	if(!def || !signal)
 		return
@@ -137,15 +137,15 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	area_air_status_soon(holder)
 
 /// The device's status fields: its `status_proc`'s answer, or none.
-/datum/capability/lib/area_air_device/proc/status_fields(obj/holder)
+/datum/capability/lib/area_air_device/proc/status_fields(obj/holder) as /list /*returns: list(text = json)*/
 	return status_proc ? holder_call(holder, status_proc) : list() // `status_proc`: a callback field
 
 /// The device reports its status in 0.2 seconds (a burst of commands answers once); `spread`: at a random moment within AREA_AIR_REPORT_SPREAD.
-/proc/area_air_status_soon(obj/holder, spread = FALSE as num)
+/proc/area_air_status_soon(obj/holder, spread = FALSE as num) as null
 	after(holder, 0.2 SECONDS + (spread ? rand(0, AREA_AIR_REPORT_SPREAD) : 0), GLOBAL_PROC_REF(area_air_report), key = "area_air_status", with = list(holder))
 
 /// The device reports its status: the area keeps it for the alarms' windows, and it goes out on the radio.
-/proc/area_air_report(obj/machinery/holder)
+/proc/area_air_report(obj/machinery/holder) as null
 	var/datum/capability/lib/area_air_device/def = cap_of(holder, CAP_AREA_AIR_DEVICE)
 	var/datum/cap_data/area_air_device/data = area_air_data(holder)
 	if(QDELETED(holder) || !def || !data)
@@ -173,29 +173,29 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 
 /area
 	/// The air devices of each kind (AREA_AIR_VENT, AREA_AIR_SCRUBBER) the area knows: tag -> name. Lazy: most areas have none.
-	var/list/air_vent_names
-	var/list/air_scrub_names
+	var/list/air_vent_names //: list(text = text)
+	var/list/air_scrub_names //: list(text = text)
 	/// Their last status: tag -> the /datum/air_device_status the area owns (the packet's fields and when they came).
-	var/list/air_vent_info
-	var/list/air_scrub_info
+	var/list/air_vent_info //: list(text = list(json))
+	var/list/air_scrub_info //: list(text = list(json))
 	/// The last number given to a device of each kind (kind -> number): names are numbered from it and never reused.
-	var/list/air_device_serials
+	var/list/air_device_serials //: list(text = num)
 	/// The area's key on the air alarms' radio (its filters): made once.
 	var/tmp/air_uid_text as text|null
 
 /// What an area keeps of one device's last status report: the packet's fields, and when they came.
 /datum/air_device_status
-	var/list/fields
+	var/list/fields //: list(text = json)
 	var/reported_at = 0 as num
 
 /// The area's key on the air alarms' radio.
-/area/proc/air_uid()
+/area/proc/air_uid() as text
 	if(!air_uid_text)
 		air_uid_text = "[handle_text(handle_of(src))]"
 	return air_uid_text
 
 /// What a device of `kind` is called in the area's names ("Vent Pump", "Air Scrubber").
-/proc/area_air_kind_label(kind)
+/proc/area_air_kind_label(kind as text) as text
 	switch(kind)
 		if(AREA_AIR_VENT)
 			return "Vent Pump"
@@ -204,15 +204,15 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	return "Air Device"
 
 /// The names of the devices of `kind`: tag -> name.
-/area/proc/air_device_names(kind)
+/area/proc/air_device_names(kind as text) as /list /*returns: list(text = text)*/
 	return kind == AREA_AIR_SCRUBBER ? air_scrub_names : air_vent_names
 
 /// The last status of the devices of `kind`: tag -> fields.
-/area/proc/air_device_info(kind)
+/area/proc/air_device_info(kind as text) as /list /*returns: list(text = list(json))*/
 	return kind == AREA_AIR_SCRUBBER ? air_scrub_info : air_vent_info
 
 /// Registers the device `tag` of `kind` (once) and returns its name: the next number of its kind.
-/area/proc/air_device_register(kind, tag)
+/area/proc/air_device_register(kind as text, tag as text) as text
 	var/known = LAZYACCESS(air_device_names(kind), tag)
 	if(known)
 		return known
@@ -226,7 +226,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 	return name
 
 /// Forgets the device `tag` of `kind`.
-/area/proc/air_device_unregister(kind, tag)
+/area/proc/air_device_unregister(kind as text, tag as text) as null
 	var/datum/air_device_status/status = LAZYACCESS(air_device_info(kind), tag)
 	if(kind == AREA_AIR_SCRUBBER)
 		remove_air_scrub_names(tag)
@@ -238,7 +238,7 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 			rel_remove(src, nameof(air_vent_info), status)
 
 /// The device `old_tag` of `kind` is now `new_tag`: its name moves with it; its status waits for its next report.
-/area/proc/air_device_rekey(kind, old_tag, new_tag)
+/area/proc/air_device_rekey(kind as text, old_tag as text, new_tag as text) as null
 	var/name = LAZYACCESS(air_device_names(kind), old_tag)
 	air_device_unregister(kind, old_tag)
 	if(!name)
@@ -250,16 +250,23 @@ CAPABILITY_TYPE(area_air_device, CAP_AREA_AIR_DEVICE, /datum/capability/lib/area
 		set_air_vent_names_at(new_tag, name)
 
 /// Keeps the status the device `tag` of `kind` reported.
-/area/proc/air_device_report(kind, tag, list/fields)
+/area/proc/air_device_report(kind as text, tag as text, list/fields) as null
 	if(!LAZYACCESS(air_device_names(kind), tag))
 		return
-	var/datum/air_device_status/status = new
+	// The device and every listening alarm can report the same packet. The area
+	// owns one current reading per tag, including across subsequent updates.
+	var/datum/air_device_status/status = LAZYACCESS(air_device_info(kind), tag)
+	if(status)
+		status.fields = fields
+		STAMP(status, reported_at, CLOCK_WORLD)
+		return
+	status = new
 	status.fields = fields
 	STAMP(status, reported_at, CLOCK_WORLD)
 	rel_add(src, kind == AREA_AIR_SCRUBBER ? nameof(air_scrub_info) : nameof(air_vent_info), status, key = tag)
 
 /// The area was renamed from `oldtitle` to `title` (the blueprints): the names it keeps for its devices follow.
-/area/proc/air_devices_retitled(oldtitle, title)
+/area/proc/air_devices_retitled(oldtitle as text, title as text) as null
 	for(var/tag in air_vent_names)
 		set_air_vent_names_at(tag, replacetext(air_vent_names[tag], oldtitle, title))
 	for(var/tag in air_scrub_names)

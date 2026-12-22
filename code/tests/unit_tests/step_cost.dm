@@ -5,7 +5,7 @@
 // (gaze_view_set, what the client's eye does every step), which is what makes the footstep audible and the lighting and draws near.
 
 /// The costliest procs of the profile since the last clear, `count` of them by self time, as one log line each with calls a step.
-/datum/unit_test/proc/step_profile_log(label, steps, count = 40, key = "self")
+/datum/unit_test/proc/step_profile_log(label as text, steps as num, count = 40 as num, key = "self" as text) as null
 	var/text = world.Profile(PROFILE_REFRESH, format = "json")
 	if(!istext(text))
 		log_test("STEP_COST [label]: no profile text ([text])")
@@ -31,7 +31,7 @@
 		log_test("STEP_COST [label] by [key] #[i] [row["name"]]: self [round(text2num("[row["self"]]") * 1000 / steps, 0.001)] ms/step, total [round(text2num("[row["total"]]") * 1000 / steps, 0.001)] ms/step, [round(text2num("[row["calls"]]") / steps, 0.01)] calls/step")
 
 /// Walks `steps` steps (back and forth along a row) measuring each, returns list(ms per step, parts summed, moved).
-/datum/unit_test/proc/step_walk(mob/living/carbon/human/H, steps, turf/viewer_token_turf = null)
+/datum/unit_test/proc/step_walk(mob/living/carbon/human/H, steps as num, turf/viewer_token_turf = null) as /list
 	var/list/sum = new /list(MOVE_COST_PART_COUNT)
 	for(var/part in 1 to MOVE_COST_PART_COUNT)
 		sum[part] = 0

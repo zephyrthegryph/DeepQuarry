@@ -1,6 +1,6 @@
 // Areas.dm
 
-GLOBAL_LIST_EMPTY(areas_by_type)
+GLOBAL_LIST_EMPTY(areas_by_type) //: list(path = /area)
 
 /area
 	var/fire = 0 as num
@@ -33,21 +33,21 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	var/oneoff_light = 0 as num
 	var/oneoff_environ = 0 as num
 
-	var/music = null
+	var/music = null //: text|/sound|null
 	var/has_gravity = TRUE as num // Don't check this var directly; use get_gravity() instead
 	var/obj/machinery/power/apc/apc = null
 	/// The APC runs night-shift lighting (derived from it; the lights read it).
 	var/lights_nightshift = FALSE as num
 	/// The APC switched emergency lighting off (derived from it; the lights read it).
 	var/lights_emergency_off = FALSE as num
-	var/list/all_doors = null		//Added by Strumpetplaya - Alarm Change - Contains a list of doors adjacent to this area
+	var/list/all_doors = null /* Added by Strumpetplaya - Alarm Change - Contains a list of doors adjacent to this area */ //: list(/obj/machinery/door/firedoor)
 	var/firedoors_closed = 0 as num
 	var/arfgs_active = 0 as num
-	var/list/ambience
-	var/list/forced_ambience = null
+	var/list/ambience //: list(/file)
+	var/list/forced_ambience = null //: list(/file)
 	var/sound_env = STANDARD_STATION as num
-	var/base_turf //The base turf type of the area, which can be used to override the z-level's base turf
-	VAR_PROTECTED/color_grading = null // Color blending for clients that enter this area
+	var/base_turf /* The base turf type of the area, which can be used to override the z-level's base turf */ //: path|null
+	VAR_PROTECTED/color_grading = null /* Color blending for clients that enter this area */ //: list(num)|text|null
 
 /area/New()
 	// Used by the maploader, this must be done in New, not init
@@ -60,17 +60,17 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	// Dynamically created areas must not remain pinned by the type lookup after
 	// their turfs have been reassigned during map teardown.
 	if(GLOB.areas_by_type[type] == src)
-		GLOB.areas_by_type -= type
+		GLOB.areas_by_type?.Remove(type)
 
 /// An area with dynamic lighting is dark of its own (a setup() hook, once its init chain has returned).
-/area/proc/set_ambient_luminosity()
+/area/proc/set_ambient_luminosity() as null
 	luminosity = !(dynamic_lighting)
 	if(SSlighting.is_initialized())
 		set_client_visible_shown(TRUE) // an area made after boot joins the visibility plane (client_glow_whites_set() shows the boot's)
 
 /// An area's pass after the map load: its power state and spoiler cover, once its machines exist (area_after_init() is extended by the
 /// away-mission spawns and the turf initializers).
-/area/proc/area_after_init(datum/act/timer/A)
+/area/proc/area_after_init(datum/act/timer/A) as num
 	if(!requires_power || !apc)
 		set_channels(FALSE, FALSE, FALSE, notify = FALSE)
 	power_change()		// all machines set to current power level, also updates lighting icon
@@ -79,12 +79,12 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 /// a turf's area is the engine's own area membership, so this is a raw
 /// contents write by design. Callers still run their own lighting/power
 /// follow-up (ChangeArea(), or turf.change_area()).
-/turf/proc/assign_area(area/A)
+/turf/proc/assign_area(area/A) as null
 	A.contents += src // ALLOW(containment): area membership of a turf, not containment
 
 // Changes the area of T to A. Do not do this manually.
 // Area is expected to be a non-null instance.
-/proc/ChangeArea(turf/T, area/A)
+/proc/ChangeArea(turf/T, area/A) as null
 	if(!istype(A))
 		CRASH("Area change attempt failed: invalid area supplied.")
 	var/area/old_area = get_area(T)
@@ -105,16 +105,16 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	for(var/obj/machinery/M in turf_contents_of_type(T, /obj/machinery))
 		M.area_changed(old_area, A)
 
-/area/proc/get_contents()
+/area/proc/get_contents() as /list /*returns: list(/atom)*/
 	return contents
 
-/area/proc/get_cameras()
-	var/list/cameras = list()
+/area/proc/get_cameras() as /list /*returns: list(/obj/machinery/camera)*/
+	var/list/cameras /*: list(/obj/machinery/camera) */ = list()
 	for (var/obj/machinery/camera/C in area_contents_of_type(src, /obj/machinery/camera))
 		cameras += C
 	return cameras
 
-/area/proc/atmosalert(danger_level as num, alarm_source)
+/area/proc/atmosalert(danger_level as num, alarm_source /*: /atom */) as num
 	// original used /obj/machinery/alarm (ZAS air alarm). LINDA's
 	// air alarm is /tg/-vendored in code/atmospherics/machinery/air_alarm/
 	// but not yet wired into the build. Until that lands, the proc behaves as a
@@ -136,24 +136,24 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	return 0
 
 // Either close or open firedoors and arfgs depending on current alert statuses
-/area/proc/firedoors_update()
+/area/proc/firedoors_update() as null
 	if(fire || party || atmosalm)
 		firedoors_close()
 		arfgs_activate()
 		if(fire)
-			for(var/obj/machinery/light/L in area_contents_of_type(src, /obj/machinery/light))
+			for(var/obj/machinery/light/L in lights_here())
 				L.set_alert_fire()
 		else if(atmosalm)
-			for(var/obj/machinery/light/L in area_contents_of_type(src, /obj/machinery/light))
+			for(var/obj/machinery/light/L in lights_here())
 				L.set_alert_atmos()
 	else
 		firedoors_open()
 		arfgs_deactivate()
-		for(var/obj/machinery/light/L in area_contents_of_type(src, /obj/machinery/light))
+		for(var/obj/machinery/light/L in lights_here())
 			L.reset_alert()
 
 // Close all firedoors in the area
-/area/proc/firedoors_close()
+/area/proc/firedoors_close() as null
 	if(!firedoors_closed)
 		set_firedoors_closed(TRUE)
 		if(!all_doors)
@@ -166,7 +166,7 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 					E.close()
 
 // Open all firedoors in the area
-/area/proc/firedoors_open()
+/area/proc/firedoors_open() as null
 	if(firedoors_closed)
 		set_firedoors_closed(FALSE)
 		if(!all_doors)
@@ -182,39 +182,39 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 // Without LINDA replacement these procs neutered; the area-level toggle still
 // runs but with no machinery to drive. Re-implement against LINDA's air alarm
 // system once that's wired.
-/area/proc/arfgs_activate()
+/area/proc/arfgs_activate() as null
 	arfgs_active = TRUE
 
-/area/proc/arfgs_deactivate()
+/area/proc/arfgs_deactivate() as null
 	arfgs_active = FALSE
 
-/area/proc/fire_alert()
+/area/proc/fire_alert() as null
 	if(!fire)
 		set_fire(1)	//used for firedoor checks
 		firedoors_update()
 
-/area/proc/fire_reset()
+/area/proc/fire_reset() as null
 	if (fire)
 		set_fire(0)	//used for firedoor checks
 		firedoors_update()
 
-/area/proc/readyalert()
+/area/proc/readyalert() as null
 	if(!eject)
 		set_eject(1)
 	return
 
-/area/proc/readyreset()
+/area/proc/readyreset() as null
 	if(eject)
 		set_eject(0)
 	return
 
-/area/proc/partyalert()
+/area/proc/partyalert() as null
 	if (!( party ))
 		set_party(1)
 		firedoors_update()
 	return
 
-/area/proc/partyreset()
+/area/proc/partyreset() as null
 	if (party)
 		set_party(0)
 		firedoors_update()
@@ -240,6 +240,10 @@ GLOBAL_LIST_EMPTY(areas_by_type)
 	look.overlay(look_cached_image("spoiler_obfuscation", 'icons/misc/static.dmi', null, null, PLANE_MESONS), when = flag_check(AREA_NO_SPOILERS))
 	// Client lighting: an area outside dynamic lighting stays bright over the lighting plane's black base (client_lighting_screen.dm).
 	look.overlay(client_glow_area_white(src))
+	// The open sky shares one spread source per area. The visibility plane
+	// clips it before bloom, just like a lit floor beside an opaque wall.
+	if(client_glow_white_plane && istype(src, /area/space) && SSskybox.starlight_value() > 0)
+		look.overlay(CACHED_FAST(client_glow_white_tiles, "[PLANE_CLIENT_SPREAD]"))
 	look.overlay(client_visible_tile(), when = client_visible_shown) // the turfs this client sees, for the wall spread's cut (client_lighting_screen.dm)
 
 
@@ -249,7 +253,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 /// The one writer of the area's channel state (is each channel energized): its APC, an event that darkens the area, the area's own setup. The
 /// vars are tracked: every machine's has_power reads them (generated deps), so a flip reaches the machines through that stat's on_change hook,
 /// and `notify` publishes the area's own observer_apc notice. Returns TRUE when a channel flipped.
-/area/proc/set_channels(equip_on, light_on, environ_on, notify = TRUE as num)
+/area/proc/set_channels(equip_on as num, light_on as num, environ_on as num, notify = TRUE as num) as num
 	var/flipped = FALSE
 	draw_hop_batch_begin() // the draws that read the channels through the area hop: one walk of the area for all three
 	if(set_power_equip(!!equip_on))
@@ -263,7 +267,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 		PUBLISH(src, observer_apc)
 	return flipped
 
-/area/proc/powered(chan)		// return true if the area has power to given channel
+/area/proc/powered(chan as num) as num		// return true if the area has power to given channel
 
 	if(!requires_power)
 		return 1
@@ -280,21 +284,21 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	return 0
 
 /// Whether one channel is energized, each reading only its own var (a machine's has_power depends on its channel alone).
-/area/proc/equip_powered()
+/area/proc/equip_powered() as num
 	if(!requires_power)
 		return 1
 	if(always_unpowered)
 		return 0
 	return power_equip
 
-/area/proc/light_powered()
+/area/proc/light_powered() as num
 	if(!requires_power)
 		return 1
 	if(always_unpowered)
 		return 0
 	return power_light
 
-/area/proc/environ_powered()
+/area/proc/environ_powered() as num
 	if(!requires_power)
 		return 1
 	if(always_unpowered)
@@ -303,18 +307,18 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 /// The machines standing in this area: the other end of their power_area relation. Each contributes its draw to the demand stats, and its
 /// has_power reads this area's channels.
-/area/var/list/power_machines
+/area/var/list/power_machines //: list(/obj/machinery)
 
 /// Every machine in the area re-reads its power now (power_change(): it acts only on a flip). Not the path of a channel change, which reaches
 /// the machines through their has_power stat (its on_change hook); this is the area's first sync after the map load and a light switch's use
 /// (a light's own power reads the switch).
-/area/proc/power_change()
+/area/proc/power_change() as null
 	for(var/obj/machinery/M as anything in power_machines)
 		M.power_change()
 
 /// Watts the area's machines ask of `chan` (the standing draw, the sum of their contributions) plus the one-off draws booked since the last
 /// power step. `include_static` FALSE leaves the standing draw out.
-/area/proc/usage(chan, include_static = TRUE as num)
+/area/proc/usage(chan as num, include_static = TRUE as num) as num
 	var/used = 0
 	switch(chan)
 		if(LIGHT)
@@ -328,7 +332,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	return used
 
 /// The standing draw of the area's machines on `chan`: the area's demand stat, the sum of every machine's contribution.
-/area/proc/demand(chan)
+/area/proc/demand(chan as num) as num
 	switch(chan)
 		if(LIGHT)
 			return stat_value(src, STAT_DEMAND_LIGHT)
@@ -340,7 +344,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 // Helper for APCs; will generally be called every tick.
 // Use this for a one-time power draw from the area, typically for non-machines.
-/area/proc/use_power_oneoff(amount as num, chan)
+/area/proc/use_power_oneoff(amount as num, chan as num) as num
 	switch(chan)
 		if(EQUIP)
 			oneoff_equip += amount
@@ -353,8 +357,8 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	return amount
 
 /// The lights standing in the area (a copy; the fixtures are among the machines that name it as their power_area).
-/area/proc/lights_here()
-	var/list/found = list()
+/area/proc/lights_here() as /list /*returns: list(/obj/machinery/light)*/
+	var/list/found /*: list(/obj/machinery/light) */ = list()
 	for(var/obj/machinery/light/L in power_machines)
 		found += L
 	return found
@@ -369,7 +373,12 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 		SSshuttles.area_entered(src, AM)
 
 	var/mob/M = AM
-	if(!ismob(M) || !M.ckey)
+	if(!ismob(M))
+		return
+	if(!M.ckey)
+		// A mob with no player still records where it is: a body that kept naming the area it was made in held that
+		// area after it was deleted (a generated station's dock), and read gravity from the wrong place.
+		M.set_lastarea(src)
 		return
 
 	if(!isliving(M))
@@ -395,7 +404,9 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 	if(L.client && L.client.color != get_color_tint()) // Try to check if we should bother changing before doing blending
 		L.update_client_color()
 
-/area/proc/play_ambience(mob/living/L, initial = TRUE as num)
+/area/proc/play_ambience(mob/living/L, initial = TRUE as num) as null
+	if(!L?.client)
+		return
 	// Ambience goes down here -- make sure to list each area seperately for ease of adding things in later, thanks! Note: areas adjacent to each other should have the same sounds to prevent cutoff when possible.- LastyScratch
 	var/volume_mod = L.get_preference_volume_channel(VOLUME_CHANNEL_AMBIENCE)
 
@@ -423,7 +434,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			L << sound(sound, repeat = 0, wait = 0, volume = 50 * volume_mod, channel = CHANNEL_AMBIENCE)
 			COOLDOWN_START(L.client, ambience_cooldown, 1 MINUTE)
 
-/area/proc/gravitychange(gravitystate = 0 as num)
+/area/proc/gravitychange(gravitystate = 0 as num) as null
 	src.has_gravity = gravitystate
 
 	for(var/mob/M in area_contents_of_type(src, /mob))
@@ -433,7 +444,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 		M.update_gravity(get_gravity())
 		PUBLISH_CHANGE(M, MOB_KEY_GROUND)
 
-/area/proc/thunk(mob)
+/area/proc/thunk(mob /*: /mob */) as null
 	if(istype(get_turf(mob), /turf/space)) // Can't fall onto nothing.
 		return
 
@@ -462,7 +473,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 			play_sfx(H, SFX_EFFECTS_TABLEHEADSMASH)
 		play_sfx(mob, SFX_BODYFALL)
 
-/area/proc/prison_break(break_lights = TRUE as num, open_doors = TRUE as num, open_blast_doors = FALSE as num) //set blast doors to FALSE
+/area/proc/prison_break(break_lights = TRUE as num, open_doors = TRUE as num, open_blast_doors = FALSE as num) as null //set blast doors to FALSE
 	var/obj/machinery/power/apc/theAPC = get_apc()
 	if(theAPC && theAPC.operating)
 		if(break_lights)
@@ -483,7 +494,7 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 /area/space/get_gravity()
 	return 0
 
-/proc/get_gravity(atom/AT, turf/T)
+/proc/get_gravity(atom/AT, turf/T) as num
 	if(!T)
 		T = get_turf(AT)
 	var/area/A = get_area(T)
@@ -491,10 +502,10 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 		return 1
 	return 0
 
-/area/proc/shuttle_arrived()
+/area/proc/shuttle_arrived() as num
 	return TRUE
 
-/area/proc/shuttle_departed()
+/area/proc/shuttle_departed() as num
 	return TRUE
 
 /area/AllowDrop()
@@ -505,16 +516,16 @@ ACTION(observer_apc, FIXED, notice = /datum/notice/observer_apc)
 
 /*Adding a wizard area teleport list because motherfucking lag -- Urist*/
 /*I am far too lazy to make it a proper list of areas so I'll just make it run the usual telepot routine at the start of the game*/
-GLOBAL_LIST_EMPTY(teleportlocs)
+GLOBAL_LIST_EMPTY(teleportlocs) //: list(text = /area)
 
-GLOBAL_LIST_EMPTY(ghostteleportlocs)
+GLOBAL_LIST_EMPTY(ghostteleportlocs) //: list(text = /area)
 
-/area/proc/get_name()
+/area/proc/get_name() as text
 	if(flag_check(AREA_SECRET_NAME))
 		return "Unknown Area"
 	return name
 
-/area/proc/set_flags(value as num)
+/area/proc/set_flags(value as num) as num
 	if(TRACKED_UNCHANGED(flags, value))
 		return FALSE
 	flags = value
@@ -522,12 +533,12 @@ GLOBAL_LIST_EMPTY(ghostteleportlocs)
 	return TRUE
 SETTER(/area, flags)
 
-/area/proc/flag_check(flag, match_all = FALSE as num)
+/area/proc/flag_check(flag as num, match_all = FALSE as num) as num
 	if(match_all)
 		return (flags & flag) == flag
 	return flags & flag
 
-/area/proc/check_phase_shift(mob/living/ourmob)
+/area/proc/check_phase_shift(mob/living/ourmob) as null
 	if(!flag_check(AREA_BLOCK_PHASE_SHIFT) || !ourmob.is_incorporeal())
 		return
 	if(!isliving(ourmob))
@@ -538,7 +549,7 @@ SETTER(/area, flags)
 	if(SK && SK.in_phase)
 		SK.attack_dephase(ourmob.loc, src)
 
-/area/proc/isAlwaysIndoors()
+/area/proc/isAlwaysIndoors() as num
 	return FALSE
 
 /area/shuttle/isAlwaysIndoors()
@@ -548,29 +559,29 @@ SETTER(/area, flags)
 	return TRUE
 
 /// Gets a hex color value for blending with a player's client.color. Allows for primitive color grading per area.
-/area/proc/get_color_tint()
+/area/proc/get_color_tint() /*returns: text|list(num)*/
 	SHOULD_CALL_PARENT(TRUE)
 	return color_grading
 
 
 // === merged from areas_vr.dm during hard-fork de-suffix (verified no override-order change) ===
 /area
-	var/enter_message
-	var/exit_message
-	var/ceiling_type
+	var/enter_message //: text|null
+	var/exit_message //: text|null
+	var/ceiling_type //: path|null
 
 	// Size of the area in open turfs, only calculated for indoors areas.
 	var/areasize = 0 as num
 
 	var/no_comms = FALSE as num	//When true, blocks radios from working in the area
 
-/area/Exited(atom/movable/AM, newLoc)
+/area/Exited(atom/movable/AM, newLoc /*: /atom */)
 	. = ..()
 	if(exit_message && isliving(AM))
 		to_chat(AM, exit_message)
 
 /// The open turfs above an area with a ceiling_type become that ceiling (a setup() hook, once its init chain has returned).
-/area/proc/apply_ceiling()
+/area/proc/apply_ceiling() as null
 	if(!ceiling_type)
 		return
 	for(var/turf/T in contents)
@@ -587,7 +598,7 @@ SETTER(/area, flags)
  * Sets the area name, sets all status var's to false and adds the area to the sorted area list
  * //NOTE: Virgo does not have a sorted area list.
  */
-/area/proc/setup(a_name)
+/area/proc/setup(a_name as text) as null
 	name = a_name
 	set_channels(FALSE, FALSE, FALSE, notify = FALSE)
 	set_always_unpowered(FALSE)
@@ -600,7 +611,7 @@ SETTER(/area, flags)
 	for(var/turf/simulated/floor/T in contents)
 		areasize++
 
-/proc/rename_area(a, new_name)
+/proc/rename_area(a /*: /atom */, new_name as text) as num
 	var/area/A = get_area(a)
 	var/prevname = "[A.name]"
 	set_area_machinery(A, new_name, prevname)
@@ -608,7 +619,7 @@ SETTER(/area, flags)
 	A.update_areasize()
 	return TRUE
 
-/area/proc/power_check()
+/area/proc/power_check() as null
 	if(!requires_power || !apc)
 		set_channels(FALSE, FALSE, FALSE, notify = FALSE)
 	power_change()		// all machines set to current power level, also updates lighting icon
@@ -630,11 +641,11 @@ CAPABILITIES(/area)
 	owns_many(nameof(air_vent_info), /datum/air_device_status)
 	owns_many(nameof(air_scrub_info), /datum/air_device_status)
 
-/area/proc/apc_changed(datum/act/A)
+/area/proc/apc_changed(datum/act/A) as null
 	power_loads_changed()
 
 /// What the area's machines ask of a channel changed: its APC takes the new load at the next power step.
-/area/proc/demand_changed(datum/act/A)
+/area/proc/demand_changed(datum/act/A) as null
 	power_loads_changed()
 
 /hook/startup/proc/setupTeleportLocs() as num
@@ -643,7 +654,7 @@ CAPABILITIES(/area)
 		if(GLOB.teleportlocs.Find(AR.name)) continue
 		var/turf/picked = pick(get_area_turfs(AR.type))
 		if (picked.z in using_map.station_levels)
-			GLOB.teleportlocs += AR.name
+			LAZYADD(GLOB.teleportlocs, AR.name)
 			GLOB.teleportlocs[AR.name] = AR
 
 	GLOB.teleportlocs = sortAssoc(GLOB.teleportlocs)
@@ -654,11 +665,11 @@ CAPABILITIES(/area)
 	for(var/area/AR in world)
 		if(GLOB.ghostteleportlocs.Find(AR.name)) continue
 		if(istype(AR, /area/aisat) || istype(AR, /area/derelict) || istype(AR, /area/tdome) || istype(AR, /area/shuttle/specops/centcom))
-			GLOB.ghostteleportlocs += AR.name
+			LAZYADD(GLOB.ghostteleportlocs, AR.name)
 			GLOB.ghostteleportlocs[AR.name] = AR
 		var/turf/picked = pick(get_area_turfs(AR.type))
 		if (picked.z in using_map.player_levels)
-			GLOB.ghostteleportlocs += AR.name
+			LAZYADD(GLOB.ghostteleportlocs, AR.name)
 			GLOB.ghostteleportlocs[AR.name] = AR
 
 	GLOB.ghostteleportlocs = sortAssoc(GLOB.ghostteleportlocs)

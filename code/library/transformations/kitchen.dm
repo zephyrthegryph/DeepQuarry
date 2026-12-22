@@ -15,17 +15,17 @@
 // make_food(container) to change what is made (call ..() to make the result, then fix up what it returns).
 
 /// The kitchen rules by appliance type (the exact bitfield a machine declares), in the order they are tried. Built on first use.
-GLOBAL_ALIST_EMPTY(cooking_by_appliance)
+GLOBAL_ALIST_EMPTY(cooking_by_appliance) //: alist(num = list(/datum/xform))
 
 /// The kitchen rules of one appliance type. The list is shared: read it, never write it.
-/proc/cooking_rules_for(appliancetype) as /list
+/proc/cooking_rules_for(appliancetype as num) as /list /*returns: list(/datum/xform)*/
 	if(!length(GLOB.cooking_by_appliance))
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
 			LAZYADD(GLOB.cooking_by_appliance[rule.cooks_in], rule)
 	return GLOB.cooking_by_appliance[appliancetype]
 
 /// Every appliance type some recipe is made in.
-/proc/cooking_appliances()
+/proc/cooking_appliances() as /list /*returns: list(num)*/
 	cooking_rules_for(MICROWAVE)
 	var/list/appliances = list()
 	for(var/appliance, rules in GLOB.cooking_by_appliance)
@@ -33,13 +33,13 @@ GLOBAL_ALIST_EMPTY(cooking_by_appliance)
 	return appliances
 
 /// The things a machine can be offered: every item type some recipe lists, plus the few the machines always take. Built on first use.
-GLOBAL_LIST(acceptable_items)
+GLOBAL_LIST(acceptable_items) //: list(path|text)
 /// The reagents some recipe lists. Built on first use.
-GLOBAL_LIST(acceptable_reagents)
+GLOBAL_LIST(acceptable_reagents) //: list(text)
 
-/proc/kitchen_acceptable_items() as /list
+/proc/kitchen_acceptable_items() as /list /*returns: list(path|text)*/
 	if(!GLOB.acceptable_items)
-		var/list/acceptable = list()
+		var/list/acceptable /*: list(path|text) */ = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
 			for(var/item in rule.cook_items)
 				acceptable |= item
@@ -50,9 +50,9 @@ GLOBAL_LIST(acceptable_reagents)
 		GLOB.acceptable_items = acceptable
 	return GLOB.acceptable_items
 
-/proc/kitchen_acceptable_reagents() as /list
+/proc/kitchen_acceptable_reagents() as /list /*returns: list(text)*/
 	if(!GLOB.acceptable_reagents)
-		var/list/acceptable = list()
+		var/list/acceptable /*: list(text) */ = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_CONTENTS, REGIME_COOKING))
 			for(var/reagent in rule.reagent_takes)
 				acceptable |= reagent
@@ -66,21 +66,21 @@ CAPABILITIES(/transformation/kitchen)
 	transformation(medium = MEDIUM_CONTENTS, regime = REGIME_COOKING, cooks_in = MICROWAVE, cook_time = 10 SECONDS, mix = RECIPE_REAGENT_MAX)
 
 /// Called before a machine starts its delays and cooking.
-/transformation/kitchen/proc/before_cook(obj/container)
+/transformation/kitchen/proc/before_cook(obj/container) as null
 	return
 
 /// Called when the machine has finished.
-/transformation/kitchen/proc/after_cook(obj/container)
+/transformation/kitchen/proc/after_cook(obj/container) as null
 	return
 
 /// Makes the result inside `container` and returns the list of what was made. Override to change what is made.
-/transformation/kitchen/proc/make_food(obj/container as obj)
+/transformation/kitchen/proc/make_food(obj/container as obj) as /list /*returns: list(/obj/item)*/
 	var/datum/xform/rule = xform_of(type)
 	return rule.cook(container)
 
 /// The recipe that fits `container` best among those of `appliancetype`, or null. With `exact`, extraneous ingredients fail a recipe; without, they are ignored.
 /// In both cases the full set of required ingredients is still needed.
-/proc/cooking_select(appliancetype, obj/container, exact) as /datum/xform
+/proc/cooking_select(appliancetype as num, obj/container, exact as num) as /datum/xform
 	var/highest_count = 0
 	var/count = 0
 	for(var/datum/xform/rule as anything in cooking_rules_for(appliancetype))
@@ -117,7 +117,7 @@ CAPABILITIES(/transformation/kitchen)
 
 	. = TRUE
 	if(fruit_takes && fruit_takes.len)
-		var/list/checklist = list()
+		var/list/checklist /*: list(text = num) */ = list()
 		// You should trust Copy().
 		checklist = fruit_takes.Copy()
 		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(container))
@@ -140,7 +140,7 @@ CAPABILITIES(/transformation/kitchen)
 
 	. = TRUE
 	if(cook_items && cook_items.len)
-		var/list/checklist = list()
+		var/list/checklist /*: list(path /obj/item|text) */ = list()
 		checklist = cook_items.Copy() // You should really trust Copy
 		if(istype(container, /obj/machinery))
 			var/obj/machinery/machine = container
@@ -193,7 +193,7 @@ CAPABILITIES(/transformation/kitchen)
 	return FALSE
 
 // This proc is called under the assumption that the container has already been checked and found to contain the necessary ingredients
-/datum/xform/proc/cook(obj/container as obj)
+/datum/xform/proc/cook(obj/container as obj) as /list /*returns: list(/obj)*/
 	if(!result)
 		log_runtime(EXCEPTION(span_danger("Recipe [rule_type] is defined without a result, please bug report this.")))
 		if(istype(container, /obj/machinery/microwave))
@@ -232,7 +232,7 @@ CAPABILITIES(/transformation/kitchen)
 
 	//Find fruits
 	if (fruit_takes && fruit_takes.len)
-		var/list/checklist = list()
+		var/list/checklist /*: list(text = num) */ = list()
 		checklist = fruit_takes.Copy()
 
 		for(var/obj/item/reagent_containers/food/snacks/grown/G in contents_of(container))
@@ -265,7 +265,7 @@ CAPABILITIES(/transformation/kitchen)
 	the single-result's reagents
 	*/
 	var/datum/reagents/holder = new/datum/reagents(10000000000)
-	var/list/results = list()
+	var/list/results /*: list(/obj) */ = list()
 	while (tally < result_amount)
 		var/obj/result_obj = new result(container)
 		results.Add(result_obj)

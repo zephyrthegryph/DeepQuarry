@@ -16,7 +16,7 @@
 
 /obj/item/reagent_containers/food/drinks/bottle/on_reagent_change() return // To suppress price updating. Bottles have their own price tags.
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/prepare_glass_bottle()
+/obj/item/reagent_containers/food/drinks/bottle/proc/prepare_glass_bottle() as null
 	if(isGlass)
 		set_unacidable(TRUE)
 		set_drop_sound(SFX_ITEMS_DROP_BOTTLE)
@@ -24,7 +24,7 @@
 
 
 //when thrown on impact, bottles smash and spill their contents
-/obj/item/reagent_containers/food/drinks/bottle/throw_at(atom/target, range, speed, mob/thrower, spin = TRUE, then = null, datum/then_owner = null, list/then_with = null)
+/obj/item/reagent_containers/food/drinks/bottle/throw_at(atom/target, range as num, speed as num, mob/thrower, spin = TRUE as num, then /*: /proc|text */ = null, datum/then_owner = null, list/then_with /*: list(/datum|num|text|path|list(json)) */ = null)
 	PROC_SLOT(then)
 	. = ..()
 	if(istype(thrower) && thrower.combat_mode)
@@ -35,7 +35,7 @@
 	..()
 
 	if(isGlass && violent_throw)
-		var/throw_dist = get_dist(movable_throw_source(src), loc)
+		var/throw_dist = exterior_dist(movable_throw_source(src), loc)
 		if(smash_check(throw_dist)) //not as reliable as smashing directly
 			if(reagents)
 				hit_atom.visible_message(span_notice("The contents of \the [src] splash all over [hit_atom]!"))
@@ -45,17 +45,17 @@
 	violent_throw = FALSE
 	STATE_REF_SET(src, movable_misc, throw_source, null)
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/smash_check(distance)
+/obj/item/reagent_containers/food/drinks/bottle/proc/smash_check(distance as num) as num
 	if(!isGlass || !smash_duration)
 		return 0
 
-	var/static/list/chance_table = list(100, 95, 90, 85, 75, 55, 35) //starting from distance 0
+	var/static/list/chance_table /*: list(num) */ = list(100, 95, 90, 85, 75, 55, 35) //starting from distance 0
 	var/idx = max(distance + 1, 1) //since list indices start at 1
 	if(idx > chance_table.len)
 		return 0
 	return prob(chance_table[idx])
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/smash(newloc, atom/against = null) as /obj/item/broken_bottle
+/obj/item/reagent_containers/food/drinks/bottle/proc/smash(newloc /*: /atom */, atom/against = null) as /obj/item/broken_bottle
 	if(ismob(loc))
 		var/mob/M = loc
 		M.drop_from_inventory(src)
@@ -83,15 +83,15 @@
 	return B
 
 /// The dense things next to the actor the bottle can be smashed on.
-/obj/item/reagent_containers/food/drinks/bottle/proc/smash_choices(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/bottle/proc/smash_choices(datum/act/op/A) as /list /*returns: list(/atom)*/
 	var/mob/user = A.actor
-	var/list/things_to_smash_on = list()
+	var/list/things_to_smash_on /*: list(/atom) */ = list()
 	for(var/atom/T in range (1, user))
 		if(T.density && user.Adjacent(T) && !istype(T, /mob))
 			things_to_smash_on += T
 	return things_to_smash_on
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/smash_bottle_effect(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/bottle/proc/smash_bottle_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/choice = A.step_value("target")
 	if(!choice)
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 	owns_one(nameof(rag), on_destroy = ON_DESTROY_SPILL)
 
 /// Old attackby. A decline falls to the drinks handling, as the old ..() did.
-/obj/item/reagent_containers/food/drinks/bottle/proc/bottle_item(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/bottle/proc/bottle_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!rag && istype(W, /obj/item/reagent_containers/glass/rag))
@@ -131,7 +131,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 	return OP_DECLINE
 
 /// Old attack_self: pull the rag out, else open the bottle (forced past special_handling).
-/obj/item/reagent_containers/food/drinks/bottle/proc/bottle_self(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/bottle/proc/bottle_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(rag)
 		remove_rag(user)
@@ -139,13 +139,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 		open(user)
 	return OP_OK
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/insert_rag(obj/item/reagent_containers/glass/rag/R, mob/user)
+/obj/item/reagent_containers/food/drinks/bottle/proc/insert_rag(obj/item/reagent_containers/glass/rag/R, mob/user) as null
 	if(!isGlass || rag) return
 	if(move_into(src, nameof(src.rag), R, user))
 		to_chat(user, span_notice("You stuff [R] into [src]."))
 		cap_key_set(src, REAGENT_CONTAINER_LID_OPEN, FALSE)
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/remove_rag(mob/user)
+/obj/item/reagent_containers/food/drinks/bottle/proc/remove_rag(mob/user) as null
 	if(!rag) return
 	user.put_in_hands(rag)
 	rel_take(src, nameof(rag))
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 	else
 		look.glow(GLOW_OFF)
 
-/obj/item/reagent_containers/food/drinks/bottle/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/reagent_containers/food/drinks/bottle/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	var/blocked = ..()
 
 	if(stance != I_HURT)
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle)
 	var/obj/item/broken_bottle/B = smash(target.loc, target)
 	user.put_in_active_hand(B)
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/spin_bottle_effect(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/bottle/proc/spin_bottle_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isobserver(user) || user.stat)
 		return OP_DECLINE
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/item/broken_bottle)
 	configure(item_thrown(force = 5))
 	configure(item_combat(force = 10, attack_verbs = list("stabbed", "slashed", "attacked"), sharp = TRUE, edge = FALSE))
 
-/obj/item/broken_bottle/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/broken_bottle/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	play_sfx(src, SFX_WEAPONS_BLADESLICE)
 	return ..()
 
@@ -764,7 +764,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/bottle/snaps)
 	configure(item_handling(center_x = 17, center_y = 3))
 	configure(reagents(add = list(REAGENT_ID_SNAPS = 100)))
 
-/obj/item/reagent_containers/food/drinks/bottle/proc/finish_spin(spin_rotation)
+/obj/item/reagent_containers/food/drinks/bottle/proc/finish_spin(spin_rotation) as null
 	STATE_SET(src, movable_misc, icon_rotation, spin_rotation)
 	update_transform()
 

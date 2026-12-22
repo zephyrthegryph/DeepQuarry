@@ -10,7 +10,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_MASSINDUSTRY
 	industrial_use = REFINERYEXPORT_REASON_MATSCI
 
-/datum/reagent/advmutationtoxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/advmutationtoxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(!pref_allowed(M, null, PREF_TRANSFORM))
 		return
 	if(ishuman(M))
@@ -18,7 +18,7 @@
 		if(H.species.name != "Promethean")
 			to_chat(M, span_danger("Your flesh rapidly mutates!"), type = MESSAGE_TYPE_WARNING)
 
-			var/list/backup_implants = list()
+			var/list/backup_implants /*: list(/obj/item/implant/backup) */ = list()
 			for(var/obj/item/organ/I in H.organs)
 				for(var/obj/item/implant/backup/BI in contents_of(I))
 					backup_implants += BI

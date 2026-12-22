@@ -3,7 +3,7 @@
 // frames, and by what ends up on the ground.
 
 /// A fresh expedition z-level and the number of loads and ChangeTurf calls so far, for the test to compare.
-/proc/firstload_paths_z()
+/proc/firstload_paths_z() as num
 	var/datum/map_template/expedition_site/template = new
 	. = template.load_new_z()
 	qdel(template)
@@ -111,11 +111,11 @@ CAPABILITIES(/obj/effect/fixture_nested_place_marker)
 /// The turfs the nested builder placed, for the test to read.
 GLOBAL_LIST_EMPTY(nested_placed)
 
-/proc/nested_place_resolve(atom/loc, path, list/varedits)
+/proc/nested_place_resolve(atom/loc, path, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as num
 	map_resolve_later(GLOBAL_PROC_REF(nested_place_build), get_turf(loc), path, varedits)
 	return TRUE
 
-/proc/nested_place_build(turf/origin, path, list/varedits)
+/proc/nested_place_build(turf/origin, path, list/varedits /*: list(text = json|path|/file|/icon|/datum) */) as null
 	var/list/types = list()
 	for(var/dx in 1 to 3)
 		types[locate(origin.x + dx, origin.y, origin.z)] = /turf/simulated/floor/tiled

@@ -15,18 +15,18 @@
 	butcherable = FALSE
 
 	var/obj/item/integrated_object	// Objects held by the organ, used for re-usable, deployable things.
-	var/integrated_object_type	// Object type the organ will spawn.
+	var/integrated_object_type /* Object type the organ will spawn. */ //: path|null
 	var/target_slot = null as text|null
 
 	var/silent_deploy = FALSE as num
 
 	var/image/my_radial_icon = null
-	var/radial_icon = null	// DMI for the augment's radial icon.
-	var/radial_name = null	// The augment's name in the Radial Menu.
-	var/radial_state = null	// Icon state for the augment's radial icon.
+	var/radial_icon = null	/* DMI for the augment's radial icon. */ //: /image|/icon|null
+	var/radial_name = null as text|null	// The augment's name in the Radial Menu.
+	var/radial_state = null as text|null	// Icon state for the augment's radial icon.
 
 	var/aug_cooldown = 1 SECONDS as num // no reason for it to be 30 seconds, the powerful implants already have their own values
-	var/cooldown = null
+	var/cooldown = null as num|null
 
 
 
@@ -35,12 +35,12 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 	setup(PROC_REF(configure_augment))
 	owns_one(nameof(integrated_object), starts = nameof(integrated_object_type))
 
-/obj/item/organ/internal/augment/proc/configure_augment()
+/obj/item/organ/internal/augment/proc/configure_augment() as null
 	setup_radial_icon()
 	if(integrated_object) // declared child
 		integrated_object.set_canremove(FALSE)
 
-/obj/item/organ/internal/augment/proc/setup_radial_icon()
+/obj/item/organ/internal/augment/proc/setup_radial_icon() as null
 	if(!radial_icon)
 		radial_icon = icon
 	if(!radial_name)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 		radial_state = icon_state
 	my_radial_icon = image(icon = radial_icon, icon_state = radial_state)
 
-/obj/item/organ/internal/augment/handle_organ_mod_special(removed = FALSE)
+/obj/item/organ/internal/augment/handle_organ_mod_special(removed = FALSE as num)
 	if(removed && integrated_object && integrated_object.loc != src)
 		if(isliving(integrated_object.loc))
 			var/mob/living/L = integrated_object.loc
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 		integrated_object.forceMove(src)
 	..(removed)
 
-/obj/item/organ/internal/augment/proc/augment_action()
+/obj/item/organ/internal/augment/proc/augment_action() as null
 	if(!owner)
 		return
 
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 // The next two procs simply handle the radial menu for augment activation.
 
 /// The Open Augment Menu menu entry shows on yourself while you carry a working augment that has a radial icon.
-/mob/living/carbon/human/proc/augment_menu_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/augment_menu_ready(datum/act/op/A) /*returns: path*/
 	for(var/obj/item/organ/internal/augment/Aug in internal_organ_list())
 		if(Aug.my_radial_icon && !Aug.is_broken() && Aug.check_verb_compatability())
 			return null
@@ -97,10 +97,10 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 	enable_augments(src)
 	return OP_OK
 
-/mob/living/carbon/human/proc/enable_augments(mob/living/user)
-	var/list/options = list()
+/mob/living/carbon/human/proc/enable_augments(mob/living/user) as null
+	var/list/options /*: list(text = /image) */ = list()
 
-	var/list/present_augs = list()
+	var/list/present_augs /*: list(text = /obj/item/organ/internal/augment) */ = list()
 
 	for(var/obj/item/organ/internal/augment/Aug in internal_organ_list())
 		if(Aug.my_radial_icon && !Aug.is_broken() && Aug.check_verb_compatability())
@@ -118,14 +118,14 @@ CAPABILITIES(/obj/item/organ/internal/augment)
 	timeout = 0
 	radial = TRUE
 	autopick_single_option = TRUE
-	var/list/present_augs
+	var/list/present_augs //: list(/obj/item/organ/internal/augment)
 
 /// Answer to enable_augments(): activate the picked augment.
-/mob/living/carbon/human/proc/augment_chosen(datum/act/request/context)
+/mob/living/carbon/human/proc/augment_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/augment_activation/ask = context.request
-	var/list/present_augs = ask.present_augs
+	var/list/present_augs /*: list(/obj/item/organ/internal/augment) */ = ask.present_augs
 	if(isnull(ask.value) || !islist(present_augs))
 		return
 	var/obj/item/organ/internal/augment/A = present_augs[ask.value]
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/organ/internal/augment)
  * cling_to_organ is a reference to the organ object itself, so they can easily return to their organ when removed by any means.
  */
 
-/mob/living/carbon/human/proc/equip_augment_item(slot, obj/item/equipping = null, make_sound = TRUE as num, obj/item/organ/cling_to_organ = null) as num
+/mob/living/carbon/human/proc/equip_augment_item(slot as text, obj/item/equipping = null, make_sound = TRUE as num, obj/item/organ/cling_to_organ = null) as num
 	if(!ishuman(src))
 		return 0
 

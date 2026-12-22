@@ -12,7 +12,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_HIGHREFINED
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/performancepeaker/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/performancepeaker/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_PARALYZED, -1)
 	M.status_adjust(STAT_STUNNED, -1)
 	M.status_adjust(STAT_WEAKENED, -1)

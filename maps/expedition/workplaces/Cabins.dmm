@@ -1,0 +1,19 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/obj/structure/bed{dir = 2},/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Barracks"})
+"ad" = (/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Barracks"})
+"ae" = (/obj/structure/closet/secure_closet/security{dir = 2},/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Barracks"})
+"af" = (/obj/structure/reagent_dispensers/water_cooler/full{dir = 2},/turf/simulated/floor/carpet/blue,/area/generated_station{name = "Barracks"})
+
+(1,1,1) = {"
+aaaaababaaaaaaababaaaa
+aaacadadaeaaacadadaeaa
+aaadadadadaaadadadadaa
+aaaaadadaaaaaaadadaaaa
+aaadadadadadadadadadaa
+aaadadadadadadadadafaa
+aaaaadadaaaaaaadadaaaa
+aaadadadadaaadadadadaa
+aaaeadadacaaaeadadacaa
+aaaaababaaaaaaababaaaa
+"}

@@ -17,7 +17,7 @@ CAPABILITIES(/datum/system/behaviours)
 	var/list/data = list()
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	var/datum/definition_registry/reg = definition_registry()
-	var/static/list/lane_names = list("Urgent", "Simulation", "Derived", "Presentation", "Background", "World")
+	var/static/list/lane_names /*: list(text) */ = list("Urgent", "Simulation", "Derived", "Presentation", "Background", "World")
 	var/elapsed = max(world.time - profile_reset_time, 1) / (1 SECONDS)
 	data["elapsed_s"] = round(elapsed, 0.1)
 	data["last_run_ms"] = sched ? round(sched.last_run_ms, 0.001) : 0
@@ -88,7 +88,7 @@ CAPABILITIES(/datum/system/behaviours)
 			"world_queue" = world_queued ? world_queued[i] : 0,
 		))
 	data["lanes"] = lanes
-	var/list/stages = list()
+	var/list/stages /*: list(list(text = num|text)) */ = list()
 	if(sched)
 		for(var/key in sched.stage_cost)
 			var/calls = sched.stage_calls[key] || 0
@@ -113,13 +113,13 @@ CAPABILITIES(/datum/system/behaviours)
 		)
 	return data
 
-/datum/system/behaviours/proc/ui_gate(datum/act/op/A)
+/datum/system/behaviours/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user || !check_rights_for(user.client, R_DEBUG))
 		return FALSE
 	return TRUE
 
-/datum/system/behaviours/proc/ui_act_reset(datum/act/op/A)
+/datum/system/behaviours/proc/ui_act_reset(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE

@@ -1,0 +1,21 @@
+"aa" = (/turf/simulated/wall,/area/generated_station)
+"ab" = (/turf/simulated/wall/glass,/area/generated_station)
+"ac" = (/turf/space,/area/space)
+"ad" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+"ae" = (/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+"af" = (/obj/machinery/computer/power_monitor{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+"ag" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+"ah" = (/obj/machinery/portable_atmospherics/canister/air{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+"ai" = (/obj/structure/closet/crate/internals{dir = 2},/turf/simulated/floor/tiled/techmaint,/area/generated_station{name = "Plant"})
+
+(1,1,1) = {"
+aaaaaaaaabababaaaaaaacac
+aaadaeaeafaeafaeaeaaaaaa
+aaaeaeaeagaeagaeaeaeahaa
+aaaeaeaeaeaeaeaeaeaeahaa
+aaaeaeaeaeaeaeaeaeaeaeaa
+aaaeaeaeaeaeaeaeaeaeaeaa
+aaaeaeaeaeaeaeaeaeaeaeaa
+aaaiaeaeaeaeaeaeaeaeaaaa
+aaaaaaaaaaabababaaaaaaac
+"}

@@ -2,15 +2,15 @@
 // You could use this to have an effect trigger when someone is in serious danger, or as a means for an AI to guess which mob needs to die first.
 // The idea and the code structure was taken from Dungeon Crawl Stone Soup.
 
-/atom/movable/proc/get_threat(mob/living/threatened)
+/atom/movable/proc/get_threat(mob/living/threatened) as num
 	return 0
 
 
-/atom/movable/proc/guess_threat_level(mob/living/threatened)
+/atom/movable/proc/guess_threat_level(mob/living/threatened) as num
 	return 0
 
 /mob/living/simple_mob
-	var/threat_level = null // Set this if you want an explicit danger rating.
+	var/threat_level = null /* Set this if you want an explicit danger rating. */ //: num|null
 
 /mob/living/simple_mob/guess_threat_level(mob/living/threatened)
 	if(threat_level) // If they have a predefined number, use it.
@@ -96,7 +96,7 @@
 	// Handle ability to harm.
 	// Being five tiles away from some spiders is a lot less scary than being in melee range of five spiders at once.
 	if(!projectiletype)
-		threat /= max(get_dist(src, threatened), 1)
+		threat /= max(exterior_dist(src, threatened), 1)
 
 	return threat
 
@@ -205,12 +205,12 @@
 	return threat_guess
 
 // Gives a rough idea of how much danger someone is in. Meant to be used for PvE things since PvP has too many unknown variables.
-/mob/living/proc/get_tension()
+/mob/living/proc/get_tension() as num
 	var/tension = 0
-	var/list/potential_threats = list()
+	var/list/potential_threats /*: list(/mob/living|/obj/machinery/porta_turret) */ = list()
 
 	// First, get everything threatening to us.
-	for(var/thing in view(src))
+	for(var/thing in exterior_seen(src))
 		if(isliving(thing))
 			potential_threats += thing
 		if(istype(thing, /obj/machinery/porta_turret))

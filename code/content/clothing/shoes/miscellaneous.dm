@@ -214,7 +214,7 @@ CAPABILITIES(/obj/item/clothing/shoes/boots/ranger)
 	setup(PROC_REF(name_by_colour))
 
 /// Its name follows the boot colour it was given.
-/obj/item/clothing/shoes/boots/ranger/proc/name_by_colour()
+/obj/item/clothing/shoes/boots/ranger/proc/name_by_colour() as null
 	if(icon_state == "ranger_boots")
 		name = "[bootcolor] ranger boots"
 
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/item/clothing/shoes/bhop)
 	configure(item_rules(actions_types = list(/datum/action/item_action/activate_jump_boots)))
 	configure(item_protection(permeability = 0.05))
 
-/obj/item/clothing/shoes/bhop/ui_action_click(mob/unused_user, actiontype)
+/obj/item/clothing/shoes/bhop/ui_action_click(mob/unused_user, actiontype /*: path */)
 	var/mob/living/user = loc
 	if(!isliving(user))
 		return
@@ -339,12 +339,12 @@ CAPABILITIES(/obj/item/clothing/shoes/mech_shoes)
 	setup(PROC_REF(squeak_mechanically))
 
 //Squeak sound list. Necessary so our subtypes can have different sounds loaded into their component
-TYPE_TABLE_DECLARE(/obj/item/clothing/shoes/mech_shoes, mech_shoes_squeak_sounds, list(SFX_MECHSTEP=1))
+TYPE_TABLE_DECLARE(/obj/item/clothing/shoes/mech_shoes, mech_shoes_squeak_sounds, list(SFX_MECHSTEP=1)) //: list(path = list(text = num))
 
 
 
 /// Squeaks with the sounds its type declares.
-/obj/item/clothing/shoes/mech_shoes/proc/squeak_mechanically()
+/obj/item/clothing/shoes/mech_shoes/proc/squeak_mechanically() as null
 	make_squeaky(TYPE_TABLE_GET(src, mech_shoes_squeak_sounds), 15*step_volume_mod)
 
 /obj/item/clothing/shoes/mech_shoes/light
@@ -376,10 +376,10 @@ TYPE_TABLE(/obj/item/clothing/shoes/mech_shoes/mister_x, mech_shoes_squeak_sound
 	icon_state = "jackboots"
 
 /obj/item/clothing/shoes/clown_shoes
-	var/static/list/squeak_sound = list(SFX_CLOWNSTEP=1)
+	var/static/list/squeak_sound = list(SFX_CLOWNSTEP=1) //: list(text = num)
 
 /// Squeaks with the clown step sound.
-/obj/item/clothing/shoes/clown_shoes/proc/squeak_comically()
+/obj/item/clothing/shoes/clown_shoes/proc/squeak_comically() as null
 	make_squeaky(squeak_sound, 20*step_volume_mod)
 
 /obj/item/clothing/shoes/dry_galoshes
@@ -399,7 +399,7 @@ CAPABILITIES(/obj/item/clothing/shoes/dry_galoshes)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_RUBBER, pickup = SFX_ITEMS_PICKUP_RUBBER))
 	on_notice(/datum/notice/shoes_step, then(PROC_REF(dry_step)))
 
-/obj/item/clothing/shoes/dry_galoshes/proc/dry_step(datum/act/notice/A)
+/obj/item/clothing/shoes/dry_galoshes/proc/dry_step(datum/act/notice/A) as null
 	var/turf/simulated/T = get_turf(src)
 	var/obj/effect/decal/cleanable/blood/B = locate_within(T, /obj/effect/decal/cleanable/blood)
 	if(istype(T))

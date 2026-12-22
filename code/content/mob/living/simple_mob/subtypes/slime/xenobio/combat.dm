@@ -1,7 +1,7 @@
 // Code for slimes attacking other things.
 
 // Slime attacks change based on intent.
-/mob/living/simple_mob/slime/xenobio/apply_attack(mob/living/L, damage_to_do, stance = I_HURT)
+/mob/living/simple_mob/slime/xenobio/apply_attack(mob/living/L, damage_to_do as num, stance = I_HURT as text)
 	if(istype(L))
 		switch(stance)
 			if(I_HELP) // This shouldn't happen but just in case.
@@ -57,7 +57,7 @@
 	else
 		return ..() // Do the regular stuff if we're hitting a window/mech/etc.
 
-/mob/living/simple_mob/slime/xenobio/apply_melee_effects(mob/living/L, stance = I_HURT)
+/mob/living/simple_mob/slime/xenobio/apply_melee_effects(mob/living/L, stance = I_HURT as text)
 	if(istype(L) && stance == I_HURT)
 		// Pump them full of toxins, if able.
 		if(L.reagents && !L.inject_refusal() && reagent_injected)

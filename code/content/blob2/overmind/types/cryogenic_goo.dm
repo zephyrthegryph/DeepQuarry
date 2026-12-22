@@ -37,9 +37,10 @@
 		victim.injure(INJURY_FROSTBITE, 20, null, B)
 
 /datum/blob_type/cryogenic_goo/on_pulse(obj/structure/blob/B)
-	var/turf/simulated/T = get_turf(B)
-	if(!istype(T))
+	var/turf/base_turf = get_turf(B)
+	if(!istype(base_turf, /turf/simulated))
 		return
+	var/turf/simulated/T = base_turf
 	T.freeze_floor()
 	var/datum/gas_mixture/env = T.return_air()
 	if(env)
@@ -48,9 +49,10 @@
 /datum/blob_type/cryogenic_goo/on_chunk_tick(obj/item/blobcore_chunk/B)
 	B.reagents.add_reagent(REAGENT_ID_CRYOSLURRY, 0.5)
 
-	var/turf/simulated/T = get_turf(B)
-	if(!istype(T))
+	var/turf/base_turf = get_turf(B)
+	if(!istype(base_turf, /turf/simulated))
 		return
+	var/turf/simulated/T = base_turf
 	T.freeze_floor()
 	var/datum/gas_mixture/env = T.return_air()
 	if(env)

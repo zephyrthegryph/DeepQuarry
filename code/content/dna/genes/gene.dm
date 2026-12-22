@@ -16,11 +16,11 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 /**
 * Is the gene active in this mob's DNA?
 */
-/datum/gene/proc/is_active(mob/M)
+/datum/gene/proc/is_active(mob/M) as num
 	return (name in STATE_GET(M, mob_misc, active_genes))
 
 /// Records that this gene is switched on (or off) in `M`: the names of a mob's switched-on genes are its lazy state field active_genes.
-/datum/gene/proc/mark_active(mob/M, active)
+/datum/gene/proc/mark_active(mob/M, active as num) as null
 	var/list/names = STATE_GET(M, mob_misc, active_genes)
 	if(active)
 		if(!names)
@@ -36,18 +36,18 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 
 // Return 1 if we can activate.
 // HANDLE MUTCHK_FORCED HERE!
-/datum/gene/proc/can_activate(mob/M, mut_flags)
+/datum/gene/proc/can_activate(mob/M, mut_flags) as num
 	return 0
 
 // Called when the gene activates.  Do your magic here.
-/datum/gene/proc/activate(mob/M, connected, mut_flags)
+/datum/gene/proc/activate(mob/M, connected /*: /obj/machinery/dna_scannernew */, mut_flags as num) as null
 	return
 
 /**
 * Called when the gene deactivates.  Undo your magic here.
 * Only called when the block is deactivated.
 */
-/datum/gene/proc/deactivate(mob/M, connected, mut_flags)
+/datum/gene/proc/deactivate(mob/M, connected /*: /obj/machinery/dna_scannernew */, mut_flags as num) as null
 	return
 
 /////////////////////
@@ -63,16 +63,16 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 /datum/gene/trait
 	desc="Gene linked to a trait."
 	var/datum/trait/linked_trait = null // Internal use, do not assign.
-	var/list/conflict_traits // Lazy. Cache known traits that don't work with this one, instead of doing it all at once, or EVERY time we do a mutation check
+	var/list/conflict_traits /* Lazy. Cache known traits that don't work with this one, instead of doing it all at once, or EVERY time we do a mutation check */ //: list(path)
 
 
 // Use these when displaying info to players
-/datum/gene/trait/proc/get_name()
+/datum/gene/trait/proc/get_name() as text
 	if(linked_trait)
 		return linked_trait.name
 	return name
 
-/datum/gene/trait/proc/get_desc()
+/datum/gene/trait/proc/get_desc() as text
 	if(linked_trait)
 		return linked_trait.desc
 	return desc
@@ -93,7 +93,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
  * has_conflict(traits_to_check = list(trait_path))
  * ```
  */
-/datum/gene/trait/proc/has_conflict(list/traits_to_check, quick_scan = TRUE)
+/datum/gene/trait/proc/has_conflict(list/traits_to_check /*: list(path /datum/trait = /datum/trait) */, quick_scan = TRUE as num) as num
 	var/has_conflict = FALSE
 	var/path = linked_trait.type
 	for(var/P in traits_to_check)
@@ -115,7 +115,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 
 	return has_conflict
 
-/datum/gene/trait/activate(mob/M, connected, mut_flags)
+/datum/gene/trait/activate(mob/M, connected /*: /obj/machinery/dna_scannernew */, mut_flags as num)
 	if(linked_trait && ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(H.species) // Lets avoid runtime assertions
@@ -132,7 +132,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/gene)
 			if(!(mut_flags & MUTCHK_HIDEMSG))
 				linked_trait.send_message( H, TRUE)
 
-/datum/gene/trait/deactivate(mob/M, connected, mut_flags)
+/datum/gene/trait/deactivate(mob/M, connected /*: /obj/machinery/dna_scannernew */, mut_flags as num)
 	if(linked_trait && ishuman(M))
 		var/mob/living/carbon/human/H = M
 		if(H.species) // Lets avoid runtime assertions

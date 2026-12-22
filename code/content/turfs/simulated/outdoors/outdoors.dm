@@ -1,7 +1,7 @@
-DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay), SC_NEVER)
+DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay), SC_NEVER) //: list(text = /image)
 
 /// Builder for turf_edge_overlays (edges drawn onto a lower-priority neighbour).
-/proc/build_turf_edge_overlay(icon_edge, edge_state, checkdir)
+/proc/build_turf_edge_overlay(icon_edge, edge_state, checkdir) as /image
 	var/image/I = image(icon = icon_edge, icon_state = "[edge_state]-edge", dir = checkdir, layer = ABOVE_TURF_LAYER) // icon_edge
 	I.plane = TURF_PLANE
 	return I
@@ -49,7 +49,7 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 // Turfs can decide if they should be indoors or outdoors.
 // By default they choose based on their area's setting.
 // This helps cut down on ten billion `/outdoors` subtypes being needed.
-/turf/proc/is_outdoors()
+/turf/proc/is_outdoors() as num
 	return FALSE
 
 /turf/simulated/is_outdoors()
@@ -65,7 +65,7 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 	return FALSE
 
 /// Makes the turf explicitly outdoors.
-/turf/simulated/proc/make_outdoors()
+/turf/simulated/proc/make_outdoors() as null
 	if(is_outdoors()) // Already outdoors.
 		return
 	set_outdoors(OUTDOORS_YES)
@@ -73,7 +73,7 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 	edges_refresh() // an outdoor tile shows no ceiling gap
 
 /// Makes the turf explicitly indoors.
-/turf/simulated/proc/make_indoors()
+/turf/simulated/proc/make_indoors() as null
 	if(!is_outdoors()) // Already indoors.
 		return
 	set_outdoors(OUTDOORS_NO)
@@ -136,7 +136,7 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 		T.turf_layers = new_turf_layer_list.Copy()
 */
 // Called by weather processes, and maybe technomancers in the future.
-/turf/simulated/floor/proc/chill()
+/turf/simulated/floor/proc/chill() as null
 	return
 
 /turf/simulated/floor/outdoors/chill()
@@ -147,7 +147,7 @@ DECLARE_SHARED_CACHE(turf_edge_overlays, GLOBAL_PROC_REF(build_turf_edge_overlay
 
 /// Outdoor ground erodes a layer (demote) instead of losing integrity.
 // ALLOW(sys_entry_override): the blast sink of outdoor ground: it changes turf (demote) instead of losing integrity (damage.md D-turf), so this is where the hit lands, not a reaction to it
-/turf/simulated/floor/outdoors/receive_explosion(severity)
+/turf/simulated/floor/outdoors/receive_explosion(severity as num)
 	if(resistance_flags & BOMB_PROOF)
 		return 0
 	if(react_to_entry(DAMAGE_ENTRY_EXPLOSION, severity)) // the ladder below is not a DAMAGE_ENTRY_EXPLOSION packet
@@ -282,11 +282,11 @@ CAPABILITIES(/obj/item/stack/tile/floor/concrete)
 	build_type = /obj/item/stack/tile/floor/concrete
 
 /turf/simulated/floor/outdoors
-	var/demote_to = /turf/simulated/floor/outdoors/rocks
+	var/demote_to = /turf/simulated/floor/outdoors/rocks //: path|null
 
-/turf/simulated/floor/outdoors/proc/promote(new_turf_type)
+/turf/simulated/floor/outdoors/proc/promote(new_turf_type /*: path */) as null
 	var/mytype = src.type
-	var/list/coords = list(x, y, z)
+	var/list/coords /*: list(num) */ = list(x, y, z)
 
 	ChangeTurf(new_turf_type)
 	var/turf/simulated/floor/outdoors/T = locate(coords[1], coords[2], coords[3])
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/stack/tile/floor/concrete)
 		T.demote_to = mytype
 
 // This proc removes the topmost layer.
-/turf/proc/demote()
+/turf/proc/demote() as null
 	return
 
 /turf/simulated/floor/outdoors/demote()
@@ -334,6 +334,6 @@ CAPABILITIES(/obj/item/stack/tile/floor/concrete)
 	planet_static = GLOB.planet_sif
 
 /// Mostly the plain slab; now and then a cracked or stained one.
-/turf/simulated/floor/outdoors/sidewalk/proc/roll_sidewalk(datum/roller/R)
+/turf/simulated/floor/outdoors/sidewalk/proc/roll_sidewalk(datum/roller/R) as text
 	var/base = initial(icon_state)
 	return R.weighted(list("[base]" = 150, "[base]1" = 3, "[base]2" = 3, "[base]3" = 3, "[base]4" = 3, "[base]5" = 3, "[base]6" = 2, "[base]7" = 2, "[base]8" = 2, "[base]9" = 2, "[base]10" = 2))

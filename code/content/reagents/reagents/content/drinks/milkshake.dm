@@ -10,7 +10,7 @@
 	glass_desc = "Glorious brainfreezing mixture."
 	allergen_type = ALLERGEN_DAIRY //Made with dairy products
 
-/datum/reagent/drink/milkshake/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/milkshake/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	var/effective_dose = felt_dose()/2
@@ -56,7 +56,7 @@
 	glass_desc = "An energizing coffee milkshake, perfect for hot days at work.."
 	allergen_type = ALLERGEN_DAIRY|ALLERGEN_COFFEE //Made with coffee and dairy products
 
-/datum/reagent/drink/milkshake/coffeeshake/overdose(mob/living/carbon/M, alien)
+/datum/reagent/drink/milkshake/coffeeshake/overdose(mob/living/carbon/M, alien as num)
 	M.status_adjust(STAT_JITTERY, 5)
 
 /datum/reagent/drink/milkshake/peanutshake

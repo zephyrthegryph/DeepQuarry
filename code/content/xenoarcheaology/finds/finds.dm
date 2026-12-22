@@ -4,7 +4,7 @@
 	var/view_range = 200 as num			//how close excavation has to come to show an overlay on the turf
 	var/prob_delicate = 0 as num			//probability it requires an active suspension field to not insta-crumble. Set to 0 to nullify the need for suspension field.
 
-/datum/find/New(digsite, exc_req)
+/datum/find/New(digsite, exc_req as num)
 	excavation_required = exc_req
 	find_type = get_random_find_type(digsite)
 
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/strangerock)
 
 /// Select the find or sample after the rock is initialized. Keep the one d100
 /// draw before the chosen child constructor: its own random draws come next.
-/obj/item/strangerock/proc/fill_excavated_rock()
+/obj/item/strangerock/proc/fill_excavated_rock() as null
 	var/d100 = rand(1,100)
 
 	if(inside_item_type)
@@ -58,12 +58,12 @@ CAPABILITIES(/obj/item/strangerock)
 			else	//if we somehow glitched
 				return	//do nothing
 
-/obj/item/strangerock/proc/strangerock_item(datum/act/op/A)
+/obj/item/strangerock/proc/strangerock_item(datum/act/op/A) as num
 	return strangerock_use(A.actor, A.held)
 
 /// Old attackby: mine it away or sample it; anything else may crumble it (after a bag gathers it, as its ..() did first).
 /// Answers OP_OK when a bag gathered it, OP_PASS otherwise.
-/obj/item/strangerock/proc/strangerock_use(mob/user, obj/item/I)
+/obj/item/strangerock/proc/strangerock_use(mob/user, obj/item/I) as num
 	if(istype(I, /obj/item/pickaxe)) //Whatever, if you use a hand pick it should work just like a brush. No reason for otherwise.
 		if(loc?.release_refusal(src, user))
 			return OP_PASS
@@ -89,10 +89,10 @@ CAPABILITIES(/obj/item/strangerock)
 	return gathered ? OP_OK : OP_PASS
 
 /// The rock is burnt away only where its holder lets it go.
-/obj/item/strangerock/proc/burn_refusal(datum/act/op/A)
+/obj/item/strangerock/proc/burn_refusal(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	return read_once(loc?.release_refusal(src, A.actor))
 
-/obj/item/strangerock/proc/welder_used(datum/act/op/A)
+/obj/item/strangerock/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/weldingtool/welder = tool.get_welder()

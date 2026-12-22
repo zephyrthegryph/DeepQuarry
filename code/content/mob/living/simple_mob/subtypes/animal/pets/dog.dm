@@ -33,13 +33,13 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/dog)
 	owns_one(nameof(inventory_back), on_destroy = ON_DESTROY_SPILL)
 
 /// Old attackby: newspaper bap.
-/mob/living/simple_mob/animal/passive/dog/proc/dog_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/animal/passive/dog/proc/dog_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
 	if(istype(O, /obj/item/newspaper))
 		if(!stat)
-			for(var/mob/M in viewers(user, null))
+			for(var/mob/M in exterior_viewers(user, null))
 				if ((M.client && !( M.blinded )))
 					M.show_message(span_blue("[user] baps [name] on the nose with the rolled up [O]."))
 			dir_sequence(list(1,2,4,8,4,2,1,2))
@@ -50,10 +50,10 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/dog)
 /mob/living/simple_mob/animal/passive/dog/draw(datum/look/look)
 	..()
 	if(inventory_head)
-		var/list/head_picture = look.picture_of(inventory_head)
+		var/list/head_picture /*: list(/icon|null|num|text) */ = look.picture_of(inventory_head)
 		look.overlay(look_overlay_image('icons/mob/corgi_head.dmi', "[head_picture[2]][stat == DEAD ? "2" : ""]"))
 	if(inventory_back)
-		var/list/back_picture = look.picture_of(inventory_back)
+		var/list/back_picture /*: list(/icon|null|num|text) */ = look.picture_of(inventory_back)
 		look.overlay(look_overlay_image('icons/mob/corgi_back.dmi', "[back_picture[2]][stat == DEAD ? "2" : ""]"))
 
 
@@ -126,9 +126,9 @@ CAPABILITIES(/mob/living/simple_mob/animal/passive/dog/corgi/Ian)
 			src.turns_since_scan = 0
 			if((src.movement_target) && !(isturf(src.movement_target.loc) || ishuman(src.movement_target.loc) ))
 				rel_clear(src, nameof(src.movement_target))
-			if(!src.movement_target || !(src.movement_target.loc in oview(src, 7)) )
+			if(!src.movement_target || !(src.movement_target.loc in exterior_oview(src, 7)) )
 				rel_clear(src, nameof(src.movement_target))
-				for(var/obj/item/reagent_containers/food/snacks/S in oview(src,7))
+				for(var/obj/item/reagent_containers/food/snacks/S in exterior_oview(src,7))
 					if(isturf(S.loc) || ishuman(S.loc))
 						rel_set(src, nameof(src.movement_target), S)
 						break

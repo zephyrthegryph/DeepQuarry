@@ -1,16 +1,16 @@
 
-GLOBAL_LIST_EMPTY(weighted_randomevent_locations)
-GLOBAL_LIST_EMPTY(weighted_mundaneevent_locations)
+GLOBAL_LIST_EMPTY(weighted_randomevent_locations) //: list(/datum/trade_destination = num)
+GLOBAL_LIST_EMPTY(weighted_mundaneevent_locations) //: list(/datum/trade_destination = num)
 
 /datum/trade_destination
 	var/name = "" as text
 	var/description = "" as text
 	var/distance = 0 as num
-	var/list/viable_random_events
-	var/list/temp_price_change[BIOMEDICAL] // ALLOW(instance_list): d: fixed-size per-category price table (list/x[N]), always indexed
+	var/list/viable_random_events //: list(num)
+	var/list/temp_price_change[BIOMEDICAL] /* ALLOW(instance_list): d: fixed-size per-category price table (list/x[N]), always indexed */ //: list(num = num)
 	var/mundane_probability = 0 as num
 
-/datum/trade_destination/proc/get_custom_eventstring(event_type)
+/datum/trade_destination/proc/get_custom_eventstring(event_type) as null
 	return null
 
 //distance is measured in Arbitrary and corelates to travel time, like, I guess

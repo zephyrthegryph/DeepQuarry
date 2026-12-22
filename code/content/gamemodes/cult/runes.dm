@@ -13,7 +13,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 
 /////////////////////////////////////////FIRST RUNE
-/obj/effect/rune/proc/teleport(key, mob/living/user)
+/obj/effect/rune/proc/teleport(key as text, mob/living/user) as null
 	var/allrunesloc[]
 	allrunesloc = new/list()
 	var/index = 0
@@ -46,7 +46,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		return
 
 
-/obj/effect/rune/proc/itemport(key, mob/living/user)
+/obj/effect/rune/proc/itemport(key as text, mob/living/user) as null
 	var/culcount = 0
 	var/runecount = 0
 	var/obj/effect/rune/IP = null
@@ -61,7 +61,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		if (isliving(user))
 			user.injure(INJURY_BLUNT, 5)
 		consume(src, user)
-	for(var/mob/living/carbon/C in orange(1,src))
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			culcount++
 	if(culcount>=3)
@@ -81,7 +81,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////SECOND RUNE
 
-/obj/effect/rune/proc/tomesummon(mob/living/user)
+/obj/effect/rune/proc/tomesummon(mob/living/user) as null
 	if(istype(src,/obj/effect/rune))
 		user.say("N[pick("'","`")]ath reth sh'yro eth d'raggathnor!")
 	else
@@ -100,7 +100,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////THIRD RUNE
 
-/obj/effect/rune/proc/convert(mob/living/user)
+/obj/effect/rune/proc/convert(mob/living/user) as num
 	var/mob/attacker = user
 	var/mob/living/carbon/target = null
 	for(var/mob/living/carbon/M in src.loc)
@@ -118,12 +118,12 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	user.say("Mah[pick("'","`")]weyh pleggh at e'ntrath!")
 
 	rel_add(src, nameof(converting), target)
-	var/list/waiting_for_input = list(target = 0) //need to box this up in order to be able to reset it again from inside spawn, apparently
+	var/list/waiting_for_input /*: list(text|/mob/living/carbon = num) */ = list(target = 0) //need to box this up in order to be able to reset it again from inside spawn, apparently
 	convert_tick(attacker, target, waiting_for_input, 0)
 	return 1
 
 /// One pass of a conversion (every 10 seconds while the target stays on the rune).
-/obj/effect/rune/proc/convert_tick(mob/attacker, mob/living/carbon/target, list/waiting_for_input, initial_message)
+/obj/effect/rune/proc/convert_tick(mob/attacker, mob/living/carbon/target, list/waiting_for_input /*: list(text|/mob/living/carbon = num) */, initial_message as num) as num
 	if(target.loc != src.loc || target.stat == DEAD)
 		rel_remove(src, nameof(converting), target)
 		if(target.injury_load(INJURY_CATEGORY_THERMAL) < 100)
@@ -189,16 +189,16 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	choices = list("Resist", "Submit")
 	buttons = TRUE
 	timeout = 0
-	var/list/waiting_list
+	var/list/waiting_list //: list(text|/mob/living/carbon = num)
 
-/obj/effect/rune/proc/convert_answered(datum/act/request/A)
+/obj/effect/rune/proc/convert_answered(datum/act/request/A) as null
 	if(!A.answer && !(A.request.outcome == REQ_CANCELLED && isnull(A.request.value)))
 		return
 	if(QDELETED(A.request.answerer))
 		return
 	return apply_convert_answered(A)
 
-/obj/effect/rune/proc/apply_convert_answered(datum/act/request/A)
+/obj/effect/rune/proc/apply_convert_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/cult_convert/ask = A.request
 	var/mob/living/carbon/target = ask.answerer
 	var/list/waiting_for_input = ask.waiting_list
@@ -210,12 +210,12 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////FOURTH RUNE
 
-/obj/effect/rune/proc/tearreality(mob/living/user)
+/obj/effect/rune/proc/tearreality(mob/living/user) as null
 	if(!antag_cult().allow_narsie)
 		return fizzle(user)
 
-	var/list/cultists = new()
-	for(var/mob/M in range(1,src))
+	var/list/cultists /*: list(/mob) */ = new()
+	for(var/mob/M in exterior_range(1,src))
 		if(iscultist(M) && !M.stat)
 			M.say("Tok-lyr rqa'nap g[pick("'","`")]lt-ulotf!")
 			if(istype(M, /mob/living/carbon/human/dummy)) //No manifest cheese.
@@ -238,7 +238,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////FIFTH RUNE
 
-/obj/effect/rune/proc/emp(U,range_red,mob/living/user) //range_red - var which determines by which number to reduce the default emp range, U is the source loc, needed because of talisman emps which are held in hand at the moment of using and that apparently messes things up -- Urist
+/obj/effect/rune/proc/emp(U /*: /atom */,range_red as num,mob/living/user) as null //range_red - var which determines by which number to reduce the default emp range, U is the source loc, needed because of talisman emps which are held in hand at the moment of using and that apparently messes things up -- Urist
 	log_and_message_admins("activated an EMP rune.", user)
 	if(istype(src,/obj/effect/rune))
 		user.say("Ta'gh fara[pick("'","`")]qha fel d'amar det!")
@@ -255,7 +255,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////SIXTH RUNE
 
-/obj/effect/rune/proc/drain(mob/living/user)
+/obj/effect/rune/proc/drain(mob/living/user) as null
 	var/drain = 0
 	for(var/obj/effect/rune/R in REGISTRY_MEMBERS(REGISTRY_RUNES))
 		if(R.word1==GLOB.cultwords["travel"] && R.word2==GLOB.cultwords["blood"] && R.word3==GLOB.cultwords["self"])
@@ -287,7 +287,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	return
 
 /// Blood hunger bites every 5 seconds until it is gone.
-/proc/cult_blood_hunger(mob/living/user)
+/proc/cult_blood_hunger(mob/living/user) as null
 	if(STATE_GET(user, mob_misc, bhunger) <= 0)
 		return
 	user.injure(INJURY_BLUNT, 3)
@@ -295,7 +295,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	after(user, 5 SECONDS, GLOBAL_PROC_REF(cult_blood_hunger), with = list(user))
 
 /// Drained blood mends 5 at a time, 0.2 seconds apart.
-/proc/cult_drain_mend(mob/living/user, drain)
+/proc/cult_drain_mend(mob/living/user, drain as num) as null
 	if(drain <= 0)
 		return
 	user.mend(TREAT_TISSUE_REPAIR, 5)
@@ -321,7 +321,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////SEVENTH RUNE
 
-/obj/effect/rune/proc/seer(mob/living/user)
+/obj/effect/rune/proc/seer(mob/living/user) as null
 	if(user.loc==src.loc)
 		if(STATE_GET(user, mob_misc, seer)==1)
 			user.say("Rash'tla sektath mal[pick("'","`")]zua. Zasan therium viortia.")
@@ -345,7 +345,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////EIGHTH RUNE
 
-/obj/effect/rune/proc/raise(mob/living/user)
+/obj/effect/rune/proc/raise(mob/living/user) as null
 	var/mob/living/carbon/human/corpse_to_raise
 	var/mob/living/carbon/human/body_to_sacrifice
 
@@ -396,7 +396,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 	after(src, 10 SECONDS, PROC_REF(raise_finish), with = list(user, corpse_to_raise, body_to_sacrifice))
 
-/obj/effect/rune/proc/raise_finish(mob/living/user, mob/living/carbon/human/corpse_to_raise, mob/living/carbon/human/body_to_sacrifice)
+/obj/effect/rune/proc/raise_finish(mob/living/user, mob/living/carbon/human/corpse_to_raise, mob/living/carbon/human/body_to_sacrifice) as null
 	if(QDELETED(user) || QDELETED(corpse_to_raise) || QDELETED(body_to_sacrifice))
 		return
 	if(corpse_to_raise.client)
@@ -424,22 +424,22 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////NINETH RUNE
 
-/obj/effect/rune/proc/obscure(rad, mob/living/user)
+/obj/effect/rune/proc/obscure(rad as num, mob/living/user) as null
 	var/S=0
-	for(var/obj/effect/rune/R in orange(rad,src))
+	for(var/obj/effect/rune/R in exterior_orange(rad,src))
 		if(R!=src)
 			R.set_invisibility(INVISIBILITY_OBSERVER)
 		S=1
 	if(S)
 		if(istype(src,/obj/effect/rune))
 			user.say("Kla[pick("'","`")]atu barada nikt'o!")
-			for (var/mob/V in viewers(src))
+			for (var/mob/V in exterior_viewers(src))
 				V.show_message(span_warning("The rune turns into gray dust, veiling the surrounding runes."), 3)
 			consume(src, user)
 		else
 			user.whisper("Kla[pick("'","`")]atu barada nikt'o!")
 			to_chat(user, span_warning("Your talisman turns into gray dust, veiling the surrounding runes."))
-			for (var/mob/V in orange(1,src))
+			for (var/mob/V in exterior_orange(1,src))
 				if(V!=user)
 					V.show_message(span_warning("Dust emanates from [user]'s hands for a moment."), 3)
 
@@ -452,7 +452,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////TENTH RUNE
 
-/obj/effect/rune/proc/ajourney(mob/living/user) //some bits copypastaed from admin tools - Urist
+/obj/effect/rune/proc/ajourney(mob/living/user) as null //some bits copypastaed from admin tools - Urist
 	if(user.loc==src.loc)
 		var/mob/living/carbon/human/L = user
 		user.say("Fwe[pick("'","`")]sh mah erl nyag r'ya!")
@@ -466,7 +466,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	return fizzle(user)
 
 /// The body left behind on an astral journey hurts every 10 seconds until its owner returns.
-/proc/cult_ajourney_tick(mob/living/carbon/human/L)
+/proc/cult_ajourney_tick(mob/living/carbon/human/L) as null
 	if(L.key)
 		STATE_SET(L, mob_misc, ajourn, 0)
 		return
@@ -478,7 +478,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////ELEVENTH RUNE
 
-/obj/effect/rune/proc/manifest(mob/living/user)
+/obj/effect/rune/proc/manifest(mob/living/user) as null
 	var/obj/effect/rune/this_rune = src
 	src = null
 	if(user.loc!=this_rune.loc)
@@ -536,7 +536,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 /obj/effect/rune/var/manifesting = FALSE as num
 
 /// The summoner bleeds for the homunculus every 3 seconds while they hold the rune; it dies when they stop.
-/obj/effect/rune/proc/manifest_tick(datum/act/timer/A)
+/obj/effect/rune/proc/manifest_tick(datum/act/timer/A) as null
 	var/mob/living/user = manifest_user
 	var/mob/living/carbon/human/dummy/D = manifest_dummy
 	if(!user) // the summoner was destroyed: the framework cleared the link, and the old repeat simply stopped
@@ -560,7 +560,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////TWELFTH RUNE
 
-/obj/effect/rune/proc/talisman(mob/living/user)//only hide, emp, teleport, deafen, blind and tome runes can be imbued atm
+/obj/effect/rune/proc/talisman(mob/living/user) as null//only hide, emp, teleport, deafen, blind and tome runes can be imbued atm
 	var/obj/item/paper/newtalisman
 	var/unsuitable_newtalisman = 0
 	for(var/obj/item/paper/P in src.loc)
@@ -576,7 +576,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 	var/obj/effect/rune/imbued_from
 	var/obj/item/paper/talisman/T
-	for(var/obj/effect/rune/R in orange(1,src))
+	for(var/obj/effect/rune/R in exterior_orange(1,src))
 		if(R==src)
 			continue
 		if(R.word1==GLOB.cultwords["travel"] && R.word2==GLOB.cultwords["self"])  //teleport
@@ -631,7 +631,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			imbued_from = R
 			break
 	if (imbued_from)
-		for (var/mob/V in viewers(src))
+		for (var/mob/V in exterior_viewers(src))
 			V.show_message(span_warning("The runes turn into dust, which then forms into an arcane image on the paper."), 3)
 		user.say("H'drak v[pick("'","`")]loso, mir'kanas verbot!")
 		spent(imbued_from, user)
@@ -641,7 +641,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////THIRTEENTH RUNE
 
-/obj/effect/rune/proc/mend(mob/living/user)
+/obj/effect/rune/proc/mend(mob/living/user) as null
 	src = null
 	user.say("Uhrast ka'hfa heldsagen ver[pick("'","`")]lot!")
 	user.injure(INJURY_BLUNT, 200)
@@ -655,7 +655,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	return
 
 /// The mend rune's strain on reality lasts while its caster stays dead (checked every minute).
-/proc/cult_mend_rune_wait(mob/living/user)
+/proc/cult_mend_rune_wait(mob/living/user) as null
 	if(user?.stat == DEAD)
 		after(null, 1 MINUTE, GLOBAL_PROC_REF(cult_mend_rune_wait), with = list(user), keeps_dead = TRUE)
 		return
@@ -665,19 +665,19 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 /////////////////////////////////////////FOURTEETH RUNE
 
 // returns 0 if the rune is not used. returns 1 if the rune is used.
-/obj/effect/rune/proc/communicate(mob/living/user)
+/obj/effect/rune/proc/communicate(mob/living/user) as num
 	. = 1 // Default output is 1. If the rune is deleted it will return 1
 	open_request(src, /datum/prompt/text, PROC_REF(communicate_entered), answerer = user, title = "Voice of Blood", question = "Please choose a message to tell to the other acolytes.", default = "", ask_flags = ASK_ADJACENT | ASK_CAPABLE, timeout = 0)
 	return 1
 
-/obj/effect/rune/proc/communicate_entered(datum/act/request/A)
+/obj/effect/rune/proc/communicate_entered(datum/act/request/A) as num
 	if(!A.answer && !(A.request.outcome == REQ_CANCELLED && isnull(A.request.value)))
 		return
 	if(QDELETED(A.request.answerer))
 		return
 	return apply_communicate_entered(A)
 
-/obj/effect/rune/proc/apply_communicate_entered(datum/act/request/A)
+/obj/effect/rune/proc/apply_communicate_entered(datum/act/request/A) as num
 	var/mob/living/user = A.request.answerer
 	var/input = A.answer ? A.answer.value : ""
 	if(!input)
@@ -703,7 +703,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////FIFTEENTH RUNE
 
-/obj/effect/rune/proc/sacrifice(mob/living/user)
+/obj/effect/rune/proc/sacrifice(mob/living/user) as null
 	var/list/mob/living/carbon/human/cultsinrange = list()
 	var/list/mob/living/carbon/human/victims = list()
 	for(var/mob/living/carbon/human/V in src.loc)//Checks for non-cultist humans to sacrifice
@@ -722,7 +722,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		else if(istype(I,/obj/item/aicard))
 			for(var/mob/living/silicon/ai/A in I)
 				victims += A
-	for(var/mob/living/carbon/C in orange(1,src))
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			cultsinrange += C
 			C.say("Barhah hra zar[pick("'","`")]garis!")
@@ -826,7 +826,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////SIXTEENTH RUNE
 
-/obj/effect/rune/proc/revealrunes(obj/W as obj, mob/living/user)
+/obj/effect/rune/proc/revealrunes(obj/W as obj, mob/living/user) as null
 	var/go=0
 	var/rad
 	var/S=0
@@ -840,7 +840,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		rad = 1
 		go = 1
 	if(go)
-		for(var/obj/effect/rune/R in orange(rad,src))
+		for(var/obj/effect/rune/R in exterior_orange(rad,src))
 			if(R!=src)
 				R.visibility=15
 			S=1
@@ -850,14 +850,14 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			return
 		if(istype(W,/obj/effect/rune))
 			user.say("Nikt[pick("'","`")]o barada kla'atu!")
-			for (var/mob/V in viewers(src))
+			for (var/mob/V in exterior_viewers(src))
 				V.show_message(span_warning("The rune turns into red dust, reveaing the surrounding runes."), 3)
 			consume(src, user)
 			return
 		if(istype(W,/obj/item/paper/talisman))
 			user.whisper("Nikt[pick("'","`")]o barada kla'atu!")
 			to_chat(user,span_warning("Your talisman turns into red dust, revealing the surrounding runes."))
-			for (var/mob/V in orange(1,user.loc))
+			for (var/mob/V in exterior_orange(1,user.loc))
 				if(V!=user)
 					V.show_message(span_warning("Red dust emanates from [user]'s hands for a moment."), 3)
 			return
@@ -870,7 +870,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////SEVENTEENTH RUNE
 
-/obj/effect/rune/proc/wall(mob/living/user)
+/obj/effect/rune/proc/wall(mob/living/user) as null
 	user.say("Khari[pick("'","`")]d! Eske'te tannin!")
 	set_density(!src.density)
 	user.injure(INJURY_BLUNT, 2)
@@ -882,13 +882,13 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////EIGHTTEENTH RUNE
 
-/obj/effect/rune/proc/freedom(mob/living/user)
+/obj/effect/rune/proc/freedom(mob/living/user) as null
 	var/list/mob/living/carbon/cultists = new
 	for(var/datum/mind/H in antag_cult().current_antagonists)
 		if (istype(H.current,/mob/living/carbon))
 			cultists+=H.current
 	var/list/mob/living/carbon/users = new
-	for(var/mob/living/carbon/C in orange(1,src))
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			users+=C
 	var/dam = round(15 / users.len)
@@ -903,8 +903,8 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	ask_flags = ASK_ADJACENT | ASK_CAPABLE
 	timeout = 0
 	/// The cultists around the rune when it was invoked.
-	var/list/users
-	var/dam
+	var/list/users //: list(/mob)
+	var/dam //: num|null
 
 /datum/prompt/choice/cult_ritual/recheck_extra()
 	. = ..()
@@ -916,18 +916,18 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			return "gone"
 	return null
 
-/obj/effect/rune/proc/freedom_target_chosen(datum/act/request/A)
+/obj/effect/rune/proc/freedom_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
 			return fizzle(A.request.answerer)
 		return
 	return apply_freedom_target_chosen(A)
 
-/obj/effect/rune/proc/apply_freedom_target_chosen(datum/act/request/A)
+/obj/effect/rune/proc/apply_freedom_target_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/cult_ritual/ask = A.request
 	var/mob/living/user = ask.answerer
 	var/mob/living/carbon/cultist = A.answer.value
-	var/list/users = ask.users
+	var/list/users /*: list(/mob) */ = ask.users
 	var/dam = ask.dam
 	if(!cultist)
 		return fizzle(user)
@@ -965,13 +965,13 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////NINETEENTH RUNE
 
-/obj/effect/rune/proc/cultsummon(mob/living/user)
+/obj/effect/rune/proc/cultsummon(mob/living/user) as null
 	var/list/mob/living/carbon/cultists = new
 	for(var/datum/mind/H in antag_cult().current_antagonists)
 		if (istype(H.current,/mob/living/carbon))
 			cultists+=H.current
 	var/list/mob/living/carbon/users = new
-	for(var/mob/living/carbon/C in orange(1,src))
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			users += C
 	if(users.len>=3)
@@ -979,18 +979,18 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		return
 	return fizzle(user)
 
-/obj/effect/rune/proc/summon_target_chosen(datum/act/request/A)
+/obj/effect/rune/proc/summon_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
 			return fizzle(A.request.answerer)
 		return
 	return apply_summon_target_chosen(A)
 
-/obj/effect/rune/proc/apply_summon_target_chosen(datum/act/request/A)
+/obj/effect/rune/proc/apply_summon_target_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/cult_ritual/ask = A.request
 	var/mob/living/user = ask.answerer
 	var/mob/living/carbon/cultist = A.answer.value
-	var/list/users = ask.users
+	var/list/users /*: list(/mob) */ = ask.users
 	if(!cultist)
 		return fizzle(user)
 	if (cultist == user) //just to be sure.
@@ -1017,10 +1017,10 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////TWENTIETH RUNES
 
-/obj/effect/rune/proc/deafen(mob/living/user)
+/obj/effect/rune/proc/deafen(mob/living/user) as null
 	if(istype(src,/obj/effect/rune))
-		var/list/affected = new()
-		for(var/mob/living/carbon/C in range(7,src))
+		var/list/affected /*: list(/mob/living/carbon) */ = new()
+		for(var/mob/living/carbon/C in exterior_range(7,src))
 			if (iscultist(C))
 				continue
 			var/obj/item/nullrod/N = locate_within(C, /obj/item/nullrod)
@@ -1040,8 +1040,8 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		else
 			return fizzle(user)
 	else
-		var/list/affected = new()
-		for(var/mob/living/carbon/C in range(7,user))
+		var/list/affected /*: list(/mob/living/carbon) */ = new()
+		for(var/mob/living/carbon/C in exterior_range(7,user))
 			if (iscultist(C))
 				continue
 			var/obj/item/nullrod/N = locate_within(C, /obj/item/nullrod)
@@ -1056,15 +1056,15 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			user.whisper("Sti[pick("'","`")] kaliedir!")
 			to_chat(user,span_warning("Your talisman turns into gray dust, deafening everyone around."))
 			add_attack_logs(user, affected, "Deafen rune")
-			for (var/mob/V in orange(1,src))
+			for (var/mob/V in exterior_orange(1,src))
 				if(!(iscultist(V)))
 					V.show_message(span_warning("Dust flows from [user]'s hands for a moment, and the world suddenly becomes quiet.."), 3)
 	return
 
-/obj/effect/rune/proc/blind(mob/living/user)
+/obj/effect/rune/proc/blind(mob/living/user) as null
 	if(istype(src,/obj/effect/rune))
-		var/list/affected = new()
-		for(var/mob/living/carbon/C in viewers(src))
+		var/list/affected /*: list(/mob/living/carbon) */ = new()
+		for(var/mob/living/carbon/C in exterior_viewers(src))
 			if (iscultist(C))
 				continue
 			var/obj/item/nullrod/N = locate_within(C, /obj/item/nullrod)
@@ -1086,8 +1086,8 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		else
 			return fizzle(user)
 	else
-		var/list/affected = new()
-		for(var/mob/living/carbon/C in view(2,user))
+		var/list/affected /*: list(/mob/living/carbon) */ = new()
+		for(var/mob/living/carbon/C in exterior_seen(2,user))
 			if (iscultist(C))
 				continue
 			var/obj/item/nullrod/N = locate_within(C, /obj/item/nullrod)
@@ -1105,20 +1105,20 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 	return
 
 
-/obj/effect/rune/proc/bloodboil(mob/living/user) //cultists need at least one DANGEROUS rune. Even if they're all stealthy.
+/obj/effect/rune/proc/bloodboil(mob/living/user) as null //cultists need at least one DANGEROUS rune. Even if they're all stealthy.
 /*
 	var/list/mob/living/carbon/cultists = new
 	for(var/datum/mind/H in ticker_mode().cult)
 		if (istype(H.current,/mob/living/carbon))
 			cultists+=H.current
 */
-	var/list/cultists = list() //also, wording for it is old wording for obscure rune, which is now hide-see-blood.
-	var/list/victims = list()
-	for(var/mob/living/carbon/C in orange(1,src))
+	var/list/cultists /*: list(/mob/living/carbon) */ = list() //also, wording for it is old wording for obscure rune, which is now hide-see-blood.
+	var/list/victims /*: list(/mob/living/carbon) */ = list()
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			cultists+=C
 	if(cultists.len>=3)
-		for(var/mob/living/carbon/M in viewers(user))
+		for(var/mob/living/carbon/M in exterior_viewers(user))
 			if(iscultist(M))
 				continue
 			var/obj/item/nullrod/N = locate_within(M, /obj/item/nullrod)
@@ -1130,10 +1130,10 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 			victims += M
 			if(prob(5))
 				after(M, 0.5 SECONDS, TYPE_PROC_REF(/mob, gib))
-		for(var/obj/effect/rune/R in view(src))
+		for(var/obj/effect/rune/R in exterior_seen(src))
 			if(prob(10))
 				explosion(R.loc, -1, 0, 1, 5)
-		for(var/mob/living/carbon/human/C in orange(1,src))
+		for(var/mob/living/carbon/human/C in exterior_orange(1,src))
 			if(iscultist(C) && !C.stat)
 				C.say("Dedo ol[pick("'","`")]btoh!")
 				C.injure(INJURY_BLUNT, 15)
@@ -1145,15 +1145,15 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 // WIP rune, I'll wait for Rastaf0 to add limited blood.
 
-/obj/effect/rune/proc/burningblood()
+/obj/effect/rune/proc/burningblood() as null
 	var/culcount = 0
-	for(var/mob/living/carbon/C in orange(1,src))
+	for(var/mob/living/carbon/C in exterior_orange(1,src))
 		if(iscultist(C) && !C.stat)
 			culcount++
 	if(culcount >= 5)
 		for(var/obj/effect/rune/R in REGISTRY_MEMBERS(REGISTRY_RUNES))
 			if(R.forensic_data?.get_blooddna() == src.forensic_data?.get_blooddna())
-				for(var/mob/living/M in orange(2,R))
+				for(var/mob/living/M in exterior_orange(2,R))
 					M.injure(INJURY_BURN, 15)
 					if (R.invisibility>M.see_invisible)
 						to_chat(M, span_danger("Aargh it burns!"), type = MESSAGE_TYPE_WARNING)
@@ -1163,7 +1163,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 					T.hotspot_expose(700,125)
 		for(var/obj/effect/decal/cleanable/blood/B in world)
 			if(B.forensic_data?.get_blooddna() == src.forensic_data?.get_blooddna())
-				for(var/mob/living/M in orange(1,B))
+				for(var/mob/living/M in exterior_orange(1,B))
 					M.injure(INJURY_BURN, 5)
 					to_chat(M, span_danger("Blood suddenly ignites, burning you!"), type = MESSAGE_TYPE_WARNING)
 					var/turf/T = get_turf(B)
@@ -1173,10 +1173,10 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 //////////             Rune 24 (counting burningblood, which kinda doesnt work yet.)
 
-/obj/effect/rune/proc/runestun(mob/living/T as mob, mob/living/user)
+/obj/effect/rune/proc/runestun(mob/living/T as mob, mob/living/user) as null
 	if(istype(src,/obj/effect/rune))   ///When invoked as rune, flash and stun everyone around.
 		user.say("Fuu ma[pick("'","`")]jin!")
-		for(var/mob/living/L in viewers(src))
+		for(var/mob/living/L in exterior_viewers(src))
 			if(iscarbon(L))
 				var/mob/living/carbon/C = L
 				C.flash_eyes()
@@ -1197,10 +1197,10 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 		user.say("Dream sign ''Evil sealing talisman'[pick("'","`")]!")
 		var/obj/item/nullrod/N = locate_within(T, /obj/item/nullrod)
 		if(N)
-			for(var/mob/O in viewers(T, null))
+			for(var/mob/O in exterior_viewers(T, null))
 				O.show_message(span_boldwarning("[user] invokes a talisman at [T], but they are unaffected!"), 1)
 		else
-			for(var/mob/O in viewers(T, null))
+			for(var/mob/O in exterior_viewers(T, null))
 				O.show_message(span_boldwarning("[user] invokes a talisman at [T]"), 1)
 
 			if(issilicon(T))
@@ -1218,7 +1218,7 @@ REGISTRY_MEMBERSHIP(/datum/mind, REGISTRY_SACRIFICED)
 
 /////////////////////////////////////////TWENTY-FIFTH RUNE
 
-/obj/effect/rune/proc/armor(mob/living/user)
+/obj/effect/rune/proc/armor(mob/living/user) as null
 	if(!ishuman(user))
 		return
 	var/mob/living/carbon/human/H = user

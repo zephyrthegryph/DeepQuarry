@@ -21,7 +21,7 @@
 	var/obj/item/clothing/head/hood // owned: the attached hood, kept in the suit's contents while down
 	/// The type hood starts as (owns_one(starts = nameof(hood_type))).
 	var/hood_type = null //: path /obj/item/clothing/head|null
-	var/hoodtype = null //so the chaplain hoodie or other hoodies can override this
+	var/hoodtype = null /* so the chaplain hoodie or other hoodies can override this */ //: path|null
 	var/hood_up = FALSE as num
 	var/has_hood_sprite = FALSE as num
 	var/special_hood_handling = FALSE as num
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 	setup(PROC_REF(take_toggle_icon))
 
 /// The sprite name its hood toggle shows follows the type's own icon state.
-/obj/item/clothing/suit/proc/take_toggle_icon()
+/obj/item/clothing/suit/proc/take_toggle_icon() as null
 	set_toggleicon("[initial(icon_state)]")
 
 /obj/item/clothing/suit/draw(datum/look/look)
@@ -61,29 +61,29 @@ CAPABILITIES(/obj/item/clothing/suit)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/clothing/suit/proc/look_parts(datum/look/look)
+/obj/item/clothing/suit/proc/look_parts(datum/look/look) as null
 	if(has_hood_sprite) //If we have a special hood_sprite, great, let's use it! Only used by /obj/item/clothing/suit/storage/hooded atm.
 		look.state("[toggleicon][hood_up ? "_t" : ""]")
 
-/obj/item/clothing/suit/dropped(mob/user, equipping, slot)
+/obj/item/clothing/suit/dropped(mob/user, equipping as num, slot as text)
 	RemoveHood()
 	..()
 
-/obj/item/clothing/suit/ui_action_click(mob/user, actiontype)
+/obj/item/clothing/suit/ui_action_click(mob/user, actiontype /*: path */)
 	if(..())
 		return TRUE
 	ToggleHood()
 
 /// HOOD STUFF BELOW HERE.
 /// The starting hood (owns_one starts, phase 0): the type its hoodtype names, and the toggle action it brings when the suit has no special one.
-/obj/item/clothing/suit/proc/start_hood(current, mapload)
+/obj/item/clothing/suit/proc/start_hood(current /*: /datum|path|null */, mapload as num) /*returns: path*/
 	if(!hoodtype)
 		return null
 	if(!item_rules_of(src).actions_types.len) //If we don't already have a special action type, let's add it.
 		set_actions_types(item_rules_of(src).actions_types | (/datum/action/item_action/toggle_hood))
 	return hoodtype
 
-/obj/item/clothing/suit/proc/RemoveHood()
+/obj/item/clothing/suit/proc/RemoveHood() as null
 	set_hood_up(FALSE)
 	if(hood)
 		hood.set_canremove(TRUE) // This shouldn't matter anyways but just incase.
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 			H.unEquip(hood, 1)
 		hood.forceMove(src)
 
-/obj/item/clothing/suit/proc/ToggleHood()
+/obj/item/clothing/suit/proc/ToggleHood() as null
 	if(!hood || special_hood_handling) //Some suits have special handling (See: void.dm with it's ui_action_click doing void_toggle_helmet_verb())
 		return //In that case, we return and allow it to do it's special handling!
 	if(hood_up)
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 
 ///Hood stuff end.
 
-/obj/item/clothing/suit/proc/taurize(mob/living/carbon/human/taur, has_taur_tail = FALSE)
+/obj/item/clothing/suit/proc/taurize(mob/living/carbon/human/taur, has_taur_tail = FALSE as num) as null
 	if(has_taur_tail)
 		var/datum/sprite_accessory/tail/taur/taurtail = taur.tail_style
 		if(taurtail.suit_sprites && (icon_exists(taurtail.suit_sprites, get_worn_icon_state(slot_wear_suit_str))))
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 		taurized = FALSE
 
 // Taur suits need to be shifted so its centered on their taur half.
-/obj/item/clothing/suit/make_worn_icon(body_type,slot_name,inhands,default_icon,default_layer = 0,icon/clip_mask, mob/living/carbon/human/wearer = null)
+/obj/item/clothing/suit/make_worn_icon(body_type as text,slot_name as text,inhands as num,default_icon /*: /file */,default_layer = 0 as num,icon/clip_mask, mob/living/carbon/human/wearer = null)
 	var/image/standing = ..()
 	if(taurized) //Special snowflake var on suits
 		standing.pixel_x = -16
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 
 /obj/item/clothing/suit/apply_accessories(image/standing)
 	if(LAZYLEN(accessories) && taurized)
-		var/list/worn
+		var/list/worn /*: list(/image) */
 		for(var/obj/item/clothing/accessory/A in accessories)
 			var/image/I = new(A.get_mob_overlay())
 			I.pixel_x = 16 //Opposite of the pixel_x on the suit (-16) from taurization to cancel it out and puts the accessory in the correct place on the body.
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/clothing/suit)
 	else
 		return ..()
 
-/obj/item/clothing/suit/equipped(mob/user, slot)
+/obj/item/clothing/suit/equipped(mob/user, slot as text)
 	if(slot != SLOT_ID_SUIT)
 		RemoveHood()
 

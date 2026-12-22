@@ -1,7 +1,7 @@
-GLOBAL_VAR_INIT(client_record_update_lock, FALSE)
+GLOBAL_VAR_INIT(client_record_update_lock, FALSE) //: num|null
 
 // Manually updating records from medical console to a player's save.
-/proc/get_current_mob_from_record(datum/data/record/active)
+/proc/get_current_mob_from_record(datum/data/record/active) as /mob/living
 	var/datum/transcore_db/db = SStranscore.db_by_mind_name(active.fields["name"])
 	if(db)
 		var/datum/transhuman/mind_record/record = db.backed_up[active.fields["name"]]
@@ -15,7 +15,7 @@ GLOBAL_VAR_INIT(client_record_update_lock, FALSE)
 	return null
 
 
-/proc/client_update_record(obj/machinery/computer/COM, user)
+/proc/client_update_record(obj/machinery/computer/COM, user /*: /mob */) as text
 	if(!COM || QDELETED(COM))
 		return "Invalid console"
 
@@ -101,10 +101,10 @@ GLOBAL_VAR_INIT(client_record_update_lock, FALSE)
 	parent_type = /datum/prompt_workflow
 	var/mob/actor
 	/// handle_of() of the console, looked up again for its beeps.
-	var/console
+	var/console //: num|text|null
 	var/console_path //: path|null
 	var/datum/data/record/record
-	var/record_name
+	var/record_name //: text|null
 	var/record_string as text|null
 	/// Who pushed it (text).
 	var/pusher as text|null
@@ -149,20 +149,20 @@ CAPABILITIES(/datum/record_update_review)
 	var/datum/record_update_review/review = owner
 	return QDELETED(review.actor) || QDELETED(review.record) ? "record gone" : null
 
-/datum/record_update_review/proc/start()
+/datum/record_update_review/proc/start() as null
 	var/datum/result/result = safe_call(PROC_REF(start_step))
 	if(!result.ok)
 		failed_step("start", result.error)
 
-/datum/record_update_review/proc/start_step()
+/datum/record_update_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/record_update_review, PROC_REF(review), answerer = actor, title = "Record Updated", question = "Your [record_string] record has been updated from the a records console by [pusher]. Please review the changes made to your [record_string] record. Accepting these changes will SAVE your CURRENT character slot! If your new [record_string] record has errors, it is recomended to have it corrected IC instead of editing it yourself.", choices = list("Review Changes", "DENY"))
 
-/datum/record_update_review/proc/review(datum/act/request/A)
+/datum/record_update_review/proc/review(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(review_step), A)
 	if(!result.ok)
 		failed_step("review", result.error)
 
-/datum/record_update_review/proc/review_step(datum/act/request/A)
+/datum/record_update_review/proc/review_step(datum/act/request/A) as null
 	var/datum/prompt/choice/record_update_review/ask = A.request
 	if(ask.initial_refusal)
 		retire()
@@ -174,27 +174,27 @@ CAPABILITIES(/datum/record_update_review)
 	reviewed = TRUE
 	open_request(src, /datum/prompt/text/record_update_notes, PROC_REF(notes_entered), answerer = actor, title = "Character Preference", question = "Please review [pusher]'s changes to your [record_string] record before confirming. Confirming will SAVE your CURRENT character slot! If your new [record_string] record major errors, it is recomended to have it corrected IC instead of editing it yourself.", default = html_decode(record.fields["notes"]))
 
-/datum/record_update_review/proc/console_says(message, sound)
+/datum/record_update_review/proc/console_says(message as text, sound as text) as null
 	var/obj/machinery/computer/COM = handle_get(console)
 	if(istype(COM) && !QDELETED(COM))
 		COM.visible_message(span_notice("\The [COM] [message]!"))
 		play_sfx(COM, sound, volume = 50, vary = sound == SFX_MACHINES_DING)
 
-/datum/record_update_review/proc/refused()
+/datum/record_update_review/proc/refused() as null
 	message_admins("[record_name] refused [record_string] record update from [pusher][reviewed ? " with review" : " without review"].")
 	console_says("buzzes", SFX_MACHINES_DENIEDBEEP)
 
-/datum/record_update_review/proc/failed_step(step, error)
+/datum/record_update_review/proc/failed_step(step as text, error as text) as null
 	stack_trace("record update step [step]: [error]")
 	refused()
 	retire()
 
-/datum/record_update_review/proc/notes_entered(datum/act/request/A)
+/datum/record_update_review/proc/notes_entered(datum/act/request/A) as null
 	var/datum/result/result = safe_call(PROC_REF(notes_entered_step), A)
 	if(!result.ok)
 		failed_step("notes_entered", result.error)
 
-/datum/record_update_review/proc/notes_entered_step(datum/act/request/A)
+/datum/record_update_review/proc/notes_entered_step(datum/act/request/A) as null
 	if(!A.answer)
 		refused()
 		retire()
@@ -230,5 +230,5 @@ CAPABILITIES(/datum/record_update_review)
 	console_says("dings", SFX_MACHINES_DING)
 	retire()
 
-/proc/client_record_update_unlock()
+/proc/client_record_update_unlock() as null
 	GLOB.client_record_update_lock = FALSE

@@ -20,7 +20,7 @@
 	/// Light needed before light heals. Null: light never heals.
 	var/heal_min_light = null as num|null
 	/// TREAT_* tag -> amount mended per unit of light.
-	var/alist/heal_per_light
+	var/alist/heal_per_light //: alist(text = num)
 	var/heal_needs_boost = FALSE as num
 	var/heal_blocked_by_toxins = FALSE as num
 	/// Light under a sealed suit and helmet is multiplied by this.
@@ -76,7 +76,7 @@
 	if(!isnull(heal_min_light) && light >= heal_min_light)
 		heal(light, boost)
 
-/datum/trait_state/photosynth/proc/has_light_organ()
+/datum/trait_state/photosynth/proc/has_light_organ() as num
 	if(!light_organ)
 		return TRUE
 	if(!ishuman(owner))
@@ -85,14 +85,14 @@
 	var/obj/item/organ/O = locate_in_list(H.internal_organ_list(), light_organ)
 	return O && !O.is_broken()
 
-/datum/trait_state/photosynth/proc/feed(light, boost)
+/datum/trait_state/photosynth/proc/feed(light as num, boost as num) as null
 	var/cap = nutrition_max + boost * boosted_nutrition_max
 	if(nutrition_of(owner) >= cap)
 		return
 	var/gain = light * nutrition_per_light * (1 + boost * boosted_nutrition_mult)
 	owner.adjust_nutrition(min(gain, cap - nutrition_of(owner)))
 
-/datum/trait_state/photosynth/proc/heal(light, boost)
+/datum/trait_state/photosynth/proc/heal(light as num, boost as num) as null
 	var/scale = light
 	if(heal_needs_boost)
 		if(!boost)
@@ -104,7 +104,7 @@
 		owner.mend(tag, scale * heal_per_light[tag])
 
 /// Starving tissue withers.
-/datum/trait_state/photosynth/proc/wither()
+/datum/trait_state/photosynth/proc/wither() as null
 	if(starve_injury)
 		owner.injure(INJURY_BLUNT, starve_injury)
 	if(starve_shock && iscarbon(owner))
@@ -113,7 +113,7 @@
 
 /// Light on this mob's skin, 0..1 (the turf's lumcount; none off a turf). `sealed_mult`
 /// dims it under a sealed suit and helmet. Shared by photosynthesis and burninlight.
-/mob/living/proc/skin_light_level(sealed_mult = 1)
+/mob/living/proc/skin_light_level(sealed_mult = 1 as num) as num
 	if(!isturf(loc))
 		return 0
 	var/turf/T = loc

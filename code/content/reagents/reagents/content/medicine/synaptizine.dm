@@ -24,7 +24,7 @@
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 	species_strength = alist(IS_SLIME = 0.5)
 
-/datum/reagent/synaptizine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/synaptizine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/chem_effective = M.species.chem_strength_heal * species_mult(M)
 	// Kept: a species-only, dose-gated regeneration burst.
 	if(alien == IS_SLIME)

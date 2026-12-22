@@ -11,7 +11,7 @@
 
 /datum/gear/uniform/security_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"undersuit, modernized"=/obj/item/clothing/under/rank/security/modern,
 		"GE uniform"=/obj/item/clothing/under/rank/khi/sec, // KHI becomes GE
 		"voidsuit underlayer"=/obj/item/clothing/under/undersuit/sec,

@@ -1,7 +1,7 @@
 /datum/tgui_module/power_monitor
 	name = "Power monitor"
-	var/list/grid_sensors
-	var/active_sensor = null	//name_tag of the currently selected sensor
+	var/list/grid_sensors //: list(/obj/machinery/power/sensor)
+	var/active_sensor = null as text|null	//name_tag of the currently selected sensor
 
 /datum/tgui_module/power_monitor/New()
 	. = ..()
@@ -19,7 +19,7 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 	var/mob/user = A.actor
 	var/list/data = list()
 
-	var/list/sensors = list()
+	var/list/sensors /*: list(list(text = null|num|text)) */ = list()
 	// Focus: If it remains null if no sensor is selected and UI will display sensor list, otherwise it will display sensor reading.
 	var/obj/machinery/power/sensor/focus = null
 
@@ -45,25 +45,25 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 
 	return data
 
-/datum/tgui_module/power_monitor/proc/ui_act_clear(datum/act/op/A)
+/datum/tgui_module/power_monitor/proc/ui_act_clear(datum/act/op/A) as num
 	set_active_sensor(null)
 	return OP_OK
 
-/datum/tgui_module/power_monitor/proc/ui_act_refresh(datum/act/op/A)
+/datum/tgui_module/power_monitor/proc/ui_act_refresh(datum/act/op/A) as num
 	refresh_sensors()
 	return OP_OK
 
-/datum/tgui_module/power_monitor/proc/ui_act_setsensor(datum/act/op/A, id)
+/datum/tgui_module/power_monitor/proc/ui_act_setsensor(datum/act/op/A, id as text) as num
 	set_active_sensor(id)
 	. = TRUE
 
-/datum/tgui_module/power_monitor/proc/has_alarm()
+/datum/tgui_module/power_monitor/proc/has_alarm() as num
 	for(var/obj/machinery/power/sensor/S in LAZYCOPY(grid_sensors))
 		if(S.check_grid_warning())
 			return TRUE
 	return FALSE
 
-/datum/tgui_module/power_monitor/proc/refresh_sensors()
+/datum/tgui_module/power_monitor/proc/refresh_sensors() as null
 	rel_clear(src, nameof(grid_sensors))
 
 	// Handle ultranested programs
@@ -82,8 +82,9 @@ CAPABILITIES(/datum/tgui_module/power_monitor)
 				WARNING("Powernet sensor with unset ID Tag! [S.x]X [S.y]Y [S.z]Z")
 			else
 				rel_add(src, nameof(grid_sensors), S)
-	var/obj/machinery/computer/power_monitor/console = tgui_host()
-	if(istype(console))
+	var/datum/ui_host = tgui_host()
+	if(istype(ui_host, /obj/machinery/computer/power_monitor))
+		var/obj/machinery/computer/power_monitor/console = ui_host
 		console.recheck_alerting()
 
 /datum/tgui_module/power_monitor/ntos

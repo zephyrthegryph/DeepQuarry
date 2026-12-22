@@ -11,11 +11,11 @@
 							"pickupable" = list(TRAIT_PREF_TYPE_BOOLEAN, "Can be picked up", TRAIT_NO_VAREDIT_TARGET, FALSE)*/)
 	added_component_path = /datum/trait_state/gargoyle
 
-/datum/trait/neutral/gargoyle/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs)
+/datum/trait/neutral/gargoyle/apply(datum/species/S,mob/living/carbon/human/H, list/trait_prefs /*: list(text = json|path) */)
 	..()
 	var/datum/trait_state/gargoyle/G = H.get_trait_state(added_component_path)
 	if(trait_prefs)
-		G.tint = trait_prefs["tint"]
+		G.tint = text_or_null(trait_prefs["tint"])
 		G.material = lowertext(trait_prefs["material"])
 		G.identifier = lowertext(trait_prefs["identifier"])
 		G.adjective = lowertext(trait_prefs["adjective"])

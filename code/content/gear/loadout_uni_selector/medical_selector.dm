@@ -11,7 +11,7 @@
 
 /datum/gear/uniform/medical_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"skirt"=/obj/item/clothing/under/rank/medical/skirt,
 		"virologist skirt"=/obj/item/clothing/under/rank/virologist/skirt,
 		"turtleneck"=/obj/item/clothing/under/rank/medical/turtleneck,

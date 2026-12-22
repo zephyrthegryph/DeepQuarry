@@ -28,7 +28,7 @@
 	var/chained = 0 as num//Adminbus chain-grab
 
 /// Tells the admins it exists and finds an active beacon to pull toward.
-/obj/singularity/proc/announce_and_find_beacon()
+/obj/singularity/proc/announce_and_find_beacon() as null
 	//CARN: admin-alert for chuckle-fuckery.
 	admin_investigate_setup()
 	for(var/obj/machinery/power/singularity_beacon/singubeacon in REGISTRY_MEMBERS(REGISTRY_MACHINES))
@@ -55,22 +55,22 @@ CAPABILITIES(/obj/singularity)
 	setup(PROC_REF(announce_and_find_beacon))
 
 /// Whether it is a singularity of its own (an energy ball's orbiting miniballs are not).
-/obj/singularity/proc/counts_as_singularity(datum/act/A)
+/obj/singularity/proc/counts_as_singularity(datum/act/A) as num
 	return TRUE
 
 /// Touching it is fatal.
-/obj/singularity/proc/touched(datum/act/op/A)
+/obj/singularity/proc/touched(datum/act/op/A) as num
 	consume(A.actor)
 	return OP_OK
 
 /// Whatever walks or drifts into it is consumed.
-/obj/singularity/proc/bumped_into(datum/act/A)
+/obj/singularity/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	if(N.bumper && !QDELETED(N.bumper))
 		consume(N.bumper)
 
 /// A blast feeds the singularity, or (rarely, when devastating) disperses it. It takes no damage.
-/obj/singularity/proc/singularity_blast(datum/act/hit/explosion/A)
+/obj/singularity/proc/singularity_blast(datum/act/hit/explosion/A) as num
 	if(current_size == STAGE_SUPER)//IT'S UNSTOPPABLE
 		return TRUE
 	switch(A.packet.severity)
@@ -85,14 +85,14 @@ CAPABILITIES(/obj/singularity)
 	return TRUE
 
 /// Will there be an impact? Who knows. Will we see it? No.
-/obj/singularity/proc/projectile_passes(datum/act/hit/projectile/A)
+/obj/singularity/proc/projectile_passes(datum/act/hit/projectile/A) as num
 	return TRUE
 
 /obj/singularity/Bump(atom/A)
 	consume(A)
 
 /// One step of the singularity (every SINGULARITY_STEP_INTERVAL).
-/obj/singularity/proc/singularity_frame(datum/act/timer/A)
+/obj/singularity/proc/singularity_frame(datum/act/timer/A) as null
 	eat()
 	dissipate()
 	check_energy()
@@ -104,16 +104,16 @@ CAPABILITIES(/obj/singularity)
 		if (prob(event_chance)) //Chance for it to run a special event TODO: Come up with one or two more that fit.
 			event()
 
-/obj/singularity/proc/admin_investigate_setup()
+/obj/singularity/proc/admin_investigate_setup() as null
 	STAMP(src, last_warning, CLOCK_WORLD)
-	var/count = locate_in_list(orange(30, src), /obj/machinery/containment_field)
+	var/count = locate_in_list(exterior_orange(30, src), /obj/machinery/containment_field)
 
 	if (!count)
 		message_admins("A singulo has been created without containment fields active ([x], [y], [z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>).")
 
 	investigate_log("was created. [count ? "" : span_red("No containment fields were active.")]", I_SINGULO)
 
-/obj/singularity/proc/dissipate()
+/obj/singularity/proc/dissipate() as null
 	if (!dissipate)
 		return
 
@@ -123,7 +123,7 @@ CAPABILITIES(/obj/singularity)
 	else
 		dissipate_track++
 
-/obj/singularity/proc/expand(force_size = 0, growing = 1)
+/obj/singularity/proc/expand(force_size = 0 as num, growing = 1 as num) as num
 	if(current_size == STAGE_SUPER)//if this is happening, this is an error
 		message_admins("expand() was called on a super singulo. This should not happen. Contact a coder immediately!")
 		return
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/singularity)
 	else
 		return 0
 
-/obj/singularity/proc/check_energy()
+/obj/singularity/proc/check_energy() as num
 	if (energy <= 0)
 		investigate_log("collapsed.", I_SINGULO)
 		spent(src)
@@ -261,26 +261,28 @@ CAPABILITIES(/obj/singularity)
 		expand(null, current_size > allowed_size)
 	return 1
 
-/obj/singularity/proc/eat()
-	for(var/atom/X as anything in orange(grav_pull, src))
+/obj/singularity/proc/eat() as null
+	// Hot: every atom within grav_pull each process. The canonical distance only while an exterior route is live (one check per call).
+	var/seams = length(GLOB.exterior_route_levels)
+	for(var/atom/X as anything in exterior_orange(grav_pull, src))
 		if(!atom_rules_of(X).simulated)
 			continue
-		var/dist = get_dist(X, src)
+		var/dist = seams ? exterior_dist(X, src) : get_dist(X, src)
 		if(dist > consume_range)
 			X.singularity_pull(src, current_size)
 		else
 			consume(X)
 	return
 
-/obj/singularity/proc/consume(const/atom/A)
+/obj/singularity/proc/consume(const/atom/A) as num
 	set_energy(src.energy + (A.singularity_act(src, current_size)))
 	return
 
-/obj/singularity/proc/move(force_move = 0)
+/obj/singularity/proc/move(force_move = 0 as num) as num
 	if(!move_self)
 		return 0
 
-	var/movement_dir = pick(GLOB.alldirs - last_failed_movement)
+	var/movement_dir = num_or_null(pick(GLOB.alldirs - last_failed_movement))
 
 	if(force_move)
 		movement_dir = force_move
@@ -300,7 +302,7 @@ CAPABILITIES(/obj/singularity)
 		last_failed_movement = movement_dir
 	return 0
 
-/obj/singularity/proc/check_turfs_in(direction = 0, step = 0)
+/obj/singularity/proc/check_turfs_in(direction = 0 as num, step = 0 as num) as num
 	if(!direction)
 		return 0
 	var/steps = 0
@@ -320,7 +322,7 @@ CAPABILITIES(/obj/singularity)
 				steps = 6
 	else
 		steps = step
-	var/list/turfs = list()
+	var/list/turfs /*: list(/turf) */ = list()
 	var/turf/T = src.loc
 	for(var/i = 1 to steps)
 		T = get_step(T,direction)
@@ -354,7 +356,7 @@ CAPABILITIES(/obj/singularity)
 			return 0
 	return 1
 
-/obj/singularity/proc/can_move(const/turf/T)
+/obj/singularity/proc/can_move(const/turf/T) as num
 	if (!isturf(T))
 		return 0
 
@@ -376,7 +378,7 @@ CAPABILITIES(/obj/singularity)
 			return 0
 	return 1
 
-/obj/singularity/proc/event()
+/obj/singularity/proc/event() as num
 	var/numb = pick(1, 2, 3, 4, 5, 6)
 
 	switch (numb)
@@ -392,7 +394,7 @@ CAPABILITIES(/obj/singularity)
 		smwave()
 	return 1
 
-/obj/singularity/proc/toxmob()
+/obj/singularity/proc/toxmob() as null
 	radiation_pulse(
 		src,
 		max_range = 7,
@@ -403,7 +405,7 @@ CAPABILITIES(/obj/singularity)
 	)
 	return
 
-/obj/singularity/proc/mezzer()
+/obj/singularity/proc/mezzer() as num
 	for(var/mob/living/carbon/M in oviewers(8, src))
 		if(istype(M, /mob/living/carbon/brain)) //Ignore brains
 			continue
@@ -419,17 +421,17 @@ CAPABILITIES(/obj/singularity)
 					to_chat(H, span_warning("You look directly into The [src.name], but your eyewear does absolutely nothing to protect you from it!"))
 		to_chat(M, span_danger("You look directly into The [src.name] and feel [current_size == STAGE_SUPER ? "helpless" : "weak"]."), type = MESSAGE_TYPE_WARNING)
 		M.apply_effect(3, STUN)
-		for(var/mob/O in viewers(M, null))
+		for(var/mob/O in exterior_viewers(M, null))
 			O.show_message(span_danger("[M] stares blankly at The [src]!"), 1, chat_type = MESSAGE_TYPE_WARNING)
 
-/obj/singularity/proc/emp_area()
+/obj/singularity/proc/emp_area() as null
 	if(current_size != STAGE_SUPER)
 		empulse(src, 4, 6, 8, 10)
 	else
 		empulse(src, 12, 14, 16, 18)
 
-/obj/singularity/proc/smwave()
-	for(var/mob/living/M in view(10, src.loc))
+/obj/singularity/proc/smwave() as null
+	for(var/mob/living/M in exterior_seen(10, src.loc))
 		if(prob(67))
 			to_chat(M, span_warning("You hear an unearthly ringing, then what sounds like a shrilling kettle as you are washed with a wave of heat."))
 			to_chat(M, span_notice("Miraculously, it fails to kill you."))
@@ -447,9 +449,9 @@ CAPABILITIES(/obj/singularity)
 	)
 	return
 
-/obj/singularity/proc/pulse()
+/obj/singularity/proc/pulse() as null
 	for(var/obj/machinery/power/rad_collector/R in REGISTRY_MEMBERS(REGISTRY_RAD_COLLECTORS))
-		if (get_dist(R, src) <= 15) //Better than using orange() every process.
+		if (exterior_dist(R, src) <= 15) //Better than using orange() every process.
 			R.receive_pulse(energy)
 	//Yes, this means rad collectors can double dip on the singulo, but you could always use the safer SM or tesla, so it gets a small buff.
 	radiation_pulse(
@@ -460,11 +462,11 @@ CAPABILITIES(/obj/singularity)
 		strength = energy * 0.25
 	)
 
-/obj/singularity/proc/on_capture()
+/obj/singularity/proc/on_capture() as null
 	set_chained(1)
 	move_self = 0
 
-/obj/singularity/proc/on_release()
+/obj/singularity/proc/on_release() as null
 	set_chained(0)
 	move_self = 1
 
@@ -485,7 +487,7 @@ CAPABILITIES(/obj/singularity)
 		if(STAGE_FIVE, STAGE_SUPER)
 			look.overlay("chain_s9")
 
-/obj/singularity/singularity_act(S, size)
+/obj/singularity/singularity_act(atom/S, size as num)
 	if(current_size <= size)
 		var/gain = (energy/2)
 		var/dist = max((current_size - 2), 1)

@@ -12,20 +12,20 @@
 // Proc: adjust_instability()
 // Parameters: 0
 // Description: Does nothing, because inheritence.
-/mob/living/proc/adjust_instability(amount)
+/mob/living/proc/adjust_instability(amount as num) as null
 	set_instability(between(0, round(instability + amount, TECHNOMANCER_INSTABILITY_PRECISION), 200))
 
 // Proc: adjust_instability()
 // Parameters: 1 (amount - how much instability to give)
 // Description: Adds or subtracks instability to the mob, then updates the hud.
-/mob/living/carbon/human/adjust_instability(amount)
+/mob/living/carbon/human/adjust_instability(amount as num)
 	..()
 	instability_update_hud()
 
 // Proc: instability_update_hud()
 // Parameters: 0
 // Description: Sets the HUD icon to the correct state.
-/mob/living/carbon/human/proc/instability_update_hud()
+/mob/living/carbon/human/proc/instability_update_hud() as null
 	if(client && hud_used)
 		if(!hud_used.wiz_instability_display)
 			if(!instability)
@@ -44,7 +44,7 @@
 				hud_used?.wiz_instability_display?.icon_state = "instability3"
 
 /// The instability meter on the HUD, made the first time this mob has instability (the human HUD does not start with one).
-/mob/living/carbon/human/proc/instability_hud_make()
+/mob/living/carbon/human/proc/instability_hud_make() as null
 	var/atom/movable/screen/wizard/instability/meter = new()
 	meter.screen_loc = ui_wiz_instability_display
 	rel_set(hud_used, nameof(/datum/hud::wiz_instability_display), meter)
@@ -53,10 +53,10 @@
 // Instability system: makes instability decay.  instability_effects() handles the bad effects for having instability.  It will also hold back
 // from causing bad effects more than one every ten seconds, to prevent sudden death from angry RNG.
 /// Continuous while there is instability to decay.
-/mob/living/proc/life_instability_due()
+/mob/living/proc/life_instability_due() as num
 	return src.instability
 
-/mob/living/proc/life_instability(datum/seq_frame/life/F)
+/mob/living/proc/life_instability(datum/seq_frame/life/F) as null
 	src.set_instability(between(0, round(src.instability, TECHNOMANCER_INSTABILITY_PRECISION), 200))
 	STATE_SET(src, tm_instability, last_instability, src.instability)
 
@@ -87,7 +87,7 @@
 // Parameters: 0
 // Description: Does a variety of bad effects to the entity holding onto the instability, with more severe effects occuring if they have
 // a lot of instability.
-/mob/living/proc/instability_effects()
+/mob/living/proc/instability_effects() as null
 	STATE_SET(src, tm_instability, last_instability_event, world.time)
 	look_flash(src, look_image('icons/obj/spells.dmi', "instability"), 0.4 SECONDS)
 
@@ -249,15 +249,15 @@
 					if(7)
 						injure(INJURY_TOXIN, instability * 0.40, affliction = /datum/affliction/flux_sickness) //40 tox @ 100 instability
 
-/mob/living/proc/radiate_instability(amount)
+/mob/living/proc/radiate_instability(amount as num) as null
 	var/distance = round(sqrt(instability / 2))
 	if(instability < TECHNOMANCER_INSTABILITY_MIN_GLOW)
 		distance = 0
 	if(distance)
-		for(var/mob/living/L in range(src, distance) )
+		for(var/mob/living/L in exterior_range(src, distance) )
 			if(L == src) // This instability is radiating away from them, so don't include them.
 				continue
-			var/radius = max(get_dist(L, src), 1)
+			var/radius = max(exterior_dist(L, src), 1)
 			// People next to the source take all of the radiated amount.  Further distance decreases the amount absorbed.
 			var/outgoing_instability = (amount) * ( 1 / (radius**2) )
 
@@ -265,7 +265,7 @@
 			src.adjust_instability(-outgoing_instability) //This should prevent feedback loops
 
 // This should only be used for EXTERNAL sources of instability, such as from someone or something glowing.
-/mob/living/proc/receive_radiated_instability(amount)
+/mob/living/proc/receive_radiated_instability(amount as num) as null
 	// Energy armor like from the AMI RIG can protect from this.
 	var/armor = injury_armor(INJURY_ELECTRIC, null)
 	var/armor_factor = abs( (armor - 100) / 100)

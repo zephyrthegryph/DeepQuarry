@@ -24,23 +24,23 @@
 
 	level = 1
 
-/obj/machinery/atmospherics/pipe/simple/proc/prepare_pipe_renderer()
+/obj/machinery/atmospherics/pipe/simple/proc/prepare_pipe_renderer() as null
 
 	// Pipe colors and icon states are handled by an image cache - so color and icon should
 	//  be null. For mapping purposes color is defined in the object definitions.
 	set_icon(null)
 	set_alpha(255)
 
-/obj/machinery/atmospherics/pipe/simple/set_leaking(new_leaking)
+/obj/machinery/atmospherics/pipe/simple/set_leaking(new_leaking as num)
 	if(leaking != !!new_leaking)
 		clear_leak_gas_dependencies()
 	. = ..()
 
-/obj/machinery/atmospherics/pipe/simple/check_pressure(pressure)
+/obj/machinery/atmospherics/pipe/simple/check_pressure(pressure as num)
 	return ..()
 
 /// Returns TRUE only while a physical exposure requires another timed sample.
-/obj/machinery/atmospherics/pipe/proc/process_engineered_material_exposure(datum/gas_mixture/mixture)
+/obj/machinery/atmospherics/pipe/proc/process_engineered_material_exposure(datum/gas_mixture/mixture) as num
 	if(!mixture)
 		return FALSE
 	var/elapsed_seconds = material_last_exposure ? clamp(ELAPSED(src, material_last_exposure, CLOCK_WORLD) / (1 SECONDS), 0, 30) : 0
@@ -83,7 +83,7 @@
 		if(SOUTHWEST)
 			initialize_directions = SOUTH|WEST
 
-/obj/machinery/atmospherics/pipe/simple/proc/normalize_dir()
+/obj/machinery/atmospherics/pipe/simple/proc/normalize_dir() as null
 	if(dir==3)
 		set_dir(1)
 	else if(dir==12)
@@ -92,7 +92,7 @@
 /obj/machinery/atmospherics/pipe/simple/pipeline_expansion()
 	return list(node1, node2)
 
-/obj/machinery/atmospherics/pipe/simple/change_color(new_color)
+/obj/machinery/atmospherics/pipe/simple/change_color(new_color as text)
 	..()
 	//for updating connected atmos device pipes (i.e. vents, manifolds, etc)
 	if(node1)
@@ -106,7 +106,7 @@
 	draw_pipe(look)
 
 /// Its pipe sprite: intact, or exposed at the ends with no neighbour (a universal adapter draws its own).
-/obj/machinery/atmospherics/pipe/simple/proc/draw_pipe(datum/look/look)
+/obj/machinery/atmospherics/pipe/simple/proc/draw_pipe(datum/look/look) as null
 	if(node1 && node2)
 		look.overlay(GLOB.icon_manager.get_atmos_icon("pipe", , pipe_color, "[pipe_icon]intact[icon_connect_type]"))
 	else
@@ -131,11 +131,12 @@
 			else if (!node2_dir)
 				node2_dir = direction
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,node1_dir))
+	// Stored neighbours (pipe_step()), never a turf a dock seam resolves to: door density never decides pipe connectivity.
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, node1_dir))
 		if(can_be_node(target, 1))
 			rel_set(src, nameof(node1), target)
 			break
-	for(var/obj/machinery/atmospherics/target in get_step(src,node2_dir))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src, node2_dir))
 		if(can_be_node(target, 2))
 			rel_set(src, nameof(node2), target)
 			break
@@ -163,8 +164,9 @@
 
 	return null
 
+/// An open end leaks; an end joined to a pipe across a dock seam (rust_dock_joined()) is not open.
 /obj/machinery/atmospherics/pipe/simple/handle_leaking()
-	if(node1 && node2 && !damaged_leak)
+	if(((node1 && node2) || ((node1 || node2) && rust_dock_joined())) && !damaged_leak)
 		set_leaking(FALSE)
 	else
 		set_leaking(TRUE)

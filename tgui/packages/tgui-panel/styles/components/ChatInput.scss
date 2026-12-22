@@ -65,7 +65,7 @@ $channel-colors: radio.$mode-colors;
   border: 2px solid color.adjust(map.get(radio.$radio-colors, 'common'), $lightness: -20%, $space: hsl);
 }
 
-// The department picked on the radio button, in the chat's radio colour; the row's accent follows it.
+// The department picked on the radio button, in the chat's radio colour.
 @each $name, $color in radio.$radio-colors {
   .ChatInput__radio--#{$name} {
     color: $color;
@@ -75,10 +75,6 @@ $channel-colors: radio.$mode-colors;
       color: color.adjust($color, $lightness: 8%, $space: hsl);
       border-color: $color;
     }
-  }
-
-  .ChatInput--radio-#{$name} {
-    --chat-accent: #{$color};
   }
 }
 
@@ -91,10 +87,6 @@ $channel-colors: radio.$mode-colors;
       color: color.adjust($color, $lightness: 8%, $space: hsl);
       border-color: $color;
     }
-  }
-
-  .ChatInput--#{$name} {
-    --chat-accent: #{$color};
   }
 }
 
@@ -114,6 +106,10 @@ $channel-colors: radio.$mode-colors;
 }
 
 .ChatInput__field {
+  appearance: none;
+  -webkit-appearance: none;
+  box-shadow: none;
+  transition: none;
   flex: 1 1 auto;
   min-width: 0;
   box-sizing: border-box;
@@ -126,9 +122,12 @@ $channel-colors: radio.$mode-colors;
   border-radius: 0;
   outline: none;
 
-  // No glow: a flat border in the channel's colour.
-  &:focus {
-    border-color: var(--chat-accent, #{console.$console-accent});
+  // Keep the frame stable when the embedded browser takes focus.
+  &:focus,
+  &:focus-visible {
+    outline: none;
+    border-color: console.$console-border;
+    box-shadow: none;
   }
 }
 

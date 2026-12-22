@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /datum/engine_test_entity/clock_probe
-	var/rate
+	var/rate //: num|null
 
 /datum/engine_test_entity/clock_probe/timer_clock()
 	return CLOCK_BIO
@@ -14,18 +14,18 @@
 	return rate
 
 /// Sets the probe's clock rate the way the stat layer does: the rate first, then the clock hears of it.
-/datum/unit_test/engine/proc/clock_probe_rate(datum/engine_test_entity/clock_probe/E, new_rate)
+/datum/unit_test/engine/proc/clock_probe_rate(datum/engine_test_entity/clock_probe/E, new_rate as num) as null
 	E.rate = new_rate
 	bio_clock_rate_changed(E)
 
 /// The probe's record and its clock already exist (a running entity), at the unscaled rate.
-/datum/unit_test/engine/proc/clock_probe_running(datum/engine_test_entity/clock_probe/E)
+/datum/unit_test/engine/proc/clock_probe_running(datum/engine_test_entity/clock_probe/E) as null
 	scheduler_record_of(E)
 	clock_now(E, CLOCK_BIO)
 
 /datum/unit_test/engine/clock_rate_scales_timers
 
-/datum/unit_test/engine/clock_rate_scales_timers/run_engine(list/made)
+/datum/unit_test/engine/clock_rate_scales_timers/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/clock_probe/fast = entity(made, /datum/engine_test_entity/clock_probe)
 	var/datum/engine_test_entity/clock_probe/slow = entity(made, /datum/engine_test_entity/clock_probe)
 	var/datum/engine_test_entity/clock_probe/stopped = entity(made, /datum/engine_test_entity/clock_probe)
@@ -52,7 +52,7 @@
 
 /datum/unit_test/engine/clock_rate_keeps_time_passed
 
-/datum/unit_test/engine/clock_rate_keeps_time_passed/run_engine(list/made)
+/datum/unit_test/engine/clock_rate_keeps_time_passed/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/clock_probe/E = entity(made, /datum/engine_test_entity/clock_probe)
 	clock_probe_running(E)
 	var/start = clock_now(E, CLOCK_BIO)
@@ -72,7 +72,7 @@
 
 /datum/unit_test/engine/own_clock_starts_at_one
 
-/datum/unit_test/engine/own_clock_starts_at_one/run_engine(list/made)
+/datum/unit_test/engine/own_clock_starts_at_one/run_engine(list/made /*: list(/datum) */)
 	var/datum/engine_test_entity/clock_probe/E = entity(made, /datum/engine_test_entity/clock_probe)
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	TEST_ASSERT_EQUAL(timer_local(rec), OWN_CLOCK_START, "a fresh own clock reads its start, which is not 0 (0 means never set)")

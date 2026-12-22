@@ -1,4 +1,4 @@
-/datum/reagent/proc/handle_addiction(mob/living/carbon/M, alien)
+/datum/reagent/proc/handle_addiction(mob/living/carbon/M, alien as num) as num
 	// overridable proc for custom withdrawl behaviors, standard is chills, cravings, vomiting, weakness and STAT_WITHDRAWAL organ damage
 	if(inert_for(M))
 		return 0
@@ -57,8 +57,8 @@
 		current_addiction = 0
 	return current_addiction
 
-/datum/reagent/proc/addiction_cure_message()
+/datum/reagent/proc/addiction_cure_message() as text
 	return span_notice("You feel your symptoms end, you no longer feel the craving for [name].")
 
-/datum/reagent/proc/addiction_refresh_message()
+/datum/reagent/proc/addiction_refresh_message() as text
 	return span_notice("You feel rejuvenated as the [name] rushes through you.")

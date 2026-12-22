@@ -11,7 +11,7 @@
 CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/cloak)
 	every(2 SECONDS, then(PROC_REF(cloak_step)), when = nameof(cloaking))
 
-/obj/item/mecha_parts/mecha_equipment/cloak/proc/cloak_step(datum/act/timer/A)
+/obj/item/mecha_parts/mecha_equipment/cloak/proc/cloak_step(datum/act/timer/A) as null
 	//Removed from chassis or ran out of power
 	if(!chassis || !chassis.use_power(energy_drain))
 		stop_cloak()
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/cloak)
 /obj/item/mecha_parts/mecha_equipment/cloak/equip_controls()
 	return list(list("key" = "toggle_cloak", "label" = "[equip_ready ? "Activate" : "Deactivate"]"))
 
-/obj/item/mecha_parts/mecha_equipment/cloak/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/cloak/equip_press(mob/user, control as text, value as num|text)
 	if(control != "toggle_cloak")
 		return FALSE
 	if(equip_ready)
@@ -34,7 +34,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/cloak)
 		stop_cloak()
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/cloak/proc/start_cloak()
+/obj/item/mecha_parts/mecha_equipment/cloak/proc/start_cloak() as null
 	if(chassis)
 		chassis.cloak()
 	src.mecha_log_message("Activated.")
@@ -42,7 +42,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/cloak)
 	set_ready_state(FALSE)
 	play_sfx(src, SFX_EFFECTS_EMPULSE)
 
-/obj/item/mecha_parts/mecha_equipment/cloak/proc/stop_cloak()
+/obj/item/mecha_parts/mecha_equipment/cloak/proc/stop_cloak() as null
 	if(chassis)
 		chassis.uncloak()
 	src.mecha_log_message("Deactivated.")

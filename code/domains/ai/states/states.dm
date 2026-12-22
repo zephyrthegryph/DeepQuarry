@@ -28,24 +28,28 @@ ACTION(ai_perceive, FIXED, notice = /datum/notice/ai_perceived)
 	var/perceive_window = PACK_PERCEIVE_ACTIVE as num
 
 /// May `B` run in this state? Calm and alert take what a brain with no target ran before; engaged everything.
-/datum/capability/ai_state/proc/allows(datum/ai_behavior/B)
+/datum/capability/ai_state/proc/allows(datum/ai_behavior/B) as num
 	return TRUE
 
 /// The coalesce window of a pack with a member of this state (the member `brain` is passed for the relevance read).
-/datum/capability/ai_state/proc/window(datum/ai_brain/brain)
+/datum/capability/ai_state/proc/window(datum/ai_brain/brain) as num
 	return perceive_window
 
 /// The ai_perceived handler of every state: re-assess.
-/datum/capability/ai_state/proc/assess(datum/act/A)
-	var/datum/ai_brain/brain = A.holder
-	if(istype(brain) && !QDELETED(brain))
-		brain.assess_state()
+/datum/capability/ai_state/proc/assess(datum/act/A) as null
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /datum/ai_brain))
+		var/datum/ai_brain/brain = act_holder
+		if(!QDELETED(brain))
+			brain.assess_state()
 
 /// A state's own timer ran out: settle to calm unless something hostile is still there.
-/datum/capability/ai_state/proc/settle(datum/act/A)
-	var/datum/ai_brain/brain = A.holder
-	if(istype(brain) && !QDELETED(brain))
-		brain.settle_state()
+/datum/capability/ai_state/proc/settle(datum/act/A) as null
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /datum/ai_brain))
+		var/datum/ai_brain/brain = act_holder
+		if(!QDELETED(brain))
+			brain.settle_state()
 
 CAPABILITY_TYPE(ai_state_calm, CAP_AI_STATE_CALM, /datum/capability/ai_state/calm, key = NONE)
 /datum/capability/ai_state/calm
@@ -112,8 +116,8 @@ CAPABILITY_TYPE(ai_state_regroup, CAP_AI_STATE_REGROUP, /datum/capability/ai_sta
 	return B.no_threat_required || B.priority_class >= BEHAVIOR_PRIORITY_INTERRUPT
 
 /// The flyweight of a state type (its allows() and window() are read by the brain and its pack; the engine owns the granted activation).
-/proc/ai_state_def(state_type)
-	var/static/list/defs = list()
+/proc/ai_state_def(state_type /*: path */) as /datum/capability/ai_state
+	var/static/list/defs /*: list(path = /datum/capability/ai_state) */ = list()
 	var/datum/capability/ai_state/def = defs[state_type]
 	if(!def)
 		def = new state_type
@@ -136,9 +140,9 @@ CAPABILITY_TYPE(ai_state_regroup, CAP_AI_STATE_REGROUP, /datum/capability/ai_sta
 
 /datum/ai_brain
 	/// The state capability the brain is in (modes(nameof(ai_state)) grants it): a faction or species may start in another.
-	var/ai_state = /datum/capability/ai_state/calm
+	var/ai_state = /datum/capability/ai_state/calm //: path|null
 
-GLOBAL_LIST_INIT(ai_standard_states, list(
+GLOBAL_LIST_INIT(ai_standard_states, list( //: list(text = path)
 	"calm" = /datum/capability/ai_state/calm,
 	"alert" = /datum/capability/ai_state/alert,
 	"engaged" = /datum/capability/ai_state/engaged,
@@ -146,29 +150,29 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 	"regroup" = /datum/capability/ai_state/regroup))
 
 /// The five states, by what they are called in the traces and tests: the brain's faction may supply its own set (faction_data.states).
-/datum/ai_brain/proc/state_set()
+/datum/ai_brain/proc/state_set() as /list /*returns: list(text = path)*/
 	var/datum/faction_data/data = faction_data_for(mob_rules_of(holder).faction)
 	if(data.states)
 		return data.states
 	return GLOB.ai_standard_states
 
 /// The state's definition (the flyweight).
-/datum/ai_brain/proc/state_def()
+/datum/ai_brain/proc/state_def() as /datum/capability/ai_state
 	return ai_state_def(ai_state)
 
 /// May this brain run `B` in its state?
-/datum/ai_brain/proc/state_allows(datum/ai_behavior/B)
+/datum/ai_brain/proc/state_allows(datum/ai_behavior/B) as num
 	var/datum/capability/ai_state/S = state_def()
 	return S.allows(B)
 
 /// The coalesce window this brain asks of its pack.
-/datum/ai_brain/proc/state_window()
+/datum/ai_brain/proc/state_window() as num
 	var/datum/capability/ai_state/S = state_def()
 	return S.window(src)
 
 /// The state the brain's facts call for: fleeing while a fleeing tactic runs; engaged with a target; regrouping after a flight when the pack has company;
 /// alert while a hostile is known or a fight just ended; else calm. Alert and regroup leave by their own timers.
-/datum/ai_brain/proc/assess_state()
+/datum/ai_brain/proc/assess_state() as null
 	var/list/states = state_set()
 	var/datum/ai_behavior/B = active_behavior_type ? get_behavior(active_behavior_type) : null
 	var/want = states["calm"]
@@ -185,7 +189,7 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 	enter_state(want)
 
 /// A state's timer ran out: calm unless a target or a hostile is still known (then the facts decide).
-/datum/ai_brain/proc/settle_state()
+/datum/ai_brain/proc/settle_state() as null
 	var/list/states = state_set()
 	if(primary_threat || length(model?.visible_hostiles) || active_behavior_type && get_behavior(active_behavior_type).flees)
 		assess_state()
@@ -193,11 +197,11 @@ GLOBAL_LIST_INIT(ai_standard_states, list(
 	enter_state(states["calm"])
 
 /// Sets the state (through the tracked setter, so modes() swaps the capability) and traces the change.
-/datum/ai_brain/proc/enter_state(state_type)
+/datum/ai_brain/proc/enter_state(state_type /*: path */) as null
 	if(ai_state == state_type)
 		return
 	var/datum/capability/ai_state/old = ai_state_def(ai_state)
 	var/datum/capability/ai_state/new_state = ai_state_def(state_type)
 	trace("state [old.state_name] -> [new_state.state_name]")
 	pack?.trace("[holder] [old.state_name] -> [new_state.state_name]")
-	set_ai_state(state_type)
+	set_ai_state(new_state.type)

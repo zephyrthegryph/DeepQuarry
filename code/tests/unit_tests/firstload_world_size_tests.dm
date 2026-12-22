@@ -5,7 +5,7 @@
 // that does not fit is refused.
 
 /// The solid temperatures of the station floors and the air pressure of the first open floor, to compare across a load.
-/proc/firstload_world_readings()
+/proc/firstload_world_readings() as /list
 	var/list/turfs = unit_test_air_tracked()
 	var/pressure = -1
 	for(var/turf/open/T in turfs)
@@ -15,7 +15,7 @@
 	return list("turfs" = turfs, "k" = vg_heat_turf_temperatures(turfs), "pressure" = pressure)
 
 /// How many floors of `readings` have another temperature now.
-/proc/firstload_floors_moved(list/readings)
+/proc/firstload_floors_moved(list/readings) as num
 	var/list/was = readings["k"]
 	var/list/now = vg_heat_turf_temperatures(readings["turfs"])
 	var/moved = 0

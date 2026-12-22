@@ -32,7 +32,7 @@ CAPABILITIES(/obj/structure/fence)
 	op("item", item(/obj/item), label("Use"), then(PROC_REF(interaction_item)))
 
 /// A fence is climbed through a medium hole: an intact one is too tight to, and a large one is walked through.
-/obj/structure/fence/proc/needs_a_climbable_hole(mob/living/climber)
+/obj/structure/fence/proc/needs_a_climbable_hole(mob/living/climber) as text
 	switch(hole_size)
 		if(NO_HOLE)
 			return "There is no hole in \the [src] to climb through."
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/structure/fence)
 			. += "It has been completely cut through."
 
 /obj/structure/fence/get_description_interaction(mob/viewer)
-	var/list/results = list()
+	var/list/results /*: list(text) */ = list()
 	if(cuttable && !invulnerable && hole_size < MAX_HOLE_SIZE)
 		results += "[desc_panel_image("wirecutters", viewer)]to [hole_size > NO_HOLE ? "expand the":"cut a"] hole into the fence, allowing passage."
 	return results
@@ -82,14 +82,14 @@ CAPABILITIES(/obj/structure/fence)
 	return ..()
 
 /// Old attack_hand: an electrified fence shocks whoever touches it.
-/obj/structure/fence/proc/interaction_hand(datum/act/op/A)
+/obj/structure/fence/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(electric && isliving(user) && !user.is_incorporeal())
 		electrocute(user)
 	return OP_OK
 
 /// Old attackby: an electrified fence shocks through whatever conducts.
-/obj/structure/fence/proc/interaction_item(datum/act/op/A)
+/obj/structure/fence/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/structure/fence)
 	return OP_OK
 
 /// A fence that can be cut, and is not cut through already.
-/obj/structure/fence/proc/cut_refusal(datum/act/op/A)
+/obj/structure/fence/proc/cut_refusal(datum/act/op/A) as text
 	if(!read_once(cuttable))
 		return "this section of the fence can't be cut"
 	if(read_once(invulnerable))
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/structure/fence)
 		return "this fence has too much cut out of it already"
 
 /// An electrified fence shocks whoever cuts into it, and the cut stops there.
-/obj/structure/fence/proc/cut_started(datum/act/op/A)
+/obj/structure/fence/proc/cut_started(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -115,10 +115,10 @@ CAPABILITIES(/obj/structure/fence)
 	if(electric && isliving(user) && !user.is_incorporeal() && !(W.flags & NOCONDUCT) && electrocute(user))
 		return /datum/msg/req_silent
 
-/obj/structure/fence/proc/cut_begins(datum/act/op/A)
+/obj/structure/fence/proc/cut_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_danger("You start cutting through %T% with %I%."), span_danger("%U% starts cutting through %T% with %I%."), chat_type = MESSAGE_TYPE_WARNING)
 
-/obj/structure/fence/proc/wirecutter_act_tool_done(datum/act/op/A)
+/obj/structure/fence/proc/wirecutter_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(hole_size >= MAX_HOLE_SIZE)
 		return OP_OK
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/structure/fence)
 	update_cut_status()
 
 /// Something walked into it (the bump action's notice).
-/obj/structure/fence/proc/bumped_into(datum/act/A)
+/obj/structure/fence/proc/bumped_into(datum/notice/bumped/A) as null
 	var/datum/notice/bumped/N = A
 	var/atom/movable/AM = N.bumper
 	if(electric && isliving(AM))
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/structure/fence)
 		if(!L.is_incorporeal())
 			electrocute(L)
 
-/obj/structure/fence/proc/update_cut_status()
+/obj/structure/fence/proc/update_cut_status() as null
 	if(!cuttable)
 		return
 	set_density(TRUE)
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/structure/fence)
 	cuttable = FALSE
 	var/open = FALSE as num
 	var/locked = FALSE as num
-	var/lock_id = null	//does the door have an associated key?
+	var/lock_id = null	/* does the door have an associated key? */ //: num|text|null
 	var/lock_type = "simple" as text	//string matched to "pick_type" on /obj/item/lockpick
 	var/can_pick = TRUE as num	//can it be picked/bypassed?
 	var/lock_difficulty = 1 as num	//multiplier to picking/bypassing time
@@ -188,18 +188,18 @@ CAPABILITIES(/obj/structure/fence/door)
 	locked = TRUE
 
 /// Old attack_hand: open/close the door.
-/obj/structure/fence/door/proc/interaction_door_hand(datum/act/op/A)
+/obj/structure/fence/door/proc/interaction_door_hand(datum/act/op/A) as num
 	door_used(A.actor)
 	return OP_OK
 
-/obj/structure/fence/door/proc/door_used(mob/user)
+/obj/structure/fence/door/proc/door_used(mob/user) as null
 	if(can_open(user))
 		toggle(user)
 	else
 		to_chat(user, span_warning("\The [src] is [!open ? "locked" : "stuck open"]."))
 
 /// Old attackby: lock/unlock with the matching key, pick the lock, or fall back to toggling.
-/obj/structure/fence/door/proc/interaction_door_item(datum/act/op/A)
+/obj/structure/fence/door/proc/interaction_door_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -222,10 +222,10 @@ CAPABILITIES(/obj/structure/fence/door)
 		door_used(user)
 	return OP_OK
 
-/obj/structure/fence/door/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/structure/fence/door/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
-/obj/structure/fence/door/proc/toggle(mob/user)
+/obj/structure/fence/door/proc/toggle(mob/user) as null
 	switch(open)
 		if(FALSE)
 			act_message(user, src, others = span_notice("%U% opens %T%."))
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/structure/fence/door)
 	update_door_status()
 	play_sfx(src, SFX_MACHINES_CLICK, 2)
 
-/obj/structure/fence/door/proc/update_door_status()
+/obj/structure/fence/door/proc/update_door_status() as null
 	switch(open)
 		if(FALSE)
 			set_density(TRUE)
@@ -246,7 +246,7 @@ CAPABILITIES(/obj/structure/fence/door)
 			set_density(FALSE)
 			set_icon_state("door_opened")
 
-/obj/structure/fence/door/proc/can_open(mob/user)
+/obj/structure/fence/door/proc/can_open(mob/user) as num
 	if(locked)
 		return FALSE
 	return TRUE
@@ -292,5 +292,5 @@ CAPABILITIES(/obj/structure/fence/door)
 #undef LARGE_HOLE
 #undef MAX_HOLE_SIZE
 
-/obj/structure/fence/get_mechanics_info(list/additional_information)
+/obj/structure/fence/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Projectiles can freely pass fences.") + additional_information)

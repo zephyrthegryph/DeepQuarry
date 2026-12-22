@@ -10,20 +10,20 @@
 	var/datum/act/op/op_ctx
 
 /// A fabricated op context with `user` as the actor, for calling a window's ui_act_* handler.
-/datum/ui_pin/admin_host/proc/make_op()
+/datum/ui_pin/admin_host/proc/make_op() as /datum/act/op
 	op_ctx = take(/datum/act/op)
 	op_ctx.actor = user
 	return op_ctx
 
 /// An admin holder with a made-up rank; not tied to any client.
-/datum/ui_pin/admin_host/proc/make_holder()
+/datum/ui_pin/admin_host/proc/make_holder() as /datum/admins
 	var/datum/admin_rank/pin_rank = test.allocate(/datum/admin_rank, "PinRank", RANK_SOURCE_TXT, R_ADMIN|R_EVENT)
 	holder = test.allocate(/datum/admins, list(pin_rank), "pinadmin")
 	holder.admincaster_signature = "Pin Officer"
 	return holder
 
 /// Drops what the pin registered globally, and the op context.
-/datum/ui_pin/admin_host/proc/cleanup_admin()
+/datum/ui_pin/admin_host/proc/cleanup_admin() as null
 	if(holder)
 		GLOB.admin_datums -= holder.target
 		GLOB.deadmins -= holder.target

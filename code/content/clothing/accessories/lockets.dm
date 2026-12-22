@@ -4,7 +4,7 @@
 	icon_state = "locket"
 	w_class = ITEMSIZE_SMALL
 	slot = ACCESSORY_SLOT_DECOR
-	var/base_icon
+	var/base_icon as text|null
 	var/open as num|null
 	var/tmp/obj/item/held	//Item inside locket.
 	special_handling = TRUE
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/clothing/accessory/locket)
 MSG_DEF_SELF(locket/no_open, "you have to open it first")
 
 /// Old attack_self: flip the locket open or closed.
-/obj/item/clothing/accessory/locket/proc/locket_flip_self(datum/act/op/A)
+/obj/item/clothing/accessory/locket/proc/locket_flip_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!base_icon)
 		base_icon = icon_state
@@ -40,7 +40,7 @@ MSG_DEF_SELF(locket/no_open, "you have to open it first")
 		set_icon_state("[base_icon]")
 
 /// A paper or photo must be releasable from its current holder before insertion.
-/obj/item/clothing/accessory/locket/proc/can_insert_keepsake(mob/user, atom/target, obj/item/held_item)
+/obj/item/clothing/accessory/locket/proc/can_insert_keepsake(mob/user, atom/target, obj/item/held_item) /*returns: num|text|path|/datum/msg*/
 	if(!istype(held_item, /obj/item/paper) && !istype(held_item, /obj/item/photo))
 		return TRUE
 	if(held())
@@ -51,7 +51,7 @@ MSG_DEF_SELF(locket/no_open, "you have to open it first")
 	return TRUE
 
 /// Old attackby: slip a paper or photo inside.
-/obj/item/clothing/accessory/locket/proc/locket_insert_item(datum/act/op/A)
+/obj/item/clothing/accessory/locket/proc/locket_insert_item(datum/act/op/A) as num
 	var/refusal = can_insert_keepsake(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))

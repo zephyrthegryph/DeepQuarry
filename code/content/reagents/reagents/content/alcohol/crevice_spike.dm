@@ -8,7 +8,7 @@
 	glass_name = REAGENT_CREVICESPIKE
 	glass_desc = "It'll either knock the drunkenness out of you or knock you out cold. Both, probably."
 
-/datum/reagent/ethanol/crevice_spike/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/crevice_spike/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.injure(INJURY_BLUNT, 50 * removed, source = src)
 	if(!M.ingested)

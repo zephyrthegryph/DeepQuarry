@@ -1,5 +1,5 @@
-/proc/fix_player_notes_listing()
-	var/list/has_notes = list()
+/proc/fix_player_notes_listing() as null
+	var/list/has_notes /*: list(text) */ = list()
 	// flist() dir names include the /
 	for(var/subdir in flist("data/player_saves/"))
 		for(var/ckey in flist("data/player_saves/[subdir]"))

@@ -17,16 +17,16 @@
 	var/energy_cost_modifier = 1.0 as num	// Multiplier on how much spells will cost.
 	var/spell_power_modifier = 1.0 as num	// Multiplier on how strong spells are.
 	var/cooldown_modifier 	 = 1.0 as num	// Multiplier on cooldowns for spells.
-	var/list/spells		// This contains the buttons used to make spells in the user's hand.
-	var/static/list/appearances = list(	// Assoc list containing possible icon_states that the wiz can change the core to.
+	var/list/spells /* This contains the buttons used to make spells in the user's hand. */ //: list(/obj/spellbutton)
+	var/static/list/appearances = list( /* Assoc list containing possible icon_states that the wiz can change the core to. */ //: list(text = text)
 		"default"			= "technomancer_core",
 		"wizard's cloak"	= "wizard_cloak"
 		)
 
 	// Some spell-specific variables go here, since spells themselves are temporary.  Cores are more long term and more accessable than
 	// mind datums.  It may also allow creative players to try to pull off a 'soul jar' scenario.
-	var/list/summoned_mobs	// Maintained horribly with maintain_summon_list().
-	var/list/wards_in_use	// Wards don't count against the cap for other summons.
+	var/list/summoned_mobs /* Maintained horribly with maintain_summon_list(). */ //: list(/mob/living)
+	var/list/wards_in_use /* Wards don't count against the cap for other summons. */ //: list(/mob/living)
 	var/max_summons = 10 as num			// Maximum allowed summoned entities.  Some cores will have different caps.
 	var/universal = FALSE as num // Allows non-technomancers to use the core -
 
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/technomancer_core)
 /obj/item/technomancer_core/var/mob/living/wearer
 
 // its summons are dismissed with it.
-/obj/item/technomancer_core/on_destroy(force)
+/obj/item/technomancer_core/on_destroy(force as num)
 	dismiss_all_summons()
 	..()
 
@@ -55,7 +55,7 @@ CAPABILITIES(/obj/item/technomancer_core)
 	..()
 
 // Removes the spell buttons from the wearer's abilities.
-/obj/item/technomancer_core/dropped(mob/user, equipping, slot)
+/obj/item/technomancer_core/dropped(mob/user, equipping as num, slot as text)
 	// The inventory equip path calls dropped() before an unworn core has its first wearer.
 	if(wearer)
 		for(var/datum/action/technomancer_spell/entry in wearer.actions?.Copy())
@@ -68,29 +68,29 @@ CAPABILITIES(/obj/item/technomancer_core)
 	..()
 
 // 'pay_energy' is too vague of a name for a proc at the mob level.
-/mob/proc/technomancer_pay_energy(amount)
+/mob/proc/technomancer_pay_energy(amount as num) as num
 	return 0
 
-/mob/living/carbon/human/technomancer_pay_energy(amount)
+/mob/living/carbon/human/technomancer_pay_energy(amount as num)
 	if(istype(get_equipped_item(SLOT_ID_BACK), /obj/item/technomancer_core))
 		var/obj/item/technomancer_core/TC = get_equipped_item(SLOT_ID_BACK)
 		return TC.pay_energy(amount)
 	return 0
 
-/obj/item/technomancer_core/proc/pay_energy(amount)
+/obj/item/technomancer_core/proc/pay_energy(amount as num) as num
 	amount = round(amount * energy_cost_modifier, 0.1)
 	if(amount <= energy)
 		energy = max(energy - amount, 0)
 		return 1
 	return 0
 
-/obj/item/technomancer_core/proc/give_energy(amount)
+/obj/item/technomancer_core/proc/give_energy(amount as num) as num
 	energy = min(energy + amount, max_energy)
 	return 1
 
 /// Regenerates energy and charges upkeep every 2 s while worn (every() gated on `wearer`); unworn, the run is skipped.
 /// A wearer that is destroyed is cleared by the ownership framework, so the gate fails without a guard here.
-/obj/item/technomancer_core/proc/technomancer_core_step(datum/act/timer/A)
+/obj/item/technomancer_core/proc/technomancer_core_step(datum/act/timer/A) as null
 	var/old_energy = energy
 	regenerate()
 	pay_dues()
@@ -103,20 +103,20 @@ CAPABILITIES(/obj/item/technomancer_core)
 	if(!wearer || wearer.stat == DEAD) // Unlock if we're dead or not worn.
 		set_canremove(TRUE)
 
-/obj/item/technomancer_core/proc/regenerate()
+/obj/item/technomancer_core/proc/regenerate() as null
 	energy = min(max(energy + regen_rate, 0), max_energy)
 	if(wearer && ishuman(wearer))
 		var/mob/living/carbon/human/H = wearer
 		H.wiz_energy_update_hud()
 
 // We pay for on-going effects here.
-/obj/item/technomancer_core/proc/pay_dues()
+/obj/item/technomancer_core/proc/pay_dues() as null
 	if(length(summoned_mobs))
 		pay_energy( round(length(summoned_mobs) * 5) )
 
 // Because sometimes our summoned mobs will stop existing and leave a null entry in the list, we need to do cleanup every
 // so often so .len remains reliable.
-/obj/item/technomancer_core/proc/maintain_summon_list()
+/obj/item/technomancer_core/proc/maintain_summon_list() as null
 	if(!length(summoned_mobs)) // No point doing work if there's no work to do.
 		return
 	for(var/A in summoned_mobs)
@@ -132,7 +132,7 @@ CAPABILITIES(/obj/item/technomancer_core)
 				after(L, 0.1 SECONDS, TYPE_PROC_REF(/mob/living, fade_away))
 
 // Deletes all the summons and wards from the core, so that Destroy() won't have issues.
-/obj/item/technomancer_core/proc/dismiss_all_summons()
+/obj/item/technomancer_core/proc/dismiss_all_summons() as null
 	rel_clear(src, nameof(summoned_mobs))
 	for(var/mob/living/ward in wards_in_use)
 		LAZYREMOVE(wards_in_use, ward)
@@ -141,12 +141,12 @@ CAPABILITIES(/obj/item/technomancer_core)
 // This is what is clicked on to place a spell in the user's hands.
 /obj/spellbutton
 	name = "generic spellbutton"
-	var/spellpath = null
+	var/spellpath = null //: path|null
 	var/obj/item/technomancer_core/core = null
-	var/ability_icon_state = null
+	var/ability_icon_state = null as text|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A button belongs to the core it is made in.
-/obj/spellbutton/proc/join_core(icon_state_given)
+/obj/spellbutton/proc/join_core(icon_state_given) as null
 	rel_set(src, nameof(core), loc)
 	if(!spellpath || !ispath(spellpath) || !istype(core))
 		message_admins("ERROR: /obj/spellbutton was not given a proper path or not placed into the right location!")
@@ -163,11 +163,11 @@ CAPABILITIES(/obj/spellbutton)
 	param(nameof(ability_icon_state), pos = 3, apply = PROC_REF(join_core))
 
 /// The native Click's actor and arguments, handed over by the engine (click_on(), code/engine/lifeforms/input.dm).
-/obj/spellbutton/proc/click_input(datum/act/input/A)
+/obj/spellbutton/proc/click_input(datum/act/input/A) as num
 	create_spell_with_actor(A.actor)
 	return TRUE
 
-/obj/spellbutton/proc/create_spell_with_actor(mob/user)
+/obj/spellbutton/proc/create_spell_with_actor(mob/user) as null
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
 		H.place_spell_in_hand(spellpath)
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/spellbutton)
 		var/obj/item/technomancer_core/core = get_equipped_item(SLOT_ID_BACK)
 		. += setup_technomancer_stat(core)
 
-/mob/living/carbon/human/proc/setup_technomancer_stat(obj/item/technomancer_core/core)
+/mob/living/carbon/human/proc/setup_technomancer_stat(obj/item/technomancer_core/core) as /list /*returns: list(/obj/spellbutton|text)*/
 	. = list()
 	if(core)
 		var/charge_status = "[core.energy]/[core.max_energy] ([round( (core.energy / core.max_energy) * 100)]%) \
@@ -191,7 +191,7 @@ CAPABILITIES(/obj/spellbutton)
 		for(var/obj/spellbutton/button in core.spells)
 			. += button
 
-/obj/item/technomancer_core/proc/add_spell(path, new_name, ability_icon_state)
+/obj/item/technomancer_core/proc/add_spell(path /*: path */, new_name as text, ability_icon_state as text) as null
 	if(!path || !ispath(path))
 		message_admins("ERROR: /obj/item/technomancer_core/add_spell() was not given a proper path!  \
 		The path supplied was [path].")
@@ -201,20 +201,20 @@ CAPABILITIES(/obj/spellbutton)
 	if(wearer)
 		grant_technomancer_ability(wearer, spell)
 
-/obj/item/technomancer_core/proc/remove_spell(obj/spellbutton/spell_to_remove)
+/obj/item/technomancer_core/proc/remove_spell(obj/spellbutton/spell_to_remove) as null
 	if(spell_to_remove in spells)
 		own_take_member(src, nameof(spells), spell_to_remove)
 		if(wearer)
 			revoke_technomancer_ability(wearer, spell_to_remove)
 		spent(spell_to_remove)
 
-/obj/item/technomancer_core/proc/has_spell(datum/technomancer/spell_to_check)
+/obj/item/technomancer_core/proc/has_spell(datum/technomancer/spell_to_check) as num
 	for(var/obj/spellbutton/spell in spells)
 		if(spell.spellpath == spell_to_check.obj_path)
 			return 1
 	return 0
 
-/mob/living/carbon/human/proc/wiz_energy_update_hud()
+/mob/living/carbon/human/proc/wiz_energy_update_hud() as null
 	if(client && hud_used)
 		if(istype(get_equipped_item(SLOT_ID_BACK), /obj/item/technomancer_core)) //I reckon there's a better way of doing this.
 			var/obj/item/technomancer_core/core = get_equipped_item(SLOT_ID_BACK)
@@ -292,7 +292,7 @@ CAPABILITIES(/obj/item/technomancer_core/bulky)
 	instability_modifier = 0.6
 	energy_cost_modifier = 0.8
 
-/obj/item/technomancer_core/recycling/pay_energy(amount)
+/obj/item/technomancer_core/recycling/pay_energy(amount as num)
 	var/success = ..()
 	if(success)
 		if(prob(30))
@@ -353,7 +353,7 @@ CAPABILITIES(/obj/item/technomancer_core/bulky)
 	regen_rate = 100 //250 seconds to full
 	instability_modifier = 0.75
 
-/obj/item/technomancer_core/proc/technomancer_core_toggle_lock_effect(datum/act/op/A)
+/obj/item/technomancer_core/proc/technomancer_core_toggle_lock_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 
 	set_canremove(!canremove)
@@ -374,7 +374,7 @@ CAPABILITIES(/obj/item/technomancer_core/bulky)
 	universal = TRUE
 
 /// A dead summon fades into nothingness.
-/mob/living/proc/fade_away()
+/mob/living/proc/fade_away() as null
 	act_message(src, null, others = span_infoplain(span_bold("%U%") + " begins to fade away..."))
 	animate(src, alpha = 255, alpha = 0, time = 30) // Makes them fade into nothingness.
 	expire(30)

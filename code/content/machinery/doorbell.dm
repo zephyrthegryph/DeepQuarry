@@ -7,10 +7,10 @@
 	use_power = USE_POWER_IDLE
 	anchored = TRUE
 	flags = WALL_ITEM
-	var/id_tag = null
+	var/id_tag = null //: text|null
 	var/chime_sound = SFX_MACHINES_DOORBELL as text
 
-/obj/machinery/doorbell_chime/proc/chime()
+/obj/machinery/doorbell_chime/proc/chime() as null
 	if(!operable())
 		return
 	use_power(power_of(src).active)
@@ -20,7 +20,7 @@
 	visible_message("\The [src]'s light flashes.")
 	after(src, 3 SECONDS, PROC_REF(chime_end))
 
-/obj/machinery/doorbell_chime/proc/chime_end()
+/obj/machinery/doorbell_chime/proc/chime_end() as null
 	set_glow(src, GLOW(0, null, null))
 
 /// The look (the draw sweep: from its template and its layers).
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/machinery/doorbell_chime)
 	op("fingerprint", item(/obj/item), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), then(TYPE_PROC_REF(/atom, op_fingerprint)))
 	op("part_replacement", item(/obj/item/storage/part_replacer), priority(OP_PRIORITY_DEFAULT - 1), label("Replace parts"), then(TYPE_PROC_REF(/obj/machinery, op_part_replacement)))
 
-/obj/machinery/doorbell_chime/proc/multitool_used(datum/act/op/A)
+/obj/machinery/doorbell_chime/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!panel_open)
@@ -95,7 +95,7 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 /// A doorbell built on a wall (its constructor param).
 /obj/machinery/button/doorbell/var/building = FALSE as num
 
-/obj/machinery/button/doorbell/proc/place_on_wall()
+/obj/machinery/button/doorbell/proc/place_on_wall() as null
 	if(building)
 		set_pixel_x((dir & 3)? 0 : (dir == 4 ? -32 : 32))
 		set_pixel_y((dir & 3)? (dir ==1 ? -27 : 27) : 0)
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 /// Chimes whose id_tag matches our id (keyed).
 /obj/machinery/button/doorbell/var/list/obj/machinery/doorbell_chime/chimes
 
-/obj/machinery/button/doorbell/proc/interaction_press_impl(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/interaction_press_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	use_power(5)
@@ -122,22 +122,22 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 		M.chime()
 	return TRUE
 
-/obj/machinery/button/doorbell/proc/rename_fingerprint(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/rename_fingerprint(datum/act/op/A) as num
 	if(istype(A.answer, /datum/prompt/text/doorbell_label))
 		return OP_OK
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/button/doorbell/proc/rename_possible(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/rename_possible(datum/act/op/A) as num
 	return panel_open && istype(A.held, /obj/item/pen)
 
-/obj/machinery/button/doorbell/proc/rename_question(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/rename_question(datum/act/op/A) as text
 	return "Enter the name for \the [src]."
 
-/obj/machinery/button/doorbell/proc/rename_default(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/rename_default(datum/act/op/A) as text
 	return initial(name)
 
-/obj/machinery/button/doorbell/proc/doorbell_named(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/doorbell_named(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/t = sanitizeSafe(A.answer.value, MAX_NAME_LEN)
@@ -145,7 +145,7 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 		name = t
 	return OP_OK
 
-/obj/machinery/button/doorbell/proc/multitool_used(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/multitool_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!panel_open)
@@ -155,13 +155,13 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 	to_chat(user, span_notice("You save the data in \the [M]'s buffer."))
 	return OP_OK
 
-/obj/machinery/button/doorbell/proc/wrench_used(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You start to unwrench \the [src]."))
 	play_sfx(src, SFX_ITEMS_RATCHET)
 	return OP_OK
 
-/obj/machinery/button/doorbell/proc/wrench_act_timed_done(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/wrench_act_timed_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(QDELETED(src))
 		return
@@ -181,7 +181,7 @@ CAPABILITIES(/obj/machinery/button/doorbell)
 	refund_type = /obj/item/stack/material/wood
 	build_machine_type = /obj/machinery/button/doorbell
 
-/obj/machinery/button/doorbell/proc/rename_title(datum/act/op/A)
+/obj/machinery/button/doorbell/proc/rename_title(datum/act/op/A) as text
 	return name
 
 /// Opening the rename records the touch even when the visitor cancels the question.

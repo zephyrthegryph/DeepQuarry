@@ -9,7 +9,7 @@
 	MATERIAL_BULK(MAT_STEEL, 200)
 	flags = NOBLUDGEON
 
-/obj/item/bodysnatcher/proc/swap_confirmed(datum/act/request/context)
+/obj/item/bodysnatcher/proc/swap_confirmed(datum/act/request/context) as null
 	if(!context.answer || context.answer.value != "Continue")
 		return
 	var/mob/living/user = context.request.answerer
@@ -21,7 +21,7 @@
 	act_message(user, null, MSG_SELF(span_notice("You begin swap minds with [M]!")), MSG_OTHERS(span_warning("%U% pushes the device up their forehead and [M]'s head, the device beginning to let out a series of light beeps!")))
 	perform_op(user, src, "swap", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("victim" = M))
 
-/obj/item/bodysnatcher/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/bodysnatcher/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(ishuman(M) || issilicon(M)) //Allows body swapping with humans, synths, and pAI's/borgs since they all have a mind.
 		if(user == M)
@@ -54,7 +54,7 @@
 		to_chat(user,span_warning(" A warning pops up on the LED display on the side of the device, informing you that the target is not able to have their mind swapped with!"))
 		return ITEM_INTERACT_FAILURE
 
-/obj/item/bodysnatcher/proc/attack_timed_done(datum/act/op/A)
+/obj/item/bodysnatcher/proc/attack_timed_done(datum/act/op/A) as num
 	var/mob/living/M = A.arg("victim")
 	var/mob/living/user = A.actor
 	if(QDELETED(M))
@@ -99,7 +99,7 @@ CAPABILITIES(/obj/item/bodysnatcher)
 	// The swap itself, started by swap_confirmed() once the user agreed; the victim is passed in.
 	op("swap", ai(), takes("victim"), wait(35 SECONDS), then(PROC_REF(attack_timed_done)))
 
-/obj/item/bodysnatcher/proc/activated(datum/act/op/A)
+/obj/item/bodysnatcher/proc/activated(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user,span_warning(" A message pops up on the LED display, informing you that you that the mind transfer to yourself was successful... Wait, did that even do anything?"))
 	return OP_OK

@@ -28,15 +28,15 @@
 /datum/io_job
 	var/id = 0 as num
 	/// The owner's handle, or null for a job nobody owns.
-	var/owner_h
-	var/backend_type
+	var/owner_h //: num|text|null
+	var/backend_type //: path|null
 	/// The request args, as the caller passed them (text and numbers).
-	var/list/request
+	var/list/request //: list(text = json|path|/datum)
 	/// The rust-g job id; null while the job waits for a free slot.
-	var/job_id
-	var/on_done
-	var/list/context
-	var/list/positions
+	var/job_id //: num|text|null
+	var/on_done //: text|/proc|null
+	var/list/context //: list(num|text|path|/datum|list(json))
+	var/list/positions //: list(text = num)
 	/// REALTIMEOFDAY when the job was queued, and when it was handed to rust-g.
 	var/queued_at = 0 as num
 	var/started_at = 0 as num
@@ -53,20 +53,20 @@
 	var/max_active = 0 as num
 
 /// Hands the request to rust-g. Returns the job id, or null and sets `J.preset_error`.
-/datum/io_backend/proc/start(datum/io_job/J)
+/datum/io_backend/proc/start(datum/io_job/J) as text
 	J.preset_error = "no start() for [type]"
 	return null
 
 /// rust-g's check call: RUSTG_JOB_NO_RESULTS_YET, or the raw result.
-/datum/io_backend/proc/check(job_id)
+/datum/io_backend/proc/check(job_id as num|text) as num|text
 	return RUSTG_JOB_NO_RESULTS_YET
 
 /// Turns a raw result into list(result, error). error is null on success.
-/datum/io_backend/proc/decode(raw)
+/datum/io_backend/proc/decode(raw as text) as /list /*returns: list(/datum/http_response|json|list(text = json)|null|text)*/
 	return list(raw, null)
 
 /// The in-flight limit right now.
-/datum/io_backend/proc/active_limit()
+/datum/io_backend/proc/active_limit() as num
 	return max_active
 
 /// SQL: io_job(E, /datum/io_backend/sql, sql, arguments, on_done, ...). `sql` uses :name placeholders filled from the `arguments`
@@ -90,11 +90,11 @@
 		return null
 	return id
 
-/datum/io_backend/sql/check(job_id)
+/datum/io_backend/sql/check(job_id as num|text)
 	return rustg_sql_check_query(job_id)
 
-/datum/io_backend/sql/decode(raw)
-	var/list/result
+/datum/io_backend/sql/decode(raw as text)
+	var/list/result /*: json */
 	try
 		result = json_decode(raw)
 	catch // ALLOW(silent_catch): a malformed result is returned to the caller as the job's error
@@ -122,15 +122,16 @@
 		return null
 	return id
 
-/datum/io_backend/http/check(job_id)
+/datum/io_backend/http/check(job_id as num|text)
 	return rustg_http_check_request(job_id)
 
-/datum/io_backend/http/decode(raw)
+/datum/io_backend/http/decode(raw as text)
 	var/datum/http_response/R = new
 	try
-		var/list/L = json_decode(raw)
+		var/list/L /*: json */ = json_decode(raw)
 		R.status_code = L["status_code"]
-		R.headers = L["headers"]
+		var/list/declared_headers = L["headers"]
+		R.headers = declared_headers
 		R.body = L["body"]
 	catch // ALLOW(silent_catch): a malformed result is returned to the caller as the job's error
 		return list(null, "bad http result: [raw]")
@@ -150,15 +151,15 @@
 		return null
 	return "[id]"
 
-/datum/io_backend/rustg_job/check(job_id)
+/datum/io_backend/rustg_job/check(job_id as num|text)
 	return rustg_iconforge_check(job_id)
 
-/datum/io_backend/rustg_job/decode(raw)
+/datum/io_backend/rustg_job/decode(raw as text)
 	if(raw == RUSTG_JOB_ERROR || raw == RUSTG_JOB_NO_SUCH_JOB)
 		return list(null, "rustg job failed: [raw]")
 	return list(raw, null)
 
-/proc/io_backend(backend_type) as /datum/io_backend
+/proc/io_backend(backend_type /*: path */) as /datum/io_backend
 	var/static/list/backends = list()
 	var/datum/io_backend/K = backends[backend_type]
 	if(!K && ispath(backend_type, /datum/io_backend))
@@ -170,7 +171,7 @@
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/io_lane)
 /// The I/O lane: its pending jobs, its poll cursor and its counters. Its own after() polls it.
 /datum/io_lane
-	var/list/jobs
+	var/list/jobs //: list(/datum/io_job)
 	var/seq = 0 as num
 	/// Poll cursor: the lane resumes here when the budget ran out mid-list.
 	var/cursor = 1 as num
@@ -185,7 +186,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/io_lane)
 	var/slow_ms_max = 0 as num
 	var/slow_what = "" as text
 	/// Per backend name: list(started, completed, errors, dropped, latency total ms, latency max ms).
-	var/list/stats
+	var/list/stats //: list(text = list(num))
 
 GLOBAL_DATUM_INIT(io_lane, /datum/io_lane, new)
 
@@ -199,7 +200,7 @@ CAPABILITIES(/datum/io_lane)
 #define IO_STAT_LAT_TOTAL 5
 #define IO_STAT_LAT_MAX 6
 
-/datum/io_lane/proc/count_stat(datum/io_backend/K, which, amount = 1 as num)
+/datum/io_lane/proc/count_stat(datum/io_backend/K, which as num, amount = 1 as num) as null
 	LAZYINITLIST(stats)
 	var/list/S = stats[K.name]
 	if(!S)
@@ -213,7 +214,7 @@ CAPABILITIES(/datum/io_lane)
 
 /// Starts an I/O job owned by E and returns at once: the job id, or 0 if E or a datum context arg is already gone. See the header for
 /// the argument layout.
-/proc/io_job(owner, backend_type, ...)
+/proc/io_job(datum/owner, backend_type /*: path */, ... /*: num|text|path|/datum|list(json)|/proc */) as num
 	var/datum/E = owner
 	var/datum/io_backend/K = io_backend(backend_type)
 	if(!K)
@@ -242,8 +243,10 @@ CAPABILITIES(/datum/io_lane)
 		var/list/capture = capture_args(args.Copy(4 + K.arg_count))
 		if(!capture)
 			return 0
-		J.context = capture[1]
-		J.positions = capture[2]
+		var/list/declared_context = capture[1]
+		J.context = declared_context
+		var/list/declared_positions = capture[2]
+		J.positions = declared_positions
 	var/datum/io_lane/lane = GLOB.io_lane
 	J.id = ++lane.seq
 	J.queued_at = REALTIMEOFDAY
@@ -255,7 +258,7 @@ CAPABILITIES(/datum/io_lane)
 /// Cancels job `id`. A job still queued (not yet handed to rust-g) never starts: it leaves the lane at once, so a cancelled write is
 /// never run. A job rust-g already runs cannot be stopped: it finishes and its result is discarded (logged, so a cancelled write that
 /// still ran is visible).
-/proc/io_job_cancel(id)
+/proc/io_job_cancel(id as num) as num
 	var/datum/io_lane/lane = GLOB.io_lane
 	for(var/datum/io_job/J as anything in lane.jobs)
 		if(J.id != id)
@@ -270,27 +273,27 @@ CAPABILITIES(/datum/io_lane)
 		return TRUE
 	return FALSE
 
-/proc/io_job_pending(id)
+/proc/io_job_pending(id as num) as num
 	for(var/datum/io_job/J as anything in GLOB.io_lane.jobs)
 		if(J.id == id)
 			return !isnull(J.on_done)
 	return FALSE
 
 /// Number of jobs not yet answered (all backends, or one).
-/proc/io_job_count(backend_type)
+/proc/io_job_count(backend_type /*: path */) as num
 	. = 0
 	for(var/datum/io_job/J as anything in GLOB.io_lane.jobs)
 		if(!backend_type || J.backend_type == backend_type)
 			.++
 
-/proc/io_active(datum/io_lane/lane, backend_type)
+/proc/io_active(datum/io_lane/lane, backend_type /*: path */) as num
 	. = 0
 	for(var/datum/io_job/J as anything in lane.jobs)
 		if(J.backend_type == backend_type && !isnull(J.job_id))
 			.++
 
 /// Hands `J` to rust-g if its backend has a free slot. A failed start is answered next pass.
-/proc/io_try_start(datum/io_lane/lane, datum/io_backend/K, datum/io_job/J)
+/proc/io_try_start(datum/io_lane/lane, datum/io_backend/K, datum/io_job/J) as null
 	if(!isnull(J.job_id) || J.preset_error)
 		return
 	var/limit = K.active_limit()
@@ -306,7 +309,7 @@ CAPABILITIES(/datum/io_lane)
 	lane.count_stat(K, IO_STAT_STARTED)
 
 /// Arms the lane's next pass (one tick from now) if it isn't already.
-/proc/io_lane_wake(datum/io_lane/lane)
+/proc/io_lane_wake(datum/io_lane/lane) as null
 	if(after_pending(lane, "io_poll"))
 		return
 	after(lane, 0.1 SECONDS, TYPE_PROC_REF(/datum/io_lane, poll_pass), key = "io_poll", clock = CLOCK_WORLD)
@@ -319,7 +322,7 @@ CAPABILITIES(/datum/io_lane)
 #define IO_SLOW_DELIVERY_MS 10
 
 /// The lane's after(): one pass, then the next while jobs are pending.
-/datum/io_lane/proc/poll_pass()
+/datum/io_lane/proc/poll_pass() as null
 	// A delivery runs the owner's callback whole, which can take tens of ms: a pass that begins on a tick already spent waits for the next one (a few passes
 	// in a row at most, then it runs, so an answer is never held for ever).
 	if(Kernel?.processing && TICK_USAGE >= Kernel.current_ticklimit && poll_skips < IO_POLL_SKIPS_MAX)
@@ -334,8 +337,8 @@ CAPABILITIES(/datum/io_lane)
 
 /// One pass of the I/O lane: check each pending job once, resuming at the cursor, until the tick's budget runs out. Answered jobs leave
 /// the list before their callback runs.
-/proc/io_poll(datum/io_lane/lane)
-	var/list/jobs = lane.jobs
+/proc/io_poll(datum/io_lane/lane) as null
+	var/list/jobs /*: list(/datum/io_job) */ = lane.jobs
 	if(!length(jobs))
 		lane.cursor = 1
 		return
@@ -393,7 +396,7 @@ CAPABILITIES(/datum/io_lane)
 		lane.cursor = 1
 
 /// Runs the callback for an answered job on its owner, if the owner and context still exist.
-/proc/io_deliver(datum/io_lane/lane, datum/io_backend/K, datum/io_job/J, raw)
+/proc/io_deliver(datum/io_lane/lane, datum/io_backend/K, datum/io_job/J, raw as text) as null
 	var/list/outcome = J.preset_error ? list(null, J.preset_error) : K.decode(raw)
 	if(J.started_at)
 		var/latency = REALTIMEOFDAY - J.started_at
@@ -427,13 +430,13 @@ CAPABILITIES(/datum/io_lane)
 		report_caught_exception(e, "io [K.name] callback [J.on_done] on [E]")
 
 /// An IO job's callback on its owner `E` (a PROC_REF name) or a global proc (a GLOBAL_PROC_REF path), through the named-call guard.
-/proc/io_callback_fire(datum/E, on_done, list/call_args)
+/proc/io_callback_fire(datum/E, on_done /*: /proc */, list/call_args /*: list(json|path|/datum|/client|/file|/proc|/icon|/image) */) /*returns: dispatch(E,on_done)*/
 	if(istext(on_done))
 		return call_named_list(E, on_done, call_args)
 	return call_global_named(on_done, call_args)
 
 /// Per backend: started, completed, errors, dropped, pending, queued and latency.
-/proc/io_diagnostics()
+/proc/io_diagnostics() as /list /*returns: list(text = list(text = json))*/
 	. = list()
 	var/datum/io_lane/lane = GLOB.io_lane
 	var/list/pending = list()
@@ -467,15 +470,15 @@ CAPABILITIES(/datum/io_lane)
 // ---------------------------------------------------------------- callers' helpers
 
 /// io_job() callback for fire-and-forget writes: logs a failed query, nothing else.
-/proc/io_log_sql_error(list/result, error, sql)
+/proc/io_log_sql_error(list/result /*: record(rows = list(list(num|text|list(num)|null)), affected = num, last_insert_id = num|null) */, error as text, sql as text) as null
 	if(error)
 		log_sql("[error] | Query used: [sql]")
 
 /// Fire-and-forget HTTP GET (webhooks); a failure is logged.
-/proc/http_get_async(url)
+/proc/http_get_async(url as text) as num
 	return io_job(null, /datum/io_backend/http, RUSTG_HTTP_METHOD_GET, url, "", null, GLOBAL_PROC_REF(io_log_http_error), url)
 
-/proc/io_log_http_error(result, error, url)
+/proc/io_log_http_error(datum/http_response/result, error as text, url as text) as null
 	if(error)
 		log_world("IO: HTTP GET failed ([error]): [url]")
 

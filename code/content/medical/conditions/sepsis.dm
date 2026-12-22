@@ -19,8 +19,8 @@
 	// Pulse derives from elevated body temp; BP drop from vasodilation
 	// is real and the only thing not modelled elsewhere.
 	factors = alist(STAT_SLOWDOWN = 0.6, STAT_ACCURACY = -10, STAT_BP_SYSTOLIC = -15, STAT_TEMPERATURE = 3.5)
-	spontaneous_emotes = list("shudder", "cough", "groan")
-	spontaneous_emote_prob = 4
+
+
 	// Sepsis is multi-organ inflammation; the kidneys take the first hit.
 	organ_damage_threshold = 60
 	organ_damage_type = "internal"

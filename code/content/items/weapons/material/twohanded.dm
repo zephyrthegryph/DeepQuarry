@@ -22,10 +22,10 @@
 	/// The force a wielded two-hander swings with: a number from its material (edge or blunt damage) and its divisor.
 	var/force_wielded = 0 as num //: num
 	var/force_unwielded as num|null
-	var/wieldsound = null
-	var/unwieldsound = null
+	var/wieldsound = null //: /sound|text|null
+	var/unwieldsound = null //: /sound|text|null
 	var/base_icon as text|null
-	var/base_name
+	var/base_name as text|null
 	var/unwielded_force_divisor = 0.25 as num
 
 CAPABILITIES(/obj/item/material/twohanded)
@@ -56,7 +56,7 @@ CAPABILITIES(/obj/item/material/twohanded)
 	set_throwforce(round(combat_of(src).force*thrown_force_divisor))
 
 //Allow a small chance of parrying melee attacks when wielded - maybe generalize this to other weapons someday
-/obj/item/material/twohanded/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/material/twohanded/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(wielded && default_parry_check(user, attacker, damage_source) && prob(15))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		play_sfx(src, SFX_WEAPONS_PUNCHMISS, 2, extrarange = 0)
@@ -68,12 +68,12 @@ CAPABILITIES(/obj/item/material/twohanded)
 	look_parts(look)
 
 /// What this chain's providers drew: each type's own part of the look, a subtype replacing or extending it (..()).
-/obj/item/material/twohanded/proc/look_parts(datum/look/look)
+/obj/item/material/twohanded/proc/look_parts(datum/look/look) as null
 	var/drawn_state = look.state_so_far(src)
 	drawn_state = look.state("[base_icon][wielded]")
 	look.held_state(drawn_state)
 
-/obj/item/material/twohanded/dropped(mob/user, equipping, slot)
+/obj/item/material/twohanded/dropped(mob/user, equipping as num, slot as text)
 	if(equipping)
 		return ..()
 	..()
@@ -115,7 +115,7 @@ CAPABILITIES(/obj/item/material/twohanded/fireaxe)
 		name = "[base_name]"
 	..()
 
-/obj/item/material/twohanded/fireaxe/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/material/twohanded/fireaxe/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	if(A && wielded)
@@ -226,7 +226,7 @@ CAPABILITIES(/obj/item/material/twohanded/sledgehammer)
 		name = "[base_name]"
 	..()
 
-/obj/item/material/twohanded/sledgehammer/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/material/twohanded/sledgehammer/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	if(A && wielded)
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/item/material/twohanded/sledgehammer/mjollnir)
 	configure(item_combat(force = 50))
 	configure(item_sounds(hit = SFX_EFFECTS_LIGHTNINGBOLT))
 
-/obj/item/material/twohanded/sledgehammer/mjollnir/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/material/twohanded/sledgehammer/mjollnir/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	..()
 
 	if(proximity && wielded && isliving(A))
@@ -301,7 +301,7 @@ CAPABILITIES(/obj/item/material/twohanded/longsword)
 	configure(item_combat(injury_kind = INJURY_CUT))
 	configure(item_combat(attack_verbs = list("attacked", "slashed", "stabbed", "sliced", "torn", "ripped", "diced", "cut"), edge = TRUE, sharp = TRUE))
 
-/obj/item/material/twohanded/saber/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/material/twohanded/saber/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if (src.wielded == 1)
 		if(unique_parry_check(user, attacker, damage_source) && prob(50))
 			act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
@@ -333,7 +333,7 @@ CAPABILITIES(/obj/item/material/twohanded/longsword)
 CAPABILITIES(/obj/item/material/twohanded/staff)
 	configure(item_combat(attack_verbs = list("struck","smashed","thumped","thrashed","beaten","slammed","battered"), edge = FALSE, sharp = FALSE))
 
-/obj/item/material/twohanded/staff/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/material/twohanded/staff/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	var/parry_chance
 	if(istype(damage_source, /obj/item/projectile))	//can't block ranged attacks, only melee!
 		return 0
@@ -348,14 +348,14 @@ CAPABILITIES(/obj/item/material/twohanded/staff)
 			return 1
 	return 0
 
-/obj/item/material/twohanded/staff/apply_hit_effect(mob/living/target, mob/living/user, hit_zone, attack_modifier, stance = I_HURT)
+/obj/item/material/twohanded/staff/apply_hit_effect(mob/living/target, mob/living/user, hit_zone as text, attack_modifier as num, stance = I_HURT as text)
 	. = ..()
 	if(src.wielded == 1 && stance == I_DISARM && prob(stun_chance))
 		target.status_at_least(STAT_WEAKENED, stun_duration)
 		act_message(user, src, others = span_danger("%U% trips [target] with %T%!"))
 
-/obj/item/material/twohanded/fireaxe/get_mechanics_info(list/additional_information)
+/obj/item/material/twohanded/fireaxe/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This weapon can cleave, striking nearby lesser, hostile enemies close to the primary target. It must be held in both hands to do this.") + additional_information)
 
-/obj/item/material/twohanded/sledgehammer/get_mechanics_info(list/additional_information)
+/obj/item/material/twohanded/sledgehammer/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This weapon can cleave, striking nearby lesser, hostile enemies close to the primary target. It must be held in both hands to do this.") + additional_information)

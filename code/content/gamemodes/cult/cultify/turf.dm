@@ -1,4 +1,4 @@
-/turf/proc/cultify()
+/turf/proc/cultify() as null
 	ChangeTurf(/turf/space)
 	return
 
@@ -45,10 +45,10 @@
 /turf/open/fixed/wall/cultify()
 	cultify_wall()
 
-/turf/proc/cultify_floor()
+/turf/proc/cultify_floor() as null
 	if((icon_state != "cult")&&(icon_state != "cult-narsie"))
 		name = "engraved floor"
 		set_icon_state("cult")
 
-/turf/proc/cultify_wall()
+/turf/proc/cultify_wall() as null
 	ChangeTurf(/turf/open/fixed/wall/cult)

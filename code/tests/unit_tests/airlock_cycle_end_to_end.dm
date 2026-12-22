@@ -9,13 +9,13 @@
 #define CYCLE_E2E_UNBREATHABLE_KPA 20
 
 /// The mapped vent an airlock pumps the chamber with.
-/proc/cycle_e2e_vent(obj/machinery/embedded_controller/radio/airlock/P)
+/proc/cycle_e2e_vent(obj/machinery/embedded_controller/radio/airlock/P) as /obj/machinery/atmospherics/unary/vent_pump
 	for(var/obj/machinery/atmospherics/unary/vent_pump/V in world)
 		if(V.id_tag && V.id_tag == P.tag_airpump)
 			return V
 
 /// One line of what the cycle is doing: the airlock's state, the chamber and the vent pumping it.
-/proc/cycle_e2e_trace(obj/machinery/embedded_controller/radio/airlock/P, turf/chamber)
+/proc/cycle_e2e_trace(obj/machinery/embedded_controller/radio/airlock/P, turf/chamber) as text
 	var/obj/machinery/atmospherics/unary/vent_pump/V = cycle_e2e_vent(P)
 	var/obj/machinery/embedded_controller/C = P
 	. = "state [P.cycle_state] -> [P.target_state], chamber region [round(P.chamber_pressure(), 0.1)] kPa target [round(P.target_pressure, 0.1)] \
@@ -31,7 +31,7 @@
 	var/mob/living/carbon/human/player
 
 /// The mapped space-facing airlocks: a plain cycling airlock controller whose chamber holds air and whose outside reads vacuum.
-/datum/unit_test/airlock_cycle_end_to_end/proc/space_airlocks()
+/datum/unit_test/airlock_cycle_end_to_end/proc/space_airlocks() as /list
 	. = list()
 	for(var/obj/machinery/embedded_controller/radio/airlock/C in world)
 		if(istype(C, /obj/machinery/embedded_controller/radio/airlock/docking_port) || istype(C, /obj/machinery/embedded_controller/radio/airlock/docking_port_multi))
@@ -46,13 +46,13 @@
 		. += C
 
 /// The mapped door tagged `tag`.
-/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_e2e_door(tag)
+/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_e2e_door(tag) as /obj/machinery/door/airlock
 	for(var/obj/machinery/door/airlock/D in world)
 		if(D.id_tag && D.id_tag == tag)
 			return D
 
 /// The chamber floor: the turf of the airlock's chamber sensor.
-/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_e2e_chamber(obj/machinery/embedded_controller/radio/airlock/P)
+/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_e2e_chamber(obj/machinery/embedded_controller/radio/airlock/P) as /turf
 	for(var/obj/machinery/airlock_sensor/S in world)
 		if(S.id_tag == P.tag_chamber_sensor)
 			return get_turf(S)
@@ -92,7 +92,7 @@
 	cycle_in(airlocks, players)
 
 /// Every airlock cycled to the outside at once, its player in the chamber; asserts the outer doors open.
-/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_out(list/airlocks, list/players, round)
+/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_out(list/airlocks, list/players, round as num) as null
 	var/list/unbreathable_at = list()
 	var/list/suffocating_at = list()
 	var/list/opened_at = list()
@@ -155,7 +155,7 @@
 		log_test("round [round]: [length(late_breath)] players started suffocating more than one Life cycle after their chamber's air went unbreathable: [jointext(late_breath, "; ")]")
 
 /// Every airlock cycled back in (the chambers hold air again), its player at the controller.
-/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_in(list/airlocks, list/players)
+/datum/unit_test/airlock_cycle_end_to_end/proc/cycle_in(list/airlocks, list/players) as null
 	for(var/obj/machinery/embedded_controller/radio/airlock/C as anything in airlocks)
 		var/mob/living/carbon/human/H = players[C]
 		H.forceMove(get_turf(C))

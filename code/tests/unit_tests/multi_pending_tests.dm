@@ -11,11 +11,11 @@ CAPABILITIES(/datum/multi_panel)
 	op("ask_n", topic("ask_n"), asks(/datum/prompt/number, fields = list("question" = "N?", "timeout" = 0), step = "n"), then(PROC_REF(set_n)))
 	op("ask_m", topic("ask_m"), asks(/datum/prompt/number, fields = list("question" = "M?", "timeout" = 0), step = "m"), then(PROC_REF(set_m)))
 
-/datum/multi_panel/proc/set_n(datum/act/op/A)
+/datum/multi_panel/proc/set_n(datum/act/op/A) as num
 	n = A.step_value("n")
 	return OP_OK
 
-/datum/multi_panel/proc/set_m(datum/act/op/A)
+/datum/multi_panel/proc/set_m(datum/act/op/A) as num
 	m = A.step_value("m")
 	return OP_OK
 

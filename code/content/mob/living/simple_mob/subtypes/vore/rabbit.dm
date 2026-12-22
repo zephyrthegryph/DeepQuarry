@@ -74,7 +74,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/rabbit)
 			. += "They are very angry. Petting them will likely result in unpleasant things."
 
 /// Was attack_hand with ..() first: petting reactions follow the normal touch.
-/mob/living/simple_mob/vore/rabbit/unarmed_touch(mob/living/user, stance = I_HELP)
+/mob/living/simple_mob/vore/rabbit/unarmed_touch(mob/living/user, stance = I_HELP as text)
 	. = ..()
 
 	if(stance == I_HELP) // only patpet on help. :p
@@ -159,6 +159,6 @@ CAPABILITIES(/mob/living/simple_mob/vore/rabbit/killer)
 	configure(living_rules(say_list_type = /datum/say_list/rabbit))
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blast_gib)), order = ORDER_EARLY))
 
-/mob/living/simple_mob/vore/rabbit/killer/proc/blast_gib(datum/act/A)
+/mob/living/simple_mob/vore/rabbit/killer/proc/blast_gib(datum/act/A) as num
 	gib()
 	return TRUE

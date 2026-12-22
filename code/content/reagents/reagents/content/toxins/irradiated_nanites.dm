@@ -12,6 +12,6 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/irradiated_nanites/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/irradiated_nanites/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	//SSradiation.radiate(get_turf(M), 20)	// Irradiate people around you. //TODO
 	M.add_radiation(5 * removed)	// Irradiate you. Because it's inside you.

@@ -1,5 +1,5 @@
 // This is a helper for anything that wants to render the map in TGUI
-/proc/get_tgui_plane_masters()
+/proc/get_tgui_plane_masters() as /list /*returns: list(/atom/movable/screen/plane_master)*/
 	. = list()
 	// 'Utility' planes
 	. += new /atom/movable/screen/plane_master/fullbright						//Lighting system (lighting_overlay objects)

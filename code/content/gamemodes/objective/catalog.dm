@@ -8,7 +8,7 @@
 		return 0
 
 // Heist objectives.
-/datum/objective/heist/proc/choose_target()
+/datum/objective/heist/proc/choose_target() as /datum/mind
 	return
 
 /datum/objective/heist/preserve_crew
@@ -31,4 +31,4 @@
 	explanation_text = "Summon Nar-Sie via the use of the appropriate rune (Hell join self). It will only work if nine cultists stand on and around it. The convert rune is join blood self."
 
 /datum/objective/cult/eldergod/check_completion()
-	return (locate_in_list(REGISTRY_MEMBERS(REGISTRY_MACHINES), /obj/singularity/narsie/large))
+	return !!(locate_in_list(REGISTRY_MEMBERS(REGISTRY_MACHINES), /obj/singularity/narsie/large))

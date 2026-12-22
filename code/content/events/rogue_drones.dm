@@ -1,13 +1,13 @@
 /datum/event/rogue_drone
 	endWhen = 1000
-	var/list/drones_list
+	var/list/drones_list //: list(/mob/living/simple_mob)
 
 CAPABILITIES(/datum/event/rogue_drone)
 	owns_many(nameof(drones_list))
 
 /datum/event/rogue_drone/start()
 	//spawn them at the same place as carp
-	var/list/possible_spawns = list()
+	var/list/possible_spawns /*: list(/obj/effect/landmark) */ = list()
 	for(var/obj/effect/landmark/C in REGISTRY_MEMBERS(REGISTRY_LANDMARKS))
 		if(C.name == "carpspawn")
 			possible_spawns.Add(C)

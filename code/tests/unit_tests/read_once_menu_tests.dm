@@ -2,7 +2,7 @@
 MSG_DEF_SELF(read_once_probe/unavailable, "probe is unavailable")
 
 /obj/read_once_menu_probe
-	var/admitted = FALSE
+	var/admitted = FALSE as num
 	var/fail = FALSE
 	var/effects = 0
 
@@ -16,21 +16,21 @@ CAPABILITIES(/obj/read_once_menu_probe)
 		throw EXCEPTION("Expected read_once menu probe")
 	return answer
 
-/obj/read_once_menu_probe/proc/sample_refusal(datum/act/op/A)
+/obj/read_once_menu_probe/proc/sample_refusal(datum/act/op/A) /*returns: path*/
 	var/answer = admission_helper()
 	if(read_once(fail))
 		throw EXCEPTION("Expected read_once menu probe")
 	return answer ? null : MSG(read_once_probe/unavailable)
 
-/obj/read_once_menu_probe/proc/record_sample(datum/act/op/A)
+/obj/read_once_menu_probe/proc/record_sample(datum/act/op/A) as num
 	effects++
 	return OP_OK
 
-/obj/read_once_menu_probe/proc/admission_helper()
+/obj/read_once_menu_probe/proc/admission_helper() as num
 	return read_once(admitted)
 
 /obj/read_once_tracked_menu_probe
-	var/admitted = FALSE
+	var/admitted = FALSE as num
 CAPABILITIES(/obj/read_once_tracked_menu_probe)
 	op("sample", menu(), label("Sample"), needs(req_is(nameof(admitted), TRUE, because = MSG(read_once_probe/unavailable))), then(TYPE_PROC_REF(/atom, op_swallow)))
 
@@ -51,10 +51,10 @@ CAPABILITIES(/obj/read_once_tracked_menu_probe)
 		throw fault
 	test_driver_end()
 
-/datum/unit_test/read_once_menu_contract/proc/run_gate()
+/datum/unit_test/read_once_menu_contract/proc/run_gate() as null
 	return
 
-/datum/unit_test/read_once_menu_contract/proc/find_row(list/rows, key)
+/datum/unit_test/read_once_menu_contract/proc/find_row(list/rows, key as text) as /list
 	for(var/list/row as anything in rows)
 		if(row["key"] == key)
 			return row

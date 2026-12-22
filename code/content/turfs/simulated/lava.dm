@@ -24,7 +24,7 @@ CAPABILITIES(/turf/simulated/floor/lava)
 	outdoors = OUTDOORS_YES
 
 /// For maximum pedantry: indoors it is magma, and its light is lit.
-/turf/simulated/floor/lava/proc/settle_lava()
+/turf/simulated/floor/lava/proc/settle_lava() as null
 	if(!is_outdoors())
 		name = "magma"
 	update_light()
@@ -38,10 +38,10 @@ CAPABILITIES(/turf/simulated/floor/lava)
 	..()
 	name = "magma"
 
-/turf/simulated/floor/lava/make_plating(place_product)
+/turf/simulated/floor/lava/make_plating(place_product as num)
 	return
 
-/turf/simulated/floor/lava/install_flooring(datum/decl/flooring/newflooring, initializing)
+/turf/simulated/floor/lava/install_flooring(datum/decl/flooring/newflooring, initializing as num)
 	if(newflooring?.type == initial_flooring)
 		return ..()
 	return
@@ -61,17 +61,17 @@ CAPABILITIES(/turf/simulated/floor/lava)
 		set_burning(TRUE)
 
 /// One slow step: burns what is in it; nothing left to burn parks the work.
-/turf/simulated/floor/lava/proc/lava_step(datum/act/A)
+/turf/simulated/floor/lava/proc/lava_step(datum/act/A) as null
 	if(!burn_stuff())
 		set_burning(FALSE)
 
-/turf/simulated/floor/lava/proc/is_safe()
+/turf/simulated/floor/lava/proc/is_safe() as num
 	//if anything matching this typecache is found in the lava, we don't burn things
-	var/static/list/lava_safeties_typecache = typecacheof(list(/obj/structure/catwalk))
-	var/list/found_safeties = typecache_filter_list(contents, lava_safeties_typecache)
+	var/static/list/lava_safeties_typecache /*: list(path = num) */ = typecacheof(list(/obj/structure/catwalk))
+	var/list/found_safeties /*: list(/atom) */ = typecache_filter_list(contents, lava_safeties_typecache)
 	return LAZYLEN(found_safeties)
 
-/turf/simulated/floor/lava/proc/burn_stuff(atom/movable/AM)
+/turf/simulated/floor/lava/proc/burn_stuff(atom/movable/AM) as num
 	. = FALSE
 
 	if(is_safe())
@@ -102,5 +102,5 @@ CAPABILITIES(/turf/simulated/floor/lava)
 		return FALSE
 	return ..()
 
-/turf/simulated/floor/lava/proc/start_lava_audio()
+/turf/simulated/floor/lava/proc/start_lava_audio() as null
 	soundloop.start()

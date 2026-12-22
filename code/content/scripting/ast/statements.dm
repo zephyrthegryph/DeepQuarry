@@ -12,8 +12,8 @@
 */
 //
 /datum/node/statement/FunctionCall
-	var/func_name
-	var/list/parameters=list() // ALLOW(instance_list): d: script AST node state
+	var/func_name //: text|null
+	var/list/parameters=list() /* ALLOW(instance_list): d: script AST node state */ //: list(/datum/node/expression)
 
 CAPABILITIES(/datum/node/statement/FunctionCall)
 	owns_many(nameof(parameters))
@@ -24,8 +24,8 @@ CAPABILITIES(/datum/node/statement/FunctionCall)
 */
 //
 /datum/node/statement/FunctionDefinition
-	var/func_name
-	var/list/parameters=list() // ALLOW(instance_list): d: script AST node state
+	var/func_name //: text|null
+	var/list/parameters=list() /* ALLOW(instance_list): d: script AST node state */ //: list(text)
 	var/datum/node/BlockDefinition/FunctionBlock/block
 
 CAPABILITIES(/datum/node/statement/FunctionDefinition)

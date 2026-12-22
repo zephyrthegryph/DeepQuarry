@@ -93,7 +93,7 @@
 /datum/effect/effect/system/smoke_spread/mothspore
 	smoke_type = /obj/effect/effect/smoke/elemental/mothspore
 
-/mob/living/simple_mob/animal/sif/tymisian/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/animal/sif/tymisian/do_special_attack(atom/A, stance as num|text)
 	. = TRUE
 	switch(stance)
 		if(I_DISARM)

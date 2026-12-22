@@ -1,7 +1,7 @@
 // The words of the rules: the one table of the condition menu (what the panel offers and how a condition reads as a sentence).
 
 /// The settings, as words.
-/proc/pref_setting_word(setting)
+/proc/pref_setting_word(setting) as text
 	switch(setting)
 		if(PREF_YES)
 			return "yes"
@@ -10,7 +10,7 @@
 	return "no"
 
 /// How a rule's verdict starts its sentence.
-/proc/pref_verdict_word(verdict)
+/proc/pref_verdict_word(verdict) as text
 	switch(verdict)
 		if(PREF_YES)
 			return "Allow"
@@ -20,15 +20,15 @@
 
 /// The condition menu: kind -> list(label, args (arg -> phrase), amounts, amount_mode). Everything the panel offers is here, and the
 /// sentences are built from the same rows, so the menu and the words cannot disagree.
-GLOBAL_LIST_INIT(pref_condition_menu, pref_condition_menu_build())
+GLOBAL_LIST_INIT(pref_condition_menu, pref_condition_menu_build()) //: list(text = record(label = text, args = list(text = text), amounts = list(num), amount_mode = num))
 
 /// The percents a relation can be given ("at least 150% of mine") and the ones an absolute size is compared with.
-GLOBAL_LIST_INIT(pref_relation_amounts, list(10, 25, 50, 75, 100, 125, 150, 200, 300, 500))
-GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150, 200, 300, 500))
+GLOBAL_LIST_INIT(pref_relation_amounts, list(10, 25, 50, 75, 100, 125, 150, 200, 300, 500)) //: list(num)
+GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150, 200, 300, 500)) //: list(num)
 
-/proc/pref_condition_menu_build()
-	var/list/relation_amounts = GLOB.pref_relation_amounts
-	var/list/absolute_amounts = GLOB.pref_absolute_amounts
+/proc/pref_condition_menu_build() as /list /*returns: list(text = json)*/
+	var/list/relation_amounts /*: list(num) */ = GLOB.pref_relation_amounts
+	var/list/absolute_amounts /*: list(num) */ = GLOB.pref_absolute_amounts
 	var/list/menu = list()
 	menu[PRC_SIZE_REL] = list("label" = "Their size", "args" = list(PRA_SMALLER = "is smaller than mine", PRA_SAME = "is about the same as mine", PRA_LARGER = "is larger than mine"), "amounts" = relation_amounts, "amount_mode" = PREF_AMOUNT_OPTIONAL)
 	menu[PRC_WEIGHT_REL] = list("label" = "Their weight", "args" = list(PRA_SMALLER = "is lighter than mine", PRA_SAME = "is about the same as mine", PRA_LARGER = "is heavier than mine"), "amounts" = relation_amounts, "amount_mode" = PREF_AMOUNT_OPTIONAL)
@@ -43,7 +43,7 @@ GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150,
 	return menu
 
 /// One condition as words ("their size is larger than mine by at least 150%").
-/proc/pref_condition_sentence(list/condition)
+/proc/pref_condition_sentence(list/condition) as text
 	var/kind = condition[PRK_KIND]
 	var/arg = condition[PRK_ARG]
 	var/amount = condition[PRK_AMOUNT]
@@ -79,8 +79,8 @@ GLOBAL_LIST_INIT(pref_absolute_amounts, list(25, 50, 75, 90, 100, 110, 125, 150,
 	return condition[PRK_NEGATE] ? "it is not true that [text]" : text
 
 /// A rule as one sentence ("Refuse when their size is larger than mine and they are a player.").
-/proc/pref_rule_sentence(list/rule)
-	var/list/parts = list()
+/proc/pref_rule_sentence(list/rule) as text
+	var/list/parts /*: list(null|text) */ = list()
 	for(var/list/condition as anything in rule[PRK_CONDITIONS])
 		parts += pref_condition_sentence(condition)
 	return "[pref_verdict_word(rule[PRK_VERDICT])] when [english_list(parts, and_text = " and ")]."

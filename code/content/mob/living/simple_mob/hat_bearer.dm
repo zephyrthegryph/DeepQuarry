@@ -18,12 +18,12 @@ MSG_DEF_SELF(hat_bearer/already, "%T% is already wearing a hat.")
 MSG_DEF_SELF(hat_bearer/none, "%T% doesn't have a hat to remove.")
 MSG_DEF_SELF(hat_bearer/unable, "%T% is unable to wear a hat.")
 
-CAPABILITY_TYPE(hat_bearer, CAP_HAT_BEARER, /datum/capability/hat_bearer, key = slot_var, slot_var = null, allowed = null)
+CAPABILITY_TYPE(hat_bearer, CAP_HAT_BEARER, /datum/capability/hat_bearer, key = slot_var, slot_var /*: text|null */ = null, allowed /*: text|null */ = null)
 
 /datum/capability/hat_bearer
 
 /datum/capability/hat_bearer/entries()
-	var/list/put_needs = list(req_empty(slot_var, because = MSG(hat_bearer/already)))
+	var/list/put_needs /*: list(/datum/entry/part|null) */ = list(req_empty(slot_var, because = MSG(hat_bearer/already)))
 	if(allowed)
 		put_needs += req_is(allowed, TRUE, because = MSG(hat_bearer/unable))
 	return list(

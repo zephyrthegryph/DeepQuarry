@@ -20,7 +20,7 @@ UI_SCHEMA(pref_editor_faction_affiliations_static, row(factions = list_of(row(id
 	)
 
 /datum/preference_editor/faction_affiliations/build_ui_static_data(datum/preferences/preferences)
-	var/list/factions = list()
+	var/list/factions /*: list(list(text = num|text)) */ = list()
 	for(var/faction_id in GLOB.reputation_factions)
 		var/datum/reputation_faction/faction = GLOB.reputation_factions[faction_id]
 		factions += list(list(
@@ -38,7 +38,7 @@ UI_SCHEMA(pref_editor_faction_affiliations_static, row(factions = list_of(row(id
 		"choices" = GLOB.reputation_affiliation_choices,
 	)
 
-/datum/preference_editor/faction_affiliations/proc/ui_act_set_affiliation(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/faction_affiliations/proc/ui_act_set_affiliation(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/faction_id = params["faction"]
 	var/affiliation = params["affiliation"]
 	if(isnull(faction_id) || isnull(affiliation))
@@ -55,7 +55,7 @@ UI_SCHEMA(pref_editor_faction_affiliations_static, row(factions = list_of(row(id
 	return preferences.update_preference_by_type(/datum/preference/faction_affiliations, current) ? PREF_UPDATE_ACCEPTED : PREF_UPDATE_REJECTED
 
 /// /datum/preference_editor/faction_affiliations's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/faction_affiliations/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/faction_affiliations/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_affiliation")

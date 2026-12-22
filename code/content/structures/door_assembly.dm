@@ -13,9 +13,9 @@
 	var/glass_type = "/glass" as text
 	// 0 = glass can be installed. -1 = glass can't be installed. 1 = glass is already installed. Text = mineral plating is installed instead.
 	var/glass = 0 //: num|text
-	var/created_name = null
+	var/created_name = null as text|null
 
-/obj/structure/door_assembly/proc/init_update_state(datum/act/timer/A)
+/obj/structure/door_assembly/proc/init_update_state(datum/act/timer/A) as null
 	update_state()
 
 
@@ -138,7 +138,7 @@ CAPABILITIES(/obj/structure/door_assembly/multi_tile)
 	setup(PROC_REF(fit_bounds))
 
 /// Its bounds span its width along its facing: at setup (setup()) and whenever it moves.
-/obj/structure/door_assembly/multi_tile/proc/fit_bounds()
+/obj/structure/door_assembly/multi_tile/proc/fit_bounds() as null
 	if(dir in list(EAST, WEST))
 		bound_width = width * world.icon_size
 		bound_height = world.icon_size
@@ -146,7 +146,7 @@ CAPABILITIES(/obj/structure/door_assembly/multi_tile)
 		bound_width = world.icon_size
 		bound_height = width * world.icon_size
 
-/obj/structure/door_assembly/multi_tile/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/structure/door_assembly/multi_tile/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	fit_bounds()
 
@@ -194,20 +194,20 @@ CAPABILITIES(/obj/structure/door_assembly)
 	extend("construction.dismantle", needs(req_not(req_built(STAGE_DOOR_ASSEMBLY_SECURED, because = MSG(door_assembly/bolted_down)), because = MSG(door_assembly/bolted_down))))
 
 /// Neither windows nor plating are fitted, and the type takes them (glass is -1 for the ones that do not).
-/obj/structure/door_assembly/proc/unplated(datum/act/A)
+/obj/structure/door_assembly/proc/unplated(datum/act/A) as num
 	return !glass
 
 /// Windows or plating are fitted.
-/obj/structure/door_assembly/proc/plated(datum/act/A)
+/obj/structure/door_assembly/proc/plated(datum/act/A) as num
 	return istext(glass) || glass == 1
 
 /// A material that is no plating: the assembly says so and keeps the sheets.
-/obj/structure/door_assembly/proc/plating_refused(datum/act/op/A)
+/obj/structure/door_assembly/proc/plating_refused(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("You cannot make an airlock out of that material."))
 	return OP_OK
 
-/obj/structure/door_assembly/proc/renamed(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/door_assembly/proc/renamed(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	var/new_name = sanitizeSafe(R?.value, MAX_NAME_LEN)
 	if(!isnull(R?.value))
 		set_created_name(new_name)
@@ -215,33 +215,33 @@ CAPABILITIES(/obj/structure/door_assembly)
 	return OP_OK
 
 /// Drones and engineering borgs next to it rename it.
-/obj/structure/door_assembly/proc/robot_may_rename(datum/act/op/A)
+/obj/structure/door_assembly/proc/robot_may_rename(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/user = A.actor
 	return (istype(user) && user.module?.names_assemblies) ? null : MSG(req_failed)
 
-/obj/structure/door_assembly/proc/secured_down(datum/act/op/A)
+/obj/structure/door_assembly/proc/secured_down(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You secured the airlock assembly!"))
 	set_anchored(TRUE)
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/unsecured(datum/act/op/A)
+/obj/structure/door_assembly/proc/unsecured(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You unsecured the airlock assembly!"))
 	set_anchored(FALSE)
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/wired_up(datum/act/op/A)
+/obj/structure/door_assembly/proc/wired_up(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You wire the airlock."))
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/unwired(datum/act/op/A)
+/obj/structure/door_assembly/proc/unwired(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You cut the airlock wires.!"))
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/board_seated(datum/act/op/A)
+/obj/structure/door_assembly/proc/board_seated(datum/act/op/A) as num
 	var/obj/item/W = A.held
 	to_chat(A.actor, span_notice("You installed the airlock electronics!"))
 	playsound(src, sounds_of(W).use, 100, 1)
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/board_taken(datum/act/op/A)
+/obj/structure/door_assembly/proc/board_taken(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You removed the airlock electronics!"))
 	if(electronics)
 		electronics.forceMove(loc)
@@ -258,7 +258,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	return OP_OK
 
 /// The finished airlock takes the assembly's place.
-/obj/structure/door_assembly/proc/finish_airlock(datum/act/op/A)
+/obj/structure/door_assembly/proc/finish_airlock(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You finish the airlock!"))
 	var/path
 	if(istext(glass))
@@ -271,12 +271,12 @@ CAPABILITIES(/obj/structure/door_assembly)
 	return OP_OK
 
 /// A loose bare frame comes apart into its steel.
-/obj/structure/door_assembly/proc/disassembled(datum/act/op/A)
+/obj/structure/door_assembly/proc/disassembled(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You dissasembled the airlock assembly!"))
 	replace_with(src, /obj/item/stack/material/steel, 4)
 	return OP_OK
 
-/obj/structure/door_assembly/proc/glass_in(datum/act/op/A)
+/obj/structure/door_assembly/proc/glass_in(datum/act/op/A) as num
 	if(glass)
 		return OP_REFUSED
 	to_chat(A.actor, span_notice("You installed reinforced glass windows into the airlock assembly."))
@@ -284,7 +284,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/plated_in(datum/act/op/A)
+/obj/structure/door_assembly/proc/plated_in(datum/act/op/A) as num
 	var/obj/item/stack/material/S = A.held
 	if(glass || !istype(S))
 		return OP_REFUSED
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/structure/door_assembly)
 	update_state()
 	return OP_OK
 
-/obj/structure/door_assembly/proc/plating_off(datum/act/op/A)
+/obj/structure/door_assembly/proc/plating_off(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(istext(glass))
 		to_chat(user, span_notice("You welded the [glass] plating off!"))
@@ -308,14 +308,14 @@ CAPABILITIES(/obj/structure/door_assembly)
 	return OP_OK
 
 /// How far the assembly is built, as the number its picture and name are made from: 0 bare (bolted down or not), 1 wired, 2 with its electronics in.
-/obj/structure/door_assembly/proc/assembly_state()
+/obj/structure/door_assembly/proc/assembly_state() as num
 	if(built(src, STAGE_DOOR_ASSEMBLY_BOARDED))
 		return 2
 	if(built(src, STAGE_DOOR_ASSEMBLY_WIRED))
 		return 1
 	return 0
 
-/obj/structure/door_assembly/proc/update_state()
+/obj/structure/door_assembly/proc/update_state() as null
 	var/state = assembly_state()
 	set_icon_state("door_as_[glass == 1 ? "g" : ""][istext(glass) ? glass : base_icon_state][state]")
 	name = ""

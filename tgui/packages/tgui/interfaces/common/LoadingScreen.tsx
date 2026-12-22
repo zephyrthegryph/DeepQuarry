@@ -1,8 +1,8 @@
 import { useContext, useEffect, useState } from 'react';
-import { Button, Dimmer, Icon, Stack } from 'tgui-core/components';
+import { Button, Dimmer, Stack } from 'tgui-core/components';
 import { EmbeddedContext } from '../../embedded';
 
-/** Spinner that represents loading states.
+/** Read-only recovery screen for a delayed request.
  *
  * @usage
  * ```tsx
@@ -24,10 +24,7 @@ export const LoadingScreen = (props) => {
   return (
     <Dimmer>
       <Stack align="center" fill justify="center" vertical>
-        <Stack.Item>
-          <Icon color="blue" name="toolbox" spin size={4} />
-        </Stack.Item>
-        <Stack.Item>Please wait...</Stack.Item>
+        <Stack.Item>Waiting for window data…</Stack.Item>
         {props.generation && <SnapshotRetry generation={props.generation} />}
       </Stack>
     </Dimmer>

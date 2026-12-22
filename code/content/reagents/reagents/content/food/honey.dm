@@ -7,7 +7,7 @@
 	color = "#FFFF00"
 	cup_prefix = REAGENT_ID_HONEY
 
-/datum/reagent/nutriment/honey/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/nutriment/honey/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	var/effective_dose = felt_dose()

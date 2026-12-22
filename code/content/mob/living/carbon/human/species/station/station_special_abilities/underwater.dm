@@ -6,6 +6,6 @@
 	if(.)
 		return
 	var/mob/living/L = answerer
-	if(!L.has_body_effect(/datum/body_effect/underwater_stealth) || get_dist(L, value) > 1)
+	if(!L.has_body_effect(/datum/body_effect/underwater_stealth) || exterior_dist(L, value) > 1)
 		return "lost the chance"
 	return null

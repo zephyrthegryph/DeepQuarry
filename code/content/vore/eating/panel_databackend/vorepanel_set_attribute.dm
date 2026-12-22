@@ -2,7 +2,7 @@
 #define VORE_SIZE_MULT_ITEM "item"
 #define VORE_SIZE_MULT_OVERALL "overall"
 
-/datum/vore_look/proc/attr_b_name(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_name(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_name = html_encode(params["val"])
 
 	var/failure_msg
@@ -25,7 +25,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_display_name(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_display_name(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_name = html_encode(params["val"])
 	if(length(new_name) > BELLIES_NAME_MAX)
 		return FALSE
@@ -34,25 +34,25 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_message_mode(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_message_mode(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_message_mode(!vore_selected_of(host()).message_mode)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_wetness(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_wetness(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_is_wet(!vore_selected_of(host()).is_wet)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_wetloop(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_wetloop(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_wet_loop(!vore_selected_of(host()).wet_loop)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_mode(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_mode(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_mode = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(new_mode in selected_belly.digest_modes_table()))
@@ -64,7 +64,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_addons(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_addons(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(toggle_addon in selected_belly.mode_flag_list_table()))
@@ -85,7 +85,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_item_mode(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_item_mode(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_mode = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(new_mode in selected_belly.item_digest_modes_table()))
@@ -97,13 +97,13 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_contaminates(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_contaminates(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_contaminates(!vore_selected_of(host()).contaminates)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_contamination_flavor(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_contamination_flavor(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_flavor = params["val"]
 	if(!(new_flavor in GLOB.contamination_flavors))
 		return FALSE
@@ -112,7 +112,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_contamination_color(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_contamination_color(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_color = params["val"]
 	if(!(new_color in GLOB.contamination_colors))
 		return FALSE
@@ -122,7 +122,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_egg_type(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_egg_type(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_egg_type = params["val"]
 	if(!(new_egg_type in GLOB.global_vore_egg_types))
 		return FALSE
@@ -131,7 +131,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_egg_name(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_egg_name(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_egg_name = sanitize(params["val"], BELLIES_NAME_MAX, FALSE, TRUE, FALSE)
 	if(!new_egg_name)
 		vore_selected_of(host()).set_egg_name(null)
@@ -141,7 +141,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_egg_size(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_egg_size(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_egg_size = params["val"]
 	if(!isnum(new_egg_size))
 		return FALSE
@@ -155,19 +155,19 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_recycling(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_recycling(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_recycling(!vore_selected_of(host()).recycling)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_storing_nutrition(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_storing_nutrition(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_storing_nutrition(!vore_selected_of(host()).storing_nutrition)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_belly_description_message(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_belly_description_message(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_desc = html_encode(params["val"])
 
 	if(new_desc)
@@ -180,7 +180,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_belly_description_message_absroed(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_belly_description_message_absroed(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_desc = html_encode(params["val"])
 
 	if(new_desc)
@@ -193,7 +193,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_msgs(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_msgs(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/datum/tgui/ui = extra // the window the button was pressed in
 	switch(params["msgtype"])
 		if(DIGEST_PREY)
@@ -386,7 +386,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_verb(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_verb(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_verb = html_encode(params["val"])
 
 	if(length(new_verb) > BELLIES_NAME_MAX || length(new_verb) < BELLIES_NAME_MIN)
@@ -398,7 +398,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_release_verb(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_release_verb(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_release_verb = html_encode(params["val"])
 
 	if(length(new_release_verb) > BELLIES_NAME_MAX || length(new_release_verb) < BELLIES_NAME_MIN)
@@ -410,7 +410,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_eating_privacy(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_eating_privacy(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/privacy_choice = params["val"]
 	if(!(privacy_choice in list("default", "subtle", "loud")))
 		return FALSE
@@ -419,8 +419,8 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_silicon_belly(mob/user, list/params, extra)
-	var/belly_choice = params["val"]
+/datum/vore_look/proc/attr_b_silicon_belly(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
+	var/belly_choice = text_or_null(params["val"])
 	if(!(belly_choice in list("Sleeper", "Vorebelly", "Both")))
 		return FALSE
 	for(var/obj/belly/B in host().vore_organs)
@@ -430,19 +430,19 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_belly_mob_mult(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_belly_mob_mult(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as null
 	var/datum/tgui/ui = extra // the window the button was pressed in
 	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_MOB, displayed_max = 5, default = vore_selected_of(host()).belly_mob_mult, question = "Choose the multiplier for mobs contributing to belly size, ranging from 0 to 5. Set to 0 to disable mobs contributing to belly size", title = "Set Prey Multiplier")
 
-/datum/vore_look/proc/attr_b_belly_item_mult(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_belly_item_mult(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as null
 	var/datum/tgui/ui = extra // the window the button was pressed in
 	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_ITEM, displayed_max = 10, default = vore_selected_of(host()).belly_item_mult, question = "Choose the multiplier for items contributing to belly size, ranging from 0 to 10. (Item size affects how much they contribute as well) Set to 0 to disable size checks", title = "Set Item Multiplier")
 
-/datum/vore_look/proc/attr_b_belly_overall_mult(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_belly_overall_mult(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as null
 	var/datum/tgui/ui = extra // the window the button was pressed in
 	open_request(ui, /datum/prompt/number/vore_size_multiplier, TYPE_PROC_REF(/datum/tgui, vore_size_multiplier_answered), answerer = user, panel = src, multiplier_kind = VORE_SIZE_MULT_OVERALL, displayed_max = 5, default = vore_selected_of(host()).belly_overall_mult, question = "Choose the overall multiplier to be applied to belly contents after specific multipliers, ranging from 0 to 5. Set to 0 to disable showing belly sprites at all.", title = "Set minimum prey amount")
 
-/datum/vore_look/proc/attr_b_fancy_sound(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fancy_sound(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_fancy_vore(!vore_selected_of(host()).fancy_vore)
 	vore_selected_of(host()).set_vore_sound("Gulp")
 	vore_selected_of(host()).set_release_sound("Splatter")
@@ -451,7 +451,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_release(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_release(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/choice = params["val"]
 	if(vore_selected_of(host()).fancy_vore)
 		if(!(choice in GLOB.fancy_release_sounds))
@@ -463,7 +463,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_releasesoundtest(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_releasesoundtest(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/sound/releasetest
 	if(vore_selected_of(host()).fancy_vore)
 		releasetest = GLOB.fancy_release_sounds[vore_selected_of(host()).release_sound]
@@ -479,7 +479,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_sound(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_sound(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/choice = params["val"]
 	if(vore_selected_of(host()).fancy_vore)
 		if(!(choice in GLOB.fancy_vore_sounds))
@@ -491,7 +491,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_soundtest(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_soundtest(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/sound/voretest
 	if(vore_selected_of(host()).fancy_vore)
 		voretest = GLOB.fancy_vore_sounds[vore_selected_of(host()).vore_sound]
@@ -506,7 +506,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_sound_volume(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_sound_volume(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/sound_volume_input = params["val"]
 	if(!isnum(sound_volume_input))
 		return FALSE
@@ -515,7 +515,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_noise_freq(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_noise_freq(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/choice = params["val"]
 	if(!isnum(choice))
 		return FALSE
@@ -526,31 +526,31 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tastes(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tastes(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_can_taste(!vore_selected_of(host()).can_taste)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_feedable(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_feedable(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_is_feedable(!vore_selected_of(host()).is_feedable)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_entrance_logs(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_entrance_logs(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_entrance_logs(!vore_selected_of(host()).entrance_logs)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_item_digest_logs(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_item_digest_logs(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_item_digest_logs(!vore_selected_of(host()).item_digest_logs)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_bulge_size(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_bulge_size(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_bulge = params["val"]
 	if(!isnum(new_bulge))
 		return FALSE
@@ -564,25 +564,25 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_display_absorbed_examine(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_display_absorbed_examine(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_display_absorbed_examine(!vore_selected_of(host()).display_absorbed_examine)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_display_outside_struggle(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_display_outside_struggle(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).toggle_displayed_message_flags(MS_FLAG_STRUGGLE_OUTSIDE)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_display_absorbed_outside_struggle(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_display_absorbed_outside_struggle(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).toggle_displayed_message_flags(MS_FLAG_STRUGGLE_ABSORBED_OUTSIDE)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_grow_shrink(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_grow_shrink(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_grow = params["val"]
 	if (!isnum(new_grow))
 		return
@@ -591,7 +591,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_nutritionpercent(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_nutritionpercent(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_nutrition = params["val"]
 	if(!isnum(new_nutrition))
 		return FALSE
@@ -601,7 +601,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_burn_dmg(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_burn_dmg(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_damage = params["val"]
 	if(!isnum(new_damage))
 		return FALSE
@@ -611,7 +611,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_brute_dmg(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_brute_dmg(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_damage = params["val"]
 	if(!isnum(new_damage))
 		return FALSE
@@ -621,7 +621,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_oxy_dmg(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_oxy_dmg(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_damage = params["val"]
 	if(!isnum(new_damage))
 		return FALSE
@@ -630,7 +630,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tox_dmg(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tox_dmg(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_damage = params["val"]
 	if(!isnum(new_damage))
 		return FALSE
@@ -639,7 +639,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_clone_dmg(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_clone_dmg(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_damage = params["val"]
 	if(!isnum(new_damage))
 		return FALSE
@@ -648,7 +648,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_bellytemperature(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_bellytemperature(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_temp = params["val"]
 	if(!isnum(new_temp))
 		return FALSE
@@ -658,14 +658,14 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_temperature_damage(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_temperature_damage(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_temperature_damage(!vore_selected_of(host()).temperature_damage)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_drainmode(mob/user, list/params, extra)
-	var/new_drainmode = params["val"]
+/datum/vore_look/proc/attr_b_drainmode(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
+	var/new_drainmode = text_or_null(params["val"])
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(new_drainmode in selected_belly.drainmodes_table()))
 		return FALSE
@@ -674,13 +674,13 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_emoteactive(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_emoteactive(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_emote_active(!vore_selected_of(host()).emote_active)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_selective_mode_pref_toggle(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_selective_mode_pref_toggle(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_mode = params["val"]
 	switch(new_mode)
 		if(DM_DIGEST)
@@ -691,7 +691,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_emotetime(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_emotetime(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_time = params["val"]
 	if(!isnum(new_time))
 		return FALSE
@@ -700,7 +700,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_escapable(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_escapable(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_mode = params["val"]
 	switch(new_mode)
 		if(B_ESCAPABLE_NONE) //Never escapable.
@@ -716,7 +716,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_escapechance(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_escapechance(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/escape_chance_input = params["val"]
 	if(!isnum(escape_chance_input))
 		return FALSE
@@ -725,7 +725,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_belchchance(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_belchchance(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/belch_chance_input = params["val"]
 	if(!isnum(belch_chance_input))
 		return FALSE
@@ -734,7 +734,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_escapechance_absorbed(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_escapechance_absorbed(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/escape_absorbed_chance_input = params["val"]
 	if(!isnum(escape_absorbed_chance_input))
 		return FALSE
@@ -743,7 +743,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_escapetime(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_escapetime(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/escape_time_input = params["val"]
 	if(!isnum(escape_time_input))
 		return FALSE
@@ -752,7 +752,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_transferchance(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_transferchance(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/transfer_chance_input = params["val"]
 	if(!isnum(transfer_chance_input))
 		return FALSE
@@ -761,7 +761,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_transferlocation(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_transferlocation(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice = params["val"]
 
 	if(!istype(choice))
@@ -772,7 +772,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_transferchance_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_transferchance_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/transfer_secondary_chance_input = params["val"]
 	if(!isnum(transfer_secondary_chance_input))
 		return FALSE
@@ -781,7 +781,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_transferlocation_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_transferlocation_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice_secondary = params["val"]
 
 	if(!istype(choice_secondary))
@@ -792,7 +792,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_absorbchance(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_absorbchance(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/absorb_chance_input = params["val"]
 	if(!isnum(absorb_chance_input))
 		return FALSE
@@ -801,7 +801,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_digestchance(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_digestchance(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/digest_chance_input = params["val"]
 	if(!isnum(digest_chance_input))
 		return FALSE
@@ -810,7 +810,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferchance_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferchance_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/autotransferchance_input = params["val"]
 	if(!isnum(autotransferchance_input))
 		return FALSE
@@ -819,7 +819,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferwait(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferwait(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/autotransferwait_input = params["val"]
 	if(!isnum(autotransferwait_input))
 		return FALSE
@@ -828,7 +828,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferlocation_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferlocation_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice = params["val"]
 
 	if(!istype(choice))
@@ -839,7 +839,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferextralocation_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferextralocation_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice = params["val"]
 	if(!istype(choice))
 		return FALSE
@@ -851,7 +851,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferchance_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferchance_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/autotransferchance_secondary_input = params["val"]
 	if(!isnum(autotransferchance_secondary_input))
 		return FALSE
@@ -860,7 +860,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferlocation_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferlocation_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice = params["val"]
 
 	if(!choice)
@@ -871,7 +871,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransferextralocation_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransferextralocation_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/obj/belly/choice = params["val"]
 	if(!istype(choice)) //They cancelled, no changes
 		return FALSE
@@ -883,7 +883,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_whitelist_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_whitelist_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_table()[toggle_addon]))
@@ -893,7 +893,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_blacklist_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_blacklist_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_table()[toggle_addon]))
@@ -903,7 +903,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_whitelist_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_whitelist_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_table()[toggle_addon]))
@@ -913,7 +913,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_blacklist_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_blacklist_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_table()[toggle_addon]))
@@ -924,7 +924,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_whitelist_items_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_whitelist_items_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_items_table()[toggle_addon]))
@@ -934,7 +934,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_blacklist_items_primary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_blacklist_items_primary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_items_table()[toggle_addon]))
@@ -944,7 +944,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_whitelist_items_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_whitelist_items_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_items_table()[toggle_addon]))
@@ -954,7 +954,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_blacklist_items_secondary(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_blacklist_items_secondary(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_addon = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(selected_belly.autotransfer_flags_list_items_table()[toggle_addon]))
@@ -964,7 +964,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_min_amount(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_min_amount(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/autotransfer_min_amount_input = params["val"]
 	if(!isnum(autotransfer_min_amount_input))
 		return FALSE
@@ -973,7 +973,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_max_amount(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_max_amount(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/autotransfer_max_amount_input = params["val"]
 	if(!isnum(autotransfer_max_amount_input))
 		return FALSE
@@ -982,45 +982,45 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_autotransfer_enabled(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_autotransfer_enabled(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_autotransfer_enabled(!vore_selected_of(host()).autotransfer_enabled)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_belly_fullscreen(params["val"])
 	vore_selected_of(host()).update_internal_overlay()
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_disable_hud(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_disable_hud(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_disable_hud(!vore_selected_of(host()).disable_hud)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_colorization_enabled(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_colorization_enabled(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_colorization_enabled(!vore_selected_of(host()).colorization_enabled)
 	vore_selected_of(host()).set_belly_fullscreen("dark") //This prevents you from selecting a belly that is not meant to be colored and then turning colorization on.
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_preview_belly(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_preview_belly(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).vore_preview(host()) //Gives them the stomach overlay. It fades away after ~2 seconds as human/life.dm removes the overlay if not in a gut.
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_clear_preview(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_clear_preview(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).clear_preview(host()) //Clears the stomach overlay. This is a failsafe but shouldn't occur.
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen_color(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen_color(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor)
 		vore_selected_of(host()).set_belly_fullscreen_color(newcolor)
@@ -1029,7 +1029,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen_color2(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen_color2(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor2 = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor2)
 		vore_selected_of(host()).set_belly_fullscreen_color2(newcolor2)
@@ -1038,7 +1038,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen_color3(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen_color3(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor3 = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor3)
 		vore_selected_of(host()).set_belly_fullscreen_color3(newcolor3)
@@ -1047,7 +1047,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen_color4(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen_color4(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor4 = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor4)
 		vore_selected_of(host()).set_belly_fullscreen_color4(newcolor4)
@@ -1056,7 +1056,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_fullscreen_alpha(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_fullscreen_alpha(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newalpha = params["val"]
 	if(!isnum(newalpha))
 		return FALSE
@@ -1066,29 +1066,29 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_save_digest_mode(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_save_digest_mode(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_save_digest_mode(!vore_selected_of(host()).save_digest_mode)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_del(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_del(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as null
 	var/datum/tgui/ui = extra // the window the button was pressed in
 	open_request(ui, /datum/prompt/choice/vore_delete_belly, TYPE_PROC_REF(/datum/tgui, vore_delete_belly_answered), answerer = user, panel = src, question = "Are you sure you want to delete your [lowertext(vore_selected_of(host()).name)]?", title = "Confirmation", choices = list("Cancel", "Delete"), buttons = TRUE)
 
-/datum/vore_look/proc/attr_b_private_struggle(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_private_struggle(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_private_struggle(!vore_selected_of(host()).private_struggle)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_absorbedrename_enabled(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_absorbedrename_enabled(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_absorbedrename_enabled(!vore_selected_of(host()).absorbedrename_enabled)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_absorbedrename_name(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_absorbedrename_name(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_absorbedrename_name = sanitize(params["val"], MAX_MESSAGE_LEN, FALSE, TRUE, FALSE)
 	if(new_absorbedrename_name)
 		vore_selected_of(host()).set_absorbedrename_name(new_absorbedrename_name)
@@ -1096,13 +1096,13 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_vorespawn_blacklist(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_vorespawn_blacklist(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_vorespawn_blacklist(!vore_selected_of(host()).vorespawn_blacklist)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_vorespawn_whitelist(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_vorespawn_whitelist(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_vorespawn_whitelist = sanitize(params["val"], MAX_MESSAGE_LEN, FALSE, TRUE, FALSE)
 	if(new_vorespawn_whitelist)
 		vore_selected_of(host()).set_vorespawn_whitelist(splittext(lowertext(new_vorespawn_whitelist),"\n"))
@@ -1112,7 +1112,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_vorespawn_absorbed(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_vorespawn_absorbed(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/current_number = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	switch(current_number)
@@ -1127,7 +1127,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_belly_sprite_to_affect(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_belly_sprite_to_affect(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/belly_choice = params["val"]
 	if(!(belly_choice in living_rules_of(host()).vore_icon_bellies))
 		return FALSE
@@ -1137,21 +1137,21 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_affects_vore_sprites(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_affects_vore_sprites(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_affects_vore_sprites(!vore_selected_of(host()).affects_vore_sprites)
 	PUBLISH(host(), belly_change)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_count_absorbed_prey_for_sprites(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_count_absorbed_prey_for_sprites(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_count_absorbed_prey_for_sprite(!vore_selected_of(host()).count_absorbed_prey_for_sprite)
 	PUBLISH(host(), belly_change)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_absorbed_multiplier(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_absorbed_multiplier(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/absorbed_multiplier_input = params["val"]
 	if(!isnum(absorbed_multiplier_input))
 		return FALSE
@@ -1161,14 +1161,14 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_count_items_for_sprites(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_count_items_for_sprites(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_count_items_for_sprite(!vore_selected_of(host()).count_items_for_sprite)
 	PUBLISH(host(), belly_change)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_item_multiplier(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_item_multiplier(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/item_multiplier_input = params["val"]
 	if(!isnum(item_multiplier_input))
 		return FALSE
@@ -1178,20 +1178,20 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_health_impacts_size(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_health_impacts_size(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_health_impacts_size(!vore_selected_of(host()).health_impacts_size)
 	PUBLISH(host(), belly_change)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_resist_animation(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_resist_animation(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_resist_triggers_animation(!vore_selected_of(host()).resist_triggers_animation)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_size_factor_sprites(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_size_factor_sprites(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/size_factor_input = params["val"]
 	if(!isnum(size_factor_input))
 		return FALSE
@@ -1201,7 +1201,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_vore_sprite_flags(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_vore_sprite_flags(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/toggle_vs_flag = params["val"]
 	var/obj/belly/selected_belly = vore_selected_of(host())
 	if(!(toggle_vs_flag in selected_belly.vore_sprite_flag_list_table()))
@@ -1211,14 +1211,14 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_count_liquid_for_sprites(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_count_liquid_for_sprites(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_count_liquid_for_sprite(!vore_selected_of(host()).count_liquid_for_sprite)
 	PUBLISH(host(), belly_change)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liquid_multiplier(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liquid_multiplier(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/liquid_multiplier_input = params["val"]
 	if(!isnum(liquid_multiplier_input))
 		return FALSE
@@ -1228,7 +1228,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_undergarment_choice(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_undergarment_choice(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/new_undergarment = params["val"]
 	if(!(GLOB.global_underwear.categories_by_name[new_undergarment]))
 		return FALSE
@@ -1238,7 +1238,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_undergarment_if_none(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_undergarment_if_none(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/datum/category_group/underwear/UWC = GLOB.global_underwear.categories_by_name[vore_selected_of(host()).undergarment_chosen]
 	var/selected_underwear = UWC.items_by_name[params["val"]]
 	if(!selected_underwear) //They cancelled, no changes
@@ -1250,7 +1250,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_undergarment_color(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_undergarment_color(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor)
 		vore_selected_of(host()).set_undergarment_color(newcolor)
@@ -1259,16 +1259,17 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tail_to_change_to(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tail_to_change_to(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/tail_choice = params["val"]
-	if(!(tail_choice in GLOB.tail_styles_list))
+	var/datum/sprite_accessory/tail/selected_tail = GLOB.tail_styles_list[tail_choice]
+	if(!selected_tail)
 		return FALSE
-	vore_selected_of(host()).tail_to_change_to_static = tail_choice
+	vore_selected_of(host()).tail_to_change_to_static = selected_tail
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tail_color(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tail_color(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor)
 		vore_selected_of(host()).tail_colouration = newcolor
@@ -1276,7 +1277,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tail_color2(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tail_color2(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor)
 		vore_selected_of(host()).tail_extra_overlay = newcolor
@@ -1284,7 +1285,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_tail_color3(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_tail_color3(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	var/newcolor = sanitize_hexcolor(lowertext(params["val"]))
 	if(newcolor)
 		vore_selected_of(host()).tail_extra_overlay2 = newcolor
@@ -1292,7 +1293,7 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_show_liq_fullness(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_show_liq_fullness(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	if(!vore_selected_of(host()).show_fullness_messages)
 		vore_selected_of(host()).set_show_fullness_messages(1)
 		to_chat(user,span_warning("Your [lowertext(vore_selected_of(host()).name)] now has liquid examination options."))
@@ -1303,31 +1304,31 @@
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liq_msg_toggle1(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liq_msg_toggle1(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_liquid_fullness1_messages(!vore_selected_of(host()).liquid_fullness1_messages)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liq_msg_toggle2(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liq_msg_toggle2(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_liquid_fullness2_messages(!vore_selected_of(host()).liquid_fullness2_messages)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liq_msg_toggle3(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liq_msg_toggle3(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_liquid_fullness3_messages(!vore_selected_of(host()).liquid_fullness3_messages)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liq_msg_toggle4(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liq_msg_toggle4(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_liquid_fullness4_messages(!vore_selected_of(host()).liquid_fullness4_messages)
 	. = TRUE
 	if(.)
 		set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/attr_b_liq_msg_toggle5(mob/user, list/params, extra)
+/datum/vore_look/proc/attr_b_liq_msg_toggle5(mob/user, list/params /*: list(text = json) */, extra /*: /datum/tgui */) as num
 	vore_selected_of(host()).set_liquid_fullness5_messages(!vore_selected_of(host()).liquid_fullness5_messages)
 	. = TRUE
 	if(.)
@@ -1338,7 +1339,7 @@
 // reaches the panel whatever window asked; closing that window or deleting the panel ends the question.
 
 /// Why a question of a Vore Panel is gone, or null: its answerer, the window that asked (its owner) or the panel it edits was deleted.
-/proc/vore_panel_question_refusal(datum/prompt/P, datum/vore_look/panel)
+/proc/vore_panel_question_refusal(datum/prompt/P, datum/vore_look/panel) as text
 	if(QDELETED(P.answerer))
 		return "gone"
 	var/datum/tgui/asked_in = P.owner
@@ -1352,15 +1353,15 @@
 /datum/prompt/number/vore_size_multiplier
 	timeout = 0
 	recheck_on_open = TRUE
-	var/multiplier_kind
-	var/displayed_max
+	var/multiplier_kind //: text|null
+	var/displayed_max //: num|null
 	/// The panel whose selected belly is set.
 	var/datum/vore_look/panel
 
 CAPABILITIES(/datum/prompt/number/vore_size_multiplier)
 	ref_one(nameof(panel), /datum/vore_look)
 
-/datum/prompt/number/vore_size_multiplier/normalize(given)
+/datum/prompt/number/vore_size_multiplier/normalize(given as num)
 	return given
 
 /datum/prompt/number/vore_size_multiplier/present(mob/user)
@@ -1372,7 +1373,7 @@ CAPABILITIES(/datum/prompt/number/vore_size_multiplier)
 /datum/prompt/number/vore_size_multiplier/recheck_extra()
 	return vore_panel_question_refusal(src, panel)
 
-/datum/tgui/proc/vore_size_multiplier_answered(datum/act/request/A)
+/datum/tgui/proc/vore_size_multiplier_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/vore_size_multiplier/request = A.answer
@@ -1406,7 +1407,7 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 /datum/prompt/choice/vore_reset_messages/recheck_extra()
 	return vore_panel_question_refusal(src, panel)
 
-/datum/tgui/proc/vore_reset_messages_answered(datum/act/request/A)
+/datum/tgui/proc/vore_reset_messages_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/vore_reset_messages/asked = A.answer
@@ -1476,7 +1477,7 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		return null
 	return panel.vore_delete_belly_refusal()
 
-/datum/vore_look/proc/vore_delete_belly_refusal()
+/datum/vore_look/proc/vore_delete_belly_refusal() as text
 	var/failure_msg = ""
 
 	var/dest_for //Check to see if it's the destination of another vore organ.
@@ -1499,7 +1500,7 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 
 	return length(failure_msg) ? failure_msg : null
 
-/datum/tgui/proc/vore_delete_belly_answered(datum/act/request/A)
+/datum/tgui/proc/vore_delete_belly_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/vore_delete_belly/asked = A.request
 	var/datum/vore_look/panel = asked.panel
 	if(!A.answer)
@@ -1513,7 +1514,7 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		panel.vore_delete_belly_apply()
 		panel.set_unsaved_changes(TRUE)
 
-/datum/vore_look/proc/vore_delete_belly_apply()
+/datum/vore_look/proc/vore_delete_belly_apply() as null
 	if(host().soulgem?.linked_belly() == vore_selected_of(host()))
 		host().soulgem.linked_belly = null
 
@@ -1523,19 +1524,19 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 	spont_follow_belly(deleted_name, null)
 
 /// /datum/vore_look's "attr" sub-actions (a nested message its window op routes): each one's arguments go through their schemas first.
-/datum/vore_look/proc/attr_subaction(action, list/data, mob/user, extra)
+/datum/vore_look/proc/attr_subaction(action as text, list/data /*: list(text = json) */, mob/user, extra /*: /datum/tgui */) as num
 	switch(action)
 		if(BELLY_DESCRIPTION_MESSAGE)
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_belly_description_message(user, typed, extra) : FALSE
 		if(BELLY_DESCRIPTION_MESSAGE_ABSROED)
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_belly_description_message_absroed(user, typed, extra) : FALSE
 		if("b_name")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_name(user, typed, extra) : FALSE
 		if("b_display_name")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_display_name(user, typed, extra) : FALSE
 		if("b_message_mode")
 			return attr_b_message_mode(user, list(), extra)
@@ -1544,30 +1545,30 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_wetloop")
 			return attr_b_wetloop(user, list(), extra)
 		if("b_mode")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_mode(user, typed, extra) : FALSE
 		if("b_addons")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_addons(user, typed, extra) : FALSE
 		if("b_item_mode")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_item_mode(user, typed, extra) : FALSE
 		if("b_contaminates")
 			return attr_b_contaminates(user, list(), extra)
 		if("b_contamination_flavor")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_contamination_flavor(user, typed, extra) : FALSE
 		if("b_contamination_color")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_contamination_color(user, typed, extra) : FALSE
 		if("b_egg_type")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_egg_type(user, typed, extra) : FALSE
 		if("b_egg_name")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_egg_name(user, typed, extra) : FALSE
 		if("b_egg_size")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_egg_size(user, typed, extra) : FALSE
 		if("b_recycling")
 			return attr_b_recycling(user, list(), extra)
@@ -1577,16 +1578,16 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 			var/list/typed = payload_args(src, data, list("msgtype" = null, "val" = schema_text(4096)))
 			return typed ? attr_b_msgs(user, typed, extra) : FALSE
 		if("b_verb")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_verb(user, typed, extra) : FALSE
 		if("b_release_verb")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_release_verb(user, typed, extra) : FALSE
 		if("b_eating_privacy")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_eating_privacy(user, typed, extra) : FALSE
 		if("b_silicon_belly")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_silicon_belly(user, typed, extra) : FALSE
 		if("b_belly_mob_mult")
 			return attr_b_belly_mob_mult(user, list(), extra)
@@ -1597,20 +1598,20 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_fancy_sound")
 			return attr_b_fancy_sound(user, list(), extra)
 		if("b_release")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_release(user, typed, extra) : FALSE
 		if("b_releasesoundtest")
 			return attr_b_releasesoundtest(user, list(), extra)
 		if("b_sound")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_sound(user, typed, extra) : FALSE
 		if("b_soundtest")
 			return attr_b_soundtest(user, list(), extra)
 		if("b_sound_volume")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_sound_volume(user, typed, extra) : FALSE
 		if("b_noise_freq")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_noise_freq(user, typed, extra) : FALSE
 		if("b_tastes")
 			return attr_b_tastes(user, list(), extra)
@@ -1621,7 +1622,7 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_item_digest_logs")
 			return attr_b_item_digest_logs(user, list(), extra)
 		if("b_bulge_size")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_bulge_size(user, typed, extra) : FALSE
 		if("b_display_absorbed_examine")
 			return attr_b_display_absorbed_examine(user, list(), extra)
@@ -1630,95 +1631,95 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_display_absorbed_outside_struggle")
 			return attr_b_display_absorbed_outside_struggle(user, list(), extra)
 		if("b_grow_shrink")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_grow_shrink(user, typed, extra) : FALSE
 		if("b_nutritionpercent")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_nutritionpercent(user, typed, extra) : FALSE
 		if("b_burn_dmg")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_burn_dmg(user, typed, extra) : FALSE
 		if("b_brute_dmg")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_brute_dmg(user, typed, extra) : FALSE
 		if("b_oxy_dmg")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_oxy_dmg(user, typed, extra) : FALSE
 		if("b_tox_dmg")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_tox_dmg(user, typed, extra) : FALSE
 		if("b_clone_dmg")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_clone_dmg(user, typed, extra) : FALSE
 		if("b_bellytemperature")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_bellytemperature(user, typed, extra) : FALSE
 		if("b_temperature_damage")
 			return attr_b_temperature_damage(user, list(), extra)
 		if("b_drainmode")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_drainmode(user, typed, extra) : FALSE
 		if("b_emoteactive")
 			return attr_b_emoteactive(user, list(), extra)
 		if("b_selective_mode_pref_toggle")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_selective_mode_pref_toggle(user, typed, extra) : FALSE
 		if("b_emotetime")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_emotetime(user, typed, extra) : FALSE
 		if("b_escapable")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_escapable(user, typed, extra) : FALSE
 		if("b_escapechance")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_escapechance(user, typed, extra) : FALSE
 		if("b_belchchance")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_belchchance(user, typed, extra) : FALSE
 		if("b_escapechance_absorbed")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_escapechance_absorbed(user, typed, extra) : FALSE
 		if("b_escapetime")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_escapetime(user, typed, extra) : FALSE
 		if("b_transferchance")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_transferchance(user, typed, extra) : FALSE
 		if("b_transferlocation")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_transferlocation(user, typed, extra) : FALSE
 		if("b_transferchance_secondary")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_transferchance_secondary(user, typed, extra) : FALSE
 		if("b_transferlocation_secondary")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_transferlocation_secondary(user, typed, extra) : FALSE
 		if("b_absorbchance")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_absorbchance(user, typed, extra) : FALSE
 		if("b_digestchance")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_digestchance(user, typed, extra) : FALSE
 		if("b_autotransferchance_primary")
 			var/list/typed = payload_args(src, data, list("val" = null))
 			return typed ? attr_b_autotransferchance_primary(user, typed, extra) : FALSE
 		if("b_autotransferwait")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_autotransferwait(user, typed, extra) : FALSE
 		if("b_autotransferlocation_primary")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_autotransferlocation_primary(user, typed, extra) : FALSE
 		if("b_autotransferextralocation_primary")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_autotransferextralocation_primary(user, typed, extra) : FALSE
 		if("b_autotransferchance_secondary")
 			var/list/typed = payload_args(src, data, list("val" = null))
 			return typed ? attr_b_autotransferchance_secondary(user, typed, extra) : FALSE
 		if("b_autotransferlocation_secondary")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_autotransferlocation_secondary(user, typed, extra) : FALSE
 		if("b_autotransferextralocation_secondary")
-			var/list/typed = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
+			var/list/typed /*: list(text = /obj/belly|null) */ = payload_args(src, data, list("val" = schema_ref(/obj/belly)))
 			return typed ? attr_b_autotransferextralocation_secondary(user, typed, extra) : FALSE
 		if("b_autotransfer_whitelist_primary")
 			var/list/typed = payload_args(src, data, list("val" = null))
@@ -1745,10 +1746,10 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 			var/list/typed = payload_args(src, data, list("val" = null))
 			return typed ? attr_b_autotransfer_blacklist_items_secondary(user, typed, extra) : FALSE
 		if("b_autotransfer_min_amount")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_autotransfer_min_amount(user, typed, extra) : FALSE
 		if("b_autotransfer_max_amount")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_autotransfer_max_amount(user, typed, extra) : FALSE
 		if("b_autotransfer_enabled")
 			return attr_b_autotransfer_enabled(user, list(), extra)
@@ -1764,19 +1765,19 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_clear_preview")
 			return attr_b_clear_preview(user, list(), extra)
 		if("b_fullscreen_color")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_fullscreen_color(user, typed, extra) : FALSE
 		if("b_fullscreen_color2")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_fullscreen_color2(user, typed, extra) : FALSE
 		if("b_fullscreen_color3")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_fullscreen_color3(user, typed, extra) : FALSE
 		if("b_fullscreen_color4")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_fullscreen_color4(user, typed, extra) : FALSE
 		if("b_fullscreen_alpha")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_fullscreen_alpha(user, typed, extra) : FALSE
 		if("b_save_digest_mode")
 			return attr_b_save_digest_mode(user, list(), extra)
@@ -1787,66 +1788,66 @@ CAPABILITIES(/datum/prompt/choice/vore_reset_messages)
 		if("b_absorbedrename_enabled")
 			return attr_b_absorbedrename_enabled(user, list(), extra)
 		if("b_absorbedrename_name")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_absorbedrename_name(user, typed, extra) : FALSE
 		if("b_vorespawn_blacklist")
 			return attr_b_vorespawn_blacklist(user, list(), extra)
 		if("b_vorespawn_whitelist")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_vorespawn_whitelist(user, typed, extra) : FALSE
 		if("b_vorespawn_absorbed")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_vorespawn_absorbed(user, typed, extra) : FALSE
 		if("b_belly_sprite_to_affect")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_belly_sprite_to_affect(user, typed, extra) : FALSE
 		if("b_affects_vore_sprites")
 			return attr_b_affects_vore_sprites(user, list(), extra)
 		if("b_count_absorbed_prey_for_sprites")
 			return attr_b_count_absorbed_prey_for_sprites(user, list(), extra)
 		if("b_absorbed_multiplier")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_absorbed_multiplier(user, typed, extra) : FALSE
 		if("b_count_items_for_sprites")
 			return attr_b_count_items_for_sprites(user, list(), extra)
 		if("b_item_multiplier")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_item_multiplier(user, typed, extra) : FALSE
 		if("b_health_impacts_size")
 			return attr_b_health_impacts_size(user, list(), extra)
 		if("b_resist_animation")
 			return attr_b_resist_animation(user, list(), extra)
 		if("b_size_factor_sprites")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_size_factor_sprites(user, typed, extra) : FALSE
 		if("b_vore_sprite_flags")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_vore_sprite_flags(user, typed, extra) : FALSE
 		if("b_count_liquid_for_sprites")
 			return attr_b_count_liquid_for_sprites(user, list(), extra)
 		if("b_liquid_multiplier")
-			var/list/typed = payload_args(src, data, list("val" = num()))
+			var/list/typed /*: list(text = null|num) */ = payload_args(src, data, list("val" = num()))
 			return typed ? attr_b_liquid_multiplier(user, typed, extra) : FALSE
 		if("b_undergarment_choice")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_undergarment_choice(user, typed, extra) : FALSE
 		if("b_undergarment_if_none")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_undergarment_if_none(user, typed, extra) : FALSE
 		if("b_undergarment_color")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_undergarment_color(user, typed, extra) : FALSE
 		if("b_tail_to_change_to")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_tail_to_change_to(user, typed, extra) : FALSE
 		if("b_tail_color")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_tail_color(user, typed, extra) : FALSE
 		if("b_tail_color2")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_tail_color2(user, typed, extra) : FALSE
 		if("b_tail_color3")
-			var/list/typed = payload_args(src, data, list("val" = schema_text(4096)))
+			var/list/typed /*: list(text = null|text) */ = payload_args(src, data, list("val" = schema_text(4096)))
 			return typed ? attr_b_tail_color3(user, typed, extra) : FALSE
 		if("b_show_liq_fullness")
 			return attr_b_show_liq_fullness(user, list(), extra)

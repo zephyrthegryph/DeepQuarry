@@ -1,9 +1,9 @@
 #define ALL_SPELLS "All"
 
-GLOBAL_LIST_INIT(all_technomancer_spells, subtypesof(/datum/technomancer/spell))
-GLOBAL_LIST_INIT(all_technomancer_equipment, subtypesof(/datum/technomancer/equipment))
-GLOBAL_LIST_INIT(all_technomancer_consumables, subtypesof(/datum/technomancer/consumable))
-GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/assistance))
+GLOBAL_LIST_INIT(all_technomancer_spells, subtypesof(/datum/technomancer/spell)) //: list(path)
+GLOBAL_LIST_INIT(all_technomancer_equipment, subtypesof(/datum/technomancer/equipment)) //: list(path)
+GLOBAL_LIST_INIT(all_technomancer_consumables, subtypesof(/datum/technomancer/consumable)) //: list(path)
+GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/assistance)) //: list(path)
 
 /datum/technomancer
 	var/name = "technomancer thing" as text
@@ -28,10 +28,10 @@ GLOBAL_LIST_INIT(all_technomancer_assistance, subtypesof(/datum/technomancer/ass
 	var/budget = 1000 as num
 	var/max_budget = 1000 as num
 	var/mob/living/carbon/human/owner = null
-	var/list/spell_instances
-	var/list/equipment_instances
-	var/list/consumable_instances
-	var/list/assistance_instances
+	var/list/spell_instances //: list(/datum/technomancer/spell)
+	var/list/equipment_instances //: list(/datum/technomancer/equipment)
+	var/list/consumable_instances //: list(/datum/technomancer/consumable)
+	var/list/assistance_instances //: list(/datum/technomancer/assistance)
 	var/tab = 4 as num // Info tab, so new players can read it before doing anything.
 	var/spell_tab = ALL_SPELLS as text
 	var/universal = FALSE as num // Allows non-technomancers to use this catalog
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 // Proc: bind_to_owner()
 // Parameters: 1 (new_owner - mob that the book is trying to bind to)
 // Description: Links the catalog to hopefully the technomancer, so that only they can access it.
-/obj/item/technomancer_catalog/proc/bind_to_owner(mob/living/carbon/human/new_owner)
+/obj/item/technomancer_catalog/proc/bind_to_owner(mob/living/carbon/human/new_owner) as null
 	if(!owner && (antag_technomancers().is_antagonist(new_owner.mind) || universal)) // Universal catalogs
 		rel_set(src, nameof(owner), new_owner)
 
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 // Proc: set_up()
 // Parameters: 0
 // Description: Instantiates all the catalog datums for everything that can be bought.
-/obj/item/technomancer_catalog/proc/set_up()
+/obj/item/technomancer_catalog/proc/set_up() as null
 	if(!length(spell_instances))
 		for(var/S in GLOB.all_technomancer_spells)
 			rel_add(src, nameof(spell_instances), new S())
@@ -109,7 +109,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 // byond:// hrefs. All actions dispatched via tgui_act.
 
 /// Old attack_self.
-/obj/item/technomancer_catalog/proc/interaction_self(datum/act/op/A)
+/obj/item/technomancer_catalog/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user)
 		return TRUE
@@ -128,17 +128,17 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	data["spell_tab"] = spell_tab
 	data["budget"] = budget
 	data["max_budget"] = max_budget
-	var/list/merged_1 = ui_data_obj_item_technomancer_catalog(A.actor, null, null)
+	var/list/merged_1 /*: list(text = list(list(text = num|text))|list(text)) */ = ui_data_obj_item_technomancer_catalog(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/technomancer_catalog's window data.
-/obj/item/technomancer_catalog/proc/ui_data_obj_item_technomancer_catalog(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/technomancer_catalog/proc/ui_data_obj_item_technomancer_catalog(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = num|text))|list(text))*/
+	var/list/data /*: list(text = list(list(text = num|text))|list(text)) */ = list()
 	data["spell_categories"] = list(ALL_SPELLS, OFFENSIVE_SPELLS, DEFENSIVE_SPELLS, UTILITY_SPELLS, SUPPORT_SPELLS)
-	var/list/spells = list()
+	var/list/spells /*: list(list(text = num|text)) */ = list()
 	for(var/datum/technomancer/spell/s in spell_instances)
 		spells += list(list(
 			"name" = s.name,
@@ -150,25 +150,26 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			"hidden" = !!s.hidden,
 		))
 	data["spells"] = spells
-	var/list/equipment = list()
+	var/list/equipment /*: list(list(text = num|text)) */ = list()
 	for(var/datum/technomancer/equipment/e in equipment_instances)
 		equipment += list(list("name" = e.name, "desc" = e.desc, "cost" = e.cost))
 	data["equipment"] = equipment
-	var/list/consumables = list()
+	var/list/consumables /*: list(list(text = num|text)) */ = list()
 	for(var/datum/technomancer/consumable/c in consumable_instances)
 		consumables += list(list("name" = c.name, "desc" = c.desc, "cost" = c.cost))
 	data["consumables"] = consumables
-	var/list/assistance = list()
+	var/list/assistance /*: list(list(text = num|text)) */ = list()
 	for(var/datum/technomancer/assistance/a in assistance_instances)
 		assistance += list(list("name" = a.name, "desc" = a.desc, "cost" = a.cost))
 	data["assistance"] = assistance
 	return data
 
 /// The catalog's window buttons answer only its owner, a human holding it or standing next to it on the floor.
-/obj/item/technomancer_catalog/proc/owner_refusal(datum/act/op/A)
-	var/mob/living/carbon/human/H = A.actor
-	if(!istype(H))
+/obj/item/technomancer_catalog/proc/owner_refusal(datum/act/op/A) /*returns: text|path*/
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living/carbon/human))
 		return /datum/msg/req_silent
+	var/mob/living/carbon/human/H = acting_mob
 	if(H != owner)
 		return "\The [src] won't allow you to do that, as you don't own \the [src]!"
 	if(loc != H && !(in_range(src, H) && isturf(loc)))
@@ -176,24 +177,24 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	return null
 
 /// Every window button of the catalog runs this first: the owner is now using it.
-/obj/item/technomancer_catalog/proc/ui_gate(datum/act/op/A)
+/obj/item/technomancer_catalog/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.set_machine(src)
 	return TRUE
 
-/obj/item/technomancer_catalog/proc/ui_act_tab_choice(datum/act/op/A, tab_arg)
+/obj/item/technomancer_catalog/proc/ui_act_tab_choice(datum/act/op/A, tab_arg as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_tab(tab_arg)
 	return TRUE
 
-/obj/item/technomancer_catalog/proc/ui_act_spell_category(datum/act/op/A, category)
+/obj/item/technomancer_catalog/proc/ui_act_spell_category(datum/act/op/A, category as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_spell_tab(category)
 	return TRUE
 
-/obj/item/technomancer_catalog/proc/ui_act_spell_choice(datum/act/op/A, name)
+/obj/item/technomancer_catalog/proc/ui_act_spell_choice(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -219,7 +220,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
-/obj/item/technomancer_catalog/proc/ui_act_item_choice(datum/act/op/A, name)
+/obj/item/technomancer_catalog/proc/ui_act_item_choice(datum/act/op/A, name as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -240,7 +241,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 			to_chat(H, span_danger("You can't afford that!"), type = MESSAGE_TYPE_WARNING)
 	return TRUE
 
-/obj/item/technomancer_catalog/proc/ui_act_refund_functions(datum/act/op/A)
+/obj/item/technomancer_catalog/proc/ui_act_refund_functions(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -263,7 +264,7 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 	return TRUE
 
 /// Requirement: refunds only happen at the base.
-/obj/item/technomancer_catalog/proc/can_refund(mob/user, atom/target, obj/item/held)
+/obj/item/technomancer_catalog/proc/can_refund(mob/user, atom/target, obj/item/held) as num|text
 	var/turf/T = get_turf(user)
 	if(T && isPlayerLevel(T.z))
 		return "you can only refund at your base, it's too late now"
@@ -271,14 +272,14 @@ CAPABILITIES(/obj/item/technomancer_catalog)
 
 /// Old attackby.
 /// Requirement: answers null to allow or a reason.
-/obj/item/technomancer_catalog/proc/can_refund_holds(datum/act/op/A)
+/obj/item/technomancer_catalog/proc/can_refund_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = can_refund(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
 	return req_refusal_value(answer, /datum/msg/req_failed)
 
 /// Why can_refund_holds refuses: the legacy check's text, else the clause's own reason.
-/obj/item/technomancer_catalog/proc/interaction_item(datum/act/op/A)
+/obj/item/technomancer_catalog/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/AM = A.held
 	for(var/datum/technomancer/equipment/E in equipment_instances + assistance_instances)

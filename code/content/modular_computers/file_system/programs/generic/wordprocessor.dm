@@ -9,7 +9,7 @@
 	available_on_ntnet = TRUE
 
 	var/browsing = FALSE as num
-	var/open_file
+	var/open_file //: text|null
 	var/loaded_data as text|null
 	var/error as text|null
 	var/is_edited as num|null
@@ -17,7 +17,7 @@
 	usage_flags = PROGRAM_ALL
 	category = PROG_OFFICE
 
-/datum/computer_file/program/wordprocessor/proc/get_file(filename) as /datum/computer_file/data
+/datum/computer_file/program/wordprocessor/proc/get_file(filename as text) as /datum/computer_file/data
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
 	if(!HDD)
 		return
@@ -26,14 +26,14 @@
 		return
 	return F
 
-/datum/computer_file/program/wordprocessor/proc/open_file(filename)
+/datum/computer_file/program/wordprocessor/proc/open_file(filename as text) as num
 	var/datum/computer_file/data/F = get_file(filename)
 	if(F)
 		set_open_file(F.filename)
 		set_loaded_data(F.stored_data)
 		return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/save_file(filename)
+/datum/computer_file/program/wordprocessor/proc/save_file(filename as text) as num
 	var/datum/computer_file/data/F = get_file(filename)
 	if(!F) //try to make one if it doesn't exist
 		F = create_file(filename, loaded_data)
@@ -55,7 +55,7 @@
 	set_is_edited(0)
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/create_file(newname, data = "") as /datum/computer_file/data
+/datum/computer_file/program/wordprocessor/proc/create_file(newname as text, data = "" as text) as /datum/computer_file/data
 	if(!newname)
 		return
 	var/obj/item/computer_hardware/hard_drive/HDD = computer().hard_drive
@@ -87,13 +87,13 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 	op("PRG_editfile", ui_act("PRG_editfile"), asks(/datum/prompt/text, fields = list("title" = "Text Editor", "question" = computed(PROC_REF(edit_question)), "default" = computed(PROC_REF(edit_default)), "max_len" = MAX_TEXTFILE_LENGTH, "multiline" = TRUE)), then(PROC_REF(ui_act_prg_editfile)))
 	op("PRG_printfile", ui_act("PRG_printfile"), then(PROC_REF(ui_act_prg_printfile)))
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_txtrpeview(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_txtrpeview(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// structured TGUI AdminReport.
 	admin_report_html(user, open_file, "[pencode2html(loaded_data)]")
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_taghelp(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_taghelp(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("The hologram of a googly-eyed paper clip helpfully tells you:"))
 	var/help = {"
@@ -125,23 +125,23 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 	to_chat(user, help)
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_closebrowser(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_closebrowser(datum/act/op/A) as num
 	set_browsing(0)
 	return OP_OK
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_backtomenu(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_backtomenu(datum/act/op/A) as num
 	set_error(null)
 	return OP_OK
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_loadmenu(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_loadmenu(datum/act/op/A) as num
 	set_browsing(1)
 	return OP_OK
 
 /// Unsaved changes are asked about before another file replaces them.
-/datum/computer_file/program/wordprocessor/proc/unsaved_changes(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/unsaved_changes(datum/act/op/A) as num
 	return !!is_edited
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_openfile(datum/act/op/A, PRG_openfile)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_openfile(datum/act/op/A, PRG_openfile as text) as num
 	var/datum/prompt/save_answer = A.step_answer("save")
 	if(is_edited && save_answer?.value)
 		save_file(open_file)
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 		set_error("I/O error: Unable to open file '[PRG_openfile]'.")
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_newfile(datum/act/op/A, PRG_saveasfile)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_newfile(datum/act/op/A, PRG_saveasfile as text) as num
 	var/datum/prompt/save_answer = A.step_answer("save")
 	if(is_edited && save_answer?.value)
 		save_file(open_file)
@@ -168,8 +168,8 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 		set_error("I/O error: Unable to create file '[PRG_saveasfile]'.")
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_saveasfile(datum/act/op/A, PRG_saveasfile)
-	var/datum/prompt/P = A.answer
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_saveasfile(datum/act/op/A, PRG_saveasfile as text) as num
+	var/datum/request/P = A.answer
 	var/newname = P?.value
 	if(!newname)
 		return TRUE
@@ -181,28 +181,28 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 	return TRUE
 
 /// A document with no name yet asks for one.
-/datum/computer_file/program/wordprocessor/proc/no_open_file(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/no_open_file(datum/act/op/A) as num
 	return !open_file
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_savefile(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_savefile(datum/act/op/A) as num
 	if(!open_file)
 		var/datum/prompt/name_answer = A.step_answer("name")
-		set_open_file(name_answer?.value)
+		set_open_file(text_or_null(name_answer?.value))
 		if(!open_file)
 			return 0
 	if(!save_file(open_file))
 		set_error("I/O error: Unable to save file '[open_file]'.")
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/edit_question(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/edit_question(datum/act/op/A) as text
 	return "Editing file '[open_file]'. You may use most tags used in paper formatting:"
 
-/datum/computer_file/program/wordprocessor/proc/edit_default(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/edit_default(datum/act/op/A) as text
 	var/oldtext = html_decode(loaded_data)
 	return replacetext(oldtext, "\[br\]", "\n")
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_editfile(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_editfile(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/newtext = replacetext(P?.value, "\n", "\[br\]")
 	if(!newtext)
 		return
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 	set_is_edited(1)
 	return TRUE
 
-/datum/computer_file/program/wordprocessor/proc/ui_act_prg_printfile(datum/act/op/A)
+/datum/computer_file/program/wordprocessor/proc/ui_act_prg_printfile(datum/act/op/A) as num
 	if(!computer().nano_printer)
 		set_error("Missing Hardware: Your computer does not have the required hardware to complete this operation.")
 		return TRUE
@@ -237,7 +237,7 @@ CAPABILITIES(/datum/computer_file/program/wordprocessor)
 		if(!computer() || !HDD)
 			data["error"] = "I/O ERROR: Unable to access hard drive."
 		else
-			var/list/files = list()
+			var/list/files /*: list(list(text = num|text)) */ = list()
 			for(var/datum/computer_file/F in HDD.stored_files)
 				if(F.filetype == "TXT")
 					files.Add(list(list(

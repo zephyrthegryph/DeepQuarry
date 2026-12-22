@@ -19,7 +19,7 @@
 	open_request(src, /datum/prompt/text/uplink_announcement, PROC_REF(announcement_title_entered), answerer = user, payment_uplink = buy_args[1], payment_operator = user, question = "Enter your announcement title.", title = "Announcement Title")
 	return null
 
-/datum/uplink_item/abstract/announcements/fake_centcom/get_goods(obj/item/uplink/U, location, mob/user, list/arguments)
+/datum/uplink_item/abstract/announcements/fake_centcom/get_goods(obj/item/uplink/U, location /*: /atom */, mob/user, list/arguments)
 	post_comm_message(arguments["title"], replacetext(arguments["message"], "\n", "<br/>"))
 	GLOB.command_announcement.Announce(arguments["message"], arguments["title"])
 	return 1
@@ -29,7 +29,7 @@
 	desc = "Creates a fake crew arrival announcement as well as fake crew records, using your current appearance (including held items!) and worn id card. Trigger with care!"
 	item_cost = 15
 
-/datum/uplink_item/abstract/announcements/fake_crew_arrival/get_goods(obj/item/uplink/U, location, mob/user, list/arguments)
+/datum/uplink_item/abstract/announcements/fake_crew_arrival/get_goods(obj/item/uplink/U, location /*: /atom */, mob/user, list/arguments)
 	if(!user)
 		return 0
 
@@ -86,7 +86,7 @@
 	desc = "Interferes with the station's ion sensors. Triggers immediately upon investment."
 	item_cost = 10
 
-/datum/uplink_item/abstract/announcements/fake_ion_storm/get_goods(obj/item/uplink/U, location)
+/datum/uplink_item/abstract/announcements/fake_ion_storm/get_goods(obj/item/uplink/U, location /*: /atom */)
 	ion_storm_announcement()
 	return 1
 
@@ -95,7 +95,7 @@
 	desc = "Interferes with the station's radiation sensors. Triggers immediately upon investment."
 	item_cost = 15
 
-/datum/uplink_item/abstract/announcements/fake_radiation/get_goods(obj/item/uplink/U, location)
+/datum/uplink_item/abstract/announcements/fake_radiation/get_goods(obj/item/uplink/U, location /*: /atom */)
 	var/datum/event_meta/EM = new(EVENT_LEVEL_MUNDANE, "Fake Radiation Storm", add_to_queue = 0)
 	new/datum/event/radiation_storm/syndicate(EM)
 	return 1
@@ -106,7 +106,7 @@
 	var/mob/payment_operator
 	var/payment_uplink_expected = FALSE as num
 	var/payment_operator_expected = FALSE as num
-	var/headline
+	var/headline //: text|null
 
 CAPABILITIES(/datum/prompt/text/uplink_announcement)
 	ref_one(nameof(payment_uplink), /obj/item/uplink)
@@ -129,25 +129,25 @@ CAPABILITIES(/datum/prompt/text/uplink_announcement)
 	if((payment_uplink_expected && QDELETED(payment_uplink)) || (payment_operator_expected && QDELETED(payment_operator)))
 		return "gone"
 
-/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_title_entered(datum/act/request/A)
+/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_title_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = announcement_title_apply(A)
 	SStgui.update_uis(src)
 
-/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_title_apply(datum/act/request/A)
+/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_title_apply(datum/act/request/A) as null
 	var/datum/prompt/text/uplink_announcement/ask = A.answer
 	if(!ask.value)
 		return
 	open_request(src, /datum/prompt/text/uplink_announcement, PROC_REF(announcement_message_entered), answerer = ask.payment_operator, payment_uplink = ask.payment_uplink, payment_operator = ask.payment_operator, headline = ask.value, question = "Enter your announcement message.", title = "Announcement Title")
 
-/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_message_entered(datum/act/request/A)
+/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_message_entered(datum/act/request/A) /*returns: num|list(/obj/item)|/obj|/obj/item|/obj/item/stack/telecrystal|/obj/structure/largecrate*/
 	if(!A.answer)
 		return
 	. = announcement_message_apply(A)
 	SStgui.update_uis(src)
 
-/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_message_apply(datum/act/request/A)
+/datum/uplink_item/abstract/announcements/fake_centcom/proc/announcement_message_apply(datum/act/request/A) /*returns: num|list(/obj/item)|/obj|/obj/item|/obj/item/stack/telecrystal|/obj/structure/largecrate*/
 	var/datum/prompt/text/uplink_announcement/ask = A.answer
 	if(!ask.value)
 		return

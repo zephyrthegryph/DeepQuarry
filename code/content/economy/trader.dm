@@ -6,26 +6,26 @@
 	anchored = TRUE
 	density = TRUE
 	var/accepts = "coin" as text				// "coin" - "money" - "item" - determines the 'kind' of thing the machine will accept
-	var/accepted_itemtype				//only for use with "item" mode - if set to a type path, it will count anything with that type path
+	var/accepted_itemtype				/* only for use with "item" mode - if set to a type path, it will count anything with that type path */ //: path|null
 	var/accepted_item_worth = 1 as num			//only for use with "item" mode - when counted, things of the appropriate type will add this much to the banked funds
-	var/list/bank					//Anything accepted by "money" or "item" mode will be marked down here
+	var/list/bank /* Anything accepted by "money" or "item" mode will be marked down here */ //: list(/obj)
 	var/coinbalance = 0 as num					//only for use with coin mode - when you put a curious coin in, it adds the coins value to this number
-	var/list/start_products	//Type paths entered here will spawn inside the trader and add themselves to the products list.
-	var/list/products			//Anything in this list will be listed for sale
-	var/list/prices			//Enter a type path with an associated number, and if the trader tries to sell something of that type, it will expect the number as the cost for that product
-	var/list/multiple			//Enter a type path with an associated number, and the trader will have however many of that type to sell as the number you entered
+	var/list/start_products /* Type paths entered here will spawn inside the trader and add themselves to the products list. */ //: list(path = num)
+	var/list/products /* Anything in this list will be listed for sale */ //: list(/obj)
+	var/list/prices /* Enter a type path with an associated number, and if the trader tries to sell something of that type, it will expect the number as the cost for that product */ //: list(path = num)
+	var/list/multiple /* Enter a type path with an associated number, and the trader will have however many of that type to sell as the number you entered */ //: list(path = num)
 	var/trading = FALSE as num					//'Busy' - Only one person can trade at a time.
 	var/welcome_msg = "This machine accepts" as text	//The first part of the welcome message
 	var/welcome_accepts_name = "curious coins" as text	//The name of the kind of thing the trader expects, automatically set except on "item" mode, where if you enter a value it will not change it.
 	var/welcome_msg_finish = ". Would you like to browse the wares?" as text	//The final part of the welcome message.
-	var/list/interact_sound	//The sounds that may play when you click it. It will pick one at random from this list. It only thinks about this if there's anything in the list.
+	var/list/interact_sound /* The sounds that may play when you click it. It will pick one at random from this list. It only thinks about this if there's anything in the list. */ //: list(/file)
 	var/sound_cooldown = 0 as num				//The sound can only play this often in deciseconds. Use '10 SECONDS' format to make it easier to read
 	var/sound_lastplayed = 0 as num //Automatically set when the sound is played.
 	var/pick_inventory = FALSE as num			//If true, when initialized the trader will randomly pick things from its start products list to set up
 	var/pick_inventory_quantity = 0 as num		//This is how many things will be picked if pick_inventory is TRUE
 	var/move_trader = FALSE as num
 
-/obj/trader/proc/prepare_trader_inventory()
+/obj/trader/proc/prepare_trader_inventory() as null
 	if(pick_inventory)
 		while(pick_inventory_quantity > 0)
 			var/t = pickweight(start_products || list())
@@ -50,7 +50,7 @@ CAPABILITIES(/obj/trader)
 	ref_many(nameof(bank))
 
 /// Requirement: TRUE, or why no trade can start.
-/obj/trader/proc/can_trade(mob/living/user, atom/target, obj/item/held)
+/obj/trader/proc/can_trade(mob/living/user, atom/target, obj/item/held) as num|text
 	if(trading)
 		return "\The [src] is busy with someone else at the moment"
 	if(!length(products))
@@ -59,13 +59,13 @@ CAPABILITIES(/obj/trader)
 
 /// Old attack_hand: start a trade with one customer at a time.
 
-/obj/trader/proc/interaction_trader_hand(datum/act/op/A)
+/obj/trader/proc/interaction_trader_hand(datum/act/op/A) as num
 	var/refusal = can_trade(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
 			to_chat(A.actor, span_warning(refusal))
 		return OP_DECLINE
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	trading = TRUE
 	switch(accepts)
 		if("coin")
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/trader)
 	review.start()
 	return TRUE
 
-/obj/trader/proc/trade_price(obj/item)
+/obj/trader/proc/trade_price(obj/item) as num
 	return LAZYACCESS(prices, item.type) || 0
 
 /// A customer (actor) trading with a trader (target): whether to trade, which product, a price
@@ -126,21 +126,21 @@ CAPABILITIES(/datum/trader_review)
 	// A No ended the old confirmation before the flow's late permission checks.
 	return value == FALSE ? null : review.why_not()
 
-/datum/trader_review/proc/why_not()
+/datum/trader_review/proc/why_not() as text
 	if(QDELETED(actor) || QDELETED(trader) || (product_selected && QDELETED(product)))
 		return "gone"
 	if(!actor.Adjacent(trader))
 		return "too far away"
 	return actor.incapacitated() ? "not able to" : null
 
-/datum/trader_review/proc/start()
+/datum/trader_review/proc/start() as null
 	// Initial refusal did not run ended(), including its busy-state cleanup.
 	if(why_not())
 		retire()
 		return
 	run_review_step(PROC_REF(start_step))
 
-/datum/trader_review/proc/run_review_step(step, datum/act/request/A)
+/datum/trader_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
@@ -150,7 +150,7 @@ CAPABILITIES(/datum/trader_review)
 			stack_trace("trader trade ended(error): [ending.error]")
 			retire()
 
-/datum/trader_review/proc/stopped(reason)
+/datum/trader_review/proc/stopped(reason as text) as null
 	if(stage != "change")
 		if(!QDELETED(trader))
 			trader.trading = FALSE
@@ -160,17 +160,17 @@ CAPABILITIES(/datum/trader_review)
 			to_chat(actor, span_notice("You aren't close enough."))
 	retire()
 
-/datum/trader_review/proc/failed_answer(datum/request/R)
+/datum/trader_review/proc/failed_answer(datum/request/R) as null
 	stopped(isnull(R.value) ? "cancelled" : R.last_error)
 
-/datum/trader_review/proc/start_step()
+/datum/trader_review/proc/start_step() as null
 	stage = "ask"
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(asked), answerer = actor, buttons = TRUE, title = "[trader]", question = "[trader.welcome_msg][trader.welcome_accepts_name][trader.welcome_msg_finish]", choices = list("Yes","No","Return banked funds"), timeout = 10 SECONDS)
 
-/datum/trader_review/proc/asked(datum/act/request/A)
+/datum/trader_review/proc/asked(datum/act/request/A) as null
 	run_review_step(PROC_REF(asked_step), A)
 
-/datum/trader_review/proc/asked_step(datum/act/request/A)
+/datum/trader_review/proc/asked_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -189,10 +189,10 @@ CAPABILITIES(/datum/trader_review)
 	stage = "product"
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(product_picked), answerer = actor, title = "Trader", question = "What would you like? You have [trader.get_value(trader.accepts)] banked with this trader.", choices = trader.products, timeout = 30 SECONDS)
 
-/datum/trader_review/proc/product_picked(datum/act/request/A)
+/datum/trader_review/proc/product_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(product_picked_step), A)
 
-/datum/trader_review/proc/product_picked_step(datum/act/request/A)
+/datum/trader_review/proc/product_picked_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -213,10 +213,10 @@ CAPABILITIES(/datum/trader_review)
 	stage = "confirm"
 	open_request(src, /datum/prompt/yes_no/trader_review, PROC_REF(trade), answerer = actor, title = "Confirm", question = "Are you sure? This costs [p].")
 
-/datum/trader_review/proc/trade(datum/act/request/A)
+/datum/trader_review/proc/trade(datum/act/request/A) as null
 	run_review_step(PROC_REF(trade_answered_step), A)
 
-/datum/trader_review/proc/trade_answered_step(datum/act/request/A)
+/datum/trader_review/proc/trade_answered_step(datum/act/request/A) as null
 	if(A.answer && A.request.value == FALSE)
 		stopped("declined")
 		return
@@ -225,7 +225,7 @@ CAPABILITIES(/datum/trader_review)
 		return
 	trade_step()
 
-/datum/trader_review/proc/trade_step()
+/datum/trader_review/proc/trade_step() as null
 	var/mob/user = actor
 	trader.trading = FALSE
 	var/obj/input = product
@@ -257,10 +257,10 @@ CAPABILITIES(/datum/trader_review)
 	stage = "change"
 	open_request(src, /datum/prompt/choice/trader_review, PROC_REF(change_answered), answerer = user, buttons = TRUE, title = "[trader]", question = "Would you like your change back, or would you like it to remain banked for later use? (Anyone can use banked funds)", choices = list("Keep it banked","I want my change"), timeout = 10 SECONDS)
 
-/datum/trader_review/proc/change_answered(datum/act/request/A)
+/datum/trader_review/proc/change_answered(datum/act/request/A) as null
 	run_review_step(PROC_REF(change_answered_step), A)
 
-/datum/trader_review/proc/change_answered_step(datum/act/request/A)
+/datum/trader_review/proc/change_answered_step(datum/act/request/A) as null
 	if(!A.answer)
 		failed_answer(A.request)
 		return
@@ -271,7 +271,7 @@ CAPABILITIES(/datum/trader_review)
 	retire()
 
 /// Old attackby (ran ..() first): bank coins, cash or items; the base item handling still follows.
-/obj/trader/proc/interaction_trader_item(datum/act/op/A)
+/obj/trader/proc/interaction_trader_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	switch(accepts)
@@ -303,7 +303,7 @@ CAPABILITIES(/datum/trader_review)
 				act_message(src, user, others = span_notice("%U% accepts %T%'s [O]."))
 	return OP_PASS
 
-/obj/trader/proc/get_value(kind)
+/obj/trader/proc/get_value(kind as text) as num
 	var/value = 0
 	switch(kind)
 		if("coin")
@@ -325,7 +325,7 @@ CAPABILITIES(/datum/trader_review)
 					visible_message(span_warning("\The [src] drops the worthless [c]..."))
 	return value
 
-/obj/trader/proc/deduct_value(amount)
+/obj/trader/proc/deduct_value(amount as num) as null
 	switch(accepts)
 		if("coin")
 			coinbalance = max(0, coinbalance - amount)
@@ -356,7 +356,7 @@ CAPABILITIES(/datum/trader_review)
 				if(!removed_any)
 					break
 
-/obj/trader/proc/return_funds()
+/obj/trader/proc/return_funds() as null
 	var/u_get_refund = FALSE
 	switch(accepts)
 		if("coin")
@@ -390,8 +390,8 @@ CAPABILITIES(/datum/trader_review)
 	else
 		visible_message(span_notice("\The [src] doesn't have anything banked for you."))
 
-/obj/trader/proc/move_trader()
-	var/list/pt = list()
+/obj/trader/proc/move_trader() as null
+	var/list/pt /*: list(/obj/move_trader_landmark) */ = list()
 	for(var/obj/move_trader_landmark/t in world)
 		if(t.trader_type == type)
 			pt += t
@@ -412,7 +412,7 @@ CAPABILITIES(/datum/trader_review)
 	mouse_opacity = 0
 	density = 0
 	anchored = 1
-	var/trader_type			//The type path for the trader you want to be able to land here.
+	var/trader_type			/* The type path for the trader you want to be able to land here. */ //: path|null
 
 /obj/trader/capture_crystal
 	name = "curious trader"

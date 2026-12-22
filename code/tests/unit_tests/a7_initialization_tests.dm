@@ -6,7 +6,7 @@
 	. = ..()
 	dview(0, test_floor())
 
-/datum/unit_test/a7_initialization/proc/scope_setup()
+/datum/unit_test/a7_initialization/proc/scope_setup() as null
 	set_global(nameof(GLOB.coalesce_runs), GLOB.coalesce_runs)
 	set_global(nameof(GLOB.roll_serial), GLOB.roll_serial)
 
@@ -66,7 +66,7 @@
 	TEST_ASSERT_EQUAL(H.icon_state, "[H.colourtype]soft[H.hatsize]", "The initialized icon uses the correlated hue and size")
 	TEST_ASSERT_EQUAL(H.item_state_slots[slot_head_str], H.icon_state, "The actual worn state matches the constructor icon")
 
-/datum/unit_test/a7_initialization/dark_glow/proc/restore_tile(x, y, z, original_type)
+/datum/unit_test/a7_initialization/dark_glow/proc/restore_tile(x as num, y as num, z as num, original_type /*: path */) as null
 	var/turf/current = locate(x, y, z)
 	if(current && current.type != original_type)
 		current.ChangeTurf(original_type)

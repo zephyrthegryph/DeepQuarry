@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/clothing/accessory/watch/survival)
 	gps_tag = "SRV-WTCH"
 
 /// Toggle the beacon, then pass to the inherited clothing alt-click.
-/obj/item/clothing/accessory/watch/survival/proc/survival_watch_beacon_toggled(datum/act/op/A)
+/obj/item/clothing/accessory/watch/survival/proc/survival_watch_beacon_toggled(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(Adjacent(user))
 		gps.set_tracking(!gps.tracking)

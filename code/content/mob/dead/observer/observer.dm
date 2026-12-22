@@ -21,7 +21,7 @@ CAPABILITIES(/mob/observer)
 
 /// The observers following this mob. Asked on every step of every mob, so it reads the observers (a handful) and what each follows, instead of walking the
 /// reverse relation index of the mob (every organ, item and body part naming it: tens of rows for a walking human).
-/mob/proc/follower_list() as /list
+/mob/proc/follower_list() as /list /*returns: list(/mob/observer/dead)*/
 	. = list()
 	for(var/mob/observer/dead/watcher as anything in REGISTRY_MEMBERS(REGISTRY_OBSERVERS))
 		if(watcher.following_target() == src)
@@ -36,11 +36,11 @@ CAPABILITIES(/mob/observer)
 	canmove = FALSE
 	blinded = FALSE
 	anchored = TRUE	//  don't get pushed around
-	var/list/visibleChunks = list() // ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few
+	var/list/visibleChunks = list() /* ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few */ //: list(/datum/chunk)
 	var/datum/visualnet/ghost/visualnet
 	var/static_visibility_range = 16 as num
 
-	var/can_reenter_corpse
+	var/can_reenter_corpse //: num|null
 	var/started_as_observer as num|null //This variable is set to 1 when you enter the game as an observer.
 							//If you died in the game and are a ghsot - this will remain as null.
 							//Note that this is not a reliable way to determine if admins started as observers, since they change mobs a lot.
@@ -57,7 +57,7 @@ CAPABILITIES(/mob/observer)
 	/// If set to TRUE, the ghost is able to whisper. Usually only set if a cultist drags them through the veil.
 	var/is_manifest = FALSE as num
 	COOLDOWN_DECLARE(invisible_toggle_cooldown)
-	var/ghost_sprite = null
+	var/ghost_sprite = null //: text|null
 	/// If TRUE, the ghost can be interacted with by the corporeal world (ghost traps, photon pack, etc)
 	var/interact_with_world = TRUE as num
 	COOLDOWN_DECLARE(revive_notification_cooldown) // world.time of last notification, used to avoid spamming players from defibs or cloners.
@@ -80,7 +80,7 @@ CAPABILITIES(/mob/observer)
 // Its CAPABILITIES entries param(from_body, apply = copy_from_body, early = TRUE) and setup(place_ghost, with_params = TRUE) are in code/modules/communicator/exonet_log_panel.dm.
 /// Its from_body param (apply, early: before the Initialize() chain, where the old override copied it): the ghost looks, is named and is gendered like the body it leaves, and keeps a reference to the body's mind
 /// (the mind is not transferred).
-/mob/observer/dead/proc/copy_from_body(mob/M)
+/mob/observer/dead/proc/copy_from_body(mob/M) as null
 	if(!M)
 		return
 	appearance = M
@@ -103,7 +103,7 @@ CAPABILITIES(/mob/observer)
 	set_default_pixel_y(M.default_pixel_y)
 
 /// Its setup hook (with_params: the body is still held): the ghost is placed where its body is (else at a latejoin spot, else nullspace) and bobs.
-/mob/observer/dead/proc/place_ghost()
+/mob/observer/dead/proc/place_ghost() as null
 	see_in_dark = world.view //I mean. I don't even know if byond has occlusion culling... but...
 	var/turf/T
 	if(from_body)
@@ -122,13 +122,13 @@ CAPABILITIES(/mob/observer)
 	animate(pixel_y = default_pixel_y, time = 10, loop = -1)
 
 /// Its setup hook (setup() in the ghost's CAPABILITIES): it joins the ghost visibility net.
-/mob/observer/dead/proc/join_ghostnet()
+/mob/observer/dead/proc/join_ghostnet() as null
 	rel_set(src, nameof(visualnet), GLOB.ghostnet)
 
-/mob/observer/dead/proc/checkStatic()
+/mob/observer/dead/proc/checkStatic() as num
 	return !(check_rights_for(src.client, R_ADMIN|R_FUN|R_EVENT|R_SERVER) || (client && client.buildmode) || isbelly(loc))
 
-/mob/observer/dead/Moved(atom/old_loc, direction, forced)
+/mob/observer/dead/Moved(atom/old_loc, direction as num, forced as num)
 	. = ..()
 	if(isbelly(loc) && !isbelly(old_loc))
 		visualnet.addVisibility()
@@ -136,18 +136,18 @@ CAPABILITIES(/mob/observer)
 		visualnet.visibility(src, client)
 
 
-/mob/observer/dead/proc/topic_track(datum/act/op/A, href_track)
+/mob/observer/dead/proc/topic_track(datum/act/op/A, href_track /*: /mob */) as num
 	var/mob/target = href_track
 	if(target)
 		ManualFollow(target)
 	return TRUE
 
-/mob/observer/dead/proc/topic_reenter(datum/act/op/A)
+/mob/observer/dead/proc/topic_reenter(datum/act/op/A) as num
 	reenter_corpse()
 	return TRUE
 
 /// Old attackby: a tome makes the ghost manifest.
-/mob/observer/dead/proc/observer_tome_manifest(datum/act/op/A)
+/mob/observer/dead/proc/observer_tome_manifest(datum/act/op/A) as num
 	var/mob/user = A.actor
 	manifest(user)
 	return TRUE
@@ -186,7 +186,7 @@ Works together with spawning an observer, noted above.
 	check_area()	//RS Port #658
 
 //RS Port #658 Start
-/mob/observer/dead/proc/check_area()
+/mob/observer/dead/proc/check_area() as null
 	if(check_rights_for(client, R_HOLDER))
 		return
 	if(!isturf(loc))
@@ -196,7 +196,7 @@ Works together with spawning an observer, noted above.
 		to_chat(src, span_warning("Ghosts can't enter this location."))
 		return_to_spawn()
 
-/mob/observer/dead/proc/return_to_spawn()
+/mob/observer/dead/proc/return_to_spawn() as null
 	if(src?.following_target())
 		stop_following()
 	var/obj/O = locate("landmark*Observer-Start")
@@ -205,7 +205,7 @@ Works together with spawning an observer, noted above.
 		forceMove(O.loc)
 //RS Port #658 End
 
-/mob/proc/ghostize(can_reenter_corpse = 1, aghost = FALSE)
+/mob/proc/ghostize(can_reenter_corpse = TRUE as num, aghost = FALSE as num) /*returns: num|/mob/observer/dead*/
 	reset_perspective(src) // End any remoteview we're in
 	if(key)
 		if(ishuman(src))
@@ -230,7 +230,7 @@ Works together with spawning an observer, noted above.
 /*
 This is the proc mobs get to turn into a ghost. Forked from ghostize due to compatibility issues.
 */
-/mob/living/verb/ghost()
+/mob/living/verb/ghost() as null
 	set hidden = TRUE // the escape menu's Ghost button runs it by name (client/escape_menu.dm)
 	set name = "Ghost"
 	set desc = "Relinquish your life and enter the land of the dead."
@@ -243,7 +243,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 		else
 			open_request(src, /datum/prompt/choice, PROC_REF(ghost_choice_made), answerer = src, title = "Are you sure you want to ghost?", question = "Are you -sure- you want to ghost?\n(You are alive, or otherwise have the potential to become alive. Don't abuse ghost unless you are inside a cryopod or equivalent! You can't change your mind so choose wisely!)", choices = list("Stay in body", "Ghost"), buttons = TRUE, timeout = 0)
 
-/mob/living/proc/ghost_choice_made(datum/act/request/A)
+/mob/living/proc/ghost_choice_made(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/response = A.answer.value
@@ -277,7 +277,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 			. += ""
 			. += "[eta_status]"
 
-/mob/observer/dead/proc/reenter_corpse()
+/mob/observer/dead/proc/reenter_corpse() as num
 	if(!client)	return
 	if(!(mind && mind.current && can_reenter_corpse))
 		to_chat(src, span_warning("You have no body."))
@@ -312,13 +312,13 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 		log_and_message_admins("Admin [key_name(src)] re-entered their body.", src)
 	return 1
 
-/mob/observer/dead/proc/toggle_medHUD()
+/mob/observer/dead/proc/toggle_medHUD() as null
 	set_medHUD(!medHUD)
 	hud_used?.plane_holder?.set_vis(VIS_CH_HEALTH, medHUD)
 	hud_used?.plane_holder?.set_vis(VIS_CH_STATUS_OOC, medHUD)
 	to_chat(src, span_boldnotice("Medical HUD [medHUD ? "Enabled" : "Disabled"]"))
 
-/mob/observer/dead/proc/toggle_secHUD()
+/mob/observer/dead/proc/toggle_secHUD() as null
 	set_secHUD(!secHUD)
 	hud_used?.plane_holder?.set_vis(VIS_CH_ID, secHUD)
 	hud_used?.plane_holder?.set_vis(VIS_CH_WANTED, secHUD)
@@ -327,7 +327,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	hud_used?.plane_holder?.set_vis(VIS_CH_IMPCHEM, secHUD)
 	to_chat(src, span_boldnotice("Security HUD [secHUD ? "Enabled" : "Disabled"]"))
 
-/mob/observer/dead/proc/toggle_antagHUD()
+/mob/observer/dead/proc/toggle_antagHUD() as null
 	if(!CONFIG_GET(flag/antag_hud_allowed) && !check_rights_for(client, R_HOLDER))
 		to_chat(src, span_filter_notice(span_red("Admins have disabled this for this round.")))
 		return
@@ -339,14 +339,14 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 		return
 	toggle_antag_hud_now()
 
-/mob/observer/dead/proc/antag_hud_confirmed(datum/act/request/A)
+/mob/observer/dead/proc/antag_hud_confirmed(datum/act/request/A) as null
 	if(!A.answer || !A.answer.value)
 		return
 	set_can_reenter_corpse(FALSE)
 	set_respawn_timer(RESPAWN_NEVER) // Foreeeever
 	toggle_antag_hud_now()
 
-/mob/observer/dead/proc/toggle_antag_hud_now()
+/mob/observer/dead/proc/toggle_antag_hud_now() as null
 	if(!has_enabled_antagHUD && !check_rights_for(client, R_HOLDER))
 		set_has_enabled_antagHUD(TRUE)
 
@@ -354,8 +354,8 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	hud_used?.plane_holder?.set_vis(VIS_CH_SPECIAL, antagHUD)
 	to_chat(src, span_boldnotice("AntagHUD [antagHUD ? "Enabled" : "Disabled"]"))
 
-/mob/observer/dead/proc/jumpable_areas()
-	var/list/areas = return_sorted_areas()
+/mob/observer/dead/proc/jumpable_areas() as /list /*returns: list(text = /area)*/
+	var/list/areas /*: list(text = /area) */ = return_sorted_areas()
 	if(check_rights_for(client, R_HOLDER))
 		return areas
 
@@ -368,8 +368,8 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 
 	return areas
 
-/mob/observer/dead/proc/jumpable_mobs()
-	var/list/mobs = getmobs()
+/mob/observer/dead/proc/jumpable_mobs() as /list /*returns: list(text = /atom)*/
+	var/list/mobs /*: list(text = /atom) */ = getmobs()
 	if(check_rights_for(client, R_HOLDER))
 		return mobs
 
@@ -382,19 +382,19 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 
 	return mobs
 
-/mob/observer/dead/proc/dead_tele()
+/mob/observer/dead/proc/dead_tele() as null
 	if(!isobserver(src))
 		to_chat(src, span_filter_notice("Not when you're not dead!"))
 		return
 
 	open_request(src, /datum/prompt/choice, PROC_REF(dead_tele_chosen), answerer = src, title = "Ghost Teleport", question = "Select an area:", choices = jumpable_areas(), timeout = 0)
 
-/mob/observer/dead/proc/dead_tele_chosen(datum/act/request/A)
+/mob/observer/dead/proc/dead_tele_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	dead_tele_to(return_sorted_areas()[A.answer.value])
 
-/mob/observer/dead/proc/dead_tele_to(area/A)
+/mob/observer/dead/proc/dead_tele_to(area/A) as null
 	if(!A)
 		return
 
@@ -405,7 +405,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	src.forceMove(pick(get_area_turfs(A)))
 	src.on_mob_jump()
 
-/mob/observer/dead/proc/follow()
+/mob/observer/dead/proc/follow() as null
 	if(!isobserver(src))
 		to_chat(src, "Not when you're not dead!")
 		return
@@ -413,13 +413,13 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	var/list/possible_mobs = jumpable_mobs()
 	open_request(src, /datum/prompt/choice, PROC_REF(follow_target_chosen), answerer = src, title = "Ghost Follow", question = "Select a mob:", choices = possible_mobs, timeout = 0)
 
-/mob/observer/dead/proc/follow_target_chosen(datum/act/request/A)
+/mob/observer/dead/proc/follow_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/prompt = A.answer
 	follow_mob(prompt.choices[A.answer.value])
 
-/mob/observer/dead/proc/follow_mob(mob/M)
+/mob/observer/dead/proc/follow_mob(mob/M) as null
 	if(!M)
 		return
 	if(!isobserver(src))
@@ -428,7 +428,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 
 	ManualFollow(M)
 
-/mob/observer/dead/forceMove(atom/destination, direction, movetime, just_spawned = FALSE) // pass movetime through
+/mob/observer/dead/forceMove(atom/destination, direction as num, movetime as num, just_spawned = FALSE as num) // pass movetime through
 	if(check_rights_for(client, R_HOLDER))
 		return ..()
 
@@ -448,7 +448,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	//RS Port #658 End
 	return ..()
 
-/mob/observer/dead/Move(atom/newloc, direct = 0, movetime)
+/mob/observer/dead/Move(atom/newloc, direct = 0 as num, movetime as num)
 	if(check_rights_for(client, R_HOLDER))
 		return ..()
 
@@ -461,7 +461,7 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	return ..()
 
 // This is the ghost's follow verb with an argument
-/mob/observer/dead/proc/ManualFollow(atom/movable/target)
+/mob/observer/dead/proc/ManualFollow(atom/movable/target) as null
 	if(!target)
 		return
 
@@ -510,11 +510,11 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 	animate(src, pixel_y = 2, time = 10, loop = -1)
 	animate(pixel_y = default_pixel_y, time = 10, loop = -1)
 
-/mob/observer/dead/proc/stop_following()
+/mob/observer/dead/proc/stop_following() as null
 	rel_set(src, nameof(following), null)
 	stop_orbit()
 
-/mob/proc/update_following()
+/mob/proc/update_following() as /turf
 	. = get_turf(src)
 	if(!REGISTRY_COUNT(REGISTRY_OBSERVERS))
 		return
@@ -527,12 +527,12 @@ This is the proc mobs get to turn into a ghost. Forked from ghostize due to comp
 REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 
 // its exonet address is released before phase 4 deletes the owned exonet.
-/mob/observer/dead/on_destroy(force)
+/mob/observer/dead/on_destroy(force as num)
 	exonet?.remove_address()
 	..()
 
 // a ghost leaves the ghost visualnet and its chunks; one with a client is re-ghosted.
-/mob/observer/dead/on_destroy(force)
+/mob/observer/dead/on_destroy(force as num)
 	visualnet.addVisibility(src, src.client)
 	stop_following()
 	for(var/datum/chunk/ghost/ghost_chunks in visibleChunks)
@@ -544,7 +544,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 		bind_player(src, null)
 	..()
 
-/mob/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	MOVE_COST_BEGIN(follow_started)
 	update_following()
@@ -552,11 +552,11 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 
 /// Observer upkeep, run by the observer_upkeep behaviour every OBSERVER_UPKEEP_INTERVAL
 /// (code/modules/mob/living/life/life_membership.dm). Living mobs do the same in their upkeep system.
-/mob/observer/proc/upkeep()
+/mob/observer/proc/upkeep() as null
 	// to catch teleports etc which directly set loc
 	update_following()
 
-/mob/proc/check_holy(turf/T)
+/mob/proc/check_holy(turf/T) as num
 	return FALSE
 
 /mob/observer/dead/check_holy(turf/T)
@@ -565,14 +565,14 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 
 	return (T && T.holy) && (is_manifest || (mind in antag_cult().current_antagonists))
 
-/mob/observer/dead/proc/jumptomob() //Moves the ghost instead of just changing the ghosts's eye -Nodrak
+/mob/observer/dead/proc/jumptomob() as null //Moves the ghost instead of just changing the ghosts's eye -Nodrak
 	if(!isobserver(src)) //Make sure they're an observer!
 		return
 
 	var/list/possible_mobs = jumpable_mobs()
 	open_request(src, /datum/prompt/choice, PROC_REF(jump_target_chosen), answerer = src, title = "Ghost Jump", question = "Select a mob:", choices = possible_mobs, timeout = 0)
 
-/mob/observer/dead/proc/jump_target_chosen(datum/act/request/A)
+/mob/observer/dead/proc/jump_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/prompt = A.answer
@@ -596,14 +596,14 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	set hidden = 1
 	to_chat(src, span_filter_notice(span_red("You are dead! You have no mind to store memory!")))
 
-/mob/observer/dead/add_memory(msg)
+/mob/observer/dead/add_memory(msg as text)
 	to_chat(src, span_filter_notice(span_red("You are dead! You have no mind to store memory!")))
 
 /mob/observer/dead/Post_Incorpmove()
 	if(src?.following_target()) //This wasn't here before. It meant that we would do stop_following repeatedly every movement we made...Resulting in a DOS on our client.
 		stop_following()
 
-/mob/observer/dead/proc/analyze_air()
+/mob/observer/dead/proc/analyze_air() as null
 	if(!isobserver(src)) return
 
 	// Shamelessly copied from the Gas Analyzers
@@ -614,7 +614,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 
 	var/pressure = environment.return_pressure()
 	var/total_moles = environment.total_moles()
-	var/list/gas_analyzing = list()
+	var/list/gas_analyzing /*: list(text) */ = list()
 	gas_analyzing += span_bold("Results:")
 	if(abs(pressure - ONE_ATMOSPHERE) < 10)
 		gas_analyzing += "Pressure: [round(pressure,0.1)] kPa"
@@ -622,9 +622,10 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 		gas_analyzing += span_red("Pressure: [round(pressure,0.1)] kPa")
 	if(total_moles)
 		// XGM env.gas[g] iteration → LINDA env.gases[/datum/gas/X][MOLES].
-		for(var/datum/gas/g as anything in environment.get_gases())
-			var/_moles = environment.get_moles(g)
-			gas_analyzing += "[initial(g.name)]: [round((_moles / total_moles) * 100)]% ([round(_moles, 0.01)] moles)"
+		var/list/gases = environment.get_gases()
+		for(var/g in gases)
+			var/_moles = gases[g]
+			gas_analyzing += "[GLOB.meta_gas_info[g][META_GAS_NAME]]: [round((_moles / total_moles) * 100)]% ([round(_moles, 0.01)] moles)"
 		gas_analyzing += "Temperature: [round(environment.return_temperature()-T0C,0.1)]&deg;C ([round(environment.return_temperature(),0.1)]K)"
 		gas_analyzing += "Heat Capacity: [round(environment.heat_capacity(),0.1)]"
 	to_chat(src, span_notice("[jointext(gas_analyzing, "<br>")]"))
@@ -638,14 +639,14 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 		var/rads = SSradiation.get_rads_at_turf(t)
 		to_chat(src, span_notice("Radiation level: [rads ? rads : "0"] Bq."))
 */
-/mob/observer/dead/proc/view_manfiest()
+/mob/observer/dead/proc/view_manfiest() as null
 	var/datum/tgui_module/crew_manifest/self_deleting/S = new(src)
 	S.tgui_interact(src)
 
 //This is called when a ghost is drag clicked to something.
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). An admin ghost dragging a ghost
 /// onto a body offers to put it in; anything else is the native drop.
-/mob/observer/dead/proc/drop_input(datum/act/input/A)
+/mob/observer/dead/proc/drop_input(datum/act/input/A) as num|text
 	var/mob/user = A.actor
 	if(!user || !A.over)
 		return TRUE
@@ -655,7 +656,7 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 	return INPUT_FALLTHROUGH
 
 //Used for drawing on walls with blood puddles as a spooky ghost.
-/mob/observer/dead/proc/bloody_doodle()
+/mob/observer/dead/proc/bloody_doodle() as null
 	if(!CONFIG_GET(flag/cult_ghostwriter))
 		to_chat(src, span_filter_notice(span_red("That verb is not currently permitted.")))
 		return
@@ -672,8 +673,8 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 		to_chat(src, span_filter_notice(span_red("The veil is not thin enough for you to do that.")))
 		return
 
-	var/list/choices = list()
-	for(var/obj/effect/decal/cleanable/blood/B in view(1,src))
+	var/list/choices /*: list(/obj/effect/decal/cleanable/blood) */ = list()
+	for(var/obj/effect/decal/cleanable/blood/B in exterior_seen(1,src))
 		if(B.amount > 0)
 			choices += B
 
@@ -690,10 +691,10 @@ REGISTRY_MEMBERSHIP(/mob/observer/dead, REGISTRY_OBSERVERS)
 /datum/ghost_doodle_review
 	parent_type = /datum/prompt_workflow
 	var/mob/observer/dead/ghost
-	var/list/choices
+	var/list/choices //: list(/obj/effect/decal/cleanable/blood)
 	var/obj/effect/decal/cleanable/blood/blood
 	var/blood_selected = FALSE as num
-	var/direction
+	var/direction //: text|null
 
 CAPABILITIES(/datum/ghost_doodle_review)
 	ref_one(nameof(ghost), /mob/observer/dead)
@@ -741,29 +742,29 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	var/datum/ghost_doodle_review/review = owner
 	return review.why_not()
 
-/datum/ghost_doodle_review/proc/why_not()
+/datum/ghost_doodle_review/proc/why_not() as text
 	return QDELETED(ghost) || (blood_selected && QDELETED(blood)) ? "gone" : null
 
-/datum/ghost_doodle_review/proc/start()
+/datum/ghost_doodle_review/proc/start() as null
 	if(why_not())
 		retire()
 		return
 	run_review_step(PROC_REF(start_step))
 
-/datum/ghost_doodle_review/proc/run_review_step(step, datum/act/request/A)
+/datum/ghost_doodle_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("bloody doodle step [step]: [result.error]")
 		retire()
 
-/datum/ghost_doodle_review/proc/start_step()
+/datum/ghost_doodle_review/proc/start_step() as null
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(blood_picked), answerer = ghost, title = "Blood Choice", question = "What blood would you like to use?", choices = choices)
 
-/datum/ghost_doodle_review/proc/blood_picked(datum/act/request/A)
+/datum/ghost_doodle_review/proc/blood_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(blood_picked_step), A)
 
-/datum/ghost_doodle_review/proc/blood_picked_step(datum/act/request/A)
+/datum/ghost_doodle_review/proc/blood_picked_step(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
@@ -774,25 +775,25 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		return
 	open_request(src, /datum/prompt/choice/ghost_doodle, PROC_REF(direction_picked), answerer = ghost, title = "Tile selection", question = "Which way?", choices = list("Here","North","South","East","West"))
 
-/datum/ghost_doodle_review/proc/direction_picked(datum/act/request/A)
+/datum/ghost_doodle_review/proc/direction_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(direction_picked_step), A)
 
-/datum/ghost_doodle_review/proc/direction_picked_step(datum/act/request/A)
+/datum/ghost_doodle_review/proc/direction_picked_step(datum/act/request/A) as null
 	if(!A.answer)
 		retire()
 		return
-	direction = A.request.value
+	direction = text_or_null(A.request.value)
 	open_request(src, /datum/prompt/text/ghost_doodle, PROC_REF(message_written), answerer = ghost, question = "Write a message. It cannot be longer than 50 characters.")
 
-/datum/ghost_doodle_review/proc/message_written(datum/act/request/A)
+/datum/ghost_doodle_review/proc/message_written(datum/act/request/A) as null
 	run_review_step(PROC_REF(message_written_step), A)
 
-/datum/ghost_doodle_review/proc/message_written_step(datum/act/request/A)
+/datum/ghost_doodle_review/proc/message_written_step(datum/act/request/A) as null
 	if(A.answer && !why_not())
 		ghost.bloody_doodle_written(blood, direction, A.request.value)
 	retire()
 
-/mob/observer/dead/proc/bloody_doodle_written(obj/effect/decal/cleanable/blood/choice, direction, message)
+/mob/observer/dead/proc/bloody_doodle_written(obj/effect/decal/cleanable/blood/choice, direction as text, message as text) as null
 	var/turf/simulated/T = src.loc
 	if (direction != "Here")
 		T = get_step(T,text2dir(direction))
@@ -833,7 +834,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 
 	act_message(src, pointed_at, others = span_deadsay(span_bold("%U%") + " points to %T%."))
 
-/mob/observer/dead/proc/manifest(mob/user)
+/mob/observer/dead/proc/manifest(mob/user) as null
 	set_is_manifest(TRUE)
 	// Allows them to use the 'toggle_visibility' verb
 	// Allows them to use the 'ghost  whisper' verb
@@ -850,7 +851,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		act_message(user, null, MSG_SELF(span_warning("You get the feeling that the ghost can't become any more visible.")), \
 			MSG_OTHERS(span_warning("%U% just tried to smash %THEIR% book into that ghost!  It's not very effective.")))
 
-/mob/observer/dead/proc/toggle_icon(icon)
+/mob/observer/dead/proc/toggle_icon(icon as text) as null
 	if(!client)
 		return
 
@@ -864,10 +865,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		var/image/J = image('icons/mob/mob.dmi', loc = src, icon_state = icon)
 		client_images_add(client, J)
 
-/mob/observer/dead/proc/toggle_interactions()
+/mob/observer/dead/proc/toggle_interactions() as null
 	toggle_ghost_interactions()
 
-/mob/observer/dead/proc/toggle_ghost_interactions()
+/mob/observer/dead/proc/toggle_ghost_interactions() as null
 	if(is_manifest)
 		to_chat(src, span_info("You are currently manifested into the world and can not toggle this!"))
 		return
@@ -875,10 +876,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	set_interact_with_world(!interact_with_world)
 	to_chat(src, span_info("You will [interact_with_world ? "now" : "no longer"] be able to be interacted with by the corporeal world!"))
 
-/mob/observer/dead/proc/toggle_visibility()
+/mob/observer/dead/proc/toggle_visibility() as null
 	toggle_ghost_visibility()
 
-/mob/observer/dead/proc/toggle_ghost_visibility(forced = FALSE)
+/mob/observer/dead/proc/toggle_ghost_visibility(forced = FALSE as num) as null
 	if(!is_manifest)
 		to_chat(src, span_filter_notice("You are not strong enough to pierce the veil..."))
 		return
@@ -898,7 +899,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	// Give the ghost a cult icon which should be visible only to itself
 	toggle_icon("cult")
 
-/mob/observer/dead/proc/toggle_anonsay()
+/mob/observer/dead/proc/toggle_anonsay() as null
 	set_anonsay(!src.anonsay)
 	if(anonsay)
 		to_chat(src, span_info("Your key won't be shown when you speak in dead chat."))
@@ -908,18 +909,20 @@ CAPABILITIES(/datum/ghost_doodle_review)
 /mob/observer/dead/canface()
 	return 1
 
-/mob/observer/dead/proc/can_admin_interact()
+/mob/observer/dead/proc/can_admin_interact() as num
 	return check_rights_for(src.client, R_ADMIN|R_EVENT|R_DEBUG)
 
-/mob/observer/dead/proc/toggle_ghostsee()
+/mob/observer/dead/proc/toggle_ghostsee() as null
 	set_ghostvision(!ghostvision)
 	updateghostsight()
 	to_chat(src, span_filter_notice("You [ghostvision ? "now" : "no longer"] have ghost vision."))
 
-/mob/observer/dead/proc/toggle_darkness()
-	var/static/list/darkness_names = list("normal darkness levels", "30% darkness removed", "70% darkness removed", "no darkness")
-	var/static/list/darkness_levels = list(255, 178, 76, 0)
+/mob/observer/dead
+	var/static/list/darkness_names = list("normal darkness levels", "30% darkness removed", "70% darkness removed", "no darkness") //: list(text)
+	var/static/list/darkness_levels = list(255, 178, 76, 0) //: list(num)
 
+
+/mob/observer/dead/proc/toggle_darkness() as null
 	var/index = darkness_levels.Find(lighting_alpha)
 	if(!index || index >= darkness_levels.len)
 		index = 1
@@ -930,12 +933,12 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	updateghostsight()
 	to_chat(src, span_filter_notice("Your vision now has [darkness_names[index]]."))
 
-/mob/observer/dead/proc/updateghostsight()
+/mob/observer/dead/proc/updateghostsight() as null
 	hud_used?.plane_holder?.set_desired_alpha(VIS_LIGHTING, lighting_alpha)
 	hud_used?.plane_holder?.set_vis(VIS_LIGHTING, lighting_alpha)
 	hud_used?.plane_holder?.set_vis(VIS_GHOSTS, ghostvision)
 
-/mob/observer/dead/MayRespawn(feedback = FALSE)
+/mob/observer/dead/MayRespawn(feedback = FALSE as num)
 	if(!client)
 		return FALSE
 	if(mind && mind.current && mind.current.stat != DEAD && can_reenter_corpse)
@@ -948,7 +951,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		return FALSE
 	return TRUE
 
-/proc/extra_ghost_link(atom/target, atom/ghost)
+/proc/extra_ghost_link(atom/target, atom/ghost) as text
 	if(isobserver(target))
 		var/mob/observer/dead/dead = target
 		if(dead.mind && dead.mind.current)
@@ -960,7 +963,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		if(M.client && eyeobj)
 			return "|<a href='byond://?src=[REF(ghost)];track=[REF(eyeobj)]'>eye</a>"
 
-/proc/ghost_follow_link(atom/target, atom/ghost)
+/proc/ghost_follow_link(atom/target, atom/ghost) as text
 	if((!target) || (!ghost)) return
 	. = "<a href='byond://?src=[REF(ghost)];track=[REF(target)]'>follow</a>"
 	. += extra_ghost_link(target, ghost)
@@ -968,17 +971,17 @@ CAPABILITIES(/datum/ghost_doodle_review)
 //Culted Ghosts
 
 /// Only a ghost that has been pulled past the veil (hit with a tome) can whisper to the living.
-/mob/observer/dead/proc/ghost_whisper_ready(datum/act/op/A)
+/mob/observer/dead/proc/ghost_whisper_ready(datum/act/op/A) as text
 	return is_manifest ? null : span_danger("You have not been pulled past the veil! You can not whisper to the living.")
 
 /// Who a ghost can whisper to: the living it can see, by name.
-/mob/observer/dead/proc/ghost_whisper_targets(datum/act/op/A)
-	var/list/options = list()
-	for(var/mob/living/Ms in view(src))
+/mob/observer/dead/proc/ghost_whisper_targets(datum/act/op/A) as /list /*returns: list(text = /mob/living)*/
+	var/list/options /*: list(text = /mob/living) */ = list()
+	for(var/mob/living/Ms in exterior_seen(src))
 		options[Ms.name] = Ms
 	return options
 
-/mob/observer/dead/proc/ghost_whisper_op(datum/act/op/A)
+/mob/observer/dead/proc/ghost_whisper_op(datum/act/op/A) as null
 	var/mob/living/M = ghost_whisper_targets(A)[A.step_value("target")]
 	var/msg = A.step_value("message")
 	if(!istype(M) || QDELETED(M) || !msg)
@@ -987,11 +990,11 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	to_chat(M, span_warning(" You hear a strange, unidentifiable voice in your head... [span_purple("[msg]")]"))
 	to_chat(src, span_warning(" You said: '[msg]' to [M]."))
 
-/mob/observer/dead/proc/choose_ghost_sprite()
+/mob/observer/dead/proc/choose_ghost_sprite() as null
 	ask_ghost_sprite(icon_state)
 
 /// Picks a sprite (shown at once), then asks to keep it; a no picks again, a cancel puts the old one back.
-/mob/observer/dead/proc/ask_ghost_sprite(previous_state)
+/mob/observer/dead/proc/ask_ghost_sprite(previous_state as text) as null
 	open_request(src, /datum/prompt/choice/ghost_sprite, PROC_REF(ghost_sprite_chosen), answerer = src, choices = GLOB.possible_ghost_sprites, previous = previous_state)
 
 /datum/prompt/choice/ghost_sprite
@@ -999,7 +1002,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	question = "What would you like to use for your ghost sprite?"
 	timeout = 0
 	/// The icon_state before the first pick.
-	var/previous
+	var/previous //: text|null
 
 /datum/prompt/choice/ghost_sprite_confirm
 	title = "Ghost Sprite"
@@ -1007,10 +1010,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	buttons = TRUE
 	choices = list("No", "Yes")
 	timeout = 0
-	var/previous
-	var/picked_sprite
+	var/previous //: text|null
+	var/picked_sprite //: text|null
 
-/mob/observer/dead/proc/ghost_sprite_chosen(datum/act/request/A)
+/mob/observer/dead/proc/ghost_sprite_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/ghost_sprite/prompt = A.answer
@@ -1018,7 +1021,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	set_icon_state(GLOB.possible_ghost_sprites[A.answer.value])
 	open_request(src, /datum/prompt/choice/ghost_sprite_confirm, PROC_REF(ghost_sprite_confirmed), answerer = src, previous = prompt.previous, picked_sprite = A.answer.value)
 
-/mob/observer/dead/proc/ghost_sprite_confirmed(datum/act/request/A)
+/mob/observer/dead/proc/ghost_sprite_confirmed(datum/act/request/A) as null
 	var/datum/prompt/choice/ghost_sprite_confirm/prompt = A.request
 	if(!A.answer)
 		if(A.request.outcome == REQ_CANCELLED && isnull(A.request.value) && !QDELETED(A.request.answerer))
@@ -1038,7 +1041,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 /mob/observer/dead/is_deaf()
 	return FALSE
 
-/mob/observer/dead/proc/paialert()
+/mob/observer/dead/proc/paialert() as null
 	var/time_till_respawn = time_till_respawn()
 	if(time_till_respawn == RESPAWN_NEVER) // Special case, never allowed to respawn
 		to_chat(src, span_warning("Respawning is not allowed!"))
@@ -1057,13 +1060,13 @@ CAPABILITIES(/datum/ghost_doodle_review)
 
 	open_request(src, /datum/prompt/choice, PROC_REF(pai_alert_confirmed), answerer = src, title = "Confirmation", question = "Would you like to submit yourself to the recruitment list too?", choices = list("No", "Yes"), buttons = TRUE, timeout = 0)
 
-/mob/observer/dead/proc/pai_alert_confirmed(datum/act/request/A)
+/mob/observer/dead/proc/pai_alert_confirmed(datum/act/request/A) as null
 	if(A.answer?.value != "Yes")
 		return
 
 	to_chat(src,span_notice("Flashing the displays of [pai_card_ping()] unoccupied PAIs."))
 
-/mob/observer/dead/proc/pai_card_ping()
+/mob/observer/dead/proc/pai_card_ping() as num
 	var/count = 0
 	for(var/obj/item/paicard/p in REGISTRY_MEMBERS(REGISTRY_PAI_CARDS))
 		var/obj/item/paicard/PP = p
@@ -1080,7 +1083,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 
 // Lets a ghost know someone's trying to bring them back, and for them to get into their body.
 // Mostly the same as TG's sans the hud element, since we don't have TG huds.
-/mob/observer/dead/proc/notify_revive(message, sound, flashwindow = TRUE, atom/source)
+/mob/observer/dead/proc/notify_revive(message as text, sound /*: /file */, flashwindow = TRUE as num, atom/source) as null
 	if(!COOLDOWN_FINISHED(src, revive_notification_cooldown))
 		return
 	COOLDOWN_START(src, revive_notification_cooldown, 2 MINUTES)
@@ -1095,10 +1098,10 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	if(sound)
 		SEND_SOUND(src, sound(sound))
 
-/mob/observer/dead/proc/respawn()
+/mob/observer/dead/proc/respawn() as null
 	src.abandon_mob()
 
-/mob/observer/dead/proc/backup_ping()
+/mob/observer/dead/proc/backup_ping() as null
 	if(!mind)
 		to_chat(src,span_warning("Your ghost is missing game values that allow this functionality, sorry."))
 		return
@@ -1122,7 +1125,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	else
 		to_chat(src,span_warning("No backup record could be found, sorry."))
 // Revert Removal
-/mob/observer/dead/proc/backup_delay()
+/mob/observer/dead/proc/backup_delay() as null
 	if(!mind)
 		to_chat(src,span_warning("Your ghost is missing game values that allow this functionality, sorry."))
 		return
@@ -1137,7 +1140,7 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	else
 		to_chat(src,span_warning("No backup record could be found, sorry."))
 
-/mob/observer/dead/proc/findghostpod() //Moves the ghost instead of just changing the ghosts's eye -Nodrak
+/mob/observer/dead/proc/findghostpod() as null //Moves the ghost instead of just changing the ghosts's eye -Nodrak
 	if(!isobserver(src)) //Make sure they're an observer!
 		return
 
@@ -1147,12 +1150,12 @@ CAPABILITIES(/datum/ghost_doodle_review)
 	var/datum/tgui_module/ghost_spawn_menu/menu = new(src)
 	menu.tgui_interact(src)
 
-/mob/observer/dead/proc/findautoresleever()
+/mob/observer/dead/proc/findautoresleever() as null
 	if(!isobserver(src)) //Make sure they're an observer!
 		return
 
 	// Set up an assorted list of auto-resleevers using their area name as the key, (as there should only ever be one per area)
-	var/list/autoresleevers = list()
+	var/list/autoresleevers /*: list(text = /obj/machinery/transhuman/autoresleever) */ = list()
 	for(var/obj/machinery/transhuman/autoresleever/A in REGISTRY_MEMBERS(REGISTRY_AUTORESLEEVERS))
 		if(A.spawntype)
 			continue
@@ -1170,16 +1173,16 @@ CAPABILITIES(/datum/ghost_doodle_review)
 		chosen_resleever = autoresleevers[pick(autoresleevers)]
 	go_to_autoresleever(chosen_resleever)
 
-/mob/observer/dead/proc/autoresleever_chosen(datum/act/request/A)
+/mob/observer/dead/proc/autoresleever_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return autoresleever_choice_apply(A)
 
-/mob/observer/dead/proc/autoresleever_choice_apply(datum/act/request/A)
+/mob/observer/dead/proc/autoresleever_choice_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/ask = A.answer
 	go_to_autoresleever(ask.choices[ask.value])
 
-/mob/observer/dead/proc/go_to_autoresleever(obj/machinery/transhuman/autoresleever/chosen_resleever)
+/mob/observer/dead/proc/go_to_autoresleever(obj/machinery/transhuman/autoresleever/chosen_resleever) as null
 	if(!chosen_resleever)
 		to_chat(src, span_warning("There appears to be no auto-resleevers available."))
 		return

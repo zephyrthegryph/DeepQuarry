@@ -61,7 +61,7 @@
 	//Icon handling
 
 	//Darknesssss
-	var/shadekin_type = /datum/shadekin //Type of the shadekin datum (held in /mob/living/var/shadekin) that holds all the shadekin vars.
+	var/shadekin_type = /datum/shadekin /* Type of the shadekin datum (held in /mob/living/var/shadekin) that holds all the shadekin vars. */ //: path|null
 	var/dark_gains = 0 as num //Last tick's change in energy
 	var/ability_flags = 0 as num //Flags for active abilities
 
@@ -84,13 +84,13 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	rolls(nameof(desc), PROC_REF(desc_with_eyes))
 
 /// The prototype spawns a weighted random kind of shadekin in its place (setup hook: x(mapload) answers a discard).
-/mob/living/simple_mob/shadekin/proc/replace_prototype(mapload)
+/mob/living/simple_mob/shadekin/proc/replace_prototype(mapload as num) as num
 	//You spawned the prototype, and want a totally random one.
 	if(type != /mob/living/simple_mob/shadekin)
 		return INITIALIZE_HINT_NORMAL
 
 	//I'm told by VerySoft these are the liklihood values
-	var/list/sk_types = list(
+	var/list/sk_types /*: list(path = num) */ = list(
 		/mob/living/simple_mob/shadekin/red = 20,	//Actively seek people out to nom, so fairly common to see (relatively speaking),
 		/mob/living/simple_mob/shadekin/blue = 15,	//Explorers that like to interact with people, so still fairly common,
 		/mob/living/simple_mob/shadekin/purple = 15,	//Also explorers that may or may not homf people,
@@ -103,7 +103,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	return INITIALIZE_HINT_QDEL
 
 /// Its shadekin state, its energy tuned to its eyes (owns_one(starts =)).
-/mob/living/simple_mob/shadekin/proc/start_shadekin(current, mapload)
+/mob/living/simple_mob/shadekin/proc/start_shadekin(current /*: /datum|path|null */, mapload as num) as /datum/shadekin
 	var/datum/shadekin/SK = new shadekin_type(src)
 	if(SK != shadekin) // an incompatible mob: the state refused it
 		spent(SK)
@@ -112,11 +112,11 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	return SK
 
 /// The prototype's sprite is a map marker: a shadekin still wearing it takes one of the coats (rolls()).
-/mob/living/simple_mob/shadekin/proc/roll_coat(datum/roller/R)
+/mob/living/simple_mob/shadekin/proc/roll_coat(datum/roller/R) as text
 	return icon_state == "map_example" ? R.choose(list("white", "dark", "brown")) : icon_state
 
 /// Its eye overlay follows its eyes (rolls(), after the eye state is in place).
-/mob/living/simple_mob/shadekin/proc/eye_icon_for(datum/roller/R)
+/mob/living/simple_mob/shadekin/proc/eye_icon_for(datum/roller/R) as text
 	switch(eye_state)
 		if(BLUE_EYES)
 			return "e_blue"
@@ -133,7 +133,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	return "e_red"
 
 /// Its description mentions its eyes (rolls()).
-/mob/living/simple_mob/shadekin/proc/desc_with_eyes(datum/roller/R)
+/mob/living/simple_mob/shadekin/proc/desc_with_eyes(datum/roller/R) as text
 	return eye_desc ? "[desc] This one has [eye_desc]!" : desc
 
 /mob/living/simple_mob/shadekin/load_default_bellies()
@@ -209,7 +209,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	if(!src.client && src.check_for_observer && src.check_timer++ > 5)
 		src.check_timer = 0
 		var/non_kin_count = 0
-		for(var/mob/living/M in view(6,src))
+		for(var/mob/living/M in exterior_seen(6,src))
 			if(!issimplekin(M))
 				non_kin_count ++
 		// Technically can be combined with ||, they call the same function, but readability is poor
@@ -231,7 +231,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 /mob/living/simple_mob/shadekin
 
 /// They phase back to the dark when killed: a retreat, not a death, unless there is nowhere to go.
-/mob/living/simple_mob/shadekin/replace_death(gibbed)
+/mob/living/simple_mob/shadekin/replace_death(gibbed as num)
 	if(shadekin.respite_activating)
 		return TRUE
 	var/area/current_area = get_area(src)
@@ -283,7 +283,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	return TRUE
 
 /// No retreat left: the kin fades out for good.
-/mob/living/simple_mob/shadekin/on_death(gibbed)
+/mob/living/simple_mob/shadekin/on_death(gibbed as num)
 	. = ..()
 	set_icon_state("")
 	flick("tp_out",src)
@@ -314,7 +314,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 	. = ..()
 */
 
-/mob/living/simple_mob/shadekin/proc/set_eye_energy()
+/mob/living/simple_mob/shadekin/proc/set_eye_energy() as null
 	switch(eye_state)
 		//Blue has constant, steady (slow) regen and ignores darkness.
 		if(BLUE_EYES)
@@ -370,7 +370,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 					if(henlo_human)
 						moving_to = get_dir(src,henlo_human)
 
-						if((get_dist(src,henlo_human) <= 1))
+						if((exterior_dist(src,henlo_human) <= 1))
 							dir = moving_to
 							if(prob(speak_chance))
 								act_message(src, null, null, MSG_OTHERS(span_notice("%U% [pick(friendly)] \the [henlo_human].")))
@@ -424,7 +424,7 @@ CAPABILITIES(/mob/living/simple_mob/shadekin)
 			shadekin.dark_energy += gains
 
 // When someone clicks us with an empty hand
-/mob/living/simple_mob/shadekin/unarmed_touch(mob/living/carbon/human/M, stance = I_HELP)
+/mob/living/simple_mob/shadekin/unarmed_touch(mob/living/carbon/human/M, stance = I_HELP as text)
 	. = ..()
 	if(stance == I_HELP)
 		shy_approach = FALSE //ACCLIMATED

@@ -14,19 +14,19 @@ File: Options
 /*
 	Class: n_scriptOptions
 */
-/datum/n_scriptOptions/proc/CanStartID(char) //returns true if the character can start a variable, function, or keyword name (by default letters or an underscore)
+/datum/n_scriptOptions/proc/CanStartID(char /*: text */) as num //returns true if the character can start a variable, function, or keyword name (by default letters or an underscore)
 	if(!isnum(char))char=text2ascii(char)
 	return (char in ASCII_A to ASCII_Z) || (char in ASCII_LOWER_A to ASCII_LOWER_Z) || char==ASCII_UNDERSCORE || char==ASCII_DOLLAR
 
-/datum/n_scriptOptions/proc/IsValidIDChar(char) //returns true if the character can be in the body of a variable, function, or keyword name (by default letters, numbers, and underscore)
+/datum/n_scriptOptions/proc/IsValidIDChar(char /*: text */) as num //returns true if the character can be in the body of a variable, function, or keyword name (by default letters, numbers, and underscore)
 	if(!isnum(char))char=text2ascii(char)
 	return CanStartID(char) || IsDigit(char)
 
-/datum/n_scriptOptions/proc/IsDigit(char)
+/datum/n_scriptOptions/proc/IsDigit(char /*: text */) as num
 	if(!isnum(char))char=text2ascii(char)
 	return char in ASCII_ZERO to ASCII_NINE
 
-/datum/n_scriptOptions/proc/IsValidID(id)    //returns true if all the characters in the string are okay to be in an identifier name
+/datum/n_scriptOptions/proc/IsValidID(id /*: text */) as num    //returns true if all the characters in the string are okay to be in an identifier name
 	if(!CanStartID(id)) //don't need to grab first char in id, since text2ascii does it automatically
 		return 0
 	if(length(id)==1) return 1
@@ -40,13 +40,13 @@ File: Options
 	An implementation of <n_scriptOptions> for the n_Script language.
 */
 /datum/n_scriptOptions/nS_Options
-	var/list/symbols
+	var/list/symbols //: list(text)
 /*
 Var: keywords
 An associative list used by the parser to parse keywords. Indices are strings which will trigger the keyword when parsed and the
 associated values are <nS_Keyword> types of which the <n_Keyword.Parse()> proc will be called.
 */
-	var/list/keywords = list( // ALLOW(instance_list): d: edited in place per instance (3 writers)
+	var/list/keywords = list( /* ALLOW(instance_list): d: edited in place per instance (3 writers) */ //: list(text = path /datum/n_Keyword/nS_Keyword)
 		"if"		= /datum/n_Keyword/nS_Keyword/kwIf,
 		"else"		= /datum/n_Keyword/nS_Keyword/kwElse,
 		"while"		= /datum/n_Keyword/nS_Keyword/kwWhile,
@@ -56,7 +56,7 @@ associated values are <nS_Keyword> types of which the <n_Keyword.Parse()> proc w
 		"def"		= /datum/n_Keyword/nS_Keyword/kwDef
 	)
 
-	var/static/list/assign_operators = list(
+	var/static/list/assign_operators = list( //: list(text = null|text)
 		"="  = null,
 		"&=" = "&",
 		"|=" = "|",
@@ -69,13 +69,13 @@ associated values are <nS_Keyword> types of which the <n_Keyword.Parse()> proc w
 		"%=" = "%"
 	)
 
-	var/static/list/unary_operators =list(
+	var/static/list/unary_operators =list( //: list(text = path)
 		"!"  = /datum/node/expression/op/unary/LogicalNot,
 		"~"  = /datum/node/expression/op/unary/BitwiseNot,
 		"-"  = /datum/node/expression/op/unary/Minus
 	)
 
-	var/static/list/binary_operators=list(
+	var/static/list/binary_operators=list( //: list(text = path)
 		"=="	= /datum/node/expression/op/binary/Equal,
 		"!="	= /datum/node/expression/op/binary/NotEqual,
 		">"		= /datum/node/expression/op/binary/Greater,
@@ -95,21 +95,21 @@ associated values are <nS_Keyword> types of which the <n_Keyword.Parse()> proc w
 		"%"		= /datum/node/expression/op/binary/Modulo)
 
 /// The binary operator table (the static of this type, read through a typed receiver).
-/datum/n_scriptOptions/nS_Options/proc/binary_operator_table()
+/datum/n_scriptOptions/nS_Options/proc/binary_operator_table() as /list /*returns: list(text = path)*/
 	return binary_operators
 
 /// The unary operator table.
-/datum/n_scriptOptions/nS_Options/proc/unary_operator_table()
+/datum/n_scriptOptions/nS_Options/proc/unary_operator_table() as /list /*returns: list(text = path)*/
 	return unary_operators
 
 /// The binary operator type an assignment token (`+=`, `=`, ...) applies, or null.
-/datum/n_scriptOptions/nS_Options/proc/assign_binary_operator(token)
+/datum/n_scriptOptions/nS_Options/proc/assign_binary_operator(token as num|text) /*returns: path|null*/
 	return binary_operators[assign_operators[token]]
 
 /datum/n_scriptOptions/nS_Options/New()
 	.=..()
 	for(var/O in assign_operators+binary_operators+unary_operators)
-		if(!symbols.Find(O)) symbols+=O
+		LAZYOR(symbols, O)
 
 #undef ASCII_A
 #undef ASCII_Z
@@ -123,5 +123,5 @@ associated values are <nS_Keyword> types of which the <n_Keyword.Parse()> proc w
 CAPABILITIES(/datum/n_scriptOptions/nS_Options)
 	per_type(nameof(symbols), PROC_REF(build_symbols), copy_on_write = TRUE)
 
-/datum/n_scriptOptions/nS_Options/proc/build_symbols()
+/datum/n_scriptOptions/nS_Options/proc/build_symbols() as /list /*returns: list(text)*/
 	return list("(", ")", "\[", "]", ";", ",", "{", "}")

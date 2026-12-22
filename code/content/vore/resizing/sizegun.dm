@@ -32,17 +32,17 @@ CAPABILITIES(/obj/item/gun/energy/sizegun)
 	return TRUE
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()): set the size.
-/obj/item/gun/energy/sizegun/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/energy/sizegun/gun_operate(datum/act/op/A, callback as num)
 	. = ..()
 	if(. == OP_OK)
 		return OP_OK
 	select_size(A.actor)
 
-/obj/item/gun/energy/sizegun/proc/size_menu_chosen(datum/act/op/A)
+/obj/item/gun/energy/sizegun/proc/size_menu_chosen(datum/act/op/A) as num
 	select_size(A.actor)
 	return OP_OK
 
-/obj/item/gun/energy/sizegun/proc/dial_spun(datum/act/op/A)
+/obj/item/gun/energy/sizegun/proc/dial_spun(datum/act/op/A) as num
 	set_size_set_to((rand(25,200)) /100)
 	act_message(A.actor, null, MSG_SELF(span_notice("You spin the dial to a random value!")), \
 		MSG_OTHERS(span_warning("%U% spins the size dial to a random value!")))
@@ -54,16 +54,16 @@ CAPABILITIES(/obj/item/gun/energy/sizegun)
 	if(istype(G))
 		G.set_size = size_set_to
 
-/obj/item/gun/energy/sizegun/proc/select_size(mob/user)
+/obj/item/gun/energy/sizegun/proc/select_size(mob/user) as null
 	open_request(src, /datum/prompt/number/sizegun_size, PROC_REF(size_selected), answerer = user, question = "Put the desired size (25-200%), (1-600%) in dormitory areas.", default = size_set_to * 100)
 
-/obj/item/gun/energy/sizegun/proc/size_selected(datum/act/request/context)
+/obj/item/gun/energy/sizegun/proc/size_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	size_selected_apply(context.request.answerer, context.answer.value)
 	SStgui.update_uis(src)
 
-/obj/item/gun/energy/sizegun/proc/size_selected_apply(mob/user, size_select)
+/obj/item/gun/energy/sizegun/proc/size_selected_apply(mob/user, size_select as num) as null
 	if(!size_select)
 		return //cancelled
 	//We do valid resize testing in actual firings because people move after setting these things.
@@ -143,13 +143,13 @@ CAPABILITIES(/obj/item/gun/energy/sizegun/admin/abductor)
 	size_selected_apply(context.request.answerer, context.answer.value)
 	SStgui.update_uis(src)
 
-/obj/item/gun/energy/sizegun/admin/size_selected_apply(mob/user, size_select)
+/obj/item/gun/energy/sizegun/admin/size_selected_apply(mob/user, size_select as num)
 	if(!size_select)
 		return //cancelled
 	set_size_set_to(clamp((size_select / 100), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS))
 	to_chat(user, span_notice("You set the size to [size_select]%"))
 
-/obj/item/gun/energy/sizegun/afterattack(atom/A, mob/living/user, adjacent, params)
+/obj/item/gun/energy/sizegun/afterattack(atom/A, mob/living/user, adjacent as num, params as text)
 	if(adjacent) return //A is adjacent, is the user, or is on the user's person
 
 	if(backfire)
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/gun/energy/sizegun/admin/abductor)
 	else
 		return ..()
 
-/obj/item/gun/energy/sizegun/attack(mob/living/A, mob/living/user, target_zone, attack_modifier)
+/obj/item/gun/energy/sizegun/attack(mob/living/A, mob/living/user, target_zone as text, attack_modifier as num)
 	if(backfire)
 		if(prob(50))
 			to_chat(user, span_notice("\The [src] backfires and consumes its entire charge!"))
@@ -182,7 +182,7 @@ CAPABILITIES(/obj/item/gun/energy/sizegun/admin/abductor)
 		return ..()
 
 
-/obj/item/gun/energy/sizegun/proc/wirecutter_used(datum/act/op/A)
+/obj/item/gun/energy/sizegun/proc/wirecutter_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(backfire)
 		to_chat(user, span_warning("You repair the damage to \the [src]."))

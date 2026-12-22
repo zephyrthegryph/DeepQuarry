@@ -4,7 +4,7 @@
 	exercise_refusal()
 	test_driver_end()
 
-/datum/unit_test/round2_modular_limb_native_refusal/proc/exercise_refusal()
+/datum/unit_test/round2_modular_limb_native_refusal/proc/exercise_refusal() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/user = allocate(/mob/living/carbon/human, surface)
 	var/mob/living/carbon/human/control = allocate(/mob/living/carbon/human, surface)

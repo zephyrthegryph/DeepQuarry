@@ -15,7 +15,7 @@
 /datum/reagent/slimejelly
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/slimejelly/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/slimejelly/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(alien == IS_SLIME) //Partially made of the stuff. Why would it hurt them?
 		if(prob(75))
 			// Random species-gated bursts: can't be a continuous tag, so it mends directly.

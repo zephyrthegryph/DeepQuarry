@@ -36,10 +36,10 @@ CAPABILITIES(/obj/item/poi/pascalb)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/information/objects/pascalb)))
 	every(2 SECONDS, then(PROC_REF(pascalb_step)), when = STAT_RELEVANCE)
 
-/obj/item/poi/pascalb/proc/pascalb_step(datum/act/timer/A)
+/obj/item/poi/pascalb/proc/pascalb_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/item/poi/pascalb/proc/radiate()
+/obj/item/poi/pascalb/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -120,10 +120,10 @@ CAPABILITIES(/obj/item/poi/brokenoldreactor)
 	configure(atom_rules(catalogue_data = list(/datum/category_item/catalogue/information/objects/oldreactor)))
 	every(2 SECONDS, then(PROC_REF(brokenoldreactor_step)), when = STAT_RELEVANCE)
 
-/obj/item/poi/brokenoldreactor/proc/brokenoldreactor_step(datum/act/timer/A)
+/obj/item/poi/brokenoldreactor/proc/brokenoldreactor_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/item/poi/brokenoldreactor/proc/radiate()
+/obj/item/poi/brokenoldreactor/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -184,11 +184,11 @@ CAPABILITIES(/obj/item/poi/brokenoldreactor)
 	var/has_paper = FALSE as num
 
 /// Rolled before init (rolls()): the drone's model and serial.
-/obj/item/poi/broken_drone_circuit/proc/roll_drone_name(datum/roller/R)
+/obj/item/poi/broken_drone_circuit/proc/roll_drone_name(datum/roller/R) as text
 	return "[R.choose(list("ADA","DOS","GNU","MAC","WIN","NJS","SKS","DRD","IOS","CRM","IBM","TEX","LVM","BSD"))]-[R.number(1000, 9999)]]"
 
 /// Rolled before init (rolls()), after the name: the analyzer readout starts with it.
-/obj/item/poi/broken_drone_circuit/proc/canalyzer_with_name(datum/roller/R)
+/obj/item/poi/broken_drone_circuit/proc/canalyzer_with_name(datum/roller/R) as text
 	return "[drone_name] [examine_canalyzer]"
 
 /// Requirement: a fried circuit is past working on.
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/poi/broken_drone_circuit)
 MSG_DEF_SELF(drone_circuit/fried, "It's covered in black marks, you feel there's nothing more you can do.")
 
 /// Old attackby.
-/obj/item/poi/broken_drone_circuit/proc/interaction_item(datum/act/op/A)
+/obj/item/poi/broken_drone_circuit/proc/interaction_item(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/obj/item/I = A.held
 	if(!istype(user))
@@ -274,7 +274,7 @@ MSG_DEF_SELF(drone_circuit/fried, "It's covered in black marks, you feel there's
 MSG_DEF(drone_circuit/analyzing, "You take your time to analyze the circuit...", "%U% is studiously examining %T%")
 
 /// What the board shows, from what has been done to it.
-/obj/item/poi/broken_drone_circuit/proc/analysis_text()
+/obj/item/poi/broken_drone_circuit/proc/analysis_text() as text
 	var/message = ""
 	if(fried)
 		return "Amidst the scorch mark, you barely make out [drone_name] stenciled on the board... \n"
@@ -295,11 +295,11 @@ MSG_DEF(drone_circuit/analyzing, "You take your time to analyze the circuit...",
 		message += "Looks like there's a printer without any paper in it."
 	return message
 
-/obj/item/poi/broken_drone_circuit/proc/analyzed(datum/act/op/A)
+/obj/item/poi/broken_drone_circuit/proc/analyzed(datum/act/op/A) as null
 	to_chat(A.actor, analysis_text())
 
 /// A fried board is read at once.
-/obj/item/poi/broken_drone_circuit/proc/analyzed_fried(datum/act/op/A)
+/obj/item/poi/broken_drone_circuit/proc/analyzed_fried(datum/act/op/A) as num
 	act_message(A.actor, src, MSG_SELF("You take your time to analyze the circuit..."), MSG_OTHERS("%U% is studiously examining %T%"))
 	to_chat(A.actor, analysis_text())
 	return OP_OK

@@ -16,12 +16,12 @@
 /obj/machinery/computer/pod/var/timing = FALSE as num
 // Keyed by id: linked when either end materializes (replaces the LateInitialize and per-use scans).
 
-/obj/machinery/computer/pod/proc/alarm()
+/obj/machinery/computer/pod/proc/alarm() as null
 	if(!operable())
 		return
 
 	if(!( connected() ))
-		to_chat(viewers(null, null),"Cannot locate mass driver connector. Cancelling firing sequence!")
+		to_chat(exterior_viewers(null, null),"Cannot locate mass driver connector. Cancelling firing sequence!")
 		return
 
 	for(var/obj/machinery/door/blast/M as anything in pod_doors)
@@ -29,18 +29,18 @@
 
 	after(src, 2 SECONDS, PROC_REF(alarm_drive))
 
-/obj/machinery/computer/pod/proc/alarm_drive()
+/obj/machinery/computer/pod/proc/alarm_drive() as null
 	for(var/obj/machinery/mass_driver/M as anything in pod_drivers)
 		M.power = connected()?.power
 		M.drive()
 	after(src, 5 SECONDS, PROC_REF(alarm_close))
 
-/obj/machinery/computer/pod/proc/alarm_close()
+/obj/machinery/computer/pod/proc/alarm_close() as null
 	for(var/obj/machinery/door/blast/M as anything in pod_doors)
 		M.close()
 		return
 
-/obj/machinery/computer/pod/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/pod/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!Adjacent(user) && !(A.authority & AUTH_REMOTE_ACCESS)) // out of reach, and not over a remote link
 		return TRUE
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/computer/pod)
 		"power_level" = connected()?.power
 	)
 
-/obj/machinery/computer/pod/proc/ui_act_toggle_door(datum/act/op/A)
+/obj/machinery/computer/pod/proc/ui_act_toggle_door(datum/act/op/A) as num
 	for(var/obj/machinery/door/blast/M as anything in pod_doors)
 		if(M.density)
 			M.open()
@@ -86,31 +86,31 @@ CAPABILITIES(/obj/machinery/computer/pod)
 			M.close()
 	return TRUE
 
-/obj/machinery/computer/pod/proc/ui_act_start_stop(datum/act/op/A)
+/obj/machinery/computer/pod/proc/ui_act_start_stop(datum/act/op/A) as num
 	set_timing(!timing)
 	return TRUE
 
-/obj/machinery/computer/pod/proc/ui_act_test_alarm(datum/act/op/A)
+/obj/machinery/computer/pod/proc/ui_act_test_alarm(datum/act/op/A) as num
 	alarm()
 	return TRUE
 
-/obj/machinery/computer/pod/proc/ui_act_test_drive(datum/act/op/A)
+/obj/machinery/computer/pod/proc/ui_act_test_drive(datum/act/op/A) as num
 	for(var/obj/machinery/mass_driver/M as anything in pod_drivers)
 		M.power = connected()?.power
 		M.drive()
 	return TRUE
 
-/obj/machinery/computer/pod/proc/ui_act_adjust_power(datum/act/op/A, value)
+/obj/machinery/computer/pod/proc/ui_act_adjust_power(datum/act/op/A, value as num) as num
 	if(!connected())
 		return FALSE
 	connected().power = CLAMP(value, 0.25, 16)
 	return TRUE
 
-/obj/machinery/computer/pod/proc/ui_act_adjust_time(datum/act/op/A, value)
+/obj/machinery/computer/pod/proc/ui_act_adjust_time(datum/act/op/A, value as num) as num
 	set_time(CLAMP(round(value), 0, 120))
 	return TRUE
 
-/obj/machinery/computer/pod/proc/work_step(datum/act/timer/A)
+/obj/machinery/computer/pod/proc/work_step(datum/act/timer/A) as null
 	if(time > 0)
 		set_time(round(time) - 1)
 	else
@@ -135,7 +135,7 @@ CAPABILITIES(/obj/machinery/computer/pod/old/syndicate)
 	extend("ui_open", needs(req(PROC_REF(lets_in))))
 	extend("open_ui_impl", needs(req(PROC_REF(lets_in))))
 
-/obj/machinery/computer/pod/old/syndicate/proc/lets_in(datum/act/op/A)
+/obj/machinery/computer/pod/old/syndicate/proc/lets_in(datum/act/op/A) /*returns: path*/
 	if(allowed(A.actor))
 		return null
 	return MSG(pod/access_denied)

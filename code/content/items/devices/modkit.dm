@@ -10,7 +10,7 @@
 	var/parts = MODKIT_FULL as num
 	var/target_species = SPECIES_HUMAN as text
 
-	var/static/list/permitted_types = list(
+	var/static/list/permitted_types = list( //: list(path)
 		/obj/item/clothing/head/helmet/space/void,
 		/obj/item/clothing/suit/space/void
 		)
@@ -24,10 +24,10 @@ CAPABILITIES(/obj/item/modkit)
 	op("discard_spent", at_target(), priority(OP_PRIORITY_PART), answers(INTENT_USE, INTENT_ATTACK), label("Discard spent kit"),
 		when(not(proc_value(PROC_REF(has_refit_parts)))), needs(req_adjacent()), then(PROC_REF(spent_discarded)))
 
-/obj/item/modkit/proc/has_refit_parts(datum/act/op/A)
+/obj/item/modkit/proc/has_refit_parts(datum/act/op/A) as num
 	return !!parts
 
-/obj/item/modkit/proc/refit_allowed(datum/act/op/A)
+/obj/item/modkit/proc/refit_allowed(datum/act/op/A) as text
 	if(!target_species)
 		return "This kit has no target species."
 	if(!istype(A.target, /obj/item/clothing))
@@ -52,7 +52,7 @@ CAPABILITIES(/obj/item/modkit)
 	return null
 
 /// All eligibility checks run before refitting changes the original target or spends kit parts.
-/obj/item/modkit/proc/refitted(datum/act/op/A)
+/obj/item/modkit/proc/refitted(datum/act/op/A) as num
 	var/obj/item/clothing/O = A.target
 	if(sounds_of(O).use)
 		play_sfx(src, sounds_of(O).use, volume = 100, vary = TRUE)
@@ -66,11 +66,11 @@ CAPABILITIES(/obj/item/modkit)
 		consume(src, A.actor)
 	return OP_OK
 
-/obj/item/modkit/proc/spent_discarded(datum/act/op/A)
+/obj/item/modkit/proc/spent_discarded(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("This kit has no parts for this modification left."))
 	return consume(src, A.actor) ? OP_OK : OP_REFUSED
 
-/obj/item/modkit/proc/refit_description(datum/act/A)
+/obj/item/modkit/proc/refit_description(datum/act/A) as text
 	return "It looks as though it modifies hardsuits to fit [target_species] users."
 
 #undef MODKIT_HELMET

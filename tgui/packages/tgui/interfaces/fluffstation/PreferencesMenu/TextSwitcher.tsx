@@ -3,11 +3,12 @@
 
 import { type ReactNode, useEffect, useState } from 'react';
 import { Box, Button, Input, TextArea } from 'tgui-core/components';
-import { FormattingTextArea, useExpandOnFocus } from './FormattingTextArea';
+import { CountedField, FormattingTextArea } from './FormattingTextArea';
 
 export type SwitcherEntry = {
   key: string;
   label: string;
+  tooltip?: string;
   value: string;
   /// Shown when the value is empty, and stored as empty when typed back.
   defaultText?: string;
@@ -26,33 +27,6 @@ export const storedText = (typed: string, defaultText?: string) =>
   (typed.trim() === '' || typed.trim() === defaultText)
     ? ''
     : typed;
-
-/// A text area that rests as a line or two and opens while it is edited.
-const PlainTextArea = ({
-  value,
-  onChange,
-  onBlur,
-  maxLength,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  onBlur: () => void;
-  maxLength?: number;
-}) => {
-  const expand = useExpandOnFocus('10em');
-  return (
-    <div {...expand.handlers}>
-      <TextArea
-        fluid
-        height={expand.height}
-        maxLength={maxLength}
-        value={value}
-        onChange={onChange}
-        onBlur={onBlur}
-      />
-    </div>
-  );
-};
 
 export const TextSwitcher = ({
   entries,
@@ -87,14 +61,16 @@ export const TextSwitcher = ({
   const buttons = entries.map((e) => (
     <Button
       key={e.key}
+      tooltip={e.tooltip}
       fluid={!buttonsBelow}
       selected={e.key === entry.key}
       onClick={() => setPicked(e.key)}
     >
       {e.label}
+      {e.tooltip && ' (?)'}
     </Button>
   ));
-  const editor = entry.short ? (
+  const field = entry.short ? (
     <Input
       fluid
       maxLength={entry.maxLength}
@@ -111,12 +87,19 @@ export const TextSwitcher = ({
       onBlur={commit}
     />
   ) : (
-    <PlainTextArea
+    <TextArea
+      fluid
+      height="10em"
       maxLength={entry.maxLength}
       value={draft}
       onChange={setDraft}
       onBlur={commit}
     />
+  );
+  const editor = (
+    <CountedField value={draft} limit={entry.maxLength}>
+      {field}
+    </CountedField>
   );
   return (
     <Box>

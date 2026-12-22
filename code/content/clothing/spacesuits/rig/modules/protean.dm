@@ -10,12 +10,12 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	permanent = 1
 
 /// The protean character the host cluster belongs to.
-/obj/item/rig_module/protean/proc/get_protean()
+/obj/item/rig_module/protean/proc/get_protean() as /mob/living/carbon/human
 	var/obj/item/rig/protean/prig = holder
 	return istype(prig) ? prig.myprotean : null
 
 /// Protean modules only work on someone else.
-/obj/item/rig_module/protean/proc/wearer_is_protean(mob/living/carbon/human/H)
+/obj/item/rig_module/protean/proc/wearer_is_protean(mob/living/carbon/human/H) as num
 	return !!H?.get_protean_forms()
 
 /obj/item/rig_module/protean/syphon
@@ -28,7 +28,7 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	activate_string = "Enable Syphon"
 	deactivate_string = "Disable Syphon"
 
-/obj/item/rig_module/protean/syphon/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/protean/syphon/activate(skip_engage = 0 as num, mob/user)
 	if(!..())
 		return 0
 
@@ -40,7 +40,7 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	else
 		return 0
 
-/obj/item/rig_module/protean/syphon/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/protean/syphon/deactivate(forced = FALSE as num, mob/user)
 	if(!..())
 		return 0
 	if(forced)
@@ -79,16 +79,16 @@ These should come standard with the Protean rigsuit, unless you want them to wor
 	deactivate_string = "Disable Armor"
 	engage_string = "Configure Armor"
 	/// Armor type -> configured value. Lazy: an unset type is 0.
-	var/list/armor_settings
+	var/list/armor_settings //: list(text = num)
 	var/armor_weight_ratio = 0.01 as num	//This amount of slowdown per 1% of armour. 3 slowdown at the max armour.
 
 /// The armor types the wearer can configure.
 TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee", "bullet", "laser", "energy", "bomb"))
 
-/obj/item/rig_module/protean/armor/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/protean/armor/engage(atom/target, notify_ai as num, mob/user)
 	return armor_configuration_stage(target, notify_ai, user)
 
-/obj/item/rig_module/protean/armor/proc/armor_configuration_stage(atom/target, notify_ai, mob/user, armor_chosen = null, armorvalue = null)
+/obj/item/rig_module/protean/armor/proc/armor_configuration_stage(atom/target, notify_ai as num, mob/user, armor_chosen = null, armorvalue = null) as null
 	if(isnull(armor_chosen))
 		open_request(src, /datum/prompt/choice/protean_armor_configuration, PROC_REF(armor_type_answered), answerer = user, subject = target, target_expected = !isnull(target), notify_ai = notify_ai, choices = TYPE_TABLE_GET(src, armor_types))
 		return
@@ -106,21 +106,21 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 				set_worn_factor(STAT_ITEM_ENCUMBRANCE, worn_factor(STAT_ITEM_ENCUMBRANCE) + (value*armor_weight_ratio))
 			set_interface_desc(interface_desc + (" Slowdown: [worn_factor(STAT_ITEM_ENCUMBRANCE)]"))
 
-/obj/item/rig_module/protean/armor/proc/armor_type_answered(datum/act/request/context)
+/obj/item/rig_module/protean/armor/proc/armor_type_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/protean_armor_configuration/ask = context.answer
 	armor_configuration_stage(ask.target_expected ? ask.subject : null, ask.notify_ai, ask.answerer, ask.value)
 	SStgui.update_uis(src)
 
-/obj/item/rig_module/protean/armor/proc/armor_value_answered(datum/act/request/context)
+/obj/item/rig_module/protean/armor/proc/armor_value_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/protean_armor_configuration/ask = context.answer
 	armor_configuration_stage(ask.target_expected ? ask.subject : null, ask.notify_ai, ask.answerer, ask.armor_chosen, ask.value)
 	SStgui.update_uis(src)
 
-/obj/item/rig_module/protean/armor/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/protean/armor/activate(skip_engage = 0 as num, mob/user)
 	var/obj/item/rig/protean/prig = holder
 	if(istype(prig) && prig.assimilated_rig)
 		to_chat(user, span_bolddanger("Armor module non-functional while a RIG is assimilated."))
@@ -130,7 +130,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 
 	var/mob/living/carbon/human/H = holder.wearer()
 	if(H)
-		var/list/temparmor = list()
+		var/list/temparmor /*: list(text = num) */ = list()
 		for(var/entry in TYPE_TABLE_GET(src, armor_types))
 			temparmor[entry] = LAZYACCESS(armor_settings, entry) || 0
 		temparmor["bio"] = 100
@@ -146,7 +146,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	else
 		return 0
 
-/obj/item/rig_module/protean/armor/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/protean/armor/deactivate(forced = FALSE as num, mob/user)
 	if(!..(1, user))
 		return 0
 	if(forced)
@@ -193,7 +193,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	activate_string = "Enable Healing"
 	deactivate_string = "Disable Healing"
 
-/obj/item/rig_module/protean/healing/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/protean/healing/activate(skip_engage = 0 as num, mob/user)
 	if(!..(1, user))
 		return 0
 	var/mob/living/carbon/human/H = holder.wearer()
@@ -211,7 +211,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	set_active(1)
 	return 1
 
-/obj/item/rig_module/protean/healing/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/protean/healing/deactivate(forced = FALSE as num, mob/user)
 	if(!..(1, user))
 		return 0
 	var/mob/living/carbon/human/H = holder.wearer()
@@ -241,7 +241,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 		to_chat(H, span_warning("Your [holder] is out of steel."))
 		deactivate()
 		return
-	var/static/list/repair_tags = list(TREAT_TISSUE_REPAIR, TREAT_BURN_CARE, TREAT_PLATING_REPAIR, TREAT_WIRING_REPAIR)
+	var/static/list/repair_tags /*: list(text) */ = list(TREAT_TISSUE_REPAIR, TREAT_BURN_CARE, TREAT_PLATING_REPAIR, TREAT_WIRING_REPAIR)
 	R.fund_repair(H, repair_tags, PROTEAN_HOST_REPAIR_PER_TICK)
 
 /obj/item/rig_module/protean/healing/accepts_item(obj/item/stack/material/steel/S, mob/living/user)
@@ -262,7 +262,7 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	timeout = 0
 	recheck_on_open = TRUE
 	var/target_expected = FALSE as num
-	var/notify_ai
+	var/notify_ai //: num|null
 
 /datum/prompt/choice/protean_armor_configuration/recheck_extra()
 	var/obj/item/rig_module/protean/armor/module = owner
@@ -281,8 +281,8 @@ TYPE_TABLE_DECLARE(/obj/item/rig_module/protean/armor, armor_types, list("melee"
 	timeout = 0
 	recheck_on_open = TRUE
 	var/target_expected = FALSE as num
-	var/notify_ai
-	var/armor_chosen
+	var/notify_ai //: num|null
+	var/armor_chosen //: num|text|null
 
 /datum/prompt/number/protean_armor_configuration/recheck_extra()
 	var/obj/item/rig_module/protean/armor/module = owner

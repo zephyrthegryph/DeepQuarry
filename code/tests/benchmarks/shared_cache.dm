@@ -2,10 +2,10 @@
 // Each arm does the same lookups over a warm key set; the fast path is the release CACHED().
 //   tools/build/build.sh bench --scenario=shared_cache [--arg lookups=2000000]
 
-/proc/sc_bench_build(key)
+/proc/sc_bench_build(key) as /list
 	return list(key)
 
-/proc/sc_bench_build_int(i)
+/proc/sc_bench_build_int(i) as /list
 	return list(i)
 
 DECLARE_SHARED_CACHE(sc_bench, GLOBAL_PROC_REF(sc_bench_build), SC_NEVER)

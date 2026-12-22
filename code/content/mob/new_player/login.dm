@@ -27,9 +27,10 @@ REGISTRY_MEMBERSHIP(/mob/new_player, REGISTRY_NEW_PLAYERS)
 	// This Login does not chain to /mob/Login(): the chat input row learns here that the lobby has OOC only.
 	client?.chat_send_input_state()
 
-/mob/new_player/proc/do_after_login()
+/mob/new_player/proc/do_after_login() as null
 	PRIVATE_PROC(TRUE)
 	if(client)
+		client.showrevinfo()
 		var/motd = global.config.motd
 		if(motd)
 			to_chat(src, examine_block("<div class=\"motd\">[motd]</div>"))
@@ -53,7 +54,7 @@ REGISTRY_MEMBERSHIP(/mob/new_player, REGISTRY_NEW_PLAYERS)
 		version_warnings()
 		grant(src, granted_verb(/mob/proc/insidePanel), src)
 
-/mob/new_player/proc/version_warnings()
+/mob/new_player/proc/version_warnings() as null
 	var/problems // string to store message to present to player as a problem
 
 	// TODO: Move this to a config file at some point maybe? What would the structure of that look like?

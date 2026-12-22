@@ -27,7 +27,7 @@ BLIND     // can't see anything
 	var/tmp/atom/movable/screen/overlay
 	/// The shared global HUD screen these glasses lay over the view (a /datum/global_hud var name), when overlay holds none of its own.
 	var/hud_overlay as text|null
-	var/list/away_planes //Holder for disabled planes
+	var/list/away_planes /* Holder for disabled planes */ //: list(num)
 	resistance_flags = FIRE_PROOF
 
 	sprite_sheets = list(
@@ -48,7 +48,7 @@ BLIND     // can't see anything
 	///Var for attack_self chain
 	var/specialty_goggles = FALSE as num
 
-/obj/item/clothing/glasses/proc/can_toggle(mob/living/user)
+/obj/item/clothing/glasses/proc/can_toggle(mob/living/user) as num
 	if(!toggleable)
 		return FALSE
 
@@ -60,7 +60,7 @@ BLIND     // can't see anything
 
 	return TRUE
 
-/obj/item/clothing/glasses/proc/toggle_active(mob/living/user)
+/obj/item/clothing/glasses/proc/toggle_active(mob/living/user) as null
 	if(active)
 		active = FALSE
 		set_icon_state(off_state)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/clothing/glasses)
 	op("glasses_toggle_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Glasses toggle self"), then(PROC_REF(glasses_toggle_self)))
 
 /// Old attack_self: toggle the optical matrix. FALSE where the old body returned nothing.
-/obj/item/clothing/glasses/proc/glasses_toggle_self(datum/act/op/A)
+/obj/item/clothing/glasses/proc/glasses_toggle_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(specialty_goggles)
 		return OP_DECLINE
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatch)
 	op("eyepatch_switcheye_verb", inputs(hand(), menu(button = "Switch Eyepatch")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Switch Eyepatch"), when(carried()), then(PROC_REF(eyepatch_switcheye_verb)))
 
 /// Old verb "Switch Eyepatch".
-/obj/item/clothing/glasses/eyepatch/proc/eyepatch_switcheye_verb(datum/act/op/A)
+/obj/item/clothing/glasses/eyepatch/proc/eyepatch_switcheye_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/item/clothing/glasses/eyepatchwhite)
 	op("eyepatchwhite_switcheye_verb", inputs(hand(), menu(button = "Switch Eyepatch")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Switch Eyepatch"), when(carried()), then(PROC_REF(eyepatchwhite_switcheye_verb)))
 
 /// Old verb "Switch Eyepatch".
-/obj/item/clothing/glasses/eyepatchwhite/proc/eyepatchwhite_switcheye_verb(datum/act/op/A)
+/obj/item/clothing/glasses/eyepatchwhite/proc/eyepatchwhite_switcheye_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -380,7 +380,7 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/bigshot)
 	op("bigshot_ar_alt", hand(), ungated(), gesture(GESTURE_ALT), label("Toggle AR"), then(PROC_REF(bigshot_ar_alt)))
 
 /// Old click_alt: toggle the AR mode. It never reached the clothing alt-click.
-/obj/item/clothing/glasses/sunglasses/bigshot/proc/bigshot_ar_alt(datum/act/op/A)
+/obj/item/clothing/glasses/sunglasses/bigshot/proc/bigshot_ar_alt(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.canmove && !user.stat && !user.restrained())
 		if(src.ar)
@@ -411,17 +411,17 @@ CAPABILITIES(/obj/item/clothing/glasses/welding)
 	op("welding_toggle_verb", inputs(hand(), menu(button = "Adjust welding goggles")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust welding goggles"), when(carried()), then(PROC_REF(welding_toggle_verb_op)))
 
 /// The welding_toggle_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/glasses/welding/proc/welding_toggle_verb_op(datum/act/op/A)
+/obj/item/clothing/glasses/welding/proc/welding_toggle_verb_op(datum/act/op/A) as num
 	welding_toggle_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/clothing/glasses/welding/proc/welding_goggles_flip_self(datum/act/op/A)
+/obj/item/clothing/glasses/welding/proc/welding_goggles_flip_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	welding_toggle_verb(user)
 
 /// Old verb "Adjust welding goggles".
-/obj/item/clothing/glasses/welding/proc/welding_toggle_verb(mob/user, obj/item/held)
+/obj/item/clothing/glasses/welding/proc/welding_toggle_verb(mob/user, obj/item/held) as null
 	if(user.canmove && !user.stat && !user.restrained())
 		if(src.up)
 			src.up = !src.up
@@ -534,7 +534,7 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/aviator)
 
 
 /// Old attack_self.
-/obj/item/clothing/glasses/sunglasses/sechud/aviator/proc/aviator_mode_self(datum/act/op/A)
+/obj/item/clothing/glasses/sunglasses/sechud/aviator/proc/aviator_mode_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(toggleable && !user.incapacitated())
 		set_on(!on)
@@ -586,7 +586,7 @@ CAPABILITIES(/obj/item/clothing/glasses/thermal)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(thermal_emp_overload)))
 
 /// A pulse overloads the scanner and blinds whoever wears it.
-/obj/item/clothing/glasses/thermal/proc/thermal_emp_overload(datum/act/A)
+/obj/item/clothing/glasses/thermal/proc/thermal_emp_overload(datum/act/A) as null
 	if(ishuman(src.loc))
 		var/mob/living/carbon/human/M = src.loc
 		to_chat(M, span_red("The Optical Thermal Scanner overloads and blinds you!"))
@@ -656,17 +656,17 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 	op("aerogelgoggles_toggle_verb", inputs(hand(), menu(button = "Adjust Orange Goggles")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Orange Goggles"), when(carried()), then(PROC_REF(aerogelgoggles_toggle_verb_op)))
 
 /// The aerogelgoggles_toggle_verb op: the verb's effect, as the old resolver ran it.
-/obj/item/clothing/glasses/aerogelgoggles/proc/aerogelgoggles_toggle_verb_op(datum/act/op/A)
+/obj/item/clothing/glasses/aerogelgoggles/proc/aerogelgoggles_toggle_verb_op(datum/act/op/A) as num
 	aerogelgoggles_toggle_verb(A.actor, A.held)
 	return OP_OK
 
 /// Old attack_self.
-/obj/item/clothing/glasses/aerogelgoggles/proc/aerogel_goggles_flip_self(datum/act/op/A)
+/obj/item/clothing/glasses/aerogelgoggles/proc/aerogel_goggles_flip_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	aerogelgoggles_toggle_verb(user)
 
 /// Old verb "Adjust Orange Goggles".
-/obj/item/clothing/glasses/aerogelgoggles/proc/aerogelgoggles_toggle_verb(mob/user, obj/item/held)
+/obj/item/clothing/glasses/aerogelgoggles/proc/aerogelgoggles_toggle_verb(mob/user, obj/item/held) as null
 	if(user.canmove && !user.stat && !user.restrained())
 		if(src.up)
 			src.up = !src.up
@@ -682,7 +682,7 @@ CAPABILITIES(/obj/item/clothing/glasses/aerogelgoggles)
 			to_chat(user, "You push \the [src] up from in front of your eyes.")
 		user.update_mob_action_buttons()
 
-/obj/item/clothing/glasses/proc/prescribe(mob/user)
+/obj/item/clothing/glasses/proc/prescribe(mob/user) as null
 	prescription = !prescription
 
 	//Look it's really not that fancy. It's not ACTUALLY unique scrip data.
@@ -716,17 +716,17 @@ MSG_DEF_SELF(glasses_kit/no_prescription, span_warning("You need to build a pres
 MSG_DEF_SELF(glasses_kit/eyes_covered, span_warning("The person's eyes can't be covered!"))
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/glasses_kit/proc/not_the_user(datum/act/op/A)
+/obj/item/glasses_kit/proc/not_the_user(datum/act/op/A) /*returns: path*/
 	return (A.target != A.actor) ? null : MSG(req_failed)
 
 /// The measuring is refused (and nothing starts) while the person's eyes are covered; otherwise the person and the room are told.
-/obj/item/glasses_kit/proc/measuring_started(datum/act/op/A)
+/obj/item/glasses_kit/proc/measuring_started(datum/act/op/A) /*returns: path*/
 	var/mob/living/carbon/human/T = A.target
 	if(T.get_equipped_item(SLOT_ID_EYES) || (T.get_equipped_item(SLOT_ID_HEAD) && worn_of(T.get_equipped_item(SLOT_ID_HEAD)).hides & HIDEEYES))
 		return /datum/msg/glasses_kit/eyes_covered
 	act_message(T, A.actor, MSG_SELF("%T% begins measuring your eyes. Hold still!"), MSG_OTHERS("%T% begins making measurements for prescription lenses for [T]."))
 
-/obj/item/glasses_kit/proc/prescribed(datum/act/op/A)
+/obj/item/glasses_kit/proc/prescribed(datum/act/op/A) as num
 	var/obj/item/clothing/glasses/G = A.target
 	if(!scrip_loaded)
 		return OP_REFUSED
@@ -734,7 +734,7 @@ MSG_DEF_SELF(glasses_kit/eyes_covered, span_warning("The person's eyes can't be 
 	set_scrip_loaded(0)
 	return OP_OK
 
-/obj/item/glasses_kit/proc/measured(datum/act/op/A)
+/obj/item/glasses_kit/proc/measured(datum/act/op/A) as num
 	var/mob/living/carbon/human/T = A.target
 	T.flash_eyes()
 	set_scrip_loaded(1)
@@ -760,10 +760,10 @@ CAPABILITIES(/obj/item/clothing/glasses/graviton/medgravpatch)
 	icon_state = "tacsecvis1"
 	enables_planes = list(VIS_CH_ID,VIS_CH_HEALTH_VR,VIS_CH_WANTED,VIS_CH_IMPTRACK,VIS_CH_IMPLOYAL,VIS_CH_IMPCHEM,VIS_AUGMENTED)
 	flash_protection = FLASH_PROTECTION_MODERATE
-	var/list/tac_sec_vis_anim
+	var/list/tac_sec_vis_anim //: list(text = /image)
 
 /// The tac_sec_vis_anim table, one per type (per_type()).
-/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/build_tac_sec_vis_anim()
+/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/build_tac_sec_vis_anim() as /list /*returns: list(text = /image)*/
 	. = list(
 		"Scanning pattern 1" = image(icon = src.icon, icon_state = "tacsecvis1"),
 		"Scanning pattern 2" = image(icon = src.icon, icon_state = "tacsecvis2"),
@@ -777,18 +777,18 @@ CAPABILITIES(/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis)
 	per_type(nameof(tac_sec_vis_anim), PROC_REF(build_tac_sec_vis_anim))
 	op("tactical_sec_vis_pattern_self", in_hand(), priority(OP_PRIORITY_DEFAULT - 1), label("Scanning pattern"), asks(/datum/prompt/choice, fields = list("choices" = computed(PROC_REF(tactical_sec_vis_choices)), "radius" = 36, "radial" = TRUE, "autopick_single_option" = TRUE, "timeout" = 0), step = "pattern"), then(PROC_REF(tactical_sec_vis_pattern_self)))
 
-/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/tactical_sec_vis_choices(datum/act/op/A)
+/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/tactical_sec_vis_choices(datum/act/op/A) as /list /*returns: list(text = /image)*/
 	return tac_sec_vis_anim
 
 /// Old attack_self: the glasses toggle (the old ..()), then the chosen scanning pattern.
-/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/tactical_sec_vis_pattern_self(datum/act/op/A)
+/obj/item/clothing/glasses/sunglasses/sechud/tactical_sec_vis/proc/tactical_sec_vis_pattern_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	glasses_toggle_self(A)
 	if(!istype(user) || user.incapacitated())
 		return
 
 	var/choice = A.step_value("pattern")
-	var/static/list/options = list("Scanning pattern 1" = "tacsecvis1", "Scanning pattern 2" = "tacsecvis2", "Scanning pattern 3" = "tacsecvis3","Scanning pattern 4" ="tacsecvis4")
+	var/static/list/options /*: list(text = text) */ = list("Scanning pattern 1" = "tacsecvis1", "Scanning pattern 2" = "tacsecvis2", "Scanning pattern 3" = "tacsecvis3","Scanning pattern 4" ="tacsecvis4")
 	if(choice && options[choice] && !user.incapacitated() && in_range(user, src))
 		set_icon_state(options[choice])
 		user.update_mob_action_buttons()

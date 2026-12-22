@@ -2,7 +2,7 @@ GLOBAL_DATUM_INIT(crew_repository, /datum/repository/crew, new)
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/repository/crew)
 /datum/repository/crew
-	var/list/cache_data
+	var/list/cache_data //: list(/datum/cache_entry)
 
 CAPABILITIES(/datum/repository/crew)
 	owns_many(nameof(cache_data))
@@ -10,10 +10,21 @@ CAPABILITIES(/datum/repository/crew)
 /datum/repository/crew/New()
 	..()
 
-/datum/repository/crew/proc/health_data(zLevel)
-	var/list/crewmembers = list()
+/// Each level already stores name-sorted rows for five seconds. Merge
+/// nonempty snapshots without mutating them or leaking level order. Share
+/// the uniform census when several levels expire on the same read.
+/datum/repository/crew/proc/health_data_for_levels(list/levels /*: list(num) */) as /list /*returns: list(list(text = json))*/
+	var/list/rows
+	var/list/census = list()
+	for(var/z in levels)
+		var/list/part = health_data(z, census)
+		if(length(part))
+			rows = rows ? mergeKeyedLists(rows, part, "name") : part.Copy()
+	return rows || list()
+
+/datum/repository/crew/proc/health_data(zLevel /*: num */, list/census = null) as /list /*returns: list(list(text = json))*/
 	if(!zLevel)
-		return crewmembers
+		return list()
 
 	var/z_level = "[zLevel]"
 	var/datum/cache_entry/cache_entry = cache_data?[z_level]
@@ -24,7 +35,12 @@ CAPABILITIES(/datum/repository/crew)
 	if(COOLDOWN_RUNNING(cache_entry, timestamp))
 		return cache_entry.data
 
-	var/tracked = scan()
+	var/list/crewmembers = list()
+	var/list/tracked = census?["uniforms"]
+	if(isnull(tracked))
+		tracked = scan()
+		if(census)
+			census["uniforms"] = tracked
 	for(var/obj/item/clothing/under/C in tracked)
 		var/turf/pos = get_turf(C)
 		var/area/B = pos?.loc //No sensor in Dorm
@@ -34,7 +50,7 @@ CAPABILITIES(/datum/repository/crew)
 				if(H.get_equipped_item(SLOT_ID_UNIFORM) != C)
 					continue
 
-				var/list/crewmemberData = list("dead"=0, "area"="", "x"=-1, "y"=-1, "realZ"=-1, "z"="", "ref" = handle_of(H))
+				var/list/crewmemberData /*: list(text = null|num|text) */ = list("dead"=0, "area"="", "x"=-1, "y"=-1, "realZ"=-1, "z"="", "ref" = handle_of(H))
 
 				crewmemberData["sensor_type"] = C.sensor_mode
 				crewmemberData["name"] = H.get_authentification_name(if_no_id="Unknown")
@@ -68,21 +84,28 @@ CAPABILITIES(/datum/repository/crew)
 				crewmembers[++crewmembers.len] = crewmemberData
 
 	crewmembers = sortByKey(crewmembers, "name")
-	COOLDOWN_START(cache_entry, timestamp, 5 SECONDS)
+	var/lifetime = 5 SECONDS
+	COOLDOWN_START(cache_entry, timestamp, lifetime)
+	// Only a reader renews this snapshot. Simultaneous deck expiries coalesce per window.
+	after(src, lifetime, PROC_REF(snapshot_expired))
 	cache_entry.data = crewmembers
 
 	return crewmembers
 
-/datum/repository/crew/proc/scan()
-	var/list/tracked = list()
+/datum/repository/crew/proc/snapshot_expired() as null
+	SStgui?.refresh_interface("CrewMonitor")
+
+/datum/repository/crew/proc/scan() as /list /*returns: list(/obj/item/clothing/under)*/
+	var/list/tracked /*: list(/obj/item/clothing/under) */ = list()
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(isanimal(H.loc))
 			var/mob/living/simple_mob/tf_holder = H.loc
 			if(tf_holder.tf_mob_holder == H) //Exclude characters that are TFd into other mobs.
 				continue
-		if(istype(H.get_equipped_item(SLOT_ID_UNIFORM), /obj/item/clothing/under))
-			var/obj/item/clothing/under/C = H.get_equipped_item(SLOT_ID_UNIFORM)
-			if (C.has_sensor)
+		var/obj/item/equipped_item = H.get_equipped_item(SLOT_ID_UNIFORM)
+		if(istype(equipped_item, /obj/item/clothing/under))
+			var/obj/item/clothing/under/C = equipped_item
+			if(C.has_sensor)
 				tracked |= C
 	return tracked
 

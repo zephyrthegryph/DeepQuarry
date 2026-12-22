@@ -25,7 +25,7 @@
 	look.state("heavysniper[bolt_open ? "-open" : ""]")
 
 /// Old attack_self (the gun self-use chain: /obj/item/gun/proc/gun_self()).
-/obj/item/gun/projectile/heavysniper/gun_operate(datum/act/op/A, callback)
+/obj/item/gun/projectile/heavysniper/gun_operate(datum/act/op/A, callback as num)
 	var/mob/user = A.actor
 	. = ..()
 	if(. == OP_OK)
@@ -56,12 +56,12 @@
 		return
 	..()
 
-/obj/item/gun/projectile/heavysniper/unload_ammo(mob/user, allow_dump=1)
+/obj/item/gun/projectile/heavysniper/unload_ammo(mob/user, allow_dump=1 as num)
 	if(!bolt_open)
 		return
 	..()
 
-/obj/item/gun/projectile/heavysniper/ui_action_click(mob/user, actiontype)
+/obj/item/gun/projectile/heavysniper/ui_action_click(mob/user, actiontype /*: path */)
 	perform_scope_interaction(user, "heavysniper_verb_scope")
 
 CAPABILITIES(/obj/item/gun/projectile/heavysniper)
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/gun/projectile/heavysniper)
 	op("heavysniper_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(heavysniper_verb_scope_op)))
 
 /// The heavysniper_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/heavysniper/proc/heavysniper_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/heavysniper/proc/heavysniper_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/gun/projectile/heavysniper)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/heavysniper/proc/heavysniper_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/heavysniper/proc/heavysniper_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)
 
 ////////////// Dragunov Sniper Rifle //////////////
@@ -108,7 +108,7 @@ CAPABILITIES(/obj/item/gun/projectile/heavysniper)
 	..()
 	look.state("SVD[ammo_magazine ? "" : "-empty"]")
 
-/obj/item/gun/projectile/SVD/ui_action_click(mob/user, actiontype)
+/obj/item/gun/projectile/SVD/ui_action_click(mob/user, actiontype /*: path */)
 	perform_scope_interaction(user, "svd_verb_scope")
 
 CAPABILITIES(/obj/item/gun/projectile/SVD)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/gun/projectile/SVD)
 	op("svd_verb_scope", inputs(hand(), menu(button = "Use Scope")), answers(INTENT_TOGGLE), label("Use Scope"), when(carried()), then(PROC_REF(svd_verb_scope_op)))
 
 /// The svd_verb_scope op: the verb's effect, as the old resolver ran it.
-/obj/item/gun/projectile/SVD/proc/svd_verb_scope_op(datum/act/op/A)
+/obj/item/gun/projectile/SVD/proc/svd_verb_scope_op(datum/act/op/A) as num
 	var/refusal = zoom_view_allowed(A.actor, src, A.held)
 	if(refusal != TRUE)
 		if(istext(refusal))
@@ -128,5 +128,5 @@ CAPABILITIES(/obj/item/gun/projectile/SVD)
 	return OP_OK
 
 /// Old Use Scope verb.
-/obj/item/gun/projectile/SVD/proc/svd_verb_scope(mob/user, obj/item/held)
+/obj/item/gun/projectile/SVD/proc/svd_verb_scope(mob/user, obj/item/held) as null
 	toggle_scope(2.0, user)

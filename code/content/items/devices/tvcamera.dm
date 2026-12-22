@@ -36,12 +36,12 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	. += "Audio feed is [radio.broadcasting ? "on" : "off"]"
 
 
-/obj/item/tvcamera/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/tvcamera/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	radio.hear_talk(M, message_pieces, verb)
 	. = ..()
 
 
-/obj/item/tvcamera/proc/interaction_self(datum/act/op/A)
+/obj/item/tvcamera/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	user.set_machine(src)
@@ -50,40 +50,43 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 
 // show_ui body moved to code/modules/tvcamera_panel.dm (structured TGUI).
 
-/obj/item/tvcamera/proc/channel_named(datum/act/request/A)
+/obj/item/tvcamera/proc/channel_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
-	var/nc = A.answer.value
+	var/nc = text_or_null(A.answer.value)
 	if(nc)
 		set_channel(nc)
 		camera.c_tag = channel
 		to_chat(user, span_notice("New channel name - '[channel]' is set"))
 
 
-/obj/item/tvcamera/proc/show_tvs(atom/thing)
+/obj/item/tvcamera/proc/show_tvs(atom/thing) as null
 	if(showing)
-		hide_tvs(showing)
+		hide_tvs()
 
 	rel_set(src, nameof(showing), thing)
 	set_showing_name("[thing]")
 	for(var/obj/machinery/computer/security/telescreen/entertainment/ES as anything in REGISTRY_MEMBERS(REGISTRY_ENTERTAINMENT_SCREENS))
-		ES.show_thing(thing)
+		ES.show_thing(thing, src)
 
-/obj/item/tvcamera/proc/hide_tvs()
-	if(!showing)
-		return
+/obj/item/tvcamera/on_destroy(force as num)
+	if(streaming || showing)
+		hide_tvs()
+	return ..()
+
+/obj/item/tvcamera/proc/hide_tvs() as null
 	for(var/obj/machinery/computer/security/telescreen/entertainment/ES as anything in REGISTRY_MEMBERS(REGISTRY_ENTERTAINMENT_SCREENS))
-		ES.maybe_stop_showing(showing)
+		ES.maybe_stop_showing(src)
 	rel_clear(src, nameof(showing))
 	set_showing_name(null)
 
-/obj/item/tvcamera/Moved(atom/old_loc, direction, forced = FALSE, movetime)
+/obj/item/tvcamera/Moved(atom/old_loc, direction as num, forced = FALSE as num, movetime as num)
 	. = ..()
-	if(camera.status && loc != old_loc)
+	if(camera?.status && loc != old_loc)
 		show_tvs(loc)
 
-/obj/item/tvcamera/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/tvcamera/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	. = ..()
 	if(!camera)
 		return
@@ -93,12 +96,9 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 		if(user.check_current_machine(src))
 			show_ui(user) // refresh the UI
 
-/obj/item/tvcamera/proc/tvcamera_step(datum/act/timer/timer)
+/obj/item/tvcamera/proc/tvcamera_step(datum/act/timer/timer) as null
 	var/atom/A = showing
-	if(!A || QDELETED(A))
-		show_tvs(loc)
-
-	if(get_dist(get_turf(src), get_turf(A)) > 0) // No realtime updates
+	if(!A || QDELETED(A) || get_dist(get_turf(src), get_turf(A)) > 0)
 		show_tvs(loc)
 		update_feed()
 
@@ -108,7 +108,7 @@ DECLARE_REGISTRY(/obj/item/tvcamera, REGISTRY_LISTENING_OBJECTS)
 	look.state(streaming ? "camcorder_on" : "camcorder")
 	look.held_state(streaming ? "camcorder_on" : "camcorder")
 
-/obj/item/tvcamera/proc/update_feed()
+/obj/item/tvcamera/proc/update_feed() as null
 	if(camera.status)
 		PUBLISH(camera, movable_attempted_move, old_loc = null, new_loc = null)
 
@@ -152,11 +152,11 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	. += "Audio feed is [bradio.broadcasting ? "on" : "off"]"
 
 
-/obj/item/clothing/accessory/bodycam/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/clothing/accessory/bodycam/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	bradio.hear_talk(M, message_pieces, verb)
 	. = ..()
 
-/obj/item/clothing/accessory/bodycam/proc/configure_bodycam(datum/act/op/A)
+/obj/item/clothing/accessory/bodycam/proc/configure_bodycam(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	show_bodycam_ui(user)
@@ -164,7 +164,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 
 // show_bodycam_ui body moved to code/modules/tvcamera_panel.dm (structured TGUI).
 
-/obj/item/clothing/accessory/bodycam/proc/channel_named(datum/act/request/A)
+/obj/item/clothing/accessory/bodycam/proc/channel_named(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -175,7 +175,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 		to_chat(user, span_notice("New channel name - '[channel]' is set"))
 
 
-/obj/item/clothing/accessory/bodycam/proc/show_bodycamera_tvs(atom/thing)
+/obj/item/clothing/accessory/bodycam/proc/show_bodycamera_tvs(atom/thing) as null
 	if(showing)
 		hide_bodycamera_tvs(showing)
 
@@ -184,7 +184,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	for(var/obj/machinery/computer/security/telescreen/bodycamera/ES as anything in REGISTRY_MEMBERS(REGISTRY_BODYCAMERA_SCREENS))
 		ES.show_thing(thing, src)
 
-/obj/item/clothing/accessory/bodycam/proc/hide_bodycamera_tvs()
+/obj/item/clothing/accessory/bodycam/proc/hide_bodycamera_tvs() as null
 	if(!showing)
 		return
 	for(var/obj/machinery/computer/security/telescreen/bodycamera/ES as anything in REGISTRY_MEMBERS(REGISTRY_BODYCAMERA_SCREENS))
@@ -192,12 +192,12 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	rel_clear(src, nameof(showing))
 	set_showing_name(null)
 
-/obj/item/clothing/accessory/bodycam/Moved(atom/old_loc, direction, forced = FALSE, movetime)
+/obj/item/clothing/accessory/bodycam/Moved(atom/old_loc, direction as num, forced = FALSE as num, movetime as num)
 	. = ..()
 	if(bcamera.status && loc != old_loc)
 		show_bodycamera_tvs(loc)
 
-/obj/item/clothing/accessory/bodycam/proc/bodycam_step(datum/act/timer/timer)
+/obj/item/clothing/accessory/bodycam/proc/bodycam_step(datum/act/timer/timer) as null
 	var/atom/A = showing
 	if(!A || QDELETED(A))
 		show_bodycamera_tvs(loc)
@@ -205,7 +205,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 	if(get_dist(get_turf(src), get_turf(A)) > 0) // No realtime updates
 		update_feed()
 
-/obj/item/clothing/accessory/bodycam/proc/update_feed()
+/obj/item/clothing/accessory/bodycam/proc/update_feed() as null
 	if(bcamera.status)
 		PUBLISH(bcamera, movable_attempted_move, old_loc = null, new_loc = null)
 
@@ -215,7 +215,7 @@ DECLARE_REGISTRY(/obj/item/clothing/accessory/bodycam, REGISTRY_LISTENING_OBJECT
 //Assembly by roboticist
 
 /// An infrared sensor turns the head into a TV camera assembly.
-/obj/item/robot_parts/head/proc/interaction_item(datum/act/op/A)
+/obj/item/robot_parts/head/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/assembly/S = A.held
 	var/obj/item/TVAssembly/TV = new(user)
@@ -240,7 +240,7 @@ CAPABILITIES(/obj/item/TVAssembly)
 	op("build", item(/obj/item), label("Build"), needs(req(PROC_REF(can_insert_device))), then(PROC_REF(interaction_item)))
 
 /// Requirement: a matching construction ingredient can be taken from where it is.
-/obj/item/TVAssembly/proc/can_insert_device(datum/act/op/A)
+/obj/item/TVAssembly/proc/can_insert_device(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/obj/item/held = A.held
 	if((buildstep == 0 && istype(held, /obj/item/robot_parts/robot_component/camera)) || (buildstep == 1 && istype(held, /obj/item/taperecorder)))
 		return A.actor.release_refusal(held, A.actor)
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/item/TVAssembly)
 
 /// Old attackby: a construction step machine. Faithfully preserved, including that a
 /// successful buildstep 0/1 match still falls through to ..() afterward (no early return there).
-/obj/item/TVAssembly/proc/interaction_item(datum/act/op/A)
+/obj/item/TVAssembly/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	switch(buildstep)
@@ -297,10 +297,10 @@ CAPABILITIES(/obj/item/TVAssembly)
 
 	return OP_DECLINE
 
-/obj/item/tvcamera/proc/camera_set_channel(mob/user)
+/obj/item/tvcamera/proc/camera_set_channel(mob/user) as null
 	open_request(src, /datum/prompt/text, PROC_REF(channel_named), answerer = user, title = "Select new channel name", question = "Channel name", default = channel, max_len = MAX_NAME_LEN, usable_state = "physical", name_text = TRUE, timeout = 0)
 
-/obj/item/tvcamera/proc/camera_toggle_video(mob/user)
+/obj/item/tvcamera/proc/camera_toggle_video(mob/user) as null
 	camera.set_status(!camera.status)
 	set_streaming(camera.status)
 	if(camera.status)
@@ -309,20 +309,18 @@ CAPABILITIES(/obj/item/TVAssembly)
 	else
 		to_chat(user,span_notice("Video streaming deactivated."))
 		hide_tvs()
-		for(var/obj/machinery/computer/security/telescreen/entertainment/ES as anything in REGISTRY_MEMBERS(REGISTRY_ENTERTAINMENT_SCREENS))
-			ES.stop_showing()
 
-/obj/item/tvcamera/proc/camera_toggle_audio(mob/user)
+/obj/item/tvcamera/proc/camera_toggle_audio(mob/user) as null
 	radio.ToggleBroadcast()
 	if(radio.broadcasting)
 		to_chat(user,span_notice("Audio streaming activated. Broadcasting on frequency [format_frequency(radio.frequency)]."))
 	else
 		to_chat(user,span_notice("Audio streaming deactivated."))
 
-/obj/item/clothing/accessory/bodycam/proc/camera_set_channel(mob/user)
+/obj/item/clothing/accessory/bodycam/proc/camera_set_channel(mob/user) as null
 	open_request(src, /datum/prompt/text, PROC_REF(channel_named), answerer = user, title = "Select new channel name", question = "Channel name", default = channel, max_len = MAX_NAME_LEN, usable_state = "physical", name_text = TRUE, timeout = 0)
 
-/obj/item/clothing/accessory/bodycam/proc/camera_toggle_video(mob/user)
+/obj/item/clothing/accessory/bodycam/proc/camera_toggle_video(mob/user) as null
 	bcamera.set_status(!bcamera.status)
 	var/turf/here = get_turf(user)
 	if(bcamera.status)
@@ -338,7 +336,7 @@ CAPABILITIES(/obj/item/TVAssembly)
 		for(var/obj/machinery/computer/security/telescreen/bodycamera/ES as anything in REGISTRY_MEMBERS(REGISTRY_BODYCAMERA_SCREENS))
 			ES.stop_showing()
 
-/obj/item/clothing/accessory/bodycam/proc/camera_toggle_audio(mob/user)
+/obj/item/clothing/accessory/bodycam/proc/camera_toggle_audio(mob/user) as null
 	bradio.ToggleBroadcast()
 	if(bradio.broadcasting)
 		to_chat(user,span_notice("Audio streaming activated. Broadcasting on frequency [format_frequency(bradio.frequency)]."))

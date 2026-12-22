@@ -9,13 +9,13 @@ SYSTEM_DEF(motiontracker)
 	var/max_range = 8 as num
 	var/all_echos_round = 0 as num
 	var/all_pings_round = 0 as num
-	var/list/queued_echo_turfs = list()
-	var/list/currentrun = list()
-	var/list/expended_echos = list()
+	var/list/queued_echo_turfs = list() //: list(num|text = list(/turf|list(/client)|num))
+	var/list/currentrun = list() //: list(num|text)
+	var/list/expended_echos = list() //: list(num|text = list(/turf|list(/client)|num))
 	/// TRUE while an echo pass that ran out of budget waits to resume.
 	VAR_PRIVATE/echo_resuming = FALSE as num
 
-/datum/system/motiontracker/stat_entry(msg)
+/datum/system/motiontracker/stat_entry(msg as text)
 	var/count = 0
 	count = observer_count(src, /datum/notice/movable_motiontracker)
 	if(hide_all)
@@ -28,7 +28,7 @@ SYSTEM_DEF(motiontracker)
 	. = ..()
 	. += work_every(1 SECOND, PROC_REF(draw_echoes), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/motiontracker/proc/draw_echoes(dt)
+/datum/system/motiontracker/proc/draw_echoes(dt as num) as num
 	if(!echo_resuming)
 		src.currentrun = queued_echo_turfs.Copy()
 		expended_echos.Cut()

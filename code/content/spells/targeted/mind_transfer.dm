@@ -13,13 +13,13 @@
 	compatible_mobs = list(/mob/living/carbon/human) //which types of mobs are affected by the spell. NOTE: change at your own risk
 
 	// TODO: Update to new antagonist system.
-	var/static/list/protected_roles = list(JOB_WIZARD,JOB_CHANGELING,JOB_CULTIST) //which roles are immune to the spell
+	var/static/list/protected_roles = list(JOB_WIZARD,JOB_CHANGELING,JOB_CULTIST) /* which roles are immune to the spell */ //: list(text)
 	var/msg_wait = 500 as num //how long in deciseconds it waits before telling that body doesn't feel right or mind swap robbed of a spell
 	amt_paralysis = 20 //how much the victim is paralysed for after the spell
 
 	hud_state = "wiz_mindswap"
 
-/datum/spell/targeted/mind_transfer/cast(list/targets, mob/user)
+/datum/spell/targeted/mind_transfer/cast(list/targets /*: list(/atom) */, mob/user)
 	..()
 
 	for(var/mob/living/target in targets)

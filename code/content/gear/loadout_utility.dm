@@ -102,7 +102,7 @@
 
 /datum/gear/utility/flashlight/color/New()
 	..()
-	var/list/flashlights = list(
+	var/list/flashlights /*: list(text = path) */ = list(
 	"Blue Flashlight" = /obj/item/flashlight/color,
 	"Red Flashlight" = /obj/item/flashlight/color/red,
 	"Green Flashlight" = /obj/item/flashlight/color/green,
@@ -137,7 +137,7 @@
 /datum/gear/utility/wheelchair/New()
 	..()
 	rel_add(src, nameof(gear_tweaks), new /datum/gear_tweak/color)
-	var/list/wheelchairs = list(
+	var/list/wheelchairs /*: list(text = path) */ = list(
 		"wheelchair" = /obj/item/wheelchair,
 		"motorized wheelchair" = /obj/item/wheelchair/motor
 	)
@@ -202,7 +202,7 @@ modular computers
 
 /datum/gear/utility/translator/New()
 	..()
-	var/list/translators = list(
+	var/list/translators /*: list(text = path) */ = list(
 	"galcom" = /obj/item/universal_translator/limited,
 	"solcom" = /obj/item/universal_translator/limited/sol,
 	"terminus" = /obj/item/universal_translator/limited/terminus,

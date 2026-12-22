@@ -48,14 +48,14 @@ TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_target_selectors, list( \
 
 /// Common gate: a ddraig with a live target in special range that isn't
 /// player-controlled (legacy do_special_attack bailed for ckey'd mobs).
-/proc/ddraig_special_ok(datum/ai_brain/brain)
+/proc/ddraig_special_ok(datum/ai_brain/brain) as /mob
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D) || D.client)
 		return null
 	var/mob/threat = brain.primary_target()
 	if(!threat)
 		return null
-	var/dist = get_dist(D, threat)
+	var/dist = exterior_dist(D, threat)
 	if(dist < D.special_attack_min_range || dist > D.special_attack_max_range)
 		return null
 	return threat
@@ -82,9 +82,10 @@ TYPE_TABLE(/mob/living/simple_mob/vore/ddraig, get_ai_target_selectors, list( \
 	return AI_RESULT(70, threat)
 
 /datum/ai_behavior/ddraig_lunge/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
-	if(!istype(D))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/ddraig))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/vore/ddraig/D = controlled_mob
 	D.lunge(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
 	return BEHAVIOR_DONE
@@ -116,9 +117,10 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_lunge, get_player_verb_info, list( \
 	return AI_RESULT(68, threat)
 
 /datum/ai_behavior/ddraig_firebreath/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
-	if(!istype(D))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/ddraig))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/vore/ddraig/D = controlled_mob
 	D.firebreathstart(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
 	return BEHAVIOR_DONE
@@ -150,9 +152,10 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_firebreath, get_player_verb_info, list( \
 	return AI_RESULT(66, threat)
 
 /datum/ai_behavior/ddraig_tfbeam/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
-	if(!istype(D))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/ddraig))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/vore/ddraig/D = controlled_mob
 	D.tfbeam(target)
 	STAMP(brain, last_attack_at, CLOCK_WORLD)
 	return BEHAVIOR_DONE
@@ -193,9 +196,10 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 	return AI_RESULT(150, threat)
 
 /datum/ai_behavior/ddraig_panic_cloak/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
-	if(!istype(D))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/vore/ddraig))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/vore/ddraig/D = controlled_mob
 	D.ddraig_used_invis = TRUE
 	D.cloak()
 	// Several big steps away, like the legacy stacked step_away calls.
@@ -232,7 +236,7 @@ TYPE_TABLE(/datum/ai_behavior/ddraig_tfbeam, get_player_verb_info, list( \
 	var/mob/living/simple_mob/vore/ddraig/D = brain.holder
 	if(!istype(D) || !target)
 		return BEHAVIOR_FAILED
-	if(!get_cloaked(D) || get_dist(D, target) >= 10)
+	if(!get_cloaked(D) || exterior_dist(D, target) >= 10)
 		return BEHAVIOR_DONE
 	brain.act_step_away(target, 8)
 	return BEHAVIOR_CONTINUE

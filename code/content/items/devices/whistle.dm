@@ -10,7 +10,7 @@ MSG_DEF_SELF(hailer/fried_slot, "The hailer is fried. You can't even fit the seq
 	w_class = ITEMSIZE_TINY
 
 	var/use_message = "Halt! Security!" as text
-	var/insults
+	var/insults //: num|null
 
 
 
@@ -23,16 +23,16 @@ CAPABILITIES(/obj/item/hailer)
 	emag(list(needs(req(PROC_REF(unfried), because = MSG(hailer/fried_slot))), then(PROC_REF(overloaded))), repeatable = TRUE)
 
 
-/obj/item/hailer/proc/unfried(datum/act/op/A)
+/obj/item/hailer/proc/unfried(datum/act/op/A) as text
 	return (isnull(insults)) ? null : "the hailer is fried, the tiny input screen just shows a waving ASCII penis"
 
-/obj/item/hailer/proc/message_picked(datum/act/op/A)
-	var/datum/prompt/text/ask = A.answer
+/obj/item/hailer/proc/message_picked(datum/act/op/A) as num
+	var/datum/request/ask = A.answer
 	set_use_message(ask.value ? capitalize(ask.value) : "Halt! Security!")
 	to_chat(A.actor, "You configure the hailer to shout \"[use_message]\".")
 	return OP_OK
 
-/obj/item/hailer/proc/hailed(datum/act/op/A)
+/obj/item/hailer/proc/hailed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(isnull(insults))
 		play_sfx(src, SFX_VOICE_HALT)
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/hailer)
 			to_chat(user, span_danger("*BZZZZZZZZT*"), type = MESSAGE_TYPE_WARNING)
 	return OP_OK
 
-/obj/item/hailer/proc/overloaded(datum/act/op/A)
+/obj/item/hailer/proc/overloaded(datum/act/op/A) as num
 	to_chat(A.actor, span_danger("You overload \the [src]'s voice synthesizer."), type = MESSAGE_TYPE_WARNING)
 	set_insults(rand(1, 3))
 	return OP_OK

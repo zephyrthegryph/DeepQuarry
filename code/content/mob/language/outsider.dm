@@ -7,7 +7,7 @@
 	machine_understands = 0
 	flags = RESTRICTED | HIVEMIND
 
-/datum/language/ling/broadcast(mob/living/speaker,message,speaker_mask)
+/datum/language/ling/broadcast(mob/living/speaker,message as text,speaker_mask as text)
 	var/datum/changeling/comp = speaker.get_changeling_state()
 	if(speaker.mind && comp)
 		..(speaker,message,comp.changelingID)
@@ -25,7 +25,7 @@
 	machine_understands = 0
 	flags = RESTRICTED | HIVEMIND
 
-/datum/language/corticalborer/broadcast(mob/living/speaker,message,speaker_mask)
+/datum/language/corticalborer/broadcast(mob/living/speaker,message as text,speaker_mask as text)
 
 	var/mob/living/simple_mob/animal/borer/B
 
@@ -98,9 +98,9 @@
 
 /datum/language/xenos/check_special_condition(mob/other)
 
-	var/mob/living/carbon/M = other
-	if(!istype(M))
+	if(!istype(other, /mob/living/carbon))
 		return 1
+	var/mob/living/carbon/M = other
 	if(locate_in_list(M.internal_organ_list(), /obj/item/organ/internal/xenos/hivenode))
 		return 1
 

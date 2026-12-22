@@ -330,7 +330,7 @@ export class ChatInputModel {
   }
 
   /** Speaks the text. Returns whether anything was sent. */
-  submit(): boolean {
+  submit(available: readonly InputChannel[] = INPUT_CHANNELS): boolean {
     const entry = this.value;
     if (!entry.length) {
       return false;
@@ -352,6 +352,10 @@ export class ChatInputModel {
     this.value = '';
     this.lastTypingAt = Number.NEGATIVE_INFINITY;
     this.close();
+    this.channel = settleChannel(
+      { channel: 'Say', chosen: false },
+      available,
+    ).channel;
     return true;
   }
 }

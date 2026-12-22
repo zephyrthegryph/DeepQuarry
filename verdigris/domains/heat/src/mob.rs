@@ -42,6 +42,7 @@ pub const MOB_EXTERNAL_SOURCES: usize = 8;
 
 /// A mob heat body's config and state.
 #[vg::component(domain = heat, kind = 6, dm = "/atom/movable/vg_heat_mob", owner = worker)]
+#[cfg_attr(feature = "checkpoint", derive(serde::Serialize, serde::Deserialize))]
 pub struct MobHeat {
     /// J/K.
     #[vg(config, unit = "J/K", range = 0.0001..=1000000000.0, default = 1.0, on_invalid = clamp)]

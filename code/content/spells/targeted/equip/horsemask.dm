@@ -21,14 +21,14 @@
 	..()
 	equipped_summons = list("[SLOT_ID_MASK]" = /obj/item/clothing/mask/horsehead)
 
-/datum/spell/targeted/equip_item/horsemask/cast(list/targets, mob/user)
+/datum/spell/targeted/equip_item/horsemask/cast(list/targets /*: list(/atom) */, mob/user)
 	..()
 	for(var/mob/living/target in targets)
 		act_message(target, null, MSG_SELF(span_danger("Your face burns up, and shortly after the fire you realise you have the face of a horse!")), \
 			MSG_OTHERS(span_danger("%U%'s face  lights up in fire, and after the event a horse's head takes its place!")), chat_type = MESSAGE_TYPE_WARNING)
 		target.flash_eyes()
 
-/datum/spell/targeted/equip_item/horsemask/summon_item(new_type)
+/datum/spell/targeted/equip_item/horsemask/summon_item(new_type /*: path */)
 	var/obj/item/new_item = new new_type
 	new_item.set_canremove(FALSE) //curses!
 	new_item.set_unacidable(TRUE)

@@ -4,12 +4,12 @@
 	icon = 'icons/obj/machines/power/fusion.dmi'
 	icon_state = "fuel_assembly"
 
-	var/material_name
+	var/material_name //: text|null
 
 	var/percent_depleted = 1 as num
-	var/list/rod_quantities = list() // ALLOW(instance_list): d: filled in New() with the rod's reagent amounts
+	var/list/rod_quantities = list() /* ALLOW(instance_list): d: filled in New() with the rod's reagent amounts */ //: list(text = num)
 	var/fuel_type = MAT_COMPOSITE as text
-	var/fuel_colour
+	var/fuel_colour //: text|null
 	var/const/initial_amount = 3000000
 	COOLDOWN_DECLARE(event_cooldown)
 	/// Mutex to prevent infinite recursion when propagating radiation pulses
@@ -23,10 +23,10 @@ CAPABILITIES(/obj/item/fuel_assembly)
 	param(nameof(fuel_type), pos = 1)
 	param(nameof(fuel_colour), pos = 2)
 
-/obj/item/fuel_assembly/proc/fuel_assembly_step(datum/act/timer/A)
+/obj/item/fuel_assembly/proc/fuel_assembly_step(datum/act/timer/A) as null
 	radiate()
 
-/obj/item/fuel_assembly/proc/radiate()
+/obj/item/fuel_assembly/proc/radiate() as null
 	if(active)
 		return
 	if(!COOLDOWN_FINISHED(src, event_cooldown))
@@ -43,13 +43,13 @@ CAPABILITIES(/obj/item/fuel_assembly)
 	active = FALSE
 
 /// Declared setup: prepare fuel material, after the complete parent chain.
-/obj/item/fuel_assembly/proc/prepare_fuel_material()
+/obj/item/fuel_assembly/proc/prepare_fuel_material() as null
 	var/datum/material/material = get_material_by_name(fuel_type)
 	if(istype(material))
 		name = "[material.use_name] fuel rod assembly"
 		desc = "A fuel rod for a fusion reactor. This one is made from [material.use_name]."
 		set_fuel_colour(material.icon_colour)
-		set_fuel_type(material.use_name)
+		set_fuel_type(text_or_null(material.use_name))
 		// radioactivity / luminescence moved to components on /datum/material.
 		var/mat_rad = material_radioactivity(material)
 		var/mat_lum = material_luminescence(material)
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/fuel_assembly)
 	fuel_type = "     "
 
 /// Declared setup: prepare unshielded blitz, after the complete parent chain.
-/obj/item/fuel_assembly/blitz/unshielded/proc/prepare_unshielded_blitz()
+/obj/item/fuel_assembly/blitz/unshielded/proc/prepare_unshielded_blitz() as null
 	name = "unshielded blitz rod"
 	desc = "An extremely unstable, raw rod of compressed supermatter and phoron. This seems like a terrible idea."
 	set_fuel_colour("#FCE300")
@@ -123,11 +123,11 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 	op("pick_up", hand(), label("Pick up"), then(PROC_REF(unshielded_pick_up)))
 
 /// Old attackby.
-/obj/item/fuel_assembly/blitz/unshielded/proc/interaction_item(datum/act/op/A)
+/obj/item/fuel_assembly/blitz/unshielded/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
-	var/obj/item/stack/material/lead/M = I
-	if(istype(M))
+	if(istype(I, /obj/item/stack/material/lead))
+		var/obj/item/stack/material/lead/M = I
 		if(M.get_amount() > 5)
 			to_chat(user,span_notice("You add a lead shell to the blitz rod."))
 			consume(src, user)
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 
 
 /// Picking the unshielded rod up irradiates the holder.
-/obj/item/fuel_assembly/blitz/unshielded/proc/unshielded_pick_up(datum/act/op/A)
+/obj/item/fuel_assembly/blitz/unshielded/proc/unshielded_pick_up(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	pick_up_by_hand(user)
@@ -174,7 +174,7 @@ CAPABILITIES(/obj/item/fuel_assembly/blitz/unshielded)
 	name = "blitz rod"
 
 /// Declared setup: prepare shielded blitz, after the complete parent chain.
-/obj/item/fuel_assembly/blitz/shielded/proc/prepare_shielded_blitz()
+/obj/item/fuel_assembly/blitz/shielded/proc/prepare_shielded_blitz() as null
 	name = "blitz rod"
 	desc = "A highly unstable, and highly explosive supermatter and phoron fuel rod with a lead shell, created by someone of questionable sanity. This thing has to violate at least a few intergalactic regulations."
 	set_fuel_colour("#76888F")

@@ -11,7 +11,7 @@
 // previously showed inline previews now show a "(photo attached)" notice
 // instead. Wiring this up to TGUI assets is a follow-up.
 
-/datum/admins/proc/open_newscaster_panel()
+/datum/admins/proc/open_newscaster_panel() as null
 	if(!owner()?.mob)
 		return
 	if(!newscaster_panel)
@@ -64,7 +64,7 @@ CAPABILITIES(/datum/newscaster_panel)
 	op("submit_wanted", ui_act("submit_wanted", arg("end_param", schema_text(4096))), then(PROC_REF(ui_act_submit_wanted)))
 	op("cancel_wanted", ui_act("cancel_wanted"), then(PROC_REF(ui_act_cancel_wanted)))
 
-/datum/newscaster_panel/proc/pack_channel(datum/feed_channel/CHANNEL)
+/datum/newscaster_panel/proc/pack_channel(datum/feed_channel/CHANNEL) as /list /*returns: list(text = num|text)*/
 	if(!CHANNEL)
 		return null
 	return list(
@@ -76,7 +76,7 @@ CAPABILITIES(/datum/newscaster_panel)
 		"is_admin_channel" = !!CHANNEL.is_admin_channel,
 	)
 
-/datum/newscaster_panel/proc/pack_message(datum/feed_message/MSG)
+/datum/newscaster_panel/proc/pack_message(datum/feed_message/MSG) as /list /*returns: list(text = num|text)*/
 	if(!MSG)
 		return null
 	return list(
@@ -100,13 +100,13 @@ CAPABILITIES(/datum/newscaster_panel)
 	data["message"] = pack_message(holder.admincaster_feed_message)
 
 	// Channel listing for the screens that need it.
-	var/list/channels = list()
+	var/list/channels /*: list(list(text = num|text)) */ = list()
 	for(var/datum/feed_channel/CHANNEL in GLOB.news_network.network_channels)
 		channels += list(pack_channel(CHANNEL))
 	data["channels"] = channels
 
 	// Active channel's messages (screens 9, 12, 13).
-	var/list/channel_messages = list()
+	var/list/channel_messages /*: list(list(text = num|text)) */ = list()
 	if(holder.admincaster_feed_channel())
 		var/datum/feed_channel/active_channel = holder.admincaster_feed_channel()
 		for(var/datum/feed_message/MSG in active_channel.messages)
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/newscaster_panel)
 
 
 /// The answer to a question a button asked still counts (its window is still open and interactive for the one who answers).
-/datum/newscaster_panel/proc/request_usable(datum/request/R)
+/datum/newscaster_panel/proc/request_usable(datum/request/R) as num
 	return window_request_usable(src, R)
 
 /// The admin this refers to (a relation view: null once that is deleted).
@@ -137,163 +137,163 @@ CAPABILITIES(/datum/newscaster_panel)
 	return holder
 
 /// A panel whose admin is gone answers nothing (silently).
-/datum/newscaster_panel/proc/ui_gate(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (!!holder()) ? null : /datum/msg/req_silent
 
-/datum/newscaster_panel/proc/ui_act_set_screen(datum/act/op/A, screen_arg)
+/datum/newscaster_panel/proc/ui_act_set_screen(datum/act/op/A, screen_arg as text) as num
 	var/mob/user = A.actor
 	var/screen = "[screen_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_setScreen" = "[screen]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_refresh(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_refresh(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_refresh" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_close(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_close(datum/act/op/A) as num
 	SStgui.close_uis(src)
 	return TRUE
 
 // Main menu / channel actions.
 
-/datum/newscaster_panel/proc/ui_act_view_wanted(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_view_wanted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_view_wanted" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_create_channel(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_create_channel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_create_channel" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_view_channels(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_view_channels(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_view" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_create_story(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_create_story(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_create_feed_story" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_menu_wanted(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_menu_wanted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_wanted" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_menu_censor_story(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_menu_censor_story(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_censor_story" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_menu_censor_channel(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_menu_censor_channel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_menu_censor_channel" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_set_signature(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_signature(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_signature" = "1"))
 	return TRUE
 
 // Channel selection.
 
-/datum/newscaster_panel/proc/ui_act_show_channel(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_show_channel(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_show_channel" = "[ref]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_pick_censor_channel(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_pick_censor_channel(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_pick_censor_channel" = "[ref]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_pick_d_notice(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_pick_d_notice(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_pick_d_notice" = "[ref]"))
 	return TRUE
 // Channel create form.
 
-/datum/newscaster_panel/proc/ui_act_set_channel_name(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_channel_name(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_name" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_set_channel_lock(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_channel_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_lock" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_submit_new_channel(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_submit_new_channel(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_new_channel" = "1"))
 	return TRUE
 
 // Story create form.
 
-/datum/newscaster_panel/proc/ui_act_set_channel_receiving(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_channel_receiving(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_channel_receiving" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_set_new_message(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_new_message(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_new_message" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_submit_new_message(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_submit_new_message(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_new_message" = "1"))
 	return TRUE
 
 // Censorship.
 
-/datum/newscaster_panel/proc/ui_act_censor_channel_author(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_censor_channel_author(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_author" = "[ref]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_censor_story_body(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_censor_story_body(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_story_body" = "[ref]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_censor_story_author(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_censor_story_author(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_censor_channel_story_author" = "[ref]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_toggle_d_notice(datum/act/op/A, ref_arg)
+/datum/newscaster_panel/proc/ui_act_toggle_d_notice(datum/act/op/A, ref_arg as text) as num
 	var/mob/user = A.actor
 	var/ref = "[ref_arg]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_toggle_d_notice" = "[ref]"))
 	return TRUE
 // Wanted issue.
 
-/datum/newscaster_panel/proc/ui_act_set_wanted_name(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_wanted_name(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_wanted_name" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_set_wanted_desc(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_set_wanted_desc(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_set_wanted_desc" = "1"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_submit_wanted(datum/act/op/A, end_param)
+/datum/newscaster_panel/proc/ui_act_submit_wanted(datum/act/op/A, end_param as text) as num
 	var/mob/user = A.actor
 	var/end = "[end_param]"
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_submit_wanted" = "[end]"))
 	return TRUE
 
-/datum/newscaster_panel/proc/ui_act_cancel_wanted(datum/act/op/A)
+/datum/newscaster_panel/proc/ui_act_cancel_wanted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	holder()?.topic_internal(user, list("_src_" = "holder", "ac_cancel_wanted" = "1"))
 	return TRUE

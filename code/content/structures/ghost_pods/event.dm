@@ -1,4 +1,4 @@
-/obj/structure/ghost_pod/proc/reset_ghostpod()	//Makes the ghost pod usable again and re-adds it to the active ghost pod list if it is not on it.
+/obj/structure/ghost_pod/proc/reset_ghostpod() as null	//Makes the ghost pod usable again and re-adds it to the active ghost pod list if it is not on it.
 	registry_join(REGISTRY_GHOST_PODS, src)
 	set_used(FALSE)
 	set_busy(FALSE)
@@ -30,7 +30,7 @@
 
 	ask_maint_critter(M, "What type of predator do you want to play as?", "Maintpred Choice")
 
-/obj/structure/ghost_pod/ghost_activated/maintpred/spawn_maint_critter(mob/M, choice)
+/obj/structure/ghost_pod/ghost_activated/maintpred/spawn_maint_critter(mob/M, choice /*: path|text */)
 	var/mobtype = GLOB.maint_mob_pred_options[choice]
 	var/mob/living/simple_mob/newPred = new mobtype(get_turf(src))
 	open_pod()
@@ -121,7 +121,7 @@ DECLARE_REGISTRY(/obj/structure/ghost_pod/ghost_activated/maintpred/redgate, REG
 	return null
 
 /// Is the ghost's loaded species one it is whitelisted for?
-/proc/lurker_whitelisted(mob/observer/dead/user)
+/proc/lurker_whitelisted(mob/observer/dead/user) as num
 	READS_FROM() // the whitelist and preferences are not round state an op could watch
 	return !user.client || isnull(alien_whitelist_refusal(user.client, GLOB.all_species[user.client.prefs.read_preference(/datum/preference/choiced/species)]))
 

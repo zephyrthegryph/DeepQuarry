@@ -1,33 +1,33 @@
 /datum/contract/faction_agent
-	var/agent_faction
+	var/agent_faction //: text|null
 	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED as num
 	var/red_contract = FALSE as num
-	var/list/market_reservation_ids
+	var/list/market_reservation_ids //: list(text)
 	var/market_allowance = 0 as num
 	var/market_spend = 0 as num
 	/// A shipment contact exists only for this commission. Their signed ordinary
 	/// paper agreement is both their market credential and discoverable evidence.
 	var/contact_account_number = 0 as num
 	var/contact_name as text|null
-	var/contact_mode
+	var/contact_mode //: text|null
 	var/contact_share_percent = 0 as num
 	var/contact_sales_commission = 0 as num
 	var/contact_exposure = 0 as num
-	var/contact_evidence_id
+	var/contact_evidence_id //: text|null
 	var/contact_cooperated = FALSE as num
 	var/requires_contact = TRUE as num
 	var/minimum_contact_risk = 1 as num
 	var/required_endorsements = 0 as num
 	var/fieldwork_documents_issued = FALSE as num
-	var/operation_kind
-	var/approach
-	var/list/stakeholder_departments
-	var/list/contact_departments
+	var/operation_kind //: text|null
+	var/approach as text|null
+	var/list/stakeholder_departments //: list(text)
+	var/list/contact_departments //: list(text)
 	var/outcome_grade = CONTRACT_OUTCOME_UNRATED as text
 	var/outcome_score = 0 as num
 	var/outcome_finalized = FALSE as num
 	var/discovery_stage = AGENT_DISCOVERY_CLEAN as num
-	var/discovery_detail
+	var/discovery_detail //: text|null
 	var/failure_reputation_factor = CONTRACT_DEFAULT_FAILURE_REPUTATION_FACTOR as num
 	var/operation_reward_multiplier = 1 as num
 
@@ -38,7 +38,7 @@
 	contact_departments = list(DEPARTMENT_CARGO)
 
 // releases its market reservation.
-/datum/contract/faction_agent/on_destroy(force)
+/datum/contract/faction_agent/on_destroy(force as num)
 	SSsupply?.release_agent_contract_market(src)
 	..()
 
@@ -88,9 +88,9 @@
 	max_simultaneous = 128
 	var/required_agent_tier = FACTION_AGENT_TIER_ACCREDITED as num
 
-/datum/contract_definition/faction_agent/is_available(list/context)
+/datum/contract_definition/faction_agent/is_available(list/context /*: list(text = json|path|/datum) */)
 	var/account_number = context?["owner_account"]
-	var/faction_id = context?["agent_faction"]
+	var/faction_id = text_or_null(context?["agent_faction"])
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(account_number)
 	if(!record || record.faction_id != faction_id || record.tier < required_agent_tier)
 		return FALSE
@@ -106,10 +106,10 @@
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(contract.owner_account_number)
 	return accepting_account?.account_number == contract.owner_account_number && record?.faction_id == contract.agent_faction && record.tier >= required_agent_tier
 
-/datum/contract_definition/faction_agent/configure_contract(datum/contract/faction_agent/contract, list/context)
-	var/faction_id = context?["agent_faction"]
+/datum/contract_definition/faction_agent/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
+	var/faction_id = text_or_null(context?["agent_faction"])
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[faction_id]
-	contract.owner_account_number = context?["owner_account"]
+	contract.owner_account_number = num_or_null(context?["owner_account"])
 	contract.agent_faction = faction_id
 	contract.required_agent_tier = required_agent_tier
 	contract.issuer_faction = faction_id
@@ -143,11 +143,11 @@
 	required_agent_tier = FACTION_AGENT_TIER_CANDIDATE
 	offer_duration = 20 MINUTES
 
-/datum/contract_definition/faction_agent/vetting/is_available(list/context)
+/datum/contract_definition/faction_agent/vetting/is_available(list/context /*: list(text = json|path|/datum) */)
 	var/datum/faction_agent_record/record = GLOB.station_faction_relations.get_agent_record(context?["owner_account"])
 	return record?.faction_id == context?["agent_faction"] && record.tier == FACTION_AGENT_TIER_CANDIDATE
 
-/datum/contract_definition/faction_agent/vetting/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/vetting/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	contract.requires_contact = FALSE
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.agent_faction]
@@ -168,7 +168,7 @@
 	reward = 5000
 	required_agent_tier = FACTION_AGENT_TIER_TRUSTED
 
-/datum/contract_definition/faction_agent/red_exfiltration/configure_contract(datum/contract/faction_agent/contract, list/context)
+/datum/contract_definition/faction_agent/red_exfiltration/configure_contract(datum/contract/faction_agent/contract, list/context /*: list(text = json|path|/datum) */)
 	var/profile_id = agent_red_profile(context?["agent_faction"])
 	context["profile_id"] = profile_id
 	..()
@@ -184,9 +184,9 @@
 			continue
 		own_remove(contract, nameof(contract.requirements), requirement)
 	contract.configure_red_operation(profile_id)
-	var/list/brief = agent_red_brief(contract.agent_faction)
-	contract.title = brief["title"]
-	contract.description = brief["description"]
+	var/list/brief /*: list(text = text) */ = agent_red_brief(contract.agent_faction)
+	contract.title = text_or_null(brief["title"])
+	contract.description = text_or_null(brief["description"])
 
 /datum/contract/covert_market_investigation
 	var/suspect_account = 0 as num
@@ -208,8 +208,8 @@
 	offer_duration = 15 MINUTES
 	max_simultaneous = 16
 
-/datum/contract_definition/covert_market_investigation/configure_contract(datum/contract/covert_market_investigation/contract, list/context)
-	contract.suspect_account = context?["suspect_account"]
+/datum/contract_definition/covert_market_investigation/configure_contract(datum/contract/covert_market_investigation/contract, list/context /*: list(text = json|path|/datum) */)
+	contract.suspect_account = num_or_null(context?["suspect_account"])
 	contract.station_share = 0.25
 	contract.department_share = 0.5
 	contract.contributor_share = 0.25
@@ -225,7 +225,7 @@
 	audits.require_value("suspect_account", context?["suspect_account"])
 	contract.add_requirement(audits)
 
-/proc/agent_target_profile(faction_id)
+/proc/agent_target_profile(faction_id as text) as text
 	switch(faction_id)
 		if(REPUTATION_FACTION_NANOTRASEN)
 			return "general_manufactured"
@@ -241,7 +241,7 @@
 			return "engineering_goods"
 	return "general_manufactured"
 
-/proc/agent_target_profile_name(profile_id)
+/proc/agent_target_profile_name(profile_id) as text
 	switch(profile_id)
 		if("materials")
 			return "Materials"

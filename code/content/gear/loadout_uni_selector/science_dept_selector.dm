@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/science_dept_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"TG&C jumpsuit"=VARIANT(/obj/item/clothing/under/rank/neo_science),
 		"TG&C jumpskirt"=VARIANT(/obj/item/clothing/under/rank/neo_science_skirt),
 		"TG&C utility"=VARIANT(/obj/item/clothing/under/rank/neo_util_sci),

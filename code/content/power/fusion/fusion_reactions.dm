@@ -10,14 +10,14 @@ CAPABILITIES(/transformation/fusion)
 	transformation(medium = MEDIUM_FIELD, regime = REGIME_FUSION, min_level = 1, min_heat = 100)
 
 /// The special step of a reaction; true aborts the field's current reaction.
-/transformation/fusion/proc/handle_reaction_special(obj/effect/fusion_em_field/holder)
+/transformation/fusion/proc/handle_reaction_special(obj/effect/fusion_em_field/holder) as num
 	return 0
 
 /// Reactant => reactant => rule, both ways round (the table is symmetric; a pair two rules name answers the later one). Built on first use.
-GLOBAL_LIST(fusion_reactions)
+GLOBAL_LIST(fusion_reactions) //: list(text = list(text = /datum/xform))
 
 /// The fusion rule for a pair of reactants in either order, or null.
-/proc/get_fusion_reaction(p_react, s_react, m_energy) as /datum/xform
+/proc/get_fusion_reaction(p_react as text, s_react as text, m_energy) as /datum/xform
 	if(!GLOB.fusion_reactions)
 		var/list/table = list()
 		for(var/datum/xform/rule as anything in xform_rules_in(MEDIUM_FIELD, REGIME_FUSION))
@@ -135,7 +135,7 @@ CAPABILITIES(/transformation/fusion/phoron_supermatter)
 				var/mob/living/carbon/human/H = mob
 				H.status_adjust(STAT_HALLUCINATING, rand(100,150))
 
-	for(var/obj/machinery/fusion_fuel_injector/I in range(world.view, origin))
+	for(var/obj/machinery/fusion_fuel_injector/I in exterior_range(world.view, origin))
 		if(I.cur_assembly && I.cur_assembly.fuel_type == REAGENT_ID_SUPERMATTER)
 			explosion(get_turf(I), 1, 2, 3)
 			after(null, 0.5 SECONDS, GLOBAL_PROC_REF(destroyed), with = list(I))

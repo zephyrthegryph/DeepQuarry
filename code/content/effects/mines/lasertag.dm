@@ -2,7 +2,7 @@
 
 /obj/effect/mine/lasertag
 	mineitemtype = /obj/item/mine/lasertag
-	var/beam_types = list(/obj/item/projectile/bullet/foam_dart_riot) // you fool, you baffoon, you used these, you absolute ignoramous, why did you not read this!
+	var/beam_types = list(/obj/item/projectile/bullet/foam_dart_riot) /* you fool, you baffoon, you used these, you absolute ignoramous, why did you not read this! */ //: list(path /obj/item/projectile)
 	var/spread_range = 3 as num
 
 /obj/effect/mine/lasertag/explode(mob/living/M)

@@ -1,14 +1,14 @@
 // This code allows for airlocks to be controlled externally by setting an id_tag and comm frequency (disables ID access)
 /obj/machinery/door/airlock
 	var/id_tag as text|null
-	var/frequency
-	var/list/shockedby
+	var/frequency as num|null
+	var/list/shockedby //: list(text)
 	var/datum/radio_frequency/radio_connection
 	/// The command the door is currently attempting to complete; command_step() retries it every second while set (airlock.dm declares the every()).
-	var/cur_command
+	var/cur_command //: text|null
 
 
-/obj/machinery/door/airlock/proc/command_step(datum/act/A)
+/obj/machinery/door/airlock/proc/command_step(datum/act/A) as null
 	if (power_systems_on())
 		execute_current_command()
 
@@ -26,13 +26,13 @@
 
 /// A command from the controller that holds this door by relation (the radio commands' set: "open", "secure_close", "lock", ...): the
 /// door works on it until it is done, as for a radio command, without the radio.
-/obj/machinery/door/airlock/proc/airlock_command(command)
+/obj/machinery/door/airlock/proc/airlock_command(command as text) as null
 	if(!command || !power_systems_on())
 		return
 	set_cur_command(command)
 	execute_current_command()
 
-/obj/machinery/door/airlock/proc/execute_current_command()
+/obj/machinery/door/airlock/proc/execute_current_command() as null
 	if(operating)
 		return //emagged or busy doing something else
 
@@ -44,7 +44,7 @@
 
 	do_command(cur_command)
 
-/obj/machinery/door/airlock/proc/check_completion(do_lock, delayed_status)
+/obj/machinery/door/airlock/proc/check_completion(do_lock as num, delayed_status as num) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	// The command's own swing finishes this same moment (its last frame and this check are due together, and
@@ -58,7 +58,7 @@
 	if(command_completed(cur_command))
 		set_cur_command(null)
 
-/obj/machinery/door/airlock/proc/do_command(command)
+/obj/machinery/door/airlock/proc/do_command(command as text) as null
 	switch(command)
 		if("open")
 			open()
@@ -88,13 +88,13 @@
 		if("update")
 			check_completion(delayed_status = TRUE)
 
-/obj/machinery/door/airlock/proc/do_secure_open()
+/obj/machinery/door/airlock/proc/do_secure_open() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	open()
 	after(src, anim_length_before_density + anim_length_before_finalize, PROC_REF(check_completion), with = list(TRUE))
 
-/obj/machinery/door/airlock/proc/command_completed(command)
+/obj/machinery/door/airlock/proc/command_completed(command as text) as num
 	switch(command)
 		if("open")
 			return (!density)
@@ -120,7 +120,7 @@
 	return 1	//Unknown command. Just assume it's completed.
 
 
-/obj/machinery/door/airlock/proc/set_frequency(new_frequency)
+/obj/machinery/door/airlock/proc/set_frequency(new_frequency as num) as null
 	rel_clear(src, nameof(radio_connection))
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// A hand on the sensor asks the controller to cycle.
-/obj/machinery/airlock_sensor/proc/cycle_asked(datum/act/op/A)
+/obj/machinery/airlock_sensor/proc/cycle_asked(datum/act/op/A) as num
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO //radio signal
 	signal.data["tag"] = master_tag
@@ -180,27 +180,27 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 
 /// Waits for the air: one gas watch on the mixture here, woken only when the reading (to a tenth of a kilopascal) would be new, so a change that leaves
 /// it identical cannot affect a controller or the icon.
-/obj/machinery/airlock_sensor/proc/register_gas_dependencies()
+/obj/machinery/airlock_sensor/proc/register_gas_dependencies() as null
 	gas_watch_arm(src)
 
-/obj/machinery/airlock_sensor/proc/pressure_heard(list/observation, observation_index)
+/obj/machinery/airlock_sensor/proc/pressure_heard(list/observation, observation_index) as null
 	if(gas_wake_condition())
 		SSmachines.note_gas_woken()
 		STATE_SET(src, machinery_misc, gas_dependency_wake_count, STATE_PEEK(src, machinery_misc, gas_dependency_wake_count) + 1)
 		wake_from_gas()
 
-/obj/machinery/airlock_sensor/proc/gas_wake_condition()
+/obj/machinery/airlock_sensor/proc/gas_wake_condition() as num
 	var/datum/gas_mixture/environment = return_air()
 	return on && environment && round(environment.return_pressure(), 0.1) != previousPressure
 
-/obj/machinery/airlock_sensor/proc/unregister_gas_dependencies()
+/obj/machinery/airlock_sensor/proc/unregister_gas_dependencies() as null
 	var/datum/cap_data/gas_watch/data = gas_watch_data(src)
 	if(data)
 		rel_clear(data, nameof(data.watch))
 		data.armed_id = null
 
 /// The reading changed: it is read and sent, and the sensor waits again.
-/obj/machinery/airlock_sensor/proc/wake_from_gas()
+/obj/machinery/airlock_sensor/proc/wake_from_gas() as null
 	unregister_gas_dependencies()
 	sample_pressure()
 
@@ -211,7 +211,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 
 /// Reads the pressure here: a reading that differs from the last (to a tenth of a kilopascal) is kept, and below 80% of an
 /// atmosphere the sensor shows its alert.
-/obj/machinery/airlock_sensor/proc/sample_pressure()
+/obj/machinery/airlock_sensor/proc/sample_pressure() as null
 	if(!on)
 		unregister_gas_dependencies()
 		return
@@ -232,15 +232,15 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 	if(panel_open == 1)
 		look.state("airlock_sensor_open")
 
-/obj/machinery/airlock_sensor/proc/appearance_mode()
+/obj/machinery/airlock_sensor/proc/appearance_mode() as text
 	return alert ? "alert" : "standby"
 
-/obj/machinery/airlock_sensor/proc/set_frequency(new_frequency)
+/obj/machinery/airlock_sensor/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_AIRLOCK))
 
-/obj/machinery/airlock_sensor/examine(mob/user, infix, suffix)
+/obj/machinery/airlock_sensor/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(in_range(src, user))
 		. += "It has a master tag of \"[master_tag]\"."
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/machinery/airlock_sensor)
 		if(panel_open)
 			. += "It's panel is open."
 
-/obj/machinery/airlock_sensor/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/airlock_sensor/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 /obj/machinery/airlock_sensor/airlock_interior
@@ -303,11 +303,11 @@ CAPABILITIES(/obj/machinery/access_button)
 	ref_one(nameof(radio_connection), /datum/radio_frequency)
 
 /// Whoever has access presses it.
-/obj/machinery/access_button/proc/button_allows(datum/act/op/A)
+/obj/machinery/access_button/proc/button_allows(datum/act/op/A) /*returns: path*/
 	return (allowed(A.actor)) ? null : MSG(access_button/denied)
 
 /// The press: its signal goes to the controller.
-/obj/machinery/access_button/proc/pressed(datum/act/op/A)
+/obj/machinery/access_button/proc/pressed(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	if(radio_connection())
 		var/datum/signal/signal = new
@@ -320,7 +320,7 @@ CAPABILITIES(/obj/machinery/access_button)
 	return OP_OK
 
 /// The button blinks, pressed or refused.
-/obj/machinery/access_button/proc/flash_cycle(datum/act/A)
+/obj/machinery/access_button/proc/flash_cycle(datum/act/A) as num
 	flick("access_button_cycle", src)
 	return OP_OK
 
@@ -331,7 +331,7 @@ CAPABILITIES(/obj/machinery/access_button)
 	if(panel_open == 1)
 		look.state("access_button_open")
 
-/obj/machinery/access_button/examine(mob/user, infix, suffix)
+/obj/machinery/access_button/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	if(in_range(src, user))
 		. += "It has a master tag of \"[master_tag]\"."
@@ -340,10 +340,10 @@ CAPABILITIES(/obj/machinery/access_button)
 		if(panel_open)
 			. += "It's panel is open."
 
-/obj/machinery/access_button/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/access_button/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
-/obj/machinery/access_button/proc/set_frequency(new_frequency)
+/obj/machinery/access_button/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	rel_set(src, nameof(radio_connection), SSradio.add_object(src, frequency, RADIO_AIRLOCK))

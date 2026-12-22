@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/grenade/supermatter)
 	if(implode_at)
 		look.overlay(image(icon = 'icons/rust.dmi', icon_state = "emfield_s1"))
 
-/obj/item/grenade/supermatter/proc/pull_step(datum/act/A)
+/obj/item/grenade/supermatter/proc/pull_step(datum/act/A) as null
 	if(!isturf(loc))
 		if(ismob(loc))
 			var/mob/M = loc
@@ -32,6 +32,6 @@ CAPABILITIES(/obj/item/grenade/supermatter)
 	supermatter_pull(src, world.view, STAGE_THREE)
 
 /// after() callback from detonate(): the pull ends in the implosion.
-/obj/item/grenade/supermatter/proc/implode()
+/obj/item/grenade/supermatter/proc/implode() as null
 	explosion(loc, 1, 3, 5, 4)
 	spent(src)

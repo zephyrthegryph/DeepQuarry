@@ -32,7 +32,7 @@ SYSTEM_DEF(ticker)
 	var/tipped = FALSE as num //Did we broadcast the tip of the day yet?
 
 	/// The stage setup() is in, and when it began (setup_stage()).
-	var/setup_stage_name
+	var/setup_stage_name as text|null
 	var/setup_stage_at = 0 as num
 
 	var/timeLeft as num|null //pregame timer
@@ -46,18 +46,18 @@ SYSTEM_DEF(ticker)
 	/// Num of ready admins, used for pregame stats on statpanel (only viewable by admins)
 	var/total_admins_ready = 0 as num
 
-	var/list/queued_players = list() //used for join queues when the server exceeds the hard population cap
+	var/list/queued_players = list() /* used for join queues when the server exceeds the hard population cap */ //: list(/mob/new_player)
 
 
 	var/roundend_check_paused = FALSE as num
 
 	var/round_start_time = 0 as num
 	/// The /datum/round_start_call rows OnRoundstart() queued before the round began.
-	var/list/round_start_events
+	var/list/round_start_events //: list(/datum/round_start_call)
 	var/end_state = "undefined" as text
 
 	/// People who have been commended and will receive a heart
-	var/list/hearts
+	var/list/hearts //: list(text|num|/datum)
 
 
 
@@ -67,7 +67,7 @@ SYSTEM_DEF(ticker)
 	/// Track where we are ending game/round
 	var/end_game_state = END_GAME_NOT_OVER as num
 	/// Time remaining until restart in desiseconds
-	var/restart_timeleft
+	var/restart_timeleft as num|null
 	/// world.time of last restart warning.
 	var/last_restart_notify = 0 as num
 
@@ -75,7 +75,7 @@ SYSTEM_DEF(ticker)
 /datum/system/ticker/var/tmp/reboot_countdown_left = 0 as num
 
 /// Sets the time left and arms (or, at zero, cancels) the countdown's next announcement.
-/datum/system/ticker/proc/set_reboot_countdown_left(value as num)
+/datum/system/ticker/proc/set_reboot_countdown_left(value as num) as null
 	reboot_countdown_left = value
 	tracked_changed(src, nameof(reboot_countdown_left))
 	if(value > 0)
@@ -89,26 +89,26 @@ SYSTEM_DEF(ticker)
 	// Populate the existing caches before opening admission. Match the
 	// exclusions in check_chem_conditions() for generated strains.
 	var/started = TICK_USAGE_REAL
-	var/list/triggers = affliction_triggers_registry()
+	var/list/triggers /*: list(/datum/affliction_trigger) */ = affliction_triggers_registry()
 	var/list/effects = GLOBAL_TABLE_GET(medical_effect_registry)
 	var/registry_ms = TICK_DELTA_TO_MS(TICK_USAGE_REAL - started)
 	var/prototypes = 0
-	for(var/T in subtypesof(/datum/affliction))
+	for(var/T /*: path /datum/affliction */ in subtypesof(/datum/affliction))
 		if(!ispath(T, /datum/affliction/contagion))
 			proto_of(T)
 			prototypes++
 	log_world("LIFE_PREP: [length(triggers)] triggers and [length(effects)] effects in [round(registry_ms, 0.1)] ms, [prototypes] prototypes in [round(TICK_DELTA_TO_MS(TICK_USAGE_REAL - started) - registry_ms, 0.1)] ms")
-	COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
+	COOLDOWN_START(src, start_at, (CONFIG_GET_NUMBER(lobby_countdown) * 10))
 
 /// The round state machine runs every `wait` (phase K).
 /datum/system/ticker/reactions()
 	. = ..()
 	. += work_every(1 SECOND, PROC_REF(round_step), when_proc = PROC_REF(work_ready), phase = KERNEL_PHASE_K, lane = LANE_SIMULATION)
 
-/datum/system/ticker/proc/round_step(dt)
+/datum/system/ticker/proc/round_step(dt as num) as null
 	switch(current_state)
 		if(GAME_STATE_STARTUP)
-			COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
+			COOLDOWN_START(src, start_at, (CONFIG_GET_NUMBER(lobby_countdown) * 10))
 			for(var/client/C in GLOB.clients)
 				window_flash(C, ignorepref = TRUE) //let them know lobby has opened up.
 			to_chat(world, span_boldnotice("Welcome to [station_name()]!"))
@@ -158,7 +158,7 @@ SYSTEM_DEF(ticker)
 				//setup failed
 				set_current_state(GAME_STATE_STARTUP)
 				SSadmin_verbs.refresh_round_verbs()
-				COOLDOWN_START(src, start_at, (CONFIG_GET(number/lobby_countdown) * 10))
+				COOLDOWN_START(src, start_at, (CONFIG_GET_NUMBER(lobby_countdown) * 10))
 				timeLeft = null
 				Kernel.SetRunLevel(RUNLEVEL_LOBBY)
 
@@ -205,7 +205,7 @@ SYSTEM_DEF(ticker)
 				to_chat(world, span_boldannounce("Restarting in [round(restart_timeleft/600, 1)] minute\s."))
 				STAMP(src, last_restart_notify, CLOCK_WORLD)
 
-/datum/system/ticker/proc/setup()
+/datum/system/ticker/proc/setup() as num
 	to_chat(world, span_boldannounce("Starting game..."))
 	var/init_start = world.timeofday
 #ifdef BENCHMARK
@@ -282,13 +282,13 @@ SYSTEM_DEF(ticker)
 
 /// The stage of setup() that begins now (null: setup is over): the one before it is closed and its real time logged, so a round start that holds the
 /// server (82 s on 2026-11-13, most of it five logins of one player) names where. Real time, not tick usage: a stage can run over several ticks.
-/datum/system/ticker/proc/setup_stage(stage)
+/datum/system/ticker/proc/setup_stage(stage as text) as null
 	if(setup_stage_name)
 		log_world("ROUND_SETUP: [setup_stage_name] took [round((REALTIMEOFDAY - setup_stage_at) / 10, 0.1)] s")
 	setup_stage_name = stage
 	setup_stage_at = REALTIMEOFDAY
 
-/datum/system/ticker/proc/PostSetup()
+/datum/system/ticker/proc/PostSetup() as null
 	mode.post_setup()
 	// TODO
 
@@ -311,7 +311,7 @@ SYSTEM_DEF(ticker)
 //These callbacks will fire after roundstart key transfer
 /// Runs `handler` at the start of the round, as after(owner, delay, handler, with = with) does from then on: a PROC_REF on `owner`, or a
 /// GLOBAL_PROC_REF (owner null) called with `with`. Already started: it is scheduled at once.
-/datum/system/ticker/proc/OnRoundstart(datum/owner, handler, list/with = null, delay = 0 as num)
+/datum/system/ticker/proc/OnRoundstart(datum/owner, handler /*: /proc|text */, list/with /*: list(num) */ = null, delay = 0 as num) as null
 	PROC_SLOT(handler)
 	var/datum/round_start_call/row = new(owner, handler, with, delay)
 	if(!HasRoundStarted())
@@ -319,7 +319,7 @@ SYSTEM_DEF(ticker)
 	else
 		round_start_fire(row)
 
-/datum/system/ticker/proc/round_start_fire(datum/round_start_call/row)
+/datum/system/ticker/proc/round_start_fire(datum/round_start_call/row) as null
 	var/datum/owner = row.owner
 	if(row.owned && !owner)
 		return
@@ -330,14 +330,14 @@ SYSTEM_DEF(ticker)
 	var/datum/owner
 	/// TRUE when the call was given an owner: a gone owner drops it.
 	var/owned = FALSE as num
-	var/handler
-	var/list/with
+	var/handler //: text|/proc|null
+	var/list/with //: list(/datum|text|path|num|list(json))
 	var/delay = 0 as num
 
 CAPABILITIES(/datum/round_start_call)
 	ref_one(nameof(owner))
 
-/datum/round_start_call/New(datum/owner, handler, list/with, delay = 0 as num)
+/datum/round_start_call/New(datum/owner, handler /*: /proc|text */, list/with /*: list(/datum|text|path|num|list(json)) */, delay = 0 as num)
 	PROC_SLOT(handler)
 	owned = !isnull(owner)
 	if(owner)
@@ -371,7 +371,7 @@ CAPABILITIES(/datum/round_start_call)
 	return 1
 
 // Called during GAME_STATE_FINISHED (RUNLEVEL_POSTGAME)
-/datum/system/ticker/proc/post_game_tick()
+/datum/system/ticker/proc/post_game_tick() as null
 	switch(end_game_state)
 		if(END_GAME_READY_TO_END)
 			callHook("roundend") // TODO, remove all hooks that use this in favor of global signal
@@ -392,7 +392,7 @@ CAPABILITIES(/datum/round_start_call)
 			end_game_state = END_GAME_ENDING
 			return
 
-/datum/system/ticker/proc/create_characters()
+/datum/system/ticker/proc/create_characters() as null
 	for(var/mob/new_player/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player && player.ready && player.mind?.assigned_role)
 			var/datum/job/J = SSjob.get_job(player.mind.assigned_role)
@@ -400,7 +400,7 @@ CAPABILITIES(/datum/round_start_call)
 			// Ask their new_player mob to spawn them
 			if(!player.spawn_checks_vr(player.mind.assigned_role))
 				var/datum/job/job_datum = SSjob.get_job(J.title)
-				job_datum.current_positions--
+				job_datum.set_current_positions(job_datum.current_positions - 1)
 				player.mind.set_assigned_role(null)
 				continue
 
@@ -423,13 +423,13 @@ CAPABILITIES(/datum/round_start_call)
 				GLOB.data_core.manifest_inject(new_char)
 		CHECK_TICK
 
-/datum/system/ticker/proc/collect_minds()
+/datum/system/ticker/proc/collect_minds() as null
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player.mind)
 			rel_add(src, nameof(minds), player.mind)
 		CHECK_TICK
 
-/datum/system/ticker/proc/equip_characters()
+/datum/system/ticker/proc/equip_characters() as null
 	var/captainless=1
 	for(var/mob/living/carbon/human/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(player && player.mind && player.mind.assigned_role)
@@ -455,19 +455,19 @@ CAPABILITIES(/datum/round_start_call)
 				to_chat(M, span_notice("Site Management is not forced on anyone."))
 
 ///Whether the game has started, including roundend.
-/datum/system/ticker/proc/HasRoundStarted()
+/datum/system/ticker/proc/HasRoundStarted() as num
 	return current_state >= GAME_STATE_PLAYING
 
 ///Whether the game is currently in progress, excluding roundend
-/datum/system/ticker/proc/IsRoundInProgress()
+/datum/system/ticker/proc/IsRoundInProgress() as num
 	return current_state == GAME_STATE_PLAYING
 
 ///Whether the game is currently in progress, excluding roundend
-/datum/system/ticker/proc/IsPostgame()
+/datum/system/ticker/proc/IsPostgame() as num
 	return current_state == GAME_STATE_FINISHED
 
 /// Puts the Master's run level back where the round state says it is (a recreated Master starts at the lobby's).
-/datum/system/ticker/proc/restore_runlevel()
+/datum/system/ticker/proc/restore_runlevel() as null
 	if (Kernel)
 		switch (current_state)
 			if(GAME_STATE_SETTING_UP)
@@ -477,7 +477,7 @@ CAPABILITIES(/datum/round_start_call)
 			if(GAME_STATE_FINISHED)
 				Kernel.SetRunLevel(RUNLEVEL_POSTGAME)
 
-/datum/system/ticker/proc/Reboot(reason, end_string, delay, client/admin)
+/datum/system/ticker/proc/Reboot(reason as text, end_string as text, delay as num, client/admin) as null
 	if(admin && !admin_require(admin, R_SERVER, "ticker.reboot"))
 		return
 
@@ -500,7 +500,7 @@ CAPABILITIES(/datum/round_start_call)
 	return min(60 SECONDS, reboot_countdown_left)
 
 /// One countdown step (re-armed by set_reboot_countdown_left() while time is left).
-/datum/system/ticker/proc/announce_countdown()
+/datum/system/ticker/proc/announce_countdown() as null
 	var/remaining_time = reboot_countdown_left - reboot_countdown_delay()
 	if(remaining_time > 0)
 		set_reboot_countdown_left(remaining_time)
@@ -511,7 +511,7 @@ CAPABILITIES(/datum/round_start_call)
 	if(!delay_end)
 		to_chat(world, span_boldannounce("Rebooting World."))
 
-/datum/system/ticker/proc/reboot_callback(reason, end_string as text)
+/datum/system/ticker/proc/reboot_callback(reason as text, end_string as text) as null
 	if(end_string)
 		end_state = end_string
 
@@ -539,7 +539,7 @@ CAPABILITIES(/datum/round_start_call)
  * This proc will trigger a reboot if the delay is 'toggled off'.
  * Use with care.
  */
-/datum/system/ticker/proc/toggle_delay()
+/datum/system/ticker/proc/toggle_delay() as null
 	delay_end = !delay_end
 
 	set_reboot_countdown_left(0)

@@ -1,5 +1,5 @@
 /// Resolve the surviving tile at cleanup time: the dismantled wall's handle is intentionally dead.
-/proc/interim_restore_wall_floor(x_coord, y_coord, z_coord, floor_type)
+/proc/interim_restore_wall_floor(x_coord, y_coord, z_coord, floor_type /*: path */) as /turf
 	var/turf/tile = locate(x_coord, y_coord, z_coord)
 	if(!tile)
 		CRASH("wall dismantle cleanup could not resolve its saved tile")

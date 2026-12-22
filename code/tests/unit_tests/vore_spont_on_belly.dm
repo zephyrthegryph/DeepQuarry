@@ -40,7 +40,7 @@
 	TEST_ASSERT_EQUAL(json_encode(vore_spont_sides(H, "Crop")), json_encode(list("front", "left")), "the other belly keeps its sides")
 	qdel(panel)
 
-/proc/vore_spont_test_belly(mob/living/M, belly_name)
+/proc/vore_spont_test_belly(mob/living/M, belly_name as text) as /obj/belly
 	for(var/obj/belly/B as anything in M.vore_organs)
 		if(B.name == belly_name)
 			return B

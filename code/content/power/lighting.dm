@@ -6,12 +6,12 @@
 #define LIGHT_BULB_TEMPERATURE 400 //K - used value for a 60W bulb
 #define LIGHT_EMERGENCY_POWER_USE 0.2 //How much power emergency lights will consume per tick
 
-DECLARE_SHARED_CACHE(light_type_instance, GLOBAL_PROC_REF(build_light_type_instance), SC_NEVER)
+DECLARE_SHARED_CACHE(light_type_instance, GLOBAL_PROC_REF(build_light_type_instance), SC_NEVER) //: list(path = /obj/item/light)
 
-/proc/build_light_type_instance(light_type)
+/proc/build_light_type_instance(light_type /*: path /obj/item/light */) as /obj/item/light
 	return new light_type
 
-/proc/get_light_type_instance(light_type)
+/proc/get_light_type_instance(light_type /*: path */) as /obj/item/light
 	return CACHED(light_type_instance, light_type)
 
 // the standard tube light fixture
@@ -48,20 +48,20 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	/// bulb() makes it real, the first time something takes it, swaps it or needs the item.
 	var/stock_bulb = FALSE as num
 	/// The charge of a stock emergency cell held as data, or null for none: emergency_cell() makes it real, the first time its charge is used.
-	var/stock_cell_charge = null
+	var/stock_cell_charge as num|null
 	on = 0					// 1 if on, 0 if off
 	var/brightness_range as num|null
 	var/brightness_power as num|null
-	var/brightness_color
+	var/brightness_color as text|null
 	/// LIGHT_OK, _EMPTY, _BURNED or _BROKEN.
 	var/status = LIGHT_OK as num
 	/// flicker(): flicks still to go, the flicker colour, and the colours to restore at the end.
 	var/tmp/flicks_left = 0 as num
-	var/tmp/flicker_color
-	var/tmp/flicker_original_color
-	var/tmp/flicker_original_color_ns
-	var/light_type = /obj/item/light/tube		// the type of light item
-	var/construct_type = /obj/machinery/light_construct
+	var/tmp/flicker_color as text|null
+	var/tmp/flicker_original_color as text|null
+	var/tmp/flicker_original_color_ns as text|null
+	var/light_type = /obj/item/light/tube /* the type of light item */ //: path|null
+	var/construct_type = /obj/machinery/light_construct //: path|null
 	/// How many times it was switched on: the odds of the bulb burning out.
 	var/switchcount = 0 as num
 	var/rigged = 0 as num				// true if rigged to explode
@@ -82,7 +82,7 @@ MSG_DEF_SELF(light/wrong_kind, "This type of light requires another kind.")
 	var/nightshift_allowed = TRUE as num
 	var/brightness_range_ns as num|null
 	var/brightness_power_ns as num|null
-	var/brightness_color_ns
+	var/brightness_color_ns as text|null
 	var/overlay_color = LIGHT_COLOR_INCANDESCENT_TUBE as text
 	var/flickering = FALSE as num
 	/// TRUE: the lit glow is drawn on the lighting-above plane, over every mob (an overhead lamp, which hangs above heads). FALSE: it is
@@ -124,26 +124,26 @@ CAPABILITIES(/obj/machinery/light)
 	setup(PROC_REF(start_up_fixture), mapload = TRUE)
 
 /// The area's night shift reaches a fixture through its area (the area's stat is fed by its APC); a fixture that does not allow it ignores it.
-/obj/machinery/light/proc/wants_nightshift(datum/act/A)
+/obj/machinery/light/proc/wants_nightshift(datum/act/A) as num
 	return nightshift_allowed && power_area?.lights_nightshift
 
 /// The area's APC switched emergency lighting off.
-/obj/machinery/light/proc/emergency_switched_off(datum/act/A)
+/obj/machinery/light/proc/emergency_switched_off(datum/act/A) as num
 	return !!power_area?.lights_emergency_off
 
 /// The area's night shift or emergency lighting changed: the fixture redraws its light.
-/obj/machinery/light/proc/area_lighting_changed(datum/act/A)
+/obj/machinery/light/proc/area_lighting_changed(datum/act/A) as null
 	if(QDELETED(src))
 		return
 	refresh_light(FALSE)
 
 /// A bulb that is not whole switches the fixture off (also for a status written by someone else, at the next drain).
-/obj/machinery/light/proc/status_changed(datum/act/A)
+/obj/machinery/light/proc/status_changed(datum/act/A) as null
 	if(status != LIGHT_OK)
 		set_on(FALSE)
 
 /// The fixture's bulb state, and the light off at once when the bulb is not whole.
-/obj/machinery/light/proc/set_bulb_status(value)
+/obj/machinery/light/proc/set_bulb_status(value as num) as null
 	set_status(value)
 	if(status != LIGHT_OK)
 		set_on(FALSE)
@@ -216,7 +216,7 @@ CAPABILITIES(/obj/machinery/light)
 
 /// The fixture is lit by its emergency cell: off the grid and in emergency mode (refresh_light() ends the mode when the cell runs out). Its draw shows the lit
 /// tube in the emergency colour then.
-/obj/machinery/light/proc/emergency_lit()
+/obj/machinery/light/proc/emergency_lit() as num
 	return !on && emergency_mode
 
 /// The fixture's picture: the bulb's state, and the glow of a lit tube.
@@ -261,7 +261,7 @@ CAPABILITIES(/obj/machinery/light)
 
 /// The lit glow over the sprite, tinted by the light's colour. An overhead lamp draws it on the lighting-above plane; any other fixture draws it on
 /// its own plane at its own layer, so a mob standing in front of the fixture (a large one reaching over it) covers it like the fixture.
-/obj/machinery/light/proc/light_overlay(do_color = TRUE, provided_state = null, state_base = null, tint = null)
+/obj/machinery/light/proc/light_overlay(do_color = TRUE as num, provided_state = null as text, state_base = null as text, tint = null as text) as /image
 	var/image/overlay_layer
 	if(provided_state)
 		overlay_layer = image(icon, "[provided_state]-overlay")
@@ -276,11 +276,11 @@ CAPABILITIES(/obj/machinery/light)
 
 /// The glow's emissive copy, for a fixture whose glow shares its plane with the mobs: it lets the glow through the dark, and the emissive blocker of
 /// a mob in front of the fixture stops it, as a mob's own glow is stopped by nothing under it.
-/obj/machinery/light/proc/light_emissive(provided_state = null, state_base = null)
+/obj/machinery/light/proc/light_emissive(provided_state = null as text, state_base = null as text) as /mutable_appearance
 	return emissive_appearance(icon, "[provided_state || state_base || base_state]-overlay")
 
 /// Within two tiles the fixture says what is in it.
-/obj/machinery/light/proc/examine_status(datum/act/op/A)
+/obj/machinery/light/proc/examine_status(datum/act/op/A) as text
 	var/fitting = get_fitting_name()
 	switch(status)
 		if(LIGHT_OK)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/machinery/light)
 	return null
 
 /// What the emergency cell holds, counting the drain that has not been settled yet.
-/obj/machinery/light/proc/examine_charge(datum/act/op/A)
+/obj/machinery/light/proc/examine_charge(datum/act/op/A) as text
 	if(!has_cell())
 		return null
 	var/charge = cell ? cell.charge : stock_cell_charge
@@ -305,19 +305,19 @@ CAPABILITIES(/obj/machinery/light)
 
 // ---- alerts ----
 
-/obj/machinery/light/proc/set_alert_atmos()
+/obj/machinery/light/proc/set_alert_atmos() as null
 	if(!shows_alerts)
 		return
 	set_current_alert("atmos")
 	refresh_light(FALSE)
 
-/obj/machinery/light/proc/set_alert_fire()
+/obj/machinery/light/proc/set_alert_fire() as null
 	if(!shows_alerts)
 		return
 	set_current_alert("fire")
 	refresh_light(FALSE)
 
-/obj/machinery/light/proc/reset_alert()
+/obj/machinery/light/proc/reset_alert() as null
 	if(!shows_alerts)
 		return
 
@@ -326,7 +326,7 @@ CAPABILITIES(/obj/machinery/light)
 	set_current_alert(null)
 	refresh_light(FALSE)
 
-/obj/machinery/light/proc/set_alert_engineering()
+/obj/machinery/light/proc/set_alert_engineering() as null
 	if(!shows_alerts)
 		return
 	set_current_alert("eng")
@@ -336,7 +336,7 @@ CAPABILITIES(/obj/machinery/light)
 
 /// Works out what the fixture gives now (its bulb, the night shift, an alert, its cell) and sets it. `trigger`: a change of light may burn the bulb
 /// out or set off a rigged one (the callers that merely follow an area or a flicker pass FALSE).
-/obj/machinery/light/proc/refresh_light(trigger = 1)
+/obj/machinery/light/proc/refresh_light(trigger = 1 as num) as null
 	if(!on)
 		needsound = TRUE // Play sound next time we turn on
 	else if(needsound)
@@ -395,7 +395,7 @@ CAPABILITIES(/obj/machinery/light)
 		update_active_power_usage((glow_of(src).range * glow_of(src).power) * LIGHTING_POWER_FACTOR)
 
 /// A simple mob's (or a xeno's) generic hit on it, taken over (the hit/generic action): HOOK_DECLINE lets the default generic attack land.
-/obj/machinery/light/proc/smashed_by(datum/act/hit/generic/A)
+/obj/machinery/light/proc/smashed_by(datum/act/hit/generic/A) as num
 	var/mob/user = A.attacker
 	var/damage = A.damage
 	if(!damage)
@@ -412,7 +412,7 @@ CAPABILITIES(/obj/machinery/light)
 
 // attempt to set the light's on/off status
 // will not switch on if broken/burned/empty
-/obj/machinery/light/proc/seton(s)
+/obj/machinery/light/proc/seton(s as num) as null
 	set_on((s && status == LIGHT_OK))
 	refresh_light()
 
@@ -420,7 +420,7 @@ CAPABILITIES(/obj/machinery/light)
 	return emergency_cell()
 
 /// Whether a bulb is fitted, real or stock.
-/obj/machinery/light/proc/has_bulb()
+/obj/machinery/light/proc/has_bulb() /*returns: num|/obj/item/light*/
 	return installed_light || stock_bulb
 
 /// The fitted bulb, made real if it was the stock one. Null when empty.
@@ -435,12 +435,12 @@ CAPABILITIES(/obj/machinery/light)
 	return installed_light
 
 /// The socket lets its bulb go without anyone taking it (its glass went into a light replacer's shards).
-/obj/machinery/light/proc/discard_bulb()
+/obj/machinery/light/proc/discard_bulb() as null
 	stock_bulb = FALSE
 	rel_clear(src, nameof(installed_light))
 
 /// Whether an emergency cell is fitted, real or stock.
-/obj/machinery/light/proc/has_cell()
+/obj/machinery/light/proc/has_cell() /*returns: num|/obj/item/cell/emergency_light*/
 	return cell || !isnull(stock_cell_charge)
 
 /// The emergency cell, made real if it was the stock one. Null when none.
@@ -453,28 +453,28 @@ CAPABILITIES(/obj/machinery/light)
 	return cell
 
 /// The fixture lets its own emergency cell go (a frame's cell takes its place): the stock charge, or the real cell.
-/obj/machinery/light/proc/forget_stock_cell()
+/obj/machinery/light/proc/forget_stock_cell() as null
 	stock_cell_charge = null
 	if(cell)
 		spent(cell)
 
 /// The emergency cell holds less than it can (a real one, or a stock one that started flat in a naturally depowered area): it recharges on power.
-/obj/machinery/light/proc/emergency_charge_short()
+/obj/machinery/light/proc/emergency_charge_short() as num
 	if(cell)
 		return cell.charge < cell.maxcharge
 	return !isnull(stock_cell_charge) && stock_cell_charge < initial(/obj/item/cell/emergency_light::maxcharge)
 
 /// The fixture's emergency cell, held as a stock charge until it is used: what /obj/item/cell/emergency_light's own setup would give here (no charge in a
 /// naturally depowered area, drain_if_area_depowered()).
-/obj/machinery/light/proc/declare_emergency_cell()
+/obj/machinery/light/proc/declare_emergency_cell() as null
 	var/area/A = get_area(src)
 	stock_cell_charge = (!A?.lightswitch || !glow_of(A).power) ? 0 : initial(/obj/item/cell/emergency_light::charge)
 
-/obj/machinery/light/proc/get_fitting_name()
-	var/obj/item/light/L = light_type
+/obj/machinery/light/proc/get_fitting_name() as text
+	var/obj/item/light/L /*: path /obj/item/light */ = light_type
 	return initial(L.name)
 
-/obj/machinery/light/proc/update_from_bulb(obj/item/light/L)
+/obj/machinery/light/proc/update_from_bulb(obj/item/light/L) as null
 	set_bulb_status(L.status)
 	switchcount = L.switchcount
 	rigged = L.rigged
@@ -492,7 +492,7 @@ CAPABILITIES(/obj/machinery/light)
 
 /// Requirement: the fitting is empty and takes this kind of light.
 /// Why the held light does not go in, or null.
-/obj/machinery/light/proc/bulb_refusal(datum/act/op/A)
+/obj/machinery/light/proc/bulb_refusal(datum/act/op/A) /*returns: path*/
 	if(status != LIGHT_EMPTY)
 		return /datum/msg/light/fitted
 	if(!istype(A.held, light_type))
@@ -500,11 +500,11 @@ CAPABILITIES(/obj/machinery/light)
 	return null
 
 /// The socket has no bulb in it.
-/obj/machinery/light/proc/socket_empty(datum/act/A)
+/obj/machinery/light/proc/socket_empty(datum/act/A) as num
 	return status == LIGHT_EMPTY
 
 /// Puts bulb `L` in the socket, from wherever it is (`user`'s hand: told why when it can't let go).
-/obj/machinery/light/proc/insert_bulb(obj/item/light/L, mob/user)
+/obj/machinery/light/proc/insert_bulb(obj/item/light/L, mob/user) as num
 	if(user && L.loc == user && !user.unEquip(L, FALSE, src))
 		return FALSE
 	if(L.loc != src)
@@ -524,7 +524,7 @@ CAPABILITIES(/obj/machinery/light)
 
 		explode()
 
-/obj/machinery/light/proc/remove_bulb()
+/obj/machinery/light/proc/remove_bulb() as null
 	switchcount = 0
 	rel_take(src, nameof(installed_light))
 	stock_bulb = FALSE
@@ -532,7 +532,7 @@ CAPABILITIES(/obj/machinery/light)
 	refresh_light()
 
 /// The op's work: the held light goes in.
-/obj/machinery/light/proc/insert_held(datum/act/op/A)
+/obj/machinery/light/proc/insert_held(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!insert_bulb(A.held, user))
 		return OP_REFUSED
@@ -542,14 +542,14 @@ CAPABILITIES(/obj/machinery/light)
 	return OP_OK
 
 /// Any other item: smash the light, or stick it into an empty socket.
-/obj/machinery/light/proc/hit_by(datum/act/op/A)
+/obj/machinery/light/proc/hit_by(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(status != LIGHT_BROKEN && status != LIGHT_EMPTY)
 		if(prob(1+combat_of(W).force * 5))
 
 			to_chat(user, "You hit the light, and it smashes!")
-			for(var/mob/M in viewers(src))
+			for(var/mob/M in exterior_viewers(src))
 				if(M == user)
 					continue
 				M.show_message("[user.name] smashed the light!", 3, "You hear a tinkle of breaking glass", 2)
@@ -571,7 +571,7 @@ CAPABILITIES(/obj/machinery/light)
 	return OP_OK
 
 /// A screwdriver opens an empty fixture into a wired frame of its kind, facing the way it did.
-/obj/machinery/light/proc/open_casing(datum/act/op/A)
+/obj/machinery/light/proc/open_casing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	playsound(src, sounds_of(A.held).use, 75, TRUE)
 	act_message(user, src, MSG_SELF("You open %T%'s casing."), MSG_OTHERS("[user.name] opens %T%'s casing."), MSG_BLIND("You hear a noise."))
@@ -579,7 +579,7 @@ CAPABILITIES(/obj/machinery/light)
 	return OP_OK
 
 /// Old attack_hand: remove the tube/bulb; burns hands if not protected and the light is on. Telekinesis takes it at range.
-/obj/machinery/light/proc/take_bulb(datum/act/op/A)
+/obj/machinery/light/proc/take_bulb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 
@@ -594,7 +594,7 @@ CAPABILITIES(/obj/machinery/light)
 		var/mob/living/carbon/human/H = user
 		if(H.species.can_shred(H, FALSE, 10))
 			user.setClickCooldown(user.get_attack_speed())
-			for(var/mob/M in viewers(src))
+			for(var/mob/M in exterior_viewers(src))
 				M.show_message(span_red("[user.name] smashed the light!"), 3, "You hear a tinkle of breaking glass", 2)
 			broken()
 			return OP_OK
@@ -633,7 +633,7 @@ CAPABILITIES(/obj/machinery/light)
 	return OP_OK
 
 /// Pull the bulb out at range into a telekinetic grab.
-/obj/machinery/light/proc/take_bulb_telekinetically(mob/user)
+/obj/machinery/light/proc/take_bulb_telekinetically(mob/user) as num
 	to_chat(user, "You telekinetically remove the light [get_fitting_name()].")
 	var/obj/item/light/B = bulb()
 	B.set_status(status)
@@ -646,7 +646,7 @@ CAPABILITIES(/obj/machinery/light)
 	return OP_OK
 
 /// A silicon's touch (an AI's click through its cameras, a cyborg's): its emergency lighting goes off or on.
-/obj/machinery/light/proc/toggle_emergency_lights(datum/act/op/A)
+/obj/machinery/light/proc/toggle_emergency_lights(datum/act/op/A) as num
 	no_emergency = !no_emergency
 	to_chat(A.actor, span_notice("Emergency lights for this fixture have been [no_emergency ? "disabled" : "enabled"]."))
 	refresh_light(FALSE)
@@ -656,25 +656,25 @@ CAPABILITIES(/obj/machinery/light)
 
 /// returns if the light has power /but/ is manually turned off
 /// if a light is turned off, it won't activate emergency power
-/obj/machinery/light/proc/turned_off()
+/obj/machinery/light/proc/turned_off() as num
 	var/area/A = get_area(src)
 	return !A.lightswitch && A.power_light || flickering
 
 /// returns whether this light has power: true if area has power and lightswitch is on
-/obj/machinery/light/proc/has_power()
+/obj/machinery/light/proc/has_power() as num
 	var/area/A = get_area(src)
-	return A && A.lightswitch && (!A.requires_power || A.power_light)
+	return !!A && A.lightswitch && (!A.requires_power || A.power_light)
 
 /obj/machinery/light/flamp/has_power()
 	var/area/A = get_area(src)
 	if(lamp_shade)
-		return A && (!A.requires_power || A.power_light)
+		return !!A && (!A.requires_power || A.power_light)
 	else
-		return A && A.lightswitch && (!A.requires_power || A.power_light)
+		return !!A && A.lightswitch && (!A.requires_power || A.power_light)
 
 /// returns whether this light has emergency power
 /// can also return if it has access to a certain amount of that power
-/obj/machinery/light/proc/has_emergency_power(pwr)
+/obj/machinery/light/proc/has_emergency_power(pwr as num) as num
 	if(no_emergency || area_emergency_off || !has_cell())
 		return FALSE
 	var/charge = cell ? cell.charge : stock_cell_charge
@@ -682,7 +682,7 @@ CAPABILITIES(/obj/machinery/light)
 		return status == LIGHT_OK
 
 /// attempts to use power from the installed emergency cell, returns true if it does and false if it doesn't
-/obj/machinery/light/proc/use_emergency_power(pwr = LIGHT_EMERGENCY_POWER_USE, drain_seconds = 0)
+/obj/machinery/light/proc/use_emergency_power(pwr = LIGHT_EMERGENCY_POWER_USE as num, drain_seconds = 0 as num) as num
 	if(turned_off())
 		return FALSE
 	if(!has_emergency_power(pwr))
@@ -708,32 +708,32 @@ CAPABILITIES(/obj/machinery/light)
 /// The emergency output on cell `C`: the ballast holds the lamp at its emergency level until the cell is down to what the dimmed level needs
 /// (bulb_emergency_pow_min of bulb_emergency_pow_mul), then at that dimmed level until the cell runs out. Two levels, not a ramp: every station
 /// light that loses power at the same moment changes level at the same moment, and each level change is a lighting update of every fixture in the dark.
-/obj/machinery/light/proc/emergency_light_power(obj/item/cell/C)
+/obj/machinery/light/proc/emergency_light_power(obj/item/cell/C) as num
 	return emergency_level_for(C?.charge, C?.maxcharge)
 
 /// The emergency output for a cell holding `charge` of `maxcharge` (a real cell's numbers or the stock charge's).
-/obj/machinery/light/proc/emergency_level_for(charge, maxcharge)
+/obj/machinery/light/proc/emergency_level_for(charge as num, maxcharge as num) as num
 	if(!maxcharge || bulb_emergency_pow_mul <= bulb_emergency_pow_min)
 		return bulb_emergency_pow_min
 	return charge > emergency_dim_for(maxcharge) ? bulb_emergency_pow_mul : bulb_emergency_pow_min
 
 /// The cell charge below which the emergency output drops to its dimmed level.
-/obj/machinery/light/proc/emergency_dim_charge(obj/item/cell/C)
+/obj/machinery/light/proc/emergency_dim_charge(obj/item/cell/C) as num
 	return emergency_dim_for(C.maxcharge)
 
-/obj/machinery/light/proc/emergency_dim_for(maxcharge)
+/obj/machinery/light/proc/emergency_dim_for(maxcharge as num) as num
 	return bulb_emergency_pow_mul > 0 ? bulb_emergency_pow_min / bulb_emergency_pow_mul * maxcharge : 0
 
 /// The emergency cell's charge and capacity, from the real cell or the stock charge (no cell is made).
-/obj/machinery/light/proc/emergency_charge()
+/obj/machinery/light/proc/emergency_charge() as num
 	return cell ? cell.charge : (stock_cell_charge || 0)
 
-/obj/machinery/light/proc/emergency_capacity()
+/obj/machinery/light/proc/emergency_capacity() as num
 	return cell ? cell.maxcharge : initial(/obj/item/cell/emergency_light::maxcharge)
 
 // ---- flicker ----
 
-/obj/machinery/light/proc/flicker(amount = rand(10, 20), flicker_color)
+/obj/machinery/light/proc/flicker(amount = rand(10, 20) as num, flicker_color as text|null) as null
 	if(flickering) return
 	if(on && status == LIGHT_OK)
 		flicks_left = amount
@@ -744,11 +744,11 @@ CAPABILITIES(/obj/machinery/light)
 		do_flicker()
 
 /// The delay before the next flick.
-/obj/machinery/light/proc/flicker_delay(datum/act/A)
+/obj/machinery/light/proc/flicker_delay(datum/act/A) as num
 	return rand(5, 15)
 
 /// One flick of a flicker run; the run ends when the flicks run out or the bulb is no longer whole.
-/obj/machinery/light/proc/do_flicker(datum/act/A)
+/obj/machinery/light/proc/do_flicker(datum/act/A) as null
 	if(!flickering)
 		return
 	if(status != LIGHT_OK)
@@ -774,11 +774,11 @@ CAPABILITIES(/obj/machinery/light)
 	set_flickering(FALSE)
 
 /// An auto-flicker fixture waits on its cell for someone to see it.
-/obj/machinery/light/proc/flicker_watching(datum/act/A)
+/obj/machinery/light/proc/flicker_watching(datum/act/A) as num
 	return auto_flicker && emergency_mode
 
 /// An auto-flicker light on its cell flickers only while a player is near (radius 12); it rechecks every 2 seconds.
-/obj/machinery/light/proc/auto_flicker_check(datum/act/A)
+/obj/machinery/light/proc/auto_flicker_check(datum/act/A) as null
 	if(!auto_flicker || !has_cell() || has_power() || !emergency_mode)
 		return
 	if(flickering)
@@ -790,7 +790,7 @@ CAPABILITIES(/obj/machinery/light)
 		seton(FALSE) // Otherwise keep it dark and spooky for when someone shows up.
 
 /// The AI's alt-click: the light flickers once.
-/obj/machinery/light/proc/remote_flicker(datum/act/op/A)
+/obj/machinery/light/proc/remote_flicker(datum/act/op/A) as num
 	flicker(1)
 	return OP_OK
 
@@ -807,7 +807,7 @@ CAPABILITIES(/obj/machinery/light)
 	return ..()
 
 /// The area's power_change() ran: act only if this light's power actually changed.
-/obj/machinery/light/proc/area_power_changed()
+/obj/machinery/light/proc/area_power_changed() as null
 	var/powered_now = !!has_power()
 	// A fixture the map load left unpowered (null, start_up_fixture()) has lost nothing: its first has_power reading, drained after the load,
 	// says what it already knew. Only power arriving settles it; the emergency cell answers a loss after that.
@@ -827,11 +827,11 @@ CAPABILITIES(/obj/machinery/light)
 		schedule_emergency_recharge()
 
 /// The fixture stands in another area now (a turf moved with its lights): it reads that one.
-/obj/machinery/light/proc/refresh_area()
+/obj/machinery/light/proc/refresh_area() as null
 	rel_set(src, nameof(power_area), get_area(src))
 	area_power_changed()
 
-/obj/machinery/light/proc/begin_emergency_discharge()
+/obj/machinery/light/proc/begin_emergency_discharge() as null
 	if(!emergency_mode || !has_cell() || after_pending(src, "discharge"))
 		return
 	// Set the initial emergency appearance immediately, then account for charge in one batch when the light next has to change
@@ -840,7 +840,7 @@ CAPABILITIES(/obj/machinery/light)
 	STAMP(src, emergency_discharge_started, CLOCK_WORLD)
 	after(src, emergency_discharge_wait(), PROC_REF(continue_emergency_discharge), key = "discharge", clock = CLOCK_WORLD)
 
-/obj/machinery/light/proc/settle_emergency_discharge()
+/obj/machinery/light/proc/settle_emergency_discharge() as null
 	if(!emergency_discharge_started || !has_cell())
 		return
 	var/elapsed = max(0, world.time - emergency_discharge_started)
@@ -851,7 +851,7 @@ CAPABILITIES(/obj/machinery/light)
 		use_emergency_power(min(amount, emergency_cell().charge), elapsed / (1 SECOND))
 
 /// The discharge batch is due: settle it and arm the next one, or end the emergency light.
-/obj/machinery/light/proc/continue_emergency_discharge(datum/act/A)
+/obj/machinery/light/proc/continue_emergency_discharge(datum/act/A) as null
 	if(QDELETED(src))
 		return
 	if(has_power() || !emergency_mode || !has_cell())
@@ -868,7 +868,7 @@ CAPABILITIES(/obj/machinery/light)
 /// How long the emergency cell can discharge before the light must change: its output drops to the dimmed level (emergency_light_power()) or the
 /// cell runs out. The drain is settled in one batch then: a fixture in an unpowered area wakes twice over its cell's half hour, not every few
 /// seconds (each wake is a timer, a redraw and a lighting update, and a station has a thousand such fixtures that all lose power together).
-/obj/machinery/light/proc/emergency_discharge_wait()
+/obj/machinery/light/proc/emergency_discharge_wait() as num
 	var/maxcharge = has_cell() ? emergency_capacity() : 0
 	if(!maxcharge)
 		return 2 SECONDS
@@ -881,7 +881,7 @@ CAPABILITIES(/obj/machinery/light)
 	// LIGHT_EMERGENCY_POWER_USE every two seconds; one decisecond past the crossing, and never sooner than one drain step.
 	return max((charge - target) / LIGHT_EMERGENCY_POWER_USE * (2 SECONDS) + 1, 2 SECONDS)
 
-/obj/machinery/light/proc/schedule_emergency_recharge()
+/obj/machinery/light/proc/schedule_emergency_recharge() as null
 	if(!emergency_charge_short() || !has_power() || after_pending(src, "recharge"))
 		return
 	emergency_cell() // charging works the real cell
@@ -889,7 +889,7 @@ CAPABILITIES(/obj/machinery/light)
 	var/charge_steps = CEILING((cell.maxcharge - cell.charge) / (LIGHT_EMERGENCY_POWER_USE * 2), 1)
 	after(src, charge_steps * (2 SECONDS), PROC_REF(finish_emergency_recharge), key = "recharge", clock = CLOCK_OWN)
 
-/obj/machinery/light/proc/finish_emergency_recharge(datum/act/A)
+/obj/machinery/light/proc/finish_emergency_recharge(datum/act/A) as null
 	if(QDELETED(src) || !emergency_cell() || !has_power())
 		return
 	cell.give(cell.maxcharge - cell.charge)
@@ -898,23 +898,23 @@ CAPABILITIES(/obj/machinery/light)
 // ---- heat, breaking, mending ----
 
 /// Heat behaviour rule: the tube breaks above 450 C.
-/obj/machinery/light/proc/rule_break_light(datum/rule/rule)
+/obj/machinery/light/proc/rule_break_light(datum/rule/rule) as null
 	broken()
 
 // explode the light
 
-/obj/machinery/light/proc/explode()
+/obj/machinery/light/proc/explode() as null
 	broken()	// break it first to give a warning
 	after(src, 0.2 SECONDS, PROC_REF(explode_now))
 
-/obj/machinery/light/proc/explode_now(datum/act/A)
+/obj/machinery/light/proc/explode_now(datum/act/A) as null
 	if(QDELETED(src))
 		return
 	explosion(get_turf(src), 0, 0, 2, 2)
 	expire(1)
 
 /// break the light and make sparks if was on
-/obj/machinery/light/proc/broken(skip_sound_and_sparks = FALSE)
+/obj/machinery/light/proc/broken(skip_sound_and_sparks = FALSE as num) as null
 	if(status == LIGHT_EMPTY)
 		return
 
@@ -928,14 +928,14 @@ CAPABILITIES(/obj/machinery/light)
 		installed_light.set_status(status)
 	refresh_light()
 
-/obj/machinery/light/proc/light_broken(datum/act/A)
+/obj/machinery/light/proc/light_broken(datum/act/A) as null
 	broken()
 
 /obj/machinery/light/atom_fix()
 	. = ..()
 	fix()
 
-/obj/machinery/light/proc/fix()
+/obj/machinery/light/proc/fix() as null
 	if(status == LIGHT_OK)
 		return
 	set_bulb_status(LIGHT_OK)
@@ -945,7 +945,7 @@ CAPABILITIES(/obj/machinery/light)
 	refresh_light()
 
 /// A power surge blows the light.
-/obj/machinery/light/proc/surge_break()
+/obj/machinery/light/proc/surge_break() as null
 	set_on(1)
 	broken()
 
@@ -1076,7 +1076,7 @@ CAPABILITIES(/obj/item/light)
 			look.state("[base_state]-broken")
 
 /// The description follows the state.
-/obj/item/light/proc/status_changed(datum/act/A)
+/obj/item/light/proc/status_changed(datum/act/A) as null
 	switch(status)
 		if(LIGHT_OK)
 			desc = "A replacement [name]."
@@ -1089,7 +1089,7 @@ CAPABILITIES(/obj/item/light)
 /obj/item/light/var/tmp/obj/machinery/light/fixture_at_make
 
 /// A bulb taken out of a fixture keeps its state, rigging and brightness.
-/obj/item/light/proc/take_fixture_state()
+/obj/item/light/proc/take_fixture_state() as null
 	var/obj/machinery/light/fixture = fixture_at_make
 	if(fixture)
 		set_status(fixture.status)
@@ -1115,7 +1115,7 @@ CAPABILITIES(/obj/item/light)
 #define LIGHT_TUNE_NIGHT_COLOR "Nightshift Color"
 
 /// What the multitool does to a light (the bulb's own, or the fixture's, the same list): the choice, then the value it needs.
-/proc/light_tune_parts(needs_number, needs_color)
+/proc/light_tune_parts(needs_number as text, needs_color as text) as /list /*returns: list(/datum/entry/part|null)*/
 	return list(
 		wait(0),
 		asks(/datum/prompt/choice, fields = list("question" = "What do you wish to change about this light?", "title" = "Light Adjustment", "choices" = list(LIGHT_TUNE_RANGE, LIGHT_TUNE_POWER, LIGHT_TUNE_COLOR, LIGHT_TUNE_NIGHT_RANGE, LIGHT_TUNE_NIGHT_POWER, LIGHT_TUNE_NIGHT_COLOR)), step = "what"),
@@ -1170,45 +1170,45 @@ CAPABILITIES(/obj/item/light)
 	default = (choice.value == LIGHT_TUNE_NIGHT_COLOR) ? B.nightshift_color : B.brightness_color
 
 /// The bulb the op's holder is, or the bulb in the fixture it is.
-/proc/light_tuned_bulb_of(datum/act/op/O)
+/proc/light_tuned_bulb_of(datum/act/op/O) as /obj/item/light
 	return light_tuned_bulb(O?.holder) // ALLOW(check_grep): the op's holder is the entity it runs on, never an admin holder
 
 /// The bulb a multitool works on: the holder itself, or the bulb in a fixture.
-/proc/light_tuned_bulb(datum/holder)
-	var/obj/item/light/B = holder
-	if(istype(B))
+/proc/light_tuned_bulb(datum/holder) as /obj/item/light
+	if(istype(holder, /obj/item/light))
+		var/obj/item/light/B = holder
 		return B
 	var/obj/machinery/light/L = holder
 	return istype(L) ? L.bulb() : null
 
 /// The first answer is one of the number choices.
-/obj/item/light/proc/tune_needs_number(datum/act/op/A)
+/obj/item/light/proc/tune_needs_number(datum/act/op/A) as num
 	var/datum/prompt/choice = A.step_answer("what")
 	return choice && (choice.value in list(LIGHT_TUNE_RANGE, LIGHT_TUNE_POWER, LIGHT_TUNE_NIGHT_RANGE, LIGHT_TUNE_NIGHT_POWER))
 
-/obj/item/light/proc/tune_needs_color(datum/act/op/A)
+/obj/item/light/proc/tune_needs_color(datum/act/op/A) as num
 	var/datum/prompt/choice = A.step_answer("what")
 	return choice && (choice.value in list(LIGHT_TUNE_COLOR, LIGHT_TUNE_NIGHT_COLOR))
 
 /// Applies the answers to this bulb; a bulb in a fixture tells the fixture.
-/obj/item/light/proc/apply_tune(datum/act/op/A)
+/obj/item/light/proc/apply_tune(datum/act/op/A) as num
 	var/datum/prompt/choice = A.step_answer("what")
 	var/datum/prompt/value = A.step_answer("number") || A.step_answer("color")
 	if(!choice || !value || isnull(value.value))
 		return OP_REFUSED
 	switch(choice.value)
 		if(LIGHT_TUNE_RANGE)
-			brightness_range = value.value
+			brightness_range = num_or_null(value.value)
 		if(LIGHT_TUNE_POWER)
-			brightness_power = value.value
+			brightness_power = num_or_null(value.value)
 		if(LIGHT_TUNE_COLOR)
-			brightness_color = value.value
+			brightness_color = text_or_null(value.value)
 		if(LIGHT_TUNE_NIGHT_RANGE)
-			nightshift_range = value.value
+			nightshift_range = num_or_null(value.value)
 		if(LIGHT_TUNE_NIGHT_POWER)
-			nightshift_power = value.value
+			nightshift_power = num_or_null(value.value)
 		if(LIGHT_TUNE_NIGHT_COLOR)
-			nightshift_color = value.value
+			nightshift_color = text_or_null(value.value)
 	if(istype(loc, /obj/machinery/light))
 		var/obj/machinery/light/fixture = loc
 		fixture.update_from_bulb(src)
@@ -1216,11 +1216,11 @@ CAPABILITIES(/obj/item/light)
 		fixture.refresh_light() //Yes it has to double update...Don't ask me why. I think it's stupid.
 	return OP_OK
 
-/obj/item/light/proc/tuned(datum/act/op/A)
+/obj/item/light/proc/tuned(datum/act/op/A) as num
 	return apply_tune(A)
 
 /// A syringe emptied into a light: phoron rigs it to explode.
-/obj/item/light/proc/rigged_by_syringe(datum/act/op/A)
+/obj/item/light/proc/rigged_by_syringe(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/syringe/S = A.held
 
@@ -1237,11 +1237,11 @@ CAPABILITIES(/obj/item/light)
 	return OP_OK
 
 /// A light used to hit anything but a fixture shatters (it was an attempt to put it in a socket otherwise).
-/obj/item/light/proc/shatter_on_hit(datum/act/op/A)
+/obj/item/light/proc/shatter_on_hit(datum/act/op/A) as num
 	shatter()
 	return OP_OK
 
-/obj/item/light/proc/shatter()
+/obj/item/light/proc/shatter() as null
 	if(status == LIGHT_OK || status == LIGHT_BURNED)
 		src.visible_message(span_red("[name] shatters."),span_red("You hear a small glass object shatter."))
 		set_status(LIGHT_BROKEN)
@@ -1267,7 +1267,7 @@ CAPABILITIES(/obj/item/light)
 
 // ition, to override the New() proc further below, since this is a lamp.
 /// A floor lamp built from a frame starts without a cell or shade; a mapped one may get an emergency cell.
-/obj/machinery/light/flamp/proc/start_up_lamp()
+/obj/machinery/light/flamp/proc/start_up_lamp() as null
 	if(construct_at_make)
 		start_with_cell = FALSE
 		set_lamp_shade(0)
@@ -1280,7 +1280,7 @@ CAPABILITIES(/obj/item/light)
 
 // create a new lighting fixture
 /// A light built from a frame starts empty and faces the frame's way; a mapped one is made with its bulb, and every light powers up.
-/obj/machinery/light/proc/start_up_fixture(mapload)
+/obj/machinery/light/proc/start_up_fixture(mapload as num) as null
 	if(start_with_cell && !no_emergency)
 		declare_emergency_cell()
 	var/obj/machinery/light_construct/construct = construct_at_make
@@ -1392,7 +1392,7 @@ CAPABILITIES(/obj/item/light)
 	overlay_above_everything = TRUE
 	color = "#3e5064"
 
-/obj/machinery/light/small/fairylights/broken(skip_sound_and_sparks = FALSE)
+/obj/machinery/light/small/fairylights/broken(skip_sound_and_sparks = FALSE as num)
 	return
 
 /obj/machinery/light/small/fairylights/flicker
@@ -1443,14 +1443,14 @@ CAPABILITIES(/obj/machinery/light/small/torch)
 	icon_state = "tube-broken"
 
 /// Declared setup: break mapped light, after the complete parent chain.
-/obj/machinery/light/broken/proc/break_mapped_light()
+/obj/machinery/light/broken/proc/break_mapped_light() as null
 	broken()
 
 /obj/machinery/light/broken/small
 	icon_state = "bulb-broken"
 
 /// Declared setup: break mapped small light, after the complete parent chain.
-/obj/machinery/light/broken/small/proc/break_mapped_small_light()
+/obj/machinery/light/broken/small/proc/break_mapped_small_light() as null
 	broken()
 
 /// A floor lamp: a shade turns the switch into a hand toggle, the wrench bolts it down, the screwdriver takes the shade off. A silicon touch toggles
@@ -1468,25 +1468,25 @@ CAPABILITIES(/obj/machinery/light/flamp)
 		needs(req(PROC_REF(has_light_in_fitting))), then(PROC_REF(toggle_lamp)))
 	extend("open_casing", when(not(nameof(lamp_shade))))
 
-/obj/machinery/light/flamp/proc/has_light_in_fitting(datum/act/op/A)
+/obj/machinery/light/flamp/proc/has_light_in_fitting(datum/act/op/A) /*returns: path*/
 	return status != LIGHT_EMPTY ? null : /datum/msg/light/no_bulb
 
 MSG_DEF_SELF(light/no_bulb, "There is no bulb in this light.")
 
-/obj/machinery/light/flamp/proc/shade_on(datum/act/op/A)
+/obj/machinery/light/flamp/proc/shade_on(datum/act/op/A) as num
 	if(!consume(A.held, A.actor))
 		return OP_REFUSED
 	set_lamp_shade(1)
 	return OP_OK
 
-/obj/machinery/light/flamp/proc/shade_off(datum/act/op/A)
+/obj/machinery/light/flamp/proc/shade_off(datum/act/op/A) as num
 	playsound(src, sounds_of(A.held).use, 75, TRUE)
 	act_message(A.actor, src, MSG_SELF("You remove %T%'s lamp shade."), MSG_OTHERS("[A.actor.name] removes %T%'s lamp shade."), MSG_BLIND("You hear a noise."))
 	set_lamp_shade(FALSE)
 	new /obj/item/lampshade(loc)
 	return OP_OK
 
-/obj/machinery/light/flamp/proc/toggle_lamp(datum/act/op/A)
+/obj/machinery/light/flamp/proc/toggle_lamp(datum/act/op/A) as num
 	if(on)
 		set_on(0)
 		refresh_light()
@@ -1496,18 +1496,18 @@ MSG_DEF_SELF(light/no_bulb, "There is no bulb in this light.")
 	return OP_OK
 
 /// A multitool on a fixture with a working bulb tunes that bulb.
-/obj/machinery/light/proc/bulb_can_be_tuned(datum/act/A)
+/obj/machinery/light/proc/bulb_can_be_tuned(datum/act/A) as num
 	return status != LIGHT_BROKEN && status != LIGHT_EMPTY
 
-/obj/machinery/light/proc/tune_needs_number(datum/act/op/A)
+/obj/machinery/light/proc/tune_needs_number(datum/act/op/A) as num
 	var/datum/prompt/choice = A.step_answer("what")
 	return choice && (choice.value in list(LIGHT_TUNE_RANGE, LIGHT_TUNE_POWER, LIGHT_TUNE_NIGHT_RANGE, LIGHT_TUNE_NIGHT_POWER))
 
-/obj/machinery/light/proc/tune_needs_color(datum/act/op/A)
+/obj/machinery/light/proc/tune_needs_color(datum/act/op/A) as num
 	var/datum/prompt/choice = A.step_answer("what")
 	return choice && (choice.value in list(LIGHT_TUNE_COLOR, LIGHT_TUNE_NIGHT_COLOR))
 
-/obj/machinery/light/proc/tuned(datum/act/op/A)
+/obj/machinery/light/proc/tuned(datum/act/op/A) as num
 	var/obj/item/light/B = bulb()
 	return B ? B.apply_tune(A) : OP_REFUSED
 

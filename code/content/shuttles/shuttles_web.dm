@@ -6,7 +6,7 @@
 //This shuttle traverses a "web" of route_datums to have a wider range of places to go and make flying feel like movement is actually occuring.
 /datum/shuttle/autodock/web_shuttle
 	shuttle_flags = SHUTTLE_FLAGS_ZERO_G
-	var/visible_name = null // The pretty name shown to people in announcements, since the regular name var is used internally for other things.
+	var/visible_name = null as text|null // The pretty name shown to people in announcements, since the regular name var is used internally for other things.
 	var/cloaked = FALSE as num
 	var/can_cloak = FALSE as num
 	var/cooldown = 0 as num
@@ -69,7 +69,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	web_master.on_shuttle_arrival()
 	update_helmets()
 
-/datum/shuttle/autodock/web_shuttle/proc/build_destinations()
+/datum/shuttle/autodock/web_shuttle/proc/build_destinations() as null
 	return
 
 /datum/shuttle/autodock/web_shuttle/shuttle_step()
@@ -115,7 +115,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 				autopilot_say("Taking off.")
 				web_master.process_autopath()
 
-/datum/shuttle/autodock/web_shuttle/proc/update_helmets()
+/datum/shuttle/autodock/web_shuttle/proc/update_helmets() as null
 	for(var/obj/item/clothing/head/pilot/H as anything in helmets?.Copy())
 		if(!H.shuttle_comp() || !(get_area(H) in shuttle_area))
 			rel_clear(H, nameof(H.shuttle_comp))
@@ -125,7 +125,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		else
 			H.update_hud(moving_status)
 
-/datum/shuttle/autodock/web_shuttle/proc/adjust_autopilot(on)
+/datum/shuttle/autodock/web_shuttle/proc/adjust_autopilot(on as num) as null
 	if(on)
 		if(autopilot)
 			return
@@ -144,14 +144,14 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		if (process_state == DO_AUTOPILOT)
 			set_process_state(initial(process_state))
 
-/datum/shuttle/autodock/web_shuttle/proc/autopilot_say(message) // Makes the autopilot 'talk' to the passengers.
+/datum/shuttle/autodock/web_shuttle/proc/autopilot_say(message as text) as null // Makes the autopilot 'talk' to the passengers.
 	var/padded_message = span_game(span_say(span_name("shuttle autopilot") + " states, \"[message]\""))
 	message_passengers(padded_message)
 
-/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle(mob/user)
+/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle(mob/user) as null
 	return rename_shuttle_stage(user, null, FALSE)
 
-/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_stage(mob/user, response, response_ready)
+/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_stage(mob/user, response, response_ready as num) as null
 	if(!can_rename)
 		to_chat(user, span_warning("You can't rename this vessel."))
 		return
@@ -175,8 +175,8 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	icon_state = "flightcomp_center"
 	icon_keyboard = "flight_center_key"
 	icon_screen = "flight_center"
-	var/list/my_doors //Should be list("id_tag" = "Pretty Door Name", ...) (config; stays as mapped)
-	var/list/my_sensors //Should be list("id_tag" = "Pretty Sensor Name", ...) (config; stays as mapped)
+	var/list/my_doors /* Should be list("id_tag" = "Pretty Door Name", ...) (config; stays as mapped) */ //: list(text = text)
+	var/list/my_sensors /* Should be list("id_tag" = "Pretty Sensor Name", ...) (config; stays as mapped) */ //: list(text = text)
 	/// Relation lists: the doors and sensors found for my_doors / my_sensors at Initialize().
 	var/list/obj/machinery/door/airlock/linked_doors
 	var/list/obj/machinery/shuttle_sensor/linked_sensors
@@ -185,10 +185,10 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 
 // Note - Searching own area for doors/sensors is fine for legacy web shuttles as they are single-area.
 //        However if this code is copied to future multi-area shuttles, should search in all shuttle areas
-/obj/machinery/computer/shuttle_control/web/proc/bind_mapped_doors_and_sensors()
+/obj/machinery/computer/shuttle_control/web/proc/bind_mapped_doors_and_sensors() as null
 	var/area/my_area = get_area(src)
 	if(my_doors)
-		var/list/find_doors = my_doors.Copy()
+		var/list/find_doors /*: list(text = text) */ = my_doors.Copy()
 		for(var/obj/machinery/door/airlock/A in area_contents_of_type(my_area, /obj/machinery/door/airlock))
 			if(A.id_tag in find_doors)
 				rel_add(src, nameof(linked_doors), A)
@@ -197,7 +197,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 			log_shuttle("[my_area] shuttle computer couldn't find [lost] door!")
 
 	if(my_sensors)
-		var/list/find_sensors = my_sensors.Copy()
+		var/list/find_sensors /*: list(text = text) */ = my_sensors.Copy()
 		for(var/obj/machinery/shuttle_sensor/S in area_contents_of_type(my_area, /obj/machinery/shuttle_sensor))
 			if(S.id_tag in find_sensors)
 				rel_add(src, nameof(linked_sensors), S)
@@ -205,15 +205,15 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		for(var/lost in find_sensors)
 			log_shuttle("[my_area] shuttle computer couldn't find [lost] sensor!")
 
-/obj/machinery/computer/shuttle_control/web/proc/has_shuttle(mob/actor, atom/target, obj/item/held)
+/obj/machinery/computer/shuttle_control/web/proc/has_shuttle(mob/actor, atom/target, obj/item/held) as /datum/shuttle
 	return read_once(shuttles_shuttles()[shuttle_tag])
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/computer/shuttle_control/web/proc/has_shuttle_holds(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/has_shuttle_holds(datum/act/op/A) /*returns: path*/
 	var/answer = has_shuttle(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
 
-/obj/machinery/computer/shuttle_control/web/proc/interaction_register_helmet(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/interaction_register_helmet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/clothing/head/pilot/H = A.held
 	var/datum/shuttle/autodock/web_shuttle/shuttle = shuttles_shuttles()[shuttle_tag]
@@ -232,7 +232,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	return data
 
 /// /obj/machinery/computer/shuttle_control/web's window data.
-/obj/machinery/computer/shuttle_control/web/proc/ui_data_obj_machinery_computer_shuttle_control_web(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/shuttle_control/web/proc/ui_data_obj_machinery_computer_shuttle_control_web(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	var/list/routes[0]
@@ -279,7 +279,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	for(var/obj/machinery/door/airlock/A as anything in linked_doors)
 		doors[my_doors[A.id_tag]] = list("bolted" = is_bolted(A), "open" = !A.density)
 
-	var/list/sensors = list()
+	var/list/sensors /*: list(text = list(text = null|num|text)) */ = list()
 	for(var/obj/machinery/shuttle_sensor/S as anything in linked_sensors)
 		sensors[my_sensors[S.id_tag]] = S.air_list()
 
@@ -320,12 +320,12 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	if(WS.moving_status != SHUTTLE_IDLE)
 		return "[WS.visible_name] is busy moving."
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_rename_command(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_rename_command(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	WS.rename_shuttle(user)
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_dock_command(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_dock_command(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	if(WS.autopilot)
@@ -333,7 +333,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		return
 	WS.dock()
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_undock_command(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_undock_command(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	if(WS.autopilot)
@@ -341,7 +341,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		return
 	WS.undock()
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_toggle_cloaking(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_toggle_cloaking(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	if(!WS.can_cloak)
@@ -352,11 +352,11 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	else
 		to_chat(user, span_danger("Ship stealth systems have been deactivated. The station will be warned of our arrival."), type = MESSAGE_TYPE_INFO)
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_toggle_autopilot(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_toggle_autopilot(datum/act/op/A) as null
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 	WS.adjust_autopilot(!WS.autopilot)
 
-/obj/machinery/computer/shuttle_control/web/proc/ui_act_traverse(datum/act/op/A, traverse)
+/obj/machinery/computer/shuttle_control/web/proc/ui_act_traverse(datum/act/op/A, traverse as num) as num
 	var/mob/user = A.actor
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[shuttle_tag]
 
@@ -390,7 +390,7 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 		WS.short_jump(target_destination.my_landmark())
 
 /// The vessel cannot be driven by hand while the autopilot flies it or the engines charge (the questions of the traverse button are not asked of a refused one).
-/obj/machinery/computer/shuttle_control/web/proc/traverse_ready(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/traverse_ready(datum/act/op/A) as text
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[read_once(shuttle_tag)]
 	if(!istype(WS))
 		return null // the button's gate says the link is missing
@@ -401,12 +401,12 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 	return null
 
 /// The shuttle is docked: the pilot is told so and may force the launch.
-/obj/machinery/computer/shuttle_control/web/proc/traverse_docked(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/traverse_docked(datum/act/op/A) as num
 	var/datum/shuttle/autodock/web_shuttle/WS = shuttles_shuttles()[read_once(shuttle_tag)]
 	return istype(WS) && !(WS.skip_docking_checks() || WS.check_undocked())
 
 /// A forced launch is asked to be sure about.
-/obj/machinery/computer/shuttle_control/web/proc/traverse_force_asked(datum/act/op/A)
+/obj/machinery/computer/shuttle_control/web/proc/traverse_force_asked(datum/act/op/A) as num
 	return A.step_value("k398") == "Force Launch"
 
 // Props, for now.
@@ -429,17 +429,16 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 //An object for creating a shuttle destination to dynamically loaded maps
 /obj/shuttle_connector
 	name = "shuttle connector"
-	var/shuttle_name					//Text name of the shuttle to connect to
-	var/list/destinations				//Make sure this STARTS with a destination that builds a route to one that always exists as an anchor.
+	var/shuttle_name					/* Text name of the shuttle to connect to */ //: text|null
+	var/list/destinations /* Make sure this STARTS with a destination that builds a route to one that always exists as an anchor. */ //: list(path /datum/shuttle_destination)
 
-/obj/shuttle_connector/proc/observe_shuttle_routes()
+/obj/shuttle_connector/proc/observe_shuttle_routes() as null
 	observe(SSshuttles, /datum/notice/observer_shuttle_added, src, then(PROC_REF(setup_routes)))
 
 // This is called whenever a shuttle is initialized.  If its our shuttle, do our thing!
-/obj/shuttle_connector/proc/setup_routes(datum/act/notice/A)
+/obj/shuttle_connector/proc/setup_routes(datum/notice/observer_shuttle_added/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
-	var/datum/notice/observer_shuttle_added/event = A
-	var/new_shuttle = event.shuttle
+	var/new_shuttle = A.shuttle
 	var/datum/shuttle/autodock/web_shuttle/ES = shuttles_shuttles()[shuttle_name]
 	if(ES != new_shuttle)
 		return // Its not our shuttle! Ignore!
@@ -470,17 +469,17 @@ CAPABILITIES(/datum/shuttle/autodock/web_shuttle)
 CAPABILITIES(/obj/machinery/shuttle_sensor)
 	started_work(step = PROC_REF(work_step))
 
-/obj/machinery/shuttle_sensor/proc/work_step(datum/act/timer/A)
+/obj/machinery/shuttle_sensor/proc/work_step(datum/act/timer/A) as num
 	return PROCESS_KILL //nty
 
-/obj/machinery/shuttle_sensor/proc/air_list()
+/obj/machinery/shuttle_sensor/proc/air_list() as /list /*returns: list(text = null|num|text)*/
 	. = list("reading" = FALSE, "pressure" = null, GAS_N2 = null, GAS_O2 = null, GAS_CO2 = null, GAS_PHORON = null, GAS_CH4 = null, "other" = null, "temp" = null)
 	var/turf/T = get_step(src,dir)
 
 	if(isnull(T))
 		return
 
-	var/list/aircontents
+	var/list/aircontents /*: list(text = num|text) */
 	var/datum/gas_mixture/environment = T.return_air()
 	var/pressure = environment.return_pressure()
 	var/total_moles = environment.total_moles()
@@ -527,13 +526,13 @@ CAPABILITIES(/obj/machinery/computer/shuttle_control/web)
 	question = "Please enter a new name for this vessel. Note that you can only set its name once, so choose wisely."
 	timeout = 0
 
-/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_answered(datum/act/request/A)
+/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = rename_shuttle_apply(A)
 	SStgui.update_uis(src)
 
-/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_apply(datum/act/request/A)
+/datum/shuttle/autodock/web_shuttle/proc/rename_shuttle_apply(datum/act/request/A) as null
 	return rename_shuttle_stage(A.request.answerer, A.request.value, TRUE)
 
 CAPABILITIES(/obj/shuttle_connector)

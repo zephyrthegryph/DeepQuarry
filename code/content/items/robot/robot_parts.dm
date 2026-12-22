@@ -3,7 +3,7 @@
 	icon = 'icons/obj/robot_parts.dmi'
 	item_state = "buildpipe"
 	icon_state = "blank"
-	var/list/part = null // Order of args is important for installing robolimbs.
+	var/list/part = null /* Order of args is important for installing robolimbs. */ //: list(text)
 	var/sabotaged = 0 as num //Emagging limbs can have repercussions when installed as prosthetics.
 	var/model_info as num|null
 	dir = SOUTH
@@ -79,7 +79,7 @@
 	if(src.head)
 		look.overlay("head+o")
 
-/obj/item/robot_parts/robot_suit/proc/check_completion()
+/obj/item/robot_parts/robot_suit/proc/check_completion() as num
 	if(src.l_arm && src.r_arm)
 		if(src.l_leg && src.r_leg)
 			if(src.chest && src.head)
@@ -101,21 +101,21 @@ CAPABILITIES(/obj/item/robot_parts/robot_suit)
 	owns_one(nameof(chest), on_destroy = ON_DESTROY_CONTAINED)
 	owns_one(nameof(head), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/robot_parts/robot_suit/proc/current_name(datum/act/op/A)
+/obj/item/robot_parts/robot_suit/proc/current_name(datum/act/op/A) as text
 	return created_name
 
-/obj/item/robot_parts/robot_suit/proc/robot_named(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/robot_parts/robot_suit/proc/robot_named(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(R?.value)
-		set_created_name(R.value)
+		set_created_name(text_or_null(R.value))
 	return OP_PASS
 
 /// The actor supplies its assembly credential; a shell cannot duplicate its remote brain.
-/obj/item/robot_parts/robot_suit/proc/assembly_hardware(datum/act/op/A)
+/obj/item/robot_parts/robot_suit/proc/assembly_hardware(datum/act/op/A) as text
 	return A.actor.robot_assembly_refusal(A.held)
 
 /// Old attackby.
-/obj/item/robot_parts/robot_suit/proc/interaction_item(datum/act/op/A)
+/obj/item/robot_parts/robot_suit/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/stack/material) && W.get_material_name() == MAT_STEEL && !l_arm && !r_arm && !l_leg && !r_leg && !chest && !head)
@@ -234,7 +234,7 @@ CAPABILITIES(/obj/item/robot_parts/chest)
 	owns_one(nameof(cell), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attackby.
-/obj/item/robot_parts/chest/proc/interaction_item(datum/act/op/A)
+/obj/item/robot_parts/chest/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(istype(W, /obj/item/cell))
@@ -265,16 +265,16 @@ CAPABILITIES(/obj/item/robot_parts/head)
 	owns_one(nameof(flash2), on_destroy = ON_DESTROY_CONTAINED)
 
 /// A cyborg's flash is its own module.
-/obj/item/robot_parts/head/proc/own_flash_refused(datum/act/op/A)
+/obj/item/robot_parts/head/proc/own_flash_refused(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("How do you propose to do that?"))
 	return OP_PASS
 
 /// Old attackby's flash branch.
-/obj/item/robot_parts/head/proc/head_insert_flash(datum/act/op/A)
+/obj/item/robot_parts/head/proc/head_insert_flash(datum/act/op/A) as num
 	add_flashes(A.held, A.actor)
 	return OP_PASS
 
-/obj/item/robot_parts/head/proc/add_flashes(obj/item/W as obj, mob/user as mob) //Made into a seperate proc to avoid copypasta
+/obj/item/robot_parts/head/proc/add_flashes(obj/item/W as obj, mob/user as mob) as null //Made into a seperate proc to avoid copypasta
 	if(src.flash1 && src.flash2)
 		to_chat(user, span_notice("You have already inserted the eyes!"))
 		return
@@ -294,10 +294,10 @@ CAPABILITIES(/obj/item/robot_parts)
 	emag(list(needs(req(PROC_REF(emag_refusal))), then(PROC_REF(on_emag))), repeatable = TRUE, powered = FALSE)
 
 /// Why the part can't be sabotaged, or null.
-/obj/item/robot_parts/proc/emag_refusal(datum/act/op/A)
+/obj/item/robot_parts/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	return sabotaged ? msg_reason("[src] is already sabotaged!") : null
 
-/obj/item/robot_parts/proc/on_emag(datum/act/op/A)
+/obj/item/robot_parts/proc/on_emag(datum/act/op/A) as num
 	to_chat(A.actor, span_warning("You short out the safeties."))
 	set_sabotaged(1)
 	return OP_OK

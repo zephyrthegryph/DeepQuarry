@@ -9,7 +9,7 @@
 
 STATIC_ENTRY(buckle_rules)
 
-/proc/buckle_rules(movable = null, dir = null, lying = null, require_restraints = null, max_mobs = null) as /datum/entry
+/proc/buckle_rules(movable = null as num, dir = null as num, lying = null as num, require_restraints = null as num, max_mobs = null as num) as /datum/entry
 	return entry_make(ENTRY_BUCKLE_RULES, null, list("movable" = movable, "dir" = dir, "lying" = lying, "require_restraints" = require_restraints, "max_mobs" = max_mobs))
 
 /datum/type_trait/buckle_rules
@@ -44,17 +44,17 @@ READS_AS(/proc/buckle_of, BUCKLE_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_BUCKLE_RULES)
 
-/atom/movable/proc/set_buckle_movable(value)
+/atom/movable/proc/set_buckle_movable(value as num) as num
 	return set_trait(src, ENTRY_BUCKLE_RULES, "movable", value)
 
-/atom/movable/proc/set_buckle_dir(value)
+/atom/movable/proc/set_buckle_dir(value /*: num */) as num
 	return set_trait(src, ENTRY_BUCKLE_RULES, "dir", value)
 
-/atom/movable/proc/set_buckle_lying(value)
+/atom/movable/proc/set_buckle_lying(value as num) as num
 	return set_trait(src, ENTRY_BUCKLE_RULES, "lying", value)
 
-/atom/movable/proc/set_buckle_require_restraints(value)
+/atom/movable/proc/set_buckle_require_restraints(value as num) as num
 	return set_trait(src, ENTRY_BUCKLE_RULES, "require_restraints", value)
 
-/atom/movable/proc/set_max_buckled_mobs(value)
+/atom/movable/proc/set_max_buckled_mobs(value as num) as num
 	return set_trait(src, ENTRY_BUCKLE_RULES, "max_mobs", value)

@@ -95,7 +95,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/cryptdrake)
 		"The constant, rhythmic kneading and massaging starts to take its toll along with the muggy heat, making you feel weaker and weaker!",
 		"The drake happily wanders around while digesting its meal, almost like it is trying to show off the hanging gut you've given it. Not like it made much of a difference on his already borderline obese form anyway~"))
 
-/mob/living/simple_mob/vore/cryptdrake/do_special_attack(atom/A, stance)	//Mostly copied from hunter.dm
+/mob/living/simple_mob/vore/cryptdrake/do_special_attack(atom/A, stance as num)	//Mostly copied from hunter.dm
 	if(!isliving(A))
 		return FALSE
 	var/mob/living/L = A
@@ -110,7 +110,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/cryptdrake)
 	after(src, leap_warmup, PROC_REF(do_special_attack_1), with = list(L), keeps_dead = TRUE) // For the telegraphing.
 
 
-/mob/living/simple_mob/vore/cryptdrake/proc/do_special_attack_1(mob/living/L)
+/mob/living/simple_mob/vore/cryptdrake/proc/do_special_attack_1(mob/living/L) as num
 
 	if(!L || L.z != z)	//Make sure you haven't disappeared to somewhere we can't go
 		ai_busy_end()
@@ -124,7 +124,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/cryptdrake)
 
 	after(src, 0.5 SECONDS, PROC_REF(do_special_attack_2), with = list(L), keeps_dead = TRUE) // For the throw to complete. It won't hold up the AI ticker due to waitfor being false.
 
-/mob/living/simple_mob/vore/cryptdrake/proc/do_special_attack_2(mob/living/L)
+/mob/living/simple_mob/vore/cryptdrake/proc/do_special_attack_2(mob/living/L) as null
 
 	if(status_flags & LEAPING)
 		set_status_flags(status_flags & ~LEAPING) // Revert special passage ability.

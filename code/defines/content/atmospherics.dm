@@ -84,7 +84,7 @@
 // xgm_total_moles helper proc. FLUFF consumers that read `mix.total_moles` as
 // a var were hand-rewritten to call this proc, which forwards to LINDA's
 // total_moles() — the var/proc name collision is why a direct shim isn't possible.
-/proc/xgm_total_moles(datum/gas_mixture/mix)
+/proc/xgm_total_moles(datum/gas_mixture/mix) as num
 	return mix ? mix.total_moles() : 0
 
 // FUSION_HEAT_CAP is #define'd in code/modules/power/fusion/_setup.dm

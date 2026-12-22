@@ -13,8 +13,8 @@
 	var/hide_signal = FALSE as num		// If true, signal is not visible to other GPS devices.
 	var/can_hide_signal = FALSE as num	// If it can toggle the above var.
 
-	var/list/tracking_devices
-	var/list/showing_tracked_names
+	var/list/tracking_devices //: list(text = null|text)
+	var/list/showing_tracked_names //: list(text = num)
 	var/obj/compass_holder/compass
 	var/theme as text|null
 
@@ -27,10 +27,10 @@ REGISTRY_MEMBERSHIP(/obj/item/gps, REGISTRY_GPS)
 /// The mob carrying it (a relation view).
 /obj/item/gps/var/mob/holder
 
-/obj/item/gps/proc/check_visible_to_holder()
+/obj/item/gps/proc/check_visible_to_holder() as num
 	. = (holder_ref() && (holder_ref().get_active_hand() == src || holder_ref().get_inactive_hand() == src))
 
-/obj/item/gps/proc/update_holder()
+/obj/item/gps/proc/update_holder() as null
 
 	if(holder_ref() && loc != holder_ref())
 		unobserve(holder_ref(), /datum/notice/movable_attempted_move, src)
@@ -64,11 +64,11 @@ REGISTRY_MEMBERSHIP(/obj/item/gps, REGISTRY_GPS)
 	. = ..()
 	update_holder()
 
-/obj/item/gps/dropped(mob/user, equipping, slot)
+/obj/item/gps/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	update_holder()
 
-/obj/item/gps/proc/gps_step(datum/act/timer/A)
+/obj/item/gps/proc/gps_step(datum/act/timer/A) as null
 	update_holder()
 	if(holder_ref())
 		update_compass(src)
@@ -77,7 +77,7 @@ REGISTRY_MEMBERSHIP(/obj/item/gps, REGISTRY_GPS)
 STAT(/obj/item/gps, operable, ALL, virtual = TRUE)
 
 /// It is named for its tag (derives(), at init).
-/obj/item/gps/proc/tagged_name()
+/obj/item/gps/proc/tagged_name() as text
 	return "global positioning system ([gps_tag])"
 
 CAPABILITIES(/obj/item/gps)
@@ -106,31 +106,37 @@ CAPABILITIES(/obj/item/gps)
 	derives(nameof(name), PROC_REF(tagged_name))
 
 // the GPS leaves its holder's tracking.
-/obj/item/gps/on_destroy(force)
+/obj/item/gps/on_destroy(force as num)
 	update_holder()
 	..()
 
-/obj/item/gps/proc/can_track(obj/item/gps/other, reachable_z_levels)
+/obj/item/gps/proc/can_track(obj/item/gps/other, reachable_z_levels) as num
 	if(!other.tracking || emp_disabled(other) || other.hide_signal || is_vore_jammed(other))
 		return FALSE
 	var/turf/origin = get_turf(src)
 	var/turf/target = get_turf(other)
 	if(!istype(origin) || !istype(target))
 		return FALSE
-	if(origin.z == target.z)
+	// A page of the exterior route counts as the level of its deck (exterior_level(); its own z without a route).
+	var/origin_z = exterior_level(origin)
+	var/target_z = exterior_level(target)
+	if(origin_z == target_z)
 		return TRUE
 	if(local_mode)
 		return FALSE
-	reachable_z_levels = reachable_z_levels || using_map.get_map_levels(origin.z, long_range)
-	return (target.z in reachable_z_levels)
+	reachable_z_levels = reachable_z_levels || using_map.get_map_levels(origin_z, long_range)
+	return (target_z in reachable_z_levels)
 
 /// Hooked on the holder's movement.
-/obj/item/gps/proc/on_holder_moved(datum/act/notice/A)
+/obj/item/gps/proc/on_holder_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/atom/movable/source = A.target
 	update_compass(source)
 
-/obj/item/gps/proc/update_compass(atom/movable/source)
+/// The HUD compass: a waypoint per tracked unit, shown when the unit is on this GPS's level. A waypoint stands where the unit is seen from here
+/// (gps_offset(): through the exterior route's seams, so a unit on another page of the deck or on the deck itself is placed at its bearing and
+/// distance, not at the raw coordinates of the storage under its page), in this GPS's own frame.
+/obj/item/gps/proc/update_compass(atom/movable/source) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	compass.hide_waypoints(FALSE)
 	var/turf/my_turf = get_turf(src)
@@ -142,19 +148,28 @@ CAPABILITIES(/obj/item/gps)
 			continue
 		var/turf/gps_turf = get_turf(gps)
 		var/gps_tag = LAZYACCESS(showing_tracked_names, thing) ? gps.gps_tag : null
-		if(istype(gps_turf))
+		var/list/offset /*: list(num) */ = gps_offset(my_turf, gps_turf)
+		if(offset)
+			var/wx = my_turf.x + offset[1]
+			var/wy = my_turf.y + offset[2]
+			if(gps_turf.z != my_turf.z)
+				var/datum/compass_waypoint/old = LAZYACCESS(compass.compass_waypoints, thing)
+				if(!old || old.x != wx || old.y != wy)
+					log_mapping("exterior: the compass of GPS [src.gps_tag] places [gps.gps_tag] across a seam: offset [offset[1]],[offset[2]] from z[my_turf.z] [my_turf.x],[my_turf.y] (the unit is on z[gps_turf.z])")
+			compass.set_waypoint(thing, gps_tag, wx, wy, my_turf.z, LAZYACCESS(tracking_devices, thing))
+		else if(istype(gps_turf))
 			compass.set_waypoint(thing, gps_tag, gps_turf.x, gps_turf.y, gps_turf.z, LAZYACCESS(tracking_devices, thing))
 		else
 			compass.set_waypoint(thing, gps_tag, 0, 0, 0, LAZYACCESS(tracking_devices, thing))
-		if(can_track(gps) && gps_turf && my_turf && gps_turf.z == my_turf.z)
+		if(offset && can_track(gps))
 			compass.show_waypoint(thing)
 	compass.rebuild_overlay_lists()
 
-/obj/item/gps/proc/tracking_toggled(datum/act/op/A)
+/obj/item/gps/proc/tracking_toggled(datum/act/op/A) as num
 	toggletracking(A.actor)
 	return OP_OK
 
-/obj/item/gps/proc/toggletracking(mob/living/user)
+/obj/item/gps/proc/toggletracking(mob/living/user) as null
 	if(!istype(user))
 		return
 	if(emp_disabled(src))
@@ -167,7 +182,7 @@ CAPABILITIES(/obj/item/gps)
 	else
 		to_chat(user, "[src] is no longer tracking, or visible to other GPS devices.")
 
-/obj/item/gps/proc/toggle_tracking()
+/obj/item/gps/proc/toggle_tracking() as null
 	set_tracking(!tracking)
 	if(tracking)
 		update_compass(src)
@@ -176,11 +191,11 @@ CAPABILITIES(/obj/item/gps)
 	update_holder()
 
 /// A pulse knocked it out (it shows "emp") or its outage ended (it says so).
-/obj/item/gps/proc/emp_state_changed(datum/act/A)
+/obj/item/gps/proc/emp_state_changed(datum/act/A) as null
 	if(!emp_disabled(src))
 		visible_message("\The [src] appears to be functional again.")
 
-/obj/item/gps/proc/appearance_gps_state()
+/obj/item/gps/proc/appearance_gps_state() as text
 	if(emp_disabled(src))
 		return "emp"
 	if(tracking)
@@ -196,7 +211,7 @@ CAPABILITIES(/obj/item/gps)
 		if("working")
 			look.overlay("working")
 
-/obj/item/gps/proc/interaction_self(datum/act/op/A)
+/obj/item/gps/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return FALSE
@@ -215,19 +230,22 @@ CAPABILITIES(/obj/item/gps)
 
 	var/turf/curr = get_turf(src)
 	var/area/my_area = get_area(src)
+	// On the exterior route the place is the canonical cell on its deck's level (exterior_position()); without one, the turf's own x, y, z.
+	var/list/here /*: tuple(text, text, num) */ = gps_place(curr)
+	var/curr_z = here[3]
 
 	var/list/data = list(
 		"currentArea" = strip_improper(my_area.name),
 		"power" = tracking,
 		"tag" = gps_tag,
 		"localMode" = local_mode,
-		"currentCoords" = "[curr.x], [curr.y], [curr.z]",
-		"currentZName" = strip_improper(using_map.get_zlevel_name(curr.z)),
+		"currentCoords" = gps_coords_text(here),
+		"currentZName" = strip_improper(using_map.get_zlevel_name(curr_z)),
 		"canHide" = can_hide_signal,
 		"isHidden" = hide_signal
 	)
 
-	var/z_level_det = using_map.get_map_levels(curr.z, long_range)
+	var/z_level_det = using_map.get_map_levels(curr_z, long_range)
 	var/list/gps_list = list()
 	for(var/obj/item/gps/current_gps in REGISTRY_MEMBERS(REGISTRY_GPS) - src)
 
@@ -236,27 +254,29 @@ CAPABILITIES(/obj/item/gps)
 
 		var/area/gps_area = get_area(current_gps)
 		var/turf/gps_turf = get_turf(current_gps)
+		var/list/there /*: tuple(text, text, num) */ = gps_place(gps_turf)
+		var/gps_z = there[3]
 
-		var/is_local = (curr.z == gps_turf.z)
-		var/dist = get_dist(curr, gps_turf)
+		var/is_local = (curr_z == gps_z)
+		var/dist = exterior_dist(curr, gps_turf)
 		var/is_poi = istype(current_gps, /obj/item/gps/internal/poi)
 
 		if(is_poi && is_local)
 			dist = round(dist, 10)
 
-		var/list/gps_data = list(
+		var/list/gps_data /*: list(text = null|num|text) */ = list(
 			"ref" = handle_of(current_gps),
 			"gpsTag" = current_gps.gps_tag,
 			"areaName" = strip_improper(gps_area.get_name()),
-			"zName" = strip_improper(using_map.get_zlevel_name(gps_turf.z)),
+			"zName" = strip_improper(using_map.get_zlevel_name(gps_z)),
 			"local" = is_local,
 			"trackingColor" = LAZYACCESS(tracking_devices, "[handle_text(handle_of(current_gps))]"),
 			"trackingName" = !!LAZYACCESS(showing_tracked_names, "[handle_text(handle_of(current_gps))]"),
 		)
 
 		if(!is_poi || is_local)
-			gps_data["degrees"] = round(Get_Angle(curr, gps_turf))
-			gps_data["coords"] = "[gps_turf.x], [gps_turf.y], [gps_turf.z]"
+			gps_data["degrees"] = round(exterior_angle(curr, gps_turf))
+			gps_data["coords"] = gps_coords_text(there)
 			gps_data["dist"] = dist
 
 		UNTYPED_LIST_ADD(gps_list, gps_data)
@@ -265,11 +285,43 @@ CAPABILITIES(/obj/item/gps)
 
 	return data
 
-/obj/item/gps/proc/ui_act_power(datum/act/op/A)
+/// The "x, y, z" a GPS shows for a place (gps_place()).
+/obj/item/gps/proc/gps_coords_text(list/at /*: tuple(text, text, num) */) as text
+	return "[at[1]], [at[2]], [at[3]]"
+
+/// Where a locator (the GPS window and compass, the communicator's GPS and custodial locator) reads turf T to be: list(x text, y text, level).
+/// On the live exterior route, its canonical cell on its deck's level (exterior_position()); else T's own x, y, z, as they always were.
+/proc/gps_place(turf/T) as /list /*returns: tuple(text, text, num)*/
+	var/list/at /*: tuple(text, text, num) */ = exterior_position(T)
+	if(at)
+		return at
+	return list("[T.x]", "[T.y]", T.z)
+
+/// One coordinate of a place (gps_place()) as a number for a window that takes numbers; null on a far page's frame, whose "page:cell" text is
+/// no DM number (text2num() would read its page part alone).
+/proc/gps_place_number(coord as text) as num|null
+	if(findtext(coord, ":"))
+		return null
+	return text2num(coord)
+
+/// Where a locator at turf A sees turf B, list(dx, dy) in tiles, when B is on A's level: through the exterior route's seams (exterior_frame_delta():
+/// B on another page of A's deck, or on the deck while A is on a page), else B's raw offset on A's own z. Null for another level or a missing turf
+/// (a locator shows no bearing there, as it never did).
+/proc/gps_offset(turf/A, turf/B) as /list /*returns: list(num)*/
+	if(!A || !B)
+		return null
+	var/list/d /*: list(num) */ = exterior_frame_delta(A, B)
+	if(d)
+		return list(d[1], d[2])
+	if(A.z == B.z)
+		return list(B.x - A.x, B.y - A.y)
+	return null
+
+/obj/item/gps/proc/ui_act_power(datum/act/op/A) as num
 	toggle_tracking()
 	return OP_OK
 
-/obj/item/gps/proc/ui_act_rename(datum/act/op/A, value)
+/obj/item/gps/proc/ui_act_rename(datum/act/op/A, value as text) as num
 	var/new_name = sanitize(value, 11)
 	if(!new_name)
 		return FALSE
@@ -277,17 +329,17 @@ CAPABILITIES(/obj/item/gps)
 	name = "global positioning system ([gps_tag])"
 	return TRUE
 
-/obj/item/gps/proc/ui_act_localmode(datum/act/op/A)
+/obj/item/gps/proc/ui_act_localmode(datum/act/op/A) as num
 	set_local_mode(!local_mode)
 	return OP_OK
 
-/obj/item/gps/proc/ui_act_hidesignal(datum/act/op/A)
+/obj/item/gps/proc/ui_act_hidesignal(datum/act/op/A) as num
 	if(!can_hide_signal)
 		return FALSE
 	set_hide_signal(!hide_signal)
 	return TRUE
 
-/obj/item/gps/proc/ui_act_tracklabel(datum/act/op/A, ref)
+/obj/item/gps/proc/ui_act_tracklabel(datum/act/op/A, ref as text) as num
 	var/gps_ref = ref
 	if(!gps_ref)
 		return FALSE
@@ -298,7 +350,7 @@ CAPABILITIES(/obj/item/gps)
 		remove_showing_tracked_names(gps_ref)
 	return TRUE
 
-/obj/item/gps/proc/ui_act_stoptrack(datum/act/op/A, ref)
+/obj/item/gps/proc/ui_act_stoptrack(datum/act/op/A, ref as text) as num
 	var/gps_ref = ref
 	if(!gps_ref)
 		return FALSE
@@ -308,20 +360,22 @@ CAPABILITIES(/obj/item/gps)
 	update_compass(src)
 	return TRUE
 
-/obj/item/gps/proc/ui_act_starttrack(datum/act/op/A, ref)
-	var/obj/item/gps/gps = handle_get(ref)
-	if(!istype(gps))
+/obj/item/gps/proc/ui_act_starttrack(datum/act/op/A, ref as text) as num
+	var/datum/referent = handle_get(ref)
+	if(!istype(referent, /obj/item/gps))
 		return FALSE
+	var/obj/item/gps/gps = referent
 	var/gps_ref = "[handle_text(handle_of(gps))]"
 	set_tracking_devices_at(gps_ref, "#00ffff")
 	set_showing_tracked_names_at(gps_ref, TRUE)
 	update_compass(src)
 	return TRUE
 
-/obj/item/gps/proc/ui_act_trackcolor(datum/act/op/A, color, ref)
-	var/obj/item/gps/gps = handle_get(ref)
-	if(!istype(gps))
+/obj/item/gps/proc/ui_act_trackcolor(datum/act/op/A, color as text, ref as text) as num
+	var/datum/referent = handle_get(ref)
+	if(!istype(referent, /obj/item/gps))
 		return FALSE
+	var/obj/item/gps/gps = referent
 	var/gps_ref = "[handle_text(handle_of(gps))]"
 	var/new_colour = sanitize_hexcolor(color)
 	if(!new_colour)

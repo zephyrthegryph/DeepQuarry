@@ -4,7 +4,7 @@
 	color = "#ede500"
 	taste_description = "a thousand volts running down your spine"
 
-/datum/reagent/drink/coffee/nukie/mega/shock/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/shock/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(ishuman(M))
 		var/mob/living/carbon/human/H = M

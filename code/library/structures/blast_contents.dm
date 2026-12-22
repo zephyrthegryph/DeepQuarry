@@ -6,12 +6,12 @@
 //
 // A holder that declares nothing shields its contents entirely. Replaces explosion_contents_severity() overrides.
 
-CAPABILITY_TYPE(blast_contents, CAP_BLAST_CONTENTS, /datum/capability/lib/blast_contents, key = NONE, shield = 0)
+CAPABILITY_TYPE(blast_contents, CAP_BLAST_CONTENTS, /datum/capability/lib/blast_contents, key = NONE, shield /*: num */ = 0)
 
 // shield (a param, declared by the generator): severity steps the holder takes off the blast before it reaches its contents (1 is the worst, 3 the lightest).
 
 /// The severity an explosion of `severity` on the holder delivers to its contents: 0 when it does not reach them.
-/datum/capability/lib/blast_contents/proc/contents_severity(severity)
+/datum/capability/lib/blast_contents/proc/contents_severity(severity as num) as num
 	if(!severity)
 		return 0
 	var/reached = severity + shield

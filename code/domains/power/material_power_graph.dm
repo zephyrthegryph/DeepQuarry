@@ -6,43 +6,43 @@
 /// resolve_loads() are keyed by vertex index (vertex_for()).
 /datum/material_power_graph
 	/// Vertex index -> cable power entity id.
-	var/list/vertices
+	var/list/vertices //: list(num)
 	/// Cable power entity id -> vertex index.
-	var/alist/indices
-	var/list/edges
-	var/list/voltages
-	var/list/efficiencies
+	var/alist/indices //: alist(num = num)
+	var/list/edges //: list(list(list(num)|null|num))
+	var/list/voltages //: list(num)
+	var/list/efficiencies //: list(num)
 	var/residual = 0 as num
 	var/iterations = 0 as num
 	var/loss_watts = 0 as num
-	var/list/last_injections
+	var/list/last_injections //: list(num)
 	var/resistance_dirty = TRUE as num
 	var/has_superconductors = FALSE as num
 	var/has_custom_conductors = FALSE as num
 	COOLDOWN_DECLARE(next_solve)
-	var/list/numeric_topology
-	var/list/energized_cables
-	var/list/core_vertices
-	var/list/core_edges
-	var/list/leaf_order
-	var/list/solver_source_edges
+	var/list/numeric_topology //: list(num|list(num))
+	var/list/energized_cables //: list(num)
+	var/list/core_vertices //: list(num)
+	var/list/core_edges //: list(list(list(num)|null|num))
+	var/list/leaf_order //: list(list(list(num)|null|num))
+	var/list/solver_source_edges //: list(num)
 	var/solve_ms = 0 as num
 	var/deposit_ms = 0 as num
 	var/resistance_ms = 0 as num
-	var/list/cable_edges
-	var/list/dirty_edges
+	var/list/cable_edges //: list(list(list(list(num)|null|num)))
+	var/list/dirty_edges //: list(list(list(num)|null|num))
 	/// Stable turf-to-vertex lookup (keyed by turf index). Resolving every APC through
 	/// its turf and cable contents was a sizeable fraction of every powernet tick.
-	var/alist/equipment_vertices
+	var/alist/equipment_vertices //: alist(num|text = num)
 	/// Large station meshes solve away from the BYOND thread: the Rust solver's graph id
 	/// (a number, 0 when none). Results carry solve_generation so a topology rebuild can
 	/// never publish stale voltages.
 	var/rust_graph_id = 0 as num
 	var/solve_generation = 0 as num
 	var/solve_pending = FALSE as num
-	var/list/pending_reduced
-	var/list/pending_sources
-	var/list/pending_consumers
+	var/list/pending_reduced //: list(num)
+	var/list/pending_sources //: list(num)
+	var/list/pending_consumers //: list(num)
 	var/pending_total_source = 0 as num
 
 /// Phase 1 (unbind): the Rust material power graph is dropped.
@@ -53,29 +53,29 @@
 		rust_graph_id = 0
 
 /// The live cable whose power entity id is `entity`, or null.
-/proc/material_power_cable(entity)
+/proc/material_power_cable(entity as num) as /obj/structure/cable
 	if(!entity)
 		return null
 	var/obj/structure/cable/cable = SSvg.entity_lookup(entity)
 	return (istype(cable) && cable.power_entity == entity) ? cable : null
 
 /// A turf's key in equipment_vertices.
-/proc/material_power_turf_key(turf/T)
+/proc/material_power_turf_key(turf/T) as num
 	return ((T.z - 1) * world.maxy + (T.y - 1)) * world.maxx + T.x
 
 /// `region_id`: the power region the cables are on (0 for a detached test overlay).
-/datum/material_power_graph/proc/build(list/cables, region_id = 0 as num)
+/datum/material_power_graph/proc/build(list/cables /*: list(/obj/structure/cable) */, region_id = 0 as num) as null
 	vertices = list()
 	indices = alist()
 	edges = list()
 	efficiencies = alist()
 	cable_edges = alist()
 	equipment_vertices = alist()
-	var/list/adjacency = list()
+	var/list/adjacency /*: list(/obj/structure/cable = list(/obj/structure/cable)) */ = list()
 	for(var/obj/structure/cable/cable as anything in cables)
 		if(material_assembly_view(cable).custom || cable.engineered_material_id)
 			has_custom_conductors = TRUE
-		var/list/neighbors = list()
+		var/list/neighbors /*: list(/obj/structure/cable) */ = list()
 		var/has_attachment = FALSE
 		if(cable.d1 == 0)
 			for(var/obj/machinery/power/equipment in cable.loc)
@@ -87,11 +87,11 @@
 				neighbors |= neighbor
 		adjacency[cable] = neighbors
 		if(length(neighbors) != 2 || has_attachment)
-			vertices += cable.power_entity
+			LAZYADD(vertices, cable.power_entity)
 			indices[cable.power_entity] = length(vertices)
 	if(!length(vertices) && length(cables))
 		var/obj/structure/cable/first = cables[1]
-		vertices += first.power_entity
+		LAZYADD(vertices, first.power_entity)
 		indices[first.power_entity] = 1
 	var/alist/visited = alist()
 	for(var/start_index in 1 to length(vertices))
@@ -101,7 +101,7 @@
 		for(var/obj/structure/cable/neighbor as anything in adjacency[start])
 			if(neighbor.power_entity in visited[start.power_entity])
 				continue
-			var/list/run = list(start.power_entity)
+			var/list/run /*: list(num) */ = list(start.power_entity)
 			var/obj/structure/cable/previous = start
 			var/obj/structure/cable/current = neighbor
 			var/end_index
@@ -112,15 +112,15 @@
 				end_index = indices[current.power_entity]
 				if(end_index)
 					break
-				var/list/next_neighbors = adjacency[current]
+				var/list/next_neighbors /*: list(/obj/structure/cable) */ = adjacency[current]
 				var/obj/structure/cable/next = next_neighbors[1] == previous ? next_neighbors[2] : next_neighbors[1]
 				previous = current
 				current = next
 			if(end_index && end_index != start_index)
-				var/list/edge = list(start_index, end_index, 1, run, 0, null, FALSE, FALSE)
-				edges += list(edge)
+				var/list/edge /*: list(list(num)|null|num) */ = list(start_index, end_index, 1, run, 0, null, FALSE, FALSE)
+				LAZYADD(edges, list(edge))
 				for(var/reference as anything in run)
-					var/list/attached = cable_edges[reference]
+					var/list/attached /*: list(list(list(num)|null|num)) */ = cable_edges[reference]
 					if(!attached)
 						attached = list()
 						cable_edges[reference] = attached
@@ -128,23 +128,23 @@
 	voltages = new /list(length(vertices))
 	refresh_resistance()
 
-/datum/material_power_graph/proc/refresh_resistance()
+/datum/material_power_graph/proc/refresh_resistance() as num
 	if(!resistance_dirty && !length(dirty_edges))
 		return FALSE
 	var/started = REALTIMEOFDAY
-	var/list/work = resistance_dirty ? edges : dirty_edges
+	var/list/work /*: list(list(list(num)|null|num)) */ = resistance_dirty ? edges : dirty_edges
 	numeric_topology = null
 	dirty_edges = null
 	resistance_dirty = FALSE
 	var/changed = FALSE
-	for(var/list/edge as anything in work)
+	for(var/list/edge /*: list(list(num)|num) */ as anything in work)
 		if(length(edge) < MATERIAL_POWER_EDGE_CRITICAL)
 			edge.len = MATERIAL_POWER_EDGE_CRITICAL
 		edge[MATERIAL_POWER_EDGE_DIRTY] = FALSE
 		edge[MATERIAL_POWER_EDGE_CRITICAL] = FALSE
 		var/resistance = 0
 		var/list/run = edge[MATERIAL_POWER_EDGE_CABLES]
-		var/list/weights = new /list(length(run))
+		var/list/weights /*: list(num) */ = new /list(length(run))
 		for(var/i in 1 to length(run))
 			var/obj/structure/cable/cable = material_power_cable(run[i])
 			if(!cable)
@@ -167,19 +167,19 @@
 	resistance_ms = (REALTIMEOFDAY - started) * 100
 	return changed
 
-/datum/material_power_graph/proc/queue_resistance_edge(list/edge)
+/datum/material_power_graph/proc/queue_resistance_edge(list/edge) as null
 	if(edge[MATERIAL_POWER_EDGE_DIRTY])
 		return
 	edge[MATERIAL_POWER_EDGE_DIRTY] = TRUE
 	LAZYADD(dirty_edges, list(edge))
 
-/datum/material_power_graph/proc/invalidate_cable(obj/structure/cable/cable)
+/datum/material_power_graph/proc/invalidate_cable(obj/structure/cable/cable) as null
 	for(var/list/edge as anything in cable_edges?[cable.power_entity])
 		queue_resistance_edge(edge)
 
 /// Strip pendant branches once per topology. Their currents are determined by
 /// their own demand, exactly; only the remaining loop core needs iteration.
-/datum/material_power_graph/proc/prepare_solver()
+/datum/material_power_graph/proc/prepare_solver() as null
 	if(solver_source_edges == edges)
 		return
 	solver_source_edges = edges
@@ -212,7 +212,7 @@
 			var/parent = edge[MATERIAL_POWER_EDGE_A] == leaf ? edge[MATERIAL_POWER_EDGE_B] : edge[MATERIAL_POWER_EDGE_A]
 			if(removed[parent])
 				continue
-			leaf_order += list(list(leaf, parent, edge))
+			LAZYADD(leaf_order, list(list(leaf, parent, edge)))
 			degrees[parent]--
 			if(parent != 1 && degrees[parent] == 1)
 				pending += parent
@@ -220,14 +220,14 @@
 	core_edges = list()
 	for(var/i in 2 to count)
 		if(!removed[i])
-			core_vertices += i
+			LAZYADD(core_vertices, i)
 	for(var/list/edge as anything in edges)
 		if(!removed[edge[MATERIAL_POWER_EDGE_A]] && !removed[edge[MATERIAL_POWER_EDGE_B]])
-			core_edges += list(edge)
+			LAZYADD(core_edges, list(edge))
 
 /// The vertex index `equipment` attaches to (a cable's own vertex, or the knot cable on the
 /// equipment's turf), or null.
-/datum/material_power_graph/proc/vertex_for(atom/equipment)
+/datum/material_power_graph/proc/vertex_for(atom/equipment) as num
 	if(!equipment || !indices)
 		return null
 	if(istype(equipment, /obj/structure/cable))
@@ -247,13 +247,13 @@
 	return index
 
 /// The supply efficiency (0.05-1) at `equipment`'s vertex: 1 when unsolved or detached.
-/datum/material_power_graph/proc/efficiency_for(atom/equipment)
+/datum/material_power_graph/proc/efficiency_for(atom/equipment) as num
 	var/index = vertex_for(equipment)
 	return (index && efficiencies?[index]) || 1
 
 /// The bounded f64 solve runs in Rust. DM retains the physical topology,
 /// constitutive inputs and conserved energy ledger, with no duplicate solver.
-/datum/material_power_graph/proc/solve(list/injections) as num
+/datum/material_power_graph/proc/solve(list/injections /*: list(num) */) as num
 	var/started = REALTIMEOFDAY
 	var/count = length(vertices)
 	if(count < 2)
@@ -267,7 +267,7 @@
 	if(!numeric_topology)
 		numeric_topology = list()
 		for(var/list/edge as anything in core_edges)
-			numeric_topology += list(edge[MATERIAL_POWER_EDGE_A], edge[MATERIAL_POWER_EDGE_B], edge[MATERIAL_POWER_EDGE_R])
+			LAZYADD(numeric_topology, list(edge[MATERIAL_POWER_EDGE_A], edge[MATERIAL_POWER_EDGE_B], edge[MATERIAL_POWER_EDGE_R]))
 	var/list/core_loads = reduced.Copy()
 	for(var/list/step as anything in leaf_order)
 		core_loads[step[1]] = 0
@@ -275,22 +275,29 @@
 	if(!islist(solution) || length(solution) != count + 2)
 		residual = INFINITY
 		return FALSE
-	residual = solution[1]
-	iterations = solution[2]
-	voltages = solution.Copy(3)
+	loss_watts = apply_solution(solution[1], solution[2], solution.Copy(3), reduced)
+	solve_ms = (REALTIMEOFDAY - started) * 100
+	return TRUE
+
+/// Both solvers supply the same core voltages after their distinct headers.
+/// Restore the leaf nodes and account for the power dissipated on every edge.
+/datum/material_power_graph/proc/apply_solution(error as num, steps as num, list/core_voltages, list/reduced) as num
+	residual = error
+	iterations = steps
+	voltages = core_voltages
 	for(var/i = length(leaf_order), i >= 1, i--)
-		var/list/step = leaf_order[i]
+		var/list/step /*: list(list(num)|null|num) */ = leaf_order[i]
 		var/list/edge = step[3]
 		voltages[step[1]] = (voltages[step[2]] || 0) + (reduced[step[1]] || 0) * edge[MATERIAL_POWER_EDGE_R]
-	loss_watts = 0
-	for(var/list/edge as anything in edges)
-		var/current = ((voltages[edge[MATERIAL_POWER_EDGE_A]] || 0) - (voltages[edge[MATERIAL_POWER_EDGE_B]] || 0)) / edge[MATERIAL_POWER_EDGE_R]
+	var/total_loss = 0
+	for(var/list/edge /*: list(list(num)|null|num) */ as anything in edges)
+		var/resistance = edge[MATERIAL_POWER_EDGE_R]
+		var/current = ((voltages[edge[MATERIAL_POWER_EDGE_A]] || 0) - (voltages[edge[MATERIAL_POWER_EDGE_B]] || 0)) / resistance
 		if(length(edge) >= MATERIAL_POWER_EDGE_CRITICAL && edge[MATERIAL_POWER_EDGE_CRITICAL] && current != edge[MATERIAL_POWER_EDGE_CURRENT])
 			queue_resistance_edge(edge)
 		edge[MATERIAL_POWER_EDGE_CURRENT] = current
-		loss_watts += current * current * edge[MATERIAL_POWER_EDGE_R]
-	solve_ms = (REALTIMEOFDAY - started) * 100
-	return TRUE
+		total_loss += current * current * resistance
+	return total_loss
 
 /// Submit a station-scale solve to Rust. Topology is transferred only for the
 /// first request on this graph; subsequent requests carry just the load vector.
@@ -304,11 +311,11 @@
 	var/list/core_loads = reduced.Copy()
 	for(var/list/step as anything in leaf_order)
 		core_loads[step[1]] = 0
-	var/list/topology = list()
+	var/list/topology /*: list(list(num)|num) */ = list()
 	if(!numeric_topology)
 		numeric_topology = list()
 		for(var/list/edge as anything in core_edges)
-			numeric_topology += list(edge[MATERIAL_POWER_EDGE_A], edge[MATERIAL_POWER_EDGE_B], edge[MATERIAL_POWER_EDGE_R])
+			LAZYADD(numeric_topology, list(edge[MATERIAL_POWER_EDGE_A], edge[MATERIAL_POWER_EDGE_B], edge[MATERIAL_POWER_EDGE_R]))
 		topology = numeric_topology
 	solve_generation++
 	var/graph_id = vg_submit_material_power_graph(rust_graph_id, topology, core_loads, voltages, solve_generation)
@@ -325,7 +332,7 @@
 /// Apply a completed versioned worker result. No BYOND datum is touched by the
 /// worker; all edge currents, heat accounting, and equipment efficiency remain
 /// authoritative here on the main thread.
-/datum/material_power_graph/proc/poll_async_solve()
+/datum/material_power_graph/proc/poll_async_solve() as num
 	if(!solve_pending || !rust_graph_id)
 		return FALSE
 	var/list/solution = vg_poll_material_power_graph(rust_graph_id)
@@ -337,20 +344,7 @@
 		pending_sources = null
 		pending_consumers = null
 		return FALSE
-	residual = solution[2]
-	iterations = solution[3]
-	voltages = solution.Copy(4)
-	for(var/i = length(leaf_order), i >= 1, i--)
-		var/list/step = leaf_order[i]
-		var/list/edge = step[3]
-		voltages[step[1]] = (voltages[step[2]] || 0) + (pending_reduced[step[1]] || 0) * edge[MATERIAL_POWER_EDGE_R]
-	loss_watts = 0
-	for(var/list/edge as anything in edges)
-		var/current = ((voltages[edge[MATERIAL_POWER_EDGE_A]] || 0) - (voltages[edge[MATERIAL_POWER_EDGE_B]] || 0)) / edge[MATERIAL_POWER_EDGE_R]
-		if(length(edge) >= MATERIAL_POWER_EDGE_CRITICAL && edge[MATERIAL_POWER_EDGE_CRITICAL] && current != edge[MATERIAL_POWER_EDGE_CURRENT])
-			queue_resistance_edge(edge)
-		edge[MATERIAL_POWER_EDGE_CURRENT] = current
-		loss_watts += current * current * edge[MATERIAL_POWER_EDGE_R]
+	loss_watts = apply_solution(solution[2], solution[3], solution.Copy(4), pending_reduced)
 	efficiencies = alist()
 	var/source_potential = 0
 	for(var/index in pending_sources)
@@ -365,7 +359,7 @@
 	return TRUE
 
 /// `sources` / `consumers`: vertex index -> watts (alists; vertex_for() names the vertex).
-/datum/material_power_graph/proc/resolve_loads(alist/sources, alist/consumers)
+/datum/material_power_graph/proc/resolve_loads(alist/sources /*: alist(num = num) */, alist/consumers /*: alist(num = num) */) as num
 	resistance_ms = 0
 	solve_ms = 0
 	var/async_result = poll_async_solve()
@@ -384,7 +378,7 @@
 			injections[index] -= consumers[index] / MATERIAL_SERVICE_NOMINAL_VOLTAGE
 			total_demand += consumers[index]
 	if(total_source <= 0 || total_demand <= 0)
-		for(var/list/edge as anything in edges)
+		for(var/list/edge /*: list(list(num)|null|num) */ as anything in edges)
 			edge[MATERIAL_POWER_EDGE_CURRENT] = 0
 		loss_watts = 0
 		last_injections = null
@@ -433,7 +427,7 @@
 
 /// Heat exactly the energy debited for cable loss, apportioned by the solved
 /// I^2 R distribution. No thermal energy is minted by an accounting estimate.
-/datum/material_power_graph/proc/deposit_losses(joules, elapsed = 1 as num)
+/datum/material_power_graph/proc/deposit_losses(joules as num, elapsed = 1 as num) as null
 	var/started = REALTIMEOFDAY
 	// Baseline station cable loss remains part of the power ledger, but does not
 	// become thousands of individually simulated heat reservoirs. Standard cable
@@ -472,10 +466,10 @@
 				idle_service.set_last_output_watts(0)
 	energized_cables = list()
 	for(var/obj/structure/cable/cable as anything in cable_current)
-		energized_cables += cable.power_entity
+		LAZYADD(energized_cables, cable.power_entity)
 
-		cable.material_current = cable_current[cable]
-		var/heat = cable_heat[cable]
+		cable.material_current = num_or_null(cable_current[cable])
+		var/heat = num_or_null(cable_heat[cable])
 		cable.material_service_event(MATERIAL_EVENT_WORK, 1)
 		var/datum/material_service/service = material_service_of(cable)
 		if(!service)

@@ -8,7 +8,7 @@
 /// It is declared here, in a file the build includes before keybinding.dm: GLOB.keybindings (keybinding.dm) is built from keybinding_definitions()
 /// while the global initializers run, in the order they are declared, so a table declared after it is still null then. Declared in
 /// keybinding_defaults.dm, the rows were never registered.
-GLOBAL_LIST_INIT(ability_keybind_rows, list(
+GLOBAL_LIST_INIT(ability_keybind_rows, list( //: list(list(text))
 	list("shadekin_phase_shift", "Phase shift", ABILITY_ID_SHADEKIN_PHASE_SHIFT),
 	list("shadekin_dark_respite", "Dark respite", ABILITY_ID_SHADEKIN_DARK_RESPITE),
 	list("shadekin_regenerate_other", "Regenerate other", ABILITY_ID_SHADEKIN_REGENERATE_OTHER),
@@ -54,7 +54,7 @@ GLOBAL_LIST_INIT(ability_keybind_rows, list(
 	list("combat_move", "Use Combat Move", "combat_move"),
 ))
 
-/client/verb/use_ability(id as text)
+/client/verb/use_ability(id as text) as null
 	set name = ".use-ability"
 	set hidden = TRUE
 	set instant = FALSE
@@ -66,7 +66,7 @@ GLOBAL_LIST_INIT(ability_keybind_rows, list(
 
 /// The hotkey of list slot `slot`: uses the ability that stands in that place of the Abilities tab (its refusal is told to the player). A key
 /// pressed for an empty slot does nothing.
-/client/verb/use_ability_slot(slot as num)
+/client/verb/use_ability_slot(slot as num) as null
 	set name = ".use-ability-slot"
 	set hidden = TRUE
 	set instant = FALSE

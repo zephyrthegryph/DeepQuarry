@@ -18,7 +18,7 @@
 	var/screen_color = "#00ff0d" as text
 	var/current_emotion = 1 as num
 	COOLDOWN_DECLARE(notify_cooldown)
-	var/screen_msg
+	var/screen_msg as text|null
 
 	// Parts and upgrades
 	var/panel_open = FALSE as num
@@ -41,7 +41,7 @@
 	var/obj/item/assembly/signaler/signaler
 
 	//Currently selected SubSystem
-	var/static/list/systems_list = list("pAI","MultiTool","Emag","Signaler")
+	var/static/list/systems_list = list("pAI","MultiTool","Emag","Signaler") //: list(text)
 	var/selected_system = "pAI" as text
 
 
@@ -99,24 +99,25 @@ CAPABILITIES(/obj/item/paicard)
 		asks(/datum/prompt/choice/pai_inhabit, fields = list("question" = computed(PROC_REF(inhabit_question))), when_proc = PROC_REF(card_is_empty)),
 		then(PROC_REF(paicard_observer_inhabit)))
 
-/obj/item/paicard/relaymove(mob/user, direction)
+/obj/item/paicard/relaymove(mob/user, direction as num)
 	if(user.stat || user.has_status(STAT_STUNNED))
 		return
-	var/obj/item/rig/rig = src.get_rig()
-	if(istype(rig))
+	var/obj/item/equipped_item = src.get_rig()
+	if(istype(equipped_item, /obj/item/rig))
+		var/obj/item/rig/rig = equipped_item
 		rig.forced_move(direction, user)
 
-/obj/item/paicard/proc/paicard_after_init(datum/act/timer/A)
+/obj/item/paicard/proc/paicard_after_init(datum/act/timer/A) as null
 	setEmotion(16)
 
 // the pAI dies with its card (no throwing friend pAIs into the singularity to respawn).
-/obj/item/paicard/on_destroy(force)
+/obj/item/paicard/on_destroy(force as num)
 	if(!QDELETED(pai))
 		pai.death(0)
 	..()
 
 /// Requirement: the ghost may load into this card (an occupied card passes: the handler declines it).
-/obj/item/paicard/proc/can_inhabit(datum/act/op/A)
+/obj/item/paicard/proc/can_inhabit(datum/act/op/A) as text
 	if(pai)
 		return null
 	if(is_damage_critical())
@@ -124,7 +125,7 @@ CAPABILITIES(/obj/item/paicard)
 	return pai_join_refusal(A.actor)
 
 /// Why the ghost `user` may not load into an empty card, or null.
-/proc/pai_join_refusal(mob/user)
+/proc/pai_join_refusal(mob/user) as text
 	READS_FROM() // respawn timers, bans and preferences are asked when the ghost clicks
 	var/time_till_respawn = user.time_till_respawn()
 	if(time_till_respawn == RESPAWN_NEVER)
@@ -140,21 +141,21 @@ CAPABILITIES(/obj/item/paicard)
 		return "You have no pai name set."
 	return null
 
-/obj/item/paicard/proc/card_is_empty(datum/act/op/A)
+/obj/item/paicard/proc/card_is_empty(datum/act/op/A) as num
 	return !pai
 
-/obj/item/paicard/proc/inhabit_question(datum/act/op/A)
+/obj/item/paicard/proc/inhabit_question(datum/act/op/A) as text
 	var/pai_name = A.actor.client?.prefs.read_preference(/datum/preference/text/pai_name)
 	return "Do you want to inhabit this pAI using \"[pai_name]\"?"
 
 /// Old attack_ghost: a ghost loads itself into an empty card. An occupied card falls to the ghost's default.
-/obj/item/paicard/proc/paicard_observer_inhabit(datum/act/op/A)
+/obj/item/paicard/proc/paicard_observer_inhabit(datum/act/op/A) as num
 	if(pai) //Have a person in them already?
 		return OP_DECLINE
 	if(A.actor.time_till_respawn() == RESPAWN_NEVER) // Special case, never allowed to respawn
 		to_chat(A.actor, span_warning("Respawning is not allowed!"))
 		return OP_DECLINE
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(R?.value == "Load pAI Data")
 		ghost_inhabit(A.actor)
 	return OP_OK
@@ -180,7 +181,7 @@ CAPABILITIES(/obj/item/paicard)
 	// Setup pai
 	var/mob/living/silicon/pai/new_pai = new(src)
 	bind_player(new_pai, user.key)
-	GLOB.paikeys |= new_pai.ckey
+	LAZYOR(GLOB.paikeys, new_pai.ckey)
 	setPersonality(new_pai)
 	new_pai.apply_preferences(new_pai.client)
 	return new_pai
@@ -216,15 +217,15 @@ CAPABILITIES(/obj/item/paicard)
 	data["available_pais"] = SSpai.get_invite_list_data()
 	return data
 
-/obj/item/paicard/proc/get_active_data()
-	var/list/radio_data
+/obj/item/paicard/proc/get_active_data() as /list /*returns: list(text = list(text = list(text)|text)|list(text = num)|null|num|text)*/
+	var/list/radio_data /*: list(text = num) */
 	if(radio)
 		radio_data = list(
 			"radio_transmit" = radio.broadcasting,
 			"radio_recieve" = radio.listening,
 		)
 
-	var/list/emag_data
+	var/list/emag_data /*: list(text = list(text)|text) */
 	if(emagged && has_emag_toolkit) // Special pAI tools
 		emag_data = list(
 			"emag_systems" = systems_list,
@@ -250,14 +251,14 @@ CAPABILITIES(/obj/item/paicard)
 		"emag_data" = emag_data,
 	)
 
-/obj/item/paicard/proc/ui_gate(datum/act/op/A)
+/obj/item/paicard/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(is_damage_critical())
 		return FALSE
 	add_fingerprint(user)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_preview(datum/act/op/A, ref)
+/obj/item/paicard/proc/ui_act_preview(datum/act/op/A, ref as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(pai)
@@ -270,7 +271,7 @@ CAPABILITIES(/obj/item/paicard)
 	set_selected_pai(new_selection)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_clear_preview(datum/act/op/A)
+/obj/item/paicard/proc/ui_act_clear_preview(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(pai)
@@ -280,7 +281,7 @@ CAPABILITIES(/obj/item/paicard)
 	set_selected_pai(null)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_setdna(datum/act/op/A)
+/obj/item/paicard/proc/ui_act_setdna(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -307,7 +308,7 @@ CAPABILITIES(/obj/item/paicard)
 	to_chat(user, span_notice("You don't have any DNA, or your DNA is incompatible with this device."))
 	return FALSE
 
-/obj/item/paicard/proc/ui_act_cleardna(datum/act/op/A)
+/obj/item/paicard/proc/ui_act_cleardna(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!pai)
@@ -316,7 +317,7 @@ CAPABILITIES(/obj/item/paicard)
 	pai.master_dna = null
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_wires(datum/act/op/A, wires)
+/obj/item/paicard/proc/ui_act_wires(datum/act/op/A, wires as num) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!pai)
@@ -330,7 +331,7 @@ CAPABILITIES(/obj/item/paicard)
 			return TRUE
 	return FALSE
 
-/obj/item/paicard/proc/ui_act_setlaws(datum/act/op/A, directive)
+/obj/item/paicard/proc/ui_act_setlaws(datum/act/op/A, directive as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!pai)
@@ -343,7 +344,7 @@ CAPABILITIES(/obj/item/paicard)
 		show_laws(TRUE)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_clearlaws(datum/act/op/A)
+/obj/item/paicard/proc/ui_act_clearlaws(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!pai)
@@ -351,7 +352,7 @@ CAPABILITIES(/obj/item/paicard)
 	pai.pai_laws = null
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_select_pai(datum/act/op/A, ref)
+/obj/item/paicard/proc/ui_act_select_pai(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -365,7 +366,7 @@ CAPABILITIES(/obj/item/paicard)
 	set_selected_pai(null)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_select_tool(datum/act/op/A, tool)
+/obj/item/paicard/proc/ui_act_select_tool(datum/act/op/A, tool as text) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!emagged || !has_emag_toolkit)
@@ -376,7 +377,7 @@ CAPABILITIES(/obj/item/paicard)
 	set_selected_system(new_tool)
 	return TRUE
 
-/obj/item/paicard/proc/ui_act_activate_tool(datum/act/op/A)
+/obj/item/paicard/proc/ui_act_activate_tool(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -391,7 +392,7 @@ CAPABILITIES(/obj/item/paicard)
 			return TRUE
 	return FALSE
 
-/obj/item/paicard/pre_attack(atom/A, mob/user, params)
+/obj/item/paicard/pre_attack(atom/A, mob/user, params as text)
 	if(emagged && has_emag_toolkit)
 		// Perform builtin tool actions if we have a emag system selected
 		switch(selected_system)
@@ -407,25 +408,25 @@ CAPABILITIES(/obj/item/paicard)
 				return TRUE
 	. = ..()
 
-/obj/item/paicard/proc/show_laws(updated = FALSE)
+/obj/item/paicard/proc/show_laws(updated = FALSE as num) as null
 	to_chat(pai, examine_block(span_notice((updated ? "Your supplemental directives have been updated. Your new" : "Your") + " directives are:") + "<br>" + "Prime Directive: [span_info(pai.pai_law0)]<br>Supplemental Directives: [span_info(pai.pai_laws)]"))
 
-/obj/item/paicard/proc/setPersonality(mob/living/silicon/pai/personality)
+/obj/item/paicard/proc/setPersonality(mob/living/silicon/pai/personality) as null
 	rel_set(src, nameof(pai), personality)
 	setEmotion(1)
 
-/obj/item/paicard/proc/removePersonality()
+/obj/item/paicard/proc/removePersonality() as null
 	rel_clear(src, nameof(pai))
 	setEmotion(16)
 
-/obj/item/paicard/proc/setEmotion(emotion)
+/obj/item/paicard/proc/setEmotion(emotion as num) as null
 	set_face_color(pai ? pai.eye_color : initial(screen_color))
 	set_current_emotion(emotion)
 
 /// The face the card's screen shows for the current emotion, tinted with the occupant's eye colour.
 /obj/item/paicard/draw(datum/look/look)
 	..()
-	var/static/list/faces = list(
+	var/static/list/faces /*: list(text) */ = list(
 		"pai-neutral", "pai-what", "pai-happy", "pai-cat", "pai-extremely-happy", "pai-face", "pai-laugh", "pai-sad",
 		"pai-angry", "pai-silly", "pai-nose", "pai-smirk", "pai-exclamation", "pai-question", "pai-blank", "pai-off",
 		"pai-ghostalert", "pai-off") // indexed by emotion; 17 is PAI_EMOTION_GHOST_ALERT, 18 PAI_EMOTION_DEAD
@@ -434,7 +435,7 @@ CAPABILITIES(/obj/item/paicard)
 	look.overlay(look_overlay_image(icon, face, color = (current_emotion == PAI_EMOTION_GHOST_ALERT) ? null : face_color), when = !isnull(face))
 	look.overlay("pai-dead", when = (current_emotion == PAI_EMOTION_DEAD))
 
-/obj/item/paicard/proc/alertUpdate()
+/obj/item/paicard/proc/alertUpdate() as null
 	if(pai)
 		return
 	if(!COOLDOWN_TIMELEFT(src, notify_cooldown))
@@ -442,19 +443,19 @@ CAPABILITIES(/obj/item/paicard)
 		COOLDOWN_START(src, notify_cooldown, 5 MINUTES)
 /*
 */
-/obj/item/paicard/see_emote(mob/living/M, text)
+/obj/item/paicard/see_emote(mob/living/M, text as text)
 	if(pai && pai.client && !pai.canmove)
 		var/rendered = span_message("[text]")
 		pai.show_message(rendered, 2)
 	..()
 
-/obj/item/paicard/show_message(msg, type, alt, alt_type, chat_type)
+/obj/item/paicard/show_message(msg as text, type as num|text, alt as num|text, alt_type as num, chat_type as text)
 	if(pai && pai.client)
 		var/rendered = span_message("[msg]")
 		pai.show_message(rendered, type, chat_type = chat_type)
 	..()
 
-/obj/item/paicard/proc/clear_invite_overlay()
+/obj/item/paicard/proc/clear_invite_overlay() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	if(pai) // Don't wipe emotion if a pai was invited
@@ -462,7 +463,7 @@ CAPABILITIES(/obj/item/paicard)
 	setEmotion(16)
 
 /// Old attackby: the panel, the parts, and an ID's access.
-/obj/item/paicard/proc/interaction_item(datum/act/op/A)
+/obj/item/paicard/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(I.has_tool_quality(TOOL_SCREWDRIVER))
@@ -527,12 +528,12 @@ CAPABILITIES(/obj/item/paicard)
 	return OP_OK
 
 /// The multitool's reading of the part chosen.
-/obj/item/paicard/proc/check_part(datum/act/op/A)
+/obj/item/paicard/proc/check_part(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		to_chat(user, span_warning("You can't do that in this state."))
 		return OP_OK
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(!R?.value)
 		return OP_OK
 	var/choice = R.value
@@ -596,37 +597,37 @@ CAPABILITIES(/obj/item/paicard)
 
 MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the installed %I% first!"))
 
-/obj/item/paicard/proc/can_open_panel(datum/act/op/A)
+/obj/item/paicard/proc/can_open_panel(datum/act/op/A) /*returns: path*/
 	return (!panel_open && pai) ? null : /datum/msg/req_failed
 
-/obj/item/paicard/proc/panel_opened(datum/act/op/A)
+/obj/item/paicard/proc/panel_opened(datum/act/op/A) as null
 	set_panel_open(TRUE)
 	act_message(A.actor, src, others = span_warning("%U% opened %T%'s maintenance panel."))
 	play_sfx(src, SFX_ITEMS_SCREWDRIVER)
 
-/obj/item/paicard/proc/cell_missing(datum/act/op/A)
+/obj/item/paicard/proc/cell_missing(datum/act/op/A) /*returns: path*/
 	return cell == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/processor_missing(datum/act/op/A)
+/obj/item/paicard/proc/processor_missing(datum/act/op/A) /*returns: path*/
 	return processor == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/board_missing(datum/act/op/A)
+/obj/item/paicard/proc/board_missing(datum/act/op/A) /*returns: path*/
 	return board == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/capacitor_missing(datum/act/op/A)
+/obj/item/paicard/proc/capacitor_missing(datum/act/op/A) /*returns: path*/
 	return capacitor == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/projector_missing(datum/act/op/A)
+/obj/item/paicard/proc/projector_missing(datum/act/op/A) /*returns: path*/
 	return projector == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/emitter_missing(datum/act/op/A)
+/obj/item/paicard/proc/emitter_missing(datum/act/op/A) /*returns: path*/
 	return emitter == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
-/obj/item/paicard/proc/synthesizer_missing(datum/act/op/A)
+/obj/item/paicard/proc/synthesizer_missing(datum/act/op/A) /*returns: path*/
 	return speech_synthesizer == PP_MISSING ? null : /datum/msg/paicard/remove_first
 
 /// The part goes into the card: false when the held part could not be taken.
-/obj/item/paicard/proc/part_installed(datum/act/op/A)
+/obj/item/paicard/proc/part_installed(datum/act/op/A) as num
 	var/obj/item/I = A.held
 	var/part_name = "\the [I]"
 	if(!consume(I, A.actor))
@@ -634,58 +635,58 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 	act_message(A.actor, src, MSG_SELF(span_notice("You install [part_name] into %T%.")), MSG_OTHERS(span_notice("%U% installs [part_name] into %T%.")))
 	return TRUE
 
-/obj/item/paicard/proc/install_cell(datum/act/op/A)
+/obj/item/paicard/proc/install_cell(datum/act/op/A) as null
 	if(part_installed(A))
 		set_cell(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_processor(datum/act/op/A)
+/obj/item/paicard/proc/install_processor(datum/act/op/A) as null
 	if(part_installed(A))
 		set_processor(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_board(datum/act/op/A)
+/obj/item/paicard/proc/install_board(datum/act/op/A) as null
 	if(part_installed(A))
 		set_board(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_capacitor(datum/act/op/A)
+/obj/item/paicard/proc/install_capacitor(datum/act/op/A) as null
 	if(part_installed(A))
 		set_capacitor(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_projector(datum/act/op/A)
+/obj/item/paicard/proc/install_projector(datum/act/op/A) as null
 	if(part_installed(A))
 		set_projector(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_emitter(datum/act/op/A)
+/obj/item/paicard/proc/install_emitter(datum/act/op/A) as null
 	if(part_installed(A))
 		set_emitter(PP_FUNCTIONAL)
 
-/obj/item/paicard/proc/install_synthesizer(datum/act/op/A)
+/obj/item/paicard/proc/install_synthesizer(datum/act/op/A) as null
 	if(part_installed(A))
 		set_speech_synthesizer(PP_FUNCTIONAL)
 
 /// Old attack_self: the card's window, or (panel open) take out the part chosen, after a moment.
-/obj/item/paicard/proc/interaction_self(datum/act/op/A)
+/obj/item/paicard/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!panel_open)
 		tgui_interact(user)
 		return OP_OK
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(!R?.value)
 		return OP_OK
 	attack_self_timed_done(user, R.value)
 	return OP_OK
 
 /// Taking a part out takes a moment once one is chosen.
-/obj/item/paicard/proc/remove_time(datum/act/op/A)
+/obj/item/paicard/proc/remove_time(datum/act/op/A) as num
 	return panel_open && A.answer?.value ? 3 SECONDS : 0
 
-/obj/item/paicard/proc/remove_started(datum/act/op/A)
+/obj/item/paicard/proc/remove_started(datum/act/op/A) as null
 	play_sfx(src, SFX_ITEMS_PICKUP_COMPONENT, volume = 0)
 
-/obj/item/paicard/proc/panel_is_open(datum/act/op/A)
+/obj/item/paicard/proc/panel_is_open(datum/act/op/A) as num
 	return panel_open
 
 /// The parts still in the card.
-/obj/item/paicard/proc/removable_parts(datum/act/op/A)
+/obj/item/paicard/proc/removable_parts(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list()
 	if(cell != PP_MISSING)
 		. |= "cell"
@@ -703,13 +704,13 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 		. |= "speech synthesizer"
 
 /// An ID held to the card: asked only while the pAI accepts access changes.
-/obj/item/paicard/proc/asks_id_access(datum/act/op/A)
+/obj/item/paicard/proc/asks_id_access(datum/act/op/A) as num
 	return A.held?.GetID() && pai && pai.idaccessible == 1
 
-/obj/item/paicard/proc/id_access_question(datum/act/op/A)
+/obj/item/paicard/proc/id_access_question(datum/act/op/A) as text
 	return "Do you wish to add access to [src] or remove access from [src]?"
 
-/obj/item/paicard/proc/id_access_chosen(datum/act/op/A)
+/obj/item/paicard/proc/id_access_chosen(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/obj/item/card/id/ID = I?.GetID()
@@ -720,7 +721,7 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 		return OP_OK
 	if(pai.idaccessible != 1)
 		return OP_DECLINE
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	switch(R?.value)
 		if("Add Access")
 			pai.idcard.include_access(ID.access)
@@ -730,7 +731,7 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 			to_chat(user, span_notice("You remove the access from [src]."))
 	return OP_OK
 
-/obj/item/paicard/proc/attack_self_timed_done(mob/user, choice)
+/obj/item/paicard/proc/attack_self_timed_done(mob/user, choice) as null
 	switch(choice)
 		if("cell")
 			if(cell == PP_FUNCTIONAL)
@@ -783,7 +784,7 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 			act_message(user, src, MSG_SELF(span_warning("You remove \the [choice] from %T%.")), MSG_OTHERS(span_warning("%U% removes \the [choice] from %T%.")))
 			set_speech_synthesizer(PP_MISSING)
 
-/obj/item/paicard/proc/death_damage()
+/obj/item/paicard/proc/death_damage() as null
 	var/number = rand(1,4)
 	while(number)
 		number --
@@ -797,7 +798,7 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 			if(4)
 				set_capacitor(PP_BROKEN)
 
-/obj/item/paicard/proc/damage_random_component(nonfatal = FALSE)
+/obj/item/paicard/proc/damage_random_component(nonfatal = FALSE as num) as null
 	fx_sparks(src, 2)
 	if(prob(80) || nonfatal)	//Way more likely to be non-fatal part damage
 		switch(rand(1,3))
@@ -818,18 +819,18 @@ MSG_DEF_SELF(paicard/remove_first, span_warning("You would need to remove the in
 			if(4)
 				set_capacitor(PP_BROKEN)
 
-/obj/item/paicard/proc/is_damage_critical()
+/obj/item/paicard/proc/is_damage_critical() as num
 	if(cell != PP_FUNCTIONAL || processor != PP_FUNCTIONAL || board != PP_FUNCTIONAL || capacitor != PP_FUNCTIONAL)
 		return TRUE
 	return FALSE
 
 /// Why the card can't be emagged, or null: it needs a pAI (an emagged one is only declined, with nothing said).
-/obj/item/paicard/proc/emag_refusal(datum/act/op/A)
+/obj/item/paicard/proc/emag_refusal(datum/act/op/A) as /datum/msg/instance
 	if(emagged)
 		return null
 	return pai ? null : msg_reason("Without a pAI inhabiting \the [src] nothing happens.")
 
-/obj/item/paicard/proc/on_emag(datum/act/op/A)
+/obj/item/paicard/proc/on_emag(datum/act/op/A) as num
 	if(!pai || emagged)
 		return OP_DECLINE
 	var/mob/user = A.actor
@@ -898,7 +899,7 @@ CAPABILITIES(/obj/item/paiparts)
 /obj/machinery
 	var/obj/item/paicard/paicard = null
 
-/obj/machinery/proc/insertpai(mob/user, obj/item/paicard/card)
+/obj/machinery/proc/insertpai(mob/user, obj/item/paicard/card) as null
 	var/mob/living/silicon/pai/AI = card.pai
 	if(paicard)
 		to_chat(user, span_notice("This bot is already under PAI Control!"))
@@ -915,7 +916,7 @@ CAPABILITIES(/obj/item/paiparts)
 	name = AI.name
 	to_chat(AI, span_notice("You feel a tingle in your circuits as your systems interface with \the [initial(src.name)]."))
 
-/obj/machinery/proc/ejectpai(mob/user)
+/obj/machinery/proc/ejectpai(mob/user) as null
 	if(paicard)
 		paicard.forceMove(get_turf(src))
 		var/mob/living/silicon/pai/AI = paicard.pai

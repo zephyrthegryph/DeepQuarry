@@ -55,14 +55,18 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
     let mut no_cache = false;
     let mut record_inputs = None;
     let mut replay_inputs = None;
+    let mut live_base = None;
     let mut artifact_directory = None;
     let mut no_daemon = false;
     let mut trace_path = None;
     let mut warnings = crate::diagnostics::WarningPolicy::default();
     let mut emit_image = None;
+    let mut native_bundle = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--emit-image" => {
+            "--emit-image" | "--native-bundle" => {
+                if emit_image.is_some() { return Err("select only one image output".into()); }
+                native_bundle = arg == "--native-bundle";
                 let path = args.next().ok_or("--emit-image requires a file")?;
                 emit_image = Some(std::path::absolute(path)?);
             }
@@ -90,6 +94,7 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
                     args.next().ok_or("--replay-inputs requires a directory")?,
                 ))
             }
+            "--live-base" => live_base = Some(args.next().ok_or("--live-base requires image:archive:bytes:nonce")?),
             "--artifact-directory" => {
                 artifact_directory = Some(PathBuf::from(
                     args.next()
@@ -150,11 +155,13 @@ pub fn parse(arguments: &[String]) -> Result<Command, Box<dyn std::error::Error>
         cache_root: Some(crate::request::client_cache_root()?),
         record_inputs,
         replay_inputs,
+        live_base,
         artifact_directory,
         no_daemon,
         trace_path,
         warnings,
         emit_image,
+        native_bundle,
     })))
 }
 

@@ -15,7 +15,7 @@
 	industrial_use = REFINERYEXPORT_REASON_FOOD
 	species_injuries_blood = alist(IS_SLIME = alist(INJURY_BURN = 1))
 
-/datum/reagent/sodiumchloride/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/sodiumchloride/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	var/pass_mod = rand(3,5)
 	var/passthrough = (removed - (removed/pass_mod)) //Some may be nullified during consumption, between one third and one fifth.
 	affect_blood(M, alien, passthrough)

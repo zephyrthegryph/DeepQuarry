@@ -7,7 +7,7 @@
 /datum/reagent/drink/coffee/nukie/mega/high
 	species_strength = alist(IS_SLIME = 0.15) // threshold ~1/6
 
-/datum/reagent/drink/coffee/nukie/mega/high/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/coffee/nukie/mega/high/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/threshold = 1
 	if(M.species.chem_strength_tox > 0) //Closer to 0 means they're more resistant to toxins. Higher than 1 means they're weaker to toxins.

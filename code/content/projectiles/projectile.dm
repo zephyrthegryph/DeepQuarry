@@ -2,9 +2,9 @@
 #define MUZZLE_EFFECT_PIXEL_INCREMENT 17	//How many pixels to move the muzzle flash up so your character doesn't look like they're shitting out lasers.
 
 /// Projectile motion tuning (was on SSprojectiles). Admins may edit these live.
-GLOBAL_VAR_INIT(projectile_max_tick_moves, 10)
-GLOBAL_VAR_INIT(projectile_pixel_speed, 2)
-GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
+GLOBAL_VAR_INIT(projectile_max_tick_moves, 10) //: num|null
+GLOBAL_VAR_INIT(projectile_pixel_speed, 2) //: num|null
+GLOBAL_VAR_INIT(projectile_iterations_per_move, 16) //: num|null
 
 /obj/item/projectile
 	name = "projectile"
@@ -46,23 +46,23 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 
 	//Hitscan
 	var/hitscan = FALSE as num		//Whether this is hitscan. If it is, speed is basically ignored.
-	var/list/beam_segments	//owned /datum/point list in path order (start, collisions..., end). Consecutive points are the hitscan tracer segments.
+	var/list/beam_segments /* owned /datum/point list in path order (start, collisions..., end). Consecutive points are the hitscan tracer segments. */ //: list(/datum/point)
 	var/tmp/datum/point/beam_index
 	var/tmp/turf/hitscan_last	//last turf touched during hitscanning.
-	var/tracer_type
-	var/muzzle_type
-	var/impact_type
+	var/tracer_type //: path|null
+	var/muzzle_type //: path|null
+	var/impact_type //: path|null
 
 	//Fancy hitscan lighting effects!
 	var/hitscan_light_intensity = 1.5 as num
 	var/hitscan_light_range = 0.75 as num
-	var/hitscan_light_color_override
+	var/hitscan_light_color_override //: text|null
 	var/muzzle_flash_intensity = 3 as num
 	var/muzzle_flash_range = 1.5 as num
-	var/muzzle_flash_color_override
+	var/muzzle_flash_color_override //: text|null
 	var/impact_light_intensity = 3 as num
 	var/impact_light_range = 2 as num
-	var/impact_light_color_override
+	var/impact_light_color_override //: text|null
 
 	//Homing
 	var/homing = FALSE as num
@@ -74,12 +74,12 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/homing_offset_y = 0 as num
 
 	//Targetting
-	var/yo = null
-	var/xo = null
+	var/yo = null as num|null
+	var/xo = null as num|null
 	var/tmp/atom/original	// the original target clicked
 	var/turf/starting = null // the projectile's starting turf
 	// ALLOW(instance_list): d: filled as the projectile crosses atoms; projectiles are short-lived
-	var/list/permutated = list() // we've passed through these atoms, don't try to hit them again
+	var/list/permutated = list() /* we've passed through these atoms, don't try to hit them again */ //: list(/atom)
 	var/p_x = 16 as num
 	var/p_y = 16 as num			// the pixel location of the tile that the player clicked. Default is the center
 
@@ -98,7 +98,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	// Sub-munitions. Basically, multi-projectile shotgun, rather than pellets.
 	var/use_submunitions = FALSE as num
 	var/only_submunitions = FALSE as num // Will the projectile delete itself after firing the submunitions?
-	var/list/submunitions // Assoc list of the paths of any submunitions, and how many they are. [projectilepath] = [projectilecount].
+	var/list/submunitions /* Assoc list of the paths of any submunitions, and how many they are. [projectilepath] = [projectilecount]. */ //: list(path = num)
 	var/submunition_spread_max = 30 as num // Divided by 10 to get the percentile dispersion.
 	var/submunition_spread_min = 5 as num // Above.
 	var/force_max_submunition_spread = FALSE as num // Do we just force the maximum?
@@ -126,7 +126,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	var/drowsy = 0 as num
 	var/agony = 0 as num
 	var/reflected = 0 as num // This should be set to 1 if reflected by any means, to prevent infinite reflections.
-	var/modifier_type_to_apply = null // If set, will apply a modifier to mobs that are hit by this projectile.
+	var/modifier_type_to_apply = null /* If set, will apply a modifier to mobs that are hit by this projectile. */ //: path|null
 	var/modifier_duration = null as num|null // How long the above modifier should last for. Leave null to be permanent.
 	var/excavation_amount = 0 as num // How much, if anything, it drills from a mineral turf.
 
@@ -141,7 +141,7 @@ GLOBAL_VAR_INIT(projectile_iterations_per_move, 16)
 	// This is distinct from the hitscan's "impact_type" var.
 	var/impact_effect_type = null //: path|null
 
-	var/list/impacted_mobs
+	var/list/impacted_mobs //: list(/mob/living)
 
 	// TGMC Ammo HUD Port
 	var/hud_state = "unknown" as text // What HUD state we use when we have ammunition.
@@ -174,21 +174,21 @@ CAPABILITIES(/obj/item/projectile)
 	ref_one(nameof(original))
 	ref_one(nameof(starting))
 
-/obj/item/projectile/proc/item_projectile_setup()
+/obj/item/projectile/proc/item_projectile_setup() as null
 	if(istype(loc, /obj/item/ammo_casing))
 		rel_set(src, nameof(my_case), loc)
 
-/obj/item/projectile/proc/Range()
+/obj/item/projectile/proc/Range() as null
 	range--
 	if(range <= 0 && loc)
 		on_range()
 
-/obj/item/projectile/proc/on_range() //if we want there to be effects when they reach the end of their range
+/obj/item/projectile/proc/on_range() as null //if we want there to be effects when they reach the end of their range
 	impact_sounds(loc)
 	impact_visuals(loc) // So it does a little 'burst' effect, but not actually do anything (unless overrided).
 	consume(src)
 
-/obj/item/projectile/proc/return_predicted_turf_after_moves(moves, forced_angle)		//I say predicted because there's no telling that the projectile won't change direction/location in flight.
+/obj/item/projectile/proc/return_predicted_turf_after_moves(moves as num, forced_angle) /*returns: num|/turf*/		//I say predicted because there's no telling that the projectile won't change direction/location in flight.
 	if(!trajectory && isnull(forced_angle) && isnull(Angle))
 		return FALSE
 	var/datum/point/vector/current = trajectory
@@ -198,19 +198,19 @@ CAPABILITIES(/obj/item/projectile)
 	var/datum/point/vector/v = current.return_vector_after_increments(moves * GLOB.projectile_iterations_per_move)
 	return v.return_turf()
 
-/obj/item/projectile/proc/set_pixel_speed(new_speed)
+/obj/item/projectile/proc/set_pixel_speed(new_speed as num) as num
 	if(trajectory)
 		trajectory.set_speed(new_speed)
 		return TRUE
 	return FALSE
 
-/obj/item/projectile/proc/record_hitscan_start(datum/point/pcache)
+/obj/item/projectile/proc/record_hitscan_start(datum/point/pcache) as null
 	if(pcache)
 		rel_clear(src, nameof(beam_segments))
 		rel_add(src, nameof(beam_segments), pcache) //record start.
 		rel_set(src, nameof(beam_index), pcache)
 
-/obj/item/projectile/proc/process_hitscan()
+/obj/item/projectile/proc/process_hitscan() as /list /*returns: list(/atom)*/
 	var/safety = range * 3
 	record_hitscan_start(RETURN_POINT_VECTOR_INCREMENT(src, Angle, MUZZLE_EFFECT_PIXEL_INCREMENT, 1))
 	while(loc && !QDELETED(src))
@@ -224,7 +224,7 @@ CAPABILITIES(/obj/item/projectile)
 
 // Resolve the segment in the travelling frame. A backing level is storage,
 // so crossing onto it must still go through ordinary Move and Bump.
-/obj/item/projectile/proc/grid_segment(turf/from) as /list
+/obj/item/projectile/proc/grid_segment(turf/from) as /list /*returns: list(/turf|num|null)*/
 	return flight_pixel_step(departure = from, end_x = trajectory.x, end_y = trajectory.y, delta_x = trajectory.mpx, delta_y = trajectory.mpy)
 
 /obj/item/projectile/grid_admission(turf/oldloc, turf/newloc, direct as num)
@@ -234,14 +234,14 @@ CAPABILITIES(/obj/item/projectile)
 			return segment[1] == newloc && direct == segment[5] ? segment[6] : 0
 	return ..()
 
-/obj/item/projectile/proc/pixel_move(trajectory_multiplier, hitscanning = FALSE)
+/obj/item/projectile/proc/pixel_move(trajectory_multiplier as num, hitscanning = FALSE as num) as null
 	if(!loc || !trajectory)
 		return
 	STAMP(src, last_projectile_move, CLOCK_WORLD)
 	if(homing)
 		process_homing()
 	var/forcemoved = FALSE
-	var/grids = world.params[MERCHANT_GRID_PARAMETER] == "1" || world.params[SHUTTLE_GRID_PARAMETER] == "1"
+	var/grids = SHUTTLE_GRIDS_ENABLED
 	for(var/i in 1 to GLOB.projectile_iterations_per_move)
 		if(QDELETED(src))
 			return
@@ -278,8 +278,19 @@ CAPABILITIES(/obj/item/projectile)
 			forcemoved = TRUE
 			rel_set(src, nameof(hitscan_last), loc)
 		else if(T != loc)
+			if(length(GLOB.exterior_route_levels) && exterior_next_cell(src, get_dir(loc, T), src) == EXTERIOR_STEP_REFUSED)
+				// The next cell's page is not resident (requested): the shot holds where it is, its trajectory not advanced, and flies on when the
+				// page is there. Missing data is never vacuum.
+				trajectory.increment(-trajectory_multiplier)
+				log_mapping("exterior: projectile [global.log_info_line(src)] holds at [global.log_info_line(loc)]: its next cell's page is not resident")
+				return
 			before_move()
 			step_towards(src, T)
+			// Across an exterior page seam the step landed on the cell's real turf on another backing level (or another slot): the trajectory
+			// is carried in the old level's raw pixels, so it is translated by the frames' offset and keeps its angle, speed and sub-tile
+			// position (code/world/systems/mapping_exterior.dm). Inside one grid nothing changes.
+			if(length(GLOB.exterior_route_levels) && loc != T && isturf(loc) && trajectory && !QDELETED(src))
+				exterior_rebase(T)
 			rel_set(src, nameof(hitscan_last), loc)
 			after_move()
 		if(can_hit_target(original(), permutated))
@@ -289,6 +300,16 @@ CAPABILITIES(/obj/item/projectile)
 		set_pixel_y(trajectory.return_py() - trajectory.mpy * trajectory_multiplier * GLOB.projectile_iterations_per_move)
 		animate(src, pixel_x = trajectory.return_px(), pixel_y = trajectory.return_py(), time = 1, flags = ANIMATION_END_NOW)
 	Range()
+
+/// The step toward `aimed` (a turf of the trajectory's level) landed somewhere else: when that is a crossing of an exterior seam, translates the
+/// trajectory into the frame of the level it is on now (exterior_frame_shift()), logged once per crossing. A blocked step shifts nothing.
+/obj/item/projectile/proc/exterior_rebase(turf/aimed) as null
+	var/turf/here = get_turf(src)
+	var/list/shift /*: list(num) */ = exterior_frame_shift(aimed, here)
+	if(!shift || (!shift[1] && !shift[2] && trajectory.z == shift[3]))
+		return
+	trajectory.translate_frame(shift[1], shift[2], shift[3])
+	log_mapping("exterior: projectile [global.log_info_line(src)] crossed a seam onto [global.log_info_line(here)]: trajectory moved by [shift[1]],[shift[2]] tiles to z[shift[3]], angle [round(Angle, 0.01)], range left [range]")
 
 /obj/item/projectile/Crossed(atom/movable/AM) //A mob moving on a tile with a projectile is hit by it.
 	if(AM.is_incorporeal() && !hits_phased)
@@ -301,7 +322,7 @@ CAPABILITIES(/obj/item/projectile)
 			if(dephasing)
 				L.phase_in() //If the mob is phased, dephase them. If they're not phased, this does nothing.
 
-/obj/item/projectile/proc/process_homing()			//may need speeding up in the future performance wise.
+/obj/item/projectile/proc/process_homing() as num			//may need speeding up in the future performance wise.
 	if(!homing_target())
 		return FALSE
 	var/datum/point/PT = RETURN_PRECISE_POINT(homing_target())
@@ -310,7 +331,7 @@ CAPABILITIES(/obj/item/projectile)
 	var/angle = closer_angle_difference(Angle, angle_between_points(RETURN_PRECISE_POINT(src), PT))
 	setAngle(Angle + CLAMP(angle, -homing_turn_speed, homing_turn_speed))
 
-/obj/item/projectile/proc/set_homing_target(atom/A)
+/obj/item/projectile/proc/set_homing_target(atom/A) as num
 	if(!A || (!isturf(A) && !isturf(A.loc)))
 		return FALSE
 	homing = TRUE
@@ -322,7 +343,7 @@ CAPABILITIES(/obj/item/projectile)
 	if(prob(50))
 		homing_offset_y = -homing_offset_y
 
-/obj/item/projectile/proc/projectile_step()
+/obj/item/projectile/proc/projectile_step() as num
 	STAMP(src, last_process, CLOCK_WORLD)
 	if(!loc || !fired || !trajectory)
 		fired = FALSE
@@ -332,20 +353,21 @@ CAPABILITIES(/obj/item/projectile)
 		return
 	var/elapsed_time_deciseconds = (world.time - last_projectile_move) + time_offset
 	time_offset = 0
+	var/move_limit = num_or_null(GLOB.projectile_max_tick_moves)
 	var/required_moves = speed > 0? FLOOR(elapsed_time_deciseconds / speed, 1) : MOVES_HITSCAN			//Would be better if a 0 speed made hitscan but everyone hates those so I can't make it a universal system :<
 	if(required_moves == MOVES_HITSCAN)
-		required_moves = GLOB.projectile_max_tick_moves
+		required_moves = move_limit
 	else
-		if(required_moves > GLOB.projectile_max_tick_moves)
-			var/overrun = required_moves - GLOB.projectile_max_tick_moves
-			required_moves = GLOB.projectile_max_tick_moves
+		if(required_moves > move_limit)
+			var/overrun = required_moves - move_limit
+			required_moves = move_limit
 			time_offset += overrun * speed
 		time_offset += MODULUS(elapsed_time_deciseconds, speed)
 
 	for(var/i in 1 to required_moves)
 		pixel_move(1, FALSE)
 
-/obj/item/projectile/proc/setAngle(new_angle)	//wrapper for overrides.
+/obj/item/projectile/proc/setAngle(new_angle as num) as num	//wrapper for overrides.
 	Angle = new_angle
 	if(!nondirectional_sprite)
 		var/matrix/M = new
@@ -355,7 +377,7 @@ CAPABILITIES(/obj/item/projectile)
 		trajectory.set_angle(new_angle)
 	return TRUE
 
-/obj/item/projectile/forceMove(atom/destination, direction, movetime)
+/obj/item/projectile/forceMove(atom/destination, direction as num, movetime as num)
 	if(!isloc(destination) || !isloc(loc) || !z)
 		return ..()
 	var/zc = destination.z != z
@@ -372,7 +394,7 @@ CAPABILITIES(/obj/item/projectile)
 	if(zc)
 		after_z_change(old, destination)
 
-/obj/item/projectile/proc/fire(angle, atom/direct_target)
+/obj/item/projectile/proc/fire(angle as num, atom/direct_target) as /list /*returns: list(/atom)*/
 	//If no angle needs to resolve it from xo/yo!
 	if(direct_target)
 		if(loc?.release_refusal(src))
@@ -422,7 +444,7 @@ CAPABILITIES(/obj/item/projectile)
 	SSprojectile_steps.kernel_join(src)
 	pixel_move(1, FALSE)	//move it now!
 
-/obj/item/projectile/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/projectile/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(temporary_unstoppable_movement)
 		temporary_unstoppable_movement = FALSE
@@ -430,18 +452,18 @@ CAPABILITIES(/obj/item/projectile)
 	if(fired && can_hit_target(original(), permutated, TRUE))
 		Bump(original())
 
-/obj/item/projectile/proc/after_z_change(atom/olcloc, atom/newloc)
+/obj/item/projectile/proc/after_z_change(atom/olcloc, atom/newloc) as null
 
-/obj/item/projectile/proc/before_z_change(atom/oldloc, atom/newloc)
+/obj/item/projectile/proc/before_z_change(atom/oldloc, atom/newloc) as null
 
-/obj/item/projectile/proc/before_move()
+/obj/item/projectile/proc/before_move() as null
 	return
 
-/obj/item/projectile/proc/after_move()
+/obj/item/projectile/proc/after_move() as null
 	return
 
 //Spread is FORCED!
-/obj/item/projectile/proc/preparePixelProjectile(atom/target, atom/source, params, spread = 0)
+/obj/item/projectile/proc/preparePixelProjectile(atom/target, atom/source, params as text, spread = 0 as num) as null
 	var/turf/curloc = get_turf(source)
 	var/turf/targloc = get_turf(target)
 
@@ -449,7 +471,7 @@ CAPABILITIES(/obj/item/projectile)
 		var/atom/movable/MT = source
 		if(MT.locs && MT.locs.len)	// Multi tile!
 			for(var/turf/T in MT.locs)
-				if(get_dist(T, target) < get_dist(curloc, target))
+				if(exterior_dist(T, target) < exterior_dist(curloc, target))
 					curloc = get_turf(T)
 
 	trajectory_ignore_forcemove = TRUE
@@ -458,26 +480,29 @@ CAPABILITIES(/obj/item/projectile)
 	rel_set(src, nameof(starting), curloc)
 	rel_set(src, nameof(original), target)
 	if(targloc)
-		yo = targloc.y - curloc.y
-		xo = targloc.x - curloc.x
-		setAngle(Get_Angle(src, targloc) + spread)
+		// Aimed through the spatial mapping: across an exterior seam the canonical delta (exterior_frame_delta(), exterior_angle()); else raw.
+		var/list/through /*: list(num) */ = exterior_frame_delta(curloc, targloc)
+		yo = through ? through[2] : targloc.y - curloc.y
+		xo = through ? through[1] : targloc.x - curloc.x
+		setAngle(exterior_angle(src, targloc) + spread)
 
 	if(isliving(source) && params)
-		var/list/calculated = calculate_projectile_angle_and_pixel_offsets(source, params)
-		p_x = calculated[2]
-		p_y = calculated[3]
+		var/list/calculated /*: list(num) */ = calculate_projectile_angle_and_pixel_offsets(source, params)
+		p_x = num_or_null(calculated[2])
+		p_y = num_or_null(calculated[3])
 
 		setAngle(calculated[1] + spread)
 	else if(targloc)
-		yo = targloc.y - curloc.y
-		xo = targloc.x - curloc.x
-		setAngle(Get_Angle(src, targloc) + spread)
+		var/list/aim /*: list(num) */ = exterior_frame_delta(curloc, targloc) // through the spatial mapping, as above
+		yo = aim ? aim[2] : targloc.y - curloc.y
+		xo = aim ? aim[1] : targloc.x - curloc.x
+		setAngle(exterior_angle(src, targloc) + spread)
 	else
 		stack_trace("WARNING: Projectile [type] fired without either mouse parameters, or a target atom to aim at!")
 		consume(src)
 
-/proc/calculate_projectile_angle_and_pixel_offsets(mob/user, params)
-	var/list/mouse_control = params2list(params)
+/proc/calculate_projectile_angle_and_pixel_offsets(mob/user, params as text) as /list /*returns: list(num)*/
+	var/list/mouse_control /*: list(text = text) */ = params2list(params)
 	var/p_x = 0
 	var/p_y = 0
 	var/angle = 0
@@ -487,13 +512,13 @@ CAPABILITIES(/obj/item/projectile)
 		p_y = text2num(mouse_control["icon-y"])
 	if(mouse_control["screen-loc"])
 		//Split screen-loc up into X+Pixel_X and Y+Pixel_Y
-		var/list/screen_loc_params = splittext(mouse_control["screen-loc"], ",")
+		var/list/screen_loc_params /*: list(text) */ = splittext(mouse_control["screen-loc"], ",")
 
 		//Split X+Pixel_X up into list(X, Pixel_X)
-		var/list/screen_loc_X = splittext(screen_loc_params[1],":")
+		var/list/screen_loc_X /*: list(text) */ = splittext(screen_loc_params[1],":")
 
 		//Split Y+Pixel_Y up into list(Y, Pixel_Y)
-		var/list/screen_loc_Y = splittext(screen_loc_params[2],":")
+		var/list/screen_loc_Y /*: list(text) */ = splittext(screen_loc_params[2],":")
 		var/x = text2num(screen_loc_X[1]) * 32 + text2num(screen_loc_X[2]) - 32
 		var/y = text2num(screen_loc_Y[1]) * 32 + text2num(screen_loc_Y[2]) - 32
 
@@ -507,10 +532,10 @@ CAPABILITIES(/obj/item/projectile)
 		angle = ATAN2(y - oy, x - ox)
 	return list(angle, p_x, p_y)
 
-/obj/item/projectile/proc/redirect(x, y, starting, source)
+/obj/item/projectile/proc/redirect(x as num, y as num, starting /*: /turf */, source) as null
 	old_style_target(locate(x, y, z), starting? get_turf(starting) : get_turf(source))
 
-/obj/item/projectile/proc/old_style_target(atom/target, atom/source)
+/obj/item/projectile/proc/old_style_target(atom/target, atom/source) as null
 	if(!source)
 		source = get_turf(src)
 	rel_set(src, nameof(starting), get_turf(source))
@@ -526,10 +551,10 @@ CAPABILITIES(/obj/item/projectile)
 
 // its casing forgets it.
 
-/obj/item/projectile/proc/cleanup_beam_segments()
+/obj/item/projectile/proc/cleanup_beam_segments() as null
 	rel_clear(src, nameof(beam_segments)) // beam_index names one of these: its view clears
 
-/obj/item/projectile/proc/vol_by_damage()
+/obj/item/projectile/proc/vol_by_damage() as num
 	if(damage || agony)
 		var/value_to_use = damage > agony ? damage : agony
 		// Multiply projectile damage by 1.2, then CLAMP the value between 30 and 100.
@@ -539,15 +564,15 @@ CAPABILITIES(/obj/item/projectile)
 	else
 		return 50 //if the projectile doesn't do damage or agony, play its hitsound at 50% volume.
 
-/obj/item/projectile/proc/finalize_hitscan_and_generate_tracers(impacting = TRUE)
+/obj/item/projectile/proc/finalize_hitscan_and_generate_tracers(impacting = TRUE as num) as null
 	var/datum/point/end_point
 	if(trajectory && beam_index())
 		end_point = trajectory.copy_to()
 		rel_add(src, nameof(beam_segments), end_point) // refused while we are being destroyed (guard.dm)
 	generate_hitscan_tracers(null, null, impacting, end_point)
 
-/obj/item/projectile/proc/generate_hitscan_tracers(cleanup = TRUE, duration = 5, impacting = TRUE, datum/point/end_point)
-	var/list/points = beam_segments ? beam_segments.Copy() : list()
+/obj/item/projectile/proc/generate_hitscan_tracers(cleanup = TRUE as num, duration = 5 as num, impacting = TRUE as num, datum/point/end_point) as null
+	var/list/points /*: list(/datum/point) */ = beam_segments ? beam_segments.Copy() : list()
 	if(end_point && !(end_point in points)) // not recorded when the projectile is being destroyed
 		points += end_point
 	if(!length(points))
@@ -583,7 +608,7 @@ CAPABILITIES(/obj/item/projectile)
 
 //Returns true if the target atom is on our current turf and above the right layer
 //If direct target is true it's the originally clicked target.
-/obj/item/projectile/proc/can_hit_target(atom/target, list/passthrough, direct_target = FALSE, ignore_loc = FALSE)
+/obj/item/projectile/proc/can_hit_target(atom/target, list/passthrough, direct_target = FALSE as num, ignore_loc = FALSE as num) as num
 	if(QDELETED(target))
 		return FALSE
 	if(!ignore_source_check && firer)
@@ -631,7 +656,7 @@ CAPABILITIES(/obj/item/projectile)
 			trajectory_ignore_forcemove = FALSE
 			return FALSE
 
-	var/distance = get_dist(starting, get_turf(src))
+	var/distance = exterior_dist(starting, get_turf(src)) // through any exterior seam it crossed; get_dist() off a route
 	var/turf/target_turf = get_turf(A)
 	var/passthrough = FALSE
 
@@ -707,7 +732,7 @@ CAPABILITIES(/obj/item/projectile)
 // blocked: armor absorption percentage (0-100+).  >= 100 means a full block — skip
 //   all stun/weaken/modifier effects since no damage got through.
 // def_zone: the body zone that was struck (string from check_zone).
-/obj/item/projectile/proc/on_hit(atom/target, blocked = 0, def_zone)
+/obj/item/projectile/proc/on_hit(atom/target, blocked = 0 as num, def_zone as text) as num
 	if(blocked >= 100)
 		return 0 // Full block — no effects pass through.
 	if(!isliving(target))
@@ -727,7 +752,7 @@ CAPABILITIES(/obj/item/projectile)
 /// mob/living/bullet_act() calls. Armour, shields and resistances apply in
 /// injure(). Ion rounds (emp_on_hit) pulse the target instead. Returns the
 /// amount applied.
-/obj/item/projectile/proc/inflict_injury(mob/living/target, def_zone)
+/obj/item/projectile/proc/inflict_injury(mob/living/target, def_zone as text) as num
 	if(!istype(target))
 		return 0
 	if(nodamage || !damage)
@@ -740,7 +765,7 @@ CAPABILITIES(/obj/item/projectile)
 	return target.receive_projectile(src, def_zone)
 
 //called when the projectile stops flying because it Bump'd with something
-/obj/item/projectile/proc/on_impact(atom/A)
+/obj/item/projectile/proc/on_impact(atom/A) as num
 	impact_sounds(A)
 	impact_visuals(A)
 
@@ -756,27 +781,27 @@ CAPABILITIES(/obj/item/projectile)
 	material_response_impact(get_turf(A) || get_turf(src), firer)
 
 //Checks if the projectile is eligible for embedding. Not that it necessarily will.
-/obj/item/projectile/proc/can_embed()
+/obj/item/projectile/proc/can_embed() as num
 	//embed must be enabled and the round must do physical harm
 	if(combat_of(src).embed_chance == 0 || injury_category(combat_of(src).injury_kind) != INJURY_CATEGORY_PHYSICAL)
 		return 0
 	return 1
 
-/obj/item/projectile/proc/get_structure_damage()
+/obj/item/projectile/proc/get_structure_damage() as num
 	// Only kinds with an object damage type (injury_kind_obj_damage_type()) hurt structures.
 	if(emp_on_hit || !obj_damage_type())
 		return 0
 	return damage
 
 //return 1 if the projectile should be allowed to pass through after all, 0 if not.
-/obj/item/projectile/proc/check_penetrate(atom/A)
+/obj/item/projectile/proc/check_penetrate(atom/A) as num
 	return 1
 
 /obj/item/projectile/CanPass()
 	return TRUE
 
 //Called when the projectile intercepts a mob. Returns 1 if the projectile hit the mob, 0 if it missed and should keep flying.
-/obj/item/projectile/proc/attack_mob(mob/living/target_mob, distance, miss_modifier = 0)
+/obj/item/projectile/proc/attack_mob(mob/living/target_mob, distance as num, miss_modifier = 0 as num) as num
 	if(!istype(target_mob))
 		return
 
@@ -847,7 +872,7 @@ CAPABILITIES(/obj/item/projectile)
 
 	return TRUE
 
-/obj/item/projectile/proc/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/proc/launch_projectile(atom/target, target_zone as text, atom/movable/user, params as text, angle_override as num, forced_spread = 0 as num) as /list /*returns: list(/atom)*/
 
 	if(!get_turf(user) && !get_turf(src)) // if both the user of the projectile AND the projectile itself are in nullspace, don't fire, just remove ourselves
 		expire(0.1 SECONDS)
@@ -895,7 +920,7 @@ CAPABILITIES(/obj/item/projectile)
 	return fire(angle_override, direct_target)
 
 //called to launch a projectile from a gun
-/obj/item/projectile/proc/launch_from_gun(atom/target, target_zone, mob/user, params, angle_override, forced_spread, obj/item/gun/launcher)
+/obj/item/projectile/proc/launch_from_gun(atom/target, target_zone as text, mob/user, params, angle_override as num, forced_spread as num, obj/item/gun/launcher) as /list /*returns: list(/atom)*/
 
 	shot_from = launcher.name
 	silenced |= launcher.silenced // Silent bullets (e.g., BBs) are always silent
@@ -904,7 +929,7 @@ CAPABILITIES(/obj/item/projectile)
 
 	return launch_projectile(target, target_zone, user, params, angle_override, forced_spread)
 
-/obj/item/projectile/proc/launch_projectile_from_turf(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/proc/launch_projectile_from_turf(atom/target, target_zone as text, atom/movable/user, params as text, angle_override as num, forced_spread = 0 as num) as /list /*returns: list(/atom)*/
 	rel_set(src, nameof(original), target)
 	def_zone = check_zone(target_zone)
 	rel_set(src, nameof(firer), user)
@@ -947,7 +972,7 @@ CAPABILITIES(/obj/item/projectile)
 	return fire(angle_override, direct_target)
 
 // Makes a brief effect sprite appear when the projectile hits something solid.
-/obj/item/projectile/proc/impact_visuals(atom/A, hit_x, hit_y)
+/obj/item/projectile/proc/impact_visuals(atom/A, hit_x, hit_y) as null
 	if(impact_effect_type && !hitscan) // Hitscan things have their own impact sprite.
 		if(isnull(hit_x) && isnull(hit_y))
 			if(trajectory)
@@ -964,7 +989,7 @@ CAPABILITIES(/obj/item/projectile)
 				hit_y = A.pixel_y + rand(-8, 8)
 		new impact_effect_type(get_turf(A) || get_turf(src), src, hit_x, hit_y) // the target may be gone by now (a hit that destroyed it)
 
-/obj/item/projectile/proc/impact_sounds(atom/A)
+/obj/item/projectile/proc/impact_sounds(atom/A) as null
 	if(hitsound_wall && !ismob(A)) // Mob sounds are handled in attack_mob().
 		var/volume = CLAMP(vol_by_damage() + 20, 0, 100)
 		if(silenced)

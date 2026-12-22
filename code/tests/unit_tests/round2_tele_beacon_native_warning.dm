@@ -5,7 +5,7 @@
 
 /// Someone else's beacon warns before the first pick-up (the op "warn" asks it): leaving it, closing the warning or walking away
 /// leaves it on the floor; taking it picks it up; and a warned actor is not asked again.
-/datum/unit_test/round2_tele_beacon_native_warning/proc/exercise_warning()
+/datum/unit_test/round2_tele_beacon_native_warning/proc/exercise_warning() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
 	actor.enable_godmode()

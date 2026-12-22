@@ -8,10 +8,10 @@
 // catchall could go away while every structured panel that still
 // renders some HTML body keeps working.
 
-/proc/dispatch_forwarded_topic(mob/user, datum/host, href_str)
+/proc/dispatch_forwarded_topic(mob/user, datum/host, href_str as text) as null
 	if(!length(href_str))
 		return
-	var/list/href_list = params2list(href_str)
+	var/list/href_list /*: list(text = text) */ = params2list(href_str)
 	// ALLOW(sys_topic_raw_dispatch): routes forwarded links by _src_ exactly as client/Topic does, then hands them to the dispatcher.
 	switch(href_list["_src_"])
 		if("holder")

@@ -10,15 +10,15 @@
 	exercise()
 	test_driver_end()
 
-/datum/unit_test/living_ability/proc/exercise()
+/datum/unit_test/living_ability/proc/exercise() as null
 	return
 
 /// The key of an ability the way its verb performs it.
-/datum/unit_test/living_ability/proc/use(mob/living/actor, key, list/with = null)
+/datum/unit_test/living_ability/proc/use(mob/living/actor, key as text, list/with = null) as /datum/op_result
 	return perform_op(actor, actor, key, null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = with)
 
 /// A human that cannot be hurt by the test map's air while the clock runs.
-/datum/unit_test/living_ability/proc/person(turf/T)
+/datum/unit_test/living_ability/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
@@ -164,7 +164,7 @@
 /// The stages the test drain has run.
 GLOBAL_LIST_EMPTY(grab_drain_test_stages)
 
-/mob/living/carbon/human/proc/grab_drain_test_stage(mob/living/carbon/human/T, stage)
+/mob/living/carbon/human/proc/grab_drain_test_stage(mob/living/carbon/human/T, stage as num) as num
 	GLOB.grab_drain_test_stages += stage
 	return stage >= 3 ? 0 : stage
 

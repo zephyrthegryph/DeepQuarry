@@ -17,13 +17,13 @@ CAPABILITIES(/obj/item/toy/rock)
 		then(PROC_REF(interaction_draw_face)))
 
 /// The question is about the pen in the hand.
-/obj/item/toy/rock/proc/face_subject(datum/act/op/A)
+/obj/item/toy/rock/proc/face_subject(datum/act/op/A) as /obj/item
 	return A.held
 
 /// Old attackby: the face the question was answered with.
-/obj/item/toy/rock/proc/interaction_draw_face(datum/act/op/A)
-	var/mob/living/user = A.actor
-	var/datum/prompt/answer = A.answer
+/obj/item/toy/rock/proc/interaction_draw_face(datum/act/op/A) as num
+	var/mob/user = A.actor
+	var/datum/request/answer = A.answer
 	if(!answer)
 		return OP_OK
 	switch(answer.value)

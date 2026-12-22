@@ -15,6 +15,7 @@ struct Access {
 }
 pub(in crate::frontend) struct RetainedDeclarations {
     pub(in crate::frontend) grammar: GrammarAccess,
+    pub(in crate::frontend) waves: Option<Arc<wave::ParseWaves>>,
     access: Arc<Access>,
 }
 pub(in crate::frontend) struct GrammarAccess {
@@ -93,6 +94,7 @@ impl RetainedDeclarations {
             external_guard: Mutex::new(std::sync::Weak::new()),
         });
         Self {
+            waves: None,
             grammar: GrammarAccess {
                 access: Arc::clone(&access),
             },
@@ -100,7 +102,10 @@ impl RetainedDeclarations {
         }
     }
     pub(crate) fn with_shared_authored(owner: Arc<crate::SharedNormalizedDeclarations>) -> Self {
-        Self::from_seed(DeclarationClaims::with_shared_authored(owner))
+        let waves = Arc::clone(&owner.waves);
+        let mut state = Self::from_seed(DeclarationClaims::with_shared_authored(owner));
+        state.waves = Some(waves);
+        state
     }
     pub(in crate::frontend) fn begin_request(&self, publishable: bool) -> DeclarationRequest {
         let owner = &self.access.owner;

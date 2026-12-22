@@ -1,10 +1,10 @@
 /// One reusable participation role on a social contract. Roles describe who
 /// must collaborate; proposals bind a stable account to one of these roles.
 /datum/contract_stakeholder_role
-	var/id
-	var/title
-	var/description
-	var/list/eligible_departments
+	var/id //: num|text|null
+	var/title //: text|null
+	var/description //: text|null
+	var/list/eligible_departments //: list(text)
 	var/minimum_approved = 1 as num
 	var/maximum_approved = 0 as num
 	/// Set when the contract is accepted. Authored slots beyond this remain optional.
@@ -12,7 +12,7 @@
 	/// An approval is only qualified after this much attributable contract work.
 	var/minimum_contribution = 1 as num
 
-/datum/contract_stakeholder_role/New(_id, _title, _description, list/_eligible_departments, _minimum_approved = 1, _maximum_approved = 0, _minimum_contribution = 1)
+/datum/contract_stakeholder_role/New(_id as num|text, _title as text, _description as text, list/_eligible_departments, _minimum_approved = 1 as num, _maximum_approved = 0 as num, _minimum_contribution = 1 as num)
 	. = ..()
 	id = _id
 	title = _title
@@ -22,7 +22,7 @@
 	maximum_approved = max(0, _maximum_approved)
 	minimum_contribution = max(0, _minimum_contribution)
 
-/datum/contract_stakeholder_role/proc/account_is_eligible(datum/money_account/account)
+/datum/contract_stakeholder_role/proc/account_is_eligible(datum/money_account/account) as num
 	return account && (!length(eligible_departments) || (account.department_id in eligible_departments))
 
 /// A player's IC subcontract proposal. Requested weight is deliberately a
@@ -30,15 +30,15 @@
 /datum/contract_stakeholder_proposal
 	var/account_number as num|null
 	var/account_name as text|null
-	var/department
-	var/role_id
+	var/department as text|null
+	var/role_id //: text|null
 	var/requested_weight = 1 as num
 	var/approved_weight = 0 as num
 	var/status = CONTRACT_STAKEHOLDER_PENDING as text
 	var/contribution = 0 as num
 	var/created_at = 0 as num
 
-/datum/contract_stakeholder_proposal/New(datum/money_account/account, _role_id, _requested_weight)
+/datum/contract_stakeholder_proposal/New(datum/money_account/account, _role_id as text, _requested_weight as num)
 	. = ..()
 	account_number = account.account_number
 	account_name = account.owner_name
@@ -58,9 +58,9 @@
 	var/outcome_finalized = FALSE as num
 	var/minimum_grade_ratio = CONTRACT_GRADE_MINIMUM_RATIO as num //: num
 	var/success_grade_ratio = CONTRACT_GRADE_SUCCESS_RATIO as num //: num
-	var/list/stakeholder_roles
-	var/list/stakeholder_proposals
-	var/list/personal_side_definitions
+	var/list/stakeholder_roles //: list(text = /datum/contract_stakeholder_role)
+	var/list/stakeholder_proposals //: list(text = /datum/contract_stakeholder_proposal)
+	var/list/personal_side_definitions //: list(text)
 	var/stakeholder_requirements_locked = FALSE as num
 	/// Highest cumulative grade award paid while the project was underway.
 	/// This survives reversible progress and makes milestones exactly-once.
@@ -76,11 +76,6 @@ CAPABILITIES(/datum/contract/social)
 	rel_take_all(src, nameof(stakeholder_proposals))
 
 
-/datum/contract/social/on_negotiated_terms_changed()
-	..()
-	minimum_grade_ratio = negotiated_effect("minimum_grade_ratio", CONTRACT_GRADE_MINIMUM_RATIO)
-	success_grade_ratio = negotiated_effect("success_grade_ratio", CONTRACT_GRADE_SUCCESS_RATIO)
-
 /datum/contract/social/on_accepted(mob/living/user, atom/source)
 	lock_stakeholder_requirements()
 	. = ..()
@@ -90,24 +85,24 @@ CAPABILITIES(/datum/contract/social)
 	for(var/side_definition_id in personal_side_definitions)
 		offer_social_personal_contract(side_definition_id, user)
 
-/datum/contract/social/proc/requirement_completion_floor(datum/contract_requirement/requirement)
-	var/list/floors = negotiated_effect("requirement_floors", null)
-	if(!length(floors) || isnull(floors[requirement.name]))
+/datum/contract/social/proc/requirement_completion_floor(datum/contract_requirement/requirement) as num
+	var/floors /*: num|text|list(text = num) */ = negotiated_effect("requirement_floors", null)
+	if(!islist(floors) || isnull(floors[requirement.name]))
 		return 1
 	return clamp(floors[requirement.name], 0.25, 1)
 
-/datum/contract/social/proc/social_personal_offer_context(side_definition_id)
+/datum/contract/social/proc/social_personal_offer_context(side_definition_id as text) as /list /*returns: list(text = text)*/
 	return list(
 		"parent_contract_id" = id,
 		"parent_definition_id" = definition_id,
 		"department" = department,
 	)
 
-/datum/contract/social/proc/offer_social_personal_contract(side_definition_id, mob/living/accepting_user)
+/datum/contract/social/proc/offer_social_personal_contract(side_definition_id as text, mob/living/accepting_user) as num
 	var/datum/contract_definition/personal_outcome/definition = contracts_definitions()[side_definition_id]
 	if(!istype(definition) || state != CONTRACT_ACTIVE)
 		return FALSE
-	var/list/eligible_players = list()
+	var/list/eligible_players /*: list(/mob/living) */ = list()
 	var/lowest_live_count
 	for(var/mob/living/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if((!player.client && !contract_unit_test_mode()) || player.stat == DEAD || department_for_mob(player) != department)
@@ -115,7 +110,7 @@ CAPABILITIES(/datum/contract/social)
 		var/datum/money_account/account = contract_account_for_mob(player)
 		if(!account)
 			continue
-		var/list/context = social_personal_offer_context(side_definition_id)
+		var/list/context /*: list(text = num|text) */ = social_personal_offer_context(side_definition_id)
 		context["owner_account"] = account.account_number
 		if(!definition.is_available(context))
 			continue
@@ -129,7 +124,7 @@ CAPABILITIES(/datum/contract/social)
 		return FALSE
 	var/mob/living/selected = pick(eligible_players)
 	var/datum/money_account/selected_account = contract_account_for_mob(selected)
-	var/list/selected_context = social_personal_offer_context(side_definition_id)
+	var/list/selected_context /*: list(text = num|text) */ = social_personal_offer_context(side_definition_id)
 	selected_context["owner_account"] = selected_account.account_number
 	selected_context["offer_kind"] = CONTRACT_OFFER_OPPORTUNITY
 	var/offer_key = "social-linked:[side_definition_id]:[id]:[selected_account.account_number]"
@@ -138,7 +133,7 @@ CAPABILITIES(/datum/contract/social)
 		to_chat(selected, span_notice("A private counter-offer related to [title] is now available on your PDA."))
 	return TRUE
 
-/datum/contract/social/proc/add_stakeholder_role(datum/contract_stakeholder_role/role)
+/datum/contract/social/proc/add_stakeholder_role(datum/contract_stakeholder_role/role) as num
 	if(!role?.id || stakeholder_roles?[role.id])
 		return FALSE
 	rel_add(src, nameof(stakeholder_roles), role, role.id)
@@ -146,9 +141,9 @@ CAPABILITIES(/datum/contract/social)
 
 /// Returns each active crew account once. Unit tests may supply a synthetic
 /// account list to exercise the planner without manufacturing clients.
-/datum/contract/social/proc/stakeholder_population_accounts(list/supplied_accounts)
-	var/list/accounts = list()
-	var/list/seen = list()
+/datum/contract/social/proc/stakeholder_population_accounts(list/supplied_accounts /*: list(/datum/money_account) */) as /list /*returns: list(/datum/money_account)*/
+	var/list/accounts /*: list(/datum/money_account) */ = list()
+	var/list/seen /*: list(text = num) */ = list()
 	if(!isnull(supplied_accounts))
 		for(var/datum/money_account/account in supplied_accounts)
 			if(account.account_number && !seen["[account.account_number]"])
@@ -168,10 +163,10 @@ CAPABILITIES(/datum/contract/social)
 /// Produces a feasible slate without assigning one person to multiple roles.
 /// Slots are allocated in rounds so scarce populations retain breadth instead
 /// of filling every authored slot in the first role.
-/datum/contract/social/proc/stakeholder_minimum_plan(list/supplied_accounts)
-	var/list/accounts = stakeholder_population_accounts(supplied_accounts)
+/datum/contract/social/proc/stakeholder_minimum_plan(list/supplied_accounts) as /list /*returns: list(text = num)*/
+	var/list/accounts /*: list(/datum/money_account) */ = stakeholder_population_accounts(supplied_accounts)
 	var/list/plan = list()
-	var/list/assigned_accounts = list()
+	var/list/assigned_accounts /*: list(text = num) */ = list()
 	var/list/role_order = list()
 	var/list/eligible_counts = list()
 	var/highest_minimum = 0
@@ -208,17 +203,17 @@ CAPABILITIES(/datum/contract/social)
 				break
 	return plan
 
-/datum/contract/social/proc/lock_stakeholder_requirements(list/supplied_accounts)
+/datum/contract/social/proc/lock_stakeholder_requirements(list/supplied_accounts) as null
 	if(stakeholder_requirements_locked)
 		return
 	var/list/plan = stakeholder_minimum_plan(supplied_accounts)
 	for(var/role_id in stakeholder_roles)
 		var/datum/contract_stakeholder_role/role = stakeholder_roles?[role_id]
-		role.required_minimum = plan[role_id] || 0
+		role.required_minimum = num_or_null(plan[role_id]) || 0
 		audit(CONTRACT_AUDIT_ACCEPTED, "[role.title] requires [role.required_minimum] qualified participant[role.required_minimum == 1 ? "" : "s"]; [max(0, role.minimum_approved - role.required_minimum)] authored slot[role.minimum_approved - role.required_minimum == 1 ? "" : "s"] became optional for the available crew.")
 	stakeholder_requirements_locked = TRUE
 
-/datum/contract/social/proc/account_has_stakeholder_role(account_number, except_role_id)
+/datum/contract/social/proc/account_has_stakeholder_role(account_number as num, except_role_id as text) as num
 	for(var/key in stakeholder_proposals)
 		var/datum/contract_stakeholder_proposal/proposal = stakeholder_proposals?[key]
 		if(proposal.account_number != account_number || proposal.role_id == except_role_id)
@@ -227,14 +222,14 @@ CAPABILITIES(/datum/contract/social)
 			return TRUE
 	return FALSE
 
-/datum/contract/social/proc/stakeholder_is_online(account_number)
+/datum/contract/social/proc/stakeholder_is_online(account_number as num) as num
 	var/mob/living/player = find_mob_by_account(account_number)
 	return !!(player?.client && player.stat != DEAD)
 
-/datum/contract/social/proc/proposal_key(account_number, role_id)
+/datum/contract/social/proc/proposal_key(account_number as num, role_id as text) as text
 	return "[account_number]:[role_id]"
 
-/datum/contract/social/proc/account_can_participate(datum/money_account/account)
+/datum/contract/social/proc/account_can_participate(datum/money_account/account) as num
 	if(!account)
 		return FALSE
 	for(var/proposal_key in stakeholder_proposals)
@@ -249,7 +244,7 @@ CAPABILITIES(/datum/contract/social)
 			return TRUE
 	return FALSE
 
-/datum/contract/social/proc/propose_stakeholder(datum/money_account/account, role_id, requested_weight = 1)
+/datum/contract/social/proc/propose_stakeholder(datum/money_account/account, role_id as text, requested_weight = 1 as num) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || !account)
 		return FALSE
 	var/datum/contract_stakeholder_role/role = stakeholder_roles?[role_id]
@@ -267,7 +262,7 @@ CAPABILITIES(/datum/contract/social)
 		proposal = new(account, role_id, 1)
 	proposal.status = CONTRACT_STAKEHOLDER_APPROVED
 	proposal.approved_weight = 1
-	proposal.contribution = max(proposal.contribution, contributions["[proposal.account_number]"] || 0)
+	proposal.contribution = max(proposal.contribution, num_or_null(contributions["[proposal.account_number]"]) || 0)
 	rel_add(src, nameof(stakeholder_proposals), proposal, key)
 	audit(CONTRACT_AUDIT_PROGRESS, "[proposal.account_name] joined [role.title].")
 	emit_contract_event(CONTRACT_EVENT_STAKEHOLDER_APPROVED, list(
@@ -284,7 +279,7 @@ CAPABILITIES(/datum/contract/social)
 	reconcile_completion()
 	return TRUE
 
-/datum/contract/social/proc/withdraw_stakeholder(datum/money_account/account, role_id)
+/datum/contract/social/proc/withdraw_stakeholder(datum/money_account/account, role_id as text) as num
 	if(!(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) || !account)
 		return FALSE
 	var/key = proposal_key(account.account_number, role_id)
@@ -298,14 +293,14 @@ CAPABILITIES(/datum/contract/social)
 	reconcile_completion()
 	return TRUE
 
-/datum/contract/social/proc/approved_stakeholder_count(role_id)
+/datum/contract/social/proc/approved_stakeholder_count(role_id as text) as num
 	. = 0
 	for(var/proposal_key in stakeholder_proposals)
 		var/datum/contract_stakeholder_proposal/proposal = stakeholder_proposals?[proposal_key]
 		if(proposal.role_id == role_id && proposal.status == CONTRACT_STAKEHOLDER_APPROVED)
 			.++
 
-/datum/contract/social/proc/qualified_stakeholder_count(role_id)
+/datum/contract/social/proc/qualified_stakeholder_count(role_id as num|text) as num
 	. = 0
 	var/datum/contract_stakeholder_role/role = stakeholder_roles?[role_id]
 	if(!role)
@@ -315,7 +310,7 @@ CAPABILITIES(/datum/contract/social)
 		if(proposal.role_id == role_id && proposal.status == CONTRACT_STAKEHOLDER_APPROVED && proposal.contribution >= role.minimum_contribution)
 			.++
 
-/datum/contract/social/proc/stakeholders_ready()
+/datum/contract/social/proc/stakeholders_ready() as num
 	for(var/role_id in stakeholder_roles)
 		var/datum/contract_stakeholder_role/role = stakeholder_roles?[role_id]
 		var/required = role.required_minimum >= 0 ? role.required_minimum : role.minimum_approved
@@ -323,7 +318,7 @@ CAPABILITIES(/datum/contract/social)
 			return FALSE
 	return TRUE
 
-/datum/contract/social/proc/current_outcome_ratio()
+/datum/contract/social/proc/current_outcome_ratio() as num
 	var/ratio = 1
 	var/has_required = FALSE
 	for(var/datum/contract_requirement/requirement in requirements)
@@ -337,7 +332,7 @@ CAPABILITIES(/datum/contract/social)
 /// Pay useful work as it reaches the minimum, full, and exceptional project
 /// specifications. Because payout_to_fraction() uses a cumulative target,
 /// revisions that reopen a requirement never duplicate a tranche.
-/datum/contract/social/proc/settle_reached_project_milestones()
+/datum/contract/social/proc/settle_reached_project_milestones() as num
 	if(!stakeholders_ready() || !(state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 		return FALSE
 	var/ratio = current_outcome_ratio()
@@ -361,7 +356,7 @@ CAPABILITIES(/datum/contract/social)
 	audit(CONTRACT_AUDIT_PROGRESS, "[label] reached; earned payment is retained if later conditions change.")
 	return TRUE
 
-/datum/contract/social/proc/grade_for_ratio(ratio)
+/datum/contract/social/proc/grade_for_ratio(ratio as num) as text
 	if(ratio >= CONTRACT_GRADE_EXCEPTIONAL_RATIO)
 		return CONTRACT_OUTCOME_EXCEPTIONAL
 	if(ratio >= success_grade_ratio)
@@ -370,7 +365,7 @@ CAPABILITIES(/datum/contract/social)
 		return CONTRACT_OUTCOME_MINIMUM
 	return CONTRACT_OUTCOME_UNRATED
 
-/datum/contract/social/proc/reward_multiplier_for_grade(grade)
+/datum/contract/social/proc/reward_multiplier_for_grade(grade as text) as num
 	switch(grade)
 		if(CONTRACT_OUTCOME_MINIMUM)
 			return CONTRACT_GRADE_MINIMUM_REWARD
@@ -380,7 +375,7 @@ CAPABILITIES(/datum/contract/social)
 			return CONTRACT_GRADE_EXCEPTIONAL_REWARD
 	return 0
 
-/datum/contract/social/proc/can_finalize_outcome()
+/datum/contract/social/proc/can_finalize_outcome() as num
 	return !outcome_finalized && (state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)) && stakeholders_ready() && current_outcome_ratio() >= minimum_grade_ratio
 
 /datum/contract/social/reconcile_completion()
@@ -392,7 +387,7 @@ CAPABILITIES(/datum/contract/social)
 	outcome_score = round(current_outcome_ratio() * 100, 0.1)
 	return FALSE
 
-/datum/contract/social/proc/finalize_graded_outcome(actor_name = "Automatic deadline settlement")
+/datum/contract/social/proc/finalize_graded_outcome(actor_name = "Automatic deadline settlement" as text) as num
 	if(!can_finalize_outcome())
 		return FALSE
 	var/ratio = current_outcome_ratio()
@@ -434,7 +429,7 @@ CAPABILITIES(/datum/contract/social)
 		else
 			fail("The evidence grace period closed before the minimum graded outcome and required stakeholder participation were reached.")
 
-/datum/contract/social/record_contribution(account_number, amount, detail, contributor_name)
+/datum/contract/social/record_contribution(account_number as num, amount as num, detail as text, contributor_name as text)
 	. = ..()
 	if(!. || !account_number)
 		return
@@ -466,7 +461,7 @@ CAPABILITIES(/datum/contract/social)
 		var/final_multiplier = reward_multiplier_for_grade(outcome_grade)
 		if(final_multiplier > 0)
 			stage_reward_basis = round(reward / final_multiplier)
-	var/list/outcome_stages = list(
+	var/list/outcome_stages /*: list(list(text = num|text)) */ = list(
 		list("label" = "Viable work", "target" = round(minimum_grade_ratio * 100), "reward" = round(stage_reward_basis * CONTRACT_GRADE_MINIMUM_REWARD), "reached" = current_ratio >= minimum_grade_ratio, "earned" = settled_project_multiplier >= CONTRACT_GRADE_MINIMUM_REWARD),
 		list("label" = "Full commission", "target" = round(success_grade_ratio * 100), "reward" = round(stage_reward_basis * CONTRACT_GRADE_SUCCESS_REWARD), "reached" = current_ratio >= success_grade_ratio, "earned" = settled_project_multiplier >= CONTRACT_GRADE_SUCCESS_REWARD),
 		list("label" = "Exceptional", "target" = round(CONTRACT_GRADE_EXCEPTIONAL_RATIO * 100), "reward" = round(stage_reward_basis * CONTRACT_GRADE_EXCEPTIONAL_REWARD), "reached" = current_ratio >= CONTRACT_GRADE_EXCEPTIONAL_RATIO, "earned" = settled_project_multiplier >= CONTRACT_GRADE_EXCEPTIONAL_REWARD),
@@ -475,7 +470,7 @@ CAPABILITIES(/datum/contract/social)
 	var/list/role_rows = list()
 	var/required_total = 0
 	var/qualified_total = 0
-	var/list/missing_roles = list()
+	var/list/missing_roles /*: list(text) */ = list()
 	for(var/role_id in stakeholder_roles)
 		var/datum/contract_stakeholder_role/role = stakeholder_roles?[role_id]
 		var/required = role.required_minimum >= 0 ? role.required_minimum : (preview_plan[role_id] || 0)
@@ -484,7 +479,7 @@ CAPABILITIES(/datum/contract/social)
 		qualified_total += min(required, qualified)
 		if(qualified < required)
 			missing_roles += "[role.title] [qualified]/[required]"
-		var/list/proposal_rows = list()
+		var/list/proposal_rows /*: list(list(text = null|num|text)) */ = list()
 		for(var/proposal_key in stakeholder_proposals)
 			var/datum/contract_stakeholder_proposal/proposal = stakeholder_proposals?[proposal_key]
 			if(proposal.role_id != role_id)
@@ -547,16 +542,16 @@ CAPABILITIES(/datum/contract/social)
 	max_simultaneous = 2
 	contract_type = /datum/contract/social
 
-/datum/contract_definition/social/configure_contract(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/configure_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	configure_social_contract(contract, context)
 
-/datum/contract_definition/social/finalize_contract_authoring(datum/contract/social/contract, list/context)
+/datum/contract_definition/social/finalize_contract_authoring(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */)
 	..()
 	// Definitions add their own clause when the choice changes the work,
 	// ownership, disclosure, liability, or delivery conditions. Reordering
 	// generic progress counters is not a negotiation.
 
-/proc/configure_social_contract(datum/contract/social/contract, list/context, deadline = 45 MINUTES)
+/proc/configure_social_contract(datum/contract/social/contract, list/context /*: list(text = json|path|/datum) */, deadline = 45 MINUTES as num) as null
 	contract.station_reputation_reward = 10
 	contract.department_reputation_reward = 24
 	contract.personal_reputation_reward = 12
@@ -565,10 +560,10 @@ CAPABILITIES(/datum/contract/social)
 	contract.department_share = 0.55
 	contract.contributor_share = 0.25
 
-/proc/contract_atom_is_station_infrastructure(atom/source)
+/proc/contract_atom_is_station_infrastructure(atom/source) as num
 	return (source && atom_rules_of(source).uses_integrity) && source.z && (source.z in using_map.station_levels) && (isstructure(source) || ismachinery(source))
 
-/proc/contract_report_station_damage(atom/source, amount)
+/proc/contract_report_station_damage(atom/source, amount as num) as null
 	if(!SScontracts || !isnum(amount) || amount <= 0)
 		return
 	// Inside a bulk batch (an explosion epoch) hits accumulate per atom and
@@ -602,7 +597,7 @@ CAPABILITIES(/datum/contract/social)
 		"detail" = "[source] sustained [round(amount, 0.1)] integrity damage in [get_area(source)].",
 	), contract_infrastructure_occurrence_id(handle_of(source), revision), source)
 
-/proc/contract_report_station_repair(atom/source, amount)
+/proc/contract_report_station_repair(atom/source, amount as num) as null
 	if(!SScontracts || !contract_atom_is_station_infrastructure(source) || !isnum(amount) || amount <= 0)
 		return
 	var/turf/source_turf = get_turf(source)
@@ -642,7 +637,7 @@ CAPABILITIES(/datum/contract/social)
 /// Grade progress is deliberately virtual so portfolios can incorporate both
 /// their value and breadth dimensions without teaching the social contract
 /// about requirement subtypes.
-/datum/contract_requirement/proc/grade_progress()
+/datum/contract_requirement/proc/grade_progress() as num
 	return target > 0 ? clamp(progress / target, 0, 1) : 0
 
 /datum/contract_requirement/fact_portfolio/grade_progress()
@@ -654,8 +649,8 @@ CAPABILITIES(/datum/contract/social)
 // Contract keys put the part that varies first. A key that is a constant prefix and then a number ("infrastructure-damage:<handle>") stalled
 // the server for about 0.9 s at roughly every 490th new key of one prefix (BYOND's string table: the alloc_stall bench reproduces it with
 // any constant prefix, and not with the number first); a station blast publishes thousands of them.
-/proc/contract_infrastructure_fact_id(handle)
+/proc/contract_infrastructure_fact_id(handle as num|text) as text
 	return "[handle_text(handle)]:infrastructure-damage"
 
-/proc/contract_infrastructure_occurrence_id(handle, revision)
+/proc/contract_infrastructure_occurrence_id(handle as num|text, revision as num) as text
 	return "[handle_text(handle)]:[revision]:infrastructure-damage"

@@ -13,28 +13,3 @@
 
 	prefixes = list("Eternal ")
 	bodies = list("Immortal", "Elixir")
-
-/datum/viral_trait/youth/Activate(datum/affliction/contagion/engineered/A)
-	if(!..())
-		return
-	var/mob/living/M = A.host
-	if(M.stat == DEAD)
-		return
-	if(ishuman(M))
-		var/mob/living/carbon/human/H = M
-		switch(A.stage)
-			if(1)
-				if(H.bio.age > 41)
-					to_chat(H, span_notice("You haven't had this much energy in years!"))
-			if(2)
-				if(H.bio.age > 36)
-					to_chat(H, span_notice("You're suddenly in a good mood."))
-			if(3)
-				if(H.bio.age > 31)
-					to_chat(H, span_notice("You begin to feel more lithe."))
-			if(4)
-				if(H.bio.age > 26)
-					to_chat(H, span_notice("You feel reinvigorated."))
-			if(5)
-				if(H.bio.age > 21)
-					to_chat(H, span_notice("You feel like you can take on the world!"))

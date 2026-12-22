@@ -5,7 +5,7 @@
 	platform_module_type = /obj/item/robot_module/robot/platform/explorer
 
 /// Declared setup: prepare explorer laws, after the complete parent chain.
-/mob/living/silicon/robot/platform/explorer/proc/prepare_explorer_laws()
+/mob/living/silicon/robot/platform/explorer/proc/prepare_explorer_laws() as null
 	rel_set(src, nameof(laws), new /datum/ai_laws/explorer)
 
 /mob/living/silicon/robot/platform/explorer/welcome_client()

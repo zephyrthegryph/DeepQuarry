@@ -5,7 +5,7 @@
 
 	organ_tag = O_HEATSINK
 
-/obj/item/organ/internal/robotic/heatsink/handle_organ_proc_special(cycles)
+/obj/item/organ/internal/robotic/heatsink/handle_organ_proc_special(cycles as num)
 	if(owner && owner.is_alive())
 
 		var/thermostat = owner.species.body_temperature
@@ -38,7 +38,7 @@
 
 	return
 
-/obj/item/organ/internal/robotic/heatsink/proc/get_environment_temperature()
+/obj/item/organ/internal/robotic/heatsink/proc/get_environment_temperature() as num
 	if(istype(owner.loc, /obj/mecha))
 		var/obj/mecha/M = owner.loc
 		return M.get_interior_temperature()

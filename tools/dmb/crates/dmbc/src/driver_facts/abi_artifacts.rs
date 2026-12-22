@@ -5,7 +5,7 @@ use dm_codegen_byond::ProcedureInputs;
 use dm_ir::{ReadDomain, ResolveQuery, ResolvedMeaning};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
-    Mutex,
+    Mutex, OnceLock,
 };
 #[path = "abi_observations.rs"]
 pub(crate) mod observations;
@@ -233,10 +233,10 @@ impl AbiArtifacts {
     /// Keep only this request's unit keys. A hot edit's roster is the previous one's, so the same key set is retained again:
     /// the fingerprint of the last retained set skips that pass (a write-locked sweep of the whole store, about 0.12 s on
     /// FluffStation). Only keys of the current roster are ever inserted between two prunes, so an equal set retains nothing new.
-    pub(super) fn prune(&self, keys: &Mutex<Vec<Arc<[u8]>>>) {
-        let keys = keys.lock().unwrap_or_else(|error| error.into_inner());
+    pub(super) fn prune(&self, keys: &[OnceLock<Arc<[u8]>>]) {
+        let keys = keys.iter().filter_map(OnceLock::get);
         let fingerprint = {
-            let mut sorted: Vec<&[u8]> = keys.iter().map(|key| key.as_ref()).collect();
+            let mut sorted: Vec<&[u8]> = keys.clone().map(|key| key.as_ref()).collect();
             sorted.sort_unstable();
             sorted.dedup();
             let mut hash = xxhash_rust::xxh3::Xxh3::new();
@@ -249,7 +249,7 @@ impl AbiArtifacts {
         if *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) == Some(fingerprint) {
             return;
         }
-        self.prune_keys(keys.iter().map(|key| key.as_ref()));
+        self.prune_keys(keys.map(|key| key.as_ref()));
         *self.pruned.lock().unwrap_or_else(|error| error.into_inner()) = Some(fingerprint);
     }
     pub(super) fn prune_keys<'a>(&self, keys: impl IntoIterator<Item = &'a [u8]>) {
@@ -279,7 +279,7 @@ impl Resolver for BorrowedResolver<'_> {
 #[allow(clippy::too_many_arguments)] // This is the single optional artifact adapter around current ABI preparation.
 pub(super) fn prepare(
     store: &AbiArtifacts,
-    keys: &Mutex<Vec<Arc<[u8]>>>,
+    keys: &[OnceLock<Arc<[u8]>>],
     metadata: &dm_ir::ProcedureMetadata,
     settings: Option<&dm_tree::frontend::IssuedProcedureSettings<'_>>,
     parsed: dm_tree::frontend::ItemView<'_>,
@@ -290,6 +290,7 @@ pub(super) fn prepare(
     resource: Option<u128>,
     admission: Option<&admission::Admission<'_>>,
     batch_capture: Option<&batch::Capture>,
+    ordinal: usize,
 ) -> Result<PreparedUnit, AbiError> {
     // Always authenticate the current issued header/settings before accepting old answers.
     let authenticated = settings.is_some_and(|proof| proof.authenticates(parsed, metadata));
@@ -372,14 +373,12 @@ pub(super) fn prepare(
             )
             .0
         {
-            keys.lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .push(Arc::clone(&key));
+            assert!(keys[ordinal].set(Arc::clone(&key)).is_ok(), "duplicate ABI key publication");
             store.reused.fetch_add(1, Ordering::Relaxed);
             let Artifact::Unit(artifact) = accepted.value.as_ref() else {
                 unreachable!("unit consumer checked")
             };
-            batch::record(batch_capture, context.identity, artifact, &accepted.reads);
+            batch::record(batch_capture, ordinal, context.identity, artifact, &accepted.reads);
             return Ok(PreparedUnit {
                 canonical: artifact.canonical.clone(),
                 inputs: artifact.inputs.clone(),
@@ -420,15 +419,27 @@ pub(super) fn prepare(
     };
     // Unknown custom policies have no portable proof. They use the exact current
     // producer and resident admission, never a hash-only disk shortcut.
-    let portable_policy = evaluator
-        .pure_calls
-        .map_or(Some(None), |calls| calls.immutable_policy_bytes().map(Some));
-    let transport = store.disk.read().unwrap_or_else(|error| error.into_inner()).upgrade();
+    // Plain signatures are cheaper to produce from current metadata than to
+    // serialize, fetch and prove. Keep their normal resident receipts below.
+    let needs_evaluation = !metadata.settings.is_empty()
+        || metadata.signature.return_annotation.is_some()
+        || metadata.signature.parameters.iter().any(|p| {
+            p.array.is_some() || p.default.is_some()
+                || p.input_annotation.is_some() || p.source_expression.is_some()
+        });
+    let transport = if needs_evaluation {
+        store.disk.read().unwrap_or_else(|error| error.into_inner()).upgrade()
+    } else {
+        None
+    };
+    let portable_policy = transport.as_ref().and_then(|_| {
+        evaluator.pure_calls.map_or(Some(None), |calls| calls.immutable_policy_bytes().map(Some))
+    });
     let disk = transport.as_deref().filter(|_| portable_policy.is_some());
     static DISK_LOOKUP: dm_profile::Accumulator = dm_profile::Accumulator::new("abi.disk_lookup");
     static DISK_STAGE: dm_profile::Accumulator = dm_profile::Accumulator::new("abi.disk_stage");
     static RECOMPUTE: dm_profile::Accumulator = dm_profile::Accumulator::new("abi.recompute");
-    let lookup_timer = DISK_LOOKUP.time();
+    let lookup_timer = disk.map(|_| DISK_LOOKUP.time());
     let transported = disk.and_then(|disk| {
         current.as_ref().and_then(|current| {
             disk.lookup(
@@ -509,16 +520,14 @@ pub(super) fn prepare(
             },
         ) {
             if let Artifact::Unit(artifact) = accepted.as_ref() {
-                batch::record(batch_capture, context.identity, artifact, &captured_reads);
+                batch::record(batch_capture, ordinal, context.identity, artifact, &captured_reads);
             }
             // Its semantic leaves are held clean in the answer reader index from now: the next request admits them
             // without asking their reads again.
             if let Some(admission) = admission {
                 admission.note_recorded(&captured_reads);
             }
-            keys.lock()
-                .unwrap_or_else(|error| error.into_inner())
-                .push(key);
+            assert!(keys[ordinal].set(key).is_ok(), "duplicate ABI key publication");
         }
     }
     unit.executable_body = Vec::new();

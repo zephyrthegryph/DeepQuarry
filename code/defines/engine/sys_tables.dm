@@ -20,7 +20,10 @@
 //   COW_LIST(src, products)[/obj/item/soap] = 3        // copies the table into the var first
 
 /// Declares table N on root type T with default value V (usually null or a list). Once per name.
-#define TYPE_TABLE_DECLARE(T, N, V...) T/proc/_tt_##N() {return V};/proc/_tt_build_##N(datum/instance) {return call(instance, TYPE_PROC_REF(T, _tt_##N))()};DECLARE_SHARED_CACHE(tt_##N, GLOBAL_PROC_REF(_tt_build_##N), SC_NEVER)
+// Both procs share the result type. A normal table returns a list. For a scalar table,
+// pass its native result clause, or use an inline /*returns: path*/ for type paths.
+#define TYPE_TABLE_DECLARE(T, N, V...) TYPE_TABLE_DECLARE_AS(T, N, as /list, V)
+#define TYPE_TABLE_DECLARE_AS(T, N, R, V...) T/proc/_tt_##N() R {return V};/proc/_tt_build_##N(var##T/instance) R {return call(instance, TYPE_PROC_REF(T, _tt_##N))()};DECLARE_SHARED_CACHE(tt_##N, GLOBAL_PROC_REF(_tt_build_##N), SC_NEVER)
 /// Overrides table N for type T (and its subtypes, until they override it again).
 #define TYPE_TABLE(T, N, V...) T/_tt_##N() {return V}
 /// The shared table N of instance I's type. Read-only.

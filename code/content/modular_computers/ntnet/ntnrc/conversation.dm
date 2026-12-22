@@ -1,11 +1,11 @@
 /datum/ntnet_conversation/
 	/// The channel's handle (handle_of(src), relations.md D9a): how clients and the window name it.
-	var/id = null
+	var/id = null //: num|text|null
 	var/title = "Untitled Conversation" as text
 	var/tmp/datum/computer_file/program/chatclient/operator	// "Administrator" of this channel. Creator starts as channel's operator,
-	var/list/messages = list() // ALLOW(instance_list): d: chat channel history
-	var/list/clients
-	var/password
+	var/list/messages = list() /* ALLOW(instance_list): d: chat channel history */ //: list(text)
+	var/list/clients //: list(/datum/computer_file/program/chatclient)
+	var/password as text|null
 
 CAPABILITIES(/datum/ntnet_conversation)
 	ref_many(nameof(clients), /datum/computer_file/program/chatclient) // a deleted client program leaves the channel
@@ -17,21 +17,21 @@ CAPABILITIES(/datum/ntnet_conversation)
 		rel_add(GLOB.ntnet_global, nameof(/datum/ntnet::chat_channels), src)
 	..()
 
-/datum/ntnet_conversation/proc/add_message(message, username)
+/datum/ntnet_conversation/proc/add_message(message as text, username as text) as null
 	message = "[stationtime2text()] [username]: [message]"
 	messages.Add(message)
 	trim_message_list()
 
-/datum/ntnet_conversation/proc/add_status_message(message)
+/datum/ntnet_conversation/proc/add_status_message(message as text) as null
 	messages.Add("[stationtime2text()] -!- [message]")
 	trim_message_list()
 
-/datum/ntnet_conversation/proc/trim_message_list()
+/datum/ntnet_conversation/proc/trim_message_list() as null
 	if(messages.len <= 50)
 		return
 	messages.Cut(1, (messages.len-49))
 
-/datum/ntnet_conversation/proc/add_client(datum/computer_file/program/chatclient/C)
+/datum/ntnet_conversation/proc/add_client(datum/computer_file/program/chatclient/C) as null
 	if(!istype(C))
 		return
 	rel_add(src, nameof(clients), C)
@@ -40,7 +40,7 @@ CAPABILITIES(/datum/ntnet_conversation)
 	if(!channel_operator())
 		changeop(C)
 
-/datum/ntnet_conversation/proc/remove_client(datum/computer_file/program/chatclient/C)
+/datum/ntnet_conversation/proc/remove_client(datum/computer_file/program/chatclient/C) as null
 	if(!istype(C) || !(C in clients))
 		return
 	rel_remove(src, nameof(clients), C)
@@ -54,7 +54,7 @@ CAPABILITIES(/datum/ntnet_conversation)
 			changeop(newop)
 
 
-/datum/ntnet_conversation/proc/changeop(datum/computer_file/program/chatclient/newop)
+/datum/ntnet_conversation/proc/changeop(datum/computer_file/program/chatclient/newop) as null
 	if(istype(newop))
 		rel_set(src, nameof(/datum/ntnet_conversation/::operator), newop)
 		add_status_message("Channel operator status transferred to [newop.username].")

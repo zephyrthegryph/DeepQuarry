@@ -26,7 +26,7 @@
 		TEST_ASSERT(H.loc == landing && H.stat != DEAD, "a body stands alive at [name]")
 
 /// A preferences datum for a character of this species and play mode.
-/proc/spawn_audit_prefs(species, play_mode = "human")
+/proc/spawn_audit_prefs(species as text, play_mode = "human" as text) as /datum/preferences/test_stub
 	var/datum/preferences/test_stub/prefs = new
 	prefs.set_value_cache_at(/datum/preference/choiced/species, species)
 	prefs.set_value_cache_at(/datum/preference/text/human/play_mode, play_mode)
@@ -34,14 +34,14 @@
 	return prefs
 
 /// Gives a map without the Dark a stand-in for this test; TRUE if it did.
-/proc/spawn_audit_dark_begin(turf/floor)
+/proc/spawn_audit_dark_begin(turf/floor) as num
 	if("The Dark" in using_map.allowed_spawns)
 		return FALSE
 	using_map.allowed_spawns += "The Dark"
 	GLOB.latejoin_thedark += floor
 	return TRUE
 
-/proc/spawn_audit_dark_end(turf/floor)
+/proc/spawn_audit_dark_end(turf/floor) as null
 	using_map.allowed_spawns -= "The Dark"
 	GLOB.latejoin_thedark -= floor
 

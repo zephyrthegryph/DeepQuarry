@@ -15,18 +15,18 @@ CAPABILITIES(/obj/fixture_menu_probe)
 	op("probe_state", menu(), label("Probe state"), needs(req_is(nameof(ready), because = MSG(req_wrong_state))), then(PROC_REF(probe_done)))
 	op("probe_override", menu(), label("Probe override"), needs(req_actor_kind(/mob/living/silicon/robot, fails = FAILS_GREYED)), then(PROC_REF(probe_done)))
 
-/obj/fixture_menu_probe/proc/probe_done(datum/act/op/A)
+/obj/fixture_menu_probe/proc/probe_done(datum/act/op/A) as num
 	return OP_OK
 
 /// The row of `key` in the Menu rows, or null.
-/proc/menu_row(list/rows, key)
+/proc/menu_row(list/rows, key as text) as /list
 	for(var/list/row as anything in rows)
 		if(row["key"] == key)
 			return row
 	return null
 
 /// The hidden record of `key`, or null.
-/proc/menu_hidden_row(list/hidden, key)
+/proc/menu_hidden_row(list/hidden, key) as /list
 	for(var/list/row as anything in hidden)
 		if(row["key"] == key)
 			return row
@@ -45,7 +45,8 @@ CAPABILITIES(/obj/fixture_menu_probe)
 	var/datum/entry/part/req/forced_greyed = req_actor_kind(/mob/living/silicon, fails = FAILS_GREYED)
 	TEST_ASSERT_EQUAL(forced_greyed.fails_as(), FAILS_GREYED, "fails = overrides a hidden kind")
 	TEST_ASSERT(req_actor_kind(/mob/living/silicon).sig != forced_greyed.sig, "the override is part of the interned part")
-	TEST_ASSERT_EQUAL(with_fails(all_of(req_adjacent(), req_capable()), FAILS_HIDDEN).fails_as(), FAILS_HIDDEN, "with_fails() declares it on a combination")
+	var/datum/entry/part/req/combined = with_fails(all_of(req_adjacent(), req_capable()), FAILS_HIDDEN)
+	TEST_ASSERT_EQUAL(combined.fails_as(), FAILS_HIDDEN, "with_fails() declares it on a combination")
 
 	// A combination is hidden by the branch that failed.
 	var/turf/T = test_floor()
@@ -71,7 +72,7 @@ CAPABILITIES(/obj/fixture_menu_probe)
 	TEST_ASSERT(both_hides, "any_of of identity branches hides")
 	TEST_ASSERT(negated_hides, "req_not of an identity test hides")
 
-/datum/unit_test/menu_requirement_fails_kinds/proc/menu_probe_nothing(datum/act/op/A)
+/datum/unit_test/menu_requirement_fails_kinds/proc/menu_probe_nothing(datum/act/op/A) as null
 	return null
 
 /// The probe's Menu: tool lines hidden without the tool, the hinted one greyed "needs a welder", kinds and rights hidden, state greyed; the hidden view says why.

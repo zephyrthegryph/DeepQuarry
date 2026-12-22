@@ -26,11 +26,11 @@
 
 /// Registry of the sparse pairs by end key: key -> list(entry, "a" or "b"). Built from the link declarations the first time it is asked after a new one
 /// was registered (they are registered while the type tables build, which can come during global init, so this never runs from there).
-GLOBAL_LIST_EMPTY(link_sparse_by_key)
-GLOBAL_VAR_INIT(link_sparse_seen, 0)
+GLOBAL_LIST_EMPTY(link_sparse_by_key) //: list(text = list(/datum/entry|text))
+GLOBAL_VAR_INIT(link_sparse_seen, 0) //: num|null
 
 /// The sparse-pair index row of end `key` (list(entry, end)), or null when no declared pair has that end.
-/proc/link_end_row(key)
+/proc/link_end_row(key as text) as /list /*returns: list(/datum/entry|text)*/
 	var/list/decls = link_decls_cache()
 	if(length(decls) != GLOB.link_sparse_seen)
 		GLOB.link_sparse_seen = length(decls)
@@ -44,24 +44,24 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	return GLOB.link_sparse_by_key[key]
 
 /// The datum linked at holder's end `key` (a single end), or null. A many end answers its list: use link_list().
-/proc/link_get(datum/holder, key)
+/proc/link_get(datum/holder, key as text) as /datum
 	var/value = holder?.rx?.link_ends?[key]
 	return islist(value) ? null : slot_datum(value)
 
 /// A fresh list of every datum linked at holder's end `key`; empty when none.
-/proc/link_list(datum/holder, key)
+/proc/link_list(datum/holder, key as text) as /list /*returns: list(/datum)*/
 	var/value = holder?.rx?.link_ends?[key]
 	if(islist(value))
 		return slot_datums(value)
 	return isnull(value) ? list() : slot_datums(list(value))
 
 /// How many datums are linked at holder's end `key`, without copying them (link_list() copies): 0 or 1 for a single end.
-/proc/link_count(datum/holder, key)
+/proc/link_count(datum/holder, key as text) as num
 	var/value = holder?.rx?.link_ends?[key]
 	return islist(value) ? length(value) : !isnull(value)
 
 /// Is `other` linked at holder's end `key`?
-/proc/link_has(datum/holder, key, datum/other)
+/proc/link_has(datum/holder, key as text, datum/other) as num
 	var/value = holder?.rx?.link_ends?[key]
 	if(isnull(other))
 		return FALSE
@@ -71,7 +71,7 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	return other_slot && value == other_slot
 
 /// Data the link at holder's end `key` carries (read by the end's on_unlink hook, which runs before it is cleared).
-/proc/link_data_set(datum/holder, key, name, value)
+/proc/link_data_set(datum/holder, key as text, name as text, value /*: /matrix */) as null
 	var/datum/rx_state/state = rx_of(holder)
 	var/list/data = state.link_data?[key]
 	if(!data)
@@ -79,12 +79,12 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 		LAZYSET(state.link_data, key, data)
 	data[name] = value
 
-/proc/link_data_get(datum/holder, key, name)
-	var/list/data = holder?.rx?.link_data?[key]
+/proc/link_data_get(datum/holder, key as text, name as text) /*returns: num|text|path|/datum*/
+	var/list/data /*: list(/datum|num|path|text) */ = holder?.rx?.link_data?[key]
 	return data?[name]
 
 /// Writes one end.
-/proc/link_store(datum/holder, key, datum/other, many)
+/proc/link_store(datum/holder, key as text, datum/other, many) as null
 	var/datum/rx_state/state = rx_of(holder)
 	if(!many)
 		LAZYSET(state.link_ends, key, SLOT(other))
@@ -96,14 +96,15 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	members += SLOT(other)
 
 /// Clears one end of `other`; TRUE when it was there.
-/proc/link_unstore(datum/holder, key, datum/other, many)
+/proc/link_unstore(datum/holder, key, datum/other, many) as num
 	var/datum/rx_state/state = holder?.rx
 	if(!state?.link_ends)
 		return FALSE
 	if(!many)
 		if(state.link_ends[key] != SLOT_KNOWN(other))
 			return FALSE
-		state.link_ends -= key
+		if(state.link_ends)
+			state.link_ends -= key
 		UNSETEMPTY(state.link_ends)
 		return TRUE
 	var/list/members = state.link_ends[key]
@@ -112,27 +113,35 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 		return FALSE
 	members -= other_slot
 	if(!length(members))
-		state.link_ends -= key
+		if(state.link_ends)
+			state.link_ends -= key
 		UNSETEMPTY(state.link_ends)
 	return TRUE
 
 /// The holder at end `end` is `a`, the other `b`: do the declared condition and the types agree?
-/proc/link_holds(datum/entry/E, datum/a, datum/b)
+/proc/link_holds(datum/entry/E, datum/a, datum/b) as num
 	var/condition = E.args["holds_while"]
 	if(!condition)
 		return TRUE
 	return !!call_named(a, condition, b)
 
 /// Is `other` at distance `range` or less of `src`, on the same level? What a range condition reads.
-/atom/proc/link_in_range(atom/other, range)
+/atom/proc/link_in_range(atom/other, range as num) as num
 	var/turf/here = get_turf(src)
 	var/turf/there = get_turf(other)
-	return here && there && here.z == there.z && get_dist(here, there) <= range
+	if(!here || !there)
+		return FALSE
+	// A pull or a seat across an exterior page seam is measured on the canonical cells (exterior_frame_dist(), mapping_exterior.dm): two
+	// levels of one route deck are one grid. Off a route (null) the ends must share a level.
+	var/through = length(GLOB.exterior_route_levels) ? exterior_frame_dist(here, there) : null
+	if(!isnull(through))
+		return through <= range
+	return here.z == there.z && get_dist(here, there) <= range
 
 /// Links holder's end `key` to `other` (the far end of the pair). TRUE when the link stands afterwards (also when it already did); FALSE when it was
 /// refused: a type that is not the end's, an end being destroyed, a REFUSE conflict, a holds_while that is false now.
-/proc/link_make(datum/holder, key, datum/other)
-	var/list/row = link_end_row(key)
+/proc/link_make(datum/holder, key as text, datum/other) as num
+	var/list/row /*: list(/datum/entry|text) */ = link_end_row(key)
 	if(!row)
 		declare_report("link_make([holder?.type], \"[key]\"): no declared pair has that end")
 		return FALSE
@@ -170,7 +179,7 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	return TRUE
 
 /// Sets holder's single end `key` to `other`: links it (replacing the old link), or breaks it when `other` is null. Returns `other`.
-/proc/link_set_one(datum/holder, key, datum/other)
+/proc/link_set_one(datum/holder, key as text, datum/other) as /datum
 	if(isnull(other))
 		link_break(holder, key)
 	else
@@ -178,8 +187,8 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 	return other
 
 /// Breaks the link of holder's end `key` to `other`, or every link of that end when `other` is null. TRUE when something was broken.
-/proc/link_break(datum/holder, key, datum/other = null)
-	var/list/row = link_end_row(key)
+/proc/link_break(datum/holder, key as text, datum/other = null) as num
+	var/list/row /*: list(/datum/entry|text) */ = link_end_row(key)
 	if(!row)
 		return FALSE
 	var/datum/entry/E = row[1]
@@ -193,7 +202,7 @@ GLOBAL_VAR_INIT(link_sparse_seen, 0)
 /// The link of `holder` (at end `end` of E's pair) to `other` goes: both ends cleared, the watch stopped, the holds released, then the declared hooks (A
 /// end's first), then the delete-the-holder policy of the end whose far end is `deleting`. Nothing holds it already: FALSE.
 PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot enter it; what it reaches is declared by the handlers it dispatches
-/proc/link_unmake(datum/entry/E, end, datum/holder, datum/other, datum/deleting, reason)
+/proc/link_unmake(datum/entry/E, end as text, datum/holder, datum/other, datum/deleting, reason as text) as num
 	var/far = end == "a" ? "b" : "a"
 	var/key = E.args["[end]_var"]
 	var/far_key = E.args["[far]_var"]
@@ -222,12 +231,12 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 	return TRUE
 
 /// The destroy transaction's links step: every link `D` is an end of breaks, the holders it leaves told (code/host/helpers/links.dm).
-/proc/link_teardown(datum/D)
-	var/list/ends = D.rx?.link_ends
+/proc/link_teardown(datum/D) as null
+	var/list/ends /*: list(text = list(num)|num) */ = D.rx?.link_ends
 	if(!length(ends))
 		return
 	for(var/key in ends.Copy())
-		var/list/row = link_end_row(key)
+		var/list/row /*: list(/datum/entry|text) */ = link_end_row(key)
 		if(!row)
 			continue
 		for(var/datum/other as anything in link_list(D, key))
@@ -236,7 +245,7 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 // ---- contributes ----
 
 /// The stat holds the link puts on `holder` (the holder of end `end`), the other end the source of each.
-/proc/link_holds_place(datum/entry/E, end, datum/holder, datum/other)
+/proc/link_holds_place(datum/entry/E, end as text, datum/holder, datum/other) as null
 	var/list/stats = E.args["[end]_contributes"]
 	for(var/i in 1 to length(stats) step 2)
 		var/datum/stat_def/def = stat_def_of(stats[i])
@@ -244,7 +253,7 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 			hold(holder, stats[i], stats[i + 1], other)
 
 /// Releases them. A holder being destroyed releases with the rest of its stats.
-/proc/link_holds_release(datum/entry/E, end, datum/holder, datum/other, datum/deleting)
+/proc/link_holds_release(datum/entry/E, end as text, datum/holder, datum/other, datum/deleting) as null
 	if(holder == deleting || QDELETED(holder))
 		return
 	var/list/stats = E.args["[end]_contributes"]
@@ -255,22 +264,22 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 
 /datum/rx_state
 	/// Data a link carries for one of its ends (the orbiter's saved transform): end key -> list(name = value), gone with the link.
-	var/list/link_data
+	var/list/link_data //: list(text = list(num|text|path|/datum))
 	/// The holds_while links this datum is an end of, as list(entry, A end, B end) rows (both ends keep the same row).
-	var/list/link_watches
+	var/list/link_watches //: list(list(/datum|/datum/entry))
 	/// Sparse link ends (links(sparse = TRUE)): end key -> the slot of the one linked datum, or a list of slots (the table keeps no reference) (code/engine/declare/link_state.dm).
-	var/list/link_ends
+	var/list/link_ends //: list(text = num|list(num))
 
-/proc/link_watch_start(datum/entry/E, datum/a, datum/b)
-	var/list/row = list(E, a, b)
+/proc/link_watch_start(datum/entry/E, datum/a, datum/b) as null
+	var/list/row /*: list(/datum|/datum/entry) */ = list(E, a, b)
 	for(var/datum/end in list(a, b))
 		var/datum/rx_state/state = rx_of(end)
 		if(!state.link_watches)
 			state.link_watches = list()
 			observe(end, GLOB.link_watcher.notice_type, GLOB.link_watcher, then(TYPE_PROC_REF(/datum/link_watcher, ends_moved)))
-		state.link_watches += list(row)
+		LAZYADD(state.link_watches, list(row))
 
-/proc/link_watch_stop(datum/entry/E, datum/a, datum/b)
+/proc/link_watch_stop(datum/entry/E, datum/a, datum/b) as null
 	for(var/list/row as anything in a.rx?.link_watches?.Copy())
 		if(row[1] != E || row[3] != b)
 			continue
@@ -287,19 +296,19 @@ PROC_SUMMARY(/proc/link_unmake) // vars[] / call() dispatcher: the walk cannot e
 /// is looked at again once the move, and what follows it (a rider carried with its seat, a pulled thing following), has settled.
 /datum/link_watcher
 	/// The notice type that says an end moved; the content layer sets it (code/content/links/link_watch.dm), the engine names no content type.
-	var/notice_type
+	var/notice_type //: path|null
 
 GLOBAL_DATUM_INIT(link_watcher, /datum/link_watcher, new)
 
-/datum/link_watcher/proc/ends_moved(datum/act/notice/A)
+/datum/link_watcher/proc/ends_moved(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	link_ends_moved(A.target)
 
-/proc/link_ends_moved(datum/D)
+/proc/link_ends_moved(datum/D) as null
 	after_unique(D, 0.1 SECONDS, TYPE_PROC_REF(/datum, link_recheck))
 
 /// The deferred look of link_ends_moved(): every holds_while link this datum is an end of, once.
-/datum/proc/link_recheck()
+/datum/proc/link_recheck() as null
 	for(var/list/row as anything in rx?.link_watches?.Copy())
 		var/datum/entry/entry = row[1]
 		var/datum/end_a = row[2]
@@ -310,12 +319,12 @@ GLOBAL_DATUM_INIT(link_watcher, /datum/link_watcher, new)
 		link_unmake(entry, "a", end_a, end_b, null, RELATION_BROKEN)
 
 /// A link's data goes with it (a many end keeps the data of its other links: it is kept per end key, so a many end carries none).
-/proc/link_data_clear(datum/holder, key, far_key, datum/other)
+/proc/link_data_clear(datum/holder, key, far_key, datum/other) as null
 	var/datum/rx_state/state = holder.rx
 	if(state?.link_data)
-		state.link_data -= key
+		state.link_data?.Remove(key)
 		UNSETEMPTY(state.link_data)
 	state = other.rx
 	if(state?.link_data)
-		state.link_data -= far_key
+		state.link_data?.Remove(far_key)
 		UNSETEMPTY(state.link_data)

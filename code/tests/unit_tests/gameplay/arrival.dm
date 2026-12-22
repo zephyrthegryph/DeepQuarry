@@ -4,11 +4,11 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Takes a test mind back off the round's roster (mind_initialize() adds it there).
-/proc/gameplay_forget_mind(datum/mind/M)
+/proc/gameplay_forget_mind(datum/mind/M) as null
 	rel_remove(SSticker, nameof(SSticker.minds), M)
 
 /// The late-join spawn: the arrivals turf the job system hands a joiner, the body equipped for the job there, a client's controls.
-/datum/unit_test/gameplay/proc/spawn_arrival(rank = JOB_INTERN)
+/datum/unit_test/gameplay/proc/spawn_arrival(rank = JOB_INTERN as text) as /mob/living/carbon/human
 	var/list/join = SSjob.late_spawn(null, rank)
 	var/turf/T = join?["turf"]
 	if(!isturf(T))
@@ -24,7 +24,7 @@
 	return H
 
 /// The doors around `T` (within `radius`) whose area has a working, charged APC, and which of them have no power.
-/datum/unit_test/gameplay/proc/dark_doors_near(turf/T, radius = 7)
+/datum/unit_test/gameplay/proc/dark_doors_near(turf/T, radius = 7 as num) as /list
 	. = list("checked" = 0, "dark" = list())
 	for(var/obj/machinery/door/airlock/door in range(radius, T))
 		var/area/A = get_area(door)

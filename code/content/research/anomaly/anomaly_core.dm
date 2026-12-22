@@ -3,11 +3,11 @@
 	desc = "The neutralized core of an anomaly. It'd probably be valuable for research."
 	icon_state = "anomaly_core"
 
-	var/anomaly_type = /obj/effect/anomaly
+	var/anomaly_type = /obj/effect/anomaly //: path|null
 	var/worth = 250 as num // Pricey... Should be hard-ish to obtain.
 	special_handling = TRUE
 
-/obj/item/assembly/signaler/anomaly/proc/register_sellable(datum/act/timer/A)
+/obj/item/assembly/signaler/anomaly/proc/register_sellable(datum/act/timer/A) as null
 	if(worth)
 		make_sellable(/datum/sellable)
 
@@ -30,24 +30,24 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 	op("anomaly_interaction_item", item(/obj/item/anomaly_releaser), label("Release"), needs(req(PROC_REF(releaser_fresh), silent = TRUE)), wait(3 SECONDS), then(PROC_REF(release_done)))
 
 /// Old attackby's analyzer branch: read the field's frequency and code.
-/obj/item/assembly/signaler/anomaly/proc/anomaly_analyze(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/proc/anomaly_analyze(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Analyzing... [src]'s stabilized field is fluctuating along frequency [format_frequency(frequency)], code [code]."))
 	return TRUE
 
 /// Old attackby's anomaly scanner branch.
-/obj/item/assembly/signaler/anomaly/proc/anomaly_scan(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/proc/anomaly_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("Sealed anomalous energies detected. Use of a releaser will unleash these energies."))
 	return TRUE
 
 /// The releaser in hand has not been used up.
-/obj/item/assembly/signaler/anomaly/proc/releaser_fresh(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/proc/releaser_fresh(datum/act/op/A) /*returns: path*/
 	var/obj/item/anomaly_releaser/releaser = A.held
 	return (istype(releaser) && !releaser.used) ? null : /datum/msg/req_silent
 
 /// Unleash the sealed anomaly.
-/obj/item/assembly/signaler/anomaly/proc/release_done(datum/act/op/A)
+/obj/item/assembly/signaler/anomaly/proc/release_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/anomaly_releaser/releaser = A.held
 	if(!anomaly_type || releaser.used)
@@ -113,10 +113,10 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 /obj/item/assembly/signaler/anomaly/grav/receive_signal()
 	if(..())
 		return
-	for(var/obj/object in orange(2, get_turf(src)))
+	for(var/obj/object in exterior_orange(2, get_turf(src)))
 		if(!object.anchored)
 			step_towards(object, src)
-	for(var/mob/living/living in orange(2, get_turf(src)))
+	for(var/mob/living/living in exterior_orange(2, get_turf(src)))
 		if(!living.can_overcome_gravity())
 			step_towards(living, src)
 
@@ -150,7 +150,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 	if(..())
 		return
 	new /obj/effect/temp_visual/circle_wave/bioscrambler(get_turf(src))
-	for(var/mob/living/carbon/nearby in hearers(1, get_turf(src)))
+	for(var/mob/living/carbon/nearby in exterior_hearers(1, get_turf(src)))
 		randmutb(nearby)
 		domutcheck(nearby, null)
 
@@ -164,7 +164,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 /obj/item/assembly/signaler/anomaly/hallucination/receive_signal()
 	if(..())
 		return
-	for(var/mob/living/nearby_living in view(get_turf(src), 2))
+	for(var/mob/living/nearby_living in exterior_seen(get_turf(src), 2))
 		if(has_trait(nearby_living, TRAIT_MADNESS_IMMUNE))
 			continue
 
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 	var/turf/our_turf = get_turf(src)
 	if(!our_turf)
 		return
-	var/list/possible_targets = list()
+	var/list/possible_targets /*: list(/turf) */ = list()
 	for(var/turf/turf as anything in RANGE_TURFS(2, our_turf))
 		possible_targets += turf
 	if(!length(possible_targets))
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 	if(..())
 		return
 	new /obj/effect/temp_visual/circle_wave/dirt(get_turf(src))
-	for(var/mob/living/carbon/human/person in view(get_turf(src), 2))
+	for(var/mob/living/carbon/human/person in exterior_seen(get_turf(src), 2))
 		person.adjust_germ_level(rand(5, 10))
 		if(HAS_SYNTHETIC_BIOLOGY(person))
 			continue
@@ -236,7 +236,7 @@ CAPABILITIES(/obj/item/assembly/signaler/anomaly)
 			to_chat(person, span_danger(pick("You have a coughing fit!", "You can't stop coughing!")), type = MESSAGE_TYPE_WARNING)
 			after(src, 3 SECONDS, PROC_REF(extraCough), with = list(person))
 
-/obj/item/assembly/signaler/anomaly/dust/proc/extraCough(mob/living/coughing)
+/obj/item/assembly/signaler/anomaly/dust/proc/extraCough(mob/living/coughing) as null
 	if(QDELETED(coughing))
 		return
 	coughing.emote("cough")

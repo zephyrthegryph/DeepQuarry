@@ -7,7 +7,7 @@
 	exercise_examine()
 	test_driver_end()
 
-/datum/unit_test/round2_mob_examine_selection/proc/exercise_examine()
+/datum/unit_test/round2_mob_examine_selection/proc/exercise_examine() as null
 	var/turf/simulated/floor/surface
 	for(var/turf/simulated/floor/candidate in world)
 		if(!istype(get_step(candidate, EAST), /turf/simulated/floor) || !istype(get_step(candidate, NORTH), /turf/simulated/floor))

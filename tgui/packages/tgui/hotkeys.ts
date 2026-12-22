@@ -7,7 +7,6 @@ const byondMacros: Record<string, string> = {};
 
 // Default set of acquired keys, which will not be sent to BYOND.
 const hotKeysAcquired = [
-  keycodes.KEY_ESCAPE,
   keycodes.KEY_ENTER,
   keycodes.KEY_SPACE,
   keycodes.KEY_TAB,
@@ -65,6 +64,25 @@ function keyCodeToByond(keyCode: number) {
  * in game while the browser window is focused.
  */
 function handlePassthrough(key: KeyEvent) {
+  // Fitted panes have no close button. Respect the configured macro after
+  // controls and floating windows have had first refusal.
+  if (key.code === keycodes.KEY_ESCAPE) {
+    if (
+      key.isDown() &&
+      !key.repeat &&
+      !key.event.repeat &&
+      !key.hasModifierKeys() &&
+      !key.event.defaultPrevented &&
+      !hotKeysAcquired.includes(key.code)
+    ) {
+      const command = byondMacros.ESCAPE ?? byondMacros.Escape;
+      if (command) {
+        key.event.preventDefault();
+        Byond.command(command);
+      }
+    }
+    return;
+  }
   const code = keyCodeToByond(key.code);
   // Focus and modal controls can consume the release of a press already
   // forwarded to the game. Release it before applying key-down filters.
@@ -95,20 +113,30 @@ function handlePassthrough(key: KeyEvent) {
   if (keyString === 'Ctrl+F') {
     return;
   }
-  // NOTE: Alt modifier is pretty bad and sticky in IE11.
-
+  const chord = [
+    key.event.ctrlKey && 'CTRL',
+    key.event.altKey && 'ALT',
+    key.event.shiftKey && 'SHIFT',
+    code.toUpperCase(),
+  ].filter(Boolean).join('+');
+  const modified = chord.includes('+') && !!byondMacros[chord];
+  // Plain arrows belong to the browser. Explicitly bound chords can use
+  // them unless a control acquired the key or consumed this event.
+  const reserved = modified && key.code >= 37 && key.code <= 40 ? 1 : 0;
   if (
     key.event.defaultPrevented ||
     key.isModifierKey() ||
-    hotKeysAcquired.includes(key.code)
+    hotKeysAcquired.filter((k) => k === key.code).length > reserved
   ) {
     return;
   }
-  const macro = byondMacros[code];
+  const binding = modified ? chord : code;
+  const macro = byondMacros[binding];
+  if (modified) key.event.preventDefault();
   const { verbParamsFn, keyDownVerb, keyUpVerb } = keyPassthroughConfig;
   held.set(
     code,
-    byondMacros[`${code}+UP`] ||
+    byondMacros[`${binding}+UP`] ||
       (macro ? undefined : verbParamsFn(keyUpVerb, code)),
   );
   Byond.command(macro || verbParamsFn(keyDownVerb, code));

@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/replikant_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path) */ = list(
 		"Macaw"=/obj/item/clothing/under/replika/arar,
 		"Magpie"=/obj/item/clothing/under/replika/lstr,
 		"Falcon"=/obj/item/clothing/under/replika/fklr,

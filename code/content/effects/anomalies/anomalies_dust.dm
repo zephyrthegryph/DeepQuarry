@@ -13,23 +13,23 @@
 	COOLDOWN_DECLARE(pulse_cooldown)
 	var/pulse_delay = 5 SECONDS as num
 
-/obj/effect/anomaly/dust/proc/start_dust_animation()
+/obj/effect/anomaly/dust/proc/start_dust_animation() as null
 	animate(src, transform = matrix()*0.85, time = 0.3 SECONDS, loop = -1)
 	animate(transform = matrix(), time = 0.3 SECONDS, loop = -1)
 
-/obj/effect/anomaly/dust/Crossed(atom/movable/AM, oldloc)
+/obj/effect/anomaly/dust/Crossed(atom/movable/AM, oldloc /*: /atom */)
 	. = ..()
 	on_entered(loc, AM)
 
 /// Something entered our turf: Crossed().
-/obj/effect/anomaly/dust/proc/on_entered(datum/source, atom/movable/AM)
+/obj/effect/anomaly/dust/proc/on_entered(datum/source, atom/movable/AM) as null
 	if(istype(AM, /turf/simulated/floor))
 		var/turf/simulated/floor/floor = AM
 		if(floor.can_dirty)
 			floor.dirt += 50
 			floor.update_dirt()
 
-/obj/effect/anomaly/dust/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/dust/anomalyEffect(seconds_per_tick as num)
 	. = ..()
 
 	if(!COOLDOWN_FINISHED(src, pulse_cooldown))
@@ -38,7 +38,7 @@
 	new /obj/effect/temp_visual/circle_wave/dirt(get_turf(src))
 	play_sfx(src, SFX_EFFECTS_COSMIC_ENERGY)
 	COOLDOWN_START(src, pulse_cooldown, pulse_delay)
-	for(var/mob/living/carbon/human/person in viewers(5, src))
+	for(var/mob/living/carbon/human/person in exterior_viewers(5, src))
 		person.adjust_germ_level(rand(5, 10))
 		if(HAS_SYNTHETIC_BIOLOGY(person))
 			continue
@@ -65,7 +65,7 @@
 		if(prob(2))
 			new /obj/effect/decal/cleanable/filth(ground)
 
-/obj/effect/anomaly/dust/proc/extraCough(mob/living/coughing)
+/obj/effect/anomaly/dust/proc/extraCough(mob/living/coughing) as null
 	if(!coughing)
 		return
 	coughing.emote("cough")

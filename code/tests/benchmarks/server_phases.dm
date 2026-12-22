@@ -13,13 +13,13 @@
 	/// work_counts() when the phase opened.
 	var/list/phase_work
 
-/datum/benchmark/server_phases/proc/sample_field(field, default_value = 0)
+/datum/benchmark/server_phases/proc/sample_field(field as text, default_value = 0 as num)
 	var/list/process = benchmark_process_memory()
 	if(!islist(process) || isnull(process[field]))
 		return default_value
 	return process[field]
 
-/datum/benchmark/server_phases/proc/open_phase()
+/datum/benchmark/server_phases/proc/open_phase() as null
 	GLOB.churn_census.take()
 	phase_work = work_counts()
 	phase_cpu = sample_field("cpu_seconds")
@@ -27,7 +27,7 @@
 	phase_world_time = world.time
 
 /// The world's CPU share (100 = one core, all threads), the machine's load and the time dilation since open_phase().
-/datum/benchmark/server_phases/proc/close_phase(prefix)
+/datum/benchmark/server_phases/proc/close_phase(prefix as text) as null
 	work_metrics(prefix, phase_work)
 	var/real_ds = max(REALTIMEOFDAY - phase_real, 1)
 	metric("[prefix]_dd_cpu_pct", (sample_field("cpu_seconds") - phase_cpu) * 1000 / real_ds, "%")
@@ -39,7 +39,7 @@
 	if(islist(rust))
 		count_metric("[prefix]_rust_heap_mb", rust[1] / 1048576, "MB")
 
-/datum/benchmark/server_phases/proc/census_metrics(prefix)
+/datum/benchmark/server_phases/proc/census_metrics(prefix as text) as /list
 	var/list/census = benchmark_census(param("top", 40))
 	count_metric("[prefix]_instances_total", census["total"], "instances")
 	for(var/root in census["by_root"])
@@ -200,7 +200,7 @@
 		second_blast(center, power)
 
 /// The same blast one deck up, then the same wait: what grows again is per-blast, what does not was made once. A leak shows as the second delta matching the first.
-/datum/benchmark/server_phases/proc/second_blast(turf/first, power)
+/datum/benchmark/server_phases/proc/second_blast(turf/first, power as num) as null
 	var/turf/center = param("second_same", 0) ? first : locate(first.x, first.y, first.z + 1)
 	if(!center)
 		fail("no deck above the first blast")

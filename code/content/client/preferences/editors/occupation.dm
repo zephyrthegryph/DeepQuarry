@@ -26,10 +26,10 @@ UI_SCHEMA(pref_editor_occupation, row(job_priority = map_of(schema_text(), enum(
 UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(), row(label = schema_text(), color = schema_text(), sort = num(), jobs = list_of(row(title = schema_text(), desc = schema_text(), supervisors = nullable(schema_text()), selection_color = schema_text(), sorting_order = num(), whitelist_only = bool(), min_age = num(), total_positions = num(), current_positions = num())))), alt_options = list_of(row(value = num(), label = schema_text())), alt_titles_by_job = map_of(schema_text(), list_of(schema_text()))))
 
 /datum/preference_editor/occupation/build_ui_data(datum/preferences/preferences)
-	var/list/jobs_state = list()
-	var/list/availability = list()
-	var/list/alt_titles_saved = preferences.read_preference(/datum/preference/player_alt_titles) || list()
-	var/list/alt_titles_state = list()
+	var/list/jobs_state /*: list(text = null|text) */ = list()
+	var/list/availability /*: list(text = null|text) */ = list()
+	var/list/alt_titles_saved /*: list(text = text) */ = preferences.read_preference(/datum/preference/player_alt_titles) || list()
+	var/list/alt_titles_state /*: list(text = text) */ = list()
 	var/high_count = 0
 	var/med_count = 0
 	var/low_count = 0
@@ -63,7 +63,7 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 
 /// Null when the player is allowed to set a non-off priority on this job, otherwise
 /// a short human-readable reason ("WHITELIST", "AGE 30+", etc.).
-/datum/preference_editor/occupation/proc/block_reason(datum/preferences/preferences, datum/job/job)
+/datum/preference_editor/occupation/proc/block_reason(datum/preferences/preferences, datum/job/job) as text
 	if(job.whitelist_only)
 		var/client/C = preferences.client()
 		if(!C || job_whitelist_refusal(C.mob, job.title))
@@ -76,14 +76,14 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 	return null
 
 /datum/preference_editor/occupation/build_ui_static_data(datum/preferences/preferences)
-	var/list/dept_buckets = list()
-	var/list/alt_titles_by_job = list()
+	var/list/dept_buckets /*: list(text = list(text = list(list(text = num|text))|num|text)) */ = list()
+	var/list/alt_titles_by_job /*: list(text = list(text)) */ = list()
 
 	for(var/dept_name in job_department_datums())
 		var/datum/department/dept = job_department_datums()[dept_name]
 		if(dept.centcom_only || !dept.visible)
 			continue
-		var/list/job_entries = list()
+		var/list/job_entries /*: list(list(text = num|text)) */ = list()
 		for(var/job_title in dept.primary_jobs)
 			var/datum/job/job = LAZYACCESS(dept.primary_jobs, job_title)
 			if(!job)
@@ -105,7 +105,7 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 				// FLAT string list — `list(title) + job.alt_titles` would carry the assoc-ness
 				// (some jobs map name -> typepath), which json_encode emits as an object and
 				// breaks React's .map. Iterate keys.
-				var/list/title_list = list("[job.title]")
+				var/list/title_list /*: list(text) */ = list("[job.title]")
 				for(var/alt_key in job.alt_titles)
 					title_list += "[alt_key]"
 				alt_titles_by_job["[job.title]"] = title_list
@@ -128,19 +128,19 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 		"alt_titles_by_job" = alt_titles_by_job,
 	)
 
-/datum/preference_editor/occupation/proc/ui_act_set_priority(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/occupation/proc/ui_act_set_priority(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/title = params["job"]
 	var/priority = params["priority"]
 	return set_priority(preferences, title, priority)
 
-/datum/preference_editor/occupation/proc/ui_act_set_alternate_option(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/occupation/proc/ui_act_set_alternate_option(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/value = params["value"]
 	if(isnull(value) || value < 0 || value > 2)
 		return PREF_UPDATE_REJECTED
 	preferences.update_preference_by_type(/datum/preference/numeric/human/alternate_option, value)
 	return PREF_UPDATE_ACCEPTED
 
-/datum/preference_editor/occupation/proc/ui_act_set_alt_title(mob/user, list/params, datum/preferences/preferences, datum/tgui_state/state, action)
+/datum/preference_editor/occupation/proc/ui_act_set_alt_title(mob/user, list/params /*: list(text = json) */, datum/preferences/preferences, datum/tgui_state/state, action as text) as num
 	var/title = params["job"]
 	var/alt = params["alt"]
 	if(!title)
@@ -148,17 +148,16 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 	var/datum/job/job = SSjob.get_job(title)
 	if(!job)
 		return PREF_UPDATE_REJECTED
-	var/list/saved = preferences.read_preference(/datum/preference/player_alt_titles) || list()
+	var/list/saved = preferences.read_preference(/datum/preference/player_alt_titles)?.Copy() || list()
 	if(!alt || alt == title)
 		saved -= title
 	else if(LAZYLEN(job.alt_titles) && (alt in job.alt_titles))
 		saved[title] = alt
 	else
 		return PREF_UPDATE_REJECTED
-	preferences.update_preference_by_type(/datum/preference/player_alt_titles, saved)
-	return PREF_UPDATE_ACCEPTED
+	return preferences.update_preference_by_type(/datum/preference/player_alt_titles, saved) ? PREF_UPDATE_ACCEPTED : PREF_UPDATE_REJECTED
 
-/datum/preference_editor/occupation/proc/set_priority(datum/preferences/preferences, title, priority)
+/datum/preference_editor/occupation/proc/set_priority(datum/preferences/preferences, title as text, priority as text) as num
 	if(!title || !(priority in list("off", "low", "med", "high")))
 		return PREF_UPDATE_REJECTED
 	var/datum/job/job = SSjob.get_job(title)
@@ -179,7 +178,7 @@ UI_SCHEMA(pref_editor_occupation_static, row(departments = map_of(schema_text(),
 	return PREF_UPDATE_UNCHANGED
 
 /// /datum/preference_editor/occupation's actions (the character setup window's "editor_action" messages): each one's arguments go through their schemas first.
-/datum/preference_editor/occupation/handle_action(datum/preferences/preferences, action, list/params, mob/user)
+/datum/preference_editor/occupation/handle_action(datum/preferences/preferences, action as text, list/params /*: list(text = json) */, mob/user)
 	var/list/typed
 	switch(action)
 		if("set_priority")

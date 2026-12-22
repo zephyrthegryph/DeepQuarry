@@ -12,7 +12,7 @@ CAPABILITIES(/obj/structure/prop/blackbox)
 	extend(/datum/act/hit/explosion, instead(then(PROC_REF(blackbox_blast))))
 
 /// The black box takes a blast as if it were one severity step lighter: one the step below leaves nothing takes it over, any other lands scaled.
-/obj/structure/prop/blackbox/proc/blackbox_blast(datum/act/hit/explosion/A)
+/obj/structure/prop/blackbox/proc/blackbox_blast(datum/act/hit/explosion/A) as num|text
 	var/datum/damage_packet/packet = A.packet
 	var/old_fraction = explosion_blast_fraction(packet.severity)
 	var/new_fraction = explosion_blast_fraction(packet.severity + 1)

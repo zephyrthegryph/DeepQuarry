@@ -10,9 +10,9 @@
 	anchored = TRUE
 	var/heard = 0
 	var/target_was_deleting = FALSE
-	var/target_type
+	var/target_type //: path|null
 
-/obj/d3_watcher/proc/heard_it(datum/act/notice/A)
+/obj/d3_watcher/proc/heard_it(datum/act/notice/A) as null
 	heard++
 	var/datum/subject = A.target
 	target_was_deleting = !!subject && QDELETED(subject)
@@ -27,7 +27,7 @@
 CAPABILITIES(/obj/d3_subject)
 	on_notice(/datum/notice/lanea_boomed, then(PROC_REF(own_hear)))
 
-/obj/d3_subject/proc/own_hear(datum/act/notice/A)
+/obj/d3_subject/proc/own_hear(datum/act/notice/A) as null
 	own_heard++
 
 /datum/unit_test/lane_a/late_notice_receiver_deleted_gets_nothing_and_the_row_goes

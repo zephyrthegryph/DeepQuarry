@@ -1,5 +1,5 @@
 /// Asks for a confirmation, then deletes `D` once it is answered Yes.
-/client/proc/admin_delete(datum/D, mob/actor, required_rights = R_FUN|R_ADMIN)
+/client/proc/admin_delete(datum/D, mob/actor, required_rights = R_FUN|R_ADMIN as num) as null
 	if(IsAdminAdvancedProcCall() || !actor || actor != mob || !D || QDELETED(D) || !admin_require(src, required_rights, "admin_delete"))
 		return
 	var/atom/A = D
@@ -19,7 +19,7 @@
 		question_step("confirm", /datum/prompt/choice, question = "Are you sure you want to delete:\n[D]\n[coords]?", title = "Confirmation", choices = list("Yes", "No"), buttons = TRUE)),
 		PROC_REF(admin_delete_answered), null, list("rights" = required_rights, "coords" = coords, "jmp_coords" = jmp_coords))
 
-/client/proc/admin_delete_answered(datum/ask_sequence/admin/asked)
+/client/proc/admin_delete_answered(datum/ask_sequence/admin/asked) as null
 	var/datum/D = asked.subject()
 	var/mob/actor = asked.actor()
 	// The original VV or verb permission and body must still be valid after the prompt.

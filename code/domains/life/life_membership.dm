@@ -20,7 +20,7 @@
 
 /// Ghosts, AI eyes and the blob overmind: their old Life() upkeep, once a Life cycle while the round runs (its every() in
 /// CAPABILITIES(/mob/observer)).
-/mob/observer/proc/upkeep_step(datum/act/timer/A)
+/mob/observer/proc/upkeep_step(datum/act/timer/A) as null
 	if((RUNLEVEL_GAME | RUNLEVEL_POSTGAME) & (1 << (Kernel.current_runlevel - 1)))
 		upkeep()
 
@@ -34,15 +34,15 @@
 // so nothing is tested per frame.
 
 /// z -> /datum/life_z_presence.
-GLOBAL_LIST_EMPTY(life_z_presence)
+GLOBAL_LIST_EMPTY(life_z_presence) //: list(/datum/life_z_presence)
 
 /datum/life_z_presence
-	var/z
+	var/z as num|null
 	var/occupied = FALSE as num
-	var/list/members
+	var/list/members //: list(/mob/living)
 
-/proc/life_z_presence(z) as /datum/life_z_presence
-	var/list/all = GLOB.life_z_presence
+/proc/life_z_presence(z as num) as /datum/life_z_presence
+	var/list/all /*: list(/datum/life_z_presence) */ = GLOB.life_z_presence
 	if(length(all) < z)
 		all.len = z
 	var/datum/life_z_presence/P = all[z]
@@ -54,7 +54,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 	return P
 
 /// A living player arrived on or left z-level `z`.
-/proc/life_z_occupancy_changed(z)
+/proc/life_z_occupancy_changed(z as num) as null
 	if(!z || z > length(GLOB.life_z_presence))
 		return
 	var/datum/life_z_presence/P = GLOB.life_z_presence[z]
@@ -71,7 +71,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 			release(L, STAT_RELEVANCE, P)
 
 /// Re-decides who keeps this mob relevant: itself, or its z-level's presence.
-/mob/living/proc/life_update_relevance()
+/mob/living/proc/life_update_relevance() as null
 	if(QDELETED(src))
 		return
 	if(!low_priority)
@@ -91,7 +91,7 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 	if(P.occupied)
 		hold(src, STAT_RELEVANCE, RELEVANCE_NEAR, P)
 
-/mob/living/proc/life_leave_z()
+/mob/living/proc/life_leave_z() as null
 	var/current_z = STATE_GET(src, living_misc, life_z)
 	if(!current_z)
 		return
@@ -101,16 +101,16 @@ GLOBAL_LIST_EMPTY(life_z_presence)
 		rel_remove(P, nameof(P.members), src)
 		release(src, STAT_RELEVANCE, P)
 
-/mob/proc/set_low_priority(value as num)
+/mob/proc/set_low_priority(value as num) as null
 	low_priority = value
 	tracked_changed(src, nameof(low_priority))
 SETTER(/mob, low_priority)
 
-/mob/living/set_low_priority(value)
+/mob/living/set_low_priority(value as num)
 	..()
 	life_update_relevance()
 
-/mob/living/onTransitZ(old_z, new_z)
+/mob/living/onTransitZ(old_z as num, new_z as num)
 	..()
 	if(low_priority)
 		life_update_relevance()
@@ -134,18 +134,18 @@ SETTER(/mob, low_priority)
 // Hooks on /mob that the generic mob code calls; living mobs raise the matching channel.
 
 /// A client logged into or out of this mob: the HUD, senses and client stages restart.
-/mob/living/proc/on_client_changed(reason)
+/mob/living/proc/on_client_changed(reason as text) as null
 	PUBLISH_CHANGE(src, MOB_KEY_CLIENT)
 
 /// An admin edit of a plain var (one with no setter) announces nothing, so the canmove, HUD and sight reactions
 /// would keep their stale result: status is the key all three read.
-/mob/living/vv_edit_var(var_name, var_value)
+/mob/living/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	. = ..()
 	if(.)
 		PUBLISH_CHANGE(src, MOB_KEY_STATUS)
 
 /// Something was equipped or unequipped.
-/mob/proc/on_equipment_changed()
+/mob/proc/on_equipment_changed() as null
 	return
 
 /mob/living/on_equipment_changed()

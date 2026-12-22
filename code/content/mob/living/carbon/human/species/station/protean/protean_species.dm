@@ -121,13 +121,13 @@
 	var/datum/species/S = GLOB.all_species[base_species]
 	return S.get_bodytype(H)
 
-/datum/species/protean/get_icobase(mob/living/carbon/human/H, get_deform)
+/datum/species/protean/get_icobase(mob/living/carbon/human/H, get_deform as num)
 	if(!H || base_species == name) return ..(null, get_deform)
 	var/datum/species/S = GLOB.all_species[base_species]
 	return S.get_icobase(H, get_deform)
 
 /datum/species/protean/get_valid_shapeshifter_forms(mob/living/carbon/human/H)
-	var/list/protean_shapeshifting_forms = GLOB.playable_species.Copy() - SPECIES_PROMETHEAN //Removing the 'static' here fixes it returning an empty list. I do not know WHY that is the case, but it is for some reason. This needs to be investigated further, but this fixes the issue at the moment.
+	var/list/protean_shapeshifting_forms /*: list(text) */ = GLOB.playable_species.Copy() - SPECIES_PROMETHEAN //Removing the 'static' here fixes it returning an empty list. I do not know WHY that is the case, but it is for some reason. This needs to be investigated further, but this fixes the issue at the moment.
 	return protean_shapeshifting_forms
 
 /datum/species/protean/get_tail(mob/living/carbon/human/H)
@@ -179,7 +179,7 @@
 
 	after(src, 0.1 SECONDS, PROC_REF(finish_survival_gear), with = list(H)) //Let their real nif load if they have one
 
-/datum/species/protean/proc/finish_survival_gear(mob/living/carbon/human/H)
+/datum/species/protean/proc/finish_survival_gear(mob/living/carbon/human/H) as null
 	if(QDELETED(H)) //Observing, mannequins, etc. can delete the human first.
 		return
 	if(!H.nif)
@@ -216,7 +216,7 @@
 
 	L[++L.len] = list("- -- --- Abilities (Shift+LMB Examines) --- -- -", null, null, null, null)
 	var/client/C = H.client
-	var/list/powers = GLOBAL_TABLE_GET(protean_powers)
+	var/list/powers /*: list(path = /datum/protean_power) */ = GLOBAL_TABLE_GET(protean_powers)
 	for(var/power_type in powers)
 		var/datum/protean_power/P = powers[power_type]
 		if(!P.button)
@@ -240,7 +240,7 @@
 	var/validstring = "VALID THROUGH END OF: " as text
 	var/registring = "REGISTRANT: " as text
 
-/obj/item/clothing/accessory/permit/nanotech/set_name(new_name)
+/obj/item/clothing/accessory/permit/nanotech/set_name(new_name as text)
 	set_owner(TRUE)
 	if(new_name)
 		name = "[initial(name)] ([new_name])"
@@ -252,12 +252,12 @@
 	. += validstring
 	. += registring
 
-/datum/species/protean/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen = null)
+/datum/species/protean/acceptance_bodytype_reads(mob/living/carbon/human/H, list/seen /*: list(text|path) */ = null)
 	. = ..()
 	. += list(list(src, nameof(base_species)))
 	if(!H || base_species == name)
 		return
-	var/list/visited = seen ? seen.Copy() : list()
+	var/list/visited /*: list(/datum/species/protean|path|text) */ = seen ? seen.Copy() : list()
 	if(src in visited)
 		return
 	visited += src

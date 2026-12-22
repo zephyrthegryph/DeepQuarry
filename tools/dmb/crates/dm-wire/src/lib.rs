@@ -3,6 +3,13 @@
 //! conditionally omitted struct fields. No storage or compiler models live here.
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::io::{self, Write};
+
+/// Bincode uses the same length prefix for a byte sequence and a byte
+/// slice. Feed contiguous fields to the bounded writer in a single write.
+pub fn serialize_bytes<S: serde::Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.serialize_bytes(bytes)
+}
+
 const MAGIC: &[u8; 8] = b"DMWIRE01";
 const HEADER: usize = 32;
 // The fixed framing represents its payload length as u32, not a cache budget.
@@ -135,6 +142,26 @@ mod tests {
         number: u128,
         kind: Option<(u32, String)>,
     }
+    #[test]
+    fn bulk_bytes_match_sequence_frames_and_decode_borrowed() {
+        use std::borrow::Cow;
+
+        #[derive(Serialize, Deserialize)]
+        struct Bulk<'a>(#[serde(borrow, serialize_with = "super::serialize_bytes")] Cow<'a, [u8]>);
+
+        for len in [0, 1, 250, 251, 65535, 65536] {
+            let bytes: Vec<_> = (0..len).map(|i| i as u8).collect();
+            let original = encode(91, &bytes).unwrap();
+            for field in [Cow::Borrowed(bytes.as_slice()), Cow::Owned(bytes.clone())] {
+                let frame = encode_bounded(91, &Bulk(field), original.len()).unwrap();
+                assert_eq!(frame, original);
+                let decoded: Bulk<'_> = decode_borrowed(91, &frame, frame.len()).unwrap();
+                assert!(matches!(decoded.0, Cow::Borrowed(_)));
+                assert_eq!(&*decoded.0, bytes.as_slice());
+            }
+        }
+    }
+
     #[test]
     fn compact_roundtrip_and_integrity_limits() {
         let dto = Dto {

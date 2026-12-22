@@ -1,29 +1,42 @@
 import {
   CheckboxInput,
-  type Feature,
-  FeatureNumberInput,
+  type FeatureNumericData,
+  type FeatureValueProps,
   type FeatureNumeric,
   FeatureSliderInput,
   type FeatureToggle,
 } from '../base';
 
-export const SOUND_MIDI: FeatureToggle = {
-  name: 'Play Admin MIDIs',
+function MusicGain(
+  props: FeatureValueProps<number, number, FeatureNumericData>,
+) {
+  return (
+    <FeatureSliderInput
+      {...props}
+      value={Math.round(Number(props.value) * 100)}
+      serverData={{ minimum: 0, maximum: 100, step: 1 }}
+      handleSetValue={(percent) => props.handleSetValue(percent / 100)}
+    />
+  );
+}
+
+export const SOUND_MIDI: FeatureNumeric = {
+  name: 'Admin MIDIs',
   category: 'Sound',
   group: 'Music and media',
-  description: 'Enable hearing admin played sounds.',
-  component: CheckboxInput,
+  description: 'Volume of music and sounds played by admins.',
+  component: MusicGain,
 };
 
-export const SOUND_LOBBY: FeatureToggle = {
-  name: 'Play Lobby Music',
+export const SOUND_LOBBY: FeatureNumeric = {
+  name: 'Lobby music',
   category: 'Sound',
   group: 'Music and media',
-  description: 'Enable hearing lobby music.',
-  component: CheckboxInput,
+  description: 'Volume of the lobby soundtrack.',
+  component: MusicGain,
 };
 
-export const sound_instruments: Feature<number> = {
+export const sound_instruments: FeatureNumeric = {
   name: 'Instruments volume',
   category: 'Sound',
   group: 'Music and media',
@@ -44,5 +57,5 @@ export const media_volume: FeatureNumeric = {
   category: 'Sound',
   group: 'Music and media',
   description: 'The percentage volume of the Jukebox from 0% to 100%.',
-  component: FeatureNumberInput,
+  component: FeatureSliderInput,
 };

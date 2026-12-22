@@ -1,8 +1,8 @@
-/client/proc/mark_datum(datum/D)
+/client/proc/mark_datum(datum/D) as null
 	holder?.mark_datum_for(D)
 
 /// `D` becomes this admin's marked datum; the one marked before loses its VV marker.
-/datum/admins/proc/mark_datum_for(datum/D)
+/datum/admins/proc/mark_datum_for(datum/D) as null
 	if(marked_datum())
 		owner()?.vv_update_display(marked_datum(), "marked", "")
 	// A relation view: it reads null once the marked datum is deleted, so no QDELETING registration.

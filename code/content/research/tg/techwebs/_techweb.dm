@@ -13,35 +13,35 @@
 	var/organization = "Third-Party" as text
 
 	/// Already unlocked and all designs are now available. Assoc list, id = TRUE
-	var/list/researched_nodes
+	var/list/researched_nodes //: list(text = num)
 	/// Visible nodes, doesn't mean it can be researched. Assoc list, id = TRUE
-	var/list/visible_nodes
+	var/list/visible_nodes //: list(text = num)
 	/// Nodes that can immediately be researched, all reqs met. assoc list, id = TRUE
-	var/list/available_nodes
+	var/list/available_nodes //: list(text = num)
 	/// Designs that are available for use. Assoc list, id = TRUE
-	var/list/researched_designs
+	var/list/researched_designs //: list(text = num)
 	/// Custom inserted designs like from disks that should survive recalculation.
-	var/list/custom_designs
+	var/list/custom_designs //: list(text = num)
 	/// Already boosted nodes that can't be boosted again. node id = path of boost object.
-	var/list/boosted_nodes
+	var/list/boosted_nodes //: list(text = list(text = num))
 	/// Hidden nodes. id = TRUE. Used for unhiding nodes when requirements are met by removing the entry of the node.
-	var/list/hidden_nodes
+	var/list/hidden_nodes //: list(text = num)
 	/// List of items already deconstructed for research points, preventing infinite research point generation.
-	var/list/deconstructed_items
+	var/list/deconstructed_items //: list(path = num)
 	/// Available research points, type = number
-	var/list/research_points
+	var/list/research_points //: list(text = num)
 	/// Game logs of research nodes, "node_name" "node_cost" "node_researcher" "node_research_location"
-	var/list/research_logs
+	var/list/research_logs //: list(record(node_name = text, node_cost = num|null, node_researcher = text, node_research_location = text))
 	/// Current per-second production, used for display only.
-	var/list/last_bitcoins
+	var/list/last_bitcoins //: list(text = num)
 	/// Assoc list, id = number, 1 is available, 2 is all reqs are 1, so on
-	var/list/tiers
+	var/list/tiers //: list(text = num)
 	/// When >0, update_node_status() defers tier recomputation instead of running a
 	/// full descendant BFS per call. Set of node datums whose tiers must be refreshed
 	/// is accumulated in deferred_tier_roots and flushed once via flush_deferred_tiers().
 	var/tier_recompute_deferred = 0 as num
 	/// Node datums queued for a deferred update_tiers() sweep; see tier_recompute_deferred.
-	var/list/deferred_tier_roots
+	var/list/deferred_tier_roots //: list(/datum/techweb_node = num)
 	/// This is a list of all incomplete experiment datums that are accessible for scientists to complete
 	var/list/datum/experiment/available_experiments
 	/// A list of all experiment datums that have been complete
@@ -49,12 +49,12 @@
 	/// Assoc list of all experiment datums that have been skipped, to tech point reward for completing them -
 	/// That is, upon researching a node without completing its associated discounts, their experiments go here.
 	/// Completing these experiments will have a refund.
-	var/list/skipped_experiment_types
+	var/list/skipped_experiment_types //: list(path = num)
 
 	///All RD consoles connected to this individual techweb (a relation list: a deleted console leaves it).
-	var/list/consoles_accessing
+	var/list/consoles_accessing //: list(/obj/machinery/computer/rdconsole_tg)
 	///All research servers connected to this individual techweb (a relation list: a deleted server leaves it).
-	var/list/techweb_servers
+	var/list/techweb_servers //: list(/obj/machinery/rnd/server)
 
 	///Boolean on whether the techweb should generate research points overtime.
 	var/should_generate_points = FALSE as num
@@ -64,21 +64,10 @@
 	var/last_income = 0 as num
 
 	/**
-	 * Assoc list of relationships with various partners
-	 * scientific_cooperation[partner_typepath] = relationship
-	 */
-	var/list/scientific_cooperation
-	/**
-	  * Assoc list of papers already published by the crew.
-	  * published_papers[experiment_typepath][tier] = paper
-	  * Filled with nulls on init, populated only on publication.
-	*/
-	var/list/published_papers
-	/**
 	  * Assoc list of nodes queued for automatic research when there are enough points available
 	  * research_queue_nodes[node_id] = handle_of(user_enqueued) (a handle: the queue never keeps a mob alive; read the name with queue_node_names())
 	*/
-	var/list/research_queue_nodes
+	var/list/research_queue_nodes //: list(text = null|num|text)
 
 CAPABILITIES(/datum/techweb)
 	ref_many(nameof(consoles_accessing))
@@ -96,9 +85,9 @@ CAPABILITIES(/datum/techweb)
 /// Phase 2: a registered web leaves SSresearch's techwebs (scratch webs were never in it).
 /datum/techweb/lifecycle_dematerialize()
 	. = ..()
-	SSresearch.techwebs -= src
+	SSresearch.techwebs?.Remove(src)
 
-/datum/techweb/proc/recalculate_nodes(recalculate_designs = FALSE, wipe_custom_designs = FALSE)
+/datum/techweb/proc/recalculate_nodes(recalculate_designs = FALSE as num, wipe_custom_designs = FALSE as num) as null
 	var/list/datum/techweb_node/processing = list()
 	for(var/id in researched_nodes)
 		processing[id] = TRUE
@@ -116,22 +105,22 @@ CAPABILITIES(/datum/techweb)
 		CHECK_TICK
 	flush_deferred_tiers()
 
-/datum/techweb/proc/add_point_list(list/pointlist)
+/datum/techweb/proc/add_point_list(list/pointlist /*: list(text = num) */) as null
 	for(var/i in pointlist)
 		if((i in SSresearch.point_types) && pointlist[i] > 0)
 			set_research_points_at(i, FLOOR(LAZYACCESS(research_points, i) + pointlist[i], 0.1))
 
-/datum/techweb/proc/remove_point_list(list/pointlist)
+/datum/techweb/proc/remove_point_list(list/pointlist /*: list(text = num) */) as null
 	for(var/i in pointlist)
 		if((i in SSresearch.point_types) && pointlist[i] > 0)
 			set_research_points_at(i, FLOOR(max(0, LAZYACCESS(research_points, i) - pointlist[i]), 0.1))
 
-/datum/techweb/proc/modify_point_list(list/pointlist)
+/datum/techweb/proc/modify_point_list(list/pointlist) as null
 	for(var/i in pointlist)
 		if((i in SSresearch.point_types) && pointlist[i] != 0)
 			set_research_points_at(i, FLOOR(max(0, LAZYACCESS(research_points, i) + pointlist[i]), 0.1))
 
-/datum/techweb/proc/copy_research_to(datum/techweb/receiver) //Adds any missing research to theirs.
+/datum/techweb/proc/copy_research_to(datum/techweb/receiver) as null //Adds any missing research to theirs.
 	for(var/i in receiver.hidden_nodes)
 		CHECK_TICK
 		if(get_available_nodes()[i] || get_researched_nodes()[i] || get_visible_nodes()[i])
@@ -144,7 +133,7 @@ CAPABILITIES(/datum/techweb)
 		receiver.add_design_by_id(i)
 	receiver.recalculate_nodes()
 
-/datum/techweb/proc/copy()
+/datum/techweb/proc/copy() as /datum/techweb
 	var/datum/techweb/returned = new()
 	returned.set_researched_nodes(LAZYCOPY(researched_nodes))
 	returned.visible_nodes = LAZYCOPY(visible_nodes)
@@ -153,13 +142,13 @@ CAPABILITIES(/datum/techweb)
 	returned.set_hidden_nodes(LAZYCOPY(hidden_nodes))
 	return returned
 
-/datum/techweb/proc/get_visible_nodes() //The way this is set up is shit but whatever.
+/datum/techweb/proc/get_visible_nodes() as /list /*returns: list(text = num)*/ //The way this is set up is shit but whatever.
 	return (visible_nodes || list()) - hidden_nodes
 
-/datum/techweb/proc/get_available_nodes()
+/datum/techweb/proc/get_available_nodes() as /list /*returns: list(text = num)*/
 	return (available_nodes || list()) - hidden_nodes
 
-/datum/techweb/proc/get_researched_nodes()
+/datum/techweb/proc/get_researched_nodes() as /list /*returns: list(text = num)*/
 	return (researched_nodes || list()) - hidden_nodes
 
 /**
@@ -171,14 +160,14 @@ CAPABILITIES(/datum/techweb)
  * custom - Boolean on whether the node should also be added to custom_designs
  * add_to - A custom list to add the node to, overwriting research_designs.
  */
-/datum/techweb/proc/add_design_by_id(id, custom = FALSE, list/add_to)
+/datum/techweb/proc/add_design_by_id(id as text, custom = FALSE as num, list/add_to) as num
 	return add_design(SSresearch.techweb_design_by_id(id), custom, add_to)
 
 /// Called when a techweb design is researched (researched_design: the /datum/design_techweb, custom). The field is typed /datum: a field typed
 /// with a REGISTRY_TYPE type gets an ownership annotation from the actions generator that the ownership lint never uses (doc/rewrite/native_compiler_issues.md).
-ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /datum/notice/techweb_add_design)
+ACTION(techweb_add_design, datum/researched_design, custom /*: num */, FIXED, notice = /datum/notice/techweb_add_design)
 
-/datum/techweb/proc/add_design(datum/design_techweb/design, custom = FALSE, list/add_to)
+/datum/techweb/proc/add_design(datum/design_techweb/design, custom = FALSE as num, list/add_to) as num
 	if(!istype(design))
 		return FALSE
 	// Invariant: every design added to a techweb must be a registered global datum.
@@ -199,11 +188,11 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 
 	return TRUE
 
-/datum/techweb/proc/get_point_total(list/pointlist)
+/datum/techweb/proc/get_point_total(list/pointlist /*: list(text = num) */) as num
 	for(var/i in pointlist)
 		. += pointlist[i]
 
-/datum/techweb/proc/can_afford(list/pointlist)
+/datum/techweb/proc/can_afford(list/pointlist /*: list(text = num) */) as num
 	for(var/i in pointlist)
 		if(LAZYACCESS(research_points, i) < pointlist[i])
 			return FALSE
@@ -227,7 +216,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
  * Arguments:
  * * node - the node to check
  */
-/datum/techweb/proc/can_unlock_node(datum/techweb_node/node)
+/datum/techweb/proc/can_unlock_node(datum/techweb_node/node) as num
 	return can_afford(node.get_price(src)) && have_experiments_for_node(node)
 
 /**
@@ -236,7 +225,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
  * Arguments:
  * * experiment_type - the type of the experiment to add
  */
-/datum/techweb/proc/add_experiment(experiment_type)
+/datum/techweb/proc/add_experiment(experiment_type /*: /datum/experiment */) as num
 	. = TRUE
 	// check active experiments for experiment of this type
 	for (var/available_experiment in available_experiments)
@@ -256,7 +245,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
  * Arguments:
  * * experiment_list - the list of types of experiments to add
  */
-/datum/techweb/proc/add_experiments(list/experiment_list)
+/datum/techweb/proc/add_experiments(list/experiment_list) as num
 	. = TRUE
 	for (var/datum/experiment/experiment as anything in experiment_list)
 		. = . && add_experiment(experiment)
@@ -267,7 +256,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
  * Arguments:
  * * completed_experiment - the experiment which was completed
  */
-/datum/techweb/proc/complete_experiment(datum/experiment/completed_experiment)
+/datum/techweb/proc/complete_experiment(datum/experiment/completed_experiment) as text
 	own_take_member(src, nameof(available_experiments), completed_experiment)
 	rel_add(src, nameof(completed_experiments), completed_experiment, completed_experiment.type)
 
@@ -288,7 +277,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 	log_research("[completed_experiment.name] ([completed_experiment.type]) has been completed on techweb [id]/[organization][refund ? ", refunding [refund] points" : ""][points_rewarded].")
 	return result_text
 
-/datum/techweb/proc/enqueue_node(id, mob/user)
+/datum/techweb/proc/enqueue_node(id as text, mob/user) as num
 	var/user_h = handle_of(user)
 	var/queue_first = FALSE
 	if(istype(user, /mob/living/carbon/human))
@@ -314,13 +303,13 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 	return TRUE
 
 /// The queue as node id -> the name of the user who queued it (a user that is gone reads "unknown"): what the window shows.
-/datum/techweb/proc/queue_node_names()
+/datum/techweb/proc/queue_node_names() as /list /*returns: list(text = text)*/
 	. = list()
 	for(var/node_id in research_queue_nodes)
 		var/mob/queued_by = handle_get(research_queue_nodes[node_id])
 		.[node_id] = queued_by ? "[queued_by]" : "unknown"
 
-/datum/techweb/proc/dequeue_node(id, mob/user)
+/datum/techweb/proc/dequeue_node(id as text, mob/user) as num
 	if(!(id in research_queue_nodes))
 		return FALSE
 	if(LAZYACCESS(research_queue_nodes, id) != handle_of(user))
@@ -330,10 +319,10 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 
 	return TRUE
 
-/datum/techweb/proc/research_node_id(id, force, auto_update_points, get_that_dosh_id, atom/research_source)
+/datum/techweb/proc/research_node_id(id as text, force as num, auto_update_points as num, get_that_dosh_id as num, atom/research_source) as num
 	return research_node(SSresearch.techweb_node_by_id(id), force, auto_update_points, get_that_dosh_id, research_source)
 
-/datum/techweb/proc/research_node(datum/techweb_node/node, force = FALSE, auto_adjust_cost = TRUE, get_that_dosh = TRUE, atom/research_source)
+/datum/techweb/proc/research_node(datum/techweb_node/node, force = FALSE as num, auto_adjust_cost = TRUE as num, get_that_dosh = TRUE as num, atom/research_source) as num
 	if(!istype(node))
 		return FALSE
 	// Invariant: every node researched must be a registered global datum.
@@ -393,14 +382,14 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 	flush_deferred_tiers()
 	return TRUE
 
-/datum/techweb/proc/unresearch_node(datum/techweb_node/node)
+/datum/techweb/proc/unresearch_node(datum/techweb_node/node) as num
 	if(!istype(node))
 		return FALSE
 	remove_researched_nodes(node.id)
 	recalculate_nodes(TRUE) //Fully rebuild the tree.
 
 /// Boosts a techweb node.
-/datum/techweb/proc/boost_techweb_node(datum/techweb_node/node, list/pointlist)
+/datum/techweb/proc/boost_techweb_node(datum/techweb_node/node, list/pointlist) as num
 	if(!istype(node))
 		return FALSE
 	LAZYINITLIST(boosted_nodes); LAZYINITLIST(boosted_nodes[node.id])
@@ -411,7 +400,7 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 	return TRUE
 
 ///Removes a node from the hidden_nodes list, making it viewable and researchable (if no experiments are required).
-/datum/techweb/proc/unhide_node(datum/techweb_node/node)
+/datum/techweb/proc/unhide_node(datum/techweb_node/node) as num
 	if(!istype(node))
 		return FALSE
 	remove_hidden_nodes(node.id)
@@ -419,10 +408,10 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 	update_node_status(node)
 	return TRUE
 
-/datum/techweb/proc/update_tiers(datum/techweb_node/base)
-	var/list/current = list(base)
+/datum/techweb/proc/update_tiers(datum/techweb_node/base) as null
+	var/list/current /*: list(/datum/techweb_node|null) */ = list(base)
 	while (current.len)
-		var/list/next = list()
+		var/list/next /*: list(/datum/techweb_node|null) */ = list()
 		for (var/node_ in current)
 			var/datum/techweb_node/node = node_
 			var/tier = 0
@@ -439,13 +428,13 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 
 /// Begin a batch during which update_node_status() defers its per-node update_tiers()
 /// BFS. Nest-safe via a counter; pair every call with flush_deferred_tiers().
-/datum/techweb/proc/defer_tier_recompute()
+/datum/techweb/proc/defer_tier_recompute() as null
 	tier_recompute_deferred++
 
 /// End a deferred-tier batch. When the outermost batch closes, run update_tiers()
 /// once per queued root, coalescing the redundant overlapping BFS sweeps that would
 /// otherwise run on every update_node_status() call during a research_node() batch.
-/datum/techweb/proc/flush_deferred_tiers()
+/datum/techweb/proc/flush_deferred_tiers() as null
 	if(tier_recompute_deferred <= 0)
 		return
 	tier_recompute_deferred--
@@ -453,12 +442,12 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 		return
 	if(!length(deferred_tier_roots))
 		return
-	var/list/roots = deferred_tier_roots
+	var/list/roots /*: list(/datum/techweb_node = num) */ = deferred_tier_roots
 	deferred_tier_roots = list()
 	for(var/datum/techweb_node/root as anything in roots)
 		update_tiers(root)
 
-/datum/techweb/proc/update_node_status(datum/techweb_node/node)
+/datum/techweb/proc/update_node_status(datum/techweb_node/node) as null
 	var/researched = FALSE
 	var/available = FALSE
 	var/visible = FALSE
@@ -492,27 +481,11 @@ ACTION(techweb_add_design, datum/researched_design, custom, FIXED, notice = /dat
 		update_tiers(node)
 
 //Laggy procs to do specific checks, just in case. Don't use them if you can just use the vars that already store all this!
-/datum/techweb/proc/isDesignResearchedID(id)
+/datum/techweb/proc/isDesignResearchedID(id as text) /*returns: num|/datum/design_techweb*/
 	return LAZYACCESS(researched_designs, id)? SSresearch.techweb_design_by_id(id) : FALSE
 
-/datum/techweb/proc/isNodeResearchedID(id)
+/datum/techweb/proc/isNodeResearchedID(id as text) /*returns: num|/datum/techweb_node*/
 	return LAZYACCESS(researched_nodes, id)? SSresearch.techweb_node_by_id(id) : FALSE
 
-/datum/techweb/proc/isNodeAvailableID(id)
+/datum/techweb/proc/isNodeAvailableID(id as text) /*returns: num|/datum/techweb_node*/
 	return LAZYACCESS(available_nodes, id)? SSresearch.techweb_node_by_id(id) : FALSE
-
-/// Fill published_papers with nulls.
-
-/// Publish the paper into our techweb. Cancel if we are not allowed to.
-
-// 	// If we haven't published a paper in the same topic ...
-// 	if(locate(paper_to_add.experiment_path) in published_papers[paper_to_add.experiment_path])
-// 		return TRUE
-// 	// Quickly add and complete it.
-// 	// PS: It's also possible to use add_experiment() together with a list/available_experiments check
-// 	// to determine if we need to run all this, but this pretty much does the same while only needing one evaluation.
-
-
-// 	for (var/datum/experiment/experiment as anything in available_experiments)
-// 		if(experiment.type != paper_to_add.experiment_path)
-// 			continue

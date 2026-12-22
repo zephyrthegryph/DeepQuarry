@@ -12,29 +12,29 @@
 	var/tmp/datum/stock/current_stock
 
 
-/obj/machinery/computer/stockexchange/proc/interaction_attackby(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/interaction_attackby(datum/act/op/A) as num
 	SStgui.update_uis(src)
 	return OP_DECLINE
 
-/obj/machinery/computer/stockexchange/proc/interaction_use(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
 	tgui_interact(user)
 	return OP_OK
 
-/obj/machinery/computer/stockexchange/proc/balance()
+/obj/machinery/computer/stockexchange/proc/balance() as num
 	if (!logged_in)
 		return 0
 	return SSsupply.budget_balance()
 
 ///// MAIN TGUI SCREEN /////
 
-/obj/machinery/computer/stockexchange/proc/ui_act_logout(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/ui_act_logout(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	set_logged_in(null)
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_buy(datum/act/op/A, share)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_buy(datum/act/op/A, share as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	var/datum/stock/S = ui_member(share, ui_source_glob_stockexchange_stocks(), /datum/stock)
@@ -43,7 +43,7 @@
 	if (S)
 		buy_some_shares(S, user)
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_sell(datum/act/op/A, share)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_sell(datum/act/op/A, share as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	var/datum/stock/S = ui_member(share, ui_source_glob_stockexchange_stocks(), /datum/stock)
@@ -52,18 +52,18 @@
 	if (S)
 		sell_some_shares(S, user)
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_check(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_check(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	set_screen("logs")
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_archive(datum/act/op/A, share)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_archive(datum/act/op/A, share as text) as null
 	add_fingerprint(A.actor)
 	var/datum/stock/S = ui_member(share, ui_source_glob_stockexchange_stocks(), /datum/stock)
 	if(S)
 		rel_set(src, nameof(/obj/machinery/computer/stockexchange::current_stock), S)
 		set_screen("archive")
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_history(datum/act/op/A, share)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_history(datum/act/op/A, share as text) as num
 	var/mob/user = A.actor
 	add_fingerprint(A.actor)
 	var/datum/stock/S = ui_member(share, ui_source_glob_stockexchange_stocks(), /datum/stock)
@@ -72,19 +72,19 @@
 	if (S)
 		S.displayValues(user)
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_backbutton(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_backbutton(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	rel_clear(src, nameof(/obj/machinery/computer/stockexchange::current_stock))
 	set_screen("stocks")
 
-/obj/machinery/computer/stockexchange/proc/ui_act_stocks_cycle_view(datum/act/op/A)
+/obj/machinery/computer/stockexchange/proc/ui_act_stocks_cycle_view(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 	set_vmode(vmode + 1)
 	if (vmode > 1)
 		set_vmode(0)
 
 /// The stocks the window lists: a handle names one of these and nothing else.
-/obj/machinery/computer/stockexchange/proc/ui_source_glob_stockexchange_stocks()
+/obj/machinery/computer/stockexchange/proc/ui_source_glob_stockexchange_stocks() as /list /*returns: list(/datum/stock)*/
 	return GLOB.stockExchange.stocks
 
 /obj/machinery/computer/stockexchange/ui_data(datum/act/eval/A)
@@ -97,7 +97,7 @@
 	return data
 
 /// /obj/machinery/computer/stockexchange's window data.
-/obj/machinery/computer/stockexchange/proc/ui_data_obj_machinery_computer_stockexchange(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/machinery/computer/stockexchange/proc/ui_data_obj_machinery_computer_stockexchange(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["stationName"] = using_map.station_name
@@ -196,7 +196,7 @@
 						"current_desc" = E.current_desc,
 				))
 
-			var/list/stock_articles = current_stock().articles
+			var/list/stock_articles /*: list(/datum/article) */ = current_stock().articles
 			for (var/article_index = length(stock_articles), article_index >= 1, article_index--) // articles are appended oldest first; show newest first
 				var/datum/article/A = stock_articles[article_index]
 				data["articles"] += list(list(
@@ -235,7 +235,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 
 ///// PROCS /////
 
-/obj/machinery/computer/stockexchange/proc/sell_some_shares(datum/stock/S, mob/user)
+/obj/machinery/computer/stockexchange/proc/sell_some_shares(datum/stock/S, mob/user) as null
 	if (!user || !S)
 		return
 	var/li = logged_in
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	var/price = S.current_value
 	open_request(S, /datum/prompt/number/stock_sell, TYPE_PROC_REF(/datum/stock, sell_shares_answered), answerer = user, subject = src, question = "How many shares? \n(Have: [avail], unit price: [price])", title = "Sell shares in [S.name]", default = 0)
 
-/obj/machinery/computer/stockexchange/proc/sell_shares_apply(datum/stock/S, mob/user, amount)
+/obj/machinery/computer/stockexchange/proc/sell_shares_apply(datum/stock/S, mob/user, amount as num) as null
 	var/amt = min(round(amount), LAZYACCESS(S.shareholders, logged_in))
 	var/total = amt * S.current_value
 	if (!S.sellShares(logged_in, amt))
@@ -259,7 +259,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	to_chat(user, span_notice("Sold [amt] shares of [S.name] at [S.current_value] a share for [total] credits."))
 	GLOB.stockExchange.add_log(/datum/stock_log/sell, user.name, S.name, amt, S.current_value, total)
 
-/obj/machinery/computer/stockexchange/proc/buy_some_shares(datum/stock/S, mob/user)
+/obj/machinery/computer/stockexchange/proc/buy_some_shares(datum/stock/S, mob/user) as null
 	if (!user || !S)
 		return
 	var/li = logged_in
@@ -275,7 +275,7 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	var/canbuy = round(b / price)
 	open_request(S, /datum/prompt/number/stock_buy, TYPE_PROC_REF(/datum/stock, buy_shares_answered), answerer = user, subject = src, question = "How many shares? \n(Available: [avail], unit price: [price], can buy: [canbuy])", title = "Buy shares in [S.name]", default = 0)
 
-/obj/machinery/computer/stockexchange/proc/buy_shares_apply(datum/stock/S, mob/user, amount)
+/obj/machinery/computer/stockexchange/proc/buy_shares_apply(datum/stock/S, mob/user, amount as num) as null
 	var/amt = min(round(amount), S.available_shares, round(balance() / S.current_value))
 	if (!S.buyShares(logged_in, amt))
 		to_chat(user, span_danger("Could not complete transaction."), type = MESSAGE_TYPE_WARNING)
@@ -305,13 +305,13 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 	if(isnull(value))
 		return null
 	var/amt = min(round(value), LAZYACCESS(S.shareholders, console.logged_in))
-	if((!(answerer in range(1, console)) && iscarbon(answerer)) || !amt)
+	if((!(answerer in exterior_range(1, console)) && iscarbon(answerer)) || !amt)
 		return "silent"
 	if(!isnum(SSsupply.budget_balance()))
 		return "No active account on the console!"
 
-/datum/stock/proc/sell_shares_answered(datum/act/request/A)
-	var/datum/prompt/number/stock_sell/request = A.request
+/datum/stock/proc/sell_shares_answered(datum/act/request/A) as null
+	var/datum/request/request = A.request
 	var/obj/machinery/computer/stockexchange/console = request.subject
 	if(QDELETED(console) || QDELETED(request.answerer) || isnull(request.value))
 		return
@@ -336,15 +336,15 @@ CAPABILITIES(/obj/machinery/computer/stockexchange)
 		return "No active account on the console!"
 	if(isnull(value))
 		return null
-	if(!(answerer in range(1, console)) && iscarbon(answerer))
+	if(!(answerer in exterior_range(1, console)) && iscarbon(answerer))
 		return "silent"
 	if(!isnum(console.balance()))
 		return "No active account on the console!"
 	if(!min(round(value), S.available_shares, round(console.balance() / S.current_value)))
 		return "silent"
 
-/datum/stock/proc/buy_shares_answered(datum/act/request/A)
-	var/datum/prompt/number/stock_buy/request = A.request
+/datum/stock/proc/buy_shares_answered(datum/act/request/A) as null
+	var/datum/request/request = A.request
 	var/obj/machinery/computer/stockexchange/console = request.subject
 	if(QDELETED(console) || QDELETED(request.answerer) || isnull(request.value))
 		return

@@ -1,0 +1,23 @@
+"aa" = (/turf/space,/area/space)
+"ab" = (/turf/simulated/wall,/area/generated_station)
+"ac" = (/turf/simulated/wall/glass,/area/generated_station)
+"ad" = (/obj/structure/flora/pottedplant{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"ae" = (/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"af" = (/obj/structure/filingcabinet/generated_station_compact{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"ag" = (/obj/machinery/computer/communications{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"ah" = (/obj/structure/bed/chair/comfy{dir = 4},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"ai" = (/obj/structure/bed/chair/office{dir = 1},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"aj" = (/obj/structure/table/standard{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"ak" = (/obj/structure/reagent_dispensers/water_cooler/full{dir = 2},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+"al" = (/obj/structure/bed/chair/comfy{dir = 1},/turf/simulated/floor/tiled/neutral,/area/generated_station{name = "Intake"})
+
+(1,1,1) = {"
+aaaaababacacacababababab
+abababadaeaeaeabafaeagab
+abahaeaeaeaeaeabaeaeaiab
+abahaeaeajajaeajaeaeaeab
+abaeaeaeaeaeaeaeaeaeaeab
+abaeaeaeaeaeaeaeaeaeabab
+abakaeaealalalaeaeababaa
+ababababababababababaaaa
+"}

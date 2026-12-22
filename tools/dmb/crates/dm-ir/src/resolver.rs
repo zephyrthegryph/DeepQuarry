@@ -255,6 +255,14 @@ impl ResolvedMeaning {
     /// Stable dependency evidence: complete semantic values, no debug formatting
     /// or transient tree arena indexes. Stage versions qualify this encoding.
     pub fn canonical_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(96);
+        self.write_canonical_into(&mut out);
+        out
+    }
+
+    /// Append exactly the semantic evidence used by stored dependency receipts.
+    /// Hash-only consumers can reuse their allocation across a batch.
+    pub fn write_canonical_into(&self, out: &mut Vec<u8>) {
         fn frame(out: &mut Vec<u8>, bytes: &[u8]) {
             out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
             out.extend_from_slice(bytes);
@@ -262,13 +270,13 @@ impl ResolvedMeaning {
         fn symbol(out: &mut Vec<u8>, value: SymbolId) {
             out.extend_from_slice(&value.bits().to_le_bytes());
         }
-        let mut out = b"dm-resolved-meaning-v1\0".to_vec();
+        out.extend_from_slice(b"dm-resolved-meaning-v1\0");
         match self {
             Self::Missing => out.push(0),
             Self::Unsupported(query) => {
                 out.push(1);
                 frame(
-                    &mut out,
+                    out,
                     &serde_json::to_vec(query).expect("query serialization is infallible"),
                 );
             }
@@ -278,7 +286,7 @@ impl ResolvedMeaning {
             Self::DeclaredType(value) => {
                 out.extend_from_slice(&[3, u8::from(value.is_some())]);
                 if let Some(value) = value {
-                    symbol(&mut out, *value);
+                    symbol(out, *value);
                 }
             }
             Self::InstanceField {
@@ -286,12 +294,12 @@ impl ResolvedMeaning {
                 name,
             } => {
                 out.push(4);
-                symbol(&mut out, *declaring_owner);
-                symbol(&mut out, *name);
+                symbol(out, *declaring_owner);
+                symbol(out, *name);
             }
             Self::Value(value) => {
                 out.push(5);
-                frame(&mut out, &value.canonical_bytes());
+                frame(out, &value.canonical_bytes());
             }
             Self::Slot {
                 symbol: slot,
@@ -299,26 +307,26 @@ impl ResolvedMeaning {
                 name,
             } => {
                 out.push(6);
-                symbol(&mut out, *slot);
-                symbol(&mut out, *owner);
-                symbol(&mut out, *name);
+                symbol(out, *slot);
+                symbol(out, *owner);
+                symbol(out, *name);
             }
             Self::Symbol(value) => {
                 out.push(7);
-                symbol(&mut out, *value);
+                symbol(out, *value);
             }
             Self::Symbols(values) => {
                 out.push(8);
                 out.extend_from_slice(&(values.len() as u64).to_le_bytes());
                 for value in values.iter() {
-                    symbol(&mut out, *value);
+                    symbol(out, *value);
                 }
             }
             Self::Members(values) => {
                 out.push(9);
                 out.extend_from_slice(&(values.len() as u64).to_le_bytes());
                 for value in values.iter() {
-                    frame(&mut out, &value.canonical_bytes());
+                    frame(out, &value.canonical_bytes());
                 }
             }
             Self::IntrinsicProc {
@@ -326,8 +334,8 @@ impl ResolvedMeaning {
                 name,
             } => {
                 out.push(10);
-                symbol(&mut out, *declaring_owner);
-                symbol(&mut out, *name);
+                symbol(out, *declaring_owner);
+                symbol(out, *name);
             }
             Self::RetainedProc {
                 declaring_owner,
@@ -337,8 +345,8 @@ impl ResolvedMeaning {
                 ..
             } => {
                 out.push(11);
-                symbol(&mut out, *declaring_owner);
-                symbol(&mut out, *name);
+                symbol(out, *declaring_owner);
+                symbol(out, *name);
                 out.push(u8::from(*verb));
                 out.extend_from_slice(&engine_identity.to_le_bytes());
                 // The immutable engine identity qualifies its named callable;
@@ -348,13 +356,13 @@ impl ResolvedMeaning {
                 owner, name, data, ..
             } => {
                 out.push(12);
-                symbol(&mut out, *owner);
-                symbol(&mut out, *name);
-                frame(&mut out, &data.canonical_bytes());
+                symbol(out, *owner);
+                symbol(out, *name);
+                frame(out, &data.canonical_bytes());
             }
             Self::Resource { path, content } => {
                 out.push(13);
-                symbol(&mut out, *path);
+                symbol(out, *path);
                 out.extend_from_slice(&content.to_le_bytes());
             }
             Self::Declaration {
@@ -366,8 +374,8 @@ impl ResolvedMeaning {
                 out.push(15);
                 out.push(u8::from(previous.is_some()));
                 let mut declaration = |identity: &crate::ProcedureIdentity| {
-                    symbol(&mut out, identity.owner);
-                    symbol(&mut out, identity.name);
+                    symbol(out, identity.owner);
+                    symbol(out, identity.name);
                     out.push(u8::from(identity.verb));
                     out.extend_from_slice(&identity.occurrence.to_le_bytes());
                 };
@@ -381,14 +389,13 @@ impl ResolvedMeaning {
                     ProcedureDefinition::Reopen => 2,
                     ProcedureDefinition::Implicit => 3,
                 });
-                frame(&mut out, &data.canonical_bytes());
+                frame(out, &data.canonical_bytes());
             }
             Self::ProcedureStatic(value) => {
                 out.push(14);
-                frame(&mut out, &value.canonical_bytes());
+                frame(out, &value.canonical_bytes());
             }
         }
-        out
     }
 }
 

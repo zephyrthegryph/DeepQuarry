@@ -57,7 +57,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	op("toggle_landing_gear", ui_act("toggle_landing_gear"), then(PROC_REF(ui_act_toggle_landing_gear)))
 
 
-/obj/mecha/combat/fighter/proc/prepare_ion_trail()
+/obj/mecha/combat/fighter/proc/prepare_ion_trail() as null
 	ion_trail.set_up(src)
 	ion_trail.stop()
 
@@ -72,66 +72,77 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 
 //We don't get lost quite as easy.
 /obj/mecha/combat/fighter/touch_map_edge()
-	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
-	//No overmap enabled or no driver to choose
-	if(!using_map.use_overmap || !occupant || !can_ztravel())
+	var/what_edge = null
+	if(x <= TRANSITIONEDGE)
+		what_edge = WEST
+	else if (x >= (world.maxx - TRANSITIONEDGE + 1))
+		what_edge = EAST
+	else if (y <= TRANSITIONEDGE)
+		what_edge = SOUTH
+	else if (y >= (world.maxy - TRANSITIONEDGE + 1))
+		what_edge = NORTH
+	if(!offer_overmap_jump(what_edge, get_turf(src)))
 		return ..()
 
-	var/obj/effect/overmap/visitable/our_ship = get_overmap_sector(z)
+/// Offers the pilot a jump to an overmap destination next to its sector, as the map's edge always did: from the map's edge (touch_map_edge()),
+/// and on the exterior route from a deck's edge where space used to end (exterior_route.departure_refused(), continuous_space.md step 6:
+/// decided 2026-12-21 to keep the prompt there). `at` is where the fighter stands when asked (on the route the page cell past the deck's edge):
+/// its sector is that of the level it counts as (exterior_level()) and the answer is checked against its place (gps_place()). FALSE (nothing
+/// asked) with no overmap, no pilot, the landing gear down or no sector.
+/obj/mecha/combat/fighter/proc/offer_overmap_jump(what_edge = null as num|null, turf/at) as num
+	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
+	//No overmap enabled or no driver to choose
+	if(!using_map.use_overmap || !occupant || !can_ztravel() || !at)
+		return FALSE
+
+	var/obj/effect/overmap/visitable/our_ship = get_overmap_sector(exterior_level(at))
 
 	//We're not on the overmap
 	if(!our_ship)
-		return ..()
-
-	//Stored for safety checking after user input
-	var/this_x = x
-	var/this_y = y
-	var/this_z = z
-
-	var/what_edge
+		return FALSE
 
 	var/new_x
 	var/new_y
 
-	if(x <= TRANSITIONEDGE)
-		what_edge = WEST
+	if(what_edge == WEST)
 		new_x = world.maxx - TRANSITIONEDGE - 2
 		new_y = rand(TRANSITIONEDGE + 2, world.maxy - TRANSITIONEDGE - 2)
 
-	else if (x >= (world.maxx - TRANSITIONEDGE + 1))
-		what_edge = EAST
+	else if (what_edge == EAST)
 		new_x = TRANSITIONEDGE + 1
 		new_y = rand(TRANSITIONEDGE + 2, world.maxy - TRANSITIONEDGE - 2)
 
-	else if (y <= TRANSITIONEDGE)
-		what_edge = SOUTH
+	else if (what_edge == SOUTH)
 		new_y = world.maxy - TRANSITIONEDGE -2
 		new_x = rand(TRANSITIONEDGE + 2, world.maxx - TRANSITIONEDGE - 2)
 
-	else if (y >= (world.maxy - TRANSITIONEDGE + 1))
-		what_edge = NORTH
+	else if (what_edge == NORTH)
 		new_y = TRANSITIONEDGE + 1
 		new_x = rand(TRANSITIONEDGE + 2, world.maxx - TRANSITIONEDGE - 2)
 
-	var/list/choices = list()
-	for(var/obj/effect/overmap/visitable/V in range(1, our_ship))
+	var/list/choices /*: list(text = /obj/effect/overmap/visitable) */ = list()
+	for(var/obj/effect/overmap/visitable/V in exterior_range(1, our_ship))
 		choices[V.name] = V
 
-	open_request(src, /datum/prompt/choice/fighter_destination, PROC_REF(fighter_destination_answered), answerer = occupant, subject = src, choices = choices, edge = what_edge, start_x = this_x, start_y = this_y, start_z = this_z, new_x = new_x, new_y = new_y)
+	//Stored for safety checking after user input
+	var/start_place = jointext(gps_place(at), ",")
+	if(exterior_position(at))
+		log_mapping("exterior: [global.log_info_line(src)] is offered an overmap jump at canonical [start_place] ([dir2text(what_edge)] edge of its deck)")
+	open_request(src, /datum/prompt/choice/fighter_destination, PROC_REF(fighter_destination_answered), answerer = occupant, subject = src, choices = choices, edge = what_edge, start_place = start_place, new_x = new_x, new_y = new_y)
+	return TRUE
 
 /// Where a fighter leaving the map edge goes. Re-checked on the answer: the pilot is still in it,
-/// it hasn't moved, and the destination is still next to its sector. A cancel backs it off the edge.
+/// it hasn't moved (its place, gps_place(): on the exterior route its canonical cell), and the destination is still next to its sector.
+/// A cancel backs it off the edge.
 /datum/prompt/choice/fighter_destination
 	title = "Destination"
 	question = "Choose an overmap destination:"
 	timeout = 0
 	recheck_on_open = TRUE
-	var/edge
-	var/start_x
-	var/start_y
-	var/start_z
-	var/new_x
-	var/new_y
+	var/edge //: num|null
+	var/start_place //: text|null
+	var/new_x //: num|null
+	var/new_y //: num|null
 
 /datum/prompt/choice/fighter_destination/recheck_extra()
 	var/obj/mecha/combat/fighter/F = subject
@@ -142,11 +153,12 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	if(answerer.loc != F)
 		return "not inside it"
 	var/obj/effect/overmap/visitable/V = choices[value]
-	if(F.slot_item(MECHA_SLOT_PILOT) != answerer || F.x != start_x || F.y != start_y || F.z != start_z || get_dist(V, get_overmap_sector(F.z)) > 1)
+	var/turf/at = get_turf(F)
+	if(F.slot_item(MECHA_SLOT_PILOT) != answerer || !at || jointext(gps_place(at), ",") != start_place || exterior_dist(V, get_overmap_sector(exterior_level(F))) > 1)
 		return "moved"
 	return null
 
-/obj/mecha/combat/fighter/proc/fighter_destination_answered(datum/act/request/A)
+/obj/mecha/combat/fighter/proc/fighter_destination_answered(datum/act/request/A) as null
 	if(QDELETED(A.request.answerer))
 		return
 	var/datum/prompt/choice/fighter_destination/ask = A.request
@@ -157,12 +169,16 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	else if(isnull(ask.value) && ask.outcome == REQ_CANCELLED && ask.last_error != "nothing to ask")
 		back_off_edge(ask.edge)
 
-/obj/mecha/combat/fighter/proc/back_off_edge(what_edge)
+/// Backs the fighter one step away from the edge it was offered a jump at (through a seam of the exterior route: from the page past a deck's edge
+/// back onto the deck).
+/obj/mecha/combat/fighter/proc/back_off_edge(what_edge as num) as null
 	var/backwards = turn(what_edge, 180)
-	forceMove(get_step(src,backwards)) //Move them back a step, then.
+	var/turf/back = exterior_get_step(src, backwards)
+	if(back)
+		forceMove(back) //Move them back a step, then.
 	set_dir(backwards)
 
-/obj/mecha/combat/fighter/proc/overmap_destination_chosen(datum/prompt/choice/fighter_destination/ask)
+/obj/mecha/combat/fighter/proc/overmap_destination_chosen(datum/prompt/choice/fighter_destination/ask) as null
 	var/mob/living/carbon/occupant = slot_item(MECHA_SLOT_PILOT)
 	var/new_x = ask.new_x
 	var/new_y = ask.new_y
@@ -172,7 +188,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 		return
 	else
 		var/obj/effect/overmap/visitable/V = ask.choices[ask.value]
-		var/list/levels = V.get_space_zlevels()
+		var/list/levels /*: list(num|text) */ = V.get_space_zlevels()
 		if(!levels.len)
 			to_chat(occupant, span_warning("You don't appear to be able to get there from here!"))
 			return
@@ -186,7 +202,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 
 //Modified phazon code
 
-/obj/mecha/combat/fighter/proc/ui_act_toggle_landing_gear(datum/act/op/A)
+/obj/mecha/combat/fighter/proc/ui_act_toggle_landing_gear(datum/act/op/A) as null
 	if(!is_pilot(A.actor))
 		return
 	set_landing_gear_raised(!landing_gear_raised)
@@ -206,7 +222,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	else
 		return TRUE
 
-/obj/mecha/combat/fighter/proc/consider_gravity(moved = FALSE)
+/obj/mecha/combat/fighter/proc/consider_gravity(moved = FALSE as num) as null
 	var/mob/living/carbon/occupant = src?.slot_item(MECHA_SLOT_PILOT)
 	var/gravity = get_gravity()
 	if (gravity && !landing_gear_raised)
@@ -229,7 +245,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	. = ..()
 	consider_gravity(TRUE)
 
-/obj/mecha/combat/fighter/proc/start_hover()
+/obj/mecha/combat/fighter/proc/start_hover() as null
 	if(ion_trail && !ion_trail.on) //We'll just use this to store if we're floating or not
 		ion_trail.start()
 		var/amplitude = 2 //maximum displacement from original position
@@ -244,7 +260,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 		animate(pixel_y = bottom, time = half_period, easing = SINE_EASING, loop = -1)						//down
 		animate(pixel_y = 0, time = quarter_period, easing = SINE_EASING | EASE_IN, loop = -1)			//back
 
-/obj/mecha/combat/fighter/proc/stop_hover()
+/obj/mecha/combat/fighter/proc/stop_hover() as null
 	if(ion_trail?.on) // ion_trail is an owned child, already gone when Destroy() runs go_out()
 		ion_trail.stop()
 		animate(src, pixel_y = 0, time = 5, easing = SINE_EASING | EASE_IN) //halt animation
@@ -253,7 +269,7 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	if (has_charge(step_energy_drain) && landing_gear_raised)
 		return 1
 
-	var/list/things = orange(1, src)
+	var/list/things /*: list(/atom) */ = exterior_orange(1, src)
 
 	if(locate_in_list(things, /obj/structure/grille) || locate_in_list(things, /obj/structure/lattice) || locate_in_list(things, /turf/simulated) || locate_in_list(things, /turf/open/fixed))
 		return 1
@@ -292,8 +308,8 @@ CAPABILITIES(/obj/mecha/combat/fighter)
 	ground_capable = TRUE
 
 	// Paint colors! Null if not set.
-	var/stripe1_color
-	var/stripe2_color
+	var/stripe1_color //: text|null
+	var/stripe2_color //: text|null
 
 //Loaded version with guns
 TYPE_TABLE(/obj/mecha/combat/fighter/gunpod/loaded, mecha_starting_equipment, list(/obj/item/mecha_parts/mecha_equipment/weapon/energy/laser, /obj/item/mecha_parts/mecha_equipment/weapon/ballistic/missile_rack/explosive))
@@ -318,15 +334,15 @@ CAPABILITIES(/obj/mecha/combat/fighter/gunpod)
 		then(PROC_REF(interaction_gunpod_paint)))
 
 /// A multitool repaints the stripes while the maintenance state is open.
-/obj/mecha/combat/fighter/gunpod/proc/paintable_by_multitool(datum/act/op/A)
+/obj/mecha/combat/fighter/gunpod/proc/paintable_by_multitool(datum/act/op/A) as num
 	return istype(A.held, /obj/item/multitool) && state == 1
 
 /// The question is about the multitool in the hand.
-/obj/mecha/combat/fighter/gunpod/proc/paint_subject(datum/act/op/A)
+/obj/mecha/combat/fighter/gunpod/proc/paint_subject(datum/act/op/A) as /obj/item
 	return A.held
 
 /// A zone other than CANCEL was picked, so a colour is asked.
-/obj/mecha/combat/fighter/gunpod/proc/paint_zone_chosen(datum/act/op/A)
+/obj/mecha/combat/fighter/gunpod/proc/paint_zone_chosen(datum/act/op/A) as num
 	var/zone = A.step_value("zone")
 	return !isnull(zone) && zone != "CANCEL"
 
@@ -337,10 +353,10 @@ CAPABILITIES(/obj/mecha/combat/fighter/gunpod)
 	ask_flags = ASK_HELD | ASK_CAPABLE
 
 /// Old attackby: the colour answered for the zone answered.
-/obj/mecha/combat/fighter/gunpod/proc/interaction_gunpod_paint(datum/act/op/A)
+/obj/mecha/combat/fighter/gunpod/proc/interaction_gunpod_paint(datum/act/op/A) as num
 	if(state != 1)
 		return TRUE
-	var/color_value = A.step_value("color")
+	var/color_value = text_or_null(A.step_value("color"))
 	if(color_value)
 		switch(A.step_value("zone"))
 			if("Fore Stripe")

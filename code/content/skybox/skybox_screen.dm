@@ -22,7 +22,7 @@
 	look.overlay(sky_image)
 
 // Adjust transform property to scale for client's view var. We assume the skybox is 736x736 px
-/atom/movable/screen/skybox/proc/scale_to_view(view)
+/atom/movable/screen/skybox/proc/scale_to_view(view as num) as null
 	var/matrix/M = matrix()
 	// Translate to center the icon over us!
 	M.Translate(-(SKYBOX_PIXELS - WORLD_ICON_SIZE) / 2)
@@ -34,7 +34,7 @@
 /client
 	var/atom/movable/screen/skybox/skybox
 
-/client/proc/update_skybox(rebuild)
+/client/proc/update_skybox(rebuild as num) as null
 	if(!skybox)
 		rel_set(src, nameof(skybox), new /atom/movable/screen/skybox())
 		skybox.scale_to_view(src.view)
@@ -44,7 +44,8 @@
 	var/turf/T = get_turf(eye)
 	if(T)
 		if(rebuild || !skybox.sky_image)
-			skybox.set_sky_image(SSskybox.ready().get_skybox(T.z))
+			var/image/deck_sky = SSskybox.ready().get_skybox(T.z)
+			skybox.set_sky_image(deck_sky)
 			// A screen has no turf, so a deferred draw queues behind the entire
 			// map. Publish the cached deck picture before the first HUD snapshot.
 			draw_now(skybox)
@@ -55,7 +56,7 @@
 	. = ..()
 	client.update_skybox(TRUE)
 
-/mob/onTransitZ(old_z, new_z)
+/mob/onTransitZ(old_z as num, new_z as num)
 	..()
 	if(old_z != new_z)
 		client?.update_skybox(TRUE)

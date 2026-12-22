@@ -111,6 +111,6 @@
 	TEST_ASSERT_EQUAL(V.dir, turn(before, 270), "an unbolted one turns clockwise")
 
 /// The vendor turns clockwise for the actor (its menu entry).
-/proc/p2v_rotate(mob/actor, obj/machinery/vending/V)
+/proc/p2v_rotate(mob/actor, obj/machinery/vending/V) as null
 	test_menu(actor, V, "rotatable.clockwise")
 	test_time(1 SECOND)

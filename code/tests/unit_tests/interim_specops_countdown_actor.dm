@@ -1,13 +1,13 @@
 /datum/interim_specops_actor_witness
 	var/calls = 0
 	var/mob/user
-	var/announcer_ref
+	var/announcer_ref //: text|null
 	var/owned_at_callback = FALSE
 
 /obj/item/radio/intercom/interim_actor_probe
 	var/datum/interim_specops_actor_witness/witness
 
-/proc/interim_specops_actor_arrived(obj/item/radio/intercom/interim_actor_probe/announcer, mob/user)
+/proc/interim_specops_actor_arrived(obj/item/radio/intercom/interim_actor_probe/announcer, mob/user) as null
 	var/datum/interim_specops_actor_witness/witness = announcer.witness
 	witness.calls++
 	rel_set(witness, nameof(witness.user), user)
@@ -21,14 +21,14 @@
 	var/mob/user
 
 /// The click the test sends: the body runs as the clicking actor.
-/obj/interim_specops_countdown_click/proc/probe_clicked(datum/act/input/A)
+/obj/interim_specops_countdown_click/proc/probe_clicked(datum/act/input/A) as num
 	specops_countdown(list(), announcer, GLOBAL_PROC_REF(interim_specops_actor_arrived), user)
 	return TRUE
 
 /datum/unit_test/engine/interim_specops_actor
 	abstract_type = /datum/unit_test/engine/interim_specops_actor
 
-/datum/unit_test/engine/interim_specops_actor/proc/prepare_refusal()
+/datum/unit_test/engine/interim_specops_actor/proc/prepare_refusal() as /obj/machinery/computer/specops_shuttle
 	set_global("specops_shuttle_moving_to_station", 0)
 	set_global("specops_shuttle_moving_to_centcom", 0)
 	set_global("specops_shuttle_at_station", 0)
@@ -39,7 +39,7 @@
 	TEST_ASSERT(!specops_can_move(), "the actual registered console's real reset deadline refuses shuttle movement")
 	return console
 
-/datum/unit_test/engine/interim_specops_actor/countdown/run_engine(list/made)
+/datum/unit_test/engine/interim_specops_actor/countdown/run_engine(list/made /*: list(/datum) */)
 	var/obj/machinery/computer/specops_shuttle/console = prepare_refusal()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/mob/living/carbon/human/bystander = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
@@ -75,7 +75,7 @@
 	TEST_ASSERT_EQUAL(GLOB.specops_shuttle_moving_to_station, 0, "the actual blocked callback preserves existing moving-state cleanup")
 	TEST_ASSERT_EQUAL(GLOB.specops_shuttle_moving_to_centcom, 0, "the actual blocked callback clears both existing moving flags")
 
-/datum/unit_test/engine/interim_specops_actor/deleted_actor/run_engine(list/made)
+/datum/unit_test/engine/interim_specops_actor/deleted_actor/run_engine(list/made /*: list(/datum) */)
 	var/obj/machinery/computer/specops_shuttle/console = prepare_refusal()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/datum/interim_specops_actor_witness/witness = allocate(/datum/interim_specops_actor_witness)

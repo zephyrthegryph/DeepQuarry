@@ -17,31 +17,31 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/centry)
 	/// A /datum/entry, or a /datum/capability definition.
 	var/datum/item
 	/// "file:line" of the CAPABILITIES list that declared it.
-	var/origin
+	var/origin as text|null
 	/// The key of the capability whose definition brought this entry, or null for a type's own entry.
-	var/owner
+	var/owner //: path|text|null
 	/// The enclosing when() entries, outermost first, or null.
-	var/list/whens
+	var/list/whens //: list(/datum/entry)
 	/// The key extend/configure/without address it by: its own key =, namespaced by the capability for an op.
-	var/eff_key
+	var/eff_key //: path|text|null
 
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 /// One type's compiled table. Read-only after build: never write one (its memos, entries_by_kind and static_built, fill themselves).
 /datum/type_table
-	var/owner_type
+	var/owner_type //: path|null
 	/// owner_type of the table this one was compiled on (null: compiled on nothing). table_build_chain() reuses a cached block table only on
 	/// that same parent, so a chain walked wrongly can never hand a later lookup a block compiled on the wrong ancestors.
-	var/parent_owner_type
+	var/parent_owner_type //: path|null
 	/// /datum/centry in effective order.
-	var/list/items
+	var/list/items //: list(/datum/centry)
 	/// capability key -> the definition (type-level capabilities only).
-	var/list/caps
+	var/list/datum/capability/caps
 	/// The reports made while building it.
-	var/list/errors
+	var/list/errors //: list(text)
 	/// "kind|key" -> the centry a later declaration of the same key replaces in place (table_add_item()). Copied from the parent table.
-	var/list/keyed
+	var/list/keyed //: list(text = /datum/centry)
 	/// var names of the rel_grants() entries (relation-scoped grants), or null.
-	var/list/rel_grant_vars
+	var/list/rel_grant_vars //: list(text)
 	/// TRUE when the type declares a while_slotted() entry: the ledger asks before it spends anything on a slot move (scopes.dm).
 	var/has_slotted = FALSE as num
 	/// TRUE when the type declares a type-level entry of a condition-scoped kind (cond_scope.dm).
@@ -49,38 +49,38 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/type_table)
 	/// ENGINE_HOOK_*: the lifecycle work an instance of the type needs.
 	var/hook_flags = 0 as num
 	/// compiled_entries()' cache: kind -> its centries, valid for `entries_items` (the items list it was built from) at `entries_items_len`.
-	var/list/entries_by_kind
-	var/list/entries_items
+	var/list/entries_by_kind //: list(text = list(/datum/centry))
+	var/list/entries_items //: list(/datum/centry)
 	var/entries_items_len = 0 as num
 	/// A static table's (static_entries.dm): static kind -> what its engine made of the table's entry of that kind (static_built_of()), FALSE
 	/// for nothing; filled the first time a type of the table asks.
-	var/list/static_built
+	var/list/static_built //: list(text = /datum|num)
 
 /// block type -> /datum/type_table. A static, not a GLOB list: global datums are made while the globals are still being built, and their
 /// declarations (a rel_add(..., key) in a global's New()) must already be readable. The table builds lazily on the first lookup.
-/proc/type_blocks_cache() as /list
+/proc/type_blocks_cache() as /list /*returns: list(path = /datum/type_table)*/
 	var/static/list/cache = list() // ALLOW(cache,sys_static_getter): a mutable static, not a GLOB list, because the declaration tables are built while the globals are still being made
 	return cache
 
 /// instance type -> /datum/type_table (see type_blocks_cache()). A real global, not a GLOB list, for the same reason: tables are built while the
 /// globals are still being made. Hot readers index it directly (`type_table_store?[T.type]`: null before the first table is built, a list
 /// index instead of a proc call; table_of() runs ~2.6 M times in a Southern Cross boot); everything else asks type_table_cache().
-GLOBAL_REAL_VAR(list/type_table_store)
+GLOBAL_REAL_VAR(list/type_table_store) //: list(path = /datum/type_table)
 
-/proc/type_table_cache() as /list
+/proc/type_table_cache() as /list /*returns: list(path = /datum/type_table)*/
 	if(!type_table_store)
 		type_table_store = list()
 	return type_table_store
 
-GLOBAL_VAR(declare_report_capture)
+GLOBAL_VAR(declare_report_capture) //: list(text)|null
 
 /// Reports a declaration error. A test that expects them sets GLOB.declare_report_capture to a list and reads it after.
-/proc/declare_report(message)
-	var/list/capture = GLOB.declare_report_capture
+/proc/declare_report(message as text) as null
+	var/list/capture /*: list(text) */ = GLOB.declare_report_capture
 	if(islist(capture))
 		capture += message
 		return
-	var/static/list/reported = list()
+	var/static/list/reported /*: list(text = num) */ = list()
 	if(reported[message])
 		return
 	reported[message] = TRUE
@@ -91,10 +91,10 @@ GLOBAL_VAR(declare_report_capture)
 	stack_trace("DECLARE: [message]")
 
 /// Every declaration error reported in this world, in order (declare_report()). A real global: tables are built while the globals are made.
-GLOBAL_REAL_VAR(list/declare_reports_made)
+GLOBAL_REAL_VAR(list/declare_reports_made) //: list(text = num)
 
 /// The base proc CAPABILITIES overrides: appends this type's entry block (parents first through ..()).
-/datum/proc/declared_entries(list/into)
+/datum/proc/declared_entries(list/into /*: list(/datum/entry) */) as null
 	SHOULD_CALL_PARENT(FALSE)
 	SHOULD_NOT_SLEEP(TRUE)
 	return
@@ -121,13 +121,13 @@ GLOBAL_REAL_VAR(list/declare_reports_made)
 /// Each block is a proc its type defines (generated `declared_block_<type>()`, by typed path in declared_entries_procs()): text2path() of
 /// "/T/proc/declared_entries" names only the base /datum definition for an override, which built and cached every table empty. A chain that brings no block for a type that has one is not
 /// cached: it is reported, and the empty result returned uncached so table_of() later builds the real table from an instance.
-/proc/table_of_type(type) as /datum/type_table
+/proc/table_of_type(type /*: path */, rebuild = FALSE as num) as /datum/type_table
 	if(!ispath(type))
 		return null
 	var/datum/type_table/T = type_table_cache()[type]
 	if(T)
 		return T
-	if(!declare_tables_baking())
+	if(!rebuild && !declare_tables_baking())
 		// A world reads its tables from the declaration bake (baked_tables.dm); only the bake world builds them.
 		for(var/at = type; at; at = type_parent_of(at))
 			if(declared_entries_procs()[at])
@@ -144,7 +144,7 @@ GLOBAL_REAL_VAR(list/declare_reports_made)
 			declarer ||= at
 	if(!length(block_procs))
 		return null
-	var/list/chain = list(new /datum/entry/skip_built)
+	var/list/chain /*: list(/datum/entry/skip_built) */ = list(new /datum/entry/skip_built)
 	for(var/block_proc in block_procs)
 		try
 			call(block_proc)(chain)
@@ -160,17 +160,17 @@ GLOBAL_REAL_VAR(list/declare_reports_made)
 	return table_build_chain(type, chain)
 
 /// The table of D's type: read from the declaration bake (baked_tables.dm). Only the bake world, which writes that bake, builds one here.
-/proc/table_build(datum/D)
+/proc/table_build(datum/D) as /datum/type_table
 	if(!declare_tables_baking())
 		return table_read(D.type)
 	BOOT_PHASE_BEGIN(bp_chain)
-	var/list/chain = list(new /datum/entry/skip_built)
+	var/list/chain /*: list(/datum/entry/skip_built) */ = list(new /datum/entry/skip_built)
 	D.declared_entries(chain)
 	BOOT_PHASE_END(bp_chain, "table_build: declared_entries chain", D)
 	return table_build_chain(D.type, chain)
 
 /// The table of `type` from its declared_entries() chain: each block not yet compiled is compiled on its parent's table, in order.
-/proc/table_build_chain(type, list/chain)
+/proc/table_build_chain(type /*: path */, list/chain /*: list(/datum/entry/skip_built) */) as /datum/type_table
 	var/list/blocks = table_split_blocks(chain)
 	var/datum/type_table/T = null
 	// Set once a cached block table turns out to have been compiled on other ancestors than this chain's: every later block of the chain is
@@ -207,7 +207,7 @@ GLOBAL_REAL_VAR(list/declare_reports_made)
 /// The entries of `block_type`'s own CAPABILITIES block. A chain collected with the skip_built marker carries none for a block that was already
 /// cached (`chain_entries` empty), so they are read again from the generated block proc, called without an instance as table_of_type() does.
 PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it only appends declaration entries, reading no instance var
-/proc/table_block_entries(block_type, list/chain_entries)
+/proc/table_block_entries(block_type /*: path */, list/chain_entries) as /list /*returns: list(/datum/entry)*/
 	if(length(chain_entries))
 		return chain_entries
 	var/block_proc = declared_entries_procs()[block_type]
@@ -227,11 +227,11 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 /datum/entry/skip_built
 	kind = "skip_built"
 
-/proc/declare_block_skipped(list/into, block_type)
+/proc/declare_block_skipped(list/into /*: list(/datum/entry) */, block_type /*: path */) as num
 	return length(into) && istype(into[1], /datum/entry/skip_built) && !isnull(type_blocks_cache()[block_type])
 
 /// A declared_entries() chain split at its blocks: list(list(block, entries), ...) in order.
-/proc/table_split_blocks(list/chain)
+/proc/table_split_blocks(list/chain) as /list /*returns: list(tuple(/datum/entry/block, list(/datum/entry)))*/
 	. = list()
 	var/list/current = null
 	for(var/entry in chain)
@@ -243,7 +243,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 /// A table from `parent` (null: empty) plus `entries`, all declared at `origin` (or, when the list carries entry_line() markers and `file` is
 /// given, each at file:line of its own marker). Builds, applies, validates.
-/proc/table_compile(type, datum/type_table/parent, list/entries, origin, file = null) as /datum/type_table
+/proc/table_compile(type /*: path */, datum/type_table/parent, list/entries, origin as text, file = null as text) as /datum/type_table
 	var/datum/type_table/T = new
 	T.owner_type = type
 	T.parent_owner_type = parent?.owner_type
@@ -319,13 +319,13 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 
 /// Reports an error on `T` and through declare_report().
-/proc/table_error(datum/type_table/T, origin, rule, message, hint)
+/proc/table_error(datum/type_table/T, origin as text, rule as text, message as text, hint as text) as null
 	var/text = "[origin || "?"]: [rule] [T.owner_type]: [message][hint ? " -- [hint]" : ""]"
 	LAZYADD(T.errors, text)
 	declare_report(text)
 
 /// Applies one declared item to the table being built.
-/proc/table_apply(datum/type_table/T, item, origin, owner, list/whens)
+/proc/table_apply(datum/type_table/T, item, origin as text, owner /*: path|text */, list/whens) as null
 	if(istype(item, /datum/capability))
 		table_add_capability(T, item, origin, owner, whens)
 		return
@@ -364,7 +364,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 /// replaces that entry at its position; a new key appends. So a subtype's re-declaration of its parent's op keeps the parent's place in the
 /// menu and the click order, and a later entry of the same block replaces an earlier one the same way. Every consumer (the op index, the
 /// lifeform plan, the relation tables) reads the items once each and never sees two entries of one key.
-/proc/table_add_item(datum/type_table/T, datum/item, origin, owner, list/whens, eff_key)
+/proc/table_add_item(datum/type_table/T, datum/item, origin as text, owner /*: path|text */, list/whens, eff_key /*: path|text */) as /datum/centry
 	var/datum/centry/C = new
 	C.item = item // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	C.origin = origin
@@ -379,15 +379,15 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		if(at)
 			T.items[at] = C // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 			return C
-	T.items += C // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
+	LAZYADD(T.items, C) // ALLOW(ownership): an engine record owned by its own end path (a flyweight, or a record the framework tears down)
 	return C
 
 /// The replacement key of an item (see table_add_item()), or null for an item that accumulates (extend, on_change, every, ...). A relation is
 /// keyed by its var, whatever its kind (table_add_relation() checks the kinds agree); an op by its effective key; a lifecycle form by its key.
-/proc/table_keyed_kind(datum/item, eff_key)
-	var/datum/entry/E = item
-	if(!istype(E))
+/proc/table_keyed_kind(datum/item, eff_key /*: path|text */) as text
+	if(!istype(item, /datum/entry))
 		return null
+	var/datum/entry/E = item
 	switch(E.kind)
 		if(ENTRY_REF_ONE, ENTRY_REF_MANY, ENTRY_OWNS_ONE, ENTRY_OWNS_MANY)
 			return "relation|[E.args["var"]]"
@@ -397,10 +397,10 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		return null
 	return "lifeform|[E.key]"
 
-/proc/declare_rule(rule)
+/proc/declare_rule(rule as text) as text
 	return "\[[rule]]"
 
-/proc/table_add_capability(datum/type_table/T, datum/capability/def, origin, owner, list/whens)
+/proc/table_add_capability(datum/type_table/T, datum/capability/def, origin as text, owner /*: path|text */, list/whens) as null
 	var/key = def.key
 	var/datum/capability/known = T.caps[key]
 	if(known)
@@ -418,7 +418,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		table_apply_child(T, child, origin, def, whens)
 
 /// An entry a capability's definition brings: kept with its owner, ops namespaced by the capability.
-/proc/table_apply_child(datum/type_table/T, child, origin, datum/capability/owner_def, list/whens)
+/proc/table_apply_child(datum/type_table/T, child, origin as text, datum/capability/owner_def, list/whens) as null
 	if(istype(child, /datum/entry))
 		var/datum/entry/E = child
 		if(E.kind == ENTRY_WHEN)
@@ -439,14 +439,14 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 /// The namespaced key of an op a capability brings: "cover.open", "cover.hatch.open", "cell_bay.cell.insert". A selector at its
 /// default value adds nothing.
-/proc/cap_op_key(datum/capability/def, op_key)
+/proc/cap_op_key(datum/capability/def, op_key /*: path|text */) as text
 	var/datum/capability_info/info = def.cap_id ? capability_info(def.cap_id) : null
 	var/prefix = info?.name || "[def.cap_id]"
 	if(def.selector && !cap_selector_is_default(def, info))
 		return "[prefix].[def.selector].[op_key]"
 	return "[prefix].[op_key]"
 
-/proc/cap_selector_is_default(datum/capability/def, datum/capability_info/info)
+/proc/cap_selector_is_default(datum/capability/def, datum/capability_info/info) as num
 	if(!info?.key_param)
 		return TRUE
 	var/default_value = null
@@ -454,14 +454,14 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		default_value = def.initial_var_by_name(info.key_param)
 	return isnull(default_value) ? FALSE : "[default_value]" == def.selector
 
-/proc/table_find_cap_centry(datum/type_table/T, datum/capability/def)
+/proc/table_find_cap_centry(datum/type_table/T, datum/capability/def) as /datum/centry
 	for(var/datum/centry/C as anything in T.items)
 		if(C.item == def)
 			return C
 	return null
 
 /// A relation entry: replaces an earlier one for the same var of the same kind family; a different kind for a var is an error.
-/proc/table_add_relation(datum/type_table/T, datum/entry/E, origin, owner, list/whens)
+/proc/table_add_relation(datum/type_table/T, datum/entry/E, origin as text, owner /*: path|text */, list/whens) as null
 	var/var_name = E.args["var"]
 	var/datum/centry/old = T.keyed?["relation|[var_name]"]
 	var/datum/entry/OE = old?.item
@@ -477,7 +477,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 /// Does an extend()/without() target name something the table has? Text: an entry key. A number: a capability id the table has, or a tag. A
 /// path: an action type. A list of keys (extend(list("a", "b"), ...)): every one of them.
-/proc/table_resolves(datum/type_table/T, target)
+/proc/table_resolves(datum/type_table/T, target) as num
 	if(islist(target))
 		for(var/one in target)
 			if(!table_resolves(T, one))
@@ -498,27 +498,27 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 			return TRUE
 	return FALSE
 
-/proc/table_apply_extend(datum/type_table/T, datum/entry/E, origin, owner, list/whens)
+/proc/table_apply_extend(datum/type_table/T, datum/entry/E, origin as text, owner /*: path|text */, list/whens) as null
 	var/target = E.args["target"]
 	if(!table_resolves(T, target))
 		table_error(T, origin, declare_rule(RULE_UNKNOWN_KEY), "extend([islist(target) ? "list([jointext(target, ", ")])" : target]) names a key nothing in the table has", "spell an op key as the declaration does (\"cover.open\"), or use CAP_X, TAG_X or an action type")
 		return
 	table_add_item(T, E, origin, owner, whens, null)
 
-/proc/table_cap_defs(datum/type_table/T, cap_id, selector)
+/proc/table_cap_defs(datum/type_table/T, cap_id as num, selector as text) as /list /*returns: list(/datum/capability)*/
 	. = list()
 	for(var/key in T.caps)
 		var/datum/capability/def = T.caps[key]
 		if(def.cap_id == cap_id && (isnull(selector) || def.selector == selector))
 			. += def
 
-/proc/table_apply_configure(datum/type_table/T, datum/entry/E, origin)
+/proc/table_apply_configure(datum/type_table/T, datum/entry/E, origin as text) as null
 	var/datum/capability/change_call = E.args["def"]
 	var/variant = E.args["variant"]
 	if(!istype(change_call) || !change_call.cap_id)
 		table_error(T, origin, declare_rule(RULE_CONFIGURE), "configure() takes a capability constructor change_call, got [change_call]", "configure(e1_widget(\"a\", power = 9))")
 		return
-	var/list/defs = table_cap_defs(T, change_call.cap_id, change_call.selector)
+	var/list/defs /*: list(/datum/capability) */ = table_cap_defs(T, change_call.cap_id, change_call.selector)
 	if(!length(defs) && isnull(change_call.selector))
 		defs = table_cap_defs(T, change_call.cap_id, null)
 	if(!length(defs))
@@ -533,88 +533,76 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		var/datum/capability_info/info = capability_info(old.cap_id)
 		if(info?.key_param)
 			changes -= info.key_param // the selector names which one; it is not a change
-	var/datum/capability/replacement = cap_reconfigured(old, changes, variant)
+	var/datum/capability/replacement = cap_reconfigured(old, changes, variant, E.args["reset"])
 	if(replacement == old)
 		return
-	// Re-expand in place: the definition's centry and the entries it brought are replaced by the new definition's.
-	var/at = 0
-	for(var/i in 1 to length(T.items))
-		var/datum/centry/C = T.items[i]
-		if(C.item == old)
-			at = i
-			break
-	var/datum/centry/old_cap_centry = T.items[at]
-	var/list/keep = list()
-	for(var/datum/centry/C as anything in T.items)
-		if(C.owner == old.key && C != old_cap_centry)
-			continue
-		keep += C
-	// Rebuild a scratch table to take the new definition's entries in the right place.
-	var/datum/type_table/scratch = new
-	scratch.owner_type = T.owner_type
-	scratch.items = list()
-	scratch.caps = list()
-	table_add_capability(scratch, replacement, old_cap_centry.origin, old_cap_centry.owner, old_cap_centry.whens)
-	var/list/result = list()
-	for(var/datum/centry/C as anything in keep)
-		if(C == old_cap_centry)
-			result += scratch.items
-		else
-			result += C
-	T.items = result
-	T.caps -= old.key
-	T.caps[replacement.key] = replacement
+	// Expand against the surviving table so nested definitions participate in
+	// the normal deduplication, conflict checks and keyed replacement rules.
+	var/datum/centry/root = table_find_cap_centry(T, old)
+	var/at = table_remove_entries(T, list(root))
+	var/start = length(T.items) + 1
+	table_add_capability(T, replacement, root.origin, root.owner, root.whens)
+	if(at < start && start <= length(T.items))
+		T.items = T.items.Copy(1, at) + T.items.Copy(start) + T.items.Copy(at, start)
 
-/proc/table_apply_without(datum/type_table/T, datum/entry/E, origin)
+/proc/table_apply_without(datum/type_table/T, datum/entry/E, origin as text) as null
 	var/target = E.args["target"]
 	var/selector = E.args["selector"]
-	var/removed = FALSE
-	var/list/keep = list()
-	var/list/dropped_caps = list()
+	var/list/removed /*: list(/datum/centry) */ = list()
 	for(var/datum/centry/C as anything in T.items)
-		var/drop = FALSE
 		if(isnum(target))
 			var/datum/capability/def = C.item
 			if(istype(def) && def.cap_id == target && (isnull(selector) || def.selector == selector))
-				drop = TRUE
-				dropped_caps += def.key
+				removed += C
 		else if(C.eff_key == target)
-			drop = TRUE
-			var/datum/capability/def2 = C.item
-			if(istype(def2))
-				dropped_caps += def2.key
-		if(drop)
-			removed = TRUE
-		else
-			keep += C
-	if(!removed)
+			removed += C
+	if(!length(removed))
 		table_error(T, origin, declare_rule(RULE_WITHOUT), "without([target]) names nothing the type has", "the key must exist in an ancestor's list, or be the CAP id of a capability it declares")
 		return
-	// What a dropped capability brought goes with it, and so does a capability it brought (a bundle's nested one) with everything that one brought.
-	var/list/pool = keep
-	var/stable = FALSE
-	while(!stable)
-		stable = TRUE
-		var/list/next = list()
-		for(var/datum/centry/C as anything in pool)
-			if(C.owner && (C.owner in dropped_caps))
-				var/datum/capability/brought = C.item
-				if(istype(brought) && !(brought.key in dropped_caps))
-					dropped_caps += brought.key
-					stable = FALSE
-				continue
-			next += C
-		pool = next
-	T.items = pool
+	table_remove_entries(T, removed)
+
+/// Both configure and without remove the entire owned expansion. A keyed
+/// override can precede its owner, so find all child definitions first.
+/// Return the first named entry's position among the surviving entries.
+/proc/table_remove_entries(datum/type_table/T, list/removed /*: list(/datum/centry) */) as num
+	var/list/dropped_caps /*: list(path|text) */ = list()
+	for(var/datum/centry/C as anything in removed)
+		var/datum/table_item = C.item
+		if(istype(table_item, /datum/capability))
+			var/datum/capability/def = table_item
+			dropped_caps += def.key
+	var/previous = 0
+	while(previous < length(dropped_caps))
+		previous = length(dropped_caps)
+		for(var/datum/centry/C as anything in T.items)
+			if(C.owner && (C.owner in dropped_caps) && istype(C.item, /datum/capability))
+				var/datum/capability/child = C.item
+				dropped_caps |= child.key
 	for(var/key in dropped_caps)
-		T.caps -= key
+		if(T.caps)
+			T.caps -= key
+	var/list/keep /*: list(/datum/centry) */ = list()
+	for(var/datum/centry/C as anything in T.items)
+		if(C == removed[1])
+			. = length(keep) + 1
+		if((C in removed) || (C.owner && (C.owner in dropped_caps)))
+			var/slot_key = table_keyed_kind(C.item, C.eff_key)
+			if(slot_key && T.keyed?[slot_key] == C)
+				LAZYREMOVE(T.keyed, slot_key)
+			continue
+		keep += C
+	T.items = keep
 
 /// The checks that need the whole table: a placed state-graph stage with several paths needs via =, and so on (graph.dm).
-/proc/table_validate(datum/type_table/T, datum/type_table/parent = null)
+/proc/table_validate(datum/type_table/T, datum/type_table/parent = null) as null
 	for(var/datum/centry/C as anything in T.items)
-		var/datum/capability/def = C.item
-		if(istype(def))
+		var/datum/table_item = C.item
+		if(istype(table_item, /datum/capability))
+			var/datum/capability/def = table_item
 			def.validate_in(T, C.origin)
+			var/refusal = def.composition_error(T, null, null)
+			if(refusal)
+				table_error(T, C.origin, declare_rule(RULE_CAP_CONFLICT), refusal, "check the final composed capability set")
 	BOOT_PHASE_BEGIN(bp_op)
 	op_validate_table(T, parent)
 	BOOT_PHASE_END(bp_op, "table_validate: op_validate_table", null)
@@ -622,7 +610,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 	input_validate_table(T, parent)
 
 /// Is `name` a proc (or verb) of `type` or of one of its ancestors? Read from the type tree, without an instance.
-/proc/type_has_proc(type, name)
+/proc/type_has_proc(type /*: path */, name as text) as num
 	var/t = type
 	while(t)
 		if(path_text_exists("[t]/proc/[name]") || path_text_exists("[t]/verb/[name]"))
@@ -632,7 +620,7 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 
 /// A text handler of an input entry (click_on(), drag_onto(), ...) names a proc of the type or, failing that, an op key: input_dispatch() runs an op
 /// for a name with no proc. A name that is neither (a typo, a renamed proc) would silently do nothing at click time, so it is a build error here.
-/proc/input_validate_table(datum/type_table/T, datum/type_table/parent = null)
+/proc/input_validate_table(datum/type_table/T, datum/type_table/parent = null) as null
 	if(!ispath(T.owner_type))
 		return
 	var/datum/op_index/index = null
@@ -648,19 +636,19 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		table_error(T, C.origin, declare_rule(RULE_INPUT_HANDLER), "[E.args["input"]] names \"[handler]\", which is neither a proc of the type nor one of its op keys", "name the handler with PROC_REF(x), or give it the key of an op the type declares")
 
 /// Table-level checks a capability definition makes of its own params (a construction graph's start and via).
-/datum/capability/proc/validate_in(datum/type_table/T, origin)
+/datum/capability/proc/validate_in(datum/type_table/T, origin as text) as null
 	return
 
 /// The items of one kind (a /datum/entry kind, or ENTRY_CAPABILITY for definitions) in effective order. A fresh list.
-/proc/compiled_entries(datum/type_table/T, kind)
+/proc/compiled_entries(datum/type_table/T, kind as text) /*returns: list(/datum/centry)*/
 	// Read on every timer fire, wake and refresh of a holder (every(), modes, slots): the filtered list is kept on the table per kind. A table's items
 	// only change while it is built (a new list, or appended to), so the cache is valid while `items` is the same list with the same length.
-	var/list/items = T.items
+	var/list/items /*: list(/datum/centry) */ = T.items
 	if(T.entries_items != items || T.entries_items_len != length(items))
 		T.entries_items = items
 		T.entries_items_len = length(items)
 		T.entries_by_kind = list()
-	var/list/cached = T.entries_by_kind[kind]
+	var/list/cached /*: list(/datum/centry) */ = T.entries_by_kind[kind]
 	if(cached)
 		return cached.Copy()
 	cached = list()
@@ -669,20 +657,22 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 			if(istype(C.item, /datum/capability))
 				cached += C
 		else
-			var/datum/entry/E = C.item
-			if(istype(E) && E.kind == kind)
-				cached += C
+			var/datum/table_item = C.item
+			if(istype(table_item, /datum/entry))
+				var/datum/entry/E = table_item
+				if(E.kind == kind)
+					cached += C
 	T.entries_by_kind[kind] = cached
 	return cached.Copy()
 
 /// The table's dump: one line per item, "kind key (args) @ origin", children indented by their when() depth. explain_type() returns it.
-/proc/table_dump(datum/type_table/T)
-	var/list/lines = list("[T.owner_type]")
+/proc/table_dump(datum/type_table/T) as text
+	var/list/lines /*: list(null|text) */ = list("[T.owner_type]")
 	for(var/datum/centry/C as anything in T.items)
 		lines += table_dump_line(T, C)
 	return jointext(lines, "\n")
 
-/proc/table_dump_line(datum/type_table/T, datum/centry/C)
+/proc/table_dump_line(datum/type_table/T, datum/centry/C) as text
 	var/indent = "  "
 	for(var/i in 1 to length(C.whens))
 		indent += "  "
@@ -703,12 +693,12 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 	return "[indent][body][when_text][owner_text] @ [C.origin]"
 
 /// What a capability is called in a dump: its constructor's name, or its key for a legacy one.
-/proc/capability_label(datum/capability/def)
+/proc/capability_label(datum/capability/def) as text
 	var/datum/capability_info/info = def.cap_id ? capability_info(def.cap_id) : null
 	return info?.name || (def.cap_id ? "CAP [def.cap_id]" : "[def.key]")
 
-/proc/entry_args_text(datum/entry/E)
-	var/list/parts = list()
+/proc/entry_args_text(datum/entry/E) as text
+	var/list/parts /*: list(null|text) */ = list()
 	for(var/name in E.args)
 		var/value = E.args[name]
 		if(isnull(value) || value == FALSE)
@@ -722,3 +712,47 @@ PROC_SUMMARY(/proc/table_block_entries) // call() of a generated block proc: it 
 		else
 			parts += istype(CE) ? CE.kind : "[child]"
 	return jointext(parts, ", ")
+
+/// RustyDream calls this between ticks after rebinding method IDs. Rebuild
+/// only the changed declaration subtree, including unloaded descendants so
+/// a later table_read cannot revive the pre-edit bake. Never rerun setup.
+/proc/refresh_live_declarations(root /*: path|null */, refresh_calls as num, refresh_reads as num) as num
+	if(refresh_calls)
+		callable_procs(null, TRUE)
+		callable_paths(null, TRUE)
+	if(refresh_reads && !plan_reader_keys_build())
+		return FALSE
+	if(!root)
+		return TRUE
+	var/list/tables = type_table_cache()
+	var/list/blocks = type_blocks_cache()
+	var/list/affected = typesof(root)
+	var/list/declarations /*: list(path = path) */ = declared_entries_procs(TRUE)
+	var/list/old_tables = list()
+	var/list/old_blocks = list()
+	for(var/subtype in affected)
+		old_tables[subtype] = tables[subtype]
+		old_blocks[subtype] = blocks[subtype]
+		tables[subtype] = null
+		blocks[subtype] = null
+	var/success = TRUE
+	try
+		for(var/subtype in affected)
+			// Plain data types legitimately have no capability block. A null
+			// table is an error only when the type inherits a declaration.
+			var/declaring = subtype
+			while(declaring && !declarations[declaring])
+				declaring = type_parent_of(declaring)
+			if(declaring && !table_of_type(subtype, TRUE))
+				success = FALSE
+				break
+	catch(var/exception/E)
+		log_world("Live declaration refresh failed on [root]: [E]")
+		success = FALSE
+	for(var/subtype in affected)
+		if(!success)
+			tables[subtype] = old_tables[subtype]
+			blocks[subtype] = old_blocks[subtype]
+		else if(lifeform_plans)
+			lifeform_plans[subtype] = null
+	return success

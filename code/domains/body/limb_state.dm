@@ -13,34 +13,41 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 
 /// Why the right and left hands cannot be used (text), or null: kept by limb_refresh(), read by the hand HUD's draw.
 /mob/living/carbon/human
-	var/hand_off_r
-	var/hand_off_l
+	var/hand_off_r as text|null
+	var/hand_off_l as text|null
 
 /// The limb checks' entries, for the human's CAPABILITIES block: `active` is STAT_LIMB_TROUBLE.
-/proc/limb_clock(active)
+/proc/limb_clock(active as num) as /datum/entry
 	return every(LIFE_CYCLE, then(TYPE_PROC_REF(/mob/living/carbon/human, limb_step)), when = active)
 
+/datum/body/humanoid
+	/// While a fresh skeleton is being assembled only the final stance and hand restrictions matter.
+	var/assembling_limbs = FALSE as num
+
 /// The humanoid body's organs changed: the limbs' derived state follows.
-/datum/body/humanoid/invalidate(domains)
+/datum/body/humanoid/invalidate(domains as num)
 	..()
 	var/mob/living/carbon/human/H = owner
 	if(!istype(H))
 		return
-	if(domains & BODY_DIRTY_ORGANS)
+	if((domains & BODY_DIRTY_ORGANS) && !assembling_limbs)
 		H.limb_refresh()
 	// Deferred: asking the organs (factors, loads) here would consume the dirt this call just set.
 	if(domains & (BODY_DIRTY_ORGANS | BODY_DIRTY_CHEMS))
-		after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
-	after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, pain_refresh), key = "pain_refresh")
+		if(!after_pending(H, "organs_refresh"))
+			after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
+	if(!after_pending(H, "pain_refresh"))
+		after(H, 0, TYPE_PROC_REF(/mob/living/carbon/human, pain_refresh), key = "pain_refresh")
 
 /// A source's own factors() entry moved a stat: the organs' idleness reads the factors (organs_have_work()), so their work flag is looked at again, as it is
 /// when its organs or chemicals change (above).
 /mob/living/carbon/human/factors_held(list/moved)
 	..()
-	after(src, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
+	if(!after_pending(src, "organs_refresh"))
+		after(src, 0, TYPE_PROC_REF(/mob/living/carbon/human, organs_refresh), key = "organs_refresh")
 
 /// Recomputes the stance and raises or drops the limb checks.
-/mob/living/carbon/human/proc/limb_refresh()
+/mob/living/carbon/human/proc/limb_refresh() as null
 	if(QDELETED(src))
 		return
 	set_stance_damage(stance_from_limbs())
@@ -49,7 +56,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	set_hand_off_l(hand_off_reason(BP_L_HAND, BP_L_ARM))
 
 /// Why the hand at the end of `arm_tag` cannot be used (it is gone, dead, or broken and not splinted), or null while it works. The hand HUD greys on it.
-/mob/living/carbon/human/proc/hand_off_reason(hand_tag, arm_tag) as text
+/mob/living/carbon/human/proc/hand_off_reason(hand_tag as text, arm_tag as text) as text
 	for(var/limb_tag in list(hand_tag, arm_tag))
 		var/obj/item/organ/external/E = get_organ(limb_tag)
 		if(!E || E.is_stump())
@@ -92,7 +99,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	if(read_once(lastarea?.get_gravity() == FALSE) && thrust?.stabilization_on)
 		. -= 4
 
-/mob/living/carbon/human/proc/limb_step(datum/act/timer/A)
+/mob/living/carbon/human/proc/limb_step(datum/act/timer/A) as null
 	if(!is_alive())
 		limb_refresh()
 		return
@@ -102,7 +109,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 	limb_refresh()
 
 /// A poor stance may give way; a malfunctioning leg counts as missing when it acts up.
-/mob/living/carbon/human/proc/handle_stance()
+/mob/living/carbon/human/proc/handle_stance() as null
 	var/stance = stance_from_limbs()
 	var/limb_pain = FALSE
 	for(var/limb_tag in list(BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT))
@@ -125,7 +132,7 @@ STAT(/mob/living/carbon/human, limb_trouble, ANY)
 			status_at_least(STAT_WEAKENED, 5)
 
 /// Moving around on a broken bone that holds organs (ribs, pelvis, skull) hurts enough to stagger you.
-/mob/living/carbon/human/proc/broken_bone_jolt()
+/mob/living/carbon/human/proc/broken_bone_jolt() as null
 	if(lying || buckled_to() || stat || !can_feel_pain() || src.analgesia >= 50)
 		return
 	if(ELAPSED(src, l_move_time, CLOCK_WORLD) >= BODY_MOVING_WINDOW)

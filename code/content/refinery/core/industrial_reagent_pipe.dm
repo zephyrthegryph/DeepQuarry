@@ -28,13 +28,13 @@ CAPABILITIES(/obj/machinery/reagent_refinery/pipe)
 	if(anchored)
 		look.overlay(update_input_connection_overlays(look, "pipe_intakes"))
 
-/obj/machinery/reagent_refinery/pipe/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir, transfer_rate)
+/obj/machinery/reagent_refinery/pipe/handle_transfer(atom/origin_machine, datum/reagents/RT, source_forward_dir as num, transfer_rate as num)
 	// no back/forth, filters don't use just their forward, they send the side too!
 	if(dir == GLOB.reverse_dir[source_forward_dir])
 		return 0
 	. = ..(origin_machine, RT, source_forward_dir, transfer_rate)
 
-/obj/machinery/reagent_refinery/pipe/examine(mob/user, infix, suffix)
+/obj/machinery/reagent_refinery/pipe/examine(mob/user, infix as text, suffix as text)
 	. = ..()
 	. += "The meter shows [reagents.total_volume]u / [reagents.maximum_volume]u."
 	tutorial(REFINERY_TUTORIAL_SINGLEOUTPUT|REFINERY_TUTORIAL_NOPOWER, .)

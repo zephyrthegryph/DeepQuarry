@@ -15,7 +15,7 @@
 	cast_methods = CAST_MELEE
 	aspect = ASPECT_BIOMED
 
-/obj/item/spell/resurrect/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/resurrect/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(isliving(hit_atom))
 		var/mob/living/L = hit_atom
 		if(L == user)
@@ -49,7 +49,7 @@
 				H.mend(TREAT_BURN_CARE, 40)
 				after(src, 10 SECONDS, PROC_REF(resurrect_finish), with = list(H, user))
 
-/obj/item/spell/resurrect/proc/resurrect_finish(mob/living/carbon/human/H, mob/living/user)
+/obj/item/spell/resurrect/proc/resurrect_finish(mob/living/carbon/human/H, mob/living/user) as null
 	//Note that if whatever killed them in the first place wasn't fixed, they're likely to die again.
 	if(!QDELETED(H) && H.client && H.return_from_death("technomancer resurrection", src, REVIVE_IGNORE_WINDOW) == TRUE)
 		visible_message(span_danger("\The [H]'s eyes open!"), chat_type = MESSAGE_TYPE_INFO)

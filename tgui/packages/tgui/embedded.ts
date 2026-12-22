@@ -13,7 +13,7 @@ import {
   acceptSnapshot,
   cancelRecovery,
   commandResult,
-  installSnapshotAtom,
+  publishSnapshot,
   releaseCommands,
   type Snapshot,
 } from './events/snapshot';
@@ -89,7 +89,7 @@ export function applyEmbeddedMessage(
     )
       return;
     installChunkPublicPath(snapshot.config?.chunk_base_url);
-    store.set(installSnapshotAtom, snapshot);
+    publishSnapshot(store, snapshot);
   }
   for (const listener of backend.listeners) {
     listener(type, payload);

@@ -33,11 +33,11 @@ MSG_DEF_SELF(wall/repair_begins, "You start repairing the damage to %T%.")
 MSG_DEF_SELF(wall/repaired, "You finish repairing the damage to %T%.")
 
 /// A worker who can do wall work: dexterous and standing on a turf.
-/proc/wall_worker()
+/proc/wall_worker() as /datum/entry/part
 	return needs(req(TYPE_PROC_REF(/turf/simulated/wall, worker_dexterous), because = MSG(wall/clumsy)), req(TYPE_PROC_REF(/turf/simulated/wall, worker_standing), because = MSG(wall/inside)))
 
 /// The ops that take a wall apart, and the welder work above them.
-/proc/wall_construction()
+/proc/wall_construction() as /list /*returns: list(/datum/entry|null)*/
 	return list(
 		op("burn_rot", lit_welder(fuel = 0), when_proc(TYPE_PROC_REF(/turf/simulated/wall, has_rot)), wall_worker(), priority(OP_PRIORITY_DEFAULT + 3), label("Burn away the fungi"), wait(0), says(MSG(wall/burn_rot)), then(TYPE_PROC_REF(/turf/simulated/wall, burn_away_rot))),
 		op("light_thermite", lit_welder(fuel = 0), when_proc(TYPE_PROC_REF(/turf/simulated/wall, thermite_ready)), wall_worker(), hostile(), priority(OP_PRIORITY_DEFAULT + 2), label("Ignite the thermite"), wait(0), then(TYPE_PROC_REF(/turf/simulated/wall, light_thermite))),
@@ -64,55 +64,55 @@ MSG_DEF_SELF(wall/repaired, "You finish repairing the damage to %T%.")
 // ---- who may work, and in which state ----
 
 /// A worker who is dexterous.
-/turf/simulated/wall/proc/worker_dexterous(datum/act/op/A)
+/turf/simulated/wall/proc/worker_dexterous(datum/act/op/A) /*returns: path*/
 	var/mob/actor = A.actor
 	return actor.IsAdvancedToolUser() ? null : MSG(wall/clumsy)
 
 /// A worker who stands on a turf, not inside something.
-/turf/simulated/wall/proc/worker_standing(datum/act/op/A)
+/turf/simulated/wall/proc/worker_standing(datum/act/op/A) /*returns: path*/
 	var/mob/actor = A.actor
 	return isturf(actor.loc) ? null : MSG(wall/inside)
 
 /// No reinforcement layers are left to go through: a plain wall, or a reinforced one with no stage.
-/turf/simulated/wall/proc/is_plain(datum/act/A)
+/turf/simulated/wall/proc/is_plain(datum/act/A) as num
 	return read_once(!reinf_material || isnull(construction_stage))
 
 /// `construction_stage` is null or a step number that may be 0 (null == 0 is true in DM), so each stage asks for a number.
-/turf/simulated/wall/proc/at_stage(stage)
+/turf/simulated/wall/proc/at_stage(stage as num) as num
 	return read_once(reinf_material && !isnull(construction_stage) && construction_stage == stage)
 
-/turf/simulated/wall/proc/at_stage_6(datum/act/A)
+/turf/simulated/wall/proc/at_stage_6(datum/act/A) as num
 	return read_once(at_stage(6))
 
-/turf/simulated/wall/proc/at_stage_5(datum/act/A)
+/turf/simulated/wall/proc/at_stage_5(datum/act/A) as num
 	return read_once(at_stage(5))
 
-/turf/simulated/wall/proc/at_stage_4(datum/act/A)
+/turf/simulated/wall/proc/at_stage_4(datum/act/A) as num
 	return read_once(at_stage(4))
 
-/turf/simulated/wall/proc/at_stage_3(datum/act/A)
+/turf/simulated/wall/proc/at_stage_3(datum/act/A) as num
 	return read_once(at_stage(3))
 
-/turf/simulated/wall/proc/at_stage_2(datum/act/A)
+/turf/simulated/wall/proc/at_stage_2(datum/act/A) as num
 	return read_once(at_stage(2))
 
-/turf/simulated/wall/proc/at_stage_1(datum/act/A)
+/turf/simulated/wall/proc/at_stage_1(datum/act/A) as num
 	return read_once(at_stage(1))
 
-/turf/simulated/wall/proc/at_stage_0(datum/act/A)
+/turf/simulated/wall/proc/at_stage_0(datum/act/A) as num
 	return read_once(at_stage(0))
 
 // ---- a tool touching the wall ----
 
 /// A tool touching the wall: it radiates, and a hot tool heats it.
-/turf/simulated/wall/proc/touched_by_tool(obj/item/tool)
+/turf/simulated/wall/proc/touched_by_tool(obj/item/tool) as null
 	radiate()
 	var/heat = is_hot(tool)
 	if(heat)
 		burn(heat)
 
 /// A step begins: the actor's click cooldown, and the tool touches the wall.
-/turf/simulated/wall/proc/step_began(datum/act/op/A)
+/turf/simulated/wall/proc/step_began(datum/act/op/A) as null
 	var/mob/actor = A.actor
 	var/obj/item/held = A.held
 	actor.setClickCooldown(actor.get_attack_speed(held))
@@ -120,11 +120,11 @@ MSG_DEF_SELF(wall/repaired, "You finish repairing the damage to %T%.")
 		touched_by_tool(held)
 
 /// The first wait of a step starts.
-/turf/simulated/wall/proc/tool_started(datum/act/op/A)
+/turf/simulated/wall/proc/tool_started(datum/act/op/A) as null
 	step_began(A)
 
 /// The first wait of a step that something other than the welder does starts: its own sound too.
-/turf/simulated/wall/proc/alt_started(datum/act/op/A)
+/turf/simulated/wall/proc/alt_started(datum/act/op/A) as null
 	step_began(A)
 	var/obj/item/held = A.held
 	var/sound = sounds_of(held).use
@@ -138,138 +138,138 @@ MSG_DEF_SELF(wall/repaired, "You finish repairing the damage to %T%.")
 		playsound(src, sound, 100, TRUE)
 
 /// A step that has no wait: begun and done in one go.
-/turf/simulated/wall/proc/step_done(datum/act/op/A)
+/turf/simulated/wall/proc/step_done(datum/act/op/A) as null
 	step_began(A)
 
 /// A layer has gone: whoever is looking at the wall sees the new state.
-/turf/simulated/wall/proc/layer_done(datum/act/op/A)
+/turf/simulated/wall/proc/layer_done(datum/act/op/A) as null
 	var/mob/actor = A.actor
 	actor.update_examine_panel(src)
 
 // ---- a plain wall ----
 
 /// 60 deciseconds less the material's cut_delay.
-/turf/simulated/wall/proc/plain_cut_base()
+/turf/simulated/wall/proc/plain_cut_base() as num
 	return max(0, 60 - material.cut_delay)
 
 /// The welder's wait (the op scales it by the tool).
-/turf/simulated/wall/proc/plain_cut_time(datum/act/op/A)
+/turf/simulated/wall/proc/plain_cut_time(datum/act/op/A) as num
 	return plain_cut_base()
 
 /// An energy blade cuts in half the time (and its own toolspeed).
-/turf/simulated/wall/proc/plain_cut_time_blade(datum/act/op/A)
+/turf/simulated/wall/proc/plain_cut_time_blade(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return max(0, plain_cut_base() * 0.5 * tooling_of(held).speed)
 
 /// A pickaxe is as slow as the welder less its dig speed (and its own toolspeed).
-/turf/simulated/wall/proc/plain_cut_time_pickaxe(datum/act/op/A)
+/turf/simulated/wall/proc/plain_cut_time_pickaxe(datum/act/op/A) as num
 	var/obj/item/pickaxe/pick = A.held
 	return max(0, (plain_cut_base() - pick.digspeed) * tooling_of(pick).speed)
 
 /// The pickaxe's own drilling verb.
-/turf/simulated/wall/proc/pickaxe_begins(datum/act/op/A)
+/turf/simulated/wall/proc/pickaxe_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/pickaxe/pick = A.held
 	return msg_text("You begin [istype(pick) ? pick.drill_verb : "digging"] through the outer plating.")
 
 /// The wall comes open.
-/turf/simulated/wall/proc/plain_cut(datum/act/op/A)
+/turf/simulated/wall/proc/plain_cut(datum/act/op/A) as num
 	dismantle_wall()
 	return OP_OK
 
 // ---- a reinforced wall ----
 
 /// A plasma cutter slices the metal cover in the time the step takes.
-/turf/simulated/wall/proc/cutter_time_cover(datum/act/op/A)
+/turf/simulated/wall/proc/cutter_time_cover(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return 6 SECONDS * tooling_of(held).speed
 
 /// A plasma cutter slices the support rods in the time the step takes.
-/turf/simulated/wall/proc/cutter_time_rods(datum/act/op/A)
+/turf/simulated/wall/proc/cutter_time_rods(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return 7 SECONDS * tooling_of(held).speed
 
-/turf/simulated/wall/proc/cut_grille(datum/act/op/A)
+/turf/simulated/wall/proc/cut_grille(datum/act/op/A) as num
 	step_done(A)
 	set_construction_stage(5)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/mend_grille(datum/act/op/A)
+/turf/simulated/wall/proc/mend_grille(datum/act/op/A) as num
 	step_done(A)
 	set_construction_stage(6)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/unscrew_lines(datum/act/op/A)
+/turf/simulated/wall/proc/unscrew_lines(datum/act/op/A) as num
 	set_construction_stage(4)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/screw_lines(datum/act/op/A)
+/turf/simulated/wall/proc/screw_lines(datum/act/op/A) as num
 	set_construction_stage(5)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/slice_cover(datum/act/op/A)
+/turf/simulated/wall/proc/slice_cover(datum/act/op/A) as num
 	set_construction_stage(3)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/pry_cover(datum/act/op/A)
+/turf/simulated/wall/proc/pry_cover(datum/act/op/A) as num
 	set_construction_stage(2)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/loosen_bolts(datum/act/op/A)
+/turf/simulated/wall/proc/loosen_bolts(datum/act/op/A) as num
 	set_construction_stage(1)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/slice_rods(datum/act/op/A)
+/turf/simulated/wall/proc/slice_rods(datum/act/op/A) as num
 	set_construction_stage(0)
 	layer_done(A)
 	return OP_OK
 
-/turf/simulated/wall/proc/pry_sheath(datum/act/op/A)
+/turf/simulated/wall/proc/pry_sheath(datum/act/op/A) as num
 	dismantle_wall()
 	return OP_OK
 
 // ---- welder work that isn't taking the wall apart ----
 
 /// No thermite on the wall: the cutter and the blade set thermite off instead (wall_item).
-/turf/simulated/wall/proc/no_thermite(datum/act/A)
+/turf/simulated/wall/proc/no_thermite(datum/act/A) as num
 	return !thermite
 
 /// Wallrot grows on the wall.
-/turf/simulated/wall/proc/has_rot(datum/act/A)
+/turf/simulated/wall/proc/has_rot(datum/act/A) as num
 	return (locate_within(src, /obj/effect/overlay/wallrot)) ? TRUE : FALSE
 
 /// Thermite is on the wall and no wallrot covers it.
-/turf/simulated/wall/proc/thermite_ready(datum/act/A)
+/turf/simulated/wall/proc/thermite_ready(datum/act/A) as num
 	return thermite && !(locate_within(src, /obj/effect/overlay/wallrot))
 
 /// Damaged, with no thermite and no wallrot.
-/turf/simulated/wall/proc/repairable(datum/act/A)
+/turf/simulated/wall/proc/repairable(datum/act/A) as num
 	if(thermite || (locate_within(src, /obj/effect/overlay/wallrot)))
 		return FALSE
 	return read_once(get_integrity() < max_integrity)
 
 /// At least half a second; longer the more damage there is.
-/turf/simulated/wall/proc/repair_time(datum/act/op/A)
+/turf/simulated/wall/proc/repair_time(datum/act/op/A) as num
 	return max(5, (max_integrity - get_integrity()) / 5)
 
-/turf/simulated/wall/proc/burn_away_rot(datum/act/op/A)
+/turf/simulated/wall/proc/burn_away_rot(datum/act/op/A) as num
 	touched_by_tool(A.held)
 	for(var/obj/effect/overlay/wallrot/rot in turf_contents_of_type(src, /obj/effect/overlay/wallrot))
 		dissolved(rot, A.actor)
 	return OP_OK
 
-/turf/simulated/wall/proc/light_thermite(datum/act/op/A)
+/turf/simulated/wall/proc/light_thermite(datum/act/op/A) as num
 	touched_by_tool(A.held)
 	thermitemelt(A.actor)
 	return OP_OK
 
-/turf/simulated/wall/proc/finish_weld_repair(datum/act/op/A)
+/turf/simulated/wall/proc/finish_weld_repair(datum/act/op/A) as num
 	touched_by_tool(A.held)
 	repair_damage(max_integrity)
 	var/mob/actor = A.actor

@@ -20,7 +20,7 @@ use super::Sem;
 pub type CallbackFields = BTreeMap<(String, String), BTreeSet<String>>;
 
 /// The proc name a `PROC_REF(x)` / `TYPE_PROC_REF(T, x)` value spells (`nameof(.proc/x)`), or None.
-fn proc_ref_name(e: &Expression) -> Option<String> {
+pub(crate) fn proc_ref_name(e: &Expression) -> Option<String> {
     let Expression::Base { term, follow } = super::ast::strip_parens(e) else { return None };
     if !follow.is_empty() {
         return None;

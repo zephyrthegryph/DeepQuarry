@@ -21,7 +21,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/liquidspideregg/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/liquidspideregg/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(1))
 		M.custom_pain("You can feel movement within your body!",45)
 	amount_grown += rand(min_growth,max_growth)

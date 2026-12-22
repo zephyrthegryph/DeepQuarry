@@ -1,17 +1,17 @@
 /datum/forensics_crime
-	VAR_PRIVATE/list/fingerprints = null
-	VAR_PRIVATE/list/fingerprintshidden = null
-	VAR_PRIVATE/list/suit_fibres = null
-	VAR_PRIVATE/list/blood_DNA = null
-	VAR_PRIVATE/fingerprintslast = null
-	VAR_PRIVATE/gunshot_residue = null
+	VAR_PRIVATE/list/fingerprints = null //: list(text = text)
+	VAR_PRIVATE/list/fingerprintshidden = null //: list(text)
+	VAR_PRIVATE/list/suit_fibres = null //: list(text)
+	VAR_PRIVATE/list/blood_DNA = null //: list(text = text)
+	VAR_PRIVATE/fingerprintslast = null //: text|null
+	VAR_PRIVATE/gunshot_residue = null //: text|null
 
 
 //////////////////////////////////////////////////////////////////////////////////////
 // Fingerprints
 //////////////////////////////////////////////////////////////////////////////////////
 /// Adds fingerprints to the object, prints can be smudged, glove handling is done on the atom side of this proc.
-/datum/forensics_crime/proc/add_prints(mob/living/carbon/human/H)
+/datum/forensics_crime/proc/add_prints(mob/living/carbon/human/H) as num
 	//Now, lets get to the dirty work.
 	if(!fingerprints)
 		fingerprints = list()
@@ -20,7 +20,8 @@
 
 	//More adminstuffz
 	if(fingerprintslast != H.key)
-		fingerprintshidden += "[time_stamp()]: [key_name(H)]"
+		var/log_line = "[time_stamp()]: [key_name(H)]"
+		LAZYADD(fingerprintshidden, log_line)
 		fingerprintslast = H.key
 
 	//Hash this shit.
@@ -66,34 +67,34 @@
 	return TRUE
 
 /// Returns a list of fingerprint strings that have touched an object. Always returns a list.
-/datum/forensics_crime/proc/get_prints() as /list
+/datum/forensics_crime/proc/get_prints() as /list /*returns: list(text = text)*/
 	if(!fingerprints)
 		return list()
 	return fingerprints
 
 /// Returns true if any fingerprints are present on this object.
-/datum/forensics_crime/proc/has_prints()
+/datum/forensics_crime/proc/has_prints() as num
 	if(!fingerprints || !fingerprints.len)
 		return FALSE
 	return TRUE
 
 /// Merges data from another forensics crime datum into this one. Entries with the same key will be merged. Does nothing if the origin datum's list is empty.
-/datum/forensics_crime/proc/merge_prints(datum/forensics_crime/origin)
+/datum/forensics_crime/proc/merge_prints(datum/forensics_crime/origin) as null
 	if(!islist(origin?.fingerprints))
 		return
 	LAZYOR(fingerprints,origin.fingerprints)
 
 /// Clears data to default state, wiping all evidence
-/datum/forensics_crime/proc/clear_prints()
+/datum/forensics_crime/proc/clear_prints() as null
 	LAZYCLEARLIST(fingerprints)
 	fingerprintslast = null
 
 /// Sets the key of the last mob to touch this object
-/datum/forensics_crime/proc/set_lastprint(val)
+/datum/forensics_crime/proc/set_lastprint(val as text) as null
 	fingerprintslast = val
 
 /// Gets the key of the last mob to touch this object
-/datum/forensics_crime/proc/get_lastprint()
+/datum/forensics_crime/proc/get_lastprint() as text
 	return fingerprintslast
 
 
@@ -101,46 +102,50 @@
 // Hidden prints
 //////////////////////////////////////////////////////////////////////////////////////
 /// Adds hidden admin trackable fingerprints, visible even if normal fingerprints are smudged.
-/datum/forensics_crime/proc/add_hiddenprints(mob/living/M as mob)
+/datum/forensics_crime/proc/add_hiddenprints(mob/M as mob) as num
 	if(!fingerprintshidden)
 		fingerprintshidden = list()
 	if(!ishuman(M))
 		if(fingerprintslast != M.key)
-			fingerprintshidden += text("\[[time_stamp()]\] (Non-human mob). Real name: [], Key: []",M.real_name, M.key)
+			var/log_line = text("\[[time_stamp()]\] (Non-human mob). Real name: [], Key: []",M.real_name, M.key)
+			LAZYADD(fingerprintshidden, log_line)
 			fingerprintslast = M.key
 		return FALSE
 	var/mob/living/carbon/human/H = M
 	if(H.get_equipped_item(SLOT_ID_GLOVES))
 		if(fingerprintslast != H.key)
-			fingerprintshidden += text("\[[time_stamp()]\] (Wearing gloves). Real name: [], Key: []",H.real_name, H.key)
+			var/log_line = text("\[[time_stamp()]\] (Wearing gloves). Real name: [], Key: []",H.real_name, H.key)
+			LAZYADD(fingerprintshidden, log_line)
 			fingerprintslast = H.key
 		return FALSE
 	if (M.has_mutation(mFingerprints))
 		if(fingerprintslast != H.key)
-			fingerprintshidden += text("\[[time_stamp()]\] (Noprint mutation). Real name: [], Key: []",H.real_name, H.key)
+			var/log_line = text("\[[time_stamp()]\] (Noprint mutation). Real name: [], Key: []",H.real_name, H.key)
+			LAZYADD(fingerprintshidden, log_line)
 			fingerprintslast = H.key
 		return FALSE
 	if(fingerprints)
 		return FALSE
 	if(fingerprintslast != H.key)
-		fingerprintshidden += text("\[[time_stamp()]\] Real name: [], Key: []",H.real_name, H.key)
+		var/log_line = text("\[[time_stamp()]\] Real name: [], Key: []",H.real_name, H.key)
+		LAZYADD(fingerprintshidden, log_line)
 		fingerprintslast = H.key
 	return TRUE
 
 /// Returns a list of hidden admin fingerprint strings that describe how a mob interacted with an object, for debugging forensics, or investigating player behavior. Always returns a list.
-/datum/forensics_crime/proc/get_hiddenprints() as /list
+/datum/forensics_crime/proc/get_hiddenprints() as /list /*returns: list(text)*/
 	if(!fingerprintshidden)
 		return list()
 	return fingerprintshidden
 
 /// Returns true if and hidden admin fingerprints are on this object
-/datum/forensics_crime/proc/has_hiddenprints()
+/datum/forensics_crime/proc/has_hiddenprints() as num
 	if(!fingerprintshidden || !fingerprintshidden.len)
 		return FALSE
 	return TRUE
 
 /// Merges data from another forensics crime datum into this one. Entries with the same key will be merged. Does nothing if the origin datum's list is empty.
-/datum/forensics_crime/proc/merge_hiddenprints(datum/forensics_crime/origin)
+/datum/forensics_crime/proc/merge_hiddenprints(datum/forensics_crime/origin) as null
 	if(!islist(origin?.fingerprintshidden))
 		return
 	LAZYOR(fingerprintshidden,origin.fingerprintshidden)
@@ -150,7 +155,7 @@
 // Fibres
 //////////////////////////////////////////////////////////////////////////////////////
 /// Adds stray fibres from clothing worn by a mob while handling something
-/datum/forensics_crime/proc/add_fibres(mob/living/carbon/human/M)
+/datum/forensics_crime/proc/add_fibres(mob/living/carbon/human/M) as null
 	var/fibertext = null
 	var/item_multiplier = istype(src,/obj/item)?1.2:1
 	var/suit_coverage = 0
@@ -179,25 +184,25 @@
 	suit_fibres.Add(fibertext)
 
 /// Gets a list of fibres contaminating this object
-/datum/forensics_crime/proc/get_fibres() as /list
+/datum/forensics_crime/proc/get_fibres() as /list /*returns: list(text)*/
 	if(!suit_fibres)
 		return list()
 	return suit_fibres
 
 /// Returns true if any stray clothing fibres are on this object
-/datum/forensics_crime/proc/has_fibres()
+/datum/forensics_crime/proc/has_fibres() as num
 	if(!suit_fibres || !suit_fibres.len)
 		return FALSE
 	return TRUE
 
 /// Merges data from another forensics crime datum into this one. Entries with the same key will be merged. Does nothing if the origin datum's list is empty.
-/datum/forensics_crime/proc/merge_fibres(datum/forensics_crime/origin)
+/datum/forensics_crime/proc/merge_fibres(datum/forensics_crime/origin) as null
 	if(!islist(origin?.suit_fibres))
 		return
 	LAZYOR(suit_fibres,origin.suit_fibres)
 
 /// Clears data to default state, wiping all evidence
-/datum/forensics_crime/proc/clear_fibres()
+/datum/forensics_crime/proc/clear_fibres() as null
 	LAZYCLEARLIST(suit_fibres)
 
 
@@ -208,50 +213,52 @@
 #define XENO_DNA "UNKNOWN DNA STRUCTURE"
 #define NOT_HUMAN_DNA "Non-human DNA"
 /// Adds the mob's bloodtype to a UE keyed list, returns true if the key was not present in the list before.
-/datum/forensics_crime/proc/add_blooddna(datum/dna/dna_data,mob/M)
-	if(!blood_DNA)
-		set_blood_DNA(list())
-	tracked_changed(src, nameof(blood_DNA)) // the keyed list is edited in place below: a bloody look follows it
+/datum/forensics_crime/proc/add_blooddna(datum/dna/dna_data,mob/M) as num
+	// The generated keyed setter initializes the list and publishes after the edit.
 	// Special alien handling
 	if(istype(M, /mob/living/carbon/alien))
-		var/fresh = isnull(blood_DNA[XENO_DNA])
+		var/fresh = isnull(blood_DNA?[XENO_DNA])
 		set_blood_DNA_at(XENO_DNA, "X*")
 		return fresh
 	// Simple mob gibbing
 	if(!dna_data)
-		var/fresh = isnull(blood_DNA[NOT_HUMAN_DNA])
+		var/fresh = isnull(blood_DNA?[NOT_HUMAN_DNA])
 		set_blood_DNA_at(NOT_HUMAN_DNA, DEFAULT_BLOOD_TYPE)
 		return fresh
 	// Standard blood
-	var/fresh = isnull(blood_DNA[dna_data.unique_enzymes])
+	var/fresh = isnull(blood_DNA?[dna_data.unique_enzymes])
 	set_blood_DNA_at(dna_data.unique_enzymes, dna_data.b_type)
 	return fresh
 #undef XENO_DNA
 #undef NOT_HUMAN_DNA
 
 /// Adds the mob's bloodtype to a UE keyed list, returns true if the key was not present in the list before. Uses an organ's dna_data datum instead of a mob's dna datum.
-/datum/forensics_crime/proc/add_blooddna_organ(datum/organ_data/dna_data)
-	if(!blood_DNA)
-		set_blood_DNA(list())
-	tracked_changed(src, nameof(blood_DNA))
-	var/fresh = isnull(blood_DNA[dna_data.unique_enzymes])
+/datum/forensics_crime/proc/add_blooddna_organ(datum/organ_data/dna_data) as num
+	var/fresh = isnull(blood_DNA?[dna_data.unique_enzymes])
 	set_blood_DNA_at(dna_data.unique_enzymes, dna_data.b_type)
 	return fresh
 
+/// A DNA reset replaces all donors. Publish only the finished record, never an empty intermediate.
+/datum/forensics_crime/proc/reset_organ_blood(datum/organ_data/dna_data) as null
+	var/ue = dna_data.unique_enzymes
+	if(length(blood_DNA) == 1 && blood_DNA[1] == ue && blood_DNA[ue] == dna_data.b_type)
+		return
+	set_blood_DNA(list((ue) = dna_data.b_type))
+
 /// Returns a list of UE keys with bloodtype values that have contaminated this object. Always returns a list.
-/datum/forensics_crime/proc/get_blooddna() as /list
+/datum/forensics_crime/proc/get_blooddna() as /list /*returns: list(text = text)*/
 	if(!blood_DNA)
 		return list()
 	return blood_DNA
 
 /// Returns true if any blood contaminated this object
-/datum/forensics_crime/proc/has_blooddna()
+/datum/forensics_crime/proc/has_blooddna() as num
 	if(!blood_DNA || !blood_DNA.len)
 		return FALSE
 	return TRUE
 
 /// Merges data from another forensics crime datum into this one. Entries with the same key will be merged. Does nothing if the origin datum's list is empty. Supports merging from a list directly as well.
-/datum/forensics_crime/proc/merge_blooddna(datum/forensics_crime/origin, list/raw_list = null)
+/datum/forensics_crime/proc/merge_blooddna(datum/forensics_crime/origin, list/raw_list /*: list(text = text) */ = null) as null
 	// Copying from a list, blood on a mob's feet is stored as a list outside of forensics data
 	if(raw_list)
 		include_blood_DNA(raw_list)
@@ -264,24 +271,23 @@
 	tracked_changed(src, nameof(blood_DNA))
 
 /// Clears data to default state, wiping all evidence
-/datum/forensics_crime/proc/clear_blooddna()
+/datum/forensics_crime/proc/clear_blooddna() as null
 	clear_blood_DNA()
-	tracked_changed(src, nameof(blood_DNA))
 
 
 //////////////////////////////////////////////////////////////////////////////////////
 // Gunshot residue
 //////////////////////////////////////////////////////////////////////////////////////
 /// Sets a string name of the last fired bullet's caliber from a projectile based gun.
-/datum/forensics_crime/proc/add_gunshotresidue(gsr)
+/datum/forensics_crime/proc/add_gunshotresidue(gsr as text) as null
 	gunshot_residue = gsr
 
 /// Gets a string name of the last bullet caliber fired from a projectile based gun.
-/datum/forensics_crime/proc/get_gunshotresidue()
+/datum/forensics_crime/proc/get_gunshotresidue() as text
 	return gunshot_residue
 
 /// Clears data to default state, wiping all evidence
-/datum/forensics_crime/proc/clear_gunshotresidue()
+/datum/forensics_crime/proc/clear_gunshotresidue() as null
 	gunshot_residue = null
 
 
@@ -289,7 +295,7 @@
 // Misc procs
 //////////////////////////////////////////////////////////////////////////////////////
 /// Cleans off forensic information, different cleaning types remove different things.
-/datum/forensics_crime/proc/wash(clean_types)
+/datum/forensics_crime/proc/wash(clean_types as num) as null
 	// These require specific cleaning flags
 	if(clean_types & CLEAN_TYPE_BLOOD)
 		clear_blooddna()
@@ -302,7 +308,7 @@
 		clear_gunshotresidue()
 
 /// Merges both visible and admin hidden investigation fingerprints, as well as setting the last fingerprint from the origin datum's if one is not already set.
-/datum/forensics_crime/proc/merge_allprints(datum/forensics_crime/origin)
+/datum/forensics_crime/proc/merge_allprints(datum/forensics_crime/origin) as null
 	if(!origin)
 		return
 	merge_prints(origin)

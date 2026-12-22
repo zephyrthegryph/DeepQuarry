@@ -22,7 +22,7 @@ MSG_DEF_SELF(analyzer/busy, "It's busy right now.")
 /obj/machinery/rnd/destructive_analyzer/var/busy = FALSE as num
 
 ///Reset the state of this machine
-/obj/machinery/rnd/destructive_analyzer/proc/reset_busy()
+/obj/machinery/rnd/destructive_analyzer/proc/reset_busy() as null
 	set_busy(FALSE)
 
 CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
@@ -43,13 +43,13 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/destructive_analyzer)))
 
 /// Its link to the ore silo (owns_one(starts =)): it takes nothing in through it.
-/obj/machinery/rnd/destructive_analyzer/proc/make_rmat(current, mapload)
+/obj/machinery/rnd/destructive_analyzer/proc/make_rmat(current /*: /datum|path|null */, mapload as num) as /datum/remote_materials
 	return new /datum/remote_materials(src, mapload, mat_container_flags = MATCONTAINER_NO_INSERT)
 
 /// Its destructive-scan experiment handler, once it is made (setup()).
-/obj/machinery/rnd/destructive_analyzer/proc/attach_experiment_handler()
+/obj/machinery/rnd/destructive_analyzer/proc/attach_experiment_handler() as null
 	//Destructive analysis
-	var/static/list/destructive_events = list(
+	var/static/list/destructive_events /*: list(path = /datum/entry|null) */ = list(
 		/datum/notice/machinery_destructive_scan = then(TYPE_PROC_REF(/datum/experiment_handler, try_run_destructive_experiment)),
 	)
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		experiment_events = destructive_events, \
 	)
 
-/obj/machinery/rnd/destructive_analyzer/proc/configure_initial_scan_parts()
+/obj/machinery/rnd/destructive_analyzer/proc/configure_initial_scan_parts() as null
 	default_apply_parts()
 	add_trait(src, TRAIT_ALT_CLICK_BLOCKER, ROUNDSTART_TRAIT)
 
@@ -81,14 +81,14 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		look.state("d_analyzer")
 
 /// Not busy analysing (a requirement of the part replacer).
-/obj/machinery/rnd/destructive_analyzer/proc/idle(datum/act/A)
+/obj/machinery/rnd/destructive_analyzer/proc/idle(datum/act/A) /*returns: path*/
 	return (!busy) ? null : MSG(analyzer/busy)
 
 /// Its maintenance hatch is shut (an item goes in only then).
-/obj/machinery/rnd/destructive_analyzer/proc/hatch_shut(datum/act/op/A)
+/obj/machinery/rnd/destructive_analyzer/proc/hatch_shut(datum/act/op/A) /*returns: path*/
 	return (!panel_open(src)) ? null : /datum/msg/req_failed
 
-/obj/machinery/rnd/destructive_analyzer/proc/interaction_load(datum/act/op/A)
+/obj/machinery/rnd/destructive_analyzer/proc/interaction_load(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	var/current_item = loaded_item
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		flick("d_analyzer_la", src)
 		after(src, 1 SECONDS, PROC_REF(analyze_finish))
 
-/obj/machinery/rnd/destructive_analyzer/proc/analyze_finish()
+/obj/machinery/rnd/destructive_analyzer/proc/analyze_finish() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	PRIVATE_PROC(TRUE)
 	reset_busy()
@@ -130,8 +130,8 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
 // RPED recycling
 ///////////////////////////////////////////////////////////////////////////////////////////////////////
-/obj/machinery/rnd/destructive_analyzer/proc/interaction_recycle(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/machinery/rnd/destructive_analyzer/proc/interaction_recycle(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/obj/item/storage/part_replacer/replacer = A.dragged
 	replacer.hide_from(user)
 	if(!rped_recycler_ready)
@@ -160,14 +160,14 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	after(src, 5 SECONDS, PROC_REF(rped_ready))
 	to_chat(user, span_notice("You deconstruct all the parts of rating [lowest_rating] in [replacer] with [src]."))
 
-/obj/machinery/rnd/destructive_analyzer/proc/rped_ready()
+/obj/machinery/rnd/destructive_analyzer/proc/rped_ready() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 
 	rped_recycler_ready = TRUE
 	play_sfx(get_turf(src), SFX_MACHINES_CHIME)
 
-/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose) as /datum/material_container
+/obj/machinery/rnd/destructive_analyzer/proc/get_silo_material_container_datum(verbose as num) as /datum/material_container
 	var/datum/material_container/materials = rmat.mat_container()
 	if(!materials)
 		if(verbose)
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		var/list/boostable_nodes = techweb_item_unlock_check(current_item)
 		for(var/id in boostable_nodes)
 			var/datum/techweb_node/unlockable_node = SSresearch.techweb_node_by_id(id)
-			var/list/node_data = list()
+			var/list/node_data /*: list(text = num|text) */ = list()
 			node_data["node_name"] = unlockable_node.display_name
 			node_data["node_id"] = unlockable_node.id
 			node_data["node_hidden"] = !!LAZYACCESS(stored_research.hidden_nodes, unlockable_node.id)
@@ -214,11 +214,11 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	return data
 
 /obj/machinery/rnd/destructive_analyzer/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = text) */ = list()
 	data["research_point_id"] = DESTRUCTIVE_ANALYZER_DESTROY_POINTS
 	return data
 
-/obj/machinery/rnd/destructive_analyzer/proc/ui_act_eject_item(datum/act/op/A)
+/obj/machinery/rnd/destructive_analyzer/proc/ui_act_eject_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/current_item = loaded_item
 	if(busy)
@@ -228,14 +228,14 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 		unload_item()
 		return TRUE
 
-/obj/machinery/rnd/destructive_analyzer/proc/ui_act_deconstruct(datum/act/op/A, deconstruct_id)
+/obj/machinery/rnd/destructive_analyzer/proc/ui_act_deconstruct(datum/act/op/A, deconstruct_id as text) as num
 	var/mob/user = A.actor
 	if(!user_try_decon_id(deconstruct_id))
 		balloon_alert(user, "analysis failed!")
 	return TRUE
 
 ///Drops the loaded item where it can and nulls it.
-/obj/machinery/rnd/destructive_analyzer/proc/unload_item()
+/obj/machinery/rnd/destructive_analyzer/proc/unload_item() as num
 	var/obj/item/current_item = rel_take(src, nameof(loaded_item))
 	if(!current_item)
 		return FALSE
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
  * Args:
  * gain_research_points - Whether deconstructing each individual item should check for research points to boost.
  */
-/obj/machinery/rnd/destructive_analyzer/proc/destroy_item(gain_research_points = FALSE)
+/obj/machinery/rnd/destructive_analyzer/proc/destroy_item(gain_research_points = FALSE as num) as num
 	var/obj/item/current_item = loaded_item
 	if(!current_item || QDELETED(src))
 		return FALSE
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
 	use_power(power_of(src).active)
 	// Destroy items inside
 	rel_take(src, nameof(loaded_item)) // destroyed below
-	var/list/destructing = list()
+	var/list/destructing /*: list(/atom/movable|/obj/item) */ = list()
 	destructing += current_item
 	for(var/atom/movable/AM in contents_of(current_item))
 		AM.forceMove(get_turf(src))
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
  * thing - The thing being destroyed. Generally an object, but it can be a mob too, such as intellicards and pAIs.
  * gain_research_points - Whether deconstructing this should give research points to the stored techweb, if applicable.
  */
-/obj/machinery/rnd/destructive_analyzer/proc/destroy_item_individual(obj/item/thing, gain_research_points = FALSE)
+/obj/machinery/rnd/destructive_analyzer/proc/destroy_item_individual(obj/item/thing, gain_research_points = FALSE as num) as null
 	if(isliving(thing))
 		var/mob/living/mob_thing = thing
 		var/turf/turf_to_dump_to = get_turf(src)
@@ -304,7 +304,7 @@ CAPABILITIES(/obj/machinery/rnd/destructive_analyzer)
  * Args:
  * id - The techweb ID node that we're meant to unlock if applicable.
  */
-/obj/machinery/rnd/destructive_analyzer/proc/user_try_decon_id(id)
+/obj/machinery/rnd/destructive_analyzer/proc/user_try_decon_id(id as text) as num
 	var/obj/item/current_item = loaded_item
 	if(!istype(current_item))
 		return FALSE

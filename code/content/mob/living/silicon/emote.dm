@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(silicon_default_emotes, list(
+GLOBAL_LIST_INIT(silicon_default_emotes, list( //: list(path)
 	/datum/decl/emote/audible/synth,
 	/datum/decl/emote/audible/synth/beep,
 	/datum/decl/emote/audible/synth/bing,
@@ -20,7 +20,7 @@ GLOBAL_LIST_INIT(silicon_default_emotes, list(
 
 /mob/living/silicon/pai/get_available_emotes()
 
-	var/list/fulllist = list()
+	var/list/fulllist /*: list(path) */ = list()
 	fulllist |= GLOB.silicon_default_emotes
 	fulllist |= GLOB.robot_default_emotes
 	fulllist |= GLOB.human_default_emotes

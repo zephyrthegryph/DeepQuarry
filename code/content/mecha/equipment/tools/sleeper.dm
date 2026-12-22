@@ -60,7 +60,7 @@
 		src.mecha_log_message("[target] loaded. Life support functions engaged.")
 	return
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/go_out()
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/go_out() as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER)
 	if(!occupant)
 		return
@@ -86,12 +86,12 @@
 	return list("Occupant: [occupant] (Health: [round(occupant.vitality()*100)]%)")
 
 /obj/item/mecha_parts/mecha_equipment/tool/sleeper/equip_controls()
-	var/list/controls = list(list("key" = "view_stats", "label" = "View stats"))
+	var/list/controls /*: list(list(text = text)) */ = list(list("key" = "view_stats", "label" = "View stats"))
 	if(src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER))
 		controls += list(list("key" = "eject", "label" = "Eject"))
 	return controls
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/equip_press(mob/user, control, value)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/equip_press(mob/user, control as text, value as num|text)
 	switch(control)
 		if("view_stats")
 			tgui_interact(user)
@@ -137,10 +137,10 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/sleeper)
 	data["health_percent"] = round(occupant.vitality()*100)
 	var/datum/diagnosis/D = occupant.diagnose(/datum/diagnostic_profile/automation)
 	data["diagnosis"] = D?.report_data()
+	data["body_temp_c"] = D?.temperature
+	data["body_temp_f"] = round(D?.temperature * 1.8 + 32, 0.1)
 	spent(D)
-	data["body_temp_c"] = round(occupant.body_temperature() - T0C, 0.1)
-	data["body_temp_f"] = round(occupant.body_temperature() * 1.8 - 459.67, 0.1)
-	var/list/rlist = list()
+	var/list/rlist /*: list(list(text = num|text)) */ = list()
 	if(occupant.reagents)
 		for(var/datum/reagent/R as anything in occupant.reagents.listed_reagents()) // the contaminants last
 			if(R.volume > 0)
@@ -150,12 +150,12 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/sleeper)
 	data["syringe_volume"] = round(SG?.reagents?.total_volume || 0, 0.01)
 	return data
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/ui_act_eject(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/ui_act_eject(datum/act/op/A) as num
 	go_out()
 	return TRUE
 
 /// Injects a measure of the syringe gun's whole mix, in proportion; never one chosen reagent.
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/ui_act_inject(datum/act/op/A)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/ui_act_inject(datum/act/op/A) as num
 	// the window offers the exosuit's syringe gun (the first one it carries)
 	var/obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/SG = locate_within(chassis, /obj/item/mecha_parts/mecha_equipment/tool/syringe_gun)
 	if(!SG?.reagents || SG.reagents.total_volume <= 0)
@@ -163,7 +163,7 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/sleeper)
 	inject_mix(SG)
 	return TRUE
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/inject_mix(obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/SG)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/inject_mix(obj/item/mecha_parts/mecha_equipment/tool/syringe_gun/SG) as num
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER)
 	if(!occupant || !SG || !(SG in chassis.equipment))
 		return 0
@@ -188,19 +188,19 @@ CAPABILITIES(/obj/item/mecha_parts/mecha_equipment/tool/sleeper)
 		begin_release_sequence(living)
 
 /// The slow release: whoever starts it (the occupant resisting, or the pilot through the exosuit's Sleeper Eject entry) frees the occupant a minute later.
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/begin_release_sequence(mob/user)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/begin_release_sequence(mob/user) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER)
 	if(!occupant || user.stat == DEAD)
 		return
 	to_chat(user, span_notice("Release sequence activated. This will take one minute."))
 	after(src, 1 MINUTE, PROC_REF(release_sequence_done), with = list(occupant))
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/release_sequence_done(mob/living/carbon/human/occupant)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/release_sequence_done(mob/living/carbon/human/occupant) as null
 	if(occupant != src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER)) //Check if someone's released/replaced/bombed him already
 		return
 	go_out()//and release him from the eternal prison.
 
-/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/sleeper_step(datum/act/timer/A)
+/obj/item/mecha_parts/mecha_equipment/tool/sleeper/proc/sleeper_step(datum/act/timer/A) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_MECHA_SLEEPER)
 	if(!chassis)
 		set_ready_state(TRUE)

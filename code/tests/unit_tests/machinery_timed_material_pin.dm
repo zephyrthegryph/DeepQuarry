@@ -3,17 +3,17 @@
 	parent_type = /datum/unit_test/timed_pin
 	abstract_type = /datum/unit_test/machinery_timed_material_pin
 
-/datum/unit_test/machinery_timed_material_pin/proc/equip(mob/living/carbon/human/H, obj/item/I)
+/datum/unit_test/machinery_timed_material_pin/proc/equip(mob/living/carbon/human/H, obj/item/I) as null
 	H.drop_item()
 	TEST_ASSERT(H.put_in_active_hand(I), "the real input is held by the actual actor")
 
-/datum/unit_test/machinery_timed_material_pin/proc/begin_pin(mob/H, atom/target, obj/item/I, duration)
+/datum/unit_test/machinery_timed_material_pin/proc/begin_pin(mob/H, atom/target, obj/item/I, duration as num) as /datum
 	test_click(H, target, I)
 	var/datum/job = running(H)
 	TEST_ASSERT(job, "the real input starts timed work")
 	return job
 
-/datum/unit_test/machinery_timed_material_pin/proc/lit_welder(mob/living/carbon/human/H, path = /obj/item/weldingtool)
+/datum/unit_test/machinery_timed_material_pin/proc/lit_welder(mob/living/carbon/human/H, path /*: path */ = /obj/item/weldingtool) as /obj/item/weldingtool
 	var/obj/item/weldingtool/W = allocate(path, H.loc)
 	W.reagents.add_reagent(REAGENT_ID_FUEL, W.max_fuel)
 	W.no_passive_burn = TRUE // isolate the action cost from the welder's independent idle burner
@@ -203,7 +203,7 @@
 	TEST_ASSERT_EQUAL(assembly.loc, M, "cancellation keeps the actual assembly contained")
 	TEST_ASSERT(was_cancelled(job, H), "the claiming camera action actually cancels")
 
-/datum/unit_test/machinery_timed_material_pin/proc/assembly_weld(mob/H, obj/item/camera_assembly/M, obj/item/W)
+/datum/unit_test/machinery_timed_material_pin/proc/assembly_weld(mob/H, obj/item/camera_assembly/M, obj/item/W) as null
 	test_click(H, M, W)
 
 /datum/unit_test/machinery_timed_material_pin/assembly_weld_claim

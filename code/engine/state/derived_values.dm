@@ -17,7 +17,7 @@
 #define DV_STRIDE 4
 
 /// Reads derived value `name` (a DERIVE row name or a /datum/derived_definition type) of `E`.
-/proc/derived_derived(datum/E, name)
+/proc/derived_derived(datum/E, name as text) as num
 	var/datum/derived_definition/D = definition_registry().derived_def(name)
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	if(!rec)
@@ -29,14 +29,14 @@
 		derived_dv_full(rec, k, D)
 	return rec.dv[k + DV_VALUE]
 
-/proc/derived_dv_find(datum/scheduler_record/rec, didx)
-	var/list/V = rec.dv
+/proc/derived_dv_find(datum/scheduler_record/rec, didx as num) as num
+	var/list/V /*: list(num) */ = rec.dv
 	for(var/i in 1 to length(V) step DV_STRIDE)
 		if(V[i] == didx)
 			return i
 	return 0
 
-/proc/derived_dv_create(datum/scheduler_record/rec, datum/derived_definition/D)
+/proc/derived_dv_create(datum/scheduler_record/rec, datum/derived_definition/D) as num
 	LAZYADD(rec.dv, list(D.idx, null, 1, 0))
 	var/k = length(rec.dv) - DV_STRIDE + 1
 	derived_dv_full(rec, k, D)
@@ -44,26 +44,27 @@
 	return k
 
 /// Full recompute (first read, dirty read, max_age).
-/proc/derived_dv_full(datum/scheduler_record/rec, k, datum/derived_definition/D)
+/proc/derived_dv_full(datum/scheduler_record/rec, k as num, datum/derived_definition/D) as null
 	rec.dv[k + DV_VALUE] = D.compute(rec.owner())
 	rec.dv[k + DV_DIRTY] = 0
 	rec.dv[k + DV_AT] = rec.sched.now()
 
 /// Input channels changed: mark dependents dirty.
-/proc/derived_derived_inputs_changed(datum/scheduler_record/rec, bits)
-	var/list/defs = definition_registry().derived
-	var/list/V = rec.dv
+/proc/derived_derived_inputs_changed(datum/scheduler_record/rec, bits as num) as null
+	var/list/defs /*: list(/datum/derived_definition) */ = definition_registry().derived
+	var/list/V /*: list(num) */ = rec.dv
 	for(var/k in 1 to length(V) step DV_STRIDE)
 		var/datum/derived_definition/D = defs[V[k]]
 		if((D.inputs & bits) && !V[k + DV_DIRTY])
 			derived_dv_mark(rec, k, D)
 
-/proc/derived_dv_mark(datum/scheduler_record/rec, k, datum/derived_definition/D)
+/proc/derived_dv_mark(datum/scheduler_record/rec, k as num, datum/derived_definition/D) as null
 	rec.dv[k + DV_DIRTY] = 1
 	if(!D.channel)
 		return
 	if(entity_observed_mask(rec) & D.channel)
-		rec.sched.derived_queue |= rec.handle()
+		var/member_handle = rec.handle()
+		LAZYOR(rec.sched.derived_queue, member_handle)
 	else
 		// Lazy: nobody watches the output, but other derived values may read
 		// it; raising the channel only marks them dirty in turn.
@@ -73,9 +74,9 @@
 /datum/time_scheduler/proc/run_derived_queue() as num
 	if(!length(derived_queue))
 		return TRUE
-	var/list/Q = derived_queue
+	var/list/Q /*: list(null|num|text) */ = derived_queue
 	derived_queue = list()
-	var/list/defs = definition_registry().derived
+	var/list/defs /*: list(/datum/derived_definition) */ = definition_registry().derived
 	for(var/idx in 1 to length(Q))
 		var/datum/scheduler_record/rec = handle_get(Q[idx])
 		if(!rec || rec.torn_down)

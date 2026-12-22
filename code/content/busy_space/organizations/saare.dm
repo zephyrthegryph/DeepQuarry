@@ -25,7 +25,7 @@
 /datum/lore/organization/mil/saare/New()
 	..()
 	var/i = 20 //give us twenty random names, saare uses tacticool designations
-	var/list/letters = list(
+	var/list/letters /*: list(text) */ = list(
 			"King",
 			"Queen",
 			"Duke",
@@ -74,7 +74,7 @@
 			"Skyhawk",
 			"Thunderhead"
 			)
-	var/list/numbersone = list(
+	var/list/numbersone /*: list(text) */ = list(
 			"Zero",
 			"One",
 			"Two",
@@ -86,7 +86,7 @@
 			"Eight",
 			"Nine"
 			)
-	var/list/numberstwo = list(
+	var/list/numberstwo /*: list(text) */ = list(
 			"Zero",
 			"One",
 			"Two",

@@ -1,4 +1,4 @@
-/proc/getviewsize(view)
+/proc/getviewsize(view as num|text) as /list /*returns: list(num)*/
 	var/viewX
 	var/viewY
 	if(isnum(view))
@@ -6,13 +6,13 @@
 		viewX = totalviewrange
 		viewY = totalviewrange
 	else
-		var/list/viewrangelist = splittext(view,"x")
+		var/list/viewrangelist /*: list(text) */ = splittext(view,"x")
 		viewX = text2num(viewrangelist[1])
 		viewY = text2num(viewrangelist[2])
 	return list(viewX, viewY)
 
 /// Takes a string or num view, and converts it to pixel width/height in a list(pixel_width, pixel_height)
-/proc/view_to_pixels(view)
+/proc/view_to_pixels(view as text) as /list /*returns: list(num)*/
 	if(!view)
 		return list(0, 0)
 	var/list/view_info = getviewsize(view)
@@ -21,5 +21,5 @@
 	return view_info
 
 // Used to get `atom/O as obj|mob|turf in view()` to match against strings containing apostrophes immediately after substrings that match to other objects. Somehow. - Ater
-/proc/_validate_atom(atom/A)
+/proc/_validate_atom(atom/A) as /list /*returns: list(/atom)*/
 	return view()

@@ -50,16 +50,16 @@ CAPABILITIES(/obj/e0_fixture/prompt_base/holder)
 CAPABILITIES(/obj/e0_fixture/prompt_base/work_then_ask)
 	op("work_ask", hand(), wait(2 SECONDS), claims(CLAIM_HANDS | CLAIM_BODY), asks(/datum/prompt/number, fields = list("question" = "How much?", "timeout" = 0), step = "amount"), then(PROC_REF(apply)))
 
-/obj/e0_fixture/prompt_base/proc/apply_work(datum/act/op/A)
+/obj/e0_fixture/prompt_base/proc/apply_work(datum/act/op/A) as num
 	runs++
 	return OP_OK
 
-/obj/e0_fixture/prompt_base/proc/apply(datum/act/op/A)
+/obj/e0_fixture/prompt_base/proc/apply(datum/act/op/A) as num
 	runs++
 	value = A.step_value("amount")
 	return OP_OK
 
-/obj/e0_fixture/prompt_base/proc/apply_chain(datum/act/op/A)
+/obj/e0_fixture/prompt_base/proc/apply_chain(datum/act/op/A) as num
 	runs++
 	value = A.step_value("first")
 	second = A.step_value("second")

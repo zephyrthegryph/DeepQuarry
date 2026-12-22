@@ -9,7 +9,7 @@
 //   copy_ooc_notes   gates ooc_notes* (subset listed in vanity_ooc_pref_types)
 //   apply_bloodtype  gates b_type
 
-GLOBAL_LIST_INIT(vanity_pref_types, list(
+GLOBAL_LIST_INIT(vanity_pref_types, list( //: list(path)
 	// Identity
 	/datum/preference/name/real_name,
 	/datum/preference/name/nickname,
@@ -85,14 +85,12 @@ GLOBAL_LIST_INIT(vanity_pref_types, list(
 	/datum/preference/text/living/ooc_notes_dislikes,
 	/datum/preference/text/living/ooc_notes_favs,
 	/datum/preference/text/living/ooc_notes_maybes,
-	/datum/preference/toggle/living/ooc_notes_style,
 ))
 
-GLOBAL_LIST_INIT(vanity_ooc_pref_types, list(
+GLOBAL_LIST_INIT(vanity_ooc_pref_types, list( //: list(path)
 	/datum/preference/text/living/ooc_notes,
 	/datum/preference/text/living/ooc_notes_likes,
 	/datum/preference/text/living/ooc_notes_dislikes,
 	/datum/preference/text/living/ooc_notes_favs,
 	/datum/preference/text/living/ooc_notes_maybes,
-	/datum/preference/toggle/living/ooc_notes_style,
 ))

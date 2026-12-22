@@ -5,14 +5,14 @@
 // Destruction ordering (O4) and the mind slot are not covered here.
 
 /// Fails the test with every fault in `M`'s part tree, named by `label`.
-/datum/unit_test/proc/assert_body_tree(mob/living/M, label)
+/datum/unit_test/proc/assert_body_tree(mob/living/M, label as text) as num
 	var/list/faults = verify_body_tree(M)
 	for(var/fault in faults)
 		TEST_FAIL("[label]: [fault]")
 	return !length(faults)
 
 /// Fails the test with every fault of a detached part.
-/datum/unit_test/proc/assert_detached(obj/item/organ/part, label)
+/datum/unit_test/proc/assert_detached(obj/item/organ/part, label as text) as num
 	var/list/faults = verify_detached_part(part)
 	for(var/fault in faults)
 		TEST_FAIL("[label]: [fault]")
@@ -94,11 +94,11 @@
 
 /datum/unit_test/var/part_signal_count = 0
 
-/datum/unit_test/proc/count_detached(datum/act/notice/N)
+/datum/unit_test/proc/count_detached(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	part_signal_count++
 
-/datum/unit_test/proc/count_attached(datum/act/notice/N)
+/datum/unit_test/proc/count_attached(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	part_signal_count++
 

@@ -9,7 +9,7 @@
 	icon = 'icons/mob/screen1.dmi'
 	icon_state = "centermarker"
 
-/obj/effect/step_trigger/proc/Trigger(atom/movable/A)
+/obj/effect/step_trigger/proc/Trigger(atom/movable/A) as num
 	return 0
 
 /obj/effect/step_trigger/Crossed(atom/movable/H as mob|obj)
@@ -23,19 +23,19 @@
 /* Tosses things in a certain direction */
 
 /obj/effect/step_trigger/thrower
-	var/direction = SOUTH // the direction of throw
+	var/direction = SOUTH as num|null // the direction of throw
 	var/tiles = 3 as num	// if 0: forever until atom hits a stopper
 	var/immobilize = 1 as num // if nonzero: prevents mobs from moving while they're being flung
 	var/speed = 1 as num	// delay of movement
 	var/facedir = 0 as num // if 1: atom faces the direction of movement
 	var/nostop = 0 as num // if 1: will only be stopped by teleporters
-	var/list/affecting = list() // ALLOW(instance_list): d: live thrower state (generic name, too many ambiguous call sites)
+	var/list/affecting = list() /* ALLOW(instance_list): d: live thrower state (generic name, too many ambiguous call sites) */ //: list(/atom/movable)
 
 /obj/effect/step_trigger/thrower/Trigger(atom/A)
 	if(!A || !istype(A, /atom/movable))
 		return
 	var/atom/movable/AM = A
-	for(var/obj/effect/step_trigger/thrower/T in orange(2, src))
+	for(var/obj/effect/step_trigger/thrower/T in exterior_orange(2, src))
 		if(AM in T.affecting)
 			return
 
@@ -48,13 +48,13 @@
 	throw_next(AM, 0)
 
 /// Moves AM one tile every `speed` until it runs out of tiles or hits a stopper.
-/obj/effect/step_trigger/thrower/proc/throw_next(atom/movable/AM, curtiles)
+/obj/effect/step_trigger/thrower/proc/throw_next(atom/movable/AM, curtiles as num) as null
 	if(QDELETED(AM) || (tiles && curtiles >= tiles) || AM.z != src.z)
 		throw_end(AM)
 		return
 	after(src, speed, PROC_REF(throw_step), with = list(AM, curtiles + 1))
 
-/obj/effect/step_trigger/thrower/proc/throw_step(atom/movable/AM, curtiles)
+/obj/effect/step_trigger/thrower/proc/throw_step(atom/movable/AM, curtiles as num) as null
 	if(QDELETED(AM))
 		throw_end(AM)
 		return
@@ -78,7 +78,7 @@
 		return
 	throw_next(AM, curtiles)
 
-/obj/effect/step_trigger/thrower/proc/throw_end(atom/movable/AM)
+/obj/effect/step_trigger/thrower/proc/throw_end(atom/movable/AM) as null
 	rel_remove(src, nameof(affecting), AM)
 
 	if(ismob(AM))
@@ -102,7 +102,7 @@
 		var/turf/T = locate(teleport_x, teleport_y, teleport_z)
 		move_object(AM, T)
 
-/obj/effect/step_trigger/teleporter/proc/move_object(atom/movable/AM, turf/T)
+/obj/effect/step_trigger/teleporter/proc/move_object(atom/movable/AM, turf/T) as null
 	if(!T)
 		return
 	if(AM.anchored && !istype(AM, /obj/mecha))
@@ -171,7 +171,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/landmark)
 	setup(PROC_REF(find_destination_landmark))
 	ref_one(nameof(the_landmark))
 
-/obj/effect/step_trigger/teleporter/landmark/proc/find_destination_landmark()
+/obj/effect/step_trigger/teleporter/landmark/proc/find_destination_landmark() as null
 	for(var/obj/effect/landmark/teleport_mark/mark in REGISTRY_MEMBERS(REGISTRY_TELE_LANDMARKS))
 		if(mark.landmark_id == landmark_id)
 			rel_set(src, nameof(the_landmark), mark)
@@ -192,7 +192,7 @@ REGISTRY_MEMBERSHIP(/obj/effect/landmark/teleport_mark, REGISTRY_TELE_LANDMARKS)
 	var/datum/planet/planet_static
 
 // First time setup, which planet are we aiming for?
-/obj/effect/step_trigger/teleporter/planetary_fall/proc/find_planet()
+/obj/effect/step_trigger/teleporter/planetary_fall/proc/find_planet() as null
 	return
 
 /obj/effect/step_trigger/teleporter/planetary_fall/Trigger(atom/movable/A)
@@ -318,7 +318,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/deathfall)
 	derives(nameof(teleport_z), PROC_REF(own_z))
 
 /// For gateways: mappers hard map the X and Y, the Z is its own (derives(), at init).
-/obj/effect/step_trigger/teleporter/proc/own_z()
+/obj/effect/step_trigger/teleporter/proc/own_z() as num
 	return z
 
 /obj/effect/step_trigger/teleporter/deathfall/Trigger(atom/movable/A)
@@ -360,7 +360,7 @@ CAPABILITIES(/obj/effect/step_trigger/teleporter/poi)
 	var/teleprob = 1 as num
 
 /// Most random spawn points don't survive the round start: kept unless the destroy roll succeeds (keeps_if()).
-/obj/effect/step_trigger/teleporter/randomspawn/proc/survives_destroy_roll()
+/obj/effect/step_trigger/teleporter/randomspawn/proc/survives_destroy_roll() as num
 	return !(destroyprob && prob(destroyprob))
 
 CAPABILITIES(/obj/effect/step_trigger/teleporter/randomspawn)

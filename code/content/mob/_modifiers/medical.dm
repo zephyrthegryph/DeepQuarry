@@ -33,7 +33,7 @@
 	factors = alist(STAT_PULSE_SET = PULSE_SLOW)
 
 //The meat and
-/datum/body_effect/bloodpump_corpse/proc/process_blood(mob/living/L)
+/datum/body_effect/bloodpump_corpse/proc/process_blood(mob/living/L) as null
 	L.process_chemicals() // Circulates chemicals throughout the body.
 	if(ishuman(L)) //Specialty human procs.
 		var/mob/living/carbon/human/human_being_pumped = L

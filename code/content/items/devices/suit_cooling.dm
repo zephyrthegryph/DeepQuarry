@@ -36,14 +36,14 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 	every(2 SECONDS, then(PROC_REF(suit_cooling_unit_step)), when = nameof(on))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), wait(0), then(PROC_REF(screwdriver_used)))
 
-/obj/item/suit_cooling_unit/ui_action_click(mob/user, actiontype)
+/obj/item/suit_cooling_unit/ui_action_click(mob/user, actiontype /*: path */)
 	toggle(user)
 
 
 /// Is it turned on?
 /obj/item/suit_cooling_unit/var/on = 0 as num
 
-/obj/item/suit_cooling_unit/proc/suit_cooling_unit_step(datum/act/timer/A)
+/obj/item/suit_cooling_unit/proc/suit_cooling_unit_step(datum/act/timer/A) as null
 	if (!cell)
 		turn_off()
 		return
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 	if(cell.charge <= 0)
 		turn_off(1)
 
-/obj/item/suit_cooling_unit/proc/get_environment_temperature()
+/obj/item/suit_cooling_unit/proc/get_environment_temperature() as num
 	if (ishuman(loc))
 		var/mob/living/carbon/human/H = loc
 		if(istype(H.loc, /obj/mecha))
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 	return environment.return_temperature()
 
-/obj/item/suit_cooling_unit/proc/attached_to_suit(mob/M)
+/obj/item/suit_cooling_unit/proc/attached_to_suit(mob/M) as num
 	if (!ishuman(M))
 		return 0
 
@@ -111,7 +111,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 	return 1
 
-/obj/item/suit_cooling_unit/proc/turn_on()
+/obj/item/suit_cooling_unit/proc/turn_on() as null
 	if(!cell)
 		return
 	if(cell.charge <= 0)
@@ -119,11 +119,11 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 	set_on(1)
 
-/obj/item/suit_cooling_unit/proc/turn_off(failed)
+/obj/item/suit_cooling_unit/proc/turn_off(failed as num) as null
 	if(failed) visible_message("\The [src] clicks and whines as it powers down.")
 	set_on(0)
 
-/obj/item/suit_cooling_unit/proc/interaction_self(datum/act/op/A)
+/obj/item/suit_cooling_unit/proc/interaction_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(cover_open && cell)
 		if(ishuman(user))
@@ -139,14 +139,14 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 
 	toggle(user)
 
-/obj/item/suit_cooling_unit/proc/toggle(mob/user)
+/obj/item/suit_cooling_unit/proc/toggle(mob/user) as null
 	if(on)
 		turn_off()
 	else
 		turn_on()
 	to_chat(user, span_notice("You switch \the [src] [on ? "on" : "off"]."))
 
-/obj/item/suit_cooling_unit/proc/interaction_item(datum/act/op/A)
+/obj/item/suit_cooling_unit/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(cover_open)
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/item/suit_cooling_unit)
 			to_chat(user, "You insert the [cell].")
 	return TRUE
 
-/obj/item/suit_cooling_unit/proc/screwdriver_used(datum/act/op/A)
+/obj/item/suit_cooling_unit/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	set_cover_open(!cover_open)

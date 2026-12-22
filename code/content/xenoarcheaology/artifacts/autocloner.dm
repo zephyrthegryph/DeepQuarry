@@ -3,7 +3,7 @@
 	desc = "It's full of a viscous liquid, but appears dark and silent."
 	icon = 'icons/obj/cryogenics.dmi'
 	icon_state = "cellold0"
-	var/spawn_type
+	var/spawn_type //: path|null
 	var/time_spent_spawning = 0 as num
 	var/time_per_spawn = 0 as num
 	var/last_process = 0 as num
@@ -19,7 +19,7 @@ CAPABILITIES(/obj/machinery/auto_cloner)
 	rolls(nameof(spawn_type), PROC_REF(roll_spawn_type))
 
 /// Rolled before init (rolls()): a third of the cloners grow something nasty.
-/obj/machinery/auto_cloner/proc/roll_spawn_type(datum/roller/R)
+/obj/machinery/auto_cloner/proc/roll_spawn_type(datum/roller/R) /*returns: path*/
 	if(R.chance(33))
 		return R.choose(list(/mob/living/simple_mob/animal/space/alien, /mob/living/simple_mob/animal/space/bear, /mob/living/simple_mob/creature,
 			/mob/living/simple_mob/slime/xenobio, /mob/living/simple_mob/animal/space/carp))
@@ -31,24 +31,24 @@ CAPABILITIES(/obj/machinery/auto_cloner)
 //todo: how the hell is the asteroid permanently powered?
 /// Grows its mob while powered; unpowered, the half-grown mob breaks down and, once gone, the
 /// cloner sleeps until power returns (a power change runs a step).
-/obj/machinery/auto_cloner/proc/work_step(datum/act/timer/A)
+/obj/machinery/auto_cloner/proc/work_step(datum/act/timer/A) as num
 	if(!last_process)
 		STAMP(src, last_process, CLOCK_WORLD)
 	if(powered(power_of(src).channel))
 		if(!previous_power_state)
 			previous_power_state = 1
 			set_icon_state("cellold1")
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] suddenly comes to life!"))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] suddenly comes to life!"))
 
 		//slowly grow a mob
 		if(prob(5))
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] [pick("gloops","glugs","whirrs","whooshes","hisses","purrs","hums","gushes")]."))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] [pick("gloops","glugs","whirrs","whooshes","hisses","purrs","hums","gushes")]."))
 
 		//if we've finished growing...
 		if(time_spent_spawning >= time_per_spawn)
 			time_spent_spawning = 0
 			set_use_power(USE_POWER_IDLE)
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] pings!"))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] pings!"))
 			set_icon_state("cellold1")
 			desc = "It's full of a bubbling viscous liquid, and is lit by a mysterious glow."
 			if(spawn_type)
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/machinery/auto_cloner)
 		if(previous_power_state)
 			previous_power_state = 0
 			set_icon_state("cellold0")
-			src.visible_message(span_notice("[icon2html(src,viewers(src))] [src] suddenly shuts down."))
+			src.visible_message(span_notice("[icon2html(src,exterior_viewers(src))] [src] suddenly shuts down."))
 
 		//cloned mob slowly breaks down
 		time_spent_spawning = max(time_spent_spawning + last_process - world.time, 0)

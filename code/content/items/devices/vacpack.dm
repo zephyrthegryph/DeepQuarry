@@ -44,36 +44,36 @@ CAPABILITIES(/obj/item/vac_attachment)
 		then(PROC_REF(visibility_chosen)))
 	ref_one(nameof(vac_owner), /mob/living)
 
-/obj/item/vac_attachment/proc/has_output(datum/act/op/A)
+/obj/item/vac_attachment/proc/has_output(datum/act/op/A) as num
 	return !!output_dest
 
-/obj/item/vac_attachment/proc/settings_question(datum/act/A)
+/obj/item/vac_attachment/proc/settings_question(datum/act/A) as text
 	return "Set your [suckverb] attachment's power level or output mode."
 
-/obj/item/vac_attachment/proc/settings_choices(datum/act/A)
+/obj/item/vac_attachment/proc/settings_choices(datum/act/A) as /list /*returns: list(text = num)*/
 	return TYPE_TABLE_GET(src, vac_attachment_settings)
 
-/obj/item/vac_attachment/proc/setting_chosen(datum/act/op/A)
+/obj/item/vac_attachment/proc/setting_chosen(datum/act/op/A) as num
 	if(!output_dest)
 		apply_setting(A.actor, "output destination")
 		return OP_OK
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	if(R?.value)
 		apply_setting(A.actor, R.value)
 	return OP_OK
 
-/obj/item/vac_attachment/proc/apply_setting(mob/user, set_input)
+/obj/item/vac_attachment/proc/apply_setting(mob/user, set_input as text) as null
 	if(set_input == "output destination")
 		if(vac_owner && user != vac_owner)
 			to_chat(user, span_warning("Only designated owner can change this setting."))
 			return
-		var/list/vac_options = user.vac_output_choices()
+		var/list/vac_options /*: list(text) */ = user.vac_output_choices()
 		open_request(src, /datum/prompt/choice, PROC_REF(output_chosen), answerer = user, title = "Vac Settings", question = "Set your [suckverb] attachment's connection port", choices = vac_options, ask_flags = ASK_CARRIED | ASK_CAPABLE, timeout = 0)
 		return
-	vac_power = TYPE_TABLE_GET(src, vac_attachment_settings)[set_input]
+	vac_power = num_or_null(TYPE_TABLE_GET(src, vac_attachment_settings)[set_input])
 	set_icon_state("sucker-[vac_power]")
 
-/obj/item/vac_attachment/proc/output_chosen(datum/act/request/A)
+/obj/item/vac_attachment/proc/output_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -98,7 +98,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 			if(vore_selected_of(user))
 				rel_set(src, nameof(output_dest), vore_selected_of(user))
 
-/obj/item/vac_attachment/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/vac_attachment/afterattack(atom/target, mob/living/user, proximity as num)
 	if(vac_power < 1)
 		return
 	if(!proximity)
@@ -149,15 +149,15 @@ CAPABILITIES(/obj/item/vac_attachment)
 	var/auto_setting = 1
 	if(isturf(target))
 		act_message(user, null, MSG_SELF(span_notice("You begin [suckverb]ing the mess off \the [target.name]...")), MSG_OTHERS(span_filter_notice("%U% begins [suckverb]ing the mess off \the [target.name]...")))
-		var/list/suckables = list()
+		var/list/suckables /*: list(/mob/living|/obj/effect/decal/cleanable|/obj/item) */ = list()
 		if(vac_power == 8)
 			play_sfx(src, SFX_MACHINES_HISS, 2, vary = TRUE, extrarange = -1)
-			for(var/obj/item/I in oview(pull_range, target))
+			for(var/obj/item/I in exterior_oview(pull_range, target))
 				if(I.anchored || !is_allowed_suck(I, user, output_atom))
 					continue
 				I.singularity_pull(target, STAGE_THREE)
 				suckables += I
-			for(var/mob/living/L in oview(pull_range, target))
+			for(var/mob/living/L in exterior_oview(pull_range, target))
 				if(L.anchored || !pref_allowed(L, user, PREF_DEVOUR, PREF_ROLE_PREY) || L == user || L?.buckled_to() || !pref_allowed(L, user, PREF_SPONT_PREY, PREF_ROLE_PREY) || L == attachment_holder)
 					continue
 				L.singularity_pull(target, STAGE_THREE)
@@ -281,7 +281,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 				L.SpinAnimation(5,1)
 			after(src, 0.5 SECONDS, PROC_REF(handle_consumption), with = list(L, user, auto_setting))
 
-/obj/item/vac_attachment/proc/prepare_sucking(atom/movable/target, mob/user, turf/target_turf)
+/obj/item/vac_attachment/proc/prepare_sucking(atom/movable/target, mob/user, turf/target_turf) as null
 	if(QDELETED(target) || QDELETED(user))
 		return
 	var/atom/movable/output_atom = output_dest
@@ -298,7 +298,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 	target.SpinAnimation(5,1)
 	after(src, 0.5 SECONDS, PROC_REF(handle_consumption), with = list(target, user, target_turf))
 
-/obj/item/vac_attachment/proc/handle_consumption(atom/movable/target, mob/user, auto_setting, turf/target_turf)
+/obj/item/vac_attachment/proc/handle_consumption(atom/movable/target, mob/user, auto_setting as num, turf/target_turf) as null
 	if(QDELETED(target) || QDELETED(user))
 		return
 	if(target_turf && target.loc != target_turf)
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 		return
 	target.forceMove(output_atom)
 
-/obj/item/vac_attachment/proc/is_allowed_suck(atom/movable/target, mob/user, atom/movable/output_atom) //a ray of light in this inscrutible file. Check if we *can* fit what we want to fit, where we want to fit it. This does NOT check all the sanity checks n stuff
+/obj/item/vac_attachment/proc/is_allowed_suck(atom/movable/target, mob/user, atom/movable/output_atom) as num //a ray of light in this inscrutible file. Check if we *can* fit what we want to fit, where we want to fit it. This does NOT check all the sanity checks n stuff
 	if(isitem(target))
 		var/obj/item/target_item = target
 		if(istype(output_atom, /obj/item/storage))//if it's storage, does it fit?
@@ -349,7 +349,7 @@ CAPABILITIES(/obj/item/vac_attachment)
 			return TRUE
 	return FALSE
 
-/obj/item/vac_attachment/resolve_attackby(atom/A, mob/user, attack_modifier = 1, click_parameters)
+/obj/item/vac_attachment/resolve_attackby(atom/A, mob/user, attack_modifier = 1 as num, click_parameters as text)
 	if(istype(A,/obj/structure) && vac_power > 0)
 		afterattack(A.loc, user, click_parameters)
 		return TRUE
@@ -363,12 +363,12 @@ CAPABILITIES(/obj/item/vac_attachment)
 	.=..()
 	set_icon_state("sucker-[vac_power]")
 
-/obj/item/vac_attachment/dropped(mob/user, equipping, slot)
+/obj/item/vac_attachment/dropped(mob/user, equipping as num, slot as text)
 	. = ..()
 	set_icon_state("sucker_drop")
 
-/obj/item/vac_attachment/proc/visibility_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/item/vac_attachment/proc/visibility_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!R?.value)
 		return OP_OK
 	switch(R.value)
@@ -415,7 +415,7 @@ TYPE_TABLE(/obj/item/vac_attachment/scoop, vac_attachment_settings, list( \
 	mouse_opacity = 0
 	blend_mode = BLEND_ADD
 
-/obj/effect/vac_visual/proc/ready(effect_time)
+/obj/effect/vac_visual/proc/ready(effect_time as num) as null
 	expire(effect_time)
 
 // The swoopie owns its built-in attachment through Vac; vac_owner points back.
@@ -424,10 +424,10 @@ TYPE_TABLE(/obj/item/vac_attachment/scoop, vac_attachment_settings, list( \
 TYPE_TABLE_DECLARE(/mob, vac_output_ports, list("Vore Belly", "Trash Bag"))
 TYPE_TABLE(/mob/living/silicon/robot, vac_output_ports, list("Vore Belly", "Borg Belly", "Trash Bag"))
 
-/mob/proc/vac_output_choices()
+/mob/proc/vac_output_choices() as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, vac_output_ports)
 
-/mob/proc/vac_borg_output()
+/mob/proc/vac_borg_output() as /obj/item/dogborg/sleeper
 	return null
 
 /mob/living/silicon/robot/vac_borg_output()
@@ -435,12 +435,12 @@ TYPE_TABLE(/mob/living/silicon/robot, vac_output_ports, list("Vore Belly", "Borg
 		return S
 	return null
 
-/mob/proc/vac_trash_output()
+/mob/proc/vac_trash_output() as /obj/item/storage/bag/trash
 	for(var/obj/item/storage/bag/trash/T in contents_of(src))
 		return T
 	return null
 
-/mob/proc/vac_module_trash_output()
+/mob/proc/vac_module_trash_output() as /obj/item/storage/bag/trash
 	return null
 
 /mob/living/silicon/robot/vac_module_trash_output()

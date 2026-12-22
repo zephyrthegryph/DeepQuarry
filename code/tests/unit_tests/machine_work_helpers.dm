@@ -2,7 +2,7 @@
 
 /// TRUE when `M` has no step work right now: its declared state doesn't hold (the gate keeps the
 /// step from running at all), or its step, run once, says it is done.
-/proc/test_machine_idle(obj/machinery/M)
+/proc/test_machine_idle(obj/machinery/M) as num
 	var/datum/capability/lib/started_work/work = cap_of(M, CAP_STARTED_WORK)
 	if(work)
 		// A machine with started work (code/library/machine/started_work.dm) is idle when its work is stopped, its `when` does not hold,
@@ -18,11 +18,11 @@
 	return TRUE // no declared work: nothing runs
 
 /// TRUE while `M` has started work that may run now (a machine with none never does): the old "is a DM process() subscriber" question.
-/proc/machine_stepping(obj/machinery/M)
+/proc/machine_stepping(obj/machinery/M) as num
 	return !!cap_of(M, CAP_STARTED_WORK) && test_work_allowed(M)
 
 /// The machine's periodic work may run now: it is started, its `when` holds and its gate passes.
-/proc/test_work_allowed(obj/machinery/M)
+/proc/test_work_allowed(obj/machinery/M) as num
 	var/datum/capability/lib/started_work/work = cap_of(M, CAP_STARTED_WORK)
 	if(!work)
 		return FALSE

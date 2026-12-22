@@ -1,10 +1,10 @@
 /obj/item/gun/energy/monorifle/interim_actor_probe
-	var/zoom_actor_ref
-	var/zoom_offset_seen
-	var/zoom_view_seen
+	var/zoom_actor_ref //: text|null
+	var/zoom_offset_seen //: num|null
+	var/zoom_view_seen //: num|null
 	var/zoom_calls = 0
 
-/obj/item/gun/energy/monorifle/interim_actor_probe/zoom(mob/living/M, tileoffset = 14, viewsize = 9)
+/obj/item/gun/energy/monorifle/interim_actor_probe/zoom(mob/living/M, tileoffset = 14 as num, viewsize = 9 as num)
 	zoom_actor_ref = M ? REF(M) : null
 	zoom_offset_seen = tileoffset
 	zoom_view_seen = viewsize
@@ -38,12 +38,12 @@
 	TEST_ASSERT(!STATE_PEEK(device, item_misc, zoom), "missing actor preserves inactive zoom")
 
 /obj/item/binoculars/interim_actor_probe
-	var/zoom_actor_ref
-	var/zoom_offset_seen
-	var/zoom_view_seen
+	var/zoom_actor_ref //: text|null
+	var/zoom_offset_seen //: num|null
+	var/zoom_view_seen //: num|null
 	var/zoom_calls = 0
 
-/obj/item/binoculars/interim_actor_probe/zoom(mob/living/M, tileoffset = 14, viewsize = 9)
+/obj/item/binoculars/interim_actor_probe/zoom(mob/living/M, tileoffset = 14 as num, viewsize = 9 as num)
 	zoom_actor_ref = M ? REF(M) : null
 	zoom_offset_seen = tileoffset
 	zoom_view_seen = viewsize

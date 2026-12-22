@@ -18,8 +18,6 @@ export const VorePanelEditDropdown = (
   } & Partial<{
     /** Our secondary backend action on selection */
     subAction: string;
-    /** Allows to turn the dropdown to a searchable one */
-    searchInput: boolean;
     /** Color of the dropdown and text */
     color: string;
     /** Icon of the dropdown */
@@ -38,7 +36,6 @@ export const VorePanelEditDropdown = (
     options,
     action,
     subAction = '',
-    searchInput,
     color,
     icon,
     tooltip,
@@ -49,10 +46,13 @@ export const VorePanelEditDropdown = (
     typeof opt === 'string' ? { value: opt, displayText: opt } : opt,
   );
 
-  const entryValue =
-    normalizedOptions.find((o) => o.displayText === entry)?.value ?? '';
+  const current =
+    normalizedOptions.find((option) => option.value === entry) ??
+    normalizedOptions.find((option) => option.displayText === entry);
+  const entryValue = current?.value ?? entry;
+  const label = current?.displayText ?? entry;
 
-  function saneAct(value: string) {
+  function saneAct(value: string | number) {
     if (value !== entryValue) act(action, { attribute: subAction, val: value });
   }
 
@@ -61,11 +61,11 @@ export const VorePanelEditDropdown = (
       <Stack.Item grow>
         <Dropdown
           fluid
-          searchInput={searchInput}
           color={color}
           onSelected={saneAct}
           options={options}
-          selected={entry}
+          selected={current ?? entry}
+          displayText={label}
           icon={icon}
         />
       </Stack.Item>
@@ -80,6 +80,6 @@ export const VorePanelEditDropdown = (
       )}
     </Stack>
   ) : (
-    <Box textColor={color}>{entry}</Box>
+    <Box textColor={color}>{label}</Box>
   );
 };

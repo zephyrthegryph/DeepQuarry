@@ -9,12 +9,12 @@
 
 /datum/rx_state
 	/// What has_working_hand() answered last time hands_refresh() asked (null: not asked yet).
-	var/hands_known
+	var/hands_known as num|null
 
 /// Does this body have a working hand? A body that declares hand slots has one while any of them is usable (its limb is there, the species and the
 /// mob allow it); a body that declares none (an abstract fixture, a mob whose plan has no hands) is not missing any, so its species' hands() stands.
 /// A condition: it reads and writes nothing.
-/mob/living/proc/has_working_hand(datum/act/A)
+/mob/living/proc/has_working_hand(datum/act/A) as num
 	var/list/defs = slot_defs_for(src)
 	var/declared = FALSE
 	for(var/datum/relation_definition/slot/body/hand/def in defs)
@@ -25,7 +25,7 @@
 
 /// A limb was attached or lost, or hands changed some other way: when has_working_hand() answers differently now, the provider set state_changed (the
 /// provider set generation bumps and the key is published). Cheap when nothing changed.
-/mob/living/proc/hands_refresh()
+/mob/living/proc/hands_refresh() as null
 	if(QDELETED(src))
 		return
 	var/now = has_working_hand()

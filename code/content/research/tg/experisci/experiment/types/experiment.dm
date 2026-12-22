@@ -14,7 +14,7 @@
 	/// A descriptive tag used on UI elements to denote 'types' of experiments
 	var/exp_tag = EXPERIMENT_TAG_BASE as text
 	/// A list of types that are allowed to experiment with this dastum
-	var/list/allowed_experimentors
+	var/list/allowed_experimentors //: list(path)
 	/// Whether the experiment has been completed
 	var/completed = FALSE as num
 	/// Traits related to the experiment
@@ -26,7 +26,7 @@
 	 * If set, these techweb points will be rewarded for completing the experiment.
 	 * Useful for those loose ends not tied to any specific node discount or requirement.
 	 */
-	var/list/points_reward
+	var/list/points_reward //: list(text = num)
 
 /**
  * Performs any necessary initialization of tags and other variables
@@ -41,7 +41,7 @@
  * This proc should be overridden such that it returns TRUE/FALSE to
  * state if the experiment is complete or not.
  */
-/datum/experiment/proc/is_complete()
+/datum/experiment/proc/is_complete() as num
 	return
 
 /**
@@ -52,7 +52,7 @@
  * types, see _DEFINES/experisci.dm. Each stage should be constructed using
  * one of several available macros in that file.
  */
-/datum/experiment/proc/check_progress()
+/datum/experiment/proc/check_progress() as /list /*returns: list(tuple(text, text, num)|tuple(text, text, num, num))*/
 	. = list()
 
 /**
@@ -62,21 +62,21 @@
  * boolean value representing if the experiment could be actioned with
  * the provided arguments.
  */
-/datum/experiment/proc/actionable(...)
+/datum/experiment/proc/actionable(...) as num
 	return !is_complete()
 
 ///Called when the experiment is selected by an experiment handler, for specific signals and the such.
-/datum/experiment/proc/on_selected(datum/experiment_handler/experiment_handler)
+/datum/experiment/proc/on_selected(datum/experiment_handler/experiment_handler) as null
 	return
 
 ///Called when the opposite happens.
-/datum/experiment/proc/on_unselected(datum/experiment_handler/experiment_handler)
+/datum/experiment/proc/on_unselected(datum/experiment_handler/experiment_handler) as null
 	return
 
 /**
  * Proc that tries to perform the experiment, and then checks if its completed.
  */
-/datum/experiment/proc/perform_experiment(datum/experiment_handler/experiment_handler, ...)
+/datum/experiment/proc/perform_experiment(datum/experiment_handler/experiment_handler, ...) as num
 	var/action_successful = perform_experiment_actions(arglist(args))
 	if(is_complete())
 		finish_experiment(experiment_handler)
@@ -88,20 +88,20 @@
  * This proc should be overridden such that the experiment will be actioned
  * with some defined arguments
  */
-/datum/experiment/proc/perform_experiment_actions(datum/experiment_handler/experiment_handler, ...)
+/datum/experiment/proc/perform_experiment_actions(datum/experiment_handler/experiment_handler, ...) as num
 	return
 
 /**
  * Called when you complete an experiment, makes sure the techwebs knows the experiment was finished, and tells everyone it happend, yay!
  */
-/datum/experiment/proc/finish_experiment(datum/experiment_handler/experiment_handler)
+/datum/experiment/proc/finish_experiment(datum/experiment_handler/experiment_handler) as null
 	completed = TRUE
 	rel_clear(experiment_handler, nameof(experiment_handler.selected_experiment))
 	var/announcetext = experiment_handler.linked_web().complete_experiment(src)
 	experiment_handler.announce_message_to_all(announcetext)
 
-/datum/experiment/proc/get_points_reward_text()
-	var/list/english_list_keys = list()
+/datum/experiment/proc/get_points_reward_text() as text
+	var/list/english_list_keys /*: list(text) */ = list()
 	for(var/points_type in points_reward)
 		english_list_keys += "[points_reward[points_type]] [points_type]"
 	return "[english_list(english_list_keys)] points"

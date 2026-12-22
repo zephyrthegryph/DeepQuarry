@@ -1,7 +1,7 @@
 // NEWMALF FUNCTIONS/PROCEDURES
 
 // Sets up malfunction-related variables, research system and such.
-/mob/living/silicon/ai/proc/setup_for_malf()
+/mob/living/silicon/ai/proc/setup_for_malf() as null
 	var/mob/living/silicon/ai/user = src
 	// Setup Variables
 	malfunctioning = 1
@@ -16,15 +16,15 @@
 	to_chat(user, "Use ai-help command to view relevant information about your abilities")
 
 // Safely remove malfunction status, fixing hacked APCs and resetting variables.
-/mob/living/silicon/ai/proc/stop_malf()
+/mob/living/silicon/ai/proc/stop_malf() as null
 	// Generic variables
 	malfunctioning = 0
 	after(src, 1 SECOND, PROC_REF(stop_malf_finish))
 
-/mob/living/silicon/ai/proc/stop_malf_finish()
+/mob/living/silicon/ai/proc/stop_malf_finish() as null
 	var/mob/living/silicon/ai/user = src
 	// Every verb a malf source granted goes: the research, its unlocked abilities and the hardware.
-	var/list/verb_sources = list()
+	var/list/verb_sources /*: list(/datum/malf_hardware|/datum/malf_research|/datum/malf_research_ability) */ = list()
 	if(research)
 		verb_sources |= research.unlocked_abilities
 		verb_sources |= research
@@ -44,7 +44,7 @@
 	to_chat(user, "You are no longer malfunctioning. Your abilities have been removed.")
 
 // Called every tick. Checks if AI is malfunctioning. If yes calls Process on research datum which handles all logic.
-/mob/living/silicon/ai/proc/malf_process()
+/mob/living/silicon/ai/proc/malf_process() as null
 	if(!malfunctioning)
 		return
 	if(!research)
@@ -60,7 +60,7 @@
 		research.research_tick(0)
 
 // Recalculates CPU time gain and storage capacities.
-/mob/living/silicon/ai/proc/recalc_cpu()
+/mob/living/silicon/ai/proc/recalc_cpu() as null
 	// AI Starts with these values.
 	var/cpu_gain = 0.01
 	var/cpu_storage = 10
@@ -81,7 +81,7 @@
 		research.cpu_increase_per_tick = research.cpu_increase_per_tick * 2
 
 // Starts AI's APU generator
-/mob/living/silicon/ai/proc/start_apu(shutup = 0)
+/mob/living/silicon/ai/proc/start_apu(shutup = 0 as num) as null
 	if(!hardware || !istype(hardware, /datum/malf_hardware/apu_gen))
 		if(!shutup)
 			to_chat(src, "You do not have an APU generator and you shouldn't have this verb. Report this.")
@@ -95,7 +95,7 @@
 	set_APU_power(1)
 
 // Stops AI's APU generator
-/mob/living/silicon/ai/proc/stop_apu(shutup = 0)
+/mob/living/silicon/ai/proc/stop_apu(shutup = 0 as num) as null
 	if(!hardware || !istype(hardware, /datum/malf_hardware/apu_gen))
 		return
 
@@ -105,11 +105,11 @@
 			to_chat(src, "Shutting down APU... DONE")
 
 // Returns percentage of AI's remaining backup capacitor charge.
-/mob/living/silicon/ai/proc/backup_capacitor()
+/mob/living/silicon/ai/proc/backup_capacitor() as num
 	return backup_charge * 100 / AI_BACKUP_CAPACITY
 
 // Returns percentage of AI's remaining hardware integrity (machine body vitality).
-/mob/living/silicon/ai/proc/hardware_integrity()
+/mob/living/silicon/ai/proc/hardware_integrity() as num
 	return round(vitality() * 100)
 
 // Shows capacitor charge and hardware integrity information to the AI in Status tab.
@@ -140,5 +140,5 @@
 				. += "SYSTEM OVERRIDE COMPLETED"
 
 // Cleaner proc for creating powersupply for an AI.
-/mob/living/silicon/ai/proc/create_powersupply()
+/mob/living/silicon/ai/proc/create_powersupply() as null
 	rel_set(src, nameof(psupply), new/obj/machinery/ai_powersupply(src))

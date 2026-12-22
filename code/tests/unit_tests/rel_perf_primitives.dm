@@ -2,7 +2,7 @@
 
 #define RELPRIM_N 20000
 
-/proc/relprim_done(label, start)
+/proc/relprim_done(label as text, start as num) as null
 	log_test("REL PRIM [label]: [round(((REALTIMEOFDAY - start) * 100000) / RELPRIM_N, 0.01)] us/op")
 
 /datum/unit_test/rel_perf_primitives

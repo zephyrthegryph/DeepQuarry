@@ -1,11 +1,11 @@
-GLOBAL_LIST_EMPTY(suit_cycler_typecache)
+GLOBAL_LIST_EMPTY(suit_cycler_typecache) //: list(path = num)
 
 /// If this is > 0, the cycler is decontaminating whatever is inside it (steps left).
 /obj/machinery/suit_cycler/var/irradiating = 0 as num
 /// Shocks the hand at it: the shock wire cut (until mended) or pulsed (30 s); live only while operable (shock_live()).
 STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 /// Derived field: a UV cycle is running.
-/obj/machinery/suit_cycler/proc/cycler_has_work()
+/obj/machinery/suit_cycler/proc/cycler_has_work() as num
 	return active && irradiating > 0
 
 /obj/machinery/suit_cycler
@@ -27,14 +27,14 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	/// Departments that the cycler can paint suits to look like. Null assumes all except specially excluded ones.
 	/// No idea why these particular suits are the default cycler's options.
-	var/list/limit_departments
+	var/list/limit_departments //: list(path)
 
 	/// Species that the cycler can refit suits for. Null assumes all except specially excluded ones.
-	var/list/limit_species
+	var/list/limit_species //: list(text)
 
-	var/list/departments
-	var/list/species
-	var/list/emagged_departments
+	var/list/departments //: list(text=/datum/suit_cycler_choice/department)
+	var/list/species //: list(text=/datum/suit_cycler_choice/species)
+	var/list/emagged_departments //: list(text=/datum/suit_cycler_choice/department)
 
 	var/datum/suit_cycler_choice/department/target_department_static
 	var/datum/suit_cycler_choice/species/target_species_static
@@ -50,7 +50,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	slot_id = OCCUPANT_SLOT_SUIT_CYCLER
 	name = "suit cycler"
 
-/obj/machinery/suit_cycler/proc/compile_cycler_choices()
+/obj/machinery/suit_cycler/proc/compile_cycler_choices() as null
 	departments = load_departments()
 	species = load_species()
 	emagged_departments = load_emagged()
@@ -62,7 +62,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	if(!target_department() || !target_species())
 		atom_break()
 
-/obj/machinery/suit_cycler/proc/load_departments()
+/obj/machinery/suit_cycler/proc/load_departments() as /list /*returns: list(text = /datum/suit_cycler_choice)*/
 	var/list/typecache = GLOB.suit_cycler_typecache[type]
 	// First of our type
 	if(!typecache)
@@ -83,7 +83,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	return loaded
 
-/obj/machinery/suit_cycler/proc/load_species()
+/obj/machinery/suit_cycler/proc/load_species() as /list /*returns: list(text = /datum/suit_cycler_choice)*/
 	var/list/typecache = GLOB.suit_cycler_typecache[type]
 	// First of our type
 	if(!typecache)
@@ -104,7 +104,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	return loaded
 
-/obj/machinery/suit_cycler/proc/load_emagged()
+/obj/machinery/suit_cycler/proc/load_emagged() as /list /*returns: list(text = /datum/suit_cycler_choice)*/
 	var/list/typecache = GLOB.suit_cycler_typecache[type]
 	// First of our type
 	if(!typecache)
@@ -123,7 +123,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 
 /// Requirement for putting a grabbed mob in: null, or why not.
-/obj/machinery/suit_cycler/proc/can_insert_grabbed(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/can_insert_grabbed(datum/act/op/A) as text
 	var/obj/item/grab/G = A.held
 	var/mob/grabbed = G?.grab_target()
 	if(!ismob(grabbed))
@@ -135,7 +135,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	return null
 
 /// Requirement shared by the helmet and suit slots: null, or why `item` can't be fitted.
-/obj/machinery/suit_cycler/proc/can_fit_part(obj/item/clothing/item, occupied, part_name, no_cycle)
+/obj/machinery/suit_cycler/proc/can_fit_part(obj/item/clothing/item, occupied /*: /obj/item/clothing */, part_name as text, no_cycle as num) as text
 	if(locked)
 		return "the suit cycler is locked"
 	if(occupied)
@@ -148,10 +148,11 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	return null
 
 /// Requirement for fitting a helmet.
-/obj/machinery/suit_cycler/proc/can_insert_helmet(datum/act/op/A)
-	var/obj/item/clothing/head/helmet/space/void/IH = A.held
-	if(!istype(IH))
+/obj/machinery/suit_cycler/proc/can_insert_helmet(datum/act/op/A) as text
+	var/obj/held_object = A.held
+	if(!istype(held_object, /obj/item/clothing/head/helmet/space/void))
 		return null
+	var/obj/item/clothing/head/helmet/space/void/IH = held_object
 	var/reason = can_fit_part(IH, helmet, "helmet", IH.no_cycle)
 	if(reason)
 		return reason
@@ -164,10 +165,11 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	return null
 
 /// Requirement for fitting a voidsuit.
-/obj/machinery/suit_cycler/proc/can_insert_suit(datum/act/op/A)
-	var/obj/item/clothing/suit/space/void/IS = A.held
-	if(!istype(IS))
+/obj/machinery/suit_cycler/proc/can_insert_suit(datum/act/op/A) as text
+	var/obj/held_item = A.held
+	if(!istype(held_item, /obj/item/clothing/suit/space/void))
 		return null
+	var/obj/item/clothing/suit/space/void/IS = held_item
 	var/reason = can_fit_part(IS, suit, "voidsuit", IS.no_cycle)
 	if(reason)
 		return reason
@@ -179,19 +181,19 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 		return "the Mark VII Emergency Response Suit is not compatible with the refitting system"
 	return null
 
-/obj/machinery/suit_cycler/proc/insertion_shock(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/insertion_shock(datum/act/op/A) /*returns: path*/
 	if(shock_live(src) && shock(A.actor, 100))
 		return /datum/msg/op/stopped
 	var/obj/item/grab/G = A.held
 	if(!ismob(G?.grab_target()))
 		return /datum/msg/req_silent
 
-/obj/machinery/suit_cycler/proc/insertion_message(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/insertion_message(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/grab/G = A.held
 	var/mob/grabbed = G?.grab_target()
 	return msg_text(null, span_notice("%U% starts putting [grabbed.name] into the suit cycler."))
 
-/obj/machinery/suit_cycler/proc/interaction_insert_grab(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/interaction_insert_grab(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/grab/G = A.held
 	if(!G || !G?.grab_target())
@@ -203,7 +205,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	add_fingerprint(user)
 	consume(G, user)
 
-/obj/machinery/suit_cycler/proc/interaction_insert_helmet(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/interaction_insert_helmet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/clothing/head/helmet/space/void/IH = A.held
 	if(shock_live(src))
@@ -216,7 +218,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 
 	return OP_OK
 
-/obj/machinery/suit_cycler/proc/interaction_insert_suit(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/interaction_insert_suit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/clothing/suit/space/void/IS = A.held
 	if(shock_live(src))
@@ -230,14 +232,14 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	return OP_OK
 
 /// The multitool or wirecutters: a live cycler shocks; behind the open panel its window opens.
-/obj/machinery/suit_cycler/proc/hacking_tool_used(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/hacking_tool_used(datum/act/op/A) as num
 	if(shock_live(src) && shock(A.actor, 100))
 		return OP_OK
 	if(panel_open)
 		attack_hand(A.actor)
 	return OP_OK
 
-/obj/machinery/suit_cycler/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(shock_live(src) && shock(user, 100))
@@ -247,7 +249,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	to_chat(user, "You [panel_open ? "open" : "close"] the maintenance panel.")
 	return OP_OK
 
-/obj/machinery/suit_cycler/proc/on_emag(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/on_emag(datum/act/op/A) as num
 	//Clear the access reqs, disable the safeties, and open up all paintjobs.
 	to_chat(A.actor, span_danger("You run the sequencer across the interface, corrupting the operating protocols."), type = MESSAGE_TYPE_WARNING)
 
@@ -256,7 +258,7 @@ STAT(/obj/machinery/suit_cycler, electrified, TOP, base = 0)
 	set_req_access(list())
 	return OP_OK
 
-/obj/machinery/suit_cycler/proc/interaction_use(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/interaction_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return OP_OK
@@ -314,7 +316,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 /obj/machinery/suit_cycler/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = slot_item_real(OCCUPANT_SLOT_SUIT_CYCLER)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 
 	data["userHasAccess"] = allowed(user)
 
@@ -340,10 +342,10 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	return data
 
 /obj/machinery/suit_cycler/ui_static_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = list(text)) */ = list()
 
 	// tgui gets angy if you pass values too
-	var/list/department_keys = list()
+	var/list/department_keys /*: list(text) */ = list()
 	for(var/key in departments)
 		department_keys += key
 
@@ -352,7 +354,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		for(var/key in emagged_departments)
 			department_keys += key
 
-	var/list/species_keys = list()
+	var/list/species_keys /*: list(text) */ = list()
 	for(var/key in species)
 		species_keys += key
 
@@ -361,7 +363,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 
 	return data
 
-/obj/machinery/suit_cycler/proc/ui_act_dispense(datum/act/op/A, raw_item)
+/obj/machinery/suit_cycler/proc/ui_act_dispense(datum/act/op/A, raw_item) as num
 	switch(raw_item)
 		if("helmet")
 			if(helmet)
@@ -373,7 +375,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 				rel_take(src, nameof(/obj/machinery/suit_cycler::suit))
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_department(datum/act/op/A, department)
+/obj/machinery/suit_cycler/proc/ui_act_department(datum/act/op/A, department as text) as num
 	var/choice = department
 	if(choice in departments)
 		target_department_static = departments[choice]
@@ -381,17 +383,17 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		target_department_static = emagged_departments[choice]
 		. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_species(datum/act/op/A, raw_species)
+/obj/machinery/suit_cycler/proc/ui_act_species(datum/act/op/A, raw_species as text) as num
 	var/choice = raw_species
 	if(choice in species)
 		target_species_static = species[choice]
 		. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_radlevel(datum/act/op/A, radlevel)
+/obj/machinery/suit_cycler/proc/ui_act_radlevel(datum/act/op/A, radlevel as num) as num
 	set_radiation_level(clamp(radlevel, 1, emagged() ? 5 : 3))
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_repair_suit(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/ui_act_repair_suit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!suit || !can_repair)
 		return
@@ -399,7 +401,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	after(src, 10 SECONDS, PROC_REF(finish_repair), with = list(user))
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_apply_paintjob(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/ui_act_apply_paintjob(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!suit && !helmet)
 		return
@@ -407,7 +409,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	after(src, 10 SECONDS, PROC_REF(finish_paintjob), with = list(user))
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_lock(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/ui_act_lock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		set_locked(!locked)
@@ -415,12 +417,12 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		to_chat(user, span_danger("Access denied."), type = MESSAGE_TYPE_WARNING)
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_eject_guy(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/ui_act_eject_guy(datum/act/op/A) as num
 	var/mob/user = A.actor
 	eject_occupant(user)
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/ui_act_uv(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/ui_act_uv(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_SUIT_CYCLER)
 	if(safeties && occupant)
@@ -432,7 +434,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	after(src, 1 SECOND, PROC_REF(uv_wash))
 	. = TRUE
 
-/obj/machinery/suit_cycler/proc/uv_wash()
+/obj/machinery/suit_cycler/proc/uv_wash() as null
 	if(helmet)
 		if(radiation_level > 2)
 			helmet.wash(CLEAN_TYPE_RADIATION)
@@ -445,7 +447,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 		if(radiation_level > 1)
 			suit.wash(CLEAN_SCRUB)
 
-/obj/machinery/suit_cycler/proc/work_step(datum/act/timer/A)
+/obj/machinery/suit_cycler/proc/work_step(datum/act/timer/A) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_SUIT_CYCLER)
 
 	if(!active)
@@ -476,14 +478,14 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 			occupant.injure(INJURY_BURN, radiation_level + rand(1,3), null, src)
 		occupant.apply_effect(radiation_level*10, IRRADIATE)
 
-/obj/machinery/suit_cycler/proc/finished_job(mob/user)
+/obj/machinery/suit_cycler/proc/finished_job(mob/user) as null
 	var/turf/T = get_turf(src)
-	T.visible_message("[icon2html(src,viewers(src))]" + span_notice("The [src] beeps several times."))
+	T.visible_message("[icon2html(src,exterior_viewers(src))]" + span_notice("The [src] beeps several times."))
 	set_icon_state(initial(icon_state))
 	set_active(0)
 	play_sfx(src, SFX_MACHINES_BOOBEEBEEP)
 
-/obj/machinery/suit_cycler/proc/repair_suit()
+/obj/machinery/suit_cycler/proc/repair_suit() as null
 	if(!suit || !suit.damage || !suit.can_breach)
 		return
 
@@ -492,12 +494,12 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 
 	return
 
-/obj/machinery/suit_cycler/proc/interaction_leave(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/interaction_leave(datum/act/op/A) as num
 	var/mob/user = A.actor
 	eject_occupant(user)
 	return OP_OK
 
-/obj/machinery/suit_cycler/proc/eject_occupant(mob/user)
+/obj/machinery/suit_cycler/proc/eject_occupant(mob/user) as null
 	var/mob/living/carbon/human/occupant = src?.slot_item(OCCUPANT_SLOT_SUIT_CYCLER)
 
 	if(locked || active)
@@ -514,7 +516,7 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	return
 
 // "Streamlined" before? Ok. -Aro
-/obj/machinery/suit_cycler/proc/apply_paintjob()
+/obj/machinery/suit_cycler/proc/apply_paintjob() as null
 	if(!target_species() || !target_department())
 		return
 
@@ -532,14 +534,14 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 	if(target_species().can_refit_to(helmet, suit, suit?.hood))
 		target_species().do_refit_to(helmet, suit, suit?.hood)
 	else
-		visible_message("[icon2html(src,viewers(src))]" + span_warning("Unable to apply specified cosmetics with specified species. Please try again with a different species or cosmetic option selected."))
+		visible_message("[icon2html(src,exterior_viewers(src))]" + span_warning("Unable to apply specified cosmetics with specified species. Please try again with a different species or cosmetic option selected."))
 		return
 
-/obj/machinery/suit_cycler/proc/finish_repair(mob/user)
+/obj/machinery/suit_cycler/proc/finish_repair(mob/user) as null
 	repair_suit()
 	finished_job(user)
 
-/obj/machinery/suit_cycler/proc/finish_paintjob(mob/user)
+/obj/machinery/suit_cycler/proc/finish_paintjob(mob/user) as null
 	apply_paintjob()
 	finished_job(user)
 
@@ -554,39 +556,39 @@ CAPABILITIES(/obj/machinery/suit_cycler)
 
 // ---- the wires ----
 
-/obj/machinery/suit_cycler/proc/wire_lights()
+/obj/machinery/suit_cycler/proc/wire_lights() as /list /*returns: list(text)*/
 	return list(
 		"The orange light is [shock_live(src) ? "off" : "on"].",
 		"The red light is [safeties ? "off" : "blinking"].",
 		"The yellow light is [locked ? "on" : "off"].")
 
 /// Reaching into a live cycler's wires shocks a carbon at it instead (a shock that misses lets them through).
-/obj/machinery/suit_cycler/proc/wire_touch_shocks(datum/act/A)
+/obj/machinery/suit_cycler/proc/wire_touch_shocks(datum/act/A) as num|text
 	var/datum/act/touch_wires/T = A
 	if(iscarbon(T.user) && Adjacent(T.user) && shock_live(src) && shock(T.user, 100))
 		return OP_REFUSED
 	return HOOK_DECLINE
 
-/obj/machinery/suit_cycler/proc/idscan_wire_cut(datum/act/A)
+/obj/machinery/suit_cycler/proc/idscan_wire_cut(datum/notice/wire_cut/A) as null
 	var/datum/notice/wire_cut/N = A
 	set_locked(N.mended)
 
-/obj/machinery/suit_cycler/proc/idscan_wire_pulsed(datum/act/A)
+/obj/machinery/suit_cycler/proc/idscan_wire_pulsed(datum/act/A) as null
 	set_locked(!locked)
 
 
-/obj/machinery/suit_cycler/proc/cycler_helmet_offered(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/cycler_helmet_offered(datum/act/op/A) as num
 	return !istype(A.held, /obj/item/clothing/head/helmet/space/rig)
 
 
-/obj/machinery/suit_cycler/proc/cycler_actor_can_act(datum/act/op/A)
+/obj/machinery/suit_cycler/proc/cycler_actor_can_act(datum/act/op/A) as text
 	var/mob/actor = A.actor
 	READS_FROM(actor)
 	if(!isliving(actor) || actor.incapacitated())
 		return "you can't do that right now"
 	return null
 
-/obj/machinery/suit_cycler/proc/build_limit_departments()
+/obj/machinery/suit_cycler/proc/build_limit_departments() as /list /*returns: list(path /datum/suit_cycler_choice/department)*/
 	return list(
 			/datum/suit_cycler_choice/department/eng/standard,
 			/datum/suit_cycler_choice/department/crg/mining,

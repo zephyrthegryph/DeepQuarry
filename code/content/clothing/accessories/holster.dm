@@ -14,7 +14,7 @@ MSG_DEF_SELF(holster/not_holsterable, "it isn't made for a holster")
 /// Holsters take holsterable things; sheaths and special holsters list what they take.
 
 
-/obj/item/clothing/accessory/holster/proc/holster(obj/item/I, mob/living/user)
+/obj/item/clothing/accessory/holster/proc/holster(obj/item/I, mob/living/user) as null
 	if(holstered && istype(user))
 		to_chat(user, span_warning("There is already \a [holstered] holstered here!"))
 		return
@@ -34,12 +34,12 @@ MSG_DEF_SELF(holster/not_holsterable, "it isn't made for a holster")
 	act_message(user, null, MSG_SELF(span_notice("You holster \the [holstered].")), MSG_OTHERS(span_notice("%U% holsters \the [holstered].")))
 	name = "occupied [initial(name)]"
 
-/obj/item/clothing/accessory/holster/proc/clear_holster()
+/obj/item/clothing/accessory/holster/proc/clear_holster() as null
 	rel_take(src, nameof(holstered))
 	name = initial(name)
 
 /// Draws the holstered item; `stance` I_HURT draws it ready to fire.
-/obj/item/clothing/accessory/holster/proc/unholster(mob/user, stance = I_HELP)
+/obj/item/clothing/accessory/holster/proc/unholster(mob/user, stance = I_HELP as text) as null
 	if(!holstered)
 		return
 
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 	owns_one(nameof(holstered), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: draw from an attached holster in combat mode.
-/obj/item/clothing/accessory/holster/proc/holster_draw_hand(datum/act/op/A)
+/obj/item/clothing/accessory/holster/proc/holster_draw_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (has_suit() && (slot & SLOT_HOLSTER ))	//if we are part of a suit
 		if (holstered)
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 //YW change end
 
 /// Old attackby: holster the item.
-/obj/item/clothing/accessory/holster/proc/holster_item(datum/act/op/A)
+/obj/item/clothing/accessory/holster/proc/holster_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	holster(W, user)
@@ -104,7 +104,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster)
 
 // The uniform it is attached to offers "Holster" too (/obj/item/clothing/under, clothing.dm).
 /// Old verb "Holster".
-/obj/item/clothing/accessory/holster/proc/holster_quick_holster_verb(datum/act/op/A)
+/obj/item/clothing/accessory/holster/proc/holster_quick_holster_verb(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!isliving(user)) return
 	if(user.stat) return
@@ -198,7 +198,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)
 
 
 
-/obj/item/clothing/accessory/holster/machete/rapier/proc/occupied()
+/obj/item/clothing/accessory/holster/machete/rapier/proc/occupied() as null
 	if(!has_full_icon)
 		return
 	if(contents_count(src))
@@ -218,7 +218,7 @@ CAPABILITIES(/obj/item/clothing/accessory/holster/machete/rapier)
 	..()
 	occupied()
 
-/obj/item/clothing/accessory/holster/machete/rapier/unholster(mob/user, stance = I_HELP)
+/obj/item/clothing/accessory/holster/machete/rapier/unholster(mob/user, stance = I_HELP as text)
 	..()
 	occupied()
 

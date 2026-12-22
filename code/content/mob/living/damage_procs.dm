@@ -1,7 +1,7 @@
 
 /// Apply a status effect (stun, weaken, agony, radiation, ...). Harm is
 /// routed through injure(); see doc/body_architecture.md.
-/mob/living/proc/apply_effect(effect = 0,effecttype = STUN, blocked = 0, check_protection = 1)
+/mob/living/proc/apply_effect(effect = 0 as num|text,effecttype = STUN as num|text, blocked = 0 as num, check_protection = 1 as num) as num
 	if(GLOB.Debug2)
 		log_world("## DEBUG: apply_effect() was called.  The type of effect is [effecttype].  Blocked by [blocked].")
 	if(!effect || (blocked >= 100))
@@ -36,10 +36,10 @@
 
 
 /// Fraction of incoming radiation that gets through this mob's radiation armour (1 = none stops it).
-/mob/living/proc/radiation_protection_fraction()
+/mob/living/proc/radiation_protection_fraction() as num
 	return (100 - injury_armor(INJURY_RADIATION, null)) / 100
 
-/mob/living/proc/apply_effects(stun = 0, weaken = 0, paralyze = 0, irradiate = 0, stutter = 0, eyeblur = 0, drowsy = 0, agony = 0, blocked = 0, ignite = 0, flammable = 0)
+/mob/living/proc/apply_effects(stun = 0 as num, weaken = 0 as num, paralyze = 0 as num, irradiate = 0 as num, stutter = 0 as num, eyeblur = 0 as num, drowsy = 0 as num, agony = 0 as num, blocked = 0 as num, ignite = 0 as num, flammable = 0 as num) as num
 	if(in_godmode(src))
 		return 0	// Cancelled by a component
 	if(blocked >= 100)

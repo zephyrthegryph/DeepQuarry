@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A declaration whose table holds `rows`.
-/proc/loot_test_decl(list/rows)
+/proc/loot_test_decl(list/rows) as /datum/loot_decl
 	var/datum/loot_decl/decl = new
 	decl.build_entry(loot(table = rows))
 	return decl

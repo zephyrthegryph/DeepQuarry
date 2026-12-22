@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/implanter)
 	owns_one(nameof(imp), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Toggle the implanter. Subtypes with special_handling fall through.
-/obj/item/implanter/proc/implanter_self(datum/act/op/A)
+/obj/item/implanter/proc/implanter_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -29,7 +29,7 @@ CAPABILITIES(/obj/item/implanter)
 	update()
 	return OP_OK
 
-/obj/item/implanter/proc/remove_implant_effect(datum/act/op/A)
+/obj/item/implanter/proc/remove_implant_effect(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!imp)
 		return OP_OK
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/implanter)
 
 	return OP_OK
 
-/obj/item/implanter/proc/update()
+/obj/item/implanter/proc/update() as null
 	if (src.imp)
 		set_icon_state("implanter1")
 	else
@@ -54,12 +54,12 @@ CAPABILITIES(/obj/item/implanter)
 	set_icon_state(src.icon_state + ("_[active]"))
 	return
 
-/obj/item/implanter/proc/implant_time(datum/act/op/A)
+/obj/item/implanter/proc/implant_time(datum/act/op/A) as num
 	return A.arg("patient") == A.actor ? 0 : 5 SECONDS
 
-/obj/item/implanter/proc/implant_done(datum/act/op/A)
+/obj/item/implanter/proc/implant_done(datum/act/op/A) as num
 	var/mob/living/M = A.arg("patient")
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	var/turf/T1 = A.arg("start_turf")
 	if(!(user && M && (get_turf(M) == T1) && src && src.imp))
 		return OP_FAILED
@@ -79,7 +79,7 @@ CAPABILITIES(/obj/item/implanter)
 	update()
 	return OP_OK
 
-/obj/item/implanter/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/implanter/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if (!istype(M, /mob/living/carbon))
 		return ITEM_INTERACT_FAILURE
 	if(active)
@@ -159,7 +159,7 @@ CAPABILITIES(/obj/item/implanter/compressed)
 		set_icon_state("cimplanter0")
 	return
 
-/obj/item/implanter/compressed/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/implanter/compressed/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	var/obj/item/implant/compressed/c = imp
 	if(!c)
 		return ITEM_INTERACT_FAILURE
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/implanter/compressed)
 		return ITEM_INTERACT_FAILURE
 	..()
 
-/obj/item/implanter/compressed/afterattack(atom/A, mob/user as mob, proximity)
+/obj/item/implanter/compressed/afterattack(atom/A, mob/user as mob, proximity as num)
 	if(!proximity)
 		return
 	if(!active)

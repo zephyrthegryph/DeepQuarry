@@ -4,7 +4,7 @@
 
 /// Puts the player `value` names into `M` (or takes the player out with null). `as_ckey` writes mob.ckey instead of mob.key (a ckey, as the
 /// caller had it). Returns M.
-/proc/bind_player(mob/M, value, as_ckey = FALSE)
+/proc/bind_player(mob/M, value as text, as_ckey = FALSE as num) as /mob
 	if(!M)
 		return null
 	if(as_ckey)

@@ -13,7 +13,7 @@
 	var/channel as num|null
 
 /// The node handle for `D`, creating it when `create`. Null if it has none.
-/datum/property_provider/domain/proc/node_of(datum/D, create)
+/datum/property_provider/domain/proc/node_of(datum/D, create as num) as /datum/rx_node
 	return rule_node(D, property, create ? src : null)
 
 /datum/property_provider/domain/instance_value(datum/D)
@@ -86,8 +86,8 @@
 	applies_to = /atom
 	unit = PROP_UNIT_RATIO
 
-/datum/property_provider/integrity_ratio/type_value(path, list/variant_vars)
-	var/atom/A = path
+/datum/property_provider/integrity_ratio/type_value(path /*: path */, list/variant_vars /*: list(text = json|path) */)
+	var/atom/A /*: path /atom */ = path
 	return (atom_rules_of_type(A).uses_integrity && initial(A.max_integrity) > 0) ? 1 : null
 
 /datum/property_provider/integrity_ratio/instance_value(datum/D)
@@ -116,7 +116,7 @@
 	applies_to = /atom
 	unit = PROP_UNIT_RATIO
 
-/datum/property_provider/type_var/integrity_failure/read_initial(path)
+/datum/property_provider/type_var/integrity_failure/read_initial(path /*: path */)
 	return atom_rules_of_type(path).integrity_failure
 
 // ---- J7: TAG_CLOCKED, a dynamic tag ----
@@ -136,7 +136,7 @@
 	source = PROP_SOURCE_TYPE
 	applies_to = /atom/movable
 
-/datum/property_provider/clocked/type_value(path, list/variant_vars)
+/datum/property_provider/clocked/type_value(path /*: path */, list/variant_vars /*: list(text = json|path) */)
 	return FALSE
 
 /datum/property_provider/clocked/instance_value(datum/D)
@@ -145,7 +145,7 @@
 /// Hook point for FluffStation Medical's clock framework (K1): whether `src` is
 /// running on a holder-provided clock right now. False for everything until
 /// that track overrides it.
-/datum/proc/is_lifecycle_clocked()
+/datum/proc/is_lifecycle_clocked() as num
 	return FALSE
 
 // ---- Fixed per-type values ----
@@ -155,7 +155,7 @@
 	source = PROP_SOURCE_TYPE
 	var/value as num|null
 
-/datum/property_provider/constant/type_value(path, list/variant_vars)
+/datum/property_provider/constant/type_value(path /*: path */, list/variant_vars /*: list(text = json|path) */)
 	return value
 
 /// Paper has no `matter`; its ignition point is book paper's (about 506 K).

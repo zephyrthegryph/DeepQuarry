@@ -1,7 +1,7 @@
 // The content half of code/host/adjacent.dm: what names content, so the layer the engine calls cannot hold it.
 
 // This is necessary for storage items not on your person.
-/obj/item/Adjacent(atom/neighbor, recurse = 1)
+/obj/item/Adjacent(atom/neighbor, recurse = 1 as num)
 	if(neighbor == loc) return 1
 	if(istype(loc,/obj/item))
 		if(recurse > 0)
@@ -30,14 +30,14 @@
 	This is defined as any dense ON_BORDER object, or any dense object without throwpass.
 	The border_only flag allows you to not objects (for source and destination squares)
 */
-/turf/ClickCross(target_dir, border_only, target_atom = null)
+/turf/ClickCross(target_dir as num, border_only as num, target_atom /*: /atom */ = null)
 	for(var/obj/O in turf_contents_of_type(src, /obj))
 		if( !O.density || O == target_atom || atom_rules_of(O).throwpass) continue // throwpass is used for anything you can click through
 
 		if( O.flags&ON_BORDER) // windows have throwpass but are on border, check them first
 			if( O.dir & target_dir || O.dir&(O.dir-1) ) // full tile windows are just diagonals mechanically
-				var/obj/structure/window/W = target_atom
-				if(istype(W))
+				if(istype(target_atom, /obj/structure/window))
+					var/obj/structure/window/W = target_atom
 					if(!W.is_fulltile())	//exception for breaking full tile windows on top of single pane windows
 						return 0
 				else

@@ -3,8 +3,8 @@
 	desc = "random arcade machine"
 	icon_state = "arcade1"
 	icon_keyboard = null
-	var/list/prizes
-	var/list/special_prizes // Holds instanced objects, intended for admins to shove surprises inside or something.
+	var/list/prizes //: list(path = num)
+	var/list/special_prizes /* Holds instanced objects, intended for admins to shove surprises inside or something. */ //: list(/obj/item)
 
 CAPABILITIES(/obj/machinery/computer/arcade)
 	per_type(nameof(prizes), PROC_REF(build_prizes), copy_on_write = TRUE)
@@ -15,18 +15,18 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 	on_notice(/datum/notice/hit/emp, then(PROC_REF(arcade_emp)))
 
 /// A generic cabinet (no circuit) rolls which arcade it is, then becomes that machine once its init is over.
-/obj/machinery/computer/arcade/var/rolled_board
+/obj/machinery/computer/arcade/var/rolled_board //: path|null
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): any arcade board but the claw machine's.
-/obj/machinery/computer/arcade/proc/roll_board(datum/roller/R)
+/obj/machinery/computer/arcade/proc/roll_board(datum/roller/R) /*returns: path*/
 	return R.choose(subtypesof(/obj/item/circuitboard/arcade) - /obj/item/circuitboard/arcade/clawmachine)
 
-/obj/machinery/computer/arcade/proc/become_rolled_board(datum/act/A)
+/obj/machinery/computer/arcade/proc/become_rolled_board(datum/act/A) as null
 	if(!rolled_board || holds_board())
 		return
 	replace_with(src, type_var_lookup(rolled_board, "build_path")) // the board stays a type: the machine it builds carries its own
 
-/obj/machinery/computer/arcade/proc/prizevend(mob/user)
+/obj/machinery/computer/arcade/proc/prizevend(mob/user) as null
 	PUBLISH(src, arcade_prizevend, user = user)
 
 	if(LAZYLEN(special_prizes)) // Downstream wanted the 'win things inside contents sans circuitboard' feature kept.
@@ -43,14 +43,14 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 		if(istype(prizeselect, /obj/item/clothing/suit/syndicatefake)) //Helmet is part of the suit
 			new	/obj/item/clothing/head/syndicatefake(src.loc)
 
-/obj/machinery/computer/arcade/proc/interaction_redeem_tickets(datum/act/op/A)
+/obj/machinery/computer/arcade/proc/interaction_redeem_tickets(datum/act/op/A) as num
 	var/mob/user = A.actor
 	prizevend(user) // the stack() binding takes the tickets
 	to_chat(user, span_notice("You turn in 2 tickets to the [src] and claim a prize!"))
 	return TRUE
 
 /// An EMP makes a working arcade machine spit out prizes.
-/obj/machinery/computer/arcade/proc/arcade_emp(datum/act/A)
+/obj/machinery/computer/arcade/proc/arcade_emp(datum/notice/hit/emp/A) as null
 	var/datum/notice/hit/emp/N = A
 	var/datum/damage_packet/packet = N.packet
 	if(!operable())
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/machinery/computer/arcade)
 
 
 
-/obj/machinery/computer/arcade/battle/proc/randomize_characters()
+/obj/machinery/computer/arcade/battle/proc/randomize_characters() as null
 	var/name_action
 	var/name_part1
 	var/name_part2
@@ -117,7 +117,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/battle))
 
 /obj/machinery/computer/arcade/battle/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["temp"] = temp
 	data["enemyAction"] = enemy_action
 	data["enemyName"] = enemy_name
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	return data
 
 /// The player's moves: each is blocked until the last has landed and refused once the game is over.
-/obj/machinery/computer/arcade/battle/proc/ui_act_attack(datum/act/op/A)
+/obj/machinery/computer/arcade/battle/proc/ui_act_attack(datum/act/op/A) as num
 	if(blocked || gameover)
 		return OP_OK
 	blocked = 1
@@ -140,7 +140,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	after(src, 1 SECOND, PROC_REF(battle_resolve), with = list(A.actor, attackamt, 0, 0))
 	return OP_OK
 
-/obj/machinery/computer/arcade/battle/proc/ui_act_heal(datum/act/op/A)
+/obj/machinery/computer/arcade/battle/proc/ui_act_heal(datum/act/op/A) as num
 	if(blocked || gameover)
 		return OP_OK
 	blocked = 1
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	after(src, 1 SECOND, PROC_REF(battle_resolve), with = list(A.actor, 0, pointamt, healamt))
 	return OP_OK
 
-/obj/machinery/computer/arcade/battle/proc/ui_act_charge(datum/act/op/A)
+/obj/machinery/computer/arcade/battle/proc/ui_act_charge(datum/act/op/A) as num
 	if(blocked || gameover)
 		return OP_OK
 	blocked = 1
@@ -165,7 +165,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	after(src, 1 SECOND, PROC_REF(battle_resolve), with = list(A.actor, 0, 0, 0))
 	return OP_OK
 
-/obj/machinery/computer/arcade/battle/proc/ui_act_newgame(datum/act/op/A)
+/obj/machinery/computer/arcade/battle/proc/ui_act_newgame(datum/act/op/A) as num
 	set_temp("New Round")
 	set_player_hp(30)
 	set_player_mp(10)
@@ -181,13 +181,13 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	return TRUE
 
 /// The player's move lands a second after it was chosen, then the enemy acts.
-/obj/machinery/computer/arcade/battle/proc/battle_resolve(mob/user, enemy_damage, mp_cost, heal)
+/obj/machinery/computer/arcade/battle/proc/battle_resolve(mob/user, enemy_damage as num, mp_cost as num, heal as num) as null
 	set_enemy_hp(enemy_hp - enemy_damage)
 	set_player_mp(player_mp - mp_cost)
 	set_player_hp(player_hp + heal)
 	arcade_action(user)
 
-/obj/machinery/computer/arcade/battle/proc/arcade_action(mob/user)
+/obj/machinery/computer/arcade/battle/proc/arcade_action(mob/user) as null
 	if ((enemy_mp <= 0) || (enemy_hp <= 0))
 		if(!gameover)
 			set_gameover(1)
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	blocked = 0
 	return
 
-/obj/machinery/computer/arcade/battle/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/arcade/battle/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You override the cheat code menu and skip to Cheat #[rand(1, 50)]: Hyper-Lethal Mode."))
 
@@ -309,12 +309,12 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 	var/turns = 4 as num
 	var/alive = 4 as num
 	/// The current event's story, one line each (the window lists them; its choices are orion_event_actions()).
-	var/list/eventlines
-	var/event = null
-	var/list/settlers
-	var/list/events
-	var/list/stops
-	var/list/stopblurbs
+	var/list/eventlines //: list(text)
+	var/event = null //: text|null
+	var/list/settlers //: list(text)
+	var/list/events //: list(text = text)
+	var/list/stops //: list(text)
+	var/list/stopblurbs //: list(text)
 	var/traitors_aboard = 0 as num
 	var/spaceport_raided = 0 as num
 	var/spaceport_freebie = 0 as num
@@ -325,7 +325,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/battle)
 TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stops, list("Pluto","Asteroid Belt","Proxima Centauri","Dead Space","Rigel Prime","Tau Ceti Beta","Black Hole","Space Outpost Beta-9","Orion Prime"))
 
 /// The stops table, one per type (per_type()).
-/obj/machinery/computer/arcade/orion_trail/proc/build_stops()
+/obj/machinery/computer/arcade/orion_trail/proc/build_stops() as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, orion_stops)
 
 TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs, list(
@@ -341,10 +341,10 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 	))
 
 /// The stopblurbs table, one per type (per_type()).
-/obj/machinery/computer/arcade/orion_trail/proc/build_stopblurbs()
+/obj/machinery/computer/arcade/orion_trail/proc/build_stopblurbs() as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, orion_stop_blurbs)
 
-/obj/machinery/computer/arcade/orion_trail/proc/newgame(mob/user)
+/obj/machinery/computer/arcade/orion_trail/proc/newgame(mob/user) as null
 	// Set names of settlers in crew
 	set_settlers(list())
 	for(var/i = 1; i <= 3; i++)
@@ -371,7 +371,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 // lives in code/modules/admin/orion_trail_panel.dm and
 // re-runs the upstream game-over side effects before opening the panel.
 
-/obj/machinery/computer/arcade/orion_trail/proc/malfunction_restore(oldfood, oldfuel)
+/obj/machinery/computer/arcade/orion_trail/proc/malfunction_restore(oldfood as num, oldfuel as num) as null
 	if(oldfuel > fuel && oldfood > food)
 		src.audible_message("\The [src] lets out a somehow reassuring chime.", runemessage = "reassuring chime")
 	else if(oldfuel < fuel || oldfood < food)
@@ -380,7 +380,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 	set_fuel(oldfuel)
 
 /// The emagged black hole pulls at the player four times, a second apart.
-/obj/machinery/computer/arcade/orion_trail/proc/blackhole_hurt(mob/living/L, hits)
+/obj/machinery/computer/arcade/orion_trail/proc/blackhole_hurt(mob/living/L, hits as num) as null
 	if(!hits)
 		to_chat(L, span_danger("This is really starting to hurt!"), type = MESSAGE_TYPE_WARNING)
 	if(istype(L))
@@ -391,11 +391,11 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 // The tgui buttons (and the event screens' choices) call the orion_* procs directly.
 
 /// Work done after every game action.
-/obj/machinery/computer/arcade/orion_trail/proc/orion_refresh(mob/user)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_refresh(mob/user) as null
 	add_fingerprint(user)
 	refresh_ui(src)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_continue(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_continue(mob/user) as null
 	if(gameStatus == ORION_STATUS_NORMAL && !event && turns != 7)
 		if(turns >= ORION_TRAIL_WINTURN)
 			win(user)
@@ -457,13 +457,13 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 						after(src, 1 SECOND, PROC_REF(malfunction_restore), with = list(oldfood, oldfuel))
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_newgame(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_newgame(mob/user) as null
 	if(gameStatus == ORION_STATUS_START)
 		play_sfx(src, SFX_ARCADE_ORI_BEGIN, ignore_walls = FALSE)
 		newgame(user)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_menu(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_menu(mob/user) as null
 	if(gameStatus == ORION_STATUS_GAMEOVER)
 		set_gameStatus(ORION_STATUS_START)
 		set_event(null)
@@ -472,14 +472,14 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 		set_settlers(list("Harry","Larry","Bob"))
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_slow(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_slow(mob/user) as null
 	if(event == ORION_TRAIL_FLUX)
 		set_food(food - ((alive+traitors_aboard)*2))
 		set_fuel(fuel - 5)
 	set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_pastblack(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_pastblack(mob/user) as null
 	if(turns == 7)
 		set_food(food - (((alive+traitors_aboard)*2)*3))
 		set_fuel(fuel - 15)
@@ -487,31 +487,31 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_useengine(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_useengine(mob/user) as null
 	if(event == ORION_TRAIL_BREAKDOWN)
 		set_engine(max(0, --engine))
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_useelec(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_useelec(mob/user) as null
 	if(event == ORION_TRAIL_MALFUNCTION)
 		set_electronics(max(0, --electronics))
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_usehull(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_usehull(mob/user) as null
 	if(event == ORION_TRAIL_COLLISION)
 		set_hull(max(0, --hull))
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_wait(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_wait(mob/user) as null
 	if(event == ORION_TRAIL_BREAKDOWN || event == ORION_TRAIL_MALFUNCTION || event == ORION_TRAIL_COLLISION)
 		set_food(food - (((alive+traitors_aboard)*2)*3))
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_keepspeed(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_keepspeed(mob/user) as null
 	if(event == ORION_TRAIL_FLUX)
 		if(prob(75))
 			set_event("Breakdown")
@@ -520,7 +520,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_blackhole(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_blackhole(mob/user) as null
 	if(turns == 7)
 		if(prob(75))
 			set_event(ORION_TRAIL_BLACKHOLE)
@@ -535,24 +535,24 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			set_turns(turns + 1)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_holedeath(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_holedeath(mob/user) as null
 	if(event == ORION_TRAIL_BLACKHOLE)
 		set_gameStatus(ORION_STATUS_GAMEOVER)
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_eventclose(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_eventclose(mob/user) as null
 	if(canContinueEvent)
 		set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_killcrew(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_killcrew(mob/user) as null
 	if(gameStatus == ORION_STATUS_NORMAL || event == ORION_TRAIL_MUTINY)
 		play_sfx(src, SFX_ARCADE_KILL_CREW, ignore_walls = FALSE)
 		var/sheriff = remove_crewmember() //I shot the sheriff
-		var/mob/living/L = user
-		if(!istype(L))
+		if(!istype(user, /mob/living))
 			return
+		var/mob/living/L = user
 		if(settlers.len == 0 || alive == 0)
 			src.visible_message("\The [src] states, 'EVERYONE HAS DIED, GAMEOVER.'", "You hear something state, 'EVERYONE HAS DIED, GAMEOVER.'")
 			if(emagged())
@@ -570,7 +570,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			set_event(null)
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_buycrew(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_buycrew(mob/user) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		if(!spaceport_raided && food >= 10 && fuel >= 10)
 			play_sfx(src, SFX_ARCADE_GET_FUEL, ignore_walls = FALSE)
@@ -581,7 +581,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			event()
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_sellcrew(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_sellcrew(mob/user) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		if(!spaceport_raided && settlers.len > 1)
 			play_sfx(src, SFX_ARCADE_LOSE_FUEL, ignore_walls = FALSE)
@@ -592,7 +592,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			event()
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_leave_spaceport(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_leave_spaceport(mob/user) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		set_event(null)
 		set_gameStatus(ORION_STATUS_NORMAL)
@@ -601,7 +601,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 		last_spaceport_action = ""
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_raid_spaceport(mob/user, list/args)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_raid_spaceport(mob/user) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		if(!spaceport_raided)
 			play_sfx(src, SFX_ARCADE_RAID, ignore_walls = FALSE)
@@ -628,8 +628,8 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 						act_message(user, src, others = "The machine states, 'YOU ARE UNDER ARREST, RAIDER!' and shoots handcuffs onto %U%!", \
 							blind = "You hear something say 'YOU ARE UNDER ARREST, RAIDER!' and a clinking sound")
 						var/obj/item/handcuffs/C = new(src.loc)
-						var/mob/living/carbon/human/H = user
-						if(istype(H))
+						if(istype(user, /mob/living/carbon/human))
+							var/mob/living/carbon/human/H = user
 							H.equip_to_slot(C, SLOT_ID_HANDCUFFED)
 						else
 							C.throw_at(user,16,3,src)
@@ -639,7 +639,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			event()
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_buyparts(mob/user, part)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_buyparts(mob/user, part as num) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		if(!spaceport_raided && fuel > 5)
 			play_sfx(src, SFX_ARCADE_GET_FUEL, ignore_walls = FALSE)
@@ -657,7 +657,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 			event()
 	orion_refresh(user)
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_trade(mob/user, kind)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_trade(mob/user, kind as num) as null
 	if(gameStatus == ORION_STATUS_MARKET)
 		if(!spaceport_raided)
 			play_sfx(src, SFX_ARCADE_GET_FUEL, ignore_walls = FALSE)
@@ -677,8 +677,8 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 	orion_refresh(user)
 
 /// Rolls the event that just began and writes its story lines; the choices are read live by orion_event_actions().
-/obj/machinery/computer/arcade/orion_trail/proc/event()
-	var/list/lines = list()
+/obj/machinery/computer/arcade/orion_trail/proc/event() as null
+	var/list/lines /*: list(text) */ = list()
 	canContinueEvent = 0
 	switch(event)
 		if(ORION_TRAIL_RAIDERS)
@@ -825,8 +825,8 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 
 /// The choices the current event offers, read live: each is an action (an op key), its label and, for the market's part and trade rows, the
 /// number it passes under its arg name. A market row the crew cannot afford has no action.
-/obj/machinery/computer/arcade/orion_trail/proc/orion_event_actions()
-	var/list/actions = list()
+/obj/machinery/computer/arcade/orion_trail/proc/orion_event_actions() as /list /*returns: list(list(text = null|num|text)|list(text = text))*/
+	var/list/actions /*: list(list(text = null|num|text)|list(text = text)) */ = list()
 	switch(event)
 		if(ORION_TRAIL_RAIDERS, ORION_TRAIL_ILLNESS, ORION_TRAIL_MUTINY_ATTACK)
 			actions += list(list("action" = "eventclose", "label" = "Continue"))
@@ -868,12 +868,12 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 				actions += list(list("action" = "leave_spaceport", "label" = "Depart Spaceport"))
 	return actions
 
-/obj/machinery/computer/arcade/orion_trail/proc/orion_market_row(affordable, action, arg_name, value, label, refusal)
+/obj/machinery/computer/arcade/orion_trail/proc/orion_market_row(affordable as num, action as text, arg_name as text, value as num, label as text, refusal as text) as /list /*returns: list(text = null|num|text)*/
 	if(!affordable)
 		return list("action" = null, "label" = refusal)
 	return list("action" = action, "label" = label, "arg" = arg_name, "value" = value)
 
-/obj/machinery/computer/arcade/orion_trail/proc/add_crewmember(specific = "")
+/obj/machinery/computer/arcade/orion_trail/proc/add_crewmember(specific = "" as text) as text
 	var/newcrew = ""
 	if(specific)
 		newcrew = specific
@@ -887,8 +887,8 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 		alive++
 	return newcrew
 
-/obj/machinery/computer/arcade/orion_trail/proc/remove_crewmember(specific = "", dont_remove = "")
-	var/list/safe2remove = settlers
+/obj/machinery/computer/arcade/orion_trail/proc/remove_crewmember(specific = "" as text, dont_remove = "" as text) as text
+	var/list/safe2remove /*: list(text) */ = settlers
 	var/removed = ""
 	if(dont_remove)
 		safe2remove -= dont_remove
@@ -904,7 +904,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 		alive--
 	return removed
 
-/obj/machinery/computer/arcade/orion_trail/proc/win(mob/user)
+/obj/machinery/computer/arcade/orion_trail/proc/win(mob/user) as null
 	set_gameStatus(ORION_STATUS_START)
 	src.visible_message("\The [src] plays a triumpant tune, stating 'CONGRATULATIONS, YOU HAVE MADE IT TO ORION.'")
 	play_sfx(src, SFX_ARCADE_ORI_WIN, ignore_walls = FALSE)
@@ -918,7 +918,7 @@ TYPE_TABLE_DECLARE(/obj/machinery/computer/arcade/orion_trail, orion_stop_blurbs
 	name = "The Orion Trail"
 	desc = "Learn how our ancestors got to Orion, and have fun in the process!"
 
-/obj/machinery/computer/arcade/orion_trail/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/arcade/orion_trail/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You override the cheat code menu and skip to Cheat #[rand(1, 50)]: Realism Mode."))
 	name = "The Orion Trail: Realism Edition"
@@ -947,7 +947,7 @@ CAPABILITIES(/obj/item/orion_ship)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/orion_ship/proc/interaction_self(datum/act/op/A)
+/obj/item/orion_ship/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(active)
 		return TRUE
@@ -962,7 +962,7 @@ CAPABILITIES(/obj/item/orion_ship)
 	after(src, 2 SECONDS, PROC_REF(countdown), with = list(1))
 	return TRUE
 
-/obj/item/orion_ship/proc/countdown(stage)
+/obj/item/orion_ship/proc/countdown(stage as num) as null
 	switch(stage)
 		if(1)
 			src.visible_message(span_warning("[src] begins to vibrate..."))
@@ -1001,12 +1001,12 @@ CAPABILITIES(/obj/item/orion_ship)
 /// Payment follows inherited ticket redemption; the selection gate keeps an already-paid
 /// machine or unavailable vendor account from swallowing the inherited interaction.
 /// Whether the claw machine still needs payment and can take it right now.
-/obj/machinery/computer/arcade/clawmachine/proc/wants_payment(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/wants_payment(datum/act/op/A) /*returns: path*/
 	if(gamepaid == 0 && read_once(GLOB.vendor_account) && !read_once(GLOB.vendor_account.suspended))
 		return null
 	return /datum/msg/req_failed
 
-/obj/machinery/computer/arcade/clawmachine/proc/interaction_pay(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/interaction_pay(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	var/paid = 0
@@ -1025,7 +1025,7 @@ CAPABILITIES(/obj/item/orion_ship)
 	return OP_OK
 
 ////// Cash
-/obj/machinery/computer/arcade/clawmachine/proc/pay_with_cash(obj/item/spacecash/cashmoney, mob/user)
+/obj/machinery/computer/arcade/clawmachine/proc/pay_with_cash(obj/item/spacecash/cashmoney, mob/user) as num
 	if(!emagged())
 		if(gameprice > cashmoney.worth)
 
@@ -1050,7 +1050,7 @@ CAPABILITIES(/obj/item/orion_ship)
 		to_chat(user, span_info("It doesn't seem to accept that! Seem you'll need to swipe a valid ID."))
 
 ///// Ewallet
-/obj/machinery/computer/arcade/clawmachine/proc/pay_with_ewallet(obj/item/spacecash/ewallet/wallet, mob/user)
+/obj/machinery/computer/arcade/clawmachine/proc/pay_with_ewallet(obj/item/spacecash/ewallet/wallet, mob/user) as num
 	if(!emagged())
 		act_message(user, src, others = span_info("%U% swipes %I% through %T%."), item = wallet)
 		play_sfx(src, SFX_MACHINES_ID_SWIPE)
@@ -1066,7 +1066,7 @@ CAPABILITIES(/obj/item/orion_ship)
 		to_chat(user, span_info("It doesn't seem to accept that! Seem you'll need to swipe a valid ID."))
 
 ///// ID
-/obj/machinery/computer/arcade/clawmachine/proc/pay_with_card(obj/item/card/id/I, obj/item/ID_container, mob/user)
+/obj/machinery/computer/arcade/clawmachine/proc/pay_with_card(obj/item/card/id/I, obj/item/ID_container, mob/user) as num
 	if(I==ID_container || ID_container == null)
 		act_message(user, src, others = span_info("%U% swipes %I% through %T%."), item = I)
 	else
@@ -1093,9 +1093,9 @@ CAPABILITIES(/obj/item/orion_ship)
 	title = "Vendor transaction"
 	question = "Enter pin code"
 	min_value = null
-	var/account
+	var/account //: /datum|null
 
-/obj/machinery/computer/arcade/clawmachine/proc/card_pin_entered(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/card_pin_entered(datum/act/op/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/claw_pin/R = A.answer
@@ -1107,7 +1107,7 @@ CAPABILITIES(/obj/item/orion_ship)
 		set_gamepaid(1)
 		set_instructions("Hit start to play!")
 
-/obj/machinery/computer/arcade/clawmachine/proc/charge_account(datum/money_account/customer_account)
+/obj/machinery/computer/arcade/clawmachine/proc/charge_account(datum/money_account/customer_account) as num
 	if(gameprice > customer_account.money)
 		visible_message(span_info("Insufficient funds in account."))
 		return 0
@@ -1119,7 +1119,7 @@ CAPABILITIES(/obj/item/orion_ship)
 
 /// Add to vendor account
 
-/obj/machinery/computer/arcade/clawmachine/proc/credit_purchase(target as text)
+/obj/machinery/computer/arcade/clawmachine/proc/credit_purchase(target as text) as null
 	GLOB.vendor_account.credit(gameprice, name, "Arcade play", name)
 
 	var/datum/transaction/T = new()
@@ -1145,18 +1145,14 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/arcade/clawmachine))
 
 /obj/machinery/computer/arcade/clawmachine/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["wintick"] = wintick
 	data["instructions"] = instructions
 	data["gameStatus"] = gameStatus
 	data["winscreen"] = winscreen
 	return data
 
-/// The play is a live game: the window refreshes on its own.
-/obj/machinery/computer/arcade/clawmachine/ui_opening(mob/user, datum/tgui/ui)
-	ui.set_autoupdate(TRUE)
-
-/obj/machinery/computer/arcade/clawmachine/proc/ui_act_newgame(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/ui_act_newgame(datum/act/op/A) as null
 	if(gamepaid == 0)
 		play_sfx(src, SFX_ARCADE_STEAL, ignore_walls = FALSE)
 	else if(gamepaid == 1)
@@ -1165,11 +1161,11 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 		set_instructions("Guide the claw to the prize you want!")
 		set_wintick(0)
 
-/obj/machinery/computer/arcade/clawmachine/proc/ui_act_return(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/ui_act_return(datum/act/op/A) as null
 	if(gameStatus == "CLAWMACHINE_END")
 		set_gameStatus("CLAWMACHINE_NEW")
 
-/obj/machinery/computer/arcade/clawmachine/proc/ui_act_pointless(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/ui_act_pointless(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(wintick < 10)
 		set_wintick(wintick + 1)
@@ -1177,7 +1173,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 		set_instructions("Insert 1 thaler or swipe a card to play!")
 		clawvend(user)
 
-/obj/machinery/computer/arcade/clawmachine/proc/clawvend(mob/user) /// True to a real claw machine, it's NEARLY impossible to win.
+/obj/machinery/computer/arcade/clawmachine/proc/clawvend(mob/user) as null /// True to a real claw machine, it's NEARLY impossible to win.
 	winprob += 1 /// Yeah.
 
 	if(prob(winprob)) /// YEAH.
@@ -1203,7 +1199,7 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 	set_icon_state("clawmachine_new")
 	set_gameStatus("CLAWMACHINE_END")
 
-/obj/machinery/computer/arcade/clawmachine/proc/on_emag(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_info("You modify the claw of the machine. The next one is sure to win! You just have to pay..."))
 	name = "AlliCo Snag-A-Prize"
@@ -1256,12 +1252,12 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 
 
 /// The swipe already ran; capture the account for this PIN question, not a later card edit.
-/obj/machinery/computer/arcade/clawmachine/proc/pin_account(datum/act/op/A)
+/obj/machinery/computer/arcade/clawmachine/proc/pin_account(datum/act/op/A) as num
 	var/obj/item/card/id/card = A.held
 	return read_once(card?.associated_account_number)
 
 
-/obj/machinery/computer/arcade/orion_trail/proc/build_events()
+/obj/machinery/computer/arcade/orion_trail/proc/build_events() as /list /*returns: list(text = num)*/
 	return list(ORION_TRAIL_RAIDERS		= 3,
 							   ORION_TRAIL_FLUX			= 1,
 							   ORION_TRAIL_ILLNESS		= 3,
@@ -1272,10 +1268,10 @@ CAPABILITIES(/obj/machinery/computer/arcade/clawmachine)
 							   ORION_TRAIL_SPACEPORT	= 2
 							   )
 
-/obj/machinery/computer/arcade/orion_trail/proc/build_settlers()
+/obj/machinery/computer/arcade/orion_trail/proc/build_settlers() as /list /*returns: list(text)*/
 	return list("Harry","Larry","Bob")
 
-/obj/machinery/computer/arcade/proc/build_prizes()
+/obj/machinery/computer/arcade/proc/build_prizes() as /list /*returns: list(path = num)*/
 	return list(	/obj/item/storage/box/snappops					= 2,
 								/obj/item/toy/blink										= 2,
 								/obj/item/clothing/under/syndicate/tacticool			= 2,

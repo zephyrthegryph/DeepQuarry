@@ -14,23 +14,23 @@
 	var/icon_deny = "minevend-deny" as text
 	var/icon_vend = "minevend-vend" as text
 	var/obj/item/card/id/inserted_id
-	var/list/prize_list // per_type(): one table per vendor type, built by build_prize_list()
+	var/list/prize_list /* per_type(): one table per vendor type, built by build_prize_list() */ //: list(text = list(text = /datum/data/mining_equipment))
 	/// Entries an admin added to this one vendor (new_prize()): name -> /datum/data/mining_equipment, shown under "Extra".
-	var/list/extra_prizes
+	var/list/extra_prizes //: list(/datum/data/mining_equipment)
 
 
 
 /datum/data/mining_equipment
 	var/equipment_name = "generic" as text
-	var/equipment_path = null
+	var/equipment_path = null //: path|null
 	var/cost = 0 as num
 
-/datum/data/mining_equipment/New(name, path, cost)
+/datum/data/mining_equipment/New(name as text, path /*: path|null */, cost as num)
 	src.equipment_name = name
 	src.equipment_path = path
 	src.cost = cost
 
-/obj/machinery/mineral/equipment_vendor/proc/build_prize_list()
+/obj/machinery/mineral/equipment_vendor/proc/build_prize_list() as /list /*returns: list(text = list(text = /datum/data/mining_equipment))*/
 	// Plain nested data: category -> entry name -> /datum/data/mining_equipment (a name/path/cost record), one table per vendor type.
 	. = list()
 	.["Gear"] = list(
@@ -186,13 +186,13 @@
 
 	return data
 
-/obj/machinery/mineral/equipment_vendor/proc/get_points(obj/item/card/id/target)
+/obj/machinery/mineral/equipment_vendor/proc/get_points(obj/item/card/id/target) as num
 	if(!istype(target))
 		return 0
 	var/datum/money_account/account = get_account(target.associated_account_number)
 	return account?.money || 0
 
-/obj/machinery/mineral/equipment_vendor/proc/remove_points(obj/item/card/id/target, amt)
+/obj/machinery/mineral/equipment_vendor/proc/remove_points(obj/item/card/id/target, amt as num) as num
 	var/datum/money_account/account = get_account(target.associated_account_number)
 	return account?.debit(amt, name, "Equipment purchase", name)
 
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	on_notice(/datum/notice/hit/explosion, then(PROC_REF(vendor_blast_sparks)))
 	owns_one(nameof(inserted_id), on_destroy = ON_DESTROY_SPILL)
 
-/obj/machinery/mineral/equipment_vendor/proc/ui_act_logoff(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/ui_act_logoff(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!inserted_id)
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	rel_take(src, nameof(/obj/machinery/mineral/equipment_vendor::inserted_id))
 	add_fingerprint()
 
-/obj/machinery/mineral/equipment_vendor/proc/ui_act_purchase(datum/act/op/A, cat, name_arg)
+/obj/machinery/mineral/equipment_vendor/proc/ui_act_purchase(datum/act/op/A, cat as text, name_arg as text) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!inserted_id)
@@ -276,20 +276,20 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	add_fingerprint()
 
 /// A voucher is only taken by a powered machine (the old handler declined without a word).
-/obj/machinery/mineral/equipment_vendor/proc/voucher_powered(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/voucher_powered(datum/act/op/A) /*returns: path*/
 	return powered() ? null : MSG(req_silent)
 
 /// The voucher goes into the machine (said before the questions).
-/obj/machinery/mineral/equipment_vendor/proc/voucher_inserted(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/voucher_inserted(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("You insert your voucher into the machine!"))
 
-/obj/machinery/mineral/equipment_vendor/proc/voucher_wants_ka_addon(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/voucher_wants_ka_addon(datum/act/op/A) as num
 	return A.step_value("k346") == "Kinetic Accelerator + KA Addon"
 
-/obj/machinery/mineral/equipment_vendor/proc/voucher_wants_survival_addon(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/voucher_wants_survival_addon(datum/act/op/A) as num
 	return A.step_value("k346") == "Survival Pistol & Machete + Survival Addon"
 
-/obj/machinery/mineral/equipment_vendor/proc/interaction_insert_id(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/interaction_insert_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!powered())
@@ -298,10 +298,10 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 		tgui_interact(user)
 	return TRUE
 
-/obj/machinery/mineral/equipment_vendor/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/screwdriver_used(datum/act/op/A) as num
 	return OP_DECLINE
 
-/obj/machinery/mineral/equipment_vendor/proc/crowbar_used(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/crowbar_used(datum/act/op/A) as num
 	return OP_DECLINE
 
 /obj/machinery/mineral/equipment_vendor/dismantle()
@@ -316,7 +316,7 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
  * Arguments:
  * * A - the op: the voucher is held, the redeemer is the actor
  */
-/obj/machinery/mineral/equipment_vendor/proc/redeem_voucher(datum/act/op/A)
+/obj/machinery/mineral/equipment_vendor/proc/redeem_voucher(datum/act/op/A) as null
 	var/obj/item/mining_voucher/voucher = A.held
 	var/mob/redeemer = A.actor
 	var/selection = A.step_value("k346")
@@ -381,7 +381,7 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 			var/obj/item/card/mining_point_card/new_card = new(drop_location)
 			new_card.mine_points = 1000
 
-/obj/machinery/mineral/equipment_vendor/proc/new_prize(name, path, cost) // Generic proc for adding new entries. Good for abusing for FUN and PROFIT.
+/obj/machinery/mineral/equipment_vendor/proc/new_prize(name as text, path /*: path */, cost as num) as null // Generic proc for adding new entries. Good for abusing for FUN and PROFIT.
 	if(!cost)
 		cost = 100
 	if(!path)
@@ -392,14 +392,14 @@ CAPABILITIES(/obj/machinery/mineral/equipment_vendor)
 	rel_add(src, nameof(extra_prizes), new /datum/data/mining_equipment(name, path, cost), key = name) // a name already listed is replaced
 
 /// The prizes of `category` this vendor offers: its type's table, and its own extra entries under "Extra".
-/obj/machinery/mineral/equipment_vendor/proc/prizes_in(category)
-	var/list/listed = prize_list[category]
+/obj/machinery/mineral/equipment_vendor/proc/prizes_in(category as text) as /list /*returns: list(text = /datum/data/mining_equipment)*/
+	var/list/listed /*: list(text = /datum/data/mining_equipment) */ = prize_list[category]
 	if(category == "Extra" && LAZYLEN(extra_prizes))
 		return (listed || list()) + extra_prizes
 	return listed
 
 
 /// A blast throws sparks off the vendor.
-/obj/machinery/mineral/equipment_vendor/proc/vendor_blast_sparks(datum/act/A)
+/obj/machinery/mineral/equipment_vendor/proc/vendor_blast_sparks(datum/act/A) as null
 	fx_sparks(src, 5)
 

@@ -9,7 +9,7 @@
 	icon = 'icons/obj/props/decor96x96.dmi'
 	icon_state = "comm_tower"
 
-/obj/structure/prop/machine/comm_tower/change_state(state)
+/obj/structure/prop/machine/comm_tower/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("on")

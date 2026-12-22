@@ -14,7 +14,7 @@
 	glass_special = list(DRINK_FIZZ)
 	allergen_type = ALLERGEN_STIMULANT
 
-/datum/reagent/drink/soda/nuka_cola/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/drink/soda/nuka_cola/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.status_adjust(STAT_JITTERY, 20)
 	M.status_at_least(STAT_DRUGGED, 30)

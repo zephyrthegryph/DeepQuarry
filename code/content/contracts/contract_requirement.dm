@@ -1,4 +1,4 @@
-/proc/contract_evidence_compare(actual, comparator, expected)
+/proc/contract_evidence_compare(actual as num, comparator as text, expected) as num
 	switch(comparator)
 		if(CONTRACT_EVIDENCE_COMPARE_EQUAL)
 			return actual == expected
@@ -17,13 +17,13 @@
 /// Declarative, reusable matcher shared by count and sustained-state evidence.
 /datum/contract_event_filter
 	var/scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text
-	var/list/exact_values
-	var/list/allowed_values
-	var/list/forbidden_values
-	var/list/required_tags
-	var/list/numeric_checks
+	var/list/exact_values //: list(text = num|text)
+	var/list/allowed_values //: list(text = list(text|num))
+	var/list/forbidden_values //: list(text = num|text)
+	var/list/required_tags //: list(text)
+	var/list/numeric_checks //: list(list(text = num|text))
 
-/datum/contract_event_filter/New(_scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_event_filter/New(_scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..()
 	scope_mode = _scope_mode
 	exact_values = list()
@@ -32,31 +32,31 @@
 	required_tags = list()
 	numeric_checks = list()
 
-/datum/contract_event_filter/proc/require_value(key, expected)
+/datum/contract_event_filter/proc/require_value(key as text, expected as num|text) as num
 	if(!istext(key) || !length(key))
 		return FALSE
 	exact_values[key] = expected
 	return TRUE
 
-/datum/contract_event_filter/proc/require_any_value(key, list/allowed)
+/datum/contract_event_filter/proc/require_any_value(key as text, list/allowed /*: list(num|text) */) as num
 	if(!istext(key) || !length(key) || !length(allowed))
 		return FALSE
 	allowed_values[key] = allowed.Copy()
 	return TRUE
 
-/datum/contract_event_filter/proc/forbid_value(key, forbidden)
+/datum/contract_event_filter/proc/forbid_value(key as text, forbidden as num|text) as num
 	if(!istext(key) || !length(key))
 		return FALSE
 	forbidden_values[key] = forbidden
 	return TRUE
 
-/datum/contract_event_filter/proc/require_tag(tag)
+/datum/contract_event_filter/proc/require_tag(tag as text) as num
 	if(!istext(tag) || !length(tag))
 		return FALSE
-	required_tags |= tag
+	LAZYOR(required_tags, tag)
 	return TRUE
 
-/datum/contract_event_filter/proc/require_number(key, comparator, expected)
+/datum/contract_event_filter/proc/require_number(key as text, comparator as text, expected as num) as num
 	if(!istext(key) || !length(key) || !isnum(expected) || !(comparator in list(
 		CONTRACT_EVIDENCE_COMPARE_EQUAL,
 		CONTRACT_EVIDENCE_COMPARE_NOT_EQUAL,
@@ -69,14 +69,14 @@
 	numeric_checks.Add(list(list("key" = key, "comparator" = comparator, "expected" = expected)))
 	return TRUE
 
-/datum/contract_event_filter/proc/set_number_requirement(key, comparator, expected)
-	for(var/list/check as anything in numeric_checks)
+/datum/contract_event_filter/proc/set_number_requirement(key as text, comparator as text, expected as num) as num
+	for(var/list/check /*: list(text = num|text) */ as anything in numeric_checks)
 		if(check["key"] == key && check["comparator"] == comparator)
 			check["expected"] = expected
 			return TRUE
 	return require_number(key, comparator, expected)
 
-/datum/contract_event_filter/proc/matches(datum/contract_event/event, datum/contract/contract)
+/datum/contract_event_filter/proc/matches(datum/contract_event/event, datum/contract/contract) as num
 	if(!event || !contract)
 		return FALSE
 	switch(scope_mode)
@@ -93,7 +93,7 @@
 		if(event.value(key) != exact_values[key])
 			return FALSE
 	for(var/key in allowed_values)
-		var/list/allowed = allowed_values[key]
+		var/list/allowed /*: list(num|text) */ = allowed_values[key]
 		if(!("[handle_text(event.value(key))]" in allowed))
 			return FALSE
 	for(var/key in forbidden_values)
@@ -102,7 +102,7 @@
 	for(var/tag in required_tags)
 		if(!(tag in event.tags))
 			return FALSE
-	for(var/list/check as anything in numeric_checks)
+	for(var/list/check /*: list(text = num|text) */ as anything in numeric_checks)
 		if(!contract_evidence_compare(event.value(check["key"]), check["comparator"], check["expected"]))
 			return FALSE
 	return TRUE
@@ -115,27 +115,27 @@
 	var/required = TRUE as num
 	var/progress = 0 as num
 	var/target = 1 as num
-	var/list/event_types
+	var/list/event_types //: list(text)
 	var/datum/contract/contract
 
 CAPABILITIES(/datum/contract_requirement)
 	ref_one(nameof(contract), /datum/contract)
 
-/datum/contract_requirement/New(_required = TRUE)
+/datum/contract_requirement/New(_required = TRUE as num)
 	. = ..()
 	required = _required
 	event_types = list()
 
-/datum/contract_requirement/proc/on_contract_activated()
+/datum/contract_requirement/proc/on_contract_activated() as null
 	return
 
-/datum/contract_requirement/proc/on_contract_closed()
+/datum/contract_requirement/proc/on_contract_closed() as null
 	return
 
-/datum/contract_requirement/proc/handle_event(datum/contract_event/event)
+/datum/contract_requirement/proc/handle_event(datum/contract_event/event) as num
 	return FALSE
 
-/datum/contract_requirement/proc/add_progress(amount, contributor_account, detail)
+/datum/contract_requirement/proc/add_progress(amount as num, contributor_account as num, detail as text) as num
 	if(state != CONTRACT_REQUIREMENT_PENDING || !isnum(amount) || amount <= 0)
 		return FALSE
 	var/old_progress = progress
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/contract_requirement)
 /// add_progress(), this may move backward and reopen the requirement while the
 /// contract remains live. Settled/final events should be used when an outcome
 /// must not be reopened after payout.
-/datum/contract_requirement/proc/set_reversible_progress(amount, contributor_account, detail)
+/datum/contract_requirement/proc/set_reversible_progress(amount as num, contributor_account as num, detail) as num
 	if(!(state in list(CONTRACT_REQUIREMENT_PENDING, CONTRACT_REQUIREMENT_COMPLETE)) || !isnum(amount) || amount < 0)
 		return FALSE
 	var/old_progress = progress
@@ -165,40 +165,40 @@ CAPABILITIES(/datum/contract_requirement)
 		contract?.reconcile_completion()
 	return progress != old_progress
 
-/datum/contract_requirement/proc/fail(detail)
+/datum/contract_requirement/proc/fail(detail) as num
 	if(state != CONTRACT_REQUIREMENT_PENDING)
 		return FALSE
 	state = CONTRACT_REQUIREMENT_FAILED
 	contract?.fail(detail || "A required condition failed.")
 	return TRUE
 
-/datum/contract_requirement/proc/progress_text()
+/datum/contract_requirement/proc/progress_text() as text
 	return "[progress] / [target]"
 
-/datum/contract_requirement/proc/ui_stage_rows()
+/datum/contract_requirement/proc/ui_stage_rows() as /list /*returns: list(list(text = json))*/
 	return list()
 
 /// Requires two real event streams to refer to the same subjects/assets. This
 /// prevents unrelated work from satisfying a purported follow-through task.
 /datum/contract_requirement/paired_facts
 	name = "Linked work"
-	var/first_event_type
-	var/second_event_type
-	var/join_field
-	var/second_join_field
+	var/first_event_type //: text|null
+	var/second_event_type //: text|null
+	var/join_field //: text|null
+	var/second_join_field //: text|null
 	var/datum/contract_event_filter/first_filter
 	var/datum/contract_event_filter/second_filter
-	var/list/first_facts
-	var/list/second_facts
-	var/list/credited_facts
-	var/list/first_fact_times
-	var/list/second_fact_times
+	var/list/first_facts //: list(text = num|text)
+	var/list/second_facts //: list(text = num|text)
+	var/list/credited_facts //: list(text = num)
+	var/list/first_fact_times //: list(text = num)
+	var/list/second_fact_times //: list(text = num)
 
 CAPABILITIES(/datum/contract_requirement/paired_facts)
 	owns_one(nameof(first_filter), /datum/contract_event_filter)
 	owns_one(nameof(second_filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/paired_facts/New(_first_event_type, _second_event_type, _join_field, _target = 1, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY, _second_join_field)
+/datum/contract_requirement/paired_facts/New(_first_event_type as text, _second_event_type as text, _join_field as text, _target = 1 as num, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text, _second_join_field as text)
 	. = ..()
 	first_event_type = _first_event_type
 	second_event_type = _second_event_type
@@ -231,8 +231,9 @@ CAPABILITIES(/datum/contract_requirement/paired_facts)
 		// A follow-up observed before its prerequisite cannot be banked and then
 		// joined later, even when both events share one BYOND world tick.
 		if(key in second_facts)
-			second_facts -= key
-			second_fact_times -= key
+			second_facts?.Remove(key)
+			if(second_fact_times)
+				second_fact_times -= key
 		first_facts[key] = event.contributor_account || event.actor_account || TRUE
 		first_fact_times[key] = event.occurred_at
 	else if(event.event_type == second_event_type)
@@ -260,17 +261,17 @@ CAPABILITIES(/datum/contract_requirement/paired_facts)
 /// key; no contract-specific polling loop or callback gadget is required.
 /datum/contract_requirement/event_count
 	name = "Event count"
-	var/event_type
+	var/event_type //: text|null
 	var/datum/contract_event_filter/filter
-	var/value_field
+	var/value_field //: text|null
 	var/contributor_field = "contributor_account" as text
-	var/unique_field
-	var/list/accepted_unique_values
+	var/unique_field //: text|null
+	var/list/accepted_unique_values //: list(text)
 
 CAPABILITIES(/datum/contract_requirement/event_count)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/event_count/New(_event_type, _target = 1, list/_required_context, _value_field, _required = TRUE, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_requirement/event_count/New(_event_type as text, _target = 1 as num, list/_required_context /*: list(text = num|text) */, _value_field as text, _required = TRUE as num, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..(_required)
 	event_type = _event_type
 	target = max(1, _target)
@@ -280,22 +281,22 @@ CAPABILITIES(/datum/contract_requirement/event_count)
 	for(var/key in _required_context)
 		filter.require_value(key, _required_context[key])
 	if(event_type)
-		event_types += event_type
+		LAZYADD(event_types, event_type)
 
 
-/datum/contract_requirement/event_count/proc/require_value(key, expected)
+/datum/contract_requirement/event_count/proc/require_value(key as text, expected as num|text) as num
 	return filter.require_value(key, expected)
 
-/datum/contract_requirement/event_count/proc/require_any_value(key, list/allowed)
+/datum/contract_requirement/event_count/proc/require_any_value(key as text, list/allowed /*: list(num|text) */) as num
 	return filter.require_any_value(key, allowed)
 
-/datum/contract_requirement/event_count/proc/forbid_value(key, forbidden)
+/datum/contract_requirement/event_count/proc/forbid_value(key as text, forbidden as num|text) as num
 	return filter.forbid_value(key, forbidden)
 
-/datum/contract_requirement/event_count/proc/require_tag(tag)
+/datum/contract_requirement/event_count/proc/require_tag(tag as text) as num
 	return filter.require_tag(tag)
 
-/datum/contract_requirement/event_count/proc/require_number(key, comparator, expected)
+/datum/contract_requirement/event_count/proc/require_number(key as text, comparator as text, expected as num) as num
 	return filter.require_number(key, comparator, expected)
 
 /datum/contract_requirement/event_count/handle_event(datum/contract_event/event)
@@ -308,7 +309,7 @@ CAPABILITIES(/datum/contract_requirement/event_count)
 		var/unique_value = event.value(unique_field)
 		if(isnull(unique_value) || ("[unique_value]" in accepted_unique_values))
 			return FALSE
-		accepted_unique_values += "[unique_value]"
+		LAZYADD(accepted_unique_values, "[unique_value]")
 	var/list/contributor_weights = event.value("contributor_weights")
 	if(length(contributor_weights))
 		var/weight_total = 0
@@ -332,20 +333,20 @@ CAPABILITIES(/datum/contract_requirement/event_count)
 /// edge, not a gameplay scan, so stable systems require no periodic work.
 /datum/contract_requirement/sustained_event
 	name = "Sustained result"
-	var/event_type
-	var/entity_field
-	var/numeric_field
-	var/comparator
-	var/threshold
-	var/duration
+	var/event_type //: text|null
+	var/entity_field //: text|null
+	var/numeric_field //: text|null
+	var/comparator //: text|null
+	var/threshold //: num|null
+	var/duration //: num|null
 	var/datum/contract_event_filter/filter
-	var/list/pending_tokens
-	var/list/completed_entities
+	var/list/pending_tokens //: list(text = text)
+	var/list/completed_entities //: list(text = num)
 
 CAPABILITIES(/datum/contract_requirement/sustained_event)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/sustained_event/New(_event_type, _entity_field, _numeric_field, _comparator, _threshold, _duration, _target = 1, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_requirement/sustained_event/New(_event_type as text, _entity_field as text, _numeric_field as text, _comparator as text, _threshold as num, _duration as num, _target = 1 as num, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..()
 	event_type = _event_type
 	entity_field = _entity_field
@@ -358,16 +359,16 @@ CAPABILITIES(/datum/contract_requirement/sustained_event)
 	pending_tokens = list()
 	completed_entities = list()
 	if(event_type)
-		event_types += event_type
+		LAZYADD(event_types, event_type)
 
 
-/datum/contract_requirement/sustained_event/proc/require_any_value(key, list/allowed)
+/datum/contract_requirement/sustained_event/proc/require_any_value(key as text, list/allowed /*: list(num|text) */) as num
 	return filter.require_any_value(key, allowed)
 
 /datum/contract_requirement/sustained_event/on_contract_closed()
 	cancel_pending_timers()
 
-/datum/contract_requirement/sustained_event/proc/cancel_pending_timers()
+/datum/contract_requirement/sustained_event/proc/cancel_pending_timers() as null
 	for(var/entity_key in pending_tokens)
 		cancel_after(src, "pending:[entity_key]")
 	if(pending_tokens)
@@ -388,7 +389,8 @@ CAPABILITIES(/datum/contract_requirement/sustained_event)
 	// one whose EER itself falls below the threshold.
 	if(!filter.matches(event, contract) || !contract_evidence_compare(event.value(numeric_field), comparator, threshold))
 		cancel_after(src, "pending:[entity_key]")
-		pending_tokens -= entity_key
+		if(pending_tokens)
+			pending_tokens -= entity_key
 		return FALSE
 	if(after_pending(src, "pending:[entity_key]"))
 		return FALSE
@@ -397,11 +399,12 @@ CAPABILITIES(/datum/contract_requirement/sustained_event)
 	after(src, duration, PROC_REF(complete_duration), key = "pending:[entity_key]", with = list(entity_key, token, event.actor_account, event.value("detail")))
 	return TRUE
 
-/datum/contract_requirement/sustained_event/proc/complete_duration(entity_key, token, contributor_account, detail)
+/datum/contract_requirement/sustained_event/proc/complete_duration(entity_key, token, contributor_account as num, detail) as null
 	if(state != CONTRACT_REQUIREMENT_PENDING || pending_tokens[entity_key] != token)
 		return
-	pending_tokens -= entity_key
-	completed_entities |= entity_key
+	if(pending_tokens)
+		pending_tokens -= entity_key
+	LAZYOR(completed_entities, entity_key)
 	add_progress(1, contributor_account, detail || "Maintained the qualifying state for [DisplayTimeText(duration)].")
 
 /// A sequence of increasingly demanding sustained states. Every tier listens
@@ -409,21 +412,21 @@ CAPABILITIES(/datum/contract_requirement/sustained_event)
 /// making the authored order a real operational ramp rather than presentation.
 /datum/contract_requirement/staged_sustained_event
 	name = "Staged sustained result"
-	var/event_type
-	var/entity_field
-	var/numeric_field
+	var/event_type //: text|null
+	var/entity_field //: text|null
+	var/numeric_field //: text|null
 	var/comparator = CONTRACT_EVIDENCE_COMPARE_AT_LEAST as text
 	var/datum/contract_event_filter/filter
 	/// Ordered entries: list(list("label" = text, "threshold" = number, "duration" = deciseconds)).
-	var/list/stages
-	var/list/pending_tokens
-	var/list/pending_stage_indices
-	var/list/completed_stages
+	var/list/stages //: list(list(text = json))
+	var/list/pending_tokens //: list(text = text)
+	var/list/pending_stage_indices //: list(text = num)
+	var/list/completed_stages //: list(text)
 
 CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/staged_sustained_event/New(_event_type, _entity_field, _numeric_field, _comparator, list/_stages, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_requirement/staged_sustained_event/New(_event_type as text, _entity_field as text, _numeric_field as text, _comparator as text, list/_stages, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..()
 	event_type = _event_type
 	entity_field = _entity_field
@@ -435,10 +438,10 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 	completed_stages = list()
 	set_stages(_stages)
 	if(event_type)
-		event_types += event_type
+		LAZYADD(event_types, event_type)
 
 
-/datum/contract_requirement/staged_sustained_event/proc/set_stages(list/new_stages)
+/datum/contract_requirement/staged_sustained_event/proc/set_stages(list/new_stages /*: list(list(text = num|text)) */) as num
 	if((contract && contract.state != CONTRACT_OFFERED) || !length(new_stages))
 		return FALSE
 	cancel_pending_timers()
@@ -452,7 +455,7 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 /datum/contract_requirement/staged_sustained_event/on_contract_closed()
 	cancel_pending_timers()
 
-/datum/contract_requirement/staged_sustained_event/proc/cancel_pending_timers()
+/datum/contract_requirement/staged_sustained_event/proc/cancel_pending_timers() as null
 	for(var/key in pending_tokens)
 		cancel_after(src, "pending:[key]")
 	if(pending_tokens)
@@ -471,8 +474,10 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 		for(var/stage_index in 1 to length(stages))
 			var/stage_key = "[entity_value]:[stage_index]"
 			if(cancel_after(src, "pending:[stage_key]"))
-				pending_tokens -= stage_key
-				pending_stage_indices -= stage_key
+				if(pending_tokens)
+					pending_tokens -= stage_key
+				if(pending_stage_indices)
+					pending_stage_indices -= stage_key
 				changed = TRUE
 		return changed
 	// Stages are an actual ramp, not three independent checks that happen to be
@@ -485,8 +490,10 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 	var/qualifies = contract_evidence_compare(event.value(numeric_field), comparator, stage["threshold"])
 	if(!qualifies)
 		if(cancel_after(src, "pending:[stage_key]"))
-			pending_tokens -= stage_key
-			pending_stage_indices -= stage_key
+			if(pending_tokens)
+				pending_tokens -= stage_key
+			if(pending_stage_indices)
+				pending_stage_indices -= stage_key
 			changed = TRUE
 		return changed
 	if(after_pending(src, "pending:[stage_key]"))
@@ -498,17 +505,19 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 	changed = TRUE
 	return changed
 
-/datum/contract_requirement/staged_sustained_event/proc/complete_stage(stage_key, stage_index, token, contributor_account, detail)
+/datum/contract_requirement/staged_sustained_event/proc/complete_stage(stage_key as text, stage_index as num, token as text, contributor_account as num, detail as text) as null
 	if(state != CONTRACT_REQUIREMENT_PENDING || pending_tokens[stage_key] != token || ("[stage_index]" in completed_stages))
 		return
-	completed_stages |= "[stage_index]"
+	LAZYOR(completed_stages, "[stage_index]")
 	for(var/other_key in pending_tokens.Copy())
 		if(pending_stage_indices[other_key] != stage_index)
 			continue
 		if(other_key != stage_key)
 			cancel_after(src, "pending:[other_key]")
-		pending_tokens -= other_key
-		pending_stage_indices -= other_key
+		if(pending_tokens)
+			pending_tokens -= other_key
+		if(pending_stage_indices)
+			pending_stage_indices -= other_key
 	var/list/stage = stages[stage_index]
 	add_progress(1, contributor_account, detail || "Completed [stage["label"]] at [stage["threshold"]] for [DisplayTimeText(stage["duration"])].")
 
@@ -546,17 +555,17 @@ CAPABILITIES(/datum/contract_requirement/staged_sustained_event)
 /// value instead of being ignored forever.
 /datum/contract_requirement/snapshot_total
 	name = "Current aggregate"
-	var/event_type
-	var/entity_field
-	var/value_field
+	var/event_type //: text|null
+	var/entity_field //: text|null
+	var/value_field //: text|null
 	var/contributor_field = "contributor_account" as text
 	var/datum/contract_event_filter/filter
-	var/list/entity_values
+	var/list/entity_values //: list(text = num)
 
 CAPABILITIES(/datum/contract_requirement/snapshot_total)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/snapshot_total/New(_event_type, _entity_field, _value_field, _target, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_requirement/snapshot_total/New(_event_type as text, _entity_field as text, _value_field as text, _target as num, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..()
 	event_type = _event_type
 	entity_field = _entity_field
@@ -565,19 +574,19 @@ CAPABILITIES(/datum/contract_requirement/snapshot_total)
 	rel_set(src, nameof(filter), new /datum/contract_event_filter(_scope_mode))
 	entity_values = list()
 	if(event_type)
-		event_types += event_type
+		LAZYADD(event_types, event_type)
 
 
-/datum/contract_requirement/snapshot_total/proc/require_value(key, expected)
+/datum/contract_requirement/snapshot_total/proc/require_value(key as text, expected as num|text) as num
 	return filter.require_value(key, expected)
 
-/datum/contract_requirement/snapshot_total/proc/forbid_value(key, forbidden)
+/datum/contract_requirement/snapshot_total/proc/forbid_value(key as text, forbidden as num|text) as num
 	return filter.forbid_value(key, forbidden)
 
-/datum/contract_requirement/snapshot_total/proc/require_tag(tag)
+/datum/contract_requirement/snapshot_total/proc/require_tag(tag as text) as num
 	return filter.require_tag(tag)
 
-/datum/contract_requirement/snapshot_total/proc/require_number(key, comparator, expected)
+/datum/contract_requirement/snapshot_total/proc/require_number(key, comparator as text, expected as num) as num
 	return filter.require_number(key, comparator, expected)
 
 /datum/contract_requirement/snapshot_total/handle_event(datum/contract_event/event)
@@ -603,25 +612,25 @@ CAPABILITIES(/datum/contract_requirement/snapshot_total)
 /// entire varied-output contract.
 /datum/contract_requirement/fact_portfolio
 	name = "Evidence portfolio"
-	var/event_type
+	var/event_type //: text|null
 	var/fact_field = "fact_id" as text
 	var/revision_field = "fact_revision" as text
 	var/active_field = "fact_active" as text
-	var/category_field
-	var/value_field
+	var/category_field //: text|null
+	var/value_field //: text|null
 	var/contributor_field = "contributor_account" as text
 	var/distinct_category_target = 0 as num
 	var/minimum_fact_value = 0 as num
 	var/maximum_fact_value = INFINITY as num
 	var/maximum_category_value = INFINITY as num
 	var/datum/contract_event_filter/filter
-	var/list/facts
-	var/list/fact_revisions
+	var/list/facts //: list(text = list(text = num|text))
+	var/list/fact_revisions //: list(text = num)
 
 CAPABILITIES(/datum/contract_requirement/fact_portfolio)
 	owns_one(nameof(filter), /datum/contract_event_filter)
 
-/datum/contract_requirement/fact_portfolio/New(_event_type, _target, _category_field, _value_field, _distinct_category_target = 0, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY)
+/datum/contract_requirement/fact_portfolio/New(_event_type as text, _target as num, _category_field as text, _value_field as text, _distinct_category_target = 0 as num, _scope_mode = CONTRACT_EVIDENCE_SCOPE_ANY as text)
 	. = ..()
 	event_type = _event_type
 	target = max(1, _target)
@@ -632,19 +641,19 @@ CAPABILITIES(/datum/contract_requirement/fact_portfolio)
 	facts = list()
 	fact_revisions = list()
 	if(event_type)
-		event_types += event_type
+		LAZYADD(event_types, event_type)
 
 
-/datum/contract_requirement/fact_portfolio/proc/require_value(key, expected)
+/datum/contract_requirement/fact_portfolio/proc/require_value(key as text, expected as text) as num
 	return filter.require_value(key, expected)
 
-/datum/contract_requirement/fact_portfolio/proc/forbid_value(key, forbidden)
+/datum/contract_requirement/fact_portfolio/proc/forbid_value(key as text, forbidden as num|text) as num
 	return filter.forbid_value(key, forbidden)
 
-/datum/contract_requirement/fact_portfolio/proc/require_tag(tag)
+/datum/contract_requirement/fact_portfolio/proc/require_tag(tag as text) as num
 	return filter.require_tag(tag)
 
-/datum/contract_requirement/fact_portfolio/proc/require_number(key, comparator, expected)
+/datum/contract_requirement/fact_portfolio/proc/require_number(key, comparator as text, expected as num) as num
 	return filter.require_number(key, comparator, expected)
 
 /datum/contract_requirement/fact_portfolio/handle_event(datum/contract_event/event)
@@ -659,12 +668,14 @@ CAPABILITIES(/datum/contract_requirement/fact_portfolio)
 		return FALSE
 	fact_revisions[fact_key] = revision
 	if(!event.value(active_field))
-		facts -= fact_key
+		if(facts)
+			facts -= fact_key
 		return recalculate_portfolio(event)
 	var/category_value = category_field ? event.value(category_field) : fact_key
 	var/amount = value_field ? event.value(value_field) : 1
 	if(isnull(category_value) || !isnum(amount) || amount < minimum_fact_value)
-		facts -= fact_key
+		if(facts)
+			facts -= fact_key
 		return recalculate_portfolio(event)
 	facts[fact_key] = list(
 		"category" = "[category_value]",
@@ -672,10 +683,10 @@ CAPABILITIES(/datum/contract_requirement/fact_portfolio)
 	)
 	return recalculate_portfolio(event)
 
-/datum/contract_requirement/fact_portfolio/proc/recalculate_portfolio(datum/contract_event/event)
+/datum/contract_requirement/fact_portfolio/proc/recalculate_portfolio(datum/contract_event/event) as num
 	var/list/category_totals = list()
 	for(var/fact_key in facts)
-		var/list/fact = facts[fact_key]
+		var/list/fact /*: list(text = num|text) */ = facts[fact_key]
 		var/category = fact["category"]
 		category_totals[category] = min(maximum_category_value, (category_totals[category] || 0) + fact["value"])
 	var/aggregate = 0
@@ -694,9 +705,9 @@ CAPABILITIES(/datum/contract_requirement/fact_portfolio)
 /datum/contract_requirement/fact_portfolio/progress_text()
 	return "[progress] / [target]; [portfolio_category_count()] / [distinct_category_target] categories"
 
-/datum/contract_requirement/fact_portfolio/proc/portfolio_category_count()
+/datum/contract_requirement/fact_portfolio/proc/portfolio_category_count() as num
 	var/list/categories = list()
 	for(var/fact_key in facts)
-		var/list/fact = facts[fact_key]
+		var/list/fact /*: list(text = num|text) */ = facts[fact_key]
 		categories[fact["category"]] = TRUE
 	return length(categories)

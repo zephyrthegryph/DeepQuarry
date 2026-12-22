@@ -23,22 +23,24 @@
 	if(prob(25))	// Keep in mind that only "corners" get any sort of web
 		attempt_web(T, cardinal_turfs)
 
-/datum/turf_initializer/maintenance/proc/junk()
+/datum/turf_initializer/maintenance/proc/junk() /*returns: path*/
 	if(prob(25))
 		return /obj/effect/decal/cleanable/generic
 	if(!LAZYLEN(GLOB.random_junk))
 		GLOB.random_junk = subtypesof(/obj/item/trash)
-		GLOB.random_junk += variant_refs(/obj/item/trash, except = list("syndi_cakes"))
-		GLOB.random_junk += typesof(/obj/item/trash/cigbutt)
-		GLOB.random_junk += /obj/effect/decal/cleanable/spiderling_remains
-		GLOB.random_junk += /obj/effect/decal/remains/mouse
-		GLOB.random_junk += /obj/effect/decal/remains/robot
-		GLOB.random_junk -= /obj/item/trash/plate
-		GLOB.random_junk -= /obj/item/trash/snack_bowl
-		GLOB.random_junk -= /obj/item/trash/tray
+		var/list/trash_paths /*: list(null|text) */ = variant_refs(/obj/item/trash, except = list("syndi_cakes"))
+		LAZYADD(GLOB.random_junk, trash_paths)
+		var/list/butt_paths /*: list(path) */ = typesof(/obj/item/trash/cigbutt)
+		LAZYADD(GLOB.random_junk, butt_paths)
+		LAZYADD(GLOB.random_junk, /obj/effect/decal/cleanable/spiderling_remains)
+		LAZYADD(GLOB.random_junk, /obj/effect/decal/remains/mouse)
+		LAZYADD(GLOB.random_junk, /obj/effect/decal/remains/robot)
+		GLOB.random_junk?.Remove(/obj/item/trash/plate)
+		GLOB.random_junk?.Remove(/obj/item/trash/snack_bowl)
+		GLOB.random_junk?.Remove(/obj/item/trash/tray)
 	return pick(GLOB.random_junk)
 
-/datum/turf_initializer/maintenance/proc/dirty_neighbors(list/cardinal_turfs)
+/datum/turf_initializer/maintenance/proc/dirty_neighbors(list/cardinal_turfs /*: list(/turf/simulated) */) as num
 	var/how_dirty = 0
 	for(var/turf/simulated/T in cardinal_turfs)
 		// Considered dirty if more than halfway to visible dirt
@@ -46,7 +48,7 @@
 			how_dirty++
 	return how_dirty
 
-/datum/turf_initializer/maintenance/proc/attempt_web(turf/simulated/T)
+/datum/turf_initializer/maintenance/proc/attempt_web(turf/simulated/T) as null
 	var/turf/north_turf = get_step(T, NORTH)
 	if(!north_turf || !north_turf.density)
 		return

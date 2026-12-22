@@ -12,7 +12,7 @@
 	cooldown_min = 5 //4 deciseconds reduction per rank
 	hud_state = "wiz_blink"
 
-/datum/spell/aoe_turf/blink/cast(list/targets, mob/user)
+/datum/spell/aoe_turf/blink/cast(list/targets /*: list(/atom) */, mob/user)
 	if(!targets.len)
 		return
 

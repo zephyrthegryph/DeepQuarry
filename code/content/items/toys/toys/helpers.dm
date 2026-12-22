@@ -38,7 +38,7 @@ CAPABILITIES(/obj/structure/plushie)
 	op("find_inside", ai(), claims(CLAIM_TARGET), wait(1 SECOND), then(PROC_REF(found_inside)))
 
 /// Old attack_hand's harm branch: punch the plushie (combat mode only).
-/obj/structure/plushie/proc/interaction_punch(datum/act/op/A)
+/obj/structure/plushie/proc/interaction_punch(datum/act/op/A) as num
 	var/mob/user = A.actor
 	touch_started(user)
 	act_message(user, src, MSG_SELF(span_warning("You punch %T%!")), MSG_OTHERS(span_warning(span_bold("%U%") + " punches %T%!")))
@@ -47,22 +47,22 @@ CAPABILITIES(/obj/structure/plushie)
 	return OP_OK
 
 /// A touch of any kind: take out whatever is hidden inside.
-/obj/structure/plushie/proc/touch_started(mob/user)
+/obj/structure/plushie/proc/touch_started(mob/user) as null
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(stored_item && opened && !op_claimed(src))
 		perform_op(user, src, "find_inside", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL)
 
-/obj/structure/plushie/proc/interaction_hug(datum/act/op/A)
+/obj/structure/plushie/proc/interaction_hug(datum/act/op/A) as num
 	return plushie_touched(A.actor, I_HELP)
 
-/obj/structure/plushie/proc/interaction_poke(datum/act/op/A)
+/obj/structure/plushie/proc/interaction_poke(datum/act/op/A) as num
 	return plushie_touched(A.actor, I_DISARM)
 
-/obj/structure/plushie/proc/interaction_strangle(datum/act/op/A)
+/obj/structure/plushie/proc/interaction_strangle(datum/act/op/A) as num
 	return plushie_touched(A.actor, I_GRAB)
 
 /// Old attack_hand: hug it (or, holding Grab, strangle it; Disarm pokes it).
-/obj/structure/plushie/proc/plushie_touched(mob/user, stance)
+/obj/structure/plushie/proc/plushie_touched(mob/user, stance as text) as num
 	touch_started(user)
 	if(stance == I_HELP)
 		act_message(user, src, MSG_SELF(span_notice("You hug %T%!")), MSG_OTHERS(span_notice(span_bold("%U%") + " hugs %T%!")))
@@ -74,7 +74,7 @@ CAPABILITIES(/obj/structure/plushie)
 		atom_say("[phrase]")
 	return OP_OK
 
-/obj/structure/plushie/proc/found_inside(datum/act/op/A)
+/obj/structure/plushie/proc/found_inside(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!stored_item)
 		return OP_FAILED
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/structure/plushie)
 	return OP_OK
 
 /// Old attackby: sew it shut, cut it open, or hide a small thing inside.
-/obj/structure/plushie/proc/interaction_item(datum/act/op/A)
+/obj/structure/plushie/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(istype(I, /obj/item/threadneedle) && opened)
@@ -159,23 +159,23 @@ CAPABILITIES(/obj/structure/balloon)
 	op("pop", hand(), ungated(), stance(I_GRAB), label("Try to pop"), then(PROC_REF(interaction_pop)))
 
 /// Old attack_hand's harm branch: punch the balloon (combat mode only).
-/obj/structure/balloon/proc/interaction_punch(datum/act/op/A)
+/obj/structure/balloon/proc/interaction_punch(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	act_message(user, src, MSG_SELF(span_warning("You punch %T%!")), MSG_OTHERS(span_warning(span_bold("%U%") + " punches %T%!")))
 	return OP_OK
 
-/obj/structure/balloon/proc/interaction_poke(datum/act/op/A)
+/obj/structure/balloon/proc/interaction_poke(datum/act/op/A) as num
 	return balloon_touched(A.actor, I_HELP)
 
-/obj/structure/balloon/proc/interaction_bat(datum/act/op/A)
+/obj/structure/balloon/proc/interaction_bat(datum/act/op/A) as num
 	return balloon_touched(A.actor, I_DISARM)
 
-/obj/structure/balloon/proc/interaction_pop(datum/act/op/A)
+/obj/structure/balloon/proc/interaction_pop(datum/act/op/A) as num
 	return balloon_touched(A.actor, I_GRAB)
 
 /// Old attack_hand: poke it (or, holding Grab, try to pop it; Disarm bats it).
-/obj/structure/balloon/proc/balloon_touched(mob/user, stance)
+/obj/structure/balloon/proc/balloon_touched(mob/user, stance as text) as num
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 
 	if(stance == I_HELP)
@@ -209,7 +209,7 @@ CAPABILITIES(/obj/random/miniature)
 	loot(table = list(loot_types(1, typesof(/obj/item/toy/character))))
 
 /// Does `M` have a mind (a player's or an AI's)?
-/proc/has_a_mind(mob/M)
+/proc/has_a_mind(mob/M) as num
 	READS_FROM() // a mind is set when a player takes the body; asked when the name is given
 	return !!M?.mind
 

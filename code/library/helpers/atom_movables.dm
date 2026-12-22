@@ -1,4 +1,4 @@
-/proc/get_turf_pixel(atom/movable/AM)
+/proc/get_turf_pixel(atom/movable/AM) as /turf
 	if(!istype(AM))
 		return
 
@@ -30,15 +30,15 @@
 		return locate(final_x, final_y, T.z)
 
 // Walks up the loc tree until it finds a holder of the given holder_type
-/proc/get_holder_of_type(atom/A, holder_type)
+/proc/get_holder_of_type(atom/A, holder_type /*: path */) as /atom
 	if(!istype(A)) return
 	for(A, A && !istype(A, holder_type), A=A.loc);
 	return A
 
-/atom/movable/proc/throw_at_random(include_own_turf, maxrange, speed)
+/atom/movable/proc/throw_at_random(include_own_turf as num, maxrange as num, speed as num) as null
 	if(!maxrange)
 		maxrange = 1
-	var/list/turfs = trange(maxrange, src)
+	var/list/turfs /*: list(/turf) */ = trange(maxrange, src)
 
 	if(!include_own_turf)
 		turfs -= get_turf(src)

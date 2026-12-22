@@ -30,7 +30,7 @@
 	if(!istype(H)) //Invalid input
 		return
 
-	if(H in view(get_turf(H))) // Like medbot's analyzer it can be used in range..
+	if(H in exterior_seen(get_turf(H))) // Like medbot's analyzer it can be used in range..
 
 		var/total_health = round(H.vitality(), 0.01)*100
 		var/missing_health = round(H.get_endurance() * (1 - H.vitality()), 0.1)
@@ -46,7 +46,7 @@
 
 /// Output pins 3-7: vitals and the number of findings from the analyzer's
 /// diagnosis (the advanced analyzer's sensors).
-/obj/item/integrated_circuit/input/adv_med_scanner/proc/set_diagnosis_pins(mob/living/carbon/human/H)
+/obj/item/integrated_circuit/input/adv_med_scanner/proc/set_diagnosis_pins(mob/living/carbon/human/H) as null
 	var/datum/diagnosis/D = H.diagnose(/datum/diagnostic_profile/health_analyzer/advanced)
 	set_pin_data(IC_OUTPUT, 3, D?.heart_rate)
 	set_pin_data(IC_OUTPUT, 4, D?.oxygenation)

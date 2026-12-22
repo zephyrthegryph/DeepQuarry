@@ -1,5 +1,5 @@
 //Step three - drying
-/obj/item/stack/wetleather/get_mechanics_info(list/additional_information)
+/obj/item/stack/wetleather/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Dry it to finish tanning: under a " + span_bold(span_red("fire")) + ", in a " + span_bold(span_blue("drying rack")) + \
 		", or on a " + span_bold(span_brown("tanning rack")) + " built from steel or wooden boards.") + additional_information)
 
@@ -21,7 +21,7 @@
 	. = ..()
 	. += "\The [src] is [get_dryness_text()]."
 
-/obj/item/stack/wetleather/proc/get_dryness_text()
+/obj/item/stack/wetleather/proc/get_dryness_text() as text
 	if(wetness > 20)
 		return "wet"
 	if(wetness > 10)
@@ -31,15 +31,15 @@
 	return "dry"
 
 /// Heat behaviour rule: ten seconds at 500 K dries it.
-/obj/item/stack/wetleather/proc/rule_dry(datum/rule/rule)
+/obj/item/stack/wetleather/proc/rule_dry(datum/rule/rule) as null
 	dry()
 
-/obj/item/stack/wetleather/proc/dry()
+/obj/item/stack/wetleather/proc/dry() as /obj/item/stack/material/leather
 	var/obj/item/stack/material/leather/L = new(src.loc, get_amount())
 	use(get_amount())
 	return L
 
-/obj/item/stack/wetleather/transfer_to(obj/item/stack/S, tamount=null, type_verified)
+/obj/item/stack/wetleather/transfer_to(obj/item/stack/S, tamount=null as num, type_verified as num)
 	. = ..()
 	if(.) // If it transfers any, do a weighted average of the wetness
 		var/obj/item/stack/wetleather/W = S

@@ -5,7 +5,7 @@
 	overdose = REAGENTS_OVERDOSE *1.5
 	allergen_type = ALLERGEN_COFFEE|ALLERGEN_STIMULANT //Contains coffee or is made from coffee
 
-/datum/reagent/ethanol/coffee/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/coffee/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))
 		if(inert_for(M))
 			return
@@ -16,10 +16,10 @@
 		if(M.body_temperature() > BODYTEMP_NORMAL)
 			drive_body_temperature(M, BODYTEMP_NORMAL, 5 * TEMPERATURE_DAMAGE_COEFFICIENT, removed)
 
-/datum/reagent/ethanol/coffee/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/coffee/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	return // Coffee liqueur has no blood effect of its own.
 
-/datum/reagent/ethanol/coffee/overdose(mob/living/carbon/M, alien)
+/datum/reagent/ethanol/coffee/overdose(mob/living/carbon/M, alien as num)
 	if(inert_for(M))
 		return
 	if(!(HAS_SYNTHETIC_BIOLOGY(M)))

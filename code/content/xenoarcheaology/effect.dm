@@ -3,7 +3,7 @@
 	var/effect = EFFECT_TOUCH as num //This is simply if the effect occurs on touch, in an aura, or a pulse AOE. Horribly named variable.
 	var/effectrange = 4 as num //How far the effect will hit something.
 	var/trigger = TRIGGER_TOUCH as num //This decides how the artifact is actually activated. Ex: Splashing water on it.
-	var/tmp/datum/artifact_master/master	//This code is handled in effect_master.dm
+	var/tmp/master //: /datum/artifact_master|/atom|null
 	var/activated = 0 as num
 	var/chargelevel = 1 as num
 	var/chargelevelmax = 10 as num
@@ -24,13 +24,16 @@
 	var/can_start_activated = TRUE as num
 
 
-/datum/artifact_effect/proc/get_master_holder()	// Return the effectmaster's holder, if it is set to an effectmaster. Otherwise, master is the target object.
-	if(istype(master(), /datum/artifact_master))
-		return master().holder()
+/// A harvested effect is attached directly to a battery. World artifacts use the master's holder.
+/datum/artifact_effect/proc/get_master_holder() as /atom
+	var/source = master()
+	if(istype(source, /datum/artifact_master))
+		var/datum/artifact_master/linked = source
+		return linked.holder()
 	else
-		return master()
+		return source
 
-/datum/artifact_effect/New(datum/artifact_master/newmaster)
+/datum/artifact_effect/New(newmaster /*: /datum/artifact_master|/atom|null */)
 	..()
 
 	rel_set(src, nameof(master), newmaster)
@@ -72,7 +75,7 @@
 	if(can_start_activated && prob(50))
 		ToggleActivate(TRUE, TRUE)
 
-/datum/artifact_effect/proc/ToggleActivate(reveal_toggle = TRUE, spawn_toggle = FALSE)
+/datum/artifact_effect/proc/ToggleActivate(reveal_toggle /*: /mob/living/carbon/human|num */ = TRUE, spawn_toggle = FALSE as num) as num
 	var/atom/target = get_master_holder()
 
 	if(ELAPSED(src, last_activation, CLOCK_WORLD) > 1 SECOND)
@@ -96,14 +99,14 @@
 			var/atom/toplevelholder = target
 			while(toplevelholder.loc && !istype(toplevelholder.loc, /turf))
 				toplevelholder = toplevelholder.loc
-			toplevelholder.visible_message(span_filter_notice("[span_red("[icon2html(toplevelholder, viewers(toplevelholder))] [toplevelholder] [display_msg]")]"))
+			toplevelholder.visible_message(span_filter_notice("[span_red("[icon2html(toplevelholder, exterior_viewers(toplevelholder))] [toplevelholder] [display_msg]")]"))
 
-/datum/artifact_effect/proc/DoEffectTouch(mob/user)
-/datum/artifact_effect/proc/DoEffectAura(atom/holder)
-/datum/artifact_effect/proc/DoEffectPulse(atom/holder)
-/datum/artifact_effect/proc/UpdateMove()
+/datum/artifact_effect/proc/DoEffectTouch(mob/user) as num
+/datum/artifact_effect/proc/DoEffectAura(atom/holder) as num
+/datum/artifact_effect/proc/DoEffectPulse(atom/holder) as num
+/datum/artifact_effect/proc/UpdateMove() as null
 
-/datum/artifact_effect/proc/effect_tick()
+/datum/artifact_effect/proc/effect_tick() as null
 	if(chargelevel < chargelevelmax)
 		chargelevel++
 
@@ -114,7 +117,7 @@
 			chargelevel = 0
 			DoEffectPulse()
 
-/datum/artifact_effect/proc/getDescription()
+/datum/artifact_effect/proc/getDescription() as text
 	. = "<br><br>This object has been detected to: "
 	switch(effect_type)
 		if(EFFECT_UNKNOWN)
@@ -198,7 +201,7 @@
 	. += "<br>"
 
 //returns 0..1, with 1 being no protection and 0 being fully protected
-/proc/GetAnomalySusceptibility(mob/living/carbon/human/H)
+/proc/GetAnomalySusceptibility(mob/living/carbon/human/H /*: /atom */) as num
 	if(!istype(H))
 		return 1
 	var/area/A = get_area(H)
@@ -234,7 +237,7 @@
 	return susceptibility
 
 /// This code is handled in effect_master.dm
-/datum/artifact_effect/proc/master() as /datum/artifact_master
+/datum/artifact_effect/proc/master() /*returns: /datum/artifact_master|/atom|null*/
 	return master
 
 CAPABILITIES(/datum/artifact_effect)

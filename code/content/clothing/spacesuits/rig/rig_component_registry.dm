@@ -32,7 +32,7 @@ CAPABILITIES(/datum/rig_component_registry)
  * temperature limits, siemens) to each piece.  Must be called from
  * /obj/item/rig/Initialize().
  */
-/datum/rig_component_registry/proc/initialize_pieces()
+/datum/rig_component_registry/proc/initialize_pieces() as null
 	// Spawn modules first so they exist before pieces reference back to the rig
 	if(holder().initial_modules && holder().initial_modules.len)
 		for(var/path in holder().initial_modules)
@@ -72,7 +72,7 @@ CAPABILITIES(/datum/rig_component_registry)
  * helmet, boots, gloves).  Called after Initialize; can also be called
  * when subtype overrides change these values at runtime.
  */
-/datum/rig_component_registry/proc/propagate_stats()
+/datum/rig_component_registry/proc/propagate_stats() as null
 	for(var/obj/item/piece in get_equippable_pieces())
 		if(!istype(piece))
 			continue
@@ -97,10 +97,10 @@ CAPABILITIES(/datum/rig_component_registry)
  * Called from /obj/item/rig/on_destroy() with the rig itself: the holder
  * handle no longer resolves once the rig is being destroyed.
  */
-/datum/rig_component_registry/proc/destroy_pieces(obj/item/rig/R)
+/datum/rig_component_registry/proc/destroy_pieces(obj/item/rig/R) as null
 	if(!R)
 		return
-	var/list/pieces = list(
+	var/list/pieces /*: list(text = /obj/item/cell|/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit|/obj/item/tank) */ = list(
 		nameof(R.gloves) = R.gloves,
 		nameof(R.boots) = R.boots,
 		nameof(R.helmet) = R.helmet,
@@ -116,8 +116,9 @@ CAPABILITIES(/datum/rig_component_registry)
 		if(istype(piece, /obj/item/clothing))
 			var/obj/item/clothing/deployed = piece
 			rel_clear(deployed, nameof(deployed.master_rig))
-		var/mob/living/M = piece.loc
-		if(istype(M))
+		var/atom/container_atom = piece.loc
+		if(istype(container_atom, /mob/living))
+			var/mob/living/M = container_atom
 			M.drop_from_inventory(piece)
 		rel_clear(R, slot)
 
@@ -130,8 +131,8 @@ CAPABILITIES(/datum/rig_component_registry)
  * chest.  Nulls are filtered.  Used by propagate_stats() and any code that
  * needs to iterate over pieces without touching cell or air_supply.
  */
-/datum/rig_component_registry/proc/get_equippable_pieces()
-	var/list/pieces = list()
+/datum/rig_component_registry/proc/get_equippable_pieces() as /list /*returns: list(/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit)*/
+	var/list/pieces /*: list(/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit) */ = list()
 	if(holder().gloves)
 		pieces += holder().gloves
 	if(holder().helmet)
@@ -148,8 +149,8 @@ CAPABILITIES(/datum/rig_component_registry)
  * Returns all six physical pieces (including cell and air_supply).
  * Nulls are filtered.  Used by Destroy() and Moved() grab-back logic.
  */
-/datum/rig_component_registry/proc/get_all_pieces()
-	var/list/pieces = list()
+/datum/rig_component_registry/proc/get_all_pieces() as /list /*returns: list(/obj/item)*/
+	var/list/pieces /*: list(/obj/item/cell|/obj/item/clothing/gloves/gauntlets/rig|/obj/item/clothing/head/helmet/space/rig|/obj/item/clothing/shoes|/obj/item/clothing/suit|/obj/item/tank) */ = list()
 	if(holder().gloves)    pieces += holder().gloves
 	if(holder().boots)     pieces += holder().boots
 	if(holder().helmet)    pieces += holder().helmet

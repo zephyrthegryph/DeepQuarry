@@ -12,16 +12,16 @@
 // A template larger than the world is a content error someone should see, never a crop.
 
 /// TRUE once vg_configure_world() has sized the native tables: the world's maxx and maxy are fixed from then on.
-GLOBAL_VAR_INIT(world_size_fixed, FALSE)
+GLOBAL_VAR_INIT(world_size_fixed, FALSE) //: num|null
 /// Template loads (and growth attempts) refused because they needed a larger world since boot.
-GLOBAL_VAR_INIT(world_growth_refusal_count, 0)
+GLOBAL_VAR_INIT(world_growth_refusal_count, 0) //: num|null
 
 /// The x and y size the world needs so every expedition template fits, as list(x, y). Read from the build's template bounds, or the file.
-/proc/world_size_templates_need()
+/proc/world_size_templates_need() as /list /*returns: list(num)*/
 	var/need_x = 0
 	var/need_y = 0
-	for(var/template_path in typesof(/datum/map_template/expedition_site))
-		var/datum/map_template/T = template_path
+	for(var/template_path /*: path /datum/map_template/expedition_site */ in typesof(/datum/map_template/expedition_site))
+		var/datum/map_template/T /*: path /datum/map_template */ = template_path
 		var/mappath = initial(T.mappath)
 		if(!mappath)
 			continue
@@ -40,7 +40,7 @@ GLOBAL_VAR_INIT(world_growth_refusal_count, 0)
 	return list(need_x, need_y)
 
 /// world/New(), before Rust is configured: grows the world to hold the largest expedition template, so production and the test map boot the same way.
-/proc/world_size_grow_for_templates()
+/proc/world_size_grow_for_templates() as null
 	var/list/need = world_size_templates_need()
 	var/old_x = world.maxx
 	var/old_y = world.maxy
@@ -51,7 +51,7 @@ GLOBAL_VAR_INIT(world_growth_refusal_count, 0)
 	log_world("World size: [old_x]x[old_y] from the compiled map, [world.maxx]x[world.maxy] to hold the largest expedition template ([need[1]]x[need[2]]).")
 
 /// Whether the world can hold `T`. After the size is fixed a larger template is refused: logs the WARNING and counts it.
-/proc/world_size_admits(datum/map_template/T)
+/proc/world_size_admits(datum/map_template/T) as num
 	if(!GLOB.world_size_fixed)
 		return TRUE
 	if(T.width <= world.maxx && T.height <= world.maxy)

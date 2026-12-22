@@ -19,12 +19,12 @@
 /// For job outfits, access comes from the /datum/job matching the rank string.
 /// Derived outfits can override this proc alone when they need different access
 /// without rewriting the full equip_id() chain.
-/datum/decl/hierarchy/outfit/job/assign_access(obj/item/card/id/C, rank)
+/datum/decl/hierarchy/outfit/job/assign_access(obj/item/card/id/C, rank as text)
 	var/datum/job/J = SSjob.get_job(rank)
 	if(J)
 		C.set_access(J.get_access())
 
-/datum/decl/hierarchy/outfit/job/equip_id(mob/living/carbon/human/H, rank, assignment)
+/datum/decl/hierarchy/outfit/job/equip_id(mob/living/carbon/human/H, rank as text, assignment as text)
 	var/obj/item/card/id/C = ..()
 	if(!C)
 		return

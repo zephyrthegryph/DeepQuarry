@@ -4,7 +4,7 @@
 	exercise_replacement()
 	test_driver_end()
 
-/datum/unit_test/round2_hotspot_replacement_retirement/proc/exercise_replacement()
+/datum/unit_test/round2_hotspot_replacement_retirement/proc/exercise_replacement() as null
 	var/turf/open/T = test_floor()
 	var/turf/open/control_turf = get_step(T, EAST)
 	TEST_ASSERT(T && control_turf && T != control_turf && T.turf_air() && control_turf.turf_air(), "real distinct test-block floor turfs provide actual native air")

@@ -11,7 +11,7 @@
 	var/list/slot_info = list()
 
 
-	var/list/hud_elements = list()
+	var/list/hud_elements /*: list(/atom/movable/screen|/atom/movable/screen/lleill|/atom/movable/screen/shadekin|/atom/movable/screen/xenochimera/danger_level|/atom/movable/screen/zone_sel) */ = list()
 	var/atom/movable/screen/using
 	var/atom/movable/screen/inventory/inv_box
 

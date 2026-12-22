@@ -93,7 +93,7 @@ CAPABILITIES(/obj/machinery/disposal)
 	. += part_make(/datum/entry/part/req/storage/cells)
 
 /// Every move in or out of the bin: a newcomer gets the first free cell, a leaver (flushed, climbed out) gives its cell up.
-/obj/machinery/disposal/on_slot_changed(slot_id, atom/movable/thing, inserted)
+/obj/machinery/disposal/on_slot_changed(slot_id as text, atom/movable/thing, inserted as num)
 	. = ..()
 	if(slot_id != CONTAINER_SLOT_DISPOSAL)
 		return
@@ -110,7 +110,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /obj/machinery/disposal/var/tmp/obj/structure/disposalconstruct/built_from_construct
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A bin built from a construct faces its way, uses it up and starts off.
-/obj/machinery/disposal/proc/take_construct(obj/structure/disposalconstruct/make_from)
+/obj/machinery/disposal/proc/take_construct(obj/structure/disposalconstruct/make_from) as null
 	if(!make_from)
 		return
 	set_dir(make_from.dir)
@@ -118,7 +118,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	set_mode(DISPOSALMODE_OFF)
 
 /// A bin joins its trunk and the disposal network, and a mapped one primes its reservoir from the room.
-/obj/machinery/disposal/proc/join_network(mapload)
+/obj/machinery/disposal/proc/join_network(mapload as num) as null
 	var/obj/structure/disposalpipe/trunk/trunk = locate_on(loc, /obj/structure/disposalpipe/trunk)
 
 	add_disposal_connection()
@@ -142,7 +142,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 			set_mode(DISPOSALMODE_CHARGED)
 
 // it unlinks and ejects its contents.
-/obj/machinery/disposal/on_destroy(force)
+/obj/machinery/disposal/on_destroy(force as num)
 	clear_gas_dependency()
 	PUBLISH(src, disposal_unlink)
 	eject()
@@ -153,43 +153,43 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	. = ..()
 	wake_for_state_change()
 
-/obj/machinery/disposal/proc/wake_for_state_change()
+/obj/machinery/disposal/proc/wake_for_state_change() as null
 	clear_gas_dependency()
 	work_start(src)
 
 // The intake subscription is keyed by the mixture of the turf we sit on; after a
 // move it is stale. (A ChangeTurf() underneath us also swaps the mixture with no
 // Moved() and no contents hook — see the matching note in firedoor.dm.)
-/obj/machinery/disposal/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/machinery/disposal/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(mode == DISPOSALMODE_CHARGING)
 		wake_for_state_change()
 
 /// Wakes only once a charging disposal can actually draw air from its turf.
-/obj/machinery/disposal/proc/hibernate_until_intake_changes()
+/obj/machinery/disposal/proc/hibernate_until_intake_changes() as null
 	var/datum/gas_mixture/environment = loc.return_air()
 	// Callers stop it themselves: work_step() returns PROCESS_KILL right after.
 	gas_watch_many(src, nameof(intake_watches), list(environment), GAS_DEPENDENCY_PRESSURE, PROC_REF(intake_heard))
 
 /// The turf's air changed: the bin wakes when it can draw from it now (its own eligibility rule, not every change).
-/obj/machinery/disposal/proc/intake_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/disposal/proc/intake_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	if(gas_wake_condition())
 		wake_from_gas()
 
-/obj/machinery/disposal/proc/gas_wake_condition()
+/obj/machinery/disposal/proc/gas_wake_condition() as num
 	if(mode != DISPOSALMODE_CHARGING || (!operable()))
 		return FALSE
 	var/datum/gas_mixture/environment = loc?.return_air()
 	return environment && can_pressurize_from(environment)
 
-/obj/machinery/disposal/proc/clear_gas_dependency()
+/obj/machinery/disposal/proc/clear_gas_dependency() as null
 	gas_watch_many_clear(src, nameof(intake_watches))
 
-/obj/machinery/disposal/proc/wake_from_gas()
+/obj/machinery/disposal/proc/wake_from_gas() as null
 	clear_gas_dependency()
 	work_start(src)
 
-/obj/machinery/disposal/proc/can_pressurize_from(datum/gas_mixture/environment)
+/obj/machinery/disposal/proc/can_pressurize_from(datum/gas_mixture/environment) as num
 	if(!air_contents || !environment || environment.return_temperature() <= 0 || environment.total_moles() < MINIMUM_MOLES_TO_PUMP)
 		return FALSE
 	var/transfer_moles = min(environment.total_moles(), (PUMP_MAX_FLOW_RATE / environment.return_volume()) * environment.total_moles())
@@ -198,50 +198,50 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 		transfer_moles = min(transfer_moles, power_of(src).active / specific_power)
 	return transfer_moles >= MINIMUM_MOLES_TO_PUMP
 
-/obj/machinery/disposal/singularity_pull(S, current_size)
+/obj/machinery/disposal/singularity_pull(S, current_size as num)
 	..()
 	if(current_size >= STAGE_FIVE)
 		atom_deconstruct(TRUE)
 
 // attack by item places it in to disposal
 /// Requirement: the grab holds a mob.
-/obj/machinery/disposal/proc/grabs_mob(datum/act/op/A)
+/obj/machinery/disposal/proc/grabs_mob(datum/act/op/A) /*returns: path*/
 	var/obj/item/grab/G = A.held
 	return istype(G) && ismob(G.grab_target()) ? null : /datum/msg/req_silent
 
 /// Requirement: the bin is not broken.
-/obj/machinery/disposal/proc/not_broken(datum/act/op/A)
+/obj/machinery/disposal/proc/not_broken(datum/act/op/A) /*returns: path*/
 	return (!broken_now()) ? null : /datum/msg/req_silent
 
-/obj/machinery/disposal/proc/dunk_started(datum/act/op/A)
+/obj/machinery/disposal/proc/dunk_started(datum/act/op/A) as null
 	wake_for_state_change()
 	add_fingerprint(A.actor)
 
-/obj/machinery/disposal/proc/dunk_begins(datum/act/op/A)
+/obj/machinery/disposal/proc/dunk_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/obj/item/grab/G = A.held
 	var/mob/GM = G.grab_target()
 	return msg_text(null, "%U% starts putting [GM.name] into the disposal.")
 
-/obj/machinery/disposal/proc/dunk_done(datum/act/op/A)
+/obj/machinery/disposal/proc/dunk_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/grab/G = A.held
 	var/mob/GM = G.grab_target()
 	if(!GM)
 		return OP_OK
 	GM.forceMove(src)
-	for (var/mob/C in viewers(src))
+	for (var/mob/C in exterior_viewers(src))
 		C.show_message(span_red("[GM.name] has been placed in the [src] by [user]."), 3)
 	consume(G, user)
 
 	add_attack_logs(user,GM,"Disposals dunked")
 	return OP_OK
 
-/obj/machinery/disposal/proc/interaction_disposal_insert(datum/act/op/A)
+/obj/machinery/disposal/proc/interaction_disposal_insert(datum/act/op/A) as num
 	disposal_insert(A.actor, A.held)
 	return OP_OK
 
 /// An item placed in the bin, by hand or dragged onto it (borgs may only drag).
-/obj/machinery/disposal/proc/disposal_insert(mob/user, obj/item/I, drag_dropped = FALSE)
+/obj/machinery/disposal/proc/disposal_insert(mob/user, obj/item/I, drag_dropped = FALSE as num) as null
 	wake_for_state_change()
 	if(broken_now() || !I || !user || !istype(I))
 		return
@@ -273,14 +273,14 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 /// After bags, ashtrays and grabs have had their original effects, the controller
 /// performs ordinary-item insertion through its own hand/drag protocol.
-/mob/proc/feed_disposal(obj/machinery/disposal/bin, obj/item/item, drag_dropped)
+/mob/proc/feed_disposal(obj/machinery/disposal/bin, obj/item/item, drag_dropped as num) as null
 	bin.insert_ordinary_item(src, item, drag_dropped)
 
-/mob/living/silicon/robot/feed_disposal(obj/machinery/disposal/bin, obj/item/item, drag_dropped)
+/mob/living/silicon/robot/feed_disposal(obj/machinery/disposal/bin, obj/item/item, drag_dropped as num)
 	if(drag_dropped)
 		return ..(bin, item, drag_dropped)
 
-/obj/machinery/disposal/proc/insert_ordinary_item(mob/user, obj/item/I, drag_dropped)
+/obj/machinery/disposal/proc/insert_ordinary_item(mob/user, obj/item/I, drag_dropped as num) as null
 	if(!I || I.anchored || !I.canremove)
 		return
 
@@ -308,21 +308,21 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return
 
 /// A multitool does nothing to a unit that is running.
-/obj/machinery/disposal/proc/multitool_mode_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/multitool_mode_refusal(datum/act/op/A) /*returns: path*/
 	return read_once(mode) > DISPOSALMODE_OFF ? MSG(req_silent) : null
 
-/obj/machinery/disposal/proc/multitool_empty_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/multitool_empty_refusal(datum/act/op/A) as text
 	return read_once(length(slot_contents(CONTAINER_SLOT_DISPOSAL))) > 0 ? "Eject the items first!" : null
 
-/obj/machinery/disposal/proc/multitool_started(datum/act/op/A)
+/obj/machinery/disposal/proc/multitool_started(datum/act/op/A) as null
 	wake_for_state_change()
 
 /// The two mail destinations are named.
-/obj/machinery/disposal/proc/naming_mail_destination(datum/act/op/A)
+/obj/machinery/disposal/proc/naming_mail_destination(datum/act/op/A) as num
 	var/result = A.step_value("k266")
 	return result == "Mail Destination" || result == "Wall Mail Destination"
 
-/obj/machinery/disposal/proc/screwdriver_used(datum/act/op/A)
+/obj/machinery/disposal/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	wake_for_state_change()
@@ -336,32 +336,32 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return OP_OK
 
 /// The floorweld is sliced off a unit that is switched to eject-only (any other unit takes the welder silently).
-/obj/machinery/disposal/proc/unweldable_mode(datum/act/op/A)
+/obj/machinery/disposal/proc/unweldable_mode(datum/act/op/A) as num
 	return read_once(mode) == DISPOSALMODE_EJECTONLY
 
-/obj/machinery/disposal/proc/mode_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/mode_refusal(datum/act/op/A) as text
 	return unweldable_mode(A) ? null : "it is not switched to eject-only"
 
-/obj/machinery/disposal/proc/empty_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/empty_refusal(datum/act/op/A) as text
 	return read_once(length(slot_contents(CONTAINER_SLOT_DISPOSAL))) ? "eject the items first" : null
 
-/obj/machinery/disposal/proc/slice_started(datum/act/op/A)
+/obj/machinery/disposal/proc/slice_started(datum/act/op/A) as null
 	wake_for_state_change()
 	playsound(src, sounds_of(A.held).use, 100, TRUE)
 
-/obj/machinery/disposal/proc/slice_begins(datum/act/op/A)
+/obj/machinery/disposal/proc/slice_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You start slicing the floorweld off the disposal unit.")
 
-/obj/machinery/disposal/proc/welder_act_tool_done(datum/act/op/A)
+/obj/machinery/disposal/proc/welder_act_tool_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	to_chat(user, "You sliced the floorweld off the disposal unit.")
 	atom_deconstruct(TRUE)
 
-/obj/machinery/disposal/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag)
+/obj/machinery/disposal/allow_pai_interaction(mob/living/silicon/pai/user, proximity_flag as num)
 	return proximity_flag
 
 // Transform into next machine type
-/obj/machinery/disposal/proc/alter_bin_type(datum/act/op/A)
+/obj/machinery/disposal/proc/alter_bin_type(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Get what we want to turn into
 	var/nametag
@@ -428,7 +428,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 // mouse drop another mob or self
 //
-/obj/machinery/disposal/proc/interaction_disposal_drag_insert(datum/act/op/A)
+/obj/machinery/disposal/proc/interaction_disposal_drag_insert(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/dropping = A.dragged
 	if(!isliving(dropping) && Adjacent(user) && Adjacent(dropping) && isobj(dropping) && isturf(dropping.loc))
@@ -436,7 +436,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return OP_OK
 
 /// Requirement: the user can put the dragged mob in (animals only put themselves in; nobody buckled, down or out of reach does).
-/obj/machinery/disposal/proc/can_stuff_mob(datum/act/op/A)
+/obj/machinery/disposal/proc/can_stuff_mob(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	var/mob/living/target = A.dragged
 	if(!istype(user) || !istype(target))
@@ -446,22 +446,22 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 		return /datum/msg/req_silent
 	if(user.stat || !read_once(user.canmove))
 		return /datum/msg/req_silent
-	if(target.buckled_to() || read_once(get_dist(user, src) > 1) || read_once(get_dist(user, target) > 1))
+	if(target.buckled_to() || read_once(exterior_dist(user, src) > 1) || read_once(exterior_dist(user, target) > 1))
 		return /datum/msg/req_silent
 	return null
 
-/obj/machinery/disposal/proc/stuff_started(datum/act/op/A)
+/obj/machinery/disposal/proc/stuff_started(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
-/obj/machinery/disposal/proc/stuff_begins(datum/act/op/A)
+/obj/machinery/disposal/proc/stuff_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	var/mob/living/target = A.dragged
 	if(A.actor == target)
 		return msg_text(null, "%U% starts climbing into %T%")
 	return msg_text(span_userdanger("[A.actor] starts stuffing you into [src]!"), span_danger("[A.actor] starts stuffing [target] into [src]."))
 
-/obj/machinery/disposal/proc/stuff_mob_done(datum/act/op/A)
+/obj/machinery/disposal/proc/stuff_mob_done(datum/act/op/A) as num
 	var/mob/living/target = A.dragged
-	var/mob/living/user = A.actor
+	var/mob/user = A.actor
 	if(!loc)
 		return OP_OK
 	target.forceMove(src)
@@ -482,13 +482,13 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /obj/machinery/disposal/container_resist(mob/living/user)
 	attempt_escape(user)
 
-/obj/machinery/disposal/proc/attempt_escape(mob/user)
+/obj/machinery/disposal/proc/attempt_escape(mob/user) as null
 	if(user.stat || flushing)
 		return
 	go_out(user)
 
 // leave the disposal
-/obj/machinery/disposal/proc/go_out(mob/user)
+/obj/machinery/disposal/proc/go_out(mob/user) as null
 	user.forceMove(get_turf(src))
 	sync_occupied()
 
@@ -500,7 +500,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	flush = !flush
 */
 // human interact with machine
-/obj/machinery/disposal/proc/interaction_disposal_use(datum/act/op/A)
+/obj/machinery/disposal/proc/interaction_disposal_use(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.loc == src) // the controls can't be worked from inside the bin
 		to_chat(user, span_warning("You cannot reach the controls from inside."))
@@ -517,13 +517,13 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return OP_OK
 
 /// The old click_alt toggled flush, then (returning NONE) fell through to the alt-click loot panel either way.
-/obj/machinery/disposal/proc/interaction_disposal_flush(datum/act/op/A)
+/obj/machinery/disposal/proc/interaction_disposal_flush(datum/act/op/A) as num
 	var/mob/user = A.actor
 	/*
 	if(user.canUseTopic) //Later...
 		return
 	*/
-	if(get_dist(user, src) > 1 || user.loc == src || user.stat) //Until the above exists...
+	if(exterior_dist(user, src) > 1 || user.loc == src || user.stat) //Until the above exists...
 		return OP_DECLINE
 	set_flush(!flush)
 	wake_for_state_change()
@@ -534,15 +534,15 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /obj/machinery/disposal/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["flushing"] = flush ? TRUE : FALSE
-	var/list/merged_1 = ui_data_obj_machinery_disposal(A.actor, null, null)
+	var/list/merged_1 /*: list(text = num) */ = ui_data_obj_machinery_disposal(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/machinery/disposal's window data.
-/obj/machinery/disposal/proc/ui_data_obj_machinery_disposal(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/disposal/proc/ui_data_obj_machinery_disposal(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = num)*/
+	var/list/data /*: list(text = num) */ = list()
 
 	data["isAI"] = ui_viewer_fact(user, "ai") ? TRUE : FALSE
 	data["mode"] = mode
@@ -551,60 +551,60 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return data
 
 /// The window's controls are out of reach from inside the bin.
-/obj/machinery/disposal/proc/controls_reach_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/controls_reach_refusal(datum/act/op/A) /*returns: path*/
 	if(A.actor?.loc == src)
 		return /datum/msg/disposal/controls_inside
 	return null
 
 /// With the power switched off (eject-only mode) only the eject button works.
-/obj/machinery/disposal/proc/controls_power_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/controls_power_refusal(datum/act/op/A) /*returns: path*/
 	if(mode == DISPOSALMODE_EJECTONLY)
 		return /datum/msg/disposal/controls_unpowered
 	return null
 
 /// A broken or flushing bin ignores its controls without a word.
-/obj/machinery/disposal/proc/controls_idle_refusal(datum/act/op/A)
+/obj/machinery/disposal/proc/controls_idle_refusal(datum/act/op/A) /*returns: path*/
 	if(broken_now() || flushing)
 		return /datum/msg/req_silent
 	return null
 
-/obj/machinery/disposal/proc/controls_touched(datum/act/op/A)
+/obj/machinery/disposal/proc/controls_touched(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
-/obj/machinery/disposal/proc/ui_act_pumpon(datum/act/op/A)
+/obj/machinery/disposal/proc/ui_act_pumpon(datum/act/op/A) as num
 	set_mode(DISPOSALMODE_CHARGING)
 	wake_for_state_change()
 	return TRUE
 
-/obj/machinery/disposal/proc/ui_act_pumpoff(datum/act/op/A)
+/obj/machinery/disposal/proc/ui_act_pumpoff(datum/act/op/A) as num
 	set_mode(DISPOSALMODE_OFF)
 	wake_for_state_change()
 	return TRUE
 
-/obj/machinery/disposal/proc/ui_act_engagehandle(datum/act/op/A)
+/obj/machinery/disposal/proc/ui_act_engagehandle(datum/act/op/A) as num
 	set_flush(TRUE)
 	wake_for_state_change()
 	return TRUE
 
-/obj/machinery/disposal/proc/ui_act_disengagehandle(datum/act/op/A)
+/obj/machinery/disposal/proc/ui_act_disengagehandle(datum/act/op/A) as num
 	set_flush(FALSE)
 	wake_for_state_change()
 	return TRUE
 
-/obj/machinery/disposal/proc/ui_act_eject(datum/act/op/A)
+/obj/machinery/disposal/proc/ui_act_eject(datum/act/op/A) as num
 	eject()
 	wake_for_state_change()
 	return TRUE
 
 // eject the contents of the disposal unit
 
-/obj/machinery/disposal/proc/interaction_disposal_force_eject(datum/act/op/A)
+/obj/machinery/disposal/proc/interaction_disposal_force_eject(datum/act/op/A) as num
 	if(flushing)
 		return OP_OK
 	eject()
 	return OP_OK
 
-/obj/machinery/disposal/proc/eject()
+/obj/machinery/disposal/proc/eject() as null
 	for(var/atom/movable/AM in slot_contents(CONTAINER_SLOT_DISPOSAL))
 		AM.forceMove(get_turf(src))
 		AM.pipe_eject(0)
@@ -614,11 +614,11 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 /obj/machinery/disposal/var/occupied = FALSE as num
 
 /// Whether anything is inside, as the look reads it: refreshed wherever the contents change.
-/obj/machinery/disposal/proc/sync_occupied()
+/obj/machinery/disposal/proc/sync_occupied() as null
 	set_occupied(length(slot_contents(CONTAINER_SLOT_DISPOSAL)) > 0)
 
 /// Turns the bin to face a direction; a wall bin also moves its outlet.
-/obj/machinery/disposal/proc/face(new_dir)
+/obj/machinery/disposal/proc/face(new_dir as num) as null
 	set_dir(new_dir)
 
 // the icon & overlays reflect mode & status
@@ -626,7 +626,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	..()
 	look_parts(look)
 
-/obj/machinery/disposal/proc/look_parts(datum/look/look)
+/obj/machinery/disposal/proc/look_parts(datum/look/look) as null
 	if(broken_now())
 		look.state("disposal-broken")
 		return
@@ -649,7 +649,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 // timed process
 // charge the gas reservoir and perform flush if ready
-/obj/machinery/disposal/proc/work_step(datum/act/timer/A)
+/obj/machinery/disposal/proc/work_step(datum/act/timer/A) as num
 	if(!air_contents || (broken_now()))			// nothing can happen if broken
 		set_use_power(USE_POWER_OFF)
 		if(broken_now()) // a broken bin stops pumping and won't flush (the redraw used to do this)
@@ -684,7 +684,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 			hibernate_until_intake_changes()
 			return PROCESS_KILL
 
-/obj/machinery/disposal/proc/pressurize()
+/obj/machinery/disposal/proc/pressurize() as num
 	if(power_lost())			// won't charge if no power
 		set_use_power(USE_POWER_OFF)
 		return FALSE
@@ -702,22 +702,22 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	return power_draw >= 0
 
 // perform a flush
-/obj/machinery/disposal/proc/flush()
+/obj/machinery/disposal/proc/flush() as null
 	set_flushing(TRUE)
 	flush_animation()
 	//Bit of a nasty way to do this. But sleep()s are nastier.
 	after(src, 1 SECOND, PROC_REF(flush_startup))
 
-/obj/machinery/disposal/proc/flush_animation()
+/obj/machinery/disposal/proc/flush_animation() as null
 	PROTECTED_PROC(TRUE)
 	flick("[icon_state]-flush", src)
 
-/obj/machinery/disposal/proc/flush_startup()
+/obj/machinery/disposal/proc/flush_startup() as null
 	PROTECTED_PROC(TRUE)
 	play_sfx(src, SFX_MACHINES_DISPOSALFLUSH)
 	after(src, 0.5 SECONDS, PROC_REF(flush_complete)) // wait for animation to finish
 
-/obj/machinery/disposal/proc/flush_complete()
+/obj/machinery/disposal/proc/flush_complete() as null
 	PROTECTED_PROC(TRUE)
 	if(QDELETED(src))
 		return
@@ -726,7 +726,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	for(var/obj/item/digestion_remains/bone in slot_contents(CONTAINER_SLOT_DISPOSAL))
 		consume(bone)
 
-	var/list/flushed_items = list()
+	var/list/flushed_items /*: list(/atom/movable) */ = list()
 	for(var/atom/movable/AM in slot_contents(CONTAINER_SLOT_DISPOSAL))
 		flushed_items += AM
 
@@ -762,7 +762,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 			// go back to sleep without charging. Spread retries across the cycle.
 			after(src, rand(1 SECOND, 30 SECONDS), PROC_REF(retry_charge_after_power_restore), key = "power_retry_timer")
 
-/obj/machinery/disposal/proc/retry_charge_after_power_restore()
+/obj/machinery/disposal/proc/retry_charge_after_power_restore() as null
 	if(mode == DISPOSALMODE_CHARGING && operable() && can_pressurize_from(loc.return_air()))
 		wake_for_state_change()
 
@@ -770,13 +770,13 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 // should usually only occur if the pipe network if modified or delivering mail
 
 /// Hooked on our own disposal_receive event.
-/obj/machinery/disposal/proc/on_disposal_receive(datum/act/notice/A)
+/obj/machinery/disposal/proc/on_disposal_receive(datum/notice/disposal_receive/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/source = A.target
 	var/datum/notice/disposal_receive/event = A
 	packet_expel(source, event.items, event.gas)
 
-/obj/machinery/disposal/proc/packet_expel(datum/source, list/expelled_items, datum/gas_mixture/gas)
+/obj/machinery/disposal/proc/packet_expel(datum/source, list/expelled_items /*: list(/atom/movable) */, datum/gas_mixture/gas) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/turf/T = get_turf(src)
 	var/turf/target
@@ -811,7 +811,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 
 // Ideally, deconstruct would be a proc on /machinery, but you cant have nice things with polaris.
 // AKA: FUKKIN CHANGE THIS WHEN THAT HAPPENS!!!!!1!!   pls. -Reo
-/obj/machinery/disposal/atom_deconstruct(disassembled = TRUE)
+/obj/machinery/disposal/atom_deconstruct(disassembled = TRUE as num)
 	var/turf/T = loc
 	/* // More nice things... Someday we'll have flags_1 and then have proper support for anything being a hologram.
 	if(!(flags_1 & NODECONSTRUCT_1))
@@ -834,7 +834,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 	PUBLISH(src, disposal_unlink)
 	destroyed(src, null, "deconstructed") //Parent above should do this, but that's not a thing as of writing this.
 
-/obj/machinery/disposal/proc/clean_items()
+/obj/machinery/disposal/proc/clean_items() as null
 	// Clean items before sending them
 	for(var/obj/item/flushed_item in slot_contents(CONTAINER_SLOT_DISPOSAL))
 		if(istype(flushed_item, /obj/item/storage))
@@ -875,7 +875,7 @@ DECLARE_GAS(/obj/machinery/disposal, "air_contents", PRESSURE_TANK_VOLUME, T20C,
 #undef PRESSURE_TANK_VOLUME
 #undef PUMP_MAX_FLOW_RATE
 
-/atom/movable/proc/CanEnterDisposals()
+/atom/movable/proc/CanEnterDisposals() as num
 	return TRUE
 
 /obj/item/projectile/CanEnterDisposals()

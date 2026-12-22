@@ -17,9 +17,9 @@ CAPABILITIES(/obj/item/reagent_containers/food/snacks/wishsoup)
 /// Rolled before init: one wish soup in four came true.
 /obj/item/reagent_containers/food/snacks/wishsoup/var/wished = FALSE as num
 
-/obj/item/reagent_containers/food/snacks/wishsoup/proc/roll_wish_desc(datum/roller/R)
+/obj/item/reagent_containers/food/snacks/wishsoup/proc/roll_wish_desc(datum/roller/R) as text
 	return wished ? "A wish come true!" : desc
 
 /// A wish that came true is a real soup: 8 units of nutriment (a computed reagents() amount; 0 adds nothing).
-/obj/item/reagent_containers/food/snacks/wishsoup/proc/wish_nutriment()
+/obj/item/reagent_containers/food/snacks/wishsoup/proc/wish_nutriment() as num
 	return wished ? 8 : 0

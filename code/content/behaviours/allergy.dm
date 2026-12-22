@@ -1,10 +1,10 @@
 // Allergic reactions (was /datum/element/allergy, added to humans whose species has
 // allergies). The medical life stage calls handle_allergic_reaction() directly for humans
 // whose species has allergens.
-/mob/living/carbon/human/proc/has_allergies()
+/mob/living/carbon/human/proc/has_allergies() as num|null
 	return species && (species.allergens || species.medallergens)
 
-/mob/living/carbon/human/proc/handle_allergic_reaction(allergen_CE_amount)
+/mob/living/carbon/human/proc/handle_allergic_reaction(allergen_CE_amount as num) as null
 	if(allergen_CE_amount <= 0)
 		return
 	//first, multiply the basic species-level value by our allergen effect rating, so consuming multiple seperate allergen typess simultaneously hurts more
@@ -71,14 +71,14 @@
 				H.drop_item()
 
 // Helpers for delayed actions
-/mob/living/carbon/human/proc/allergy_sneeze()
+/mob/living/carbon/human/proc/allergy_sneeze() as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/mob/living/carbon/human/H = src
 	H.emote("sneeze")
 	if(prob(23))
 		H.drop_item()
 
-/mob/living/carbon/human/proc/allergy_gib(remaining)
+/mob/living/carbon/human/proc/allergy_gib(remaining as num) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	var/mob/living/carbon/human/H = src
 	if(remaining > 0)

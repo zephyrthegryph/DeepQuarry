@@ -35,7 +35,13 @@ export const FlavorTextEditor = ({
   const texts = (robot ? d.flavour_texts_robot : d.flavor_texts) ?? {};
   const entries: SwitcherEntry[] = shownZones.map((z) => ({
     key: z,
+    maxLength: 4096, // MAX_MESSAGE_LEN, enforced for both body and module text.
     label: z.charAt(0).toUpperCase() + z.slice(1),
+    tooltip: robot
+      ? 'Shown when someone examines this robot module.'
+      : z.toLowerCase() === 'general'
+        ? 'Shown when someone examines your character.'
+        : 'Shown when someone examines you and this body area is visible.',
     value: texts[z] ?? '',
   }));
   return (

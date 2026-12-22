@@ -15,7 +15,7 @@
 /datum/event2/event/gravity
 	length_lower_bound = 5 MINUTES
 	length_upper_bound = 20 MINUTES
-	var/list/generators
+	var/list/generators //: list(/obj/machinery)
 
 /datum/event2/event/gravity/announce()
 	GLOB.command_announcement.Announce("Feedback surge detected in mass-distributions systems. Artificial gravity has been disabled. Please wait for the system to reinitialize, or contact your engineering department.", "Gravity Failure", ANNOUNCER_MSG_GRAVITY_OFF)
@@ -23,7 +23,7 @@
 /datum/event2/event/gravity/start()
 	GLOB.gravity_is_on = FALSE
 
-	for(var/obj/machinery/gravity_generator/main/GG in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/gravity_generator/main/GG in registry_levels(REGISTRY_GRAVITY_GENERATORS, get_location_z_levels()))
 		if((GG.z in get_location_z_levels()) && GG.on)
 			rel_add(src, nameof(generators), GG)
 			GG.set_breaker(FALSE)

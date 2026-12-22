@@ -45,11 +45,11 @@
 		vessel.docked_port_id = null
 	return vessel
 
-/datum/system/flight/proc/vessel_for_ship(obj/effect/overmap/visitable/ship/ship)
+/datum/system/flight/proc/vessel_for_ship(obj/effect/overmap/visitable/ship/ship) as /datum/flight_vessel
 	var/id = ship?.flight_vessel_id
 	return vessels?[id]
 
-/datum/system/flight/proc/register_expedition(datum/expedition_site/site)
+/datum/system/flight/proc/register_expedition(datum/expedition_site/site) as /datum/flight_destination
 	if(!site || QDELETED(site))
 		return null
 	if(site.flight_destination_id && destinations?[site.flight_destination_id])
@@ -57,7 +57,19 @@
 	var/datum/flight_destination/destination = new
 	destination.set_id(make_id("expedition", site.name))
 	destination.set_name(site.name)
-	destination.set_description(site.mission?.desc || "A procedurally surveyed expedition site.")
+	var/brief = site.mission?.desc || "A procedurally surveyed expedition site."
+	switch(site.mission?.situation)
+		if("lockdown")
+			brief += " Lockdown in effect. Keep to the public concourse."
+		if("takeover")
+			brief += " Hostile boarding party reported inside."
+		if("outage")
+			brief += " Counter power out. Bring a charged cell."
+		if("abandoned")
+			brief += " No response from station personnel."
+		if("open")
+			brief += " Trading open. Staff only beyond the orange stripe."
+	destination.set_description(brief)
 	destination.set_kind(FLIGHT_DEST_EXPEDITION)
 	rel_set(destination, nameof(destination.expedition), site)
 	rel_set(destination, nameof(destination.target), site.overmap_sector())
@@ -72,12 +84,19 @@
 	site.flight_destination_id = destination.id
 	return destination
 
-/datum/system/flight/proc/unregister_destination(id)
+/datum/system/flight/proc/unregister_destination(id as text) as null
 	var/datum/flight_destination/destination = destinations?[id]
 	if(!destination)
 		return
 	if(destination.target())
-		destination_by_target -= handle_of(destination.target())
+		destination_by_target.Remove(handle_of(destination.target()))
+	var/obj/effect/shuttle_landmark/berth = destination.expedition()?.landing_waypoint
+	if(berth)
+		var/datum/flight_port/port = port_for_landmark(berth)
+		if(port && port.host_destination_id == id)
+			port_by_landmark.Remove(handle_of(berth))
+			own_take_member(src, nameof(ports), port.id)
+			spent(port)
 	own_take_member(src, nameof(destinations), id)
 	spent(destination)
 
@@ -98,16 +117,16 @@
 		return port
 	return null
 
-/datum/system/flight/proc/port_for_landmark(obj/effect/shuttle_landmark/landmark)
+/datum/system/flight/proc/port_for_landmark(obj/effect/shuttle_landmark/landmark) as /datum/flight_port
 	return ports?[port_by_landmark[handle_of(landmark)]]
 
-/datum/system/flight/proc/create_plan(datum/flight_vessel/vessel, destination_id) as /datum/flight_plan
+/datum/system/flight/proc/create_plan(datum/flight_vessel/vessel, destination_id as text) as /datum/flight_plan
 	var/datum/flight_destination/destination = destinations?[destination_id]
 	if(!vessel || !destination?.is_available() || vessel.active_plan)
 		return null
 	if(destination.expedition())
 		var/datum/expedition_site/site = destination.expedition()
-		if(site.assigned_flight_vessel() && site.assigned_flight_vessel() != vessel)
+		if(site.contract_ship || (vessel.active_expedition() && vessel.active_expedition() != site) || (site.assigned_flight_vessel() && site.assigned_flight_vessel() != vessel))
 			return null
 		rel_set(site, nameof(site.assigned_flight_vessel), vessel)
 		rel_set(site, nameof(site.assigned_shuttle), vessel.shuttle())
@@ -119,16 +138,16 @@
 	return plan
 
 /// Drops a ship's flight vessel (the ship is leaving the world).
-/datum/system/flight/proc/unregister_vessel(obj/effect/overmap/visitable/ship/ship, vessel_id)
+/datum/system/flight/proc/unregister_vessel(obj/effect/overmap/visitable/ship/ship, vessel_id as text) as null
 	var/datum/flight_vessel/vessel = own_take_member(src, nameof(vessels), vessel_id)
 	if(vessel)
 		ship.flight_vessel_id = null
 		spent(vessel)
 
-/datum/system/flight/proc/destination_by_id(id) as /datum/flight_destination
+/datum/system/flight/proc/destination_by_id(id as text) as /datum/flight_destination
 	return destinations?[id]
 
 /// Makes a destination the one found for its overmap target.
-/datum/system/flight/proc/index_destination_target(datum/flight_destination/destination)
+/datum/system/flight/proc/index_destination_target(datum/flight_destination/destination) as null
 	if(destination.target())
 		destination_by_target[handle_of(destination.target())] = destination.id

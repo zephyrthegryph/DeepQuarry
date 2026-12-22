@@ -1,4 +1,4 @@
-// In-game atom hover tooltip — TGUI.
+// In-game atom hover tooltip â€” TGUI.
 //
 // Hosted in the hidden mapwindow.tooltip BROWSER skin element. We SIZE THE
 // BROWSER ELEMENT TO THE TOOLTIP BOX and park it at the cursor via Byond.winset,
@@ -6,17 +6,7 @@
 // block map clicks: a BROWSER control covering the map intercepts all mouse
 // input at the control level (CSS pointer-events can't pass clicks through), so
 // a full-map overlay eats every click. A box-sized element only covers the
-// tooltip (which sits below the hovered tile and hides on MouseExited).
-//
-// The positioning math is a faithful port of legacy tooltip.html: tile->pixel
-// via realIconSize/letterbox offsets + the screen_loc pixel-offset handling, the
-// devicePixelRatio scaling and +2 width fudge on the measured box, and the
-// bottom-edge flip. Placement is done in a SINGLE winset (pos + size +
-// is-visible) so the box appears already positioned — no top-left flash, no
-// reposition jump. We measure while still hidden when the engine allows it;
-// otherwise we show at the computed position (never top-left) at a generous size
-// and shrink to fit (the box is pinned to the element's top-left, so shrinking
-// the element doesn't move it).
+// tooltip (which follows the pointer and hides on MouseExited).
 //
 // We render a bare <div>, not a tgui <Window> (its Layout chrome paints opaque
 // theme backgrounds). TOOLTIP_RESET_CSS zeroes the page so only the box paints.
@@ -25,7 +15,7 @@ import { useEffect, useRef } from 'react';
 import { useBackend } from 'tgui/backend';
 import type { BooleanLike } from 'tgui-core/react';
 import { HtmlRenderer } from './common/HtmlRenderer';
-import { parseTooltipCursor } from './common/tooltipCursor';
+import { parseTooltipCursor, tooltipBounds } from './common/tooltipCursor';
 import type { TooltipActions } from './generated/Tooltip';
 
 const TOOLTIP_RESET_CSS = `
@@ -44,8 +34,8 @@ html, body, #react-root, .TooltipRoot {
 }
 `;
 
-// Padding constant (px) from the legacy tooltip.html (tooltip.padding = 2).
-const PAD = 2;
+// Extra pointer clearance in CSS pixels, scaled with the native window.
+const PAD = 10;
 
 type Data = {
   visible: BooleanLike;
@@ -105,7 +95,7 @@ const themeStyles: Record<string, React.CSSProperties> = {
 // Byond.winget (a round trip each). They change only when the window is
 // resized, so a hover within METRICS_TTL_MS of the last read reuses it and the
 // popup appears on the first frame instead of after two round trips.
-const METRICS_TTL_MS = 1000;
+const METRICS_TTL_MS = 250;
 let metricsAt = 0;
 let metricsCache: Promise<any[]> | null = null;
 
@@ -133,6 +123,15 @@ export const Tooltip = () => {
   const { act, data } = useBackend<Data, TooltipActions>();
   const boxRef = useRef<HTMLDivElement>(null);
 
+  // Cancel stale placements on every motion, but hide the control only on
+  // exit or teardown. Hiding between pointer samples causes flicker.
+  useEffect(() => {
+    const id = data.control || Byond.windowId;
+    return () => {
+      Byond.winset(id, { 'is-visible': false });
+    };
+  }, [data.control, data.revision]);
+
   useEffect(() => {
     const winId = data.control || Byond.windowId;
 
@@ -142,6 +141,16 @@ export const Tooltip = () => {
     }
 
     let cancelled = false;
+    // A dropped exit or dead server must not leave a native browser over the map.
+    const hide = () => {
+      cancelled = true;
+      Byond.winset(winId, { 'is-visible': false });
+    };
+    const expiry = window.setTimeout(() => {
+      hide();
+      act('dismiss', { revision: data.revision });
+    }, 3000);
+    window.addEventListener('pagehide', hide);
 
     // Byond.winget returns {x, y} objects (not "WxH" strings):
     //   size      = the map control's pixel dimensions
@@ -157,7 +166,7 @@ export const Tooltip = () => {
         const renderedH = Number(rawViewSize?.y) || 0;
         const tilesShownX = data.view_w;
         const tilesShownY = data.view_h;
-        // Bail (leave hidden) on missing metrics — legacy returned false here.
+        // Bail (leave hidden) on missing metrics â€” legacy returned false here.
         if (
           !mapPxW ||
           !mapPxH ||
@@ -166,66 +175,19 @@ export const Tooltip = () => {
           !tilesShownX ||
           !tilesShownY
         ) {
+          hide();
           return;
         }
 
-        const realIconSizeX = renderedW / tilesShownX;
-        const realIconSizeY = renderedH / tilesShownY;
-        const resizeRatioX = realIconSizeX / data.tile_size;
-        const resizeRatioY = realIconSizeY / data.tile_size;
-
-        // Letterbox bars between the control and the rendered map content.
-        let leftOffset = (mapPxW - renderedW) / 2;
-        let topOffset = (mapPxH - renderedH) / 2;
-
-        // Parse cursor params: "icon-x=NN;icon-y=NN;screen-loc=X:px,Y:py"
         const cursor = parseTooltipCursor(data.cursor_params);
-        if (!cursor) {
-          Byond.winset(winId, { 'is-visible': false });
+        if (!cursor || !data.tile_size) {
+          hide();
           return;
         }
-        const { iconX, iconY, enteredX, enteredY } = cursor;
-        let { left, top } = cursor;
-
-        // The atom's own screen_loc may carry pixel offsets like "WEST+0:6".
-        const oScreenLoc = data.screen_loc.split(',');
-        if (oScreenLoc[0]) {
-          const westParts = oScreenLoc[0].split(':');
-          if (westParts.length > 1) {
-            const westOffset = parseInt(westParts[1], 10);
-            if (westOffset !== 0) {
-              if (iconX + westOffset !== enteredX) {
-                left += westOffset < 0 ? 1 : -1;
-              }
-              leftOffset += westOffset * resizeRatioX;
-            }
-          }
-        }
-        if (oScreenLoc.length > 1) {
-          const northParts = oScreenLoc[1].split(':');
-          if (northParts.length > 1) {
-            const northOffset = parseInt(northParts[1], 10);
-            if (northOffset !== 0) {
-              if (iconY + northOffset === enteredY) {
-                top--;
-                topOffset -= (data.tile_size + northOffset) * resizeRatioY;
-              } else if (northOffset < 0) {
-                topOffset -= (data.tile_size + northOffset) * resizeRatioY;
-              } else {
-                top--;
-                topOffset -= northOffset * resizeRatioY;
-              }
-            }
-          }
-        }
-
-        left = Math.max(0, Math.min(tilesShownX, left));
-        top = Math.max(0, Math.min(tilesShownY, top));
-
-        const posX = Math.round((left - 1) * realIconSizeX + leftOffset + PAD);
-        const posY = Math.round(
-          (tilesShownY - top + 1) * realIconSizeY + topOffset + PAD,
-        );
+        const map = {
+          w: mapPxW, h: mapPxH, renderedW, renderedH,
+          cols: tilesShownX, rows: tilesShownY, tile: data.tile_size,
+        };
 
         // Convert the measured (CSS-px) box to BYOND device px exactly like the
         // legacy: +2 width "dumb hack", then floor(x * devicePixelRatio).
@@ -233,23 +195,15 @@ export const Tooltip = () => {
         const toDeviceW = (cssW: number) => Math.floor((cssW + 2) * pixelRatio);
         const toDeviceH = (cssH: number) => Math.floor(cssH * pixelRatio);
 
-        // pos + size + show in one winset; box pinned to element top-left so a
-        // later shrink never moves it. Bottom-edge flip matches the legacy.
         const placeAndShow = (w: number, h: number) => {
-          // Keep the browser control itself within the map. The old code only
-          // flipped at the bottom edge, allowing right-edge and tall tooltips
-          // to extend beyond the map pane.
-          const boundedW = Math.min(w, mapPxW);
-          const boundedH = Math.min(h, mapPxH);
-          const px = Math.max(0, Math.min(posX, mapPxW - boundedW));
-          let py = posY;
-          if (py + boundedH > mapPxH) {
-            py = posY - boundedH - realIconSizeY - PAD;
+          const bounds = tooltipBounds(cursor, map, w, h, PAD * pixelRatio);
+          if (!bounds) {
+            hide();
+            return;
           }
-          py = Math.max(0, Math.min(py, mapPxH - boundedH));
           Byond.winset(winId, {
-            pos: `${px},${py}`,
-            size: `${boundedW}x${boundedH}`,
+            pos: `${bounds.x},${bounds.y}`,
+            size: `${bounds.w}x${bounds.h}`,
             'is-visible': true,
           });
         };
@@ -258,16 +212,11 @@ export const Tooltip = () => {
         const rawW = box?.offsetWidth || 0;
         const rawH = box?.offsetHeight || 0;
         if (rawW > 0 && rawH > 0) {
-          // Measured while hidden — appear already positioned and sized.
+          // Measured while hidden â€” appear already positioned and sized.
           placeAndShow(toDeviceW(rawW), toDeviceH(rawH));
         } else {
-          // Hidden layout unavailable: show at the computed position (NOT the
-          // top-left) at a generous size, then size to fit on the next frame.
-          Byond.winset(winId, {
-            pos: `${posX},${posY}`,
-            size: '320x600',
-            'is-visible': true,
-          });
+          // Keep the native browser small while measuring. It intercepts map input.
+          placeAndShow(toDeviceW(80), toDeviceH(24));
           requestAnimationFrame(() => {
             if (cancelled) return;
             const b = boxRef.current;
@@ -279,10 +228,12 @@ export const Tooltip = () => {
         }
       })
       .catch(() => {
-        // winget can fail mid-shutdown; just leave the element hidden.
+        if (!cancelled) hide();
       });
 
     return () => {
+      window.clearTimeout(expiry);
+      window.removeEventListener('pagehide', hide);
       cancelled = true;
     };
   }, [
@@ -303,7 +254,12 @@ export const Tooltip = () => {
   // the element to it. width: max-content keeps its measured size independent of
   // the element viewport.
   return (
-    <div className="TooltipRoot" onMouseEnter={() => act('dismiss')}>
+    <div className="TooltipRoot" onMouseMove={(event) => {
+      // Repositioning a native browser can synthesize an enter under a stationary pointer.
+      if (!data.visible || (!event.movementX && !event.movementY)) return;
+      Byond.winset(data.control || Byond.windowId, { 'is-visible': false });
+      act('dismiss', { revision: data.revision });
+    }}>
       <style>{TOOLTIP_RESET_CSS}</style>
       <div
         ref={boxRef}

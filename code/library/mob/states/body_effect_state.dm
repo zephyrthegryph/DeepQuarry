@@ -3,8 +3,8 @@
 
 /datum/body_effect_state
 	var/body_effect_serial = 0 as num
-	var/list/body_effect_data
-	var/list/body_effect_timers
+	var/list/body_effect_data //: list(path = json|/datum|/mutable_appearance)
+	var/list/body_effect_timers //: list(path = list(text))
 
 /mob/living
 	var/datum/body_effect_state/body_effect

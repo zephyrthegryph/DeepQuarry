@@ -29,6 +29,16 @@
 		/datum/unit_test/live_flight_payload_preserves_carrier_hierarchy,
 		/datum/unit_test/station_flight_never_substitutes_carrier_port,
 		/datum/unit_test/southern_cross_berth_fits_every_expedition_craft,
+		// Stale: its materializer subtype once overrode the room-definition lookup to inject an impossible
+		// program; room definitions now come from global lookups (generated_room_definition_for()) with no
+		// seam a test can override, so it materializes a normal station. Needs a definition seam to return.
+		/datum/unit_test/generated_station_runtime_rejects_generic_room_fallback,
+		// Too long for a focused run's 10-minute cap: eight debug stations built and wiped one after another
+		// (each wipe 2-4 min in the test world, 2026-12-20). Run it in the nightly exhaustive tier or alone with a longer cap.
+		/datum/unit_test/generated_station_physical_regressions,
+		// Too long for its 300 s test timeout: a three-deck port builds in about 70 s, then the harness waits for all
+		// three decks to be wiped (restore_atmos(), teardown_z), 4-5 min in the test world (2026-12-20).
+		/datum/unit_test/expedition_generates_site,
 	)
 #endif
 

@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// A protean with its own control cluster, standing on a test floor.
-/datum/unit_test/proc/make_protean_with_rig()
+/datum/unit_test/proc/make_protean_with_rig() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human/protean, test_floor())
 	allocate(/obj/item/rig/protean, test_floor(), H)
 	return H

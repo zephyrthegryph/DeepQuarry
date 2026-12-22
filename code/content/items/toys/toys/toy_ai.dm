@@ -8,17 +8,17 @@
 	icon_state = "AI"
 	w_class = ITEMSIZE_SMALL
 	var/cooldown = 0 as num
-	var/list/possible_answers = null
+	var/list/possible_answers = null //: list(text)
 
 CAPABILITIES(/obj/item/toy/AI)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/toy/AI/proc/interaction_self(datum/act/op/A)
+/obj/item/toy/AI/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!COOLDOWN_FINISHED(src, cooldown)) //No, I'm not allowing you to spamclick this to do a search over REGISTRY_MEMBERS(REGISTRY_PLAYERS)
 		return TRUE
-	var/list/players = list()
+	var/list/players /*: list(text) */ = list()
 
 	for(var/mob/living/carbon/human/player in REGISTRY_MEMBERS(REGISTRY_PLAYERS))
 		if(!player.mind || SSantag.player_is_antag(player.mind, only_offstation_roles = 1) || player.client.inactivity > 10 MINUTES)

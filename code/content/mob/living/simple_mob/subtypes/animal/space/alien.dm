@@ -122,7 +122,7 @@ CAPABILITIES(/mob/living/simple_mob/animal/space/alien/queen/empress/mother)
 	configure(butchery_rules(meat_amount = 40))
 	configure(movable_motion(icon_height = 96))
 
-/mob/living/simple_mob/animal/space/alien/on_death(gibbed)
+/mob/living/simple_mob/animal/space/alien/on_death(gibbed as num)
 	..()
 	act_message(src, null, null, MSG_OTHERS("%U% lets out a waning guttural screech, green blood bubbling from its maw..."))
 	play_sfx(src, SFX_VOICE_HISS6)

@@ -15,7 +15,7 @@
 		new/datum/data/pda/app/messenger,
 		new/datum/data/pda/app/game_launcher)
 
-/obj/item/pda/ai/proc/set_name_and_job(newname as text, newjob as text, newrank as null|text)
+/obj/item/pda/ai/proc/set_name_and_job(newname as text, newjob as text, newrank as null|text) as null
 	set_owner(newname)
 	set_ownjob(newjob)
 	if(newrank)
@@ -25,7 +25,7 @@
 	name = newname + " (" + ownjob + ")"
 
 /// Opens the PDA for the silicon that carries it (the Use PDA command of their panels).
-/obj/item/pda/ai/proc/open_for(mob/user)
+/obj/item/pda/ai/proc/open_for(mob/user) as null
 	if(!can_use(user))
 		return
 	tgui_interact(user)
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/item/pda/ai)
 	op("ai_pda_self", in_hand(), then(PROC_REF(ai_pda_self)))
 
 /// Old attack_self: only the clown virus honk.
-/obj/item/pda/ai/proc/ai_pda_self(datum/act/op/A)
+/obj/item/pda/ai/proc/ai_pda_self(datum/act/op/A) as null
 	if ((honkamt > 0) && (prob(60)))//For clown virus.
 		honkamt--
 		play_sfx(src, SFX_ITEMS_BIKEHORN, 0.6)
@@ -51,12 +51,12 @@ CAPABILITIES(/obj/item/pda/ai)
 
 /obj/item/pda/ai/pai
 	ttone = "assist"
-	var/our_owner = null // Ref to a pAI
+	var/our_owner = null as text|null // Ref to a pAI
 
 CAPABILITIES(/obj/item/pda/ai/pai)
 	setup(PROC_REF(ai_pai_setup))
 
-/obj/item/pda/ai/pai/proc/ai_pai_setup()
+/obj/item/pda/ai/pai/proc/ai_pai_setup() as null
 	if(ispAI(loc))
 		set_our_owner(REF(loc))
 

@@ -1,5 +1,5 @@
 /obj/machinery/autolathe/interim_wire_ui_probe
-	var/refresh_actor_ref
+	var/refresh_actor_ref //: text|null
 	var/refresh_count = 0
 
 /obj/machinery/autolathe/interim_wire_ui_probe/update_tgui_static_data(mob/user, datum/tgui/ui)
@@ -50,7 +50,7 @@
 	test_time(6 SECONDS)
 	TEST_ASSERT(!machine.disabled, "the real scheduled disable reset restores operation")
 /obj/machinery/rnd/production/circuit_imprinter/interim_wire_ui_probe
-	var/refresh_actor_ref
+	var/refresh_actor_ref //: text|null
 	var/refresh_count = 0
 
 /obj/machinery/rnd/production/circuit_imprinter/interim_wire_ui_probe/update_tgui_static_data(mob/user, datum/tgui/ui)
@@ -97,7 +97,7 @@
 	test_time(6 SECONDS)
 	TEST_ASSERT(!machine.disabled, "the real scheduled disable reset restores operation")
 /obj/machinery/rnd/production/protolathe/interim_wire_ui_probe
-	var/refresh_actor_ref
+	var/refresh_actor_ref //: text|null
 	var/refresh_count = 0
 
 /obj/machinery/rnd/production/protolathe/interim_wire_ui_probe/update_tgui_static_data(mob/user, datum/tgui/ui)

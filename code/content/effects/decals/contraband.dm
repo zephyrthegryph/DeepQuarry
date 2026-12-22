@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/contraband/package)
 	op("unwrap_package", in_hand(), label("Unwrap"), then(PROC_REF(interaction_unwrap_package)))
 
 /// Old attack_self.
-/obj/item/contraband/package/proc/interaction_unwrap_package(datum/act/op/A)
+/obj/item/contraband/package/proc/interaction_unwrap_package(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/contraband = pick(
 		/obj/item/reagent_containers/glass/beaker/vial/macrocillin,

@@ -70,8 +70,9 @@
 	player.current.name = player.name
 	player.current.set_real_name(player.current.name)
 
-	var/mob/living/carbon/human/H = player.current
-	if(istype(H))
+	var/mob/current_mob = player.current
+	if(istype(current_mob, /mob/living/carbon/human))
+		var/mob/living/carbon/human/H = current_mob
 		H.set_gender(pick(MALE, FEMALE))
 		H.bio.age = rand(25,45)
 		H.dna.ready_dna(H)

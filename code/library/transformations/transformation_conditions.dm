@@ -15,31 +15,31 @@
 // These are not the op conditions of code/engine/parts/cond.dm (all_of(), any_of() read an op's act); a transformation has no act, so it has its own
 // small set that reads a subject. Conditions never write.
 
-/proc/xform_cond(kind, list/arguments = null, list/children = null) as /datum/entry
+/proc/xform_cond(kind as text, list/arguments = null, list/children = null) as /datum/entry
 	return entry_make(ENTRY_XCOND, kind, arguments, children)
 
-/proc/temperature_in(lo = null, hi = null) as /datum/entry
+/proc/temperature_in(lo = null as num, hi = null as num) as /datum/entry
 	return xform_cond("temperature_in", list("lo" = lo, "hi" = hi))
 
 /proc/pressure_in(lo = null, hi = null) as /datum/entry
 	return xform_cond("pressure_in", list("lo" = lo, "hi" = hi))
 
-/proc/ambient_gas_over(gas_id, moles) as /datum/entry
+/proc/ambient_gas_over(gas_id as text, moles as num) as /datum/entry
 	return xform_cond("ambient_gas_over", list("gas" = gas_id, "moles" = moles))
 
-/proc/ambient_gas_under(gas_id, moles) as /datum/entry
+/proc/ambient_gas_under(gas_id as text, moles as num) as /datum/entry
 	return xform_cond("ambient_gas_under", list("gas" = gas_id, "moles" = moles))
 
-/proc/subject_is(subject_type) as /datum/entry
+/proc/subject_is(subject_type /*: path */) as /datum/entry
 	return xform_cond("subject_is", list("type" = subject_type))
 
-/proc/subject_var_over(var_name, value) as /datum/entry
+/proc/subject_var_over(var_name as text, value as num) as /datum/entry
 	return xform_cond("subject_var_over", list("var" = var_name, "value" = value))
 
-/proc/appliance(flags) as /datum/entry
+/proc/appliance(flags as num) as /datum/entry
 	return xform_cond("appliance", list("flags" = flags))
 
-/proc/xform_all(...) as /datum/entry
+/proc/xform_all(... /*: /datum/entry|text|/proc */) as /datum/entry
 	return xform_cond("all", null, entry_flatten(args))
 
 /proc/xform_not(condition) as /datum/entry
@@ -48,14 +48,14 @@
 // ---- reading the subject ----
 
 /// The physical thing a subject is: a reagents holder's atom, else the subject itself.
-/proc/xform_atom_of(subject)
+/proc/xform_atom_of(subject /*: /atom|/datum/reagents */) as /datum
 	if(istype(subject, /datum/reagents))
 		var/datum/reagents/holder = subject
 		return holder.my_atom
 	return subject
 
 /// The subject's temperature: a holder's (its atom's heat body), else the atom's.
-/proc/xform_temperature_of(subject)
+/proc/xform_temperature_of(subject) as num
 	if(istype(subject, /datum/reagents))
 		var/datum/reagents/holder = subject
 		return holder.get_temperature()
@@ -63,18 +63,18 @@
 	return thing ? thing.get_temperature() : T20C
 
 /// The air around the subject, or null.
-/proc/xform_air_of(subject)
+/proc/xform_air_of(subject) as /datum/gas_mixture
 	var/atom/thing = xform_atom_of(subject)
 	return thing?.return_air()
 
 // ---- evaluating ----
 
 /// TRUE when `ref` is a reference to a proc (TYPE_PROC_REF(/type, x), or the proc's name as text).
-/proc/xform_is_proc_ref(ref)
+/proc/xform_is_proc_ref(ref /*: /datum/entry|text|/proc */) as num
 	return istext(ref) || ispath(ref)
 
 /// The name of the proc a reference names: `x` for TYPE_PROC_REF(/type, x) or for the text "x".
-/proc/xform_proc_name(ref)
+/proc/xform_proc_name(ref /*: /datum/entry|text|/proc */) as text
 	if(isnull(ref))
 		return null
 	var/text = "[ref]"
@@ -82,7 +82,7 @@
 	return at ? copytext(text, at + 1) : text
 
 /// Whether `cond` holds for `subject`. `X` is the rule asking (its type's procs answer a PROC_REF condition). A null condition holds.
-/proc/xform_cond_holds(datum/xform/X, subject, cond)
+/proc/xform_cond_holds(datum/xform/X, subject /*: /datum */, cond /*: /datum/entry|text|/proc */) as num
 	if(isnull(cond))
 		return TRUE
 	if(xform_is_proc_ref(cond))
@@ -141,7 +141,7 @@
 // ---- reading a condition at compile ----
 
 /// Every temperature_in() bound of a condition, as list(lo, hi) rows: what the engine registers as watch bands.
-/proc/xform_cond_bands(cond, list/into = null)
+/proc/xform_cond_bands(cond /*: /datum/entry|text|/proc */, list/into /*: list(tuple(num|null, num|null)) */ = null) as /list /*returns: list(tuple(num|null, num|null))*/
 	. = into || list()
 	if(isnull(cond) || xform_is_proc_ref(cond))
 		return
@@ -153,7 +153,7 @@
 		xform_cond_bands(child, .)
 
 /// The subject type a condition pins (a subject_is() at the top or under xform_all()), or null: the index key of a typed subject.
-/proc/xform_cond_subject_type(cond)
+/proc/xform_cond_subject_type(cond /*: /datum/entry|text|/proc */) /*returns: path|null*/
 	if(isnull(cond) || xform_is_proc_ref(cond))
 		return null
 	var/datum/entry/E = cond
@@ -167,7 +167,7 @@
 	return null
 
 /// TRUE when the condition (or any part) is a PROC_REF: such a rule is not `plain` (the closed-form fixed point may not take it).
-/proc/xform_cond_calls_proc(cond)
+/proc/xform_cond_calls_proc(cond /*: /datum/entry|text|/proc */) as num
 	if(isnull(cond))
 		return FALSE
 	if(xform_is_proc_ref(cond))
@@ -179,7 +179,7 @@
 	return FALSE
 
 /// `a` and `b` as one condition holding when both do (a rule's `when` over its parent's).
-/proc/xform_cond_and(a, b)
+/proc/xform_cond_and(a /*: /datum/entry|text|/proc */, b /*: /datum/entry|text|/proc */) /*returns: /datum/entry|text|/proc*/
 	if(isnull(a))
 		return b
 	if(isnull(b))
@@ -188,7 +188,7 @@
 
 /// The air a rule's conditions need around its subject, as list(require_gas, rejects_gas, minimum_pressure, maximum_pressure), null where there is no
 /// such condition: what a test atom builds before it settles the rule.
-/proc/xform_cond_ambient(cond, list/into = null)
+/proc/xform_cond_ambient(cond /*: /datum/entry|text|/proc */, list/into /*: tuple(text|null, text|null, num|null, num|null) */ = null) as /list /*returns: tuple(text, text, num|null, num|null)*/
 	. = into || list(null, null, null, null)
 	if(isnull(cond) || xform_is_proc_ref(cond))
 		return

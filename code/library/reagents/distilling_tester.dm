@@ -25,7 +25,7 @@ CAPABILITIES(/obj/distilling_tester)
 /obj/distilling_tester/get_temperature()
 	return current_temp
 
-/obj/distilling_tester/proc/test_distilling(datum/xform/D, temp_prog)
+/obj/distilling_tester/proc/test_distilling(datum/xform/D, temp_prog as num) as null
 	QDEL_SWAP(GM,new())
 	var/list/ambient = xform_cond_ambient(D.holds)
 	var/require_gas = ambient[1]
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/distilling_tester)
 
 	// Try this 10 times, We need to know if something is blocking at multiple temps.
 	// If it passes unit test, it might still be awful to make though, gotta find the right gas mix!
-	var/list/window = D.bands[1]
-	current_temp = LERP(window[1], window[2], temp_prog)
+	var/list/window /*: list(null|num) */ = D.bands[1]
+	current_temp = LERP(num_or_null(window[1]), num_or_null(window[2]), temp_prog)
 	reagents.handle_reactions()
 

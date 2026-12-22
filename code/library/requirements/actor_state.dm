@@ -3,7 +3,7 @@
 // Actorless checks (a conveyor, a system mover): parts gated on the actor hold when there is none.
 
 /// req_empty_hand(): the actor holds nothing (a bare-hand click).
-/proc/req_empty_hand(because = null, fails = null)
+/proc/req_empty_hand(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/empty_hand, list("because" = because)), fails)
 
 /datum/entry/part/req/empty_hand
@@ -15,7 +15,7 @@
 
 /// req_self_held(): the target is the held item itself: a self-use (attack_self, the Z key, GESTURE_SELF). Offered by an item's
 /// self-use ops, so a click on the item (held is something else, or nothing) never means them, though both answer ACT_USE.
-/proc/req_self_held(because = null, fails = null)
+/proc/req_self_held(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/self_held, list("because" = because)), fails)
 
 /datum/entry/part/req/self_held
@@ -27,7 +27,7 @@
 
 /// req_access(): the actor has access to the target (an /obj's allowed()); a target that is not an /obj has none to check, an admin
 /// authority and an actorless check pass.
-/proc/req_access(because = null, fails = null)
+/proc/req_access(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/access, list("because" = because)), fails)
 
 /datum/entry/part/req/access
@@ -36,8 +36,11 @@
 	default_reason = /datum/msg/req_no_access
 
 /datum/entry/part/req/access/holds(datum/act/op/A)
-	var/obj/O = A.target
-	if(!istype(O) || !A.actor)
+	var/datum/act_target = A.target
+	if(!istype(act_target, /obj))
+		return TRUE
+	var/obj/O = act_target
+	if(!A.actor)
 		return TRUE
 	if(A.authority & AUTH_ADMIN)
 		return TRUE
@@ -47,7 +50,7 @@ MSG_DEF_SELF(req_wrong_stance, "Not like that.")
 
 /// req_stance(stances): the actor's input is one of `stances` (I_HELP, I_DISARM, I_GRAB, I_HURT), a stance or a list of them: an op
 /// declared for some stances offers this, so another stance falls through to the next op.
-/proc/req_stance(stances, because = null, fails = null)
+/proc/req_stance(stances as text, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/stance, list("stances" = islist(stances) ? stances : list(stances), "because" = because)), fails)
 
 /datum/entry/part/req/stance
@@ -62,34 +65,34 @@ MSG_DEF_SELF(harm_click_only, "That would destroy it. Use harm intent if you mea
 
 /// For an op that destroys what is held or its target: a click must be on harm intent (anything else is refused with MSG(harm_click_only), never
 /// a fall-through to the bare-hand op); a menu pick is deliberate and passes. Use as needs(req(TYPE_PROC_REF(/atom, harm_click_only), because = MSG(harm_click_only))).
-/atom/proc/harm_click_only(datum/act/op/A)
+/atom/proc/harm_click_only(datum/act/op/A) /*returns: path*/
 	if(A.origin == ORIGIN_MENU)
 		return null
 	var/mob/M = A.actor
 	return (istype(M) && click_stance_of(M) == I_HURT) ? null : MSG(harm_click_only)
 
 /// The stance of the actor's click now. A click is decided once, so nothing subscribes to the combat mode it reads.
-/proc/click_stance_of(mob/M)
+/proc/click_stance_of(mob/M) as text
 	READS_FROM()
 	return M.op_input_stance()
 
 /// Whether someone has subverted this atom (req_not_subverted()): emagged by default; a holder that can be
 /// taken over another way (an AI hack) adds it.
-/atom/proc/is_subverted()
+/atom/proc/is_subverted() /*returns: num|/mob*/
 	return is_emagged(src)
 
 /// The actor can act: a living mob's STAT_CAN_ACT (req_capable()), or ignoring it. Non-living actors have no action-state gate.
-/mob/living/operation_actor_capable(ignoring)
+/mob/living/operation_actor_capable(ignoring as num)
 	return !!stat_value(src, STAT_CAN_ACT) || ignoring
 
-/client/operation_rights(required)
+/client/operation_rights(required as num)
 	return check_rights_for(src, required)
 
 MSG_DEF_SELF(slot/fastened_down, "it is fastened down")
 
 /// req_loose(): the candidate can be put away loose (slot_loose(): not anchored; a living thing answers by its own rules). A slot's `accepts` for
 /// things that are carried, stacked or shelved. Instance-level: it reads the candidate's anchored state.
-/proc/req_loose(because = null, fails = null)
+/proc/req_loose(because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/loose, list("because" = because)), fails)
 
 /datum/entry/part/req/loose

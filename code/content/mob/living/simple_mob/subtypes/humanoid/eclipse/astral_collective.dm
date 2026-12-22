@@ -104,10 +104,10 @@
 	value = CATALOGUER_REWARD_EASY
 
 /// The body effect its experiment gave it (rolls()).
-/mob/living/simple_mob/humanoid/astral_collective/var/experiment_effect
+/mob/living/simple_mob/humanoid/astral_collective/var/experiment_effect //: text|null
 
 /// The swift ones came out smaller, the titans bigger (rolls()).
-/mob/living/simple_mob/humanoid/astral_collective/proc/experiment_size(datum/roller/R)
+/mob/living/simple_mob/humanoid/astral_collective/proc/experiment_size(datum/roller/R) as num
 	switch(experiment_effect)
 		if(/datum/body_effect/astralcollect_swift)
 			return size_multiplier - 0.4
@@ -172,9 +172,9 @@
 	special_attack_min_range = 0
 	special_attack_max_range = 2
 
-/mob/living/simple_mob/humanoid/astral_collective/purity/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/astral_collective/purity/do_special_attack(atom/A, stance as num|text)
 	play_sfx(src, SFX_EFFECTS_GHOST2)
-	for(var/mob/living/M in orange(src, 2))
+	for(var/mob/living/M in exterior_orange(src, 2))
 		if(M.get_ear_protection() == 0)
 			M.status_at_least(STAT_CONFUSED, 10)
 
@@ -190,7 +190,7 @@
 	ranged_cooldown = 65
 	projectiletype = /obj/item/projectile/energy/astral_collective/basic
 
-/mob/living/simple_mob/humanoid/astral_collective/ranged/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/astral_collective/ranged/do_special_attack(atom/A, stance as num|text)
 	switch(experiment_effect)
 		if(/datum/body_effect/astralcollect_swift)
 			burn_beam(A)
@@ -276,10 +276,10 @@
 	else
 		..()
 
-/mob/living/simple_mob/humanoid/astral_collective/proc/heal_beam(atom/target)
+/mob/living/simple_mob/humanoid/astral_collective/proc/heal_beam(atom/target) as num
 	if(!target)
 		return FALSE
-	for(var/mob/living/L in orange(src, 5))
+	for(var/mob/living/L in exterior_orange(src, 5))
 		if(IIsAlly(L))
 			Beam(L, icon_state = "g_beam", time = 2.5 SECONDS, maxdistance = INFINITY)
 			L.mend(TREAT_TISSUE_REPAIR, 30)
@@ -287,30 +287,30 @@
 			L.mend(TREAT_PLATING_REPAIR, 30)
 			L.mend(TREAT_WIRING_REPAIR, 30)
 
-/mob/living/simple_mob/humanoid/astral_collective/proc/burn_beam(atom/target)
+/mob/living/simple_mob/humanoid/astral_collective/proc/burn_beam(atom/target) as num
 	if(!target)
 		return FALSE
-	for(var/mob/living/L in orange(src, 5))
+	for(var/mob/living/L in exterior_orange(src, 5))
 		if(IIsAlly(L))
 			Beam(L, icon_state = "g_beam", time = 2.5 SECONDS, maxdistance = INFINITY)
 			L.apply_body_effect(/datum/body_effect/astralcollect_solar, null, src)
 
-/mob/living/simple_mob/humanoid/astral_collective/proc/brute_beam(atom/target)
+/mob/living/simple_mob/humanoid/astral_collective/proc/brute_beam(atom/target) as num
 	if(!target)
 		return FALSE
-	for(var/mob/living/L in orange(src, 5))
+	for(var/mob/living/L in exterior_orange(src, 5))
 		if(IIsAlly(L))
 			Beam(L, icon_state = "g_beam", time = 2.5 SECONDS, maxdistance = INFINITY)
 			L.apply_body_effect(/datum/body_effect/astralcollect_lunar, null, src)
 
-/mob/living/simple_mob/humanoid/astral_collective/proc/teleport_attack(atom/target)
+/mob/living/simple_mob/humanoid/astral_collective/proc/teleport_attack(atom/target) as num
 	// Teleport attack.
 	if(!target)
 		to_chat(src, span_warning("There's nothing to teleport to."))
 		return FALSE
 
-	var/list/nearby_things = range(5, src)
-	var/list/valid_turfs = list()
+	var/list/nearby_things /*: list(/atom) */ = exterior_range(5, src)
+	var/list/valid_turfs /*: list(/turf) */ = list()
 
 	// All this work to just go to a non-dense tile.
 	for(var/turf/potential_turf in nearby_things)
@@ -350,18 +350,18 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/body/dagger)
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(blink_when_shot)))
 
 /// Old attackby: may teleport, then the normal attack.
-/mob/living/simple_mob/humanoid/astral_collective/body/dagger/proc/astral_dagger_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/astral_collective/body/dagger/proc/astral_dagger_interaction_item(datum/act/op/A) as num
 	. = OP_OK
 	if(prob(50))
 		teleport_attack(src)
 	return OP_DECLINE
 
-/mob/living/simple_mob/humanoid/astral_collective/body/dagger/proc/blink_when_shot(datum/act/A)
+/mob/living/simple_mob/humanoid/astral_collective/body/dagger/proc/blink_when_shot(datum/act/A) as null
 	if(prob(50))
 		teleport_attack(src)
 
-/mob/living/simple_mob/humanoid/astral_collective/body/dagger/do_special_attack(atom/A, stance)
-	for(var/mob/living/L in orange(src, 7))
+/mob/living/simple_mob/humanoid/astral_collective/body/dagger/do_special_attack(atom/A, stance as num|text)
+	for(var/mob/living/L in exterior_orange(src, 7))
 		if(L.stat != DEAD && !IIsAlly(L))
 			L.apply_body_effect(/datum/body_effect/mmo_drop/eclipse_dagger, 3, src)
 
@@ -372,9 +372,9 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/body/dagger)
 	special_attack_max_range = 3
 	special_attack_cooldown = 18 SECONDS
 
-/mob/living/simple_mob/humanoid/astral_collective/body/juggernaught/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/astral_collective/body/juggernaught/do_special_attack(atom/A, stance as num|text)
 	play_sfx(src, SFX_EFFECTS_GHOST2)
-	for(var/mob/living/M in orange(src, 3))
+	for(var/mob/living/M in exterior_orange(src, 3))
 		if(M.get_ear_protection() == 0)
 			M.status_at_least(STAT_STUNNED, 0.5)
 
@@ -394,7 +394,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	op("astral_gravity_item", item(/obj/item), then(PROC_REF(astral_gravity_interaction_item)))
 
 /// Old attackby: may pull the weapon to the ground.
-/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/proc/astral_gravity_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/proc/astral_gravity_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -408,15 +408,15 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	else
 		return OP_DECLINE
 
-/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/do_special_attack(atom/A, stance)
-	for(var/mob/living/L in orange(src, 7)) //despite the attack range being 6 we do 7 so folks don't wander in then get confused why they are getting hit by it
+/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/do_special_attack(atom/A, stance as num|text)
+	for(var/mob/living/L in exterior_orange(src, 7)) //despite the attack range being 6 we do 7 so folks don't wander in then get confused why they are getting hit by it
 		Beam(L, icon_state = "chain", time = 1.5 SECONDS, maxdistance = 6)
 	after(src, 2.5 SECONDS, PROC_REF(super_move), with = list(A))
 
-/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/proc/super_move(atom/target)
+/mob/living/simple_mob/humanoid/astral_collective/mind/gravity/proc/super_move(atom/target) as num
 	if(!target)
 		return FALSE
-	for(var/mob/living/L in orange(src, 6))
+	for(var/mob/living/L in exterior_orange(src, 6))
 		L.throw_at(get_edge_target_turf(L, L.dir), rand(2,6), 10)
 
 /mob/living/simple_mob/humanoid/astral_collective/mind/fire
@@ -425,7 +425,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	icon_living = "flamer"
 	projectiletype = /obj/item/projectile/energy/astral_collective/fire
 
-/mob/living/simple_mob/humanoid/astral_collective/mind/fire/on_death(gibbed)
+/mob/living/simple_mob/humanoid/astral_collective/mind/fire/on_death(gibbed as num)
 	explosion(src.loc, 0, 2, 0, 0)
 	return ..()
 
@@ -444,7 +444,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	icon_living = "clock_cat_shield"
 	var/barrier_health = 3 as num
 
-/mob/living/simple_mob/humanoid/astral_collective/soul/spear_bearer/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/astral_collective/soul/spear_bearer/do_special_attack(atom/A, stance as num|text)
 	barrier_health ++
 	set_icon_state("clock_cat_shield")
 
@@ -468,7 +468,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 	icon_state = "clock_sergal"
 	icon_living = "clock_sergal"
 
-/mob/living/simple_mob/humanoid/astral_collective/soul/shield_projector/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/astral_collective/soul/shield_projector/do_special_attack(atom/A, stance as num|text)
 	mend(TREAT_TISSUE_REPAIR, 200)
 	mend(TREAT_BURN_CARE, 200)
 
@@ -477,8 +477,8 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/astral_collective/mind/gravity)
 		src.protection_aura()
 	..()
 
-/mob/living/simple_mob/humanoid/astral_collective/soul/shield_projector/proc/protection_aura()
-	for(var/mob/living/L in view(src, 5))
+/mob/living/simple_mob/humanoid/astral_collective/soul/shield_projector/proc/protection_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 5))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/astralcollect_church, null, src)

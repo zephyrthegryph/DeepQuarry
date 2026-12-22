@@ -687,7 +687,7 @@
 
 /obj/machinery/material_furnace/unpowered_test
 
-/obj/machinery/material_furnace/unpowered_test/use_power_oneoff(amount, chan)
+/obj/machinery/material_furnace/unpowered_test/use_power_oneoff(amount as num, chan as num)
 	return 0
 
 /datum/unit_test/material_furnace_cannot_create_heat
@@ -976,3 +976,28 @@
 	if(QDELETED(doomed))
 		TEST_ASSERT(services_after <= services_before, "the hit that destroyed the cell admitted a material service for it ([services_before] -> [services_after])")
 	qdel(survivor)
+
+/datum/unit_test/material_mist_furnace/Run()
+	var/obj/machinery/material_furnace/F = allocate(/obj/machinery/material_furnace, test_floor())
+	F.reagents.add_reagent(REAGENT_ID_WATER, 8, safety = TRUE)
+	F.reagents.add_reagent(REAGENT_ID_LUMINOL, 4, safety = TRUE)
+	var/list/first = F.mist_charge()
+	TEST_ASSERT(first && first["glow"] > 0, "luminol must impart luminescence")
+	F.reagents.clear_reagents()
+	F.reagents.add_reagent(REAGENT_ID_LUMINOL, 2, safety = TRUE)
+	F.reagents.add_reagent(REAGENT_ID_WATER, 4, safety = TRUE)
+	var/list/second = F.mist_charge()
+	var/key = first["key"]
+	TEST_ASSERT_EQUAL(key, second["key"], "scale and pour order must not change identity")
+	var/list/recipe = list("formula" = first["formula"], "dewpoint" = first["dewpoint"])
+	TEST_ASSERT_NOTNULL(mist_formula(key, recipe), "canonical formulas may supply reagent effects")
+	TEST_ASSERT(isnull(mist_formula("unrelated", recipe)), "opaque records must not become reagents")
+	TEST_ASSERT(isnull(mist_formula("mist.unlisted:1.water:1", list("formula" = list("unlisted" = 1, REAGENT_ID_WATER = 1), "dewpoint" = T0C))), "unknown ingredients must not be restored")
+	TEST_ASSERT_NOTNULL(register_gas_substance(key, first["name"], first["heat"], first["mass"], XGM_GAS_CONTAMINANT | XGM_GAS_AEROSOL, /datum/gas/water_vapor, recipe, first["glow"]), "mist registration")
+	SSair.refresh_matter_recipes()
+	F.reagents.clear_reagents()
+	F.chamber_air.set_moles(key, 6 * CHEM_GAS_MOLES_PER_UNIT)
+	F.capture_mist()
+	TEST_ASSERT(abs(F.reagents.get_reagent_amount(REAGENT_ID_LUMINOL) - 2) < 0.001, "original composition recovered")
+	TEST_ASSERT(abs(F.reagents.get_reagent_amount(REAGENT_ID_WATER) - 4) < 0.001, "carrier conserved")
+	TEST_ASSERT(F.chamber_air.get_moles(key) < 0.001, "material treatment must debit the gas")

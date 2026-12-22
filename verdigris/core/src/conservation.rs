@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 
 #[derive(Clone, Copy, Debug, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 struct Entry {
     last_total: f64,
     sources: f64,
@@ -57,6 +58,28 @@ impl std::fmt::Display for Violation {
 }
 
 impl std::error::Error for Violation {}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Serialize, serde::Deserialize)]
+pub(crate) struct LedgerImage(Vec<(String, Entry)>);
+
+#[cfg(feature = "serde")]
+impl Ledger {
+    pub(crate) fn image(&self) -> LedgerImage {
+        let mut rows = self.entries.iter().map(|(n, v)| (n.to_string(), *v)).collect::<Vec<_>>();
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        LedgerImage(rows)
+    }
+
+    pub(crate) fn load_image(&mut self, saved: LedgerImage, names: &[(&'static str, Tolerance)]) -> Result<(), &'static str> {
+        self.entries.clear();
+        for (name, entry) in saved.0 {
+            let &(n, _) = names.iter().find(|(n, _)| *n == name).ok_or("unknown ledger quantity")?;
+            self.entries.insert(n, entry);
+        }
+        Ok(())
+    }
+}
 
 impl Ledger {
     #[must_use]

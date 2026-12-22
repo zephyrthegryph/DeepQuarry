@@ -32,7 +32,7 @@ CAPABILITIES(/obj/item/gun/projectile/automatic/fluff/crestrose)
 		update_held_icon()
 
 
-/obj/item/gun/projectile/automatic/fluff/crestrose/handle_shield(mob/user, damage, atom/damage_source = null, mob/attacker = null, def_zone = null, attack_text = "the attack")
+/obj/item/gun/projectile/automatic/fluff/crestrose/handle_shield(mob/user, damage as num, atom/damage_source = null, mob/attacker = null, def_zone = null as text, attack_text = "the attack" as text)
 	if(default_parry_check(user, attacker, damage_source) && prob(50))
 		act_message(user, src, others = span_danger("%U% parries [attack_text] with %T%!"))
 		play_sfx(user, SFX_WEAPONS_PUNCHMISS, 2, extrarange = 0)

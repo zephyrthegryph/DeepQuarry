@@ -11,7 +11,7 @@
 
 // Its assemblies stop naming it (ones inside go with it; ones taken out stay).
 
-/obj/item/assembly_holder/proc/attach(obj/item/assembly/D, obj/item/assembly/D2, mob/user)
+/obj/item/assembly_holder/proc/attach(obj/item/assembly/D, obj/item/assembly/D2, mob/user) as num
 	if(!D || !D2)
 		return FALSE
 
@@ -30,7 +30,7 @@
 
 	return TRUE
 
-/obj/item/assembly_holder/proc/detached()
+/obj/item/assembly_holder/proc/detached() as null
 	return
 
 /// Each part's state and layers, left and right.
@@ -55,7 +55,7 @@
 		else
 			. += "\The [src] can be attached!"
 
-/obj/item/assembly_holder/Moved(atom/old_loc, direction, forced = FALSE)
+/obj/item/assembly_holder/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(isturf(old_loc))
 		unsense_proximity(callback = TYPE_PROC_REF(/atom,HasProximity), center = old_loc)
@@ -65,7 +65,7 @@
 		a_left.holder_movement()
 		a_right.holder_movement()
 
-/obj/item/assembly_holder/HasProximity(turf/T, WF, old_loc)
+/obj/item/assembly_holder/HasProximity(turf/T, WF /*: /atom/movable */, old_loc /*: /atom */)
 	if(isnull(WF))
 		return
 	var/atom/movable/AM = WF
@@ -103,17 +103,17 @@ CAPABILITIES(/obj/item/assembly_holder)
 	owns_one(nameof(a_right), on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old attack_hand: notify the parts before falling through (never handled the click itself).
-/obj/item/assembly_holder/proc/interaction_hand(datum/act/op/A)//Perhapse this should be a holder_pickup proc instead, can add if needbe I guess
+/obj/item/assembly_holder/proc/interaction_hand(datum/act/op/A) as num//Perhapse this should be a holder_pickup proc instead, can add if needbe I guess
 	if(a_left && a_right)
 		a_left.holder_movement()
 		a_right.holder_movement()
 	return OP_DECLINE
 
 /// Two secured parts of the same type: which side is used is asked (the window code can not tell them apart otherwise).
-/obj/item/assembly_holder/proc/asks_side(datum/act/op/A)
+/obj/item/assembly_holder/proc/asks_side(datum/act/op/A) as num
 	return secured && a_left && a_right && istype(a_left, a_right.type)
 
-/obj/item/assembly_holder/proc/screwdriver_used(datum/act/op/A)
+/obj/item/assembly_holder/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!a_left || !a_right)
 		to_chat(user, span_warning(" BUG:Assembly part missing, please report this!"))
@@ -125,7 +125,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 	return OP_OK
 
 /// Old attack_self: split assembly (unsecured) or use the parts (secured).
-/obj/item/assembly_holder/proc/interaction_self(datum/act/op/A)
+/obj/item/assembly_holder/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	if(src.secured)
@@ -161,11 +161,11 @@ CAPABILITIES(/obj/item/assembly_holder)
 		consume(src, user)
 	return OP_OK
 
-/obj/item/assembly_holder/process_activation(obj/item/assembly/D, normal = 1)
+/obj/item/assembly_holder/process_activation(obj/item/assembly/D, normal = 1 as num)
 	if(!D)
 		return 0
 	if(!secured)
-		visible_message("[icon2html(src,viewers(src))] *beep* *beep*", "*beep* *beep*")
+		visible_message("[icon2html(src,exterior_viewers(src))] *beep* *beep*", "*beep* *beep*")
 	if((normal) && (a_right) && (a_left))
 		if(a_right != D)
 			a_right.pulsed(0)
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 		item_master(src).receive_signal()
 	return 1
 
-/obj/item/assembly_holder/hear_talk(mob/M, list/message_pieces, verb)
+/obj/item/assembly_holder/hear_talk(mob/M, list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb as text)
 	if(a_right)
 		a_right.hear_talk(M, message_pieces, verb)
 	if(a_left)
@@ -184,7 +184,7 @@ CAPABILITIES(/obj/item/assembly_holder)
 /obj/item/assembly_holder/timer_igniter
 	name = "timer-igniter assembly"
 
-/obj/item/assembly_holder/timer_igniter/proc/assemble_parts()
+/obj/item/assembly_holder/timer_igniter/proc/assemble_parts() as null
 
 	var/obj/item/assembly/igniter/ign = new(src)
 	ign.set_secured(TRUE)
@@ -204,16 +204,16 @@ CAPABILITIES(/obj/item/assembly_holder/timer_igniter)
 	setup(PROC_REF(assemble_parts))
 
 /// The grenade has a timer-igniter for a detonator (the Set Timer menu entry).
-/obj/item/grenade/chem_grenade/proc/has_timer_detonator(datum/act/A)
+/obj/item/grenade/chem_grenade/proc/has_timer_detonator(datum/act/A) as num
 	return istype(detonator, /obj/item/assembly_holder/timer_igniter)
 
 /// The Set Timer menu entry.
-/obj/item/grenade/chem_grenade/proc/timer_menu_chosen(datum/act/op/A)
+/obj/item/grenade/chem_grenade/proc/timer_menu_chosen(datum/act/op/A) as num
 	configure_detonator_timer(A.actor)
 	return OP_OK
 
 /// Set Timer runs on the grenade; resolve its current detonator again on an answer.
-/obj/item/grenade/chem_grenade/proc/configure_detonator_timer(mob/user, timer_answer, answer_ready = FALSE)
+/obj/item/grenade/chem_grenade/proc/configure_detonator_timer(mob/user, timer_answer as num, answer_ready = FALSE as num) as null
 	if(!(user.stat || user.restrained()))
 		var/obj/item/assembly_holder/holder = detonator
 		if(!holder)
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/item/assembly_holder/timer_igniter)
 	else
 		to_chat(user, span_notice("You cannot do this while [user.stat ? "unconscious/dead" : "restrained"]."))
 
-/obj/item/grenade/chem_grenade/proc/detonator_timer_entered(datum/act/request/A)
+/obj/item/grenade/chem_grenade/proc/detonator_timer_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	configure_detonator_timer(A.request.answerer, A.answer.value, TRUE)
@@ -256,7 +256,7 @@ CAPABILITIES(/obj/item/assembly_holder/timer_igniter)
 /datum/prompt/number/grenade_timer_configuration/recheck_extra()
 	return QDELETED(owner) || QDELETED(answerer) ? "gone" : null
 
-/datum/prompt/number/grenade_timer_configuration/normalize(given)
+/datum/prompt/number/grenade_timer_configuration/normalize(given as num)
 	return isnum(given) ? given : null
 
 

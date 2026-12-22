@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/integrated_circuit/memory)
 	setup(PROC_REF(size_memory))
 
 /// A memory chip costs one unit of complexity per pin pair.
-/obj/item/integrated_circuit/memory/proc/size_memory()
+/obj/item/integrated_circuit/memory/proc/size_memory() as null
 	complexity = number_of_pins
 
 /obj/item/integrated_circuit/memory/examine(mob/user)
@@ -93,12 +93,12 @@ CAPABILITIES(/obj/item/integrated_circuit/memory/constant)
 	op("constant_self", in_hand(), label("Use"), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/integrated_circuit/memory/constant/proc/interaction_self(datum/act/op/A)
+/obj/item/integrated_circuit/memory/constant/proc/interaction_self(datum/act/op/A) as num
 	var/datum/circuit_memory_review/review = new
 	review.start(A.actor, src, A.held, TRUE)
 	return OP_OK
 
-/obj/item/integrated_circuit/memory/constant/proc/memory_type_selected(datum/circuit_memory_review/review)
+/obj/item/integrated_circuit/memory/constant/proc/memory_type_selected(datum/circuit_memory_review/review) as null
 	var/mob/user = review.user_value()
 	var/datum/integrated_io/O = outputs[1]
 	switch(review.type_name)
@@ -115,10 +115,10 @@ CAPABILITIES(/obj/item/integrated_circuit/memory/constant)
 			to_chat(user, span_notice("You set \the [src]'s memory to absolutely nothing."))
 	review.retire()
 
-/obj/item/integrated_circuit/memory/constant/proc/stop_memory_ref_scan()
+/obj/item/integrated_circuit/memory/constant/proc/stop_memory_ref_scan() as null
 	accepting_refs = 0
 
-/obj/item/integrated_circuit/memory/constant/proc/memory_value_selected(datum/circuit_memory_review/review, new_data)
+/obj/item/integrated_circuit/memory/constant/proc/memory_value_selected(datum/circuit_memory_review/review, new_data) as null
 	var/mob/user = review.user_value()
 	var/datum/integrated_io/O = outputs[1]
 	stop_memory_ref_scan()
@@ -133,7 +133,7 @@ CAPABILITIES(/obj/item/integrated_circuit/memory/constant)
 				O.set_data(new_data)
 				to_chat(user, span_notice("You set \the [src]'s memory to [O.display_data(O.data)]."))
 
-/obj/item/integrated_circuit/memory/constant/afterattack(atom/target, mob/living/user, proximity)
+/obj/item/integrated_circuit/memory/constant/afterattack(atom/target, mob/living/user, proximity as num)
 	if(accepting_refs && proximity)
 		var/datum/integrated_io/O = outputs[1]
 		O.set_data(ic_ref(target))

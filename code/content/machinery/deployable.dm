@@ -29,7 +29,7 @@ Deployable items
 		if("1")
 			look.state("barrier1")
 
-/obj/machinery/deployable/barrier/proc/interaction_swipe_id(datum/act/op/A)
+/obj/machinery/deployable/barrier/proc/interaction_swipe_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	if(allowed(user))
@@ -49,7 +49,7 @@ Deployable items
 			return TRUE
 	return TRUE
 
-/obj/machinery/deployable/barrier/proc/interaction_hit(datum/act/op/A)
+/obj/machinery/deployable/barrier/proc/interaction_hit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
@@ -61,7 +61,7 @@ Deployable items
 	play_sfx(src, SFX_WEAPONS_SMASH)
 	return OP_DECLINE
 
-/obj/machinery/deployable/barrier/proc/wrench_used(datum/act/op/A)
+/obj/machinery/deployable/barrier/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(get_integrity() >= max_integrity && !emagged)
 		return OP_OK
@@ -72,7 +72,7 @@ Deployable items
 	return OP_OK
 
 // At zero integrity the barrier blows apart.
-/obj/machinery/deployable/barrier/atom_destruction(damage_flag)
+/obj/machinery/deployable/barrier/atom_destruction(damage_flag as num|text)
 	explode(FALSE)
 	return ..()
 
@@ -87,11 +87,11 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	op("hit", item(/obj/item), hostile(), when(req_on_origin(ORIGIN_CLICK | ORIGIN_MENU, req_stance(I_HURT))), priority(OP_PRIORITY_DEFAULT - 1), label("Hit"), then(PROC_REF(interaction_hit)))
 
 /// Is there an emag stage left to break (emagged 0: the access lock, 1: the anchoring)?
-/obj/machinery/deployable/barrier/proc/emag_stage_left(datum/act/A)
+/obj/machinery/deployable/barrier/proc/emag_stage_left(datum/act/A) /*returns: path*/
 	return (emagged < 2) ? null : MSG(emag/already)
 
 /// An EMP may flip the barrier's lock and anchors.
-/obj/machinery/deployable/barrier/proc/barrier_emp(datum/act/hit/emp/A)
+/obj/machinery/deployable/barrier/proc/barrier_emp(datum/act/hit/emp/A) as text
 	var/datum/damage_packet/packet = A.packet
 	if(!operable())
 		return HOOK_DECLINE
@@ -106,7 +106,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 		return TRUE
 	return FALSE
 
-/obj/machinery/deployable/barrier/proc/explode(delete_after = TRUE)
+/obj/machinery/deployable/barrier/proc/explode(delete_after = TRUE as num) as null
 
 	visible_message(span_danger("[src] blows apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	var/turf/Tsec = get_turf(src)
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 		destroyed(src, null, "explosion")
 
 /// A sequencer breaks the access lock, a second one the anchoring.
-/obj/machinery/deployable/barrier/proc/on_emag(datum/act/op/A)
+/obj/machinery/deployable/barrier/proc/on_emag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(emagged == 0)
 		set_emagged(1)
@@ -155,29 +155,29 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	var/toppled = FALSE as num
 	var/human_name = TRUE as num
 
-	var/list/cutout_types
+	var/list/cutout_types //: list(path)
 	resistance_flags = FLAMMABLE
 
 
 /// A cutout of a person gets a random name.
-/obj/structure/barricade/cutout/proc/roll_fake_name(datum/roller/R)
+/obj/structure/barricade/cutout/proc/roll_fake_name(datum/roller/R) as text
 	return random_name(R.choose(list(MALE, FEMALE)))
 
 /// It shows the name and description of what it depicts.
-/obj/structure/barricade/cutout/proc/shown_name(datum/roller/R)
+/obj/structure/barricade/cutout/proc/shown_name(datum/roller/R) as text
 	return fake_name
 
-/obj/structure/barricade/cutout/proc/shown_desc(datum/roller/R)
+/obj/structure/barricade/cutout/proc/shown_desc(datum/roller/R) as text
 	return fake_desc
 
 /// What a cutout can be painted as: construct name -> cutout type (per_type()).
-/obj/structure/barricade/cutout/proc/build_cutout_types()
+/obj/structure/barricade/cutout/proc/build_cutout_types() as /list /*returns: list(text = path /obj/structure/barricade/cutout)*/
 	. = list()
-	for(var/cutout_type in typesof(/obj/structure/barricade/cutout))
-		var/obj/structure/barricade/cutout/pathed_type = cutout_type
+	for(var/cutout_type /*: path /obj/structure/barricade/cutout */ in typesof(/obj/structure/barricade/cutout))
+		var/obj/structure/barricade/cutout/pathed_type /*: path /obj/structure/barricade/cutout */ = cutout_type
 		.[initial(pathed_type.construct_name)] = cutout_type
 
-/obj/structure/barricade/cutout/proc/topple()
+/obj/structure/barricade/cutout/proc/topple() as null
 	if(toppled)
 		return
 	toppled = TRUE
@@ -187,7 +187,7 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	desc = initial(desc)
 	visible_message(span_warning("[src] topples over!"))
 
-/obj/structure/barricade/cutout/proc/untopple()
+/obj/structure/barricade/cutout/proc/untopple() as null
 	if(!toppled)
 		return
 	toppled = FALSE
@@ -197,13 +197,13 @@ CAPABILITIES(/obj/machinery/deployable/barrier)
 	desc = fake_desc
 	visible_message(span_warning("[src] is uprighted to their proper position."))
 
-/obj/structure/barricade/cutout/on_update_integrity(old_value, new_value)
+/obj/structure/barricade/cutout/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	if(!toppled && (new_value < (max_integrity/2)))
 		topple()
 
 /// Old attack_hand: stand a toppled cutout back up (behind the structure gate, as before).
-/obj/structure/barricade/cutout/proc/cutout_interaction_hand(datum/act/op/A)
+/obj/structure/barricade/cutout/proc/cutout_interaction_hand(datum/act/op/A) as num
 	if(!toppled)
 		return OP_DECLINE
 	untopple()
@@ -229,10 +229,10 @@ CAPABILITIES(/obj/structure/barricade/cutout)
 		asks(/datum/prompt/choice, fields = list("title" = "Cutout Painting", "question" = "What would you like to paint the cutout as?", "choices" = nameof(cutout_types), "subject" = computed(PROC_REF(paint_subject)), "ask_flags" = ASK_HELD | ASK_CAPABLE, "timeout" = 0), step = "paint", keeps = HELD | ALIVE),
 		needs(req_adjacent()), wait(10 SECONDS), then(PROC_REF(cutout_paint_done)))
 
-/obj/structure/barricade/cutout/proc/paint_subject(datum/act/op/A)
+/obj/structure/barricade/cutout/proc/paint_subject(datum/act/op/A) as /obj/item
 	return A.held
 
-/obj/structure/barricade/cutout/proc/cutout_paint_done(datum/act/op/A)
+/obj/structure/barricade/cutout/proc/cutout_paint_done(datum/act/op/A) as num
 	var/picked_type = cutout_types[A.step_value("paint")]
 	replace_with(src, picked_type) // Technically heals it too: the new cutout is a fresh one.
 	return OP_OK
@@ -328,7 +328,7 @@ CAPABILITIES(/obj/structure/barricade/cutout)
 CAPABILITIES(/obj/random/cutout)
 	loot(table = list(loot_types(1, subtypesof(/obj/structure/barricade/cutout))), chance = 20)
 
-/obj/machinery/deployable/barrier/set_emagged(value)
+/obj/machinery/deployable/barrier/set_emagged(value as num)
 	if(emagged == value)
 		return FALSE
 	emagged = value

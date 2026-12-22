@@ -20,6 +20,7 @@ use crate::watch::Cmp;
 
 /// What one subscription entity holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Subscription {
     /// A watch on a rate model.
     Rate { model: ModelId, token: u32 },
@@ -30,6 +31,7 @@ pub enum Subscription {
 }
 
 /// The world's DM scheduler state.
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Subscriptions {
     reactor: Reactor,
     records: HashMap<u32, (EntityId, Subscriber, Subscription)>,

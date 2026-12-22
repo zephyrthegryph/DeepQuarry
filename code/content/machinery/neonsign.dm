@@ -17,7 +17,7 @@
 CAPABILITIES(/obj/machinery/neonsign)
 	configure(uses_power(idle = 2, active = 4))
 
-/obj/machinery/neonsign/proc/toggle()
+/obj/machinery/neonsign/proc/toggle() as null
 	if(!operable())
 		return
 	set_lit(!lit)
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/button/neonsign)
 /// Neon signs sharing our id (keyed).
 /obj/machinery/button/neonsign/var/list/obj/machinery/neonsign/controlled_signs
 
-/obj/machinery/button/neonsign/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/button/neonsign/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	add_fingerprint(user)
 

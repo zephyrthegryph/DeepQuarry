@@ -23,7 +23,7 @@
 
 	return window_build_stage(user, used_stack, FALSE)
 
-/datum/material/glass/proc/window_build_stage(mob/living/user, obj/item/stack/used_stack, answered, choice)
+/datum/material/glass/proc/window_build_stage(mob/living/user, obj/item/stack/used_stack, answered as num, choice) as num
 
 	if(!user || !used_stack || !created_window || !created_fulltile_window || !length(window_options))
 		return 0
@@ -46,7 +46,7 @@
 		return 1
 
 	// Get data for building windows here.
-	var/list/possible_directions = GLOB.cardinal.Copy()
+	var/list/possible_directions /*: list(num) */ = GLOB.cardinal.Copy()
 	var/window_count = 0
 	for (var/obj/structure/window/check_window in user.loc)
 		window_count++
@@ -96,13 +96,13 @@
 	new build_path(T, build_dir, 1)
 	return 1
 
-/datum/material/glass/proc/window_choice_entered(datum/act/request/A)
+/datum/material/glass/proc/window_choice_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	SStgui.update_uis(src)
 	window_build_stage(A.request.answerer, A.request.subject, TRUE, A.answer.value)
 
-/datum/material/glass/proc/is_reinforced()
+/datum/material/glass/proc/is_reinforced() as num
 	return (strength > 35) //todo
 
 /datum/material/glass/reinforced

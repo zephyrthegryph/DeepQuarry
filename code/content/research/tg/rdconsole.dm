@@ -33,7 +33,7 @@ Nothing else in the console has ID requirements.
 	/// Cooldown that prevents hanging the MC when tech disks are copied
 	STATIC_COOLDOWN_DECLARE(cooldowncopy)
 
-/obj/machinery/computer/rdconsole_tg/proc/connect_initial_console()
+/obj/machinery/computer/rdconsole_tg/proc/connect_initial_console() as null
 	if(!stored_research)
 		CONNECT_TO_RND_SERVER_ROUNDSTART(stored_research, src)
 	if(stored_research)
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	op("open_ui_impl", hand(), priority(OP_PRIORITY_DEFAULT - 1), ungated(), label("Use"), then(PROC_REF(interaction_open_ui_impl)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/rdconsole)))
 
-/obj/machinery/computer/rdconsole_tg/proc/interaction_insert_disk(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/interaction_insert_disk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/D = A.held
 	if(istype(D, /obj/item/disk/tech_disk))
@@ -81,21 +81,21 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	to_chat(user, span_notice("You insert [D] into \the [src]!"))
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/enqueue_node(id, mob/user)
+/obj/machinery/computer/rdconsole_tg/proc/enqueue_node(id as text, mob/user) as num
 	if(!stored_research || !LAZYACCESS(stored_research.available_nodes, id) || LAZYACCESS(stored_research.researched_nodes, id))
 		atom_say("Node enqueue failed: Either no techweb is found, node is already researched or is not available!")
 		return FALSE
 	stored_research.enqueue_node(id, user)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/dequeue_node(id, mob/user)
+/obj/machinery/computer/rdconsole_tg/proc/dequeue_node(id as text, mob/user) as num
 	if(!stored_research || !LAZYACCESS(stored_research.available_nodes, id) || LAZYACCESS(stored_research.researched_nodes, id))
 		atom_say("Node dequeue failed: Either no techweb is found, node is already researched or is not available!")
 		return FALSE
 	stored_research.dequeue_node(id, user)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/research_node(id, mob/user)
+/obj/machinery/computer/rdconsole_tg/proc/research_node(id as text, mob/user) as num
 	if(!stored_research || !LAZYACCESS(stored_research.available_nodes, id) || LAZYACCESS(stored_research.researched_nodes, id))
 		atom_say("Node unlock failed: Either no techweb is found, node is already researched or is not available!")
 		return FALSE
@@ -120,8 +120,9 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 				), "research-node:[REF(stored_research)]:[TN.id]", src, researcher)
 			var/logname = user?.research_audit_identity() || "Unknown"
 			if(iscarbon(user))
-				var/obj/item/card/id/idcard = user.get_active_hand()
-				if(istype(idcard))
+				var/obj/item/held_item = user.get_active_hand()
+				if(istype(held_item, /obj/item/card/id))
+					var/obj/item/card/id/idcard = held_item
 					logname = "[idcard.registered_name]"
 			if(ishuman(user))
 				var/mob/living/carbon/human/H = user
@@ -130,12 +131,13 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 					var/obj/item/card/id/ID = I.GetID()
 					if(istype(ID))
 						logname = "[ID.registered_name]"
-			LAZYINITLIST(stored_research.research_logs); stored_research.research_logs += list(list(
+			var/list/research_entry = list(
 				"node_name" = TN.display_name,
 				"node_cost" = price[TECHWEB_POINT_TYPE_GENERIC],
 				"node_researcher" = logname,
 				"node_research_location" = "[get_area(src)] ([src.x],[src.y],[src.z])",
-			))
+			)
+			LAZYADD(stored_research.research_logs, list(research_entry))
 			return TRUE
 		else
 			atom_say("Failed to research node: Internal database error!")
@@ -143,7 +145,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	atom_say("Not enough research points...")
 	return FALSE
 
-/obj/machinery/computer/rdconsole_tg/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!operable())
 		return TRUE
@@ -233,13 +235,12 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
  * * id - the ID to compress
  * * id_cache - the payload's id -> compressed id list
  */
-/obj/machinery/computer/rdconsole_tg/proc/compress_id(id, list/id_cache)
+/obj/machinery/computer/rdconsole_tg/proc/compress_id(id as text, list/id_cache /*: list(text = num) */) as num
 	if(!id_cache[id])
 		id_cache[id] = length(id_cache) + 1
 	return id_cache[id]
 
 /obj/machinery/computer/rdconsole_tg/ui_static_data(datum/act/eval/A)
-	var/mob/user = A.actor
 	. = list(
 		"static_data" = list(),
 		"point_types_abbreviations" = SSresearch.point_types,
@@ -249,8 +250,8 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	// Note this looks a bit ugly but its to reduce the size of the JSON payload
 	// by the greatest amount that we can, as larger JSON payloads result in
 	// hanging when the user opens the UI
-	var/list/id_cache = list()
-	var/node_cache = list()
+	var/list/id_cache /*: list(text = num) */ = list()
+	var/list/node_cache = list()
 	for (var/node_id in SSresearch.techweb_nodes)
 		var/datum/techweb_node/node = SSresearch.techweb_nodes[node_id] || SSresearch.error_node
 		var/compressed_id = "[compress_id(node.id, id_cache)]"
@@ -280,7 +281,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 			node_cache[compressed_id]["discount_experiments"] = node.discount_experiments
 
 	// Build design cache
-	var/design_cache = list()
+	var/list/design_cache = list()
 	var/datum/asset/spritesheet_batched/research_designs/spritesheet = get_asset_datum(/datum/asset/spritesheet_batched/research_designs)
 	var/size32x32 = "[spritesheet.name]32x32"
 	for (var/design_id in SSresearch.techweb_designs)
@@ -294,7 +295,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 		)
 
 	// Ensure id cache is included for decompression
-	var/flat_id_cache = list()
+	var/list/flat_id_cache = list()
 	for (var/id in id_cache)
 		flat_id_cache += id
 
@@ -305,15 +306,15 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	)
 
 /// A locked console refuses every button but the lock toggle; the user alone is told (it used to announce it aloud to the room).
-/obj/machinery/computer/rdconsole_tg/proc/unlocked_refusal(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/unlocked_refusal(datum/act/op/A) /*returns: path*/
 	if(locked)
 		return /datum/msg/rdconsole/locked
 	return null
 
-/obj/machinery/computer/rdconsole_tg/proc/controls_touched(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/controls_touched(datum/act/op/A) as null
 	add_fingerprint(A.actor)
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_togglelock(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_togglelock(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(allowed(user))
 		set_locked(!locked)
@@ -321,26 +322,26 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 		to_chat(user, span_boldwarning("Unauthorized Access."))
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_researchnode(datum/act/op/A, node_id)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_researchnode(datum/act/op/A, node_id as text) as num
 	var/mob/user = A.actor
 	research_node(node_id, user)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_enqueuenode(datum/act/op/A, node_id)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_enqueuenode(datum/act/op/A, node_id as text) as num
 	var/mob/user = A.actor
 	enqueue_node(node_id, user)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_dequeuenode(datum/act/op/A, node_id)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_dequeuenode(datum/act/op/A, node_id as text) as num
 	var/mob/user = A.actor
 	dequeue_node(node_id, user)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_ejectdisk(datum/act/op/A, type)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_ejectdisk(datum/act/op/A, type as text) as num
 	eject_disk(type)
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_uploaddisk(datum/act/op/A, type)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_uploaddisk(datum/act/op/A, type as text) as num
 	if(type == RND_DESIGN_DISK)
 		if(QDELETED(d_disk))
 			atom_say("No design disk inserted!")
@@ -365,7 +366,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 
 //Tech disk-only action.
 
-/obj/machinery/computer/rdconsole_tg/proc/ui_act_loadtech(datum/act/op/A)
+/obj/machinery/computer/rdconsole_tg/proc/ui_act_loadtech(datum/act/op/A) as num
 	if(!COOLDOWN_FINISHED(src, cooldowncopy)) // prevents MC hang
 		atom_say("Servers busy!")
 		return
@@ -377,7 +378,7 @@ CAPABILITIES(/obj/machinery/computer/rdconsole_tg)
 	stored_research.copy_research_to(t_disk.stored_research())
 	return TRUE
 
-/obj/machinery/computer/rdconsole_tg/proc/eject_disk(type)
+/obj/machinery/computer/rdconsole_tg/proc/eject_disk(type as text) as null
 	if(type == RND_DESIGN_DISK && d_disk)
 		d_disk.forceMove(get_turf(src))
 		rel_take(src, nameof(d_disk))

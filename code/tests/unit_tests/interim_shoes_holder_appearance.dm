@@ -2,24 +2,24 @@
 /mob/living/carbon/human/interim_shoe_appearance_holder
 
 /// Draws counted per holder (ref text -> count). Kept outside the holder so an output counting itself writes no state it reads.
-GLOBAL_LIST_EMPTY(interim_shoe_redraws)
+GLOBAL_LIST_EMPTY(interim_shoe_redraws) //: list(text = num)
 
 /// The wearer's look is one draw: a redraw of it is a redraw of its shoes.
 /mob/living/carbon/human/interim_shoe_appearance_holder/draw(datum/look/look)
 	GLOB.interim_shoe_redraws[REF(src)]++
 	..()
 
-/mob/living/carbon/human/interim_shoe_appearance_holder/proc/shoe_redraws()
+/mob/living/carbon/human/interim_shoe_appearance_holder/proc/shoe_redraws() as num
 	return GLOB.interim_shoe_redraws[REF(src)] || 0
 
-/mob/living/carbon/human/interim_shoe_appearance_holder/proc/reset_shoe_redraws()
+/mob/living/carbon/human/interim_shoe_appearance_holder/proc/reset_shoe_redraws() as null
 	GLOB.interim_shoe_redraws[REF(src)] = 0
 
 /obj/item/clothing/shoes/boots/jackboots/interim_holder_appearance
 	var/list/observed_overlays
 
 /// Runs the queued draws (the presentation lane) and records the icon states of the overlays the boots show now.
-/obj/item/clothing/shoes/boots/jackboots/interim_holder_appearance/proc/observe_look()
+/obj/item/clothing/shoes/boots/jackboots/interim_holder_appearance/proc/observe_look() as null
 	refresh_flush()
 	observed_overlays = list()
 	for(var/mutable_appearance/entry as anything in overlays)

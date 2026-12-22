@@ -3,7 +3,7 @@
 	name = "forensic scanner"
 	desc = "Used to scan objects for DNA and fingerprints."
 	icon_state = "forensic"
-	var/list/stored
+	var/list/stored //: list(text = /datum/data/record/forensic)
 	w_class = ITEMSIZE_SMALL
 	item_state = "electronic"
 	flags = NOBLUDGEON
@@ -25,7 +25,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 	op("forensic_stage", ai(), takes("scanned", "stage"), wait(5 SECONDS), on_interrupt(PROC_REF(scan_stage_skipped)), then(PROC_REF(scan_stage_done)))
 	op("detective_scanner_wipe_effect", menu(button = "Wipe Forensic Data"), label("Wipe Forensic Data"), asks(/datum/prompt/choice, fields = list("question" = computed(PROC_REF(detective_scanner_wipe_effect_k217_question)), "title" = "Wipe Data", "choices" = list("Yes","No"), "buttons" = TRUE, "timeout" = 0), step = "k217"), then(PROC_REF(detective_scanner_wipe_effect)))
 
-/obj/item/detective_scanner/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/detective_scanner/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if (!ishuman(M))
 		to_chat(user, span_warning("\The [M] does not seem to be compatible with this device."))
 		flick("[icon_state]0",src)
@@ -47,7 +47,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 		after(user, 1.5 SECONDS, GLOBAL_PROC_REF(detective_scanner_blood_report), with = list(user, target))
 	return ITEM_INTERACT_SUCCESS
 
-/obj/item/detective_scanner/afterattack(atom/A as obj|turf, mob/user, proximity)
+/obj/item/detective_scanner/afterattack(atom/A as obj|turf, mob/user, proximity as num)
 	if(!proximity) return
 	if(ismob(A))
 		return
@@ -62,11 +62,11 @@ CAPABILITIES(/obj/item/detective_scanner)
 	perform_op(user, src, "forensic_scan", src, ORIGIN_SYSTEM, with = list("scanned" = A))
 	return 0
 
-/obj/item/detective_scanner/proc/scan_interrupted(datum/act/op/run)
+/obj/item/detective_scanner/proc/scan_interrupted(datum/act/op/run) as null
 	to_chat(run.actor, span_warning("You must remain still for the device to complete its work."))
 
 /// The scan: prints now, then fibres and blood (each a further timed action when analysed).
-/obj/item/detective_scanner/proc/scan_done(datum/act/op/run)
+/obj/item/detective_scanner/proc/scan_done(datum/act/op/run) as num
 	var/atom/A = run.arg("scanned")
 	var/mob/user = run.actor
 	if(QDELETED(A))
@@ -94,9 +94,9 @@ CAPABILITIES(/obj/item/detective_scanner)
 		to_chat(user, span_notice("Isolated [A.forensic_data?.get_prints().len] fingerprints:"))
 		if(!reveal_incompletes)
 			to_chat(user, span_warning("Rapid Analysis Imperfect: Scan samples with H.R.F.S. equipment to determine nature of incomplete prints."))
-		var/list/complete_prints = list()
-		var/list/incomplete_prints = list()
-		var/list/print_data = A.forensic_data?.get_prints()
+		var/list/complete_prints /*: list(text) */ = list()
+		var/list/incomplete_prints /*: list(text) */ = list()
+		var/list/print_data /*: list(text = text) */ = A.forensic_data?.get_prints()
 		for(var/i in print_data)
 			var/print = print_data[i]
 			if(stringpercent(print) <= FINGERPRINT_COMPLETE)
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 
 	scan_fibers(A, user)
 
-/obj/item/detective_scanner/proc/scan_fibers(atom/A, mob/user)
+/obj/item/detective_scanner/proc/scan_fibers(atom/A, mob/user) as null
 	if(A.forensic_data?.has_fibres())
 		to_chat(user,span_notice("Fibers/Materials detected.[reveal_fibers ? " Analysing..." : " Acquisition of fibers for H.R.F.S. analysis advised."]"))
 		flick("[icon_state]1",src)
@@ -129,7 +129,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 
 /// One five-second stage of a forensic scan (fibers, then blood). Interrupted, the scan skips
 /// to the next stage.
-/obj/item/detective_scanner/proc/scan_stage_done(datum/act/op/run)
+/obj/item/detective_scanner/proc/scan_stage_done(datum/act/op/run) as null
 	var/atom/A = run.arg("scanned")
 	var/mob/user = run.actor
 	if(QDELETED(A))
@@ -141,22 +141,22 @@ CAPABILITIES(/obj/item/detective_scanner)
 		scan_blood(A, user)
 		return
 	flick("[icon_state]1",src)
-	var/list/blood_data = A.forensic_data?.get_blooddna()
+	var/list/blood_data /*: list(text = text) */ = A.forensic_data?.get_blooddna()
 	for(var/blood in blood_data)
 		to_chat(user, "Blood type: " + span_warning("[blood_data[blood]]") + " DNA: " + span_warning("[blood]"))
 	scan_finish(A, user)
 
 /// A stage that was interrupted: the scan goes on to the next stage once the interrupted action has ended.
-/obj/item/detective_scanner/proc/scan_stage_skipped(datum/act/op/run)
+/obj/item/detective_scanner/proc/scan_stage_skipped(datum/act/op/run) as null
 	after(src, 0, PROC_REF(scan_stage_resume), with = list(run.arg("scanned"), run.actor, run.arg("stage")))
 
-/obj/item/detective_scanner/proc/scan_stage_resume(atom/A, mob/user, stage)
+/obj/item/detective_scanner/proc/scan_stage_resume(atom/A, mob/user, stage) as null
 	if(stage == "fibers")
 		scan_blood(A, user)
 	else
 		scan_finish(A, user)
 
-/obj/item/detective_scanner/proc/scan_blood(atom/A, mob/user)
+/obj/item/detective_scanner/proc/scan_blood(atom/A, mob/user) as null
 	if(!A || !user)
 		return
 	if (A.forensic_data?.has_blooddna())
@@ -166,7 +166,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 			return
 	scan_finish(A, user)
 
-/obj/item/detective_scanner/proc/scan_finish(atom/A, mob/user)
+/obj/item/detective_scanner/proc/scan_finish(atom/A, mob/user) as num
 	if(!A || !user)
 		return
 	act_message(user, A, MSG_SELF(span_notice("You finish scanning %T%.")), \
@@ -175,7 +175,7 @@ CAPABILITIES(/obj/item/detective_scanner)
 	flick("[icon_state]1",src)
 	return 0
 
-/obj/item/detective_scanner/proc/add_data(atom/A as mob|obj|turf|area)
+/obj/item/detective_scanner/proc/add_data(atom/A as mob|obj|turf|area) as num
 	var/datum/data/record/forensic/old = stored?["\ref [A]"]
 	var/datum/data/record/forensic/fresh = new(A)
 
@@ -185,15 +185,15 @@ CAPABILITIES(/obj/item/detective_scanner)
 	rel_add(src, nameof(stored), fresh, "\ref [A]")
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/detective_scanner/proc/has_stored_data(datum/act/op/A)
+/obj/item/detective_scanner/proc/has_stored_data(datum/act/op/A) /*returns: path*/
 	return (length(stored) > 0) ? null : MSG(req_failed)
 
 /// Another record follows while there are records left.
-/obj/item/detective_scanner/proc/display_more(datum/act/op/A)
+/obj/item/detective_scanner/proc/display_more(datum/act/op/A) as num
 	return A.laps() < length(stored)
 
 /// One record shown (after each second).
-/obj/item/detective_scanner/proc/display_record(datum/act/op/A)
+/obj/item/detective_scanner/proc/display_record(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/index = A.laps()
 	if(index > length(stored))
@@ -235,10 +235,10 @@ CAPABILITIES(/obj/item/detective_scanner)
 			for(var/bloodsample in bloods)
 				to_chat(user, " - " + span_warning("[bloodsample]") + " Type: [bloods[bloodsample]]")
 
-/obj/item/detective_scanner/proc/detective_scanner_wipe_effect_k217_question(datum/act/op/A)
+/obj/item/detective_scanner/proc/detective_scanner_wipe_effect_k217_question(datum/act/op/A) as text
 	return "Are you sure you want to wipe all data from [src]?"
 
-/obj/item/detective_scanner/proc/detective_scanner_wipe_effect(datum/act/op/A)
+/obj/item/detective_scanner/proc/detective_scanner_wipe_effect(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/_answer_k217 = A.step_value("k217")
 
@@ -246,8 +246,8 @@ CAPABILITIES(/obj/item/detective_scanner)
 		rel_clear(src, nameof(stored))
 		to_chat(user, span_notice("Forensic data erase complete."))
 
-/proc/detective_scanner_blood_report(mob/user, atom/target)
-	var/list/blooddna = target?.forensic_data?.get_blooddna()
+/proc/detective_scanner_blood_report(mob/user, atom/target) as null
+	var/list/blooddna /*: list(text = text) */ = target?.forensic_data?.get_blooddna()
 	for(var/blood in blooddna)
 		to_chat(user, span_notice("Blood type: [blooddna[blood]]\nDNA: [blood]"))
 

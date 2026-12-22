@@ -15,7 +15,7 @@ MSG_DEF(credits/cash_in, "You insert some cash into %T%.", "%U% inserts some cas
 MSG_DEF(credits/card_swiped, "You swipe a card through %T%.", "%U% swipes a card through %T%.")
 
 /// What `user` pays with: the cash pile in the active hand, else the open account behind the ID they wear, else null. Reads only.
-/proc/credits_source(mob/user)
+/proc/credits_source(mob/user) as /datum
 	READS_FROM() // what a customer holds and wears is legacy mob state and the accounts are a registry: asked when a purchase is chosen, never cached
 	if(!ishuman(user))
 		return null
@@ -30,20 +30,20 @@ MSG_DEF(credits/card_swiped, "You swipe a card through %T%.", "%U% swipes a card
 	return (account && !account.suspended) ? account : null
 
 /// The account a sale on this machine is paid into (null: the money only leaves the customer).
-/obj/machinery/proc/credits_payee(datum/act/op/A)
+/obj/machinery/proc/credits_payee(datum/act/op/A) as /datum/money_account
 	return null
 
 /// What a sale on this machine is called on the customer's statement.
-/obj/machinery/proc/credits_purpose(datum/act/op/A)
+/obj/machinery/proc/credits_purpose(datum/act/op/A) as text
 	return "Purchase from [name]"
 
 /// One customer's payment, set aside for one op: where it goes and what it is for.
 /datum/reservation/credits
 	/// The account the sale is paid into, as a handle: the reservation is dropped, not deleted, so it must not pin it. Null handle: no payee.
-	var/payee_h
-	var/purpose
+	var/payee_h //: num|text|null
+	var/purpose as text|null
 	/// The machine sold through: named on the statement, the one the customer is seen paying.
-	var/till_h
+	var/till_h //: num|text|null
 
 /datum/resource/credits
 	res_id = RES_CREDITS
@@ -64,15 +64,15 @@ MSG_DEF(credits/card_swiped, "You swipe a card through %T%.", "%U% swipes a card
 	return 0
 
 /// The account a reservation may take from: the customer's, opened with the PIN the op asked for when it wants one. Null when it does not open.
-/datum/resource/credits/proc/opened_account(datum/act/op/A, datum/money_account/account)
+/datum/resource/credits/proc/opened_account(datum/act/op/A, datum/money_account/account) as /datum/money_account
 	if(!account.security_level)
 		return account
-	var/datum/prompt/pin = A.answer
+	var/datum/request/pin = A.answer
 	if(isnull(pin?.value))
 		return null
 	return attempt_account_access(account.account_number, pin.value, 2)
 
-/datum/resource/credits/reserve(datum/act/op/A, n)
+/datum/resource/credits/reserve(datum/act/op/A, n as num)
 	var/datum/source = n > 0 ? credits_source(A.actor) : A.actor
 	if(!source || QDELETED(source))
 		return null
@@ -87,15 +87,17 @@ MSG_DEF(credits/card_swiped, "You swipe a card through %T%.", "%U% swipes a card
 	R.amount = max(n, 0)
 	R.op_key = A.key
 	R.actor = A.actor // ALLOW(ownership): a reservation lives until its op ends, then the engine drops it
-	var/obj/machinery/till = A.holder
-	if(istype(till))
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /obj/machinery))
+		var/obj/machinery/till = act_holder
 		R.till_h = handle_of(till)
 		R.payee_h = handle_of(till.credits_payee(A))
 		R.purpose = till.credits_purpose(A)
-	LAZYADD(rx_of(source).reservations, R)
+	var/datum/rx_state/source_rx_state = rx_of(source)
+	rel_add(source_rx_state, nameof(source_rx_state.reservations), R)
 	return R
 
-/datum/resource/credits/refusal(datum/act/op/A, n)
+/datum/resource/credits/refusal(datum/act/op/A, n as num)
 	var/datum/source = credits_source(A.actor)
 	if(!source)
 		return /datum/msg/credits/no_payment

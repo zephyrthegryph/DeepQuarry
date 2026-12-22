@@ -30,19 +30,22 @@ MSG_DEF_SELF(rollingpaper/not_dried, span_notice("%I% must be dried before you a
 MSG_DEF_SELF(rollingpaper/too_full, span_warning("%T% is too full to add %I%."))
 
 /// needs: the plant is dried; this prevents people from just stuffing cheeseburgers into their joint.
-/obj/item/reagent_containers/rollingpaper/proc/plant_dried(datum/act/op/A)
+/obj/item/reagent_containers/rollingpaper/proc/plant_dried(datum/act/op/A) /*returns: path*/
 	var/obj/item/reagent_containers/food/snacks/grown/G = A.held
 	return (istype(G) && G.dry) ? null : MSG(rollingpaper/not_dried)
 
 /// needs: the paper has room for the plant's reagents.
-/obj/item/reagent_containers/rollingpaper/proc/plant_fits(datum/act/op/A)
-	var/obj/item/reagent_containers/food/snacks/grown/G = A.held
-	if(!istype(G) || !G.reagents)
+/obj/item/reagent_containers/rollingpaper/proc/plant_fits(datum/act/op/A) /*returns: path*/
+	var/obj/held_item = A.held
+	if(!istype(held_item, /obj/item/reagent_containers/food/snacks/grown))
+		return null
+	var/obj/item/reagent_containers/food/snacks/grown/G = held_item
+	if(!G.reagents)
 		return null
 	return (G.reagents.total_volume + src.reagents.total_volume > src.reagents.maximum_volume) ? MSG(rollingpaper/too_full) : null
 
 /// A plant is added (it must be dried, and fit).
-/obj/item/reagent_containers/rollingpaper/proc/plant_added(datum/act/op/A)
+/obj/item/reagent_containers/rollingpaper/proc/plant_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/reagent_containers/food/snacks/grown/G = A.held
 	if (!istype(G) || !G.dry || G.reagents.total_volume + src.reagents.total_volume > src.reagents.maximum_volume)
@@ -61,8 +64,8 @@ MSG_DEF_SELF(rollingpaper/too_full, span_warning("%T% is too full to add %I%."))
 	return OP_OK
 
 /// Rolled into a joint that holds what was in it.
-/obj/item/reagent_containers/rollingpaper/proc/rolled(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/reagent_containers/rollingpaper/proc/rolled(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/clothing/mask/smokable/cigarette/J = new crafted_type()
 	to_chat(user,span_notice("You roll the [src] into a blunt!"))
 	J.add_fingerprint(user)

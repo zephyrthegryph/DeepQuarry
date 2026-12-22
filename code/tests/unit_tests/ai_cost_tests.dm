@@ -7,7 +7,7 @@
 
 /// The pre-pack perception of one brain, as update_perception() ran it: clear the three lists, view() once, classify each living mob in it and add it. Returns the number of classifications (the hostiles it found are
 /// counted into `hostiles`).
-/proc/ai_old_perception_pass(datum/ai_brain/brain, list/hostiles)
+/proc/ai_old_perception_pass(datum/ai_brain/brain, list/hostiles) as num
 	var/datum/world_model/model = brain.model
 	model.visible_hostiles ||= list()
 	rel_clear(model, nameof(model.visible_hostiles))
@@ -31,7 +31,7 @@
 	return classified
 
 /// One scenario of `size` mobs, with or without hostiles. Returns the row of measurements.
-/datum/unit_test/proc/measure_perception(size, engaged, solo_faction)
+/datum/unit_test/proc/measure_perception(size as num, engaged as num, solo_faction as num) as /list
 	var/list/mobs = list()
 	var/solo_type = solo_faction ? /mob/living/simple_mob/combat_ai_tactics_subject : /mob/living/simple_mob/combat_ai_pack_subject
 	for(var/i in 1 to size)

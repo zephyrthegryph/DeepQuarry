@@ -11,10 +11,10 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_NO
 	industrial_use = REFINERYEXPORT_REASON_BIOHAZARD
 
-/datum/reagent/toxin/expired_medicine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/expired_medicine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	if(prob(5))
 		M.vomit()
 
-/datum/reagent/toxin/expired_medicine/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/expired_medicine/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	affect_blood(M, alien, removed * 0.66)

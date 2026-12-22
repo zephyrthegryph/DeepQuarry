@@ -14,7 +14,7 @@
 
 /datum/benchmark
 	/// Scenario name used on the command line. Types without an id are abstract.
-	var/id
+	var/id //: text|null
 	var/description = ""
 	/// Included when `bench` runs without a scenario list.
 	var/default_scenario = FALSE
@@ -25,11 +25,11 @@
 	var/list/params
 	/// Set by `bench_profile=1`: wrap each window in the BYOND proc profiler.
 	var/profiling = FALSE
-	var/window_start_position
-	var/window_start_time
+	var/window_start_position //: num|null
+	var/window_start_time //: num|null
 	/// __verdigris_ffi_calls when the window began.
 	var/window_start_ffi_calls = 0
-	var/list/window_subsystem_fires
+	var/list/window_work_cost
 	var/list/window_system_fires
 	/// The scheduler's world wakes when the window began.
 	var/window_world_wakes = 0
@@ -40,7 +40,7 @@
 	var/window_sched_deadlines = 0
 
 /// The scenario body. Call fail() to abort with a reason.
-/datum/benchmark/proc/Run()
+/datum/benchmark/proc/Run() as null
 	return
 
 /// Records a scalar measurement. `better` is "lower", "higher" or "none"; it
@@ -49,19 +49,19 @@
 /// atom/list census, memory bytes — compared directly against a baseline) or
 /// "timing" (wall-clock/tick cost — compared only when both runs were taken
 /// under similar machine load; see tools/build/lib/bench.ts loadSimilar()).
-/datum/benchmark/proc/metric(name, value, unit = "", better = "lower", metric_class = "timing")
+/datum/benchmark/proc/metric(name as text, value as num, unit = "" as text, better = "lower" as text, metric_class = "timing" as text) as null
 	LAZYSET(metrics, name, list("value" = value, "unit" = unit, "better" = better, "class" = metric_class))
 
 /// Shorthand for a load-independent count/size metric.
-/datum/benchmark/proc/count_metric(name, value, unit = "", better = "lower")
+/datum/benchmark/proc/count_metric(name as text, value as num, unit = "" as text, better = "lower" as text) as null
 	metric(name, value, unit, better, "count")
 
 /// Records structured context that isn't compared (tables, breakdowns).
-/datum/benchmark/proc/detail(name, value)
+/datum/benchmark/proc/detail(name as text, value) as null
 	LAZYSET(details, name, value)
 
 /// Reads a scenario option from the `bench_<name>` world parameter.
-/datum/benchmark/proc/param(name, default_value)
+/datum/benchmark/proc/param(name as text, default_value as num|text)
 	var/value = params?["bench_[name]"]
 	if(isnull(value))
 		return default_value
@@ -70,11 +70,11 @@
 		return isnull(number) ? default_value : number
 	return value
 
-/datum/benchmark/proc/fail(reason)
+/datum/benchmark/proc/fail(reason as text) as null
 	CRASH("benchmark [id] failed: [reason]")
 
 /// Waits for deferred asset generation so it isn't measured as scenario work.
-/datum/benchmark/proc/wait_for_assets(timeout_seconds = 120)
+/datum/benchmark/proc/wait_for_assets(timeout_seconds = 120 as num) as null
 	timeout_seconds = param("asset_timeout", timeout_seconds) // --arg=asset_timeout=N: a slow sheet generation on a loaded machine
 	var/waited = 0
 	while((length(asset_loading_generate_queue()) || asset_loading_assets_generating() || asset_loading_last_queue_len()) && waited++ < world.fps * timeout_seconds)
@@ -84,7 +84,7 @@
 	metric("assets_settle_seconds", waited / world.fps, "s", "none")
 
 /// Sleeps until `subsystem` has fired `count` more times.
-/datum/benchmark/proc/wait_fires(datum/system/subsystem, count, timeout_seconds = 300)
+/datum/benchmark/proc/wait_fires(datum/system/subsystem, count as num, timeout_seconds = 300 as num) as null
 	var/target = subsystem.times_fired + count
 	var/deadline = REALTIMEOFDAY + timeout_seconds * 10
 	while(subsystem.times_fired < target)
@@ -92,20 +92,20 @@
 			fail("[subsystem.name] fired [count - (target - subsystem.times_fired)]/[count] times in [timeout_seconds]s")
 		stoplag()
 
-/datum/benchmark/proc/wait_seconds(seconds)
+/datum/benchmark/proc/wait_seconds(seconds as num) as null
 	var/until = REALTIMEOFDAY + seconds * 10
 	while(REALTIMEOFDAY < until)
 		stoplag()
 
 /// Starts a measurement window. Pair with end_window().
-/datum/benchmark/proc/begin_window()
+/datum/benchmark/proc/begin_window() as null
 	stoplag() // start on a fresh tick so setup work isn't counted
 	Kernel.perf_outliers.Cut()
 	Kernel.perf_worst_tick = list()
 	window_start_position = Kernel.perf_samples_total + 1
 	window_start_time = REALTIMEOFDAY
 	window_start_ffi_calls = __verdigris_ffi_calls
-	window_subsystem_fires = list()
+	window_work_cost = list()
 	window_world_wakes = GLOB.live_scheduler?.world_wakes
 	window_machines_ms = kernel().work_cost_of(/datum/system/machines)["total_ms"]
 	window_stat_evals = GLOB.stat_evals
@@ -114,13 +114,15 @@
 
 	window_sched_deadlines = benchmark_deadline_count()
 	window_system_fires = kernel_system_fire_counts()
+	for(var/datum/system/system as anything in window_system_fires)
+		window_work_cost[system] = kernel().work_cost_of(system.type)
 	if(profiling)
 		world.Profile(PROFILE_CLEAR) // each window's dump covers only that window
 		world.Profile(PROFILE_CLEAR, type = "sendmaps")
 		SSprofiler.StartProfiling()
 
 /// Ends a window and records tick, overrun and subsystem statistics under `prefix`.
-/datum/benchmark/proc/end_window(prefix = "window")
+/datum/benchmark/proc/end_window(prefix = "window" as text) as /list
 	var/elapsed_seconds = max((REALTIMEOFDAY - window_start_time) * 0.1, 0.1)
 	var/list/tick = Kernel.performance_window(elapsed_seconds, Kernel.perf_index_of(window_start_position))
 	metric("[prefix]_seconds", elapsed_seconds, "s", "none")
@@ -147,26 +149,32 @@
 	// Systems with periodic work (air, lighting, ticker, tgui, garbage ...), by name.
 	for(var/datum/system/system as anything in window_system_fires)
 		var/fires = system.times_fired - window_system_fires[system]
-		if(!fires)
+		var/alist/before = window_work_cost[system]
+		var/alist/current = kernel().work_cost_of(system.type)
+		var/runs = current["runs"] - before["runs"]
+		var/total_ms = current["total_ms"] - before["total_ms"]
+		if(!fires && !runs && !total_ms)
 			continue
+		total_work_items += runs
 		subsystems[system.name] = list(
+			"measured_total_ms" = total_ms,
+			"ms_per_run" = runs ? total_ms / runs : 0,
 			"fires" = fires,
 			"avg_cost_ms" = system.fire_cost,
 			"estimated_total_ms" = system.fire_cost * fires,
 			"tick_usage" = 0,
 			"tick_overrun" = system.tick_overrun,
-			"work_items" = -1,
+			"work_items" = runs,
 		)
 		count_metric("[prefix]_[system.name]_fires", fires, "fires")
 	count_metric("[prefix]_total_work_items", total_work_items, "items")
 	detail("[prefix]_subsystems", subsystems)
-	// SSair's main-thread time over the window (M1b's "Air time"), from the same
-	// estimate as the subsystem details.
+	// Cumulative work captures rare spikes even after the rolling average decays.
 	var/list/air = subsystems[SSair.display_name()]
-	metric("[prefix]_air_ms", air ? air["estimated_total_ms"] : 0, "ms")
+	metric("[prefix]_air_ms", air ? air["measured_total_ms"] : 0, "ms")
 	// Per-second rates: windows measured in subsystem cycles last as long as
 	// that subsystem's cadence, so totals only compare at equal length.
-	metric("[prefix]_air_ms_per_s", (air ? air["estimated_total_ms"] : 0) / elapsed_seconds, "ms/s")
+	metric("[prefix]_air_ms_per_s", (air ? air["measured_total_ms"] : 0) / elapsed_seconds, "ms/s")
 	// Machine system work uses the kernel's cumulative measured cost, not an estimate.
 	metric("[prefix]_machines_ms_per_s", (kernel().work_cost_of(/datum/system/machines)["total_ms"] - window_machines_ms) / elapsed_seconds, "ms/s")
 
@@ -192,14 +200,14 @@
 	return tick
 
 /// Entries on the scheduler's deadline wheel right now.
-/proc/benchmark_deadline_count()
+/proc/benchmark_deadline_count() as num
 	. = 0
 	var/datum/time_scheduler/sched = time_scheduler()
 	for(var/list/L as anything in sched?.buckets)
 		. += length(L) / 4
 
 /// Records a named point in time with process memory and every Rust metric.
-/datum/benchmark/proc/mark(name)
+/datum/benchmark/proc/mark(name as text) as null
 	var/list/process = benchmark_process_memory()
 	var/list/rust = verdigris_metrics_list()
 	LAZYINITLIST(phases); phases += list(list(
@@ -229,7 +237,7 @@
 		count_metric("[name]_rust_[tag]_mb", rust[key] / (1024 * 1024), "MB")
 
 /// Latest DreamDaemon memory sample written by the runner, or null.
-/proc/benchmark_process_memory()
+/proc/benchmark_process_memory() as /list
 	if(!fexists(BENCHMARK_PROCESS_FILE))
 		return null
 	var/text = file2text(BENCHMARK_PROCESS_FILE)
@@ -244,7 +252,7 @@
 
 /// Counts live instances by type. Walking every datum takes seconds on the
 /// full map, so only memory scenarios call this.
-/proc/benchmark_census(top = 40)
+/proc/benchmark_census(top = 40 as num) as /list
 	var/list/by_type = list()
 	var/total = 0
 	for(var/datum/thing)
@@ -289,7 +297,7 @@
 /// Counts the distinct lists held in instance vars, by owning type and var.
 /// Built-in lists (contents, overlays, verbs...) are skipped. A list shared by
 /// several instances counts once, against the first holder seen.
-/proc/benchmark_var_lists(top = 60)
+/proc/benchmark_var_lists(top = 60 as num) as /list
 	var/static/list/skip = list("vars" = TRUE, "contents" = TRUE, "overlays" = TRUE, "underlays" = TRUE, "verbs" = TRUE, "vis_contents" = TRUE, "vis_locs" = TRUE, "locs" = TRUE, "filters" = TRUE, "screen" = TRUE, "images" = TRUE, "group" = TRUE, "client_images" = TRUE, "transform" = TRUE)
 	var/list/seen = list()
 	var/list/by_key = list()
@@ -326,7 +334,7 @@
 	return list("total" = total, "empty" = empty, "entries" = entries, "top" = by_key)
 
 /// Compiled type counts; every type costs memory whether or not it's instanced.
-/proc/benchmark_type_counts()
+/proc/benchmark_type_counts() as /list
 	var/atoms = length(typesof(/atom))
 	return list(
 		"area" = length(typesof(/area)),
@@ -338,19 +346,19 @@
 	)
 
 /// system -> times_fired, for every registered system (a window's start reading).
-/proc/kernel_system_fire_counts()
+/proc/kernel_system_fire_counts() as /list
 	. = list()
 	for(var/datum/system/system as anything in kernel_pure_systems())
 		.[system] = system.times_fired
 
-/proc/benchmark_subsystem_init_times()
+/proc/benchmark_subsystem_init_times() as /list
 	var/list/times = list()
 	for(var/datum/system/system as anything in kernel_pure_systems())
 		if(system.init_time_ms)
 			times[system.name] = system.init_time_ms
 	return times
 
-/proc/RunBenchmarks()
+/proc/RunBenchmarks() as null
 	CHECK_TICK
 	benchmark_rust_mark("bench: start")
 	// Same isolation as RunUnitTests: mapped patrol bots add unrelated load.
@@ -454,7 +462,7 @@
 /// watchdog). BYOND has no memory profiler, so the estimate is a model: 48
 /// bytes per datum (96 per atom), 12 per changed var, 32 per list and 12 per
 /// entry (24 for an associative one). Built-in lists are skipped.
-/proc/benchmark_type_memory(top = 20, sample = 200)
+/proc/benchmark_type_memory(top = 20 as num, sample = 200 as num) as /list
 	var/static/list/skip = list("vars" = TRUE, "contents" = TRUE, "overlays" = TRUE, "underlays" = TRUE, "verbs" = TRUE, "vis_contents" = TRUE, "vis_locs" = TRUE, "locs" = TRUE, "filters" = TRUE, "screen" = TRUE, "images" = TRUE, "group" = TRUE, "client_images" = TRUE, "transform" = TRUE, "type" = TRUE, "parent_type" = TRUE)
 	// type -> list(count, sampled, changed vars, lists, entries, assoc entries, var name -> entries)
 	var/list/rows = list()
@@ -496,7 +504,7 @@
 		)
 	return list("total_est_mb" = round(total / 1048576, 0.1), "top" = out)
 
-/proc/benchmark_type_memory_visit(datum/thing, list/rows, list/skip, sample)
+/proc/benchmark_type_memory_visit(datum/thing, list/rows, list/skip, sample as num) as null
 	var/list/row = rows[thing.type]
 	if(!row)
 		row = list(0, 0, 0, 0, 0, 0, list(), 0, 0)
@@ -533,7 +541,7 @@
 // Keyed by subsystems (singletons).
 
 /// Load-independent work done so far: the same boot does the same work whatever else the machine runs, so these compare from one run where timings need many.
-/datum/benchmark/proc/work_counts()
+/datum/benchmark/proc/work_counts() as /list
 	var/list/looks = GLOB.refresh_look_stats
 	return list(
 		"writes_published" = GLOB.plan_reader_probes,
@@ -557,7 +565,7 @@
 		"draw_drain_ms" = GLOB.draw_drain_ms,
 	)
 
-/datum/benchmark/proc/work_metrics(prefix, list/since)
+/datum/benchmark/proc/work_metrics(prefix as text, list/since) as null
 	var/list/now = work_counts()
 	for(var/name in now)
 		count_metric("[prefix]_work_[name]", now[name] - (since ? since[name] : 0), "count")

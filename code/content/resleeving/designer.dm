@@ -17,7 +17,7 @@
 
 	// Resleeving database this machine interacts with. Blank for default database
 	// Needs a matching /datum/transcore_db with key defined in code
-	var/db_key
+	var/db_key //: text|null
 	var/tmp/datum/transcore_db/our_db_static	// These persist all round and are never destroyed, just keep a hard ref
 
 CAPABILITIES(/obj/machinery/computer/transhuman/designer)
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/machinery/computer/transhuman/designer)
 	op("body_designer_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), then(PROC_REF(body_designer_interaction_hand)))
 	configure(machine_rules(circuit_type = VARIANT(/obj/item/circuitboard/body_designer)))
 
-/obj/machinery/computer/transhuman/designer/proc/connect_initial_database()
+/obj/machinery/computer/transhuman/designer/proc/connect_initial_database() as null
 	set_our_db_static(SStranscore.db_by_key(db_key))
 
 
@@ -41,7 +41,7 @@ CAPABILITIES(/obj/machinery/computer/transhuman/designer)
 	. = ..()
 
 /// Old attackby.
-/obj/machinery/computer/transhuman/designer/proc/body_designer_interaction_insert_disk(datum/act/op/A)
+/obj/machinery/computer/transhuman/designer/proc/body_designer_interaction_insert_disk(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!move_into(src, nameof(src.disk), W, user))
@@ -51,7 +51,7 @@ CAPABILITIES(/obj/machinery/computer/transhuman/designer)
 	return OP_PASS
 
 /// Old attack_hand.
-/obj/machinery/computer/transhuman/designer/proc/body_designer_interaction_hand(datum/act/op/A)
+/obj/machinery/computer/transhuman/designer/proc/body_designer_interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = OP_OK
 	add_fingerprint(user)

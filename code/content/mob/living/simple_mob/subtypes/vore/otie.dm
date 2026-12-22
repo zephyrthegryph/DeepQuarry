@@ -254,15 +254,15 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 	verb_entry(/mob/living/proc/toggle_rider_reins, login = TRUE)
 
 /// The help-stance input of otie_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand_help(datum/act/op/A)
+/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand_help(datum/act/op/A) as num
 	return otie_interaction_hand(A, I_HELP)
 
 /// The grab-stance input of otie_interaction_hand: the shared handler with its stance.
-/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand_grab(datum/act/op/A)
+/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand_grab(datum/act/op/A) as num
 	return otie_interaction_hand(A, I_GRAB)
 
 /// Old attackby: trade donuts for bellybrig victims.
-/mob/living/simple_mob/vore/otie/proc/otie_interaction_feed(datum/act/op/A)
+/mob/living/simple_mob/vore/otie/proc/otie_interaction_feed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	consume(O, user)
@@ -286,12 +286,12 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 		vore_selected_of(src).set_digest_mode(DM_DIGEST)
 	. = ..()
 
-/mob/living/simple_mob/vore/otie/security/proc/check_threat(mob/living/M)
+/mob/living/simple_mob/vore/otie/security/proc/check_threat(mob/living/M) as num
 	if(!M || !ishuman(M) || M.stat == DEAD || src == M)
 		return 0
 	return M.assess_perp(0, 0, 0, check_records, check_arrest)
 
-/mob/living/simple_mob/vore/otie/security/proc/target_name(mob/living/T)
+/mob/living/simple_mob/vore/otie/security/proc/target_name(mob/living/T) as text
 	if(ishuman(T))
 		var/mob/living/carbon/human/H = T
 		return H.get_id_name("unidentified person")
@@ -300,7 +300,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 //Pet 4 friendly
 
 /// Old attack_hand (ran before the gate): help pets/tames, grab is refused while alive. FALSE = default touch.
-/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand(datum/act/op/A, stance)
+/mob/living/simple_mob/vore/otie/proc/otie_interaction_hand(datum/act/op/A, stance as text) as num
 	var/mob/living/carbon/human/M = A.actor
 	switch(stance)
 		if(I_HELP)
@@ -336,7 +336,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/otie)
 
 /mob/living/simple_mob/vore/otie
 
-/mob/living/simple_mob/vore/otie/on_death(gibbed)
+/mob/living/simple_mob/vore/otie/on_death(gibbed as num)
 	.=..()
 	set_resting(0)
 	set_icon_state(icon_dead)

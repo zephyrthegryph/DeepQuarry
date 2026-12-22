@@ -9,7 +9,7 @@
 	dead_icon = null
 	standard_pulse_level = PULSE_NONE
 
-/obj/item/organ/internal/heart/grey/colormatch/slime/organ_tick(cycles)
+/obj/item/organ/internal/heart/grey/colormatch/slime/organ_tick(cycles as num)
 	..()
 	if(!(QDELETED(src)) && !owner)
 		visible_message(span_infoplain(span_bold("\The [src]") + " splatters!"))
@@ -35,12 +35,12 @@ CAPABILITIES(/obj/item/organ/internal/regennetwork)
 	setup(PROC_REF(regen_colour_setup))
 
 /// Setup after the Initialize() chain: takes the blood colour of the human it was placed in.
-/obj/item/organ/internal/regennetwork/proc/regen_colour_setup()
+/obj/item/organ/internal/regennetwork/proc/regen_colour_setup() as null
 	if(ishuman(owner)) // placed in its limb by now
 		var/mob/living/carbon/human/H = owner
 		set_color(H.species.get_blood_colour(H))
 
-/obj/item/organ/internal/regennetwork/proc/get_strain_percent(cost)
+/obj/item/organ/internal/regennetwork/proc/get_strain_percent(cost as num) as num
 	adjust_strain(cost)
 
 	if((status & ORGAN_CUT_AWAY) || is_fractured() || (status & ORGAN_DEAD))
@@ -48,7 +48,7 @@ CAPABILITIES(/obj/item/organ/internal/regennetwork)
 
 	return round((strain / min_broken_damage) * 10) / 10
 
-/obj/item/organ/internal/regennetwork/proc/adjust_strain(amount)
+/obj/item/organ/internal/regennetwork/proc/adjust_strain(amount as num) as null
 	if(amount < 0 && !COOLDOWN_FINISHED(src, strain_regen_cooldown_until))
 		return
 
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/item/organ/internal/regennetwork)
 
 	strain = CLAMP(strain + amount, 0, min_broken_damage)
 
-/obj/item/organ/internal/regennetwork/organ_tick(cycles)
+/obj/item/organ/internal/regennetwork/organ_tick(cycles as num)
 	..()
 
 	if(!(QDELETED(src)) && !owner)

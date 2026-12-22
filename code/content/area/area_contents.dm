@@ -1,4 +1,4 @@
-/area/proc/move_contents_to(area/A, turftoleave=null, direction = null)
+/area/proc/move_contents_to(area/A, turftoleave /*: path */=null, direction = null as num) as num
 	//Takes: Area. Optional: turf type to leave behind.
 	//Returns: Nothing.
 	//Notes: Attempts to move the contents of one area to another area.
@@ -7,8 +7,8 @@
 
 	if(!A || !src) return 0
 
-	var/list/turfs_src = get_area_turfs(src.type)
-	var/list/turfs_trg = get_area_turfs(A.type)
+	var/list/turfs_src /*: list(/turf) */ = get_area_turfs(src.type)
+	var/list/turfs_trg /*: list(/turf) */ = get_area_turfs(A.type)
 
 	var/src_min_x = 0
 	var/src_min_y = 0
@@ -121,7 +121,7 @@
 					refined_trg -= B
 					continue moving
 
-/area/proc/copy_contents_to(area/A , platingRequired = 0 )
+/area/proc/copy_contents_to(area/A , platingRequired = 0 as num ) /*returns: num|list(/atom)*/
 	//Takes: Area. Optional: If it should copy to areas that don't have plating
 	//Returns: Nothing.
 	//Notes: Attempts to move the contents of one area to another area.
@@ -132,8 +132,8 @@
 
 	if(!A || !src) return 0
 
-	var/list/turfs_src = get_area_turfs(src.type)
-	var/list/turfs_trg = get_area_turfs(A.type)
+	var/list/turfs_src /*: list(/turf) */ = get_area_turfs(src.type)
+	var/list/turfs_trg /*: list(/turf) */ = get_area_turfs(A.type)
 
 	var/src_min_x = 0
 	var/src_min_y = 0
@@ -163,9 +163,9 @@
 		C.x_pos = (T.x - trg_min_x)
 		C.y_pos = (T.y - trg_min_y)
 
-	var/list/toupdate = new/list()
+	var/list/toupdate /*: list(/turf) */ = new/list()
 
-	var/copiedobjs = list()
+	var/list/copiedobjs = list()
 
 	moving:
 		for (var/turf/T in refined_src)
@@ -192,10 +192,10 @@
 					X.overlays = old_overlays
 					X.underlays = old_underlays
 
-					var/list/objs = new/list()
-					var/list/newobjs = new/list()
-					var/list/mobs = new/list()
-					var/list/newmobs = new/list()
+					var/list/objs /*: list(/obj) */ = new/list()
+					var/list/newobjs /*: list(/obj) */ = new/list()
+					var/list/mobs /*: list(/mob) */ = new/list()
+					var/list/newmobs /*: list(/mob) */ = new/list()
 
 					for(var/obj/O in contents_of(T))
 

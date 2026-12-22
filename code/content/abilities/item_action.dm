@@ -6,7 +6,7 @@
 	// then change this to an icon state
 	button_icon_state = null
 
-/datum/action/item_action/Trigger(trigger_flags)
+/datum/action/item_action/Trigger(trigger_flags /*: num */)
 	if(!..())
 		return 0
 	var/obj/item/item_target = action_target()

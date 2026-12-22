@@ -7,19 +7,19 @@
 
 STATIC_ENTRY(item_rules)
 
-/proc/item_rules(sprite_sheets_obj = null, actions_types = null, storage_cost = null, climbing_delay = null, abstract = null, digestable = null, footprint = null) as /datum/entry
+/proc/item_rules(sprite_sheets_obj /*: list(text = /file)|text */ = null, actions_types /*: list(path)|text */ = null, storage_cost = null as num, climbing_delay = null, abstract = null as num, digestable = null, footprint /*: list(num) */ = null) as /datum/entry
 	return entry_make(ENTRY_ITEM_RULES, null, list("sprite_sheets_obj" = sprite_sheets_obj, "actions_types" = actions_types, "storage_cost" = storage_cost, "climbing_delay" = climbing_delay, "abstract" = abstract, "digestable" = digestable, "footprint" = footprint))
 
 /datum/type_trait/item_rules
-	var/list/sprite_sheets_obj = null
-	var/list/actions_types = null
-	var/storage_cost = null
+	var/list/sprite_sheets_obj = null //: list(text = /icon|/file)
+	var/list/actions_types = null //: list(path)
+	var/storage_cost = null //: num|null
 	var/climbing_delay = 1 as num
 	var/abstract = FALSE as num
 	/// FALSE: a belly never digests the item.
 	var/digestable = TRUE as num
 	/// list(w, h) cells in a cell grid, or null to take them from w_class (cell_footprint()).
-	var/list/footprint = null
+	var/list/footprint = null //: list(num)
 
 /datum/type_trait/item_rules/copy_values(datum/type_trait/item_rules/into)
 	into.sprite_sheets_obj = sprite_sheets_obj
@@ -48,30 +48,30 @@ READS_AS(/proc/item_rules_of, ITEM_RULES_KEY)
 	READS_FROM() // declared per type: constant
 	return type_trait_of_type(type, ENTRY_ITEM_RULES)
 
-/obj/item/proc/set_sprite_sheets_obj(value)
+/obj/item/proc/set_sprite_sheets_obj(value /*: list(text = /file) */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "sprite_sheets_obj", value)
 
-/obj/item/proc/set_actions_types(value)
+/obj/item/proc/set_actions_types(value /*: list(path) */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "actions_types", value)
 
-/obj/item/proc/set_storage_cost(value)
+/obj/item/proc/set_storage_cost(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "storage_cost", value)
 
-/obj/item/proc/set_climbing_delay(value)
+/obj/item/proc/set_climbing_delay(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "climbing_delay", value)
 
-/obj/item/proc/set_abstract(value)
+/obj/item/proc/set_abstract(value /*: num */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "abstract", value)
 
-/obj/item/proc/set_digestable(value)
+/obj/item/proc/set_digestable(value) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "digestable", value)
 
-/obj/item/proc/set_footprint(value)
+/obj/item/proc/set_footprint(value /*: text */) as num
 	return set_trait(src, ENTRY_ITEM_RULES, "footprint", value)
 
 /// The cells it takes in a cell grid (code/library/containers/cell_grid.dm): its declared footprint, else its w_class's.
 /obj/item/grid_footprint()
-	var/list/declared = item_rules_of(src).footprint
+	var/list/declared /*: list(num) */ = item_rules_of(src).footprint
 	if(length(declared) == 2)
 		return declared
 	return cell_footprint_of_size(w_class)

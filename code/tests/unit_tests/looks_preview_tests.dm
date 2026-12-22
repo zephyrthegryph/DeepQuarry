@@ -1,7 +1,7 @@
 // The character preview follows every Looks change.
 
 /// What the preview would show of these preferences now: the mannequin dressed and drawn as the preview does, as the iconforge sprite tree.
-/proc/test_preview_signature(datum/preferences/P)
+/proc/test_preview_signature(datum/preferences/P) as text
 	var/mob/living/carbon/human/dummy/mannequin/mannequin = get_mannequin(P.client_ckey)
 	mannequin.delete_inventory(TRUE)
 	P.dress_preview_mob(mannequin)
@@ -16,7 +16,7 @@
 	return "[json_encode(flat)]|[flattener.unsupported]"
 
 /// The first coloured style of `styles` this character may wear that is not `except` and has a sprite to draw (a colour change must show).
-/proc/test_wearable_style(datum/preferences/P, list/styles, except)
+/proc/test_wearable_style(datum/preferences/P, list/styles /*: list(path = /datum/sprite_accessory/ears) */, except)
 	var/list/available = P.get_available_styles(styles)
 	for(var/name in available)
 		var/datum/sprite_accessory/S = available[name]
@@ -108,7 +108,7 @@
 	qdel(P, TRUE)
 
 /// Waits for the preview render a change started (the south one and every direction) to land. Returns the frames.
-/proc/test_wait_preview(datum/preferences/P, generation)
+/proc/test_wait_preview(datum/preferences/P, generation as num) as /list
 	var/deadline = world.time + 15 SECONDS
 	UNTIL((P.preview_generation > generation + 1 && !P.preview_jobs_in_flight) || world.time > deadline)
 	return P.character_preview_b64?.Copy()

@@ -8,7 +8,7 @@
 // and sensed() follow it. `volume` is litres or nameof() a holder var, read per instance (a mapped edit counts). A var that already holds a
 // mixture keeps it. It runs in the capability init: after the device's capabilities and before any type's code after its ..().
 
-CAPABILITY_TYPE(gas_port, CAP_GAS_PORT, /datum/capability/lib/gas_port, key = var_name, var_name = null, volume = 200)
+CAPABILITY_TYPE(gas_port, CAP_GAS_PORT, /datum/capability/lib/gas_port, key = var_name, var_name /*: text|null */ = null, volume /*: num|text */ = 200)
 
 /datum/capability/lib/gas_port
 	holder_hooks = HOLDER_HOOK_INIT

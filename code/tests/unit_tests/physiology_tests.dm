@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Run `ticks` physiology steps of two seconds each.
-/proc/physiology_test_run(mob/living/L, ticks)
+/proc/physiology_test_run(mob/living/L, ticks as num) as null
 	for(var/i in 1 to ticks)
 		L.body.physiology_tick(2)
 

@@ -1,8 +1,8 @@
 // Pai chassis selection
 /datum/tgui_module/pai_chassis
 	name = "PAI Chassis Configurator"
-	var/selected_chassis
-	var/selected_color
+	var/selected_chassis //: text|null
+	var/selected_color as text|null
 
 CAPABILITIES(/datum/tgui_module/pai_chassis)
 	interface("PaiChoose", state = nameof(GLOB.tgui_self_state))
@@ -33,7 +33,7 @@ CAPABILITIES(/datum/tgui_module/pai_chassis)
 	return data
 
 /datum/tgui_module/pai_chassis/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|text) */ = list()
 
 	var/mob/living/silicon/pai/pai_host = host()
 	data["pai_color"] = selected_color ? selected_color : pai_host.eye_color
@@ -51,13 +51,13 @@ CAPABILITIES(/datum/tgui_module/pai_chassis)
 
 	return data
 
-/datum/tgui_module/pai_chassis/proc/ui_act_pick_icon(datum/act/op/A, value)
+/datum/tgui_module/pai_chassis/proc/ui_act_pick_icon(datum/act/op/A, value as text) as num
 	var/new_chassis = value
 	if(new_chassis && (new_chassis in SSpai.get_chassis_list()))
 		set_selected_chassis(new_chassis)
 	return TRUE
 
-/datum/tgui_module/pai_chassis/proc/ui_act_confirm(datum/act/op/A)
+/datum/tgui_module/pai_chassis/proc/ui_act_confirm(datum/act/op/A) as num
 	if(!selected_chassis)
 		return FALSE
 	var/mob/living/silicon/pai/pai_host = host()
@@ -66,7 +66,7 @@ CAPABILITIES(/datum/tgui_module/pai_chassis)
 	pai_host.change_chassis(selected_chassis)
 	return TRUE
 
-/datum/tgui_module/pai_chassis/proc/ui_act_change_color(datum/act/op/A, color)
+/datum/tgui_module/pai_chassis/proc/ui_act_change_color(datum/act/op/A, color as text) as num
 	var/new_color = sanitize_hexcolor(color)
 	if(!new_color)
 		return FALSE

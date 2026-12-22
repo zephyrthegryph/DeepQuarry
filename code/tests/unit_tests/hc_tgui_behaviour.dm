@@ -7,7 +7,7 @@
 //   - State is read through plain vars and the window data; nothing depends on message text or an op key.
 
 /// The live, interactive window `actor` has on `host` (made when they have none, deleted when the test ends).
-/proc/hct_window(datum/unit_test/hc_tgui/T, mob/actor, datum/host)
+/proc/hct_window(datum/unit_test/hc_tgui/T, mob/actor, datum/host) as /datum/tgui
 	var/datum/tgui/ui = SStgui.get_open_ui(actor, host)
 	if(ui)
 		return ui
@@ -19,7 +19,7 @@
 	return ui
 
 /// Presses a window button as `actor` (see the file header).
-/proc/hct_ui(datum/unit_test/hc_tgui/T, mob/actor, datum/host, action, list/args)
+/proc/hct_ui(datum/unit_test/hc_tgui/T, mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum) */) /*returns: num|/datum/op_result*/
 	var/datum/tgui/ui = hct_window(T, actor, host)
 	var/datum/op_result/result = test_ui(actor, host, action, args)
 	if(result)
@@ -56,35 +56,35 @@
 			qdel(D)
 	test_driver_end()
 
-/datum/unit_test/hc_tgui/proc/run_gate()
+/datum/unit_test/hc_tgui/proc/run_gate() as null
 	return
 
 /// A thing the test made, deleted when it ends.
-/datum/unit_test/hc_tgui/proc/hct_track(datum/D)
+/datum/unit_test/hc_tgui/proc/hct_track(datum/D) as /datum
 	LAZYADD(hct_made, D)
 	return D
 
 /// Where things stand.
-/datum/unit_test/hc_tgui/proc/hct_spot()
+/datum/unit_test/hc_tgui/proc/hct_spot() as /turf
 	return get_step(run_loc_floor_bottom_left, EAST)
 
 /// The thing a module is hosted by: next to the person, so the window is in reach.
-/datum/unit_test/hc_tgui/proc/hct_host()
+/datum/unit_test/hc_tgui/proc/hct_host() as /datum
 	return allocate(/obj/item/paper, hct_spot())
 
 /// A conscious person who cannot be hurt by the passing time.
-/datum/unit_test/hc_tgui/proc/hct_actor()
+/datum/unit_test/hc_tgui/proc/hct_actor() as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	H.enable_godmode()
 	return H
 
 /// The actor presses a button and time passes (a converted op may wait where the old code was instant).
-/datum/unit_test/hc_tgui/proc/press(mob/actor, datum/host, action, list/args)
+/datum/unit_test/hc_tgui/proc/press(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum) */) /*returns: num|/datum/op_result*/
 	. = hct_ui(src, actor, host, action, args)
 	test_time(10 SECONDS)
 
 /// The window data a viewer is sent (the dynamic part).
-/datum/unit_test/hc_tgui/proc/data_of(datum/host, mob/viewer)
+/datum/unit_test/hc_tgui/proc/data_of(datum/host, mob/viewer) as /list
 	return hc_data(host, viewer)
 
 // ---- batch 1: monitors and consoles hosted by a module ----
@@ -339,7 +339,7 @@
 	TEST_ASSERT(islist(data["law_sets"]), "the law sets are sent")
 
 /// A law manager of a silicon that stands on a thing next to the person (a robot is no place for a window to be reached through).
-/datum/unit_test/hc_tgui/proc/hct_law_manager(mob/living/silicon/S, type = /datum/tgui_module/law_manager)
+/datum/unit_test/hc_tgui/proc/hct_law_manager(mob/living/silicon/S, type /*: path */ = /datum/tgui_module/law_manager) as /datum/tgui_module/law_manager
 	var/datum/tgui_module/law_manager/M = hct_track(new type(S))
 	rel_set(M, nameof(/datum/tgui_module::host), hct_host())
 	return M
@@ -389,7 +389,7 @@
 // ---- batch 3: communications console (COMM_* are local to communications.dm: authentication 0 none, 2 captain; screens 1 main, 2 status) ----
 
 /// A communications console whose user may log in as the captain, on a level the station's contact range covers.
-/datum/unit_test/hc_tgui/proc/hct_comms()
+/datum/unit_test/hc_tgui/proc/hct_comms() as /datum/tgui_module/communications
 	if(!hct_saved_levels)
 		hct_saved_levels = list(using_map.contact_levels)
 		using_map.contact_levels = using_map.contact_levels.Copy() + run_loc_floor_bottom_left.z
@@ -523,7 +523,7 @@
 // ---- batch 4: admin panels (the windows keep their rights: an admin state, per-action rights where the panel had them) ----
 
 /// The window state `D` opens with: its interface's, else its tgui_state().
-/datum/unit_test/hc_tgui/proc/hct_state_of(datum/D, mob/user)
+/datum/unit_test/hc_tgui/proc/hct_state_of(datum/D, mob/user) as /datum/tgui_state
 	return interface_state(D) || D.tgui_state(user)
 
 /datum/unit_test/hc_tgui/admin_panels_need_rights
@@ -576,7 +576,7 @@
 // ---- batch 5: pAI, robot windows ----
 
 /// A pAI standing next to the person, with a card.
-/datum/unit_test/hc_tgui/proc/hct_pai()
+/datum/unit_test/hc_tgui/proc/hct_pai() as /mob/living/silicon/pai
 	var/obj/item/paicard/card = allocate(/obj/item/paicard, hct_spot())
 	var/mob/living/silicon/pai/P = allocate(/mob/living/silicon/pai, card)
 	if(!card.pai)
@@ -680,13 +680,13 @@
 	install_hardware(new /obj/item/computer_hardware/hard_drive(src))
 
 /// A program of `type` run on a fresh laptop next to the person.
-/datum/unit_test/hc_tgui/proc/hct_program(type)
+/datum/unit_test/hc_tgui/proc/hct_program(type /*: path */) as /datum/computer_file/program
 	var/obj/item/modular_computer/hct_laptop/L = allocate(/obj/item/modular_computer/hct_laptop, hct_spot())
 	var/datum/computer_file/program/P = hct_track(new type(L))
 	return P
 
 /// A text file stored on the program's computer.
-/datum/unit_test/hc_tgui/proc/hct_file(datum/computer_file/program/P, name, data = "")
+/datum/unit_test/hc_tgui/proc/hct_file(datum/computer_file/program/P, name as text, data = "" as text) as /datum/computer_file/data
 	var/datum/computer_file/data/F = new /datum/computer_file/data()
 	F.set_filename(name)
 	F.set_filetype("TXT")
@@ -752,19 +752,19 @@
 // ---- batch 7: appearance changer ----
 
 /// An appearance changer working on a human, with everything it may change allowed.
-/datum/unit_test/hc_tgui/proc/hct_changer(mob/living/carbon/human/owner)
+/datum/unit_test/hc_tgui/proc/hct_changer(mob/living/carbon/human/owner) as /datum/tgui_module/appearance_changer
 	var/datum/tgui_module/appearance_changer/M = hct_track(new /datum/tgui_module/appearance_changer(hct_host(), owner))
 	M.set_flags(APPEARANCE_ALL)
 	M.generate_data(owner, owner)
 	return M
 
 /// A press on the changer after its half-second cooldown (it reads world.time, which the test clock does not advance).
-/datum/unit_test/hc_tgui/proc/cpress(datum/tgui_module/appearance_changer/M, mob/actor, action, list/args)
+/datum/unit_test/hc_tgui/proc/cpress(datum/tgui_module/appearance_changer/M, mob/actor, action as text, list/args /*: list(text = json|path|/datum) */) as null
 	M.set_cooldown(0)
 	press(actor, M, action, args)
 
 /// Answers the question the person was asked, after the cooldown.
-/datum/unit_test/hc_tgui/proc/canswer(datum/tgui_module/appearance_changer/M, mob/actor, value, cancel = FALSE)
+/datum/unit_test/hc_tgui/proc/canswer(datum/tgui_module/appearance_changer/M, mob/actor, value as num|text, cancel = FALSE as num) as null
 	M.set_cooldown(0)
 	p2cl_answer(actor, value, cancel)
 	test_time(10 SECONDS)

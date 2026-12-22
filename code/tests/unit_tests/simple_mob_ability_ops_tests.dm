@@ -2,7 +2,7 @@
 // requirement, not a message-and-return in the handler), so these tests check the effect of a committed op and the refusal reason of a blocked one.
 
 /// Runs the menu op `key` for `actor` on itself, the way its ability button or the Inspect tab does (by key, ORIGIN_MENU).
-/datum/unit_test/proc/ability_menu_op(mob/actor, key)
+/datum/unit_test/proc/ability_menu_op(mob/actor, key as text) as /datum/op_result
 	return perform_op(actor, actor, key, null, ORIGIN_MENU)
 
 /// Berserk has no guard: the op commits and the mob is berserk afterwards.

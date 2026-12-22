@@ -1,7 +1,7 @@
 /datum/tgui_module/ship
 	var/tmp/obj/effect/overmap/visitable/ship/linked
-	var/list/viewers // Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed)
-	var/list/watchers //Who is viewing through us (a relation list, kept by look()/unlook())
+	var/list/viewers /* Mobs in coordinated remote view (relation list, filled by /datum/remote_view/viewer_managed) */ //: list(/mob)
+	var/list/watchers /* Who is viewing through us (a relation list, kept by look()/unlook()) */ //: list(/mob)
 	var/extra_view = 0 as num
 	var/map_view_used = FALSE as num
 
@@ -21,7 +21,7 @@
 		linked().update_screen()
 
 /datum/tgui_module/ship/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = text) */ = list()
 	if(linked())
 		data["mapRef"] = linked().map_name
 	return data
@@ -37,20 +37,20 @@
 	user.client?.clear_map(linked()?.map_name)
 	user.reset_perspective()
 
-/datum/tgui_module/ship/proc/sync_linked()
+/datum/tgui_module/ship/proc/sync_linked() as /obj/effect/overmap/visitable/ship
 	var/obj/effect/overmap/visitable/ship/sector = get_overmap_sector(get_z(tgui_host()))
 	if(!sector)
 		return
 	return attempt_hook_up_recursive(sector)
 
-/datum/tgui_module/ship/proc/attempt_hook_up_recursive(obj/effect/overmap/visitable/ship/sector)
+/datum/tgui_module/ship/proc/attempt_hook_up_recursive(obj/effect/overmap/visitable/ship/sector) as /obj/effect/overmap/visitable/ship
 	if(attempt_hook_up(sector))
 		return sector
 	for(var/obj/effect/overmap/visitable/ship/candidate in sector)
 		if((. = .(candidate)))
 			return
 
-/datum/tgui_module/ship/proc/attempt_hook_up(obj/effect/overmap/visitable/ship/sector)
+/datum/tgui_module/ship/proc/attempt_hook_up(obj/effect/overmap/visitable/ship/sector) as num
 	if(!istype(sector))
 		return
 	if(sector.check_ownership(tgui_host()))
@@ -69,7 +69,7 @@
 	if(map_view_used)
 		map_view_used = FALSE
 
-/datum/tgui_module/ship/proc/viewing_overmap(mob/user)
+/datum/tgui_module/ship/proc/viewing_overmap(mob/user) as num
 	return (user in watchers)
 
 // Navigation
@@ -80,8 +80,9 @@
 	if(!linked())
 		sync_linked()
 	if(!linked())
-		var/obj/machinery/computer/ship/navigation/host = tgui_host()
-		if(istype(host))
+		var/datum/ui_host = tgui_host()
+		if(istype(ui_host, /obj/machinery/computer/ship/navigation))
+			var/obj/machinery/computer/ship/navigation/host = ui_host
 			// Real Computer path
 			host.display_reconnect_dialog(user, "Navigation")
 			return FALSE
@@ -126,12 +127,12 @@ CAPABILITIES(/datum/tgui_module/ship/nav)
 	return data
 
 /// A navigation display with no ship linked answers nothing (silently).
-/datum/tgui_module/ship/nav/proc/ui_gate(datum/act/op/A)
+/datum/tgui_module/ship/nav/proc/ui_gate(datum/act/op/A) /*returns: path*/
 	return (!!linked()) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/ship/nav/proc/ui_act_viewing(datum/act/op/A)
+/datum/tgui_module/ship/nav/proc/ui_act_viewing(datum/act/op/A) as num
 	var/mob/user = A.actor
-	if(!get_dist(user, src) > 1 || user.blinded || !linked())
+	if(!exterior_dist(user, src) > 1 || user.blinded || !linked())
 		return FALSE
 	else if(!viewing_overmap(user))
 		start_coordinated_remoteview(src, user, linked(), viewers, /datum/remote_view_config/overmap_ship_control)
@@ -148,9 +149,9 @@ CAPABILITIES(/datum/tgui_module/ship/nav)
 	// HELM
 	var/autopilot = 0 as num
 	var/autopilot_disabled = TRUE as num
-	var/list/known_sectors
-	var/dx		//desitnation
-	var/dy		//coordinates
+	var/list/known_sectors //: list(text = /datum/computer_file/data/waypoint)
+	var/dx		/* desitnation */ //: num|null
+	var/dy		/* coordinates */ //: num|null
 	var/speedlimit = 1/(20 SECONDS) as num //top speed for autopilot, 5
 	var/accellimit = 0.001 as num //manual limiter for acceleration
 	// SENSORS
@@ -210,7 +211,7 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 			rel_set(src, nameof(sensors), S)
 			break
 
-/datum/tgui_module/ship/fullmonty/relaymove(mob/user, direction)
+/datum/tgui_module/ship/fullmonty/relaymove(mob/user, direction as num)
 	if(viewing_overmap(user) && linked())
 		direction = turn(direction,pick(90,-90))
 		linked().relaymove(user, direction, accellimit)
@@ -277,19 +278,19 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 
 	var/list/enginfo = list()
 	for(var/datum/ship_engine/E in linked().engines)
-		var/list/rdata = list()
-		rdata["eng_type"] = E.name
-		rdata["eng_on"] = E.is_on()
-		rdata["eng_thrust"] = E.get_thrust()
-		rdata["eng_thrust_limiter"] = round(E.get_thrust_limit()*100)
-		var/list/status = E.get_status()
+		var/list/engine_data = list()
+		engine_data["eng_type"] = E.name
+		engine_data["eng_on"] = E.is_on()
+		engine_data["eng_thrust"] = E.get_thrust()
+		engine_data["eng_thrust_limiter"] = round(E.get_thrust_limit()*100)
+		var/list/status /*: list(list(text)|text) */ = E.get_status()
 		if(!islist(status))
 			log_runtime(EXCEPTION("Warning, ship [E.name] ([handle_text(handle_of(E))]) for [linked().name] returned a non-list status!"))
 			status = list("Error")
-		rdata["eng_status"] = status
-		rdata["eng_reference"] = handle_of(E)
+		engine_data["eng_status"] = status
+		engine_data["eng_reference"] = handle_of(E)
 		total_thrust += E.get_thrust()
-		enginfo.Add(list(rdata))
+		enginfo.Add(list(engine_data))
 
 	data["engines_info"] = enginfo
 	data["total_thrust"] = total_thrust
@@ -320,8 +321,8 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 			data["status"] = "VACUUM SEAL BROKEN"
 		else
 			data["status"] = "OK"
-		var/list/contacts = list()
-		for(var/obj/effect/overmap/O in view(7,linked()))
+		var/list/contacts /*: list(list(text = null|num|text)) */ = list()
+		for(var/obj/effect/overmap/O in exterior_seen(7,linked()))
 			if(linked() == O)
 				continue
 			if(!O.scannable)
@@ -335,22 +336,21 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	return data
 
 // Beware ye eyes. This holds all of the ACTIONS from helm, engine, and sensor control all at once.
-/datum/tgui_module/ship/fullmonty/proc/add_is_new(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/add_is_new(datum/act/op/A) as num
 	return A.args["add"] == "new"
 
-/datum/tgui_module/ship/fullmonty/proc/add_name_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/add_name_default(datum/act/op/A) as text
 	return "Sector #[length(known_sectors)]"
 
-/datum/tgui_module/ship/fullmonty/proc/add_x_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/add_x_default(datum/act/op/A) as num
 	return linked().x
 
-/datum/tgui_module/ship/fullmonty/proc/add_y_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/add_y_default(datum/act/op/A) as num
 	return linked().y
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_add(datum/act/op/A, add)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_add(datum/act/op/A, add as text) as num
 	var/mob/user = A.actor
-	var/datum/prompt/name_answer = A.step_answer("name")
-	var/sec_name = name_answer?.value
+	var/sec_name = A.step_value("name")
 	if(!sec_name)
 		sec_name = "Sector #[length(known_sectors)]"
 	if(sec_name in known_sectors)
@@ -378,25 +378,25 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	rel_add(src, nameof(/datum/tgui_module/ship/fullmonty::known_sectors), R, sec_name)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_remove(datum/act/op/A, remove)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_remove(datum/act/op/A, remove /*: /datum/computer_file/data/waypoint */) as num
 	var/datum/computer_file/data/waypoint/R = remove
 	if(istype(R) && known_sectors?[R.fields["name"]] == R) // only one of our own entries
 		rel_add(src, nameof(/datum/tgui_module/ship/fullmonty::known_sectors), null, R.fields["name"]) // removes and disposes of it
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/setcoord_x(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/setcoord_x(datum/act/op/A) as num
 	return !!A.args["setx"]
 
-/datum/tgui_module/ship/fullmonty/proc/setcoord_x_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/setcoord_x_default(datum/act/op/A) as num
 	return dx
 
-/datum/tgui_module/ship/fullmonty/proc/setcoord_y_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/setcoord_y_default(datum/act/op/A) as num
 	return dy
 
-/datum/tgui_module/ship/fullmonty/proc/setcoord_y(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/setcoord_y(datum/act/op/A) as num
 	return !!A.args["sety"]
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_setcoord(datum/act/op/A, setx, sety)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_setcoord(datum/act/op/A, setx as num, sety as num) as num
 	var/datum/prompt/x_answer = A.step_answer("x")
 	var/datum/prompt/y_answer = A.step_answer("y")
 	var/newx = x_answer?.value
@@ -407,64 +407,64 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 		set_dy(CLAMP(newy, 1, world.maxy))
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_setds(datum/act/op/A, x, y)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_setds(datum/act/op/A, x as num, y as num) as num
 	set_dx(x)
 	set_dy(y)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_reset(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_reset(datum/act/op/A) as num
 	set_dx(0)
 	set_dy(0)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/speedlimit_default(datum/act/A)
+/datum/tgui_module/ship/fullmonty/proc/speedlimit_default(datum/act/A) as num
 	return speedlimit*1000
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_speedlimit(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_speedlimit(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
-	var/newlimit = A.answer.value
+	var/newlimit = num_or_null(A.answer.value)
 	if(newlimit)
 		set_speedlimit(CLAMP(newlimit/1000, 0, 100))
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/accellimit_default(datum/act/A)
+/datum/tgui_module/ship/fullmonty/proc/accellimit_default(datum/act/A) as num
 	return accellimit*1000
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_accellimit(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_accellimit(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
-	var/newlimit = A.answer.value
+	var/newlimit = num_or_null(A.answer.value)
 	if(newlimit)
 		set_accellimit(max(newlimit/1000, 0))
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_move(datum/act/op/A, dir)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_move(datum/act/op/A, dir as num) as num
 	var/mob/user = A.actor
 	var/ndir = dir
 	ndir = turn(ndir,pick(90,-90))
 	linked().relaymove(user, ndir, accellimit)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_brake(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_brake(datum/act/op/A) as num
 	linked().decelerate()
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_apilot(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_apilot(datum/act/op/A) as num
 	if(autopilot_disabled)
 		set_autopilot(FALSE)
 	else
 		set_autopilot(!autopilot)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_apilot_lock(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_apilot_lock(datum/act/op/A) as num
 	set_autopilot_disabled(!autopilot_disabled)
 	set_autopilot(FALSE)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_manual(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_manual(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.blinded || !linked())
 		return FALSE
@@ -476,17 +476,17 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 // END HELM
 // ENGINES
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_global_toggle(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_global_toggle(datum/act/op/A) as num
 	linked().engines_state = !linked().engines_state
 	for(var/datum/ship_engine/E in linked().engines)
 		if(linked().engines_state == !E.is_on())
 			E.toggle()
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/global_limit_default(datum/act/A)
+/datum/tgui_module/ship/fullmonty/proc/global_limit_default(datum/act/A) as num
 	return linked().thrust_limit*100
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_set_global_limit(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_set_global_limit(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/newlim = A.answer.value
@@ -496,21 +496,21 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_global_limit(datum/act/op/A, global_limit)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_global_limit(datum/act/op/A, global_limit as num) as num
 	linked().thrust_limit = clamp(linked().thrust_limit + global_limit, 0, 1)
 	for(var/datum/ship_engine/E in linked().engines)
 		E.set_thrust_limit(linked().thrust_limit)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/thrust_limit_default(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/thrust_limit_default(datum/act/op/A) as num
 	var/datum/ship_engine/E = A.args["engine"]
 	return istype(E) ? E.get_thrust_limit() : 0
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_set_limit(datum/act/op/A, engine)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_set_limit(datum/act/op/A, engine /*: /datum/ship_engine */) as num
 	var/datum/ship_engine/E = engine
 	if(!istype(E))
 		return TRUE
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/newlim = P?.value
 	if(isnull(newlim))
 		return TRUE
@@ -518,7 +518,7 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	E.set_thrust_limit(limit)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_limit(datum/act/op/A, engine, limit_arg)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_limit(datum/act/op/A, engine /*: /datum/ship_engine */, limit_arg as num) as num
 	var/datum/ship_engine/E = engine
 	if(!istype(E))
 		return TRUE
@@ -526,7 +526,7 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	E.set_thrust_limit(limit)
 	. = TRUE
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_toggle_engine(datum/act/op/A, engine)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_toggle_engine(datum/act/op/A, engine /*: /datum/ship_engine */) as num
 	var/datum/ship_engine/E = engine
 	if(istype(E))
 		E.toggle()
@@ -534,13 +534,13 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 // END ENGINES
 // SENSORS
 
-/datum/tgui_module/ship/fullmonty/proc/range_default(datum/act/A)
+/datum/tgui_module/ship/fullmonty/proc/range_default(datum/act/A) as num
 	return sensors().range
 
-/datum/tgui_module/ship/fullmonty/proc/range_max(datum/act/A)
+/datum/tgui_module/ship/fullmonty/proc/range_max(datum/act/A) as num|text
 	return world.view
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_range(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_range(datum/act/op/A) as num
 	if(!A.answer)
 		return OP_OK
 	var/nrange = A.answer.value
@@ -549,11 +549,11 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_toggle_sensor(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_toggle_sensor(datum/act/op/A) as num
 	sensors().toggle()
 	return OP_OK
 
-/datum/tgui_module/ship/fullmonty/proc/ui_act_viewing(datum/act/op/A)
+/datum/tgui_module/ship/fullmonty/proc/ui_act_viewing(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user && !istype(user, /mob/living/silicon/ai))
 		viewing_overmap(user) ? unlook(user) : look(user)
@@ -574,7 +574,7 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 /datum/remote_view_config/overmap_ship_control
 	relay_movement = TRUE
 
-/datum/remote_view_config/overmap_ship_control/handle_relay_movement( datum/remote_view/owner_component, mob/host_mob, direction)
+/datum/remote_view_config/overmap_ship_control/handle_relay_movement( datum/remote_view/owner_component, mob/host_mob, direction as num)
 	var/datum/tgui_module/ship/tgui_owner = owner_component.get_coordinator()
 	if(tgui_owner?.linked())
 		return tgui_owner.relaymove(host_mob, direction)
@@ -584,7 +584,7 @@ CAPABILITIES(/datum/tgui_module/ship/fullmonty)
 	var/datum/tgui_module/ship/tgui_owner = owner_component.get_coordinator()
 	if(!tgui_owner)
 		return
-	if(get_dist(host_mob, tgui_owner.tgui_host()) > 1 || !tgui_owner.linked())
+	if(exterior_dist(host_mob, tgui_owner.tgui_host()) > 1 || !tgui_owner.linked())
 		host_mob.reset_perspective()
 		return
 

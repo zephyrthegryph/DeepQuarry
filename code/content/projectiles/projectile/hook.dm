@@ -16,11 +16,11 @@
 	fire_sound = SFX_EFFECTS_ZZZT
 
 	var/target_distance = null as num|null	// Shamelessly stolen from arcing projectiles.
-	var/launcher_intent = null	// The stance the firer pulled the trigger in (receive_firer_stance()).
+	var/launcher_intent = null as text|null	// The stance the firer pulled the trigger in (receive_firer_stance()).
 
 	var/disarm_chance = 60 as num		// Chance for a successful disarm hit. The inverse is a throw away from the firer.
 
-	var/static/list/help_messages = list("slaps", "pokes", "nudges", "bumps", "pinches")
+	var/static/list/help_messages = list("slaps", "pokes", "nudges", "bumps", "pinches") //: list(text)
 	var/done_mob_unique = FALSE as num	// Has the projectile already done something to a mob?
 
 	var/datum/beam/chain = null
@@ -29,11 +29,11 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 	configure(item_combat(armor_penetration = 15))
 	owns_one(nameof(chain), /datum/beam)
 
-/obj/item/projectile/energy/hook/receive_firer_stance(stance)
+/obj/item/projectile/energy/hook/receive_firer_stance(stance as text)
 	launcher_intent = stance
 
-/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
-	var/expected_distance = get_dist(target, loc)
+/obj/item/projectile/energy/hook/launch_projectile(atom/target, target_zone as text, atom/movable/user, params, angle_override as num, forced_spread = 0 as num)
+	var/expected_distance = exterior_dist(target, loc)
 	range = expected_distance // So the hook hits the ground if no mob is hit.
 	target_distance = expected_distance
 	if(firer)	// Needed to ensure later checks in impact and on hit function.
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 			chain.Draw()
 	return
 
-/obj/item/projectile/energy/hook/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/energy/hook/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	if(..())
 		perform_intent_unique(target)
 
@@ -78,14 +78,14 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 /obj/item/projectile/energy/hook/on_impact(atom/A)
 	perform_intent_unique(get_turf(A))
 
-/obj/item/projectile/energy/hook/proc/ranged_disarm(mob/living/carbon/human/H)
+/obj/item/projectile/energy/hook/proc/ranged_disarm(mob/living/carbon/human/H) as num
 	if(istype(H))
 		var/list/holding = list(H.get_active_hand() = 60, H.get_inactive_hand() = 40)
 
 		for(var/obj/item/gun/W in holding)	// Guns are complex devices, both of a mechanical and electronic nature. A weird gravity ball or other type of object trying to pull or grab it is likely not safe.
 			if(W && prob(holding[W]))
-				var/list/turfs = list()
-				for(var/turf/T in view())
+				var/list/turfs /*: list(/turf) */ = list()
+				for(var/turf/T in exterior_seen())
 					turfs += T
 				if(turfs.len)
 					var/turf/target = pick(turfs)
@@ -116,13 +116,13 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 					return
 
 
-/obj/item/projectile/energy/hook/proc/perform_intent_unique(atom/target)
+/obj/item/projectile/energy/hook/proc/perform_intent_unique(atom/target) as num
 	playsound(src, impact_sound, 40, 1)
 	var/success = FALSE
 	if(istype(target,/turf))
 		if(launcher_intent)
 			if(launcher_intent != I_HELP && !done_mob_unique)
-				var/list/possible_mobs = list()
+				var/list/possible_mobs /*: list(/mob/living) */ = list()
 				for(var/mob/living/possible_mob in contents_of(target))
 					possible_mobs += possible_mob
 				var/target_mob = length(possible_mobs) ? pick(possible_mobs) : null
@@ -139,7 +139,7 @@ CAPABILITIES(/obj/item/projectile/energy/hook)
 				if((original()?.loc == target) && istype(original(), /obj))
 					T = original()
 
-				var/list/possible_targets = list()
+				var/list/possible_targets /*: list(/obj/item|/obj/structure) */ = list()
 				for(var/obj/item/I in contents_of(target))
 					if(!I.anchored)
 						possible_targets += I

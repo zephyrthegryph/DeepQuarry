@@ -3,16 +3,16 @@
 // (host_missing). This replaces the robot's has_*_upgrade type ladders.
 
 /// Is this upgrade already applied to `R`?
-/obj/item/borg/upgrade/proc/is_installed(mob/living/silicon/robot/R)
+/obj/item/borg/upgrade/proc/is_installed(mob/living/silicon/robot/R) as num
 	return FALSE
 
 /// Is the module item this upgrade modifies missing from `R`? (Analyzer ERROR.)
-/obj/item/borg/upgrade/proc/host_missing(mob/living/silicon/robot/R)
+/obj/item/borg/upgrade/proc/host_missing(mob/living/silicon/robot/R) as num
 	return FALSE
 
 /// A shared, never-used instance per upgrade type, for detection by type
 /// (analyzers, admin tools).
-/proc/robot_upgrade_prototype(upgrade_type) as /obj/item/borg/upgrade
+/proc/robot_upgrade_prototype(upgrade_type /*: path|text */) as /obj/item/borg/upgrade
 	if(!ispath(upgrade_type, /obj/item/borg/upgrade))
 		return null
 	return proto_of(upgrade_type)

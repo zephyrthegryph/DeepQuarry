@@ -21,10 +21,10 @@
 	spore_projectile = /obj/item/projectile/arc/spore
 	factory_type = /obj/structure/blob/factory/turret
 
-/datum/blob_type/roiling_mold/proc/find_target(obj/structure/blob/B, tries = 0, list/previous_targets = null)
+/datum/blob_type/roiling_mold/proc/find_target(obj/structure/blob/B, tries = 0 as num, list/previous_targets = null) as /mob/living
 	if(tries > 3)
 		return
-	var/mob/living/L = locate_in_list(view(world.view + 3, get_turf(B)) - view(2,get_turf(B)) - previous_targets, /mob/living)	// No adjacent mobs.
+	var/mob/living/L = locate_in_list(exterior_seen(world.view + 3, get_turf(B)) - exterior_seen(2,get_turf(B)) - previous_targets, /mob/living)	// No adjacent mobs.
 
 	if(!(L in check_trajectory(L, B, PASSTABLE)))
 		if(!LAZYLEN(previous_targets))
@@ -47,7 +47,7 @@
 		P.launch_projectile(L, BP_TORSO, B)
 
 /datum/blob_type/roiling_mold/on_chunk_use(obj/item/blobcore_chunk/B, mob/living/user)
-	for(var/mob/living/L in oview(world.view, get_turf(B)))
+	for(var/mob/living/L in exterior_oview(world.view, get_turf(B)))
 		if(istype(user) && user == L)
 			continue
 
@@ -56,7 +56,7 @@
 
 		var/obj/item/projectile/P = new spore_projectile(get_turf(B))
 
-		user.visible_message(span_danger("[icon2html(B,viewers(user))] \The [B] discharges energy toward \the [L]!"))
+		user.visible_message(span_danger("[icon2html(B,exterior_viewers(user))] \The [B] discharges energy toward \the [L]!"))
 		P.launch_projectile(L, BP_TORSO, user)
 
 	return

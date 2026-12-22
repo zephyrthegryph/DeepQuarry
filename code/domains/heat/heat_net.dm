@@ -30,7 +30,7 @@
 //	heat_add(loc.return_air(), released_joules, HEAT_SOURCE_REACTION)
 
 /// The reservoir a thing names: list(HEAT_TARGET_*, ref), or null when it holds no heat. An atom gets a heat body on first use.
-/proc/heat_reservoir_of(thing)
+/proc/heat_reservoir_of(thing) as /list /*returns: tuple(num|text, /datum)*/
 	if(isnull(thing))
 		return null
 	if(thing == HEAT_SPACE)
@@ -48,7 +48,7 @@
 	return null
 
 /// This atom as a heat reservoir: its heat body, made at its surroundings' temperature on first use. null when it holds no heat.
-/atom/proc/heat_reservoir()
+/atom/proc/heat_reservoir() as /list /*returns: list(null|num)*/
 	if(isnull(heat_body) && !create_heat_body())
 		return null
 	HEAT_BODY_RESOLVE(src)
@@ -61,7 +61,7 @@
 	return null
 
 /// Moves `joules` from `source_thing` into `into` (see the header). Returns the joules moved.
-/proc/heat_move(source_thing, into, joules, source = HEAT_SOURCE_NONE)
+/proc/heat_move(source_thing, into /*: /atom|/datum/gas_mixture|/mob */, joules as num, source = HEAT_SOURCE_NONE as num) as num
 	if(!isnum(joules) || !joules)
 		return 0
 	var/list/a = heat_reservoir_of(source_thing)
@@ -71,12 +71,12 @@
 	. = vg_heat_move(a ? a[1] : HEAT_TARGET_NONE, a ? a[2] : null, b ? b[1] : HEAT_TARGET_NONE, b ? b[2] : null, joules, source) || 0
 
 /// Adds `joules` (negative removes) to a reservoir from outside the simulation, booked under `source`.
-/proc/heat_add(thing, joules, source = HEAT_SOURCE_OTHER)
+/proc/heat_add(thing /*: /atom|/datum/gas_mixture|/mob */, joules as num, source = HEAT_SOURCE_OTHER as num) as num
 	return heat_move(null, thing, joules, source)
 
 /// Moves `fraction` (0..1) of the way to two reservoirs' common temperature in one conserved operation (1: both end at the mixed
 /// temperature). Returns the joules moved from `a` to `b`.
-/proc/heat_equalize(a, b, fraction = 1 as num)
+/proc/heat_equalize(a, b, fraction = 1 as num) as num
 	var/list/ra = heat_reservoir_of(a)
 	var/list/rb = heat_reservoir_of(b)
 	if(!ra || !rb)
@@ -85,7 +85,7 @@
 
 /// Conducts between two reservoirs for `seconds` at `conductance` W/K in one conserved operation (the exact pair solution, never past
 /// equilibrium): a sample that covers a stretch of time. Returns the joules moved from `a` to `b`.
-/proc/heat_conduct(a, b, conductance, seconds)
+/proc/heat_conduct(a /*: /datum/gas_mixture */, b /*: /datum/gas_mixture */, conductance as num, seconds as num) as num
 	var/list/ra = heat_reservoir_of(a)
 	var/list/rb = heat_reservoir_of(b)
 	if(!ra || !rb || !(conductance > 0) || !(seconds > 0))
@@ -94,7 +94,7 @@
 
 /// One heat-engine pass between two reservoirs: the equalizing heat flows hot to cold and `efficiency` of it (capped at Carnot) leaves as
 /// electricity. Returns the electrical work, J.
-/proc/heat_engine_once(a, b, efficiency)
+/proc/heat_engine_once(a /*: /datum/gas_mixture */, b /*: /datum/gas_mixture */, efficiency as num) as num
 	var/list/ra = heat_reservoir_of(a)
 	var/list/rb = heat_reservoir_of(b)
 	if(!ra || !rb)
@@ -102,7 +102,7 @@
 	. = vg_heat_engine_once(ra[1], ra[2], rb[1], rb[2], efficiency) || 0
 
 /// Brings a reservoir to `kelvin` by a booked external source (an authority write). Returns the joules it took.
-/proc/heat_set(thing, kelvin, source = HEAT_SOURCE_AUTHORITY)
+/proc/heat_set(thing, kelvin as num, source = HEAT_SOURCE_AUTHORITY as num) as num
 	if(!isnum(kelvin))
 		return 0
 	var/list/r = heat_reservoir_of(thing)
@@ -112,7 +112,7 @@
 
 /// Sets a reservoir's thermal energy to `joules` (never below its floor) by a booked external source: a gas reaction that changed
 /// the mixture's composition reports the energy it ends with, `temperature * old_heat_capacity + released`. Returns the joules added.
-/proc/heat_set_energy(thing, joules, source = HEAT_SOURCE_REACTION)
+/proc/heat_set_energy(thing, joules, source = HEAT_SOURCE_REACTION as num) as num
 	if(!isnum(joules))
 		return 0
 	var/list/r = heat_reservoir_of(thing)
@@ -124,7 +124,7 @@
 /// `kind` (GAS_REACTION_*) releases for its `extent` (with `aux`, the value a kind names: BZ formation's decomposed fraction, noblium's BZ)
 /// and settles the mixture's temperature: its thermal energy before, plus the release, over its new heat capacity. Booked under
 /// HEAT_SOURCE_REACTION. Returns the joules released (negative: absorbed). DM decides a reaction's rate and stoichiometry, never its heat.
-/proc/gas_react(datum/gas_mixture/air, kind, extent, list/deltas, aux = 0 as num)
+/proc/gas_react(datum/gas_mixture/air, kind as num, extent as num, list/deltas, aux = 0 as num) as num
 	var/list/flat = list()
 	for(var/gas in deltas)
 		flat += GAS_IDX(gas)
@@ -134,7 +134,7 @@
 
 /// Sets a turf's solid temperature (DM authority: map load, holodeck programs, admin). The seed follows, so a turf registered after this starts
 /// there.
-/proc/heat_set_solid(turf/T, kelvin)
+/proc/heat_set_solid(turf/T, kelvin as num) as num
 	if(!T || !isnum(kelvin))
 		return FALSE
 	if(kelvin == T.get_temperature())
@@ -144,25 +144,25 @@
 	T.solid_temperature_set()
 
 /// A turf's solid temperature was set by heat_set_solid() (a planet wall re-evaluates its neighbours).
-/turf/proc/solid_temperature_set()
+/turf/proc/solid_temperature_set() as null
 	return
 
 /// The electrical power of an edge's last step, W: positive for an engine's output, negative for a pump's draw.
-/proc/heat_edge_power(edge)
+/proc/heat_edge_power(edge as num) as num
 	return edge ? (vg_heat_edge_power(edge) || 0) : 0
 
 // ---- tooling ----
 
-GLOBAL_LIST_INIT(heat_edge_names, list("link", "pump", "engine"))
-GLOBAL_LIST_INIT(heat_target_names, list("solid", "turf air", "mixture", "body", "pipe port", "space"))
+GLOBAL_LIST_INIT(heat_edge_names, list("link", "pump", "engine")) //: list(text)
+GLOBAL_LIST_INIT(heat_target_names, list("solid", "turf air", "mixture", "body", "pipe port", "space")) //: list(text)
 
 /// Every edge touching `thing` with its parameters and its last step's flows, one line each.
-/proc/heat_links_text(thing)
+/proc/heat_links_text(thing /*: /atom|/datum/gas_mixture */) as text
 	var/list/r = heat_reservoir_of(thing)
 	if(!r)
 		return "[thing] is not a heat reservoir."
 	var/list/state = vg_heat_reservoir_state(r[1], r[2])
-	var/list/lines = list("[thing]: [state ? "[round(state[1], 0.01)] K, [state[2] < 0 ? "infinite" : "[round(state[2])] J/K"]" : "gone"]")
+	var/list/lines /*: list(text) */ = list("[thing]: [state ? "[round(state[1], 0.01)] K, [state[2] < 0 ? "infinite" : "[round(state[2])] J/K"]" : "gone"]")
 	var/list/ids = vg_heat_reservoir_links(r[1], r[2])
 	for(var/id in ids)
 		var/list/row = vg_heat_edge_info(id)

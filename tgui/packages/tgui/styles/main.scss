@@ -120,3 +120,117 @@
 .Button--disabled * {
   cursor: default !important;
 }
+
+// Keep brief round trips out of the header layout. Offer recovery for slow edits.
+@keyframes character-pending {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
+
+.CharacterSetup__pending {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  background: var(--input-background);
+  padding: 0.5em;
+  animation: character-pending 0s 750ms backwards;
+}
+
+.CharacterField {
+  background: var(--input-background);
+  border: 1px solid var(--input-border-color);
+  border-radius: var(--input-border-radius);
+
+  &:focus-within { border-color: var(--input-border-color-focus); }
+
+  .Input, textarea.TextArea, .formatting-input {
+    display: block;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    outline: none;
+    margin: 0;
+  }
+
+  input.Input { padding-right: 6em; }
+  textarea.TextArea, .formatting-input {
+    padding-bottom: 1.6em;
+    overscroll-behavior: contain;
+  }
+
+  &:has(textarea) .CharacterField__count {
+    right: 24px;
+  }
+
+  &__count {
+    position: absolute;
+    right: 1em;
+    bottom: 0.28em;
+    color: var(--color-label);
+    background: var(--input-background);
+    font-size: 0.85em;
+    line-height: 1.1;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.CharacterPreview__background {
+  background-image: url('../../../../icons/effects/setup_backgrounds_vr.png');
+  background-size: 400% 300%;
+  image-rendering: pixelated;
+}
+
+// Floating menus supply their own stacking order. Hints belong above them.
+.Floating.Tooltip {
+  z-index: 10000;
+}
+
+textarea {
+  overscroll-behavior: contain;
+}
+
+.TraitPicker__variant {
+  .Dropdown__control {
+    height: auto;
+    min-height: 1.833em;
+  }
+
+  .Dropdown__selected-text {
+    height: auto;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .Dropdown__icon {
+    height: auto;
+    flex-shrink: 0;
+  }
+}
+
+// Keep the heading out of the focusable scrollport. Chromium can paint
+// its focus ring over the first row when the list updates under the pointer.
+.LateChoices__positions {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--section-background);
+
+  > h2 {
+    margin: 0;
+    padding: 0.5em;
+    font-size: 1em;
+    text-transform: uppercase;
+    color: var(--section-title-color);
+  }
+
+  > .LateChoices__jobs {
+    min-height: 0;
+    overflow: hidden auto;
+    padding: 0.4em;
+    outline: none;
+    scrollbar-gutter: stable;
+  }
+}

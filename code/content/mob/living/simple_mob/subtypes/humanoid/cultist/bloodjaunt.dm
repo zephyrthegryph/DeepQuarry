@@ -9,7 +9,7 @@
 	special_attack_max_range = 6
 	special_attack_cooldown = 10 SECONDS
 
-/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	// Save where we're gonna go soon.
 	var/turf/destination = get_turf(A)
@@ -20,7 +20,7 @@
 	set_icon_state("bloodout")
 	after(src, jaunt_warning, PROC_REF(do_special_attack_1), with = list(A, destination, starting_turf), keeps_dead = TRUE) // For the telegraphing.
 
-/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/proc/do_special_attack_1(atom/A, turf/destination, turf/starting_turf)
+/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/proc/do_special_attack_1(atom/A, turf/destination, turf/starting_turf) as num
 	if(!destination || !starting_turf)
 		ai_busy_end()
 		set_icon_state("bloodin")
@@ -71,9 +71,9 @@
 	// Otherwise we need to keep going.
 	to_chat(src, span_warning("You overshoot your target!"))
 	play_sfx(src, SFX_WEAPONS_PUNCHMISS, 3, extrarange = 0)
-	var/dir_to_go = get_dir(starting_turf, destination)
+	var/dir_to_go = exterior_get_dir(starting_turf, destination)
 	for(var/i = 1 to rand(2, 4))
-		destination = get_step(destination, dir_to_go)
+		destination = exterior_get_step(destination, dir_to_go)
 
 	if(handle_jaunt(destination) == FALSE)
 		ai_busy_end()
@@ -89,19 +89,19 @@
 	return FALSE
 
 // Does the jaunt movement
-/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/proc/handle_jaunt(turf/destination)
+/mob/living/simple_mob/humanoid/cultist/human/bloodjaunt/proc/handle_jaunt(turf/destination) as num
 	var/turf/T = get_turf(src) // Hold our current tile.
 
 	// Regular tunnel loop.
-	for(var/i = 1 to get_dist(src, destination))
+	for(var/i = 1 to exterior_dist(src, destination))
 		if(stat)
 			return FALSE // We died or got knocked out on the way.
 		if(loc == destination)
 			break // We somehow got there early.
 
 		// Update T.
-		T = get_step(src, get_dir(src, destination))
-		if(T.check_density(ignore_mobs = TRUE))
+		T = exterior_get_step(src, exterior_get_dir(src, destination))
+		if(!T || T.check_density(ignore_mobs = TRUE))
 			to_chat(src, span_critical("You hit something really solid!"))
 			play_sfx(src, SFX_PUNCH, 1.5)
 			status_at_least(STAT_WEAKENED, 5)
@@ -116,11 +116,11 @@
 	var/turf/destination = get_turf(A)
 	var/turf/starting_turf = get_turf(src)
 	var/turf/T = starting_turf
-	for(var/i = 1 to get_dist(starting_turf, destination))
+	for(var/i = 1 to exterior_dist(starting_turf, destination))
 		if(T == destination)
 			break
 
-		T = get_step(T, get_dir(T, destination))
-		if(T.check_density(ignore_mobs = TRUE))
+		T = exterior_get_step(T, exterior_get_dir(T, destination))
+		if(!T || T.check_density(ignore_mobs = TRUE))
 			return FALSE
 	return T == destination

@@ -1,6 +1,6 @@
 /obj/item/paper/talisman
 	icon_state = "paper_talisman"
-	var/imbue = null
+	var/imbue = null //: text|null
 	var/uses = 0 as num
 	info = "<center><img src='talisman.png'></center><br/><br/>"
 
@@ -9,16 +9,16 @@ CAPABILITIES(/obj/item/paper/talisman)
 	op("talisman_crumple", in_hand(), stance(I_HURT), priority(OP_PRIORITY_DEFAULT - 1), label("Crumple"), then(PROC_REF(talisman_crumple_op)))
 	op("talisman_invoke", in_hand(), priority(OP_PRIORITY_DEFAULT - 2), label("Invoke"), then(PROC_REF(talisman_invoke_op)))
 
-/obj/item/paper/talisman/proc/talisman_crumple_op(datum/act/op/A)
+/obj/item/paper/talisman/proc/talisman_crumple_op(datum/act/op/A) as num
 	talisman_use(A.actor, I_HURT)
 	return OP_OK
 
-/obj/item/paper/talisman/proc/talisman_invoke_op(datum/act/op/A)
+/obj/item/paper/talisman/proc/talisman_invoke_op(datum/act/op/A) as num
 	talisman_use(A.actor, I_HELP)
 	return OP_OK
 
 /// Old attack_self: the paper's own self-use (read or crumple), then the talisman's effect.
-/obj/item/paper/talisman/proc/talisman_use(mob/living/user, stance)
+/obj/item/paper/talisman/proc/talisman_use(mob/living/user, stance as text) as num
 	paper_use(user, stance)
 	if(QDELETED(src))
 		return TRUE
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/item/paper/talisman)
 		return
 
 
-/obj/item/paper/talisman/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/paper/talisman/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(iscultist(user))
 		if(imbue == "runestun")
 			user.injure(INJURY_BLUNT, 5)
@@ -73,13 +73,13 @@ CAPABILITIES(/obj/item/paper/talisman)
 		..()
 
 
-/obj/item/paper/talisman/proc/supply(key, mob/user)
+/obj/item/paper/talisman/proc/supply(key, mob/user) as null
 	if (!src.uses)
 		spent(src, user)
 		return
 
 	// Talisman rune picker is just a labelled list-of-actions; the pick goes to imbue_rune().
-	var/static/list/rune_options = list(
+	var/static/list/rune_options /*: list(text = text) */ = list(
 		"N'ath reth sh'yro eth d'raggathnor! — summon a new arcane tome" = "newtome",
 		"Sas'so c'arta forbici! — move to a rune with the same last word" = "teleport",
 		"Ta'gh fara'qha fel d'amar det! — destroy technology in a short range" = "emp",
@@ -92,7 +92,7 @@ CAPABILITIES(/obj/item/paper/talisman)
 	)
 	open_request(src, /datum/prompt/choice/talisman_chant, PROC_REF(talisman_chant_chosen), answerer = user, title = "Talisman", question = "There are [uses] bloody runes on the parchment. Choose the chant to imbue into the fabric of reality.", choices = rune_options)
 
-/obj/item/paper/talisman/proc/talisman_chant_chosen(datum/act/request/context)
+/obj/item/paper/talisman/proc/talisman_chant_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/talisman_chant/ask = context.answer
@@ -102,7 +102,7 @@ CAPABILITIES(/obj/item/paper/talisman)
 
 
 /// Makes the chosen talisman (the user must still hold and be able to use this one).
-/obj/item/paper/talisman/proc/imbue_rune(mob/user, rune)
+/obj/item/paper/talisman/proc/imbue_rune(mob/user, rune) as null
 	if(!user || user.stat || user.restrained() || !in_range(src, user))
 		return
 	var/turf/T = get_turf(user)

@@ -22,10 +22,10 @@
 /datum/prompt/choice/vv_edit
 	rights = R_VAREDIT
 	timeout = 0
-	var/transform_kind
-	var/x_mod
+	var/transform_kind //: text|null
+	var/x_mod //: num|null
 	var/num_spins = -1 as num
-	var/spins_per_sec
+	var/spins_per_sec //: num|null
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/choice/vv_edit)
@@ -48,10 +48,10 @@ CAPABILITIES(/datum/prompt/choice/vv_edit)
 	min_value = -INFINITY
 	max_value = INFINITY
 	step = 1
-	var/transform_kind
-	var/x_mod
+	var/transform_kind //: text|null
+	var/x_mod //: num|null
 	var/num_spins = -1 as num
-	var/spins_per_sec
+	var/spins_per_sec //: num|null
 	recheck_on_open = TRUE
 
 CAPABILITIES(/datum/prompt/number/vv_edit)
@@ -86,10 +86,10 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 /datum/prompt/yes_no/vv_edit/recheck_extra()
 	return QDELETED(subject) ? "gone" : null
 
-/mob/proc/vv_transform_begin(atom/target)
+/mob/proc/vv_transform_begin(atom/target) as null
 	open_request(src, /datum/prompt/choice/vv_edit, PROC_REF(vv_transform_kind_chosen), answerer = src, subject = target, title = "Transform Mod", question = "Choose the transformation to apply", choices = list("Scale","Translate","Rotate","Shear"))
 
-/mob/proc/vv_transform_kind_chosen(datum/act/request/context)
+/mob/proc/vv_transform_kind_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/transform_kind = context.answer.value
@@ -105,7 +105,7 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 			return
 	open_request(src, /datum/prompt/number/vv_edit, PROC_REF(vv_transform_x_entered), answerer = src, subject = context.request.subject, title = "Transform Mod", question = question, transform_kind = transform_kind)
 
-/mob/proc/vv_transform_x_entered(datum/act/request/context)
+/mob/proc/vv_transform_x_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/vv_edit/ask = context.answer
@@ -121,13 +121,13 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 			return
 	open_request(src, /datum/prompt/number/vv_edit, PROC_REF(vv_transform_y_entered), answerer = src, subject = ask.subject, title = "Transform Mod", question = question, transform_kind = ask.transform_kind, x_mod = x_mod)
 
-/mob/proc/vv_transform_y_entered(datum/act/request/context)
+/mob/proc/vv_transform_y_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/vv_edit/ask = context.answer
 	vv_transform_apply(ask.subject, ask.transform_kind, ask.x_mod, ask.value)
 
-/mob/proc/vv_transform_apply(atom/A, transform_kind, x_mod, y_mod)
+/mob/proc/vv_transform_apply(atom/A, transform_kind as text, x_mod as num, y_mod) as null
 	var/matrix/M = A.transform
 	switch(transform_kind)
 		if("Scale")
@@ -139,10 +139,10 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 		if("Rotate")
 			A.transform = M.Turn(x_mod)
 
-/mob/proc/vv_spin_begin(atom/target)
+/mob/proc/vv_spin_begin(atom/target) as null
 	open_request(src, /datum/prompt/yes_no/vv_edit, PROC_REF(vv_spin_infinite_answered), answerer = src, subject = target, title = "Spin Animation", question = "Do you want infinite spins?")
 
-/mob/proc/vv_spin_infinite_answered(datum/act/request/context)
+/mob/proc/vv_spin_infinite_answered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	if(context.answer.value)
@@ -150,21 +150,21 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 		return
 	open_request(src, /datum/prompt/number/vv_edit, PROC_REF(vv_spin_count_entered), answerer = src, subject = context.request.subject, title = "Spin Animation", question = "How many spins?", min_value = 0)
 
-/mob/proc/vv_spin_count_entered(datum/act/request/context)
+/mob/proc/vv_spin_count_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	vv_spin_ask_rate(context.request.subject, context.answer.value)
 
-/mob/proc/vv_spin_ask_rate(atom/target, num_spins = -1)
+/mob/proc/vv_spin_ask_rate(atom/target, num_spins = -1) as null
 	open_request(src, /datum/prompt/number/vv_edit, PROC_REF(vv_spin_rate_entered), answerer = src, subject = target, title = "Spin Animation", question = "How many spins per second?", min_value = 0, num_spins = num_spins)
 
-/mob/proc/vv_spin_rate_entered(datum/act/request/context)
+/mob/proc/vv_spin_rate_entered(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/number/vv_edit/ask = context.answer
 	open_request(src, /datum/prompt/choice/vv_edit, PROC_REF(vv_spin_direction_chosen), answerer = src, subject = ask.subject, title = "Spin Animation", question = "Which direction?", choices = list("Clockwise", "Counter-clockwise"), buttons = TRUE, num_spins = ask.num_spins, spins_per_sec = ask.value)
 
-/mob/proc/vv_spin_direction_chosen(datum/act/request/context)
+/mob/proc/vv_spin_direction_chosen(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/datum/prompt/choice/vv_edit/ask = context.answer
@@ -174,40 +174,40 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 	A.SpinAnimation(1 SECONDS / ask.spins_per_sec, ask.num_spins, ask.value == "Clockwise" ? 1 : 0)
 
 
-/atom/proc/vv_topic_explosion(datum/act/op/A)
+/atom/proc/vv_topic_explosion(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/admin_explosion, src)
 	return TRUE
 
-/atom/proc/vv_topic_emp(datum/act/op/A)
+/atom/proc/vv_topic_emp(datum/act/op/A) as num
 	var/mob/user = A.actor
 	SSadmin_verbs.dynamic_invoke_verb(user, /datum/admin_verb/admin_emp, src)
 	return TRUE
 
-/atom/proc/vv_topic_modify_transform(datum/act/op/A)
+/atom/proc/vv_topic_modify_transform(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user?.vv_transform_begin(src)
 	return TRUE
 
-/atom/proc/vv_topic_spin_animation(datum/act/op/A)
+/atom/proc/vv_topic_spin_animation(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user?.vv_spin_begin(src)
 	return TRUE
 
-/atom/proc/vv_topic_stop_animations(datum/act/op/A)
+/atom/proc/vv_topic_stop_animations(datum/act/op/A) as null
 	animate(src, transform = null, flags = ANIMATION_END_NOW) // Literally just fucking stop animating entirely because admin said so
 
-/atom/proc/vv_topic_auto_rename(datum/act/op/A)
+/atom/proc/vv_topic_auto_rename(datum/act/op/A) as null
 	var/new_name = A.step_value("name")
 	if(new_name)
 		vv_auto_rename(src, new_name)
 
-/atom/proc/vv_topic_edit_filters(datum/act/op/A)
+/atom/proc/vv_topic_edit_filters(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client?.open_filter_editor(src)
 	return TRUE
 
-/atom/proc/vv_topic_test_matrixes(datum/act/op/A)
+/atom/proc/vv_topic_test_matrixes(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.client?.open_matrix_tester(src)
 	return TRUE
@@ -228,7 +228,7 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
  * Also, if GLOB.Debug2 is FALSE, it sets the [ADMIN_SPAWNED_1] flag on [flags_1][/atom/var/flags_1], which signifies
  * the object has been admin edited
  */
-/atom/vv_edit_var(var_name, var_value)
+/atom/vv_edit_var(var_name as text, var_value /*: json|path|/datum|/client|/icon|/file|/proc|/image|/mutable_appearance */)
 	//var/old_light_flags = light_flags
 	// Disable frozen lights for now, so we can actually modify it
 	switch(var_name)
@@ -268,5 +268,5 @@ CAPABILITIES(/datum/prompt/yes_no/vv_edit)
 		if(NAMEOF(src, color))
 			add_atom_colour(color, ADMIN_COLOUR_PRIORITY)
 
-/proc/vv_auto_rename(atom/target, newname)
+/proc/vv_auto_rename(atom/target, newname as text) as null
 	target.name = newname

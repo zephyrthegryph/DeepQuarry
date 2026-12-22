@@ -3,9 +3,9 @@
 //We manually add to list element with procs to avoid dealing with clunky global lists that might not be relevant
 //and for ability to narrate from long range.
 /datum/entity_narrate
-	var/list/entity_names
+	var/list/entity_names //: list(/client|/datum|/file|num|path|text)
 	/// unique name -> /datum/entity_narrate_entry (owned), whose target is a relation view. Read with tracked(name).
-	var/list/entity_refs
+	var/list/entity_refs //: list(text = /datum/entity_narrate_entry)
 
 
 	//TGUI Helper Vars
@@ -15,7 +15,7 @@
 	var/tgui_selected_type = "" as text //String for single selection type
 	var/tgui_selected_id = "" as text   //String to retrieve ref from entity_refs
 	var/atom/tgui_selected_refs //the selected object (a relation view)
-	var/list/tgui_selected_id_multi //List of strings containing mob ids for multi selection
+	var/list/tgui_selected_id_multi /* List of strings containing mob ids for multi selection */ //: list(text)
 	var/tgui_narrate_mode = 0 as num //0 for speak, 1 for emote
 	var/tgui_narrate_privacy = 0 as num //0 for loud, 1 for subtle
 	COOLDOWN_DECLARE(tgui_message_cooldown) // int to avoid spam
@@ -36,7 +36,7 @@ CAPABILITIES(/datum/entity_narrate)
 
 //Appears as a right click verb on any obj and mob within view range.
 //when not right clicking we get a list to pick from in aforementioned view range.
-ADMIN_VERB_AND_CONTEXT_MENU(add_mob_for_narration, R_FUN, "Narrate Entity (Add ref)", "Saves a reference of target mob to be called when narrating.", "Fun.Narrate", E as obj|mob|turf in orange(world.view))
+ADMIN_VERB_AND_CONTEXT_MENU(add_mob_for_narration, R_FUN, "Narrate Entity (Add ref)", "Saves a reference of target mob to be called when narrating.", "Fun.Narrate", E as obj|mob|turf in exterior_orange(world.view))
 	//Making sure we got the list datum on our client.
 	if(!user.entity_narrate_holder)
 		rel_set(user, nameof(user.entity_narrate_holder), new /datum/entity_narrate())
@@ -83,14 +83,14 @@ ADMIN_VERB_AND_CONTEXT_MENU(add_mob_for_narration, R_FUN, "Narrate Entity (Add r
 	if(!isnull(value) && holder && (value in holder.entity_names))
 		return "duplicate"
 
-/datum/admin_verb/add_mob_for_narration/proc/entity_name_answered(datum/act/request/context)
+/datum/admin_verb/add_mob_for_narration/proc/entity_name_answered(datum/act/request/context) as null
 	if(isnull(context.request.value) || QDELETED(context.request.answerer) || !context.request.answerer.client || QDELETED(context.request.subject))
 		return
 	if(!context.answer && !(context.request.last_error in list("holder", "ghost", "player", "duplicate")))
 		return
 	apply_entity_name(context)
 
-/datum/admin_verb/add_mob_for_narration/proc/apply_entity_name(datum/act/request/context)
+/datum/admin_verb/add_mob_for_narration/proc/apply_entity_name(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	// The original verb replay recreates a missing holder before a target denial.
 	if(!user.entity_narrate_holder)
@@ -124,7 +124,7 @@ ADMIN_VERB(remove_mob_for_narration, R_FUN, "Narrate Entity (Remove ref)", "Remo
 		return
 	open_request(src, /datum/prompt/choice/admin_narrate_remove, PROC_REF(removal_selected), answerer = answerer, choices = (holder.entity_names || list()) + "Clear All")
 
-/datum/admin_verb/remove_mob_for_narration/proc/current_holder(client/user)
+/datum/admin_verb/remove_mob_for_narration/proc/current_holder(client/user) as /datum/entity_narrate
 	if(!user.entity_narrate_holder)
 		rel_set(user, nameof(user.entity_narrate_holder), new /datum/entity_narrate())
 		to_chat(user, "No references were added yet! First add references!")
@@ -134,12 +134,12 @@ ADMIN_VERB(remove_mob_for_narration, R_FUN, "Narrate Entity (Remove ref)", "Remo
 	return user.entity_narrate_holder
 
 
-/datum/admin_verb/remove_mob_for_narration/proc/removal_selected(datum/act/request/context)
+/datum/admin_verb/remove_mob_for_narration/proc/removal_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	apply_selected_removal(context)
 
-/datum/admin_verb/remove_mob_for_narration/proc/apply_selected_removal(datum/act/request/context)
+/datum/admin_verb/remove_mob_for_narration/proc/apply_selected_removal(datum/act/request/context) as null
 	var/client/user = context.request.answerer.client
 	var/datum/entity_narrate/holder = current_holder(user)
 	if(!holder)
@@ -151,12 +151,12 @@ ADMIN_VERB(remove_mob_for_narration, R_FUN, "Narrate Entity (Remove ref)", "Remo
 		holder.untrack(removekey)
 		holder.remove_entity_names(removekey)
 
-/datum/admin_verb/remove_mob_for_narration/proc/clear_selected(datum/act/request/context)
+/datum/admin_verb/remove_mob_for_narration/proc/clear_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	apply_clear(context)
 
-/datum/admin_verb/remove_mob_for_narration/proc/apply_clear(datum/act/request/context)
+/datum/admin_verb/remove_mob_for_narration/proc/apply_clear(datum/act/request/context) as null
 	var/datum/entity_narrate/holder = current_holder(context.request.answerer.client)
 	if(!holder || context.request.value != "Yes")
 		return
@@ -311,7 +311,7 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 	return data
 
 /// /datum/entity_narrate's window data.
-/datum/entity_narrate/proc/ui_data_datum_entity_narrate(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/datum/entity_narrate/proc/ui_data_datum_entity_narrate(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(/client|/datum|/file|num|path|text)|list(text)|num)*/
 	var/list/data = list()
 	data["multi_id_selection"] = (tgui_selected_id_multi || list())
 	data["number_mob_selected"] = LAZYLEN(tgui_selected_id_multi)
@@ -319,13 +319,13 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 
 	return data
 
-/datum/entity_narrate/proc/ui_gate(datum/act/op/A)
+/datum/entity_narrate/proc/ui_gate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(.)	return FALSE
 	if(!check_rights_for(user.client, R_FUN)) return FALSE
 	return TRUE
 
-/datum/entity_narrate/proc/ui_act_change_mode_multi(datum/act/op/A)
+/datum/entity_narrate/proc/ui_act_change_mode_multi(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_tgui_selection_mode(!tgui_selection_mode)
@@ -337,19 +337,19 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 	rel_clear(src, nameof(/datum/entity_narrate::tgui_selected_refs))
 	return TRUE
 
-/datum/entity_narrate/proc/ui_act_change_mode_privacy(datum/act/op/A)
+/datum/entity_narrate/proc/ui_act_change_mode_privacy(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_tgui_narrate_privacy(!tgui_narrate_privacy)
 	return TRUE
 
-/datum/entity_narrate/proc/ui_act_change_mode_narration(datum/act/op/A)
+/datum/entity_narrate/proc/ui_act_change_mode_narration(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	set_tgui_narrate_mode(!tgui_narrate_mode)
 	return TRUE
 
-/datum/entity_narrate/proc/ui_act_select_entity(datum/act/op/A, id_selected)
+/datum/entity_narrate/proc/ui_act_select_entity(datum/act/op/A, id_selected as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -396,7 +396,7 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 				set_tgui_selected_name(A2.name)
 	return TRUE
 
-/datum/entity_narrate/proc/ui_act_narrate(datum/act/op/A, message_arg)
+/datum/entity_narrate/proc/ui_act_narrate(datum/act/op/A, message_arg as text) as num
 	var/mob/user = A.actor
 	if(!ui_gate(A))
 		return FALSE
@@ -444,7 +444,7 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 				narrate_tgui_atom(A2, message)
 	return TRUE
 
-/datum/entity_narrate/proc/narrate_tgui_mob(mob/living/L, message as text)
+/datum/entity_narrate/proc/narrate_tgui_mob(mob/living/L, message as text) as null
 	//say and custom_emote sanitize it themselves, not sanitizing here to avoid double encoding.
 	if(tgui_narrate_mode && tgui_narrate_privacy)
 		L.custom_emote_vr(m_type = VISIBLE_MESSAGE, message = message)
@@ -455,7 +455,7 @@ ADMIN_VERB(narrate_mob_args, R_FUN, "Narrate Entity", "Narrate entities using po
 	else if(!tgui_narrate_mode && !tgui_narrate_privacy)
 		L.say(message)
 
-/datum/entity_narrate/proc/narrate_tgui_atom(atom/A, message as text)
+/datum/entity_narrate/proc/narrate_tgui_atom(atom/A, message as text) as null
 	message = encode_html_emphasis(sanitize(message))
 	if(tgui_narrate_mode && tgui_narrate_privacy)
 		A.visible_message(span_italics(span_bold("\The [A.name]") + " [message]"), range = 1)
@@ -474,18 +474,18 @@ CAPABILITIES(/datum/entity_narrate_entry)
 	ref_one(nameof(target), /atom)
 
 /// Starts tracking `A` under `unique_name`.
-/datum/entity_narrate/proc/track(unique_name, atom/A)
+/datum/entity_narrate/proc/track(unique_name as text, atom/A) as null
 	var/datum/entity_narrate_entry/entry = new
 	rel_set(entry, nameof(entry.target), A)
 	rel_add(src, nameof(entity_refs), entry, unique_name)
 
 /// The entity tracked under `unique_name`, or null (never tracked, or deleted since).
-/datum/entity_narrate/proc/tracked(unique_name)
+/datum/entity_narrate/proc/tracked(unique_name as text) as /atom
 	var/datum/entity_narrate_entry/entry = LAZYACCESS(entity_refs, unique_name)
 	return entry?.target
 
 /// Stops tracking `unique_name`.
-/datum/entity_narrate/proc/untrack(unique_name)
+/datum/entity_narrate/proc/untrack(unique_name as text) as null
 	rel_add(src, nameof(entity_refs), null, unique_name)
 
 /datum/prompt/choice/admin_narrate_remove
@@ -515,10 +515,10 @@ CAPABILITIES(/datum/entity_narrate_entry)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_narrate_interface_replay/normalize(given)
+/datum/prompt/choice/admin_narrate_interface_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_narrate_interface_replay/refusal(given)
+/datum/prompt/choice/admin_narrate_interface_replay/refusal(given as text)
 	return null
 
 /datum/prompt/text/admin_narrate_interface_replay
@@ -531,10 +531,10 @@ CAPABILITIES(/datum/entity_narrate_entry)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/admin_narrate_interface_replay/normalize(given)
+/datum/prompt/text/admin_narrate_interface_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/admin_verb/narrate_mob/proc/narrate_mob_replay_answered(datum/act/request/A)
+/datum/admin_verb/narrate_mob/proc/narrate_mob_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer
@@ -553,10 +553,10 @@ CAPABILITIES(/datum/entity_narrate_entry)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/admin_narrate_args_replay/normalize(given)
+/datum/prompt/text/admin_narrate_args_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/admin_verb/narrate_mob_args/proc/narrate_mob_args_replay_answered(datum/act/request/A)
+/datum/admin_verb/narrate_mob_args/proc/narrate_mob_args_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

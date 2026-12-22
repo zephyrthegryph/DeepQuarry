@@ -31,7 +31,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	return ..()
 
 // the protean's rig forgets its protean.
-/datum/forms/protean/on_destroy(force)
+/datum/forms/protean/on_destroy(force as num)
 	if(rig && (!owner || rig.myprotean == owner))
 		rel_clear(rig, nameof(rig.myprotean))
 	..()
@@ -40,17 +40,17 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	return forms[/datum/form/protean_blob]
 
 /// Inside our own control cluster (worn or lying about).
-/datum/forms/protean/proc/in_rig()
+/datum/forms/protean/proc/in_rig() as num
 	var/mob/living/carbon/human/H = owner
 	return rig && H.loc == rig
 
-/datum/forms/protean/proc/is_dormant()
+/datum/forms/protean/proc/is_dormant() as num
 	var/mob/living/carbon/human/H = owner
 	return !!H.body?.find_affliction(/datum/affliction/core_dormancy)
 
 /// Fold into the control cluster. Collapses into the blob first. Fails if
 /// the cluster is gone.
-/datum/forms/protean/proc/enter_rig()
+/datum/forms/protean/proc/enter_rig() as num
 	var/mob/living/carbon/human/H = owner
 	if(!rig)
 		to_chat(H, span_warning("Your control cluster is gone. You have nothing to fold into."))
@@ -78,7 +78,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 
 /// Unfold from the control cluster, putting it back on. With `devour`, a host
 /// that allows it ends up in the selected belly.
-/datum/forms/protean/proc/leave_rig(devour = FALSE)
+/datum/forms/protean/proc/leave_rig(devour = FALSE as num) as num
 	var/mob/living/carbon/human/H = owner
 	if(!in_rig())
 		return FALSE
@@ -99,7 +99,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	return TRUE
 
 /// Changing shape quickly strains the swarm (form_strain).
-/datum/forms/protean/set_form(form_type, silent = FALSE)
+/datum/forms/protean/set_form(form_type /*: path */, silent = FALSE as num)
 	var/since_switch = last_switch_time ? ELAPSED(src, last_switch_time, CLOCK_WORLD) : null
 	. = ..()
 	if(!.)
@@ -123,7 +123,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 /// The orchestrator coordinates a change of shape. A damaged one may fail to:
 /// the chance of failure is half its damage's severity. Returns TRUE when the
 /// swarm holds together for the change.
-/datum/forms/protean/proc/form_control_check()
+/datum/forms/protean/proc/form_control_check() as num
 	var/mob/living/carbon/human/H = owner
 	var/obj/item/organ/internal/nano/orchestrator/O = H.organ_in(O_ORCH)
 	var/datum/affliction/nanite/orchestrator_damage/damage = O && H.body?.find_affliction(/datum/affliction/nanite/orchestrator_damage, O)
@@ -148,9 +148,9 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	var/color_primary = "#363636" as text
 	var/color_highlight = "#ba3636" as text
 	/// style id -> list of layer states, for layered styles. Lazy.
-	var/list/layer_states
+	var/list/layer_states //: list(text = list(text))
 	/// style id -> list of layer colours, for layered styles. Lazy.
-	var/list/layer_colors
+	var/list/layer_colors //: list(text = list(text))
 	/// Dispersed into a thin veil (the Hide Self power).
 	var/hiding = FALSE as num
 
@@ -181,7 +181,7 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	return get_style().build(src, H)
 
 /// Change style; keeps the holder sprite and belly capacity in step.
-/datum/form/protean_blob/proc/set_style(new_style_id, mob/living/carbon/human/H)
+/datum/form/protean_blob/proc/set_style(new_style_id as text, mob/living/carbon/human/H) as num
 	if(!GLOBAL_TABLE_GET(protean_blob_styles)[new_style_id])
 		return FALSE
 	style_id = new_style_id
@@ -193,19 +193,19 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 	return TRUE
 
 /// This character's layer states for a layered style, seeded from its defaults.
-/datum/form/protean_blob/proc/states_for(datum/protean_blob_style/layered/S)
+/datum/form/protean_blob/proc/states_for(datum/protean_blob_style/layered/S) as /list /*returns: list(text)*/
 	LAZYINITLIST(layer_states)
 	if(!layer_states[S.id])
 		layer_states[S.id] = S.default_states()
 	return layer_states[S.id]
 
-/datum/form/protean_blob/proc/colors_for(datum/protean_blob_style/layered/S)
+/datum/form/protean_blob/proc/colors_for(datum/protean_blob_style/layered/S) as /list /*returns: list(text)*/
 	LAZYINITLIST(layer_colors)
 	if(!layer_colors[S.id])
 		layer_colors[S.id] = S.default_colors()
 	return layer_colors[S.id]
 
-/datum/form/protean_blob/proc/set_hiding(mob/living/carbon/human/H, new_hiding)
+/datum/form/protean_blob/proc/set_hiding(mob/living/carbon/human/H, new_hiding as num) as null
 	if(hiding == new_hiding)
 		return
 	hiding = new_hiding
@@ -221,13 +221,13 @@ TYPE_TABLE(/datum/forms/protean, get_form_types, list(/datum/form/human, /datum/
 // --- Blob styles: appearance as data ---------------------------------------------------
 
 /// Builds id -> /datum/protean_blob_style, in radial-menu order. Read via GLOBAL_TABLE_GET(protean_blob_styles).
-/proc/build_protean_blob_styles()
-	var/list/styles = list()
-	for(var/style_type in subtypesof(/datum/protean_blob_style))
-		var/datum/protean_blob_style/S = style_type
-		if(!initial(S.id))
+/proc/build_protean_blob_styles() as /list /*returns: list(text = /datum/protean_blob_style)*/
+	var/list/styles /*: list(text = /datum/protean_blob_style) */ = list()
+	for(var/style_type /*: path /datum/protean_blob_style */ in subtypesof(/datum/protean_blob_style))
+		var/datum/protean_blob_style/style_path /*: path /datum/protean_blob_style */ = style_type
+		if(!initial(style_path.id))
 			continue
-		S = new style_type()
+		var/datum/protean_blob_style/S = new style_type()
 		styles[S.id] = S
 	return styles
 GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
@@ -242,13 +242,13 @@ GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
 	var/pixel_x = 0 as num
 	var/vore_capacity = 1 as num
 	/// Radial preview.
-	var/preview_icon
+	var/preview_icon //: /icon|null
 	var/preview_state as text|null
 
-/datum/protean_blob_style/proc/radial_image()
+/datum/protean_blob_style/proc/radial_image() as /image
 	return image(icon = preview_icon || icon, icon_state = preview_state || id, pixel_x = pixel_x)
 
-/datum/protean_blob_style/proc/build(datum/form/protean_blob/B, mob/living/carbon/human/H)
+/datum/protean_blob_style/proc/build(datum/form/protean_blob/B, mob/living/carbon/human/H) as /list /*returns: list(/image)*/
 	var/fullness = min(H.vore_fullness, vore_capacity)
 	var/rest = H.resting ? "_rest" : ""
 	. = list()
@@ -325,9 +325,9 @@ GLOBAL_TABLE(protean_blob_styles, GLOBAL_PROC_REF(build_protean_blob_styles))
 /// A multi-layer style: every layer picks a state from its options and a colour.
 /datum/protean_blob_style/layered
 	/// Radial label icon for the layer menu.
-	var/label_icon
+	var/label_icon //: /icon|null
 	/// /datum/protean_blob_layer instances, in draw order.
-	var/list/layers
+	var/list/layers //: list(/datum/protean_blob_layer)
 
 CAPABILITIES(/datum/protean_blob_style/layered)
 	owns_many(nameof(layers))
@@ -341,27 +341,27 @@ CAPABILITIES(/datum/protean_blob_style/layered)
 /// Constructor arguments for each layer, in draw order.
 TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 
-/datum/protean_blob_style/layered/proc/default_states()
+/datum/protean_blob_style/layered/proc/default_states() as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/protean_blob_layer/L as anything in layers)
 		. += L.default_state
 
-/datum/protean_blob_style/layered/proc/default_colors()
+/datum/protean_blob_style/layered/proc/default_colors() as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/protean_blob_layer/L as anything in layers)
 		. += "#FFFFFF"
 
 /// Keep layers that follow other layers in step after a change.
-/datum/protean_blob_style/layered/proc/derive_states(list/states)
+/datum/protean_blob_style/layered/proc/derive_states(list/states /*: list(text) */) as null
 	return
 
 /// Options for a layer this character may use.
-/datum/protean_blob_style/layered/proc/layer_options(datum/protean_blob_layer/L, mob/living/carbon/human/H)
+/datum/protean_blob_style/layered/proc/layer_options(datum/protean_blob_layer/L, mob/living/carbon/human/H) as /list /*returns: list(text)*/
 	return L.options.Copy()
 
 /datum/protean_blob_style/layered/build(datum/form/protean_blob/B, mob/living/carbon/human/H)
-	var/list/states = B.states_for(src)
-	var/list/colors = B.colors_for(src)
+	var/list/states /*: list(text) */ = B.states_for(src)
+	var/list/colors /*: list(text) */ = B.colors_for(src)
 	var/fullness = min(H.vore_fullness, vore_capacity)
 	. = list()
 	for(var/i in 1 to length(layers))
@@ -379,10 +379,10 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 		. += I
 
 /// Serialise the layered choices: "state;color;state;color;...".
-/datum/protean_blob_style/layered/proc/export_string(datum/form/protean_blob/B)
-	var/list/states = B.states_for(src)
-	var/list/colors = B.colors_for(src)
-	var/list/parts = list()
+/datum/protean_blob_style/layered/proc/export_string(datum/form/protean_blob/B) as text
+	var/list/states /*: list(text) */ = B.states_for(src)
+	var/list/colors /*: list(text) */ = B.colors_for(src)
+	var/list/parts /*: list(text) */ = list()
 	for(var/i in 1 to length(layers))
 		parts += states[i]
 		parts += colors[i]
@@ -390,12 +390,12 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 
 /// Load a string written by export_string(). Every field is validated
 /// against its own layer; invalid fields are skipped. Returns fields applied.
-/datum/protean_blob_style/layered/proc/import_string(datum/form/protean_blob/B, mob/living/carbon/human/H, text)
-	var/list/parts = splittext(text, ";")
+/datum/protean_blob_style/layered/proc/import_string(datum/form/protean_blob/B, mob/living/carbon/human/H, text as text) as num
+	var/list/parts /*: list(text) */ = splittext(text, ";")
 	if(length(parts) != 2 * length(layers))
 		return 0
-	var/list/states = B.states_for(src)
-	var/list/colors = B.colors_for(src)
+	var/list/states /*: list(text) */ = B.states_for(src)
+	var/list/colors /*: list(null|text) */ = B.colors_for(src)
 	. = 0
 	for(var/i in 1 to length(layers))
 		var/datum/protean_blob_layer/L = layers[i]
@@ -414,9 +414,9 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 
 /datum/protean_blob_layer
 	/// Radial label (a state in the style's label_icon).
-	var/label
-	var/list/options
-	var/default_state
+	var/label as text|null
+	var/list/options //: list(text)
+	var/default_state //: text|null
 	/// The colour can be picked; otherwise it stays white.
 	var/colorable = TRUE as num
 	/// Players choose this layer; FALSE for layers derived from others.
@@ -426,11 +426,11 @@ TYPE_TABLE_DECLARE(/datum/protean_blob_style/layered, layer_specs, list())
 	/// Draw above lighting (eyes).
 	var/glows = FALSE as num
 	/// Radial preview placement.
-	var/preview_dir = SOUTH
+	var/preview_dir = SOUTH as num|null
 	var/preview_pixel_x = 0 as num
 	var/preview_pixel_y = 0 as num
 
-/datum/protean_blob_layer/New(label, list/options, default_state, colorable = TRUE, editable = TRUE, shows_fullness = TRUE, glows = FALSE, preview_dir = SOUTH, preview_pixel_x = 0, preview_pixel_y = 0)
+/datum/protean_blob_layer/New(label as text, list/options /*: list(text) */, default_state as text, colorable = TRUE as num, editable = TRUE as num, shows_fullness = TRUE as num, glows = FALSE as num, preview_dir = SOUTH as num, preview_pixel_x = 0 as num, preview_pixel_y = 0 as num)
 	src.label = label
 	src.options = options
 	src.default_state = default_state

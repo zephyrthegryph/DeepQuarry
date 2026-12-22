@@ -4,14 +4,14 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /datum/admins/attack_log_fixture
-	var/fixture_rights = NONE
+	var/fixture_rights = NONE as num
 
 /datum/admins/attack_log_fixture/rank_flags()
 	return fixture_rights
 
 /datum/unit_test/engine/attack_log_recipients
 
-/datum/unit_test/engine/attack_log_recipients/run_engine(list/made)
+/datum/unit_test/engine/attack_log_recipients/run_engine(list/made /*: list(/datum) */)
 	set_global("admin_datums", GLOB.admin_datums.Copy())
 	set_global("deadmins", GLOB.deadmins.Copy())
 	var/datum/admins/attack_log_fixture/holder = allocate(/datum/admins/attack_log_fixture, list(), "attack_log_recipients")

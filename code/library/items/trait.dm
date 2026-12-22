@@ -9,7 +9,7 @@
 // so other sources stack on the same trait as with any trait and has_trait() reads it. (The separate "traits set stat" of section 5 is not built:
 // has_trait() is still the legacy store's, and granted() reads the capability.)
 
-CAPABILITY_TYPE(trait, CAP_TRAIT, /datum/capability/lib/trait, key = trait, trait = null, examine = null)
+CAPABILITY_TYPE(trait, CAP_TRAIT, /datum/capability/lib/trait, key = trait, trait /*: text|null */ = null, examine /*: text|null */ = null)
 
 /datum/capability/lib/trait
 	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
@@ -17,11 +17,11 @@ CAPABILITY_TYPE(trait, CAP_TRAIT, /datum/capability/lib/trait, key = trait, trai
 /datum/capability/lib/trait/entries()
 	return list(examine ? examine_line(CAP_PROC(trait_line)) : null)
 
-/datum/capability/lib/trait/proc/trait_line(datum/act/op/A)
+/datum/capability/lib/trait/proc/trait_line(datum/act/op/A) as text
 	return span_notice(examine)
 
 /// The source text the trait is held under: one per capability (and per grant).
-/datum/capability/lib/trait/proc/trait_source_key(datum/activation/A)
+/datum/capability/lib/trait/proc/trait_source_key(datum/activation/A) as text
 	return A ? "capability_trait:[A.serial]" : "capability_trait"
 
 /datum/capability/lib/trait/on_holder_init(datum/act/eval/A)
@@ -43,9 +43,9 @@ CAPABILITY_TYPE(trait, CAP_TRAIT, /datum/capability/lib/trait, key = trait, trai
 	release_trait(A.holder(), trait_source_key(A))
 
 /// Puts this capability's trait on `target` under `source`; the trait layer is content (code/content/traits/trait_sources.dm).
-/datum/capability/lib/trait/proc/hold_trait(datum/target, source)
+/datum/capability/lib/trait/proc/hold_trait(datum/target, source) as null
 	return
 
 /// Takes the trait off `target` again.
-/datum/capability/lib/trait/proc/release_trait(datum/target, source)
+/datum/capability/lib/trait/proc/release_trait(datum/target, source) as null
 	return

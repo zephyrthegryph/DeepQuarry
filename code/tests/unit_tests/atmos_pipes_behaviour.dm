@@ -12,21 +12,21 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The pressure pump's target, kPa.
-/proc/ap_pump_target(obj/machinery/atmospherics/binary/pump/P)
+/proc/ap_pump_target(obj/machinery/atmospherics/binary/pump/P) as num
 	return P.get_target_pressure()
 
 /// The pressure pump runs (its switch, as the window shows it).
-/proc/ap_pump_on(obj/machinery/atmospherics/binary/pump/P)
+/proc/ap_pump_on(obj/machinery/atmospherics/binary/pump/P) as num
 	return !!P.use_power
 
 /// The injector's own work happens once (what a gas tick of its flow does).
-/proc/ap_injector_tick(obj/machinery/atmospherics/unary/outlet_injector/I)
+/proc/ap_injector_tick(obj/machinery/atmospherics/unary/outlet_injector/I) as null
 	I.push_to_rust()
 	SSair.rust_step_pipe_devices()
 	SSair.run_gas_frames(1)
 
 /// Time for a meter to follow its pipe's gas.
-/proc/ap_meter_settle(obj/machinery/meter/M)
+/proc/ap_meter_settle(obj/machinery/meter/M) as null
 	var/before = M.needle
 	for(var/i in 1 to 300)
 		SSair.run_gas_frames(1)
@@ -37,7 +37,7 @@
 	am_settle()
 
 /// Time for the algae farm's own work (one service interval of it).
-/proc/ap_algae_tick(obj/machinery/atmospherics/binary/algae_farm/F)
+/proc/ap_algae_tick(obj/machinery/atmospherics/binary/algae_farm/F) as null
 	var/was = F.working
 	for(var/i in 1 to 300)
 		SSair.run_gas_frames(1)
@@ -48,7 +48,7 @@
 	am_settle()
 
 /// A radio command packet to a pipe device with radio tag `tag` (its `id`).
-/proc/ap_radio(obj/machinery/atmospherics/D, tag, list/command)
+/proc/ap_radio(obj/machinery/atmospherics/D, tag as text, list/command /*: list(text = text) */) as null
 	var/datum/signal/signal = new
 	signal.transmission_method = TRANSMISSION_RADIO
 	signal.data = command.Copy()
@@ -60,7 +60,7 @@
 
 /// A click as ap_click() makes it; a type still on the legacy handlers (a tool's *_act(), click_ctrl(), click_alt()) is reached the way a
 /// client's click reaches it once no op answers.
-/proc/ap_click(mob/living/actor, atom/target, obj/item/held, gesture = GESTURE_CLICK)
+/proc/ap_click(mob/living/actor, atom/target, obj/item/held, gesture = GESTURE_CLICK as text) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -82,7 +82,7 @@
 	am_settle()
 
 /// A window button pressed in a window that stays open until the test ends (a question its button asks is answered against it).
-/proc/ap_press(datum/unit_test/atmos_m/pipes/T, mob/actor, datum/host, action, list/args)
+/proc/ap_press(datum/unit_test/atmos_m/pipes/T, mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) as /datum/op_result
 	var/datum/tgui/ui = SStgui.get_open_ui(actor, host)
 	if(!ui)
 		ui = new(actor, host, "ApTest")
@@ -97,7 +97,7 @@
 	return result
 
 /// The click was refused (nothing ran, or what answered refused).
-/proc/ap_refused(datum/op_result/R)
+/proc/ap_refused(datum/op_result/R) as num
 	return isnull(R) || (R.outcome & ACT_REFUSED)
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -119,7 +119,7 @@
 	ap_windows = null
 
 /// Takes down what pipe_line() built.
-/datum/unit_test/atmos_m/pipes/proc/take_down_lines()
+/datum/unit_test/atmos_m/pipes/proc/take_down_lines() as null
 	for(var/obj/machinery/atmospherics/pipe/P in ap_lines)
 		if(!QDELETED(P))
 			qdel(P)
@@ -130,7 +130,7 @@
 	sweep_pipe_items()
 
 /// A pipe device of `type` on the room's tile (dx, dy), powered, its pipes looked for. `access` (a list) locks it to that access.
-/datum/unit_test/atmos_m/pipes/proc/pipe_device(type, dx = 3, dy = 1, list/access)
+/datum/unit_test/atmos_m/pipes/proc/pipe_device(type /*: path */, dx = 3 as num, dy = 1 as num, list/access /*: list(num) */) as /obj/machinery/atmospherics
 	var/obj/machinery/atmospherics/D = allocate(type, tile(dx, dy))
 	D.set_grid_power(TRUE)
 	D.set_broken_condition(FALSE)
@@ -141,7 +141,7 @@
 	return D
 
 /// Clears what a wrench left on the room's floor.
-/datum/unit_test/atmos_m/pipes/proc/sweep_pipe_items()
+/datum/unit_test/atmos_m/pipes/proc/sweep_pipe_items() as null
 	for(var/turf/T in block(run_loc_floor_bottom_left, run_loc_floor_top_right))
 		for(var/obj/item/pipe/P in T)
 			qdel(P)
@@ -330,7 +330,7 @@
 
 /// A sealed line along the room's row `dy`: an end cap, a simple pipe, `middle` (facing east), a simple pipe, an end cap (dx 0 to 4); joined and
 /// published to Rust. Returns the pipe, the middle and the pipe.
-/datum/unit_test/atmos_m/pipes/proc/pipe_line(middle, dy = 3, list/access)
+/datum/unit_test/atmos_m/pipes/proc/pipe_line(middle /*: path */, dy = 3 as num, list/access /*: list(num) */) as /list
 	var/list/made = list()
 	var/list/types = list(/obj/machinery/atmospherics/pipe/cap/visible, /obj/machinery/atmospherics/pipe/simple/visible, middle, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/cap/visible)
 	for(var/i in 1 to 5)
@@ -408,7 +408,7 @@
 
 
 /// A binary device's edge is registered when its second port binds (a pipe came): gas put on its input side moves through to the output.
-/datum/unit_test/atmos_m/pipes/proc/binary_edge_moves_gas(middle)
+/datum/unit_test/atmos_m/pipes/proc/binary_edge_moves_gas(middle /*: path */) as null
 	var/list/line = pipe_line(middle)
 	var/obj/machinery/atmospherics/pipe/left = line[1]
 	var/obj/machinery/atmospherics/pipe/right = line[3]
@@ -672,7 +672,7 @@
 // =====================================================================================================================
 
 /// A unary device of `type` on a capped pipe in the room: returns it (its pipe is the cap on the tile east of it).
-/datum/unit_test/atmos_m/pipes/proc/capped_device(type, dx = 1, dy = 4)
+/datum/unit_test/atmos_m/pipes/proc/capped_device(type /*: path */, dx = 1 as num, dy = 4 as num) as /obj/machinery/atmospherics/unary
 	var/obj/machinery/atmospherics/unary/U = allocate(type, tile(dx, dy))
 	U.set_dir(EAST)
 	U.init_dir()
@@ -907,6 +907,39 @@
 /// The shutoff valve's leak search steps a pipeline at a time: a leak several pipes away, past an open manual valve, still shuts it; past a shut
 /// manual valve it does not (the leak is in another network, and the search stops at a closed valve).
 /datum/unit_test/atmos_m/pipes/shutoff_valve_far_leak
+/datum/unit_test/atmos_m/pipes/shutoff_valve_boundary/run_gate()
+	var/list/types = list(/obj/machinery/atmospherics/pipe/cap/visible, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/simple/visible, \
+		/obj/machinery/atmospherics/valve/shutoff, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/simple/visible, \
+		/obj/machinery/atmospherics/valve/shutoff, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/cap/visible)
+	var/list/made = list()
+	for(var/i in 1 to length(types))
+		var/obj/machinery/atmospherics/M = allocate(types[i], tile(i - 1, 3))
+		M.set_dir(i == length(types) ? WEST : EAST)
+		M.init_dir()
+		M.set_grid_power(TRUE)
+		M.set_broken_condition(FALSE)
+		made += M
+	for(var/obj/machinery/atmospherics/M as anything in made)
+		M.atmos_init()
+	atmos_test_publish_rust_pipenets(made)
+	LAZYADD(ap_lines, made)
+	am_settle()
+	var/obj/machinery/atmospherics/pipe/far = made[2]
+	var/obj/machinery/atmospherics/valve/shutoff/nearby = made[4]
+	var/obj/machinery/atmospherics/valve/shutoff/distant = made[7]
+	TEST_ASSERT(nearby.open && distant.open, "both valves start open")
+	far.set_damaged_leak(TRUE)
+	far.handle_leaking()
+	// Deliberately let the distant valve check before the nearest can isolate.
+	distant.check_leaks()
+	TEST_ASSERT(distant.open, "a shared gas wrapper cannot bypass the nearest automatic valve")
+	nearby.check_leaks()
+	TEST_ASSERT(!nearby.open, "the nearest valve did isolate the leak")
+	far.set_damaged_leak(FALSE)
+	far.handle_leaking()
+	am_settle()
+	take_down_lines()
+
 /datum/unit_test/atmos_m/pipes/shutoff_valve_far_leak/run_gate()
 	var/list/types = list(/obj/machinery/atmospherics/pipe/cap/visible, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/simple/visible, \
 		/obj/machinery/atmospherics/valve, /obj/machinery/atmospherics/pipe/simple/visible, /obj/machinery/atmospherics/pipe/simple/visible, \

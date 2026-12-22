@@ -3,8 +3,8 @@
 
 /datum/autofire_state
 	var/autofire_delay = 0 as num
-	var/autofire_params
-	var/autofire_target
+	var/autofire_params //: text|null
+	var/autofire_target //: num|text|null
 
 CAPABILITIES(/datum/autofire_state)
 	ref_one(nameof(autofire_target), /atom, weak = TRUE)

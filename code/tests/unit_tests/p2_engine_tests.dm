@@ -11,11 +11,11 @@
 	run_gate()
 	test_driver_end()
 
-/datum/unit_test/p2_engine/proc/run_gate()
+/datum/unit_test/p2_engine/proc/run_gate() as null
 	return
 
 /// Delivers `amount` blunt damage as the entry `entry` to `target` and returns what receive_damage() answered.
-/datum/unit_test/p2_engine/proc/deliver(atom/target, entry, amount = 40, armor_flag = null)
+/datum/unit_test/p2_engine/proc/deliver(atom/target, entry as num, amount = 40 as num, armor_flag = null as text) as num
 	var/datum/damage_packet/packet = damage_packet(null, null, null, null, DAMAGE_PACKET_SILENT, 0, 0, armor_flag, entry, 1)
 	packet.add(DAMAGE_BLUNT, amount)
 	. = target.receive_damage(packet)
@@ -113,13 +113,13 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The cable units on `where`'s turf (a refunded stack may merge into the one already there).
-/datum/unit_test/p2_engine/proc/coil_units(atom/where)
+/datum/unit_test/p2_engine/proc/coil_units(atom/where) as num
 	. = 0
 	for(var/obj/item/stack/cable_coil/C in get_turf(where))
 		. += C.amount
 
 /// Wires the frame (the build edge spends five cable units), dismantles it with a crowbar and returns the cable units that came back.
-/datum/unit_test/p2_engine/proc/wire_and_dismantle(obj/p2_frame/F, mob/living/simple_mob/e0_fixture/M)
+/datum/unit_test/p2_engine/proc/wire_and_dismantle(obj/p2_frame/F, mob/living/simple_mob/e0_fixture/M) as num
 	var/obj/item/stack/cable_coil/coil = allocate(/obj/item/stack/cable_coil)
 	var/obj/item/tool/crowbar/crowbar = allocate(/obj/item/tool/crowbar)
 	var/turf/floor = get_turf(F)

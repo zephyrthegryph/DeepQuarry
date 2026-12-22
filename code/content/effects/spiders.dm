@@ -19,7 +19,7 @@ CAPABILITIES(/obj/effect/spider)
 	op("melee_hit", item(/obj/item), hostile(), priority(OP_PRIORITY_DEFAULT - 9), label("Hit"), then(PROC_REF(melee_hit)))
 	op("use_welder", tool(TOOL_WELDER), wait(0), costs(RES_FUEL, 0), then(PROC_REF(welder_used)))
 
-/obj/effect/spider/proc/welder_used(datum/act/op/A)
+/obj/effect/spider/proc/welder_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	var/obj/item/weldingtool/welder = tool.get_welder()
@@ -32,13 +32,13 @@ CAPABILITIES(/obj/effect/spider)
 	return OP_OK
 
 /// Old attack_hand: try to stomp the spiderling.
-/obj/effect/spider/spiderling/proc/interaction_stomp_spiderling(datum/act/op/A)
+/obj/effect/spider/spiderling/proc/interaction_stomp_spiderling(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	user.setClickCooldown(DEFAULT_ATTACK_COOLDOWN)
 	user.do_attack_animation(src)
 	if(prob(20))
 		act_message(user, src, others = span_warning("%U% tries to stomp on %T%, but misses!"))
-		var/list/nearby = oview(2, src)
+		var/list/nearby /*: list(/atom) */ = exterior_oview(2, src)
 		if(length(nearby))
 			walk_to(src, pick(nearby), 2)
 			return OP_OK
@@ -46,10 +46,10 @@ CAPABILITIES(/obj/effect/spider)
 	die()
 	return OP_OK
 
-/obj/effect/spider/proc/die()
+/obj/effect/spider/proc/die() as null
 	consume(src)
 
-/obj/effect/spider/atom_destruction(damage_flag)
+/obj/effect/spider/atom_destruction(damage_flag as num|text)
 	die()
 	return ..()
 
@@ -60,7 +60,7 @@ CAPABILITIES(/obj/effect/spider/stickyweb)
 	rolls(nameof(icon_state), PROC_REF(roll_icon_state))
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/effect/spider/stickyweb/proc/roll_icon_state(datum/roller/R)
+/obj/effect/spider/stickyweb/proc/roll_icon_state(datum/roller/R) as text
 	return R.chance(50) ? "stickyweb2" : icon_state
 
 /obj/effect/spider/stickyweb/CanPass(atom/movable/mover, turf/target)
@@ -93,20 +93,20 @@ CAPABILITIES(/obj/effect/spider/eggcluster)
 /obj/effect/spider/eggcluster/var/tmp/atom/laid_by
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/spider/eggcluster/proc/take_parent_look(atom/parent)
+/obj/effect/spider/eggcluster/proc/take_parent_look(atom/parent) as null
 	get_light_and_color(parent)
 
 /// after_init(): the hatch delay, from the cluster's steps.
-/obj/effect/spider/eggcluster/proc/hatch_delay(datum/act/A)
+/obj/effect/spider/eggcluster/proc/hatch_delay(datum/act/A) as num
 	return egg_hatch_steps() * 2 SECONDS
 
-/obj/effect/spider/eggcluster/proc/hatch_due(datum/act/timer/A)
+/obj/effect/spider/eggcluster/proc/hatch_due(datum/act/timer/A) as null
 	hatch()
 
 // leaves the implant list of the limb it was laid in.
 
 /// Hatches (its growth timer).
-/obj/effect/spider/eggcluster/proc/hatch()
+/obj/effect/spider/eggcluster/proc/hatch() as null
 	if(QDELETED(src))
 		return
 	amount_grown = 100
@@ -168,11 +168,11 @@ TYPE_TABLE(/obj/effect/spider/spiderling/varied, spiderling_grow_as, list(/mob/l
 /obj/effect/spider/spiderling/var/tmp/atom/laid_by
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/spider/spiderling/proc/take_parent_look(atom/parent)
+/obj/effect/spider/spiderling/proc/take_parent_look(atom/parent) as null
 	get_light_and_color(parent)
 
 /// Rolled before init (rolls()): half the spiderlings will grow up.
-/obj/effect/spider/spiderling/proc/roll_grown(datum/roller/R)
+/obj/effect/spider/spiderling/proc/roll_grown(datum/roller/R) as num
 	if(amount_grown != -1 && R.chance(50))
 		return 1
 	return amount_grown
@@ -196,13 +196,13 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 	new /obj/effect/decal/cleanable/spiderling_remains(src.loc)
 	..()
 
-/obj/effect/spider/spiderling/proc/spiderling_step(datum/act/timer/A)
+/obj/effect/spider/spiderling/proc/spiderling_step(datum/act/timer/A) as null
 	if(travelling_in_vent)
 		if(istype(src.loc, /turf))
 			travelling_in_vent = 0
 			rel_clear(src, nameof(entry_vent))
 	else if(entry_vent())
-		if(get_dist(src, entry_vent()) <= 1)
+		if(exterior_dist(src, entry_vent()) <= 1)
 			var/obj/machinery/atmospherics/unary/vent_pump/exit_vent = get_safe_ventcrawl_target(entry_vent())
 			if(!exit_vent)
 				return
@@ -231,15 +231,15 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 	if(amount_grown >= 0 && !istype(loc, /obj/item/glass_jar)) // no growing inside jars
 		set_amount_grown(amount_grown + (rand(0,2)))
 
-/obj/effect/spider/spiderling/proc/vent_crawl_async(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent)
+/obj/effect/spider/spiderling/proc/vent_crawl_async(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent) as null
 	after(src, rand(2 SECONDS,6 SECONDS), PROC_REF(vent_crawl_enter), with = list(entry, exit_vent))
 
-/obj/effect/spider/spiderling/proc/vent_crawl_enter(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent)
+/obj/effect/spider/spiderling/proc/vent_crawl_enter(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent) as null
 	forceMove(exit_vent)
-	var/travel_time = round(get_dist(loc, exit_vent.loc) / 2)
+	var/travel_time = round(exterior_dist(loc, exit_vent.loc) / 2)
 	after(src, travel_time, PROC_REF(vent_crawl_midway), with = list(entry, exit_vent, travel_time), keeps_dead = TRUE)
 
-/obj/effect/spider/spiderling/proc/vent_crawl_midway(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent, travel_time)
+/obj/effect/spider/spiderling/proc/vent_crawl_midway(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent, travel_time as num) as null
 	if(!exit_vent || is_welded(exit_vent))
 		forceMove(entry)
 		rel_clear(src, nameof(entry_vent))
@@ -250,7 +250,7 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 		SSmotiontracker.ping(src,10)
 	after(src, travel_time, PROC_REF(vent_crawl_exit), with = list(entry, exit_vent), keeps_dead = TRUE)
 
-/obj/effect/spider/spiderling/proc/vent_crawl_exit(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent)
+/obj/effect/spider/spiderling/proc/vent_crawl_exit(obj/machinery/atmospherics/unary/vent_pump/entry, obj/machinery/atmospherics/unary/vent_pump/exit_vent) as null
 	if(!exit_vent || is_welded(exit_vent))
 		forceMove(entry)
 		rel_clear(src, nameof(entry_vent))
@@ -261,10 +261,10 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 	if(new_area)
 		new_area.Entered(src)
 
-/obj/effect/spider/spiderling/proc/skitter()
+/obj/effect/spider/spiderling/proc/skitter() as null
 	if(isturf(loc))
 		if(prob(25))
-			var/list/nearby = trange(5, src) - loc
+			var/list/nearby /*: list(/turf) */ = trange(5, src) - loc
 			if(nearby.len)
 				var/target_atom = pick(nearby)
 				walk_to(src, target_atom, 5)
@@ -273,7 +273,7 @@ CAPABILITIES(/obj/effect/spider/spiderling)
 				SSmotiontracker.ping(src,10)
 		else if(amount_grown < 75 && prob(5))
 			//vent crawl!
-			for(var/obj/machinery/atmospherics/unary/vent_pump/v in view(7,src))
+			for(var/obj/machinery/atmospherics/unary/vent_pump/v in exterior_seen(7,src))
 				if(!is_welded(v))
 					rel_set(src, nameof(entry_vent), v)
 					walk_to(src, entry_vent(), 5)
@@ -387,7 +387,7 @@ TYPE_TABLE(/obj/effect/spider/spiderling/varied/space, spiderling_grow_as, list(
 			/mob/living/simple_mob/animal/giant_spider/frost/space, /mob/living/simple_mob/animal/giant_spider/electric/space, /mob/living/simple_mob/animal/giant_spider/lurker/space, \
 			/mob/living/simple_mob/animal/giant_spider/pepper/space, /mob/living/simple_mob/animal/giant_spider/thermic/space, /mob/living/simple_mob/animal/giant_spider/tunneler/space, \
 			/mob/living/simple_mob/animal/giant_spider/webslinger/space))
-/proc/egg_hatch_steps()
+/proc/egg_hatch_steps() as num
 	var/grown = 0
 	. = 0
 	while(grown < 100)

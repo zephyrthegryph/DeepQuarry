@@ -12,7 +12,7 @@
 /obj/item/chainsaw/var/on = FALSE as num
 
 
-/obj/item/chainsaw/proc/turnOff(mob/user as mob)
+/obj/item/chainsaw/proc/turnOff(mob/user as mob) as null
 	if(!on) return
 	to_chat(user, "You switch the gas nozzle on the chainsaw, turning it off.")
 	set_attack_verb(list("bluntly hit", "beat", "knocked"))
@@ -34,18 +34,18 @@ CAPABILITIES(/obj/item/chainsaw)
 	every(2 SECONDS, then(PROC_REF(chainsaw_step)), when = nameof(on))
 	reagents(nameof(max_fuel), starts = list(REAGENT_ID_FUEL = nameof(max_fuel)))
 
-/obj/item/chainsaw/proc/stopped(datum/act/op/A)
+/obj/item/chainsaw/proc/stopped(datum/act/op/A) as num
 	return !on
 
-/obj/item/chainsaw/proc/running(datum/act/op/A)
+/obj/item/chainsaw/proc/running(datum/act/op/A) as num
 	return on
 
-/obj/item/chainsaw/proc/switched_off(datum/act/op/A)
+/obj/item/chainsaw/proc/switched_off(datum/act/op/A) as num
 	turnOff(A.actor)
 	return OP_OK
 
 /// The string pull finished: with no fuel tank at all it will not start.
-/obj/item/chainsaw/proc/started(datum/act/op/A)
+/obj/item/chainsaw/proc/started(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(max_fuel <= 0)
 		to_chat(user, "\The [src] won't start!")
@@ -59,10 +59,10 @@ CAPABILITIES(/obj/item/chainsaw)
 	set_on(TRUE)
 	return OP_OK
 
-/obj/item/chainsaw/proc/string_fumbled(datum/act/op/A)
+/obj/item/chainsaw/proc/string_fumbled(datum/act/op/A) as null
 	to_chat(A.actor, "You fumble with the string.")
 
-/obj/item/chainsaw/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity)
+/obj/item/chainsaw/afterattack(atom/A as mob|obj|turf|area, mob/user as mob, proximity as num)
 	if(!proximity) return
 	..()
 	if(on)
@@ -85,18 +85,18 @@ CAPABILITIES(/obj/item/chainsaw)
 				to_chat(user, span_notice("You shred the plant."))
 				Hyd.die()
 
-/obj/item/chainsaw/proc/refueled(datum/act/op/A)
+/obj/item/chainsaw/proc/refueled(datum/act/op/A) as num
 	var/atom/tank = A.target
 	tank.reagents.trans_to_obj(src, max_fuel)
 	play_sfx(src, SFX_EFFECTS_REFILL)
 	to_chat(A.actor, span_notice("Chainsaw succesfully refueled."))
 	return OP_OK
 
-/obj/item/chainsaw/proc/refuel_abandoned(datum/act/op/A)
+/obj/item/chainsaw/proc/refuel_abandoned(datum/act/op/A) as null
 	to_chat(A.actor, span_notice("Don't move while you're refilling the chainsaw."))
 
 /// Burns fuel every 2 s while running (declared above); off, it sleeps.
-/obj/item/chainsaw/proc/chainsaw_step(datum/act/timer/A)
+/obj/item/chainsaw/proc/chainsaw_step(datum/act/timer/A) as null
 	if(get_fuel() > 0)
 		reagents.remove_reagent(REAGENT_ID_FUEL, 1)
 		play_sfx(src, SFX_WEAPONS_CHAINSAW_TURNOFF, volume = 15)
@@ -104,12 +104,12 @@ CAPABILITIES(/obj/item/chainsaw)
 		visible_message("\The [src] sputters to a stop!")
 		turnOff()
 
-/obj/item/chainsaw/proc/get_fuel()
+/obj/item/chainsaw/proc/get_fuel() as num
 	return reagents.get_reagent_amount(REAGENT_ID_FUEL)
 
 /obj/item/chainsaw/examine(mob/user)
 	. = ..()
-	if(max_fuel && get_dist(user, src) == 0)
+	if(max_fuel && exterior_dist(user, src) == 0)
 		. += span_notice("The [src] feels like it contains roughtly [get_fuel()] units of fuel left.")
 
 /obj/item/chainsaw/draw(datum/look/look)

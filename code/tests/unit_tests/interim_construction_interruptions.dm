@@ -1,5 +1,5 @@
 /// Exercise actual native timed cost and cancellation, then retry the same public operation.
-/datum/unit_test/proc/interim_frame_interruption(drop_cable)
+/datum/unit_test/proc/interim_frame_interruption(drop_cable as num) as null
 	var/stage = "fixture setup"
 	try
 		var/turf/T = test_floor()

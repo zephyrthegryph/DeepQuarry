@@ -52,7 +52,7 @@ CAPABILITIES(/datum/news_panel)
 
 /// /datum/news_panel's window data.
 /datum/news_panel/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = num|text) */ = list()
 	data["channel_name"] = ""
 	data["page"] = 0
 	data["total"] = 0
@@ -73,32 +73,30 @@ CAPABILITIES(/datum/news_panel)
 		data["body"] = "[M.body]"
 	return data
 
-/datum/news_panel/proc/ui_gate(datum/act/op/A)
+/datum/news_panel/proc/ui_gate(datum/act/op/A) as num
 	if(!host || !channel)
 		return FALSE
 	return TRUE
 
-/datum/news_panel/proc/ui_act_next(datum/act/op/A)
+/datum/news_panel/proc/ui_act_next(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!host.current_news_page || !channel.messages || host.current_news_page == channel.messages.len)
 		return TRUE
 	host.set_current_news_page(host.current_news_page + 1)
 	play_sfx(host.loc, SFX_PAGETURN)
-	SStgui.update_uis(src)
 	return TRUE
 
-/datum/news_panel/proc/ui_act_prev(datum/act/op/A)
+/datum/news_panel/proc/ui_act_prev(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(!host.current_news_page || !channel.messages || host.current_news_page <= 1)
 		return TRUE
 	host.set_current_news_page(host.current_news_page - 1)
 	play_sfx(host.loc, SFX_PAGETURN)
-	SStgui.update_uis(src)
 	return TRUE
 
-/mob/new_player/proc/show_latest_news(datum/feed_channel/CHANNEL)
+/mob/new_player/proc/show_latest_news(datum/feed_channel/CHANNEL) as null
 	if(!GLOB.news_data || !GLOB.news_data.station_newspaper())
 		return
 	if(!news_panel_cache)

@@ -35,13 +35,13 @@ CAPABILITIES(/obj/item/batterer)
 	configure(item_sounds(pickup = SFX_ITEMS_PICKUP_DEVICE, drop = SFX_ITEMS_DROP_DEVICE))
 	op("batter", in_hand(), label("Trigger mind batterer"), needs(req(PROC_REF(batter_available))), then(PROC_REF(batter_triggered)))
 
-/obj/item/batterer/proc/batter_available(datum/act/op/A)
+/obj/item/batterer/proc/batter_available(datum/act/op/A) /*returns: path*/
 	return (times_used < max_uses) ? null : MSG(batterer/burnt)
 
-/obj/item/batterer/proc/batter_triggered(datum/act/op/A)
+/obj/item/batterer/proc/batter_triggered(datum/act/op/A) as null
 	var/mob/user = A.actor
-	var/list/affected = list()
-	for(var/mob/living/carbon/human/M in orange(10, user))
+	var/list/affected /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/M in exterior_orange(10, user))
 		affected += M
 		after(src, 0, PROC_REF(mind_batter_effect), with = list(M))
 
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/batterer)
 	if(times_used >= max_uses)
 		set_icon_state("battererburnt")
 
-/obj/item/batterer/proc/mind_batter_effect(mob/living/carbon/human/M)
+/obj/item/batterer/proc/mind_batter_effect(mob/living/carbon/human/M) as null
 	if(!M)
 		return
 	if(prob(50))

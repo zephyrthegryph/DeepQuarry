@@ -9,7 +9,7 @@
 	var/device_type //: path|null
 	var/obj/item/device
 
-/obj/item/rig_module/device/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/device/engage(atom/target, notify_ai as num, mob/user)
 	if(!..() || !device)
 		return 0
 
@@ -122,7 +122,7 @@
 	selectable = 0
 	device_type = /obj/item/paper_bin
 
-/obj/item/rig_module/device/paperdispenser/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/device/paperdispenser/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..() || !device)
 		return 0
@@ -157,7 +157,7 @@ CAPABILITIES(/obj/item/rig_module/device/stamp)
 	owns_one(nameof(spare_stamp), starts = /obj/item/stamp/denied, on_destroy = ON_DESTROY_CONTAINED)
 
 
-/obj/item/rig_module/device/stamp/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/device/stamp/engage(atom/target, notify_ai as num, mob/user)
 	if(!..() || !device)
 		return 0
 

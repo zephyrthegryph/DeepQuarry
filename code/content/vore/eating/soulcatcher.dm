@@ -4,11 +4,11 @@
 	var/tmp/mob/living/owner
 	var/tmp/datum/own_mind
 	var/obj/belly/linked_belly
-	var/tmp/taken_over_name
+	var/tmp/taken_over_name as text|null
 
 	var/setting_flags = (NIF_SC_ALLOW_EARS|NIF_SC_ALLOW_EYES|NIF_SC_BACKUPS|NIF_SC_PROJECTING) as num
 	var/tmp/mob/selected_soul
-	var/tmp/list/brainmobs = list() // ALLOW(instance_list): d: soulgem occupants, edited in place through many paths
+	var/tmp/list/brainmobs = list() /* ALLOW(instance_list): d: soulgem occupants, edited in place through many paths */ //: list(/mob/living/carbon/brain)
 	var/inside_flavor = "A small completely white room with a couch, and a window to what seems to be the outside world. A small sign in the corner says 'Configure Me'." as text
 	var/capture_message = "Your vision fades in a haze of static, before returning.\nAround you, you see...\n" as text
 	var/transit_message = "Your surroundings change to..." as text
@@ -36,32 +36,32 @@ CAPABILITIES(/obj/soulgem)
 /obj/soulgem
 	state_version = 3
 
-/obj/soulgem/state_migrate(list/saved, from_version)
+/obj/soulgem/state_migrate(list/saved, from_version as num)
 	..()
 	if(from_version == 2 && ("linked_belly_handle" in saved))
 		saved["linked_belly"] = saved["linked_belly_handle"]
 		saved -= "linked_belly_handle"
 
 /// A soulgem made inside a mob binds to it (setup()).
-/obj/soulgem/proc/bind_to_owner()
+/obj/soulgem/proc/bind_to_owner() as null
 	if(ismob(loc))
 		rel_set(src, nameof(owner), loc)
 
 /// Saves the linked belly by name, and relinks it to the owner's belly of that name.
 /datum/state_codec/soulgem_belly
 
-/datum/state_codec/soulgem_belly/encode(datum/owner, var_name, value, datum/state_context/ctx)
+/datum/state_codec/soulgem_belly/encode(datum/owner, var_name as text, value, datum/state_context/ctx)
 	var/obj/belly/belly = value
 	return istype(belly) ? belly.name : null
 
-/datum/state_codec/soulgem_belly/decode(datum/owner, var_name, encoded, datum/state_context/ctx)
+/datum/state_codec/soulgem_belly/decode(datum/owner, var_name as text, encoded, datum/state_context/ctx)
 	var/obj/soulgem/gem = owner
 	if(gem.apply_stored_belly(encoded, TRUE))
 		return
 	rel_clear(gem, nameof(gem.linked_belly))
 	gem.owner()?.recalculate_vis()
 
-/obj/soulgem/proc/apply_stored_belly(belly_string, skip_unreg = FALSE)
+/obj/soulgem/proc/apply_stored_belly(belly_string, skip_unreg = FALSE as num) as num
 	for(var/obj/belly in owner().vore_organs)
 		if(belly.name == belly_string)
 			update_linked_belly(belly, TRUE)
@@ -69,7 +69,7 @@ CAPABILITIES(/obj/soulgem)
 	return FALSE
 
 // Allows to transfer the soulgem to the given mob
-/obj/soulgem/proc/transfer_self(mob/target)
+/obj/soulgem/proc/transfer_self(mob/target) as null
 	rel_clear(target, nameof(/mob::soulgem), OWN_DELETE)
 	var/mob/living/old_owner = owner()
 	forceMove(target)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/soulgem)
 // Cleaning up our refs before deletion
 
 // Sends messages to the owner of the soulcatcher
-/obj/soulgem/proc/notify_holder(message)
+/obj/soulgem/proc/notify_holder(message as text) as null
 	message = span_nif(span_bold("[name]") + " displays, \"" + span_notice("[message]") + "\"")
 	to_chat(owner(), message)
 
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/soulgem)
 		to_chat(CS, message)
 
 // Forwards the speech of captured souls
-/obj/soulgem/proc/use_speech(message, mob/living/sender, mob/eyeobj, whisper)
+/obj/soulgem/proc/use_speech(message as text, mob/living/sender, mob/eyeobj, whisper) as null
 	var/sender_name = eyeobj ? eyeobj.name : sender.name
 
 	//AR Projecting
@@ -118,7 +118,7 @@ CAPABILITIES(/obj/soulgem)
 	sender.log_talk("NSAY (SC:[owner().real_name]): [message]", LOG_SAY, color="#ff006f")
 
 // Forwards the emotes of captured souls
-/obj/soulgem/proc/use_emote(message, mob/living/sender, mob/eyeobj, whisper)
+/obj/soulgem/proc/use_emote(message as text, mob/living/sender, mob/eyeobj, whisper) as null
 	var/sender_name = eyeobj ? eyeobj.name : sender.name
 
 	//AR Projecting
@@ -141,7 +141,7 @@ CAPABILITIES(/obj/soulgem)
 	sender.log_message("NME (SC:[owner().real_name]): [message]", LOG_EMOTE, color="#ff006f")
 
 // The capture function which transfers the given mob's mind into the soulcatcher
-/obj/soulgem/proc/catch_mob(mob/M, custom_name)
+/obj/soulgem/proc/catch_mob(mob/M, custom_name as text) as num
 	if(!pref_allowed(M, owner(), PREF_SOUL_CAPTURE) && !isobserver(M)) return // Bypass pref check for observer join
 	if(!M.mind)	return
 	if(isbrain(owner())) return
@@ -196,7 +196,7 @@ CAPABILITIES(/obj/soulgem)
 	return TRUE
 
 // Allows to adjust the interior of the soulcatcher
-/obj/soulgem/proc/adjust_interior(new_flavor)
+/obj/soulgem/proc/adjust_interior(new_flavor as text) as null
 	new_flavor = sanitize(new_flavor, VORE_SC_DESC_MAX, FALSE, TRUE, FALSE)
 	set_inside_flavor(new_flavor)
 	notify_holder("Updating environment...")
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/soulgem)
 		to_chat(CS, span_notice("[transit_message]") + "\n[inside_flavor]")
 
 // Allows to return to the body after being captured by one's own soulcatcher
-/obj/soulgem/proc/return_to_body(datum/mind)
+/obj/soulgem/proc/return_to_body(datum/mind) as null
 	if(own_mind() != mind)
 		to_chat(src, span_warning("You aren't in your own soulcatcher!"))
 		return
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/soulgem)
 	spent(self)
 
 // Sets the custom messages depending on the input
-/obj/soulgem/proc/set_custom_message(message, target)
+/obj/soulgem/proc/set_custom_message(message as text, target as text) as null
 	message = sanitize(message, VORE_SC_MAX, FALSE, TRUE, FALSE)
 	switch(target)
 		if(SC_CAPTURE_MEESAGE)
@@ -238,7 +238,7 @@ CAPABILITIES(/obj/soulgem)
 			set_delete_message(message)
 
 // Allows to rename the soulgem
-/obj/soulgem/proc/rename(new_name)
+/obj/soulgem/proc/rename(new_name as text) as num
 	if(length(new_name) < 3 || length(new_name) > 60)
 		to_chat(owner(), span_warning("Your soulcatcher's name needs to be between 3 and 60 characters long!"))
 		return FALSE
@@ -247,7 +247,7 @@ CAPABILITIES(/obj/soulgem)
 	return TRUE
 
 // Toggles the given flag
-/obj/soulgem/proc/toggle_setting(flag)
+/obj/soulgem/proc/toggle_setting(flag as num) as null
 	set_setting_flags(setting_flags ^ flag)
 	if(flag & SOULGEM_SHOW_VORE_SFX)
 		soulgem_show_vfx()
@@ -264,27 +264,27 @@ CAPABILITIES(/obj/soulgem)
 		owner().recalculate_vis()
 
 // Checks a single flag, or if all combined flags are true
-/obj/soulgem/proc/flag_check(flag, match_all = FALSE)
+/obj/soulgem/proc/flag_check(flag as num, match_all = FALSE as num) as num
 	if(match_all)
 		return (setting_flags & flag) == flag
 	return setting_flags & flag
 
 // Updates the selected soul after an interaction which rleased, deleted or transferred the previous one
-/obj/soulgem/proc/update_selected_soul()
+/obj/soulgem/proc/update_selected_soul() as null
 	if(length(brainmobs) > 1)
 		rel_set(src, nameof(selected_soul), brainmobs[1])
 	else
 		rel_clear(src, nameof(selected_soul))
 
 // Backup toggling
-/obj/soulgem/proc/soulgem_backup()
+/obj/soulgem/proc/soulgem_backup() as null
 	if(flag_check(NIF_SC_BACKUPS))
 		notify_holder("External backups enabled.")
 	else
 		notify_holder("External backups disabled.")
 
 // Deaf toggling
-/obj/soulgem/proc/soulgem_hear()
+/obj/soulgem/proc/soulgem_hear() as null
 	for(var/mob/living/carbon/brain/caught_soul/L in brainmobs)
 		L.ext_deaf = !flag_check(NIF_SC_ALLOW_EARS)
 	if(flag_check(NIF_SC_ALLOW_EARS))
@@ -293,7 +293,7 @@ CAPABILITIES(/obj/soulgem)
 		notify_holder("External sounds disabled.")
 
 // Sight toggling
-/obj/soulgem/proc/soulgem_sight()
+/obj/soulgem/proc/soulgem_sight() as null
 	for(var/mob/living/carbon/brain/caught_soul/L in brainmobs)
 		L.ext_blind = !flag_check(NIF_SC_ALLOW_EYES)
 	if(flag_check(NIF_SC_ALLOW_EYES))
@@ -302,7 +302,7 @@ CAPABILITIES(/obj/soulgem)
 		notify_holder("External vision disabled.")
 
 // Projecting toggling
-/obj/soulgem/proc/soulgem_projecting()
+/obj/soulgem/proc/soulgem_projecting() as null
 	if(flag_check(NIF_SC_PROJECTING))
 		notify_holder("AR projecting enabled.")
 	else
@@ -311,7 +311,7 @@ CAPABILITIES(/obj/soulgem)
 // VORE FX Section
 
 // Updates the vore FX signal links to the new given belly
-/obj/soulgem/proc/update_linked_belly(obj/belly, skip_unreg = FALSE)
+/obj/soulgem/proc/update_linked_belly(obj/belly, skip_unreg = FALSE as num) as null
 	if(!belly && linked_belly())
 		unobserve(linked_belly(), /datum/notice/belly_update_vore_fx, src)
 		rel_clear(src, nameof(linked_belly))
@@ -330,12 +330,12 @@ CAPABILITIES(/obj/soulgem)
 
 // Handles the vore fx updates for the captured souls
 /// Event wrapper: the linked belly refreshed its vore fx.
-/obj/soulgem/proc/on_belly_vore_fx_event(datum/act/notice/N)
+/obj/soulgem/proc/on_belly_vore_fx_event(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/belly_update_vore_fx/event = N
 	soulgem_show_vfx(event.volume)
 
-/obj/soulgem/proc/soulgem_show_vfx(severity = 0)
+/obj/soulgem/proc/soulgem_show_vfx(severity = 0 as num) as null
 	if(linked_belly())
 		for(var/mob/living/L in brainmobs)
 			if(flag_check(SOULGEM_SHOW_VORE_SFX))
@@ -344,7 +344,7 @@ CAPABILITIES(/obj/soulgem)
 				clear_vore_fx(L)
 
 // Function to show the vore fx overlay
-/obj/soulgem/proc/show_vore_fx(mob/living/L, severity = 0)
+/obj/soulgem/proc/show_vore_fx(mob/living/L, severity = 0 as num) as null
 	if(!linked_belly() || !flag_check(SOULGEM_SHOW_VORE_SFX))
 		return
 	if(!istype(L) || L?.active_eye())
@@ -352,14 +352,14 @@ CAPABILITIES(/obj/soulgem)
 	linked_belly().vore_fx(L, severity)
 
 // Function to clear the vore fx overlay
-/obj/soulgem/proc/clear_vore_fx(mob/M)
+/obj/soulgem/proc/clear_vore_fx(mob/M) as null
 	M.clear_fullscreen("belly")
 	M.belly_overlay_window()?.hide() // hide TGUI belly overlay
 	if(M.hud_used && !M.hud_used.hud_shown)
 		M.toggle_hud_vis(TRUE)
 
 // VFX toggling
-/obj/soulgem/proc/soulgem_vfx()
+/obj/soulgem/proc/soulgem_vfx() as null
 	if(flag_check(SOULGEM_SHOW_VORE_SFX))
 		notify_holder("Interior simulation enabled.")
 	else
@@ -368,7 +368,7 @@ CAPABILITIES(/obj/soulgem)
 // Takeover section
 
 // Give control of the body to the current selected soul
-/obj/soulgem/proc/take_control_selected()
+/obj/soulgem/proc/take_control_selected() as null
 	if(!selected_soul()) return
 	take_control(selected_soul())
 	if(owner().mind == own_mind())
@@ -376,7 +376,7 @@ CAPABILITIES(/obj/soulgem)
 		taken_over_name = null
 
 // Give back control of the body to the owner
-/obj/soulgem/proc/take_control_owner()
+/obj/soulgem/proc/take_control_owner() as null
 	var/mob/self = null
 	for(var/mob/mob in brainmobs)
 		if(mob.mind == own_mind())
@@ -388,7 +388,7 @@ CAPABILITIES(/obj/soulgem)
 	rel_clear(src, nameof(own_mind))
 	taken_over_name = null
 
-/obj/soulgem/proc/take_control(mob/M)
+/obj/soulgem/proc/take_control(mob/M) as null
 	if(!pref_allowed(owner(), M, PREF_SOUL_CAPTURE) || !pref_allowed(owner(), M, PREF_SOUL_TAKEOVER)) return
 	if(!pref_allowed(M, owner(), PREF_SOUL_CAPTURE) || !pref_allowed(M, owner(), PREF_SOUL_TAKEOVER)) return
 	if(!own_mind())
@@ -403,18 +403,18 @@ CAPABILITIES(/obj/soulgem)
 	spent(M)
 
 // Funtion to test if the owner's body has been taken over
-/obj/soulgem/proc/is_taken_over()
+/obj/soulgem/proc/is_taken_over() as num
 	return (own_mind() && owner().mind && owner().mind != own_mind())
 
 // Transfer section to transfer captured souls
 
 // Returns nearby,valid transfer locations as a list
-/obj/soulgem/proc/find_transfer_objects()
-	var/list/valid_trasfer_objects = list(
+/obj/soulgem/proc/find_transfer_objects() as /list /*returns: list(/obj/item|/obj/soulgem|null)*/
+	var/list/valid_trasfer_objects /*: list(path) */ = list(
 		/obj/item/sleevemate,
 		/obj/item/mmi
 	)
-	var/list/valid_objects = list()
+	var/list/valid_objects /*: list(/obj/item|/obj/soulgem|null) */ = list()
 	if(isrobot(owner()))
 		var/mob/living/silicon/robot/R = owner()
 		if(istype(R.module_active, /obj/item/sleevemate))
@@ -425,10 +425,10 @@ CAPABILITIES(/obj/soulgem)
 			valid_objects += H.get_left_hand()
 		if(is_type_in_list(H.get_right_hand(), valid_trasfer_objects))
 			valid_objects += H.get_right_hand()
-	for(var/obj/item/I in range(0, get_turf(owner())))
+	for(var/obj/item/I in exterior_range(0, get_turf(owner())))
 		if(is_type_in_list(I, valid_trasfer_objects))
 			valid_objects += I
-	for(var/mob/M in range(1, get_turf(owner())))
+	for(var/mob/M in exterior_range(1, get_turf(owner())))
 		if(M == owner())
 			continue
 		if(!pref_allowed(M, owner(), PREF_SOUL_TRANSFER))
@@ -441,13 +441,13 @@ CAPABILITIES(/obj/soulgem)
 	return valid_objects
 
 // Transfer the selected soul to either a valid object or another soulcatcher
-/obj/soulgem/proc/transfer_selected()
+/obj/soulgem/proc/transfer_selected() as null
 	return soulgem_selected_stage()
 
-/obj/soulgem/proc/soulgem_selected_stage(obj/selected_target, prompted = FALSE)
+/obj/soulgem/proc/soulgem_selected_stage(obj/selected_target, prompted = FALSE as num) as null
 	if(!selected_soul()) return
 	if(!pref_allowed(selected_soul(), owner(), PREF_SOUL_TRANSFER)) return
-	var/list/valid_objects = find_transfer_objects()
+	var/list/valid_objects /*: list(/obj/item|/obj/soulgem|null) */ = find_transfer_objects()
 	if(!valid_objects || !valid_objects.len)
 		return
 	if(!prompted)
@@ -459,7 +459,7 @@ CAPABILITIES(/obj/soulgem)
 	transfer_mob_selector(selected_soul(), target)
 
 // Transfer selector proc
-/obj/soulgem/proc/transfer_mob_selector(mob/M, obj/target)
+/obj/soulgem/proc/transfer_mob_selector(mob/M, obj/target) as null
 	if(!M || !target) return
 	if(istype(target, /obj/soulgem))
 		transfer_mob_soulcatcher(M, target)
@@ -467,7 +467,7 @@ CAPABILITIES(/obj/soulgem)
 	transfer_mob(M, target)
 
 // Transfers a captured soul to a valid object (sleevemate, mmi)
-/obj/soulgem/proc/transfer_mob(mob/M, obj/target)
+/obj/soulgem/proc/transfer_mob(mob/M, obj/target) as null
 	if(is_taken_over()) return
 	if(!M || !target) return
 	if(istype(target, /obj/item/sleevemate))
@@ -494,10 +494,10 @@ CAPABILITIES(/obj/soulgem)
 	consumed(M, src)
 
 // Transfers a captured soul to another soulcatcher
-/obj/soulgem/proc/transfer_mob_soulcatcher(mob/living/carbon/brain/caught_soul/vore/M, obj/soulgem/gem)
+/obj/soulgem/proc/transfer_mob_soulcatcher(mob/living/carbon/brain/caught_soul/vore/M, obj/soulgem/gem) as null
 	return soulgem_transfer_stage(M, gem)
 
-/obj/soulgem/proc/soulgem_transfer_stage(mob/living/carbon/brain/caught_soul/vore/M, obj/soulgem/gem, response, prompted = FALSE)
+/obj/soulgem/proc/soulgem_transfer_stage(mob/living/carbon/brain/caught_soul/vore/M, obj/soulgem/gem, response, prompted = FALSE as num) as null
 	if(is_taken_over()) return
 	if(!istype(M) || !gem) return
 	if(!gem.owner()) return
@@ -525,20 +525,20 @@ CAPABILITIES(/obj/soulgem)
 // Release section
 
 // Release the selected soul as a ghost
-/obj/soulgem/proc/release_selected()
+/obj/soulgem/proc/release_selected() as null
 	if(!selected_soul()) return
 	if(release_mob(selected_soul()))
 		update_selected_soul()
 
 // Release all captured souls as ghosts
-/obj/soulgem/proc/release_mobs()
+/obj/soulgem/proc/release_mobs() as null
 	rel_clear(src, nameof(selected_soul))
 	if(!length(brainmobs)) return
 	for(var/mob/M in brainmobs)
 		release_mob(M)
 
 // Proc to release the soul as ghost, returns TRUE on success
-/obj/soulgem/proc/release_mob(mob/M)
+/obj/soulgem/proc/release_mob(mob/M) as num
 	if(is_taken_over()) return FALSE
 	to_chat(M, span_notice("[release_message]"))
 	own_take_member(src, nameof(brainmobs), M)
@@ -549,22 +549,22 @@ CAPABILITIES(/obj/soulgem)
 // Delete section to delete captured souls from the soulcatcher
 
 // Delete the selected mob
-/obj/soulgem/proc/delete_selected()
+/obj/soulgem/proc/delete_selected() as null
 	if(!selected_soul()) return
 	if(delete_mob(selected_soul()))
 		update_selected_soul()
 
 // Delete all captured mobs
-/obj/soulgem/proc/erase_mobs()
+/obj/soulgem/proc/erase_mobs() as null
 	if(!length(brainmobs)) return
 	for(var/mob/M in brainmobs)
 		delete_mob(M)
 
 // The function handling the actual delete, returns TRUE on success
-/obj/soulgem/proc/delete_mob(mob/M)
+/obj/soulgem/proc/delete_mob(mob/M) as num
 	return soulgem_delete_stage(M)
 
-/obj/soulgem/proc/soulgem_delete_stage(mob/M, response, prompted = FALSE)
+/obj/soulgem/proc/soulgem_delete_stage(mob/M, response, prompted = FALSE as num) as num
 	if(is_taken_over()) return FALSE
 	if(!pref_allowed(M, owner(), PREF_SOUL_DELETE))
 		return release_mob(M)
@@ -600,33 +600,33 @@ CAPABILITIES(/obj/soulgem)
 /obj/soulgem/proc/owner() as /mob/living
 	return owner
 
-/obj/soulgem/proc/soulgem_selected_answered(datum/act/request/A)
+/obj/soulgem/proc/soulgem_selected_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = soulgem_selected_apply(A)
 	SStgui.update_uis(src)
 
-/obj/soulgem/proc/soulgem_selected_apply(datum/act/request/A)
-	var/datum/prompt/choice/soulgem_consent/ask = A.answer
+/obj/soulgem/proc/soulgem_selected_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return soulgem_selected_stage(ask.value, TRUE)
 
-/obj/soulgem/proc/soulgem_transfer_answered(datum/act/request/A)
+/obj/soulgem/proc/soulgem_transfer_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = soulgem_transfer_apply(A)
 	SStgui.update_uis(src)
 
-/obj/soulgem/proc/soulgem_transfer_apply(datum/act/request/A)
+/obj/soulgem/proc/soulgem_transfer_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/soulgem_consent/ask = A.answer
 	return soulgem_transfer_stage(ask.soulgem_mob, ask.soulgem_destination, ask.value, TRUE)
 
-/obj/soulgem/proc/soulgem_delete_answered(datum/act/request/A)
+/obj/soulgem/proc/soulgem_delete_answered(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	. = soulgem_delete_apply(A)
 	SStgui.update_uis(src)
 
-/obj/soulgem/proc/soulgem_delete_apply(datum/act/request/A)
+/obj/soulgem/proc/soulgem_delete_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/soulgem_consent/ask = A.answer
 	return soulgem_delete_stage(ask.soulgem_mob, ask.value, TRUE)
 

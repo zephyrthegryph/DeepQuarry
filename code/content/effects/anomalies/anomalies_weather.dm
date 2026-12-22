@@ -22,8 +22,9 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 	owns_one(nameof(selected_weather), /datum/anomalous_weather, starts = PROC_REF(make_weather))
 	ref_many(nameof(affected_turfs))
 
-/obj/effect/anomaly/weather/proc/prepare_weather_footprint()
-	LAZYADD(affected_areas, impact_area())
+/obj/effect/anomaly/weather/proc/prepare_weather_footprint() as null
+	var/area/weather_area = impact_area()
+	LAZYADD(affected_areas, weather_area)
 
 	set_telegraph_delay(lifespan / telegraph_percent) // the weather starts once telegraphed (after_init())
 
@@ -45,13 +46,13 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 
 	apply_wibbly_filters(src)
 
-/obj/effect/anomaly/weather/proc/add_turfs(list/turf/to_add)
+/obj/effect/anomaly/weather/proc/add_turfs(list/turf/to_add) as null
 	for(var/turf/turf in to_add)
 		if(isspace(turf))
 			continue
 		rel_add(src, nameof(affected_turfs), turf)
 
-/obj/effect/anomaly/weather/proc/find_adjacent_impacted_area(check_dir)
+/obj/effect/anomaly/weather/proc/find_adjacent_impacted_area(check_dir as num) as /atom
 	var/limit = 10
 	var/turf/next_turf = get_step(src, check_dir)
 	while(next_turf.loc == impact_area() && limit > 0)
@@ -71,7 +72,7 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 	if(consume(src))
 		new /obj/effect/effect/smoke/bad/burntfood(smoke_location) // OOoooOooh spooky cloud... Doesn't do ANYTHING
 
-/obj/effect/anomaly/weather/anomalyEffect(seconds_per_tick)
+/obj/effect/anomaly/weather/anomalyEffect(seconds_per_tick as num)
 	..()
 	if(!is_raining)
 		return
@@ -93,10 +94,10 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 /// How long after init the telegraphed weather starts (after_init()).
 /obj/effect/anomaly/weather/var/telegraph_delay = 0 as num
 
-/obj/effect/anomaly/weather/proc/start_weather_after_init(datum/act/A)
+/obj/effect/anomaly/weather/proc/start_weather_after_init(datum/act/A) as null
 	start_weather()
 
-/obj/effect/anomaly/weather/proc/start_weather()
+/obj/effect/anomaly/weather/proc/start_weather() as null
 	if(QDELETED(src))
 		return
 
@@ -108,7 +109,7 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 	for(var/turf/area_turf in affected_turfs)
 		selected_weather.apply_to_turf(area_turf)
 
-/obj/effect/anomaly/weather/proc/clear_weather()
+/obj/effect/anomaly/weather/proc/clear_weather() as null
 	if(!is_raining)
 		return
 
@@ -123,11 +124,11 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 			selected_weather.hear_sounds(mob, FALSE)
 
 // clears the weather it caused.
-/obj/effect/anomaly/weather/on_destroy(force)
+/obj/effect/anomaly/weather/on_destroy(force as num)
 	clear_weather()
 	..()
 
-/obj/effect/anomaly/weather/proc/update_reagent(reagent)
+/obj/effect/anomaly/weather/proc/update_reagent(reagent as text) as null
 	selected_weather.update_reagent(reagent)
 
 /obj/effect/anomaly/weather/anomalyPulse()
@@ -189,8 +190,8 @@ CAPABILITIES(/obj/effect/anomaly/weather)
 	selected_weather_type = /datum/anomalous_weather/hail
 
 /// The weather (owns_one(starts =)): the type set in selected_weather_type, else any.
-/obj/effect/anomaly/weather/proc/make_weather(current)
+/obj/effect/anomaly/weather/proc/make_weather(current /*: /datum|path|null */) as /datum
 	if(isdatum(current))
 		return current
-	var/weather_path = ispath(selected_weather_type) ? selected_weather_type : pick(subtypesof(/datum/anomalous_weather))
+	var/weather_path /*: path /datum/anomalous_weather */ = ispath(selected_weather_type) ? selected_weather_type : pick(subtypesof(/datum/anomalous_weather))
 	return new weather_path

@@ -9,9 +9,9 @@
 	var/heal_burn = 0 as num
 	var/apply_sounds as text|null
 
-	var/upgrade_to	// The type path this stack can be upgraded to.
+	var/upgrade_to /* The type path this stack can be upgraded to. */ //: path|null
 
-/obj/item/stack/medical/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(!iscarbon(M))
 		balloon_alert(user, "\the [src] cannot be applied to [M]!")
 		return ITEM_INTERACT_FAILURE
@@ -73,22 +73,22 @@
 // ---- Timed wound treatment: one wound per timed action, in order.
 
 /// Whether this stack still has work to do on wound W.
-/obj/item/stack/medical/proc/wound_needs_treatment(datum/affliction/wound/W)
+/obj/item/stack/medical/proc/wound_needs_treatment(datum/affliction/wound/W) as num
 	return !W.internal && !W.bandaged
 
 /// Whether the stack stops after `amount` wounds.
-/obj/item/stack/medical/proc/wound_limited_by_amount()
+/obj/item/stack/medical/proc/wound_limited_by_amount() as num
 	return TRUE
 
-/obj/item/stack/medical/proc/wound_treat_delay(datum/affliction/wound/W)
+/obj/item/stack/medical/proc/wound_treat_delay(datum/affliction/wound/W) as num
 	return W.damage / 5
 
 /// Whether the limb has nothing left for this stack to do (someone else may finish the job during the wait).
-/obj/item/stack/medical/proc/wound_fully_treated(obj/item/organ/external/affecting)
+/obj/item/stack/medical/proc/wound_fully_treated(obj/item/organ/external/affecting) as num
 	return affecting.is_bandaged()
 
 /// Treats W; returns the new count of stack units used.
-/obj/item/stack/medical/proc/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/proc/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num) as num
 	W.receive_tagged_treatment(TREAT_WOUND_PACKING, 1)
 	playsound(src, apply_sounds, 25)
 	return used + 1
@@ -102,32 +102,32 @@ CAPABILITIES(/obj/item/stack/medical)
 		on_interrupt(PROC_REF(wound_interrupted)), then(PROC_REF(wound_finished)))
 
 /// The index of the first wound at or after `start` that this stack still has work on, or 0.
-/obj/item/stack/medical/proc/wound_find(list/wounds, start)
+/obj/item/stack/medical/proc/wound_find(list/wounds, start) as num
 	for(var/index in start to length(wounds))
 		var/datum/affliction/wound/candidate = wounds[index]
 		if(!QDELETED(candidate) && wound_needs_treatment(candidate))
 			return index
 	return 0
 
-/obj/item/stack/medical/proc/wound_next_index(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_next_index(datum/act/op/A) as num
 	var/list/cursor = A.arg("cursor")
 	return wound_find(A.arg("wounds"), cursor[1])
 
 /// Starts treating the limb: the wait is the stack's op, a lap per wound (nothing to treat ends at once).
-/obj/item/stack/medical/proc/wound_treat_start(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting)
-	var/list/wounds = affecting.get_wounds().Copy()
+/obj/item/stack/medical/proc/wound_treat_start(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting) as null
+	var/list/wounds /*: list(/datum/affliction/wound) */ = affecting.get_wounds().Copy()
 	if(!wound_find(wounds, 1))
 		wound_treat_finish(H, user, affecting, 0)
 		return
 	perform_op(user, src, "treat_wounds", src, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("patient" = H, "limb" = affecting, "wounds" = wounds, "cursor" = list(1)))
 
 /// Null-or-reason requirement callback: null allows, a reason refuses.
-/obj/item/stack/medical/proc/wound_work_left(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_work_left(datum/act/op/A) /*returns: path*/
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	return (!QDELETED(affecting) && !read_once(wound_fully_treated(affecting))) ? null : MSG(req_failed)
 
 /// A lap takes as long as the wound is bad.
-/obj/item/stack/medical/proc/wound_lap_time(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_lap_time(datum/act/op/A) as num
 	var/index = wound_next_index(A)
 	if(!index)
 		return 1 TICK
@@ -135,13 +135,13 @@ CAPABILITIES(/obj/item/stack/medical)
 	return max(1 TICK, wound_treat_delay(wounds[index]))
 
 /// Another lap follows while a wound is left and the stack has a unit for it.
-/obj/item/stack/medical/proc/wound_more(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_more(datum/act/op/A) as num
 	if(wound_limited_by_amount() && A.laps() >= amount)
 		return FALSE
 	return wound_next_index(A) > 0
 
 /// One wound treated.
-/obj/item/stack/medical/proc/wound_lap_done(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_lap_done(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	var/list/wounds = A.arg("wounds")
@@ -152,7 +152,7 @@ CAPABILITIES(/obj/item/stack/medical)
 	apply_wound_treatment(wounds[index], H, A.actor, affecting, A.laps() - 1)
 	cursor[1] = index + 1
 
-/obj/item/stack/medical/proc/wound_interrupted(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_interrupted(datum/act/op/A) as null
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/obj/item/organ/external/affecting = A.arg("limb")
 	if(!QDELETED(affecting) && wound_fully_treated(affecting))
@@ -161,11 +161,11 @@ CAPABILITIES(/obj/item/stack/medical)
 		balloon_alert(A.actor, "stand still to bandage wounds.")
 	wound_treat_finish(H, A.actor, affecting, A.laps())
 
-/obj/item/stack/medical/proc/wound_finished(datum/act/op/A)
+/obj/item/stack/medical/proc/wound_finished(datum/act/op/A) as num
 	wound_treat_finish(A.arg("patient"), A.actor, A.arg("limb"), A.laps())
 	return OP_OK
 
-/obj/item/stack/medical/proc/wound_treat_finish(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/proc/wound_treat_finish(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num) as null
 	if(!affecting)
 		return
 	affecting.update_damages()
@@ -179,7 +179,7 @@ CAPABILITIES(/obj/item/stack/medical)
 /obj/item/stack/medical/crude_pack/wound_treat_delay(datum/affliction/wound/W)
 	return W.damage / 3
 
-/obj/item/stack/medical/crude_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/crude_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num)
 	if (W.current_stage <= W.max_bleeding_stage)
 		user.balloon_alert_visible("\the [user] bandages \a [W.desc] on [H]'s [affecting.name].", \
 									"you bandage \a [W.desc] on [H]'s [affecting.name]." )
@@ -188,7 +188,7 @@ CAPABILITIES(/obj/item/stack/medical)
 									"you place a bandage over \a [W.desc] on [H]'s [affecting.name]." )
 	return ..()
 
-/obj/item/stack/medical/bruise_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/bruise_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num)
 	if (W.current_stage <= W.max_bleeding_stage)
 		user.balloon_alert_visible("\the [user] bandages \a [W.desc] on [H]'s [affecting.name].", \
 									"bandaged \a [W.desc] on [H]'s [affecting.name]." )
@@ -206,7 +206,7 @@ CAPABILITIES(/obj/item/stack/medical)
 /obj/item/stack/medical/advanced/bruise_pack/wound_fully_treated(obj/item/organ/external/affecting)
 	return affecting.is_bandaged() && affecting.is_disinfected()
 
-/obj/item/stack/medical/advanced/bruise_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/advanced/bruise_pack/apply_wound_treatment(datum/affliction/wound/W, mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num)
 	if (W.current_stage <= W.max_bleeding_stage)
 		user.balloon_alert_visible("\the [user] cleans \a [W.desc] on [H]'s [affecting.name] and seals the edges with bioglue.", \
 									"cleaning and sealing \a [W.desc] on [H]'s [affecting.name]." )
@@ -223,12 +223,12 @@ CAPABILITIES(/obj/item/stack/medical)
 	return used + 1
 
 /// The kit's tissue repair lands once for the whole pass, not once per wound.
-/obj/item/stack/medical/advanced/bruise_pack/wound_treat_finish(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used)
+/obj/item/stack/medical/advanced/bruise_pack/wound_treat_finish(mob/living/carbon/human/H, mob/living/user, obj/item/organ/external/affecting, used as num)
 	if(used && affecting && H)
 		H.mend(TREAT_TISSUE_REPAIR, heal_brute, affecting.organ_tag)
 	return ..()
 
-/obj/item/stack/medical/proc/upgrade_stack(upgrade_amount)
+/obj/item/stack/medical/proc/upgrade_stack(upgrade_amount as num) /*returns: num|/obj/item/stack/medical*/
 	. = FALSE
 
 	var/turf/T = get_turf(src)
@@ -249,7 +249,7 @@ CAPABILITIES(/obj/item/stack/medical)
 
 	upgrade_to = /obj/item/stack/medical/bruise_pack
 
-/obj/item/stack/medical/crude_pack/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/crude_pack/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -283,7 +283,7 @@ CAPABILITIES(/obj/item/stack/medical)
 CAPABILITIES(/obj/item/stack/medical/bruise_pack)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_GLOVES, pickup = SFX_ITEMS_PICKUP_GLOVES))
 
-/obj/item/stack/medical/bruise_pack/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/bruise_pack/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -314,7 +314,7 @@ CAPABILITIES(/obj/item/stack/medical/bruise_pack)
 	no_variants = FALSE
 	apply_sounds = SFX_EFFECTS_OINTMENT
 
-/obj/item/stack/medical/ointment/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/ointment/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -339,7 +339,7 @@ CAPABILITIES(/obj/item/stack/medical/ointment)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HERB, pickup = SFX_ITEMS_PICKUP_HERB))
 	op("salve", ai(), takes("patient", "limb"), wait(1 SECOND, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), on_interrupt(PROC_REF(salve_failed)), then(PROC_REF(salve_done)))
 
-/obj/item/stack/medical/ointment/proc/salve_done(datum/act/op/A)
+/obj/item/stack/medical/ointment/proc/salve_done(datum/act/op/A) as num
 	var/mob/living/M = A.arg("patient")
 	var/mob/living/user = A.actor
 	var/obj/item/organ/external/affecting = A.arg("limb")
@@ -355,7 +355,7 @@ CAPABILITIES(/obj/item/stack/medical/ointment)
 	playsound(src, apply_sounds, 25)
 	return OP_OK
 
-/obj/item/stack/medical/ointment/proc/salve_failed(datum/act/op/A)
+/obj/item/stack/medical/ointment/proc/salve_failed(datum/act/op/A) as null
 	A.actor.balloon_alert(A.actor, "stand still to salve wounds.")
 
 /obj/item/stack/medical/ointment/simple
@@ -372,7 +372,7 @@ CAPABILITIES(/obj/item/stack/medical/ointment)
 	heal_brute = 7
 	apply_sounds = SFX_EFFECTS_RIP_MIX_2
 
-/obj/item/stack/medical/advanced/bruise_pack/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/advanced/bruise_pack/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -402,7 +402,7 @@ CAPABILITIES(/obj/item/stack/medical/ointment)
 	heal_burn = 7
 	apply_sounds = SFX_EFFECTS_OINTMENT
 
-/obj/item/stack/medical/advanced/ointment/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/advanced/ointment/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -427,7 +427,7 @@ CAPABILITIES(/obj/item/stack/medical/ointment)
 CAPABILITIES(/obj/item/stack/medical/advanced/ointment)
 	op("salve", ai(), takes("patient", "limb"), wait(1 SECOND, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), on_interrupt(PROC_REF(salve_failed)), then(PROC_REF(salve_done)))
 
-/obj/item/stack/medical/advanced/ointment/proc/salve_done(datum/act/op/A)
+/obj/item/stack/medical/advanced/ointment/proc/salve_done(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.arg("patient")
 	var/mob/living/M = H
 	var/mob/living/user = A.actor
@@ -445,7 +445,7 @@ CAPABILITIES(/obj/item/stack/medical/advanced/ointment)
 	playsound(src, apply_sounds, 25)
 	return OP_OK
 
-/obj/item/stack/medical/advanced/ointment/proc/salve_failed(datum/act/op/A)
+/obj/item/stack/medical/advanced/ointment/proc/salve_failed(datum/act/op/A) as null
 	A.actor.balloon_alert(A.actor, "stand still to salve wounds.")
 
 /obj/item/stack/medical/splint
@@ -460,7 +460,7 @@ CAPABILITIES(/obj/item/stack/medical/advanced/ointment)
 TYPE_TABLE_DECLARE(/obj/item/stack/medical/splint, splint_organs, list(BP_HEAD, BP_L_HAND, BP_R_HAND, BP_L_ARM, BP_R_ARM, BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_GROIN, BP_TORSO))
 
 
-/obj/item/stack/medical/splint/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/splint/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 
@@ -489,7 +489,7 @@ CAPABILITIES(/obj/item/stack/medical/splint)
 	configure(item_sounds(drop = SFX_ITEMS_DROP_HAT, pickup = SFX_ITEMS_PICKUP_HAT))
 	op("splint", ai(), takes("patient", "limb"), wait(5 SECONDS, keeps = HELD | TARGET_PRESENT | ALIVE | STAY), then(PROC_REF(splint_done)))
 
-/obj/item/stack/medical/splint/proc/splint_done(datum/act/op/A)
+/obj/item/stack/medical/splint/proc/splint_done(datum/act/op/A) as num
 	var/mob/living/M = A.arg("patient")
 	var/mob/living/user = A.actor
 	var/obj/item/organ/external/affecting = A.arg("limb")
@@ -564,7 +564,7 @@ TYPE_TABLE(/obj/item/stack/medical/splint/ghetto, splint_organs, list(BP_L_ARM, 
 	amount = 5
 	max_amount = 5
 
-/obj/item/stack/medical/advanced/clotting/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/stack/medical/advanced/clotting/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(..() == ITEM_INTERACT_FAILURE)
 		return ITEM_INTERACT_FAILURE
 

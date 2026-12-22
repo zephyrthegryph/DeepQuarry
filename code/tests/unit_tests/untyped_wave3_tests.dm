@@ -88,7 +88,7 @@
 	TEST_ASSERT_NULL(SSkernel_jobs.next_job, "a deleted job is no longer where the pass starts")
 	qdel(Q)
 
-/obj/item/pen/proc/untyped3_job_step(datum/kernel_job/J)
+/obj/item/pen/proc/untyped3_job_step(datum/kernel_job/J) as num
 	return STEP_DONE
 
 /datum/unit_test/untyped3_immunity_stats
@@ -105,14 +105,14 @@
 	TEST_ASSERT(found > 0, "the stat definitions have immunity companions")
 
 // The bodies master had before the wave, verbatim: the current helpers must answer exactly as they did over a sweep of inputs.
-/proc/untyped3_master_sanitize_integer(number, min=0, max=1, default=0)
+/proc/untyped3_master_sanitize_integer(number as num, min=0 as num, max=1 as num, default=0 as num) as num
 	if(isnum(number))
 		number = round(number)
 		if(min <= number && number <= max)
 			return number
 	return default
 
-/proc/untyped3_master_sanitize_float(number, min=0, max=1, accuracy=1, default=0)
+/proc/untyped3_master_sanitize_float(number as num, min=0 as num, max=1 as num, accuracy=1 as num, default=0 as num) as num
 	if(isnum(number))
 		number = round(number, accuracy)
 		if(round(min, accuracy) <= number && number <= round(max, accuracy))

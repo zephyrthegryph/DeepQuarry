@@ -1,9 +1,9 @@
 // Get mail goodies
-/datum/job/proc/get_mail_goodies(mob/recipient)
+/datum/job/proc/get_mail_goodies(mob/recipient) as /list /*returns: list(path|text = num)*/
 	return mail_goodies
 
 // Get mail colour
-/datum/job/proc/get_mail_color(mob/recipient)
+/datum/job/proc/get_mail_color(mob/recipient) as text
 	return mail_color
 
 // Assistant

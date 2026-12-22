@@ -23,5 +23,5 @@
 		to_chat(user, "You can not rub [target]'s belly.")
 	return
 
-/datum/decl/emote/visible/bellyrub/get_emote_message_3p(atom/user, atom/target, extra_params)
+/datum/decl/emote/visible/bellyrub/get_emote_message_3p(atom/user, atom/target, extra_params /*: text */)
 	return

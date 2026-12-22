@@ -5,7 +5,7 @@
 	var/datum/relation_definition/slot/def = path_slot_of(src, inside)
 	return def?.at
 
-/atom/space_ledger_slot(slot_id)
+/atom/space_ledger_slot(slot_id as text)
 	for(var/datum/relation_definition/slot/def as anything in slot_defs_for(src))
 		if(def.slot_id == slot_id)
 			return TRUE
@@ -14,7 +14,7 @@
 /atom/space_transfer_refusal(atom/movable/thing, mob/actor)
 	return own_transfer_refusal(src, thing, null, actor)
 
-/atom/space_bring_in(var_name, atom/movable/thing, mob/actor)
+/atom/space_bring_in(var_name as text, atom/movable/thing, mob/actor)
 	return own_bring_in(src, var_name, thing, null, actor, TRUE, null, FALSE)
 
 /obj/item/space_receive(atom/movable/thing, mob/actor)

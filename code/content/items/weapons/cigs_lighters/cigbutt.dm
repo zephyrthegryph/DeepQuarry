@@ -13,7 +13,7 @@ CAPABILITIES(/obj/item/trash/cigbutt)
 	rolls(nameof(transform), PROC_REF(roll_transform))
 
 /// Rolled before init (rolls()): a butt lies at any angle.
-/obj/item/trash/cigbutt/proc/roll_transform(datum/roller/R)
+/obj/item/trash/cigbutt/proc/roll_transform(datum/roller/R) as /matrix
 	return turn(transform, R.number(0, 360))
 
 /obj/item/trash/cigbutt/cigarbutt

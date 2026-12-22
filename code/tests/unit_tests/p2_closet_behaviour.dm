@@ -15,17 +15,17 @@
 // ---------------------------------------------------------------------------------------------------------------------
 
 /// The door is open.
-/proc/p2cl_opened(obj/structure/closet/C)
+/proc/p2cl_opened(obj/structure/closet/C) as num
 	return !!C.opened
 
 /// The lock is locked (a plain closet has none).
-/proc/p2cl_locked(obj/structure/closet/C)
+/proc/p2cl_locked(obj/structure/closet/C) as num
 	if(istype(C, /obj/structure/closet/secure_closet) || istype(C, /obj/structure/closet/crate/secure))
 		return !!lock_locked(C)
 	return FALSE
 
 /// The lock is broken for good (an emag, a blade, a break-out).
-/proc/p2cl_broken(obj/structure/closet/C)
+/proc/p2cl_broken(obj/structure/closet/C) as num
 	if(istype(C, /obj/structure/closet/secure_closet))
 		var/obj/structure/closet/secure_closet/S = C
 		return !!S.broken
@@ -35,86 +35,86 @@
 	return FALSE
 
 /// The closet is sealed (welded, or screwed down for a coffin).
-/proc/p2cl_sealed(obj/structure/closet/C)
+/proc/p2cl_sealed(obj/structure/closet/C) as num
 	return !!is_welded(C)
 
 /// Seals or unseals the closet the way a construct's spell or a test fixture would (no tool).
-/proc/p2cl_set_sealed(obj/structure/closet/C, on)
+/proc/p2cl_set_sealed(obj/structure/closet/C, on as num) as null
 	set_welded(C, !!on)
 
 /// Locks or unlocks the closet with no card (a fixture, or a mapper's starting state).
-/proc/p2cl_set_locked(obj/structure/closet/C, on)
+/proc/p2cl_set_locked(obj/structure/closet/C, on as num) as null
 	C.force_lock(!!on)
 
 /// What the closet holds.
-/proc/p2cl_contents(obj/structure/closet/C)
+/proc/p2cl_contents(obj/structure/closet/C) as /list
 	return C.slot_contents()
 
 /// The crate has been rigged with a cable.
-/proc/p2cl_rigged(obj/structure/closet/crate/C)
+/proc/p2cl_rigged(obj/structure/closet/crate/C) as num
 	return !!C.rigged
 
 /// The crate's anti-tamper setting.
-/proc/p2cl_set_tamper_proof(obj/structure/closet/crate/secure/C, level)
+/proc/p2cl_set_tamper_proof(obj/structure/closet/crate/secure/C, level as num) as null
 	C.tamper_proof = level
 
 /// How many cells the closet's grid has in all.
-/proc/p2cl_capacity(obj/structure/closet/C)
+/proc/p2cl_capacity(obj/structure/closet/C) as num
 	return C.grid_w * C.grid_h
 
 /// Cuts the closet's grid to `w` x `h` cells (a fixture tuning a type, not a player input).
-/proc/p2cl_set_capacity(obj/structure/closet/C, w, h)
+/proc/p2cl_set_capacity(obj/structure/closet/C, w as num, h as num) as null
 	C.set_grid_w(w)
 	C.set_grid_h(h)
 
 /// The shown icon state of the closet (what a player sees: the lock and the weld).
-/proc/p2cl_icon(obj/structure/closet/C)
+/proc/p2cl_icon(obj/structure/closet/C) as text
 	// The closet's picture is drawn at the refresh at the end of the frame: flush it, then read what it shows.
 	refresh_flush()
 	return C.icon_state
 
 /// A person inside pushes on the door (a move key): the closet's relaymove.
-/proc/p2cl_push(obj/structure/closet/C, mob/living/user)
+/proc/p2cl_push(obj/structure/closet/C, mob/living/user) as null
 	C.relaymove(user, NORTH)
 
 /// The person presses Resist.
-/proc/p2cl_resist(mob/living/user)
+/proc/p2cl_resist(mob/living/user) as null
 	STATE_SET(user, cooldowns, next_click, 0)
 	STATE_SET(user, cooldowns, resist_cooldown, 0)
 	user.resist()
 
 /// The registered owner of a personal locker.
-/proc/p2cl_owner_name(obj/structure/closet/secure_closet/personal/C)
+/proc/p2cl_owner_name(obj/structure/closet/secure_closet/personal/C) as text
 	return C.registered_name
 
 /// The person uses the Reset Lock verb of a personal locker.
-/proc/p2cl_personal_reset(obj/structure/closet/secure_closet/personal/C, mob/living/user)
+/proc/p2cl_personal_reset(obj/structure/closet/secure_closet/personal/C, mob/living/user) as null
 	test_menu(user, C, "reset_lock")
 
 /// A shot lands on the closet: a projectile of `damage` brute, through the hit entry point.
-/proc/p2cl_shoot(obj/structure/closet/C, damage)
+/proc/p2cl_shoot(obj/structure/closet/C, damage as num) as null
 	var/obj/item/projectile/bullet/P = new(null)
 	P.damage = damage
 	C.bullet_act(P)
 	qdel(P)
 
 /// The person uses the Devour Occupants verb of the closet they are in.
-/proc/p2cl_devour(obj/structure/closet/C, mob/living/user)
+/proc/p2cl_devour(obj/structure/closet/C, mob/living/user) as null
 	test_menu(user, C, "devour")
 
 /// The person has a question open (a prompt a verb asked them).
-/proc/p2cl_has_question(mob/user)
+/proc/p2cl_has_question(mob/user) as num
 	if(SSrequests.open_for(user))
 		return TRUE
 	return FALSE
 
 /// The text of the closet's examine.
-/proc/p2cl_examine(obj/structure/closet/C, mob/viewer)
+/proc/p2cl_examine(obj/structure/closet/C, mob/viewer) as text
 	return jointext(C.examine(viewer), "\n")
 
 /// A player's click on `target`, with `held` (when given) in the active hand: the click event a client sends, through the input inbox. `params` is the
 /// mouse params ("left=1", "left=1;alt=1").
-/proc/p2cl_click(mob/living/actor, atom/target, obj/item/held, params = "left=1", stance = I_HELP)
+/proc/p2cl_click(mob/living/actor, atom/target, obj/item/held, params = "left=1" as text, stance = I_HELP as text) as /datum/op_result
 	if(held && actor.get_active_hand() != held)
 		if(actor.get_active_hand())
 			actor.drop_item()
@@ -128,21 +128,21 @@
 	return E.result
 
 /// The actor drags `dragged` onto `over` (a mouse drag: the dragged thing is what the target works with).
-/proc/p2cl_drag(mob/living/actor, atom/movable/dragged, atom/over)
+/proc/p2cl_drag(mob/living/actor, atom/movable/dragged, atom/over) as null
 	STATE_SET(actor, cooldowns, next_click, 0)
 	test_drag(actor, dragged, over)
 
 /// The person drags a folded-away-able thing (a body bag, a roller bed) onto themselves, as a mouse drag does.
-/proc/p2cl_fold(mob/living/actor, obj/structure/closet/body_bag/B)
+/proc/p2cl_fold(mob/living/actor, obj/structure/closet/body_bag/B) as null
 	test_drag(actor, B, actor)
 
 /// Lets the prompts a type asks the legacy way be answered by the test (they are collected instead of shown). Call once the kernel is on its test clock.
-/proc/p2cl_capture_prompts()
+/proc/p2cl_capture_prompts() as null
 	test_prompts_reset()
 
 /// Answers the question `actor` was asked: the engine's request first, else the legacy prompt the click collected. `value` is a text for a text
 /// question, TRUE or FALSE for a confirmation.
-/proc/p2cl_answer(mob/actor, value, cancel = FALSE)
+/proc/p2cl_answer(mob/actor, value /*: /obj/item/book|num|text */, cancel = FALSE as num) as /datum/op_result
 	var/datum/op_result/result = test_answer(actor, value, cancel ? REQ_CANCELLED : REQ_ANSWERED)
 	if(!isnull(result))
 		return result
@@ -200,19 +200,19 @@
 				own_turf_contents(T)
 	test_driver_end()
 
-/datum/unit_test/p2_closet/proc/run_gate()
+/datum/unit_test/p2_closet/proc/run_gate() as null
 	return
 
 /// A turf of the 5x5 room, `dx` and `dy` from its bottom-left corner.
-/datum/unit_test/p2_closet/proc/tile(dx, dy)
+/datum/unit_test/p2_closet/proc/tile(dx as num, dy as num) as /turf
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
 /// Time for any wait a click may start (longer than any tool action, shorter than a break-out).
-/datum/unit_test/p2_closet/proc/settle()
+/datum/unit_test/p2_closet/proc/settle() as null
 	test_time(10 SECONDS)
 
 /// A conscious person with hands, who cannot be knocked out by the passing of the test's time, wearing an ID with `access` when given.
-/datum/unit_test/p2_closet/proc/person(turf/T, list/access)
+/datum/unit_test/p2_closet/proc/person(turf/T, list/access /*: list(num) */) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || tile(1, 2))
 	H.enable_godmode()
 	// A body nobody plays is put to sleep by its life (SSD): a controller keeps it awake for as long as the test runs.
@@ -227,43 +227,43 @@
 	return H
 
 /// `thing` in `H`'s active hand, whatever was there put down.
-/datum/unit_test/p2_closet/proc/hold(mob/living/carbon/human/H, obj/item/thing)
+/datum/unit_test/p2_closet/proc/hold(mob/living/carbon/human/H, obj/item/thing) as /obj/item
 	if(H.get_active_hand() && H.get_active_hand() != thing)
 		H.drop_item()
 	H.put_in_active_hand(thing)
 	return thing
 
 /// The actor clicks the target with `held` in the active hand (an empty hand when null) and waits.
-/datum/unit_test/p2_closet/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held)
+/datum/unit_test/p2_closet/proc/touch(mob/living/carbon/human/H, atom/target, obj/item/held) as null
 	p2cl_click(H, target, held)
 	settle()
 
 /// The actor alt-clicks the target with an empty hand and waits.
-/datum/unit_test/p2_closet/proc/alt_touch(mob/living/carbon/human/H, atom/target)
+/datum/unit_test/p2_closet/proc/alt_touch(mob/living/carbon/human/H, atom/target) as null
 	p2cl_click(H, target, null, "left=1;alt=1")
 	settle()
 
 /// A closet-family thing in the middle of the room.
-/datum/unit_test/p2_closet/proc/make(type, turf/T)
+/datum/unit_test/p2_closet/proc/make(type /*: path */, turf/T) as /datum
 	return allocate(type, T || tile(2, 2))
 
 /// A zero-speed tool of `type`.
-/datum/unit_test/p2_closet/proc/fast(type, turf/T)
+/datum/unit_test/p2_closet/proc/fast(type /*: path */, turf/T) as /obj/item
 	return fast_tool(type, T || tile(1, 2))
 
 /// A lit, fuelled welder at full speed (for the tests that time the weld).
-/datum/unit_test/p2_closet/proc/slow_welder(turf/T)
+/datum/unit_test/p2_closet/proc/slow_welder(turf/T) as /obj/item/weldingtool
 	var/obj/item/weldingtool/welder = allocate(/obj/item/weldingtool, T || tile(1, 2))
 	welder.reagents.add_reagent(REAGENT_ID_FUEL, welder.max_fuel)
 	welder.setWelding(TRUE)
 	return welder
 
 /// A probe of `type` on the turf.
-/datum/unit_test/p2_closet/proc/probe(turf/T, type = /obj/item/p2_closet_probe)
+/datum/unit_test/p2_closet/proc/probe(turf/T, type /*: path */ = /obj/item/p2_closet_probe) as /datum
 	return allocate(type, T)
 
 /// `L` is shut inside `C` by `helper`: the closet is opened (when it is shut), `L` stands on its tile, and the helper closes it over them.
-/datum/unit_test/p2_closet/proc/shut_in(mob/living/carbon/human/helper, obj/structure/closet/C, mob/living/L)
+/datum/unit_test/p2_closet/proc/shut_in(mob/living/carbon/human/helper, obj/structure/closet/C, mob/living/L) as null
 	if(!p2cl_opened(C))
 		touch(helper, C)
 		TEST_ASSERT(p2cl_opened(C), "the helper opened the closet")
@@ -273,12 +273,12 @@
 	TEST_ASSERT_EQUAL(L.loc, C, "the closet closed over the person")
 
 /// Opens a closed closet by the click a player makes, and waits.
-/datum/unit_test/p2_closet/proc/open_it(mob/living/carbon/human/H, obj/structure/closet/C)
+/datum/unit_test/p2_closet/proc/open_it(mob/living/carbon/human/H, obj/structure/closet/C) as null
 	touch(H, C)
 	TEST_ASSERT(p2cl_opened(C), "the closet opened")
 
 /// Closes an open closet by the click a player makes, and waits.
-/datum/unit_test/p2_closet/proc/close_it(mob/living/carbon/human/H, obj/structure/closet/C)
+/datum/unit_test/p2_closet/proc/close_it(mob/living/carbon/human/H, obj/structure/closet/C) as null
 	touch(H, C)
 	TEST_ASSERT(!p2cl_opened(C), "the closet closed")
 
@@ -299,23 +299,123 @@
 	TEST_ASSERT(!p2cl_opened(C), "and closes it")
 	TEST_ASSERT(C.density, "blocking the tile again")
 
-/// Opening spills what is inside onto the tile; closing takes it back.
-/datum/unit_test/p2_closet/closing_stores_and_opening_spills
-/datum/unit_test/p2_closet/closing_stores_and_opening_spills/run_gate()
+/// Contents and exact placements survive a door cycle. Closing revokes all views.
+/datum/unit_test/p2_closet/persistent_grid/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/H = person()
+	var/mob/living/carbon/human/other = person(tile(2, 1))
+	TEST_ASSERT(!cell_grid_show(C, H), "shut locker hides its grid")
 	open_it(H, C)
-	var/obj/item/pen = probe(at)
-	var/obj/item/other = probe(at, /obj/item/p2_closet_probe/tiny)
+	var/obj/item/pen = allocate(/obj/item/pen, H.loc)
+	hold(H, pen)
+	C.toggle_cell_grid(H)
+	TEST_ASSERT(cell_grid_view_of(C, H), "right click opens the grid")
+	TEST_ASSERT(cell_grid_show(C, other), "second viewer")
+	TEST_ASSERT(cell_grid_place(C, pen, 4, 2, H), "held item fits")
+	TEST_ASSERT(pen in C.loose_items, "open locker displays inserted items")
+	var/placement = cell_placement(pen, C)
+	TEST_ASSERT_EQUAL(CELL_X(placement), 4, "chosen column")
+	TEST_ASSERT_EQUAL(CELL_Y(placement), 2, "chosen row")
+	var/obj/item/loose = probe(at)
 	close_it(H, C)
-	TEST_ASSERT_EQUAL(pen.loc, C, "the item on the tile went in")
-	TEST_ASSERT_EQUAL(other.loc, C, "so did the other")
-	TEST_ASSERT_EQUAL(length(p2cl_contents(C)), 2, "the closet holds both")
+	TEST_ASSERT_EQUAL(loose.loc, at, "closing leaves loose items outside")
+	TEST_ASSERT(!cell_grid_view_of(C, H) && !cell_grid_view_of(C, other), "all views close")
+	C.toggle_cell_grid(H)
+	TEST_ASSERT(!cell_grid_view_of(C, H), "right click cannot bypass a shut door")
+	TEST_ASSERT(!cell_grid_take(C, pen, H), "cannot take from a closed locker")
+	TEST_ASSERT(!cell_grid_place(C, pen, 1, 1, H), "cannot rearrange while closed")
+	TEST_ASSERT(!length(C.loose_items), "closed locker hides items")
+	C.input_right_click(H, null)
+	settle()
+	TEST_ASSERT(C.opened && cell_grid_view_of(C, H), "right click opens both the door and the grid")
+	TEST_ASSERT(pen in C.loose_items, "reopening shows the stored item")
+	TEST_ASSERT_EQUAL(pen.loc, at, "opening exposes the real item")
+	TEST_ASSERT_EQUAL(cell_placement(pen, C), placement, "placement unchanged")
+	C.toggle_cell_grid(H)
+	p2cl_click(H, pen, null, "left=1")
+	TEST_ASSERT_EQUAL(H.get_active_hand(), pen, "clicking the displayed item takes it without the grid window")
+	TEST_ASSERT(!length(C.loose_items), "removed items disappear from the locker")
+
+/datum/unit_test/p2_closet/pill_grid/run_gate()
+	var/obj/structure/closet/secure_closet/medical_wall/pills/C = allocate(/obj/structure/closet/secure_closet/medical_wall/pills, tile(2, 2))
+	var/mob/living/carbon/human/H = person(tile(1, 2), list(ACCESS_MEDICAL_EQUIP))
+	var/mob/living/carbon/human/other = person(tile(2, 1))
+	settle()
+	C.input_right_click(other, null)
+	TEST_ASSERT(lock_locked(C) && !C.opened && !cell_grid_view_of(C, other), "unauthorized right click keeps the pill cabinet secure")
+	C.input_right_click(H, null)
+	settle()
+	TEST_ASSERT(!lock_locked(C) && C.opened && cell_grid_view_of(C, H), "medical ID opens the cabinet and grid together")
+
+/datum/unit_test/p2_closet/push_collect/run_gate()
+	for(var/path in list(/obj/structure/closet, /obj/structure/closet/crate))
+		var/turf/at = tile(2, 2)
+		var/turf/destination = tile(3, 2)
+		var/obj/structure/closet/C = make(path, at)
+		C.open()
+		var/obj/item/I = probe(destination)
+		var/obj/structure/closet/old = make(path, tile(1, 2))
+		cell_place_set(I, old, 1)
+		TEST_ASSERT(C.Move(destination, EAST), "ordinary move without an active puller")
+		TEST_ASSERT(I.loc == destination && cell_placement(I, C), "exposed item has a real placement")
+		TEST_ASSERT(I in cell_grid_of(C).things_in(C), "the grid lists the item")
+		TEST_ASSERT(C.close() && I.loc == C, "closing packs the item")
+		qdel(old)
+		qdel(C)
+
+/datum/unit_test/p2_closet/drag_collect/run_gate()
+	var/turf/at = tile(2, 2)
+	var/turf/destination = tile(3, 2)
+	var/mob/living/carbon/human/H = person(tile(2, 1))
+	for(var/path in list(/obj/structure/closet, /obj/structure/closet/crate))
+		var/obj/structure/closet/C = make(path, at)
+		var/obj/item/first = probe(destination)
+		var/datum/input_event/drag/drop = new(H, C, first, list(at, destination, "mapwindow.map", "mapwindow.map", "left=1"), TRUE)
+		drop.resolve()
+		settle()
+		TEST_ASSERT(C.opened && first.loc == at && cell_placement(first, C), "dragging [path] onto a loose item loads its grid")
+		var/obj/item/second = probe(destination)
+		var/obj/item/third = probe(destination)
+		var/obj/item/bolted = probe(destination, /obj/item/p2_closet_probe/anchored)
+		H.start_pulling(C)
+		C.Move(destination, EAST)
+		settle()
+		TEST_ASSERT_EQUAL(first.loc, at, "open container left its previous item behind")
+		TEST_ASSERT(second.loc == destination && third.loc == destination, "pulling [path] collects loose items together")
+		TEST_ASSERT_EQUAL(bolted.loc, destination, "anchored items stay put")
+		for(var/obj/item/I in list(second, third))
+			TEST_ASSERT(I in C.loose_items, "the grid references [I]")
+			TEST_ASSERT(!(I in C.vis_contents), "no item inherits the container glide")
+		H.stop_pulling()
+		second.forceMove(at)
+		settle()
+		TEST_ASSERT(!(second in C.loose_items) && !cell_placement(second, C), "external movement frees the cell")
+		TEST_ASSERT(C.close(), "can close after an external pickup")
+		TEST_ASSERT_EQUAL(second.loc, at, "closing cannot recall a moved item")
+		TEST_ASSERT_EQUAL(third.loc, C, "closing stores the remaining resident")
+		qdel(C)
+		settle()
+
+/datum/unit_test/p2_closet/open_moves_leave_items/run_gate()
+	var/turf/at = tile(2, 2)
+	var/turf/destination = tile(3, 2)
+	var/obj/structure/closet/C = make(/obj/structure/closet, at)
+	var/mob/living/carbon/human/H = person(tile(2, 1))
+	var/obj/item/first = probe(at)
+	var/obj/item/second = probe(at)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, first), "first item stored")
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, second), "second item stored")
+	C.forceMove(destination)
+	TEST_ASSERT(first.loc == C && second.loc == C, "closed locker carries both items")
+	C.forceMove(at)
 	open_it(H, C)
-	TEST_ASSERT_EQUAL(pen.loc, at, "opening put the item on the tile")
-	TEST_ASSERT_EQUAL(other.loc, at, "and the other")
-	TEST_ASSERT_EQUAL(length(p2cl_contents(C)), 0, "and the closet is empty")
+	C.forceMove(destination)
+	settle()
+	for(var/obj/item/I in list(first, second))
+		TEST_ASSERT_EQUAL(I.loc, at, "loose item remains at the starting tile")
+		TEST_ASSERT(!length(C.loose_items), "no moving visual copy")
+		TEST_ASSERT(!cell_placement(I, C), "no stale grid placement")
 
 /// A person on the tile when it closes goes in; opening lets them out.
 /datum/unit_test/p2_closet/closing_takes_a_person_on_the_tile
@@ -331,7 +431,7 @@
 	open_it(H, C)
 	TEST_ASSERT_EQUAL(victim.loc, at, "opening let them out")
 
-/// An anchored thing is never taken in, and the rest of the tile goes.
+/// Closing collects neither anchored nor loose items.
 /datum/unit_test/p2_closet/closing_leaves_anchored_things
 /datum/unit_test/p2_closet/closing_leaves_anchored_things/run_gate()
 	var/turf/at = tile(2, 2)
@@ -342,11 +442,11 @@
 	var/obj/item/loose = probe(at)
 	close_it(H, C)
 	TEST_ASSERT_EQUAL(bolted.loc, at, "the anchored item stays")
-	TEST_ASSERT_EQUAL(loose.loc, C, "the loose one goes in")
+	TEST_ASSERT_EQUAL(loose.loc, at, "the loose one stays outside too")
 
 /// A closet holds only so much: what does not fit stays on the tile.
-/datum/unit_test/p2_closet/capacity_limits_what_closing_takes
-/datum/unit_test/p2_closet/capacity_limits_what_closing_takes/run_gate()
+/datum/unit_test/p2_closet/capacity_limits_grid_inserts
+/datum/unit_test/p2_closet/capacity_limits_grid_inserts/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/H = person()
@@ -355,7 +455,9 @@
 	// a small item takes 1 cell, a normal one 1x2, a large one 2x2, a huge one 2x3
 	var/list/small = list()
 	for(var/i in 1 to 8)
-		small += probe(at, /obj/item/p2_closet_probe/normal)
+		var/obj/item/I = probe(at, /obj/item/p2_closet_probe/normal)
+		small += I
+		move_into(C, CONTAINER_SLOT_INTERIOR, I, H)
 	close_it(H, C)
 	var/inside = 0
 	for(var/obj/item/I as anything in small)
@@ -375,12 +477,37 @@
 	var/obj/item/big_one = probe(at, /obj/item/p2_closet_probe/huge)
 	var/obj/item/big_two = probe(at, /obj/item/p2_closet_probe/huge)
 	var/obj/item/big_three = probe(at, /obj/item/p2_closet_probe/huge)
+	for(var/obj/item/I in list(big_one, big_two, big_three))
+		move_into(C, CONTAINER_SLOT_INTERIOR, I, H)
 	close_it(H, C)
 	var/inside = 0
 	for(var/obj/item/I in list(big_one, big_two, big_three))
 		if(I.loc == C)
 			inside++
 	TEST_ASSERT_EQUAL(inside, 2, "a 4x3 grid holds two huge items (2x3 each)")
+
+/datum/unit_test/p2_closet/pull_weight/run_gate()
+	var/turf/at = tile(2, 2)
+	var/mob/living/carbon/human/H = person(tile(1, 2))
+	var/obj/structure/closet/C = make(/obj/structure/closet, at)
+	var/base = H.movement_delay()
+	H.start_pulling(C)
+	var/empty_delay = H.movement_delay()
+	TEST_ASSERT(empty_delay > base, "an empty locker adds drag")
+	var/obj/item/I = probe(at, /obj/item/p2_closet_probe/large)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, I), "large item fits")
+	TEST_ASSERT(H.movement_delay() > empty_delay, "stored cargo adds drag")
+	var/packed_delay = H.movement_delay()
+	C.set_grid_h(C.grid_h + 1)
+	TEST_ASSERT(H.movement_delay() < packed_delay, "same cargo in a less full locker adds less drag")
+	C.set_grid_h(C.grid_h - 1)
+	var/obj/item/extra = probe(at, /obj/item/p2_closet_probe/large)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, extra), "second item fits")
+	TEST_ASSERT(H.movement_delay() > packed_delay, "added weight and fullness increase drag")
+	C.open(H)
+	TEST_ASSERT_EQUAL(H.movement_delay(), empty_delay, "exposed items do not add drag")
+	H.stop_pulling()
+	TEST_ASSERT_EQUAL(H.movement_delay(), base, "letting go removes the penalty")
 
 /// Another closet standing on the tile stops this one from closing.
 /datum/unit_test/p2_closet/another_closet_blocks_closing
@@ -393,17 +520,20 @@
 	touch(H, C)
 	TEST_ASSERT(p2cl_opened(C), "it stays open")
 
-/// An item clicked on an open closet is put down on its tile, not inside.
-/datum/unit_test/p2_closet/item_on_an_open_closet_lands_on_the_tile
-/datum/unit_test/p2_closet/item_on_an_open_closet_lands_on_the_tile/run_gate()
+/// An item clicked on an open closet enters its grid.
+/datum/unit_test/p2_closet/item_on_an_open_closet_enters_grid
+/datum/unit_test/p2_closet/item_on_an_open_closet_enters_grid/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/C = make(/obj/structure/closet, at)
 	var/mob/living/carbon/human/H = person()
 	open_it(H, C)
 	var/obj/item/pen = probe(H.loc)
 	touch(H, C, pen)
-	TEST_ASSERT_EQUAL(pen.loc, at, "the item lies on the tile")
+	TEST_ASSERT_EQUAL(pen.loc, at, "the open locker puts the real item on the floor")
+	TEST_ASSERT(cell_placement(pen, C), "the open locker tracks the floor item")
 	TEST_ASSERT_NULL(H.get_active_hand(), "and out of the hand")
+	TEST_ASSERT_NULL(pen.screen_loc, "the dropped item no longer occupies a HUD slot")
+	TEST_ASSERT(!H.inventory_slot_id(pen), "the old equipment slot was vacated")
 	TEST_ASSERT(p2cl_opened(C), "the closet is still open")
 
 /// An item clicked on a closed closet does nothing (the closet is not opened by it).
@@ -589,7 +719,7 @@
 		sheets += S.get_amount()
 	TEST_ASSERT_EQUAL(sheets, 1, "one sheet of steel lies where it stood")
 
-/// What an open closet held is not lost when it is cut apart: it is already on the tile.
+/// What an open closet held is released when dismantled.
 /datum/unit_test/p2_closet/cutting_apart_loses_nothing
 /datum/unit_test/p2_closet/cutting_apart_loses_nothing/run_gate()
 	var/turf/at = tile(2, 2)
@@ -598,6 +728,7 @@
 	var/obj/item/weldingtool/welder = fueled_welder(H.loc)
 	open_it(H, C)
 	var/obj/item/pen = probe(at)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, pen), "item stored before dismantling")
 	touch(H, C, welder)
 	TEST_ASSERT_EQUAL(pen.loc, at, "the item is on the tile")
 
@@ -717,6 +848,7 @@
 	var/mob/living/carbon/human/H = person(tile(1, 2))
 	open_it(H, C)
 	var/obj/item/pen = probe(at)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, pen), "item stored")
 	close_it(H, C)
 	TEST_ASSERT_EQUAL(pen.loc, C, "the item is inside")
 	C.take_damage(C.max_integrity * 2, BRUTE, MELEE)
@@ -732,6 +864,7 @@
 	var/mob/living/carbon/human/H = person(tile(1, 2))
 	open_it(H, C)
 	var/obj/item/pen = probe(at)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, pen), "item stored")
 	close_it(H, C)
 	generic_hit(C, H, 50)
 	settle()
@@ -1022,7 +1155,7 @@
 	touch(H, C)
 	TEST_ASSERT(!p2cl_opened(C), "closed")
 
-/// A crate takes objects but never people, and leaves the dense, the anchored and the closets.
+/// Only placed items go into the crate.
 /datum/unit_test/p2_closet/crate_takes_objects_not_people
 /datum/unit_test/p2_closet/crate_takes_objects_not_people/run_gate()
 	var/turf/at = tile(2, 2)
@@ -1033,8 +1166,16 @@
 	var/obj/structure/closet/neighbour = make(/obj/structure/closet, at)
 	var/obj/item/pen = probe(at)
 	var/obj/item/bolted = probe(at, /obj/item/p2_closet_probe/anchored)
+	var/obj/item/stored = probe(at)
+	TEST_ASSERT(C.grid_put_in(stored, H), "grid accepts items")
+	TEST_ASSERT(stored in C.loose_items, "placed item visible")
 	close_it(H, C)
-	TEST_ASSERT_EQUAL(pen.loc, C, "the item went in")
+	TEST_ASSERT_EQUAL(pen.loc, at, "loose item stays outside")
+	TEST_ASSERT(!length(C.loose_items), "closed crate hides contents")
+	open_it(H, C)
+	TEST_ASSERT(stored.loc == at && (stored in C.loose_items), "reopens with items in place")
+	C.forceMove(tile(3, 2))
+	TEST_ASSERT_EQUAL(stored.loc, at, "moving an open crate leaves items behind")
 	TEST_ASSERT_EQUAL(bolted.loc, at, "the anchored one stayed")
 	TEST_ASSERT_EQUAL(bystander.loc, at, "the person stayed")
 	TEST_ASSERT_EQUAL(neighbour.loc, at, "and the closet stayed")
@@ -1049,7 +1190,9 @@
 	open_it(H, C)
 	var/list/things = list()
 	for(var/i in 1 to 6)
-		things += probe(at, /obj/item/p2_closet_probe/large)
+		var/obj/item/thing = probe(at, /obj/item/p2_closet_probe/large)
+		things += thing
+		C.grid_put_in(thing, H)
 	close_it(H, C)
 	var/inside = 0
 	for(var/obj/item/I as anything in things)
@@ -1119,16 +1262,23 @@
 	touch(H, C, pack)
 	TEST_ASSERT_EQUAL(pack.loc, C, "a rigged crate takes it")
 
-/// An item clicked on an open crate lies on its tile; a grab is not dropped in.
-/datum/unit_test/p2_closet/item_on_an_open_crate_lands_on_the_tile
-/datum/unit_test/p2_closet/item_on_an_open_crate_lands_on_the_tile/run_gate()
+/// Open crates use the locker grid and display items on the floor until moved.
+/datum/unit_test/p2_closet/item_on_an_open_crate_enters_grid
+/datum/unit_test/p2_closet/item_on_an_open_crate_enters_grid/run_gate()
 	var/turf/at = tile(2, 2)
 	var/obj/structure/closet/crate/C = make(/obj/structure/closet/crate, at)
 	var/mob/living/carbon/human/H = person()
 	open_it(H, C)
 	var/obj/item/pen = probe(H.loc)
 	touch(H, C, pen)
-	TEST_ASSERT_EQUAL(pen.loc, at, "the item lies on the crate's tile")
+	TEST_ASSERT_EQUAL(pen.loc, at, "the item rests on the turf")
+	TEST_ASSERT(cell_placement(pen, C), "the item has a grid placement")
+	TEST_ASSERT_NULL(H.get_active_hand(), "the hand is empty")
+	TEST_ASSERT(pen in C.loose_items, "the placed item is visible")
+	C.Move(tile(3, 2), EAST)
+	settle()
+	TEST_ASSERT_EQUAL(pen.loc, at, "the open crate leaves the item on the starting tile")
+	TEST_ASSERT(!length(C.loose_items), "moving off the item clears its display")
 
 /// A freezer crate keeps organs fresh while they are inside.
 /datum/unit_test/p2_closet/freezer_crate_preserves_organs
@@ -1701,6 +1851,7 @@
 	open_it(H, C)
 	var/mob/living/carbon/human/bystander = person(at)
 	var/obj/item/pen = probe(at)
+	TEST_ASSERT(move_into(C, CONTAINER_SLOT_INTERIOR, pen), "item stored")
 	close_it(H, C)
 	TEST_ASSERT_EQUAL(bystander.loc, at, "the person stays out")
 	TEST_ASSERT_EQUAL(pen.loc, C, "the item goes in")

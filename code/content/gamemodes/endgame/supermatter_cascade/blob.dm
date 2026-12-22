@@ -23,7 +23,7 @@
 			continue
 		spent(A)
 
-/turf/open/fixed/wall/supermatter/proc/smashed_by(datum/act/hit/generic/A)
+/turf/open/fixed/wall/supermatter/proc/smashed_by(datum/act/hit/generic/A) as num
 	attack_hand(A.attacker)
 	return OP_OK
 
@@ -38,7 +38,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	op("supermatter_wall_hand", hand(), ungated(), priority(OP_PRIORITY_DEFAULT - 1), label("Touch"), then(PROC_REF(supermatter_wall_hand)))
 
 /// Old attack_robot: a cyborg touches it only from next to it.
-/turf/open/fixed/wall/supermatter/proc/supermatter_wall_robot(datum/act/op/A)
+/turf/open/fixed/wall/supermatter/proc/supermatter_wall_robot(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(Adjacent(user))
 		attack_hand(user)
@@ -47,13 +47,13 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	return OP_OK
 
 /// Old attack_ai and attack_ghost (/vg/: don't let ghosts fuck with this): just examine it.
-/turf/open/fixed/wall/supermatter/proc/supermatter_wall_examine(datum/act/op/A)
+/turf/open/fixed/wall/supermatter/proc/supermatter_wall_examine(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.examinate(src)
 	return OP_OK
 
 /// Old attack_hand.
-/turf/open/fixed/wall/supermatter/proc/supermatter_wall_hand(datum/act/op/A)
+/turf/open/fixed/wall/supermatter/proc/supermatter_wall_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	act_message(user, src, MSG_SELF(span_danger("You reach out and touch %T%. Everything immediately goes quiet. Your last thought is \"That was not a wise decision.\"")), \
 		MSG_OTHERS(span_warning("%U% reaches out and touches %T%... And then blinks out of existance.")), \
@@ -65,8 +65,8 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	return OP_OK
 
 /// Old attackby: a harm-intent touch with an item turns the item to dust; any other click with an item leaves it alone.
-/turf/open/fixed/wall/supermatter/proc/supermatter_wall_item(datum/act/op/A)
-	var/mob/living/user = A.actor
+/turf/open/fixed/wall/supermatter/proc/supermatter_wall_item(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	act_message(user, src, MSG_SELF(span_danger("You touch %I% to %T% when everything suddenly goes silent.\"") + "\n" + span_notice("%I% flashes into dust as you flinch away from %T%.")), \
 		MSG_OTHERS(span_warning("%U% touches \a [W] to %T% as a silence fills the room...")), \
@@ -81,7 +81,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 
 
 /// The bump notice: `AM` walked into it (was Bumped()).
-/turf/open/fixed/wall/supermatter/proc/bumped_by(datum/act/bump_act)
+/turf/open/fixed/wall/supermatter/proc/bumped_by(datum/notice/bumped/bump_act) as null
 	var/datum/notice/bumped/N = bump_act
 	var/atom/AM = N.bumper
 	if(isliving(AM))
@@ -98,7 +98,7 @@ CAPABILITIES(/turf/open/fixed/wall/supermatter)
 	Consume(AM)
 
 
-/turf/open/fixed/wall/supermatter/proc/Consume(mob/living/user)
+/turf/open/fixed/wall/supermatter/proc/Consume(mob/living/user) as null
 	if(istype(user,/mob/observer))
 		return
 

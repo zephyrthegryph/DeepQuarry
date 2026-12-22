@@ -20,11 +20,11 @@
 	animate(owner, alpha = initial(owner.alpha), time = cooldown_animation_time)
 	..()
 
-/obj/item/clothing/suit/armor/reactive/stealth/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text, final_block_chance, damage)
+/obj/item/clothing/suit/armor/reactive/stealth/reactive_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text as text, final_block_chance, damage)
 	var/mob/living/simple_mob/illusion/decoy = new(owner.loc)
 	decoy.copy_appearance(owner)
 	decoy.copy_overlays(owner, TRUE)
-	var/turf/rand_turf = pick(get_turf(orange(5, 10)))
+	var/turf/rand_turf = pick(get_turf(exterior_orange(5, 10)))
 	decoy.ai_brain?.give_destination(rand_turf)
 	owner.set_alpha(0)
 	in_stealth = TRUE
@@ -36,18 +36,18 @@
 	COOLDOWN_START(src, reactivearmor_cooldown, reactivearmor_cooldown_duration)
 	return TRUE
 
-/obj/item/clothing/suit/armor/reactive/stealth/proc/end_stealth(mob/living/carbon/human/owner)
+/obj/item/clothing/suit/armor/reactive/stealth/proc/end_stealth(mob/living/carbon/human/owner) as null
 	in_stealth = FALSE
 	if(owner)
 		animate(owner, alpha = initial(owner.alpha), time = animation_time)
 
-/obj/item/clothing/suit/armor/reactive/stealth/proc/destroy_illusion(mob/illusion)
+/obj/item/clothing/suit/armor/reactive/stealth/proc/destroy_illusion(mob/illusion) as null
 	if(QDELETED(illusion))
 		return
 	fx_sparks(illusion, 3, 3)
 	illusion.expire(animation_time)
 
-/obj/item/clothing/suit/armor/reactive/stealth/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack", damage = 0)
+/obj/item/clothing/suit/armor/reactive/stealth/emp_activation(mob/living/carbon/human/owner, atom/movable/hitby, attack_text = "the attack" as text, damage = 0 as num)
 	if(!isliving(hitby))
 		return FALSE
 	var/mob/living/attacker = hitby

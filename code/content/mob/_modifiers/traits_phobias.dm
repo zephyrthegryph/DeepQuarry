@@ -7,14 +7,14 @@
 	var/max_fear = 100 as num						// Cap for current_fear.
 	var/fear_decay_rate = 1 as num					// How much is subtracted every Life() tick when not being spooked by something.
 
-	var/list/zero_fear_up		// Message displayed to holder when current_fear raises above 0.
-	var/list/zero_fear_down	// Message displayed when reaching 0.
+	var/list/zero_fear_up /* Message displayed to holder when current_fear raises above 0. */ //: list(text)
+	var/list/zero_fear_down /* Message displayed when reaching 0. */ //: list(text)
 
-	var/list/half_fear_up		// Message displayed when current_fear passes half of max_fear.
-	var/list/half_fear_down	// Message displayed when current_fear goes below half of max_fear.
+	var/list/half_fear_up /* Message displayed when current_fear passes half of max_fear. */ //: list(text)
+	var/list/half_fear_down /* Message displayed when current_fear goes below half of max_fear. */ //: list(text)
 
-	var/list/full_fear_up		// Similar to above, but for the cap.
-	var/list/full_fear_down	// Ditto.
+	var/list/full_fear_up /* Similar to above, but for the cap. */ //: list(text)
+	var/list/full_fear_down /* Ditto. */ //: list(text)
 
 /datum/body_effect/trait/phobia/on_tick(mob/living/L)
 	if(L.stat)
@@ -25,7 +25,7 @@
 	else
 		adjust_fear(L, -fear_decay_rate)
 
-/datum/body_effect/trait/phobia/proc/adjust_fear(mob/living/holder, amount)
+/datum/body_effect/trait/phobia/proc/adjust_fear(mob/living/holder, amount as num) as null
 	var/last_fear = holder.body_effect_state(type) || 0
 	var/current_fear = between(0, last_fear + amount, max_fear)
 	holder.set_body_effect_state(type, current_fear || null)
@@ -53,7 +53,7 @@
 		to_chat(holder, message, type = chat_type)
 
 // Override for specific fears, e.g. seeing blood or spiders.
-/datum/body_effect/trait/phobia/proc/should_fear(mob/living/holder)
+/datum/body_effect/trait/phobia/proc/should_fear(mob/living/holder) as num
 	return FALSE
 
 
@@ -108,7 +108,7 @@
 		return 0 // Can't fear what cannot be seen.
 
 	var/fear_amount = 0
-	for(var/atom/thing in view(5, holder)) // It's 5 and not 7 so players have a chance to go away before getting the prompts, and for performance.
+	for(var/atom/thing in exterior_seen(5, holder)) // It's 5 and not 7 so players have a chance to go away before getting the prompts, and for performance.
 		// Blood stains are bad.
 		if(istype(thing, /obj/effect/decal/cleanable/blood))
 			var/obj/effect/decal/cleanable/blood/B = thing
@@ -140,7 +140,7 @@
 					human_blood_fear_amount += 1
 
 				// List of slots.  Some slots like pockets are omitted due to not being visible, if H isn't the holder.
-				var/list/clothing_slots = list(H.get_equipped_item(SLOT_ID_BACK), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_HAND_L), H.get_equipped_item(SLOT_ID_HAND_R), H.get_equipped_item(SLOT_ID_ID), H.get_equipped_item(SLOT_ID_EYES), H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_SHOES), H.get_equipped_item(SLOT_ID_BELT), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM), H.get_equipped_item(SLOT_ID_SUIT_STORAGE), H.get_equipped_item(SLOT_ID_EAR_L), H.get_equipped_item(SLOT_ID_EAR_R))
+				var/list/clothing_slots /*: list(/obj/item|null) */ = list(H.get_equipped_item(SLOT_ID_BACK), H.get_equipped_item(SLOT_ID_MASK), H.get_equipped_item(SLOT_ID_HAND_L), H.get_equipped_item(SLOT_ID_HAND_R), H.get_equipped_item(SLOT_ID_ID), H.get_equipped_item(SLOT_ID_EYES), H.get_equipped_item(SLOT_ID_GLOVES), H.get_equipped_item(SLOT_ID_HEAD), H.get_equipped_item(SLOT_ID_SHOES), H.get_equipped_item(SLOT_ID_BELT), H.get_equipped_item(SLOT_ID_SUIT), H.get_equipped_item(SLOT_ID_UNIFORM), H.get_equipped_item(SLOT_ID_SUIT_STORAGE), H.get_equipped_item(SLOT_ID_EAR_L), H.get_equipped_item(SLOT_ID_EAR_R))
 				if(H == holder)
 					clothing_slots += list(H.get_equipped_item(SLOT_ID_POCKET_L), H.get_equipped_item(SLOT_ID_POCKET_R))
 
@@ -204,7 +204,7 @@
 		return 0 // Can't fear what cannot be seen.
 
 	var/fear_amount = 0
-	for(var/atom/thing in view(5, holder)) // See haemophobia for why this is 5.
+	for(var/atom/thing in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 		if(istype(thing, /obj/effect/decal/cleanable/spiderling_remains)) // Dead spiderlings are a bit spooky.
 			fear_amount += 1
 
@@ -283,7 +283,7 @@
 	var/total_tiles = 0
 	var/average_lum = null
 
-	for(var/turf/simulated/T in view(5, get_turf(holder))) // See haemophobia for why this is 5.  This uses get_turf() since darkness makes tiles not visible to holder.
+	for(var/turf/simulated/T in exterior_seen(5, get_turf(holder))) // See haemophobia for why this is 5.  This uses get_turf() since darkness makes tiles not visible to holder.
 		total_lum += T.get_lumcount()
 		total_tiles++
 
@@ -359,7 +359,7 @@
 	var/open_tiles = 0
 	var/radius = 5 // See haemophobia for why this is 5.
 	var/max_open_tiles = radius * radius // Potential maximum tiles.  In practice it will be rare for someone to be inside a 5x5 plane.
-	for(var/turf/T in view(radius, holder))
+	for(var/turf/T in exterior_seen(radius, holder))
 		var/open = TRUE
 		if(T.density)
 			continue
@@ -416,7 +416,7 @@
 		return 0 // Can't fear what cannot be seen.
 
 	var/fear_amount = 0
-	for(var/atom/thing in view(5, holder)) // See haemophobia for why this is 5.
+	for(var/atom/thing in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 		if(istype(thing, /obj/structure/blob)) // blobs are uncomfortable things
 			fear_amount += 3
 
@@ -512,7 +512,7 @@
 
 	var/fear_amount = 0
 
-	for(var/atom/thing in view(5, holder)) // See haemophobia for why this is 5.
+	for(var/atom/thing in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 
 		if(istype(thing, /obj/item/reagent_containers/syringe))
 			fear_amount += 4
@@ -588,8 +588,8 @@
 		if(intermittent_message(L))
 			L.set_body_effect_state(type, world.time + message_cooldown)
 
-/datum/body_effect/trait/phobia/xenophobia/proc/intermittent_message(mob/living/holder)
-	var/list/xenos = get_xenos(holder)
+/datum/body_effect/trait/phobia/xenophobia/proc/intermittent_message(mob/living/holder) as num
+	var/list/xenos /*: list(/mob/living/carbon/human) */ = get_xenos(holder)
 
 	if(xenos.len)
 		var/chosen_xeno = pick(xenos)
@@ -598,11 +598,11 @@
 	else
 		return FALSE // No xenos in sight, so don't apply the cooldown.
 
-/datum/body_effect/trait/phobia/xenophobia/proc/get_xenos(mob/living/holder)
+/datum/body_effect/trait/phobia/xenophobia/proc/get_xenos(mob/living/holder) as /list /*returns: list(/mob/living/carbon/human)*/
 	return list()
 
 
-/datum/body_effect/trait/phobia/xenophobia/proc/make_message(mob/living/L)
+/datum/body_effect/trait/phobia/xenophobia/proc/make_message(mob/living/L) as text
 	return "Someone forgot to override this output message."
 
 
@@ -616,11 +616,11 @@
 	on_expired_text = span_notice("Aliens aren't so bad afterall.")
 
 /datum/body_effect/trait/phobia/xenophobia/generic/get_xenos(mob/living/holder)
-	var/list/xenos = list()
+	var/list/xenos /*: list(/mob/living/carbon/human) */ = list()
 	if(!ishuman(holder))
 		return
 	var/mob/living/carbon/human/us = holder
-	for(var/mob/living/carbon/human/H in view(5, holder)) // See haemophobia for why this is 5.
+	for(var/mob/living/carbon/human/H in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 		if(!(istype(us.species, H.species) )) // Are they a different species?
 			xenos += H
 	return xenos
@@ -631,7 +631,7 @@
 //		return pick( list("Unsurprising to see a weak and inferior [H.species.name] fail to survive.", "If that [H.species.name] were a [holder.species.name], this wouldn't've have happened.") )
 
 	// Generic responses if none of the above apply.
-	var/list/generic_responses = list(
+	var/list/generic_responses /*: list(text) */ = list(
 		"That [H.species.name] is likely trying to spy on you.",
 		"[H.species.name_plural] tend to be ugly, but this one near you is even worse!",
 		"[H.species.name] scum.",
@@ -654,8 +654,8 @@
 	on_expired_text = span_notice("Humans aren't so bad after all.")
 
 /datum/body_effect/trait/phobia/xenophobia/human/get_xenos(mob/living/holder)
-	var/list/humans = list()
-	for(var/mob/living/carbon/human/H in view(5, holder)) // See haemophobia for why this is 5.
+	var/list/humans /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/H in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 		if(H == holder)
 			continue // No self loathing here.
 		if(istype(H.species, /datum/species/human) ) // Are they a human.
@@ -666,7 +666,7 @@
 	// Do special responses first if possible.
 
 	// Generic responses if none of the above apply.
-	var/list/generic_responses = list(
+	var/list/generic_responses /*: list(text) */ = list(
 		"Why did you travel to human space?  It's full of them."
 		)
 	return pick(generic_responses)
@@ -683,8 +683,8 @@
 	on_expired_text = span_notice("Skrell aren't so bad after all.")
 
 /datum/body_effect/trait/phobia/xenophobia/skrell/get_xenos(mob/living/holder)
-	var/list/skrell = list()
-	for(var/mob/living/carbon/human/H in view(5, holder)) // See haemophobia for why this is 5.
+	var/list/skrell /*: list(/mob/living/carbon/human) */ = list()
+	for(var/mob/living/carbon/human/H in exterior_seen(5, holder)) // See haemophobia for why this is 5.
 		if(H == holder)
 			continue // No self loathing here.
 		if(istype(H.species, /datum/species/skrell) ) // Are they a squid now?
@@ -695,7 +695,7 @@
 	// Do special responses first if possible.
 
 	// Generic responses if none of the above apply.
-	var/list/generic_responses = list(
+	var/list/generic_responses /*: list(text) */ = list(
 		"WetSkrell was a mistake."
 		)
 	return pick(generic_responses)

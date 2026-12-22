@@ -9,7 +9,7 @@
 /// Calls B.on_deadline(E) after `delay` deciseconds (in B's clock, if it has one). `sub`
 /// keys further deadlines of the same behaviour on the same entity: DEADLINE_SUB_THROTTLE is the
 /// scheduler's deferred wake, DEADLINE_SUB_STAGE + n a pipeline stage's rewake (on_keyed_deadline()).
-/proc/deadline_deadline(datum/E, delay, B, sub = 0 as num)
+/proc/deadline_deadline(datum/E, delay as num, B /*: /datum/scheduled_behaviour|/datum/work_pipeline */, sub = 0 as num) as num
 	var/datum/scheduled_behaviour/def = definition_registry().behaviour(B)
 	var/datum/scheduler_record/rec = scheduler_record_of(E)
 	if(!rec)
@@ -24,7 +24,7 @@
 		var/rate = clock_rate(rec, def.clock_idx)
 		local_target = clock_local(rec, def.clock_idx) + max(delay, 0)
 		due = rate > 0 ? t + max(delay, 0) / rate : null
-	var/list/D = rec.deadlines
+	var/list/D /*: list(null|num) */ = rec.deadlines
 	var/k = 0
 	for(var/i in 1 to length(D) step 3)
 		if(D[i] == key)
@@ -39,12 +39,12 @@
 		sched.insert_deadline(rec, key, gen, due)
 	return TRUE
 
-/proc/deadline_cancel_after(datum/E, B, sub = 0 as num)
+/proc/deadline_cancel_after(datum/E, B /*: /datum/scheduled_behaviour */, sub = 0 as num) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec?.deadlines)
 		return FALSE
 	var/key = definition_registry().behaviour(B).id + sub * DEADLINE_SUB
-	var/list/D = rec.deadlines
+	var/list/D /*: list(null|num) */ = rec.deadlines
 	for(var/i in 1 to length(D) step 3)
 		if(D[i] == key)
 			D.Cut(i, i + 3)
@@ -54,12 +54,12 @@
 	return FALSE
 
 /// Cancels every deadline of `B` on `E`, whatever its sub-key.
-/proc/deadline_cancel_all_after(datum/E, B)
+/proc/deadline_cancel_all_after(datum/E, B /*: /datum/work_pipeline */) as null
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec?.deadlines)
 		return
 	var/bid = definition_registry().behaviour(B).id
-	var/list/D = rec.deadlines
+	var/list/D /*: list(null|num) */ = rec.deadlines
 	var/i = 1
 	while(i <= length(D))
 		if(D[i] % DEADLINE_SUB == bid)
@@ -69,7 +69,7 @@
 	if(!length(D))
 		rec.deadlines = null
 
-/proc/deadline_deadline_pending(datum/E, B, sub = 0 as num)
+/proc/deadline_deadline_pending(datum/E, B /*: /datum/work_pipeline */, sub = 0 as num) as num
 	var/datum/scheduler_record/rec = E?.sched_rec
 	if(!rec?.deadlines)
 		return FALSE
@@ -81,8 +81,8 @@
 
 /// A clock's rate changed: clocked deadlines get a new generation and a new
 /// real-time position (a rate increase must not wait for the old position).
-/proc/deadline_clock_reschedule(datum/scheduler_record/rec, cidx)
-	var/list/D = rec.deadlines
+/proc/deadline_clock_reschedule(datum/scheduler_record/rec, cidx as num) as null
+	var/list/D /*: list(null|num) */ = rec.deadlines
 	if(!D)
 		return
 	var/datum/definition_registry/reg = definition_registry()

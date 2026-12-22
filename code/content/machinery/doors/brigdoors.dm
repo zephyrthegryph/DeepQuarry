@@ -65,11 +65,11 @@ CAPABILITIES(/obj/machinery/door_timer)
 	extend(TAG_UI, needs(req(PROC_REF(timer_access))))
 
 /// Whoever has access works its window.
-/obj/machinery/door_timer/proc/timer_access(datum/act/op/A)
+/obj/machinery/door_timer/proc/timer_access(datum/act/op/A) /*returns: path*/
 	return (allowed(A.actor)) ? null : MSG(door_timer/denied)
 
 /// Finds the brig lockers with its id, once the map around it exists.
-/obj/machinery/door_timer/proc/find_lockers(datum/act/timer/A)
+/obj/machinery/door_timer/proc/find_lockers(datum/act/timer/A) as null
 	// Brig closets are objects without a keyed index (outside this scope): still found by scan.
 	for(var/obj/structure/closet/secure_closet/brig/C in REGISTRY_MEMBERS(REGISTRY_BRIG_CLOSETS))
 		if(C.id == id)
@@ -82,15 +82,15 @@ CAPABILITIES(/obj/machinery/door_timer)
 // if it's less than 0, open door, reset timer
 // update the door_timer window and the icon
 /// Redraws its display while it counts (the time left shows on it).
-/obj/machinery/door_timer/proc/redraw(datum/act/A)
+/obj/machinery/door_timer/proc/redraw(datum/act/A) as null
 	set_shown_seconds(round(time_left(seconds = TRUE)))
 
 /// The time is set to run out `timer_duration` from now.
-/obj/machinery/door_timer/proc/arm_end()
+/obj/machinery/door_timer/proc/arm_end() as null
 	after(src, timer_duration, PROC_REF(timer_due), key = "end", clock = CLOCK_WORLD)
 
 /// The time is up: the doors open and the timer resets. A timer with no power waits for it.
-/obj/machinery/door_timer/proc/timer_due()
+/obj/machinery/door_timer/proc/timer_due() as null
 	if(!operable())
 		after(src, MACHINE_SERVICE_INTERVAL, PROC_REF(timer_due), key = "end", clock = CLOCK_WORLD)
 		return
@@ -100,7 +100,7 @@ CAPABILITIES(/obj/machinery/door_timer)
 // linked door is open/closed (by density) then opens it/closes it.
 
 // Closes and locks doors, power check
-/obj/machinery/door_timer/proc/timer_start()
+/obj/machinery/door_timer/proc/timer_start() as num
 	if(!operable())
 		return 0
 
@@ -122,7 +122,7 @@ CAPABILITIES(/obj/machinery/door_timer)
 	return 1
 
 /// Opens and unlocks doors, power check
-/obj/machinery/door_timer/proc/timer_end(forced = FALSE)
+/obj/machinery/door_timer/proc/timer_end(forced = FALSE as num) as num
 	if(!operable())
 		return 0
 
@@ -144,12 +144,12 @@ CAPABILITIES(/obj/machinery/door_timer)
 
 	return 1
 
-/obj/machinery/door_timer/proc/time_left(seconds = FALSE)
+/obj/machinery/door_timer/proc/time_left(seconds = FALSE as num) as num
 	. = timing ? max(0, after_left(src, "end")) : timer_duration
 	if(seconds)
 		. /= 10
 
-/obj/machinery/door_timer/proc/set_timer(value)
+/obj/machinery/door_timer/proc/set_timer(value as num) as num
 	var/new_time = clamp(value, 0, MAX_TIMER)
 	. = new_time == timer_duration //return 1 on no change
 	set_timer_duration(new_time)
@@ -158,7 +158,7 @@ CAPABILITIES(/obj/machinery/door_timer)
 
 /// The computed part of the window data.
 /obj/machinery/door_timer/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num) */ = list()
 	data["timing"] = !!timing
 	data["time_left"] = time_left()
 	data["max_time_left"] = MAX_TIMER
@@ -175,26 +175,26 @@ CAPABILITIES(/obj/machinery/door_timer)
 	return data
 
 /// Sets the time, in seconds.
-/obj/machinery/door_timer/proc/ui_time(datum/act/op/A, new_time)
+/obj/machinery/door_timer/proc/ui_time(datum/act/op/A, new_time as num) as num
 	if(isnum(new_time) && new_time)
 		set_timer(new_time * 10)
 	return OP_OK
 
-/obj/machinery/door_timer/proc/ui_start(datum/act/op/A)
+/obj/machinery/door_timer/proc/ui_start(datum/act/op/A) as num
 	timer_start()
 	return OP_OK
 
-/obj/machinery/door_timer/proc/ui_stop(datum/act/op/A)
+/obj/machinery/door_timer/proc/ui_stop(datum/act/op/A) as num
 	timer_end(forced = TRUE)
 	return OP_OK
 
-/obj/machinery/door_timer/proc/ui_flash(datum/act/op/A)
+/obj/machinery/door_timer/proc/ui_flash(datum/act/op/A) as num
 	for(var/obj/machinery/flasher/F as anything in brig_flashers)
 		F.flash()
 	return OP_OK
 
 /// A preset is added to the time left.
-/obj/machinery/door_timer/proc/ui_preset(datum/act/op/A, preset)
+/obj/machinery/door_timer/proc/ui_preset(datum/act/op/A, preset as text) as num
 	var/preset_time = time_left()
 	switch(preset)
 		if("short")

@@ -414,6 +414,10 @@ impl SymbolicCode {
             self.references.len() * std::mem::size_of::<SymRef>(),
         );
     }
+    /// Unique non-location operands in their first-use order.
+    pub fn symbolic_imports(&self) -> &[SymRef] {
+        &self.references
+    }
     pub fn reference_count(&self) -> usize {
         self.references.len()
     }

@@ -1,7 +1,7 @@
 ///////////////////// Simple Animal /////////////////////
 /mob/living/simple_mob
 	var/swallowTime = (3 SECONDS) as num		//How long it takes to eat its prey in 1/10 of a second. The default is 3 seconds.
-	var/list/prey_excludes = null		//For excluding people from being eaten (a relation list: a deleted mob leaves it).
+	var/list/prey_excludes = null /* For excluding people from being eaten (a relation list: a deleted mob leaves it). */ //: list(path)
 
 /mob/living/simple_mob/insidePanel() //On-demand belly loading.
 	if(vore_active && !voremob_loaded)
@@ -9,7 +9,7 @@
 	..()
 
 // Simple nom proc for if you get ckey'd into a simple_mob mob! Avoids grabs.
-/mob/living/simple_mob/proc/animal_nom(mob/living/T)
+/mob/living/simple_mob/proc/animal_nom(mob/living/T) as null
 	set name = "Animal Nom"
 	set desc = "Since you can't grab, you get a verb!"
 
@@ -28,7 +28,7 @@
 	*/
 	feed_grabbed_to_self(src,T)
 
-/mob/living/simple_mob/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time)
+/mob/living/simple_mob/perform_the_nom(mob/living/user, mob/living/prey, mob/living/pred, obj/belly/belly, delay_time as num)
 	if(vore_active && !voremob_loaded && pred == src) //Only init your own bellies.
 		init_vore(TRUE)
 		belly = vore_selected_of(src)
@@ -45,28 +45,28 @@
 // stood next to it (`set src in oview(1)`).
 
 /// Whether the animal offers its vore toggles to `A.actor`: its bellies are loaded (init_vore()), and the actor is someone else.
-/mob/living/simple_mob/proc/vore_toggles_offered(datum/act/op/A)
+/mob/living/simple_mob/proc/vore_toggles_offered(datum/act/op/A) as num
 	return A.actor != src && vore_active && voremob_loaded && !nature_of(src).no_vore
 
 /// Requirement: the animal has a selected belly to set.
-/mob/living/simple_mob/proc/vore_toggle_belly_ready(datum/act/op/A)
+/mob/living/simple_mob/proc/vore_toggle_belly_ready(datum/act/op/A) as text
 	return vore_selected_of(src) ? null : span_warning("[src] isn't vore capable.")
 
-/mob/living/simple_mob/proc/toggle_digestion_op(datum/act/op/A)
+/mob/living/simple_mob/proc/toggle_digestion_op(datum/act/op/A) as num
 	log_input("Input: [key_name(A.actor)] toggled the digestion of [src] ([type]).")
 	toggle_digestion_for(A.actor)
 	return OP_OK
 
-/mob/living/simple_mob/proc/toggle_fancygurgle_op(datum/act/op/A)
+/mob/living/simple_mob/proc/toggle_fancygurgle_op(datum/act/op/A) as num
 	var/obj/belly/B = vore_selected_of(src)
 	B.set_fancy_vore(!B.fancy_vore)
 	to_chat(A.actor, "[src] is now using [B.fancy_vore ? "Fancy" : "Classic"] vore sounds.")
 	return OP_OK
 
-/mob/living/simple_mob/proc/toggle_digestion_for(mob/living/carbon/human/user)
+/mob/living/simple_mob/proc/toggle_digestion_for(mob/living/carbon/human/user) as null
 	return toggle_digestion_stage(user, null, null)
 
-/mob/living/simple_mob/proc/toggle_digestion_stage(mob/living/carbon/human/user, enable_answer, disable_answer)
+/mob/living/simple_mob/proc/toggle_digestion_stage(mob/living/carbon/human/user, enable_answer, disable_answer) as null
 	if(!istype(user) || user.stat) return
 
 	if(!vore_selected_of(src))
@@ -87,7 +87,7 @@
 		if(disable_answer == "Disable")
 			vore_selected_of(src).set_digest_mode(DM_HOLD)
 
-/mob/living/simple_mob/hit_with_item(obj/item/O, mob/user, attack_modifier)
+/mob/living/simple_mob/hit_with_item(obj/item/O, mob/user, attack_modifier as num)
 	if(istype(O, /obj/item/newspaper) && !(ckey || (ai_brain && ai_brain.hostile && mob_rules_of(src).faction != mob_rules_of(user).faction)) && isturf(user.loc))
 		//legacy `.retaliate` is dead — every brain mob fights back on
 		// provocation. Gate stays on brain presence + the existing coin flip.
@@ -112,30 +112,30 @@
 	else
 		..()
 
-/mob/living/simple_mob/proc/removeMobFromPreyExcludes(mob/living/L)
+/mob/living/simple_mob/proc/removeMobFromPreyExcludes(mob/living/L) as null
 	// The timer skips a deleted L: prey_excludes is a relation list, so it already left.
 	rel_remove(src, nameof(prey_excludes), L)
 
 /// Requirement: enough nutrition to regenerate on.
-/mob/living/simple_mob/proc/hungry_enough_to_heal(datum/act/op/A)
+/mob/living/simple_mob/proc/hungry_enough_to_heal(datum/act/op/A) as text
 	return read_once(nutrition_of(src)) >= 10 ? null : span_warning("You are too hungry to regenerate health.")
 
-/mob/living/simple_mob/proc/nutrition_heal_question(datum/act/op/A)
+/mob/living/simple_mob/proc/nutrition_heal_question(datum/act/op/A) as text
 	var/endurance_now = get_endurance()
 	return "Input the amount of health to regenerate at the rate of 10 nutrition per second per hitpoint. Current health: [round(vitality() * endurance_now)] / [endurance_now]"
 
 /// The hitpoints one heal restores: the answer, at most what is missing (read after the question was answered) and at most what the nutrition pays for.
-/mob/living/simple_mob/proc/nutrition_heal_amount(datum/act/op/A)
+/mob/living/simple_mob/proc/nutrition_heal_amount(datum/act/op/A) as num
 	var/heal_amount = A.step_value("amount")
 	var/missing = round((1 - vitality()) * get_endurance())
 	heal_amount = CLAMP(heal_amount, 1, max(1, missing))
 	return CLAMP(heal_amount, 1, nutrition_of(src) / 10)
 
 /// A second per hitpoint.
-/mob/living/simple_mob/proc/nutrition_heal_time(datum/act/op/A)
+/mob/living/simple_mob/proc/nutrition_heal_time(datum/act/op/A) as num
 	return 10 * nutrition_heal_amount(A)
 
-/mob/living/simple_mob/proc/nutrition_heal_done(datum/act/op/A)
+/mob/living/simple_mob/proc/nutrition_heal_done(datum/act/op/A) as num
 	var/heal_amount = nutrition_heal_amount(A)
 	adjust_nutrition(-(10 * heal_amount))
 	// Spend the budget mechanism by mechanism, in the old brute > burn > oxy > tox > clone order.
@@ -150,8 +150,8 @@
 /datum/prompt/choice/animal_digestion
 	timeout = 0
 	buttons = TRUE
-	var/enable_answer
-	var/disable_answer
+	var/enable_answer //: num|null
+	var/disable_answer //: num|null
 	var/enabling = FALSE as num
 
 /datum/prompt/choice/animal_digestion/enable
@@ -161,14 +161,14 @@
 /datum/prompt/choice/animal_digestion/disable
 	choices = list("Disable", "Cancel")
 
-/mob/living/simple_mob/proc/animal_digestion_answered(datum/act/request/A)
+/mob/living/simple_mob/proc/animal_digestion_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = animal_digestion_apply(A)
 	SStgui.update_uis(src)
 	return .
 
-/mob/living/simple_mob/proc/animal_digestion_apply(datum/act/request/A)
+/mob/living/simple_mob/proc/animal_digestion_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/animal_digestion/ask = A.answer
 	var/enable_answer = ask.enable_answer
 	var/disable_answer = ask.disable_answer

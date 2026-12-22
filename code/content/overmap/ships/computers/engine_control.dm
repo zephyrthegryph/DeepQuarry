@@ -31,22 +31,22 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	configure(machine_rules(circuit_type = /obj/item/circuitboard/engine))
 
 /// The engine of this console's own ship that a handle names; an engine of another ship is not one.
-/obj/machinery/computer/ship/engines/proc/engine_of(ref)
+/obj/machinery/computer/ship/engines/proc/engine_of(ref as num|text) as /datum
 	return ui_member(ref, linked()?.engines, /datum/ship_engine)
 
 /// A button that names an engine names one of this ship's.
-/obj/machinery/computer/ship/engines/proc/engine_named(datum/act/op/A)
+/obj/machinery/computer/ship/engines/proc/engine_named(datum/act/op/A) /*returns: path*/
 	return engine_of(A.args["engine"]) ? null : /datum/msg/req_failed
 
-/obj/machinery/computer/ship/engines/proc/global_limit_default(datum/act/op/A)
+/obj/machinery/computer/ship/engines/proc/global_limit_default(datum/act/op/A) as num
 	return linked()?.thrust_limit * 100
 
-/obj/machinery/computer/ship/engines/proc/engine_limit_default(datum/act/op/A)
+/obj/machinery/computer/ship/engines/proc/engine_limit_default(datum/act/op/A) as num
 	var/datum/ship_engine/E = engine_of(A.args["engine"])
 	return E?.get_thrust_limit()
 
 /// The keyboard under the operator's fingers (a silicon types nothing).
-/obj/machinery/computer/ship/proc/terminal_typed(mob/user)
+/obj/machinery/computer/ship/proc/terminal_typed(mob/user) as null
 	if(!issilicon(user))
 		play_sfx(src, SFX_TERMINAL_TYPE)
 
@@ -76,7 +76,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 		rdata["eng_on"] = E.is_on()
 		rdata["eng_thrust"] = E.get_thrust()
 		rdata["eng_thrust_limiter"] = round(E.get_thrust_limit()*100)
-		var/list/status = E.get_status()
+		var/list/status /*: list(list(text)|text) */ = E.get_status()
 		if(!islist(status))
 			log_runtime(EXCEPTION("Warning, ship [E.name] ([handle_text(handle_of(E))]) for [linked().name] returned a non-list status!"))
 			status = list("Error")
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	data["total_thrust"] = total_thrust
 	return data
 
-/obj/machinery/computer/ship/engines/proc/ui_act_global_toggle(datum/act/op/A)
+/obj/machinery/computer/ship/engines/proc/ui_act_global_toggle(datum/act/op/A) as num
 	linked().engines_state = !linked().engines_state
 	for(var/datum/ship_engine/E in linked().engines)
 		if(linked().engines_state == !E.is_on())
@@ -97,7 +97,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/engines/proc/ui_act_set_global_limit(datum/act/op/A)
+/obj/machinery/computer/ship/engines/proc/ui_act_set_global_limit(datum/act/op/A) as num
 	var/newlim = A.step_value("limit")
 	linked().thrust_limit = clamp(newlim/100, 0, 1)
 	for(var/datum/ship_engine/E in linked().engines)
@@ -105,14 +105,14 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/engines/proc/ui_act_global_limit(datum/act/op/A, global_limit)
+/obj/machinery/computer/ship/engines/proc/ui_act_global_limit(datum/act/op/A, global_limit as num) as num
 	linked().thrust_limit = clamp(linked().thrust_limit + global_limit, 0, 1)
 	for(var/datum/ship_engine/E in linked().engines)
 		E.set_thrust_limit(linked().thrust_limit)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/engines/proc/ui_act_set_limit(datum/act/op/A, engine)
+/obj/machinery/computer/ship/engines/proc/ui_act_set_limit(datum/act/op/A, engine as num|text) as num
 	var/datum/ship_engine/E = engine_of(engine)
 	if(!E)
 		return FALSE
@@ -120,7 +120,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/engines/proc/ui_act_limit(datum/act/op/A, engine, limit)
+/obj/machinery/computer/ship/engines/proc/ui_act_limit(datum/act/op/A, engine as text, limit as num) as num
 	var/datum/ship_engine/E = engine_of(engine)
 	if(!E)
 		return FALSE
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/machinery/computer/ship/engines)
 	terminal_typed(A.actor)
 	return TRUE
 
-/obj/machinery/computer/ship/engines/proc/ui_act_toggle_engine(datum/act/op/A, engine)
+/obj/machinery/computer/ship/engines/proc/ui_act_toggle_engine(datum/act/op/A, engine as text) as num
 	var/datum/ship_engine/E = engine_of(engine)
 	if(!E)
 		return FALSE

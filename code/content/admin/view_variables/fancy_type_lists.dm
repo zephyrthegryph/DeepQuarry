@@ -1,10 +1,10 @@
-/proc/make_types_fancy(list/types)
+/proc/make_types_fancy(list/types /*: list(path) */) as /list /*returns: list(text = path)*/
 	if (ispath(types))
 		types = list(types)
 	. = list()
 	for(var/type in types)
 		var/typename = "[type]"
-		var/static/list/TYPES_SHORTCUTS = list(
+		var/static/list/TYPES_SHORTCUTS /*: list(path = text) */ = list(
 			/obj/effect/decal/cleanable = "CLEANABLE",
 			/obj/item/radio/headset = "HEADSET",
 			/obj/item/clothing/head/helmet/space = "SPESSHELMET",
@@ -40,12 +40,12 @@
 				break
 		.[typename] = type
 
-/proc/build_get_fancy_list_of_atom_types()
-	var/list/pre_generated_list
+/proc/build_get_fancy_list_of_atom_types() as /list /*returns: list(text = path)*/
+	var/list/pre_generated_list /*: list(text = path) */
 	pre_generated_list = make_types_fancy(typesof(/atom))
 	return pre_generated_list
 
-/proc/build_get_fancy_list_of_datum_types()
-	var/list/pre_generated_list
+/proc/build_get_fancy_list_of_datum_types() as /list /*returns: list(text = path)*/
+	var/list/pre_generated_list /*: list(text = path) */
 	pre_generated_list = make_types_fancy(sortList(typesof(/datum) - typesof(/atom)))
 	return pre_generated_list

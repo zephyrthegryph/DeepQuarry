@@ -1,5 +1,5 @@
 //STRIKE TEAMS
-/client/proc/strike_team()
+/client/proc/strike_team() as null
 	set category = VERB_CAT_FUN_EVENT_KIT
 	set name = "Spawn Strike Team"
 	set desc = "Spawns a strike team if you want to run an admin event."
@@ -18,7 +18,7 @@
 
 	mob?.ask_admin_strike_team()
 
-/proc/strike_team_datum(choice)
+/proc/strike_team_datum(choice /*: path */) as /datum/antagonist/deathsquad
 	switch(choice)
 		if("Heavy Asset Protection")
 			return antag_deathsquad()
@@ -30,7 +30,7 @@
 	title = "Strike Team"
 	rights = R_HOLDER
 	timeout = 0
-	var/team_type
+	var/team_type //: path|null
 	recheck_on_open = TRUE
 
 /datum/prompt/text/admin_strike_team
@@ -38,15 +38,15 @@
 	max_len = MAX_MESSAGE_LEN
 	rights = R_HOLDER
 	timeout = 0
-	var/team_type
+	var/team_type //: path|null
 
-/mob/proc/ask_admin_strike_team()
+/mob/proc/ask_admin_strike_team() as null
 	open_request(src, /datum/prompt/choice/admin_strike_team, PROC_REF(admin_strike_team_type_picked), answerer = src, question = "Select type of strike team:", choices = list("Heavy Asset Protection", "Mercenaries"))
 
-/mob/proc/admin_strike_team_type_picked(datum/act/request/A)
+/mob/proc/admin_strike_team_type_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/datum/prompt/choice/admin_strike_team/ask = A.answer
+	var/datum/request/ask = A.answer
 	var/team_type = ask.value
 	var/datum/antagonist/deathsquad/team = strike_team_datum(team_type)
 	if(team.deployed)
@@ -54,7 +54,7 @@
 		return
 	open_request(src, /datum/prompt/choice/admin_strike_team, PROC_REF(admin_strike_team_sure), answerer = src, team_type = team_type, buttons = TRUE, choices = list("Yes", "No"), question = "Do you want to send in a strike team? Once enabled, this is irreversible.")
 
-/mob/proc/admin_strike_team_sure(datum/act/request/A)
+/mob/proc/admin_strike_team_sure(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/admin_strike_team/ask = A.answer
@@ -62,7 +62,7 @@
 		return
 	open_request(src, /datum/prompt/text/admin_strike_team, PROC_REF(admin_strike_team_mission_entered), answerer = src, team_type = ask.team_type, question = "This 'mode' will go on until everyone is dead or the station is destroyed. You may also admin-call the evac shuttle when appropriate. Spawned commandos have internals cameras which are viewable through a monitor inside the Spec. Ops. Office. Assigning the team's detailed task is recommended from there. While you will be able to manually pick the candidates from active ghosts, their assignment in the squad will be random.\n\nPlease specify which mission the strike team shall undertake.")
 
-/mob/proc/admin_strike_team_mission_entered(datum/act/request/A)
+/mob/proc/admin_strike_team_mission_entered(datum/act/request/A) as null
 	if(!A.answer || isnull(A.answer.value))
 		return
 	var/datum/prompt/text/admin_strike_team/ask = A.answer
@@ -78,11 +78,11 @@
 //STRIKE TEAMS
 //Thanks to Kilakk for the admin-button portion of this code.
 
-GLOBAL_VAR_INIT(send_emergency_team, 0) // Used for automagic response teams; 'admin_emergency_team' for admin-spawned response teams
+GLOBAL_VAR_INIT(send_emergency_team, 0) /* Used for automagic response teams; 'admin_emergency_team' for admin-spawned response teams */ //: num|null
 
-GLOBAL_VAR_INIT(ert_base_chance, 10) // Default base chance. Will be incremented by increment ERT chance.
-GLOBAL_VAR(can_call_ert)
-GLOBAL_VAR_INIT(silent_ert, FALSE)
+GLOBAL_VAR_INIT(ert_base_chance, 10) /* Default base chance. Will be incremented by increment ERT chance. */ //: num|null
+GLOBAL_VAR(can_call_ert) //: num|null
+GLOBAL_VAR_INIT(silent_ert, FALSE) //: num|null
 
 ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Team", "Send an emergency response team to the station.", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	// Only this verb's actual ended native request supplies replay answers.
@@ -133,7 +133,7 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	trigger_armed_response_team(TRUE)
 
 // returns a number of dead players in %
-/proc/percentage_dead()
+/proc/percentage_dead() as num
 	var/total = 0
 	var/deadcount = 0
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -145,7 +145,7 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	else return round(100 * deadcount / total)
 
 // counts the number of antagonists in %
-/proc/percentage_antagonists()
+/proc/percentage_antagonists() as num
 	var/total = 0
 	var/antagonists = 0
 	for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_MOBS))
@@ -158,7 +158,7 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 
 // Increments the ERT chance automatically, so that the later it is in the round,
 // the more likely an ERT is to be able to be called.
-/proc/increment_ert_chance()
+/proc/increment_ert_chance() as null
 	if(GLOB.send_emergency_team) // An ERT is out; the chance stops growing.
 		return
 	if(get_security_level() == "green")
@@ -178,7 +178,7 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 	after(null, 3 MINUTES, GLOBAL_PROC_REF(increment_ert_chance))
 
 
-/proc/trigger_armed_response_team(force = 0)
+/proc/trigger_armed_response_team(force = 0 as num) as null
 	if(!GLOB.can_call_ert && !force)
 		return
 	if(GLOB.send_emergency_team)
@@ -207,15 +207,15 @@ ADMIN_VERB(response_team, R_ADMIN|R_MOD|R_EVENT, "Dispatch Emergency Response Te
 
 	after(null, 5 MINUTES, GLOBAL_PROC_REF(close_armed_response_team))
 
-/proc/ert_load_finished(z)
+/proc/ert_load_finished(z as num) as null
 	log_and_message_admins("Loaded the ERT shuttle just now.", null)
 
-/proc/close_armed_response_team()
+/proc/close_armed_response_team() as null
 	GLOB.send_emergency_team = 0 // Can no longer join the ERT.
 
-GLOBAL_VAR(ert_loaded)
+GLOBAL_VAR(ert_loaded) //: num|null
 
-/proc/consider_ert_load()
+/proc/consider_ert_load() as null
 	if(!GLOB.ert_loaded)
 		GLOB.ert_loaded = TRUE
 		var/datum/map_template/MT = mapping_map_templates()["Special Area - ERT"]
@@ -234,13 +234,13 @@ GLOBAL_VAR(ert_loaded)
 		return "gone"
 	return admin_can(answerer.client, 0) ? null : "no admin rights"
 
-/datum/prompt/choice/admin_response_team_replay/normalize(given)
+/datum/prompt/choice/admin_response_team_replay/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/admin_response_team_replay/refusal(given)
+/datum/prompt/choice/admin_response_team_replay/refusal(given as text)
 	return null
 
-/datum/admin_verb/response_team/proc/response_team_replay_answered(datum/act/request/A)
+/datum/admin_verb/response_team/proc/response_team_replay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/actor = A.request.answerer

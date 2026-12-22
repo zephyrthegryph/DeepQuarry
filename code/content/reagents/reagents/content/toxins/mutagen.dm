@@ -10,15 +10,15 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_MEDSCI
 
-/datum/reagent/mutagen/affect_touch(mob/living/carbon/M, alien, removed)
+/datum/reagent/mutagen/affect_touch(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(33))
 		affect_blood(M, alien, removed)
 
-/datum/reagent/mutagen/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/mutagen/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	if(prob(67))
 		affect_blood(M, alien, removed)
 
-/datum/reagent/mutagen/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/mutagen/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 
 	if(HAS_SYNTHETIC_BIOLOGY(M))
 		return

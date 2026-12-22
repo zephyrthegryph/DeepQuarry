@@ -15,7 +15,7 @@
 /datum/ship_engine/ion/burn()
 	return thruster().thrust_burn()
 
-/datum/ship_engine/ion/set_thrust_limit(new_limit)
+/datum/ship_engine/ion/set_thrust_limit(new_limit as num)
 	thruster().thrust_limit = new_limit
 
 /datum/ship_engine/ion/get_thrust_limit()
@@ -51,19 +51,19 @@ CAPABILITIES(/obj/machinery/ion_engine)
 	..()
 	look.overlay(look_overlay_image('icons/turf/shuttle_parts_vr.dmi', "ion_overlay", plane = PLANE_LIGHTING_ABOVE))
 
-/obj/machinery/ion_engine/proc/get_status()
+/obj/machinery/ion_engine/proc/get_status() as /list /*returns: list(list(text)|text)*/
 	. = list()
 	.+= "Location: [get_area(src)]."
 	if(!powered())
 		.+= list(list("Insufficient power to operate.", "bad"))
 
-/obj/machinery/ion_engine/proc/thrust_burn()
+/obj/machinery/ion_engine/proc/thrust_burn() as num
 	if(!on && !powered())
 		return 0
 	use_power_oneoff(burn_cost)
 	. = thrust_limit * generated_thrust
 
-/obj/machinery/ion_engine/proc/get_thrust()
+/obj/machinery/ion_engine/proc/get_thrust() as num
 	return thrust_limit * generated_thrust * on
 
 /obj/item/circuitboard/engine/ion

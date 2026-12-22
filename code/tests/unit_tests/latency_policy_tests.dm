@@ -5,10 +5,10 @@
 	register(/obj/item/fixture_destroy_transaction_content_probe, TYPE_META_SLOT_HOOKS, TRUE)
 	register(/obj/item/fixture_destroy_transaction_mind_probe, TYPE_META_SLOT_HOOKS, TRUE)
 
-GLOBAL_VAR_INIT(type_metadata_constructed, 0)
+GLOBAL_VAR_INIT(type_metadata_constructed, 0) //: num|null
 
 /obj/fixture_type_metadata_probe
-/obj/fixture_type_metadata_probe/Initialize(mapload)
+/obj/fixture_type_metadata_probe/Initialize(mapload as num)
 	. = ..()
 	GLOB.type_metadata_constructed++
 /obj/fixture_type_metadata_probe/sub

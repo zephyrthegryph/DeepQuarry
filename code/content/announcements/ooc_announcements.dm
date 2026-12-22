@@ -22,18 +22,18 @@
 
 /proc/send_ooc_announcement(
 	text,
-	title = "",
-	players,
-	play_sound = TRUE,
-	sound_override = 'sound/misc/bloop.ogg',
-	sender_override = "Server Admin Announcement",
-	encode_title = TRUE,
-	encode_text = FALSE,
-)
+	title /*: text */ = "",
+	players /*: list(/mob) */,
+	play_sound /*: num */ = TRUE,
+	sound_override /*: /file */ = 'sound/misc/bloop.ogg',
+	sender_override /*: text */ = "Server Admin Announcement",
+	encode_title /*: num */ = TRUE,
+	encode_text /*: num */ = FALSE,
+) as null
 	if(isnull(text))
 		return
 
-	var/list/announcement_strings = list()
+	var/list/announcement_strings /*: list(text) */ = list()
 
 	if(encode_title && title && length(title) > 0)
 		title = html_encode(title)
@@ -68,5 +68,5 @@
  * Arguments
  * * message - required, the message contents
  */
-/proc/create_ooc_announcement_div(message)
+/proc/create_ooc_announcement_div(message as text) as text
 	return "<div class='ooc_alert'>[message]</div>"

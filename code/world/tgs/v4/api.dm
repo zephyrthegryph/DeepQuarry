@@ -25,26 +25,26 @@
 #define EXPORT_TIMEOUT_DS 200
 
 /datum/tgs_api/v4
-	var/access_identifier
-	var/instance_name
-	var/json_path
-	var/chat_channels_json_path
-	var/chat_commands_json_path
-	var/server_commands_json_path
+	var/access_identifier //: text|null
+	var/instance_name //: text|null
+	var/json_path //: text|null
+	var/chat_channels_json_path //: text|null
+	var/chat_commands_json_path //: text|null
+	var/server_commands_json_path //: text|null
 	var/reboot_mode = TGS_REBOOT_MODE_NORMAL as num
-	var/security_level
+	var/security_level //: num|null
 
 	var/requesting_new_port = FALSE as num
 
-	var/list/intercepted_message_queue
+	var/list/intercepted_message_queue //: list(list(text = list(num|text)|text))
 
-	var/list/custom_commands
+	var/list/custom_commands //: list(text = /datum/tgs_chat_command)
 
-	var/list/cached_test_merges
+	var/list/cached_test_merges //: list(/datum/tgs_revision_information/test_merge)
 	var/datum/tgs_revision_information/cached_revision
 
 	var/export_lock = FALSE as num
-	var/list/last_interop_response
+	var/list/last_interop_response //: list(text = json)
 
 CAPABILITIES(/datum/tgs_api/v4)
 	owns_many(nameof(custom_commands))
@@ -120,7 +120,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	Export(TGS4_COMM_SERVER_PRIMED)
 
 /datum/tgs_api/v4/OnTopic(T)
-	var/list/params = params2list(T)
+	var/list/params /*: list(text = text) */ = params2list(T)
 	var/their_sCK = params[TGS4_INTEROP_ACCESS_IDENTIFIER]
 	if(!their_sCK)
 		return FALSE //continue world/Topic
@@ -156,7 +156,8 @@ CAPABILITIES(/datum/tgs_api/v4)
 			intercepted_message_queue = null
 			return
 		if(TGS4_TOPIC_INTEROP_RESPONSE)
-			last_interop_response = json_decode(params[TGS4_PARAMETER_DATA])
+			var/list/decoded_last_interop_response = json_decode(params[TGS4_PARAMETER_DATA])
+			last_interop_response = decoded_last_interop_response
 			return
 		if(TGS4_TOPIC_CHANGE_PORT)
 			var/new_port = text2num(params[TGS4_PARAMETER_DATA])
@@ -179,7 +180,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 
 	return "Unknown command: [command]"
 
-/datum/tgs_api/v4/proc/Export(command, list/data, override_requesting_new_port = FALSE as num)
+/datum/tgs_api/v4/proc/Export(command as text, list/data, override_requesting_new_port = FALSE as num) as /list /*returns: list(text = json)*/
 	if(!data)
 		data = list()
 	data[TGS4_PARAMETER_COMMAND] = command
@@ -262,7 +263,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	return cached_revision
 
 /datum/tgs_api/v4/ChatBroadcast(datum/tgs_message_content/message, list/channels)
-	var/list/ids
+	var/list/ids /*: list(num|text) */
 	if(length(channels))
 		ids = list()
 		for(var/I in channels)
@@ -274,14 +275,14 @@ CAPABILITIES(/datum/tgs_api/v4)
 	if (!length(channels))
 		return
 
-	var/list/payload = list("message" = message.text, "channelIds" = ids)
+	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = ids)
 	if(intercepted_message_queue)
-		intercepted_message_queue += list(payload)
+		LAZYADD(intercepted_message_queue, list(payload))
 	else
 		Export(TGS4_COMM_CHAT, payload)
 
-/datum/tgs_api/v4/ChatTargetedBroadcast(datum/tgs_message_content/message, admin_only)
-	var/list/channels = list()
+/datum/tgs_api/v4/ChatTargetedBroadcast(datum/tgs_message_content/message, admin_only as num)
+	var/list/channels /*: list(num|text) */ = list()
 	for(var/I in ChatChannelInfo())
 		var/datum/tgs_chat_channel/channel = I
 		if (!channel.is_private_channel && ((channel.is_admin_channel && admin_only) || (!channel.is_admin_channel && !admin_only)))
@@ -292,17 +293,17 @@ CAPABILITIES(/datum/tgs_api/v4)
 	if (!length(channels))
 		return
 
-	var/list/payload = list("message" = message.text, "channelIds" = channels)
+	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = channels)
 	if(intercepted_message_queue)
-		intercepted_message_queue += list(payload)
+		LAZYADD(intercepted_message_queue, list(payload))
 	else
 		Export(TGS4_COMM_CHAT, payload)
 
 /datum/tgs_api/v4/ChatPrivateMessage(datum/tgs_message_content/message, datum/tgs_chat_user/user)
 	message = UpgradeDeprecatedChatMessage(message)
-	var/list/payload = list("message" = message.text, "channelIds" = list(user.channel.id))
+	var/list/payload /*: list(text = list(num|text)|text) */ = list("message" = message.text, "channelIds" = list(user.channel.id))
 	if(intercepted_message_queue)
-		intercepted_message_queue += list(payload)
+		LAZYADD(intercepted_message_queue, list(payload))
 	else
 		Export(TGS4_COMM_CHAT, payload)
 
@@ -313,7 +314,7 @@ CAPABILITIES(/datum/tgs_api/v4)
 	for(var/I in json)
 		. += DecodeChannel(I)
 
-/datum/tgs_api/v4/proc/DecodeChannel(channel_json)
+/datum/tgs_api/v4/proc/DecodeChannel(channel_json /*: text */) as /datum/tgs_chat_channel
 	var/datum/tgs_chat_channel/channel = new
 	channel.id = channel_json["id"]
 	channel.friendly_name = channel_json["friendlyName"]

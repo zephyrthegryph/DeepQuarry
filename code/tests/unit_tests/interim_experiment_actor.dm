@@ -1,8 +1,8 @@
 /datum/experiment_handler/interim_actor_recorder
 	var/announcements = 0
-	var/last_announcement
+	var/last_announcement //: text|null
 
-/datum/experiment_handler/interim_actor_recorder/announce_message(message)
+/datum/experiment_handler/interim_actor_recorder/announce_message(message as text)
 	announcements++
 	last_announcement = message
 

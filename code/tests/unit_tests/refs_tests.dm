@@ -25,7 +25,7 @@
 /// A handle to a datum nothing else references: it resolves while the datum
 /// is live, and the datum is dropped when this proc returns. (A helper,
 /// because TEST_ASSERT_* keeps its operands in locals.)
-/proc/refs_dropped_handle()
+/proc/refs_dropped_handle() as num|text
 	var/datum/D = new
 	. = handle_of(D)
 	if(handle_get(.) != D)
@@ -105,7 +105,7 @@
 /obj/item/gripper/fixture_test_key
 	total_pockets = 0
 
-/obj/item/gripper/fixture_test_key/setup_pockets(mapload)
+/obj/item/gripper/fixture_test_key/setup_pockets(mapload as num)
 	return INITIALIZE_HINT_NORMAL
 
 /datum/unit_test/refs_gripper_holding

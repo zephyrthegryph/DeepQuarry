@@ -2,25 +2,25 @@
 // Unit-aware simulation conditions. No library/content/provider subclass references.
 
 // Immutable flyweights: declarations own no temporary leaves.
-/proc/cond_measure(property, compare, value, unit, subject = "holder" as text)
+/proc/cond_measure(property as text, compare as text, value as num, unit as text, subject = "holder" as text) as /datum/entry
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_MEASURE, "subject" = subject, "property" = property, "compare" = compare, "value" = value, "unit" = unit))
-/proc/cond_compare(property, compare, other_property)
+/proc/cond_compare(property as text, compare as text, other_property as text) as /datum/entry
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_COMPARE, "subject" = "holder", "property" = property, "compare" = compare, "other_property" = other_property))
-/proc/cond_band(property, lo, lo_unit, hi, hi_unit)
+/proc/cond_band(property as text, lo as num, lo_unit as text, hi as num, hi_unit as text) as /datum/entry
 	return entry_make(SIM_ENTRY_KIND, null, list("leaf_kind" = SIM_CONDITION_BAND, "subject" = "holder", "property" = property, "lo" = lo, "lo_unit" = lo_unit, "hi" = hi, "hi_unit" = hi_unit))
 
 // Immutable compiled nodes. The compiled root owns every child; declarations
 // are interned entries shared by declarations and are never deleted.
 /datum/simulation_condition
-	var/list/children
+	var/list/children //: list(/datum/simulation_condition)
 	var/any = FALSE as num
-	var/kind
-	var/property
-	var/compare
-	var/value
-	var/other_property
-	var/lo
-	var/hi
+	var/kind //: text|null
+	var/property //: text|null
+	var/compare //: text|null
+	var/value //: num|text|null
+	var/other_property //: text|null
+	var/lo //: num|text|null
+	var/hi //: num|text|null
 	var/outside = FALSE as num
 	var/datum/property_registry/registry_static
 
@@ -28,7 +28,7 @@ CAPABILITIES(/datum/simulation_condition)
 	owns_many(nameof(children))
 	ref_one(nameof(registry_static), /datum/property_registry)
 
-/datum/simulation_condition/proc/holds(datum/holder)
+/datum/simulation_condition/proc/holds(datum/holder) as num
 	if(!registry_static || QDELETED(registry_static))
 		return FALSE
 	if(kind == SIM_CONDITION_GROUP)
@@ -55,14 +55,14 @@ CAPABILITIES(/datum/simulation_condition)
 
 // Complete metadata traversal is independent of short-circuit evaluation.
 // The rule compiler may visit these same nodes; no second declaration parser.
-/datum/simulation_condition/proc/leaves()
+/datum/simulation_condition/proc/leaves() as /list /*returns: list(/datum/simulation_condition)*/
 	if(kind != SIM_CONDITION_GROUP)
 		return list(src)
 	. = list()
 	for(var/datum/simulation_condition/C as anything in children)
 		. += C.leaves()
 
-/proc/simulation_compare(a, compare, b)
+/proc/simulation_compare(a, compare as text, b) as num
 	switch(compare)
 		if(SIM_COMPARE_GT)
 			return a > b
@@ -78,7 +78,7 @@ CAPABILITIES(/datum/simulation_condition)
 			return a != b
 	return FALSE
 
-/proc/simulation_invert_compare(compare)
+/proc/simulation_invert_compare(compare /*: text */) as text
 	switch(compare)
 		if(SIM_COMPARE_GT)
 			return SIM_COMPARE_LTE
@@ -97,16 +97,16 @@ CAPABILITIES(/datum/simulation_condition)
 /datum/simulation_condition_compiler
 	var/datum/simulation_condition/scratch
 	var/datum/property_registry/registry_static
-	var/list/errors
+	var/list/errors //: list(text)
 
 /datum/simulation_condition_compiler/New(datum/property_registry/registry)
 	..()
 	rel_set(src, nameof(registry_static), registry ? registry : property_registry())
 
-/datum/simulation_condition_compiler/proc/error(text)
+/datum/simulation_condition_compiler/proc/error(text as text) as null
 	LAZYADD(errors, text)
 
-/datum/simulation_condition_compiler/proc/measure(property)
+/datum/simulation_condition_compiler/proc/measure(property as text) as /datum/property_def
 	if(!registry_static || QDELETED(registry_static))
 		error("property registry is unavailable")
 		return null
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/simulation_condition)
 		return FALSE
 	return TRUE
 
-/datum/simulation_condition_compiler/proc/compile(spec, negate = FALSE as num)
+/datum/simulation_condition_compiler/proc/compile(spec /*: /datum/entry */, negate = FALSE as num) as /datum
 	rel_clear(src, nameof(scratch))
 	var/error_count = length(errors)
 	var/datum/simulation_condition/result
@@ -143,7 +143,7 @@ CAPABILITIES(/datum/simulation_condition)
 	return rel_take(src, nameof(scratch))
 
 /// Attach before configuration or recursion: one declared owner covers every failure.
-/datum/simulation_condition_compiler/proc/allocate_node(datum/simulation_condition/parent)
+/datum/simulation_condition_compiler/proc/allocate_node(datum/simulation_condition/parent) as /datum/simulation_condition
 	var/datum/simulation_condition/node = new
 	if(parent)
 		rel_add(parent, nameof(parent.children), node)
@@ -152,7 +152,7 @@ CAPABILITIES(/datum/simulation_condition)
 	rel_set(node, nameof(node.registry_static), registry_static)
 	return node
 
-/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE as num, datum/simulation_condition/parent = null)
+/datum/simulation_condition_compiler/proc/build(spec, negate = FALSE as num, datum/simulation_condition/parent = null) as /datum/simulation_condition
 	// all_of(), any_of() and not() over conditions build ("all" | "any" | "not", ...) trees; with no condition among their arguments (all_of() with none
 	// at all) they are requirement parts, read here as the same groups.
 	if(istype(spec, /datum/entry/part/req/negation))
@@ -198,22 +198,23 @@ CAPABILITIES(/datum/simulation_condition)
 	var/datum/property_def/D = measure(S.args["property"])
 	if(!D)
 		return null
-	var/leaf_kind = S.args["leaf_kind"]
+	var/list/leaf_args = S.args
+	var/leaf_kind = leaf_args["leaf_kind"]
 	if(leaf_kind == SIM_CONDITION_BAND)
-		if(!unit_matches(D, S.args["lo"], S.args["lo_unit"]) || !unit_matches(D, S.args["hi"], S.args["hi_unit"]))
+		if(!unit_matches(D, leaf_args["lo"], S.args["lo_unit"]) || !unit_matches(D, leaf_args["hi"], S.args["hi_unit"]))
 			return null
-		if(S.args["lo"] > S.args["hi"])
+		if(leaf_args["lo"] > leaf_args["hi"])
 			error("condition band on [D.id] has its bounds reversed")
 			return null
 	else
-		if(isnull(simulation_invert_compare(S.args["compare"])))
-			error("unknown comparison [S.args["compare"]]")
+		if(isnull(simulation_invert_compare(leaf_args["compare"])))
+			error("unknown comparison [leaf_args["compare"]]")
 			return null
 		if(leaf_kind == SIM_CONDITION_MEASURE)
-			if(!unit_matches(D, S.args["value"], S.args["unit"]))
+			if(!unit_matches(D, leaf_args["value"], S.args["unit"]))
 				return null
 		else if(leaf_kind == SIM_CONDITION_COMPARE)
-			var/datum/property_def/B = measure(S.args["other_property"])
+			var/datum/property_def/B = measure(leaf_args["other_property"])
 			if(!B)
 				return null
 			if(B.unit != D.unit)
@@ -225,17 +226,17 @@ CAPABILITIES(/datum/simulation_condition)
 	// Every leaf is fully validated before its first allocation.
 	var/datum/simulation_condition/C = allocate_node(parent)
 	C.kind = leaf_kind
-	C.property = S.args["property"]
+	C.property = leaf_args["property"]
 	if(leaf_kind == SIM_CONDITION_BAND)
-		C.lo = S.args["lo"]
-		C.hi = S.args["hi"]
+		C.lo = leaf_args["lo"]
+		C.hi = leaf_args["hi"]
 		C.outside = negate
 	else
-		C.compare = negate ? simulation_invert_compare(S.args["compare"]) : S.args["compare"]
+		C.compare = negate ? simulation_invert_compare(leaf_args["compare"]) : leaf_args["compare"]
 		if(leaf_kind == SIM_CONDITION_MEASURE)
-			C.value = S.args["value"]
+			C.value = leaf_args["value"]
 		else
-			C.other_property = S.args["other_property"]
+			C.other_property = leaf_args["other_property"]
 	return C
 
 

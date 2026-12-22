@@ -30,7 +30,7 @@
 	var/wg_state = 0 as num
 
 	var/random_skin = 1 as num
-	var/list/skins
+	var/list/skins //: list(text)
 
 
 /mob/living/simple_mob/vore/raptor
@@ -99,7 +99,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/raptor)
 	consider_wg()
 
 /// A heavy raptor wears its fat sprite: the living state follows the weight state, then the tracked weight state redraws it.
-/mob/living/simple_mob/vore/raptor/proc/consider_wg()
+/mob/living/simple_mob/vore/raptor/proc/consider_wg() as null
 	var/new_state = (nutrition_of(src) >= 900) ? 1 : 0
 	if(new_state == wg_state)
 		return
@@ -117,7 +117,7 @@ CAPABILITIES(/mob/living/simple_mob/vore/raptor)
 	random_skin = 0
 	initial_icon = "raptoryellow"
 
-/mob/living/simple_mob/vore/raptor/proc/build_skins()
+/mob/living/simple_mob/vore/raptor/proc/build_skins() as /list /*returns: list(text)*/
 	return list(
 			"raptorpurple",
 			"raptorgreen",

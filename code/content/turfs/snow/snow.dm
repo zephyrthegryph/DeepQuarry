@@ -9,7 +9,7 @@
 	nitrogen = MOLES_N2STANDARD * 1.15
 
 	initial_temperature = TN60C
-	var/list/crossed_dirs
+	var/list/crossed_dirs //: list(text = num)
 
 
 /turf/snow/Entered(atom/A)

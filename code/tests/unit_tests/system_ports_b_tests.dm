@@ -378,6 +378,17 @@
 	SSplants.seeds -= random.name
 	qdel(random)
 
+/// Resolve both the weighted resource table and the motor's positional override
+/// without starting playback or allocating a sound channel.
+/datum/unit_test/loop_sound_file_selection
+
+/datum/unit_test/loop_sound_file_selection/Run()
+	var/datum/looping_sound/alarm/fire_alarm/alarm = allocate(/datum/looping_sound/alarm/fire_alarm)
+	TEST_ASSERT_EQUAL(alarm.get_sound(0), alarm.mid_sounds[1], "the alarm selects its only weighted file")
+	var/datum/looping_sound/small_motor/motor = allocate(/datum/looping_sound/small_motor)
+	motor.speed = 2
+	TEST_ASSERT_EQUAL(motor.get_sound(0), motor.mid_sounds[2], "the motor supplies the file for its speed")
+
 /// Sounds: a lazy system, channels are reserved for a datum and freed with it, random channels come from the free ones and the
 /// talk sound table is built.
 /datum/unit_test/system_sounds

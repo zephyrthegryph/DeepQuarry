@@ -419,7 +419,7 @@ CAPABILITIES(/obj/item/stack/material/fur)
 	name = "handmade collar"
 	desc = "A collar made out of pliable material."
 	icon_state = "collar_handmade"
-	var/given_name
+	var/given_name as text|null
 	special_handling = TRUE
 /obj/item/clothing/glasses/sunglasses/blindfold/whiteblindfold/craftable
 	name = "handmade blindfold"
@@ -431,11 +431,11 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/craftable)
 		then(PROC_REF(craftable_collar_self)))
 
 /// The item the self-use came from (the collar), which the label question keeps (captured_item).
-/obj/item/clothing/accessory/collar/craftable/proc/craftable_collar_held(datum/act/op/A)
+/obj/item/clothing/accessory/collar/craftable/proc/craftable_collar_held(datum/act/op/A) as /obj/item
 	return A.held
 
 /// Old attack_self after the collar's own tag handling (the parent op declines or the tag is already engraved): the typed label becomes the given name.
-/obj/item/clothing/accessory/collar/craftable/proc/craftable_collar_self(datum/act/op/A)
+/obj/item/clothing/accessory/collar/craftable/proc/craftable_collar_self(datum/act/op/A) as num
 	var/label = A.step_value("label")
 	if(isnull(label))
 		return OP_OK
@@ -450,7 +450,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/craftable)
 	encode = FALSE
 	recheck_on_open = TRUE
 
-/datum/prompt/text/collar_tag/craftable_label/normalize(given)
+/datum/prompt/text/collar_tag/craftable_label/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/text/collar_tag/craftable_label/refusal(value)

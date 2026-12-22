@@ -11,6 +11,6 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_PRECURSOR
 
-/datum/reagent/toxin/carpotoxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/carpotoxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	M.injure(INJURY_NEURAL, strength / 4 * removed, source = src)

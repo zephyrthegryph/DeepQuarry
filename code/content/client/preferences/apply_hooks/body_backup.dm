@@ -29,7 +29,7 @@
 
 	after(target, 5 SECONDS, GLOBAL_PROC_REF(_body_backup_after_spawn), with = list(target, preferences, want_body_save, want_mind_save, resleeve_lock_pref))
 
-/proc/_body_backup_after_spawn(mob/living/carbon/human/target, datum/preferences/preferences, want_body_save, want_mind_save, resleeve_lock_pref)
+/proc/_body_backup_after_spawn(mob/living/carbon/human/target, datum/preferences/preferences, want_body_save /*: num */, want_mind_save /*: num */, resleeve_lock_pref as num) as null
 	if(QDELETED(target) || QDELETED(preferences))
 		return
 	// Janky fix to prevent resleeving VR avatars but beats refactoring transcore

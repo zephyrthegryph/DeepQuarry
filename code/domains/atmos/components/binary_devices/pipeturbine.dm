@@ -49,7 +49,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	on_change(STAT_OPERABLE, ANY, then(PROC_REF(reconsider)))
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
 
-/obj/machinery/atmospherics/pipeturbine/proc/configure_initial_ports()
+/obj/machinery/atmospherics/pipeturbine/proc/configure_initial_ports() as null
 	volume_ratio = air_in.return_volume() / (air_in.return_volume() + air_out.return_volume())
 	switch(dir)
 		if(NORTH)
@@ -62,7 +62,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 			initialize_directions = NORTH|SOUTH
 
 /// Whether it has work: bolted, whole, and spinning or driven by a pressure head. Asleep, it watches its two sides.
-/obj/machinery/atmospherics/pipeturbine/proc/reconsider(datum/act/A)
+/obj/machinery/atmospherics/pipeturbine/proc/reconsider(datum/act/A) as null
 	if(anchored && !broken_now() && (kin_energy >= TURBINE_MIN_KIN_ENERGY || gas_wake_condition()))
 		gas_watch_many_clear(src, nameof(side_watches))
 		set_spinning(TRUE)
@@ -73,12 +73,12 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	else
 		gas_watch_many_clear(src, nameof(side_watches))
 
-/obj/machinery/atmospherics/pipeturbine/proc/side_heard(datum/native_watch/world/W, reason, source, source_kind)
+/obj/machinery/atmospherics/pipeturbine/proc/side_heard(datum/native_watch/world/W, reason as text, source, source_kind as text) as null
 	if(gas_wake_condition())
 		reconsider()
 
 /// One service interval of turning (its every()): the head across it spins the rotor, which equalizes the two sides; its motor draws the spin.
-/obj/machinery/atmospherics/pipeturbine/proc/turbine_step(datum/act/A)
+/obj/machinery/atmospherics/pipeturbine/proc/turbine_step(datum/act/A) as null
 	kin_energy *= 1 - kin_loss
 	dP = max(air_in.return_pressure() - air_out.return_pressure(), 0)
 	if(dP > 10)
@@ -112,11 +112,11 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	reconsider()
 
 /// A pressure head across it worth turning.
-/obj/machinery/atmospherics/pipeturbine/proc/gas_wake_condition()
+/obj/machinery/atmospherics/pipeturbine/proc/gas_wake_condition() as num
 	return anchored && !broken_now() && air_in.return_pressure() - air_out.return_pressure() > 10
 
 /// Speed bands: 1 above 100 kJ, 2 above 500 kJ, 3 above 1 MJ of kinetic energy.
-/obj/machinery/atmospherics/pipeturbine/proc/update_display()
+/obj/machinery/atmospherics/pipeturbine/proc/update_display() as null
 	set_driven(dP > 10)
 	if(kin_energy > 1000000)
 		set_speed_band(3)
@@ -136,11 +136,11 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	. = ..()
 	. += drawn_from(nameof(driven), nameof(speed_band))
 
-/obj/machinery/atmospherics/pipeturbine/proc/anchor_message(datum/act/A)
+/obj/machinery/atmospherics/pipeturbine/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/turbine/secured : /datum/msg/turbine/unsecured
 
 /// The wrench bolts it onto its pipes, or frees it.
-/obj/machinery/atmospherics/pipeturbine/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/atmospherics/pipeturbine/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 
 	if(anchored)
@@ -180,12 +180,12 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	var/node2_connect = turn(dir, -90)
 	var/node1_connect = turn(dir, 90)
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,node1_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,node1_connect))
 		if(target.initialize_directions & get_dir(target,src))
 			rel_set(src, nameof(node1), target)
 			break
 
-	for(var/obj/machinery/atmospherics/target in get_step(src,node2_connect))
+	for(var/obj/machinery/atmospherics/target in pipe_step(src,node2_connect))
 		if(target.initialize_directions & get_dir(target,src))
 			rel_set(src, nameof(node2), target)
 			break
@@ -208,7 +208,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	return 1
 
 /obj/machinery/atmospherics/pipeturbine/return_network_air(datum/pipe_network/reference)
-	var/list/results = list()
+	var/list/results /*: list(/datum/gas_mixture) */ = list()
 
 	if(network1 == reference)
 		results += air_in
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/machinery/atmospherics/pipeturbine)
 	if(network2 == reference)
 		atmos_air_set(src, nameof(air_out), network_air)
 
-/obj/machinery/atmospherics/pipeturbine/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume)
+/obj/machinery/atmospherics/pipeturbine/detach_network_air(datum/pipe_network/reference, datum/gas_mixture/network_air, network_volume as num)
 	if(network1 == reference && air_in == network_air)
 		atmos_air_set(src, nameof(air_in), detached_pipenet_air(network_air, 200, network_volume))
 	if(network2 == reference && air_out == network_air)
@@ -263,7 +263,7 @@ CAPABILITIES(/obj/machinery/power/turbinemotor)
 	every(MACHINE_SERVICE_INTERVAL, then(PROC_REF(motor_step)), when = nameof(converting))
 	op("anchor", tool(TOOL_WRENCH), label("Wrench"), wait(0), says(PROC_REF(anchor_message)), then(PROC_REF(anchor_toggled)))
 
-/obj/machinery/power/turbinemotor/proc/updateConnection()
+/obj/machinery/power/turbinemotor/proc/updateConnection() as null
 	rel_clear(src, nameof(turbine))
 	if(src.loc && anchored)
 		rel_set(src, nameof(turbine), locate_within(get_step(src,dir), /obj/machinery/atmospherics/pipeturbine))
@@ -273,12 +273,12 @@ CAPABILITIES(/obj/machinery/power/turbinemotor)
 			rel_clear(src, nameof(turbine))
 
 /// Whether it has work: on a turbine with spin to draw.
-/obj/machinery/power/turbinemotor/proc/reconsider(datum/act/A)
+/obj/machinery/power/turbinemotor/proc/reconsider(datum/act/A) as null
 	updateConnection()
 	set_converting(!!(anchored && !broken_now() && turbine && turbine.kin_energy >= TURBINE_MIN_KIN_ENERGY))
 
 /// One service interval of converting its turbine's spin to power (its every(), while its turbine spins).
-/obj/machinery/power/turbinemotor/proc/motor_step(datum/act/A)
+/obj/machinery/power/turbinemotor/proc/motor_step(datum/act/A) as null
 	updateConnection()
 	if(!turbine || turbine.kin_energy < TURBINE_MIN_KIN_ENERGY)
 		reconsider()
@@ -287,11 +287,11 @@ CAPABILITIES(/obj/machinery/power/turbinemotor)
 	turbine.kin_energy -= power_generated
 	add_avail(power_generated)
 
-/obj/machinery/power/turbinemotor/proc/anchor_message(datum/act/A)
+/obj/machinery/power/turbinemotor/proc/anchor_message(datum/act/A) /*returns: path*/
 	return anchored ? /datum/msg/turbine/secured : /datum/msg/turbine/unsecured
 
 /// The wrench bolts it beside its turbine, or frees it.
-/obj/machinery/power/turbinemotor/proc/anchor_toggled(datum/act/op/A)
+/obj/machinery/power/turbinemotor/proc/anchor_toggled(datum/act/op/A) as num
 	set_anchored(!anchored)
 	rel_clear(src, nameof(turbine))
 	reconsider()

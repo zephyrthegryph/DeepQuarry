@@ -3,7 +3,7 @@
 // depends on message text or on an op key.
 
 /// A click as a player makes it: `held` in the active hand, the stance set, the click sent through the input inbox.
-/proc/hci_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP, modifiers = "left=1")
+/proc/hci_click(mob/living/carbon/human/H, atom/target, obj/item/held, stance = I_HELP as text, modifiers = "left=1" as text) as /datum/op_result
 	if(held && H.get_active_hand() != held)
 		if(H.get_active_hand())
 			H.drop_item()
@@ -29,17 +29,17 @@
 	own_turf_contents(run_loc_floor_top_right)
 	test_driver_end()
 
-/datum/unit_test/hc_items/proc/run_gate()
+/datum/unit_test/hc_items/proc/run_gate() as null
 	return
 
-/datum/unit_test/hc_items/proc/tile(dx, dy)
+/datum/unit_test/hc_items/proc/tile(dx as num, dy as num) as /turf
 	RETURN_TYPE(/turf)
 	return locate(run_loc_floor_bottom_left.x + dx, run_loc_floor_bottom_left.y + dy, run_loc_floor_bottom_left.z)
 
-/datum/unit_test/hc_items/proc/settle()
+/datum/unit_test/hc_items/proc/settle() as null
 	test_time(10 SECONDS)
 
-/datum/unit_test/hc_items/proc/person(turf/T)
+/datum/unit_test/hc_items/proc/person(turf/T) as /mob/living/carbon/human
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, T || tile(2, 2))
 	H.enable_godmode()
 	return H
@@ -102,7 +102,7 @@
 	TEST_ASSERT(!W.scanning, "an empty hand on the wall counter switches it off")
 
 /// Answers the question `actor` was asked with `value` (`cancel` closes it). Every question is an engine request.
-/proc/hci_answer(mob/actor, value, cancel = FALSE)
+/proc/hci_answer(mob/actor, value, cancel = FALSE as num) as /datum/op_result
 	var/datum/op_result/result = test_answer(actor, value, cancel ? REQ_CANCELLED : REQ_ANSWERED)
 	if(!isnull(result))
 		return result
@@ -237,7 +237,7 @@
 	TEST_ASSERT_EQUAL(H.get_active_hand(), X, "the target is in the hand that took it")
 
 /// A window button as the player presses it (the engine's UI input first; a legacy window's tgui_act when the host has no op for it).
-/proc/hci_ui(mob/actor, datum/host, action, list/args)
+/proc/hci_ui(mob/actor, datum/host, action as text, list/args /*: list(text = json|path|/datum|/client) */) /*returns: num|/datum/op_result*/
 	var/datum/op_result/result = test_ui(actor, host, action, args || list())
 	if(!isnull(result))
 		return result

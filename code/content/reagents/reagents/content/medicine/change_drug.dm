@@ -52,7 +52,7 @@
 /datum/reagent/change_drug
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/change_drug/affect_blood(mob/living/carbon/human/M, alien, removed)
+/datum/reagent/change_drug/affect_blood(mob/living/carbon/human/M, alien as num, removed as num)
 	if (!(M.gender == gender_change || STATE_GET(M, human_misc, gender_change_cooldown) == 1) && pref_allowed(M, null, PREF_TRANSFORM))
 		//set not to bug them because the chem is activating
 		STATE_SET(M, human_misc, gender_change_cooldown, 1)

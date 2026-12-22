@@ -55,13 +55,7 @@ Bonus
 	var/mob/living/M = A.host
 	if(M.stat == DEAD)
 		return
-	switch(A.stage)
-		if(1 to 4)
-			if(prob(base_message_chance))
-				to_chat(M, span_warning(pick("You feel hungry.", "You crave for food.")))
-		else
-			if(prob(base_message_chance))
-				to_chat(M, span_warning(pick("So hungry...", "You'd kill someone for a bite of food...", "Hunger cramps seize you...")))
-			M.adjust_nutrition(-rand(10, 50))
-			if(starving)
-				M.adjust_nutrition(-100)
+	if(A.stage >= 5)
+		M.adjust_nutrition(-rand(10, 50))
+		if(starving)
+			M.adjust_nutrition(-100)

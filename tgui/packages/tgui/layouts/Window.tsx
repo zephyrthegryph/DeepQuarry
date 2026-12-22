@@ -23,6 +23,7 @@ import { decodeHtmlEntities } from 'tgui-core/string';
 import { useBackend } from '../backend';
 import {
   centerOverMap as centerOverMapPlace,
+  measureMapArea,
   dragStartHandler,
   fitNativeFrame,
   type ResolvedWindowGeometry,
@@ -32,13 +33,14 @@ import {
   resizeWindowHeightBy,
   setWindowKey,
   setWindowPosition,
+  windowPositionSaved,
   storeWindowGeometry,
   windowUserSized,
 } from '../drag';
 import { EmbeddedContext } from '../embedded';
 import { suspendStart } from '../events/handlers/suspense';
 import { configAtom, store } from '../events/store';
-import { parseFloatAt, underPointer } from '../floatPlacement';
+import { parseFloatAt, placeUnder } from '../floatPlacement';
 import { listenForKeyEvents } from '../hotkeys';
 import { createLogger } from '../logging';
 import { profileStartup } from '../profiling/hooks';
@@ -60,7 +62,6 @@ import {
   measureFitHeight,
   measureFitWidth,
   measureMinSize,
-  raiseDelta,
   raiseToContent,
 } from './fitWindow';
 import { focusPromptInput } from './focusInput';
@@ -90,7 +91,7 @@ function ensureResetPositionSubscription(): void {
   resetPositionSubscribed = true;
   Byond.subscribeTo('resetposition', () => {
     setWindowPosition([0, 0]);
-    storeWindowGeometry();
+    void storeWindowGeometry([0, 0]);
   });
 }
 
@@ -98,6 +99,10 @@ type Props = Partial<{
   buttons: ReactNode;
   canClose: BooleanLike;
   height: number;
+  geometryScope: string;
+  /** Persistent windows scroll inside the saved frame. Content follows measurements,
+   * prompt refits per opening, fixed ignores saved sizes. Embedded frames belong to the column. */
+  sizing: 'persistent' | 'content' | 'prompt' | 'fixed';
   theme: string;
   title: string;
   width: number;
@@ -145,7 +150,10 @@ export function Window(props: Props) {
 }
 
 function EmbeddedWindow(props: Props) {
-  const { theme, children, autoFit = true } = props;
+  const { theme, children } = props;
+  const autoFit = props.sizing
+    ? props.sizing === 'content' || props.sizing === 'prompt'
+    : props.autoFit !== false;
   const { config } = useBackend();
   // No useConsoleScanlines: it sets a page-wide variable, and the column page keeps its own.
   const showDimmer =
@@ -226,20 +234,49 @@ export function escapeClosesWindow(key: KeyEvent, canClose: boolean): boolean {
 }
 
 /**
- * Escape closes the focused window. The key never reaches the game while a window has focus (hotkeys.ts keeps it), so the game's
- * escape menu stays for when none does. A fitted window has no title bar or close button of its own (the lobby, the chat, the side panel
- * sit in a pane of the main window), so Escape never closes it: closing the lobby's pane left the new-player screen blank. A text field
- * takes its own Escape first (it blurs; the page's key events never see a key typed in one), so the next Escape closes the window; a
- * control that handles Escape itself prevents the default and keeps it.
+ * Escape closes the focused window. An unconsumed press in a fitted pane can run the configured game macro. A fitted window has no title bar or close button of its own (the lobby, the chat, the side panel
+ * sit in a pane of the main window), so Escape never closes it: closing the lobby's pane left the new-player screen blank. A focused input
+ * commits buffered changes on blur before the window suspends.
  */
-function EscapeCloses(props: { canClose: boolean }) {
-  const { canClose } = props;
+function EscapeCloses({ canClose }: { canClose: boolean }) {
+  useEffect(() => {
+    if (!canClose) return;
+    const closeEditor = (event: KeyboardEvent) => {
+      if (
+        (event.key !== 'Escape' && event.keyCode !== 27) ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.defaultPrevented ||
+        !(event.target instanceof HTMLElement) ||
+        !event.target.matches('input, textarea, [contenteditable=true]')
+      )
+        return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Blur first so buffered fields send their edit before the close request.
+      event.target.blur();
+      suspendStart();
+    };
+    window.addEventListener('keydown', closeEditor, true);
+    return () => window.removeEventListener('keydown', closeEditor, true);
+  }, [canClose]);
   useEffect(
     () =>
       listenForKeyEvents((key) => {
         if (!escapeClosesWindow(key, canClose)) return;
-        logger.log('escape: closing the window');
         key.event.preventDefault();
+        const config = store.get(configAtom);
+        // Native focus can arrive before the transparent shell has painted.
+        if (
+          config.interface?.name === 'EscapeMenu' &&
+          config.window?.native_shell &&
+          !hasRevealed(config.window.generation)
+        )
+          return;
+        logger.log('escape: closing the window');
         suspendStart();
       }),
     [canClose],
@@ -270,20 +307,27 @@ function NativeWindow(props: Props) {
     buttons,
     width: requestedWidth,
     height: requestedHeight,
+    geometryScope,
     fitted,
     framed,
     hideStatus,
     focusInput,
-    autoFit = true,
-    fitPerOpen,
+    autoFit: legacyFit = true,
+    fitPerOpen: legacyPrompt,
+    sizing = legacyPrompt ? 'prompt' : legacyFit ? 'content' : 'persistent',
     fitKey,
     minHeight,
     centerOverMap,
     scrollbars = true,
   } = props;
 
+  const autoFit = sizing === 'content' || sizing === 'prompt';
+  const fitPerOpen = sizing === 'prompt';
   const { config, suspended, debug } = useBackend();
   const [revealedGeometry, setRevealedGeometry] = useState(false);
+  const baseKey =
+    config.window?.key ?? config.interface?.name ?? Byond.windowId;
+  const geometryKey = geometryScope ? `${baseKey}/${geometryScope}` : baseKey;
   // The width the window opened at for its content (its fitted width, else its declared one). Narrower than that, the
   // player has squeezed it: the page takes the narrow layout (styles/kit/narrow.scss, :root.tgui-narrow).
   const intrinsicWidth = useRef<number | undefined>(undefined);
@@ -349,21 +393,23 @@ function NativeWindow(props: Props) {
     let cancelled = false;
     if (!suspended && isReadyToRender) {
       const updateGeometry = async () => {
+        const started = performance.now();
         profileStartup('geometry_started', config.interface?.name);
         const options = {
           ...config.window,
           size: DEFAULT_SIZE,
+          sizing,
         };
 
         if (width && height) {
           options.size = [width, height];
         }
-        if (config.window?.key) {
-          setWindowKey(
-            config.window.key,
-            fitPerOpen ? (config.window.generation ?? 0) : undefined,
-          );
-        }
+        setWindowKey(
+          geometryKey,
+          fitPerOpen ? (config.window?.generation ?? 0) : undefined,
+          config.window?.generation,
+        );
+        const mapArea = centerOverMap && !fitted ? measureMapArea() : undefined;
         // Apply size/position BEFORE revealing — awaited so the window never
         // paints at default geometry first and then resizes (cold-open flicker).
         // try/finally: if the geometry recall throws, the window must STILL
@@ -381,36 +427,24 @@ function NativeWindow(props: Props) {
         if (cancelled) {
           return;
         }
+        // The column's dimensions are a drag preview. Placement uses the actual
+        // floating size after fitting, including a previous manual resize.
         const float = pendingFloat.current;
-        const kept = parseFloatAt(float)?.size ?? null;
-        if (kept) {
-          // It keeps the size it had in the column, not its saved or default floating size.
-          logger.log(
-            'floated from the dock keeping its size',
-            kept,
-            geometry?.size,
-          );
-          geometry = { ...geometry, size: kept };
-        }
-        const under = underPointer(float, geometry?.size);
-        if (under) {
-          // Pulled out of the dock: it opens under the pointer, as a popped-out chat does.
-          geometry = { ...geometry, pos: under };
-          logger.log('floated from the dock under the pointer', under);
-        }
+        const anchor = parseFloatAt(float);
+        const manual = windowUserSized();
         profileStartup('geometry_finished', config.interface?.name);
         // Every floating reveal is traced (while profiling), not only a pull-out: a saved floating window at login comes this way too.
         floatTrace('reveal-start', {
           iface: config.interface?.name,
           at: float,
-          under,
+          anchor,
           geometry,
           screen: [window.screen.width, window.screen.height],
           dpr: window.devicePixelRatio,
         });
         // Fit before showing (fitWindow.ts): measured at the width being fitted to, whatever the hidden shell's own size, so
         // the window opens at its content's size instead of opening at its declared size and jumping.
-        if (autoFit && !fitted && !windowUserSized() && width) {
+        if (autoFit && !fitted && !manual && width) {
           const fitted0 = openingFit(width, minHeight);
           if (fitted0) {
             intrinsicWidth.current = fitted0[0];
@@ -422,13 +456,19 @@ function NativeWindow(props: Props) {
             logger.log('fit: opening at', fitted0, '(CSS px)');
           }
         }
-        // Never open with the content cut off, whatever size was recalled, kept from the column or declared.
-        if (!fitted && geometry?.size) {
+        if (autoFit && !manual && !fitted && geometry?.size) {
           geometry = { ...geometry, size: raisedToContent(geometry.size) };
         }
-        // Centred over the play area, whatever place was kept (a window floated from the column keeps the pointer's).
-        if (centerOverMap && !under && geometry?.size) {
-          const centred = await centerOverMapPlace(geometry.size);
+        const under =
+          anchor && placeUnder(anchor.point, geometry?.size?.[0] ?? 0);
+        if (under) geometry = { ...geometry, pos: under };
+        if (
+          centerOverMap &&
+          !under &&
+          !windowPositionSaved() &&
+          geometry?.size
+        ) {
+          const centred = await centerOverMapPlace(geometry.size, mapArea);
           if (cancelled) {
             return;
           }
@@ -436,10 +476,14 @@ function NativeWindow(props: Props) {
             geometry = { ...geometry, pos: centred };
           }
         }
+        const frame = geometry && fitNativeFrame(geometry);
         const revealed = await revealWindow(
           config.window?.generation,
-          geometry && fitNativeFrame(geometry),
+          frame,
+          false,
+          started,
         );
+        if (cancelled) return;
         floatTrace('reveal-done', { revealed });
         // The window has its opening size now: auto-fit may start (a fit sent before would be overwritten by the reveal).
         setRevealedGeometry(true);
@@ -479,9 +523,10 @@ function NativeWindow(props: Props) {
     centerOverMap,
     config.interface?.name,
     config.window?.generation,
-    config.window?.key,
+    geometryKey,
     config.window?.locked,
     fitPerOpen,
+    sizing,
     fitted,
     focusInput,
     height,
@@ -511,22 +556,7 @@ function NativeWindow(props: Props) {
       const screenW = Math.floor((window.screen?.availWidth || 1920) * 0.9);
       const screenH = Math.floor((window.screen?.availHeight || 1080) * 0.9);
       const keyChanged = fitKey !== undefined && fitKey !== fittedKey.current;
-      if (windowUserSized()) {
-        // The player's own size is kept; a new tab only raises it to what that tab's content needs.
-        if (!keyChanged) return;
-        fittedKey.current = fitKey;
-        const min = inWideLayout(() =>
-          measureMinSize(document, window.innerWidth),
-        );
-        const [dw, dh] = raiseDelta(
-          min,
-          [window.innerWidth, window.innerHeight],
-          [screenW, screenH],
-        );
-        logger.log('fit: sized by the player, raised for', fitKey, { dw, dh });
-        if (dw !== 0 || dh !== 0) resizeWindowBy(dw, dh);
-        return;
-      }
+      if (windowUserSized()) return;
       // A new tab or page: the width follows its content, and the height is measured at the width it will have.
       let dw = 0;
       if (keyChanged && width) {
@@ -596,7 +626,7 @@ function NativeWindow(props: Props) {
           status={config.status}
           fancy={fancy}
           framed={framed}
-          hideStatus={hideStatus}
+          hideStatus={hideStatus || !!config.window?.hide_status}
           onDragStart={dragStartHandler}
           onClose={suspendStart}
           canClose={canClose}
@@ -632,7 +662,7 @@ function NativeWindow(props: Props) {
         {!suspended && children}
         {showDimmer && <div className="Window__dimmer" />}
       </div>
-      {fancy && scrollbars && (
+      {fancy && scrollbars && !fitted && sizing !== 'fixed' && (
         <>
           <div
             className="Window__resizeHandle__e"

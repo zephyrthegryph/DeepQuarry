@@ -1,6 +1,6 @@
 /// SPRITESHEET_DIR: data/spritesheets/, or the `spritesheet-dir` world param (which
 /// must end in a slash). Read once.
-/proc/spritesheet_dir()
+/proc/spritesheet_dir() as text
 	var/static/dir
 	if(isnull(dir))
 		dir = world.params?["spritesheet-dir"] || "data/spritesheets/"
@@ -10,16 +10,16 @@
 //Place any asset datums you create in asset_list_items.dm
 
 //all of our asset datums, used for referring to these later
-GLOBAL_LIST_EMPTY(asset_datums)
+GLOBAL_LIST_EMPTY(asset_datums) //: list(path = /datum/asset)
 
 /// The identity of this build for the cross-round asset cache: the commit,
 /// the compiler, and a hash of every compiled .dmb and .rsc in the working
 /// directory (code and resources). A cache written by another build is stale.
-/proc/asset_cache_build_key()
+/proc/asset_cache_build_key() as text
 	var/static/key
 	if(!isnull(key))
 		return key
-	var/list/parts = list("[GLOB.revdata?.commit]", "[DM_VERSION].[DM_BUILD]")
+	var/list/parts /*: list(text) */ = list("[GLOB.revdata?.commit]", "[DM_VERSION].[DM_BUILD]")
 	var/list/files = sortList(flist("./"))
 	for(var/file in files)
 		var/extension = lowertext(copytext(file, -4))
@@ -33,7 +33,7 @@ GLOBAL_LIST_EMPTY(asset_datums)
 
 /// Wipes the cross-round asset cache once per boot if it was written by a
 /// different build (asset_cache_build_key()), and stamps it with this one.
-/proc/asset_cache_validate()
+/proc/asset_cache_validate() as null
 	var/static/validated = FALSE
 	if(validated)
 		return
@@ -47,10 +47,10 @@ GLOBAL_LIST_EMPTY(asset_datums)
 
 /// name -> md5 of compiled-in asset files, kept across boots of one build
 /// (the cache directory is wiped when the build changes).
-GLOBAL_LIST(asset_known_hashes)
-GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
+GLOBAL_LIST(asset_known_hashes) //: list(text = text)
+GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE) //: num|null
 
-/proc/asset_cache_known_hash(name)
+/proc/asset_cache_known_hash(name as text) as text
 	if(!CONFIG_GET(flag/cache_assets))
 		return null
 	if(isnull(GLOB.asset_known_hashes))
@@ -58,12 +58,12 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 		GLOB.asset_known_hashes = list()
 		var/path = "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/hashes.json"
 		if(fexists(path))
-			var/list/loaded = json_decode(rustg_file_read(path))
+			var/list/loaded /*: json */ = json_decode(rustg_file_read(path))
 			if(islist(loaded))
 				GLOB.asset_known_hashes = loaded
 	return GLOB.asset_known_hashes[name]
 
-/proc/asset_cache_remember_hash(name, hash)
+/proc/asset_cache_remember_hash(name as text, hash as text) as null
 	if(!CONFIG_GET(flag/cache_assets) || isnull(GLOB.asset_known_hashes))
 		return
 	if(GLOB.asset_known_hashes[name] == hash)
@@ -72,7 +72,7 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 	GLOB.asset_known_hashes_dirty = TRUE
 
 /// Writes the hash table if it changed (SSassets init end).
-/proc/asset_cache_save_hashes()
+/proc/asset_cache_save_hashes() as null
 	if(!GLOB.asset_known_hashes_dirty)
 		return
 	GLOB.asset_known_hashes_dirty = FALSE
@@ -80,10 +80,10 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 
 //get an assetdatum or make a new one
 //does NOT ensure it's filled, if you want that use get_asset_datum()
-/proc/load_asset_datum(type)
+/proc/load_asset_datum(type /*: path /datum/asset */) as /datum/asset
 	return GLOB.asset_datums[type] || new type()
 
-/proc/get_asset_datum(type)
+/proc/get_asset_datum(type /*: path */) as /datum/asset
 	var/datum/asset/loaded_asset = GLOB.asset_datums[type] || new type()
 	return loaded_asset.ensure_ready()
 
@@ -105,52 +105,52 @@ GLOBAL_VAR_INIT(asset_known_hashes_dirty, FALSE)
 
 /// Stub that allows us to react to something trying to get us
 /// Not useful here, more handy for sprite sheets
-/datum/asset/proc/ensure_ready()
+/datum/asset/proc/ensure_ready() as /datum/asset
 	return src
 
 /// Stub to hook into if your asset is having its generation queued by SSasset_loading
-/datum/asset/proc/queued_generation()
+/datum/asset/proc/queued_generation() as null
 	CRASH("[type] inserted into SSasset_loading despite not implementing /proc/queued_generation")
 
-/datum/asset/proc/get_url_mappings()
+/datum/asset/proc/get_url_mappings() as /list /*returns: list(text = text)*/
 	return list()
 
 /// The URL mappings of an asset type for one transport type, as the url-encoded JSON payload of an `asset/mappings` message (each window
 /// wraps it in its own envelope, tgui_window.dm wrap_message()): regenerating an asset drops them all.
-DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mappings), SC_EXPLICIT)
+DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mappings), SC_EXPLICIT) //: list(text = text)
 
-/proc/build_asset_url_mappings(datum/asset/asset)
+/proc/build_asset_url_mappings(datum/asset/asset) as text
 	return url_encode(json_encode(asset.get_url_mappings()))
 
 /// The cached, encoded payload of this asset's `asset/mappings` message.
-/datum/asset/proc/get_encoded_url_mappings()
+/datum/asset/proc/get_encoded_url_mappings() as text
 	return CACHED_KEY(asset_url_mappings, "[type]|[SSassets.transport_type()]", src)
 
-/datum/asset/proc/register()
+/datum/asset/proc/register() as null
 	return
 
-/datum/asset/proc/send(client)
+/datum/asset/proc/send(client /*: /client */) /*returns: num|list(text|list(text))*/
 	return
 
 /// Returns whether or not the asset should attempt to read from cache
-/datum/asset/proc/should_refresh()
+/datum/asset/proc/should_refresh() as num|text
 	return !cross_round_cachable || !CONFIG_GET(flag/cache_assets)
 
 /// Immediately regenerate the asset, overwriting any cache.
-/datum/asset/proc/regenerate()
+/datum/asset/proc/regenerate() as null
 	SHOULD_CALL_PARENT(FALSE)
 	unregister()
 	INVALIDATE_SHARED_CACHE(asset_url_mappings)
 	register()
 
 /// Unregisters any assets from the transport.
-/datum/asset/proc/unregister()
+/datum/asset/proc/unregister() as null
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("unregister() not implemented for asset [type]!")
 
 /// Simply takes any generated file and saves it to the round-specific /logs folder. Useful for debugging potential issues with spritesheet generation/display.
 /// Only called when the SAVE_SPRITESHEETS config option is uncommented.
-/datum/asset/proc/save_to_logs(file_name, file_location)
+/datum/asset/proc/save_to_logs(file_name as text, file_location as text) as null
 	var/asset_path = "[GLOB.log_directory]/generated_assets/[file_name]"
 	fdel(asset_path) // just in case, sadly we can't use rust_g stuff here.
 	fcopy(file_location, asset_path)
@@ -162,7 +162,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	/// asset_filename = asset_file. At runtime the asset_file will be
 	/// converted into a asset_cache datum.
 	/// name => the file the subtype lists, replaced by its /datum/asset_cache_item when the asset registers.
-	var/assets //: any
+	var/assets //: list(text = text|/icon|/file|/datum/asset_cache_item)|null
 	/// Set to true to have this asset also be sent via the legacy browse_rsc
 	/// system when cdn transports are enabled?
 	var/legacy = FALSE as num
@@ -181,7 +181,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 			ACI.keep_local_name = keep_local_name
 		assets[asset_name] = ACI
 
-/datum/asset/simple/send(client)
+/datum/asset/simple/send(client /*: /client */)
 	. = SSassets.send_assets(client, assets || list())
 
 /datum/asset/simple/get_url_mappings()
@@ -196,7 +196,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 // For registering or sending multiple others at once
 /datum/asset/group
 	_abstract = /datum/asset/group
-	var/list/children
+	var/list/children //: list(path)
 
 /datum/asset/group/register()
 	for(var/type in children)
@@ -233,10 +233,10 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	var/name as text|null
 	/// List of arguments to pass into queuedInsert
 	/// Exists so we can queue icon insertion, mostly for stuff like preferences
-	var/list/to_generate
-	var/list/sizes    // "32x32" -> list(10, icon/normal, icon/stripped)
-	var/list/sprites  // "foo_bar" -> list("32x32", 5)
-	var/list/spritesheets_needed
+	var/list/to_generate //: list(text = list(text|num|/file|/icon))
+	var/list/sizes /* "32x32" -> list(10, icon/normal, icon/stripped) */ //: list(text = list(num|/icon|null))
+	var/list/sprites /* "foo_bar" -> list("32x32", 5) */ //: list(text = list(num|text))
+	var/list/spritesheets_needed //: list(text)
 	var/generating_cache = FALSE as num
 	var/fully_generated = FALSE as num
 	/// If this asset should be fully loaded on new
@@ -250,7 +250,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	/// cross-round cache (null until should_refresh() first decides).
 	var/cache_refresh_needed as num|null
 
-/datum/asset/spritesheet/proc/should_load_immediately()
+/datum/asset/spritesheet/proc/should_load_immediately() as num
 #ifdef DO_NOT_DEFER_ASSETS
 	return TRUE
 #else
@@ -317,7 +317,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	else
 		SSasset_loading.queue_asset(src)
 
-/datum/asset/spritesheet/proc/realize_spritesheets(yield)
+/datum/asset/spritesheet/proc/realize_spritesheets(yield as num) as null
 	if(fully_generated)
 		return
 	while(length(to_generate))
@@ -365,7 +365,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	if(!should_refresh())
 		return send_from_cache(client)
 
-	var/all = list("spritesheet_[name].css")
+	var/list/all = list("spritesheet_[name].css")
 	for(var/size_id in sizes)
 		all += "[name]_[size_id].png"
 	. = SSassets.send_assets(client, all)
@@ -381,7 +381,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	for(var/size_id in sizes)
 		.["[name]_[size_id].png"] = SSassets.get_asset_url("[name]_[size_id].png")
 
-/datum/asset/spritesheet/proc/ensure_stripped(sizes_to_strip = sizes)
+/datum/asset/spritesheet/proc/ensure_stripped(sizes_to_strip = sizes) as null
 	for(var/size_id in sizes_to_strip)
 		var/size = sizes[size_id]
 		if(size[SPRSZ_STRIPPED])
@@ -414,8 +414,8 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 		fdel(fname)
 
-/datum/asset/spritesheet/proc/generate_css()
-	var/list/out = list()
+/datum/asset/spritesheet/proc/generate_css() as text
+	var/list/out /*: list(text) */ = list()
 
 	for(var/size_id in sizes)
 		var/size = LAZYACCESS(sizes, size_id)
@@ -446,7 +446,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 /datum/asset/spritesheet/proc/data_cache_filename() as text
 	return "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].json"
 
-/datum/asset/spritesheet/proc/read_from_cache()
+/datum/asset/spritesheet/proc/read_from_cache() as num
 	var/replaced_css = rustg_file_read("[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].css")
 
 	var/regex/find_background_urls = regex(@"background:url\('%(.+?)%'\)", "g")
@@ -472,7 +472,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 	return TRUE
 
-/datum/asset/spritesheet/proc/send_from_cache(client/client)
+/datum/asset/spritesheet/proc/send_from_cache(client/client) /*returns: num|list(text|list(text))*/
 	if (isnull(spritesheets_needed))
 		stack_trace("spritesheets_needed was null when sending assets from [type] from cache")
 		spritesheets_needed = list()
@@ -480,13 +480,13 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	return SSassets.send_assets(client, spritesheets_needed + "spritesheet_[name].css")
 
 /// Returns the URL to put in the background:url of the CSS asset
-/datum/asset/spritesheet/proc/get_background_url(asset)
+/datum/asset/spritesheet/proc/get_background_url(asset as text) as text
 	if (generating_cache)
 		return "%[asset]%"
 	else
 		return SSassets.get_asset_url(asset)
 
-/datum/asset/spritesheet/proc/write_to_cache()
+/datum/asset/spritesheet/proc/write_to_cache() as null
 	for (var/size_id in sizes)
 		var/datum/asset_cache_item/temp = SSassets.cached_asset("[name]_[size_id].png")
 		fcopy(temp.resource, "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name]_[size_id].png")
@@ -497,8 +497,8 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 	rustg_file_write(mock_css, "[ASSET_CROSS_ROUND_CACHE_DIRECTORY]/spritesheet.[name].css")
 
-/datum/asset/spritesheet/proc/get_cached_url_mappings()
-	var/list/mappings = list()
+/datum/asset/spritesheet/proc/get_cached_url_mappings() as /list /*returns: list(text = null|text)*/
+	var/list/mappings /*: list(text = null|text) */ = list()
 	mappings["spritesheet_[name].css"] = SSassets.get_asset_url("spritesheet_[name].css")
 
 	for (var/asset_name in spritesheets_needed)
@@ -508,17 +508,18 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 /// Override this in order to start the creation of the spritehseet.
 /// This is where all your Insert, InsertAll, etc calls should be inside.
-/datum/asset/spritesheet/proc/create_spritesheets()
+/datum/asset/spritesheet/proc/create_spritesheets() as null
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("create_spritesheets() not implemented for [type]!")
 
-/datum/asset/spritesheet/proc/Insert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
+/datum/asset/spritesheet/proc/Insert(sprite_name as text, icon/I, icon_state="" as text, dir=SOUTH as num, frame=1 as num, moving=FALSE as num) as null
 	if(should_load_immediately())
 		queuedInsert(sprite_name, I, icon_state, dir, frame, moving)
 	else
-		LAZYADD(to_generate, list(args.Copy()))
+		var/list/generator_args = list(args.Copy())
+		LAZYADD(to_generate, generator_args)
 
-/datum/asset/spritesheet/proc/queuedInsert(sprite_name, icon/I, icon_state="" as text, dir=SOUTH, frame=1 as num, moving=FALSE as num)
+/datum/asset/spritesheet/proc/queuedInsert(sprite_name as text, icon/I, icon_state="" as text, dir=SOUTH as num, frame=1 as num, moving=FALSE as num) as null
 	I = icon(I, icon_state=icon_state, dir=dir, frame=frame, moving=moving)
 	if(!I || !length(icon_states_fast(I)))  // that direction or state doesn't exist
 		return
@@ -549,7 +550,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 		LAZYSET(sizes, size_id, size = list(1, I, null))
 		LAZYSET(sprites, sprite_name, list(size_id, 0))
 
-/datum/asset/spritesheet/proc/InsertAll(prefix, icon/I, list/directions)
+/datum/asset/spritesheet/proc/InsertAll(prefix as text, icon/I, list/directions /*: list(num) */) as null
 	if(length(prefix))
 		prefix = "[prefix]-"
 
@@ -561,17 +562,17 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 			var/prefix2 = (directions.len > 1) ? "[dir2text(direction)]-" : ""
 			Insert("[prefix][prefix2][icon_state_name]", I, icon_state=icon_state_name, dir=direction)
 
-/datum/asset/spritesheet/proc/css_filename()
+/datum/asset/spritesheet/proc/css_filename() as text
 	return SSassets.get_asset_url("spritesheet_[name].css")
 
-/datum/asset/spritesheet/proc/icon_tag(sprite_name)
+/datum/asset/spritesheet/proc/icon_tag(sprite_name /*: text */) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if(!sprite)
 		return null
 	var/size_id = sprite[SPR_SIZE]
 	return {"<span class="[name][size_id] [sprite_name]"></span>"}
 
-/datum/asset/spritesheet/proc/icon_class_name(sprite_name)
+/datum/asset/spritesheet/proc/icon_class_name(sprite_name /*: text */) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if (!sprite)
 		return null
@@ -584,7 +585,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
  * Arguments:
  * * sprite_name - The sprite to get the size of
  */
-/datum/asset/spritesheet/proc/icon_size_id(sprite_name)
+/datum/asset/spritesheet/proc/icon_size_id(sprite_name /*: text */) as text
 	var/sprite = LAZYACCESS(sprites, sprite_name)
 	if (!sprite)
 		return null
@@ -599,7 +600,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 /datum/asset/spritesheet/simple
 	_abstract = /datum/asset/spritesheet/simple
-	var/list/assets
+	var/list/assets //: list(text = /datum/asset_cache_item|/file|text|/icon)
 
 /datum/asset/spritesheet/simple/create_spritesheets()
 	for(var/key in assets)
@@ -607,13 +608,13 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 /datum/asset/changelog_item
 	_abstract = /datum/asset/changelog_item
-	var/item_filename
+	var/item_filename as text|null
 
 /datum/asset/changelog_item/New(date)
 	item_filename = sanitize_filename("[date].yml")
 	SSassets.register_asset(item_filename, file("html/changelogs/archive/" + item_filename))
 
-/datum/asset/changelog_item/send(client)
+/datum/asset/changelog_item/send(client /*: /client */)
 	if (!item_filename)
 		return
 	. = SSassets.send_assets(client, item_filename)
@@ -631,8 +632,8 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 //Generates assets based on iconstates of a single icon
 /datum/asset/simple/icon_states
 	_abstract = /datum/asset/simple/icon_states
-	var/icon
-	var/list/directions
+	var/icon //: /icon|null
+	var/list/directions //: list(num)
 	var/frame = 1 as num
 	var/movement_states = FALSE as num
 
@@ -655,7 +656,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 
 /datum/asset/simple/icon_states/multiple_icons
 	_abstract = /datum/asset/simple/icon_states/multiple_icons
-	var/list/icons
+	var/list/icons //: list(/icon|/file)
 
 /datum/asset/simple/icon_states/multiple_icons/register()
 	for(var/i in icons)
@@ -670,12 +671,12 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	_abstract = /datum/asset/simple/namespaced
 	/// parents - list of the parent asset or assets (in name = file assoicated format) for this namespace.
 	/// parent assets must be referenced by their generated url, but if an update changes a parent asset, it won't change the namespace's identity.
-	var/list/parents
+	var/list/parents //: list(text = /file)
 
 /datum/asset/simple/namespaced/register()
 	if(legacy)
 		if(length(parents)) LAZYOR(assets, parents)
-	var/list/hashlist = list()
+	var/list/hashlist /*: list(text) */ = list()
 	var/list/created_items = list()
 
 	var/list/sorted_assets = sortList(assets || list())
@@ -707,12 +708,12 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	..()
 
 /// A content hash for `asset_name` already known without reading the file, or null to hash it at registration.
-/datum/asset/simple/namespaced/proc/prehashed_asset_hash(asset_name)
+/datum/asset/simple/namespaced/proc/prehashed_asset_hash(asset_name) as text
 	return null
 
 /// Get a html string that will load a html asset.
 /// Needed because byond doesn't allow you to browse() to a url.
-/datum/asset/simple/namespaced/proc/get_htmlloader(filename)
+/datum/asset/simple/namespaced/proc/get_htmlloader(filename as text) as text
 	return url2htmlloader(SSassets.get_asset_url(filename, assets[filename]))
 
 /// A subtype to generate a JSON file from a list
@@ -721,7 +722,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	/// The filename, will be suffixed with ".json"
 	var/name as text|null
 
-/datum/asset/json/send(client)
+/datum/asset/json/send(client /*: /client */)
 	return SSassets.send_assets(client, "[name].json")
 
 /datum/asset/json/get_url_mappings()
@@ -747,7 +748,7 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 	fdel(filename)
 
 /// Returns the data that will be JSON encoded
-/datum/asset/json/proc/generate()
+/datum/asset/json/proc/generate() as /list /*returns: list(text = json)*/
 	SHOULD_CALL_PARENT(FALSE)
 	CRASH("generate() not implemented for [type]!")
 
@@ -757,5 +758,5 @@ DECLARE_SHARED_CACHE(asset_url_mappings, GLOBAL_PROC_REF(build_asset_url_mapping
 CAPABILITIES(/datum/asset/simple/icon_states)
 	per_type(nameof(directions), PROC_REF(build_directions), copy_on_write = TRUE)
 
-/datum/asset/simple/icon_states/proc/build_directions()
+/datum/asset/simple/icon_states/proc/build_directions() as /list /*returns: list(num)*/
 	return list(SOUTH)

@@ -10,11 +10,11 @@ Controlled by the player_tips subsystem under code/controllers/subsystems/player
 	var/max_tip_delay = 75 MINUTES as num
 	var/tip_delay = 5 MINUTES as num //10 minute initial delay for first tip of the day. Timer starts 5 minutes after game starts, plus 5 minutes here. Gets overwritten afterwards
 	COOLDOWN_DECLARE(tip_cooldown)
-	var/last_tip = null
-	var/list/HasReceived //Tracking who received tips. We let them know how to turn them off if they're not on this list. Stores CKeys until round-end.
+	var/last_tip = null as text|null
+	var/list/HasReceived /* Tracking who received tips. We let them know how to turn them off if they're not on this list. Stores CKeys until round-end. */ //: list(text)
 
 //Called every 5 minutes as defined in the subsystem.
-/datum/player_tips/proc/check_next_tip()
+/datum/player_tips/proc/check_next_tip() as num
 	if(!COOLDOWN_FINISHED(src, tip_cooldown))
 		return FALSE
 
@@ -22,7 +22,7 @@ Controlled by the player_tips subsystem under code/controllers/subsystems/player
 	tip_delay = rand(min_tip_delay, max_tip_delay)
 	return TRUE
 
-/datum/player_tips/proc/set_current_tip()
+/datum/player_tips/proc/set_current_tip() as null
 	var/tip = pick_tip("none") //"none" picks a random topic of advice.
 	var/stopWhile = 0
 	while(tip == last_tip) //Prevent posting the same tip twice in a row if possible, but don't force it.
@@ -32,39 +32,8 @@ Controlled by the player_tips subsystem under code/controllers/subsystems/player
 			break
 	last_tip = tip
 
-/datum/player_tips/proc/send_tip(mob/target_mob)
+/datum/player_tips/proc/send_tip(mob/target_mob) as null
 	if(target_mob.key && !(target_mob.key in HasReceived))
 		to_chat(target_mob, span_warning("You have periodic player tips enabled. You may turn them off at any time with the Toggle Receiving Player Tips verb in Preferences, or in character set up under the OOC tab!\nPlayer tips appear every 45-75 minutes."))
 		LAZYADD(HasReceived, target_mob.key)
 	to_chat(target_mob, span_notice("[GLOB.is_valid_url.Replace(last_tip, span_linkify("$1"))]"))
-
-/mob/living/verb/request_automated_advice()
-	set name = "Request Automated Advice"
-	set desc = "Sends you advice from a list of possibilities. You can choose to request a specific topic."
-	set hidden = TRUE // the Menu page's Request Automated Advice entry
-
-	open_request(src, /datum/prompt/choice/automated_advice_topic, PROC_REF(automated_advice_answered), answerer = src)
-
-/mob/living/proc/automated_advice_answered(datum/act/request/context)
-	if(!context.answer)
-		return
-	var/choice = context.answer.value
-	if(choice == "cancel")
-		SStgui.update_uis(src)
-		return
-	var/static/datum/player_tips/player_tips = new
-	to_chat(src, span_notice("[GLOB.is_valid_url.Replace(player_tips.pick_tip(choice), span_linkify("$1"))]"))
-	SStgui.update_uis(src)
-
-/datum/prompt/choice/automated_advice_topic
-	title = "Select Topic"
-	question = "What topic would you like to receive advice on?"
-	choices = list("none", "general", "gameplay", "roleplay", "lore", "cancel")
-	timeout = 0
-	recheck_on_open = TRUE
-
-/datum/prompt/choice/automated_advice_topic/recheck_extra()
-	var/mob/living/user = answerer
-	if(!istype(user) || QDELETED(user))
-		return "gone"
-	return null

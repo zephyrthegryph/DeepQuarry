@@ -9,7 +9,7 @@
 /// The server is going down (or rebooting): SSdbcore calls this from its Shutdown(), while the
 /// database is still connected (world services shut down after it). The I/O lane won't run again,
 /// so this one flush blocks.
-/datum/system/server_metrics/proc/final_flush()
+/datum/system/server_metrics/proc/final_flush() as null
 	if(!recording)
 		return
 	METRICS_EVENT(METRICS_EVENT_ROUND, "shutdown", "", "", "server shutdown", list("runtimes" = GLOB.total_runtimes))
@@ -17,18 +17,19 @@
 
 /// Records an event (use METRICS_EVENT()). `signature` groups repeats; `payload` is a list,
 /// stored as JSON.
-/datum/system/server_metrics/proc/event(kind, category = "", signature = "", ckey = "", message = "", list/payload)
+/datum/system/server_metrics/proc/event(kind as text, category = "" as text, signature = "" as text, ckey = "" as text, message = "" as text, list/payload) as null
 	if(!wants_recording())
 		return
 	if(length(pending_events) >= METRICS_EVENT_CAP)
 		events_dropped++
 		return
-	LAZYADD(pending_events, list(list(now_t(), kind, category || "", copytext("[signature]", 1, 64), ckey || "", copytext("[message]", 1, 512), payload ? json_encode(payload) : null)))
+	var/list/queued_row /*: list(null|num|text) */ = list(now_t(), kind, category || "", copytext("[signature]", 1, 64), ckey || "", copytext("[message]", 1, 512), payload ? json_encode(payload) : null)
+	LAZYADD(pending_events, list(queued_row))
 
 /// A runtime (from /world/Error): counted by signature, written once per flush with its count. The first
 /// sighting in a flush keeps the proc and a trimmed call stack from the exception's desc.
 /// Must stay cheap and must not runtime.
-/datum/system/server_metrics/proc/note_runtime(exception/E, error_uid)
+/datum/system/server_metrics/proc/note_runtime(exception/E, error_uid as text) as null
 	if(!wants_recording())
 		return
 	var/signature = md5("[error_uid]")
@@ -40,7 +41,7 @@
 	LAZYSET(runtime_buffer, signature, list(1, E.file ? "[E.file]:[E.line]" : proc_name, E.name, now_t(), proc_name, metrics_runtime_stack(E.desc)))
 
 /// An overrun tick (from the MC): counted, and kept in full if among the worst this flush.
-/datum/system/server_metrics/proc/note_overrun(list/tick_record)
+/datum/system/server_metrics/proc/note_overrun(list/tick_record) as null
 	if(!wants_recording())
 		return
 	overruns_since_sample++
@@ -62,10 +63,10 @@
 			overrun_buffer.Insert(i, null)
 			overrun_buffer[i] = record
 			return
-	overrun_buffer += list(record)
+	LAZYADD(overrun_buffer, list(record))
 
 /// The round has started (SSticker): records the map, build and who is on.
-/datum/system/server_metrics/proc/round_started()
+/datum/system/server_metrics/proc/round_started() as null
 	METRICS_EVENT(METRICS_EVENT_ROUND, "start", "", "", "round started", list(
 		"map" = using_map?.name,
 		"commit" = GLOB.revdata?.commit,

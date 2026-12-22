@@ -4,7 +4,7 @@ SERIAL_DEF(test_plain, 5, FALSE)
 SERIAL_DEF(test_saved, 1, TRUE)
 
 /// Drops a test kind's counter so a test leaves no serial state behind.
-/proc/serial_test_forget(kind)
+/proc/serial_test_forget(kind /*: path */) as null
 	GLOB.serial_counters -= kind
 
 /datum/unit_test/serial_counts_from_first_and_resets
@@ -20,7 +20,12 @@ SERIAL_DEF(test_saved, 1, TRUE)
 	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, "a"), 5, "first take of key a")
 	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, "a"), 6, "second take of key a")
 	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, "b"), 5, "key b has its own run")
+	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, 1048577), 5, "a numeric handle is a key, not a position")
+	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, "1048577"), 5, "a text key is independent of the numeric handle")
+	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, 1048577), 6, "a repeated handle continues its own counter")
 	TEST_ASSERT_EQUAL(next_serial(test_plain), 5, "the unkeyed run is separate from the keyed ones")
+	serial_reset(test_plain)
+	TEST_ASSERT_EQUAL(next_serial_keyed(test_plain, 1048577), 5, "a reset clears the keyed counters")
 	serial_test_forget(/datum/serial/test_plain)
 
 /datum/unit_test/serial_persisted_needs_a_seed

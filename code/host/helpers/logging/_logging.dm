@@ -1,29 +1,29 @@
 /// The log writer: the type and its entry point are what the engine calls, content (code/content/logging/) implements them.
 GLOBAL_REAL(logger, /datum/log_holder)
 /datum/log_holder
-/datum/log_holder/proc/Log(category, message, list/data)
+/datum/log_holder/proc/Log(category /*: text */, message /*: text */, list/data /*: list(text = json|path|/datum|/client) */) as null
 	return
 
 //print a warning message to world.log
 #define WARNING(MSG) warning("[MSG] in [__FILE__] at line [__LINE__] src: [UNLINT(src)] usr: [usr].")
-/proc/warning(msg)
+/proc/warning(msg as text) as null
 	msg = "## WARNING: [msg]"
 	boot_noise_note(msg)
 	log_world(msg)
 
 /// Every "## WARNING" and refused MOVE_INTO the world logged, and the first few of them: the unit-test suite reads
 /// these at its start (the boot gate, doc/rewrite/boot_gate.md) and fails a run whose boot was not clean.
-GLOBAL_VAR_INIT(boot_noise_count, 0)
-GLOBAL_LIST_EMPTY(boot_noise_first)
+GLOBAL_VAR_INIT(boot_noise_count, 0) //: num|null
+GLOBAL_LIST_EMPTY(boot_noise_first) //: list(text)
 
-/proc/boot_noise_note(msg)
+/proc/boot_noise_note(msg as text) as null
 	GLOB.boot_noise_count++
 	if(length(GLOB.boot_noise_first) < 20)
-		GLOB.boot_noise_first += "[msg]"
+		LAZYADD(GLOB.boot_noise_first, "[msg]")
 
 //not an error or a warning, but worth to mention on the world log, just in case.
 #define NOTICE(MSG) notice(MSG)
-/proc/notice(msg)
+/proc/notice(msg as text) as null
 	msg = "## NOTICE: [msg]"
 	log_world(msg)
 
@@ -60,26 +60,26 @@ GLOBAL_LIST_INIT(testing_global_profiler, list("_PROFILE_NAME" = "Global"))
 #endif
 
 /* For logging round startup. */
-/proc/start_log(log)
+/proc/start_log(log as text) as null
 	WRITE_LOG(log, "Starting up round ID [GLOB.round_id].\n-------------------------")
 
 /// What key_name() prints for a datum that stands for a player: list(key, mob, fallback name). Null for any other datum. Content answers.
-/datum/proc/key_name_fields()
+/datum/proc/key_name_fields() as /list /*returns: list(/mob/living|text)*/
 	return null
 
-/proc/key_name_fields_of(datum/D)
+/proc/key_name_fields_of(datum/D) as /list /*returns: list(/mob/living|text)*/
 	return D.key_name_fields()
 
 /// TRUE when this client's key is hidden in logs that leave the name out. Content answers.
-/client/proc/key_name_masked()
+/client/proc/key_name_masked() as num|text
 	return FALSE
 
 /// The key a masked client's links use. Content answers.
-/client/proc/getStealthKey()
+/client/proc/getStealthKey() as text
 	return null
 
 /* Helper procs for building detailed log lines */
-/proc/key_name(whom, include_link = null, include_name = TRUE)
+/proc/key_name(whom /*: /datum|/client|text */, include_link /*: /client|/mob|num */ = null, include_name = TRUE as num) as text
 	var/mob/M
 	var/client/C
 	var/key
@@ -161,17 +161,17 @@ GLOBAL_LIST_INIT(testing_global_profiler, list("_PROFILE_NAME" = "Global"))
 
 	return .
 
-/proc/key_name_admin(whom, include_name = TRUE)
+/proc/key_name_admin(whom /*: /datum|/client|text */, include_name = TRUE as num) as text
 	return key_name(whom, TRUE, include_name)
 
-/proc/key_name_and_tag(whom, include_link = null, include_name = TRUE)
+/proc/key_name_and_tag(whom /*: /atom */, include_link /*: /client|/mob|num */ = null, include_name = TRUE as num) as text
 	var/tag = "!tagless!" // whom can be null in key_name() so lets set this as a safety
 	if(isatom(whom))
 		var/atom/subject = whom
 		tag = subject.tag
 	return "[key_name(whom, include_link, include_name)] ([tag])"
 
-/proc/loc_name(atom/A)
+/proc/loc_name(atom/A) as text
 	if(!istype(A))
 		return "(INVALID LOCATION)"
 
@@ -189,7 +189,7 @@ GLOBAL_LIST_INIT(testing_global_profiler, list("_PROFILE_NAME" = "Global"))
 // These procs must not fail under ANY CIRCUMSTANCES!
 // Are these even still required?
 
-/datum/proc/log_info_line()
+/datum/proc/log_info_line() as text
 	return "[src] ([type])"
 
 /atom/log_info_line()
@@ -208,12 +208,12 @@ GLOBAL_LIST_INIT(testing_global_profiler, list("_PROFILE_NAME" = "Global"))
 /mob/log_info_line()
 	return "[..()] (ckey=[ckey])"
 
-/proc/log_info_line(datum/d)
+/proc/log_info_line(datum/d) as text
 	if(!d)
 		return "*null*"
 	if(!istype(d))
 		return json_encode(d)
 	return d.log_info_line()
 
-/mob/proc/simple_info_line()
+/mob/proc/simple_info_line() as text
 	return "[key_name(src)] ([x],[y],[z])"

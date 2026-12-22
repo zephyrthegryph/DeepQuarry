@@ -7,7 +7,7 @@
 	contract_type = /datum/contract/personal_outcome
 	var/minimum_personal_reputation = REPUTATION_UNFRIENDLY as num
 
-/datum/contract_definition/personal_outcome/is_available(list/context)
+/datum/contract_definition/personal_outcome/is_available(list/context /*: list(text = json|path|/datum) */)
 	var/owner_account = context?["owner_account"]
 	var/datum/contract/parent = contracts_contracts_by_id()[context?["parent_contract_id"]]
 	if(!owner_account || !get_account(owner_account) || !istype(parent) || parent.state != CONTRACT_ACTIVE)

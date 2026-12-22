@@ -3,4 +3,4 @@
 // is the source of truth for per-line diff context.
 
 /mob/new_player
-	var/current_news_page
+	var/current_news_page //: num|null

@@ -20,18 +20,20 @@ MSG_DEF_SELF(window/cant_use, "You can't use that right now.")
 MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 
 /// Is the actor of `A` working the holder over a silicon's link the holder lets in, or an admin ghost that may interact? A condition.
-/proc/silicon_or_admin(datum/act/op/A)
+/proc/silicon_or_admin(datum/act/op/A) as num
 	READS_FROM(A)
 	var/mob/user = A?.actor
 	if(!user)
 		return FALSE
-	var/obj/holder = A.holder
-	if(istype(holder) && holder.remote_link_allowed(A))
-		return TRUE
+	var/datum/act_holder = A.holder
+	if(istype(act_holder, /obj))
+		var/obj/holder = act_holder
+		if(holder.remote_link_allowed(A))
+			return TRUE
 	return is_admin_ghost(user)
 
 /// An admin's ghost that may interact with the world.
-/proc/is_admin_ghost(mob/user)
+/proc/is_admin_ghost(mob/user) as num
 	READS_FROM()
 	if(!isobserver(user))
 		return FALSE
@@ -41,7 +43,7 @@ MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 // ---- req_silicon_or_admin ----
 
 /// req_silicon_or_admin(because =, id =): the actor works the holder over a link it lets in, or is an admin ghost.
-/proc/req_silicon_or_admin(because = null, id = null, fails = null)
+/proc/req_silicon_or_admin(because /*: text|path */ = null, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/silicon_or_admin, list("because" = because, "id" = id)), fails)
 
 /datum/entry/part/req/silicon_or_admin
@@ -56,7 +58,7 @@ MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 
 /// req_window_usable(remote =, remote_because =, because =, id =): the actor can work the holder's window now (see the top of the file). `remote`
 /// names a condition of the holder deciding a remote user's access, x(datum/act/op/A) answering TRUE or FALSE; `remote_because` is its reason.
-/proc/req_window_usable(remote = null, remote_because = null, because = null, id = null, fails = null)
+/proc/req_window_usable(remote = null as text, remote_because /*: path */ = null, because /*: text|path */ = null, id /*: text|num */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/window_usable, list("remote" = remote, "remote_because" = remote_because, "because" = because, "id" = id)), fails)
 
 /datum/entry/part/req/window_usable
@@ -73,7 +75,7 @@ MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 	return window_refusal(A) || default_reason
 
 /// Why the actor of `A` can't work the holder's window now, or null.
-/datum/entry/part/req/window_usable/proc/window_refusal(datum/act/op/A)
+/datum/entry/part/req/window_usable/proc/window_refusal(datum/act/op/A) /*returns: msg|/datum/msg|null*/
 	var/mob/user = A.actor
 	if(!user)
 		return /datum/msg/window/cant_use
@@ -89,7 +91,7 @@ MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 			return src.args["remote_because"] || /datum/msg/window/cant_use
 		return null
 	var/atom/holder = A.holder
-	if(!istype(holder) || get_dist(holder, user) > 1)
+	if(!istype(holder) || exterior_dist(holder, user) > 1)
 		return /datum/msg/window/cant_use
 	return null
 
@@ -97,11 +99,11 @@ MSG_DEF_SELF(window/silicons_only, "Only a silicon can do that.")
 
 /// The button reached the holder through a window that forwards to it (interface(forwards =)) and vouches for the actor: a remote console's panel of
 /// an air alarm vouches for whoever the console lets in. The lock lets such a button through (req_unlocked_for_actor()).
-/proc/window_vouched(datum/act/op/A)
+/proc/window_vouched(datum/act/op/A) as num
 	READS_FROM(A)
 	var/datum/forwarder = A?.window_forwarder()
 	return !!forwarder?.window_vouches(A)
 
 /// Does this forwarding window vouch for the actor of `A`? Nothing does by default.
-/datum/proc/window_vouches(datum/act/op/A)
+/datum/proc/window_vouches(datum/act/op/A) as num
 	return FALSE

@@ -12,7 +12,7 @@ CAPABILITIES(/obj/item/clothing/accessory/poncho/roles/neo_ranger)
 	op("neo_ranger_adjust_self", in_hand(), label("Adjust"), then(PROC_REF(neo_ranger_adjust_self)))
 
 /// Old attack_self.
-/obj/item/clothing/accessory/poncho/roles/neo_ranger/proc/neo_ranger_adjust_self(datum/act/op/A)
+/obj/item/clothing/accessory/poncho/roles/neo_ranger/proc/neo_ranger_adjust_self(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(src.icon_state == initial(icon_state))
 		set_icon_state("[icon_state]_open")

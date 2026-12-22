@@ -26,7 +26,7 @@
 	data["target_size"] = target_size
 	return data
 
-/obj/item/clothing/accessory/collar/shock/bluespace/proc/ui_act_size(datum/act/op/A, size)
+/obj/item/clothing/accessory/collar/shock/bluespace/proc/ui_act_size(datum/act/op/A, size as num) as num
 	var/mob/user = A.actor
 	set_target_size(clamp((size/100), RESIZE_MINIMUM_DORMS, RESIZE_MAXIMUM_DORMS))
 	to_chat(user, span_notice("You set the size to [target_size * 100]%"))
@@ -44,9 +44,9 @@
 			M = loc
 		if(ismob(loc.loc))
 			M = loc.loc // This is about as terse as I can make my solution to the whole 'collar won't work when attached as accessory' thing.
-		var/mob/living/carbon/human/H = M
-		if(!istype(H))
+		if(!istype(M, /mob/living/carbon/human))
 			return
+		var/mob/living/carbon/human/H = M
 		if(!pref_allowed(H, H, PREF_RESIZE))
 			act_message(H, null, MSG_SELF(span_notice("The space around you distorts but nothing happens to you.")), \
 				MSG_OTHERS(span_warning("The space around %U% compresses for a moment but then nothing happens.")))
@@ -73,7 +73,7 @@
 			fx_sparks(M, 3)
 	return
 
-/obj/item/clothing/accessory/collar/shock/bluespace/relaymove(mob/living/user,direction)
+/obj/item/clothing/accessory/collar/shock/bluespace/relaymove(mob/living/user,direction as num)
 	return //For some reason equipping this item was triggering this proc, putting the wearer inside of the collars belly for some reason.
 
 CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace)
@@ -82,7 +82,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace)
 	op("use_wrench", tool(TOOL_WRENCH), wait(0), then(PROC_REF(wrench_used)))
 
 /// Old attackby: wire a signaler in, making a modified collar.
-/obj/item/clothing/accessory/collar/shock/bluespace/proc/bluespace_collar_wire_signaler(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/bluespace/proc/bluespace_collar_wire_signaler(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/component = A.held
 	to_chat(user, span_notice("You wire the signaler into the [src]."))
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/clothing/accessory/collar/shock/bluespace)
 	consume(src, user)
 	return OP_PASS
 
-/obj/item/clothing/accessory/collar/shock/bluespace/proc/wrench_used(datum/act/op/A)
+/obj/item/clothing/accessory/collar/shock/bluespace/proc/wrench_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You crack the bluespace crystal [src]."))
 	new /obj/item/clothing/accessory/collar/shock/bluespace/malfunctioning(get_turf(src))

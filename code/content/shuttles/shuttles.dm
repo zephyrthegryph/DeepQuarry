@@ -1,7 +1,7 @@
 /datum/shuttle
-	var/move_direction //Null is legacy behavior, otherwise people are thrown in the opposite direction
+	var/move_direction as num|null //Null is legacy behavior, otherwise people are thrown in the opposite direction
 
-/datum/shuttle/proc/throw_a_mob(mob/living/carbon/M, direction)
+/datum/shuttle/proc/throw_a_mob(mob/living/carbon/M, direction as num) as null
 	direction = turn(direction, 180)
 	var/atom/target
 	switch(direction)

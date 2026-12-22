@@ -454,6 +454,14 @@ impl ExpansionMemo for MemoView<'_> {
             })
         })
     }
+    fn insert_batch(&self, records: &[Arc<ExpansionRecord>], executor: &dm_exec::BuildExecutor) {
+        for record in records {
+            self.retain(Record::Expansion(Arc::clone(record)));
+        }
+        if let Some(disk) = self.disk {
+            disk.insert_batch(records, executor);
+        }
+    }
     fn insert(&self, r: Arc<ExpansionRecord>) {
         self.retain(Record::Expansion(Arc::clone(&r)));
         if let Some(d) = self.disk {

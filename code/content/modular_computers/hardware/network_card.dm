@@ -11,7 +11,7 @@ SERIAL_DEF(ntnet_card, 1, FALSE)
 	malfunction_probability = 1
 
 	/// Identification ID. Technically MAC address of this device. Can't be changed by user.
-	var/identification_id = null
+	var/identification_id = null as num|null
 	/// Identification string, technically nickname seen in the network. Can be set by user.
 	var/identification_string = "" as text
 
@@ -34,7 +34,7 @@ SERIAL_DEF(ntnet_card, 1, FALSE)
 CAPABILITIES(/obj/item/computer_hardware/network_card)
 	after_init(0, then(PROC_REF(assign_identification_id)))
 
-/obj/item/computer_hardware/network_card/proc/assign_identification_id(datum/act/timer/A)
+/obj/item/computer_hardware/network_card/proc/assign_identification_id(datum/act/timer/A) as null
 	set_identification_id(next_serial(ntnet_card))
 
 /obj/item/computer_hardware/network_card/advanced
@@ -53,7 +53,7 @@ CAPABILITIES(/obj/item/computer_hardware/network_card)
 	icon_state = "netcard_advanced"
 	hardware_size = 1
 
-/obj/item/computer_hardware/network_card/quantum/get_signal(specific_action = 0)
+/obj/item/computer_hardware/network_card/quantum/get_signal(specific_action = 0 as num)
 	if(!holder2())
 		return 0
 
@@ -77,14 +77,14 @@ CAPABILITIES(/obj/item/computer_hardware/network_card)
 	return "network_card"
 
 // Returns a string identifier of this network card
-/obj/item/computer_hardware/network_card/proc/get_network_tag()
+/obj/item/computer_hardware/network_card/proc/get_network_tag() as text
 	return "[identification_string] (NID [identification_id])"
 
-/obj/item/computer_hardware/network_card/proc/is_banned()
+/obj/item/computer_hardware/network_card/proc/is_banned() as num
 	return GLOB.ntnet_global.check_banned(identification_id)
 
 // 0 - No signal, 1 - Low signal, 2 - High signal. 3 - Wired Connection
-/obj/item/computer_hardware/network_card/proc/get_signal(specific_action = 0)
+/obj/item/computer_hardware/network_card/proc/get_signal(specific_action = 0 as num) as num
 	if(!holder2()) // Hardware is not installed in anything. No signal. How did this even get called?
 		return 0
 

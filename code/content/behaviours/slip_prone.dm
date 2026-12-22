@@ -8,7 +8,7 @@ CAPABILITY_TYPE(slip_prone, CAP_SLIP_PRONE, /datum/capability/slip_prone, key = 
 /datum/capability/slip_prone/entries()
 	return list(on_notice(/datum/notice/moved, then(CAP_PROC(slip_step))))
 
-/datum/capability/slip_prone/proc/slip_step(datum/act/A)
+/datum/capability/slip_prone/proc/slip_step(datum/act/A) as null
 	var/atom/movable/our_guy = A.holder
 
 	if(!isliving(our_guy) || isbelly(our_guy.loc))

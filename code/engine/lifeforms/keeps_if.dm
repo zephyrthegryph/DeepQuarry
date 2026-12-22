@@ -23,7 +23,7 @@
 // returns, so a subtype's code after `. = ..()` still runs, as it did when the parent returned the hint. Only an atom has an init hint; a plain
 // datum that declares it is reported.
 
-/proc/keeps_if(cond, warn = null, instead = null)
+/proc/keeps_if(cond as text, warn = null as text, instead = null as text) as /datum/entry
 	if(!istext(cond))
 		declare_report("keeps_if(): the condition is PROC_REF(x), got [cond]")
 		return null
@@ -34,10 +34,10 @@
 
 /// instance -> TRUE when its keeps_if() failed: InitAtom() discards it when Initialize() returns. A real global: atoms initialize while the
 /// globals are still being made.
-GLOBAL_REAL_VAR(list/init_discard_pending)
+GLOBAL_REAL_VAR(list/init_discard_pending) //: list(/atom = num)
 
 /// At init: the first failing keeps_if() marks the atom for discard.
-/proc/keeps_if_init(datum/holder, datum/lifeform_plan/P)
+/proc/keeps_if_init(datum/holder, datum/lifeform_plan/P) as null
 	if(!isatom(holder))
 		stack_trace("keeps_if() on [holder.type]: only an atom has an init hint")
 		return
@@ -56,11 +56,12 @@ GLOBAL_REAL_VAR(list/init_discard_pending)
 		return
 
 /// InitAtom()'s question when Initialize() returned: did a keeps_if() fail? Clears the mark.
-/proc/keeps_if_discarded(atom/A)
+/proc/keeps_if_discarded(atom/A) as num
 	var/mark = init_discard_pending?[A]
 	if(!mark)
 		return FALSE
-	init_discard_pending -= A
+	if(init_discard_pending)
+		init_discard_pending -= A
 	if(istext(mark))
 		try
 			call_named(A, mark)

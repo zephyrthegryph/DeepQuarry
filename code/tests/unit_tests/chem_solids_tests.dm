@@ -8,7 +8,7 @@
 	w_class = ITEMSIZE_SMALL
 
 /// A probe made of the materials in the list (material name => share of a sheet).
-/datum/unit_test/p2_reagents/proc/solids_probe(list/mix)
+/datum/unit_test/p2_reagents/proc/solids_probe(list/mix /*: list(text = num) */) as /obj/item/fixture_solid_probe
 	var/obj/item/fixture_solid_probe/probe = allocate(/obj/item/fixture_solid_probe, run_loc_floor_bottom_left)
 	var/list/amounts = list()
 	for(var/name in mix)
@@ -17,7 +17,7 @@
 	return probe
 
 /// A beaker that does not react by itself (so what dissolves can be read), holding `water` units of water.
-/datum/unit_test/p2_reagents/proc/solids_beaker(water = 0)
+/datum/unit_test/p2_reagents/proc/solids_beaker(water = 0 as num) as /obj/item/reagent_containers/glass/beaker/noreact
 	var/obj/item/reagent_containers/glass/beaker/noreact/B = allocate(/obj/item/reagent_containers/glass/beaker/noreact, run_loc_floor_bottom_left)
 	if(water > 0)
 		B.reagents.add_reagent(REAGENT_ID_WATER, water, safety = 1)

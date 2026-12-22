@@ -9,7 +9,7 @@
 	look.overlay(look_overlay_image('icons/mob/OnFire.dmi', get_fire_icon_state()), when = stat_value(src, STAT_ON_FIRE))
 
 /// The sprite parts of this robot. A type with its own sheet overrides this and does not call ..().
-/mob/living/silicon/robot/proc/look_parts(datum/look/look)
+/mob/living/silicon/robot/proc/look_parts(datum/look/look) as null
 	if(!sprite_datum)
 		return
 	look.watch(sprite_datum)
@@ -44,7 +44,7 @@
 	look.overlay(hat_look())
 
 /// The sprite changed (a module pick, a reset): what the new sprite sets on the body, once, here and not in every draw.
-/mob/living/silicon/robot/proc/sprite_changed(datum/act/A)
+/mob/living/silicon/robot/proc/sprite_changed(datum/act/A) as null
 	if(!sprite_datum)
 		return
 	set_vis_height(sprite_datum.vis_height)
@@ -59,12 +59,12 @@
 	return !shell || deployed
 
 /// Fullness a belly class shows. Components (the sleeper belly) may adjust it.
-/mob/living/silicon/robot/proc/belly_display_fullness(belly_class)
+/mob/living/silicon/robot/proc/belly_display_fullness(belly_class as text) as num
 	var/fullness = vore_fullness_ex[belly_class] || 0
 	return robot_belly ? robot_belly.display_fullness(belly_class, fullness) : fullness
 
 /// The belly overlays now shown, from the tracked fullness and belly lights.
-/mob/living/silicon/robot/proc/belly_look_states()
+/mob/living/silicon/robot/proc/belly_look_states() as /list /*returns: list(/mutable_appearance|null|text)*/
 	. = list()
 	for(var/belly_class in vore_fullness_ex)
 		var/vs_fullness = belly_display_fullness(belly_class)
@@ -84,12 +84,12 @@
 			. += belly_state
 
 /// The sleeper indicator shows red while the belly is busy (see the belly component).
-/mob/living/silicon/robot/proc/sleeper_red_light()
+/mob/living/silicon/robot/proc/sleeper_red_light() as num
 	var/datum/robot_belly/belly = robot_belly
 	return belly?.sleeper_state == SLEEPER_STATE_BUSY
 
 /// The light a belly class shows: 0 none, 1 red (a living prey is being digested), 2 green. Resting shows none.
-/mob/living/silicon/robot/proc/belly_light(b_class)
+/mob/living/silicon/robot/proc/belly_light(b_class as text) as num|text
 	if(resting)
 		return 0
 	return LAZYACCESS(vore_light_states, b_class) || 0
@@ -108,10 +108,10 @@ SETTER(/mob/living/silicon/robot, vore_light_states)
 	. = ..()
 	set_vore_light_states(compute_belly_lights())
 
-/mob/living/silicon/robot/proc/compute_belly_lights()
+/mob/living/silicon/robot/proc/compute_belly_lights() as /list /*returns: list(text = num)*/
 	if(!sprite_datum || !length(sprite_datum.belly_light_list))
 		return null
-	var/list/lights
+	var/list/lights /*: list(text = num) */
 	for(var/b_class in vore_fullness_ex)
 		if(!LAZYFIND(sprite_datum.belly_light_list, b_class))
 			continue
@@ -133,7 +133,7 @@ SETTER(/mob/living/silicon/robot, vore_light_states)
 	return lights
 
 /// The hat, worn at the sprite's hat offset for the facing and pose.
-/mob/living/silicon/robot/proc/hat_look()
+/mob/living/silicon/robot/proc/hat_look() as /image
 	if(!hat)
 		return null
 	var/mutable_appearance/worn = hat.make_worn_icon(SPECIES_HUMAN, slot_head_str, default_icon = 'icons/inventory/head/mob.dmi', default_layer = 0)
@@ -148,18 +148,18 @@ SETTER(/mob/living/silicon/robot, vore_light_states)
 	return worn
 
 /// The module slots changed: the active types the look reads, and the melee modules' lights.
-/mob/living/silicon/robot/proc/module_slots_changed(atom/movable/leaving)
-	var/list/types
+/mob/living/silicon/robot/proc/module_slots_changed(atom/movable/leaving) as null
+	var/list/types /*: list(path) */
 	for(var/obj/item/I in get_active_modules())
 		if(I == leaving)
 			continue
 		LAZYADD(types, I.type)
-		var/obj/item/melee/robotic/melee = I
-		if(istype(melee))
+		if(istype(I, /obj/item/melee/robotic))
+			var/obj/item/melee/robotic/melee = I
 			melee.refresh_light(TRUE)
 	set_active_module_types(types)
 
-/mob/living/silicon/robot/proc/set_active_module_types(list/value)
+/mob/living/silicon/robot/proc/set_active_module_types(list/value /*: list(path) */) as num
 	if(!list_content_differs(value, active_module_types))
 		return FALSE
 	active_module_types = value
@@ -168,7 +168,7 @@ SETTER(/mob/living/silicon/robot, vore_light_states)
 SETTER(/mob/living/silicon/robot, active_module_types)
 
 /// The decals shown, compared by content.
-/mob/living/silicon/robot/proc/set_robotdecal_on(list/value)
+/mob/living/silicon/robot/proc/set_robotdecal_on(list/value) as num
 	if(!list_content_differs(value, robotdecal_on))
 		return FALSE
 	robotdecal_on = value
@@ -177,7 +177,7 @@ SETTER(/mob/living/silicon/robot, active_module_types)
 SETTER(/mob/living/silicon/robot, robotdecal_on)
 
 /// The extra customisation of the sprite (a booze borg's drink), compared by content.
-/mob/living/silicon/robot/proc/set_sprite_extra_customization(list/value)
+/mob/living/silicon/robot/proc/set_sprite_extra_customization(list/value) as num
 	if(!list_content_differs(value, sprite_extra_customization))
 		return FALSE
 	sprite_extra_customization = value
@@ -186,7 +186,7 @@ SETTER(/mob/living/silicon/robot, robotdecal_on)
 SETTER(/mob/living/silicon/robot, sprite_extra_customization)
 
 /// TRUE when two lists (plain or assoc) differ in length, entries or values.
-/proc/list_content_differs(list/a, list/b)
+/proc/list_content_differs(list/a, list/b) as num
 	if(length(a) != length(b))
 		return TRUE
 	for(var/key in a)

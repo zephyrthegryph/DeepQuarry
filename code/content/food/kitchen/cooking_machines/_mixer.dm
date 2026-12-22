@@ -26,7 +26,7 @@ CAPABILITIES(/obj/machinery/appliance/mixer)
 	if(Adjacent(user))
 		. += span_notice("It is currently set to make a [selected_option]")
 
-/obj/machinery/appliance/mixer/proc/prepare_mixer_selection()
+/obj/machinery/appliance/mixer/proc/prepare_mixer_selection() as null
 	set_cooking(FALSE)
 	set_selected_option(DEFAULTPICK(output_options, null))
 	var/datum/cooking_item/CI = LAZYACCESS(cooking_objs, 1)
@@ -57,7 +57,7 @@ CAPABILITIES(/obj/machinery/appliance/mixer)
 
 	return 0
 
-/obj/machinery/appliance/mixer/can_remove_items(mob/user, show_warning = TRUE)
+/obj/machinery/appliance/mixer/can_remove_items(mob/user, show_warning = TRUE as num)
 	if(has_condition())
 		return 1
 	else
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/machinery/appliance/mixer)
 	return "Which item would you like to remove? If you want to remove chemicals, use an empty beaker."
 
 /obj/machinery/appliance/mixer/removal_options(datum/act/op/A)
-	var/list/menuoptions = list()
+	var/list/menuoptions /*: list(text = /obj/item) */ = list()
 	for(var/datum/cooking_item/CI as anything in cooking_objs)
 		if(CI.container())
 			for (var/obj/item/I in CI.container())
@@ -165,5 +165,5 @@ CAPABILITIES(/obj/machinery/appliance/mixer)
 		do_cooking_tick(i)
 
 /// The mixer's one cooking slot (owns_many(starts =)).
-/obj/machinery/appliance/mixer/proc/make_cooking_objs(current)
+/obj/machinery/appliance/mixer/proc/make_cooking_objs(current /*: list(/datum|path)|null */) as /list /*returns: list(/datum/cooking_item)*/
 	return list(new /datum/cooking_item(new /obj/item/reagent_containers/cooking_container(src)))

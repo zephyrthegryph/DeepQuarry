@@ -1,4 +1,4 @@
-/mob/living/simple_mob/slime/xenobio/orange/get_mechanics_info(list/additional_information)
+/mob/living/simple_mob/slime/xenobio/orange/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("The slime is immune to burning attacks, and attacks from this slime will burn you, and can ignite you. \
 	A firesuit can protect from the burning attacks of this slime.") + additional_information)
 

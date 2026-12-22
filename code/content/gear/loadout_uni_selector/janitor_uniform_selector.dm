@@ -9,7 +9,7 @@
 
 /datum/gear/uniform/janitor_uniform_selector/New()
 	..()
-	var/list/selector_uniforms = list(
+	var/list/selector_uniforms /*: list(text = path|text) */ = list(
 		"TG&C janitor's uniform"=VARIANT(/obj/item/clothing/under/rank/neo_janitor),
 		"TG&C janitor's uniform w/ skirt"=VARIANT(/obj/item/clothing/under/rank/neo_janitor_skirt),
 		"TG&C gorka suit"=/obj/item/clothing/under/rank/neo_gorka/janitor

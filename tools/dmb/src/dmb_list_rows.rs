@@ -245,3 +245,58 @@ impl ListRowImage {
         Ok((reader.u8()?, reader.u32()?, reader.object()?))
     }
 }
+
+impl ListRowImage {
+    /// Produce a VM edit from linked rows alone, before canonical publication.
+    /// Only the replacement span is allocated. Hash the untouched prefix and
+    /// suffix in place so the VM can reject stale and out-of-order deliveries.
+    pub fn procedure_delta(&self, changes: &[(usize, Arc<Vec<u32>>)]) -> Option<Vec<u8>> {
+        let mut rows: Vec<_> = changes.iter().collect();
+        rows.sort_unstable_by_key(|(index, _)| *index);
+        let base = self.image.bytes();
+        let head = self.ranges.get(rows.first()?.0)?.start;
+        let end = self.ranges.get(rows.last()?.0)?.end;
+        if end.checked_sub(head)? > 256 * 1024 || !matches!(self.width, 2 | 4) {
+            return None;
+        }
+        let mut out = b"RDDIFF01".to_vec();
+        out.extend_from_slice(&self.image.content_hash().to_le_bytes());
+        out.extend_from_slice(&0u128.to_le_bytes());
+        out.extend_from_slice(&(head as u64).to_le_bytes());
+        out.extend_from_slice(&(base.len().checked_sub(end)? as u64).to_le_bytes());
+        let mut cursor = head;
+        for (index, words) in rows {
+            let range = self.ranges.get(*index)?;
+            out.extend_from_slice(base.get(cursor..range.start)?);
+            out.extend_from_slice(&u16::try_from(words.len()).ok()?.to_le_bytes());
+            for word in words.iter() {
+                if self.width == 2 && *word > u16::MAX as u32 { return None; }
+                out.extend_from_slice(&word.to_le_bytes()[..self.width]);
+            }
+            cursor = range.end;
+            if out.len() > 256 * 1024 { return None; }
+        }
+        let mut target = xxhash_rust::xxh3::Xxh3::new();
+        target.update(base.get(..head)?);
+        target.update(&out[56..]);
+        target.update(base.get(end..)?);
+        out[24..40].copy_from_slice(&target.digest128().to_le_bytes());
+        Some(out)
+    }
+}
+
+#[test]
+fn linked_delta_matches_splice_for_growth_and_disjoint_rows() {
+    for width in [2, 4] {
+        let n = 2 + width;
+        let mut bytes = vec![0; 3*n+2];
+        for i in 0..3 { bytes[1+i*n] = 1; }
+        let image = ListRowImage::new(EncodedDmb::from_spliced(bytes),
+            (0..3).map(|i| 1+i*n..1+(i+1)*n).collect(), width);
+        let rows = [(2, Arc::new(vec![1u32, 3, 4])), (0, Arc::new(vec![9]))];
+        let delta = image.procedure_delta(&rows).unwrap();
+        let expected = image.splice(&rows).unwrap();
+        assert_eq!(EncodedDmb::apply_reload_delta(image.image.bytes(), &delta).unwrap(), expected.image.bytes());
+        assert!(image.procedure_delta(&[rows[0].clone(), rows[0].clone()]).is_none());
+    }
+}

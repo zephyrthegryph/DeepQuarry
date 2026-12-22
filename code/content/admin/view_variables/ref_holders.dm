@@ -10,7 +10,7 @@
 // than REF_HOLDERS_LONG_LIST is tested for the target with one native `in` and not walked.
 
 /// The built-in list vars of an atom that BYOND does not let a search index by their elements: skipped, or read directly (contents, vis_contents).
-GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs", "vis_locs", "filters", "images", "locs", "group"))
+GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs", "vis_locs", "filters", "images", "locs", "group")) //: list(text)
 
 /// A list this long is atoms and numbers (the world's contents, a registry): one native membership test, not a walk of its elements.
 #define REF_HOLDERS_LONG_LIST 20000
@@ -18,12 +18,12 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 /// With `from` (a datum or a list of datums), the search starts there instead of at the globals and walks only what they reach (atoms included when `atoms`).
 /// The paths (text) of every container var, list element or alist entry that holds `target`, found within `budget` deciseconds of real time. The last
 /// entry of the result is not a path but the summary ("visited N containers, M left unvisited"). Logs each hit and the summary as REF_HOLDERS lines.
-/proc/ref_holders(datum/target, budget = 1 MINUTES, atoms = FALSE, from = null)
-	var/list/labels = list()
-	var/list/parents = list()
-	var/list/values = list()
-	var/list/seen = list()
-	var/list/hits = list()
+/proc/ref_holders(datum/target, budget = 1 MINUTES as num, atoms = FALSE as num, from /*: /obj/effect/abstract/info */ = null) as /list /*returns: list(text)*/
+	var/list/labels /*: list(text) */ = list()
+	var/list/parents /*: list(num) */ = list()
+	var/list/values /*: list(/datum) */ = list()
+	var/list/seen /*: list(text = num) */ = list()
+	var/list/hits /*: list(text) */ = list()
 	if(from)
 		// Queued directly: when `from` is the target itself it is walked, not reported as holding itself. A list of datums (every atom of the world, say)
 		// seeds each one, so the walk goes level by level outward from all of them at once.
@@ -47,7 +47,7 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 			ref_holders_visit(0, "target.loc", place.loc, target, labels, parents, values, seen, hits, atoms)
 			var/turf/at = get_turf(place)
 			if(at)
-				for(var/turf/near in range(3, at))
+				for(var/turf/near in exterior_range(3, at))
 					ref_holders_visit(0, "turf near target", near, target, labels, parents, values, seen, hits, atoms)
 					for(var/atom/neighbour in near)
 						ref_holders_visit(0, "atom near target", neighbour, target, labels, parents, values, seen, hits, atoms)
@@ -59,26 +59,26 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 	var/deadline = REALTIMEOFDAY + budget
 	while(head <= length(values) && REALTIMEOFDAY < deadline)
 		var/value = values[head]
-		var/at = head
+		var/source_index = head
 		head++
 		if(istype(value, /alist))
 			var/alist/table = value
 			for(var/entry_key, entry in table)
-				ref_holders_visit(at, "(alist key)", entry_key, target, labels, parents, values, seen, hits, atoms)
-				ref_holders_visit(at, "(alist value of [istext(entry_key) ? entry_key : "a key"])", entry, target, labels, parents, values, seen, hits, atoms)
+				ref_holders_visit(source_index, "(alist key)", entry_key, target, labels, parents, values, seen, hits, atoms)
+				ref_holders_visit(source_index, "(alist value of [istext(entry_key) ? entry_key : "a key"])", entry, target, labels, parents, values, seen, hits, atoms)
 		else if(islist(value))
 			var/list/L = value
 			if(length(L) > REF_HOLDERS_LONG_LIST)
 				if(target in L)
-					ref_holders_visit(at, "(element)", target, target, labels, parents, values, seen, hits, atoms)
+					ref_holders_visit(source_index, "(element)", target, target, labels, parents, values, seen, hits, atoms)
 				continue
 			for(var/entry in L)
-				ref_holders_visit(at, "(element)", entry, target, labels, parents, values, seen, hits, atoms)
+				ref_holders_visit(source_index, "(element)", entry, target, labels, parents, values, seen, hits, atoms)
 				// Some of an atom's own lists cannot be indexed by an atom, so with `atoms` the value under an atom key is not read (the key itself is).
 				if(istext(entry) || (isdatum(entry) && !(atoms && isatom(entry))))
 					var/assoc = L[entry]
 					if(!isnull(assoc))
-						ref_holders_visit(at, "(value of [istext(entry) ? entry : "a key"])", assoc, target, labels, parents, values, seen, hits, atoms)
+						ref_holders_visit(source_index, "(value of [istext(entry) ? entry : "a key"])", assoc, target, labels, parents, values, seen, hits, atoms)
 		else
 			var/datum/holder = value
 			for(var/var_name in holder.vars)
@@ -88,16 +88,16 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 					// These lists of atoms cannot be indexed by their elements, so they are read here, not queued as lists.
 					var/list/atom_list = holder.get_var_by_name(var_name)
 					for(var/atom/member in atom_list)
-						ref_holders_visit(at, ".[var_name] (element)", member, target, labels, parents, values, seen, hits, atoms)
+						ref_holders_visit(source_index, ".[var_name] (element)", member, target, labels, parents, values, seen, hits, atoms)
 					continue
-				ref_holders_visit(at, ".[var_name]", holder.get_var_by_name(var_name), target, labels, parents, values, seen, hits, atoms)
+				ref_holders_visit(source_index, ".[var_name]", holder.get_var_by_name(var_name), target, labels, parents, values, seen, hits, atoms)
 	var/summary = "visited [head - 1] containers, [length(values) - head + 1] left unvisited"
 	log_world("REF_HOLDERS: [length(hits)] holder(s) found for [ref(target)] ([summary])")
 	hits += summary
 	return hits
 
 /// One place in ref_holders(): recorded with its path when it is the target; a container not seen before is queued to be walked.
-/proc/ref_holders_visit(parent, label, value, datum/target, list/labels, list/parents, list/values, list/seen, list/hits, atoms = FALSE)
+/proc/ref_holders_visit(parent as num, label as text, value, datum/target, list/labels /*: list(text) */, list/parents /*: list(num) */, list/values, list/seen /*: list(text = num) */, list/hits /*: list(text) */, atoms = FALSE as num) as null
 	if(isnull(value) || isnum(value) || istext(value) || ispath(value))
 		return
 	if(value == target)
@@ -119,7 +119,7 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 	values += list(value)
 
 /// Records a hit: the path from the global that reached the holder, ending in `label`.
-/proc/ref_holders_hit(parent, label, list/labels, list/parents, list/hits)
+/proc/ref_holders_hit(parent as num, label as text, list/labels, list/parents, list/hits) as null
 	var/path = label
 	var/up = parent
 	var/steps = 0
@@ -130,5 +130,5 @@ GLOBAL_LIST_INIT(REF_HOLDERS_BUILTIN_LISTS, list("overlays", "underlays", "verbs
 	log_world("REF_HOLDERS: [path] holds it")
 
 /// The declaration data the engine builds once (entries, type tables, log lines, plans): thousands of datums that hold no instance.
-/proc/ref_holders_skips(datum/value)
+/proc/ref_holders_skips(datum/value) as num
 	return istype(value, /datum/entry) || istype(value, /datum/centry) || istype(value, /datum/type_table) || istype(value, /datum/log_entry) || istype(value, /datum/lifeform_plan)

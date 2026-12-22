@@ -21,7 +21,7 @@
 	H.combat_mode_key("off")
 
 /// The Menu lists the stance's variant (charge on help, drain on harm) and not the other, enabled exactly when `expected`.
-/datum/unit_test/hc_struct/cell_hand_menu_admission/proc/check_cell_hand_rows(mob/living/carbon/human/H, obj/item/cell/C, expected)
+/datum/unit_test/hc_struct/cell_hand_menu_admission/proc/check_cell_hand_rows(mob/living/carbon/human/H, obj/item/cell/C, expected as num) as null
 	var/list/rows = op_menu(H, C, H.get_active_hand())
 	var/shown = H.input_stance() == I_HURT ? "electrovore_drain" : "electrovore_charge"
 	var/hidden = shown == "electrovore_drain" ? "electrovore_charge" : "electrovore_drain"

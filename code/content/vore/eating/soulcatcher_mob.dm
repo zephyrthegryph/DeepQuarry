@@ -9,7 +9,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 
 // Cleaning up the refs during deletion
 // its gem is told the mind unloaded.
-/mob/living/carbon/brain/caught_soul/vore/on_destroy(force)
+/mob/living/carbon/brain/caught_soul/vore/on_destroy(force as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(eyeobj)
 		QDEL_NULL(eyeobj)
@@ -47,13 +47,13 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 		client_screen_remove(src.client, GLOB.global_hud.whitense)
 
 // Say proc for captures souls
-/mob/living/carbon/brain/caught_soul/vore/say(message, datum/language/speaking = null, whispering = 0)
+/mob/living/carbon/brain/caught_soul/vore/say(message as text, datum/language/speaking = null, whispering = 0 as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(has_status(STAT_MUTED)) return FALSE
 	gem().use_speech(message, src, eyeobj)
 
 // Emote proc for captured souls
-/mob/living/carbon/brain/caught_soul/vore/custom_emote(m_type, message, typed = FALSE)
+/mob/living/carbon/brain/caught_soul/vore/custom_emote(m_type as num, message as text, typed = FALSE as num)
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(has_status(STAT_MUTED)) return FALSE
 	gem().use_emote(message,src,eyeobj)
@@ -76,7 +76,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 	to_chat(src, span_warning("There's no way out! You're stuck inside your predator."))
 
 // Allows the predator to enter their own soulcatcher
-/mob/proc/enter_soulcatcher()
+/mob/proc/enter_soulcatcher() as null
 	set name = "Enter Soulcatcher"
 	set desc = "Enter your own Soulcatcher."
 
@@ -89,23 +89,23 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 		soulgem.catch_mob(src, to_use_custom_name)
 
 // Speak to the captured souls within the own soulcatcher
-/mob/proc/nsay_vore(message as message)
+/mob/proc/nsay_vore(message as message) as null
 	set name = "NSay Vore"
 	set hidden = TRUE
 	set desc = "Speak into your Soulcatcher."
 
 	src.nsay_vore_act(message)
 
-/mob/proc/nsay_vore_ch()
+/mob/proc/nsay_vore_ch() as null
 	set name = "NSay Vore CH"
 	set desc = "Speak into your Soulcatcher."
 
 	src.nsay_vore_act()
 
-/mob/proc/nsay_vore_act(message)
+/mob/proc/nsay_vore_act(message as text) as null
 	return gem_say_stage(message)
 
-/mob/proc/gem_say_stage(message, prompted = FALSE)
+/mob/proc/gem_say_stage(message as text, prompted = FALSE as num) as null
 	if(stat != CONSCIOUS)
 		to_chat(src, span_warning("You can't use NSay Vore while unconscious."))
 		return
@@ -125,23 +125,23 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 		gem.use_speech(sane_message, src)
 
 // Emote to the captured souls within the soulcatcher
-/mob/proc/nme_vore(message as message)
+/mob/proc/nme_vore(message as message) as null
 	set name = "NMe Vore"
 	set hidden = TRUE
 	set desc = "Emote into your Soulcatcher."
 
 	src.nme_vore_act(message)
 
-/mob/proc/nme_vore_ch()
+/mob/proc/nme_vore_ch() as null
 	set name = "NMe Vore CH"
 	set desc = "Emote into your Soulcatcher."
 
 	src.nme_vore_act()
 
-/mob/proc/nme_vore_act(message)
+/mob/proc/nme_vore_act(message as text) as null
 	return gem_emote_stage(message)
 
-/mob/proc/gem_emote_stage(message, prompted = FALSE)
+/mob/proc/gem_emote_stage(message as text, prompted = FALSE as num) as null
 	if(stat != CONSCIOUS)
 		to_chat(src, span_warning("You can't use NMe Vore while unconscious."))
 		return
@@ -212,7 +212,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 
 	return gem_brain_say_stage()
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_stage(message, prompted = FALSE)
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_stage(message as text, prompted = FALSE as num) as null
 	if(!prompted)
 		open_request(src, /datum/prompt/text/soulcatcher_speech, PROC_REF(gem_brain_say_answered), answerer = src, question = "Type a message to say.", title = "Speak into Soulcatcher", multiline = TRUE)
 		return
@@ -226,7 +226,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 
 	return gem_brain_emote_stage()
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_stage(message, prompted = FALSE)
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_stage(message, prompted = FALSE as num) as null
 	if(!prompted)
 		open_request(src, /datum/prompt/text/soulcatcher_speech, PROC_REF(gem_brain_emote_answered), answerer = src, question = "Type an action to perform.", title = "Emote into Soulcatcher", multiline = TRUE)
 		return
@@ -234,13 +234,13 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 		gem().use_emote(message, src)
 
 // Allows the captured owner to transfer themselves to valid nearby objects
-/mob/living/carbon/brain/caught_soul/vore/proc/transfer_self()
+/mob/living/carbon/brain/caught_soul/vore/proc/transfer_self() as null
 	set name = "Transfer Self"
 	set desc = "Transfer youself while being in your own soulcatcher into a nearby Sleevemate or MMI."
 	set category = VERB_CAT_SOULCATCHER
 	return soul_transfer_stage()
 
-/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_stage(obj/selected_target, prompted = FALSE)
+/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_stage(obj/selected_target, prompted = FALSE as num) as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 
 	if(eyeobj)
@@ -250,7 +250,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 		to_chat(src, span_warning("You aren't in your own soulcatcher!"))
 		return
 
-	var/list/valid_objects = gem().find_transfer_objects()
+	var/list/valid_objects /*: list(/obj/item|/obj/soulgem|null) */ = gem().find_transfer_objects()
 	if(!valid_objects || !valid_objects.len)
 		return
 
@@ -264,7 +264,7 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 	gem().transfer_mob_selector(src, target)
 
 // Allows the owner to reenter the body after being caught or having given away control
-/mob/living/carbon/brain/caught_soul/vore/proc/reenter_body()
+/mob/living/carbon/brain/caught_soul/vore/proc/reenter_body() as null
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	set name = "Re-enter Body"
 	set desc = "Return to your body after self capturing."
@@ -279,57 +279,58 @@ CAPABILITIES(/mob/living/carbon/brain/caught_soul/vore)
 /mob/living/carbon/brain/caught_soul/vore/proc/gem() as /obj/soulgem
 	return gem
 
-/mob/proc/gem_say_answered(datum/act/request/A)
+/mob/proc/gem_say_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = gem_say_apply(A)
 	SStgui.update_uis(src)
 
-/mob/proc/gem_say_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/proc/gem_say_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return gem_say_stage(ask.value, TRUE)
 
-/mob/proc/gem_emote_answered(datum/act/request/A)
+/mob/proc/gem_emote_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = gem_emote_apply(A)
 	SStgui.update_uis(src)
 
-/mob/proc/gem_emote_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/proc/gem_emote_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return gem_emote_stage(ask.value, TRUE)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_answered(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = gem_brain_say_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_say_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return gem_brain_say_stage(ask.value, TRUE)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_answered(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = gem_brain_emote_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_apply(datum/act/request/A)
-	var/datum/prompt/text/soulcatcher_speech/ask = A.answer
+/mob/living/carbon/brain/caught_soul/vore/proc/gem_brain_emote_apply(datum/act/request/A) as null
+	var/datum/request/ask = A.answer
 	return gem_brain_emote_stage(ask.value, TRUE)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_answered(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = soul_transfer_apply(A)
 	SStgui.update_uis(src)
 
-/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_apply(datum/act/request/A)
+/mob/living/carbon/brain/caught_soul/vore/proc/soul_transfer_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/soulcatcher_transfer/ask = A.answer
 	return soul_transfer_stage(ask.value, TRUE)
 
 /datum/prompt/choice/soulcatcher_transfer
+	value = null //: /obj|null
 	timeout = 0
 
 /datum/prompt/choice/soulcatcher_transfer/recheck_extra()

@@ -1,6 +1,6 @@
 //////////////////////////////Construct Spells/////////////////////////
 
-/proc/findNullRod(atom/target)
+/proc/findNullRod(atom/target) as num
 	if(istype(target,/obj/item/nullrod))
 		return 1
 	else if(target.contents)
@@ -58,11 +58,11 @@ CAPABILITIES(/obj/item/spell/construct)
 	configure(item_combat(force = 0))
 
 /// A construct spell made without an owner mob is discarded at creation.
-/obj/item/spell/construct/proc/require_owner(mapload)
+/obj/item/spell/construct/proc/require_owner(mapload as num) as num
 	if(!owner_ref())
 		return INITIALIZE_HINT_QDEL
 
-/obj/item/spell/construct/adjust_instability(amount) //The only drawback to the boons of the geometer is the use of a mortal's blood as fuel. Constructs have already paid that price long ago.
+/obj/item/spell/construct/adjust_instability(amount as num) //The only drawback to the boons of the geometer is the use of a mortal's blood as fuel. Constructs have already paid that price long ago.
 	return
 
 /obj/item/spell/construct/run_checks()
@@ -72,7 +72,7 @@ CAPABILITIES(/obj/item/spell/construct)
 			return 1
 	return 0
 
-/obj/item/spell/construct/pay_energy(amount)
+/obj/item/spell/construct/pay_energy(amount as num)
 	if(owner_ref())
 		if(istype(owner_ref(), /mob/living/simple_mob/construct))
 			return 1
@@ -80,7 +80,7 @@ CAPABILITIES(/obj/item/spell/construct)
 			return 1
 	return 0
 
-/obj/item/spell/construct/proc/pay_blood(amount) //If, for some reason, this is put into the hands of a cultist, by a talisnam or whatever.
+/obj/item/spell/construct/proc/pay_blood(amount as num) as num //If, for some reason, this is put into the hands of a cultist, by a talisnam or whatever.
 	if(ishuman(owner_ref()))
 		var/mob/living/carbon/human/H = owner_ref()
 		if(!H.should_have_organ(O_HEART))
@@ -89,7 +89,7 @@ CAPABILITIES(/obj/item/spell/construct)
 			return 1
 	return 0
 
-/obj/item/spell/construct/afterattack(atom/target, mob/user, proximity_flag, click_parameters, stance = I_HURT) //Not overriding it caused runtimes, because cooldown checked for core.
+/obj/item/spell/construct/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text) //Not overriding it caused runtimes, because cooldown checked for core.
 	if(!run_checks())
 		return
 	if(!proximity_flag)
@@ -131,12 +131,12 @@ CAPABILITIES(/obj/item/spell/construct)
 		return 1
 	return 0
 
-/obj/item/spell/construct/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user)
+/obj/item/spell/construct/projectile/proc/make_projectile(obj/item/projectile/projectile_type, mob/living/user) as /obj/item/projectile
 	var/obj/item/projectile/P = new projectile_type(get_turf(user))
 	return P
 
 /// TRUE to fire now. With a pre-shot delay the shot is a timed action that fires on completion.
-/obj/item/spell/construct/projectile/proc/set_up(atom/hit_atom, mob/living/user)
+/obj/item/spell/construct/projectile/proc/set_up(atom/hit_atom, mob/living/user) as num
 	if(shot_ready)
 		return TRUE
 	if(!spell_projectile || !pay_energy(energy_cost_per_shot) || !owner_ref())
@@ -162,13 +162,13 @@ CAPABILITIES(/obj/item/spell/construct)
 CAPABILITIES(/obj/item/spell/construct/projectile)
 	op("charge_shot", ai(), takes("aimed_at", "marker"), wait(PROC_REF(shot_time)), on_interrupt(PROC_REF(shot_unmark)), then(PROC_REF(shot_charged)))
 
-/obj/item/spell/construct/projectile/proc/shot_time(datum/act/op/A)
+/obj/item/spell/construct/projectile/proc/shot_time(datum/act/op/A) as num
 	return pre_shot_delay
 
-/obj/item/spell/construct/projectile/proc/shot_unmark(datum/act/op/A)
+/obj/item/spell/construct/projectile/proc/shot_unmark(datum/act/op/A) as null
 	spent(A.arg("marker"))
 
-/obj/item/spell/construct/projectile/proc/shot_charged(datum/act/op/A)
+/obj/item/spell/construct/projectile/proc/shot_charged(datum/act/op/A) as num
 	shot_unmark(A)
 	var/atom/aimed_at = A.arg("aimed_at")
 	if(!aimed_at)
@@ -260,7 +260,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/agonizing_sphere)
 	configure(light_glow(range = 4, power = 5, color = "#FF0000"))
 
 /obj/effect/temporary_effect/pulse/agonizing_sphere/on_pulse()
-	for(var/mob/living/L in view(4,src))
+	for(var/mob/living/L in exterior_seen(4,src))
 		if(!iscultist(L) && !istype(L, /mob/living/simple_mob/construct))
 			L.apply_body_effect(/datum/body_effect/agonize, 2 SECONDS)
 			if(HAS_SYNTHETIC_BIOLOGY(L))
@@ -279,7 +279,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/agonizing_sphere)
 CAPABILITIES(/obj/item/spell/construct/mend_occult)
 	configure(light_glow(color = "#FF5C5C", power = -2))
 
-/obj/item/spell/construct/mend_occult/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/construct/mend_occult/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(isliving(hit_atom))
 		var/mob/living/L = hit_atom
 		L.apply_body_effect(/datum/body_effect/mend_occult, 150)
@@ -294,7 +294,7 @@ CAPABILITIES(/obj/item/spell/construct/mend_occult)
 	aspect = ASPECT_UNHOLY
 	cooldown = 15
 
-/obj/item/spell/construct/slam/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/construct/slam/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	var/attack_message = "slams"
 	if(isanimal(user))
 		var/mob/living/simple_mob/S = user
@@ -321,15 +321,15 @@ CAPABILITIES(/obj/item/spell/construct/slam)
 	configure(light_glow(color = "#FF5C5C", power = -2))
 	op("slam_wall", ai(), takes("wall", "attack_message", "windup"), wait(PROC_REF(slam_windup)), on_interrupt(PROC_REF(slam_lowered)), then(PROC_REF(slam_wall)))
 
-/obj/item/spell/construct/slam/proc/slam_windup(datum/act/op/A)
+/obj/item/spell/construct/slam/proc/slam_windup(datum/act/op/A) as num
 	return A.arg("windup")
 
-/obj/item/spell/construct/slam/proc/slam_lowered(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/spell/construct/slam/proc/slam_lowered(datum/act/op/A) as null
+	var/mob/user = A.actor
 	act_message(user, null, others = span_bold("%U%") + " lowers its fist.")
 
-/obj/item/spell/construct/slam/proc/slam_wall(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/spell/construct/slam/proc/slam_wall(datum/act/op/A) as num
+	var/mob/user = A.actor
 	var/turf/simulated/wall/W = A.arg("wall")
 	var/attack_message = A.arg("attack_message")
 	if(QDELETED(W))
@@ -363,7 +363,7 @@ CAPABILITIES(/obj/item/projectile/beam/crippling_beam)
 	configure(light_glow(range = 2, power = -2, color = "#64B4E6"))
 	configure(item_combat(armor_penetration = 60))
 
-/obj/item/projectile/beam/crippling_beam/proc/bang(mob/living/carbon/M)
+/obj/item/projectile/beam/crippling_beam/proc/bang(mob/living/carbon/M) as null
 	to_chat(M, span_danger("You hear a loud roar."))
 	play_sfx(src, SFX_EFFECTS_BANG)
 	var/ear_safety = 0
@@ -417,7 +417,7 @@ CAPABILITIES(/obj/item/projectile/beam/banishment)
 	configure(light_glow(range = 2, power = -2, color = "#64B4E6"))
 	configure(item_combat(armor_penetration = 60))
 
-/obj/item/projectile/beam/banishment/proc/banish(mob/living/simple_mob/construct)
+/obj/item/projectile/beam/banishment/proc/banish(mob/living/simple_mob/construct) as null
 	if(construct)
 		construct.status_at_least(STAT_STUNNED, 10)
 		construct.status_at_least(STAT_WEAKENED, 2)
@@ -453,7 +453,7 @@ CAPABILITIES(/obj/item/projectile/beam/force_beam)
 	configure(light_glow(range = 2, power = -2, color = "#64B4E6"))
 	configure(item_combat(armor_penetration = 60))
 
-/obj/item/projectile/beam/force_beam/on_hit(atom/movable/target, blocked = 0)
+/obj/item/projectile/beam/force_beam/on_hit(atom/movable/target, blocked = 0 as num)
 	if(isliving(target))
 		var/mob/living/L = target
 		if(prob(40) && !blocked)
@@ -489,7 +489,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/soothing_sphere)
 	configure(light_glow(range = 4, power = 5, color = "#64B4E6"))
 
 /obj/effect/temporary_effect/pulse/soothing_sphere/on_pulse()
-	for(var/mob/living/L in view(4,src))
+	for(var/mob/living/L in exterior_seen(4,src))
 		if(!iscultist(L) && !istype(L, /mob/living/simple_mob/construct))
 			L.apply_body_effect(/datum/body_effect/soothe, 2 SECONDS)
 			L.mend(TREAT_TISSUE_REPAIR, rand(5, 10))
@@ -524,7 +524,7 @@ CAPABILITIES(/obj/effect/temporary_effect/pulse/soothing_sphere)
 CAPABILITIES(/obj/item/spell/construct/mend_purity)
 	configure(light_glow(color = "#64B4E6", power = -2))
 
-/obj/item/spell/construct/mend_purity/on_melee_cast(atom/hit_atom, mob/living/user, def_zone)
+/obj/item/spell/construct/mend_purity/on_melee_cast(atom/hit_atom, mob/living/user, def_zone as text)
 	if(isliving(hit_atom))
 		var/mob/living/L = hit_atom
 		L.apply_body_effect(/datum/body_effect/mend_purity, 150)
@@ -589,7 +589,7 @@ CAPABILITIES(/obj/item/spell/construct/mend_purity)
 	stacks = MODIFIER_STACK_EXTEND
 
 /datum/body_effect/repair_aura_purity/on_tick(mob/living/L)
-	for(var/mob/living/simple_mob/construct/T in view(4,L))
+	for(var/mob/living/simple_mob/construct/T in exterior_seen(4,L))
 		T.mend(TREAT_TISSUE_REPAIR, rand(10, 15))
 		T.mend(TREAT_PLATING_REPAIR, rand(10, 15))
 		T.mend(TREAT_BURN_CARE, rand(10, 15))

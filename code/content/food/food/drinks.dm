@@ -26,7 +26,7 @@
 	var/special_handling = FALSE as num
 
 /// Rolled before init (rolls(), code/engine/lifeforms/rolls.dm): what the old Initialize() drew from the world RNG.
-/obj/item/reagent_containers/food/drinks/proc/roll_cant_open(datum/roller/R)
+/obj/item/reagent_containers/food/drinks/proc/roll_cant_open(datum/roller/R) as num
 	return R.chance(cant_chance) ? TRUE : cant_open
 
 /obj/item/reagent_containers/food/drinks/on_reagent_change()
@@ -71,18 +71,18 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks)
 	rolls(nameof(cant_open), PROC_REF(roll_cant_open))
 
 /// Used in hand while it is shut: it is opened (or found to have no ring pull).
-/obj/item/reagent_containers/food/drinks/proc/opened_in_hand(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/proc/opened_in_hand(datum/act/op/A) as num
 	open(A.actor)
 	return OP_OK
 
 /// The one who feeds another is seen to begin.
-/obj/item/reagent_containers/food/drinks/proc/feeding_begins(datum/act/A)
+/obj/item/reagent_containers/food/drinks/proc/feeding_begins(datum/act/A) as null
 	var/datum/act/op/O = A
 	other_feed_message_start(O.actor, O.target)
 	return null
 
 /// A sip: what the one drinking is told and hears, and (a moment after it has been taken) what it did to the drink.
-/obj/item/reagent_containers/food/drinks/proc/sipped(datum/act/op/A)
+/obj/item/reagent_containers/food/drinks/proc/sipped(datum/act/op/A) as num
 	var/mob/living/eater = A.target
 	var/mob/feeder = A.actor
 	if(eater == feeder)
@@ -94,12 +94,12 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks)
 	return OP_OK
 
 /// The sip has been taken: it counts if the drink lost anything.
-/obj/item/reagent_containers/food/drinks/proc/sipped_after(mob/living/eater, mob/feeder, volume_before)
+/obj/item/reagent_containers/food/drinks/proc/sipped_after(mob/living/eater, mob/feeder, volume_before) as null
 	if(QDELETED(src))
 		return
 	On_Consume(eater, feeder, reagents.total_volume != volume_before)
 
-/obj/item/reagent_containers/food/drinks/proc/On_Consume(mob/living/eater, mob/feeder, changed = FALSE)
+/obj/item/reagent_containers/food/drinks/proc/On_Consume(mob/living/eater, mob/feeder, changed = FALSE as num) as null
 	if(SScontracts && eater && changed)
 		contract_consumption_sequence++
 		var/mob/living/living_feeder = feeder
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks)
 /obj/item/reagent_containers/food/drinks/on_rag_wipe(obj/item/reagent_containers/glass/rag/R)
 	wash(CLEAN_SCRUB)
 
-/obj/item/reagent_containers/food/drinks/proc/open(mob/user)
+/obj/item/reagent_containers/food/drinks/proc/open(mob/user) as null
 	if(!cant_open)
 		play_sfx(src, SFX_CANOPEN, volume = rand(10,50))
 		GLOB.cans_opened_roundstat++
@@ -402,13 +402,13 @@ CAPABILITIES(/obj/item/reagent_containers/food/drinks/sillycup)
 	drag_onto(PROC_REF(drop_input))
 
 /// The native drop's actor and arguments, handed over by the engine (drag_onto(), code/engine/lifeforms/input.dm). An empty cup dropped on a cooler goes back in it.
-/obj/item/reagent_containers/food/drinks/sillycup/proc/drop_input(datum/act/input/A)
+/obj/item/reagent_containers/food/drinks/sillycup/proc/drop_input(datum/act/input/A) as num|text
 	if(cup_return_with_actor(A.actor, A.over))
 		return TRUE
 	return INPUT_FALLTHROUGH
 
 /// TRUE consumes the same empty-cup/cooler branch even when its range or capacity check refuses.
-/obj/item/reagent_containers/food/drinks/sillycup/proc/cup_return_with_actor(mob/user, obj/over_object)
+/obj/item/reagent_containers/food/drinks/sillycup/proc/cup_return_with_actor(mob/user, obj/over_object) as num
 	if(!reagents.total_volume && istype(over_object, /obj/structure/reagent_dispensers/water_cooler))
 		if(over_object.Adjacent(user))
 			var/obj/structure/reagent_dispensers/water_cooler/W = over_object

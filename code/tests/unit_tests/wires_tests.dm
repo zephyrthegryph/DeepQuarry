@@ -10,7 +10,7 @@ CAPABILITIES(/obj/wires_unit_test)
 	power_wires(count = 2)
 	on_notice(/datum/notice/wire_cut, then(PROC_REF(heard_cut)))
 
-/obj/wires_unit_test/proc/heard_cut(datum/act/A)
+/obj/wires_unit_test/proc/heard_cut(datum/act/A) as null
 	var/datum/notice/wire_cut/N = A
 	if(N.mended)
 		mends++

@@ -22,12 +22,12 @@
 //-------------------------------------------
 // Standard procs
 //-------------------------------------------
-/obj/vehicle/train/proc/latch_initial_neighbors()
-	for(var/obj/vehicle/train/T in orange(1, src))
+/obj/vehicle/train/proc/latch_initial_neighbors() as null
+	for(var/obj/vehicle/train/T in exterior_orange(1, src))
 		if(latch_on_start)
 			latch(T, null)
 
-/obj/vehicle/train/Move(atom/newloc, direct = 0, movetime)
+/obj/vehicle/train/Move(atom/newloc, direct = 0 as num, movetime as num)
 	var/old_loc = get_turf(src)
 	if((. = ..()))
 		if(tow())
@@ -83,7 +83,7 @@
 //-------------------------------------------
 // Interaction procs
 //-------------------------------------------
-/obj/vehicle/train/relaymove(mob/user, direction)
+/obj/vehicle/train/relaymove(mob/user, direction as num)
 	var/turf/T = get_step_to(src, get_step(src, direction))
 	if(!T)
 		to_chat(user, "You can't find a clear area to step onto.")
@@ -102,7 +102,7 @@
 	return 1
 
 /// Requirement: answers null to allow or a reason.
-/obj/vehicle/train/proc/pred_train_unlatchable_holds(datum/act/op/A)
+/obj/vehicle/train/proc/pred_train_unlatchable_holds(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/answer = pred_train_unlatchable(A.actor, src, A.held)
 	if(!istext(answer) && answer)
 		return null
@@ -110,11 +110,11 @@
 
 /// Why pred_train_unlatchable_holds refuses: the legacy check's text, else the clause's own reason.
 /// Requirement for "Unlatch": unhitches this train from the one in front of it. Overridden FALSE where nothing latches.
-/obj/vehicle/train/proc/pred_train_unlatchable(mob/actor, atom/target, obj/item/held)
+/obj/vehicle/train/proc/pred_train_unlatchable(mob/actor, atom/target, obj/item/held) as num
 	return TRUE
 
 /// Old MouseDrop_T: drop a train car to latch it, anything else to load it.
-/obj/vehicle/train/proc/interaction_train_drag(datum/act/op/A)
+/obj/vehicle/train/proc/interaction_train_drag(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/atom/movable/C = A.dragged
 	if(user?.buckled_to() || user.stat || user.restrained() || !Adjacent(user) || !user.Adjacent(C) || !istype(C) || (user == C && !user.canmove))
@@ -126,7 +126,7 @@
 	return OP_OK
 
 /// Old attack_hand: climb on, or unload what's aboard.
-/obj/vehicle/train/proc/interaction_train_hand(datum/act/op/A)
+/obj/vehicle/train/proc/interaction_train_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(user.stat || user.restrained() || !Adjacent(user))
 		return OP_OK
@@ -140,7 +140,7 @@
 	return OP_OK
 
 /// Shared trolley step (security and rover trolleys): wirecutters on an open panel toggle the load limiter.
-/obj/vehicle/train/proc/interaction_train_limiter_cable(datum/act/op/A)
+/obj/vehicle/train/proc/interaction_train_limiter_cable(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!open || !W.has_tool_quality(TOOL_WIRECUTTER))
@@ -151,7 +151,7 @@
 	return OP_OK
 
 /// Old verb "Unlatch".
-/obj/vehicle/train/proc/train_unlatch(datum/act/op/A)
+/obj/vehicle/train/proc/train_unlatch(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(!ishuman(user))
 		return
@@ -167,8 +167,8 @@
 
 //attempts to attach src as a follower of the train T
 //Note: there is a modified version of this in code\modules\vehicles\cargo_train.dm specifically for cargo train engines
-/obj/vehicle/train/proc/attach_to(obj/vehicle/train/T, mob/user)
-	if (get_dist(src, T) > 1)
+/obj/vehicle/train/proc/attach_to(obj/vehicle/train/T, mob/user) as null
+	if (exterior_dist(src, T) > 1)
 		if(user)
 			to_chat(user, span_red("[src] is too far away from [T] to hitch them together."))
 		return
@@ -202,7 +202,7 @@
 	update_stats()
 
 //detaches the train from whatever is towing it
-/obj/vehicle/train/proc/unattach(mob/user)
+/obj/vehicle/train/proc/unattach(mob/user) as null
 	if (!lead())
 		to_chat(user, span_red("[src] is not hitched to anything."))
 		return
@@ -215,7 +215,7 @@
 
 	update_stats()
 
-/obj/vehicle/train/proc/latch(obj/vehicle/train/T, mob/user)
+/obj/vehicle/train/proc/latch(obj/vehicle/train/T, mob/user) as num
 	if(!istype(T) || !Adjacent(T))
 		return 0
 
@@ -227,7 +227,7 @@
 		T.attach_to(src, user)
 
 //returns 1 if this is the lead car of the train
-/obj/vehicle/train/proc/is_train_head()
+/obj/vehicle/train/proc/is_train_head() as num
 	if (lead())
 		return 0
 	return 1
@@ -262,7 +262,7 @@
 		T.update_car(train_length, active_engines)
 		T = T.lead()
 
-/obj/vehicle/train/proc/update_car(train_length, active_engines)
+/obj/vehicle/train/proc/update_car(train_length as num, active_engines as num) as null
 	return
 
 /// Accessor for the tow var.

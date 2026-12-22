@@ -12,7 +12,7 @@
 /mob/living/silicon/robot/malf/lost/speech_bubble_appearance()
 	return "synthetic_evil"
 
-/mob/living/silicon/robot/malf/lost/proc/apply_new_laws()
+/mob/living/silicon/robot/malf/lost/proc/apply_new_laws() as null
 	return
 
 /mob/living/silicon/robot/malf/lost/randomlaws
@@ -49,7 +49,7 @@
 	open_request(src, /datum/prompt/choice, PROC_REF(repick_laws_answered), answerer = src, title = "Confirm laws", question = "Do you want to keep your laws or reroll? (For specific laws, feel free to ahelp and we'll see what we can do)", choices = list("Keep", "Reroll ([law_retries])"), buttons = TRUE, timeout = 0)
 
 /// A reroll asks again while retries are left; keeping (or closing the window) ends it.
-/mob/living/silicon/robot/malf/lost/randomlaws/proc/repick_laws_answered(datum/act/request/A)
+/mob/living/silicon/robot/malf/lost/randomlaws/proc/repick_laws_answered(datum/act/request/A) as null
 	if(!A.answer || !law_retries || copytext(A.answer.value, 1, 7) != "Reroll")
 		law_retries = 0
 		return
@@ -59,7 +59,7 @@
 	repick_laws()
 
 // Returns a random ai_laws datum.
-/mob/living/silicon/proc/give_random_lawset()
+/mob/living/silicon/proc/give_random_lawset() as /datum/ai_laws
 	// Decide what kind of laws we want to draw from.
 	var/law_class = pick(
 		prob(25);"good",
@@ -83,7 +83,7 @@
 				if(5) // Will be your most loyal guard.
 					var/datum/ai_laws/laws = new /datum/ai_laws/nanotrasen()
 					var/target_name = "*ERROR*"
-					for(var/mob/living/L in view(src))
+					for(var/mob/living/L in exterior_seen(src))
 						if(L.stat || !L.client || L == src)
 							continue
 						target_name = L.name
@@ -115,7 +115,7 @@
 				if(3) // OneMembered'd to explorer, will likely make security nervous.
 					var/datum/ai_laws/laws = new /datum/ai_laws/nanotrasen()
 					var/target_name = "*ERROR*"
-					for(var/mob/living/L in view(src))
+					for(var/mob/living/L in exterior_seen(src))
 						if(L.stat || !L.client || L == src)
 							continue
 						target_name = L.name
@@ -160,7 +160,7 @@
 
 	return
 
-/mob/living/silicon/proc/give_random_lawset_vore(vore_chance = 100)
+/mob/living/silicon/proc/give_random_lawset_vore(vore_chance = 100 as num) as /datum/ai_laws
 	// Decide what kind of laws we want to draw from.
 	var/law_class = pick(
 		prob(25);"good",
@@ -226,7 +226,7 @@
 					if(5) // Will be your most loyal guard.
 						var/datum/ai_laws/laws = new /datum/ai_laws/nanotrasen()
 						var/target_name = "*ERROR*"
-						for(var/mob/living/L in view(src))
+						for(var/mob/living/L in exterior_seen(src))
 							if(L.stat || !L.client || L == src)
 								continue
 							target_name = L.name
@@ -258,7 +258,7 @@
 					if(3) // OneMembered'd to explorer, will likely make security nervous.
 						var/datum/ai_laws/laws = new /datum/ai_laws/nanotrasen()
 						var/target_name = "*ERROR*"
-						for(var/mob/living/L in view(src))
+						for(var/mob/living/L in exterior_seen(src))
 							if(L.stat || !L.client || L == src)
 								continue
 							target_name = L.name

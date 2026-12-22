@@ -125,14 +125,15 @@ CAPABILITIES(/obj/structure/smoletrack)
 	op("smoletrack_verb_dismantle", inputs(hand(), menu()), answers(INTENT_EJECT), label("Take Road Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smoletrack_verb_dismantle)))
 
 /// Old attack_hand, disarm: take the piece apart.
-/obj/structure/smoletrack/proc/smoletrack_dismantle_hand(datum/act/op/A)
+/obj/structure/smoletrack/proc/smoletrack_dismantle_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return OP_OK
 	to_chat(user, span_notice("[src] was dismantaled into bricks."))
 	play_sfx(src, SFX_ITEMS_SMOLESMALLBUILD, volume_channel = VOLUME_CHANNEL_MASTER)
-	var/turf/simulated/floor/F = get_turf(src)
-	if(istype(F))
+	var/turf/base_turf = get_turf(src)
+	if(istype(base_turf, /turf/simulated/floor))
+		var/turf/simulated/floor/F = base_turf
 		new /obj/item/stack/material/smolebricks(F)
 	destroyed(src, user, "deconstructed")
 	return OP_OK
@@ -140,7 +141,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 
 //color roads
 /// Old Use Color Pieces verb.
-/obj/structure/smoletrack/proc/smoletrack_verb_color(datum/act/op/A)
+/obj/structure/smoletrack/proc/smoletrack_verb_color(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return
@@ -157,7 +158,7 @@ CAPABILITIES(/obj/structure/smoletrack)
 
 // probably redundant, allows for direct way to dismantal without knowing intents
 /// Old Take Road Apart verb.
-/obj/structure/smoletrack/proc/smoletrack_verb_dismantle(datum/act/op/A)
+/obj/structure/smoletrack/proc/smoletrack_verb_dismantle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return
@@ -211,16 +212,16 @@ CAPABILITIES(/obj/structure/smoletrack)
 //makes it so buildings can be dismaintaled or GodZilla style attacked
 
 /// Old attack_hand: dismantle (disarm), bang on (harm) or knock on the building.
-/obj/structure/smolebuilding/proc/smolebuilding_knock(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_knock(datum/act/op/A) as num
 	return smolebuilding_hand(A.actor, I_HELP)
 
-/obj/structure/smolebuilding/proc/smolebuilding_dismantle_hand(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_dismantle_hand(datum/act/op/A) as num
 	return smolebuilding_hand(A.actor, I_DISARM)
 
-/obj/structure/smolebuilding/proc/smolebuilding_bang_hand(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_bang_hand(datum/act/op/A) as num
 	return smolebuilding_hand(A.actor, I_HURT)
 
-/obj/structure/smolebuilding/proc/smolebuilding_hand(mob/user, stance)
+/obj/structure/smolebuilding/proc/smolebuilding_hand(mob/user, stance as text) as num
 	if(stance == I_DISARM)
 		if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 			return OP_OK
@@ -246,17 +247,17 @@ CAPABILITIES(/obj/structure/smoletrack)
 	return OP_OK
 
 /// Stomped flat: the building leaves ruins.
-/obj/structure/smolebuilding/handle_deconstruct(disassembled = TRUE)
+/obj/structure/smolebuilding/handle_deconstruct(disassembled = TRUE as num)
 	visible_message(span_danger("\The [src] falls apart!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYED, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/structure/smoleruins(loc)
 //results of attacks will remove building and spawn in ruins.
-/obj/structure/smolebuilding/proc/dismantle()
+/obj/structure/smolebuilding/proc/dismantle() as null
 	deconstruct(FALSE)
 
 //checks for items and does the same as dismaintle but spawns material instead.
 /// Old attackby: a harm-intent hit with an item flattens it; any other click with an item does nothing destructive.
-/obj/structure/smolebuilding/proc/smolebuilding_item(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_item(datum/act/op/A) as num
 	dismantle()
 	return OP_OK
 //checks for projectile damage and does the same as dismaintle but spawns material instead.
@@ -277,11 +278,11 @@ CAPABILITIES(/obj/structure/smolebuilding)
 	op("smolebuilding_verb_color", menu(inspect_only = TRUE), label("Use Color Pieces"), needs(req_adjacent(), req_capable()), asks(/datum/prompt/color/smole_paint, fields = list("default" = nameof(color)), step = "colour"), then(PROC_REF(smolebuilding_verb_color)))
 	op("smolebuilding_verb_dismantle", inputs(hand(), menu()), answers(INTENT_EJECT), label("Take Building Apart"), needs(req_adjacent(), req_capable()), then(PROC_REF(smolebuilding_verb_dismantle)))
 
-/obj/structure/smolebuilding/proc/smolebuilding_shot(datum/act/hit/projectile/A)
+/obj/structure/smolebuilding/proc/smolebuilding_shot(datum/act/hit/projectile/A) as num
 	displode()
 	return OP_OK
 //is the same as dismaintal but instead of ruins it just makes it all explode
-/obj/structure/smolebuilding/proc/displode()
+/obj/structure/smolebuilding/proc/displode() as null
 	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
@@ -291,7 +292,7 @@ CAPABILITIES(/obj/structure/smolebuilding)
 //get material from ruins
 
 /// Old attack_hand, disarm: take the ruins apart.
-/obj/structure/smoleruins/proc/smoleruins_dismantle_hand(datum/act/op/A)
+/obj/structure/smoleruins/proc/smoleruins_dismantle_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return OP_OK
@@ -305,7 +306,7 @@ CAPABILITIES(/obj/structure/smolebuilding)
 
 //Ruins go asplode same as buildings if attacked
 /// Old attackby: a harm-intent hit with an item blows the ruins apart.
-/obj/structure/smoleruins/proc/smoleruins_item(datum/act/op/A)
+/obj/structure/smoleruins/proc/smoleruins_item(datum/act/op/A) as num
 	displode()
 	return OP_OK
 
@@ -315,11 +316,11 @@ CAPABILITIES(/obj/structure/smoleruins)
 	op("smoleruins_dismantle_hand", hand(), ungated(), stance(I_DISARM), priority(OP_PRIORITY_DEFAULT - 1), label("Take apart"), then(PROC_REF(smoleruins_dismantle_hand)))
 
 /// Ruins blow apart when shot, same as buildings.
-/obj/structure/smoleruins/proc/smoleruins_shot(datum/act/hit/projectile/A)
+/obj/structure/smoleruins/proc/smoleruins_shot(datum/act/hit/projectile/A) as num
 	displode()
 	return OP_OK
 
-/obj/structure/smoleruins/proc/displode()
+/obj/structure/smoleruins/proc/displode() as null
 	visible_message(span_danger("\The [src] explodes into pieces!"), chat_type = MESSAGE_TYPE_WARNING)
 	play_sfx(src, SFX_ITEMS_SMOLEBUILDINGDESTORYEDSHORT, volume_channel = VOLUME_CHANNEL_MASTER)
 	new /obj/item/stack/material/smolebricks(loc)
@@ -328,7 +329,7 @@ CAPABILITIES(/obj/structure/smoleruins)
 
 //color buildings
 /// Old Use Color Pieces verb.
-/obj/structure/smolebuilding/proc/smolebuilding_verb_color(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_verb_color(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return
@@ -338,7 +339,7 @@ CAPABILITIES(/obj/structure/smoleruins)
 
 //probably a bit redundant but gives a more direct way to disassemble buildings without using intents
 /// Old Take Building Apart verb.
-/obj/structure/smolebuilding/proc/smolebuilding_verb_dismantle(datum/act/op/A)
+/obj/structure/smolebuilding/proc/smolebuilding_verb_dismantle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(has_trait(user, TRAIT_AMBIENT_PEST_MOB) || (isobserver(user) && !CONFIG_GET(flag/ghost_interaction)))
 		return

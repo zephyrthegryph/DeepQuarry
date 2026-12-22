@@ -37,32 +37,32 @@ CAPABILITIES(/obj/structure/bookcase)
 	anchor(sfx = SFX_ITEMS_RATCHET, volume = 2, attached = MSG(bookcase/secured), detached = MSG(bookcase/unfastened))
 	op("use_screwdriver", tool(TOOL_SCREWDRIVER), starts(PROC_REF(screwdriver_started)), begins(PROC_REF(screwdriver_begins)), wait(2.5 SECONDS), then(PROC_REF(screwdriver_act_tool_done)))
 
-/obj/structure/bookcase/proc/collect_initial_books()
+/obj/structure/bookcase/proc/collect_initial_books() as null
 	for(var/obj/item/I in contents_of(loc))
 		if(istype(I, /obj/item/book))
 			I.forceMove(src)
 
 /// Old attackby: a book goes on the shelf (the click goes on).
-/obj/structure/bookcase/proc/shelve_book(datum/act/op/A)
+/obj/structure/bookcase/proc/shelve_book(datum/act/op/A) as num
 	var/mob/user = A.actor
 	user.drop_item()
 	A.held.forceMove(src)
 	return OP_PASS
 
 /// Old attackby: a pen names the shelf with the answered title (the click goes on).
-/obj/structure/bookcase/proc/title_shelf(datum/act/op/A)
+/obj/structure/bookcase/proc/title_shelf(datum/act/op/A) as num
 	var/newname = sanitizeSafe(A.step_value("k37"), MAX_NAME_LEN)
 	if(newname)
 		name = ("bookcase ([newname])")
 	return OP_PASS
 
-/obj/structure/bookcase/proc/screwdriver_started(datum/act/op/A)
+/obj/structure/bookcase/proc/screwdriver_started(datum/act/op/A) as null
 	playsound(src, sounds_of(A.held).use, 75, TRUE)
 
-/obj/structure/bookcase/proc/screwdriver_begins(datum/act/op/A)
+/obj/structure/bookcase/proc/screwdriver_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text("You begin dismantling \the [src].", null)
 
-/obj/structure/bookcase/proc/screwdriver_act_tool_done(datum/act/op/A)
+/obj/structure/bookcase/proc/screwdriver_act_tool_done(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You dismantle \the [src]."))
 	new /obj/item/stack/material/wood(get_turf(src), 3)
@@ -72,14 +72,14 @@ CAPABILITIES(/obj/structure/bookcase)
 	return OP_OK
 
 /// The question is asked only while there are books on the shelf.
-/obj/structure/bookcase/proc/has_books(datum/act/op/A)
+/obj/structure/bookcase/proc/has_books(datum/act/op/A) as num
 	return contents_count(src) > 0
 
-/obj/structure/bookcase/proc/shelved_books(datum/act/op/A)
+/obj/structure/bookcase/proc/shelved_books(datum/act/op/A) as /list /*returns: list(/atom)*/
 	return contents_of(src)
 
 /// Old attack_hand: take the picked book.
-/obj/structure/bookcase/proc/interaction_hand(datum/act/op/A)
+/obj/structure/bookcase/proc/interaction_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/book/choice = A.step_value("k65")
 	if(choice)
@@ -93,12 +93,12 @@ CAPABILITIES(/obj/structure/bookcase)
 				choice.forceMove(get_turf(src))
 	return TRUE
 
-/obj/structure/bookcase/atom_destruction(damage_flag)
+/obj/structure/bookcase/atom_destruction(damage_flag as num|text)
 	for(var/obj/item/book/b in contents)
 		b.forceMove(loc)
 	return ..()
 
-/obj/structure/bookcase/proc/appearance_books()
+/obj/structure/bookcase/proc/appearance_books() as num
 	return min(contents_count(src), 5)
 
 /// The look (the draw sweep: from its template).
@@ -121,7 +121,7 @@ CAPABILITIES(/obj/structure/bookcase/bookcart)
 	op("bookcart_interaction_item", item(/obj/item), then(PROC_REF(bookcart_interaction_item)))
 
 /// Old attackby.
-/obj/structure/bookcase/bookcart/proc/bookcart_interaction_item(datum/act/op/A)
+/obj/structure/bookcase/bookcart/proc/bookcart_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	if(istype(O, /obj/item/book))
@@ -180,12 +180,12 @@ CAPABILITIES(/obj/structure/bookcase/manuals/research_and_development)
 	item_state = "book"
 	flags = NOCONDUCT
 	w_class = ITEMSIZE_NORMAL		 //upped to three because books are, y'know, pretty big. (and you could hide them inside eachother recursively forever)
-	var/dat			 // Actual page content
+	var/dat			 /* Actual page content */ //: text|null
 	var/due_date = 0 as num // Game time in 1/10th seconds
-	var/author		 // Who wrote the thing, can be changed by pen or PC. It is not automatically assigned
+	var/author		 /* Who wrote the thing, can be changed by pen or PC. It is not automatically assigned */ //: text|null
 	var/libcategory = "Miscellaneous" as text	// The library category this book sits in. "Fiction", "Non-Fiction", "Adult", "Reference", "Religion"
 	var/unique = 0 as num   // 0 - Normal book, 1 - Should not be treated as normal book, unable to be copied, unable to be modified
-	var/title		 // The real name of the book.
+	var/title		 /* The real name of the book. */ //: text|null
 	var/carved = 0 as num	 // Has the book been hollowed out for use as a secret storage item?
 	var/tmp/obj/item/store	//What's in the book?
 	var/occult_tier = 0 as num //If the book is an occult book or not and how strong it is. Used for attack_self
@@ -194,7 +194,7 @@ CAPABILITIES(/obj/structure/bookcase/manuals/research_and_development)
 	resistance_flags = FLAMMABLE
 
 /// Old attack_self: read the book. Occult and specially handled books leave it to their own self-use.
-/obj/item/book/proc/interaction_read(datum/act/op/A)
+/obj/item/book/proc/interaction_read(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(occult_tier)
 		return OP_DECLINE
@@ -223,7 +223,7 @@ CAPABILITIES(/obj/structure/bookcase/manuals/research_and_development)
 // TGUI migration. display_content now opens Book.tsx,
 // which renders the book's HTML content with a "Penned by [author]"
 // preamble.
-/obj/item/book/proc/display_content(mob/living/user)
+/obj/item/book/proc/display_content(mob/living/user) as null
 	tgui_interact(user)
 
 CAPABILITIES(/obj/item/book)
@@ -243,17 +243,17 @@ CAPABILITIES(/obj/item/book)
 	op("carve_cutters_blocked", tool(TOOL_WIRECUTTER), when(req_is(nameof(carved))), priority(OP_PRIORITY_PART + 1), needs(req(PROC_REF(never), silent = TRUE)))
 
 
-/obj/item/book/proc/editing_title(datum/act/op/A)
+/obj/item/book/proc/editing_title(datum/act/op/A) as num
 	return A.step_value("k248") == "Title"
 
-/obj/item/book/proc/editing_contents(datum/act/op/A)
+/obj/item/book/proc/editing_contents(datum/act/op/A) as num
 	return A.step_value("k248") == "Contents"
 
-/obj/item/book/proc/editing_author(datum/act/op/A)
+/obj/item/book/proc/editing_author(datum/act/op/A) as num
 	return A.step_value("k248") == "Author"
 
 /// The guard every window button of the family asks first (a subtype overrides it).
-/obj/item/book/proc/ui_gate(datum/act/op/A)
+/obj/item/book/proc/ui_gate(datum/act/op/A) as num
 	return TRUE
 
 /obj/item/book/ui_title(mob/user)
@@ -261,14 +261,14 @@ CAPABILITIES(/obj/item/book)
 
 /// /obj/item/book's window data.
 /obj/item/book/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = text) */ = list()
 	data["title"] = title || name
 	data["author"] = author || ""
 	data["content"] = dat || ""
 	return data
 
 /// Old attackby on a hollowed-out book: put the item in.
-/obj/item/book/proc/interaction_store(datum/act/op/A)
+/obj/item/book/proc/interaction_store(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!store())
@@ -286,7 +286,7 @@ CAPABILITIES(/obj/item/book)
 		return OP_PASS
 
 /// Old attackby with a pen.
-/obj/item/book/proc/interaction_edit(datum/act/op/A)
+/obj/item/book/proc/interaction_edit(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(unique)
 		to_chat(user, "These pages don't seem to take the ink well. Looks like you can't modify it.")
@@ -316,7 +316,7 @@ CAPABILITIES(/obj/item/book)
 			else
 				set_dat(src.dat + content)
 		if("Author")
-			var/newauthor = A.step_value("k266")
+			var/newauthor = text_or_null(A.step_value("k266"))
 			if(isnull(newauthor))
 				return OP_OK
 			if(!newauthor)
@@ -329,7 +329,7 @@ CAPABILITIES(/obj/item/book)
 	return OP_PASS
 
 /// Old attackby with a barcode scanner.
-/obj/item/book/proc/interaction_scan(datum/act/op/A)
+/obj/item/book/proc/interaction_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	var/obj/item/barcodescanner/scanner = W
@@ -363,14 +363,14 @@ CAPABILITIES(/obj/item/book)
 	return OP_PASS
 
 /// The line of the start names the book by its title.
-/obj/item/book/proc/carve_text(datum/act/op/A)
+/obj/item/book/proc/carve_text(datum/act/op/A) as /list /*returns: list(text)*/
 	return msg_text(span_notice("You begin to carve out [title]."))
 
 /// A carved book is a plain refusal for wirecutters: the tool does not go on to a hit.
-/obj/item/book/proc/never(datum/act/op/A)
+/obj/item/book/proc/never(datum/act/op/A) /*returns: path*/
 	return MSG(req_failed)
 
-/obj/item/book/proc/carve_done(datum/act/op/A)
+/obj/item/book/proc/carve_done(datum/act/op/A) as null
 	var/mob/user = A.actor
 	if(carved)
 		return
@@ -379,7 +379,7 @@ CAPABILITIES(/obj/item/book)
 	new /obj/item/shreddedp(get_turf(src))
 	set_carved(TRUE)
 
-/obj/item/book/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/book/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	if(hud_of(user)?.zone_sel?.selecting == O_EYES)
 		act_message(user, M, MSG_SELF(span_notice(" %U% opens up a book and shows it to %T%.")), \
 			MSG_OTHERS(span_notice("You open up the book and show it to %T%.")))
@@ -395,13 +395,13 @@ CAPABILITIES(/obj/item/book)
 /obj/item/book/bundle
 	var/page = 1 as num //current page
 	// ALLOW(instance_list): d: a bundle holds pages
-	var/list/pages = list() //the contents of each page
+	var/list/pages = list() /* the contents of each page */ //: list(text)
 	special_handling = TRUE
 
 // TGUI migration. show_content now opens BookBundle.tsx;
 // Topic page-flip moves to tgui_act. Photo image embedding via
 // browse_rsc is not yet wired through TGUI assets.
-/obj/item/book/bundle/proc/show_content(mob/user)
+/obj/item/book/bundle/proc/show_content(mob/user) as null
 	tgui_interact(user)
 
 CAPABILITIES(/obj/item/book/bundle)
@@ -413,7 +413,7 @@ CAPABILITIES(/obj/item/book/bundle)
 	op("prev_page", ui_act("prev_page"), needs(carried()), then(PROC_REF(ui_act_prev_page)))
 
 /// Old attack_self.
-/obj/item/book/bundle/proc/interaction_read_bundle(datum/act/op/A)
+/obj/item/book/bundle/proc/interaction_read_bundle(datum/act/op/A) as null
 	var/mob/user = A.actor
 	add_fingerprint(user)
 	tgui_interact(user)
@@ -421,15 +421,15 @@ CAPABILITIES(/obj/item/book/bundle)
 /obj/item/book/bundle/ui_data(datum/act/eval/A)
 	var/list/data = list()
 	data["page"] = page
-	var/list/merged_1 = ui_data_obj_item_book_bundle(A.actor, null, null)
+	var/list/merged_1 /*: list(text = null|num|text) */ = ui_data_obj_item_book_bundle(A.actor, null, null)
 	if(islist(merged_1))
 		for(var/merged_key_1 in merged_1)
 			data[merged_key_1] = merged_1[merged_key_1]
 	return data
 
 /// /obj/item/book/bundle's window data.
-/obj/item/book/bundle/proc/ui_data_obj_item_book_bundle(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/book/bundle/proc/ui_data_obj_item_book_bundle(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = null|num|text)*/
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["total_pages"] = pages.len
 	data["scribble"] = ""
 	if(pages.len)
@@ -468,7 +468,7 @@ CAPABILITIES(/obj/item/book/bundle)
 	user.set_machine(src)
 	return TRUE
 
-/obj/item/book/bundle/proc/ui_act_next_page(datum/act/op/A)
+/obj/item/book/bundle/proc/ui_act_next_page(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(page != pages.len)
@@ -476,7 +476,7 @@ CAPABILITIES(/obj/item/book/bundle)
 		play_sfx(src, SFX_PAGETURN)
 	return TRUE
 
-/obj/item/book/bundle/proc/ui_act_prev_page(datum/act/op/A)
+/obj/item/book/bundle/proc/ui_act_prev_page(datum/act/op/A) as num
 	if(!ui_gate(A))
 		return FALSE
 	if(page > 1)
@@ -504,7 +504,7 @@ CAPABILITIES(/obj/item/barcodescanner)
 	op("self", in_hand(), then(PROC_REF(interaction_self)))
 
 /// Old attack_self.
-/obj/item/barcodescanner/proc/interaction_self(datum/act/op/A)
+/obj/item/barcodescanner/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	mode += 1
 	if(mode > 3)

@@ -8,16 +8,16 @@
 	/// The last appraisal of this crate at a supply console: an estimate in Thalers, its claimed error and who made it.
 	var/trade_appraisal = 0 as num
 	var/trade_appraisal_spread = 0 as num
-	var/trade_appraiser
+	var/trade_appraiser as text|null
 	/// Each appraiser's fixed misjudgement of this crate (name -> -1..1, scaled by their spread): appraising again does not average it away.
-	var/list/trade_appraisal_bias
+	var/list/trade_appraisal_bias //: list(text = num)
 
 /// One offer to a docked ship for one crate: the ask, the ship's reply, and the ship's patience left for it.
 /datum/trade_offer
 	var/id as text|null
 	var/obj/structure/closet/crate/crate
-	var/crate_name
-	var/offered_by
+	var/crate_name as text|null
+	var/offered_by as text|null
 	var/offered_by_account = 0 as num
 	var/ask = 0 as num
 	var/counter = 0 as num
@@ -34,10 +34,10 @@ CAPABILITIES(/datum/trade_offer)
 	/// The ship's mood this visit: scales what it pays, soured by insulting offers.
 	var/mood = 1 as num
 	/// Offers made to this ship, keyed by offer id.
-	var/list/trade_offers
+	var/list/trade_offers //: list(text = /datum/trade_offer)
 
 /// The appraisal error a person brings to a whole lot: a fraction of its true value. Cargo staff read freight better.
-/datum/system/supply/proc/trade_appraisal_spread(mob/living/user)
+/datum/system/supply/proc/trade_appraisal_spread(mob/living/user) as num
 	if(ishuman(user))
 		var/mob/living/carbon/human/human_user = user
 		if(human_user.job in list(JOB_QUARTERMASTER, JOB_CARGO_TECHNICIAN))
@@ -45,7 +45,7 @@ CAPABILITIES(/datum/trade_offer)
 	return TRADE_APPRAISAL_SPREAD_UNTRAINED
 
 /// What the spot market would pay for `crate` as it stands, in Thalers: the crate fee plus each sellable thing in it.
-/datum/system/supply/proc/trade_crate_spot_value(obj/structure/closet/crate/crate)
+/datum/system/supply/proc/trade_crate_spot_value(obj/structure/closet/crate/crate) as num
 	if(!crate)
 		return 0
 	var/points = crate.points_per_crate
@@ -56,7 +56,7 @@ CAPABILITIES(/datum/trade_offer)
 	return export_revenue(points)
 
 /// The share (0..1) of `crate`'s spot value that `visit` wants: things matching one of its open buy bids.
-/datum/system/supply/proc/trade_crate_wanted_share(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate)
+/datum/system/supply/proc/trade_crate_wanted_share(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate) as num
 	var/total = 0
 	var/wanted = 0
 	for(var/obj/thing in crate)
@@ -72,19 +72,19 @@ CAPABILITIES(/datum/trade_offer)
 	return total > 0 ? wanted / total : 0
 
 /// What `visit` thinks `crate` is worth to it, in Thalers.
-/datum/system/supply/proc/trade_ship_valuation(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate)
+/datum/system/supply/proc/trade_ship_valuation(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate) as num
 	var/spot = trade_crate_spot_value(crate)
 	var/want = 1 + trade_crate_wanted_share(visit, crate) * (visit.profile.buy_rate - 1)
 	return round(spot * want * (1 + trade_ship_standing_factor(visit)) * visit.mood)
 
 /// Appraise `crate` for `user` as one lot: one estimate for everything in it, off by up to the person's spread. Returns the estimate.
-/datum/system/supply/proc/appraise_trade_crate(obj/structure/closet/crate/crate, mob/living/user)
+/datum/system/supply/proc/appraise_trade_crate(obj/structure/closet/crate/crate, mob/living/user) as num
 	if(!crate_is_on_supply_shuttle(crate))
 		return null
 	return estimate_trade_crate(crate, user)
 
 /// The appraisal itself, once appraise_trade_crate() has checked the crate is aboard the shuttle.
-/datum/system/supply/proc/estimate_trade_crate(obj/structure/closet/crate/crate, mob/living/user)
+/datum/system/supply/proc/estimate_trade_crate(obj/structure/closet/crate/crate, mob/living/user) as num
 	var/spread = trade_appraisal_spread(user)
 	var/spot = trade_crate_spot_value(crate)
 	var/appraiser_key = user?.name || "unknown"
@@ -105,18 +105,18 @@ CAPABILITIES(/datum/trade_offer)
 			return offer
 	return null
 
-/datum/system/supply/proc/trade_offer(datum/trade_ship_visit/visit, offer_id) as /datum/trade_offer
+/datum/system/supply/proc/trade_offer(datum/trade_ship_visit/visit, offer_id as text) as /datum/trade_offer
 	return visit?.trade_offers?[offer_id]
 
 /// `user` offers `crate` to `visit` for `ask` Thalers. The ship accepts (the deal settles at once), counters or rejects.
 /// Returns the offer, or null when no offer could be made.
-/datum/system/supply/proc/make_trade_offer(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate, ask, mob/living/user, console_unlocked = FALSE)
+/datum/system/supply/proc/make_trade_offer(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate, ask as num, mob/living/user, console_unlocked = FALSE as num) as /datum/trade_offer
 	if(!visit || trade_ship_visits?[visit.id] != visit || !crate_is_on_supply_shuttle(crate) || crate.anchored || !trade_ship_access(visit, user, console_unlocked))
 		return null
 	return negotiate_trade_offer(visit, crate, ask, user)
 
 /// The negotiation itself, once make_trade_offer() has checked the crate is aboard the shuttle.
-/datum/system/supply/proc/negotiate_trade_offer(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate, ask, mob/living/user)
+/datum/system/supply/proc/negotiate_trade_offer(datum/trade_ship_visit/visit, obj/structure/closet/crate/crate, ask as num, mob/living/user) as /datum/trade_offer
 	if(!isnum(ask))
 		return null
 	if(ask < 1)
@@ -168,7 +168,7 @@ CAPABILITIES(/datum/trade_offer)
 	return offer
 
 /// `user` takes the ship's standing counteroffer on `offer`.
-/datum/system/supply/proc/accept_trade_counter(datum/trade_ship_visit/visit, datum/trade_offer/offer, mob/living/user, console_unlocked = FALSE)
+/datum/system/supply/proc/accept_trade_counter(datum/trade_ship_visit/visit, datum/trade_offer/offer, mob/living/user, console_unlocked = FALSE as num) as num
 	if(!visit || trade_ship_visits?[visit.id] != visit || offer?.status != TRADE_OFFER_COUNTERED || offer.counter <= 0 || !trade_ship_access(visit, user, console_unlocked))
 		return FALSE
 	if(!crate_is_on_supply_shuttle(offer.crate) || offer.crate.anchored)
@@ -176,7 +176,7 @@ CAPABILITIES(/datum/trade_offer)
 	return take_trade_counter(visit, offer, user)
 
 /// Taking the counter, once accept_trade_counter() has checked the crate is aboard the shuttle.
-/datum/system/supply/proc/take_trade_counter(datum/trade_ship_visit/visit, datum/trade_offer/offer, mob/living/user)
+/datum/system/supply/proc/take_trade_counter(datum/trade_ship_visit/visit, datum/trade_offer/offer, mob/living/user) as num
 	if(!visit || trade_ship_visits?[visit.id] != visit || offer?.status != TRADE_OFFER_COUNTERED || offer.counter <= 0 || !offer.crate)
 		return FALSE
 	log_game("Trade offers: [key_name(user)] took [visit.name]'s counter of [offer.counter] for [offer.crate_name].")
@@ -185,12 +185,12 @@ CAPABILITIES(/datum/trade_offer)
 /// Ship `offer`'s crate to `visit` for `price`. The contents are sold through the ordinary export path (so department
 /// and producer shares are paid as on the shuttle) and the ship's price above that spot value is Cargo's premium. A
 /// price below spot pays only the price, to Cargo. The crate is gone afterwards: nothing can be sold twice.
-/datum/system/supply/proc/settle_trade_offer(datum/trade_ship_visit/visit, datum/trade_offer/offer, price, mob/living/user)
+/datum/system/supply/proc/settle_trade_offer(datum/trade_ship_visit/visit, datum/trade_offer/offer, price as num, mob/living/user) as num
 	var/obj/structure/closet/crate/crate = offer.crate
 	if(!crate)
 		return FALSE
 	var/datum/exported_crate/export = new /datum/exported_crate()
-	export.name = "\proper[crate.name]"
+	export.set_name("\proper[crate.name]")
 	export.set_value(0)
 	export.set_rows(list())
 	crate.apply_shipping_ledger(export)
@@ -213,7 +213,7 @@ CAPABILITIES(/datum/trade_offer)
 	export.set_market_premium(round(premium / export_revenue(1), 0.01))
 	rel_add(src, nameof(exported_crates), export)
 	var/datum/exported_crate/admin_copy = new
-	admin_copy.name = export.name
+	admin_copy.set_name(export.name)
 	admin_copy.set_value(export.value)
 	admin_copy.set_rows(deepCopyList(export.rows))
 	admin_copy.set_market_counterparty_id(export.market_counterparty_id)
@@ -237,8 +237,8 @@ CAPABILITIES(/datum/trade_offer)
 	spent(crate)
 	return TRUE
 
-/datum/system/supply/proc/trade_offer_ui_data(datum/trade_ship_visit/visit, mob/living/user)
-	var/list/rows = list()
+/datum/system/supply/proc/trade_offer_ui_data(datum/trade_ship_visit/visit, mob/living/user) as /list /*returns: list(list(text = null|num|text))*/
+	var/list/rows /*: list(list(text = null|num|text)) */ = list()
 	for(var/offer_id in visit.trade_offers)
 		var/datum/trade_offer/offer = visit.trade_offers[offer_id]
 		rows.Insert(1, list(list(
@@ -256,8 +256,8 @@ CAPABILITIES(/datum/trade_offer)
 	return rows
 
 /// The movable crates on the supply shuttle, with their last appraisal, for the haggling panel.
-/datum/system/supply/proc/trade_crates_ui_data()
-	var/list/crates = list()
+/datum/system/supply/proc/trade_crates_ui_data() as /list /*returns: list(list(text = null|num|text))*/
+	var/list/crates /*: list(list(text = null|num|text)) */ = list()
 	if(!shuttle)
 		return crates
 	for(var/area/subarea in shuttle.shuttle_area)
@@ -274,7 +274,7 @@ CAPABILITIES(/datum/trade_offer)
 			)))
 	return crates
 
-/datum/system/supply/proc/trade_ship_mood_text(datum/trade_ship_visit/visit)
+/datum/system/supply/proc/trade_ship_mood_text(datum/trade_ship_visit/visit) as text
 	if(visit.mood >= 1.08)
 		return "Eager"
 	if(visit.mood >= 0.95)

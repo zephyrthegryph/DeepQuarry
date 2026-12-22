@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// The mean floor temperature of the Telecomms Central Compartment's turfs, K, and the coldest one: list(mean, min, count).
-/proc/telecomms_drift_floors()
+/proc/telecomms_drift_floors() as /list
 	var/total = 0
 	var/count = 0
 	var/coldest = 1e9

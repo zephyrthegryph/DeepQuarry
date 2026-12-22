@@ -6,11 +6,11 @@ SYSTEM_DEF(solars)
 	name = "Solars"
 	periodic_runlevels = RUNLEVEL_GAME | RUNLEVEL_POSTGAME
 	// List of solar controllers that need to be prepared for the second half of processing
-	VAR_PRIVATE/list/current_run
+	VAR_PRIVATE/list/current_run //: list(num|text)
 
 	// Relation list: controllers collected for the second half of this pass. Each controller
 	// carries its own pending panels (solar_pending) and running sum (solar_pending_sum).
-	VAR_PRIVATE/list/controller_run
+	VAR_PRIVATE/list/controller_run //: list(/obj/machinery/power/solar_control)
 	/// TRUE while a pass that ran out of budget waits to resume.
 	VAR_PRIVATE/resuming = FALSE as num
 
@@ -18,7 +18,7 @@ SYSTEM_DEF(solars)
 	. = ..()
 	. += work_every(1 MINUTE, PROC_REF(update_solars), when_proc = PROC_REF(work_ready), lane = LANE_SIMULATION)
 
-/datum/system/solars/proc/update_solars(dt)
+/datum/system/solars/proc/update_solars(dt as num) as num
 	var/resumed = resuming
 	resuming = FALSE
 	if(!resumed)
@@ -83,10 +83,10 @@ SYSTEM_DEF(solars)
 			return STEP_YIELD
 	return STEP_DONE
 
-/datum/system/solars/stat_entry(msg)
+/datum/system/solars/stat_entry(msg as text)
 	return "[msg]Controllers: [length(controller_run)]"
 
-/datum/system/solars/proc/get_solar_angle(turf/our_t)
+/datum/system/solars/proc/get_solar_angle(turf/our_t) as num
 	if(!our_t || !SSplanets.planet_at_z(our_t.z))
 		return GLOB.sun.angle // standard in space solar panels use the global sun angle
 

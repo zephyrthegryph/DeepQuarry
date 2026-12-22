@@ -4,10 +4,10 @@
 	var/delay_modifier = 1 as num
 	COOLDOWN_DECLARE(next_event_time)
 	/// Every event_meta this container made (owned); available_events and next_event name members of it.
-	var/list/event_pool
-	var/list/available_events
+	var/list/event_pool //: list(/datum/event_meta)
+	var/list/available_events //: list(/datum/event_meta)
 	/// event_meta handle -> world.time the event last fired.
-	var/alist/last_event_time
+	var/alist/last_event_time //: alist(num|text = num)
 	var/tmp/datum/event_meta/next_event
 
 	var/last_world_time = 0 as num
@@ -21,7 +21,7 @@ CAPABILITIES(/datum/event_container)
 	ref_many(nameof(available_events))
 
 /// The random-event clock: every 2 s it advances (or, paused, pushes back) the next event.
-/datum/event_container/proc/event_clock_step(datum/act/timer/A)
+/datum/event_container/proc/event_clock_step(datum/act/timer/A) as null
 	if(!GLOB.round_start_time)
 		return //don't do events if the round hasn't even started yet
 
@@ -35,7 +35,7 @@ CAPABILITIES(/datum/event_container)
 
 	STAMP(src, last_world_time, CLOCK_WORLD)
 
-/datum/event_container/proc/start_event()
+/datum/event_container/proc/start_event() as null
 	if(!next_event())	// If non-one has explicitly set an event, randomly pick one
 		rel_set(src, nameof(next_event), acquire_event())
 
@@ -56,12 +56,12 @@ CAPABILITIES(/datum/event_container)
 		set_next_event_time(next_event_time + ((60 * 10)))
 
 
-/datum/event_container/proc/acquire_event()
+/datum/event_container/proc/acquire_event() as /datum/event_meta
 	if(!length(available_events))
 		return
 	var/active_with_role = number_active_with_role()
 
-	var/list/possible_events = list()
+	var/list/possible_events /*: list(/datum/event_meta = null|num) */ = list()
 	for(var/datum/event_meta/EM in available_events)
 		var/event_weight = get_weight(EM, active_with_role)
 		if(event_weight > 0)
@@ -75,7 +75,7 @@ CAPABILITIES(/datum/event_container)
 	rel_remove(src, nameof(available_events), picked_event)
 	return picked_event
 
-/datum/event_container/proc/get_weight(datum/event_meta/EM, list/active_with_role)
+/datum/event_container/proc/get_weight(datum/event_meta/EM, list/active_with_role) as num
 	if(!EM.enabled)
 		return 0
 
@@ -91,7 +91,7 @@ CAPABILITIES(/datum/event_container)
 
 	return weight
 
-/datum/event_container/proc/set_event_delay()
+/datum/event_container/proc/set_event_delay() as null
 	var/list/event_delays
 
 	switch(severity)
@@ -129,7 +129,7 @@ CAPABILITIES(/datum/event_container)
 
 	log_game("Next event of severity [GLOB.severity_to_string[severity]] in [(next_event_time - world.time)/600] minutes.")
 
-/datum/event_container/proc/SelectEvent(mob/user)
+/datum/event_container/proc/SelectEvent(mob/user) as null
 	open_request(src, /datum/prompt/choice/queue_event, PROC_REF(event_selected), answerer = user, choices = available_events?.Copy())
 
 /// Picking the next event of its owner container: still available when answered.
@@ -147,7 +147,7 @@ CAPABILITIES(/datum/event_container)
 	var/datum/event_container/container = owner
 	return (value && (value in container.available_events)) ? null : "not available"
 
-/datum/event_container/proc/event_selected(datum/act/request/context)
+/datum/event_container/proc/event_selected(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/user = context.request.answerer
@@ -222,7 +222,7 @@ CAPABILITIES(/datum/event_container)
 
 // Adds a list of pre-disabled events to the available events list.
 // This keeps them in the rotation, but disabled, so they can be enabled with a click if desired that round.
-/datum/event_container/proc/add_disabled_events(list/disabled_events)
+/datum/event_container/proc/add_disabled_events(list/disabled_events /*: list(/datum/event_meta) */) as null
 	for(var/datum/event_meta/EM in disabled_events)
 		EM.set_enabled(0)
 		rel_add(src, nameof(event_pool), EM)
@@ -230,7 +230,7 @@ CAPABILITIES(/datum/event_container)
 
 /// Replaces the rotation with `metas`: the container owns each one (event_pool) and
 /// lists it as available (a relation, so a queued or fired meta stays owned).
-/datum/event_container/proc/set_available_events(list/metas)
+/datum/event_container/proc/set_available_events(list/metas /*: list(/datum/event_meta) */) as null
 	rel_clear(src, nameof(available_events))
 	for(var/datum/event_meta/EM as anything in metas)
 		rel_add(src, nameof(event_pool), EM)

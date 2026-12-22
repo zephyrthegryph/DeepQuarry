@@ -10,25 +10,25 @@
 	var/slot = ACCESSORY_SLOT_DECOR as num
 	var/can_remove = TRUE as num						// Can it be taken off once attached?
 	var/tmp/obj/item/clothing/has_suit	// The suit the tie may be attached to
-	var/overlay_state = null
+	var/overlay_state = null //: text|null
 	var/punch_force	= 0 as num							// added melee damage
-	var/punch_injury_kind						// what punches inflict (INJURY_*); null = the punch's own kind
+	var/punch_injury_kind						/* what punches inflict (INJURY_*); null = the punch's own kind */ //: num|null
 	var/concealed_holster = 0 as num
-	var/list/on_rolled							// Lazylist. Used when jumpsuit sleeves are rolled ("rolled" entry) or it's rolled down ("down"). Set to "none" to hide in those states.
+	var/list/on_rolled /* Lazylist. Used when jumpsuit sleeves are rolled ("rolled" entry) or it's rolled down ("down"). Set to "none" to hide in those states. */ //: list(text = text)
 	sprite_sheets = list(SPECIES_TESHARI = 'icons/inventory/accessory/mob_teshari.dmi') //Teshari can into webbing, too!
 
 // an attached accessory is removed from its clothing.
-/obj/item/clothing/accessory/on_destroy(force)
+/obj/item/clothing/accessory/on_destroy(force as num)
 	on_removed()
 	..()
 
 // Delegate to the global clothing_appearance_handler singleton.
 // Pure: built from the accessory's inputs on every draw of the clothing it is attached to, not stored.
-/obj/item/clothing/accessory/proc/get_inv_overlay()
+/obj/item/clothing/accessory/proc/get_inv_overlay() as /image
 	return GLOB.clothing_appearance_handler.build_inv_overlay(src)
 
 /// The on-mob overlay. Pure: built from the accessory's inputs on every draw and not stored.
-/obj/item/clothing/accessory/proc/get_mob_overlay()
+/obj/item/clothing/accessory/proc/get_mob_overlay() as /image
 	if(!istype(loc, /obj/item/clothing))
 		return null
 	if(!ishuman(has_suit()?.loc))
@@ -36,7 +36,7 @@
 	return GLOB.clothing_appearance_handler.build_mob_overlay(src)
 
 //when user attached an accessory to S
-/obj/item/clothing/accessory/proc/on_attached(obj/item/clothing/S, mob/user)
+/obj/item/clothing/accessory/proc/on_attached(obj/item/clothing/S, mob/user) as null
 	if(!istype(S))
 		return
 	rel_set(src, nameof(has_suit), S)
@@ -50,7 +50,7 @@
 		to_chat(user, span_notice("You attach \the [src] to \the [has_suit()]."))
 		add_fingerprint(user)
 
-/obj/item/clothing/accessory/proc/on_removed(mob/user)
+/obj/item/clothing/accessory/proc/on_removed(mob/user) as null
 	if(!has_suit())
 		return
 	var/obj/item/clothing/old_suit = has_suit()
@@ -78,7 +78,7 @@ CAPABILITIES(/obj/item/clothing/accessory)
 	op("accessory_attached_hand", hand(), then(PROC_REF(accessory_attached_hand)))
 
 /// Old attack_hand: an attached accessory isn't picked up.
-/obj/item/clothing/accessory/proc/accessory_attached_hand(datum/act/op/A)
+/obj/item/clothing/accessory/proc/accessory_attached_hand(datum/act/op/A) as num
 	if(has_suit())
 		return TRUE	//we aren't an object on the ground so don't call parent
 	return OP_DECLINE
@@ -112,7 +112,7 @@ CAPABILITIES(/obj/item/clothing/accessory)
 	desc = "The final touch that holds it all together."
 	icon_state = "maidcorset"
 
-/obj/item/clothing/accessory/maid_arms/get_mechanics_info(list/additional_information)
+/obj/item/clothing/accessory/maid_arms/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("Wearable as gloves, or attachable to uniforms. May visually conflict with actual gloves when attached to uniforms.") + additional_information)
 
 /obj/item/clothing/accessory/maid_arms
@@ -458,7 +458,7 @@ CAPABILITIES(/obj/item/clothing/accessory/bunny_tail)
 	icon_override = 'icons/mob/ties_yw.dmi' //Moved to archive
 	item_state = "cloak_blueshield"
 
-/obj/item/clothing/accessory/poncho/roles/cloak/blueshield/dropped(mob/user, equipping, slot) //makes the blueshield suit not kek when used by a teshari
+/obj/item/clothing/accessory/poncho/roles/cloak/blueshield/dropped(mob/user, equipping as num, slot as text) //makes the blueshield suit not kek when used by a teshari
 	..()
 	set_icon_override('icons/mob/ties_yw.dmi') //Moved to archive
 

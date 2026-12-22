@@ -1361,7 +1361,7 @@ NOTE: there are two lists of areas in the end of this file: centcom and station 
 */
 
 // CENTCOM
-GLOBAL_LIST_INIT(centcom_areas, list(
+GLOBAL_LIST_INIT(centcom_areas, list( //: list(path)
 	/area/centcom,
 	/area/shuttle/escape/centcom,
 	/area/shuttle/escape_pod1/centcom,
@@ -1374,7 +1374,7 @@ GLOBAL_LIST_INIT(centcom_areas, list(
 ))
 
 //SPACE STATION 13
-GLOBAL_LIST_INIT(the_station_areas, list(
+GLOBAL_LIST_INIT(the_station_areas, list( //: list(path)
 	/area/shuttle/arrival,
 	/area/shuttle/escape/station,
 	/area/shuttle/escape_pod1/station,
@@ -1811,9 +1811,9 @@ GLOBAL_LIST_INIT(the_station_areas, list(
 	power_light = 0
 	power_equip = 0
 	power_environ = 0
-	var/list/asteroid_spawns
-	var/list/mob_spawns
-	var/shuttle_area //It would be neat if this were more dynamic, but eh.
+	var/list/asteroid_spawns //: list(/obj/asteroid_spawner)
+	var/list/mob_spawns //: list(/obj/rogue_mobspawner)
+	var/shuttle_area /* It would be neat if this were more dynamic, but eh. */ //: list(path /area)|null
 
 CAPABILITIES(/area/asteroid/rogue)
 	ref_many(nameof(asteroid_spawns), /obj/asteroid_spawner)

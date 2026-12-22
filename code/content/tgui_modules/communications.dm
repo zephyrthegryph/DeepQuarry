@@ -17,28 +17,28 @@
 	name = "Command & Communications"
 
 	var/current_viewing_message_id = 0 as num|null
-	var/current_viewing_message = null
+	var/current_viewing_message = null //: list(text = json)|null
 
 	/// Who is logged in, and how far (REF(user) -> COMM_AUTHENTICATION_*): a login is the person's, not the console's.
-	var/list/logins
+	var/list/logins //: list(text = num)
 	var/menu_state = COMM_SCREEN_MAIN as num
 	var/ai_menu_state = COMM_SCREEN_MAIN as num
 
-	var/message_cooldown
-	var/centcomm_message_cooldown
+	var/message_cooldown as num|null
+	var/centcomm_message_cooldown as num|null
 	///Cooldown on how quickly you can change the station's level.
 	COOLDOWN_DECLARE(level_change_cooldown)
 	var/tmp_alertlevel = 0 as num
 
-	var/stat_msg1
-	var/stat_msg2
+	var/stat_msg1 as text|null
+	var/stat_msg2 as text|null
 	var/display_type = "blank" as text
 
 	var/datum/announcement/priority/crew_announcement
 
-	var/ATC
+	var/ATC as num|null
 
-	var/list/req_access = list() // ALLOW(instance_list): d: access list; an empty list and null differ for access checks
+	var/list/req_access = list() /* ALLOW(instance_list): d: access list; an empty list and null differ for access checks */ //: list(num|list(num))
 
 CAPABILITIES(/datum/tgui_module/communications)
 	owns_one(nameof(crew_announcement), /datum/announcement/priority, starts = PROC_REF(make_announcement))
@@ -65,7 +65,7 @@ CAPABILITIES(/datum/tgui_module/communications)
 	op("RestoreBackup", ui_act("RestoreBackup"), needs(req(PROC_REF(ui_logged_in))), says(MSG(communications/backup_restored)), then(PROC_REF(ui_act_restorebackup)))
 
 /// The console reaches the person: they are on a level the station's contact range covers.
-/datum/tgui_module/communications/proc/ui_in_contact(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_in_contact(datum/act/op/A) /*returns: path*/
 	return (!using_map || isContactLevel(get_z(A.actor))) ? null : MSG(communications/out_of_range)
 
 MSG_DEF_SELF(communications/out_of_range, "Unable to establish a connection: You're too far away from the station!")
@@ -83,63 +83,63 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	lifecycle_decls_init(src)
 
 /// The priority announcement the console makes (a newscast as well).
-/datum/tgui_module/communications/proc/make_announcement(datum/act/A)
+/datum/tgui_module/communications/proc/make_announcement(datum/act/A) as /datum/announcement/priority
 	var/datum/announcement/priority/P = new
 	P.newscast = TRUE
 	return P
 
 /// The routing circuits are scrambled: the console's host was emagged (a modular program cannot be).
-/datum/tgui_module/communications/proc/routing_scrambled()
+/datum/tgui_module/communications/proc/routing_scrambled() as num
 	var/obj/machinery/computer/communications/C = host()
 	return istype(C) && !!emag_emagged(C)
 
 /// Logs `user` in at `level` (COMM_AUTHENTICATION_NONE logs them out).
-/datum/tgui_module/communications/proc/set_login(mob/user, level)
+/datum/tgui_module/communications/proc/set_login(mob/user, level as num) as null
 	if(level)
 		set_logins_at(REF(user), level)
 	else
 		remove_logins(REF(user))
 
 /// needs: the message named is one this console may delete (a modular program's own copy; the station's list is kept).
-/datum/tgui_module/communications/proc/message_deletable(datum/act/op/A)
+/datum/tgui_module/communications/proc/message_deletable(datum/act/op/A) /*returns: path*/
 	var/datum/comm_message_listener/l = obtain_message_listener()
 	return (l != GLOB.global_message_listener && !!message_by_id(A.args["msgid"])) ? null : MSG(communications/cannot_delete)
 
 /// The message of that id in this console's list, or null.
-/datum/tgui_module/communications/proc/message_by_id(msgid)
+/datum/tgui_module/communications/proc/message_by_id(msgid as num) as /list /*returns: list(text = json)*/
 	var/datum/comm_message_listener/l = obtain_message_listener()
 	for(var/list/m in l.messages)
 		if(m["id"] == msgid)
 			return m
 
-/datum/tgui_module/communications/proc/msg1_default(datum/act/op/A)
+/datum/tgui_module/communications/proc/msg1_default(datum/act/op/A) as text
 	return stat_msg1
 
-/datum/tgui_module/communications/proc/msg2_default(datum/act/op/A)
+/datum/tgui_module/communications/proc/msg2_default(datum/act/op/A) as text
 	return stat_msg2
 
-/datum/tgui_module/communications/proc/ui_is_human(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_is_human(datum/act/op/A) /*returns: path*/
 	return (ishuman(A.actor)) ? null : MSG(communications/access_denied)
 
-/datum/tgui_module/communications/proc/ui_logged_in(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_logged_in(datum/act/op/A) /*returns: path*/
 	return (is_authenticated(A.actor)) ? null : MSG(communications/access_denied)
 
-/datum/tgui_module/communications/proc/ui_captain(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_captain(datum/act/op/A) /*returns: path*/
 	return (is_authenticated(A.actor) == COMM_AUTHENTICATION_MAX) ? null : /datum/msg/req_silent
 
-/datum/tgui_module/communications/proc/ui_captain_emagged(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_captain_emagged(datum/act/op/A) /*returns: path*/
 	return routing_scrambled() ? ui_captain(A) : /datum/msg/req_silent
 
-/datum/tgui_module/communications/proc/ui_not_silicon(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_not_silicon(datum/act/op/A) /*returns: path*/
 	return (A.authority & AUTH_REMOTE_ACCESS) ? MSG(communications/no_recall) : null
 
-/datum/tgui_module/communications/proc/announce_ready(datum/act/op/A)
+/datum/tgui_module/communications/proc/announce_ready(datum/act/op/A) /*returns: path*/
 	return (COOLDOWN_FINISHED(src, message_cooldown)) ? null : MSG(communications/announce_cooldown)
 
-/datum/tgui_module/communications/proc/centcom_ready(datum/act/op/A)
+/datum/tgui_module/communications/proc/centcom_ready(datum/act/op/A) /*returns: path*/
 	return (COOLDOWN_FINISHED(src, centcomm_message_cooldown)) ? null : MSG(communications/arrays_recycling)
 
-/datum/tgui_module/communications/proc/centcom_question(datum/act/op/A)
+/datum/tgui_module/communications/proc/centcom_question(datum/act/op/A) as text
 	return "Please choose a message to transmit to [using_map.boss_short] via quantum entanglement. Please be aware that this process is very expensive, and abuse will lead to... termination.  Transmission does not guarantee a response. There is a 30 second delay before you may send another message, be clear, full and concise."
 
 /datum/tgui_module/communications/ui_prepare(mob/user, datum/tgui/ui)
@@ -149,12 +149,12 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	return ..()
 
 /// How far `user` is logged in: an admin ghost as the captain; anyone else as far as their own login went.
-/datum/tgui_module/communications/proc/is_authenticated(mob/user)
+/datum/tgui_module/communications/proc/is_authenticated(mob/user) as num
 	if(is_admin_ghost(user))
 		return COMM_AUTHENTICATION_MAX
 	return LAZYACCESS(logins, REF(user)) || COMM_AUTHENTICATION_NONE
 
-/datum/tgui_module/communications/proc/change_security_level(mob/user, new_level)
+/datum/tgui_module/communications/proc/change_security_level(mob/user, new_level as num) as null
 	if(!COOLDOWN_FINISHED(src, level_change_cooldown))
 		to_chat(user, span_warning("Please wait [round((COOLDOWN_TIMELEFT(src, level_change_cooldown) * 0.1), 1)] second(s) before changing the station's alert level again."))
 		tmp_alertlevel = 0
@@ -251,7 +251,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		data["esc_status"] += " [timeleft / 60 % 60]:[add_zero(num2text(timeleft % 60), 2)]"
 	return data
 
-/datum/tgui_module/communications/proc/setCurrentMessage(mob/user, value)
+/datum/tgui_module/communications/proc/setCurrentMessage(mob/user, value as num) as null
 	set_current_viewing_message_id(value)
 
 	var/datum/comm_message_listener/l = obtain_message_listener()
@@ -259,19 +259,19 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		if(m["id"] == current_viewing_message_id)
 			set_current_viewing_message(m)
 
-/datum/tgui_module/communications/proc/setMenuState(mob/user, value)
+/datum/tgui_module/communications/proc/setMenuState(mob/user, value as num) as null
 	if(user)
 		user.select_communications_menu(src, value)
 	else
 		set_menu_state(value)
 
-/datum/tgui_module/communications/proc/obtain_message_listener()
+/datum/tgui_module/communications/proc/obtain_message_listener() as /datum/comm_message_listener
 	if(istype(host(), /datum/computer_file/program/comm))
 		var/datum/computer_file/program/comm/P = host()
 		return P.message_core
 	return GLOB.global_message_listener
 
-/proc/post_status(atom/source, command, data1, data2, mob/user = null)
+/proc/post_status(atom/source, command as text, data1 as text, data2 as text, mob/user = null) as null
 	var/datum/radio_frequency/frequency = SSradio.return_frequency(DISPLAY_FREQ)
 
 	if(!frequency)
@@ -293,7 +293,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	frequency.post_signal(null, status_signal)
 
 /// The login button: logs in (a head of staff, or the captain with an ID) or, when logged in, out.
-/datum/tgui_module/communications/proc/ui_act_auth(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_auth(datum/act/op/A) as num
 	var/mob/user = A.actor
 	// Logout function.
 	if(LAZYACCESS(logins, REF(user)))
@@ -311,12 +311,12 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		to_chat(user, span_warning("You need to wear your ID."))
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_main(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_main(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	setMenuState(user, COMM_SCREEN_MAIN)
 
-/datum/tgui_module/communications/proc/ui_act_newalertlevel(datum/act/op/A, level)
+/datum/tgui_module/communications/proc/ui_act_newalertlevel(datum/act/op/A, level as num) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(isobserver(user))
@@ -334,9 +334,9 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		to_chat(user, span_warning("You are not authorized to do this."))
 	setMenuState(user, COMM_SCREEN_MAIN)
 
-/datum/tgui_module/communications/proc/ui_act_announce(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_announce(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/input = P?.value
 	if(!input)
 		return TRUE
@@ -349,7 +349,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	COOLDOWN_START(src, message_cooldown, 60 SECONDS)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_callshuttle(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_callshuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	call_shuttle_proc(user)
 	if(SSemergency_shuttle.online())
@@ -357,13 +357,13 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	setMenuState(user, COMM_SCREEN_MAIN)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_cancelshuttle(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_cancelshuttle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	cancel_call_proc(user)
 	setMenuState(user, COMM_SCREEN_MAIN)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_messagelist(datum/act/op/A, msgid)
+/datum/tgui_module/communications/proc/ui_act_messagelist(datum/act/op/A, msgid as num) as num
 	var/mob/user = A.actor
 	. = TRUE
 	set_current_viewing_message(null)
@@ -373,14 +373,14 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	setMenuState(user, COMM_SCREEN_MESSAGES)
 
 /// The delete button names the message before it asks, so the window shows which one is in question.
-/datum/tgui_module/communications/proc/ui_select_message(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_select_message(datum/act/op/A) as num
 	var/msgid = A.args["msgid"]
 	if(msgid)
 		setCurrentMessage(A.actor, msgid)
 	return OP_OK
 
 /// The message the button named (by its id, as pressed: another selection while the question was open does not change which) is deleted.
-/datum/tgui_module/communications/proc/ui_act_delmessage(datum/act/op/A, msgid)
+/datum/tgui_module/communications/proc/ui_act_delmessage(datum/act/op/A, msgid as num) as num
 	var/datum/comm_message_listener/l = obtain_message_listener()
 	var/list/m = message_by_id(msgid)
 	if(m)
@@ -390,7 +390,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	setMenuState(A.actor, COMM_SCREEN_MESSAGES)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_status(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_status(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	setMenuState(user, COMM_SCREEN_STAT)
@@ -398,7 +398,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 // Status display stuff
 
 /// The status displays show one of the presets: blank, the time, the shuttle's ETA, or the console's two lines.
-/datum/tgui_module/communications/proc/ui_act_setstat(datum/act/op/A, statdisp)
+/datum/tgui_module/communications/proc/ui_act_setstat(datum/act/op/A, statdisp as text) as num
 	set_display_type(statdisp)
 	if(statdisp == "message")
 		post_status(src, "message", stat_msg1, stat_msg2, user = A.actor)
@@ -406,14 +406,14 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 		post_status(src, statdisp, user = A.actor)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_setmsg1(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/tgui_module/communications/proc/ui_act_setmsg1(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	set_stat_msg1(reject_bad_text(P?.value, 40))
 	setMenuState(A.actor, COMM_SCREEN_STAT)
 	return TRUE
 
-/datum/tgui_module/communications/proc/ui_act_setmsg2(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/datum/tgui_module/communications/proc/ui_act_setmsg2(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	set_stat_msg2(reject_bad_text(P?.value, 40))
 	setMenuState(A.actor, COMM_SCREEN_STAT)
 	return TRUE
@@ -421,9 +421,9 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 // OMG CENTCOMM LETTERHEAD
 
-/datum/tgui_module/communications/proc/ui_act_messagecentcom(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_messagecentcom(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/input = P?.value
 	if(input)
 		if(length(input) < COMM_CCMSGLEN_MINIMUM)
@@ -439,9 +439,9 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 // OMG SYNDICATE ...LETTERHEAD
 
-/datum/tgui_module/communications/proc/ui_act_messagesyndicate(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_messagesyndicate(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/P = A.answer
+	var/datum/request/P = A.answer
 	var/input = P?.value
 	if(input)
 		if(length(input) < COMM_CCMSGLEN_MINIMUM)
@@ -454,7 +454,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	return TRUE
 
 /// The backup routing is restored: the console's scrambled circuits work again (and it can be emagged again).
-/datum/tgui_module/communications/proc/ui_act_restorebackup(datum/act/op/A)
+/datum/tgui_module/communications/proc/ui_act_restorebackup(datum/act/op/A) as num
 	var/obj/machinery/computer/communications/C = host()
 	if(istype(C))
 		key_set(C, EMAG_EMAGGED, FALSE)
@@ -465,7 +465,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 	ntos = TRUE
 
 /* Etc global procs */
-/proc/call_shuttle_proc(mob/user)
+/proc/call_shuttle_proc(mob/user) as null
 	if ((!( SSticker ) || !SSemergency_shuttle.location()))
 		return
 
@@ -505,7 +505,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 	return
 
-/proc/init_shift_change(mob/user, force = 0)
+/proc/init_shift_change(mob/user, force = 0 as num) as null
 	if ((!( SSticker ) || !SSemergency_shuttle.location()))
 		return
 
@@ -553,7 +553,7 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 
 	return
 
-/proc/cancel_call_proc(mob/user)
+/proc/cancel_call_proc(mob/user) as null
 	if (!( SSticker ) || !SSemergency_shuttle.can_recall())
 		return
 	if((ticker_mode().name == "blob")||(ticker_mode().name == "Meteor"))
@@ -579,11 +579,11 @@ MSG_DEF_SELF(communications/backup_restored, "Backup routing data restored!")
 #undef SHIFT_CHANGE_GRACE
 
 /// The actor writes the state channel its communications interface historically owns.
-/mob/proc/select_communications_menu(datum/tgui_module/communications/console, value)
+/mob/proc/select_communications_menu(datum/tgui_module/communications/console, value as num) as null
 	console.set_menu_state(value)
 
-/mob/living/silicon/ai/select_communications_menu(datum/tgui_module/communications/console, value)
+/mob/living/silicon/ai/select_communications_menu(datum/tgui_module/communications/console, value as num)
 	console.set_ai_menu_state(value)
 
-/mob/living/silicon/robot/select_communications_menu(datum/tgui_module/communications/console, value)
+/mob/living/silicon/robot/select_communications_menu(datum/tgui_module/communications/console, value as num)
 	console.set_ai_menu_state(value)

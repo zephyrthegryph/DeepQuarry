@@ -1,13 +1,13 @@
 /datum/eventkit/fake_pdaconvos
 	// ALLOW(instance_list): d: event kit state, one instance
-	var/list/names = list()		//Assoc list of refs in fakeRefs = name
-	var/list/fakeRefs //Used to find elements in other lists and tracking conversations. MUST BE UNIQUE.
-	var/list/fakeJobs //Assoc list of name in names = job
+	var/list/names = list() /* Assoc list of refs in fakeRefs = name */ //: list(text = text)
+	var/list/fakeRefs /* Used to find elements in other lists and tracking conversations. MUST BE UNIQUE. */ //: list(text)
+	var/list/fakeJobs /* Assoc list of name in names = job */ //: list(text = text)
 
 ADMIN_VERB(fake_pdaconvos, R_FUN, "Manage PDA identities", "Creates fake identities for use in setting up PDA props", ADMIN_CATEGORY_FUN_EVENT_KIT)
 	return fake_pdaconvos_stage(user, list())
 
-/datum/admin_verb/fake_pdaconvos/proc/fake_pdaconvos_stage(client/user, list/pda_answers)
+/datum/admin_verb/fake_pdaconvos/proc/fake_pdaconvos_stage(client/user, list/pda_answers) as null
 	if(!("choice" in pda_answers))
 		if(!user || !user.mob || QDELETED(user.mob))
 			return
@@ -110,7 +110,7 @@ ADMIN_VERB(fake_pdaconvos, R_FUN, "Manage PDA identities", "Creates fake identit
 		if(confirmed == "Yes")
 			LAZYREMOVE(FPC.fakeRefs, ref)
 			LAZYREMOVE(FPC.fakeJobs, ref)
-			FPC.names -= ref
+			FPC.names?.Remove(ref)
 		return
 
 
@@ -121,19 +121,19 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 /datum/prompt/choice/prop_pda_conversation
 	timeout = 0
 	rights = R_FUN
-	var/identity
+	var/identity //: text|null
 	var/messages_left = 30 as num
-	var/conversation_message
+	var/conversation_message //: text|null
 	recheck_on_open = TRUE
 
 /datum/prompt/text/prop_pda_conversation
 	timeout = 0
 	rights = R_FUN
-	var/identity
+	var/identity //: text|null
 	var/messages_left = 30 as num
 	recheck_on_open = TRUE
 
-/obj/item/pda/proc/prop_conversation_mode_chosen(datum/act/request/A)
+/obj/item/pda/proc/prop_conversation_mode_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -145,7 +145,7 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	if(A.request.value == "TGUI")
 		to_chat(user, span_notice("Sorry, the TGUI functionality is not yet implemented - use Dialogue mode!"))
 
-/obj/item/pda/proc/prop_conversation_identity_chosen(datum/act/request/A)
+/obj/item/pda/proc/prop_conversation_identity_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
@@ -156,12 +156,12 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	to_chat(user, span_notice("You are using [identity]. Current name: [FPC.names[identity]]. Current assignment: [LAZYACCESS(FPC.fakeJobs, identity)]"))
 	prop_conversation_ask_message(user, identity, 30)
 
-/obj/item/pda/proc/prop_conversation_ask_message(mob/user, identity, messages_left)
+/obj/item/pda/proc/prop_conversation_ask_message(mob/user, identity, messages_left as num) as null
 	if(messages_left <= 0)
 		return
 	open_request(src, /datum/prompt/text/prop_pda_conversation, PROC_REF(prop_conversation_message_entered), answerer = user, question = "Input fake message. Leave empty to cancel. Can create up to 30 messages in a row", max_len = MAX_MESSAGE_LEN, identity = identity, messages_left = messages_left)
 
-/obj/item/pda/proc/prop_conversation_message_entered(datum/act/request/A)
+/obj/item/pda/proc/prop_conversation_message_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/text/prop_pda_conversation/ask = A.request
@@ -170,7 +170,7 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 		return
 	open_request(src, /datum/prompt/choice/prop_pda_conversation, PROC_REF(prop_conversation_direction_chosen), answerer = ask.answerer, buttons = TRUE, title = "Direction", question = "Received or Sent?", choices = list("Received", "Sent"), identity = ask.identity, messages_left = ask.messages_left, conversation_message = conversation_message)
 
-/obj/item/pda/proc/prop_conversation_direction_chosen(datum/act/request/A)
+/obj/item/pda/proc/prop_conversation_direction_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/prop_pda_conversation/ask = A.request
@@ -182,7 +182,7 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	ourPDA.createFakeMessage(FPC.names[ask.identity], ask.identity, LAZYACCESS(FPC.fakeJobs, ask.identity), ask.value == "Sent" ? 1 : 0, ask.conversation_message)
 	prop_conversation_ask_message(user, ask.identity, ask.messages_left - 1)
 
-/obj/item/pda/proc/createPropFakeConversation_admin(mob/M)
+/obj/item/pda/proc/createPropFakeConversation_admin(mob/M) as null
 	if(!M.client || !check_rights_for(M.client, R_FUN))
 		return
 
@@ -198,8 +198,8 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	timeout = 0
 	rights = R_FUN
 	recheck_on_open = TRUE
-	var/list/pda_answers
-	var/pda_key
+	var/list/pda_answers //: list(text = text)
+	var/pda_key //: text|null
 
 /datum/prompt/choice/fake_pda_identity/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
@@ -208,23 +208,23 @@ Invoked by vv topic "fakepdapropconvo" in code\modules\admin\view_variables\topi
 	timeout = 0
 	rights = R_FUN
 	recheck_on_open = TRUE
-	var/list/pda_answers
-	var/pda_key
+	var/list/pda_answers //: list(text = text)
+	var/pda_key //: text|null
 
 /datum/prompt/text/fake_pda_identity/recheck_extra()
 	return admin_can(answerer?.client, 0) ? null : "no admin rights"
 
-/datum/prompt/text/fake_pda_identity/normalize(given)
+/datum/prompt/text/fake_pda_identity/normalize(given as text)
 	return istext(given) ? given : null
 
-/proc/fake_pda_identity_advanced_call(mob/actor)
+/proc/fake_pda_identity_advanced_call(mob/actor) as num
 #ifdef TESTING
 	return FALSE
 #else
 	return (GLOB.AdminProcCaller && GLOB.AdminProcCaller == actor?.client?.ckey) || (GLOB.AdminProcCallHandler && actor == GLOB.AdminProcCallHandler)
 #endif
 
-/datum/admin_verb/fake_pdaconvos/proc/fake_pdaconvos_answered(datum/act/request/A)
+/datum/admin_verb/fake_pdaconvos/proc/fake_pdaconvos_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/list/pda_answers

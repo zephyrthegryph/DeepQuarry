@@ -4,7 +4,7 @@
 ////////////////////////////////////////////
 
 //Returns a list of damaged organs
-/mob/living/carbon/human/proc/get_damaged_organs(brute, burn)
+/mob/living/carbon/human/proc/get_damaged_organs(brute, burn) as /list /*returns: list(/obj/item/organ/external)*/
 	var/list/obj/item/organ/external/parts = list()
 	for(var/obj/item/organ/external/O in organs)
 		if((brute && O.get_trauma()) || (burn && O.get_burn()))
@@ -12,7 +12,7 @@
 	return parts
 
 //Returns a list of damageable organs
-/mob/living/carbon/human/proc/get_damageable_organs()
+/mob/living/carbon/human/proc/get_damageable_organs() as /list /*returns: list(/obj/item/organ/external)*/
 	var/list/obj/item/organ/external/parts = list()
 	for(var/obj/item/organ/external/O in organs)
 		if(O.is_damageable())
@@ -20,7 +20,7 @@
 	return parts
 
 //Returns a list of fracturable organs
-/mob/living/carbon/human/proc/get_fracturable_organs()
+/mob/living/carbon/human/proc/get_fracturable_organs() as /list /*returns: list(/obj/item/organ/external)*/
 	var/list/obj/item/organ/external/parts = list()
 	for(var/obj/item/organ/external/O in organs)
 		if(O.is_fracturable())
@@ -31,7 +31,7 @@
 /*
 This function restores the subjects blood to max.
 */
-/mob/living/carbon/human/proc/restore_blood()
+/mob/living/carbon/human/proc/restore_blood() as null
 	if(!should_have_organ(O_HEART))
 		return
 	if(vessel.total_volume < blood_capacity())
@@ -40,7 +40,7 @@ This function restores the subjects blood to max.
 /*
 This function restores all organs.
 */
-/mob/living/carbon/human/restore_all_organs(ignore_prosthetic_prefs)
+/mob/living/carbon/human/restore_all_organs(ignore_prosthetic_prefs as num)
 	for(var/obj/item/organ/external/current_organ in organs)
 		current_organ.rejuvenate(ignore_prosthetic_prefs)
 

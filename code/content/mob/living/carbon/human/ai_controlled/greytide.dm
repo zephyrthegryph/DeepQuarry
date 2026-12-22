@@ -6,15 +6,15 @@ CAPABILITIES(/mob/living/carbon/human/ai_controlled/greytide)
 	rolls(nameof(to_wear_gloves), PROC_REF(roll_gloves))
 
 /// Rolled before init (rolls()): half wear a gas mask.
-/mob/living/carbon/human/ai_controlled/greytide/proc/roll_mask(datum/roller/R)
+/mob/living/carbon/human/ai_controlled/greytide/proc/roll_mask(datum/roller/R) /*returns: path*/
 	return R.chance(50) ? /obj/item/clothing/mask/gas : null
 
 /// Rolled before init (rolls()): the odd one wears a cone.
-/mob/living/carbon/human/ai_controlled/greytide/proc/roll_helmet(datum/roller/R)
+/mob/living/carbon/human/ai_controlled/greytide/proc/roll_helmet(datum/roller/R) /*returns: path*/
 	return R.chance(5) ? /obj/item/clothing/head/cone : null
 
 /// Rolled before init (rolls()): most have insulated gloves, and now and then the real ones.
-/mob/living/carbon/human/ai_controlled/greytide/proc/roll_gloves(datum/roller/R)
+/mob/living/carbon/human/ai_controlled/greytide/proc/roll_gloves(datum/roller/R) /*returns: path*/
 	if(!R.chance(70))
 		return null
 	return R.weighted(list(/obj/item/clothing/gloves/fyellow = 20, /obj/item/clothing/gloves/yellow = 1))

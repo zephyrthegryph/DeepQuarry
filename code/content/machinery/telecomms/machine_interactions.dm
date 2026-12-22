@@ -16,14 +16,14 @@ MSG_DEF_SELF(tcomms/no_such_link, "There is no such link.")
 MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the telecommunications satellite or the station.")
 
 /obj/machinery/telecomms
-	var/list/temp = null // the status line: list("color", "text")
+	var/list/temp = null /* the status line: list("color", "text") */ //: list(text = text)
 
 
 /// req_tcomms_multitool(): the actor has a multitool for the machine (in hand; an AI's own; a cyborg's at the machine).
-/proc/req_tcomms_multitool()
+/proc/req_tcomms_multitool() as /datum/entry/part
 	return req(TYPE_PROC_REF(/obj/machinery, actor_has_multitool))
 
-/obj/machinery/proc/actor_has_multitool(datum/act/op/A)
+/obj/machinery/proc/actor_has_multitool(datum/act/op/A) /*returns: path*/
 	return (!!get_multitool(A.actor)) ? null : MSG(tcomms/needs_multitool)
 
 /obj/machinery/telecomms/ui_data(datum/act/eval/A)
@@ -54,11 +54,12 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 		var/obj/item/multitool/P = get_multitool(user)
 		data["multitool"] = !!P
 		data["multitool_buffer"] = null
-		if(P && P.buffer())
-			data["multitool_buffer"] = list("name" = "[P.buffer()]", "id" = "[P.buffer().id]")
+		var/obj/machinery/telecomms/buffered = P?.buffer()
+		if(istype(buffered))
+			data["multitool_buffer"] = list("name" = "[buffered]", "id" = "[buffered.id]")
 
 		var/i = 0
-		var/list/linked = list()
+		var/list/linked /*: list(list(text = null|num|text)) */ = list()
 		for(var/obj/machinery/telecomms/T in links)
 			i++
 			linked.Add(list(list(
@@ -80,12 +81,12 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	return data
 
 // The actor supplies the actual carried or built-in tool available at this machine.
-/obj/machinery/proc/get_multitool(mob/user as mob)	//No need to have this being a telecomms specific proc.
+/obj/machinery/proc/get_multitool(mob/user as mob) as /obj/item/multitool	//No need to have this being a telecomms specific proc.
 	return user.multitool_for_machine(src)
 
 /// Every setting the window knows, switched off: a machine type turns on and fills in its own.
-/obj/machinery/telecomms/proc/options_blank()
-	var/static/list/blank = list(
+/obj/machinery/telecomms/proc/options_blank() as /list /*returns: list(text = null|num)*/
+	var/static/list/blank /*: list(text = null|num) */ = list(
 			"use_listening_level" = FALSE,
 			"use_broadcasting" = FALSE,
 			"use_receiving" = FALSE,
@@ -103,8 +104,8 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	return blank.Copy()
 
 /// The type's own settings in the window (each machine type adds its own; a ranged machine shows its range).
-/obj/machinery/telecomms/proc/Options_Menu()
-	var/list/data = options_blank()
+/obj/machinery/telecomms/proc/Options_Menu() as /list /*returns: list(text = json)*/
+	var/list/data /*: list(text = null|num) */ = options_blank()
 	if(ranged)
 		data[ranged] = TRUE
 		data["range"] = overmap_range
@@ -113,20 +114,20 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	return data
 
 /// The status line the window shows: what the last button did.
-/obj/machinery/telecomms/proc/report(text, color = "average")
+/obj/machinery/telecomms/proc/report(text as text, color = "average" as text) as null
 	set_temp(list("color" = color, "text" = text))
 
 /// Whoever presses a button leaves their prints on the machine.
-/obj/machinery/telecomms/proc/ui_fingerprint(datum/act/op/A)
+/obj/machinery/telecomms/proc/ui_fingerprint(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	return OP_OK
 
-/obj/machinery/telecomms/proc/toggle_reported(datum/act/op/A)
+/obj/machinery/telecomms/proc/toggle_reported(datum/act/op/A) as num
 	report("-% [src] has been [toggled ? "activated" : "deactivated"].")
 	return OP_OK
 
-/obj/machinery/telecomms/proc/id_entered(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/telecomms/proc/id_entered(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/newid = copytext(reject_bad_text(P?.value), 1, MAX_MESSAGE_LEN)
 	if(newid)
 		set_id(newid)
@@ -134,9 +135,9 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	return OP_OK
 
 /// A new network breaks every link.
-/obj/machinery/telecomms/proc/network_entered(datum/act/op/A)
-	var/datum/prompt/P = A.answer
-	var/newnet = P?.value
+/obj/machinery/telecomms/proc/network_entered(datum/act/op/A) as num
+	var/datum/request/P = A.answer
+	var/newnet = text_or_null(P?.value)
 	if(!newnet)
 		return OP_OK
 	rel_clear(src, nameof(links))
@@ -145,13 +146,13 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 	return OP_OK
 
 /// A frequency typed in GHz with its decimal ("145.9") is kept in tenths (1459).
-/proc/tcomms_tenths(freq)
+/proc/tcomms_tenths(freq as num) as num
 	if(findtext(num2text(freq), "."))
 		freq *= 10
 	return freq
 
-/obj/machinery/telecomms/proc/filter_frequency_entered(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/telecomms/proc/filter_frequency_entered(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	var/newfreq = P?.value
 	if(!newfreq)
 		return OP_OK
@@ -161,62 +162,63 @@ MSG_DEF_SELF(tcomms/cannot_lock, "It can only change its signal lock on the tele
 		report("-% New frequency filter assigned: \"[newfreq / 10] GHz\" %-")
 	return OP_OK
 
-/obj/machinery/telecomms/proc/ui_act_delete(datum/act/op/A, delete)
+/obj/machinery/telecomms/proc/ui_act_delete(datum/act/op/A, delete) as num
 	remove_freq_listening(delete)
 	report("-% Removed frequency filter [delete] %-")
 	return OP_OK
 
 /// needs: the link the button names is one of the machine's.
-/obj/machinery/telecomms/proc/link_index_valid(datum/act/op/A)
+/obj/machinery/telecomms/proc/link_index_valid(datum/act/op/A) /*returns: path*/
 	var/index = A.args["unlink"]
 	return (isnum(index) && index >= 1 && index <= LAZYLEN(links)) ? null : MSG(tcomms/no_such_link)
 
-/obj/machinery/telecomms/proc/ui_act_unlink(datum/act/op/A, unlink)
+/obj/machinery/telecomms/proc/ui_act_unlink(datum/act/op/A, unlink) as num
 	var/obj/machinery/telecomms/T = LAZYACCESS(links, unlink)
 	report("-% Removed [handle_text(handle_of(T))] [T.name] from linked entities. %-")
 	rel_remove(src, nameof(links), T)
 	return OP_OK
 
 /// needs: the actor's multitool holds another telecommunications machine to link to.
-/obj/machinery/telecomms/proc/buffer_linkable(datum/act/op/A)
+/obj/machinery/telecomms/proc/buffer_linkable(datum/act/op/A) /*returns: path*/
 	var/obj/item/multitool/P = get_multitool(A.actor)
 	var/obj/machinery/telecomms/T = P?.buffer()
 	return (istype(T) && T != src) ? null : MSG(tcomms/no_buffer)
 
-/obj/machinery/telecomms/proc/ui_act_link(datum/act/op/A)
+/obj/machinery/telecomms/proc/ui_act_link(datum/act/op/A) as num
 	var/obj/item/multitool/P = get_multitool(A.actor)
-	rel_add(src, nameof(links), P.buffer())
-	report("-% Successfully linked with [handle_text(handle_of(P.buffer()))] [P.buffer().name] %-")
+	var/obj/machinery/telecomms/target = P.buffer()
+	rel_add(src, nameof(links), target)
+	report("-% Successfully linked with [handle_text(handle_of(target))] [target.name] %-")
 	return OP_OK
 
-/obj/machinery/telecomms/proc/ui_act_buffer(datum/act/op/A)
+/obj/machinery/telecomms/proc/ui_act_buffer(datum/act/op/A) as num
 	var/obj/item/multitool/P = get_multitool(A.actor)
 	rel_set(P, nameof(/obj/item/multitool::buffer), src)
 	report("-% Successfully stored [handle_text(handle_of(src))] [name] in buffer %-")
 	return OP_OK
 
-/obj/machinery/telecomms/proc/ui_act_flush(datum/act/op/A)
+/obj/machinery/telecomms/proc/ui_act_flush(datum/act/op/A) as num
 	var/obj/item/multitool/P = get_multitool(A.actor)
 	rel_clear(P, nameof(/obj/item/multitool::buffer))
 	report("-% Buffer successfully flushed. %-")
 	return OP_OK
 
-/obj/machinery/telecomms/proc/ui_act_cleartemp(datum/act/op/A)
+/obj/machinery/telecomms/proc/ui_act_cleartemp(datum/act/op/A) as num
 	set_temp(null)
 	return OP_OK
 
 /// A ranged machine's range, within what it can do; a longer range draws more power.
-/obj/machinery/telecomms/proc/ui_act_range(datum/act/op/A, range)
+/obj/machinery/telecomms/proc/ui_act_range(datum/act/op/A, range) as num
 	set_overmap_range(clamp(range, overmap_range_min, overmap_range_max))
 	update_idle_power_usage(power_of_type(type).idle ** (overmap_range + 1))
 	return OP_OK
 
 /// needs: the machine is damaged.
-/obj/machinery/telecomms/proc/damaged(datum/act/op/A)
+/obj/machinery/telecomms/proc/damaged(datum/act/op/A) /*returns: path*/
 	return (get_integrity() < max_integrity) ? null : MSG(tcomms/whole)
 
 /// Nanopaste repairs 10 to 20 integrity.
-/obj/machinery/telecomms/proc/nanopaste_repair(datum/act/op/A)
+/obj/machinery/telecomms/proc/nanopaste_repair(datum/act/op/A) as num
 	repair_damage(rand(10, 20))
 	return OP_OK
 
@@ -239,20 +241,20 @@ CAPABILITIES(/obj/machinery/telecomms/relay)
 	data["receiving"] = receiving
 	return data
 
-/obj/machinery/telecomms/relay/proc/receiving_reported(datum/act/op/A)
+/obj/machinery/telecomms/relay/proc/receiving_reported(datum/act/op/A) as num
 	report("-% Receiving mode changed. %-")
 	return OP_OK
 
-/obj/machinery/telecomms/relay/proc/broadcasting_reported(datum/act/op/A)
+/obj/machinery/telecomms/relay/proc/broadcasting_reported(datum/act/op/A) as num
 	report("-% Broadcasting mode changed. %-")
 	return OP_OK
 
 /// needs: the relay listens to the station now (it can go back to its own level), or stands on the satellite (it can lock onto the station).
-/obj/machinery/telecomms/relay/proc/can_change_level(datum/act/op/A)
+/obj/machinery/telecomms/relay/proc/can_change_level(datum/act/op/A) /*returns: path*/
 	return (listening_level == TCOMMS_STATION_Z || read_once(z) == TCOMMS_SATELLITE_Z) ? null : MSG(tcomms/cannot_lock)
 
 /// Locks the relay's signal onto the station, or back onto its own level.
-/obj/machinery/telecomms/relay/proc/ui_act_change_listening(datum/act/op/A)
+/obj/machinery/telecomms/relay/proc/ui_act_change_listening(datum/act/op/A) as num
 	set_listening_level((listening_level == TCOMMS_STATION_Z) ? z : TCOMMS_STATION_Z)
 	report("-% [src]'s signal has been successfully changed.")
 	return OP_OK
@@ -271,16 +273,16 @@ CAPABILITIES(/obj/machinery/telecomms/bus)
 	return data
 
 /// The question's default: the frequency it changes to now, in GHz.
-/obj/machinery/telecomms/bus/proc/change_freq_default(datum/act/op/A)
+/obj/machinery/telecomms/bus/proc/change_freq_default(datum/act/op/A) as num
 	return change_frequency ? change_frequency / 10 : 0
 
 /// The answer is the frequency signals change to; 0 turns frequency changing off.
-/obj/machinery/telecomms/bus/proc/change_frequency_entered(datum/act/op/A)
-	var/datum/prompt/P = A.answer
+/obj/machinery/telecomms/bus/proc/change_frequency_entered(datum/act/op/A) as num
+	var/datum/request/P = A.answer
 	set_change_frequency(P?.value)
 	return OP_OK
 
-/obj/machinery/telecomms/bus/proc/set_change_frequency(newfreq)
+/obj/machinery/telecomms/bus/proc/set_change_frequency(newfreq as num) as null
 	if(!newfreq)
 		change_frequency = ZERO_FREQ
 		tracked_changed(src, nameof(change_frequency))

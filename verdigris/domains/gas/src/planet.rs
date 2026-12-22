@@ -15,7 +15,7 @@ use crate::cell::GasCell;
 /// A plain `Vec`, not a map: at most 255 entries, registered a handful of
 /// times per round (once per unique `initial_gas_mix` string), so a linear
 /// scan on registration costs nothing next to the FFI call around it.
-static PLANETS: RwLock<Vec<(String, GasCell)>> = RwLock::new(Vec::new());
+pub(crate) static PLANETS: RwLock<Vec<(String, GasCell)>> = RwLock::new(Vec::new());
 
 /// The planet id for an atmosphere string (interned on first use),
 /// registering `baseline` as what cells with that id relax back to. `0`
@@ -52,7 +52,7 @@ pub fn baseline(id: u8) -> Option<GasCell> {
 		return None;
 	}
 	let p = PLANETS.try_read().ok()?;
-	p.get(usize::from(id) - 1).map(|(_, cell)| *cell)
+	p.get(usize::from(id) - 1).map(|(_, cell)| cell.clone())
 }
 
 #[cfg(test)]

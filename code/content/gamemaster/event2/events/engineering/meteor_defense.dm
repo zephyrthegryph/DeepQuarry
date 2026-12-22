@@ -27,16 +27,16 @@
 	start_delay_lower_bound = 10 MINUTES
 	start_delay_upper_bound = 15 MINUTES
 	var/soon_announced = FALSE as num
-	var/direction = null // Actual dir used for which side the meteors come from.
+	var/direction = null as num|null // Actual dir used for which side the meteors come from.
 	var/dir_text = null as text|null // Direction shown in the announcement.
-	var/list/meteor_types = null
+	var/list/meteor_types = null //: list(path = num)
 	var/waves = null as num|null // How many times to send meteors.
 	COOLDOWN_DECLARE(wave_cooldown) // world.time of latest wave.
 	var/wave_delay = 10 SECONDS as num
 	var/wave_upper_bound = 8 as num // Max amount of meteors per wave.
 	var/wave_lower_bound = 4 as num // Min amount.
 
-/datum/event2/event/meteor_defense/proc/set_meteor_types()
+/datum/event2/event/meteor_defense/proc/set_meteor_types() as null
 	meteor_types = GLOB.meteors_threatening.Copy()
 	tracked_changed(src, nameof(meteor_types))
 

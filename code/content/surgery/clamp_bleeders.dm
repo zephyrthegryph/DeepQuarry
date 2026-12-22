@@ -31,7 +31,7 @@
 	return I?.needs_clamp()
 
 /// The open site's own bleeders are a finding: the incision is the source.
-/datum/surgical_step/clamp_bleeders/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full)
+/datum/surgical_step/clamp_bleeders/findings(mob/living/carbon/human/target, obj/item/organ/external/part, full as num)
 	. = list()
 	var/datum/affliction/surgical_incision/I = part.get_incision()
 	if(I?.needs_clamp())

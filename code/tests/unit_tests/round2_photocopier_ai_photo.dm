@@ -8,13 +8,13 @@
 	own_turf_contents(test_floor())
 	test_driver_end()
 
-/datum/unit_test/round2_photocopier_ai_photo/proc/photo_count(turf/surface)
+/datum/unit_test/round2_photocopier_ai_photo/proc/photo_count(turf/surface) as num
 	var/count = 0
 	for(var/obj/item/photo/photo in surface)
 		count++
 	return count
 
-/datum/unit_test/round2_photocopier_ai_photo/proc/exercise_copy()
+/datum/unit_test/round2_photocopier_ai_photo/proc/exercise_copy() as null
 	var/turf/surface = test_floor()
 	var/mob/living/silicon/robot/user = allocate(/mob/living/silicon/robot, surface)
 	user.disconnect_from_ai(TRUE)

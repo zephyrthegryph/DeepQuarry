@@ -1,7 +1,7 @@
 /datum/data/pda/messenger_plugin
 	var/tmp/datum/data/pda/app/messenger/messenger
 
-/datum/data/pda/messenger_plugin/proc/user_act(mob/user, obj/item/pda/P)
+/datum/data/pda/messenger_plugin/proc/user_act(mob/user, obj/item/pda/P) as num
 
 
 /datum/data/pda/messenger_plugin/virus

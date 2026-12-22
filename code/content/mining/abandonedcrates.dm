@@ -2,16 +2,16 @@
 	name = "abandoned crate"
 	desc = "What could be inside?"
 	closet_appearance_type = /datum/decl/closet_appearance/crate/secure
-	var/list/code
-	var/list/lastattempt
+	var/list/code //: list(text|null)
+	var/list/lastattempt //: list(text)
 	var/attempts = 10 as num
 	var/codelen = 4 as num
 	locked = 1
 
 /// Its lock code: codelen distinct digits.
 
-/obj/structure/closet/crate/secure/loot/proc/roll_code(datum/roller/R)
-	var/list/digits = list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
+/obj/structure/closet/crate/secure/loot/proc/roll_code(datum/roller/R) as /list /*returns: list(null|text)*/
+	var/list/digits /*: list(text) */ = list("1", "2", "3", "4", "5", "6", "7", "8", "9", "0")
 	. = list()
 	for(var/i in 1 to codelen)
 		var/digit = R.choose(digits)
@@ -163,18 +163,18 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 		begins(MSG(loot_crate/locked_with_code)), asks(/datum/prompt/text, fields = list("question" = computed(PROC_REF(code_question)), "title" = "Deca-Code Lock", "max_len" = "codelen")), then(PROC_REF(code_entered)))
 	op("analyse", tool(TOOL_MULTITOOL), label("Analyse the lock"), when(LOCK_LOCKED), priority(OP_PRIORITY_PART + 5), wait(0), then(PROC_REF(code_analysed)))
 
-/obj/structure/closet/crate/secure/loot/proc/code_question(datum/act/A)
+/obj/structure/closet/crate/secure/loot/proc/code_question(datum/act/A) as text
 	return "Enter [codelen] digits. All digits must be unique."
 
 /// A guess was typed in: bad ones are left alone, a right one unlocks, a wrong one costs an attempt (the last one blows the crate up).
-/obj/structure/closet/crate/secure/loot/proc/code_entered(datum/act/op/A)
+/obj/structure/closet/crate/secure/loot/proc/code_entered(datum/act/op/A) as num
 	var/mob/user = A.actor
-	var/datum/prompt/R = A.answer
+	var/datum/request/R = A.answer
 	var/input = R?.value
 	if(input == null)
 		to_chat(user, span_notice("You leave the crate alone."))
 		return OP_OK
-	var/list/sanitised = list()
+	var/list/sanitised /*: list(num) */ = list()
 	var/sanitycheck = 1
 	for(var/i=1,i<=length(input),i++) //put the guess into a list
 		sanitised += text2num(copytext(input,i,i+1))
@@ -207,7 +207,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 	force_lock(FALSE)
 	return OP_OK
 
-/obj/structure/closet/crate/secure/loot/proc/check_input(input)
+/obj/structure/closet/crate/secure/loot/proc/check_input(input) as num
 	if(length(input) != codelen)
 		return 0
 
@@ -220,7 +220,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 			. = 0
 
 /// A multitool reads the lock.
-/obj/structure/closet/crate/secure/loot/proc/code_analysed(datum/act/op/A)
+/obj/structure/closet/crate/secure/loot/proc/code_analysed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("DECA-CODE LOCK ANALYSIS:"))
 	if(attempts == 1)
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 		var/bulls = 0
 		var/cows = 0
 
-		var/list/code_contents = code.Copy()
+		var/list/code_contents /*: list(null|text) */ = code.Copy()
 		for(var/i in 1 to codelen)
 			if(LAZYACCESS(lastattempt, i) == code[i])
 				++bulls
@@ -248,7 +248,7 @@ CAPABILITIES(/obj/structure/closet/crate/secure/loot)
 /obj/structure/closet/crate/secure/loot
 	tamper_proof = 2
 
-/obj/structure/closet/crate/secure/loot/proc/generate_loot()
+/obj/structure/closet/crate/secure/loot/proc/generate_loot() as null
 	var/lootvalue = 0
 	while(lootvalue <= 10) //if the initial generation gives you less than 10 points of stuff, add more stuff
 		//pick a thing to add to the crate - the format is "list(filepath, value) = weight,"

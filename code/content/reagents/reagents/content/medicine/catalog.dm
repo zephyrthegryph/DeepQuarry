@@ -41,7 +41,7 @@
 /datum/reagent/calciumcarbonate
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/calciumcarbonate/affect_blood(mob/living/carbon/M, alien, removed) // Why would you inject this.
+/datum/reagent/calciumcarbonate/affect_blood(mob/living/carbon/M, alien as num, removed as num) // Why would you inject this.
 	M.injure(INJURY_TOXIN, 3 * removed, source = src)
 
 /datum/reagent/kelotane
@@ -102,7 +102,7 @@
 /datum/reagent/hyronalin
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/hyronalin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/hyronalin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// B14: radiation purge is the TREAT_ANTIRADIATION tag (purge_radiation()).
 
 /datum/reagent/leporazine
@@ -121,7 +121,7 @@
 	coolant_modifier = 0.5 // Okay substitute coolant
 
 /// Overdosed, the regulation flips: the body is pushed further from normal (hot goes hotter, cold goes colder) on top of the poisoning.
-/datum/reagent/leporazine/overdose(mob/living/carbon/M, alien, removed)
+/datum/reagent/leporazine/overdose(mob/living/carbon/M, alien as num, removed as num)
 	..()
 	var/direction = M.body_temperature() >= BODYTEMP_NORMAL ? 1 : -1
 	var/moved = warm_body(M, direction * LEPORAZINE_OVERDOSE_KELVIN_PER_REM, removed)
@@ -182,7 +182,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_PROCESSED
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
-/datum/reagent/tercozolam/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/tercozolam/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.status_adjust(STAT_HALLUCINATING, -(6 * removed))
 
 
@@ -201,7 +201,7 @@
 	supply_conversion_value = REFINERYEXPORT_VALUE_RARE
 	industrial_use = REFINERYEXPORT_REASON_DRUG
 
-/datum/reagent/sleevingcure/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/sleevingcure/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	M.remove_body_effect_stack(/datum/body_effect/resleeving_sickness)
 	M.remove_body_effect_stack(/datum/body_effect/faux_resleeving_sickness)
 */

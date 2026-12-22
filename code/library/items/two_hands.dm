@@ -19,11 +19,11 @@ CAPABILITY_TYPE(two_hands, CAP_TWO_HANDS, /datum/capability/lib/two_hands, key =
 		op("lift", hand(), priority(OP_PRIORITY_PART), when_proc(CAP_PROC(empty_handed)), label("Pick up"), \
 			needs(req(CAP_PROC(has_hand)), req(CAP_PROC(other_hand_free))), passes()))
 
-/datum/capability/lib/two_hands/proc/empty_handed(datum/act/op/A)
+/datum/capability/lib/two_hands/proc/empty_handed(datum/act/op/A) as num
 	return isnull(A.held)
 
 /// The lifter has the hand to lift with.
-/datum/capability/lib/two_hands/proc/has_hand(datum/act/op/A)
+/datum/capability/lib/two_hands/proc/has_hand(datum/act/op/A) /*returns: path*/
 	var/mob/living/user = A.actor
 	if(ishuman(user))
 		var/mob/living/carbon/human/H = user
@@ -33,5 +33,5 @@ CAPABILITY_TYPE(two_hands, CAP_TWO_HANDS, /datum/capability/lib/two_hands, key =
 	return null
 
 /// The other hand is empty.
-/datum/capability/lib/two_hands/proc/other_hand_free(datum/act/op/A)
+/datum/capability/lib/two_hands/proc/other_hand_free(datum/act/op/A) /*returns: path*/
 	return (!A.actor.get_inactive_hand()) ? null : MSG(two_hands/other_hand)

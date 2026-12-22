@@ -35,7 +35,7 @@ DECLARE_REAGENTS(/obj/item/reagent_containers/food/snacks/sliceable/turkey, null
 	nutriment_desc = list("turkey" = 20)
 	bitesize = 5
 	trash = /obj/item/trash/turkeybones
-	var/static/list/extra_product = list(/obj/item/reagent_containers/food/snacks/turkeydrumstick = 2,
+	var/static/list/extra_product = list(/obj/item/reagent_containers/food/snacks/turkeydrumstick = 2, //: list(path = num)
 									/obj/item/trash/turkeybones = 1)
 
 CAPABILITIES(/obj/item/reagent_containers/food/snacks/sliceable/turkey)

@@ -20,7 +20,7 @@
 	use_power = USE_POWER_IDLE
 	power_rating = 7500	//This also doubles as a measure of how powerful the filter is, in Watts. 7500 W ~ 10 HP
 
-	var/temp = null // -- TLE
+	var/temp = null /* -- TLE */ //: text|null
 
 	var/set_flow_rate = ATMOS_DEFAULT_VOLUME_FILTER as num
 
@@ -39,7 +39,7 @@
 	var/frequency = ZERO_FREQ as num
 	var/datum/radio_frequency/radio_connection
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/set_frequency(new_frequency as num)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/set_frequency(new_frequency as num) as null
 	SSradio.remove_object(src, frequency)
 	frequency = new_frequency
 	if(frequency)
@@ -55,7 +55,7 @@
 	. += drawn_from(nameof(use_power))
 
 /// The gases the filter takes out of the input, by its setting.
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/filtered_gas_ids()
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/filtered_gas_ids() as /list /*returns: list(num|text)*/
 	switch(filter_type)
 		if(0) //removing hydrocarbons
 			return list(GAS_PHORON, "oxygen_agent_b")
@@ -69,6 +69,8 @@
 			return list(GAS_N2O)
 		if(5)//removing CH4
 			return list(GAS_CH4)
+	if(filter_type >= GAS_ID_COUNT && gas_key_for_index(filter_type))
+		return list(filter_type)
 	return list()
 
 /// A filter is a Rust budget group (rust_set_budget_leg()): a filtered leg (port 1 to port 2) and a clean leg (port 1 to port 3).
@@ -81,16 +83,14 @@
 		rust_unregister_device_n("filtered")
 		rust_unregister_device_n("clean")
 		return
-	var/mask = 0
-	for(var/gas_id in filtered_gas_ids())
-		mask |= (1 << GAS_IDX(gas_id))
+	var/mask = gas_filter_mask(filtered_gas_ids())
 	var/available_power = material_pump_power(power_rating) // ALLOW(derived_reads): fixed by the material
 	var/efficiency = ATMOS_FILTER_EFFICIENCY * (material_pump_efficiency() / 0.8)
 	rust_set_budget_leg("filtered", 1, 2, RUST_FLOW_FILTER, mask, RUST_ROLE_OUTPUT, 0, set_flow_rate, available_power, efficiency)
 	rust_set_budget_leg("clean", 1, 3, RUST_FLOW_FILTER, 0, RUST_ROLE_CLEAN, 0, set_flow_rate, available_power, efficiency)
 
 /// A step's result: the moles the group moved and the power it drew, billed.
-/obj/machinery/atmospherics/trinary/atmos_filter/rust_device_stepped(moles as num, power_w as num, target_reached)
+/obj/machinery/atmospherics/trinary/atmos_filter/rust_device_stepped(moles as num, power_w as num, target_reached as num)
 	set_last_power_draw(power_w)
 	if(power_w > 0)
 		use_power(power_w)
@@ -98,7 +98,7 @@
 	set_last_flow_rate(before > 0 ? (moles / before) * air1.return_volume() : 0)
 
 /// A port bound: its region exists in Rust, so the legs can be registered once the last one is.
-/obj/machinery/atmospherics/trinary/atmos_filter/rust_bind_pipe_port(index, datum/pipe_network/new_network, datum/gas_mixture/network_air)
+/obj/machinery/atmospherics/trinary/atmos_filter/rust_bind_pipe_port(index as num, datum/pipe_network/new_network, datum/gas_mixture/network_air)
 	. = ..()
 	if(index == 3)
 		rust_device_dirty()
@@ -119,7 +119,7 @@
 		.[key] = part[key]
 
 /// The computed part of the window's data.
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_data_part_atmos_filter(datum/act/eval/A)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_data_part_atmos_filter(datum/act/eval/A) as /list /*returns: list(text = json)*/
 	var/list/data = list()
 
 	data["max_rate"] = air1.return_volume()
@@ -134,6 +134,9 @@
 	data["filter_types"] += list(list("name" = GASNAME_N2O, "f_type" = 4, "selected" = filter_type == 4))
 	data["filter_types"] += list(list("name" = GASNAME_CH4, "f_type" = 5, "selected" = filter_type == 5))
 
+	for(var/key in GLOB.gas_data.custom_keys)
+		var/index = GAS_IDX(key)
+		data["filter_types"] += list(list("name" = GLOB.gas_data.name[key], "f_type" = index, "selected" = filter_type == index))
 	return data
 
 CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
@@ -146,7 +149,7 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 	op("rate", ui_act("rate", arg("rate")), then(PROC_REF(ui_act_rate)))
 	op("filter", ui_act("filter", arg("filterset", num())), then(PROC_REF(ui_act_filter)))
 
-/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_power(datum/act/op/A)
+/obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_power(datum/act/op/A) as num
 	toggle_power()
 	return OP_OK
 
@@ -161,7 +164,8 @@ CAPABILITIES(/obj/machinery/atmospherics/trinary/atmos_filter)
 
 /obj/machinery/atmospherics/trinary/atmos_filter/proc/ui_act_filter(datum/act/op/A, filterset as num) as num
 	. = TRUE
-	set_filter_type(filterset)
+	if((filterset >= -1 && filterset <= 5) || (filterset >= GAS_ID_COUNT && gas_key_for_index(filterset)))
+		set_filter_type(filterset)
 
 //
 // Mirrored Orientation - Flips the output dir to opposite side from normal.

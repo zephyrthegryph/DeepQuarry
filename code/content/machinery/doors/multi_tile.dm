@@ -6,7 +6,7 @@
 	close_sound_powered = 'sound/machines/door/WideClose.ogg'
 	update_adjacent_tiles = FALSE
 
-/obj/machinery/door/airlock/multi_tile/proc/configure_multitile_bounds()
+/obj/machinery/door/airlock/multi_tile/proc/configure_multitile_bounds() as null
 	SetBounds()
 	apply_opacity_to_my_turfs(opacity)
 
@@ -14,12 +14,12 @@
 	. = ..()
 	apply_opacity_to_my_turfs(opacity)
 
-/obj/machinery/door/airlock/multi_tile/proc/apply_opacity_to_my_turfs(new_opacity)
+/obj/machinery/door/airlock/multi_tile/proc/apply_opacity_to_my_turfs(new_opacity as num) as null
 	for(var/turf/T in locs)
 		T.set_opacity(new_opacity)
 	update_nearby_tiles()
 
-/obj/machinery/door/airlock/multi_tile/proc/SetBounds()
+/obj/machinery/door/airlock/multi_tile/proc/SetBounds() as null
 	if(dir in list(EAST, WEST))
 		bound_width = width * world.icon_size
 		bound_height = world.icon_size

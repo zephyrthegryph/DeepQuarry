@@ -58,7 +58,7 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 #define ASTAR_NODE_COST 6
 #define ASTAR_NODE_NEW(pos, prev, score, weight, depth, cost) list(pos, prev, score, weight, depth, cost)
 
-/proc/cmp_astar_node(list/A, list/B)
+/proc/cmp_astar_node(list/A /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num, num) */, list/B /*: tuple(/turf, nested(/turf|num|null)|null, num, num, num, num) */) as num
 	return A[ASTAR_NODE_SCORE] - B[ASTAR_NODE_SCORE]
 
 #define ASTAR_HEURISTIC_CALL(TURF) default_pathfinding_heuristic(TURF, goal)
@@ -129,6 +129,10 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 
 /datum/pathfinding/astar/search()
 	var/turf/start = search_start()
+	// On a level of a live exterior route the search runs on the route's canonical grid (search_seams()); everywhere else, and always while no
+	// route is live, the search below is unchanged.
+	if(length(GLOB.exterior_route_levels) && start && exterior_route_on(start.z))
+		return search_seams()
 	ASSERT(isturf(start) && isturf(search_goal()) && start.z == search_goal().z)
 	if(start == search_goal())
 		return list()
@@ -153,7 +157,7 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 	// make queue
 	var/datum/priority_queue/open = new /datum/priority_queue(/proc/cmp_astar_node)
 	// add initial node
-	var/list/initial_node = ASTAR_NODE_NEW(start, null, ASTAR_HEURISTIC_CALL(start), 0, 0, 0)
+	var/list/initial_node /*: list(/turf|null|num) */ = ASTAR_NODE_NEW(start, null, ASTAR_HEURISTIC_CALL(start), 0, 0, 0)
 	open.enqueue(initial_node)
 	node_by_turf[start] = initial_node
 
@@ -229,6 +233,94 @@ GLOBAL_VAR_INIT(astar_visualization_persist, 3 SECONDS)
 	#ifdef ASTAR_DEBUGGING
 	astar_wipe_colors_after(turfs_got_colored, GLOB.astar_visualization_persist + debug_t)
 	#endif
+
+/**
+ * The A* on a live exterior route's canonical grid (doc/rewrite/proposals/continuous_space.md step 4): the same search, order and weights as
+ * search(), with the neighbour of a cell its canonical step (exterior_get_step(): across a page seam, the cell on the other level), the estimate
+ * and the reach the canonical distance (exterior_dist()) and a step across a seam judged by exterior_pathfinding_adjacency(). Inside one grid
+ * every one of those is the builtin's answer, so a path that never comes near a seam is search()'s path. The start and the goal are on one route
+ * deck (the path system refuses any other pair of levels).
+ */
+/datum/pathfinding/astar/proc/search_seams() as /list /*returns: list(/turf)*/
+	var/turf/start = search_start()
+	var/turf/goal = search_goal()
+	if(!isturf(start) || !isturf(goal))
+		return null
+	if(start.z != goal.z && !exterior_frame_pair(start, goal))
+		return null
+	if(start == goal)
+		return list()
+	var/list/delta /*: list(num) */ = start.z == goal.z ? null : exterior_frame_delta(start, goal)
+	if((delta ? abs(delta[1]) + abs(delta[2]) : get_manhattan_dist(start, goal)) > max_path_length)
+		return null
+	var/max_depth = src.max_path_length
+	var/target_distance = src.target_distance
+	var/atom/movable/actor = search_actor()
+	var/list/node_by_turf = list()
+	var/datum/priority_queue/open = new /datum/priority_queue(/proc/cmp_astar_node)
+	var/list/initial_node /*: list(/turf|null|num) */ = ASTAR_NODE_NEW(start, null, exterior_dist(start, goal), 0, 0, 0)
+	open.enqueue(initial_node)
+	node_by_turf[start] = initial_node
+	var/crossings = 0
+	while(length(open.array))
+		var/list/top = open.dequeue()
+		var/turf/current = top[ASTAR_NODE_POS]
+		CHECK_TICK
+		var/apart = exterior_dist(current, goal)
+		if(apart <= target_distance && (target_distance != 1 || !require_adjacency_when_going_adjacent || (current.z == goal.z ? current.TurfAdjacency(goal) : current.Adjacent(goal))))
+			var/list/path_built = list()
+			while(top)
+				path_built += top[ASTAR_NODE_POS]
+				top = top[ASTAR_NODE_PREV]
+			var/head = 1
+			var/tail = length(path_built)
+			while(head < tail)
+				path_built.Swap(head++, tail--)
+			if(start.z != goal.z || crossings)
+				log_mapping("exterior A*: z[start.z] [start.x],[start.y] -> z[goal.z] [goal.x],[goal.y]: [length(path_built)] step(s), [length(node_by_turf)] node(s), [crossings] seam crossing(s) considered")
+			return path_built
+		if(top[ASTAR_NODE_DEPTH] + apart > max_depth)
+			continue
+		for(var/dir in GLOB.cardinal)
+			var/turf/considering = exterior_get_step(current, dir)
+			if(isnull(considering))
+				continue
+			if(considering.z != current.z)
+				crossings++
+			if(!exterior_pathfinding_adjacency(current, considering, dir, actor, src))
+				continue
+			var/considering_cost = top[ASTAR_NODE_COST] + considering.path_weight
+			var/considering_score = exterior_dist(considering, goal) * ASTAR_HEURISTIC_WEIGHT + considering_cost
+			var/list/considering_node = node_by_turf[considering]
+			if(isnull(considering_node))
+				considering_node = ASTAR_NODE_NEW(considering, top, considering_score, considering_cost, top[ASTAR_NODE_DEPTH] + 1, considering_cost)
+				open.enqueue(considering_node)
+				node_by_turf[considering] = considering_node
+			else if(considering_node[ASTAR_NODE_COST] > considering_cost)
+				considering_node[ASTAR_NODE_COST] = considering_cost
+				considering_node[ASTAR_NODE_DEPTH] = top[ASTAR_NODE_DEPTH] + 1
+				considering_node[ASTAR_NODE_PREV] = top
+		if(length(open.array) > ASTAR_SANE_NODE_LIMIT)
+			CRASH("exterior A* hit node limit: z[start.z] [start.x],[start.y] -> z[goal.z] [goal.x],[goal.y]")
+	return null
+
+/// default_pathfinding_adjacency() for one cardinal canonical step `dir` from A to B: the builtin's check when both are on one level; across a
+/// page seam the same density, danger, exit and entry checks with the canonical direction (get_dir() has none between two levels).
+/proc/exterior_pathfinding_adjacency(turf/A, turf/B, dir as num, atom/movable/actor, datum/pathfinding/search) as num
+	if(A.z == B.z)
+		return default_pathfinding_adjacency(A, B, actor, search)
+	if(B.density)
+		return FALSE
+	if((B.turf_path_danger & search.turf_path_danger_ignore) != B.turf_path_danger)
+		return FALSE
+	var/rdir = turn(dir, 180)
+	for(var/atom/movable/AM as anything in contents_of(A))
+		if(!AM.can_pathfinding_exit(actor, dir, search))
+			return FALSE
+	for(var/atom/movable/AM as anything in B)
+		if(!AM.can_pathfinding_enter(actor, rdir, search))
+			return FALSE
+	return TRUE
 
 #undef ASTAR_HELL_DEFINE
 #undef ASTAR_HEURISTIC_CALL

@@ -13,12 +13,12 @@
 	/// TRUE when the call returned; FALSE when it runtimed.
 	var/ok = TRUE as num
 	/// What the call returned.
-	var/value
+	var/value //: json|path|/datum|/client|/file|list(/turf)|null
 	/// The runtime's message ("name (file:line)") when it did not return.
 	var/error as text|null
 
 /// Calls `proc_ref` (a PROC_REF on the caller, or a GLOBAL_PROC_REF) with the remaining arguments and returns a /datum/result.
-/proc/safe_call(proc_ref, ...) as /datum/result
+/proc/safe_call(proc_ref /*: /proc|text */, ...) as /datum/result
 	PROC_SLOT(proc_ref)
 	var/datum/result/R = new
 	var/list/call_args = args.Copy(2)
@@ -42,7 +42,7 @@
 	return R
 
 /// safe_call() of a proc of `target` named at run time (a step name a prompt carries): through the guard (call_named_list()).
-/proc/safe_call_named(datum/target, name, ...)
+/proc/safe_call_named(datum/target, name as text, ...) as /datum/result
 	RETURN_TYPE(/datum/result)
 	var/datum/result/R = new
 	var/list/call_args = args.Copy(3)
@@ -55,7 +55,7 @@
 	return R
 
 /// The parsed value of JSON `text`, or null when it is malformed (or empty).
-/proc/try_parse_json(text)
+/proc/try_parse_json(text as text) /*returns: json*/
 	if(!istext(text) || !length(text))
 		return null
 	try

@@ -114,28 +114,28 @@ CAPABILITIES(/obj/item/stamp/chameleon)
 		then(PROC_REF(interaction_self)))
 
 /// Stamp metadata is immutable; enumerating choices must not construct temporary items.
-/obj/item/stamp/chameleon/proc/stamp_choice_types()
+/obj/item/stamp/chameleon/proc/stamp_choice_types() as /list /*returns: list(text = path /obj/item/stamp)*/
 	var/list/stamps = list()
 	for(var/stamp_type in typesof(/obj/item/stamp) - src.type)
-		var/obj/item/stamp/S = stamp_type
+		var/obj/item/stamp/S /*: path /obj/item/stamp */ = stamp_type
 		stamps[capitalize(initial(S.name))] = stamp_type
 	return stamps
 
 /// Old attack_self.
 /// The names the disguise question lists (EXIT first: picking it changes nothing).
-/obj/item/stamp/chameleon/proc/stamp_choice_names(datum/act/op/A)
+/obj/item/stamp/chameleon/proc/stamp_choice_names(datum/act/op/A) as /list /*returns: list(text)*/
 	. = list("EXIT")
 	for(var/name in sortList(stamp_choice_types()))
 		. += name
 
-/obj/item/stamp/chameleon/proc/interaction_self(datum/act/op/A)
+/obj/item/stamp/chameleon/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/list/stamps = stamp_choice_types()
 	var/input_stamp = A.step_value("k124")
 
 	if(user && (src?.loc == user)) // Er, how necessary is this in attack_self?
 
-		var/obj/item/stamp/chosen_stamp = stamps[capitalize(input_stamp)]
+		var/obj/item/stamp/chosen_stamp /*: path /obj/item/stamp */ = stamps[capitalize(input_stamp)]
 
 		if(chosen_stamp)
 			name = initial(chosen_stamp.name)

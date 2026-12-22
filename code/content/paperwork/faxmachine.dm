@@ -1,16 +1,16 @@
 #define FAX_DEPARTMENT_EMPTY "No input found. Please hang up and try your call again."
 #define FAX_PANEL_CLOSED "the service panel is closed"
 
-GLOBAL_LIST_INIT(admin_departments, list("[using_map.boss_name]", "Solar Central Government", "Central Command Job Boards", "Supply"))
-GLOBAL_LIST_EMPTY(alldepartments)
+GLOBAL_LIST_INIT(admin_departments, list("[using_map.boss_name]", "Solar Central Government", "Central Command Job Boards", "Supply")) //: list(text)
+GLOBAL_LIST_EMPTY(alldepartments) //: list(text)
 
 // The links in the admin message point at these copies, so the cache keeps them (bounded by admin_fax_keep()).
-GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
+GLOBAL_LIST_EMPTY(adminfaxes) /* cache for faxes that have been sent to admins */ //: list(/obj/item)
 /// The newest faxes the cache keeps: an older copy is deleted, so the cache is not a leak that grows with every fax of the round.
 #define ADMIN_FAX_KEEP 500
 
 /// Files a copy of a fax sent to the admins; the oldest copies past ADMIN_FAX_KEEP are deleted.
-/proc/admin_fax_keep(obj/item/rcvdcopy)
+/proc/admin_fax_keep(obj/item/rcvdcopy) as null
 	rel_add(GLOB, nameof(GLOB.adminfaxes), rcvdcopy)
 	while(length(GLOB.adminfaxes) > ADMIN_FAX_KEEP)
 		var/obj/item/oldest = GLOB.adminfaxes[1]
@@ -30,39 +30,39 @@ GLOBAL_LIST_EMPTY(adminfaxes)	//cache for faxes that have been sent to admins
 	use_power = USE_POWER_IDLE
 
 	var/obj/item/card/id/scan = null
-	var/authenticated = null
-	var/rank = null
+	var/authenticated = null as text|null
+	var/rank = null as text|null
 
 	var/sendcooldown = 0 as num // to avoid spamming fax messages
 	var/department = "Unknown" as text // our department
-	var/destination = null // the department we're sending to
+	var/destination = null /* the department we're sending to */ //: text|null
 	var/talon = 0 as num // So that the talon can access their own crew roles for the request
 
 REGISTRY_MEMBERSHIP(/obj/machinery/photocopier/faxmachine, REGISTRY_FAXES)
 
-/obj/machinery/photocopier/faxmachine/proc/register_department(datum/act/timer/A)
+/obj/machinery/photocopier/faxmachine/proc/register_department(datum/act/timer/A) as null
 	if(!destination) set_destination("[using_map.boss_name]")
 	if( !(("[department]" in GLOB.alldepartments) || ("[department]" in GLOB.admin_departments)) )
-		GLOB.alldepartments |= department
+		LAZYOR(GLOB.alldepartments, department)
 
 /// Requirement: answers null to allow or a reason.
-/obj/machinery/photocopier/faxmachine/proc/no_id_inserted_holds(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/no_id_inserted_holds(datum/act/op/A) /*returns: path*/
 	var/answer = no_id_inserted(A.actor, src, A.held)
 	return (!istext(answer) && !!answer) ? null : /datum/msg/req_failed
 
 MSG_DEF_SELF(faxmachine/no_scan, "there is no ID card to remove")
 
-/obj/machinery/photocopier/faxmachine/proc/interaction_open_ui_impl(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/interaction_open_ui_impl(datum/act/op/A) as num
 	tgui_interact(A.actor)
 	return OP_OK
 
 /// A silicon's touch logs it in under its own name and opens the window (borgs use fax machines: the Unity and Clerical modules).
-/obj/machinery/photocopier/faxmachine/proc/silicon_open_ui(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/silicon_open_ui(datum/act/op/A) as num
 	set_authenticated(A.actor.name)
 	tgui_interact(A.actor)
 	return OP_OK
 
-/obj/machinery/photocopier/faxmachine/proc/interaction_remove_card(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/interaction_remove_card(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	if(!isturf(L.loc) || L.restrained())
 		return TRUE
@@ -77,11 +77,11 @@ MSG_DEF_SELF(faxmachine/no_scan, "there is no ID card to remove")
 MSG_DEF_SELF(fax/relays_recalibrating, "The global automated relays are still recalibrating. Try again later or relay your request in written form for processing.")
 
 /// The staff request is open: the global relays are not recalibrating after the last request.
-/obj/machinery/photocopier/faxmachine/proc/role_request_ready(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/role_request_ready(datum/act/op/A) /*returns: path*/
 	return read_once(SSjob.role_request_cooling_down()) ? MSG(fax/relays_recalibrating) : null
 
 /// The jobs a fax may request (the talon's offmap crew on its own fax).
-/obj/machinery/photocopier/faxmachine/proc/requestable_jobs(datum/act/A)
+/obj/machinery/photocopier/faxmachine/proc/requestable_jobs(datum/act/A) as /list /*returns: list(text)*/
 	. = list()
 	for(var/datum/department/dept as anything in SSjob.get_all_department_datums())
 		if(!src.talon)
@@ -98,24 +98,24 @@ MSG_DEF_SELF(fax/relays_recalibrating, "The global automated relays are still re
 					. |= job
 
 /// Each later question opens only while the request is still going: the first was answered "Yes" and a job was picked.
-/obj/machinery/photocopier/faxmachine/proc/request_confirmed(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/request_confirmed(datum/act/op/A) as num
 	return A.step_value("confirm") == "Yes"
 
-/obj/machinery/photocopier/faxmachine/proc/request_role_picked(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/request_role_picked(datum/act/op/A) as num|text
 	return A.step_value("confirm") == "Yes" && A.step_value("role")
 
 /// The reasons the picked job may be requested for.
-/obj/machinery/photocopier/faxmachine/proc/request_reasons(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/request_reasons(datum/act/op/A) as /list /*returns: list(text)*/
 	var/datum/job/job_to_request = SSjob.get_job(A.step_value("role"))
 	. = list("Unspecified", "General duties", "Emergency situation")
 	if(job_to_request)
 		. += TYPE_TABLE_GET(job_to_request, get_request_reasons)
 
-/obj/machinery/photocopier/faxmachine/proc/request_final_question(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/request_final_question(datum/act/op/A) as text
 	return "You are about to request [A.step_value("role")]. Are you sure?"
 
 /// The staff request form, after its four answers: the request pings the job's department.
-/obj/machinery/photocopier/faxmachine/proc/role_request_sent(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/role_request_sent(datum/act/op/A) as num
 	var/mob/living/L = A.actor
 	SStgui.update_uis(src)
 	if(!istype(L) || !isturf(L.loc) || L.stat || L.restrained())
@@ -210,7 +210,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	data["copyItem"] = copyitem ? copyitem.name : null
 	data["cooldown"] = sendcooldown
 	data["destination"] = destination
-	var/list/computed = ui_data_obj_machinery_photocopier_faxmachine(A.actor, null, null)
+	var/list/computed /*: list(text = list(text)|null|num|text) */ = ui_data_obj_machinery_photocopier_faxmachine(A.actor, null, null)
 	for(var/key in computed)
 		data[key] = computed[key]
 	return data
@@ -219,15 +219,15 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/choice/fax_role_request/normalize(given)
+/datum/prompt/choice/fax_role_request/normalize(given as text)
 	return istext(given) ? given : null
 
-/datum/prompt/choice/fax_role_request/refusal(given)
+/datum/prompt/choice/fax_role_request/refusal(given as text)
 	return null
 
 /// The computed part of the window data (ui_data()).
-/obj/machinery/photocopier/faxmachine/proc/ui_data_obj_machinery_photocopier_faxmachine(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/machinery/photocopier/faxmachine/proc/ui_data_obj_machinery_photocopier_faxmachine(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(text)|null|num|text)*/
+	var/list/data /*: list(text = list(text)|null|num|text) */ = list()
 	data["scan"] = scan ? scan.name : null
 	data["isAI"] = !!ui_viewer_fact(user, "ai")
 	data["isRobot"] = !!ui_viewer_fact(user, "robot")
@@ -237,7 +237,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 
 	return data
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_scan(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_scan(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(scan)
 		scan.forceMove(loc)
@@ -250,13 +250,13 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 			move_into(src, nameof(src.scan), I, user)
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_login(datum/act/op/A, login_type)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_login(datum/act/op/A, login_type as num) as num
 	var/mob/user = A.actor
 	log_in_as(user, login_type)
 	return TRUE
 
 /// Logs the fax in under the card in it, or under a silicon's own identity (the login names who the operator is).
-/obj/machinery/photocopier/faxmachine/proc/log_in_as(mob/user, login_type)
+/obj/machinery/photocopier/faxmachine/proc/log_in_as(mob/user, login_type as num) as null
 	if(login_type == LOGIN_TYPE_NORMAL && istype(scan))
 		if(check_access(scan))
 			set_authenticated(scan.registered_name)
@@ -265,7 +265,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		set_authenticated(user.name)
 		set_rank(user.records_login_rank())
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_logout(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_logout(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(scan)
 		scan.forceMove(loc)
@@ -278,7 +278,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /obj/machinery/photocopier/faxmachine/ui_act_remove(datum/act/op/A)
 	var/mob/user = A.actor
 	if(copyitem)
-		if(get_dist(user, src) >= 2)
+		if(exterior_dist(user, src) >= 2)
 			to_chat(user, "\The [copyitem] is too far away for you to remove it.")
 			return
 		copyitem.forceMove(loc)
@@ -286,25 +286,25 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		rel_take(src, nameof(copyitem))
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/fax_logged_in(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/fax_logged_in(datum/act/op/A) as num
 	return !!authenticated
 
-/obj/machinery/photocopier/faxmachine/proc/can_title(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/can_title(datum/act/op/A) /*returns: text|/obj/item*/
 	return authenticated && copyitem
 
-/obj/machinery/photocopier/faxmachine/proc/paper_title_default(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/paper_title_default(datum/act/op/A) as text
 	return copyitem?.name
 
-/obj/machinery/photocopier/faxmachine/proc/department_choices(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/department_choices(datum/act/op/A) as /list /*returns: list(text)*/
 	return GLOB.alldepartments + GLOB.admin_departments
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_rename(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_rename(datum/act/op/A) as num
 	if(!can_title(A))
 		return
 	apply_paper_title(A.step_value("title"))
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/apply_paper_title(new_name)
+/obj/machinery/photocopier/faxmachine/proc/apply_paper_title(new_name) as num
 	if(!authenticated)
 		return
 	if(copyitem)
@@ -315,7 +315,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		copyitem.name = new_name
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_send(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_send(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!authenticated)
 		return
@@ -338,13 +338,13 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 			after(src, sendcooldown, PROC_REF(cooldown_over))
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/ui_act_dept(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/ui_act_dept(datum/act/op/A) as num
 	if(!authenticated)
 		return
 	apply_department_answer(A.step_value("department"))
 	return TRUE
 
-/obj/machinery/photocopier/faxmachine/proc/apply_department_answer(selected_department)
+/obj/machinery/photocopier/faxmachine/proc/apply_department_answer(selected_department) as num
 	if(!authenticated)
 		return
 	var/lastdestination = destination
@@ -357,7 +357,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /// send action with the same params), else returns null/false.
 /// Extracted to its own procedure for easier logic handling with paper bundles.
 /// Sending this fax to an admin department, under its default title (or a bundle under its first page's): the send asks to rename it.
-/obj/machinery/photocopier/faxmachine/proc/default_title_to_admins(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/default_title_to_admins(datum/act/op/A) as num
 	if(!authenticated || !copyitem || !(destination in GLOB.admin_departments))
 		return FALSE
 	if(istype(copyitem, /obj/item/paper_bundle))
@@ -369,7 +369,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		return TRUE
 	return read_once(copyitem.name) == initial(copyitem.name)
 
-/obj/machinery/photocopier/faxmachine/proc/default_title_question(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/default_title_question(datum/act/op/A) as text
 	var/question_text = "Your fax is set to its default name. It's advisable to rename it to something self-explanatory to"
 	if(istype(copyitem, /obj/item/paper_bundle) && copyitem.name != initial(copyitem.name))
 		question_text = "Your fax is set to use the title of its first or second page. It's advisable to rename it to something \
@@ -377,19 +377,19 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	return "[question_text] improve response time from staff when sending to discord. Renaming it changes its preview in staff chat."
 
 /// The send asks for the new title after "Change Title".
-/obj/machinery/photocopier/faxmachine/proc/changing_title(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/changing_title(datum/act/op/A) as num
 	return A.step_value("default_title") == "Change Title"
 
-/obj/machinery/photocopier/faxmachine/proc/no_id_inserted(mob/actor, atom/target, obj/item/held)
+/obj/machinery/photocopier/faxmachine/proc/no_id_inserted(mob/actor, atom/target, obj/item/held) as num
 	return !scan
 
-/obj/machinery/photocopier/faxmachine/proc/interaction_insert_id(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/interaction_insert_id(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	move_into(src, nameof(src.scan), held, user)
 	return OP_OK
 
-/obj/machinery/photocopier/faxmachine/proc/interaction_insert_toner_impl(datum/act/op/A)
+/obj/machinery/photocopier/faxmachine/proc/interaction_insert_toner_impl(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/held = A.held
 	if(toner <= 10) //allow replacing when low toner is affecting the print darkness
@@ -408,8 +408,8 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	return OP_OK
 
 /// The multitool's answer: the fax's department (an empty answer changes nothing).
-/obj/machinery/photocopier/faxmachine/proc/fax_department_id_answered(datum/act/op/A)
-	var/input = A.answer?.value
+/obj/machinery/photocopier/faxmachine/proc/fax_department_id_answered(datum/act/op/A) as num
+	var/input = text_or_null(A.answer?.value)
 	if(!input)
 		to_chat(A.actor, FAX_DEPARTMENT_EMPTY)
 		SStgui.update_uis(src)
@@ -418,13 +418,13 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/obj/machinery/photocopier/faxmachine/proc/apply_department_id(input)
+/obj/machinery/photocopier/faxmachine/proc/apply_department_id(input as text) as num
 	set_department(input)
 	if(!(("[department]" in GLOB.alldepartments) || ("[department]" in GLOB.admin_departments)) && department != "Unknown")
-		GLOB.alldepartments |= department
+		LAZYOR(GLOB.alldepartments, department)
 	return ITEM_INTERACT_SUCCESS
 
-/obj/machinery/photocopier/faxmachine/proc/sendfax(destination, mob/living/sender)
+/obj/machinery/photocopier/faxmachine/proc/sendfax(destination as text, mob/living/sender) as num
 	if(!operable())
 		return
 
@@ -447,7 +447,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		visible_message("[src] beeps, \"Error transmitting message.\"")
 	return success
 
-/obj/machinery/photocopier/faxmachine/proc/receivefax(obj/item/incoming)
+/obj/machinery/photocopier/faxmachine/proc/receivefax(obj/item/incoming) as num
 	if(!operable())
 		return 0
 
@@ -464,7 +464,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	after(src, 2 SECONDS, PROC_REF(print_received), with = list(incoming))
 	return 1
 
-/obj/machinery/photocopier/faxmachine/proc/print_received(obj/item/incoming)
+/obj/machinery/photocopier/faxmachine/proc/print_received(obj/item/incoming) as null
 	if (istype(incoming, /obj/item/paper))
 		copy(incoming)
 	else if (istype(incoming, /obj/item/photo))
@@ -473,7 +473,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		bundlecopy(incoming)
 	use_power(power_of(src).active)
 
-/obj/machinery/photocopier/faxmachine/proc/send_admin_fax(mob/sender, destination)
+/obj/machinery/photocopier/faxmachine/proc/send_admin_fax(mob/sender, destination as text) as null
 	if(!operable())
 		return
 
@@ -512,7 +512,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	after(src, 5 SECONDS, TYPE_PROC_REF(/atom, visible_message), with = list("[src] beeps, \"Message transmitted successfully.\""))
 
 // Turns objects into just text.
-/obj/machinery/photocopier/faxmachine/proc/make_summary(obj/item/sent)
+/obj/machinery/photocopier/faxmachine/proc/make_summary(obj/item/sent) as text
 	if(istype(sent, /obj/item/paper))
 		var/obj/item/paper/P = sent
 		return P.info
@@ -527,7 +527,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 				. += "PAGE [i] - [P.name]<br>"
 				. += P.info
 
-/obj/machinery/photocopier/faxmachine/proc/message_admins(mob/sender, faxname, obj/item/sent, reply_type, font_colour="#006100")
+/obj/machinery/photocopier/faxmachine/proc/message_admins(mob/sender, faxname /*: text */, obj/item/sent, reply_type /*: text */, font_colour /*: text */="#006100") as null
 	var/msg = "<font color='[font_colour]'>[faxname]: </font>[get_options_bar(sender, 2,1,1)]"
 	msg += "(<a href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];FaxReply=[REF(sender)];originfax=[REF(src)];replyorigin=[reply_type]'>REPLY</a>)"
 	msg = span_bold(msg) + ": "
@@ -571,7 +571,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
  * If the fax is a paper_bundle, do so recursively for each page.
  * returns a random unique faxid.
  */
-/obj/machinery/photocopier/faxmachine/proc/export_fax(fax)
+/obj/machinery/photocopier/faxmachine/proc/export_fax(fax /*: /obj|/obj/item */) as text
 	var faxid = "[num2text(world.realtime,12)]_[rand(10000)]"
 	if (istype(fax, /obj/item/paper))
 		var/obj/item/paper/P = fax
@@ -597,7 +597,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 		file("[CONFIG_GET(string/fax_export_dir)]/fax_[faxid].html") << text
 	return faxid
 
-/proc/get_role_request_channel()
+/proc/get_role_request_channel() /*returns: num|list(text)*/
 	var/channel_tag
 	if(CONFIG_GET(string/role_request_channel_tag))
 		channel_tag = CONFIG_GET(string/role_request_channel_tag)
@@ -609,14 +609,14 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 				return list(channel)
 	return 0
 
-/proc/role_request_discord_message(message)
+/proc/role_request_discord_message(message as text) as null
 	if(!message)
 		return
 	var/datum/tgs_chat_channel/channel = get_role_request_channel()
 	if(channel)
 		world.TgsChatBroadcast(message,channel)
 
-/proc/get_fax_channel()
+/proc/get_fax_channel() /*returns: num|list(text)*/
 	var/channel_tag
 	if(CONFIG_GET(string/fax_channel_tag))
 		channel_tag = CONFIG_GET(string/fax_channel_tag)
@@ -628,14 +628,14 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 				return list(channel)
 	return 0
 
-/proc/fax_discord_message(message)
+/proc/fax_discord_message(message as text) as null
 	if(!message)
 		return
 	var/datum/tgs_chat_channel/channel = get_fax_channel()
 	if(channel)
 		world.TgsChatBroadcast(message,channel)
 
-/proc/get_discord_role_id_from_department(department)
+/proc/get_discord_role_id_from_department(department as text) /*returns: json|path*/
 	switch(department)
 		if("Command")
 			if(CONFIG_GET(string/role_request_id_command))
@@ -678,7 +678,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /**
  * Transmit a notification of an admin fax to the admin Discord channel.
  */
-/obj/machinery/photocopier/faxmachine/proc/message_chat_admins(mob/sender, faxname, obj/item/sent, faxid, font_colour="#006100")
+/obj/machinery/photocopier/faxmachine/proc/message_chat_admins(mob/sender, faxname /*: text */, obj/item/sent, faxid /*: text */, font_colour /*: text */="#006100") as null
 	var/faxmsg
 	if(faxid && fexists("[CONFIG_GET(string/fax_export_dir)]/fax_[faxid].html"))
 		faxmsg = file2text("[CONFIG_GET(string/fax_export_dir)]/fax_[faxid].html")
@@ -691,7 +691,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 /**
  * Transmit a notification of a job request to the role-request Discord channel.
  */
-/obj/machinery/photocopier/faxmachine/proc/message_chat_rolerequest(font_colour="#006100", role_to_ping, reason, jobname)
+/obj/machinery/photocopier/faxmachine/proc/message_chat_rolerequest(font_colour /*: text */="#006100", role_to_ping /*: text */, reason, jobname) as null
 	var/roleid = get_discord_role_id_from_department(role_to_ping)
 
 	if(roleid)
@@ -699,7 +699,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	else
 		role_request_discord_message("An automated request for crew has been made.\nJob: [jobname]\nReason: [reason]")
 
-/obj/machinery/photocopier/faxmachine/proc/cooldown_over()
+/obj/machinery/photocopier/faxmachine/proc/cooldown_over() as null
 	set_sendcooldown(0)
 
 
@@ -710,7 +710,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	name_text = TRUE
 	timeout = 0
 
-/datum/prompt/text/fax_paper_title/normalize(given)
+/datum/prompt/text/fax_paper_title/normalize(given as text)
 	return istext(given) ? strip_name_tokens(given) : null
 
 /datum/prompt/choice/fax_department
@@ -725,7 +725,7 @@ CAPABILITIES(/obj/machinery/photocopier/faxmachine)
 	timeout = 0
 	recheck_on_open = TRUE
 
-/datum/prompt/text/fax_department_id/normalize(given)
+/datum/prompt/text/fax_department_id/normalize(given as text)
 	return istext(given) ? given : null
 
 /datum/prompt/text/fax_department_id/recheck_extra()

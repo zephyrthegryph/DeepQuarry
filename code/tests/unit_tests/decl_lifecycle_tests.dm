@@ -22,7 +22,7 @@ GLOBAL_LIST_EMPTY(decl_test_log)
 /obj/item/fixture_decl_part/better
 	name = "better declared part"
 
-/datum/decl_binder/decl_test/bind_list(list/atoms)
+/datum/decl_binder/decl_test/bind_list(list/atoms /*: list(/atom) */)
 	GLOB.decl_test_log += "bind:[length(atoms)]"
 	return ..()
 
@@ -68,12 +68,12 @@ DECLARE_REGISTRY(/obj/item/fixture_decl_probe, REGISTRY_DECL_TEST)
 DECLARE_BIND(/obj/item/fixture_decl_probe, /datum/decl_binder/decl_test)
 DESTROY_EFFECTS(/obj/item/fixture_decl_probe, new /datum/destroy_effects_data(drop_contents = TRUE, debris = list(/obj/item/fixture_decl_part/better = 2)))
 
-/obj/item/fixture_decl_probe/Initialize(mapload)
+/obj/item/fixture_decl_probe/Initialize(mapload as num)
 	. = ..()
 	saw_reagents_in_initialize = reagents?.total_volume
 	saw_part_in_initialize = istype(part)
 
-/obj/item/fixture_decl_probe/proc/timer_done(datum/act/A)
+/obj/item/fixture_decl_probe/proc/timer_done(datum/act/A) as null
 	timer_fired = TRUE
 
 /// Adds to the parent's reagents (the old ..() chain added too) and tints.
@@ -88,7 +88,7 @@ CAPABILITIES(/obj/item/fixture_decl_probe/dry)
 
 /// How many of A's overlays show icon state `state` (add_overlay() re-adds priority overlays, so
 /// the raw length is no measure).
-/proc/decl_overlay_count(atom/A, state)
+/proc/decl_overlay_count(atom/A, state as text) as num
 	. = 0
 	for(var/image/overlay as anything in A.overlays)
 		if(overlay.icon_state == state)

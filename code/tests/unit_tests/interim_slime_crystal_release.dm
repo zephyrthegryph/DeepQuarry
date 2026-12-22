@@ -59,7 +59,7 @@
 	TEST_ASSERT(!QDELETED(pen), "Teleport must preserve the original unrelated pen")
 	TEST_ASSERT_EQUAL(pen.loc, T, "Teleport must preserve the unrelated pen floor")
 
-/datum/unit_test/interim_slime_crystal_release/proc/exercise_crystal(obj/item/slime_crystal/source, mob/living/carbon/human/actor, mob/living/carbon/human/target)
+/datum/unit_test/interim_slime_crystal_release/proc/exercise_crystal(obj/item/slime_crystal/source, mob/living/carbon/human/actor, mob/living/carbon/human/target) as null
 	if(self_case)
 		perform_op(actor, source, "self", source)
 	else if(hit_case)

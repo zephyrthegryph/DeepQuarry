@@ -6,7 +6,7 @@
 
 /// Browses files under the root one folder at a time and calls `on_chosen` on this client as
 /// (path) with the file picked. Nothing waits: each pick asks the next question.
-/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS, on_chosen, max_iterations=10 as num, list/valid_extensions=list("txt","log","htm", "html", "gz", "json"))
+/client/proc/browse_files(root_type=BROWSE_ROOT_ALL_LOGS as num, on_chosen as text, max_iterations=10 as num, list/valid_extensions /*: list(text) */ = list("txt","log","htm", "html", "gz", "json")) as null
 	PROC_SLOT(on_chosen)
 	// wow why was this ever a parameter
 	var/root = "data/logs/"
@@ -17,7 +17,7 @@
 			root = GLOB.log_directory
 	browse_files_ask(list("root" = root, "path" = root, "left" = max_iterations, "extensions" = valid_extensions), on_chosen)
 
-/client/proc/browse_files_ask(list/state, on_chosen)
+/client/proc/browse_files_ask(list/state /*: record(root = text, path = text, left = num, extensions = list(text)) */, on_chosen as text) as null
 	PROC_SLOT(on_chosen)
 	if(state["left"] <= 0)
 		return
@@ -39,10 +39,10 @@
 	title = "Download"
 	question = "Choose a file to access:"
 	timeout = 0
-	var/list/state
-	var/on_chosen
+	var/list/state //: record(root = text, path = text, left = num, extensions = list(text))
+	var/on_chosen as text|null
 
-/datum/prompt/choice/browse_files/proc/set_on_chosen(on_chosen)
+/datum/prompt/choice/browse_files/proc/set_on_chosen(on_chosen as text) as null
 	PROC_SLOT(on_chosen)
 	src.on_chosen = on_chosen
 	tracked_changed(src, nameof(on_chosen))
@@ -51,11 +51,11 @@
 /datum/prompt/yes_no/browse_files_folder
 	title = "Confirmation"
 	timeout = 0
-	var/list/state
+	var/list/state //: record(root = text, path = text, left = num, extensions = list(text))
 	/// The walk's browse_files() on_chosen, for going back to the folder (a proc-ref slot field: set_on_chosen() fills it).
-	var/on_chosen
+	var/on_chosen as text|null
 
-/datum/prompt/yes_no/browse_files_folder/proc/set_on_chosen(on_chosen)
+/datum/prompt/yes_no/browse_files_folder/proc/set_on_chosen(on_chosen as text) as null
 	PROC_SLOT(on_chosen)
 	src.on_chosen = on_chosen
 	tracked_changed(src, nameof(on_chosen))
@@ -65,7 +65,7 @@
 	var/count = length(flist(state["path"]))
 	question = "Are you SURE you want to download all the files in this folder? (This will open [count] prompt[count == 1 ? "" : "s"])"
 
-/client/proc/browse_files_chosen(datum/act/request/A)
+/client/proc/browse_files_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/choice/browse_files/ask = A.answer
@@ -102,7 +102,7 @@
 		return
 	PLANNED_CALL(src, ask.on_chosen)(path)
 
-/client/proc/browse_files_folder_confirmed(datum/act/request/A)
+/client/proc/browse_files_folder_confirmed(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/yes_no/browse_files_folder/ask = A.answer
@@ -138,13 +138,13 @@
  * If extensions_filter is provided then only files that end in that extension are given back.
  * If extensions_filter is a list, any file that matches at least one entry is given back.
  */
-/proc/pathwalk(path, extensions_filter)
+/proc/pathwalk(path as text, extensions_filter /*: text|list(text)|null */) as /list /*returns: list(text)*/
 	var/list/jobs = list(path)
-	var/list/filenames = list()
+	var/list/filenames /*: list(text) */ = list()
 
 	while(jobs.len)
 		var/current_dir = pop(jobs)
-		var/list/new_filenames = flist(current_dir)
+		var/list/new_filenames /*: list(text) */ = flist(current_dir)
 		for(var/new_filename in new_filenames)
 			// if filename ends in / it is a directory, append to currdir
 			if(findtext(new_filename, "/", -1))
@@ -163,7 +163,7 @@
 				filenames += "[current_dir][new_filename]"
 	return filenames
 
-/proc/pathflatten(path)
+/proc/pathflatten(path as text) as text
 	return replacetext(path, "/", "_")
 
 /**
@@ -177,10 +177,10 @@
  *
  * If you use SANITIZE_FILENAME to sanitize a file path things will break.
  */
-/proc/sanitize_filepath(path)
+/proc/sanitize_filepath(path as text) as text
 	. = ""
 	var/delimiter = "/" //Very much intentionally hardcoded
-	var/list/all_nodes = splittext(path, delimiter)
+	var/list/all_nodes /*: list(text) */ = splittext(path, delimiter)
 	for(var/node in all_nodes)
 		if(.)
 			. += delimiter // Add the delimiter before each successive node.

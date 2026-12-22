@@ -68,7 +68,7 @@ CAPABILITIES(/obj/item/gun/energy/ionrifle/pistol)
 		. += "It has [emitter ? emitter : "no micro laser"] installed."
 
 /// Its own screwdriver work, ahead of the gun's DNA lock removal.
-/obj/item/gun/energy/floragun/proc/screwdriver_worked(datum/act/op/A)
+/obj/item/gun/energy/floragun/proc/screwdriver_worked(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(emitter)
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/item/gun/energy/ionrifle/pistol)
 		else
 			to_chat(user, span_notice("[src] already has a laser."))
 
-/obj/item/gun/energy/floragun/afterattack(obj/target, mob/user, adjacent_flag)
+/obj/item/gun/energy/floragun/afterattack(obj/target, mob/user, adjacent_flag as num)
 	//allow shooting into adjacent hydrotrays regardless of intent
 	if(!emitter)
 		to_chat(user, span_notice("The [src] has no laser! "))
@@ -112,17 +112,18 @@ CAPABILITIES(/obj/item/gun/energy/floragun)
 	owns_one(nameof(emitter), starts = /obj/item/stock_parts/micro_laser, on_destroy = ON_DESTROY_CONTAINED)
 
 /// Old Select Gene verb.
-/obj/item/gun/energy/floragun/proc/floragun_verb_select_gene_k108_choices(datum/act/op/A)
+/obj/item/gun/energy/floragun/proc/floragun_verb_select_gene_k108_choices(datum/act/op/A) as /list /*returns: list(text = /datum/decl/plantgene)*/
 	return plants_plant_gene_datums()
 
-/obj/item/gun/energy/floragun/proc/floragun_verb_select_gene(datum/act/op/A)
+/obj/item/gun/energy/floragun/proc/floragun_verb_select_gene(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/genemask = A.step_value("k108")
 
 	if(!genemask)
 		return
 
-	gene_static = plants_plant_gene_datums()[genemask]
+	var/datum/decl/plantgene/selected_gene = plants_plant_gene_datums()[genemask]
+	gene_static = selected_gene
 
 	to_chat(user, span_info("You set the [src]'s targeted genetic area to [genemask]."))
 
@@ -267,7 +268,7 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 		list(mode_name="ten shot burst", burst = 10, burst_accuracy = list(75,75,75,75,75,75,75,75,75,75), dispersion = list(2,2,2,2,2,2,2,2,2,2)),
 		)
 
-/obj/item/gun/energy/maghowitzer/get_mechanics_info(list/additional_information)
+/obj/item/gun/energy/maghowitzer/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This weapon requires a wind-up period: aiming creates a beam to the target turf, and it fires at that location when the timer completes.") + additional_information)
 
 /obj/item/gun/energy/maghowitzer
@@ -289,9 +290,9 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 
 	var/power_cycle = FALSE as num
 
-/obj/item/gun/energy/maghowitzer/proc/pick_random_target(turf/T)
+/obj/item/gun/energy/maghowitzer/proc/pick_random_target(turf/T) /*returns: /mob/living|num*/
 	var/foundmob = FALSE
-	var/foundmobs = list()
+	var/list/foundmobs = list()
 	for(var/mob/living/L in turf_contents_of_type(T, /mob/living))
 		foundmob = TRUE
 		foundmobs += L
@@ -300,7 +301,7 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 		return return_target
 	return FALSE
 
-/obj/item/gun/energy/maghowitzer/attack(mob/living/A, mob/living/user, target_zone, attack_modifier)
+/obj/item/gun/energy/maghowitzer/attack(mob/living/A, mob/living/user, target_zone as text, attack_modifier as num)
 	if(charged_shot)
 		return ..()
 	if(power_cycle)
@@ -317,7 +318,7 @@ CAPABILITIES(/obj/item/gun/energy/staff/focus)
 	else
 		..(A, user, target_zone, attack_modifier) //If it can't fire, just bash with no delay.
 
-/obj/item/gun/energy/maghowitzer/afterattack(atom/A, mob/living/user, adjacent, params)
+/obj/item/gun/energy/maghowitzer/afterattack(atom/A, mob/living/user, adjacent as num, params as text)
 	if(charged_shot)
 		return ..()
 	if(power_cycle)
@@ -344,15 +345,15 @@ CAPABILITIES(/obj/item/gun/energy/maghowitzer)
 	op("howitzer_charge", ai(), takes("aim", "target_turf", "melee", "arg3", "arg4", "beam", "click_empty"), wait(3 SECONDS), on_interrupt(PROC_REF(howitzer_aborted)), then(PROC_REF(howitzer_charged)))
 
 /// The three-second charge-up before the shot; the click's arguments ride along for the shot that follows.
-/obj/item/gun/energy/maghowitzer/proc/howitzer_charge(mob/living/user, atom/A, turf/target_turf, melee, arg3, arg4, datum/beam/beam, click_empty)
+/obj/item/gun/energy/maghowitzer/proc/howitzer_charge(mob/living/user, atom/A, turf/target_turf, melee as num, arg3 as text, arg4 as num, datum/beam/beam, click_empty as num) as null
 	var/datum/op_result/charging = perform_op(user, src, "howitzer_charge", null, ORIGIN_SYSTEM, AUTH_PHYSICAL, with = list("aim" = A, "target_turf" = target_turf, "melee" = melee, "arg3" = arg3, "arg4" = arg4, "beam" = beam, "click_empty" = click_empty))
 	if(charging.outcome == ACT_REFUSED)
 		if(beam && !QDELETED(beam))
 			spent(beam)
 		power_cycle = FALSE
 
-/obj/item/gun/energy/maghowitzer/proc/howitzer_aborted(datum/act/op/A)
-	var/mob/living/user = A.actor
+/obj/item/gun/energy/maghowitzer/proc/howitzer_aborted(datum/act/op/A) as null
+	var/mob/user = A.actor
 	var/datum/beam = A.arg("beam")
 	if(beam && !QDELETED(beam))
 		spent(beam)
@@ -361,7 +362,7 @@ CAPABILITIES(/obj/item/gun/energy/maghowitzer)
 	power_cycle = FALSE
 
 /// Charged: attack() or afterattack() again, past the charge-up.
-/obj/item/gun/energy/maghowitzer/proc/howitzer_charged(datum/act/op/A)
+/obj/item/gun/energy/maghowitzer/proc/howitzer_charged(datum/act/op/A) as null
 	var/atom/target = A.arg("aim")
 	var/mob/living/user = A.actor
 	var/turf/target_turf = A.arg("target_turf")
@@ -429,7 +430,7 @@ CAPABILITIES(/obj/item/gun/energy/medigun)
 	charge_cost = 2400 //yes, this bad boy empties an entire weapon cell in one shot. What of it?
 	var/spinning_up = FALSE as num
 
-/obj/item/gun/energy/bfgtaser/Fire(atom/target, mob/living/user, clickparams, pointblank=0, reflex=0, stance = I_HURT)
+/obj/item/gun/energy/bfgtaser/Fire(atom/target, mob/living/user, clickparams as text, pointblank=0 as num, reflex=0 as num, stance = I_HURT as text)
 	if(spun)
 		return ..()
 	if(spinning_up)
@@ -447,11 +448,11 @@ CAPABILITIES(/obj/item/gun/energy/medigun)
 
 /obj/item/gun/energy/bfgtaser/var/spun = FALSE as num
 
-/obj/item/gun/energy/bfgtaser/proc/spin_ended(datum/act/op/A)
+/obj/item/gun/energy/bfgtaser/proc/spin_ended(datum/act/op/A) as null
 	spinning_up = FALSE
 
 /// Charged: Fire() again, past the spin-up.
-/obj/item/gun/energy/bfgtaser/proc/spun_up(datum/act/op/A)
+/obj/item/gun/energy/bfgtaser/proc/spun_up(datum/act/op/A) as null
 	var/atom/target = A.arg("aim")
 	var/mob/living/user = A.actor
 	spinning_up = FALSE
@@ -484,7 +485,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser)
 	configure(item_sounds(hit = SFX_WEAPONS_ZAPBANG))
 
 /obj/item/projectile/bullet/BFGtaser/projectile_step()
-	var/list/victims = list()
+	var/list/victims /*: list(/mob/living) */ = list()
 	for(var/mob/living/M in living_mobs(world.view))
 		if(M != firer)
 			victims += M
@@ -495,7 +496,7 @@ CAPABILITIES(/obj/item/projectile/bullet/BFGtaser)
 	..()
 
 /obj/item/projectile/bullet/BFGtaser/on_hit()
-	var/list/victims = list()
+	var/list/victims /*: list(/mob/living) */ = list()
 	for(var/mob/living/M in living_mobs(world.view))
 		if(M != firer)
 			victims += M
@@ -577,7 +578,7 @@ CAPABILITIES(/obj/item/projectile/energy/plasmastun/slow)
 CAPABILITIES(/obj/item/projectile/bullet/magnetic/supercannon)
 	configure(item_combat(armor_penetration = 100))
 
-/obj/item/projectile/bullet/magnetic/supercannon/on_hit(atom/target, blocked = 0, def_zone = null)
+/obj/item/projectile/bullet/magnetic/supercannon/on_hit(atom/target, blocked = 0 as num, def_zone = null as text)
 	if(istype(target,/turf/simulated/wall) || istype(target,/mob/living))
 		target.visible_message(span_danger("The [src] burns a perfect hole through \the [target] with a blinding flash!"))
 		play_sfx(target, SFX_EFFECTS_TELEPORT)

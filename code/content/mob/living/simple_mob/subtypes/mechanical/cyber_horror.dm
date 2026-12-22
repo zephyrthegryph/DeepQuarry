@@ -82,7 +82,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/plasma_cyber_horror)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/mechanical/cyber_horror/plasma_cyber_horror/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/mechanical/cyber_horror/plasma_cyber_horror/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel nanites digging into your skin!"))
 		L.reagents.add_reagent(poison_type, poison_per_bite)
@@ -130,7 +130,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror)
 	threaten_sound = 'sound/mob/robots/cyber_horror_changeling.ogg'
 
 // Multiplies damage if the victim is stunned in some form, including a successful leap.
-/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(isliving(A))
 		var/mob/living/L = A
 		if(L.incapacitated(INCAPACITATION_DISABLED))
@@ -138,7 +138,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror)
 	return ..()
 
 // The actual leaping attack.
-/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/do_special_attack(atom/A, stance as num|text)
 	ai_busy_begin()
 	// Telegraph, since getting stunned suddenly feels bad.
 	do_windup_animation(A, leap_warmup)
@@ -146,7 +146,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror)
 	after(src, leap_warmup, PROC_REF(do_special_attack_1), with = list(A), keeps_dead = TRUE)
 
 
-/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/proc/do_special_attack_1(atom/A)
+/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/proc/do_special_attack_1(atom/A) as null
 
 	// Do the actual leap.
 	// Lets us pass over everything.
@@ -157,7 +157,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror)
 	// For the throw to complete. It won't hold up the AI SSticker due to waitfor being false.
 	after(src, 0.5 SECONDS, PROC_REF(do_special_attack_2), with = list(A))
 
-/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/proc/do_special_attack_2(atom/A)
+/mob/living/simple_mob/mechanical/cyber_horror/ling_cyber_horror/proc/do_special_attack_2(atom/A) as num
 
 	// Revert special passage ability.
 	if(status_flags & LEAPING)
@@ -237,7 +237,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 	clear_alpha_source(SRC_ALPHA_CREATURE_CLOAK, animate_time = 1 SECOND)
 	assign_cloaked(src, FALSE)
 
-/mob/living/simple_mob/mechanical/cyber_horror/tajaran/proc/can_cloak()
+/mob/living/simple_mob/mechanical/cyber_horror/tajaran/proc/can_cloak() as num
 	if(stat)
 		return FALSE
 	if(!COOLDOWN_FINISHED(src, uncloak_cooldown))
@@ -255,7 +255,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/vox)
 	if(!get_cloaked(src) && src.can_cloak())
 		src.cloak()
 
-/mob/living/simple_mob/mechanical/cyber_horror/tajaran/apply_bonus_melee_damage(atom/A, damage_amount)
+/mob/living/simple_mob/mechanical/cyber_horror/tajaran/apply_bonus_melee_damage(atom/A, damage_amount as num)
 	if(get_cloaked(src))
 		return damage_amount + cloaked_bonus_damage
 	return ..()
@@ -274,7 +274,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/tajaran)
 	configure(living_rules(say_list_type = /datum/say_list/cyber_horror/tajaran))
 	on_notice(/datum/notice/hit/projectile, then(PROC_REF(hit_breaks_cloak)))
 
-/mob/living/simple_mob/mechanical/cyber_horror/tajaran/hit_with_weapon(obj/item/O, mob/living/user, effective_force, hit_zone)
+/mob/living/simple_mob/mechanical/cyber_horror/tajaran/hit_with_weapon(obj/item/O, mob/living/user, effective_force as num, hit_zone as text)
 	. = ..()
 	break_cloak()
 
@@ -364,7 +364,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/cyber_horror/cat_cyber_horror)
 				inject_poison(L, target_zone)
 
 // Does actual poison injection, after all checks passed.
-/mob/living/simple_mob/mechanical/cyber_horror/cat_cyber_horror/proc/inject_poison(mob/living/L, target_zone)
+/mob/living/simple_mob/mechanical/cyber_horror/cat_cyber_horror/proc/inject_poison(mob/living/L, target_zone as text) as null
 	if(prob(poison_chance))
 		to_chat(L, span_warning("You feel an uncomfortable prick!"))
 		L.reagents.add_reagent(poison_type, poison_per_bite)

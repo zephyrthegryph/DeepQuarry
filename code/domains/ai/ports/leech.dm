@@ -47,7 +47,7 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 // not already standing in water.) Drives both the home-retarget and the flee.
 // ---------------------------------------------------------------------------
 
-/proc/leech_wants_water(mob/living/simple_mob/animal/sif/leech/SL)
+/proc/leech_wants_water(mob/living/simple_mob/animal/sif/leech/SL) as num
 	if(!istype(SL) || SL.host)
 		return FALSE
 	return !istype(get_turf(SL), /turf/simulated/floor/water)
@@ -76,8 +76,8 @@ TYPE_TABLE(/mob/living/simple_mob/animal/sif/leech, get_ai_behaviors, list( \
 	// generic return_home behavior keeps anchoring us there afterward.
 	var/turf/best = null
 	var/best_dist = INFINITY
-	for(var/turf/simulated/floor/water/W in view(SL, 10))
-		var/d = get_dist(SL, W)
+	for(var/turf/simulated/floor/water/W in exterior_seen(10, SL))
+		var/d = exterior_dist(SL, W)
 		if(d < best_dist)
 			best_dist = d
 			best = W

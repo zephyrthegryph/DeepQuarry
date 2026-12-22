@@ -34,6 +34,6 @@
 	after(H, 0.1 SECONDS, TYPE_PROC_REF(/mob/living/carbon/human, species_death_crumble))
 
 /// A species death that leaves only ash.
-/mob/living/carbon/human/proc/species_death_crumble()
+/mob/living/carbon/human/proc/species_death_crumble() as null
 	new /obj/effect/decal/cleanable/ash(loc)
 	dissolved(src)

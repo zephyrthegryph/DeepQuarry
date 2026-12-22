@@ -11,6 +11,6 @@
 
 	after(src, 15 SECONDS, PROC_REF(logout_wake_ai)) //15 seconds to get back into the mob before it goes wild
 
-/mob/living/proc/logout_wake_ai()
+/mob/living/proc/logout_wake_ai() as null
 	if(!client && ai_brain)
 		ai_brain.go_wake()

@@ -44,7 +44,7 @@
 	extended_desc = "This speaker can only be heard by the one wearing the earpiece."
 	inputs = list("displayed data" = IC_PINTYPE_STRING)
 	activators = list("load data" = IC_PINTYPE_PULSE_IN)
-	var/speaker_output = null
+	var/speaker_output = null //: json|path|/datum|/icon|/file|null
 
 /obj/item/integrated_circuit/built_in/earpiece_speaker/disconnect_all()
 	..()

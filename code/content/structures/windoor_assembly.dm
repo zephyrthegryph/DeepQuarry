@@ -18,7 +18,7 @@
 	w_class = ITEMSIZE_NORMAL
 
 	var/obj/item/airlock_electronics/electronics = null // may hold an /obj/item/circuitboard/broken (see board_whole)
-	var/created_name = null
+	var/created_name = null as text|null
 
 	//Vars to help with the icon's name
 	var/facing = "l" as text	//Does the windoor open to the left or right?
@@ -30,11 +30,11 @@
 	icon_state = "l_secure_windoor_assembly01"
 
 /// The facing and whether a player built it (its constructor params).
-/obj/structure/windoor_assembly/var/start_dir = NORTH
+/obj/structure/windoor_assembly/var/start_dir = NORTH as num|null
 /obj/structure/windoor_assembly/var/constructed = FALSE as num
 
 /// Setup: an assembly faces a cardinal way and starts loose when built.
-/obj/structure/windoor_assembly/proc/face_start_dir()
+/obj/structure/windoor_assembly/proc/face_start_dir() as null
 	if(constructed)
 		set_anchored(FALSE)
 	switch(start_dir)
@@ -43,7 +43,7 @@
 		else //If the user is facing northeast. northwest, southeast, southwest or north, default to north
 			set_dir(NORTH)
 
-/obj/structure/windoor_assembly/proc/prepare_assembly_controls()
+/obj/structure/windoor_assembly/proc/prepare_assembly_controls() as null
 	update_state()
 
 	update_nearby_tiles(need_rebuild=1)
@@ -105,48 +105,48 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	param(nameof(start_dir), pos = 1)
 	param(nameof(constructed), pos = 2)
 
-/obj/structure/windoor_assembly/proc/renamed(datum/act/op/A)
-	var/datum/prompt/R = A.answer
+/obj/structure/windoor_assembly/proc/renamed(datum/act/op/A) as num
+	var/datum/request/R = A.answer
 	if(!isnull(R?.value))
 		set_created_name(sanitizeSafe(R.value, MAX_NAME_LEN))
 		update_state()
 	return OP_OK
 
 /// Drones and engineering borgs next to it rename it.
-/obj/structure/windoor_assembly/proc/robot_may_rename(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/robot_may_rename(datum/act/op/A) /*returns: path*/
 	var/mob/living/silicon/robot/user = A.actor
 	return (istype(user) && user.module?.names_assemblies) ? null : MSG(req_failed)
 
-/obj/structure/windoor_assembly/proc/secured_down(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/secured_down(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You've secured the windoor assembly!"))
 	set_anchored(TRUE)
 	update_state()
 	return OP_OK
 
-/obj/structure/windoor_assembly/proc/unsecured(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/unsecured(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You've unsecured the windoor assembly!"))
 	set_anchored(FALSE)
 	update_state()
 	return OP_OK
 
-/obj/structure/windoor_assembly/proc/wired_up(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/wired_up(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You wire the windoor!"))
 	update_state()
 	return OP_OK
 
-/obj/structure/windoor_assembly/proc/unwired(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/unwired(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You cut the windoor wires.!"))
 	new /obj/item/stack/cable_coil(get_turf(A.actor), 1)
 	update_state()
 	return OP_OK
 
-/obj/structure/windoor_assembly/proc/board_seated(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/board_seated(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You've installed the airlock electronics!"))
 	move_into(src, nameof(electronics), A.held, A.actor)
 	update_state()
 	return OP_OK
 
-/obj/structure/windoor_assembly/proc/board_taken(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/board_taken(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You've removed the airlock electronics!"))
 	if(electronics)
 		var/obj/item/airlock_electronics/ae = electronics
@@ -156,11 +156,11 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	return OP_OK
 
 /// The electronics in it are not a burnt out board.
-/obj/structure/windoor_assembly/proc/board_whole(datum/act/A)
+/obj/structure/windoor_assembly/proc/board_whole(datum/act/A) /*returns: path*/
 	return variant_is(electronics, VARIANT(/obj/item/circuitboard/broken)) ? /datum/msg/windoor_assembly/broken_board : null
 
 /// A loose bare frame comes apart into its glass.
-/obj/structure/windoor_assembly/proc/disassembled(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/disassembled(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You disassembled the windoor assembly!"))
 	if(secure)
 		new /obj/item/stack/material/glass/reinforced(get_turf(src), 2)
@@ -170,7 +170,7 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	return OP_OK
 
 /// The crowbar pries the windoor into the frame: the door takes the assembly's place, open, and closes at once.
-/obj/structure/windoor_assembly/proc/finish_windoor(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/finish_windoor(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You finish the windoor!"))
 	SStgui.close_uis(src)
 	set_density(TRUE) //Shouldn't matter but just incase
@@ -195,11 +195,11 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	return OP_OK
 
 /// How far the assembly is built, as the number its picture is made from: 01 loose or bolted down, 02 wired or beyond.
-/obj/structure/windoor_assembly/proc/sprite_state()
+/obj/structure/windoor_assembly/proc/sprite_state() as text
 	return (built(src, STAGE_WINDOOR_ASSEMBLY_WIRED) || built(src, STAGE_WINDOOR_ASSEMBLY_BOARDED)) ? "02" : "01"
 
 /// The name follows the step: anchored, wired, near finished.
-/obj/structure/windoor_assembly/proc/update_state()
+/obj/structure/windoor_assembly/proc/update_state() as null
 	name = ""
 	if(built(src, STAGE_WINDOOR_ASSEMBLY_BOARDED))
 		name = "near finished "
@@ -215,12 +215,12 @@ CAPABILITIES(/obj/structure/windoor_assembly)
 	look.state("[facing]_[secure]windoor_assembly[sprite_state()]")
 
 /// Turning a wired assembly changes which sides block air.
-/obj/structure/windoor_assembly/proc/dir_changed_tiles(datum/act/notice/A)
+/obj/structure/windoor_assembly/proc/dir_changed_tiles(datum/act/notice/A) as null
 	if(sprite_state() == "02")
 		update_nearby_tiles(need_rebuild=1)
 
 /// Flips the windoor assembly: whether the door opens to the left or the right.
-/obj/structure/windoor_assembly/proc/flipped(datum/act/op/A)
+/obj/structure/windoor_assembly/proc/flipped(datum/act/op/A) as num
 	if(facing == "l")
 		to_chat(A.actor, "The windoor will now slide to the right.")
 		set_facing("r")

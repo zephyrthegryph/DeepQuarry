@@ -16,7 +16,7 @@
 	look.overlay("stamper_proc", when = stamper_running)
 	look.overlay("stamper_but", when = stamper_running)
 
-/obj/structure/prop/machine/stamper/change_state(state)
+/obj/structure/prop/machine/stamper/change_state(state /*: text */)
 	. = ..()
 	switch(state)
 		if("off")

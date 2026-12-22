@@ -17,7 +17,7 @@
 	if((. = ..()))
 		mode = 1
 
-/datum/nifsoft/medichines_org/deactivate(force = FALSE)
+/datum/nifsoft/medichines_org/deactivate(force = FALSE as num)
 	if((. = ..()))
 		set_a_drain(initial(a_drain))
 		mode = initial(mode)
@@ -96,7 +96,7 @@
 	if((. = ..()))
 		mode = 1
 
-/datum/nifsoft/medichines_syn/deactivate(force = FALSE)
+/datum/nifsoft/medichines_syn/deactivate(force = FALSE as num)
 	if((. = ..()))
 		mode = 0
 
@@ -170,7 +170,7 @@
 	if((. = ..()))
 		nif().notify("Now taking air from reserves.")
 
-/datum/nifsoft/spare_breath/deactivate(force = FALSE)
+/datum/nifsoft/spare_breath/deactivate(force = FALSE as num)
 	if((. = ..()))
 		nif().notify("Now taking air from environment and refilling reserves.")
 
@@ -221,7 +221,7 @@
 		deactivate()
 		return TRUE
 
-/datum/nifsoft/mindbackup/deactivate(force = FALSE)
+/datum/nifsoft/mindbackup/deactivate(force = FALSE as num)
 	if((. = ..()))
 		return TRUE
 

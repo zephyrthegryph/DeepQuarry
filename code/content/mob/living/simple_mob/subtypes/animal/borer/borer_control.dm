@@ -1,24 +1,24 @@
 /**
  * Assume control of a borer's host, putting the borer's client in control, and putting the other into a dominated brain.
  */
-/mob/living/simple_mob/animal/borer/proc/bond_brain_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/bond_brain_ready(datum/act/op/A) /*returns: text|path*/
 	var/mob/living/carbon/human/host = src?.borer_host()
 	var/refusal = power_in_host_refusal() || power_docile_refusal()
 	if(refusal)
 		return refusal
 	return host.stat == DEAD ? span_warning("Your host is in no condition to do that.") : null
 
-/mob/living/simple_mob/animal/borer/proc/bond_brain()
+/mob/living/simple_mob/animal/borer/proc/bond_brain() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 
 	to_chat(src, span_alien("You begin delicately adjusting your connection to the host brain..."))
 	after(src, 10 SECONDS + (host.injury_load(INJURY_CATEGORY_NEURAL) * (0.5 SECONDS)), PROC_REF(finish_bond_brain))
 
-/mob/living/simple_mob/animal/borer/proc/bond_brain_op(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/bond_brain_op(datum/act/op/A) as null
 	bond_brain()
 
 // This entire section is awful and a relic of ancient times. It needs to be replaced
-/mob/living/simple_mob/animal/borer/proc/finish_bond_brain()
+/mob/living/simple_mob/animal/borer/proc/finish_bond_brain() as null
 	PRIVATE_PROC(TRUE)
 	RETURN_TYPE(null)
 	var/mob/living/carbon/human/host = src?.borer_host()
@@ -74,14 +74,14 @@
 /**
  * Releases manual control of the borer from a mind-dominated host. Returning control to the original mind.
  */
-/mob/living/simple_mob/animal/borer/proc/release_host_ready(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/release_host_ready(datum/act/op/A) as text
 	if(!src?.borer_host())
 		return span_warning("You are not inside a host body.")
 	if(stat)
 		return span_warning("You cannot leave your host in your current state.")
 	return power_docile_refusal()
 
-/mob/living/simple_mob/animal/borer/proc/release_host()
+/mob/living/simple_mob/animal/borer/proc/release_host() as null
 	var/mob/living/carbon/human/host = src?.borer_host()
 
 	to_chat(src, span_alien("You begin disconnecting from [host]'s synapses and prodding at their internal ear canal."))
@@ -90,10 +90,10 @@
 
 	after(src, 10 SECONDS, PROC_REF(finish_release_host))
 
-/mob/living/simple_mob/animal/borer/proc/release_host_op(datum/act/op/A)
+/mob/living/simple_mob/animal/borer/proc/release_host_op(datum/act/op/A) as null
 	release_host()
 
-/mob/living/simple_mob/animal/borer/proc/finish_release_host()
+/mob/living/simple_mob/animal/borer/proc/finish_release_host() as null
 	PRIVATE_PROC(TRUE)
 	var/mob/living/carbon/human/host = src?.borer_host()
 

@@ -137,7 +137,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/ttk, balance_ttk_results, list("hits_
 	cleanup()
 
 /// Spawns target `target_id` wearing its kit, or null if the kit wouldn't go on.
-/datum/balance_scenario/ttk/proc/make_target(target_id)
+/datum/balance_scenario/ttk/proc/make_target(target_id) as /mob/living
 	var/list/spec = TYPE_TABLE_GET(src, balance_ttk_targets)[target_id]
 	var/mob/living/L = spawn_thing(spec[1])
 	for(var/i in 2 to length(spec))
@@ -149,7 +149,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/ttk, balance_ttk_results, list("hits_
 			return null
 	return L
 
-/datum/balance_scenario/ttk/proc/trial(weapon_id, target_id, target_ok)
+/datum/balance_scenario/ttk/proc/trial(weapon_id, target_id, target_ok) as null
 	var/list/spec = TYPE_TABLE_GET(src, balance_ttk_weapons)[weapon_id]
 	begin_trial()
 	var/obj/item/weapon = spawn_thing(spec[2])
@@ -254,7 +254,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/bleedout, balance_bleedout_results, l
 			CHECK_TICK
 	cleanup()
 
-/datum/balance_scenario/bleedout/proc/trial(wound_id, treatment)
+/datum/balance_scenario/bleedout/proc/trial(wound_id, treatment) as null
 	var/list/spec = TYPE_TABLE_GET(src, balance_bleedout_wounds)[wound_id]
 	begin_trial()
 	var/prefix = "bleedout.[wound_id].[treatment]"
@@ -324,7 +324,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/hypoxia, balance_hypoxia_results, lis
 			CHECK_TICK
 	cleanup()
 
-/datum/balance_scenario/hypoxia/proc/trial(cause, intervention)
+/datum/balance_scenario/hypoxia/proc/trial(cause, intervention) as null
 	begin_trial()
 	var/prefix = "hypoxia.[cause].[intervention]"
 	var/mob/living/carbon/human/H = spawn_thing(/mob/living/carbon/human)
@@ -427,7 +427,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/treatment, balance_treatment_results,
 	cleanup()
 
 /// Gives `H` condition `condition`.
-/datum/balance_scenario/treatment/proc/inflict(mob/living/carbon/human/H, condition)
+/datum/balance_scenario/treatment/proc/inflict(mob/living/carbon/human/H, condition) as null
 	switch(condition)
 		if("trauma_40")
 			H.injure(INJURY_BLUNT, 40, BP_TORSO)
@@ -445,7 +445,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/treatment, balance_treatment_results,
 			H.injure(INJURY_PAIN, 60)
 
 /// How much of `condition` `H` still has.
-/datum/balance_scenario/treatment/proc/measure(mob/living/carbon/human/H, condition)
+/datum/balance_scenario/treatment/proc/measure(mob/living/carbon/human/H, condition) as num
 	if(QDELETED(H))
 		return 0
 	switch(condition)
@@ -467,7 +467,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/treatment, balance_treatment_results,
 			return H.current_pain()
 	return 0
 
-/datum/balance_scenario/treatment/proc/trial(condition, treatment, list/dose)
+/datum/balance_scenario/treatment/proc/trial(condition, treatment, list/dose) as null
 	begin_trial()
 	var/prefix = "treatment.[condition].[treatment]"
 	var/mob/living/carbon/human/H = spawn_thing(/mob/living/carbon/human)
@@ -496,7 +496,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/treatment, balance_treatment_results,
 	record("[prefix].time_to_treated_s", treated_at, "s")
 
 /// Does one application of `tool` resolve its condition?
-/datum/balance_scenario/treatment/proc/tool_trial(tool)
+/datum/balance_scenario/treatment/proc/tool_trial(tool) as num
 	begin_trial()
 	var/mob/living/carbon/human/H = spawn_thing(/mob/living/carbon/human)
 	switch(tool)
@@ -562,7 +562,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/digestion, balance_digestion_results,
 		CHECK_TICK
 	cleanup()
 
-/datum/balance_scenario/digestion/proc/trial(mode_id)
+/datum/balance_scenario/digestion/proc/trial(mode_id) as null
 	begin_trial()
 	var/prefix = "digestion.[mode_id]"
 	var/mob/living/carbon/human/pred = spawn_thing(/mob/living/carbon/human)
@@ -643,7 +643,7 @@ TYPE_TABLE_DECLARE(/datum/balance_scenario/stasis, balance_stasis_results, list(
 		CHECK_TICK
 	cleanup()
 
-/datum/balance_scenario/stasis/proc/trial(level)
+/datum/balance_scenario/stasis/proc/trial(level as num) as num
 	begin_trial()
 	var/prefix = "stasis.[level]"
 	var/mob/living/carbon/human/H = spawn_thing(/mob/living/carbon/human)

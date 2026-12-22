@@ -11,7 +11,7 @@
 	/// The scanning module installed in the extrapolator. Used to determine extraction speed, and the stealthiest virus that's possible to extract.
 	var/obj/item/stock_parts/scanning_module/scanner
 	/// A list of advance IDs that this extrapolator has already extracted.
-	var/list/extracted_ids
+	var/list/extracted_ids //: list(text = num)
 	/// How long it takes for the extrapolator to extract a virus.
 	var/extract_time = 10 SECONDS as num
 	/// How long it tkaes for the extrapolator to isolate a symptom.
@@ -24,10 +24,10 @@
 	COOLDOWN_DECLARE(usage_cooldown)
 
 /// The scanning module the extrapolator is made with (its constructor param): a part or its type.
-/obj/item/extrapolator/var/tmp/scanner_at_make
+/obj/item/extrapolator/var/tmp/scanner_at_make //: path /obj/item/stock_parts/scanning_module|/obj/item/stock_parts/scanning_module|null
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/item/extrapolator/proc/fit_scanner(starting_scanner)
+/obj/item/extrapolator/proc/fit_scanner(starting_scanner /*: path /obj/item/stock_parts/scanning_module|/obj/item/stock_parts/scanning_module */) as null
 	starting_scanner = starting_scanner || default_scanning_module
 	if(ispath(starting_scanner, /obj/item/stock_parts/scanning_module))
 		rel_set(src, nameof(scanner), new starting_scanner(src))
@@ -46,7 +46,7 @@ CAPABILITIES(/obj/item/extrapolator)
 	op("isolate_disease", ai(), takes("subject", "disease"), wait(PROC_REF(isolate_wait)), then(PROC_REF(isolate_disease_timed_done)))
 	owns_one(nameof(scanner), on_destroy = ON_DESTROY_CONTAINED)
 
-/obj/item/extrapolator/proc/interaction_item(datum/act/op/A)
+/obj/item/extrapolator/proc/interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/item = A.held
 	if(!scanner)
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/extrapolator)
 		to_chat(user, span_notice("[src] already has \the [scanner] installed."))
 	return TRUE
 
-/obj/item/extrapolator/proc/screwdriver_used(datum/act/op/A)
+/obj/item/extrapolator/proc/screwdriver_used(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/tool = A.held
 	if(!scanner)
@@ -70,7 +70,7 @@ CAPABILITIES(/obj/item/extrapolator)
 	playsound(src, sounds_of(tool).use, 50, 1)
 	return OP_OK
 
-/obj/item/extrapolator/proc/extrapolator_mode_selected(datum/act/op/A)
+/obj/item/extrapolator/proc/extrapolator_mode_selected(datum/act/op/A) as num
 	var/mob/user = A.actor
 	play_sfx(src, SFX_MACHINES_CLICK)
 	if(scan)
@@ -94,7 +94,7 @@ CAPABILITIES(/obj/item/extrapolator)
 			. += span_notice("Can extract diseases in " + span_bold("[DisplayTimeText(extract_time)]") + ".")
 			. += span_notice("Can isolate symptoms <b>[maximum_level >= 9 ? "of any level" : "below level [maximum_level]"]</b>, in <b>[DisplayTimeText(isolate_time)]</b>.")
 
-/obj/item/extrapolator/proc/refresh_parts()
+/obj/item/extrapolator/proc/refresh_parts() as null
 	if(!scanner)
 		return
 	var/effective_scanner_rating = scanner.rating +1
@@ -103,10 +103,10 @@ CAPABILITIES(/obj/item/extrapolator)
 	// maximum_stealth = scanner.rating + 2
 	maximum_level = scanner.rating + 5
 
-/obj/item/extrapolator/attack(mob/living/M, mob/living/user, target_zone, attack_modifier)
+/obj/item/extrapolator/attack(mob/living/M, mob/living/user, target_zone as text, attack_modifier as num)
 	return ITEM_INTERACT_FAILURE
 
-/obj/item/extrapolator/afterattack(atom/target, mob/user, proximity_flag, click_parameters)
+/obj/item/extrapolator/afterattack(atom/target, mob/user, proximity_flag as num, click_parameters as text)
 	. = ..()
 	if(!proximity_flag && !scan)
 		return
@@ -182,16 +182,16 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	title = "Symptom Extraction"
 	question = "Select symptom to isolate"
 
-/obj/item/extrapolator/proc/analyze_target_answered(datum/act/request/A)
+/obj/item/extrapolator/proc/analyze_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_analyze_target_answered(A)
 
-/obj/item/extrapolator/proc/apply_analyze_target_answered(datum/act/request/A)
-	var/datum/prompt/choice/viral_extrapolator/analyze_target/ask = A.request
+/obj/item/extrapolator/proc/apply_analyze_target_answered(datum/act/request/A) as null
+	var/datum/request/ask = A.request
 	analyze_target_chosen(ask.answerer, A.answer.value)
 
-/obj/item/extrapolator/proc/analyze_target_chosen(mob/user, atom/target)
+/obj/item/extrapolator/proc/analyze_target_chosen(mob/user, atom/target) as null
 	var/list/result = target?.extrapolator_act(user, src, dry_run = TRUE)
 	var/list/diseases = result && result[EXTRAPOLATOR_RESULT_DISEASES]
 	if(!target)
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	else
 		extrapolate(user, target)
 
-/obj/item/extrapolator/proc/find_valid_targets(mob/living/user, atom/target)
+/obj/item/extrapolator/proc/find_valid_targets(mob/living/user, atom/target) as /list /*returns: list(/atom)*/
 	. = list()
 	var/turf/target_turf = get_turf(target)
 	if(!target_turf)
@@ -220,7 +220,7 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 		if(length(result[EXTRAPOLATOR_RESULT_DISEASES]))
 			. += target_to_try
 
-/obj/item/extrapolator/proc/scan(mob/living/user, atom/target)
+/obj/item/extrapolator/proc/scan(mob/living/user, atom/target) as num
 	. = TRUE
 	var/list/result = target?.extrapolator_act(user, target)
 	var/list/diseases = result[EXTRAPOLATOR_RESULT_DISEASES]
@@ -228,14 +228,14 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 		return FALSE
 	if(EXTRAPOLATOR_ACT_CHECK(result, EXTRAPOLATOR_ACT_PRIORITY_SPECIAL))
 		return
-	var/list/message = list()
+	var/list/message /*: list(text) */ = list()
 	if(length(diseases))
 		message += span_boldnotice("[costly_icon2html(target, user)] [target] scan results")
 		message += span_boldnotice("[icon2html(src, user)] \The [src] detects the following diseases:")
 		for(var/datum/affliction/contagion/disease in diseases)
 			if(istype(disease, /datum/affliction/contagion/engineered))
 				var/datum/affliction/contagion/engineered/advance_disease = disease
-				var/list/properties
+				var/list/properties /*: list(text) */
 				if(global_flag_check(advance_disease.virus_modifiers, CARRIER))
 					LAZYADD(properties, "carrier")
 				if(global_flag_check(advance_disease.virus_modifiers, FALTERED))
@@ -253,7 +253,7 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 
 	to_chat(user, examine_block(jointext(message, "\n")), avoid_highlighting = TRUE, trailing_newline = FALSE, type = MESSAGE_TYPE_INFO)
 
-/obj/item/extrapolator/proc/extrapolate(mob/living/user, atom/target, isolate = FALSE)
+/obj/item/extrapolator/proc/extrapolate(mob/living/user, atom/target, isolate = FALSE as num) as num
 	. = FALSE
 	var/list/result = target?.extrapolator_act(user, target)
 	var/list/diseases = result[EXTRAPOLATOR_RESULT_DISEASES]
@@ -272,21 +272,21 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 		open_request(src, /datum/prompt/choice/viral_extrapolator/isolate_what, PROC_REF(isolation_chosen), answerer = user, extraction_target = target, target_expected = !isnull(target), extraction_disease = diseases[1], disease_expected = !isnull(diseases[1]))
 	return TRUE
 
-/obj/item/extrapolator/proc/disease_chosen(datum/act/request/A)
+/obj/item/extrapolator/proc/disease_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_disease_chosen(A)
 
-/obj/item/extrapolator/proc/apply_disease_chosen(datum/act/request/A)
+/obj/item/extrapolator/proc/apply_disease_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/viral_extrapolator/disease/ask = A.request
 	open_request(src, /datum/prompt/choice/viral_extrapolator/isolate_what, PROC_REF(isolation_chosen), answerer = ask.answerer, extraction_target = ask.extraction_target, target_expected = !isnull(ask.extraction_target), extraction_disease = A.answer.value, disease_expected = !isnull(A.answer.value))
 
-/obj/item/extrapolator/proc/isolation_chosen(datum/act/request/A)
+/obj/item/extrapolator/proc/isolation_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_isolation_chosen(A)
 
-/obj/item/extrapolator/proc/apply_isolation_chosen(datum/act/request/A)
+/obj/item/extrapolator/proc/apply_isolation_chosen(datum/act/request/A) as null
 	var/datum/prompt/choice/viral_extrapolator/isolate_what/ask = A.request
 	var/mob/living/user = ask.answerer
 	var/atom/target = ask.extraction_target
@@ -296,9 +296,9 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	else
 		isolate_disease(user, target, target_disease)
 
-/obj/item/extrapolator/proc/isolate_symptom(mob/living/user, atom/target, datum/affliction/contagion/engineered/target_disease)
+/obj/item/extrapolator/proc/isolate_symptom(mob/living/user, atom/target, datum/affliction/contagion/engineered/target_disease) as num
 	. = FALSE
-	var/list/symptoms = list()
+	var/list/symptoms /*: list(/datum/viral_trait) */ = list()
 	for(var/datum/viral_trait/symptom in target_disease.symptoms)
 		if(symptom.level <= maximum_level)
 			symptoms += symptom
@@ -311,16 +311,16 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 		return TRUE
 	return symptom_chosen(user, symptoms[1], target)
 
-/obj/item/extrapolator/proc/symptom_answered(datum/act/request/A)
+/obj/item/extrapolator/proc/symptom_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return apply_symptom_answered(A)
 
-/obj/item/extrapolator/proc/apply_symptom_answered(datum/act/request/A)
+/obj/item/extrapolator/proc/apply_symptom_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/viral_extrapolator/symptom/ask = A.request
 	symptom_chosen(ask.answerer, A.answer.value, ask.extraction_target)
 
-/obj/item/extrapolator/proc/symptom_chosen(mob/living/user, datum/viral_trait/chosen, atom/target)
+/obj/item/extrapolator/proc/symptom_chosen(mob/living/user, datum/viral_trait/chosen, atom/target) as num
 	act_message(user, src, MSG_SELF(span_notice("[icon2html(src, user)] You begin isolating " + span_bold("[chosen.name]") + " from [target]...")), MSG_OTHERS(span_notice("%U% slots [target] into %T%, which begins to whir and beep!")))
 	var/datum/affliction/contagion/engineered/symptom_holder = new
 	symptom_holder.set_name(chosen.name)
@@ -330,13 +330,13 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	perform_op(user, src, "isolate_symptom", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "disease" = symptom_holder))
 	return TRUE
 
-/obj/item/extrapolator/proc/extract_wait(datum/act/op/A)
+/obj/item/extrapolator/proc/extract_wait(datum/act/op/A) as num
 	return extract_time
 
-/obj/item/extrapolator/proc/isolate_wait(datum/act/op/A)
+/obj/item/extrapolator/proc/isolate_wait(datum/act/op/A) as num
 	return isolate_time
 
-/obj/item/extrapolator/proc/isolate_symptom_timed_done(datum/act/op/A)
+/obj/item/extrapolator/proc/isolate_symptom_timed_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/atom/target = A.arg("subject")
 	var/datum/affliction/contagion/engineered/symptom_holder = A.arg("disease")
@@ -345,14 +345,14 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	create_culture(user, symptom_holder, target)
 	return OP_OK
 
-/obj/item/extrapolator/proc/isolate_disease(mob/living/user, atom/target, datum/affliction/contagion/engineered/target_disease, timer = 10 SECONDS)
+/obj/item/extrapolator/proc/isolate_disease(mob/living/user, atom/target, datum/affliction/contagion/engineered/target_disease, timer = 10 SECONDS) as num
 	. = FALSE
 	act_message(user, src, MSG_SELF(span_notice("[icon2html(src, user)] You begin isolating " + span_bold("[target_disease.name]") + " from [target]...")), \
 		MSG_OTHERS(span_notice("%U% begins to thoroughly scan [target] with %T%...")))
 	perform_op(user, src, "isolate_disease", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("subject" = target, "disease" = target_disease))
 	return TRUE
 
-/obj/item/extrapolator/proc/isolate_disease_timed_done(datum/act/op/A)
+/obj/item/extrapolator/proc/isolate_disease_timed_done(datum/act/op/A) as num
 	var/mob/living/user = A.actor
 	var/atom/target = A.arg("subject")
 	var/datum/affliction/contagion/engineered/target_disease = A.arg("disease")
@@ -361,11 +361,11 @@ CAPABILITIES(/datum/prompt/choice/viral_extrapolator)
 	create_culture(user, target_disease, target)
 	return OP_OK
 
-/obj/item/extrapolator/proc/create_culture(mob/living/user, datum/affliction/contagion/engineered/disease)
+/obj/item/extrapolator/proc/create_culture(mob/living/user, datum/affliction/contagion/engineered/disease) as num
 	. = FALSE
 	disease = disease.Copy()
 	disease.set_virus_modifiers(disease.virus_modifiers & ~DORMANT)
-	var/list/data = list("viruses" = list(disease))
+	var/list/data /*: list(text = list(/datum/affliction/contagion/engineered)) */ = list("viruses" = list(disease))
 	if(user.get_active_hand() != src)
 		to_chat(user, span_warning("The extrapolator must be held in your active hand to work!"))
 		return

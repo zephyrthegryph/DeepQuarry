@@ -22,7 +22,7 @@ CAPABILITIES(/obj/item/rig_module/voice)
 	..()
 	rel_set(holder, nameof(holder.speech), src)
 
-/obj/item/rig_module/voice/engage(atom/target, notify_ai, mob/user)
+/obj/item/rig_module/voice/engage(atom/target, notify_ai as num, mob/user)
 
 	if(!..())
 		return 0
@@ -58,7 +58,7 @@ CAPABILITIES(/obj/item/rig_module/voice)
 		return "no name"
 	return (module.holder && module.holder.wearer() == answerer) ? null : "not wearing the suit"
 
-/obj/item/rig_module/voice/proc/voice_choice_made(datum/act/request/context)
+/obj/item/rig_module/voice/proc/voice_choice_made(datum/act/request/context) as null
 	if(!context.answer)
 		return
 	var/mob/user = context.request.answerer
@@ -74,10 +74,10 @@ CAPABILITIES(/obj/item/rig_module/voice)
 		if("Set Name")
 			open_request(src, /datum/prompt/text/rig_voice_name, PROC_REF(voice_name_entered), answerer = user, default = voice_holder.voice)
 
-/obj/item/rig_module/voice/proc/voice_name_entered(datum/act/request/A)
+/obj/item/rig_module/voice/proc/voice_name_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/user = A.request.answerer
-	voice_holder.voice = A.answer.value
+	voice_holder.voice = text_or_null(A.answer.value)
 	to_chat(user, span_blue("You are now mimicking <B>[voice_holder.voice]</B>."))
 

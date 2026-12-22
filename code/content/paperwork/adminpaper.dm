@@ -1,14 +1,14 @@
 //Adminpaper - it's like paper, but more adminny!
 /obj/item/paper/admin
 	/// The name the [sign] tags of the last write sign with.
-	var/admin_signature
+	var/admin_signature //: text|null
 	name = "administrative paper"
 	desc = "If you see this, something has gone horribly wrong."
 	var/tmp/datum/admins/admindatum
 
-	var/admin_fax_links = null
+	var/admin_fax_links = null //: text|null
 	var/isCrayon = 0 as num
-	var/origin = null
+	var/origin = null //: text|null
 	var/tmp/mob/sender
 	var/tmp/obj/machinery/photocopier/faxmachine/destination
 
@@ -18,7 +18,7 @@
 	var/footer = null as text|null
 	var/footerOn = FALSE as num
 
-/obj/item/paper/admin/proc/generateInteractions()
+/obj/item/paper/admin/proc/generateInteractions() as null
 	//clear first
 	admin_fax_links = null
 
@@ -33,7 +33,7 @@
 	admin_fax_links += "<A href='byond://?src=[REF(src)];[HREF_TOKEN_PLACEHOLDER];clear=1'>Clear page</A> "
 	admin_fax_links += "</center>"
 
-/obj/item/paper/admin/proc/generateHeader(logo)
+/obj/item/paper/admin/proc/generateHeader(logo as text) as null
 	var/originhash = md5("[origin]")
 	var/timehash = copytext(md5("[world.time]"),1,10)
 	var/text = null
@@ -56,7 +56,7 @@
 
 	set_header(text)
 
-/obj/item/paper/admin/proc/generateFooter()
+/obj/item/paper/admin/proc/generateFooter() as null
 	var/text = null
 
 	text = "<hr><font size= \"1\">"
@@ -71,13 +71,13 @@
 // full TGUI migration. AdminPaper.tsx renders the
 // segment-based body + structured admin controls; tgui_act handles
 // the admin actions. No more byond:// hrefs, no more admin_fax_links HTML.
-/obj/item/paper/admin/proc/adminbrowse(mob/user)
+/obj/item/paper/admin/proc/adminbrowse(mob/user) as null
 	generateFooter()
 	set_tgui_view("write")
 	// Closing the logo question opens the fax without a header.
 	open_request(src, /datum/prompt/choice, PROC_REF(header_logo_chosen), answerer = user, timeout = 0, title = "Fax Logo", question = "Do you want the header of your fax to have a NanoTrasen, SolGov, Talon or Trader logo?", choices = list("NanoTrasen", "SolGov", "Talon", "Trader"), rights = R_ADMIN|R_EVENT)
 
-/obj/item/paper/admin/proc/header_logo_chosen(datum/act/request/A)
+/obj/item/paper/admin/proc/header_logo_chosen(datum/act/request/A) as null
 	var/datum/request/ask = A.request
 	if(QDELETED(ask.answerer))
 		return
@@ -113,7 +113,7 @@ CAPABILITIES(/obj/item/paper/admin)
 	return data
 
 /// /obj/item/paper/admin's window data.
-/obj/item/paper/admin/proc/ui_data_obj_item_paper_admin(mob/user, datum/tgui/ui, datum/tgui_state/state)
+/obj/item/paper/admin/proc/ui_data_obj_item_paper_admin(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(list(text = null|text)|list(text = num|text))|num|text)*/
 	var/list/data = list()
 	data["segments"] = get_segments()
 	data["stamps"] = stamps || ""
@@ -124,13 +124,13 @@ CAPABILITIES(/obj/item/paper/admin)
 	data["is_crayon"] = !!isCrayon
 	return data
 
-/obj/item/paper/admin/ui_act_write_field(datum/act/op/A, id)
+/obj/item/paper/admin/ui_act_write_field(datum/act/op/A, id as text)
 	var/mob/user = A.actor
 	admin_write("[id]", user)
 	return TRUE
 
 /// The admin writer asks through its own prompt; the player paper's raw-editor action does not apply to it.
-/obj/item/paper/admin/ui_act_write_text(datum/act/op/A, id, text)
+/obj/item/paper/admin/ui_act_write_text(datum/act/op/A, id as text, text as text)
 	return FALSE
 
 /obj/item/paper/admin/ui_act_write_end(datum/act/op/A)
@@ -138,11 +138,11 @@ CAPABILITIES(/obj/item/paper/admin)
 	admin_write("end", user)
 	return TRUE
 
-/obj/item/paper/admin/proc/ui_act_confirm(datum/act/op/A)
+/obj/item/paper/admin/proc/ui_act_confirm(datum/act/op/A) as num
 	apply_send_confirmation(A.step_value("send"))
 	return TRUE
 
-/obj/item/paper/admin/proc/apply_send_confirmation(selected)
+/obj/item/paper/admin/proc/apply_send_confirmation(selected) as num
 	if(selected == "Yes")
 		if(headerOn)
 			set_info(header + info)
@@ -153,33 +153,33 @@ CAPABILITIES(/obj/item/paper/admin)
 		admindatum().faxCallback(src, destination())
 	return TRUE
 
-/obj/item/paper/admin/proc/admin_paper_penmode(datum/act/op/A)
+/obj/item/paper/admin/proc/admin_paper_penmode(datum/act/op/A) as num
 	set_isCrayon(!isCrayon)
 	return OP_OK
 
-/obj/item/paper/admin/proc/ui_act_cancel(datum/act/op/A)
+/obj/item/paper/admin/proc/ui_act_cancel(datum/act/op/A) as num
 	SStgui.close_uis(src)
 	spent(src)
 	return TRUE
 
-/obj/item/paper/admin/proc/admin_paper_clear(datum/act/op/A)
+/obj/item/paper/admin/proc/admin_paper_clear(datum/act/op/A) as num
 	clearpaper()
 	return OP_OK
 
-/obj/item/paper/admin/proc/admin_paper_toggleheader(datum/act/op/A)
+/obj/item/paper/admin/proc/admin_paper_toggleheader(datum/act/op/A) as num
 	set_headerOn(!headerOn)
 	return OP_OK
 
-/obj/item/paper/admin/proc/admin_paper_togglefooter(datum/act/op/A)
+/obj/item/paper/admin/proc/admin_paper_togglefooter(datum/act/op/A) as num
 	set_footerOn(!footerOn)
 	return OP_OK
 
 // Admin variant uses no pen/range checks (admins fax from anywhere) and
 // always pencode-parses with the chosen crayon flag.
-/obj/item/paper/admin/proc/admin_write(id, mob/user)
+/obj/item/paper/admin/proc/admin_write(id as text, mob/user) as null
 	return admin_write_stage(id, user, list())
 
-/obj/item/paper/admin/proc/admin_write_stage(id, mob/user, list/write_answers)
+/obj/item/paper/admin/proc/admin_write_stage(id as text, mob/user, list/write_answers) as null
 	if(free_space <= 0)
 		to_chat(user, span_info("There isn't enough space left on \the [src] to write anything."))
 		return
@@ -228,13 +228,13 @@ CAPABILITIES(/obj/item/paper/admin)
 /obj/item/paper/admin/proc/destination() as /obj/machinery/photocopier/faxmachine
 	return destination
 
-/obj/item/paper/admin/proc/admin_write_answered(datum/act/request/A)
+/obj/item/paper/admin/proc/admin_write_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	. = admin_write_apply(A)
 	SStgui.update_uis(src)
 
-/obj/item/paper/admin/proc/admin_write_apply(datum/act/request/A)
+/obj/item/paper/admin/proc/admin_write_apply(datum/act/request/A) as null
 	var/datum/prompt/text/admin_paper_write_review/ask = A.answer
 	ask.write_answers[ask.write_key] = ask.value
 	return admin_write_stage(ask.write_id, ask.write_operator, ask.write_answers)
@@ -243,9 +243,9 @@ CAPABILITIES(/obj/item/paper/admin)
 	timeout = 0
 	var/mob/write_operator
 	var/write_operator_expected = FALSE as num
-	var/write_id
-	var/list/write_answers
-	var/write_key
+	var/write_id //: num|text|null
+	var/list/write_answers //: list(text = /client|/datum|/file|json|list(/turf)|null|path)
+	var/write_key //: text|null
 
 CAPABILITIES(/datum/prompt/text/admin_paper_write_review)
 	ref_one(nameof(write_operator), /mob)

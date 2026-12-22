@@ -52,9 +52,9 @@ MSG_DEF_SELF(wires/stuck, "It is stuck to your hand!")
 #define WIRES_EMP_MAX_PULSES 3
 
 /// A wire was cut or mended (N.mended): on_wire(W, cut = ...) and on_notice(/datum/notice/wire_cut, ...) hear it.
-ACTION(cut_wire, wire, mended, mob/user, FIXED, notice = /datum/notice/wire_cut)
+ACTION(cut_wire, wire /*: num|text */, mended as num, mob/user, FIXED, notice = /datum/notice/wire_cut)
 /// A wire was pulsed (a multitool, a signaler, an EMP): on_wire(W, pulse = ...) hears it.
-ACTION(pulse_wire, wire, mob/user, FIXED, notice = /datum/notice/wire_pulsed)
+ACTION(pulse_wire, wire /*: num|text */, mob/user, FIXED, notice = /datum/notice/wire_pulsed)
 /// Someone reaches into the wires (opens the window, presses a button in it): an instead() takes it over (a live machine shocks the toucher).
 ACTION(touch_wires, mob/user, notice = /datum/notice/wires_touched)
 
@@ -63,12 +63,12 @@ ACTION(touch_wires, mob/user, notice = /datum/notice/wires_touched)
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_def) // made once at world setup and kept for the round: a reference to one pins nothing deleted
 /// One wire, defined once (WIRE_DEF): its name and what cutting, pulsing and mending it does on the capability that brings it.
 /datum/wire_def
-	var/id
-	var/name
+	var/id as text|null
+	var/name as text|null
 	/// /datum/wire_effect lists, run in order.
-	var/list/cut
-	var/list/pulse
-	var/list/mend
+	var/list/cut //: list(/datum/wire_effect)
+	var/list/pulse //: list(/datum/wire_effect)
+	var/list/mend //: list(/datum/wire_effect)
 	/// The flyweight sources of this wire's holds: one for its cut, one for its pulse (a second pulse refreshes the one hold).
 	var/datum/wire_hold_source/cut_source
 	var/datum/wire_hold_source/pulse_source
@@ -76,10 +76,10 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_def) // made once at world setup and ke
 LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setup and kept for the round: a reference to one pins nothing deleted
 /// The source of a wire's holds on a holder's stat ("the Primary Power wire, cut").
 /datum/wire_hold_source
-	var/wire
+	var/wire as text|null
 	var/kind as text|null
 
-/proc/wire_def_make(wire, wire_name, cut = null, pulse = null, mend = null) as /datum/wire_def
+/proc/wire_def_make(wire as text, wire_name as text, cut = null, pulse = null, mend = null) as /datum/wire_def
 	var/datum/wire_def/D = new
 	D.id = wire
 	D.name = wire_name
@@ -94,15 +94,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	D.pulse_source.kind = "pulse"
 	return D
 
-/proc/wire_effect_list(effects)
+/proc/wire_effect_list(effects) as /list /*returns: list(/datum/wire_effect)*/
 	if(isnull(effects))
 		return list()
-	return islist(effects) ? effects : list(effects)
+	if(islist(effects))
+		return effects
+	return list(effects)
 
 /// The definition of `wire`, or null for a wire no library capability defines (a type's own on_wire() wire).
-/proc/wire_def(wire) as /datum/wire_def
+/proc/wire_def(wire as text) as /datum/wire_def
 	READS_FROM()
-	var/static/list/defs
+	var/static/list/defs /*: list(text = /datum/wire_def|null) */
 	if(!defs)
 		defs = wire_defs_build()
 	return defs[wire]
@@ -112,7 +114,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 
 /// The library's wires, each defined once. Every effect acts on the capability that brings the wire: wire_cut_holds() holds the stat that
 /// capability's `stat` param names, wire_calls() runs a proc of it (and does nothing on a capability without that proc).
-/proc/wire_defs_build()
+/proc/wire_defs_build() as /list /*returns: list(text = /datum/wire_def|null)*/
 	. = list()
 	// ai_control(stat =, pulse_lasts =): cut, the AI is locked out until mended; pulsed, for pulse_lasts.
 	WIRE_DEF(WIRE_AI_CONTROL, "AI Control", cut = wire_cut_holds(), pulse = wire_pulse_holds(), mend = wire_mend_releases())
@@ -140,17 +142,17 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 /// One thing a wire does to the capability that brings it.
 /datum/wire_effect
 	/// The capability param naming the stat it holds ("stat"), for the hold effects.
-	var/stat_param
+	var/stat_param as text|null
 
-/datum/wire_effect/proc/apply(datum/capability/C, datum/holder, datum/wire_def/D, mob/user)
+/datum/wire_effect/proc/apply(datum/capability/C, datum/holder, datum/wire_def/D, mob/user) as null
 	return
 
 /// The stat the capability names, or null (a capability bringing the wire with no state of its own).
-/datum/wire_effect/proc/stat_of(datum/capability/C)
+/datum/wire_effect/proc/stat_of(datum/capability/C) as num|text
 	return stat_param ? cap_param(C, stat_param) : null
 
 /// wire_cut_holds(stat = "stat"): the cut wire holds the stat at the capability's cut_value (TRUE by default) until it is mended.
-/proc/wire_cut_holds(stat = "stat" as text)
+/proc/wire_cut_holds(stat = "stat" as text) as /datum/wire_effect/cut_holds
 	var/datum/wire_effect/cut_holds/E = new
 	E.stat_param = stat
 	return E
@@ -165,7 +167,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 
 /// wire_pulse_holds(stat = "stat"): the pulse holds the stat at the capability's pulse_value for its pulse_lasts (a second pulse refreshes the
 /// one hold); pulse_lasts = WIRE_PULSE_TOGGLES flips the hold; no pulse_lasts, the pulse does nothing.
-/proc/wire_pulse_holds(stat = "stat" as text)
+/proc/wire_pulse_holds(stat = "stat" as text) as /datum/wire_effect/pulse_holds
 	var/datum/wire_effect/pulse_holds/E = new
 	E.stat_param = stat
 	return E
@@ -187,7 +189,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	hold(holder, stat, value, D.pulse_source, lasts)
 
 /// wire_mend_releases(stat = "stat"): mending the wire releases its cut hold and any pulse still running: the wire's resting state.
-/proc/wire_mend_releases(stat = "stat" as text)
+/proc/wire_mend_releases(stat = "stat" as text) as /datum/wire_effect/mend_releases
 	var/datum/wire_effect/mend_releases/E = new
 	E.stat_param = stat
 	return E
@@ -202,20 +204,20 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 	release(holder, stat, D.pulse_source)
 
 /// wire_calls(TYPE_PROC_REF(/datum/capability/x, y)): runs y(holder, wire, user) on the capability bringing the wire, when it has that proc.
-/proc/wire_calls(proc_name)
+/proc/wire_calls(proc_name as text) as /datum/wire_effect/calls
 	var/datum/wire_effect/calls/E = new
 	E.proc_name = proc_name
 	return E
 
 /datum/wire_effect/calls
-	var/proc_name
+	var/proc_name as text|null
 
 /datum/wire_effect/calls/apply(datum/capability/C, datum/holder, datum/wire_def/D, mob/user)
 	if(hascall(C, proc_name))
 		call_named(C, proc_name, holder, D.id, user)
 
 /// The value a wire holds a stat at: none on a boolean stat (its rule forces it), else the capability's value (TRUE when it gives none).
-/proc/wire_hold_value(stat, value)
+/proc/wire_hold_value(stat as num|text, value) /*returns: num|text|path|list(text = num)*/
 	var/datum/stat_def/def = stat_def_of(stat)
 	if(def?.boolean)
 		return null
@@ -227,12 +229,12 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/wire_hold_source) // made once at world setu
 TYPE_TABLE_DECLARE(/datum/capability, brought_wires, null)
 
 /// The wires this capability brings to its holder: its type's brought_wires, or what its params say (lock(wire =), shock_wire(wire =)).
-/datum/capability/proc/brings_wires()
+/datum/capability/proc/brings_wires() as /list /*returns: list(text)*/
 	return TYPE_TABLE_GET(src, brought_wires)
 
 /// One of the wires this capability brought was cut (`event` "cut"), mended ("mend") or pulsed ("pulse"): the wire's definition says what that
 /// does to the capability.
-/datum/capability/proc/wire_event(datum/holder, wire, event, mob/user)
+/datum/capability/proc/wire_event(datum/holder, wire as text, event as text, mob/user) as null
 	var/datum/wire_def/D = wire_def(wire)
 	if(!D)
 		return
@@ -248,10 +250,10 @@ TYPE_TABLE_DECLARE(/datum/capability, brought_wires, null)
 		E.apply(src, holder, D, user)
 
 /// The capabilities of `holder` that bring wires: wire -> list of definitions, in declaration order.
-/proc/wire_bringers(datum/holder)
+/proc/wire_bringers(datum/holder) as /list /*returns: list(text = list(/datum/capability))*/
 	READS_FROM() // the type's compiled table and the holder's activations, not its state
 	. = list()
-	var/list/defs = list()
+	var/list/defs /*: list(/datum/capability) */ = list()
 	var/datum/type_table/T = table_of(holder)
 	for(var/key in T.caps)
 		defs |= T.caps[key]
@@ -271,7 +273,7 @@ TYPE_TABLE_DECLARE(/datum/capability, brought_wires, null)
 /// on_wire(WIRE_X, cut = PROC_REF(a), pulse = PROC_REF(b)): a type's own wire. It brings WIRE_X to the type and hooks it: a(datum/notice/wire_cut/N)
 /// runs when it is cut and when it is mended (N.mended), b(datum/notice/wire_pulsed/N) when it takes a pulse. On a wire a library capability
 /// brings too, it adds to what that wire does there.
-CAPABILITY_TYPE(on_wire, CAP_ON_WIRE, /datum/capability/lib/on_wire, key = wire, wire = null, cut = null, pulse = null)
+CAPABILITY_TYPE(on_wire, CAP_ON_WIRE, /datum/capability/lib/on_wire, key = wire, wire /*: text|null */ = null, cut /*: text|null */ = null, pulse /*: text|null */ = null)
 
 /datum/capability/lib/on_wire/entries()
 	. = list()
@@ -290,7 +292,7 @@ CAPABILITY_TYPE(on_wire, CAP_ON_WIRE, /datum/capability/lib/on_wire, key = wire,
 // ---- layouts ----
 
 /// Every wire of a holder, duds included (named WIRE_DUD_PREFIX + n, as the blueprints and the window expect).
-/proc/wires_with_duds(list/wires, count)
+/proc/wires_with_duds(list/wires, count as num) as /list /*returns: list(text|num)*/
 	. = wires.Copy()
 	var/duds = count - length(wires)
 	while(duds > 0)
@@ -299,16 +301,16 @@ CAPABILITY_TYPE(on_wire, CAP_ON_WIRE, /datum/capability/lib/on_wire, key = wire,
 			. += dud
 
 /// A fresh colour layout: colour -> wire, the wires shuffled over the palette.
-/proc/wires_fresh_layout(list/all)
-	var/static/list/palette = list("red", "blue", "green", "darkmagenta", "orange", "brown", "gold", "grey", "cyan", "white", "purple", "pink", "darkslategrey", "yellow")
-	var/list/colors = palette.Copy()
+/proc/wires_fresh_layout(list/all) as /list /*returns: list(text = text|num)*/
+	var/static/list/palette /*: list(text) */ = list("red", "blue", "green", "darkmagenta", "orange", "brown", "gold", "grey", "cyan", "white", "purple", "pink", "darkslategrey", "yellow")
+	var/list/colors /*: list(text) */ = palette.Copy()
 	. = list()
 	for(var/wire in shuffle(all))
 		.[pick_n_take(colors)] = wire
 
 /// The layout a new holder gets: its own when it randomizes, else the round's for its wiring's name (made by the first holder, kept in the
 /// blueprints' directory). The round's list is shared: never written.
-/proc/wires_layout_for(layout_key, list/all, randomize)
+/proc/wires_layout_for(layout_key as text, list/all, randomize) as /list /*returns: list(text = text|num)*/
 	if(randomize)
 		return wires_fresh_layout(all)
 	var/list/shared = GLOB.wire_color_directory[layout_key]
@@ -318,21 +320,15 @@ CAPABILITY_TYPE(on_wire, CAP_ON_WIRE, /datum/capability/lib/on_wire, key = wire,
 		GLOB.wire_name_directory[layout_key] = layout_key
 	return shared
 
-/proc/wire_is_dud(wire)
+/proc/wire_is_dud(wire as text) as num
 	return findtext(wire, WIRE_DUD_PREFIX, 1, length(WIRE_DUD_PREFIX) + 1)
 
 // ---- the capability ----
 
-CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name = "Unknown", count = 0, randomize = FALSE, window = "Wires", record = /datum/cap_data/wires, tools = TRUE, by_hand = FALSE, at = SPACE_PANEL, reach = null, status_lines = null, starts_cut = null, emp = TRUE)
-
-/datum/capability/lib/wires
-	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
-
-/datum/capability/lib/wires/cap_data_type()
-	return /datum/cap_data/wires
+CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, state_type = /datum/cap_data/wires, name /*: text */ = "Unknown", count /*: num|text */ = 0, randomize /*: num|text */ = FALSE, window /*: text */ = "Wires", record /*: path */ = /datum/cap_data/wires, tools /*: num */ = TRUE, by_hand /*: num */ = FALSE, at /*: text */ = SPACE_PANEL, reach /*: list(/datum/entry/part)|/datum/entry/part|null */ = null, status_lines /*: text|null */ = null, starts_cut /*: text|null */ = null, emp /*: num */ = TRUE)
 
 /datum/capability/lib/wires/entries()
-	var/list/at_the_wires = list(wait(0), then(CAP_PROC(open_window)))
+	var/list/at_the_wires /*: list(/datum/entry|/datum/entry/part|null) */ = list(wait(0), then(CAP_PROC(open_window)))
 	if(at)
 		at_the_wires += global.at(at)
 	. = list(look_layer(LOOK_WIRES, when = PANEL_OPEN))
@@ -343,7 +339,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 		. += op("open", hand(), at ? global.at(at) : null, then(CAP_PROC(open_window_by_hand)))
 
 /// The wires window, for the actor.
-/datum/capability/lib/wires/proc/open_window(datum/act/op/A)
+/datum/capability/lib/wires/proc/open_window(datum/act/op/A) as num
 	return wires_open(A.holder, A.actor) ? OP_OK : OP_REFUSED
 
 /// wires(by_hand = TRUE): an empty hand opens the window too (a hand() op: an AI has no hand to reach it with).
@@ -352,7 +348,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	return OP_OK
 
 /// A param that may be a proc of the holder (count = PROC_REF(x)): its value for `holder`.
-/datum/capability/lib/wires/proc/holder_value(datum/holder, value)
+/datum/capability/lib/wires/proc/holder_value(datum/holder, value as num|text) as num|text
 	return istext(value) ? call_named(holder, value) : value
 
 /// The record is made the first time anything works or reads the layout (wiring_of(), containment.md section 5: wires are made on first use): a holder
@@ -365,7 +361,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 /// The holder goes: the signalers on its wires drop out of it.
 /datum/capability/lib/wires/on_holder_destroy(datum/act/eval/A)
 	var/datum/activation/act = cap_activation(A.holder, CAP_WIRES, null)
-	var/datum/cap_data/wires/W = act?.data
+	var/datum/cap_data/wires/W = wires_state(act, FALSE)
 	if(!istype(W))
 		return
 	for(var/color in W.assemblies?.Copy())
@@ -386,7 +382,7 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	if(!holder)
 		return null
 	var/datum/activation/act = cap_activation(holder, CAP_WIRES, null)
-	var/datum/cap_data/wires/W = act?.data
+	var/datum/cap_data/wires/W = wires_state(act, FALSE)
 	return istype(W) ? W : null
 
 /// Makes the holder's wire record: the wires its capabilities bring, the duds up to the count, the colour layout (the round's for the wiring's
@@ -426,13 +422,13 @@ CAPABILITY_TYPE(wires, CAP_WIRES, /datum/capability/lib/wires, key = NONE, name 
 	/// The holder (a back view: the holder's wires activation owns this record).
 	var/datum/owner
 	/// wire -> the capabilities that brought it (their wire effects run when it is cut, mended or pulsed).
-	var/list/bringers
+	var/list/bringers //: list(/datum/capability)
 	/// colour -> wire. A set that does not randomize shares the round's list: never written, replaced (wires_shuffle()).
-	var/list/colors
+	var/list/colors //: list(text = num)
 	/// The cut wires (lazy).
-	var/list/cut
+	var/list/cut //: list(text)
 	/// colour -> the signaler on that wire (lazy).
-	var/list/assemblies
+	var/list/assemblies //: list(text = /obj/item)
 	/// Admin: hide what each wire is, even from those who could see it.
 	var/hide_wire_names = FALSE as num
 	/// The last mob that cut, mended or pulsed a wire (wires_last_user(): a lathe refreshes that hand's window when a pulse runs out). Weak: the
@@ -453,25 +449,25 @@ CAPABILITIES(/datum/cap_data/wires)
 	op("attach", ui_act(arg("wire", schema_text(32))), needs(req_wires_in_reach(),
 		req(PROC_REF(attach_refusal))), then(PROC_REF(attach_pressed)))
 
-/datum/cap_data/wires/proc/all_wires()
+/datum/cap_data/wires/proc/all_wires() as /list /*returns: list(num)*/
 	. = list()
 	for(var/color in colors)
 		. += colors[color]
 
-/datum/cap_data/wires/proc/is_cut(wire)
+/datum/cap_data/wires/proc/is_cut(wire as text) as num
 	return (wire in cut)
 
-/datum/cap_data/wires/proc/wire_of(color)
+/datum/cap_data/wires/proc/wire_of(color as text) as num
 	return colors[color]
 
-/datum/cap_data/wires/proc/color_of(wire)
+/datum/cap_data/wires/proc/color_of(wire as text) as text
 	for(var/color in colors)
 		if(colors[color] == wire)
 			return color
 	return null
 
 /// The owner's wires changed: what reads them hears it.
-/datum/cap_data/wires/proc/changed_wires()
+/datum/cap_data/wires/proc/changed_wires() as null
 	if(owner && !QDELETED(owner))
 		PUBLISH_CHANGE(owner, WIRES_KEY)
 		// Wire effects run through dynamic hooks. Reconcile the final owner
@@ -479,14 +475,14 @@ CAPABILITIES(/datum/cap_data/wires)
 		look_key_changed(owner)
 
 /// Runs the wire's effects on each capability that brought it, for the event "cut", "mend" or "pulse".
-/datum/cap_data/wires/proc/wire_effects(wire, event, mob/user)
+/datum/cap_data/wires/proc/wire_effects(wire as text, event as text, mob/user) as null
 	if(user)
 		rel_set(src, nameof(last_user), user)
 	for(var/datum/capability/C as anything in bringers?[wire])
 		C.wire_event(owner, wire, event, user)
 
 /// Cuts an intact wire: TRUE when it changed.
-/datum/cap_data/wires/proc/cut_wire(wire, mob/user)
+/datum/cap_data/wires/proc/cut_wire(wire as text, mob/user) as num
 	if(isnull(wire) || is_cut(wire))
 		return FALSE
 	add_cut(wire)
@@ -496,7 +492,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return TRUE
 
 /// Mends a cut wire: TRUE when it changed.
-/datum/cap_data/wires/proc/mend_wire(wire, mob/user) as num
+/datum/cap_data/wires/proc/mend_wire(wire as text, mob/user) as num
 	if(isnull(wire) || !is_cut(wire))
 		return FALSE
 	remove_cut(wire)
@@ -506,7 +502,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return TRUE
 
 /// Pulses an intact wire: TRUE when it took the pulse.
-/datum/cap_data/wires/proc/pulse_wire(wire, mob/user) as num
+/datum/cap_data/wires/proc/pulse_wire(wire as text, mob/user) as num
 	if(isnull(wire) || is_cut(wire))
 		return FALSE
 	wire_effects(wire, "pulse", user)
@@ -515,7 +511,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return TRUE
 
 /// Puts signaler S on the wire of `color`: S, or null when the wire already has one.
-/datum/cap_data/wires/proc/attach(color, obj/item/assembly/signaler/S)
+/datum/cap_data/wires/proc/attach(color as text, obj/item/assembly/signaler/S) as /obj/item/assembly/signaler
 	if(!istype(S) || !(color in colors) || LAZYACCESS(assemblies, color))
 		return null
 	var/atom/A = owner
@@ -526,7 +522,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return S
 
 /// Takes the signaler off the wire of `color`: it drops beside the owner. The signaler, or null.
-/datum/cap_data/wires/proc/detach(color)
+/datum/cap_data/wires/proc/detach(color as text) as /obj/item/assembly/signaler
 	var/obj/item/assembly/signaler/S = LAZYACCESS(assemblies, color)
 	if(!istype(S))
 		return null
@@ -538,7 +534,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return S
 
 /// A signaler on a wire went off: its wire takes a pulse.
-/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S)
+/datum/cap_data/wires/proc/signaled(obj/item/assembly/signaler/S) as num
 	for(var/color in assemblies)
 		if(assemblies[color] == S)
 			pulse_wire(colors[color])
@@ -565,7 +561,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	ui.watch_data(owner, list(WIRES_KEY, MACHINE_KEY_STAT))
 
 /// The wires' reach for the actor: the space they sit in is open to them and the owner's own condition holds. Pure.
-/datum/cap_data/wires/proc/reach_reason(mob/user)
+/datum/cap_data/wires/proc/reach_reason(mob/user) /*returns: text|path|/datum/msg|null*/
 	var/atom/A = owner
 	if(!istype(A) || QDELETED(A))
 		return /datum/msg/wires/out_of_reach
@@ -578,7 +574,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return null
 
 /// req_wires_in_reach(): a window button of the wire record answers only while its owner's wires are in the actor's reach.
-/proc/req_wires_in_reach(fails = null)
+/proc/req_wires_in_reach(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/wires_in_reach), fails)
 
 /datum/entry/part/req/wires_in_reach
@@ -591,7 +587,7 @@ CAPABILITIES(/datum/cap_data/wires)
 
 /datum/entry/part/req/wires_in_reach/refusal(datum/act/op/A)
 	var/datum/cap_data/wires/W = A.holder
-	return (istype(W) && W.reach_reason(A.actor)) || default_reason
+	return istype(W) ? (W.reach_reason(A.actor) || default_reason) : default_reason
 
 /datum/entry/part/req/wires_in_reach/read_keys(datum/act/op/A)
 	var/datum/cap_data/wires/W = A.holder
@@ -605,13 +601,13 @@ CAPABILITIES(/datum/cap_data/wires)
 		. += list(list(H, key))
 
 /// Reaching in: the owner may take it over (a live machine shocks the toucher). TRUE when the toucher got to the wires.
-/datum/cap_data/wires/proc/touch(mob/user)
+/datum/cap_data/wires/proc/touch(mob/user) as num
 	if(!owner || QDELETED(owner))
 		return FALSE
 	return !isnull(act_touch_wires(owner, user))
 
 /// The tool the actor works the wires with: the held item, or an emagged pAI card's built-in multitool or signaler.
-/datum/cap_data/wires/proc/tool_of(mob/user)
+/datum/cap_data/wires/proc/tool_of(mob/user) as /obj/item
 	var/obj/item/I = user?.get_active_hand()
 	var/obj/item/paicard/card = I
 	if(istype(card) && card.emagged && card.has_emag_toolkit)
@@ -622,21 +618,21 @@ CAPABILITIES(/datum/cap_data/wires)
 				return card.signaler
 	return I
 
-/datum/cap_data/wires/proc/holds_cutters(datum/act/op/A)
+/datum/cap_data/wires/proc/holds_cutters(datum/act/op/A) /*returns: path*/
 	var/obj/item/I = tool_of(A.actor)
 	return (istype(I) && I.has_tool_quality(TOOL_WIRECUTTER)) ? null : /datum/msg/wires/need_cutters
 
-/datum/cap_data/wires/proc/holds_multitool(datum/act/op/A)
+/datum/cap_data/wires/proc/holds_multitool(datum/act/op/A) /*returns: path*/
 	var/obj/item/I = tool_of(A.actor)
 	return (istype(I) && I.has_tool_quality(TOOL_MULTITOOL)) ? null : /datum/msg/wires/need_multitool
 
 /// A signaler in hand for a free wire, or a wire with one to take off.
-/datum/cap_data/wires/proc/attach_refusal(datum/act/op/A)
+/datum/cap_data/wires/proc/attach_refusal(datum/act/op/A) /*returns: path*/
 	var/color = lowertext(A.args?["wire"])
 	return (!!LAZYACCESS(assemblies, color) || istype(tool_of(A.actor), /obj/item/assembly/signaler)) ? null : /datum/msg/wires/need_signaler
 
 /// The cut button: cuts an intact wire, mends a cut one.
-/datum/cap_data/wires/proc/cut_pressed(datum/act/op/A, wire) as num
+/datum/cap_data/wires/proc/cut_pressed(datum/act/op/A, wire as text) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED
@@ -652,7 +648,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return OP_OK
 
 /// The pulse button. Pulsing the shock wire reaches in again (a live machine shocks the hand on it).
-/datum/cap_data/wires/proc/pulse_pressed(datum/act/op/A, wire) as num
+/datum/cap_data/wires/proc/pulse_pressed(datum/act/op/A, wire as text) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED
@@ -666,7 +662,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return OP_OK
 
 /// The attach button: takes a signaler off the wire into the hand, or puts the held one on.
-/datum/cap_data/wires/proc/attach_pressed(datum/act/op/A, wire) as num
+/datum/cap_data/wires/proc/attach_pressed(datum/act/op/A, wire as text) as num
 	var/mob/user = A.actor
 	if(!touch(user))
 		return OP_REFUSED
@@ -686,7 +682,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return OP_OK
 
 /// Can `user` see what each wire is (an alien multitool, the trait)?
-/datum/cap_data/wires/proc/can_see_wire_names(mob/user)
+/datum/cap_data/wires/proc/can_see_wire_names(mob/user) as num
 	if(hide_wire_names)
 		return FALSE
 	var/obj/item/held = user.get_active_hand()
@@ -695,7 +691,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return has_trait(user, TRAIT_CAN_SEE_WIRES) || (user.mind && has_trait(user.mind, TRAIT_CAN_SEE_WIRES))
 
 /// The status lines under the wires: the owner's lights.
-/datum/cap_data/wires/proc/status_lines()
+/datum/cap_data/wires/proc/status_lines() as /list /*returns: list(text)*/
 	if(!def?.status_lines || !owner)
 		return list()
 	var/list/lines = call_named(owner, def.status_lines)
@@ -703,9 +699,9 @@ CAPABILITIES(/datum/cap_data/wires)
 
 /datum/cap_data/wires/ui_data(datum/act/eval/A)
 	var/mob/user = A.actor
-	var/list/replace_colors
-	var/mob/living/L = user
-	if(istype(L))
+	var/list/replace_colors /*: list(text = text) */
+	if(istype(user, /mob/living))
+		var/mob/living/L = user
 		replace_colors = L.body_effect_wire_colors()
 	var/see_names = istype(user) && can_see_wire_names(user)
 	var/list/wires_list = list()
@@ -739,7 +735,7 @@ CAPABILITIES(/datum/cap_data/wires)
 // ---- what code calls ----
 
 /// Publishes a wire notice from `holder`: on_wire(W, ...) hooks hear only their wire (the notice's selector is the wire).
-/proc/wires_publish(datum/holder, notice_type, wire, mended, mob/user)
+/proc/wires_publish(datum/holder, notice_type /*: path */, wire as text, mended as num, mob/user) as null
 	if(!holder || !notice_wanted(holder, notice_type, ACT_COMMITTED))
 		return
 	if(notice_type == /datum/notice/wire_cut)
@@ -763,39 +759,39 @@ CAPABILITIES(/datum/cap_data/wires)
 	return istype(user) && !QDELETED(user) ? user : null
 
 /// Is `wire` of `holder` cut?
-/proc/wire_is_cut(datum/holder, wire)
+/proc/wire_is_cut(datum/holder, wire as text) as num
 	READS_FROM(holder)
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	return W ? W.is_cut(wire) : FALSE
 
 /// Cuts the wire if it is intact. TRUE when it changed.
-/proc/wires_cut(datum/holder, wire, mob/user)
+/proc/wires_cut(datum/holder, wire as text, mob/user) as num
 	return wiring_of(holder)?.cut_wire(wire, user) || FALSE
 
 /// Mends the wire if it is cut. TRUE when it changed.
-/proc/wires_mend(datum/holder, wire, mob/user)
+/proc/wires_mend(datum/holder, wire as text, mob/user) as num
 	return wiring_peek(holder)?.mend_wire(wire, user) || FALSE
 
 /// The cut button's toggle: cuts an intact wire, mends a cut one.
-/proc/wires_toggle(datum/holder, wire, mob/user)
+/proc/wires_toggle(datum/holder, wire as text, mob/user) as num
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	if(!W)
 		return FALSE
 	return W.is_cut(wire) ? W.mend_wire(wire, user) : W.cut_wire(wire, user)
 
 /// Pulses the wire if it is intact. TRUE when it took the pulse.
-/proc/wires_pulse(datum/holder, wire, mob/user)
+/proc/wires_pulse(datum/holder, wire as text, mob/user) as num
 	return wiring_of(holder)?.pulse_wire(wire, user) || FALSE
 
 /// Cuts every intact wire: how many changed.
-/proc/wires_cut_all(datum/holder)
+/proc/wires_cut_all(datum/holder) as num
 	. = 0
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	for(var/wire in W?.all_wires())
 		. += W.cut_wire(wire)
 
 /// Mends every cut wire: how many changed.
-/proc/wires_mend_all(datum/holder)
+/proc/wires_mend_all(datum/holder) as num
 	. = 0
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	for(var/wire in W?.cut?.Copy())
@@ -803,18 +799,18 @@ CAPABILITIES(/datum/cap_data/wires)
 
 /// Every wire whole again at once, with no notice published (a camera's reset): the capabilities that brought the wires release what the cut
 /// wires held; anything a type's own on_wire() hooks did is the caller's to undo.
-/proc/wires_repair(datum/holder)
+/proc/wires_repair(datum/holder) as null
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	if(!W)
 		return
-	var/list/was_cut = W.cut
+	var/list/was_cut /*: list(text) */ = W.cut
 	W.set_cut(null)
 	for(var/wire in was_cut)
 		W.wire_effects(wire, "mend", null)
 	W.changed_wires()
 
 /// Cuts one intact wire at random: TRUE when there was one.
-/proc/wires_cut_random(datum/holder)
+/proc/wires_cut_random(datum/holder) as num
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	if(!W)
 		return FALSE
@@ -824,7 +820,7 @@ CAPABILITIES(/datum/cap_data/wires)
 	return W.cut_wire(pick(intact))
 
 /// Is every wire of the holder cut?
-/proc/wires_all_cut(datum/holder)
+/proc/wires_all_cut(datum/holder) as num
 	READS_FROM(holder)
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	return W && length(W.cut) == length(W.colors)
@@ -834,7 +830,7 @@ CAPABILITIES(/datum/cap_data/wires)
 READS_AS(/proc/wires_all_cut, WIRES_KEY)
 
 /// An EMP pulses up to three wires, each with a one in three chance, in random order (unless the holder said wires(emp = FALSE)).
-/proc/wires_emp(datum/holder)
+/proc/wires_emp(datum/holder) as null
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	if(!W || !W.def?.emp)
 		return
@@ -847,16 +843,16 @@ READS_AS(/proc/wires_all_cut, WIRES_KEY)
 				break
 
 /// Every wire of the holder, duds included.
-/proc/wires_all(datum/holder)
+/proc/wires_all(datum/holder) as /list /*returns: list(num)*/
 	return wiring_of(holder)?.all_wires() || list()
 
 /// The holder's colour layout, colour -> wire (a copy).
-/proc/wires_layout(datum/holder)
+/proc/wires_layout(datum/holder) as /list /*returns: list(text = num)*/
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	return W ? W.colors.Copy() : list()
 
 /// Opens the wires window for `user`, when the wires are in their reach and touching them goes through. TRUE when it opened.
-/proc/wires_open(datum/holder, mob/user)
+/proc/wires_open(datum/holder, mob/user) as num
 	var/datum/cap_data/wires/W = wiring_of(holder)
 	if(!W || !istype(user) || W.reach_reason(user) || !W.touch(user))
 		return FALSE
@@ -864,19 +860,19 @@ READS_AS(/proc/wires_all_cut, WIRES_KEY)
 	return TRUE
 
 /// Puts signaler S on the wire of `color`: S, or null.
-/proc/wire_attach_signaler(datum/holder, color, obj/item/assembly/signaler/S)
+/proc/wire_attach_signaler(datum/holder, color as num|text, obj/item/assembly/signaler/S) as /obj/item/assembly/signaler
 	return wiring_of(holder)?.attach(color, S)
 
 /// Takes the signaler off the wire of `color`: it drops beside the holder. The signaler, or null.
-/proc/wire_detach_signaler(datum/holder, color)
+/proc/wire_detach_signaler(datum/holder, color as num|text) as /obj/item/assembly/signaler
 	return wiring_peek(holder)?.detach(color)
 
 /// The signaler on the wire of `color`, or null.
-/proc/wire_signaler_at(datum/holder, color)
+/proc/wire_signaler_at(datum/holder, color as num|text) as /obj/item/assembly/signaler
 	return LAZYACCESS(wiring_peek(holder)?.assemblies, color)
 
 /// Takes every signaler off the holder's wires (a disarmed mine kicks them off).
-/proc/wires_detach_all(datum/holder)
+/proc/wires_detach_all(datum/holder) as null
 	var/datum/cap_data/wires/W = wiring_peek(holder)
 	for(var/color in W?.assemblies?.Copy())
 		W.detach(color)
@@ -884,11 +880,11 @@ READS_AS(/proc/wires_all_cut, WIRES_KEY)
 // ---- requirements and the effect that read and write the wires ----
 
 /// req_wire(W): the wire is intact.
-/proc/req_wire(wire, because = null, fails = null)
+/proc/req_wire(wire as text, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/wire, list("wire" = wire, "cut" = FALSE, "because" = because)), fails)
 
 /// req_wire_cut(W): the wire is cut.
-/proc/req_wire_cut(wire, because = null, fails = null)
+/proc/req_wire_cut(wire, because /*: text|path */ = null, fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/wire, list("wire" = wire, "cut" = TRUE, "because" = because)), fails)
 
 /datum/entry/part/req/wire
@@ -906,7 +902,7 @@ READS_AS(/proc/wires_all_cut, WIRES_KEY)
 	return src.args["cut"] ? /datum/msg/wires/intact : /datum/msg/wires/cut
 
 /// cuts_all_wires(): tears every wire of the holder out (a blob, a shredder's claws).
-/proc/cuts_all_wires()
+/proc/cuts_all_wires() as /datum/entry/part
 	return part_make(/datum/entry/part/effect/cuts_all_wires)
 
 /datum/entry/part/effect/cuts_all_wires

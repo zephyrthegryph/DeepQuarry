@@ -5,7 +5,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Every slot of this wave: list(owner type, slot name, a value to set, the default it reads as).
-/proc/wave3_slot_rows()
+/proc/wave3_slot_rows() as /list
 	var/static/list/rows = list(
 		list(/mob, "is_floating", 1, 0),
 		list(/mob, "muffled", TRUE, FALSE),
@@ -31,7 +31,7 @@
 	return rows
 
 /// Every trait var of this wave: list(holder type, old var name, a value to set).
-/proc/wave3_trait_rows()
+/proc/wave3_trait_rows() as /list
 	var/static/list/rows = list(
 		list(/obj/item/pen, "buckle_dir", NORTH),
 		list(/obj/item/pen, "buckle_lying", 1),

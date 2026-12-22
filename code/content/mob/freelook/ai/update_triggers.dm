@@ -6,7 +6,7 @@
 // This might be laggy, comment it out if there are problems.
 /mob/living/silicon/var/updating = 0 as num
 
-/mob/living/silicon/robot/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/silicon/robot/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(!provides_camera_vision())
 		return
@@ -14,12 +14,12 @@
 		updating = 1
 		after(src, BORG_CAMERA_BUFFER, PROC_REF(camera_moved_settle), with = list(old_loc))
 
-/mob/living/silicon/robot/proc/camera_moved_settle(atom/old_loc)
+/mob/living/silicon/robot/proc/camera_moved_settle(atom/old_loc) as null
 	updating = 0
 	if(old_loc != loc)
 		GLOB.cameranet.updatePortableCamera(camera)
 
-/mob/living/silicon/ai/Moved(atom/old_loc, direction, forced = FALSE)
+/mob/living/silicon/ai/Moved(atom/old_loc, direction as num, forced = FALSE as num)
 	. = ..()
 	if(!provides_camera_vision())
 		return
@@ -27,7 +27,7 @@
 		updating = 1
 		after(src, BORG_CAMERA_BUFFER, PROC_REF(camera_moved_settle), with = list(old_loc))
 
-/mob/living/silicon/ai/proc/camera_moved_settle(atom/old_loc)
+/mob/living/silicon/ai/proc/camera_moved_settle(atom/old_loc) as null
 	updating = 0
 	if(old_loc != loc)
 		GLOB.cameranet.updateVisibility(old_loc, 0)
@@ -39,7 +39,7 @@
 
 // An addition to deactivate which removes/adds the camera from the chunk list based on if it works or not.
 
-/obj/machinery/camera/deactivate(user as mob, choice = 1)
+/obj/machinery/camera/deactivate(user as mob, choice = 1 as num)
 	..(user, choice)
 	if(src.can_use())
 		GLOB.cameranet.addCamera(src)

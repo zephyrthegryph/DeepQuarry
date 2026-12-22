@@ -20,7 +20,7 @@
 	var/datum/exonet_protocol/exonet = null
 	var/obj/machinery/exonet_node/node = null
 
-/obj/item/integrated_circuit/illegal/EPv2_Discoverer/proc/get_connection_to_tcomms()
+/obj/item/integrated_circuit/illegal/EPv2_Discoverer/proc/get_connection_to_tcomms() as num
 	if(node && node.on)
 		return can_telecomm(src,node)
 	return 0
@@ -30,7 +30,7 @@ CAPABILITIES(/obj/item/integrated_circuit/illegal/EPv2_Discoverer)
 	ref_one(nameof(node), /obj/machinery/exonet_node)
 	owns_one(nameof(exonet), /datum/exonet_protocol, starts = /datum/exonet_protocol)
 
-/obj/item/integrated_circuit/illegal/EPv2_Discoverer/proc/prepare_discovery_address()
+/obj/item/integrated_circuit/illegal/EPv2_Discoverer/proc/prepare_discovery_address() as null
 	exonet.make_address("EPv2_Discovery_circuit-[handle_text(handle_of(src))]")
 	desc += "<br>This circuit's EPv2 address is: [exonet.address]"
 	rel_set(src, nameof(node), get_exonet_node())
@@ -44,7 +44,7 @@ CAPABILITIES(/obj/item/integrated_circuit/illegal/EPv2_Discoverer)
 		push_data()
 		activate_pin(2)
 	else
-		var/list/addresses = list()
+		var/list/addresses /*: list(text) */ = list()
 
 		for(var/datum/exonet_protocol/target_exonet in REGISTRY_MEMBERS(REGISTRY_EXONET_CONNECTIONS))
 			if(target_exonet.address && istext(target_exonet.address))

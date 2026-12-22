@@ -37,7 +37,7 @@
 /datum/surgical_step/organ/extract/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
 	return length(removable_organs(target, part)) > 0
 
-/datum/surgical_step/organ/extract/proc/removable_organs(mob/living/carbon/human/target, obj/item/organ/external/part)
+/datum/surgical_step/organ/extract/proc/removable_organs(mob/living/carbon/human/target, obj/item/organ/external/part) as /list /*returns: list(text = /obj/item/organ/internal)*/
 	. = list()
 	for(var/obj/item/organ/internal/I as anything in part.held_organs())
 		if(I.owner == target)
@@ -62,8 +62,10 @@
 	return removable_organs(target, part)
 
 /datum/surgical_step/organ/extract/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
+	if(!istype(work_target, /obj/item/organ/internal))
+		return
 	var/obj/item/organ/internal/I = work_target
-	if(!istype(I) || I.owner != target)
+	if(I.owner != target)
 		return
 	log_game("SURGERY: [key_name(user)] removed [I] ([I.type]) from [key_name(target)], carrying [length(I.afflictions_here())] afflictions")
 	add_attack_logs(user, target, "Surgically removed [I.name]")
@@ -82,9 +84,9 @@
 	complication_amount = 0
 
 /datum/surgical_step/organ/insert/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
-	var/obj/item/organ/internal/O = tool
-	if(!istype(O))
+	if(!istype(tool, /obj/item/organ/internal))
 		return FALSE
+	var/obj/item/organ/internal/O = tool
 	if((part.is_robotic()) && !(O.is_robotic()))
 		to_chat(user, span_warning("There are only sockets and mounts inside \the [part.name]; nothing \the [O] could be seated on."))
 		return SURGERY_REFUSED
@@ -103,8 +105,10 @@
 	return TRUE
 
 /datum/surgical_step/organ/insert/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
+	if(!istype(tool, /obj/item/organ/internal))
+		return
 	var/obj/item/organ/internal/O = tool
-	if(!istype(O) || target.organ_in(O.organ_tag))
+	if(target.organ_in(O.organ_tag))
 		return
 	if(istype(O, /obj/item/organ/internal/malignant))
 		O.set_parent_organ(part.organ_tag)
@@ -115,8 +119,8 @@
 /// A fumbled transplant bruises the organ being inserted.
 /datum/surgical_step/organ/insert/complicate(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
 	..()
-	var/obj/item/organ/internal/O = tool
-	if(istype(O))
+	if(istype(tool, /obj/item/organ/internal))
+		var/obj/item/organ/internal/O = tool
 		O.bench_damage(rand(3, 5), /datum/affliction/lesion/contusion)
 
 /// Rejoin an organ's vessels (a printed or loosened organ is cut away).
@@ -146,8 +150,8 @@
 			.[I.name] = I
 
 /datum/surgical_step/organ/reconnect/perform(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool, atom/work_target)
-	var/obj/item/organ/internal/I = work_target
-	if(istype(I))
+	if(istype(work_target, /obj/item/organ/internal))
+		var/obj/item/organ/internal/I = work_target
 		I.set_status(I.status & ~ORGAN_CUT_AWAY)
 		log_game("SURGERY: [key_name(user)] reconnected [I] in [key_name(target)]")
 
@@ -204,9 +208,9 @@
 	complication_amount = 3
 
 /datum/surgical_step/organ/install_nymph/is_needed(mob/living/user, mob/living/carbon/human/target, obj/item/organ/external/part, obj/item/tool)
-	var/obj/item/holder/diona/N = tool
-	if(!istype(N))
+	if(!istype(tool, /obj/item/holder/diona))
 		return FALSE
+	var/obj/item/holder/diona/N = tool
 	if(!N.held_mob?.client || N.held_mob.stat >= DEAD)
 		to_chat(user, span_warning("\The [N] hangs limp and unresponsive in your hands."))
 		return SURGERY_REFUSED
@@ -242,7 +246,7 @@
 
 /// Let the new occupant of a synthetic body pick a name. `required`: keep
 /// asking (a bounded number of times) until they do.
-/mob/living/carbon/human/proc/pick_new_form_name(required = FALSE, attempt = 1)
+/mob/living/carbon/human/proc/pick_new_form_name(required = FALSE as num, attempt = 1 as num) as null
 	if(QDELETED(src) || !client)
 		if(required && !QDELETED(src))
 			new_form_name_chosen(real_name)
@@ -263,17 +267,17 @@
 	title = "Confirmation"
 	buttons = TRUE
 	timeout = 0
-	var/clean_name
+	var/clean_name //: text|null
 	var/required = FALSE as num
 	var/attempt = 1 as num
 
 /datum/prompt/choice/new_form_name/prepare(datum/act/A)
 	..()
-	var/static/list/confirmation = list("Cancel", "Ok")
+	var/static/list/confirmation /*: list(text) */ = list("Cancel", "Ok")
 	choices = confirmation
 	question = "New name will be '[clean_name]', ok?"
 
-/mob/living/carbon/human/proc/new_form_name_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/new_form_name_entered(datum/act/request/A) as null
 	var/datum/prompt/text/new_form_name/ask = A.request
 	if(!A.answer)
 		if(ask.outcome == REQ_CANCELLED && isnull(ask.value))
@@ -284,7 +288,7 @@
 		return
 	open_request(src, /datum/prompt/choice/new_form_name, PROC_REF(new_form_name_answered), answerer = src, clean_name = clean_name, required = ask.required, attempt = ask.attempt)
 
-/mob/living/carbon/human/proc/new_form_name_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/new_form_name_answered(datum/act/request/A) as null
 	var/datum/prompt/choice/new_form_name/ask = A.request
 	if(!A.answer && !(ask.outcome == REQ_CANCELLED && isnull(ask.value)))
 		return
@@ -294,14 +298,14 @@
 	new_form_name_declined(ask.required, ask.attempt)
 
 /// Another go, up to the limit; a required name then falls back to the current one.
-/mob/living/carbon/human/proc/new_form_name_declined(required, attempt)
+/mob/living/carbon/human/proc/new_form_name_declined(required as num, attempt as num) as null
 	attempt++
 	if(attempt <= (required ? 10 : 3))
 		pick_new_form_name(required, attempt)
 	else if(required)
 		new_form_name_chosen(real_name)
 
-/mob/living/carbon/human/proc/new_form_name_chosen(new_name)
+/mob/living/carbon/human/proc/new_form_name_chosen(new_name as text) as null
 	if(!new_name)
 		return
 	name = sanitizeName(new_name, allow_numbers = TRUE)

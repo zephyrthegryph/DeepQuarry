@@ -4,7 +4,7 @@
 	exercise_body_writing()
 	test_driver_end()
 
-/datum/unit_test/round2_body_writing_native/proc/exercise_body_writing()
+/datum/unit_test/round2_body_writing_native/proc/exercise_body_writing() as null
 	var/turf/surface = test_floor()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, surface)
 	var/mob/living/carbon/human/canvas = allocate(/mob/living/carbon/human, surface)

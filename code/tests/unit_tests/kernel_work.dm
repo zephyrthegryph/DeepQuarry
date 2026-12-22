@@ -6,50 +6,50 @@
 	var/list/calls = list()
 	var/list/dts = list()
 	var/list/members_seen = list()
-	var/gate = TRUE
-	var/result
+	var/gate = TRUE as num
+	var/result //: num|null
 	var/fault = FALSE
 	var/list/order
 	var/datum/bad_member
 	var/datum/work_item/rest_item
 	var/rest_until = 0
 
-/datum/test_work_owner/proc/record(dt)
+/datum/test_work_owner/proc/record(dt as num) as num
 	calls += 1
 	dts += dt
 	if(fault)
 		CRASH("deliberate work item fault")
 	return result
 
-/datum/test_work_owner/proc/record_member(datum/member, dt)
+/datum/test_work_owner/proc/record_member(datum/member, dt as num) as num
 	members_seen[member] = (members_seen[member] || 0) + 1
 	dts += dt
 	return result
 
 /// record_member(), but `bad_member` throws.
-/datum/test_work_owner/proc/record_member_bad(datum/member, dt)
+/datum/test_work_owner/proc/record_member_bad(datum/member, dt as num) as num
 	members_seen[member] = (members_seen[member] || 0) + 1
 	if(member == bad_member)
 		CRASH("deliberate member fault")
 	return result
 
 /// record(), and asks for a rest from inside the run (as the garbage system's HardDelete() calls system/postpone()).
-/datum/test_work_owner/proc/record_postpone(dt)
+/datum/test_work_owner/proc/record_postpone(dt as num) as num
 	calls += 1
 	if(rest_item)
 		rest_item.postponed_to = rest_until
 	return result
 
-/datum/test_work_owner/proc/is_open()
+/datum/test_work_owner/proc/is_open() as num
 	return gate
 
-/datum/test_work_owner/proc/note_a(dt)
+/datum/test_work_owner/proc/note_a(dt as num) as null
 	order += "a"
 
-/datum/test_work_owner/proc/note_b(dt)
+/datum/test_work_owner/proc/note_b(dt as num) as null
 	order += "b"
 
-/datum/test_work_owner/proc/note_c(dt)
+/datum/test_work_owner/proc/note_c(dt as num) as null
 	order += "c"
 
 // One owner type per registered item in a test, so registration keys never collide.
@@ -70,23 +70,23 @@
 	return fixture
 
 /// handler is test_work_item()'s proc-ref slot, on the fixture owner.
-/datum/work_item/test_fixture/perform(datum/owner, datum/member, dt)
+/datum/work_item/test_fixture/perform(datum/owner, datum/member, dt as num)
 	return call_handler(owner, member, dt)
 
-/datum/work_item/test_fixture/proc/call_handler(datum/owner, datum/member, dt)
+/datum/work_item/test_fixture/proc/call_handler(datum/owner, datum/member, dt as num)
 	if(members)
 		return PLANNED_CALL(owner, handler)(member, dt)
 	return PLANNED_CALL(owner, handler)(dt)
 
 /// Makes a fixture item; `handler` (a proc-ref slot) defaults to record().
-/proc/test_work_item(datum/test_work_owner/O, handler = TYPE_PROC_REF(/datum/test_work_owner, record), interval = 10, when_proc = null, members = null, phase = KERNEL_PHASE_P, list/after = null, lane = LANE_SIMULATION, urgent = FALSE)
+/proc/test_work_item(datum/test_work_owner/O, handler = TYPE_PROC_REF(/datum/test_work_owner, record) as text, interval = 10 as num, when_proc = null as text, members /*: path */ = null, phase = KERNEL_PHASE_P as num, list/after = null, lane = LANE_SIMULATION as num, urgent = FALSE as num) as /datum/work_item/test_fixture
 	PROC_SLOT(handler)
 	PROC_SLOT(when_proc)
 	var/datum/work_item/test_fixture/W = new(handler, interval, when_proc, members, phase, after, 0, lane, urgent)
 	W.fixture = O
 	return W
 
-/proc/test_wake_work(datum/controller/kernel/K, key)
+/proc/test_wake_work(datum/controller/kernel/K, key as text) as num
 	var/datum/work_item/W = K.work_by_key[key]
 	W?.wake()
 	return !!W
@@ -477,25 +477,25 @@
 /datum/test_work_owner/phases
 	var/list/phase_log = list()
 
-/datum/test_work_owner/phases/proc/note_k(dt)
+/datum/test_work_owner/phases/proc/note_k(dt as num) as null
 	phase_log += "[world.time]:K"
 
-/datum/test_work_owner/phases/proc/note_s(dt)
+/datum/test_work_owner/phases/proc/note_s(dt as num) as null
 	phase_log += "[world.time]:S"
 
-/datum/test_work_owner/phases/proc/note_n(dt)
+/datum/test_work_owner/phases/proc/note_n(dt as num) as null
 	phase_log += "[world.time]:N"
 
-/datum/test_work_owner/phases/proc/note_d(dt)
+/datum/test_work_owner/phases/proc/note_d(dt as num) as null
 	phase_log += "[world.time]:D"
 
-/datum/test_work_owner/phases/proc/note_p(dt)
+/datum/test_work_owner/phases/proc/note_p(dt as num) as null
 	phase_log += "[world.time]:P"
 
-/datum/test_work_owner/phases/proc/note_r(dt)
+/datum/test_work_owner/phases/proc/note_r(dt as num) as null
 	phase_log += "[world.time]:R"
 
-/datum/test_work_owner/phases/proc/note_g(dt)
+/datum/test_work_owner/phases/proc/note_g(dt as num) as null
 	phase_log += "[world.time]:G"
 
 /datum/unit_test/kernel_tick_phases

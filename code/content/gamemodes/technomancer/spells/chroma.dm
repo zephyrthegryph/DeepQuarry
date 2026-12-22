@@ -19,7 +19,7 @@ CAPABILITIES(/obj/item/spell/chroma)
 	look_glow(PROC_REF(chroma_glow))
 
 /// The spell's light, in the colour picked for it.
-/obj/item/spell/chroma/proc/chroma_glow(datum/act/A)
+/obj/item/spell/chroma/proc/chroma_glow(datum/act/A) as /list /*returns: list(num|text)*/
 	return GLOW(6, 5, color_to_use)
 
 /obj/effect/temporary_effect/chroma
@@ -36,7 +36,7 @@ CAPABILITIES(/obj/effect/temporary_effect/chroma)
 /obj/effect/temporary_effect/chroma/var/chroma_color = "#FFFFFF" as text
 
 /// The light the spell left, in its colour.
-/obj/effect/temporary_effect/chroma/proc/chroma_glow(datum/act/A)
+/obj/effect/temporary_effect/chroma/proc/chroma_glow(datum/act/A) as /list /*returns: list(num|text)*/
 	return GLOW(6, 5, chroma_color)
 
 /obj/item/spell/chroma/on_ranged_cast(atom/hit_atom, mob/user)
@@ -49,9 +49,9 @@ CAPABILITIES(/obj/effect/temporary_effect/chroma)
 /obj/item/spell/chroma/on_use_cast(mob/user)
 	open_request(src, /datum/prompt/color, PROC_REF(chroma_color_picked), answerer = user, title = "Color selection", question = "Choose the color you want your light to be.", ask_flags = ASK_CARRIED | ASK_CAPABLE, timeout = 0)
 
-/obj/item/spell/chroma/proc/chroma_color_picked(datum/act/request/A)
+/obj/item/spell/chroma/proc/chroma_color_picked(datum/act/request/A) as null
 	if(!A.answer)
 		return
-	var/new_color = A.answer.value
+	var/new_color = text_or_null(A.answer.value)
 	if(new_color)
 		set_color_to_use(new_color)

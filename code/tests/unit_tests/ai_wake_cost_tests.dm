@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Times `runs` forced strategic passes of `B`: the dearest one's total and the stage times of it, plus the pack's perception counters over the whole batch.
-/datum/unit_test/proc/wake_cost_batch(datum/ai_brain/B, runs, label)
+/datum/unit_test/proc/wake_cost_batch(datum/ai_brain/B, runs as num, label as text) as /list
 	var/worst = 0
 	var/worst_stages = ""
 	var/views0 = GLOB.ai_pack_view_builds

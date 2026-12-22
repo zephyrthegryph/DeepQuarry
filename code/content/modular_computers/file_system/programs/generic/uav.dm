@@ -1,5 +1,5 @@
 /obj/item/modular_computer
-	var/list/paired_uavs //The paired UAVs (a relation list)
+	var/list/paired_uavs /* The paired UAVs (a relation list) */ //: list(/obj/item/uav)
 
 
 /datum/computer_file/program/uav

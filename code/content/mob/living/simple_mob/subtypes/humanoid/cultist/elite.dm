@@ -24,7 +24,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/cultist/elite)
 	immune_to_incapacitation()
 
 /// Old attackby: shield block.
-/mob/living/simple_mob/humanoid/cultist/elite/proc/cultist_elite_interaction_item(datum/act/op/A)
+/mob/living/simple_mob/humanoid/cultist/elite/proc/cultist_elite_interaction_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/O = A.held
 	. = OP_OK
@@ -52,7 +52,7 @@ CAPABILITIES(/mob/living/simple_mob/humanoid/cultist/elite)
 
 /mob/living/simple_mob/humanoid/cultist/elite
 
-/mob/living/simple_mob/humanoid/cultist/elite/on_death(gibbed)
+/mob/living/simple_mob/humanoid/cultist/elite/on_death(gibbed as num)
 	new /obj/effect/decal/remains/human (src.loc)
 	new /obj/effect/decal/cleanable/blood/gibs (src.loc)
 	new /obj/item/material/shard (src.loc)

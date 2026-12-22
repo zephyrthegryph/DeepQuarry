@@ -19,7 +19,7 @@
 
 	var/label_text = "" as text
 	/// Reagents to fill the container with at the start, formatted as "reagentID" = quantity
-	var/list/prefill = null
+	var/list/prefill = null //: list(text = num)
 
 
 // What anything made of glass takes from a hand: a pen labels it, a small thing is dipped into it (in a hostile, disarm or grab stance), and a hot
@@ -82,27 +82,27 @@ MSG_DEF_SELF(glass/no_venom, "That creature has no venom you can express. Open t
 /// The label of a glass container: at most 50 letters once sanitised; a longer answer is refused and the prompt stays open.
 /datum/prompt/text/glass_label
 
-/datum/prompt/text/glass_label/refusal(given)
+/datum/prompt/text/glass_label/refusal(given as text)
 	if(length(sanitizeSafe("[given]", MAX_NAME_LEN)) > 50)
 		return reason_text(/datum/msg/glass/label_too_long)
 	return null
 
-/obj/item/reagent_containers/glass/proc/remember_base_text()
+/obj/item/reagent_containers/glass/proc/remember_base_text() as null
 	base_name = name
-	base_desc = desc
+	base_desc = text_or_null(desc)
 
 // ---- the label ----
 
 /// The label the pen wrote, cleaned the way it is kept (empty when it wrote nothing).
-/obj/item/reagent_containers/glass/proc/label_written(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/label_written(datum/act/op/A) as text
 	return sanitizeSafe("[A.step_value("label")]", MAX_NAME_LEN) || ""
 
 /// A label of more than 50 letters is refused.
-/obj/item/reagent_containers/glass/proc/label_refusal(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/label_refusal(datum/act/op/A) /*returns: path*/
 	return length(label_written(A)) > 50 ? MSG(glass/label_too_long) : null
 
 /// The pen wrote `value`: the label (up to 50 letters; the name shows 20), or none when it is empty.
-/obj/item/reagent_containers/glass/proc/label_applied(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/label_applied(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/tmp_label = label_written(A)
 	if(length(tmp_label) > 10)
@@ -113,7 +113,7 @@ MSG_DEF_SELF(glass/no_venom, "That creature has no venom you can express. Open t
 	update_name_label()
 	return OP_OK
 
-/obj/item/reagent_containers/glass/proc/update_name_label()
+/obj/item/reagent_containers/glass/proc/update_name_label() as null
 	if(label_text == "")
 		name = base_name
 	else if(length(label_text) > 20)
@@ -126,11 +126,11 @@ MSG_DEF_SELF(glass/no_venom, "That creature has no venom you can express. Open t
 // ---- dipping and testing ----
 
 /// The held thing is small enough to dip, the container is open, and the thing is not a container of its own (which pours instead).
-/obj/item/reagent_containers/glass/proc/dip_fits(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/dip_fits(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	return !isnull(held) && held.w_class <= w_class && is_open_container() && !istype(held, /obj/item/reagent_containers)
 
-/obj/item/reagent_containers/glass/proc/dip_applied(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/dip_applied(datum/act/op/A) as num
 	var/obj/item/held = A.held
 	balloon_alert(A.actor, "[held] dipped into \the [src].")
 	reagents.touch_obj(held, reagents.total_volume, A.actor)
@@ -142,7 +142,7 @@ MSG_DEF_SELF(glass/no_venom, "That creature has no venom you can express. Open t
 ACTION(venom_milk_resisted, mob/living/milker, mob/living/creature, FIXED, notice = /datum/notice/venom_milk_resisted)
 
 /// The reagent and amount one milking of `target` gives (a trait's chosen injection, or a spider's poison): list(reagent, amount), or null when it has none.
-/obj/item/reagent_containers/glass/proc/venom_of(mob/living/target)
+/obj/item/reagent_containers/glass/proc/venom_of(mob/living/target) as /list /*returns: list(num|text)*/
 	var/reagent
 	var/amount
 	if(STATE_GET(target, trait_injection, trait_injection_selected))
@@ -157,31 +157,31 @@ ACTION(venom_milk_resisted, mob/living/milker, mob/living/creature, FIXED, notic
 	return list(reagent, amount)
 
 /// needs: the creature has a venom to express.
-/obj/item/reagent_containers/glass/proc/venom_available(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/venom_available(datum/act/op/A) /*returns: path*/
 	return venom_of(A.target) ? null : MSG(glass/no_venom)
 
 /// needs: the creature's venom was not expressed in the last half minute.
-/obj/item/reagent_containers/glass/proc/venom_ready(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/venom_ready(datum/act/op/A) /*returns: path*/
 	var/mob/living/target = A.target
 	return COOLDOWN_FINISHED(cooldowns_view(target), venom_milking_cd) ? null : MSG(glass/venom_recently)
 
 /// A milking was refused: when it was the cooldown, the container announces the attempt (venom_milk_resisted) for whoever is watching.
-/obj/item/reagent_containers/glass/proc/venom_turned_away(datum/act/A)
+/obj/item/reagent_containers/glass/proc/venom_turned_away(datum/act/A) as null
 	var/datum/notice/op_done/done = A
 	if(done.refusal != /datum/msg/glass/venom_recently)
 		return
 	PUBLISH(src, venom_milk_resisted, milker = done.op_actor, creature = done.op_subject)
 
 /// Onlookers see the attempt the milker was told off for (the milker and the creature have their own lines).
-/obj/item/reagent_containers/glass/proc/venom_attempt_seen(datum/act/A)
+/obj/item/reagent_containers/glass/proc/venom_attempt_seen(datum/act/A) as null
 	var/datum/notice/venom_milk_resisted/seen = A
 	act_message(seen.milker, seen.creature, others = span_warning("%U% attempts to express venom from %T%, but nothing happens."))
 
 /// What a creature's venom is and how much of it comes out of one milking: a trait's chosen injection, or a spider's poison.
-/obj/item/reagent_containers/glass/proc/venom_milked(datum/act/op/A)
+/obj/item/reagent_containers/glass/proc/venom_milked(datum/act/op/A) as num
 	var/mob/living/target = A.target
-	var/mob/living/user = A.actor
-	var/list/venom = venom_of(target)
+	var/mob/user = A.actor
+	var/list/venom /*: list(num|text) */ = venom_of(target)
 	if(!venom)
 		log_world("GLASS: [src] milking of [target] by [user] no longer possible after the check")
 		return OP_FAILED
@@ -193,7 +193,7 @@ ACTION(venom_milk_resisted, mob/living/milker, mob/living/creature, FIXED, notic
 	return OP_OK
 
 /// The look of a glass container: the filling (by how full it is, in the colour of what is in it), the lid while it is on, and a label.
-/obj/item/reagent_containers/glass/proc/draw_glass(datum/look/look, base, filled, labelled)
+/obj/item/reagent_containers/glass/proc/draw_glass(datum/look/look, base as text, filled as num, labelled as num) as null
 	var/datum/reagents/R = reagents
 	look.watch(R) // its level and colour are tracked on the holder: the filling follows them
 	if(filled && R?.total_volume)
@@ -231,7 +231,7 @@ CAPABILITIES(/obj/item/reagent_containers/glass/beaker)
 /obj/item/reagent_containers/glass/beaker/get_rating()
 	return rating
 
-/obj/item/reagent_containers/glass/beaker/proc/describe_volume()
+/obj/item/reagent_containers/glass/beaker/proc/describe_volume() as null
 	desc += " Can hold up to [volume] units."
 
 /// The filling in the colour of what it holds, the lid while it is on, and a label.
@@ -349,7 +349,7 @@ MSG_DEF_SELF(glass/bucket_empty, "The bucket is empty!")
 MSG_DEF_SELF(glass/no_electronics, "This wooden bucket doesn't play well with electronics.")
 
 /// The sensor goes into the bucket, and the bucket sensor is put in the hands of whoever did it.
-/obj/item/reagent_containers/glass/bucket/proc/sensor_added(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/proc/sensor_added(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, "You add [A.held] to [src].")
 	consume(A.held, user)
@@ -358,7 +358,7 @@ MSG_DEF_SELF(glass/no_electronics, "This wooden bucket doesn't play well with el
 	return OP_OK
 
 /// A sheet of steel (the op took it) arms the robot frame: it replaces the bucket where it is held.
-/obj/item/reagent_containers/glass/bucket/proc/frame_armed(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/proc/frame_armed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/secbot_assembly/edCLN_assembly/B = new /obj/item/secbot_assembly/edCLN_assembly
 	B.forceMove(get_turf(src))
@@ -370,14 +370,14 @@ MSG_DEF_SELF(glass/no_electronics, "This wooden bucket doesn't play well with el
 	return OP_OK
 
 /// The mop or the soap is wetted from the bucket, 5 units.
-/obj/item/reagent_containers/glass/bucket/proc/wetted(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/proc/wetted(datum/act/op/A) as num
 	var/obj/item/D = A.held
 	reagents.trans_to_obj(D, 5, user = A.actor)
 	to_chat(A.actor, span_notice("You wet \the [D] in \the [src]."))
 	play_sfx(src, SFX_EFFECTS_SLOSH)
 	return OP_OK
 
-/obj/item/reagent_containers/glass/bucket/proc/cut_into_helmet(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/proc/cut_into_helmet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You cut a big hole in \the [src] with \the [A.held]. It's kinda useless as a bucket now."))
 	user.put_in_hands(new /obj/item/clothing/head/helmet/bucket)
@@ -427,10 +427,10 @@ CAPABILITIES(/obj/item/reagent_containers/glass/bucket/wood)
 	extend("sensor", needs(req(PROC_REF(electronics_welcome))))
 
 /// A wooden bucket does not take electronics.
-/obj/item/reagent_containers/glass/bucket/wood/proc/electronics_welcome(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/wood/proc/electronics_welcome(datum/act/op/A) /*returns: path*/
 	return (FALSE) ? null : MSG(glass/no_electronics)
 
-/obj/item/reagent_containers/glass/bucket/wood/proc/cut_into_wood_helmet(datum/act/op/A)
+/obj/item/reagent_containers/glass/bucket/wood/proc/cut_into_wood_helmet(datum/act/op/A) as num
 	var/mob/user = A.actor
 	to_chat(user, span_notice("You cut a big hole in \the [src] with \the [A.held].  It's kinda useless as a bucket now."))
 	user.put_in_hands(new /obj/item/clothing/head/helmet/bucket/wood)

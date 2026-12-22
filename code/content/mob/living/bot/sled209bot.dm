@@ -41,7 +41,7 @@ CAPABILITIES(/mob/living/bot/secbot/ed209/slime)
 	P.old_style_target(A)
 	P.fire()
 
-/mob/living/bot/secbot/ed209/slime/UnarmedAttack(mob/living/L, proximity)
+/mob/living/bot/secbot/ed209/slime/UnarmedAttack(mob/living/L, proximity /*: num */)
 	..()
 
 	if(istype(L, /mob/living/simple_mob/slime/xenobio))
@@ -71,7 +71,7 @@ CAPABILITIES(/obj/item/secbot_assembly/ed209_assembly/slime)
 		ed209_gun_attached(),
 		stage(STAGE_ED209_FINISHED, item(/obj/item/cell), consumes(), wait(0), then(PROC_REF(finished)), undo = NO_UNDO))
 
-/obj/item/secbot_assembly/ed209_assembly/slime/proc/xeno_taser_added(datum/act/op/A)
+/obj/item/secbot_assembly/ed209_assembly/slime/proc/xeno_taser_added(datum/act/op/A) as num
 	name = "xenotaser SL-ED-209 assembly"
 	set_item_state("sled209_taser")
 	set_icon_state("sled209_taser")

@@ -73,12 +73,12 @@ CAPABILITIES(/obj/machinery/power/emitter)
 		then(PROC_REF(particle_chosen)))
 
 /// Declared setup: prepare initial emitter state, after the complete parent chain.
-/obj/machinery/power/emitter/proc/prepare_initial_emitter_state()
+/obj/machinery/power/emitter/proc/prepare_initial_emitter_state() as null
 	previous_state = state
 	set_emp_protection_flags(atom_rules_of(src).emp_protection | (EMP_PROTECT_SELF))
 
 // admins are told an emitter was deleted.
-/obj/machinery/power/emitter/on_destroy(force)
+/obj/machinery/power/emitter/on_destroy(force as num)
 	message_admins("Emitter deleted at ([x],[y],[z] - <A href='byond://?_src_=holder;[HREF_TOKEN_PLACEHOLDER];adminplayerobservecoodjump=1;X=[x];Y=[y];Z=[z]'>JMP</a>)")
 	log_game("EMITTER([x],[y],[z]) Destroyed/deleted.")
 	investigate_log(span_red("deleted") + " at ([x],[y],[z])","singulo")
@@ -87,42 +87,42 @@ CAPABILITIES(/obj/machinery/power/emitter)
 // ---- conditions ----
 
 /// On and whole: its step runs (it is on grid power, not APC power, so operable() does not fit).
-/obj/machinery/power/emitter/proc/firing(datum/act/A)
+/obj/machinery/power/emitter/proc/firing(datum/act/A) as num
 	return active && !broken_now()
 
-/obj/machinery/power/emitter/proc/is_welded(datum/act/A)
+/obj/machinery/power/emitter/proc/is_welded(datum/act/A) /*returns: path*/
 	return (state == FLOOR_WELD_WELDED) ? null : MSG(emitter/unwelded)
 
 /// The sheets a repair takes: one per 10 integrity missing.
-/obj/machinery/power/emitter/proc/repair_sheets()
+/obj/machinery/power/emitter/proc/repair_sheets() as num
 	return emitter_repair_sheets(src)
 
 /// The sheets repairing `E` takes (integrity is the damage system's, read whole).
-/proc/emitter_repair_sheets(obj/machinery/power/emitter/E)
+/proc/emitter_repair_sheets(obj/machinery/power/emitter/E) as num
 	READS_FROM(E)
 	return CEILING((E.max_integrity - E.get_integrity()) / 10, 1)
 
 /// The stack in hand holds `n` (a stack's count is its own business, read whole).
-/proc/emitter_stack_holds(obj/item/stack/S, n)
+/proc/emitter_stack_holds(obj/item/stack/S, n as num) as num
 	READS_FROM(S)
 	return istype(S) && S.get_amount() >= n
 
-/obj/machinery/power/emitter/proc/damaged(datum/act/A)
+/obj/machinery/power/emitter/proc/damaged(datum/act/A) /*returns: path*/
 	return (emitter_repair_sheets(src) > 0) ? null : MSG(emitter/whole)
 
-/obj/machinery/power/emitter/proc/enough_sheets(datum/act/op/A)
+/obj/machinery/power/emitter/proc/enough_sheets(datum/act/op/A) /*returns: path*/
 	return (emitter_stack_holds(A.held, emitter_repair_sheets(src))) ? null : MSG(emitter/too_few_sheets)
 
 // ---- effects ----
 
 /// The hand on the switch.
-/obj/machinery/power/emitter/proc/toggled(datum/act/op/A)
+/obj/machinery/power/emitter/proc/toggled(datum/act/op/A) as num
 	add_fingerprint(A.actor)
 	activate(A.actor)
 	return OP_OK
 
 /// Switches it on or off (the hand, a remote emitter button). It must be welded and wired, and its controls unlocked.
-/obj/machinery/power/emitter/proc/activate(mob/user as mob)
+/obj/machinery/power/emitter/proc/activate(mob/user as mob) as num
 	if(state != FLOOR_WELD_WELDED)
 		to_chat(user, span_warning("\The [src] needs to be firmly secured to the floor first."))
 		return 1
@@ -149,7 +149,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 		investigate_log("turned " + span_green("on") + " by [user?.key]","singulo")
 
 /// The ladder moved: welded, it joins the cable network on its tile; loose or bolted, it leaves it. The sprite flicks between the rungs.
-/obj/machinery/power/emitter/proc/rung_moved(datum/act/op/A)
+/obj/machinery/power/emitter/proc/rung_moved(datum/act/op/A) as null
 	if(state == FLOOR_WELD_WELDED)
 		connect_to_network()
 	else
@@ -160,7 +160,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 
 /// One step while it is on (every machine service interval): it must still be welded and wired; it charges, and fires when its shot is ready
 /// and it holds the energy for it.
-/obj/machinery/power/emitter/proc/emitter_step(datum/act/timer/A)
+/obj/machinery/power/emitter/proc/emitter_step(datum/act/timer/A) as null
 	if(state != FLOOR_WELD_WELDED || (!power_region && power_of(src).active))
 		set_active(0)
 		return
@@ -212,7 +212,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	beam.fire(dir2angle(dir))
 
 /// Steel sheets repair it: one per 10 integrity missing.
-/obj/machinery/power/emitter/proc/repaired(datum/act/op/A)
+/obj/machinery/power/emitter/proc/repaired(datum/act/op/A) as num
 	var/obj/item/stack/material/sheets = A.held
 	var/amount = repair_sheets()
 	sheets.use(amount)
@@ -220,15 +220,15 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	repair_damage(max_integrity)
 	return OP_OK
 
-/obj/machinery/power/emitter/proc/anomalous_toggled(datum/act/op/A)
+/obj/machinery/power/emitter/proc/anomalous_toggled(datum/act/op/A) as num
 	set_anomalous(!anomalous)
 	burst_delay = anomalous ? 3 : 8
 	to_chat(A.actor, span_notice("The beam is now set to [anomalous ? "anomalous." : "normal."]"))
 	return OP_OK
 
-/obj/machinery/power/emitter/proc/particle_chosen(datum/act/op/A)
-	var/datum/prompt/R = A.answer
-	var/chosen = R?.value
+/obj/machinery/power/emitter/proc/particle_chosen(datum/act/op/A) as num
+	var/datum/request/R = A.answer
+	var/chosen = text_or_null(R?.value)
 	if(!chosen || !(chosen in ANOMALY_PARTICLE_ALL))
 		return OP_REFUSED
 	particle = chosen
@@ -236,11 +236,11 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	return OP_OK
 
 /// The card shorts the lock open for good (the lock refuses an emagged holder).
-/obj/machinery/power/emitter/proc/on_emag(datum/act/op/A)
+/obj/machinery/power/emitter/proc/on_emag(datum/act/op/A) as num
 	key_set(src, LOCK_LOCKED, FALSE)
 	return OP_OK
 
-/obj/machinery/power/emitter/atom_destruction(damage_flag)
+/obj/machinery/power/emitter/atom_destruction(damage_flag as num|text)
 	if(power_region && avail(power_of(src).active))
 		visible_message(src, span_danger("\The [src] explodes violently!"), span_danger("You hear an explosion!"), chat_type = MESSAGE_TYPE_WARNING)
 		explosion(get_turf(src), 1, 2, 4)
@@ -260,16 +260,16 @@ CAPABILITIES(/obj/machinery/power/emitter)
 			. += span_warning("It is slightly damaged.")
 
 //R-UST port
-/obj/machinery/power/emitter/proc/get_initial_fire_delay()
+/obj/machinery/power/emitter/proc/get_initial_fire_delay() as num
 	return initial_fire_delay
 
-/obj/machinery/power/emitter/proc/get_rand_burst_delay()
+/obj/machinery/power/emitter/proc/get_rand_burst_delay() as num
 	return rand(min_burst_delay, max_burst_delay)
 
-/obj/machinery/power/emitter/proc/get_burst_delay()
+/obj/machinery/power/emitter/proc/get_burst_delay() as num
 	return burst_delay
 
-/obj/machinery/power/emitter/proc/get_emitter_beam()
+/obj/machinery/power/emitter/proc/get_emitter_beam() as /obj/item/projectile
 	if(anomalous)
 		var/obj/item/projectile/energy/anomaly/projectile = new /obj/item/projectile/energy/anomaly(get_turf(src))
 		projectile.set_particle_type(particle)
@@ -277,7 +277,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	return new /obj/item/projectile/beam/emitter(get_turf(src))
 
 /// Its beam shows while it is on, fed and on a live network.
-/obj/machinery/power/emitter/proc/beam_shown()
+/obj/machinery/power/emitter/proc/beam_shown() as num
 	return !power_lost() && power_region && avail(power_of(src).active) && active
 
 /obj/machinery/power/emitter/draw(datum/look/look)
@@ -285,7 +285,7 @@ CAPABILITIES(/obj/machinery/power/emitter)
 	emitter_look(look)
 
 /// The emitter's own sprite: its rung, the beam while it fires, the lock while its controls are locked.
-/obj/machinery/power/emitter/proc/emitter_look(datum/look/look)
+/obj/machinery/power/emitter/proc/emitter_look(datum/look/look) as null
 	look.state("emitter[state]")
 	if(beam_shown())
 		var/image/emitterbeam = image(icon, "emitter-beam")
@@ -317,5 +317,5 @@ CAPABILITIES(/obj/machinery/power/emitter)
 /obj/machinery/power/emitter/floor_weld_state()
 	return state
 
-/obj/machinery/power/emitter/floor_weld_set_state(rung)
+/obj/machinery/power/emitter/floor_weld_set_state(rung as num)
 	return set_state(rung)

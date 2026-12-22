@@ -4,7 +4,7 @@
 // species_limb_new() builds it with the key given before init, and variants() (code/engine/lifeforms/variants.dm) sets the row's vars at preinit.
 // A family whose limbs differ in behaviour (the diona's tendrils, unathi, teshari, vox) stays a set of real subtypes.
 
-GLOBAL_LIST_INIT(variants_organ_external, list(
+GLOBAL_LIST_INIT(variants_organ_external, list( //: list(text = list(text = num|text|/file))
 	LIMB_VARIANT_UNBREAKABLE = list("cannot_break" = TRUE, "dislocated" = -1),
 	LIMB_VARIANT_UNSEVERABLE = list("cannot_gib" = TRUE, "cannot_amputate" = TRUE),
 	LIMB_VARIANT_UNSEVERABLE_HEAD = list("cannot_gib" = TRUE, "cannot_amputate" = TRUE, "headgib_exempt" = TRUE),
@@ -36,23 +36,23 @@ GLOBAL_LIST_INIT(variants_organ_external, list(
 ))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/organ/external/proc/variant_table()
+/obj/item/organ/external/proc/variant_table() as /list /*returns: list(text = list(text = num|text|/file))*/
 	return GLOB.variants_organ_external
 
 /// A species' limb as its has_limbs row builds it: the row's path, made with the row's variant key when it names one, placed in `H`.
-/proc/species_limb_new(list/organ_data, mob/living/carbon/human/H)
+/proc/species_limb_new(list/organ_data /*: record(path = path /obj/item/organ/external, variant = text|null, descriptor = text|null, has_children = num|null, * = json|path) */, mob/living/carbon/human/H) as /obj/item/organ/external
 	return make(organ_data["path"], at = H, variant = organ_data["variant"])
 
 /// The eye sprite a species' head row gives: the row's variant value, else the path's own.
-/proc/species_head_eye_icon(list/organ_data)
+/proc/species_head_eye_icon(list/organ_data) as text|null
 	var/obj/item/organ/external/head/head_path = organ_data?["path"]
 	if(!ispath(head_path))
 		return null
 	var/list/row = GLOB.variants_organ_external[organ_data["variant"]]
-	return (row && row["eye_icon"]) || initial(head_path.eye_icon)
+	return row?["eye_icon"] || initial(head_path.eye_icon)
 
 /// The sprite file of the eyes a species' head row gives (see species_head_eye_icon()).
-/proc/species_head_eye_icon_location(list/organ_data)
+/proc/species_head_eye_icon_location(list/organ_data) as file
 	var/obj/item/organ/external/head/head_path = organ_data?["path"]
 	if(!ispath(head_path))
 		return null

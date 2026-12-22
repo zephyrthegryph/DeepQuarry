@@ -47,7 +47,7 @@ ADMIN_VERB(recipe_dump, R_SERVER, "Generate Recipe Dump", "Dumps food and drink 
 	//////////////////////// PROCESSING
 	//Items needs further processing into human-readability.
 	for(var/Rp in food_recipes)
-		var/working_ing_list = list()
+		var/list/working_ing_list = list()
 		food_recipes[Rp]["has_coatable_items"] = FALSE
 		for(var/I in food_recipes[Rp]["Ingredients"])
 			var/atom/ing = new I()
@@ -188,8 +188,8 @@ ADMIN_VERB(recipe_dump, R_SERVER, "Generate Recipe Dump", "Dumps food and drink 
 		//For each large ingredient
 		var/pretty_ing = ""
 		count = 0
-		for(var/ing in food_recipes[Rp]["Ingredients"])
-			pretty_ing += "[count == 0 ? "" : ", "][food_recipes[Rp]["Ingredients"][ing]]x [ing]"
+		for(var/ingredient_name in food_recipes[Rp]["Ingredients"])
+			pretty_ing += "[count == 0 ? "" : ", "][food_recipes[Rp]["Ingredients"][ingredient_name]]x [ingredient_name]"
 			count++
 		if(pretty_ing != "")
 			html += "<li><b>Ingredients:</b> [pretty_ing]</li>"

@@ -11,7 +11,7 @@
 	return list()
 
 /// A save from before a marking was renamed or merged comes back under the marking's current id (body_marking_renames()).
-/datum/preference/body_markings/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/body_markings/pref_deserialize(input /*: json */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
 	return migrate_saved_body_markings(input)
@@ -20,7 +20,7 @@
 /// id was the same sprite as the marking it maps to on fewer body parts, so it comes back as that marking with only
 /// its old parts shown (the merged ids come first, then the plain renames, which only fix names). Never remove an entry:
 /// a character saved before the change still carries the old id.
-GLOBAL_LIST_INIT(body_marking_renames, list(
+GLOBAL_LIST_INIT(body_marking_renames, list( //: list(text = text)
 	"Bandage, Groin 2 (Teshari)" = "Bandage, Groin 2",
 	"Bandage, Groin 3 (Teshari)" = "Bandage, Groin 3",
 	"Bandage, Torso 3 (Teshari)" = "Bandage, Torso 3",
@@ -263,13 +263,13 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 /// id moved to its current marking and each marking's zones trimmed to the body parts it draws on. The draw order stays.
 /// A merged id joins the marking it maps to: the zones it covered keep their state and colour, the rest come in hidden;
 /// where that marking is already in the table (both halves of a split set were saved), only the shown zones are laid over.
-/proc/migrate_saved_body_markings(list/saved)
+/proc/migrate_saved_body_markings(list/saved /*: list(text = list(text = list(text = num|text)|text)) */) as /list /*returns: list(text = json)*/
 	if(!islist(saved))
 		return saved
-	var/list/renames = GLOB.body_marking_renames
+	var/list/renames /*: list(text = text) */ = GLOB.body_marking_renames
 	var/list/out = list()
 	for(var/old_id in saved)
-		var/list/entry = saved[old_id]
+		var/list/entry /*: list(text = list(text = num|text)|text) */ = saved[old_id]
 		var/id = renames[old_id] || old_id
 		var/datum/sprite_accessory/marking/style = GLOB.body_marking_styles_list[id]
 		if(!style || !islist(entry))
@@ -294,7 +294,7 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 				target[zone] = old_zone.Copy()
 	return out
 
-/datum/preference/body_markings/pref_serialize(input)
+/datum/preference/body_markings/pref_serialize(input /*: json */)
 	if(!islist(input))
 		return list()
 	var/list/out = check_list_copy(input)
@@ -305,11 +305,11 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 				out[i][j] = check_list_copy(out[i][j])
 	return out
 
-/datum/preference/body_markings/is_valid(value)
+/datum/preference/body_markings/is_valid(value /*: json */)
 	return islist(value)
 
 /// Linked zones read as hex. `value` is a shallow copy of the cache, so what changes here is copied first.
-/datum/preference/body_markings/resolve_read(list/value, datum/preferences/preferences)
+/datum/preference/body_markings/resolve_read(list/value /*: list(json|path) */, datum/preferences/preferences)
 	if(!islist(value))
 		return value
 	for(var/marking in value)
@@ -332,13 +332,13 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 			value[marking] = resolved
 	return value
 
-/datum/preference/body_markings/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/body_markings/apply_to_human(mob/living/carbon/human/target, value /*: json|path|list(path) */)
 	return
-/datum/preference/body_markings/apply_to_living(mob/living/target, value)
+/datum/preference/body_markings/apply_to_living(mob/living/target, value /*: json|path|list(path) */)
 	return
-/datum/preference/body_markings/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/body_markings/apply_to_silicon(mob/living/silicon/target, value /*: json|path|list(path) */)
 	return
-/datum/preference/body_markings/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/body_markings/apply_to_animal(mob/living/simple_mob/target, value /*: json|path|list(path) */)
 	return
 
 
@@ -351,20 +351,20 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 /datum/preference/flavor_texts/create_default_value()
 	return list()
 
-/datum/preference/flavor_texts/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/flavor_texts/pref_deserialize(input /*: list(text = text) */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
 	return migrate_flavor_zones(input)
 
-/datum/preference/flavor_texts/pref_serialize(input)
+/datum/preference/flavor_texts/pref_serialize(input /*: list(text = text) */)
 	if(!islist(input))
 		return list()
 	return check_list_copy(input)
 
-/datum/preference/flavor_texts/is_valid(value)
+/datum/preference/flavor_texts/is_valid(value /*: list(text = text) */)
 	return islist(value)
 
-/datum/preference/flavor_texts/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/flavor_texts/apply_to_human(mob/living/carbon/human/target, value /*: list(text = text) */)
 	if(!islist(value))
 		return
 	// Re-strip on apply. The editor strips on write but a savefile loaded from a state
@@ -373,11 +373,11 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 	for(var/zone in GLOB.flavor_zones)
 		var/t = value[zone]
 		LAZYSET(target.bio.flavor_texts, zone, istext(t) ? strip_html_simple(t) : null)
-/datum/preference/flavor_texts/apply_to_living(mob/living/target, value)
+/datum/preference/flavor_texts/apply_to_living(mob/living/target, value /*: list(text = text) */)
 	return
-/datum/preference/flavor_texts/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/flavor_texts/apply_to_silicon(mob/living/silicon/target, value /*: list(text = text) */)
 	return
-/datum/preference/flavor_texts/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/flavor_texts/apply_to_animal(mob/living/simple_mob/target, value /*: list(text = text) */)
 	return
 
 
@@ -390,26 +390,26 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 /datum/preference/flavour_texts_robot/create_default_value()
 	return list()
 
-/datum/preference/flavour_texts_robot/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/flavour_texts_robot/pref_deserialize(input /*: list(text = text) */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
 	return input
 
-/datum/preference/flavour_texts_robot/pref_serialize(input)
+/datum/preference/flavour_texts_robot/pref_serialize(input /*: list(text = text) */)
 	if(!islist(input))
 		return list()
 	return check_list_copy(input)
 
-/datum/preference/flavour_texts_robot/is_valid(value)
+/datum/preference/flavour_texts_robot/is_valid(value /*: list(text = text) */)
 	return islist(value)
 
-/datum/preference/flavour_texts_robot/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/flavour_texts_robot/apply_to_human(mob/living/carbon/human/target, value /*: list(text = text) */)
 	return
-/datum/preference/flavour_texts_robot/apply_to_living(mob/living/target, value)
+/datum/preference/flavour_texts_robot/apply_to_living(mob/living/target, value /*: list(text = text) */)
 	return
-/datum/preference/flavour_texts_robot/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/flavour_texts_robot/apply_to_silicon(mob/living/silicon/target, value /*: list(text = text) */)
 	return
-/datum/preference/flavour_texts_robot/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/flavour_texts_robot/apply_to_animal(mob/living/simple_mob/target, value /*: list(text = text) */)
 	return
 
 
@@ -422,24 +422,24 @@ GLOBAL_LIST_INIT(body_marking_renames, list(
 /datum/preference/ear_secondary_colors/create_default_value()
 	return list()
 
-/datum/preference/ear_secondary_colors/pref_deserialize(input, datum/preferences/preferences)
+/datum/preference/ear_secondary_colors/pref_deserialize(input /*: list(text) */, datum/preferences/preferences)
 	if(!islist(input))
 		return list()
 	return input
 
-/datum/preference/ear_secondary_colors/pref_serialize(input)
+/datum/preference/ear_secondary_colors/pref_serialize(input /*: list(text) */)
 	if(!islist(input))
 		return list()
 	return check_list_copy(input)
 
-/datum/preference/ear_secondary_colors/is_valid(value)
+/datum/preference/ear_secondary_colors/is_valid(value /*: list(text) */)
 	return islist(value)
 
-/datum/preference/ear_secondary_colors/apply_to_human(mob/living/carbon/human/target, value)
+/datum/preference/ear_secondary_colors/apply_to_human(mob/living/carbon/human/target, list/value /*: list(text) */)
 	target.set_ear_secondary_colors(SANITIZE_LIST(value))
-/datum/preference/ear_secondary_colors/apply_to_living(mob/living/target, value)
+/datum/preference/ear_secondary_colors/apply_to_living(mob/living/target, value /*: list(text) */)
 	return
-/datum/preference/ear_secondary_colors/apply_to_silicon(mob/living/silicon/target, value)
+/datum/preference/ear_secondary_colors/apply_to_silicon(mob/living/silicon/target, value /*: list(text) */)
 	return
-/datum/preference/ear_secondary_colors/apply_to_animal(mob/living/simple_mob/target, value)
+/datum/preference/ear_secondary_colors/apply_to_animal(mob/living/simple_mob/target, value /*: list(text) */)
 	return

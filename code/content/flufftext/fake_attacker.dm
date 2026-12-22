@@ -10,14 +10,14 @@
 	VAR_PRIVATE/list/image/dir_images
 
 /// Passive cleanup (its every()): an attacker nobody can see any more ends.
-/obj/effect/fake_attacker/proc/fake_attacker_cleanup(datum/act/A)
+/obj/effect/fake_attacker/proc/fake_attacker_cleanup(datum/act/A) as null
 	var/live_clients = 0
 	for(var/client/C in clients)
 		live_clients++
 	if(!live_clients)
 		ended_with(src)
 
-/obj/effect/fake_attacker/set_dir(newdir)
+/obj/effect/fake_attacker/set_dir(newdir as num)
 	if(!(newdir in GLOB.cardinal))
 		newdir &= ~(EAST|WEST) // Don't allow diagonals, prefer north/south
 		if(!newdir)
@@ -29,7 +29,7 @@
 			clear_images_from_client(CW)
 			assign_image_to_client(CW)
 
-/obj/effect/fake_attacker/Moved(atom/old_loc, direction, forced, movetime)
+/obj/effect/fake_attacker/Moved(atom/old_loc, direction as num, forced as num, movetime as num)
 	. = ..()
 	var/turf_move = isturf(loc) && isturf(old_loc)
 	for(var/img in dir_images)
@@ -43,12 +43,12 @@
 			animate(G, pixel_y = 0, time = MT, flags = ANIMATION_PARALLEL)
 
 // its images come off every client.
-/obj/effect/fake_attacker/on_destroy(force)
+/obj/effect/fake_attacker/on_destroy(force as num)
 	..()
 	clear_every_clients_images()
 	qdel_all_images()
 
-/obj/effect/fake_attacker/proc/create_images_from(atom/clone)
+/obj/effect/fake_attacker/proc/create_images_from(atom/clone) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	LAZYSET(dir_images, "[NORTH]", image(clone,dir = NORTH))
 	LAZYSET(dir_images, "[SOUTH]", image(clone,dir = SOUTH))
@@ -62,13 +62,13 @@
 		G.mouse_opacity = MOUSE_OPACITY_TRANSPARENT
 		image_anchor(G, loc)
 
-/obj/effect/fake_attacker/proc/append_client(client/C)
+/obj/effect/fake_attacker/proc/append_client(client/C) as null
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(C)
 		rel_add(src, nameof(clients), C)
 	assign_image_to_client(C)
 
-/obj/effect/fake_attacker/proc/assign_image_to_client(client/C)
+/obj/effect/fake_attacker/proc/assign_image_to_client(client/C) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!C)
@@ -79,11 +79,11 @@
 	if(I)
 		C.images += I
 
-/obj/effect/fake_attacker/proc/clear_every_clients_images()
+/obj/effect/fake_attacker/proc/clear_every_clients_images() as null
 	for(var/client/C in clients)
 		clear_images_from_client(C)
 
-/obj/effect/fake_attacker/proc/clear_images_from_client(client/C)
+/obj/effect/fake_attacker/proc/clear_images_from_client(client/C) as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!C)
@@ -93,7 +93,7 @@
 	for(var/img in dir_images)
 		C.images -= dir_images[img]
 
-/obj/effect/fake_attacker/proc/qdel_all_images()
+/obj/effect/fake_attacker/proc/qdel_all_images() as null
 	PRIVATE_PROC(TRUE)
 	SHOULD_NOT_OVERRIDE(TRUE)
 	for(var/img in dir_images)
@@ -103,14 +103,14 @@
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////
 // Hallucination attackers with AI behaviors
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////
-/mob/proc/create_hallucination_attacker(turf/T = null,mob/living/carbon/human/clone = null, forced_type = null)
+/mob/proc/create_hallucination_attacker(turf/T = null,mob/living/carbon/human/clone = null, forced_type /*: path /obj/effect/fake_attacker */ = null) as /obj/effect/fake_attacker
 	SHOULD_NOT_OVERRIDE(TRUE)
 	if(!client)
 		return null
 
 	if(!clone)
 		// Get a randomized clone from the living mob's list, must be standing
-		var/list/possible_clones = new/list()
+		var/list/possible_clones /*: list(/mob/living/carbon/human) */ = new/list()
 		for(var/mob/living/carbon/human/H in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 			if(H.stat || H.lying)
 				continue
@@ -138,7 +138,7 @@
 
 	if(!forced_type)
 		// Picking from all available options
-		var/list/get_types = subtypesof(/obj/effect/fake_attacker/human)
+		var/list/get_types /*: list(path) */ = subtypesof(/obj/effect/fake_attacker/human)
 		forced_type = pick(get_types)
 	// Finally! After a thousand years I'm finally free to conquer EARTH!
 	return new forced_type(T,src,clone)
@@ -161,7 +161,7 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 /obj/effect/fake_attacker/human/var/tmp/atom/clone_appearance_from
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm).
-/obj/effect/fake_attacker/human/proc/haunt(atom/clone_from)
+/obj/effect/fake_attacker/human/proc/haunt(atom/clone_from) as null
 	set_target(haunting)
 	create_images_from(clone_from)
 	append_client(haunting.client)
@@ -169,7 +169,7 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 	// Usually we want to face our target for maximum spooky effect
 	set_dir(get_dir(src, haunting))
 
-/obj/effect/fake_attacker/human/proc/fake_attacker_human_step(datum/act/timer/A)
+/obj/effect/fake_attacker/human/proc/fake_attacker_human_step(datum/act/timer/A) as /mob/living
 	// check if valid
 	var/mob/living/M = QDELETED(target) ? null : target
 	if(!M)
@@ -186,7 +186,7 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 
 	return M
 
-/obj/effect/fake_attacker/human/proc/set_target(mob/M)
+/obj/effect/fake_attacker/human/proc/set_target(mob/M) as null
 	rel_set(src, nameof(target), M)
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////////////
@@ -195,7 +195,7 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 /obj/effect/fake_attacker/human/attacker/fake_attacker_human_step(datum/act/timer/A)
 	var/mob/living/M = ..()
 
-	if(get_dist(src,M) > 1)
+	if(exterior_dist(src,M) > 1)
 		step_towards(src,M)
 
 	else if(prob(15))
@@ -216,11 +216,11 @@ CAPABILITIES(/obj/effect/fake_attacker/human)
 	var/mob/living/M = ..()
 	set_dir(get_dir(src,M))
 
-	if(get_dist(src,M) < 6 || flee)
+	if(exterior_dist(src,M) < 6 || flee)
 		flee = TRUE
 		step_away(src,M)
 
-	if(get_dist(src,M) > 10 || get_dist(src,M) < 2 || (flee && prob(10)))
+	if(exterior_dist(src,M) > 10 || exterior_dist(src,M) < 2 || (flee && prob(10)))
 		spent(src)
 
 CAPABILITIES(/obj/effect/fake_attacker)

@@ -8,7 +8,7 @@
 		SPECIES_TESHARI = 'icons/mob/species/teshari/id.dmi'
 		)
 
-	var/list/access = list() // ALLOW(instance_list): d: ID access; an empty list and null differ for access checks
+	var/list/access = list() /* ALLOW(instance_list): d: ID access; an empty list and null differ for access checks */ //: list(null|num)
 	var/registered_name = "Unknown" as text // The name registered_name on the card
 
 	var/age = "\[UNSET\]" //: num|text
@@ -20,14 +20,14 @@
 	/// The photo (a base64 PNG for the window), made the first time it is shown (id_photo()), not when the card is issued.
 	var/front as text|null
 	/// Who the photo is of until it is taken (set_id_photo()); the photo is taken of them as they are when it is first shown.
-	var/photo_subject // weak handle: read with photo_subject()
+	var/photo_subject /* weak handle: read with photo_subject() */ //: num|text|null
 
 	var/primary_color = rgb(0,0,0) as text // Obtained by eyedroppering the stripe in the middle of the card
 	var/secondary_color = rgb(0,0,0) as text // Likewise for the oval in the top-left corner
 
 	//alt titles are handled a bit weirdly in order to unobtrusively integrate into existing ID system
-	var/assignment = null	//can be alt title or the actual job
-	var/rank = null			//actual job
+	var/assignment = null as text|null // can be alt title or the actual job
+	var/rank = null			/* actual job */ //: text|null
 	var/dorm = 0 as num			// determines if this ID has claimed a dorm already
 
 
@@ -38,7 +38,7 @@
 	else
 		. += span_warning("It is too far away to read.")
 
-/obj/item/card/id/proc/prevent_tracking()
+/obj/item/card/id/proc/prevent_tracking() as num
 	return 0
 
 CAPABILITIES(/obj/item/card/id)
@@ -56,18 +56,18 @@ CAPABILITIES(/obj/item/card/id)
 	derives(nameof(access), PROC_REF(starting_access))
 	ref_one(nameof(photo_subject), /mob, weak = TRUE)
 
-/obj/item/card/id/proc/update_name()
+/obj/item/card/id/proc/update_name() as null
 	name = "[src.registered_name]'s ID Card ([src.assignment])"
 
 /// The card's photo will be of `M`. Nothing is drawn now: a flat icon of a dressed human cost about 300 ms of every join (playtest 2026-11-08,
 /// JOIN_TIMING_OUTFIT "post equip and ID info" 378 ms), and most cards are never opened. id_photo() takes it the first time it is shown.
-/obj/item/card/id/proc/set_id_photo(mob/M)
+/obj/item/card/id/proc/set_id_photo(mob/M) as null
 	set_front(null)
 	rel_set(src, nameof(photo_subject), M)
 
 /// The photo for the card's window: of its subject as they are the first time it is asked for, then kept. It comes from the shared portrait
 /// cache (code/content/appearance/portrait_cache.dm), rendered off the tick; until it lands the window shows no photo, then the photo.
-/obj/item/card/id/proc/id_photo()
+/obj/item/card/id/proc/id_photo() as text
 	var/mob/M = photo_subject()
 	if(isnull(front) && M && !QDELETED(M))
 		M.ImmediateOverlayUpdate()
@@ -77,13 +77,13 @@ CAPABILITIES(/obj/item/card/id)
 	return front
 
 /// The subject's portrait landed: it is the card's photo from now on.
-/obj/item/card/id/proc/id_photo_ready(datum/portrait/P)
+/obj/item/card/id/proc/id_photo_ready(datum/portrait/P) as null
 	if(!isnull(front) || !P?.b64)
 		return
 	set_front("'data:image/png;base64,[P.b64]'")
 	rel_set(src, nameof(photo_subject), null)
 
-/mob/proc/set_id_info(obj/item/card/id/id_card)
+/mob/proc/set_id_info(obj/item/card/id/id_card) as null
 	id_card.set_age(0)
 	id_card.set_registered_name(real_name)
 	id_card.set_sex(capitalize(gender))
@@ -107,7 +107,7 @@ CAPABILITIES(/obj/item/card/id)
 
 
 /obj/item/card/id/ui_data(datum/act/eval/A)
-	var/list/data = list()
+	var/list/data /*: list(text = null|num|text) */ = list()
 	data["registered_name"] = registered_name
 	data["sex"] = sex
 	data["species"] = species
@@ -120,19 +120,19 @@ CAPABILITIES(/obj/item/card/id)
 	return data
 
 /// Old attack_self: flash the card.
-/obj/item/card/id/proc/interaction_show(datum/act/op/A)
+/obj/item/card/id/proc/interaction_show(datum/act/op/A) as num
 	return show_id_card(A.actor) ? OP_OK : OP_DECLINE
 
-/obj/item/card/id/proc/verb_read(datum/act/op/A)
+/obj/item/card/id/proc/verb_read(datum/act/op/A) as num
 	id_read_effect(A.actor)
 	return OP_OK
 
 /// Flashes the card to everyone around, once it is configured. TRUE when shown.
-/obj/item/card/id/proc/show_id_card(mob/user)
+/obj/item/card/id/proc/show_id_card(mob/user) as num
 	if(can_configure && !configured)
 		return FALSE
 	act_message(user, src, MSG_SELF("You flash your ID card: [icon2html(src, user.client)] [src.name]. The assignment on the card: [src.assignment]"), \
-		MSG_OTHERS("%U% shows you: [icon2html(src,viewers(src))] [src.name]. The assignment on the card: [src.assignment]"))
+		MSG_OTHERS("%U% shows you: [icon2html(src,exterior_viewers(src))] [src.name]. The assignment on the card: [src.assignment]"))
 
 	src.add_fingerprint(user)
 	return TRUE
@@ -143,7 +143,7 @@ CAPABILITIES(/obj/item/card/id)
 /obj/item/card/id/GetID()
 	return src
 
-/obj/item/card/id/proc/id_read_effect(mob/user)
+/obj/item/card/id/proc/id_read_effect(mob/user) as null
 
 	to_chat(user, "[icon2html(src, user.client)] [src.name]: The current assignment on the card is [src.assignment].")
 	to_chat(user, "The blood type on the card is [blood_type].")
@@ -151,14 +151,14 @@ CAPABILITIES(/obj/item/card/id)
 	to_chat(user, "The fingerprint hash on the card is [fingerprint_hash].")
 	return
 
-/obj/item/card/id/get_worn_icon_state(slot_name)
+/obj/item/card/id/get_worn_icon_state(slot_name as text)
 	if(slot_name == slot_wear_id_str)
 		return "id" //Legacy, just how it is. There's only one sprite.
 
 	return ..()
 
 /// The access it starts with (derives(), at init): its rank's job's, else what it was given. A special card answers its own.
-/obj/item/card/id/proc/starting_access()
+/obj/item/card/id/proc/starting_access() as /list /*returns: list(num)*/
 	var/datum/job/J = SSjob.get_job(rank)
 	return J ? J.get_access() : access
 
@@ -358,11 +358,11 @@ CAPABILITIES(/obj/item/card/id)
 	can_configure = TRUE
 	var/accessset = 0 as num
 	initial_sprite_stack = list()
-	var/list/title_strings
+	var/list/title_strings //: list(text)
 	var/preset_rank = FALSE as num
 	///What type of polymorphic card we have. 0 = none. 1 = take our job state 2 = allow us to select an icon.
 	var/polymorphic_type = 0 as num
-	var/base_icon_state
+	var/base_icon_state as text|null
 
 
 CAPABILITIES(/obj/item/card/id/event)
@@ -373,7 +373,7 @@ CAPABILITIES(/obj/item/card/id/event)
 	op("copy_access", item(/obj/item/card/id), label("Copy access"), then(PROC_REF(interaction_copy_access)))
 
 /// Old attack_self: a configured card is flashed; an unconfigured one takes its holder's details.
-/obj/item/card/id/event/proc/interaction_configure(datum/act/op/A)
+/obj/item/card/id/event/proc/interaction_configure(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(configured)
 		show_id_card(user)
@@ -382,7 +382,7 @@ CAPABILITIES(/obj/item/card/id/event)
 		set_icon_state(user.job)
 		set_base_icon_state(user.job)
 	else if(polymorphic_type == 2)
-		var/static/list/jobs_to_icon = list( //ITG only has a few kinds of icons so we have to group them up!
+		var/static/list/jobs_to_icon /*: list(text = text) */ = list( //ITG only has a few kinds of icons so we have to group them up!
 		JOB_PILOT = "itg",
 		JOB_ALT_VISITOR = "itg",
 		JOB_QUARTERMASTER = "itg",
@@ -435,12 +435,12 @@ CAPABILITIES(/obj/item/card/id/event)
 
 	if(!preset_rank)
 		var/title
-		var/list/alt_titles = user.client.prefs.read_preference(/datum/preference/player_alt_titles)
+		var/list/alt_titles /*: list(text = text) */ = user.client.prefs.read_preference(/datum/preference/player_alt_titles)
 		if(islist(alt_titles) && alt_titles[user.job])
 			title = alt_titles[user.job]
 		else
 			title = user.job
-		set_assignment(title)
+		set_assignment(text_or_null(title))
 	user.set_id_info(src)
 	if(user.mind && user.mind.initial_account())
 		set_associated_account_number(user.mind.initial_account().account_number)
@@ -457,11 +457,11 @@ CAPABILITIES(/obj/item/card/id/event)
 	return OP_OK
 
 /// Old attackby: copy another card's access once; the base item handling follows.
-/obj/item/card/id/event/proc/interaction_copy_access(datum/act/op/A)
+/obj/item/card/id/event/proc/interaction_copy_access(datum/act/op/A) as num
 	copy_access_from(A.actor, A.held)
 	return OP_DECLINE
 
-/obj/item/card/id/event/proc/copy_access_from(mob/user, obj/item/I)
+/obj/item/card/id/event/proc/copy_access_from(mob/user, obj/item/I) as null
 	if(istype(I, /obj/item/card/id) && !accessset)
 		var/obj/item/card/id/O = I
 		include_access(O.GetAccess())
@@ -622,12 +622,12 @@ CAPABILITIES(/obj/item/card/id/event/polymorphic/itg)
 	op("itg_copy_access", item(/obj/item/card/id), label("Copy access"), then(PROC_REF(interaction_itg_copy_access)))
 
 /// Old attackby: ITG cards refuse command and clown access; otherwise the event card's copy, then the ITG description.
-/obj/item/card/id/event/polymorphic/itg/proc/interaction_itg_copy_access(datum/act/op/A)
+/obj/item/card/id/event/polymorphic/itg/proc/interaction_itg_copy_access(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/I = A.held
 	if(!accessset)
 		var/obj/item/card/id/O = I
-		var/static/list/itgdont = list(JOB_SITE_MANAGER, JOB_HEAD_OF_PERSONNEL, JOB_COMMAND_SECRETARY, JOB_HEAD_OF_SECURITY, JOB_CHIEF_ENGINEER, JOB_CHIEF_MEDICAL_OFFICER, JOB_RESEARCH_DIRECTOR, JOB_CLOWN, JOB_MIME, JOB_TALON_CAPTAIN) //If you're in as one of these you probably aren't representing ITG
+		var/static/list/itgdont /*: list(text) */ = list(JOB_SITE_MANAGER, JOB_HEAD_OF_PERSONNEL, JOB_COMMAND_SECRETARY, JOB_HEAD_OF_SECURITY, JOB_CHIEF_ENGINEER, JOB_CHIEF_MEDICAL_OFFICER, JOB_RESEARCH_DIRECTOR, JOB_CLOWN, JOB_MIME, JOB_TALON_CAPTAIN) //If you're in as one of these you probably aren't representing ITG
 		if(O.rank in itgdont)
 			to_chat(user, span_notice("ITG Cards do not seem to be able to accept the access codes for your ID."))
 			return OP_PASS
@@ -645,7 +645,7 @@ CAPABILITIES(/obj/item/card/id/event/polymorphic/itg)
 	polymorphic_type = 2
 
 /// The name on the card: a wearer's visible name reads it (MOB_KEY_IDENTITY on whoever carries the card).
-/obj/item/card/id/proc/set_registered_name(value)
+/obj/item/card/id/proc/set_registered_name(value as text) as num
 	if(TRACKED_UNCHANGED(registered_name, value))
 		return FALSE
 	registered_name = value

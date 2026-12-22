@@ -7,7 +7,7 @@
 #define TABLETOP_BULKY list(/obj/machinery/optable, /obj/machinery/icecream_vat, /obj/machinery/processor, /obj/machinery/processor/monkey)
 
 /// The pack the actor holds, if any.
-/datum/unit_test/p2_reagents/proc/tt_pack_in_hand(mob/living/carbon/human/H)
+/datum/unit_test/p2_reagents/proc/tt_pack_in_hand(mob/living/carbon/human/H) as /obj/item/tabletop_pack
 	for(var/obj/item/tabletop_pack/P in H.contents)
 		return P
 	return null

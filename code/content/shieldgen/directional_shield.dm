@@ -21,7 +21,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 	ref_one(nameof(projector), /obj/item/shield_projector)
 
 /// Applied at init from its constructor param (param(apply =), code/engine/lifeforms/params.dm). A shield keeps its offset from its projector.
-/obj/effect/directional_shield/proc/place_by_projector(new_projector)
+/obj/effect/directional_shield/proc/place_by_projector(new_projector) as null
 	if(projector)
 		var/turf/us = get_turf(src)
 		var/turf/them = get_turf(projector)
@@ -31,7 +31,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 	else
 		update_color()
 
-/obj/effect/directional_shield/proc/relocate()
+/obj/effect/directional_shield/proc/relocate() as null
 	if(!projector)
 		return // Nothing to follow.
 	var/turf/T = get_turf(projector)
@@ -43,7 +43,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 	else
 		consume(src)
 
-/obj/effect/directional_shield/proc/update_color(new_color)
+/obj/effect/directional_shield/proc/update_color(new_color as text) as null
 	if(!projector)
 		set_color("#0099FF")
 	else
@@ -68,7 +68,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 	play_sfx(src, SFX_EFFECTS_EMPULSE, 0.75)
 
 // All the shields tied to their projector are one 'unit', and don't have individualized health values like most other shields.
-/obj/effect/directional_shield/proc/adjust_health(amount)
+/obj/effect/directional_shield/proc/adjust_health(amount as num) as null
 	if(projector)
 		projector.adjust_health(amount) // Projector will kill the shield if needed.
 	// If the shield lacks a projector, then it was probably spawned in by an admin for bus, so it's indestructable.
@@ -90,7 +90,7 @@ CAPABILITIES(/obj/effect/directional_shield)
 	var/shield_regen_amount = 20 as num		// How much to recharge every process(), after the delay.
 	var/shield_regen_delay = 5 SECONDS as num	// If the shield takes damage, it won't recharge for this long.
 	COOLDOWN_DECLARE(regen_cooldown) // world.time when the shields took damage, used for the delay.
-	var/list/active_shields	// Shields that are active and deployed.
+	var/list/active_shields /* Shields that are active and deployed. */ //: list(/obj/effect/directional_shield)
 	var/always_on = FALSE as num				// If true, will always try to reactivate if disabled for whatever reason, ideal if AI mobs are holding this.
 	var/high_color = "#0099FF" as text			// Color the shield will be when at max health.  A light blue.
 	var/low_color = "#FF0000" as text			// Color the shield will drift towards as health is lowered.  Deep red.
@@ -113,24 +113,24 @@ CAPABILITIES(/obj/item/shield_projector)
 /obj/item/shield_projector/var/tmp/regenerating = FALSE as num
 
 // its shields come down.
-/obj/item/shield_projector/on_destroy(force)
+/obj/item/shield_projector/on_destroy(force as num)
 	destroy_shields()
 	..()
 
-/obj/item/shield_projector/proc/moved_event(datum/act/notice/A)
+/obj/item/shield_projector/proc/moved_event(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	update_shield_positions()
 
-/obj/item/shield_projector/proc/create_shield(newloc, new_dir)
+/obj/item/shield_projector/proc/create_shield(newloc /*: /turf */, new_dir as num) as null
 	var/obj/effect/directional_shield/S = new(newloc, src)
 	S.set_dir(new_dir)
 	rel_add(src, nameof(active_shields), S)
 
 /// An always-on projector raises its shields once init is done (after_init()).
-/obj/item/shield_projector/proc/raise_after_init(datum/act/A)
+/obj/item/shield_projector/proc/raise_after_init(datum/act/A) as null
 	create_shields()
 
-/obj/item/shield_projector/proc/create_shields() // Override this for a specific shape.  Be sure to call ..() for the checks, however.
+/obj/item/shield_projector/proc/create_shields() as num // Override this for a specific shape.  Be sure to call ..() for the checks, however.
 	if(active) // Already made.
 		return FALSE
 	if(get_integrity() <= 0)
@@ -138,24 +138,24 @@ CAPABILITIES(/obj/item/shield_projector)
 	active = TRUE
 	return TRUE
 
-/obj/item/shield_projector/proc/destroy_shields()
+/obj/item/shield_projector/proc/destroy_shields() as null
 	rel_clear(src, nameof(active_shields))
 	set_glow(src, GLOW(0, null, null))
 	active = FALSE
 
-/obj/item/shield_projector/proc/update_shield_positions(datum/act/notice/N)
+/obj/item/shield_projector/proc/update_shield_positions(datum/act/notice/N) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	for(var/obj/effect/directional_shield/S in active_shields)
 		S.relocate()
 
 /// Drains (negative) or recharges (positive) the shield. Shield hits skip the projector's armour.
-/obj/item/shield_projector/proc/adjust_health(amount)
+/obj/item/shield_projector/proc/adjust_health(amount as num) as null
 	if(amount < 0)
 		take_damage(-amount, BRUTE, null, FALSE)
 	else if(amount > 0)
 		repair_damage(amount)
 
-/obj/item/shield_projector/on_update_integrity(old_value, new_value)
+/obj/item/shield_projector/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	if(new_value < old_value)
 		COOLDOWN_START(src, regen_cooldown, shield_regen_delay)
@@ -168,7 +168,7 @@ CAPABILITIES(/obj/item/shield_projector)
 	update_shield_colors()
 
 /// A drained shield overloads; the projector survives and recharges. Fire and acid still destroy it.
-/obj/item/shield_projector/atom_destruction(damage_flag)
+/obj/item/shield_projector/atom_destruction(damage_flag as num|text)
 	if(damage_flag == FIRE || damage_flag == ACID)
 		return ..()
 	destroy_shields()
@@ -177,16 +177,16 @@ CAPABILITIES(/obj/item/shield_projector)
 	play_sfx(src, SFX_MACHINES_DEFIB_FAILED, 1.5)
 
 // Makes shields become gradually more red as the projector's health decreases.
-/obj/item/shield_projector/proc/update_shield_colors()
+/obj/item/shield_projector/proc/update_shield_colors() as null
 	// This is done at the projector instead of the shields themselves to avoid needing to calculate this more than once every update.
 	var/interpolate_weight = max_integrity ? get_integrity() / max_integrity : 0
 
-	var/list/low_color_list = hex2rgb(low_color)
+	var/list/low_color_list /*: list(num) */ = hex2rgb(low_color)
 	var/low_r = low_color_list[1]
 	var/low_g = low_color_list[2]
 	var/low_b = low_color_list[3]
 
-	var/list/high_color_list = hex2rgb(high_color)
+	var/list/high_color_list /*: list(num) */ = hex2rgb(high_color)
 	var/high_r = high_color_list[1]
 	var/high_g = high_color_list[2]
 	var/high_b = high_color_list[3]
@@ -204,7 +204,7 @@ CAPABILITIES(/obj/item/shield_projector)
 		S.update_color(new_color)
 
 /// Old attack_self. FALSE (special handling) moves on to a subtype's own self-use.
-/obj/item/shield_projector/proc/interaction_self(datum/act/op/A)
+/obj/item/shield_projector/proc/interaction_self(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(special_handling)
 		return OP_DECLINE
@@ -219,14 +219,14 @@ CAPABILITIES(/obj/item/shield_projector)
 	act_message(user, src, others = span_notice("%U% [!active ? "de":""]activates %T%."))
 	return OP_OK
 
-/obj/item/shield_projector/proc/set_on(on)
+/obj/item/shield_projector/proc/set_on(on as num) as null
 	if(isnull(on))
 		return
 
 	on ? create_shields() : destroy_shields() // Harmless if called when in the wrong state.
 
 /// Regenerates every 2 s while damaged (damage starts it); whole, it sleeps.
-/obj/item/shield_projector/proc/regen_step(datum/act/A)
+/obj/item/shield_projector/proc/regen_step(datum/act/A) as null
 	if(get_integrity() >= max_integrity && (active || !always_on))
 		set_regenerating(FALSE)
 		return
@@ -245,13 +245,13 @@ CAPABILITIES(/obj/item/shield_projector)
 		. += "Its shield matrix is at [round( (get_integrity() / max_integrity) * 100, 0.01)]% strength."
 
 /// A pulse drains the shield; a strong one kills it outright.
-/obj/item/shield_projector/proc/projector_emp_drain(datum/act/hit/emp/A)
+/obj/item/shield_projector/proc/projector_emp_drain(datum/act/hit/emp/A) as num
 	adjust_health(-max_integrity / A.packet.severity) // A strong EMP will kill the shield instantly, but weaker ones won't on the first hit.
 	return OP_OK
 
 // Subtypes
 
-/obj/item/shield_projector/rectangle/get_mechanics_info(list/additional_information)
+/obj/item/shield_projector/rectangle/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This creates a shield in a rectangular shape, which allows projectiles to leave from inside but blocks projectiles from outside. \
 	Everything else can pass through the shield freely, including other people and thrown objects. The shield also cannot block certain effects which \
 	take place over an area, such as flashbangs or explosions.") + additional_information)
@@ -336,7 +336,7 @@ CAPABILITIES(/obj/item/shield_projector)
 	update_shield_colors()
 	return TRUE
 
-/obj/item/shield_projector/line/get_mechanics_info(list/additional_information)
+/obj/item/shield_projector/line/get_mechanics_info(list/additional_information /*: list(text) */)
 	return ..(list("This creates a shield in a straight line perpendicular to the direction where the user was facing when it was activated. \
 	The shield allows projectiles to leave from inside but blocks projectiles from outside. Everything else can pass through the shield freely, \
 	including other people and thrown objects. The shield also cannot block certain effects which take place over an area, such as flashbangs or explosions.") + additional_information)
@@ -411,7 +411,7 @@ CAPABILITIES(/obj/item/shield_projector/line/exosuit)
 	ref_one(nameof(my_tool))
 
 /// Old attack_self (the parent's self-use does nothing here: special handling).
-/obj/item/shield_projector/line/exosuit/proc/exosuit_interaction_self(datum/act/op/A)
+/obj/item/shield_projector/line/exosuit/proc/exosuit_interaction_self(datum/act/op/A) as null
 	var/mob/living/user = A.actor
 	if(active)
 		if(always_on)
@@ -427,7 +427,7 @@ CAPABILITIES(/obj/item/shield_projector/line/exosuit)
 		create_shields()
 	act_message(user, src, others = span_notice("%U% [!active ? "de":""]activates %T%."))
 
-/obj/item/shield_projector/line/exosuit/adjust_health(amount)
+/obj/item/shield_projector/line/exosuit/adjust_health(amount as num)
 	..()
 	my_mecha().use_power(my_tool().energy_drain)
 	if(!active && get_integrity() < shield_regen_amount)

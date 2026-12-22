@@ -8,15 +8,15 @@
 	// This isn't the same list as what the event itself will break, as the event will also
 	// break open areas inbetween the holding area and the public hallway, like the brig area verses
 	// the prison area.
-	var/list/relevant_areas
-	var/list/irrelevant_areas
+	var/list/relevant_areas //: list(path)
+	var/list/irrelevant_areas //: list(path)
 
 /datum/event2/meta/prison_break/get_weight()
 	// First, don't do this if nobody can fix the doors.
 	var/door_fixers = GLOB.metric.count_people_in_department(DEPARTMENT_ENGINEERING) + GLOB.metric.count_people_in_department(DEPARTMENT_SYNTHETIC)
 	if(!door_fixers)
 		return 0
-	var/list/afflicted_departments = departments.Copy()
+	var/list/afflicted_departments /*: list(text) */ = departments.Copy()
 	var/afflicted_crew = 0
 
 	afflicted_departments -= DEPARTMENT_SYNTHETIC
@@ -32,10 +32,10 @@
 	return 10 + (door_fixers * 20) + (afflicted_crew * 10) + trapped
 
 // This is overriden to have specific events trigger more often based on who is trapped in where, if applicable.
-/datum/event2/meta/prison_break/proc/get_odds_from_trapped_mobs()
+/datum/event2/meta/prison_break/proc/get_odds_from_trapped_mobs() as num
 	return 0
 
-/datum/event2/meta/prison_break/proc/is_mob_in_relevant_area(mob/living/L)
+/datum/event2/meta/prison_break/proc/is_mob_in_relevant_area(mob/living/L) as num
 	var/area/A = get_area(L)
 	if(!A)
 		return FALSE
@@ -123,9 +123,9 @@
 	length_upper_bound = 1 MINUTE
 	var/area_display_name = null as text|null // A string used to describe the area being messed with.
 	var/containment_display_desc = null as text|null
-	var/list/areas_to_break
-	var/list/area_types_to_break = null // Area types to include.
-	var/list/area_types_to_ignore = null // Area types to exclude, usually due to undesired inclusion from inheritence.
+	var/list/areas_to_break //: list(/area)
+	var/list/area_types_to_break = null /* Area types to include. */ //: list(path)
+	var/list/area_types_to_ignore = null /* Area types to exclude, usually due to undesired inclusion from inheritence. */ //: list(path)
 	var/ignore_blast_doors = TRUE as num
 
 /datum/event2/event/prison_break/brig
@@ -194,7 +194,7 @@
 	within approximately three minutes. Direct intervention is required immediately. Disabling the \
 	main breaker in the APCs will protect the APC's room from being compromised."
 
-	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MACHINES))
+	for(var/obj/machinery/message_server/MS in REGISTRY_MEMBERS(REGISTRY_MESSAGE_SERVERS))
 		MS.send_rc_message(DEPARTMENT_ENGINEERING, my_department, "[message]<br>", "", "", 2)
 
 	// Nobody reads the requests consoles so lets use the radio as well.
@@ -208,7 +208,7 @@
 	after(src, time_to_flicker, PROC_REF(flicker_area))
 
 
-/datum/event2/event/prison_break/proc/flicker_area()
+/datum/event2/event/prison_break/proc/flicker_area() as null
 	for(var/area/A in areas_to_break)
 		var/obj/machinery/power/apc/apc = A.get_apc()
 		if(istype(apc) && apc.operating)	//If the apc's off, it's a little hard to overload the lights.

@@ -18,7 +18,7 @@
 	verbpath = /mob/proc/changeling_dissonant_shriek
 
 //A flashy ability, good for crowd control and sewing chaos.
-/mob/proc/changeling_resonant_shriek()
+/mob/proc/changeling_resonant_shriek() as num
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 	if(!changeling)
@@ -51,8 +51,8 @@
 		to_chat(src, span_notice("We are extra loud."))
 
 	act_message(src, null, others = span_notice("%U% appears to shout."))
-	var/list/affected = list()
-	for(var/mob/living/M in range(range, src))
+	var/list/affected /*: list(/mob/living/carbon|/mob/living/silicon) */ = list()
+	for(var/mob/living/M in exterior_range(range, src))
 		if(iscarbon(M))
 			var/datum/changeling/m_comp = M.get_changeling_state()
 			if(!M.mind || !m_comp)
@@ -75,7 +75,7 @@
 			M.status_at_least(STAT_WEAKENED, rand(5,10))
 			affected += M
 
-	for(var/obj/machinery/light/L in range(range, src))
+	for(var/obj/machinery/light/L in exterior_range(range, src))
 		L.set_on(TRUE)
 		L.broken()
 
@@ -87,7 +87,7 @@
 	return TRUE
 
 //EMP version
-/mob/proc/changeling_dissonant_shriek()
+/mob/proc/changeling_dissonant_shriek() as num
 
 	var/datum/changeling/changeling = changeling_power(20,0,100,CONSCIOUS)
 	if(!changeling)
@@ -126,7 +126,7 @@
 		range_long = range_long * 2
 		to_chat(src, span_notice("We are extra loud."))
 
-	for(var/obj/machinery/light/L in range(range_light, src))
+	for(var/obj/machinery/light/L in exterior_range(range_light, src))
 		L.set_on(TRUE)
 		L.broken()
 	empulse(get_turf(src), range_heavy, range_med, range_light, range_long)
@@ -137,5 +137,5 @@
 	add_attack_logs(src,src,"Use dissonant shriek")
 	return TRUE
 
-/mob/proc/changeling_screech_ready()
+/mob/proc/changeling_screech_ready() as null
 	to_chat(src, span_notice("We are ready to release another screech."))

@@ -46,8 +46,19 @@ pub fn kind_of(expr: &str) -> Option<ValueKind> {
         // A union is a value when every alternative is one: a path union keeps the first base only when it is the one alternative kind.
         "schema_one_of" => {
             let inner = &e[open + 1..];
-            let kinds: Option<Vec<ValueKind>> = crate::sem::decls::split_args(inner.strip_suffix(')').unwrap_or(inner)).iter().map(|a| kind_of(a)).collect();
-            let kinds = kinds?;
+            let args = crate::sem::decls::split_args(inner.strip_suffix(')').unwrap_or(inner));
+            // A mixed reference/value union can hold a callback result. Like schema_any,
+            // this still requires direct entity stores to use a declared relation.
+            let kinds: Vec<ValueKind> = args.iter().map(|arg| {
+                if arg.trim().starts_with("schema_ref(") {
+                    Some(ValueKind::Any)
+                } else {
+                    kind_of(arg)
+                }
+            }).collect::<Option<_>>()?;
+            if kinds.iter().any(|k| matches!(k, ValueKind::Any)) {
+                return if kinds.iter().any(|k| !matches!(k, ValueKind::Any)) { Some(ValueKind::Any) } else { None };
+            }
             if kinds.iter().all(|k| matches!(k, ValueKind::Path(_))) && kinds.len() == 1 {
                 kinds.into_iter().next()
             } else if kinds.iter().any(|k| matches!(k, ValueKind::Path(_) | ValueKind::Msg)) {
@@ -58,7 +69,8 @@ pub fn kind_of(expr: &str) -> Option<ValueKind> {
             }
         }
         "schema_any" => Some(ValueKind::Any),
-        "bool" | "int" | "num" | "enum" | "flags" | "schema_text" => Some(ValueKind::Plain),
+        "schema_json" => Some(ValueKind::Many),
+        "schema_file" | "schema_callable" | "bool" | "int" | "num" | "enum" | "flags" | "schema_text" => Some(ValueKind::Plain),
         "list_of" | "map_of" => {
             let inner = &e[open + 1..];
             let args = crate::sem::decls::split_args(inner.strip_suffix(')').unwrap_or(inner));

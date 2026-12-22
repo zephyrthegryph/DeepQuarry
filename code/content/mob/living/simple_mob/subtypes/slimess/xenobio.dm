@@ -227,8 +227,8 @@ CAPABILITIES(/transformation/chem/instant/slime/obj/item/slime_extract/plague_je
 		src.ocean_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/oceanic/proc/ocean_aura()
-	for(var/mob/living/L in view(src, 4))
+/mob/living/simple_mob/slime/xenobio/oceanic/proc/ocean_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 4))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/slime_healingtide, null, src)
@@ -303,8 +303,8 @@ CAPABILITIES(/transformation/chem/instant/slime/warplague)
 		src.nuclear_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/nuclear/proc/nuclear_aura()
-	for(var/mob/living/L in view(src, 4))
+/mob/living/simple_mob/slime/xenobio/nuclear/proc/nuclear_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 4))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/radiationhide, null, src)
@@ -407,8 +407,8 @@ CAPABILITIES(/transformation/chem/instant/slime/nightmareslime)
 		src.nightmare_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/nightmare/proc/nightmare_aura()
-	for(var/mob/living/carbon/L in view(src, 3))
+/mob/living/simple_mob/slime/xenobio/nightmare/proc/nightmare_aura() as null
+	for(var/mob/living/carbon/L in exterior_seen(src, 3))
 		if(L.stat == DEAD)
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/dreamarmor, null, src)
@@ -500,8 +500,8 @@ CAPABILITIES(/transformation/chem/instant/slime/redspace_sound)
 		src.sound_aura()
 	..()
 
-/mob/living/simple_mob/slime/xenobio/sound/proc/sound_aura()
-	for(var/mob/living/L in view(src, 4))
+/mob/living/simple_mob/slime/xenobio/sound/proc/sound_aura() as null
+	for(var/mob/living/L in exterior_seen(src, 4))
 		if(L.stat == DEAD || !IIsAlly(L))
 			continue
 		L.apply_body_effect(/datum/body_effect/aura/soothingsong, null, src)

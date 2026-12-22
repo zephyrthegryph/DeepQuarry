@@ -11,7 +11,7 @@
 /datum/reagent/toxin/warningtoxin
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA)
 
-/datum/reagent/toxin/warningtoxin/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/toxin/warningtoxin/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	var/poison_strength = strength * M.species.chem_strength_tox
 	if(strength)
 		M.injure(INJURY_TOXIN, poison_strength * removed, source = src, affliction = poison_affliction)

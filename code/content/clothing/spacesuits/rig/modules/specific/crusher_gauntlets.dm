@@ -18,10 +18,10 @@
 	var/obj/item/kinetic_crusher/machete/gauntlets/rig/stored_gauntlets
 
 /// The gauntlets know the module they are stored in.
-/obj/item/rig_module/gauntlets/proc/bind_gauntlets()
+/obj/item/rig_module/gauntlets/proc/bind_gauntlets() as null
 	rel_set(stored_gauntlets, nameof(stored_gauntlets.storing_module), src)
 
-/obj/item/rig_module/gauntlets/activate(skip_engage = 0, mob/user)
+/obj/item/rig_module/gauntlets/activate(skip_engage = 0 as num, mob/user)
 	if(!..())
 		return
 	var/mob/living/M = holder.wearer()
@@ -44,7 +44,7 @@
 	play_sfx(src, SFX_ITEMS_HELMETDEPLOY)
 	M.put_in_hands(stored_gauntlets)
 
-/obj/item/rig_module/gauntlets/deactivate(forced = FALSE, mob/user)
+/obj/item/rig_module/gauntlets/deactivate(forced = FALSE as num, mob/user)
 	..()
 	var/mob/living/M = holder.wearer()
 	if(!M)

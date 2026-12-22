@@ -18,8 +18,8 @@
 	return data
 
 /// /obj/item/pda's window data.
-/obj/item/pda/proc/ui_data_obj_item_pda(mob/user, datum/tgui/ui, datum/tgui_state/state)
-	var/list/data = list()
+/obj/item/pda/proc/ui_data_obj_item_pda(mob/user, datum/tgui/ui, datum/tgui_state/state) as /list /*returns: list(text = list(text = num|text)|null|num|text)*/
+	var/list/data /*: list(text = list(text = num|text)|null|num|text) */ = list()
 
 
 	// update list of shortcuts, only if they changed
@@ -71,7 +71,7 @@
 	return data
 
 /// Every button pressed in the PDA's window, its own and its apps': the touch leaves a print and clicks (interface(pressed =)).
-/obj/item/pda/proc/pda_pressed(mob/actor, action)
+/obj/item/pda/proc/pda_pressed(mob/actor, action) as null
 	add_fingerprint(actor)
 	if(!touch_silent)
 		play_sfx(src, SFX_MACHINES_PDA_CLICK)
@@ -79,20 +79,20 @@
 		honkamt--
 		play_sfx(loc, SFX_ITEMS_BIKEHORN, 0.6)
 
-/obj/item/pda/proc/ui_act_home(datum/act/op/A)
+/obj/item/pda/proc/ui_act_home(datum/act/op/A) as num
 	. = TRUE
 	var/datum/data/pda/app/main_menu/A2 = find_program(/datum/data/pda/app/main_menu)
 	if(A2)
 		start_program(A2)
 
-/obj/item/pda/proc/ui_act_startprogram(datum/act/op/A, program)
+/obj/item/pda/proc/ui_act_startprogram(datum/act/op/A, program /*: /datum/data/pda/app */) as num
 	. = TRUE
 	if(program)
 		var/datum/data/pda/app/A2 = program
 		if(A2)
 			start_program(A2)
 
-/obj/item/pda/proc/ui_act_eject(datum/act/op/A)
+/obj/item/pda/proc/ui_act_eject(datum/act/op/A) as num
 	. = TRUE
 	if(!isnull(cartridge))
 		var/turf/T = loc
@@ -118,20 +118,20 @@
 		to_chat(A.actor, span_notice("You remove \the [C] from \the [src]."))
 		play_sfx(src, SFX_MACHINES_ID_SWIPE, 2)
 
-/obj/item/pda/proc/ui_act_authenticate(datum/act/op/A)
+/obj/item/pda/proc/ui_act_authenticate(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	id_check(user, 1)
 
-/obj/item/pda/proc/ui_act_retro(datum/act/op/A)
+/obj/item/pda/proc/ui_act_retro(datum/act/op/A) as num
 	. = TRUE
 	set_retro_mode(!retro_mode)
 
-/obj/item/pda/proc/ui_act_touchsounds(datum/act/op/A)
+/obj/item/pda/proc/ui_act_touchsounds(datum/act/op/A) as num
 	. = TRUE
 	set_touch_silent(!touch_silent)
 
-/obj/item/pda/proc/ui_act_ringtone(datum/act/op/A)
+/obj/item/pda/proc/ui_act_ringtone(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	return set_ringtone(user)

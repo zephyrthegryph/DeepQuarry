@@ -9,7 +9,7 @@
 	verbpath = /mob/proc/changeling_rapid_regen
 
 //Gives a big heal, removing various injuries that might shut down normal people, like IB or fractures.
-/mob/proc/changeling_rapid_regen()
+/mob/proc/changeling_rapid_regen() as num
 
 	var/datum/changeling/changeling = changeling_power(50,0,100,UNCONSCIOUS)
 	if(!changeling)

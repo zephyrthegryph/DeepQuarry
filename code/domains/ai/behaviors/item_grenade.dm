@@ -32,11 +32,11 @@
 		var/turf/T = get_turf(M)
 		if(!T)
 			continue
-		var/d = get_dist(owner, T)
+		var/d = exterior_dist(owner, T)
 		if(d < min_range || d > max_range)
 			continue
 		var/count = 0
-		for(var/mob/living/N in range(1, T))
+		for(var/mob/living/N in exterior_range(1, T))
 			if(N in brain.known_hostiles())
 				count++
 		if(count > best_count)

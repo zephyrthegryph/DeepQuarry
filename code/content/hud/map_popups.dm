@@ -5,14 +5,14 @@
 	 *
 	 * Format: list(<mapname> = list(/atom/movable/screen))
 	 */
-	var/list/screen_maps = list() // ALLOW(instance_list): d: one per connected client; nested per-map lists edited in place
+	var/list/screen_maps = list() /* ALLOW(instance_list): d: one per connected client; nested per-map lists edited in place */ //: list(text = list(/atom/movable/screen))
 
 /atom/movable/screen
 	/**
 	 * Map name assigned to this object.
 	 * Automatically set by /client/proc/register_map_obj.
 	 */
-	var/assigned_map
+	var/assigned_map //: text|null
 	/**
 	 * Mark this object as garbage-collectible after you clean the map
 	 * it was registered on.
@@ -50,7 +50,7 @@
  *
  * If applicable, "assigned_map" has to be assigned before this proc call.
  */
-/atom/movable/screen/proc/set_position(x, y, px = 0, py = 0)
+/atom/movable/screen/proc/set_position(x as num|text, y as num|text, px = 0 as num, py = 0 as num) as null
 	if(assigned_map)
 		screen_loc = "[assigned_map]:[x]:[px],[y]:[py]"
 	else
@@ -61,7 +61,7 @@
  *
  * If applicable, "assigned_map" has to be assigned before this proc call.
  */
-/atom/movable/screen/proc/fill_rect(x1, y1, x2, y2)
+/atom/movable/screen/proc/fill_rect(x1 as num, y1 as num, x2 as num, y2 as num) as null
 	if(assigned_map)
 		screen_loc = "[assigned_map]:[x1],[y1] to [x2],[y2]"
 	else
@@ -71,13 +71,13 @@
  * Registers screen obj with the client, which makes it visible on the
  * assigned map, and becomes a part of the assigned map's lifecycle.
  */
-/client/proc/register_map_obj(atom/movable/screen/screen_obj)
+/client/proc/register_map_obj(atom/movable/screen/screen_obj) as null
 	if(!screen_obj.assigned_map)
 		CRASH("Can't register [screen_obj] without 'assigned_map' property.")
 	if(!screen_maps[screen_obj.assigned_map])
 		screen_maps[screen_obj.assigned_map] = list()
 	// NOTE: Possibly an expensive operation
-	var/list/screen_map = screen_maps[screen_obj.assigned_map]
+	var/list/screen_map /*: list(/atom/movable/screen) */ = screen_maps[screen_obj.assigned_map]
 	if(!screen_map.Find(screen_obj))
 		screen_map += screen_obj
 	if(!screen.Find(screen_obj))
@@ -90,7 +90,7 @@
  * on relog. any of the buttons are going to get caught by garbage collection
  * anyway. they're effectively qdel'd.
  */
-/client/proc/clear_map(map_name)
+/client/proc/clear_map(map_name as text) as num
 	if(!map_name || !(map_name in screen_maps))
 		return FALSE
 	for(var/atom/movable/screen/screen_obj in screen_maps[map_name])
@@ -107,15 +107,15 @@
  *
  * Returns a map name.
  */
-/client/proc/create_popup(name, ratiox = 100, ratioy = 100)
+/client/proc/create_popup(name as text, ratiox = 100 as num, ratioy = 100 as num) as text
 	winclone(src, "popupwindow", name)
-	var/list/winparams = list()
+	var/list/winparams /*: list(text = text) */ = list()
 	winparams["size"] = "[ratiox]x[ratioy]"
 	winparams["on-close"] = "handle-popup-close [name]"
 	winset(src, "[name]", list2params(winparams))
 	winshow(src, "[name]", 1)
 
-	var/list/params = list()
+	var/list/params /*: list(text = text) */ = list()
 	params["parent"] = "[name]"
 	params["type"] = "map"
 	params["size"] = "[ratiox]x[ratioy]"
@@ -131,8 +131,8 @@
  *
  * Width and height are multiplied by 64 by default.
  */
-/client/proc/setup_popup(popup_name, width = 9, height = 9, \
-		tilesize = 2, bg_icon)
+/client/proc/setup_popup(popup_name /*: text */, width /*: num */ = 9, height /*: num */ = 9, \
+		tilesize /*: num */ = 2, bg_icon /*: text */) as text
 	if(!popup_name)
 		return
 	clear_map("[popup_name]_map")
@@ -152,17 +152,17 @@
 /**
  * Closes a popup.
  */
-/client/proc/close_popup(popup)
+/client/proc/close_popup(popup as text) as null
 	winshow(src, popup, 0)
 	handle_popup_close(popup)
 
 /// From /client/proc/handle_popup_close() : (window_id)
-ACTION(popup_cleared, window_id, FIXED, notice = /datum/notice/popup_cleared)
+ACTION(popup_cleared, window_id as text, FIXED, notice = /datum/notice/popup_cleared)
 
 /**
  * When the popup closes in any way (player or proc call) it calls this.
  */
-/client/verb/handle_popup_close(window_id as text)
+/client/verb/handle_popup_close(window_id as text) as null
 	set hidden = TRUE
 	clear_map("[window_id]_map")
 	// Clients cannot be hooked: the event is emitted on the client's mob.

@@ -40,11 +40,11 @@
 /datum/unit_test/slot_hooks
 	abstract_type = /datum/unit_test/slot_hooks
 
-/datum/unit_test/slot_hooks/proc/slot_log(path)
+/datum/unit_test/slot_hooks/proc/slot_log(path /*: path */) as /list
 	var/datum/relation_definition/slot/hook_log/def = slot_def(path)
 	return def.log
 
-/datum/unit_test/slot_hooks/proc/reset_log(path)
+/datum/unit_test/slot_hooks/proc/reset_log(path /*: path */) as null
 	var/datum/relation_definition/slot/hook_log/def = slot_def(path)
 	def.log = null
 

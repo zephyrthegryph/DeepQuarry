@@ -38,15 +38,15 @@ CAPABILITIES(/obj/effect/temporary_effect/destablize)
 	configure(light_glow(range = 6, power = 20, color = "#C26DDE"))
 
 /// A pulse every half second until pulses_remaining runs out.
-/obj/effect/temporary_effect/destablize/proc/radiate_loop()
+/obj/effect/temporary_effect/destablize/proc/radiate_loop() as null
 	if(!pulses_remaining)
 		lapsed(src)
 		return
 	after(src, 0.5 SECONDS, PROC_REF(radiate_pulse))
 
-/obj/effect/temporary_effect/destablize/proc/radiate_pulse()
-	for(var/mob/living/L in range(src, instability_range) )
-		var/radius = max(get_dist(L, src), 1)
+/obj/effect/temporary_effect/destablize/proc/radiate_pulse() as null
+	for(var/mob/living/L in exterior_range(src, instability_range) )
+		var/radius = max(exterior_dist(L, src), 1)
 		// Being farther away lessens the amount of instabity received.
 		var/outgoing_instability = instability_power * ( 1 / (radius**2) )
 		L.receive_radiated_instability(outgoing_instability)

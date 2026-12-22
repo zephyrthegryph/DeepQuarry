@@ -4,7 +4,7 @@
 	exercise_construct()
 	test_driver_end()
 
-/datum/unit_test/round2_construct_blocked_spell_cleanup/proc/exercise_construct()
+/datum/unit_test/round2_construct_blocked_spell_cleanup/proc/exercise_construct() as null
 	var/turf/T = test_floor()
 	var/mob/living/simple_mob/construct/blocked = allocate(/mob/living/simple_mob/construct, T)
 	var/mob/living/simple_mob/construct/control = allocate(/mob/living/simple_mob/construct, T)

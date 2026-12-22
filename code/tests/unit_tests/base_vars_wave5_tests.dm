@@ -4,7 +4,7 @@
 #if defined(UNIT_TESTS) || defined(SPACEMAN_DMM)
 
 /// Every slot of this wave: list(owner type, slot name, a value to set, the default it reads as).
-/proc/wave5_slot_rows()
+/proc/wave5_slot_rows() as /list
 	var/static/list/rows = list(
 		list(/mob, "facing_dir", NORTH, null),
 		list(/mob, "lastKnownIP", "127.0.0.1", null),

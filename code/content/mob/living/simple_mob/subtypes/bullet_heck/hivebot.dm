@@ -28,7 +28,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/tyr)
 	configure(atom_rules(armor_spec = "melee=40;bullet=40;laser=40;energy=40;bomb=50;bio=100;rad=100"))
 	configure(mob_rules(faction = FACTION_TYR))
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/tyr/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/tyr/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(attackcycle)
 		if(1)
@@ -72,7 +72,7 @@ CAPABILITIES(/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/nanoweaveto
 	configure(atom_rules(armor_spec = "melee=60;bullet=60;laser=60;energy=60;bomb=50;bio=100;rad=100"))
 	configure(mob_rules(faction = FACTION_HIVEBOT))
 
-/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/nanoweavetower/do_special_attack(atom/A, stance)
+/mob/living/simple_mob/mechanical/mecha/eclipse/hivebot/nanoweavetower/do_special_attack(atom/A, stance as num|text)
 	. = TRUE // So we don't fire a bolt as well.
 	switch(attackcycle)
 		if(1)

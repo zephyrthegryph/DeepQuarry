@@ -3,7 +3,7 @@
 	var/report_at_round_end = 0 as num
 	var/tmp/datum/event_container/selected_event_container
 
-/datum/system/events/proc/Interact(mob/living/user)
+/datum/system/events/proc/Interact(mob/living/user) as null
 	// structured TGUI Event Manager panel (see
 	// code/modules/admin/event_manager_panel.dm). Re-uses
 	// the per-subsystem panel datum so a second open just updates the
@@ -12,6 +12,9 @@
 		rel_set(src, nameof(tgui_event_manager_panel), new /datum/event_manager_panel)
 	tgui_event_manager_panel.tgui_interact(user)
 	SStgui.update_uis(tgui_event_manager_panel)
+
+/datum/admin_verb/forceEvent/command_choices(resolve = TRUE as num)
+	return resolve ? SSevents.allEvents : TRUE
 
 ADMIN_VERB(forceEvent, R_DEBUG, "Trigger Event (Debug Only)", "Immediately triggers an event.", ADMIN_CATEGORY_DEBUG_DANGEROUS, type in SSevents.allEvents)
 	if(!ispath(type))

@@ -10,8 +10,8 @@
 // breath code in the species' environment_effects().
 
 /// The shared instance of a breath profile type.
-/proc/breath_profile_instance(profile_type)
-	var/static/list/instances = list()
+/proc/breath_profile_instance(profile_type /*: path */) as /datum/breath_profile
+	var/static/list/instances /*: list(path = /datum/breath_profile) */ = list()
 	var/datum/breath_profile/P = instances[profile_type]
 	if(!P)
 		P = new profile_type
@@ -25,13 +25,13 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 	var/uses_lungs = TRUE as num
 
 /// Take one breath for `self`, driven by its breathing Life step.
-/datum/breath_profile/proc/take_breath(mob/living/carbon/self)
+/datum/breath_profile/proc/take_breath(mob/living/carbon/self) as null
 	self.life_breathing_lung_breath()
 
 // --- Asking --------------------------------------------------------------------------------
 
 /// This body's breath profile, or null if it doesn't breathe.
-/datum/body/proc/breath_profile()
+/datum/body/proc/breath_profile() as /datum/breath_profile
 	var/mob/living/carbon/C = owner
 	if(istype(C))
 		if(C.does_not_breathe || C.has_mutation(mNobreath) || !C.should_have_organ(O_LUNGS))
@@ -50,7 +50,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 	return H.should_have_organ(O_LUNGS) ? breath_profile_instance(/datum/breath_profile) : null
 
 /// Does this mob breathe at all?
-/mob/living/proc/breathes()
+/mob/living/proc/breathes() as num
 	return !!breath_profile()
 
 /// How this mob breathes (a /datum/breath_profile), or null.
@@ -59,7 +59,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/breath_profile)
 
 /// The one writer of does_not_breathe (changeling self-respiration, the nobreathe trait,
 /// xenochimera): the physiology re-reads whether the body breathes.
-/mob/living/carbon/proc/set_does_not_breathe(value as num)
+/mob/living/carbon/proc/set_does_not_breathe(value as num) as null
 	value = !!value
 	if(does_not_breathe == value)
 		return
@@ -71,7 +71,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 // --- Shared breath chemistry (lungs and skin) ---------------------------------------------
 
 /// Poison gas (the species' poison_type) in the breath: toxin in the blood and an alert.
-/mob/living/carbon/human/proc/breathe_poison(datum/gas_mixture/breath, poison_type, breath_moles, breath_pressure)
+/mob/living/carbon/human/proc/breathe_poison(datum/gas_mixture/breath, poison_type as text, breath_moles as num, breath_pressure as num) as null
 	var/safe_toxins_min = BREATH_TOXINS_MIN
 	var/safe_toxins_max = BREATH_TOXINS_MAX
 	var/poison = LINDA_GAS_AMT(breath, poison_type)
@@ -80,7 +80,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 		set_breath_hazard(TRUE)
 		var/phoron_pp = (LINDA_GAS_AMT(breath, GAS_PHORON) / breath_moles) * breath_pressure
 		if(phoron_pp > BREATH_TOXINS_MIN && prob(3))
-			to_chat(src, span_warning("Something burns as you breathe."))
+			medical_notice("irritant", span_warning("Something burns as you breathe."))
 	if(toxins_pp > safe_toxins_max)
 		// The gas burns the airway and blood at once, scaled with its partial pressure; a little lingers as toxin.
 		var/burn = clamp(toxins_pp * BREATH_POISON_INJURY_PER_KPA, BREATH_POISON_INJURY_MIN, BREATH_POISON_INJURY_MAX)
@@ -95,31 +95,35 @@ SETTER(/mob/living/carbon, does_not_breathe)
 
 /// Chemistry gases in the breath (code/domains/world_model/reagents/vapour.dm puts them into the air): chlorine burns the airway and lungs, ammonia irritates it
 /// (a milder toxin). Past BREATH_TOXINS_MIN the breather smells or tastes it; past BREATH_TOXINS_MAX it injures, scaled with the partial pressure like a poison gas.
-/mob/living/carbon/human/proc/breathe_irritant_gases(datum/gas_mixture/breath, breath_moles, breath_pressure)
+/mob/living/carbon/human/proc/breathe_irritant_gases(datum/gas_mixture/breath, breath_moles as num, breath_pressure as num) as null
 	var/chlorine = LINDA_GAS_AMT(breath, GAS_CHLORINE)
 	var/ammonia = LINDA_GAS_AMT(breath, GAS_AMMONIA)
 	if(!chlorine && !ammonia)
 		return
 	var/chlorine_pp = (chlorine / breath_moles) * breath_pressure
 	var/ammonia_pp = (ammonia / breath_moles) * breath_pressure
-	if(chlorine_pp > BREATH_TOXINS_MIN || ammonia_pp > BREATH_TOXINS_MIN)
+	var/synthetic_pp = (breath.get_by_flag(XGM_GAS_CONTAMINANT, TRUE) / breath_moles) * breath_pressure
+	if(synthetic_pp > BREATH_TOXINS_MAX)
+		injure(INJURY_TOXIN, clamp(synthetic_pp * BREATH_POISON_INJURY_PER_KPA, BREATH_POISON_INJURY_MIN, BREATH_POISON_INJURY_MAX), source = src, flags = INJURE_CONTINUOUS)
+		throw_alert("tox_in_air", /atom/movable/screen/alert/tox_in_air)
+	if(chlorine_pp > BREATH_TOXINS_MIN || ammonia_pp > BREATH_TOXINS_MIN || synthetic_pp > BREATH_TOXINS_MIN)
 		set_breath_hazard(TRUE)
 		if(prob(20))
-			emote("cough")
+			medical_emote("cough")
 	if(chlorine_pp > BREATH_TOXINS_MAX)
 		if(prob(30))
-			to_chat(src, span_danger("Your lungs burn as you breathe in the choking gas!"), type = MESSAGE_TYPE_WARNING)
+			medical_notice("choking", span_danger("Your lungs burn as you breathe in the choking gas!"), TRUE)
 		injure(INJURY_BURN, clamp(chlorine_pp * BREATH_POISON_INJURY_PER_KPA, BREATH_POISON_INJURY_MIN, BREATH_POISON_INJURY_MAX), BP_TORSO, source = src, flags = INJURE_CONTINUOUS)
 		breath.adjust_gas(GAS_CHLORINE, -chlorine / 6) //update after
 		throw_alert("tox_in_air", /atom/movable/screen/alert/tox_in_air)
 	if(ammonia_pp > BREATH_TOXINS_MAX)
 		if(prob(30))
-			to_chat(src, span_warning("The sharp smell of ammonia stings your nose and throat."))
+			medical_notice("ammonia", span_warning("The sharp smell of ammonia stings your nose and throat."))
 		injure(INJURY_TOXIN, clamp(ammonia_pp * BREATH_POISON_INJURY_PER_KPA * 0.5, BREATH_POISON_INJURY_MIN, BREATH_POISON_INJURY_MAX), source = src, flags = INJURE_CONTINUOUS)
 		breath.adjust_gas(GAS_AMMONIA, -ammonia / 6) //update after
 
 /// Nitrous oxide in the breath: giggles, then paralysis, then sleep.
-/mob/living/carbon/human/proc/breathe_sleeping_gas(datum/gas_mixture/breath, breath_moles, breath_pressure)
+/mob/living/carbon/human/proc/breathe_sleeping_gas(datum/gas_mixture/breath, breath_moles as num, breath_pressure as num) as null
 	var/n2o = LINDA_GAS_AMT(breath, GAS_N2O)
 	if(!n2o)
 		return
@@ -147,7 +151,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 
 /// Wearing a sealed suit and helmet (internals take priority for skin breathing and the sun
 /// barely reaches the skin).
-/mob/living/carbon/human/proc/is_fully_sealed()
+/mob/living/carbon/human/proc/is_fully_sealed() as num
 	var/obj/item/suit = get_equipped_item(SLOT_ID_SUIT)
 	var/obj/item/helmet = get_equipped_item(SLOT_ID_HEAD)
 	if(!suit || !helmet || !species)
@@ -169,11 +173,16 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	var/intake_gas = GAS_CO2 as text
 
 /datum/breath_profile/skin/take_breath(mob/living/carbon/self)
+	if(!istype(self, /mob/living/carbon/human))
+		return
 	var/mob/living/carbon/human/H = self
-	if(!istype(H) || !H.species)
+	if(!H.species)
 		return
 	var/datum/gas_mixture/breath = skin_breath_source(H)
+	var/exposed = H.life_breathing_inhale_vapour(breath)
 	skin_exchange(H, breath)
+	if(exposed)
+		H.set_breath_hazard(TRUE)
 	H.life_breathing_exhale(breath)
 
 /// Where the skin's air comes from: internals under a sealed suit or in thin air, else the room.
@@ -196,7 +205,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 
 /// Gas exchange through the skin. Reports breath quality to the physiology and the CO2 share
 /// to the photosynthesis trait.
-/datum/breath_profile/skin/proc/skin_exchange(mob/living/carbon/human/H, datum/gas_mixture/breath)
+/datum/breath_profile/skin/proc/skin_exchange(mob/living/carbon/human/H, datum/gas_mixture/breath) as null
 	var/breath_total = breath ? xgm_total_moles(breath) : 0
 	if(!breath_total)
 		STATE_SET(H, breath_hazard, failed_last_breath, 1)
@@ -221,7 +230,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	var/failed = FALSE
 	if((inhale_pp + exhaled_pp) < min_pressure)
 		if(prob(20))
-			H.emote("gasp")
+			H.medical_emote("gasp")
 		quality = min_pressure > 0 ? clamp((inhale_pp + exhaled_pp) / min_pressure, 0, 1) : 0
 		failed = TRUE
 		H.throw_alert("oxy", /atom/movable/screen/alert/not_enough_co2)
@@ -248,15 +257,15 @@ SETTER(/mob/living/carbon, does_not_breathe)
 	skin_temperature(H, breath, breath_total)
 
 /// Hot or cold air on the skin: burns or frostbite on a random part, and a little body heat exchange.
-/datum/breath_profile/skin/proc/skin_temperature(mob/living/carbon/human/H, datum/gas_mixture/breath, breath_total)
+/datum/breath_profile/skin/proc/skin_temperature(mob/living/carbon/human/H, datum/gas_mixture/breath, breath_total as num) as null
 	var/datum/species/S = H.species
 	var/breath_temperature = breath.return_temperature()
 	if((breath_temperature < S.breath_cold_level_1 || breath_temperature > S.breath_heat_level_1) && !(H.has_mutation(COLD_RESISTANCE)))
-		var/static/list/skin_parts = list(BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_TORSO, BP_GROIN, BP_HEAD)
+		var/static/list/skin_parts /*: list(text) */ = list(BP_L_FOOT, BP_R_FOOT, BP_L_LEG, BP_R_LEG, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_TORSO, BP_GROIN, BP_HEAD)
 		var/bodypart = pick(skin_parts)
 		if(breath_temperature >= S.breath_heat_level_1)
 			if(prob(20))
-				to_chat(H, span_danger("You feel yourself smouldering in the heat!"), type = MESSAGE_TYPE_WARNING)
+				H.medical_notice("hot_air", span_danger("You feel yourself smouldering in the heat!"), TRUE)
 			if(breath_temperature < S.breath_heat_level_2)
 				H.injure(INJURY_BURN, HEAT_GAS_DAMAGE_LEVEL_1, bodypart)
 			else if(breath_temperature < S.breath_heat_level_3)
@@ -265,7 +274,7 @@ SETTER(/mob/living/carbon, does_not_breathe)
 				H.injure(INJURY_BURN, HEAT_GAS_DAMAGE_LEVEL_3, bodypart)
 		else
 			if(prob(20))
-				to_chat(H, span_danger("You feel icicles forming on your skin!"), type = MESSAGE_TYPE_WARNING)
+				H.medical_notice("cold_air", span_danger("You feel icicles forming on your skin!"), TRUE)
 			if(breath_temperature > S.breath_cold_level_2)
 				H.injure(INJURY_FROSTBITE, COLD_GAS_DAMAGE_LEVEL_1, bodypart)
 			else if(breath_temperature > S.breath_cold_level_3)

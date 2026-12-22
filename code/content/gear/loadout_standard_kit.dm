@@ -113,17 +113,17 @@
 /datum/gear_tweak/pda_ringtone/get_default()
 	return "beep"
 
-/datum/gear_tweak/pda_ringtone/get_contents(metadata)
+/datum/gear_tweak/pda_ringtone/get_contents(metadata /*: json|path|/datum|null */)
 	return "Ringtone: [metadata || "beep"]"
 
-/datum/gear_tweak/pda_ringtone/metadata_steps(mob/user, metadata, datum/gear/gear, title = "Character Preference")
-	var/list/choices = list()
+/datum/gear_tweak/pda_ringtone/metadata_steps(mob/user, metadata /*: json|path|/datum|null */, datum/gear/gear, title = "Character Preference" as text)
+	var/list/choices /*: list(text) */ = list()
 	if(GLOB.device_ringtones)
 		for(var/key in GLOB.device_ringtones)
 			choices += key
 	return list(gear_ask_choice("value", "Ringtone", "Pick a ringtone", choices, metadata))
 
-/datum/gear_tweak/pda_ringtone/tweak_item(obj/item/I, metadata)
+/datum/gear_tweak/pda_ringtone/tweak_item(obj/item/I, metadata /*: json|path|/datum|null */)
 	if(istype(I, /obj/item/pda) && istext(metadata))
 		var/obj/item/pda/P = I
 		P.ttone = metadata
@@ -131,7 +131,7 @@
 /datum/gear_tweak/pda_ringtone/get_inline_choices()
 	return GLOB.device_ringtones ? assoc_to_keys(GLOB.device_ringtones) : list()
 
-/datum/gear_tweak/pda_ringtone/validate_inline_value(value, mob/user)
+/datum/gear_tweak/pda_ringtone/validate_inline_value(value /*: json */, mob/user)
 	if(!(value in GLOB.device_ringtones))
 		return PREF_UPDATE_REJECTED
 	return value

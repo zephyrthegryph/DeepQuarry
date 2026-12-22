@@ -13,7 +13,7 @@ STAGE_DEF(machine_frame, finished)
 
 /// The frame's construction graph: a global proc of constants (handlers named by TYPE_PROC_REF), so the CAPABILITIES block reads no instance
 /// and table_of_type() can build the frame's table without one.
-/proc/machine_frame_graph()
+/proc/machine_frame_graph() as /list /*returns: list(/datum/entry|null)*/
 	return list(start(STAGE_MACHINE_FRAME_LOOSE),
 		stage(STAGE_MACHINE_FRAME_PLACED, list(tool(TOOL_WRENCH), label("Wrench into place"), when(not(proc_value(TYPE_PROC_REF(/obj/structure/frame, native_fitted_board)))), begins(/datum/msg/start/interaction/construction/frame/anchor), wait(2 SECONDS), then(TYPE_PROC_REF(/obj/structure/frame, native_anchor))), from = STAGE_MACHINE_FRAME_LOOSE, undo = list(), key = "anchor"),
 		stage(STAGE_MACHINE_FRAME_BOARD_IN, list(item(/obj/item/circuitboard), label("Insert circuit board"), when_proc(TYPE_PROC_REF(/obj/structure/frame, native_wants_board)), needs(req(TYPE_PROC_REF(/obj/structure/frame, native_board_fits))), then(TYPE_PROC_REF(/obj/structure/frame, native_insert_board))), from = STAGE_MACHINE_FRAME_PLACED, undo = list(), key = "insert_board"),
@@ -76,7 +76,7 @@ STAGE_DEF(machine_frame, finished)
 /datum/msg/interaction/construction/frame/connect_monitor
 	self = "You connect the monitor."
 
-/obj/structure/frame/proc/native_anchor(datum/act/op/A)
+/obj/structure/frame/proc/native_anchor(datum/act/op/A) as num
 	set_state(FRAME_PLACED)
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
@@ -91,13 +91,13 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_cut_apart(datum/act/op/A)
+/obj/structure/frame/proc/native_cut_apart(datum/act/op/A) as num
 	var/obj/structure/frame/frame = src
 	replace_with(frame, /obj/item/stack/material/steel, frame.frame_type.frame_size)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_insert_board(datum/act/op/A)
+/obj/structure/frame/proc/native_insert_board(datum/act/op/A) as num
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
 	var/obj/item/held = A.held
@@ -112,7 +112,7 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_remove_board(datum/act/op/A)
+/obj/structure/frame/proc/native_remove_board(datum/act/op/A) as num
 	set_state(FRAME_PLACED)
 	var/obj/structure/frame/frame = src
 	frame.circuit.forceMove(frame.loc)
@@ -123,7 +123,7 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_wire(datum/act/op/A)
+/obj/structure/frame/proc/native_wire(datum/act/op/A) as num
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 	set_state(FRAME_WIRED)
 	var/obj/structure/frame/frame = src
@@ -133,7 +133,7 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_unwire(datum/act/op/A)
+/obj/structure/frame/proc/native_unwire(datum/act/op/A) as num
 	new /obj/item/stack/cable_coil(loc, 5)
 	set_state(FRAME_FASTENED)
 	var/obj/structure/frame/frame = src
@@ -149,7 +149,7 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_remove_components(datum/act/op/A)
+/obj/structure/frame/proc/native_remove_components(datum/act/op/A) as num
 	set_state(FRAME_WIRED)
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
@@ -165,21 +165,21 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_finish_machine(datum/act/op/A)
+/obj/structure/frame/proc/native_finish_machine(datum/act/op/A) as num
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
 	frame.finish_machine(actor)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_finish_alarm(datum/act/op/A)
+/obj/structure/frame/proc/native_finish_alarm(datum/act/op/A) as num
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
 	frame.finish_simple(TRUE, actor)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_connect_monitor(datum/act/op/A)
+/obj/structure/frame/proc/native_connect_monitor(datum/act/op/A) as num
 	var/obj/structure/frame/frame = src
 	var/mob/actor = A.actor
 	if(frame.frame_type.frame_class == FRAME_CLASS_COMPUTER)
@@ -189,55 +189,55 @@ STAGE_DEF(machine_frame, finished)
 	return OP_OK
 
 
-/obj/structure/frame/proc/native_unanchor(datum/act/op/A)
+/obj/structure/frame/proc/native_unanchor(datum/act/op/A) as num
 	set_state(FRAME_PLACED)
 	set_anchored(FALSE)
 	return OP_OK
 
-/obj/structure/frame/proc/native_fasten_board(datum/act/op/A)
+/obj/structure/frame/proc/native_fasten_board(datum/act/op/A) as num
 	set_state(FRAME_FASTENED)
 	return OP_OK
 
-/obj/structure/frame/proc/native_unfasten_board(datum/act/op/A)
+/obj/structure/frame/proc/native_unfasten_board(datum/act/op/A) as num
 	set_state(FRAME_UNFASTENED)
 	return OP_OK
 
-/obj/structure/frame/proc/native_unfasten_cover(datum/act/op/A)
+/obj/structure/frame/proc/native_unfasten_cover(datum/act/op/A) as num
 	set_state(FRAME_PLACED)
 	return OP_OK
 
-/obj/structure/frame/proc/native_add_glass(datum/act/op/A)
+/obj/structure/frame/proc/native_add_glass(datum/act/op/A) as num
 	set_state(FRAME_PANELED)
 	play_sfx(src, SFX_ITEMS_DECONSTRUCT)
 	return OP_OK
 
-/obj/structure/frame/proc/native_remove_glass(datum/act/op/A)
+/obj/structure/frame/proc/native_remove_glass(datum/act/op/A) as num
 	set_state(FRAME_WIRED)
 	new /obj/item/stack/material/glass(loc, 2)
 	return OP_OK
 
-/obj/structure/frame/proc/native_is_machine(datum/act/op/A)
+/obj/structure/frame/proc/native_is_machine(datum/act/op/A) as num
 	var/datum/frame/frame_types/F = read_once(frame_type)
 	return read_once(F.frame_class) == FRAME_CLASS_MACHINE
 
-/obj/structure/frame/proc/native_is_alarm(datum/act/op/A)
+/obj/structure/frame/proc/native_is_alarm(datum/act/op/A) as num
 	var/datum/frame/frame_types/F = read_once(frame_type)
 	return read_once(F.frame_class) == FRAME_CLASS_ALARM
 
-/obj/structure/frame/proc/native_has_screen(datum/act/op/A)
+/obj/structure/frame/proc/native_has_screen(datum/act/op/A) as num
 	var/datum/frame/frame_types/F = read_once(frame_type)
 	return read_once(F.frame_class) in list(FRAME_CLASS_COMPUTER, FRAME_CLASS_DISPLAY)
 
-/obj/structure/frame/proc/native_wants_board(datum/act/op/A)
+/obj/structure/frame/proc/native_wants_board(datum/act/op/A) as num
 	return read_once(need_circuit) && !read_once(circuit)
 
-/obj/structure/frame/proc/native_own_board(datum/act/op/A)
+/obj/structure/frame/proc/native_own_board(datum/act/op/A) as num
 	return read_once(need_circuit) && !!read_once(circuit)
 
-/obj/structure/frame/proc/native_fitted_board(datum/act/op/A)
+/obj/structure/frame/proc/native_fitted_board(datum/act/op/A) as num
 	return !read_once(need_circuit) && !!read_once(circuit)
 
-/obj/structure/frame/proc/native_board_fits(datum/act/op/A)
+/obj/structure/frame/proc/native_board_fits(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	var/obj/item/circuitboard/board = A.held
 	if(!istype(board))
 		return "needs a circuit board"
@@ -246,17 +246,17 @@ STAGE_DEF(machine_frame, finished)
 		return "this frame does not accept circuit boards of this type"
 	return read_once(board.loc?.release_refusal(board, A.actor))
 
-/obj/structure/frame/proc/native_plain_glass(datum/act/op/A)
+/obj/structure/frame/proc/native_plain_glass(datum/act/op/A) /*returns: path*/
 	return (read_once(A.held.get_material_name()) == MAT_GLASS) ? null : MSG(machine_frame/plain_glass)
 
-/obj/structure/frame/proc/native_has_components(datum/act/op/A)
+/obj/structure/frame/proc/native_has_components(datum/act/op/A) /*returns: path*/
 	for(var/R in read_once(req_components))
 		if(read_once(req_components[R]) > 0)
 			return MSG(machine_frame/missing_components)
 	return null
 
 /// Board compatibility and custody; retained for the shared frame bundle too.
-/obj/structure/frame/proc/accepts_board(mob/actor, atom/target, obj/item/held)
+/obj/structure/frame/proc/accepts_board(mob/actor, atom/target, obj/item/held) /*returns: num|text|path|/datum/msg*/
 	var/obj/item/circuitboard/board = held
 	if(!istype(board))
 		return "needs a circuit board"
@@ -268,7 +268,7 @@ STAGE_DEF(machine_frame, finished)
 		return refusal
 	return TRUE
 
-/obj/structure/frame/proc/has_all_components(mob/actor, atom/target, obj/item/held)
+/obj/structure/frame/proc/has_all_components(mob/actor, atom/target, obj/item/held) as num
 	for(var/R in req_components)
 		if(req_components[R] > 0)
 			return FALSE
@@ -276,7 +276,7 @@ STAGE_DEF(machine_frame, finished)
 
 /// Seed a physically supplied, part-built frame using the graph's real path.
 /// No effects or costs run: the caller already supplied its board and parts.
-/obj/structure/frame/proc/seed_native_frame_graph()
+/obj/structure/frame/proc/seed_native_frame_graph() as null
 	var/wanted = state
 	if(anchored || wanted != FRAME_PLACED)
 		if(graph_current(src) == STAGE_MACHINE_FRAME_LOOSE)
@@ -291,7 +291,7 @@ STAGE_DEF(machine_frame, finished)
 		graph_advance(src, STAGE_MACHINE_FRAME_PANELED, "add_glass")
 
 /// Builds the machine from the board, moving the installed parts into it.
-/obj/structure/frame/proc/finish_machine(mob/user = null)
+/obj/structure/frame/proc/finish_machine(mob/user = null) as null
 	var/obj/machinery/new_machine = new circuit.build_path(src.loc, dir)
 	new_machine.copy_material_construction_from(src)
 	// Handle machines that have allocated default parts in thier constructor.
@@ -333,7 +333,7 @@ STAGE_DEF(machine_frame, finished)
 	replace_with(src, new_machine)
 
 /// Builds an alarm (facing the frame's way first) or a display from the board.
-/obj/structure/frame/proc/finish_simple(alarm, mob/user = null)
+/obj/structure/frame/proc/finish_simple(alarm as num, mob/user = null) as null
 	var/obj/machinery/B = new circuit.build_path(src.loc)
 	B.set_pixel_x(pixel_x)
 	B.set_pixel_y(pixel_y)
@@ -344,7 +344,7 @@ STAGE_DEF(machine_frame, finished)
 	replace_with(src, B)
 
 /// Builds a computer.
-/obj/structure/frame/proc/finish_computer(mob/user = null)
+/obj/structure/frame/proc/finish_computer(mob/user = null) as null
 	var/obj/machinery/B = new circuit.build_path(src.loc)
 	B.set_pixel_x(pixel_x)
 	B.set_pixel_y(pixel_y)

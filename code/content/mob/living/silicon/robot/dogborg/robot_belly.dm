@@ -13,7 +13,7 @@
 	/// SLEEPER_STATE_*: drives the red/green belly light.
 	var/sleeper_state = SLEEPER_STATE_EMPTY as num
 	/// Ore bags currently autoloading (their sleeper is equipped): a relation list, a deleted bag leaves it.
-	var/list/active_ore_bags
+	var/list/active_ore_bags //: list(/obj/item/ore_bag)
 
 CAPABILITIES(/datum/robot_belly)
 	ref_one(nameof(owner), /mob/living/silicon/robot)
@@ -37,7 +37,7 @@ CAPABILITIES(/datum/robot_belly)
 	observe(R, /datum/notice/robot_equipment_changed, src, then(PROC_REF(on_equipment_changed)))
 
 // owned state datum (was a component): its riders and ore bags are let go.
-/datum/robot_belly/on_destroy(force)
+/datum/robot_belly/on_destroy(force as num)
 	var/mob/living/silicon/robot/R = owner
 	if(R)
 		for(var/obj/item/ore_bag/bag as anything in active_ore_bags)
@@ -49,14 +49,14 @@ CAPABILITIES(/datum/robot_belly)
 	..()
 
 /// Gives `R` a robot belly if it has none.
-/mob/living/silicon/robot/proc/add_robot_belly()
+/mob/living/silicon/robot/proc/add_robot_belly() as /datum/robot_belly
 	if(!robot_belly)
 		rel_set(src, nameof(robot_belly), new /datum/robot_belly(src))
 	return robot_belly
 
 /// The sleeper sets this; the robot's look watches it, so the sprite redraws when it changes.
 
-/datum/robot_belly/proc/get_sleepers()
+/datum/robot_belly/proc/get_sleepers() as /list /*returns: list(/obj/item/dogborg/sleeper)*/
 	var/mob/living/silicon/robot/R = owner
 	. = list()
 	if(!R.module)
@@ -66,17 +66,17 @@ CAPABILITIES(/datum/robot_belly)
 	for(var/obj/item/dogborg/sleeper/S in R.get_all_held_items())
 		. |= S
 
-/datum/robot_belly/proc/on_death(datum/act/notice/A)
+/datum/robot_belly/proc/on_death(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	for(var/obj/item/dogborg/sleeper/S as anything in get_sleepers())
 		S.go_out()
 
 /// Ore bags autoload only while their compactor is equipped; the pounce turns
 /// bluespace while anomalous sight is active.
-/datum/robot_belly/proc/on_equipment_changed(datum/act/notice/A)
+/datum/robot_belly/proc/on_equipment_changed(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/silicon/robot/R = owner
-	var/list/held = R.get_all_held_items()
+	var/list/held /*: list(/obj/item) */ = R.get_all_held_items()
 	for(var/obj/item/dogborg/sleeper/S as anything in get_sleepers())
 		if(!S.ore_storage || !S.ore_bag)
 			continue
@@ -102,7 +102,7 @@ CAPABILITIES(/datum/robot_belly)
 
 /// The fullness a belly class shows (`fullness` is what the chassis' own bellies hold). The "sleeper" class shows the sleeper's
 /// contents per the owner's overlay preference.
-/datum/robot_belly/proc/display_fullness(belly_class, fullness)
+/datum/robot_belly/proc/display_fullness(belly_class as text, fullness as num) as num
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/silicon/robot/R = owner
 	if(belly_class != "sleeper" || !vore_selected_of(R))
@@ -142,12 +142,12 @@ CAPABILITIES(/datum/robot_belly)
 	ridden().visible_message(span_notice("[M] stops riding [ridden()]!"))
 
 //Hoooo boy.
-/datum/riding/dogborg/get_offsets(pass_index) // list(dir = x, y, layer)
+/datum/riding/dogborg/get_offsets(pass_index as num) // list(dir = x, y, layer)
 	var/mob/living/L = ridden()
 	var/scale = L.size_multiplier
 	var/scale_difference = (L.size_multiplier - rider_size) * 10
 
-	var/list/values = list(
+	var/list/values /*: list(text = list(num)) */ = list(
 		"[NORTH]" = list(0, 10*scale + scale_difference, ABOVE_MOB_LAYER),
 		"[SOUTH]" = list(0, 10*scale + scale_difference, BELOW_MOB_LAYER),
 		"[EAST]" = list(-5*scale, 10*scale + scale_difference, ABOVE_MOB_LAYER),

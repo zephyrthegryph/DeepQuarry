@@ -7,16 +7,16 @@
 	genomecost = 3
 	verbpath = /mob/proc/changeling_transformation_sting
 
-/mob/proc/changeling_transformation_sting()
+/mob/proc/changeling_transformation_sting() as num
 	return changeling_transformation_sting_stage()
 
-/mob/proc/changeling_transformation_sting_stage(dna_answer, mob/living/carbon/selected_target)
+/mob/proc/changeling_transformation_sting_stage(dna_answer, mob/living/carbon/selected_target) as num
 
 	var/datum/changeling/changeling = changeling_power(40, 1, 100, CONSCIOUS)
 	if(!changeling)
 		return FALSE
 
-	var/list/names = list()
+	var/list/names /*: list(text) */ = list()
 	for(var/datum/absorbed_dna/DNA in changeling.absorbed_dna)
 		names += "[DNA.name]"
 	if(!LAZYLEN(names))
@@ -50,12 +50,12 @@
 	feedback_add_details("changeling_powers","TS")
 	return TRUE
 
-/mob/proc/changeling_transformation_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_transformation_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_transformation_sting_stage(A.request.captured["dna_label"], A.answer.value)
 
-/mob/proc/changeling_transformation_dna_answered(datum/act/request/A)
+/mob/proc/changeling_transformation_dna_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_transformation_sting_stage(A.answer.value)

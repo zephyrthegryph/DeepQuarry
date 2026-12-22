@@ -39,7 +39,7 @@ CAPABILITIES(/datum/light_source)
 
 	// A turf, never the top atom itself: holding a movable here until the first update_corners()
 	// kept a top atom deleted in the meantime alive -> hard delete -> GC_FAILURE_HARD_LOOKUP search.
-	source_turf = isturf(top_atom) ? top_atom : top_atom.loc // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
+	source_turf = get_turf(top_atom) // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 
 	light_power = glow_of(source_atom).power
 	light_range = glow_of(source_atom).range
@@ -51,7 +51,7 @@ CAPABILITIES(/datum/light_source)
 
 // lighting engine: the source leaves SSlighting's queue (while queued; SSlighting.fire() steps
 // back one when update_corners() deletes it) and its reach leaves the corner layer.
-/datum/light_source/on_destroy(force)
+/datum/light_source/on_destroy(force as num)
 	if(needs_update != LIGHTING_NO_UPDATE)
 		SSlighting.unqueue_source(src)
 	client_glow_clear()
@@ -67,7 +67,7 @@ CAPABILITIES(/datum/light_source)
 		needs_update = level;				\
 
 // This proc will cause the light source to update the top atom, and add itself to the update queue.
-/datum/light_source/proc/update(atom/new_top_atom)
+/datum/light_source/proc/update(atom/new_top_atom) as null
 	// This top atom is different.
 	if (new_top_atom && new_top_atom != top_atom)
 		if(top_atom != source_atom && top_atom.light_sources) // Remove ourselves from the light sources of that top atom.
@@ -81,10 +81,10 @@ CAPABILITIES(/datum/light_source)
 	EFFECT_UPDATE(LIGHTING_CHECK_UPDATE)
 
 // Will force an update without checking if it's actually needed.
-/datum/light_source/proc/force_update()
+/datum/light_source/proc/force_update() as null
 	EFFECT_UPDATE(LIGHTING_FORCE_UPDATE)
 
-/datum/light_source/proc/update_corners()
+/datum/light_source/proc/update_corners() as null
 	var/update = FALSE
 	var/atom/source_atom = src.source_atom
 
@@ -113,7 +113,7 @@ CAPABILITIES(/datum/light_source)
 			source_turf = top_atom // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 			update = TRUE
 	else if (top_atom.loc != source_turf)
-		source_turf = top_atom.loc // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
+		source_turf = get_turf(top_atom) // ALLOW(ownership): lighting engine turf cache, rewritten on every light move; a turf relation index entry per move would grow without bound
 		update = TRUE
 
 	if (!isturf(source_turf))

@@ -15,7 +15,7 @@ CAPABILITIES(/obj/req_protocol_fixture)
 	op("silent", menu(), label("Silent"), needs(req(PROC_REF(check_ready), because = "")), then(PROC_REF(commit)))
 	op("boolean", menu(), label("Boolean"), needs(req(PROC_REF(boolean_refusal))), then(PROC_REF(commit)))
 
-/obj/req_protocol_fixture/proc/check_ready(datum/act/op/A)
+/obj/req_protocol_fixture/proc/check_ready(datum/act/op/A) /*returns: text|path|/datum/msg*/
 	switch(mode)
 		if(1)
 			return "A custom reason."
@@ -27,23 +27,23 @@ CAPABILITIES(/obj/req_protocol_fixture)
 			return ""
 	return null
 
-/obj/req_protocol_fixture/proc/boolean_ready(datum/act/op/A)
+/obj/req_protocol_fixture/proc/boolean_ready(datum/act/op/A) as num
 	if(mode == 5)
 		return FALSE
 	if(mode == 6)
 		return TRUE
 	return !mode
 
-/obj/req_protocol_fixture/proc/boolean_refusal(datum/act/op/A)
+/obj/req_protocol_fixture/proc/boolean_refusal(datum/act/op/A) /*returns: path*/
 	return (mode == 0 || mode == 6) ? null : MSG(req_protocol/blocked)
 
-/obj/req_protocol_fixture/proc/check_other(datum/act/op/A)
+/obj/req_protocol_fixture/proc/check_other(datum/act/op/A) as text
 	return mode ? "Another reason." : null
 
-/obj/req_protocol_fixture/proc/check_always(datum/act/op/A)
+/obj/req_protocol_fixture/proc/check_always(datum/act/op/A) as null
 	return null
 
-/obj/req_protocol_fixture/proc/commit(datum/act/op/A)
+/obj/req_protocol_fixture/proc/commit(datum/act/op/A) as null
 	set_commits(commits + 1)
 
 /obj/req_protocol_fixture/silent_composition

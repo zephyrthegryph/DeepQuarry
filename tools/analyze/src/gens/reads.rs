@@ -278,14 +278,14 @@ impl Generator for Reads {
         out.line("#define READ_KIND_LOOKUP 4");
         out.blank();
         out.doc("Every interned name a read uses (a var, a relation hop, an accessor key). Id = index in this list.");
-        out.line("GLOBAL_LIST_INIT(generated_read_names, list(");
+        out.line("GLOBAL_LIST_INIT(generated_read_names, list( //: list(text)");
         for (i, n) in names.names.iter().enumerate() {
             out.line(format!("\t\"{}\"{}", literal_read_name(n), if i + 1 < names.names.len() { "," } else { "" }));
         }
         out.line("))");
         out.blank();
         out.doc("The roots a read starts from (READ_ROOT_*): the holder, or a context hop. Id = index in this list.");
-        out.line("GLOBAL_LIST_INIT(generated_read_roots, list(");
+        out.line("GLOBAL_LIST_INIT(generated_read_roots, list( //: list(text)");
         for (i, n) in roots.names.iter().enumerate() {
             out.line(format!("\t\"{}\"{}", n, if i + 1 < roots.names.len() { "," } else { "" }));
         }
@@ -400,7 +400,7 @@ fn emit_lookup_methods(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test
         let test_only = test_types.contains(&owner);
         if test_only { out.line(crate::sem::gen::TEST_GUARD); }
         out.blank();
-        out.line(format!("{owner}/generated_lookup_reads(proc_name = null)"));
+        out.line(format!("{owner}/generated_lookup_reads(proc_name = null as text)"));
         out.line("\tif(isnull(proc_name))");
         out.line("\t\t. = ..()");
         // One descriptor per line: a type whose outputs read many chains would otherwise make a line past the preprocessor's column limit.
@@ -475,7 +475,7 @@ fn emit_lookup_calls(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>) {
     }
     out.blank();
     out.doc("The registry, identity-key and lookup procs a lookup read names, called directly (lookup_reads.dm rebind()).");
-    out.line("/proc/lookup_binding_call(name, argument)");
+    out.line("/proc/lookup_binding_call(name as text, argument as num)");
     if !procs.is_empty() {
         out.line("\tswitch(name)");
     }
@@ -502,7 +502,7 @@ fn emit_chain_calls(out: &mut GenOut, rows: &BTreeMap<String, Vec<Row>>, test_ty
     let test_type = |t: &str| test_types.iter().any(|x| t == x || (t.starts_with(x.as_str()) && t.as_bytes().get(x.len()) == Some(&b'/')));
     out.blank();
     out.doc("The getter a call link of a global chain read names, called on the receiver's declared type (lookup_reads.dm rebind_global()).");
-    out.line("/proc/lookup_chain_call(datum/D, name)");
+    out.line("/proc/lookup_chain_call(datum/D, name as text)");
     if !calls.is_empty() {
         out.line("\tswitch(name)");
     }
@@ -560,7 +560,7 @@ fn read_table_initializer(entries: &[String]) -> String {
     lines.push("\tfor(var/list/chunk as anything in chunks)".to_string());
     lines.push("\t\tfor(var/key in chunk)".to_string());
     lines.push("\t\t\t.[key] = chunk[key]".to_string());
-    lines.push("GLOBAL_LIST_INIT(generated_reads_table, generated_reads_assemble())".to_string());
+    lines.push("GLOBAL_LIST_INIT(generated_reads_table, generated_reads_assemble()) //: list(text = list(num|list(num)))".to_string());
     lines.join("\n")
 }
 
@@ -717,7 +717,7 @@ TRACKED(/datum/invalid_output, grid_id)
         assert!(out.text().contains("/datum/standalone/generated_lookup_output_reads()"));
         assert!(out.text().contains(". += drawn_from(\"lookup_read_"));
         assert!(out.text().contains(". += ui_from(\"lookup_read_"));
-        assert!(out.text().contains("/proc/lookup_chain_call(datum/D, name)"));
+        assert!(out.text().contains("/proc/lookup_chain_call(datum/D, name as text)"));
         std::fs::remove_dir_all(root).unwrap();
     }
 

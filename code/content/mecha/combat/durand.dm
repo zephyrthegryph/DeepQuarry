@@ -48,6 +48,6 @@ TYPE_TABLE(/obj/mecha/combat/durand, mecha_starting_components, list( \
 CAPABILITIES(/obj/mecha/combat/durand/old)
 	setup(PROC_REF(wear_out))
 
-/obj/mecha/combat/durand/old/proc/wear_out()
+/obj/mecha/combat/durand/old/proc/wear_out() as null
 	update_integrity(25)
 	cell.set_charge(rand(0, (cell.charge/2)))

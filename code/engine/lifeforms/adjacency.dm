@@ -25,7 +25,7 @@
 // The index lives in Rust (verdigris/core/src/adjacency.rs, binds in verdigris/ffi/src/adjacency.rs): DM holds a handle per member and asks
 // for the members whose sets changed. adjacency_seen(holder, KIND) is the neighbours a member sees, for code that wants them by name.
 
-/proc/adjacency(kind, dirs = ADJ_CARDINAL, connects = null, into = null, when = null, changed = null, when_proc = null)
+/proc/adjacency(kind as text, dirs = ADJ_CARDINAL as num, connects = null as text, into = null as text, when = null as text, changed = null as text, when_proc = null as text) as /datum/entry
 	PROC_SLOT(connects)
 	PROC_SLOT(changed)
 	PROC_SLOT(when_proc)
@@ -35,21 +35,21 @@
 	return entry_make(ENTRY_ADJACENCY, "adjacency:[kind]", list("kind" = kind, "dirs" = dirs, "connects" = connects, "into" = into, "when" = cond_with_proc(when, when_proc), "changed" = changed))
 
 /// kind text -> the number the Rust index knows it by.
-GLOBAL_LIST_EMPTY(adjacency_kind_ids)
+GLOBAL_LIST_EMPTY(adjacency_kind_ids) //: list(text = num)
 /// handle -> the member's slot (a handle is an index into this list; a freed one is null and reused). Slots, not the members: the index keeps no reference.
-GLOBAL_LIST_EMPTY(adjacency_members)
-GLOBAL_LIST_EMPTY(adjacency_free)
+GLOBAL_LIST_EMPTY(adjacency_members) //: list(null|num)
+GLOBAL_LIST_EMPTY(adjacency_free) //: list(num)
 
 /atom/var/tmp/adj_handle = 0 as num // ALLOW(base_vars, ownership): the engine's number for a member of the adjacency index (an index into GLOB.adjacency_members, not an entity)
 
-/proc/adjacency_kind_id(kind)
+/proc/adjacency_kind_id(kind as text) as num
 	var/id = GLOB.adjacency_kind_ids[kind]
 	if(!id)
 		id = length(GLOB.adjacency_kind_ids) + 1
 		GLOB.adjacency_kind_ids[kind] = id
 	return id
 
-/proc/adjacency_handle(atom/A)
+/proc/adjacency_handle(atom/A) as num
 	if(A.adj_handle)
 		return A.adj_handle
 	var/h
@@ -58,18 +58,19 @@ GLOBAL_LIST_EMPTY(adjacency_free)
 		GLOB.adjacency_free.len--
 		GLOB.adjacency_members[h] = SLOT(A)
 	else
-		GLOB.adjacency_members += SLOT(A)
+		var/member_slot = SLOT(A)
+		LAZYADD(GLOB.adjacency_members, member_slot)
 		h = length(GLOB.adjacency_members)
 	A.adj_handle = h
 	return h
 
 /// The rust dirs mask of a declaration's dirs (the BYOND corner dirs ask for the diagonals).
-/proc/adjacency_rust_dirs(dirs)
+/proc/adjacency_rust_dirs(dirs as num) as num
 	. = dirs & (NORTH|SOUTH|EAST|WEST|UP|DOWN)
 	if(dirs & ADJ_DIAGONALS)
 		. |= ADJ_DIAGONALS
 
-/proc/adjacency_init(atom/holder, datum/lifeform_plan/P)
+/proc/adjacency_init(atom/holder, datum/lifeform_plan/P) as null
 	if(!isatom(holder))
 		declare_report("adjacency() on [holder.type]: only atoms have neighbours")
 		return
@@ -79,17 +80,41 @@ GLOBAL_LIST_EMPTY(adjacency_free)
 	for(var/datum/centry/C as anything in P.adjacencies)
 		adjacency_place(holder, C)
 
-/proc/adjacency_teardown(atom/holder, datum/lifeform_plan/P)
+/proc/adjacency_teardown(atom/holder, datum/lifeform_plan/P) as null
 	if(!holder.adj_handle)
 		return
 	for(var/datum/centry/C as anything in P.adjacencies)
 		adjacency_take_out(holder, C)
 	GLOB.adjacency_members[holder.adj_handle] = null
-	GLOB.adjacency_free += holder.adj_handle
+	LAZYADD(GLOB.adjacency_free, holder.adj_handle)
 	holder.adj_handle = 0
 
+/// A bulk retirement (code/content/expedition/api.dm, region_retire_accepted()): the members whose datum slots the runtime retired (`gone`:
+/// slot -> TRUE) never run adjacency_teardown(), so their handles still name the freed slots, which the next datums reuse, and the Rust index
+/// still places them. Each such handle leaves every kind and is freed, and the live neighbours whose sets changed recompute. Returns the
+/// handles freed. One pass over the members table per retirement.
+/proc/adjacency_forget_slots(alist/gone) as num
+	var/list/members = GLOB.adjacency_members
+	var/list/dropped /*: list(num) */ = list()
+	for(var/h in 1 to length(members))
+		var/member_slot = members[h]
+		if(member_slot && gone[member_slot])
+			members[h] = null
+			dropped += h
+	if(!length(dropped))
+		return 0
+	for(var/kind in GLOB.adjacency_kind_ids)
+		var/kind_id = GLOB.adjacency_kind_ids[kind]
+		var/list/changed /*: list(num) */ = list()
+		for(var/h in dropped)
+			changed |= vg_adjacency_remove(kind_id, h)
+		adjacency_recompute_handles(changed, kind)
+	for(var/h in dropped)
+		LAZYADD(GLOB.adjacency_free, h)
+	return length(dropped)
+
 /// Puts `holder` where it is now (or takes it out when it is off the map or its when = is false), and recomputes what changed.
-/proc/adjacency_place(atom/holder, datum/centry/C)
+/proc/adjacency_place(atom/holder, datum/centry/C) as null
 	var/datum/entry/E = C.item
 	var/turf/T = isturf(holder) ? holder : (isturf(holder.loc) ? holder.loc : null)
 	var/on = !!T
@@ -104,12 +129,12 @@ GLOBAL_LIST_EMPTY(adjacency_free)
 	var/list/changed = vg_adjacency_place(adjacency_kind_id(E.args["kind"]), h, T.x, T.y, T.z, adjacency_rust_dirs(E.args["dirs"]))
 	adjacency_recompute_handles(changed, E.args["kind"])
 
-GLOBAL_VAR_INIT(adjacency_trace, 0)
+GLOBAL_VAR_INIT(adjacency_trace, 0) //: num|null
 /// Test/debug tracing (GLOB.adjacency_trace): the references of the holder and of what shares its tile after each step of leaving the index.
 #define ADJACENCY_TRACE(holder, what) if(GLOB.adjacency_trace) { log_world("ADJACENCY_TRACE: [holder.type] [what]: holder refs=[refcount(holder)], tile mates refs=[adjacency_mate_refs(holder)]") }
 
-/proc/adjacency_mate_refs(atom/holder)
-	var/list/out = list()
+/proc/adjacency_mate_refs(atom/holder) as text
+	var/list/out /*: list(text) */ = list()
 	if(isturf(holder.loc))
 		for(var/atom/movable/AM in holder.loc)
 			if(AM != holder)
@@ -119,19 +144,19 @@ GLOBAL_VAR_INIT(adjacency_trace, 0)
 /// The adjacency handle of the turf ChangeTurf() is replacing in place, or 0 (a handle is a number, not a reference). Its successor is placed in the index within the same call, so the neighbours its removal
 /// touches are not recomputed twice (once without the turf, once with its successor): they wait in `adjacency_pending` and recompute once with the
 /// successor in place.
-GLOBAL_VAR_INIT(adjacency_replacing, 0)
+GLOBAL_VAR_INIT(adjacency_replacing, 0) //: num|null
 /// While a replacement runs: kind -> list of the member handles of the neighbours whose recompute waits for the successor.
-GLOBAL_LIST(adjacency_pending)
+GLOBAL_LIST(adjacency_pending) //: list(text = list(num))
 
 /// The successor of the replaced turf is in place: the neighbours that nothing recomputed meanwhile recompute now.
-/proc/adjacency_replacement_done()
+/proc/adjacency_replacement_done() as null
 	var/list/pending = GLOB.adjacency_pending
 	GLOB.adjacency_pending = null
 	GLOB.adjacency_replacing = 0
 	for(var/kind in pending)
 		adjacency_recompute_handles(pending[kind], kind)
 
-/proc/adjacency_take_out(atom/holder, datum/centry/C)
+/proc/adjacency_take_out(atom/holder, datum/centry/C) as null
 	if(!holder.adj_handle)
 		return
 	var/datum/entry/E = C.item
@@ -156,24 +181,25 @@ GLOBAL_LIST(adjacency_pending)
 /// which a recompute only refreshes. Each member recomputes once when
 /// the hold drains (adjacency_hold_drain()), instead of once per neighbour that changed: an explosion crater changes most turfs next to each other,
 /// and every changed turf asked its 4-8 neighbours again (14 k recomputes for 2.3 k changed turfs in the supermatter bench).
-GLOBAL_LIST(adjacency_held)
-GLOBAL_ALIST(adjacency_held_seen)
+GLOBAL_LIST(adjacency_held) //: list(num)
+GLOBAL_ALIST(adjacency_held_seen) //: alist(num = num)
 /// Where adjacency_hold_drain() resumes in the held list.
-GLOBAL_VAR_INIT(adjacency_held_index, 1)
+GLOBAL_VAR_INIT(adjacency_held_index, 1) //: num|null
 /// Recomputes held and members recomputed by drains since boot (diagnostics: their ratio is the work the hold saved).
-GLOBAL_VAR_INIT(adjacency_held_asks, 0)
-GLOBAL_VAR_INIT(adjacency_held_runs, 0)
+GLOBAL_VAR_INIT(adjacency_held_asks, 0) //: num|null
+GLOBAL_VAR_INIT(adjacency_held_runs, 0) //: num|null
 
 /// Starts holding neighbour recomputes for a bulk change (an explosion's resolve). The holder calls adjacency_hold_drain() until it returns TRUE.
-/proc/adjacency_hold_begin()
+/proc/adjacency_hold_begin() as null
 	if(!GLOB.adjacency_held)
 		GLOB.adjacency_held = list()
 		GLOB.adjacency_held_seen = alist()
 		GLOB.adjacency_held_index = 1
 
 /// Recomputes each held member once, oldest first; a recompute asked while draining joins the list. With `tick_checked`, stops when the tick is
-/// over budget and returns FALSE (call again); returns TRUE when the hold is drained and closed.
-/proc/adjacency_hold_drain(tick_checked = TRUE as num)
+/// over budget and returns FALSE (call again); returns TRUE when the hold is drained and closed. `log_drain` FALSE: a caller that holds once per
+/// slice of a long change (a level's teardown) logs the counts itself, once, instead of a line per drain.
+/proc/adjacency_hold_drain(tick_checked = TRUE as num, log_drain = TRUE as num) as num
 	var/list/held = GLOB.adjacency_held
 	if(!held)
 		return TRUE
@@ -186,14 +212,15 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 				adjacency_recompute(member, MC)
 		if(tick_checked && TICK_CHECK)
 			return FALSE
-	log_world("ADJACENCY_HOLD: drained [length(held)] member(s); [GLOB.adjacency_held_asks] recompute(s) held, [GLOB.adjacency_held_runs] run since boot")
+	if(log_drain)
+		log_world("ADJACENCY_HOLD: drained [length(held)] member(s); [GLOB.adjacency_held_asks] recompute(s) held, [GLOB.adjacency_held_runs] run since boot")
 	GLOB.adjacency_held = null
 	GLOB.adjacency_held_seen = null
 	GLOB.adjacency_held_index = 1
 	return TRUE
 
 /// The live member adjacency handle `h` names now, or null (a freed handle, or a member being destroyed).
-/proc/adjacency_member(h)
+/proc/adjacency_member(h) as /atom
 	var/atom/member = slot_datum(GLOB.adjacency_members[h])
 	if(!member || QDELETED(member))
 		return null
@@ -202,7 +229,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		return null
 	return member
 
-/proc/adjacency_recompute_handles(list/changed, kind)
+/proc/adjacency_recompute_handles(list/changed, kind) as null
 	var/list/waiting = GLOB.adjacency_pending?[kind]
 	var/list/held = GLOB.adjacency_held
 	for(var/h in changed)
@@ -227,7 +254,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 				adjacency_recompute(member, MC)
 
 /// The mask `holder` has now in the entry's kind: each neighbour it sees that it connects to.
-/proc/adjacency_recompute(atom/holder, datum/centry/C)
+/proc/adjacency_recompute(atom/holder, datum/centry/C) as null
 	var/datum/entry/E = C.item
 	var/connects = E.args["connects"]
 	var/mask = 0
@@ -246,7 +273,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 	adjacency_write(holder, C, mask)
 	ADJACENCY_TRACE(holder, "recompute: mask written")
 
-/proc/adjacency_write(atom/holder, datum/centry/C, mask)
+/proc/adjacency_write(atom/holder, datum/centry/C, mask as num) as null
 	var/datum/entry/E = C.item
 	var/into = E.args["into"]
 	if(into)
@@ -263,17 +290,17 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 		ADJACENCY_TRACE(holder, "write: changed proc ran")
 
 /// A member moved: it is re-placed in each kind (a move off the map takes it out).
-/proc/adjacency_moved(atom/movable/holder, atom/old_loc)
+/proc/adjacency_moved(atom/movable/holder, atom/old_loc) as null
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
 	for(var/datum/centry/C as anything in P.adjacencies)
 		adjacency_place(holder, C)
 
 /// The var a `when =` names was written: the member is placed or taken out.
-/proc/adjacency_when_changed(atom/holder, datum/centry/C)
+/proc/adjacency_when_changed(atom/holder, datum/centry/C) as null
 	adjacency_place(holder, C)
 
 /// The members `holder` sees in `kind` (connected or not), as list(member = junction bit).
-/proc/adjacency_seen(atom/holder, kind)
+/proc/adjacency_seen(atom/holder, kind as text) as /list /*returns: list(/atom = num)*/
 	. = list()
 	if(!holder.adj_handle)
 		return
@@ -285,7 +312,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 
 /// Recomputes every adjacency() entry of `holder` now (a change the index cannot see: a material, a flip); with `neighbours`, the members it
 /// sees as well. The old update_connections(propagate) callers land here.
-/proc/adjacency_refresh(atom/holder, neighbours = FALSE as num)
+/proc/adjacency_refresh(atom/holder, neighbours = FALSE as num) as null
 	if(!holder?.adj_handle || QDELETED(holder))
 		return
 	var/datum/lifeform_plan/P = lifeform_plan_of(holder)
@@ -306,7 +333,7 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 /// A load batch closed (BATCH_WORK_ADJACENCY): each member it queued recomputes once.
 /// Each member joins its neighbours as one construction step (silent construction, refresh.dm): what its joins write (its connections, the
 /// icon_state and dir its look settles on) is published once when the step ends, only where a reader follows it, and its draw is queued once.
-/proc/adjacency_flush_batch(list/queued)
+/proc/adjacency_flush_batch(list/queued /*: list(/atom) */) as null
 	for(var/atom/member as anything in queued)
 		if(QDELETED(member) || !member.adj_handle)
 			continue
@@ -321,10 +348,10 @@ GLOBAL_VAR_INIT(adjacency_held_runs, 0)
 			construction_birth(member)
 
 /// Load-batch members whose joins ran as a construction step (adjacency_flush_batch()).
-GLOBAL_VAR_INIT(adjacency_joins_constructed, 0)
+GLOBAL_VAR_INIT(adjacency_joins_constructed, 0) //: num|null
 
 /// The BYOND directions a junction mask names: each face it holds, and each corner (NORTHEAST..SOUTHWEST) for the corner bits.
-/proc/adjacency_mask_dirs(mask)
+/proc/adjacency_mask_dirs(mask as num) as /list /*returns: list(num)*/
 	. = list()
 	for(var/dir in list(NORTH, SOUTH, EAST, WEST))
 		if(mask & dir)
@@ -339,7 +366,7 @@ GLOBAL_VAR_INIT(adjacency_joins_constructed, 0)
 		. += SOUTHWEST
 
 /// The member of `kind` that `holder` sees on the face or corner `bit` (a BYOND direction or an ADJ_JUNCTION_* bit), or null.
-/proc/adjacency_member_at(atom/holder, kind, bit)
+/proc/adjacency_member_at(atom/holder, kind as text, bit as num) as /atom
 	switch(bit)
 		if(NORTHEAST)
 			bit = ADJ_JUNCTION_NE

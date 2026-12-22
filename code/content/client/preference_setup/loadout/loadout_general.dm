@@ -14,7 +14,7 @@
 
 /datum/gear/medication/New()
 	..()
-	var/list/medications = list(
+	var/list/medications /*: list(text = path) */ = list(
 	"Pill Bottle (Citalopram)" = /obj/item/storage/pill_bottle/citalopram,
 	"Pill Bottle (Methylphenidate)" = /obj/item/storage/pill_bottle/methylphenidate,
 	"Pill Bottle (Paroxetine)" = /obj/item/storage/pill_bottle/paroxetine,

@@ -18,13 +18,13 @@
 	plane = PLANE_AI_EYE
 	invisibility = INVISIBILITY_EYE
 
-	var/list/visibleChunks = list() // ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few
+	var/list/visibleChunks = list() /* ALLOW(instance_list): d: per-mob visibleChunks, filled at runtime; mobs are few */ //: list(/datum/chunk)
 
 	var/datum/visualnet/visualnet
 	var/use_static = TRUE as num
 	var/static_visibility_range = 16 as num
 
-/mob/observer/eye/proc/eye_godmode_ready(datum/act/timer/A)
+/mob/observer/eye/proc/eye_godmode_ready(datum/act/timer/A) as null
 	enable_godmode()
 
 // ---------------------------------------------------------------- relations
@@ -55,21 +55,21 @@ CAPABILITIES(/mob/observer/eye)
 	return eye_looker
 
 /// The eyes this mob looks through.
-/mob/living/proc/eyes_list() as /list
+/mob/living/proc/eyes_list() as /list /*returns: list(/datum)*/
 	return rel_sources_via(src, EYE_LOOKER_VAR)
 
 /// The eye this mob moves and sees with, or null.
 /mob/proc/active_eye() as /mob/observer/eye
-	var/list/active = rel_sources_via(src, EYE_ACTIVE_LOOKER_VAR)
+	var/list/active /*: list(/datum) */ = rel_sources_via(src, EYE_ACTIVE_LOOKER_VAR)
 	return length(active) ? active[1] : null
 
 /// The looker went (or let the eye go): the eye stops being its active eye too.
-/mob/observer/eye/proc/looker_lost(mob/old_looker)
+/mob/observer/eye/proc/looker_lost(mob/old_looker) as null
 	if(active_looker == old_looker)
 		rel_set(src, nameof(active_looker), null)
 
 /// Look through `E` as this mob's active eye (replacing any other).
-/mob/proc/take_eye(mob/observer/eye/E)
+/mob/proc/take_eye(mob/observer/eye/E) as num
 	if(!istype(E) || QDELETED(E))
 		return FALSE
 	rel_set(E, nameof(E.eye_looker), src)
@@ -80,13 +80,13 @@ CAPABILITIES(/mob/observer/eye)
 	return E.eye_looker == src && E.active_looker == src
 
 /// Stop looking through the active eye (it stays alive; the caller deletes it if needed).
-/mob/proc/drop_eye()
+/mob/proc/drop_eye() as /mob/observer/eye
 	var/mob/observer/eye/E = src?.active_eye()
 	if(E)
 		rel_set(E, nameof(E.eye_looker), null)
 	return E
 
-/mob/observer/eye/Move(n, direct)
+/mob/observer/eye/Move(n /*: /turf */, direct as num)
 	var/mob/owner = src?.eye_owner()
 	if(owner == src)
 		return EyeMove(n, direct)
@@ -106,7 +106,7 @@ CAPABILITIES(/mob/observer/eye)
 
 // Use this when setting the eye's location.
 // It will also stream the chunk that the new loc is in.
-/mob/observer/eye/proc/setLoc(T)
+/mob/observer/eye/proc/setLoc(T) as num
 	var/mob/owner = src?.eye_owner()
 	if(owner)
 		T = get_turf(T)
@@ -123,27 +123,27 @@ CAPABILITIES(/mob/observer/eye)
 			return 1
 	return 0
 
-/mob/observer/eye/proc/getLoc()
+/mob/observer/eye/proc/getLoc() as /atom
 	var/mob/owner = src?.eye_owner()
 	if(owner)
 		if(!isturf(owner.loc) || !owner.client)
 			return
 		return loc
 
-/mob/proc/EyeMove(n, direct)
+/mob/proc/EyeMove(n /*: /turf */, direct as num) as num
 	var/mob/observer/eye/eyeobj = src?.active_eye()
 	if(!eyeobj)
 		return
 
 	return eyeobj.EyeMove(n, direct)
 
-/mob/observer/eye/proc/GetViewerClient()
+/mob/observer/eye/proc/GetViewerClient() as /client
 	var/mob/owner = src?.eye_owner()
 	if(owner)
 		return owner.client
 	return null
 
-/mob/observer/eye/EyeMove(n, direct)
+/mob/observer/eye/EyeMove(n /*: /turf */, direct as num)
 	var/initial = initial(sprint)
 	var/max_sprint = 50
 

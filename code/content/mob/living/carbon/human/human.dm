@@ -14,16 +14,16 @@
 
 	var/rest_dir = 0 as num					//To lay down in a specific direction
 
-TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
+TYPE_TABLE_DECLARE_AS(/mob/living/carbon/human, initial_species_copy, as num, FALSE)
 
 /// A human is named by its species, for its gender (rolls(), after set_species() ran in phase 0, before the Initialize() chain).
-/mob/living/carbon/human/proc/roll_species_name(datum/roller/R, target)
+/mob/living/carbon/human/proc/roll_species_name(datum/roller/R, target) as text
 	if(target == "name")
 		return real_name
 	return species ? species.get_random_name(gender) : real_name
 
 /// Every underwear category starts shown (derives(), once at init).
-/mob/living/carbon/human/proc/underwear_all_shown(target)
+/mob/living/carbon/human/proc/underwear_all_shown(target) as /list /*returns: list(text = num)*/
 	. = list()
 	for(var/category in GLOB.global_underwear.categories_by_name)
 		.[category] = FALSE
@@ -32,7 +32,7 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, initial_species_copy, FALSE)
 /mob/living/carbon/human/var/species_at_make as text|null // ALLOW(base_vars): the param() var that about 60 human subtypes set as their species default (human_species.dm, xenomorphs.dm); read in human init via initial(species_at_make) and applied before init by set_species
 
 /// Its setup hook (setup() in the human's CAPABILITIES): its DNA, blood and alternate look, once its parents' init is done.
-/mob/living/carbon/human/proc/finish_human_init()
+/mob/living/carbon/human/proc/finish_human_init() as null
 	var/phase_started = TICK_USAGE_REAL
 	var/dna_ms = 0
 	var/vessel_ms = 0
@@ -103,9 +103,9 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	if(species)
 		species.get_status_tab_items(src)
 
-/mob/proc/RigPanel(obj/item/rig/R)
+/mob/proc/RigPanel(obj/item/rig/R) as null
 	if(R && !R.canremove && length(R.installed_modules))
-		var/list/L = list()
+		var/list/L /*: list(list(null|text)) */ = list()
 		var/cell_status = R.cell ? "[R.cell.charge]/[R.cell.maxcharge]" : "ERROR"
 		L[++L.len] = list("Suit charge: [cell_status]", null, null, null, null)
 		for(var/obj/item/rig_module/module in R.installed_modules)
@@ -137,11 +137,11 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 		RigPanel(R)
 
 /// A blast on a human (the explosion hit hook): the severity ladder below.
-/mob/living/carbon/human/proc/human_blast(datum/act/hit/explosion/A)
+/mob/living/carbon/human/proc/human_blast(datum/act/hit/explosion/A) as num
 	human_blast_ladder(A.packet.severity)
 	return OP_OK
 
-/mob/living/carbon/human/proc/human_blast_ladder(severity)
+/mob/living/carbon/human/proc/human_blast_ladder(severity as num) as null
 	if(is_incorporeal()) // Can't explode shadekin in phase
 		return
 
@@ -218,18 +218,18 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 				blast_injury(temp.organ_tag, b_loss * 0.05, f_loss * 0.05)
 
 /// Explosive blast: concussive (blunt) and thermal (burn) injury to one part.
-/mob/living/carbon/human/proc/blast_injury(zone, blunt, burn)
+/mob/living/carbon/human/proc/blast_injury(zone as text, blunt as num, burn as num) as null
 	injure(INJURY_BLUNT, blunt, zone)
 	injure(INJURY_BURN, burn, zone)
 
-/mob/living/carbon/human/proc/implant_loyalty(override = FALSE) // Won't override by default.
+/mob/living/carbon/human/proc/implant_loyalty(override = FALSE as num) as null // Won't override by default.
 	if(!CONFIG_GET(flag/use_loyalty_implants) && !override) return // Nuh-uh.
 
 	var/obj/item/implant/loyalty/L = new/obj/item/implant/loyalty(src)
 	if(L.handle_implant(src, BP_HEAD))
 		L.post_implant(src)
 
-/mob/living/carbon/human/proc/is_loyalty_implanted()
+/mob/living/carbon/human/proc/is_loyalty_implanted() as num
 	for(var/L in contents_of(src))
 		if(istype(L, /obj/item/implant/loyalty))
 			for(var/obj/item/organ/external/O in src.organs)
@@ -260,9 +260,10 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	..() // call parent because we moved behavior to parent
 
 // Get rank from ID, ID inside PDA, PDA, ID in wallet, etc.
-/mob/living/carbon/human/proc/get_authentification_rank(if_no_id = "No id", if_no_job = "No job")
-	var/obj/item/pda/pda = get_equipped_item(SLOT_ID_ID)
-	if (istype(pda))
+/mob/living/carbon/human/proc/get_authentification_rank(if_no_id = "No id" as text, if_no_job = "No job" as text) as text
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_ID)
+	if(istype(equipped_item, /obj/item/pda))
+		var/obj/item/pda/pda = equipped_item
 		if (pda.id)
 			return pda.id.rank ? pda.id.rank : if_no_job
 		else
@@ -276,9 +277,10 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 
 //gets assignment from ID or ID inside PDA or PDA itself
 //Useful when player do something with computers
-/mob/living/carbon/human/proc/get_assignment(if_no_id = "No id", if_no_job = "No job")
-	var/obj/item/pda/pda = get_equipped_item(SLOT_ID_ID)
-	if (istype(pda))
+/mob/living/carbon/human/proc/get_assignment(if_no_id = "No id" as text, if_no_job = "No job" as text) as text
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_ID)
+	if(istype(equipped_item, /obj/item/pda))
+		var/obj/item/pda/pda = equipped_item
 		if (pda.id)
 			return pda.id.assignment
 		else
@@ -292,9 +294,10 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 
 //gets name from ID or ID inside PDA or PDA itself
 //Useful when player do something with computers
-/mob/living/carbon/human/proc/get_authentification_name(if_no_id = "Unknown")
-	var/obj/item/pda/pda = get_equipped_item(SLOT_ID_ID)
-	if (istype(pda))
+/mob/living/carbon/human/proc/get_authentification_name(if_no_id = "Unknown" as text) as text
+	var/obj/item/equipped_item = get_equipped_item(SLOT_ID_ID)
+	if(istype(equipped_item, /obj/item/pda))
+		var/obj/item/pda/pda = equipped_item
 		if (pda.id)
 			return pda.id.registered_name
 		else
@@ -324,7 +327,7 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	return face_name
 
 //Returns "Unknown" if facially disfigured and real_name if not. Useful for setting name when polyacided or when updating a human's name variable
-/mob/living/carbon/human/proc/get_face_name()
+/mob/living/carbon/human/proc/get_face_name() as text
 	var/obj/item/organ/external/head = get_organ(BP_HEAD)
 	if(!head || head.disfigured || head.is_stump() || !real_name || (has_mutation(HUSK)) )	//disfigured. use id-name if possible
 		return "Unknown"
@@ -332,7 +335,7 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 
 //gets name from ID or PDA itself, ID inside PDA doesn't matter
 //Useful when player is being seen by other mobs
-/mob/living/carbon/human/proc/get_id_name(if_no_id = "Unknown")
+/mob/living/carbon/human/proc/get_id_name(if_no_id = "Unknown" as text) as text
 	. = if_no_id
 	if(istype(get_equipped_item(SLOT_ID_ID),/obj/item/pda))
 		var/obj/item/pda/P = get_equipped_item(SLOT_ID_ID)
@@ -344,13 +347,13 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	return
 
 //gets ID card object from special clothes slot or null.
-/mob/living/carbon/human/proc/get_idcard()
+/mob/living/carbon/human/proc/get_idcard() as /obj/item/card/id
 	if(get_equipped_item(SLOT_ID_ID))
 		return get_equipped_item(SLOT_ID_ID).GetID()
 
 //Removed the horrible safety parameter. It was only being used by ninja code anyways.
 //Now checks siemens_coefficient of the affected area by default
-/mob/living/carbon/human/electrocute_act(shock_damage, obj/source, siemens_coeff = 1.0, def_zone = null, stun = 1)
+/mob/living/carbon/human/electrocute_act(shock_damage as num, obj/source, siemens_coeff = 1.0 as num, def_zone = null as text, stun = 1 as num)
 
 	if(in_godmode(src))
 		return 0
@@ -378,15 +381,15 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 // HUD record links (examine): see TYPE_TABLE_GET(src, hud_record_kinds).
 
 /// TOPIC_REF source: everything this human wears or carries (accessories included).
-/mob/living/carbon/human/proc/topic_worn_items()
+/mob/living/carbon/human/proc/topic_worn_items() as /list /*returns: list(/atom)*/
 	return get_all_contents()
 
-/mob/living/carbon/human/proc/topic_lookitem(datum/act/op/A, href_lookitem)
+/mob/living/carbon/human/proc/topic_lookitem(datum/act/op/A, href_lookitem /*: /obj/item */) as num
 	var/obj/item/I = href_lookitem
 	src.examinate(I)
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_lookitem_desc_only(datum/act/op/A, href_lookitem_desc_only)
+/mob/living/carbon/human/proc/topic_lookitem_desc_only(datum/act/op/A, href_lookitem_desc_only /*: /obj/item */) as num
 	var/mob/user = A.actor
 	var/obj/item/I = href_lookitem_desc_only
 	if(istype(I,/obj/item/hand))
@@ -395,70 +398,70 @@ REGISTRY_MEMBERSHIP(/mob/living/carbon/human, REGISTRY_PRISONWARPED)
 	user.examinate(I, 1)
 	return TRUE
 
-/mob/living/carbon/human/topic_flavor_change(datum/act/op/A, href_flavor_change)
+/mob/living/carbon/human/topic_flavor_change(datum/act/op/A, href_flavor_change as text)
 	var/mob/user = A.actor
 	flavor_change_topic(user, href_flavor_change)
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_criminal(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_criminal(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(hasHUD(user, "security"))
 		hud_topic_status(user, "security")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_medical(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_medical(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(hasHUD(user, "medical"))
 		hud_topic_status(user, "medical")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_secrecord(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_secrecord(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "security", "show")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_medrecord(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_medrecord(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "medical", "show")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_emprecord(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_emprecord(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "best", "show")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_seccomments(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_seccomments(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "security", "comments")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_medcomments(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_medcomments(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "medical", "comments")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_empcomments(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_empcomments(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "best", "comments")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_secadd(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_secadd(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "security", "add")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_medadd(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_medadd(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "medical", "add")
 	return TRUE
 
-/mob/living/carbon/human/proc/topic_hud_empadd(datum/act/op/A)
+/mob/living/carbon/human/proc/topic_hud_empadd(datum/act/op/A) as num
 	var/mob/user = A.actor
 	hud_record_link(user, "best", "add")
 	return TRUE
 
 /// The flavor text editor's links: close it, or edit one part.
-/mob/living/carbon/human/proc/flavor_change_topic(mob/user, part)
+/mob/living/carbon/human/proc/flavor_change_topic(mob/user, part) as null
 	switch(part)
 		if("done")
 			// flavor_changes is TGUI now; close via SStgui
@@ -481,10 +484,10 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 
 
 /// Handle a HUD record link for `hud_type`: "show" the record, its "comments", or "add" one.
-/mob/living/carbon/human/proc/hud_record_link(mob/user, hud_type, what)
+/mob/living/carbon/human/proc/hud_record_link(mob/user, hud_type as text, what as text) as num
 	if(!hasHUD(user, hud_type))
 		return
-	var/list/kind = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
+	var/list/kind /*: list(num|text) */ = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
 	switch(what)
 		if("show")
 			hud_topic_show_record(user, hud_type)
@@ -498,12 +501,12 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 
 /// Our record in data core set `set_name` ("general", "security" or "medical"), matched through
 /// the general record of our ID's name (else our name).
-/mob/living/carbon/human/proc/hud_find_record(set_name)
+/mob/living/carbon/human/proc/hud_find_record(set_name as num|text) as /datum/data/record
 	var/obj/item/card/id/I = GetIdCard()
 	var/perpname = I ? I.registered_name : name
 	if(!perpname)
 		return null
-	var/list/records
+	var/list/records /*: list(/datum/data/record) */
 	switch(set_name)
 		if("security")
 			records = GLOB.data_core.security
@@ -519,11 +522,11 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 				return R
 	return null
 
-/mob/living/carbon/human/proc/hud_no_record(mob/user)
+/mob/living/carbon/human/proc/hud_no_record(mob/user) as null
 	to_chat(user, span_filter_notice("[span_red("Unable to locate a data core entry for this person.")]"))
 
 /// The criminal (security) or physical (medical) status picker.
-/mob/living/carbon/human/proc/hud_topic_status(mob/user, hud_type)
+/mob/living/carbon/human/proc/hud_topic_status(mob/user, hud_type as text) as null
 	var/datum/data/record/R = hud_find_record(TYPE_TABLE_GET(src, hud_record_kinds)[hud_type][3])
 	if(!R)
 		hud_no_record(user)
@@ -534,13 +537,13 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 		open_request(src, /datum/prompt/choice/hud_status, PROC_REF(hud_medical_status_chosen), answerer = user, question = "Specify a new medical status for this person.", title = "Medical HUD", choices = list("*SSD*", "*Deceased*", "Physically Unfit", "Active", "Disabled", "Cancel"), record = R, hud_type = "medical")
 
 /// Print the record `hud_type` reads.
-/mob/living/carbon/human/proc/hud_topic_show_record(mob/user, hud_type)
-	var/list/kind = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
+/mob/living/carbon/human/proc/hud_topic_show_record(mob/user, hud_type as text) as null
+	var/list/kind /*: list(num|text) */ = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
 	var/datum/data/record/R = hud_find_record(kind[2])
 	if(!R)
 		hud_no_record(user)
 		return
-	var/list/text = list()
+	var/list/text /*: list(text) */ = list()
 	switch(hud_type)
 		if("security")
 			text += span_bold("Name:") + " [R.fields["name"]]	" + span_bold("Criminal Status:") + " [R.fields["criminal"]]"
@@ -572,8 +575,8 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 	to_chat(user, span_filter_notice("[jointext(text, "<br>")]"))
 
 /// Print the comment log of the record `hud_type` reads.
-/mob/living/carbon/human/proc/hud_topic_show_comments(mob/user, hud_type)
-	var/list/kind = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
+/mob/living/carbon/human/proc/hud_topic_show_comments(mob/user, hud_type as text) as null
+	var/list/kind /*: list(num|text) */ = TYPE_TABLE_GET(src, hud_record_kinds)[hud_type]
 	var/datum/data/record/R = hud_find_record(kind[2])
 	if(!R)
 		hud_no_record(user)
@@ -591,18 +594,18 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 	title = "Flavor Text"
 	multiline = TRUE
 	timeout = 0
-	var/part
+	var/part //: num|text|null
 
 /datum/prompt/text/flavor_part/recheck_extra()
 	if(!isnull(value) && answerer != owner)
 		return "not yours"
 
-/mob/living/carbon/human/proc/flavor_part_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/flavor_part_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return flavor_part_entered_apply(A)
 
-/mob/living/carbon/human/proc/flavor_part_entered_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/flavor_part_entered_apply(datum/act/request/A) as null
 	var/datum/prompt/text/flavor_part/ask = A.answer
 	var/msg = strip_html_simple(ask.value)
 	if(msg)
@@ -610,18 +613,18 @@ TYPE_TABLE_DECLARE(/mob/living/carbon/human, hud_record_kinds, list( \
 		open_flavor_panel(src)
 
 /// The user's HUD of `hud_type` still works and they can act.
-/mob/living/carbon/human/proc/hud_still_usable(mob/user, hud_type)
+/mob/living/carbon/human/proc/hud_still_usable(mob/user, hud_type /*: path|text */) as num
 	return !user.stat && !user.restrained() && hasHUD(user, hud_type)
 
 /// Whoever changed a record through their HUD sees it change: their HUD re-reads what it shows (MOB_KEY_VIEW).
-/mob/living/carbon/human/proc/hud_record_changed(mob/user)
+/mob/living/carbon/human/proc/hud_record_changed(mob/user) as null
 	PUBLISH_CHANGE(user, MOB_KEY_VIEW)
 
 /// A record status picked through a HUD on the subject. Re-checked on the answer: the HUD still works.
 /datum/prompt/choice/hud_status
 	timeout = 0
 	var/datum/data/record/record
-	var/hud_type
+	var/hud_type //: path|null
 	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/choice/hud_status)
@@ -649,7 +652,7 @@ CAPABILITIES(/datum/prompt/choice/hud_status)
 	multiline = TRUE
 	timeout = 0
 	var/datum/data/record/record
-	var/hud_type
+	var/hud_type //: path|null
 	var/record_expected = FALSE as num
 
 CAPABILITIES(/datum/prompt/text/hud_comment)
@@ -671,12 +674,12 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	var/mob/living/carbon/human/H = owner
 	return H.hud_still_usable(answerer, hud_type) ? null : "HUD unusable"
 
-/mob/living/carbon/human/proc/hud_criminal_status_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_criminal_status_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return hud_criminal_status_chosen_apply(A)
 
-/mob/living/carbon/human/proc/hud_criminal_status_chosen_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_criminal_status_chosen_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/hud_status/ask = A.answer
 	var/setcriminal = ask.value
 	var/mob/user = ask.answerer
@@ -687,12 +690,12 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	flag_hud_update(WANTED_HUD)
 	hud_record_changed(user)
 
-/mob/living/carbon/human/proc/hud_medical_status_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_medical_status_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return hud_medical_status_chosen_apply(A)
 
-/mob/living/carbon/human/proc/hud_medical_status_chosen_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_medical_status_chosen_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/hud_status/ask = A.answer
 	var/setmedical = ask.value
 	var/mob/user = ask.answerer
@@ -705,15 +708,15 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	hud_record_changed(user)
 
 /// Asks for a comment to add to record R through a HUD of `hud_type`.
-/mob/living/carbon/human/proc/hud_ask_comment(mob/user, datum/data/record/R, hud_type, title, max_length)
+/mob/living/carbon/human/proc/hud_ask_comment(mob/user, datum/data/record/R, hud_type as text, title as text, max_length as num) as null
 	open_request(src, /datum/prompt/text/hud_comment, PROC_REF(hud_comment_entered), answerer = user, title = title, max_len = max_length, name_text = max_length && max_length <= MAX_NAME_LEN, record = R, hud_type = hud_type)
 
-/mob/living/carbon/human/proc/hud_comment_entered(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_comment_entered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return hud_comment_entered_apply(A)
 
-/mob/living/carbon/human/proc/hud_comment_entered_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/hud_comment_entered_apply(datum/act/request/A) as null
 	var/datum/prompt/text/hud_comment/ask = A.answer
 	var/t1 = ask.value
 	var/mob/user = ask.answerer
@@ -749,7 +752,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 		I.additional_flash_effects(number)
 	return number
 
-/mob/living/carbon/human/flash_eyes(intensity = FLASH_PROTECTION_MODERATE, override_blindness_check = FALSE, affect_silicon = FALSE, visual = FALSE, type = /atom/movable/screen/fullscreen/flash)
+/mob/living/carbon/human/flash_eyes(intensity = FLASH_PROTECTION_MODERATE as num, override_blindness_check = FALSE as num, affect_silicon = FALSE as num, visual = FALSE as num, type /*: path */ = /atom/movable/screen/fullscreen/flash)
 	if(organ_in(O_EYES)) // Eyes are fucked, not a 'weak point'.
 		var/obj/item/organ/internal/eyes/I = organ_in(O_EYES)
 		I.additional_flash_effects(intensity)
@@ -759,7 +762,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	var/obj/item/clothing/C = A; \
 	flash_protection += C.flash_protection; \
 
-/mob/living/carbon/human/proc/get_equipment_flash_protection()
+/mob/living/carbon/human/proc/get_equipment_flash_protection() as num
 	var/flash_protection = 0
 
 	if(istype(get_equipped_item(SLOT_ID_HEAD), /obj/item/clothing/head))
@@ -775,7 +778,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 
 //Used by various things that knock people out by applying blunt trauma to the head.
 //Checks that the species has a "head" (brain containing organ) and that hit_zone refers to it.
-/mob/living/carbon/human/proc/headcheck(target_zone, brain_tag = O_BRAIN)
+/mob/living/carbon/human/proc/headcheck(target_zone as text, brain_tag = O_BRAIN as text) as num
 
 	var/obj/item/organ/affecting = organ_in(brain_tag)
 
@@ -803,7 +806,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 		to_chat(src, span_warning("You don't have the dexterity to use that!"))
 	return 0
 
-/mob/living/carbon/human/abiotic(full_body = 0)
+/mob/living/carbon/human/abiotic(full_body = 0 as num)
 	if(full_body && ((get_equipped_item(SLOT_ID_HAND_L) && !( item_rules_of(get_equipped_item(SLOT_ID_HAND_L)).abstract )) || (get_equipped_item(SLOT_ID_HAND_R) && !( item_rules_of(get_equipped_item(SLOT_ID_HAND_R)).abstract )) || (get_equipped_item(SLOT_ID_BACK) || get_equipped_item(SLOT_ID_MASK) || get_equipped_item(SLOT_ID_HEAD) || get_equipped_item(SLOT_ID_SHOES) || get_equipped_item(SLOT_ID_UNIFORM) || get_equipped_item(SLOT_ID_SUIT) || get_equipped_item(SLOT_ID_EYES) || get_equipped_item(SLOT_ID_EAR_L) || get_equipped_item(SLOT_ID_EAR_R) || get_equipped_item(SLOT_ID_GLOVES))))
 		return 1
 
@@ -812,7 +815,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 
 	return 0
 
-/mob/living/carbon/human/proc/check_dna()
+/mob/living/carbon/human/proc/check_dna() as null
 	dna.check_integrity(src)
 	return
 
@@ -821,7 +824,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 		set_species()
 	return species.name
 
-/mob/living/carbon/human/proc/play_xylophone()
+/mob/living/carbon/human/proc/play_xylophone() as null
 	if(COOLDOWN_FINISHED(cooldowns_view(src), xylophone))
 		act_message(src, null, MSG_SELF(span_notice("You begin to play a spooky refrain on your ribcage.")), \
 			MSG_OTHERS(span_filter_notice("[span_red("%U% begins playing %THEIR% ribcage like a xylophone. It's quite spooky.")]")), \
@@ -831,7 +834,7 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 		STATE_SET(src, cooldowns, xylophone, world.time + (2 MINUTES))
 	return
 
-/mob/living/proc/check_has_mouth()
+/mob/living/proc/check_has_mouth() as num
 	return 1
 
 /mob/living/carbon/human/check_has_mouth()
@@ -842,17 +845,17 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 	return 1
 
 /// The Morph menu entry shows on a human with the morph mutation (only an admin hand grants it).
-/mob/living/carbon/human/proc/morph_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/morph_ready(datum/act/op/A) /*returns: path*/
 	if(!has_mutation(mMorph))
 		return MSG(req_silent)
 	return null
 
-/mob/living/carbon/human/proc/morph_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/morph_chosen(datum/act/op/A) as num
 	morph()
 	return OP_OK
 
 /// Asks for a new look: hair, facial hair and colors, each skippable.
-/mob/living/carbon/human/proc/morph()
+/mob/living/carbon/human/proc/morph() as null
 	if(stat!=CONSCIOUS)
 		return
 
@@ -875,13 +878,13 @@ CAPABILITIES(/datum/prompt/text/hud_comment)
 /datum/morph_review
 	parent_type = /datum/prompt_workflow
 	var/mob/living/carbon/human/actor
-	var/list/hairs
-	var/list/fhairs
-	var/facial_color
-	var/hair_color
-	var/eye_color
-	var/hair
-	var/facial
+	var/list/hairs //: list(text)
+	var/list/fhairs //: list(text)
+	var/facial_color //: text|null
+	var/hair_color //: text|null
+	var/eye_color //: text|null
+	var/hair //: text|null
+	var/facial //: text|null
 
 CAPABILITIES(/datum/morph_review)
 	ref_one(nameof(actor), /mob/living/carbon/human)
@@ -908,92 +911,92 @@ CAPABILITIES(/datum/morph_review)
 	var/datum/morph_review/review = owner
 	return review.why_not()
 
-/datum/morph_review/proc/why_not()
+/datum/morph_review/proc/why_not() as text
 	if(QDELETED(actor))
 		return "gone"
 	if(actor.stat != CONSCIOUS)
 		return "not conscious"
 	return actor.has_mutation(mMorph) ? null : "not a morph"
 
-/datum/morph_review/proc/start()
+/datum/morph_review/proc/start() as null
 	if(why_not())
 		retire()
 		return
 	run_review_step(PROC_REF(start_step))
 
-/datum/morph_review/proc/run_review_step(step, datum/act/request/A)
+/datum/morph_review/proc/run_review_step(step as text, datum/act/request/A) as null
 	PROC_SLOT(step)
 	var/datum/result/result = safe_call(step, A)
 	if(!result.ok)
 		stack_trace("morph step [step]: [result.error]")
 		retire()
 
-/datum/morph_review/proc/accept_or_skip(datum/act/request/A)
+/datum/morph_review/proc/accept_or_skip(datum/act/request/A) /*returns: num|/datum/request*/
 	// Even an old cancel_answer empty string resumed and rechecked the flow.
 	return !why_not() && (A.answer || (A.request.outcome == REQ_CANCELLED && isnull(A.request.value)))
 
-/datum/morph_review/proc/start_step()
+/datum/morph_review/proc/start_step() as null
 	open_request(src, /datum/prompt/color/morph, PROC_REF(facial_color_picked), answerer = actor, question = "Please select facial hair color.", default = actor.looks.facial_color)
 
-/datum/morph_review/proc/facial_color_picked(datum/act/request/A)
+/datum/morph_review/proc/facial_color_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(facial_color_picked_step), A)
 
-/datum/morph_review/proc/facial_color_picked_step(datum/act/request/A)
+/datum/morph_review/proc/facial_color_picked_step(datum/act/request/A) as null
 	if(!accept_or_skip(A))
 		retire()
 		return
-	facial_color = A.answer ? A.request.value : ""
+	facial_color = A.answer ? text_or_null(A.request.value) : ""
 	open_request(src, /datum/prompt/color/morph, PROC_REF(hair_color_picked), answerer = actor, question = "Please select hair color.", default = actor.looks.hair_color)
 
-/datum/morph_review/proc/hair_color_picked(datum/act/request/A)
+/datum/morph_review/proc/hair_color_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(hair_color_picked_step), A)
 
-/datum/morph_review/proc/hair_color_picked_step(datum/act/request/A)
+/datum/morph_review/proc/hair_color_picked_step(datum/act/request/A) as null
 	if(!accept_or_skip(A))
 		retire()
 		return
-	hair_color = A.answer ? A.request.value : ""
+	hair_color = A.answer ? text_or_null(A.request.value) : ""
 	open_request(src, /datum/prompt/color/morph, PROC_REF(eye_color_picked), answerer = actor, question = "Please select eye color.", default = actor.looks.eyes_color)
 
-/datum/morph_review/proc/eye_color_picked(datum/act/request/A)
+/datum/morph_review/proc/eye_color_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(eye_color_picked_step), A)
 
-/datum/morph_review/proc/eye_color_picked_step(datum/act/request/A)
+/datum/morph_review/proc/eye_color_picked_step(datum/act/request/A) as null
 	if(!accept_or_skip(A))
 		retire()
 		return
-	eye_color = A.answer ? A.request.value : ""
+	eye_color = A.answer ? text_or_null(A.request.value) : ""
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(hair_picked), answerer = actor, question = "Please select hair style", choices = hairs)
 
-/datum/morph_review/proc/hair_picked(datum/act/request/A)
+/datum/morph_review/proc/hair_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(hair_picked_step), A)
 
-/datum/morph_review/proc/hair_picked_step(datum/act/request/A)
+/datum/morph_review/proc/hair_picked_step(datum/act/request/A) as null
 	if(!accept_or_skip(A))
 		retire()
 		return
-	hair = A.answer ? A.request.value : ""
+	hair = A.answer ? text_or_null(A.request.value) : ""
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(facial_picked), answerer = actor, question = "Please select facial style", choices = fhairs)
 
-/datum/morph_review/proc/facial_picked(datum/act/request/A)
+/datum/morph_review/proc/facial_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(facial_picked_step), A)
 
-/datum/morph_review/proc/facial_picked_step(datum/act/request/A)
+/datum/morph_review/proc/facial_picked_step(datum/act/request/A) as null
 	if(!accept_or_skip(A))
 		retire()
 		return
-	facial = A.answer ? A.request.value : ""
+	facial = A.answer ? text_or_null(A.request.value) : ""
 	open_request(src, /datum/prompt/choice/morph, PROC_REF(gender_picked), answerer = actor, question = "Please select gender.", choices = list("Male", "Female", "Neutral"), buttons = TRUE)
 
-/datum/morph_review/proc/gender_picked(datum/act/request/A)
+/datum/morph_review/proc/gender_picked(datum/act/request/A) as null
 	run_review_step(PROC_REF(gender_picked_step), A)
 
-/datum/morph_review/proc/gender_picked_step(datum/act/request/A)
+/datum/morph_review/proc/gender_picked_step(datum/act/request/A) as null
 	if(accept_or_skip(A))
 		actor.morph_answered(facial_color, hair_color, eye_color, hair, facial, A.answer ? A.request.value : "")
 	retire()
 
-/mob/living/carbon/human/proc/morph_answered(new_facial, new_hair, new_eyes, new_h_style, new_f_style, new_gender)
+/mob/living/carbon/human/proc/morph_answered(new_facial as text, new_hair as text, new_eyes as text, new_h_style as text, new_f_style as text, new_gender as text) as null
 	if(new_facial)
 		looks.set_facial_color(new_facial)
 	if(new_hair)
@@ -1016,7 +1019,7 @@ CAPABILITIES(/datum/morph_review)
 		MSG_OTHERS(span_notice("%U% morphs and changes %THEIR% appearance!")), \
 		MSG_BLIND(span_filter_notice("[span_red("Oh, god!  What the hell was that?  It sounded like flesh getting squished and bone ground into a different shape!")]")))
 
-/mob/living/carbon/human/proc/remotesay()
+/mob/living/carbon/human/proc/remotesay() as null
 	set name = "Project mind"
 
 	if(stat != CONSCIOUS)
@@ -1024,7 +1027,7 @@ CAPABILITIES(/datum/morph_review)
 
 	if(!(src.has_mutation(mRemotetalk)))
 		return // the gene's unapply revokes its grant; any other source keeps the verb
-	var/list/creatures = list()
+	var/list/creatures /*: list(/mob/living/carbon) */ = list()
 	for(var/mob/living/carbon/h in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		if(h == src) // Don't target self
 			continue
@@ -1033,6 +1036,7 @@ CAPABILITIES(/datum/morph_review)
 
 /// Re-checked on the answer: conscious and still telepathic.
 /datum/prompt/choice/remotesay_target
+	value = null //: /mob/living/carbon|null
 	title = "Project Mind"
 	question = "Who do you want to project your mind to?"
 	timeout = 0
@@ -1071,21 +1075,21 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	if(recipient_expected && QDELETED(recipient))
 		return "gone"
 
-/mob/living/carbon/human/proc/remotesay_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/remotesay_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return remotesay_target_apply(A)
 
-/mob/living/carbon/human/proc/remotesay_target_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/remotesay_target_apply(datum/act/request/A) as null
 	var/mob/recipient = A.answer.value
 	open_request(src, /datum/prompt/text/remotesay, PROC_REF(remotesay_answered), answerer = src, recipient = recipient)
 
-/mob/living/carbon/human/proc/remotesay_answered(datum/act/request/A)
+/mob/living/carbon/human/proc/remotesay_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return remotesay_apply(A)
 
-/mob/living/carbon/human/proc/remotesay_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/remotesay_apply(datum/act/request/A) as null
 	var/datum/prompt/text/remotesay/ask = A.answer
 	var/mob/target = ask.recipient
 	var/say = ask.value
@@ -1098,7 +1102,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	for(var/mob/observer/dead/G in REGISTRY_MEMBERS(REGISTRY_MOBS))
 		G.show_message(span_filter_say(span_italics("Telepathic message from " + span_bold("[src]") + " to " + span_bold("[target]") + ": [say]")))
 
-/mob/living/carbon/human/proc/remoteobserve()
+/mob/living/carbon/human/proc/remoteobserve() as null
 	set name = "Remote View"
 
 	if(stat != CONSCIOUS)
@@ -1125,6 +1129,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 
 /// Re-checked on the answer: both conscious, and not already viewing.
 /datum/prompt/choice/remoteobserve
+	value = null //: /mob|null
 	question = "Who do you want to project your mind to?"
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
@@ -1138,16 +1143,16 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	if(target.stat != CONSCIOUS || answerer.is_remote_viewing())
 		return "can't view"
 
-/mob/living/carbon/human/proc/remoteobserve_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/remoteobserve_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return remoteobserve_apply(A)
 
-/mob/living/carbon/human/proc/remoteobserve_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/remoteobserve_apply(datum/act/request/A) as null
 	var/mob/target = A.answer.value
 	begin_remote_view(/datum/remote_view/mremote_mutation, target)
 
-/mob/living/carbon/human/get_visible_gender(mob/user, force)
+/mob/living/carbon/human/get_visible_gender(mob/user, force as num)
 	switch(force)
 		if(VISIBLE_GENDER_FORCE_PLURAL)
 			return PLURAL
@@ -1167,7 +1172,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 					return PLURAL
 			return get_gender()
 
-/mob/living/carbon/human/proc/increase_germ_level(n)
+/mob/living/carbon/human/proc/increase_germ_level(n as num) as null
 	if(get_equipped_item(SLOT_ID_GLOVES))
 		get_equipped_item(SLOT_ID_GLOVES).adjust_germ_level(n)
 	else
@@ -1211,11 +1216,11 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 
 	..()
 
-/mob/living/carbon/human/proc/is_lung_ruptured()
+/mob/living/carbon/human/proc/is_lung_ruptured() as num
 	var/obj/item/organ/internal/lungs/L = organ_in(O_LUNGS)
 	return L && L.is_bruised()
 
-/mob/living/carbon/human/proc/rupture_lung(gradual)
+/mob/living/carbon/human/proc/rupture_lung(gradual as num) as null
 	var/obj/item/organ/internal/lungs/L = organ_in(O_LUNGS)
 
 	if(L)
@@ -1266,12 +1271,12 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 	grant(src, granted_verb(/mob/living/carbon/human/proc/bloody_doodle), src)
 	return 1 //we applied blood to the item
 
-/mob/living/carbon/human/proc/get_full_print()
+/mob/living/carbon/human/proc/get_full_print() as text
 	if(!dna || !dna.dna_ready)
 		return
 	return md5(dna.GetUniIdentity())
 
-/mob/living/carbon/human/wash(clean_types)
+/mob/living/carbon/human/wash(clean_types as num)
 	. = ..()
 
 	STATE_SET(src, human_misc, body_writing, null)
@@ -1293,9 +1298,9 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 		set_feet_blood_color(null)
 
 
-/mob/living/carbon/human/get_visible_implants(class = 0)
+/mob/living/carbon/human/get_visible_implants(class = 0 as num)
 
-	var/list/visible_implants = list()
+	var/list/visible_implants /*: list(/obj/item) */ = list()
 	for(var/obj/item/organ/external/organ in src.organs)
 		for(var/obj/item/O in organ.implants)
 			if(!istype(O,/obj/item/implant) && (O.w_class > class) && !istype(O,/obj/item/material/shard/shrapnel) && !istype(O,/obj/item/nif))
@@ -1310,7 +1315,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 				return 1
 	return 0
 
-/mob/living/carbon/human/proc/handle_embedded_objects()
+/mob/living/carbon/human/proc/handle_embedded_objects() as null
 
 	for(var/obj/item/organ/external/organ in src.organs)
 		if(organ.splinted) //Splints prevent movement.
@@ -1334,7 +1339,7 @@ CAPABILITIES(/datum/prompt/text/remotesay)
 MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 /// Counting a pulse: the target has one to count, and who counts is told that both must stay still.
-/mob/living/carbon/human/proc/check_pulse_started(datum/act/op/A)
+/mob/living/carbon/human/proc/check_pulse_started(datum/act/op/A) /*returns: path*/
 	var/mob/user = A.actor
 	var/self = (user == src)
 	if(!pulse)
@@ -1342,24 +1347,24 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	to_chat(user, span_notice("[self ? "You have a" : "[src] has a"] pulse! Counting..."))
 	to_chat(user, span_filter_notice("You must[self ? "" : " both"] remain still until counting is finished."))
 
-/mob/living/carbon/human/proc/check_pulse_begins(datum/act/op/A)
+/mob/living/carbon/human/proc/check_pulse_begins(datum/act/op/A) as /list /*returns: list(text)*/
 	if(A.actor == src)
 		return msg_text(span_filter_notice("You begin counting your pulse."), span_notice("%U% begins counting %THEIR% pulse."))
 	return msg_text(span_filter_notice("You begin counting %T%'s pulse."), span_notice("%U% kneels down, puts %THEIR% hand on %T%'s wrist and begins counting %THEIR% pulse."))
 
-/mob/living/carbon/human/proc/check_pulse_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/check_pulse_human_done(datum/act/op/A) as null
 	var/mob/usr_mob = A.actor
 	var/self = (usr_mob == src)
 	var/message = span_notice("[self ? "Your" : "[src]'s"] pulse is [src.get_pulse(GETPULSE_HAND)].")
 	to_chat(usr_mob,message)
 
-/mob/living/carbon/human/proc/check_pulse_human_failed(datum/act/op/A)
+/mob/living/carbon/human/proc/check_pulse_human_failed(datum/act/op/A) as null
 	var/mob/usr_mob = A.actor
 	to_chat(usr_mob, span_warning("You failed to check the pulse. Try again."))
 
 /// `keep_organs`: change the species' facts (languages, verbs, components, factors, HUD) but
 /// keep the body and organs it has, e.g. a nymph taking over a synthetic body (D21).
-/mob/living/carbon/human/proc/set_species(new_species, keep_organs = FALSE)
+/mob/living/carbon/human/proc/set_species(new_species as text, keep_organs = FALSE as num) as num
 	// the first species of a canonical subtype (skrell, xdrone, monkey) is its compiled one, whatever species its maker passed (was forced_initial_species)
 	if(!species && initial(species_at_make))
 		new_species = initial(species_at_make)
@@ -1398,7 +1403,12 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		set_holder_type(null)
 		set_hunger_rate(src, DEFAULT_HUNGER_FACTOR)
 
+	// Character setup can materialize the default body's heat store before species selection.
+	var/previous_normal = normal_body_temperature()
 	var/datum/species/replaced = proto_replace(src, nameof(species), GLOB.all_species[new_species])
+	if(!keep_organs && !isnull(heat_body) && previous_normal != normal_body_temperature() && abs(body_temperature() - previous_normal) < 0.01)
+		set_bodytemperature(normal_body_temperature())
+	body?.invalidate(BODY_DIRTY_METRICS)
 	PUBLISH_CHANGE(src, MOB_KEY_CONDITIONS)
 	old_species?.remove_components(src, species)
 	if(replaced)
@@ -1477,7 +1487,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	else
 		return 0
 
-/mob/living/carbon/human/proc/initialize_vessel() //This needs fixing. For some reason mob species is not immediately set in set_species.
+/mob/living/carbon/human/proc/initialize_vessel() as null //This needs fixing. For some reason mob species is not immediately set in set_species.
 	SHOULD_NOT_OVERRIDE(TRUE)
 	make_blood()
 	var/capacity = blood_capacity()
@@ -1494,7 +1504,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		species.update_attack_types()
 	species.update_vore_belly_def_variant()
 
-/mob/living/carbon/human/proc/bloody_doodle()
+/mob/living/carbon/human/proc/bloody_doodle() as num
 	set name = "Write in blood"
 	set desc = "Use blood on your hands to write a short message on the floor or a wall, murder mystery style."
 
@@ -1523,10 +1533,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	title = "Blood writing"
 	timeout = 0
 	ask_flags = ASK_CONSCIOUS
-	var/direction
+	var/direction //: num|null
 
 /// The tile `direction` of us to write on, or null (with a message) if we can't.
-/mob/living/carbon/human/proc/bloody_doodle_turf(direction) as /turf/simulated
+/mob/living/carbon/human/proc/bloody_doodle_turf(direction as num) as /turf/simulated
 	var/turf/simulated/T = loc
 	if (!istype(T) || get_equipped_item(SLOT_ID_GLOVES) || !STATE_GET(src, mob_misc, bloody_hands))
 		to_chat(src, span_warning("You cannot reach the floor."))
@@ -1544,7 +1554,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return null
 	return T
 
-/mob/living/carbon/human/proc/bloody_doodle_direction_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/bloody_doodle_direction_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/direction = A.answer.value
@@ -1553,14 +1563,14 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	var/max_length = STATE_GET(src, mob_misc, bloody_hands) * 30 //tweeter style
 	open_request(src, /datum/prompt/text/bloody_doodle, PROC_REF(bloody_doodle_written), answerer = src, question = "Write a message. It cannot be longer than [max_length] characters.", direction = direction)
 
-/mob/living/carbon/human/proc/bloody_doodle_written(datum/act/request/A)
+/mob/living/carbon/human/proc/bloody_doodle_written(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	return bloody_doodle_apply(A)
 
-/mob/living/carbon/human/proc/bloody_doodle_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/bloody_doodle_apply(datum/act/request/A) as null
 	var/datum/prompt/text/bloody_doodle/ask = A.answer
-	var/message = ask.value
+	var/message = text_or_null(ask.value)
 	var/turf/simulated/T = bloody_doodle_turf(ask.direction)
 	if(!T)
 		return
@@ -1579,17 +1589,17 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		W.add_fingerprint(src)
 
 /// A species with a thick hide turns a needle away at times (a roll, by how hurt the limb is): TRUE when it does this time.
-/mob/living/carbon/human/proc/thick_skin_holds(obj/item/organ/external/affecting)
+/mob/living/carbon/human/proc/thick_skin_holds(obj/item/organ/external/affecting) as num
 	return prob(thick_skin_hold_chance(affecting))
 
 /// The chance (0-100) that a thick hide turns a needle away at `affecting`: 0 for a species without one; wounds make it weaker.
-/mob/living/carbon/human/proc/thick_skin_hold_chance(obj/item/organ/external/affecting)
+/mob/living/carbon/human/proc/thick_skin_hold_chance(obj/item/organ/external/affecting) as num
 	if(!affecting || !(species.flags & THICK_SKIN))
 		return 0
 	return clamp(70 - round(affecting.get_trauma() + affecting.get_burn() / 2), 0, 100)
 
 /// `roll` = FALSE leaves out the thick-hide roll of some species (the one who asks makes it later, with thick_skin_holds()).
-/mob/living/carbon/human/inject_refusal(mob/user, target_zone, ignore_thickness = FALSE, method = INJECT_METHOD_NEEDLE, roll = TRUE)
+/mob/living/carbon/human/inject_refusal(mob/user, target_zone as text, ignore_thickness = FALSE as num, method = INJECT_METHOD_NEEDLE as num, roll = TRUE as num)
 	if(!target_zone)
 		if(!user)
 			target_zone = pick(BP_TORSO,BP_TORSO,BP_TORSO,BP_L_LEG,BP_R_LEG,BP_L_ARM,BP_R_ARM,BP_HEAD)
@@ -1614,10 +1624,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 /// Which flavor entries show on this body right now. General always does. Face hides while gear covers or hides it. Body describes the general
 /// look and coloration, so it hides only under head-to-toe gear: everything worn together covers every part of the body.
-/mob/living/carbon/human/proc/visible_flavor_zones()
+/mob/living/carbon/human/proc/visible_flavor_zones() as /list /*returns: list(text)*/
 	. = list("general")
-	var/list/coverage = examine_coverage()
-	var/list/equipment = list(get_equipped_item(SLOT_ID_HEAD),get_equipped_item(SLOT_ID_MASK),get_equipped_item(SLOT_ID_EYES),get_equipped_item(SLOT_ID_UNIFORM),get_equipped_item(SLOT_ID_SUIT),get_equipped_item(SLOT_ID_GLOVES),get_equipped_item(SLOT_ID_SHOES))
+	var/list/coverage /*: list(num) */ = examine_coverage()
+	var/list/equipment /*: list(/obj/item|null) */ = list(get_equipped_item(SLOT_ID_HEAD),get_equipped_item(SLOT_ID_MASK),get_equipped_item(SLOT_ID_EYES),get_equipped_item(SLOT_ID_UNIFORM),get_equipped_item(SLOT_ID_SUIT),get_equipped_item(SLOT_ID_GLOVES),get_equipped_item(SLOT_ID_SHOES))
 	var/covered = 0
 	for(var/obj/item/clothing/C in equipment)
 		covered |= worn_of(C).covers
@@ -1627,7 +1637,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	if((covered & whole_body) != whole_body)
 		. += "body"
 
-/mob/living/carbon/human/print_flavor_text(shrink = 1)
+/mob/living/carbon/human/print_flavor_text(shrink = 1 as num)
 	bio.flavor_text = ""
 	for(var/T in visible_flavor_zones())
 		var/text = LAZYACCESS(bio.flavor_texts, T)
@@ -1668,8 +1678,8 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 			return TRUE
 	return FALSE
 
-/mob/living/carbon/human/slip(slipped_on, stun_duration=8)
-	var/list/equipment = list(get_equipped_item(SLOT_ID_UNIFORM),get_equipped_item(SLOT_ID_SUIT),get_equipped_item(SLOT_ID_SHOES))
+/mob/living/carbon/human/slip(slipped_on as text, stun_duration=8 as num)
+	var/list/equipment /*: list(/obj/item|null) */ = list(get_equipped_item(SLOT_ID_UNIFORM),get_equipped_item(SLOT_ID_SUIT),get_equipped_item(SLOT_ID_SHOES))
 	var/footcoverage_check = FALSE
 	for(var/obj/item/clothing/C in equipment)
 		if(worn_of(C).covers & FEET)
@@ -1708,22 +1718,22 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		human_user.bloody_hands(src)
 
 /// The Relocate Joint menu entry shows on a human with a dislocated joint that can be relocated (its parent is not out as well).
-/mob/living/carbon/human/proc/relocate_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/relocate_ready(datum/act/op/A) /*returns: path*/
 	for(var/obj/item/organ/external/current_limb in organs)
 		if(current_limb.dislocated > 0 && !current_limb.is_parent_dislocated())
 			return null
 	return MSG(req_silent)
 
-/mob/living/carbon/human/proc/relocate_chosen(datum/act/op/A)
+/mob/living/carbon/human/proc/relocate_chosen(datum/act/op/A) as num
 	relocate_joint_start(A.actor)
 	return OP_OK
 
 /// Pop a joint back into place. Extremely painful.
-/mob/living/carbon/human/proc/relocate_joint_start(mob/living/user)
+/mob/living/carbon/human/proc/relocate_joint_start(mob/living/user) as num
 	if(body_work_refused(user))
 		return
 
-	var/list/limbs = list()
+	var/list/limbs /*: list(/obj/item/organ/external) */ = list()
 	for(var/limb in organs_by_name)
 		var/obj/item/organ/external/current_limb = organs_by_name[limb]
 		if(current_limb && current_limb.dislocated > 0 && !current_limb.is_parent_dislocated()) //if the parent is also dislocated you will have to relocate that first
@@ -1737,6 +1747,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 /// Picking a joint on the subject. Re-checked on the answer: next to them, unrestrained, awake,
 /// and the limb is still theirs and still dislocated.
 /datum/prompt/choice/relocate_joint
+	value = null //: /obj/item/organ/external|null
 	title = "Joint Choice"
 	question = "Which joint do you wish to relocate?"
 	timeout = 0
@@ -1752,12 +1763,12 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return "not dislocated"
 	return null
 
-/mob/living/carbon/human/proc/relocate_joint_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/relocate_joint_chosen(datum/act/request/A) as num
 	if(!A.answer)
 		return
 	return relocate_joint_apply(A)
 
-/mob/living/carbon/human/proc/relocate_joint_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/relocate_joint_apply(datum/act/request/A) as num
 	var/datum/prompt/choice/relocate_joint/ask = A.answer
 	var/mob/U = ask.answerer
 	var/obj/item/organ/external/current_limb = ask.value
@@ -1772,7 +1783,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	perform_op(U, src, "relocate_joint", null, ORIGIN_AI, AUTH_AI | AUTH_PHYSICAL, with = list("limb" = current_limb))
 	return TRUE
 
-/mob/living/carbon/human/proc/relocate_human_done(datum/act/op/A)
+/mob/living/carbon/human/proc/relocate_human_done(datum/act/op/A) as null
 	var/mob/S = src
 	var/mob/U = A.actor
 	var/self = (U == src)
@@ -1831,11 +1842,11 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return 1
 	return 0
 
-/mob/living/carbon/human/proc/toggle_underwear_choices(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_underwear_choices(datum/act/op/A) as /list /*returns: list(/datum/category_group)*/
 	return GLOB.global_underwear.categories
 
 /// Refuses the chosen underwear category when nothing of it is worn.
-/mob/living/carbon/human/proc/toggle_underwear_refusal(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_underwear_refusal(datum/act/op/A) as text
 	var/datum/category_group/underwear/UWC = A.step_value("category")
 	if(!UWC)
 		return null // unanswered: the asks() step holds it
@@ -1844,7 +1855,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return span_notice("You do not have [UWC.gender==PLURAL ? "[UWC.display_name]" : "a [UWC.display_name]"].")
 	return null
 
-/mob/living/carbon/human/proc/toggle_underwear_op(datum/act/op/A)
+/mob/living/carbon/human/proc/toggle_underwear_op(datum/act/op/A) as null
 	var/datum/category_group/underwear/UWC = A.step_value("category")
 	if(!UWC)
 		return
@@ -1852,7 +1863,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	underwear_edited()
 	to_chat(src, span_notice("You [hide_underwear[UWC.name] ? "take off" : "put on"] your [UWC.display_name]."))
 
-/mob/living/carbon/human/proc/pull_punches_op(datum/act/op/A)
+/mob/living/carbon/human/proc/pull_punches_op(datum/act/op/A) as null
 	var/pulling = FALSE
 	if(has_trait_from(src, TRAIT_NONLETHAL_BLOWS, ACTION_TRAIT))
 		remove_trait(src, TRAIT_NONLETHAL_BLOWS, ACTION_TRAIT)
@@ -1861,7 +1872,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		pulling = TRUE
 	to_chat(src, span_notice("You are now [pulling ? "pulling your punches" : "not pulling your punches"]."))
 
-/mob/living/carbon/human/should_have_organ(organ_check)
+/mob/living/carbon/human/should_have_organ(organ_check as text)
 
 	var/obj/item/organ/external/affecting
 	if(organ_check in list(O_HEART, O_LUNGS))
@@ -1871,15 +1882,15 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 	if(affecting && (affecting.is_robotic()))
 		return 0
-	return (species && species.has_organ[organ_check])
+	return !!(species && species.has_organ[organ_check])
 
 /// Checks our organs and sees if we are missing anything vital, or if it is too heavily damaged
 /// Returns two values:
 /// FALSE if all our vital organs are intact
 /// Or the name of the organ if we are missing a vital organ / it is damaged beyond repair.
-/mob/living/carbon/human/proc/check_vital_organs()
+/mob/living/carbon/human/proc/check_vital_organs() as num|text
 	for(var/organ_tag in species.has_organ)
-		var/obj/item/organ/O = species.has_organ[organ_tag]
+		var/obj/item/organ/O /*: path /obj/item/organ */ = species.has_organ[organ_tag]
 		var/name = initial(O.name)
 		var/vital = initial(O.vital) //check for vital organs
 		if(vital)
@@ -1928,7 +1939,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		permit.set_name(real_name)
 		equip_to_appropriate_slot(permit) // If for some reason it can't find room, it'll still be on the floor.
 
-/mob/living/carbon/human/proc/update_icon_special() //For things such as teshari hiding and whatnot.
+/mob/living/carbon/human/proc/update_icon_special() as null //For things such as teshari hiding and whatnot.
 	if(status_flags & HIDING) // Hiding? Carry on.
 		if(stat == DEAD || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED) || restrained() || src?.buckled_to() || LAZYLEN(src?.grabbed_by_list()) || has_buckled_mobs()) //stunned/knocked down by something that isn't the rest verb? Note: This was tried with INCAPACITATION_STUNNED, but that refused to work.
 			reveal(null)
@@ -1942,7 +1953,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		set_cached_examine_icon(src, P.picture, 50 SECONDS) // the stat panel's Examine tab reads it
 	return P?.picture
 
-/mob/living/carbon/human/proc/get_display_species()
+/mob/living/carbon/human/proc/get_display_species() as text
 	//Shows species in tooltip
 	if(bio.custom_species)
 		return bio.custom_species
@@ -1998,7 +2009,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 
 /// Badly hurt: past the old soft-crit line (health <= 0), which is half
 /// the body's vitality scale.
-/mob/living/carbon/human/proc/is_badly_hurt()
+/mob/living/carbon/human/proc/is_badly_hurt() as num
 	return vitality() <= 0.5
 
 /mob/living/carbon/human/pull_damage()
@@ -2024,7 +2035,7 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		return ..()
 
 // Drag damage is handled in a parent
-/mob/living/carbon/human/dragged(mob/living/dragger, oldloc, trigged_bleeding)
+/mob/living/carbon/human/dragged(mob/living/dragger, oldloc /*: /atom */, trigged_bleeding)
 	if(..())
 		if(species?.flags & NO_BLOOD)
 			return
@@ -2059,12 +2070,12 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	return list(get_equipped_item(SLOT_ID_BACK), get_equipped_item(SLOT_ID_HEAD), get_equipped_item(SLOT_ID_SUIT))
 
 /// Flipping the resting direction needs a body that is conscious and not stunned, paralysed or weakened.
-/mob/living/carbon/human/proc/flip_lying_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/flip_lying_ready(datum/act/op/A) as text
 	if(stat || has_status(STAT_PARALYZED) || has_status(STAT_WEAKENED) || has_status(STAT_STUNNED))
 		return span_warning("You can't do that in your current state.")
 	return null
 
-/mob/living/carbon/human/proc/flip_lying_op(datum/act/op/A)
+/mob/living/carbon/human/proc/flip_lying_op(datum/act/op/A) as null
 	// The special-ability cooldown is a clock read no requirement may track, so it stays the effect's own check.
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_warning("You can't do that in your current state."))
@@ -2080,10 +2091,10 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 /mob/living/carbon/human/get_digestion_efficiency_modifier()
 	return species.digestion_efficiency
 
-/mob/living/carbon/human/proc/hide_headset_op(datum/act/op/A)
+/mob/living/carbon/human/proc/hide_headset_op(datum/act/op/A) as null
 	set_hide_headset(!hide_headset)
 
-/mob/living/carbon/human/proc/hide_glasses_op(datum/act/op/A)
+/mob/living/carbon/human/proc/hide_glasses_op(datum/act/op/A) as null
 	set_hide_glasses(!hide_glasses)
 
 /mob/living/carbon/human/vv_get_dropdown()
@@ -2097,44 +2108,44 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	VV_DROPDOWN_OPTION(VK_HK_TURN_ROBOT, "Make Robot")
 
 
-/mob/living/carbon/human/proc/vv_species_choices(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_species_choices(datum/act/op/A) as /list /*returns: list(text = /datum/species)*/
 	return sortTim(GLOB.all_species.Copy(), GLOBAL_PROC_REF(cmp_text_asc))
 
-/mob/living/carbon/human/proc/vv_topic_set_species(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_set_species(datum/act/op/A) as null
 	var/mob/user = A.actor
 	var/result = A.step_value("species")
 	var/newtype = GLOB.all_species[result]
 	admin_ticket_log("[key_name_admin(user)] has modified the bodyparts of [src] to [result]")
 	set_species(newtype)
 
-/mob/living/carbon/human/proc/vv_topic_turn_skeleton(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_turn_skeleton(datum/act/op/A) as num
 	var/mob/user = A.actor
 	ChangeToSkeleton()
 	user.client?.debug_variables(src)
 	return TRUE
 
-/mob/living/carbon/human/proc/vv_topic_turn_monkey(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_turn_monkey(datum/act/op/A) as num
 	var/mob/user = A.actor
 	vv_confirm_transform(user, "monkey")
 	return TRUE
 
-/mob/living/carbon/human/proc/vv_topic_turn_alien(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_turn_alien(datum/act/op/A) as num
 	var/mob/user = A.actor
 	vv_confirm_transform(user, "alien")
 	return TRUE
 
-/mob/living/carbon/human/proc/vv_topic_turn_ai(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_turn_ai(datum/act/op/A) as num
 	var/mob/user = A.actor
 	vv_confirm_transform(user, "ai")
 	return TRUE
 
-/mob/living/carbon/human/proc/vv_topic_turn_robot(datum/act/op/A)
+/mob/living/carbon/human/proc/vv_topic_turn_robot(datum/act/op/A) as num
 	var/mob/user = A.actor
 	vv_confirm_transform(user, "robot")
 	return TRUE
 
 /// Asks the admin to confirm turning us into `into` ("monkey", "alien", "ai" or "robot").
-/mob/living/carbon/human/proc/vv_confirm_transform(mob/user, into)
+/mob/living/carbon/human/proc/vv_confirm_transform(mob/user, into as text) as null
 	open_request(src, /datum/prompt/choice/vv_transform, PROC_REF(vv_transform_confirmed), answerer = user, into = into)
 
 /// An admin confirming a mob type change into `into`. Re-checked on the answer: still has R_SPAWN.
@@ -2145,14 +2156,14 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 	buttons = TRUE
 	timeout = 0
 	rights = R_SPAWN
-	var/into
+	var/into //: path|text|null
 
-/mob/living/carbon/human/proc/vv_transform_confirmed(datum/act/request/A)
+/mob/living/carbon/human/proc/vv_transform_confirmed(datum/act/request/A) as null
 	if(!A.answer || A.answer.value != "Transform")
 		return
 	return vv_transform_mob_apply(A)
 
-/mob/living/carbon/human/proc/vv_transform_mob_apply(datum/act/request/A)
+/mob/living/carbon/human/proc/vv_transform_mob_apply(datum/act/request/A) as null
 	var/datum/prompt/choice/vv_transform/ask = A.answer
 	var/mob/user = ask.answerer
 	switch(ask.into)
@@ -2169,16 +2180,16 @@ MSG_DEF_SELF(human/no_pulse, span_danger("%T% has no pulse!"))
 		if("robot")
 			SSadmin_verbs.dynamic_invoke_verb(user.client, /datum/admin_verb/cmd_admin_robotize, src)
 
-/mob/living/carbon/human/proc/synth_reag_toggle()
+/mob/living/carbon/human/proc/synth_reag_toggle() as null
 	set name = "Toggle Reagent Processing"
 	set desc = "Toggle reagent processing as synth."
 	STATE_SET(src, carbon_misc, synth_reag_processing, !STATE_GET(src, carbon_misc, synth_reag_processing))
 
 //Formally used from a paper, gave this to everyone.
-/mob/living/carbon/human/proc/create_area_ready(datum/act/op/A)
+/mob/living/carbon/human/proc/create_area_ready(datum/act/op/A) as text
 	return stat ? span_warning("You can't do that in your current state.") : null
 
-/mob/living/carbon/human/proc/create_area_op(datum/act/op/A)
+/mob/living/carbon/human/proc/create_area_op(datum/act/op/A) as null
 	// The special-ability cooldown is a clock read no requirement may track, so it stays the effect's own check.
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		to_chat(src, span_warning("You recently tried to create an area. Wait a while before using it again."))

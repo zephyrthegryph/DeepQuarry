@@ -15,7 +15,7 @@ SYSTEM_DEF(contracts)
 	var/list/datum/contract/grace_contracts
 	var/list/datum/contract/closed_contracts
 	var/list/datum/contract_offer_candidate/offer_candidates
-	var/list/offer_cooldowns
+	var/list/offer_cooldowns //: list(text = num)
 	var/list/datum/contract_lifecycle_entry/lifecycle_history
 	var/suppress_offer_reconcile = FALSE as num
 	var/offers_materialized = 0 as num
@@ -23,37 +23,37 @@ SYSTEM_DEF(contracts)
 	var/offers_expired = 0 as num
 	var/offers_withdrawn = 0 as num
 	/// Event type -> the slots of the contracts subscribed to it (slot_datums() reads them back).
-	var/list/event_subscriptions
-	var/list/definitions
-	var/list/subject_identities
+	var/list/event_subscriptions //: list(text = list(num))
+	var/list/definitions //: list(text = /datum/contract_definition)
+	var/list/subject_identities //: list(text = /datum/contract_subject_identity)
 	/// Evidence id -> the evidence; the system owns it until unregister_evidence() spends it.
 	var/list/datum/contract_evidence/evidence_by_id
-	var/alist/pending_subject_reconciliations
+	var/alist/pending_subject_reconciliations //: alist(num|text = num)
 	/// Bounded diagnostic history of published immutable event snapshots.
 	var/list/datum/contract_event/recent_events
 	/// Round-local idempotency ledger, keyed by event type and producer occurrence ID.
-	var/list/seen_event_occurrences
-	var/list/event_occurrence_order
+	var/list/seen_event_occurrences //: list(text = num)
+	var/list/event_occurrence_order //: list(text)
 	var/events_published = 0 as num
 	var/events_dispatched = 0 as num
 	var/events_matched = 0 as num
 	var/events_rejected = 0 as num
 	var/events_deduplicated = 0 as num
-	var/list/completions_by_definition
-	var/list/payout_by_definition
-	var/list/custody_started_by_subject
-	var/list/custody_last_duration_by_subject
+	var/list/completions_by_definition //: list(text = num)
+	var/list/payout_by_definition //: list(text = num)
+	var/list/custody_started_by_subject //: list(text = num)
+	var/list/custody_last_duration_by_subject //: list(text = num)
 	/// Stable record-to-mob bindings established only from an unambiguous live identity.
-	var/list/security_record_subject_ids
-	var/alist/infrastructure_fact_revisions
+	var/list/security_record_subject_ids //: list(text = num|text)
+	var/alist/infrastructure_fact_revisions //: alist(num|text = num)
 	var/next_custody_revision = 1 as num
 	/// Event-indexed, rolling opportunity detector. Rules observe the same
 	/// validated immutable facts as contracts, but never count trigger facts as
 	/// completion evidence for the offers they create.
-	var/list/opportunity_rules
-	var/list/opportunity_rules_by_event
-	var/list/opportunity_windows
-	var/list/opportunity_cooldowns
+	var/list/opportunity_rules //: list(text = /datum/contract_opportunity_rule)
+	var/list/opportunity_rules_by_event //: list(text = list(/datum/contract_opportunity_rule))
+	var/list/opportunity_windows //: list(text = /datum/contract_opportunity_window)
+	var/list/opportunity_cooldowns //: list(text = num)
 	var/list/datum/contract_opportunity_history_entry/opportunity_history
 	var/opportunity_events_observed = 0 as num
 	var/opportunities_triggered = 0 as num
@@ -87,7 +87,7 @@ SYSTEM_DEF(contracts)
 	observe(WORLD_NOTICE_BUS, /datum/notice/world_payment_account_status, src, then(PROC_REF(on_payment_account_status)))
 	for(var/mob/living/carbon/human/subject in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		watch_contract_subject(subject)
-	for(var/definition_type as anything in subtypesof(/datum/contract_definition))
+	for(var/definition_type /*: path /datum/contract_definition */ as anything in subtypesof(/datum/contract_definition))
 		if(is_abstract(definition_type))
 			continue
 		var/datum/contract_definition/definition = new definition_type
@@ -98,25 +98,25 @@ SYSTEM_DEF(contracts)
 		for(var/offer_index in 1 to definition.initial_offers)
 			queue_offer(definition.id, list("offer_index" = offer_index, "defer_materialization" = TRUE), "Initial rotating catalog", "[definition.id]:initial:[offer_index]", rand(20, 60))
 	reconcile_offer_board("Initial randomized contract rotation")
-	GLOB.alldepartments |= list("VeyMed Clinical Development", "VeyMed Clinical Risk", "Worker's Union Advocacy", "Commercial Acquisitions")
-	GLOB.alldepartments |= CONTRACT_FAX_CASE_REGISTRY
-	GLOB.alldepartments |= CONTRACT_FAX_ENGINEERING
+	LAZYOR(GLOB.alldepartments, list("VeyMed Clinical Development", "VeyMed Clinical Risk", "Worker's Union Advocacy", "Commercial Acquisitions"))
+	LAZYOR(GLOB.alldepartments, CONTRACT_FAX_CASE_REGISTRY)
+	LAZYOR(GLOB.alldepartments, CONTRACT_FAX_ENGINEERING)
 
-/datum/system/contracts/proc/next_infrastructure_revision(atom/source)
+/datum/system/contracts/proc/next_infrastructure_revision(atom/source) as num
 	var/key = handle_of(source)
 	var/revision = (infrastructure_fact_revisions[key] || 0) + 1
 	infrastructure_fact_revisions[key] = revision
 	return revision
 
-/datum/system/contracts/proc/on_mob_created(datum/act/notice/A)
+/datum/system/contracts/proc/on_mob_created(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/world_mob_created/event = A
 	var/mob/created_mob = event.mob
-	var/mob/living/carbon/human/subject = created_mob
-	if(istype(subject))
+	if(istype(created_mob, /mob/living/carbon/human))
+		var/mob/living/carbon/human/subject = created_mob
 		watch_contract_subject(subject)
 
-/datum/system/contracts/proc/watch_contract_subject(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/watch_contract_subject(mob/living/carbon/human/subject) as null
 	observe(subject, /datum/notice/mob_medical_issues_changed, src, then(PROC_REF(on_medical_issues_changed)))
 	observe(subject, /datum/notice/affliction_severity_changed, src, then(PROC_REF(on_affliction_severity_changed)))
 	observe(subject, /datum/notice/body_afflictions_changed, src, then(PROC_REF(on_body_afflictions_changed)))
@@ -130,7 +130,7 @@ SYSTEM_DEF(contracts)
 	observe(subject, /datum/notice/mob_unequipped_item, src, then(PROC_REF(on_custody_input_changed)))
 	refresh_physical_custody(subject)
 
-/datum/system/contracts/proc/on_custody_input_changed(datum/act/notice/A)
+/datum/system/contracts/proc/on_custody_input_changed(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/subject = A.target
 	refresh_physical_custody(subject)
@@ -175,7 +175,8 @@ SYSTEM_DEF(contracts)
 	if(!active && started_at)
 		var/end_revision = next_custody_revision++
 		var/duration = max(0, world.time - started_at)
-		custody_started_by_subject -= key
+		if(custody_started_by_subject)
+			custody_started_by_subject -= key
 		custody_last_duration_by_subject[key] = duration
 		STAMP(identity, custody_ended_at, CLOCK_WORLD)
 		emit_contract_event(CONTRACT_EVENT_CUSTODY_CHANGED, list(
@@ -196,7 +197,7 @@ SYSTEM_DEF(contracts)
 			if(!QDELETED(bound_subject) && subject_identity(bound_subject)?.id == bound_subject_id)
 				return bound_subject
 		return
-	var/list/candidates = list()
+	var/list/candidates /*: list(/mob/living/carbon/human) */ = list()
 	for(var/mob/living/carbon/human/subject in REGISTRY_MEMBERS(REGISTRY_HUMANS))
 		if(QDELETED(subject) || !subject.mind)
 			continue
@@ -211,9 +212,9 @@ SYSTEM_DEF(contracts)
 	return resolved
 
 /// physical_custody_snapshot() for a subject that cannot be found (shared; callers only read it).
-GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration" = 0))
+GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration" = 0)) //: list(text = num)
 
-/datum/system/contracts/proc/physical_custody_snapshot(record_id, subject_name)
+/datum/system/contracts/proc/physical_custody_snapshot(record_id, subject_name /*: text */) as /list /*returns: list(text = num|text)*/
 	var/mob/living/carbon/human/subject = find_subject_for_record(record_id, subject_name)
 	if(!subject)
 		return GLOB.unverified_custody_snapshot
@@ -232,7 +233,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		"subject_name" = subject.real_name,
 	)
 
-/datum/system/contracts/proc/on_payment_account_status(datum/act/notice/A)
+/datum/system/contracts/proc/on_payment_account_status(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/world_payment_account_status/event = A
 	var/datum/money_account/account = event.account
@@ -243,13 +244,13 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	for(var/datum/contract/contract in (active_contracts + grace_contracts).Copy())
 		contract.reconcile_completion()
 
-/datum/system/contracts/proc/record_contract_completion(datum/contract/contract)
+/datum/system/contracts/proc/record_contract_completion(datum/contract/contract) as null
 	if(!contract?.definition_id)
 		return
 	completions_by_definition[contract.definition_id] = (completions_by_definition[contract.definition_id] || 0) + 1
 	payout_by_definition[contract.definition_id] = (payout_by_definition[contract.definition_id] || 0) + contract.reward
 
-/datum/system/contracts/proc/maybe_queue_reputation_followup(datum/contract/contract)
+/datum/system/contracts/proc/maybe_queue_reputation_followup(datum/contract/contract) as num
 	var/datum/contract/outcome/outcome = contract
 	var/datum/contract_definition/outcome/definition = definitions[contract?.definition_id]
 	if(!istype(outcome) || !istype(definition))
@@ -285,12 +286,12 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	var/completion_number = completions_by_definition[definition.id] || 0
 	return !!queue_offer(definition.id, context, "Allied standing unlocked a higher-tier follow-up commission", "followup:[definition.id]:[completion_number]", 90)
 
-/datum/system/contracts/proc/on_medical_subject_availability(datum/act/notice/A)
+/datum/system/contracts/proc/on_medical_subject_availability(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/subject = A.target
 	queue_medical_subject_reconciliation(subject)
 
-/datum/system/contracts/proc/queue_medical_subject_reconciliation(mob/living/carbon/human/subject)
+/datum/system/contracts/proc/queue_medical_subject_reconciliation(mob/living/carbon/human/subject) as null
 	var/key = subject ? handle_of(subject) : "global"
 	if(pending_subject_reconciliations[key])
 		return
@@ -300,8 +301,9 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	// later reconciliation for that key). The handler resolves the key and copes with a gone subject.
 	after(src, 0, PROC_REF(reconcile_subject_availability), with = list(key))
 
-/datum/system/contracts/proc/reconcile_subject_availability(key)
-	pending_subject_reconciliations -= key
+/datum/system/contracts/proc/reconcile_subject_availability(key) as null
+	if(pending_subject_reconciliations)
+		pending_subject_reconciliations -= key
 	var/mob/living/carbon/human/subject = key == "global" ? null : handle_get(key)
 	if(!istype(subject))
 		subject = null
@@ -317,13 +319,13 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	reconcile_medical_trial_side_contracts()
 	consider_rare_medical_case(subject)
 
-/datum/system/contracts/proc/on_medical_issues_changed(datum/act/notice/A)
+/datum/system/contracts/proc/on_medical_issues_changed(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/subject = A.target
 	subject.refresh_contract_medical_eligibility()
 	consider_rare_medical_case(subject)
 
-/datum/system/contracts/proc/on_mob_death(datum/act/notice/A)
+/datum/system/contracts/proc/on_mob_death(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/datum/notice/world_mob_death/event = A
 	var/mob/living/dead_mob = event.living
@@ -333,13 +335,13 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		reconcile_medical_trial_offers()
 		withdraw_rare_case_offers(dead_mob)
 
-/datum/system/contracts/proc/on_medical_subject_revived(datum/act/notice/A)
+/datum/system/contracts/proc/on_medical_subject_revived(datum/act/notice/A) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	var/mob/living/carbon/human/subject = A.target
 	STATE_SET(subject, contract_trial, contract_medical_indications, null)
 	subject.refresh_contract_medical_eligibility()
 
-/datum/system/contracts/proc/reconcile_medical_trial_offers(list/availability = medical_trial_station_availability())
+/datum/system/contracts/proc/reconcile_medical_trial_offers(list/availability = medical_trial_station_availability()) as null
 	var/list/viable = medical_trial_viable_conditional_protocols(availability)
 	var/datum/contract/medical_trial/conditional_offer
 	var/has_active_conditional = FALSE
@@ -376,17 +378,18 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		"offer_kind" = CONTRACT_OFFER_OPPORTUNITY,
 	), "A qualifying patient cohort became available", "experimental_medication_study:conditional", 80)
 
-/datum/system/contracts/proc/on_contract_closed(datum/contract/contract)
+/datum/system/contracts/proc/on_contract_closed(datum/contract/contract) as null
 	handle_contract_closed(contract)
 	if(istype(contract, /datum/contract/faction_agent))
 		handle_agent_contract_closed(contract)
 	else if(contract.definition_id == "covert_market_investigation")
 		handle_covert_market_investigation_closed(contract)
-	var/datum/contract/personal_outcome/personal_outcome = contract
-	if(istype(personal_outcome) && !personal_outcome.accepted_at && (personal_outcome.closure_code in list(CONTRACT_CLOSE_DECLINED, CONTRACT_CLOSE_EXPIRED, CONTRACT_CLOSE_INELIGIBLE)))
-		var/datum/contract/outcome/linked_parent = contracts_by_id[personal_outcome.linked_parent_id]
-		if(istype(linked_parent) && linked_parent.state == CONTRACT_ACTIVE)
-			linked_parent.offer_linked_personal_contract(personal_outcome.definition_id, null, personal_outcome.owner_account_number)
+	if(istype(contract, /datum/contract/personal_outcome))
+		var/datum/contract/personal_outcome/personal_outcome = contract
+		if(!personal_outcome.accepted_at && (personal_outcome.closure_code in list(CONTRACT_CLOSE_DECLINED, CONTRACT_CLOSE_EXPIRED, CONTRACT_CLOSE_INELIGIBLE)))
+			var/datum/contract/outcome/linked_parent = contracts_by_id[personal_outcome.linked_parent_id]
+			if(istype(linked_parent) && linked_parent.state == CONTRACT_ACTIVE)
+				linked_parent.offer_linked_personal_contract(personal_outcome.definition_id, null, personal_outcome.owner_account_number)
 	var/datum/contract/medical_trial_personal/medical_side = contract
 	if(istype(medical_side) && !medical_side.accepted_at && (medical_side.closure_code in list(CONTRACT_CLOSE_DECLINED, CONTRACT_CLOSE_EXPIRED, CONTRACT_CLOSE_INELIGIBLE)))
 		var/datum/contract/medical_trial/linked_trial = contracts_by_id[medical_side.linked_trial_id]
@@ -402,9 +405,10 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		// parent is live. Already-accepted personal agreements remain binding.
 		reconcile_offer_eligibility("A linked public contract closed")
 	if(contract.definition_id == "experimental_medication_study")
-		var/datum/contract/medical_trial/trial = contract
-		if(istype(trial) && trial.conditional_offer)
-			reconcile_medical_trial_offers()
+		if(istype(contract, /datum/contract/medical_trial))
+			var/datum/contract/medical_trial/trial = contract
+			if(trial.conditional_offer)
+				reconcile_medical_trial_offers()
 
 /datum/system/contracts/proc/register_contract(datum/contract/contract) as num
 	if(!contract || contract.id)
@@ -414,7 +418,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	rel_add(src, nameof(offered_contracts), contract)
 	return TRUE
 
-/datum/system/contracts/proc/unregister_contract(datum/contract/contract)
+/datum/system/contracts/proc/unregister_contract(datum/contract/contract) as null
 	if(!contract)
 		return
 	if(contract.id)
@@ -426,7 +430,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	for(var/event_type in event_subscriptions)
 		event_subscriptions[event_type] -= SLOT_KNOWN(contract)
 
-/datum/system/contracts/proc/set_contract_state(datum/contract/contract, old_state, new_state)
+/datum/system/contracts/proc/set_contract_state(datum/contract/contract, old_state as text, new_state as text) as null
 	if(!contract)
 		return
 	if(old_state == CONTRACT_OFFERED)
@@ -444,24 +448,24 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 	else
 		rel_add(src, nameof(closed_contracts), contract)
 
-/datum/system/contracts/proc/subscribe(datum/contract/contract, event_type)
+/datum/system/contracts/proc/subscribe(datum/contract/contract, event_type as text) as num
 	if(!contract || !istext(event_type) || !length(event_type))
 		return FALSE
 	LAZYINITLIST(event_subscriptions[event_type])
 	event_subscriptions[event_type] |= SLOT(contract)
 	return TRUE
 
-/datum/system/contracts/proc/has_event_subscribers(event_type)
+/datum/system/contracts/proc/has_event_subscribers(event_type as text) as num
 	return !!length(event_subscriptions?[event_type])
 
-/datum/system/contracts/proc/unsubscribe(datum/contract/contract, event_type)
+/datum/system/contracts/proc/unsubscribe(datum/contract/contract, event_type as text) as null
 	if(!contract || !event_subscriptions[event_type])
 		return
 	event_subscriptions[event_type] -= SLOT_KNOWN(contract)
 	if(!length(event_subscriptions[event_type]))
-		event_subscriptions -= event_type
+		event_subscriptions?.Remove(event_type)
 
-/datum/system/contracts/proc/publish_event(datum/contract_event/event)
+/datum/system/contracts/proc/publish_event(datum/contract_event/event) as num|text
 	// Systems that boot first (atoms, the machine service's power poll) publish while booting: before initialize() made the tables no
 	// contract exists to hear it, and its dedup and history tables are not there yet.
 	if(!initialized)
@@ -478,11 +482,12 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 			spent(event)
 			return FALSE
 		seen_event_occurrences[dedup_key] = TRUE
-		event_occurrence_order += dedup_key
+		LAZYADD(event_occurrence_order, dedup_key)
 		if(length(event_occurrence_order) > CONTRACT_EVENT_DEDUP_LIMIT)
 			var/expired_key = event_occurrence_order[1]
 			event_occurrence_order.Cut(1, 2)
-			seen_event_occurrences -= expired_key
+			if(seen_event_occurrences)
+				seen_event_occurrences -= expired_key
 	event.id = "FS-CE-[next_serial(contract_event)]"
 	STAMP(event, occurred_at, CLOCK_WORLD)
 	events_published++
@@ -492,7 +497,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		rel_remove(src, nameof(recent_events), expired_event)
 		lapsed(expired_event)
 	observe_opportunity_event(event)
-	var/list/subscribers = slot_datums(event_subscriptions[event.event_type])
+	var/list/subscribers /*: list(/datum) */ = slot_datums(event_subscriptions[event.event_type])
 	var/list/listeners = subscribers.Copy()
 	for(var/datum/contract/contract in listeners)
 		if(!(contract.state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
@@ -506,7 +511,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 /// a console. Replay only authenticated events after the triggering fact; the
 /// trigger itself remains ineligible and every requirement's normal identity,
 /// scope, and deduplication rules still apply.
-/datum/system/contracts/proc/replay_post_trigger_events(datum/contract/contract)
+/datum/system/contracts/proc/replay_post_trigger_events(datum/contract/contract) as num
 	var/trigger_event_id = contract?.offer_context?["trigger_event_id"]
 	var/triggered_at = contract?.offer_context?["opportunity_triggered_at"]
 	if(!contract || !trigger_event_id || !isnum(triggered_at))
@@ -525,7 +530,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 			continue
 		if(event.id == trigger_event_id || event.occurred_at < triggered_at || !(event.event_type in event_subscriptions))
 			continue
-		var/list/subscribers = event_subscriptions[event.event_type]
+		var/list/subscribers /*: list(num) */ = event_subscriptions[event.event_type]
 		if(!(SLOT_KNOWN(contract) in subscribers) || !(contract.state in list(CONTRACT_ACTIVE, CONTRACT_GRACE)))
 			continue
 		events_dispatched++
@@ -539,10 +544,10 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 /// Compatibility entry point for older producers while they migrate to typed
 /// event construction. The resulting event still receives full validation,
 /// deduplication, stable metadata, and indexed dispatch.
-/datum/system/contracts/proc/emit_event(event_type, list/context, occurrence_id, atom/source, mob/living/actor, mob/living/subject)
+/datum/system/contracts/proc/emit_event(event_type as text, list/context, occurrence_id as text, atom/source, mob/living/actor, mob/living/subject) as num|text
 	return emit_contract_event(event_type, context, occurrence_id, source, actor, subject)
 
-/datum/system/contracts/proc/event_observability()
+/datum/system/contracts/proc/event_observability() as /list /*returns: list(text = num)*/
 	var/subscription_count = 0
 	for(var/event_type in event_subscriptions)
 		subscription_count += length(event_subscriptions[event_type])
@@ -561,7 +566,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		"opportunity_windows" = length(opportunity_windows),
 	)
 
-/datum/system/contracts/proc/requirement_rows(datum/contract/contract)
+/datum/system/contracts/proc/requirement_rows(datum/contract/contract) as /list /*returns: list(list(text = json))*/
 	var/list/rows = list()
 	for(var/datum/contract_requirement/requirement in contract.requirements)
 		rows.Add(list(list(
@@ -577,7 +582,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		)))
 	return rows
 
-/datum/system/contracts/proc/negotiation_rows(datum/contract/contract)
+/datum/system/contracts/proc/negotiation_rows(datum/contract/contract) as /list /*returns: list(list(text = json))*/
 	var/list/rows = list()
 	for(var/clause_id in contract.negotiation_clauses)
 		var/datum/contract_negotiation_clause/clause = contract.negotiation_clauses?[clause_id]
@@ -614,7 +619,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		)))
 	return rows
 
-/datum/system/contracts/proc/faction_reputation_rows(list/reputation_changes)
+/datum/system/contracts/proc/faction_reputation_rows(list/reputation_changes) as /list /*returns: list(list(text = json))*/
 	var/list/rows = list()
 	for(var/faction_id in reputation_changes)
 		var/change = reputation_changes[faction_id]
@@ -629,7 +634,7 @@ GLOBAL_LIST_INIT(unverified_custody_snapshot, list("verified" = FALSE, "duration
 		)))
 	return rows
 
-/datum/system/contracts/proc/contract_row(mob/living/user, datum/contract/contract, can_accept = FALSE as num)
+/datum/system/contracts/proc/contract_row(mob/living/user, datum/contract/contract, can_accept = FALSE as num) as /list /*returns: list(text = json)*/
 	var/datum/reputation_faction/faction = GLOB.reputation_factions[contract.issuer_faction]
 	var/list/row = list(
 		"id" = contract.id,

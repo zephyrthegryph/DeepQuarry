@@ -9,7 +9,7 @@
 GLOBAL_LIST_EMPTY(refsearch_searched)
 GLOBAL_LIST_EMPTY(refsearch_type_counts)
 GLOBAL_LIST_EMPTY(refsearch_skipped)
-GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
+GLOBAL_VAR_INIT(refsearch_spent_ds, 0) //: num|null
 
 // from code/engine/actions/periodic_dispatch.dm
 /datum/work_item/every_dispatch/test_reset()
@@ -22,7 +22,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 /// The suite is about to run its first test: reads the mode from the world params ("staleness=bounded", set by tools/focused_test.sh for an ordinary
 /// focused run; anything else is full) and logs it. Bounded parks the boot backlog (everything that appeared since boot) so the first test's sweep checks
 /// what the test created plus a slice of it, not all of it.
-/proc/staleness_suite_begin()
+/proc/staleness_suite_begin() as null
 	var/mode = world.params?[STALENESS_MODE_PARAMETER]
 	GLOB.staleness_periodic = GLOB.staleness_strict && mode == "periodic"
 	GLOB.staleness_bounded = GLOB.staleness_strict && (mode == "bounded" || GLOB.staleness_periodic)
@@ -32,7 +32,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 /// A test is about to run. The first one in a bounded run parks the boot backlog (everything swept before it, including what the round-start
 /// settle created after suite start), so its end checks only what it created plus a slice of the backlog.
-/proc/staleness_test_begin()
+/proc/staleness_test_begin() as null
 	if(!GLOB.staleness_bounded || GLOB.staleness_parked)
 		return
 	GLOB.staleness_parked = TRUE
@@ -51,7 +51,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 /// The end of a test: queued work settles, then everything that appeared during the test and a slice of the rest is checked, against the test's own
 /// result (a report fails it). The expectation flag is the test's own and ends with it. Full mode checks all of the first sweep's backlog; bounded mode
 /// (focused runs) checks what the test created plus STALENESS_BOUNDED_BACKLOG of the boot backlog, and the summary line says how much is left.
-/proc/staleness_test_end(test, last_test = FALSE)
+/proc/staleness_test_end(test /*: /datum/unit_test */, last_test = FALSE as num) as null
 	if(!GLOB.staleness_strict)
 		return
 	var/started = REALTIMEOFDAY
@@ -82,7 +82,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 /// bounded sweep at each test end looks at what that test made plus a slice, so a stale cache left in older state surfaces here instead. A report from the
 /// full sweep fails the test whose end ran it and names the tests since the last clean full sweep (the range it may belong to); the whole list is logged.
 /// Returns the reports the full sweep filed.
-/proc/staleness_periodic_step(test, last_test)
+/proc/staleness_periodic_step(test /*: /datum/unit_test|text */, last_test as num) as num
 	GLOB.staleness_since_full += "[test]"
 	if(!last_test && length(GLOB.staleness_since_full) < GLOB.staleness_every)
 		return 0
@@ -100,7 +100,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 	return found
 
 /// Checks every entity the sweep walks: the pending new ones, the whole boot backlog and one pass of the cursor over everything.
-/proc/staleness_sweep_full(trigger)
+/proc/staleness_sweep_full(trigger as text) as num
 	if(!GLOB.staleness_on || GLOB.staleness_depth)
 		return 0
 	staleness_settle()
@@ -125,7 +125,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 // from code/engine/kernel/sequence.dm
 /// Tests: the values of the reads of `S` that are vars of `E`, when it falls asleep.
-/proc/seq_snapshot_note(datum/E, datum/seq_state/state, datum/seq_step/S)
+/proc/seq_snapshot_note(datum/E, datum/seq_state/state, datum/seq_step/S) as null
 	// A step earlier in this frame can replan E onto another table; the rest of the frame still walks the old one, and
 	// its positions index a table that no longer exists. Those sleeps are void (the new table starts all awake).
 	if(S.pos > state.table.n || state.table.steps[S.pos] != S)
@@ -145,7 +145,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 		state.snaps.len = state.table.n
 	state.snaps[S.pos] = snap
 
-/proc/seq_snapshot_value(value)
+/proc/seq_snapshot_value(value) /*returns: param(value)|text*/
 	if(islist(value))
 		return json_encode(value)
 	if(isdatum(value))
@@ -153,7 +153,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 	return value
 
 /// Tests: the reads of `S` that changed since it fell asleep (no publish woke it), or null.
-/proc/seq_snapshot_diff(datum/E, datum/seq_state/state, datum/seq_step/S)
+/proc/seq_snapshot_diff(datum/E, datum/seq_state/state, datum/seq_step/S) as text
 	var/list/snap = length(state?.snaps) >= S.pos ? state.snaps[S.pos] : null
 	if(!snap)
 		return null
@@ -186,7 +186,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 	verify(key, value)
 	return value
 
-/datum/shared_cache/proc/guarded_int(index)
+/datum/shared_cache/proc/guarded_int(index as num)
 	if(!store)
 		resolve_store()
 	guard_lookups++
@@ -198,7 +198,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 /// Runtimes when a caller wrote into a shared list (or a list nested one level inside it),
 /// then restores the entry so later callers still see the built value.
-/datum/shared_cache/proc/verify(key, value)
+/datum/shared_cache/proc/verify(key, value) as null
 	if(!islist(value))
 		return
 	var/list/snap = snapshots?[key]
@@ -209,7 +209,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 	CRASH("shared cache [name]: a caller mutated the shared list for key [key]; Copy() a cached value before writing")
 
 /// Verifies every stored list (the unit-test sweep at the end of a run).
-/datum/shared_cache/proc/verify_all()
+/datum/shared_cache/proc/verify_all() as num
 	. = 0
 	for(var/key in snapshots)
 		var/list/L = (flags & SC_INT_KEYS) ? store[text2num(key)] : store[key]
@@ -218,7 +218,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 /// A snapshot of L: list(copy of L, list(nested list, its copy, ...)) for lists that are
 /// elements or assoc values of L (one level deep).
-/proc/shared_cache_snapshot(list/L)
+/proc/shared_cache_snapshot(list/L) as /list
 	var/list/nested
 	for(var/k in L)
 		if(islist(k))
@@ -232,7 +232,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 			LAZYADD(nested, list(sub_value, sub_value.Copy()))
 	return list(L.Copy(), nested)
 
-/proc/shared_cache_snapshot_matches(list/L, list/snap)
+/proc/shared_cache_snapshot_matches(list/L, list/snap) as num
 	if(!(L ~= snap[1]))
 		return FALSE
 	var/list/nested = snap[2]
@@ -242,13 +242,13 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 			return FALSE
 	return TRUE
 
-/proc/shared_cache_snapshot_restore(list/L, list/snap)
+/proc/shared_cache_snapshot_restore(list/L, list/snap) as null
 	shared_cache_list_restore(L, snap[1])
 	var/list/nested = snap[2]
 	for(var/i in 1 to length(nested) step 2)
 		shared_cache_list_restore(nested[i], nested[i + 1])
 
-/proc/shared_cache_list_restore(list/L, list/copy)
+/proc/shared_cache_list_restore(list/L, list/copy) as null
 	L.Cut()
 	for(var/i in 1 to length(copy))
 		var/k = copy[i]
@@ -276,7 +276,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 
 // from code/engine/time/world_watches.dm
 /// Tests: start counting world wakes delivered to `owner`.
-/proc/world_wake_trace(datum/owner)
+/proc/world_wake_trace(datum/owner) as null
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	LAZYINITLIST(sched.world_traced)
 	if(!sched.world_traced[owner])
@@ -286,7 +286,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	return (sched.world_traced && sched.world_traced[owner]) ? sched.world_traced[owner] - 1 : 0
 
-/proc/world_wake_untrace(datum/owner)
+/proc/world_wake_untrace(datum/owner) as null
 	var/datum/time_scheduler/sched = GLOB.live_scheduler
 	if(sched.world_traced)
 		sched.world_traced -= owner
@@ -296,7 +296,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 // from code/engine/declare/type_lists.dm
 /// The first time a second, different instance of a type asks for a list, rebuild it on that
 /// instance and compare: a per-type list that reads instance state fails the run.
-/proc/type_list_purity_check(datum/D, proc_ref, list/cached, post)
+/proc/type_list_purity_check(datum/D, proc_ref /*: /proc|text */, list/cached, post) as null
 	PROC_SLOT(post)
 	PROC_SLOT(proc_ref)
 	// A table built during global init (a GLOB datum's New() writing an owned var reads its type's
@@ -332,7 +332,7 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 #define REFSEARCH_PER_TYPE 1
 #define REFSEARCH_BUDGET_DS (5 MINUTES)
 
-/proc/refsearch_allowed(datum/D)
+/proc/refsearch_allowed(datum/D) as num
 	var/key = ref(D)
 	if(GLOB.refsearch_searched[key])
 		log_reftracker("Skipping repeat search for references to [D.type] [key]: already searched once this run.")
@@ -358,26 +358,26 @@ GLOBAL_VAR_INIT(refsearch_spent_ds, 0)
 // from code/engine/refs/ownership.dm
 /// Test builds: the owner's type when it stamped this entity, so an orphan report names the real
 /// owner even after its weak key was recycled by an unrelated datum.
-/datum/var/tmp/own_holder_type
+/datum/var/tmp/own_holder_type //: path|null
 
 // from code/engine/refs/shared.dm
 /// "type ref" -> hash of the instance's vars at boot.
 GLOBAL_LIST_EMPTY(def_freeze_snapshot)
 
 // from code/_helpers/logging/_logging.dm
-/proc/log_test(text)
+/proc/log_test(text as text) as null
 	WRITE_LOG(GLOB.test_log, text)
 	SEND_TEXT(world.log, text)
 
 // from code/engine/refs/shared.dm
 /// Boot (test builds): digest every registered instance.
-/proc/def_freeze_snapshot()
+/proc/def_freeze_snapshot() as null
 	GLOB.def_freeze_snapshot = list()
 	for(var/datum/D as anything in def_freeze_instances())
 		GLOB.def_freeze_snapshot["[D.type] [ref(D)]"] = def_freeze_digest(D)
 
 /// Test end: every registered instance whose vars changed since boot, as report lines.
-/proc/def_freeze_verify()
+/proc/def_freeze_verify() as /list
 	. = list()
 	for(var/datum/D as anything in def_freeze_instances())
 		var/key = "[D.type] [ref(D)]"
@@ -399,7 +399,7 @@ GLOBAL_LIST_EMPTY(def_freeze_snapshot)
 GLOBAL_LIST_EMPTY(rel_type_mismatches)
 
 /// A relation whose entry names no type still has a typed var: a test build holds the write to it. Logged, not refused, so a live round is unchanged.
-/proc/rel_var_type_note(datum/holder, var_name, value)
+/proc/rel_var_type_note(datum/holder, var_name as text, value) as null
 	var/static/list/declared
 	if(isnull(declared))
 		declared = declared_rel_var_types()

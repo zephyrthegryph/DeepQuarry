@@ -21,7 +21,7 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 /datum/tgui_module/admin_shuttle_controller/ui_data(datum/act/eval/A)
 	var/list/data = list()
 
-	var/list/shuttles = list()
+	var/list/shuttles /*: list(list(text = null|num|text)) */ = list()
 	for(var/shuttle_name in shuttles_shuttles())
 		var/datum/shuttle/S = shuttles_shuttles()[shuttle_name]
 		shuttles.Add(list(list(
@@ -32,7 +32,7 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 		)))
 	data["shuttles"] = shuttles
 
-	var/list/overmap_ships = list()
+	var/list/overmap_ships /*: list(list(text = null|num|text)) */ = list()
 	for(var/obj/effect/overmap/visitable/ship/S as anything in shuttles_ships())
 		overmap_ships.Add(list(list(
 			"name" = S.name,
@@ -42,7 +42,7 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 
 	return data
 
-/datum/tgui_module/admin_shuttle_controller/proc/ui_act_adminobserve(datum/act/op/A, ref)
+/datum/tgui_module/admin_shuttle_controller/proc/ui_act_adminobserve(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/datum/shuttle/S = ref
 	if(istype(S))
@@ -71,36 +71,36 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 	return TRUE
 
 /// The shuttle a classic-move button names.
-/datum/tgui_module/admin_shuttle_controller/proc/classic_shuttle(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/classic_shuttle(datum/act/op/A) as text
 	return A.args["ref"]
 
-/datum/tgui_module/admin_shuttle_controller/proc/asks_multi(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/asks_multi(datum/act/op/A) as num
 	return istype(classic_shuttle(A), /datum/shuttle/autodock/multi)
 
 /// A multi-destination shuttle has no overmap step; an overmap shuttle with nowhere to go is refused in the effect.
-/datum/tgui_module/admin_shuttle_controller/proc/asks_overmap(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/asks_overmap(datum/act/op/A) as num
 	var/datum/shuttle/S = classic_shuttle(A)
 	if(!istype(S, /datum/shuttle/autodock/overmap) || istype(S, /datum/shuttle/autodock/multi))
 		return FALSE
 	var/datum/shuttle/autodock/overmap/shuttle = S
 	return LAZYLEN(shuttle.get_possible_destinations()) > 0
 
-/datum/tgui_module/admin_shuttle_controller/proc/asks_launch(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/asks_launch(datum/act/op/A) as num
 	var/datum/shuttle/S = classic_shuttle(A)
 	return istype(S, /datum/shuttle/autodock) && !istype(S, /datum/shuttle/autodock/multi) && !istype(S, /datum/shuttle/autodock/overmap)
 
-/datum/tgui_module/admin_shuttle_controller/proc/multi_destinations(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/multi_destinations(datum/act/op/A) as /list /*returns: list(text = /obj/effect/shuttle_landmark)*/
 	var/datum/shuttle/autodock/multi/shuttle = classic_shuttle(A)
 	return shuttle.get_destinations()
 
-/datum/tgui_module/admin_shuttle_controller/proc/overmap_destinations(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/overmap_destinations(datum/act/op/A) as /list /*returns: list(text = /obj/effect/shuttle_landmark|/obj/effect/shuttle_landmark/ship)*/
 	var/datum/shuttle/autodock/overmap/shuttle = classic_shuttle(A)
 	return shuttle.get_possible_destinations()
 
-/datum/tgui_module/admin_shuttle_controller/proc/launch_question(datum/act/op/A)
+/datum/tgui_module/admin_shuttle_controller/proc/launch_question(datum/act/op/A) as text
 	return "Are you sure you want to launch [classic_shuttle(A)]?"
 
-/datum/tgui_module/admin_shuttle_controller/proc/ui_act_classicmove(datum/act/op/A, ref)
+/datum/tgui_module/admin_shuttle_controller/proc/ui_act_classicmove(datum/act/op/A, ref as text) as num
 	var/mob/user = A.actor
 	var/datum/shuttle/S = ref
 	if(istype(S, /datum/shuttle/autodock/multi))
@@ -114,7 +114,7 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 		to_chat(user, span_notice("Launching shuttle [shuttle]."))
 	else if(istype(S, /datum/shuttle/autodock/overmap))
 		var/datum/shuttle/autodock/overmap/shuttle = S
-		var/list/possible_d = shuttle.get_possible_destinations()
+		var/list/possible_d /*: list(text = /obj/effect/shuttle_landmark|/obj/effect/shuttle_landmark/ship) */ = shuttle.get_possible_destinations()
 		if(!LAZYLEN(possible_d))
 			to_chat(user, span_warning("There are no possible destinations for [shuttle] ([shuttle.type])"))
 			return OP_OK
@@ -138,7 +138,7 @@ CAPABILITIES(/datum/tgui_module/admin_shuttle_controller)
 	SStgui.update_uis(src)
 	return OP_OK
 
-/datum/tgui_module/admin_shuttle_controller/proc/ui_act_overmap_control(datum/act/op/A, ref)
+/datum/tgui_module/admin_shuttle_controller/proc/ui_act_overmap_control(datum/act/op/A, ref /*: /obj/effect/overmap/visitable/ship */) as num
 	var/mob/user = A.actor
 	var/obj/effect/overmap/visitable/ship/V = ref
 	if(istype(V))

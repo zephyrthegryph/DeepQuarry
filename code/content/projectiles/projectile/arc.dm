@@ -12,7 +12,7 @@
 	movement_type = UNSTOPPABLE
 	plane = ABOVE_PLANE // Since projectiles are 'in the air', they might visually overlap mobs while in flight, so the projectile needs to be above their plane.
 	var/fired_dir = null as num|null		// Which direction was the projectile fired towards. Needed to invert the projectile turning based on if facing left or right.
-	var/distance_to_fly = null // How far, in pixels, to fly for. Will call on_range() when this is passed.
+	var/distance_to_fly = null as num|null // How far, in pixels, to fly for. Will call on_range() when this is passed.
 	var/visual_y_offset = -16 as num // Adjusts how high the projectile and its shadow start, visually. This is so the projectile and shadow align with the center of the tile.
 	var/projectile_speed_modifier = 0.5 as num // Slows it down to make the arcing more noticable, and improve pixel calculation accuracy.
 	var/obj/effect/projectile_shadow/shadow = null // Visual indicator for the projectile's 'true' position. Needed due to being bound to two dimensions in reality.
@@ -25,11 +25,11 @@ CAPABILITIES(/obj/item/projectile/arc)
 	return
 
 /// The starting shadow (owns_one(starts =)): on the projectile's turf.
-/obj/item/projectile/arc/proc/make_shadow(current)
+/obj/item/projectile/arc/proc/make_shadow(current /*: /datum|path|null */) as /obj/effect/projectile_shadow
 	return new /obj/effect/projectile_shadow(get_turf(src))
 
 
-/obj/item/projectile/arc/proc/calculate_initial_pixel_distance(atom/user, atom/target)
+/obj/item/projectile/arc/proc/calculate_initial_pixel_distance(atom/user, atom/target) as num
 	var/datum/point/A = new(user)
 	var/datum/point/B = new(target)
 
@@ -39,7 +39,7 @@ CAPABILITIES(/obj/item/projectile/arc)
 
 	return pixel_length_between_points(A, B)
 
-/obj/item/projectile/arc/proc/distance_flown()
+/obj/item/projectile/arc/proc/distance_flown() as num
 	var/datum/point/current_point = new(src)
 	var/datum/point/starting_point = new(starting)
 	return pixel_length_between_points(current_point, starting_point)
@@ -49,7 +49,7 @@ CAPABILITIES(/obj/item/projectile/arc)
 		on_impact(loc)
 	return ..()
 
-/obj/item/projectile/arc/launch_projectile(atom/target, target_zone, atom/movable/user, params, angle_override, forced_spread = 0)
+/obj/item/projectile/arc/launch_projectile(atom/target, target_zone as text, atom/movable/user, params, angle_override as num, forced_spread = 0 as num)
 	fired_dir = get_dir(user, target) // Used to determine if the projectile should turn in the air.
 	distance_to_fly = calculate_initial_pixel_distance(user, target) // Calculates how many pixels to travel before hitting the ground.
 	..() // Does the actual launching. The projectile will be out after this.
@@ -60,11 +60,11 @@ CAPABILITIES(/obj/item/projectile/arc)
 	fired_dir = get_dir(source, target)
 	distance_to_fly = calculate_initial_pixel_distance(source, target)
 
-/obj/item/projectile/arc/fire(angle, atom/direct_target)
+/obj/item/projectile/arc/fire(angle as num, atom/direct_target)
 	..() // The trajectory must exist for set_pixel_speed() to work.
 	set_pixel_speed(projectile_speed_modifier) // Slows it down and makes the distance checking more accurate.
 
-/obj/item/projectile/arc/pixel_move(trajectory_multiplier, hitscanning = FALSE)
+/obj/item/projectile/arc/pixel_move(trajectory_multiplier as num, hitscanning = FALSE as num)
 	// Do the other important stuff first.
 	..(trajectory_multiplier, hitscanning)
 
@@ -128,7 +128,7 @@ CAPABILITIES(/obj/item/projectile/arc)
 /obj/item/projectile/arc/fragmentation
 	name = "fragmentation shot"
 	icon_state = "shell"
-	var/list/fragment_types
+	var/list/fragment_types //: list(path)
 	var/fragment_amount = 63 as num // Same as a grenade.
 	var/spread_range = 7 as num
 
@@ -185,7 +185,7 @@ CAPABILITIES(/obj/item/projectile/arc/spore)
 		attack_mob(L)
 
 	T.visible_message(span_warning("\The [src] covers \the [T] in a corrosive paste!"))
-	for(var/turf/simulated/floor/F in view(2, T))
+	for(var/turf/simulated/floor/F in exterior_seen(2, T))
 		var/obj/effect/effect/water/splash = new(T)
 		splash.create_reagents(15)
 		splash.reagents.add_reagent(REAGENT_ID_STOMACID, 5)
@@ -202,7 +202,7 @@ CAPABILITIES(/obj/item/projectile/arc/spore)
 CAPABILITIES(/obj/item/projectile/arc/fragmentation)
 	per_type(nameof(fragment_types), PROC_REF(build_fragment_types), copy_on_write = TRUE)
 
-/obj/item/projectile/arc/fragmentation/proc/build_fragment_types()
+/obj/item/projectile/arc/fragmentation/proc/build_fragment_types() as /list /*returns: list(path /obj/item/projectile/bullet/pellet/fragment|path /obj/item/projectile/bullet/pellet/fragment/strong)*/
 	return list(
 			/obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment, \
 			/obj/item/projectile/bullet/pellet/fragment, /obj/item/projectile/bullet/pellet/fragment/strong

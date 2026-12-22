@@ -8,10 +8,10 @@
 	verbpath = /mob/proc/changeling_deaf_sting
 
 
-/mob/proc/changeling_deaf_sting()
+/mob/proc/changeling_deaf_sting() as num
 	return changeling_deaf_sting_stage()
 
-/mob/proc/changeling_deaf_sting_stage(mob/living/carbon/selected_target)
+/mob/proc/changeling_deaf_sting_stage(mob/living/carbon/selected_target) as num
 
 	var/mob/living/carbon/T = changeling_sting(5, PROC_REF(changeling_deaf_sting_target_answered), selected_target)
 	var/datum/changeling/comp = is_changeling(src)
@@ -26,7 +26,7 @@
 	feedback_add_details("changeling_powers","DS")
 	return 1
 
-/mob/proc/changeling_deaf_sting_target_answered(datum/act/request/A)
+/mob/proc/changeling_deaf_sting_target_answered(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	changeling_deaf_sting_stage(A.answer.value)

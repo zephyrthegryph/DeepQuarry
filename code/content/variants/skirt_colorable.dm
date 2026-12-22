@@ -1,7 +1,7 @@
 // Variants of /obj/item/clothing/under/skirt/colorable: one row per type that only set data (doc/rewrite/variant_census.md). The old path, parent + "/" + key, still resolves
 // for maps and saves (variant_alias_of()). Started by tools/ci/variant_collapse.py.
 
-GLOBAL_LIST_INIT(variants_skirt_colorable, list(
+GLOBAL_LIST_INIT(variants_skirt_colorable, list( //: list(text = list(text = text))
 	"high" = list("name" = "high skirt", "desc" = "A skirt that rests at the waist instead of the hips.", "icon_state" = "skirt_high", "item_state" = "skirt_high", "worn_state" = "skirt_high"),
 	"jumper" = list("name" = "jumper skirt", "desc" = "A skirt that's held up by suspenders.", "icon_state" = "skirt_jumper", "item_state" = "skirt_jumper", "worn_state" = "skirt_jumper"),
 	"jumperdress" = list("name" = "jumper dress", "desc" = "A dress held up by suspenders. Not quite a skirt anymore.", "icon_state" = "skirt_jumperdress", "item_state" = "skirt_jumperdress", "worn_state" = "skirt_jumperdress"),
@@ -17,7 +17,7 @@ GLOBAL_LIST_INIT(variants_skirt_colorable, list(
 ))
 
 /// The variant rows (variants(), code/engine/lifeforms/variants.dm).
-/obj/item/clothing/under/skirt/colorable/proc/own_variant_table()
+/obj/item/clothing/under/skirt/colorable/proc/own_variant_table() as /list /*returns: list(text = list(text = text))*/
 	return GLOB.variants_skirt_colorable
 
 CAPABILITIES(/obj/item/clothing/under/skirt/colorable)

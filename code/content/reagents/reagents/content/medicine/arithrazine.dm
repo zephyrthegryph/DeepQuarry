@@ -20,7 +20,7 @@
 /datum/reagent/arithrazine
 	immune_species_blood = SPECIES_TAG_BIT(IS_DIONA) // P2-S13
 
-/datum/reagent/arithrazine/affect_blood(mob/living/carbon/M, alien, removed)
+/datum/reagent/arithrazine/affect_blood(mob/living/carbon/M, alien as num, removed as num)
 	// B14: radiation purge is the TREAT_ANTIRADIATION tag (purge_radiation()).
 	// Its antitoxin action is in the treatment_tags profile.
 	// Its harm is the stomach strain (strains) and the wound-healing malus (factors).

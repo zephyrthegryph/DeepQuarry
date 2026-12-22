@@ -1,6 +1,6 @@
 // Procs for living mobs based around mob transformation. Initially made for the mouseray, they are now used in various other places and the main procs are now called from here.
 
-/mob/living/proc/tf_into(A, allow_emotes = FALSE, object_name)
+/mob/living/proc/tf_into(A /*: /atom/movable */, allow_emotes = FALSE as num, object_name as text) as null
 	if(isliving(A))
 		var/mob/living/M = A
 		transform_into_mob(M, FALSE)
@@ -15,13 +15,13 @@
 		I.set_unacidable(!pref_allowed(src, null, PREF_DIGEST))
 		forceMove(possessed_voice)
 
-/mob/living/proc/mob_belly_transfer(mob/living/M)
+/mob/living/proc/mob_belly_transfer(mob/living/M) as null
 	for(var/obj/belly/B as anything in M.vore_organs)
 		B.forceMove(src)
 		rel_set(B, nameof(B.owner), src)
 		rel_move(M, nameof(M.vore_organs), src, nameof(vore_organs), B)
 
-/mob/living/proc/transfer_mob_identity(mob/living/new_mob)
+/mob/living/proc/transfer_mob_identity(mob/living/new_mob) as null
 	own_clear(new_mob, nameof(new_mob.vore_organs), OWN_DELETE)
 	new_mob.name = src.name
 	new_mob.set_real_name(src.real_name)
@@ -50,12 +50,12 @@
 
 /// The player in this transformed form goes back to its original body
 /// (tf_mob_holder) through its mind, binding its identity there again.
-/mob/living/proc/return_player_to_tf_holder(reason)
+/mob/living/proc/return_player_to_tf_holder(reason as text) as num
 	if(!tf_mob_holder)
 		return FALSE
 	return move_player(src, tf_mob_holder, "[reason] (reverted from [src] to [tf_mob_holder])")
 
-/mob/living/proc/revert_mob_tf()
+/mob/living/proc/revert_mob_tf() as null
 	if(!tf_mob_holder)
 		return
 	var/mob/living/ourmob = tf_mob_holder
@@ -120,11 +120,11 @@
 		replaced_by(src)
 
 /// Continuous only for a transformed mob holding its original body.
-/mob/living/proc/life_tf_holder_due()
+/mob/living/proc/life_tf_holder_due() as /mob/living
 	return src.tf_mob_holder
 
 /// Links life and death between a transformed mob and the body it holds.
-/mob/living/proc/life_tf_holder(datum/seq_frame/life/F)
+/mob/living/proc/life_tf_holder(datum/seq_frame/life/F) as null
 	if(!src.tf_mob_holder)
 		return
 	if(src.tf_mob_holder.loc != src) return // Prevent bodyswapped creatures having their life linked
@@ -134,7 +134,7 @@
 		if(src.tf_mob_holder.stat == DEAD)
 			src.death()
 
-/mob/living/proc/copy_vore_prefs_to_mob(mob/living/new_mob)
+/mob/living/proc/copy_vore_prefs_to_mob(mob/living/new_mob) as null
 	//For primarily copying vore preference settings from a carbon mob to a simplemob
 	//It can be used for other things, but be advised, if you're using it to put a simplemob into a carbon mob, you're gonna be overriding a bunch of prefs
 
@@ -151,7 +151,7 @@
 
 // Requires a /mob/living type path for transformation. Returns the new mob on success, null in all other cases.
 // Just handles mob TF right now, but maybe we'll want to do something similar for items in the future.
-/mob/living/proc/transform_into_mob(mob/living/new_form, pref_override = FALSE, revert = FALSE, shapeshifting = FALSE) as /mob/living
+/mob/living/proc/transform_into_mob(mob/living/new_form, pref_override = FALSE as num, revert = FALSE as num, shapeshifting = FALSE as num) as /mob/living
 	if(!src.mind)
 		return
 	if(!pref_allowed(src, null, PREF_TRANSFORM) && !pref_override)
@@ -209,7 +209,7 @@
 // Used to check if THIS MOB has been transformed into a different mob, as only the NEW mob uses tf_mob_holder.
 // Necessary in niche cases where a proc interacts with the old body and needs to know it's been transformed (such as transforming into a mob then dying in virtual reality).
 // Use this if you cannot use the tf_mob_holder var. Returns TRUE if transformed, FALSE if not.
-/mob/living/proc/tfed_into_mob_check()
+/mob/living/proc/tfed_into_mob_check() as num
 	if(loc && isliving(loc))
 		var/mob/living/M = loc
 		if(istype(M) && M.tf_mob_holder && (M.tf_mob_holder == src))
@@ -219,7 +219,7 @@
 	else
 		return FALSE
 
-/mob/living/proc/shapeshift_form()
+/mob/living/proc/shapeshift_form() as null
 	set name = "Shapeshift Form"
 	set desc = "Shape shift between set mob forms. (Requires a spawned mob to be varedited into the user's tf_form var as mob reference.)"
 	if(!istype(tf_form_of(src), /mob/living))
@@ -228,7 +228,7 @@
 	else
 		transform_into_mob(tf_form_of(src), TRUE, TRUE, TRUE)
 
-/mob/living/set_dir(new_dir)
+/mob/living/set_dir(new_dir /*: num */)
 	. = ..()
 	if(size_multiplier != 1 || icon_scale_x != 1 && center_offset > 0)
 		update_transform(TRUE)

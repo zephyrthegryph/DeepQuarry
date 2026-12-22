@@ -13,10 +13,10 @@ Only physical attributes are copied.
 	icon_dead = "939_dead"
 	pixel_x = -15
 	//Lets write down our base stats so we can revert easily
-	var/list/base_values = list() // ALLOW(instance_list): d: per-mob base_values, sized at creation and filled in place; mobs are few
+	var/list/base_values = list() /* ALLOW(instance_list): d: per-mob base_values, sized at creation and filled in place; mobs are few */ //: list(text = /datum/armor|null|num|text)
 
 	var/flesh_mimic = FALSE as num //are we currently posing as something else?
-	var/mimic_icon = null //the icon file of what we pose as (null while we look like ourselves)
+	var/mimic_icon = null /* the icon file of what we pose as (null while we look like ourselves) */ //: /file|/icon|null
 
 
 /// Our own look, or the icon file of what we are posing as (its living, dead and rest states are our tracked icon_living/icon_dead).
@@ -30,7 +30,7 @@ CAPABILITIES(/mob/living/simple_mob/fleshtaker)
 	configure(mob_rules(faction = "Fleshtaker"))
 	derives(nameof(base_values), PROC_REF(own_base_values))
 
-/mob/living/simple_mob/fleshtaker/proc/own_base_values(target)
+/mob/living/simple_mob/fleshtaker/proc/own_base_values(target) as /list /*returns: list(text = /datum/armor|null|num|text)*/
 	return list(
 		"name" = name,
 		"desc" = desc,
@@ -44,7 +44,7 @@ CAPABILITIES(/mob/living/simple_mob/fleshtaker)
 		"armor" = get_armor(),
 	)
 
-/mob/living/simple_mob/fleshtaker/proc/flesh_mimic(mob/living/simple_mob/target)
+/mob/living/simple_mob/fleshtaker/proc/flesh_mimic(mob/living/simple_mob/target) as null
 	set_flesh_mimic(TRUE)
 	name = target.name
 	desc = target.desc
@@ -62,18 +62,18 @@ CAPABILITIES(/mob/living/simple_mob/fleshtaker)
 	//possibly steal vorgans
 
 //reset to original values
-/mob/living/simple_mob/fleshtaker/proc/revert_mimic()
+/mob/living/simple_mob/fleshtaker/proc/revert_mimic() as null
 	set_flesh_mimic(FALSE)
 	name = base_values["name"]
 	desc = base_values["desc"]
 	set_mimic_icon(null)
-	set_icon_living(base_values["icon_living"])
-	set_icon_dead(base_values["icon_dead"])
+	set_icon_living(text_or_null(base_values["icon_living"]))
+	set_icon_dead(text_or_null(base_values["icon_dead"]))
 	set_pixel_x(base_values["pixel_x"])
 	set_pixel_y(base_values["pixel_y"])
-	set_melee_damage_lower(base_values["melee_damage_lower"])
-	set_melee_damage_upper(base_values["melee_damage_upper"])
-	set_endurance(base_values["endurance"])
+	set_melee_damage_lower(num_or_null(base_values["melee_damage_lower"]))
+	set_melee_damage_upper(num_or_null(base_values["melee_damage_upper"]))
+	set_endurance(num_or_null(base_values["endurance"]))
 	fully_heal()
 	set_armor(base_values["armor"])
 

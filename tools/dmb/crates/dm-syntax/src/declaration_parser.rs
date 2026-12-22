@@ -390,7 +390,17 @@ fn inline_proc_body_start(
                     let body_start =
                         at + 1 + source[at + 1..end].len() - source[at + 1..end].trim_start().len();
                     let body = &source[body_start..end];
-                    if !body.is_empty() && !body.starts_with("as ") {
+                    if let Some(annotation) = body.strip_prefix("as ") {
+                        for (offset, _) in annotation.match_indices("return") {
+                            if annotation[..offset].ends_with(char::is_whitespace)
+                                && !annotation[offset + 6..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                            {
+                                return Some(body_start + 3 + offset);
+                            }
+                        }
+                        return None;
+                    }
+                    if !body.is_empty() {
                         return Some(body_start);
                     }
                     return None;
@@ -400,6 +410,28 @@ fn inline_proc_body_start(
         }
     }
     None
+}
+
+#[test]
+fn annotated_inline_procedures_keep_their_bodies() {
+    let file = parse("/proc/a() as /list {return list(1)}\n/proc/b(x) as num\treturn !x\n");
+    assert_eq!(file.items.len(), 2);
+    assert_eq!(file.items[0].header, "/proc/a() as /list");
+    assert_eq!(file.items[0].children[0].header, "return list(1)");
+    assert_eq!(file.items[1].header, "/proc/b(x) as num");
+    assert_eq!(file.items[1].children[0].header, "return !x");
+}
+
+#[test]
+fn annotated_table_macro_skeleton_separates_both_bodies() {
+    let src = "/datum/a/proc/_tt_x() as /list {return list(1)};/proc/_tt_build_x(var/datum/a/instance) as /list {return call(instance, (nameof(/datum/a.proc/_tt_x)))()}\n";
+    let skeleton = parse_declaration_skeleton(src);
+    assert_eq!(skeleton.items.len(), 2);
+    assert_eq!(skeleton.items[0].header, "/datum/a/proc/_tt_x() as /list");
+    assert_eq!(skeleton.items[1].header, "/proc/_tt_build_x(var/datum/a/instance) as /list");
+    let parsed = parse(src);
+    assert_eq!(parsed.items[0].children[0].header, "return list(1)");
+    assert!(parsed.items[1].children[0].header.starts_with("return call("));
 }
 
 fn inline_if_do_suffix(segment: &str) -> Option<usize> {
@@ -416,6 +448,12 @@ fn inline_if_do_suffix(segment: &str) -> Option<usize> {
 }
 
 fn is_object_initializer(prefix: &str) -> bool {
+    // In f() as /list { ... }, the path is the return type, not an object.
+    if let Some((_, tail)) = prefix.rsplit_once(')') {
+        if tail.trim_start().starts_with("as ") {
+            return false;
+        }
+    }
     let token = prefix.split_whitespace().next_back().unwrap_or("");
     token.contains('/')
         && !token.ends_with(')')

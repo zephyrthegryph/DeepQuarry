@@ -11,14 +11,14 @@
  * falls back to the legacy handlers. `quality` limits it to ops of that tool quality (the tool_act path);
  * `no_tool` to ops needing no tool (the generic path).
  */
-/proc/try_interaction(mob/actor, atom/target, obj/item/held, action, quality, no_tool = FALSE)
+/proc/try_interaction(mob/actor, atom/target, obj/item/held, action as text, quality as text, no_tool = FALSE as num) as text
 	if(!actor || !target)
 		return null
 	return try_engine(actor, target, held, action, quality, no_tool)
 
 /// A call's click through the op engine (op_resolve_click()): INTERACTION_TRY_RAN when an op ran or started, INTERACTION_TRY_BLOCKED when the winner refused,
 /// null when no op took it (or the inbox resolved this click already).
-/proc/try_engine(mob/actor, atom/target, obj/item/held, action, quality, no_tool)
+/proc/try_engine(mob/actor, atom/target, obj/item/held, action as text, quality as text, no_tool as num) as text
 	if(GLOB.op_click_resolved[handle_of(actor)])
 		return null
 	var/gesture = gesture_of_action(action, quality)
@@ -31,7 +31,7 @@
 
 /// The gesture an input action (INPUT_ACTION_USE / INPUT_ACTION_ALTERNATE, with or without a tool quality:
 /// the secondary click of a tool) stands for; null for actions that are not gestures.
-/proc/gesture_of_action(action, quality)
+/proc/gesture_of_action(action as text, quality as text) as text
 	switch(action)
 		if(INPUT_ACTION_USE)
 			return GESTURE_CLICK
@@ -43,7 +43,7 @@
 
 /// The tool_act path: the base *_act procs end here, so subtype overrides that call ..() reach it.
 /// `secondary` (right-click tool use) resolves the quality's secondary click instead of its plain one.
-/atom/proc/interaction_tool_act(mob/user, obj/item/tool, quality, secondary = FALSE)
+/atom/proc/interaction_tool_act(mob/user, obj/item/tool, quality as text, secondary = FALSE as num) as num
 	switch(try_interaction(user, src, tool, secondary ? INPUT_ACTION_ALTERNATE : INPUT_ACTION_USE, quality))
 		if(INTERACTION_TRY_RAN)
 			return ITEM_INTERACT_SUCCESS
@@ -53,7 +53,7 @@
 
 /// The gesture a category key stands for: the toggle, open and eject keys are the three intents of an Alt-click (GESTURE_KEY_*); the other
 /// categories have none.
-/proc/gesture_of_category(category)
+/proc/gesture_of_category(category as text) as text
 	switch(category)
 		if(INTERACTION_CAT_TOGGLE)
 			return GESTURE_KEY_TOGGLE
@@ -68,7 +68,7 @@
  * INTENT_EJECT), with what the actor holds. TRUE when an op ran or started, or refused (the actor was told why). A category no op answers, or
  * a target with nothing of it, tells the player there is nothing of that category there and returns FALSE.
  */
-/proc/try_interaction_category(mob/actor, atom/target, category)
+/proc/try_interaction_category(mob/actor, atom/target, category as text) as num
 	if(!actor || !target)
 		return FALSE
 	var/gesture = gesture_of_category(category)
@@ -85,7 +85,7 @@
 /**
  * Reach for a physical route: adjacent; or a silicon the target lets use it remotely (its silicon_hand() op).
  */
-/proc/interaction_reach(mob/actor, atom/target, obj/item/held)
+/proc/interaction_reach(mob/actor, atom/target, obj/item/held) as num
 	if(!actor || !target)
 		return FALSE
 	if(actor.Adjacent(target))
@@ -95,7 +95,7 @@
 	return FALSE
 
 /// Requirement clause: the actor is alive, conscious and not incapacitated (the old verbs' usr checks).
-/proc/actor_may_act(mob/actor, atom/target, obj/item/held)
+/proc/actor_may_act(mob/actor, atom/target, obj/item/held) as num
 	READS_FROM(actor)
 	if(!isliving(actor))
 		return FALSE
@@ -103,9 +103,9 @@
 
 /// Called on the target after a player (or program) changed it through its window. Types whose scheduled work depends on
 /// their settings wake here (a machine's step, a refinery line).
-/atom/proc/interaction_ran(mob/actor)
+/atom/proc/interaction_ran(mob/actor) as null
 	return
 
 /// Where afterattack() used to be called from a click.
-/proc/after_click(obj/item/holder, atom/target, mob/user, proximity_flag, click_parameters, stance = I_HURT)
+/proc/after_click(obj/item/holder, atom/target, mob/user, proximity_flag as num, click_parameters as text, stance = I_HURT as text) as null
 	holder.afterattack(target, user, proximity_flag, click_parameters, stance)

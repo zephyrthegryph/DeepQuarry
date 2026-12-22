@@ -1,7 +1,7 @@
-/atom/proc/singularity_act()
+/atom/proc/singularity_act() as num
 	return
 
-/atom/proc/singularity_pull(S, current_size)
+/atom/proc/singularity_pull(S, current_size as num) as null
 	return
 
 /mob/living/singularity_act()
@@ -9,7 +9,7 @@
 	gib()
 	return 20
 
-/mob/living/singularity_pull(S, current_size)
+/mob/living/singularity_pull(S /*: /turf */, current_size as num)
 	step_towards(src, S)
 	apply_effect(current_size * 3, IRRADIATE, blocked = injury_armor(INJURY_RADIATION, null))
 
@@ -24,9 +24,9 @@
 	gib()
 	return gain
 
-/mob/living/carbon/human/singularity_pull(S, current_size)
+/mob/living/carbon/human/singularity_pull(S, current_size as num)
 	if(current_size >= STAGE_THREE)
-		var/list/handlist = list(get_equipped_item(SLOT_ID_HAND_L), get_equipped_item(SLOT_ID_HAND_R))
+		var/list/handlist /*: list(/obj/item|null) */ = list(get_equipped_item(SLOT_ID_HAND_L), get_equipped_item(SLOT_ID_HAND_R))
 		for(var/obj/item/hand in handlist)
 			if(prob(current_size*5) && hand.w_class >= ((11-current_size)/2) && unEquip(hand))
 				step_towards(hand, S)
@@ -44,7 +44,7 @@
 			spent(src)
 		return 2
 
-/obj/singularity_pull(S, current_size)
+/obj/singularity_pull(S /*: /turf */, current_size as num)
 	if(anchored)
 		return
 
@@ -56,7 +56,7 @@
 	else ..()
 
 /// The second step of a strong singularity pull.
-/obj/proc/singularity_step(atom/S)
+/obj/proc/singularity_step(atom/S) as null
 	step_towards(src, S)
 
 /obj/effect/beam/singularity_pull()
@@ -90,12 +90,12 @@
 /obj/effect/projectile/emitter/singularity_pull()
 	return
 
-/obj/item/storage/backpack/holding/singularity_act(S, current_size)
+/obj/item/storage/backpack/holding/singularity_act(atom/S, current_size as num)
 	var/dist = max((current_size - 2), 1)
 	explosion(src.loc,(dist),(dist*2),(dist*4))
 	return -1000 // Consistency with literally every other codebase
 
-/turf/singularity_act(S, current_size)
+/turf/singularity_act(atom/S, current_size as num)
 	if(!is_plating())
 		for(var/obj/O in contents)
 			if(O.level != 1)
@@ -114,7 +114,7 @@
 /*******************
 * Nar-Sie Act/Pull *
 *******************/
-/atom/proc/singuloCanEat()
+/atom/proc/singuloCanEat() as num
 	return 1
 
 /mob/observer/singuloCanEat()

@@ -1,5 +1,5 @@
 /// Lets the map's own closets finish filling so a test's counters are its own.
-/datum/unit_test/proc/closet_fill_test_drain(datum/closet_fill/Q)
+/datum/unit_test/proc/closet_fill_test_drain(datum/closet_fill/Q) as null
 	for(var/i in 1 to 120)
 		if(!Q.running && !length(Q.waiting))
 			return
@@ -33,6 +33,61 @@
 	TEST_ASSERT(!Q.running, "the queue is idle again")
 	test_driver_end()
 
+/datum/unit_test/closet_fill_slices_random_meal/Run()
+	test_driver_begin()
+	var/datum/closet_fill/Q = GLOB.closet_fill
+	closet_fill_test_drain(Q)
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, test_floor())
+	test_time(1 SECOND)
+	C.set_starts_with(list(/obj/random/mre))
+	TEST_ASSERT(closet_fill_enqueue(C), "queued the random meal")
+	Q.fill_step()
+	TEST_ASSERT(istype(Q.root_kit, /obj/item/storage/mre), "picked a single menu before filling")
+	TEST_ASSERT_EQUAL(length(C.contents), 0, "incomplete meal stays private")
+	closet_fill_test_drain(Q)
+	var/obj/item/storage/mre/meal = locate() in C
+	TEST_ASSERT(meal && length(meal.contents), "published the filled meal")
+
+/datum/unit_test/closet_fill_slices_nested_stock/Run()
+	test_driver_begin()
+	var/datum/closet_fill/Q = GLOB.closet_fill
+	closet_fill_test_drain(Q)
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, test_floor())
+	test_time(1 SECOND)
+	C.set_starts_with(list(/obj/item/storage/firstaid/o2))
+	TEST_ASSERT(closet_fill_enqueue(C), "queued the oxygen kit")
+	var/before = Q.steps
+	for(var/i in 1 to 100)
+		Q.fill_step()
+		if(length(C.contents))
+			break
+		TEST_ASSERT(Q.root_kit && !Q.root_kit.loc, "kit stays private at step [i]")
+	TEST_ASSERT(Q.steps - before > 54, "large grids split placement beyond the original four whole settlements")
+	var/obj/item/storage/firstaid/o2/kit = locate() in C
+	TEST_ASSERT(kit && length(kit.contents) == 7, "the complete kit was published")
+	var/bottles = 0
+	for(var/obj/item/I in kit.contents)
+		TEST_ASSERT(cell_placement(I, kit), "each kit item has a placement")
+		if(istype(I, /obj/item/storage/pill_bottle))
+			bottles++
+			TEST_ASSERT_EQUAL(length(I.contents), 14, "bottle filled before publication")
+			for(var/obj/item/P in I.contents)
+				TEST_ASSERT(cell_placement(P, I), "each pill has a placement")
+	TEST_ASSERT_EQUAL(bottles, 3, "all three bottles were made")
+	test_time(1 SECOND)
+	var/obj/structure/closet/gone = allocate(/obj/structure/closet, test_floor())
+	test_time(1 SECOND)
+	gone.set_starts_with(list(/obj/item/storage/firstaid/o2))
+	closet_fill_enqueue(gone)
+	for(var/i in 1 to 8)
+		Q.fill_step()
+	var/obj/item/storage/aborted = Q.root_kit
+	TEST_ASSERT(aborted && !aborted.loc, "unfinished kit private")
+	qdel(gone)
+	test_time(1 SECOND)
+	TEST_ASSERT(QDELETED(aborted) && !Q.frames && !Q.running, "deleted closet cancels its private tree")
+	test_driver_end()
+
 /// A queued closet outgrows its initial grid. Starting contents retain
 /// spawn order and get first choice of cells before it takes in loose items.
 /datum/unit_test/closet_fill_sizes_before_placing_loose_items/Run()
@@ -58,6 +113,36 @@
 		seen += cell
 	TEST_ASSERT_EQUAL(length(seen), 4, "all pens have placements")
 	TEST_ASSERT_EQUAL(cell_placement(loose, C), CELL_MAKE(2, 2, 0), "the loose pen fills the last cell")
+	test_driver_end()
+
+/// One move per job step. A player can pick up a pending item while
+/// the initial layout is settling, and a later step must not reclaim it.
+/datum/unit_test/closet_fill_floor_steps/Run()
+	test_driver_begin()
+	var/datum/closet_fill/Q = GLOB.closet_fill
+	closet_fill_test_drain(Q)
+	var/turf/T = test_floor()
+	var/obj/structure/closet/C = allocate(/obj/structure/closet, T)
+	test_time(1 SECOND)
+	C.set_starts_with(list(/obj/item/pen))
+	allocate(/obj/item/pen, T)
+	allocate(/obj/item/pen, T)
+	allocate(/obj/item/pen, T)
+	TEST_ASSERT(closet_fill_enqueue(C), "queued the floor sweep")
+	Q.fill_step()
+	Q.fill_step()
+	TEST_ASSERT_EQUAL(length(C.contents), 1, "sizing the grid moves no floor items")
+	TEST_ASSERT_EQUAL(length(Q.floor_items), 3, "the floor snapshot contains only the loose pens")
+	Q.fill_step()
+	TEST_ASSERT_EQUAL(length(C.contents), 2, "one move per step")
+	var/obj/item/pen/taken = Q.floor_items[1]
+	var/turf/away = get_step(T, EAST)
+	taken.forceMove(away)
+	Q.fill_step()
+	Q.fill_step()
+	TEST_ASSERT_EQUAL(taken.loc, away, "never reclaim a moved pen")
+	TEST_ASSERT_EQUAL(length(C.contents), 3, "collected only the remaining floor stock")
+	closet_fill_test_drain(Q)
 	test_driver_end()
 
 /// A closet deleted while it waits for its items leaves the queue and the queue carries on.

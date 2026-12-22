@@ -14,7 +14,7 @@
 
 	allergen_type = ALLERGEN_GRAINS|ALLERGEN_DAIRY|ALLERGEN_FRUIT //Made from antifreeze(vodka(grains),cream(dairy)), gargleblaster(vodka(grains),gin(fruit),whiskey(grains),cognac(fruit),lime juice(fruit)), and syndicate bomb(beer(grain),whiskeycola(whiskey(grain)))
 
-/datum/reagent/ethanol/deathbell/affect_ingest(mob/living/carbon/M, alien, removed)
+/datum/reagent/ethanol/deathbell/affect_ingest(mob/living/carbon/M, alien as num, removed as num)
 	..()
 
 	if(M.species.robo_ethanol_drunk || !(HAS_SYNTHETIC_BIOLOGY(M)))

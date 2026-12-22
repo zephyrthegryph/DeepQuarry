@@ -27,7 +27,7 @@ CAPABILITIES(/mob/living/simple_mob/slime/xenobio)
 	rolls(nameof(real_name), PROC_REF(roll_real_name), from = list(nameof(name)), when = not(nameof(harmless)))
 
 
-/mob/living/simple_mob/slime/hear_say(list/message_pieces, verb = "says", italics = 0, mob/speaker = null, sound/speech_sound, sound_vol)
+/mob/living/simple_mob/slime/hear_say(list/message_pieces /*: list(/datum/multilingual_say_piece) */, verb = "says" as text, italics = 0 as num, mob/speaker = null, sound/speech_sound, sound_vol as num)
 	. = ..()
 	if(istype(src, /mob/living/simple_mob/slime/xenobio))
 		var/mob/living/simple_mob/slime/xenobio/X = src
@@ -54,7 +54,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 
 /datum/target_selector/slime_prefer_food
 
-/datum/target_selector/slime_prefer_food/select(datum/ai_brain/brain, list/candidates)
+/datum/target_selector/slime_prefer_food/select(datum/ai_brain/brain, list/candidates /*: list(/mob/living) */)
 	if(!length(candidates))
 		return null
 	var/datum/slime_state/state = null
@@ -69,7 +69,7 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 		if(istype(H.species, /datum/species/monkey))
 			return H
 	// Second pass: filter out prometheans the slime has no grudge against.
-	var/list/filtered = list()
+	var/list/filtered /*: list(/mob/living) */ = list()
 	for(var/mob/living/M as anything in candidates)
 		if(ishuman(M))
 			var/mob/living/carbon/human/H = M
@@ -111,9 +111,10 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 	return AI_RESULT(45, threat)
 
 /datum/ai_behavior/slime_smart_attack/start(datum/ai_brain/brain, atom/target, atom/source)
-	var/mob/living/simple_mob/slime/SM = brain.holder
-	if(!istype(SM))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/slime))
 		return BEHAVIOR_FAILED
+	var/mob/living/simple_mob/slime/SM = controlled_mob
 	if(istype(SM, /mob/living/simple_mob/slime/xenobio) && isliving(target))
 		var/mob/living/L = target
 		var/mob/living/simple_mob/slime/xenobio/my_slime = SM
@@ -142,9 +143,10 @@ TYPE_TABLE(/mob/living/simple_mob/slime, get_ai_target_selectors, list( \
 	return istype(owner, /mob/living/simple_mob/slime/xenobio)
 
 /datum/ai_behavior/slime_evolve_reproduce/evaluate(datum/ai_brain/brain, atom/source)
-	var/mob/living/simple_mob/slime/xenobio/my_slime = brain.holder
-	if(!istype(my_slime))
+	var/mob/living/controlled_mob = brain.holder
+	if(!istype(controlled_mob, /mob/living/simple_mob/slime/xenobio))
 		return null
+	var/mob/living/simple_mob/slime/xenobio/my_slime = controlled_mob
 	// Tick discipline decay every slow evaluate (~2s).
 	if(my_slime.slime_state)
 		my_slime.slime_state.discipline_decay()

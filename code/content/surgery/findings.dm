@@ -12,12 +12,12 @@
 
 /// One finding row: its name, where it is (the limb or an organ), the thing itself (an affliction, an object or an organ) and
 /// the steps that answer to it (the list grows as steps that answer to the same source are merged in).
-/proc/surgical_finding_row(name, atom/location, source, datum/surgical_step/step)
+/proc/surgical_finding_row(name as text, atom/location, source, datum/surgical_step/step) as /list /*returns: list(text = json|path|/datum|list(/datum))*/
 	return list("name" = name, "where" = location, "source" = source, "steps" = list(step))
 
 /// The findings in `part` for the surgeon: empty while it is not open far enough to see into (flesh retracted); organs show once
 /// the limb is open to its organs. One row per source, with every step that answers to it.
-/proc/surgical_findings(mob/living/carbon/human/target, obj/item/organ/external/part)
+/proc/surgical_findings(mob/living/carbon/human/target, obj/item/organ/external/part) as /list /*returns: list(list(text = json|path|/datum|list(/datum)))*/
 	. = list()
 	if(!istype(target) || !target.body || QDELETED(part) || part.owner != target)
 		return
@@ -36,9 +36,9 @@
 			. += list(row)
 
 /// Plain-language line for a finding: what it is, where, and which steps answer to it.
-/proc/surgical_finding_text(list/row)
+/proc/surgical_finding_text(list/row) as text
 	var/atom/location = row["where"]
-	var/list/step_names = list()
+	var/list/step_names /*: list(text) */ = list()
 	for(var/datum/surgical_step/S as anything in row["steps"])
 		step_names += S.name
 	return "[capitalize(row["name"])] ([location]): [english_list(step_names)]"
@@ -46,7 +46,7 @@
 /// What a hands-on inspection of an opened limb adds to what it finds (the grab inspection, mob_grab_specials.dm): the state
 /// of the site, then each finding with the steps that answer to it, most urgent first. Empty while the limb is not open far
 /// enough to see into.
-/proc/surgical_inspection_lines(mob/living/carbon/human/target, obj/item/organ/external/part)
+/proc/surgical_inspection_lines(mob/living/carbon/human/target, obj/item/organ/external/part) as /list /*returns: list(null|text)*/
 	. = list()
 	if(!istype(target) || QDELETED(part) || part.surgical_depth() < FLESH_RETRACTED)
 		return
@@ -59,8 +59,8 @@
 		. += surgical_finding_text(row)
 
 /// A site has just been opened far enough to see inside: what is there is logged. The surgeon reads it by inspecting the limb.
-/mob/living/carbon/human/proc/reveal_surgical_findings(mob/living/user, obj/item/organ/external/part)
-	var/list/names = list()
+/mob/living/carbon/human/proc/reveal_surgical_findings(mob/living/user, obj/item/organ/external/part) as null
+	var/list/names /*: list(text) */ = list()
 	for(var/list/row as anything in surgical_findings(src, part))
 		names += "[row["name"]] ([row["where"]])"
 	log_game("SURGERY: findings revealed on [key_name(src)] [part] for [key_name(user)]: [length(names) ? english_list(names) : "nothing"]")

@@ -17,9 +17,12 @@ CAPABILITIES(/obj/item/clothing/shoes/leg_guard)
 
 
 
-/obj/item/clothing/shoes/leg_guard/proc/suit_clearance(datum/act/op/A)
-	var/mob/living/carbon/human/H = A.wearer
-	if(!istype(H) || !H.get_equipped_item(SLOT_ID_SUIT))
+/obj/item/clothing/shoes/leg_guard/proc/suit_clearance(datum/act/op/A) as text
+	var/mob/wearing_mob = A.wearer
+	if(!istype(wearing_mob, /mob/living/carbon/human))
+		return null
+	var/mob/living/carbon/human/H = wearing_mob
+	if(!H.get_equipped_item(SLOT_ID_SUIT))
 		return null
 	if(worn_of(H.get_equipped_item(SLOT_ID_SUIT)).covers & LEGS)
 		return "\the [H.get_equipped_item(SLOT_ID_SUIT)] is in the way"
@@ -85,7 +88,7 @@ CAPABILITIES(/obj/item/clothing/shoes/leg_guard/flexitac)
 	desc = "Good for Roman around."
 	icon_state = "ge_boots"
 
-/proc/req_leg_clearance(fails = null)
+/proc/req_leg_clearance(fails = null as num) as /datum/entry/part
 	return req_fails_wrap(part_make(/datum/entry/part/req/acceptance_leaf/leg_clearance, list()), fails)
 
 

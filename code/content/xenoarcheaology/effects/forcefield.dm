@@ -1,7 +1,7 @@
 /// Verified to work with the Artifact Harvester
 /datum/artifact_effect/forcefield
 	name = "Forcefield"
-	var/list/created_field
+	var/list/created_field //: list(/obj/effect/energy_field)
 	effect_type = EFFECT_FORCEFIELD
 
 	effect_state = "shield-old"

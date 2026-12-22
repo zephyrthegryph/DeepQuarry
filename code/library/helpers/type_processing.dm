@@ -1,5 +1,5 @@
 // Longer paths should come after shorter ones
-GLOBAL_LIST_INIT(fancy_type_replacements, list(
+GLOBAL_LIST_INIT(fancy_type_replacements, list( //: list(path = text)
 	/datum = "DATUM",
 	/area = "AREA",
 	/atom/movable = "MOVABLE",

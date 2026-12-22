@@ -28,7 +28,7 @@ CAPABILITIES(/obj/item/lipstick/random)
 	rolls(nameof(name), PROC_REF(name_for_colour), from = list(nameof(colour)))
 
 /// Rolled before init (rolls()), after the colour: named for it.
-/obj/item/lipstick/random/proc/name_for_colour(datum/roller/R)
+/obj/item/lipstick/random/proc/name_for_colour(datum/roller/R) as text
 	return "[colour] lipstick"
 
 
@@ -42,28 +42,28 @@ CAPABILITIES(/obj/item/lipstick)
 		needs(req_adjacent(), req_is(nameof(open), TRUE, because = MSG(lipstick/closed)), req(PROC_REF(clean_lips))),
 		then(PROC_REF(application_started), early = TRUE), wait(PROC_REF(application_delay)), then(PROC_REF(lipstick_applied)))
 
-/obj/item/lipstick/proc/twisted(datum/act/op/A)
+/obj/item/lipstick/proc/twisted(datum/act/op/A) as num
 	to_chat(A.actor, span_notice("You twist \the [src] [open ? "closed" : "open"]."))
 	set_open(!open)
 	set_icon_state(open ? "[initial(icon_state)]_[colour]" : initial(icon_state))
 	return OP_OK
 
-/obj/item/lipstick/proc/clean_lips(datum/act/op/A)
+/obj/item/lipstick/proc/clean_lips(datum/act/op/A) as text
 	if(!ishuman(A.target))
 		return span_notice(ishuman(A.target) ? "You need to wipe off the old lipstick first!" : "Where are the lips on that?")
 	var/mob/living/carbon/human/H = A.target
 	return (!H.looks.lip_style) ? null : span_notice(ishuman(A.target) ? "You need to wipe off the old lipstick first!" : "Where are the lips on that?")
 
-/obj/item/lipstick/proc/application_delay(datum/act/op/A)
+/obj/item/lipstick/proc/application_delay(datum/act/op/A) as num
 	return A.target == A.actor ? 0 : 2 SECONDS
 
-/obj/item/lipstick/proc/application_started(datum/act/op/A)
+/obj/item/lipstick/proc/application_started(datum/act/op/A) as num
 	if(A.target != A.actor)
 		act_message(A.actor, src, MSG_SELF(span_notice("You begin to apply %T%.")), \
 			MSG_OTHERS(span_warning("%U% begins to do [A.target]'s lips with %T%.")))
 	return OP_OK
 
-/obj/item/lipstick/proc/lipstick_applied(datum/act/op/A)
+/obj/item/lipstick/proc/lipstick_applied(datum/act/op/A) as num
 	var/mob/living/carbon/human/H = A.target
 	if(H == A.actor)
 		act_message(A.actor, src, MSG_SELF(span_notice("You take a moment to apply %T%. Perfect!")), \
@@ -87,7 +87,7 @@ CAPABILITIES(/obj/item/haircomb)
 	configure(item_worn(slots = SLOT_EARS))
 	op("comb", in_hand(), label("Comb hair"), then(PROC_REF(hair_combed)))
 
-/obj/item/haircomb/proc/hair_combed(datum/act/op/A)
+/obj/item/haircomb/proc/hair_combed(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/text = "person"
 	if(ishuman(user))
@@ -119,7 +119,7 @@ CAPABILITIES(/obj/item/makeover)
 	owns_one(nameof(M), starts = /datum/tgui_module/appearance_changer/mirror/coskit)
 	op("makeover", in_hand(), label("Adjust appearance"), needs(req_actor_kind(/mob/living/carbon/human)), then(PROC_REF(appearance_adjusted)))
 
-/obj/item/makeover/proc/appearance_adjusted(datum/act/op/A)
+/obj/item/makeover/proc/appearance_adjusted(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(ishuman(user))
 		to_chat(user, span_notice("You flip open \the [src] and begin to adjust your appearance."))

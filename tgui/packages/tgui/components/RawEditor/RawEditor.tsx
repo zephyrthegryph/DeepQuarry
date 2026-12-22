@@ -35,6 +35,10 @@ export function RawEditor(props: {
   disabled?: boolean;
   placeholder?: string;
   maxLength?: number;
+  /** Draw the Edit / Rendered / Split tabs (default true); a caller that has its own view switch turns them off. */
+  tabs?: boolean;
+  /** Enter with no selection: the new text (a list continued), or null to leave the key to the browser. */
+  onEnter?: (s: Sel) => Sel | null;
 }) {
   const { value, tools, disabled } = props;
   const area = useRef<HTMLTextAreaElement>(null);
@@ -68,6 +72,14 @@ export function RawEditor(props: {
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+      const r = props.onEnter?.(sel());
+      if (r) {
+        e.preventDefault();
+        apply(r);
+      }
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey) return;
     const key = e.key.toLowerCase();
     for (const t of tools) {
@@ -81,22 +93,24 @@ export function RawEditor(props: {
 
   return (
     <div className="RawEditor">
-      <div className="RawEditor__tabs">
-        {VIEWS.map(([id, name]) => (
-          <button
-            type="button"
-            key={id}
-            className={
-              view === id
-                ? 'RawEditor__tab RawEditor__tab--selected'
-                : 'RawEditor__tab'
-            }
-            onClick={() => setView(id)}
-          >
-            {name}
-          </button>
-        ))}
-      </div>
+      {props.tabs !== false && (
+        <div className="RawEditor__tabs">
+          {VIEWS.map(([id, name]) => (
+            <button
+              type="button"
+              key={id}
+              className={
+                view === id
+                  ? 'RawEditor__tab RawEditor__tab--selected'
+                  : 'RawEditor__tab'
+              }
+              onClick={() => setView(id)}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
       {view !== 'rendered' && (
         <div className="RawEditor__bar">
           {tools.map((t, i) =>

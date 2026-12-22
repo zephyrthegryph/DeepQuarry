@@ -1,17 +1,17 @@
 /// Observe the actual actor/stance reaching the ring, then execute its real zap.
 /obj/item/clothing/gloves/ring/buzzer/interim_touch_probe
-	var/zap_actor_ref
-	var/zap_stance
+	var/zap_actor_ref //: text|null
+	var/zap_stance //: text|null
 	var/zap_count = 0
-	var/touch_actor_ref
-	var/touch_proximity
+	var/touch_actor_ref //: text|null
+	var/touch_proximity //: num|null
 
-/obj/item/clothing/gloves/ring/buzzer/interim_touch_probe/Touch(atom/A, proximity, stance = I_HURT, mob/user)
+/obj/item/clothing/gloves/ring/buzzer/interim_touch_probe/Touch(atom/A, proximity as num, stance = I_HURT as text, mob/user)
 	touch_actor_ref = user ? REF(user) : null
 	touch_proximity = proximity
 	return ..()
 
-/obj/item/clothing/gloves/ring/buzzer/interim_touch_probe/zap(mob/living/carbon/human/user, atom/movable/target, proximity, stance = I_HURT)
+/obj/item/clothing/gloves/ring/buzzer/interim_touch_probe/zap(mob/living/carbon/human/user, atom/movable/target, proximity as num, stance = I_HURT as text)
 	zap_actor_ref = REF(user)
 	zap_stance = stance
 	zap_count++

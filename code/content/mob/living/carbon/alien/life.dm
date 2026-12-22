@@ -5,7 +5,7 @@
 	return ..()
 
 /// Growth, blindness reset and icons after the living core (the old alien Life() tail).
-/mob/living/carbon/alien/proc/life_alien_growth(datum/seq_frame/life/F)
+/mob/living/carbon/alien/proc/life_alien_growth(datum/seq_frame/life/F) as null
 	if (src.stat != DEAD) //still breathing
 		// GROW!
 		src.update_progression()
@@ -131,5 +131,5 @@
 	else
 		src.clear_alert("alien_fire")
 
-/mob/living/carbon/alien/on_fire_stack(seconds_per_tick, datum/status_effect/fire_handler/fire_stacks/fire_handler)
+/mob/living/carbon/alien/on_fire_stack(seconds_per_tick as num, datum/status_effect/fire_handler/fire_stacks/fire_handler)
 	adjust_bodytemperature(BODYTEMP_HEATING_MAX)

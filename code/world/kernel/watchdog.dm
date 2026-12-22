@@ -11,7 +11,7 @@
 	var/datum/kernel_watchdog/watchdog
 
 /// Starts a watchdog; one that is already running is stopped first (there can be only one).
-/datum/controller/kernel/proc/start_watchdog()
+/datum/controller/kernel/proc/start_watchdog() as null
 	if(watchdog)
 		watchdog.running = FALSE
 	watchdog = new /datum/kernel_watchdog
@@ -40,7 +40,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_watchdog)
 	begin()
 
 /// Watches the kernel until the loop ends, then (if the kernel stopped answering) tries to bring it back up.
-/datum/kernel_watchdog/proc/begin()
+/datum/kernel_watchdog/proc/begin() as null
 	set waitfor = FALSE // ALLOW(scheduler): kernel code (the watchdog loop)
 	Loop()
 	if (defcon == 0) //The kernel is not responding and the watchdog just exited its loop
@@ -58,7 +58,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_watchdog)
 			sleep(initial(processing_interval)) //Wait a bit until the next try
 	set_running(FALSE) // nothing holds it any more: the kernel starts a new one when it next looks
 
-/datum/kernel_watchdog/proc/Loop()
+/datum/kernel_watchdog/proc/Loop() as null
 	while(running)
 		// ALLOW(sys_world_time_write): the watchdog's own heartbeat, read by the kernel loop, not an entity expiry
 		lasttick = world.time
@@ -124,7 +124,7 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_watchdog)
 
 //Emergency loop used when the kernel could not be restarted while Defcon == 0
 //Loop is driven externally so runtimes only cancel the current recovery attempt
-/datum/kernel_watchdog/proc/emergency_loop()
+/datum/kernel_watchdog/proc/emergency_loop() as num
 	//The code in this proc should be kept as simple as possible, anything complicated like to_chat might rely on the kernel and runtime
 	//The goal should always be to get the kernel loop running again before anything else
 	. = -1
@@ -143,9 +143,9 @@ LIFECYCLE_KEEP_UNLESS_FORCED(/datum/kernel_watchdog)
 		log_game("Watchdog: The watchdog in emergency state and was unable to restart the kernel while in defcon state [defcon_pretty()].")
 		message_admins(span_boldannounce("The watchdog in emergency state and the kernel down, trying to restart it while in defcon level [defcon_pretty()] failed."))
 
-/datum/kernel_watchdog/proc/defcon_pretty()
+/datum/kernel_watchdog/proc/defcon_pretty() as num
 	return defcon
 
-/datum/kernel_watchdog/proc/stat_entry(msg)
+/datum/kernel_watchdog/proc/stat_entry(msg as text) as text
 	msg = "Defcon: [defcon_pretty()] (Interval: [processing_interval] | Kernel tick: [kernel_tick_seen])"
 	return msg

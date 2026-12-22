@@ -30,10 +30,10 @@
 	impact_type = /obj/effect/projectile/impact/lightning
 
 	var/bounces = 3 as num				//How many times it 'chains'.  Note that the first hit is not counted as it counts /bounces/.
-	var/list/hit_mobs 	//Mobs which were already hit.
+	var/list/hit_mobs /* Mobs which were already hit. */ //: list(/mob/living)
 	var/power = 35 as num				//How hard it will hit for with electrocute_act(), decreases with each bounce.
 
-/obj/item/projectile/beam/chain_lightning/attack_mob(mob/living/target_mob, distance, miss_modifier=0)
+/obj/item/projectile/beam/chain_lightning/attack_mob(mob/living/target_mob, distance as num, miss_modifier=0 as num)
 	//First we shock the guy we just hit.
 	if(ishuman(target_mob))
 		var/mob/living/carbon/human/H = target_mob
@@ -46,10 +46,10 @@
 	power = power * 0.80
 	if(bounces)
 		//All possible targets.
-		var/list/potential_targets = view(target_mob, 3)
+		var/list/potential_targets /*: list(/atom) */ = exterior_seen(target_mob, 3)
 
 		//Filtered targets, so we don't hit the same person twice.
-		var/list/filtered_targets = list()
+		var/list/filtered_targets /*: list(/mob/living) */ = list()
 		for(var/mob/living/L in potential_targets)
 			if(L in hit_mobs)
 				continue

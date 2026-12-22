@@ -9,7 +9,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage)
 
 
 /// Old attack_hand: the pockets get the touch first.
-/obj/item/clothing/suit/storage/proc/suit_pockets_hand(datum/act/op/A)
+/obj/item/clothing/suit/storage/proc/suit_pockets_hand(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if (pockets.handle_attack_hand(user))
 		return OP_DECLINE
@@ -20,7 +20,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage)
 		return ..(A)
 
 /// Old attackby: the clothing's own item use (the old ..()), then the pockets.
-/obj/item/clothing/suit/storage/proc/suit_pockets_item(datum/act/op/A)
+/obj/item/clothing/suit/storage/proc/suit_pockets_item(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	clothing_accessory_item(A)
@@ -37,7 +37,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/toggle)
 	op("toggle_toggle_verb", inputs(hand(), menu(button = "Toggle Coat Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Coat Buttons"), when(carried()), then(PROC_REF(toggle_toggle_verb)))
 
 /// Old verb "Toggle Coat Buttons".
-/obj/item/clothing/suit/storage/toggle/proc/toggle_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/toggle/proc/toggle_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return 0
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/hooded/toggle)
 	op("hooded_toggle_toggle_verb", inputs(hand(), menu(button = "Toggle Coat Buttons")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Toggle Coat Buttons"), when(carried()), then(PROC_REF(hooded_toggle_toggle_verb)))
 
 /// Old verb "Toggle Coat Buttons".
-/obj/item/clothing/suit/storage/hooded/toggle/proc/hooded_toggle_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/hooded/toggle/proc/hooded_toggle_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return 0
@@ -103,7 +103,7 @@ CAPABILITIES(/obj/item/clothing/suit/storage/vest)
 	op("vest_toggle_verb", inputs(hand(), menu(button = "Adjust Badge")), answers(INTENT_TOGGLE), priority(OP_PRIORITY_DEFAULT - 4), label("Adjust Badge"), when(carried()), then(PROC_REF(vest_toggle_verb)))
 
 /// Old verb "Adjust Badge".
-/obj/item/clothing/suit/storage/vest/proc/vest_toggle_verb(datum/act/op/A)
+/obj/item/clothing/suit/storage/vest/proc/vest_toggle_verb(datum/act/op/A) as num
 	var/mob/user = A.actor
 	if(!user.canmove || user.stat || user.restrained())
 		return 0

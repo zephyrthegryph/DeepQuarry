@@ -14,20 +14,20 @@
 
 /datum/say_list
 	// ALLOW(instance_list): d: every say list defines its lines
-	var/list/speak = list()				// Things the mob might say if it talks while idle.
-	var/list/emote_hear		// Hearable emotes it might perform
-	var/list/emote_see			// Unlike speak_emote, the list of things in this variable only show by themselves with no spoken text. IE: Ian barks, Ian yaps
+	var/list/speak = list() /* Things the mob might say if it talks while idle. */ //: list(null|text)
+	var/list/emote_hear /* Hearable emotes it might perform */ //: list(text)
+	var/list/emote_see /* Unlike speak_emote, the list of things in this variable only show by themselves with no spoken text. IE: Ian barks, Ian yaps */ //: list(text)
 
-	var/list/say_understood	// When accepting an order.
-	var/list/say_cannot		// When they cannot comply.
-	var/list/say_maybe_target	// When they briefly see something.
-	var/list/say_got_target	// When a target is first assigned.
-	var/list/say_threaten		// When threatening someone.
-	var/list/say_stand_down	// When the threatened thing goes away.
-	var/list/say_escalate		// When the threatened thing doesn't go away.
+	var/list/say_understood /* When accepting an order. */ //: list(text)
+	var/list/say_cannot /* When they cannot comply. */ //: list(text)
+	var/list/say_maybe_target /* When they briefly see something. */ //: list(text)
+	var/list/say_got_target /* When a target is first assigned. */ //: list(text)
+	var/list/say_threaten /* When threatening someone. */ //: list(text)
+	var/list/say_stand_down /* When the threatened thing goes away. */ //: list(text)
+	var/list/say_escalate /* When the threatened thing doesn't go away. */ //: list(text)
 
-	var/threaten_sound = null			// Sound file played when the mob's AI calls threaten_target() for the first time.
-	var/stand_down_sound = null			// Sound file played when the mob's AI loses sight of the threatened target.
+	var/threaten_sound = null			/* Sound file played when the mob's AI calls threaten_target() for the first time. */ //: /sound|null
+	var/stand_down_sound = null			/* Sound file played when the mob's AI loses sight of the threatened target. */ //: /sound|null
 
 
 

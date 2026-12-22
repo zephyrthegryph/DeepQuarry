@@ -8,7 +8,7 @@
 	var/patienthealth = 0
 	var/list/patientdiagnosis
 	var/patientstatus = 0
-	var/list/bloodData = list()
+	var/list/bloodData /*: list(text = null|num) */ = list()
 	var/inner_bleeding = FALSE
 	var/organ_damage = FALSE
 
@@ -55,7 +55,7 @@
 		)
 	return data
 
-/obj/item/medigun_backpack/proc/get_examine_data()
+/obj/item/medigun_backpack/proc/get_examine_data() as /list /*returns: list(text = json)*/
 	var/obj/item/bork_medigun/medigun = get_medigun()
 
 	return list(
@@ -66,25 +66,25 @@
 		"sbin" = sbin ? list("name" = sbin.name, "chemcap" = chemcap, "tankmax" = tankmax, "rating" = sbin.get_rating()) : null
 	)
 
-/obj/item/medigun_backpack/proc/ui_act_celleject(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_celleject(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	cell_eject(user)
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_cancel_healing(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_cancel_healing(datum/act/op/A) as num
 	. = TRUE
 	var/obj/item/bork_medigun/medigun = get_medigun()
 	if(medigun?.busy)
 		medigun.busy = MEDIGUN_CANCELLED
 		return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_toggle_maintenance(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_toggle_maintenance(datum/act/op/A) as num
 	. = TRUE
 	set_maintenance(!maintenance)
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_rem_smodule(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_rem_smodule(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!smodule || !maintenance)
@@ -94,7 +94,7 @@
 	rel_take(src, nameof(/obj/item/medigun_backpack::smodule))
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_rem_mani(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_rem_mani(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!smanipulator || !maintenance)
@@ -105,7 +105,7 @@
 	set_smaniptier(0)
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_rem_laser(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_rem_laser(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!slaser || !maintenance)
@@ -115,7 +115,7 @@
 	rel_take(src, nameof(/obj/item/medigun_backpack::slaser))
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_rem_cap(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_rem_cap(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!scapacitor || !maintenance)
@@ -125,7 +125,7 @@
 	rel_take(src, nameof(/obj/item/medigun_backpack::scapacitor))
 	return TRUE
 
-/obj/item/medigun_backpack/proc/ui_act_rem_bin(datum/act/op/A)
+/obj/item/medigun_backpack/proc/ui_act_rem_bin(datum/act/op/A) as num
 	var/mob/user = A.actor
 	. = TRUE
 	if(!sbin || !maintenance)
@@ -143,7 +143,7 @@
 		return
 	tgui_interact(user)
 
-/obj/item/medigun_backpack/proc/cell_eject(mob/user)
+/obj/item/medigun_backpack/proc/cell_eject(mob/user) as num
 	if(!ccell)
 		return FALSE
 	set_charging(FALSE)

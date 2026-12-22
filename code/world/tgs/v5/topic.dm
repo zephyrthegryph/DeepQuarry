@@ -1,10 +1,10 @@
-/datum/tgs_api/v5/proc/TopicResponse(error_message = null)
-	var/list/response = list()
+/datum/tgs_api/v5/proc/TopicResponse(error_message = null as text) as /list /*returns: list(text = text)*/
+	var/list/response /*: list(text = text) */ = list()
 	if(error_message)
 		response[DMAPI5_RESPONSE_ERROR_MESSAGE] = error_message
 	return response
 
-/datum/tgs_api/v5/proc/ProcessTopicJson(json, check_access_identifier)
+/datum/tgs_api/v5/proc/ProcessTopicJson(json as text, check_access_identifier as num) as text
 	TGS_DEBUG_LOG("ProcessTopicJson(..., [check_access_identifier])")
 	var/list/result = ProcessRawTopic(json, check_access_identifier)
 	if(!result)
@@ -25,7 +25,7 @@
 
 	return response_json
 
-/datum/tgs_api/v5/proc/ProcessRawTopic(json, check_access_identifier)
+/datum/tgs_api/v5/proc/ProcessRawTopic(json as text, check_access_identifier as num) as /list /*returns: list(text = json)*/
 	TGS_DEBUG_LOG("ProcessRawTopic(..., [check_access_identifier])")
 	var/list/topic_parameters = json_decode(json)
 	if(!topic_parameters)
@@ -44,10 +44,10 @@
 
 	return ProcessTopicCommand(command, topic_parameters)
 
-/datum/tgs_api/v5/proc/ResponseTopicChunkCacheKey(payload_id) as text
+/datum/tgs_api/v5/proc/ResponseTopicChunkCacheKey(payload_id as num) as text
 	return "response[payload_id]"
 
-/datum/tgs_api/v5/proc/ProcessTopicCommand(command, list/topic_parameters)
+/datum/tgs_api/v5/proc/ProcessTopicCommand(command as num, list/topic_parameters) as /list /*returns: list(text = json)*/
 	TGS_DEBUG_LOG("ProcessTopicCommand([command], ...)")
 	switch(command)
 
@@ -149,7 +149,7 @@
 		if(DMAPI5_TOPIC_COMMAND_HEALTHCHECK)
 			if(event_handler && event_handler.receive_health_checks)
 				event_handler.HandleEvent(TGS_EVENT_HEALTH_CHECK)
-			var/list/health_check_response = TopicResponse()
+			var/list/health_check_response /*: list(text = num|text) */ = TopicResponse()
 			health_check_response[DMAPI5_TOPIC_RESPONSE_CLIENT_COUNT] = TGS_CLIENT_COUNT
 			return health_check_response;
 
@@ -229,7 +229,7 @@
 
 			payloads[sequence_id + 1] = payload
 
-			var/list/missing_sequence_ids = list()
+			var/list/missing_sequence_ids /*: list(num) */ = list()
 			for(var/i in 1 to total_chunks)
 				if(!payloads[i])
 					missing_sequence_ids += i - 1
@@ -293,6 +293,6 @@
 
 	return TopicResponse("Unknown command: [command]")
 
-/datum/tgs_api/v5/proc/WorldBroadcast(message)
+/datum/tgs_api/v5/proc/WorldBroadcast(message) as null
 	set waitfor = FALSE
 	TGS_WORLD_ANNOUNCE(message)

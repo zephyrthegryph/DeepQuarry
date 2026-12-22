@@ -1,4 +1,4 @@
-GLOBAL_LIST_INIT(scarySounds, list(
+GLOBAL_LIST_INIT(scarySounds, list( //: list(/file)
 	'sound/weapons/thudswoosh.ogg',
 	'sound/weapons/taser.ogg',
 	'sound/weapons/armbomb.ogg',

@@ -40,12 +40,12 @@ CAPABILITIES(/obj/machinery/pda_multicaster/prebuilt)
 	..()
 	look.state("[initial(icon_state)][on ? "" : "_off"]")
 
-/obj/machinery/pda_multicaster/proc/interaction_toggle(datum/act/op/A)
+/obj/machinery/pda_multicaster/proc/interaction_toggle(datum/act/op/A) as num
 	var/mob/user = A.actor
 	toggle_power(user)
 	return TRUE
 
-/obj/machinery/pda_multicaster/proc/toggle_power(mob/user)
+/obj/machinery/pda_multicaster/proc/toggle_power(mob/user) as null
 	toggle = !toggle
 	act_message(user, src, others = "%U% turns %T% [toggle ? "on" : "off"].")
 	update_power()
@@ -54,13 +54,13 @@ CAPABILITIES(/obj/machinery/pda_multicaster/prebuilt)
 		message_admins(msg)
 		log_game(msg)
 
-/obj/machinery/pda_multicaster/proc/update_PDAs(turn_off)
+/obj/machinery/pda_multicaster/proc/update_PDAs(turn_off as num) as null
 	for(var/obj/item/pda/pda in contents)
 		var/datum/data/pda/app/messenger/M = pda.find_program(/datum/data/pda/app/messenger/multicast)
 		if(M)
 			M.set_toff(turn_off)
 
-/obj/machinery/pda_multicaster/proc/update_power()
+/obj/machinery/pda_multicaster/proc/update_power() as null
 	if(toggle)
 		if(!operable())
 			set_on(0)
@@ -84,7 +84,7 @@ CAPABILITIES(/obj/machinery/pda_multicaster/prebuilt)
 			soundloop.stop()
 		noisy = FALSE
 
-/obj/machinery/pda_multicaster/proc/work_step(datum/act/timer/A)
+/obj/machinery/pda_multicaster/proc/work_step(datum/act/timer/A) as num
 	update_power()
 	return PROCESS_KILL
 
@@ -93,7 +93,7 @@ CAPABILITIES(/obj/machinery/pda_multicaster/prebuilt)
 	update_power()
 
 /// A pulse took it down or its outage ended (emp_disable()): it reconciles.
-/obj/machinery/pda_multicaster/proc/emp_state_changed(datum/act/A)
+/obj/machinery/pda_multicaster/proc/emp_state_changed(datum/act/A) as null
 	update_power()
 
 /// Whether its work starts at initialization (started_work(starts =)).

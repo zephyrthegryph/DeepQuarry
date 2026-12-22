@@ -39,19 +39,19 @@
 STAT(/mob/living/carbon/human, body_clock_active, ANY)
 
 /// The body clock's entries, for the human's CAPABILITIES block: `active` is STAT_BODY_CLOCK_ACTIVE.
-/proc/body_clock(active)
+/proc/body_clock(active as num) as /datum/entry
 	return every(BODY_CLOCK_STEP, then(TYPE_PROC_REF(/mob/living/carbon/human, body_clock_step)), when = active)
 
-/mob/living/carbon/human/proc/body_clock_step(datum/act/timer/A)
+/mob/living/carbon/human/proc/body_clock_step(datum/act/timer/A) as null
 	body_clock_advance(body_clock_span(A.dt))
 
 /// The span a clock step integrates: the time since its last run, but never more than one step. A clock that was parked
 /// (nothing healing or bleeding) and starts again must not integrate the idle time it slept through.
-/proc/body_clock_span(dt)
+/proc/body_clock_span(dt as num) as num
 	return clamp(dt, 0, BODY_CLOCK_STEP)
 
 /// Advances the wounds and the blood by `dt` deciseconds of body time.
-/mob/living/carbon/human/proc/body_clock_advance(dt)
+/mob/living/carbon/human/proc/body_clock_advance(dt as num) as null
 	if(dt > 0 && is_alive())
 		var/cycles = dt / LIFE_CYCLE
 		wounds_advance(cycles)
@@ -59,12 +59,12 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	body_clock_refresh()
 
 /// Raises or drops the clock from the body's state. Called whenever a wound or the blood changes.
-/mob/living/carbon/human/proc/body_clock_refresh()
+/mob/living/carbon/human/proc/body_clock_refresh() as null
 	body_hold_flag(STAT_BODY_CLOCK_ACTIVE, body_clock_has_work())
 
 /// A reagent holder of this human changed (the vessel among them): the physiology reads the blood volume, and the clock
 /// refills it.
-/mob/living/carbon/human/on_reagent_change(changetype)
+/mob/living/carbon/human/on_reagent_change(changetype /*: num */)
 	. = ..()
 	var/capacity = blood_capacity()
 	if(vessel && capacity && should_have_organ(O_HEART))
@@ -72,7 +72,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	body_clock_refresh()
 
 /// The body holds (or releases) a boolean stat on its human: it is the one source of the body's activity flags.
-/mob/living/carbon/human/proc/body_hold_flag(stat, on)
+/mob/living/carbon/human/proc/body_hold_flag(stat as num, on as num) as null
 	if(!body)
 		return
 	if(on)
@@ -93,11 +93,11 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 
 // --- Wounds -------------------------------------------------------------------------------
 
-/mob/living/carbon/human/proc/wounds_advance(cycles)
+/mob/living/carbon/human/proc/wounds_advance(cycles as num) as null
 	var/can_bleed = should_have_organ(O_HEART) && !(species.flags & NO_BLOOD)
 	var/moving = !lying && !buckled_to() && ELAPSED(src, l_move_time, CLOCK_WORLD) < BODY_MOVING_WINDOW
 	for(var/obj/item/organ/external/E as anything in organs)
-		var/list/wounds = E.get_wounds()
+		var/list/wounds /*: list(/datum/affliction/wound) */ = E.get_wounds()
 		if(!length(wounds))
 			continue
 		if(E.wounds_heal())
@@ -119,26 +119,26 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 		E.update_damage_state()
 
 /// TRUE when wounds on this limb close on their own: not on a prosthesis or an undead limb.
-/obj/item/organ/external/proc/wounds_heal()
+/obj/item/organ/external/proc/wounds_heal() as num
 	return !is_robotic() && !(data.get_species_flags() & UNDEAD)
 
 /// When a healed wound may fade, in world time: at once on a prosthesis (a repaired dent is gone), ten minutes after it
 /// was made on flesh.
-/datum/affliction/wound/proc/wound_fade_due()
+/datum/affliction/wound/proc/wound_fade_due() as num
 	var/obj/item/organ/external/E = location
 	if(istype(E) && !E.wounds_heal())
 		return 0
 	return created + WOUND_FADE_DELAY
 
 /// The wound healed to nothing on a living body: arm its fade.
-/datum/affliction/wound/proc/schedule_fade()
-	var/mob/living/carbon/human/H = owner
-	if(!istype(H))
+/datum/affliction/wound/proc/schedule_fade() as null
+	if(!istype(owner, /mob/living/carbon/human))
 		return
+	var/mob/living/carbon/human/H = owner
 	after(H, max(0, wound_fade_due() - scheduler_time_of(H)), TYPE_PROC_REF(/mob/living/carbon/human, fade_wound), clock = CLOCK_WORLD, with = list(src))
 
 /// A healed wound's fade is due: it leaves the limb unless it reopened.
-/mob/living/carbon/human/proc/fade_wound(datum/affliction/wound/W)
+/mob/living/carbon/human/proc/fade_wound(datum/affliction/wound/W) as null
 	if(QDELETED(W) || W.damage > 0 || W.owner != src)
 		return
 	if(scheduler_time_of(src) < W.wound_fade_due())
@@ -153,7 +153,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 
 // --- Blood --------------------------------------------------------------------------------
 
-/mob/living/carbon/human/proc/blood_advance(cycles)
+/mob/living/carbon/human/proc/blood_advance(cycles as num) as null
 	if(!vessel || !should_have_organ(O_HEART))
 		return
 	if(body_temperature() < BODY_CLOCK_CRYO_TEMPERATURE) // cryo: blood neither moves nor refills
@@ -190,7 +190,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	bleed(cycles)
 
 /// The vessel's blood that is this body's own (a transfusion's donor blood is not regenerated).
-/mob/living/carbon/human/proc/own_blood()
+/mob/living/carbon/human/proc/own_blood() as /datum/reagent/blood
 	var/datum/reagent/blood/B = locate_in_list(vessel.reagent_list, /datum/reagent/blood)
 	if(B && B.data["donor"] != src)
 		for(var/datum/reagent/blood/D in vessel.reagent_list)
@@ -199,7 +199,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	return B
 
 /// Loses the blood `cycles` Life cycles of bleeding cost: external bleeding drips, arterial tears bleed inside and grow.
-/mob/living/carbon/human/proc/bleed(cycles)
+/mob/living/carbon/human/proc/bleed(cycles as num) as null
 	var/external = 0
 	for(var/obj/item/organ/external/E as anything in organs)
 		if(E.is_robotic() || E.flow_occluded())
@@ -213,7 +213,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	drip(external * cycles)
 
 /// Blood per Life cycle this limb loses outside: its bleeding wounds and an open, unclamped surgical site, as this body's share (blood_share()).
-/mob/living/carbon/human/proc/external_bleed_rate(obj/item/organ/external/E)
+/mob/living/carbon/human/proc/external_bleed_rate(obj/item/organ/external/E) as num
 	if(E.is_robotic() || E.flow_occluded())
 		return 0
 	. = 0
@@ -249,7 +249,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 	. = blood_share(.)
 
 /// Blood per Life cycle an arterial tear bleeds inside, as this body's share (blood_share()).
-/mob/living/carbon/human/proc/internal_bleed_rate(datum/affliction/wound/internal_bleeding/W, applied_pressure = FALSE as num)
+/mob/living/carbon/human/proc/internal_bleed_rate(datum/affliction/wound/internal_bleeding/W, applied_pressure = FALSE as num) as num
 	var/temp_bld = blood_loss_divisor() + 10 // slower than an open wound
 	if(src.stabilization || W.strongly_clotted())
 		temp_bld = max(temp_bld + 30, 1) // stabilisers are great on internal wounds
@@ -271,7 +271,7 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 				. += internal_bleed_rate(W, E.applied_pressure)
 
 /// The divisor of every bleed: lower bleeds more. INFINITY when the body does not bleed (STAT_BLEEDING 0).
-/mob/living/carbon/human/proc/blood_loss_divisor()
+/mob/living/carbon/human/proc/blood_loss_divisor() as num
 	var/bleeding = src.bleeding
 	if(bleeding <= 0)
 		return INFINITY
@@ -288,14 +288,14 @@ STAT(/mob/living/carbon/human, body_clock_active, ANY)
 STAT(/mob/living/carbon/human, organs_active, ANY)
 
 /// The organ clock's entries, for the human's CAPABILITIES block: `active` is STAT_ORGANS_ACTIVE.
-/proc/organ_clock(active)
+/proc/organ_clock(active as num) as /datum/entry
 	return every(LIFE_CYCLE, then(TYPE_PROC_REF(/mob/living/carbon/human, organs_step)), when = active)
 
-/mob/living/carbon/human/proc/organs_step(datum/act/timer/A)
+/mob/living/carbon/human/proc/organs_step(datum/act/timer/A) as null
 	organs_advance(body_clock_span(A.dt) / LIFE_CYCLE)
 
 /// Runs every organ's work for `cycles` Life cycles of body time (also a CPR cycle's extra circulation).
-/mob/living/carbon/human/proc/organs_advance(cycles)
+/mob/living/carbon/human/proc/organs_advance(cycles as num) as null
 	if(cycles > 0 && is_alive())
 		for(var/obj/item/organ/I as anything in internal_organ_list())
 			I.organ_tick(cycles)
@@ -304,7 +304,7 @@ STAT(/mob/living/carbon/human, organs_active, ANY)
 				E.organ_tick(cycles)
 	organs_refresh()
 
-/mob/living/carbon/human/proc/organs_refresh()
+/mob/living/carbon/human/proc/organs_refresh() as null
 	if(QDELETED(src))
 		return
 	body_hold_flag(STAT_ORGANS_ACTIVE, is_alive() && organs_have_work())

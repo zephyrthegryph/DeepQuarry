@@ -51,11 +51,11 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag/robobag)
 	op("remove_tag", hand(), gesture(GESTURE_ALT), label("Remove tag"), when(req(PROC_REF(has_tag))), then(PROC_REF(tag_removed)))
 
 /// There is a tag on the bag.
-/obj/structure/closet/body_bag/cryobag/robobag/proc/has_tag(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/robobag/proc/has_tag(datum/act/op/A) /*returns: path*/
 	return (!!corptag) ? null : /datum/msg/req_failed
 
 /// The tag comes off onto the floor at the one taking it.
-/obj/structure/closet/body_bag/cryobag/robobag/proc/tag_removed(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/robobag/proc/tag_removed(datum/act/op/A) as num
 	var/obj/item/clothing/accessory/badge/old_tag = corptag
 	old_tag.forceMove(get_turf(A.actor))
 	to_chat(A.actor, span_notice("You remove \the [old_tag] from \the [src]."))
@@ -66,7 +66,7 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag/robobag)
 // The tag is kept in nullspace, not in contents: owned, so phase 4 deletes it
 // unless on_destroy has already dropped it on the bag's turf.
 
-/obj/structure/closet/body_bag/cryobag/robobag/on_destroy(force)
+/obj/structure/closet/body_bag/cryobag/robobag/on_destroy(force as num)
 	var/turf/T = get_turf(src)
 	if(corptag && T)
 		corptag.forceMove(T)
@@ -84,14 +84,14 @@ CAPABILITIES(/obj/structure/closet/body_bag/cryobag/robobag)
 				H.apply_body_effect(/datum/body_effect/fbp_debug/robobag)
 
 /// A cyborg analyzer reads every one inside, through the skin.
-/obj/structure/closet/body_bag/cryobag/robobag/proc/robot_analyser_used(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/robobag/proc/robot_analyser_used(datum/act/op/A) as num
 	var/obj/item/robotanalyzer/analyzer = A.held
 	for(var/mob/living/L in contents)
 		analyzer.attack(L, A.actor)
 	return OP_OK
 
 /// A badge is attached as the bag's tag; the tag it had falls to the floor.
-/obj/structure/closet/body_bag/cryobag/robobag/proc/tag_swapped(datum/act/op/A)
+/obj/structure/closet/body_bag/cryobag/robobag/proc/tag_swapped(datum/act/op/A) as num
 	var/mob/user = A.actor
 	var/obj/item/W = A.held
 	if(!user.unEquip(W))

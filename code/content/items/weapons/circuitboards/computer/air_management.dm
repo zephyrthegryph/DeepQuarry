@@ -25,6 +25,6 @@
 	if (..(C))
 		C.frequency = frequency
 
-/obj/item/circuitboard/air_management/atom_deconstruct(disassembled = TRUE, obj/machinery/computer/general_air_control/C)
+/obj/item/circuitboard/air_management/atom_deconstruct(disassembled = TRUE as num, obj/machinery/computer/general_air_control/C)
 	if (..(C))
 		frequency = C.frequency

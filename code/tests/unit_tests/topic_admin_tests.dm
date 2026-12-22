@@ -17,12 +17,12 @@
 /datum/unit_test/engine/topic_admin_asks
 
 /// Performs `key` on the fixture as a link click would: the href it arrived by carries a token (req_topic_token() refuses an op with no href).
-/datum/unit_test/engine/topic_admin_asks/proc/click(mob/actor, datum/admins/holder, key, authority = AUTH_ADMIN)
+/datum/unit_test/engine/topic_admin_asks/proc/click(mob/actor, datum/admins/holder, key as text, authority = AUTH_ADMIN as num) as /datum/op_result
 	var/list/arg_values = list()
 	arg_values[OP_TOPIC_HREF] = list("admin_token" = "test")
 	return op_perform_by_key(actor, holder, null, key, ORIGIN_UI, authority, FALSE, arg_values)
 
-/datum/unit_test/engine/topic_admin_asks/run_engine(list/made)
+/datum/unit_test/engine/topic_admin_asks/run_engine(list/made /*: list(/datum) */)
 	test_prompts_reset()
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, run_loc_floor_bottom_left)
 	var/fixture_key = "topic_admin_asks"

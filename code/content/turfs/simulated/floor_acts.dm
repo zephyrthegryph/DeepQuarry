@@ -8,7 +8,7 @@
 /// Floors take blast on their own ladder so a heavy blast still breaches the
 /// deck: the epicentre opens it to the base turf outright, the rest is a
 /// blast packet on the tile's integrity.
-/turf/simulated/floor/receive_explosion(severity)
+/turf/simulated/floor/receive_explosion(severity as num)
 	if(resistance_flags & BOMB_PROOF)
 		return 0
 	if(react_to_entry(DAMAGE_ENTRY_EXPLOSION, severity)) // the ladder below is not a DAMAGE_ENTRY_EXPLOSION packet
@@ -38,7 +38,7 @@
 
 /// Rounds that stop on a floor and blobs spreading over it leave the deck
 /// alone, as before integrity: only blasts and flame wear a floor down.
-/turf/simulated/floor/projectile_damage(obj/item/projectile/P, def_zone)
+/turf/simulated/floor/projectile_damage(obj/item/projectile/P, def_zone as text)
 	return 0
 
 CAPABILITIES(/turf/simulated/floor)
@@ -66,13 +66,13 @@ CAPABILITIES(/turf/simulated/floor)
 	on_change(nameof(burnt), ANY, then(PROC_REF(edge_inputs_changed)))
 
 /// The tile breaks as its condition crosses the failure fraction.
-/turf/simulated/floor/on_update_integrity(old_value, new_value)
+/turf/simulated/floor/on_update_integrity(old_value as num, new_value as num)
 	. = ..()
 	var/failure_amount = atom_rules_of(src).integrity_failure * max_integrity
 	if(old_value > failure_amount && new_value <= failure_amount && new_value > 0)
 		break_tile()
 
-/turf/simulated/floor/atom_destruction(damage_flag)
+/turf/simulated/floor/atom_destruction(damage_flag as num|text)
 	. = ..()
 	if(is_plating())
 		if(prob(33))
@@ -89,21 +89,21 @@ CAPABILITIES(/turf/simulated/floor)
 	update_integrity(max_integrity * atom_rules_of(src).integrity_failure)
 
 /// Restore the tile's condition (new flooring, welded dents).
-/turf/simulated/floor/proc/restore_floor_integrity()
+/turf/simulated/floor/proc/restore_floor_integrity() as null
 	if(atom_rules_of(src).uses_integrity)
 		repair_damage(max_integrity)
 
 /// Flame contact on a simulated turf (the atom_fire_act notice): its declared heat damage (floor tiles
 /// scorch and lift, walls melt).
-/turf/simulated/proc/scorch_on_fire(datum/act/A)
+/turf/simulated/proc/scorch_on_fire(datum/act/A) as null
 	var/datum/notice/atom_fire_act/N = A
 	burn(N.exposed_temperature)
 
 /// Heat damage from flame contact at `exposed_temperature`; none by default.
-/turf/simulated/proc/burn(exposed_temperature)
+/turf/simulated/proc/burn(exposed_temperature as num) as null
 	return
 
-/turf/simulated/floor/burn(exposed_temperature)
+/turf/simulated/floor/burn(exposed_temperature as num)
 
 	var/temp_destroy = get_damage_temperature()
 	if(!burnt && prob(5))
@@ -116,5 +116,5 @@ CAPABILITIES(/turf/simulated/floor)
 	return
 
 //should be a little bit lower than the temperature required to destroy the material
-/turf/simulated/floor/proc/get_damage_temperature()
+/turf/simulated/floor/proc/get_damage_temperature() as num
 	return flooring ? flooring.damage_temperature : null

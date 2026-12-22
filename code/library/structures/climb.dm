@@ -35,7 +35,7 @@ MSG_DEF_SELF(climb/no_hands, "You need hands for this.")
 MSG_DEF_SELF(climb/blocked, "You can't climb there, the way is blocked.")
 MSG_DEF_SELF(climb/phased, "You can't climb while you are not solid.")
 
-CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay = 3.5 SECONDS, vaulting = FALSE, landing = null, delay_by = null, gate = null, climbed = null)
+CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay /*: num */ = 3.5 SECONDS, vaulting /*: num */ = FALSE, landing /*: text|null */ = null, delay_by /*: text|null */ = null, gate /*: text|null */ = null, climbed /*: text|null */ = null)
 
 /datum/capability/lib/climb
 	holder_hooks = HOLDER_HOOK_INIT | HOLDER_HOOK_DESTROY
@@ -58,17 +58,18 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	remove_trait(A.holder, TRAIT_CLIMBABLE, "capability_climb")
 
 /// The mob dragged is the actor itself.
-/datum/capability/lib/climb/proc/is_self_drag(datum/act/op/A)
+/datum/capability/lib/climb/proc/is_self_drag(datum/act/op/A) as num
 	return isliving(A.dragged) && A.dragged == A.actor && A.dragged != A.holder
 
 // ---- the rules ----
 
 /// Why `climber` can't climb `holder` now: text (what to tell the climber) or a message type, or null when it can. Reads only.
-/datum/capability/lib/climb/proc/climber_ready(datum/act/op/A)
+/datum/capability/lib/climb/proc/climber_ready(datum/act/op/A) /*returns: text|path*/
 	var/atom/movable/holder = A.holder
-	var/mob/living/climber = A.actor
-	if(!istype(climber))
+	var/mob/acting_mob = A.actor
+	if(!istype(acting_mob, /mob/living))
 		return /datum/msg/climb/cant_now
+	var/mob/living/climber = acting_mob
 	if(gate)
 		var/why = call_named(holder, gate, climber)
 		if(why)
@@ -78,7 +79,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return null
 
 /// Actor-kind refusal sits between the gate/solidity checks and the remaining physical checks.
-/datum/capability/lib/climb/proc/climb_path_ready(datum/act/op/A)
+/datum/capability/lib/climb/proc/climb_path_ready(datum/act/op/A) /*returns: text|path*/
 	var/atom/movable/holder = A.holder
 	var/mob/living/climber = A.actor
 	if(climber.restrained() || climber.buckled_to())
@@ -87,7 +88,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		return /datum/msg/climb/cant_now
 	if(!climber.Adjacent(holder))
 		return /datum/msg/climb/blocked
-	var/obj/occupied = can_climb_turf(holder)
+	var/occupied /*: num|text|/obj|/turf */ = can_climb_turf(holder)
 	if(occupied)
 		return "There's \a [occupied] in the way."
 	if(vaulting && get_turf(climber) == get_turf(holder))
@@ -97,7 +98,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return null
 
 /// The tile the climber would end on exists (a holder's landing proc or its own tile): the refusal read before the wait and again after it.
-/datum/capability/lib/climb/proc/has_landing(datum/act/op/A)
+/datum/capability/lib/climb/proc/has_landing(datum/act/op/A) /*returns: path*/
 	var/atom/movable/holder = A.holder
 	var/mob/living/climber = A.actor
 	if(!istype(holder) || !istype(climber) || landing_of(holder, climber))
@@ -105,14 +106,14 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return /datum/msg/climb/blocked
 
 /// A small mob climbs in 60% of the time.
-/datum/capability/lib/climb/proc/climb_time(datum/act/op/A)
+/datum/capability/lib/climb/proc/climb_time(datum/act/op/A) as num
 	var/base = delay_by ? call_named(A.holder, delay_by) : delay
 	return issmall(A.actor) ? base * 0.6 : base
 
 // ---- the climb ----
 
 /// Where the climber ends up: what the holder's landing says, else its tile, or (a vaulted railing climbed from its own tile) the tile it faces.
-/datum/capability/lib/climb/proc/landing_of(atom/movable/holder, mob/living/climber)
+/datum/capability/lib/climb/proc/landing_of(atom/movable/holder, mob/living/climber) as /turf
 	if(landing)
 		var/turf/chosen = call_named(holder, landing, climber)
 		if(chosen)
@@ -149,13 +150,13 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return OP_OK
 
 /// "You climb onto it" or "...over it", by where the climber ended up.
-/datum/capability/lib/climb/proc/done_message(datum/act/op/A)
+/datum/capability/lib/climb/proc/done_message(datum/act/op/A) /*returns: path*/
 	return get_turf(A.actor) == get_turf(A.holder) ? /datum/msg/climb/onto : /datum/msg/climb/over
 
 // ---- shaking climbers off ----
 
 /// The climb was broken. When it was the structure that moved (the wait's keep on its tile broke), the climber is shaken off as if it had been shaken.
-/datum/capability/lib/climb/proc/climb_interrupted(datum/act/op/A)
+/datum/capability/lib/climb/proc/climb_interrupted(datum/act/op/A) as null
 	var/datum/pending_op/P = A.pending
 	var/atom/movable/holder = A.holder
 	if(!P || !istype(holder) || QDELETED(holder) || !P.target_turf || get_turf(holder) == P.target_turf)
@@ -165,9 +166,9 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 		climb_topple(climber, holder)
 
 /// The mobs climbing `holder` now: the actors of its waiting climb ops.
-/proc/climbers_of(atom/movable/holder)
+/proc/climbers_of(atom/movable/holder) as /list /*returns: list(/mob)*/
 	READS_FROM() // who is climbing is the engine's record of waiting ops, never cached
-	var/list/found = list()
+	var/list/found /*: list(/mob) */ = list()
 	for(var/ref in GLOB.op_pending_all)
 		var/datum/pending_op/P = handle_get(GLOB.op_pending_all[ref])
 		if(!P || !P.active || QDELETED(P) || P.holder != holder || !istype(P.cap, /datum/capability/lib/climb))
@@ -178,8 +179,8 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 
 /// Shakes `holder`: whoever is climbing it falls off (knocked down, the climb ends, a quarter of the time they land hard). `shaker` is who shook it, or
 /// null (a crate opening, a solar panel breaking, the holder moving); someone shaking a structure nobody climbs, or one they climb themselves, shakes nothing.
-/proc/climb_shake_off(atom/movable/holder, mob/shaker)
-	var/list/climbers = climbers_of(holder)
+/proc/climb_shake_off(atom/movable/holder, mob/shaker) as null
+	var/list/climbers /*: list(/mob) */ = climbers_of(holder)
 	if(!length(climbers))
 		return
 	if(shaker)
@@ -195,7 +196,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 				P.cancel(null)
 
 /// `M` falls off `holder`: knocked down, and a quarter of the time they land hard. FALSE when they are left alone (not solid, already down, pulling it).
-/proc/climb_topple(mob/living/M, atom/movable/holder)
+/proc/climb_topple(mob/living/M, atom/movable/holder) as num
 	if(M.is_incorporeal())
 		return FALSE
 	if(M.lying) // no spamming this on people
@@ -209,7 +210,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return TRUE
 
 /// A climber who fell hard: simple mobs are hurt as a whole, a human on one limb.
-/proc/climb_tumble(mob/living/M)
+/proc/climb_tumble(mob/living/M) as null
 	var/damage = rand(10, 20)
 	var/mob/living/carbon/human/H = M
 	if(!istype(H))
@@ -227,7 +228,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 // ---- what stands on the tile ----
 
 /// Checks if something is blocking our climb destination, ignores climbable objects
-/proc/can_climb_turf(obj/climbed_thing)
+/proc/can_climb_turf(obj/climbed_thing) /*returns: num|text|/obj|/turf*/
 	READS_FROM() // what stands on a tile is asked when a choice is made, never cached
 	var/turf/T = get_turf(climbed_thing)
 	if(!T || !istype(T))
@@ -240,7 +241,7 @@ CAPABILITY_TYPE(climb, CAP_CLIMB, /datum/capability/lib/climb, key = NONE, delay
 	return 0
 
 /// Check if the destination turf for vaulting is blocked by something. Extremely similar to above.
-/proc/can_climb_neighbor_turf(obj/climbed_thing)
+/proc/can_climb_neighbor_turf(obj/climbed_thing) /*returns: num|/obj|/turf*/
 	var/turf/T = get_step(climbed_thing, climbed_thing.dir)
 	if(!T || !istype(T))
 		return 0

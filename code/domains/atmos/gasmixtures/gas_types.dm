@@ -1,4 +1,4 @@
-/proc/meta_gas_list()
+/proc/meta_gas_list() as /list /*returns: list(path /datum/gas = tuple(num, text, num|null, list(list(/obj/effect/overlay/gas))|null, num, text, num, text|null)|tuple(num, text, num|null, list(list(/obj/effect/overlay/gas))|null, num, text, num, text|null, list(text = num)|null))*/
 	. = subtypesof(/datum/gas)
 	for(var/gas_path in .)
 		var/list/gas_info = new(8)
@@ -17,10 +17,10 @@
 		gas_info[META_GAS_DESC] = initial(gas.desc)
 		.[gas_path] = gas_info
 
-/proc/generate_gas_overlays(old_offset, new_offset, datum/gas/gas_type)
+/proc/generate_gas_overlays(old_offset as num, new_offset, datum/gas/gas_type) as /list /*returns: list(list(/obj/effect/overlay/gas))*/
 	var/list/to_return = list()
 	for(var/i in old_offset to new_offset)
-		var/fill = list()
+		var/list/fill = list()
 		to_return += list(fill)
 		for(var/j in 1 to TOTAL_VISIBLE_STATES)
 			var/obj/effect/overlay/gas/gas = new (null, i)
@@ -31,13 +31,13 @@
 
 /// Gas key -> numeric Rust gas ID, for every /datum/gas: its type path, its path
 /// text and its short id ("o2"). Read through the GAS_IDX() macro.
-GLOBAL_LIST_INIT(gas_idx_by_key, build_gas_idx_lookup())
+GLOBAL_LIST_INIT(gas_idx_by_key, build_gas_idx_lookup()) //: list(text = null|num)
 /// Numeric gas ID + 1 -> /datum/gas type path. The name table for admin and UI.
-GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
+GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table()) //: list(path /datum/gas)
 
-/proc/build_gas_idx_lookup()
+/proc/build_gas_idx_lookup() as /list /*returns: list(text|path = num)*/
 	. = list()
-	for(var/datum/gas/gas_path as anything in subtypesof(/datum/gas))
+	for(var/datum/gas/gas_path /*: path /datum/gas */ as anything in subtypesof(/datum/gas))
 		var/idx = initial(gas_path.idx)
 		if(isnull(idx))
 			continue
@@ -46,21 +46,139 @@ GLOBAL_LIST_INIT(gas_path_by_idx, build_gas_path_table())
 		if(initial(gas_path.id))
 			.[initial(gas_path.id)] = idx
 
-/proc/build_gas_path_table()
+/proc/build_gas_path_table() /*returns: list(path /datum/gas)*/
 	. = new /list(GAS_ID_COUNT)
-	for(var/datum/gas/gas_path as anything in subtypesof(/datum/gas))
+	for(var/datum/gas/gas_path /*: path /datum/gas */ as anything in subtypesof(/datum/gas))
 		var/idx = initial(gas_path.idx)
 		if(!isnull(idx))
 			.[idx + 1] = gas_path
 
-/proc/gas_id2path(id)
-	var/list/meta_gas = GLOB.meta_gas_info
-	if(id in meta_gas)
-		return id
-	for(var/path in meta_gas)
-		if(meta_gas[path][META_GAS_ID] == id)
-			return path
-	return ""
+/// Runtime identities are text. Builtin keys remain type paths for old callers.
+/proc/gas_key_for_index(index as num) /*returns: text|path*/
+	if(!isnum(index) || index < 0 || index != round(index))
+		return null
+	if(index < GAS_ID_COUNT)
+		return GLOB.gas_path_by_idx[index + 1]
+	var/slot = index - GAS_ID_COUNT + 1
+	if(slot <= length(GLOB.gas_data.custom_keys))
+		return GLOB.gas_data.custom_keys[slot]
+	return null
+
+/proc/gas_id2path(id) /*returns: text|path*/
+	return gas_key_for_index(GAS_IDX(id)) || ""
+
+/// The stable string identity to serialize. Never persist the local numeric index.
+/proc/gas_uid(id /*: /datum/gas|num */) as text
+	return gas_substance(id)?[META_GAS_ID]
+
+/proc/gas_substance(id) as /list /*returns: tuple(num, text, num|null, list(list(/obj/effect/overlay/gas))|null, num, text, num, text|null)|tuple(num, text, num|null, list(list(/obj/effect/overlay/gas))|null, num, text, num, text|null, list(text = num)|null)*/
+	return GLOB.meta_gas_info[gas_id2path(id)]
+
+/// Append a species atomically after validating its canonical identity. Definitions
+/// are immutable for the lifetime of the world. Names must be safe for chat/UI.
+/proc/register_gas_substance(key as text, display_name as text, specific_heat as num, molar_mass as num, flags = 0 as num, visible_as /*: path */ = null, list/recipe /*: list(text = text) */ = null, luminosity = 0 as num) as num|text
+	if(!istext(key) || !istext(display_name) || !isnum(specific_heat) || !isnum(molar_mass) || !isnum(flags) || !isnum(luminosity) || luminosity < 0 || luminosity > 3 || key != lowertext(key) || !length(key) || !length(display_name) || specific_heat <= 0 || molar_mass <= 0 || flags >= 0x1000000 || flags < 0 || flags != round(flags))
+		return null
+	if(findtext(key, regex("\[^a-z0-9_.:-]")) || findtext(display_name, regex("\[<>]")))
+		return null
+	var/datum/xgm_gas_data/data = GLOB.gas_data
+	if(luminosity > 0 && isnull(visible_as))
+		visible_as = /datum/gas/water_vapor
+	var/list/appearance_meta
+	if(!isnull(visible_as))
+		appearance_meta = gas_substance(visible_as)
+		if(!appearance_meta?[META_GAS_MOLES_VISIBLE] || GAS_IDX(visible_as) >= GAS_ID_COUNT)
+			return null
+	var/list/definition = list(
+		"key" = key, "name" = display_name, "specific_heat" = specific_heat, "molar_mass" = molar_mass,
+		"flags" = flags, "visible_as" = appearance_meta?[META_GAS_ID], "recipe" = recipe, "luminosity" = luminosity)
+	var/encoded = json_encode(definition)
+	var/existing = GAS_IDX(key)
+	if(!isnull(existing))
+		if(existing < GAS_ID_COUNT || data.custom_definitions[key] != encoded)
+			return null
+		return existing
+	ensure_auxmos_gas_registry()
+	var/index = vg_register_gas_substance(key, specific_heat, molar_mass, flags, appearance_meta?[META_GAS_MOLES_VISIBLE])
+	if(isnull(index))
+		return null
+	if(index != GAS_ID_COUNT + length(data.custom_keys))
+		CRASH("Gas registry drift registering [key] at [index]")
+	var/list/meta = new(META_GAS_FORMULA)
+	// Resolve once so breaths and device captures only read the present species.
+	meta[META_GAS_FORMULA] = resolve_airborne_formula(key, recipe)
+	meta[META_GAS_ID] = key
+	meta[META_GAS_NAME] = display_name
+	meta[META_GAS_SPECIFIC_HEAT] = specific_heat
+	meta[META_GAS_DANGER] = !!(flags & XGM_GAS_CONTAMINANT)
+	meta[META_GAS_FUSION_POWER] = 0
+	meta[META_GAS_MOLES_VISIBLE] = appearance_meta?[META_GAS_MOLES_VISIBLE]
+	meta[META_GAS_OVERLAY] = appearance_meta?[META_GAS_OVERLAY]
+	data.overlays.len = index + 1
+	if(appearance_meta)
+		data.overlays[index + 1] = appearance_meta[META_GAS_OVERLAY][1]
+	GLOB.meta_gas_info[key] = meta
+	GLOB.gas_idx_by_key[key] = index
+	data.add_custom_keys(key)
+	data.set_custom_definitions_at(key, encoded)
+	if(luminosity > 0)
+		LAZYSET(data.custom_luminosity, key, luminosity)
+	data.set_name_at(key, display_name)
+	data.specific_heat[key] = specific_heat
+	data.molar_mass[key] = molar_mass
+	data.molar_specific_volume[key] = 0.001
+	data.set_flags_at(key, flags)
+	data.gases[key] = key
+	return index
+
+/// Records cross the save boundary by key. Returned lists are copies so the
+/// immutable registry cannot be mutated through a caller's recipe reference.
+/proc/gas_definition(key as text) as /list /*returns: record(recipe = list(text = text)|null, * = json)*/
+	var/record = LAZYACCESS(GLOB.gas_data.custom_definitions, key)
+	if(record)
+		return decode_json_record(record)
+
+/proc/gas_recipe(key as text) as /list /*returns: list(text = text)*/
+	var/list/definition = gas_definition(key)
+	return definition?["recipe"]
+
+/proc/gas_discoveries() as /list /*returns: list(text)*/
+	. = list()
+	for(var/key in GLOB.gas_data.custom_keys)
+		if(findtext(key, CHEM_VAPOUR_KEY) != 1 && findtext(key, CHEM_MIST_KEY) != 1 && length(gas_recipe(key)))
+			. += key
+
+/proc/restore_gas_definition(list/definition) as num|text
+	if(!islist(definition) || (definition["recipe"] && !islist(definition["recipe"])))
+		return null
+	var/key = definition["key"]
+	if(!istext(key) || findtext(key, CHEM_VAPOUR_KEY) == 1 || findtext(key, CHEM_MIST_KEY) == 1)
+		return null
+	if(mist_formula(key, definition["recipe"]) && isnum(definition["flags"]))
+		definition["flags"] |= XGM_GAS_AEROSOL
+	return register_gas_substance(definition["key"], definition["name"], definition["specific_heat"], definition["molar_mass"], definition["flags"], definition["visible_as"], definition["recipe"], definition["luminosity"])
+
+/// Builtin sets fit in a DM bitset. Other selections use a native selector
+/// handle. A handle must be passed through unchanged, never combined with bits.
+/proc/gas_filter_mask(list/gases, exclude = FALSE as num, include_flags = 0 as num) as num
+	var/mask = 0
+	var/dynamic = exclude || include_flags
+	for(var/gas in gases)
+		var/index = GAS_IDX(gas)
+		if(isnull(index))
+			continue
+		if(index >= GAS_ID_COUNT)
+			dynamic = TRUE
+			break
+		mask |= (1 << index)
+	if(!dynamic)
+		return mask
+	var/list/ids = list()
+	for(var/gas in gases)
+		var/index = GAS_IDX(gas)
+		if(!isnull(index))
+			ids += index
+	return vg_register_gas_filter(ids, exclude, include_flags)
 
 /*||||||||||||||/----------\||||||||||||||*\
 ||||||||||||||||[GAS DATUMS]||||||||||||||||
@@ -377,6 +495,6 @@ CAPABILITIES(/obj/effect/overlay/gas)
 	setup(PROC_REF(position_overlay_plane))
 	param(nameof(plane_offset), pos = 1)
 
-/obj/effect/overlay/gas/proc/position_overlay_plane()
+/obj/effect/overlay/gas/proc/position_overlay_plane() as null
 	SET_PLANE_W_SCALAR(src, initial(plane), plane_offset)
 

@@ -5,14 +5,14 @@
 
 /// `seconds` of the world in steps of `step`: the native heat system (a bath's coupling to its inner container and to the room), the temperature sensing and the kernel's
 /// timers (the machines' own work).
-/datum/unit_test/proc/ice_run(seconds, step = 5)
+/datum/unit_test/proc/ice_run(seconds as num, step = 5 as num) as null
 	for(var/block in 1 to round(seconds / step))
 		heat_test_world_seconds(step)
 		sense_test_deliver()
 		test_time(step * (1 SECOND))
 
 /// A basin of `ice` units of ice and `water` of water at 0 C (a bath), on the kernel test clock.
-/datum/unit_test/proc/ice_bath(ice, water)
+/datum/unit_test/proc/ice_bath(ice as num, water as num) as /obj/item/reagent_containers/glass/basin
 	var/obj/item/reagent_containers/glass/basin/bath = allocate(/obj/item/reagent_containers/glass/basin, test_floor())
 	if(ice)
 		bath.reagents.add_reagent(REAGENT_ID_ICE, ice, safety = 1)
@@ -22,7 +22,7 @@
 	return bath
 
 /// A small beaker of `water` units of water at room temperature stood in `bath` (the nesting the op does: the container goes in and both get kept heat bodies).
-/datum/unit_test/proc/ice_inner(obj/item/reagent_containers/glass/bath, water)
+/datum/unit_test/proc/ice_inner(obj/item/reagent_containers/glass/bath, water as num) as /obj/item/reagent_containers/glass/beaker
 	var/obj/item/reagent_containers/glass/beaker/inner = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
 	inner.reagents.add_reagent(REAGENT_ID_WATER, water, safety = 1)
 	TEST_ASSERT_NULL(bath.nest_refusal(inner), "[inner] may stand in [bath]")
@@ -33,6 +33,25 @@
 
 /// Melting takes the latent heat out of the container and freezing puts it back, unit for unit.
 /datum/unit_test/ice_phase_change_carries_latent_heat
+
+/datum/unit_test/ice_phase_timer_dormancy/Run()
+	test_driver_begin()
+	defer_cleanup(null, GLOBAL_PROC_REF(test_driver_end))
+	var/obj/item/reagent_containers/glass/beaker/B = allocate(/obj/item/reagent_containers/glass/beaker, test_floor())
+	TEST_ASSERT(!after_pending(B, "glass_phase"), "Empty glass needs no phase timer")
+	B.reagents.add_reagent(REAGENT_ID_ICE, 10, safety = 1)
+	TEST_ASSERT(after_pending(B, "glass_phase"), "Adding ice starts the timer")
+	test_time(1 SECOND)
+	var/remaining = after_left(B, "glass_phase")
+	TEST_ASSERT(remaining > 0 && remaining < 2 SECONDS, "Timer should be partway through its first interval ([remaining])")
+	B.reagents.add_reagent(REAGENT_ID_ICE, 1, safety = 1)
+	TEST_ASSERT_EQUAL(after_left(B, "glass_phase"), remaining, "A pour must not postpone the pending step")
+	B.reagents.clear_reagents()
+	test_time(2 SECONDS)
+	TEST_ASSERT(!after_pending(B, "glass_phase"), "Emptying the glass stops the timer")
+	B.reagents.add_reagent(REAGENT_ID_WATER, 10, safety = 1)
+	B.inherit_heat(T0C)
+	TEST_ASSERT(after_pending(B, "glass_phase"), "A new heat body wakes water")
 
 /datum/unit_test/ice_phase_change_carries_latent_heat/Run()
 	var/obj/item/reagent_containers/glass/beaker/large/B = allocate(/obj/item/reagent_containers/glass/beaker/large, test_floor())
@@ -155,9 +174,12 @@
 	TEST_ASSERT(inner.get_temperature() > T0C + 45, "the inner beaker was heated through the bath to [round(inner.get_temperature() - T0C, 0.1)] C")
 	TEST_ASSERT(inner.get_temperature() <= bath.get_temperature() + 0.5, "and not past the bath ([round(bath.get_temperature() - T0C, 0.1)] C)")
 	TEST_ASSERT(bath.get_temperature() <= T0C + 60.5, "the bath is not past the dial")
-	TEST_ASSERT(findtext(P.maptext, "(") && findtext(P.maptext, "/60C"), "the readout shows both ([P.maptext])")
+	// The HotPlate window replaced the on-map readout. Examine includes the inner vessel.
+	var/list/data = P.ui_data(null)
+	TEST_ASSERT_EQUAL(data["temperature"], round(bath.get_temperature() - T0C, 0.1), "the window shows the bath temperature")
+	TEST_ASSERT_EQUAL(data["target"], 60, "the window shows the dial setting")
 	var/mob/living/carbon/human/H = allocate(/mob/living/carbon/human, test_floor())
-	TEST_ASSERT(findtext(jointext(P.examine(H), " "), "stands in it"), "examining the plate shows the inner beaker")
+	TEST_ASSERT(findtext(jointext(P.examine(H), " "), "stands in it, at [round(inner.get_temperature() - T0C, 0.1)] C"), "examining the plate shows the inner beaker temperature")
 
 /// The plate only heats: the dial has a floor at room temperature and a container hotter than the dial is left to cool on its own.
 /datum/unit_test/ice_hot_plate_no_longer_cools
@@ -328,14 +350,14 @@
 /// The other ways a reagent moves between holders carry the heat too: a reagent drawn out by id, or by type, brings the temperature of the holder it came from.
 /datum/unit_test/ice_draws_carry_heat
 
-/datum/unit_test/ice_draws_carry_heat/proc/hot_source()
+/datum/unit_test/ice_draws_carry_heat/proc/hot_source() as /obj/item/reagent_containers/glass/beaker/large
 	var/obj/item/reagent_containers/glass/beaker/large/source = allocate(/obj/item/reagent_containers/glass/beaker/large, test_floor())
 	source.reagents.add_reagent(REAGENT_ID_WATER, 40, safety = 1)
 	source.reagents.add_reagent(REAGENT_ID_SUGAR, 20, safety = 1)
 	source.inherit_heat(T0C + 80)
 	return source
 
-/datum/unit_test/ice_draws_carry_heat/proc/cold_target()
+/datum/unit_test/ice_draws_carry_heat/proc/cold_target() as /obj/item/reagent_containers/glass/beaker/large
 	var/obj/item/reagent_containers/glass/beaker/large/target = allocate(/obj/item/reagent_containers/glass/beaker/large, test_floor())
 	target.reagents.add_reagent(REAGENT_ID_WATER, 40, safety = 1)
 	target.inherit_heat(T0C + 5)

@@ -1,4 +1,4 @@
-GLOBAL_LIST_EMPTY(preferences_datums)
+GLOBAL_LIST_EMPTY(preferences_datums) //: list(text=/datum/preferences)
 
 /datum/preferences
 	/// The path to the general savefile for this datum
@@ -11,9 +11,11 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	//non-preference stuff
 	var/warns = 0 as num
 	var/muted = 0 as num
-	var/last_ip
-	var/last_id
+	var/last_ip //: text|null
+	var/last_id //: text|null
 	COOLDOWN_DECLARE(saved_notification)
+	/// Serialized character subtree isolated from player settings and disk writes.
+	var/list/preview_slot_data //: list(text = json)
 
 	//game-preferences
 	var/lastchangelog = "" as text // Saved changlog filesize to detect if there was a change //
@@ -37,11 +39,11 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	// → base-64 string for the mannequin facing that direction; "bg" → the
 	// background icon's base-64 string. Rebuilt by update_character_previews
 	// every time update_preview_icon runs (every pref change).
-	var/list/character_preview_b64
+	var/list/character_preview_b64 //: list(text = text)
 
 	//character preferences
 
-	var/list/randomise
+	var/list/randomise //: list(text = num)
 
 	// maps each organ to either null(intact), "cyborg" or "amputated"
 	// will probably not be able to do this for head and torso ;)
@@ -49,7 +51,7 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	// body_markings, flavor_texts, flavour_texts_robot, custom_link, exploit_record migrated to /datum/preference subtypes.
 
 	var/tmp/client/client
-	var/client_ckey = null
+	var/client_ckey = null as text|null
 
 	// communicator_visibility/ringtone migrated to /datum/preference subtypes.
 
@@ -57,10 +59,10 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	// everything. /datum/browser/panel also removed (tgui-migration replaces all
 	// browse()/datum/browser usage).
 
-	var/lastnews // Hash of last seen lobby news content.
-	var/lastlorenews //ID of last seen lore news article.
+	var/lastnews as text|null // Hash of last seen lobby news content.
+	var/lastlorenews as text|null //ID of last seen lore news article.
 	/// Keybinding overrides: profile -> (binding id -> list of keys). Null means all defaults.
-	var/list/key_bindings
+	var/list/key_bindings //: list(text = list(text = list(text)))
 	/// What a plain right click does on the map where nothing answers it itself (a container opens either way): INPUT_ACTION_NONE or INPUT_ACTION_ALTERNATE.
 	var/right_click_binding = INPUT_ACTION_NONE as text
 
@@ -95,23 +97,23 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	/// Built lazily by the character_setup middleware's get_ui_static_data.
 	/// Invalidated by update_preference when a structural pref changes (see
 	/// GLOB.editor_static_invalidator_keys). null means "not built yet".
-	var/list/editor_static_cache = null
+	var/list/editor_static_cache = null //: list(text = list(json))
 	/// Monotonic version per editor catalog. Each pooled browser window reports
 	/// which version it has received so large catalogs are sent once per slot.
-	var/list/editor_static_versions
+	var/list/editor_static_versions //: list(text = num)
 	/// window id -> (editor key -> last delivered version)
-	var/list/window_editor_versions
+	var/list/window_editor_versions //: list(text = text|list(text = num))
 	/// Window ids that explicitly requested their active editor catalogs. Cold
 	/// opens render the category shell first and request these on the next update.
-	var/list/force_catalogs_by_window
+	var/list/force_catalogs_by_window //: list(text = num)
 	/// Cached static category structures, indexed by category name.
-	var/list/category_static_cache
+	var/list/category_static_cache //: list(text = list(json))
 	/// Ordered category names matching category_static_cache.
-	var/list/category_index
+	var/list/category_index //: list(text)
 	/// Changes whenever play mode alters the visible category/group structure.
 	var/category_structure_version = 1 as num
 	/// window id -> last delivered category-structure version
-	var/list/window_category_versions
+	var/list/window_category_versions //: list(text = text|list(text = num))
 	/// Category whose mutable editor state is currently being produced.
 	var/open_category = "identity" as text
 	/// Bumped whenever character_preview_b64 changes; the ~50 KB of base64 ships to a window only when its copy is older.
@@ -120,21 +122,23 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	var/preview_unsent = TRUE as num
 	/// Window ids that asked (once, after opening) for every tab's structure, values, editor data and catalogs,
 	/// so later tab switches render from the client's cache at once.
-	var/list/prefetch_by_window
+	var/list/prefetch_by_window //: list(text = list(json))
 	/// REALTIMEOFDAY captured immediately before opening Preferences.
-	var/open_requested_at
+	var/open_requested_at as num|null
 	/// Most recent synchronous mannequin composition cost in milliseconds.
 	var/last_preview_render_ms = 0 as num
 	/// Bumped when anything an editor's data may read changes (a setting, an editor action, a slot load): note_editor_data_changed().
 	var/editor_data_version = 1 as num
-	/// window id -> (editor key -> the editor_data_version its data was last sent at): an answer builds an editor's data only when it moved.
-	var/list/window_editor_data_versions
+	/// Only populated inside the synchronous build_ui_data call. Keys are preference type paths.
+	var/list/editor_read_keys //: list(path = num)
+	/// Window id -> editor key -> preference types read when this answer was last sent.
+	var/list/window_editor_data_versions //: list(text = text|list(text = num))
 	/// window id -> editor keys whose catalog the window asked for while it was still building: sent once built.
-	var/list/catalogs_wanted_by_window
+	var/list/catalogs_wanted_by_window //: list(text = list(json))
 	/// window id -> tabs the window asked for that have no page: the next answer names them (gone_categories).
-	var/list/gone_by_window
+	var/list/gone_by_window //: list(text = list(json))
 	/// Editor keys whose catalog this player's catalog job still has to build, and whether that job runs.
-	var/list/catalog_build_queue
+	var/list/catalog_build_queue //: list(text)
 	var/catalog_build_running = FALSE as num
 	/// TRUE while the catalog job builds one (a build outside it is an answer building inline, counted and logged).
 	var/catalog_step_running = FALSE as num
@@ -150,9 +154,10 @@ GLOBAL_LIST_EMPTY(preferences_datums)
 	/// The preview mannequin's body as last built (the mannequin, a relation, and the settings its body is made from): copy_to() skips
 	/// set_species() and the parts rebuild while both still hold.
 	var/mob/living/carbon/human/mannequin_body
-	var/mannequin_body_key
+	var/mannequin_body_key as text|null
 
 CAPABILITIES(/datum/preferences)
+	op("preview_slot", ui_act("preview_slot", arg("owner", schema_text(128)), arg("decision", schema_text(16))), then(PROC_REF(ui_act_preview_slot)))
 	op("save", ui_act("save", arg("owner", schema_text(128), optional = TRUE)), then(PROC_REF(ui_act_save)))
 	op("reload", ui_act(), then(PROC_REF(ui_act_reload)))
 	op("open_tool", ui_act("open_tool", arg("tool", schema_text(64))), then(PROC_REF(ui_act_open_tool)))
@@ -161,7 +166,7 @@ CAPABILITIES(/datum/preferences)
 	owns_one(nameof(savefile), /datum/json_savefile)
 	owns_many(nameof(middleware), /datum/preference_middleware)
 	interface("PreferencesMenu", title = "Preferences", state = nameof(GLOB.tgui_always_state), forwards = nameof(middleware))
-	ui_shape(active_slot = int(), window = int(), character_profiles = list_of(nullable(schema_text())), character_preferences = row(game_preferences = map_of(schema_text(), schema_any())), saved_notification = bool(), persistence = schema_text(32), character_preview_version = int(), character_preview_assets = row(south = nullable(schema_text()), north = nullable(schema_text()), east = nullable(schema_text()), west = nullable(schema_text()), bg = nullable(schema_text())), server_profile = row(pre_backend_ms = num(), preview_render_ms = num()), catalog_cache_key = schema_text(), open_category = schema_text(), category_index = list_of(schema_text()), structure_version = int(), gone_categories = list_of(schema_text()), category_patch = map_of(schema_text(), row()), current_values = map_of(schema_text(), schema_any()), color_links = map_of(schema_text(), schema_text()), editor_data = row(birthday = nullable(pref_editor_birthday()), body_markings = nullable(pref_editor_body_markings()), color_glow = nullable(pref_editor_color_glow()), ear_secondary = nullable(pref_editor_ear_secondary()), faction_affiliations = nullable(pref_editor_faction_affiliations()), flavor = nullable(pref_editor_flavor()), language = nullable(pref_editor_language()), loadout = nullable(pref_editor_loadout()), mind_body = nullable(pref_editor_mind_body()), nif_status = nullable(pref_editor_nif_status()), occupation = nullable(pref_editor_occupation()), organs = nullable(pref_editor_organs()), robot_chassis = nullable(pref_editor_robot_chassis()), species_picker = nullable(pref_editor_species_picker()), trait_picker = nullable(pref_editor_trait_picker()), vore_bellies = nullable(pref_editor_vore_bellies()), vore_prefs = nullable(pref_editor_vore_prefs()), vore_rules = nullable(pref_editor_vore_rules())), editor_versions = map_of(schema_text(), one_of(num(), schema_text())), editor_static_patch = nullable(row(birthday = nullable(pref_editor_birthday_static()), body_markings = nullable(pref_editor_body_markings_static()), faction_affiliations = nullable(pref_editor_faction_affiliations_static()), flavor = nullable(pref_editor_flavor_static()), language = nullable(pref_editor_language_static()), loadout = nullable(pref_editor_loadout_static()), mind_body = nullable(pref_editor_mind_body_static()), occupation = nullable(pref_editor_occupation_static()), organs = nullable(pref_editor_organs_static()), robot_chassis = nullable(pref_editor_robot_chassis_static()), species_picker = nullable(pref_editor_species_picker_static()), trait_picker = nullable(pref_editor_trait_picker_static()), vore_bellies = nullable(pref_editor_vore_bellies_static()))), catalog_build_ms = num(), text_markers = map_of(schema_text(), schema_text())) // editor_data / editor_static_patch: one nullable field per shown editor (null = not sent this time), each editor's shape declared beside its build_ui_data() in preferences/editors/; current_values and category_patch stay open (a pref's value and widget props are whatever that pref declares), typed by fluffstation/PreferencesMenu/types.ts
+	ui_shape(active_slot = int(), window = int(), character_profiles = list_of(nullable(schema_text())), character_preferences = row(game_preferences = map_of(schema_text(), schema_any())), preview_mode = bool(), saved_notification = bool(), persistence = schema_text(32), character_preview_version = int(), character_preview_background = schema_text(), character_preview_assets = row(south = nullable(schema_text()), north = nullable(schema_text()), east = nullable(schema_text()), west = nullable(schema_text()), bg = nullable(schema_text())), server_profile = row(pre_backend_ms = num(), preview_render_ms = num()), catalog_cache_key = schema_text(), open_category = schema_text(), category_index = list_of(schema_text()), structure_version = int(), gone_categories = list_of(schema_text()), category_patch = map_of(schema_text(), row()), current_values = map_of(schema_text(), schema_any()), color_links = map_of(schema_text(), schema_text()), editor_data = row(birthday = nullable(pref_editor_birthday()), body_markings = nullable(pref_editor_body_markings()), color_glow = nullable(pref_editor_color_glow()), ear_secondary = nullable(pref_editor_ear_secondary()), faction_affiliations = nullable(pref_editor_faction_affiliations()), flavor = nullable(pref_editor_flavor()), language = nullable(pref_editor_language()), loadout = nullable(pref_editor_loadout()), mind_body = nullable(pref_editor_mind_body()), nif_status = nullable(pref_editor_nif_status()), occupation = nullable(pref_editor_occupation()), organs = nullable(pref_editor_organs()), robot_chassis = nullable(pref_editor_robot_chassis()), species_picker = nullable(pref_editor_species_picker()), trait_picker = nullable(pref_editor_trait_picker()), vore_bellies = nullable(pref_editor_vore_bellies()), vore_prefs = nullable(pref_editor_vore_prefs()), vore_rules = nullable(pref_editor_vore_rules())), editor_versions = map_of(schema_text(), one_of(num(), schema_text())), editor_static_patch = nullable(row(birthday = nullable(pref_editor_birthday_static()), body_markings = nullable(pref_editor_body_markings_static()), faction_affiliations = nullable(pref_editor_faction_affiliations_static()), flavor = nullable(pref_editor_flavor_static()), language = nullable(pref_editor_language_static()), loadout = nullable(pref_editor_loadout_static()), mind_body = nullable(pref_editor_mind_body_static()), occupation = nullable(pref_editor_occupation_static()), organs = nullable(pref_editor_organs_static()), robot_chassis = nullable(pref_editor_robot_chassis_static()), species_picker = nullable(pref_editor_species_picker_static()), trait_picker = nullable(pref_editor_trait_picker_static()), vore_bellies = nullable(pref_editor_vore_bellies_static()))), catalog_build_ms = num(), text_markers = map_of(schema_text(), schema_text())) // editor_data / editor_static_patch: one nullable field per shown editor (null = not sent this time), each editor's shape declared beside its build_ui_data() in preferences/editors/; current_values and category_patch stay open (a pref's value and widget props are whatever that pref declares), typed by fluffstation/PreferencesMenu/types.ts
 	op("load", ui_act("load"), then(PROC_REF(ui_act_load)))
 	op("resetslot", ui_act("resetslot"), needs(req(PROC_REF(slot_reset_refusal))), asks(/datum/prompt/choice/preference_slot_reset, fields = list("question" = "This will reset the current slot. Continue?"), step = "first", when_proc = PROC_REF(slot_reset_open)), asks(/datum/prompt/choice/preference_slot_reset, fields = list("question" = "Are you completely sure that you want to reset this character slot?"), step = "second", when_proc = PROC_REF(slot_reset_confirmed_once)), then(PROC_REF(ui_act_resetslot)))
 	op("copy", ui_act("copy"), needs(req(PROC_REF(slot_reset_refusal))), then(PROC_REF(ui_act_copy)))
@@ -174,7 +179,7 @@ CAPABILITIES(/datum/preferences)
 /datum/preferences/New(client/C)
 	rel_set(src, nameof(client), C)
 
-	for(var/middleware_type in subtypesof(/datum/preference_middleware))
+	for(var/middleware_type /*: path /datum/preference_middleware */ in subtypesof(/datum/preference_middleware))
 		rel_add(src, nameof(middleware), new middleware_type(src))
 
 	if(istype(C)) // IS_CLIENT_OR_MOCK
@@ -207,25 +212,29 @@ CAPABILITIES(/datum/preferences)
 
 
 // in-flight character preview renders discard their result.
-/datum/preferences/on_destroy(force)
+/datum/preferences/on_destroy(force as num)
 	preview_generation++
 	..()
 
 // transactional batching for constraint cascades and editor actions.
 // Wrap multiple update_preference() calls in update_many(); all the writes are coalesced
 // into a single save flush at the end. Calls nest safely.
-/datum/preferences/proc/begin_update_batch()
+/datum/preferences/proc/begin_update_batch() as null
 	save_batch_depth += 1
 
-/datum/preferences/proc/end_update_batch()
+/datum/preferences/proc/end_update_batch() as null
 	save_batch_depth -= 1
 	if(save_batch_depth < 0)
 		stack_trace("end_update_batch() called more times than begin_update_batch() on [client_ckey]'s prefs")
 		save_batch_depth = 0
 	if(save_batch_depth == 0 && save_batch_dirty)
+		if(!save_character())
+			return
+		if((!preview_slot_data || length(recently_updated_keys)) && !save_preferences(TRUE))
+			if(savefile?.write_failed)
+				SScharacter_setup.queue_preferences_save(src)
+			return
 		save_batch_dirty = FALSE
-		save_character()
-		save_preferences()
 
 /datum/preferences/ui_opening(mob/user, datum/tgui/ui)
 	..()
@@ -233,7 +242,7 @@ CAPABILITIES(/datum/preferences)
 	// and keybindings share the interface but have a different native size.
 	ui.early_shell = current_window == PREFERENCE_TAB_CHARACTER_PREFERENCES
 
-/datum/preferences/proc/ShowChoices(mob/user)
+/datum/preferences/proc/ShowChoices(mob/user) as null
 	if(!user || !user.client)
 		return
 
@@ -251,7 +260,7 @@ CAPABILITIES(/datum/preferences)
 /// Every way of opening the character setup window calls this after tgui_interact(): a window opened with no preview rendered yet shows an empty
 /// pane, because only a render fills character_preview_b64 and only a changed preference starts one. The escape menu's Character setup verb used to open the window
 /// alone, so a player who had not touched a preference this session (every in-round player) never got a preview. TRUE when a render was queued.
-/datum/preferences/proc/ensure_character_preview(source)
+/datum/preferences/proc/ensure_character_preview(source as text) as num
 	if(character_preview_b64)
 		log_world("preferences preview ([client_ckey]): window opened from [source], frames already cached (version [preview_version], unsent=[preview_unsent])")
 		return FALSE
@@ -267,17 +276,7 @@ CAPABILITIES(/datum/preferences)
 	update_preview_icon_lazy() // deferred: renders on a fresh tick
 	return TRUE
 
-// asset-based character preview. update_character_previews
-// flattens the mannequin (one frame per cardinal direction) plus the BG
-// into base-64 PNG strings via getFlatIcon + icon2base64 and stashes them
-// on character_preview_b64. React displays them with <img> tags scaled by
-// CSS — no BYOND map control involved, no icon-size race, deterministic
-// sizing.
-//
-// The compositing itself runs in rust-g iconforge off the server thread (see
-// preferences/preview_async.dm); the old preview stays up until it lands. A
-// direction iconforge can't reproduce exactly falls back to getFlatIcon here.
-/datum/preferences/proc/update_character_previews(mob/living/carbon/human/mannequin, south_only = FALSE)
+/datum/preferences/proc/update_character_previews(mob/living/carbon/human/mannequin, south_only = FALSE as num) as null
 	SHOULD_NOT_SLEEP(TRUE)
 	if(!mannequin)
 		return
@@ -288,46 +287,47 @@ CAPABILITIES(/datum/preferences)
 	var/size_multiplier = read_preference(/datum/preference/numeric/human/size_multiplier) || 1
 	var/scale_x = size_multiplier * (mannequin.species?.icon_scale_x || 1)
 	var/scale_y = size_multiplier * (mannequin.species?.icon_scale_y || 1)
-	var/list/dirs = south_only ? list("south" = SOUTH) : list("south" = SOUTH, "north" = NORTH, "east" = EAST, "west" = WEST)
+	queue_subject_preview(mannequin, south_only, scale_x, scale_y, mannequin)
+
+/// Only a private mannequin can be turned. Other subjects supply frozen images.
+/datum/preferences/proc/queue_subject_preview(image/subject, south_only = FALSE as num, scale_x = 1 as num, scale_y = 1 as num, mob/redraw) as null
+	SHOULD_NOT_SLEEP(TRUE)
+	var/list/dirs /*: list(text = num) */ = south_only ? list("south" = SOUTH) : list("south" = SOUTH, "north" = NORTH, "east" = EAST, "west" = WEST)
 	var/force_sync = preview_force_sync
 	preview_force_sync = FALSE
 	var/datum/preview_flattener/flattener = new
 	var/list/sprites = list()
-	var/list/ready = list()
+	var/list/ready /*: list(text = null|num|text) */ = list()
 	for(var/dir_key in dirs)
 		var/dir = dirs[dir_key]
-		mannequin.set_dir(dir)
-		// A human draws through the refresh queue, which waits for the next frame: draw this look now so the flatten reads it, not the last one.
-		draw_now(mannequin)
+		if(redraw)
+			redraw.set_dir(dir)
+			draw_now(redraw)
 		if(!force_sync)
-			var/list/flat_result = flattener.flatten(mannequin, dir)
+			var/list/flat_result = flattener.flatten(subject, dir)
 			if(flat_result && !flattener.unsupported)
 				sprites[dir_key] = flat_result[1]
 				continue
 			last_preview_fallback = flattener.unsupported || "nothing to render"
 			flattener.unsupported = null
-		ready[dir_key] = preview_icon_to_b64(getFlatIcon(mannequin, defdir = dir, no_anim = TRUE), scale_x, scale_y)
-	var/bgstate = read_preference(/datum/preference/text/human/bgstate)
-	if(bgstate)
-		var/icon/bg_icon = icon('icons/effects/setup_backgrounds_vr.dmi', bgstate)
-		ready["bg"] = icon2base64(bg_icon)
+		ready[dir_key] = preview_icon_to_b64(getFlatIcon(subject, defdir = dir, no_anim = TRUE), scale_x, scale_y)
 	queue_preview_render(sprites, ready, scale_x, scale_y)
 
-/datum/preferences/proc/clear_character_previews()
+/datum/preferences/proc/clear_character_previews() as null
 	preview_generation++
 	set_preview_version(preview_version + 1)
 	set_preview_unsent(TRUE)
 	set_character_preview_b64(null)
 
 
-/datum/preferences/proc/copy_to(mob/living/carbon/human/character, icon_updates = TRUE)
+/datum/preferences/proc/copy_to(mob/living/carbon/human/character, icon_updates = TRUE as num) as null
 	// sanitize via the new registry-walking sanitize_preferences() instead of the
 	// deleted Bay player_setup.sanitize_setup() chain.
 	sanitize_preferences()
 
 	// This needs to happen before anything else becuase it sets some variables.
 	var/copy_started = TICK_USAGE_REAL
-	var/list/step_ms = list()
+	var/list/step_ms /*: list(text = num) */ = list()
 	var/step_started = TICK_USAGE_REAL
 	var/species_name = read_preference(/datum/preference/choiced/species)
 	var/body_kept = FALSE
@@ -394,7 +394,7 @@ CAPABILITIES(/datum/preferences)
 
 /// What the preview mannequin's body is built from: the species (and a custom species' base), the limb and organ settings, the legs. A change
 /// of any of them rebuilds the body in copy_to(); every other setting applies over the kept one.
-/datum/preferences/proc/mannequin_body_key_now()
+/datum/preferences/proc/mannequin_body_key_now() as text
 	return json_encode(list(
 		read_preference(/datum/preference/choiced/species),
 		read_preference(/datum/preference/text/human/custom_base),
@@ -403,22 +403,25 @@ CAPABILITIES(/datum/preferences)
 		read_preference(/datum/preference/toggle/human/digitigrade),
 	))
 
-/datum/preferences/proc/open_load_dialog(mob/user)
+/datum/preferences/proc/open_load_dialog(mob/user) as null
 	return slot_dialog_stage(user, FALSE)
 
-/datum/preferences/proc/open_copy_dialog(mob/user)
+/datum/preferences/proc/open_copy_dialog(mob/user) as null
 	return slot_dialog_stage(user, TRUE)
 
-/datum/preferences/proc/slot_dialog_stage(mob/user, copying, selected = null, confirmation = null, continuing = FALSE)
+/datum/preferences/proc/slot_dialog_stage(mob/user, copying as num, selected = null as text, confirmation = null, continuing = FALSE as num) as null
+	if(preview_slot_data)
+		selecting_slots = FALSE
+		return
 	if(!continuing && selecting_slots)
 		to_chat(user, span_warning("You already have a slot selection dialog open!"))
 		return
-	if(!savefile || !ismob(user) || QDELETED(user))
+	if(!savefile || savefile.load_failed || !ismob(user) || QDELETED(user) || user.client != client())
 		selecting_slots = FALSE
 		return
 
 	var/default
-	var/list/charlist = list()
+	var/list/charlist /*: list(text = num) */ = list()
 
 	for(var/i in 1 to CONFIG_GET(number/character_slots))
 		var/list/save_data = savefile.get_entry("character[i]", list())
@@ -459,6 +462,7 @@ CAPABILITIES(/datum/preferences)
 	if(copying)
 		if(confirmation != "Yes")
 			return
+		save_character()
 		overwrite_character(slotnum)
 		save_character(TRUE)
 		save_preferences()
@@ -469,8 +473,11 @@ CAPABILITIES(/datum/preferences)
 		ShowChoices(user)
 
 	else
+		save_character()
 		load_preferences(TRUE)
-		load_character(slotnum)
+		if(!load_character(slotnum))
+			to_chat(user, span_warning("Could not load slot [slotnum]. Your current character is still selected."))
+			return
 		user.client?.prefs_vr.load_vore()
 		sanitize_preferences()
 		save_preferences()
@@ -484,7 +491,7 @@ CAPABILITIES(/datum/preferences)
 // with surname injection) is delegated to the existing apply_hooks.
 //
 // This replaces what was a ~200-line snowflake duplicate-write proc.
-/datum/preferences/proc/vanity_copy_to(mob/living/carbon/human/character, copy_name, copy_flavour = TRUE, copy_ooc_notes = FALSE, convert_to_prosthetics = FALSE, apply_bloodtype = TRUE)
+/datum/preferences/proc/vanity_copy_to(mob/living/carbon/human/character, copy_name as num, copy_flavour = TRUE as num, copy_ooc_notes = FALSE as num, convert_to_prosthetics = FALSE as num, apply_bloodtype = TRUE as num) as null
 	// Atomic batch so any constraint cascades from the writes below coalesce into one save.
 	PREF_TRANSACTION_BEGIN(src)
 
@@ -525,8 +532,8 @@ CAPABILITIES(/datum/preferences)
 
 	// Protean reconstitutor path — same prosthetic conversion logic the old proc had.
 	if(convert_to_prosthetics)
-		var/list/pref_organ_data = read_preference(/datum/preference/organ_data)
-		var/list/pref_rlimb_data = read_preference(/datum/preference/rlimb_data)
+		var/list/pref_organ_data /*: list(text = text) */ = read_preference(/datum/preference/organ_data)
+		var/list/pref_rlimb_data /*: list(text = text) */ = read_preference(/datum/preference/rlimb_data)
 		var/list/organs_to_edit = list()
 		for(var/name in list(BP_TORSO, BP_HEAD, BP_GROIN, BP_L_ARM, BP_R_ARM, BP_L_HAND, BP_R_HAND, BP_L_LEG, BP_R_LEG, BP_L_FOOT, BP_R_FOOT))
 			var/obj/item/organ/external/O = character.organs_by_name[name]
@@ -560,7 +567,7 @@ CAPABILITIES(/datum/preferences)
 	// apply_hook is intentionally NOT called here — we don't want produceCopy()).
 	character.species?.blood_color = text_or_null(read_preference(/datum/preference/color/human/blood_color))
 
-	var/static/list/traits_to_copy = list(/datum/trait/neutral/tall,
+	var/static/list/traits_to_copy /*: list(path) */ = list(/datum/trait/neutral/tall,
 									/datum/trait/neutral/taller,
 									/datum/trait/neutral/tallest,
 									/datum/trait/neutral/short,
@@ -599,9 +606,9 @@ CAPABILITIES(/datum/preferences)
 		bodytype_selected = _custom_base
 	else
 		bodytype_selected = selected_species.get_bodytype(character)
-	character.dna.base_species = bodytype_selected
+	character.dna.base_species = text_or_null(bodytype_selected)
 	var/datum/species/private_species = rel_private(character, nameof(character.species)) // PROTO: private copy
-	private_species.set_base_species(bodytype_selected)
+	private_species.set_base_species(text_or_null(bodytype_selected))
 	private_species.set_icobase(private_species.get_icobase())
 	private_species.deform = private_species.get_icobase(get_deform = TRUE)
 	private_species.vanity_base_fit = text_or_null(bodytype_selected)
@@ -644,14 +651,14 @@ CAPABILITIES(/datum/preferences)
 	buttons = TRUE
 	timeout = 0
 	recheck_on_open = TRUE
-	var/selected_label
+	var/selected_label //: text|null
 
 /datum/prompt/choice/preferences_slot_confirmation/recheck_extra()
 	var/datum/preferences/preferences = owner
 	var/mob/user = answerer
 	return !istype(preferences) || QDELETED(preferences) || !istype(user) || QDELETED(user) ? "gone" : null
 
-/datum/preferences/proc/slot_dialog_answered(datum/act/request/context)
+/datum/preferences/proc/slot_dialog_answered(datum/act/request/context) as null
 	if(!context.answer)
 		selecting_slots = FALSE
 		return
@@ -659,7 +666,7 @@ CAPABILITIES(/datum/preferences)
 	slot_dialog_stage(ask.answerer, ask.copying, ask.value, continuing = TRUE)
 	SStgui.update_uis(src)
 
-/datum/preferences/proc/slot_confirmation_answered(datum/act/request/context)
+/datum/preferences/proc/slot_confirmation_answered(datum/act/request/context) as null
 	if(!context.answer)
 		selecting_slots = FALSE
 		return

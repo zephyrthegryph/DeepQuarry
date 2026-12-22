@@ -1,4 +1,4 @@
-/proc/alien_queen_exists(ignore_self,mob/living/carbon/human/self)
+/proc/alien_queen_exists(ignore_self,mob/living/carbon/human/self) as num
 	for(var/mob/living/carbon/human/Q in REGISTRY_MEMBERS(REGISTRY_LIVING_MOBS))
 		if(self && ignore_self && self == Q)
 			continue
@@ -9,7 +9,7 @@
 		return 1
 	return 0
 
-/mob/living/carbon/human/proc/gain_plasma(amount)
+/mob/living/carbon/human/proc/gain_plasma(amount as num) as null
 
 	var/obj/item/organ/internal/xenos/plasmavessel/I = organ_in(O_PLASMA)
 	if(!istype(I)) return
@@ -18,7 +18,7 @@
 		I.stored_plasma += amount
 	I.stored_plasma = max(0,min(I.stored_plasma,I.max_plasma))
 
-/mob/living/carbon/human/proc/check_alien_ability(cost,needs_foundation,needs_organ)	//Returns 1 if the ability is clear for usage.
+/mob/living/carbon/human/proc/check_alien_ability(cost as num,needs_foundation as num,needs_organ as text) as num	//Returns 1 if the ability is clear for usage.
 
 	var/obj/item/organ/internal/xenos/plasmavessel/P = organ_in(O_PLASMA)
 	if(!istype(P))
@@ -53,11 +53,11 @@
 	return 1
 
 // Free abilities.
-/mob/living/carbon/human/proc/transfer_plasma(mob/living/carbon/human/M)
+/mob/living/carbon/human/proc/transfer_plasma(mob/living/carbon/human/M) as null
 	set name = "Transfer Plasma"
 	set desc = "Transfer Plasma to another alien"
 
-	if (get_dist(src,M) <= 1)
+	if (exterior_dist(src,M) <= 1)
 		to_chat(src, span_alium("You need to be closer."))
 		return
 
@@ -95,7 +95,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		return
 	return QDELETED(recipient) ? "recipient gone" : null
 
-/mob/living/carbon/human/proc/plasma_amount_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/plasma_amount_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/datum/prompt/number/plasma_transfer/ask = A.request
@@ -107,7 +107,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		to_chat(src, span_alium("You have transferred [amount] plasma to [M]."))
 
 // Queen verbs.
-/mob/living/carbon/human/proc/lay_egg()
+/mob/living/carbon/human/proc/lay_egg() as null
 
 	set name = "Lay Egg (500)" //Cost is entire queen reserve, to compensate being able to reproduce on it's own
 	set desc = "Lay an egg that will eventually hatch into a new xenomorph larva. Life finds a way."
@@ -128,7 +128,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	return
 
 // Drone verbs.
-/mob/living/carbon/human/proc/evolve()
+/mob/living/carbon/human/proc/evolve() as null
 	set name = "Evolve (500)"
 	set desc = "Produce an internal egg sac capable of spawning children. Only one queen can exist at a time."
 
@@ -142,7 +142,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 
 	return
 
-/mob/living/carbon/human/proc/plant()
+/mob/living/carbon/human/proc/plant() as null
 	set name = "Plant Weeds (50)"
 	set desc = "Plants some alien weeds"
 
@@ -151,7 +151,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		new /obj/effect/alien/weeds/node(get_turf(src))
 	return
 
-/mob/living/carbon/human/proc/Spit(atom/A)
+/mob/living/carbon/human/proc/Spit(atom/A) as null
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), spit_cooldown)) //To prevent YATATATATATAT spitting.
 		to_chat(src, span_warning("You have not yet prepared your chemical glands. You must wait before spitting again."))
 		return
@@ -174,11 +174,11 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		P.fire()
 		play_sfx(src, SFX_WEAPONS_ALIEN_SPITACID)
 
-/mob/living/carbon/human/proc/corrosive_acid(atom/O)
+/mob/living/carbon/human/proc/corrosive_acid(atom/O) as null
 	set name = "Corrosive Acid (200)"
 	set desc = "Drench an object in acid, destroying it over time."
 
-	if(!(O in oview(1)))
+	if(!(O in exterior_oview(1)))
 		to_chat(src, span_alium("[O] is too far away."))
 		return
 
@@ -210,7 +210,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 
 	return
 
-/mob/living/carbon/human/proc/neurotoxin()
+/mob/living/carbon/human/proc/neurotoxin() as null
 	set name = "Toggle Neurotoxic Spit (40)"
 	set desc = "Readies a neurotoxic spit, which paralyzes the target for a short time if they are not wearing protective gear."
 
@@ -230,7 +230,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		STATE_SET(src, human_misc, spit_name, "neurotoxin")
 		to_chat(src, span_alium("You prepare to spit neurotoxin."))
 
-/mob/living/carbon/human/proc/acidspit()
+/mob/living/carbon/human/proc/acidspit() as null
 	set name = "Toggle Acid Spit (50)"
 	set desc = "Readies an acidic spit, which burns the target if they are not wearing protective gear."
 
@@ -250,7 +250,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		STATE_SET(src, human_misc, spit_name, "acid")
 		to_chat(src, span_alium("You prepare to spit acid."))
 
-/mob/living/carbon/human/proc/resin() //Gurgs : Refactored resin ability, big thanks to Jon.
+/mob/living/carbon/human/proc/resin() as null //Gurgs : Refactored resin ability, big thanks to Jon.
 	set name = "Secrete Resin (75)"
 	set desc = "Secrete tough malleable resin."
 
@@ -261,7 +261,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	open_request(src, /datum/prompt/choice, PROC_REF(resin_chosen), answerer = src, choices = options, anchor = src, radius = 42, require_near = TRUE, radial = TRUE, autopick_single_option = TRUE, timeout = 0)
 
 /// Radial answer: secrete the picked resin structure in front of us.
-/mob/living/carbon/human/proc/resin_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/resin_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/choice = A.answer.value
@@ -304,7 +304,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 
 	return
 
-/mob/living/carbon/human/proc/leap()
+/mob/living/carbon/human/proc/leap() as null
 	set name = "Leap"
 	set desc = "Leap at a target and grab them aggressively."
 
@@ -315,20 +315,20 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 		to_chat(src, "You cannot leap in your current state.")
 		return
 
-	var/list/choices = list()
-	for(var/mob/living/M in view(6,src))
+	var/list/choices /*: list(/mob/living) */ = list()
+	for(var/mob/living/M in exterior_seen(6,src))
 		if(!istype(M,/mob/living/silicon))
 			choices += M
 	choices -= src
 
 	open_request(src, /datum/prompt/choice, PROC_REF(alien_leap_target_chosen), answerer = src, title = "Target Choice", question = "Who do you wish to leap at?", choices = choices, ask_flags = ASK_CONSCIOUS, timeout = 0)
 
-/mob/living/carbon/human/proc/alien_leap_target_chosen(datum/act/request/A)
+/mob/living/carbon/human/proc/alien_leap_target_chosen(datum/act/request/A) as null
 	if(!A.answer)
 		return
 	var/mob/living/T = A.answer.value
 
-	if(get_dist(get_turf(T), get_turf(src)) > 4) return
+	if(exterior_dist(get_turf(T), get_turf(src)) > 4) return
 
 	if(!COOLDOWN_FINISHED(cooldowns_view(src), last_special))
 		return
@@ -345,7 +345,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	play_sfx(src, SFX_VOICE_HISS5)
 	after(src, 0.5 SECONDS, PROC_REF(leap_land), with = list(T), keeps_dead = TRUE)
 
-/mob/living/carbon/human/proc/leap_land(mob/living/T)
+/mob/living/carbon/human/proc/leap_land(mob/living/T) as null
 
 	if(status_flags & LEAPING) set_status_flags(status_flags & ~LEAPING)
 
@@ -374,7 +374,7 @@ CAPABILITIES(/datum/prompt/number/plasma_transfer)
 	G.set_icon_state("grabbed1")
 	G.synch()
 
-/mob/living/carbon/human/proc/gut()
+/mob/living/carbon/human/proc/gut() as null
 	set name = "Slaughter"
 	set desc = "While grabbing someone aggressively, rip their guts out or tear them apart."
 

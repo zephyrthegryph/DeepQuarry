@@ -1,15 +1,15 @@
 /// Observe actor identity while executing the real administrative paper writer.
 /obj/item/paper/admin/interim_write_actor
-	var/write_actor_ref
+	var/write_actor_ref //: text|null
 	var/write_calls = 0
 
-/obj/item/paper/admin/interim_write_actor/admin_write(id, mob/user)
+/obj/item/paper/admin/interim_write_actor/admin_write(id as text, mob/user)
 	write_actor_ref = user ? REF(user) : null
 	write_calls++
 	return ..()
 
 /// Answers the writer's open native text request as `actor`, after checking it asks that same actor.
-/datum/unit_test/proc/interim_adminpaper_answer(mob/actor, text, message)
+/datum/unit_test/proc/interim_adminpaper_answer(mob/actor, text as text, message as text) as null
 	var/datum/prompt/text/admin_paper_write_review/ask = SSrequests.open_for(actor)
 	TEST_ASSERT(istype(ask), "[message]: the writer opens a native text request")
 	TEST_ASSERT_EQUAL(ask.answerer, actor, "[message]: the request asks the supplied actor")
@@ -22,7 +22,7 @@
 	exercise_write()
 	test_driver_end()
 
-/datum/unit_test/interim_adminpaper_append_actor/proc/exercise_write()
+/datum/unit_test/interim_adminpaper_append_actor/proc/exercise_write() as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/item/paper/admin/interim_write_actor/paper = allocate(/obj/item/paper/admin/interim_write_actor, T)
@@ -48,7 +48,7 @@
 	exercise_write()
 	test_driver_end()
 
-/datum/unit_test/interim_adminpaper_field_actor/proc/exercise_write()
+/datum/unit_test/interim_adminpaper_field_actor/proc/exercise_write() as null
 	var/turf/T = run_loc_floor_bottom_left
 	var/mob/living/carbon/human/actor = allocate(/mob/living/carbon/human, T)
 	var/obj/item/paper/admin/interim_write_actor/paper = allocate(/obj/item/paper/admin/interim_write_actor, T)

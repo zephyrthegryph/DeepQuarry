@@ -487,14 +487,22 @@ mod access_view_tests;
 /// build is caught exactly as before.
 pub struct ProofStampedInputs<'a> {
     inner: &'a Inputs,
+    final_sweep: bool,
     proofs: std::sync::OnceLock<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>,
 }
 impl<'a> ProofStampedInputs<'a> {
     pub fn new(inner: &'a Inputs) -> Self {
         Self {
             inner,
+            final_sweep: false,
             proofs: std::sync::OnceLock::new(),
         }
+    }
+    /// Native bundles validate every recorded path against a new filesystem
+    /// snapshot before publication. Replay and recording retain exact reads.
+    pub fn with_final_sweep(mut self, enabled: bool) -> Self {
+        self.final_sweep = enabled && matches!(self.inner, Inputs::Live);
+        self
     }
     /// Adopt the request's validation proofs (live mode only; first wins).
     pub fn adopt(&self, proofs: Option<std::sync::Arc<crate::filesystem_proofs::BulkFileSystemProofs>>) {
@@ -524,6 +532,10 @@ impl SnapshotProvider for ProofStampedInputs<'_> {
         self.inner.read(path)
     }
     fn read_verified(&self, path: &Path) -> io::Result<CapturedInputRead> {
+        if self.final_sweep {
+            let (stamp, bytes) = crate::input_snapshot::FileSystemInputs::read_handle(path)?;
+            return Ok(CapturedInputRead::new(stamp, bytes));
+        }
         self.inner.read_verified(path)
     }
     /// Listings come from the adopted proofs too (a captured directory's complete membership; others are read live): the

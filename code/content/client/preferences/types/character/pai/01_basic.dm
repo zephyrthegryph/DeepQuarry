@@ -8,7 +8,7 @@
 /datum/preference/text/pai_name/create_default_value()
 	return PAI_UNSET
 
-/datum/preference/text/pai_name/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_name/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -22,7 +22,7 @@
 /datum/preference/text/pai_description/create_default_value()
 	return PAI_UNSET
 
-/datum/preference/text/pai_description/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_description/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -36,7 +36,7 @@
 /datum/preference/text/pai_role/create_default_value()
 	return PAI_UNSET
 
-/datum/preference/text/pai_role/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_role/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -50,7 +50,7 @@
 /datum/preference/text/pai_ad/create_default_value()
 	return PAI_UNSET
 
-/datum/preference/text/pai_ad/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_ad/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -64,7 +64,7 @@
 /datum/preference/text/pai_comments/create_default_value()
 	return PAI_UNSET
 
-/datum/preference/text/pai_comments/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_comments/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -74,7 +74,7 @@
 	savefile_key = "Pai_EyeColor"
 	can_randomize = TRUE
 
-/datum/preference/color/pai_eye_color/apply_pref_to(mob/living, value)
+/datum/preference/color/pai_eye_color/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -92,17 +92,17 @@
 // full list (assoc name -> /datum/pai_sprite); we expose all of them since pref-time has
 // no card/emag context.
 /datum/preference/text/pai_chassis/get_pref_choices(datum/preferences/preferences)
-	var/list/chassis = SSpai.get_chassis_list()
+	var/list/chassis /*: list(/datum/pai_sprite) */ = SSpai.get_chassis_list()
 	if(!chassis)
 		return null
 	return assoc_to_keys(chassis)
 
-/datum/preference/text/pai_chassis/is_valid(value)
+/datum/preference/text/pai_chassis/is_valid(value as text)
 	if(!(value in SSpai.get_chassis_list()) && value != PAI_DEFAULT_CHASSIS)
 		return FALSE
 	. = ..()
 
-/datum/preference/text/pai_chassis/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_chassis/apply_pref_to(mob/living, value as text)
 	return
 
 
@@ -120,10 +120,10 @@
 /datum/preference/text/pai_emotion/get_pref_choices(datum/preferences/preferences)
 	return GLOB.pai_emotions
 
-/datum/preference/text/pai_emotion/is_valid(value)
+/datum/preference/text/pai_emotion/is_valid(value as text)
 	if(!(value in GLOB.pai_emotions))
 		return FALSE
 	. = ..()
 
-/datum/preference/text/pai_emotion/apply_pref_to(mob/living, value)
+/datum/preference/text/pai_emotion/apply_pref_to(mob/living, value as text)
 	return

@@ -10,7 +10,14 @@ describe('clientOptionEntries', () => {
   const where = (name: string) => {
     for (const tab of tabs) {
       for (const group of tab.groups) {
-        if (entries.some((e) => e.name === name && e.category === tab.category && e.group === group.group)) {
+        if (
+          entries.some(
+            (e) =>
+              e.name === name &&
+              e.category === tab.category &&
+              e.group === group.group,
+          )
+        ) {
           return `${tab.category}/${group.group}`;
         }
       }
@@ -19,16 +26,21 @@ describe('clientOptionEntries', () => {
   };
 
   it('puts the viewport settings on Interface and the mixer on Sound; keybindings are not here', () => {
-    expect(where('Icon size')).toBe('Interface/Viewport');
-    expect(where('Scaling')).toBe('Interface/Viewport');
-    expect(where('Text mode')).toBe('Interface/Viewport');
+    expect(where('Icon size')).toBeNull();
+    expect(where('Scaling')).toBeNull();
+    expect(where('Text mode')).toBeNull();
     expect(where('Fit viewport')).toBe('Interface/Viewport');
     expect(where('Keybindings')).toBeNull();
+    expect(where('CRT intensity')).toBe('Interface/Display');
+    expect(where('Main menu volume')).toBe('Sound/Music and media');
+    expect(where('UI sounds')).toBe('Sound/Music and media');
     expect(where('Volume mixer')).toBe('Sound/Volume');
   });
 
   it('is found by the search box', () => {
     const found = arrangeOptions(entries, 'viewport');
-    expect(found.flatMap((t) => t.groups.flatMap((g) => g.items)).length).toBe(1);
+    expect(found.flatMap((t) => t.groups.flatMap((g) => g.items)).length).toBe(
+      1,
+    );
   });
 });
